@@ -7,40 +7,41 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-public import CslibFrontier.Crypto.Computational.MerkleDamgard.Concrete
-public import CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
-public import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.MerkleDamgard.Concrete
+import CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Concrete security tests for Schnorr ROM signatures and Merkle–Damgård
 
-Instantiates the conditional concrete `(t, ε)` Merkle–Damgård collision-resistance transfers
-(`Cslib.Crypto.exists_merkleDamgard_cr_concrete`,
-`Cslib.Crypto.exists_lengthStrengthenedMD_cr_concrete`) and the conditional concrete `(t, q, ε)`
-Schnorr ROM EUF-CMA transfers
-(`Cslib.Crypto.PrimeOrderGroupFamily.exists_schnorrNativeROM_eufCma_concrete_of_machine`,
-`PrimeOrderGroupFamily.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le_concrete`),
-together with both fully instantiated finite-time premises (`xorCompress_cr_zero` and
-`d23_dl_zero`, assuming zero unproven hypotheses), parametric transfers (parameterized over `hCR`
-or `hDL`), numerical 128-bit/256-bit parameter checks (`ε_DL = 2^(-256)` as an input constant),
-boundary cases (`q = 0`, overflow fallback), and explicit non-vacuity refutations.
+Instantiates the non-asymptotic Merkle–Damgård reductions and explicit polynomial `ComputesInTime`
+overhead bounds (`Cslib.Crypto.succProbability_collisionGame_merkleDamgard_le`,
+`Cslib.Crypto.exists_computesInTime_merkleDamgardWrapper`,
+`Cslib.Crypto.succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime`,
+`Cslib.Crypto.exists_computesInTime_lengthStrengthenedWrapper`) and the concrete Schnorr ROM
+forking reductions (`PrimeOrderGroupFamily.exists_computesInTimeOn_schnorrConcreteForkingAdversary`,
+`PrimeOrderGroupFamily.isPPTOn_schnorrConcreteForkingAdversary`,
+`PrimeOrderGroupFamily.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le`,
+`PrimeOrderGroupFamily.exists_schnorrConcreteForkingReduction_of_computesOracleInTime`),
+together with numerical 128-bit/256-bit parameter checks and boundary cases (`q = 0`, overflow).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteSchnorrMerkle
 
 open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols
-open Cslib.Crypto.Protocols.ROMSignature Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open Cslib.Crypto.Protocols.ROMSignature Cslib.Probability _root_.Turing _root_.Turing.MultiTapeTM
+open scoped NNReal
 
-/-! ### Merkle–Damgård concrete instantiations and non-vacuity -/
+/-! ### Merkle–Damgård concrete instantiations -/
 
 /-- Explicit `2n → n` XOR compression function for Merkle–Damgård concrete tests. -/
-def xorCompress (k x : List Bool) : List Bool :=
+private def xorCompress (k x : List Bool) : List Bool :=
   (padOrTake k.length (x.take k.length)).zipWith Bool.xor
     (padOrTake k.length (x.drop k.length))
 
@@ -60,158 +61,83 @@ example : (2 ^ 60 + 256 / 2) / 256 + 1 < 2 ^ (256 / 2) := by norm_num
 -- Overflow boundary at `n = 2`, `t = 4`: `lengthStrengthenedMD` triggers the `≤ 1` fallback.
 example : ¬ ((4 + 2 / 2) / 2 + 1 < 2 ^ (2 / 2)) := by norm_num
 
--- Fully instantiated finite-time concrete CR premise on `xorCompress` (`t = 0` => `0`):
--- no `WithinTimeUpTo` adversary can emit a delimited output pair in `0` steps (`length ≥ 1`).
-private noncomputable def xorCrZeroBound (_ t : ℕ) : ℝ≥0 :=
-  if t = 0 then 0 else 1
-
-private theorem xorCompress_cr_zero :
-    Game.SuccWithin (fun adv n => (collisionGame xorCompress validCompressionInput adv n).eval)
-      (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n)) xorCrZeroBound := by
-  intro n t adv ⟨T, hTle, hcomp⟩
-  dsimp only [xorCrZeroBound]
-  by_cases ht : t = 0
-  · simp only [ht, ↓reduceIte]
-    have hzero : (collisionGame xorCompress validCompressionInput adv n).eval true = 0 := by
-      simp only [collisionGame, ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
-        PMF.bind_apply]
-      refine tsum_eq_zero_iff.mpr fun k => ?_
-      by_cases hk : (BitString.uniformList n) k = 0
-      · simp [hk]
-      · have hlenk : k.length = n := by
-          have hk' : k ∈ (BitString.uniformList n).support := hk
-          obtain ⟨bs, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk'
-          simp
-        have hT := hTle k.length (hlenk ▸ le_rfl)
-        have hinner : (∑' a : List Bool × List Bool,
-            (ProbComp.eval (adv n k)) a *
-              (PMF.pure (isCollision xorCompress validCompressionInput n k a.1 a.2)) true) =
-            0 := by
-          refine tsum_eq_zero_iff.mpr fun a => ?_
-          by_cases ha : (ProbComp.eval (adv n k)) a = 0
-          · simp [ha]
-          · have hlen := ComputesInTimeOn.length_le hcomp (n, k) ha
-            dsimp only at hlen
-            rw [length_encProd] at hlen
-            omega
-        rw [hinner, mul_zero]
-    simp [Game.succProbability, hzero]
-  · split_ifs
-    exact Game.succProbability_le_one _
-
--- Unconditional concrete `xorCompress` instantiations (all premises proved, none assumed):
+-- Explicit `ComputesInTime` polynomial overhead certificate for `merkleDamgardWrapper xorCompress`.
 noncomputable example :
-    ∃ Φ : ℕ → ℕ → ℕ,
+    ∃ c₀ d₀ c₁ d₁ : ℕ,
+      let Φ : ℕ → ℕ → ℕ := fun n t =>
+        2 * (c₀ * (3 * n + 3) ^ d₀ + t) +
+          c₁ * (c₀ * (3 * n + 3) ^ d₀ + t + 1) ^ d₁ + 4
       (∀ n, Monotone (Φ n)) ∧
-      Game.SuccWithin
-        (fun adv n => (collisionGame (merkleDamgard xorCompress) (fun _ _ => true) adv n).eval)
-        (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n))
-        (fun n t => if 2 ≤ n then xorCrZeroBound n (Φ n t) else 1) := by
-  obtain ⟨Φ, hmono, _, hwithin, _⟩ :=
-    exists_merkleDamgard_cr_concrete computableInPolyTime_xorCompress length_xorCompress
-      xorCompress_cr_zero
-  exact ⟨Φ, hmono, hwithin⟩
+      (∀ T : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded (fun n => Φ n (T n))) ∧
+      (∀ (T : ℕ → ℕ → ℕ) (adversary : CollisionFinder),
+        ComputesInTime (encProd encBits encBits) T adversary →
+        ComputesInTime (encProd encBits encBits) (fun n m => Φ (max n m) (T n m))
+          (merkleDamgardWrapper xorCompress adversary)) :=
+  exists_computesInTime_merkleDamgardWrapper computableInPolyTime_xorCompress length_xorCompress
 
+-- Explicit `ComputesInTime` overhead certificate for `lengthStrengthenedWrapper xorCompress`.
 noncomputable example :
-    ∃ Φ : ℕ → ℕ → ℕ,
+    ∃ c₀ d₀ c₁ d₁ : ℕ,
+      let Φ : ℕ → ℕ → ℕ := fun n t =>
+        2 * (c₀ * (3 * n + 3) ^ d₀ + t) +
+          c₁ * (c₀ * (3 * n + 3) ^ d₀ + t + 1) ^ d₁ + 4
       (∀ n, Monotone (Φ n)) ∧
-      Game.SuccWithin
-        (fun adv n =>
-          (collisionGame (lengthStrengthenedMD xorCompress) (fun _ _ => true) adv n).eval)
-        (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n))
-        (fun n t =>
-          if (t + n / 2) / n + 1 < 2 ^ (n / 2) then xorCrZeroBound n (Φ n t) else 1) := by
-  obtain ⟨Φ, hmono, _, hwithin, _⟩ :=
-    exists_lengthStrengthenedMD_cr_concrete computableInPolyTime_xorCompress length_xorCompress
-      xorCompress_cr_zero
-  exact ⟨Φ, hmono, hwithin⟩
+      (∀ T : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded (fun n => Φ n (T n))) ∧
+      (∀ (T : ℕ → ℕ → ℕ) (adversary : CollisionFinder),
+        ComputesInTime (encProd encBits encBits) T adversary →
+        ComputesInTime (encProd encBits encBits) (fun n m => Φ (max n m) (T n m))
+          (lengthStrengthenedWrapper xorCompress (fun _ _ => true) adversary)) :=
+  exists_computesInTime_lengthStrengthenedWrapper computableInPolyTime_xorCompress
+    length_xorCompress
 
--- Parametric conditional transfer examples (instantiating `h = xorCompress`; `hCR` assumed):
-noncomputable example {ε : ℕ → ℕ → ℝ≥0}
-    (hCR : Game.SuccWithin
-      (fun adv n => (collisionGame xorCompress validCompressionInput adv n).eval)
-      (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n)) ε) :
-    ∃ Φ : ℕ → ℕ → ℕ,
-      (∀ n, Monotone (Φ n)) ∧
-      Game.SuccWithin
-        (fun adv n => (collisionGame (merkleDamgard xorCompress) (fun _ _ => true) adv n).eval)
-        (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n))
-        (fun n t => if 2 ≤ n then ε n (Φ n t) else 1) := by
-  obtain ⟨Φ, hmono, _, hwithin, _⟩ :=
-    exists_merkleDamgard_cr_concrete computableInPolyTime_xorCompress length_xorCompress hCR
-  exact ⟨Φ, hmono, hwithin⟩
+-- Concrete collision extraction on `xorCompress` at `n = 2`: `merkleDamgardWrapper` maps
+-- the `([], [false, false])` collision in `merkleDamgard xorCompress` to a probability-1 attack
+-- against `xorCompress`.
+example :
+    Game.succProbability (ProbComp.eval (collisionGame xorCompress validCompressionInput
+      (merkleDamgardWrapper xorCompress (constPairCollisionFinder [] [false, false])) 2)) =
+      1 := by
+  have hcol : ∀ k : List Bool, k.length = 2 →
+      merkleDamgard xorCompress k [] = merkleDamgard xorCompress k [false, false] := by
+    intro k hk
+    match k, hk with
+    | [b0, b1], _ => cases b0 <;> cases b1 <;> rfl
+  have h1 := succProbability_collisionGame_constPairCollisionFinder_eq_one
+    (merkleDamgard xorCompress) (fun _ _ => true) (m₁ := []) (m₂ := [false, false])
+    (by decide) rfl rfl hcol
+  have hle := succProbability_collisionGame_merkleDamgard_le length_xorCompress
+    (constPairCollisionFinder [] [false, false]) (n := 2) (by decide)
+  rw [h1] at hle
+  exact le_antisymm (Game.succProbability_le_one _) hle
 
-noncomputable example {ε : ℕ → ℕ → ℝ≥0}
-    (hCR : Game.SuccWithin
-      (fun adv n => (collisionGame xorCompress validCompressionInput adv n).eval)
-      (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n)) ε) :
-    ∃ Φ : ℕ → ℕ → ℕ,
-      (∀ n, Monotone (Φ n)) ∧
-      Game.SuccWithin
-        (fun adv n =>
-          (collisionGame (lengthStrengthenedMD xorCompress) (fun _ _ => true) adv n).eval)
-        (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n))
-        (fun n t => if (t + n / 2) / n + 1 < 2 ^ (n / 2) then ε n (Φ n t) else 1) := by
-  obtain ⟨Φ, hmono, _, hwithin, _⟩ :=
-    exists_lengthStrengthenedMD_cr_concrete computableInPolyTime_xorCompress length_xorCompress hCR
-  exact ⟨Φ, hmono, hwithin⟩
+-- Concrete Boneh–Shoup Theorem 8.3 equality at `n = 8` for `constPairCollisionFinder`:
+-- the explicit constant-time bound `T := (encProd encBits encBits ([], [false, false])).length + 2`
+-- satisfies `(T + 8 / 2) / 8 + 1 < 2 ^ (8 / 2)`.
+example :
+    Game.succProbability (ProbComp.eval (collisionGame (lengthStrengthenedMD xorCompress)
+      (fun _ _ => true) (constPairCollisionFinder [] [false, false]) 8)) =
+      Game.succProbability (ProbComp.eval (collisionGame xorCompress validCompressionInput
+        (lengthStrengthenedWrapper xorCompress (fun _ _ => true)
+          (constPairCollisionFinder [] [false, false])) 8)) := by
+  have hconst := computableInTimeAndSpace_almostConstTime
+    (encIn := encProd encUnary encBits) (encOut := encProd encBits encBits)
+    (fun _ : ℕ × List Bool => ([], [false, false])) ∅
+    (encProd encBits encBits ([], [false, false])) (fun _ _ => rfl)
+  have hcomp : ComputesInTime (encProd encBits encBits)
+      (fun _ _ => (encProd encBits encBits ([], [false, false])).length + 2)
+      (constPairCollisionFinder [] [false, false]) := by
+    refine (hconst.computesInTimeOn.mono fun _ => ?_)
+    simp [almostConstTime]
+  have hblock : ((encProd encBits encBits ([], [false, false])).length + 2 + 8 / 2) / 8 + 1 <
+      2 ^ (8 / 2) := by
+    norm_num [encProd_apply, delimit, encBits_apply]
+  exact succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime
+    length_xorCompress hcomp hblock
 
--- Non-vacuity witness for concrete Merkle–Damgård: `xorCompress` fails `ε = 1 / 2` at `n = 2`,
--- because `([], [false, false])` is a deterministic polynomial-time collision on `merkleDamgard`.
-private noncomputable def xorBadFinder : CollisionFinder :=
-  fun _ _ => pure ([], [false, false])
-
-private theorem computableInPolyTime_xorBadFinder :
-    ComputableInPolyTime (fun _ : ℕ × List Bool => ([], [false, false]))
-      (encProd encUnary encBits) (encProd encBits encBits) := by
-  fun_prop
-
-theorem not_merkleDamgard_xorCompress_half :
-    ¬ Game.SuccWithin
-        (fun adv n => (collisionGame (merkleDamgard xorCompress) (fun _ _ => true) adv n).eval)
-        (Game.WithinTimeUpTo (encProd encBits encBits) (fun n => n))
-        (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  intro hwithin
-  obtain ⟨T₀, hT₀, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
-    computableInPolyTime_xorBadFinder.isPPTOn
-  obtain ⟨c, d, hle⟩ := hT₀.exists_le
-  let T : ℕ → ℕ → ℕ := fun n m => c * (2 * n + 2 + m + 1) ^ d
-  have hT_le : ∀ m ≤ 2, T 2 m ≤ c * (2 * 2 + 2 + 2 + 1) ^ d := fun m hm =>
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-  have hcomp' : ComputesInTime (encProd encBits encBits) T xorBadFinder := by
-    refine hcomp.mono fun ⟨n, k⟩ => (hle (n, k)).trans ?_
-    refine Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)
-    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-    omega
-  have hbound := hwithin 2 (c * (2 * 2 + 2 + 2 + 1) ^ d) xorBadFinder ⟨T, hT_le, hcomp'⟩
-  have heval : (collisionGame (merkleDamgard xorCompress) (fun _ _ => true) xorBadFinder 2).eval =
-      PMF.pure true := by
-    have hpad : ∀ b0 b1 : Bool,
-        merkleDamgard xorCompress [b0, b1] [] =
-          merkleDamgard xorCompress [b0, b1] [false, false] := by
-      intro b0 b1
-      cases b0 <;> cases b1 <;> rfl
-    have hne : ([] != [false, false]) = true := rfl
-    simp only [collisionGame, xorBadFinder, isCollision, ProbComp.eval_bind,
-      BitString.eval_sampleList, ProbComp.eval_pure, pure_bind]
-    rw [show BitString.uniformList 2 = PMF.map List.ofFn (PMF.uniformOfFintype (Fin 2 → Bool))
-      from rfl, PMF.bind_map]
-    simp only [Function.comp_def, hne, Bool.true_and, Bool.and_true]
-    rw [show (fun bs : Fin 2 → Bool => PMF.pure (merkleDamgard xorCompress (List.ofFn bs) [] ==
-        merkleDamgard xorCompress (List.ofFn bs) [false, false])) = fun _ => PMF.pure true from
-      funext fun bs => by simp [hpad (bs 0) (bs 1)], PMF.bind_const]
-  have hsucc : Game.succProbability
-      (collisionGame (merkleDamgard xorCompress) (fun _ _ => true) xorBadFinder 2).eval = 1 := by
-    rw [Game.succProbability, heval, PMF.pure_apply_self, ENNReal.toNNReal_one]
-  rw [hsucc] at hbound
-  rw [← NNReal.coe_le_coe] at hbound
-  push_cast at hbound
-  norm_num at hbound
-
-/-! ### Schnorr ROM concrete bounds, numerical parameters, and non-vacuity -/
+/-! ### Schnorr ROM concrete bounds and parameter checks -/
 
 /-- Fixed Schnorr group description (`p = 23`, `q = 11`, `g = 2`) for concrete tests. -/
-def d23 : schnorrGroups.Desc :=
+private def d23 : schnorrGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
 private theorem width3_poly : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary := by
@@ -245,147 +171,70 @@ example (n m : ℕ) :
     schnorrConcreteError 0 n m 0 = 1 / 2 ^ n + 1 / 2 ^ m := by
   simp [schnorrConcreteError]
 
--- Fully instantiated finite-time DL bound on `d23` (`t = 0` => `1 / 11`):
--- within `0` steps, any `WithinDiscreteLogTime` adversary outputs `[]` (`ofBits [] = 0`).
-private noncomputable def d23DlZeroBound (_ t : ℕ) : ℝ≥0 :=
-  if t = 0 then (1 / 11 : ℝ≥0) else 1
+-- Explicit `ComputesOracleInTime` constant word-forger instantiation on `d23`:
+-- yields one fixed `(machine, C, D)` valid uniformly for all `n` and clocks `≥ 3` without
+-- quantifier inversion.
+private noncomputable def constEmptyWordForger :
+    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+  fun _ _ => pure ([], [])
 
-private theorem d23_dl_zero :
-    Game.SuccWithin (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23))
-      (WithinDiscreteLogTime schnorrGroups (fun _ => d23)) d23DlZeroBound := by
-  intro n t adv ⟨T, hTle, hcomp⟩
-  dsimp only [d23DlZeroBound]
-  by_cases ht : t = 0
-  · simp only [ht, ↓reduceIte]
-    have hprob : (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23) adv n true) ≤
-        ((1 / 11 : ℝ≥0) : ℝ≥0∞) := by
-      simp only [discreteLogGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-        PMF.bind_apply]
-      have hzero : ∀ α : ZMod (schnorrGroups.order d23), α ≠ 0 →
-          (ProbComp.eval (adv n
-            (d23, schnorrGroups.encode d23 (α • schnorrGroups.generator d23)))).bind
-              (fun out => PMF.pure (decide ((ofBits out : ZMod (schnorrGroups.order d23)) = α)))
-              true = 0 := by
-        intro α hα
-        rw [PMF.bind_apply]
-        refine tsum_eq_zero_iff.mpr fun out => ?_
-        by_cases hout : (ProbComp.eval (adv n
-            (d23, schnorrGroups.encode d23 (α • schnorrGroups.generator d23)))) out = 0
-        · simp [hout]
-        · have hlen := hcomp.length_le
-            (n, d23, schnorrGroups.encode d23 (α • schnorrGroups.generator d23)) hout
-          have hT := hTle (α • schnorrGroups.generator d23)
-          dsimp only at hT
-          have hnil : out = [] := List.eq_nil_of_length_eq_zero (by
-            simp only [encBits_apply] at hlen
-            omega)
-          simp [hnil, ofBits, hα.symm]
-      calc (∑' α : ZMod (schnorrGroups.order d23),
-            (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))) α *
-              ((ProbComp.eval (adv n (d23, schnorrGroups.encode d23
-                (α • schnorrGroups.generator d23)))).bind
-                  (fun out => PMF.pure (decide
-                    ((ofBits out : ZMod (schnorrGroups.order d23)) = α)))) true)
-          = (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))) 0 *
-              ((ProbComp.eval (adv n (d23, schnorrGroups.encode d23
-                ((0 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)))).bind
-                  (fun out => PMF.pure (decide
-                    ((ofBits out : ZMod (schnorrGroups.order d23)) = 0)))) true := by
-            rw [tsum_eq_single (0 : ZMod (schnorrGroups.order d23))]
-            intro α hα
-            rw [hzero α hα, mul_zero]
-        _ ≤ (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))) 0 * 1 :=
-            mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) (by positivity)
-        _ = ((1 / 11 : ℝ≥0) : ℝ≥0∞) := by
-            have hord : schnorrGroups.order d23 = 11 := rfl
-            simp [PMF.uniformOfFintype_apply, hord]
-    rw [Game.succProbability]
-    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hprob).trans_eq (ENNReal.toNNReal_coe (r := _))
-  · split_ifs
-    exact Game.succProbability_le_one _
+example {pkLen : ℕ → ℕ}
+    (hpk : ∀ n (u : schnorrGroups.Carrier d23), (schnorrGroups.encode d23 u).length ≤ pkLen n) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+        (machine : MultiTapePTM k Bool Control Bool) (C D : ℕ),
+      ∀ n clock : ℕ, 3 ≤ clock →
+        ComputesInTimeOn schnorrGroups.encDiscreteLogInput encBits
+          (fun (n', d', pk') =>
+            C * (n' + (schnorrGroups.encDesc d').length + pk'.length + clock + 0 + pkLen n + 1) ^ D)
+          (fun (n', d', pk') =>
+            schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock 0 (pkLen n)
+              n' (d', pk')) ∧
+        IsPPTOn schnorrGroups.encDiscreteLogInput encBits
+          (fun input =>
+            schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock 0 (pkLen n)
+              input.1 input.2) ∧
+        Game.succProbability (wordEufCmaGame (encBitString 3)
+            (schnorrGroups.schnorrNativeROMScheme n d23 3) (constEmptyWordForger n)) ≤
+          schnorrConcreteError 0 n 3 (Game.succProbability
+            (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
+              (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock 0
+                (pkLen n)) n)) := by
+  have hconst := computableInTimeAndSpace_almostConstTime
+    (encIn := encProd encUnary encBits) (encOut := encProd encBits encBits)
+    (fun _ : ℕ × List Bool => ([], [])) ∅ (encProd encBits encBits ([], [])) (fun _ _ => rfl)
+  have hlen : almostConstTime (encProd encUnary encBits) (encProd encBits encBits)
+      (fun _ : ℕ × List Bool => ([], [])) ∅ (encProd encBits encBits ([], [])) = 3 := by
+    simp [almostConstTime, encProd_apply, delimit, encBits_apply]
+  have hcomp : ComputesOracleInTime (encProd encBits encBits) (fun _ _ => 3)
+      constEmptyWordForger := by
+    refine ((hconst.computesOracleInTimeOn).mono fun _ => by rw [hlen]).congr
+      (fun _ _ _ _ => rfl)
+  have hq : ∀ n (pk : List Bool), pk.length ≤ pkLen n →
+      (constEmptyWordForger n pk).IsQueryBounded 0 := fun _ _ _ => by
+    dsimp [constEmptyWordForger]
+    exact OracleComp.IsCostBounded.pure _ 0
+  obtain ⟨k, Control, hfin, machine, C, D, hred⟩ :=
+    schnorrGroups.exists_schnorrConcreteForkingReduction_of_computesOracleInTime
+      width3_poly width3_le_d23 hpk hcomp hq
+  exact ⟨k, Control, hfin, machine, C, D, fun n clock hclock => hred n clock fun _ _ => hclock⟩
 
--- Fully instantiated Schnorr transfers on `d23` using `d23_dl_zero` (zero assumed `hDL`),
--- followed by parametric `hDL` transfer instantiations (`hpk`, `machine`, `hDL` explicit):
-noncomputable example {pkLen : ℕ → ℕ}
-    (hpk : ∀ n (u : schnorrGroups.Carrier d23), (schnorrGroups.encode d23 u).length ≤ pkLen n)
-    {k : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) :
-    ∃ C D : ℕ,
-      let Φ : ℕ → ℕ × ℕ → ℕ := fun n r =>
-        C * (n + (schnorrGroups.encDesc d23).length + pkLen n + r.1 + r.2 + pkLen n + 1) ^ D
-      Game.SuccWithin
-        (fun adv n => wordEufCmaGame (encBitString 3)
-          (schnorrGroups.schnorrNativeROMScheme n d23 3) (adv n))
-        (WithinMachineTimeAndQueries machine pkLen)
-        (fun n r => schnorrConcreteError r.2 n 3 (d23DlZeroBound n (Φ n r))) :=
-  schnorrGroups.exists_schnorrNativeROM_eufCma_concrete_of_machine width3_poly width3_le_d23 hpk
-    machine d23_dl_zero
-
-noncomputable example {pkLen : ℕ → ℕ}
-    (hpk : ∀ n (u : schnorrGroups.Carrier d23), (schnorrGroups.encode d23 u).length ≤ pkLen n)
-    {n t q : ℕ} {adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hadv : WithinSchnorrTimeAndQueries pkLen n (t, q) adv) :
-    ∃ C D : ℕ,
-      let t_DL := C * (n + (schnorrGroups.encDesc d23).length + pkLen n + t + q + pkLen n + 1) ^ D
-      Game.succProbability (wordEufCmaGame (encBitString 3)
-        (schnorrGroups.schnorrNativeROMScheme n d23 3) (adv n)) ≤
-        schnorrConcreteError q n 3 (d23DlZeroBound n t_DL) :=
-  schnorrGroups.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le_concrete
-    width3_poly width3_le_d23 hpk d23_dl_zero hadv
-
-noncomputable example {pkLen : ℕ → ℕ}
-    (hpk : ∀ n (u : schnorrGroups.Carrier d23), (schnorrGroups.encode d23 u).length ≤ pkLen n)
-    {k : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) {ε_DL : ℕ → ℕ → ℝ≥0}
-    (hDL : Game.SuccWithin (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23))
-      (WithinDiscreteLogTime schnorrGroups (fun _ => d23)) ε_DL) :
-    ∃ C D : ℕ,
-      let Φ : ℕ → ℕ × ℕ → ℕ := fun n r =>
-        C * (n + (schnorrGroups.encDesc d23).length + pkLen n + r.1 + r.2 + pkLen n + 1) ^ D
-      Game.SuccWithin
-        (fun adv n => wordEufCmaGame (encBitString 3)
-          (schnorrGroups.schnorrNativeROMScheme n d23 3) (adv n))
-        (WithinMachineTimeAndQueries machine pkLen)
-        (fun n r => schnorrConcreteError r.2 n 3 (ε_DL n (Φ n r))) :=
-  schnorrGroups.exists_schnorrNativeROM_eufCma_concrete_of_machine width3_poly width3_le_d23 hpk
-    machine hDL
-
-noncomputable example {pkLen : ℕ → ℕ}
-    (hpk : ∀ n (u : schnorrGroups.Carrier d23), (schnorrGroups.encode d23 u).length ≤ pkLen n)
-    {ε_DL : ℕ → ℕ → ℝ≥0}
-    (hDL : Game.SuccWithin (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23))
-      (WithinDiscreteLogTime schnorrGroups (fun _ => d23)) ε_DL)
-    {n t q : ℕ} {adv : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
-    (hadv : WithinSchnorrTimeAndQueries pkLen n (t, q) adv) :
-    ∃ C D : ℕ,
-      let t_DL := C * (n + (schnorrGroups.encDesc d23).length + pkLen n + t + q + pkLen n + 1) ^ D
-      Game.succProbability (wordEufCmaGame (encBitString 3)
-        (schnorrGroups.schnorrNativeROMScheme n d23 3) (adv n)) ≤
-        schnorrConcreteError q n 3 (ε_DL n t_DL) :=
-  schnorrGroups.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le_concrete
-    width3_poly width3_le_d23 hpk hDL hadv
-
--- Non-vacuity witness: `WithinDiscreteLogTime` rejects any bound `< 1 / 11` on fixed `d23`.
-theorem not_withinDiscreteLogTime_d23_below_order :
-    ¬ Game.SuccWithin (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23))
-        (WithinDiscreteLogTime schnorrGroups (fun _ => d23)) (fun _ _ => (1 / 12 : ℝ≥0)) := by
-  intro hDL
-  obtain ⟨T, -, hcomp⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
-    (PrimeOrderGroupFixture.guessZero_isPPT schnorrGroups)
-  let bound := Finset.univ.sup fun α : ZMod (schnorrGroups.order d23) =>
-    T (0, d23, schnorrGroups.encode d23 (α • schnorrGroups.generator d23))
-  have ht : ∀ u : schnorrGroups.Carrier d23, T (0, d23, schnorrGroups.encode d23 u) ≤ bound := by
-    intro u
-    obtain ⟨α, rfl⟩ := schnorrGroups.smul_generator_surjective d23 u
-    exact Finset.le_sup (f := fun α : ZMod (schnorrGroups.order d23) =>
-      T (0, d23, schnorrGroups.encode d23 (α • schnorrGroups.generator d23))) (Finset.mem_univ α)
-  have hbound := hDL 0 bound (PrimeOrderGroupFixture.guessZero schnorrGroups)
-    ⟨fun n p => T (n, p), ht, hcomp⟩
-  have hsucc := PrimeOrderGroupFixture.succProbability_discreteLogGame_guessZero schnorrGroups d23 0
-  have hord : schnorrGroups.order d23 = 11 := rfl
-  rw [hsucc, hord] at hbound
-  rw [← NNReal.coe_le_coe] at hbound
-  push_cast at hbound
-  norm_num at hbound
+-- Direct `succProbability_wordEufCmaGame_schnorrNativeROMScheme_le` instantiation on `d23`.
+example {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
+    (n clock q pkLen : ℕ)
+    (hpk : ∀ u : schnorrGroups.Carrier d23, (schnorrGroups.encode d23 u).length ≤ pkLen)
+    (adv : List Bool → WordOracleComp Bool (List Bool × List Bool))
+    (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
+    (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
+      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv pk) s =
+        ProbOracleComp.runWith oracle
+          (machine.runOracle clock (encProd encUnary encBits (n, pk))) s) :
+    Game.succProbability (wordEufCmaGame (encBitString 3)
+        (schnorrGroups.schnorrNativeROMScheme n d23 3) adv) ≤
+      schnorrConcreteError q n 3 (Game.succProbability
+        (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
+          (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock q pkLen) n)) :=
+  schnorrGroups.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le machine (fun _ => 3)
+    n clock q pkLen d23 (width3_le_d23 n) hpk adv hq hadv
 
 end CslibFrontierTests.Crypto.ConcreteSchnorrMerkle

@@ -77,6 +77,12 @@ certify their native realization or the complete forking reduction.
 * `Cslib.Crypto.Protocols.ROMSignature.exists_eufCmaGame_savedCoinForger`,
   `Cslib.Crypto.Protocols.ROMSignature.exists_sufCmaGame_savedCoinForger`: equality of each native
   word game and its explicit-coin typed game.
+* `Cslib.Crypto.Protocols.ROMSignature.capRawWord`,
+  `Cslib.Crypto.Protocols.ROMSignature.concreteCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.callBounded_concreteCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.wordEufCmaGame_eq_concreteCoinForger`,
+  `Cslib.Crypto.Protocols.ROMSignature.eval_interpret_runCoins_sumHandler`: query-capped explicit
+  coin adapter for fixed-clock raw oracle machines.
 
 ## References
 
@@ -582,5 +588,414 @@ theorem exists_sufCmaGame_savedCoinForger
     eval_worldRealize_eq_bind scheme keys.1 keys.2 _ _ _
       (hrun n keys hkeys Digest digestEncoding)
       (fun verified msig pairs => verified && !pairs.contains msig)
+
+section ConcreteCoinForger
+
+/-- Truncates every external oracle path of a raw-word computation to at most `q` queries,
+answering queries beyond the budget with `[]`. -/
+def capRawWord {α : Type} : ℕ → OracleComp RawWordSpec α → OracleComp RawWordSpec α
+  | _, .pure a => .pure a
+  | 0, .liftBind _ cont => capRawWord 0 (cont [])
+  | n + 1, .liftBind q cont => .liftBind q fun ans => capRawWord n (cont ans)
+
+/-- `capRawWord q p` makes at most `q` external oracle calls on every path. -/
+theorem isQueryBounded_capRawWord {α : Type} (q : ℕ) (p : OracleComp RawWordSpec α) :
+    (capRawWord q p).IsQueryBounded q := by
+  induction p generalizing q with
+  | pure a => exact .pure a q
+  | liftBind req cont ih =>
+    cases q with
+    | zero => exact ih [] 0
+    | succ n => exact .liftBind req (fun ans => capRawWord n (cont ans)) n (fun ans => ih ans n)
+
+private theorem liftBind_eq_query_bind {ι : Type} {spec : OracleSpec ι} {α : Type}
+    (q : ι) (cont : spec q → OracleComp spec α) :
+    (PFunctor.FreeM.liftBind q cont : OracleComp spec α) = OracleComp.query q >>= cont := rfl
+
+private noncomputable def countOracle {State : Type}
+    (oracle : Bool × List Bool → StateT State PMF (List Bool)) :
+    Bool × List Bool → StateT (ℕ × State) PMF (List Bool) :=
+  fun req (c, st) => (oracle req st).map fun (r, st') => (r, c + 1, st')
+
+private theorem countOracle_mono {α State : Type}
+    (oracle : Bool × List Bool → StateT State PMF (List Bool))
+    {p : OracleComp RawWordSpec α} {k : ℕ} {s : State} {out : α} {c' : ℕ} {s' : State}
+    (h : (out, (c', s')) ∈ ((OracleComp.interpret (countOracle oracle) p).run (k, s)).support) :
+    k ≤ c' := by
+  induction p generalizing k s with
+  | pure a =>
+    change (out, (c', s')) ∈
+      ((OracleComp.interpret (countOracle oracle) (pure a)).run (k, s)).support at h
+    simp only [OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    omega
+  | liftBind req cont ih =>
+    rw [liftBind_eq_query_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
+      StateT.run_bind] at h
+    simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
+      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
+    rcases h with ⟨⟨r, c₁, st₁⟩, ⟨⟨r', st'⟩, _, heq⟩, hcont⟩
+    cases heq
+    exact Nat.le_trans (Nat.le_succ k) (ih r' hcont)
+
+private theorem runWith_capRawWord_eq_of_queryCount {α State : Type}
+    (oracle : Bool × List Bool → StateT State PMF (List Bool)) :
+    ∀ {p : OracleComp RawWordSpec α} {q k : ℕ} {s : State},
+      (∀ out c' s', (out, (c', s')) ∈
+          ((OracleComp.interpret (countOracle oracle) p).run (k, s)).support → c' ≤ k + q) →
+      (OracleComp.interpret oracle (capRawWord q p)).run s =
+        (OracleComp.interpret oracle p).run s := by
+  intro p
+  induction p with
+  | pure a => intro q k s _; rfl
+  | liftBind req cont ih =>
+    intro q k s hbound
+    cases q with
+    | zero =>
+      exfalso
+      obtain ⟨⟨r, s'⟩, hrs⟩ := (oracle req s).support_nonempty
+      obtain ⟨⟨out, c', s''⟩, hcont⟩ :=
+        ((OracleComp.interpret (countOracle oracle) (cont r)).run (k + 1, s')).support_nonempty
+      have hmem : (out, (c', s'')) ∈
+          ((OracleComp.interpret (countOracle oracle) (PFunctor.FreeM.liftBind req cont)).run
+            (k, s)).support := by
+        rw [liftBind_eq_query_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
+          StateT.run_bind]
+        simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
+          PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
+        exact ⟨(r, k + 1, s'), ⟨(r, s'), hrs, rfl⟩, hcont⟩
+      have := hbound out c' s'' hmem
+      have := countOracle_mono oracle hcont
+      omega
+    | succ q' =>
+      change (OracleComp.interpret oracle (OracleComp.query req >>= fun ans =>
+          capRawWord q' (cont ans))).run s =
+        (OracleComp.interpret oracle (OracleComp.query req >>= cont)).run s
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
+        PMF.monad_bind_eq_bind]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hrs => ?_
+      refine ih r (q := q') (k := k + 1) (s := s') fun out c' s'' hmem => ?_
+      have hle : c' ≤ k + (q' + 1) := by
+        refine hbound out c' s'' ?_
+        rw [liftBind_eq_query_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
+          StateT.run_bind]
+        simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
+          PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
+        exact ⟨(r, k + 1, s'), ⟨(r, s'), hrs, rfl⟩, hmem⟩
+      omega
+
+private theorem countOracle_le_of_isQueryBounded {α State : Type}
+    (oracle : Bool × List Bool → StateT State PMF (List Bool)) :
+    ∀ {p : WordOracleComp Bool α} {q k : ℕ} {s : State} {out : α} {c' : ℕ} {s' : State},
+      p.IsQueryBounded q →
+      (out, (c', s')) ∈ (ProbOracleComp.runWith (countOracle oracle) p (k, s)).support →
+      c' ≤ k + q := by
+  intro p q k s out c' s' hq hmem
+  induction hq generalizing k s with
+  | pure a n =>
+    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    omega
+  | liftBind req cont n _ ih =>
+    rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_bind,
+      OracleComp.interpret_query, StateT.run_bind] at hmem
+    cases req with
+    | inl m =>
+      simp only [StateT.lift, StateT.run, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
+      rcases hmem with ⟨⟨r, c₁, st₁⟩, ⟨r', _, rfl, rfl, rfl⟩, h2⟩
+      change (out, (c', s')) ∈ ((OracleComp.interpret (OracleComp.sumHandler
+        (fun n => StateT.lift (ProbComp.unifOracle n)) (countOracle oracle))
+        (cont r)).run (k, s)).support at h2
+      rw [← ProbOracleComp.runWith_eq_run_interpret] at h2
+      have hih := ih r h2
+      simp only [Sum.elim_inl]
+      omega
+    | inr rw =>
+      simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
+        PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
+      rcases hmem with ⟨⟨r, c₁, st₁⟩, ⟨⟨r', st'⟩, _, heq⟩, h2⟩
+      cases heq
+      change (out, (c', s')) ∈ ((OracleComp.interpret (OracleComp.sumHandler
+        (fun n => StateT.lift (ProbComp.unifOracle n)) (countOracle oracle))
+        (cont r')).run (k + 1, st')).support at h2
+      rw [← ProbOracleComp.runWith_eq_run_interpret] at h2
+      have hih := ih r' h2
+      simp only [Sum.elim_inr]
+      omega
+
+private theorem runWith_machine_runOracle_eq_bind_runCoins {k : ℕ} {Control State : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (oracle : Bool × List Bool → StateT State PMF (List Bool))
+    (clock : ℕ) (input : List Bool) (s : State) :
+    ProbOracleComp.runWith oracle (machine.runOracle clock input) s =
+      (BitString.uniformList clock).bind fun coins =>
+        (OracleComp.interpret oracle (machine.runCoins (fun op word =>
+          OracleComp.query (spec := RawWordSpec) (op, word)) coins input)).run s := by
+  have hcoin : ∀ st : State,
+      (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
+        oracle) (ProbOracleComp.sample (ProbComp.uniform Bool))).run st =
+        PMF.map (fun bit => (bit, st)) (PMF.uniformOfFintype Bool) := fun st => by
+    rw [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_sample,
+      ProbComp.eval_uniform]
+  have hstep := run_interpret_runConfigFrom_eq_coins machine
+    (ProbOracleComp.sample (ProbComp.uniform Bool))
+    (fun op word => ProbOracleComp.query (op, word))
+    (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
+    hcoin clock (machine.initialConfig input) s
+  rw [ProbOracleComp.runWith_eq_run_interpret]
+  simp only [MultiTapePTM.runOracle, MultiTapePTM.run, MultiTapePTM.runFrom, runCoins, runFromCoins,
+    OracleComp.interpret_map, StateT.run_map]
+  have hsub : ∀ (coins : List Bool) {inp : List Bool}
+      (cfg : MultiTapeMachine.Config k Bool Control Bool inp) (st : State),
+      (OracleComp.interpret (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
+        oracle) (machine.runConfigFromCoins (fun op word => ProbOracleComp.query (op, word))
+          coins cfg)).run st =
+        (OracleComp.interpret oracle (machine.runConfigFromCoins (fun op word =>
+          OracleComp.query (spec := RawWordSpec) (op, word)) coins cfg)).run st := by
+    intro coins
+    induction coins with
+    | nil => intro inp cfg st; rfl
+    | cons bit coins ih =>
+      intro inp cfg st
+      simp only [runConfigFromCoins_cons, OracleComp.interpret_bind, StateT.run_bind]
+      cases hs : cfg.tapes.state with
+      | none =>
+        simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, hs, OracleComp.interpret_pure,
+          StateT.run_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+        exact ih _ _
+      | some state =>
+        simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, hs, map_pure, pure_bind]
+        cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+            cfg.answerSymbols bit with
+        | step action symbol move =>
+          simp only [OracleComp.interpret_pure, StateT.run_pure, PMF.monad_bind_eq_bind,
+            PMF.monad_pure_eq_pure, PMF.pure_bind]
+          exact ih _ _
+        | query op next =>
+          simp only [OracleComp.interpret_bind, OracleComp.interpret_query,
+            ProbOracleComp.query, StateT.run_bind,
+            OracleComp.interpret_pure, StateT.run_pure, PMF.monad_bind_eq_bind,
+            PMF.monad_pure_eq_pure]
+          refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ans, st'⟩ _ => ?_
+          exact ih _ _
+  rw [hstep, PMF.monad_map_eq_map, PMF.map_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+  rw [← PMF.monad_map_eq_map, hsub]
+
+private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    {adv : WordOracleComp Bool (List Bool × List Bool)} {input : List Bool} {clock q : ℕ}
+    (hq : adv.IsQueryBounded q)
+    (hadv : ∀ (State : Type) (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv) s =
+        ProbOracleComp.runWith oracle (machine.runOracle clock input) s)
+    {State : Type} (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State) :
+    ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv) s =
+      (BitString.uniformList clock).bind fun coins =>
+        (OracleComp.interpret oracle (capRawWord q
+          (machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+            coins input))).run s := by
+  rw [hadv State oracle s, runWith_machine_runOracle_eq_bind_runCoins]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hmem => ?_
+  symm
+  refine runWith_capRawWord_eq_of_queryCount oracle (k := 0) fun out c' s' hout => ?_
+  have hcnt : (out, (c', s')) ∈ (ProbOracleComp.runWith (countOracle oracle)
+      ((encProd encBits encBits) <$> adv) (0, s)).support := by
+    rw [hadv (ℕ × State) (countOracle oracle) (0, s),
+      runWith_machine_runOracle_eq_bind_runCoins, PMF.mem_support_bind_iff]
+    exact ⟨coins, hmem, hout⟩
+  have hq_map : ((encProd encBits encBits) <$> adv).IsQueryBounded q :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr hq
+  exact countOracle_le_of_isQueryBounded oracle hq_map hcnt
+
+private theorem eval_interpret_runConfigFromCoins_sumHandler {k : ℕ} {Control State : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (h : Bool × List Bool → StateT State ProbComp (List Bool)) :
+    ∀ (coins : List Bool) {inp : List Bool}
+      (cfg : MultiTapeMachine.Config k Bool Control Bool inp) (st : State),
+      ProbComp.eval ((OracleComp.interpret
+          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) h)
+          (machine.runConfigFromCoins (fun op word => ProbOracleComp.query (op, word))
+            coins cfg)).run st) =
+        ProbComp.eval ((OracleComp.interpret h (machine.runConfigFromCoins
+          (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+          coins cfg)).run st) := by
+  intro coins
+  induction coins with
+  | nil => intro inp cfg st; rfl
+  | cons bit coins ih =>
+    intro inp cfg st
+    simp only [runConfigFromCoins_cons, OracleComp.interpret_bind, StateT.run_bind,
+      ProbComp.eval_bind]
+    cases hs : cfg.tapes.state with
+    | none =>
+      simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, hs, OracleComp.interpret_pure,
+        StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind]
+      exact ih cfg st
+    | some state =>
+      simp only [runConfigFrom, MultiTapeMachine.runConfigFrom, hs, map_pure, pure_bind]
+      cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+          cfg.answerSymbols bit with
+      | step action symbol move =>
+        simp only [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind]
+        exact ih _ st
+      | query op next =>
+        simp only [OracleComp.interpret_bind, OracleComp.interpret_query, ProbOracleComp.query,
+          StateT.run_bind, OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_bind,
+          ProbComp.eval_pure]
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ans, st'⟩ _ => ?_
+        exact ih _ st'
+
+/-- Interpreting saved-coin replay through a sum handler drops the unused private-sampling branch
+at the distribution level. -/
+theorem eval_interpret_runCoins_sumHandler {k : ℕ} {Control State : Type}
+    (machine : MultiTapePTM k Bool Control Bool)
+    (h : Bool × List Bool → StateT State ProbComp (List Bool))
+    (coins input : List Bool) (st : State) :
+    ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) h)
+        (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins input)).run st) =
+      ProbComp.eval ((OracleComp.interpret h (machine.runCoins
+        (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+        coins input)).run st) := by
+  rw [runCoins, runFromCoins, runCoins, runFromCoins]
+  simp only [OracleComp.interpret_map, StateT.run_map, ProbComp.eval_map]
+  exact congrArg (PMF.map (Prod.map
+      (fun final : MultiTapeMachine.Config k Bool Control Bool input => final.tapes.output) id))
+    (eval_interpret_runConfigFromCoins_sumHandler machine h coins (machine.initialConfig input) st)
+
+private theorem isCostBounded_interpret_wordQuery {Digest α : Type}
+    (digestEncoding : Digest ↪ List Bool)
+    (cost : List Bool ⊕ List Bool → ℕ)
+    (hcost : ∀ q, cost q ≤ 1)
+    {p : OracleComp RawWordSpec α} {q : ℕ} (hp : p.IsQueryBounded q) :
+    OracleComp.IsCostBounded cost
+      (OracleComp.interpret (fun req : Bool × List Bool => wordQuery digestEncoding req.1 req.2)
+        p) q := by
+  induction hp with
+  | pure a n =>
+    change OracleComp.IsCostBounded cost
+      (OracleComp.interpret (fun req : Bool × List Bool => wordQuery digestEncoding req.1 req.2)
+        (pure a)) n
+    simpa only [OracleComp.interpret_pure] using OracleComp.IsCostBounded.pure a n
+  | liftBind req cont n _ ih =>
+    change OracleComp.IsCostBounded cost
+      (OracleComp.interpret (fun r => wordQuery digestEncoding r.1 r.2)
+        (OracleComp.query req >>= cont)) (n + 1)
+    rw [OracleComp.interpret_bind, OracleComp.interpret_query, Nat.add_comm]
+    exact ((isQueryBounded_wordQuery digestEncoding req.1 req.2).of_le hcost).bind ih
+
+/-- Query-capped explicit-coin forger backed by a fixed native oracle machine `machine`, drawing
+`clock` private coin bits and forwarding at most `q` external oracle calls on keys of length at most
+`pkLen`. -/
+noncomputable def concreteCoinForger {Digest : Type} {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (digestEncoding : Digest ↪ List Bool)
+    (pkLen clock q n : ℕ) : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest where
+  Coins := List Bool
+  coins := BitString.uniformList clock
+  forge pk coins :=
+    if pk.length ≤ pkLen then
+      (Decoder.bits.pair Decoder.bits).decode <$>
+        OracleComp.interpret (fun req => wordQuery digestEncoding req.1 req.2)
+          (capRawWord q (machine.runCoins (fun op word =>
+            OracleComp.query (spec := RawWordSpec) (op, word))
+            coins (encProd encUnary encBits (n, pk))))
+    else pure ([], [])
+
+/-- Every concrete query-capped forger satisfies `(q, q)` call bounds unconditionally. -/
+theorem callBounded_concreteCoinForger {Digest : Type} {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control Bool) (digestEncoding : Digest ↪ List Bool)
+    (pkLen clock q n : ℕ) :
+    (concreteCoinForger machine digestEncoding pkLen clock q n).CallBounded q q := by
+  intro pk coins
+  dsimp only [concreteCoinForger]
+  split_ifs
+  · have hq := isQueryBounded_capRawWord q (machine.runCoins
+      (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+      coins (encProd encUnary encBits (n, pk)))
+    exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (isCostBounded_interpret_wordQuery digestEncoding signingCost
+          (fun q => by cases q <;> simp [signingCost]) hq),
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (isCostBounded_interpret_wordQuery digestEncoding hashCost
+          (fun q => by cases q <;> simp [hashCost]) hq)⟩
+  · exact ⟨.pure _ q, .pure _ q⟩
+
+/-- Exact equality between the native `wordEufCmaGame` of a query-bounded oracle machine and
+the explicit-coin `eufCmaGame` of `concreteCoinForger` whenever every generated public key has
+length at most `pkLen`. -/
+theorem wordEufCmaGame_eq_concreteCoinForger {Digest SK : Type}
+    [Fintype Digest] [Nonempty Digest] (digestEncoding : Digest ↪ List Bool)
+    (scheme : Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
+    {pkLen clock q n : ℕ}
+    (hpk : ∀ keys ∈ scheme.keyGen.support, keys.1.length ≤ pkLen)
+    {adv : List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
+    (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
+      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv pk) s =
+        ProbOracleComp.runWith oracle
+          (machine.runOracle clock (encProd encUnary encBits (n, pk))) s) :
+    wordEufCmaGame digestEncoding scheme adv =
+      eufCmaGame scheme (concreteCoinForger machine digestEncoding pkLen clock q n) := by
+  rw [wordEufCmaGame, eufCmaGame_eq_worldGame, worldGame]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  have hklen := hpk keys hkeys
+  rw [eval_worldRealize_eq_bind scheme keys.1 keys.2 (routeWordProgram digestEncoding (adv keys.1))
+    (BitString.uniformList clock)
+    (fun coins =>
+      (concreteCoinForger machine digestEncoding pkLen clock q n).forge keys.1 coins)]
+  · simp only [concreteCoinForger, Probability.PMF.monad_bind_eq_bind]
+    refine congrArg _ (funext fun r => congrArg _ (congrArg _ (funext fun v =>
+      funext fun x => funext fun pairs => ?_)))
+    congr 1
+    exact congrArg (!·) (Bool.eq_iff_iff.mpr (by simp))
+  intro Store h s
+  dsimp only [concreteCoinForger]
+  have hdec : (fun p : List Bool × List Bool =>
+      (Decoder.bits.pair Decoder.bits).decode (encProd encBits encBits p)) = id := by
+    funext p; exact (Decoder.bits.pair Decoder.bits).decode_enc p
+  have hrw : adv keys.1 = (Decoder.bits.pair Decoder.bits).decode <$>
+      ((encProd encBits encBits) <$> adv keys.1) := by
+    simp only [Functor.map_map, hdec, id_map]
+  rw [run_interpret_routeWordProgram, hrw, ProbOracleComp.runWith_map]
+  have hcap := runWith_eq_bind_capRawWord machine (hq keys.1 hklen) (hadv keys.1 hklen)
+    (fun req => OracleComp.interpret h (wordQuery digestEncoding req.1 req.2)) s
+  have hmap_cap : ProbOracleComp.runWith
+      (fun req => OracleComp.interpret h (wordQuery digestEncoding req.1 req.2))
+      ((encProd encBits encBits) <$> adv keys.1) s =
+      (BitString.uniformList clock).bind fun coins =>
+        (OracleComp.interpret h (OracleComp.interpret
+          (fun req => wordQuery digestEncoding req.1 req.2)
+          (capRawWord q (machine.runCoins (fun op word =>
+            OracleComp.query (spec := RawWordSpec) (op, word))
+            coins (encProd encUnary encBits (n, keys.1)))))).run s := by
+    rw [hcap]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+    rw [OracleComp.interpret_interpret]
+  rw [hmap_cap, PMF.map_bind]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+  simp only [hklen, ite_true]
+  have hrun_dec : ∀ (p : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) Digest)
+      (List Bool)),
+      PMF.map (Prod.map (Decoder.bits.pair Decoder.bits).decode id)
+        ((OracleComp.interpret h p).run s) =
+        ProbOracleComp.runWith h
+          (liftOracleForger ((Decoder.bits.pair Decoder.bits).decode <$> p)) s := by
+    intro p
+    rw [ProbOracleComp.runWith_eq_run_interpret]
+    unfold liftOracleForger
+    rw [OracleComp.interpret_interpret]
+    simp only [OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map]
+    have hfn : (fun q => OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) h)
+        (ProbOracleComp.query q)) = h := funext fun q_spec => by
+      simp [ProbOracleComp.query, OracleComp.interpret_query]
+    rw [hfn]
+    rfl
+  exact hrun_dec _
+
+end ConcreteCoinForger
 
 end Cslib.Crypto.Protocols.ROMSignature
