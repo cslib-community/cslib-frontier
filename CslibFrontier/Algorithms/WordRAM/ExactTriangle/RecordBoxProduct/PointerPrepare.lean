@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Patch
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.InputSpec
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 

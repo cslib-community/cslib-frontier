@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RawInput
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationAdjacency
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 
 /-!
 # Actual producer chunks admit the native query copies
