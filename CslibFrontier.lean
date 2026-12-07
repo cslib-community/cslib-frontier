@@ -8478,6 +8478,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Hermite
 public import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.EvalRun
 public import CslibFrontier.Foundations.Data.Code.OddCircuit
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocCompile
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.LowerBound

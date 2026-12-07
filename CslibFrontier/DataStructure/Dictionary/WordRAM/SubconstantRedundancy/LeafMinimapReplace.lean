@@ -177,7 +177,9 @@ structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
             slots₀ (DynamicMatching.matching scheme S.val S.property.le
               ⟨a, mem_of_mem_erase ha_er⟩).val)
 
-private theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ → ℕ} :
+/-- Two relocation code arrays that agree on `[idx, idx + k)` evaluate identically under
+`evalRelocOps`. -/
+theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ → ℕ} :
     ∀ (k idx : ℕ) (st : (ℕ → α) × α), (∀ t < k, c₁ (idx + t) = c₂ (idx + t)) →
       evalRelocOps n' c₁ k idx st = evalRelocOps n' c₂ k idx st
   | 0, _, _, _ => rfl
