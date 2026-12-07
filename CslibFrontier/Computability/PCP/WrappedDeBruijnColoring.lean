@@ -7,8 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
-public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -218,8 +218,7 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       (∀ i : Fin 18, constraint.degreeOf i.castSucc ≤ max (3 * (Fintype.card A - 1))
         (Fintype.card A)) ∧
       let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
-        ∀ x ∈ H, MvPolynomial.eval
-          (Fin.snoc (fun i => f (scale i * x + offset i)) x) constraint = 0
+        ∀ x ∈ H, affineConstraintEval constraint scale offset f x = 0
       (∀ f, vanishes f ↔ ∃ color : V → A, ∀ v,
         f (embed v) = alphabet (color v) ∧ I.Valid color v) ∧
       ((∃ witness : (AdjoinRoot q)[X],
@@ -282,7 +281,7 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     rw [EquivLike.range_comp, Function.Embedding.sumSet_range, hdomain]
   refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
   rw [← hrange]
-  simp only [Set.forall_mem_range]
+  simp only [Set.forall_mem_range, affineConstraintEval]
   have htuple (color : V → A) (v : V) :
       color ∘ neighbor v = ![color v, color (wrappedDeBruijnSuccessor 0 v),
         color (wrappedDeBruijnSuccessor 1 v)] := by

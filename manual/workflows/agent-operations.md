@@ -143,6 +143,10 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
+A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+`python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
+reports the commit, head and tree it checked, changing nothing on GitHub
+([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
 Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
 and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
 pull request into it that a maintainer merges. What needs a person is in the open issue

@@ -49,21 +49,23 @@ open Cslib.Probability
 640 at ML-DSA-65 and ML-DSA-87. -/
 abbrev maskPolyBytes (s : Level) := 32 * (s.params.γ₁.log2 + 1)
 
-private abbrev decodeMaskRow (s : Level) (bytes : List Byte) : Vector (ZMod 8380417) 256 :=
+/-- Unpack one 256-coefficient mask polynomial from its signed byte encoding. -/
+abbrev decodeMaskRow (s : Level) (bytes : List Byte) : Vector (ZMod 8380417) 256 :=
   (unpackSigned 1 (s.params.γ₁.log2 + 1) s.params.γ₁ bytes).get 0
 
-private def expandMaskFrom (s : Level) (κ : ℕ) (read : ℕ → List Byte) :
+/-- Decode all `ℓ` mask polynomials starting at counter `κ` from a nonce-indexed byte reader. -/
+@[expose] def expandMaskFrom (s : Level) (κ : ℕ) (read : ℕ → List Byte) :
     Vector (Vector (ZMod 8380417) 256) s.params.ℓ :=
   Vector.ofFn fun i : Fin s.params.ℓ => decodeMaskRow s (read (κ + i.val))
 
 /-- The Algorithm 34 mask at counter `κ` from private bytes indexed by its two-byte nonce. -/
-def maskFromRow (s : Level) (row : FixedBytes 2 → FixedBytes (maskPolyBytes s)) (κ : ℕ) :
+@[expose] def maskFromRow (s : Level) (row : FixedBytes 2 → FixedBytes (maskPolyBytes s)) (κ : ℕ) :
     Vector (Vector (ZMod 8380417) 256) s.params.ℓ :=
   expandMaskFrom s κ fun nonce => (row (nonceSuffix nonce)).toList
 
 /-- ExpandMask (Algorithm 34). Each mask polynomial absorbs the same seed and its own
 two-byte little-endian counter, and decodes 256 coefficients in [1 − γ₁, γ₁]. -/
-def Xofs.expandMask (H : Xofs) (s : Level) (seed : List Byte) (κ : ℕ) :
+@[expose] def Xofs.expandMask (H : Xofs) (s : Level) (seed : List Byte) (κ : ℕ) :
     Vector (Vector (ZMod 8380417) 256) s.params.ℓ :=
   expandMaskFrom s κ fun nonce => H.h256.readBytes (nonceInput seed nonce) (maskPolyBytes s)
 
@@ -71,13 +73,14 @@ def Xofs.expandMask (H : Xofs) (s : Level) (seed : List Byte) (κ : ℕ) :
 abbrev expandMask := Xofs.expandMask Xofs.shake
 
 /-- The mask and materialized module product computed before the Algorithm 7 challenge. -/
-private structure AttemptCommitment (s : Level) where
+structure AttemptCommitment (s : Level) where
   /-- The mask vector produced by Algorithm 34. -/
   mask : Fin s.params.ℓ → Poly
   /-- The full commitment before taking its high bits. -/
   product : Fin s.params.k → Poly
 
-private def AttemptCommitment.ofMask (s : Level) (A : PublicMatrix s)
+/-- Compute the materialized matrix-mask commitment product for one signing attempt. -/
+@[expose] def AttemptCommitment.ofMask (s : Level) (A : PublicMatrix s)
     (y : Fin s.params.ℓ → Poly) : AttemptCommitment s :=
   ⟨y, ringVectorCoeffs (tabulateRingVector (moduleSISMap A y))⟩
 
@@ -88,7 +91,7 @@ private def Xofs.prepareAttempt (H : Xofs) (s : Level) (A : PublicMatrix s) (mas
 
 /-- Complete Algorithm 7 using the sampled challenge and digest. XOF exhaustion is fatal,
 a failed norm or hint check rejects the mask, and success returns the encoded signature. -/
-def finishSigningAttempt (s : Level) (sk : PrivateKey s) (y : Fin s.params.ℓ → Poly)
+@[expose] def finishSigningAttempt (s : Level) (sk : PrivateKey s) (y : Fin s.params.ℓ → Poly)
     (w : Fin s.params.k → Poly) (digest : List Byte) (challenge : Option Poly) :
     Option (Option (List Byte)) := do
   let c ← challenge
@@ -107,14 +110,16 @@ theorem length_finishSigningAttempt {s : Level} {sk : PrivateKey s} {y w digest 
   split_ifs at hresp with _ hh
   exact (Option.some.inj hresp) ▸ length_encodeSignature _ _ hd hh.2
 
-private def Xofs.attemptWithMask (H : Xofs) (s : Level) (sk : PrivateKey s)
+/-- Execute one Algorithm 7 signing attempt using an explicit mask vector `y`. -/
+@[expose] def Xofs.attemptWithMask (H : Xofs) (s : Level) (sk : PrivateKey s)
     (matrix : PublicMatrix s) (μ : List Bool) (y : Fin s.params.ℓ → Poly) :
     Option (Option (List Byte)) :=
   let prep := AttemptCommitment.ofMask s matrix y
   let digest := H.commitmentDigest s (highBitsVec s.params prep.product) μ
   finishSigningAttempt s sk prep.mask prep.product digest (H.sampleInBall s digest)
 
-private def Xofs.attempt (H : Xofs) (s : Level) (sk : PrivateKey s) (matrix : PublicMatrix s)
+/-- Execute one Algorithm 7 signing attempt by expanding the mask at counter `κ`. -/
+@[expose] def Xofs.attempt (H : Xofs) (s : Level) (sk : PrivateKey s) (matrix : PublicMatrix s)
     (μ : List Bool) (maskSeed : List Byte) (κ : ℕ) : Option (Option (List Byte)) :=
   H.attemptWithMask s sk matrix μ (ringVectorCoeffs (H.expandMask s maskSeed κ))
 
@@ -132,15 +137,20 @@ private def signingRetryLoop {m : Type → Type} [Monad m] {α R : Type} (stride
     | some (some sig) => pure (reply (some sig))
     | some none => signingRetryLoop stride reply tryAt fuel (κ + stride)
 
-private def firstAccepted (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte))) :
+/-- Run up to `fuel` signing attempts stepping the counter by `stride`, stopping on fatal
+exhaustion (`none`) or acceptance (`some (some sig)`), and retrying on rejection (`some none`). -/
+def firstAccepted (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte))) :
     ℕ → ℕ → Option (List Byte) :=
   signingRetryLoop (m := Id) stride id tryAt
 
-private def terminalReply {α : Type} : Option (Option α) → Option (Option α)
+/-- Convert a single signing-attempt outcome into a `findSome?` entry: fatal exhaustion becomes
+`some none`, rejection becomes `none`, and acceptance becomes `some (some sig)`. -/
+@[expose] def terminalReply {α : Type} : Option (Option α) → Option (Option α)
   | none => some none
   | some reply => reply.map some
 
-private theorem firstAccepted_eq_terminal (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte)))
+/-- `firstAccepted` equals the joined first terminal reply across the `k` scheduled counters. -/
+theorem firstAccepted_eq_terminal (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte)))
     (k start : ℕ) :
     firstAccepted stride tryAt k start =
       (Fin.findSome? fun i : Fin k => terminalReply (tryAt (start + i.val * stride))).join := by
@@ -157,9 +167,39 @@ private theorem firstAccepted_eq_terminal (stride : ℕ) (tryAt : ℕ → Option
     | some r =>
       cases r <;> simp [signingRetryLoop, id_bind_eq, id_pure_eq, h, terminalReply, ih]
 
+/-- Unfold one step of `firstAccepted`. -/
+theorem firstAccepted_succ (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte))) (fuel start : ℕ) :
+    firstAccepted stride tryAt (fuel + 1) start =
+      match tryAt start with
+      | none => none
+      | some (some sig) => some sig
+      | some none => firstAccepted stride tryAt fuel (start + stride) := by
+  rw [firstAccepted, signingRetryLoop]
+  rcases h : tryAt start with _ | (_ | sig) <;> simp [id_bind_eq, id_pure_eq]
+
+/-- Split `firstAccepted` across a prefix of `pre` attempts and a suffix of `post` attempts. -/
+theorem firstAccepted_add (stride : ℕ) (tryAt : ℕ → Option (Option (List Byte)))
+    (pre post start : ℕ) :
+    firstAccepted stride tryAt (pre + post) start =
+      match Fin.findSome? (fun i : Fin pre => terminalReply (tryAt (start + i.val * stride))) with
+      | some r => r
+      | none => firstAccepted stride tryAt post (start + pre * stride) := by
+  induction pre generalizing start with
+  | zero => simp
+  | succ pre ih =>
+    have next (i : Fin pre) : start + i.succ.val * stride = start + stride + i.val * stride := by
+      rw [Fin.val_succ, Nat.succ_mul]; omega
+    rw [Nat.succ_add, firstAccepted_succ, Fin.findSome?_succ]
+    simp only [Fin.val_zero, zero_mul, add_zero, next]
+    rcases h : tryAt start with _ | (_ | sig)
+    · simp [terminalReply]
+    · have eq : start + (pre + 1) * stride = start + stride + pre * stride := by ring
+      simpa only [terminalReply, Option.map_none, Option.none_or, eq] using ih (start + stride)
+    · simp [terminalReply]
+
 /-- Algorithm 7's 814-attempt loop with an explicit mask at each retry counter. The ambient XOF
 supplies the commitment digests and sparse challenges. -/
-def Xofs.signingRetries (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+@[expose] def Xofs.signingRetries (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
     (μ : List Bool) (mask : ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ) :
     Option (List Byte) :=
   firstAccepted s.params.ℓ (fun nonce => H.attemptWithMask s sk A μ
@@ -208,6 +248,24 @@ After 814 rejected attempts it returns the single error of Appendix C. -/
 def Xofs.signInternal (H : Xofs) (s : Level) (bytes : List Byte) (formatted : List Bool)
     (rnd : FixedBytes 32) : Option (List Byte) :=
   H.runSigning s (H.startSigning s bytes formatted rnd)
+
+/-- Unfold `Xofs.signInternal` into key decoding, matrix expansion, representative and mask-seed
+derivation, and the 814-attempt retry loop. -/
+theorem Xofs.signInternal_eq (H : Xofs) (s : Level) (bytes : List Byte) (formatted : List Bool)
+    (rnd : FixedBytes 32) :
+    H.signInternal s bytes formatted rnd = (do
+      let sk ← decodePrivate s bytes
+      let A ← H.expandA s sk.rho
+      let μ := H.representativeFromTr sk.tr formatted
+      let maskSeed := H.h256.read (maskSeedInput sk.key rnd μ) 64
+      H.signingRetries s sk A μ (H.expandMask s maskSeed)) := by
+  unfold Xofs.signInternal Xofs.runSigning Xofs.startSigning Xofs.startSigningWithSeed
+    Xofs.startDecodedSigning
+  cases decodePrivate s bytes with
+  | none => rfl
+  | some sk =>
+    simp only [Option.bind_eq_bind, Option.bind_some]
+    cases H.expandA s sk.rho <;> rfl
 
 /-- FIPS 202 specialization of `Xofs.signInternal`. -/
 abbrev signInternal := Xofs.signInternal Xofs.shake
@@ -536,6 +594,15 @@ private def Xofs.signAndLog (H : Xofs) (s : Level) (sk : List Byte) (q : Signing
 noncomputable def Xofs.signingOracle (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
     (log : List Forgery) : PMF (Option (List Byte) × List Forgery) :=
   (PMF.uniformOfFintype (FixedBytes 32)).map (H.signAndLog s sk q log)
+
+/-- Evaluating `Xofs.signingOracle` samples a uniform 32-byte hedge, signs, and logs the reply. -/
+theorem Xofs.signingOracle_eq (H : Xofs) (s : Level) (sk : List Byte) (q : SigningQuery)
+    (log : List Forgery) :
+    H.signingOracle s sk q log =
+      (PMF.uniformOfFintype (FixedBytes 32)).map fun rnd =>
+        let sig := H.sign s sk q.message q.context rnd
+        (sig, q.logReply sig log) := by
+  rfl
 
 /-- Run the forger against the actual signed responses with 32 independent byte draws per
 request. The program returns the adversary's output and the full successful signing log. -/
