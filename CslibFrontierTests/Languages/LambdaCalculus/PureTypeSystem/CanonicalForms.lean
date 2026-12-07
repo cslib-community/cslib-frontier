@@ -1,4 +1,5 @@
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.CanonicalForms
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
