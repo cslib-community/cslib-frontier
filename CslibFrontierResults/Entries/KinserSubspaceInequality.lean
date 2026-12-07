@@ -28,7 +28,6 @@ register_result "kinser-subspace-inequalities" where
     kinserExpr_four_eq_ingleton,
     kinser_ineq_of_subspace_rank,
     kinser_ineq_subspaceRankCone,
-    subspaceRankCone_subset_ingletonCone,
     kinserWitness_isPolymatroid,
     kinserExpr_kinserWitness,
     ingleton_ineq_kinserWitness,
