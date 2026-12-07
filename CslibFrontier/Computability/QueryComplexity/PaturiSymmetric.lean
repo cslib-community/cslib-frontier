@@ -32,6 +32,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.RingTheory.Polynomial.Chebyshev
+import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Paturi's tight characterization of approximate degree for symmetric Boolean functions

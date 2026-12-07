@@ -13,9 +13,7 @@ public import CslibFrontier.GameTheory.Mechanism.Taxation
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.MeasureTheory.Integral.Bochner.Set
 import Mathlib.Topology.Connected.Basic
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!

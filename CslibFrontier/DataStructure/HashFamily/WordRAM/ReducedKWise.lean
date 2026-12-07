@@ -1141,11 +1141,6 @@ private theorem ClmulInv.congr {base w w₀ b b' k r_val acc_val : ℕ} {x y : D
 @[expose] def zeroProdCode (L : ℕ) : Code .exact 240 :=
   seqAsc (fun d => .op (.const (prodReg d) 0)) (2 * L)
 
-private theorem packLimbs_zero_fn (c n : ℕ) : packLimbs c n (fun _ => 0) = 0 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [packLimbs, ih]
-
 private theorem zeroProdCode_exec {base w w₀ b b' k r_val acc_val : ℕ}
     (x : Data 240) (hinv : ClmulInv base w w₀ b b' k r_val acc_val x) :
     let t := reducedTrinomialStep w₀ b b'

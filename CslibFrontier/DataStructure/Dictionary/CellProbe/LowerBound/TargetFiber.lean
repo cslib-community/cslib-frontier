@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PoolSymmetry
 import CslibFrontier.Probability.PMF.Symmetry
-import Mathlib.GroupTheory.Perm.Support
+import Mathlib.GroupTheory.Perm.Support.Finset.Basic
 import Mathlib.Logic.Equiv.Fintype
 
 /-!

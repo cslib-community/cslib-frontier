@@ -506,7 +506,7 @@ private theorem toOuterMeasure_eval_dlSelfReduceAttempt_not_le
     simp [F.smul_encode, (F.encode_injective d).eq_iff, (F.smul_generator_injective d).eq_iff]
   rw [hpass]
   have h := F.advantage_dlSelfReduceAdversary_le adversary n d α
-  rw [Experiment.advantage, Game.advantage, NNReal.nndist_eq] at h
+  rw [Experiment.advantage, Game.advantage, NNReal.nnDist_eq] at h
   have h' := tsub_le_iff_right.mpr (tsub_le_iff_left.mp ((le_max_right _ _).trans h))
   exact (ENNReal.coe_le_coe.mpr h').trans_eq (Game.coe_succProbability_ennreal _)
 

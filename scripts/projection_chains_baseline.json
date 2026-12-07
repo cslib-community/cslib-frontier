@@ -1,6 +1,5 @@
 {
  "CslibFrontier/Algorithms/Lean/Dijkstra/Native/Domain.lean": 2,
- "CslibFrontier/Algorithms/Lean/EdgeCSP/Forest/Events.lean": 1,
  "CslibFrontier/Algorithms/Lean/Knapsack/FPTAS.lean": 1,
  "CslibFrontier/Algorithms/Lean/LubyMIS.lean": 2,
  "CslibFrontier/Algorithms/Reachability/Reingold.lean": 2,
@@ -54,7 +53,6 @@
  "CslibFrontier/Computability/Machines/Turing/MultiTape/Universal/Windowed.lean": 5,
  "CslibFrontier/Computability/Machines/Turing/SingleTape/Partrec.lean": 2,
  "CslibFrontier/Computability/PolyTime/CNF/SparseCNFLeafCounter.lean": 3,
- "CslibFrontier/Computability/PolyTime/CSP/Edge/Augmenting.lean": 1,
  "CslibFrontier/Computability/PolyTime/CommonCountingAccum.lean": 3,
  "CslibFrontier/Computability/PolyTime/LinearAlgebra/BooleanMeasurements.lean": 1,
  "CslibFrontier/Computability/PolyTime/LinearAlgebra/ReplacementDesignBuilder.lean": 1,

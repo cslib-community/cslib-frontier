@@ -127,7 +127,7 @@ theorem advantage_roCommitSim_le (saltBits outBits : ℕ → ℕ) (C : Finset (F
   · exact (advantage_roCommit_honestCommitter saltBits outBits (by decide) hZ κ z).trans
       (le_max_left _ _)
   · rw [advantage, Game.advantage, eval_exec_roCommit_corruptBoth saltBits outBits Z κ z,
-      nndist_self]
+      nnDist_self]
     exact zero_le
 
 /-- Concrete dummy-adversary UC emulation of `fcom` by `roCommitProtocol` across all four static

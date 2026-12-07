@@ -61,23 +61,23 @@ example : ¬ S₁.IsCover {⟨1, by decide⟩} := by
 
 /-! ### The empty ground list -/
 
-example (k : ℕ) (r : List Bool) : reduce ((⟨[], [[0]]⟩, k), r) = fallback :=
-  reduce_of_ground_eq_nil rfl k r
+example (k : ℕ) (r : List Bool) : reduce (⟨⟨[], [[0]]⟩, k⟩, r) = fallback :=
+  reduce_of_ground_eq_nil rfl r
 
-example : fallback.Positive := reduce_positive ((⟨[], []⟩, 0), [])
+example : fallback.Positive := reduce_positive (⟨⟨[], []⟩, 0⟩, [])
 
 /-! ### Completeness -/
 
-private theorem S₀_yes : (S₀, 2) ∈ (GapSetCover 3).yes := by
+private theorem S₀_yes : (⟨S₀, 2⟩ : SetCoverInstance) ∈ (GapSetCover 3).yes := by
   have hC : S₀.IsCover univ := (forall_residues_iff S₀ univ).mp (by decide)
   have hopt := SetSystem.optCoverSize_le hC
   simp only [card_univ, Fintype.card_fin] at hopt
   exact mem_yes_iff.mpr ⟨⟨univ, hC⟩, hopt⟩
 
-example (r : List Bool) : reduce ((S₀, 2), r) ∈ MultiMCSP Boolean.DeMorgan.interpretation :=
+example (r : List Bool) : reduce (⟨S₀, 2⟩, r) ∈ MultiMCSP Boolean.DeMorgan.interpretation :=
   reduce_mem_of_yes S₀_yes r
 
-example (r : List Bool) : reduce ((S₀, 2), r) ∈ MultiMCSP Boolean.interpretation :=
+example (r : List Bool) : reduce (⟨S₀, 2⟩, r) ∈ MultiMCSP Boolean.interpretation :=
   reduce_mem_of_yes S₀_yes r
 
 /-! ### Soundness -/
@@ -85,7 +85,7 @@ example (r : List Bool) : reduce ((S₀, 2), r) ∈ MultiMCSP Boolean.interpreta
 /-- The singletons `{0}, {1}, {2}` on the ground list `[0, 1, 2]`. -/
 private def S₂ : SetSystem := ⟨[0, 1, 2], [[0], [1], [2]]⟩
 
-private theorem S₂_no : (S₂, 1) ∈ (GapSetCover 3).no := by
+private theorem S₂_no : (⟨S₂, 1⟩ : SetCoverInstance) ∈ (GapSetCover 3).no := by
   have hC : S₂.IsCover univ := (forall_residues_iff S₂ univ).mp (by decide)
   have hcov : S₂.Coverable := ⟨univ, hC⟩
   -- Every cover uses all three sets.

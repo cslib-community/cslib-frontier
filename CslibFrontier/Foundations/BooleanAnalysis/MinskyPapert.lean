@@ -15,14 +15,13 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Tribes
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -97,20 +96,6 @@ open Cslib.Circuits Cslib.Circuits.Boolean Finset Polynomial
 open scoped BigOperators
 
 /-! ### Sign-change root counting for univariate real polynomials -/
-
-/-- A real polynomial with strictly opposite signs at `a < b` has a root in `(a, b)`. -/
-private theorem exists_root_Ioo_of_mul_neg {q : ℝ[X]} {a b : ℝ} (hab : a < b)
-    (hprod : q.eval a * q.eval b < 0) : ∃ z ∈ Set.Ioo a b, q.eval z = 0 := by
-  have hcont : ContinuousOn (fun x => q.eval x) (Set.Icc a b) := q.continuous.continuousOn
-  have hne_a : q.eval a ≠ 0 := left_ne_zero_of_mul hprod.ne
-  have hne_b : q.eval b ≠ 0 := right_ne_zero_of_mul hprod.ne
-  have hmem : ∃ z ∈ Set.Icc a b, q.eval z = 0 := by
-    rcases lt_or_gt_of_ne hne_a with hneg | hpos
-    · exact intermediate_value_Icc hab.le hcont ⟨hneg.le, by nlinarith⟩
-    · exact intermediate_value_Icc' hab.le hcont ⟨by nlinarith, hpos.le⟩
-  obtain ⟨z, hzIcc, hzeq⟩ := hmem
-  exact ⟨z, ⟨lt_of_le_of_ne hzIcc.1 fun h => hne_a (h ▸ hzeq),
-    lt_of_le_of_ne hzIcc.2 fun h => hne_b (h.symm ▸ hzeq)⟩, hzeq⟩
 
 /-- A real polynomial with `r` strict sign alternations along a strictly increasing sequence of
 `r + 1` points has degree at least `r`. -/

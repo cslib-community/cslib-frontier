@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Crypto.Computational.MerkleDamgard
 import CslibFrontier.Crypto.Computational.Rompel
 import CslibFrontier.Crypto.Negligible
@@ -19,8 +18,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Finiteness
 
 /-!
@@ -90,11 +88,7 @@ theorem polyTime_keyDigest {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (keyDigest H) encBits encBits := by
-  have hsplit := (ComputableInPolyTime.unary_div_const 3).comp
-    ComputableInPolyTime.length_bits
-  have hkey := ComputableInPolyTime.id'.bitsTakeWithInput hsplit
-  have hmessage := ComputableInPolyTime.id'.bitsDropWithInput hsplit
-  exact ComputableInPolyTime.bitsAppend hkey (hH.comp (hkey.prod hmessage))
+  realize_ppt [keyDigest]
 
 /-- The collision finder built from an inverter. On key `k` at parameter `n`, it samples a message
 `x` of length `2 n + r`, asks the inverter for a preimage of `k ++ H k x` at parameter `3 n + r`,
@@ -113,21 +107,7 @@ theorem isPPT_finder {H : List Bool → List Bool → List Bool} {adversary : In
       (encProd encBits encBits) encBits)
     (hadversary : IsPPT encBits adversary) (r : ℕ) :
     IsPPT (encProd encBits encBits) (finder H adversary r) := by
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => finder H adversary r p.1 p.2)
-  have hp := ComputableInPolyTime.id' (encIn := encProd encUnary encBits)
-  have hsample := ComputableInPolyTime.sampleList
-    (.unary_add' (.unary_mul' (.const 2) hp.fst') (.const r))
-  let middle := encProd (encProd encUnary encBits) encBits
-  have hm := ComputableInPolyTime.id' (encIn := middle)
-  have hprepare := (ComputableInPolyTime.unary_add'
-    (.unary_mul' (.const 3) hm.fst'.fst') (.const r)).prod
-    (.bitsAppend hm.fst'.snd' (hH.comp (hm.fst'.snd'.prod hm.snd')))
-  have hq := ComputableInPolyTime.id' (encIn := encProd middle encBits)
-  have hreturn := hq.fst'.snd'.prod (hq.snd'.bitsDropWithInput
-    ((ComputableInPolyTime.unary_div_const 3).comp (ComputableInPolyTime.length_bits.comp hq.snd')))
-  simpa only [finder, bind_pure_comp] using
-    IsPPTOn.bind_with hsample (IsPPTOn.map_with (IsPPTOn.preprocess hadversary hprepare) hreturn)
+  realize_ppt [finder]
 
 /-- On a key followed by a message of length `2 |k| + r` with `r < 3`, the construction outputs
 the key followed by the message's digest. -/

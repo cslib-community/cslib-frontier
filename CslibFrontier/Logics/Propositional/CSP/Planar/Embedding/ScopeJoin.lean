@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Disjoint
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ConstraintJoin
+public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScope
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Tactic.FinIndex

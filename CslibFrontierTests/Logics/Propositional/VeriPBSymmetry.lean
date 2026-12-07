@@ -15,11 +15,6 @@ public import CslibFrontierTests.Logics.Propositional.VeriPBProofText
 -- `meta`: the `#guard` below runs the printer.
 public meta import CslibFrontierTests.Logics.Propositional.VeriPBProofText
 public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Symmetry
--- `import all`: the kernel evaluates `stepTop`, `printOPB` and the text checker, whose bodies are
--- not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Print
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Clients of certified symmetry breaking (`CslibFrontier.Logics.Propositional.PseudoBoolean.
 Symmetry`).

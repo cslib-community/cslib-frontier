@@ -444,7 +444,7 @@ private theorem isPrefixFree_prefixFreeBatchQueries {width count : ℕ}
       {word | word ∈ prefixFreeBatchQueries width count valid guesses} := by
   let messages := ((guesses.take count).filter valid).eraseDupsBy fun a b => decide (a = b)
   have hvalid (word : List Bool) (hm : word ∈ messages) : valid word = true :=
-    (List.mem_filter.mp ((List.eraseDupsBy_sublist _).subset hm)).2
+    (List.mem_filter.mp (List.eraseDupsBy_sublist.subset hm)).2
   change InformationTheory.IsPrefixFree {word | word ∈
     if (PRF.freshBatchWordBlock width messages).isSome then
       messages.map (fun msg => msg ++ (PRF.freshBatchWordBlock width messages).getD []) else []}
@@ -474,7 +474,7 @@ private theorem length_prefixFreeBatchQueries_le (width count : ℕ) (valid : Li
       count := by
   dsimp only [prefixFreeBatchQueries]
   split
-  · exact (List.length_map _).le.trans (((List.eraseDupsBy_sublist _).length_le.trans
+  · exact (List.length_map _).le.trans ((List.eraseDupsBy_sublist.length_le.trans
       (List.length_filter_le _ _)).trans (List.length_take_le _ _))
   · exact Nat.zero_le _
 
@@ -617,9 +617,9 @@ theorem succProbability_multiQueryGame_le_real_prefixFreeBatchReduction
       valid n v = true ∧ family (List.ofFn key) u = family (List.ofFn key) v
   · let messages := (guesses.filter (valid n)).eraseDupsBy fun a b => decide (a = b)
     have hvalid (word : List Bool) (hm : word ∈ messages) : valid n word = true :=
-      (List.mem_filter.mp ((List.eraseDupsBy_sublist _).subset hm)).2
+      (List.mem_filter.mp (List.eraseDupsBy_sublist.subset hm)).2
     have hlen : messages.length ≤ Q n :=
-      ((List.eraseDupsBy_sublist _).length_le.trans (List.length_filter_le _ _)).trans
+      (List.eraseDupsBy_sublist.length_le.trans (List.length_filter_le _ _)).trans
         (hBudget guesses hguesses)
     have hcount : (messages.map fun word => word.length / width n).sum ≤
         messages.length * maxBlocks := by
@@ -718,7 +718,7 @@ theorem eval_prfIdealGameOn_prefixFreeBatchReduction_le
     | some block =>
       simp only [hBlock, Option.isSome_some, Option.getD_some, ↓reduceIte] at hw
       obtain ⟨w, hm, rfl⟩ := List.mem_map.mp hw
-      exact hDomain (List.mem_filter.mp ((List.eraseDupsBy_sublist _).subset hm)).2
+      exact hDomain (List.mem_filter.mp (List.eraseDupsBy_sublist.subset hm)).2
         (PRF.length_freshBatchWordBlock_of_eq_some hBlock)
   have hCalls : program.QueriesSatisfy (fun word => oracleValid n word = true) :=
     OracleComp.QueriesSatisfy.mapM fun word hw =>

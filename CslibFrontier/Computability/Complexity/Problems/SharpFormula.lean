@@ -90,7 +90,7 @@ theorem length_freeVarList_le_length_tokens (φ : QBF ℕ) :
 /-- Each free variable takes at least three bits of the encoding. -/
 theorem three_mul_length_distinctFreeVars_le (φ : QBF ℕ) :
     3 * φ.distinctFreeVars.length ≤ (Cslib.Complexity.encQBF φ).length := by
-  exact (Nat.mul_le_mul_left 3 ((List.eraseDupsBy_sublist _).length_le.trans
+  exact (Nat.mul_le_mul_left 3 (List.eraseDupsBy_sublist.length_le.trans
     (length_freeVarList_le_length_tokens φ))).trans (Cslib.Complexity.three_mul_length_tokens_le φ)
 
 end Cslib.Logic.PL.QBF
