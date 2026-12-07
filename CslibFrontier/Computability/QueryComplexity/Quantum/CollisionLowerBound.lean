@@ -13,6 +13,8 @@ public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
 import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -183,12 +185,6 @@ linear combination of `d`-fold point-evaluation indicator products. -/
 private noncomputable def indProd {n k : ℕ} (xs ys : Fin k → Fin n) (f : Fin n → Fin n) : ℂ :=
   ∏ j : Fin k, if f (xs j) = ys j then (1 : ℂ) else 0
 
-private theorem linearMap_apply_eq_sum {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (L : EuclideanSpace ℂ ι →ₗ[ℂ] EuclideanSpace ℂ ι) (ψ : EuclideanSpace ℂ ι) (p : ι) :
-    (L ψ).ofLp p = ∑ q, (L (EuclideanSpace.single q 1)).ofLp p * ψ.ofLp q := by
-  conv_lhs => rw [← (EuclideanSpace.basisFun ι ℂ).sum_repr ψ]
-  simp [map_sum, map_smul, mul_comm]
-
 private def finSuccPairEquiv (n t : ℕ) :
     (Fin n × Fin n) × ((Fin t → Fin n) × (Fin t → Fin n)) ≃
       ((Fin (t + 1) → Fin n) × (Fin (t + 1) → Fin n)) where
@@ -253,11 +249,13 @@ private theorem amplitude_runValue_eq_sum_indProd {n : ℕ} {V W : Type*} [Finty
         uCoeff (u.1 0, v, w) * sCoeff (u.2 0) v' v *
           c (u.1 0, v', w) (Fin.tail u.1, Fin.tail u.2), fun f => ?_⟩
     have hU : ∀ ψ : ValueState (Fin n) V W,
-        (U (t + 1) ψ).ofLp p = ∑ q : Fin n × V × W, uCoeff q * ψ.ofLp q := fun ψ =>
-      linearMap_apply_eq_sum (U (t + 1)).toLinearMap ψ p
+        (U (t + 1) ψ).ofLp p = ∑ q : Fin n × V × W, uCoeff q * ψ.ofLp q := fun ψ => by
+      conv_lhs => rw [← (EuclideanSpace.basisFun (Fin n × V × W) ℂ).sum_repr ψ]
+      simp [uCoeff, map_sum, map_smul, mul_comm]
     have hS : ∀ (y : Fin n) (φ : EuclideanSpace ℂ V) (v : V),
-        (step y φ).ofLp v = ∑ v' : V, sCoeff y v' v * φ.ofLp v' := fun y φ v =>
-      linearMap_apply_eq_sum (step y).toLinearMap φ v
+        (step y φ).ofLp v = ∑ v' : V, sCoeff y v' v * φ.ofLp v' := fun y φ v => by
+      conv_lhs => rw [← (EuclideanSpace.basisFun V ℂ).sum_repr φ]
+      simp [sCoeff, map_sum, map_smul, mul_comm]
     rw [runValue, hU]
     have horacle : ∀ q : Fin n × V × W,
         (valueOracle step f (runValue step U ψ₀ f t)).ofLp q =
@@ -430,100 +428,26 @@ private theorem orbitAvg_comp_perm {n : ℕ} (f₀ : Fin n → Fin n)
   funext x
   simp [Function.comp]
 
-private theorem exists_perm_agree_on_embedding {n k : ℕ} (x y : Fin k ↪ Fin n) :
-    ∃ π₀ : Equiv.Perm (Fin n), ∀ j : Fin k, π₀ (x j) = y j := by
-  classical
-  let sx : Finset (Fin n) := Finset.univ.image x
-  let sy : Finset (Fin n) := Finset.univ.image y
-  have hsx : sx.card = k := by rw [Finset.card_image_of_injective _ x.injective, Finset.card_fin]
-  have hsy : sy.card = k := by rw [Finset.card_image_of_injective _ y.injective, Finset.card_fin]
-  have hcompl_card : Fintype.card {z : Fin n // z ∉ sx} = Fintype.card {z : Fin n // z ∉ sy} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe, Fintype.card_fin, hsx, hsy]
-  let eCompl : {z : Fin n // z ∉ sx} ≃ {z : Fin n // z ∉ sy} :=
-    Fintype.equivOfCardEq hcompl_card
-  have hbijX : Function.Bijective (fun j : Fin k => (⟨x j, mem_image_of_mem x (mem_univ j)⟩ :
-      {z : Fin n // z ∈ sx})) :=
-    ⟨fun _ _ h => x.injective (Subtype.ext_iff.1 h), fun ⟨_, hz⟩ => by
-      obtain ⟨j, -, rfl⟩ := mem_image.1 hz
-      exact ⟨j, rfl⟩⟩
-  have hbijY : Function.Bijective (fun j : Fin k => (⟨y j, mem_image_of_mem y (mem_univ j)⟩ :
-      {z : Fin n // z ∈ sy})) :=
-    ⟨fun _ _ h => y.injective (Subtype.ext_iff.1 h), fun ⟨_, hz⟩ => by
-      obtain ⟨j, -, rfl⟩ := mem_image.1 hz
-      exact ⟨j, rfl⟩⟩
-  let eImg : {z : Fin n // z ∈ sx} ≃ {z : Fin n // z ∈ sy} :=
-    (Equiv.ofBijective _ hbijX).symm.trans (Equiv.ofBijective _ hbijY)
-  let π₀ : Equiv.Perm (Fin n) :=
-    (Equiv.sumCompl (· ∈ sx)).symm.trans ((Equiv.sumCongr eImg eCompl).trans
-      (Equiv.sumCompl (· ∈ sy)))
-  refine ⟨π₀, fun j => ?_⟩
-  have hxmem : x j ∈ sx := mem_image_of_mem x (mem_univ j)
-  have h1 : (Equiv.sumCompl (· ∈ sx)).symm (x j) = Sum.inl ⟨x j, hxmem⟩ := by
-    apply (Equiv.sumCompl (· ∈ sx)).injective
-    simp
-  simp only [π₀, Equiv.trans_apply, h1, Equiv.sumCongr_apply, Sum.map_inl,
-    Equiv.sumCompl_apply_inl]
-  have h2 : eImg ⟨x j, hxmem⟩ = ⟨y j, mem_image_of_mem y (mem_univ j)⟩ := by
-    simp only [eImg, Equiv.trans_apply]
-    have hleft : (Equiv.ofBijective _ hbijX).symm ⟨x j, hxmem⟩ = j := by
-      apply (Equiv.ofBijective _ hbijX).injective
-      simp
-    rw [hleft]
-    rfl
-  rw [h2]
-
-private def permAgreeSubtypeEquiv {n k : ℕ} (x y : Fin k ↪ Fin n)
-    (π₀ : Equiv.Perm (Fin n)) (hπ₀ : ∀ j : Fin k, π₀ (x j) = y j) :
-    {π : Equiv.Perm (Fin n) //
-      π ∈ Finset.univ.filter fun π : Equiv.Perm (Fin n) => ∀ j : Fin k, π (x j) = y j} ≃
-      Equiv.Perm {z : Fin n // z ∉ Finset.univ.image x} where
-  toFun := fun ⟨π, hπ⟩ =>
-    { toFun := fun ⟨z, hz⟩ => ⟨(π₀⁻¹ * π) z, fun hmem => by
-        obtain ⟨j, -, hj⟩ := mem_image.1 hmem
-        have hinv : (π₀⁻¹ * π) (x j) = x j := by
-          simp [Equiv.Perm.mul_apply, (mem_filter.1 hπ).2 j, ← hπ₀ j]
-        exact hz ((π₀⁻¹ * π).injective (hj.symm.trans hinv.symm) ▸
-          mem_image_of_mem x (mem_univ j))⟩
-      invFun := fun ⟨z, hz⟩ => ⟨(π⁻¹ * π₀) z, fun hmem => by
-        obtain ⟨j, -, hj⟩ := mem_image.1 hmem
-        have hinv : (π⁻¹ * π₀) (x j) = x j := by
-          simp [Equiv.Perm.mul_apply, hπ₀ j, ← (mem_filter.1 hπ).2 j]
-        exact hz ((π⁻¹ * π₀).injective (hj.symm.trans hinv.symm) ▸
-          mem_image_of_mem x (mem_univ j))⟩
-      left_inv := fun ⟨_, _⟩ => Subtype.ext (by simp [Equiv.Perm.mul_apply])
-      right_inv := fun ⟨_, _⟩ => Subtype.ext (by simp [Equiv.Perm.mul_apply]) }
-  invFun := fun τ =>
-    ⟨π₀ * Equiv.Perm.ofSubtype τ, mem_filter.2 ⟨mem_univ _, fun j => by
-      have hnot : ¬ (x j ∉ Finset.univ.image x) := not_not.2 (mem_image_of_mem x (mem_univ j))
-      simp [Equiv.Perm.mul_apply, Equiv.Perm.ofSubtype_apply_of_not_mem τ hnot, hπ₀ j]⟩⟩
-  left_inv := fun ⟨π, hπ⟩ => by
-    apply Subtype.ext
-    apply Equiv.ext
-    intro z
-    simp only [Equiv.Perm.mul_apply]
-    by_cases hz : z ∈ Finset.univ.image x
-    · obtain ⟨j, -, rfl⟩ := mem_image.1 hz
-      rw [Equiv.Perm.ofSubtype_apply_of_not_mem (a := x j) _ (not_not.2 hz),
-        hπ₀ j, (mem_filter.1 hπ).2 j]
-    · rw [Equiv.Perm.ofSubtype_apply_of_mem (a := z) _ hz]
-      simp
-  right_inv := fun τ => by
-    apply Equiv.ext
-    rintro ⟨z, hz⟩
-    apply Subtype.ext
-    simp only [Equiv.coe_fn_mk, Equiv.Perm.mul_apply]
-    rw [Equiv.Perm.ofSubtype_apply_of_mem τ hz]
-    simp
-
 private theorem card_perm_agree_on_embedding {n k : ℕ} (x y : Fin k ↪ Fin n) :
     (Finset.univ.filter fun π : Equiv.Perm (Fin n) => ∀ j : Fin k, π (x j) = y j).card =
       (n - k).factorial := by
-  classical
-  have hsx : (Finset.univ.image x).card = k := by
-    rw [Finset.card_image_of_injective _ x.injective, Finset.card_fin]
-  obtain ⟨π₀, hπ₀⟩ := exists_perm_agree_on_embedding x y
-  rw [← Fintype.card_coe, Fintype.card_congr (permAgreeSubtypeEquiv x y π₀ hπ₀),
-    Fintype.card_perm, Fintype.card_subtype_compl, Fintype.card_coe, Fintype.card_fin, hsx]
+  let U : Finset (Fin n) := Finset.univ.image x
+  let f : Fin n → Fin n := Function.extend x y id
+  have hfx : ∀ j : Fin k, f (x j) = y j := fun j => x.injective.extend_apply y id j
+  have hfinj : Set.InjOn f U := by
+    intro a ha b hb hab
+    obtain ⟨i, -, rfl⟩ := mem_image.1 ha
+    obtain ⟨j, -, rfl⟩ := mem_image.1 hb
+    rw [hfx i, hfx j] at hab
+    exact congrArg x (y.injective hab)
+  have hcard := Equiv.Perm.card_filter_forall_eq_of_injOn U f hfinj
+  rw [Fintype.card_fin, Finset.card_image_of_injective _ x.injective, Finset.card_fin] at hcard
+  rw [← hcard]
+  congr 1
+  ext π
+  simp only [mem_filter, mem_univ, true_and, U, mem_image]
+  exact ⟨fun h _ ⟨j, hj⟩ => hj ▸ (h j).trans (hfx j).symm,
+    fun h j => (h (x j) ⟨j, rfl⟩).trans (hfx j)⟩
 
 private def embedIntoFibersEquiv {n k b : ℕ} (idx : Fin k → Fin b)
     (g : Fin b ↪ Fin n) (f₀ : Fin n → Fin n) :
@@ -714,8 +638,7 @@ private theorem orbitAvg_indicator_embedding {n k b : ℕ} (hk : k ≤ n) (hb : 
 
 /-! ### Canonical two-block functions and exact bivariate polynomiality -/
 
-private def twoBlockFun (n m r₁ r₂ : ℕ) (_hr₁ : 0 < r₁) (_hr₂ : 0 < r₂)
-    (hmn : m ≤ n) (x : Fin n) : Fin n :=
+private def twoBlockFun (n m r₁ r₂ : ℕ) (hmn : m ≤ n) (x : Fin n) : Fin n :=
   if hx : (x : ℕ) < m then
     ⟨(x : ℕ) / r₁, lt_of_le_of_lt (Nat.div_le_self _ _) (lt_of_lt_of_le hx hmn)⟩
   else
@@ -725,11 +648,11 @@ private def twoBlockFun (n m r₁ r₂ : ℕ) (_hr₁ : 0 < r₁) (_hr₂ : 0 < 
         lt_of_le_of_lt (Nat.div_le_self _ _) (by omega)
       omega⟩
 
-private theorem card_fiber_twoBlockFun_fst {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂)
+private theorem card_fiber_twoBlockFun_fst {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁)
     (hmn : m ≤ n) (hd₁ : r₁ ∣ m) {y : Fin n} (hy₁ : (y : ℕ) < m / r₁) :
-    (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y).card = r₁ := by
+    (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hmn x = y).card = r₁ := by
   have hm_eq : (m / r₁) * r₁ = m := Nat.div_mul_cancel hd₁
-  have hlt_m : ∀ x : Fin n, twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y → (x : ℕ) < m := by
+  have hlt_m : ∀ x : Fin n, twoBlockFun n m r₁ r₂ hmn x = y → (x : ℕ) < m := by
     intro x heq
     by_contra hnot
     simp only [twoBlockFun, hnot, ↓reduceDIte, Fin.ext_iff] at heq
@@ -738,7 +661,7 @@ private theorem card_fiber_twoBlockFun_fst {n m r₁ r₂ : ℕ} (hr₁ : 0 < r�
       exact Nat.le_add_right _ _
     omega
   have hbij : (Finset.univ.filter fun x : Fin n =>
-      twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y).card = (Finset.range r₁).card := by
+      twoBlockFun n m r₁ r₂ hmn x = y).card = (Finset.range r₁).card := by
     refine Finset.card_bij (fun x _ => (x : ℕ) - (y : ℕ) * r₁)
       (fun x hx => by
         have heq := (mem_filter.1 hx).2
@@ -778,12 +701,12 @@ private theorem card_fiber_twoBlockFun_fst {n m r₁ r₂ : ℕ} (hr₁ : 0 < r�
 private theorem card_fiber_twoBlockFun_snd {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂)
     (hmn : m ≤ n) (hd₁ : r₁ ∣ m) (hd₂ : r₂ ∣ (n - m)) {y : Fin n}
     (hy₁ : m / r₁ ≤ (y : ℕ)) (hy₂ : (y : ℕ) < m / r₁ + (n - m) / r₂) :
-    (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y).card = r₂ := by
+    (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hmn x = y).card = r₂ := by
   set a₁ := m / r₁
   set q := (y : ℕ) - a₁
   have hm_eq : a₁ * r₁ = m := Nat.div_mul_cancel hd₁
   have hnm_eq : ((n - m) / r₂) * r₂ = n - m := Nat.div_mul_cancel hd₂
-  have hge_m : ∀ x : Fin n, twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y → ¬ ((x : ℕ) < m) := by
+  have hge_m : ∀ x : Fin n, twoBlockFun n m r₁ r₂ hmn x = y → ¬ ((x : ℕ) < m) := by
     intro x heq hlt
     simp only [twoBlockFun, hlt, ↓reduceDIte, Fin.ext_iff] at heq
     have : (x : ℕ) / r₁ < a₁ := by
@@ -791,7 +714,7 @@ private theorem card_fiber_twoBlockFun_snd {n m r₁ r₂ : ℕ} (hr₁ : 0 < r�
       exact hlt
     omega
   have hbij : (Finset.univ.filter fun x : Fin n =>
-      twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y).card = (Finset.range r₂).card := by
+      twoBlockFun n m r₁ r₂ hmn x = y).card = (Finset.range r₂).card := by
     refine Finset.card_bij (fun x _ => (x : ℕ) - (m + q * r₂))
       (fun x hx => by
         have heq := (mem_filter.1 hx).2
@@ -841,12 +764,12 @@ private theorem card_fiber_twoBlockFun_snd {n m r₁ r₂ : ℕ} (hr₁ : 0 < r�
 
 private theorem card_fiber_twoBlockFun {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂)
     (hmn : m ≤ n) (hd₁ : r₁ ∣ m) (hd₂ : r₂ ∣ (n - m)) (y : Fin n) :
-    (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn x = y).card =
+    (Finset.univ.filter fun x : Fin n => twoBlockFun n m r₁ r₂ hmn x = y).card =
       if (y : ℕ) < m / r₁ then r₁
       else if (y : ℕ) < m / r₁ + (n - m) / r₂ then r₂
       else 0 := by
   split_ifs with hy₁ hy₂
-  · exact card_fiber_twoBlockFun_fst hr₁ hr₂ hmn hd₁ hy₁
+  · exact card_fiber_twoBlockFun_fst hr₁ hmn hd₁ hy₁
   · exact card_fiber_twoBlockFun_snd hr₁ hr₂ hmn hd₁ hd₂ (Nat.le_of_not_lt hy₁) hy₂
   · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro x _
@@ -863,7 +786,7 @@ private theorem card_fiber_twoBlockFun {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) 
       omega
 
 private theorem isOneToOne_twoBlockFun {n m : ℕ} (hmn : m ≤ n) :
-    Function.Injective (twoBlockFun n m 1 1 Nat.one_pos Nat.one_pos hmn) := by
+    Function.Injective (twoBlockFun n m 1 1 hmn) := by
   rw [injective_iff_card_fiber_eq_one]
   intro y
   rw [card_fiber_twoBlockFun Nat.one_pos Nat.one_pos hmn (one_dvd _) (one_dvd _)]
@@ -871,7 +794,7 @@ private theorem isOneToOne_twoBlockFun {n m : ℕ} (hmn : m ≤ n) :
   split_ifs <;> omega
 
 private theorem isTwoToOne_twoBlockFun {n m : ℕ} (hmn : m ≤ n) (hd₁ : 2 ∣ m) (hd₂ : 2 ∣ (n - m)) :
-    IsTwoToOne (twoBlockFun n m 2 2 (by norm_num) (by norm_num) hmn) := by
+    IsTwoToOne (twoBlockFun n m 2 2 hmn) := by
   intro y
   rw [card_fiber_twoBlockFun (by norm_num) (by norm_num) hmn hd₁ hd₂]
   split_ifs <;> simp
@@ -908,16 +831,16 @@ private def blockSwapPerm (n a b : ℕ) (hab : a + b ≤ n) : Equiv.Perm (Fin n)
 
 private theorem orbitAvg_twoBlockFun_bridge {n m₁ : ℕ} (hmn : m₁ ≤ n) (hd₁ : 2 ∣ m₁)
     (P : (Fin n → Fin n) → ℝ) :
-    orbitAvg (twoBlockFun n m₁ 2 1 (by norm_num) Nat.one_pos hmn) P =
-      orbitAvg (twoBlockFun n (n - m₁) 1 2 Nat.one_pos (by norm_num) (Nat.sub_le n m₁)) P := by
+    orbitAvg (twoBlockFun n m₁ 2 1 hmn) P =
+      orbitAvg (twoBlockFun n (n - m₁) 1 2 (Nat.sub_le n m₁)) P := by
   set m₂ := n - m₁
   set a₁ := m₁ / 2
   have ha₁ : 2 * a₁ = m₁ := Nat.mul_div_cancel' hd₁
   have hm₁₂ : m₂ + m₁ = n := by omega
   let π₀ : Equiv.Perm (Fin n) := blockSwapPerm n m₂ m₁ (by omega)
   let σ₀ : Equiv.Perm (Fin n) := blockSwapPerm n a₁ m₂ (by omega)
-  have hconj : (σ₀ ∘ twoBlockFun n m₁ 2 1 (by norm_num) Nat.one_pos hmn ∘ π₀) =
-      twoBlockFun n m₂ 1 2 Nat.one_pos (by norm_num) (Nat.sub_le n m₁) := by
+  have hconj : (σ₀ ∘ twoBlockFun n m₁ 2 1 hmn ∘ π₀) =
+      twoBlockFun n m₂ 1 2 (Nat.sub_le n m₁) := by
     funext x
     by_cases hx : (x : ℕ) < m₂
     · have hnotm₁ : ¬ ((x : ℕ) + m₁ < m₁) := by omega
@@ -988,14 +911,6 @@ private noncomputable def twoBlockMonoPoly (n k b r₂ : ℕ) (c : Fin b → ℕ
             MvPolynomial.C ((j * r₂ : ℕ) : ℝ))) *
         MvPolynomial.C (∏ i ∈ B₁ᶜ, ∏ t ∈ Ico 1 (c i), ((r₂ : ℝ) - (t : ℝ))))
 
-private theorem totalDegree_prod_linear_le {ι : Type*} (s : Finset ι)
-    (p : ι → MvPolynomial (Fin 2) ℝ) (hp : ∀ i ∈ s, (p i).totalDegree ≤ 1) :
-    (∏ i ∈ s, p i).totalDegree ≤ s.card := by
-  calc (∏ i ∈ s, p i).totalDegree
-      ≤ ∑ i ∈ s, (p i).totalDegree := MvPolynomial.totalDegree_finsetProd s p
-    _ ≤ ∑ _i ∈ s, 1 := Finset.sum_le_sum hp
-    _ = s.card := by simp
-
 private theorem totalDegree_twoBlockMonoPoly_le {n k b r₂ : ℕ} {c : Fin b → ℕ}
     (hc : ∀ i, 1 ≤ c i) (hsum : ∑ i : Fin b, c i = k) :
     (twoBlockMonoPoly n k b r₂ c).totalDegree ≤ k := by
@@ -1007,29 +922,32 @@ private theorem totalDegree_twoBlockMonoPoly_le {n k b r₂ : ℕ} {c : Fin b �
   have h1 : (∏ j ∈ range B₁.card,
       (MvPolynomial.X (0 : Fin 2) - MvPolynomial.C (j : ℝ) * MvPolynomial.X 1)).totalDegree ≤
       B₁.card := by
-    simpa only [card_range] using totalDegree_prod_linear_le (range B₁.card) _ fun j _ =>
-      (MvPolynomial.totalDegree_sub _ _).trans (max_le
-        (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (0 : Fin 2)))
-        ((MvPolynomial.totalDegree_mul _ _).trans (by
-          rw [MvPolynomial.totalDegree_C, zero_add]
-          exact le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (1 : Fin 2)))))
+    simpa only [card_range, mul_one] using
+      MvPolynomial.totalDegree_finsetProd_le_card_mul (s := range B₁.card) (d := 1) fun j _ =>
+        (MvPolynomial.totalDegree_sub _ _).trans (max_le
+          (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (0 : Fin 2)))
+          ((MvPolynomial.totalDegree_mul _ _).trans (by
+            rw [MvPolynomial.totalDegree_C, zero_add]
+            exact le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (1 : Fin 2)))))
   have h2 : (∏ i ∈ B₁, ∏ t ∈ Ico 1 (c i),
       (MvPolynomial.X (1 : Fin 2) - MvPolynomial.C (t : ℝ))).totalDegree ≤
       ∑ i ∈ B₁, (c i - 1) := by
     refine (MvPolynomial.totalDegree_finsetProd B₁ _).trans (Finset.sum_le_sum fun i _ => ?_)
-    simpa only [Nat.card_Ico] using totalDegree_prod_linear_le (Ico 1 (c i)) _ fun t _ =>
-      (MvPolynomial.totalDegree_sub _ _).trans (max_le
-        (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (1 : Fin 2)))
-        (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))
+    simpa only [Nat.card_Ico, mul_one] using
+      MvPolynomial.totalDegree_finsetProd_le_card_mul (s := Ico 1 (c i)) (d := 1) fun t _ =>
+        (MvPolynomial.totalDegree_sub _ _).trans (max_le
+          (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (1 : Fin 2)))
+          (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))
   have h3 : (∏ j ∈ range B₁ᶜ.card,
       (MvPolynomial.C (n : ℝ) - MvPolynomial.X (0 : Fin 2) -
         MvPolynomial.C ((j * r₂ : ℕ) : ℝ))).totalDegree ≤ B₁ᶜ.card := by
-    simpa only [card_range] using totalDegree_prod_linear_le (range B₁ᶜ.card) _ fun j _ =>
-      (MvPolynomial.totalDegree_sub _ _).trans (max_le
-        ((MvPolynomial.totalDegree_sub _ _).trans (max_le
-          (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1)
-          (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (0 : Fin 2)))))
-        (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))
+    simpa only [card_range, mul_one] using
+      MvPolynomial.totalDegree_finsetProd_le_card_mul (s := range B₁ᶜ.card) (d := 1) fun j _ =>
+        (MvPolynomial.totalDegree_sub _ _).trans (max_le
+          ((MvPolynomial.totalDegree_sub _ _).trans (max_le
+            (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1)
+            (le_of_eq (MvPolynomial.totalDegree_X (R := ℝ) (0 : Fin 2)))))
+          (by rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le 1))
   have hpart1 := (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add h1 h2)
   have hpart2 : ((∏ j ∈ range B₁ᶜ.card,
         (MvPolynomial.C (n : ℝ) - MvPolynomial.X (0 : Fin 2) -
@@ -1234,7 +1152,7 @@ private theorem eval_twoBlockMonoPoly {n k b m r₁ r₂ : ℕ} (hk : k ≤ n) (
     (hsurj : Function.Surjective idx) :
     MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)]
       (twoBlockMonoPoly n k b r₂ (fun i => (Finset.univ.filter fun j => idx j = i).card)) =
-    orbitAvg (twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn)
+    orbitAvg (twoBlockFun n m r₁ r₂ hmn)
       (fun f => ∏ j : Fin k, if f (x j) = v (idx j) then (1 : ℝ) else 0) := by
   classical
   set c : Fin b → ℕ := fun i => (Finset.univ.filter fun j : Fin k => idx j = i).card
@@ -1247,7 +1165,7 @@ private theorem eval_twoBlockMonoPoly {n k b m r₁ r₂ : ℕ} (hk : k ≤ n) (
     have h1 : a₁ ≤ m := Nat.div_le_self m r₁
     have h2 : a₂ ≤ n - m := Nat.div_le_self (n - m) r₂
     omega
-  rw [orbitAvg_indicator_embedding hk hb x v idx (twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn)]
+  rw [orbitAvg_indicator_embedding hk hb x v idx (twoBlockFun n m r₁ r₂ hmn)]
   have heval_poly : MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)] (twoBlockMonoPoly n k b r₂ c) =
       (1 / ((n.descFactorial b : ℝ) * (n.descFactorial k : ℝ))) *
         ∑ B₁ : Finset (Fin b),
@@ -1281,9 +1199,9 @@ private theorem eval_twoBlockMonoPoly {n k b m r₁ r₂ : ℕ} (hk : k ≤ n) (
 private theorem exists_bivariate_poly_compat {n d r₂ : ℕ} (hdn : d ≤ n) (hr₂ : 0 < r₂)
     (xs ys : Fin d → Fin n) (hcompat : ∀ j₁ j₂ : Fin d, xs j₁ = xs j₂ → ys j₁ = ys j₂) :
     ∃ q : MvPolynomial (Fin 2) ℝ, q.totalDegree ≤ d ∧
-      ∀ (m r₁ : ℕ) (hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → r₂ ∣ (n - m) →
+      ∀ (m r₁ : ℕ) (_hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → r₂ ∣ (n - m) →
         MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)] q =
-          orbitAvg (twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn)
+          orbitAvg (twoBlockFun n m r₁ r₂ hmn)
             (fun f => ∏ j : Fin d, if f (xs j) = ys j then (1 : ℝ) else 0) := by
   classical
   let imX : Finset (Fin n) := Finset.univ.image xs
@@ -1349,16 +1267,16 @@ private theorem exists_bivariate_poly_compat {n d r₂ : ℕ} (hdn : d ≤ n) (h
 private theorem exists_bivariate_poly_monomial {n d r₂ : ℕ} (hdn : d ≤ n) (hr₂ : 0 < r₂)
     (u : (Fin d → Fin n) × (Fin d → Fin n)) :
     ∃ q : MvPolynomial (Fin 2) ℝ, q.totalDegree ≤ d ∧
-      ∀ (m r₁ : ℕ) (hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → r₂ ∣ (n - m) →
+      ∀ (m r₁ : ℕ) (_hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → r₂ ∣ (n - m) →
         MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)] q =
-          orbitAvg (twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn)
+          orbitAvg (twoBlockFun n m r₁ r₂ hmn)
             (fun f => ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0) := by
   rcases u with ⟨xs, ys⟩
   by_cases hcompat : ∀ j₁ j₂ : Fin d, xs j₁ = xs j₂ → ys j₁ = ys j₂
   · exact exists_bivariate_poly_compat hdn hr₂ xs ys hcompat
   · push Not at hcompat
     obtain ⟨j₁, j₂, hx, hy⟩ := hcompat
-    refine ⟨0, by simp, fun m r₁ hr₁ hmn _ _ => ?_⟩
+    refine ⟨0, by simp, fun m r₁ _ hmn _ _ => ?_⟩
     have hzero : ∀ f : Fin n → Fin n,
         (∏ j : Fin d, if f (xs j) = ys j then (1 : ℝ) else 0) = 0 := by
       intro f
@@ -1373,9 +1291,9 @@ private theorem exists_bivariate_poly_monomial {n d r₂ : ℕ} (hdn : d ≤ n) 
 private theorem exists_bivariate_poly_isIndPoly {n d r₂ : ℕ}
     {P : (Fin n → Fin n) → ℝ} (hP_poly : IsIndPolyMap d P) (hdn : d ≤ n) (hr₂ : 0 < r₂) :
     ∃ Q : MvPolynomial (Fin 2) ℝ, Q.totalDegree ≤ d ∧
-      ∀ (m r₁ : ℕ) (hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → r₂ ∣ (n - m) →
+      ∀ (m r₁ : ℕ) (_hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → r₂ ∣ (n - m) →
         MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)] Q =
-          orbitAvg (twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn) P := by
+          orbitAvg (twoBlockFun n m r₁ r₂ hmn) P := by
   classical
   obtain ⟨coeff, hP⟩ := hP_poly
   choose q hq_deg hq_eval using fun u => exists_bivariate_poly_monomial hdn hr₂ u
@@ -1386,7 +1304,7 @@ private theorem exists_bivariate_poly_isIndPoly {n d r₂ : ℕ}
     exact hq_deg u
   · simp only [map_sum, map_mul, MvPolynomial.eval_C]
     have hq_ev : ∀ u, MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)] (q u) =
-        orbitAvg (twoBlockFun n m r₁ r₂ hr₁ hr₂ hmn)
+        orbitAvg (twoBlockFun n m r₁ r₂ hmn)
           (fun f => ∏ j : Fin d, if f (u.1 j) = u.2 j then (1 : ℝ) else 0) :=
       fun u => hq_eval u m r₁ hr₁ hmn hd₁ hd₂
     simp_rw [hq_ev]
@@ -1592,15 +1510,15 @@ private theorem collision_isIndPoly_pos_deg {n d : ℕ} (hd2_n : 2 ∣ n)
     exact sum_congr rfl fun _ _ => by simp
   have hp1 := h1 _ (isOneToOne_twoBlockFun (Nat.zero_le n))
   have hp2 := h2 _ (isTwoToOne_twoBlockFun (Nat.zero_le n) (dvd_zero 2) (by simpa using hd2_n))
-  rw [hconst _ (twoBlockFun n 0 1 1 Nat.one_pos Nat.one_pos (Nat.zero_le n))] at hp2
+  rw [hconst _ (twoBlockFun n 0 1 1 (Nat.zero_le n))] at hp2
   linarith
 
-private theorem eval_bivariate_grid_mem_Icc {n s : ℕ} (hs : 0 < s) (hsn : s ∣ n)
+private theorem eval_bivariate_grid_mem_Icc {n s : ℕ} (hsn : s ∣ n)
     {P : (Fin n → Fin n) → ℝ} (hP_Icc : ∀ f, P f ∈ Set.Icc (0 : ℝ) 1)
     {Q : MvPolynomial (Fin 2) ℝ}
-    (hQ_eval : ∀ (m r₁ : ℕ) (hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → s ∣ (n - m) →
+    (hQ_eval : ∀ (m r₁ : ℕ) (_hr₁ : 0 < r₁) (hmn : m ≤ n), r₁ ∣ m → s ∣ (n - m) →
       MvPolynomial.eval ![(m : ℝ), (r₁ : ℝ)] Q =
-        orbitAvg (twoBlockFun n m r₁ s hr₁ hs hmn) P) :
+        orbitAvg (twoBlockFun n m r₁ s hmn) P) :
     ∀ r j : ℕ, 1 ≤ r → j * (s * r) ≤ n →
       MvPolynomial.eval ![(j * (s * r) : ℝ), (r : ℝ)] Q ∈ Set.Icc (0 : ℝ) 1 := by
   intro r j hr hj
@@ -1666,13 +1584,13 @@ theorem collision_isIndPoly_lower_bound {n d : ℕ} (hn_even : Even n)
     by_cases hα : (a + b) / 2 ≤ MvPolynomial.eval ![(m₁ : ℝ), 2] Q₁
     · refine le_mul_cube_of_bivariate_gap (s := 1) (mstar := m₁) hQ₁_deg hd_pos
         le_rfl (by omega) (by omega) (by omega)
-        (eval_bivariate_grid_mem_Icc Nat.one_pos (one_dvd n) hP_Icc hQ₁_eval) ?_
+        (eval_bivariate_grid_mem_Icc (one_dvd n) hP_Icc hQ₁_eval) ?_
       rw [abs_of_nonneg (by linarith)]
       linarith
     · push Not at hα
       refine le_mul_cube_of_bivariate_gap (s := 2) (mstar := m₂) hQ₂_deg hd_pos
         (by omega) le_rfl (by omega) (by omega)
-        (eval_bivariate_grid_mem_Icc (by norm_num) hd2_n hP_Icc hQ₂_eval) ?_
+        (eval_bivariate_grid_mem_Icc hd2_n hP_Icc hQ₂_eval) ?_
       rw [abs_of_nonneg (by linarith [hbridge])]
       linarith [hbridge]
   · push Not at hdn
