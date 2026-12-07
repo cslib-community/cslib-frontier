@@ -1986,6 +1986,20 @@ private def decodeChunks {r ℓ : ℕ} (F : List (PartialGraphMatching (2 * n + 
         | none => none
         | some (τNext, insNext) => decodeChunks F (c₂ :: cs) τNext insNext
 
+private theorem decodeChunks_cons_of_ne_nil {r ℓ : ℕ}
+    (F : List (PartialGraphMatching (2 * n + 1)))
+    (ch : List (AuxStep r ℓ)) {rest : List (List (AuxStep r ℓ))} (hrest : rest ≠ [])
+    {τ τ' : PartialGraphMatching (2 * n + 1)} {π : PartialGraphMatching (2 * n + 1)}
+    {ps : List (CountEdge (2 * n + 1))} {ins ins' : List (Fin (2 * n + 1))}
+    (hfc : firstConsistent F τ = some π)
+    (hmap : (ch.mapM fun st => (edgesOf π)[st.edgeIdx.val]?) = some ps)
+    (hrep : replayStage ch ps (eraseVertices τ (ps.flatMap fun e => [e.val.1, e.val.2])) ins =
+      some (τ', ins')) :
+    decodeChunks F (ch :: rest) τ ins = decodeChunks F rest τ' ins' := by
+  cases rest with
+  | nil => exact absurd rfl hrest
+  | cons c cs => simp only [decodeChunks, hfc, hmap, hrep]
+
 private def decode {r ℓ s : ℕ} (F : List (PartialGraphMatching (2 * n + 1)))
     (code : PartialGraphMatching (2 * n + 1) × (Fin s → AuxStep r ℓ)) :
     Option (PartialGraphMatching (2 * n + 1)) :=
@@ -2137,8 +2151,9 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
     exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) z z [] (.refl ρ)
       (fun _ h => by cases h) (fun _ h => absurd rfl h)
       (fun _ _ _ => by
-        rw [replayStage, replayVertex_matched haτ]; dsimp only
-        rw [replayVertex_matched hbτ]; rfl) rest
+        rw [replayStage, replayVertex_matched haτ]
+        dsimp only
+        rw [replayVertex_matched hbτ]) rest
       (fun hne' => ih hρℓ hne' (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
   | @sndOnly e ps ρ ρ' h hu hv v' hne_v hv' rest ih =>
     have hExt₁ := PartialGraphMatching.extends_insertEdge hne_v hv hv'
@@ -2152,8 +2167,9 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
     exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) z rk2 [e.val.2, v'] hExt₁
       hfree hdiff
       (fun _ _ _ => by
-        rw [replayStage, replayVertex_matched haτ]; dsimp only
-        rw [replayVertex_free hvτ hrk2 hne_v hv'τ, ← hcomm]; rfl) rest
+        rw [replayStage, replayVertex_matched haτ]
+        dsimp only
+        rw [replayVertex_free hvτ hrk2 hne_v hv'τ, ← hcomm]) rest
       (fun hne' => ih (hExt₁.freePairs_le.trans hρℓ) hne'
         (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
   | @fstOnly e ps ρ ρ' h hu u' hne_u hu' hv rest ih =>
@@ -2170,8 +2186,9 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
     exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) rk1 z [e.val.1, u'] hExt₁
       hfree hdiff
       (fun _ _ _ => by
-        rw [replayStage, replayVertex_free huτ hrk1 hne_u hu'τ]; dsimp only
-        rw [replayVertex_matched hbτ, ← hcomm]; rfl) rest
+        rw [replayStage, replayVertex_free huτ hrk1 hne_u hu'τ]
+        dsimp only
+        rw [replayVertex_matched hbτ, ← hcomm]) rest
       (fun hne' => ih (hExt₁.freePairs_le.trans hρℓ) hne'
         (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
   | @both e ps ρ ρ' h hu u' hne1 hu' hv v' hne2 hv' rest ih =>
@@ -2190,9 +2207,11 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
     exact encodeStageChunk_cons hπ (hsub e List.mem_cons_self) rk1 rk2 [e.val.2, v', e.val.1, u']
       (hExt₂.trans hExt₁) hfree hdiff
       (fun _ _ _ => by
-        rw [replayStage, replayVertex_free huτ hrk1 hne1 hu'τ]; dsimp only
-        rw [← hcomm₁, replayVertex_free hvτ hrk2 hne2 hv'τ]; dsimp only
-        rw [← hcomm₂]; rfl) rest
+        rw [replayStage, replayVertex_free huτ hrk1 hne1 hu'τ]
+        dsimp only
+        rw [← hcomm₁, replayVertex_free hvτ hrk2 hne2 hv'τ]
+        dsimp only
+        rw [← hcomm₂]) rest
       (fun hne' => ih ((hExt₂.trans hExt₁).freePairs_le.trans hρℓ) hne'
         (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
 
@@ -2266,17 +2285,11 @@ private theorem encodeBadWitness {r ℓ : ℕ} {F : List (PartialGraphMatching (
     have hfcτ : firstConsistent F (insertAllEdges ρ (ps ++ future)) = some π :=
       firstConsistent_eq_of_extends hfc (insertAllEdges_extends hbigFresh)
         (PartialGraphMatching.Consistent.of_extends (.refl _) hτExtπ)
-    have herase := eraseVertices_insertAllEdges_append hbigFresh
     obtain ⟨insNew, hrepEq, hnewFree, hnewDiff⟩ := hrep ins
-    cases hs : splitStages auxRest with
-    | nil => exact absurd hs hauxSplitNe
-    | cons c cs' =>
-      rw [hsplit, hs]
-      conv_lhs => unfold decodeChunks
-      simp only [hfcτ, hmap, herase, hrepEq]
-      rw [← hs]
-      obtain ⟨hfree', hdiff'⟩ := ins_compose hExtBase hinsFree hinsDiff hnewFree hnewDiff
-      exact hdecRest ρBase (insNew ++ ins) (tr.extends.trans hExtBase) hfree' hdiff'
+    rw [hsplit, decodeChunks_cons_of_ne_nil F ch hauxSplitNe hfcτ hmap
+      (by rw [eraseVertices_insertAllEdges_append hbigFresh, hrepEq])]
+    obtain ⟨hfree', hdiff'⟩ := ins_compose hExtBase hinsFree hinsDiff hnewFree hnewDiff
+    exact hdecRest ρBase (insNew ++ ins) (tr.extends.trans hExtBase) hfree' hdiff'
 
 /-- **`Count₂` Switching Lemma (counting form)**: for any disjunction `F` of partial graph matchings
 of size `≤ r`, the number of `ℓ`-free-pair extensions `ρ` of `ρ₀` whose canonical tree has height
@@ -2411,30 +2424,21 @@ private theorem thirtytwo_mul_le_stageBound {C : ℕ} (hC : 32 ≤ C) (s k : ℕ
 
 private theorem stageBound_le_pow {C : ℕ} (hC : 32 ≤ C) (s k : ℕ) (hs : 1 ≤ s) :
     stageBound C s k ≤ (C * s) ^ (2 * 4 ^ k) := by
+  have hCs : 1 ≤ C * s := Nat.mul_pos (by omega) hs
   have hstrong : stageBound C s k ≤ (C * s) ^ (2 * 4 ^ k - 1) := by
     induction k with
-    | zero =>
-      simp only [stageBound, pow_zero, mul_one]
-      have : 2 - 1 = 1 := rfl
-      rw [this, pow_one]
-      exact Nat.mul_le_mul_right s hC
+    | zero => exact (Nat.mul_le_mul_right s hC).trans (by simp)
     | succ k ih =>
-      unfold stageBound
-      have hpos : 1 ≤ 2 * 4 ^ k := by
-        have := Nat.one_le_pow k 4 (by omega)
-        omega
-      have hexp : 1 + 4 * (2 * 4 ^ k - 1) ≤ 2 * 4 ^ (k + 1) - 1 := by
-        rw [pow_succ]
-        omega
-      have hCs : 1 ≤ C * s := Nat.mul_pos (by omega) hs
-      calc C * s * (stageBound C s k) ^ 4
-          ≤ C * s * ((C * s) ^ (2 * 4 ^ k - 1)) ^ 4 :=
+      have h4 : 1 ≤ 4 ^ k := Nat.one_le_pow k 4 (by omega)
+      calc stageBound C s (k + 1)
+          = C * s * (stageBound C s k) ^ 4 := rfl
+        _ ≤ C * s * ((C * s) ^ (2 * 4 ^ k - 1)) ^ 4 :=
             Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ih 4)
         _ = (C * s) ^ (1 + 4 * (2 * 4 ^ k - 1)) := by
             rw [← pow_mul, ← pow_succ', add_comm, mul_comm 4]
         _ ≤ (C * s) ^ (2 * 4 ^ (k + 1) - 1) :=
-            Nat.pow_le_pow_right hCs hexp
-  exact hstrong.trans (Nat.pow_le_pow_right (Nat.mul_pos (by omega) hs) (Nat.sub_le _ 1))
+            Nat.pow_le_pow_right hCs (by rw [pow_succ]; omega)
+  exact hstrong.trans (Nat.pow_le_pow_right hCs (Nat.sub_le _ 1))
 
 private theorem stageBound_le_of_floor {C : ℕ} (hC : 32 ≤ C) (n d : ℕ)
     (hn : C ^ (2 * 4 ^ d) ≤ n) :
@@ -2471,22 +2475,14 @@ private theorem exists_forall_pow_lt_two_pow_floor_div {C : ℕ} (hC : 1 ≤ C) 
     rw [mul_comm]
     exact Nat.le_floor ((PHP.pow_le_iff_le_rpow_one_div hkpos).mp hn)
   have hnlt : n < (C * (s + 1)) ^ k := by
-    have hfl : Nat.floor x < C * (s + 1) := by
-      have hdiv := Nat.lt_div_mul_add (a := Nat.floor x) (b := C) hC
-      change Nat.floor x < s * C + C at hdiv
-      nlinarith
-    have hxlt : x < ((C * (s + 1) : ℕ) : ℝ) :=
-      (Nat.lt_floor_add_one x).trans_le (by exact_mod_cast hfl)
-    have hpow : x ^ k < ((C * (s + 1) : ℕ) : ℝ) ^ k :=
-      pow_lt_pow_left₀ hxlt (by positivity) hkpos.ne'
-    rw [← Real.rpow_natCast x k, ← Real.rpow_mul (Nat.cast_nonneg n), one_div_mul_cancel hkne,
-      Real.rpow_one] at hpow
-    exact_mod_cast hpow
-  have hgoal : n ^ c < 2 ^ s := by
-    calc n ^ c ≤ (C * (s + 1)) ^ (c * k) := by
-          rw [mul_comm c k, pow_mul]
-          exact Nat.pow_le_pow_left hnlt.le c
-      _ < 2 ^ s := hs₀ s hsge
+    by_contra hge
+    have hfl : C * (s + 1) ≤ Nat.floor x :=
+      Nat.le_floor ((PHP.pow_le_iff_le_rpow_one_div hkpos).mp (not_lt.mp hge))
+    have hdiv := Nat.lt_div_mul_add (a := Nat.floor x) (b := C) hC
+    change Nat.floor x < s * C + C at hdiv
+    nlinarith
+  have hgoal : n ^ c < 2 ^ s :=
+    (Nat.pow_le_pow_left hnlt.le c).trans_lt (by rw [← pow_mul, mul_comm k c]; exact hs₀ s hsge)
   simpa [s, x, hkcast] using hgoal
 
 /-- Abstract depth-`j` matching-tree `k`-evaluation over a `TreeSystem`. -/
@@ -2544,12 +2540,9 @@ private theorem extendFromLeaf {V R T : Type*} {S : GraphMatchingTree.TreeSystem
       ∀ g ∈ fs, ∃ bg, S.leaves τ (E.tree g) = [(τ, bg)] := by
   obtain ⟨hπExt, hπfreeSub⟩ := S.extends_and_free_sub_le hleaf
   have hht := E.heightLt f hfS hfdep
-  have hπfree : 15 * (2 * s) ≤ S.freeCount π := by omega
-  have hmul : fs.length * (2 * s) ≤ 15 * (2 * s) := Nat.mul_le_mul_right _ (by omega)
-  obtain ⟨τ, hτρ, hτfree, hdec⟩ := E.extendByList hfs (hmul.trans hπfree)
-  have hsub : (15 - fs.length) * (2 * s) = 15 * (2 * s) - fs.length * (2 * s) :=
-    Nat.sub_mul 15 fs.length (2 * s)
-  exact ⟨τ, hτρ, S.extends_trans hτρ hπExt, by omega,
+  obtain ⟨τ, hτρ, hτfree, hdec⟩ :=
+    E.extendByList hfs ((Nat.mul_le_mul_right (2 * s) (by omega)).trans (by omega))
+  exact ⟨τ, hτρ, S.extends_trans hτρ hπExt, by rw [Nat.sub_mul]; omega,
     S.leaves_of_extends_mem_leaves hleaf hτρ, hdec⟩
 
 private theorem extendFromLeaf1 {V R T : Type*} {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ}
@@ -2580,6 +2573,27 @@ private theorem extendFromLeaf2 {V R T : Type*} {S : GraphMatchingTree.TreeSyste
   obtain ⟨b₁, hb₁⟩ := hdec g₁ (List.mem_cons_self ..)
   obtain ⟨b₂, hb₂⟩ := hdec g₂ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
   exact ⟨τ, b₁, b₂, hτρ, hdet, hb₁, hb₂⟩
+
+private theorem extendFromLeaf3 {V R T : Type*} {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 d) (hfree : 32 * s ≤ S.freeCount E.ρ)
+    (hdepS : ∀ x ∈ 𝒮, x.depth ≤ d) {f g₁ g₂ g₃ : DMFormula V}
+    (hfS : f ∈ 𝒮) (hg₁S : g₁ ∈ 𝒮) (hg₂S : g₂ ∈ 𝒮) (hg₃S : g₃ ∈ 𝒮) {π : R} {b : Bool}
+    (hleaf : (π, b) ∈ S.leaves E.ρ (E.tree f)) :
+    ∃ τ b₁ b₂ b₃, S.extendsRel τ E.ρ ∧ S.leaves τ (E.tree f) = [(τ, b)] ∧
+      S.leaves τ (E.tree g₁) = [(τ, b₁)] ∧ S.leaves τ (E.tree g₂) = [(τ, b₂)] ∧
+      S.leaves τ (E.tree g₃) = [(τ, b₃)] := by
+  obtain ⟨τ, -, hτρ, -, hdet, hdec⟩ := E.extendFromLeaf hfree hfS (hdepS _ hfS) hleaf
+    [g₁, g₂, g₃] (by simp) fun x hx => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl
+      · exact ⟨hg₁S, hdepS _ hg₁S⟩
+      · exact ⟨hg₂S, hdepS _ hg₂S⟩
+      · exact ⟨hg₃S, hdepS _ hg₃S⟩
+  obtain ⟨b₁, hb₁⟩ := hdec g₁ (List.mem_cons_self ..)
+  obtain ⟨b₂, hb₂⟩ := hdec g₂ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+  obtain ⟨b₃, hb₃⟩ :=
+    hdec g₃ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+  exact ⟨τ, b₁, b₂, b₃, hτρ, hdet, hb₁, hb₂, hb₃⟩
 
 private theorem eval_eq_true_of_isValid {V R T : Type*} {S : GraphMatchingTree.TreeSystem R T}
     {s d : ℕ} {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 d) {f : DMFormula V}
@@ -2670,6 +2684,80 @@ private theorem eval_mkAnd_two {V R T : Type*} {S : GraphMatchingTree.TreeSystem
     (E.eval_neg_iff hX) (E.eval_neg_iff hY) hZneg
   cases bX <;> cases bY <;> cases bZ <;> simp at hor ⊢
 
+private theorem isValid_andIntro {V R T : Type*} {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 d) (hEfree : 32 * s ≤ S.freeCount E.ρ)
+    (hnegS : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) (hchildS : ∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ x ∈ fs, x ∈ 𝒮)
+    (hdepS : ∀ f ∈ 𝒮, f.depth ≤ d) {fs gs : List (DMFormula V)}
+    (hconclS : DMFormula.or (.and gs :: fs) ∈ 𝒮)
+    (hpremS : ∀ g ∈ gs, DMFormula.or (g :: fs) ∈ 𝒮)
+    (hpremVal : ∀ g ∈ gs, S.IsValid E.ρ (E.tree (.or (g :: fs)))) :
+    S.IsValid E.ρ (E.tree (.or (.and gs :: fs))) := by
+  intro π b hleaf
+  have handS := hchildS _ hconclS (.and gs) (List.mem_cons_self ..)
+  obtain ⟨τ, ba, hτπ, hτρ, hτfree, hdet, hba⟩ :=
+    E.extendFromLeaf1 hEfree hdepS hconclS handS hleaf
+  by_cases hbaT : ba = true
+  · subst hbaT
+    exact (E.evalOrIff _ hconclS (hdepS _ hconclS) _ rfl τ hτρ b hdet).mpr
+      ⟨.and gs, List.mem_cons_self .., hba⟩
+  · have hbaF : ba = false := Bool.eq_false_iff.mpr hbaT
+    subst hbaF
+    have horNegS : DMFormula.or (gs.map DMFormula.neg) ∈ 𝒮 :=
+      DMFormula.neg_and gs ▸ hnegS _ handS
+    have hnegTrue : S.leaves τ (E.tree (.or (gs.map DMFormula.neg))) = [(τ, true)] :=
+      DMFormula.neg_and gs ▸ E.eval_neg_iff hba
+    obtain ⟨gn, hgn, hgnleaf⟩ :=
+      (E.evalOrIff _ horNegS (hdepS _ horNegS) _ rfl τ hτρ true hnegTrue).mp rfl
+    obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hgn
+    have hgFalse : S.leaves τ (E.tree g) = [(τ, false)] :=
+      DMFormula.neg_neg g ▸ E.eval_neg_iff hgnleaf
+    have hpgS := hpremS g hg
+    obtain ⟨τ', hτ'τ, -, hdec'⟩ := E.extendByList (π := τ) (fs := [.or (g :: fs)])
+      (fun x hx => by
+        obtain rfl := List.mem_singleton.mp hx
+        exact ⟨hpgS, hdepS _ hpgS⟩)
+      (by simp; omega)
+    obtain ⟨bp, hbp⟩ := hdec' _ (List.mem_cons_self ..)
+    obtain ⟨x, hx, hxleaf⟩ := E.exists_true_child_of_isValid hpgS (hdepS _ hpgS)
+      (hpremVal g hg) (S.extends_trans hτ'τ hτρ) hbp
+    rcases List.mem_cons.mp hx with rfl | hxfs
+    · have hdetg := S.leaves_of_extends_mem_leaves (hgFalse ▸ List.mem_cons_self ..) hτ'τ
+      rw [hxleaf] at hdetg
+      simp at hdetg
+    · have hdet' := S.leaves_of_extends_mem_leaves hleaf (S.extends_trans hτ'τ hτπ)
+      exact (E.evalOrIff _ hconclS (hdepS _ hconclS) _ rfl τ' (S.extends_trans hτ'τ hτρ)
+        b hdet').mpr ⟨x, List.mem_cons_of_mem _ hxfs, hxleaf⟩
+
+private theorem isValid_cut {V R T : Type*} {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ}
+    {𝒮 : Finset (DMFormula V)} (E : TreeKEval S s 𝒮 d) (hEfree : 32 * s ≤ S.freeCount E.ρ)
+    (hchildS : ∀ fs, DMFormula.or fs ∈ 𝒮 → ∀ x ∈ fs, x ∈ 𝒮)
+    (hdepS : ∀ f ∈ 𝒮, f.depth ≤ d) {fs gs : List (DMFormula V)} {a : DMFormula V}
+    (hconclS : DMFormula.or (fs ++ gs) ∈ 𝒮)
+    (h1S : DMFormula.or (a :: fs) ∈ 𝒮) (h2S : DMFormula.or (a.neg :: gs) ∈ 𝒮)
+    (hval1 : S.IsValid E.ρ (E.tree (.or (a :: fs))))
+    (hval2 : S.IsValid E.ρ (E.tree (.or (a.neg :: gs)))) :
+    S.IsValid E.ρ (E.tree (.or (fs ++ gs))) := by
+  intro π b hleaf
+  have haS := hchildS _ h1S a (List.mem_cons_self ..)
+  obtain ⟨τ, ba, b1, b2, hτρ, hdet, hba, hb1, hb2⟩ :=
+    E.extendFromLeaf3 hEfree hdepS hconclS haS h1S h2S hleaf
+  refine (E.evalOrIff _ hconclS (hdepS _ hconclS) _ rfl τ hτρ b hdet).mpr ?_
+  have cutSide {g : DMFormula V} {xs : List (DMFormula V)} {bx : Bool}
+      (hgS : DMFormula.or (g :: xs) ∈ 𝒮) (hval : S.IsValid E.ρ (E.tree (.or (g :: xs))))
+      (hbx : S.leaves τ (E.tree (.or (g :: xs))) = [(τ, bx)])
+      (hgfalse : S.leaves τ (E.tree g) = [(τ, false)])
+      (hsub : ∀ x ∈ xs, x ∈ fs ++ gs) :
+      ∃ x ∈ fs ++ gs, S.leaves τ (E.tree x) = [(τ, true)] := by
+    obtain ⟨x, hx, hxleaf⟩ := E.exists_true_child_of_isValid hgS (hdepS _ hgS) hval hτρ hbx
+    rcases List.mem_cons.mp hx with rfl | hxxs
+    · simp [hgfalse] at hxleaf
+    · exact ⟨x, hsub x hxxs, hxleaf⟩
+  cases ba with
+  | false =>
+    exact cutSide h1S hval1 hb1 hba (fun _ h => List.mem_append_left _ h)
+  | true =>
+    exact cutSide h2S hval2 hb2 (E.eval_neg_iff hba) (fun _ h => List.mem_append_right _ h)
+
 end TreeKEval
 
 private theorem not_refutable_of_treeKEval_dm {V R T : Type*}
@@ -2690,7 +2778,9 @@ private theorem not_refutable_of_treeKEval_dm {V R T : Type*}
       ∀ f ∈ L', S.IsValid E.ρ (E.tree f) := by
     intro L' hp
     induction hp with
-    | nil => intro _ _ hm; cases hm
+    | nil =>
+      intro _ _ hm
+      cases hm
     | hyp _ hγ ih => exact stepCons ih fun _ _ haS => hhyp _ hγ haS
     | excludedMiddle g _ ih =>
       refine stepCons ih fun _ _ horS π b hleaf => ?_
@@ -2740,68 +2830,12 @@ private theorem not_refutable_of_treeKEval_dm {V R T : Type*}
         exact ⟨.or fs₂, by simp, hb2⟩
       · exact ⟨x, by simp [h3], hxleaf⟩
     | @andIntro _ fs gs _ hprem ih =>
-      refine stepCons ih fun hsub₀ ih₀ hconclS π b hleaf => ?_
-      have handS := hchildS _ hconclS (.and gs) (List.mem_cons_self ..)
-      have horNegS : DMFormula.or (gs.map DMFormula.neg) ∈ 𝒮 :=
-        DMFormula.neg_and gs ▸ hnegS _ handS
-      obtain ⟨τ, ba, hτπ, hτρ, hτfree, hdet, hba⟩ :=
-        E.extendFromLeaf1 hEfree hdepS hconclS handS hleaf
-      cases ba with
-      | true =>
-        exact (E.evalOrIff _ hconclS (hdepS _ hconclS) _ rfl τ hτρ b hdet).mpr
-          ⟨.and gs, List.mem_cons_self .., hba⟩
-      | false =>
-        have hnegTrue : S.leaves τ (E.tree (.or (gs.map DMFormula.neg))) = [(τ, true)] := by
-          rw [← DMFormula.neg_and]; exact E.eval_neg_iff hba
-        obtain ⟨gn, hgn, hgnleaf⟩ :=
-          (E.evalOrIff _ horNegS (hdepS _ horNegS) _ rfl τ hτρ true hnegTrue).mp rfl
-        obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hgn
-        have hgFalse : S.leaves τ (E.tree g) = [(τ, false)] := by
-          have := E.eval_neg_iff hgnleaf; rwa [DMFormula.neg_neg] at this
-        have hpgS := hsub₀ _ (hprem g hg)
-        obtain ⟨τ', hτ'τ, -, hdec'⟩ := E.extendByList (π := τ) (fs := [.or (g :: fs)])
-          (fun x hx => by
-            simp only [List.mem_singleton] at hx; subst hx; exact ⟨hpgS, hdepS _ hpgS⟩)
-          (by simp; omega)
-        obtain ⟨bp, hbp⟩ := hdec' _ (List.mem_cons_self ..)
-        obtain ⟨x, hx, hxleaf⟩ := E.exists_true_child_of_isValid hpgS (hdepS _ hpgS)
-          (ih₀ _ (hprem g hg)) (S.extends_trans hτ'τ hτρ) hbp
-        rcases List.mem_cons.mp hx with rfl | hxfs
-        · have hdetg := S.leaves_of_extends_mem_leaves (hgFalse ▸ List.mem_cons_self ..) hτ'τ
-          rw [hxleaf] at hdetg; simp at hdetg
-        · have hdet' := S.leaves_of_extends_mem_leaves hleaf (S.extends_trans hτ'τ hτπ)
-          exact (E.evalOrIff _ hconclS (hdepS _ hconclS) _ rfl τ' (S.extends_trans hτ'τ hτρ)
-            b hdet').mpr ⟨x, List.mem_cons_of_mem _ hxfs, hxleaf⟩
+      exact stepCons ih fun hsub₀ ih₀ hconclS =>
+        E.isValid_andIntro hEfree hnegS hchildS hdepS hconclS
+          (fun g hg => hsub₀ _ (hprem g hg)) (fun g hg => ih₀ _ (hprem g hg))
     | @cut _ fs gs a _ h1 h2 ih =>
-      refine stepCons ih fun hsub₀ ih₀ hconclS π b hleaf => ?_
-      have h1S := hsub₀ _ h1
-      have h2S := hsub₀ _ h2
-      have haS := hchildS _ h1S a (List.mem_cons_self ..)
-      obtain ⟨τ, -, hτρ, -, hdet, hdec⟩ := E.extendFromLeaf hEfree hconclS (hdepS _ hconclS)
-        hleaf [a, .or (a :: fs), .or (a.neg :: gs)] (by simp) fun x hx => by
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-          rcases hx with rfl | rfl | rfl
-          · exact ⟨haS, hdepS _ haS⟩
-          · exact ⟨h1S, hdepS _ h1S⟩
-          · exact ⟨h2S, hdepS _ h2S⟩
-      obtain ⟨ba, hba⟩ := hdec a (List.mem_cons_self ..)
-      obtain ⟨b1, hb1⟩ := hdec _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-      obtain ⟨b2, hb2⟩ :=
-        hdec _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
-      refine (E.evalOrIff _ hconclS (hdepS _ hconclS) _ rfl τ hτρ b hdet).mpr ?_
-      cases ba with
-      | false =>
-        obtain ⟨x, hx, hxleaf⟩ := E.exists_true_child_of_isValid h1S (hdepS _ h1S)
-          (ih₀ _ h1) hτρ hb1
-        rcases List.mem_cons.mp hx with rfl | hxfs
-        · rw [hba] at hxleaf; simp at hxleaf
-        · exact ⟨x, List.mem_append_left _ hxfs, hxleaf⟩
-      | true =>
-        obtain ⟨x, hx, hxleaf⟩ := E.exists_true_child_of_isValid h2S (hdepS _ h2S)
-          (ih₀ _ h2) hτρ hb2
-        rcases List.mem_cons.mp hx with rfl | hxgs
-        · rw [E.eval_neg_iff hba] at hxleaf; simp at hxleaf
-        · exact ⟨x, List.mem_append_right _ hxgs, hxleaf⟩
+      exact stepCons ih fun hsub₀ ih₀ hconclS =>
+        E.isValid_cut hEfree hchildS hdepS hconclS (hsub₀ _ h1) (hsub₀ _ h2) (ih₀ _ h1) (ih₀ _ h2)
   have hbot : S.IsValid E.ρ (E.tree (.or [])) := hvalid L hproof hmemS (.or []) href
   rw [E.treeOrNil] at hbot
   exact S.not_isValid_leaf_false E.ρ hbot
@@ -3225,19 +3259,13 @@ theorem mem_countTwoHypotheses {n : ℕ} {f : DMFormula (CountEdge (2 * n + 1))}
           if h : u ≠ v then some (.lit (countEdgeOfNe u v h) true) else none)) ∨
       (∃ (u v w : Fin (2 * n + 1)) (_ : v < w) (huv : u ≠ v) (huw : u ≠ w),
         f = .or [.lit (countEdgeOfNe u v huv) false, .lit (countEdgeOfNe u w huw) false]) := by
-  simp only [countTwoHypotheses, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-    List.mem_flatMap, List.mem_filterMap]
-  constructor
-  · rintro (⟨u, rfl⟩ | ⟨u, v, w, hw⟩)
-    · exact Or.inl ⟨u, rfl⟩
-    · split_ifs at hw with h
-      · injection hw with hf
-        exact Or.inr ⟨u, v, w, h.1, h.2.1, h.2.2, hf.symm⟩
-  · rintro (⟨u, rfl⟩ | ⟨u, v, w, hvw, huv, huw, rfl⟩)
-    · exact Or.inl ⟨u, rfl⟩
-    · refine Or.inr ⟨u, v, w, ?_⟩
-      have h : v < w ∧ u ≠ v ∧ u ≠ w := ⟨hvw, huv, huw⟩
-      simp [h]
+  rw [countTwoHypotheses, List.mem_append]
+  refine or_congr (by simp [eq_comm]) ?_
+  simp only [List.mem_flatMap, List.mem_filterMap, List.mem_finRange, true_and]
+  refine ⟨fun ⟨u, v, w, hw⟩ => ?_, fun ⟨u, v, w, hvw, huv, huw, hf⟩ =>
+    ⟨u, v, w, by simp [hvw, huv, huw, hf]⟩⟩
+  split_ifs at hw with h
+  exact ⟨u, v, w, h.1, h.2.1, h.2.2, (Option.some.inj hw).symm⟩
 
 private theorem two_pow_le_proofSize_of_stageBound {n d s : ℕ}
     {L : List (DMFormula (CountEdge (2 * n + 1)))}
@@ -3300,7 +3328,7 @@ private theorem eval_toDM_subst_tree {α V R T : Type*} [DecidableEq V]
     {P : Proposition α} (hsub : Formula.dmClosure (P.subst σ) ⊆ 𝒮)
     (hdec : ∀ U ∈ subList P, ∃ v, S.leaves τ (E.tree (Formula.toDM (U.subst σ))) = [(τ, v)]) :
     S.leaves τ (E.tree (Formula.toDM (P.subst σ))) = [(τ, P.eval val)] := by
-  have binArgs {x y : Proposition α} {Z : Formula V}
+  have binStep {x y : Proposition α} {Z : Formula V} {op : Bool → Bool → Bool}
       (hsubZ : DMFormula.insertPair (Formula.toDM Z)
         (Formula.dmClosure (x.subst σ) ∪ Formula.dmClosure (y.subst σ)) ⊆ 𝒮)
       (ihx : Formula.dmClosure (x.subst σ) ⊆ 𝒮 →
@@ -3309,41 +3337,44 @@ private theorem eval_toDM_subst_tree {α V R T : Type*} [DecidableEq V]
       (ihy : Formula.dmClosure (y.subst σ) ⊆ 𝒮 →
         (∀ U ∈ subList y, ∃ v, S.leaves τ (E.tree (Formula.toDM (U.subst σ))) = [(τ, v)]) →
         S.leaves τ (E.tree (Formula.toDM (y.subst σ))) = [(τ, y.eval val)])
+      (hvZ : ∃ v, S.leaves τ (E.tree (Formula.toDM Z)) = [(τ, v)])
       (hdecXY : ∀ U ∈ subList x ++ subList y,
-        ∃ v, S.leaves τ (E.tree (Formula.toDM (U.subst σ))) = [(τ, v)]) :
-      Formula.toDM (x.subst σ) ∈ 𝒮 ∧ Formula.toDM (y.subst σ) ∈ 𝒮 ∧ Formula.toDM Z ∈ 𝒮 ∧
-        S.leaves τ (E.tree (Formula.toDM (x.subst σ))) = [(τ, x.eval val)] ∧
-        S.leaves τ (E.tree (Formula.toDM (y.subst σ))) = [(τ, y.eval val)] := by
+        ∃ v, S.leaves τ (E.tree (Formula.toDM (U.subst σ))) = [(τ, v)])
+      (hop : ∀ {vZ},
+        Formula.toDM (x.subst σ) ∈ 𝒮 → Formula.toDM (y.subst σ) ∈ 𝒮 → Formula.toDM Z ∈ 𝒮 →
+        S.leaves τ (E.tree (Formula.toDM (x.subst σ))) = [(τ, x.eval val)] →
+        S.leaves τ (E.tree (Formula.toDM (y.subst σ))) = [(τ, y.eval val)] →
+        S.leaves τ (E.tree (Formula.toDM Z)) = [(τ, vZ)] → vZ = op (x.eval val) (y.eval val)) :
+      S.leaves τ (E.tree (Formula.toDM Z)) = [(τ, op (x.eval val) (y.eval val))] := by
+    obtain ⟨vZ, hvZ⟩ := hvZ
     have hsubX := Formula.subset_insertPair_union.1.trans hsubZ
     have hsubY := Formula.subset_insertPair_union.2.trans hsubZ
-    exact ⟨hsubX (Formula.toDM_mem_dmClosure _), hsubY (Formula.toDM_mem_dmClosure _),
-      hsubZ (Finset.mem_insert_self _ _),
-      ihx hsubX fun U hU => hdecXY U (List.mem_append_left _ hU),
-      ihy hsubY fun U hU => hdecXY U (List.mem_append_right _ hU)⟩
+    rw [← hop (hsubX (Formula.toDM_mem_dmClosure _)) (hsubY (Formula.toDM_mem_dmClosure _))
+      (hsubZ (Finset.mem_insert_self _ _))
+      (ihx hsubX fun U hU => hdecXY U (List.mem_append_left _ hU))
+      (ihy hsubY fun U hU => hdecXY U (List.mem_append_right _ hU)) hvZ]
+    exact hvZ
   induction P with
   | atom i => exact hval i (hdec (.atom i) (List.mem_cons_self ..))
   | falsum => simp [Proposition.subst, Formula.toDM, E.treeOrNil, S.leaves_leaf]
   | and x y ihx ihy =>
-    obtain ⟨vZ, hvZ⟩ := hdec (.and x y) (List.mem_cons_self ..)
-    obtain ⟨hX, hY, hZ, hx, hy⟩ :=
-      binArgs hsub ihx ihy fun U hU => hdec U (List.mem_cons_of_mem _ hU)
-    rw [Proposition.eval_and_bool, ← E.eval_mkAnd_two (Formula.isNormal_toDM _)
-      (Formula.isNormal_toDM _) hneg hX hY hZ (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ]
-    exact hvZ
+    rw [Proposition.eval_and_bool]
+    exact binStep hsub ihx ihy (hdec (.and x y) (List.mem_cons_self ..))
+      (fun U hU => hdec U (List.mem_cons_of_mem _ hU)) fun hX hY hZ hx hy hvZ =>
+      E.eval_mkAnd_two (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hneg hX hY hZ
+        (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ
   | or x y ihx ihy =>
-    obtain ⟨vZ, hvZ⟩ := hdec (.or x y) (List.mem_cons_self ..)
-    obtain ⟨hX, hY, hZ, hx, hy⟩ :=
-      binArgs hsub ihx ihy fun U hU => hdec U (List.mem_cons_of_mem _ hU)
-    rw [Proposition.eval_or_bool, ← E.eval_mkOr_two (Formula.isNormal_toDM _)
-      (Formula.isNormal_toDM _) hX hY hZ (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ]
-    exact hvZ
+    rw [Proposition.eval_or_bool]
+    exact binStep hsub ihx ihy (hdec (.or x y) (List.mem_cons_self ..))
+      (fun U hU => hdec U (List.mem_cons_of_mem _ hU)) fun hX hY hZ hx hy hvZ =>
+      E.eval_mkOr_two (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hX hY hZ
+        (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ
   | imp x y ihx ihy =>
-    obtain ⟨vZ, hvZ⟩ := hdec (.imp x y) (List.mem_cons_self ..)
-    obtain ⟨hX, hY, hZ, hx, hy⟩ :=
-      binArgs hsub ihx ihy fun U hU => hdec U (List.mem_cons_of_mem _ hU)
-    rw [Proposition.eval_imp_bool, ← E.eval_mkImp (Formula.isNormal_toDM _)
-      (Formula.isNormal_toDM _) hneg hX hY hZ (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ]
-    exact hvZ
+    rw [Proposition.eval_imp_bool]
+    exact binStep hsub ihx ihy (hdec (.imp x y) (List.mem_cons_self ..))
+      (fun U hU => hdec U (List.mem_cons_of_mem _ hU)) fun hX hY hZ hx hy hvZ =>
+      E.eval_mkImp (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hneg hX hY hZ
+        (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ
 
 private theorem isValid_toDM_of_schema_tree {V R T : Type*} [DecidableEq V]
     {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ} {𝒮 : Finset (DMFormula V)}
@@ -3354,28 +3385,54 @@ private theorem isValid_toDM_of_schema_tree {V R T : Type*} [DecidableEq V]
     (hsub : Formula.dmClosure (P.subst (env3 A B C)) ⊆ 𝒮) :
     S.IsValid E.ρ (E.tree (Formula.toDM (P.subst (env3 A B C)))) := by
   classical
-  have hS := hsub (Formula.toDM_mem_dmClosure _)
   intro π b hleaf
+  have hS := hsub (Formula.toDM_mem_dmClosure _)
+  have hlist : ∀ x ∈ (subList P).map fun U => Formula.toDM (U.subst (env3 A B C)),
+      x ∈ 𝒮 ∧ x.depth ≤ d := by
+    rintro _ ⟨U, hU, rfl⟩
+    have hUS := hsub (dmClosure_subst_subset_of_mem_subList hU (Formula.toDM_mem_dmClosure _))
+    exact ⟨hUS, hdepS _ hUS⟩
   obtain ⟨τ, -, hτρ, -, htop, hdec⟩ := E.extendFromLeaf hfree hS (hdepS _ hS) hleaf
-    ((subList P).map fun U => Formula.toDM (U.subst (env3 A B C)))
-    (by rw [List.length_map]; exact hlen)
-    (fun x hx => by
-      obtain ⟨U, hU, rfl⟩ := List.mem_map.mp hx
-      have hUS := hsub (dmClosure_subst_subset_of_mem_subList hU (Formula.toDM_mem_dmClosure _))
-      exact ⟨hUS, hdepS _ hUS⟩)
+    _ ((List.length_map _).trans_le hlen) hlist
   let val (i : Fin 3) : Bool :=
-    if h : ∃ v, S.leaves τ (E.tree (Formula.toDM (env3 A B C i))) = [(τ, v)] then
-      h.choose
+    if h : ∃ v, S.leaves τ (E.tree (Formula.toDM (env3 A B C i))) = [(τ, v)] then h.choose
     else false
-  have hval : ∀ i, (∃ v, S.leaves τ (E.tree (Formula.toDM (env3 A B C i))) = [(τ, v)]) →
-      S.leaves τ (E.tree (Formula.toDM (env3 A B C i))) = [(τ, val i)] := fun i h => by
-    dsimp only [val]; rw [dite_eq_left h]; exact h.choose_spec
-  have hvalEq : val = env3 (val 0) (val 1) (val 2) := funext fun
-    | 0 | 1 | 2 => rfl
-  have hev := eval_toDM_subst_tree E hneg hdepS hτρ hval hsub
-    (fun U hU => hdec _ (List.mem_map.mpr ⟨U, hU, rfl⟩))
+  have hev := eval_toDM_subst_tree E hneg hdepS hτρ
+    (fun i h => by simpa only [val, dif_pos h] using h.choose_spec)
+    hsub (fun U hU => hdec _ (List.mem_map.mpr ⟨U, hU, rfl⟩))
+  have hvalEq : val = env3 (val 0) (val 1) (val 2) := funext fun | 0 | 1 | 2 => rfl
   rw [hvalEq, htaut, htop] at hev
   exact (Prod.mk.inj (List.cons.inj hev).1).2
+
+private theorem isAxiom_exists_schema {V : Type*} {φ : Formula V} (hax : IsAxiom φ) :
+    ∃ (P : Proposition (Fin 3)) (A B C : Formula V),
+      φ = P.subst (env3 A B C) ∧ (subList P).length ≤ 14 ∧
+        ∀ a b c : Bool, P.eval (env3 a b c) = true := by
+  cases hax with
+  | k A B =>
+    exact ⟨.imp (.atom 0) (.imp (.atom 1) (.atom 0)), A, B, A, rfl, by decide, by decide⟩
+  | s A B C =>
+    exact ⟨.imp (.imp (.atom 0) (.imp (.atom 1) (.atom 2)))
+      (.imp (.imp (.atom 0) (.atom 1)) (.imp (.atom 0) (.atom 2))),
+      A, B, C, rfl, by decide, by decide⟩
+  | dne A =>
+    exact ⟨.imp (.imp (.imp (.atom 0) .falsum) .falsum) (.atom 0),
+      A, A, A, rfl, by decide, by decide⟩
+  | andElimL A B =>
+    exact ⟨.imp (.and (.atom 0) (.atom 1)) (.atom 0), A, B, A, rfl, by decide, by decide⟩
+  | andElimR A B =>
+    exact ⟨.imp (.and (.atom 0) (.atom 1)) (.atom 1), A, B, A, rfl, by decide, by decide⟩
+  | andIntro A B =>
+    exact ⟨.imp (.atom 0) (.imp (.atom 1) (.and (.atom 0) (.atom 1))),
+      A, B, A, rfl, by decide, by decide⟩
+  | orIntroL A B =>
+    exact ⟨.imp (.atom 0) (.or (.atom 0) (.atom 1)), A, B, A, rfl, by decide, by decide⟩
+  | orIntroR A B =>
+    exact ⟨.imp (.atom 1) (.or (.atom 0) (.atom 1)), A, B, A, rfl, by decide, by decide⟩
+  | orElim A B C =>
+    exact ⟨.imp (.imp (.atom 0) (.atom 2))
+      (.imp (.imp (.atom 1) (.atom 2)) (.imp (.or (.atom 0) (.atom 1)) (.atom 2))),
+      A, B, C, rfl, by decide, by decide⟩
 
 private theorem isValid_toDM_of_isAxiom_tree {V R T : Type*} [DecidableEq V]
     {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ} {𝒮 : Finset (DMFormula V)}
@@ -3383,39 +3440,26 @@ private theorem isValid_toDM_of_isAxiom_tree {V R T : Type*} [DecidableEq V]
     (hneg : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) (hdepS : ∀ f ∈ 𝒮, f.depth ≤ d)
     {φ : Formula V} (hax : IsAxiom φ) (hsub : Formula.dmClosure φ ⊆ 𝒮) :
     S.IsValid E.ρ (E.tree (Formula.toDM φ)) := by
-  cases hax with
-  | k A B =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.atom 0) (.imp (.atom 1) (.atom 0))) (by decide) (by decide) A B A hsub
-  | s A B C =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.imp (.atom 0) (.imp (.atom 1) (.atom 2)))
-        (.imp (.imp (.atom 0) (.atom 1)) (.imp (.atom 0) (.atom 2))))
-      (by decide) (by decide) A B C hsub
-  | dne A =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.imp (.imp (.atom 0) .falsum) .falsum) (.atom 0)) (by decide) (by decide) A A A hsub
-  | andElimL A B =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.and (.atom 0) (.atom 1)) (.atom 0)) (by decide) (by decide) A B A hsub
-  | andElimR A B =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.and (.atom 0) (.atom 1)) (.atom 1)) (by decide) (by decide) A B A hsub
-  | andIntro A B =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.atom 0) (.imp (.atom 1) (.and (.atom 0) (.atom 1))))
-      (by decide) (by decide) A B A hsub
-  | orIntroL A B =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.atom 0) (.or (.atom 0) (.atom 1))) (by decide) (by decide) A B A hsub
-  | orIntroR A B =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.atom 1) (.or (.atom 0) (.atom 1))) (by decide) (by decide) A B A hsub
-  | orElim A B C =>
-    exact isValid_toDM_of_schema_tree E hfree hneg hdepS
-      (.imp (.imp (.atom 0) (.atom 2))
-        (.imp (.imp (.atom 1) (.atom 2)) (.imp (.or (.atom 0) (.atom 1)) (.atom 2))))
-      (by decide) (by decide) A B C hsub
+  obtain ⟨P, A, B, C, rfl, hlen, htaut⟩ := isAxiom_exists_schema hax
+  exact isValid_toDM_of_schema_tree E hfree hneg hdepS P hlen htaut A B C hsub
+
+private theorem isValid_toDM_mp_tree {V R T : Type*} [DecidableEq V]
+    {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ} {𝒮 : Finset (DMFormula V)}
+    (E : TreeKEval S s 𝒮 d) (hEfree : 32 * s ≤ S.freeCount E.ρ)
+    (hnegS : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) (hdepS : ∀ f ∈ 𝒮, f.depth ≤ d) {A B : Formula V}
+    (hAS : Formula.toDM A ∈ 𝒮) (hBS : Formula.toDM B ∈ 𝒮) (hABS : Formula.toDM (.imp A B) ∈ 𝒮)
+    (hvalA : S.IsValid E.ρ (E.tree (Formula.toDM A)))
+    (hvalAB : S.IsValid E.ρ (E.tree (Formula.toDM (.imp A B)))) :
+    S.IsValid E.ρ (E.tree (Formula.toDM B)) := by
+  intro π b hleaf
+  obtain ⟨τ, bA, bAB, hτρ, hdet, hbA, hbAB⟩ :=
+    E.extendFromLeaf2 hEfree hdepS hBS hAS hABS hleaf
+  have hbATrue := E.eval_eq_true_of_isValid hvalA hτρ hbA
+  have hbABTrue := E.eval_eq_true_of_isValid hvalAB hτρ hbAB
+  subst hbATrue
+  subst hbABTrue
+  simpa using (E.eval_mkImp (Formula.isNormal_toDM A) (Formula.isNormal_toDM B) hnegS
+    hAS hBS hABS (hdepS _ hAS) (hdepS _ hBS) (hdepS _ hABS) hτρ hbA hdet hbAB).symm
 
 private theorem not_refutable_of_treeKEval_frege {V R T : Type*} [DecidableEq V]
     {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ}
@@ -3429,7 +3473,9 @@ private theorem not_refutable_of_treeKEval_frege {V R T : Type*} [DecidableEq V]
       ∀ φ ∈ L', S.IsValid E.ρ (E.tree (Formula.toDM φ)) := by
     intro L' hp
     induction hp with
-    | nil => intro _ _ hm; cases hm
+    | nil =>
+      intro _ _ hm
+      cases hm
     | hyp _ hγ ih =>
       intro hsub
       exact PHP.forall_mem_cons_of
@@ -3444,17 +3490,13 @@ private theorem not_refutable_of_treeKEval_frege {V R T : Type*} [DecidableEq V]
       intro hsub
       have hsub₀ : ∀ x ∈ L₀, Formula.dmClosure x ⊆ 𝒮 :=
         fun x hx => hsub x (List.mem_cons_of_mem _ hx)
-      refine PHP.forall_mem_cons_of (fun π b hleaf => ?_) (ih hsub₀)
-      have hAS := hsub₀ A hA (Formula.toDM_mem_dmClosure A)
-      have hBS := hsub B (List.mem_cons_self ..) (Formula.toDM_mem_dmClosure B)
-      have hABS := hsub₀ (.imp A B) hAB (Formula.toDM_mem_dmClosure _)
-      obtain ⟨τ, bA, bAB, hτρ, hdet, hbA, hbAB⟩ :=
-        E.extendFromLeaf2 hEfree hdepS hBS hAS hABS hleaf
-      have hbATrue := E.eval_eq_true_of_isValid (ih hsub₀ A hA) hτρ hbA
-      have hbABTrue := E.eval_eq_true_of_isValid (ih hsub₀ (.imp A B) hAB) hτρ hbAB
-      subst hbATrue; subst hbABTrue
-      simpa using (E.eval_mkImp (Formula.isNormal_toDM A) (Formula.isNormal_toDM B) hnegS
-        hAS hBS hABS (hdepS _ hAS) (hdepS _ hBS) (hdepS _ hABS) hτρ hbA hdet hbAB).symm
+      exact PHP.forall_mem_cons_of
+        (isValid_toDM_mp_tree E hEfree hnegS hdepS
+          (hsub₀ A hA (Formula.toDM_mem_dmClosure A))
+          (hsub B (List.mem_cons_self ..) (Formula.toDM_mem_dmClosure B))
+          (hsub₀ (.imp A B) hAB (Formula.toDM_mem_dmClosure _))
+          (ih hsub₀ A hA) (ih hsub₀ (.imp A B) hAB))
+        (ih hsub₀)
   have hbot : S.IsValid E.ρ (E.tree (Formula.toDM (⊥ : Formula V))) :=
     hvalid L hproof hsubS ⊥ href
   change S.IsValid E.ρ (E.tree (.or [])) at hbot
@@ -4177,35 +4219,34 @@ private theorem derivesIn_of_derivableInSizeAndWidth {V : Type*} {Γ : List (For
   let ⟨L, hL, hφ, _, hps⟩ := h.exists_proofSize_le
   ⟨L, hL, hφ, hps⟩
 
+private theorem treeNodes_mul_cubic_le (m a b c d : ℕ) (h : 2 * a * (b + c) ≤ d) :
+    a * treeNodes m * (b * (m + 1) ^ 3 + c) ≤ d * (m + 1) ^ 4 := by
+  have hm3 : 1 ≤ (m + 1) ^ 3 := Nat.one_le_pow 3 (m + 1) (Nat.succ_pos m)
+  have htn : treeNodes m ≤ 2 * (m + 1) := (treeNodes_le m).trans (by omega)
+  have hbc : b * (m + 1) ^ 3 + c ≤ (b + c) * (m + 1) ^ 3 := by
+    rw [Nat.add_mul]
+    exact Nat.add_le_add_left (Nat.le_mul_of_pos_right c hm3) _
+  calc a * treeNodes m * (b * (m + 1) ^ 3 + c)
+      ≤ a * (2 * (m + 1)) * ((b + c) * (m + 1) ^ 3) :=
+        Nat.mul_le_mul (Nat.mul_le_mul_left a htn) hbc
+    _ = (2 * a * (b + c)) * (m + 1) ^ 4 := by ring
+    _ ≤ d * (m + 1) ^ 4 := Nat.mul_le_mul_right _ h
+
 private theorem derives_maskedXor_false_bot {E : Type*} {Γ : List (Formula E)} (es : List E)
     (hnd : es.Nodup) :
     DerivesIn Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
-      (600000000000000 * (es.length + 1) ^ 4) := by
-  set m := es.length
-  have hm3 : 1 ≤ (m + 1) ^ 3 := Nat.one_le_pow 3 (m + 1) (Nat.succ_pos m)
-  have htn : treeNodes m ≤ 2 * (m + 1) := (treeNodes_le m).trans (by omega)
-  refine (derivesIn_of_derivableInSizeAndWidth (maskedXor_false_iff_bot (Γ := Γ) es hnd)).mono ?_
-  calc 36000000 * treeNodes m * (7000000 * (m + 1) ^ 3 + 1000000)
-      ≤ 36000000 * (2 * (m + 1)) * (8000000 * (m + 1) ^ 3) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ htn) (by omega)
-    _ = 576000000000000 * (m + 1) ^ 4 := by ring
-    _ ≤ 600000000000000 * (m + 1) ^ 4 := Nat.mul_le_mul_right _ (by decide)
+      (600000000000000 * (es.length + 1) ^ 4) :=
+  (derivesIn_of_derivableInSizeAndWidth (maskedXor_false_iff_bot (Γ := Γ) es hnd)).mono
+    (treeNodes_mul_cubic_le _ _ _ _ _ (by decide))
 
 private theorem derives_maskedXor_xor_comb {E : Type*} {Γ : List (Formula E)}
     (p₁ p₂ : E → Bool) (es : List E) :
     DerivesIn Γ
       (Formula.iff (xor (maskedXor p₁ es) (maskedXor p₂ es))
         (maskedXor (fun e => p₁ e ^^ p₂ e) es))
-      (40000000000000000 * (es.length + 1) ^ 4) := by
-  set m := es.length
-  have hm3 : 1 ≤ (m + 1) ^ 3 := Nat.one_le_pow 3 (m + 1) (Nat.succ_pos m)
-  have htn : treeNodes m ≤ 2 * (m + 1) := (treeNodes_le m).trans (by omega)
-  refine (derivesIn_of_derivableInSizeAndWidth (maskedXor_xor_iff (Γ := Γ) p₁ p₂ es)).mono ?_
-  calc 110000000 * treeNodes m * (120000000 * (m + 1) ^ 3 + 40000000)
-      ≤ 110000000 * (2 * (m + 1)) * (160000000 * (m + 1) ^ 3) :=
-        Nat.mul_le_mul (Nat.mul_le_mul_left _ htn) (by omega)
-    _ = 35200000000000000 * (m + 1) ^ 4 := by ring
-    _ ≤ 40000000000000000 * (m + 1) ^ 4 := Nat.mul_le_mul_right _ (by decide)
+      (40000000000000000 * (es.length + 1) ^ 4) :=
+  (derivesIn_of_derivableInSizeAndWidth (maskedXor_xor_iff (Γ := Γ) p₁ p₂ es)).mono
+    (treeNodes_mul_cubic_le _ _ _ _ _ (by decide))
 
 private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formula E)}
     (es : List E) (hnd : es.Nodup) (items : List ((E → Bool) × Bool)) (B : ℕ)

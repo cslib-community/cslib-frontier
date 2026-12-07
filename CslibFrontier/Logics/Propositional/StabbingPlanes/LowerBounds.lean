@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -531,17 +532,14 @@ theorem exists_realProtocol_of_cert_slice {V X Y Z : Type*} [DecidableEq V]
             rw [Ineq.Holds] at hhold
             change I₁.bound ≤ (Ineq.mk I₁.coeff I₁.bound).lhs (Sum.elim x y ∘ e) at hhold
             linarith
-          have : (I₁.bound : ℝ) ≤
-              (aliceSumOn e I₁.coeff x : ℝ) + (bobSumOn e I₁.coeff y : ℝ) := by
-            exact_mod_cast hge
-          linarith
+          cast_linarith
         · simp only [hlt, ↓reduceIte]
           apply hPr x y
           intro hhold₂
           have hgeZ : I₁.bound ≤ aliceSumOn e I₁.coeff x + bobSumOn e I₁.coeff y := by
             have : (I₁.bound : ℝ) ≤
                 ((aliceSumOn e I₁.coeff x + bobSumOn e I₁.coeff y : ℤ) : ℝ) := by
-              push_cast; linarith
+              cast_linarith
             exact Int.cast_le.1 this
           have hhold₁ : I₁.Holds (Sum.elim x y ∘ e) := by
             change I₁.bound ≤ (Ineq.mk I₁.coeff I₁.bound).lhs (Sum.elim x y ∘ e)
@@ -667,7 +665,7 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
         rcases List.mem_cons.1 hI with rfl | hmem
         · have hltZ : aliceSumOn e a x + bobSumOn e a y < b := by
             have : ((aliceSumOn e a x + bobSumOn e a y : ℤ) : ℝ) < (b : ℝ) := by
-              push_cast; linarith
+              cast_linarith
             exact Int.cast_lt.1 this
           exact holds_neg_of_lt a b (Sum.elim x y ∘ e)
             (by rw [lhs_comp_eq_aliceSumOn_add_bobSumOn]; exact hltZ)
@@ -677,7 +675,7 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
         rcases List.mem_cons.1 hI with rfl | hmem
         · have hgeZ : b ≤ aliceSumOn e a x + bobSumOn e a y := by
             have : (b : ℝ) ≤ ((aliceSumOn e a x + bobSumOn e a y : ℤ) : ℝ) := by
-              push_cast; linarith
+              cast_linarith
             exact Int.cast_le.1 this
           rw [Ineq.Holds, lhs_comp_eq_aliceSumOn_add_bobSumOn]
           exact hgeZ
@@ -1268,16 +1266,13 @@ theorem not_satisfiable_liftCNF {m b : ℕ} {ψ : CNF (Fin m)} (hunsat : ¬ ψ.S
 private theorem discrepancy_dotProduct_le_rpow (b : ℕ) :
     discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
       (fun x y : BitString b => x ⬝ᵥ y) ≤ ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
-  have hsq := discrepancy_dotProduct_sq_mul_two_pow_le b
-  have hd0 : 0 ≤ discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
-      (fun x y : BitString b => x ⬝ᵥ y) := discrepancy_nonneg
-  have hrhs0 : 0 ≤ ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by positivity
-  have hrhs_sq : (((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ))) ^ 2 = ((2 : ℝ) ^ b)⁻¹ := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
-    norm_num [Real.rpow_neg_one]
-  refine (sq_le_sq₀ hd0 hrhs0).1 ?_
-  rw [hrhs_sq, ← one_div, le_div_iff₀ (by positivity)]
-  exact hsq
+  have hsq : discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
+      (fun x y : BitString b => x ⬝ᵥ y) ^ 2 ≤ ((2 : ℝ) ^ b)⁻¹ := by
+    rw [← one_div, le_div_iff₀ (by positivity)]
+    exact discrepancy_dotProduct_sq_mul_two_pow_le b
+  calc _ ≤ Real.sqrt ((2 : ℝ) ^ b)⁻¹ := Real.le_sqrt_of_sq_le hsq
+    _ = ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
+      rw [Real.sqrt_eq_rpow, Real.inv_rpow (by positivity), ← Real.rpow_neg (by positivity)]
 
 /-- **Inner-product gadget lifting lower bound on deterministic protocol depth**: if every
 `DecisionTree` solving the clause-search problem of `ψ : CNF (Fin m)` (`2 ≤ m`) has depth at least

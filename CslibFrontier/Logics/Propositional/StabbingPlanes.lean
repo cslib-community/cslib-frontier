@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CoefficientSize
 public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
@@ -20,6 +19,7 @@ import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
 import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Abel
@@ -46,9 +46,9 @@ Farkas witness) without requiring external simplex axioms.
 
 Every 0/1 assignment reaching a leaf falsifies the weighted clause sum
 (`FarkasCert.not_holds_clauseSum`) and hence some active clause `φ[i]` (`0 < cert.clauseMul i`,
-(`FarkasCert.falsifies_of_holds`). In `CslibFrontier`,
-clause multipliers compiles general multi-clause trees into real and deterministic communication
-protocols.
+`FarkasCert.falsifies_of_holds`). The companion module
+`CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds` compiles general multi-clause
+trees into real and deterministic communication protocols.
 
 ## Main definitions
 
@@ -593,6 +593,27 @@ private theorem tree_of_isProof_step {V : Type*} [DecidableEq V] {φ : CNF V}
     omega
   · simp only [Tmid, Tree.maxLeafMul] at hlm; omega
 
+private theorem tree_of_isProof_derives {V : Type*} [DecidableEq V] {φ : CNF V}
+    {ls ctx : List (Ineq V)} (I : Ineq V) (hcont : Tree φ ((I :: ls) ++ ctx))
+    (dI : Derives (Ineq.mk (-I.coeff) (1 - I.bound) :: (ls ++ ctx)) I)
+    (ih : ∀ (Tmid : Tree φ (ls ++ ctx)),
+      ∃ T : Tree φ ctx,
+        T.size ≤ 2 * ls.length + Tmid.size ∧
+        T.depth ≤ ls.length + Tmid.depth ∧
+        T.maxCoeff ≤ max (ls.foldr (fun J m => max J.maxCoeff m) 0) Tmid.maxCoeff ∧
+        T.maxLeafMul ≤ max 1 Tmid.maxLeafMul) :
+    ∃ T : Tree φ ctx,
+      T.size ≤ 2 * (I :: ls).length + hcont.size ∧
+      T.depth ≤ (I :: ls).length + hcont.depth ∧
+      T.maxCoeff ≤ max ((I :: ls).foldr (fun J m => max J.maxCoeff m) 0) hcont.maxCoeff ∧
+      T.maxLeafMul ≤ max 1 hcont.maxLeafMul := by
+  let negI : Ineq V := Ineq.mk (-I.coeff) (1 - I.bound)
+  have d : Derives (negI :: (ls ++ ctx)) (I + negI) :=
+    dI.add (Derives.ofIdx ⟨0, by simp⟩)
+  exact tree_of_isProof_step I hcont
+    (d.toFarkasCertNone (by simp [negI]) (by simp [negI]))
+    (by rw [d.maxClauseMul_toFarkasCertNone]; exact Nat.zero_le 1) ih
+
 private theorem tree_of_isProof {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Ineq V)}
     (hproof : CuttingPlanes.IsProof φ.toIneqs ls)
     {ctx : List (Ineq V)} (hcont : Tree φ (ls ++ ctx)) :
@@ -613,45 +634,18 @@ private theorem tree_of_isProof {V : Type*} [DecidableEq V] {φ : CNF V} {ls : L
       (d0.toFarkasCertClause hc 1 (by simp [negI]) (by simp [negI]))
       (d0.maxClauseMul_toFarkasCertClause_le hc 1 _ _) ih
   | nonneg h v ih =>
-    rename_i ls
-    let I : Ineq V := Ineq.nonneg v
-    let negI : Ineq V := Ineq.mk (-I.coeff) (1 - I.bound)
-    have d : Derives (negI :: (ls ++ ctx)) (I + negI) :=
-      (Derives.nonneg _ v).add (Derives.ofIdx ⟨0, by simp⟩)
-    exact tree_of_isProof_step I hcont
-      (d.toFarkasCertNone (by simp [negI]) (by simp [negI]))
-      (by rw [d.maxClauseMul_toFarkasCertNone]; exact Nat.zero_le 1) ih
+    exact tree_of_isProof_derives (Ineq.nonneg v) hcont (Derives.nonneg _ v) ih
   | leOne h v ih =>
-    rename_i ls
-    let I : Ineq V := Ineq.leOne v
-    let negI : Ineq V := Ineq.mk (-I.coeff) (1 - I.bound)
-    have d : Derives (negI :: (ls ++ ctx)) (I + negI) :=
-      (Derives.leOne _ v).add (Derives.ofIdx ⟨0, by simp⟩)
-    exact tree_of_isProof_step I hcont
-      (d.toFarkasCertNone (by simp [negI]) (by simp [negI]))
-      (by rw [d.maxClauseMul_toFarkasCertNone]; exact Nat.zero_le 1) ih
+    exact tree_of_isProof_derives (Ineq.leOne v) hcont (Derives.leOne _ v) ih
   | add h hA hB ih =>
     rename_i ls A B
-    let I : Ineq V := A + B
-    let negI : Ineq V := Ineq.mk (-I.coeff) (1 - I.bound)
-    have dA : Derives (negI :: (ls ++ ctx)) A :=
-      Derives.ofMem (List.mem_cons_of_mem _ (List.mem_append_left ctx hA))
-    have dB : Derives (negI :: (ls ++ ctx)) B :=
-      Derives.ofMem (List.mem_cons_of_mem _ (List.mem_append_left ctx hB))
-    have d0 : Derives (negI :: (ls ++ ctx)) negI := Derives.ofIdx ⟨0, by simp⟩
-    exact tree_of_isProof_step I hcont
-      (((dA.add dB).add d0).toFarkasCertNone (by simp [I, negI]) (by simp [I, negI]))
-      (by rw [Derives.maxClauseMul_toFarkasCertNone]; exact Nat.zero_le 1) ih
+    exact tree_of_isProof_derives (A + B) hcont
+      ((Derives.ofMem (List.mem_cons_of_mem _ (List.mem_append_left ctx hA))).add
+        (Derives.ofMem (List.mem_cons_of_mem _ (List.mem_append_left ctx hB)))) ih
   | smul h c hc hA ih =>
     rename_i ls A
-    let I : Ineq V := c • A
-    let negI : Ineq V := Ineq.mk (-I.coeff) (1 - I.bound)
-    have dA : Derives (negI :: (ls ++ ctx)) A :=
-      Derives.ofMem (List.mem_cons_of_mem _ (List.mem_append_left ctx hA))
-    have d0 : Derives (negI :: (ls ++ ctx)) negI := Derives.ofIdx ⟨0, by simp⟩
-    exact tree_of_isProof_step I hcont
-      (((dA.nsmul c).add d0).toFarkasCertNone (by simp [I, negI]) (by simp [I, negI]))
-      (by rw [Derives.maxClauseMul_toFarkasCertNone]; exact Nat.zero_le 1) ih
+    exact tree_of_isProof_derives (c • A) hcont
+      ((Derives.ofMem (List.mem_cons_of_mem _ (List.mem_append_left ctx hA))).nsmul c) ih
   | div h c hc hdvd hA ih =>
     rename_i ls A
     let I : Ineq V := A.div c
@@ -1123,6 +1117,69 @@ private theorem tseitin_base_case {V E : Type*} [Fintype V] [DecidableEq V] [Fin
   · simpa [Finset.length_toList] using hsz
   · simpa [Finset.length_toList] using hdp
 
+private theorem parity_sub_add_ne_of_eq {t a b : ℤ} {p₁ p₂ : Bool}
+    (hodd : t % 2 ≠ (p₁ ^^ p₂).toInt) (heq : (a + b) % 2 = p₁.toInt) :
+    (t - a + b) % 2 ≠ p₂.toInt := by
+  intro h2
+  apply hodd
+  have h1 : (a + b + (t - a + b)) % 2 = t % 2 := by
+    rw [show a + b + (t - a + b) = t + 2 * b by ring]
+    omega
+  have h2' : ((a + b) % 2 + (t - a + b) % 2) % 2 = t % 2 := by omega
+  rw [heq, h2] at h2'
+  cases p₁ <;> cases p₂ <;> simp at h2' ⊢ <;> omega
+
+private theorem tseitin_rec_weaken {E : Type*} [DecidableEq E] {φ : CNF E} {ctx : List (Ineq E)}
+    {T : Tree φ ctx} {M ki C Δ : ℕ} (hM : 1 ≤ M) (hC : Nat.clog 2 ki ≤ C)
+    (hs : T.size + 1 ≤ M ^ (2 * Nat.clog 2 ki) * 2 ^ (Δ + 1))
+    (hd : T.depth ≤ 2 * Nat.clog 2 ki * Nat.clog 2 M + Δ) (hm : T.maxCoeff ≤ 1) :
+    T.size ≤ M ^ (2 * C) * 2 ^ (Δ + 1) - 1 ∧ T.depth ≤ 2 * C * Nat.clog 2 M + Δ ∧
+      T.maxCoeff ≤ 1 := by
+  have hsz : T.size + 1 ≤ M ^ (2 * C) * 2 ^ (Δ + 1) :=
+    hs.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hM (by omega)))
+  have hdp : 2 * Nat.clog 2 ki * Nat.clog 2 M ≤ 2 * C * Nat.clog 2 M :=
+    Nat.mul_le_mul_right _ (by omega)
+  exact ⟨by omega, by omega, hm⟩
+
+private theorem branchSumPair {E : Type*} [Fintype E] [DecidableEq E] {φ : CNF E}
+    (A B : Finset E) {S D : ℕ} {ctx : List (Ineq E)}
+    (cont : ∀ (a b : ℤ) (ctx' : List (Ineq E)), (∀ I ∈ ctx, I ∈ ctx') →
+      Derives ctx' (Ineq.mk (indVec A) a) → Derives ctx' (Ineq.mk (-indVec A) (-a)) →
+      Derives ctx' (Ineq.mk (indVec B) b) → Derives ctx' (Ineq.mk (-indVec B) (-b)) →
+      ∃ T : Tree φ ctx', T.size ≤ S ∧ T.depth ≤ D ∧ T.maxCoeff ≤ 1) :
+    ∃ T : Tree φ ctx,
+      T.size + 1 ≤ (Fintype.card E + 1) ^ 2 * (S + 1) ∧
+      T.depth ≤ 2 * Nat.clog 2 (Fintype.card E + 1) + D ∧
+      T.maxCoeff ≤ 1 := by
+  set M := Fintype.card E + 1
+  have hA : #A + 1 ≤ M := Nat.add_le_add_right (Finset.card_le_univ A) 1
+  have hB : #B + 1 ≤ M := Nat.add_le_add_right (Finset.card_le_univ B) 1
+  set S_mid : ℕ := M * (S + 1) - 1
+  have hS_mid : S_mid + 1 = M * (S + 1) := Nat.sub_add_cancel (Nat.mul_pos (by omega) (by omega))
+  obtain ⟨T, hsz, hdp, hmc⟩ := branchSumEq (φ := φ) A
+    (S := S_mid) (D := Nat.clog 2 M + D) (W := 1) (#A + 1) (by omega)
+    (ctx := ctx) (0 : ℤ) (#A : ℤ) (by omega)
+    (derives_indVec_ge_zero ctx A) (derives_neg_indVec_ge_neg_card ctx A)
+    fun a _ _ ctx₁ hsub₁ daGe daLe => by
+      obtain ⟨T₁, hsz₁, hdp₁, hmc₁⟩ := branchSumEq (φ := φ) B
+        (S := S) (D := D) (W := 1) (#B + 1) (by omega)
+        (ctx := ctx₁) (0 : ℤ) (#B : ℤ) (by omega)
+        (derives_indVec_ge_zero ctx₁ B) (derives_neg_indVec_ge_neg_card ctx₁ B)
+        fun b _ _ ctx₂ hsub₂ dbGe dbLe =>
+          cont a b ctx₂ (fun I hI => hsub₂ I (hsub₁ I hI))
+            (daGe.weaken hsub₂) (daLe.weaken hsub₂) dbGe dbLe
+      have hle : T₁.size + 1 ≤ S_mid + 1 :=
+        hS_mid ▸ hsz₁.trans (Nat.mul_le_mul_right _ hB)
+      exact ⟨T₁, by omega, hdp₁.trans (Nat.add_le_add_right (Nat.clog_mono_right 2 hB) D),
+        by simpa using hmc₁⟩
+  refine ⟨T, ?_, ?_, by simpa using hmc⟩
+  · calc T.size + 1
+        ≤ (#A + 1) * (S_mid + 1) := hsz
+      _ ≤ M * (M * (S + 1)) := hS_mid ▸ Nat.mul_le_mul_right _ hA
+      _ = M ^ 2 * (S + 1) := by rw [pow_two]; ring
+  · have hclog := Nat.clog_mono_right 2 hA
+    omega
+
 private theorem tseitin_rec {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
     (ends : E → Sym2 V) (χ : V → Bool) (Δ : ℕ)
     (hdeg : ∀ v : V, #(Multigraph.incidence ends v) ≤ Δ) :
@@ -1142,29 +1199,19 @@ private theorem tseitin_rec {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E
     by_cases hk_one : k = 1
     · subst hk_one
       obtain ⟨v, rfl⟩ := Finset.card_eq_one.1 hUk
-      have hcut : Multigraph.edgeCut ends {v} = Multigraph.incidence ends v :=
-        Multigraph.edgeCut_singleton ends v
       have hpar1 : parityOn {v} χ = χ v := by
         rw [show ({v} : Finset V) = insert v ∅ from rfl, parityOn_insert (by simp)]
         simp [parityOn]
-      have hodd' : t % 2 ≠ (χ v).toInt := hpar1 ▸ hodd
-      rw [hcut] at dGe dLe
-      obtain ⟨T, hsz, hdp, hmc⟩ := tseitin_base_case ends χ v hodd' dGe dLe
-      have hdv : #(Multigraph.incidence ends v) ≤ Δ := hdeg v
+      rw [Multigraph.edgeCut_singleton] at dGe dLe
+      obtain ⟨T, hsz, hdp, hmc⟩ := tseitin_base_case ends χ v (hpar1 ▸ hodd) dGe dLe
       refine ⟨T, ?_, ?_, hmc⟩
       · simp only [Nat.clog_one_right, mul_zero, pow_zero, one_mul, pow_succ]
-        exact hsz.trans (Nat.mul_le_mul_right 2 (Nat.pow_le_pow_right (by norm_num) hdv))
+        exact hsz.trans (Nat.mul_le_mul_right 2 (Nat.pow_le_pow_right (by norm_num) (hdeg v)))
       · simp only [Nat.clog_one_right, mul_zero, zero_mul, zero_add]
-        exact hdp.trans hdv
+        exact hdp.trans (hdeg v)
     · have hk2 : 2 ≤ k := by omega
       set k₁ : ℕ := k / 2
       set k₂ : ℕ := k - k / 2
-      have hk₁_pos : 1 ≤ k₁ := by omega
-      have hk₂_pos : 1 ≤ k₂ := by omega
-      have hk₁_lt : k₁ < k := by omega
-      have hk₂_lt : k₂ < k := by omega
-      have hk₁_le : k₁ ≤ (k + 1) / 2 := by omega
-      have hk₂_le : k₂ ≤ (k + 1) / 2 := by omega
       obtain ⟨U₁, hU₁_sub, hU₁_card⟩ :=
         Finset.exists_subset_card_eq (s := U) (n := k₁) (by omega)
       set U₂ : Finset V := U \ U₁
@@ -1185,113 +1232,53 @@ private theorem tseitin_rec {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E
       have hind₂ : indVec (Multigraph.edgeCut ends U₂) = indVec ext₂ + indVec btw := by
         rw [hpr, indVec_union hdpr]
       have hclog_k₁ : Nat.clog 2 k₁ + 1 ≤ Nat.clog 2 k :=
-        (Nat.add_le_add_right (Nat.clog_mono_right 2 hk₁_le) 1).trans (clog_two_half_add_one_le hk2)
+        (Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1).trans
+          (clog_two_half_add_one_le hk2)
       have hclog_k₂ : Nat.clog 2 k₂ + 1 ≤ Nat.clog 2 k :=
-        (Nat.add_le_add_right (Nat.clog_mono_right 2 hk₂_le) 1).trans (clog_two_half_add_one_le hk2)
+        (Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1).trans
+          (clog_two_half_add_one_le hk2)
       set C := Nat.clog 2 k - 1
-      have hC_ge₁ : Nat.clog 2 k₁ ≤ C := by omega
-      have hC_ge₂ : Nat.clog 2 k₂ ≤ C := by omega
       have hC_succ : C + 1 = Nat.clog 2 k := by omega
       set M := Fintype.card E + 1
       set S_rec : ℕ := M ^ (2 * C) * 2 ^ (Δ + 1) - 1
       set D_rec : ℕ := 2 * C * Nat.clog 2 M + Δ
-      have hS_rec_pos : 1 ≤ M ^ (2 * C) * 2 ^ (Δ + 1) := by
-        have hM1 : 1 ≤ M := by omega
-        have h1 : 1 ≤ M ^ (2 * C) := Nat.one_le_pow _ _ hM1
-        have h2 : 1 ≤ 2 ^ (Δ + 1) := Nat.one_le_two_pow
-        exact Nat.mul_pos h1 h2
-      have hS_rec_add : S_rec + 1 = M ^ (2 * C) * 2 ^ (Δ + 1) := Nat.sub_add_cancel hS_rec_pos
-      have hext₁_le : #ext₁ + 1 ≤ M := Nat.add_le_add_right (Finset.card_le_univ ext₁) 1
-      have hbtw_le : #btw + 1 ≤ M := Nat.add_le_add_right (Finset.card_le_univ btw) 1
-      set S_mid : ℕ := M * (S_rec + 1) - 1
-      set D_mid : ℕ := Nat.clog 2 M + D_rec
-      have hS_mid_pos : 1 ≤ M * (S_rec + 1) :=
-        Nat.mul_pos (by omega) (by omega)
-      have hS_mid_add : S_mid + 1 = M * (S_rec + 1) := Nat.sub_add_cancel hS_mid_pos
-      obtain ⟨T, hsz, hdp, hmc⟩ := branchSumEq (φ := CNF.tseitinFormula ends χ) ext₁
-        (S := S_mid) (D := D_mid) (W := 1) (#ext₁ + 1) (by omega)
-        (ctx := ctx) (0 : ℤ) (#ext₁ : ℤ) (by omega)
-        (derives_indVec_ge_zero ctx ext₁) (derives_neg_indVec_ge_neg_card ctx ext₁)
-        fun a _ _ ctx₁ hsub₁ daGe daLe => by
-          obtain ⟨T₁, hsz₁, hdp₁, hmc₁⟩ := branchSumEq (φ := CNF.tseitinFormula ends χ) btw
-            (S := S_rec) (D := D_rec) (W := 1) (#btw + 1) (by omega)
-            (ctx := ctx₁) (0 : ℤ) (#btw : ℤ) (by omega)
-            (derives_indVec_ge_zero ctx₁ btw) (derives_neg_indVec_ge_neg_card ctx₁ btw)
-            fun b _ _ ctx₂ hsub₂ dbGe dbLe => by
-              have hsub12 : ∀ I ∈ ctx, I ∈ ctx₂ := fun I hI => hsub₂ I (hsub₁ I hI)
-              have hparU : parityOn U χ = (parityOn U₁ χ ^^ parityOn U₂ χ) := by
-                rw [← hunion, parityOn_union hdisj]
-              by_cases hodd₁ : (a + b) % 2 ≠ (parityOn U₁ χ).toInt
-              · have dU₁Ge : Derives ctx₂ (Ineq.mk (indVec (Multigraph.edgeCut ends U₁)) (a + b)) :=
-                  ((daGe.weaken hsub₂).add dbGe).castIneq (by simp [hind₁]) (by simp)
-                have dU₁Le : Derives ctx₂
-                    (Ineq.mk (-indVec (Multigraph.edgeCut ends U₁)) (-(a + b))) :=
-                  ((daLe.weaken hsub₂).add dbLe).castIneq
-                    (by simp [hind₁]; abel) (by simp)
-                obtain ⟨Trec, hs, hd, hm⟩ := ih k₁ hk₁_lt hk₁_pos U₁ hU₁_card hodd₁ dU₁Ge dU₁Le
-                refine ⟨Trec, ?_, ?_, hm⟩
-                · have hpow : M ^ (2 * Nat.clog 2 k₁) ≤ M ^ (2 * C) :=
-                    Nat.pow_le_pow_right (by omega) (by omega)
-                  have hle : Trec.size + 1 ≤ S_rec + 1 := by
-                    rw [hS_rec_add]
-                    exact hs.trans (Nat.mul_le_mul_right _ hpow)
-                  omega
-                · exact hd.trans (by
-                    have : 2 * Nat.clog 2 k₁ * Nat.clog 2 M ≤ 2 * C * Nat.clog 2 M :=
-                      Nat.mul_le_mul_right _ (by omega)
-                    omega)
-              · have hodd₂ : (t - a + b) % 2 ≠ (parityOn U₂ χ).toInt := by
-                  push Not at hodd₁
-                  intro h2
-                  apply hodd
-                  rw [hparU]
-                  have h1 : (a + b + (t - a + b)) % 2 = t % 2 := by
-                    rw [show a + b + (t - a + b) = t + 2 * b by ring]; omega
-                  have h2' : ((a + b) % 2 + (t - a + b) % 2) % 2 = t % 2 := by omega
-                  rw [hodd₁, h2] at h2'
-                  cases h1 : parityOn U₁ χ <;> cases h2c : parityOn U₂ χ <;>
-                    simp [h1, h2c] at h2' ⊢ <;> omega
-                have dU₂Ge : Derives ctx₂
-                    (Ineq.mk (indVec (Multigraph.edgeCut ends U₂)) (t - a + b)) :=
-                  (((dGe.weaken hsub12).add (daLe.weaken hsub₂)).add dbGe).castIneq
-                    (by simp [hindU, hind₂]) (by simp)
-                have dU₂Le : Derives ctx₂
-                    (Ineq.mk (-indVec (Multigraph.edgeCut ends U₂)) (-(t - a + b))) :=
-                  (((dLe.weaken hsub12).add (daGe.weaken hsub₂)).add dbLe).castIneq
-                    (by simp [hindU, hind₂]; abel) (by simp)
-                obtain ⟨Trec, hs, hd, hm⟩ := ih k₂ hk₂_lt hk₂_pos U₂ hU₂_card hodd₂ dU₂Ge dU₂Le
-                refine ⟨Trec, ?_, ?_, hm⟩
-                · have hpow : M ^ (2 * Nat.clog 2 k₂) ≤ M ^ (2 * C) :=
-                    Nat.pow_le_pow_right (by omega) (by omega)
-                  have hle : Trec.size + 1 ≤ S_rec + 1 := by
-                    rw [hS_rec_add]
-                    exact hs.trans (Nat.mul_le_mul_right _ hpow)
-                  omega
-                · exact hd.trans (by
-                    have : 2 * Nat.clog 2 k₂ * Nat.clog 2 M ≤ 2 * C * Nat.clog 2 M :=
-                      Nat.mul_le_mul_right _ (by omega)
-                    omega)
-          refine ⟨T₁, ?_, ?_, ?_⟩
-          · have hle : T₁.size + 1 ≤ S_mid + 1 := by
-              rw [hS_mid_add]
-              exact hsz₁.trans (Nat.mul_le_mul_right _ hbtw_le)
-            omega
-          · exact hdp₁.trans (Nat.add_le_add_right (Nat.clog_mono_right 2 hbtw_le) D_rec)
-          · simpa using hmc₁
-      refine ⟨T, ?_, ?_, by simpa using hmc⟩
-      · have hMpow : M * (M * M ^ (2 * C)) = M ^ (2 * C + 2) := by
-          rw [pow_add, pow_two]; ring
-        calc T.size + 1
-            ≤ (#ext₁ + 1) * (S_mid + 1) := hsz
-          _ ≤ M * (S_mid + 1) := Nat.mul_le_mul_right _ hext₁_le
-          _ = M * (M * (M ^ (2 * C) * 2 ^ (Δ + 1))) := by rw [hS_mid_add, hS_rec_add]
-          _ = (M * (M * M ^ (2 * C))) * 2 ^ (Δ + 1) := by ring
-          _ = M ^ (2 * C + 2) * 2 ^ (Δ + 1) := by rw [hMpow]
-          _ = M ^ (2 * Nat.clog 2 k) * 2 ^ (Δ + 1) := by rw [← hC_succ]; ring_nf
+      have hS_rec_add : S_rec + 1 = M ^ (2 * C) * 2 ^ (Δ + 1) :=
+        Nat.sub_add_cancel (Nat.mul_pos (Nat.one_le_pow _ _ (by omega)) Nat.one_le_two_pow)
+      obtain ⟨T, hsz, hdp, hmc⟩ := branchSumPair (φ := CNF.tseitinFormula ends χ) ext₁ btw
+        (S := S_rec) (D := D_rec) (ctx := ctx)
+        fun a b ctx₂ hsub12 daGe daLe dbGe dbLe => by
+          have hparU : parityOn U χ = (parityOn U₁ χ ^^ parityOn U₂ χ) := by
+            rw [← hunion, parityOn_union hdisj]
+          by_cases hodd₁ : (a + b) % 2 ≠ (parityOn U₁ χ).toInt
+          · have dU₁Ge : Derives ctx₂ (Ineq.mk (indVec (Multigraph.edgeCut ends U₁)) (a + b)) :=
+              (daGe.add dbGe).castIneq (by simp [hind₁]) (by simp)
+            have dU₁Le : Derives ctx₂
+                (Ineq.mk (-indVec (Multigraph.edgeCut ends U₁)) (-(a + b))) :=
+              (daLe.add dbLe).castIneq (by simp [hind₁]; abel) (by simp)
+            obtain ⟨Trec, hs, hd, hm⟩ :=
+              ih k₁ (by omega) (by omega) U₁ hU₁_card hodd₁ dU₁Ge dU₁Le
+            exact ⟨Trec, tseitin_rec_weaken (by omega) (by omega) hs hd hm⟩
+          · push Not at hodd₁
+            have hodd₂ : (t - a + b) % 2 ≠ (parityOn U₂ χ).toInt :=
+              parity_sub_add_ne_of_eq (hparU ▸ hodd) hodd₁
+            have dU₂Ge : Derives ctx₂
+                (Ineq.mk (indVec (Multigraph.edgeCut ends U₂)) (t - a + b)) :=
+              (((dGe.weaken hsub12).add daLe).add dbGe).castIneq
+                (by simp [hindU, hind₂]) (by simp)
+            have dU₂Le : Derives ctx₂
+                (Ineq.mk (-indVec (Multigraph.edgeCut ends U₂)) (-(t - a + b))) :=
+              (((dLe.weaken hsub12).add daGe).add dbLe).castIneq
+                (by simp [hindU, hind₂]; abel) (by simp)
+            obtain ⟨Trec, hs, hd, hm⟩ :=
+              ih k₂ (by omega) (by omega) U₂ hU₂_card hodd₂ dU₂Ge dU₂Le
+            exact ⟨Trec, tseitin_rec_weaken (by omega) (by omega) hs hd hm⟩
+      refine ⟨T, ?_, ?_, hmc⟩
+      · calc T.size + 1
+            ≤ M ^ 2 * (S_rec + 1) := hsz
+          _ = M ^ (2 * (C + 1)) * 2 ^ (Δ + 1) := by rw [hS_rec_add, mul_add, pow_add]; ring
+          _ = M ^ (2 * Nat.clog 2 k) * 2 ^ (Δ + 1) := by rw [hC_succ]
       · calc T.depth
-            ≤ Nat.clog 2 (#ext₁ + 1) + (Nat.clog 2 M + (2 * C * Nat.clog 2 M + Δ)) := hdp
-          _ ≤ Nat.clog 2 M + (Nat.clog 2 M + (2 * C * Nat.clog 2 M + Δ)) :=
-              Nat.add_le_add_right (Nat.clog_mono_right 2 hext₁_le) _
+            ≤ 2 * Nat.clog 2 M + (2 * C * Nat.clog 2 M + Δ) := hdp
           _ = 2 * (C + 1) * Nat.clog 2 M + Δ := by ring
           _ = 2 * Nat.clog 2 k * Nat.clog 2 M + Δ := by rw [hC_succ]
 
@@ -1365,33 +1352,13 @@ theorem exists_tseitinExpander_sp_quasipoly_vs_pc_and_res.{u} (n : ℕ) (hn : 2 
     hsz.trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by omega) _))
   refine ⟨m, hm, CNF.tseitinFormula ends χ, hlen, hwid, hunsat, ⟨T, hmc, hdp', hsz'⟩,
     fun K _ h2 d hd => ?_, fun w hw => ?_, fun hn4 s hs => ?_⟩
-  · have h' : (Multigraph.minBalancedCut ends : ℝ) ≤ 2 * d := by
-      exact_mod_cast Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hd
-    have : (n : ℝ) ≤ 36000 * d := by linarith
+  · have hpc := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree h2 hG hd
+    have : (n : ℝ) ≤ 36000 * d := by cast_linarith
     exact_mod_cast this
-  · have h' : (Multigraph.minBalancedCut ends : ℝ) ≤ w := by
-      exact_mod_cast Tseitin.minBalancedCut_le_of_refutableInWidth hG hw
-    have : (n : ℝ) ≤ 18000 * w := by linarith
+  · have hw' := Tseitin.minBalancedCut_le_of_refutableInWidth hG hw
+    have : (n : ℝ) ≤ 18000 * w := by cast_linarith
     exact_mod_cast this
-  · have hke : 120 + 2 ≤ Multigraph.minBalancedCut ends := by
-      have : (122 : ℝ) ≤ Multigraph.minBalancedCut ends := by
-        have hnR : (4392000 : ℝ) ≤ n := by exact_mod_cast hn4
-        linarith
-      exact_mod_cast this
-    have hsize := Tseitin.exp_le_of_refutableInSize (N := 120 * n) hG hdeg
-      (by simpa using hm) hke hs
-    refine le_trans (Real.exp_le_exp.2 ?_) hsize
-    have hnR : (4392000 : ℝ) ≤ n := by exact_mod_cast hn4
-    have hdiff : (n : ℝ) / 36000 ≤ (Multigraph.minBalancedCut ends : ℝ) - 120 - 2 := by linarith
-    have hsq : ((n : ℝ) / 36000) ^ 2 ≤ ((Multigraph.minBalancedCut ends : ℝ) - 120 - 2) ^ 2 :=
-      pow_le_pow_left₀ (by positivity) hdiff 2
-    have hden : (0 : ℝ) < 8 * (120 * (n : ℝ)) := by positivity
-    calc (n : ℝ) / (960 * 36000 ^ 2)
-        = ((n : ℝ) / 36000) ^ 2 / (8 * (120 * (n : ℝ))) := by field_simp; ring
-      _ ≤ ((Multigraph.minBalancedCut ends : ℝ) - 120 - 2) ^ 2 / (8 * (120 * (n : ℝ))) :=
-          div_le_div_of_nonneg_right hsq hden.le
-      _ = ((Multigraph.minBalancedCut ends : ℝ) - 120 - 2) ^ 2 / (8 * ↑(120 * n)) := by
-          push_cast; rfl
+  · exact Tseitin.exp_div_le_of_refutableInSize hn4 hm hG hdeg he hs
 
 end
 

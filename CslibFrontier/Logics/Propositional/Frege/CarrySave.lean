@@ -534,59 +534,75 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
     intro δ hδ
     obtain ⟨i, -, rfl⟩ := List.mem_map.1 hδ
     exact (size_litForm_le (A i) (σ i)).trans (by have := hA i; omega)
+  have hΔmul : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by
+    rw [hΔlen]
+    nlinarith
   intro ψ
   induction ψ with
   | atom i =>
     have hmem : litForm (A i) (σ i) ∈ Δ := List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩
     refine (dImpsMem hmem hΔsz).mono ?_
     have h1 : k * (50 * (3 * k + 2) + 80) + 100 + 50 ≤ 6000 * (k + 1 + 3) ^ 2 := by nlinarith
-    have h2 : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by rw [hΔlen]; nlinarith
-    simp only [hΔlen, Proposition.size, one_mul, evalMult] at h2 ⊢
+    simp only [hΔlen, Proposition.size, one_mul, evalMult] at hΔmul ⊢
     nlinarith
   | falsum =>
     have hid : DerivesIn Γ (Proposition.neg (⊥ : Formula V)) 45 :=
       (dId (Γ := Γ) ⊥).mono (by simp [Proposition.size])
     refine (dImpsLift hid Δ hΔsz).mono ?_
     have h1 : 45 + k * (4 * (3 * k + 3) + 6) ≤ 6000 * (k + 1 + 3) ^ 2 := by nlinarith
-    have h2 : Δ.length * (M + 2 + 1) ≤ 3 * k * (M + 1) := by rw [hΔlen]; nlinarith
-    simp only [hΔlen, Proposition.size, one_mul, evalMult] at h2 ⊢
+    simp only [hΔlen, Proposition.size, one_mul, evalMult] at hΔmul ⊢
     nlinarith
   | and ψ₁ ψ₂ ih₁ ih₂ =>
-    have h₁ := size_subst_le_succ hA ψ₁
-    have h₂ := size_subst_le_succ hA ψ₂
-    exact dEvalBin hΔlen hΔsz h₁ h₂ (by simp only [subst_and, Proposition.size]; nlinarith)
-      false false false
-      (by simp only [Proposition.eval_and_bool]; cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl)
-      ((dCompL (Γ := Γ) (⊥ : Formula V) (DerivesIn.dAx (.andElimL _ _))).mono
-        (by simp only [Proposition.size]; nlinarith))
-      ((dCompL (Γ := Γ) (⊥ : Formula V) (DerivesIn.dAx (.andElimR _ _))).mono
-        (by simp only [Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.andIntro _ _)).mono
-        (by simp only [litForm, Bool.not_false, ↓reduceIte, Proposition.size]; nlinarith)) ih₁ ih₂
+    refine dEvalBin hΔlen hΔsz (size_subst_le_succ hA ψ₁) (size_subst_le_succ hA ψ₂) ?_
+      false false false ?_ ?_ ?_ ?_ ih₁ ih₂
+    · simp only [subst_and, Proposition.size]
+      nlinarith
+    · rw [Proposition.eval_and_bool]
+      cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl
+    · exact (dCompL (Γ := Γ) (⊥ : Formula V) (DerivesIn.dAx (.andElimL _ _))).mono (by
+        simp only [Proposition.size]
+        nlinarith)
+    · exact (dCompL (Γ := Γ) (⊥ : Formula V) (DerivesIn.dAx (.andElimR _ _))).mono (by
+        simp only [Proposition.size]
+        nlinarith)
+    · exact (DerivesIn.dAx (.andIntro _ _)).mono (by
+        simp only [litForm, Bool.not_false, ↓reduceIte, Proposition.size]
+        nlinarith)
   | or ψ₁ ψ₂ ih₁ ih₂ =>
-    have h₁ := size_subst_le_succ hA ψ₁
-    have h₂ := size_subst_le_succ hA ψ₂
-    exact dEvalBin hΔlen hΔsz h₁ h₂ (by simp only [subst_or, Proposition.size]; nlinarith)
-      true true true
-      (by simp only [Proposition.eval_or_bool]; cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl)
-      ((DerivesIn.dAx (.orIntroL _ _)).mono
-        (by simp only [litForm, ↓reduceIte, Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.orIntroR _ _)).mono
-        (by simp only [litForm, ↓reduceIte, Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.orElim _ _ ⊥)).mono (by simp only [Proposition.size]; nlinarith)) ih₁ ih₂
+    refine dEvalBin hΔlen hΔsz (size_subst_le_succ hA ψ₁) (size_subst_le_succ hA ψ₂) ?_
+      true true true ?_ ?_ ?_ ?_ ih₁ ih₂
+    · simp only [subst_or, Proposition.size]
+      nlinarith
+    · rw [Proposition.eval_or_bool]
+      cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl
+    · exact (DerivesIn.dAx (.orIntroL _ _)).mono (by
+        simp only [litForm, ↓reduceIte, Proposition.size]
+        nlinarith)
+    · exact (DerivesIn.dAx (.orIntroR _ _)).mono (by
+        simp only [litForm, ↓reduceIte, Proposition.size]
+        nlinarith)
+    · exact (DerivesIn.dAx (.orElim _ _ ⊥)).mono (by
+        simp only [Proposition.size]
+        nlinarith)
   | imp ψ₁ ψ₂ ih₁ ih₂ =>
-    have h₁ := size_subst_le_succ hA ψ₁
-    have h₂ := size_subst_le_succ hA ψ₂
     let q := Proposition.subst A ψ₂
     have hax₁₂ := dTrans (dFlip (dId (Γ := Γ) (imp (Proposition.subst A ψ₁) q)))
       (dFlip (dCompRScheme (Γ := Γ) (imp (Proposition.subst A ψ₁) q) q ⊥))
-    exact dEvalBin hΔlen hΔsz h₁ h₂ (by simp only [subst_imp, Proposition.size]; nlinarith)
-      false true true
-      (by simp only [Proposition.eval_imp_bool]; cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl)
-      ((dCompR (Γ := Γ) _ (dExFalso _)).mono (by simp only [Proposition.size]; nlinarith))
-      ((DerivesIn.dAx (.k _ _)).mono
-        (by simp only [litForm, ↓reduceIte, Proposition.size]; nlinarith))
-      (hax₁₂.mono (by simp only [Proposition.size]; nlinarith)) ih₁ ih₂
+    refine dEvalBin hΔlen hΔsz (size_subst_le_succ hA ψ₁) (size_subst_le_succ hA ψ₂) ?_
+      false true true ?_ ?_ ?_ ?_ ih₁ ih₂
+    · simp only [subst_imp, Proposition.size]
+      nlinarith
+    · rw [Proposition.eval_imp_bool]
+      cases ψ₁.eval σ <;> cases ψ₂.eval σ <;> rfl
+    · exact (dCompR (Γ := Γ) _ (dExFalso _)).mono (by
+        simp only [Proposition.size]
+        nlinarith)
+    · exact (DerivesIn.dAx (.k _ _)).mono (by
+        simp only [litForm, ↓reduceIte, Proposition.size]
+        nlinarith)
+    · exact hax₁₂.mono (by
+        simp only [Proposition.size]
+        nlinarith)
 
 /-- Discharge a list of case-split formulas `As` from the outside via `dCaseSplit`, given
 derivations under every Boolean polarity assignment `σ : Fin As.length → Bool`. -/
@@ -1318,6 +1334,15 @@ private theorem vecSizeLe_zeroBin (b : ℕ) {M : ℕ} (hM : 1 ≤ M) :
     VecSizeLe (zeroBin (V := V) b) M :=
   fun _ => by rw [size_zeroBin]; exact hM
 
+private theorem vecSizeLe_congr6 {b M : ℕ} {X X' Y Y' : BinVec V b}
+    {c c' : Formula V} (hX : VecSizeLe X M) (hX' : VecSizeLe X' M)
+    (hY : VecSizeLe Y M) (hY' : VecSizeLe Y' M)
+    (hc : c.size ≤ workSize b M) (hc' : c'.size ≤ workSize b M) (r : Fin b) :
+    ∀ i : Fin 6, (![X r, Y r, c, X' r, Y' r, c'] i).size ≤ workSize b M :=
+  vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
+    vecCons_le hc <| vecCons_le ((hX' r).trans le_workSize) <|
+      vecCons_le ((hY' r).trans le_workSize) <| vecCons_le hc' fun i => i.elim0
+
 /-- Congruence of `addBin` and `addCarryOut` under `BinEqIn`. -/
 theorem grows_addBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     {b M : ℕ} {X X' Y Y' : BinVec V b} (hX : VecSizeLe X M) (hX' : VecSizeLe X' M)
@@ -1332,17 +1357,14 @@ theorem grows_addBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     fun r L₀ hL₀ hsub hc => by
       let A : Fin 6 → Formula V :=
         ![X r, Y r, addCarry X Y r.val, X' r, Y' r, addCarry X' Y' r.val]
-      have hA : ∀ i, (A i).size ≤ workSize b M :=
-        vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
-          vecCons_le (addCarry_le_workSize hX hY r.isLt.le) <|
-            vecCons_le ((hX' r).trans le_workSize) <| vecCons_le ((hY' r).trans le_workSize) <|
-              vecCons_le (addCarry_le_workSize hX' hY' r.isLt.le) fun i => i.elim0
       obtain ⟨L₁, g₁, hc', hs'⟩ := grows_step2 hL₀
         [Formula.iff (var (0 : Fin 6)) (var 3), Formula.iff (var 1) (var 4),
           Formula.iff (var 2) (var 5)]
         (Formula.iff (maj3 (var 0) (var 1) (var 2)) (maj3 (var 3) (var 4) (var 5)))
         (Formula.iff (xor3 (var 0) (var 1) (var 2)) (xor3 (var 3) (var 4) (var 5)))
-        (by decide) (by decide) (by decide) (by decide) A hA
+        (by decide) (by decide) (by decide) (by decide) A
+        (vecSizeLe_congr6 hX hX' hY hY' (addCarry_le_workSize hX hY r.isLt.le)
+          (addCarry_le_workSize hX' hY' r.isLt.le) r)
         (List.forall_mem_cons.2 ⟨hsub _ (hXX' r),
           List.forall_mem_cons.2 ⟨hsub _ (hYY' r),
             List.forall_mem_cons.2 ⟨hc, List.forall_mem_nil _⟩⟩⟩)
@@ -1664,17 +1686,14 @@ theorem grows_leBin_congr {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
     fun r L₀ hL₀ hsub hb₁ => by
       let A : Fin 6 → Formula V :=
         ![X r, Y r, borrow X Y r.val, X' r, Y' r, borrow X' Y' r.val]
-      have hA : ∀ i, (A i).size ≤ workSize b M :=
-        vecCons_le ((hX r).trans le_workSize) <| vecCons_le ((hY r).trans le_workSize) <|
-          vecCons_le (borrow_le_workSize hX hY r.isLt.le) <|
-            vecCons_le ((hX' r).trans le_workSize) <| vecCons_le ((hY' r).trans le_workSize) <|
-              vecCons_le (borrow_le_workSize hX' hY' r.isLt.le) fun i => i.elim0
       obtain ⟨L₂, g₂, hb₂⟩ := grows_step hL₀
         [Formula.iff (var (0 : Fin 6)) (var 3), Formula.iff (var 1) (var 4),
           Formula.iff (var 2) (var 5)]
         (Formula.iff (borrowStepF (var 0) (var 1) (var 2))
           (borrowStepF (var 3) (var 4) (var 5)))
-        (by decide) (by decide) A hA
+        (by decide) (by decide) A
+        (vecSizeLe_congr6 hX hX' hY hY' (borrow_le_workSize hX hY r.isLt.le)
+          (borrow_le_workSize hX' hY' r.isLt.le) r)
         (List.forall_mem_cons.2 ⟨hsub _ (hXX' r),
           List.forall_mem_cons.2 ⟨hsub _ (hYY' r),
             List.forall_mem_cons.2 ⟨hb₁, List.forall_mem_nil _⟩⟩⟩)

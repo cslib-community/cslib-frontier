@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MonoidAlgebra.Basic
 import Mathlib.Algebra.MonoidAlgebra.Support
 import Mathlib.Data.ZMod.Basic
@@ -228,9 +229,6 @@ private theorem mod3Bits_decode {b0 b1 : Bool} (h : ¬(b0 = true ∧ b1 = true))
   · decide
   · exact absurd ⟨rfl, rfl⟩ h
 
-private theorem not_both_mod3Bits (t : ZMod 3) : ¬(mod3Bit0 t = true ∧ mod3Bit1 t = true) := by
-  fin_cases t <;> decide
-
 private def mod3Assign {E : Type*} (b : E → ZMod 3) (p : E × Fin 2) : Bool :=
   if p.2 = 0 then mod3Bit0 (b p.1) else mod3Bit1 (b p.1)
 
@@ -275,6 +273,9 @@ theorem CNF.nodup_vars_of_mem_mod3TseitinFormula {V E : Type*} [Fintype V] [Deci
     obtain ⟨b, -, rfl⟩ := List.mem_map.1 hclv
     exact nodup_vars_exclude _ _
 
+private theorem edgePair_ne {E : Type*} (e : E) : ((e, 0) : E × Fin 2) ≠ (e, 1) :=
+  fun h => absurd (congrArg Prod.snd h) (by decide)
+
 /-- If every vertex has at most `k` non-loop incident edges (`k ≥ 1`), every clause of
 `CNF.mod3TseitinFormula ends χ` has length at most `2 * k`. -/
 theorem CNF.length_le_of_mem_mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
@@ -285,11 +286,7 @@ theorem CNF.length_le_of_mem_mod3TseitinFormula {V E : Type*} [Fintype V] [Decid
   rw [CNF.mod3TseitinFormula, List.mem_append] at hcl
   rcases hcl with he | hv
   · obtain ⟨e, -, rfl⟩ := List.mem_map.1 he
-    rw [edgeExclClause, Clause.length_exclude]
-    have hne : ((e, 0) : E × Fin 2) ≠ (e, 1) := fun h => by
-      have hv : (0 : Fin 2) = 1 := congrArg Prod.snd h
-      exact absurd hv (by decide)
-    rw [card_pair hne]
+    rw [edgeExclClause, Clause.length_exclude, card_pair (edgePair_ne e)]
     omega
   · obtain ⟨v, -, hclv⟩ := List.mem_flatMap.1 hv
     obtain ⟨b, -, rfl⟩ := List.mem_map.1 hclv
@@ -625,21 +622,26 @@ private noncomputable def mod3AlgHom [DecidableEq E] (ω : L) :
     MvPolynomial (E × Fin 2) L →ₐ[L] AddMonoidAlgebra L (E → ZMod 3) :=
   MvPolynomial.aeval fun p => if p.2 = 0 then imgBit0 ω p.1 else imgBit1 ω p.1
 
+private theorem algebraMap_cubeRoot {A : Type*} [CommRing A] [Algebra L A]
+    {ω : L} (hω : ω ^ 2 + ω + 1 = 0) :
+    algebraMap L A ω ^ 2 + algebraMap L A ω + 1 = 0 ∧ algebraMap L A ω ^ 3 = 1 := by
+  have hw : algebraMap L A ω ^ 2 + algebraMap L A ω + 1 = 0 := by
+    simpa only [map_add, map_pow, map_one, map_zero] using congrArg (algebraMap L A) hω
+  exact ⟨hw, by linear_combination (algebraMap L A ω - 1) * hw⟩
+
+private theorem algebraMap_three_inv {A : Type*} [CommRing A] [Algebra L A] (h3 : (3 : L) ≠ 0) :
+    3 * algebraMap L A (3 : L)⁻¹ = 1 := by
+  simpa only [map_mul, map_ofNat, map_one] using congrArg (algebraMap L A) (mul_inv_cancel₀ h3)
+
 private theorem abstract_bit0_idemp {A : Type*} [CommRing A] [Algebra L A]
     {ω : L} (hω : ω ^ 2 + ω + 1 = 0) (h3 : (3 : L) ≠ 0) (z : A) (hz : z ^ 3 = 1) :
     ((3 : L)⁻¹ • (1 + ω ^ 2 • z + ω • z ^ 2)) ^ 2 -
       (3 : L)⁻¹ • (1 + ω ^ 2 • z + ω • z ^ 2) = 0 := by
-  let a : A := algebraMap L A (3 : L)⁻¹
-  let w : A := algebraMap L A ω
-  have hw : w ^ 2 + w + 1 = 0 := by
-    have := congrArg (algebraMap L A) hω
-    simpa only [map_add, map_pow, map_one, map_zero, w] using this
-  have hw3 : w ^ 3 = 1 := by linear_combination (w - 1) * hw
-  have ha : 3 * a = 1 := by
-    have := congrArg (algebraMap L A) (mul_inv_cancel₀ h3)
-    simpa only [map_mul, map_ofNat, map_one, a] using this
+  obtain ⟨_, hw3⟩ := algebraMap_cubeRoot (A := A) hω
+  have ha := algebraMap_three_inv (A := A) h3
+  set a : A := algebraMap L A (3 : L)⁻¹
+  set w : A := algebraMap L A ω
   simp only [Algebra.smul_def, map_pow]
-  change (a * (1 + w ^ 2 * z + w * z ^ 2)) ^ 2 - a * (1 + w ^ 2 * z + w * z ^ 2) = 0
   have h1 : (1 + w ^ 2 * z + w * z ^ 2) ^ 2 = 3 * (1 + w ^ 2 * z + w * z ^ 2) := by
     linear_combination (2 * w ^ 3 + w ^ 2 * z) * hz + (2 + w * z ^ 2) * hw3
   rw [mul_pow, h1]
@@ -649,14 +651,10 @@ private theorem abstract_bit0_mul_bit1 {A : Type*} [CommRing A] [Algebra L A]
     {ω : L} (hω : ω ^ 2 + ω + 1 = 0) (z : A) (hz : z ^ 3 = 1) :
     ((3 : L)⁻¹ • (1 + ω ^ 2 • z + ω • z ^ 2)) *
       ((3 : L)⁻¹ • (1 + ω • z + ω ^ 2 • z ^ 2)) = 0 := by
-  let a : A := algebraMap L A (3 : L)⁻¹
-  let w : A := algebraMap L A ω
-  have hw : w ^ 2 + w + 1 = 0 := by
-    have := congrArg (algebraMap L A) hω
-    simpa only [map_add, map_pow, map_one, map_zero, w] using this
-  have hw3 : w ^ 3 = 1 := by linear_combination (w - 1) * hw
+  obtain ⟨hw, hw3⟩ := algebraMap_cubeRoot (A := A) hω
+  set a : A := algebraMap L A (3 : L)⁻¹
+  set w : A := algebraMap L A ω
   simp only [Algebra.smul_def, map_pow]
-  change (a * (1 + w ^ 2 * z + w * z ^ 2)) * (a * (1 + w * z + w ^ 2 * z ^ 2)) = 0
   linear_combination
     a ^ 2 * ((w ^ 4 + w ^ 2 + w ^ 3 * z) * hz + (w + z + z ^ 2) * hw3 + (1 + z + z ^ 2) * hw)
 
@@ -664,28 +662,20 @@ private theorem abstract_z_mul_bit0 {A : Type*} [CommRing A] [Algebra L A]
     {ω : L} (hω : ω ^ 2 + ω + 1 = 0) (z : A) (hz : z ^ 3 = 1) :
     z * ((3 : L)⁻¹ • (1 + ω ^ 2 • z + ω • z ^ 2)) =
       ω • ((3 : L)⁻¹ • (1 + ω ^ 2 • z + ω • z ^ 2)) := by
-  let a : A := algebraMap L A (3 : L)⁻¹
-  let w : A := algebraMap L A ω
-  have hw : w ^ 2 + w + 1 = 0 := by
-    have := congrArg (algebraMap L A) hω
-    simpa only [map_add, map_pow, map_one, map_zero, w] using this
-  have hw3 : w ^ 3 = 1 := by linear_combination (w - 1) * hw
+  obtain ⟨_, hw3⟩ := algebraMap_cubeRoot (A := A) hω
+  set a : A := algebraMap L A (3 : L)⁻¹
+  set w : A := algebraMap L A ω
   simp only [Algebra.smul_def, map_pow]
-  change z * (a * (1 + w ^ 2 * z + w * z ^ 2)) = w * (a * (1 + w ^ 2 * z + w * z ^ 2))
   linear_combination a * (w * hz - z * hw3)
 
 private theorem abstract_z_mul_bit1 {A : Type*} [CommRing A] [Algebra L A]
     {ω : L} (hω : ω ^ 2 + ω + 1 = 0) (z : A) (hz : z ^ 3 = 1) :
     z * ((3 : L)⁻¹ • (1 + ω • z + ω ^ 2 • z ^ 2)) =
       ω ^ 2 • ((3 : L)⁻¹ • (1 + ω • z + ω ^ 2 • z ^ 2)) := by
-  let a : A := algebraMap L A (3 : L)⁻¹
-  let w : A := algebraMap L A ω
-  have hw : w ^ 2 + w + 1 = 0 := by
-    have := congrArg (algebraMap L A) hω
-    simpa only [map_add, map_pow, map_one, map_zero, w] using this
-  have hw3 : w ^ 3 = 1 := by linear_combination (w - 1) * hw
+  obtain ⟨_, hw3⟩ := algebraMap_cubeRoot (A := A) hω
+  set a : A := algebraMap L A (3 : L)⁻¹
+  set w : A := algebraMap L A ω
   simp only [Algebra.smul_def, map_pow]
-  change z * (a * (1 + w * z + w ^ 2 * z ^ 2)) = w ^ 2 * (a * (1 + w * z + w ^ 2 * z ^ 2))
   linear_combination a * (w ^ 2 * hz - (z + w * z ^ 2) * hw3)
 
 private theorem abstract_z_mul_zero_ind {A : Type*} [CommRing A] [Algebra L A]
@@ -697,17 +687,11 @@ private theorem abstract_z_mul_zero_ind {A : Type*} [CommRing A] [Algebra L A]
   have h01 : b0 * b1 = 0 := abstract_bit0_mul_bit1 hω z hz
   have hsum : (1 - b0) * (1 - b1) = (3 : L)⁻¹ • (1 + z + z ^ 2) := by
     rw [show (1 - b0) * (1 - b1) = 1 - b0 - b1 + b0 * b1 by ring, h01, add_zero]
-    let a : A := algebraMap L A (3 : L)⁻¹
-    let w : A := algebraMap L A ω
-    have hw : w ^ 2 + w + 1 = 0 := by
-      have := congrArg (algebraMap L A) hω
-      simpa only [map_add, map_pow, map_one, map_zero, w] using this
-    have ha : 3 * a = 1 := by
-      have := congrArg (algebraMap L A) (mul_inv_cancel₀ h3)
-      simpa only [map_mul, map_ofNat, map_one, a] using this
+    obtain ⟨hw, _⟩ := algebraMap_cubeRoot (A := A) hω
+    have ha := algebraMap_three_inv (A := A) h3
+    set a : A := algebraMap L A (3 : L)⁻¹
+    set w : A := algebraMap L A ω
     simp only [b0, b1, Algebra.smul_def, map_pow]
-    change 1 - a * (1 + w ^ 2 * z + w * z ^ 2) - a * (1 + w * z + w ^ 2 * z ^ 2) =
-      a * (1 + z + z ^ 2)
     linear_combination -ha - a * (z + z ^ 2) * hw
   rw [hsum, mul_smul_comm]
   congr 1
@@ -1082,6 +1066,26 @@ private theorem mod3CutWeight_zero [Fintype V] [DecidableEq V] [Finite E]
       hex.choose_spec.1 (by simpa using hpos)
   simp [heq, zPow_zero]
 
+private theorem small_add_single_of_coboundary_lt [Fintype V] [DecidableEq V] [Fintype E]
+    {ends : E → Sym2 V} (hV2 : 2 ≤ Fintype.card V) {u : V → ZMod 3} (v : V) (c : ZMod 3)
+    (hu : 3 * #(univ.filter fun w => u w ≠ 0) < Fintype.card V)
+    (hcut : #(univ.filter fun e => coboundary ends (u + Pi.single v c) e ≠ 0) <
+      Multigraph.minBalancedCut ends) :
+    3 * #(univ.filter fun w => (u + Pi.single v c) w ≠ 0) < Fintype.card V := by
+  have hsupp_sub : (univ.filter fun w => (u + Pi.single v c) w ≠ 0) ⊆
+      insert v (univ.filter fun w => u w ≠ 0) := by
+    intro w hw
+    simp only [mem_filter, mem_univ, true_and, Pi.add_apply, mem_insert] at hw ⊢
+    by_cases hwv : w = v
+    · exact Or.inl hwv
+    · rw [Pi.single_eq_of_ne hwv, add_zero] at hw
+      exact Or.inr hw
+  have hcard_le : #(univ.filter fun w => (u + Pi.single v c) w ≠ 0) ≤
+      #(univ.filter fun w => u w ≠ 0) + 1 :=
+    (card_le_card hsupp_sub).trans (card_insert_le _ _)
+  exact Multigraph.three_mul_card_lt_of_card_edgeCut_lt
+    ((card_le_card (edgeCut_supp_subset_supp_coboundary ends _)).trans_lt hcut) (by omega)
+
 private theorem mod3CutWeight_add_incSign [Fintype V] [DecidableEq V] [Fintype E]
     {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
     (hV2 : 2 ≤ Fintype.card V) (χ : V → ZMod 3) {ω : L} (hω : ω ^ 2 + ω + 1 = 0)
@@ -1101,21 +1105,8 @@ private theorem mod3CutWeight_add_incSign [Fintype V] [DecidableEq V] [Fintype E
     let u' : V → ZMod 3 := u + Pi.single v 1
     have hcu' : coboundary ends u' = β + fun e => modQIncSign 3 ends v e := by
       rw [coboundary_add, hcu, ← hδ]
-    have hsupp_sub : (univ.filter fun w => u' w ≠ 0) ⊆ insert v (univ.filter fun w => u w ≠ 0) := by
-      intro w hw
-      simp only [mem_filter, mem_univ, true_and, u', Pi.add_apply, mem_insert] at hw ⊢
-      by_cases hwv : w = v
-      · exact Or.inl hwv
-      · rw [Pi.single_eq_of_ne hwv, add_zero] at hw
-        exact Or.inr hw
-    have hcard_le : #(univ.filter fun w => u' w ≠ 0) ≤ #(univ.filter fun w => u w ≠ 0) + 1 :=
-      (card_le_card hsupp_sub).trans (card_insert_le _ _)
-    have htwo_thirds : 3 * #(univ.filter fun w => u' w ≠ 0) ≤ 2 * Fintype.card V := by omega
-    have hcut_lt : #(Multigraph.edgeCut ends (univ.filter fun w => u' w ≠ 0)) <
-        Multigraph.minBalancedCut ends :=
-      (card_le_card (edgeCut_supp_subset_supp_coboundary ends u')).trans_lt (hcu' ▸ hβ')
     have hu' : 3 * #(univ.filter fun w => u' w ≠ 0) < Fintype.card V :=
-      Multigraph.three_mul_card_lt_of_card_edgeCut_lt hcut_lt htwo_thirds
+      small_add_single_of_coboundary_lt hV2 v 1 hu (hcu' ▸ hβ')
     have h1' : ∃ u : V → ZMod 3, 3 * #(univ.filter fun w => u w ≠ 0) < Fintype.card V ∧
         coboundary ends u = β := ⟨u, hu, hcu⟩
     have h2' : ∃ u : V → ZMod 3, 3 * #(univ.filter fun w => u w ≠ 0) < Fintype.card V ∧
@@ -1137,26 +1128,11 @@ private theorem mod3CutWeight_add_incSign [Fintype V] [DecidableEq V] [Fintype E
   · have h2 : ¬ ∃ u' : V → ZMod 3, 3 * #(univ.filter fun w => u' w ≠ 0) < Fintype.card V ∧
         coboundary ends u' = β + fun e => modQIncSign 3 ends v e := by
       rintro ⟨u', hu', hcu'⟩
-      let u : V → ZMod 3 := u' + Pi.single v (-1)
-      have hcu : coboundary ends u = β := by
+      have hcu : coboundary ends (u' + Pi.single v (-1)) = β := by
         rw [coboundary_add, hcu', coboundary_single]
         funext e
         simp only [Pi.add_apply, mul_neg_one, add_neg_cancel_right]
-      have hsupp_sub : (univ.filter fun w => u w ≠ 0) ⊆
-          insert v (univ.filter fun w => u' w ≠ 0) := by
-        intro w hw
-        simp only [mem_filter, mem_univ, true_and, u, Pi.add_apply, mem_insert] at hw ⊢
-        by_cases hwv : w = v
-        · exact Or.inl hwv
-        · rw [Pi.single_eq_of_ne hwv, add_zero] at hw
-          exact Or.inr hw
-      have hcard_le : #(univ.filter fun w => u w ≠ 0) ≤ #(univ.filter fun w => u' w ≠ 0) + 1 :=
-        (card_le_card hsupp_sub).trans (card_insert_le _ _)
-      have htwo_thirds : 3 * #(univ.filter fun w => u w ≠ 0) ≤ 2 * Fintype.card V := by omega
-      have hcut_lt : #(Multigraph.edgeCut ends (univ.filter fun w => u w ≠ 0)) <
-          Multigraph.minBalancedCut ends :=
-        (card_le_card (edgeCut_supp_subset_supp_coboundary ends u)).trans_lt (hcu ▸ hβ)
-      exact h1 ⟨u, Multigraph.three_mul_card_lt_of_card_edgeCut_lt hcut_lt htwo_thirds, hcu⟩
+      exact h1 ⟨_, small_add_single_of_coboundary_lt hV2 v (-1) hu' (hcu ▸ hβ), hcu⟩
     simp only [mod3CutWeight, h1, h2, ↓reduceDIte, mul_zero]
 
 private noncomputable def mod3LinForm [Fintype V] [DecidableEq V]
@@ -1265,6 +1241,93 @@ private theorem ns_refutableInDegree_map {σ K L : Type*} [Field K] [Field L] [F
       MvPolynomial.totalDegree_map_le ι _
     exact (Nat.add_le_add hd1 hd2).trans (hdeg _ hPne)
 
+private theorem mod3AlgHom_edgeExclClause {E L : Type*} [Field L] [DecidableEq E]
+    {ω : L} (hω : ω ^ 2 + ω + 1 = 0) (e : E) :
+    mod3AlgHom ω ((edgeExclClause e).toBoolPoly L) = 0 := by
+  rw [edgeExclClause, Clause.toBoolPoly_exclude, prod_pair (edgePair_ne e)]
+  simp only [↓reduceIte, map_mul, mod3AlgHom, aeval_X, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one]
+  exact imgBit0_mul_imgBit1 hω e
+
+private theorem mod3AlgHom_boolAxiom {E L : Type*} [Field L] [DecidableEq E]
+    {ω : L} (hω : ω ^ 2 + ω + 1 = 0) (h3 : (3 : L) ≠ 0) (e : E) (j : Fin 2) :
+    mod3AlgHom ω (boolAxiom (e, j) : MvPolynomial (E × Fin 2) L) = 0 := by
+  rw [boolAxiom, map_sub, map_pow]
+  fin_cases j
+  · simp only [Fin.zero_eta, mod3AlgHom, aeval_X, ↓reduceIte]
+    exact imgBit0_idemp hω h3 e
+  · simp only [Fin.mk_one, mod3AlgHom, aeval_X, Fin.one_eq_zero_iff]
+    exact imgBit1_idemp hω h3 e
+
+private theorem mod3LinForm_vertexClause_mul_eq_zero
+    {V E L : Type*} [Field L] [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
+    {ends : E → Sym2 V} (hG : (Multigraph.toSimpleGraph ends).Connected)
+    (hV2 : 2 ≤ Fintype.card V) {χ : V → ZMod 3} {ω : L} (hω : ω ^ 2 + ω + 1 = 0)
+    (h3L : (3 : L) ≠ 0) {v : V} {b : Multigraph.incidence ends v → ZMod 3}
+    (hsum_ne : ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e ≠ χ v)
+    {p : MvPolynomial (E × Fin 2) L} {d : ℕ} (hd_lt : d < Multigraph.minBalancedCut ends)
+    (hdi : (Clause.toBoolPoly L (Clause.exclude
+        (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
+        (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0))).totalDegree +
+      p.totalDegree ≤ d) :
+    mod3LinForm ends χ ω (mod3AlgHom ω
+      (Clause.toBoolPoly L (Clause.exclude
+        (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
+        (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0)) * p)) =
+      0 := by
+  let s_b : ZMod 3 := ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e
+  have hdiff_ne : zPow ω s_b - zPow ω (χ v) ≠ 0 :=
+    sub_ne_zero.2 fun heq => hsum_ne (zPow_injective hω h3L heq)
+  let cl₀ := Clause.exclude (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
+    (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0)
+  have hdeg_cl : (cl₀.toBoolPoly L).totalDegree = 2 * #(Multigraph.incidence ends v) := by
+    rw [Clause.totalDegree_toBoolPoly_exclude, card_product, card_univ, Fintype.card_fin, mul_comm]
+  have hP_deg : p.totalDegree + #(Multigraph.incidence ends v) ≤ d := by
+    change (cl₀.toBoolPoly L).totalDegree + p.totalDegree ≤ d at hdi
+    rw [hdeg_cl] at hdi
+    omega
+  let H : AddMonoidAlgebra L (E → ZMod 3) :=
+    (zPow ω s_b - zPow ω (χ v))⁻¹ • (mod3AlgHom ω (cl₀.toBoolPoly L) * mod3AlgHom ω p)
+  have hfac : mod3AlgHom ω (cl₀.toBoolPoly L * p) =
+      (AddMonoidAlgebra.single (fun e => modQIncSign 3 ends v e) 1 -
+        algebraMap L _ (zPow ω (χ v))) * H := by
+    rw [map_mul, mul_smul_comm, ← mul_assoc, sub_mul,
+      mod3AlgHom_vertexClause_mul hω h3L ends v b,
+      Algebra.algebraMap_eq_smul_one, smul_mul_assoc, one_mul, ← sub_smul,
+      smul_mul_assoc, smul_smul, inv_mul_cancel₀ hdiff_ne, one_smul]
+  rw [hfac]
+  refine mod3LinForm_single_mul_sub_eq_zero hG hV2 χ hω v H fun β hβ => ?_
+  rw [AddMonoidAlgebra.coeff_smul] at hβ
+  obtain ⟨γ₁, hγ₁, γ₂, hγ₂, rfl⟩ := exists_add_of_mem_support_coeff_mul (Finsupp.support_smul hβ)
+  have hsub1 : (univ.filter fun e => γ₁ e ≠ 0) ⊆ Multigraph.incidence ends v :=
+    supp_subset_of_mem_support_exclude ω _ _ γ₁ hγ₁
+  have hcard2 : #(univ.filter fun e => γ₂ e ≠ 0) ≤ p.totalDegree :=
+    supp_card_of_mem_support_mod3AlgHom ω p γ₂ hγ₂
+  have hcard_union : #(Multigraph.incidence ends v ∪ (univ.filter fun e => γ₂ e ≠ 0)) ≤ d :=
+    (card_union_le _ _).trans (by omega)
+  have hsub_a : (univ.filter fun e => (γ₁ + γ₂) e ≠ 0) ⊆
+      Multigraph.incidence ends v ∪ (univ.filter fun e => γ₂ e ≠ 0) := by
+    intro e he
+    simp only [mem_filter, mem_univ, true_and, Pi.add_apply, mem_union] at he ⊢
+    by_cases h1 : γ₁ e ≠ 0
+    · exact Or.inl (hsub1 (mem_filter.2 ⟨mem_univ e, h1⟩))
+    · rw [not_not] at h1
+      rw [h1, zero_add] at he
+      exact Or.inr he
+  have hsub_b : (univ.filter fun e => (γ₁ + γ₂ + fun e => modQIncSign 3 ends v e) e ≠ 0) ⊆
+      Multigraph.incidence ends v ∪ (univ.filter fun e => γ₂ e ≠ 0) := by
+    intro e he
+    simp only [mem_filter, mem_univ, true_and, Pi.add_apply, mem_union] at he ⊢
+    by_cases hinc : e ∈ Multigraph.incidence ends v
+    · exact Or.inl hinc
+    · have hz1 : γ₁ e = 0 :=
+        Classical.byContradiction fun h => hinc (hsub1 (mem_filter.2 ⟨mem_univ e, h⟩))
+      have hz3 : modQIncSign 3 ends v e = 0 :=
+        Classical.byContradiction fun h => hinc ((modQIncSign_ne_zero_iff (by omega) ends v e).1 h)
+      rw [hz1, zero_add, hz3, add_zero] at he
+      exact Or.inr he
+  exact ⟨(card_le_card hsub_a).trans_lt (hcard_union.trans_lt hd_lt),
+    (card_le_card hsub_b).trans_lt (hcard_union.trans_lt hd_lt)⟩
+
 /-- **Exact-cut Nullstellensatz degree lower bound for `Mod₃`-Tseitin formulas**: over every field
 `K` with `(3 : K) ≠ 0` (including fixed `𝔽₂ = ZMod 2`), on a connected multigraph with at least `2`
 vertices and any charge `χ : V → ZMod 3`, every Nullstellensatz refutation of
@@ -1301,87 +1364,13 @@ theorem Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree
         rw [CNF.mod3TseitinFormula, List.mem_append] at hcl
         rcases hcl with hedge | hvert
         · obtain ⟨e, -, rfl⟩ := List.mem_map.1 hedge
-          have hzero : mod3AlgHom ω ((edgeExclClause e).toBoolPoly L) = 0 := by
-            rw [edgeExclClause, Clause.toBoolPoly_exclude]
-            have hne : ((e, 0) : E × Fin 2) ≠ (e, 1) := fun h => by
-              have h01 : (0 : Fin 2) = 1 := congrArg Prod.snd h
-              exact absurd h01 (by decide)
-            rw [prod_pair hne]
-            simp only [↓reduceIte, map_mul, mod3AlgHom, aeval_X, Fin.one_eq_zero_iff,
-              OfNat.ofNat_ne_one]
-            exact imgBit0_mul_imgBit1 hω e
-          rw [map_mul, hzero, zero_mul, map_zero]
+          rw [map_mul, mod3AlgHom_edgeExclClause hω e, zero_mul, map_zero]
         · obtain ⟨v, -, hclv⟩ := List.mem_flatMap.1 hvert
           obtain ⟨b, hb_mem, rfl⟩ := List.mem_map.1 hclv
-          have hsum_ne : ∑ e : Multigraph.incidence ends v,
-              modQIncSign 3 ends v e.val * b e ≠ χ v :=
-            (mem_filter.1 (mem_toList.1 hb_mem)).2
-          let s_b : ZMod 3 := ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e
-          have hdiff_ne : zPow ω s_b - zPow ω (χ v) ≠ 0 :=
-            sub_ne_zero.2 fun heq => hsum_ne (zPow_injective hω h3L heq)
-          let cl₀ := Clause.exclude (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
-            (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0)
-          have hdeg_cl : (cl₀.toBoolPoly L).totalDegree = 2 * #(Multigraph.incidence ends v) := by
-            rw [Clause.totalDegree_toBoolPoly_exclude, card_product, card_univ, Fintype.card_fin,
-              mul_comm]
-          have hP_deg : (P i).totalDegree + #(Multigraph.incidence ends v) ≤ d := by
-            change (cl₀.toBoolPoly L).totalDegree + (P i).totalDegree ≤ d at hdi
-            rw [hdeg_cl] at hdi
-            omega
-          let H : AddMonoidAlgebra L (E → ZMod 3) :=
-            (zPow ω s_b - zPow ω (χ v))⁻¹ • (mod3AlgHom ω (cl₀.toBoolPoly L) * mod3AlgHom ω (P i))
-          have hfac : mod3AlgHom ω (cl₀.toBoolPoly L * P i) =
-              (AddMonoidAlgebra.single (fun e => modQIncSign 3 ends v e) 1 -
-                algebraMap L _ (zPow ω (χ v))) * H := by
-            rw [map_mul, mul_smul_comm, ← mul_assoc, sub_mul,
-              mod3AlgHom_vertexClause_mul hω h3L ends v b,
-              Algebra.algebraMap_eq_smul_one, smul_mul_assoc, one_mul, ← sub_smul,
-              smul_mul_assoc, smul_smul, inv_mul_cancel₀ hdiff_ne, one_smul]
-          rw [hfac]
-          refine mod3LinForm_single_mul_sub_eq_zero hG hV2 χ hω v H fun β hβ => ?_
-          rw [AddMonoidAlgebra.coeff_smul] at hβ
-          have hβ' := Finsupp.support_smul hβ
-          obtain ⟨γ₁, hγ₁, γ₂, hγ₂, rfl⟩ := exists_add_of_mem_support_coeff_mul hβ'
-          have hsub1 : (univ.filter fun e => γ₁ e ≠ 0) ⊆ Multigraph.incidence ends v :=
-            supp_subset_of_mem_support_exclude ω _ _ γ₁ hγ₁
-          have hcard2 : #(univ.filter fun e => γ₂ e ≠ 0) ≤ (P i).totalDegree :=
-            supp_card_of_mem_support_mod3AlgHom ω (P i) γ₂ hγ₂
-          have hcard_union : #(Multigraph.incidence ends v ∪ (univ.filter fun e => γ₂ e ≠ 0)) ≤ d :=
-            (card_union_le _ _).trans (by omega)
-          have hsub_a : (univ.filter fun e => (γ₁ + γ₂) e ≠ 0) ⊆
-              Multigraph.incidence ends v ∪ (univ.filter fun e => γ₂ e ≠ 0) := by
-            intro e he
-            simp only [mem_filter, mem_univ, true_and, Pi.add_apply, mem_union] at he ⊢
-            by_cases h1 : γ₁ e ≠ 0
-            · exact Or.inl (hsub1 (mem_filter.2 ⟨mem_univ e, h1⟩))
-            · rw [not_not] at h1
-              rw [h1, zero_add] at he
-              exact Or.inr he
-          have hsub_b : (univ.filter fun e => (γ₁ + γ₂ + fun e => modQIncSign 3 ends v e) e ≠ 0) ⊆
-              Multigraph.incidence ends v ∪ (univ.filter fun e => γ₂ e ≠ 0) := by
-            intro e he
-            simp only [mem_filter, mem_univ, true_and, Pi.add_apply, mem_union] at he ⊢
-            by_cases hinc : e ∈ Multigraph.incidence ends v
-            · exact Or.inl hinc
-            · have hz1 : γ₁ e = 0 :=
-                Classical.byContradiction fun h => hinc (hsub1 (mem_filter.2 ⟨mem_univ e, h⟩))
-              have hz3 : modQIncSign 3 ends v e = 0 :=
-                Classical.byContradiction fun h =>
-                  hinc ((modQIncSign_ne_zero_iff (by omega) ends v e).1 h)
-              rw [hz1, zero_add, hz3, add_zero] at he
-              exact Or.inr he
-          exact ⟨(card_le_card hsub_a).trans_lt (hcard_union.trans_lt hd_lt),
-            (card_le_card hsub_b).trans_lt (hcard_union.trans_lt hd_lt)⟩
+          exact mod3LinForm_vertexClause_mul_eq_zero hG hV2 hω h3L
+            (mem_filter.1 (mem_toList.1 hb_mem)).2 hd_lt hdi
       · obtain ⟨⟨e, j⟩, hbeq⟩ := mem_boolAxioms.1 hbool_mem
-        rw [← hbeq, map_mul]
-        have hzero : mod3AlgHom ω (boolAxiom (e, j) : MvPolynomial (E × Fin 2) L) = 0 := by
-          rw [boolAxiom, map_sub, map_pow]
-          fin_cases j
-          · simp only [Fin.zero_eta, mod3AlgHom, aeval_X, ↓reduceIte]
-            exact imgBit0_idemp hω h3L e
-          · simp only [Fin.mk_one, mod3AlgHom, aeval_X, Fin.one_eq_zero_iff]
-            exact imgBit1_idemp hω h3L e
-        rw [hzero, zero_mul, map_zero]
+        rw [← hbeq, map_mul, mod3AlgHom_boolAxiom hω h3L e j, zero_mul, map_zero]
   exact zero_ne_one (h0.symm.trans h1)
 
 end DegreeLowerBound
@@ -1457,213 +1446,170 @@ private theorem card_le_two_mul_card_edges_of_connected {V E : Type*} [Fintype V
     _ ≤ ∑ v : V, #(Multigraph.incidence ends v) := sum_le_sum fun v _ => h1 v
     _ ≤ 2 * Fintype.card E := hsum_le
 
-private theorem ns_refutableInDegree_rename {α β K : Type*} [Field K] [Fintype α] [Fintype β]
-    (e : α ≃ β) {φ : CNF α} {d : ℕ}
-    (h : NS.RefutableInDegree
-      (CNF.toBoolPolys K (φ.map fun c => c.map fun l => (e l.1, l.2)) ++ boolAxioms β K) d) :
-    NS.RefutableInDegree (φ.toBoolPolys K ++ boolAxioms α K) d := by
-  let σ : MvPolynomial β K →ₐ[K] MvPolynomial α K := MvPolynomial.aeval (fun b => X (e.symm b))
-  have hdeg_σ : ∀ p : MvPolynomial β K, (σ p).totalDegree ≤ p.totalDegree :=
-    totalDegree_aeval_const_or_X_le _ (fun b => MvPolynomial.totalDegree_X_le _)
+private theorem aeval_toBoolPoly_map_vars {α β K : Type*} [CommRing K]
+    (f : α → β) (g : β → MvPolynomial α K) (hg : ∀ a, g (f a) = X a) (c : Clause α) :
+    MvPolynomial.aeval g (Clause.toBoolPoly K (c.map fun l => (f l.1, l.2))) =
+      c.toBoolPoly K := by
+  induction c with
+  | nil => simp
+  | cons l c ih =>
+    rw [List.map_cons, Clause.toBoolPoly_cons, Clause.toBoolPoly_cons, map_mul, ih]
+    congr 1
+    obtain ⟨v, b⟩ := l
+    cases b <;> simp [Literal.truthPoly, hg]
+
+private theorem ns_refutableInDegree_of_aeval {V₁ V₂ K : Type*} [Field K]
+    {L₀ : List (MvPolynomial V₁ K)} {target : List (MvPolynomial V₂ K)} {d : ℕ}
+    (g : V₁ → MvPolynomial V₂ K) (hg : ∀ u, (g u).totalDegree ≤ 1)
+    (hmem : ∀ p ∈ L₀, MvPolynomial.aeval g p ≠ 0 → MvPolynomial.aeval g p ∈ target)
+    (h : NS.RefutableInDegree L₀ d) :
+    NS.RefutableInDegree target d := by
+  classical
+  let σ : MvPolynomial V₁ K →ₐ[K] MvPolynomial V₂ K := MvPolynomial.aeval g
+  have hdeg_σ : ∀ p, (σ p).totalDegree ≤ p.totalDegree :=
+    totalDegree_aeval_const_or_X_le g hg
   obtain ⟨P, hP, hdeg⟩ := h
   rw [NS.degree_le_iff] at hdeg
-  have hcl : ∀ c : Clause α,
-      σ (Clause.toBoolPoly K (c.map fun l => (e l.1, l.2))) = c.toBoolPoly K := by
-    intro c
-    induction c with
-    | nil => simp
-    | cons l c ih =>
-      rw [List.map_cons, Clause.toBoolPoly_cons, Clause.toBoolPoly_cons, map_mul, ih]
-      congr 1
-      obtain ⟨v, b⟩ := l
-      cases b <;> simp [Literal.truthPoly, σ]
-  let L₀ := CNF.toBoolPolys K (φ.map fun c => c.map fun l => (e l.1, l.2)) ++ boolAxioms β K
-  have hmem : ∀ i ∈ (univ : Finset (Fin L₀.length)),
-      σ (L₀.get i) ∈ φ.toBoolPolys K ++ boolAxioms α K := by
-    intro i _
-    have hm := List.get_mem L₀ i
-    rw [List.mem_append] at hm ⊢
-    rcases hm with hc | hb
-    · obtain ⟨c', hc', hc'eq⟩ := List.mem_map.1 hc
-      rw [← hc'eq]
-      obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc'
-      rw [hcl c]
-      exact Or.inl (List.mem_map.2 ⟨c, hc0, rfl⟩)
-    · obtain ⟨b, hbeq⟩ := mem_boolAxioms.1 hb
-      rw [← hbeq]
-      have : σ (boolAxiom b) = boolAxiom (e.symm b) := by simp [boolAxiom, σ]
-      rw [this]
-      exact Or.inr (boolAxiom_mem_boolAxioms _)
-  obtain ⟨Q, hQ, hQd⟩ := NS.exists_isProof_of_sum univ
-    (fun i : Fin L₀.length => σ (L₀.get i)) (fun i => σ (P i)) hmem fun i _ hne => by
+  let active := (univ : Finset (Fin L₀.length)).filter fun i => σ (L₀.get i) ≠ 0
+  obtain ⟨Q, hQ, hQd⟩ := NS.exists_isProof_of_sum active (fun i => σ (L₀.get i)) (fun i => σ (P i))
+    (fun i hi => hmem _ (List.get_mem L₀ i) (mem_filter.1 hi).2) fun i _ hne => by
       have hPne : P i ≠ 0 := fun h0 => hne (by rw [h0, map_zero])
       exact (Nat.add_le_add (hdeg_σ _) (hdeg_σ _)).trans (hdeg i hPne)
   have h1 := congrArg σ hP
   rw [map_sum, map_one] at h1
   simp only [map_mul] at h1
-  exact ⟨Q, hQ.trans h1, hQd⟩
+  have hsub : ∑ i ∈ active, σ (L₀.get i) * σ (P i) = ∑ i, σ (L₀.get i) * σ (P i) :=
+    sum_subset (filter_subset _ _) fun i _ hi => by
+      have hz : σ (L₀.get i) = 0 := Classical.byContradiction fun hne =>
+        hi (mem_filter.2 ⟨mem_univ i, hne⟩)
+      rw [hz, zero_mul]
+  exact ⟨Q, hQ.trans (hsub.trans h1), hQd⟩
+
+private theorem ns_refutableInDegree_rename {α β K : Type*} [Field K] [Fintype α] [Fintype β]
+    (e : α ≃ β) {φ : CNF α} {d : ℕ}
+    (h : NS.RefutableInDegree
+      (CNF.toBoolPolys K (φ.map fun c => c.map fun l => (e l.1, l.2)) ++ boolAxioms β K) d) :
+    NS.RefutableInDegree (φ.toBoolPolys K ++ boolAxioms α K) d :=
+  ns_refutableInDegree_of_aeval (fun b => X (e.symm b)) (fun _ => MvPolynomial.totalDegree_X_le _)
+    (fun p hp _ => by
+      rw [List.mem_append] at hp ⊢
+      rcases hp with hc | hb
+      · obtain ⟨c', hc', rfl⟩ := List.mem_map.1 hc
+        obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hc'
+        rw [aeval_toBoolPoly_map_vars e _ (fun a => by simp) c]
+        exact Or.inl (List.mem_map.2 ⟨c, hc0, rfl⟩)
+      · obtain ⟨b, rfl⟩ := mem_boolAxioms.1 hb
+        have : MvPolynomial.aeval (fun b => X (e.symm b)) (boolAxiom b : MvPolynomial β K) =
+            boolAxiom (e.symm b) := by simp [boolAxiom]
+        rw [this]
+        exact Or.inr (boolAxiom_mem_boolAxioms _)) h
 
 private def selectorCNF {α β : Type*} (φ₁ : CNF α) (φ₂ : CNF β) : CNF ((α ⊕ β) ⊕ Unit) :=
   (φ₁.map fun c => (Sum.inr (), true) :: c.map fun l => (Sum.inl (Sum.inl l.1), l.2)) ++
   (φ₂.map fun c => (Sum.inr (), false) :: c.map fun l => (Sum.inl (Sum.inr l.1), l.2))
+
+private theorem ns_refutableInDegree_selector_side {α β γ K : Type*} [Field K]
+    [Fintype α] [Fintype β] [Fintype γ] {φ₁ : CNF α} {φ₂ : CNF β} {φ : CNF γ} {d : ℕ}
+    (g : (α ⊕ β) ⊕ Unit → MvPolynomial γ K) (hg : ∀ u, (g u).totalDegree ≤ 1)
+    (h1 : ∀ c ∈ φ₁,
+      let q := MvPolynomial.aeval g (Clause.toBoolPoly K
+        ((Sum.inr (), true) :: c.map fun l => (Sum.inl (Sum.inl l.1), l.2)))
+      q = 0 ∨ q ∈ φ.toBoolPolys K)
+    (h2 : ∀ c ∈ φ₂,
+      let q := MvPolynomial.aeval g (Clause.toBoolPoly K
+        ((Sum.inr (), false) :: c.map fun l => (Sum.inl (Sum.inr l.1), l.2)))
+      q = 0 ∨ q ∈ φ.toBoolPolys K)
+    (hbool : ∀ u, MvPolynomial.aeval g (boolAxiom u) = 0 ∨
+      MvPolynomial.aeval g (boolAxiom u) ∈ boolAxioms γ K)
+    (h : NS.RefutableInDegree
+      ((selectorCNF φ₁ φ₂).toBoolPolys K ++ boolAxioms ((α ⊕ β) ⊕ Unit) K) d) :
+    NS.RefutableInDegree (φ.toBoolPolys K ++ boolAxioms γ K) d :=
+  ns_refutableInDegree_of_aeval g hg (fun p hp hne => by
+    rw [List.mem_append] at hp ⊢
+    rcases hp with hc | hb
+    · obtain ⟨c', hc', rfl⟩ := List.mem_map.1 hc
+      rw [selectorCNF, List.mem_append] at hc'
+      rcases hc' with hl | hr
+      · obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hl
+        exact Or.inl ((h1 c hc0).resolve_left hne)
+      · obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 hr
+        exact Or.inl ((h2 c hc0).resolve_left hne)
+    · obtain ⟨u, rfl⟩ := mem_boolAxioms.1 hb
+      exact Or.inr ((hbool u).resolve_left hne)) h
+
+private theorem aeval_toBoolPoly_selector_active {α γ K : Type*} [Field K]
+    (inj : α → γ) (g : γ → MvPolynomial α K) (s : γ) (pol : Bool)
+    (hmap : ∀ a, g (inj a) = X a)
+    (hsel : MvPolynomial.aeval g (1 - Literal.truthPoly K (s, pol)) = 1)
+    {φ : CNF α} {c : Clause α} (hc : c ∈ φ) :
+    MvPolynomial.aeval g
+      (Clause.toBoolPoly K ((s, pol) :: c.map fun l => (inj l.1, l.2))) ∈ φ.toBoolPolys K := by
+  rw [Clause.toBoolPoly_cons, map_mul, hsel, one_mul, aeval_toBoolPoly_map_vars inj g hmap]
+  exact List.mem_map.2 ⟨c, hc, rfl⟩
 
 private theorem ns_refutableInDegree_selector_left {α β K : Type*} [Field K]
     [Fintype α] [Fintype β] {φ₁ : CNF α} {φ₂ : CNF β} {d : ℕ}
     (h : NS.RefutableInDegree
       ((selectorCNF φ₁ φ₂).toBoolPolys K ++ boolAxioms ((α ⊕ β) ⊕ Unit) K) d) :
     NS.RefutableInDegree (φ₁.toBoolPolys K ++ boolAxioms α K) d := by
-  classical
   let g : (α ⊕ β) ⊕ Unit → MvPolynomial α K :=
     Sum.elim (Sum.elim X (fun _ => 0)) (fun _ => 0)
-  let σ : MvPolynomial ((α ⊕ β) ⊕ Unit) K →ₐ[K] MvPolynomial α K := MvPolynomial.aeval g
-  have hdeg_σ : ∀ p, (σ p).totalDegree ≤ p.totalDegree :=
-    totalDegree_aeval_const_or_X_le g fun u => by
-      rcases u with (a | b) | ⟨⟩
-      · exact MvPolynomial.totalDegree_X_le a
-      · simp [g]
-      · simp [g]
-  have hcl1 : ∀ c : Clause α,
-      σ (Clause.toBoolPoly K ((Sum.inr (), true) :: c.map fun l =>
-          (Sum.inl (Sum.inl l.1), l.2))) = c.toBoolPoly K := by
-    intro c
-    rw [Clause.toBoolPoly_cons, map_mul]
-    have hsel : σ (1 - Literal.truthPoly K (Sum.inr (), true)) = 1 := by
-      simp [Literal.truthPoly, σ, g]
-    rw [hsel, one_mul]
-    induction c with
-    | nil => simp
-    | cons l c ih =>
-      rw [List.map_cons, Clause.toBoolPoly_cons, Clause.toBoolPoly_cons, map_mul, ih]
-      congr 1
-      obtain ⟨v, b⟩ := l
-      cases b <;> simp [Literal.truthPoly, σ, g]
-  have hcl2 : ∀ c : Clause β,
-      σ (Clause.toBoolPoly K ((Sum.inr (), false) :: c.map fun l =>
-          (Sum.inl (Sum.inr l.1), l.2))) = 0 := by
-    intro c
-    rw [Clause.toBoolPoly_cons, map_mul]
-    have hsel : σ (1 - Literal.truthPoly K (Sum.inr (), false)) = 0 := by
-      simp [Literal.truthPoly, σ, g]
-    rw [hsel, zero_mul]
-  obtain ⟨P, hP, hdeg⟩ := h
-  rw [NS.degree_le_iff] at hdeg
-  let L₀ := (selectorCNF φ₁ φ₂).toBoolPolys K ++ boolAxioms ((α ⊕ β) ⊕ Unit) K
-  let active := (univ : Finset (Fin L₀.length)).filter fun i => σ (L₀.get i) ≠ 0
-  have hmem : ∀ i ∈ active, σ (L₀.get i) ∈ φ₁.toBoolPolys K ++ boolAxioms α K := by
-    intro i hi
-    have hne : σ (L₀.get i) ≠ 0 := (mem_filter.1 hi).2
-    have hm := List.get_mem L₀ i
-    rw [List.mem_append] at hm ⊢
-    rcases hm with hc | hb
-    · obtain ⟨c', hc', hc'eq⟩ := List.mem_map.1 hc
-      rw [← hc'eq] at hne ⊢
-      rw [selectorCNF, List.mem_append] at hc'
-      rcases hc' with h1 | h2
-      · obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 h1
-        rw [hcl1 c]
-        exact Or.inl (List.mem_map.2 ⟨c, hc0, rfl⟩)
-      · obtain ⟨c, -, rfl⟩ := List.mem_map.1 h2
-        exact absurd (hcl2 c) hne
-    · obtain ⟨u, hueq⟩ := mem_boolAxioms.1 hb
-      rw [← hueq] at hne ⊢
-      rcases u with (a | b) | ⟨⟩
-      · have : σ (boolAxiom (Sum.inl (Sum.inl a))) = boolAxiom a := by simp [boolAxiom, σ, g]
-        rw [this]
-        exact Or.inr (boolAxiom_mem_boolAxioms a)
-      · exact absurd (by simp [boolAxiom, σ, g]) hne
-      · exact absurd (by simp [boolAxiom, σ, g]) hne
-  obtain ⟨Q, hQ, hQd⟩ := NS.exists_isProof_of_sum active (fun i => σ (L₀.get i)) (fun i => σ (P i))
-    hmem fun i _ hne => by
-      have hPne : P i ≠ 0 := fun h0 => hne (by rw [h0, map_zero])
-      exact (Nat.add_le_add (hdeg_σ _) (hdeg_σ _)).trans (hdeg i hPne)
-  have h1 := congrArg σ hP
-  rw [map_sum, map_one] at h1
-  simp only [map_mul] at h1
-  have hsub : ∑ i ∈ active, σ (L₀.get i) * σ (P i) = ∑ i, σ (L₀.get i) * σ (P i) :=
-    sum_subset (filter_subset _ _) fun i _ hi => by
-      have hz : σ (L₀.get i) = 0 := Classical.byContradiction fun hne =>
-        hi (mem_filter.2 ⟨mem_univ i, hne⟩)
-      rw [hz, zero_mul]
-  exact ⟨Q, hQ.trans (hsub.trans h1), hQd⟩
+  refine ns_refutableInDegree_selector_side g
+    (fun u => by rcases u with (a | b) | ⟨⟩; exact MvPolynomial.totalDegree_X_le a; simp [g]; simp [g])
+    (fun c hc => Or.inr (aeval_toBoolPoly_selector_active (fun a => Sum.inl (Sum.inl a)) g
+      (Sum.inr ()) true (fun _ => rfl) (by simp [Literal.truthPoly, g]) hc))
+    (fun c _ => Or.inl (by rw [Clause.toBoolPoly_cons, map_mul]; simp [Literal.truthPoly, g]))
+    (fun u => ?_) h
+  rcases u with (a | b) | ⟨⟩
+  · exact Or.inr (by simpa [boolAxiom, g] using boolAxiom_mem_boolAxioms (K := K) a)
+  · exact Or.inl (by simp [boolAxiom, g])
+  · exact Or.inl (by simp [boolAxiom, g])
 
 private theorem ns_refutableInDegree_selector_right {α β K : Type*} [Field K]
     [Fintype α] [Fintype β] {φ₁ : CNF α} {φ₂ : CNF β} {d : ℕ}
     (h : NS.RefutableInDegree
       ((selectorCNF φ₁ φ₂).toBoolPolys K ++ boolAxioms ((α ⊕ β) ⊕ Unit) K) d) :
     NS.RefutableInDegree (φ₂.toBoolPolys K ++ boolAxioms β K) d := by
-  classical
   let g : (α ⊕ β) ⊕ Unit → MvPolynomial β K :=
     Sum.elim (Sum.elim (fun _ => 0) X) (fun _ => 1)
-  let σ : MvPolynomial ((α ⊕ β) ⊕ Unit) K →ₐ[K] MvPolynomial β K := MvPolynomial.aeval g
-  have hdeg_σ : ∀ p, (σ p).totalDegree ≤ p.totalDegree :=
-    totalDegree_aeval_const_or_X_le g fun u => by
-      rcases u with (a | b) | ⟨⟩
-      · simp [g]
-      · exact MvPolynomial.totalDegree_X_le b
-      · simp [g]
-  have hcl1 : ∀ c : Clause α,
-      σ (Clause.toBoolPoly K ((Sum.inr (), true) :: c.map fun l =>
-          (Sum.inl (Sum.inl l.1), l.2))) = 0 := by
-    intro c
-    rw [Clause.toBoolPoly_cons, map_mul]
-    have hsel : σ (1 - Literal.truthPoly K (Sum.inr (), true)) = 0 := by
-      simp [Literal.truthPoly, σ, g]
-    rw [hsel, zero_mul]
-  have hcl2 : ∀ c : Clause β,
-      σ (Clause.toBoolPoly K ((Sum.inr (), false) :: c.map fun l =>
-          (Sum.inl (Sum.inr l.1), l.2))) = c.toBoolPoly K := by
-    intro c
-    rw [Clause.toBoolPoly_cons, map_mul]
-    have hsel : σ (1 - Literal.truthPoly K (Sum.inr (), false)) = 1 := by
-      simp [Literal.truthPoly, σ, g]
-    rw [hsel, one_mul]
-    induction c with
-    | nil => simp
-    | cons l c ih =>
-      rw [List.map_cons, Clause.toBoolPoly_cons, Clause.toBoolPoly_cons, map_mul, ih]
-      congr 1
-      obtain ⟨v, b⟩ := l
-      cases b <;> simp [Literal.truthPoly, σ, g]
-  obtain ⟨P, hP, hdeg⟩ := h
-  rw [NS.degree_le_iff] at hdeg
-  let L₀ := (selectorCNF φ₁ φ₂).toBoolPolys K ++ boolAxioms ((α ⊕ β) ⊕ Unit) K
-  let active := (univ : Finset (Fin L₀.length)).filter fun i => σ (L₀.get i) ≠ 0
-  have hmem : ∀ i ∈ active, σ (L₀.get i) ∈ φ₂.toBoolPolys K ++ boolAxioms β K := by
-    intro i hi
-    have hne : σ (L₀.get i) ≠ 0 := (mem_filter.1 hi).2
-    have hm := List.get_mem L₀ i
-    rw [List.mem_append] at hm ⊢
-    rcases hm with hc | hb
-    · obtain ⟨c', hc', hc'eq⟩ := List.mem_map.1 hc
-      rw [← hc'eq] at hne ⊢
-      rw [selectorCNF, List.mem_append] at hc'
-      rcases hc' with h1 | h2
-      · obtain ⟨c, -, rfl⟩ := List.mem_map.1 h1
-        exact absurd (hcl1 c) hne
-      · obtain ⟨c, hc0, rfl⟩ := List.mem_map.1 h2
-        rw [hcl2 c]
-        exact Or.inl (List.mem_map.2 ⟨c, hc0, rfl⟩)
-    · obtain ⟨u, hueq⟩ := mem_boolAxioms.1 hb
-      rw [← hueq] at hne ⊢
-      rcases u with (a | b) | ⟨⟩
-      · exact absurd (by simp [boolAxiom, σ, g]) hne
-      · have : σ (boolAxiom (Sum.inl (Sum.inr b))) = boolAxiom b := by simp [boolAxiom, σ, g]
-        rw [this]
-        exact Or.inr (boolAxiom_mem_boolAxioms b)
-      · exact absurd (by simp [boolAxiom, σ, g]) hne
-  obtain ⟨Q, hQ, hQd⟩ := NS.exists_isProof_of_sum active (fun i => σ (L₀.get i)) (fun i => σ (P i))
-    hmem fun i _ hne => by
-      have hPne : P i ≠ 0 := fun h0 => hne (by rw [h0, map_zero])
-      exact (Nat.add_le_add (hdeg_σ _) (hdeg_σ _)).trans (hdeg i hPne)
-  have h1 := congrArg σ hP
-  rw [map_sum, map_one] at h1
-  simp only [map_mul] at h1
-  have hsub : ∑ i ∈ active, σ (L₀.get i) * σ (P i) = ∑ i, σ (L₀.get i) * σ (P i) :=
-    sum_subset (filter_subset _ _) fun i _ hi => by
-      have hz : σ (L₀.get i) = 0 := Classical.byContradiction fun hne =>
-        hi (mem_filter.2 ⟨mem_univ i, hne⟩)
-      rw [hz, zero_mul]
-  exact ⟨Q, hQ.trans (hsub.trans h1), hQd⟩
+  refine ns_refutableInDegree_selector_side g
+    (fun u => by rcases u with (a | b) | ⟨⟩; simp [g]; exact MvPolynomial.totalDegree_X_le b; simp [g])
+    (fun c _ => Or.inl (by rw [Clause.toBoolPoly_cons, map_mul]; simp [Literal.truthPoly, g]))
+    (fun c hc => Or.inr (aeval_toBoolPoly_selector_active (fun b => Sum.inl (Sum.inr b)) g
+      (Sum.inr ()) false (fun _ => rfl) (by simp [Literal.truthPoly, g]) hc))
+    (fun u => ?_) h
+  rcases u with (a | b) | ⟨⟩
+  · exact Or.inl (by simp [boolAxiom, g])
+  · exact Or.inr (by simpa [boolAxiom, g] using boolAxiom_mem_boolAxioms (K := K) b)
+  · exact Or.inl (by simp [boolAxiom, g])
+
+private theorem nodup_vars_selector_clause {α γ : Type*} {inj : α → γ}
+    (hinj : Function.Injective inj) {s : γ} (hne : ∀ a, inj a ≠ s) (pol : Bool)
+    {c : Clause α} (hnd : (c.map Prod.fst).Nodup) :
+    (((s, pol) :: c.map fun l => (inj l.1, l.2)).map Prod.fst).Nodup := by
+  rw [List.map_cons, List.nodup_cons]
+  refine ⟨fun hm => ?_, ?_⟩
+  · simp only [List.map_map, List.mem_map] at hm
+    obtain ⟨l, -, hcontra⟩ := hm
+    exact hne l.1 hcontra
+  · rw [List.map_map]
+    have hcomp : (Prod.fst ∘ fun l : Literal α => (inj l.1, l.2)) = inj ∘ Prod.fst := rfl
+    rw [hcomp, ← List.map_map]
+    exact (List.nodup_map_iff hinj).2 hnd
+
+private theorem satisfiable_of_selector_eval {α β γ : Type*} {e : β ≃ γ}
+    {φ : CNF γ} {ψ : CNF α} {σ : γ → Bool} {inj : α → β} {s : β} {pol : Bool}
+    (hσ : ∀ c ∈ φ, c.eval σ = true) (hsel : σ (e s) = !pol)
+    (hmem : ∀ c ∈ ψ, (((s, pol) :: c.map fun l => (inj l.1, l.2)).map fun l => (e l.1, l.2)) ∈ φ) :
+    ψ.Satisfiable := by
+  refine ⟨fun i => σ (e (inj i)), (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩
+  obtain ⟨l', hl', hl'e⟩ := (Clause.eval_eq_true_iff _ _).1 (hσ _ (hmem c hc))
+  rw [List.map_cons, List.mem_cons] at hl'
+  rcases hl' with rfl | hl'
+  · cases pol <;> simp [hsel] at hl'e
+  · obtain ⟨l₀, hl₀, rfl⟩ := List.mem_map.1 hl'
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hl₀
+    exact (Clause.eval_eq_true_iff _ _).2 ⟨l, hl, hl'e⟩
 
 /-- **Field-independent linear-size constant-width CNFs requiring linear Nullstellensatz degree
 over every field `K : Type u`** (including fixed `𝔽₂ = ZMod 2`, `𝔽₃ = ZMod 3`, and `ℚ`): for
@@ -1702,8 +1648,7 @@ theorem CNF.exists_forall_univ_ns_refutableInDegree_le :
       simpa only [Fintype.card_fin] using CNF.length_tseitinFormula_le (χ := χ₁) hdeg
     have hlen2 : φ₂.length ≤ m₁ + n * 3 ^ 120 := by
       simpa only [Fintype.card_fin] using CNF.length_mod3TseitinFormula_le (χ := χ₂) hdeg
-    have hraw : raw.length = φ₁.length + φ₂.length := by
-      simp [raw, selectorCNF]
+    have hraw : raw.length = φ₁.length + φ₂.length := by simp [raw, selectorCNF]
     rw [show φ.length = raw.length from List.length_map _, hraw]
     calc
       φ₁.length + φ₂.length ≤ n * 2 ^ 120 + (120 * n + n * 3 ^ 120) := by omega
@@ -1719,93 +1664,44 @@ theorem CNF.exists_forall_univ_ns_refutableInDegree_le :
     rcases hc₀ with h1 | h2
     · obtain ⟨c₁, hc₁, rfl⟩ := List.mem_map.1 h1
       have hl1 := CNF.length_le_of_mem_tseitinFormula hdeg hc₁
-      have hnd1 := nodup_vars_of_mem_tseitinFormula hc₁
-      refine ⟨by simp; omega, ?_⟩
-      rw [List.map_cons, List.nodup_cons]
-      refine ⟨fun hm => ?_, ?_⟩
-      · simp only [List.map_map, List.mem_map] at hm
-        obtain ⟨l, -, hcontra⟩ := hm
-        cases hcontra
-      · rw [List.map_map]
-        have hinj : Function.Injective (fun a : Fin m₁ =>
-            (Sum.inl (Sum.inl a) : (Fin m₁ ⊕ (Fin m₁ × Fin 2)) ⊕ Unit)) :=
-          Sum.inl_injective.comp Sum.inl_injective
-        have hcomp : (Prod.fst ∘ fun l : Literal (Fin m₁) =>
-            ((Sum.inl (Sum.inl l.1) : (Fin m₁ ⊕ (Fin m₁ × Fin 2)) ⊕ Unit), l.2)) =
-            (fun a => Sum.inl (Sum.inl a)) ∘ Prod.fst := rfl
-        rw [hcomp, ← List.map_map]
-        exact (List.nodup_map_iff hinj).2 hnd1
+      exact ⟨by simp; omega, nodup_vars_selector_clause
+        (Sum.inl_injective.comp Sum.inl_injective) (fun _ h => by cases h) true
+        (nodup_vars_of_mem_tseitinFormula hc₁)⟩
     · obtain ⟨c₂, hc₂, rfl⟩ := List.mem_map.1 h2
       have hl2 := CNF.length_le_of_mem_mod3TseitinFormula (by omega) hdeg hc₂
-      have hnd2 := CNF.nodup_vars_of_mem_mod3TseitinFormula hc₂
-      refine ⟨by simp; omega, ?_⟩
-      rw [List.map_cons, List.nodup_cons]
-      refine ⟨fun hm => ?_, ?_⟩
-      · simp only [List.map_map, List.mem_map] at hm
-        obtain ⟨l, -, hcontra⟩ := hm
-        cases hcontra
-      · rw [List.map_map]
-        have hinj : Function.Injective (fun a : Fin m₁ × Fin 2 =>
-            (Sum.inl (Sum.inr a) : (Fin m₁ ⊕ (Fin m₁ × Fin 2)) ⊕ Unit)) :=
-          Sum.inl_injective.comp Sum.inr_injective
-        have hcomp : (Prod.fst ∘ fun l : Literal (Fin m₁ × Fin 2) =>
-            ((Sum.inl (Sum.inr l.1) : (Fin m₁ ⊕ (Fin m₁ × Fin 2)) ⊕ Unit), l.2)) =
-            (fun a => Sum.inl (Sum.inr a)) ∘ Prod.fst := rfl
-        rw [hcomp, ← List.map_map]
-        exact (List.nodup_map_iff hinj).2 hnd2
+      exact ⟨by simp; omega, nodup_vars_selector_clause
+        (Sum.inl_injective.comp Sum.inr_injective) (fun _ h => by cases h) false
+        (CNF.nodup_vars_of_mem_mod3TseitinFormula hc₂)⟩
   · rintro ⟨σ, hσ⟩
     rw [CNF.eval_eq_true_iff] at hσ
     cases hsel : σ (e (Sum.inr ())) with
     | false =>
-      apply CNF.not_satisfiable_tseitinFormula (ends := ends) (χ := χ₁)
-      · simp [χ₁, parityOn, filter_eq']
-      · refine ⟨fun i => σ (e (Sum.inl (Sum.inl i))), (CNF.eval_eq_true_iff _ _).2 fun c₁ hc₁ => ?_⟩
-        have hmem : (((Sum.inr (), true) :: c₁.map fun l =>
-            (Sum.inl (Sum.inl l.1), l.2)).map fun l => (e l.1, l.2)) ∈ φ :=
-          List.mem_map.2 ⟨_, List.mem_append_left _ (List.mem_map.2 ⟨c₁, hc₁, rfl⟩), rfl⟩
-        have hev := (Clause.eval_eq_true_iff _ _).1 (hσ _ hmem)
-        obtain ⟨l', hl', hl'e⟩ := hev
-        rw [List.map_cons, List.mem_cons] at hl'
-        rcases hl' with rfl | hl'
-        · simp [hsel] at hl'e
-        · obtain ⟨l₀, hl₀, rfl⟩ := List.mem_map.1 hl'
-          obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hl₀
-          exact (Clause.eval_eq_true_iff _ _).2 ⟨l, hl, hl'e⟩
+      exact CNF.not_satisfiable_tseitinFormula (ends := ends) (χ := χ₁)
+        (by simp [χ₁, parityOn, filter_eq'])
+        (satisfiable_of_selector_eval (e := e) (inj := fun i => Sum.inl (Sum.inl i))
+          (s := Sum.inr ()) (pol := true) hσ hsel fun c₁ hc₁ =>
+          List.mem_map.2 ⟨_, List.mem_append_left _ (List.mem_map.2 ⟨c₁, hc₁, rfl⟩), rfl⟩)
     | true =>
-      apply CNF.not_satisfiable_mod3TseitinFormula (ends := ends) (χ := χ₂)
-      · have : ∑ v : Fin n, χ₂ v = 1 := by simp [χ₂]
-        rw [this]
-        decide
-      · refine ⟨fun i => σ (e (Sum.inl (Sum.inr i))), (CNF.eval_eq_true_iff _ _).2 fun c₂ hc₂ => ?_⟩
-        have hmem : (((Sum.inr (), false) :: c₂.map fun l =>
-            (Sum.inl (Sum.inr l.1), l.2)).map fun l => (e l.1, l.2)) ∈ φ :=
-          List.mem_map.2 ⟨_, List.mem_append_right _ (List.mem_map.2 ⟨c₂, hc₂, rfl⟩), rfl⟩
-        have hev := (Clause.eval_eq_true_iff _ _).1 (hσ _ hmem)
-        obtain ⟨l', hl', hl'e⟩ := hev
-        rw [List.map_cons, List.mem_cons] at hl'
-        rcases hl' with rfl | hl'
-        · simp [hsel] at hl'e
-        · obtain ⟨l₀, hl₀, rfl⟩ := List.mem_map.1 hl'
-          obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hl₀
-          exact (Clause.eval_eq_true_iff _ _).2 ⟨l, hl, hl'e⟩
+      exact CNF.not_satisfiable_mod3TseitinFormula (ends := ends) (χ := χ₂)
+        (by have : ∑ v : Fin n, χ₂ v = 1 := by simp [χ₂]; rw [this]; decide)
+        (satisfiable_of_selector_eval (e := e) (inj := fun i => Sum.inl (Sum.inr i))
+          (s := Sum.inr ()) (pol := false) hσ hsel fun c₂ hc₂ =>
+          List.mem_map.2 ⟨_, List.mem_append_right _ (List.mem_map.2 ⟨c₂, hc₂, rfl⟩), rfl⟩)
   · intro K _ d hns
     have hraw := ns_refutableInDegree_rename e hns
     have hnd : n ≤ 36000 * d := by
       by_cases h2 : (2 : K) ≠ 0
-      · have h1 := ns_refutableInDegree_selector_left hraw
-        have hcut : (Multigraph.minBalancedCut ends : ℝ) ≤ 2 * d := by
-          exact_mod_cast Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree h2 hG h1
-        have : (n : ℝ) ≤ 36000 * d := by linarith
+      · have hcut := Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree h2 hG
+          (ns_refutableInDegree_selector_left hraw)
+        have : (n : ℝ) ≤ 36000 * d := by cast_linarith
         exact_mod_cast this
       · have h3 : (3 : K) ≠ 0 := by
           intro h3z
           have h2z : (2 : K) = 0 := not_not.1 h2
           exact one_ne_zero (by linear_combination h3z - h2z : (1 : K) = 0)
-        have h2ns := ns_refutableInDegree_selector_right hraw
-        have hcut : (Multigraph.minBalancedCut ends : ℝ) ≤ d := by
-          exact_mod_cast Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree hG
-            (by simpa using hn) h3 h2ns
-        have : (n : ℝ) ≤ 18000 * d := by linarith
+        have hcut := Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree hG
+          (by simpa using hn) h3 (ns_refutableInDegree_selector_right hraw)
+        have : (n : ℝ) ≤ 18000 * d := by cast_linarith
         have : n ≤ 18000 * d := by exact_mod_cast this
         omega
     omega
