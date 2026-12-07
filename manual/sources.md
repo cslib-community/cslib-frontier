@@ -4041,8 +4041,8 @@ As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFro
 
 Ryan Kinser.
 "New inequalities for subspace arrangements."
-*Journal of Combinatorial Theory, Series A* 118(1), 152–161, 2011. https://doi.org/10.1016/j.jcta.2009.10.014 ; open preprint arXiv:0905.1519v3, https://arxiv.org/pdf/0905.1519 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-07 UTC against the arXiv:0905.1519v3 PDF (11 pages, 171,220 bytes, SHA-256 `ccad4442407c9b14bdafaea1dc18542ce775f54cc7e2c3927077585ca95352e4`): Section 1.2, eq. (1), p. 2 (Ingleton's inequality for arrangements of four subspaces and the realizable cone $R_n$) and the finite-field closure assertion of Section 2, Lemma 2(a), pp. 3–4 (closure of the finite-field subspace-rank cone under union-preserving pullbacks).
-Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
+*Journal of Combinatorial Theory, Series A* 118(1), 152–161, 2011. https://doi.org/10.1016/j.jcta.2009.10.014 ; open preprint arXiv:0905.1519v3, https://arxiv.org/pdf/0905.1519 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-07 UTC against the arXiv:0905.1519v3 PDF (11 pages, 171,220 bytes, SHA-256 `ccad4442407c9b14bdafaea1dc18542ce775f54cc7e2c3927077585ca95352e4`): Section 1.2, eq. (1), p. 2 (Ingleton's inequality for arrangements of four subspaces and the realizable cone $R_n$), Theorem 1, eq. (2), p. 2 and Section 3.1, pp. 4–5 (the infinite family of $n$-subspace rank inequalities $I_n$ for $n \ge 4$), Section 2, Lemma 2(a), pp. 3–4 (finite-field closure of the subspace-rank cone under union-preserving pullbacks), and Section 3.2, Proposition 3, pp. 5–6 (the almost-realizable polymatroid $T_n$, Ingleton separation for $n \ge 5$, and independence of $I_n$ from all inequalities on fewer than $n$ subspaces).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean) and [KinserSubspaceInequality.lean](../CslibFrontier/Probability/KinserSubspaceInequality.lean).
 
 <a id="kirshnersamorodnitsky21"></a>
 ## kirshnersamorodnitsky21

@@ -7135,6 +7135,7 @@ public import CslibFrontier.Languages.Electrical.DCCertificate
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
 public import CslibFrontier.Probability.PairwiseIndependentHash.SetHitting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.Pieces
+public import CslibFrontier.Probability.KinserSubspaceInequality
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Computability.PCP.Encoded.Constraints
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
