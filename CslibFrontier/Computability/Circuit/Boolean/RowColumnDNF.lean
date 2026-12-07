@@ -9,8 +9,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.LinearAlgebra.Matrix.Permanent
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # The extremal layer of the row-column DNF
@@ -21,7 +19,8 @@ positions of matrices attaining that weight are precisely the graphs of permutat
 
 ## Main results
 
-* `weight_le_of_rowColumnDNF_eq_false`: the upper bound on the number of ones in a falsifying matrix.
+* `weight_le_of_rowColumnDNF_eq_false`: the upper bound on the number of ones in a falsifying
+  matrix.
 * `rowColumnExtremal_eq_true_iff`: permutation characterization of the extremal assignments.
 * `sum_rowColumnExtremal_eq_permanent`: the sum of zero-coordinate monomials on the extremal
   layer is the permanent, with weights in any commutative semiring.
@@ -54,8 +53,7 @@ variable {ι : Type*} [Fintype ι]
 theorem rowColumnDNF_eq_false_iff (x : ι × ι → Bool) :
     rowColumnDNF x = false ↔
       (∀ i, ∃ j, x (i, j) = false) ∧ (∀ j, ∃ i, x (i, j) = false) := by
-  classical
-  simp [rowColumnDNF, not_or, not_exists, not_forall, Bool.not_eq_true]
+  simp [rowColumnDNF, not_exists, not_forall, Bool.not_eq_true]
 
 private def zeroSupport (x : ι × ι → Bool) : Finset (ι × ι) :=
   univ.filter (fun p => x p = false)
@@ -72,48 +70,42 @@ private theorem card_zeroSupport (x : ι × ι → Bool) :
 theorem weight_le_of_rowColumnDNF_eq_false {x : ι × ι → Bool}
     (hx : rowColumnDNF x = false) :
     BitString.weight x ≤ Fintype.card (ι × ι) - Fintype.card ι := by
-  classical
   have hr := ((rowColumnDNF_eq_false_iff x).mp hx).1
-  have hs : Fintype.card ι ≤ (zeroSupport x).card := by
-    simpa using Fintype.card_le_of_surjective (fun p : ↥(zeroSupport x) => p.val.1)
-      (fun i => by
-        obtain ⟨j, hj⟩ := hr i
-        exact ⟨⟨(i, j), (mem_zeroSupport x (i, j)).2 hj⟩, rfl⟩)
-  rw [card_zeroSupport] at hs
+  have hs := Fintype.card_le_of_surjective (fun p : ↥(zeroSupport x) => p.val.1) fun i => by
+    obtain ⟨j, hj⟩ := hr i
+    exact ⟨⟨(i, j), (mem_zeroSupport x (i, j)).2 hj⟩, rfl⟩
+  rw [Fintype.card_coe, card_zeroSupport] at hs
   have htotal := BitString.weight_le x
   lia
 
-private theorem zeroSupport_eq_permGraph_iff {ι : Type*} [Fintype ι]
-    (s : Finset (ι × ι)) (hs : s.card = Fintype.card ι) :
-    (∃ π : Equiv.Perm ι, ∀ i j, (i, j) ∈ s ↔ π i = j) ↔
-      (∀ i, ∃ j, (i, j) ∈ s) ∧ (∀ j, ∃ i, (i, j) ∈ s) := by
-  classical
+private theorem exists_perm_of_card_eq (s : Finset (ι × ι)) (hs : s.card = Fintype.card ι)
+    (hr : ∀ i, ∃ j, (i, j) ∈ s) (hc : ∀ j, ∃ i, (i, j) ∈ s) :
+    ∃ π : Equiv.Perm ι, ∀ i j, (i, j) ∈ s ↔ π i = j := by
+  have card : Fintype.card ↥s = Fintype.card ι := (Fintype.card_coe s).trans hs
+  let row : ↥s → ι := fun a => a.val.1
+  let col : ↥s → ι := fun a => a.val.2
+  have br : Function.Bijective row := (Fintype.bijective_iff_surjective_and_card _).2
+    ⟨fun i => by
+      obtain ⟨j, h⟩ := hr i
+      exact ⟨⟨(i, j), h⟩, rfl⟩, card⟩
+  have bc : Function.Bijective col := (Fintype.bijective_iff_surjective_and_card _).2
+    ⟨fun j => by
+      obtain ⟨i, h⟩ := hc j
+      exact ⟨⟨(i, j), h⟩, rfl⟩, card⟩
+  let r := Equiv.ofBijective row br
+  let c := Equiv.ofBijective col bc
+  refine ⟨r.symm.trans c, fun i j => ?_⟩
   constructor
-  · rintro ⟨π, h⟩
-    exact ⟨fun i => ⟨π i, (h _ _).2 rfl⟩,
-      fun j => ⟨π.symm j, (h _ _).2 (π.apply_symm_apply j)⟩⟩
-  · rintro ⟨hr, hc⟩
-    have card : Fintype.card ↥s = Fintype.card ι := by simpa using hs
-    let row : ↥s → ι := fun a => a.val.1
-    let col : ↥s → ι := fun a => a.val.2
-    have br : Function.Bijective row := (Fintype.bijective_iff_surjective_and_card _).2
-      ⟨fun i => by obtain ⟨j, h⟩ := hr i; exact ⟨⟨(i, j), h⟩, rfl⟩, card⟩
-    have bc : Function.Bijective col := (Fintype.bijective_iff_surjective_and_card _).2
-      ⟨fun j => by obtain ⟨i, h⟩ := hc j; exact ⟨⟨(i, j), h⟩, rfl⟩, card⟩
-    let r := Equiv.ofBijective row br
-    let c := Equiv.ofBijective col bc
-    refine ⟨r.symm.trans c, fun i j => ?_⟩
-    constructor
-    · intro h
-      let a : ↥s := ⟨(i, j), h⟩
-      change c (r.symm (r a)) = j
-      rw [r.symm_apply_apply]
-      rfl
-    · intro h
-      have ha := (r.symm i).property
-      have he : (r.symm i).val = (i, j) :=
-        Prod.ext (r.apply_symm_apply i) h
-      rwa [he] at ha
+  · intro h
+    let a : ↥s := ⟨(i, j), h⟩
+    change c (r.symm (r a)) = j
+    rw [r.symm_apply_apply]
+    rfl
+  · intro h
+    have ha := (r.symm i).property
+    have he : (r.symm i).val = (i, j) :=
+      Prod.ext (r.apply_symm_apply i) h
+    rwa [he] at ha
 
 private def permEmbedding (π : Equiv.Perm ι) : ι ↪ (ι × ι) :=
   ⟨fun i => (i, π i), fun _ _ h => congrArg Prod.fst h⟩
@@ -123,13 +115,19 @@ private def permGraph (π : Equiv.Perm ι) : Finset (ι × ι) :=
 
 @[simp] private theorem mem_permGraph (π : Equiv.Perm ι) (i j : ι) :
     (i, j) ∈ permGraph π ↔ π i = j := by
-  simp [permGraph, permEmbedding]
+  rw [permGraph, Finset.mem_map]
+  constructor
+  · rintro ⟨a, _, ha⟩
+    have h : (a, π a) = (i, j) := ha
+    rw [← (Prod.mk.inj h).1]
+    exact (Prod.mk.inj h).2
+  · rintro rfl
+    exact ⟨i, mem_univ i, rfl⟩
 
 /-- An extremal assignment has zero entries precisely at the positions of a permutation. -/
 theorem rowColumnExtremal_eq_true_iff (x : ι × ι → Bool) :
     rowColumnExtremal x = true ↔
       ∃ π : Equiv.Perm ι, ∀ i j, x (i, j) = false ↔ π i = j := by
-  classical
   simp only [rowColumnExtremal, Bool.and_eq_true, Bool.not_eq_true_eq_eq_false,
     decide_eq_true_eq]
   rw [rowColumnDNF_eq_false_iff]
@@ -137,12 +135,12 @@ theorem rowColumnExtremal_eq_true_iff (x : ι × ι → Bool) :
     rw [Fintype.card_prod]
     exact Nat.le_mul_self _
   constructor
-  · rintro ⟨hrowscols, hw⟩
+  · rintro ⟨⟨hr, hc⟩, hw⟩
     have hs : (zeroSupport x).card = Fintype.card ι := by
       rw [card_zeroSupport, hw, Nat.sub_sub_self hn]
-    simpa only [mem_zeroSupport] using
-      (zeroSupport_eq_permGraph_iff (zeroSupport x) hs).mpr
-        (by simpa only [mem_zeroSupport] using hrowscols)
+    simpa only [mem_zeroSupport] using exists_perm_of_card_eq (zeroSupport x) hs
+      (by simpa only [mem_zeroSupport] using hr)
+      (by simpa only [mem_zeroSupport] using hc)
   · rintro ⟨π, hπ⟩
     have hgraph : zeroSupport x = permGraph π := by
       ext ⟨i, j⟩
@@ -150,9 +148,8 @@ theorem rowColumnExtremal_eq_true_iff (x : ι × ι → Bool) :
     have hcard : (zeroSupport x).card = Fintype.card ι := by
       rw [hgraph, permGraph, card_map, card_univ]
     refine ⟨?_, ?_⟩
-    · simpa only [mem_zeroSupport] using
-        (zeroSupport_eq_permGraph_iff (zeroSupport x) hcard).mp
-          ⟨π, by simpa only [mem_zeroSupport] using hπ⟩
+    · exact ⟨fun i => ⟨π i, (hπ i (π i)).2 rfl⟩,
+        fun j => ⟨π.symm j, (hπ (π.symm j) j).2 (π.apply_symm_apply j)⟩⟩
     · rw [card_zeroSupport] at hcard
       have hwle := BitString.weight_le x
       lia
@@ -160,6 +157,7 @@ theorem rowColumnExtremal_eq_true_iff (x : ι × ι → Bool) :
 private def permAssignment [DecidableEq ι] (π : Equiv.Perm ι) (p : ι × ι) : Bool :=
   decide (π p.1 ≠ p.2)
 
+omit [Fintype ι] in
 @[simp] private theorem permAssignment_eq_false [DecidableEq ι] (π : Equiv.Perm ι) (i j : ι) :
     permAssignment π (i, j) = false ↔ π i = j := by
   simp [permAssignment]
@@ -171,7 +169,6 @@ theorem sum_rowColumnExtremal_eq_permanent {R : Type*} [CommSemiring R] [Decidab
     (w : Matrix ι ι R) :
     (∑ x ∈ univ.filter (fun x : ι × ι → Bool => rowColumnExtremal x = true),
       ∏ p ∈ univ.filter (fun p => x p = false), w p.1 p.2) = w.permanent := by
-  classical
   rw [← Matrix.permanent_transpose w, Matrix.permanent]
   symm
   apply Finset.sum_bij (fun π _ => permAssignment π)
@@ -195,6 +192,7 @@ theorem sum_rowColumnExtremal_eq_permanent {R : Type*} [CommSemiring R] [Decidab
     have hgraph : zeroSupport (permAssignment π) = permGraph π := by
       ext ⟨i, j⟩
       simp
-    rw [hgraph, permGraph, Finset.prod_map] <;> rfl
+    rw [hgraph, permGraph, Finset.prod_map]
+    rfl
 
 end Cslib.Circuits.Boolean
