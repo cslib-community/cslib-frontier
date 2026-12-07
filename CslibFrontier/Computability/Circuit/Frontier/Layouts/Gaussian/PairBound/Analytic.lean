@@ -2211,7 +2211,6 @@ private structure PlanarPairParams (u : Fin 4 → E) : Prop where
   hD : 0 < (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2
   hx1 : pairO1 u / ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) * pairRb u < 1
   hx2 : pairO2 u / ((1 + pairSab u) / 2 * ((1 + pairScd u) / 2) - pairRb u ^ 2) * pairRb u < 1
-  hvxy : (1 + pairSab u) / 2 * ((1 + pairScd u) / 2) ≤ 2 * pairRb u ^ 2
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem PlanarPairParams.derived {u : Fin 4 → E} (p : PlanarPairParams u) :
@@ -2371,7 +2370,7 @@ theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1
   intro vx vy rb D u1 u2 x1 x2 P detM K00 K11
   obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, hx2_nn,
     h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
-    PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2, hvxy⟩
+    PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
   have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM := pairCxMax_nonneg hu2_nn hvy_nn hx1_abs hx2_abs
   have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM := pairCxMax_nonneg hu1_nn hvx_nn hx2_abs hx1_abs
   have hcAB_nn : 0 ≤ pairCAB x1 x2 P detM := by
@@ -2456,7 +2455,7 @@ theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
   intro vx vy rb D u1 u2 x1 x2 P detM detM2 k2 k1 cxe cxm cem cAB tail_cx tail_ce K00 K11 K01 detK
   obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, hx2_nn,
     h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
-    PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2, hvxy⟩
+    PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
   have hdetM2' : 0 < detM2 := hdetM2
   have hdetM : 0 < detM := lt_of_lt_of_le hdetM2' (by
     have hP' : 0 ≤ P := hP_nn

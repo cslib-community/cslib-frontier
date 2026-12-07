@@ -615,29 +615,28 @@ private theorem volume_planarRectSet_le_sum_quadrants (b1 bb2 rb vx vy A B : ℝ
   have hcover : planarRectSet b1 bb2 rb vx vy A B ⊆
       ((Qpp ∪ f_pm ⁻¹' Qpm) ∪ f_mp ⁻¹' Qmp) ∪ f_mm ⁻¹' Qmm := by
     rintro ⟨x, y⟩ ⟨hx, hy⟩
-    have hlt_abs {u z : ℝ} (h : u < |z|) : u < z ∨ u < -z := (lt_abs.mp h).imp id id
     rcases le_or_gt 0 x with hx0 | hx0 <;> rcases le_or_gt 0 y with hy0 | hy0
     · rw [abs_of_nonneg hx0] at hx; rw [abs_of_nonneg hy0] at hy
       exact Or.inl (Or.inl (Or.inl ⟨hx0, hy0,
-        (hlt_abs hx).imp (fun h => by linarith) (fun h => by linarith),
-        (hlt_abs hy).imp (fun h => by linarith) (fun h => by linarith)⟩))
+        (lt_abs.mp hx).imp (fun h => by linarith) (fun h => by linarith),
+        (lt_abs.mp hy).imp (fun h => by linarith) (fun h => by linarith)⟩))
     · rw [abs_of_nonneg hx0] at hx; rw [abs_of_neg hy0] at hy
       exact Or.inl (Or.inl (Or.inr ⟨hx0, by change 0 ≤ -y; linarith,
-        (hlt_abs hx).imp (fun h => by change (1 + b1 * rb) * x + b1 * vx * (-y) < A; linarith)
+        (lt_abs.mp hx).imp (fun h => by change (1 + b1 * rb) * x + b1 * vx * (-y) < A; linarith)
           (fun h => by change (1 - b1 * rb) * x - b1 * vx * (-y) < -A; linarith),
-        (hlt_abs hy).imp (fun h => by change -bb2 * vy * x + (1 - bb2 * rb) * (-y) < B; linarith)
+        (lt_abs.mp hy).imp (fun h => by change -bb2 * vy * x + (1 - bb2 * rb) * (-y) < B; linarith)
           (fun h => by change -(-bb2 * vy) * x + (1 + bb2 * rb) * (-y) < -B; linarith)⟩))
     · rw [abs_of_neg hx0] at hx; rw [abs_of_nonneg hy0] at hy
       exact Or.inl (Or.inr ⟨by change 0 ≤ -x; linarith, hy0,
-        (hlt_abs hx).imp (fun h => by change (1 - b1 * rb) * (-x) + -b1 * vx * y < A; linarith)
+        (lt_abs.mp hx).imp (fun h => by change (1 - b1 * rb) * (-x) + -b1 * vx * y < A; linarith)
           (fun h => by change (1 + b1 * rb) * (-x) - -b1 * vx * y < -A; linarith),
-        (hlt_abs hy).imp (fun h => by change bb2 * vy * (-x) + (1 + bb2 * rb) * y < B; linarith)
+        (lt_abs.mp hy).imp (fun h => by change bb2 * vy * (-x) + (1 + bb2 * rb) * y < B; linarith)
           (fun h => by change -(bb2 * vy) * (-x) + (1 - bb2 * rb) * y < -B; linarith)⟩)
     · rw [abs_of_neg hx0] at hx; rw [abs_of_neg hy0] at hy
       exact Or.inr ⟨by change 0 ≤ -x; linarith, by change 0 ≤ -y; linarith,
-        (hlt_abs hx).imp (fun h => by change (1 - b1 * rb) * (-x) + b1 * vx * (-y) < A; linarith)
+        (lt_abs.mp hx).imp (fun h => by change (1 - b1 * rb) * (-x) + b1 * vx * (-y) < A; linarith)
           (fun h => by change (1 + b1 * rb) * (-x) - b1 * vx * (-y) < -A; linarith),
-        (hlt_abs hy).imp (fun h => by change bb2 * vy * (-x) + (1 - bb2 * rb) * (-y) < B; linarith)
+        (lt_abs.mp hy).imp (fun h => by change bb2 * vy * -x + (1 - bb2 * rb) * -y < B; linarith)
           (fun h => by change -(bb2 * vy) * (-x) + (1 + bb2 * rb) * (-y) < -B; linarith)⟩
   have hpre {f g : ℝ → ℝ} (hf : MeasurePreserving f volume volume)
       (hg : MeasurePreserving g volume volume) {S : Set (ℝ × ℝ)} (hS : MeasurableSet S) :
