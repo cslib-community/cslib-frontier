@@ -7,8 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffParameters
+public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffParameters
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.GCongr

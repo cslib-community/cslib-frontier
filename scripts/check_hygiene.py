@@ -53,16 +53,13 @@ Checks enforced by default (see AGENTS.md):
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
-11. No bare umbrella `import Mathlib` (unconditionally forbidden) or bare `import Mathlib.Tactic`
-   (ratcheted outside the shrinking `LEGACY_MATHLIB_TACTIC_IMPORTS` allowlist; #12239) in Lean
-   module headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
+11. No bare umbrella `import Mathlib` or bare `import Mathlib.Tactic` (#12239) in Lean module
+   headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
    import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
    default selection, umbrella imports are checked across all maintained Lean source sets
    (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierKiCadTests`, `CslibFrontierResults`,
    `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
-   their current scope, and any `LEGACY_MATHLIB_TACTIC_IMPORTS` entry whose file no longer exists
-   or no longer imports bare `Mathlib.Tactic` is reported as stale so the allowlist shrinks as
-   files are cleaned up. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
+   their current scope. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
 12. (`--max-lines N`) Flag Lean files exceeding N lines.
@@ -161,19 +158,6 @@ EXTRA_UMBRELLA_IMPORT_FILES = (
 )
 _SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
 UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
-# Pre-existing files importing bare `Mathlib.Tactic` (#12239). Shrink-only: remove entries as
-# files migrate to specific `Mathlib.Tactic.*` modules, and do not add new entries. On default
-# full-repo scans, `check_mathlib_tactic_allowlist_stale` reports entries whose file no longer
-# exists or no longer imports bare `Mathlib.Tactic` so cleanup shrinks the allowlist.
-LEGACY_MATHLIB_TACTIC_IMPORTS = frozenset({
-    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Algorithm.lean",
-    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Basic.lean",
-    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/EdgeNiceTree.lean",
-    "CslibFrontier/Computability/Communication/OneOutLowerBound.lean",
-    "CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/SafeSeparators.lean",
-    "CslibFrontier/Foundations/Data/Polynomial/CoeffMax.lean",
-    "CslibFrontierTests/SequentialSupport.lean",
-})
 # cslib pads some keys with spaces.
 BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
 
@@ -643,12 +627,8 @@ def find_umbrella_mathlib_imports(raw: str) -> list[tuple[int, str]]:
     ]
 
 
-def check_umbrella_mathlib_imports(
-    rel: pathlib.Path,
-    raw: str,
-    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
-) -> list[str]:
-    """Reject bare `Mathlib` imports and non-allowlisted bare `Mathlib.Tactic` imports."""
+def check_umbrella_mathlib_imports(rel: pathlib.Path, raw: str) -> list[str]:
+    """Reject bare `Mathlib` and bare `Mathlib.Tactic` umbrella imports."""
     if "Mathlib" not in raw or "import" not in raw:
         return []
     try:
@@ -656,10 +636,7 @@ def check_umbrella_mathlib_imports(
     except AmbiguousHeader as err:
         return [f"{rel}: cannot parse module header for umbrella import check ({err})"]
     errors: list[str] = []
-    rel_posix = rel.as_posix()
     for line_no, mod in found:
-        if mod == "Mathlib.Tactic" and rel_posix in mathlib_tactic_allowlist:
-            continue
         replacement = "Mathlib.Tactic.*" if mod == "Mathlib.Tactic" else "Mathlib.*"
         errors.append(
             f"{rel}:{line_no}: forbidden umbrella import `{mod}` "
@@ -668,10 +645,7 @@ def check_umbrella_mathlib_imports(
     return errors
 
 
-def check_extra_umbrella_imports(
-    root: pathlib.Path = ROOT,
-    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
-) -> list[str]:
+def check_extra_umbrella_imports(root: pathlib.Path = ROOT) -> list[str]:
     """Scan additional maintained Lean source sets for forbidden umbrella Mathlib imports."""
     errors: list[str] = []
     for rel_file in EXTRA_UMBRELLA_IMPORT_FILES:
@@ -681,7 +655,6 @@ def check_extra_umbrella_imports(
                 check_umbrella_mathlib_imports(
                     pathlib.Path(rel_file),
                     path.read_text(encoding="utf-8"),
-                    mathlib_tactic_allowlist,
                 )
             )
     for rel_dir in EXTRA_UMBRELLA_IMPORT_DIRS:
@@ -704,38 +677,8 @@ def check_extra_umbrella_imports(
                     check_umbrella_mathlib_imports(
                         path.relative_to(root),
                         path.read_text(encoding="utf-8"),
-                        mathlib_tactic_allowlist,
                     )
                 )
-    return errors
-
-
-def check_mathlib_tactic_allowlist_stale(
-    allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
-    root: pathlib.Path = ROOT,
-) -> list[str]:
-    """Report `LEGACY_MATHLIB_TACTIC_IMPORTS` entries whose file no longer exists or no longer
-    imports bare `Mathlib.Tactic`, so the allowlist only shrinks as files are cleaned up."""
-    errors: list[str] = []
-    for rel in sorted(allowlist):
-        path = root / rel
-        if not path.is_file():
-            errors.append(
-                f"scripts/check_hygiene.py (LEGACY_MATHLIB_TACTIC_IMPORTS): `{rel}` does not "
-                "exist; remove its entry"
-            )
-            continue
-        raw = path.read_text(encoding="utf-8")
-        try:
-            imports = find_umbrella_mathlib_imports(raw)
-        except AmbiguousHeader:
-            # Ambiguous headers are reported directly when checking the file itself.
-            continue
-        if not any(mod == "Mathlib.Tactic" for _, mod in imports):
-            errors.append(
-                f"scripts/check_hygiene.py (LEGACY_MATHLIB_TACTIC_IMPORTS): `{rel}` no longer "
-                "imports bare `Mathlib.Tactic`; remove its entry"
-            )
     return errors
 
 
@@ -747,7 +690,6 @@ def check_file(
     bib_keys: frozenset[str] | None = None,
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
-    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
 ) -> list[str]:
     rel = path.relative_to(root) if path.is_relative_to(root) else path
     raw = path.read_text(encoding="utf-8")
@@ -768,7 +710,7 @@ def check_file(
     if bib_keys is not None and docstrings:
         errors.extend(check_docstring_citations(raw, rel, bib_keys, docstrings=docstrings))
 
-    errors.extend(check_umbrella_mathlib_imports(rel, raw, mathlib_tactic_allowlist))
+    errors.extend(check_umbrella_mathlib_imports(rel, raw))
 
     if "sorry" in syntax or "native_decide" in syntax:
         for m in FORBIDDEN_TOKEN_RE.finditer(syntax):
@@ -948,7 +890,6 @@ def _init_worker(
     bib_keys: frozenset[str] | None,
     heartbeat_caps: dict[str, int] | None,
     rec_depth_caps: dict[str, int] | None,
-    mathlib_tactic_allowlist: frozenset[str],
 ) -> None:
     _WORKER_STATE["root"] = root
     _WORKER_STATE["check_simp"] = check_simp
@@ -956,7 +897,6 @@ def _init_worker(
     _WORKER_STATE["bib_keys"] = bib_keys
     _WORKER_STATE["heartbeat_caps"] = heartbeat_caps
     _WORKER_STATE["rec_depth_caps"] = rec_depth_caps
-    _WORKER_STATE["mathlib_tactic_allowlist"] = mathlib_tactic_allowlist
 
 
 def _check_file_worker(path: pathlib.Path) -> list[str]:
@@ -968,7 +908,6 @@ def _check_file_worker(path: pathlib.Path) -> list[str]:
         bib_keys=_WORKER_STATE["bib_keys"],  # type: ignore[arg-type]
         heartbeat_caps=_WORKER_STATE["heartbeat_caps"],  # type: ignore[arg-type]
         rec_depth_caps=_WORKER_STATE["rec_depth_caps"],  # type: ignore[arg-type]
-        mathlib_tactic_allowlist=_WORKER_STATE["mathlib_tactic_allowlist"],  # type: ignore[arg-type]
     )
 
 
@@ -985,7 +924,6 @@ def check_paths(
     heartbeat_caps: dict[str, int] | None = None,
     jobs: int | None = None,
     rec_depth_caps: dict[str, int] | None = None,
-    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
 ) -> list[str]:
     errors: list[str] = []
     files: list[pathlib.Path] = []
@@ -1018,7 +956,6 @@ def check_paths(
                     bib_keys,
                     heartbeat_caps,
                     rec_depth_caps,
-                    mathlib_tactic_allowlist,
                 ),
             ) as pool:
                 for file_errors in pool.map(_check_file_worker, files, chunksize=64):
@@ -1030,8 +967,7 @@ def check_paths(
     for f in files:
         errors.extend(check_file(f, root=root, check_simp=check_simp, max_lines=max_lines,
                                  bib_keys=bib_keys, heartbeat_caps=heartbeat_caps,
-                                 rec_depth_caps=rec_depth_caps,
-                                 mathlib_tactic_allowlist=mathlib_tactic_allowlist))
+                                 rec_depth_caps=rec_depth_caps))
     return errors
 
 
@@ -1065,7 +1001,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(
     argv: list[str] | None = None,
     root: pathlib.Path = ROOT,
-    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
 ) -> int:
     args = parse_args(argv)
 
@@ -1087,17 +1022,12 @@ def main(
         bib_keys=bibliography_keys(bibliography),
         heartbeat_caps=heartbeat_caps,
         rec_depth_caps=rec_depth_caps,
-        mathlib_tactic_allowlist=mathlib_tactic_allowlist,
         jobs=args.jobs,
     ) if targets else []
     if not args.paths and not args.check_metadata:
-        errors += check_extra_umbrella_imports(
-            root=root,
-            mathlib_tactic_allowlist=mathlib_tactic_allowlist,
-        )
+        errors += check_extra_umbrella_imports(root=root)
         errors += check_heartbeat_allowlist_stale(heartbeat_caps, root=root)
         errors += check_rec_depth_allowlist_stale(rec_depth_caps, root=root)
-        errors += check_mathlib_tactic_allowlist_stale(mathlib_tactic_allowlist, root=root)
     if not args.paths or args.check_metadata:
         errors += check_bibliography(bibliography)
         errors += check_agents_size(root / "AGENTS.md")

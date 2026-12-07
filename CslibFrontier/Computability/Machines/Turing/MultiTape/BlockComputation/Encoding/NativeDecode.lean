@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import Mathlib.Data.List.Induction
 import CslibFrontier.Tactic.EncLen
@@ -214,7 +213,8 @@ theorem mem_cells_le (word : List Bool) : ∀ n ∈ cells word, n ≤ 2 := by
 including unused bit words and labels whose outer tag is FAIL. -/
 theorem length_payload_cells_of_length (e : Q ≃ Fin s) (b : ℕ) (word : List Bool)
     (hlen : word.length = width k s b) (h : Fin k) :
-    ((payload e b word).2.2.2 h).length = 3 * b := by
+    let (_, _, _, tapeCells) := payload e b word
+    (tapeCells h).length = 3 * b := by
   change (cells ((word.drop (trackOffset k s b + 2 + h.val * (6 * b))).take (6 * b))).length = _
   rw [length_cells]
   have hoff : trackOffset k s b + 2 + h.val * (6 * b) + 6 * b ≤ word.length := by
@@ -228,7 +228,9 @@ theorem length_payload_cells_of_length (e : Q ≃ Fin s) (b : ℕ) (word : List 
 
 /-- The explicit fixed-width Boolean representation supplies canonical-sized replay windows. -/
 theorem length_payload_cells (e : Q ≃ Fin s) (b : ℕ) (bits : BitString (width k s b))
-    (h : Fin k) : ((payload e b (List.ofFn bits)).2.2.2 h).length = 3 * b :=
+    (h : Fin k) :
+    let (_, _, _, tapeCells) := payload e b (List.ofFn bits)
+    (tapeCells h).length = 3 * b :=
   length_payload_cells_of_length e b (List.ofFn bits) (List.length_ofFn) h
 
 variable [Finite Q]
