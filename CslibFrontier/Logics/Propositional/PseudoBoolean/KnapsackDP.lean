@@ -1984,8 +1984,8 @@ private theorem transOut_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Nod
     exact ⟨h1, h2, h3, h4, s₂ _ _ h5⟩
   · exact (lookup_cons _ _ _ _).trans (ite_eq_left rfl)
 
-private theorem trans_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Node} (L : List Node)
-    (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run X e db)
+private theorem trans_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Node}
+    (L : List Node) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run X e db)
     (hL : ∀ u ∈ L, I.NodeOk i db e.var u) (hL' : ∀ t ∈ L', I.NodeOk (i + 1) db e.var t)
     (hs : ∀ u ∈ L, ∀ b ∈ vals (I.dom i), I.keep m i u.st b = true →
       Cover m L' (I.succSt i u.st b)) :
@@ -2141,18 +2141,21 @@ private theorem cover_of_map {m : Mode} {L' : List Node} {S : List St} (hS : L'.
   obtain ⟨u, hu, rfl⟩ := List.mem_map.1 ht
   exact ⟨u, hu, hp⟩
 
+/-- **The forward pass runs**: from layer `i`, the layers `i + 1, …, n` with their transitions and
+at-least-one constraints. -/
 private theorem fwd_spec (m : Mode) (hX : I.CtxOk X) :
-    ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (alo : ℕ) (recs : List LayerRec)
-      (db : List (ℕ × PBConstr)), i + k = I.n → I.Run X e db →
-      I.LayOk m i db e.var ⟨i, L, [], alo⟩ → I.Chain m db e.var i L recs →
-      recs.map (·.i) = (List.range i).reverse →
-      ∃ db', I.Run X (I.fwd m k i e L alo recs).1 db' ∧ Sub db db' ∧
-        ∃ rn rs, (I.fwd m k i e L alo recs).2 = rn :: rs ∧
-          I.LayOk m I.n db' (I.fwd m k i e L alo recs).1.var rn ∧
-          I.Chain m db' (I.fwd m k i e L alo recs).1.var I.n rn.nodes rs ∧
-          rs.map (·.i) = (List.range I.n).reverse
+    ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (alo : ℕ)
+    (recs : List LayerRec) (db : List (ℕ × PBConstr)), i + k = I.n → I.Run X e db →
+    I.LayOk m i db e.var ⟨i, L, [], alo⟩ → I.Chain m db e.var i L recs →
+    recs.map (·.i) = (List.range i).reverse →
+    ∃ db', I.Run X (I.fwd m k i e L alo recs).1 db' ∧ Sub db db' ∧
+      ∃ rn rs, (I.fwd m k i e L alo recs).2 = rn :: rs ∧
+        I.LayOk m I.n db' (I.fwd m k i e L alo recs).1.var rn ∧
+        I.Chain m db' (I.fwd m k i e L alo recs).1.var I.n rn.nodes rs ∧
+        rs.map (·.i) = (List.range I.n).reverse
   | 0, i, e, L, alo, recs, db, hk, h, hL, hc, hidx => by
-    simp only [Nat.add_zero] at hk; subst hk
+    simp only [Nat.add_zero] at hk
+    subst hk
     exact ⟨db, h, Sub.refl _, _, recs, rfl, hL, hc, hidx⟩
   | k + 1, i, e, L, alo, recs, db, hk, h, hL, hc, hidx => by
     have hi : i < I.n := by omega

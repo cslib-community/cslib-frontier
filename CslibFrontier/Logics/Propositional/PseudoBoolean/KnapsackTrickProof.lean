@@ -1093,8 +1093,8 @@ theorem transOut_spec {i : ℕ} (hi : i < I.n) {L' : List Node} {e : ProofLog}
     exact ⟨h1, h2, h3, s₂ _ _ h4⟩
   · exact (lookup_cons _ _ _ _).trans (ite_eq_left rfl)
 
-theorem trans_spec {i : ℕ} (hi : i < I.n) {L' : List Node} (L : List Node)
-    (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run e db)
+theorem trans_spec {i : ℕ} (hi : i < I.n) {L' : List Node}
+    (L : List Node) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run e db)
     (hL : ∀ u ∈ L, I.NodeOk i db e.var u) (hL' : ∀ t ∈ L', I.NodeOk (i + 1) db e.var t)
     (hs : ∀ u ∈ L, ∀ k ∈ livePos (I.dom i), ∃ t ∈ L', t.st = I.succ i u.st k) :
     ∃ db', I.Run (I.trans i L' e L).1 db' ∧ Sub db db' ∧
@@ -1208,18 +1208,20 @@ theorem Chain.mono {db db' : List (ℕ × PBConstr)} {V V' : ℕ} (hs : Sub db d
   | _, _, _ :: _, ⟨h1, h2, h3, h4, h5⟩ =>
     ⟨h1, h2.mono I hs hV, h3, fun o ho => (h4 o ho).mono I hs hV, Chain.mono hs hV h5⟩
 
-private theorem fwd_spec :
-    ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (a : ℕ) (recs : List Layer)
-      (db : List (ℕ × PBConstr)), i + k = I.n → I.Run e db →
-      I.LayOk i db e.var ⟨i, L, [], a⟩ → I.Chain db e.var i L recs →
-      recs.map (·.i) = (List.range i).reverse →
-      ∃ db', I.Run (I.fwd k i e L a recs).1 db' ∧ Sub db db' ∧
-        ∃ rn rs, (I.fwd k i e L a recs).2 = rn :: rs ∧
-          I.LayOk I.n db' (I.fwd k i e L a recs).1.var rn ∧
-          I.Chain db' (I.fwd k i e L a recs).1.var I.n rn.nodes rs ∧
-          rs.map (·.i) = (List.range I.n).reverse
+/-- **The forward pass runs**: from layer `i`, the layers `i + 1, …, n` with their transitions and
+at-least-one constraints. -/
+theorem fwd_spec : ∀ (k i : ℕ) (e : ProofLog) (L : List Node) (a : ℕ)
+    (recs : List Layer) (db : List (ℕ × PBConstr)), i + k = I.n → I.Run e db →
+    I.LayOk i db e.var ⟨i, L, [], a⟩ → I.Chain db e.var i L recs →
+    recs.map (·.i) = (List.range i).reverse →
+    ∃ db', I.Run (I.fwd k i e L a recs).1 db' ∧ Sub db db' ∧
+      ∃ rn rs, (I.fwd k i e L a recs).2 = rn :: rs ∧
+        I.LayOk I.n db' (I.fwd k i e L a recs).1.var rn ∧
+        I.Chain db' (I.fwd k i e L a recs).1.var I.n rn.nodes rs ∧
+        rs.map (·.i) = (List.range I.n).reverse
   | 0, i, e, L, a, recs, db, hk, h, hL, hc, hidx => by
-    simp only [Nat.add_zero] at hk; subst hk
+    simp only [Nat.add_zero] at hk
+    subst hk
     exact ⟨db, h, Sub.refl _, _, recs, rfl, hL, hc, hidx⟩
   | k + 1, i, e, L, a, recs, db, hk, h, hL, hc, hidx => by
     have hi : i < I.n := by omega
@@ -1230,18 +1232,19 @@ private theorem fwd_spec :
     set r₁ := I.mkLayer (i + 1) e (I.nextL i (L.map (·.st))) with hr₁
     have hlay₁ : r₁.2.map (·.st) = I.lay (i + 1) := by rw [hmap₁, hLl]; rfl
     obtain ⟨db₂, h₂, s₂, hmap₂, hok₂, hv₂⟩ := I.trans_spec hi L r₁.1 db₁ h₁
-      (fun u hu => (hL.nodes u hu).mono I s₁ hv₁) hok₁
-      (fun u hu m hm => by
-        have hmem : I.succ i u.st m ∈ r₁.2.map (·.st) :=
-          hmap₁.symm ▸ I.mem_nextL.2 ⟨u.st, List.mem_map_of_mem hu, m, hm, rfl⟩
-        obtain ⟨t, ht, hts⟩ := List.mem_map.1 hmem
+      (fun u hu => (hL.nodes u hu).mono I s₁ hv₁)
+      hok₁ (fun u hu k hk => by
+        have : I.succ i u.st k ∈ r₁.2.map (·.st) := by
+          rw [hmap₁]; exact I.mem_nextL.2 ⟨u.st, List.mem_map_of_mem hu, k, hk, rfl⟩
+        obtain ⟨t, ht, hts⟩ := List.mem_map.1 this
         exact ⟨t, ht, hts⟩)
     set r₂ := I.trans i r₁.2 r₁.1 L with hr₂
     have hrup := I.rup_alo hi hmap₂ hok₂ (s₂ _ _ (s₁ _ _ hL.alo))
     obtain ⟨h₃, s₃⟩ := Run.rup I h₂ hrup (fun _ hv => vars_clause_append
       (fun _ hl => by have := I.vars_antecedent hl; have := h₂.2.2.2.1; omega)
       (fun _ hl => by
-        obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hl; rw [hv₂]; exact I.nodeSteps_vars (hok₁ t ht)) hv)
+        obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hl
+        rw [hv₂]; exact I.nodeSteps_vars (hok₁ t ht)) hv)
     have hV : r₁.1.var ≤ (r₂.1.push [.step (.rup (I.aloClause r₁.2)
         (.neg :: r₂.2.map (fun o => .id o.succ) ++ [.id a]))] 1 0).var := by
       simp [ProofLog.push, hv₂]
@@ -1409,17 +1412,6 @@ theorem sSteps_spec (s : Bool) {k : ℕ} {e : ProofLog} {db : List (ℕ × PBCon
     · exact this.1
     · exact this.2
   -- The addition, and its meaning at an assignment picking `k`.
-  have hadd : ∀ {d k₂ : ℕ} {c₂ : PBConstr}, d < 4 → lookup db k₂ = some c₂ →
-      (∀ σ, σ (t.z d) = true → PicksD σ (I.sDom s) (I.sBase s) k →
-        ¬ ((impl [(t.z d, true)] (I.cD I.n t.st d)).normalize.add c₂).Holds σ) →
-      ∃ c d', polEval db [.id (t.fwd d), .id k₂, .add] [] = some [c] ∧ d' < 4 ∧
-        (∀ v ∈ c.vars, v < e.var) ∧ (c.terms.map termVar).Nodup ∧
-        ∀ σ, σ (t.z d') = true → PicksD σ (I.sDom s) (I.sBase s) k → ¬ c.Holds σ :=
-    fun hd hl hsem =>
-      let hf := ht.fw _ hd
-      ⟨_, _, polEval_add hf hl, hd,
-        fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl v),
-        nodup_termVar_normalize _, hsem⟩
   have key : ∃ c d, polEval db (if sCoord s t.st < dval (I.sDom s) k then
         [PolOp.id (t.fwd (sUp s + 1)), .id (if s then 3 else 1), .add]
       else [PolOp.id (t.fwd (sUp s)), .id (if s then 4 else 2), .add]) [] = some [c] ∧
@@ -1427,16 +1419,24 @@ theorem sSteps_spec (s : Bool) {k : ℕ} {e : ProofLog} {db : List (ℕ × PBCon
       ∀ σ, σ (t.z d) = true → PicksD σ (I.sDom s) (I.sBase s) k → ¬ c.Holds σ := by
     by_cases hlt : sCoord s t.st < dval (I.sDom s) k
     · simp only [hlt, ↓reduceIte]
-      exact hadd (by cases s <;> simp [sUp]) hl₁ fun σ hz hp hA => by
-        rw [cD_down] at hA
-        have := I.link_down s (z := t.z (sUp s + 1)) (by have := ht.nv; simp only [Node.z]; omega)
-          hb hA hz
-        rw [sPart_true hp] at this; omega
+      have hf := ht.fw (sUp s + 1) (by cases s <;> simp [sUp])
+      refine ⟨_, sUp s + 1, polEval_add hf hl₁, by cases s <;> simp [sUp],
+        fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl₁ v),
+        nodup_termVar_normalize _, fun σ hz hp hA => ?_⟩
+      rw [cD_down] at hA
+      have := I.link_down s (z := t.z (sUp s + 1)) (by have := ht.nv; simp only [Node.z]; omega)
+        hb hA hz
+      rw [sPart_true hp] at this
+      omega
     · simp only [hlt, ↓reduceIte]
-      exact hadd (by cases s <;> simp [sUp]) hl₂ fun σ hz hp hA => by
-        rw [cD_up] at hA
-        have := I.link_up s (z := t.z (sUp s)) (by have := ht.nv; simp only [Node.z]; omega) hA hz
-        rw [sPart_true hp] at this; omega
+      have hf := ht.fw (sUp s) (by cases s <;> simp [sUp])
+      refine ⟨_, sUp s, polEval_add hf hl₂, by cases s <;> simp [sUp],
+        fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl₂ v),
+        nodup_termVar_normalize _, fun σ hz hp hA => ?_⟩
+      rw [cD_up] at hA
+      have := I.link_up s (z := t.z (sUp s)) (by have := ht.nv; simp only [Node.z]; omega) hA hz
+      rw [sPart_true hp] at this
+      omega
   obtain ⟨c, d, hp, hd, hvc, hnd, hsem⟩ := key
   obtain ⟨h₁, s₁⟩ := Run.pol I h hp hvc
   have hr : rup ((e.next, c) :: db) (I.sClause s t k)

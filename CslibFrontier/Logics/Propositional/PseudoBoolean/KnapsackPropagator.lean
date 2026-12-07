@@ -317,26 +317,23 @@ private theorem deadFinal_spec (ts : List Node) (e : ProofLog) (db : List (ℕ �
     (fun s ht => ht.mono I s le_rfl) (fun s hy => s _ _ hy)
     (fun {e' db' t} hr ht hf => by
       have hf' : ¬ (t.st.1 ≤ I.C ∧ t.st.2 + I.P ≤ tot I.p I.n) := by simp [finalOk] at hf; omega
-      have hadd : ∀ {k₁ k₂ : ℕ} {c₁ c₂ : PBConstr}, lookup db' k₁ = some c₁ →
-          lookup db' k₂ = some c₂ →
-          (∀ σ, σ t.W = true → σ t.P = true → ¬ (c₁.add c₂).Holds σ) →
-          ∃ c, polEval db' [.id k₁, .id k₂, .add] [] = some [c] ∧ (∀ v ∈ c.vars, v < e'.var) ∧
-            (c.terms.map termVar).Nodup ∧ ∀ σ, σ t.W = true → σ t.P = true → ¬ c.Holds σ :=
-        fun h₁ h₂ hsem => ⟨_, polEval_add h₁ h₂,
-          fun v hv => (vars_add hv).elim (I.vars_of_lookup hr h₁ v) (I.vars_of_lookup hr h₂ v),
-          nodup_termVar_normalize _, hsem⟩
       have key : ∃ c, polEval db' (if t.st.1 ≤ I.C then [PolOp.id t.pf, .id 2, .add]
             else [.id t.wf, .id 1, .add]) [] = some [c] ∧ (∀ v ∈ c.vars, v < e'.var) ∧
           (c.terms.map termVar).Nodup ∧ ∀ σ, σ t.W = true → σ t.P = true → ¬ c.Holds σ := by
         split_ifs with hC
-        · exact hadd ht.pf hr.2.2.2.2.2 fun σ _ hP hA => hf' ⟨hC, by
-            simpa [profC] using final_dim (a := I.p) (pol := false) (m := I.n) (d := t.st.2)
-              (z := t.P) ht.nP (G := I.profC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _)
-              hA hP⟩
-        · exact hadd ht.wf hr.2.2.2.2.1 fun σ hW _ hA => by
-            have := final_dim (a := I.w) (pol := true) (m := I.n) (d := t.st.1) (z := t.W)
-              ht.nW (G := I.capC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hW
-            simp only [capC] at this; omega
+        · refine ⟨_, polEval_add ht.pf hr.2.2.2.2.2, fun v hv => (vars_add hv).elim
+            (I.vars_of_lookup hr ht.pf v) (I.vars_of_lookup hr hr.2.2.2.2.2 v),
+            nodup_termVar_normalize _, fun σ _ hP hA => ?_⟩
+          have := final_dim (a := I.p) (pol := false) (m := I.n) (d := t.st.2) (z := t.P)
+            ht.nP (G := I.profC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hP
+          exact hf' ⟨hC, by simpa [profC] using this⟩
+        · refine ⟨_, polEval_add ht.wf hr.2.2.2.2.1, fun v hv => (vars_add hv).elim
+            (I.vars_of_lookup hr ht.wf v) (I.vars_of_lookup hr hr.2.2.2.2.1 v),
+            nodup_termVar_normalize _, fun σ hW _ hA => ?_⟩
+          have := final_dim (a := I.w) (pol := true) (m := I.n) (d := t.st.1) (z := t.W)
+            ht.nW (G := I.capC) (nodup_range _ _ _) (fun σ => lhs_range σ _ _ _) hA hW
+          simp only [capC] at this
+          omega
       obtain ⟨c, hp, hvc, hnd, hsem⟩ := key
       obtain ⟨h₁, s₁⟩ := Run.pol I hr hp hvc
       have hr' : rup ((e'.next, c) :: db') (I.deadClause t.S)
