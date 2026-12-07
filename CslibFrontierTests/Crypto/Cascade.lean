@@ -22,7 +22,8 @@ import Mathlib.Data.Set.Finite.List
 
 Use one-bit message blocks and a two-bit key to exercise the separate widths and the extension
 identity. The hybrid examples exercise mixed-length queries and prefix reuse. The NMAC example
-checks padding the cascade's one-bit digest on the right before the outer PRF call.
+checks padding the cascade's one-bit digest on the right before the outer PRF call. A
+zero-width client checks that no positive-width alphabet room is required.
 -/
 
 set_option linter.privateModule false
@@ -447,3 +448,13 @@ example :
     PRF.hashThenPRF (PRF.nmacDigest (· + 1) nmacToyPRF 1) nmacToyPRF
       ([true], [false]) [false, true] = [true] := by
   decide
+
+/-- The zero-width bound accepts a positive cap and budget and certifies the inner wrapper. -/
+example : ∃ inner : OracleDistinguisher, IsOraclePPT encBool inner ∧
+    (inner 0 []).IsQueryBounded 2 := by
+  obtain ⟨_, _, inner, hPPT, hQ, _⟩ := PRF.advantage_nmac_le
+    (width := fun _ => 0) (ℓ := fun _ => 2) (F := fun key _ => key)
+    (.const 0) (.const 2) (fun _ _ _ => rfl) (ComputableInPolyTime.fst encBits encBits)
+    (A := fun _ _ => pure true) (ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn 0 2
+    (.pure _ _) (by decide) (fun h => (Nat.not_lt_zero _ h).elim)
+  exact ⟨inner, hPPT, hQ⟩

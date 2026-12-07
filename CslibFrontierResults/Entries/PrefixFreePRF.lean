@@ -69,7 +69,8 @@ register_result "cascade-multi-query-universality" where
     polynomial-time computable in unary in the asymptotic theorem. The reduction appends \
     one fresh block and derives the needed prefix-free PRF on the extended domain. This is \
     the direct multi-query route through Theorem 7.4, with negligible reciprocal of the \
-    block alphabet size, or room for a fresh block at the specified parameter. The \
+    block alphabet size, or enough room for a fresh block at the specified positive width. \
+    At width zero the batch cannot contain distinct valid messages. The \
     single-pair result also follows in this regime. The single-pair entry covers the route \
     through Theorem 7.3 for small alphabets. The uniform reduction gives asymptotic security. \
     The pointwise witness of (7.11) may vary with the parameter. Its advantage is for the \
@@ -166,4 +167,6 @@ register_result "nested-mac-word-prf" where
     appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
     function on the same bounded whole-block domain, including the empty message. Both \
     return empty replies for malformed words. The concrete inequality retains the exact pair \
-    count and applies at positive block width when the batch uses fewer blocks than the alphabet."
+    count and requires room for a fresh block at positive width. At width zero only the empty \
+    word is valid, so there is no collision between distinct valid messages. \
+    The certified inner wrapper may vary with n."
