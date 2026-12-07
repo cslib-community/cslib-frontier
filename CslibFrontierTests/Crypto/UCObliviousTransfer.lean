@@ -183,18 +183,18 @@ example (crs : PVWCRS) (msgs : OTMessages Bool) (κ : ℕ) :
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
   dsimp only
   refine ⟨?_, ?_, fun p hp => ?_⟩
-  · simp only [pvwFixedCRSMachineSampled, pvwFixedMachineWith, pvwStepWith, StateT.run,
-      sanitizePVWState, Option.map_none, h0, h1, hgood1, hbad1, Bool.true_and, Bool.false_eq_true,
-      ↓reduceIte, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-  · simp only [pvwFixedCRSMachineSampled, pvwFixedMachineWith, pvwStepWith, StateT.run,
-      sanitizePVWState, Option.map_none, h0, h1, hbad2, hgood2, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-  · simp only [pvwFixedCRSMachineSampled, pvwFixedMachineWith, pvwStepWith, StateT.run,
-      sanitizePVWState, Option.map_none, h0, h1, hgood1, hgood2, Bool.and_self, ↓reduceIte,
+  · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
+      Option.map_none, h0, h1, hgood1, hbad1, Bool.true_and, Bool.false_eq_true, ↓reduceIte,
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
+      Option.map_none, h0, h1, hbad2, hgood2, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  · simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, sanitizePVWState,
+      Option.map_none, h0, h1, hgood1, hgood2, Bool.and_self, ↓reduceIte,
       Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map] at hp
-    obtain ⟨_, _, hp'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hp'
+      PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hp
+    rcases hp with ⟨_, _, _, _, _, _, _, _, rfl⟩
     rfl
 
 -- Boundary check (`C = ∅`): an overlength stored `senderCT` (exceeding `sg.elemLenBound d23`)
@@ -216,9 +216,8 @@ example (crs : PVWCRS) (κ : ℕ) :
   have hbig : clampWord (sg.elemLenBound d23)
       (List.replicate (sg.elemLenBound d23 + 1) true) = [] := by
     simp only [clampWord, hnotle, ↓reduceIte]
-  simp only [pvwFixedCRSMachineSampled, pvwFixedMachineWith, pvwStepWith, StateT.run,
-    Finset.notMem_empty, ↓reduceIte, sanitizePVWState, pvwClampSendMsg, pvwClampCiphertext,
-    Option.map_some, Option.map_none, hbig, hnil, Machine.closeEval_sample, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.pure_map]
+  simp only [pvwFixedCRSMachineSampled, pvwStep, StateT.run, Finset.notMem_empty, ↓reduceIte,
+    sanitizePVWState, pvwClampSendMsg, pvwClampCiphertext, Option.map_some, Option.map_none, hbig,
+    hnil, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
 
 end CslibFrontierTests.Crypto.UCObliviousTransfer
