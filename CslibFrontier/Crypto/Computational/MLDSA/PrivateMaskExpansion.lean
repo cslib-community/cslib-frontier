@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveKeySeed
--- Reads private `Test`, `hit`, `changed`, `gap`, and `gap_bind_le`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -49,46 +52,50 @@ private theorem maskWord_injective {n : ℕ} (t : Fin n ↪ FixedBytes 64) :
   exact Prod.ext (t.injective (List.ofFn_inj.mp he.1)) (List.ofFn_inj.mp he.2)
 
 private def maskCells {a b n : ℕ} (ha : 528 ≤ a) (t : Fin n ↪ FixedBytes 64) :
-    MaskInput n × Fin b ↪ RawWord a × Fin b where
-  toFun p := (word (maskWord t p.1) ((maskWord_length ..).le.trans ha), p.2)
+    MaskInput n × Fin b ↪ Xofs.RawWord a × Fin b where
+  toFun p := (Xofs.rawWord (maskWord t p.1) ((maskWord_length ..).le.trans ha), p.2)
   inj' := by
     intro p q h
-    apply Prod.ext (maskWord_injective t (word_inj (hx := (maskWord_length t p.1).le.trans ha)
+    apply Prod.ext (maskWord_injective t (Xofs.rawWord_inj
+      (hx := (maskWord_length t p.1).le.trans ha)
       (hy := (maskWord_length t q.1).le.trans ha) (congrArg Prod.fst h)))
-    exact congrArg (fun v : RawWord a × Fin b => v.2) h
+    exact congrArg (fun v : Xofs.RawWord a × Fin b => v.2) h
 
 private noncomputable def maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte) :
-    Xofs := streams base T₁ (Function.extend (maskCells ha t) rows T₂)
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b)
+    (rows : MaskInput n × Fin b → Byte) : Xofs :=
+  base.withPrefixTables T₁ (Function.extend (maskCells ha t) rows T₂)
 
 -- At every private seed, the actual SHAKE stream supplies the reserved bytes at every nonce.
 private theorem maskStreams_byteAt {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
     (slot : MaskInput n) (j : Fin b) :
     byteAt (maskStreams base ha t T₁ T₂ rows).h256 (maskWord t slot) j = rows (slot, j) := by
   let e := maskCells (b := b) ha t
   have len : (maskWord t slot).length ≤ a := (maskWord_length t slot).le.trans ha
-  change byteAt (install base.h256 (Function.extend e rows T₂)) (maskWord t slot) j = _
-  rw [byteAt_install, dite_eq_left ⟨len, j.isLt⟩]
+  change byteAt (Xofs.installPrefixTable base.h256 (Function.extend e rows T₂))
+    (maskWord t slot) j = _
+  rw [Xofs.byteAt_installPrefixTable, dite_eq_left ⟨len, j.isLt⟩]
   exact e.injective.extend_apply rows T₂ (slot, j)
 
 private theorem maskStreams_off {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
     (x : List Bool) (miss : ∀ p, maskWord t p ≠ x) (k : ℕ) :
-    (maskStreams base ha t T₁ T₂ rows).h256.read x k = (streams base T₁ T₂).h256.read x k := by
+    (maskStreams base ha t T₁ T₂ rows).h256.read x k =
+      (base.withPrefixTables T₁ T₂).h256.read x k := by
   refine read_eq_of_byteAt_eq fun i _ => ?_
-  simp only [maskStreams, streams, byteAt_install]
+  simp only [maskStreams, Xofs.withPrefixTables, Xofs.byteAt_installPrefixTable]
   split
   · rename_i length
     apply Function.extend_apply'
     rintro ⟨p, hp⟩
-    exact miss p.1 (word_inj (hx := (maskWord_length ..).le.trans ha) (hy := length.1)
+    exact miss p.1 (Xofs.rawWord_inj (hx := (maskWord_length ..).le.trans ha) (hy := length.1)
       (congrArg Prod.fst hp))
   · rfl
 
 private theorem maskStreams_off_length {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte) :
-    Unchanged (maskStreams base ha t T₁ T₂ rows) (streams base T₁ T₂) 528 :=
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte) :
+    (maskStreams base ha t T₁ T₂ rows).AgreeOffLength (base.withPrefixTables T₁ T₂) 528 :=
   fun x len => maskStreams_off base ha t T₁ T₂ rows x fun p h => len (h ▸ maskWord_length t p)
 
 -- A fixed raw word can intersect the reserved rows at only one 64-byte seed.
@@ -108,9 +115,10 @@ private theorem prefixSeed_append (r : FixedBytes 64) (y : List Bool) :
     (by simp only [Keccak.length_bytesToBitsLE, FixedBytes.toList, List.length_ofFn])).1)
 
 private theorem maskStreams_off_prefix {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
     (x : List Bool) (miss : prefixSeed x ∉ Set.range t) (k : ℕ) :
-    (maskStreams base ha t T₁ T₂ rows).h256.read x k = (streams base T₁ T₂).h256.read x k := by
+    (maskStreams base ha t T₁ T₂ rows).h256.read x k =
+      (base.withPrefixTables T₁ T₂).h256.read x k := by
   apply maskStreams_off
   rintro ⟨i, nonce⟩ rfl
   have eq : maskWord t (i, nonce) =
@@ -126,12 +134,13 @@ private theorem secretSeed_length (H : Xofs) (s : Level) (seed : FixedBytes 32) 
   simp [secretSeed, Xofs.expandKeySeed, H.h256.length_read]
 
 private theorem keyGen_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
     (s : Level) (seed : FixedBytes 32) (miss : ∀ i, (t i).toList ≠
-      secretSeed (streams base T₁ T₂) s seed) :
-    (maskStreams base ha t T₁ T₂ rows).keyGen s seed = (streams base T₁ T₂).keyGen s seed := by
+      secretSeed (base.withPrefixTables T₁ T₂) s seed) :
+    (maskStreams base ha t T₁ T₂ rows).keyGen s seed =
+      (base.withPrefixTables T₁ T₂).keyGen s seed := by
   have raw := maskStreams_off_length base ha t T₁ T₂ rows
-  apply Xofs.keyGen_congr_of_reads (H := streams base T₁ T₂)
+  apply Xofs.keyGen_congr_of_reads (H := base.withPrefixTables T₁ T₂)
     (G := maskStreams base ha t T₁ T₂ rows) s seed rfl
   · rw [Xofs.expandKeySeed, Xofs.expandKeySeed]
     exact raw _ (by rw [length_keySeedInput]; decide) _
@@ -139,23 +148,25 @@ private theorem keyGen_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     dsimp only [ExtendableOutput.readBytes]
     apply maskStreams_off
     rintro ⟨i, suf⟩ eq
-    have bs : (t i).toList ++ suf.toList = nonceInput (secretSeed (streams base T₁ T₂) s seed)
-        nonce := Keccak.bytesToBitsLE_injective eq
+    have bs : (t i).toList ++ suf.toList =
+        nonceInput (secretSeed (base.withPrefixTables T₁ T₂) s seed) nonce :=
+      Keccak.bytesToBitsLE_injective eq
     exact miss i (List.append_inj bs (by rw [FixedBytes.length_toList, secretSeed_length])).1
   · intro pk len
     apply raw
     rw [Keccak.length_bytesToBitsLE, len]
     cases s <;> decide
 
-private abbrev ExpansionRow (b : ℕ) := FixedBytes 2 → Fin b → Byte
+/-- Nonce-indexed table of `b`-byte raw Algorithm 34 mask-expansion rows. -/
+abbrev ExpansionRow (b : ℕ) := FixedBytes 2 → Fin b → Byte
 
 private def slotRow {n b : ℕ} {s : Level} (hb : maskPolyBytes s ≤ b)
     (rows : MaskInput n × Fin b → Byte) (i : Fin n) : ExpansionRow (maskPolyBytes s) :=
   fun suffix j => rows ((i, suffix), j.castLE hb)
 
 private theorem expandMask_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (s : Level) (hb : maskPolyBytes s ≤ b) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b)
-    (rows : MaskInput n × Fin b → Byte) (i : Fin n) (counter : ℕ) :
+    (s : Level) (hb : maskPolyBytes s ≤ b) (t : Fin n ↪ FixedBytes 64)
+    (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte) (i : Fin n) (counter : ℕ) :
     ringVectorCoeffs ((maskStreams base ha t T₁ T₂ rows).expandMask s (t i).toList counter) =
       ringVectorCoeffs (maskFromRow s (slotRow hb rows i) counter) := by
   let G := maskStreams base ha t T₁ T₂ rows
@@ -176,7 +187,9 @@ private theorem expandMask_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤
   simp only [Xofs.expandMask, maskFromRow, read]
   rfl
 
-private def Xofs.signWithExpansionRow (H : Xofs) (s : Level) (key : List Byte)
+/-- Sign `q` using a caller-supplied Algorithm 34 raw byte row `row` for mask expansion while
+retaining `H` for matrix expansion, message representative, commitment hashes, and challenges. -/
+@[expose] def Xofs.signWithExpansionRow (H : Xofs) (s : Level) (key : List Byte)
     (q : SigningQuery) (row : ExpansionRow (maskPolyBytes s)) : Option (List Byte) := do
   guard (q.context.length ≤ 255)
   let sk ← decodePrivate s key
@@ -193,20 +206,20 @@ private theorem nonce_commitment_ne (s : Level)
 -- Every commitment and sparse challenge read in an attempt has a different length from
 -- the 66-byte nonce input, at each of the three FIPS levels.
 private theorem maskStreams_attempt {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (s : Level) (hb : maskPolyBytes s ≤ b) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b)
-    (rows : MaskInput n × Fin b → Byte) (sk : PrivateKey s) (A : PublicMatrix s)
-    {μ : List Bool} (hμ : μ.length = 512) (i : Fin n) (counter : ℕ) :
+    (s : Level) (hb : maskPolyBytes s ≤ b) (t : Fin n ↪ FixedBytes 64)
+    (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte) (sk : PrivateKey s)
+    (A : PublicMatrix s) {μ : List Bool} (hμ : μ.length = 512) (i : Fin n) (counter : ℕ) :
     (maskStreams base ha t T₁ T₂ rows).attempt s sk A μ (t i).toList counter =
-      (streams base T₁ T₂).attemptWithMask s sk A μ
+      (base.withPrefixTables T₁ T₂).attemptWithMask s sk A μ
         (ringVectorCoeffs (maskFromRow s (slotRow hb rows i) counter)) := by
   let G := maskStreams base ha t T₁ T₂ rows
-  let H := streams base T₁ T₂
+  let H := base.withPrefixTables T₁ T₂
   have raw := maskStreams_off_length base ha t T₁ T₂ rows
   have digest w : G.commitmentDigest s w μ = H.commitmentDigest s w μ :=
     raw _ (nonce_commitment_ne s w hμ) _
   have challenge w : G.sampleInBall s (H.commitmentDigest s w μ) =
       H.sampleInBall s (H.commitmentDigest s w μ) :=
-    challenge_unchanged raw s (by rw [length_commitmentDigest]; cases s <;> decide)
+    Xofs.sampleInBall_of_agreeOffLength raw s (by rw [length_commitmentDigest]; cases s <;> decide)
   dsimp only [G, H] at digest challenge
   simp only [Xofs.attempt, expandMask_maskStreams base ha s hb, Xofs.attemptWithMask, digest,
     challenge]
@@ -221,11 +234,11 @@ private theorem prefixSeed_toList (xs : List Byte) (len : xs.length = 64) :
   rw [← List.append_nil (Keccak.bytesToBitsLE _), prefixSeed_append]
 
 private theorem rep_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
     (tr : List Byte) (len : tr.length = 64)
     (miss : prefixSeed (Keccak.bytesToBitsLE tr) ∉ Set.range t) (m : List Bool) :
     (maskStreams base ha t T₁ T₂ rows).representativeFromTr tr m =
-      (streams base T₁ T₂).representativeFromTr tr m := by
+      (base.withPrefixTables T₁ T₂).representativeFromTr tr m := by
   obtain ⟨r, rfl⟩ := FixedBytes.exists_toList len
   refine congrArg Keccak.bytesToBitsLE (maskStreams_off_prefix _ _ _ _ _ _ _ ?_ _)
   rw [representativeInput, prefixSeed_append]
@@ -233,15 +246,16 @@ private theorem rep_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
 
 
 private theorem sign_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (s : Level) (hb : maskPolyBytes s ≤ b) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b)
-    (rows : MaskInput n × Fin b → Byte) {seed : FixedBytes 32} {keys : KeyPair}
-    (hk : (streams base T₁ T₂).keyGen s seed = some keys)
-    (miss : trSeed (streams base T₁ T₂) (some keys) ∉ Set.range t) (i : Fin n) (q : SigningQuery) :
+    (s : Level) (hb : maskPolyBytes s ≤ b) (t : Fin n ↪ FixedBytes 64)
+    (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte) {seed : FixedBytes 32}
+    {keys : KeyPair} (hk : (base.withPrefixTables T₁ T₂).keyGen s seed = some keys)
+    (miss : trSeed (base.withPrefixTables T₁ T₂) (some keys) ∉ Set.range t) (i : Fin n)
+    (q : SigningQuery) :
     (maskStreams base ha t T₁ T₂ rows).signWithRow s keys.secretKey q (fun _ => t i) =
-      (streams base T₁ T₂).signWithExpansionRow s keys.secretKey q
+      (base.withPrefixTables T₁ T₂).signWithExpansionRow s keys.secretKey q
         (slotRow hb rows i) := by
   let G := maskStreams base ha t T₁ T₂ rows
-  let H := streams base T₁ T₂
+  let H := base.withPrefixTables T₁ T₂
   obtain ⟨rho, sk, matrix, _, dec, _⟩ := privateKey_of_keyGen hk
   let tr := H.h256.readBytes keys.publicKey 64
   let msg := formatMessage q.message q.context
@@ -255,9 +269,8 @@ private theorem sign_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     (Xofs.expandA_congr (K := G) (H := H) rfl s rho.toList).trans matrix
   change G.signWithRow s keys.secretKey q (fun _ => t i) = H.signWithExpansionRow s _ q _
   by_cases ctx : q.context.length ≤ 255
-  · simp only [Xofs.signWithRow, Xofs.runSigning, Xofs.startSigningWithSeed,
-      Xofs.startDecodedSigning, Xofs.signWithExpansionRow, ctx, guard, ↓reduceIte,
-      Option.pure_def, Option.bind_eq_bind, Option.bind_some, dec, mat, matrix,
+  · simp only [Xofs.signWithRow, Xofs.signWithExpansionRow, Xofs.signingRetries, ctx, guard,
+      ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some, dec, mat, matrix,
       ← show msg = formatMessage q.message q.context from rfl, rep]
     apply congrArg (fun f => firstAccepted s.params.ℓ f 814 0)
     funext counter
@@ -266,12 +279,13 @@ private theorem sign_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
   · simp [Xofs.signWithRow, Xofs.signWithExpansionRow, guard, ctx]
 
 private theorem verify_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
-    (s : Level) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
-    {seed : FixedBytes 32} {keys : KeyPair} (hk : (streams base T₁ T₂).keyGen s seed = some keys)
-    (miss : trSeed (streams base T₁ T₂) (some keys) ∉ Set.range t) (f : Forgery) :
+    (s : Level) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b)
+    (rows : MaskInput n × Fin b → Byte) {seed : FixedBytes 32} {keys : KeyPair}
+    (hk : (base.withPrefixTables T₁ T₂).keyGen s seed = some keys)
+    (miss : trSeed (base.withPrefixTables T₁ T₂) (some keys) ∉ Set.range t) (f : Forgery) :
     (maskStreams base ha t T₁ T₂ rows).verify s keys.publicKey f.message f.context f.signature =
-      (streams base T₁ T₂).verify s keys.publicKey f.message f.context f.signature := by
-  let H := streams base T₁ T₂
+      (base.withPrefixTables T₁ T₂).verify s keys.publicKey f.message f.context f.signature := by
+  let H := base.withPrefixTables T₁ T₂
   have raw := maskStreams_off_length base ha t T₁ T₂ rows
   have pk : (maskStreams base ha t T₁ T₂ rows).h256.readBytes keys.publicKey 64 =
       H.h256.readBytes keys.publicKey 64 := by
@@ -279,22 +293,24 @@ private theorem verify_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     obtain ⟨rho, sk, _, enc, _, _⟩ := privateKey_of_keyGen hk
     rw [Keccak.length_bytesToBitsLE, enc, length_encodePublic, FixedBytes.length_toList]
     cases s <;> decide
-  refine verify_eq_of_reads (G := maskStreams base ha t T₁ T₂ rows) (H := H) s keys.publicKey
-    rfl raw (by decide) (nonce_commitment_ne s) ?_ f
+  refine Xofs.verify_congr_of_agreeOffLength (G := maskStreams base ha t T₁ T₂ rows) (H := H) s
+    keys.publicKey rfl raw (by cases s <;> decide) (nonce_commitment_ne s) ?_ f
   intro m
   simp only [Xofs.messageRepresentative, pk]
   exact rep_maskStreams base ha t T₁ T₂ rows _ (H.h256.length_read ..) miss m
 
 private theorem uniform_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     (t : Fin n ↪ FixedBytes 64) {α : Type} (run : Xofs → PMF α) :
-    ((PMF.uniformOfFintype (Table a b)).bind fun T₁ =>
-      (PMF.uniformOfFintype (Table a b)).bind fun T₂ =>
+    ((PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun T₁ =>
+      (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun T₂ =>
       (PMF.uniformOfFintype (MaskInput n × Fin b → Byte)).bind fun rows =>
       run (maskStreams base ha t T₁ T₂ rows)) = (base.uniformPrefixes a b).bind run := by
-  rw [← sample_streams, PMF.bind_bind]
-  refine congrArg (PMF.bind _ ·) (funext fun T₁ => ?_)
-  rw [PMF.bind_map]
-  exact PMF.uniformOfFintype_bind_bind_extend (maskCells ha t) (fun T₂ => run (streams base T₁ T₂))
+  rw [Xofs.uniformPrefixes_eq_independentTables]
+  simp only [pmf_norm]
+  have h (T₁ : Xofs.PrefixTable a b) := PMF.uniformOfFintype_bind_bind_extend (maskCells ha t)
+    (fun T₂ => run (base.withPrefixTables T₁ T₂))
+  simp_rw [maskStreams, h]
+  exact PMF.bind_comm _ _ _
 
 namespace QuantumSigningForger
 
@@ -341,10 +357,10 @@ private def goodForSetup {n : ℕ} (H : Xofs) (s : Level) (seed : FixedBytes 32)
 
 private theorem maskScore_eq {a b n : ℕ} (C : QuantumSigningForger) (s : Level)
     (base : Xofs) (ha : 528 ≤ a) (hb : maskPolyBytes s ≤ b) (hn : C.SigningCallsLe n)
-    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
-    (seed : FixedBytes 32) (good : goodForSetup (streams base T₁ T₂) s seed t) :
+    (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
+    (seed : FixedBytes 32) (good : goodForSetup (base.withPrefixTables T₁ T₂) s seed t) :
     let G := maskStreams base ha t T₁ T₂ rows
-    let H := streams base T₁ T₂
+    let H := base.withPrefixTables T₁ T₂
     scoreTranscript G s SignedMatrixTrial.newDigestWin (G.keyGen s seed)
       (fun keys => C.seedTapeTranscript G s keys (List.ofFn t)) =
       C.expansionScore G H s seed (List.ofFn (slotRow hb rows)) := by
@@ -398,10 +414,10 @@ private theorem prob_maskSeed_mem {n : ℕ} [Nonempty (Fin n ↪ FixedBytes 64)]
 
 private theorem setup_advantage_le {a b n : ℕ} [Nonempty (Fin n ↪ FixedBytes 64)]
     (C : QuantumSigningForger) (s : Level) (base : Xofs) (ha : 528 ≤ a) (hb : maskPolyBytes s ≤ b)
-    (hn : C.SigningCallsLe n) (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte)
+    (hn : C.SigningCallsLe n) (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte)
     (seed : FixedBytes 32) :
     let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
-    let H := streams base T₁ T₂
+    let H := base.withPrefixTables T₁ T₂
     let G := fun t => maskStreams base ha t T₁ T₂ rows
     (Game.advantage (tapes.bind fun t => scoreTranscript (G t) s SignedMatrixTrial.newDigestWin
       ((G t).keyGen s seed) (fun keys => C.seedTapeTranscript (G t) s keys (List.ofFn t)))
@@ -425,36 +441,27 @@ private theorem setup_advantage_le {a b n : ℕ} [Nonempty (Fin n ↪ FixedBytes
 
 private noncomputable def addressSeed (C : QuantumSigningForger) (a : Option (Address C)) :
     FixedBytes 64 :=
-  prefixSeed ((a.bind fun addr => Xofs.unpad
-    (List.ofFn (fun i : Fin (C.addressBits + 1) => addr i.succ))).getD [])
+  prefixSeed ((Xofs.shake256QueryInput a).getD [])
 
 private theorem changed_implies_seed {a b n : ℕ} (C : QuantumSigningForger) (base : Xofs)
-    (ha : 528 ≤ a) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Table a b)
+    (ha : 528 ≤ a) (t : Fin n ↪ FixedBytes 64) (T₁ T₂ : Xofs.PrefixTable a b)
     (rows : MaskInput n × Fin b → Byte) (addr : Option (Address C))
-    (changeAt : addr.any (changed C (maskStreams base ha t T₁ T₂ rows) (streams base T₁ T₂))) :
+    (changeAt : addr.any
+      (changed C (maskStreams base ha t T₁ T₂ rows) (base.withPrefixTables T₁ T₂))) :
     addressSeed C addr ∈ Set.range t := by
-  cases addr with
-  | none => contradiction
-  | some v =>
-    by_contra miss
-    simp only [Option.any_some, changed, decide_eq_true_eq] at changeAt
-    apply changeAt
-    rw [Xofs.queryTable, Xofs.queryTable]
-    cases hx : Xofs.unpad (List.ofFn fun i : Fin (C.addressBits + 1) => v i.succ) with
-    | none => rfl
-    | some x =>
-      cases tag : v 0 with
-      | false => rfl
-      | true =>
-        have h : prefixSeed x ∉ Set.range t := by
-          simpa only [addressSeed, Option.bind_some, hx, Option.getD_some] using miss
-        simp only [↓reduceIte, maskStreams_off_prefix base ha t T₁ T₂ rows x h]
+  change addr.any (fun v => decide (_ ≠ _)) = true at changeAt
+  obtain ⟨x, hx, ne⟩ := Xofs.shake256QueryInput_of_queryTable_ne
+    (H := maskStreams base ha t T₁ T₂ rows) (G := base.withPrefixTables T₁ T₂) rfl changeAt
+  by_contra miss
+  have h : prefixSeed x ∉ Set.range t := by
+    simpa only [addressSeed, hx, Option.getD_some] using miss
+  exact ne (maskStreams_off_prefix base ha t T₁ T₂ rows x h _)
 
 private theorem fixedHit_le {a b n : ℕ} [Nonempty (Fin n ↪ FixedBytes 64)]
-    (C : QuantumSigningForger) (base : Xofs) (ha : 528 ≤ a) (T₁ T₂ : Table a b)
+    (C : QuantumSigningForger) (base : Xofs) (ha : 528 ≤ a) (T₁ T₂ : Xofs.PrefixTable a b)
     (rows : MaskInput n × Fin b → Byte) (addr : Option (Address C)) :
     let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
-    let H := streams base T₁ T₂
+    let H := base.withPrefixTables T₁ T₂
     (tapes.bind fun t => PMF.pure (addr.any
       (changed C (maskStreams base ha t T₁ T₂ rows) H))) true ≤ ENNReal.ofReal (n / 2 ^ 512) := by
   classical
@@ -472,11 +479,11 @@ private theorem fixedHit_le {a b n : ℕ} [Nonempty (Fin n ↪ FixedBytes 64)]
 private theorem expansionScore_gap_le {a b n m : ℕ} [Nonempty (Fin n ↪ FixedBytes 64)]
     (C : QuantumSigningForger) (s : Level) (base : Xofs) (ha : 528 ≤ a) (hb : maskPolyBytes s ≤ b)
     (hm : C.XofCallsLe m)
-    (T₁ T₂ : Table a b) (rows : MaskInput n × Fin b → Byte) (seed : FixedBytes 32) :
-    let H := streams base T₁ T₂
+    (T₁ T₂ : Xofs.PrefixTable a b) (rows : MaskInput n × Fin b → Byte) (seed : FixedBytes 32) :
+    let H := base.withPrefixTables T₁ T₂
     let G := fun t => maskStreams base ha t T₁ T₂ rows
     let tape := List.ofFn (slotRow hb rows)
-    gap ((PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)).bind fun t =>
+    PMF.sqSqrtDiffAt true ((PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)).bind fun t =>
       C.expansionScore (G t) H s seed tape) (C.expansionScore H H s seed tape) ≤
       4 * m * m * (n / 2 ^ 512) := by
   classical
@@ -484,18 +491,22 @@ private theorem expansionScore_gap_le {a b n m : ℕ} [Nonempty (Fin n ↪ Fixed
   let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
   simp only [expansionScore, scoreTranscript, withTrialSetup]
   cases hkey : H.keyGen s seed with
-  | none => simp only [PMF.bind_const, gap, sub_self, zero_pow (by decide : 2 ≠ 0)]; positivity
+  | none =>
+    simp only [PMF.bind_const, PMF.sqSqrtDiffAt, sub_self, zero_pow (by decide : 2 ≠ 0)]
+    positivity
   | some keys =>
     dsimp only
     cases hA : H.expandA s (keys.publicKey.take 32) with
-    | none => simp only [PMF.bind_const, gap, sub_self, zero_pow (by decide : 2 ≠ 0)]; positivity
+    | none =>
+      simp only [PMF.bind_const, PMF.sqSqrtDiffAt, sub_self, zero_pow (by decide : 2 ≠ 0)]
+      positivity
     | some A =>
       let prog := C.program keys.publicKey
       let sign := fun (row : ExpansionRow (maskPolyBytes s)) (q : SigningQuery) =>
         H.signWithExpansionRow s keys.secretKey q row
       let test := fun (f : Forgery) (log : List Forgery)
           (_ : List (ExpansionRow (maskPolyBytes s))) =>
-        (POVM.const (SignedMatrixTrial.newDigestWin ⟨H, A, keys.publicKey, f, log⟩) : Test C)
+        (POVM.const (SignedMatrixTrial.newDigestWin ⟨H, A, keys.publicKey, f, log⟩) : ReadoutTest C)
       have law (T : Xofs) :
           (C.expansionTranscript T H s keys tape).map (fun (f, log) =>
             SignedMatrixTrial.newDigestWin ⟨H, A, keys.publicKey, f, log⟩) =
@@ -505,7 +516,8 @@ private theorem expansionScore_gap_le {a b n m : ℕ} [Nonempty (Fin n ↪ Fixed
         rfl
       let run (T : Xofs) := scored prog T sign test C.initial.1 C.initial.2 tape
       let hits t j := hit prog (G t) H sign C.initial.1 C.initial.2 tape j
-      have comparison := gap_bind_le tapes (fun t => run (G t)) (fun _ => run H) hits m
+      have comparison := PMF.sqSqrtDiffAt_bind_le_mul_sum tapes true (fun t => run (G t))
+        (fun _ => run H) (Finset.range m) true hits
         fun t => scored_gap_le (hm keys.publicKey) (G t) H sign test C.initial.1 C.initial.2 tape
       rw [PMF.bind_const] at comparison
       simp only [law]
@@ -548,8 +560,8 @@ private noncomputable def maskExpansionGame (C : QuantumSigningForger) (s : Leve
   let _ : Nonempty (Fin n ↪ FixedBytes 64) := maskSeedEmbedding hsize
   do
     let t ← PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
-    let T₁ ← PMF.uniformOfFintype (Table a b)
-    let T₂ ← PMF.uniformOfFintype (Table a b)
+    let T₁ ← PMF.uniformOfFintype (Xofs.PrefixTable a b)
+    let T₂ ← PMF.uniformOfFintype (Xofs.PrefixTable a b)
     let rows ← PMF.uniformOfFintype (MaskInput n × Fin b → Byte)
     C.maskTapeScore (maskStreams base ha t T₁ T₂ rows) s (List.ofFn t)
 
@@ -574,7 +586,9 @@ private theorem dist_privateMaskSeedGame_maskExpansionGame (C : QuantumSigningFo
     (PMF.dist_bind_le _ _ run).trans
       (dist_uniform_embedding_to_fun (by simpa only [Fintype.card_fin, card_maskSeed] using hsize))
 
-private noncomputable def freshExpansionTranscript (C : QuantumSigningForger) (s : Level)
+/-- Signed forgery transcript when each signing call draws a fresh uniform Algorithm 34 raw byte
+row privately. -/
+@[expose] noncomputable def freshExpansionTranscript (C : QuantumSigningForger) (s : Level)
     (H : Xofs) (keys : KeyPair) : PMF (Forgery × List Forgery) :=
   C.sampledSigningTranscript H keys.publicKey
     (fun row q => H.signWithExpansionRow s keys.secretKey q row)
@@ -582,7 +596,7 @@ private noncomputable def freshExpansionTranscript (C : QuantumSigningForger) (s
 /-- Fresh-digest forgery when the signer draws the raw Algorithm 34 expansion bytes
 independently for each signing call and two-byte nonce, at the width of the parameter set.
 All retries use the FIPS decoder and commitment hash. The device and verifier use the same XOFs. -/
-noncomputable def freshExpansionGame (C : QuantumSigningForger) (s : Level)
+@[expose] noncomputable def freshExpansionGame (C : QuantumSigningForger) (s : Level)
     (base : Xofs) (a b : ℕ) : Game := do
   let H ← base.uniformPrefixes a b
   let seed ← PMF.uniformOfFintype (FixedBytes 32)
@@ -611,10 +625,11 @@ private theorem uniform_expansionTranscript (C : QuantumSigningForger) (s : Leve
   simpa only [expansionTranscript, freshExpansionTranscript, project] using law
 
 private noncomputable def expansionSetup {α : Type} {a b n : ℕ}
-    (run : Table a b → Table a b → (MaskInput n × Fin b → Byte) → FixedBytes 32 → PMF α) :
+    (run : Xofs.PrefixTable a b → Xofs.PrefixTable a b →
+      (MaskInput n × Fin b → Byte) → FixedBytes 32 → PMF α) :
     PMF α := do
-  let T₁ ← PMF.uniformOfFintype (Table a b)
-  let T₂ ← PMF.uniformOfFintype (Table a b)
+  let T₁ ← PMF.uniformOfFintype (Xofs.PrefixTable a b)
+  let T₂ ← PMF.uniformOfFintype (Xofs.PrefixTable a b)
   let rows ← PMF.uniformOfFintype (MaskInput n × Fin b → Byte)
   let seed ← PMF.uniformOfFintype (FixedBytes 32)
   run T₁ T₂ rows seed
@@ -623,29 +638,25 @@ private theorem freshExpansionGame_eq_setup (C : QuantumSigningForger) (s : Leve
     (base : Xofs) {a b n : ℕ} (hb : maskPolyBytes s ≤ b) (hn : C.SigningCallsLe n) :
     C.freshExpansionGame s base a b =
       expansionSetup (a := a) (b := b) (n := n) fun T₁ T₂ rows seed =>
-        let H := streams base T₁ T₂
+        let H := base.withPrefixTables T₁ T₂
         C.expansionScore H H s seed (List.ofFn (slotRow hb rows)) := by
-  simp only [freshExpansionGame, expansionSetup, ← sample_streams, pmf_norm]
+  simp only [freshExpansionGame, expansionSetup, Xofs.uniformPrefixes_eq_independentTables,
+    Xofs.withPrefixTables, pmf_norm]
   symm
-  pmf_swap with T₁ T₂ seed
+  rw [PMF.bind_comm]
+  pmf_swap with T₂ T₁ seed
   simp only [expansionScore, scoreTranscript, withTrialSetup]
-  let H := streams base T₁ T₂
-  cases hkey : (streams base T₁ T₂).keyGen s seed with
+  let H : Xofs := ⟨Xofs.installPrefixTable base.h128 T₁, Xofs.installPrefixTable base.h256 T₂⟩
+  cases hkey : H.keyGen s seed with
   | none => simp
   | some keys =>
     dsimp only
-    cases hA : (streams base T₁ T₂).expandA s (keys.publicKey.take 32) with
+    cases hA : H.expandA s (keys.publicKey.take 32) with
     | none => simp
     | some A =>
       simpa only [PMF.map_bind] using congrArg
         (PMF.map fun (f, log) => SignedMatrixTrial.newDigestWin ⟨H, A, keys.publicKey, f, log⟩)
         (C.uniform_expansionTranscript s H hb keys hn)
-
-private theorem gap_bind_const {ι : Type} [Finite ι] (p : PMF ι) (f g : ι → PMF Bool) {B : ℝ}
-    (h : ∀ i, gap (f i) (g i) ≤ B) : gap (p.bind f) (p.bind g) ≤ B := by
-  let _ := Fintype.ofFinite ι
-  apply (gap_bind_mean p f g (fun _ => B) h).trans_eq
-  rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
 
 /-- Changing Algorithm 34 from a private seeded SHAKE expansion to independent private rows
 for each call costs a coherent-query amplitude loss, two shared-input collision terms, and
@@ -662,8 +673,8 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
   let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
   let ideal := C.freshExpansionGame s base a b
   let shared := C.maskExpansionGame s base (b := b) ha hsize
-  let middle := expansionSetup (n := n) fun (T₁ T₂ : Table a b) rows seed =>
-    let H := streams base T₁ T₂
+  let middle := expansionSetup (n := n) fun (T₁ T₂ : Xofs.PrefixTable a b) rows seed =>
+    let H := base.withPrefixTables T₁ T₂
     tapes.bind fun t => C.expansionScore (maskStreams base ha t T₁ T₂ rows) H s seed
       (List.ofFn (slotRow hb rows))
   have collide : dist (C.privateMaskSeedGame s base a b) shared ≤ _ :=
@@ -682,12 +693,14 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
       Game.advantage_bind_le _ _ _ fun rows => Game.advantage_bind_le _ _ _ fun seed =>
         setup_advantage_le C s base ha hb hn T₁ T₂ rows seed
   let loss : ℝ := 2 * m * √(n / 2 ^ 512)
-  have sq : gap middle ideal ≤ loss ^ 2 := by
+  have sq : PMF.sqSqrtDiffAt true middle ideal ≤ loss ^ 2 := by
     simp only [middle, ideal, C.freshExpansionGame_eq_setup (a := a) s base hb hn, expansionSetup,
       PMF.monad_bind_eq_bind]
-    refine gap_bind_const _ _ _ fun T₁ => gap_bind_const _ _ _ fun T₂ =>
-      gap_bind_const _ _ _ fun rows => gap_bind_const _ _ _ fun seed =>
-        (expansionScore_gap_le C s base ha hb hm T₁ T₂ rows seed).trans_eq ?_
+    refine PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₁ =>
+      PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₂ =>
+        PMF.sqSqrtDiffAt_bind_le _ true _ _ fun rows =>
+          PMF.sqSqrtDiffAt_bind_le _ true _ _ fun seed =>
+            (expansionScore_gap_le C s base ha hb hm T₁ T₂ rows seed).trans_eq ?_
     let rate : ℝ := n / 2 ^ 512
     have hr : 0 ≤ rate := div_nonneg (Nat.cast_nonneg _) (pow_nonneg zero_le_two _)
     have h2 : (2 : ℝ) ^ 2 = 4 := by norm_num
@@ -697,7 +710,7 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
   have root : √(Game.succProbability middle : ℝ) ≤ √(Game.succProbability ideal : ℝ) + loss := by
     rw [← sub_le_iff_le_add', Game.coe_succProbability, Game.coe_succProbability]
     exact (le_abs_self _).trans ((sq_le_sq₀ (abs_nonneg _) hl).mp
-      (by simpa only [sq_abs, gap] using sq))
+      (by simpa only [sq_abs, PMF.sqSqrtDiffAt] using sq))
   have prob := pow_le_pow_left₀ (Real.sqrt_nonneg _) root 2
   rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at prob
   rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at collide
