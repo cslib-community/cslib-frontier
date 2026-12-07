@@ -3689,6 +3689,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumPinsker
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Proactive.Concrete
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
+public import CslibFrontier.Computability.Communication.LogRankUpperBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Iteration
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.BoundedDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
