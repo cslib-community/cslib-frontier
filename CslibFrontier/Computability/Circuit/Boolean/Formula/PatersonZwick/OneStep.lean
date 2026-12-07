@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.ThetaGap
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.SmallCases
+import CslibFrontier.Foundations.Data.List.SumIndicator
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
@@ -135,10 +136,6 @@ private theorem sum_theta_eq {n : Nat} (V : List (Fin n)) (E : ExtFormula n) :
 private theorem sum_mu8_eq {n : Nat} (V : List (Fin n)) (E : ExtFormula n) :
     (V.map fun i => mu8 i E).sum = 8 * muSum1 V E := by
   simp only [mu8, List.sum_map_mul_left]; rfl
-
-private theorem sum_ite_eq_of_mem {n : Nat} {V : List (Fin n)} (hnd : V.Nodup) {x : Fin n}
-    (hx : x ∈ V) (k : Nat) : (V.map fun i => if i = x then k else 0).sum = k := by
-  simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hx]
 
 private theorem occurs_eq_false_of_two {n : Nat} {F : NnfFormula n} {a b u : Fin n}
     (hocc : ∀ v, occurs v F = true ↔ v = a ∨ v = b) (ha : u ≠ a) (hb : u ≠ b) :
@@ -287,8 +284,8 @@ private theorem bad2Var_threeLeaf_omega {n : Nat} (V : List (Fin n)) (hnd : V.No
       have h1 := binTheta_le_side op badOnLeft i true l r
       dsimp only [theta1, mu8, T] at h0 h1 ⊢; omega
   have hsum := List.sum_le_sum hpt
-  rw [List.sum_map_add, sum_theta_eq, sum_ite_eq_of_mem hnd hxV 16, List.sum_map_add,
-    List.sum_map_add, sum_mu8_eq, sum_mu8_eq, List.sum_map_mul_left] at hsum
+  rw [List.sum_map_add, sum_theta_eq, List.sum_map_ite_eq_of_nodup hnd, ite_eq_left hxV,
+    List.sum_map_add, List.sum_map_add, sum_mu8_eq, sum_mu8_eq, List.sum_map_mul_left] at hsum
   change 8 * muSum1 V (.core _) + 16 * kLe1 V (.core _) + 16 ≤
     8 * muSum1 V (.core l) + 8 * muSum1 V (.core r) + 16 * kLe1 V (.core T) at hsum
   rw [hmuF, hmu_eq, Nat.mul_add (16 * V.length), Nat.mul_add 25]
@@ -385,8 +382,8 @@ private theorem bad2Var_share1_aux {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) 
         · rw [ite_eq_right hix, Nat.add_zero]
           exact theta1_le_mu8_of_not_occurs op i l r hl2 hr2
             (Or.inl ⟨hcl, occurs_eq_false_of_two hoccl hix hiy⟩)
-  · rw [List.sum_map_add, sum_ite_eq_of_mem hnd hxV 32, sum_ite_eq_of_mem hnd hyV 56,
-      sum_ite_eq_of_mem hnd hzV 56]
+  · rw [List.sum_map_add]
+    simp only [List.sum_map_ite_eq_of_nodup hnd, hxV, hyV, hzV, ↓reduceIte]
     omega
 
 private theorem same2_match_pt {n : Nat} (op : Bool) (l r : NnfFormula n) (u w : Fin n)
@@ -394,7 +391,7 @@ private theorem same2_match_pt {n : Nat} (op : Bool) (l r : NnfFormula n) (u w :
     (h1r : ∀ val, isLe1 (cleanRestrict1 u val (.core r)) = 1)
     (hm : ∃ val ll lr, cleanRestrict1 u val (.core l) = .core ll ∧ leafVar? ll = some w ∧
       cleanRestrict1 u val (.core r) = .core lr ∧ leafVar? lr = some w) :
-    theta1 u (.core (if op then l.and r else l.or r)) + 24 ≤
+    theta1 u (.core (if op then l.and r else l.or r)) ≤
       mu8 u (.core l) + mu8 u (.core r) := by
   obtain ⟨val, ll, lr, hll, hvll, hlr, hvlr⟩ := hm
   have h1 : isLeaf ll = true := by rw [isLeaf_iff_leafVar?, hvll]; rfl
@@ -437,10 +434,10 @@ private theorem same2_match_bad2Var {n : Nat} (V : List (Fin n)) (op : Bool)
   rw [Nat.add_zero, Nat.add_zero]
   by_cases hia : i = a
   · subst hia
-    exact Nat.le_of_add_right_le (same2_match_pt op l r i b hle1l_a hle1r_a hma)
+    exact same2_match_pt op l r i b hle1l_a hle1r_a hma
   · by_cases hib : i = b
     · subst hib
-      exact Nat.le_of_add_right_le (same2_match_pt op l r i a hle1l_b hle1r_b hmb)
+      exact same2_match_pt op l r i a hle1l_b hle1r_b hmb
     · exact theta1_le_mu8_of_not_occurs op i l r hl2 hr2
         (Or.inl ⟨hcl, occurs_eq_false_of_two hoccl hia hib⟩)
 
@@ -854,10 +851,8 @@ private theorem sum_two_var_theta {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (
     List.sum_map_add (g := fun i => if i = a then c else 0),
     List.sum_map_add (g := fun i => if i = b then sc b false + sc b true else 0),
     List.sum_map_add (g := fun i => if i = a then sc a false + sc a true else 0),
-    List.map_const', List.sum_replicate, smul_eq_mul,
-    sum_ite_eq_of_mem hnd haV c, sum_ite_eq_of_mem hnd hbV c,
-    sum_ite_eq_of_mem hnd haV (sc a false + sc a true),
-    sum_ite_eq_of_mem hnd hbV (sc b false + sc b true)] at hsum
+    List.map_const', List.sum_replicate, smul_eq_mul] at hsum
+  simp only [List.sum_map_ite_eq_of_nodup hnd, haV, hbV, ↓reduceIte] at hsum
   have hLHS : (V.map fun i => sc i false + sc i true).sum =
       8 * muSum1 V (.core F) + 16 * kLe1 V (.core F) := by
     have hpt' : ∀ i ∈ V, sc i false + sc i true = theta1 i (.core F) := fun i _ => by
@@ -1272,7 +1267,7 @@ theorem pz_one_step_all {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (E : ExtFor
         · rw [ite_eq_right hia, hoth i hi hia]
       have hsum := congrArg List.sum (List.map_congr_left hpt)
       rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul,
-        sum_ite_eq_of_mem hnd haV 14] at hsum
+        List.sum_map_ite_eq_of_nodup hnd, ite_eq_left haV] at hsum
       change muSum1 V (.core F) + 14 = V.length * 14 at hsum
       have hvlen : 1 ≤ V.length := List.length_pos_of_mem haV
       have hdist : 16 * V.length * 7 = V.length * 14 * 8 := by ac_rfl

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.Potential
+import CslibFrontier.Foundations.Data.List.SumIndicator
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
@@ -522,14 +523,13 @@ private theorem one_leaf_step_and_aux {n : Nat} (V : List (Fin n)) (hnd : V.Nodu
         simp only [F, ↓reduceIte, cleanRestrict1_and, hl_eq]
         rw [hmul0] at h0 h1; omega
   have hsum := List.sum_le_sum hpt
-  have hsingle : (V.map fun i => if i = a then 8 * mu sib + 96 else 0).sum = 8 * mu sib + 96 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', haV]
   have hLHS : (V.map fun i =>
         8 * (muExt (cleanRestrict1 i false (.core F)) + muExt (cleanRestrict1 i true (.core F))) +
         16 * (isLe1 (cleanRestrict1 i false (.core F)) + isLe1 (cleanRestrict1 i true (.core F))) +
         (if i = a then 8 * mu sib + 96 else 0)).sum =
       8 * muSum1 V (.core F) + 16 * kLe1 V (.core F) + (8 * mu sib + 96) := by
-    rw [List.sum_map_add, List.sum_map_add, List.sum_map_mul_left, List.sum_map_mul_left, hsingle]
+    rw [List.sum_map_add, List.sum_map_add, List.sum_map_mul_left, List.sum_map_mul_left,
+      List.sum_map_ite_eq_of_nodup hnd, ite_eq_left haV]
     rfl
   have hRHS : (V.map fun i =>
         112 +

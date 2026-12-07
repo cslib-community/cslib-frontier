@@ -226,7 +226,7 @@ theorem rankMod_zmod_mul_two_pow_le_size [Fact p.Prime] {F : BitString n → ZMo
 `AC⁰[p]` circuit, then `2 * 2 ^ r ≤ 5 * p * (n + 1) * S` whenever `1 ≤ r` and
 `((p - 1) * r) ^ d + 2 ≤ 2 * s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTestZMod [Fact p.Prime] {s d r S : ℕ}
-    (hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) {F : BitString n → ZMod p}
+    (_hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) {F : BitString n → ZMod p}
     (hF : F ∈ rankTestZMod p n ((n + 1) / 2 - s))
     (hC : ∀ c : ZMod p, ∃ C : Circuit Unbounded.extSignature n 1,
       C.Computes (Unbounded.extInterpretation (modGate p)) (single fun x => decide (F x = c)) ∧
@@ -234,7 +234,7 @@ theorem two_mul_two_pow_le_size_of_mem_rankTestZMod [Fact p.Prime] {s d r S : �
     (hr : 1 ≤ r) (hd : ((p - 1) * r) ^ d + 2 ≤ 2 * s) :
     2 * 2 ^ r ≤ 5 * p * (n + 1) * S := by
   have hs2 : s ≤ s ^ 2 := Nat.le_self_pow two_ne_zero s
-  have hres := two_mul_two_pow_le_of_rank_bound hs h (mem_rankTestZMod.mp hF)
+  have hres := two_mul_two_pow_le_of_rank_bound h (mem_rankTestZMod.mp hF)
     (rankMod_zmod_mul_two_pow_le_size hC hr (by omega))
   simpa only [mul_assoc, mul_left_comm] using hres
 
