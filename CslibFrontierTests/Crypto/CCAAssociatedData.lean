@@ -125,45 +125,33 @@ data and rejects under every other associated data. -/
 private def gatedDecrypt (_ : ℕ) (_ ct ad : List Bool) : Option (List Bool) :=
   if ad = [] then some ct else none
 
-private theorem computableInPolyTime_echoDecrypt :
-    ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => echoDecrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encSilentOption encBits) := by
-  unfold echoDecrypt
-  fun_prop
-
 -- At the empty associated data the gated scheme is the echo scheme, so it is not 1CCA-AD secure.
 example : ¬ WordINDCCA2AD encBits echoKeyGen gatedEncrypt gatedDecrypt := fun h =>
-  not_wordINDCCA2_echo (h.indcca2On [] computableInPolyTime_echoDecrypt
-    (skBound := fun _ => 0) (PolynomiallyBounded.const 0)
-    (fun _ keys hkeys => by
-      simp only [echoKeyGen, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hkeys
-      simp [hkeys])
-    (fun _ _ _ => rfl) (fun _ _ _ => by simp [gatedDecrypt, echoDecrypt]))
+  not_wordINDCCA2_echo (h.indcca2On []
+    (fun _ _ _ _ => rfl) (fun _ _ _ _ => by simp [gatedDecrypt, echoDecrypt]))
 
 -- The malleability adversary, with each query paired with the empty associated data, is strict
--- oracle PPT and has 1CCA-AD advantage `1` against the gated scheme. An echo reply is one bit
--- longer than the query.
+-- oracle PPT and has 1CCA-AD advantage `1` against the gated scheme.
 example (n : ℕ) :
     ((maulAdversary (fun _ _ => [false]) (fun _ _ => [true]) (fun _ _ ct => ct ++ [false])
-      (fun _ _ => echoTarget)).toADFramed encBits [] (fun _ len => len + 1)).IsPPT
-        encBits encBits ∧
+      (fun _ _ => echoTarget)).toADFramed encBits []).IsPPT encBits encBits ∧
     Game.advantage
       (ProbComp.eval (cca2ADGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits encBits
         echoKeyGen gatedEncrypt gatedDecrypt
         ((maulAdversary (fun _ _ => [false]) (fun _ _ => [true]) (fun _ _ ct => ct ++ [false])
-          (fun _ _ => echoTarget)).toADFramed encBits [] (fun _ len => len + 1)) false n))
+          (fun _ _ => echoTarget)).toADFramed encBits []) false n))
       (ProbComp.eval (cca2ADGameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits encBits
         echoKeyGen gatedEncrypt gatedDecrypt
         ((maulAdversary (fun _ _ => [false]) (fun _ _ => [true]) (fun _ _ ct => ct ++ [false])
-          (fun _ _ => echoTarget)).toADFramed encBits [] (fun _ len => len + 1)) true n)) = 1 := by
-  refine ⟨CCA2AdversaryOf.isPPT_toADFramed encBits [] (by fun_prop)
+          (fun _ _ => echoTarget)).toADFramed encBits []) true n)) = 1 := by
+  refine ⟨CCA2AdversaryOf.IsPPT.toADFramed
     (isPPT_maulAdversary (.const _) (.const _) computableInPolyTime_appendFalse (.const _)), ?_⟩
   have hgame := fun bit => eval_cca2ADGameOn_toADFramed
-    (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits [] encBits (fun _ len => len + 1)
+    (fun _ _ m₀ m₁ => m₀.length == m₁.length) encBits [] encBits
     echoKeyGen echoEncrypt gatedEncrypt echoDecrypt gatedDecrypt
     (maulAdversary (fun _ _ => [false]) (fun _ _ => [true]) (fun _ _ ct => ct ++ [false])
-      (fun _ _ => echoTarget)) bit n (fun _ _ => rfl)
-    (fun _ _ => by simp [gatedDecrypt, echoDecrypt]) (fun _ _ _ => by simp [echoDecrypt])
+      (fun _ _ => echoTarget)) bit n (fun _ _ _ => rfl)
+    (fun _ _ _ => by simp [gatedDecrypt, echoDecrypt])
   rw [hgame false, hgame true]
   exact advantage_cca2GameOn_maulAdversary (fun _ _ => rfl)
     fun bit keys _ ct hct => echo_maul n bit keys ct hct

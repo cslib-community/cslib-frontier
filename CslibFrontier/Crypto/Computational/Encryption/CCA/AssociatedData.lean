@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -79,9 +81,9 @@ adversary may ask for the decryption of the challenge ciphertext under different
   `Cslib.Crypto.Encryption.INDCCA2ADOf.indcca2ADOn`: unrestricted 1CCA-AD security implies 1CCA-AD
   security under every polynomial-time admissibility predicate.
 * `Cslib.Crypto.Encryption.eval_cca2ADGameOn_toADFramed`,
-  `Cslib.Crypto.Encryption.CCA2AdversaryOf.isPPT_toADFramed`,
-  `Cslib.Crypto.Encryption.INDCCA2ADOn.indcca2On`: a 1CCA-AD secure scheme with polynomial-time
-  decryption and polynomially bounded secret keys is 1CCA secure at every fixed associated data.
+  `Cslib.Crypto.Encryption.CCA2AdversaryOf.IsPPT.toADFramed`,
+  `Cslib.Crypto.Encryption.INDCCA2ADOn.indcca2On`: a 1CCA-AD secure scheme agreeing in
+  ciphertext law and decryption at fixed associated data `ad₀` on honest keys is 1CCA secure.
 * `Cslib.Crypto.Encryption.isPPT_adIgnoreAdversary`,
   `Cslib.Crypto.Encryption.eval_cca2ADGameOn_adIgnoreAdversary`,
   `Cslib.Crypto.Encryption.advantage_cca2ADGameOn_ignoreAD_eq_one`,
@@ -480,74 +482,79 @@ theorem INDCCA2ADOf.indcca2ADOn {Msg AD Out : Type} {encMsg : Msg ↪ List Bool}
 /-! ### From 1CCA-AD security to 1CCA security at fixed associated data -/
 
 /-- Wrap every word-oracle query `req.2` of `program` as
-`encProd encBits encBits (req.2, encAD ad₀)` and truncate replies to `replyBound req.2.length`
-bits. -/
-private noncomputable def frameADProgram {α : Type} {AD : Type} (encAD : AD ↪ List Bool)
-    (ad₀ : AD) (replyBound : ℕ → ℕ) (program : WordOracleComp Unit α) :
-    WordOracleComp Unit α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-      (fun req => List.take (replyBound req.2.length) <$>
-        ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀))))
-    program
+`encProd encBits encBits (req.2, encAD ad₀)`. -/
+private noncomputable def frameADProgram {α AD : Type} (encAD : AD ↪ List Bool) (ad₀ : AD)
+    (program : WordOracleComp Unit α) : WordOracleComp Unit α :=
+  ProbOracleComp.simulate
+    (fun req => ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀))) program
 
 /-- The adversary that plays the ordinary 1CCA game inside the 1CCA-AD game at fixed associated
 data `ad₀ : AD`. It runs `adversary`, chooses `ad₀` as the challenge associated data, and sends each
-decryption query `req` of `adversary` as the pair `encProd encBits encBits (req, encAD ad₀)`,
-reading the first `replyBound n req.length` bits of the reply. -/
+decryption query `req` of `adversary` as the pair `encProd encBits encBits (req, encAD ad₀)`. -/
 noncomputable def CCA2AdversaryOf.toADFramed {Msg AD : Type}
-    (encAD : AD ↪ List Bool) (ad₀ : AD) (replyBound : ℕ → ℕ → ℕ)
-    (adversary : CCA2AdversaryOf Msg) : ADCCA2AdversaryOf Msg AD where
+    (encAD : AD ↪ List Bool) (ad₀ : AD) (adversary : CCA2AdversaryOf Msg) :
+    ADCCA2AdversaryOf Msg AD where
   choose n pk :=
-    frameADProgram encAD ad₀ (replyBound n)
+    frameADProgram encAD ad₀
       ((fun p => ⟨ChoiceOut.msg₀ p, ChoiceOut.msg₁ p, ad₀, ChoiceOut.state p⟩) <$>
         adversary.choose n pk)
   guess n state ct :=
-    frameADProgram encAD ad₀ (replyBound n) (adversary.guess n state ct)
+    frameADProgram encAD ad₀ (adversary.guess n state ct)
 
 private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ List Bool}
     {output : α ↪ List Bool} (encAD : AD ↪ List Bool) (ad₀ : AD)
-    {replyBound : ℕ → ℕ → ℕ} {nOf : γ → ℕ}
-    {program : γ → WordOracleComp Unit α}
-    (hprog : IsOraclePPTOn input output program)
-    (hn : ComputableInPolyTime nOf input encUnary)
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary) :
-    IsOraclePPTOn input output
-      (fun a => frameADProgram encAD ad₀ (replyBound (nOf a)) (program a)) := by
-  let hhandler : IsOraclePPTOn (encProd input (encProd (encFinEnum Unit) encBits)) encBits
-      (fun p : γ × (Unit × List Bool) => List.take (replyBound (nOf p.1) p.2.2.length) <$>
-        ProbOracleComp.query ((), encProd encBits encBits (p.2.2, encAD ad₀))) := by
+    {program : γ → WordOracleComp Unit α} (hprog : IsOraclePPTOn input output program) :
+    IsOraclePPTOn input output (fun a => frameADProgram encAD ad₀ (program a)) := by
+  obtain ⟨_, k, Control, hfiniteC, machine, c, d, hrealize⟩ := hprog
+  let _ := hfiniteC
+  let fuel (a : γ) : ℕ := c * ((input a).length + 1) ^ d
+  have hfuel : ComputableInPolyTime fuel input encUnary :=
+    (by fun_prop : ComputableInPolyTime (fun n => c * (n + 1) ^ d) encUnary encUnary).comp
+      (ComputableInPolyTime.length_bits.comp
+        ((ComputableInPolyTime.id' (encIn := input)).of_enc_eq fun _ => rfl))
+  let handler (a : γ) (req : Unit × List Bool) : WordOracleComp Unit (List Bool) :=
+    List.take (fuel a) <$>
+      ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀))
+  have hhandler : IsOraclePPTOn (encProd input (encProd (encFinEnum Unit) encBits)) encBits
+      (fun p => handler p.1 p.2) := by
     have hreq : ComputableInPolyTime (fun p : γ × (Unit × List Bool) =>
         encProd encBits encBits (p.2.2, encAD ad₀))
         (encProd input (encProd (encFinEnum Unit) encBits)) encBits := by
       have hp := (ComputableInPolyTime.snd input (encProd (encFinEnum Unit) encBits)).snd'
       exact (hp.prod (.const (encAD ad₀))).of_enc_eq fun _ => rfl
-    have hcap : ComputableInPolyTime (fun p : γ × (Unit × List Bool) =>
-        replyBound (nOf p.1) p.2.2.length)
-        (encProd input (encProd (encFinEnum Unit) encBits)) encUnary := by
-      have hn' := hn.comp (ComputableInPolyTime.fst input (encProd (encFinEnum Unit) encBits))
-      have hl' := ComputableInPolyTime.length_bits.comp
-        ((ComputableInPolyTime.snd input (encProd (encFinEnum Unit) encBits)).snd')
-      exact hbound.comp (hn'.prod hl')
-    exact IsOraclePPTOn.query_take () hreq hcap
-  have hres : ComputableInPolyTime (fun pair : γ × List Bool =>
-      replyBound (nOf pair.1) pair.2.length) (encProd input encBits) encUnary :=
-    hbound.comp ((hn.comp (.fst _ _)).prod (ComputableInPolyTime.length_bits.comp (.snd _ _)))
-  exact hprog.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-    (prepare := id) (resources := fun a req => replyBound (nOf a) req.length)
-    (ComputableInPolyTime.id') hhandler hres fun _ _ _ hr => by
+    exact IsOraclePPTOn.query_take () hreq
+      (hfuel.comp (ComputableInPolyTime.fst input (encProd (encFinEnum Unit) encBits)))
+  have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).interpret_preprocess_open'
+    (operationEncoding := encFinEnum Unit) (handler := handler) (prepare := id)
+    (resources := fun a _ => fuel a) ComputableInPolyTime.id' hhandler
+    (hfuel.comp (ComputableInPolyTime.fst input encBits)) fun _ _ _ hr => by
       obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
       exact List.length_take_le _ _
+  refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
+  let normOracle : Unit × List Bool → StateT State PMF (List Bool) :=
+    fun req => oracle ((), encProd encBits encBits (req.2, encAD ad₀))
+  have hstep : (fun req => ProbOracleComp.runWith oracle (handler a req)) =
+      (fun req => ProbOracleComp.runWith normOracle
+        (List.take (fuel a) <$> ProbOracleComp.query req)) := by
+    funext req t
+    simp only [handler, normOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+  rw [← OracleComp.substitute_eq_interpret]
+  change ProbOracleComp.runWith oracle
+      (ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a))) s = _
+  rw [ProbOracleComp.runWith_simulate, hstep, ← ProbOracleComp.runWith_simulate,
+    ← Turing.MultiTapePTM.runOracle_eq_simulate_take machine (fuel a) (input a),
+    ← hrealize a State normOracle s, frameADProgram,
+    ← ProbOracleComp.simulate_map, ProbOracleComp.runWith_simulate]
+  congr 1
+  funext req s'
+  rw [ProbOracleComp.runWith_query]
 
-/-- `CCA2AdversaryOf.toADFramed` preserves uniform strict oracle PPT admissibility whenever
-`replyBound` is computable in plain polynomial time. -/
-theorem CCA2AdversaryOf.isPPT_toADFramed {Msg AD : Type} {encMsg : Msg ↪ List Bool}
-    (encAD : AD ↪ List Bool) (ad₀ : AD) {replyBound : ℕ → ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary)
-    {adversary : CCA2AdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
-    (adversary.toADFramed encAD ad₀ replyBound).IsPPT encMsg encAD where
+/-- `CCA2AdversaryOf.toADFramed` preserves uniform strict oracle PPT admissibility with no
+reply-length hypothesis. -/
+theorem CCA2AdversaryOf.IsPPT.toADFramed {Msg AD : Type} {encMsg : Msg ↪ List Bool}
+    {encAD : AD ↪ List Bool} {ad₀ : AD} {adversary : CCA2AdversaryOf Msg}
+    (hA : adversary.IsPPT encMsg) :
+    (adversary.toADFramed encAD ad₀).IsPPT encMsg encAD where
   choose := by
     have hmap : IsOraclePPTOn (encProd encUnary encBits) (encADChoiceOut encMsg encAD)
         (fun p : ℕ × List Bool =>
@@ -556,90 +563,74 @@ theorem CCA2AdversaryOf.isPPT_toADFramed {Msg AD : Type} {encMsg : Msg ↪ List 
             adversary.choose p.1 p.2) := by
       have := hA.choose.on
       fun_prop
-    exact (isOraclePPTOn_frameADProgram encAD ad₀ hmap (.fst _ _) hbound).isOraclePPT
-  guess := isOraclePPTOn_frameADProgram encAD ad₀ hA.guess (.fst _ _) hbound
+    exact (isOraclePPTOn_frameADProgram encAD ad₀ hmap).isOraclePPT
+  guess := isOraclePPTOn_frameADProgram encAD ad₀ hA.guess
 
-private theorem runWith_frameADProgram {α State : Type} {AD : Type}
-    (encAD : AD ↪ List Bool) (ad₀ : AD) (replyBound : ℕ → ℕ)
+private theorem runWith_frameADProgram {α State AD : Type}
+    (encAD : AD ↪ List Bool) (ad₀ : AD)
     (oracle₁ oracle₂ : Unit × List Bool → StateT State PMF (List Bool))
     (hstep : ∀ req s,
-      (oracle₁ ((), encProd encBits encBits (req.2, encAD ad₀)) s).map
-        (fun p => (List.take (replyBound req.2.length) p.1, p.2)) =
-      oracle₂ req s)
+      oracle₁ ((), encProd encBits encBits (req.2, encAD ad₀)) s = oracle₂ req s)
     (program : WordOracleComp Unit α) (s : State) :
-    ProbOracleComp.runWith oracle₁ (frameADProgram encAD ad₀ replyBound program) s =
+    ProbOracleComp.runWith oracle₁ (frameADProgram encAD ad₀ program) s =
       ProbOracleComp.runWith oracle₂ program s := by
-  dsimp only [frameADProgram]
-  rw [ProbOracleComp.runWith_interpret_sumHandler_eta]
-  have horacle : (fun req state =>
-      ProbOracleComp.runWith oracle₁
-        (List.take (replyBound req.2.length) <$>
-          ProbOracleComp.query ((), encProd encBits encBits (req.2, encAD ad₀)))
-        state) = oracle₂ := by
-    funext req state
-    simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-    exact hstep req state
-  rw [horacle]
+  rw [frameADProgram, ProbOracleComp.runWith_simulate]
+  congr 1 with req s' : 2
+  rw [ProbOracleComp.runWith_query, hstep req s']
 
-/-- Suppose the associated-data scheme `(encryptAD, decryptAD)` agrees at `ad₀` with the scheme
-`(encrypt, decrypt)`, and that `replyBound n req.length` bounds the length of every encoded
-decryption reply under an honest secret key. Then `adversary.toADFramed encAD ad₀ replyBound` has
-the same output distribution in `cca2ADGameOn` as `adversary` has in `cca2GameOn`. -/
+/-- Suppose on honest keys of `keyGen n` the associated-data scheme `(encryptAD, decryptAD)`
+agrees at `ad₀` in ciphertext distribution and decryption with `(encrypt, decrypt)`. Then
+`adversary.toADFramed encAD ad₀` has the same output distribution in `cca2ADGameOn` as `adversary`
+has in `cca2GameOn`. -/
 theorem eval_cca2ADGameOn_toADFramed {Msg AD Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encAD : AD ↪ List Bool) (ad₀ : AD) (encOut : Out ↪ List Bool)
-    (replyBound : ℕ → ℕ → ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
     (encryptAD : ℕ → List Bool → Msg → AD → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (decryptAD : ℕ → List Bool → List Bool → List Bool → Option Out)
     (adversary : CCA2AdversaryOf Msg) (bit : Bool) (n : ℕ)
-    (henc : ∀ pk m, encryptAD n pk m ad₀ = encrypt n pk m)
-    (hdec : ∀ sk req, decryptAD n sk req (encAD ad₀) = decrypt n sk req)
-    (hfit : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ req : List Bool,
-      (encSilentOption encOut (decrypt n keys.2 req)).length ≤ replyBound n req.length) :
+    (henc : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m,
+      ProbComp.eval (encryptAD n keys.1 m ad₀) = ProbComp.eval (encrypt n keys.1 m))
+    (hdec : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ req,
+      decryptAD n keys.2 req (encAD ad₀) = decrypt n keys.2 req) :
     ProbComp.eval
         (cca2ADGameOn valid encAD encOut keyGen encryptAD decryptAD
-          (adversary.toADFramed encAD ad₀ replyBound) bit n) =
+          (adversary.toADFramed encAD ad₀) bit n) =
       ProbComp.eval (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
   simp only [cca2ADGameOn, cca2GameOn, CCA2AdversaryOf.toADFramed,
     ProbOracleComp.eval_run_interpret_eq_runWith, apply_ite ProbComp.eval, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   have hp1 : ∀ req s,
-      (ProbComp.eval (cca2ADPhase1Oracle encOut decryptAD n keys.2
-          ((), encProd encBits encBits (req.2, encAD ad₀)) s)).map
-        (fun p => (List.take (replyBound n req.2.length) p.1, p.2)) =
+      ProbComp.eval (cca2ADPhase1Oracle encOut decryptAD n keys.2
+          ((), encProd encBits encBits (req.2, encAD ad₀)) s) =
       ProbComp.eval (cca2Phase1Oracle encOut decrypt n keys.2 req s) := fun req s => by
-    have htake := List.take_of_length_le (hfit keys hkeys req.2)
     simp [cca2ADPhase1Oracle, cca2Phase1Oracle, encProd_apply, encBits_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, hdec, htake]
-  rw [runWith_frameADProgram encAD ad₀ (replyBound n) _ _ hp1, ProbOracleComp.runWith_map]
+      undelimit_delimit_append, dropDelimited_delimit_append, hdec keys hkeys]
+  rw [runWith_frameADProgram encAD ad₀ _ _ hp1, ProbOracleComp.runWith_map]
   simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq, ChoiceOut.msg₀, ChoiceOut.msg₁,
     ChoiceOut.state, ChoiceOut.msgs]
   congr 1 with choiceOut : 1
   cases valid n keys.1 choiceOut.1.1.1 choiceOut.1.1.2
   · simp
-  · simp only [↓reduceIte, henc keys.1]
+  · simp only [↓reduceIte, henc keys hkeys]
     congr 1 with ct : 1
     have hp2 : ∀ req s,
-        (ProbComp.eval (cca2ADPhase2Oracle encOut decryptAD n keys.2 ct (encAD ad₀)
-            ((), encProd encBits encBits (req.2, encAD ad₀)) s)).map
-          (fun p => (List.take (replyBound n req.2.length) p.1, p.2)) =
+        ProbComp.eval (cca2ADPhase2Oracle encOut decryptAD n keys.2 ct (encAD ad₀)
+            ((), encProd encBits encBits (req.2, encAD ad₀)) s) =
         ProbComp.eval (cca2Phase2Oracle encOut decrypt n keys.2 ct req s) := fun req s => by
       simp only [cca2ADPhase2Oracle, cca2Phase2Oracle, encProd_apply, encBits_apply,
         undelimit_delimit_append, dropDelimited_delimit_append, beq_self_eq_true, Bool.and_true]
       split_ifs
-      · simp
-      · simp [hdec, List.take_of_length_le (hfit keys hkeys req.2)]
-    rw [runWith_frameADProgram encAD ad₀ (replyBound n) _ _ hp2]
+      · rfl
+      · simp [hdec keys hkeys]
+    rw [runWith_frameADProgram encAD ad₀ _ _ hp2]
 
-/-- **1CCA-AD security implies 1CCA security at fixed associated data.** Let the
-associated-data scheme `(encryptAD, decryptAD)` agree at `ad₀` with the scheme
-`(encrypt, decrypt)`. If `decrypt` is computable in polynomial time and the secret keys of
-`keyGen n` have polynomially bounded length, then `INDCCA2ADOn` for the associated-data scheme
-implies `INDCCA2On` for `(encrypt, decrypt)`. The two length conditions bound the decryption
-replies, so that the reduction `CCA2AdversaryOf.toADFramed` reads each reply in full. -/
+/-- **1CCA-AD security implies 1CCA security at fixed associated data.** If on honest keys of
+`keyGen n` the associated-data scheme `(encryptAD, decryptAD)` agrees at `ad₀` in ciphertext
+distribution and decryption with `(encrypt, decrypt)`, then `INDCCA2ADOn` for the associated-data
+scheme implies `INDCCA2On` for `(encrypt, decrypt)`. -/
 theorem INDCCA2ADOn.indcca2On {Msg AD Out : Type}
     {valid : ℕ → List Bool → Msg → Msg → Bool}
     {encMsg : Msg ↪ List Bool} {encAD : AD ↪ List Bool} {encOut : Out ↪ List Bool}
@@ -649,38 +640,15 @@ theorem INDCCA2ADOn.indcca2On {Msg AD Out : Type}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     {decryptAD : ℕ → List Bool → List Bool → List Bool → Option Out}
     (h : INDCCA2ADOn valid encMsg encAD encOut keyGen encryptAD decryptAD) (ad₀ : AD)
-    (hdecryptPoly : ComputableInPolyTime (fun ⟨n, sk, req⟩ => decrypt n sk req)
-      (encKeyedInput encBits) (encSilentOption encOut))
-    {skBound : ℕ → ℕ} (hskPoly : PolynomiallyBounded skBound)
-    (hskLen : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, keys.2.length ≤ skBound n)
-    (henc : ∀ n pk m, encryptAD n pk m ad₀ = encrypt n pk m)
-    (hdec : ∀ n sk req, decryptAD n sk req (encAD ad₀) = decrypt n sk req) :
+    (henc : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m,
+      ProbComp.eval (encryptAD n keys.1 m ad₀) = ProbComp.eval (encrypt n keys.1 m))
+    (hdec : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ req,
+      decryptAD n keys.2 req (encAD ad₀) = decrypt n keys.2 req) :
     INDCCA2On valid encMsg encOut keyGen encrypt decrypt := by
-  obtain ⟨c₁, d₁, hdecLen⟩ := hdecryptPoly.polyBounded_length.exists_le
-  obtain ⟨c₂, d₂, hskLe⟩ := polynomiallyBounded_iff_le.mp hskPoly
-  let replyBound : ℕ → ℕ → ℕ := fun n qlen =>
-    c₁ * (2 * n + 1 + (2 * (c₂ * (n + 1) ^ d₂) + 1 + qlen) + 1) ^ d₁
-  have hreplyPoly : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-    unfold replyBound
-    fun_prop
   intro adversary hA
-  have hred := h (adversary.toADFramed encAD ad₀ replyBound)
-    (CCA2AdversaryOf.isPPT_toADFramed encAD ad₀ hreplyPoly hA)
-  have hfit : ∀ n, ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ req : List Bool,
-      (encSilentOption encOut (decrypt n keys.2 req)).length ≤ replyBound n req.length := by
-    intro n keys hkeys req
-    have h1 := hdecLen (n, keys.2, req)
-    have h2 : keys.2.length ≤ c₂ * (n + 1) ^ d₂ := (hskLen n keys hkeys).trans (hskLe n)
-    have hlen : (encKeyedInput encBits (n, keys.2, req)).length ≤
-        2 * n + 1 + (2 * (c₂ * (n + 1) ^ d₂) + 1 + req.length) := by
-      simp only [encKeyedInput, length_encProd, encUnary_apply, encBits_apply,
-        List.length_replicate]
-      omega
-    exact h1.trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (by omega) d₁))
-  have heq := fun n bit => eval_cca2ADGameOn_toADFramed valid encAD ad₀ encOut replyBound keyGen
-    encrypt encryptAD decrypt decryptAD adversary bit n (henc n) (hdec n) (hfit n)
-  simpa only [heq] using hred
+  have heq := fun n bit => eval_cca2ADGameOn_toADFramed valid encAD ad₀ encOut keyGen
+    encrypt encryptAD decrypt decryptAD adversary bit n (henc n) (hdec n)
+  simpa only [heq] using h (adversary.toADFramed encAD ad₀) hA.toADFramed
 
 /-! ### Associated data that decryption ignores -/
 
@@ -746,7 +714,7 @@ theorem eval_cca2ADGameOn_adIgnoreAdversary {Msg AD Out : Type}
           bit = true) :
     ProbComp.eval (cca2ADGameOn valid encAD encOut keyGen encrypt decrypt
       (adIgnoreAdversary encAD msg₀ msg₁ ad₀ ad₁ target) bit n) = PMF.pure bit := by
-  simp only [cca2ADGameOn, adIgnoreAdversary, maulAdversary, runWith_norm, pmf_norm]
+  simp only [cca2ADGameOn, adIgnoreAdversary, runWith_norm, pmf_norm]
   rw [← PMF.bind_const (ProbComp.eval (keyGen n)) (PMF.pure bit)]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   simp only [hvalid keys hkeys, ↓reduceIte, ProbComp.eval_bind]
@@ -754,10 +722,16 @@ theorem eval_cca2ADGameOn_adIgnoreAdversary {Msg AD Out : Type}
   refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
   have had_enc : (encAD (ad₁ n keys.1) == encAD (ad₀ n keys.1)) = false :=
     beq_eq_false_iff_ne.mpr fun h => had_ne keys hkeys (encAD.injective h)
-  simp only [ProbOracleComp.eval_run_interpret_eq_runWith, runWith_norm, pmf_norm,
-    cca2ADPhase2Oracle, encProd_apply, encBits_apply, undelimit_delimit_append,
-    dropDelimited_delimit_append, had_enc, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-    take_length_succ_beq]
+  have hguess := runWith_maulAdversary_guess msg₀ msg₁
+    (fun n pk ct => encProd encBits encBits (ct, encAD (ad₁ n pk))) target
+    (oracle := fun req s => ProbComp.eval
+      (cca2ADPhase2Oracle encOut decrypt n keys.2 ct (encAD (ad₀ n keys.1)) req s))
+    (n := n) (pk := keys.1) (ct := ct) (s := ())
+    (reply := encSilentOption encOut (decrypt n keys.2 ct (encAD (ad₁ n keys.1))))
+    (by simp [cca2ADPhase2Oracle, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, had_enc])
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, hguess]
+  simp only [pmf_norm]
   exact congrArg PMF.pure (Bool.eq_iff_iff.mpr
     (by simpa only [decide_eq_true_eq] using hshift keys hkeys ct hct))
 
