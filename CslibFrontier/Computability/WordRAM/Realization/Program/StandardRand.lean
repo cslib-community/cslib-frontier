@@ -33,7 +33,7 @@ are unchanged (`ExecRandLaw.mapSimulates`).
 This is original infrastructure over `RealizesRand`, `ExecRandLaw` and the existing translation.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM
 

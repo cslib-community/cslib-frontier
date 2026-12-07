@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Tactic.RealizeRand
 
 /-! `realize` on the shapes reported in the last rounds of the #NFA sampler port: calls whose
@@ -11,6 +14,8 @@ staged arguments the kernel compared by unfolding the callee (R15), computed wor
 definitions or long `abbrev` chains (R16), equal-printing atoms in time goals (R13), and wide
 products and loop lemmas after `realize` (R17), loop domains from invariants
 (`realize … using I`), and `boundedWhile` environments computed before the loop. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMRealizePort
 

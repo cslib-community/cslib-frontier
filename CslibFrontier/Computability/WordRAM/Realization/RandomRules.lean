@@ -50,7 +50,7 @@ canonical maxima `pathMax`, which `simp` evaluates on every client form.
 The rules are original derived infrastructure over `RealizesRand`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Realization
 

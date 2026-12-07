@@ -4,12 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Tactic.RealizeRand
 
 /-! Randomized loops charged along a potential (`RealizesRand.iteratePotentialAt`), reached-state
 invariants, admissibility rules, support rewrites, and `realize` on a wide structure
 environment. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMRealizeRandLoops
 
@@ -99,7 +104,7 @@ structure Wide where
   a16 : ℕ
 
 /-- One word per field. -/
-word_enc_structure encWide : Wide where
+private word_enc_structure encWide : Wide where
   a0 : wordWords, a1 : wordWords, a2 : wordWords, a3 : wordWords, a4 : wordWords,
   a5 : wordWords, a6 : wordWords, a7 : wordWords, a8 : wordWords, a9 : wordWords,
   a10 : wordWords, a11 : wordWords, a12 : wordWords, a13 : wordWords, a14 : wordWords,
