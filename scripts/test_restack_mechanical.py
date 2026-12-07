@@ -38,7 +38,7 @@ LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\
 # import.
 SCRIPTS = ("check_restack.py", "resolve_bib_conflict.py", "resolve_aggregate_conflict.py",
            "aggregate_order.py", "resolve_sources_conflict.py", "sources_format.py",
-           "check_hygiene.py", "proof_lengths.py", "upstream.py")
+           "check_hygiene.py", "proof_lengths.py", "upstream.py", "ci/select_guide.py")
 # `manual/sources.md` before its conversion to one sentence per line.
 SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one. Alpha two. Alpha three.\n'
 

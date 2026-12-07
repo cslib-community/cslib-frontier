@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.RankSupport
@@ -232,27 +233,28 @@ def decidableAllSinkWalksWithin [DecidableEq ι] [Fintype ι] [Fintype α] (k : 
     ∀ {n : ℕ} (P : Nodes ι α n) (v : Fin n) (acc : ι → ℕ),
       Decidable (Nodes.allSinkWalksWithin k P v acc)
   | 0, .empty, v, _ => v.elim0
-  | _ + 1, .node P (.sink _), v, acc => by
-      unfold Nodes.allSinkWalksWithin
-      induction v using Fin.lastCases with
-      | last =>
-        simp only [Fin.lastCases_last]
-        exact Fintype.decidableForallFintype
-      | cast u =>
-        simp only [Fin.lastCases_castSucc]
-        exact decidableAllSinkWalksWithin k P u acc
-  | _ + 1, .node P (.branch j next), v, acc => by
-      unfold Nodes.allSinkWalksWithin
-      induction v using Fin.lastCases with
-      | last =>
-        simp only [Fin.lastCases_last]
-        letI : ∀ a : α, Decidable (Nodes.allSinkWalksWithin k P (next a)
-            (fun i => if i = j then acc i + 1 else acc i)) :=
-          fun a => decidableAllSinkWalksWithin k P (next a) _
-        exact Fintype.decidableForallFintype
-      | cast u =>
-        simp only [Fin.lastCases_castSucc]
-        exact decidableAllSinkWalksWithin k P u acc
+  | _ + 1, .node P (.sink _), v, acc =>
+      Fin.lastCases
+        (motive := fun v => Decidable (Nodes.allSinkWalksWithin k (.node P (.sink _)) v acc))
+        (decidable_of_iff (∀ i : ι, acc i ≤ k)
+          (by simp only [Nodes.allSinkWalksWithin, Fin.lastCases_last]))
+        (fun u =>
+          letI := decidableAllSinkWalksWithin k P u acc
+          decidable_of_iff (Nodes.allSinkWalksWithin k P u acc)
+            (by simp only [Nodes.allSinkWalksWithin, Fin.lastCases_castSucc])) v
+  | _ + 1, .node P (.branch j next), v, acc =>
+      Fin.lastCases
+        (motive := fun v => Decidable (Nodes.allSinkWalksWithin k (.node P (.branch j next)) v acc))
+        (letI := fun a => decidableAllSinkWalksWithin k P (next a)
+          (fun i => if i = j then acc i + 1 else acc i)
+        decidable_of_iff
+          (∀ a : α, Nodes.allSinkWalksWithin k P (next a)
+            (fun i => if i = j then acc i + 1 else acc i))
+          (by simp only [Nodes.allSinkWalksWithin, Fin.lastCases_last]))
+        (fun u =>
+          letI := decidableAllSinkWalksWithin k P u acc
+          decidable_of_iff (Nodes.allSinkWalksWithin k P u acc)
+            (by simp only [Nodes.allSinkWalksWithin, Fin.lastCases_castSucc])) v
 
 theorem allSinkWalksWithin_iff [DecidableEq ι] (k : ℕ) :
     ∀ {n : ℕ} (P : Nodes ι α n) (v : Fin n) (acc : ι → ℕ),
@@ -293,11 +295,11 @@ theorem allSinkWalksWithin_iff [DecidableEq ι] (k : ℕ) :
         exact allSinkWalksWithin_iff k P u acc
 
 instance [DecidableEq ι] [Fintype ι] [Fintype α] {k : ℕ} (P : BranchingProgram ι α) :
-    Decidable (P.IsReadK k) := by
+    Decidable (P.IsReadK k) :=
   letI := decidableAllSinkWalksWithin k P.nodes P.start (fun _ => 0)
-  refine decidable_of_iff (Nodes.allSinkWalksWithin k P.nodes P.start (fun _ => 0)) ?_
-  rw [allSinkWalksWithin_iff]
-  simp only [IsReadK, HasSinkWalk, zero_add]
+  decidable_of_iff (Nodes.allSinkWalksWithin k P.nodes P.start (fun _ => 0))
+    ((allSinkWalksWithin_iff k P.nodes P.start (fun _ => 0)).trans <| by
+      simp only [IsReadK, HasSinkWalk, zero_add])
 
 /-- Complement a single deterministic step by negating sink outputs. -/
 @[expose]
@@ -352,8 +354,8 @@ theorem Nodes.hasSinkWalk_compl_iff :
             and_congr_right fun _ => Nodes.hasSinkWalk_compl_iff Q (next a) l'
       | cast u =>
         cases step <;>
-          simpa [Nodes.compl, Step.compl, Nodes.HasSinkWalk] using
-            Nodes.hasSinkWalk_compl_iff Q u l
+          simp only [Nodes.compl, Step.compl, Nodes.HasSinkWalk, Fin.lastCases_castSucc] <;>
+          exact Nodes.hasSinkWalk_compl_iff Q u l
 
 @[simp] theorem isReadK_compl_iff [DecidableEq ι] (k : ℕ) (P : BranchingProgram ι α) :
     P.compl.IsReadK k ↔ P.IsReadK k := by
@@ -395,7 +397,8 @@ private theorem hasSinkWalk_of_mem_tests_toNBP [Fintype α] :
       | cast u =>
         rw [Nodes.toNBP, Fin.succ_castSucc, NBP.tests_node_castSucc] at hl
         cases step <;>
-          simpa [Nodes.HasSinkWalk] using hasSinkWalk_of_mem_tests_toNBP Q u hl
+          simp only [Nodes.HasSinkWalk, Fin.lastCases_castSucc] <;>
+          exact hasSinkWalk_of_mem_tests_toNBP Q u hl
 
 /-- Every accepting walk in `P.toNBP` is a syntactic sink walk of `P`, so `P.IsReadK k` implies
 `P.toNBP.IsReadK k` (the converse fails because `P.toNBP` drops `.sink false` walks). -/
@@ -787,7 +790,7 @@ noncomputable def reachVars {m n : ℕ} (P : NBP (Fin m) α n) (u v : Fin n) :
 theorem mem_reachVars {m n : ℕ} (P : NBP (Fin m) α n) {u v : Fin n} {i : Fin m} :
     i ∈ P.reachVars u v ↔ ∃ π : Walk P u v, i ∈ π.tests.map Prod.fst := by
   classical
-  simp [reachVars]
+  simp only [reachVars, mem_filter, mem_univ, true_and]
 
 theorem reachVars_self {m n : ℕ} (P : NBP (Fin m) α n) (u : Fin n) :
     P.reachVars u u = ∅ := by
@@ -824,7 +827,7 @@ theorem card_filter_mem_reachVars_le {m n k q : ℕ} (P : NBP (Fin m) α n)
     induction r with
     | zero =>
       intro _
-      exact ⟨.nil _, by simp⟩
+      exact ⟨.nil _, by simp only [Nat.not_lt_zero, false_and, filter_false, card_empty, zero_le]⟩
     | succ r ih =>
       intro hr
       obtain ⟨π₁, hπ₁⟩ := ih (Nat.le_of_succ_le hr)
@@ -834,51 +837,27 @@ theorem card_filter_mem_reachVars_le {m n k q : ℕ} (P : NBP (Fin m) α n)
             (π₂.tests.map Prod.fst).count i := by
         by_cases hi : i ∈ P.reachVars (v a₀.castSucc) (v a₀.succ)
         · obtain ⟨π₂, hπ₂⟩ := (mem_reachVars P).mp hi
-          exact ⟨π₂, by simpa [hi] using List.count_pos_iff.mpr hπ₂⟩
+          exact ⟨π₂, by rw [ite_eq_left hi]; exact List.count_pos_iff.mpr hπ₂⟩
         · obtain ⟨π₂⟩ := hstep a₀
-          exact ⟨π₂, by simp [hi]⟩
+          exact ⟨π₂, by rw [ite_eq_right hi]; exact Nat.zero_le _⟩
       obtain ⟨π₂, hπ₂⟩ := hseg
       refine ⟨π₁.append π₂, ?_⟩
       rw [Walk.tests_append, List.map_append, List.count_append]
+      have hlt_eq : (Finset.univ.filter fun a : Fin q => a.val < r + 1) =
+          insert a₀ (Finset.univ.filter fun a : Fin q => a.val < r) := by
+        ext a
+        simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.ext_iff, a₀]
+        omega
       have hcard :
           #(Finset.univ.filter fun a : Fin q =>
             a.val < r + 1 ∧ i ∈ P.reachVars (v a.castSucc) (v a.succ)) =
           #(Finset.univ.filter fun a : Fin q =>
             a.val < r ∧ i ∈ P.reachVars (v a.castSucc) (v a.succ)) +
             if i ∈ P.reachVars (v a₀.castSucc) (v a₀.succ) then 1 else 0 := by
-        by_cases hi : i ∈ P.reachVars (v a₀.castSucc) (v a₀.succ)
-        · rw [ite_eq_left hi]
-          have hEq :
-              (Finset.univ.filter fun a : Fin q =>
-                a.val < r + 1 ∧ i ∈ P.reachVars (v a.castSucc) (v a.succ)) =
-              insert a₀ (Finset.univ.filter fun a : Fin q =>
-                a.val < r ∧ i ∈ P.reachVars (v a.castSucc) (v a.succ)) := by
-            ext a
-            simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.ext_iff, a₀]
-            constructor
-            · rintro ⟨hlt, ha⟩
-              rcases Nat.lt_succ_iff_lt_or_eq.mp hlt with h | h
-              · exact Or.inr ⟨h, ha⟩
-              · exact Or.inl h
-            · rintro (h | ⟨hlt, ha⟩)
-              · have ha0 : a = a₀ := Fin.ext h
-                exact ⟨by omega, ha0 ▸ hi⟩
-              · exact ⟨by omega, ha⟩
-          rw [hEq, card_insert_of_notMem (by simp [a₀])]
-        · rw [ite_eq_right hi, add_zero]
-          congr 1
-          ext a
-          simp only [mem_filter, mem_univ, true_and]
-          constructor
-          · rintro ⟨hlt, ha⟩
-            rcases Nat.lt_succ_iff_lt_or_eq.mp hlt with h | h
-            · exact ⟨h, ha⟩
-            · exfalso
-              apply hi
-              have : a = a₀ := Fin.ext h
-              rwa [← this]
-          · rintro ⟨hlt, ha⟩
-            exact ⟨by omega, ha⟩
+        simp only [← Finset.filter_filter, hlt_eq, Finset.filter_insert]
+        split_ifs with hi
+        · rw [card_insert_of_notMem (by simp [a₀])]
+        · simp
       omega
   obtain ⟨πmid, hπmid⟩ := hchain q le_rfl
   obtain ⟨πsrc⟩ := hsrc
@@ -985,38 +964,17 @@ private theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) �
           (∀ a : Fin (edges.length + 1),
             ∃ σ : Walk P (segStart u edges a) (segEnd v edges a), σ.Active x)) := by
   intro L
-  induction L with
-  | zero =>
-    intro u v π hL
-    cases π with
-    | nil u =>
-      have hzero : ∀ a : Fin (([] : List (Edge P)).length + 1), a = 0 := fun a =>
-        Fin.ext (by
-          have h := a.isLt
-          simp only [List.length_nil] at h
-          change a.val = 0
-          omega)
-      refine ⟨[], ?_, fun a => a.elim0, ?_, ?_⟩
-      · intro a; rw [hzero a]; simp [segStart, segEnd, reachVars_self]
-      · intro a; rw [hzero a]; exact ⟨.nil u⟩
-      · intro x _; refine ⟨by simp, fun a => ?_⟩; rw [hzero a]; exact ⟨.nil u, trivial⟩
-    | cons _ _ _ _ => simp [Walk.length] at hL
-  | succ L ih =>
+  induction L using Nat.strong_induction_on with
+  | ind L ih =>
     intro u v π hL
     by_cases huv : #(P.reachVars u v) ≤ d
-    · have hzero : ∀ a : Fin (([] : List (Edge P)).length + 1), a = 0 := fun a =>
-        Fin.ext (by
-          have h := a.isLt
-          simp only [List.length_nil] at h
-          change a.val = 0
-          omega)
-      refine ⟨[], ?_, fun a => a.elim0, ?_, ?_⟩
-      · intro a; rw [hzero a]; simpa [segStart, segEnd] using huv
-      · intro a; rw [hzero a]; exact ⟨π⟩
-      · intro x hx; refine ⟨by simp, fun a => ?_⟩; rw [hzero a]; exact ⟨π, hx⟩
+    · refine ⟨[], ?_, fun a => a.elim0, ?_, ?_⟩
+      · intro a; rw [Fin.eq_zero a]; simpa [segStart, segEnd] using huv
+      · intro a; rw [Fin.eq_zero a]; exact ⟨π⟩
+      · intro x hx; refine ⟨by simp, fun a => ?_⟩; rw [Fin.eq_zero a]; exact ⟨π, hx⟩
     · obtain ⟨e, π₁, π₂, hlen, hle, hgt, hact⟩ :=
         exists_first_cut_edge P d π ⟨.nil u⟩ (by rw [reachVars_self]; simp) (not_le.mp huv)
-      obtain ⟨edges, hseg, hcross, hwalk, hactive⟩ := ih π₂ (by omega)
+      obtain ⟨edges, hseg, hcross, hwalk, hactive⟩ := ih π₂.length (by omega) π₂ le_rfl
       refine ⟨e :: edges, ?_, ?_, ?_, ?_⟩
       · intro a
         cases a using Fin.cases with
@@ -1033,13 +991,11 @@ private theorem exists_greedyCut [DecidableEq α] {m n : ℕ} (P : NBP (Fin m) �
       · intro x hx
         obtain ⟨h1, he, h2⟩ := hact x hx
         obtain ⟨hedges, hsegs⟩ := hactive x h2
-        refine ⟨?_, ?_⟩
-        · intro e' he'
-          rcases List.mem_cons.mp he' with rfl | he'
+        refine ⟨fun e' he' => ?_, fun a => ?_⟩
+        · rcases List.mem_cons.mp he' with rfl | he'
           · exact he
           · exact hedges e' he'
-        · intro a
-          cases a using Fin.cases with
+        · cases a using Fin.cases with
           | zero => rw [segStart_cons_zero, segEnd_cons_zero]; exact ⟨π₁, h1⟩
           | succ b => rw [segStart_cons_succ, segEnd_cons_succ]; exact hsegs b
 
@@ -1092,48 +1048,35 @@ private theorem cutNode_chain_props {m n : ℕ} (P : NBP (Fin m) α n) (edges : 
     · rfl
     · rfl
     · omega
+  have hsucc_lt (a : Fin (edges.length + 1)) (ha : a.val < edges.length) :
+      cutNode P.sourceNode P.targetNode edges a.succ = (edges[a.val]'ha).head := by
+    simp only [cutNode, Fin.val_succ, Nat.succ_ne_zero, dite_false]
+    rw [dite_eq_left (by omega)]
+    simp
+  have hsucc_ge (a : Fin (edges.length + 1)) (ha : ¬ a.val < edges.length) :
+      cutNode P.sourceNode P.targetNode edges a.succ = P.targetNode := by
+    simp only [cutNode, Fin.val_succ, Nat.succ_ne_zero, dite_false]
+    rw [dite_eq_right (by omega)]
+  have hbridge (a : Fin (edges.length + 1)) :
+      P.HasWalk (segEnd P.targetNode edges a) (cutNode P.sourceNode P.targetNode edges a.succ) := by
+    by_cases ha : a.val < edges.length
+    · rw [hsucc_lt a ha]
+      simp only [segEnd, ha, dite_true]
+      exact ⟨.cons (edges[a.val]'ha) rfl rfl (.nil _)⟩
+    · rw [hsucc_ge a ha]
+      simp only [segEnd, ha, dite_false]
+      exact ⟨.nil _⟩
   refine ⟨by simp [cutNode], by simp [cutNode], ?_, ?_, ?_⟩
   · intro a
     rw [hstart a]
     obtain ⟨σ⟩ := hwalk a
-    by_cases ha : a.val < edges.length
-    · have hsucc : cutNode P.sourceNode P.targetNode edges a.succ = (edges[a.val]'ha).head := by
-        simp only [cutNode, Fin.val_succ, Nat.succ_ne_zero, dite_false]
-        rw [dite_eq_left (by omega)]
-        simp
-      have hend : segEnd P.targetNode edges a = (edges[a.val]'ha).tail := by
-        simp [segEnd, ha]
-      rw [hsucc]
-      exact ⟨(hend ▸ σ).append (.cons (edges[a.val]'ha) rfl rfl (.nil _))⟩
-    · have hsucc : cutNode P.sourceNode P.targetNode edges a.succ = P.targetNode := by
-        simp only [cutNode, Fin.val_succ, Nat.succ_ne_zero, dite_false]
-        rw [dite_eq_right (by omega)]
-      have hend : segEnd P.targetNode edges a = P.targetNode := by
-        simp [segEnd, ha]
-      rw [hsucc]
-      exact ⟨hend ▸ σ⟩
+    obtain ⟨τ⟩ := hbridge a
+    exact ⟨σ.append τ⟩
   · intro a
     rw [hstart a]
-    by_cases ha : a.val < edges.length
-    · have hsucc : cutNode P.sourceNode P.targetNode edges a.succ = (edges[a.val]'ha).head := by
-        simp only [cutNode, Fin.val_succ, Nat.succ_ne_zero, dite_false]
-        rw [dite_eq_left (by omega)]
-        simp
-      have hend : segEnd P.targetNode edges a = (edges[a.val]'ha).tail := by
-        simp [segEnd, ha]
-      rw [hsucc, hend]
-      exact P.reachVars_subset_of_hasWalk_right ⟨.cons (edges[a.val]'ha) rfl rfl (.nil _)⟩
-    · have hsucc : cutNode P.sourceNode P.targetNode edges a.succ = P.targetNode := by
-        simp only [cutNode, Fin.val_succ, Nat.succ_ne_zero, dite_false]
-        rw [dite_eq_right (by omega)]
-      have hend : segEnd P.targetNode edges a = P.targetNode := by
-        simp [segEnd, ha]
-      rw [hsucc, hend]
+    exact P.reachVars_subset_of_hasWalk_right (hbridge a)
   · intro a
-    refine ⟨hstart a.castSucc, ?_⟩
-    simp only [cutNode, Fin.val_succ, Fin.val_castSucc, Nat.succ_ne_zero, dite_false]
-    rw [dite_eq_left (by omega)]
-    simp
+    exact ⟨hstart a.castSucc, hsucc_lt a.castSucc a.isLt⟩
 
 /-- A syntactic read-`k` greedy cut sequence has length strictly less than `4 * k ^ 2` and every
 variable appears in at most `k` segments. -/
@@ -1260,33 +1203,20 @@ private theorem card_finset_subset_and_disjoint {q : ℕ} (P Q : Finset (Fin q))
     (hd : Disjoint P Q) :
     #{S : Finset (Fin q) | P ⊆ S ∧ Disjoint Q S} = 2 ^ (q - (#P + #Q)) := by
   classical
-  have hbij : #{S : Finset (Fin q) | P ⊆ S ∧ Disjoint Q S} =
-      #((P ∪ Q)ᶜ.powerset) := by
-    refine card_bij (fun S _ => S \ P) (fun S hS => ?_) (fun S₁ hS₁ S₂ hS₂ hEq => ?_)
-      (fun T hT => ?_)
-    · obtain ⟨_, hPS, hQS⟩ := mem_filter.mp hS
-      rw [mem_powerset]
-      intro a ha
-      rw [mem_sdiff] at ha
-      rw [mem_compl, mem_union]
-      rintro (hP | hQ)
-      · exact ha.2 hP
-      · exact disjoint_left.mp hQS hQ ha.1
-    · obtain ⟨_, hP₁, _⟩ := mem_filter.mp hS₁
-      obtain ⟨_, hP₂, _⟩ := mem_filter.mp hS₂
-      rw [← union_sdiff_of_subset hP₁, ← union_sdiff_of_subset hP₂, hEq]
-    · rw [mem_powerset] at hT
-      refine ⟨P ∪ T, mem_filter.mpr ⟨mem_univ _, subset_union_left, ?_⟩, ?_⟩
-      · rw [disjoint_union_right]
-        refine ⟨hd.symm, disjoint_left.mpr fun a haQ haT => ?_⟩
-        have := hT haT
-        rw [mem_compl, mem_union] at this
-        exact this (Or.inr haQ)
-      · rw [union_sdiff_cancel_left]
-        exact disjoint_left.mpr fun a haP haT => by
-          have := hT haT
-          rw [mem_compl, mem_union] at this
-          exact this (Or.inl haP)
+  have hbij : #{S : Finset (Fin q) | P ⊆ S ∧ Disjoint Q S} = #((P ∪ Q)ᶜ.powerset) :=
+    card_bij' (fun S _ => S \ P) (fun T _ => P ∪ T)
+      (fun S hS => by
+        obtain ⟨_, _, hQS⟩ := mem_filter.mp hS
+        rw [mem_powerset, subset_compl_iff_disjoint_right, disjoint_union_right]
+        exact ⟨sdiff_disjoint, disjoint_of_subset_left sdiff_subset hQS.symm⟩)
+      (fun T hT => by
+        rw [mem_powerset, subset_compl_iff_disjoint_right, disjoint_union_right] at hT
+        exact mem_filter.mpr ⟨mem_univ _, subset_union_left,
+          disjoint_union_right.mpr ⟨hd.symm, hT.2.symm⟩⟩)
+      (fun S hS => union_sdiff_of_subset (mem_filter.mp hS).2.1)
+      (fun T hT => by
+        rw [mem_powerset, subset_compl_iff_disjoint_right, disjoint_union_right] at hT
+        exact union_sdiff_cancel_left hT.1.symm)
   rw [hbij, card_powerset, card_compl, Fintype.card_fin, card_union_of_disjoint hd]
 
 /-- **Hypergraph two-coloring lemma**: given a family `U : Fin q → Finset (Fin m)` of segments
@@ -1307,12 +1237,9 @@ private theorem exists_balanced_disjoint_sets_of_bounded_freq {m k q : ℕ}
       m / (16 * 4 ^ k) ≤ #A ∧ m / (16 * 4 ^ k) ≤ #B := by
   classical
   let occ : Fin m → Finset (Fin q) := fun i => Finset.univ.filter fun a => i ∈ U a
-  have hocc_le : ∀ i, #(occ i) ≤ k := hU_freq
   let Z : Finset (Fin m) := Finset.univ.filter fun i => occ i = ∅
   let V : Finset (Fin m) := Zᶜ
-  have h4k_pos : 4 ≤ 4 ^ k := by
-    have := Nat.pow_le_pow_right (by omega : 1 ≤ 4) hk
-    simpa using this
+  have h4k_pos : 4 ≤ 4 ^ k := by simpa using Nat.pow_le_pow_right (by omega : 1 ≤ 4) hk
   by_cases hZ : m ≤ 2 * #Z
   · -- Case 1: at least `m / 2` variables never appear in any segment.
     let Z' := Z \ W
@@ -1325,26 +1252,20 @@ private theorem exists_balanced_disjoint_sets_of_bounded_freq {m k q : ℕ}
       have hcard := card_sdiff_add_card_eq_card hAZ'
       change #B + #A = #Z' at hcard
       omega
-    have hdisj : Disjoint A B := disjoint_sdiff
-    have hAW : Disjoint A W := disjoint_of_subset_left hAZ' sdiff_disjoint
-    have hBW : Disjoint B W := disjoint_of_subset_left sdiff_subset sdiff_disjoint
-    have hZ_avoid : ∀ i ∈ Z', ∀ a : Fin q, i ∉ U a := by
-      intro i hi a hia
-      have hiZ : i ∈ Z := (mem_sdiff.mp hi).1
-      have hemp : occ i = ∅ := (mem_filter.mp hiZ).2
-      have hmem : a ∈ occ i := mem_filter.mpr ⟨mem_univ a, hia⟩
-      rw [hemp] at hmem
-      exact notMem_empty a hmem
+    have hZ_avoid : ∀ i ∈ Z', ∀ a : Fin q, i ∉ U a := fun i hi a hia =>
+      notMem_empty a ((mem_filter.mp (mem_sdiff.mp hi).1).2 ▸ mem_filter.mpr ⟨mem_univ a, hia⟩)
     have hhalf_ge : m / (16 * 4 ^ k) ≤ #Z' / 2 := by
-      have h1 : 16 * k ^ 2 + 4 ≤ m := by nlinarith
-      have h2 : m / 2 ≤ 2 * #Z' := by omega
+      have hk2 : 1 ≤ k ^ 2 := Nat.one_le_pow 2 k hk
+      have h1 : 16 * k ^ 2 + 4 ≤ m := by
+        have h256 : 64 * k ^ 2 * 4 ≤ 64 * k ^ 2 * 4 ^ k := Nat.mul_le_mul_left _ h4k_pos
+        omega
       have h3 : m / 8 ≤ #Z' / 2 := by omega
-      have h4 : 8 ≤ 16 * 4 ^ k := by omega
-      exact (Nat.div_le_div_left h4 (by omega)).trans h3
-    refine ⟨∅, A, B, hdisj, hAW, hBW, ?_, ?_, hAcard ▸ hhalf_ge, hhalf_ge.trans hBcard⟩
-    · intro a ha; exact (notMem_empty a ha).elim
-    · intro a _
-      exact disjoint_right.mpr fun i hiA => hZ_avoid i (hAZ' hiA) a
+      exact (Nat.div_le_div_left (by omega : 8 ≤ 16 * 4 ^ k) (by omega)).trans h3
+    refine ⟨∅, A, B, disjoint_sdiff, disjoint_of_subset_left hAZ' sdiff_disjoint,
+      disjoint_of_subset_left sdiff_subset sdiff_disjoint,
+      fun a ha => (notMem_empty a ha).elim,
+      fun a _ => disjoint_right.mpr fun i hiA => hZ_avoid i (hAZ' hiA) a,
+      hAcard ▸ hhalf_ge, hhalf_ge.trans hBcard⟩
   · -- Case 2: more than `m / 2` variables appear in at least one segment.
     have hV : m ≤ 2 * #V := by
       have hcard := card_compl_add_card Z
@@ -1354,27 +1275,20 @@ private theorem exists_balanced_disjoint_sets_of_bounded_freq {m k q : ℕ}
     let A₀ : Finset (Fin q) → Finset (Fin m) := fun S => V.filter fun i => occ i ⊆ S
     let B₀ : Finset (Fin q) → Finset (Fin m) := fun S => V.filter fun i => Disjoint (occ i) S
     -- Every `i ∈ V` has at least `m / 4` partners `j ∈ V` with disjoint `occ`.
-    have hpartners : ∀ i ∈ V,
-        m ≤ 4 * #{j ∈ V | Disjoint (occ i) (occ j)} := by
+    have hpartners : ∀ i ∈ V, m ≤ 4 * #{j ∈ V | Disjoint (occ i) (occ j)} := by
       intro i _
       let bad := (occ i).biUnion U
       have hbad_card : 4 * #bad ≤ m := by
-        have h1 : #bad ≤ ∑ a ∈ occ i, #(U a) := card_biUnion_le
-        have h2 : ∑ a ∈ occ i, #(U a) ≤ #(occ i) * (m / (4 * k)) := by
-          calc ∑ a ∈ occ i, #(U a)
-              ≤ ∑ _a ∈ occ i, (m / (4 * k)) := sum_le_sum fun a _ => hU_card a
-            _ = #(occ i) * (m / (4 * k)) := by simp
-        have h3 : #(occ i) * (m / (4 * k)) ≤ k * (m / (4 * k)) :=
-          Nat.mul_le_mul_right _ (hocc_le i)
-        have h4 : 4 * (k * (m / (4 * k))) = (4 * k) * (m / (4 * k)) := by ring
-        have h5 : (4 * k) * (m / (4 * k)) ≤ m := Nat.mul_div_le m (4 * k)
-        omega
-      have hsub : V \ bad ⊆ V.filter fun j => Disjoint (occ i) (occ j) := by
-        intro j hj
-        rw [mem_sdiff] at hj
-        refine mem_filter.mpr ⟨hj.1, disjoint_left.mpr fun a hai haj => ?_⟩
-        apply hj.2
-        exact mem_biUnion.mpr ⟨a, hai, (mem_filter.mp haj).2⟩
+        have h1 : #bad ≤ #(occ i) * (m / (4 * k)) :=
+          card_biUnion_le.trans (Finset.sum_le_card_nsmul _ _ _ fun a _ => hU_card a)
+        have h2 : #bad ≤ k * (m / (4 * k)) := h1.trans (Nat.mul_le_mul_right _ (hU_freq i))
+        calc 4 * #bad ≤ 4 * (k * (m / (4 * k))) := Nat.mul_le_mul_left 4 h2
+          _ = 4 * k * (m / (4 * k)) := by ring
+          _ ≤ m := Nat.mul_div_le m (4 * k)
+      have hsub : V \ bad ⊆ V.filter fun j => Disjoint (occ i) (occ j) := fun j hj => by
+        obtain ⟨hjV, hjbad⟩ := mem_sdiff.mp hj
+        exact mem_filter.mpr ⟨hjV, disjoint_left.mpr fun a hai haj =>
+          hjbad (mem_biUnion.mpr ⟨a, hai, (mem_filter.mp haj).2⟩)⟩
       have hdiff : #V - #bad ≤ #(V \ bad) := le_card_sdiff bad V
       have hle := card_le_card hsub
       omega
@@ -1382,60 +1296,52 @@ private theorem exists_balanced_disjoint_sets_of_bounded_freq {m k q : ℕ}
     have hsep : ∀ i j : Fin m, Disjoint (occ i) (occ j) →
         2 ^ q ≤ 4 ^ k * #{S : Finset (Fin q) | occ i ⊆ S ∧ Disjoint (occ j) S} := by
       intro i j hd
-      rw [card_finset_subset_and_disjoint (occ i) (occ j) hd]
-      have h4pow : (4 : ℕ) ^ k = 2 ^ (2 * k) := by
-        rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-      rw [h4pow, ← pow_add]
-      have hsum_le : #(occ i) + #(occ j) ≤ 2 * k := by
-        have := hocc_le i; have := hocc_le j; omega
+      rw [card_finset_subset_and_disjoint (occ i) (occ j) hd,
+        show (4 : ℕ) ^ k = 2 ^ (2 * k) by rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul],
+        ← pow_add]
       have hle_q : #(occ i) + #(occ j) ≤ q := by
-        have := card_union_of_disjoint hd
-        have hle : #(occ i ∪ occ j) ≤ q := by
-          simpa [Fintype.card_fin] using card_le_univ (occ i ∪ occ j)
-        omega
+        rw [← card_union_of_disjoint hd]
+        simpa [Fintype.card_fin] using card_le_univ (occ i ∪ occ j)
+      have hi : #(occ i) ≤ k := hU_freq i
+      have hj : #(occ j) ≤ k := hU_freq j
       exact Nat.pow_le_pow_right (by omega) (by omega)
     -- Double-counting `∑ S, #(A₀ S) * #(B₀ S)`.
     have hdouble :
         ∑ S : Finset (Fin q), #(A₀ S) * #(B₀ S) =
           ∑ i ∈ V, ∑ j ∈ V, #{S : Finset (Fin q) | occ i ⊆ S ∧ Disjoint (occ j) S} := by
-      have h1 : ∀ S : Finset (Fin q),
+      have h1 (S : Finset (Fin q)) :
           #(A₀ S) * #(B₀ S) =
             ∑ i ∈ V, ∑ j ∈ V, if occ i ⊆ S ∧ Disjoint (occ j) S then 1 else 0 := by
-        intro S
         simp only [A₀, B₀, card_filter, Finset.sum_mul_sum]
         refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-        by_cases h1 : occ i ⊆ S <;> by_cases h2 : Disjoint (occ j) S <;> simp [h1, h2]
+        by_cases h1 : occ i ⊆ S <;> by_cases h2 : Disjoint (occ j) S <;>
+          simp only [h1, h2, and_self, and_false, false_and, ↓reduceIte, mul_one, mul_zero]
       simp_rw [h1]
       rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun i _ => ?_
       rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [← card_filter]
+      refine Finset.sum_congr rfl fun j _ => (card_filter _ _).symm
     have hsum_ge :
         2 ^ q * m ^ 2 ≤ 8 * 4 ^ k * ∑ S : Finset (Fin q), #(A₀ S) * #(B₀ S) := by
-      have hstep1 :
-          2 ^ q * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)} ≤
-            4 ^ k * ∑ S : Finset (Fin q), #(A₀ S) * #(B₀ S) := by
+      have hstep1 : 2 ^ q * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)} ≤
+          4 ^ k * ∑ S : Finset (Fin q), #(A₀ S) * #(B₀ S) := by
         rw [hdouble, Finset.mul_sum, Finset.mul_sum]
         refine Finset.sum_le_sum fun i _ => ?_
-        rw [Finset.mul_sum]
-        calc 2 ^ q * #{j ∈ V | Disjoint (occ i) (occ j)}
-            = ∑ j ∈ V, if Disjoint (occ i) (occ j) then 2 ^ q else 0 := by
-              rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-                mul_comm]
-          _ ≤ ∑ j ∈ V, 4 ^ k * #{S : Finset (Fin q) | occ i ⊆ S ∧ Disjoint (occ j) S} := by
-              refine Finset.sum_le_sum fun j _ => ?_
-              split_ifs with hd
-              · exact hsep i j hd
-              · exact Nat.zero_le _
+        rw [Finset.mul_sum, card_filter, Finset.mul_sum]
+        refine Finset.sum_le_sum fun j _ => ?_
+        split_ifs with hd
+        · simpa using hsep i j hd
+        · simp
       have hstep2 : m ^ 2 ≤ 8 * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)} := by
         have h1 : #V * m ≤ 4 * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)} := by
           rw [Finset.mul_sum]
           calc #V * m = ∑ _i ∈ V, m := by simp
-            _ ≤ ∑ i ∈ V, 4 * #{j ∈ V | Disjoint (occ i) (occ j)} :=
-              Finset.sum_le_sum fun i hi => hpartners i hi
-        have h2 : m ^ 2 ≤ 2 * (#V * m) := by nlinarith
-        omega
+            _ ≤ ∑ i ∈ V, 4 * #{j ∈ V | Disjoint (occ i) (occ j)} := Finset.sum_le_sum hpartners
+        calc m ^ 2 = m * m := sq m
+          _ ≤ (2 * #V) * m := Nat.mul_le_mul_right m hV
+          _ = 2 * (#V * m) := by ring
+          _ ≤ 2 * (4 * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)}) := Nat.mul_le_mul_left 2 h1
+          _ = 8 * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)} := by ring
       calc 2 ^ q * m ^ 2
           ≤ 2 ^ q * (8 * ∑ i ∈ V, #{j ∈ V | Disjoint (occ i) (occ j)}) :=
             Nat.mul_le_mul_left _ hstep2
@@ -1444,77 +1350,48 @@ private theorem exists_balanced_disjoint_sets_of_bounded_freq {m k q : ℕ}
             Nat.mul_le_mul_left _ hstep1
         _ = 8 * 4 ^ k * ∑ S : Finset (Fin q), #(A₀ S) * #(B₀ S) := by ring
     -- Pigeonhole over all `2 ^ q` subsets `S : Finset (Fin q)`.
-    have hexists : ∃ S : Finset (Fin q), m ^ 2 ≤ 8 * 4 ^ k * (#(A₀ S) * #(B₀ S)) := by
-      by_contra hall
-      push Not at hall
-      have hlt : ∑ S : Finset (Fin q), (8 * 4 ^ k * (#(A₀ S) * #(B₀ S))) <
-          ∑ _S : Finset (Fin q), m ^ 2 := by
-        refine Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty) fun S _ => hall S
-      rw [← Finset.mul_sum, Finset.sum_const, Finset.card_univ, Fintype.card_finset,
-        Fintype.card_fin, smul_eq_mul] at hlt
-      omega
-    obtain ⟨S, hS⟩ := hexists
-    have hm_pos : 0 < m := by nlinarith
-    have hA₀_le : #(A₀ S) ≤ m := by
-      simpa [Fintype.card_fin] using card_le_univ (A₀ S)
-    have hB₀_le : #(B₀ S) ≤ m := by
-      simpa [Fintype.card_fin] using card_le_univ (B₀ S)
-    have hA₀_ge : m ≤ 8 * 4 ^ k * #(A₀ S) := by
-      have : m * m ≤ (8 * 4 ^ k * #(A₀ S)) * m := by
+    obtain ⟨S, -, hS⟩ : ∃ S ∈ (Finset.univ : Finset (Finset (Fin q))),
+        m ^ 2 ≤ 8 * 4 ^ k * (#(A₀ S) * #(B₀ S)) :=
+      Finset.exists_le_of_sum_le Finset.univ_nonempty (by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_finset, Fintype.card_fin,
+          smul_eq_mul, ← Finset.mul_sum]
+        exact hsum_ge)
+    -- Symmetric lower bound on `#(X \ W)` from `m ^ 2 ≤ 8 * 4 ^ k * (#X * #Y)`.
+    have hpart_card (X Y : Finset (Fin m)) (hXY : m ^ 2 ≤ 8 * 4 ^ k * (#X * #Y)) :
+        m / (16 * 4 ^ k) ≤ #(X \ W) := by
+      have hm_pos : 0 < m := lt_of_lt_of_le (by positivity : 0 < 64 * k ^ 2 * 4 ^ k) hm
+      have hY_le : #Y ≤ m := by simpa [Fintype.card_fin] using card_le_univ Y
+      have hX_ge : m ≤ 8 * 4 ^ k * #X := Nat.le_of_mul_le_mul_right (by
         calc m * m = m ^ 2 := (sq m).symm
-          _ ≤ 8 * 4 ^ k * (#(A₀ S) * #(B₀ S)) := hS
-          _ = (8 * 4 ^ k * #(A₀ S)) * #(B₀ S) := by ring
-          _ ≤ (8 * 4 ^ k * #(A₀ S)) * m := Nat.mul_le_mul_left _ hB₀_le
-      exact Nat.le_of_mul_le_mul_right this hm_pos
-    have hB₀_ge : m ≤ 8 * 4 ^ k * #(B₀ S) := by
-      have : m * m ≤ (8 * 4 ^ k * #(B₀ S)) * m := by
-        calc m * m = m ^ 2 := (sq m).symm
-          _ ≤ 8 * 4 ^ k * (#(A₀ S) * #(B₀ S)) := hS
-          _ = (8 * 4 ^ k * #(B₀ S)) * #(A₀ S) := by ring
-          _ ≤ (8 * 4 ^ k * #(B₀ S)) * m := Nat.mul_le_mul_left _ hA₀_le
-      exact Nat.le_of_mul_le_mul_right this hm_pos
+          _ ≤ 8 * 4 ^ k * (#X * #Y) := hXY
+          _ = 8 * 4 ^ k * #X * #Y := by ring
+          _ ≤ 8 * 4 ^ k * #X * m := Nat.mul_le_mul_left _ hY_le) hm_pos
+      have hdiff : #X - #W ≤ #(X \ W) := le_card_sdiff W X
+      have h1 : 16 * 4 ^ k * #X ≤ 16 * 4 ^ k * #(X \ W) + 16 * 4 ^ k * #W := by
+        rw [← Nat.mul_add]
+        exact Nat.mul_le_mul_left _ (by omega)
+      have h2 : 16 * 4 ^ k * #W ≤ m := by
+        calc 16 * 4 ^ k * #W ≤ 16 * 4 ^ k * (4 * k ^ 2) := Nat.mul_le_mul_left _ hW
+          _ = 64 * k ^ 2 * 4 ^ k := by ring
+          _ ≤ m := hm
+      have h3 : 2 * m ≤ 16 * 4 ^ k * #X := by
+        calc 2 * m ≤ 2 * (8 * 4 ^ k * #X) := Nat.mul_le_mul_left 2 hX_ge
+          _ = 16 * 4 ^ k * #X := by ring
+      exact Nat.div_le_of_le_mul (by omega)
     let A := A₀ S \ W
     let B := B₀ S \ W
-    have hA_card : m / (16 * 4 ^ k) ≤ #A := by
-      have hdiff : #(A₀ S) - #W ≤ #A := le_card_sdiff W (A₀ S)
-      have hmul : m ≤ 16 * 4 ^ k * #A := by
-        have h1 : 16 * 4 ^ k * #(A₀ S) ≤ 16 * 4 ^ k * (#A + #W) :=
-          Nat.mul_le_mul_left _ (by omega)
-        have h2 : 16 * 4 ^ k * #W ≤ m := by
-          calc 16 * 4 ^ k * #W ≤ 16 * 4 ^ k * (4 * k ^ 2) := Nat.mul_le_mul_left _ hW
-            _ = 64 * k ^ 2 * 4 ^ k := by ring
-            _ ≤ m := hm
-        linarith
-      exact Nat.div_le_of_le_mul hmul
-    have hB_card : m / (16 * 4 ^ k) ≤ #B := by
-      have hdiff : #(B₀ S) - #W ≤ #B := le_card_sdiff W (B₀ S)
-      have hmul : m ≤ 16 * 4 ^ k * #B := by
-        have h1 : 16 * 4 ^ k * #(B₀ S) ≤ 16 * 4 ^ k * (#B + #W) :=
-          Nat.mul_le_mul_left _ (by omega)
-        have h2 : 16 * 4 ^ k * #W ≤ m := by
-          calc 16 * 4 ^ k * #W ≤ 16 * 4 ^ k * (4 * k ^ 2) := Nat.mul_le_mul_left _ hW
-            _ = 64 * k ^ 2 * 4 ^ k := by ring
-            _ ≤ m := hm
-        linarith
-      exact Nat.div_le_of_le_mul hmul
-    have hAB_disj : Disjoint A B := by
-      refine disjoint_left.mpr fun i hiA hiB => ?_
+    have hAB_disj : Disjoint A B := disjoint_left.mpr fun i hiA hiB => by
       have hiA₀ := mem_filter.mp (mem_sdiff.mp hiA).1
       have hiB₀ := mem_filter.mp (mem_sdiff.mp hiB).1
-      have hiV : occ i ≠ ∅ := by
-        have := mem_compl.mp hiA₀.1
-        simpa [Z] using this
-      obtain ⟨a, ha⟩ := Finset.ne_empty_iff_nonempty.mp hiV
+      obtain ⟨a, ha⟩ := Finset.ne_empty_iff_nonempty.mp (by simpa [Z] using mem_compl.mp hiA₀.1)
       exact disjoint_left.mp hiB₀.2 ha (hiA₀.2 ha)
-    refine ⟨S, A, B, hAB_disj, sdiff_disjoint, sdiff_disjoint, ?_, ?_, hA_card, hB_card⟩
-    · intro a haS
-      refine disjoint_right.mpr fun i hiB hia => ?_
-      have hiB₀ := mem_filter.mp (mem_sdiff.mp hiB).1
-      exact disjoint_left.mp hiB₀.2 (mem_filter.mpr ⟨mem_univ a, hia⟩) haS
-    · intro a haS
-      refine disjoint_right.mpr fun i hiA hia => ?_
-      have hiA₀ := mem_filter.mp (mem_sdiff.mp hiA).1
-      exact haS (hiA₀.2 (mem_filter.mpr ⟨mem_univ a, hia⟩))
+    refine ⟨S, A, B, hAB_disj, sdiff_disjoint, sdiff_disjoint,
+      fun a haS => disjoint_right.mpr fun i hiB hia =>
+        disjoint_left.mp (mem_filter.mp (mem_sdiff.mp hiB).1).2
+          (mem_filter.mpr ⟨mem_univ a, hia⟩) haS,
+      fun a haS => disjoint_right.mpr fun i hiA hia =>
+        haS ((mem_filter.mp (mem_sdiff.mp hiA).1).2 (mem_filter.mpr ⟨mem_univ a, hia⟩)),
+      hpart_card (A₀ S) (B₀ S) hS, hpart_card (B₀ S) (A₀ S) (by rwa [mul_comm #(B₀ S)])⟩
 
 /-! ### Borodin–Razborov–Smolensky balanced rectangle decomposition -/
 
@@ -1636,11 +1513,24 @@ theorem exists_balancedRectangle_cover_of_isReadK
     · intro x hedges hsegs
       exact ⟨⟨hedges, fun a _ => hsegs a⟩, fun a _ => hsegs a⟩
   -- Enumerate all valid codes in `Finset.univ.filter ValidCode` and attach one rectangle each.
+  have hrect_of_code (c : Code) (hc : ValidCode c) :
+      ∃ R : BalancedRectangle m α (m / (16 * 4 ^ k)),
+        R.toSet ⊆ {x | P.Accepts x} ∧
+        ∀ edges : List (Edge P), ValidEdges edges → encode edges = c →
+          ∀ x : Fin m → α,
+            (∀ e ∈ edges, e.on x = true) →
+            (∀ a : Fin (edges.length + 1),
+              ∃ σ : Walk P (segStart P.sourceNode edges a) (segEnd P.targetNode edges a),
+                σ.Active x) →
+            x ∈ R.toSet := by
+    obtain ⟨edges₀, hve₀, rfl⟩ := hc
+    obtain ⟨R, hsub, hmem⟩ := hrect_of_valid edges₀ hve₀
+    refine ⟨R, hsub, fun edges hve henc => ?_⟩
+    obtain rfl := henc_inj edges edges₀ (le_of_lt hve.1) (le_of_lt hve₀.1) henc
+    exact hmem
   let validCodes : Finset Code := Finset.univ.filter ValidCode
-  let rectOfCode : (c : Code) → ValidCode c → BalancedRectangle m α (m / (16 * 4 ^ k)) :=
-    fun c hc => (hrect_of_valid hc.choose hc.choose_spec.1).choose
   let cover : List (BalancedRectangle m α (m / (16 * 4 ^ k))) :=
-    validCodes.attach.toList.map fun c => rectOfCode c.val (mem_filter.mp c.property).2
+    validCodes.attach.toList.map fun c => (hrect_of_code c.val (mem_filter.mp c.property).2).choose
   refine ⟨cover, ?_, ?_, ?_⟩
   · calc cover.length = validCodes.attach.toList.length := List.length_map _
       _ = validCodes.card := by simp
@@ -1649,35 +1539,20 @@ theorem exists_balancedRectangle_cover_of_isReadK
           dsimp only [Code]
           rw [Fintype.card_fun, Fintype.card_option, Fintype.card_fin, card_edge]
   · intro R hR
-    rw [List.mem_map] at hR
-    obtain ⟨⟨c, hc⟩, _, rfl⟩ := hR
-    have hvc : ValidCode c := (mem_filter.mp hc).2
-    exact (hrect_of_valid hvc.choose hvc.choose_spec.1).choose_spec.1
+    obtain ⟨⟨c, hc⟩, _, rfl⟩ := List.mem_map.mp hR
+    exact (hrect_of_code c (mem_filter.mp hc).2).choose_spec.1
   · intro x hx
     obtain ⟨π, hπ⟩ := (accepts_iff_exists_active_walk P x).mp hx
     obtain ⟨edges, hcard, hcross, hwalk, hact⟩ :=
       exists_greedyCut P (m / (4 * k)) π.length π le_rfl
     obtain ⟨hlen, hfreq⟩ := greedyCut_length_and_freq P hk hread edges hcross hwalk
     have hve : ValidEdges edges := ⟨hlen, hcard, hfreq⟩
-    let c : Code := encode edges
-    have hvc : ValidCode c := ⟨edges, hve, rfl⟩
-    have hc_mem : c ∈ validCodes := mem_filter.mpr ⟨mem_univ c, hvc⟩
-    have hchoose_eq : hvc.choose = edges :=
-      henc_inj hvc.choose edges (le_of_lt hvc.choose_spec.1.1) (le_of_lt hlen) hvc.choose_spec.2
-    have hseg_eq : ∀ {l₁ l₂ : List (Edge P)} (hl : l₁ = l₂) (a : Fin (l₁.length + 1)),
-        segStart P.sourceNode l₁ a = segStart P.sourceNode l₂ ⟨a.val, hl ▸ a.isLt⟩ ∧
-        segEnd P.targetNode l₁ a = segEnd P.targetNode l₂ ⟨a.val, hl ▸ a.isLt⟩ := by
-      rintro l _ rfl a; exact ⟨rfl, rfl⟩
-    refine ⟨rectOfCode c hvc, ?_, ?_⟩
-    · refine List.mem_map.mpr ⟨⟨c, hc_mem⟩, Finset.mem_toList.mpr (Finset.mem_attach _ _), rfl⟩
-    · obtain ⟨hedges, hsegs⟩ := hact x hπ
-      refine (hrect_of_valid hvc.choose hvc.choose_spec.1).choose_spec.2 x ?_ ?_
-      · rwa [hchoose_eq]
-      · intro a
-        have ha : a.val < edges.length + 1 := hchoose_eq ▸ a.isLt
-        obtain ⟨hstart, hend⟩ := hseg_eq hchoose_eq a
-        rw [hstart, hend]
-        exact hsegs ⟨a.val, ha⟩
+    have hvc : ValidCode (encode edges) := ⟨edges, hve, rfl⟩
+    have hc_mem : encode edges ∈ validCodes := mem_filter.mpr ⟨mem_univ _, hvc⟩
+    obtain ⟨hedges, hsegs⟩ := hact x hπ
+    exact ⟨(hrect_of_code (encode edges) hvc).choose,
+      List.mem_map.mpr ⟨⟨encode edges, hc_mem⟩, Finset.mem_toList.mpr (Finset.mem_attach _ _), rfl⟩,
+      (hrect_of_code (encode edges) hvc).choose_spec.2 edges hve rfl x hedges hsegs⟩
 
 end NBP
 
@@ -1763,35 +1638,22 @@ theorem BalancedRectangle.card_le_of_subset_reedSolomonCode
     have hhRS : h ∈ Cslib.Code.reedSolomon (reedSolomonPoints p m) (m - s) := hsub ⟨hhL, hhR⟩
     have hxRS : x ∈ Cslib.Code.reedSolomon (reedSolomonPoints p m) (m - s) := hsub hxR
     have hyRS : y ∈ Cslib.Code.reedSolomon (reedSolomonPoints p m) (m - s) := hsub hyR
-    have hhx : h = x := by
+    have hdist_eq (w : Fin m → ZMod p)
+        (hw : w ∈ Cslib.Code.reedSolomon (reedSolomonPoints p m) (m - s))
+        (S : Finset (Fin m)) (hS : #S = s) (hagree : ∀ i ∉ S, h i = w i) : h = w := by
       by_contra hne
       have hdist := Cslib.Code.le_hammingNorm_of_mem_reedSolomon hinj_pts
-        (Submodule.sub_mem _ hhRS hxRS) (sub_ne_zero.mpr hne)
+        (Submodule.sub_mem _ hhRS hw) (sub_ne_zero.mpr hne)
       rw [Fintype.card_fin] at hdist
-      have hle : hammingNorm (h - x) ≤ #B' := by
-        refine (card_le_card fun i hi => ?_)
-        rw [mem_filter] at hi
-        by_contra hiB'
-        exact hi.2 (by simp [Pi.sub_apply, h, hiB'])
-      rw [hB'card] at hle
+      have hle : hammingNorm (h - w) ≤ #S := card_le_card fun i hi => by
+        by_contra hiS
+        exact (mem_filter.mp hi).2 (by simp [Pi.sub_apply, hagree i hiS])
       omega
-    have hhy : h = y := by
-      by_contra hne
-      have hdist := Cslib.Code.le_hammingNorm_of_mem_reedSolomon hinj_pts
-        (Submodule.sub_mem _ hhRS hyRS) (sub_ne_zero.mpr hne)
-      rw [Fintype.card_fin] at hdist
-      have hle : hammingNorm (h - y) ≤ #A' := by
-        refine (card_le_card fun i hi => ?_)
-        rw [mem_filter] at hi
-        by_contra hiA'
-        apply hi.2
-        by_cases hiB' : i ∈ B'
-        · simp [Pi.sub_apply, h, hiB']
-        · have hiC' : i ∈ C' := mem_compl.mpr (by simp [hiA', hiB'])
-          have hxy : x i = y i := congrFun hEq ⟨i, hiC'⟩
-          simp [Pi.sub_apply, h, hiB', hxy]
-      rw [hA'card] at hle
-      omega
+    have hhx : h = x := hdist_eq x hxRS B' hB'card fun i hiB' => by simp [h, hiB']
+    have hhy : h = y := hdist_eq y hyRS A' hA'card fun i hiA' => by
+      by_cases hiB' : i ∈ B'
+      · simp [h, hiB']
+      · simpa [h, hiB'] using congrFun hEq ⟨i, mem_compl.mpr (by simp [hiA', hiB'])⟩
     exact hhx.symm.trans hhy
   calc #R.toSet.toFinset
       = #(R.toSet.toFinset.image proj) := (Finset.card_image_of_injOn hinj).symm
@@ -1799,38 +1661,26 @@ theorem BalancedRectangle.card_le_of_subset_reedSolomonCode
     _ = p ^ (m - 2 * s) := by
         rw [Fintype.card_fun, Fintype.card_coe, hC'card, ZMod.card]
 
-/-- Helper: cardinality of a finite set covered by a list of sets of bounded size. -/
-private theorem ncard_le_length_mul_of_cover {α β : Type*} [Finite α]
-    (S : Set α) (cover : List β) (mem : β → Set α) (M : ℕ)
+/-- Weighted union bound for a finite set covered by a list of sets whose sizes satisfy
+`#(mem R) * c ≤ M`. -/
+private theorem ncard_mul_le_length_mul_of_cover {α β : Type*} [Finite α]
+    (S : Set α) (cover : List β) (mem : β → Set α) (c M : ℕ)
     (hcover : ∀ x ∈ S, ∃ R ∈ cover, x ∈ mem R)
-    (hcard : ∀ R ∈ cover, (mem R).ncard ≤ M) :
-    S.ncard ≤ cover.length * M := by
+    (hcard : ∀ R ∈ cover, (mem R).ncard * c ≤ M) :
+    S.ncard * c ≤ cover.length * M := by
   classical
   have := Fintype.ofFinite α
-  induction cover generalizing S with
-  | nil =>
-    have hemp : S = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun x hx => by
-      obtain ⟨_, hmem, _⟩ := hcover x hx
-      exact List.not_mem_nil hmem
-    simp [hemp]
-  | cons R rest ih =>
-    let S' : Set α := {x ∈ S | ∃ R' ∈ rest, x ∈ mem R'}
-    have hsplit : S.toFinset ⊆ (mem R).toFinset ∪ S'.toFinset := by
-      intro x hx
-      have hxS : x ∈ S := Set.mem_toFinset.mp hx
-      obtain ⟨R', hR', hxR'⟩ := hcover x hxS
-      rcases List.mem_cons.mp hR' with rfl | hR'rest
-      · exact mem_union_left _ (Set.mem_toFinset.mpr hxR')
-      · exact mem_union_right _ (Set.mem_toFinset.mpr ⟨hxS, R', hR'rest, hxR'⟩)
-    have hrest : S'.ncard ≤ rest.length * M :=
-      ih S' (fun _ hx => hx.2) (fun R' hR' => hcard R' (List.mem_cons_of_mem R hR'))
-    rw [Set.ncard_eq_toFinset_card'] at hrest ⊢
-    have hRcard : #(mem R).toFinset ≤ M := by
-      simpa [Set.ncard_eq_toFinset_card'] using hcard R (List.mem_cons_self ..)
-    calc #S.toFinset
-        ≤ #(mem R).toFinset + #S'.toFinset := (card_le_card hsplit).trans (card_union_le _ _)
-      _ ≤ M + rest.length * M := Nat.add_le_add hRcard hrest
-      _ = (R :: rest).length * M := by simp [Nat.succ_mul, Nat.add_comm]
+  have hsub : S.toFinset ⊆ cover.toFinset.biUnion fun R => (mem R).toFinset := fun x hx => by
+    obtain ⟨R, hR, hxR⟩ := hcover x (Set.mem_toFinset.mp hx)
+    exact mem_biUnion.mpr ⟨R, List.mem_toFinset.mpr hR, Set.mem_toFinset.mpr hxR⟩
+  calc S.ncard * c = #S.toFinset * c := by rw [Set.ncard_eq_toFinset_card']
+    _ ≤ (∑ R ∈ cover.toFinset, #(mem R).toFinset) * c :=
+        Nat.mul_le_mul_right c ((card_le_card hsub).trans card_biUnion_le)
+    _ = ∑ R ∈ cover.toFinset, (mem R).ncard * c := by
+        simp only [Finset.sum_mul, Set.ncard_eq_toFinset_card']
+    _ ≤ ∑ _R ∈ cover.toFinset, M := sum_le_sum fun R hR => hcard R (List.mem_toFinset.mp hR)
+    _ = #cover.toFinset * M := by simp
+    _ ≤ cover.length * M := Nat.mul_le_mul_right M (List.toFinset_card_le cover)
 
 /-- **Unconditional read-`k` NBP lower bound for Reed–Solomon codes**
 [Borodin, Razborov and Smolensky][BorodinRazborovSmolensky1993]: every syntactic read-`k`-times
@@ -1844,20 +1694,18 @@ theorem reedSolomonCode_readK_nbp_lower_bound
     (hcomp : ∀ x, P.Accepts x ↔ x ∈ reedSolomonCode p m (m - m / (16 * 4 ^ k))) :
     p ^ (m / (16 * 4 ^ k)) ≤ (P.wireCount + 1) ^ (4 * k ^ 2) := by
   set s := m / (16 * 4 ^ k)
-  have h4k : 4 ≤ 4 ^ k := by
-    have := Nat.pow_le_pow_right (by omega : 1 ≤ 4) hk
-    simpa using this
-  have h2s : 2 * s ≤ m := by
-    have hle : 16 * 4 ^ k * s ≤ m := Nat.mul_div_le m (16 * 4 ^ k)
-    nlinarith
+  have h2s : 2 * s ≤ m :=
+    (Nat.mul_le_mul_right s (by have := Nat.one_le_pow k 4 (by omega); omega)).trans
+      (Nat.mul_div_le m _)
   obtain ⟨cover, hlen, hsub, hcov⟩ := P.exists_balancedRectangle_cover_of_isReadK hk hread hm
-  have hset_eq : ({x : Fin m → ZMod p | P.Accepts x} : Set _) = reedSolomonCode p m (m - s) := by
-    ext x; exact hcomp x
+  have hset_eq : ({x : Fin m → ZMod p | P.Accepts x} : Set _) = reedSolomonCode p m (m - s) :=
+    Set.ext hcomp
   have hbound : (reedSolomonCode p m (m - s)).ncard ≤ cover.length * p ^ (m - 2 * s) := by
     rw [← hset_eq]
-    exact ncard_le_length_mul_of_cover {x | P.Accepts x} cover BalancedRectangle.toSet
-      (p ^ (m - 2 * s)) hcov fun R hR => R.card_le_of_subset_reedSolomonCode h2s hmp
-        fun x hx => (hcomp x).mp (hsub R hR hx)
+    simpa only [mul_one] using ncard_mul_le_length_mul_of_cover {x | P.Accepts x} cover
+      BalancedRectangle.toSet 1 (p ^ (m - 2 * s)) hcov fun R hR => by
+        simpa only [mul_one] using R.card_le_of_subset_reedSolomonCode h2s hmp
+          fun x hx => (hcomp x).mp (hsub R hR hx)
   rw [card_reedSolomonCode (Nat.sub_le m s) hmp] at hbound
   have hsplit : m - s = (m - 2 * s) + s := by omega
   have hpos : 0 < p ^ (m - 2 * s) := pow_pos (Fact.out : p.Prime).pos _
@@ -1887,144 +1735,97 @@ theorem reedSolomonCode_readK_bp_lower_bound
 
 /-! ### Explicit Boolean quadratic forms and Lindsey's lemma -/
 
+/-- Polarization identity over `𝔽₂`: summing a quadratic form over a 4-point affine translate
+`{v, v + u, v + w, v + u + w}` recovers the polar bilinear pairing `u ⬝ᵥ (Q + Qᵀ) *ᵥ w`. -/
+private theorem quadForm_polar_sum {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
+    (v u w : Fin m → ZMod 2) :
+    v ⬝ᵥ Q *ᵥ v + (v + u) ⬝ᵥ Q *ᵥ (v + u) + (v + w) ⬝ᵥ Q *ᵥ (v + w) +
+      (v + u + w) ⬝ᵥ Q *ᵥ (v + u + w) = u ⬝ᵥ (Q + Qᵀ) *ᵥ w := by
+  have hadd (a b : Fin m → ZMod 2) :
+      (a + b) ⬝ᵥ Q *ᵥ (a + b) = a ⬝ᵥ Q *ᵥ a + b ⬝ᵥ Q *ᵥ b + a ⬝ᵥ (Q + Qᵀ) *ᵥ b := by
+    have hcomm : b ⬝ᵥ Q *ᵥ a = a ⬝ᵥ Qᵀ *ᵥ b := by
+      rw [dotProduct_mulVec, dotProduct_comm, ← mulVec_transpose]
+    simp only [mulVec_add, dotProduct_add, add_dotProduct, Matrix.add_mulVec, hcomm]
+    ring
+  have h2 : (2 : ZMod 2) = 0 := by decide
+  rw [hadd (v + u) w, hadd v u, hadd v w, add_dotProduct]
+  linear_combination (2 * (v ⬝ᵥ Q *ᵥ v) + u ⬝ᵥ Q *ᵥ u + w ⬝ᵥ Q *ᵥ w +
+    v ⬝ᵥ (Q + Qᵀ) *ᵥ u + v ⬝ᵥ (Q + Qᵀ) *ᵥ w) * h2
+
 /-- Any quadratic form `BitString.quadForm Q` over `𝔽₂` with nonzero polar matrix `Q + Qᵀ ≠ 0`
 accepts at least a quarter of all Boolean inputs: `2 ^ m ≤ 4 * #{x | quadForm Q x = true}`. -/
 theorem card_quadForm_true_ge {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
     (hQ : Q + Qᵀ ≠ 0) :
     2 ^ m ≤ 4 * #{x : Fin m → Bool | BitString.quadForm Q x = true} := by
   classical
-  have hex : ∃ i j : Fin m, (Q + Qᵀ) i j ≠ 0 := by
+  obtain ⟨i, j, hij_nz⟩ : ∃ i j : Fin m, (Q + Qᵀ) i j ≠ 0 := by
     by_contra h
     push Not at h
     exact hQ (Matrix.ext fun i j => h i j)
-  obtain ⟨i, j, hij_nz⟩ := hex
-  have hij_ne : i ≠ j := by
-    rintro rfl
-    apply hij_nz
-    simp only [Matrix.add_apply, transpose_apply]
-    generalize Q i i = z
-    decide +revert
   have hij_one : (Q + Qᵀ) i j = 1 := by
     revert hij_nz
     generalize (Q + Qᵀ) i j = z
     decide +revert
-  -- Group inputs by flipping `i`, `j`, or both: among every 4-tuple `{x, x^i, x^j, x^{ij}}`,
-  -- the sum of the four quadratic-form values in `ZMod 2` equals `(Q + Qᵀ) i j = 1`, so at least
-  -- one of the four is `true`.
-  let flip : Fin m → (Fin m → Bool) → (Fin m → Bool) :=
-    fun k x t => if t = k then !x k else x t
-  have hflip_invol (k : Fin m) : Function.Involutive (flip k) := by
-    intro x; funext t; by_cases h : t = k <;> simp [flip, h]
-  have hflip_val (k : Fin m) (x : Fin m → Bool) :
-      (fun t => bitVal (ZMod 2) (flip k x t)) =
-        (fun t => bitVal (ZMod 2) (x t)) + Pi.single k (1 : ZMod 2) := by
-    funext t
-    by_cases h : t = k
-    · subst h
-      simp only [flip, ↓reduceIte, Pi.add_apply, Pi.single_eq_same]
-      cases x t <;> decide
-    · simp [flip, h]
-  have hquad_add (v w : Fin m → ZMod 2) :
-      (v + w) ⬝ᵥ Q *ᵥ (v + w) = v ⬝ᵥ Q *ᵥ v + w ⬝ᵥ Q *ᵥ w + v ⬝ᵥ (Q + Qᵀ) *ᵥ w := by
-    simp only [mulVec_add, dotProduct_add, add_dotProduct]
-    have hcomm : w ⬝ᵥ Q *ᵥ v = v ⬝ᵥ Qᵀ *ᵥ w := by
-      simp only [dotProduct, mulVec, transpose_apply, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
-    rw [hcomm, Matrix.add_mulVec, dotProduct_add]
-    ring
-  have hfour : ∀ x : Fin m → Bool,
-      BitString.quadForm Q x = true ∨
-      BitString.quadForm Q (flip i x) = true ∨
-      BitString.quadForm Q (flip j x) = true ∨
-      BitString.quadForm Q (flip i (flip j x)) = true := by
-    intro x
-    set v : Fin m → ZMod 2 := fun t => bitVal (ZMod 2) (x t)
-    set ei : Fin m → ZMod 2 := Pi.single i (1 : ZMod 2)
-    set ej : Fin m → ZMod 2 := Pi.single j (1 : ZMod 2)
-    have hsum :
-        v ⬝ᵥ Q *ᵥ v + (v + ei) ⬝ᵥ Q *ᵥ (v + ei) + (v + ej) ⬝ᵥ Q *ᵥ (v + ej) +
-          (v + ei + ej) ⬝ᵥ Q *ᵥ (v + ei + ej) = 1 := by
-      have h1 := hquad_add v ei
-      have h2 := hquad_add v ej
-      have h3 := hquad_add (v + ei) ej
-      have h4 : (v + ei) ⬝ᵥ (Q + Qᵀ) *ᵥ ej =
-          v ⬝ᵥ (Q + Qᵀ) *ᵥ ej + ei ⬝ᵥ (Q + Qᵀ) *ᵥ ej := add_dotProduct _ _ _
-      have heiej : ei ⬝ᵥ (Q + Qᵀ) *ᵥ ej = 1 := by
-        simp only [ei, ej, dotProduct, mulVec]
-        rw [Finset.sum_eq_single i]
-        · rw [Finset.sum_eq_single j]
-          · simp [hij_one]
-          · intro b _ hbj; simp [Pi.single_eq_of_ne hbj]
-          · intro h; exact (h (mem_univ j)).elim
-        · intro a _ hai; simp [Pi.single_eq_of_ne hai]
-        · intro h; exact (h (mem_univ i)).elim
-      have htwo (z : ZMod 2) : z + z = 0 := by decide +revert
-      rw [h3, h1, h2, h4, heiej]
-      have hcancel :
-          v ⬝ᵥ Q *ᵥ v + (v ⬝ᵥ Q *ᵥ v + ei ⬝ᵥ Q *ᵥ ei + v ⬝ᵥ (Q + Qᵀ) *ᵥ ei) +
-            (v ⬝ᵥ Q *ᵥ v + ej ⬝ᵥ Q *ᵥ ej + v ⬝ᵥ (Q + Qᵀ) *ᵥ ej) +
-            (v ⬝ᵥ Q *ᵥ v + ei ⬝ᵥ Q *ᵥ ei + v ⬝ᵥ (Q + Qᵀ) *ᵥ ei + ej ⬝ᵥ Q *ᵥ ej +
-              (v ⬝ᵥ (Q + Qᵀ) *ᵥ ej + 1)) =
-          ((v ⬝ᵥ Q *ᵥ v + v ⬝ᵥ Q *ᵥ v) + (v ⬝ᵥ Q *ᵥ v + v ⬝ᵥ Q *ᵥ v)) +
-            (ei ⬝ᵥ Q *ᵥ ei + ei ⬝ᵥ Q *ᵥ ei) +
-            (ej ⬝ᵥ Q *ᵥ ej + ej ⬝ᵥ Q *ᵥ ej) +
-            (v ⬝ᵥ (Q + Qᵀ) *ᵥ ei + v ⬝ᵥ (Q + Qᵀ) *ᵥ ei) +
-            (v ⬝ᵥ (Q + Qᵀ) *ᵥ ej + v ⬝ᵥ (Q + Qᵀ) *ᵥ ej) + 1 := by ring
-      rw [hcancel]
-      simp only [htwo, zero_add]
-    by_contra hnone
-    push Not at hnone
-    have h0 (y : Fin m → Bool) (hy : BitString.quadForm Q y ≠ true) :
-        (fun t => bitVal (ZMod 2) (y t)) ⬝ᵥ Q *ᵥ (fun t => bitVal (ZMod 2) (y t)) = 0 := by
-      have hne1 : (fun t => bitVal (ZMod 2) (y t)) ⬝ᵥ Q *ᵥ (fun t => bitVal (ZMod 2) (y t)) ≠ 1 :=
-        fun h1 => hy ((BitString.quadForm_eq_true_iff Q y).mpr h1)
-      revert hne1
-      generalize (fun t => bitVal (ZMod 2) (y t)) ⬝ᵥ Q *ᵥ (fun t => bitVal (ZMod 2) (y t)) = z
-      decide +revert
-    have hv0 : v ⬝ᵥ Q *ᵥ v = 0 := h0 x hnone.1
-    have hvi0 : (v + ei) ⬝ᵥ Q *ᵥ (v + ei) = 0 := by
-      simpa [hflip_val, v, ei] using h0 (flip i x) hnone.2.1
-    have hvj0 : (v + ej) ⬝ᵥ Q *ᵥ (v + ej) = 0 := by
-      simpa [hflip_val, v, ej] using h0 (flip j x) hnone.2.2.1
-    have hvij0 : (v + ei + ej) ⬝ᵥ Q *ᵥ (v + ei + ej) = 0 := by
-      have hfl : (fun t => bitVal (ZMod 2) (flip i (flip j x) t)) = v + ei + ej := by
-        rw [hflip_val, hflip_val]
-        abel
-      simpa [hfl] using h0 (flip i (flip j x)) hnone.2.2.2
-    rw [hv0, hvi0, hvj0, hvij0] at hsum
-    exact absurd hsum (by decide)
-  -- Each accepting input covers at most 4 inputs under `{id, flip i, flip j, flip i ∘ flip j}`.
-  let T : Finset (Fin m → Bool) := Finset.univ.filter fun x => BitString.quadForm Q x = true
-  have huniv : (Finset.univ : Finset (Fin m → Bool)) ⊆
-      T ∪ T.image (flip i) ∪ T.image (flip j) ∪ T.image (flip j ∘ flip i) := by
-    intro x _
-    rcases hfour x with h1 | h2 | h3 | h4
-    · exact mem_union_left _ (mem_union_left _ (mem_union_left _ (mem_filter.mpr ⟨mem_univ x, h1⟩)))
-    · refine mem_union_left _ (mem_union_left _ (mem_union_right _ ?_))
-      exact mem_image.mpr ⟨flip i x, mem_filter.mpr ⟨mem_univ _, h2⟩, hflip_invol i x⟩
-    · refine mem_union_left _ (mem_union_right _ ?_)
-      exact mem_image.mpr ⟨flip j x, mem_filter.mpr ⟨mem_univ _, h3⟩, hflip_invol j x⟩
-    · refine mem_union_right _ ?_
-      refine mem_image.mpr ⟨flip i (flip j x), mem_filter.mpr ⟨mem_univ _, h4⟩, ?_⟩
-      change flip j (flip i (flip i (flip j x))) = x
-      rw [hflip_invol i, hflip_invol j]
-  calc 2 ^ m = #(Finset.univ : Finset (Fin m → Bool)) := by
-        rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-    _ ≤ #(T ∪ T.image (flip i) ∪ T.image (flip j) ∪ T.image (flip j ∘ flip i)) :=
-      card_le_card huniv
-    _ ≤ #T + #(T.image (flip i)) + #(T.image (flip j)) + #(T.image (flip j ∘ flip i)) := by
-      have h1 := card_union_le (T ∪ T.image (flip i) ∪ T.image (flip j))
-        (T.image (flip j ∘ flip i))
-      have h2 := card_union_le (T ∪ T.image (flip i)) (T.image (flip j))
-      have h3 := card_union_le T (T.image (flip i))
-      omega
-    _ ≤ #T + #T + #T + #T := by
-      have hi := card_image_le (s := T) (f := flip i)
-      have hj := card_image_le (s := T) (f := flip j)
-      have hij := card_image_le (s := T) (f := flip j ∘ flip i)
-      omega
-    _ = 4 * #T := by ring
+  let T : Finset (Fin m → ZMod 2) := Finset.univ.filter fun v => v ⬝ᵥ Q *ᵥ v = 1
+  have hcard_eq : #{x : Fin m → Bool | BitString.quadForm Q x = true} = #T :=
+    card_equiv (toZModSpace (Fin m)).toEquiv fun x => by
+      simp only [T, mem_filter, mem_univ, true_and, BitString.quadForm_eq_bitEquiv, bitEquiv,
+        RingEquiv.coe_mk, Equiv.coe_fn_mk, decide_eq_true_iff]
+      rfl
+  -- Translate by the 4-element subgroup `{0, e_i, e_j, e_i + e_j}`; by `quadForm_polar_sum`,
+  -- the four evaluations sum to `(Q + Qᵀ) i j = 1`, so every `v` has a translate in `T`.
+  let ei : Fin m → ZMod 2 := Pi.single i 1
+  let ej : Fin m → ZMod 2 := Pi.single j 1
+  let shifts : Finset (Fin m → ZMod 2) := {0, ei, ej, ei + ej}
+  have huniv : (Finset.univ : Finset (Fin m → ZMod 2)) ⊆
+      shifts.biUnion fun s => T.image (· + s) := fun v _ => by
+    have hpolar : v ⬝ᵥ Q *ᵥ v + (v + ei) ⬝ᵥ Q *ᵥ (v + ei) + (v + ej) ⬝ᵥ Q *ᵥ (v + ej) +
+        (v + ei + ej) ⬝ᵥ Q *ᵥ (v + ei + ej) = 1 := by
+      rw [quadForm_polar_sum, single_dotProduct, mulVec_single]
+      simp only [one_mul, Pi.smul_apply, MulOpposite.smul_eq_mul_unop, MulOpposite.unop_op,
+        col_apply, hij_one]
+    have hhit : ∃ s ∈ shifts, v + s ∈ T := by
+      by_contra hnone
+      push Not at hnone
+      have h0 : ∀ s ∈ shifts, (v + s) ⬝ᵥ Q *ᵥ (v + s) = 0 := fun s hs => by
+        have hne : (v + s) ⬝ᵥ Q *ᵥ (v + s) ≠ 1 := by
+          have := hnone s hs
+          simp only [T, mem_filter, mem_univ, true_and] at this
+          exact this
+        revert hne
+        generalize (v + s) ⬝ᵥ Q *ᵥ (v + s) = z
+        decide +revert
+      have h00 := h0 0 (by simp only [shifts, mem_insert, mem_singleton, true_or])
+      have h0i := h0 ei (by simp only [shifts, mem_insert, mem_singleton, true_or, or_true])
+      have h0j := h0 ej (by simp only [shifts, mem_insert, mem_singleton, true_or, or_true])
+      have h0ij := h0 (ei + ej) (by simp only [shifts, mem_insert, mem_singleton, or_true])
+      rw [add_zero] at h00
+      rw [← add_assoc] at h0ij
+      rw [h00, h0i, h0j, h0ij] at hpolar
+      exact absurd hpolar (by decide)
+    obtain ⟨s, hs, hvs⟩ := hhit
+    have hadd_self : (v + s) + s = v := by
+      funext t
+      simp only [Pi.add_apply, add_assoc]
+      have : s t + s t = 0 := by
+        generalize s t = z
+        decide +revert
+      rw [this, add_zero]
+    exact mem_biUnion.mpr ⟨s, hs, mem_image.mpr ⟨v + s, hvs, hadd_self⟩⟩
+  have hshifts_card : #shifts ≤ 4 := by
+    calc #shifts ≤ #{ei, ej, ei + ej} + 1 := card_insert_le _ _
+      _ ≤ (#{ej, ei + ej} + 1) + 1 := Nat.add_le_add_right (card_insert_le _ _) 1
+      _ ≤ ((#{ei + ej} + 1) + 1) + 1 :=
+          Nat.add_le_add_right (Nat.add_le_add_right (card_insert_le _ _) 1) 1
+      _ = 4 := by simp only [card_singleton]
+  rw [hcard_eq]
+  calc 2 ^ m = #(Finset.univ : Finset (Fin m → ZMod 2)) := by
+        rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+    _ ≤ #(shifts.biUnion fun s => T.image (· + s)) := card_le_card huniv
+    _ ≤ ∑ s ∈ shifts, #(T.image (· + s)) := card_biUnion_le
+    _ ≤ ∑ _s ∈ shifts, #T := sum_le_sum fun _ _ => card_image_le
+    _ = #shifts * #T := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ 4 * #T := Nat.mul_le_mul_right _ hshifts_card
 
 /-- Quadratic form decomposition into three disjoint coordinate blocks `A`, `B`, `C = (A ∪ B)ᶜ`:
 `v ⬝ᵥ Q *ᵥ v = g(u, z) + h(w, z) + u ⬝ᵥ (Q + Qᵀ)_{A,B} *ᵥ w`. -/
@@ -2040,59 +1841,21 @@ theorem quadForm_split_three {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
       ((∑ i : B, ∑ j : B, w i * Q i.val j.val * w j) +
        (∑ i : B, ∑ j : ↥(A ∪ B)ᶜ, w i * (Q + Qᵀ) i.val j.val * z j)) +
       u ⬝ᵥ ((Q + Qᵀ).submatrix (Subtype.val : A → Fin m) (Subtype.val : B → Fin m)) *ᵥ w := by
-  let C : Finset (Fin m) := (A ∪ B)ᶜ
   have hsplit (f : Fin m → ZMod 2) :
-      ∑ i : Fin m, f i = (∑ i : A, f i.val) + (∑ j : B, f j.val) + (∑ k : C, f k.val) := by
-    have huniv : (Finset.univ : Finset (Fin m)) = (A ∪ B) ∪ C := (union_compl (A ∪ B)).symm
-    have hdisj : Disjoint (A ∪ B) C := disjoint_compl_right
-    calc ∑ i : Fin m, f i = ∑ i ∈ (A ∪ B) ∪ C, f i := by rw [← huniv]
-      _ = (∑ i ∈ A ∪ B, f i) + ∑ k ∈ C, f k := Finset.sum_union hdisj
-      _ = (∑ i ∈ A, f i) + (∑ j ∈ B, f j) + ∑ k ∈ C, f k := by rw [Finset.sum_union hAB]
-      _ = (∑ i : A, f i.val) + (∑ j : B, f j.val) + (∑ k : C, f k.val) := by
-          simp only [Finset.sum_coe_sort]
-  have hswap (S T : Finset (Fin m)) :
-      ∑ j : T, ∑ i : S, v j.val * Q j.val i.val * v i.val =
-        ∑ i : S, ∑ j : T, v i.val * Qᵀ i.val j.val * v j.val := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    simp only [transpose_apply]
-    ring
-  have hpair (S T : Finset (Fin m)) (fS : S → ZMod 2) (fT : T → ZMod 2)
-      (hfS : ∀ i : S, v i.val = fS i) (hfT : ∀ j : T, v j.val = fT j) :
-      (∑ i : S, ∑ j : T, v i.val * Q i.val j.val * v j.val) +
-        (∑ j : T, ∑ i : S, v j.val * Q j.val i.val * v i.val) =
-        ∑ i : S, ∑ j : T, fS i * (Q + Qᵀ) i.val j.val * fT j := by
-    rw [hswap S T, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [hfS, hfT, Matrix.add_apply]
-    ring
-  have hdiag (S : Finset (Fin m)) (fS : S → ZMod 2) (hfS : ∀ i : S, v i.val = fS i) :
-      ∑ i : S, ∑ j : S, v i.val * Q i.val j.val * v j.val =
-        ∑ i : S, ∑ j : S, fS i * Q i.val j.val * fS j :=
-    Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by simp only [hfS]
-  have hbilin :
-      u ⬝ᵥ ((Q + Qᵀ).submatrix (Subtype.val : A → Fin m) (Subtype.val : B → Fin m)) *ᵥ w =
-        ∑ i : A, ∑ j : B, u i * (Q + Qᵀ) i.val j.val * w j := by
-    simp only [dotProduct, mulVec, submatrix_apply, Finset.mul_sum, mul_assoc]
-  have h9 :
-      v ⬝ᵥ Q *ᵥ v =
-        (∑ i : A, ∑ j : A, v i.val * Q i.val j.val * v j.val) +
-        (∑ i : A, ∑ j : B, v i.val * Q i.val j.val * v j.val) +
-        (∑ i : A, ∑ j : C, v i.val * Q i.val j.val * v j.val) +
-        ((∑ i : B, ∑ j : A, v i.val * Q i.val j.val * v j.val) +
-         (∑ i : B, ∑ j : B, v i.val * Q i.val j.val * v j.val) +
-         (∑ i : B, ∑ j : C, v i.val * Q i.val j.val * v j.val)) +
-        ((∑ i : C, ∑ j : A, v i.val * Q i.val j.val * v j.val) +
-         (∑ i : C, ∑ j : B, v i.val * Q i.val j.val * v j.val) +
-         (∑ i : C, ∑ j : C, v i.val * Q i.val j.val * v j.val)) := by
-    calc v ⬝ᵥ Q *ᵥ v = ∑ i : Fin m, ∑ j : Fin m, v i * Q i j * v j := by
-          simp only [dotProduct, mulVec, Finset.mul_sum, mul_assoc]
-      _ = _ := by simp only [hsplit, Finset.sum_add_distrib]
-  rw [h9, hbilin, ← hdiag A u hvA, ← hdiag B w hvB, ← hdiag C z hvC,
-    ← hpair A B u w hvA hvB, ← hpair A C u z hvA hvC, ← hpair B C w z hvB hvC]
-  ring
+      ∑ i : Fin m, f i = (∑ i : A, f i.val) + (∑ j : B, f j.val) + (∑ k : ↥(A ∪ B)ᶜ, f k.val) := by
+    rw [Finset.sum_coe_sort A, Finset.sum_coe_sort B, Finset.sum_coe_sort (A ∪ B)ᶜ,
+      ← Finset.sum_union hAB, ← Finset.sum_union disjoint_compl_right, union_compl]
+  have hswap {S T : Finset (Fin m)} (f : S → ZMod 2) (g : T → ZMod 2) :
+      ∑ j : T, ∑ i : S, g j * Q j.val i.val * f i =
+        ∑ i : S, ∑ j : T, f i * Q j.val i.val * g j :=
+    Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  calc v ⬝ᵥ Q *ᵥ v = ∑ i : Fin m, ∑ j : Fin m, v i * Q i j * v j := by
+        simp only [dotProduct, mulVec, Finset.mul_sum, mul_assoc]
+    _ = _ := by
+        simp only [hsplit, dotProduct, mulVec, submatrix_apply, Matrix.add_apply, transpose_apply,
+          Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib, ← mul_assoc, hvA, hvB, hvC,
+          hswap u w, hswap u z, hswap w z]
+        ring
 
 /-- **Balanced rectangle bound for quadratic forms via Lindsey's lemma**: if a balanced
 `s`-rectangle `R` is contained in `{x | BitString.quadForm Q x = true}`, then
@@ -2111,163 +1874,149 @@ theorem BalancedRectangle.card_mul_two_pow_blockRank_le_of_subset_quadForm
   set M : Matrix A B (ZMod 2) := (Q + Qᵀ).submatrix Subtype.val Subtype.val
   have hrank : M.rank = (Q + Qᵀ).blockRank (↑A : Set (Fin m)) (↑B : Set (Fin m)) :=
     ((Q + Qᵀ).blockRank_eq_rank (↑A : Set (Fin m)) (↑B : Set (Fin m))).symm
-  -- Bijection between `Fin m → ZMod 2` and `(A → ZMod 2) × (B → ZMod 2) × (C → ZMod 2)`.
-  let glue : (A → ZMod 2) → (B → ZMod 2) → (C → ZMod 2) → (Fin m → ZMod 2) :=
-    fun u w z i =>
-      if hA : i ∈ A then u ⟨i, hA⟩
-      else if hB : i ∈ B then w ⟨i, hB⟩
-      else z ⟨i, mem_compl.mpr (by simp [hA, hB])⟩
-  have hglueA (u : A → ZMod 2) (w : B → ZMod 2) (z : C → ZMod 2) (i : A) :
-      glue u w z i.val = u i := by simp [glue, i.property]
-  have hglueB (u : A → ZMod 2) (w : B → ZMod 2) (z : C → ZMod 2) (j : B) :
-      glue u w z j.val = w j := by
-    have hjA : j.val ∉ A := disjoint_right.mp R.disjoint j.property
-    simp [glue, hjA, j.property]
-  have hglueC (u : A → ZMod 2) (w : B → ZMod 2) (z : C → ZMod 2) (k : C) :
-      glue u w z k.val = z k := by
-    have hk := mem_compl.mp k.property
-    rw [mem_union, not_or] at hk
-    simp [glue, hk.1, hk.2]
-  let toBits : (Fin m → ZMod 2) → (Fin m → Bool) := fun v i => bitEquiv (v i)
-  have hbitVal_toBits (v : Fin m → ZMod 2) :
-      (fun i => bitVal (ZMod 2) (toBits v i)) = v := by
-    funext i
-    change bitVal (ZMod 2) (bitEquiv (v i)) = v i
-    generalize v i = a
-    decide +revert
-  have htoBits_bitVal (x : Fin m → Bool) :
-      toBits (fun i => bitVal (ZMod 2) (x i)) = x := by
-    funext i
-    change bitEquiv (bitVal (ZMod 2) (x i)) = x i
-    cases x i <;> decide
+  -- Split `(Fin m → Bool) ≃ (C → ZMod 2) × (A → ZMod 2) × (B → ZMod 2)` via `toZModSpace` and
+  -- `Equiv.piEquivPiSubtypeProd`.
+  let eA : {x : {i : Fin m // i ∉ C} // x.val ∈ A} ≃ A :=
+    { toFun := fun ⟨⟨i, _⟩, hi⟩ => ⟨i, hi⟩
+      invFun := fun ⟨i, hi⟩ => ⟨⟨i, fun h => mem_compl.mp h (mem_union_left B hi)⟩, hi⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  let eB : {x : {i : Fin m // i ∉ C} // x.val ∉ A} ≃ B :=
+    { toFun := fun ⟨⟨i, hiC⟩, hiA⟩ =>
+        ⟨i, (mem_union.mp (not_not.mp (mem_compl.not.mp hiC))).resolve_left hiA⟩
+      invFun := fun ⟨j, hj⟩ =>
+        ⟨⟨j, fun h => mem_compl.mp h (mem_union_right A hj)⟩, disjoint_right.mp R.disjoint hj⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  let eVec : (Fin m → ZMod 2) ≃ (C → ZMod 2) × (A → ZMod 2) × (B → ZMod 2) :=
+    (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ : Fin m => ZMod 2).trans
+      (Equiv.prodCongr (Equiv.refl _)
+        ((Equiv.piEquivPiSubtypeProd (fun x : {i : Fin m // i ∉ C} => x.val ∈ A)
+            fun _ => ZMod 2).trans
+          (Equiv.prodCongr (Equiv.arrowCongr eA (Equiv.refl _))
+            (Equiv.arrowCongr eB (Equiv.refl _)))))
   let splitEquiv : (Fin m → Bool) ≃ (C → ZMod 2) × (A → ZMod 2) × (B → ZMod 2) :=
-    { toFun := fun x =>
-        (fun k => bitVal (ZMod 2) (x k.val),
-         fun i => bitVal (ZMod 2) (x i.val),
-         fun j => bitVal (ZMod 2) (x j.val))
-      invFun := fun p => toBits (glue p.2.1 p.2.2 p.1)
-      left_inv := fun x => by
-        funext i
-        change bitEquiv (glue (fun a => bitVal (ZMod 2) (x a.val))
-          (fun b => bitVal (ZMod 2) (x b.val)) (fun c => bitVal (ZMod 2) (x c.val)) i) = x i
-        have hgl : glue (fun a => bitVal (ZMod 2) (x a.val))
-            (fun b => bitVal (ZMod 2) (x b.val)) (fun c => bitVal (ZMod 2) (x c.val)) i =
-            bitVal (ZMod 2) (x i) := by
-          dsimp only [glue]
-          split_ifs <;> rfl
-        rw [hgl]
-        exact congrFun (htoBits_bitVal x) i
-      right_inv := fun ⟨z, u, w⟩ => by
-        refine Prod.ext (funext fun k => ?_) (Prod.ext (funext fun i => ?_) (funext fun j => ?_))
-        · simpa [hglueC] using congrFun (hbitVal_toBits (glue u w z)) k.val
-        · simpa [hglueA] using congrFun (hbitVal_toBits (glue u w z)) i.val
-        · simpa [hglueB] using congrFun (hbitVal_toBits (glue u w z)) j.val }
+    (toZModSpace (Fin m)).toEquiv.trans eVec
+  let glue (z : C → ZMod 2) (u : A → ZMod 2) (w : B → ZMod 2) : Fin m → ZMod 2 :=
+    eVec.symm (z, u, w)
+  have heVec_apply (v : Fin m → ZMod 2) :
+      eVec v = (fun k : C => v k.val, fun i : A => v i.val, fun j : B => v j.val) := rfl
+  have hglue (z : C → ZMod 2) (u : A → ZMod 2) (w : B → ZMod 2) :
+      (∀ i : A, glue z u w i.val = u i) ∧
+      (∀ j : B, glue z u w j.val = w j) ∧
+      (∀ k : C, glue z u w k.val = z k) := by
+    have h := eVec.apply_symm_apply (z, u, w)
+    rw [heVec_apply, Prod.mk.injEq, Prod.mk.injEq] at h
+    rcases h with ⟨hC, hA, hB⟩
+    exact ⟨congrFun hA, congrFun hB, congrFun hC⟩
   -- For each fixed `z : C → ZMod 2`, the slice is a product `Pz × Qz` bounded by Lindsey's lemma.
   let Pz (z : C → ZMod 2) : Finset (A → ZMod 2) :=
-    Finset.univ.filter fun u => R.predLeft (toBits (glue u 0 z))
+    Finset.univ.filter fun u => R.predLeft ((toZModSpace (Fin m)).symm (glue z u 0))
   let Qz (z : C → ZMod 2) : Finset (B → ZMod 2) :=
-    Finset.univ.filter fun w => R.predRight (toBits (glue 0 w z))
+    Finset.univ.filter fun w => R.predRight ((toZModSpace (Fin m)).symm (glue z 0 w))
   have hmem_slice (z : C → ZMod 2) (u : A → ZMod 2) (w : B → ZMod 2) :
-      toBits (glue u w z) ∈ R.toSet ↔ u ∈ Pz z ∧ w ∈ Qz z := by
-    simp only [BalancedRectangle.toSet, Set.mem_ofPred_eq, Pz, Qz, mem_filter, mem_univ, true_and]
+      splitEquiv.symm (z, u, w) ∈ R.toSet ↔ u ∈ Pz z ∧ w ∈ Qz z := by
+    rcases hglue z u w with ⟨hwA, hwB, hwC⟩
+    rcases hglue z u 0 with ⟨h0LA, _, h0LC⟩
+    rcases hglue z 0 w with ⟨_, h0RB, h0RC⟩
+    simp only [BalancedRectangle.toSet, Set.mem_ofPred_eq, Pz, Qz, mem_filter, mem_univ, true_and,
+      splitEquiv, Equiv.symm_trans_apply]
     refine and_congr ?_ ?_
-    · exact R.indepLeft _ _ fun i hiB => by
-        dsimp only [toBits, glue]
-        by_cases hA : i ∈ A
-        · rw [dite_eq_left hA, dite_eq_left hA]
-        · rw [dite_eq_right hA, dite_eq_right hA, dite_eq_right hiB, dite_eq_right hiB]
-    · exact R.indepRight _ _ fun i hiA => by
-        dsimp only [toBits, glue]
-        rw [dite_eq_right hiA, dite_eq_right hiA]
+    · refine R.indepLeft _ _ fun i hiB => congrArg bitEquiv ?_
+      change glue z u w i = glue z u 0 i
+      by_cases hiA : i ∈ A
+      · rw [hwA ⟨i, hiA⟩, h0LA ⟨i, hiA⟩]
+      · have hiC : i ∈ C := mem_compl.mpr (mt mem_union.mp (not_or.mpr ⟨hiA, hiB⟩))
+        rw [hwC ⟨i, hiC⟩, h0LC ⟨i, hiC⟩]
+    · refine R.indepRight _ _ fun i hiA => congrArg bitEquiv ?_
+      change glue z u w i = glue z 0 w i
+      by_cases hiB : i ∈ B
+      · rw [hwB ⟨i, hiB⟩, h0RB ⟨i, hiB⟩]
+      · have hiC : i ∈ C := mem_compl.mpr (mt mem_union.mp (not_or.mpr ⟨hiA, hiB⟩))
+        rw [hwC ⟨i, hiC⟩, h0RC ⟨i, hiC⟩]
   have hcard_R : #R.toSet.toFinset = ∑ z : C → ZMod 2, #(Pz z) * #(Qz z) := by
-    have h1 : #R.toSet.toFinset =
-        #(Finset.univ.filter fun p : (C → ZMod 2) × (A → ZMod 2) × (B → ZMod 2) =>
-          p.2.1 ∈ Pz p.1 ∧ p.2.2 ∈ Qz p.1) := by
-      refine card_bij (fun x _ => splitEquiv x) (fun x hx => ?_)
-        (fun x₁ _ x₂ _ hEq => splitEquiv.injective hEq) (fun p hp => ?_)
-      · have hxR : x ∈ R.toSet := Set.mem_toFinset.mp hx
-        have hx' : splitEquiv.symm (splitEquiv x) ∈ R.toSet := by
-          rwa [splitEquiv.symm_apply_apply]
-        exact mem_filter.mpr ⟨mem_univ _, (hmem_slice _ _ _).mp hx'⟩
-      · refine ⟨splitEquiv.symm p, Set.mem_toFinset.mpr ?_, splitEquiv.apply_symm_apply p⟩
-        exact (hmem_slice p.1 p.2.1 p.2.2).mpr (mem_filter.mp hp).2
-    rw [h1, Finset.card_filter, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [Fintype.sum_prod_type]
-    have hinner : ∀ u : A → ZMod 2,
-        ∑ w : B → ZMod 2, (if u ∈ Pz z ∧ w ∈ Qz z then 1 else 0) =
-          if u ∈ Pz z then #(Qz z) else 0 := by
-      intro u
-      by_cases hu : u ∈ Pz z
-      · simp [hu]
-      · simp [hu]
-    simp_rw [hinner]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-      Finset.filter_mem_eq_inter, Finset.univ_inter]
+    have hbij : #R.toSet.toFinset =
+        #(Finset.univ.sigma fun z : C → ZMod 2 => Pz z ×ˢ Qz z) :=
+      card_bij' (fun x _ => ⟨(splitEquiv x).1, (splitEquiv x).2⟩)
+        (fun p _ => splitEquiv.symm (p.1, p.2))
+        (fun x hx => by
+          rcases hsplit : splitEquiv x with ⟨z, u, w⟩
+          have hx' : splitEquiv.symm (z, u, w) ∈ R.toSet := by
+            rw [← hsplit, splitEquiv.symm_apply_apply]
+            exact Set.mem_toFinset.mp hx
+          exact mem_sigma.mpr ⟨mem_univ _, mem_product.mpr ((hmem_slice z u w).mp hx')⟩)
+        (fun ⟨z, u, w⟩ hp => Set.mem_toFinset.mpr
+          ((hmem_slice z u w).mpr (mem_product.mp (mem_sigma.mp hp).2)))
+        (fun x _ => splitEquiv.symm_apply_apply x)
+        (fun ⟨z, u, w⟩ _ => by simp only [splitEquiv.apply_symm_apply])
+    rw [hbij, card_sigma]
+    exact Finset.sum_congr rfl fun z _ => card_product _ _
   -- Lindsey bound on each slice `z`.
   have hslice_bound (z : C → ZMod 2) :
       #(Pz z) * #(Qz z) * 2 ^ M.rank ≤ 2 ^ #A * 2 ^ #B := by
-    let gZ : (A → ZMod 2) → ZMod 2 := fun u =>
+    let gZ (u : A → ZMod 2) : ZMod 2 :=
       (∑ i : A, ∑ j : A, u i * Q i.val j.val * u j) +
       (∑ i : A, ∑ j : C, u i * (Q + Qᵀ) i.val j.val * z j) +
       (∑ i : C, ∑ j : C, z i * Q i.val j.val * z j)
-    let hZ : (B → ZMod 2) → ZMod 2 := fun w =>
+    let hZ (w : B → ZMod 2) : ZMod 2 :=
       (∑ i : B, ∑ j : B, w i * Q i.val j.val * w j) +
       (∑ i : B, ∑ j : C, w i * (Q + Qᵀ) i.val j.val * z j)
-    let gR : (A → ZMod 2) → ℝ := fun u => (-1 : ℝ) ^ (gZ u).val
-    let hR : (B → ZMod 2) → ℝ := fun w => (-1 : ℝ) ^ (hZ w).val
-    have hg : ∀ u, |gR u| ≤ 1 := fun u => by simp [gR]
-    have hh : ∀ w, |hR w| ≤ 1 := fun w => by simp [hR]
-    have hlindsey := Matrix.sq_sum_bilinear_mul_two_pow_rank_le M (Pz z) (Qz z) gR hR hg hh
+    let gR (u : A → ZMod 2) : ℝ := (-1 : ℝ) ^ (gZ u).val
+    let hR (w : B → ZMod 2) : ℝ := (-1 : ℝ) ^ (hZ w).val
+    have hlindsey := Matrix.sq_sum_bilinear_mul_two_pow_rank_le M (Pz z) (Qz z) gR hR
+      (fun u => by simp only [gR, abs_pow, abs_neg, abs_one, one_pow, le_refl])
+      (fun w => by simp only [hR, abs_pow, abs_neg, abs_one, one_pow, le_refl])
     have hsum_eq :
         ∑ u ∈ Pz z, ∑ w ∈ Qz z, gR u * hR w * (-1 : ℝ) ^ (u ⬝ᵥ M *ᵥ w).val =
           -((#(Pz z) : ℝ) * #(Qz z)) := by
       have hterm : ∀ u ∈ Pz z, ∀ w ∈ Qz z,
-          gR u * hR w * (-1 : ℝ) ^ (u ⬝ᵥ M *ᵥ w).val = (-1 : ℝ) := by
-        intro u hu w hw
-        have hmem : toBits (glue u w z) ∈ R.toSet := (hmem_slice z u w).mpr ⟨hu, hw⟩
-        have hq : BitString.quadForm Q (toBits (glue u w z)) = true := hsub hmem
-        have hval1 : glue u w z ⬝ᵥ Q *ᵥ glue u w z = 1 := by
-          have := (BitString.quadForm_eq_true_iff Q (toBits (glue u w z))).mp hq
-          rwa [hbitVal_toBits] at this
-        have hsplit := quadForm_split_three Q A B R.disjoint (glue u w z) u w z
-          (hglueA u w z) (hglueB u w z) (hglueC u w z)
-        have hsum1 : gZ u + hZ w + u ⬝ᵥ M *ᵥ w = 1 := hsplit.symm.trans hval1
-        calc gR u * hR w * (-1 : ℝ) ^ (u ⬝ᵥ M *ᵥ w).val
-            = (-1 : ℝ) ^ (gZ u + hZ w).val * (-1 : ℝ) ^ (u ⬝ᵥ M *ᵥ w).val := by
-              rw [ZMod.neg_one_pow_val_add]
-          _ = (-1 : ℝ) ^ (gZ u + hZ w + u ⬝ᵥ M *ᵥ w).val := (ZMod.neg_one_pow_val_add _ _).symm
-          _ = (-1 : ℝ) ^ (1 : ZMod 2).val := by rw [hsum1]
-          _ = -1 := by rw [show (1 : ZMod 2).val = 1 from rfl]; simp
+          gR u * hR w * (-1 : ℝ) ^ (u ⬝ᵥ M *ᵥ w).val = (-1 : ℝ) := fun u hu w hw => by
+        have hq : BitString.quadForm Q (splitEquiv.symm (z, u, w)) = true :=
+          hsub ((hmem_slice z u w).mpr ⟨hu, hw⟩)
+        rw [BitString.quadForm_eq_bitEquiv] at hq
+        have hval1 : glue z u w ⬝ᵥ Q *ᵥ glue z u w = 1 := by
+          have hto : toZModSpace (Fin m) (splitEquiv.symm (z, u, w)) = glue z u w :=
+            (toZModSpace (Fin m)).apply_symm_apply (glue z u w)
+          rw [hto] at hq
+          simpa only [bitEquiv, RingEquiv.coe_mk, Equiv.coe_fn_mk, decide_eq_true_iff] using hq
+        rcases hglue z u w with ⟨hA', hB', hC'⟩
+        have hsum1 : gZ u + hZ w + u ⬝ᵥ M *ᵥ w = 1 :=
+          (quadForm_split_three Q A B R.disjoint (glue z u w) u w z hA' hB' hC').symm.trans hval1
+        simp only [gR, hR, ← ZMod.neg_one_pow_val_add, hsum1]
+        rw [show (1 : ZMod 2).val = 1 from rfl, pow_one]
       calc ∑ u ∈ Pz z, ∑ w ∈ Qz z, gR u * hR w * (-1 : ℝ) ^ (u ⬝ᵥ M *ᵥ w).val
           = ∑ u ∈ Pz z, ∑ _w ∈ Qz z, (-1 : ℝ) :=
             Finset.sum_congr rfl fun u hu => Finset.sum_congr rfl fun w hw => hterm u hu w hw
-        _ = -((#(Pz z) : ℝ) * #(Qz z)) := by simp [Finset.sum_const, nsmul_eq_mul]
+        _ = -((#(Pz z) : ℝ) * #(Qz z)) := by
+            simp only [Finset.sum_const, nsmul_eq_mul, mul_neg, mul_one, neg_mul,
+              mul_comm (#(Pz z) : ℝ)]
     rw [hsum_eq, neg_sq] at hlindsey
     simp only [Fintype.card_coe] at hlindsey
+    have hnat : (#(Pz z) * #(Qz z)) ^ 2 * 2 ^ M.rank ≤ #(Pz z) * #(Qz z) * (2 ^ #A * 2 ^ #B) := by
+      have hR : ((#(Pz z) * #(Qz z)) ^ 2 * 2 ^ M.rank : ℝ) ≤
+          (#(Pz z) * #(Qz z) * (2 ^ #A * 2 ^ #B) : ℝ) := by
+        rw [mul_assoc ((#(Pz z) : ℝ) * #(Qz z))] at hlindsey
+        exact_mod_cast hlindsey
+      exact_mod_cast hR
     rcases Nat.eq_zero_or_pos (#(Pz z) * #(Qz z)) with h0 | hpos
-    · simp [h0]
-    · have hposR : (0 : ℝ) < (#(Pz z) : ℝ) * #(Qz z) := by exact_mod_cast hpos
-      have hreal : ((#(Pz z) : ℝ) * #(Qz z)) * 2 ^ M.rank ≤ 2 ^ #A * 2 ^ #B := by
-        refine le_of_mul_le_mul_left ?_ hposR
-        calc ((#(Pz z) : ℝ) * #(Qz z)) * (((#(Pz z) : ℝ) * #(Qz z)) * 2 ^ M.rank)
-            = ((#(Pz z) : ℝ) * #(Qz z)) ^ 2 * 2 ^ M.rank := by ring
-          _ ≤ #(Pz z) * #(Qz z) * 2 ^ #A * 2 ^ #B := hlindsey
-          _ = ((#(Pz z) : ℝ) * #(Qz z)) * (2 ^ #A * 2 ^ #B) := by ring
-      exact_mod_cast hreal
+    · simp only [h0, zero_mul, Nat.zero_le]
+    · exact Nat.le_of_mul_le_mul_left (by
+        calc #(Pz z) * #(Qz z) * (#(Pz z) * #(Qz z) * 2 ^ M.rank)
+            = (#(Pz z) * #(Qz z)) ^ 2 * 2 ^ M.rank := by ring
+          _ ≤ #(Pz z) * #(Qz z) * (2 ^ #A * 2 ^ #B) := hnat) hpos
   -- Sum over all `2 ^ #C` assignments `z : C → ZMod 2`.
   have hcards : #C + #A + #B = m := by
     have h1 := card_compl_add_card (A ∪ B)
-    have h2 : #(A ∪ B) = #A + #B := card_union_of_disjoint R.disjoint
+    have hdisj : Disjoint A B := R.disjoint
     change #C + #(A ∪ B) = Fintype.card (Fin m) at h1
-    rw [h2, Fintype.card_fin] at h1
+    rw [card_union_of_disjoint hdisj, Fintype.card_fin] at h1
     omega
   rw [← hrank, hcard_R, Finset.sum_mul]
   calc ∑ z : C → ZMod 2, #(Pz z) * #(Qz z) * 2 ^ M.rank
-      ≤ ∑ _z : C → ZMod 2, (2 ^ #A * 2 ^ #B) :=
-        Finset.sum_le_sum fun z _ => hslice_bound z
-    _ = Fintype.card (C → ZMod 2) * (2 ^ #A * 2 ^ #B) := by simp
-    _ = 2 ^ #C * (2 ^ #A * 2 ^ #B) := by simp [ZMod.card]
+      ≤ ∑ _z : C → ZMod 2, (2 ^ #A * 2 ^ #B) := Finset.sum_le_sum fun z _ => hslice_bound z
+    _ = Fintype.card (C → ZMod 2) * (2 ^ #A * 2 ^ #B) := by
+        rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    _ = 2 ^ #C * (2 ^ #A * 2 ^ #B) := by rw [Fintype.card_fun, Fintype.card_coe, ZMod.card]
     _ = 2 ^ (#C + #A + #B) := by rw [pow_add, pow_add, mul_assoc]
     _ = 2 ^ m := by rw [hcards]
 
@@ -2289,12 +2038,9 @@ theorem quadForm_readK_nbp_lower_bound
   classical
   set s := m / (16 * 4 ^ k)
   -- `Q + Qᵀ ≠ 0` follows immediately from `hr_pos` and `hrank` on any two disjoint `s`-sets.
-  have h4k : 4 ≤ 4 ^ k := by
-    have := Nat.pow_le_pow_right (by omega : 1 ≤ 4) hk
-    simpa using this
-  have h2s : 2 * s ≤ m := by
-    have hle : 16 * 4 ^ k * s ≤ m := Nat.mul_div_le m (16 * 4 ^ k)
-    nlinarith
+  have h2s : 2 * s ≤ m :=
+    (Nat.mul_le_mul_right s (by have := Nat.one_le_pow k 4 (by omega); omega)).trans
+      (Nat.mul_div_le m _)
   have hQ_nz : Q + Qᵀ ≠ 0 := by
     intro h0
     obtain ⟨A, _, hAcard⟩ := exists_subset_card_eq (s := (Finset.univ : Finset (Fin m)))
@@ -2304,13 +2050,11 @@ theorem quadForm_readK_nbp_lower_bound
       rw [hAcard, Fintype.card_fin] at this
       omega
     obtain ⟨B, hBsub, hBcard⟩ := exists_subset_card_eq hAc_ge
-    have hAB : Disjoint A B := disjoint_of_subset_right hBsub disjoint_compl_right
-    have hr0 := hrank A B hAB (le_of_eq hAcard.symm) (le_of_eq hBcard.symm)
+    have hr0 := hrank A B (disjoint_of_subset_right hBsub disjoint_compl_right)
+      (le_of_eq hAcard.symm) (le_of_eq hBcard.symm)
     rw [h0, Matrix.blockRank_eq_rank] at hr0
-    have hsub0 : (0 : Matrix (Fin m) (Fin m) (ZMod 2)).submatrix
-        (Subtype.val : (↑A : Set (Fin m)) → Fin m)
-        (Subtype.val : (↑B : Set (Fin m)) → Fin m) = 0 := rfl
-    rw [hsub0, Matrix.rank_zero] at hr0
+    change r ≤ (0 : Matrix (↑A : Set (Fin m)) (↑B : Set (Fin m)) (ZMod 2)).rank at hr0
+    rw [Matrix.rank_zero] at hr0
     omega
   obtain ⟨cover, hlen, hsub, hcov⟩ := P.exists_balancedRectangle_cover_of_isReadK hk hread hm
   have hT_ge : 2 ^ m ≤ 4 * ({x : Fin m → Bool | P.Accepts x} : Set _).ncard := by
@@ -2321,46 +2065,14 @@ theorem quadForm_readK_nbp_lower_bound
     rw [hEq]
     exact card_quadForm_true_ge Q hQ_nz
   -- Sum the Lindsey rectangle bound across all rectangles in `cover`.
-  have hrect_le : ∀ R ∈ cover, R.toSet.ncard * 2 ^ r ≤ 2 ^ m := by
-    intro R hR
-    have hrR : r ≤ (Q + Qᵀ).blockRank (↑R.left : Set (Fin m)) (↑R.right : Set (Fin m)) :=
-      hrank R.left R.right R.disjoint R.card_left R.card_right
-    have hL := R.card_mul_two_pow_blockRank_le_of_subset_quadForm Q
-      fun x hx => (hcomp x).mp (hsub R hR hx)
-    exact (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) hrR)).trans hL
   have hcov_mul :
-      ({x : Fin m → Bool | P.Accepts x} : Set _).ncard * 2 ^ r ≤ cover.length * 2 ^ m := by
-    have haux : ∀ (L : List (BalancedRectangle m Bool s)) (S : Set (Fin m → Bool)),
-        (∀ x ∈ S, ∃ R' ∈ L, x ∈ R'.toSet) →
-        (∀ R' ∈ L, R'.toSet.ncard * 2 ^ r ≤ 2 ^ m) →
-        S.ncard * 2 ^ r ≤ L.length * 2 ^ m := by
-      intro L
-      induction L with
-      | nil =>
-        intro S hS _
-        have hemp : S = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun x hx => by
-          obtain ⟨_, hm', _⟩ := hS x hx; exact List.not_mem_nil hm'
-        simp [hemp]
-      | cons R₀ L₀ ihL =>
-        intro S hS hL₀
-        let S₀ : Set (Fin m → Bool) := {x ∈ S | ∃ R' ∈ L₀, x ∈ R'.toSet}
-        have hSsub : S.toFinset ⊆ R₀.toSet.toFinset ∪ S₀.toFinset := by
-          intro x hx
-          have hxS : x ∈ S := Set.mem_toFinset.mp hx
-          obtain ⟨R', hR', hxR'⟩ := hS x hxS
-          rcases List.mem_cons.mp hR' with rfl | hR'L
-          · exact mem_union_left _ (Set.mem_toFinset.mpr hxR')
-          · exact mem_union_right _ (Set.mem_toFinset.mpr ⟨hxS, R', hR'L, hxR'⟩)
-        have h1 : S.ncard ≤ R₀.toSet.ncard + S₀.ncard := by
-          rw [Set.ncard_eq_toFinset_card', Set.ncard_eq_toFinset_card', Set.ncard_eq_toFinset_card']
-          exact (card_le_card hSsub).trans (card_union_le _ _)
-        have h2 := ihL S₀ (fun _ hx => hx.2) (fun R' hR' => hL₀ R' (List.mem_cons_of_mem R₀ hR'))
-        have h3 := hL₀ R₀ (List.mem_cons_self ..)
-        have hmul := Nat.mul_le_mul_right (2 ^ r) h1
-        rw [Nat.add_mul] at hmul
-        simp only [List.length_cons, Nat.succ_mul]
-        omega
-    exact haux cover {x | P.Accepts x} hcov hrect_le
+      ({x : Fin m → Bool | P.Accepts x} : Set _).ncard * 2 ^ r ≤ cover.length * 2 ^ m :=
+    ncard_mul_le_length_mul_of_cover {x | P.Accepts x} cover BalancedRectangle.toSet (2 ^ r)
+      (2 ^ m) hcov fun R hR =>
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega)
+          (hrank R.left R.right R.disjoint R.card_left R.card_right))).trans
+          (R.card_mul_two_pow_blockRank_le_of_subset_quadForm Q
+            fun x hx => (hcomp x).mp (hsub R hR hx))
   have hmul : 2 ^ r * 2 ^ m ≤ 4 * (P.wireCount + 1) ^ (4 * k ^ 2) * 2 ^ m := by
     calc 2 ^ r * 2 ^ m = 2 ^ m * 2 ^ r := mul_comm _ _
       _ ≤ (4 * ({x : Fin m → Bool | P.Accepts x} : Set _).ncard) * 2 ^ r :=
@@ -2438,117 +2150,96 @@ theorem blockRank_toSimpleGraph_pow_ge {m t s : ℕ} {D : Type*} [Fintype D] [No
   set M : Matrix A B (ZMod 2) := (Ht.adjMatrix (ZMod 2)).submatrix Subtype.val Subtype.val
   have hrank : M.rank = (Ht.adjMatrix (ZMod 2)).blockRank (↑A : Set (Fin m)) (↑B : Set (Fin m)) :=
     ((Ht.adjMatrix (ZMod 2)).blockRank_eq_rank (↑A : Set (Fin m)) (↑B : Set (Fin m))).symm
+  have hM_ne (u : A) (v : B) : M u v ≠ 0 ↔ Ht.Adj u.val v.val := by
+    simp only [M, submatrix_apply, SimpleGraph.adjMatrix_apply, ne_eq, ite_eq_right_iff,
+      one_ne_zero, imp_false, not_not]
   -- Every row of `M` has at most `(Fintype.card D) ^ t` nonzero entries.
   have hrow (u : A) : #{v : B | M u v ≠ 0} ≤ (Fintype.card D) ^ t := by
     have hsub : Finset.image (Subtype.val : B → Fin m) {v : B | M u v ≠ 0} ⊆
-        Finset.univ.image (Gt.neighbor u.val) := by
-      intro w hw
+        Finset.univ.image (Gt.neighbor u.val) := fun w hw => by
       obtain ⟨v, hv, rfl⟩ := mem_image.mp hw
-      have hne : M u v ≠ 0 := (mem_filter.mp hv).2
-      have hadj : Ht.Adj u.val v.val := by
-        simpa [M, SimpleGraph.adjMatrix_apply] using hne
-      obtain ⟨_, wdir, hwdir⟩ := (Gt.toSimpleGraph_adj).mp hadj
+      obtain ⟨_, wdir, hwdir⟩ := (Gt.toSimpleGraph_adj).mp ((hM_ne u v).mp (mem_filter.mp hv).2)
       exact mem_image.mpr ⟨wdir, mem_univ wdir, hwdir⟩
     calc #{v : B | M u v ≠ 0}
         = #(Finset.image (Subtype.val : B → Fin m) {v : B | M u v ≠ 0}) :=
           (card_image_of_injective _ Subtype.val_injective).symm
       _ ≤ #(Finset.univ.image (Gt.neighbor u.val)) := card_le_card hsub
       _ ≤ #(Finset.univ : Finset (Fin t → D)) := card_image_le
-      _ = (Fintype.card D) ^ t := by simp
+      _ = (Fintype.card D) ^ t := by rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin]
   -- Partition `B` into columns `B₀` adjacent to `A` and `B₁` with no edges from `A`.
   let B₀ : Finset (Fin m) := B.filter fun v => ∃ u ∈ A, Ht.Adj u v
   let B₁ : Finset (Fin m) := B \ B₀
   have hB₀_card : #B₀ ≤ M.rank * (Fintype.card D) ^ t := by
-    have hbij : #B₀ = #{v : B | ∃ u : A, M u v ≠ 0} := by
-      refine card_bij (fun v hv => ⟨v, (mem_filter.mp hv).1⟩) (fun v hv => ?_)
-        (fun _ _ _ _ h => congrArg Subtype.val h) (fun v hv => ?_)
-      · obtain ⟨hvB, u, huA, hadj⟩ := mem_filter.mp hv
-        exact mem_filter.mpr ⟨mem_univ _, ⟨u, huA⟩, by simp [M, SimpleGraph.adjMatrix_apply, hadj]⟩
-      · obtain ⟨u, hu⟩ := (mem_filter.mp hv).2
-        have hadj : Ht.Adj u.val v.val := by simpa [M, SimpleGraph.adjMatrix_apply] using hu
-        exact ⟨v.val, mem_filter.mpr ⟨v.property, u.val, u.property, hadj⟩, rfl⟩
+    have hbij : #B₀ = #{v : B | ∃ u : A, M u v ≠ 0} :=
+      card_bij' (fun v hv => ⟨v, (mem_filter.mp hv).1⟩) (fun v _ => v.val)
+        (fun v hv => by
+          obtain ⟨_, u, huA, hadj⟩ := mem_filter.mp hv
+          exact mem_filter.mpr ⟨mem_univ _, ⟨u, huA⟩, (hM_ne ⟨u, huA⟩ _).mpr hadj⟩)
+        (fun v hv => by
+          obtain ⟨u, hu⟩ := (mem_filter.mp hv).2
+          exact mem_filter.mpr ⟨v.property, u.val, u.property, (hM_ne u v).mp hu⟩)
+        (fun _ _ => rfl) (fun _ _ => rfl)
     rw [hbij]
     exact M.card_nonzero_columns_le_rank_mul ((Fintype.card D) ^ t) hrow
-  have hB_split : #B = #B₀ + #B₁ := by
-    have hsub : B₀ ⊆ B := filter_subset _ _
-    have hcard := card_sdiff_add_card_eq_card hsub
-    change #B₁ + #B₀ = #B at hcard
-    omega
+  have hB_split : #B₁ + #B₀ = #B := card_sdiff_add_card_eq_card (filter_subset _ _)
   -- `Gt` has zero interedges between `A` and `B₁`.
-  have hinter : Gt.interedges A B₁ = ∅ := by
-    rw [eq_empty_iff_forall_notMem]
-    intro p hp
+  have hinter : Gt.interedges A B₁ = ∅ := eq_empty_iff_forall_notMem.mpr fun p hp => by
     obtain ⟨hpA, hpB₁⟩ := Gt.mem_interedges.mp hp
-    have hpB : Gt.neighbor p.1 p.2 ∈ B := (mem_sdiff.mp hpB₁).1
-    have hpNotB₀ : Gt.neighbor p.1 p.2 ∉ B₀ := (mem_sdiff.mp hpB₁).2
+    obtain ⟨hpB, hpNotB₀⟩ := mem_sdiff.mp hpB₁
     have hne : p.1 ≠ Gt.neighbor p.1 p.2 := fun h => disjoint_left.mp hAB hpA (h ▸ hpB)
-    apply hpNotB₀
-    exact mem_filter.mpr ⟨hpB, p.1, hpA, Gt.toSimpleGraph_adj.mpr ⟨hne, p.2, rfl⟩⟩
+    exact hpNotB₀ (mem_filter.mpr ⟨hpB, p.1, hpA, Gt.toSimpleGraph_adj.mpr ⟨hne, p.2, rfl⟩⟩)
   -- Expander mixing lemma on `Gt` between `A` and `B₁`.
   rcases Nat.eq_zero_or_pos s with rfl | hs_pos
-  · simp
+  · simp only [Nat.zero_div, Nat.zero_le]
   have hA_pos : 0 < #A := lt_of_lt_of_le hs_pos hA
-  have hB_pos : 0 < #B := lt_of_lt_of_le hs_pos hB
-  have hm_pos : (0 : ℝ) < m := by
-    have : 0 < m := lt_of_lt_of_le hA_pos (by simpa [Fintype.card_fin] using card_le_univ A)
-    exact_mod_cast this
-  have hDt_pos : (0 : ℝ) < (Fintype.card (Fin t → D) : ℝ) := by
-    have : 0 < Fintype.card D := Fintype.card_pos
-    simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
-    positivity
+  have hm_pos : (0 : ℝ) < m :=
+    Nat.cast_pos.mpr (lt_of_lt_of_le hA_pos (by simpa [Fintype.card_fin] using card_le_univ A))
+  have hDt_pos : (0 : ℝ) < (Fintype.card (Fin t → D) : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hB₁_bound : (#A : ℝ) * #B₁ ≤ G.spectralExpansion ^ (2 * t) * (m : ℝ) ^ 2 := by
     rcases Nat.eq_zero_or_pos #B₁ with h0 | hB₁_pos
     · rw [h0, Nat.cast_zero, mul_zero]
       exact mul_nonneg (pow_nonneg G.spectralExpansion_nonneg _) (sq_nonneg _)
-    · have hmix := Gt.abs_card_interedges_sub_le_mul_sqrt A B₁
-      rw [hinter, card_empty, Nat.cast_zero, zero_sub, abs_neg, Fintype.card_fin] at hmix
-      have hpos_lhs : 0 ≤ (Fintype.card (Fin t → D) : ℝ) * #A * #B₁ / m := by positivity
-      rw [abs_of_nonneg hpos_lhs] at hmix
-      have hspec_le : Gt.spectralExpansion ≤ G.spectralExpansion ^ t :=
-        G.spectralExpansion_pow_le t
-      have hmix' : (Fintype.card (Fin t → D) : ℝ) * #A * #B₁ / m ≤
-          G.spectralExpansion ^ t * (Fintype.card (Fin t → D) : ℝ) * √((#A : ℝ) * #B₁) := by
-        refine hmix.trans ?_
-        gcongr
-      have hdiv : (#A : ℝ) * #B₁ / m ≤ G.spectralExpansion ^ t * √((#A : ℝ) * #B₁) := by
-        refine le_of_mul_le_mul_left ?_ hDt_pos
-        calc (Fintype.card (Fin t → D) : ℝ) * ((#A : ℝ) * #B₁ / m)
+    · set P : ℝ := (#A : ℝ) * #B₁
+      have hP_pos : 0 < P := by positivity
+      have hmix := Gt.abs_card_interedges_sub_le_mul_sqrt A B₁
+      rw [hinter, card_empty, Nat.cast_zero, zero_sub, abs_neg, Fintype.card_fin,
+        abs_of_nonneg (by positivity)] at hmix
+      have hmix' : (Fintype.card (Fin t → D) : ℝ) * (P / m) ≤
+          (Fintype.card (Fin t → D) : ℝ) * (G.spectralExpansion ^ t * √P) := by
+        calc (Fintype.card (Fin t → D) : ℝ) * (P / m)
             = (Fintype.card (Fin t → D) : ℝ) * #A * #B₁ / m := by ring
-          _ ≤ G.spectralExpansion ^ t * (Fintype.card (Fin t → D) : ℝ) * √((#A : ℝ) * #B₁) :=
-              hmix'
-          _ = (Fintype.card (Fin t → D) : ℝ) * (G.spectralExpansion ^ t * √((#A : ℝ) * #B₁)) := by
-              ring
-      have hsq : ((#A : ℝ) * #B₁ / m) ^ 2 ≤
-          (G.spectralExpansion ^ t * √((#A : ℝ) * #B₁)) ^ 2 :=
-        pow_le_pow_left₀ (by positivity) hdiv 2
-      have hprod_nn : (0 : ℝ) ≤ (#A : ℝ) * #B₁ := by positivity
-      rw [div_pow, mul_pow, mul_pow, Real.sq_sqrt hprod_nn, ← pow_mul, mul_comm t 2] at hsq
-      have hprod_pos : (0 : ℝ) < (#A : ℝ) * #B₁ := by positivity
-      have hmul_m2 : ((#A : ℝ) * #B₁) ^ 2 ≤
-          (G.spectralExpansion ^ (2 * t) * ((#A : ℝ) * #B₁)) * (m : ℝ) ^ 2 := by
-        rw [mul_pow]
-        exact (div_le_iff₀ (sq_pos_of_pos hm_pos)).mp hsq
-      refine le_of_mul_le_mul_left ?_ hprod_pos
-      calc ((#A : ℝ) * #B₁) * ((#A : ℝ) * #B₁) = ((#A : ℝ) * #B₁) ^ 2 := (sq _).symm
-        _ ≤ (G.spectralExpansion ^ (2 * t) * ((#A : ℝ) * #B₁)) * (m : ℝ) ^ 2 := hmul_m2
-        _ = ((#A : ℝ) * #B₁) * (G.spectralExpansion ^ (2 * t) * (m : ℝ) ^ 2) := by ring
+          _ ≤ Gt.spectralExpansion * (Fintype.card (Fin t → D) : ℝ) * √P := hmix
+          _ ≤ G.spectralExpansion ^ t * (Fintype.card (Fin t → D) : ℝ) * √P := by
+              gcongr
+              exact G.spectralExpansion_pow_le t
+          _ = (Fintype.card (Fin t → D) : ℝ) * (G.spectralExpansion ^ t * √P) := by ring
+      have hdiv : P / m ≤ G.spectralExpansion ^ t * √P := le_of_mul_le_mul_left hmix' hDt_pos
+      have hsqrt : √P ≤ G.spectralExpansion ^ t * m := by
+        have hmul : √P * √P ≤ √P * (G.spectralExpansion ^ t * m) := by
+          rw [Real.mul_self_sqrt hP_pos.le]
+          calc P ≤ G.spectralExpansion ^ t * √P * m := (div_le_iff₀ hm_pos).mp hdiv
+            _ = √P * (G.spectralExpansion ^ t * m) := by ring
+        exact le_of_mul_le_mul_left hmul (Real.sqrt_pos.mpr hP_pos)
+      calc P = √P ^ 2 := (Real.sq_sqrt hP_pos.le).symm
+        _ ≤ (G.spectralExpansion ^ t * m) ^ 2 := pow_le_pow_left₀ (Real.sqrt_nonneg P) hsqrt 2
+        _ = G.spectralExpansion ^ (2 * t) * (m : ℝ) ^ 2 := by
+            rw [mul_pow, ← pow_mul, mul_comm t 2]
   -- Combine `hB_split`, `hB₀_card`, `hB₁_bound`, and `hspec`.
-  have hAB_ge : (s : ℝ) ^ 2 ≤ (#A : ℝ) * #B := by
-    have h1 : (s : ℝ) ≤ #A := by exact_mod_cast hA
-    have h2 : (s : ℝ) ≤ #B := by exact_mod_cast hB
-    nlinarith
-  have hB₁_half : (#A : ℝ) * #B₁ ≤ (#A : ℝ) * #B / 2 :=
-    hB₁_bound.trans (hspec.trans (by linarith))
-  have hB₀_half : (#A : ℝ) * #B / 2 ≤ (#A : ℝ) * #B₀ := by
-    have hsplitR : (#B : ℝ) = #B₀ + #B₁ := by exact_mod_cast hB_split
-    nlinarith
+  have hB₁_half : (#A : ℝ) * #B₁ ≤ (#A : ℝ) * #B / 2 := by
+    have hAB_ge : (s : ℝ) ^ 2 ≤ (#A : ℝ) * #B := by
+      rw [sq]
+      exact mul_le_mul (by exact_mod_cast hA) (by exact_mod_cast hB) (by positivity) (by positivity)
+    exact hB₁_bound.trans (hspec.trans (div_le_div_of_nonneg_right hAB_ge zero_le_two))
   have hB_le_two_B₀ : (#B : ℝ) ≤ 2 * #B₀ := by
-    have hA_posR : (0 : ℝ) < #A := by exact_mod_cast hA_pos
-    nlinarith
+    have hsplitR : (#A : ℝ) * #B₁ + (#A : ℝ) * #B₀ = (#A : ℝ) * #B := by
+      rw [← mul_add]
+      exact_mod_cast congrArg (#A * ·) hB_split
+    have hmul : (#A : ℝ) * #B ≤ (#A : ℝ) * (2 * #B₀) := by linarith
+    exact le_of_mul_le_mul_left hmul (Nat.cast_pos.mpr hA_pos)
   have hB_le_nat : s ≤ 2 * (Fintype.card D) ^ t * M.rank := by
     have h1 : #B ≤ 2 * #B₀ := by exact_mod_cast hB_le_two_B₀
     have h2 : s ≤ 2 * (M.rank * (Fintype.card D) ^ t) := by omega
-    linarith [show 2 * (M.rank * (Fintype.card D) ^ t) = 2 * (Fintype.card D) ^ t * M.rank by ring]
+    rwa [mul_comm M.rank, ← mul_assoc] at h2
   rw [← hrank]
   exact Nat.div_le_of_le_mul hB_le_nat
 
@@ -2635,14 +2326,15 @@ theorem expanderWalkQuadForm_readK_nbp_lower_bound
   have hspec : (RotationMap.arithmeticExpander m).spectralExpansion ^ (2 * t) * (m : ℝ) ^ 2 ≤
       (s : ℝ) ^ 2 / 2 := by
     have hs_ge2 : 2 ≤ s := by
-      have : 2 * (16 * 4 ^ k) ≤ m := by
-        have hk2 : 1 ≤ k ^ 2 := by nlinarith
-        nlinarith
-      exact (Nat.le_div_iff_mul_le (by positivity)).mpr this
+      have hk2 : 1 ≤ k ^ 2 := Nat.one_le_pow 2 k hk
+      have h2m : 2 * (16 * 4 ^ k) ≤ m :=
+        (calc 2 * (16 * 4 ^ k) = 32 * 4 ^ k := by ring
+          _ ≤ 64 * k ^ 2 * 4 ^ k := Nat.mul_le_mul_right _ (by omega)).trans hm
+      exact (Nat.le_div_iff_mul_le (by positivity)).mpr h2m
     have hm_le_32s : (m : ℝ) ≤ 32 * (4 : ℝ) ^ k * s := by
-      have h1 : m < 16 * 4 ^ k * (s + 1) := Nat.lt_mul_div_succ m (by positivity)
-      have h2 : s + 1 ≤ 2 * s := by omega
-      have h3 : m ≤ 32 * 4 ^ k * s := by nlinarith
+      have h1 : m ≤ 16 * 4 ^ k * (s + 1) := le_of_lt (Nat.lt_mul_div_succ m (by positivity))
+      have h3 : m ≤ 32 * 4 ^ k * s :=
+        h1.trans ((Nat.mul_le_mul_left _ (by omega : s + 1 ≤ 2 * s)).trans_eq (by ring))
       exact_mod_cast h3
     have hdec := arithmeticExpander_spectral_decay m k
     have hcoeff_pos : (0 : ℝ) < (64 * (4 : ℝ) ^ k) ^ 2 := by positivity
@@ -2695,66 +2387,28 @@ theorem expanderWalkQuadForm_readK_bp_lower_bound
 such that for all `m ≥ M`, `4 * (m ^ d + 1) ^ e < 2 ^ (m / c)`. -/
 private theorem exists_exp_gt_poly_div (c d e : ℕ) (hc : 1 ≤ c) :
     ∃ M : ℕ, ∀ m ≥ M, 4 * (m ^ d + 1) ^ e < 2 ^ (m / c) := by
-  -- First prove `∀ K C, ∃ T, ∀ t ≥ T, C * t ^ K < 2 ^ t` by induction on `K`.
-  have hpow : ∀ K C : ℕ, ∃ T : ℕ, ∀ t ≥ T, C * t ^ K < 2 ^ t := by
-    intro K
-    induction K with
-    | zero =>
-      intro C
-      refine ⟨C + 1, fun t ht => ?_⟩
-      simp only [pow_zero, mul_one]
-      exact lt_of_le_of_lt (by omega : C ≤ t) (Nat.lt_two_pow_self)
-    | succ K ih =>
-      intro C
-      obtain ⟨T₁, hT₁⟩ := ih (C * 3 ^ K * 2 + 1)
-      refine ⟨2 * (T₁ + 4), fun t ht => ?_⟩
-      set a := t / 2
-      set b := t - t / 2
-      have hab : a + b = t := by omega
-      have ha_ge : T₁ ≤ a := by omega
-      have ha_pos : 1 ≤ a := by omega
-      have ht_le_3a : t ≤ 3 * a := by omega
-      have ht_le_2b : t ≤ 2 * b := by omega
-      have h1 : (C * 3 ^ K * 2 + 1) * a ^ K < 2 ^ a := hT₁ a ha_ge
-      have h2 : b < 2 ^ b := Nat.lt_two_pow_self
-      have hbound : C * t ^ (K + 1) ≤ (C * 3 ^ K * 2 + 1) * a ^ K * b := by
-        have htK : t ^ K ≤ (3 * a) ^ K := Nat.pow_le_pow_left ht_le_3a K
-        rw [mul_pow] at htK
-        calc C * t ^ (K + 1) = C * (t ^ K * t) := by rw [pow_succ]
-          _ ≤ C * (3 ^ K * a ^ K * (2 * b)) :=
-            Nat.mul_le_mul_left C (Nat.mul_le_mul htK ht_le_2b)
-          _ = (C * 3 ^ K * 2) * a ^ K * b := by ring
-          _ ≤ (C * 3 ^ K * 2 + 1) * a ^ K * b :=
-            Nat.mul_le_mul_right b (Nat.mul_le_mul_right (a ^ K) (Nat.le_succ _))
-      calc C * t ^ (K + 1) ≤ (C * 3 ^ K * 2 + 1) * a ^ K * b := hbound
-        _ < 2 ^ a * 2 ^ b := Nat.mul_lt_mul_of_lt_of_lt h1 h2
-        _ = 2 ^ t := by rw [← pow_add, hab]
-  -- Reduce `4 * (m ^ d + 1) ^ e` to `C * (m / c) ^ (d * e)` for `m ≥ c`.
-  obtain ⟨T, hT⟩ := hpow (d * e) (4 * (2 * (2 * c) ^ d) ^ e)
-  refine ⟨max (T * c) c, fun m hm => ?_⟩
+  obtain ⟨T, hT⟩ := Filter.eventually_atTop.mp
+    (eventually_mul_add_one_pow_lt_pow ((4 * (2 * c ^ d) ^ e : ℕ) : ℝ) (d * e) one_lt_two)
+  refine ⟨T * c, fun m hm => ?_⟩
   set t := m / c
-  have ht_ge : T ≤ t := (Nat.le_div_iff_mul_le (by omega)).mpr (le_trans (le_max_left _ _) hm)
-  have hm_ge_c : c ≤ m := le_trans (le_max_right _ _) hm
-  have ht_pos : 1 ≤ t := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  have hm_le : m ≤ 2 * c * t := by
-    have h1 : m < c * (t + 1) := Nat.lt_mul_div_succ m (by omega)
-    have h2 : t + 1 ≤ 2 * t := by omega
-    nlinarith
-  have hpoly_le : 4 * (m ^ d + 1) ^ e ≤ 4 * (2 * (2 * c) ^ d) ^ e * t ^ (d * e) := by
-    have hmd : m ^ d + 1 ≤ 2 * (2 * c) ^ d * t ^ d := by
-      have h1 : m ^ d ≤ (2 * c * t) ^ d := Nat.pow_le_pow_left hm_le d
-      rw [mul_pow] at h1
-      have h2 : 1 ≤ (2 * c) ^ d * t ^ d := by
-        have hpos : 0 < (2 * c) ^ d * t ^ d :=
-          Nat.mul_pos (Nat.pow_pos (by omega)) (Nat.pow_pos (by omega))
-        exact hpos
-      calc m ^ d + 1 ≤ (2 * c) ^ d * t ^ d + (2 * c) ^ d * t ^ d := Nat.add_le_add h1 h2
-        _ = 2 * (2 * c) ^ d * t ^ d := by ring
+  have ht_ge : T ≤ t := (Nat.le_div_iff_mul_le (by omega)).mpr hm
+  have hpoly_le : 4 * (m ^ d + 1) ^ e ≤ 4 * (2 * c ^ d) ^ e * (t + 1) ^ (d * e) := by
+    have hm_le : m ≤ c * (t + 1) := le_of_lt (Nat.lt_mul_div_succ m (by omega))
+    have hmd : m ^ d + 1 ≤ 2 * c ^ d * (t + 1) ^ d := by
+      have h1 : m ^ d ≤ c ^ d * (t + 1) ^ d := by
+        simpa only [mul_pow] using Nat.pow_le_pow_left hm_le d
+      have h2 : 1 ≤ c ^ d * (t + 1) ^ d := Nat.mul_pos (Nat.pow_pos hc) (Nat.pow_pos (by omega))
+      calc m ^ d + 1 ≤ c ^ d * (t + 1) ^ d + c ^ d * (t + 1) ^ d := Nat.add_le_add h1 h2
+        _ = 2 * c ^ d * (t + 1) ^ d := by ring
     calc 4 * (m ^ d + 1) ^ e
-        ≤ 4 * (2 * (2 * c) ^ d * t ^ d) ^ e := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hmd e)
-      _ = 4 * ((2 * (2 * c) ^ d) ^ e * (t ^ d) ^ e) := by rw [mul_pow]
-      _ = 4 * (2 * (2 * c) ^ d) ^ e * t ^ (d * e) := by rw [← pow_mul, mul_assoc]
-  exact lt_of_le_of_lt hpoly_le (hT t ht_ge)
+        ≤ 4 * (2 * c ^ d * (t + 1) ^ d) ^ e := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hmd e)
+      _ = 4 * (2 * c ^ d) ^ e * (t + 1) ^ (d * e) := by rw [mul_pow, ← pow_mul, mul_assoc]
+  have hreal : ((4 * (m ^ d + 1) ^ e : ℕ) : ℝ) < ((2 ^ t : ℕ) : ℝ) := by
+    have hleR : ((4 * (m ^ d + 1) ^ e : ℕ) : ℝ) ≤
+        ((4 * (2 * c ^ d) ^ e : ℕ) : ℝ) * ((t : ℝ) + 1) ^ (d * e) := by
+      exact_mod_cast hpoly_le
+    exact hleR.trans_lt (by simpa using hT t ht_ge)
+  exact_mod_cast hreal
 
 /-- **Superpolynomial separation for syntactic read-`k`-times Boolean NBPs**: for every `k ≥ 1`
 and every polynomial degree `d`, there exists `M` such that for all `m ≥ M`, no syntactic
@@ -2803,7 +2457,7 @@ theorem expanderWalkQuadForm_readK_bp_not_poly (k d : ℕ) (hk : 1 ≤ k) :
   have h2 : 3 * m ^ d + 1 ≤ m ^ (d + 1) := by
     rw [pow_succ]
     have hmd : 1 ≤ m ^ d := Nat.one_le_pow d m (by omega)
-    nlinarith
+    exact (by omega : 3 * m ^ d + 1 ≤ m ^ d * 4).trans (Nat.mul_le_mul_left _ hm4)
   omega
 
 end Cslib.BranchingPrograms

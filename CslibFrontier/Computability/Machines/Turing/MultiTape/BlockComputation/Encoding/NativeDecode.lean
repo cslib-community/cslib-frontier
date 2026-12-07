@@ -35,7 +35,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.Encoding.NativeDecode
 
 open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpace
-open MultiTapeNTM.ChoiceTable QueryReplay
+open QueryReplay
 
 variable {k s : ℕ} {Q : Type}
 
@@ -283,7 +283,7 @@ private theorem payload_inSpace (e : Q ≃ Fin s) : ComputableInSpace
     (budget_prod hw (trackOffset_inSpace (k := k) (s := s)))
   have htrack1 := budget_comp_linear (bitsGetD false)
     (budget_prod hw (budget_natSucc (trackOffset_inSpace (k := k) (s := s))))
-  have htrack := budget_finite (encC := encFinite OutputTrack)
+  have htrack := budget_finite (encC := encFinite OutputSummary)
     (fun q : Bool × Bool => if q.2 then .other else if q.1 then .accept else .empty)
     (budget_prod htrack0 htrack1)
   have hwindowSize := budget_natMul (budget_const (encB := encNat) 6) hb

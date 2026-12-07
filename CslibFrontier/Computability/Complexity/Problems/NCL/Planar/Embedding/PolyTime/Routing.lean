@@ -74,37 +74,35 @@ structure RoutingData where
 enc_structure encRoutingData : RoutingData where
   requested : encWires, available : encWires, offset : encUnary
 
-private def remaining (requested available : List Wire) (i : ℕ) : List Wire :=
-  available.filter fun w => !(requested.take i).contains w
-
-private def before (w : Wire) (available : List Wire) : List Wire :=
-  available.take (available.idxOf w)
-
-private def pull (offset : ℕ) (w : Wire) (pre : List Wire) : Program :=
+/-- Emit the leftward crossing sequence pulling `w` across `pre`, starting at wire offset
+`offset`. -/
+@[expose] def pullProgram (offset : ℕ) (w : Wire) (pre : List Wire) : Program :=
   pre.zipIdx.reverse.map fun p =>
     (offset + p.2, Opcode.cross p.1.color w.color p.1.bit w.bit)
 
 /-- Emit the canonical leftward crossing sequence, selecting predecessors by prefix filtering. -/
-def RoutingData.program (data : RoutingData) : Program :=
+@[expose] def RoutingData.program (data : RoutingData) : Program :=
   data.requested.zipIdx.flatMap fun p =>
-    pull (data.offset + p.2) p.1 (before p.1 (remaining data.requested data.available p.2))
+    let rem := data.available.filter fun w => !(data.requested.take p.2).contains w
+    pullProgram (data.offset + p.2) p.1 (rem.take (rem.idxOf p.1))
 
 @[fun_prop]
-private theorem computableInPolyTime_pull {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_pullProgram {α : Type} {input : α ↪ List Bool}
     {offset : α → ℕ} {wire : α → Wire} {pre : α → List Wire}
     (ho : ComputableInPolyTime offset input encUnary)
     (hw : ComputableInPolyTime wire input encWire)
     (hp : ComputableInPolyTime pre input encWires) :
-    ComputableInPolyTime (fun x => pull (offset x) (wire x) (pre x))
+    ComputableInPolyTime (fun x => pullProgram (offset x) (wire x) (pre x))
       input encProgram := by
-  unfold pull encProgram Word.Fixed.Language.encProgram
+  unfold pullProgram encProgram Word.Fixed.Language.encProgram
   fun_prop
 
 /-- Prefix filtering, bounded first-occurrence indices, and fixed fragments give PT emission. -/
 @[fun_prop]
 theorem computableInPolyTime_program :
     ComputableInPolyTime RoutingData.program encRoutingData encProgram := by
-  unfold RoutingData.program before remaining
+  unfold RoutingData.program
+  dsimp only
   fun_prop
 
 /-- At most one crossing is emitted per requested/original wire pair. -/
@@ -112,10 +110,10 @@ theorem RoutingData.length_program_le (data : RoutingData) :
     data.program.length ≤ data.requested.length * data.available.length := by
   unfold RoutingData.program
   rw [List.length_flatMap]
-  simpa using List.sum_le_length_nsmul (data.requested.zipIdx.map _) data.available.length
-    fun n hn => by
-      obtain ⟨p, _, rfl⟩ := List.mem_map.mp hn
-      simp only [pull, List.length_map, List.length_reverse, List.length_zipIdx, before]
-      exact (List.length_take_le' _ _).trans (List.length_filter_le ..)
+  refine (List.sum_le_length_nsmul _ data.available.length fun n hn => ?_).trans_eq ?_
+  · obtain ⟨p, _, rfl⟩ := List.mem_map.mp hn
+    simp only [pullProgram, List.length_map, List.length_reverse, List.length_zipIdx]
+    exact (List.length_take_le' _ _).trans (List.length_filter_le ..)
+  · simp only [List.length_map, List.length_zipIdx, smul_eq_mul]
 
 end Cslib.Complexity.NCL.Planar.Embedding.PolyTime
