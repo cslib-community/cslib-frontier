@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
-import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 import CslibFrontier.Foundations.Data.List.RowMajor
 
 /-!

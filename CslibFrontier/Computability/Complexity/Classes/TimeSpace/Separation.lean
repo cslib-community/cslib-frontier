@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Olivia Daniels
 -/
 
 module
@@ -79,8 +79,12 @@ region.
 
 * `Cslib.Complexity.NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP`: virtual-padding
   time–space speedup from `NTIME(n) ⊆ TISP(t, s)`.
+* `Cslib.Complexity.NTIME_id_not_subset_DTIME_of_speedup`: a speedup of padded nondeterministic
+  time rules out a fast deterministic simulation of nondeterministic linear time.
 * `Cslib.Complexity.NTIME_id_not_subset_TISP_of_mul_add_lt`: general rational-exponent time–space
   lower bound for `NTIME encBits id`.
+* `Cslib.Complexity.exists_nat_bounds_of_rpow`: real exponents of the region reduce to rational
+  ones.
 * `Cslib.Complexity.NTIME_id_not_subset_TISP_rpow`: real-exponent form for `α * (α + 2 * β) < 2`.
 * `Cslib.Complexity.NTIME_id_not_subset_TISP_six_fifths`: `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})`.
 * `Cslib.Complexity.NTIME_id_not_subset_TISP_sqrt_two_sub`,
@@ -215,54 +219,6 @@ private theorem vPadParam_inO (c k : ℕ) :
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun y => by
       simp only [Function.comp_apply, length_delimit, Nat.add_assoc]
   exact (hfy.prod (hlen1.prod hlen2)).mono 4 (fun _ => by omega) (fun _ => by omega)
-
-/-- `(size n + 1)² ≤ 8 * (n + 1)`. -/
-theorem size_succ_sq_le_linear (n : ℕ) : (n.size + 1) ^ 2 ≤ 8 * (n + 1) := by
-  have h1 : (n.size + 1) ^ 2 ≤ 4 * 2 ^ n.size := by
-    induction n.size with
-    | zero => decide
-    | succ k ih =>
-      rcases k with _ | k
-      · decide
-      · have := Nat.lt_two_pow_self (n := k + 1)
-        have : (k + 1 + 1 + 1) ^ 2 = (k + 1 + 1) ^ 2 + 2 * k + 5 := by ring
-        rw [pow_succ 2 (k + 1)]; omega
-  have h2 : 2 ^ n.size ≤ 2 * (n + 1) := by
-    simpa only [length_encNat_eq_size] using two_pow_length_encNat_le n
-  omega
-
-/-- Squaring `a ≤ D * (size n + 1)` yields `a² ≤ 8 * D² * (n + 1)`. -/
-theorem sq_le_eight_mul_of_le_mul_size_succ {a D n : ℕ}
-    (h : a ≤ D * (n.size + 1)) : a ^ 2 ≤ 8 * D ^ 2 * (n + 1) := by
-  calc a ^ 2 ≤ (D * (n.size + 1)) ^ 2 := Nat.pow_le_pow_left h 2
-    _ = D ^ 2 * (n.size + 1) ^ 2 := mul_pow _ _ _
-    _ ≤ D ^ 2 * (8 * (n + 1)) := Nat.mul_le_mul_left _ (size_succ_sq_le_linear n)
-    _ = 8 * D ^ 2 * (n + 1) := by ring
-
-/-- Binary length of `A * (n + 1) ^ d + A` is linear in `n.size + 1`. -/
-theorem size_mul_pow_add_le (A d n : ℕ) :
-    (A * (n + 1) ^ d + A).size + 1 ≤ (2 * A + d + 2) * (n.size + 1) := by
-  have h1 : (n + 1).size ≤ n.size + 1 :=
-    Nat.size_le.mpr (by rw [pow_succ]; have := Nat.lt_size_self n; omega)
-  have h2 : ((n + 1) ^ d).size ≤ d * (n + 1).size + 1 := by
-    rcases Nat.eq_zero_or_pos d with rfl | hd
-    · simp
-    · exact (Nat.size_le.mpr (by
-        rw [pow_mul']; exact Nat.pow_lt_pow_left (Nat.lt_size_self _) hd.ne')).trans
-        (Nat.le_succ _)
-  have h3 : (A * (n + 1) ^ d + A).size ≤ ((n + 1) ^ d).size + A + A := by
-    have ha : A * (n + 1) ^ d + 1 ≤ 2 ^ ((n + 1) ^ d).size * 2 ^ A := by
-      rw [mul_comm (2 ^ _)]
-      exact Nat.mul_lt_mul'' Nat.lt_two_pow_self (Nat.lt_size_self _)
-    have hb := Nat.mul_le_mul ha (show A + 1 ≤ 2 ^ A from Nat.lt_two_pow_self)
-    have hc : (A * (n + 1) ^ d + 1) * (A + 1) =
-        A * (n + 1) ^ d * A + A * (n + 1) ^ d + A + 1 := by ring
-    rw [Nat.size_le, pow_add, pow_add]; omega
-  have hd1 := Nat.mul_le_mul_left d h1
-  have hA1 := Nat.le_mul_of_pos_right (2 * A + 2) (by omega : 0 < n.size + 1)
-  have hr : (2 * A + d + 2) * (n.size + 1) = d * (n.size + 1) + (2 * A + 2) * (n.size + 1) := by
-    ring
-  omega
 
 /-- `(x + y) ^ m ≤ 2 ^ m * (x ^ m + y ^ m)`. -/
 theorem add_pow_le_two_pow_mul (x y m : ℕ) : (x + y) ^ m ≤ 2 ^ m * (x ^ m + y ^ m) := by
@@ -532,6 +488,43 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
 
 /-! ### Master polynomial time–space lower bound for `NTIME(n)` -/
 
+/-- **A speedup rules out a fast deterministic simulation.** Let `t(n) ^ q ≤ C (n + 1) ^ u` with
+`q ≤ u` and `u (p + 2 r) < 2 q ^ 2`, and let nondeterministic time `O(n ^ (2 q m))` be in
+`Σ₂TIME(n ^ (m p + 2 m r + D))` for every `m > 0`. Then nondeterministic linear time is not in
+`DTIME t`: under such a simulation the slowdown brings the `Σ₂` machine back to nondeterministic
+time with a smaller exponent, against the nondeterministic time hierarchy. -/
+theorem NTIME_id_not_subset_DTIME_of_speedup {t : ℕ → ℕ} {p r q u C D : ℕ}
+    (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ u) (hqu : q ≤ u) (hgap : u * (p + 2 * r) < 2 * q ^ 2)
+    (speedup : ∀ m, 0 < m → NTIME encBits (fun n => (n + 1) ^ (2 * q * m)) ⊆
+      SigmaTwoTIME encBits (fun n => (n + 1) ^ (m * p + 2 * m * r + D))) :
+    ¬ NTIME encBits id ⊆ DTIME encBits t := by
+  intro hN
+  have hq : 0 < q := Nat.pos_of_ne_zero fun h => by simp [h] at hgap
+  obtain ⟨m, hm⟩ : ∃ m, m = (D + 1) * u + q := ⟨_, rfl⟩
+  have hm0 : 0 < m := by omega
+  obtain ⟨a, ha⟩ : ∃ a, a = m * p + 2 * m * r + (D + 1) := ⟨_, rfl⟩
+  -- the room that the strict inequality leaves, for this choice of `m`
+  have hroom : a * u + q ≤ 2 * q * m * q := by
+    have h1 := Nat.mul_le_mul_left m (show u * (p + 2 * r) + 1 ≤ 2 * q ^ 2 by omega)
+    have h2 : a * u + q = m * (u * (p + 2 * r) + 1) := by
+      rw [ha, hm]
+      ring
+    have h3 : 2 * q * m * q = m * (2 * q ^ 2) := by ring
+    omega
+  have hbound : a * u ≤ (2 * q * m - 1) * q := by
+    rw [Nat.sub_mul, Nat.one_mul]
+    omega
+  have hab : a ≤ 2 * q * m - 1 :=
+    Nat.le_of_mul_le_mul_right ((Nat.mul_le_mul_left a hqu).trans hbound) hq
+  have ha1 : 1 ≤ a := by omega
+  have hlt : 2 * q * m - 1 < 2 * q * m := by
+    have := Nat.mul_pos (Nat.mul_pos Nat.two_pos hq) hm0
+    omega
+  exact (NTIME_succ_pow_ssubset_NTIME_succ_pow (ha1.trans hab) hlt).2 <|
+    (speedup m hm0).trans <| (SigmaTwoTIME_mono fun n =>
+      Nat.pow_le_pow_right (Nat.succ_pos n) (show m * p + 2 * m * r + D ≤ a by omega)).trans
+      (SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow hN ht hq ha1 hab hbound)
+
 /-- **Master polynomial `MultiTapeTM` time–space lower bound for `NTIME(n)`**
 (sequential single-head read-only `MultiTapeTM` specialization after [Fortnow2000],
 [LiptonViglas1999], and [AroraBarak09], §5.4, which work on random-access machines; see module
@@ -545,49 +538,21 @@ theorem NTIME_id_not_subset_TISP_of_mul_add_lt {t s : ℕ → ℕ} {p r q C : �
     (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     ¬ NTIME encBits id ⊆ TISP encBits t s := by
   intro hN
-  let M : ℕ := 2 * (p + q) + 4
-  let k : ℕ := 2 * q * M
-  let a : ℕ := M * p + max (2 * M * r) 2
-  let b : ℕ := max a ((a * p + q - 1) / q)
-  have hk1 : 1 ≤ k := Nat.mul_pos (by omega) (by dsimp only [M]; omega)
-  have ha1 : 1 ≤ a := by dsimp only [a]; omega
-  have hap : a * p ≤ b * q := by
-    have hmod := Nat.div_add_mod (a * p + q - 1) q
-    have hlt := Nat.mod_lt (a * p + q - 1) hq
-    rw [Nat.mul_comm] at hmod
-    exact (by omega : a * p ≤ ((a * p + q - 1) / q) * q).trans
-      (Nat.mul_le_mul_right q (le_max_right _ _))
-  have ha_and_bk : k * p + 2 * max (k * r) (2 * q) ≤ 2 * q * a ∧ b < k := by
-    have hpp : p * p ≤ p * (p + 2 * r) := Nat.mul_le_mul_left p (by omega)
-    suffices h : k * p + 2 * max (k * r) (2 * q) ≤ 2 * q * a ∧ a < k ∧ a * p + q ≤ k * q by
-      exact ⟨h.1, max_lt h.2.1 ((Nat.div_lt_iff_lt_mul hq).mpr (by omega))⟩
-    obtain ⟨m, hm_eq, hm_val⟩ : ∃ m, M = m ∧ m = 2 * (p + q) + 4 := ⟨M, rfl, rfl⟩
-    dsimp only [k, a]
-    rw [hm_eq]
-    have hq2 (x : ℕ) : x * (2 * q ^ 2) = 2 * q * x * q := by ring
-    rcases le_total (2 * m * r) 2 with hle | hle
-    · have hkr : 2 * q * m * r ≤ 2 * q := by
-        linarith [Nat.mul_le_mul_left q hle, show q * (2 * m * r) = 2 * q * m * r by ring]
-      rw [max_eq_right hle, max_eq_right hkr]
-      have h1 := Nat.mul_le_mul_left m (show p + 1 ≤ 2 * q by omega)
-      have h2 := Nat.mul_le_mul_left m (show p * p + 1 ≤ 2 * q ^ 2 by omega)
-      rw [Nat.mul_add, Nat.mul_one] at h1 h2
-      exact ⟨le_of_eq (by ring), by linarith [Nat.mul_comm m (2 * q)],
-        by linarith [hq2 m, show (m * p + 2) * p + q = m * (p * p) + 2 * p + q by ring]⟩
-    · have hkr : 2 * q ≤ 2 * q * m * r := by
-        linarith [Nat.mul_le_mul_left q hle, show q * (2 * m * r) = 2 * q * m * r by ring]
-      rw [max_eq_left hle, max_eq_left hkr]
-      have h1 := Nat.mul_le_mul_left m (show (p + 2 * r) + 1 ≤ 2 * q by omega)
-      have h2 := Nat.mul_le_mul_left m (show p * (p + 2 * r) + 1 ≤ 2 * q ^ 2 by omega)
-      rw [Nat.mul_add, Nat.mul_one] at h1 h2
-      exact ⟨le_of_eq (by ring),
-        by linarith [Nat.mul_comm m (2 * q), show m * (p + 2 * r) = m * p + 2 * m * r by ring],
-        by linarith [hq2 m,
-          show (m * p + 2 * m * r) * p + q = m * (p * (p + 2 * r)) + q by ring]⟩
-  exact (NTIME_succ_pow_ssubset_NTIME_succ_pow (by omega) ha_and_bk.2).2 <|
-    (NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP hN ht hs hq hk1 ha_and_bk.1).trans
-      (SigmaTwoTIME_succ_pow_subset_NTIME_succ_pow (hN.trans TISP_subset_DTIME) ht hq ha1
-        (le_max_left _ _) hap)
+  have hgap : max p q * (p + 2 * r) < 2 * q ^ 2 := by
+    rcases le_total p q with h | h
+    · rw [max_eq_right h, show 2 * q ^ 2 = q * (2 * q) by ring]
+      exact Nat.mul_lt_mul_of_pos_left hlin hq
+    · rwa [max_eq_left h]
+  refine NTIME_id_not_subset_DTIME_of_speedup (u := max p q) (D := 2)
+    (fun m => (ht m).trans (Nat.mul_le_mul_left C
+      (Nat.pow_le_pow_right (Nat.succ_pos m) (le_max_left p q))))
+    (le_max_right p q) hgap (fun m hm => ?_) (hN.trans TISP_subset_DTIME)
+  refine NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP hN ht hs hq
+    (Nat.mul_pos (Nat.mul_pos Nat.two_pos hq) hm) ?_
+  have h1 := max_le_add_of_nonneg (Nat.zero_le (2 * q * m * r)) (Nat.zero_le (2 * q))
+  have h2 : 2 * q * (m * p + 2 * m * r + 2) =
+      2 * q * m * p + 2 * (2 * q * m * r) + 2 * (2 * q) := by ring
+  omega
 
 /-! ### Real-exponent, Arora–Barak §5.4 (`n^{1.2}, n^{0.2}`), and Lipton–Viglas bounds -/
 
@@ -723,6 +688,25 @@ private lemma NTIME_id_not_subset_TISP_rpow_of_nonpos {α : ℝ} (hα : α ≤ 0
     ((hN.trans (TISP_subset_DTIME.trans (DTIME_mono (floor_rpow_le_one_of_nonpos hα)))).trans
       DTIME_subset_TISP)
 
+/-- Real exponents of the region reduce to rational ones: time `n ^ α` with space `n ^ β` lies
+within bounds `t`, `s` whose exponents `p / q`, `r / q` are rationals of the same region. -/
+theorem exists_nat_bounds_of_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 * β < 2)
+    (hquad : α * (α + 2 * β) < 2) :
+    ∃ (t s : ℕ → ℕ) (p r q : ℕ), (∀ m, t m ^ q ≤ 1 * (m + 1) ^ p) ∧
+      (∀ m, s m ^ q ≤ 1 * (m + 1) ^ r) ∧ 0 < q ∧ p + 2 * r < 2 * q ∧
+      p * (p + 2 * r) < 2 * q ^ 2 ∧ ∀ {γ : Type} (enc : γ ↪ List Bool),
+        TISP enc (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) ⊆ TISP enc t s := by
+  rcases le_or_gt α 0 with hα | hα
+  · refine ⟨fun _ => 1, fun _ => 1, 0, 0, 1, fun _ => by simp, fun _ => by simp, by decide,
+      by decide, by decide, fun _ => ?_⟩
+    exact (TISP_subset_DTIME.trans (DTIME_mono (floor_rpow_le_one_of_nonpos hα))).trans
+      DTIME_subset_TISP
+  · obtain ⟨p, r, q, hq, hp, hr, hlin', hquad'⟩ := exists_rat_of_mul_add_lt_two hα hβ hlin hquad
+    exact ⟨fun n => ⌊(n : ℝ) ^ α⌋₊, fun n => ⌊(n : ℝ) ^ β⌋₊, p, r, q,
+      fun m => (floor_rpow_pow_le_succ_pow hα.le hp m).trans_eq (Nat.one_mul _).symm,
+      fun m => (floor_rpow_pow_le_succ_pow hβ hr m).trans_eq (Nat.one_mul _).symm,
+      hq, hlin', hquad', fun _ => subset_rfl⟩
+
 /-- **Real-exponent `MultiTapeTM` time–space lower bound for `NTIME(n)`:** for `0 ≤ β`,
 `α + 2 * β < 2`, and `α * (α + 2 * β) < 2`,
 `NTIME encBits id ⊄ TISP encBits (⌊n ^ α⌋₊) (⌊n ^ β⌋₊)` on sequential single-head read-only binary
@@ -732,15 +716,9 @@ theorem NTIME_id_not_subset_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β)
     (hlin : α + 2 * β < 2) (hquad : α * (α + 2 * β) < 2) :
     ¬ NTIME encBits id ⊆
       TISP encBits (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) := by
-  by_cases hα : α ≤ 0
-  · exact NTIME_id_not_subset_TISP_rpow_of_nonpos hα _
-  · push Not at hα
-    obtain ⟨p, r, q, hq_pos, hp_ge, hr_ge, hlin_nat, hquad_nat⟩ :=
-      exists_rat_of_mul_add_lt_two hα hβ hlin hquad
-    exact NTIME_id_not_subset_TISP_of_mul_add_lt (p := p) (r := r) (q := q) (C := 1)
-      (fun m => by simpa only [one_mul] using floor_rpow_pow_le_succ_pow hα.le hp_ge m)
-      (fun m => by simpa only [one_mul] using floor_rpow_pow_le_succ_pow hβ hr_ge m)
-      hq_pos hlin_nat hquad_nat
+  obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
+    exists_nat_bounds_of_rpow hβ hlin hquad
+  exact fun hN => NTIME_id_not_subset_TISP_of_mul_add_lt ht hs hq hlin' hquad' (hN.trans (hsub _))
 
 /-- **`MultiTapeTM` specialization of the Arora–Barak §5.4 / Fortnow (2000) lower bound:**
 `NTIME(n) ⊄ TISP(n^{1.2}, n^{0.2})` on sequential single-head read-only binary multi-tape Turing
