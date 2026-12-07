@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Lookup
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Delete
@@ -21,6 +22,9 @@ This module re-exports the bounded-depth SWAR top-down split-only B+-tree precon
 parameter-free `Memory.Prog` subroutines across focused parallel submodules under
 `SuccinctWhpBTreeProg`:
 
+* `SuccinctWhpBTreeProg.Layout`: `BTreeSliceRef`, `BTreePoolBounds`, `Valid`, `MemRep`,
+  `extractBTreeSlice`, 6 packed layout primitives, and static `WhpLargeEnv` bridge
+  (`whpBTreeSlice_gen_setup`).
 * `SuccinctWhpBTreeProg.Pre`: shared `BTreeQueryGenPre` and `BTreeModGenPre` preconditions.
 * `SuccinctWhpBTreeProg.Lookup`, `Delete`, `Update`: read-only lookup, lazy leaf deletion, and
   in-place value update (`btreeLookupGenProg`, `btreeDeleteGenProg`, `btreeUpdateGenProg`).

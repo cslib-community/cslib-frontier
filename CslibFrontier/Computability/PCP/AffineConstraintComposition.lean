@@ -34,6 +34,8 @@ individual query degrees is multiplied by the labeling degree.
 * `Cslib.PCP.card_agree_affineConstraint_le_of_eval_ne_zero`: a consistency check
   that fails on the constraint domain has bounded agreement with an oracle close to
   a polynomial vanishing on that domain.
+* `Cslib.PCP.affineConstraint_agreement_lt_twelve_percent`: the error and degree
+  budgets in the consistency test give agreement strictly below twelve percent.
 
 ## References
 
@@ -150,6 +152,43 @@ theorem card_agree_affineConstraint_le_of_eval_ne_zero {F : Type*} [Field F] [Fi
   simp only [id_eq] at hroot
   have := hsplit p₁ (check p₀)
   have := hsplit comparison.eval composed.eval
+  omega
+
+/-- The quantitative agreement bound in [BenSassonSudan2008], §3.3.1, p. 568.
+The individual degree bounds give the composition bound `(k * d + 1) * (|H| - 1)`
+from equation (3.2) and its degree estimate on p. 567. The paper bounds agreement
+by twelve percent on p. 568. The strict field-size inequality from Theorem 3.7(2),
+p. 564, makes the degree contribution strictly less than one hundredth here. -/
+theorem affineConstraint_agreement_lt_twelve_percent {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F] {k d : ℕ} (constraint : MvPolynomial (Fin (k + 1)) F)
+    (scale offset : Fin k → F) (hscale : ∀ i, scale i ≠ 0)
+    (H : Finset F) (labeling comparison : Polynomial F) (p₀ p₁ : F → F)
+    (hvanish : ∀ x ∈ H, comparison.eval x = 0)
+    (haddress : constraint.degreeOf (Fin.last k) ≤ H.card - 1)
+    (hanswer : ∀ i : Fin k, constraint.degreeOf i.castSucc ≤ d)
+    (hlabelDegree : labeling.natDegree ≤ H.card - 1)
+    (hcomparisonDegree : comparison.natDegree ≤ (k * d + 1) * (H.card - 1))
+    (hfield : 100 * ((k * d + 1) * (H.card - 1)) < Fintype.card F)
+    (hlabelError : 10 * (k * hammingDist p₀ labeling.eval) ≤ Fintype.card F)
+    (hcomparisonError : 100 * hammingDist p₁ comparison.eval ≤ Fintype.card F) :
+    let check (oracle : F → F) (x : F) :=
+      MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * x + offset i)) x) constraint
+    (∃ x ∈ H, check labeling.eval x ≠ 0) →
+    100 * #{x | p₁ x = check p₀ x} < 12 * Fintype.card F := by
+  intro check hfail
+  have hagree := card_agree_affineConstraint_le_of_eval_ne_zero constraint scale offset hscale
+    H labeling comparison p₀ p₁ hvanish hfail
+  change #{x | p₁ x = check p₀ x} ≤ _ at hagree
+  have hsum : (∑ i : Fin k, constraint.degreeOf i.castSucc) ≤ k * d := by
+    simpa using
+      (Finset.sum_le_sum (s := Finset.univ) fun i _ => hanswer i :
+        (∑ i : Fin k, constraint.degreeOf i.castSucc) ≤ ∑ _ : Fin k, d)
+  have hdegree : (∑ i : Fin k, constraint.degreeOf i.castSucc) * labeling.natDegree +
+      constraint.degreeOf (Fin.last k) ≤ (k * d + 1) * (H.card - 1) := by
+    rw [Nat.add_mul, Nat.one_mul]
+    exact Nat.add_le_add (Nat.mul_le_mul hsum hlabelDegree) haddress
+  have hroot :=
+    (Nat.mul_le_mul_left 100 (max_le hdegree hcomparisonDegree)).trans_lt hfield
   omega
 
 end Cslib.PCP
