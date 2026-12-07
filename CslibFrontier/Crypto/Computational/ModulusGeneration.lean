@@ -191,10 +191,10 @@ private theorem eval_primeAttempt_apply (n p : ℕ) (b : Bool) :
     simp
   · exact fun q hq => by simp [PMF.map_apply, Ne.symm hq]
 
-/-- An attempt passes the test on a number that is not prime with probability at most `2⁻ⁿ`. -/
+/-- An attempt passes the test on a number that is not prime with probability at most `4⁻ⁿ`. -/
 private theorem toOuterMeasure_primeAttempt_not_prime_le (n : ℕ) :
     (ProbComp.eval (primeAttempt n)).toOuterMeasure {a | a.2 = true ∧ ¬ a.1.Prime} ≤
-      (2 ^ n)⁻¹ := by
+      (4 ^ n)⁻¹ := by
   rw [eval_primeAttempt]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun p => ?_
   rw [PMF.toOuterMeasure_map_apply]
@@ -203,7 +203,7 @@ private theorem toOuterMeasure_primeAttempt_not_prime_le (n : ℕ) :
   · have hset : (fun verdict => (p, verdict)) ⁻¹' {a : ℕ × Bool | a.2 = true ∧ ¬ a.1.Prime} =
         {true} := Set.ext fun _ => by simp [hp]
     rw [hset, PMF.toOuterMeasure_apply_singleton]
-    exact eval_millerRabinTest_le_of_not_prime hp n
+    exact eval_millerRabinTest_le_quarter_pow_of_not_prime hp n
 
 /-- An attempt on a prime candidate passes, so an attempt fails with at most the probability
 that the candidate is not prime. -/
@@ -240,7 +240,7 @@ private theorem eval_retry_primeAttempt_some (n : ℕ) (a : ℕ × Bool) :
 
 /-- **The generator returns a number that is not prime with probability at most `3 n² 2⁻ⁿ`**
 ([KatzLindell2020], Section 9.2.1): by a union bound, each of the `3 n²` attempts passes the
-test on a number that is not prime with probability at most `2⁻ⁿ`. -/
+test on a number that is not prime with probability at most `4⁻ⁿ ≤ 2⁻ⁿ`. -/
 theorem toOuterMeasure_randomPrime_not_prime_le (n : ℕ) :
     (ProbComp.eval (randomPrime n)).toOuterMeasure {found | ∃ p, found = some p ∧ ¬ p.Prime} ≤
       3 * n ^ 2 * (2 ^ n)⁻¹ := by
@@ -252,7 +252,7 @@ theorem toOuterMeasure_randomPrime_not_prime_le (n : ℕ) :
       (primeAttempt n) (3 * n ^ 2))).toOuterMeasure (some '' {a : ℕ × Bool | ¬ a.1.Prime}) ≤
       (3 * n ^ 2 : ℕ) * (2 ^ n)⁻¹ :=
     OracleComp.toOuterMeasure_evalWith_retry_le _ _ _ _
-      (toOuterMeasure_primeAttempt_not_prime_le n) _
+      ((toOuterMeasure_primeAttempt_not_prime_le n).trans (by gcongr; norm_num)) _
   rw [eval_randomPrime, PMF.toOuterMeasure_map_apply, hpre]
   simpa using h
 

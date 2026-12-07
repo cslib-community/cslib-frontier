@@ -78,6 +78,13 @@ theorem IsStrongLiar.isUnit {n : ℕ} (h1 : 1 < n) {a : ZMod n} (h : IsStrongLia
   · exact IsUnit.of_pow_eq_one h ht
   · exact (isUnit_pow_iff (by positivity)).1 (h ▸ isUnit_one.neg)
 
+private theorem neg_one_pow_ordCompl {n : ℕ} (hodd : Odd n) (h1 : 1 < n) :
+    0 < (n - 1).factorization 2 ∧ (-1 : ZMod n) ^ ordCompl[2] (n - 1) = -1 := by
+  have hs0 : 0 < (n - 1).factorization 2 :=
+    Nat.prime_two.factorization_pos_of_dvd (by omega) (Nat.Odd.sub_odd hodd odd_one).two_dvd
+  have htodd : ¬ 2 ∣ ordCompl[2] (n - 1) := Nat.not_dvd_ordCompl Nat.prime_two (by omega)
+  exact ⟨hs0, Odd.neg_one_pow (Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 htodd))⟩
+
 /-- `(1 : ZMod n)` is a strong liar for every `n : ℕ`. -/
 theorem one_isStrongLiar {n : ℕ} : IsStrongLiar n (1 : ZMod n) :=
   Or.inl (one_pow _)
@@ -85,12 +92,8 @@ theorem one_isStrongLiar {n : ℕ} : IsStrongLiar n (1 : ZMod n) :=
 /-- For every odd `n ≥ 3`, `(-1 : ZMod n)` is a strong liar. -/
 theorem neg_one_isStrongLiar {n : ℕ} (hodd : Odd n) (h3 : 3 ≤ n) :
     IsStrongLiar n (-1 : ZMod n) := by
-  have hs0 : 0 < (n - 1).factorization 2 :=
-    Nat.prime_two.factorization_pos_of_dvd (by omega) (Nat.Odd.sub_odd hodd odd_one).two_dvd
-  refine Or.inr ⟨0, hs0, ?_⟩
-  rw [pow_zero, one_mul]
-  exact Odd.neg_one_pow
-    (Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 (Nat.not_dvd_ordCompl Nat.prime_two (by omega))))
+  obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd (by omega)
+  exact Or.inr ⟨0, hs0, by rwa [pow_zero, one_mul]⟩
 
 /-- **Strong liars modulo a prime**: modulo a prime, every nonzero residue is a strong liar. Going
 down from `a ^ (p - 1) = 1` by square roots, each is `1` or `-1`. -/
@@ -129,17 +132,13 @@ theorem exists_pow_eq_neg_one_forall_isStrongLiar {n : ℕ} (hodd : Odd n) (h1 :
   classical
   have hst : 2 ^ (n - 1).factorization 2 * ordCompl[2] (n - 1) = n - 1 :=
     Nat.ordProj_mul_ordCompl_eq_self (n - 1) 2
-  have htodd : ¬ 2 ∣ ordCompl[2] (n - 1) := Nat.not_dvd_ordCompl Nat.prime_two (by omega)
-  have hs0 : 0 < (n - 1).factorization 2 :=
-    Nat.prime_two.factorization_pos_of_dvd (by omega) (Nat.Odd.sub_odd hodd odd_one).two_dvd
+  obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd h1
   set s := (n - 1).factorization 2 with hs
   set t := ordCompl[2] (n - 1) with ht
   let S := (Finset.range s).filter fun i => ∃ b : (ZMod n)ˣ, b ^ (2 ^ i * t) = -1
-  have h0S : 0 ∈ S := by
-    simp only [S, Finset.mem_filter, Finset.mem_range]
-    refine ⟨hs0, -1, ?_⟩
-    rw [pow_zero, one_mul]
-    exact Odd.neg_one_pow (Nat.odd_iff.2 (Nat.two_dvd_ne_zero.1 htodd))
+  have h0S : 0 ∈ S :=
+    Finset.mem_filter.2 ⟨Finset.mem_range.2 hs0, -1, Units.ext (by
+      simpa [pow_zero, one_mul] using hneg1)⟩
   set j := S.max' ⟨0, h0S⟩
   have hjS : j ∈ S := S.max'_mem _
   obtain ⟨hjs, b, hb⟩ : j < s ∧ ∃ b : (ZMod n)ˣ, b ^ (2 ^ j * t) = -1 := by
