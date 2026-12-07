@@ -198,16 +198,17 @@ theorem colPred_injOn {n : ℕ} (G : History n) :
   · rfl
   · exact (ne_of_gt (colHeightBelow_lt_colHeightBelow_of_mem hmem₂ hpos₂ hgt) hr).elim
 
-/-- The accessed column on row `p.2` (defaulting to `p.1` when `p.2` is out of range). -/
+/-- The accessed column on row `p.2` (defaulting to `p.1` when `p.2` is outside `1..X.length`). -/
 @[expose] def accessColAt {n : ℕ} (X : List (Fin n)) (p : Point n) : Fin n :=
-  if h : (p.2 - 1).toNat < X.length then X[(p.2 - 1).toNat]'h else p.1
+  if h : 1 ≤ p.2 ∧ (p.2 - 1).toNat < X.length then X[(p.2 - 1).toNat]'h.2 else p.1
 
 theorem accessColAt_eq_getElem {n : ℕ} (X : List (Fin n)) {p : Point n} {k : ℕ}
     (hk : k < X.length) (hrow : p.2 = ((k + 1 : ℕ) : ℤ)) :
     accessColAt X p = X[k]'hk := by
   unfold accessColAt
+  have hpos : 1 ≤ p.2 := by omega
   have hidx : (p.2 - 1).toNat = k := by omega
-  have hlt : (p.2 - 1).toNat < X.length := hidx ▸ hk
+  have hlt : 1 ≤ p.2 ∧ (p.2 - 1).toNat < X.length := ⟨hpos, hidx ▸ hk⟩
   rw [dite_eq_left hlt]
   congr 1
 
@@ -223,11 +224,10 @@ theorem accessColAt_eq_getElem {n : ℕ} (X : List (Fin n)) {p : Point n} {k : �
 /-- `p` is a non-access point on a valid row `i + 1` with positive prior height strictly dominating
 every other column in the closed interval between `X[i]` and `p.1`. -/
 @[expose] def IsStrictlyVisible {n : ℕ} (X : List (Fin n)) (G : History n) (p : Point n) : Prop :=
-  (∀ (i : ℕ) (hi : i < X.length), p ≠ (X[i], ((i + 1 : ℕ) : ℤ))) ∧
-    ∃ (i : ℕ) (hi : i < X.length), p.2 = ((i + 1 : ℕ) : ℤ) ∧ p.1 ≠ X[i] ∧
-      0 < colHeightBelow G p.1 p.2 ∧
-      ∀ y : Fin n, keyBetween X[i] p.1 y → y ≠ p.1 →
-        colHeightBelow G y p.2 < colHeightBelow G p.1 p.2
+  ∃ (i : ℕ) (hi : i < X.length), p.2 = ((i + 1 : ℕ) : ℤ) ∧ p.1 ≠ X[i] ∧
+    0 < colHeightBelow G p.1 p.2 ∧
+    ∀ y : Fin n, keyBetween X[i] p.1 y → y ≠ p.1 →
+      colHeightBelow G y p.2 < colHeightBelow G p.1 p.2
 
 open scoped Classical in
 /-- Subset of strictly visible points of `G` with respect to access list `X`. -/
@@ -255,9 +255,11 @@ theorem strictlyVisible_initialGrid {n : ℕ} (X : List (Fin n)) :
     strictlyVisible X (initialGrid X) = ∅ := by
   ext p
   simp only [mem_strictlyVisible, Finset.notMem_empty, iff_false, not_and]
-  intro hp hsv
-  obtain ⟨i, hi, rfl⟩ := mem_initialGrid_iff.mp hp
-  exact hsv.1 i hi rfl
+  intro hp ⟨j, _, hrow, hne, _⟩
+  obtain ⟨i, _, rfl⟩ := mem_initialGrid_iff.mp hp
+  have hij : i = j := by omega
+  subst hij
+  exact hne rfl
 
 /-- Simultaneous horizontal reflection of `X` and `G` preserves `WeaklyVisible`. -/
 theorem weaklyVisible_reflectHistory {n : ℕ} {X : List (Fin n)} {G : History n}

@@ -84,21 +84,21 @@ example : historyGeometricTouched ({(0, 1)} : History 3) 2 2 0 := by
     omega
   exact (mem_touchSet_iff_historyGeometricTouched hrep hbelow).mp (by decide)
 
+/-- Nonpositive rows fall outside `1..X.length`, so `accessColAt` defaults to `p.1`. -/
+example : accessColAt ([0] : List (Fin 2)) (1, 0) = 1 := by decide
+
 /-- Visibility witnesses: on `X = [0, 2]`, adding `(0, 2)` is strictly visible. -/
 example :
     IsStrictlyVisible ([0, 2] : List (Fin 3)) ({(0, 1), (0, 2), (2, 2)} : History 3) (0, 2) := by
-  refine ⟨?_, 1, by decide, rfl, by decide, by decide, ?_⟩
-  · intro i hi h
-    have hi' : i = 0 ∨ i = 1 := by simp at hi; omega
-    rcases hi' with rfl | rfl <;> simp at h
-  · intro y _ hne
-    have hy : y = 1 ∨ y = 2 := by
-      have : y.val ≠ 0 := fun h => hne (Fin.ext h)
-      match y with
-      | 0 => exact (this rfl).elim
-      | 1 => exact .inl rfl
-      | 2 => exact .inr rfl
-    rcases hy with rfl | rfl <;> decide
+  refine ⟨1, by decide, rfl, by decide, by decide, ?_⟩
+  intro y _ hne
+  have hy : y = 1 ∨ y = 2 := by
+    have : y.val ≠ 0 := fun h => hne (Fin.ext h)
+    match y with
+    | 0 => exact (this rfl).elim
+    | 1 => exact .inl rfl
+    | 2 => exact .inr rfl
+  rcases hy with rfl | rfl <;> decide
 
 /-- Negative visibility witness: an out-of-range row breaks `WeaklyVisible`. -/
 example : ¬ WeaklyVisible ([0] : List (Fin 2)) ({(0, 2)} : History 2) := by
