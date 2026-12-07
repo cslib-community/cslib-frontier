@@ -67,7 +67,7 @@ variable {V : Type*} [DecidableEq V]
 
 omit [DecidableEq V] in
 /-- Halving `0 ≥ 1` plus twice `I` gives `0 ≥ 1` plus `I`. -/
-private theorem div_two_contra_add_two_nsmul (I : Ineq V) :
+theorem div_two_contra_add_two_nsmul (I : Ineq V) :
     (contra + 2 • I).div 2 = contra + I := by
   refine div_eq_of Nat.two_pos ?_ ?_ ?_
   · ext v
@@ -77,7 +77,8 @@ private theorem div_two_contra_add_two_nsmul (I : Ineq V) :
     push_cast
     omega
 
-private theorem toFinset_resolvent {c₁ c₂ : Clause V} {v : V} :
+/-- The literal finset of a resolvent is the union of the erased literal finsets. -/
+theorem toFinset_resolvent {c₁ c₂ : Clause V} {v : V} :
     (c₁.resolvent c₂ v).toFinset = c₁.toFinset.erase (v, true) ∪ c₂.toFinset.erase (v, false) := by
   ext l
   simp only [List.mem_toFinset, Clause.mem_resolvent, mem_union, mem_erase]
