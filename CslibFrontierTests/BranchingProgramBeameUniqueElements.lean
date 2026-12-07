@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.BranchingProgram.BeameUniqueElements
 # Tests for `CslibFrontier.Computability.BranchingProgram.BeameUniqueElements`
 
 Strict-`module` non-vacuity witnesses exercising:
-* Positive and negative boundary checks on `countVal`, `IsUniqueVal`, `uniqueVals`,
-  `uniqueIndices`, `uniqueIndicator`, and `encodeValList`;
+* Positive and negative boundary checks on `IsUniqueVal`, `uniqueIndicator`, and `encodeValList`;
 * `Cslib.BranchingPrograms.beame_uniqueElements_timeSpace_lower_bound` on an explicit 4-node
   arbitrary-order value-stream branching program (`n = 2, R = 2, T = 2`) and
   `Cslib.BranchingPrograms.beame_uniqueElements_sq_range_timeSpace_lower_bound` on an explicit
@@ -38,37 +37,25 @@ open Cslib.BranchingPrograms
 
 /-! ### Specification checks (both unique and duplicate boundary inputs) -/
 
-/-- Boundary sanity checks on `countVal`, `IsUniqueVal`, `uniqueVals`, `uniqueIndices`,
-`uniqueIndicator`, and `encodeValList`. -/
+/-- Boundary sanity checks on `IsUniqueVal`, `uniqueIndicator`, and `encodeValList`
+(covering duplicate, unique, and absent values). -/
 theorem witness_specifications :
-    countVal (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) 0 = 2 ∧
-    countVal (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) 1 = 1 ∧
-    countVal (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) 2 = 0 ∧
     ¬ IsUniqueVal (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) 0 ∧
     IsUniqueVal (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) 1 ∧
-    uniqueVals (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) = {1} ∧
-    uniqueIndices (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) = {1} ∧
+    ¬ IsUniqueVal (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) 2 ∧
     uniqueIndicator (![(0 : Fin 3), (1 : Fin 3), (0 : Fin 3)]) = [false, true, false] ∧
-    encodeValList 2 [(1 : Fin 3), (2 : Fin 3)] = [true, false, false, true] := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [countVal_def]
-    decide
-  · rw [countVal_def]
-    decide
-  · rw [countVal_def]
-    decide
+    encodeValList 2 [(1 : Fin 3), (2 : Fin 3)] = [true, false, false, true] ∧
+    (encodeValList 2 [(1 : Fin 3), (2 : Fin 3)]).length = 4 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [isUniqueVal_iff_existsUnique]
     simp only [ExistsUnique]
     decide
   · rw [isUniqueVal_iff_existsUnique]
     simp only [ExistsUnique]
     decide
-  · ext v
-    rw [mem_uniqueVals, isUniqueVal_iff_existsUnique]
-    fin_cases v <;> simp only [ExistsUnique, Finset.mem_singleton] <;> decide
-  · ext i
-    rw [mem_uniqueIndices]
-    fin_cases i <;> simp only [Finset.mem_singleton] <;> decide
+  · rw [isUniqueVal_iff_existsUnique]
+    simp only [ExistsUnique]
+    decide
   · refine List.ext_getElem (by
         rw [length_uniqueIndicator]
         rfl) fun i hi _ => ?_
@@ -89,6 +76,8 @@ theorem witness_specifications :
       decide
   · rw [encodeValList_cons, encodeValList_cons, encodeValList_nil]
     decide
+  · rw [length_encodeValList]
+    rfl
 
 /-! ### Explicit `(R + 2)`-node arbitrary-order `n = 2` value-stream branching program -/
 
