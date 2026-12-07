@@ -36,9 +36,12 @@ else, and also fail the run, since the branch can then no longer follow `main`.
 `lake update` elaborates the dependencies' Lake configurations, so it runs without the GitHub
 tokens in its environment. The push gives Git its token through `GIT_CONFIG_*` environment
 variables of that one `git push`: it is neither stored in the repository's configuration nor
-put on a command line, which a timeout or an error message would repeat. Every failure this
-script reports, in the issue or on standard error, passes through `redact`, which removes the
-tokens of `TOKEN_VARIABLES` and their Basic-authentication encodings.
+put on a command line, which a timeout or an error message would repeat, and `main` takes
+`PUSH_TOKEN` out of the environment that every other command inherits. A command's output is
+redacted in full before it is shortened (`diagnostic`), of the push token it was given, of the
+tokens of `TOKEN_VARIABLES` and of their Basic-authentication encodings, so no cut can leave
+part of one behind. Git's output for a rejected push never enters the tracking issue, which
+gets a fixed explanation and the exit status; the redacted output goes to the job's log.
 
 `--dry-run` does everything locally and reports what it would push, dispatch and write to the
 issue. `--no-pin` only merges `main`. Exit status: 0 when the run completed and could update the
@@ -88,13 +91,34 @@ def basic_auth(token: str) -> str:
     return base64.b64encode(f"x-access-token:{token}".encode()).decode()
 
 
+# Every credential this process has been handed, with the forms it sends: see `protect`.
+_SECRETS: set[str] = set()
+
+
+def protect(token: str) -> None:
+    """Have `redact` remove `token` and its Basic-authentication encoding from now on."""
+    if token:
+        _SECRETS.update((token, basic_auth(token)))
+
+
 def redact(text: str) -> str:
-    """`text` without the tokens in this process's environment or their encodings."""
+    """`text` without any protected credential or token of the environment, in either form.
+
+    Call it on a whole text, before shortening: a cut inside a credential leaves a part that no
+    longer matches.
+    """
+    secrets = set(_SECRETS)
     for variable in TOKEN_VARIABLES:
         if token := os.environ.get(variable):
-            for secret in (basic_auth(token), token):
-                text = text.replace(secret, "***")
+            secrets.update((token, basic_auth(token)))
+    for secret in sorted(secrets, key=len, reverse=True):
+        text = text.replace(secret, "***")
     return text
+
+
+def diagnostic(result: subprocess.CompletedProcess, limit: int = 1500) -> str:
+    """The end of a failed command's output, redacted as a whole and only then shortened."""
+    return redact(result.stderr.strip() or result.stdout.strip())[-limit:]
 
 
 class Failure(Exception):
@@ -122,8 +146,7 @@ def out(command: list[str], *, cwd: Path, env: dict | None = None, timeout: int 
     """The command's standard output; `Failure` with its error text when it fails."""
     result = sh(command, cwd=cwd, env=env, timeout=timeout)
     if result.returncode != 0:
-        detail = (result.stderr.strip() or result.stdout.strip())[-1500:]
-        raise Failure(f"`{' '.join(command[:4])}` failed:\n\n```\n{detail}\n```")
+        raise Failure(f"`{' '.join(command[:4])}` failed:\n\n```\n{diagnostic(result)}\n```")
     return result.stdout
 
 
@@ -205,8 +228,7 @@ def merge_main(tree: Path) -> None:
     conflicts = sh(["git", "diff", "--name-only", "--diff-filter=U"], cwd=tree).stdout.split()
     sh(["git", "merge", "--abort"], cwd=tree)
     if not conflicts:
-        raise Failure("Merging `main` failed:\n\n```\n"
-                      + (result.stderr.strip() or result.stdout.strip())[-1500:] + "\n```")
+        raise Failure("Merging `main` failed:\n\n```\n" + diagnostic(result) + "\n```")
     shown = "\n".join(f"- `{path}`" for path in conflicts[:30])
     raise Failure(f"`main` no longer merges into `{BRANCH}`; a maintainer resolves the conflict "
                   f"and pushes the merge. Conflicting files:\n\n{shown}")
@@ -228,11 +250,18 @@ def push_env(token: str) -> dict:
 
 def push(tree: Path, repo: str, token: str = "") -> None:
     """Push the checkout's head to the branch, without force, with `token` when it is given and
-    the caller's own Git credentials otherwise."""
+    the caller's own Git credentials otherwise.
+
+    A rejected push raises a `Failure` with a fixed explanation and Git's exit status. Git's own
+    output is the one text here produced by a process that holds the credential, so it stays
+    out of the failure, which the tracking issue repeats; redacted, it goes to standard error.
+    """
+    protect(token)
     result = sh(["git", "push", f"https://github.com/{repo}.git", f"HEAD:refs/heads/{BRANCH}"],
                 cwd=tree, env=push_env(token), timeout=600)
     if result.returncode != 0:
-        detail = (result.stderr.strip() or result.stdout.strip())[-1500:]
+        detail = diagnostic(result)
+        print(f"git push exited {result.returncode}:\n{detail}", file=sys.stderr)
         lowered = detail.lower()
         if "workflow" in lowered:
             hint = (" The token may not push changes to `.github/workflows/`, which this merge of "
@@ -244,8 +273,9 @@ def push(tree: Path, repo: str, token: str = "") -> None:
                     "role update the branch: `BUMP_NEXT_TOKEN` must be a token of such an "
                     "account with `contents: write` (bump-next.yml).")
         else:
-            hint = ""
-        raise Failure(f"The push to `{BRANCH}` was rejected.{hint}\n\n```\n{detail}\n```")
+            hint = " The job's log has Git's message."
+        raise Failure(f"The push to `{BRANCH}` was rejected (`git push` exited "
+                      f"{result.returncode}).{hint}")
 
 
 def gh_json(endpoint: str, *, cwd: Path):
@@ -320,6 +350,7 @@ def run(repo: str, tree: Path, *, dry_run: bool, pin: bool, token: str = "",
     start (`main` sets it in GitHub Actions). Both are arguments, so that nothing here depends
     on the environment the caller happens to run in.
     """
+    protect(token)
     log: list[str] = []
     problems: list[tuple[str, str]] = []
     remote = f"https://github.com/{repo}.git"
@@ -399,9 +430,12 @@ def main(argv: list[str] | None = None) -> int:
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
         parser.error("--repo must be OWNER/NAME")
     tree = Path(tempfile.mkdtemp(prefix="bump-next-")) / "tree"
+    # Only the push gets the credential: no other command inherits it from here on.
+    token = os.environ.pop("PUSH_TOKEN", "")
+    protect(token)
     try:
         log, updated = run(args.repo, tree, dry_run=args.dry_run, pin=not args.no_pin,
-                           token=os.environ.get("PUSH_TOKEN", ""),
+                           token=token,
                            require_token=os.environ.get("GITHUB_ACTIONS") == "true")
         for line in log:
             print(line)
