@@ -1799,6 +1799,14 @@ Checked in same-fleet agent check on 2026-11-29 against the 2007 CUP book PDF (`
 Note Chapter 6 does not define Pareto optimality or prove the First Welfare Theorem.
 Held for outside-authoring-fleet primary-source review.
 
+<a id="cohenperitashma2021"></a>
+## cohenperitashma2021
+
+Gil Cohen, Noam Peri and Amnon Ta-Shma.
+"Expander Random Walks: A Fourier-Analytic Approach."
+*Proceedings of the 53rd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2021)*, 1643–1655, 2021 (bibliography key `CohenPeriTaShma2021`). https://doi.org/10.1145/3406325.3451049 . Bibliographic metadata only (`references.bib`); the full proceedings PDF was not inspected locally in this pass.
+Cited in [ExpanderWalk.lean](../CslibFrontier/Probability/Fooling/CohenPolyPRG/ExpanderWalk.lean) for the Fourier-analytic expander-walk PRG fooling low-degree polynomials over `F₂` (`expanderWalk_fools_lowDegree_polySign`, `expanderWalk_fools_lowDegree_bitVal`).
+
 <a id="colevishkin1986"></a>
 ## colevishkin1986
 
@@ -2901,6 +2909,15 @@ Mika Göös, Alexandros Hollender, Siddhartha Jain, Gilbert Maystre, William Pir
 `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/PotentialLineCollapse.lean` implements Lemma 4 directly from `SOPL` and `PPAD` (`SOPL_inter_PPAD_subset_EOPL`, `EOPL_eq_SOPL_inter_PPAD`).
 `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/SOPLCollapse.lean` implements Lemmas 1–3 directly on `PLS` and `PPADS` families over width `n₁(a) + 2(n₁(a) + n₂(a))` (`plsPpads_sink`, `mem_SOPL_of_localOpt_sinkOfLine`, `PLS_inter_PPADS_subset_SOPL`) and deduces Theorem 2 (`SOPL_eq_PLS_inter_PPADS`) and Theorem 1 (`EOPL_eq_PLS_inter_PPAD`).
 `UEOPL` and the query-model results of the paper are not formalized.
+
+<a id="gowersgreenmannerstao2025"></a>
+## gowersgreenmannerstao2025
+
+W. T. Gowers, Ben Green, Freddie Manners and Terence Tao.
+"On a conjecture of Marton."
+*Annals of Mathematics* 201(2), 515–549, 2025 (bibliography key `GowersGreenMannersTao2025`). https://doi.org/10.4007/annals.2025.201.2.5 ; preprint arXiv:2311.05762.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [RuzsaTriangle.lean](../CslibFrontier/Probability/Additive/RuzsaTriangle.lean) alongside [tao2010](#tao2010) for finite-group entropic Ruzsa distance (`ruzsaDist`, `condRuzsaDist`, `sameCondRuzsaDist`) and the entropic Ruzsa triangle inequality (`ruzsaDist_triangle`, `condRuzsaDist_triangle`, `sameCondRuzsaDist_triangle`).
 
 <a id="gray1978"></a>
 ## gray1978
@@ -4434,6 +4451,14 @@ John Leech.
 A problem on strings of beads."
 *The Mathematical Gazette* 41(338), 277–278, 1957 (bibliography key `Leech1957`). https://doi.org/10.2307/3610126 . Bibliographic metadata verified via Crossref on 2026-11-30 UTC; the paywalled full text was not locally inspected and no internal theorem numbers are attributed here.
 Cited by [SquareFree.lean](../CslibFrontier/Foundations/Combinatorics/Words/SquareFree.lean) for the `13`-uniform cyclic ternary square-free morphism (`leechBlock`, `IsSquareFree.flatMap_leechBlock`).
+
+<a id="leelovettnareddyviola2026"></a>
+## leelovettnareddyviola2026
+
+Chin Ho Lee, Shachar Lovett, Tejas Nareddy and Emanuele Viola.
+"Pseudorandom Bits for Low-Degree Modular Polynomials."
+*Electronic Colloquium on Computational Complexity (ECCC)*, TR26-251, 2026 (bibliography key `LeeLovettNareddyViola2026`). https://eccc.weizmann.ac.il/report/2026/251 . Only the public ECCC bibliographic record and abstract were consulted; the full text was not inspected locally in this pass.
+Cited in [FourierGrowth.lean](../CslibFrontier/Probability/Fooling/ModCompositePolyPRG/FourierGrowth.lean), which supplies a self-contained clean-room proof of exponential-in-`k` level-`k` Fourier `L₁` growth for degree-`d` polynomials modulo arbitrary composite `m ≥ 2` (`levelOneNorm_modLowDegree_le`, `levelOneNorm_bool_lowDegree_le`).
 
 <a id="leeprakashdewolfyuen16"></a>
 ## leeprakashdewolfyuen16
@@ -6954,6 +6979,14 @@ Checked firsthand on 2026-12-01 against the arXiv:2312.17097v1 PDF (`2312.17097.
 [CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affineSubspace_inter_le_of_finrank_le`, `Cslib.Code.isListDecodable_of_forall_affineSubspace_finrank_le`) formalizes the combinatorial list-decoding (`ℓ = 1`) bound over arbitrary fields and affine subspaces; list recovery (`ℓ > 1`) and the randomized pruning algorithm of Lemma 3.1 are not formalized.
 Journal metadata (DOI, volume, issue, and pages) was verified against Crossref on 2026-12-01; the published IEEE PDF was not inspected.
 
+<a id="tao2010"></a>
+## tao2010
+
+Terence Tao.
+"Sumset and inverse sumset theory for Shannon entropy."
+*Combinatorics, Probability and Computing* 19(4), 603–639, 2010 (bibliography key `Tao2010`). https://doi.org/10.1017/S0963548309990642 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [RuzsaTriangle.lean](../CslibFrontier/Probability/Additive/RuzsaTriangle.lean) for the submodularity / entropic Ruzsa triangle inequality (`entropy_sub_add_entropy_le`, `ruzsaDist_triangle`) and its conditional extensions (`condRuzsaDist_triangle`, `sameCondRuzsaDist_triangle`).
+
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
 
@@ -7425,6 +7458,14 @@ Andreas Winter.
 Marcin Wrochna.
 *Reconfiguration in bounded bandwidth and treedepth*. arXiv:1405.0847v1, 5 May 2014. https://arxiv.org/pdf/1405.0847v1 . Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848), 2026-11-23: §2 through Lemma 2 and §3, Theorem 3 (p. 5).
 The registered result is the PSPACE-hardness direction for one fixed finite digraph H, with equal-length words and single-position changes preserving consecutive-pair legality.
+
+<a id="yankovitz2026"></a>
+## yankovitz2026
+
+Tal Yankovitz.
+"Hitting Set Generators for Low-Degree F₂-Polynomials with Almost Optimal Density."
+*Electronic Colloquium on Computational Complexity (ECCC)*, TR26-267, October 2026 (bibliography key `Yankovitz2026`). https://eccc.weizmann.ac.il/report/2026/267/ . Bibliographic metadata and the public ECCC abstract only; the full report PDF was not inspected locally in this pass.
+Cited in [F2HSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/F2HSG.lean) (`exists_f2_lowDegree_hsg`, `linearCombGen_density_ge`) and [LargeFieldHSG.lean](../CslibFrontier/Probability/Fooling/LowDegreeHSG/LargeFieldHSG.lean) (`exists_largeField_lowDegree_hsg`, `largeFieldLinearGen_density_ge`) for low-degree polynomial hitting set generators via directional derivatives and linear-combination generators.
 
 <a id="yannakakis91"></a>
 ## yannakakis91
