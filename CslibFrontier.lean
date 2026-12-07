@@ -1838,6 +1838,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Compil
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+public import CslibFrontier.Computability.Automata.SeparatingWords.Horner
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
