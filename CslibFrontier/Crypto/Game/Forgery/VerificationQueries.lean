@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -87,6 +88,8 @@ The full computational theorems with `IsOraclePPT` reduction certificates on `MA
 
 ## Main results
 
+* `Cslib.Crypto.succProbability_vqForgeExperimentWithFreshness_mono`: broadening the freshness
+  criterion can only increase win probability.
 * `Cslib.Crypto.eval_vqForgeExperimentWithFreshness_forgerToVq`: `forgerToVq A` has the exact
   law of `forgeExperiment` with the same freshness policy.
 * `Cslib.Crypto.succProbability_vqForgeExperiment_zero`: `0` verification queries give `0` winning
@@ -235,6 +238,56 @@ abbrev vqForgeExperiment {PK SK M Sig : Type} [Inhabited Sig] [DecidableEq M]
     (verify : PK → SK → M → Sig → Bool)
     (A : PK → ProbOracleComp (forgeVqSpec M Sig) Unit) : Experiment :=
   vqForgeExperimentWithFreshness keyGen signer verify freshPair A
+
+/-- Broadening the freshness criterion leaves the oracle replies unchanged and can only increase
+the probability of a win, even when the adversary adapts to the replies. In particular,
+`freshPair_of_freshMessage` compares the two verification games of Exercise 6.7. -/
+theorem succProbability_vqForgeExperimentWithFreshness_mono
+    {PK SK M Sig : Type} [Inhabited Sig] {keyGen : ProbComp (PK × SK)}
+    {signer : Signer SK M Sig} {verify : PK → SK → M → Sig → Bool}
+    {fresh fresh' : M → Sig → List (M × Sig) → Bool}
+    (h : ∀ m σ log, fresh m σ log = true → fresh' m σ log = true)
+    (A : PK → ProbOracleComp (forgeVqSpec M Sig) Unit) :
+    (vqForgeExperimentWithFreshness keyGen signer verify fresh A).succProbability ≤
+      (vqForgeExperimentWithFreshness keyGen signer verify fresh' A).succProbability := by
+  apply Game.succProbability_mono
+  simp only [vqForgeExperimentWithFreshness, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.eval_runState]
+  refine PMF.bind_apply_mono_on_support _ true fun ⟨pk, sk⟩ _ => ?_
+  let oracle (q : M ⊕ (M × Sig)) (st : VqOracleState M Sig × Bool) :
+      PMF (forgeVqSpec M Sig q × (VqOracleState M Sig × Bool)) :=
+    (vqOracleWithFreshness signer verify fresh pk sk q st.1).eval.map fun (reply, next) =>
+      (reply, next, st.2 || match q with
+        | .inl _ => false
+        | .inr (m, σ) => verify pk sk m σ && fresh' m σ st.1.log)
+  -- A win for the narrower policy is also a win for the broader policy.
+  let broader (st : VqOracleState M Sig × Bool) : VqOracleState M Sig :=
+    ⟨st.1.log, st.1.won || st.2⟩
+  let initial : VqOracleState M Sig × Bool := (⟨[], false⟩, false)
+  have narrow := ProbOracleComp.runWith_map_state oracle
+    (fun q st => (vqOracleWithFreshness signer verify fresh pk sk q st).eval)
+    Prod.fst (fun q st => by
+      have identity : id = (fun x : forgeVqSpec M Sig q × VqOracleState M Sig => x) :=
+        funext fun _ => rfl
+      simpa [oracle, PMF.map_comp, Function.comp_def, identity] using
+        PMF.map_id (vqOracleWithFreshness signer verify fresh pk sk q st.1).eval)
+    (A pk) initial
+  have broad := ProbOracleComp.runWith_map_state oracle
+    (fun q st => (vqOracleWithFreshness signer verify fresh' pk sk q st).eval)
+    broader (fun q st => by
+      rcases q with m | ⟨m, σ⟩
+      · cases hs : signer sk st.1.log m <;>
+          simp [oracle, broader, vqOracleWithFreshness, hs, pmf_norm, PMF.map_comp,
+            Function.comp_def]
+      · cases hf : fresh m σ st.1.log
+        · simp [oracle, broader, vqOracleWithFreshness, hf, pmf_norm, Bool.or_assoc]
+        · simp [oracle, broader, vqOracleWithFreshness, hf, h m σ st.1.log hf, pmf_norm,
+            Bool.or_left_comm, Bool.or_comm]) (A pk) initial
+  change ((ProbOracleComp.runWith _ (A pk) initial.1).bind fun x => PMF.pure x.2.won) true ≤
+    ((ProbOracleComp.runWith _ (A pk) (broader initial)).bind fun x => PMF.pure x.2.won) true
+  rw [← narrow, ← broad, PMF.bind_map, PMF.bind_map]
+  refine PMF.bind_apply_mono_on_support _ true fun x _ => ?_
+  cases hx : x.2.1.won <;> simp [broader, hx]
 
 /-! ### Embedding Attack Game 6.1 into Attack Game 6.2 -/
 
