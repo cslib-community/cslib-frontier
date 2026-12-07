@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Tactic.PMFSwap
-import all CslibFrontier.Crypto.Primitives.ByteString
 
 /-!
 # Finite random XOFs shared by the ML-DSA algorithms and quantum queries
@@ -54,6 +52,29 @@ private theorem unpad_word (k : ℕ) (x : List Bool) :
   | zero => rfl
   | succ k ih => simpa only [List.replicate_succ, List.cons_append, unpad] using ih
 
+private theorem unpad_length {x : List Bool} : ∀ w : List Bool,
+    unpad w = some x → x.length < w.length
+  | [], h => by simp [unpad] at h
+  | true :: _, h => Option.some.inj h ▸ Nat.lt_succ_self _
+  | false :: w, h => (unpad_length w h).trans (Nat.lt_succ_self _)
+
+/-- Decoding a missing address yields `none`. -/
+@[simp] theorem shake256QueryInput_none {a : ℕ} :
+    shake256QueryInput (a := a) none = none := by
+  rfl
+
+/-- Decoding a well-formed coherent query address recovers its raw bit string for SHAKE256
+and returns `none` for SHAKE128. -/
+theorem shake256QueryInput_queryAddress (a : ℕ) (strength : Bool) (x : List Bool)
+    (hx : x.length ≤ a) :
+    shake256QueryInput (some (queryAddress a strength x hx)) =
+      if strength then some x else none := by
+  have len : (List.replicate (a - x.length) false ++ true :: x).length = a + 1 := by
+    simp only [List.length_append, List.length_replicate, List.length_cons]
+    lia
+  simp only [shake256QueryInput, queryAddress, Option.bind_some, Fin.cons_zero, Fin.cons_succ,
+    BitString.ofFn_ofList len, unpad_word]
+
 /-- The XOR oracle's output bits in FIPS 202 least-significant-bit-first order.
 An address without a delimiter has the all-zero response. -/
 def queryTable (H : Xofs) (a bytes : ℕ) (address : BitString (a + 2)) : BitString (8 * bytes) :=
@@ -61,6 +82,25 @@ def queryTable (H : Xofs) (a bytes : ℕ) (address : BitString (a + 2)) : BitStr
   | none => 0
   | some x => BitString.ofList (8 * bytes)
       (Keccak.bytesToBitsLE ((if address 0 then H.h256 else H.h128).read x bytes))
+
+/-- Two XOF pairs that agree on every raw input up to `a` bits for `bytes` output bytes
+induce the same coherent XOR query table. -/
+theorem queryTable_congr {H G : Xofs} {a bytes : ℕ}
+    (h128 : ∀ x, x.length ≤ a → H.h128.read x bytes = G.h128.read x bytes)
+    (h256 : ∀ x, x.length ≤ a → H.h256.read x bytes = G.h256.read x bytes) :
+    H.queryTable a bytes = G.queryTable a bytes := by
+  funext q
+  unfold queryTable
+  cases hx : unpad (List.ofFn (fun i : Fin (a + 1) => q i.succ)) with
+  | none => rfl
+  | some x =>
+    have hlen : x.length ≤ a := by
+      have := unpad_length _ hx
+      rw [List.length_ofFn] at this
+      exact Nat.lt_succ_iff.mp this
+    cases q 0 with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte, h128 x hlen]
+    | true => simp only [↓reduceIte, h256 x hlen]
 
 /-- When the SHAKE128 streams agree, unequal coherent responses identify a successfully
 decoded SHAKE256 address whose two raw byte reads differ. -/
@@ -108,38 +148,45 @@ noncomputable def uniformPrefixes (background : Xofs) (a bytes : ℕ) : PMF Xofs
       if h : x.length ≤ a then some ((T (queryAddress a strength x h)).toList) else none
     ⟨background.h128.withPrefixes (row false), background.h256.withPrefixes (row true)⟩
 
-end Xofs
+/-- A raw bit-string input of length at most `a`, packaged with its exact length. -/
+abbrev RawWord (a : ℕ) := (n : Fin (a + 1)) × BitString n.val
 
-private abbrev RawWord (a : ℕ) := (n : Fin (a + 1)) × BitString n.val
-
-private def word {a : ℕ} (x : List Bool) (h : x.length ≤ a) : RawWord a :=
+/-- Package a raw bit list of length at most `a` as a `RawWord a`. -/
+@[expose] def rawWord {a : ℕ} (x : List Bool) (h : x.length ≤ a) : RawWord a :=
   ⟨⟨x.length, by lia⟩, BitString.ofList x.length x⟩
 
-private abbrev Table (a b : ℕ) := RawWord a × Fin b → Byte
+/-- A finite prefix byte table assigning `b` bytes to every raw bit string of length at most `a`. -/
+abbrev PrefixTable (a b : ℕ) := RawWord a × Fin b → Byte
 
-private def install {a b : ℕ} (base : ExtendableOutput) (t : Table a b) : ExtendableOutput :=
+/-- Install a finite prefix byte table on top of a background extendable-output stream. -/
+@[expose] def installPrefixTable {a b : ℕ} (base : ExtendableOutput) (t : PrefixTable a b) :
+    ExtendableOutput :=
   base.withPrefixes fun x => if h : x.length ≤ a then
-    some (List.ofFn (fun i => t (word x h, i))) else none
+    some (List.ofFn (fun i => t (rawWord x h, i))) else none
 
-private theorem word_inj {a : ℕ} {x y : List Bool} {hx : x.length ≤ a} {hy : y.length ≤ a}
-    (h : word x hx = word y hy) : x = y := by
-  simpa only [word, BitString.ofFn_ofList rfl] using
+/-- Packaging raw bit lists as `RawWord a` values is injective. -/
+theorem rawWord_inj {a : ℕ} {x y : List Bool} {hx : x.length ≤ a} {hy : y.length ≤ a}
+    (h : rawWord x hx = rawWord y hy) : x = y := by
+  simpa only [rawWord, BitString.ofFn_ofList rfl] using
     congrArg (fun w : RawWord a => List.ofFn w.2) h
 
-private def rows (a b : ℕ) : (Table a b × Table a b) ≃ (Bool × RawWord a → FixedBytes b) where
+end Xofs
+
+private def rows (a b : ℕ) :
+    (Xofs.PrefixTable a b × Xofs.PrefixTable a b) ≃ (Bool × Xofs.RawWord a → FixedBytes b) where
   toFun t w i := if w.1 then t.1 (w.2, i) else t.2 (w.2, i)
   invFun f := (fun p => f (true, p.1) p.2, fun p => f (false, p.1) p.2)
   left_inv _ := rfl
   right_inv f := by funext ⟨tag, w⟩; cases tag <;> rfl
 
-private def addressOf (a : ℕ) (w : Bool × RawWord a) : BitString (a + 2) :=
+private def addressOf (a : ℕ) (w : Bool × Xofs.RawWord a) : BitString (a + 2) :=
   Xofs.queryAddress a w.1 (List.ofFn w.2.2) (by
     rw [List.length_ofFn]
     exact Nat.le_of_lt_succ w.2.1.isLt)
 
 private theorem addressOf_word {a : ℕ} (tag : Bool) (x : List Bool) (hx : x.length ≤ a) :
-    addressOf a (tag, word x hx) = Xofs.queryAddress a tag x hx := by
-  unfold addressOf Xofs.queryAddress word
+    addressOf a (tag, Xofs.rawWord x hx) = Xofs.queryAddress a tag x hx := by
+  unfold addressOf Xofs.queryAddress Xofs.rawWord
   simp only [BitString.ofFn_ofList rfl]
 
 private theorem addressOf_injective (a : ℕ) : Function.Injective (addressOf a) := by
@@ -147,7 +194,7 @@ private theorem addressOf_injective (a : ℕ) : Function.Injective (addressOf a)
   have ht : t = u := congrFun h 0
   subst u
   let decode (v : BitString (a + 2)) := Xofs.unpad (List.ofFn fun i : Fin (a + 1) => v i.succ)
-  have dec (w : RawWord a) : decode (addressOf a (t, w)) = some (List.ofFn w.2) := by
+  have dec (w : Xofs.RawWord a) : decode (addressOf a (t, w)) = some (List.ofFn w.2) := by
     have len : (List.replicate (a - (List.ofFn w.2).length) false ++ true :: List.ofFn w.2).length
         = a + 1 := by
       simp only [List.length_append, List.length_replicate, List.length_cons, List.length_ofFn]
@@ -166,14 +213,14 @@ private theorem addressOf_injective (a : ℕ) : Function.Injective (addressOf a)
 /-- The literal table used by the coherent device restricts to independent byte tables on
 the valid raw words for SHAKE128 and SHAKE256. Unused delimiter encodings disappear by
 restriction along an injection. -/
-private theorem independent_tables (base : Xofs) (a b : ℕ) :
-    base.uniformPrefixes a b = (PMF.uniformOfFintype (Table a b)).bind fun t₂ =>
-      (PMF.uniformOfFintype (Table a b)).map fun t₁ =>
-        ⟨install base.h128 t₁, install base.h256 t₂⟩ := by
-  let E : Bool × RawWord a ↪ BitString (a + 2) := ⟨addressOf a, addressOf_injective a⟩
-  let fromRows (T : Bool × RawWord a → FixedBytes b) : Xofs :=
-    ⟨install base.h128 (fun (w, i) => T (false, w) i),
-      install base.h256 (fun (w, i) => T (true, w) i)⟩
+theorem Xofs.uniformPrefixes_eq_independentTables (base : Xofs) (a b : ℕ) :
+    base.uniformPrefixes a b = (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun t₂ =>
+      (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map fun t₁ =>
+        ⟨Xofs.installPrefixTable base.h128 t₁, Xofs.installPrefixTable base.h256 t₂⟩ := by
+  let E : Bool × Xofs.RawWord a ↪ BitString (a + 2) := ⟨addressOf a, addressOf_injective a⟩
+  let fromRows (T : Bool × Xofs.RawWord a → FixedBytes b) : Xofs :=
+    ⟨Xofs.installPrefixTable base.h128 (fun (w, i) => T (false, w) i),
+      Xofs.installPrefixTable base.h256 (fun (w, i) => T (true, w) i)⟩
   have restricted := PMF.uniformOfFintype_pi_map_comp_embedding (α := FixedBytes b) E
   have eq := congrArg (PMF.map fromRows) restricted
   rw [← PMF.uniformOfFintype_map_equiv (rows a b)] at eq
@@ -183,14 +230,16 @@ private theorem independent_tables (base : Xofs) (a b : ℕ) :
   unfold Xofs.uniformPrefixes
   congr 1
   funext T
-  simp only [fromRows, install, Function.comp_def, E, Function.Embedding.coeFn_mk,
+  simp only [fromRows, Xofs.installPrefixTable, Function.comp_def, E, Function.Embedding.coeFn_mk,
     addressOf_word, FixedBytes.toList]
 
-private theorem byteAt_install {a b : ℕ} (base : ExtendableOutput) (t : Table a b)
-    (x : List Bool) (i : ℕ) :
-    byteAt (install base t) x i =
-      if h : x.length ≤ a ∧ i < b then t (word x h.1, ⟨i, h.2⟩) else byteAt base x i := by
-  unfold install
+/-- Reading byte `i` of `x` from an installed finite prefix table returns the table entry when
+`x.length ≤ a` and `i < b`, and falls back to `base` otherwise. -/
+theorem Xofs.byteAt_installPrefixTable {a b : ℕ} (base : ExtendableOutput)
+    (t : Xofs.PrefixTable a b) (x : List Bool) (i : ℕ) :
+    byteAt (Xofs.installPrefixTable base t) x i =
+      if h : x.length ≤ a ∧ i < b then t (Xofs.rawWord x h.1, ⟨i, h.2⟩) else byteAt base x i := by
+  unfold Xofs.installPrefixTable
   rw [byteAt_withPrefixes]
   by_cases hx : x.length ≤ a <;> by_cases hi : i < b <;>
     simp [hx, hi]
@@ -217,7 +266,7 @@ theorem Xofs.withPrefixLists_toList (H : Xofs) (n k : ℕ)
   simp only [Xofs.withPrefixRegister, Equiv.symm_apply_apply]
 
 /-- Read the first `k` SHAKE256 bytes on every `n`-bit input as little-endian bit strings. -/
-def Xofs.readPrefixRegister (H : Xofs) (n k : ℕ) (x : BitString n) :
+@[expose] def Xofs.readPrefixRegister (H : Xofs) (n k : ℕ) (x : BitString n) :
     BitString (8 * k) :=
   Keccak.fixedBytesEquivBitsLE _ (fun j => H.h256.byteAt (List.ofFn x) j)
 
@@ -239,45 +288,46 @@ theorem Xofs.withPrefixRegister_readPrefixRegister (H : Xofs) (n k : ℕ) :
 
 private def prefixCells {a b : ℕ} (n k : ℕ) (ha : n ≤ a)
     (hb : k ≤ b) : BitString n × Fin k ↪
-      RawWord a × Fin b :=
-  (show BitString n ↪ RawWord a from
-    ⟨fun x => word (List.ofFn x) (List.length_ofFn.le.trans ha), fun _ _ h =>
-      List.ofFn_inj.mp (word_inj h)⟩).prodMap (Fin.castLEEmb hb)
+      Xofs.RawWord a × Fin b :=
+  (show BitString n ↪ Xofs.RawWord a from
+    ⟨fun x => Xofs.rawWord (List.ofFn x) (List.length_ofFn.le.trans ha), fun _ _ h =>
+      List.ofFn_inj.mp (Xofs.rawWord_inj h)⟩).prodMap (Fin.castLEEmb hb)
 
 private abbrev flatten (n k : ℕ) :=
   ((Equiv.refl (BitString n)).arrowCongr
     (Keccak.fixedBytesEquivBitsLE k).symm).trans (Equiv.curry _ _ Byte).symm
 
 private theorem overwrite {a b : ℕ} (n k : ℕ) (ha : n ≤ a)
-    (hb : k ≤ b) (H : ExtendableOutput) (t : Table a b)
+    (hb : k ≤ b) (H : ExtendableOutput) (t : Xofs.PrefixTable a b)
     (D : BitString n → BitString (8 * k)) :
-    (install H t).withPrefixes (fun x =>
+    (Xofs.installPrefixTable H t).withPrefixes (fun x =>
       if x.length = n then
         some (((Keccak.fixedBytesEquivBitsLE _).symm (D (BitString.ofList _ x))).toList)
       else none) =
-      install H (Function.extend (prefixCells n k ha hb) (flatten n k D) t) := by
+      Xofs.installPrefixTable H (Function.extend (prefixCells n k ha hb) (flatten n k D) t) := by
   apply ExtendableOutput.ext_byteAt
   intro x j
-  rw [ExtendableOutput.byteAt_withPrefixes, byteAt_install, byteAt_install]
+  rw [ExtendableOutput.byteAt_withPrefixes, Xofs.byteAt_installPrefixTable,
+    Xofs.byteAt_installPrefixTable]
   by_cases hx : x.length = n ∧ j < k
   · obtain ⟨len, small⟩ := hx
     let v := BitString.ofList n x
     let p := (v, (⟨j, small⟩ : Fin k))
     have atCell : prefixCells n k ha hb p =
-        (word x (len.le.trans ha), ⟨j, small.trans_le hb⟩) := by
+        (Xofs.rawWord x (len.le.trans ha), ⟨j, small.trans_le hb⟩) := by
       refine Prod.ext ?_ rfl
-      change word (List.ofFn (BitString.ofList n x))
-        (List.length_ofFn.le.trans ha) = word x (len.le.trans ha)
+      change Xofs.rawWord (List.ofFn (BitString.ofList n x))
+        (List.length_ofFn.le.trans ha) = Xofs.rawWord x (len.le.trans ha)
       simp only [BitString.ofFn_ofList len]
     simp only [len, small, ↓reduceIte, Option.bind_some, FixedBytes.toList, List.getElem?_ofFn,
       ↓reduceDIte, Option.getD_some, ha, small.trans_le hb, and_self]
     rw [← atCell, (prefixCells n k ha hb).injective.extend_apply]
     rfl
   · have miss {fit : x.length ≤ a} {idx : j < b} :
-        ¬ ∃ p, prefixCells n k ha hb p = (word x fit, ⟨j, idx⟩) := by
+        ¬ ∃ p, prefixCells n k ha hb p = (Xofs.rawWord x fit, ⟨j, idx⟩) := by
       rintro ⟨⟨r, k⟩, h⟩
-      have eq : List.ofFn r = x := word_inj (hx := List.length_ofFn.le.trans ha) (hy := fit)
-        (congrArg Prod.fst h)
+      have eq : List.ofFn r = x := Xofs.rawWord_inj
+        (hx := List.length_ofFn.le.trans ha) (hy := fit) (congrArg Prod.fst h)
       have off : k.val = j := congrArg (fun z => z.2.val) h
       exact hx ⟨eq ▸ List.length_ofFn, off ▸ k.isLt⟩
     have off : ((if x.length = n then
@@ -302,28 +352,32 @@ theorem Xofs.uniformPrefixes_prefixRegister (base : Xofs) (n k : ℕ) {a b : ℕ
         fun D => (D, H.withPrefixRegister n k D)) =
       (base.uniformPrefixes a b).map fun H => (H.readPrefixRegister n k, H) := by
   let e := prefixCells n k ha hb
-  let close (u t : Table a b) :=
+  let close (u t : Xofs.PrefixTable a b) :=
     ((fun x => Keccak.fixedBytesEquivBitsLE k (fun i => t (e (x, i)))),
-      (⟨install base.h128 u, install base.h256 t⟩ : Xofs))
-  have read (u t : Table a b) :
-      close u t = ((⟨install base.h128 u, install base.h256 t⟩ : Xofs).readPrefixRegister n k,
-        ⟨install base.h128 u, install base.h256 t⟩) :=
+      (⟨Xofs.installPrefixTable base.h128 u, Xofs.installPrefixTable base.h256 t⟩ : Xofs))
+  have read (u t : Xofs.PrefixTable a b) :
+      close u t = ((⟨Xofs.installPrefixTable base.h128 u,
+        Xofs.installPrefixTable base.h256 t⟩ : Xofs).readPrefixRegister n k,
+        ⟨Xofs.installPrefixTable base.h128 u, Xofs.installPrefixTable base.h256 t⟩) :=
     Prod.ext (funext fun x => congrArg (Keccak.fixedBytesEquivBitsLE _) (funext fun i => by
-      simp only [byteAt_install, List.length_ofFn, ha, i.isLt.trans_le hb, and_self, ↓reduceDIte]
+      simp only [Xofs.byteAt_installPrefixTable, List.length_ofFn, ha, i.isLt.trans_le hb,
+        and_self, ↓reduceDIte]
       rfl)) rfl
-  have restore (u t : Table a b) (D : BitString n → _) :
+  have restore (u t : Xofs.PrefixTable a b) (D : BitString n → _) :
       close u (Function.extend e (flatten n k D) t) =
-        (D, (⟨install base.h128 u, install base.h256 t⟩ : Xofs).withPrefixRegister n k D) := by
+        (D, (⟨Xofs.installPrefixTable base.h128 u,
+          Xofs.installPrefixTable base.h256 t⟩ : Xofs).withPrefixRegister n k D) := by
     apply Prod.ext
     · funext x
       dsimp only [close]
       simp only [e.injective.extend_apply]
       exact (Keccak.fixedBytesEquivBitsLE _).apply_symm_apply (D x)
-    · exact congrArg (Xofs.mk (install base.h128 u) ·) (overwrite n k ha hb _ _ D).symm
-  rw [independent_tables]
+    · exact congrArg (Xofs.mk (Xofs.installPrefixTable base.h128 u) ·)
+        (overwrite n k ha hb _ _ D).symm
+  rw [Xofs.uniformPrefixes_eq_independentTables]
   simp only [pmf_norm]
   have law := PMF.uniformOfFintype_bind_bind_extend (κ := Byte) e
-    fun t => (PMF.uniformOfFintype (Table a b)).map fun u => close u t
+    fun t => (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map fun u => close u t
   rw [← PMF.uniformOfFintype_map_equiv (flatten n k)] at law
   simp only [pmf_norm, restore] at law
   simp only [read] at law

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potential
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Field.Basic
@@ -62,6 +63,8 @@ Everything is nonuniform: the circuits are arbitrary De Morgan circuits, sizes a
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.exists_hardCoreMeasure_of_strictMajority_closed`: abstract hard-core
+  lemma for any class of Boolean functions whose strict majorities lie in a larger class.
 * `Cslib.Circuits.Boolean.exists_isHardCoreMeasure`: Impagliazzo's hard-core lemma, with the
   size loss `s ↦ T s + 2 + 2 T (T + 2)` for any `T` with `3 ε² δ² T ≥ 1`.
 * `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_of_le`: the same, from hardness for a given
@@ -132,10 +135,9 @@ private theorem sum_ite_eq {j : ℕ} (v : Fin j → Bool) (b : Bool) :
     ∑ l, (if v l = b then (1 : ℝ) else -1) = j - 2 * #{l | v l ≠ b} := by
   have hsplit := card_filter_add_card_filter_not (s := univ) fun l => v l = b
   simp only [card_univ, Fintype.card_fin] at hsplit
-  have hsplit' : (#{l | v l = b} : ℝ) + #{l | ¬v l = b} = j := by exact_mod_cast hsplit
   rw [sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul]
   change (#{l | v l = b} : ℝ) * 1 + #{l | ¬v l = b} * -1 = j - 2 * #{l | ¬v l = b}
-  linarith
+  cast_linarith
 
 /-- The margins of the boosting loop when each round's predictor is chosen by `next` from the
 current margins: the margin of `x` after `j` rounds is the number of the first `j` predictors
@@ -178,48 +180,46 @@ private theorem sum_weight_mul_vote_le {rate : ℝ} (hrate : 0 < rate)
     have hstep : margin f next (j + 1) x - margin f next j x =
         vote f (next (margin f next j)) x := add_sub_cancel_left _ _
     rw [hstep, vote_sq] at hq
-    push_cast
-    linarith
+    cast_linarith
 
 end Boosting
 
 open Cslib.Crypto.Pseudoentropy.Boosting
 
-/-- **Impagliazzo's hard-core lemma** [Impagliazzo1995], with explicit parameters. Let
-`0 < δ`, `0 < ε`, and let `T` be a number of rounds with `1 ≤ 3 ε² δ² T`. If every Boolean
-function of De Morgan circuit complexity at most `T s + (2 + T (2 (T + 2)))` agrees with `f` on at
-most a `1 - δ` fraction of the inputs, then `f` has a hard-core measure of density `δ` against
-circuits of size `s` with advantage `ε`: a measure `M` with weights in `[0, 1]` and mass at least
-`δ 2 ^ n` on whose mass every function of complexity at most `s` agrees with `f` on at most a
-`1 / 2 + ε` fraction. -/
-theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : ℝ} (hδ : 0 < δ)
-    (hε : 0 < ε) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
-    (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
-        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
-    ∃ M, IsHardCoreMeasure f s δ ε M := by
+/-- **Abstract Impagliazzo hard-core lemma for strict-majority-closed classes** [Impagliazzo1995]:
+if strict majorities of fewer than `T` functions in `Small` (with `0 < j` when `δ ≤ 1`) belong to
+`Large`, and every function in `Large` agrees with `f` on at most a `1 - δ` fraction of inputs
+(`0 < δ`, `0 < ε`, `1 ≤ 3 ε² δ² T`), then there exists a measure `M` of density at least `δ` on
+which every function in `Small` agrees with `f` on at most a `1 / 2 + ε` fraction of its mass. -/
+theorem exists_hardCoreMeasure_of_strictMajority_closed {T : ℕ}
+    {f : BooleanFunction n} {Small Large : BooleanFunction n → Prop} {δ ε : ℝ}
+    (hδ : 0 < δ) (hε : 0 < ε) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
+    (hclose : ∀ j, (δ ≤ 1 → 0 < j) → j < T → ∀ gs : Fin j → BooleanFunction n,
+      (∀ l, Small (gs l)) → Large fun x => strictMajority j fun l => gs l x)
+    (hf : ∀ h : BooleanFunction n, Large h → (#{x | h x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
+    ∃ M : BitString n → ℝ,
+      (∀ x, M x ∈ Set.Icc (0 : ℝ) 1) ∧
+      δ * 2 ^ n ≤ ∑ x, M x ∧
+      ∀ g : BooleanFunction n, Small g → ∑ x with g x = f x, M x ≤ (1 / 2 + ε) * ∑ x, M x := by
   by_contra hno
   set rate := ε * δ with hrate_def
   have hrate : 0 < rate := mul_pos hε hδ
   have hN : (0 : ℝ) < 2 ^ n := by positivity
-  -- Against every dense measure of clipped weights some small predictor has advantage `ε`.
   have key (N : BitString n → ℝ) : ∃ g : BooleanFunction n,
       δ * 2 ^ n ≤ ∑ x, weight rate (N x) →
-        complexity interpretation (single g) ≤ s ∧
+        Small g ∧
           (1 / 2 + ε) * ∑ x, weight rate (N x) < ∑ x with g x = f x, weight rate (N x) := by
     by_cases hd : δ * 2 ^ n ≤ ∑ x, weight rate (N x)
     · by_contra! hall
       exact hno ⟨fun x => weight rate (N x),
-        ⟨fun x => weight_mem_Icc rate (N x), hd, fun g hg => (hall g).2 hg⟩⟩
+        fun x => weight_mem_Icc rate (N x), hd, fun g hg => (hall g).2 hg⟩
     · exact ⟨fun _ => false, fun h => absurd h hd⟩
   choose next hnext using key
   let dense (j : ℕ) : Prop := δ * 2 ^ n ≤ ∑ x, weight rate (margin f next j x)
-  -- Within `T` rounds the measure stops being dense.
   have hex : ∃ j, j < T ∧ ¬dense j := by
     by_contra! hall
     have hT1 : 0 < T := Nat.pos_of_ne_zero fun h => by norm_num [h] at hT
     have hT' : 1 ≤ 3 * rate ^ 2 * T := by grind
-    -- Each dense round gains more than `2 ε δ 2 ^ n` in correlation.
     have hround (j : ℕ) (hj : j ∈ range T) : 2 * rate * 2 ^ n <
         ∑ x, weight rate (margin f next j x) * vote f (next (margin f next j)) x := by
       have hd := hall j (mem_range.1 hj)
@@ -228,7 +228,6 @@ theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : �
       nlinarith
     have hlower := sum_lt_sum_of_nonempty (nonempty_range_iff.2 hT1.ne') hround
     rw [sum_comm] at hlower
-    -- The potential caps the total correlation.
     have hupper : ∑ x : BitString n, ∑ j ∈ range T,
         weight rate (margin f next j x) * vote f (next (margin f next j)) x ≤
           ∑ _x : BitString n, (1 / (2 * rate) + T * (rate / 2)) :=
@@ -246,24 +245,21 @@ theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : �
   have hjT : j < T := (Nat.find_min' _ hj₁).trans_lt hj₁T
   have hjsparse : ¬dense j := Nat.find_spec (⟨j₁, hj₁⟩ : ∃ j, ¬dense j)
   have hdense (l : ℕ) (hl : l < j) : dense l := not_not.1 (Nat.find_min _ hl)
-  -- The strict majority of the first `j` predictors.
+  have hjpos_imp : δ ≤ 1 → 0 < j := fun hδ1 => Nat.pos_of_ne_zero fun hj0 => hjsparse <| by
+    have hsum : ∑ x : BitString n, weight rate (margin f next j x) = 2 ^ n := by
+      rw [hj0]; simp [margin, weight_of_nonpos hrate.le le_rfl]
+    dsimp only [dense]; rw [hsum]; nlinarith
   let g : BooleanFunction n := fun x => strictMajority j fun l : Fin j => next (margin f next l) x
-  have hcomplexity : complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) := by
-    have h : complexity interpretation (single g) ≤ j * s + (2 + j * (2 * (j + 2))) :=
-      complexity_threshold_pi_le_of_le (j := j / 2 + 1) (fun l : Fin j => next (margin f next l))
-        fun l => (hnext (margin f next l) (hdense l l.isLt)).1
-    have hjT' := hjT.le
-    exact h.trans (by gcongr)
-  -- Where the majority errs, the margin is nonpositive.
+  have hgLarge : Large g :=
+    hclose j hjpos_imp hjT (fun l : Fin j => next (margin f next l))
+      fun l => (hnext (margin f next l) (hdense l l.isLt)).1
   have herr (x : BitString n) (hx : g x ≠ f x) : margin f next j x ≤ 0 := by
     have hcount := le_card_ne_of_strictMajority_ne hx
-    have hcount' : (j : ℝ) ≤ 2 * #{l : Fin j | next (margin f next l) x ≠ f x} := by
-      exact_mod_cast (show j ≤ 2 * #{l : Fin j | next (margin f next l) x ≠ f x} by omega)
     rw [margin_eq_sum]
     simp only [vote]
     rw [sum_ite_eq (fun l : Fin j => next (margin f next l) x) (f x)]
-    linarith
-  -- So the majority errs on fewer than `δ 2 ^ n` inputs.
+    have hnat : j ≤ 2 * #{l : Fin j | next (margin f next l) x ≠ f x} := by omega
+    cast_linarith
   have hfew : (#{x | g x ≠ f x} : ℝ) < δ * 2 ^ n := by
     calc (#{x | g x ≠ f x} : ℝ) = ∑ x with g x ≠ f x, (1 : ℝ) := by simp
       _ = ∑ x with g x ≠ f x, weight rate (margin f next j x) :=
@@ -274,10 +270,35 @@ theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : �
       _ < δ * 2 ^ n := not_le.1 hjsparse
   have hsplit := card_filter_add_card_filter_not (s := univ) fun x => g x = f x
   simp only [card_univ, BitString.card] at hsplit
-  have hsplit' : (#{x | g x = f x} : ℝ) + #{x | g x ≠ f x} = 2 ^ n := by exact_mod_cast hsplit
-  have hbound := hf g hcomplexity
+  have hbound := hf g hgLarge
   rw [div_le_iff₀ hN] at hbound
-  linarith
+  cast_linarith
+
+/-- **Impagliazzo's hard-core lemma** [Impagliazzo1995], with explicit parameters. Let
+`0 < δ`, `0 < ε`, and let `T` be a number of rounds with `1 ≤ 3 ε² δ² T`. If every Boolean
+function of De Morgan circuit complexity at most `T s + (2 + T (2 (T + 2)))` agrees with `f` on at
+most a `1 - δ` fraction of the inputs, then `f` has a hard-core measure of density `δ` against
+circuits of size `s` with advantage `ε`: a measure `M` with weights in `[0, 1]` and mass at least
+`δ 2 ^ n` on whose mass every function of complexity at most `s` agrees with `f` on at most a
+`1 / 2 + ε` fraction. -/
+theorem exists_isHardCoreMeasure {f : BooleanFunction n} {s T : ℕ} {δ ε : ℝ} (hδ : 0 < δ)
+    (hε : 0 < ε) (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
+    (hf : ∀ g : BooleanFunction n,
+      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
+        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) :
+    ∃ M, IsHardCoreMeasure f s δ ε M := by
+  obtain ⟨M, hIcc, hmass, hhard⟩ := exists_hardCoreMeasure_of_strictMajority_closed (f := f)
+    (Small := fun g => complexity interpretation (single g) ≤ s)
+    (Large := fun h => complexity interpretation (single h) ≤ T * s + (2 + T * (2 * (T + 2))))
+    hδ hε hT
+    (fun j _ hjT gs hgs =>
+      have h : complexity interpretation (single fun x => strictMajority j fun l => gs l x) ≤
+          j * s + (2 + j * (2 * (j + 2))) :=
+        complexity_threshold_pi_le_of_le (j := j / 2 + 1) gs hgs
+      have hjT' := hjT.le
+      h.trans (by gcongr))
+    hf
+  exact ⟨M, ⟨hIcc, hmass, hhard⟩⟩
 
 /-- **Impagliazzo's hard-core lemma** [Impagliazzo1995] from hardness for a given size. Let
 `0 < δ`, `0 < ε`, let `T` be a number of rounds with `1 ≤ 3 ε² δ² T`, and let
