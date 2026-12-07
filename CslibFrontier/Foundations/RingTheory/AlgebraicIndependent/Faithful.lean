@@ -8,38 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
-public import Mathlib.Algebra.MvPolynomial.Degrees
-public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.RingTheory.AlgebraicIndependent.Basic
-import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.RingTheory.Algebraic.Integral
 import Mathlib.RingTheory.AlgebraicIndependent.Transcendental
 
 /-!
-# Faithfulness of Algebra Homomorphisms and Mixed-Radix Kronecker Substitution
+# Faithfulness of Algebra Homomorphisms
 
-This module provides two domain-general algebraic foundations for black-box polynomial identity
-testing:
-
-1. **Beecken–Mittmann–Saxena (BMS) faithfulness**: over any field `F`, an `F`-algebra homomorphism
-   `Φ : R →ₐ[F] A` from an integral domain `R` preserves nonvanishing of every polynomial expression
-   `MvPolynomial.aeval g P` in a finite family `g : ι → R` whenever `Φ` preserves the algebraic
-   independence of a maximum-cardinality algebraically independent subfamily `g|_B`
-   (`MvPolynomial.aeval_map_eq_zero_iff_of_max_algebraicIndependent`). Combining this with an
-   *a-posteriori* rank bound on the image gives `(R_max + 1)`-bounded transfer
-   (`MvPolynomial.aeval_map_ne_zero_of_bounded_algebraicIndependent`): preserving independence of
-   all subsets of size at most `R_max + 1` suffices when every independent subset of `Φ ∘ g` has
-   size at most `R_max`.
-2. **Mixed-radix Kronecker substitution**: for radices `rad : Fin k → ℕ`, the cumulative-product
-   weight `MvPolynomial.mixedRadixWeight rad i = ∏ j < i, rad j` injects all exponent vectors
-   bounded coordinatewise by `rad` into `{0, …, (∏ i, rad i) - 1}`. Over any commutative semiring,
-   substituting `X ^ mixedRadixWeight rad i` recovers every coefficient verbatim, preserves
-   nonvanishing, and bounds the univariate degree by `(∏ i, rad i) - 1`.
-
-## Main definitions
-
-* `MvPolynomial.mixedRadixWeight`: cumulative-product mixed-radix weights on `Fin k`.
+This module formalizes Beecken–Mittmann–Saxena (BMS) faithfulness for black-box polynomial identity
+testing: over any field `F`, an `F`-algebra homomorphism `Φ : R →ₐ[F] A` from an integral domain
+`R` preserves nonvanishing of every polynomial expression `MvPolynomial.aeval g P` in a family
+`g : ι → R` whenever `Φ` preserves the algebraic independence of a maximum-cardinality
+algebraically independent subfamily `g|_B`
+(`MvPolynomial.aeval_map_eq_zero_iff_of_max_algebraicIndependent`). Combining this with an
+*a-posteriori* rank bound on the image gives `(R_max + 1)`-bounded transfer for arbitrary index
+types `ι` (`MvPolynomial.aeval_map_ne_zero_of_bounded_algebraicIndependent`): preserving
+independence of all finite subsets of size at most `R_max + 1` suffices when every independent
+subset of `Φ ∘ g` has size at most `R_max`.
 
 ## Main results
 
@@ -47,18 +32,13 @@ testing:
   any field `F`.
 * `MvPolynomial.aeval_map_ne_zero_of_bounded_algebraicIndependent`: `(R_max + 1)`-bounded
   faithfulness transfer from an image-side algebraic-independence bound.
-* `MvPolynomial.weight_mixedRadixWeight_lt_prod`, `MvPolynomial.weight_mixedRadixWeight_injOn`:
-  bound and injectivity of mixed-radix monomial weights.
-* `MvPolynomial.coeff_aeval_mixedRadixWeight`, `MvPolynomial.aeval_mixedRadixWeight_ne_zero`,
-  `MvPolynomial.natDegree_aeval_mixedRadixWeight_le`: coefficient recovery, nonvanishing, and
-  degree bound for mixed-radix Kronecker substitution.
 
 ## References
 
 * **Faithfulness of algebra homomorphisms:** [M. Beecken, J. Mittmann, and N. Saxena,
   *Algebraic independence and blackbox identity testing*][BeeckenMittmannSaxena2013],
-  Theorem "Faithful is useful" (generalized from polynomial rings to arbitrary integral-domain
-  `F`-algebras `R` and arbitrary commutative `F`-algebras `A`).
+  Theorem 11 ("Faithful is useful", *Inf. Comput.* 222, 2013; generalized from polynomial rings to
+  arbitrary integral-domain `F`-algebras `R` and arbitrary commutative `F`-algebras `A`).
 -/
 
 public section
@@ -66,8 +46,6 @@ public section
 namespace MvPolynomial
 
 open Finset
-
-/-! ## §1. Beecken–Mittmann–Saxena (BMS) Faithfulness -/
 
 section BMSFaithfulness
 
@@ -86,7 +64,7 @@ private theorem algebraicIndependent_of_comp_algHom {κ : Type*} (g : κ → R) 
     (comp_aeval_apply g Φ Q).symm
   rw [hcomp, hQ, map_zero]
 
-/-- **Faithfulness of algebra homomorphisms (exact form, Theorem "Faithful is useful" in
+/-- **Faithfulness of algebra homomorphisms (exact form, Theorem 11 "Faithful is useful" in
 [BeeckenMittmannSaxena2013]):** Let `F` be any field, `R` a commutative `F`-algebra
 that is an integral domain, `A` any commutative `F`-algebra, `g : ι → R` a family, and
 `Φ : R →ₐ[F] A`. If `B : Finset ι` achieves the maximum cardinality among `F`-algebraically
@@ -175,10 +153,10 @@ theorem aeval_map_eq_zero_iff_of_max_algebraicIndependent
     rw [hf, map_zero]
 
 /-- **BMS Faithfulness (`(R_max + 1)`-Bounded Transfer):** If `Φ : R →ₐ[F] A` preserves algebraic
-independence of every subset of `g` of cardinality at most `R_max + 1`, and every algebraically
-independent subset of `Φ ∘ g` has cardinality at most `R_max`, then `Φ` preserves nonvanishing of
-every polynomial expression `aeval g P`. -/
-theorem aeval_map_ne_zero_of_bounded_algebraicIndependent [Finite ι]
+independence of every finite subset of `g` of cardinality at most `R_max + 1`, and every
+algebraically independent finite subset of `Φ ∘ g` has cardinality at most `R_max`, then `Φ`
+preserves nonvanishing of every polynomial expression `aeval g P`. -/
+theorem aeval_map_ne_zero_of_bounded_algebraicIndependent
     (g : ι → R) (Φ : R →ₐ[F] A) (R_max : ℕ)
     (hPres : ∀ S : Finset ι, S.card ≤ R_max + 1 →
       AlgebraicIndependent F (fun b : S => g b.val) →
@@ -188,12 +166,22 @@ theorem aeval_map_ne_zero_of_bounded_algebraicIndependent [Finite ι]
     {P : MvPolynomial ι F} (hNe : aeval g P ≠ 0) :
     Φ (aeval g P) ≠ 0 := by
   classical
-  have : Fintype ι := Fintype.ofFinite ι
-  let indSets : Finset (Finset ι) :=
-    Finset.univ.filter fun S => AlgebraicIndependent F (fun b : S => g b.val)
-  have hEmptyMem : (∅ : Finset ι) ∈ indSets := by
-    rw [Finset.mem_filter]
-    refine ⟨Finset.mem_univ _, ?_⟩
+  have hCardLe : ∀ S : Finset ι,
+      AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ R_max := by
+    intro S hS
+    by_contra hgt
+    have hge : R_max + 1 ≤ S.card := by omega
+    obtain ⟨T, hTS, hTCard⟩ := Finset.exists_subset_card_eq hge
+    let incl : T → S := fun t => ⟨t.val, hTS t.property⟩
+    have hincl_inj : Function.Injective incl := fun _ _ h =>
+      Subtype.ext (congrArg (Subtype.val : S → ι) h)
+    have hTInd : AlgebraicIndependent F (fun t : T => g t.val) := hS.comp incl hincl_inj
+    have hTLe := hBound T (hPres T (le_of_eq hTCard) hTInd)
+    omega
+  let hasInd (k : ℕ) : Prop :=
+    ∃ S : Finset ι, S.card = k ∧ AlgebraicIndependent F (fun b : S => g b.val)
+  have hZero : hasInd 0 := by
+    refine ⟨∅, Finset.card_empty, ?_⟩
     have hInj : Function.Injective (algebraMap F R) := FaithfulSMul.algebraMap_injective F R
     let fEmpty : (∅ : Finset ι) → (∅ : Set R) := fun b =>
       False.elim (Finset.notMem_empty b.val b.property)
@@ -202,217 +190,18 @@ theorem aeval_map_ne_zero_of_bounded_algebraicIndependent [Finite ι]
     rw [hEq]
     exact ((algebraicIndependent_empty_iff F R).mpr hInj).comp fEmpty
       (fun b => False.elim (Finset.notMem_empty b.val b.property))
-  obtain ⟨B, hBMem, hBMax⟩ := Finset.exists_max_image indSets Finset.card ⟨∅, hEmptyMem⟩
-  have hBInd : AlgebraicIndependent F (fun b : B => g b.val) := (Finset.mem_filter.mp hBMem).2
-  have hBCardLe : B.card ≤ R_max := by
-    by_contra hgt
-    have hge : R_max + 1 ≤ B.card := by omega
-    obtain ⟨S, hSB, hSCard⟩ := Finset.exists_subset_card_eq hge
-    let incl : S → B := fun s => ⟨s.val, hSB s.property⟩
-    have hincl_inj : Function.Injective incl := fun _ _ h =>
-      Subtype.ext (congrArg (Subtype.val : B → ι) h)
-    have hSInd : AlgebraicIndependent F (fun s : S => g s.val) := hBInd.comp incl hincl_inj
-    have hSΦInd := hPres S (le_of_eq hSCard) hSInd
-    have hSLe := hBound S hSΦInd
-    omega
+  let kMax := Nat.findGreatest hasInd R_max
+  obtain ⟨B, hBCard, hBInd⟩ := Nat.findGreatest_spec (Nat.zero_le R_max) hZero
+  have hBCardLe : B.card ≤ R_max := hBCard.trans_le (Nat.findGreatest_le R_max)
   have hΦBInd : AlgebraicIndependent F (fun b : B => Φ (g b.val)) :=
     hPres B (Nat.le_succ_of_le hBCardLe) hBInd
-  have hBMaxAll : ∀ S : Finset ι, AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ B.card :=
-    fun S hS => hBMax S (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hS⟩)
+  have hBMaxAll : ∀ S : Finset ι,
+      AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ B.card := fun S hS => by
+    rw [hBCard]
+    exact Nat.le_findGreatest (hCardLe S hS) ⟨S, rfl, hS⟩
   intro h0
   exact hNe ((aeval_map_eq_zero_iff_of_max_algebraicIndependent g Φ B hBMaxAll hΦBInd P).mp h0)
 
 end BMSFaithfulness
-
-/-! ## §2. Mixed-Radix Kronecker Substitution -/
-
-section MixedRadixKronecker
-
-/-- Cumulative-product mixed-radix weights for radices `rad : Fin k → ℕ`:
-`mixedRadixWeight rad i = ∏ j < i, rad j`. -/
-@[expose] def mixedRadixWeight {k : ℕ} (rad : Fin k → ℕ) (i : Fin k) : ℕ :=
-  ∏ j ∈ Finset.univ.filter (· < i), rad j
-
-/-- Prefix sum bound: if `∀ i, m i < rad i`, then for every prefix length `b ≤ k`,
-`∑_{i < b} m i * mixedRadixWeight rad i < ∏_{i < b} rad i`. -/
-private theorem sum_prefix_mixedRadixWeight_lt {k : ℕ} (rad : Fin k → ℕ) (m : Fin k →₀ ℕ)
-    (hm : ∀ i, m i < rad i) :
-    ∀ b : ℕ, b ≤ k →
-      ∑ i ∈ Finset.univ.filter (fun j : Fin k => j.val < b), m i * mixedRadixWeight rad i <
-        ∏ j ∈ Finset.univ.filter (fun j : Fin k => j.val < b), rad j := by
-  intro b
-  induction b with
-  | zero =>
-    intro _
-    simp
-  | succ b ih =>
-    intro hbk
-    let i₀ : Fin k := ⟨b, hbk⟩
-    have hfilt : Finset.univ.filter (fun j : Fin k => j.val < b + 1) =
-        insert i₀ (Finset.univ.filter (fun j : Fin k => j.val < b)) := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-        Fin.ext_iff, i₀]
-      omega
-    have hi₀_not : i₀ ∉ Finset.univ.filter (fun j : Fin k => j.val < b) := by
-      simp [i₀]
-    have hwi₀ : mixedRadixWeight rad i₀ =
-        ∏ j ∈ Finset.univ.filter (fun j : Fin k => j.val < b), rad j := rfl
-    rw [hfilt, Finset.sum_insert hi₀_not, Finset.prod_insert hi₀_not]
-    have hlt := ih (Nat.le_of_succ_le hbk)
-    rw [← hwi₀] at hlt ⊢
-    have hstep : m i₀ * mixedRadixWeight rad i₀ + mixedRadixWeight rad i₀ =
-        (m i₀ + 1) * mixedRadixWeight rad i₀ := by ring
-    have hle : (m i₀ + 1) * mixedRadixWeight rad i₀ ≤ rad i₀ * mixedRadixWeight rad i₀ :=
-      Nat.mul_le_mul_right _ (hm i₀)
-    omega
-
-/-- Strict upper bound on the mixed-radix weight of any exponent vector bounded by `rad`. -/
-theorem weight_mixedRadixWeight_lt_prod {k : ℕ} (rad : Fin k → ℕ) (m : Fin k →₀ ℕ)
-    (hm : ∀ i, m i < rad i) :
-    Finsupp.weight (mixedRadixWeight rad) m < ∏ i : Fin k, rad i := by
-  have h := sum_prefix_mixedRadixWeight_lt rad m hm k (le_refl k)
-  have hall : Finset.univ.filter (fun j : Fin k => j.val < k) = Finset.univ := by
-    ext j; simp
-  rw [hall] at h
-  have hw : Finsupp.weight (mixedRadixWeight rad) m =
-      ∑ i : Fin k, m i * mixedRadixWeight rad i := by
-    rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp)]
-    refine Finset.sum_congr rfl fun i _ => by simp
-  rwa [hw]
-
-/-- Helper: strict monotonicity of mixed-radix weights in the largest differing coordinate. -/
-private theorem weight_mixedRadixWeight_lt_of_max_diff {k : ℕ} (rad : Fin k → ℕ)
-    {m₁ m₂ : Fin k →₀ ℕ} (hm₁ : ∀ i, m₁ i < rad i)
-    {i₀ : Fin k} (hlt : m₁ i₀ < m₂ i₀) (heq : ∀ i : Fin k, i₀ < i → m₁ i = m₂ i) :
-    Finsupp.weight (mixedRadixWeight rad) m₁ < Finsupp.weight (mixedRadixWeight rad) m₂ := by
-  have hw (m : Fin k →₀ ℕ) : Finsupp.weight (mixedRadixWeight rad) m =
-      ∑ i ∈ Finset.univ.filter (fun j : Fin k => j.val < i₀.val), m i * mixedRadixWeight rad i +
-      m i₀ * mixedRadixWeight rad i₀ +
-      ∑ i ∈ Finset.univ.filter (fun j : Fin k => i₀ < j), m i * mixedRadixWeight rad i := by
-    rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp)]
-    have hsplit : (Finset.univ : Finset (Fin k)) =
-        insert i₀ (Finset.univ.filter (fun j : Fin k => j.val < i₀.val) ∪
-          Finset.univ.filter (fun j : Fin k => i₀ < j)) := by
-      ext j
-      simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_union, Finset.mem_filter,
-        true_and, true_iff]
-      rcases lt_trichotomy j.val i₀.val with h | h | h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inl (Fin.ext h)
-      · exact Or.inr (Or.inr h)
-    have hdisj : Disjoint (Finset.univ.filter (fun j : Fin k => j.val < i₀.val))
-        (Finset.univ.filter (fun j : Fin k => i₀ < j)) := by
-      rw [Finset.disjoint_filter]
-      intro j _ h1 h2
-      have h2' : i₀.val < j.val := h2
-      omega
-    have hi₀_not : i₀ ∉ Finset.univ.filter (fun j : Fin k => j.val < i₀.val) ∪
-        Finset.univ.filter (fun j : Fin k => i₀ < j) := by
-      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, lt_irrefl,
-        or_self, not_false_eq_true]
-    conv_lhs => rw [hsplit]
-    rw [Finset.sum_insert hi₀_not, Finset.sum_union hdisj]
-    have hterm : ∀ x : Fin k, m x • mixedRadixWeight rad x = m x * mixedRadixWeight rad x :=
-      fun _ => smul_eq_mul _ _
-    simp only [hterm]
-    ring
-  rw [hw m₁, hw m₂]
-  have hupper : ∑ i ∈ Finset.univ.filter (fun j : Fin k => i₀ < j), m₁ i * mixedRadixWeight rad i =
-      ∑ i ∈ Finset.univ.filter (fun j : Fin k => i₀ < j), m₂ i * mixedRadixWeight rad i :=
-    Finset.sum_congr rfl fun i hi => by rw [heq i (Finset.mem_filter.mp hi).2]
-  have hlow := sum_prefix_mixedRadixWeight_lt rad m₁ hm₁ i₀.val (le_of_lt i₀.isLt)
-  have hwi₀ : mixedRadixWeight rad i₀ =
-      ∏ j ∈ Finset.univ.filter (fun j : Fin k => j.val < i₀.val), rad j := rfl
-  rw [← hwi₀] at hlow
-  have hmid : (m₁ i₀ + 1) * mixedRadixWeight rad i₀ ≤ m₂ i₀ * mixedRadixWeight rad i₀ :=
-    Nat.mul_le_mul_right _ hlt
-  have hstep : mixedRadixWeight rad i₀ + m₁ i₀ * mixedRadixWeight rad i₀ =
-      (m₁ i₀ + 1) * mixedRadixWeight rad i₀ := by ring
-  omega
-
-/-- Mixed-radix weight is injective on exponent vectors bounded coordinatewise by `rad`. -/
-theorem weight_mixedRadixWeight_injOn {k : ℕ} (rad : Fin k → ℕ)
-    {m₁ m₂ : Fin k →₀ ℕ} (hm₁ : ∀ i, m₁ i < rad i) (hm₂ : ∀ i, m₂ i < rad i)
-    (heq : Finsupp.weight (mixedRadixWeight rad) m₁ = Finsupp.weight (mixedRadixWeight rad) m₂) :
-    m₁ = m₂ := by
-  by_contra hne
-  have hdiff : (Finset.univ.filter fun i : Fin k => m₁ i ≠ m₂ i).Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty, Finset.filter_eq_empty_iff] at hemp
-    exact hne (Finsupp.ext fun i => not_not.mp (hemp (Finset.mem_univ i)))
-  let i₀ := (Finset.univ.filter fun i : Fin k => m₁ i ≠ m₂ i).max' hdiff
-  have hi₀_mem : i₀ ∈ Finset.univ.filter fun i : Fin k => m₁ i ≠ m₂ i := Finset.max'_mem _ hdiff
-  have hi₀_ne : m₁ i₀ ≠ m₂ i₀ := (Finset.mem_filter.mp hi₀_mem).2
-  have hgt_eq : ∀ i : Fin k, i₀ < i → m₁ i = m₂ i := by
-    intro i hi
-    by_contra hneq
-    have hle := Finset.le_max' (Finset.univ.filter fun j : Fin k => m₁ j ≠ m₂ j) i
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hneq⟩)
-    exact (not_le_of_gt hi) hle
-  rcases Nat.lt_or_gt_of_ne hi₀_ne with hlt | hgt
-  · exact (ne_of_lt (weight_mixedRadixWeight_lt_of_max_diff rad hm₁ hlt hgt_eq)) heq
-  · exact (ne_of_gt (weight_mixedRadixWeight_lt_of_max_diff rad hm₂ hgt
-      fun i hi => (hgt_eq i hi).symm)) heq
-
-/-- **Coefficient recovery for mixed-radix Kronecker substitution:** over any commutative semiring,
-if `∀ i, f.degreeOf i < rad i`, then for every exponent vector `m` with `∀ i, m i < rad i`, the
-coefficient of `X ^ (Finsupp.weight (mixedRadixWeight rad) m)` in `f(X ^ w_0, …, X ^ w_{k-1})`
-equals `f.coeff m`. -/
-theorem coeff_aeval_mixedRadixWeight {R : Type*} [CommSemiring R] {k : ℕ} (rad : Fin k → ℕ)
-    {f : MvPolynomial (Fin k) R} (hf : ∀ i, f.degreeOf i < rad i)
-    {m : Fin k →₀ ℕ} (hm : ∀ i, m i < rad i) :
-    (aeval (fun i => (Polynomial.X : Polynomial R) ^ mixedRadixWeight rad i) f).coeff
-        (Finsupp.weight (mixedRadixWeight rad) m) = f.coeff m := by
-  classical
-  rw [coeff_aeval_X_pow]
-  by_cases hmem : m ∈ f.support
-  · refine Finset.sum_eq_single_of_mem m (Finset.mem_filter.mpr ⟨hmem, rfl⟩) fun m' hm' hne => ?_
-    rw [Finset.mem_filter] at hm'
-    have hm'_lt : ∀ i, m' i < rad i := fun i =>
-      lt_of_le_of_lt (monomial_le_degreeOf i hm'.1) (hf i)
-    exact absurd (weight_mixedRadixWeight_injOn rad hm'_lt hm hm'.2) hne
-  · rw [notMem_support_iff.mp hmem]
-    refine Finset.sum_eq_zero fun m' hm' => ?_
-    rw [Finset.mem_filter] at hm'
-    have hm'_lt : ∀ i, m' i < rad i := fun i =>
-      lt_of_le_of_lt (monomial_le_degreeOf i hm'.1) (hf i)
-    have hmeq : m' = m := weight_mixedRadixWeight_injOn rad hm'_lt hm hm'.2
-    exact absurd (hmeq ▸ hm'.1) hmem
-
-/-- **Mixed-radix Kronecker nonvanishing:** over any commutative semiring, if `f ≠ 0` and
-`∀ i, f.degreeOf i < rad i`, then the mixed-radix Kronecker specialization of `f` is nonzero. -/
-theorem aeval_mixedRadixWeight_ne_zero {R : Type*} [CommSemiring R] {k : ℕ} (rad : Fin k → ℕ)
-    {f : MvPolynomial (Fin k) R} (hf0 : f ≠ 0) (hf : ∀ i, f.degreeOf i < rad i) :
-    aeval (fun i => (Polynomial.X : Polynomial R) ^ mixedRadixWeight rad i) f ≠ 0 := by
-  classical
-  obtain ⟨m, hm⟩ := support_nonempty.mpr hf0
-  have hm_lt : ∀ i, m i < rad i := fun i => lt_of_le_of_lt (monomial_le_degreeOf i hm) (hf i)
-  intro h0
-  have hc := coeff_aeval_mixedRadixWeight rad hf hm_lt
-  rw [h0, Polynomial.coeff_zero] at hc
-  exact mem_support_iff.mp hm hc.symm
-
-/-- **Mixed-radix Kronecker degree bound:** over any commutative semiring, if
-`∀ i, f.degreeOf i < rad i`, then the univariate specialization has `natDegree ≤ (∏ i, rad i) - 1`.
--/
-theorem natDegree_aeval_mixedRadixWeight_le {R : Type*} [CommSemiring R] {k : ℕ} (rad : Fin k → ℕ)
-    {f : MvPolynomial (Fin k) R} (hf : ∀ i, f.degreeOf i < rad i) :
-    (aeval (fun i => (Polynomial.X : Polynomial R) ^ mixedRadixWeight rad i) f).natDegree ≤
-      (∏ i : Fin k, rad i) - 1 := by
-  refine natDegree_aeval_le_of_support
-    (w := mixedRadixWeight rad)
-    (fun i => Polynomial.natDegree_X_pow_le _) ?_
-  intro s hs
-  have hs_lt : ∀ i, s i < rad i := fun i => lt_of_le_of_lt (monomial_le_degreeOf i hs) (hf i)
-  have hlt := weight_mixedRadixWeight_lt_prod rad s hs_lt
-  have hw : s.sum (fun i e => e * mixedRadixWeight rad i) =
-      Finsupp.weight (mixedRadixWeight rad) s := by
-    rw [Finsupp.weight_apply]
-    rfl
-  rw [hw]
-  omega
-
-end MixedRadixKronecker
 
 end MvPolynomial

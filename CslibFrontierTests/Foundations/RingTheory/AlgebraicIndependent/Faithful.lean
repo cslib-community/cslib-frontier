@@ -12,7 +12,8 @@ public import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful
 /-!
 # Tests for `CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful`
 
-Concrete instances exercising BMS faithfulness transfer and mixed-radix Kronecker substitution.
+Concrete instances exercising exact and bounded BMS faithfulness transfer (including an infinite
+index type).
 -/
 
 namespace CslibFrontierTests.Foundations.RingTheory.AlgebraicIndependent.Faithful
@@ -72,34 +73,76 @@ public theorem bms_pair_faithful_check :
     rw [hfn, hren Q] at hQ
     exact rename_injective f hinj (hQ.trans (map_zero _).symm)
 
-/-- Concrete mixed-radix weight and degree bound check. -/
-public theorem mixedRadix_concrete_check :
-    mixedRadixWeight ![2, 3] 0 = 1 ∧
-      mixedRadixWeight ![2, 3] 1 = 2 ∧
-      Finsupp.weight (mixedRadixWeight ![2, 3])
-          (Finsupp.single (0 : Fin 2) 1 + Finsupp.single (1 : Fin 2) 2) <
-        ∏ i : Fin 2, ![2, 3] i ∧
-      (aeval (fun i => (Polynomial.X : Polynomial ℚ) ^ mixedRadixWeight ![2, 3] i)
-        (X 0 * X 1 ^ 2 + C 3 : MvPolynomial (Fin 2) ℚ)).natDegree ≤
-          (∏ i : Fin 2, ![2, 3] i) - 1 := by
-  refine ⟨by decide, by decide, ?_, ?_⟩
-  · refine weight_mixedRadixWeight_lt_prod ![2, 3] _ fun i => ?_
-    fin_cases i <;> simp
-  · refine natDegree_aeval_mixedRadixWeight_le ![2, 3] fun i => ?_
-    fin_cases i <;> dsimp
-    · have h1 : (X 0 * X 1 ^ 2 : MvPolynomial (Fin 2) ℚ).degreeOf 0 ≤ 1 := by
-        have ha : (X 0 : MvPolynomial (Fin 2) ℚ).degreeOf 0 ≤ 1 := by simp
-        have hb : (X 1 ^ 2 : MvPolynomial (Fin 2) ℚ).degreeOf 0 ≤ 0 :=
-          (degreeOf_pow_le _ _ _).trans (by rw [degreeOf_X]; decide)
-        exact (degreeOf_mul_le _ _ _).trans (by omega)
-      have h2 : (C 3 : MvPolynomial (Fin 2) ℚ).degreeOf 0 = 0 := degreeOf_C 3 0
-      exact (degreeOf_add_le _ _ _).trans_lt (by rw [h2]; exact max_lt (by omega) (by omega))
-    · have h1 : (X 0 * X 1 ^ 2 : MvPolynomial (Fin 2) ℚ).degreeOf 1 ≤ 2 := by
-        have ha : (X 0 : MvPolynomial (Fin 2) ℚ).degreeOf 1 ≤ 0 := by rw [degreeOf_X]; decide
-        have hb : (X 1 ^ 2 : MvPolynomial (Fin 2) ℚ).degreeOf 1 ≤ 2 :=
-          (degreeOf_pow_le _ _ _).trans (by simp)
-        exact (degreeOf_mul_le _ _ _).trans (by omega)
-      have h2 : (C 3 : MvPolynomial (Fin 2) ℚ).degreeOf 1 = 0 := degreeOf_C 3 1
-      exact (degreeOf_add_le _ _ _).trans_lt (by rw [h2]; exact max_lt (by omega) (by omega))
+/-- Bounded BMS faithfulness check on an infinite index type `ℕ` (`n ↦ X 0 ^ (n + 1)` with
+`R_max = 1`), exercising `aeval_map_ne_zero_of_bounded_algebraicIndependent` without
+`[Finite ι]`. -/
+public theorem bms_nat_bounded_check :
+    dropSecond (aeval (fun n : ℕ => (X 0 : MvPolynomial (Fin 2) ℚ) ^ (n + 1))
+      (X 0 + C 1 : MvPolynomial ℕ ℚ)) ≠ 0 := by
+  let g : ℕ → MvPolynomial (Fin 2) ℚ := fun n => X 0 ^ (n + 1)
+  have hbound : ∀ (A : Type) [CommRing A] [Algebra ℚ A] (x : A) (S : Finset ℕ),
+      AlgebraicIndependent ℚ (fun b : S => x ^ (b.val + 1)) → S.card ≤ 1 := by
+    intro A _ _ x S hS
+    by_contra hgt
+    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp (by omega : 1 < S.card)
+    let Q : MvPolynomial S ℚ := X ⟨a, ha⟩ ^ (b + 1) - X ⟨b, hb⟩ ^ (a + 1)
+    have hQ0 : aeval (fun c : S => x ^ (c.val + 1)) Q = 0 := by
+      simp only [Q, map_sub, map_pow, aeval_X, ← pow_mul, mul_comm (a + 1) (b + 1), sub_self]
+    have hQeq := algebraicIndependent_iff.mp hS Q hQ0
+    have heval := congrArg (aeval (fun c : S => if c.val = a then (1 : ℚ) else 0)) hQeq
+    simp [Q, hab.symm] at heval
+  have hne : aeval g (X 0 + C 1 : MvPolynomial ℕ ℚ) ≠ 0 := by
+    intro h0
+    have heval := congrArg (aeval (fun _ : Fin 2 => (0 : ℚ))) h0
+    simp [g] at heval
+  refine aeval_map_ne_zero_of_bounded_algebraicIndependent g dropSecond 1 (fun S _ hS => ?_)
+    (fun S hS => ?_) hne
+  · have hle : S.card ≤ 1 := hbound _ (X 0) S hS
+    rw [algebraicIndependent_iff]
+    intro Q hQ
+    have hcard01 : S.card = 0 ∨ S.card = 1 := by omega
+    rcases hcard01 with h0 | h1
+    · have hEmpty : IsEmpty S := Finset.card_eq_zero.mp h0 ▸ inferInstance
+      have hconst : Q = C (Q.coeff 0) := by
+        ext m
+        have hm : m = 0 := Finsupp.ext fun i => hEmpty.elim i
+        subst hm
+        simp
+      rw [hconst] at hQ
+      have hc : Q.coeff 0 = 0 := by
+        have hev := congrArg (aeval (fun _ : Fin 1 => (0 : ℚ))) hQ
+        simpa using hev
+      rw [hconst, hc, map_zero]
+    · obtain ⟨a, rfl⟩ := Finset.card_eq_one.mp h1
+      have hfn : (fun b : ({a} : Finset ℕ) => dropSecond (g b.val)) =
+          fun _ => (X 0 : MvPolynomial (Fin 1) ℚ) ^ (a + 1) := by
+        funext b
+        have hb := Finset.mem_singleton.mp b.property
+        simp [hb, g, dropSecond]
+      rw [hfn] at hQ
+      have hQ' : aeval (fun _ : ({a} : Finset ℕ) => (X 0 : MvPolynomial (Fin 2) ℚ) ^ (a + 1)) Q =
+          0 := by
+        have hcomp := congrArg (aeval (fun _ : Fin 1 => (X 0 : MvPolynomial (Fin 2) ℚ))) hQ
+        have hmap : aeval (fun _ : Fin 1 => (X 0 : MvPolynomial (Fin 2) ℚ))
+            (aeval (fun _ : ({a} : Finset ℕ) => (X 0 : MvPolynomial (Fin 1) ℚ) ^ (a + 1)) Q) =
+            aeval (fun _ : ({a} : Finset ℕ) => (X 0 : MvPolynomial (Fin 2) ℚ) ^ (a + 1)) Q := by
+          rw [comp_aeval_apply]
+          congr 2
+          funext _
+          simp
+        simpa [hmap] using hcomp
+      have hfn2 : (fun b : ({a} : Finset ℕ) => g b.val) =
+          fun _ => (X 0 : MvPolynomial (Fin 2) ℚ) ^ (a + 1) := by
+        funext b
+        have hb := Finset.mem_singleton.mp b.property
+        simp [hb, g]
+      rw [← hfn2] at hQ'
+      exact algebraicIndependent_iff.mp hS Q hQ'
+  · have hfn : (fun b : S => dropSecond (g b.val)) =
+        fun b : S => (X 0 : MvPolynomial (Fin 1) ℚ) ^ (b.val + 1) := by
+      funext b
+      simp [g, dropSecond]
+    rw [hfn] at hS
+    exact hbound _ (X 0) S hS
 
 end CslibFrontierTests.Foundations.RingTheory.AlgebraicIndependent.Faithful

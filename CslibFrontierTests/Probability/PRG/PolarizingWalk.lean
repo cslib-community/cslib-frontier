@@ -20,9 +20,9 @@ non-vacuous instantiation of `fools_polarizingWalk_of_isSmallBias` with `ε = 1 
 negative witness where `Fools` fails at `ε = 1 / 2`.
 -/
 
-namespace Cslib.Probability.PolarizingWalkTests
+namespace CslibFrontierTests.Probability.PRG.PolarizingWalk
 
-open Finset Cslib.BitString Cslib.Probability Cslib.Probability.PolarizingWalk
+open Finset Cslib Cslib.BitString Cslib.Probability Cslib.Probability.PolarizingWalk
 open scoped BigOperators
 
 example (x : BitString 1) :
@@ -56,7 +56,6 @@ example :
       (fun x : BitString 1 => signVal (x 0)) := by
   apply fools_polarizingWalk_of_isSmallBias (n := 1) (m := 100) (σ := BitString 1) (B := 1)
     (t := 1) (ε := 1 / 2) (γ := 0) (fun x => by simp) le_rfl (by norm_num)
-    (by norm_num)
   · norm_num
     have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
       rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow]
@@ -115,4 +114,4 @@ example :
   rw [h1, h2] at hf
   norm_num at hf
 
-end Cslib.Probability.PolarizingWalkTests
+end CslibFrontierTests.Probability.PRG.PolarizingWalk

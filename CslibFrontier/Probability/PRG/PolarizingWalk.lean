@@ -209,7 +209,7 @@ theorem multilinearExt_polarizingStep_eq_expect_restrict {n : ℕ} (f : BitStrin
 
 /-- Specializing `multilinearExt_polarizingStep_eq_expect_restrict` to `α = 0`:
 the expected mean of `f ∘ ρ.fill` under `prodRestrictPMF y hy` equals `multilinearExt f y`. -/
-theorem multilinearExt_eq_expect_restrict_zero {n : ℕ} (f : BitString n → ℝ)
+private theorem multilinearExt_eq_expect_restrict_zero {n : ℕ} (f : BitString n → ℝ)
     {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1) :
     ∑ ρ : PartialAssignment (Fin n),
         ((prodRestrictPMF y hy) ρ).toReal * multilinearExt (f ∘ ρ.fill) 0 =
@@ -218,7 +218,7 @@ theorem multilinearExt_eq_expect_restrict_zero {n : ℕ} (f : BitString n → �
   simp only [zero_mul, mul_zero, add_zero] at h
   exact h
 
-/-! ### Section 3: Multiplicative polarizing walk and square-root contraction -/
+/-! ### Section 2: Multiplicative polarizing walk and square-root contraction -/
 
 /-- One multiplicative polarizing step from `y : Fin n → ℝ` along bit string `x : BitString n`
 with step size `α`: `y i ↦ y i + α * (1 - |y i|) * signVal (x i)`. -/
@@ -499,18 +499,6 @@ theorem expect_sqrt_one_sub_abs_walkState_le_of_singleton_bias {n : ℕ} {α γ 
               (fun t => D t.castSucc) (fun t j => hbias t.castSucc j) i) (by nlinarith)
       _ = (1 - α ^ 2 / 16) ^ (m + 1) := (pow_succ' _ m).symm
 
-/-- Iterated polarization bound: after `m` independent `γ`-biased steps (`γ ≤ α / 16`), each
-coordinate satisfies `𝔼[√(1 - |Y_m i|)] ≤ (1 - α² / 16) ^ m`. -/
-theorem expect_sqrt_one_sub_abs_walkState_le {n : ℕ} {α γ : ℝ}
-    (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (hγα : γ ≤ α / 16)
-    {m : ℕ} (D : Fin m → PMF (BitString n)) (hD : ∀ t, IsSmallBias γ (D t)) (i : Fin n) :
-    ∑ steps : Fin m → BitString n,
-        ((Probability.PMF.pi D) steps).toReal *
-          Real.sqrt (1 - |polarizingWalkState α steps i|) ≤
-      (1 - α ^ 2 / 16) ^ m :=
-  expect_sqrt_one_sub_abs_walkState_le_of_singleton_bias hα0 hα1 hγα D
-    (fun t j => hD t {j} (singleton_nonempty j)) i
-
 /-! ### Section 3: One-step Fourier telescoping and step-level polarizing PRG theorems -/
 
 private lemma sum_half_pow_Icc_le_one (n : ℕ) :
@@ -714,21 +702,6 @@ theorem abs_expect_multilinearExt_walkState_sub_le_of_step {n : ℕ} {f : BitStr
       (𝔼 x, f x)
     cast_linarith
 
-/-- `m`-step multilinear telescoping bound for `polarizingWalkState`:
-`|𝔼[multilinearExt f Y_m] - 𝔼_U[f]| ≤ m * (γ * B)`. -/
-theorem abs_expect_multilinearExt_walkState_sub_le {n : ℕ} {f : BitString n → ℝ}
-    {B t α γ : ℝ} (hB : 0 ≤ B) (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (ht : 0 ≤ t) (hαt : α * t ≤ 1 / 2)
-    (hγ : 0 ≤ γ)
-    (hL1 : ∀ ρ : PartialAssignment (Fin n), ∀ k, 1 ≤ k →
-      fourierLevelL1 (f ∘ ρ.fill) k ≤ B * t ^ k)
-    {m : ℕ} (D : Fin m → PMF (BitString n)) (hD : ∀ s, IsSmallBias γ (D s)) :
-    |∑ steps : Fin m → BitString n,
-        ((Probability.PMF.pi D) steps).toReal *
-          multilinearExt f (polarizingWalkState α steps) -
-      𝔼 x, f x| ≤ (m : ℝ) * (γ * B) :=
-  abs_expect_multilinearExt_walkState_sub_le_of_step hα0 hα1 D fun s _ hy =>
-    abs_expect_multilinearExt_polarizingStep_sub_le hB hα0 ht hαt hγ (hD s) hy hL1
-
 /-- **Distribution-level polarizing random walk error bound under singleton bias and per-step
 error**: for any `f : BitString n → ℝ` with `|f x| ≤ 1`, step size `0 ≤ α ≤ 1`, and `m`
 independent step distributions `D` with singleton biases `|bias (D s) {i}| ≤ γ ≤ α / 16` and
@@ -801,31 +774,6 @@ theorem polarizingWalk_abs_expect_sub_le_add_pow_of_step {n m : ℕ} {f : BitStr
     (𝔼 x, f x)
   linarith
 
-/-- **Seeded polarizing random walk fooling bound under singleton bias and per-step error**:
-for any `|f| ≤ 1`, `0 ≤ α ≤ 1`, `γ ≤ α / 16`, and per-step generators `stepGen : Fin m → σ →
-BitString n` with coordinate-1 bias `≤ γ` and single-step multilinear error `≤ η`,
-`polarizingWalk α stepGen` fools `f` within `m * η + n * (1 - α² / 16) ^ m`. -/
-theorem fools_polarizingWalk_of_step {n m : ℕ} {σ : Type*} [Fintype σ] [Nonempty σ]
-    {f : BitString n → ℝ} {α γ η : ℝ} (hf : ∀ x, |f x| ≤ 1)
-    (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (hγα : γ ≤ α / 16)
-    (stepGen : Fin m → σ → BitString n)
-    (hbias : ∀ s i, |bias ((PMF.uniformOfFintype σ).map (stepGen s)) {i}| ≤ γ)
-    (hstep : ∀ s (y : Fin n → ℝ), (∀ i, |y i| ≤ 1) →
-      |∑ x : BitString n,
-          (((PMF.uniformOfFintype σ).map (stepGen s)) x).toReal *
-            multilinearExt f (polarizingStep α y x) -
-        multilinearExt f y| ≤ η) :
-    Fools ((PMF.uniformOfFintype (Fin m → σ)).map (polarizingWalk α stepGen))
-      ((m : ℝ) * η + (n : ℝ) * (1 - α ^ 2 / 16) ^ m) f := by
-  have hmap :
-      (PMF.uniformOfFintype (Fin m → σ)).map (polarizingWalk α stepGen) =
-        (Probability.PMF.pi (fun s => (PMF.uniformOfFintype σ).map (stepGen s))).map
-          (polarizingWalkOfSteps α) := by
-    rw [Probability.PMF.pi_map, Probability.PMF.pi_uniformOfFintype, PMF.map_comp]
-    rfl
-  rw [Fools, hmap, Probability.PMF.sum_map_mul]
-  exact polarizingWalk_abs_expect_sub_le_add_pow_of_step hf hα0 hα1 hγα _ hbias hstep
-
 /-- **Distribution-level polarizing random walk error bound** (step after
 [ChattopadhyayHatamiHosseiniLovett2019]): for any `f : BitString n → ℝ` bounded by `|f x| ≤ 1`
 whose coordinate restrictions all satisfy `fourierLevelL1 (f ∘ ρ.fill) k ≤ B * t ^ k` (`k ≥ 1`),
@@ -851,11 +799,10 @@ theorem polarizingWalk_abs_expect_sub_le_add_pow {n m : ℕ} {f : BitString n �
 theorem, tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): for
 any `f : BitString n → ℝ` with `|f| ≤ 1` whose restrictions satisfy
 `L_{1, k}(f ∘ ρ.fill) ≤ B * t ^ k` (`k ≥ 1`, `1 ≤ t`), setting `α = 1 / (2 * t)`,
-`m ≥ (64 * t²) * log (2 * n / ε)` (with `1 ≤ m`), and independent `γ`-biased distributions `D`
-with `γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution `ε`-fools `f`. -/
+`m ≥ (64 * t²) * log (2 * n / ε)`, and independent `γ`-biased distributions `D` with
+`γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution `ε`-fools `f`. -/
 theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
     {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (ht : 1 ≤ t) (hε : 0 < ε)
-    (hm_pos : 1 ≤ m)
     (hm_ge : (64 * t ^ 2) * Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ))
     (hγ1 : γ ≤ (1 / (2 * t)) / 16)
     (hγ2 : γ ≤ ε / (2 * (m : ℝ) * (B + 1)))
@@ -871,70 +818,93 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
       Fintype.expect_const]
     rw [sub_self, abs_zero]
     exact hε.le
-  · have hB : 0 ≤ B := by
-      have h1 := (fourierLevelL1_nonneg
-        (f ∘ (PartialAssignment.empty : PartialAssignment (Fin n)).fill) 1).trans
-        (hL1 PartialAssignment.empty 1 le_rfl)
-      simp only [pow_one] at h1
-      nlinarith
-    have hγ0 : 0 ≤ γ :=
-      (abs_nonneg _).trans
-        (hD ⟨0, hm_pos⟩ {⟨0, Nat.pos_of_ne_zero hn⟩} (singleton_nonempty _))
-    let α : ℝ := 1 / (2 * t)
-    have hα0 : 0 ≤ α := by positivity
-    have hα1 : α ≤ 1 := by
-      dsimp only [α]
-      rw [div_le_one (by positivity)]
-      linarith
-    have hαt : α * t ≤ 1 / 2 := by
-      dsimp only [α]
-      have ht0 : t ≠ 0 := by linarith
-      field_simp
-      exact le_rfl
-    have hraw := polarizingWalk_abs_expect_sub_le_add_pow hf hB hα0 hα1 (by linarith) hαt hγ0 hγ1
-      D hD hL1
-    have hpart1 : (m : ℝ) * (γ * B) ≤ ε / 2 := by
-      have hmR : (0 : ℝ) < m := by cast_linarith
-      have hB1 : (0 : ℝ) < B + 1 := by linarith
-      calc (m : ℝ) * (γ * B)
-          ≤ (m : ℝ) * ((ε / (2 * (m : ℝ) * (B + 1))) * B) := by gcongr
-        _ = (ε / 2) * (B / (B + 1)) := by field_simp
-        _ ≤ (ε / 2) * 1 := by
-            gcongr
-            rw [div_le_one hB1]
-            linarith
-        _ = ε / 2 := mul_one _
-    have hpart2 : (n : ℝ) * (1 - α ^ 2 / 16) ^ m ≤ ε / 2 := by
-      have hn_pos : (0 : ℝ) < n := by cast_linarith [Nat.pos_of_ne_zero hn]
-      have hbase_nn : 0 ≤ 1 - α ^ 2 / 16 := by nlinarith
-      have hexp_step : 1 - α ^ 2 / 16 ≤ Real.exp (-(α ^ 2 / 16)) := by
-        linarith [Real.add_one_le_exp (-(α ^ 2 / 16))]
-      have hpow_le : (1 - α ^ 2 / 16) ^ m ≤ Real.exp (-((m : ℝ) * (α ^ 2 / 16))) := by
-        calc (1 - α ^ 2 / 16) ^ m
-            ≤ (Real.exp (-(α ^ 2 / 16))) ^ m := pow_le_pow_left₀ hbase_nn hexp_step m
-          _ = Real.exp ((m : ℝ) * (-(α ^ 2 / 16))) := (Real.exp_natCast_mul m _).symm
-          _ = Real.exp (-((m : ℝ) * (α ^ 2 / 16))) := by ring_nf
-      have harg : -((m : ℝ) * (α ^ 2 / 16)) ≤ -Real.log (2 * (n : ℝ) / ε) := by
-        have hα2 : α ^ 2 / 16 = 1 / (64 * t ^ 2) := by
-          dsimp only [α]
-          field_simp
-          ring
-        rw [hα2]
-        have hpos64 : (0 : ℝ) < 64 * t ^ 2 := by positivity
-        have hdiv : Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ) * (1 / (64 * t ^ 2)) := by
-          rw [mul_one_div, le_div_iff₀ hpos64]
-          linarith
+  · rcases eq_or_ne m 0 with rfl | hm
+    · have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hn
+      have hlog : Real.log (2 * (n : ℝ) / ε) ≤ 0 := by
+        simp only [Nat.cast_zero] at hm_ge
+        nlinarith [show (0 : ℝ) < 64 * t ^ 2 by positivity]
+      have h2ne : 2 * (n : ℝ) / ε ≤ 1 := by
+        have h := Real.exp_le_exp.2 hlog
+        rwa [Real.exp_log (by positivity), Real.exp_zero] at h
+      have hε2 : 2 ≤ ε := by
+        have := (div_le_one hε).1 h2ne
         linarith
-      have h2ne_pos : (0 : ℝ) < 2 * (n : ℝ) / ε := by positivity
-      calc (n : ℝ) * (1 - α ^ 2 / 16) ^ m
-          ≤ (n : ℝ) * Real.exp (-((m : ℝ) * (α ^ 2 / 16))) :=
-            mul_le_mul_of_nonneg_left hpow_le hn_pos.le
-        _ ≤ (n : ℝ) * Real.exp (-Real.log (2 * (n : ℝ) / ε)) :=
-            mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 harg) hn_pos.le
-        _ = (n : ℝ) * (2 * (n : ℝ) / ε)⁻¹ := by
-            rw [Real.exp_neg, Real.exp_log h2ne_pos]
-        _ = ε / 2 := by field_simp
-    linarith
+      have h1 : |∑ steps : Fin 0 → BitString n,
+          ((Probability.PMF.pi D) steps).toReal *
+            f (polarizingWalkOfSteps (1 / (2 * t)) steps)| ≤ 1 := by
+        rw [Finset.sum_eq_single Fin.elim0 (fun x _ hx => absurd (Subsingleton.elim x _) hx)
+          (fun h => absurd (mem_univ _) h)]
+        simpa [Probability.PMF.pi_apply] using hf _
+      have h2 : |𝔼 x : BitString n, f x| ≤ 1 :=
+        (abs_expect_le _ _).trans <| (expect_le univ_nonempty fun x _ => hf x)
+      linarith [abs_sub (∑ steps : Fin 0 → BitString n,
+        ((Probability.PMF.pi D) steps).toReal * f (polarizingWalkOfSteps (1 / (2 * t)) steps))
+        (𝔼 x : BitString n, f x)]
+    · have hm_pos : 1 ≤ m := Nat.pos_of_ne_zero hm
+      have hB : 0 ≤ B := by
+        have h1 := (fourierLevelL1_nonneg
+          (f ∘ (PartialAssignment.empty : PartialAssignment (Fin n)).fill) 1).trans
+          (hL1 PartialAssignment.empty 1 le_rfl)
+        simp only [pow_one] at h1
+        nlinarith
+      have hγ0 : 0 ≤ γ :=
+        (abs_nonneg _).trans
+          (hD ⟨0, hm_pos⟩ {⟨0, Nat.pos_of_ne_zero hn⟩} (singleton_nonempty _))
+      let α : ℝ := 1 / (2 * t)
+      have hα0 : 0 ≤ α := by positivity
+      have hα1 : α ≤ 1 := by
+        dsimp only [α]
+        rw [div_le_one (by positivity)]
+        linarith
+      have hαt : α * t ≤ 1 / 2 := by
+        dsimp only [α]
+        have ht0 : t ≠ 0 := by linarith
+        field_simp
+        exact le_rfl
+      have hraw := polarizingWalk_abs_expect_sub_le_add_pow hf hB hα0 hα1 (by linarith) hαt hγ0 hγ1
+        D hD hL1
+      have hpart1 : (m : ℝ) * (γ * B) ≤ ε / 2 := by
+        have hmR : (0 : ℝ) < m := by cast_linarith
+        have hB1 : (0 : ℝ) < B + 1 := by linarith
+        calc (m : ℝ) * (γ * B)
+            ≤ (m : ℝ) * ((ε / (2 * (m : ℝ) * (B + 1))) * B) := by gcongr
+          _ = (ε / 2) * (B / (B + 1)) := by field_simp
+          _ ≤ (ε / 2) * 1 := by
+              gcongr
+              rw [div_le_one hB1]
+              linarith
+          _ = ε / 2 := mul_one _
+      have hpart2 : (n : ℝ) * (1 - α ^ 2 / 16) ^ m ≤ ε / 2 := by
+        have hn_pos : (0 : ℝ) < n := by cast_linarith [Nat.pos_of_ne_zero hn]
+        have hbase_nn : 0 ≤ 1 - α ^ 2 / 16 := by nlinarith
+        have hexp_step : 1 - α ^ 2 / 16 ≤ Real.exp (-(α ^ 2 / 16)) := by
+          linarith [Real.add_one_le_exp (-(α ^ 2 / 16))]
+        have hpow_le : (1 - α ^ 2 / 16) ^ m ≤ Real.exp (-((m : ℝ) * (α ^ 2 / 16))) := by
+          calc (1 - α ^ 2 / 16) ^ m
+              ≤ (Real.exp (-(α ^ 2 / 16))) ^ m := pow_le_pow_left₀ hbase_nn hexp_step m
+            _ = Real.exp ((m : ℝ) * (-(α ^ 2 / 16))) := (Real.exp_natCast_mul m _).symm
+            _ = Real.exp (-((m : ℝ) * (α ^ 2 / 16))) := by ring_nf
+        have harg : -((m : ℝ) * (α ^ 2 / 16)) ≤ -Real.log (2 * (n : ℝ) / ε) := by
+          have hα2 : α ^ 2 / 16 = 1 / (64 * t ^ 2) := by
+            dsimp only [α]
+            field_simp
+            ring
+          rw [hα2]
+          have hpos64 : (0 : ℝ) < 64 * t ^ 2 := by positivity
+          have hdiv : Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ) * (1 / (64 * t ^ 2)) := by
+            rw [mul_one_div, le_div_iff₀ hpos64]
+            linarith
+          linarith
+        have h2ne_pos : (0 : ℝ) < 2 * (n : ℝ) / ε := by positivity
+        calc (n : ℝ) * (1 - α ^ 2 / 16) ^ m
+            ≤ (n : ℝ) * Real.exp (-((m : ℝ) * (α ^ 2 / 16))) :=
+              mul_le_mul_of_nonneg_left hpow_le hn_pos.le
+          _ ≤ (n : ℝ) * Real.exp (-Real.log (2 * (n : ℝ) / ε)) :=
+              mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 harg) hn_pos.le
+          _ = (n : ℝ) * (2 * (n : ℝ) / ε)⁻¹ := by
+              rw [Real.exp_neg, Real.exp_log h2ne_pos]
+          _ = ε / 2 := by field_simp
+      linarith
 
 /-! ### Section 4: Seeded product distribution bridge -/
 
@@ -952,7 +922,7 @@ seed length `O(t² · log(n / ε) · log(n · t · (B + 1) / ε))`, weaker than 
 tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049). -/
 theorem fools_polarizingWalk_of_isSmallBias {n m : ℕ} {σ : Type*} [Fintype σ] [Nonempty σ]
     {f : BitString n → ℝ} {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (ht : 1 ≤ t)
-    (hε : 0 < ε) (hm_pos : 1 ≤ m)
+    (hε : 0 < ε)
     (hm_ge : (64 * t ^ 2) * Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ))
     (hγ1 : γ ≤ (1 / (2 * t)) / 16) (hγ2 : γ ≤ ε / (2 * (m : ℝ) * (B + 1)))
     (stepGen : Fin m → σ → BitString n)
@@ -967,6 +937,6 @@ theorem fools_polarizingWalk_of_isSmallBias {n m : ℕ} {σ : Type*} [Fintype σ
     rw [Probability.PMF.pi_map, Probability.PMF.pi_uniformOfFintype, PMF.map_comp]
     rfl
   rw [hmap]
-  exact polarizingWalk_abs_expect_sub_le hf ht hε hm_pos hm_ge hγ1 hγ2 _ hgen hL1
+  exact polarizingWalk_abs_expect_sub_le hf ht hε hm_ge hγ1 hγ2 _ hgen hL1
 
 end Cslib.Probability.PolarizingWalk

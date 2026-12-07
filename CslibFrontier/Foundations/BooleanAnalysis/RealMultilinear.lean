@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -24,24 +24,20 @@ import Mathlib.Tactic.Ring
 
 This module provides the canonical real multilinear extension
 `multilinearExt f z = ∑ S, fourierCoeff f S * ∏ i ∈ S, z i` of a function `f : (ι → Bool) → ℝ`
-on the solid hypercube `[-1, 1]^ι` in `±1` Fourier coordinates, together with its Bernoulli
-expectation representation, affine bridge to the `0/1`-coordinate polynomial
-`Cslib.BitString.multilinearExtension`, `L^∞` and `L^1`-Lipschitz bounds on `[-1, 1]^ι`, and
-behavior under coordinate restrictions (`PartialAssignment.fill`).
+on the solid hypercube `[-1, 1]^ι` in `±1` Fourier coordinates, together with its affine bridge
+to the `0/1`-coordinate polynomial `Cslib.BitString.multilinearExtension` (via
+`Cslib.BitString.meanWeight`), `L^∞` and `L^1`-Lipschitz bounds on `[-1, 1]^ι`, and behavior
+under coordinate restrictions (`PartialAssignment.fill`).
 
 ## Main definitions
 
 * `Cslib.BitString.multilinearExt`: the real multilinear extension of `f : (ι → Bool) → ℝ` on
   `ι → ℝ` in the `±1` Fourier basis.
-* `Cslib.BitString.bitProb`: single-bit Bernoulli weight `(1 + signVal b * u) / 2` matching mean
-  `u ∈ [-1, 1]` under `signVal`.
 
 ## Main results
 
 * `Cslib.BitString.multilinearExt_signVal`: `multilinearExt f` agrees with `f` at `±1` sign points.
 * `Cslib.BitString.multilinearExt_zero`: `multilinearExt f 0 = 𝔼 x, f x`.
-* `Cslib.BitString.sum_prod_bitProb_mul`: independent Bernoulli rounding expectation equals
-  `multilinearExt f z`.
 * `Cslib.BitString.multilinearExt_eq_eval_multilinearExtension`: affine coordinate bridge
   `z ↦ (1 - z) / 2` to `Cslib.BitString.multilinearExtension`.
 * `Cslib.BitString.abs_multilinearExt_le`: boundedness on `[-1, 1]^ι`.
@@ -88,63 +84,6 @@ theorem multilinearExt_zero (f : (ι → Bool) → ℝ) :
   · intro h
     exact absurd (mem_univ ∅) h
 
-/-- Single-bit Bernoulli weight matching mean `u ∈ [-1, 1]` under `signVal`:
-`bitProb u false = (1 + u) / 2` and `bitProb u true = (1 - u) / 2`. -/
-@[expose] noncomputable def bitProb (u : ℝ) (b : Bool) : ℝ :=
-  (1 + signVal b * u) / 2
-
-theorem bitProb_nonneg {u : ℝ} (hu : |u| ≤ 1) (b : Bool) : 0 ≤ bitProb u b := by
-  have h1 : -1 ≤ u := neg_le_of_abs_le hu
-  have h2 : u ≤ 1 := le_of_abs_le hu
-  cases b <;> simp only [bitProb, signVal_false, signVal_true] <;> linarith
-
-theorem sum_bitProb (u : ℝ) : ∑ b : Bool, bitProb u b = 1 := by
-  rw [Fintype.sum_bool]
-  simp only [bitProb, signVal_false, signVal_true]
-  ring
-
-theorem sum_bitProb_mul_signVal (u : ℝ) : ∑ b : Bool, bitProb u b * signVal b = u := by
-  rw [Fintype.sum_bool]
-  simp only [bitProb, signVal_false, signVal_true]
-  ring
-
-theorem sum_prod_bitProb (z : ι → ℝ) :
-    ∑ x : ι → Bool, ∏ i : ι, bitProb (z i) (x i) = 1 := by
-  rw [← Fintype.prod_sum]
-  exact prod_eq_one fun i _ => sum_bitProb (z i)
-
-/-- **Independent Bernoulli rounding expectation**: averaging `f x` under the product distribution
-`∏ i, bitProb (z i) (x i)` equals `multilinearExt f z`. -/
-theorem sum_prod_bitProb_mul (f : (ι → Bool) → ℝ) (z : ι → ℝ) :
-    ∑ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * f x = multilinearExt f z := by
-  have hstep : ∀ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * f x =
-      ∑ S : Finset ι, fourierCoeff f S *
-        ∏ i : ι, (bitProb (z i) (x i) * if i ∈ S then signVal (x i) else 1) := by
-    intro x
-    conv_lhs => rw [← sum_fourierCoeff_mul_chi f x]
-    rw [mul_sum]
-    refine sum_congr rfl fun S _ => ?_
-    have hchi : chi ℝ S x = ∏ i : ι, if i ∈ S then signVal (x i) else 1 := by
-      rw [chi_eq_prod_signVal, prod_ite_mem, univ_inter]
-    rw [hchi, mul_left_comm, ← prod_mul_distrib]
-  simp_rw [hstep]
-  rw [sum_comm, multilinearExt]
-  refine sum_congr rfl fun S _ => ?_
-  rw [← mul_sum]
-  have hps : (∑ x : ι → Bool,
-        ∏ i : ι, (bitProb (z i) (x i) * if i ∈ S then signVal (x i) else 1)) =
-      ∏ i : ι, ∑ b : Bool, (bitProb (z i) b * if i ∈ S then signVal b else 1) :=
-    (Fintype.prod_sum (fun i b => bitProb (z i) b * if i ∈ S then signVal b else 1)).symm
-  rw [hps]
-  congr 1
-  have hzprod : (∏ i ∈ S, z i) = ∏ i : ι, if i ∈ S then z i else 1 := by
-    rw [prod_ite_mem, univ_inter]
-  rw [hzprod]
-  refine prod_congr rfl fun i _ => ?_
-  by_cases hi : i ∈ S
-  · simp only [hi, ↓reduceIte, sum_bitProb_mul_signVal]
-  · simp only [hi, ↓reduceIte, mul_one, sum_bitProb]
-
 /-- Affine coordinate bridge between the `±1` Fourier multilinear extension `multilinearExt` on
 `[-1, 1]^ι` and `Cslib.BitString.multilinearExtension` in `0/1` coordinates: evaluating
 `multilinearExt f` at `z` equals evaluating `multilinearExtension f` at
@@ -152,32 +91,22 @@ theorem sum_prod_bitProb_mul (f : (ι → Bool) → ℝ) (z : ι → ℝ) :
 theorem multilinearExt_eq_eval_multilinearExtension (f : (ι → Bool) → ℝ) (z : ι → ℝ) :
     multilinearExt f z =
       MvPolynomial.eval (fun i => (1 - z i) / 2) (multilinearExtension f) := by
-  rw [← sum_prod_bitProb_mul, eval_multilinearExtension_eq_sum]
-  refine sum_congr rfl fun x _ => ?_
-  rw [eval_indicatorPoly_apply, mul_comm]
-  congr 1
-  refine prod_congr rfl fun i _ => ?_
-  cases x i <;>
-    simp only [bitProb, signVal_false, signVal_true, Bool.false_eq_true, ↓reduceIte] <;> ring
+  rw [multilinearExt, ← sum_meanWeight_mul_eq_sum_fourierCoeff,
+    sum_meanWeight_mul_eq_eval_multilinearExtension]
 
 /-- Boundedness of `multilinearExt` on `[-1, 1]^ι`: if `|f x| ≤ M` on the cube, then
 `|multilinearExt f z| ≤ M` for every `z ∈ [-1, 1]^ι`. -/
 theorem abs_multilinearExt_le {f : (ι → Bool) → ℝ} {M : ℝ}
     (hf : ∀ x, |f x| ≤ M) {z : ι → ℝ} (hz : ∀ i, |z i| ≤ 1) :
     |multilinearExt f z| ≤ M := by
-  rw [← sum_prod_bitProb_mul]
-  calc |∑ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * f x|
-      ≤ ∑ x : ι → Bool, |(∏ i : ι, bitProb (z i) (x i)) * f x| := abs_sum_le_sum_abs _ _
-    _ = ∑ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * |f x| := by
-        refine sum_congr rfl fun x _ => ?_
-        have hp : 0 ≤ ∏ i : ι, bitProb (z i) (x i) :=
-          prod_nonneg fun i _ => bitProb_nonneg (hz i) (x i)
-        rw [abs_mul, abs_of_nonneg hp]
-    _ ≤ ∑ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * M :=
-        sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x)
-          (prod_nonneg fun i _ => bitProb_nonneg (hz i) (x i))
-    _ = M := by
-        rw [← sum_mul, sum_prod_bitProb, one_mul]
+  rw [multilinearExt, ← sum_meanWeight_mul_eq_sum_fourierCoeff]
+  calc |∑ x : ι → Bool, meanWeight z x * f x|
+      ≤ ∑ x : ι → Bool, |meanWeight z x * f x| := abs_sum_le_sum_abs _ _
+    _ = ∑ x : ι → Bool, meanWeight z x * |f x| :=
+        sum_congr rfl fun x _ => by rw [abs_mul, abs_of_nonneg (meanWeight_nonneg hz x)]
+    _ ≤ ∑ x : ι → Bool, meanWeight z x * M :=
+        sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) (meanWeight_nonneg hz x)
+    _ = M := by rw [← sum_mul, sum_meanWeight, one_mul]
 
 /-- Changing a single coordinate `i₀` of `y ∈ [-1, 1]^ι` changes `multilinearExt f y` by at most
 `M * |t - y i₀|` whenever `|f| ≤ M`. -/

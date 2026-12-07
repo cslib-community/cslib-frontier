@@ -9,15 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad
-public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierLevelL1
 public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
-public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -44,26 +44,25 @@ random-restriction framework of [Hastad1986], [LinialMansourNisan1993], and [Tal
 
 * `Cslib.BitString.shiftedCoeff`: the Taylor/shifted multilinear coefficients around a base point
   `z : ι → ℝ`.
-* `Cslib.BitString.restrWeight`, `Cslib.BitString.restrProdWeight`: the product random-restriction
-  distribution matching `z ∈ [-1/2, 1/2]^ι`.
 * `Cslib.Circuits.Boolean.Unbounded.ac0L1TwoBound`: explicit level-2 Fourier `ℓ₁` upper bound
-  formula for unbounded fan-in circuits.
+  formula for unbounded fan-in circuits (with exponent `2 * d`, inheriting `Hastad.lean`'s depth-`d`
+  switching bound rather than [Tal2017]'s tighter `2 * (d - 1)`).
 
 ## Main results
 
 * `Cslib.DecisionTree.fourierLevelL1_le_choose`: for any `g : β → ℝ` with `∀ b, |g b| ≤ 1` and any
   decision tree `t`, `L_{1,k}(g ∘ t.eval) ≤ Nat.choose t.depth k`.
 * `Cslib.DecisionTree.fourierLevelL1_signVal_le_choose`: specialization to `signVal ∘ t.eval`.
-* `Cslib.BitString.fourierLevelL1_le_expect_withFree`: random-restriction averaging inequality
-  for `L_{1,k}(f)` over `PartialAssignment.withFree (Fin M) ℓ`.
 * `Cslib.Circuits.Boolean.Unbounded.fourierLevelL1_two_le_of_computes`: explicit level-2 Fourier
   `ℓ₁` upper bound for unbounded fan-in circuits of bounded depth and size.
+* `Cslib.Circuits.Boolean.Unbounded.ac0L1TwoBound_le_simplified`: simplified polynomial upper
+  bound `8 * (16 * s + 1) ^ (2 * d) * (s ^ 2 + (S / 2 ^ s) * M ^ 2)` on `ac0L1TwoBound`.
 * `Cslib.Circuits.Boolean.Unbounded.fourierLevelL1_two_restrict_le`: restriction-closed version
   using `Unbounded.restrictCircuit`.
 * `Cslib.BitString.multilinearExt_add`: exact shift identity
   `multilinearExt f (z + w) = ∑ S, shiftedCoeff f z S * ∏ i ∈ S, w i`.
-* `Cslib.BitString.sum_abs_shiftedCoeff_le_of_forall_restrict`: random-restriction bound on the
-  level-`k` shifted coefficients for `|z i| ≤ 1/2`.
+* `Cslib.BitString.abs_shiftedCoeff_le_two_pow`: pointwise bound `|shiftedCoeff f z S| ≤ 2 ^ #S`
+  inside `[-1/2, 1/2]^ι`.
 * `Cslib.Circuits.Boolean.Unbounded.sum_abs_shiftedCoeff_two_le_of_computes`: explicit level-2
   shifted Hessian `ℓ₁` bound on `[-1/2, 1/2]^M` for `AC⁰` circuits.
 
@@ -282,7 +281,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Averaging the Fourier coefficient of `x ↦ f (J.piecewise x z)` over uniform `z` recovers
 `fourierCoeff f S` whenever `S ⊆ J`. -/
-theorem expect_fourierCoeff_piecewise (f : (ι → Bool) → ℝ) (J S : Finset ι) :
+private theorem expect_fourierCoeff_piecewise (f : (ι → Bool) → ℝ) (J S : Finset ι) :
     𝔼 z, fourierCoeff (fun x => f (J.piecewise x z)) S =
       if S ⊆ J then fourierCoeff f S else 0 := by
   have h : fourierCoeff (fun x => 𝔼 z, f (J.piecewise x z)) S =
@@ -293,7 +292,7 @@ theorem expect_fourierCoeff_piecewise (f : (ι → Bool) → ℝ) (J S : Finset 
 
 /-- Summing any real-valued functional over `(J, z)` with `#J = ℓ` counts each partial assignment
 in `withFree ι ℓ` exactly `2 ^ ℓ` times. -/
-theorem sum_powersetCard_sum_outside (Φ : PartialAssignment ι → ℝ) (ℓ : ℕ) :
+private theorem sum_powersetCard_sum_outside (Φ : PartialAssignment ι → ℝ) (ℓ : ℕ) :
     ∑ J ∈ (univ : Finset ι).powersetCard ℓ, ∑ z : ι → Bool, Φ (PartialAssignment.outside J z) =
       (2 : ℝ) ^ ℓ * ∑ ρ ∈ PartialAssignment.withFree ι ℓ, Φ ρ := by
   rw [(sum_sigma ((univ : Finset ι).powersetCard ℓ) (fun _ => (univ : Finset (ι → Bool)))
@@ -324,7 +323,7 @@ theorem sum_powersetCard_sum_outside (Φ : PartialAssignment ι → ℝ) (ℓ : 
 /-- **Random-restriction averaging inequality for level-`k` Fourier `ℓ₁` weight**:
 for `k ≤ ℓ ≤ M`, `fourierLevelL1 f k` is at most `(M.choose k / ℓ.choose k)` times the average of
 `fourierLevelL1 (f ∘ ρ.fill) k` over `ρ ∈ withFree (Fin M) ℓ`. -/
-theorem fourierLevelL1_le_expect_withFree {M ℓ k : ℕ} (hkℓ : k ≤ ℓ) (hℓM : ℓ ≤ M)
+private theorem fourierLevelL1_le_expect_withFree {M ℓ k : ℕ} (hkℓ : k ≤ ℓ) (hℓM : ℓ ≤ M)
     (f : BitString M → ℝ) :
     fourierLevelL1 f k ≤
       ((M.choose k : ℝ) / (ℓ.choose k : ℝ)) *
@@ -443,38 +442,39 @@ theorem multilinearExt_add (f : (ι → Bool) → ℝ) (z w : ι → ℝ) :
 /-- Single-coordinate random-restriction probability weight for a base point `u ∈ [-1/2, 1/2]`:
 keeps the coordinate free with weight `1/2`, fixes it to `false` with `(1 + 2 u) / 4`, and fixes
 it to `true` with `(1 - 2 u) / 4`. -/
-@[expose] noncomputable def restrWeight (u : ℝ) : Option Bool → ℝ
+private noncomputable def restrWeight (u : ℝ) : Option Bool → ℝ
   | none => 1 / 2
   | some b => (1 + 2 * signVal b * u) / 4
 
-theorem restrWeight_nonneg {u : ℝ} (hu : |u| ≤ 1 / 2) : ∀ o : Option Bool, 0 ≤ restrWeight u o
+private theorem restrWeight_nonneg {u : ℝ} (hu : |u| ≤ 1 / 2) :
+    ∀ o : Option Bool, 0 ≤ restrWeight u o
   | none => by norm_num [restrWeight]
   | some b => by
     have h1 : -(1 / 2 : ℝ) ≤ u := neg_le_of_abs_le hu
     have h2 : u ≤ 1 / 2 := le_of_abs_le hu
     cases b <;> simp only [restrWeight, signVal_false, signVal_true] <;> linarith
 
-theorem sum_restrWeight (u : ℝ) : ∑ o : Option Bool, restrWeight u o = 1 := by
+private theorem sum_restrWeight (u : ℝ) : ∑ o : Option Bool, restrWeight u o = 1 := by
   rw [Fintype.sum_option, Fintype.sum_bool]
   simp only [restrWeight, signVal_false, signVal_true]
   ring
 
-theorem sum_restrWeight_some_signVal (u : ℝ) :
+private theorem sum_restrWeight_some_signVal (u : ℝ) :
     ∑ b : Bool, restrWeight u (some b) * signVal b = u := by
   rw [Fintype.sum_bool]
   simp only [restrWeight, signVal_false, signVal_true]
   ring
 
 /-- Product random-restriction weight on `PartialAssignment ι` matching `z : ι → ℝ`. -/
-@[expose] noncomputable def restrProdWeight (z : ι → ℝ) (ρ : PartialAssignment ι) : ℝ :=
+private noncomputable def restrProdWeight (z : ι → ℝ) (ρ : PartialAssignment ι) : ℝ :=
   ∏ i : ι, restrWeight (z i) (ρ i)
 
 omit [DecidableEq ι] in
-theorem restrProdWeight_nonneg {z : ι → ℝ} (hz : ∀ i, |z i| ≤ 1 / 2)
+private theorem restrProdWeight_nonneg {z : ι → ℝ} (hz : ∀ i, |z i| ≤ 1 / 2)
     (ρ : PartialAssignment ι) : 0 ≤ restrProdWeight z ρ :=
   prod_nonneg fun i _ => restrWeight_nonneg (hz i) (ρ i)
 
-theorem sum_restrProdWeight (z : ι → ℝ) :
+private theorem sum_restrProdWeight (z : ι → ℝ) :
     ∑ ρ : PartialAssignment ι, restrProdWeight z ρ = 1 := by
   simp only [restrProdWeight]
   rw [← Fintype.prod_sum]
@@ -533,7 +533,8 @@ private theorem fourierCoeff_fill_eq_sum_prod (f : (ι → Bool) → ℝ)
 /-- **Exact random-restriction representation of shifted coefficients**:
 averaging `fourierCoeff (fun x => f (ρ.fill x)) S` under `restrProdWeight z` equals
 `(1 / 2) ^ #S * shiftedCoeff f z S`. -/
-theorem sum_restrProdWeight_mul_fourierCoeff (f : (ι → Bool) → ℝ) (z : ι → ℝ) (S : Finset ι) :
+private theorem sum_restrProdWeight_mul_fourierCoeff (f : (ι → Bool) → ℝ) (z : ι → ℝ)
+    (S : Finset ι) :
     ∑ ρ : PartialAssignment ι, restrProdWeight z ρ * fourierCoeff (fun x => f (ρ.fill x)) S =
       (1 / 2 : ℝ) ^ #S * shiftedCoeff f z S := by
   have hexp : ∀ ρ : PartialAssignment ι,
@@ -591,7 +592,7 @@ theorem abs_shiftedCoeff_le_two_pow {f : (ι → Bool) → ℝ} (hf : ∀ x, |f 
 /-- **Random-restriction bound on level-`k` shifted coefficients**:
 if `|z i| ≤ 1 / 2` for all `i`, and every restriction `f ∘ ρ.fill` has level-`k` Fourier `ℓ₁`
 weight at most `B`, then `∑ S with #S = k, |shiftedCoeff f z S| ≤ 2 ^ k * B`. -/
-theorem sum_abs_shiftedCoeff_le_of_forall_restrict (f : (ι → Bool) → ℝ)
+private theorem sum_abs_shiftedCoeff_le_of_forall_restrict (f : (ι → Bool) → ℝ)
     {z : ι → ℝ} (hz : ∀ i, |z i| ≤ 1 / 2) (k : ℕ) {B : ℝ}
     (hB : ∀ ρ : PartialAssignment ι, fourierLevelL1 (fun x => f (ρ.fill x)) k ≤ B) :
     ∑ S : Finset ι with #S = k, |shiftedCoeff f z S| ≤ (2 : ℝ) ^ k * B := by
@@ -631,7 +632,8 @@ open Cslib.BitString Cslib.DecisionTree Finset
 open scoped BigOperators
 
 /-- Explicit level-2 Fourier `ℓ₁` upper bound formula for an `M`-input depth-`d` size-`S` circuit
-at switching parameter `s`. -/
+at switching parameter `s` (carrying exponent `2 * d` from `Hastad.lean`'s depth-`d` switching
+bound, vs [Tal2017]'s tighter `2 * (d - 1)`). -/
 @[expose] noncomputable def ac0L1TwoBound (M d S s : ℕ) : ℝ :=
   ((M.choose 2 : ℝ) / ((M / (16 * s + 1) ^ d).choose 2 : ℝ)) *
     ((s.choose 2 : ℝ) + ((S : ℝ) / (2 : ℝ) ^ s) * (M.choose 2 : ℝ))

@@ -50,22 +50,38 @@ example (x : BitString 2) (z w : Fin 2 → ℝ) :
         shiftedCoeff (fun y => signVal (y 0 && y 1)) z S * ∏ i ∈ S, w i :=
   ⟨multilinearExt_signVal _ x, multilinearExt_add _ z w⟩
 
-/-- Non-vacuous client check of `fourierLevelL1_two_le_of_computes` and
-`sum_abs_shiftedCoeff_two_le_of_computes` on a 1-gate constant-false circuit. -/
-example {M : ℕ} (hM : 2178 ≤ M) :
-    fourierLevelL1 (fun _ : BitString M => signVal false) 2 ≤ ac0L1TwoBound M 1 1 2 ∧
-    ∑ T : Finset (Fin M) with #T = 2,
-      |shiftedCoeff (fun _ : BitString M => signVal false) 0 T| ≤
-        4 * ac0L1TwoBound M 2 3 2 := by
-  let C : Circuit Unbounded.signature M 1 := constCircuit (.id _) false
+/-- Non-trivial parameter regime check of `fourierLevelL1_two_le_of_computes` on a 1-gate circuit
+at `M = 24050, d = 1, S = 1, s = 30`, where `ac0L1TwoBound 24050 1 1 30 < (24050).choose 2`
+(strictly tighter than the trivial bound `fourierLevelL1_le_choose_card`). -/
+example :
+    fourierLevelL1 (fun _ : BitString 24050 => signVal false) 2 ≤ ac0L1TwoBound 24050 1 1 30 ∧
+    ac0L1TwoBound 24050 1 1 30 < ((24050 : ℕ).choose 2 : ℝ) := by
+  let C : Circuit Unbounded.signature 24050 1 := constCircuit (.id _) false
   have hC : C.Computes Unbounded.interpretation (single fun _ => false) := fun x =>
     funext fun j => by simp [C, single]
-  have hd : C.depth ≤ 1 := depth_constCircuit_le false
-  have hS : C.size ≤ 1 := (size_constCircuit false).le
-  have hℓ1 : 2 ≤ M / (16 * 2 + 1) ^ 1 := Nat.le_div_iff_mul_le (by norm_num) |>.2 (by omega)
-  have hℓ2 : 2 ≤ M / (16 * 2 + 1) ^ (1 + 1) := Nat.le_div_iff_mul_le (by norm_num) |>.2 (by omega)
-  refine ⟨fourierLevelL1_two_le_of_computes hC hd hS (by norm_num) hℓ1, ?_⟩
-  exact sum_abs_shiftedCoeff_two_le_of_computes (z := (0 : Fin M → ℝ)) hC hd hS (by norm_num) hℓ2
-    (fun _ => by norm_num)
+  have hℓ : 2 ≤ 24050 / (16 * 30 + 1) ^ 1 := by norm_num
+  refine ⟨fourierLevelL1_two_le_of_computes hC (depth_constCircuit_le false)
+    (size_constCircuit false).le (by norm_num) hℓ, ?_⟩
+  simp only [ac0L1TwoBound, Nat.choose_two_right]
+  norm_num
+
+/-- Non-trivial parameter regime check of `sum_abs_shiftedCoeff_two_le_of_computes` on a 1-gate
+circuit at `M = 76992120, d = 1, S = 1, s = 50`, where
+`4 * ac0L1TwoBound 76992120 2 3 50 < (76992120).choose 2` (strictly tighter than the trivial
+`4 * M.choose 2` bound from `abs_shiftedCoeff_le_two_pow`). -/
+example :
+    (∑ T : Finset (Fin 76992120) with #T = 2,
+      |shiftedCoeff (fun _ : BitString 76992120 => signVal false) 0 T| ≤
+        4 * ac0L1TwoBound 76992120 2 3 50) ∧
+    4 * ac0L1TwoBound 76992120 2 3 50 < ((76992120 : ℕ).choose 2 : ℝ) := by
+  let C : Circuit Unbounded.signature 76992120 1 := constCircuit (.id _) false
+  have hC : C.Computes Unbounded.interpretation (single fun _ => false) := fun x =>
+    funext fun j => by simp [C, single]
+  have hℓ : 2 ≤ 76992120 / (16 * 50 + 1) ^ (1 + 1) := by norm_num
+  refine ⟨sum_abs_shiftedCoeff_two_le_of_computes (z := (0 : Fin 76992120 → ℝ)) hC
+    (depth_constCircuit_le false) (size_constCircuit false).le (by norm_num) hℓ
+    (fun _ => by norm_num), ?_⟩
+  simp only [ac0L1TwoBound, Nat.choose_two_right]
+  norm_num
 
 end CslibFrontierTests.Computability.Circuit.Boolean.AC0FourierL1

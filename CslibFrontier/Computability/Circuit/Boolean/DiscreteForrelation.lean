@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AC0FourierL1
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.Probability.ProbabilityMassFunction.Basic
-public import Mathlib.Probability.ProbabilityMassFunction.Constructions
+import CslibFrontier.Foundations.BooleanAnalysis.MeanWeight
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
 import Mathlib.Algebra.BigOperators.Field
@@ -22,8 +20,9 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -32,32 +31,39 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Discrete Raz–Tal Forrelation and `AC⁰` Indistinguishability
+# Discrete Raz–Tal Distribution and `AC⁰` Indistinguishability
 
 This module develops a self-contained, purely finite-sum formalization of the discrete Raz–Tal
-Forrelation distribution (without measure theory) and its unconditional `AC⁰` indistinguishability
-bound after [RazTal2022]:
+distribution `discreteRTProb n` (without measure theory) and its unconditional `AC⁰`
+indistinguishability bound after [RazTal2022]:
 
-1. Shifted Forrelation identities (Parseval and uniform second moment).
-2. The discrete Raz–Tal distribution `discreteRT n` with `t = N ^ 11` independent uniform
-   Rademacher steps and `ε = 1 / (112 * Real.log N)`, and its exact finite Hoeffding tail
+1. The discrete Raz–Tal distribution `discreteRTProb n` on `BitString (2 * 2 ^ n)` with
+   `t = N ^ 11` independent uniform Rademacher steps and `ε = 1 / (112 * Real.log N)`, rounded
+   via `Cslib.BitString.meanWeight`, together with its exact finite Hoeffding tail
    ([RazTal2022], [Hoeffding1963]).
-3. Unconditional `AC⁰` indistinguishability (`discreteRT_ac0_indistinguishable`) via stopped-walk
+2. Unconditional `AC⁰` indistinguishability (`discreteRT_ac0_indistinguishable`) via stopped-walk
    telescoping, the level-2 shifted Hessian bound from `AC0FourierL1`, and cubic-and-higher tail
    truncation ([RazTal2022], [Tal2017], [Hastad1986]).
 
 **Scope note:** This module proves the discrete `AC⁰` indistinguishability step of [RazTal2022];
-it does not formalize the full `BQP^O ⊄ PH^O` oracle separation (tracked in
-[#12064](https://github.com/cslib-community/cslib-frontier/issues/12064)).
+it does not formalize the quantum Forrelation algorithm or the full `BQP^O ⊄ PH^O` oracle
+separation (tracked in [#12064](https://github.com/cslib-community/cslib-frontier/issues/12064)).
 
-## Main definitions & results
+## Main definitions
 
-* `walshHat`, `shiftedForrelation`, `forrelation`, `sum_shiftedForrelation_sq`,
-  `expect_uniform_shiftedForrelation_sq`: Walsh–Hadamard transform, Parseval, and uniform moment.
-* `discreteRTProb`, `discreteRT`, `hoeffding_walk_tail`: finite discrete Raz–Tal distribution and
-  exact Hoeffding tail `Pr[|Z j i| > 1/2] ≤ 2 * Real.exp (- 1 / (8 * rtEps n))`.
-* `discreteRT_ac0_indistinguishable`: unconditional `AC⁰` indistinguishability bound after
-  [RazTal2022].
+* `Cslib.Circuits.Boolean.Forrelation.rtSteps`, `Cslib.Circuits.Boolean.Forrelation.rtEps`: walk
+  length `N ^ 11` and variance parameter `1 / (112 * log N)`.
+* `Cslib.Circuits.Boolean.Forrelation.discreteRTProb`: finite probability mass of the discrete
+  Raz–Tal distribution on `BitString (2 * 2 ^ n)`.
+* `Cslib.Circuits.Boolean.Forrelation.rtAC0Bound`: explicit `AC⁰` indistinguishability upper bound.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.Forrelation.discreteRTProb_nonneg`,
+  `Cslib.Circuits.Boolean.Forrelation.sum_discreteRTProb`: `discreteRTProb n` is a probability
+  distribution on `BitString (2 * 2 ^ n)`.
+* `Cslib.Circuits.Boolean.Forrelation.discreteRT_ac0_indistinguishable`: unconditional `AC⁰`
+  indistinguishability bound after [RazTal2022].
 
 ## References
 
@@ -75,7 +81,7 @@ namespace Cslib.Circuits.Boolean.Forrelation
 open Cslib.BitString Cslib.Circuits.Boolean Finset
 open scoped BigOperators
 
-/-! ### Section 1: Shifted Forrelation and Parseval identities -/
+/-! ### Section 1: Discrete Raz–Tal distribution and exact Hoeffding tail -/
 
 private theorem bitString_add_self {n : ℕ} (x : BitString n) : x + x = 0 :=
   funext fun i => BooleanRing.add_self (x i)
@@ -90,128 +96,17 @@ private theorem bitString_add_eq_zero_iff {n : ℕ} {x y : BitString n} :
     exact bitString_add_self x
 
 /-- Character orthogonality for the binary dot product in `ℝ` using `signVal`. -/
-theorem sum_signVal_dotProduct {n : ℕ} (w : BitString n) :
+private theorem sum_signVal_dotProduct {n : ℕ} (w : BitString n) :
     ∑ y : BitString n, signVal (w ⬝ᵥ y) = if w = 0 then (2 : ℝ) ^ n else 0 := by
   have h := BitString.sum_ite_dotProduct (R := ℝ) w
   simpa only [signVal, Fintype.card_fin] using h
 
-/-- The normalized Walsh–Hadamard transform of `f : BitString n → Bool`. -/
-@[expose] noncomputable def walshHat {n : ℕ} (f : BitString n → Bool) (y : BitString n) : ℝ :=
-  ((2 : ℝ) ^ n)⁻¹ * ∑ x : BitString n, signVal (x ⬝ᵥ y) * signVal (f x)
-
-/-- The shifted Forrelation amplitude `Φ_{f,g}(x')` at shift `x' : BitString n`. -/
-@[expose] noncomputable def shiftedForrelation {n : ℕ} (f g : BitString n → Bool)
-    (x' : BitString n) : ℝ :=
-  (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
-    ∑ y : BitString n, signVal (x' ⬝ᵥ y) * signVal (g y) * walshHat f y
-
-/-- The standard Forrelation `Φ_{f,g} = shiftedForrelation f g 0`. -/
-@[expose] noncomputable def forrelation {n : ℕ} (f g : BitString n → Bool) : ℝ :=
-  shiftedForrelation f g 0
-
-/-- Orthogonal Parseval identity for the shifted Walsh transform of a real vector. -/
-private theorem sum_shiftedWalsh_sq {n : ℕ} (v : BitString n → ℝ) (x' : BitString n) :
-    ∑ x : BitString n,
-        ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ y : BitString n, signVal ((x + x') ⬝ᵥ y) * v y) ^ 2 =
-      ∑ y : BitString n, v y ^ 2 := by
-  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hsq : ∀ x : BitString n,
-      ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ y : BitString n, signVal ((x + x') ⬝ᵥ y) * v y) ^ 2 =
-      ((2 : ℝ) ^ n)⁻¹ * ∑ y₁, ∑ y₂,
-        (v y₁ * v y₂ * signVal (x' ⬝ᵥ (y₁ + y₂))) * signVal ((y₁ + y₂) ⬝ᵥ x) := fun x => by
-    rw [mul_pow, inv_pow, Real.sq_sqrt hN.le, sq, sum_mul_sum]
-    congr 1; refine sum_congr rfl fun y₁ _ => sum_congr rfl fun y₂ _ => ?_
-    rw [add_dotProduct x x' y₁, add_dotProduct x x' y₂, dotProduct_add x' y₁ y₂,
-      add_dotProduct y₁ y₂ x, dotProduct_comm y₁ x, dotProduct_comm y₂ x]
-    simp only [Bool.add_eq_xor, signVal_xor]; ring
-  simp_rw [hsq]; rw [← mul_sum, sum_comm]
-  have hinner : ∀ y₁ : BitString n,
-      (∑ x, ∑ y₂, (v y₁ * v y₂ * signVal (x' ⬝ᵥ (y₁ + y₂))) * signVal ((y₁ + y₂) ⬝ᵥ x)) =
-      (2 : ℝ) ^ n * v y₁ ^ 2 := fun y₁ => by
-    rw [sum_comm]
-    have ht : ∀ y₂, (∑ x, (v y₁ * v y₂ * signVal (x' ⬝ᵥ (y₁ + y₂))) * signVal ((y₁ + y₂) ⬝ᵥ x)) =
-        if y₂ = y₁ then (2 : ℝ) ^ n * v y₁ ^ 2 else 0 := fun y₂ => by
-      rw [← mul_sum, sum_signVal_dotProduct]
-      by_cases hy : y₂ = y₁
-      · subst hy
-        simp only [bitString_add_self, ↓reduceIte, dotProduct_zero, Bool.zero_eq_false,
-          signVal_false, mul_one]; ring
-      · have hne : y₁ + y₂ ≠ 0 := fun h => hy (bitString_add_eq_zero_iff.1 h).symm
-        simp only [hy, hne, ↓reduceIte, mul_zero]
-    simp_rw [ht]; simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-  simp_rw [hinner, ← mul_sum]; rw [inv_mul_cancel_left₀ hN.ne']
-
-/-- Parseval's identity for the Walsh–Hadamard transform: `∑ y, walshHat f y ^ 2 = 1`. -/
-theorem sum_walshHat_sq {n : ℕ} (f : BitString n → Bool) :
-    ∑ y : BitString n, walshHat f y ^ 2 = 1 := by
-  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hrew : ∀ y : BitString n, walshHat f y ^ 2 = ((2 : ℝ) ^ n)⁻¹ *
-      ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((y + 0) ⬝ᵥ x) * signVal (f x)) ^ 2 := fun y => by
-    rw [walshHat, mul_pow, mul_pow, inv_pow (Real.sqrt _), Real.sq_sqrt hN.le, ← mul_assoc,
-      ← sq ((2 : ℝ) ^ n)⁻¹]
-    congr 2; refine sum_congr rfl fun x _ => by rw [add_zero, dotProduct_comm]
-  simp_rw [hrew]; rw [← mul_sum, sum_shiftedWalsh_sq]
-  have h1 : ∀ x : BitString n, signVal (f x) ^ 2 = 1 := fun x => by rw [sq, signVal_mul_self]
-  simp_rw [h1]
-  rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat,
-    inv_mul_cancel₀ hN.ne']
-
-/-- **Parseval's identity for shifted Forrelation**: `∑ x', shiftedForrelation f g x' ^ 2 = 1`. -/
-theorem sum_shiftedForrelation_sq {n : ℕ} (f g : BitString n → Bool) :
-    ∑ x' : BitString n, shiftedForrelation f g x' ^ 2 = 1 := by
-  have hrew : ∀ x' : BitString n, shiftedForrelation f g x' ^ 2 =
-      ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
-        ∑ y, signVal ((x' + 0) ⬝ᵥ y) * (signVal (g y) * walshHat f y)) ^ 2 := fun x' => by
-    rw [shiftedForrelation]; congr 2
-    refine sum_congr rfl fun y _ => by rw [add_zero, mul_assoc]
-  simp_rw [hrew]; rw [sum_shiftedWalsh_sq]
-  have h1 : ∀ y : BitString n, (signVal (g y) * walshHat f y) ^ 2 = walshHat f y ^ 2 := fun y => by
-    rw [mul_pow, sq (signVal _), signVal_mul_self, one_mul]
-  simp_rw [h1]; exact sum_walshHat_sq f
-
 /-- Expectation of `signVal (g y₁) * signVal (g y₂)` over uniform `g : ι → Bool`. -/
-theorem expect_signVal_mul_apply {ι : Type*} [Fintype ι] [DecidableEq ι] (y₁ y₂ : ι) :
+private theorem expect_signVal_mul_apply {ι : Type*} [Fintype ι] [DecidableEq ι] (y₁ y₂ : ι) :
     𝔼 g : ι → Bool, signVal (g y₁) * signVal (g y₂) = if y₁ = y₂ then 1 else 0 := by
   have h : (fun g : ι → Bool => signVal (g y₁) * signVal (g y₂)) =
       fun g => chi ℝ {y₁} g * chi ℝ {y₂} g := funext fun g => by rw [chi_singleton, chi_singleton]
   rw [h, expect_chi_mul_chi]; simp only [singleton_inj]
-
-/-- For every fixed `f`, averaging `shiftedForrelation f g x' ^ 2` over uniform `g` equals
-`(2 ^ n)⁻¹`. -/
-theorem expect_g_shiftedForrelation_sq {n : ℕ} (f : BitString n → Bool) (x' : BitString n) :
-    𝔼 g : BitString n → Bool, shiftedForrelation f g x' ^ 2 = ((2 : ℝ) ^ n)⁻¹ := by
-  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hsq : ∀ g : BitString n → Bool, shiftedForrelation f g x' ^ 2 = ((2 : ℝ) ^ n)⁻¹ *
-      ∑ y₁, ∑ y₂, (signVal (x' ⬝ᵥ y₁) * walshHat f y₁ * (signVal (x' ⬝ᵥ y₂) * walshHat f y₂)) *
-        (signVal (g y₁) * signVal (g y₂)) := fun g => by
-    rw [shiftedForrelation, mul_pow, inv_pow, Real.sq_sqrt hN.le, sq, sum_mul_sum]
-    congr 1; refine sum_congr rfl fun y₁ _ => sum_congr rfl fun y₂ _ => by ring
-  simp_rw [hsq]; rw [← mul_expect, expect_sum_comm]
-  have hinner : ∀ y₁ : BitString n, (𝔼 g : BitString n → Bool, ∑ y₂,
-      (signVal (x' ⬝ᵥ y₁) * walshHat f y₁ * (signVal (x' ⬝ᵥ y₂) * walshHat f y₂)) *
-        (signVal (g y₁) * signVal (g y₂))) = walshHat f y₁ ^ 2 := fun y₁ => by
-    rw [expect_sum_comm]
-    have ht : ∀ y₂, (𝔼 g : BitString n → Bool,
-        (signVal (x' ⬝ᵥ y₁) * walshHat f y₁ * (signVal (x' ⬝ᵥ y₂) * walshHat f y₂)) *
-          (signVal (g y₁) * signVal (g y₂))) =
-        if y₂ = y₁ then walshHat f y₁ ^ 2 else 0 := fun y₂ => by
-      rw [← mul_expect, expect_signVal_mul_apply]
-      by_cases hy : y₂ = y₁
-      · subst hy; simp only [↓reduceIte, mul_one]
-        linear_combination walshHat f y₂ ^ 2 * signVal_mul_self (x' ⬝ᵥ y₂)
-      · simp only [hy, Ne.symm hy, ↓reduceIte, mul_zero]
-    simp_rw [ht]; simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-  simp_rw [hinner]; rw [sum_walshHat_sq, mul_one]
-
-/-- **Uniform second moment of shifted Forrelation**: averaging
-`shiftedForrelation fg.1 fg.2 x' ^ 2` over uniform `(f, g)` equals `(2 ^ n)⁻¹`. -/
-theorem expect_uniform_shiftedForrelation_sq {n : ℕ} (x' : BitString n) :
-    𝔼 fg : (BitString n → Bool) × (BitString n → Bool),
-      shiftedForrelation fg.1 fg.2 x' ^ 2 = ((2 : ℝ) ^ n)⁻¹ := by
-  rw [Fintype.expect_prod_type]
-  simp_rw [expect_g_shiftedForrelation_sq]; exact expect_const univ_nonempty _
-
-/-! ### Section 2: Discrete Raz–Tal distribution and exact Hoeffding tail -/
 
 /-- Number of discrete Raz–Tal walk steps: `t = N ^ 11` where `N = 2 ^ n`. -/
 @[expose] def rtSteps (n : ℕ) : ℕ := (2 ^ n) ^ 11
@@ -220,16 +115,16 @@ theorem expect_uniform_shiftedForrelation_sq {n : ℕ} (x' : BitString n) :
 @[expose] noncomputable def rtEps (n : ℕ) : ℝ := (112 * Real.log ((2 : ℝ) ^ n))⁻¹
 
 /-- Coordinatewise clamping to `[-1, 1]`. -/
-@[expose] noncomputable def trunc1 (u : ℝ) : ℝ := max (-1) (min 1 u)
+private noncomputable def trunc1 (u : ℝ) : ℝ := max (-1) (min 1 u)
 
-theorem abs_trunc1_le_one (u : ℝ) : |trunc1 u| ≤ 1 :=
+private theorem abs_trunc1_le_one (u : ℝ) : |trunc1 u| ≤ 1 :=
   abs_le.2 ⟨le_max_left (-1) _, max_le (by norm_num) (min_le_left 1 u)⟩
 
-theorem trunc1_eq_of_abs_le_one {u : ℝ} (hu : |u| ≤ 1) : trunc1 u = u := by
+private theorem trunc1_eq_of_abs_le_one {u : ℝ} (hu : |u| ≤ 1) : trunc1 u = u := by
   simp only [trunc1, min_eq_right (le_of_abs_le hu), max_eq_right (neg_le_of_abs_le hu)]
 
 /-- Canonical bijection between `BitString n ⊕ BitString n` and `Fin (2 * 2 ^ n)`. -/
-@[expose] def idxEquiv (n : ℕ) : (BitString n ⊕ BitString n) ≃ Fin (2 * 2 ^ n) where
+private def idxEquiv (n : ℕ) : (BitString n ⊕ BitString n) ≃ Fin (2 * 2 ^ n) where
   toFun
     | .inl a => ⟨(BitString.equivFin n a).val, by have := (BitString.equivFin n a).isLt; omega⟩
     | .inr b => ⟨2 ^ n + (BitString.equivFin n b).val, by
@@ -247,107 +142,76 @@ theorem trunc1_eq_of_abs_le_one {u : ℝ} (hu : |u| ≤ 1) : trunc1 u = u := by
     · simp only [h, ↓reduceDIte, Equiv.apply_symm_apply]
     · simp only [h, ↓reduceDIte, Equiv.apply_symm_apply]; ext; dsimp only; omega
 
-/-- Encode a pair `(f, g)` of `n`-bit Boolean functions as a bit string of length `2 * 2 ^ n`. -/
-@[expose] def encodePair {n : ℕ} (f g : BitString n → Bool) : BitString (2 * 2 ^ n) :=
-  fun idx => Sum.elim f g ((idxEquiv n).symm idx)
-
-/-- Decode a bit string of length `2 * 2 ^ n` into a pair `(f, g)` of `n`-bit Boolean functions. -/
-@[expose] def decodePair {n : ℕ} (x : BitString (2 * 2 ^ n)) :
-    (BitString n → Bool) × (BitString n → Bool) :=
-  (fun a => x (idxEquiv n (.inl a)), fun b => x (idxEquiv n (.inr b)))
-
-/-- Equivalence between pairs `(f, g)` and `BitString (2 * 2 ^ n)`. -/
-@[expose] def pairEquivBitString (n : ℕ) :
-    ((BitString n → Bool) × (BitString n → Bool)) ≃ BitString (2 * 2 ^ n) where
-  toFun fg := encodePair fg.1 fg.2
-  invFun := decodePair
-  left_inv fg := by
-    ext a <;> simp only [decodePair, encodePair, Equiv.symm_apply_apply, Sum.elim_inl, Sum.elim_inr]
-  right_inv x := funext fun idx => by
-    simp only [encodePair, decodePair]
-    cases h : (idxEquiv n).symm idx with
-    | inl a =>
-      simp only [Sum.elim_inl, show idxEquiv n (.inl a) = idx by rw [← h, Equiv.apply_symm_apply]]
-    | inr b =>
-      simp only [Sum.elim_inr, show idxEquiv n (.inr b) = idx by rw [← h, Equiv.apply_symm_apply]]
-
 /-- Single-step `U`-coordinate increment `√(ε / t) * signVal (s a)`. -/
-@[expose] noncomputable def stepU (n : ℕ) (s : BitString n → Bool) (a : BitString n) : ℝ :=
+private noncomputable def stepU (n : ℕ) (s : BitString n → Bool) (a : BitString n) : ℝ :=
   Real.sqrt (rtEps n / (rtSteps n : ℝ)) * signVal (s a)
 
 /-- Single-step `V`-coordinate increment
 `√(ε / (t * N)) * ∑ a, signVal (a ⬝ᵥ b) * signVal (s a)`. -/
-@[expose] noncomputable def stepV (n : ℕ) (s : BitString n → Bool) (b : BitString n) : ℝ :=
+private noncomputable def stepV (n : ℕ) (s : BitString n → Bool) (b : BitString n) : ℝ :=
   Real.sqrt (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n)) *
     ∑ a : BitString n, signVal (a ⬝ᵥ b) * signVal (s a)
 
 /-- Combined single-step vector `W(s) ∈ ℝ^(2 N)`. -/
-@[expose] noncomputable def stepW (n : ℕ) (s : BitString n → Bool) : Fin (2 * 2 ^ n) → ℝ :=
+private noncomputable def stepW (n : ℕ) (s : BitString n → Bool) : Fin (2 * 2 ^ n) → ℝ :=
   fun idx => Sum.elim (stepU n s) (stepV n s) ((idxEquiv n).symm idx)
 
 /-- Partial walk position after `j` steps: `Z_j(S) = ∑_{r < j} W(S r)`. -/
-@[expose] noncomputable def walkPos (n j : ℕ)
+private noncomputable def walkPos (n j : ℕ)
     (S : Fin (rtSteps n) → (BitString n → Bool)) : Fin (2 * 2 ^ n) → ℝ :=
   fun idx => ∑ r : Fin (rtSteps n) with r.val < j, stepW n (S r) idx
 
 /-- Final walk position after all `t = rtSteps n` steps. -/
-@[expose] noncomputable def finalPos (n : ℕ)
+private noncomputable def finalPos (n : ℕ)
     (S : Fin (rtSteps n) → (BitString n → Bool)) : Fin (2 * 2 ^ n) → ℝ :=
   walkPos n (rtSteps n) S
 
 /-- Clamped vector `truncVec z i = trunc1 (z i)`. -/
-@[expose] noncomputable def truncVec {M : ℕ} (z : Fin M → ℝ) : Fin M → ℝ :=
+private noncomputable def truncVec {M : ℕ} (z : Fin M → ℝ) : Fin M → ℝ :=
   fun i => trunc1 (z i)
 
 /-- Exact finite probability mass of `x : BitString (2 * 2 ^ n)` under the discrete Raz–Tal
-distribution. -/
-@[expose] noncomputable def discreteRTProb (n : ℕ) (x : BitString (2 * 2 ^ n)) : ℝ :=
+distribution, obtained by running `rtSteps n` independent uniform Rademacher steps, clamping
+coordinates to `[-1, 1]`, and rounding independently via `Cslib.BitString.meanWeight`. -/
+noncomputable def discreteRTProb (n : ℕ) (x : BitString (2 * 2 ^ n)) : ℝ :=
   𝔼 S : Fin (rtSteps n) → (BitString n → Bool),
-    ∏ i : Fin (2 * 2 ^ n), bitProb (trunc1 (finalPos n S i)) (x i)
+    meanWeight (truncVec (finalPos n S)) x
 
+/-- The discrete Raz–Tal probability masses are nonnegative. -/
 theorem discreteRTProb_nonneg (n : ℕ) (x : BitString (2 * 2 ^ n)) : 0 ≤ discreteRTProb n x :=
-  expect_nonneg fun _ _ => prod_nonneg fun i _ => bitProb_nonneg (abs_trunc1_le_one _) (x i)
+  expect_nonneg fun _ _ => meanWeight_nonneg (fun _ => abs_trunc1_le_one _) x
 
+/-- The discrete Raz–Tal probability masses sum to `1`. -/
 theorem sum_discreteRTProb (n : ℕ) : ∑ x : BitString (2 * 2 ^ n), discreteRTProb n x = 1 := by
-  simp only [discreteRTProb]; rw [← expect_sum_comm]
-  simp_rw [show ∀ S, ∑ x : BitString (2 * 2 ^ n),
-    ∏ i, bitProb (trunc1 (finalPos n S i)) (x i) = 1 from fun S => sum_prod_bitProb (truncVec _)]
+  simp only [discreteRTProb]
+  rw [← expect_sum_comm]
+  simp_rw [sum_meanWeight]
   exact expect_const univ_nonempty 1
-
-/-- The discrete Raz–Tal distribution as a `PMF` over pairs `(f, g)` of `n`-bit Boolean
-functions. -/
-@[expose] noncomputable def discreteRT (n : ℕ) :
-    PMF ((BitString n → Bool) × (BitString n → Bool)) :=
-  PMF.ofFintype (fun fg => ENNReal.ofReal (discreteRTProb n (encodePair fg.1 fg.2))) <| by
-    have heq : ∑ fg : (BitString n → Bool) × (BitString n → Bool),
-        discreteRTProb n (encodePair fg.1 fg.2) = ∑ x, discreteRTProb n x :=
-      Fintype.sum_equiv (pairEquivBitString n) _ _ (fun _ => rfl)
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun fg _ => discreteRTProb_nonneg n _), heq,
-      sum_discreteRTProb, ENNReal.ofReal_one]
 
 /-- Expectation of any real functional `h : BitString (2 * 2 ^ n) → ℝ` under `discreteRTProb n`
 equals the expectation over walk trajectories of `multilinearExt h (truncVec (finalPos n S))`. -/
-theorem sum_discreteRTProb_mul (n : ℕ) (h : BitString (2 * 2 ^ n) → ℝ) :
+private theorem sum_discreteRTProb_mul (n : ℕ) (h : BitString (2 * 2 ^ n) → ℝ) :
     ∑ x : BitString (2 * 2 ^ n), discreteRTProb n x * h x =
       𝔼 S : Fin (rtSteps n) → (BitString n → Bool),
         multilinearExt h (truncVec (finalPos n S)) := by
-  simp only [discreteRTProb, expect_mul]; rw [← expect_sum_comm]
-  exact expect_congr rfl fun S _ => sum_prod_bitProb_mul h (truncVec (finalPos n S))
+  simp only [discreteRTProb, expect_mul]
+  rw [← expect_sum_comm]
+  exact expect_congr rfl fun S _ => sum_meanWeight_mul_eq_sum_fourierCoeff _ h
 
 /-! #### Elementary analytic bounds for `rtEps` and Hoeffding's lemma -/
 
-theorem rtEps_pos {n : ℕ} (hn : 1 ≤ n) : 0 < rtEps n := by
+private theorem rtEps_pos {n : ℕ} (hn : 1 ≤ n) : 0 < rtEps n := by
   have hlog : 0 < Real.log ((2 : ℝ) ^ n) := by
     rw [Real.log_pow]; exact mul_pos (by exact_mod_cast hn) (Real.log_pos (by norm_num))
   rw [rtEps]; positivity
 
-theorem rtEps_lt_one_div_56 {n : ℕ} (hn : 1 ≤ n) : rtEps n < 1 / 56 := by
+private theorem rtEps_lt_one_div_56 {n : ℕ} (hn : 1 ≤ n) : rtEps n < 1 / 56 := by
   have hlog : (1 / 2 : ℝ) < Real.log ((2 : ℝ) ^ n) := by
     rw [Real.log_pow]
     nlinarith [Real.log_two_gt_d9, show (1 : ℝ) ≤ (n : ℝ) by exact_mod_cast hn]
   rw [rtEps, inv_lt_comm₀ (by linarith) (by norm_num)]; linarith
 
-theorem exp_neg_inv_eight_rtEps {n : ℕ} (hn : 1 ≤ n) :
+private theorem exp_neg_inv_eight_rtEps {n : ℕ} (hn : 1 ≤ n) :
     Real.exp (-(1 / (8 * rtEps n))) = (((2 : ℝ) ^ n) ^ 14)⁻¹ := by
   have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
   have hlog : Real.log ((2 : ℝ) ^ n) ≠ 0 := by
@@ -367,7 +231,7 @@ private theorem expect_exp_sum_pi {ι α : Type*} [Fintype ι] [DecidableEq ι] 
 
 /-- Single-step MGF bound: for every coordinate `idx : Fin (2 * 2 ^ n)` and every `lam : ℝ`,
 `𝔼 s, exp (lam * stepW n s idx) ≤ exp (lam ^ 2 * rtEps n / (2 * rtSteps n))`. -/
-theorem expect_exp_stepW_le {n : ℕ} (hn : 1 ≤ n) (idx : Fin (2 * 2 ^ n)) (lam : ℝ) :
+private theorem expect_exp_stepW_le {n : ℕ} (hn : 1 ≤ n) (idx : Fin (2 * 2 ^ n)) (lam : ℝ) :
     𝔼 s : BitString n → Bool, Real.exp (lam * stepW n s idx) ≤
       Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) := by
   have heps : 0 < rtEps n := rtEps_pos hn
@@ -456,7 +320,7 @@ private theorem expect_exp_walkPos_le {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtS
 /-- **Pure-finite Hoeffding tail bound**: for every `n ≥ 1`, every prefix length `j ≤ rtSteps n`,
 and every coordinate `idx : Fin (2 * 2 ^ n)`,
 `𝔼 S, (if |walkPos n j S idx| > 1/2 then 1 else 0) ≤ 2 * Real.exp (- 1 / (8 * rtEps n))`. -/
-theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
+private theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
     (idx : Fin (2 * 2 ^ n)) :
     (𝔼 S : Fin (rtSteps n) → (BitString n → Bool),
         if (1 / 2 : ℝ) < |walkPos n j S idx| then (1 : ℝ) else 0) ≤
@@ -506,11 +370,11 @@ theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
         rw [neg_sq]
         linarith [hexp_simp]
 
-/-! ### Section 3: Single-step moments and unconditional `AC⁰` indistinguishability -/
+/-! ### Section 2: Single-step moments and unconditional `AC⁰` indistinguishability -/
 
 /-- Pointwise deterministic bound on every single-step increment:
 `|stepW n s idx| ≤ √(rtEps n * (2 ^ n) / rtSteps n)`. -/
-theorem abs_stepW_le {n : ℕ} (hn : 1 ≤ n) (s : BitString n → Bool) (idx : Fin (2 * 2 ^ n)) :
+private theorem abs_stepW_le {n : ℕ} (hn : 1 ≤ n) (s : BitString n → Bool) (idx : Fin (2 * 2 ^ n)) :
     |stepW n s idx| ≤ Real.sqrt (rtEps n * (2 : ℝ) ^ n / (rtSteps n : ℝ)) := by
   have heps : 0 < rtEps n := rtEps_pos hn
   have ht : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
@@ -538,7 +402,7 @@ theorem abs_stepW_le {n : ℕ} (hn : 1 ≤ n) (s : BitString n → Bool) (idx : 
           rw [← Real.sqrt_mul (by positivity)]; congr 1; field_simp
 
 /-- Every single-step coordinate has mean zero: `𝔼 s, stepW n s idx = 0`. -/
-theorem expect_stepW (n : ℕ) (idx : Fin (2 * 2 ^ n)) :
+private theorem expect_stepW (n : ℕ) (idx : Fin (2 * 2 ^ n)) :
     𝔼 s : BitString n → Bool, stepW n s idx = 0 := by
   have hmean : ∀ a : BitString n, 𝔼 s : BitString n → Bool, signVal (s a) = 0 := fun a => by
     have h : (fun s : BitString n → Bool => signVal (s a)) = fun s => chi ℝ {a} s :=
@@ -635,7 +499,8 @@ private theorem expect_stepV_mul_stepV_of_ne {n : ℕ} {b₁ b₂ : BitString n}
 
 /-- Off-diagonal covariance bound: for distinct `i₁ ≠ i₂ : Fin (2 * 2 ^ n)`,
 `|𝔼 s, stepW n s i₁ * stepW n s i₂| ≤ rtEps n / (rtSteps n * √(2 ^ n))`. -/
-theorem abs_expect_stepW_mul_le {n : ℕ} (hn : 1 ≤ n) {i₁ i₂ : Fin (2 * 2 ^ n)} (hne : i₁ ≠ i₂) :
+private theorem abs_expect_stepW_mul_le {n : ℕ} (hn : 1 ≤ n)
+    {i₁ i₂ : Fin (2 * 2 ^ n)} (hne : i₁ ≠ i₂) :
     |𝔼 s : BitString n → Bool, stepW n s i₁ * stepW n s i₂| ≤
       rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n)) := by
   have heps : 0 < rtEps n := rtEps_pos hn
@@ -997,8 +862,8 @@ private theorem stoppedWalk_step_ac0_le {n d S s : ℕ} (hn : 1 ≤ n)
     have := rtEps_pos hn
     positivity
 
-/-- Explicit `AC⁰` indistinguishability upper bound for `discreteRT n` vs uniform on `2 * 2 ^ n`
-bits at depth `d`, size `S`, and switching parameter `s`. -/
+/-- Explicit `AC⁰` indistinguishability upper bound for `discreteRTProb n` vs uniform on
+`2 * 2 ^ n` bits at depth `d`, size `S`, and switching parameter `s`. -/
 @[expose] noncomputable def rtAC0Bound (n d S s : ℕ) : ℝ :=
   (4 * rtEps n / Real.sqrt ((2 : ℝ) ^ n)) *
       Unbounded.ac0L1TwoBound (2 * 2 ^ n) (d + 1) (S + 2) s +
@@ -1010,8 +875,8 @@ bits at depth `d`, size `S`, and switching parameter `s`. -/
 [#12064](https://github.com/cslib-community/cslib-frontier/issues/12064)): for every `n ≥ 1`, every
 unbounded fan-in circuit `C : Circuit Unbounded.signature (2 * 2 ^ n) 1` of depth `≤ d` and size
 `≤ S`, and every switching parameter `s ≥ 2` with `2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)`, the
-acceptance probability difference between `discreteRT n` and the uniform distribution is at most
-`rtAC0Bound n d S s / 2`. -/
+acceptance probability difference between `discreteRTProb n` and the uniform distribution is at
+most `rtAC0Bound n d S s / 2`. -/
 theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
     (C : Circuit Unbounded.signature (2 * 2 ^ n) 1)
     (hd : C.depth ≤ d) (hS : C.size ≤ S) (hs : 2 ≤ s)
