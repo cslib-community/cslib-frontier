@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.PCP.AffineProximityCheck
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Computability.PCP.AffineLabelReads
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
 
@@ -26,6 +27,11 @@ private local instance : Fact (Nat.Prime 127) := ⟨by norm_num⟩
 private abbrev F := ZMod 127
 
 private def domain : Finset F := {0, 1}
+
+-- The fixed-width address contract is available to an ordinary import.
+example (slot : AffineLabelSlot) (point : List Bool) :
+    (slot.address [true, true] point).length = 2 :=
+  slot.length_address [true, true] point
 
 -- Both subchecks and the consistency check accept the honest zero words.
 example (x : F) :
