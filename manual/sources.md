@@ -1323,6 +1323,15 @@ Mark Bun and Thomas Steinke.
 *Theory of Cryptography (TCC 2016-B, Part I)*, Lecture Notes in Computer Science 9985, 635–658, Springer, 2016. https://doi.org/10.1007/978-3-662-53641-4_24 ; preprint arXiv:1605.02065v1, https://arxiv.org/abs/1605.02065v1 . Checked against the arXiv:1605.02065v1 LaTeX source (`main.tex`, SHA-256 `5bf5affdf21fa0b5fe2bdd6c1056220c58ceed1cf8ea18b3234eb271c9728dcc`) on 2026-11-22: §1.2.1 Proposition 1.4 (`prop:PDPtoCDP-intro`), §2 Definition of Rényi divergence `D_α(P ‖ Q)` and Lemma `lem:Renyi`, and §3.1 Proposition 3.3 (`prop:EpsSquared`: if `D_∞(P ‖ Q) ≤ ε` and `D_∞(Q ‖ P) ≤ ε`, then `D_α(P ‖ Q) ≤ α ε² / 2` for all `α > 1`).
 LNCS volume, page numbers, and DOI were taken from the bibliographic record.
 
+<a id="bureshoppenheim2006"></a>
+## bureshoppenheim2006
+
+Joshua Buresh-Oppenheim.
+"On the TFNP Complexity of Factoring."
+Unpublished manuscript, 2006 (bibliography key `BureshOppenheim2006`).
+Bibliographic data from `references.bib`; the manuscript text was not inspected on disk in this pass.
+Cited in [FactoringPPA.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/FactoringPPA.lean) alongside [jerabek2016](#jerabek2016) for placing finding a square root of `-1` modulo `N ≡ 1 [MOD 4]` or a proper factor of `N` in `PPA`.
+
 <a id="burnslynch1993"></a>
 ## burnslynch1993
 
@@ -1971,6 +1980,14 @@ Avinandan Das, Pierre Fraigniaud, Ami Paz and Adi Rosén.
 Sanjoy Dasgupta, Anupam Gupta.
 “An Elementary Proof of a Theorem of Johnson and Lindenstrauss.”
 *Random Structures & Algorithms* 22(1), 60–65, 2003. https://doi.org/10.1002/rsa.10073 . Author-hosted copy: https://cseweb.ucsd.edu/~dasgupta/papers/jl.pdf . Checked against that copy on 2026-11-07 UTC: Theorem 2.1 on p. 61 (`0 < ε < 1` and `k ≥ 4 (ε²/2 - ε³/3)⁻¹ ln n`), and Lemma 2.2 on p. 62 (tails for the projection of a random unit vector onto `k` coordinates, proved with `𝔼 exp (sX²) = (1 - 2s)^(-1/2)` for a standard Gaussian `X`).
+
+<a id="dellvanmelkebeek2014"></a>
+## dellvanmelkebeek2014
+
+Holger Dell and Dieter van Melkebeek.
+"Satisfiability Allows No Nontrivial Sparsification Unless the Polynomial-Time Hierarchy Collapses."
+*Journal of the ACM* 61(4), 23:1–23:27, 2014 (bibliography key `DellVanMelkebeek2014`). https://doi.org/10.1145/2629620 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
+Cited in [OracleProtocol.lean](../CslibFrontier/Computability/Complexity/Parameterized/OracleProtocol.lean), [VertexCoverPacking.lean](../CslibFrontier/Computability/Complexity/Parameterized/VertexCoverPacking.lean), and [TupleCover.lean](../CslibFrontier/Foundations/Combinatorics/TupleCover.lean) for bounded-communication oracle protocols, packing lower bounds, and quadratic vertex-cover sparsification lower bounds.
 
 <a id="demaineharmoniaconokanepatrascu2009"></a>
 ## demaineharmoniaconokanepatrascu2009
@@ -3786,6 +3803,22 @@ The routing worker additionally read §3.3, pp. 26–29, on 2026-11-16: light/da
 Routing formalizes the generic conditional step, including its finite-grid/addressed-patch consumers.
 Signals constructs the finite decorated scaffold, decodes arbitrary scaffold planes, and characterizes roles by clear signal edges.
 Canonical certificates retain 312 selected decorated nodes from that same lean-wang revision's [ShadedSubstitutionStateWitnesses](https://github.com/edemaine/lean-wang/blob/64268a3/LeanWang/Robinson/Closed104/ShadedSubstitutionStateWitnesses.lean).
+
+<a id="jerabek2016"></a>
+## jerabek2016
+
+Emil Jeřábek.
+"Integer Factoring and Modular Square Roots."
+*Journal of Computer and System Sciences* 82(2), 380–394, 2016 (bibliography key `Jerabek2016`). https://doi.org/10.1016/j.jcss.2015.08.001 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
+Cited in [FactoringPPA.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/FactoringPPA.lean) for the deterministic `a = -1`, `N ≡ 1 [MOD 4]` square-root/factoring placement in `PPA`.
+
+<a id="jiangravikumar1993"></a>
+## jiangravikumar1993
+
+Tao Jiang and B. Ravikumar.
+"Minimal NFA Problems are Hard."
+*SIAM Journal on Computing* 22(6), 1117–1141, 1993 (bibliography key `JiangRavikumar1993`). https://doi.org/10.1137/0222067 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
+Cited in [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/MinCC/Reduction.lean) alongside [hiraharailangoloff2025](#hiraharailangoloff2025) for the vertex-cover-to-rectangle-cover reduction gadget.
 Nodes are reindexed in source-list order; semantic seam certificates replace repeated decoding of the source tables.
 Canonical patches assign nearest-border obstruction signals to matching decorated substitutions and establish that the resulting finite scaffold tiles the plane.
 Carrier/BorderCertificates retains the 376-state invariant from [ShadedCarrierBorderHierarchyData](https://github.com/edemaine/lean-wang/blob/64268a3/LeanWang/Robinson/Closed104/ShadedCarrierBorderHierarchyData.lean).
@@ -4518,6 +4551,14 @@ Cited as a target for the **crash-stop intermediate step** in `CslibFrontier/Com
 Leslie Lamport, Robert Shostak and Marshall Pease.
 "The Byzantine Generals Problem."
 *ACM Transactions on Programming Languages and Systems* 4(3), 382–401, July 1982. https://doi.org/10.1145/357172.357176 ; author-hosted copy of the typeset article: https://lamport.azurewebsites.net/pubs/byz.pdf . Checked against that copy on 2026-11-08 UTC by worker w169-omt: §1, pp. 383–384 (conditions 1′ and 2 on the values `v(i)`, the interactive consistency conditions IC1 and IC2, and the reduction in which each general sends its value by a solution to the commander problem); §3, pp. 387–388 (the oral-message assumptions A1–A3, the default order RETREAT, the definition of `OM(m)` and of `majority`, and the remark that values are prefixed by the sequence of relaying lieutenants); p. 390 (Lemma 1: `OM(m)` satisfies IC2 with more than `2k + m` generals and at most `k` traitors; Theorem 1: `OM(m)` satisfies IC1 and IC2 with more than `3m` generals and at most `m` traitors); §7, pp. 400–401 (message paths of length up to `m + 1`, and up to `(n − 1)(n − 2)⋯(n − m − 1)` messages).
+
+<a id="langemckenzietapp2000"></a>
+## langemckenzietapp2000
+
+Klaus-Jörn Lange, Pierre McKenzie and Alain Tapp.
+"Reversible Space Equals Deterministic Space."
+*Journal of Computer and System Sciences* 60(2), 354–367, 2000 (bibliography key `LangeMcKenzieTapp2000`). https://doi.org/10.1006/jcss.1999.1672 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
+Cited in [LangeMcKenzieTapp.lean](../CslibFrontier/Computability/Complexity/Classes/Space/LangeMcKenzieTapp.lean) for `RevSPACE(s) = DSPACE(s)`, `RevL = L`, and `RevPSPACE = PSPACE`.
 
 <a id="lavi07"></a>
 ## lavi07
