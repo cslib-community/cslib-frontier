@@ -13,13 +13,23 @@ import unittest
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts/cache/setup-gcs.sh"
 FAKE_GCLOUD = r"""#!/usr/bin/env bash
-# Nothing exists yet, so every step creates its resources.
+# Nothing exists yet, so every step creates its resources, unless FAKE_BUCKET says that the
+# bucket exists (`exists`) or that asking about it is refused (`denied`). FAKE_POLICY is the
+# bucket's IAM policy, and FAKE_POLICY_FAILS makes reading it fail.
 printf 'gcloud %s\n' "$*" >> "$FAKE_LOG"
 for arg in "$@"; do
   case "$arg" in --policy-from-file=*|--lifecycle-file=*) cat "${arg#*=}" >> "$FAKE_LOG" ;; esac
 done
 case "$*" in
-  *"get-iam-policy"*) printf '%s' "${FAKE_POLICY:-}" ;;
+  *"get-iam-policy"*)
+    [ -z "${FAKE_POLICY_FAILS:-}" ] || { echo "ERROR: 403 storage.buckets.getIamPolicy" >&2; exit 1; }
+    printf '%s' "${FAKE_POLICY:-}" ;;
+  *"storage buckets describe"*)
+    case "${FAKE_BUCKET:-}" in
+      exists) echo bucket; exit 0 ;;
+      denied) echo "ERROR: 403 does not have storage.buckets.get access" >&2; exit 1 ;;
+      *) echo "ERROR: (gcloud.storage.buckets.describe) gs://bucket not found: 404." >&2; exit 1 ;;
+    esac ;;
   *"projects describe"*"--format"*) echo 123456789 ;;
   *describe*) exit 1 ;;
   *"channels list"*) ;;
@@ -161,15 +171,42 @@ class SetupTests(unittest.TestCase):
         policy = ('{"bindings":[{"members":["serviceAccount:lake-cache-writer@proj.iam.'
                   'gserviceaccount.com"],"role":"roles/storage.objectCreator"}]}')
         log, error = self.run_refused(PROFILE="bump", BUMP_BUCKET="renamed-main",
-                                      FAKE_POLICY=policy)
-        self.assertEqual(log.splitlines(),
-                         ["gcloud storage buckets get-iam-policy gs://renamed-main --format=json"])
+                                      FAKE_BUCKET="exists", FAKE_POLICY=policy)
+        self.assertEqual(log.splitlines(), self.READS("renamed-main"))
         self.assertIn("the main writer has access to gs://renamed-main", error)
         # The bump writer's own bindings, on a rerun, are no reason to refuse.
         log, _ = self.run_setup(
-            "variables", PROFILE="bump",
+            PROFILE="bump", FAKE_BUCKET="exists",
             FAKE_POLICY=policy.replace("lake-cache-writer", "bump-cache-writer"))
-        self.assertIn("get-iam-policy gs://complexitylib-bump-cache", log)
+        self.assertEqual(log.splitlines()[:2], self.READS("complexitylib-bump-cache"))
+        self.assertIn("storage buckets update gs://complexitylib-bump-cache ", log)
+        self.assertNotIn("storage buckets create", log)
+
+    @staticmethod
+    def READS(bucket: str) -> list[str]:
+        return [f"gcloud storage buckets describe gs://{bucket} --format=value(name)",
+                f"gcloud storage buckets get-iam-policy gs://{bucket} --format=json"]
+
+    def test_existing_target_whose_policy_cannot_be_read_is_not_changed(self) -> None:
+        # Reading a policy and updating a bucket are separate rights, so a failed read is not
+        # "no main-writer binding": the lifecycle update of the `bucket` step must not run.
+        log, error = self.run_refused(PROFILE="bump", BUMP_BUCKET="renamed-main",
+                                      FAKE_BUCKET="exists", FAKE_POLICY_FAILS="1")
+        self.assertEqual(log.splitlines(), self.READS("renamed-main"))
+        self.assertIn("IAM policy could not be read", error)
+        self.assertIn("nothing was changed", error)
+
+    def test_target_whose_existence_cannot_be_established_is_not_changed(self) -> None:
+        log, error = self.run_refused(PROFILE="bump", FAKE_BUCKET="denied")
+        self.assertEqual(log.splitlines(), self.READS("complexitylib-bump-cache")[:1])
+        self.assertIn("could not establish whether gs://complexitylib-bump-cache exists", error)
+
+    def test_new_bucket_is_still_created(self) -> None:
+        log, _ = self.run_setup("bucket", PROFILE="bump")
+        self.assertEqual(log.splitlines()[0], self.READS("complexitylib-bump-cache")[0])
+        self.assertNotIn("get-iam-policy", log)
+        self.assertIn("storage buckets create gs://complexitylib-bump-cache ", log)
+        self.assertIn('"age":30', log)
 
     def test_unknown_profile_runs_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

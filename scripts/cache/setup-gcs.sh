@@ -83,12 +83,30 @@ case "$PROFILE" in
 esac
 WRITER="$WRITER_ID@$PROJECT.iam.gserviceaccount.com"
 if [ "$PROFILE" = bump ]; then
-  # A main bucket set up under another name is recognised by its writer: read the target's
-  # policy, before any change, and refuse a bucket that the main writer can write.
-  if gcloud storage buckets get-iam-policy "gs://$BUCKET" --format=json 2>/dev/null |
-      grep -q "lake-cache-writer@"; then
-    echo "PROFILE=bump needs a bucket of its own: the main writer has access to gs://$BUCKET" >&2
-    exit 2
+  # A main bucket set up under another name is recognised by its writer. Before any change,
+  # establish that the target is either new or an existing bucket whose policy was read in full
+  # and gives the main writer nothing; anything that cannot be established stops the script,
+  # because the `bucket` step would change an existing bucket's lifecycle, and the right to do
+  # that is separate from the right to read its policy.
+  if target="$(gcloud storage buckets describe "gs://$BUCKET" --format='value(name)' 2>&1)"; then
+    if ! policy="$(gcloud storage buckets get-iam-policy "gs://$BUCKET" --format=json 2>/dev/null)"; then
+      echo "PROFILE=bump: gs://$BUCKET exists but its IAM policy could not be read, so it" \
+        "cannot be told apart from the main bucket; nothing was changed" >&2
+      exit 2
+    fi
+    case "$policy" in
+      *"lake-cache-writer@"*)
+        echo "PROFILE=bump needs a bucket of its own: the main writer has access to gs://$BUCKET" >&2
+        exit 2 ;;
+    esac
+  else
+    case "$target" in
+      *"not found"*|*"Not Found"*|*404*) ;;   # a new bucket: the `bucket` step creates it
+      *)
+        echo "PROFILE=bump: could not establish whether gs://$BUCKET exists, so it cannot be" \
+          "told apart from the main bucket; nothing was changed" >&2
+        exit 2 ;;
+    esac
   fi
 fi
 KILLER="$KILLER_ID@$PROJECT.iam.gserviceaccount.com"
