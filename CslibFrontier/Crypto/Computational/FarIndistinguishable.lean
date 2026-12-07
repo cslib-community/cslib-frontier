@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
-public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Languages.Probabilistic.BitString
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.PPT
 
@@ -40,16 +40,24 @@ headlines prove distance at least `1 / 2` at every `n`. The draft's "statistical
 (Exercise 8.9: distance greater than `1 / p(n)` for a positive polynomial `p` and all large `n`)
 follows with `p = 3`.
 
+## Main definitions
+
+* `Cslib.Crypto.generatorImageDist`: unbounded distinguisher deciding membership in the `n`-bit
+  image of a word function.
+
 ## Main results
 
 * `Cslib.Crypto.one_sub_div_le_of_closeTo_generatorEnsemble`: the support-size lower bound.
-* `Cslib.Crypto.PseudorandomGenerator.exists_far_indistinguishable`: [Goldreich2007DraftR4],
-  Exercise 8.7.
-* `Cslib.Crypto.closeTo_generatorEnsemble_hardCoreIdeal_iff`: distance exactly `1 / 2` for
-  one-to-one `f`.
-* `Cslib.Crypto.OneWay.exists_far_indistinguishable_of_injective`: [Goldreich2007DraftR4],
+* `Cslib.Crypto.advantage_prg_generatorImageDist_ge`,
+  `Cslib.Crypto.PseudorandomGenerator.far_and_not_isPPT`,
+  `Cslib.Crypto.PseudorandomGenerator.exists_far_indistinguishable`: [Goldreich2007DraftR4],
+  Exercise 8.7, together with the explicit non-PPT image-membership separation.
+* `Cslib.Crypto.closeTo_generatorEnsemble_hardCoreIdeal_iff`,
+  `Cslib.Crypto.advantage_hardCore_generatorImageDist_eq`,
+  `Cslib.Crypto.OneWay.far_and_not_isPPT_of_injective`,
+  `Cslib.Crypto.OneWay.exists_far_indistinguishable_of_injective`: [Goldreich2007DraftR4],
   Exercise 8.8, through the Goldreich–Levin hard core (`GoldreichLevin.padded_hardCore`) of the
-  padded function `(x, r) ↦ (f(x), r)`.
+  padded function `(x, r) ↦ (f(x), r)`, together with the explicit `1 / 2` non-PPT separation.
 
 ## References
 
@@ -63,9 +71,26 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM Cslib.Probability
-open scoped ENNReal
+open scoped ENNReal NNReal
 
 /-! ### Support size bounds the distance from uniform -/
+
+private def generatorImage (generator : List Bool → List Bool) (n : ℕ) : Finset (List Bool) :=
+  Finset.univ.image fun r : Fin n → Bool => generator (List.ofFn r)
+
+private theorem toOuterMeasure_uniformList_generatorImage_le (generator : List Bool → List Bool)
+    (n m : ℕ) :
+    (BitString.uniformList m).toOuterMeasure (generatorImage generator n : Set (List Bool)) ≤
+      2 ^ n / 2 ^ m := by
+  have hcard : ((generatorImage generator n).card : ℝ≥0∞) ≤ 2 ^ n := by
+    simpa only [generatorImage, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
+      (Nat.cast_le (α := ℝ≥0∞)).2
+        (Finset.card_image_le (s := (Finset.univ : Finset (Fin n → Bool)))
+          (f := fun r => generator (List.ofFn r)))
+  refine (BitString.toOuterMeasure_uniformList_finset_le m (generatorImage generator n)).trans ?_
+  rw [← mul_div_assoc, mul_one]
+  exact ENNReal.div_le_div_right hcard _
 
 /-- **A word function of `n`-bit seeds is far from uniform on `m` bits**: its output on a uniform
 seed takes at most `2 ^ n` values, so its statistical distance from a uniform `m`-bit word is at
@@ -75,27 +100,102 @@ theorem one_sub_div_le_of_closeTo_generatorEnsemble (generator : List Bool → L
     (h : CloseTo (generatorEnsemble generator n) (BitString.uniformList m) ε) :
     1 - 2 ^ n / 2 ^ m ≤ ε := by
   classical
-  let image : Finset (List Bool) := Finset.univ.image fun r : Fin n → Bool =>
-    generator (List.ofFn r)
-  have hreal : (generatorEnsemble generator n).toOuterMeasure image = 1 := by
+  have hreal : (generatorEnsemble generator n).toOuterMeasure
+      (generatorImage generator n : Set (List Bool)) = 1 := by
     rw [PMF.toOuterMeasure_apply_eq_one_iff]
     intro word hword
     rw [generatorEnsemble, BitString.uniformList, PMF.map_comp, PMF.mem_support_map_iff] at hword
     obtain ⟨r, -, rfl⟩ := hword
     exact Finset.mem_coe.2 (Finset.mem_image_of_mem _ (Finset.mem_univ r))
-  have hcard : (image.card : ℝ≥0∞) ≤ 2 ^ n := by
-    simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat] using
-      (Nat.cast_le (α := ℝ≥0∞)).2
-        (Finset.card_image_le (s := (Finset.univ : Finset (Fin n → Bool)))
-          (f := fun r => generator (List.ofFn r)))
-  have hideal : (BitString.uniformList m).toOuterMeasure image ≤ 2 ^ n / 2 ^ m := by
-    refine (BitString.toOuterMeasure_uniformList_finset_le m image).trans ?_
-    rw [← mul_div_assoc, mul_one]
-    exact ENNReal.div_le_div_right hcard _
-  calc 1 - 2 ^ n / 2 ^ m ≤ 1 - (BitString.uniformList m).toOuterMeasure image :=
-        tsub_le_tsub_left hideal 1
-    _ ≤ ε := tsub_le_iff_left.2 (hreal ▸ h image)
+  calc 1 - 2 ^ n / 2 ^ m ≤
+        1 - (BitString.uniformList m).toOuterMeasure
+          (generatorImage generator n : Set (List Bool)) :=
+        tsub_le_tsub_left (toOuterMeasure_uniformList_generatorImage_le generator n m) 1
+    _ ≤ ε := tsub_le_iff_left.2 (hreal ▸ h (generatorImage generator n))
+
+/-- Explicit unbounded distinguisher deciding membership in the `n`-bit image of `generator`. -/
+def generatorImageDist (generator : List Bool → List Bool) : Distinguisher :=
+  fun n word => pure (decide (word ∈ generatorImage generator n))
+
+private theorem bind_pure_decide_mem_finset (μ : PMF (List Bool)) (s : Finset (List Bool)) :
+    (μ.bind fun w => PMF.pure (decide (w ∈ s))) true = μ.toOuterMeasure (s : Set (List Bool)) := by
+  rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
+  refine tsum_congr fun w => ?_
+  by_cases hw : w ∈ s
+  · simp [hw]
+  · simp [hw]
+
+private theorem eval_prgRealGame_generatorImageDist (generator : List Bool → List Bool) (n : ℕ) :
+    ProbComp.eval (prgRealGame generator (generatorImageDist generator) n) = PMF.pure true := by
+  simp only [prgRealGame, generatorImageDist, ProbComp.eval_bind, BitString.eval_sampleList,
+    ProbComp.eval_pure]
+  refine (PMF.bind_congr_on_support _ _ _ fun v hv => ?_).trans (PMF.bind_const _ _)
+  obtain ⟨r, -, rfl⟩ := (PMF.mem_support_map_iff List.ofFn
+    (PMF.uniformOfFintype (Fin n → Bool)) v).mp hv
+  simp [generatorImage, Finset.mem_image_of_mem _ (Finset.mem_univ r)]
+
+/-- **Generator-image advantage lower bound:** `generatorImageDist generator` achieves
+distinguishing advantage at least `1 - 2 ^ n / 2 ^ length n` between `prgRealGame generator` and
+`prgIdealGame length`. -/
+theorem advantage_prg_generatorImageDist_ge (generator : List Bool → List Bool)
+    (length : ℕ → ℕ) (n : ℕ) :
+    1 - ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) ≤
+      Game.advantage (ProbComp.eval (prgRealGame generator (generatorImageDist generator) n))
+        (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n)) := by
+  have hideal : Game.succProbability
+      (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n)) ≤
+        ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) := by
+    have htrue : ProbComp.eval (prgIdealGame length (generatorImageDist generator) n) true ≤
+        (((2 : ℝ≥0) ^ n / (2 : ℝ≥0) ^ length n : ℝ≥0) : ℝ≥0∞) := by
+      rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+      simp only [generatorImageDist, ProbComp.eval_pure]
+      rw [bind_pure_decide_mem_finset _ (generatorImage generator n)]
+      refine (toOuterMeasure_uniformList_generatorImage_le generator n (length n)).trans_eq ?_
+      rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_pow,
+        ENNReal.coe_ofNat]
+    rw [Game.succProbability]
+    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top htrue).trans_eq (ENNReal.toNNReal_coe _)
+  have hpure : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  rw [eval_prgRealGame_generatorImageDist, Game.advantage, hpure, NNReal.nndist_eq,
+    tsub_eq_zero_of_le (Game.succProbability_le_one _), max_eq_left zero_le]
+  exact tsub_le_tsub_left hideal 1
+
+/-- Any stretching pseudorandom generator separates uniform PPT distinguishers from the unbounded
+image distinguisher `generatorImageDist generator`: it is asymptotically indistinguishable against
+`IsPPT encBool`, yet `generatorImageDist generator` achieves advantage at least
+`1 - 2 ^ n / 2 ^ length n ≥ 1 / 2` everywhere, so `generatorImageDist generator` is not PPT. -/
+theorem PseudorandomGenerator.far_and_not_isPPT
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hPRG : PseudorandomGenerator generator length) :
+    Game.Indistinguishable
+        (fun D n => ProbComp.eval (prgRealGame generator D n))
+        (fun D n => ProbComp.eval (prgIdealGame length D n)) (IsPPT encBool) ∧
+      (∀ n, (1 / 2 : ℝ≥0) ≤ 1 - ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) ∧
+        1 - ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) ≤
+          Game.advantage (ProbComp.eval (prgRealGame generator (generatorImageDist generator) n))
+            (ProbComp.eval (prgIdealGame length (generatorImageDist generator) n))) ∧
+      ¬ IsPPT encBool (generatorImageDist generator) := by
+  have hind : Game.Indistinguishable
+      (fun D n => ProbComp.eval (prgRealGame generator D n))
+      (fun D n => ProbComp.eval (prgIdealGame length D n)) (IsPPT encBool) := fun D hD => by
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using hPRG.indistinguishable D hD
+  have hhalf (n : ℕ) : (1 / 2 : ℝ≥0) ≤ 1 - ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) := by
+    have hpow : (2 : ℝ≥0) ^ (n + 1) ≤ (2 : ℝ≥0) ^ length n :=
+      pow_le_pow_right₀ (by norm_num) (hPRG.stretch n)
+    have hle : ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) ≤ 1 / 2 := by
+      rw [div_le_iff₀ (pow_pos (by norm_num) _), one_div, mul_comm,
+        le_mul_inv_iff₀ (by norm_num : (0 : ℝ≥0) < 2)]
+      simpa [pow_succ] using hpow
+    calc
+      (1 / 2 : ℝ≥0) = 1 - 1 / 2 := eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))
+      _ ≤ 1 - ((2 : ℝ≥0) ^ n) / ((2 : ℝ≥0) ^ length n) := tsub_le_tsub_left hle 1
+  have hnot : ¬ IsPPT encBool (generatorImageDist generator) := by
+    intro hppt
+    have hneg := hind (generatorImageDist generator) hppt
+    exact not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+      (negligible_of_le hneg fun n =>
+        (hhalf n).trans (advantage_prg_generatorImageDist_ge generator length n))
+  exact ⟨hind, fun n => ⟨hhalf n, advantage_prg_generatorImageDist_ge generator length n⟩, hnot⟩
 
 /-- The constructible form of a generator ensemble: sample a seed, then evaluate. -/
 private theorem eval_map_sampleList (generator : List Bool → List Bool) (n : ℕ) :
@@ -248,5 +348,98 @@ theorem OneWay.exists_far_indistinguishable_of_injective {f : List Bool → List
     fun n ε => by
       simp only [eval_map_sampleList, hideal]
       exact closeTo_generatorEnsemble_hardCoreIdeal_iff _ (injOn_paddedFunction hinj n)⟩
+
+/-- **Exact `1 / 2` hard-core statistical separation.** Whenever `f` is injective on `n`-bit
+words, `generatorImageDist (fun seed => f seed ++ [predicate seed])` separates
+`f(x) ‖ predicate(x)` from `hardCoreIdeal f n` with exact distinguishing advantage `1 / 2`. -/
+theorem advantage_hardCore_generatorImageDist_eq {f : List Bool → List Bool}
+    (predicate : List Bool → Bool) {n : ℕ} (hf : Set.InjOn f {seed | seed.length = n}) :
+    Game.advantage
+        (ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed])
+          (generatorImageDist (fun seed => f seed ++ [predicate seed])) n))
+        (distinguishingGame (hardCoreIdeal f n)
+          (generatorImageDist (fun seed => f seed ++ [predicate seed]) n)) = 1 / 2 := by
+  have hideal :
+      distinguishingGame (hardCoreIdeal f n)
+          (generatorImageDist (fun seed => f seed ++ [predicate seed]) n) =
+        PMF.uniformOfFintype Bool := by
+    rw [distinguishingGame_eq_bind]
+    dsimp only [hardCoreIdeal]
+    simp_rw [PMF.monad_bind_eq_bind]
+    rw [PMF.bind_bind]
+    refine (PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_).trans (PMF.bind_const _ _)
+    have hlen := BitString.length_of_mem_support_uniformList hseed
+    rw [PMF.bind_map]
+    simp only [Function.comp_def, generatorImageDist, ProbComp.eval_pure]
+    have hiff (bit : Bool) :
+        (f seed ++ [bit] ∈ generatorImage (fun s => f s ++ [predicate s]) n) ↔
+          bit = predicate seed := by
+      simp only [generatorImage, Finset.mem_image, Finset.mem_univ, true_and]
+      constructor
+      · rintro ⟨r, heq⟩
+        obtain ⟨himg, hbit⟩ := List.append_inj' heq (by simp)
+        have hseq := hf List.length_ofFn hlen himg
+        rw [hseq] at hbit
+        simpa using hbit.symm
+      · rintro rfl
+        exact ⟨BitString.ofList n seed, by simp [BitString.ofFn_ofList hlen]⟩
+    have hfun : (fun bit : Bool =>
+        PMF.pure (decide (f seed ++ [bit] ∈ generatorImage (fun s => f s ++ [predicate s]) n))) =
+        (fun bit : Bool => PMF.pure (decide (bit = predicate seed))) :=
+      funext fun bit => congrArg PMF.pure (decide_eq_decide.mpr (hiff bit))
+    rw [hfun]
+    change (PMF.uniformOfFintype Bool).map (fun bit => decide (bit = predicate seed)) =
+      PMF.uniformOfFintype Bool
+    exact PMF.uniformOfFintype_map_equiv
+      ⟨fun bit => decide (bit = predicate seed), fun bit => decide (bit = predicate seed),
+        fun b => by cases b <;> cases predicate seed <;> rfl,
+        fun b => by cases b <;> cases predicate seed <;> rfl⟩
+  have hpure : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  have hunif : Game.succProbability (PMF.uniformOfFintype Bool) = 1 / 2 := by
+    rw [Game.succProbability, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
+  rw [eval_prgRealGame_generatorImageDist, hideal, Game.advantage, hpure, hunif, NNReal.nndist_eq,
+    tsub_eq_zero_of_le (by norm_num : (1 / 2 : ℝ≥0) ≤ 1), max_eq_left zero_le]
+  exact (eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))).symm
+
+/-- **Statistical-vs-computational separation for injective one-way functions.** For any
+injective `OneWay f`, the Goldreich–Levin padded pair `(paddedFunction f, paddedPredicate)` is
+computationally indistinguishable from `hardCoreIdeal`, yet `generatorImageDist` on the padded
+graph attains exact advantage `1 / 2` at every length `n` and is therefore not uniform PPT. -/
+theorem OneWay.far_and_not_isPPT_of_injective
+    {f : List Bool → List Bool} (hf : OneWay f) (hinj : Function.Injective f) :
+    Game.Indistinguishable
+        (fun D n => ProbComp.eval
+          (prgRealGame (fun seed => GoldreichLevin.paddedFunction f seed ++
+            [GoldreichLevin.paddedPredicate seed]) D n))
+        (fun D n => distinguishingGame (hardCoreIdeal (GoldreichLevin.paddedFunction f) n) (D n))
+        (IsPPT encBool) ∧
+      (∀ n, Game.advantage
+          (ProbComp.eval (prgRealGame (fun seed => GoldreichLevin.paddedFunction f seed ++
+            [GoldreichLevin.paddedPredicate seed])
+            (generatorImageDist (fun seed => GoldreichLevin.paddedFunction f seed ++
+              [GoldreichLevin.paddedPredicate seed])) n))
+          (distinguishingGame (hardCoreIdeal (GoldreichLevin.paddedFunction f) n)
+            (generatorImageDist (fun seed => GoldreichLevin.paddedFunction f seed ++
+              [GoldreichLevin.paddedPredicate seed]) n)) = 1 / 2) ∧
+      ¬ IsPPT encBool (generatorImageDist (fun seed => GoldreichLevin.paddedFunction f seed ++
+        [GoldreichLevin.paddedPredicate seed])) := by
+  have hind : Game.Indistinguishable
+      (fun D n => ProbComp.eval
+        (prgRealGame (fun seed => GoldreichLevin.paddedFunction f seed ++
+          [GoldreichLevin.paddedPredicate seed]) D n))
+      (fun D n => distinguishingGame (hardCoreIdeal (GoldreichLevin.paddedFunction f) n) (D n))
+      (IsPPT encBool) := fun D hD => by
+    simpa only [eval_prgRealGame] using (GoldreichLevin.padded_hardCore hf).indistinguishable D hD
+  have hadv (n : ℕ) :=
+    advantage_hardCore_generatorImageDist_eq (f := GoldreichLevin.paddedFunction f)
+      GoldreichLevin.paddedPredicate (injOn_paddedFunction hinj n)
+  have hnot : ¬ IsPPT encBool (generatorImageDist (fun seed =>
+      GoldreichLevin.paddedFunction f seed ++ [GoldreichLevin.paddedPredicate seed])) := by
+    intro hppt
+    have hneg := hind _ hppt
+    exact not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+      (negligible_of_le hneg fun n => (hadv n).ge)
+  exact ⟨hind, hadv, hnot⟩
 
 end Cslib.Crypto

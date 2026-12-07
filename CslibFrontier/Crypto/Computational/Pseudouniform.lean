@@ -8,19 +8,11 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
-public import CslibFrontier.Crypto.Computational.OneWay
-public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
-import Mathlib.Tactic.Linarith
 
 /-!
 # Pseudouniform Functions and Equivalence with Pseudorandom Generators
@@ -40,15 +32,27 @@ generators in the uniform Turing-machine model:
 
 * `Cslib.Crypto.Pseudouniform`: length-preserving polynomial-time function
   whose output ensemble is computationally indistinguishable from uniform.
+* `Cslib.Crypto.padDistinguisher`: Goldreich–Levin padding distinguisher for `hardCoreIdeal`.
 * `Cslib.Crypto.truncPRG`: truncation of a bitstring function to the length
   of its input seed.
+* `Cslib.Crypto.truncPrefixDistinguisher`: prefix-slicing distinguisher lifting `truncPRG` tests.
+* `Cslib.Crypto.allFalseDist`: deterministic PPT distinguisher accepting zero-bit words.
 
 ## Main results
 
+* `Cslib.Crypto.isPPT_padDistinguisher`,
+  `Cslib.Crypto.advantage_hardCoreIdeal_padded_eq`: PPT preservation and exact concrete
+  advantage identity between `hardCoreIdeal (paddedFunction g)` and uniform strings.
 * `Cslib.Crypto.prg_of_pseudouniform_oneWay`: every pseudouniform one-way
   function yields a pseudorandom generator via the Goldreich–Levin construction.
+* `Cslib.Crypto.isPPT_truncPrefixDistinguisher`,
+  `Cslib.Crypto.advantage_prg_truncPRG_eq`: PPT preservation and exact advantage preservation
+  for `truncPRG`.
 * `Cslib.Crypto.truncation_pseudouniform_and_oneWay`: truncating a
   pseudorandom generator to its input length produces a pseudouniform one-way function.
+* `Cslib.Crypto.isPPT_allFalseDist`, `Cslib.Crypto.advantage_prg_allFalseDist_eq`,
+  `Cslib.Crypto.Pseudouniform.not_constFalse`: certified PPT all-zero bias break and concrete
+  separation showing constant-zero maps are not `Pseudouniform`.
 -/
 
 public section
@@ -56,7 +60,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.BitString Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-- A length-preserving polynomial-time computable function `g : List Bool → List Bool` is
 pseudouniform if its output on a uniform `n`-bit seed is computationally indistinguishable from
@@ -79,15 +83,16 @@ structure Pseudouniform (g : List Bool → List Bool) : Prop where
 
 /-- Auxiliary distinguisher for the Goldreich–Levin reduction: given `u` of length `k`, samples `z`
 of length `k + spare` and a fair bit `b`, and runs `adversary` on `u ++ z ++ [b]`. -/
-private noncomputable def padDistinguisher (adversary : Distinguisher) (spare : ℕ) :
+noncomputable def padDistinguisher (adversary : Distinguisher) (spare : ℕ) :
     Distinguisher :=
   fun k u => do
     let z ← BitString.sampleList (k + spare)
     let b ← BitString.sampleList 1
     adversary (2 * k + spare) (u ++ z ++ b)
 
+/-- `padDistinguisher` preserves uniform strict PPT admissibility. -/
 @[program_certificate]
-private theorem isPPT_padDistinguisher {adversary : Distinguisher}
+theorem isPPT_padDistinguisher {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) (spare : ℕ) :
     IsPPT encBool (padDistinguisher adversary spare) := by
   unfold padDistinguisher
@@ -125,6 +130,25 @@ private theorem eval_distinguishing_padDistinguisher (g : List Bool → List Boo
       BitString.uniformList_add]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
 
+/-- Exact concrete advantage identity between the Goldreich–Levin `hardCoreIdeal` hybrid and
+`BitString.uniformList (n + 1)` at length `n`, equating the distinguishing advantage of
+`adversary n` to that of `padDistinguisher adversary (n % 2)` at `(n / 2)`. -/
+theorem advantage_hardCoreIdeal_padded_eq (g : List Bool → List Bool)
+    (adversary : Distinguisher) (n : ℕ) :
+    Game.advantage
+        (distinguishingGame (hardCoreIdeal (GoldreichLevin.paddedFunction g) n) (adversary n))
+        (distinguishingGame (BitString.uniformList (n + 1)) (adversary n)) =
+      Game.advantage
+        (distinguishingGame (generatorEnsemble g (n / 2))
+          (padDistinguisher adversary (n % 2) (n / 2)))
+        (distinguishingGame (BitString.uniformList (n / 2))
+          (padDistinguisher adversary (n % 2) (n / 2))) := by
+  obtain ⟨heqR, heqI⟩ :=
+    eval_distinguishing_padDistinguisher g adversary (n / 2) (n % 2) (by omega)
+  have hn : 2 * (n / 2) + n % 2 = n := by omega
+  rw [hn] at heqR heqI
+  rw [heqR, heqI]
+
 /-- Intermediate step for Goldreich–Levin PRG construction: if `g` is both pseudouniform and a
 one-way function, then `h(v, z) = (g(v), z, ⊕_i v_i z_i)` (`GoldreichLevin.generator g`) is a
 pseudorandom generator with one-bit stretch. -/
@@ -143,12 +167,8 @@ theorem prg_of_pseudouniform_oneWay {g : List Bool → List Bool}
     have hneg0 := hPU.secure (padDistinguisher adversary 0) (isPPT_padDistinguisher ha 0)
     have hneg1 := hPU.secure (padDistinguisher adversary 1) (isPPT_padDistinguisher ha 1)
     refine negligible_of_le ((hneg0.add hneg1).div_const two_pos) fun n => ?_
-    obtain ⟨heqR, heqI⟩ :=
-      eval_distinguishing_padDistinguisher g adversary (n / 2) (n % 2) (by omega)
-    have hn : 2 * (n / 2) + n % 2 = n := by omega
-    rw [hn] at heqR heqI
     dsimp only
-    rw [heqR, heqI]
+    rw [advantage_hardCoreIdeal_padded_eq g adversary n]
     rcases Nat.mod_two_eq_zero_or_one n with hmod | hmod
     · rw [hmod]
       exact le_add_of_nonneg_right zero_le
@@ -186,6 +206,49 @@ theorem polyTime_truncPRG {g : List Bool → List Bool}
   unfold truncPRG
   exact hg.bitsTakeWithInput ComputableInPolyTime.length_bits
 
+/-- Distinguisher lifting a `truncPRG` test to the full generator by reading only the first `n`
+bits of the challenge word. -/
+noncomputable def truncPrefixDistinguisher (adversary : Distinguisher) : Distinguisher :=
+  fun n word => adversary n (word.take n)
+
+/-- Slicing the `n`-bit prefix preserves uniform strict PPT admissibility. -/
+@[program_certificate]
+theorem isPPT_truncPrefixDistinguisher {adversary : Distinguisher}
+    (ha : IsPPT encBool adversary) :
+    IsPPT encBool (truncPrefixDistinguisher adversary) := by
+  unfold truncPrefixDistinguisher
+  ppt
+
+/-- Running `adversary` in the real game of `truncPRG g` has the exact same law as running
+`truncPrefixDistinguisher adversary` in the real game of `g`. -/
+theorem eval_prgRealGame_truncPRG (g : List Bool → List Bool) (adversary : Distinguisher)
+    (n : ℕ) :
+    ProbComp.eval (prgRealGame (truncPRG g) adversary n) =
+      ProbComp.eval (prgRealGame g (truncPrefixDistinguisher adversary) n) := by
+  simp only [prgRealGame, truncPrefixDistinguisher, ProbComp.eval_bind, BitString.eval_sampleList]
+  refine PMF.bind_congr_on_support _ _ _ fun v hv => ?_
+  rw [truncPRG, BitString.length_of_mem_support_uniformList hv]
+
+/-- Whenever `n ≤ length n`, running `adversary` on uniform `n`-bit words has the same law as
+running `truncPrefixDistinguisher adversary` on uniform `length n`-bit words. -/
+theorem eval_prgIdealGame_id_truncPrefix (length : ℕ → ℕ) (adversary : Distinguisher) {n : ℕ}
+    (hle : n ≤ length n) :
+    ProbComp.eval (prgIdealGame id adversary n) =
+      ProbComp.eval (prgIdealGame length (truncPrefixDistinguisher adversary) n) := by
+  simp only [eval_prgIdealGame, distinguishingGame_eq_bind, id_eq, ← BitString.uniformList_take hle,
+    PMF.monad_bind_eq_bind, PMF.bind_map]
+  rfl
+
+/-- Concrete distinguishing advantage is preserved identically (factor `1`, error `0`) when moving
+between `(truncPRG g, id)` and `(g, length)` via `truncPrefixDistinguisher`. -/
+theorem advantage_prg_truncPRG_eq (g : List Bool → List Bool) (length : ℕ → ℕ)
+    (adversary : Distinguisher) {n : ℕ} (hle : n ≤ length n) :
+    Game.advantage (ProbComp.eval (prgRealGame (truncPRG g) adversary n))
+        (ProbComp.eval (prgIdealGame id adversary n)) =
+      Game.advantage (ProbComp.eval (prgRealGame g (truncPrefixDistinguisher adversary) n))
+        (ProbComp.eval (prgIdealGame length (truncPrefixDistinguisher adversary) n)) := by
+  rw [eval_prgRealGame_truncPRG, eval_prgIdealGame_id_truncPrefix length adversary hle]
+
 /-- First distinguisher for the truncation one-wayness proof: runs inverter `A` on the first `n`
 bits and checks whether `truncPRG g` maps the candidate back to those `n` bits. -/
 private noncomputable def truncDistinguisher1 (g : List Bool → List Bool)
@@ -195,7 +258,8 @@ private noncomputable def truncDistinguisher1 (g : List Bool → List Bool)
     return truncPRG g cand == w.take n
 
 /-- Second distinguisher for the truncation one-wayness proof: runs inverter `A` on the first `n`
-bits and checks whether the candidate has length `n` and its first `n + 1` output bits match `w`. -/
+bits and checks whether the candidate has length `n` and matches the first `n + 1` bits of `w`.
+-/
 private noncomputable def truncDistinguisher2 (g : List Bool → List Bool)
     (A : Inverter) : Distinguisher :=
   fun n w => do
@@ -338,22 +402,13 @@ theorem truncation_pseudouniform_and_oneWay {g : List Bool → List Bool} {lengt
   have hlen : ∀ v, (truncPRG g v).length = v.length :=
     truncPRG_length hPRG.length_eq hPRG.stretch
   have hPU : Pseudouniform (truncPRG g) := by
-    refine ⟨hpoly, hlen, ?_⟩
-    have hmap : ComputationallyIndistinguishable
-        (fun n => (generatorEnsemble g n).map (List.take n))
-        (fun n => (BitString.uniformList (length n)).map (List.take n)) :=
-      hPRG.indistinguishable.map (by fun_prop)
-    have hL : (fun n => (generatorEnsemble g n).map (List.take n)) =
-        generatorEnsemble (truncPRG g) := by
-      funext n
-      change (generatorEnsemble g n).map (List.take n) =
-        generatorEnsemble (fun seed => (g seed).take seed.length) n
-      exact (generatorEnsemble_postprocess g (fun k w => w.take k) n).symm
-    have hR : (fun n => (BitString.uniformList (length n)).map (List.take n)) =
-        BitString.uniformList := by
-      funext n
-      exact BitString.uniformList_take (Nat.le_of_lt (hPRG.stretch n))
-    rwa [hL, hR] at hmap
+    refine ⟨hpoly, hlen, fun D hD => ?_⟩
+    have h := hPRG.indistinguishable (truncPrefixDistinguisher D)
+      (isPPT_truncPrefixDistinguisher hD)
+    refine negligible_of_le h fun n => ?_
+    have heq := advantage_prg_truncPRG_eq g length D (Nat.le_of_lt (hPRG.stretch n))
+    simp only [eval_prgRealGame, eval_prgIdealGame, id_eq] at heq ⊢
+    exact heq.le
   have hOW : OneWay (truncPRG g) := by
     refine OneWay.of_inversion_negligible hpoly fun A hA => ?_
     have hneg (D : Distinguisher) (hD : IsPPT encBool D) : Negligible fun n =>
@@ -368,6 +423,89 @@ theorem truncation_pseudouniform_and_oneWay {g : List Bool → List Bool} {lengt
     simp only [Pi.add_apply, NNReal.coe_add]
     linarith
   exact ⟨hPU, hOW⟩
+
+/-- Explicit deterministic distinguisher accepting iff every bit of the word is `false`. -/
+def allFalseDist : Distinguisher :=
+  fun _ word => pure (word.all Bool.not)
+
+/-- `allFalseDist` is uniformly strict PPT. -/
+@[program_certificate]
+theorem isPPT_allFalseDist : IsPPT encBool allFalseDist := by
+  unfold allFalseDist
+  ppt
+
+private theorem bind_uniformList_all_not (m : ℕ) :
+    (BitString.uniformList m).bind (fun w => PMF.pure (w.all Bool.not)) =
+      (BitString.uniformList m).map (fun w => decide (w = List.replicate m false)) := by
+  change (BitString.uniformList m).bind (PMF.pure ∘ fun w => w.all Bool.not) = _
+  rw [PMF.bind_pure_comp]
+  refine Probability.PMF.map_congr_on_support _ _ _ fun w hw => ?_
+  have hlen := BitString.length_of_mem_support_uniformList hw
+  have hiff : (w.all Bool.not = true) ↔ w = List.replicate m false := by
+    rw [List.all_eq_true, List.eq_replicate_iff]
+    refine ⟨fun h => ⟨hlen, fun b hb => by simpa using h b hb⟩,
+      fun ⟨_, h⟩ b hb => by simpa using h b hb⟩
+  rcases h : w.all Bool.not with _ | _
+  · simp [hiff.not.mp (by simp [h])]
+  · simp [hiff.mp h]
+
+/-- **All-false bias attack.** For any generator `g` whose `n`-bit seeds all map to the zero word
+of length `length n`, `allFalseDist` achieves exact distinguishing advantage `1 - 2 ^ (-length n)`.
+-/
+theorem advantage_prg_allFalseDist_eq (g : List Bool → List Bool) (length : ℕ → ℕ) (n : ℕ)
+    (hconst : ∀ v, v.length = n → g v = List.replicate (length n) false) :
+    Game.advantage (ProbComp.eval (prgRealGame g allFalseDist n))
+        (ProbComp.eval (prgIdealGame length allFalseDist n)) =
+      1 - ((2 : ℝ≥0) ^ length n)⁻¹ := by
+  have hreal : ProbComp.eval (prgRealGame g allFalseDist n) = PMF.pure true := by
+    simp only [prgRealGame, allFalseDist, ProbComp.eval_bind, BitString.eval_sampleList,
+      ProbComp.eval_pure]
+    refine (PMF.bind_congr_on_support _ _ _ fun v hv => ?_).trans (PMF.bind_const _ _)
+    simp [hconst v (BitString.length_of_mem_support_uniformList hv)]
+  have hideal : ProbComp.eval (prgIdealGame length allFalseDist n) true =
+      (((2 : ℝ≥0) ^ length n)⁻¹ : ℝ≥0∞) := by
+    rw [eval_prgIdealGame, distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
+    simp only [allFalseDist, ProbComp.eval_pure]
+    rw [bind_uniformList_all_not (length n), BitString.uniformList_map_apply]
+    have hcard :
+        (Finset.univ.filter fun r : Fin (length n) → Bool =>
+          decide (List.ofFn r = List.replicate (length n) false) = true).card = 1 := by
+      rw [Finset.card_eq_one]
+      refine ⟨fun _ => false, Finset.eq_singleton_iff_unique_mem.mpr ⟨by simp, fun r hr => ?_⟩⟩
+      rw [Finset.mem_filter, decide_eq_true_eq] at hr
+      funext i
+      simpa [i.isLt] using congrArg (fun l : List Bool => l[i.val]?) hr.2
+    rw [hcard, Nat.cast_one, one_div, ← ENNReal.coe_pow,
+      ← ENNReal.coe_inv (pow_ne_zero _ two_ne_zero)]
+    simp
+  have hsucc : Game.succProbability (ProbComp.eval (prgIdealGame length allFalseDist n)) =
+      ((2 : ℝ≥0) ^ length n)⁻¹ := by
+    rw [Game.succProbability, hideal, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow,
+      ENNReal.toNNReal_coe]
+  have hpure : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  rw [Game.advantage, hreal, hpure, hsucc, NNReal.nndist_eq,
+    tsub_eq_zero_of_le (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)), max_eq_left zero_le]
+
+/-- The all-`false` length-preserving map `v ↦ 0^{|v|}` is not `Pseudouniform`, separated at
+every positive length by `allFalseDist` with advantage `1 - 2 ^ (-n) ≥ 1 / 2`. -/
+theorem Pseudouniform.not_constFalse :
+    ¬ Pseudouniform (fun v => List.replicate v.length false) := by
+  intro hPU
+  have hneg := hPU.secure allFalseDist isPPT_allFalseDist
+  refine not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+    (negligible_of_le (hneg.shift 1) fun n => ?_)
+  have hadv := advantage_prg_allFalseDist_eq (fun v => List.replicate v.length false) id (n + 1)
+    fun v hv => by simp [hv]
+  simp only [eval_prgRealGame, eval_prgIdealGame, id_eq] at hadv
+  dsimp only [Function.comp_def]
+  rw [hadv]
+  have hinv : ((2 : ℝ≥0) ^ (n + 1))⁻¹ ≤ (1 / 2 : ℝ≥0) := by
+    rw [one_div]
+    exact inv_anti₀ zero_lt_two
+      (by simpa [pow_one] using pow_le_pow_right₀ one_le_two (Nat.succ_le_succ (Nat.zero_le n)))
+  calc
+    (1 / 2 : ℝ≥0) = 1 - 1 / 2 := eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))
+    _ ≤ 1 - ((2 : ℝ≥0) ^ (n + 1))⁻¹ := tsub_le_tsub_left hinv 1
 
 end Cslib.Crypto
 
