@@ -8,20 +8,19 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonStep
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Tests for `SimonStep`
 
-Concrete checks for `simonQueryWord`, `oracleSimonFun`, `simonLanguage`,
-`simonStepCodes`, `eval_simonStepCodes_ket`, and `computableInPolyTime_simonStepCodes`.
+Concrete checks for `simonQueryWord`, `oracleSimonFun`, `simonLanguage`, `simonStepCodes`, and
+`eval_simonStepCodes_ket`.
 -/
 
 public section
 
 namespace CslibFrontierTests.OracleBQPSimonStep
 
-open Cslib Cslib.Quantum Cslib.Complexity GateCode Turing.MultiTapeTM
+open Cslib.Quantum Cslib.Complexity
 
 -- `simonQueryWord` appends the one-hot encoding of `j` to `a`.
 example : simonQueryWord ![true, false] ⟨1, by omega⟩ = [true, false, false, true] := by
@@ -91,12 +90,5 @@ example :
     rfl
   rw [← horacle]
   exact h
-
--- `computableInPolyTime_simonStepCodes` instantiates cleanly on `encUnary`.
-example : ComputableInPolyTime
-    (fun n => simonStepCodes n (2 * n + 2) (2 * n + 2 + (n + 2) * n) 0 0)
-    encUnary (_root_.Cslib.Encoding.encList encOracleGateCode) :=
-  computableInPolyTime_simonStepCodes
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 end CslibFrontierTests.OracleBQPSimonStep

@@ -458,7 +458,7 @@ private theorem sgn_mul_run_realOracle_apply {a b m : ℕ} (A : Set (List Bool))
 /-- **Acceptance probability of a realified oracle circuit equals `oracleAcceptGap / 2^h`.** -/
 theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
     (gs : List (Option GateCode)) (hgs : ∀ inst ∈ gs, RealOracleWellFormed a b m inst)
-    (hm : 0 < m) (x : Fin m → Bool) :
+    (x : Fin m → Bool) :
     measureProb
       (Circuit.run
         (OracleCircuit.toCircuit m (languageOracleTable A a b)
@@ -511,11 +511,14 @@ theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
     simp only [hiff, ite_mul, zero_mul]
     rw [Finset.sum_ite_eq' (accepting m) ys]
     have hacc : ys ∈ accepting m ↔ s.headD false = true := by
-      rw [mem_accepting hm]
-      rcases s with _ | ⟨b₀, _⟩
-      · simp at hs
-        omega
-      · rfl
+      by_cases hm : 0 < m
+      · rw [mem_accepting hm]
+        rcases s with _ | ⟨b₀, _⟩
+        · simp at hs
+          omega
+        · rfl
+      · have hs_nil : s = [] := List.eq_nil_of_length_eq_zero (by omega)
+        simp [hs_nil, accepting, onesAt, hm]
     by_cases h₀ : ys ∈ accepting m
     · simp only [h₀, ↓reduceIte, ← hs₀, hacc.mp h₀, and_true]
       rcases eq_or_ne s s' with rfl | hne

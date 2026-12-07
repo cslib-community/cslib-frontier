@@ -49,7 +49,7 @@ example :
 
 example (w : Qubits (markedStateVerifier.description [true, true].length).witnessLength) :
     markedStateVerifier.acceptProb oneQubitReflectionOracle [true, true] w = 0 :=
-  markedStateVerifier_acceptProb_no_of_one [true, true] (by decide)
+  markedStateVerifier_acceptProb_no_of_one [true, true]
     (plantReflection_ne _ _ _ (by decide)) w
 
 example (w : Qubits (markedStateVerifier.description [true, false].length).witnessLength) :

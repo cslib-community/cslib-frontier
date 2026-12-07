@@ -48,10 +48,12 @@ unit witness state.
   `0` for `ℓ = 0`).
 * `Cslib.Quantum.markedStateVerifier_acceptProb_yes`: exact completeness `1` on `1^n` when
   `U n = reflectGate ψ hψ`.
-* `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_one`: exact soundness `0` on `1^n` when
-  `U n = 1`.
+* `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_one`: exact soundness `0` on any input `x`
+  when `U x.length = 1`.
 * `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_not_all_true`: exact soundness `0` on any
   input not of the form `1^n` (`n ≥ 1`).
+* `Cslib.Quantum.markedStateVerifier_acceptProb_no_of_not_mem`: exact soundness `0` on every
+  non-member `x ∉ unitaryMarkedLanguage U`.
 * `Cslib.Complexity.unitaryMarkedLanguage_mem_QMAWithUnitaryOracle`:
   `IsReflectionOracle U → unitaryMarkedLanguage U ∈ QMAWithUnitaryOracle U encBits`.
 
@@ -936,55 +938,6 @@ private theorem markedStateVerifier_acceptProb_pos_eq (U : UnitaryOracle) (x : L
   dsimp only
   rw [markedStateVerifier_acceptProb_eq_of_pos U x hx w, eval_markedVerifierInstructions]
 
-/-- Exact soundness `= 0` when `U n = 1` (for any input of length `n ≥ 1` and any witness `w`). -/
-theorem markedStateVerifier_acceptProb_no_of_one {U : UnitaryOracle} (x : List Bool)
-    (hx : 1 ≤ x.length) (hUn : U x.length = 1)
-    (w : Qubits (markedStateVerifier.description x.length).witnessLength) :
-    markedStateVerifier.acceptProb U x w = 0 := by
-  rw [markedStateVerifier_acceptProb_pos_eq U x hx w]
-  let n := x.length
-  let W := 3 * n + 3
-  let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
-  let ψ : Qubits n :=
-    WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength_pos hx))
-  set s₁ := GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)
-  obtain ⟨_, h3n1, h3n2, _⟩ := classicalRun_checkAllTrueCodes n x rfl
-  have hqwf := witnessWireList_wellFormed n
-  have hq_id (φ : Qubits W) :
-      (UnitaryOracleCircuit.toCircuit W U
-        [.query ⟨false, some (3 * n + 1), witnessWireList n⟩]).eval φ = φ := by
-    rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
-      UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hqwf, Circuit.eval_cons, Circuit.eval_nil]
-    simp only [UnitaryOracleQueryCode.toPlacedGate, Bool.cond_false, PlacedGate.eval,
-      PlacedGate.matrix]
-    have hwl : (witnessWireList n).length = n := by simp [witnessWireList]
-    have haux : ∀ (m : ℕ) (hm : m = n) (B : Fin (m + 1) ↪ Fin W),
-        unitaryEquiv (place B (Gate.controlledGate (U m))) φ = φ := by
-      intro m hm B
-      subst hm
-      rw [hUn, Gate.controlledGate_one, map_one, unitaryEquiv_one]
-    exact haux (witnessWireList n).length hwl (UnitaryOracleQueryCode.controlledEmb hqwf rfl)
-  have hstep2 :
-      (UnitaryOracleCircuit.toCircuit W U (midInstructions n)).eval (embedState e s₁ ψ) =
-        embedState e s₁ ψ := by
-    rw [eval_midInstructions_apply, hq_id]
-    simpa [List.reverse_singleton] using
-      Circuit.eval_ofCodes_reverse (m := W) (gs := [(true, 3 * n + 1, [])])
-        (fun _ hg => (List.mem_singleton.mp hg) ▸ ⟨by omega, rfl⟩) (embedState e s₁ ψ)
-  rw [hstep2]
-  refine measureProb_finishCheckCodes_eq_zero fun z hmz => ?_
-  have hagree : AgreeOff e z s₁ := by
-    by_contra h
-    exact hmz (by rw [embedState_apply, ite_eq_right h])
-  have hbit (p : ℕ) (hp : p < W) (hpge : 2 * n ≤ p) : readBit z p = readBit s₁ p := by
-    rw [readBit_of_lt z hp, readBit_of_lt s₁ hp]
-    exact hagree ⟨p, hp⟩ fun i hi => by
-      have := congrArg Fin.val hi
-      simp only [e, blockEmb_apply_val] at this
-      omega
-  exact ⟨(hbit (3 * n + 2) (by omega) (by omega)).trans h3n2,
-    Or.inr ((hbit (3 * n + 1) (by omega) (by omega)).trans h3n1)⟩
-
 /-- Exact soundness `= 0` whenever `x` is not of the form `List.replicate n true` (`n ≥ 1`):
 works for ANY unitary oracle `U` and ANY witness state `w`. -/
 theorem markedStateVerifier_acceptProb_no_of_not_all_true (U : UnitaryOracle) (x : List Bool)
@@ -1044,6 +997,59 @@ theorem markedStateVerifier_acceptProb_no_of_not_all_true (U : UnitaryOracle) (x
       exact ⟨hzero_bit (3 * n + 2) (by omega) (Or.inr rfl) h3n2,
         Or.inl (hzero_bit (3 * n) (by omega) (Or.inl rfl) h3n)⟩
 
+/-- Exact soundness `= 0` when `U x.length = 1` (for any input `x` and any witness `w`). -/
+theorem markedStateVerifier_acceptProb_no_of_one {U : UnitaryOracle} (x : List Bool)
+    (hUn : U x.length = 1)
+    (w : Qubits (markedStateVerifier.description x.length).witnessLength) :
+    markedStateVerifier.acceptProb U x w = 0 := by
+  by_cases hx : 1 ≤ x.length
+  · rw [markedStateVerifier_acceptProb_pos_eq U x hx w]
+    let n := x.length
+    let W := 3 * n + 3
+    let e : Fin n ↪ Fin W := blockEmb n (by omega : n + n ≤ W)
+    let ψ : Qubits n :=
+      WithLp.toLp 2 fun z => w.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength_pos hx))
+    set s₁ := GateCode.classicalRun (checkAllTrueCodes n) (inputState W x)
+    obtain ⟨_, h3n1, h3n2, _⟩ := classicalRun_checkAllTrueCodes n x rfl
+    have hqwf := witnessWireList_wellFormed n
+    have hq_id (φ : Qubits W) :
+        (UnitaryOracleCircuit.toCircuit W U
+          [.query ⟨false, some (3 * n + 1), witnessWireList n⟩]).eval φ = φ := by
+      rw [UnitaryOracleCircuit.toCircuit, List.filterMap_cons, List.filterMap_nil,
+        UnitaryOracleGateCode.toPlacedGate?, dite_eq_left hqwf, Circuit.eval_cons, Circuit.eval_nil]
+      simp only [UnitaryOracleQueryCode.toPlacedGate, Bool.cond_false, PlacedGate.eval,
+        PlacedGate.matrix]
+      have hwl : (witnessWireList n).length = n := by simp [witnessWireList]
+      have haux : ∀ (m : ℕ) (hm : m = n) (B : Fin (m + 1) ↪ Fin W),
+          unitaryEquiv (place B (Gate.controlledGate (U m))) φ = φ := by
+        intro m hm B
+        subst hm
+        rw [hUn, Gate.controlledGate_one, map_one, unitaryEquiv_one]
+      exact haux (witnessWireList n).length hwl (UnitaryOracleQueryCode.controlledEmb hqwf rfl)
+    have hstep2 :
+        (UnitaryOracleCircuit.toCircuit W U (midInstructions n)).eval (embedState e s₁ ψ) =
+          embedState e s₁ ψ := by
+      rw [eval_midInstructions_apply, hq_id]
+      simpa [List.reverse_singleton] using
+        Circuit.eval_ofCodes_reverse (m := W) (gs := [(true, 3 * n + 1, [])])
+          (fun _ hg => (List.mem_singleton.mp hg) ▸ ⟨by omega, rfl⟩) (embedState e s₁ ψ)
+    rw [hstep2]
+    refine measureProb_finishCheckCodes_eq_zero fun z hmz => ?_
+    have hagree : AgreeOff e z s₁ := by
+      by_contra h
+      exact hmz (by rw [embedState_apply, ite_eq_right h])
+    have hbit (p : ℕ) (hp : p < W) (hpge : 2 * n ≤ p) : readBit z p = readBit s₁ p := by
+      rw [readBit_of_lt z hp, readBit_of_lt s₁ hp]
+      exact hagree ⟨p, hp⟩ fun i hi => by
+        have := congrArg Fin.val hi
+        simp only [e, blockEmb_apply_val] at this
+        omega
+    exact ⟨(hbit (3 * n + 2) (by omega) (by omega)).trans h3n2,
+      Or.inr ((hbit (3 * n + 1) (by omega) (by omega)).trans h3n1)⟩
+  · have hnil : x = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst hnil
+    exact markedStateVerifier_acceptProb_no_of_not_all_true U [] (Or.inl rfl) w
+
 /-- Exact soundness `= 0` of `markedStateVerifier` on every non-member `x ∉ unitaryMarkedLanguage U`
 and arbitrary witness `w`. -/
 theorem markedStateVerifier_acceptProb_no_of_not_mem {U : UnitaryOracle} {x : List Bool}
@@ -1066,7 +1072,7 @@ theorem markedStateVerifier_acceptProb_no_of_not_mem {U : UnitaryOracle} {x : Li
     have hUn : U x.length = 1 := by
       by_contra hne
       exact hx ⟨x.length, hlen_pos, hrep, hne⟩
-    exact markedStateVerifier_acceptProb_no_of_one x hlen_pos hUn w
+    exact markedStateVerifier_acceptProb_no_of_one x hUn w
 
 end Cslib.Quantum
 

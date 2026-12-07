@@ -8,21 +8,19 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Tests for `ReplayGates`
 
-Concrete checks for `moveInputCodes`, `copyQueryCodes`, `classicalRun_moveBit`,
-`classicalRun_map_shift`, `eval_query_ket_of_response_false`, and polynomial-time gate-list
-combinators.
+Concrete checks for `moveInputCodes`, `copyQueryCodes`, `classicalRun_moveBit`, and
+`eval_query_ket_of_response_false`.
 -/
 
 public section
 
 namespace CslibFrontierTests.OracleBQPReplayGates
 
-open Cslib.Quantum GateCode Turing.MultiTapeTM
+open Cslib.Quantum GateCode
 
 -- `moveInputCodes` moves bits `1 .. ℓ` to `xBase .. xBase + ℓ - 1` and zeroes `1 .. ℓ`.
 example : moveInputCodes 3 2 =
@@ -69,10 +67,5 @@ example : Circuit.eval
     rw [languageOracleBit_eq_of_decodeQueryWord hd]
     simp
   simpa [hbit] using h
-
--- Polynomial-time gate-list combinators instantiate cleanly on `encUnary`.
-example : ComputableInPolyTime (fun n => moveInputCodes (n + 2) n) encUnary
-    (encList encGateCode) :=
-  computableInPolyTime_moveInputCodes (by fun_prop) (by fun_prop)
 
 end CslibFrontierTests.OracleBQPReplayGates

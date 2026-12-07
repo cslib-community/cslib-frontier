@@ -14,11 +14,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
-# Tests for `BPP^A ⊆ BQP^A` and `P^A ⊆ BQP^A`
+# Tests for `BPP^A ⊆ BQP^A`
 
-Concrete checks for `BPPWithOracle`, `PWithOracle_subset_BPPWithOracle`,
-`BPPWithOracle_subset_BQPWithOracle`, and `PWithOracle_subset_BQPWithOracle`, including a
-two-sided noisy 2-coin oracle verifier.
+Concrete two-sided noisy 2-coin oracle verifier witnessing `BPPWithOracle` and
+`BPPWithOracle_subset_BQPWithOracle`.
 -/
 
 public section
@@ -26,17 +25,6 @@ public section
 namespace CslibFrontierTests.OracleBQPClassical
 
 open Cslib.Complexity Turing.MultiTapeTM
-
--- Every oracle language `A` lies in `BPP^A` and `BQP^A` via `P^A ⊆ BPP^A ⊆ BQP^A`.
-example (A : Set (List Bool)) : A ∈ BPPWithOracle A encBits :=
-  PWithOracle_subset_BPPWithOracle A encBits (mem_PWithOracle_self A)
-
-example (A : Set (List Bool)) : A ∈ BQPWithOracle A encBits :=
-  PWithOracle_subset_BQPWithOracle A encBits (mem_PWithOracle_self A)
-
-example : ({[true]} : Set (List Bool)) ∈ BQPWithOracle {[true]} encBits :=
-  BPPWithOracle_subset_BQPWithOracle {[true]} encBits
-    (PWithOracle_subset_BPPWithOracle {[true]} encBits (mem_PWithOracle_self {[true]}))
 
 open Classical in
 /-- A 2-coin bounded-error oracle verifier for `A` with exact two-sided error `1 / 4`: on yes

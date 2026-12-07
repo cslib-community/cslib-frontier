@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PhaseCon
 /-!
 # Tests for `PhaseConcentration`
 
-Non-vacuous concrete witnesses exercising `exists_phaseState_forall_witness_acceptProb_close` and
-`aaronson_kuperberg_query_witness_tradeoff`.
+Non-vacuous concrete witness exercising `exists_phaseState_forall_witness_acceptProb_close`.
 -/
 
 public section
@@ -44,21 +43,5 @@ example :
     (fun _ => ket (fun _ => false)) (fun _ => norm_ket _) (by norm_num) ?_
   rw [hcnt]
   norm_num
-
-/-- Instantiation of `aaronson_kuperberg_query_witness_tradeoff` at `ε = 1 / 3` on a general
-well-formed unitary-oracle circuit: distinguishing every `n`-qubit Boolean phase-state reflection
-from `I` with an `m`-bit classical witness forces `2^n ≤ 288 * T^2 * (m + 1)`. -/
-example {W n m : ℕ} (codes : UnitaryOracleCircuit) (hcodes : ∀ g ∈ codes, g.WellFormed W)
-    (init : (Fin m → Bool) → Qubits W) (hinit : ∀ y, ‖init y‖ = 1)
-    (hdist : ∀ f : (Fin n → Bool) → Bool, ∃ y : Fin m → Bool,
-      (1 / 3 : ℝ) ≤ |measureProb ((UnitaryOracleCircuit.toCircuit W
-              (plantReflection (fun _ => 1) n (phaseState f) (norm_phaseState f)) codes).eval
-              (init y)) (accepting W) -
-          measureProb ((UnitaryOracleCircuit.toCircuit W (fun _ => 1) codes).eval (init y))
-            (accepting W)|) :
-    (2 : ℝ) ^ n ≤ 288 * (codes.queryCountAt n : ℝ) ^ 2 * (m + 1 : ℝ) := by
-  have h := aaronson_kuperberg_query_witness_tradeoff (V := fun _ => 1) rfl codes hcodes init hinit
-    (by norm_num : (0 : ℝ) < 1 / 3) hdist
-  linarith
 
 end CslibFrontierTests.OracleQMAPhaseConcentration

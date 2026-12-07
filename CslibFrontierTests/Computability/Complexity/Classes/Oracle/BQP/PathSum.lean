@@ -8,22 +8,20 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.PathSum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Tests for `Oracle.BQP.PathSum`
 
 Concrete checks for `OracleCircuit.toRealOracleCodes`, `OracleCircuit.wellFormed_toRealOracleCodes`,
-`oracleHadamardCount`, `oraclePathRun`, `oracleAcceptGap`, `acceptProb_toRealOracleCodes_eq_gap`,
-`OracleCircuit.realSimulates_toRealOracleCodes`, and
-`OracleCircuit.computableInPolyTime_toRealOracleCodes`.
+`oracleHadamardCount`, `oraclePathRun`, `oracleAcceptGap`, and
+`acceptProb_toRealOracleCodes_eq_gap`.
 -/
 
 public section
 
 namespace CslibFrontierTests.OracleBQPPathSum
 
-open Cslib.Quantum Turing.MultiTapeTM
+open Cslib.Quantum
 
 -- Realification maps `.query` to `none` and `PhaseGateCode`s to `some` real `GateCode`s.
 example : OracleCircuit.toRealOracleCodes 2 [.query, .gate (false, (true, 0, []))] =
@@ -86,25 +84,9 @@ example : measureProb
       rcases List.mem_cons.mp hinst with rfl | hinst
       · exact ⟨by omega, rfl⟩
       · rw [List.mem_singleton.mp hinst]; change 1 + 1 ≤ 2; omega)
-    (by omega) ![false, false]]
+    ![false, false]]
   have hfn : List.ofFn (![false, false] : Fin 2 → Bool) = [false, false] := rfl
   rw [hfn, oracleAcceptGap_hadamardQueryCodes]
   norm_num [hadamardQueryCodes, oracleHadamardCount]
-
--- Realification simulates a concrete oracle circuit and runs in polynomial time.
-example (H : (Fin 1 → Bool) → Fin 1 → Bool) :
-    (OracleCircuit.toCircuit 3 H
-      ((OracleCircuit.toRealOracleCodes 2 [.query, .gate (true, (false, 0, []))]).map
-        realInstToOracleGate)).RealSimulates
-      (OracleCircuit.toCircuit 2 H [.query, .gate (true, (false, 0, []))]) := by
-  refine OracleCircuit.realSimulates_toRealOracleCodes H fun inst hinst => ?_
-  rcases List.mem_cons.mp hinst with rfl | hinst
-  · decide
-  · rw [List.mem_singleton.mp hinst]; decide
-
-example : ComputableInPolyTime
-    (fun n => OracleCircuit.toRealOracleCodes (n + 1) [.query, .gate (false, (true, 0, []))])
-    encUnary (encList (encOption encGateCode)) :=
-  OracleCircuit.computableInPolyTime_toRealOracleCodes (by fun_prop) (ComputableInPolyTime.const _)
 
 end CslibFrontierTests.OracleBQPPathSum

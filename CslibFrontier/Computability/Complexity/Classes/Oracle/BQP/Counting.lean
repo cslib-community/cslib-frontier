@@ -445,7 +445,7 @@ private theorem languageAcceptProb_eq_oracleAcceptGap {α : Type} (A : Set (List
   rw [hprob_real,
     acceptProb_toRealOracleCodes_eq_gap A gs
       (OracleCircuit.wellFormed_toRealOracleCodes (F.wellFormed 0 (enc a).length).instructions)
-      (Nat.succ_pos _) (inputState (W + 1) (false :: enc a)),
+      (inputState (W + 1) (false :: enc a)),
     hX₀_eq]
 
 /-- **`BQP^A ⊆ PP^A`** [Adleman, DeMarrais and Huang][AdlemanDeMarraisHuang1997],
