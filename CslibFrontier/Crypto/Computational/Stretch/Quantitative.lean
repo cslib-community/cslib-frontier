@@ -594,7 +594,7 @@ theorem computableInDegree_stretch
         have ht := hctG (seedAt generator seed i)
         enc_len [length_seedAt_of_forall hlen] at ht
       _ = count seed.length * (ctG * (seed.length + 1) ^ dGen + seed.length + 1) := by
-        simp [Finset.sum_const, Finset.card_range, smul_eq_mul]
+        simp [Finset.sum_const, Finset.card_range]
   have hout : DegreeBounded size (fun seed => (encBits (stretch generator count seed)).length)
       (max 1 eCount) := by
     refine ((DegreeBounded.self.mono_deg (le_max_left 1 eCount)).add

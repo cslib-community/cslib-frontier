@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing
-import CslibFrontier.Crypto.Computational.DiffieHellman
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -131,27 +131,12 @@ private def qDbdhiIdentityTest (P : PairingGroupFamily) : P.QDBDHIDistinguisher 
 
 private theorem isPPT_qDbdhiIdentityTest (P : PairingGroupFamily) :
     (qDbdhiIdentityTest P).IsPPT := by
-  have hid : ComputableInPolyTime id P.encQDBDHIInput P.encQDBDHIInput :=
-    ComputableInPolyTime.id'
-  have hd : ComputableInPolyTime (fun x : P.QDBDHIInput => x.groupParameters)
-      P.encQDBDHIInput P.G₀.encDesc :=
-    P.encQDBDHIInput_groupParameters_polyTime hid
-  have hl₁ : ComputableInPolyTime (fun x : P.QDBDHIInput => P.G₁.encode x.groupParameters x.leftOne)
-      P.encQDBDHIInput encBits :=
-    P.encQDBDHIInput_leftOne_polyTime hid
-  have htc : ComputableInPolyTime
-      (fun x : P.QDBDHIInput => P.GT.encode x.groupParameters x.targetChallenge)
-      P.encQDBDHIInput encBits :=
-    P.encQDBDHIInput_targetChallenge_polyTime hid
-  have hz₁ : ComputableInPolyTime (fun x : P.QDBDHIInput => P.G₁.encode x.groupParameters 0)
-      P.encQDBDHIInput encBits :=
-    PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.G₁) (d := fun x : P.QDBDHIInput => x.groupParameters) hd
-  have hzT : ComputableInPolyTime (fun x : P.QDBDHIInput => P.GT.encode x.groupParameters 0)
-      P.encQDBDHIInput encBits :=
-    PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
-      (C := P.GT) (d := fun x : P.QDBDHIInput => x.groupParameters) hd
-  refine (hl₁.beq hz₁ |>.bool_and' (htc.beq hzT)).isPPTOn.congr fun x => ?_
+  have hd := P.encQDBDHIInput_groupParameters_polyTime .id'
+  refine (((P.encQDBDHIInput_leftOne_polyTime .id').beq
+    (PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero (C := P.G₁) hd)).bool_and'
+    ((P.encQDBDHIInput_targetChallenge_polyTime .id').beq
+    (PrimeOrderGroupFamily.Companion.computableInPolyTime_encode_zero
+      (C := P.GT) hd))).isPPTOn.congr fun x => ?_
   simp only [qDbdhiIdentityTest, ProbComp.eval_pure, Bool.beq_eq_decide_eq,
     (P.G₁.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
 
@@ -179,88 +164,22 @@ private theorem qDbdhiRandom_identity_apply (P : PairingGroupFamily) (degree : �
     P.GT.generator_ne_zero, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
     PMF.pure_apply, ite_and, Finset.sum_ite_eq', ZMod.card]
 
-private theorem inv_order_eq_sq_add_sub_one (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    (P.G₀.order d : ℝ≥0∞)⁻¹ =
-      (P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹ +
-        ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) *
-          ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-  have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
-  have hq0 : (P.G₀.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hqtop : (P.G₀.order d : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hnat : (P.G₀.order d : ℝ≥0∞) = 1 + ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) := by
-    exact_mod_cast (show P.G₀.order d = 1 + (P.G₀.order d - 1) by omega)
-  calc (P.G₀.order d : ℝ≥0∞)⁻¹
-      = ((P.G₀.order d : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-        rw [ENNReal.mul_inv_cancel hq0 hqtop, one_mul]
-    _ = ((1 + ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞)) * (P.G₀.order d : ℝ≥0∞)⁻¹) *
-          (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-        rw [← hnat]
-    _ = (P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹ +
-          ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) *
-            ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
-        ring
-
 private theorem expected_inv_order_le_two_mul_advantage_qdbdhi (P : PairingGroupFamily)
     (degree : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
     (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n)
         (P.qDbdhiRandomGame degree setup (qDbdhiIdentityTest P) n) := by
-  set E := ∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹ with hE
-  set I := ∑' d, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) with hI
-  set R := ∑' d, setup n d *
-    (((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) *
-      ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹)) with hR
-  have hreal : (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n) true = I + R := by
-    have hbind : (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n) true =
-        ∑' d, setup n d * ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-          ProbComp.eval (qDbdhiIdentityTest P n d
-            (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
-            (α • P.G₁.generator d) (α⁻¹ • P.GT.generator d))) true :=
-      PMF.bind_apply (setup n) _ true
-    rw [hbind, hI, hR, ← tsum_add]
-    refine tsum_congr fun d => ?_
-    rw [qDbdhiReal_identity_apply, ← mul_add, ← inv_order_eq_sq_add_sub_one]
-  have hideal : (P.qDbdhiRandomGame degree setup (qDbdhiIdentityTest P) n) true = I := by
-    have hbind : (P.qDbdhiRandomGame degree setup (qDbdhiIdentityTest P) n) true =
-        ∑' d, setup n d * ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
-            ProbComp.eval (qDbdhiIdentityTest P n d
-              (List.ofFn fun i : Fin (degree n + 1) => (α ^ i.val) • P.G₀.generator d)
-              (α • P.G₁.generator d) (β • P.GT.generator d))) true :=
-      PMF.bind_apply (setup n) _ true
-    rw [hbind, hI]
-    exact tsum_congr fun d => congrArg (setup n d * ·) (qDbdhiRandom_identity_apply P degree d n)
-  have hle_sum : E ≤ 2 * R := by
-    rw [hE, hR, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun d => ?_
-    rw [← mul_assoc, mul_comm (2 : ℝ≥0∞) (setup n d), mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
-    have hq0 : (P.G₀.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    have hqtop : (P.G₀.order d : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hnat : (P.G₀.order d : ℝ≥0∞) ≤ 2 * ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) := by
-      exact_mod_cast (show P.G₀.order d ≤ 2 * (P.G₀.order d - 1) by omega)
-    calc (P.G₀.order d : ℝ≥0∞)⁻¹
-        = ((P.G₀.order d : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-          rw [ENNReal.mul_inv_cancel hq0 hqtop, one_mul]
-      _ ≤ (2 * ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) *
-            (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-          gcongr
-      _ = 2 * (((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) *
-            ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹)) := by
-          ring
-  have hrem_top : R ≠ ⊤ := fun htop =>
-    PMF.apply_ne_top (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n) true (by
-      rw [hreal, htop, add_top])
-  have hadv : R.toNNReal = Game.advantage (P.qDbdhiRealGame degree setup (qDbdhiIdentityTest P) n)
-      (P.qDbdhiRandomGame degree setup (qDbdhiIdentityTest P) n) := by
-    apply NNReal.eq
-    rw [Game.coe_advantage]
-    unfold Game.succProbability
-    rw [hreal, hideal, ENNReal.toNNReal_add (hideal ▸ PMF.apply_ne_top _ _) hrem_top,
-      NNReal.coe_add, add_sub_cancel_left, abs_of_nonneg (NNReal.coe_nonneg _)]
-  rw [← hadv, ← ENNReal.toNNReal_ofNat, ← ENNReal.toNNReal_mul]
-  exact ENNReal.toNNReal_mono (ENNReal.mul_ne_top ENNReal.ofNat_ne_top hrem_top) hle_sum
+  refine P.G₀.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
+  dsimp only [PMF.monad_bind_eq_bind]
+  rw [qDbdhiReal_identity_apply, qDbdhiRandom_identity_apply, ENNReal.coe_ofNat]
+  have hq2 : (2 : ℝ≥0∞) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
+  have h1 : (2 : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ ≤ 1 :=
+    (mul_le_mul_of_nonneg_right hq2 zero_le).trans (ENNReal.mul_inv_le_one _)
+  calc (2 : ℝ≥0∞) * ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹) + (P.G₀.order d : ℝ≥0∞)⁻¹
+      = (2 * (P.G₀.order d : ℝ≥0∞)⁻¹) * (P.G₀.order d : ℝ≥0∞)⁻¹ + (P.G₀.order d : ℝ≥0∞)⁻¹ := by
+        ring
+    _ ≤ 1 * (P.G₀.order d : ℝ≥0∞)⁻¹ + (P.G₀.order d : ℝ≥0∞)⁻¹ := by gcongr
+    _ = 2 * (P.G₀.order d : ℝ≥0∞)⁻¹ := by ring
 
 /-- Under `PairingGroupFamily.QDBDHI`, the expected inverse group order
 `(∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal` is negligible. -/

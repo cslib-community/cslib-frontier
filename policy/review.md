@@ -457,11 +457,66 @@ conflicting PR and failed checks. When the reviewer cannot queue, any other non-
 write access may run the same command for the approved head; coordinators sweep for approved heads
 still waiting. Authors do not queue their own PRs.
 
+#### Declared dependencies
+
+A PR that must land after another PR says so in its description, on a whole line outside fenced
+code blocks: `Depends-on: #N`, with further numbers after commas or on further lines. Use it when
+the order matters and the branch does not already contain the other PR's commits: a dependency
+bump waiting for a forward-compatible fix, a migration whose clients land first, or two halves of
+a change split across PRs. `scripts/queue_pr.py` refuses to enqueue until every named PR has
+merged into `main`; a dependency that is open, even one already in the queue, or closed without
+merging refuses, and so does a `Depends-on:` line that is not a list of `#N` numbers. Such a line
+replaces the free-text hold "queue after #N" and needs no release: the tender report lists a PR
+under **Declared dependencies** as soon as its dependencies have merged, and a non-author queues
+the approved head then. Only the description counts. When a dependency no longer applies, the
+author edits the line out and says why in a comment; the non-author who queues reads that
+comment. The line orders landing only: a [stacked layer](#stacked-chains) still merges `main`
+after its lower PR lands, and the approval still covers one exact head.
+
 **Every merge to `main` goes through the merge queue.** Enqueue with `scripts/queue_pr.py`. Never
 call a direct merge endpoint: the REST merge API, a GitHub connector's `merge_pull_request` tool,
 or `gh pr merge --admin`. With admin rights such a call skips the queue: it lands a combination
 that the queue never built, and every queued build restarts on the new `main`. The only exception
 is a human maintainer's explicit request for that PR, recorded in the PR.
+
+### Queue freeze
+
+A landing that invalidates every build cache, such as a pin bump, needs one cold build of its
+head on current `main`, and any PR that enters the queue meanwhile is written for the old `main`
+and can break that build. A maintainer, or a coordinator acting on a maintainer's decision
+recorded in the PR, freezes the queue for such a landing instead of asking in a comment:
+
+```bash
+python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"
+```
+
+This labels the PR `queue-freeze` and posts `FREEZE owner=<id> until=<time> reason=<text>`. While
+that line is in force, `scripts/queue_pr.py` refuses every other PR. A line binds for at most 12
+hours after it is posted and is renewed with a fresh one. The freeze ends when `until` passes,
+when its owner posts `FREEZE-RELEASED by=<id> reason=<text>` (`queue_freeze.py release`; from the
+maintainer's own account, `by=maintainer` ends any freeze), or when the holder is closed or
+merged. `release` posts nothing for an id that is neither the owner nor the maintainer. The
+label only makes the holder discoverable and stays until the holder closes: without a line in
+force it freezes nothing, and removing it could hide a freeze started at the same moment. An issue can hold a freeze for a reason that has no PR, such as a CI outage. These lines
+follow the [record conventions](#verdicts-claims-and-holds) and count only from accounts with
+write access.
+
+- **Review continues.** A freeze stops enqueueing, not review or approval. Approve as usual and
+  queue when it ends; `python3 scripts/queue_freeze.py status` says whether one is in force.
+- **Admissions.** A fix that the landing needs on `main` first is admitted by
+  `FREEZE-ADMIT #<N> by=<id> reason=<text>` on the holder (`queue_freeze.py admit`). Admit only
+  such fixes, with the freeze owner's id as `by=`. An admission lasts for that owner's freeze
+  and its renewals, not for a later freeze on the same holder.
+- **Two owners.** Each owner's freeze on a holder is its own: a release ends only its owner's,
+  and while two are in force a PR is admitted only when both owners admit it.
+- **Entries already queued** keep building. The holder may pass them with `queue_pr.py --jump`,
+  which puts it at the front and is refused for any PR that does not hold a freeze. Nothing is
+  ahead of the holder then, so its queue-prefix replay and hub pacing are skipped. Every entry it
+  passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
+  queue, and its author repairs and requeues it after the landing. That cost to the displaced
+  entries is the accepted price of the landing.
+- **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
+  in review, and release it as soon as the landing succeeds or is abandoned.
 
 ### Restacks
 
@@ -487,9 +542,9 @@ non-author, once the `check_restack.py` check below passes or the delta is revie
 
 When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
-without running the PR's code. It requires the `check_restack.py` check below to pass for the
-current head, merges `origin/main` with their drivers, writes the aggregates as `lake exe mk_all`
-would for the merged tree, and runs the check on the result, both times from a checkout of
+without running the PR's code. It verifies the current head by exact approved-commit identity or
+the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
+as `lake exe mk_all` would for the merged tree, and checks the result, using a checkout of
 `origin/main`. It refuses any other conflict and is a dry run unless given `--push`, which pushes
 the merge only when the check passes and the PR's branch still points at the head it merged. It
 never queues and never comments: post its result line, and queue the new head under the rules

@@ -33,10 +33,16 @@ def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
     # PR without any, and never reach the network. ReviewRecordTests patch their own.
     # Likewise for the changed files, which `main` reads once review records are required.
-    for target, value in (("fetch_review_posts", []), ("changes_library", False)):
+    # Nor do they see a queue freeze, which `main` reads from labelled issues.
+    for target, value in (("fetch_review_posts", []), ("changes_library", False),
+                          ("freeze_check", (None, False))):
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
+    # Nor do they see `Depends-on:` lines in the description (scripts/test_queue_depends.py).
+    depends = patch.object(queue_pr, "dependency_refusal", return_value=None)
+    depends.start()
+    unittest.addModuleCleanup(depends.stop)
 
 
 def check_run(name: str = "ci-checks", status: str = "COMPLETED",
@@ -1589,6 +1595,7 @@ class QueuePrefixTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         with patch.object(cli_mod, "fetch_pr", return_value=ready_pr), \
+             patch.object(cli_mod, "freeze_check", return_value=(None, False)), \
              patch.object(queue_status, "prefix",
                           side_effect=queue_pr.GhError("prefix API failed")), \
              patch.object(cli_mod, "gh_graphql") as api, \
@@ -1612,6 +1619,9 @@ class QueuePrefixTests(unittest.TestCase):
                 "    fh.write(joined + '\\n')\n"
                 "if 'enqueuePullRequest' in joined:\n"
                 "    sys.exit(99)\n"
+                "if 'labels=queue-freeze' in joined:\n"
+                "    sys.stdout.write('[]')\n"
+                "    sys.exit(0)\n"
                 "if 'mergeQueue { entries' in joined:\n"
                 "    sys.stderr.write('HTTP 502 from GitHub\\n')\n"
                 "    sys.exit(1)\n"

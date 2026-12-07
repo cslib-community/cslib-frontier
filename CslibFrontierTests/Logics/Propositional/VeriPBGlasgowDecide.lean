@@ -9,17 +9,6 @@ module
 
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Clique
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
--- `import all`: the kernel evaluates the graph readers and their private helpers, `printOPB` and
--- its private word builders, the parsers and checkers of `Text` and the step `stepTop` of
--- `Redundance`, whose bodies are not exposed, and the unexposed checkers of `Clique` and
--- `SubgraphIso`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Clique
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Dimacs
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Lad
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Print
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Proofs of the Glasgow Subgraph Solver, checked end to end by the kernel.
 

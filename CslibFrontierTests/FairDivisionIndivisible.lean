@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.EnvyCycle
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.NashWelfare
+public import Mathlib.Algebra.Order.Group.Int
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Algebra.Order.Ring.Int
 import Mathlib.Tactic.FinCases

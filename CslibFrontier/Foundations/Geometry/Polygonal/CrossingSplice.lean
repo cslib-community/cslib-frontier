@@ -462,14 +462,17 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
   let q := q₃.concat S
   have hjoinL : A.finish = L.start := hA₁
   have hjoinM : q₁.finish = M.reverse.start :=
-    (endpoint_concat A L hjoinL true).trans (hM₁.symm.trans (endpoint_reverse M false).symm)
+    (finish_concat hjoinL).trans (hM₁.symm.trans (endpoint_reverse M false).symm)
   have hjoinR : q₂.finish = R.start :=
-    (endpoint_concat q₁ M.reverse hjoinM true).trans ((endpoint_reverse M true).trans hM₀)
-  have hjoinS : q₃.finish = S.start := (endpoint_concat q₂ R hjoinR true).trans hS₀.symm
+    (finish_concat hjoinM).trans ((endpoint_reverse M true).trans hM₀)
+  have hjoinS : q₃.finish = S.start := (finish_concat hjoinR).trans hS₀.symm
   let N := segment ℝ a c ∪ segment ℝ b d
   let cs (tag : Bool) : ℂ := if tag then b else a
   let ce (tag : Bool) : ℂ := if tag then d else c
   let coff (tag : Bool) : ℕ := if tag then q₂.segments else A.segments
+  have hchord_injective : ∀ tag : Bool, Function.Injective (AffineMap.lineMap (cs tag) (ce tag))
+    | false => AffineMap.lineMap_injective ℝ (hport_ne ha hc)
+    | true => AffineMap.lineMap_injective ℝ (hport_ne hb hd)
   have hchord_mem (tag : Bool) {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
       AffineMap.lineMap (cs tag) (ce tag) u ∈ N := by
     cases tag
@@ -517,8 +520,7 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
   have hjGap : p.position j lj < p.position j uj := add_lt_add_right hj₀ _
   have hspan : p.position i ui ≤ p.position j lj := by
     have hstep : (i.val : ℝ) + 1 ≤ j.val := mod_cast hij
-    dsimp only [position]
-    linarith only [hui, hlj, hstep]
+    exact (add_le_add_right hui.le _).trans (hstep.trans (le_add_of_nonneg_right hlj.le))
   -- Map retained source positions of `p` to their positions in `q`.
   let φ (x : ℝ) : ℝ :=
     if x ≤ p.position i li then fA x
@@ -670,12 +672,12 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     obtain ⟨tl, y, hy, hy₁, hy₂⟩ := hcontact l ht (he ▸ hw)
     rw [hx₁, hy₁] at he
     cases tk <;> cases tl
-    · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne ha hc) he]
+    · rw [hx₂, hy₂, hchord_injective false he]
     · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ _ _ hx)
         (he ▸ lineMap_mem_segment ℝ _ _ hy)).elim
     · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ _ _ hy)
         (he.symm ▸ lineMap_mem_segment ℝ _ _ hx)).elim
-    · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne hb hd) he]
+    · rw [hx₂, hy₂, hchord_injective true he]
   have hDisk : q.support ∩ B = N := Set.Subset.antisymm
     (fun w ⟨hw, hdisk⟩ => by
       obtain ⟨k, u, hu, rfl⟩ := (q.mem_support_iff w).mp hw
@@ -689,14 +691,11 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     lift_distinct_positions := ?_, nondegenerate := ?_
     disk_chords := ⟨li, ui, lj, uj, hli, hi₀, hui, hlj, hj₀, huj, ha, hb, hc, hd,
       hDisk, hdisjoint⟩ }⟩
-  · change q.endpoint false = p.start
-    simp only [q, q₃, q₂, q₁, endpoint_concat _ _ hjoinS, endpoint_concat _ _ hjoinR,
-      endpoint_concat _ _ hjoinM, endpoint_concat _ _ hjoinL, Bool.false_eq_true, ↓reduceIte]
-    simpa only [endpoint, Bool.false_eq_true, ↓reduceIte, eval, AffineMap.lineMap_apply_zero,
-      Fin.castSucc_zero, start] using hA₀
-  · exact (endpoint_concat q₃ S hjoinS true).trans <| by
-      simpa only [endpoint, ↓reduceIte, eval, jlast, AffineMap.lineMap_apply_one, Fin.succ_last,
-        finish] using hS₁
+  · exact (start_concat hjoinS).trans ((start_concat hjoinR).trans
+      ((start_concat hjoinM).trans ((start_concat hjoinL).trans
+        (hA₀.trans (p.at_eq_start 0 ⟨le_rfl, zero_le_one⟩ (by simp [position]))))))
+  · exact (finish_concat hjoinS).trans
+      (hS₁.trans (p.at_eq_finish jlast ⟨zero_le_one, le_rfl⟩ (by simp [jlast, position, segments])))
   · rintro (_ | _) <;>
       simp only [q, q₃, q₂, q₁, germ_concat _ _ hjoinS, germ_concat _ _ hjoinR,
         germ_concat _ _ hjoinM, germ_concat _ _ hjoinL, Bool.false_eq_true, ↓reduceIte]
@@ -713,7 +712,7 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     rcases hview k with ⟨l, _, _, ht⟩ | ⟨tag, _, hce⟩
     · exact zero_ne_one (AffineMap.lineMap_injective ℝ ht.ne
         (AffineMap.lineMap_injective ℝ (hp l) (by rwa [ht.eval_eq, ht.eval_eq] at he)))
-    · rw [hce, hce, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] at he
-      cases tag; exacts [hport_ne ha hc he, hport_ne hb hd he]
+    · rw [hce, hce] at he
+      exact zero_ne_one (hchord_injective tag he)
 
 end Cslib.Polygonal.Route

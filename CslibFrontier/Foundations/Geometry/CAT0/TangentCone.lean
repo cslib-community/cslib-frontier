@@ -59,13 +59,15 @@ scoped instance fact_succ (k : ℕ) : Fact (0 < (k : ℝ) + 1) := ⟨by positivi
 /-- The non-principal ultrafilter of the blow-ups. -/
 noncomputable abbrev ω : Ultrafilter ℕ := hyperfilter ℕ
 
-variable {Y : Type} [MetricSpace Y] [CompleteCAT0Space Y]
+universe u
+
+variable {Y : Type u} [MetricSpace Y] [CompleteCAT0Space Y]
 
 /-- The rescaling of `Y` by `k + 1`. -/
-abbrev Scaled (Y : Type) (k : ℕ) : Type := Rescaled ((k : ℝ) + 1) Y
+abbrev Scaled (Y : Type u) (k : ℕ) : Type u := Rescaled ((k : ℝ) + 1) Y
 
 /-- The *blow-up* of `Y` at `o`: the pointed ultralimit of the rescalings of `Y` by `k + 1`. -/
-abbrev Blow (o : Y) : Type := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of o
+abbrev Blow (o : Y) : Type u := Ultralimit (X := Scaled Y) ω fun _ => Rescaled.of o
 
 /-- The tip of the blow-up. -/
 noncomputable abbrev tip (o : Y) : Blow o := Ultralimit.base ω fun _ => Rescaled.of o
@@ -236,7 +238,7 @@ theorem dist_log_le (o y y' : Y) : dist (log o y) (log o y') ≤ dist y y' := by
 
 /-- The *tangent cone* at `o`: the closure of the points of directions and lengths in the
 blow-up. -/
-abbrev Space (o : Y) : Type := closure (cone o)
+abbrev Space (o : Y) : Type u := closure (cone o)
 
 private theorem pt_mem_cone (o y : Y) {α : ℝ} (hα : 0 ≤ α) : pt o y α ∈ cone o := ⟨y, α, hα, rfl⟩
 
