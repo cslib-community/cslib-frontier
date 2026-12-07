@@ -3319,6 +3319,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Enumerate
 public import CslibFrontier.Computability.Circuit.NNF.Negation.Separation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmRemoveTail
 public import CslibFrontier.Computability.PCP.Amplification.Family
+public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly
 public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
 public import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
