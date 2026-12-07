@@ -14,7 +14,6 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Runtime-Parameterized `ReducedKWise` Hashing on the Resizable Word RAM
@@ -275,7 +274,7 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
   obtain ⟨hsafe_p, hft_p₀⟩ :=
     packOutLoop_spec (w₀ := w₀) (b := b) (k := k) hb' hc_lt
       (by rw [hfr_h2, hfr_z]; exact hfr_s) heval_lt hacc_h
-  obtain ⟨res_p, _, _, hs_p, hft_p, _, ht_p, hres_p⟩ := hft_p₀.exists_eq
+  obtain ⟨res_p, _, _, _, hft_p, _, ht_p, hres_p⟩ := hft_p₀.exists_eq
   refine ⟨⟨U, w₀, b, b', k, θ, u, hw₀_pos, hw₀, hU, hb', hk_pos, hc_lt, rfl, rfl,
       hfr_h, hfit_h, hfr_s, hfit_s, hdisj, hrep⟩,
     ⟨w₀, b, b', k, hw₀_pos, hw₀, hc_lt, rfl, hhb_lt, hα_eq ▸ θ.1.isLt, hu_lt_w0⟩,

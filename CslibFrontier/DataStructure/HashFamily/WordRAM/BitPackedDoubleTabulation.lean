@@ -1443,17 +1443,15 @@ private theorem framedTriple_evalGenProg {w w₀ R c_tab d b_char M_out base s_v
       (2 * (c_tab + 2) * d) ∅ fun _ t => t = s := fun rKey => by
     refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
       (fun k st t => t = s ∧ st.1 = k) ⟨rfl, rfl⟩
-      (fun k hk ⟨j, out⟩ t ⟨ht, hj⟩ _ => ⟨trivial, ?_⟩)
+      (fun k hk ⟨j, _⟩ t ⟨ht, hj⟩ _ => ⟨trivial, ?_⟩)
       fun _ _ ⟨ht, _⟩ _ => ht).2
     dsimp only at hj
     subst t; subst j
-    obtain ⟨res_in, w_in, _, _, hft_in_raw, _, ht_eq, hy_lt⟩ :=
+    obtain ⟨res_in, _, _, _, hft_in, _, ht_eq, hy_lt⟩ :=
       (framedTriple_innerLoop (w₀ := w₀) (R := R) (d_par := d) (M_out := M_out)
         (m := c_tab) (i := 0) (y := 0) (r := rKey)
         hw hk hfr (by omega) (Nat.two_pow_pos b_char)).exists_eq
-    have hft_in := hft_in_raw.mono (Q' := fun r' t' => r' = res_in ∧ t' = s) le_rfl
-      fun _ _ ⟨hr, ht⟩ => ⟨hr, ht.trans ht_eq⟩
-    clear hft_in_raw
+    rw [ht_eq] at hft_in
     have hrd₁ := framedTriple_readPackedGen (w := w) (base := base) (offset := 1)
       (N := topEntries c_tab d b_char) (k := b_char)
       (idx := (k * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val) (s := s)
