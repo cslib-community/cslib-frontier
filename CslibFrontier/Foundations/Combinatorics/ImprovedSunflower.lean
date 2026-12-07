@@ -13,6 +13,8 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Nat.Log
 
+import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Entropy.Fano
@@ -34,18 +36,20 @@ import Mathlib.Tactic.Positivity
 
 A family `F` of finite sets is *`κ`-spread* (`Cslib.IsSpread`) if every subset `T` is contained in
 at most `κ ^ (-#T) · #F` members of `F`, written division-free as
-`κ ^ #T * #(F.filter (T ⊆ ·)) ≤ #F` ([AlweissLovettWuZhang2021], Section 1). (Unlike
+`κ ^ #T * #(F.filter (T ⊆ ·)) ≤ #F` ([AlweissLovettWuZhang2021], Section 1 / arXiv:1908.08483
+Definition 1.10, omitting the `|F| ≥ κ ^ w` size side condition as in [Rao2020]). (Unlike
 `Cslib.Probability.Spread.IsSpread`, which uses Talagrand's small-parameter `q`-spread convention
 on real mass functions over a `[Fintype ι]` ground set, `Cslib.IsSpread` uses the ALWZ
 large-parameter `κ ≥ 1` division-free convention on finite families `F : Finset (Finset α)` over an
 arbitrary ground type `α`.)
 
-The **Alweiss–Lovett–Wu–Zhang spread lemma** ([AlweissLovettWuZhang2021], Section 1;
-[Rao2020], Lemma 2) states that for a nonempty `κ`-spread family of sets of size at most `w` with
-`κ ≥ spreadThreshold r w`, a `1 / r`-random subset `W` of the ground set contains a member of `F`
-with probability strictly greater than `1 - 1 / r` (`Cslib.spread_lemma`). A union bound over a
-uniformly random `r`-coloring then yields `r` pairwise disjoint sets
-(`Cslib.exists_pairwiseDisjoint_of_isSpread`).
+The **Alweiss–Lovett–Wu–Zhang spread lemma** ([AlweissLovettWuZhang2021], Section 1 /
+arXiv:1908.08483 Definition 1.5; cf. [Rao2020], Lemma 4 for uniform fixed-size subsets) states that
+for a nonempty `κ`-spread family of sets of size at most `w` with `κ ≥ spreadThreshold r w`, a
+`1 / r`-random subset `W` of the ground set contains a member of `F` with probability strictly
+greater than `1 - 1 / r` (`Cslib.spread_lemma`). A union bound over a uniformly random `r`-coloring
+then yields `r` pairwise disjoint sets (`Cslib.exists_pairwiseDisjoint_of_isSpread`,
+[AlweissLovettWuZhang2021], Section 1 / arXiv:1908.08483 Lemma 1.6; [Rao2020], Lemma 2).
 
 Passing to a maximal heavy link reduces any `w`-uniform family of size exceeding
 `improvedSunflowerBound r w = (spreadThreshold r w) ^ w` to a `spreadThreshold r w`-spread family
@@ -96,7 +100,8 @@ conditions on `T = A i ∩ S*(W ∪ A i)` with a single uniform layer density `q
 
 ## Main definitions
 
-* `Cslib.IsSpread`: `κ`-spreadness of a finite set family ([AlweissLovettWuZhang2021], Section 1).
+* `Cslib.IsSpread`: `κ`-spreadness of a finite set family ([AlweissLovettWuZhang2021], Section 1 /
+  arXiv:1908.08483 Definition 1.10, omitting `|F| ≥ κ ^ w` as in [Rao2020]).
 * `Cslib.bernoulliSubsetPMF`: `q`-random subset of a finite ground type.
 * `Cslib.spreadThreshold`, `Cslib.improvedSunflowerBound`: explicit computable ALWZ spread
   threshold and sunflower size bound.
@@ -108,13 +113,14 @@ conditions on `T = A i ∩ S*(W ∪ A i)` with a single uniform layer density `q
 * `Cslib.multi_round_spread_miss_prob_le`: general `m`-round spread miss-probability bound
   `(log₂(2 / q) / log₂ κ) ^ m · w` for any `κ`-spread family of sets of size at most `w`.
 * `Cslib.spread_lemma`: **Alweiss–Lovett–Wu–Zhang spread lemma** ([AlweissLovettWuZhang2021],
-  Section 1; [Rao2020], Lemma 2) — a `1 / r`-random subset contains a member of any
-  `(spreadThreshold r w)`-spread family of sets of size at most `w` with probability strictly
-  greater than `1 - 1 / r`.
+  Section 1 / arXiv:1908.08483 Definition 1.5; cf. [Rao2020], Lemma 4) — a `1 / r`-random subset
+  contains a member of any `(spreadThreshold r w)`-spread family of sets of size at most `w` with
+  probability strictly greater than `1 - 1 / r`.
 * `Cslib.exists_pairwiseDisjoint_of_isSpread_fin_lift`: lifts any finite-ground-type `κ`-spread
   pairwise-disjoint extractor to an arbitrary ground type `α`.
 * `Cslib.exists_pairwiseDisjoint_of_isSpread`: every `(spreadThreshold r w)`-spread family of
-  nonempty sets of size at most `w` contains `r` pairwise disjoint sets.
+  nonempty sets of size at most `w` contains `r` pairwise disjoint sets ([AlweissLovettWuZhang2021],
+  Section 1 / arXiv:1908.08483 Lemma 1.6; [Rao2020], Lemma 2).
 * `Cslib.containsSunflower_of_pow_lt_of_spread_disjoint`: maximal heavy-link reduction from any
   `κ`-spread pairwise-disjoint extractor to the sunflower lemma for `w`-uniform families exceeding
   `κ ^ w` sets.
@@ -132,8 +138,8 @@ conditions on `T = A i ∩ S*(W ∪ A i)` with a single uniform layer density `q
 
 * [R. Alweiss, S. Lovett, K. Wu, J. Zhang, *Improved Bounds for the Sunflower
   Lemma*][AlweissLovettWuZhang2021], Section 1 (arXiv:1908.08483, Theorem 1.4, Definition 1.5,
-  Lemma 1.6)
-* [A. Rao, *Coding for Sunflowers*][Rao2020], Theorem 1 and Lemma 2
+  Lemma 1.6, Definition 1.10)
+* [A. Rao, *Coding for Sunflowers*][Rao2020], Theorem 1, Lemma 2, and Lemma 4
 * [P. Erdős, R. Rado, *Intersection Theorems for Systems of Sets*][ErdosRado1960], Theorem
 -/
 
@@ -155,7 +161,8 @@ variable {α : Type*} [DecidableEq α]
 
 /-- A family `F` of finite sets is **`κ`-spread** if every subset `T` is contained in at most
 `κ ^ (-#T) · #F` members of `F`, stated division-free as
-`κ ^ #T * #(F.filter (T ⊆ ·)) ≤ #F` ([AlweissLovettWuZhang2021], Section 1). -/
+`κ ^ #T * #(F.filter (T ⊆ ·)) ≤ #F` ([AlweissLovettWuZhang2021], Section 1 / arXiv:1908.08483
+Definition 1.10, omitting the `|F| ≥ κ ^ w` size side condition as in [Rao2020]). -/
 @[expose] def IsSpread (κ : ℝ) (F : Finset (Finset α)) : Prop :=
   ∀ T : Finset α, κ ^ T.card * (F.filter fun S => T ⊆ S).card ≤ F.card
 
@@ -1409,10 +1416,11 @@ private theorem spreadThreshold_miss_bound_lt_inv {r w : ℕ} (hr : 2 ≤ r) {q 
     linarith
   exact (mul_le_mul_of_nonneg_right hpow_m (Nat.cast_nonneg w)).trans_lt (hfinal.trans_lt hstrict)
 
-/-- **The Alweiss–Lovett–Wu–Zhang Spread Lemma** ([AlweissLovettWuZhang2021], Section 1;
-[Rao2020], Lemma 2): if `F` is a nonempty `(spreadThreshold r w)`-spread family of sets of size at
-most `w` (`1 ≤ r`), then a `1 / r`-random subset of the ground type `α` contains a member of `F`
-with probability strictly greater than `1 - 1 / r`. -/
+/-- **The Alweiss–Lovett–Wu–Zhang Spread Lemma** ([AlweissLovettWuZhang2021], Section 1 /
+arXiv:1908.08483 Definition 1.5; cf. [Rao2020], Lemma 4 for uniform fixed-size subsets): if `F` is
+a nonempty `(spreadThreshold r w)`-spread family of sets of size at most `w` (`1 ≤ r`), then a
+`1 / r`-random subset of the ground type `α` contains a member of `F` with probability strictly
+greater than `1 - 1 / r`. -/
 theorem spread_lemma {r w : ℕ} (hr : 1 ≤ r) {F : Finset (Finset α)} (hFne : F.Nonempty)
     (hFw : ∀ S ∈ F, S.card ≤ w) (hspread : IsSpread (spreadThreshold r w : ℝ) F) :
     1 - 1 / (r : ℝ) <
@@ -1718,8 +1726,8 @@ theorem exists_pairwiseDisjoint_of_isSpread_fin_lift {κ : ℝ} {r w : ℕ}
       Finset.disjoint_iff_inter_eq_empty.mp hdisj, Finset.map_empty]
 
 /-- Every `(spreadThreshold r w)`-spread family of nonempty sets of size at most `w` on any ground
-type `α` contains `r` pairwise disjoint sets ([AlweissLovettWuZhang2021], Section 1;
-[Rao2020], Lemma 2). -/
+type `α` contains `r` pairwise disjoint sets ([AlweissLovettWuZhang2021], Section 1 /
+arXiv:1908.08483 Lemma 1.6; [Rao2020], Lemma 2). -/
 theorem exists_pairwiseDisjoint_of_isSpread {r w : ℕ}
     {F : Finset (Finset α)} (hFne : F.Nonempty) (hFpos : ∀ S ∈ F, S.Nonempty)
     (hFw : ∀ S ∈ F, S.card ≤ w) (hspread : IsSpread (spreadThreshold r w : ℝ) F) :
@@ -2020,30 +2028,11 @@ private theorem nat_pow_seven_le_two_pow : ∀ k : ℕ, k ^ 7 ≤ 2 ^ 24 * 2 ^ k
         _ = 2 ^ 24 * 2 ^ (k + 1) := by ring
 
 private theorem clog_pow_seven_le (n : ℕ) : (Nat.clog 2 n) ^ 7 ≤ 2 ^ 25 * n := by
-  rcases Nat.eq_zero_or_pos (Nat.clog 2 n) with h0 | hpos
-  · simp [h0]
-  · have hlt : 2 ^ (Nat.clog 2 n - 1) < n := (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega)
-    have hpow : 2 ^ Nat.clog 2 n ≤ 2 * n := by
-      have h1 : 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-        rw [← pow_succ', Nat.sub_add_cancel hpos]
-      omega
-    calc (Nat.clog 2 n) ^ 7 ≤ 2 ^ 24 * 2 ^ Nat.clog 2 n := nat_pow_seven_le_two_pow _
-      _ ≤ 2 ^ 24 * (2 * n) := Nat.mul_le_mul_left _ hpow
+  rcases eq_or_ne n 0 with rfl | hn
+  · simp
+  · calc (Nat.clog 2 n) ^ 7 ≤ 2 ^ 24 * 2 ^ Nat.clog 2 n := nat_pow_seven_le_two_pow _
+      _ ≤ 2 ^ 24 * (2 * n) := Nat.mul_le_mul_left _ (Nat.pow_clog_le_mul Nat.one_lt_two hn)
       _ = 2 ^ 25 * n := by ring
-
-private theorem half_pow_half_le_factorial (w : ℕ) : (w / 2) ^ (w / 2) ≤ w.factorial := by
-  have hfact_tail : ∀ a m : ℕ, a.factorial * a ^ m ≤ (a + m).factorial := by
-    intro a m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      calc a.factorial * a ^ (m + 1) = (a.factorial * a ^ m) * a := by ring
-        _ ≤ (a + m).factorial * (a + m + 1) := Nat.mul_le_mul ih (by omega)
-        _ = (a + (m + 1)).factorial := by
-            rw [show a + (m + 1) = (a + m) + 1 by omega, Nat.factorial_succ, mul_comm]
-  have h3 : (w / 2) ^ (w / 2) ≤ (w / 2 + w / 2).factorial :=
-    (Nat.le_mul_of_pos_left _ (Nat.factorial_pos _)).trans (hfact_tail (w / 2) (w / 2))
-  exact h3.trans (Nat.factorial_le (by omega))
 
 /-- **Asymptotic domination over Erdős–Rado (`Cslib.sunflowerBound`, [ErdosRado1960], Theorem)**:
 for every `2 ≤ r`, there exists `w₀` such that for all `w ≥ w₀`,
@@ -2105,7 +2094,7 @@ theorem improvedSunflowerBound_lt_sunflowerBound_eventually {r : ℕ} (hr : 2 �
       _ < (w / 2) ^ (w / 2) := Nat.pow_lt_pow_left hκ3_lt (by omega)
   calc improvedSunflowerBound r w = spreadThreshold r w ^ w := rfl
     _ < (w / 2) ^ (w / 2) := hpow_lt
-    _ ≤ w.factorial := half_pow_half_le_factorial w
+    _ ≤ w.factorial := Nat.half_pow_half_le_factorial w
     _ ≤ (r - 1) ^ w * w.factorial := Nat.le_mul_of_pos_left _ (Nat.pow_pos (by omega))
     _ = sunflowerBound r w := rfl
 
