@@ -4064,6 +4064,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Vnoc
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestSegments
 public import CslibFrontier.Foundations.Quantum.LinearityRounding
 public import CslibFrontier.Foundations.Quantum.Algebra.CStar
+public import CslibFrontier.Algorithms.Lean.Prescan
 public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountTriple
