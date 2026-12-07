@@ -40,21 +40,35 @@ open Cslib.WordRAM.Realization
 
 /-- Six-region Word-RAM memory layout for `BlockPoolState`. -/
 structure BlockPoolLayout where
+  /-- Number of buckets (`≥ 1`). -/
   M : ℕ
+  /-- Target full-block item capacity (`≥ 64`). -/
   K : ℕ
+  /-- Maximum number of virtual slab positions per bucket. -/
   maxSlabs : ℕ
+  /-- Maximum number of physical blocks (`≥ 1`). -/
   maxBlks : ℕ
+  /-- Per-bucket entry stride in `bktMetaReg` (`≥ 5`, slots `5..` caller-owned). -/
   bktStride : ℕ
+  /-- Bit width per packed pointer/metadata entry (`≤ w`). -/
   ptrBits : ℕ
+  /-- Machine word bit-width `w`. -/
   w : ℕ
+  /-- Base word address of the 8-word header region `hdrReg`. -/
   hdrBase : ℕ
+  /-- Base word address of the packed per-bucket metadata region `bktMetaReg`. -/
   bktMetaBase : ℕ
+  /-- Base word address of the packed per-bucket slab directory `slabOfReg`. -/
   slabOfBase : ℕ
+  /-- Base word address of the packed tail-ring and tail-block region `tailRingReg`. -/
   tailRingBase : ℕ
+  /-- Base word address of the packed physical-block table region `blkReg`. -/
   blkBase : ℕ
+  /-- Base word address of the packed reverse tail-owner map `tailOwnerReg`. -/
   tailOwnerBase : ℕ
   deriving DecidableEq
 
+/-- Faithful 13-word register encoding of `BlockPoolLayout`. -/
 word_enc_structure encBlockPoolLayout : BlockPoolLayout where
   M : wordWords, K : wordWords, maxSlabs : wordWords, maxBlks : wordWords,
   bktStride : wordWords, ptrBits : wordWords, w : wordWords, hdrBase : wordWords,
