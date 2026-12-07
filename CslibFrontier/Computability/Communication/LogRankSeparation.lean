@@ -16,10 +16,10 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Matrix.Mul
 
 import CslibFrontier.Computability.Communication.Discrepancy
-import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
 import CslibFrontier.Computability.Communication.Lifting.Complexity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
@@ -266,8 +266,7 @@ theorem ecomplexityFun_liftedKushilevitz_ge {t : ℕ} (ht : 1 ≤ t) :
     have hlog : Real.log ((6 ^ t : ℕ) : ℝ) = (t : ℝ) * Real.log 6 := by
       push_cast; rw [Real.log_pow]
     rw [hlog]
-    push_cast
-    nlinarith [show (0 : ℝ) ≤ (t : ℝ) by positivity]
+    cast_nlinarith [show (0 : ℝ) ≤ (t : ℝ) by positivity]
   have hlift := complexity_mul_bits_le_ecomplexityFun_dotProduct hn hb (kushilevitzIter t)
   rw [complexity_kushilevitzIter t] at hlift
   refine Protocol.le_ecomplexityFun_iff.2 fun p hp => ?_
@@ -370,14 +369,16 @@ private theorem exists_mul_lt_one_add_pow {δ : ℝ} (hδ : 0 < δ) (M : ℝ) :
     rwa [Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub (by omega : 1 ≤ t), Nat.cast_one]
       at hcast
   have hceil : 2 * max 0 M / δ ^ 2 < (t : ℝ) - 1 := by
-    have ht_ge : (Nat.ceil (2 * max 0 M / δ ^ 2) : ℝ) + 2 ≤ t := by
-      exact_mod_cast le_max_right 2 _
-    linarith [Nat.le_ceil (2 * max 0 M / δ ^ 2)]
+    have ht_ge : Nat.ceil (2 * max 0 M / δ ^ 2) + 2 ≤ t := le_max_right 2 _
+    cast_linarith [Nat.le_ceil (2 * max 0 M / δ ^ 2), ht_ge]
   have hmul_lt : 2 * max 0 M < ((t : ℝ) - 1) * δ ^ 2 :=
     (div_lt_iff₀ (sq_pos_of_pos hδ)).1 hceil
-  have ht_pos : (0 : ℝ) < t := by exact_mod_cast (show 0 < t by omega)
   have hMle : M ≤ max 0 M := le_max_right _ _
-  nlinarith
+  cast_nlinarith [ht2, hchoose, hch_eq, hmul_lt, hMle]
+
+private theorem logb_rank_liftedKushilevitz_nonneg {t : ℕ} (ht : 1 ≤ t) :
+    0 ≤ Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank :=
+  Real.logb_nonneg (by norm_num) (by exact_mod_cast one_le_rank_liftedKushilevitz ht)
 
 /-- **Nisan–Wigderson (1995) / Kushilevitz (1994) superlinear `log₃ 6` log-rank separation**
 ([NisanWigderson1995], Section 2, Theorem 1 and p. 560, footnote 1):
@@ -394,26 +395,22 @@ theorem exists_logRank_separation_rpow {α : ℝ} (hα : α < Real.logb 3 6) (C 
     have ht1 : 1 ≤ t := le_max_left _ _
     refine ⟨Fin (6 ^ t) → BitString (6144 * t), Fin (6 ^ t) → BitString (6144 * t),
       inferInstance, inferInstance, liftedKushilevitz t, fun p hp => ?_⟩
-    have hr1 : 1 ≤ (communicationMatrix ℝ (liftedKushilevitz t)).rank :=
-      one_le_rank_liftedKushilevitz ht1
-    have hlog_nn : 0 ≤ Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank :=
-      Real.logb_nonneg (by norm_num) (by exact_mod_cast hr1)
+    have hlog_nn := logb_rank_liftedKushilevitz_nonneg ht1
     have hrpow_le : (Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank + 1) ^ α ≤ 1 :=
       Real.rpow_le_one_of_one_le_of_nonpos (by linarith) hα_le
     have hrpow_nn : 0 ≤ (Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank + 1) ^ α :=
       Real.rpow_nonneg (by linarith) α
-    have hdepth_ge : ((8 * t * 6 ^ t : ℕ) : ℝ) ≤ (p.depth : ℝ) := by
+    have hdepth_nat : 8 * t * 6 ^ t ≤ p.depth := by
       exact_mod_cast Protocol.le_ecomplexityFun_iff.1 (ecomplexityFun_liftedKushilevitz_ge ht1) p hp
     have hC_lt : max 0 C < (t : ℝ) := by
-      have h2 : (Nat.ceil (max 0 C) : ℝ) + 1 ≤ t := by exact_mod_cast le_max_right 1 _
-      linarith [Nat.le_ceil (max 0 C)]
+      have h2 : Nat.ceil (max 0 C) + 1 ≤ t := le_max_right 1 _
+      cast_linarith [Nat.le_ceil (max 0 C), h2]
     have h6ge : (1 : ℝ) ≤ (6 : ℝ) ^ t := one_le_pow₀ (by norm_num)
     have hC_bound : C * (Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank + 1) ^ α ≤
         max 0 C :=
       (mul_le_mul_of_nonneg_right (le_max_right 0 C) hrpow_nn).trans <|
         (mul_le_mul_of_nonneg_left hrpow_le (le_max_left 0 C)).trans_eq (mul_one _)
-    push_cast at hdepth_ge
-    nlinarith
+    cast_nlinarith [hdepth_nat, hC_lt, h6ge, hC_bound]
   · push Not at hα_le
     have hα_lt2 : α < 2 := hα.trans <|
       (Real.logb_lt_iff_lt_rpow (by norm_num) (by norm_num)).2 (by norm_num)
@@ -426,16 +423,12 @@ theorem exists_logRank_separation_rpow {α : ℝ} (hα : α < Real.logb 3 6) (C 
     have ht1 : 1 ≤ t := by omega
     refine ⟨Fin (6 ^ t) → BitString (6144 * t), Fin (6 ^ t) → BitString (6144 * t),
       inferInstance, inferInstance, liftedKushilevitz t, fun p hp => ?_⟩
-    have hr1 : 1 ≤ (communicationMatrix ℝ (liftedKushilevitz t)).rank :=
-      one_le_rank_liftedKushilevitz ht1
-    have hlog_nn : 0 ≤ Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank :=
-      Real.logb_nonneg (by norm_num) (by exact_mod_cast hr1)
+    have hlog_nn := logb_rank_liftedKushilevitz_nonneg ht1
     have hlog_le : Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank + 1 ≤
         (6149 : ℝ) * (t : ℝ) * ((3 : ℝ) ^ t) := by
       have h1 := realLogb_rank_liftedKushilevitz_le ht1
       have h3ge : (1 : ℝ) ≤ (3 : ℝ) ^ t := one_le_pow₀ (by norm_num)
-      have htge : (1 : ℝ) ≤ t := by exact_mod_cast ht1
-      push_cast at h1; nlinarith
+      cast_nlinarith [h1, ht1, h3ge]
     have hrpow_le :
         (Real.logb 2 (communicationMatrix ℝ (liftedKushilevitz t)).rank + 1) ^ α ≤
           (6149 : ℝ) ^ α * (t : ℝ) ^ 2 * ((3 : ℝ) ^ α) ^ t := by

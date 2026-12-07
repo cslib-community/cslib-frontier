@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Communication.Equality
 import CslibFrontier.Computability.Communication.Newman
 import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -312,30 +313,13 @@ theorem PublicCoin.ecomplexityFun_equality_one_third_le [Finite X] [DecidableEq 
 private theorem depth_le_one_eq_const_left_or_right {Y Z : Type*} (p : Protocol X Y Z)
     (hd : p.depth ≤ 1) :
     (∀ x y₁ y₂, p.run x y₁ = p.run x y₂) ∨ (∀ x₁ x₂ y, p.run x₁ y = p.run x₂ y) := by
-  cases p with
-  | output z => exact Or.inl fun _ _ _ => rfl
-  | alice send p₀ p₁ =>
-    left
-    simp only [Protocol.depth_alice] at hd
-    cases p₀ with
-    | output z₀ =>
-      cases p₁ with
-      | output z₁ => intro x _ _; simp
-      | alice _ _ _ => simp at hd
-      | bob _ _ _ => simp at hd
-    | alice _ _ _ => simp at hd
-    | bob _ _ _ => simp at hd
-  | bob send p₀ p₁ =>
-    right
-    simp only [Protocol.depth_bob] at hd
-    cases p₀ with
-    | output z₀ =>
-      cases p₁ with
-      | output z₁ => intro _ _ y; simp
-      | alice _ _ _ => simp at hd
-      | bob _ _ _ => simp at hd
-    | alice _ _ _ => simp at hd
-    | bob _ _ _ => simp at hd
+  match p with
+  | .output _ => exact Or.inl fun _ _ _ => rfl
+  | .alice _ (.output _) (.output _) => exact Or.inl fun _ _ _ => by simp
+  | .bob _ (.output _) (.output _) => exact Or.inr fun _ _ _ => by simp
+  | .alice _ (.alice ..) _ | .alice _ (.bob ..) _ | .alice _ _ (.alice ..) | .alice _ _ (.bob ..)
+  | .bob _ (.alice ..) _ | .bob _ (.bob ..) _ | .bob _ _ (.alice ..) | .bob _ _ (.bob ..) =>
+    simp at hd
 
 private theorem two_le_card_err_of_ignore_second [DecidableEq X] {a b : X} (hab : a ≠ b)
     (g : X → X → Bool) (hconst : ∀ x y₁ y₂, g x y₁ = g x y₂) :
@@ -413,10 +397,9 @@ theorem PublicCoin.two_le_ecomplexityFun_equality [Fintype X] [DecidableEq X]
             simpa only [equality, eq_comm] using hq
         exact hbij ▸ hswap
     rw [← sum_filter, sum_const, nsmul_eq_mul]
-    have hcountR : (2 : ℝ) ≤ (#S : ℝ) := by exact_mod_cast hcount
     change (1 / 2 : ℝ) ≤ (#S : ℝ) * ((2 * 2 : ℕ) : ℝ)⁻¹
     norm_num
-    linarith
+    cast_linarith [hcount]
   linarith
 
 /-- **Exact public-coin communication complexity of `equality` at error `1 / 3`**: for every
@@ -577,6 +560,31 @@ private theorem acceptProb_eq_sum_leafMarginals {a b : ℕ} {X Y : Type*}
   push_cast
   ring
 
+private theorem card_filter_bitString_div_le_one {k : ℕ} (P : BitString k → Prop)
+    [DecidablePred P] :
+    (#{r : BitString k | P r} : ℝ) / (2 : ℝ) ^ k ≤ 1 := by
+  rw [div_le_one (by positivity)]
+  exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ, BitString.card])
+
+open Classical in
+private theorem acceptProb_add_errorProb_diag {a b : ℕ} {X : Type*} [DecidableEq X]
+    (P : PrivateCoin a b X X Bool) (x : X) :
+    ((PMF.uniformOfFintype (BitString a × BitString b)).toOuterMeasure
+      {r | P.run (x, r.1) (x, r.2) = true}).toReal +
+    P.errorProb (fun u v z => equality u v = z) x x = 1 := by
+  rw [PrivateCoin.errorProb, PMF.toOuterMeasure_apply_toReal, PMF.toOuterMeasure_apply_toReal]
+  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    Set.mem_ofPred_eq, equality, decide_true, Bool.true_eq, Bool.not_eq_true]
+  rw [← sum_filter, ← sum_filter, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, ← add_mul]
+  have htot := card_filter_add_card_filter_not
+    (s := (univ : Finset (BitString a × BitString b)))
+    (fun r => P.run (x, r.1) (x, r.2) = true)
+  simp only [Bool.not_eq_true, card_univ] at htot
+  have htotR : ((#{r : BitString a × BitString b | P.run (x, r.1) (x, r.2) = true} : ℝ) +
+      #{r : BitString a × BitString b | P.run (x, r.1) (x, r.2) = false}) =
+      (Fintype.card (BitString a × BitString b) : ℝ) := by exact_mod_cast htot
+  rw [htotR, mul_inv_cancel₀ (by positivity)]
+
 open Classical in
 /-- **Private-coin finite-set cardinality bound for `equality`** ([KushilevitzNisan1997, Chapter 3,
 Example 3.9]): if a private-coin protocol `P : PrivateCoin a b X X Bool` solves `equality` on a
@@ -593,38 +601,13 @@ theorem PrivateCoin.card_le_pow_two_pow_depth_of_solves_equality {a b : ℕ} {X 
   let pB : X → Fin P.leafCount → ℝ := fun v ℓ =>
     (#{rB : BitString b | (v, rB) ∈ P.leafBob ℓ} : ℝ) / (2 : ℝ) ^ b
   have hpA_nn (u : X) (ℓ : Fin P.leafCount) : 0 ≤ pA u ℓ := by dsimp only [pA]; positivity
-  have hpA_le1 (u : X) (ℓ : Fin P.leafCount) : pA u ℓ ≤ 1 := by
-    dsimp only [pA]
-    rw [div_le_one (by positivity)]
-    exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ, BitString.card])
+  have hpA_le1 (u : X) (ℓ : Fin P.leafCount) : pA u ℓ ≤ 1 := card_filter_bitString_div_le_one _
   have hpB_nn (v : X) (ℓ : Fin P.leafCount) : 0 ≤ pB v ℓ := by dsimp only [pB]; positivity
-  have hpB_le1 (v : X) (ℓ : Fin P.leafCount) : pB v ℓ ≤ 1 := by
-    dsimp only [pB]
-    rw [div_le_one (by positivity)]
-    exact_mod_cast (card_filter_le _ _).trans_eq (by rw [card_univ, BitString.card])
+  have hpB_le1 (v : X) (ℓ : Fin P.leafCount) : pB v ℓ ≤ 1 := card_filter_bitString_div_le_one _
   have hacc_diag (x : X) : 1 - ε ≤ ∑ ℓ ∈ T, pA x ℓ * pB x ℓ := by
-    have herr : P.errorProb (fun u v z => equality u v = z) x x ≤ ε := hP x trivial x trivial
-    have hcomp :
-        ((PMF.uniformOfFintype (BitString a × BitString b)).toOuterMeasure
-          {r | P.run (x, r.1) (x, r.2) = true}).toReal +
-        P.errorProb (fun u v z => equality u v = z) x x = 1 := by
-      rw [PrivateCoin.errorProb, PMF.toOuterMeasure_apply_toReal, PMF.toOuterMeasure_apply_toReal]
-      simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-        Set.mem_ofPred_eq, equality, decide_true, Bool.true_eq, Bool.not_eq_true]
-      rw [← sum_filter, ← sum_filter, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul,
-        ← add_mul]
-      have htot := card_filter_add_card_filter_not
-        (s := (univ : Finset (BitString a × BitString b)))
-        (fun r => P.run (x, r.1) (x, r.2) = true)
-      simp only [Bool.not_eq_true, card_univ] at htot
-      have htotR : ((#{r : BitString a × BitString b | P.run (x, r.1) (x, r.2) = true} : ℝ) +
-          #{r : BitString a × BitString b | P.run (x, r.1) (x, r.2) = false}) =
-          (Fintype.card (BitString a × BitString b) : ℝ) := by exact_mod_cast htot
-      rw [htotR, mul_inv_cancel₀ (by positivity)]
     rw [← acceptProb_eq_sum_leafMarginals P x x]
-    linarith
+    linarith [hP x trivial x trivial, acceptProb_add_errorProb_diag P x]
   have hacc_off {x y : X} (hxy : x ≠ y) : ∑ ℓ ∈ T, pA x ℓ * pB y ℓ ≤ ε := by
-    have herr : P.errorProb (fun u v z => equality u v = z) x y ≤ ε := hP x trivial y trivial
     have heq : P.errorProb (fun u v z => equality u v = z) x y =
         ((PMF.uniformOfFintype (BitString a × BitString b)).toOuterMeasure
           {r | P.run (x, r.1) (y, r.2) = true}).toReal := by
@@ -633,10 +616,8 @@ theorem PrivateCoin.card_le_pow_two_pow_depth_of_solves_equality {a b : ℕ} {X 
       ext r
       simp [equality, hxy]
     rw [← acceptProb_eq_sum_leafMarginals P x y, ← heq]
-    exact herr
+    exact hP x trivial y trivial
   have hsep {x y : X} (hxy : x ≠ y) : 1 - 2 * ε ≤ ∑ ℓ ∈ T, |pA x ℓ - pA y ℓ| := by
-    have hd := hacc_diag y
-    have ho := hacc_off hxy
     have hdiff : ∑ ℓ ∈ T, pA y ℓ * pB y ℓ - ∑ ℓ ∈ T, pA x ℓ * pB y ℓ ≤
         ∑ ℓ ∈ T, |pA x ℓ - pA y ℓ| := by
       rw [← sum_sub_distrib]
@@ -649,7 +630,7 @@ theorem PrivateCoin.card_le_pow_two_pow_depth_of_solves_equality {a b : ℕ} {X 
         _ ≤ |pA y ℓ - pA x ℓ| * 1 :=
             mul_le_mul_of_nonneg_left (hpB_le1 y ℓ) (abs_nonneg _)
         _ = |pA x ℓ - pA y ℓ| := by rw [mul_one, abs_sub_comm]
-    linarith
+    linarith [hacc_diag y, hacc_off hxy]
   set M : ℕ := ⌊(#T : ℝ) / (1 - 2 * ε)⌋₊ + 1
   have hM1 : 1 ≤ M := Nat.succ_pos _
   let bucket : X → (T → Fin M) := fun x ℓ =>
@@ -659,33 +640,29 @@ theorem PrivateCoin.card_le_pow_two_pow_depth_of_solves_equality {a b : ℕ} {X 
     by_contra hne
     have hsum_le : ∑ ℓ ∈ T, |pA x ℓ - pA y ℓ| ≤ (#T : ℝ) / (M : ℝ) := by
       calc ∑ ℓ ∈ T, |pA x ℓ - pA y ℓ|
-          ≤ ∑ _ℓ ∈ T, (1 / (M : ℝ)) := by
-            refine sum_le_sum fun ℓ hℓ => ?_
-            have hbe := congrArg Fin.val (congrFun hxy_eq ⟨ℓ, hℓ⟩)
-            exact abs_sub_le_inv_of_bucket_eq hM1 (hpA_nn x ℓ) (hpA_le1 x ℓ)
-              (hpA_nn y ℓ) (hpA_le1 y ℓ) hbe
-        _ = (#T : ℝ) / (M : ℝ) := by
-            rw [sum_const, nsmul_eq_mul, mul_one_div]
+          ≤ ∑ _ℓ ∈ T, (1 / (M : ℝ)) :=
+            sum_le_sum fun ℓ hℓ => abs_sub_le_inv_of_bucket_eq hM1 (hpA_nn x ℓ) (hpA_le1 x ℓ)
+              (hpA_nn y ℓ) (hpA_le1 y ℓ) (congrArg Fin.val (congrFun hxy_eq ⟨ℓ, hℓ⟩))
+        _ = (#T : ℝ) / (M : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_one_div]
     have hlt_M : (#T : ℝ) / (1 - 2 * ε) < (M : ℝ) := by
       dsimp only [M]
       push_cast
       exact Nat.lt_floor_add_one _
-    have hMpos : (0 : ℝ) < M := by exact_mod_cast (by omega : 0 < M)
+    have hMpos : (0 : ℝ) < M := Nat.cast_pos.mpr hM1
     have hγpos : (0 : ℝ) < 1 - 2 * ε := by linarith
     have hlt_γ : (#T : ℝ) / (M : ℝ) < 1 - 2 * ε := by
       rw [div_lt_iff₀ hMpos]
-      have := (div_lt_iff₀ hγpos).1 hlt_M
-      linarith
+      linarith [(div_lt_iff₀ hγpos).1 hlt_M]
     linarith [hsep hne]
   have hcard_le : Fintype.card X ≤ M ^ #T := by
-    have h := Fintype.card_le_of_injective bucket hinj
-    simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_coe] using h
+    simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_coe] using
+      Fintype.card_le_of_injective bucket hinj
   have hT_le : #T ≤ 2 ^ P.depth :=
     ((card_filter_le _ _).trans_eq (by rw [card_univ, Fintype.card_fin])).trans
       P.leafCount_le_two_pow_depth
-  have hM_le : M ≤ ⌊(2 ^ P.depth : ℝ) / (1 - 2 * ε)⌋₊ + 1 := by
-    refine Nat.add_le_add_right (Nat.floor_mono ?_) 1
-    exact div_le_div_of_nonneg_right (by exact_mod_cast hT_le) (by linarith)
+  have hM_le : M ≤ ⌊(2 ^ P.depth : ℝ) / (1 - 2 * ε)⌋₊ + 1 :=
+    Nat.add_le_add_right (Nat.floor_mono
+      (div_le_div_of_nonneg_right (by exact_mod_cast hT_le) (by linarith))) 1
   exact hcard_le.trans ((Nat.pow_le_pow_left hM_le #T).trans
     (Nat.pow_le_pow_right (Nat.succ_pos _) hT_le))
 
@@ -711,28 +688,32 @@ theorem PrivateCoin.le_add_two_mul_two_pow_depth_of_solves_equality {a b n : ℕ
       _ = 2 ^ ((P.depth + 2) * 2 ^ P.depth) := (pow_mul 2 _ _).symm
   exact (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 hpow
 
+private theorem privateCoin_equality_bound_of_solves {n : ℕ} {P : ℕ∞ → Prop} (htop : P ⊤)
+    (hcoe : ∀ c : ℕ, n ≤ (c + 2) * 2 ^ c → P c) :
+    P (PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)) := by
+  cases h : PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)
+    using ENat.recTopCoe with
+  | top => exact htop
+  | coe c =>
+    obtain ⟨_, _, prot, hP, hdepth⟩ := PrivateCoin.ecomplexity_le_iff.1 h.le
+    exact hcoe c <| (PrivateCoin.le_add_two_mul_two_pow_depth_of_solves_equality hP).trans
+      (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right Nat.one_lt_two.le hdepth))
+
 /-- **Private-coin `Ω(log n)` lower bound for `equality`** (linear `Nat.clog` form): for all
 `n : ℕ`, `⌈log₂ n⌉ ≤ 2 * R^{priv}_{1/3}(EQ_n) + 1`. -/
 theorem PrivateCoin.clog_le_two_mul_ecomplexityFun_equality_add_one (n : ℕ) :
     (Nat.clog 2 n : ℕ∞) ≤
-      2 * PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) + 1 := by
-  cases h : PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)
-    using ENat.recTopCoe with
-  | top => simp
-  | coe c =>
-    obtain ⟨a, b, P, hP, hdepth⟩ := PrivateCoin.ecomplexity_le_iff.1 h.le
-    have hn : n ≤ (P.depth + 2) * 2 ^ P.depth :=
-      PrivateCoin.le_add_two_mul_two_pow_depth_of_solves_equality hP
-    have hc2 : P.depth + 2 ≤ 2 ^ (P.depth + 1) := by
-      have h1 : P.depth + 1 < 2 ^ (P.depth + 1) := (P.depth + 1).lt_two_pow_self
-      omega
-    have hpow : n ≤ 2 ^ (2 * c + 1) := by
-      calc n ≤ (P.depth + 2) * 2 ^ P.depth := hn
-        _ ≤ 2 ^ (P.depth + 1) * 2 ^ P.depth := Nat.mul_le_mul_right _ hc2
-        _ = 2 ^ (2 * P.depth + 1) := by rw [← pow_add]; congr 1; omega
-        _ ≤ 2 ^ (2 * c + 1) := Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
-    have hclog : Nat.clog 2 n ≤ 2 * c + 1 := Nat.clog_le_of_le_pow hpow
-    exact_mod_cast hclog
+      2 * PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) + 1 :=
+  privateCoin_equality_bound_of_solves (P := fun x => (Nat.clog 2 n : ℕ∞) ≤ 2 * x + 1) (by simp)
+    fun c hn => by
+      have hc2 : c + 2 ≤ 2 ^ (c + 1) := by
+        have h1 : c + 1 < 2 ^ (c + 1) := (c + 1).lt_two_pow_self
+        omega
+      have hpow : n ≤ 2 ^ (2 * c + 1) := by
+        calc n ≤ (c + 2) * 2 ^ c := hn
+          _ ≤ 2 ^ (c + 1) * 2 ^ c := Nat.mul_le_mul_right _ hc2
+          _ = 2 ^ (2 * c + 1) := by rw [← pow_add]; congr 1; omega
+      exact_mod_cast Nat.clog_le_of_le_pow hpow
 
 /-- **Sharp `(1 - o(1)) log₂ n` private-coin lower bound for `equality`** ([KushilevitzNisan1997,
 Chapter 3, Example 3.9]): for every `n : ℕ`,
@@ -742,33 +723,26 @@ Newman's `O(log n)` public-to-private theorem ([Newman1991], [KushilevitzNisan19
 theorem PrivateCoin.log_le_ecomplexityFun_equality_add_clog_log (n : ℕ) :
     (Nat.log 2 n : ℕ∞) ≤
       PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) +
-        Nat.clog 2 (Nat.log 2 n + 1) := by
-  cases h : PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)
-    using ENat.recTopCoe with
-  | top => simp
-  | coe c =>
-    obtain ⟨a, b, P, hP, hdepth⟩ := PrivateCoin.ecomplexity_le_iff.1 h.le
-    by_cases hle : Nat.log 2 n ≤ c
-    · exact_mod_cast hle.trans (Nat.le_add_right _ _)
-    · have hlt : c < Nat.log 2 n := Nat.lt_of_not_ge hle
-      have hn_pos : 0 < n := by
-        by_contra h0
-        have : n = 0 := by omega
-        subst this
-        simp at hlt
-      have hn : n ≤ (c + 2) * 2 ^ c :=
-        (PrivateCoin.le_add_two_mul_two_pow_depth_of_solves_equality hP).trans
-          (Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right Nat.one_lt_two.le hdepth))
-      have hpow : 2 ^ Nat.log 2 n ≤ 2 ^ (c + Nat.clog 2 (Nat.log 2 n + 1)) := by
-        calc 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 hn_pos.ne'
-          _ ≤ (c + 2) * 2 ^ c := hn
-          _ ≤ (Nat.log 2 n + 1) * 2 ^ c := Nat.mul_le_mul_right _ (by omega)
-          _ ≤ 2 ^ Nat.clog 2 (Nat.log 2 n + 1) * 2 ^ c :=
-              Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two _)
-          _ = 2 ^ (c + Nat.clog 2 (Nat.log 2 n + 1)) := by rw [← pow_add, add_comm]
-      have hnat : Nat.log 2 n ≤ c + Nat.clog 2 (Nat.log 2 n + 1) :=
-        (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 hpow
-      exact_mod_cast hnat
+        Nat.clog 2 (Nat.log 2 n + 1) :=
+  privateCoin_equality_bound_of_solves
+    (P := fun x => (Nat.log 2 n : ℕ∞) ≤ x + Nat.clog 2 (Nat.log 2 n + 1)) (by simp)
+    fun c hn => by
+      by_cases hle : Nat.log 2 n ≤ c
+      · exact_mod_cast hle.trans (Nat.le_add_right _ _)
+      · have hlt : c < Nat.log 2 n := Nat.lt_of_not_ge hle
+        have hn_pos : 0 < n := by
+          by_contra h0
+          have : n = 0 := by omega
+          subst this
+          simp at hlt
+        have hpow : 2 ^ Nat.log 2 n ≤ 2 ^ (c + Nat.clog 2 (Nat.log 2 n + 1)) := by
+          calc 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 hn_pos.ne'
+            _ ≤ (c + 2) * 2 ^ c := hn
+            _ ≤ (Nat.log 2 n + 1) * 2 ^ c := Nat.mul_le_mul_right _ (by omega)
+            _ ≤ 2 ^ Nat.clog 2 (Nat.log 2 n + 1) * 2 ^ c :=
+                Nat.mul_le_mul_right _ (Nat.le_pow_clog Nat.one_lt_two _)
+            _ = 2 ^ (c + Nat.clog 2 (Nat.log 2 n + 1)) := by rw [← pow_add, add_comm]
+        exact_mod_cast (Nat.pow_le_pow_iff_right Nat.one_lt_two).1 hpow
 
 end PrivateCoinLower
 
@@ -801,6 +775,22 @@ theorem threeWay_equality_separation {n : ℕ} (hn : 0 < n) :
     PrivateCoin.ecomplexityFun_equality_le_clog_add n, ?_⟩
   exact ecomplexity_equality hn
 
+private theorem exists_nat_privateCoin_equality_bounds {n : ℕ} (hn : 0 < n) :
+    ∃ c : ℕ,
+      PublicCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) = 2 ∧
+      PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) = c ∧
+      Protocol.ecomplexityFun (equality : BitString n → BitString n → Bool) = n + 1 ∧
+      Nat.clog 2 n ≤ 2 * c + 1 ∧ c ≤ Nat.clog 2 n + 9 := by
+  obtain ⟨hpub, hpriv_lo, _, hpriv_hi, hdet⟩ := threeWay_equality_separation hn
+  cases h : PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)
+    using ENat.recTopCoe with
+  | top =>
+    rw [h] at hpriv_hi
+    exact absurd hpriv_hi (by simp)
+  | coe c =>
+    rw [h] at hpriv_lo hpriv_hi
+    exact ⟨c, hpub, rfl, hdet, by exact_mod_cast hpriv_lo, by exact_mod_cast hpriv_hi⟩
+
 /-- **Strict three-way separation for all `n ≥ 33`**:
 `R^{pub}_{1/3}(EQ_n) = 2 < R^{priv}_{1/3}(EQ_n) < D(EQ_n) = n + 1`. -/
 theorem strict_threeWay_equality_separation {n : ℕ} (hn : 33 ≤ n) :
@@ -808,8 +798,9 @@ theorem strict_threeWay_equality_separation {n : ℕ} (hn : 33 ≤ n) :
       PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) ∧
     PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool) <
       Protocol.ecomplexityFun (equality : BitString n → BitString n → Bool) := by
-  obtain ⟨hpub, hpriv_lo, _, hpriv_hi, hdet⟩ := threeWay_equality_separation (by omega : 0 < n)
-  rw [hpub, hdet]
+  obtain ⟨c, hpub, hpriv, hdet, hc_lo, hc_hi⟩ :=
+    exists_nat_privateCoin_equality_bounds (by omega : 0 < n)
+  rw [hpub, hpriv, hdet]
   have hclog_ge : 6 ≤ Nat.clog 2 n :=
     (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).2 (by omega : 2 ^ 5 < n)
   have hclog_lt : Nat.clog 2 n + 9 < n + 1 := by
@@ -822,24 +813,13 @@ theorem strict_threeWay_equality_separation {n : ℕ} (hn : 33 ≤ n) :
         | succ k ih =>
           by_cases hk : k = 32
           · subst hk; decide
-          · have hk33 : 33 ≤ k := by omega
-            have hih := ih hk33
+          · have hih := ih (by omega)
             have hsub : k + 1 - 9 = (k - 9) + 1 := by omega
             rw [hsub, pow_succ]
             omega
       exact hbase n hn
     omega
-  cases h : PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)
-    using ENat.recTopCoe with
-  | top =>
-    exfalso
-    rw [h] at hpriv_hi
-    exact absurd hpriv_hi (by simp)
-  | coe c =>
-    rw [h] at hpriv_lo hpriv_hi
-    have hc_lo : Nat.clog 2 n ≤ 2 * c + 1 := by exact_mod_cast hpriv_lo
-    have hc_hi : c ≤ Nat.clog 2 n + 9 := by exact_mod_cast hpriv_hi
-    exact ⟨by exact_mod_cast (by omega : 2 < c), by exact_mod_cast (by omega : c < n + 1)⟩
+  exact ⟨by exact_mod_cast (by omega : 2 < c), by exact_mod_cast (by omega : c < n + 1)⟩
 
 /-- **Arbitrary multiplicative three-way separation**: for every factor `K : ℕ`, there exists `N`
 such that for all `n ≥ N`, `K * R^{pub}_{1/3}(EQ_n) < R^{priv}_{1/3}(EQ_n)` and
@@ -854,74 +834,65 @@ theorem exists_mul_threeWay_equality_separation (K : ℕ) :
         Protocol.ecomplexityFun (equality : BitString n → BitString n → Bool) := by
   let M : ℕ := max (4 * K + 2) (10 * (K + 1))
   refine ⟨2 ^ M + 1, fun n hn => ?_⟩
-  obtain ⟨hpub, hpriv_lo, _, hpriv_hi, hdet⟩ :=
-    threeWay_equality_separation (n := n) (by have : 0 < 2 ^ M := Nat.two_pow_pos M; omega)
-  rw [hpub, hdet]
+  obtain ⟨c, hpub, hpriv, hdet, hc_lo, hc_hi⟩ :=
+    exists_nat_privateCoin_equality_bounds (n := n)
+      (by have : 0 < 2 ^ M := Nat.two_pow_pos M; omega)
+  rw [hpub, hpriv, hdet]
   have hclog_ge : M + 1 ≤ Nat.clog 2 n :=
     (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).2 (by omega : 2 ^ M < n)
-  cases h : PrivateCoin.ecomplexityFun (1 / 3) (equality : BitString n → BitString n → Bool)
-    using ENat.recTopCoe with
-  | top =>
-    exfalso
-    rw [h] at hpriv_hi
-    exact absurd hpriv_hi (by simp)
-  | coe c =>
-    rw [h] at hpriv_lo hpriv_hi
-    have hc_lo : Nat.clog 2 n ≤ 2 * c + 1 := by exact_mod_cast hpriv_lo
-    have hc_hi : c ≤ Nat.clog 2 n + 9 := by exact_mod_cast hpriv_hi
-    have hM1 : 4 * K + 2 ≤ M := le_max_left _ _
-    have hM2 : 10 * (K + 1) ≤ M := le_max_right _ _
-    have h1 : K * 2 < c := by omega
-    have hlog_linear : ∀ k : ℕ, 10 * (K + 1) ≤ k → K * (k + 9) < 2 ^ (k - 1) + 1 := by
-      intro k hk
-      induction k with
-      | zero => omega
-      | succ j ih =>
-        by_cases hj : j < 10 * (K + 1)
-        · have hj_eq : j + 1 = 10 * (K + 1) := by omega
-          rw [hj_eq]
-          have hsub : 10 * (K + 1) - 1 = 10 * K + 9 := by omega
-          rw [hsub]
-          have hpow1 : 2 ^ (10 * K + 9) = 512 * (2 ^ 10) ^ K := by
-            rw [pow_add, pow_mul]
-            norm_num
-            ring
-          have hpow2 : ∀ t : ℕ, (t + 1) ^ 2 ≤ (2 ^ 10) ^ t := by
-            intro t
-            induction t with
-            | zero => norm_num
-            | succ t iht =>
-              have hstep : (t + 2) ^ 2 ≤ 1024 * (t + 1) ^ 2 := by
-                have hL : (t + 2) ^ 2 = t * t + 4 * t + 4 := by ring
-                have hR : 1024 * (t + 1) ^ 2 = 1024 * (t * t) + 2048 * t + 1024 := by ring
-                omega
-              calc (t + 1 + 1) ^ 2 = (t + 2) ^ 2 := by ring
-                _ ≤ 1024 * (t + 1) ^ 2 := hstep
-                _ ≤ 1024 * (2 ^ 10) ^ t := Nat.mul_le_mul_left _ iht
-                _ = (2 ^ 10) ^ (t + 1) := by rw [pow_succ]; norm_num; ring
-          have hquad : K * (10 * (K + 1) + 9) ≤ 20 * (K + 1) ^ 2 := by nlinarith
-          have hbig : 20 * (K + 1) ^ 2 < 512 * (2 ^ 10) ^ K + 1 := by
-            have hK2 := hpow2 K
-            have : 1 ≤ (2 ^ 10) ^ K := Nat.one_le_pow _ _ (by decide)
-            nlinarith
-          omega
-        · have hih := ih (Nat.le_of_not_lt hj)
-          have hsub : j + 1 - 1 = (j - 1) + 1 := by omega
-          rw [hsub, pow_succ]
-          have hK_le : K < 2 ^ (j - 1) := by
-            have h1' : K ≤ j - 1 := by omega
-            exact h1'.trans_lt (j - 1).lt_two_pow_self
-          have : K * (j + 1 + 9) = K * (j + 9) + K := by ring
-          omega
-    have hclog_lt_n : K * (Nat.clog 2 n + 9) < n + 1 := by
-      have hclog_ge2 : 10 * (K + 1) ≤ Nat.clog 2 n := by omega
-      have hpow_lt : 2 ^ (Nat.clog 2 n - 1) < n := by
-        have hpos : 0 < Nat.clog 2 n := by omega
-        exact (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).1 (Nat.sub_lt hpos Nat.one_pos)
-      have hstep := hlog_linear (Nat.clog 2 n) hclog_ge2
-      omega
-    have h2 : K * c < n + 1 := (Nat.mul_le_mul_left K hc_hi).trans_lt hclog_lt_n
-    exact ⟨by exact_mod_cast h1, by exact_mod_cast h2⟩
+  have hM1 : 4 * K + 2 ≤ M := le_max_left _ _
+  have hM2 : 10 * (K + 1) ≤ M := le_max_right _ _
+  have h1 : K * 2 < c := by omega
+  have hlog_linear : ∀ k : ℕ, 10 * (K + 1) ≤ k → K * (k + 9) < 2 ^ (k - 1) + 1 := by
+    intro k hk
+    induction k with
+    | zero => omega
+    | succ j ih =>
+      by_cases hj : j < 10 * (K + 1)
+      · have hj_eq : j + 1 = 10 * (K + 1) := by omega
+        rw [hj_eq]
+        have hsub : 10 * (K + 1) - 1 = 10 * K + 9 := by omega
+        rw [hsub]
+        have hpow1 : 2 ^ (10 * K + 9) = 512 * (2 ^ 10) ^ K := by
+          rw [pow_add, pow_mul]
+          norm_num
+          ring
+        have hpow2 : ∀ t : ℕ, (t + 1) ^ 2 ≤ (2 ^ 10) ^ t := by
+          intro t
+          induction t with
+          | zero => norm_num
+          | succ t iht =>
+            have hstep : (t + 2) ^ 2 ≤ 1024 * (t + 1) ^ 2 := by
+              have hL : (t + 2) ^ 2 = t * t + 4 * t + 4 := by ring
+              have hR : 1024 * (t + 1) ^ 2 = 1024 * (t * t) + 2048 * t + 1024 := by ring
+              omega
+            calc (t + 1 + 1) ^ 2 = (t + 2) ^ 2 := by ring
+              _ ≤ 1024 * (t + 1) ^ 2 := hstep
+              _ ≤ 1024 * (2 ^ 10) ^ t := Nat.mul_le_mul_left _ iht
+              _ = (2 ^ 10) ^ (t + 1) := by rw [pow_succ]; norm_num; ring
+        have hquad : K * (10 * (K + 1) + 9) ≤ 20 * (K + 1) ^ 2 := by nlinarith
+        have hbig : 20 * (K + 1) ^ 2 < 512 * (2 ^ 10) ^ K + 1 := by
+          have hK2 := hpow2 K
+          have : 1 ≤ (2 ^ 10) ^ K := Nat.one_le_pow _ _ (by decide)
+          nlinarith
+        omega
+      · have hih := ih (Nat.le_of_not_lt hj)
+        have hsub : j + 1 - 1 = (j - 1) + 1 := by omega
+        rw [hsub, pow_succ]
+        have hK_le : K < 2 ^ (j - 1) := by
+          have h1' : K ≤ j - 1 := by omega
+          exact h1'.trans_lt (j - 1).lt_two_pow_self
+        have : K * (j + 1 + 9) = K * (j + 9) + K := by ring
+        omega
+  have hclog_lt_n : K * (Nat.clog 2 n + 9) < n + 1 := by
+    have hclog_ge2 : 10 * (K + 1) ≤ Nat.clog 2 n := by omega
+    have hpow_lt : 2 ^ (Nat.clog 2 n - 1) < n := by
+      have hpos : 0 < Nat.clog 2 n := by omega
+      exact (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).1 (Nat.sub_lt hpos Nat.one_pos)
+    have hstep := hlog_linear (Nat.clog 2 n) hclog_ge2
+    omega
+  have h2 : K * c < n + 1 := (Nat.mul_le_mul_left K hc_hi).trans_lt hclog_lt_n
+  exact ⟨by exact_mod_cast h1, by exact_mod_cast h2⟩
 
 end ThreeWaySeparation
 

@@ -55,13 +55,20 @@ example (A : Matrix (Fin 2) (Fin 2) ℚ) :
   refine ⟨R, S, hRS, ?_⟩
   simpa using hsum
 
-/-- Unconditional `Ω(n)` spiky-rank lower bounds for Sylvester–Hadamard matrices over `ℚ` and
-`ℝ`. -/
+/-- Unconditional `Ω(n)` spiky-rank lower bounds for Sylvester–Hadamard matrices over `ℚ` and `ℝ`,
+including a negative witness `¬ IsSpiky (sylvesterHadamard ℚ 12)`. -/
 example :
-    1 ≤ (sylvesterHadamard ℚ 6).spikyRank ∧
+    2 ≤ (sylvesterHadamard ℚ 12).spikyRank ∧
+    ¬ IsSpiky (sylvesterHadamard ℚ 12) ∧
     6 ≤ 6 * (sylvesterHadamard ℝ 6).spikyRank := by
-  have hQ := sylvesterHadamard_spikyRank_ge ℚ 6
+  have hQ : 2 ≤ (sylvesterHadamard ℚ 12).spikyRank := by
+    have h := sylvesterHadamard_spikyRank_ge ℚ 12
+    omega
+  have hnotSpiky : ¬ IsSpiky (sylvesterHadamard ℚ 12) := by
+    intro hS
+    have hle := spikyRank_le_one_of_isSpiky hS
+    omega
   have hR := (isHadamard_sylvesterHadamard ℝ 6).n_le_six_mul_spikyRank (Fintype.card_fin (2 ^ 6))
-  exact ⟨by omega, hR⟩
+  exact ⟨hQ, hnotSpiky, hR⟩
 
 end CslibFrontierTests.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyRank

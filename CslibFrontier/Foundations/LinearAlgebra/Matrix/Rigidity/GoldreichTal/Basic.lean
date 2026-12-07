@@ -23,17 +23,17 @@ import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Shared Primitives for Code-Masked Matrix Rigidity Barriers
 
-Shared binary Fourier, XOR-convolution, `k`-wise independence, and `ZMod 2` matrix rigidity
-primitives for the refutation of Goldreich–Tal Open Problem 6.3 ([GoldreichTal2018]) and the
-degree-`d` polynomial-PRG rigidity barrier. All rigidity statements use `CslibFrontier`'s canonical
+Foundational binary Fourier, XOR-convolution, `k`-wise independence, and `ZMod 2` matrix rigidity
+primitives supporting code-masked rigidity barriers ([GoldreichTal2018], Open Problem 6.3) and
+degree-`d` polynomial-PRG barriers. This module provides the shared definitions, Fourier and
+convolution identities, rigidity subadditivity, and the `PMF`/`IsSmallBias` bridge; it does not
+itself prove a rigidity barrier theorem. All rigidity statements use `CslibFrontier`'s canonical
 `Matrix.rigidity` and `Matrix.diffCount` ([Lokam2009], [Valiant1977]), and
 `isSmallBias_toBitMatrixPMF_iff` bridges matrix-level `IsEpsBiasedMat` directly to
 `Cslib.BitString.IsSmallBias` ([NaorNaor1993], [AlonGoldreichHastadPeralta1992]).
@@ -151,38 +151,18 @@ finite abelian group, in particular XOR sum over `𝔽₂`). -/
 
 /-! ### `ZMod 2` and `signBit` Lemmas -/
 
-/-- Every element of `ZMod 2` is `0` or `1`. -/
-theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
+private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
   fin_cases a
   · exact Or.inl rfl
   · exact Or.inr rfl
 
-/-- Over `ZMod 2`, `a + b = 0` implies `a = b`. -/
-theorem zmod2_eq_of_add_eq_zero {a b : ZMod 2} (h : a + b = 0) : a = b :=
-  (by decide : ∀ x y : ZMod 2, x + y = 0 → x = y) a b h
-
-/-- Over `ZMod 2`, every nonzero element equals `1`. -/
-theorem zmod2_eq_one_of_ne_zero {a : ZMod 2} (ha : a ≠ 0) : a = 1 := by
+private theorem zmod2_eq_one_of_ne_zero {a : ZMod 2} (ha : a ≠ 0) : a = 1 := by
   rcases zmod2_eq_zero_or_one a with rfl | rfl
   · exact absurd rfl ha
   · rfl
 
-/-- Over `ZMod 2`, `a + a = 0`. -/
-@[simp] theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
+private theorem zmod2_neg_eq (a : ZMod 2) : -a = a := by
   rcases zmod2_eq_zero_or_one a with rfl | rfl <;> decide
-
-/-- Over `ZMod 2`, negation is the identity. -/
-theorem zmod2_neg_eq (a : ZMod 2) : -a = a := by
-  rcases zmod2_eq_zero_or_one a with rfl | rfl <;> decide
-
-/-- Over `ZMod 2`, subtraction equals addition. -/
-theorem zmod2_sub_eq_add (a b : ZMod 2) : a - b = a + b := by
-  rw [sub_eq_add_neg, zmod2_neg_eq]
-
-/-- Summing over `ZMod 2` evaluates at `0` and `1`. -/
-theorem sum_zmod2 {α : Type*} [AddCommMonoid α] (f : ZMod 2 → α) :
-    (∑ b : ZMod 2, f b) = f 0 + f 1 :=
-  Fin.sum_univ_two f
 
 @[simp] theorem signBit_zero : signBit 0 = 1 := by
   simp only [signBit, ↓reduceIte]
@@ -224,7 +204,8 @@ theorem signBit_sum {ι : Type*} (s : Finset ι) (f : ι → ZMod 2) :
 /-- Character orthogonality on a single bit `ZMod 2`. -/
 theorem sum_signBit_mul_zmod2 (c : ZMod 2) :
     (∑ b : ZMod 2, signBit (c * b)) = if c = 0 then 2 else 0 := by
-  rw [sum_zmod2]
+  rw [show (∑ b : ZMod 2, signBit (c * b)) = signBit (c * 0) + signBit (c * 1) from
+    Fin.sum_univ_two _]
   rcases zmod2_eq_zero_or_one c with rfl | rfl
   · simp only [zero_mul, signBit_zero, ↓reduceIte]
     norm_num
@@ -322,43 +303,14 @@ theorem matInner_transpose_mul {n m : ℕ} (M : Matrix (Fin n) (Fin n) (ZMod 2))
     matInner M (G.transpose * Y) = ∑ k : Fin m, ∑ j : Fin n, (G * M) k j * Y k j := by
   rw [matInner_mul_left_adj M G.transpose Y, Matrix.transpose_transpose, Fintype.sum_prod_type]
 
-/-- Summing a function weighted by fiber cardinalities equals summing its pullback. -/
-theorem sum_card_filter_mul {α β : Type*} [Fintype α] [Fintype β] [DecidableEq β]
-    (g : α → β) (f : β → ℝ) :
-    (∑ b : β, ((Finset.univ.filter fun a : α => g a = b).card : ℝ) * f b) =
-      ∑ a : α, f (g a) := by
-  calc (∑ b : β, ((Finset.univ.filter fun a : α => g a = b).card : ℝ) * f b)
-      = ∑ b : β, ∑ _a ∈ Finset.univ.filter (fun a : α => g a = b), f b :=
-          Finset.sum_congr rfl fun b _ => by rw [Finset.sum_const, nsmul_eq_mul]
-    _ = ∑ b : β, ∑ a ∈ Finset.univ.filter (fun a : α => g a = b), f (g a) :=
-          Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun a ha => by
-            rw [(Finset.mem_filter.mp ha).2]
-    _ = ∑ a : α, f (g a) :=
-          Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) (fun a => f (g a))
-
-/-- The space `Matrix (Fin m) (Fin n) (ZMod 2)` has cardinality `2 ^ (m * n)`. -/
-theorem card_matrix_zmod2 (m n : ℕ) :
-    Fintype.card (Matrix (Fin m) (Fin n) (ZMod 2)) = 2 ^ (m * n) := by
-  change Fintype.card (Fin m → Fin n → ZMod 2) = 2 ^ (m * n)
-  simp only [Fintype.card_fun, ZMod.card, Fintype.card_fin, ← pow_mul]
-  rw [mul_comm]
-
-/-- Entry-wise Hamming weight `Matrix.diffCount A 0` expressed as a filtered `Finset` card. -/
-theorem diffCount_zero_eq_card_filter {n : ℕ} (A : Matrix (Fin n) (Fin n) (ZMod 2)) :
-    Matrix.diffCount A 0 = (Finset.univ.filter fun p : Fin n × Fin n => A p.1 p.2 ≠ 0).card :=
-  Matrix.diffCount_eq_card_filter A 0
-
-/-- `Matrix.diffCount A 0` is at most `n * n`. -/
-theorem diffCount_zero_le_sq {n : ℕ} (A : Matrix (Fin n) (Fin n) (ZMod 2)) :
-    Matrix.diffCount A 0 ≤ n * n := by
-  simpa only [Fintype.card_fin] using Matrix.diffCount_le_card A 0
-
 /-- `Matrix.diffCount A 0` equals the sum of column Hamming weights `hammingNorm`. -/
 theorem diffCount_zero_eq_sum_col {n : ℕ} (M : Matrix (Fin n) (Fin n) (ZMod 2)) :
     Matrix.diffCount M 0 = ∑ j : Fin n, hammingNorm (fun i : Fin n => M i j) := by
-  rw [diffCount_zero_eq_card_filter, Finset.card_filter, Fintype.sum_prod_type, Finset.sum_comm]
+  rw [Matrix.diffCount_eq_card_filter, Finset.card_filter, Fintype.sum_prod_type, Finset.sum_comm]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [hammingNorm, Finset.card_filter]
+  simp only [Matrix.zero_apply]
+  rfl
 
 /-- `Matrix.diffCount (A - B) 0 = Matrix.diffCount A B`. -/
 theorem diffCount_sub_zero {n : ℕ} (A B : Matrix (Fin n) (Fin n) (ZMod 2)) :
@@ -370,7 +322,8 @@ theorem diffCount_sub_zero {n : ℕ} (A B : Matrix (Fin n) (Fin n) (ZMod 2)) :
 /-- Subadditivity of entry-wise Hamming weight `Matrix.diffCount · 0`. -/
 theorem diffCount_zero_add_le {n : ℕ} (A B : Matrix (Fin n) (Fin n) (ZMod 2)) :
     Matrix.diffCount (A + B) 0 ≤ Matrix.diffCount A 0 + Matrix.diffCount B 0 := by
-  rw [diffCount_zero_eq_card_filter, diffCount_zero_eq_card_filter, diffCount_zero_eq_card_filter]
+  rw [Matrix.diffCount_eq_card_filter, Matrix.diffCount_eq_card_filter,
+    Matrix.diffCount_eq_card_filter]
   have hsub : (Finset.univ.filter fun p : Fin n × Fin n => (A + B) p.1 p.2 ≠ 0) ⊆
       (Finset.univ.filter fun p : Fin n × Fin n => A p.1 p.2 ≠ 0) ∪
       (Finset.univ.filter fun p : Fin n × Fin n => B p.1 p.2 ≠ 0) := by
@@ -405,18 +358,6 @@ theorem rigidity_add_le {n : ℕ} (A B : Matrix (Fin n) (Fin n) (ZMod 2))
   have hsub : A + B - (LA + LB) = (A - LA) + (B - LB) := by abel
   rw [hsub]
   exact (diffCount_zero_add_le (A - LA) (B - LB)).trans (Nat.add_le_add hEA hEB)
-
-/-- The product of an `n × m` and an `m × n` matrix has rank at most `m`. -/
-theorem rank_mul_le_middle {n m : ℕ}
-    (A : Matrix (Fin n) (Fin m) (ZMod 2)) (B : Matrix (Fin m) (Fin n) (ZMod 2)) :
-    (A * B).rank ≤ m :=
-  (Matrix.rank_mul_le_left A B).trans (Matrix.rank_le_width A)
-
-/-- Every nonzero `n × n` matrix has rank at least `1`. -/
-theorem rank_pos_of_ne_zero {n : ℕ} {M : Matrix (Fin n) (Fin n) (ZMod 2)} (hM : M ≠ 0) :
-    1 ≤ M.rank := by
-  have hne : M.rank ≠ 0 := mt Matrix.rank_eq_zero_iff.mp hM
-  omega
 
 /-- An outer product `u vᵀ` of nonzero vectors over `ZMod 2` has rank `1`. -/
 theorem outerProd_rank {n : ℕ} {u v : Fin n → ZMod 2} (hu : u ≠ 0) (hv : v ≠ 0) :
@@ -508,55 +449,41 @@ theorem exists_add_of_xorConv_ne_zero {G : Type*} [Fintype G] [AddCommGroup G]
   rcases hex with ⟨x, _, hx⟩
   exact ⟨x, z - x, left_ne_zero_of_mul hx, right_ne_zero_of_mul hx, add_sub_cancel x z⟩
 
-/-- Vector Fourier coefficients multiply under XOR convolution. -/
-theorem vecFourier_xorConv {α : Type*} [Fintype α] [DecidableEq α]
-    (μ ν : (α → ZMod 2) → ℝ) (γ : α → ZMod 2) :
-    vecFourier (xorConv μ ν) γ = vecFourier μ γ * vecFourier ν γ := by
-  simp only [vecFourier, xorConv]
-  calc ∑ z, (∑ x, μ x * ν (z - x)) * signBit (vecInner γ z)
-      = ∑ z, ∑ x, μ x * ν (z - x) * signBit (vecInner γ z) :=
+private theorem addCharFourier_xorConv {G : Type*} [Fintype G] [AddCommGroup G]
+    (inner : G → ZMod 2) (hadd : ∀ x y, inner (x + y) = inner x + inner y) (μ ν : G → ℝ) :
+    (∑ z : G, xorConv μ ν z * signBit (inner z)) =
+      (∑ x : G, μ x * signBit (inner x)) * (∑ y : G, ν y * signBit (inner y)) := by
+  simp only [xorConv]
+  calc ∑ z, (∑ x, μ x * ν (z - x)) * signBit (inner z)
+      = ∑ z, ∑ x, μ x * ν (z - x) * signBit (inner z) :=
           Finset.sum_congr rfl fun _ _ => Finset.sum_mul ..
-    _ = ∑ x, ∑ z, μ x * ν (z - x) * signBit (vecInner γ z) := Finset.sum_comm
-    _ = ∑ x, (μ x * signBit (vecInner γ x)) *
-          ∑ z, ν (z - x) * signBit (vecInner γ (z - x)) := by
+    _ = ∑ x, ∑ z, μ x * ν (z - x) * signBit (inner z) := Finset.sum_comm
+    _ = ∑ x, (μ x * signBit (inner x)) * ∑ z, ν (z - x) * signBit (inner (z - x)) := by
           refine Finset.sum_congr rfl fun x _ => ?_
           rw [Finset.mul_sum]
           refine Finset.sum_congr rfl fun z _ => ?_
-          have hsb : signBit (vecInner γ z) =
-              signBit (vecInner γ x) * signBit (vecInner γ (z - x)) := by
+          have hsb : signBit (inner z) = signBit (inner x) * signBit (inner (z - x)) := by
             conv_lhs => rw [← add_sub_cancel x z]
-            rw [vecInner_add_right, signBit_add]
-          rw [hsb]; ring
-    _ = ∑ x, (μ x * signBit (vecInner γ x)) * ∑ y, ν y * signBit (vecInner γ y) :=
+            rw [hadd, signBit_add]
+          rw [hsb]
+          ring
+    _ = ∑ x, (μ x * signBit (inner x)) * ∑ y, ν y * signBit (inner y) :=
           Finset.sum_congr rfl fun x _ =>
-            congrArg _ (Equiv.sum_comp (Equiv.subRight x) (fun y => ν y * signBit (vecInner γ y)))
-    _ = (∑ x, μ x * signBit (vecInner γ x)) * ∑ y, ν y * signBit (vecInner γ y) :=
+            congrArg _ (Equiv.sum_comp (Equiv.subRight x) (fun y => ν y * signBit (inner y)))
+    _ = (∑ x, μ x * signBit (inner x)) * ∑ y, ν y * signBit (inner y) :=
           (Finset.sum_mul ..).symm
+
+/-- Vector Fourier coefficients multiply under XOR convolution. -/
+theorem vecFourier_xorConv {α : Type*} [Fintype α] [DecidableEq α]
+    (μ ν : (α → ZMod 2) → ℝ) (γ : α → ZMod 2) :
+    vecFourier (xorConv μ ν) γ = vecFourier μ γ * vecFourier ν γ :=
+  addCharFourier_xorConv (vecInner γ) (vecInner_add_right γ) μ ν
 
 /-- Matrix Fourier coefficients multiply under XOR convolution. -/
 theorem matFourier_xorConv {n : ℕ}
     (μ ν : Matrix (Fin n) (Fin n) (ZMod 2) → ℝ) (M : Matrix (Fin n) (Fin n) (ZMod 2)) :
-    matFourier (xorConv μ ν) M = matFourier μ M * matFourier ν M := by
-  simp only [matFourier, xorConv]
-  calc ∑ z, (∑ x, μ x * ν (z - x)) * signBit (matInner M z)
-      = ∑ z, ∑ x, μ x * ν (z - x) * signBit (matInner M z) :=
-          Finset.sum_congr rfl fun _ _ => Finset.sum_mul ..
-    _ = ∑ x, ∑ z, μ x * ν (z - x) * signBit (matInner M z) := Finset.sum_comm
-    _ = ∑ x, (μ x * signBit (matInner M x)) *
-          ∑ z, ν (z - x) * signBit (matInner M (z - x)) := by
-          refine Finset.sum_congr rfl fun x _ => ?_
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun z _ => ?_
-          have hsb : signBit (matInner M z) =
-              signBit (matInner M x) * signBit (matInner M (z - x)) := by
-            conv_lhs => rw [← add_sub_cancel x z]
-            rw [matInner_add_right, signBit_add]
-          rw [hsb]; ring
-    _ = ∑ x, (μ x * signBit (matInner M x)) * ∑ y, ν y * signBit (matInner M y) :=
-          Finset.sum_congr rfl fun x _ =>
-            congrArg _ (Equiv.sum_comp (Equiv.subRight x) (fun y => ν y * signBit (matInner M y)))
-    _ = (∑ x, μ x * signBit (matInner M x)) * ∑ y, ν y * signBit (matInner M y) :=
-          (Finset.sum_mul ..).symm
+    matFourier (xorConv μ ν) M = matFourier μ M * matFourier ν M :=
+  addCharFourier_xorConv (matInner M) (matInner_add_right M) μ ν
 
 @[simp] theorem matFourier_zero {n : ℕ} {μ : Matrix (Fin n) (Fin n) (ZMod 2) → ℝ}
     (hμ : IsProbDist μ) : matFourier μ 0 = 1 := by

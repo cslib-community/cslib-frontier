@@ -7,16 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import Mathlib.Analysis.RCLike.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -47,7 +48,7 @@ This module develops the core theory of spiky rank and proves two main lower-bou
    `IsHadamard.card_sq_le_four_mul_rigidity` (`[RCLike K]`) and
    `IsHadamard.card_sq_le_four_mul_rigidity_of_trivialStar` (every characteristic-zero field `K`
    with trivial `star`) proves `Nat.log 2 |m| ≤ 6 * H.spikyRank` unconditionally (eliminating the
-   `log n` loss of [HambardzumyanMyasnikovRiazanovShirleyShraibman2026], §1), and yields
+   `log n` loss of [HambardzumyanMyasnikovRiazanovShirleyShraibman2026]), and yields
    `n ≤ 6 * (sylvesterHadamard K n).spikyRank` over every characteristic-zero field `K`.
 
 ## Main definitions
@@ -312,11 +313,9 @@ theorem spikyRank_finset_sum_le {m n K ι : Type*} [NonAssocSemiring K] [Finite 
     (s : Finset ι) (f : ι → Matrix m n K) :
     (∑ t ∈ s, f t).spikyRank ≤ ∑ t ∈ s, (f t).spikyRank := by
   classical
-  induction s using Finset.induction_on with
-  | empty => simp only [Finset.sum_empty, spikyRank_zero, le_refl]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (spikyRank_add_le _ _).trans (Nat.add_le_add_left ih _)
+  refine s.induction (by simp) fun a s ha ih => ?_
+  rw [Finset.sum_insert ha, Finset.sum_insert ha]
+  exact (spikyRank_add_le _ _).trans (Nat.add_le_add_left ih _)
 
 theorem spikyRank_smul_le {m n K : Type*} [Semiring K] [Finite m]
     (c : K) (A : Matrix m n K) : (c • A).spikyRank ≤ A.spikyRank := by
@@ -452,6 +451,361 @@ private theorem sum_half_pow_succ_range_le (n : ℕ) :
   have hnonneg : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ n := by positivity
   linarith
 
+private def blockScale {m n K : Type*} [Fintype m] [Fintype n] (S : SpikyMatrix m n K)
+    (b : ℕ) : ℕ :=
+  Nat.log 4 (#(blockRows S b) * #(blockCols S b))
+
+private def blockMat {m n K : Type*} [Mul K] [Zero K] (S : SpikyMatrix m n K) (b : ℕ) :
+    Matrix m n K :=
+  Matrix.of fun i j =>
+    (if S.rowBlock i = b then S.rowScale i else 0) *
+    (if S.colBlock j = b then S.colScale j else 0)
+
+private theorem spikyMatrix_eq_sum_blockMat {m n K : Type*} [Fintype m] [Fintype n]
+    [NonAssocSemiring K] (S : SpikyMatrix m n K) :
+    ∑ b ∈ activeBlocks S, blockMat S b = S.toMatrix := by
+  classical
+  ext i j
+  simp only [Matrix.sum_apply, blockMat, Matrix.of_apply, SpikyMatrix.toMatrix_apply]
+  by_cases hij : S.rowBlock i = S.colBlock j
+  · have hmem : S.rowBlock i ∈ activeBlocks S := by
+      simp only [activeBlocks, Finset.mem_inter, Finset.mem_image, Finset.mem_univ, true_and]
+      exact ⟨⟨i, rfl⟩, ⟨j, hij.symm⟩⟩
+    rw [Finset.sum_eq_single (S.rowBlock i)]
+    · simp only [hij, ite_true]
+    · intro b _ hb
+      simp only [hb.symm, ite_false, zero_mul]
+    · exact fun h => absurd hmem h
+  · simp only [hij, ite_false]
+    refine Finset.sum_eq_zero fun b _ => ?_
+    split_ifs <;> first | omega | exact mul_zero _ | exact zero_mul _
+
+private theorem rigidity_le_of_dyadic_cutoff {m n K : Type*} [Fintype m] [Fintype n] [Field K]
+    {A : Matrix m n K} {r : ℕ} (D : Fin r → SpikyMatrix m n K)
+    (hD : (∑ t, (D t).toMatrix) = A) (k : ℕ) :
+    A.rigidity (∑ t : Fin r, #((activeBlocks (D t)).filter fun b => k ≤ blockScale (D t) b)) ≤
+      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => blockScale (D t) b < k,
+        #(blockRows (D t) b) * #(blockCols (D t) b) := by
+  classical
+  let L : Matrix m n K :=
+    ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => k ≤ blockScale (D t) b),
+      blockMat (D t) b
+  let E : Matrix m n K :=
+    ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b < k),
+      blockMat (D t) b
+  have hLE : L + E = A := by
+    dsimp only [L, E]
+    rw [← Finset.sum_add_distrib, ← hD]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    have hfilt : (activeBlocks (D t)).filter (fun b => blockScale (D t) b < k) =
+        (activeBlocks (D t)).filter (fun b => ¬ k ≤ blockScale (D t) b) := by
+      ext b
+      simp only [Finset.mem_filter, not_le]
+    rw [hfilt, Finset.sum_filter_add_sum_filter_not, spikyMatrix_eq_sum_blockMat]
+  have hrank : L.rank ≤
+      ∑ t : Fin r, #((activeBlocks (D t)).filter fun b => k ≤ blockScale (D t) b) := by
+    dsimp only [L, blockMat]
+    refine (Matrix.rank_finset_sum_le _ _).trans (Finset.sum_le_sum fun t _ => ?_)
+    refine (Matrix.rank_finset_sum_le _ _).trans ?_
+    simpa only [Finset.sum_const, smul_eq_mul, mul_one] using
+      Finset.sum_le_sum fun b
+        (_ : b ∈ (activeBlocks (D t)).filter (fun b => k ≤ blockScale (D t) b)) =>
+          Matrix.rank_outer_le_one _ _
+  have hdiff : Matrix.diffCount A L ≤
+      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => blockScale (D t) b < k,
+        #(blockRows (D t) b) * #(blockCols (D t) b) := by
+    have hAL : Matrix.diffCount A L = Matrix.diffCount E 0 := by
+      rw [Matrix.diffCount_eq_card_filter, Matrix.diffCount_eq_card_filter]
+      refine congrArg Finset.card (Finset.filter_congr fun ⟨i, j⟩ _ => ?_)
+      have hE : E i j = A i j - L i j :=
+        eq_sub_of_add_eq' (congrArg (fun M : Matrix m n K => M i j) hLE)
+      rw [hE, Matrix.zero_apply, sub_ne_zero, ne_comm]
+    rw [hAL, Matrix.diffCount_eq_card_filter]
+    let supp : Finset (m × n) :=
+      Finset.univ.biUnion fun t =>
+        ((activeBlocks (D t)).filter fun b => blockScale (D t) b < k).biUnion fun b =>
+          blockRows (D t) b ×ˢ blockCols (D t) b
+    have hsub : (Finset.univ.filter fun p : m × n => E p.1 p.2 ≠ 0) ⊆ supp := by
+      intro ⟨i, j⟩ hp
+      by_contra hnot
+      refine (Finset.mem_filter.mp hp).right ?_
+      simp only [E, blockMat, Matrix.sum_apply, Matrix.of_apply]
+      refine Finset.sum_eq_zero fun t _ => Finset.sum_eq_zero fun b hb => ?_
+      by_cases hi : (D t).rowBlock i = b <;> by_cases hj : (D t).colBlock j = b
+      · exact absurd (Finset.mem_biUnion.mpr ⟨t, Finset.mem_univ _, Finset.mem_biUnion.mpr
+          ⟨b, hb, Finset.mem_product.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩⟩⟩⟩) hnot
+      · simp only [hj, ite_false, mul_zero]
+      · simp only [hi, ite_false, zero_mul]
+      · simp only [hi, ite_false, zero_mul]
+    refine (Finset.card_le_card hsub).trans ?_
+    refine Finset.card_biUnion_le.trans (Finset.sum_le_sum fun t _ => ?_)
+    exact Finset.card_biUnion_le.trans (Finset.sum_le_sum fun b _ => (Finset.card_product _ _).le)
+  exact (Matrix.rigidity_le hrank).trans hdiff
+
+private theorem sum_dyadic_upper_kernel_le (K_scales M : ℕ) (U : ℕ → ℝ) (hU : ∀ j, 0 ≤ U j) :
+    ∑ k ∈ Finset.range K_scales,
+      ∑ j ∈ Finset.range M, (if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) * U j else 0) ≤
+      2 * ∑ j ∈ Finset.range M, U j := by
+  rw [Finset.sum_comm, Finset.mul_sum]
+  refine Finset.sum_le_sum fun j _ => ?_
+  calc ∑ k ∈ Finset.range K_scales,
+        (if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) * U j else 0)
+      = (∑ k ∈ Finset.range K_scales,
+          if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) else 0) * U j := by
+          rw [Finset.sum_mul]
+          refine Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
+    _ ≤ 2 * U j := by
+          refine mul_le_mul_of_nonneg_right ?_ (hU j)
+          rw [← Finset.sum_filter]
+          calc ∑ k ∈ (Finset.range K_scales).filter (· ≤ j), (2 : ℝ) ^ ((k : ℤ) - (j : ℤ))
+              ≤ ∑ k ∈ Finset.range (j + 1), (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) :=
+                  Finset.sum_le_sum_of_subset_of_nonneg
+                    (fun k hk =>
+                      Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp hk).2))
+                    (fun _ _ _ => by positivity)
+            _ = (∑ k ∈ Finset.range (j + 1), (2 : ℝ) ^ k) * (2 : ℝ) ^ (-(j : ℤ)) := by
+                  rw [Finset.sum_mul]
+                  refine Finset.sum_congr rfl fun k _ => ?_
+                  rw [← zpow_natCast (2 : ℝ) k, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0),
+                    sub_eq_add_neg]
+            _ ≤ (2 * (2 : ℝ) ^ j) * (2 : ℝ) ^ (-(j : ℤ)) :=
+                  mul_le_mul_of_nonneg_right (sum_two_pow_range_le j) (by positivity)
+            _ = 2 := by
+                  rw [mul_assoc, ← zpow_natCast (2 : ℝ) j,
+                    ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0), add_neg_cancel, zpow_zero, mul_one]
+
+private theorem sum_dyadic_lower_kernel_le (K_scales M : ℕ) (U : ℕ → ℝ) (hU : ∀ j, 0 ≤ U j) :
+    ∑ k ∈ Finset.range K_scales,
+      ∑ j ∈ Finset.range M, (if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) * U j else 0) ≤
+      ∑ j ∈ Finset.range M, U j := by
+  rw [Finset.sum_comm]
+  refine Finset.sum_le_sum fun j _ => ?_
+  calc ∑ k ∈ Finset.range K_scales,
+        (if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) * U j else 0)
+      = (∑ k ∈ Finset.range K_scales,
+          if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) else 0) * U j := by
+          rw [Finset.sum_mul]
+          refine Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
+    _ ≤ 1 * U j := by
+          refine mul_le_mul_of_nonneg_right ?_ (hU j)
+          rw [← Finset.sum_filter]
+          calc ∑ k ∈ (Finset.range K_scales).filter (j < ·), (2 : ℝ) ^ ((j : ℤ) - (k : ℤ))
+              ≤ ∑ k ∈ Finset.Ico (j + 1) (max (j + 1) K_scales), (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) :=
+                  Finset.sum_le_sum_of_subset_of_nonneg
+                    (fun k hk => by
+                      rw [Finset.mem_filter, Finset.mem_range] at hk
+                      exact Finset.mem_Ico.mpr ⟨hk.2, lt_max_of_lt_right hk.1⟩)
+                    (fun _ _ _ => by positivity)
+            _ = ∑ m ∈ Finset.range (max (j + 1) K_scales - (j + 1)), (1 / 2 : ℝ) ^ (m + 1) := by
+                  rw [Finset.sum_Ico_eq_sum_range]
+                  refine Finset.sum_congr rfl fun m _ => ?_
+                  have hsub : (j : ℤ) - ((j + 1 + m : ℕ) : ℤ) = -((m + 1 : ℕ) : ℤ) := by omega
+                  rw [hsub, _root_.zpow_neg, zpow_natCast, one_div, inv_pow]
+            _ ≤ 1 := sum_half_pow_succ_range_le _
+    _ = U j := one_mul _
+
+private theorem sum_blocks_fiberwise_le {m n K : Type*} [Fintype m] [Fintype n] {r M : ℕ}
+    (D : Fin r → SpikyMatrix m n K)
+    (hsc_lt : ∀ (t : Fin r) {b : ℕ}, b ∈ activeBlocks (D t) → blockScale (D t) b ∈ Finset.range M)
+    (P : ℕ → Prop) [DecidablePred P] (f : Fin r → ℕ → ℝ) (w : ℕ → ℝ)
+    (hbound : ∀ j ∈ Finset.range M, P j → ∀ (t : Fin r) (b : ℕ),
+      b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j) →
+      f t b ≤ w j * ((#(blockRows (D t) b) : ℝ) + (#(blockCols (D t) b) : ℝ))) :
+    (∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => P (blockScale (D t) b)), f t b) ≤
+      ∑ j ∈ Finset.range M, if P j then
+        w j * ((∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j),
+          (#(blockRows (D t) b) + #(blockCols (D t) b)) : ℕ) : ℝ)
+      else 0 := by
+  classical
+  have hfiber :
+      (∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => P (blockScale (D t) b)), f t b) =
+        ∑ j ∈ Finset.range M, if P j then
+          ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j), f t b
+        else 0 := by
+    calc _ = ∑ t : Fin r, ∑ b ∈ activeBlocks (D t),
+            if P (blockScale (D t) b) then f t b else 0 :=
+          Finset.sum_congr rfl fun t _ => Finset.sum_filter _ _
+      _ = ∑ t : Fin r, ∑ j ∈ Finset.range M,
+            ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j),
+              if P (blockScale (D t) b) then f t b else 0 :=
+          Finset.sum_congr rfl fun t _ =>
+            (Finset.sum_fiberwise_of_maps_to (fun b hb => hsc_lt t hb) _).symm
+      _ = _ := by
+          rw [Finset.sum_comm]
+          refine Finset.sum_congr rfl fun j _ => ?_
+          split_ifs with hP
+          · exact Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun b hb => by
+              simp only [(Finset.mem_filter.mp hb).right, hP, ite_true]
+          · exact Finset.sum_eq_zero fun t _ => Finset.sum_eq_zero fun b hb => by
+              simp only [(Finset.mem_filter.mp hb).right, hP, ite_false]
+  rw [hfiber]
+  refine Finset.sum_le_sum fun j hj => ?_
+  split_ifs with hP
+  · push_cast
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun t _ => ?_
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun b hb => hbound j hj hP t b hb
+  · exact le_refl 0
+
+private theorem dyadic_rank_le_upper_sum {m n K : Type*} [Fintype m] [Fintype n] {r M : ℕ}
+    (D : Fin r → SpikyMatrix m n K)
+    (hsc_lt : ∀ (t : Fin r) {b : ℕ}, b ∈ activeBlocks (D t) →
+      blockScale (D t) b ∈ Finset.range M) (k : ℕ) :
+    ((∑ t : Fin r, #((activeBlocks (D t)).filter fun b => k ≤ blockScale (D t) b) : ℕ) : ℝ) ≤
+      ((2 : ℝ) ^ (-(k : ℤ)) / 2) * ∑ j ∈ Finset.range M,
+        if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
+          ((∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j),
+            (#(blockRows (D t) b) + #(blockCols (D t) b)) : ℕ) : ℝ)
+        else 0 := by
+  classical
+  have hrew : ((∑ t : Fin r, #((activeBlocks (D t)).filter fun b =>
+        k ≤ blockScale (D t) b) : ℕ) : ℝ) =
+      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => k ≤ blockScale (D t) b),
+        (1 : ℝ) := by
+    simp only [Nat.cast_sum, Finset.card_eq_sum_ones, Nat.cast_one]
+  rw [hrew, Finset.mul_sum]
+  simp_rw [mul_ite, mul_zero, ← mul_assoc]
+  refine sum_blocks_fiberwise_le D hsc_lt (k ≤ ·) (fun _ _ => 1) _ fun j _ _ t b hb => ?_
+  obtain ⟨hb_act, hsc_eq⟩ := Finset.mem_filter.mp hb
+  have hpow : 2 ^ (j + 1) ≤ #(blockRows (D t) b) + #(blockCols (D t) b) :=
+    two_pow_le_avg_of_pow_four_le
+      (hsc_eq ▸ Nat.pow_log_le_self 4 (block_area_pos (D t) hb_act).ne')
+  have hpowR : (2 : ℝ) ^ ((j : ℤ) + 1) ≤
+      (#(blockRows (D t) b) : ℝ) + (#(blockCols (D t) b) : ℝ) := by exact_mod_cast hpow
+  have hcoeff : ((2 : ℝ) ^ (-(k : ℤ)) / 2) * (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
+      (2 : ℝ) ^ ((j : ℤ) + 1) = 1 := by
+    have hz : (2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
+        (2 : ℝ) ^ ((j : ℤ) + 1) = (2 : ℝ) ^ (1 : ℤ) := by
+      rw [← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]
+      congr 1
+      omega
+    calc ((2 : ℝ) ^ (-(k : ℤ)) / 2) * (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
+          (2 : ℝ) ^ ((j : ℤ) + 1)
+        = ((2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
+            (2 : ℝ) ^ ((j : ℤ) + 1)) / 2 := by ring
+      _ = (2 : ℝ) ^ (1 : ℤ) / 2 := by rw [hz]
+      _ = 1 := by norm_num
+  nlinarith [show (0 : ℝ) ≤ ((2 : ℝ) ^ (-(k : ℤ)) / 2) *
+      (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) by positivity]
+
+private theorem dyadic_sparsity_le_lower_sum {m n K : Type*} [Fintype m] [Fintype n] {r M : ℕ}
+    (D : Fin r → SpikyMatrix m n K)
+    (hsc_lt : ∀ (t : Fin r) {b : ℕ}, b ∈ activeBlocks (D t) →
+      blockScale (D t) b ∈ Finset.range M) (k : ℕ) :
+    ((∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => blockScale (D t) b < k,
+        #(blockRows (D t) b) * #(blockCols (D t) b) : ℕ) : ℝ) ≤
+      (2 : ℝ) ^ (k : ℤ) * ∑ j ∈ Finset.range M,
+        if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) *
+          ((∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j),
+            (#(blockRows (D t) b) + #(blockCols (D t) b)) : ℕ) : ℝ)
+        else 0 := by
+  classical
+  have hrew : ((∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => blockScale (D t) b < k,
+        #(blockRows (D t) b) * #(blockCols (D t) b) : ℕ) : ℝ) =
+      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b < k),
+        ((#(blockRows (D t) b) * #(blockCols (D t) b) : ℕ) : ℝ) := by
+    simp only [Nat.cast_sum]
+  rw [hrew, Finset.mul_sum]
+  simp_rw [mul_ite, mul_zero, ← mul_assoc]
+  refine sum_blocks_fiberwise_le D hsc_lt (· < k) _ _ fun j _ _ t b hb => ?_
+  have hlt : #(blockRows (D t) b) * #(blockCols (D t) b) ≤ 4 ^ (j + 1) :=
+    (Finset.mem_filter.mp hb).right ▸ (Nat.lt_pow_succ_log_self (by norm_num) _).le
+  have hnat := two_mul_area_le_two_pow_mul_sum hlt
+  have harea : #(blockRows (D t) b) * #(blockCols (D t) b) ≤
+      2 ^ j * (#(blockRows (D t) b) + #(blockCols (D t) b)) := by
+    linarith [show 2 ^ (j + 1) * (#(blockRows (D t) b) + #(blockCols (D t) b)) =
+      2 * (2 ^ j * (#(blockRows (D t) b) + #(blockCols (D t) b))) by ring]
+  have hcoeff : (2 : ℝ) ^ (k : ℤ) * (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) = (2 : ℝ) ^ (j : ℤ) := by
+    rw [← zpow_add₀ two_ne_zero]
+    congr 1
+    omega
+  rw [hcoeff]
+  exact_mod_cast harea
+
+private theorem sum_sqrt_dyadic_le {m n K : Type*} [Fintype m] [Fintype n] [Field K]
+    {A : Matrix m n K} {r : ℕ} (D : Fin r → SpikyMatrix m n K)
+    (h1 : ∀ k, A.rigidity (∑ t : Fin r, #((activeBlocks (D t)).filter fun b =>
+        k ≤ blockScale (D t) b)) ≤
+      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => blockScale (D t) b < k,
+        #(blockRows (D t) b) * #(blockCols (D t) b))
+    (K_scales : ℕ) :
+    let R (k : ℕ) : ℕ :=
+      ∑ t : Fin r, #((activeBlocks (D t)).filter fun b => k ≤ blockScale (D t) b)
+    (∑ k ∈ Finset.range K_scales, Real.sqrt ((R k : ℝ) * (A.rigidity (R k) : ℝ))) ≤
+      (r : ℝ) * ((Fintype.card m + Fintype.card n : ℕ) : ℝ) := by
+  classical
+  intro R
+  let M : ℕ := (∑ t : Fin r, ∑ b ∈ activeBlocks (D t), (blockScale (D t) b + 1)) + 1
+  have hsc_lt : ∀ (t : Fin r) {b : ℕ}, b ∈ activeBlocks (D t) →
+      blockScale (D t) b ∈ Finset.range M := by
+    intro t b hb
+    rw [Finset.mem_range]
+    have h1' : blockScale (D t) b + 1 ≤ ∑ b' ∈ activeBlocks (D t), (blockScale (D t) b' + 1) :=
+      Finset.single_le_sum (f := fun b' => blockScale (D t) b' + 1) (fun _ _ => Nat.zero_le _) hb
+    have h2' : ∑ b' ∈ activeBlocks (D t), (blockScale (D t) b' + 1) ≤
+        ∑ t' : Fin r, ∑ b' ∈ activeBlocks (D t'), (blockScale (D t') b' + 1) :=
+      Finset.single_le_sum (f := fun t' => ∑ b' ∈ activeBlocks (D t'), (blockScale (D t') b' + 1))
+        (fun _ _ => Nat.zero_le _) (Finset.mem_univ t)
+    dsimp only [M]
+    omega
+  let U_nat (j : ℕ) : ℕ := ∑ t : Fin r,
+    ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j),
+      (#(blockRows (D t) b) + #(blockCols (D t) b))
+  let U (j : ℕ) : ℝ := (U_nat j : ℝ)
+  have hU_sum : ∑ j ∈ Finset.range M, U j ≤
+      (r : ℝ) * ((Fintype.card m + Fintype.card n : ℕ) : ℝ) := by
+    have hnat : ∑ j ∈ Finset.range M, U_nat j ≤ r * (Fintype.card m + Fintype.card n) := by
+      dsimp only [U_nat]
+      rw [Finset.sum_comm]
+      calc ∑ t : Fin r, ∑ j ∈ Finset.range M,
+            ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b = j),
+              (#(blockRows (D t) b) + #(blockCols (D t) b))
+          = ∑ t : Fin r, ∑ b ∈ activeBlocks (D t), (#(blockRows (D t) b) + #(blockCols (D t) b)) :=
+              Finset.sum_congr rfl fun t _ =>
+                Finset.sum_fiberwise_of_maps_to (fun b hb => hsc_lt t hb) _
+        _ ≤ ∑ _t : Fin r, (Fintype.card m + Fintype.card n) :=
+              Finset.sum_le_sum fun t _ => sum_block_perim_le (D t)
+        _ = r * (Fintype.card m + Fintype.card n) := by
+              rw [Finset.sum_const, Finset.card_fin, smul_eq_mul]
+    dsimp only [U]
+    exact_mod_cast hnat
+  let As (k : ℕ) : ℝ :=
+    ∑ j ∈ Finset.range M, if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) * U j else 0
+  let Bs (k : ℕ) : ℝ :=
+    ∑ j ∈ Finset.range M, if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) * U j else 0
+  have hsqrt_le (k : ℕ) : Real.sqrt ((R k : ℝ) * (A.rigidity (R k) : ℝ)) ≤
+      As k / 4 + Bs k / 2 := by
+    have hAs_nn : 0 ≤ As k := Finset.sum_nonneg fun j _ => by split_ifs <;> positivity
+    have hBs_nn : 0 ≤ Bs k := Finset.sum_nonneg fun j _ => by split_ifs <;> positivity
+    have hprod : (R k : ℝ) * (A.rigidity (R k) : ℝ) ≤ (As k / 2) * Bs k := by
+      refine (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (h1 k)) (Nat.cast_nonneg _)).trans ?_
+      have hmul := mul_le_mul (dyadic_rank_le_upper_sum D hsc_lt k)
+        (dyadic_sparsity_le_lower_sum D hsc_lt k) (Nat.cast_nonneg _)
+        (mul_nonneg (by positivity) hAs_nn)
+      have hcancel : (2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ (k : ℤ) = 1 := by
+        rw [← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0), neg_add_cancel, zpow_zero]
+      refine hmul.trans_eq ?_
+      calc ((2 : ℝ) ^ (-(k : ℤ)) / 2 * As k) * ((2 : ℝ) ^ (k : ℤ) * Bs k)
+          = ((2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ (k : ℤ)) * (As k / 2 * Bs k) := by ring
+        _ = (As k / 2) * Bs k := by rw [hcancel, one_mul]
+    exact Real.sqrt_le_iff.mpr
+      ⟨by positivity, hprod.trans (by nlinarith [sq_nonneg (As k / 2 - Bs k)])⟩
+  calc ∑ k ∈ Finset.range K_scales, Real.sqrt ((R k : ℝ) * (A.rigidity (R k) : ℝ))
+      ≤ ∑ k ∈ Finset.range K_scales, (As k / 4 + Bs k / 2) :=
+          Finset.sum_le_sum fun k _ => hsqrt_le k
+    _ = (∑ k ∈ Finset.range K_scales, As k) / 4 + (∑ k ∈ Finset.range K_scales, Bs k) / 2 := by
+          rw [Finset.sum_add_distrib, Finset.sum_div, Finset.sum_div]
+    _ ≤ (2 * ∑ j ∈ Finset.range M, U j) / 4 + (∑ j ∈ Finset.range M, U j) / 2 :=
+          add_le_add
+            ((div_le_div_iff_of_pos_right (by norm_num)).2
+              (sum_dyadic_upper_kernel_le K_scales M U fun _ => Nat.cast_nonneg _))
+            ((div_le_div_iff_of_pos_right (by norm_num)).2
+              (sum_dyadic_lower_kernel_le K_scales M U fun _ => Nat.cast_nonneg _))
+    _ = ∑ j ∈ Finset.range M, U j := by ring
+    _ ≤ (r : ℝ) * ((Fintype.card m + Fintype.card n : ℕ) : ℝ) := hU_sum
+
 /-- **Multi-scale AM-GM rigidity inequality for spiky rank.** For any matrix `A : Matrix m n K`
 over a field `K` with `A.spikyRank ≤ r` and any number of dyadic scales `K_scales`, there exist
 sequences of target ranks `R : ℕ → ℕ` and sparsity bounds `S : ℕ → ℕ` such that:
@@ -469,85 +823,17 @@ theorem exists_rigidity_scale_bounds_of_spikyRank_le {m n K : Type*} [Fintype m]
         (r : ℝ) * ((Fintype.card m + Fintype.card n : ℕ) : ℝ) := by
   classical
   obtain ⟨D, hD⟩ := exists_spikyDecomp_of_spikyRank_le hr
-  let sc (t : Fin r) (b : ℕ) : ℕ := Nat.log 4 (#(blockRows (D t) b) * #(blockCols (D t) b))
-  let R (k : ℕ) : ℕ := ∑ t : Fin r, #((activeBlocks (D t)).filter fun b => k ≤ sc t b)
+  let R (k : ℕ) : ℕ :=
+    ∑ t : Fin r, #((activeBlocks (D t)).filter fun b => k ≤ blockScale (D t) b)
   let S (k : ℕ) : ℕ :=
-    ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => sc t b < k,
+    ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter fun b => blockScale (D t) b < k,
       #(blockRows (D t) b) * #(blockCols (D t) b)
-  have h1 : ∀ k, A.rigidity (R k) ≤ S k := by
-    intro k
-    let blockMat (t : Fin r) (b : ℕ) : Matrix m n K :=
-      Matrix.of fun i j =>
-        (if (D t).rowBlock i = b then (D t).rowScale i else 0) *
-        (if (D t).colBlock j = b then (D t).colScale j else 0)
-    let L : Matrix m n K :=
-      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => k ≤ sc t b), blockMat t b
-    let E : Matrix m n K :=
-      ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b < k), blockMat t b
-    have hLE : L + E = A := by
-      dsimp only [L, E]
-      rw [← Finset.sum_add_distrib, ← hD]
-      refine Finset.sum_congr rfl fun t _ => ?_
-      have hfilt : (activeBlocks (D t)).filter (fun b => sc t b < k) =
-          (activeBlocks (D t)).filter (fun b => ¬ k ≤ sc t b) := by
-        ext b; simp only [Finset.mem_filter, not_le]
-      rw [hfilt, Finset.sum_filter_add_sum_filter_not]
-      ext i j
-      simp only [Matrix.sum_apply, blockMat, Matrix.of_apply, SpikyMatrix.toMatrix_apply]
-      by_cases hij : (D t).rowBlock i = (D t).colBlock j
-      · have hmem : (D t).rowBlock i ∈ activeBlocks (D t) := by
-          simp only [activeBlocks, Finset.mem_inter, Finset.mem_image, Finset.mem_univ, true_and]
-          exact ⟨⟨i, rfl⟩, ⟨j, hij.symm⟩⟩
-        rw [Finset.sum_eq_single ((D t).rowBlock i)]
-        · simp only [hij, ite_true]
-        · intro b _ hb; simp only [hb.symm, ite_false, zero_mul]
-        · exact fun h => absurd hmem h
-      · simp only [hij, ite_false]
-        refine Finset.sum_eq_zero fun b _ => ?_
-        split_ifs <;> first | omega | exact mul_zero _ | exact zero_mul _
-    have hrank : L.rank ≤ R k := by
-      dsimp only [L, R, blockMat]
-      refine (Matrix.rank_finset_sum_le _ _).trans (Finset.sum_le_sum fun t _ => ?_)
-      refine (Matrix.rank_finset_sum_le _ _).trans ?_
-      simpa only [Finset.sum_const, smul_eq_mul, mul_one] using
-        Finset.sum_le_sum fun b (_ : b ∈ (activeBlocks (D t)).filter (fun b => k ≤ sc t b)) =>
-          Matrix.rank_outer_le_one _ _
-    have hdiff : Matrix.diffCount A L ≤ S k := by
-      have hAL : Matrix.diffCount A L = Matrix.diffCount E 0 := by
-        rw [Matrix.diffCount_eq_card_filter, Matrix.diffCount_eq_card_filter]
-        refine congrArg Finset.card (Finset.filter_congr fun ⟨i, j⟩ _ => ?_)
-        have hE : E i j = A i j - L i j :=
-          eq_sub_of_add_eq' (congrArg (fun M : Matrix m n K => M i j) hLE)
-        rw [hE, Matrix.zero_apply, sub_ne_zero, ne_comm]
-      rw [hAL, Matrix.diffCount_eq_card_filter]
-      let supp : Finset (m × n) :=
-        Finset.univ.biUnion fun t =>
-          ((activeBlocks (D t)).filter fun b => sc t b < k).biUnion fun b =>
-            blockRows (D t) b ×ˢ blockCols (D t) b
-      have hsub : (Finset.univ.filter fun p : m × n => E p.1 p.2 ≠ 0) ⊆ supp := by
-        intro ⟨i, j⟩ hp
-        by_contra hnot
-        refine (Finset.mem_filter.mp hp).right ?_
-        simp only [E, blockMat, Matrix.sum_apply, Matrix.of_apply]
-        refine Finset.sum_eq_zero fun t _ => Finset.sum_eq_zero fun b hb => ?_
-        by_cases hi : (D t).rowBlock i = b <;> by_cases hj : (D t).colBlock j = b
-        · exact absurd (Finset.mem_biUnion.mpr ⟨t, Finset.mem_univ _, Finset.mem_biUnion.mpr
-            ⟨b, hb, Finset.mem_product.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩,
-              Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩⟩⟩⟩) hnot
-        · simp only [hj, ite_false, mul_zero]
-        · simp only [hi, ite_false, zero_mul]
-        · simp only [hi, ite_false, zero_mul]
-      refine (Finset.card_le_card hsub).trans ?_
-      refine Finset.card_biUnion_le.trans (Finset.sum_le_sum fun t _ => ?_)
-      exact Finset.card_biUnion_le.trans (Finset.sum_le_sum fun b _ =>
-        (Finset.card_product _ _).le)
-    exact (Matrix.rigidity_le hrank).trans hdiff
-  refine ⟨R, S, h1, ?_, ?_, ?_⟩
-  · -- (2) `2 ^ (k + 1) * R k ≤ r * (|m| + |n|)`
-    intro k
+  have h1 : ∀ k, A.rigidity (R k) ≤ S k := rigidity_le_of_dyadic_cutoff D hD
+  refine ⟨R, S, h1, ?_, ?_, sum_sqrt_dyadic_le D h1 K_scales⟩
+  · intro k
     dsimp only [R]
     rw [Finset.mul_sum]
-    calc ∑ t : Fin r, 2 ^ (k + 1) * #((activeBlocks (D t)).filter fun b => k ≤ sc t b)
+    calc ∑ t : Fin r, 2 ^ (k + 1) * #((activeBlocks (D t)).filter fun b => k ≤ blockScale (D t) b)
         ≤ ∑ t : Fin r, ∑ b ∈ activeBlocks (D t), (#(blockRows (D t) b) + #(blockCols (D t) b)) := by
             refine Finset.sum_le_sum fun t _ => ?_
             rw [mul_comm, ← smul_eq_mul, ← Finset.sum_const]
@@ -560,11 +846,10 @@ theorem exists_rigidity_scale_bounds_of_spikyRank_le {m n K : Type*} [Fintype m]
             Finset.sum_le_sum fun t _ => sum_block_perim_le (D t)
       _ = r * (Fintype.card m + Fintype.card n) := by
             rw [Finset.sum_const, Finset.card_fin, smul_eq_mul]
-  · -- (3) `2 * S k ≤ 2 ^ k * r * (|m| + |n|)`
-    intro k
+  · intro k
     dsimp only [S]
     rw [Finset.mul_sum]
-    calc ∑ t : Fin r, 2 * ∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b < k),
+    calc ∑ t : Fin r, 2 * ∑ b ∈ (activeBlocks (D t)).filter (fun b => blockScale (D t) b < k),
             #(blockRows (D t) b) * #(blockCols (D t) b)
         ≤ ∑ t : Fin r, 2 ^ k * ∑ b ∈ activeBlocks (D t),
             (#(blockRows (D t) b) + #(blockCols (D t) b)) := by
@@ -578,233 +863,8 @@ theorem exists_rigidity_scale_bounds_of_spikyRank_le {m n K : Type*} [Fintype m]
       _ ≤ ∑ _t : Fin r, 2 ^ k * (Fintype.card m + Fintype.card n) :=
             Finset.sum_le_sum fun t _ => Nat.mul_le_mul_left _ (sum_block_perim_le (D t))
       _ = 2 ^ k * r * (Fintype.card m + Fintype.card n) := by
-            rw [Finset.sum_const, Finset.card_fin, smul_eq_mul]; ring
-  · -- (4) AM-GM multi-scale sum bound
-    let M : ℕ := (∑ t : Fin r, ∑ b ∈ activeBlocks (D t), (sc t b + 1)) + 1
-    have hsc_lt : ∀ (t : Fin r) {b : ℕ}, b ∈ activeBlocks (D t) → sc t b ∈ Finset.range M := by
-      intro t b hb
-      rw [Finset.mem_range]
-      have h1 : sc t b + 1 ≤ ∑ b' ∈ activeBlocks (D t), (sc t b' + 1) :=
-        Finset.single_le_sum (f := fun b' => sc t b' + 1) (fun _ _ => Nat.zero_le _) hb
-      have h2 : ∑ b' ∈ activeBlocks (D t), (sc t b' + 1) ≤
-          ∑ t' : Fin r, ∑ b' ∈ activeBlocks (D t'), (sc t' b' + 1) :=
-        Finset.single_le_sum (f := fun t' => ∑ b' ∈ activeBlocks (D t'), (sc t' b' + 1))
-          (fun _ _ => Nat.zero_le _) (Finset.mem_univ t)
-      dsimp only [M]; omega
-    let U_nat (j : ℕ) : ℕ := ∑ t : Fin r,
-      ∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b = j),
-        (#(blockRows (D t) b) + #(blockCols (D t) b))
-    let U (j : ℕ) : ℝ := (U_nat j : ℝ)
-    have hU_nonneg : ∀ j, 0 ≤ U j := fun _ => Nat.cast_nonneg _
-    have hU_sum : ∑ j ∈ Finset.range M, U j ≤
-        (r : ℝ) * ((Fintype.card m + Fintype.card n : ℕ) : ℝ) := by
-      have hnat : ∑ j ∈ Finset.range M, U_nat j ≤ r * (Fintype.card m + Fintype.card n) := by
-        dsimp only [U_nat]
-        rw [Finset.sum_comm]
-        calc ∑ t : Fin r, ∑ j ∈ Finset.range M,
-              ∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b = j),
-                (#(blockRows (D t) b) + #(blockCols (D t) b))
-            = ∑ t : Fin r, ∑ b ∈ activeBlocks (D t),
-                (#(blockRows (D t) b) + #(blockCols (D t) b)) :=
-                Finset.sum_congr rfl fun t _ =>
-                  Finset.sum_fiberwise_of_maps_to (fun b hb => hsc_lt t hb) _
-          _ ≤ ∑ _t : Fin r, (Fintype.card m + Fintype.card n) :=
-                Finset.sum_le_sum fun t _ => sum_block_perim_le (D t)
-          _ = r * (Fintype.card m + Fintype.card n) := by
-                rw [Finset.sum_const, Finset.card_fin, smul_eq_mul]
-      dsimp only [U]
-      rw [← Nat.cast_sum, ← Nat.cast_mul]
-      exact Nat.cast_le.mpr hnat
-    let As (k : ℕ) : ℝ := ∑ j ∈ Finset.range M,
-      if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) * U j else 0
-    let Bs (k : ℕ) : ℝ := ∑ j ∈ Finset.range M,
-      if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) * U j else 0
-    have hAs_nonneg : ∀ k, 0 ≤ As k := fun k => Finset.sum_nonneg fun j _ => by
-      by_cases hkj : k ≤ j
-      · simp only [hkj, ite_true]; exact mul_nonneg (by positivity) (hU_nonneg j)
-      · simp only [hkj, ite_false, le_refl]
-    have hBs_nonneg : ∀ k, 0 ≤ Bs k := fun k => Finset.sum_nonneg fun j _ => by
-      by_cases hjk : j < k
-      · simp only [hjk, ite_true]; exact mul_nonneg (by positivity) (hU_nonneg j)
-      · simp only [hjk, ite_false, le_refl]
-    have hfiber (P : ℕ → Prop) [DecidablePred P] (f : Fin r → ℕ → ℝ) :
-        (∑ t : Fin r, ∑ b ∈ activeBlocks (D t), if P (sc t b) then f t b else 0) =
-          ∑ j ∈ Finset.range M, if P j then
-            ∑ t : Fin r, ∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b = j), f t b
-          else 0 := by
-      calc _ = ∑ t : Fin r, ∑ j ∈ Finset.range M,
-            ∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b = j),
-              if P (sc t b) then f t b else 0 :=
-            Finset.sum_congr rfl fun t _ =>
-              (Finset.sum_fiberwise_of_maps_to (fun b hb => hsc_lt t hb) _).symm
-        _ = _ := by
-            rw [Finset.sum_comm]
-            refine Finset.sum_congr rfl fun j _ => ?_
-            split_ifs with hP
-            · exact Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun b hb => by
-                simp only [(Finset.mem_filter.mp hb).right, hP, ite_true]
-            · exact Finset.sum_eq_zero fun t _ => Finset.sum_eq_zero fun b hb => by
-                simp only [(Finset.mem_filter.mp hb).right, hP, ite_false]
-    have hRk_bound : ∀ k, (R k : ℝ) ≤ ((2 : ℝ) ^ (-(k : ℤ)) / 2) * As k := by
-      intro k
-      dsimp only [R, As]
-      rw [Nat.cast_sum, Finset.mul_sum]
-      have hrew : (∑ t : Fin r, ((#((activeBlocks (D t)).filter fun b => k ≤ sc t b) : ℕ) : ℝ)) =
-          ∑ t : Fin r, ∑ b ∈ activeBlocks (D t), if k ≤ sc t b then (1 : ℝ) else 0 :=
-        Finset.sum_congr rfl fun t _ => by
-          rw [Finset.card_eq_sum_ones, Nat.cast_sum, Nat.cast_one, Finset.sum_filter]
-      rw [hrew, hfiber (k ≤ ·)]
-      refine Finset.sum_le_sum fun j _ => ?_
-      split_ifs with hkj
-      · dsimp only [U, U_nat]
-        push_cast
-        rw [Finset.mul_sum, Finset.mul_sum]
-        refine Finset.sum_le_sum fun t _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        refine Finset.sum_le_sum fun b hb => ?_
-        obtain ⟨hb_act, hsc_eq⟩ := Finset.mem_filter.mp hb
-        have hpow : 2 ^ (j + 1) ≤ #(blockRows (D t) b) + #(blockCols (D t) b) :=
-          two_pow_le_avg_of_pow_four_le
-            (hsc_eq ▸ Nat.pow_log_le_self 4 (block_area_pos (D t) hb_act).ne')
-        have hpowR : (2 : ℝ) ^ ((j : ℤ) + 1) ≤
-            (#(blockRows (D t) b) : ℝ) + (#(blockCols (D t) b) : ℝ) := by exact_mod_cast hpow
-        have hcoeff : ((2 : ℝ) ^ (-(k : ℤ)) / 2) * (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
-            (2 : ℝ) ^ ((j : ℤ) + 1) = 1 := by
-          have hz : (2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) *
-              (2 : ℝ) ^ ((j : ℤ) + 1) = (2 : ℝ) ^ (1 : ℤ) := by
-            rw [← zpow_add₀ two_ne_zero, ← zpow_add₀ two_ne_zero]; congr 1; omega
-          linarith [show (2 : ℝ) ^ (1 : ℤ) = 2 by norm_num]
-        nlinarith [show (0 : ℝ) ≤ ((2 : ℝ) ^ (-(k : ℤ)) / 2) *
-            (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) by positivity]
-      · simp only [mul_zero, le_refl]
-    have hSk_bound : ∀ k, (S k : ℝ) ≤ (2 : ℝ) ^ (k : ℤ) * Bs k := by
-      intro k
-      dsimp only [S, Bs]
-      rw [Nat.cast_sum, Finset.mul_sum]
-      have hrew : (∑ t : Fin r, ((∑ b ∈ (activeBlocks (D t)).filter (fun b => sc t b < k),
-            #(blockRows (D t) b) * #(blockCols (D t) b) : ℕ) : ℝ)) =
-          ∑ t : Fin r, ∑ b ∈ activeBlocks (D t),
-            if sc t b < k then ((#(blockRows (D t) b) * #(blockCols (D t) b) : ℕ) : ℝ) else 0 :=
-        Finset.sum_congr rfl fun t _ => by rw [Nat.cast_sum, Finset.sum_filter]
-      rw [hrew, hfiber (· < k)]
-      refine Finset.sum_le_sum fun j _ => ?_
-      split_ifs with hjk
-      · dsimp only [U, U_nat]
-        push_cast
-        rw [Finset.mul_sum, Finset.mul_sum]
-        refine Finset.sum_le_sum fun t _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        refine Finset.sum_le_sum fun b hb => ?_
-        have hlt : #(blockRows (D t) b) * #(blockCols (D t) b) ≤ 4 ^ (j + 1) :=
-          (Finset.mem_filter.mp hb).right ▸ (Nat.lt_pow_succ_log_self (by norm_num) _).le
-        have hnat := two_mul_area_le_two_pow_mul_sum hlt
-        have harea : #(blockRows (D t) b) * #(blockCols (D t) b) ≤
-            2 ^ j * (#(blockRows (D t) b) + #(blockCols (D t) b)) := by
-          linarith [show 2 ^ (j + 1) * (#(blockRows (D t) b) + #(blockCols (D t) b)) =
-            2 * (2 ^ j * (#(blockRows (D t) b) + #(blockCols (D t) b))) by ring]
-        have hreal : (#(blockRows (D t) b) : ℝ) * (#(blockCols (D t) b) : ℝ) ≤
-            (2 : ℝ) ^ (j : ℤ) * ((#(blockRows (D t) b) : ℝ) + (#(blockCols (D t) b) : ℝ)) := by
-          exact_mod_cast harea
-        have hcoeff : (2 : ℝ) ^ (k : ℤ) * (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) = (2 : ℝ) ^ (j : ℤ) := by
-          rw [← zpow_add₀ two_ne_zero]; congr 1; omega
-        rw [← mul_assoc, hcoeff]
-        exact hreal
-      · simp only [mul_zero, le_refl]
-    have hsqrt_le : ∀ k, Real.sqrt ((R k : ℝ) * (A.rigidity (R k) : ℝ)) ≤
-        As k / 4 + Bs k / 2 := by
-      intro k
-      have hrig : (A.rigidity (R k) : ℝ) ≤ (S k : ℝ) := Nat.cast_le.mpr (h1 k)
-      have hprod : (R k : ℝ) * (A.rigidity (R k) : ℝ) ≤ (As k / 2) * Bs k := by
-        refine (mul_le_mul_of_nonneg_left hrig (Nat.cast_nonneg _)).trans ?_
-        have hmul := mul_le_mul (hRk_bound k) (hSk_bound k) (Nat.cast_nonneg _)
-          (mul_nonneg (by positivity) (hAs_nonneg k))
-        have hcancel : (2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ (k : ℤ) = 1 := by
-          rw [← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]; simp only [neg_add_cancel, zpow_zero]
-        refine hmul.trans_eq ?_
-        calc ((2 : ℝ) ^ (-(k : ℤ)) / 2 * As k) * ((2 : ℝ) ^ (k : ℤ) * Bs k)
-            = ((2 : ℝ) ^ (-(k : ℤ)) * (2 : ℝ) ^ (k : ℤ)) * (As k / 2 * Bs k) := by ring
-          _ = (As k / 2) * Bs k := by rw [hcancel, one_mul]
-      have hamgm : (As k / 2) * Bs k ≤ (As k / 4 + Bs k / 2) ^ 2 := by
-        nlinarith [sq_nonneg (As k / 2 - Bs k)]
-      exact Real.sqrt_le_iff.mpr
-        ⟨add_nonneg (div_nonneg (hAs_nonneg k) (by norm_num))
-           (div_nonneg (hBs_nonneg k) (by norm_num)),
-         hprod.trans hamgm⟩
-    calc ∑ k ∈ Finset.range K_scales, Real.sqrt ((R k : ℝ) * (A.rigidity (R k) : ℝ))
-        ≤ ∑ k ∈ Finset.range K_scales, (As k / 4 + Bs k / 2) :=
-          Finset.sum_le_sum fun k _ => hsqrt_le k
-      _ = (∑ k ∈ Finset.range K_scales, As k) / 4 +
-            (∑ k ∈ Finset.range K_scales, Bs k) / 2 := by
-          rw [Finset.sum_add_distrib, Finset.sum_div, Finset.sum_div]
-      _ ≤ (2 * ∑ j ∈ Finset.range M, U j) / 4 +
-            (∑ j ∈ Finset.range M, U j) / 2 := by
-          refine add_le_add ?_ ?_
-          · rw [div_le_div_iff_of_pos_right (by norm_num)]
-            dsimp only [As]
-            rw [Finset.sum_comm, Finset.mul_sum]
-            refine Finset.sum_le_sum fun j _ => ?_
-            calc ∑ k ∈ Finset.range K_scales,
-                  (if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) * U j else 0)
-                = (∑ k ∈ Finset.range K_scales,
-                    if k ≤ j then (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) else 0) * U j := by
-                    rw [Finset.sum_mul]
-                    refine Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
-              _ ≤ 2 * U j := by
-                    refine mul_le_mul_of_nonneg_right ?_ (hU_nonneg j)
-                    rw [← Finset.sum_filter]
-                    calc ∑ k ∈ (Finset.range K_scales).filter (· ≤ j),
-                          (2 : ℝ) ^ ((k : ℤ) - (j : ℤ))
-                        ≤ ∑ k ∈ Finset.range (j + 1), (2 : ℝ) ^ ((k : ℤ) - (j : ℤ)) := by
-                            refine Finset.sum_le_sum_of_subset_of_nonneg ?_
-                              (fun _ _ _ => by positivity)
-                            intro k hk
-                            rw [Finset.mem_filter] at hk
-                            exact Finset.mem_range.mpr (Nat.lt_succ_of_le hk.2)
-                      _ = (∑ k ∈ Finset.range (j + 1), (2 : ℝ) ^ k) * (2 : ℝ) ^ (-(j : ℤ)) := by
-                            rw [Finset.sum_mul]
-                            refine Finset.sum_congr rfl fun k _ => ?_
-                            rw [← zpow_natCast (2 : ℝ) k, ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0),
-                              sub_eq_add_neg]
-                      _ ≤ (2 * (2 : ℝ) ^ j) * (2 : ℝ) ^ (-(j : ℤ)) := by
-                            exact mul_le_mul_of_nonneg_right (sum_two_pow_range_le j)
-                              (by positivity)
-                      _ = 2 := by
-                            rw [mul_assoc, ← zpow_natCast (2 : ℝ) j,
-                              ← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0), add_neg_cancel, zpow_zero,
-                              mul_one]
-          · rw [div_le_div_iff_of_pos_right (by norm_num)]
-            dsimp only [Bs]
-            rw [Finset.sum_comm]
-            refine Finset.sum_le_sum fun j _ => ?_
-            calc ∑ k ∈ Finset.range K_scales,
-                  (if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) * U j else 0)
-                = (∑ k ∈ Finset.range K_scales,
-                    if j < k then (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) else 0) * U j := by
-                    rw [Finset.sum_mul]
-                    refine Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
-              _ ≤ 1 * U j := by
-                    refine mul_le_mul_of_nonneg_right ?_ (hU_nonneg j)
-                    rw [← Finset.sum_filter]
-                    calc ∑ k ∈ (Finset.range K_scales).filter (j < ·),
-                          (2 : ℝ) ^ ((j : ℤ) - (k : ℤ))
-                        ≤ ∑ k ∈ Finset.Ico (j + 1) (max (j + 1) K_scales),
-                          (2 : ℝ) ^ ((j : ℤ) - (k : ℤ)) := by
-                            refine Finset.sum_le_sum_of_subset_of_nonneg ?_
-                              (fun _ _ _ => by positivity)
-                            intro k hk
-                            rw [Finset.mem_filter, Finset.mem_range] at hk
-                            exact Finset.mem_Ico.mpr ⟨hk.2, lt_max_of_lt_right hk.1⟩
-                      _ = ∑ m ∈ Finset.range (max (j + 1) K_scales - (j + 1)),
-                          (1 / 2 : ℝ) ^ (m + 1) := by
-                            rw [Finset.sum_Ico_eq_sum_range]
-                            refine Finset.sum_congr rfl fun m _ => ?_
-                            have hsub : (j : ℤ) - ((j + 1 + m : ℕ) : ℤ) = -((m + 1 : ℕ) : ℤ) := by
-                              omega
-                            rw [hsub, _root_.zpow_neg, zpow_natCast, one_div, inv_pow]
-                      _ ≤ 1 := sum_half_pow_succ_range_le _
-              _ = U j := one_mul _
-      _ = ∑ j ∈ Finset.range M, U j := by ring
-      _ ≤ (r : ℝ) * ((Fintype.card m + Fintype.card n : ℕ) : ℝ) := hU_sum
+            rw [Finset.sum_const, Finset.card_fin, smul_eq_mul]
+            ring
 
 /-- Corollary of `exists_rigidity_scale_bounds_of_spikyRank_le` instantiated at
 `r = A.spikyRank`. -/
@@ -824,7 +884,7 @@ target-rank/sparsity estimates `2 * R k ≤ |m|`, `2 ^ (k - (L + 1)) * R k ≤ |
 `S k ≤ 2 ^ k * A.spikyRank * |m|`, and the restricted-window sum bound
 `∑ k ∈ Ico (L + 2) K_hi, √(R k * A.rigidity (R k)) ≤ 2 * A.spikyRank * |m|` shared by Hadamard
 and totally-regular spiky-rank lower bounds. -/
-theorem exists_dyadic_rigidity_window {m K : Type*} [Fintype m] [Field K]
+private theorem exists_dyadic_rigidity_window {m K : Type*} [Fintype m] [Field K]
     (A : Matrix m m K) {K_hi : ℕ} (hK_hi : K_hi ≤ Nat.log 2 (Fintype.card m)) :
     let L := Nat.log 2 A.spikyRank
     ∃ (R S : ℕ → ℕ),
@@ -913,10 +973,7 @@ private theorem natLog_le_six_mul_spikyRank_of_rigidity {m K : Type*} [Fintype m
       have : N ^ 2 ≤ S k := by rw [← hr0, ← show R k = 0 by omega]; exact hRS k
       omega
     have hcard_sq : N ^ 2 ≤ 4 * R k * H.rigidity (R k) := hrig (R k) hRk_pos (hR2 k hk_lo)
-    exact Real.le_sqrt_of_sq_le (by
-      have hc : ((N ^ 2 : ℕ) : ℝ) ≤ ((4 * R k * H.rigidity (R k) : ℕ) : ℝ) :=
-        by exact_mod_cast hcard_sq
-      push_cast at hc; linarith)
+    exact Real.le_sqrt_of_sq_le (by cast_linarith [hcard_sq])
   have hsum_ge : ((n - L - (L + 2) : ℕ) : ℝ) * ((N : ℝ) / 2) ≤ 2 * (r : ℝ) * (N : ℝ) := by
     calc ((n - L - (L + 2) : ℕ) : ℝ) * ((N : ℝ) / 2)
         = ∑ _k ∈ Finset.Ico (L + 2) (n - L), ((N : ℝ) / 2) := by

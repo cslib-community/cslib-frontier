@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.GoldreichT
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
@@ -24,11 +25,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Polynomial Fooling, Binary Fourier Analysis, and Directional-Difference Degree Reduction
 
-Foundational primitives for Viola's sum-of-small-bias fooling theorem ([Viola2009]) and
-code-masked degree-`d` polynomial-PRG barriers for matrix rigidity ([GoldreichTal2018]):
+Foundational primitives supporting Viola's sum-of-small-bias fooling framework ([Viola2009]) and
+code-masked degree-`d` polynomial-PRG matrix rigidity barriers ([GoldreichTal2018]):
 polynomial expectations and `FoolsDegMat`, binary Fourier inversion, Parseval and autocorrelation
 identities on `Fin N → ZMod 2`, and `MvPolynomial` directional-difference degree reduction over
-`ZMod 2`.
+`ZMod 2`. This module establishes the Fourier and polynomial-difference foundations; it does not
+itself prove Viola's full fooling theorem or a rigidity barrier.
 
 ## Main definitions
 
@@ -119,16 +121,10 @@ theorem foolsDegMat_mono {n d₁ d₂ : ℕ} {μ : Matrix (Fin n) (Fin n) (ZMod 
 
 /-! ### Binary Vector and Cardinality Helpers -/
 
-theorem vec_add_self {α : Type*} (x : α → ZMod 2) : x + x = 0 :=
-  funext fun i => zmod2_add_self (x i)
+private theorem vec_add_self {α : Type*} (x : α → ZMod 2) : x + x = 0 :=
+  funext fun i => CharTwo.add_self_eq_zero (x i)
 
-theorem vec_sub_eq_add {α : Type*} (x y : α → ZMod 2) : x - y = x + y :=
-  funext fun i => zmod2_sub_eq_add (x i) (y i)
-
-theorem vec_add_cancel_left {α : Type*} (x y : α → ZMod 2) : x + (x + y) = y := by
-  rw [← add_assoc, vec_add_self, zero_add]
-
-theorem vec_add_cancel_right {α : Type*} (x y : α → ZMod 2) : (x + y) + y = x := by
+private theorem vec_add_cancel_right {α : Type*} (x y : α → ZMod 2) : (x + y) + y = x := by
   rw [add_assoc, vec_add_self, add_zero]
 
 theorem vecInner_smul_left {α : Type*} [Fintype α] (a : ZMod 2) (x y : α → ZMod 2) :
@@ -141,13 +137,13 @@ theorem vecInner_smul_right {α : Type*} [Fintype α] (a : ZMod 2) (x y : α →
     vecInner x (a • y) = a * vecInner x y := by
   rw [vecInner_comm, vecInner_smul_left, vecInner_comm]
 
-theorem card_vec_zmod2 (N : ℕ) : (Fintype.card (Fin N → ZMod 2) : ℝ) = (2 : ℝ) ^ N := by
+private theorem card_vec_zmod2 (N : ℕ) : (Fintype.card (Fin N → ZMod 2) : ℝ) = (2 : ℝ) ^ N := by
   simp only [Fintype.card_fun, ZMod.card, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
 
-theorem two_pow_pos (N : ℕ) : (0 : ℝ) < (2 : ℝ) ^ N := by
+private theorem two_pow_pos (N : ℕ) : (0 : ℝ) < (2 : ℝ) ^ N := by
   positivity
 
-theorem two_pow_ne_zero (N : ℕ) : ((2 : ℝ) ^ N) ≠ 0 :=
+private theorem two_pow_ne_zero (N : ℕ) : ((2 : ℝ) ^ N) ≠ 0 :=
   ne_of_gt (two_pow_pos N)
 
 /-! ### Distribution, Convolution, and Expectation Helpers -/
@@ -429,7 +425,7 @@ theorem eval_diffPoly {N : ℕ} (P : MvPolynomial (Fin N) (ZMod 2)) (u v y : Fin
   unfold diffPoly
   rw [map_add, eval_shiftPoly, eval_shiftPoly]
 
-theorem totalDegree_X_add_C_le_one {N : ℕ} (i : Fin N) (a : ZMod 2) :
+private theorem totalDegree_X_add_C_le_one {N : ℕ} (i : Fin N) (a : ZMod 2) :
     (MvPolynomial.X i + MvPolynomial.C a : MvPolynomial (Fin N) (ZMod 2)).totalDegree ≤ 1 :=
   calc (MvPolynomial.X i + MvPolynomial.C a : MvPolynomial (Fin N) (ZMod 2)).totalDegree
       ≤ max (MvPolynomial.X i : MvPolynomial (Fin N) (ZMod 2)).totalDegree
@@ -526,7 +522,7 @@ private theorem totalDegree_shiftPoly_monomial_sub {N : ℕ} (u : Fin N → ZMod
           _ = n := by rw [hm'_sum, add_zero]
       exact le_trans (MvPolynomial.totalDegree_add _ _) (max_le hterm1 hterm2)
 
-theorem totalDegree_finset_sum_le {N : ℕ} {ι : Type*} (s : Finset ι)
+private theorem totalDegree_finset_sum_le {N : ℕ} {ι : Type*} (s : Finset ι)
     (f : ι → MvPolynomial (Fin N) (ZMod 2)) (d : ℕ)
     (hf : ∀ i ∈ s, (f i).totalDegree ≤ d) :
     (∑ i ∈ s, f i).totalDegree ≤ d := by
@@ -542,7 +538,7 @@ theorem totalDegree_finset_sum_le {N : ℕ} {ι : Type*} (s : Finset ι)
 private theorem mvPoly_add_self {N : ℕ} (P : MvPolynomial (Fin N) (ZMod 2)) : P + P = 0 := by
   ext m
   simp only [AddMonoidAlgebra.coeff_add, AddMonoidAlgebra.coeff_zero, Finsupp.add_apply,
-    Finsupp.zero_apply, zmod2_add_self]
+    Finsupp.zero_apply, CharTwo.add_self_eq_zero]
 
 /-- Shifting and adding `P` over `𝔽₂` reduces total degree by at least `1`. -/
 theorem totalDegree_shiftPoly_add_self {N d : ℕ}

@@ -27,12 +27,34 @@ example : QueryComplexity.degree kushilevitz6 = 3 := degree_kushilevitz6
 example : QueryComplexity.degree (kushilevitzIter 1) = 3 := degree_kushilevitzIter 1
 example : QueryComplexity.degree (kushilevitzIter 2) = 9 := degree_kushilevitzIter 2
 
--- Concrete `t = 1` lifted communication vs. rank witnesses and zero-input evaluation.
+-- Concrete `t = 1` lifted communication vs. rank witnesses and zero / nonzero evaluations.
 example : liftedKushilevitz 1 (fun _ _ => false) (fun _ _ => false) = false := by
   rw [liftedKushilevitz]
   convert kushilevitzIter_false 1 using 2
   funext _
   exact Finset.sum_eq_zero fun _ _ => rfl
+example :
+    let x : Fin (6 ^ 1) → BitString (6144 * 1) := fun i j => decide (i = 0 ∧ j = 0)
+    liftedKushilevitz 1 x x = true := by
+  intro x
+  have hdot : (fun i => x i ⬝ᵥ x i) = Function.update (fun _ => false) 0 true := by
+    funext i
+    by_cases hi : i = 0
+    · subst hi
+      simp only [Function.update_self, dotProduct]
+      rw [Finset.sum_eq_single (0 : Fin (6144 * 1))]
+      · simp only [x, and_self, decide_true]
+        decide
+      · intro j _ hj
+        simp only [x, hj, and_false, decide_false]
+        decide
+      · intro h
+        exact absurd (Finset.mem_univ _) h
+    · simp only [Function.update_of_ne hi, dotProduct]
+      refine Finset.sum_eq_zero fun j _ => ?_
+      simp only [x, hi, false_and, decide_false]
+      decide
+  rw [liftedKushilevitz, hdot, kushilevitzIter_update_true]
 example : ((48 : ℕ) : ℕ∞) ≤ Protocol.ecomplexityFun (liftedKushilevitz 1) :=
   ecomplexityFun_liftedKushilevitz_ge le_rfl
 example : (communicationMatrix ℝ (liftedKushilevitz 1)).rank ≤ 2 ^ (6148 * 1 * 3 ^ 1) :=

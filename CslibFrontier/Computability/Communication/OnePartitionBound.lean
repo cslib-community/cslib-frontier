@@ -105,18 +105,6 @@ private theorem partitionCoverNumberFun_alice_step {f : X → Y → Bool} {A : S
   rw [partitionCoverNumberFun] at h₀ h₁ ⊢
   exact hfib.trans (by rw [Nat.cast_add, add_comm (k₀ : ℕ∞)]; exact add_le_add h₁ h₀)
 
-private theorem partitionCoverNumberFun_bob_step {f : X → Y → Bool} {A : Set X} {B : Set Y}
-    {send : Y → Bool} {k₀ k₁ : ℕ}
-    (h₀ : partitionCoverNumberFun true f A (B ∩ {y | send y = false}) ≤ (k₀ : ℕ∞))
-    (h₁ : partitionCoverNumberFun true f A (B ∩ {y | send y = true}) ≤ (k₁ : ℕ∞)) :
-    partitionCoverNumberFun true f A B ≤ ((k₀ + k₁ : ℕ) : ℕ∞) := by
-  have hfib := partitionCoverNumber_le_sum_fibers (z := true) (R := fun x y b => f x y = b)
-    (A := A) (B := B) (fun _ => ()) send
-  simp only [Fintype.sum_unique, Fintype.sum_bool, Set.preimage_const_of_mem (Set.mem_singleton ()),
-    Set.inter_univ] at hfib
-  rw [partitionCoverNumberFun] at h₀ h₁ ⊢
-  exact hfib.trans (by rw [Nat.cast_add, add_comm (k₀ : ℕ∞)]; exact add_le_add h₁ h₀)
-
 private theorem partitionCoverNumberFun_congr_on {f g : X → Y → Bool} {A : Set X} {B : Set Y}
     (hfg : ∀ x ∈ A, ∀ y ∈ B, f x y = g x y) :
     partitionCoverNumberFun true f A B = partitionCoverNumberFun true g A B := by
@@ -132,26 +120,27 @@ private theorem depth_eq_zero_iff_exists_output {p : Protocol X Y Bool} :
     p.depth = 0 ↔ ∃ b : Bool, p = Protocol.output b := by
   cases p <;> simp
 
+private theorem partitionCoverNumberFun_swap_le {f : X → Y → Bool} {A : Set X} {B : Set Y} :
+    partitionCoverNumberFun true (fun y x => f x y) B A ≤
+      partitionCoverNumberFun true f A B := by
+  refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
+  let C' : Fin r → Set Y × Set X := fun w => ((C w).2, (C w).1)
+  have hC' : IsPartitionCover true (fun y x b => f x y = b) B A C' :=
+    ⟨fun w y hy hyC x hx hxC => hC.1 w x hx hxC y hy hyC,
+      fun y hy x hx hne => by
+        obtain ⟨w, ⟨hxw, hyw⟩, huniq⟩ := hC.2 x hx y hy hne
+        exact ⟨w, ⟨hyw, hxw⟩, fun w' ⟨hy', hx'⟩ => huniq w' ⟨hx', hy'⟩⟩⟩
+  exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
+
 private theorem partitionCoverNumberFun_swap {f : X → Y → Bool} {A : Set X} {B : Set Y} :
     partitionCoverNumberFun true (fun y x => f x y) B A =
-      partitionCoverNumberFun true f A B := by
-  refine le_antisymm ?_ ?_
-  · refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
-    let C' : Fin r → Set Y × Set X := fun w => ((C w).2, (C w).1)
-    have hC' : IsPartitionCover true (fun y x b => f x y = b) B A C' :=
-      ⟨fun w y hy hyC x hx hxC => hC.1 w x hx hxC y hy hyC,
-        fun y hy x hx hne => by
-          obtain ⟨w, ⟨hxw, hyw⟩, huniq⟩ := hC.2 x hx y hy hne
-          exact ⟨w, ⟨hyw, hxw⟩, fun w' ⟨hy', hx'⟩ => huniq w' ⟨hx', hy'⟩⟩⟩
-    exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
-  · refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
-    let C' : Fin r → Set X × Set Y := fun w => ((C w).2, (C w).1)
-    have hC' : IsPartitionCover true (fun x y b => f x y = b) A B C' :=
-      ⟨fun w x hx hxC y hy hyC => hC.1 w y hy hyC x hx hxC,
-        fun x hx y hy hne => by
-          obtain ⟨w, ⟨hyw, hxw⟩, huniq⟩ := hC.2 y hy x hx hne
-          exact ⟨w, ⟨hxw, hyw⟩, fun w' ⟨hx', hy'⟩ => huniq w' ⟨hy', hx'⟩⟩⟩
-    exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
+      partitionCoverNumberFun true f A B :=
+  le_antisymm partitionCoverNumberFun_swap_le partitionCoverNumberFun_swap_le
+
+private theorem partitionCoverNumberFun_run_swap {p : Protocol X Y Bool} {A : Set X} {B : Set Y} :
+    partitionCoverNumberFun true p.swap.run B A = partitionCoverNumberFun true p.run A B := by
+  rw [partitionCoverNumberFun_congr_on (fun y _ x _ => p.run_swap x y),
+    partitionCoverNumberFun_swap]
 
 private theorem partitionCoverNumberFun_alice_one {send : X → Bool} {b₀ b₁ : Bool}
     {A : Set X} {B : Set Y} :
@@ -177,6 +166,25 @@ private theorem partitionCoverNumberFun_alice_one {send : X → Bool} {b₀ b₁
         cases send x <;> rfl)
       (fun _ _ _ _ _ => ⟨trivial, trivial⟩)).partitionCoverNumber_le.trans (by simp)
 
+private theorem partitionCoverNumberFun_alice_branch_congr {send : X → Bool}
+    {p₀ p₁ : Protocol X Y Bool} {A : Set X} {B : Set Y} (b : Bool) :
+    ∀ x ∈ A ∩ {x | send x = b}, ∀ y ∈ B,
+      (Protocol.alice send p₀ p₁).run x y = (cond b p₁ p₀).run x y := by
+  intro x hx _ _
+  have hxs : send x = b := hx.2
+  cases b <;> simp [Protocol.run_alice, hxs]
+
+private theorem partitionCoverNumberFun_alice_ind_step {send : X → Bool}
+    {p₀ p₁ : Protocol X Y Bool} {A : Set X} {B : Set Y} {k₀ k₁ : ℕ}
+    (h₀ : partitionCoverNumberFun true p₀.run (A ∩ {x | send x = false}) B ≤ (k₀ : ℕ∞))
+    (h₁ : partitionCoverNumberFun true p₁.run (A ∩ {x | send x = true}) B ≤ (k₁ : ℕ∞)) :
+    partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run A B ≤ ((k₀ + k₁ : ℕ) : ℕ∞) :=
+  partitionCoverNumberFun_alice_step
+    ((partitionCoverNumberFun_congr_on (partitionCoverNumberFun_alice_branch_congr false)).trans_le
+      h₀)
+    ((partitionCoverNumberFun_congr_on (partitionCoverNumberFun_alice_branch_congr true)).trans_le
+      h₁)
+
 end PartitionHelpers
 
 /-! ### Protocol depth bounds on `χ₁` -/
@@ -184,6 +192,57 @@ end PartitionHelpers
 section ProtocolBounds
 
 variable {X Y : Type*}
+
+private theorem partitionCoverNumberFun_output_le {b : Bool} {A : Set X} {B : Set Y} {k : ℕ}
+    (hk : 1 ≤ k) :
+    partitionCoverNumberFun true (Protocol.output b : Protocol X Y Bool).run A B ≤ (k : ℕ∞) := by
+  cases b
+  · exact (isPartitionCoverFun_empty (A := A) (B := B)
+      (fun _ _ _ _ => rfl)).partitionCoverNumber_le.trans (by simp)
+  · exact (isPartitionCoverFun_single (A := A) (B := B) (P := Set.univ) (Q := Set.univ)
+      (fun _ _ _ _ _ _ => rfl)
+      (fun _ _ _ _ _ => ⟨trivial, trivial⟩)).partitionCoverNumber_le.trans
+      (by simpa [Fintype.card_fin] using (Nat.cast_le (α := ℕ∞)).2 hk)
+
+private theorem run_eq_false_of_depth_le_one_zeroRowCol {p : Protocol X Y Bool}
+    {A : Set X} {B : Set Y} {x₀ : X} {y₀ : Y} (hy₀ : y₀ ∈ B)
+    (hrow : ∀ y ∈ B, p.run x₀ y = false) (hcol : ∀ x ∈ A, p.run x y₀ = false)
+    (hp : p.depth ≤ 1) : ∀ x ∈ A, ∀ y ∈ B, p.run x y = false := by
+  cases p with
+  | output b =>
+    intro _ _ _ _
+    exact hrow y₀ hy₀
+  | alice send p₀ p₁ =>
+    simp only [Protocol.depth_alice] at hp
+    obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
+    obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
+    intro x hx _ _
+    simpa [Protocol.run_alice, Protocol.run_output] using hcol x hx
+  | bob send p₀ p₁ =>
+    simp only [Protocol.depth_bob] at hp
+    obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
+    obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
+    intro _ _ y hy
+    simpa [Protocol.run_bob, Protocol.run_output] using hrow y hy
+
+private theorem partitionCoverNumberFun_alice_depth_one {send : X → Bool}
+    {p₀ p₁ : Protocol X Y Bool} {A : Set X} {B : Set Y}
+    (hp : (Protocol.alice send p₀ p₁).depth ≤ 1) :
+    partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run A B ≤ ((1 : ℕ) : ℕ∞) := by
+  simp only [Protocol.depth_alice] at hp
+  obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
+  obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
+  exact partitionCoverNumberFun_alice_one
+
+private theorem partitionCoverNumberFun_alice_step_pow {d : ℕ} {send : X → Bool}
+    {p₀ p₁ : Protocol X Y Bool} {A : Set X} {B : Set Y}
+    (h₀ : partitionCoverNumberFun true p₀.run (A ∩ {x | send x = false}) B ≤ ((2 ^ d : ℕ) : ℕ∞))
+    (h₁ : partitionCoverNumberFun true p₁.run (A ∩ {x | send x = true}) B ≤ ((2 ^ d : ℕ) : ℕ∞)) :
+    partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run A B ≤
+      ((2 ^ (d + 1) : ℕ) : ℕ∞) := by
+  refine (partitionCoverNumberFun_alice_ind_step h₀ h₁).trans_eq ?_
+  congr 1
+  simp [Nat.pow_succ, Nat.mul_two]
 
 /-- Every deterministic protocol of depth `d ≥ 1` induces a 1-partition of its `true` entries on
 any subrectangle `A × B` of size at most `2 ^ (d - 1)`. -/
@@ -194,67 +253,30 @@ theorem Protocol.partitionCoverNumberFun_le_two_pow_pred :
   | 0, hd, _, _, _, _ => by omega
   | 1, _, p, A, B, hp => by
     cases p with
-    | output b =>
-      cases b
-      · exact (isPartitionCoverFun_empty (A := A) (B := B)
-          (fun _ _ _ _ => rfl)).partitionCoverNumber_le.trans (by simp)
-      · exact (isPartitionCoverFun_single (A := A) (B := B) (P := Set.univ) (Q := Set.univ)
-          (fun _ _ _ _ _ _ => rfl)
-          (fun _ _ _ _ _ => ⟨trivial, trivial⟩)).partitionCoverNumber_le.trans (by simp)
-    | alice send p₀ p₁ =>
-      simp only [Protocol.depth_alice] at hp
-      obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-      obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
-      exact partitionCoverNumberFun_alice_one
+    | output b => exact partitionCoverNumberFun_output_le le_rfl
+    | alice send p₀ p₁ => exact partitionCoverNumberFun_alice_depth_one hp
     | bob send p₀ p₁ =>
-      simp only [Protocol.depth_bob] at hp
-      obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-      obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
-      rw [← partitionCoverNumberFun_swap]
-      exact partitionCoverNumberFun_alice_one
+      rw [← partitionCoverNumberFun_run_swap]
+      exact partitionCoverNumberFun_alice_depth_one (by simpa using hp)
   | d + 2, _, p, A, B, hp => by
-    have hpow : 1 ≤ 2 ^ (d + 1) := Nat.one_le_pow _ _ (by omega)
     cases p with
     | output b =>
-      cases b
-      · exact (isPartitionCoverFun_empty (A := A) (B := B)
-          (fun _ _ _ _ => rfl)).partitionCoverNumber_le.trans (by simp)
-      · exact (isPartitionCoverFun_single (A := A) (B := B) (P := Set.univ) (Q := Set.univ)
-          (fun _ _ _ _ _ _ => rfl)
-          (fun _ _ _ _ _ => ⟨trivial, trivial⟩)).partitionCoverNumber_le.trans
-          (by simpa [Fintype.card_fin] using (Nat.cast_le (α := ℕ∞)).2 hpow)
+      exact partitionCoverNumberFun_output_le (Nat.one_le_pow _ _ (by omega))
     | alice send p₀ p₁ =>
       simp only [Protocol.depth_alice] at hp
-      have h₀ : partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run
-          (A ∩ {x | send x = false}) B ≤ ((2 ^ d : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (g := p₀.run) (fun x hx _ _ => by
-          have hxs : send x = false := hx.2; simp [Protocol.run_alice, hxs])]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega) p₀ _ B
-          (by omega)
-      have h₁ : partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run
-          (A ∩ {x | send x = true}) B ≤ ((2 ^ d : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (g := p₁.run) (fun x hx _ _ => by
-          have hxs : send x = true := hx.2; simp [Protocol.run_alice, hxs])]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega) p₁ _ B
-          (by omega)
-      exact (partitionCoverNumberFun_alice_step h₀ h₁).trans_eq (by
-        congr 1; simp [Nat.pow_succ, Nat.mul_two])
+      exact partitionCoverNumberFun_alice_step_pow
+        (Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega) p₀ _ B (by omega))
+        (Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega) p₁ _ B (by omega))
     | bob send p₀ p₁ =>
       simp only [Protocol.depth_bob] at hp
-      have h₀ : partitionCoverNumberFun true (Protocol.bob send p₀ p₁).run
-          A (B ∩ {y | send y = false}) ≤ ((2 ^ d : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (g := p₀.run) (fun _ _ y hy => by
-          have hys : send y = false := hy.2; simp [Protocol.run_bob, hys])]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega) p₀ A _
-          (by omega)
-      have h₁ : partitionCoverNumberFun true (Protocol.bob send p₀ p₁).run
-          A (B ∩ {y | send y = true}) ≤ ((2 ^ d : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (g := p₁.run) (fun _ _ y hy => by
-          have hys : send y = true := hy.2; simp [Protocol.run_bob, hys])]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega) p₁ A _
-          (by omega)
-      exact (partitionCoverNumberFun_bob_step h₀ h₁).trans_eq (by
-        congr 1; simp [Nat.pow_succ, Nat.mul_two])
+      rw [← partitionCoverNumberFun_run_swap]
+      exact partitionCoverNumberFun_alice_step_pow
+        (partitionCoverNumberFun_run_swap.trans_le <|
+          Protocol.partitionCoverNumberFun_le_two_pow_pred
+            (d := d + 1) (by omega) p₀ A _ (by omega))
+        (partitionCoverNumberFun_run_swap.trans_le <|
+          Protocol.partitionCoverNumberFun_le_two_pow_pred
+            (d := d + 1) (by omega) p₁ A _ (by omega))
 
 /-- **Deterministic communication complexity upper-bounds `χ₁`**: if `CC(f) ≤ ℓ + 1`, then
 `χ₁(f) ≤ 2 ^ ℓ`. -/
@@ -265,89 +287,86 @@ theorem ecomplexityFun_le_succ_imp_partitionCoverNumberFun_le {f : X → Y → B
   simpa using Protocol.partitionCoverNumberFun_le_two_pow_pred (d := ℓ + 1) (by omega)
     p Set.univ Set.univ hp
 
+private theorem partitionCoverNumberFun_alice_step_sub_one {d : ℕ} {send : X → Bool}
+    {p₀ p₁ : Protocol X Y Bool} {A : Set X} {B : Set Y} {x₀ : X} {y₀ : Y}
+    (hx₀ : x₀ ∈ A) (hy₀ : y₀ ∈ B)
+    (hrow : ∀ y ∈ B, (Protocol.alice send p₀ p₁).run x₀ y = false)
+    (hcol : ∀ x ∈ A, (Protocol.alice send p₀ p₁).run x y₀ = false)
+    (hp : (Protocol.alice send p₀ p₁).depth ≤ d + 2)
+    (hih : ∀ b : Bool, send x₀ = b →
+      (∀ y ∈ B, (cond b p₁ p₀).run x₀ y = false) →
+      (∀ x ∈ A ∩ {x | send x = b}, (cond b p₁ p₀).run x y₀ = false) →
+      (cond b p₁ p₀).depth ≤ d + 1 →
+      partitionCoverNumberFun true (cond b p₁ p₀).run (A ∩ {x | send x = b}) B ≤
+        ((2 ^ d - 1 : ℕ) : ℕ∞)) :
+    partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run A B ≤
+      ((2 ^ (d + 1) - 1 : ℕ) : ℕ∞) := by
+  have hpos : 1 ≤ 2 ^ d := Nat.one_le_pow _ _ (by omega)
+  simp only [Protocol.depth_alice] at hp
+  have hcongr := partitionCoverNumberFun_alice_branch_congr (send := send) (p₀ := p₀)
+    (p₁ := p₁) (A := A) (B := B)
+  have hsub (b : Bool) (hs : send x₀ = b) :
+      partitionCoverNumberFun true (cond b p₁ p₀).run
+        (A ∩ {x | send x = b}) B ≤ ((2 ^ d - 1 : ℕ) : ℕ∞) :=
+    hih b hs
+      (fun y hy => (hcongr b x₀ ⟨hx₀, hs⟩ y hy).symm.trans (hrow y hy))
+      (fun x hx => (hcongr b x hx y₀ hy₀).symm.trans (hcol x hx.1))
+      (by cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega)
+  have hother (b : Bool) :
+      partitionCoverNumberFun true (cond b p₁ p₀).run
+        (A ∩ {x | send x = b}) B ≤ ((2 ^ d : ℕ) : ℕ∞) :=
+    Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega)
+      (cond b p₁ p₀) _ B
+      (by cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega)
+  cases hs : send x₀
+  · refine (partitionCoverNumberFun_alice_ind_step (hsub false hs) (hother true)).trans_eq ?_
+    congr 1
+    rw [Nat.pow_succ]
+    omega
+  · refine (partitionCoverNumberFun_alice_ind_step (hother false) (hsub true hs)).trans_eq ?_
+    congr 1
+    rw [Nat.pow_succ]
+    omega
+
 /-- **Zero-padding +1 lemma** (after [HiraharaIlangoLoff2025]): if a protocol `p` of depth
 `d ≥ 1` has an all-zero row `x₀ ∈ A` and an all-zero column `y₀ ∈ B` on `A × B`, then its
 1-partition number on `A × B` is at most `2 ^ (d - 1) - 1`. -/
 theorem Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol :
-    ∀ {d : ℕ}, 1 ≤ d → ∀ {X Y : Type*} (p : Protocol X Y Bool) (A : Set X) (B : Set Y)
+    ∀ {d : ℕ}, 1 ≤ d → ∀ (p : Protocol X Y Bool) (A : Set X) (B : Set Y)
       {x₀ : X} {y₀ : Y}, x₀ ∈ A → y₀ ∈ B →
       (∀ y ∈ B, p.run x₀ y = false) → (∀ x ∈ A, p.run x y₀ = false) →
       p.depth ≤ d →
       partitionCoverNumberFun true p.run A B ≤ ((2 ^ (d - 1) - 1 : ℕ) : ℕ∞)
-  | 0, hd, _, _, _, _, _, _, _, _, _, _, _, _ => by omega
-  | 1, _, _, _, p, A, B, x₀, y₀, hx₀, hy₀, hrow, hcol, hp => by
-    have hall : ∀ x ∈ A, ∀ y ∈ B, p.run x y = false := by
-      cases p with
-      | output b => intro _ _ _ _; exact hrow y₀ hy₀
-      | alice send p₀ p₁ =>
-        simp only [Protocol.depth_alice] at hp
-        obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-        obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
-        intro x hx _ _; simpa [Protocol.run_alice, Protocol.run_output] using hcol x hx
-      | bob send p₀ p₁ =>
-        simp only [Protocol.depth_bob] at hp
-        obtain ⟨b₀, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₀.depth = 0 by omega)
-        obtain ⟨b₁, rfl⟩ := depth_eq_zero_iff_exists_output.1 (show p₁.depth = 0 by omega)
-        intro _ _ y hy; simpa [Protocol.run_bob, Protocol.run_output] using hrow y hy
-    exact (isPartitionCoverFun_empty hall).partitionCoverNumber_le.trans (by simp)
-  | d + 2, _, _, _, p, A, B, x₀, y₀, hx₀, hy₀, hrow, hcol, hp => by
-    have hpos : 1 ≤ 2 ^ d := Nat.one_le_pow _ _ (by omega)
+  | 0, hd, _, _, _, _, _, _, _, _, _, _ => by omega
+  | 1, _, p, A, B, _, _, _, hy₀, hrow, hcol, hp =>
+    (isPartitionCoverFun_empty
+      (run_eq_false_of_depth_le_one_zeroRowCol hy₀ hrow hcol hp)).partitionCoverNumber_le.trans
+      (by simp)
+  | d + 2, _, p, A, B, x₀, y₀, hx₀, hy₀, hrow, hcol, hp => by
     cases p with
     | output b =>
       exact (isPartitionCoverFun_empty (A := A) (B := B)
         (fun _ _ _ _ => hrow y₀ hy₀)).partitionCoverNumber_le.trans (by simp)
     | alice send p₀ p₁ =>
-      simp only [Protocol.depth_alice] at hp
-      have hcongr (b : Bool) : ∀ x ∈ A ∩ {x | send x = b}, ∀ y ∈ B,
-          (Protocol.alice send p₀ p₁).run x y = (cond b p₁ p₀).run x y := fun x hx _ _ => by
-        have hxs : send x = b := hx.2; cases b <;> simp [Protocol.run_alice, hxs]
-      have hsub (b : Bool) (hs : send x₀ = b) :
-          partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run
-            (A ∩ {x | send x = b}) B ≤ ((2 ^ d - 1 : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (hcongr b)]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol (d := d + 1)
-          (by omega)
-          (cond b p₁ p₀) (A ∩ {x | send x = b}) B ⟨hx₀, hs⟩ hy₀
-          (fun y hy => (hcongr b x₀ ⟨hx₀, hs⟩ y hy).symm.trans (hrow y hy))
-          (fun x hx => (hcongr b x hx y₀ hy₀).symm.trans (hcol x hx.1))
-          (by cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega)
-      have hother (b : Bool) :
-          partitionCoverNumberFun true (Protocol.alice send p₀ p₁).run
-            (A ∩ {x | send x = b}) B ≤ ((2 ^ d : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (hcongr b)]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega)
-          (cond b p₁ p₀) _ B (by cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega)
-      cases hs : send x₀
-      · exact (partitionCoverNumberFun_alice_step (hsub false hs) (hother true)).trans_eq (by
-          congr 1; change 2 ^ d - 1 + 2 ^ d = 2 ^ (d + 1) - 1; rw [Nat.pow_succ]; omega)
-      · exact (partitionCoverNumberFun_alice_step (hother false) (hsub true hs)).trans_eq (by
-          congr 1; change 2 ^ d + (2 ^ d - 1) = 2 ^ (d + 1) - 1; rw [Nat.pow_succ]; omega)
+      exact partitionCoverNumberFun_alice_step_sub_one hx₀ hy₀ hrow hcol hp
+        fun b hs hr' hc' hq =>
+          Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol (d := d + 1)
+            (by omega) (cond b p₁ p₀) (A ∩ {x | send x = b}) B ⟨hx₀, hs⟩ hy₀ hr' hc' hq
     | bob send p₀ p₁ =>
-      simp only [Protocol.depth_bob] at hp
-      have hcongr (b : Bool) : ∀ x ∈ A, ∀ y ∈ B ∩ {y | send y = b},
-          (Protocol.bob send p₀ p₁).run x y = (cond b p₁ p₀).run x y := fun _ _ y hy => by
-        have hys : send y = b := hy.2; cases b <;> simp [Protocol.run_bob, hys]
-      have hsub (b : Bool) (hs : send y₀ = b) :
-          partitionCoverNumberFun true (Protocol.bob send p₀ p₁).run
-            A (B ∩ {y | send y = b}) ≤ ((2 ^ d - 1 : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (hcongr b)]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol (d := d + 1)
-          (by omega)
-          (cond b p₁ p₀) A (B ∩ {y | send y = b}) hx₀ ⟨hy₀, hs⟩
-          (fun y hy => (hcongr b x₀ hx₀ y hy).symm.trans (hrow y hy.1))
-          (fun x hx => (hcongr b x hx y₀ ⟨hy₀, hs⟩).symm.trans (hcol x hx))
-          (by cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega)
-      have hother (b : Bool) :
-          partitionCoverNumberFun true (Protocol.bob send p₀ p₁).run
-            A (B ∩ {y | send y = b}) ≤ ((2 ^ d : ℕ) : ℕ∞) := by
-        rw [partitionCoverNumberFun_congr_on (hcongr b)]
-        exact Protocol.partitionCoverNumberFun_le_two_pow_pred (d := d + 1) (by omega)
-          (cond b p₁ p₀) A _ (by cases b <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega)
-      cases hs : send y₀
-      · exact (partitionCoverNumberFun_bob_step (hsub false hs) (hother true)).trans_eq (by
-          congr 1; change 2 ^ d - 1 + 2 ^ d = 2 ^ (d + 1) - 1; rw [Nat.pow_succ]; omega)
-      · exact (partitionCoverNumberFun_bob_step (hother false) (hsub true hs)).trans_eq (by
-          congr 1; change 2 ^ d + (2 ^ d - 1) = 2 ^ (d + 1) - 1; rw [Nat.pow_succ]; omega)
+      rw [← partitionCoverNumberFun_run_swap]
+      refine partitionCoverNumberFun_alice_step_sub_one hy₀ hx₀
+        (fun x hx => by simpa using hcol x hx)
+        (fun y hy => by simpa using hrow y hy)
+        (by simpa using hp)
+        fun b hs hr' hc' hq => ?_
+      have hcond : cond b p₁.swap p₀.swap = (cond b p₁ p₀).swap := by cases b <;> rfl
+      rw [hcond, partitionCoverNumberFun_run_swap]
+      rw [hcond, Protocol.depth_swap] at hq
+      exact Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol (d := d + 1)
+        (by omega) (cond b p₁ p₀) A (B ∩ {y | send y = b}) hx₀ ⟨hy₀, hs⟩
+        (fun y hy => by simpa only [hcond, Protocol.run_swap] using hc' y hy)
+        (fun x hx => by simpa only [hcond, Protocol.run_swap] using hr' x hx)
+        hq
 
 /-- **Zero-padding +1 bound for `ecomplexityFun`**: if `f` has an all-zero row `x₀` and an
 all-zero column `y₀`, then `CC(f) ≤ ℓ + 1` implies `χ₁(f) ≤ 2 ^ ℓ - 1`. -/
@@ -504,31 +523,28 @@ theorem partitionCoverNumberFun_zeroPad (f : X → Y → Bool) (X₀ Y₀ : Type
         fun x _ y _ hne => hC.2 (Sum.inl x) trivial (Sum.inl y) trivial hne⟩
     exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
 
+private theorem partitionCoverNumberFun_le_of_equiv {f : X → Y → Bool} {g : X' → Y' → Bool}
+    (eX : X' ≃ X) (eY : Y' ≃ Y) (h : ∀ x' y', f (eX x') (eY y') = g x' y') :
+    partitionCoverNumberFun true g Set.univ Set.univ ≤
+      partitionCoverNumberFun true f Set.univ Set.univ := by
+  refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
+  let C' : Fin r → Set X' × Set Y' :=
+    fun w => (eX ⁻¹' (C w).1, eY ⁻¹' (C w).2)
+  have hC' : IsPartitionCover true (fun x' y' b => g x' y' = b) Set.univ Set.univ C' :=
+    ⟨fun w x' _ hx' y' _ hy' => (h x' y').symm.trans (hC.1 w _ trivial hx' _ trivial hy'),
+      fun x' _ y' _ hne =>
+        hC.2 (eX x') trivial (eY y') trivial (fun h0 => hne ((h x' y').symm.trans h0))⟩
+  exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
+
 /-- Reindexing inputs along equivalences preserves `partitionCoverNumberFun`. -/
 theorem partitionCoverNumberFun_congr_equiv {f : X → Y → Bool} {g : X' → Y' → Bool}
     (eX : X ≃ X') (eY : Y ≃ Y') (h : ∀ x y, g (eX x) (eY y) = f x y) :
     partitionCoverNumberFun true g Set.univ Set.univ =
-      partitionCoverNumberFun true f Set.univ Set.univ := by
-  have hinv : ∀ x' y', f (eX.symm x') (eY.symm y') = g x' y' := fun x' y' => by
-    simpa using (h (eX.symm x') (eY.symm y')).symm
-  refine le_antisymm ?_ ?_
-  · refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
-    let C' : Fin r → Set X' × Set Y' :=
-      fun w => (eX.symm ⁻¹' (C w).1, eY.symm ⁻¹' (C w).2)
-    have hC' : IsPartitionCover true (fun x' y' b => g x' y' = b) Set.univ Set.univ C' :=
-      ⟨fun w x' _ hx' y' _ hy' => (hinv x' y').symm.trans (hC.1 w _ trivial hx' _ trivial hy'),
-        fun x' _ y' _ hne =>
-          hC.2 (eX.symm x') trivial (eY.symm y') trivial
-            (fun h0 => hne ((hinv x' y').symm.trans h0))⟩
-    exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
-  · refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
-    let C' : Fin r → Set X × Set Y :=
-      fun w => (eX ⁻¹' (C w).1, eY ⁻¹' (C w).2)
-    have hC' : IsPartitionCover true (fun x y b => f x y = b) Set.univ Set.univ C' :=
-      ⟨fun w x _ hx y _ hy => (h x y).symm.trans (hC.1 w _ trivial hx _ trivial hy),
-        fun x _ y _ hne =>
-          hC.2 (eX x) trivial (eY y) trivial (fun h0 => hne ((h x y).symm.trans h0))⟩
-    exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
+      partitionCoverNumberFun true f Set.univ Set.univ :=
+  le_antisymm
+    (partitionCoverNumberFun_le_of_equiv eX.symm eY.symm fun x' y' => by
+      simpa using (h (eX.symm x') (eY.symm y')).symm)
+    (partitionCoverNumberFun_le_of_equiv eX eY h)
 
 /-- Reindexing inputs along equivalences preserves `Protocol.ecomplexityFun`. -/
 theorem Protocol.ecomplexityFun_congr_equiv {Z : Type*} {f : X → Y → Z} {g : X' → Y' → Z}
