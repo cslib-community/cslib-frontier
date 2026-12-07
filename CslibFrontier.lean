@@ -2400,6 +2400,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.FinePar
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Adjugate
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
+public import CslibFrontier.Logics.Propositional.Resolution.PyramidOrPebbling
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorFinal
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.Bollobas
 public import CslibFrontier.Algorithms.ShortestPaths.Tripartite
