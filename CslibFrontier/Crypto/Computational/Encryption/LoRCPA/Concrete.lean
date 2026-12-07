@@ -303,12 +303,14 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
       simpa only [Game.succProbability, ENNReal.toNNReal_add ENNReal.coe_ne_top
         (PMF.apply_ne_top _ _), ENNReal.toNNReal_coe] using
         ENNReal.toNNReal_mono hfin (hle_dir b₁ b₂)
-    rw [Game.advantage, NNReal.nndist_eq]
-    exact max_le
-      (tsub_le_iff_right.mpr (by
-        simpa only [ProbComp.eval_bind] using hle_nn (ChoiceOut.msg₀ c) (ChoiceOut.msg₁ c)))
-      (tsub_le_iff_right.mpr (by
-        simpa only [ProbComp.eval_bind] using hle_nn (ChoiceOut.msg₁ c) (ChoiceOut.msg₀ c)))
+    rw [← NNReal.coe_le_coe, Game.coe_advantage, abs_sub_le_iff]
+    exact
+      ⟨sub_le_iff_le_add.mpr (by
+        simpa only [← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind] using
+          hle_nn (ChoiceOut.msg₀ c) (ChoiceOut.msg₁ c)),
+       sub_le_iff_le_add.mpr (by
+        simpa only [← NNReal.coe_add, NNReal.coe_le_coe, ProbComp.eval_bind] using
+          hle_nn (ChoiceOut.msg₁ c) (ChoiceOut.msg₀ c))⟩
   · simp [hv]
 
 /-- Explicit `q`-query OR-detector for `leakyBitEncrypt k`: always queries `(false, true)` and
@@ -466,8 +468,8 @@ theorem advantage_lorGame_leakyBitEncrypt_eq (k : ℕ) (Q : ℕ → ℕ) (n : �
     rw [← hp1_fail]
     exact eq_tsub_of_add_eq (Game.succProbability_add_failProbability p1)
   change Game.advantage p0 p1 = _
-  rw [Game.advantage, hp0_succ, hp1_succ, NNReal.nndist_eq, zero_tsub, tsub_zero]
-  exact max_eq_right zero_le
+  rw [← NNReal.coe_inj, Game.coe_advantage, hp0_succ, hp1_succ, NNReal.coe_zero, zero_sub,
+    abs_neg, abs_of_nonneg (NNReal.coe_nonneg _)]
 
 end LeakyBitSeparation
 

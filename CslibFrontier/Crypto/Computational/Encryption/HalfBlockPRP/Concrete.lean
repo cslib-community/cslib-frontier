@@ -597,8 +597,8 @@ theorem advantage_ccaGame_halfBlockCipher_repeatNonceAdv
     rw [← hp0_fail]
     exact eq_tsub_of_add_eq (Game.succProbability_add_failProbability p0)
   change Game.advantage p0 p1 = _
-  rw [Game.advantage, hp0_succ, hp1_succ, NNReal.nndist_eq, tsub_zero, zero_tsub]
-  exact max_eq_left zero_le
+  rw [← NNReal.coe_inj, Game.coe_advantage, hp0_succ, hp1_succ, NNReal.coe_zero, sub_zero,
+    abs_of_nonneg (NNReal.coe_nonneg _)]
 
 /-- At `q n = 2` (`1 ≤ n`), `halfBlockRepeatNonceAdv q` attains exact advantage `2⁻ⁿ`, proving
 tightness of the leading `(Q.choose 2) * 2⁻ⁿ` term in
