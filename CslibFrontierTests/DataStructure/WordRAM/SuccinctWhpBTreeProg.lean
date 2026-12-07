@@ -253,7 +253,7 @@ theorem two_slice_reset_then_lookup_framedTriple
   exact Triple.mono (ft2.frame_mono (Set.empty_subset _)) le_rfl
     fun res t ⟨hmod2, hres, ht_eq⟩ => ⟨hmod2, hres, ht_eq ▸ hrep0_1, ht_eq ▸ hrep1_1⟩
 
-/-! ## 3. Two-slice `FramedTriple` mutating clients (`Update`, `Delete`) -/
+/-! ## 3. Two-slice `FramedTriple` mutating clients (`Update`, `Delete`, `Insert`) -/
 
 private theorem two_slice_preserve {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds}
     {N1 bd : ℕ} {sl1 : BTreeSlice} {s t : Memory.State}
@@ -313,5 +313,29 @@ theorem two_slice_delete_framedTriple
   rintro _ t ⟨hmod, hrep0', hnef, hwf'⟩
   exact ⟨hmod, hrep0', two_slice_preserve hoff hwid hhdr0 hhdr1 hnb0 hnb1 hcap htot hN1 hrep0.1
     (hdrFrame_of_nodeMod hv0 hfr hmod) hnef hrep1, hwf'⟩
+
+theorem two_slice_insert_framedTriple
+    {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds} {w N1 q val : ℕ}
+    {sl0 sl1 : BTreeSlice} {mf0 : ℕ → Option ℕ} {s : Memory.State}
+    (hoff : r1.toBTreeArrayOffsets = r0.toBTreeArrayOffsets)
+    (hwid : r1.toBTreeWordWidths = r0.toBTreeWordWidths)
+    (hhdr0 : r0.hdrIdx = 2 * 0) (hhdr1 : r1.hdrIdx = 2 * 1)
+    (hnb0 : r0.nodeBase = 0 * B.nSlice) (hnb1 : r1.nodeBase = 1 * B.nSlice)
+    (hcap : B.hdrCap = 2 * N1) (htot : B.totalNodes = N1 * B.nSlice) (hN1 : 2 ≤ N1)
+    (hv0 : r0.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r0.inFrontier B s.frontier)
+    (hrep0 : r0.MemRep B.nSlice sl0 s.mem) (hrep1 : r1.MemRep B.nSlice sl1 s.mem)
+    (hval0 : BTreeSliceValid r0.fpBits r0.wValLane r0.tMin sl0 mf0)
+    (halloc : sl0.alloc + hMaxBTree + 2 ≤ B.nSlice)
+    (hq : q < 2 ^ r0.fpBits) (hval : val < 2 ^ r0.wValLane) :
+    Memory.FramedTriple w s (btreeInsertLayoutProg ((r0, q), val)) 2426 (r0.ownedSet B)
+      fun _ t =>
+        r0.MemRep B.nSlice (btreeInsert r0.fpBits r0.wValLane r0.tMin sl0 q val) t.mem ∧
+        r1.MemRep B.nSlice sl1 t.mem ∧
+        Memory.WellFormed w t := by
+  refine Triple.mono (framedTriple_btreeInsertLayout hv0 hwf hfr hrep0 hval0 halloc hq hval)
+    le_rfl ?_
+  rintro _ t ⟨hmod, hrep0', hnef, hhef, hwf'⟩
+  exact ⟨hmod, hrep0', two_slice_preserve hoff hwid hhdr0 hhdr1 hnb0 hnb1 hcap htot hN1 hrep0'.1
+    hhef hnef hrep1, hwf'⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg

@@ -614,45 +614,6 @@ theorem threeNodeWrites_and_alloc_sliceRep
     ((whp_endAddr_le hth).trans hf) hnewA_hi hu1 hu2 hu3
     hm1' hk1' hv1' hm2' hk2' hv2' hm3' hk3' hv3').1
 
-/-- Opaque call wrapper for `writeBTreeNodeGenProg` so multi-write subroutines do not cause
-exponential state unfolding inside `realize`. -/
-@[expose, irreducible] def writeNodeOpProg
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))) : Memory.Prog Unit :=
-  writeBTreeNodeGenProg d
-
-theorem realizes_writeNodeOp :
-    Realizes .exact writeNodeOpProg
-      (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((((cp, base), sIdx), u), _) _ =>
-        WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp ∧ u < wpNSlice cp)
-      (fun _ _ => 0) := by
-  unfold writeNodeOpProg; exact realizes_writeBTreeNodeGen
-
-/-- Opaque call wrapper for `splitFullNodeGenProg`. -/
-@[expose, irreducible] def splitNodeOpProg
-    (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) :
-    Memory.Prog ((ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ)))) :=
-  splitFullNodeGenProg d
-
-theorem realizes_splitNodeOp :
-    Realizes .exact splitNodeOpProg
-      (WordEncoding.encode (α := WhpCoreParams × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × (ℕ × ℕ)))))
-      (fun w (cp, _) _ => ∃ base, WhpLargeEnvGen w cp base)
-      (fun _ _ => 0) := by
-  unfold splitNodeOpProg; exact realizes_splitFullNodeGen
-
-theorem clientResult_splitNodeOpProg {c U V w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
-    (nd : BTreeNode) (s : Memory.State) :
-    let out := splitFullNode (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max) nd
-    (Memory.spec 0).clientResult s
-      (splitNodeOpProg
-        (mkWhpCoreParams c U V w n_max, (nd.metaWord, (nd.keysWord, nd.valsWord)))) =
-      ((out.left.metaWord, (out.left.keysWord, out.left.valsWord)),
-       (out.sep, (out.right.metaWord, (out.right.keysWord, out.right.valsWord)))) := by
-  unfold splitNodeOpProg; exact clientResult_splitFullNodeGenProg hth nd s
-
 /-- Opaque 4-write split helper (`3` node writes + `writeSliceAlloc`) so `descendSplitStepGenProg`
 performs only a single subroutine reindexing instead of four. -/
 @[irreducible] def writeSplitFourOpProg :
