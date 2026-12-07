@@ -41,6 +41,13 @@ This module establishes the core definitions for `k`-player XOR games over `ZMod
    classical values and `n`-fold parallel repetition values with
    `Cslib.PCP.TwoProverGame.xorGame` and `TwoProverGame.pow`.
 
+## Scope
+
+This module supplies the foundational game definitions, Fourier expansion, coordinate support
+reduction, and binary two-prover compatibility bridge for [BravermanMinzer2026]. Formalizing the
+main parallel-repetition decay theorem for `k`-player XOR games remains open and is tracked in
+#12075.
+
 ## Main definitions
 
 * `Cslib.PCP.GeneralizedXORGame`: generalized multi-player XOR game over `ZMod p`.
@@ -208,12 +215,6 @@ theorem powWinProb_le_powValue [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
   have : Finite (∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) := inferInstance
   exact le_ciSup (Set.finite_range _).bddAbove f
 
-theorem powValue_le [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
-    (Φ : GeneralizedXORGame p P Q) (n : ℕ) {c : ℝ}
-    (h : ∀ f : (∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)), Φ.powWinProb n f ≤ c) :
-    Φ.powValue n ≤ c :=
-  ciSup_le h
-
 /-- The complex **tensor bias** of `Φ` across finite coordinate index set `α` with character
 weights `a : α → ZMod p` and `1`-bounded complex player strategies `F`. -/
 @[expose] noncomputable def tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype (Q i)]
@@ -294,18 +295,7 @@ theorem norm_tensorBias_le_of_support [Fintype P] [DecidableEq P] [∀ i, Fintyp
   let e : (S ⊕ T) ≃ Fin n := Equiv.sumCompl (fun r : Fin n => a r ≠ 0)
   let R := (∀ i : P, Q i) × ZMod p
   let combine : (S → R) × (T → R) ≃ (Fin n → R) :=
-    { toFun := fun pair r => if h : a r ≠ 0 then pair.1 ⟨r, h⟩ else pair.2 ⟨r, h⟩
-      invFun := fun q => (fun r => q r.val, fun r => q r.val)
-      left_inv := fun ⟨qS, qT⟩ => by
-        refine Prod.ext (funext fun r => ?_) (funext fun r => ?_)
-        · dsimp only
-          rw [dite_eq_left r.property]
-        · dsimp only
-          rw [dite_eq_right r.property]
-      right_inv := fun q => by
-        funext r
-        dsimp only
-        split_ifs <;> rfl }
+    (Equiv.piEquivPiSubtypeProd (fun r : Fin n => a r ≠ 0) (fun _ => R)).symm
   have hcombine_apply (qS : S → R) (qT : T → R) (r : Fin n) :
       combine (qS, qT) r = if h : a r ≠ 0 then qS ⟨r, h⟩ else qT ⟨r, h⟩ := rfl
   have hsum_eq : Φ.tensorBias a F =

@@ -37,9 +37,10 @@ when `|U| ≤ ⌊2 * m / log₂ m⌋₊` or re-pebbles the predecessors of each 
 
 This module proves the combinatorial finite-DAG black-pebbling upper bound (`O_d(n / log₂ n)`,
 with explicit constants `2 * d + 10` for arbitrary in-degree bound `d` and `28` at `d = 2`) in
-Nordström's no-sliding model. The Turing-machine simulation `DTIME(t) ⊆ DSPACE(t / log t)` via
+Nordström's no-sliding model, advancing #3573 (part of #2995). The straight-line program
+(`Program.dag`) / Turing-machine simulation `DTIME(t) ⊆ DSPACE(t / log t)` via
 `CslibFrontier.Computability.Pebbling.Descending` and the matching `Ω(n / log₂ n)`
-Paul–Tarjan–Celoni (1977) lower bound are outside this module's scope.
+Paul–Tarjan–Celoni (1977) lower bound are outside this module's scope (tracked in #3573 and #2995).
 
 ## Main definitions
 

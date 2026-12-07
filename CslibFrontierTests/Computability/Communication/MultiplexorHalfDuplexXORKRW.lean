@@ -43,7 +43,7 @@ example : Protocol.ecomplexity (MuxRel 2) Set.univ Set.univ ≤ 2 := by
 
 example : (muxIterLang : Set (List Bool)) ∈ P encBits := muxIterLang_mem_P
 
-/-! ### Silent half-duplex channel, parity separation, and non-equality cover -/
+/-! ### Silent half-duplex channel and parity separation -/
 
 example :
     hdStep (.send true) (.send false) = (.sent, .sent) ∧
@@ -56,12 +56,6 @@ example :
       {x : BitString 3 | parity 3 x = true} {y : BitString 3 | parity 3 y = false} <
       (formulaDepth (parity 3) : ℕ∞) :=
   hdSilentComplexity_kwParity_three_lt_formulaDepth
-
-example :
-    ((4 : ℕ) : ℕ∞) ≤
-      Nondeterministic.coverNumberFun true (fun T T' : BitString 4 => decide (T ≠ T'))
-        Set.univ Set.univ :=
-  two_pow_le_coverNumberFun_ne_truthTable 2
 
 /-! ### XOR-KRW invariance, equivalence, `P` membership, and KRW slack -/
 

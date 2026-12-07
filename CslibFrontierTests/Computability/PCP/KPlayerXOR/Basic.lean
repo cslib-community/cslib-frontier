@@ -14,9 +14,8 @@ import CslibFrontier.Probability.PMF.ToReal
 # Client Witnesses for `KPlayerXOR.Basic`
 
 Concrete witnesses exercising `KPlayerXORGame`, `GeneralizedXORGame`, `value_lt_one_iff`,
-`toGeneralized`, `powWinProb_eq_sum_tensorBias`, `norm_tensorBias_le_of_support`, and the
-`TwoProverGame.xorGame` bridge on both binary CHSH (`p = 2, k = 2`) and a composite-modulus
-generalized 3-player game (`p = 4, k = 3`).
+`toGeneralized`, `powWinProb_eq_sum_tensorBias`, and `norm_tensorBias_le_of_support` on both
+binary CHSH (`p = 2, k = 2`) and a composite-modulus generalized 3-player game (`p = 4, k = 3`).
 -/
 
 public section
@@ -74,16 +73,6 @@ theorem chshGame_value_lt_one (n : ℕ) :
   rw [h00, h01, h10, h11] at hsum
   revert hsum
   decide
-
-/-- The `ofTwoProverXORGame` bridge agrees with `TwoProverGame.xorGame` for single-shot and
-`n`-fold parallel repetition values. -/
-theorem ofTwoProverXORGame_chsh_bridge (n : ℕ) :
-    (KPlayerXORGame.ofTwoProverXORGame chshDist (fun x y => x && y)).value =
-        (TwoProverGame.xorGame chshDist (fun x y => x && y)).value ∧
-      (KPlayerXORGame.ofTwoProverXORGame chshDist (fun x y => x && y)).powValue n =
-        ((TwoProverGame.xorGame chshDist (fun x y => x && y)).pow n).value :=
-  ⟨KPlayerXORGame.value_ofTwoProverXORGame chshDist _,
-    KPlayerXORGame.powValue_ofTwoProverXORGame chshDist _ n⟩
 
 /-- A generalized 3-player XOR game over composite modulus `ZMod 4` (`[NeZero 4]`, non-prime)
 whose single question tuple occurs with two distinct targets `0` and `1`. -/

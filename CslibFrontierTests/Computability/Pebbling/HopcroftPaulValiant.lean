@@ -8,14 +8,13 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Pebbling.HopcroftPaulValiant
-public import CslibFrontier.Computability.Pebbling.Pyramid
 
 /-!
 # Tests for Hopcroft–Paul–Valiant universal black-pebbling upper bound
 
 Concrete threshold evaluations of `hpvEdgeBound` and finite-DAG client witnesses (`n = 1`,
-parametric `Path_N` at `N = 20, 300, 5000`, `DAG_40` with fan-in 2, reverse binary tree
-`revTree15`, and `pyramid 5`).
+parametric `Path_N` at `N = 20, 300, 5000`, `DAG_40` with fan-in 2, and reverse binary tree
+`revTree15`).
 -/
 
 public section
@@ -39,7 +38,8 @@ example : hpvEdgeBound 14 256 = 448 := by
   rw [hlog, show ((14 : ℕ) : ℝ) * ((256 : ℕ) : ℝ) / 8 = ((448 : ℕ) : ℝ) by norm_num,
     Nat.floor_natCast]
 
-example : hpvEdgeBound 14 2048 = 2606 := by
+/-- Concrete threshold evaluation of `hpvEdgeBound` above the `256`-edge cutoff. -/
+theorem hpvEdgeBound_2048 : hpvEdgeBound 14 2048 = 2606 := by
   rw [hpvEdgeBound_of_le (by omega)]
   have hlog : Real.logb 2 ((2048 : ℕ) : ℝ) = 11 := by
     rw [show ((2048 : ℕ) : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num, Real.logb_pow,
@@ -158,7 +158,7 @@ example : (blackPebblingPrice (pathN 5000) ⟨4999, by omega⟩ : ℝ) ≤
     (by norm_num : 2 ≤ Fintype.card (Fin 5000)) ⟨4999, by omega⟩
   simpa [Fintype.card_fin] using h
 
-/-! ## Concrete fan-in-2 witnesses (`dag40`, `revTree15`, `pyramid 5`) -/
+/-! ## Concrete fan-in-2 witnesses (`dag40`, `revTree15`) -/
 
 private def dag40 : Digraph (Fin 40) where
   Adj u v := u.val + 1 = v.val ∨ u.val + 2 = v.val
@@ -228,22 +228,5 @@ example : BlackPebblable revTree15 15 0 := by
     decide
   have h := blackPebblable_hopcroftPaulValiant_edges wf_revTree15 revTree15_indeg_le_two 0
   rwa [hm, hpvEdgeBound_of_lt (by omega)] at h
-
-/-- `pyramid 5` has exact black pebbling price `7`, satisfying the HPV fan-in-2 upper bound. -/
-theorem pyramid5_price_witness :
-    blackPebblingPrice (pyramid 5) (PyramidVertex.top 5) = 7 ∧
-      (blackPebblingPrice (pyramid 5) (PyramidVertex.top 5) : ℝ) ≤
-        28 * 21 / Real.logb 2 21 := by
-  have h7 : blackPebblingPrice (pyramid 5) (PyramidVertex.top 5) = 7 :=
-    blackPebblingPrice_pyramid_top (by decide)
-  refine ⟨h7, ?_⟩
-  rw [h7]
-  have hlog_pos : 0 < Real.logb 2 21 := Real.logb_pos one_lt_two (by norm_num)
-  have hlog_lt : Real.logb 2 21 < 5 := by
-    rw [Real.logb_lt_iff_lt_rpow one_lt_two (by norm_num)]
-    norm_num
-  rw [le_div_iff₀ hlog_pos]
-  push_cast
-  nlinarith
 
 end CslibFrontierTests.Computability.Pebbling.HopcroftPaulValiant

@@ -53,9 +53,9 @@ example :
     rintro (_ | _)
     · exact ⟨![false, false], by decide⟩
     · exact ⟨![true, false], by decide⟩
-  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide) (by decide)
-      (by decide) (by decide) (parity 2),
-    pz_depth_le_blockCompose_parity_two_pow (by decide) (by decide) (by decide) (by decide) hsurj⟩
+  exact ⟨formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity (by decide)
+      (by decide) (parity 2),
+    pz_depth_le_blockCompose_parity_two_pow (by decide) (by decide) hsurj⟩
 
 /-- Concrete instantiation of the Håstad (`Γ = 2 - δ`) parity-block size and depth composition
 theorems at `δ = 1 / 2`, `m = 2`, `k = 2 ^ 3 = 8`. -/
@@ -87,7 +87,7 @@ example :
       linarith
     simpa only [Nat.cast_ofNat] using hbound (by decide) (by decide) hp (parity 2)
   · obtain ⟨C, hC, hbound⟩ :=
-      hastad_depth_blockCompose_parity_two_pow (δ := 1 / 2) (by norm_num) (by norm_num)
+      hastad_depth_blockCompose_parity_two_pow (δ := 1 / 2) (by norm_num)
     refine ⟨C, hC, ?_⟩
     have hs : 2 * Real.log (2 * ((2 : ℕ) : ℝ)) ≤ (2 : ℝ) ^ (3 : ℕ) := by
       rw [show 2 * ((2 : ℕ) : ℝ) = 4 by norm_num, show (2 : ℝ) ^ (3 : ℕ) = 8 by norm_num]

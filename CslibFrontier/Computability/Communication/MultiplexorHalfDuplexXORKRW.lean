@@ -12,15 +12,15 @@ public import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
-public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import CslibFrontier.Computability.Communication.Protocol
-public import CslibFrontier.Computability.Communication.UniversalRelation
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
 import CslibFrontier.Computability.Communication.Operations
+import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Computability.Complexity.Classes.P.Slices
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -39,7 +39,7 @@ import Mathlib.Tactic.Ring
 
 This module formalizes three major relaxations and structural reductions of the Karchmer–Raz–
 Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
-`BooleanFunction`, `Formula`, `Protocol`, `tableFn`, `krwLang`, and `Nondeterministic.coverNumber`:
+`BooleanFunction`, `Formula`, `Protocol`, `tableFn`, and `krwLang`:
 
 1. **Multiplexor relation `MuxRel n` and completeness for `P ⊄ NC¹`** [Meir2020]:
    * `MuxRel n` asks Alice (`(T, x)` with `tableFn n T x = true`) and Bob (`(T', y)` with
@@ -64,10 +64,8 @@ Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
      `hdSilentComplexity (KW_{parity (3^r)}) ≤ 2 * r` (strictly below classical
      `formulaDepth (parity 3) ≥ 4` at `r = 1`).
    * Partially half-duplex complexity `phdComplexity` (requiring classical one-sender/one-receiver
-     execution `HDClassicalOn` on actions whenever the function index matches `idxA x = idxB y`),
-     the exact uniformization lemma `phdComplexity_le_of_forall_ecomplexity_le`, and the
-     nondeterministic non-equality cover lower bound
-     `2 ^ n ≤ coverNumberFun true (NE on BitString (2 ^ n))`.
+     execution `HDClassicalOn` on actions whenever the function index matches `idxA x = idxB y`)
+     and the exact uniformization lemma `phdComplexity_le_of_forall_ecomplexity_le`.
 3. **Unshared XOR-KRW composition and reduction to `P ⊄ NC¹`** [MihajlinSmal2021]:
    * Unshared blockwise XOR-composition `xorBlockCompose f g X Y = f (i ↦ X i + g (Y i))` for
      `f : BooleanFunction (d * m)` and vector function `g : BitString m → BitString m` (at `d = 1`,
@@ -91,9 +89,10 @@ Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
 The conjectures `WeakMuxKRWConjecture`, `WeakHDSilentKRWConjecture`, and `WeakXORKRWConjecture`
 remain open and are stated as hypotheses, not axioms. The unconditional `(3/2) n - O(log n)`
 lower bound of [MihajlinSmal2021] for `U_n ⊞ KW_g` via domain-graph pruning is not formalized here
-and remains an open follow-up; this file establishes the partially half-duplex
-uniformization bridge, the `NE_{2^n}` nondeterministic cover bound, the `U_n ⊞ KW_g ≤ U_n ⋄ KW_G`
-reduction, and the conditional `WeakXORKRWConjecture → P ⊄ NC¹` theorem.
+and remains an open follow-up tracked in #12074; this file establishes the partially half-duplex
+uniformization bridge, the `U_n ⊞ KW_g ≤ U_n ⋄ KW_G` reduction, and the conditional
+`WeakXORKRWConjecture → P ⊄ NC¹` theorem (with the general nondeterministic non-equality cover
+bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
 
 ## Main definitions
 
@@ -129,10 +128,8 @@ reduction, and the conditional `WeakXORKRWConjecture → P ⊄ NC¹` theorem.
   `Cslib.Communication.hdSilentComplexity_kwParity_three_pow_le`: half-duplex factor-3 sandwich,
   conditional separation, and exact `2 * r`-round ternary parity protocol
   [HooverImpagliazzoMihajlinSmal2018].
-* `Cslib.Communication.phdComplexity_le_of_forall_ecomplexity_le`,
-  `Cslib.Communication.card_le_coverNumberFun_ne`,
-  `Cslib.Communication.two_pow_le_coverNumberFun_ne_truthTable`: partially half-duplex
-  uniformization and nondeterministic hardness of non-equality on truth tables [MihajlinSmal2021].
+* `Cslib.Communication.phdComplexity_le_of_forall_ecomplexity_le`: partially half-duplex
+  uniformization lemma [MihajlinSmal2021].
 * `Cslib.Communication.formulaDepth_comp_add`,
   `Cslib.Communication.formulaDepth_le_formulaDepth_xorComposeFn`,
   `Cslib.Communication.ecomplexity_xorKWCompose_eq_formulaDepth_xorComposeFn`,
@@ -418,36 +415,22 @@ theorem ecomplexity_kwMuxCompose_le_formulaDepth_sharedMuxCompose {m n : ℕ} (h
   · exact absurd (congrFun hT _) hdiff
   · simpa only [blocksEquiv_symm_apply] using hdiff
 
-/-- Fixing `T = T' = tableOfFn g` embeds `KW_{f ⋄ g}` directly into `KWMuxCompose f n`. -/
-theorem formulaDepth_blockCompose_le_ecomplexity_kwMuxCompose {m n : ℕ}
-    (f : BooleanFunction m) (g : BooleanFunction n) :
-    (formulaDepth (f ⋄ g) : ℕ∞) ≤
-      Protocol.ecomplexity (KWMuxCompose f n) Set.univ Set.univ := by
-  rcases Nat.eq_zero_or_pos (m * n) with hmn | hmn
-  · have hcomp : (Cslib.Circuits.Formula.const ((f ⋄ g) (fun i => Fin.elim0 (hmn ▸ i))) :
-        Cslib.Circuits.Formula Cslib.Circuits.Boolean.signature (m * n)).Computes
-        Cslib.Circuits.Boolean.interpretation (f ⋄ g) := fun x => by
-      simp only [Cslib.Circuits.Formula.eval_const]
-      congr 1; funext i; exact Fin.elim0 (hmn ▸ i)
-    have h0 : formulaDepth (f ⋄ g) = 0 :=
-      Nat.eq_zero_of_le_zero ((formulaDepth_le hcomp).trans (by simp))
-    rw [h0]; exact bot_le
-  have : NeZero (m * n) := ⟨Nat.ne_of_gt hmn⟩
-  rw [formulaDepth_eq_ecomplexity (f ⋄ g)]
-  exact ecomplexity_le_of_comap_map
-    (fun x => (tableOfFn g, BitString.block x)) (fun y => (tableOfFn g, BitString.block y))
-    finProdFinEquiv fun x hx y hy _ hres =>
-      (kwMuxCompose_iff.mp (hres trivial trivial))
-        ⟨rfl, by simp only [tableFn_tableOfFn, ← blockCompose_apply]; exact hx,
-          by simp only [tableFn_tableOfFn, ← blockCompose_apply]; exact hy⟩
-
-/-- **Direct outer-function embedding for `KWMuxCompose f n`**: for every `1 ≤ m`, `1 ≤ n`, and
+/-- **Direct outer-function embedding for `KWMuxCompose f n`**: for every `1 ≤ n` and
 `f : BooleanFunction m`, `formulaDepth f ≤ CC(KWMuxCompose f n)` by fixing `T` to the first-bit
 projection and repeating each outer bit across its `n`-bit block. -/
-theorem formulaDepth_le_ecomplexity_kwMuxCompose {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n)
+theorem formulaDepth_le_ecomplexity_kwMuxCompose {m n : ℕ} (hn : 1 ≤ n)
     (f : BooleanFunction m) :
     (formulaDepth f : ℕ∞) ≤ Protocol.ecomplexity (KWMuxCompose f n) Set.univ Set.univ := by
-  have : NeZero m := ⟨by omega⟩
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · have hcomp : (Cslib.Circuits.Formula.const (f Fin.elim0) :
+        Cslib.Circuits.Formula Cslib.Circuits.Boolean.signature 0).Computes
+        Cslib.Circuits.Boolean.interpretation f := fun x => by
+      simp only [Cslib.Circuits.Formula.eval_const]
+      congr 1; funext i; exact Fin.elim0 i
+    have h0 : formulaDepth f = 0 :=
+      Nat.eq_zero_of_le_zero ((formulaDepth_le hcomp).trans (by simp))
+    rw [h0]; exact bot_le
+  have : NeZero m := ⟨Nat.ne_of_gt hm⟩
   rw [formulaDepth_eq_ecomplexity f]
   let T : BitString (2 ^ n) := tableOfFn fun z : BitString n => z ⟨0, hn⟩
   exact ecomplexity_le_of_comap_map
@@ -548,15 +531,15 @@ theorem ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective {m n : ℕ}
 /-- **Elementary outer/inner envelope for `KWMuxCompose f n`**: combining
 `formulaDepth_le_ecomplexity_kwMuxCompose` and
 `ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective` yields
-`max (formulaDepth f) (CC(MuxRel n)) ≤ CC(KWMuxCompose f n)` for all `1 ≤ m`, `1 ≤ n`, and
+`max (formulaDepth f) (CC(MuxRel n)) ≤ CC(KWMuxCompose f n)` for all `1 ≤ n` and
 surjective `f : BooleanFunction m`. (Together with `exists_sub_clog_le_ecomplexity_muxRel`, this
 elementary envelope already dominates `D(f) / 4 + 2 * s - O(1)` at `n = 2 ^ s` with no
 parity-shrinkage input.) -/
 theorem max_formulaDepth_muxRel_le_ecomplexity_kwMuxCompose {m n : ℕ}
-    (hm : 1 ≤ m) (hn : 1 ≤ n) {f : BooleanFunction m} (hf : Function.Surjective f) :
+    (hn : 1 ≤ n) {f : BooleanFunction m} (hf : Function.Surjective f) :
     max (formulaDepth f : ℕ∞) (Protocol.ecomplexity (MuxRel n) Set.univ Set.univ) ≤
       Protocol.ecomplexity (KWMuxCompose f n) Set.univ Set.univ :=
-  max_le (formulaDepth_le_ecomplexity_kwMuxCompose hm hn f)
+  max_le (formulaDepth_le_ecomplexity_kwMuxCompose hn f)
     (ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective hf)
 
 /-- **Weak multiplexor KRW composition conjecture** [Meir2020]: there exist `ε > 0` and `c : ℝ`
@@ -878,7 +861,7 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
 
 /-- Unconditional restriction lower bound:
 `formulaDepth (muxIterFn m k) ≤ formulaDepth (muxIterSlice n)`. -/
-theorem formulaDepth_muxIterFn_le_muxIterSlice {n : ℕ} (hn : 16 ≤ n) :
+private theorem formulaDepth_muxIterFn_le_muxIterSlice {n : ℕ} (hn : 16 ≤ n) :
     formulaDepth (muxIterFn (muxIterBlockSize n) (muxIterDepthParam n)) ≤
       formulaDepth (muxIterSlice n) := by
   set m := muxIterBlockSize n
@@ -1891,39 +1874,6 @@ theorem phdComplexity_le_of_forall_ecomplexity_le {X Y Z ι : Type*}
   rw [hrun, hcl, hrunP]
   exact ⟨hclP, rfl, hP (idxA x) x ⟨hx, rfl⟩ y ⟨hy, hidx.symm⟩⟩
 
-/-- **Nondeterministic hardness of non-equality on `BitString M`** [MihajlinSmal2021]: any
-nondeterministic `true`-cover of `NE_M(x, y) = decide (x ≠ y)` has at least `M` rectangles, since
-the `r`-bit signature `x ↦ (i ↦ decide (x ∈ A_i))` is injective on `BitString M`. -/
-theorem card_le_coverNumberFun_ne (M : ℕ) :
-    (M : ℕ∞) ≤
-      Nondeterministic.coverNumberFun true (fun x y : BitString M => decide (x ≠ y))
-        Set.univ Set.univ := by
-  classical
-  refine Nondeterministic.le_coverNumberFun_iff.mpr fun r C hC => Nat.cast_le.mpr ?_
-  obtain ⟨hmono, hcov⟩ := Nondeterministic.isCover_fun_iff.mp hC
-  let sig (x : BitString M) : BitString r := fun i => decide (x ∈ (C i).1)
-  have hinj : Function.Injective sig := by
-    intro x y hxy
-    by_contra hne
-    obtain ⟨i, hxC, hyC⟩ := hcov x (Set.mem_univ _) y (Set.mem_univ _) (decide_eq_true hne)
-    have hnot : y ∉ (C i).1 := fun hy1 => by
-      have hbad := hmono i y (Set.mem_univ _) hy1 y (Set.mem_univ _) hyC
-      simp at hbad
-    have hi := congrFun hxy i
-    simp only [sig, hxC, hnot, decide_true, decide_false] at hi
-    exact Bool.noConfusion hi
-  have hcard := Fintype.card_le_of_injective sig hinj
-  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
-  exact (Nat.pow_le_pow_iff_right one_lt_two).mp hcard
-
-/-- Specialization to `n`-bit Boolean truth tables (`M = 2 ^ n`): `NE` on `BitString (2 ^ n)` has
-cover number at least `2 ^ n` and nondeterministic complexity at least `n`. -/
-theorem two_pow_le_coverNumberFun_ne_truthTable (n : ℕ) :
-    ((2 ^ n : ℕ) : ℕ∞) ≤
-      Nondeterministic.coverNumberFun true (fun T T' : BitString (2 ^ n) => decide (T ≠ T'))
-        Set.univ Set.univ :=
-  card_le_coverNumberFun_ne (2 ^ n)
-
 end HalfDuplex
 
 /-! ### Section 3: Mihajlin–Smal (CCC 2021) XOR-KRW Composition & `WeakXORKRW → P ⊄ NC¹` -/
@@ -2523,7 +2473,7 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
 /-- Unconditional restriction lower bound: fixing the `k` vector truth tables of
 `iterXorKrwSlice n` to `vecTableOfFn (gs r)` embeds `iterXorFn k gs` without increasing formula
 depth. -/
-theorem formulaDepth_iterXorFn_le_iterXorKrwSlice {n : ℕ} (hn : 4096 ≤ n)
+private theorem formulaDepth_iterXorFn_le_iterXorKrwSlice {n : ℕ} (hn : 4096 ≤ n)
     (gs : Fin (xorKrwDepthParam n) →
       BitString (xorKrwBlockSize n) → BitString (xorKrwBlockSize n)) :
     formulaDepth (iterXorFn (xorKrwDepthParam n) gs) ≤ formulaDepth (iterXorKrwSlice n) := by
@@ -2721,38 +2671,6 @@ theorem ecomplexity_urXorFuncCompose_le_krwURFuncCompose {n : ℕ} (hn : 1 ≤ n
   · by_cases h1 : out.2.val < 1 + Nat.clog 2 n
     · simp only [h0, h1, ↓reduceDIte] at hdiff; exact absurd rfl hdiff
     · simp only [h0, h1, ↓reduceDIte] at hdiff ⊢; exact differsAt_iff.mpr hdiff
-
-/-- Base lower bounds on `krwURFuncCompose m g`: for surjective `g : BooleanFunction n` and
-`2 ≤ m`, `CC(U_m ⋄_{KRW} KW_g) ≥ max m (formulaDepth g)`. -/
-theorem max_le_ecomplexity_krwURFuncCompose {m n : ℕ} (hm : 2 ≤ m) (hn : 1 ≤ n)
-    {g : BooleanFunction n} (hg : Function.Surjective g) :
-    ((max m (formulaDepth g) : ℕ) : ℕ∞) ≤
-      Protocol.ecomplexity (krwURFuncCompose m g) Set.univ Set.univ := by
-  have hm_le : (m : ℕ∞) ≤ Protocol.ecomplexity (krwURFuncCompose m g) Set.univ Set.univ := by
-    obtain ⟨w₁, hw₁⟩ := hg true; obtain ⟨w₀, hw₀⟩ := hg false
-    refine (le_ecomplexity_universalRel hm).trans <| ecomplexity_le_of_comap_map
-      (fun u : BitString m => fun i => if u i then w₁ else w₀)
-      (fun v : BitString m => fun i => if v i then w₁ else w₀) Prod.fst fun u _ v _ out hout => ?_
-    rw [universalRel_iff]
-    intro huv
-    have hgu : (fun i => g (if u i then w₁ else w₀)) = u :=
-      funext fun i => by cases u i <;> simp [hw₁, hw₀]
-    have hgv : (fun i => g (if v i then w₁ else w₀)) = v :=
-      funext fun i => by cases v i <;> simp [hw₁, hw₀]
-    have hdiff := (krwURFuncCompose_iff.mp (hout trivial trivial)) (by rw [hgu, hgv]; exact huv)
-    exact differsAt_iff.mpr fun heq => hdiff (by simp only [heq])
-  have hg_le : (formulaDepth g : ℕ∞) ≤
-      Protocol.ecomplexity (krwURFuncCompose m g) Set.univ Set.univ := by
-    have : NeZero n := ⟨by omega⟩
-    rw [formulaDepth_eq_ecomplexity g]
-    refine ecomplexity_le_of_comap_map (fun x _ => x) (fun y _ => y) Prod.snd
-      fun x hx y hy out hout => ?_
-    have hne : (fun _ : Fin m => g x) ≠ (fun _ : Fin m => g y) := fun h =>
-      Bool.noConfusion (hx.symm.trans ((congrFun h ⟨0, by omega⟩).trans hy))
-    exact (krwURFuncCompose_iff.mp (hout trivial trivial)) hne
-  rcases le_total m (formulaDepth g) with h | h
-  · rw [max_eq_right h]; exact hg_le
-  · rw [max_eq_left h]; exact hm_le
 
 end XORKRW
 
