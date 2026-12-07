@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
@@ -36,9 +37,6 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
-
-private theorem cs_mem_rd (s : Memory.State) (a : ℕ) :
-    (Memory.spec 0).clientState s (Memory.read a) = s := rfl
 
 private theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
     3 ≤ 2 ^ L.ptrBits ∧ L.M ≤ 2 ^ L.ptrBits ∧ 6 * L.K ≤ 2 ^ L.ptrBits ∧
@@ -1819,7 +1817,7 @@ private theorem clientResult_rawPostAppendRead {w b : ℕ} {L : BlockPoolLayout}
   unfold rawPostAppendReadProg
   dsimp only
   have h_rd0 : (Memory.spec 0).clientResult s (Memory.read (L.hdrBase + 0)) = s.mem L.hdrBase := rfl
-  rw [StateTransitionSpec.clientResult_bind, cs_mem_rd, h_rd0]
+  rw [StateTransitionSpec.clientResult_bind, clientState_read, h_rd0]
   have hbf : s.mem L.hdrBase / L.K = bp.bFull := by
     rw [hp.nSide, ← hrep.K_eq, BlockPoolState.bFull]
   rw [StateTransitionSpec.clientResult_bind, clientState_rdBlkArrProg,

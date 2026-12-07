@@ -41,9 +41,6 @@ private theorem actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
       else if bp.actCode b ≤ K then bp.actCode b - 1 else bp.actCode b - K) = bp.actCur b := by
   rw [BlockPoolState.actCur, hK]
 
-private theorem cs_mem_rd (s : Memory.State) (a : ℕ) :
-    (Memory.spec 0).clientState s (Memory.read a) = s := rfl
-
 private theorem cr_mem_rd (s : Memory.State) (a : ℕ) :
     (Memory.spec 0).clientResult s (Memory.read a) = s.mem a := rfl
 
@@ -119,16 +116,16 @@ private theorem clientResult_effBlkProg {L : BlockPoolLayout} {bp : BlockPoolSta
     {s : Memory.State} (hrep : BlockPoolRep L bp s.mem) (P off : ℕ) :
     (Memory.spec 0).clientResult s (effBlkProg (L, (P, off))) = bp.effBlk P off := by
   unfold effBlkProg BlockPoolState.effBlk
-  rw [StateTransitionSpec.clientResult_bind, cs_mem_rd]
+  rw [StateTransitionSpec.clientResult_bind, clientState_read]
   change (Memory.spec 0).clientResult s (if s.mem (L.hdrBase + 4) = 1 then _ else pure P) = _
   rw [hrep.hdr_topSwapAct]
   by_cases ha1 : bp.topSwapAct = 1
-  · rw [ite_eq_left ha1, StateTransitionSpec.clientResult_bind, cs_mem_rd]
+  · rw [ite_eq_left ha1, StateTransitionSpec.clientResult_bind, clientState_read]
     change (Memory.spec 0).clientResult s (if off < s.mem (L.hdrBase + 7) then _ else pure P) = _
     rw [hrep.hdr_topSwapCur]
     by_cases ho : off < bp.topSwapCur
-    · rw [ite_eq_left ho, StateTransitionSpec.clientResult_bind, cs_mem_rd,
-        StateTransitionSpec.clientResult_bind, cs_mem_rd, cr_mem_rd, cr_mem_rd,
+    · rw [ite_eq_left ho, StateTransitionSpec.clientResult_bind, clientState_read,
+        StateTransitionSpec.clientResult_bind, clientState_read, cr_mem_rd, cr_mem_rd,
         hrep.hdr_topSwapSrc, hrep.hdr_topSwapDst, Equiv.swap_apply_def]
       change (Memory.spec 0).clientResult s
         (if P = bp.topSwapSrc then pure bp.topSwapDst
