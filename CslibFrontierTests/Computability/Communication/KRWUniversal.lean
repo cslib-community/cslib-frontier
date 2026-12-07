@@ -33,7 +33,7 @@ example :
     intro m hm
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl <;> decide
-  exact ⟨by simpa using sum_sub_length_le_ecomplexity_directSumUniversalRel hpos,
+  exact ⟨by simpa using sum_sub_length_le_ecomplexity_directSumUniversalRel (ns := [2, 2]),
     (ecomplexity_directSumUniversalRel_le hpos).trans (by decide)⟩
 
 /-- Concrete upper bound `≤ 4` on `KRWUniversalCompose 2 2` together with the constant-block
@@ -59,7 +59,7 @@ example :
     cases b
     · exact ⟨fun _ => false, by decide⟩
     · exact ⟨fun i => decide (i = 0), by decide⟩
-  exact ⟨formulaDepth_le_ecomplexity_kwUniversalCompose (by decide) (parity 2),
+  exact ⟨formulaDepth_le_ecomplexity_kwUniversalCompose (parity 2),
     le_ecomplexity_kwUniversalCompose_of_surjective hsurj (by decide),
     formulaDepth_blockCompose_le_ecomplexity_kwUniversalCompose (parity 2) (parity 2)⟩
 

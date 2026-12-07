@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
-public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.Computability.Communication.KhrapchenkoTiling
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.Partition
 public import CslibFrontier.Computability.Communication.UniversalRelation
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
@@ -30,7 +30,8 @@ import Mathlib.Tactic.Ring
 This file formalizes two distinct multi-level universal-relation problems:
 
 1. **Consistency-promised KRW compositions (`KRWUniversalCompose`, `KWUniversalCompose`,
-   `KRWIterUniversalRel`)** [KarchmerRazWigderson1995, §2.2]:
+   `KRWIterUniversalRel`)** [KarchmerRazWigderson1995, EdmondsImpagliazzoRudichSgall2001,
+   GavinskyMeirWeinsteinWigderson2017]:
    Alice and Bob hold trees of bitstrings satisfying the recursive KRW consistency promise
    `∀ i, u i ≠ v i → X i ≠ Y i` (which holds automatically for block evaluations `u_i = g(X_i)` of
    a composed Boolean function `f ⋄ g`), and a valid output path need only witness a differing bit
@@ -66,8 +67,6 @@ This file formalizes two distinct multi-level universal-relation problems:
   consistency promise and leaf-only differing-bit answer predicate.
 * `Cslib.Communication.KRWIterUniversalRel`: `k`-fold consistency-promised KRW universal relation.
 * `Cslib.Communication.KRWUniversalCompose`: binary consistency-promised `U_m ⋄_{KRW} U_n`.
-* `Cslib.Communication.StrongKRWUniversalCompose`: original strong-output variant `U_m ⊛ U_n`
-  requiring both outer and inner differing coordinates.
 * `Cslib.Communication.KWUniversalCompose`: hybrid consistency-promised `KW_f ⋄_{KRW} U_n`.
 * `Cslib.Communication.DirectSumInput`, `Cslib.Communication.DirectSumAllNe`,
   `Cslib.Communication.DirectSumAnswer`, `Cslib.Communication.DirectSumUniversalRel`:
@@ -86,9 +85,7 @@ This file formalizes two distinct multi-level universal-relation problems:
   bounds (`∑ (m_r - 1) ≤ CC(U_{m₁} × ⋯ × U_{mₖ})`) and matching constructive upper bounds
   [Meir2017, Kozachinskiy2017].
 * `Cslib.Communication.ecomplexity_krwIterUniversalRel_le`,
-  `Cslib.Communication.ecomplexity_krwUniversalCompose_le_strong`,
-  `Cslib.Communication.ecomplexity_strongKRWUniversalCompose_le_add_universalRel`,
-  `Cslib.Communication.ecomplexity_strongKRWUniversalCompose_le`,
+  `Cslib.Communication.ecomplexity_krwUniversalCompose_le_add_universalRel`,
   `Cslib.Communication.ecomplexity_krwUniversalCompose_le`,
   `Cslib.Communication.ecomplexity_kwUniversalCompose_le`: constructive sequential upper bounds.
 * `Cslib.Communication.formulaDepth_le_ecomplexity_kwUniversalCompose`,
@@ -101,15 +98,13 @@ This file formalizes two distinct multi-level universal-relation problems:
 ## References
 
 * [M. Karchmer, R. Raz, and A. Wigderson, *Super-Logarithmic Depth Lower Bounds Via the Direct Sum
-  in Communication Complexity*, §2.2][KarchmerRazWigderson1995]
+  in Communication Complexity*][KarchmerRazWigderson1995]
 * [J. Håstad and A. Wigderson, *Composition of the Universal Relation*][HastadWigderson1993]
 * [J. Edmonds, R. Impagliazzo, S. Rudich, and J. Sgall, *Communication Complexity Towards Lower
   Bounds on Circuit Depth*][EdmondsImpagliazzoRudichSgall2001]
 * [D. Gavinsky, O. Meir, O. Weinstein, and A. Wigderson, *Toward Better Formula Lower Bounds: The
   Composition of a Function and a Universal Relation*][GavinskyMeirWeinsteinWigderson2017]
 * [O. Meir, *The Direct Sum of Universal Relations*][Meir2017]
-* [O. Meir, *Toward Better Depth Lower Bounds: A KRW-like Theorem for Strong
-  Composition*][Meir2023]
 * [A. Kozachinskiy, *Comment on Meir's Paper "The Direct Sum of Universal
   Relations"*][Kozachinskiy2017]
 -/
@@ -137,7 +132,7 @@ inductive KRWIterOutput : List ℕ → Type
   | cons {m : ℕ} {ms : List ℕ} (idx : Fin m)
       (rest : KRWIterOutput ms) : KRWIterOutput (m :: ms)
 
-/-- **Recursive KRW consistency promise** [KarchmerRazWigderson1995, §2.2]: roots differ, and at
+/-- **Recursive KRW consistency promise** [KarchmerRazWigderson1995]: roots differ, and at
 every differing coordinate `i : Fin m`, the `i`-th sub-inputs recursively satisfy
 `KRWConsistent`. -/
 def KRWConsistent : ∀ {ns : List ℕ}, KRWIterInput ns → KRWIterInput ns → Prop
@@ -155,7 +150,7 @@ def KRWConsistent : ∀ {ns : List ℕ}, KRWIterInput ns → KRWIterInput ns →
   Iff.rfl
 
 /-- **Leaf-only valid answer predicate** for `KRWIterUniversalRel`
-[KarchmerRazWigderson1995, §2.2]: follows the coordinate path `out` to the leaf block and checks
+[KarchmerRazWigderson1995]: follows the coordinate path `out` to the leaf block and checks
 only that Alice's and Bob's leaf bits differ, without requiring disagreement at internal levels. -/
 def KRWIterAnswer : ∀ {ns : List ℕ},
     KRWIterInput ns → KRWIterInput ns → KRWIterOutput ns → Prop
@@ -178,7 +173,7 @@ def KRWIterAnswer : ∀ {ns : List ℕ},
   Iff.rfl
 
 /-- **Faithful consistency-promised `k`-fold KRW universal relation**
-`U_{m₁} ⋄_{KRW} ⋯ ⋄_{KRW} U_{mₖ}` with leaf-only output [KarchmerRazWigderson1995, §2.2]. -/
+`U_{m₁} ⋄_{KRW} ⋯ ⋄_{KRW} U_{mₖ}` with leaf-only output [KarchmerRazWigderson1995]. -/
 def KRWIterUniversalRel (ns : List ℕ)
     (a b : KRWIterInput ns) (out : KRWIterOutput ns) : Prop :=
   KRWConsistent a b → KRWIterAnswer a b out
@@ -189,7 +184,7 @@ def KRWIterUniversalRel (ns : List ℕ)
   Iff.rfl
 
 /-- **Binary consistency-promised KRW universal relation** `U_m ⋄_{KRW} U_n`
-[KarchmerRazWigderson1995, §2.2] on `BitString m × (Fin m → BitString n)`: under the consistency
+[KarchmerRazWigderson1995] on `BitString m × (Fin m → BitString n)`: under the consistency
 promise `u ≠ v` and `∀ i, u i ≠ v i → X i ≠ Y i`, a valid answer `(i, j)` need only witness a
 differing leaf bit `X i j ≠ Y i j` (without requiring `u i ≠ v i`). -/
 def KRWUniversalCompose (m n : ℕ)
@@ -204,28 +199,10 @@ def KRWUniversalCompose (m n : ℕ)
         DiffersAt (a.2 out.1) (b.2 out.1) out.2) :=
   Iff.rfl
 
-/-- **Consistency-promised strong universal composition** `U_m ⊛ U_n` (original strong-output
-variant of `KRWUniversalCompose m n`, inspired by the strong-composition notion of
-[Meir2023, §1.1, Definition 1.5]): on the exact input space `BitString m × (Fin m → BitString n)`
-and consistency promise of `KRWUniversalCompose m n`, a valid output `(i, j)` must witness
-**both** an outer differing coordinate `DiffersAt a.1 b.1 i` and an inner differing bit
-`DiffersAt (a.2 i) (b.2 i) j`. -/
-@[expose] def StrongKRWUniversalCompose (m n : ℕ)
-    (a b : BitString m × (Fin m → BitString n)) (out : Fin m × Fin n) : Prop :=
-  (a.1 ≠ b.1 ∧ ∀ i : Fin m, a.1 i ≠ b.1 i → a.2 i ≠ b.2 i) →
-    DiffersAt a.1 b.1 out.1 ∧ DiffersAt (a.2 out.1) (b.2 out.1) out.2
-
-@[simp] theorem strongKRWUniversalCompose_iff {m n : ℕ}
-    {a b : BitString m × (Fin m → BitString n)} {out : Fin m × Fin n} :
-    StrongKRWUniversalCompose m n a b out ↔
-      ((a.1 ≠ b.1 ∧ ∀ i : Fin m, a.1 i ≠ b.1 i → a.2 i ≠ b.2 i) →
-        DiffersAt a.1 b.1 out.1 ∧ DiffersAt (a.2 out.1) (b.2 out.1) out.2) :=
-  Iff.rfl
-
 /-- **Hybrid consistency-promised KRW relation** `KW_f ⋄_{KRW} U_n`
-[KarchmerRazWigderson1995, §2.2]: under `f u = true`, `f v = false`, and the consistency promise
-`∀ i, u i ≠ v i → X i ≠ Y i`, a valid answer `(i, j)` need only witness a differing leaf bit
-`X i j ≠ Y i j` (without requiring `u i ≠ v i`). -/
+[EdmondsImpagliazzoRudichSgall2001, GavinskyMeirWeinsteinWigderson2017]: under `f u = true`,
+`f v = false`, and the consistency promise `∀ i, u i ≠ v i → X i ≠ Y i`, a valid answer `(i, j)`
+need only witness a differing leaf bit `X i j ≠ Y i j` (without requiring `u i ≠ v i`). -/
 def KWUniversalCompose {m : ℕ} (f : BooleanFunction m) (n : ℕ)
     (a b : BitString m × (Fin m → BitString n)) (out : Fin m × Fin n) : Prop :=
   (f a.1 = true ∧ f b.1 = false ∧ ∀ i : Fin m, a.1 i ≠ b.1 i → a.2 i ≠ b.2 i) →
@@ -676,96 +653,105 @@ private theorem rank_allNeMatrix {ns : List ℕ} (hpos : ∀ m ∈ ns, 1 ≤ m) 
     Matrix.rank_le_card_height _
   exact (le_antisymm hle hge).trans (card_directSumInput ns)
 
-private theorem rank_sum_le {α β ι : Type*} [Finite β]
-    (s : Finset ι) (f : ι → Matrix α β ℚ) :
-    (∑ i ∈ s, f i).rank ≤ ∑ i ∈ s, (f i).rank := by
-  classical
-  cases nonempty_fintype β
-  induction s using Finset.induction_on with
-  | empty => simp [Matrix.rank_zero]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (Matrix.rank_add_le _ _).trans (Nat.add_le_add_left ih _)
+private def directSumInput_default : (ns : List ℕ) → DirectSumInput ns
+  | [] => ()
+  | _ :: ms => (fun _ => false, directSumInput_default ms)
+
+private theorem isEmpty_krwIterOutput_of_zero_mem :
+    ∀ {ns : List ℕ}, 0 ∈ ns → IsEmpty (KRWIterOutput ns)
+  | [], h => absurd h List.not_mem_nil
+  | m :: ms, h => by
+    rcases List.mem_cons.mp h with rfl | hms
+    · exact ⟨fun out => by cases out with | cons i _ => exact Fin.elim0 i⟩
+    · have hms' := isEmpty_krwIterOutput_of_zero_mem hms
+      exact ⟨fun out => by cases out with | cons _ rest => exact hms'.false rest⟩
 
 /-- **Unconditional Direct-Sum Rectangle-Tiling Lower Bound** [Meir2017, Kozachinskiy2017]:
 every rectangle partition solving the `k`-fold direct sum `DirectSumUniversalRel ns`
-(`U_{m₁} × ⋯ × U_{mₖ}`, `∀ m ∈ ns, 1 ≤ m`) has at least `2 ^ (ns.sum - ns.length)` pieces. -/
+(`U_{m₁} × ⋯ × U_{mₖ}`) has at least `2 ^ (ns.sum - ns.length)` pieces. -/
 theorem two_pow_sum_sub_length_le_size_directSumUniversalRel {ns : List ℕ}
-    (hpos : ∀ m ∈ ns, 1 ≤ m)
     (P : RectanglePartition (DirectSumInput ns) (DirectSumInput ns) (KRWIterOutput ns))
     (hP : P.Solves (DirectSumUniversalRel ns) Set.univ Set.univ) :
     2 ^ (ns.sum - ns.length) ≤ P.size := by
   classical
-  have hP' := RectanglePartition.solves_iff.mp hP
-  let U (r : Fin P.size) : Matrix (DirectSumInput ns) (BitTuple ns) ℚ :=
-    Matrix.of fun u b =>
-      if u ∈ P.alice r ∧ evalAt u (P.output r) = b then 1 else 0
-  let V (r : Fin P.size) : Matrix (BitTuple ns) (DirectSumInput ns) ℚ :=
-    Matrix.of fun b v =>
-      if v ∈ P.bob r ∧ evalAt v (P.output r) = notBitTuple b then 1 else 0
-  have hdecomp : allNeMatrix ns = ∑ r : Fin P.size, U r * V r := by
-    ext u v
-    rw [allNeMatrix_apply, Matrix.sum_apply]
-    obtain ⟨r₀, hr₀, huniq⟩ := P.partition u v
-    rw [Finset.sum_eq_single r₀]
-    · simp only [U, V, Matrix.mul_apply, Matrix.of_apply]
-      rw [Finset.sum_eq_single (evalAt u (P.output r₀))]
-      · have hiff : DirectSumAllNe u v ↔
-            evalAt v (P.output r₀) = notBitTuple (evalAt u (P.output r₀)) := by
-          rw [← directSumAnswer_iff u v (P.output r₀)]
-          exact ⟨fun hall =>
-            hP' r₀ u (Set.mem_univ _) v (Set.mem_univ _) hr₀.1 hr₀.2 hall,
-            directSumAllNe_of_directSumAnswer⟩
-        simp only [hr₀.1, hr₀.2, true_and, ↓reduceIte, one_mul, hiff]
-      · intro b _ hb
-        have hne : evalAt u (P.output r₀) ≠ b := hb.symm
-        simp [hne]
+  by_cases hpos : ∀ m ∈ ns, 1 ≤ m
+  · have hP' := RectanglePartition.solves_iff.mp hP
+    let U (r : Fin P.size) : Matrix (DirectSumInput ns) (BitTuple ns) ℚ :=
+      Matrix.of fun u b =>
+        if u ∈ P.alice r ∧ evalAt u (P.output r) = b then 1 else 0
+    let V (r : Fin P.size) : Matrix (BitTuple ns) (DirectSumInput ns) ℚ :=
+      Matrix.of fun b v =>
+        if v ∈ P.bob r ∧ evalAt v (P.output r) = notBitTuple b then 1 else 0
+    have hdecomp : allNeMatrix ns = ∑ r : Fin P.size, U r * V r := by
+      ext u v
+      rw [allNeMatrix_apply, Matrix.sum_apply]
+      obtain ⟨r₀, hr₀, huniq⟩ := P.partition u v
+      rw [Finset.sum_eq_single r₀]
+      · simp only [U, V, Matrix.mul_apply, Matrix.of_apply]
+        rw [Finset.sum_eq_single (evalAt u (P.output r₀))]
+        · have hiff : DirectSumAllNe u v ↔
+              evalAt v (P.output r₀) = notBitTuple (evalAt u (P.output r₀)) := by
+            rw [← directSumAnswer_iff u v (P.output r₀)]
+            exact ⟨fun hall =>
+              hP' r₀ u (Set.mem_univ _) v (Set.mem_univ _) hr₀.1 hr₀.2 hall,
+              directSumAllNe_of_directSumAnswer⟩
+          simp only [hr₀.1, hr₀.2, true_and, ↓reduceIte, one_mul, hiff]
+        · intro b _ hb
+          have hne : evalAt u (P.output r₀) ≠ b := hb.symm
+          simp [hne]
+        · intro hnot
+          exact absurd (Finset.mem_univ _) hnot
+      · intro r _ hne
+        simp only [U, V, Matrix.mul_apply, Matrix.of_apply]
+        refine Finset.sum_eq_zero fun b _ => ?_
+        have hnot : ¬ (u ∈ P.alice r ∧ v ∈ P.bob r) := fun h => hne (huniq r h)
+        by_cases hA : u ∈ P.alice r
+        · have hB : v ∉ P.bob r := fun hB => hnot ⟨hA, hB⟩
+          simp [hB]
+        · simp [hA]
       · intro hnot
-        exact absurd (Finset.mem_univ _) hnot
-    · intro r _ hne
-      simp only [U, V, Matrix.mul_apply, Matrix.of_apply]
-      refine Finset.sum_eq_zero fun b _ => ?_
-      have hnot : ¬ (u ∈ P.alice r ∧ v ∈ P.bob r) := fun h => hne (huniq r h)
-      by_cases hA : u ∈ P.alice r
-      · have hB : v ∉ P.bob r := fun hB => hnot ⟨hA, hB⟩
-        simp [hB]
-      · simp [hA]
-    · intro hnot
-      exact absurd (Finset.mem_univ r₀) hnot
-  have hrank : 2 ^ ns.sum ≤ P.size * 2 ^ ns.length := by
-    calc 2 ^ ns.sum
-        = (allNeMatrix ns).rank := (rank_allNeMatrix hpos).symm
-      _ = (∑ r : Fin P.size, U r * V r).rank := by rw [hdecomp]
-      _ ≤ ∑ r : Fin P.size, (U r * V r).rank := rank_sum_le Finset.univ fun r => U r * V r
-      _ ≤ ∑ _ : Fin P.size, 2 ^ ns.length := Finset.sum_le_sum fun r _ => by
-          calc (U r * V r).rank ≤ (U r).rank := Matrix.rank_mul_le_left _ _
-            _ ≤ Fintype.card (BitTuple ns) := Matrix.rank_le_card_width _
-            _ = 2 ^ ns.length := card_bitTuple ns
-      _ = P.size * 2 ^ ns.length := by simp
-  have hlen : ns.length ≤ ns.sum := by
-    clear P hP hP' U V hdecomp hrank
-    induction ns with
-    | nil => simp
-    | cons m ms ih =>
-      have hm : 1 ≤ m := hpos m (by simp)
-      have hms : ms.length ≤ ms.sum := ih fun k hk => hpos k (by simp [hk])
-      simp only [List.length_cons, List.sum_cons]
-      omega
-  refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (n := ns.length) (by omega : 0 < 2))
-  calc 2 ^ (ns.sum - ns.length) * 2 ^ ns.length
-      = 2 ^ (ns.sum - ns.length + ns.length) := (pow_add 2 _ _).symm
-    _ = 2 ^ ns.sum := by rw [Nat.sub_add_cancel hlen]
-    _ ≤ P.size * 2 ^ ns.length := hrank
+        exact absurd (Finset.mem_univ r₀) hnot
+    have hrank : 2 ^ ns.sum ≤ P.size * 2 ^ ns.length := by
+      calc 2 ^ ns.sum
+          = (allNeMatrix ns).rank := (rank_allNeMatrix hpos).symm
+        _ = (∑ r : Fin P.size, U r * V r).rank := by rw [hdecomp]
+        _ ≤ ∑ r : Fin P.size, (U r * V r).rank :=
+            Finset.le_sum_of_subadditive
+              (Matrix.rank (R := ℚ) (m := DirectSumInput ns) (n := DirectSumInput ns))
+              Matrix.rank_zero.le Matrix.rank_add_le Finset.univ fun r => U r * V r
+        _ ≤ ∑ _ : Fin P.size, 2 ^ ns.length := Finset.sum_le_sum fun r _ => by
+            calc (U r * V r).rank ≤ (U r).rank := Matrix.rank_mul_le_left _ _
+              _ ≤ Fintype.card (BitTuple ns) := Matrix.rank_le_card_width _
+              _ = 2 ^ ns.length := card_bitTuple ns
+        _ = P.size * 2 ^ ns.length := by simp
+    have hlen : ns.length ≤ ns.sum := by
+      clear P hP hP' U V hdecomp hrank
+      induction ns with
+      | nil => simp
+      | cons m ms ih =>
+        have hm : 1 ≤ m := hpos m (by simp)
+        have hms : ms.length ≤ ms.sum := ih fun k hk => hpos k (by simp [hk])
+        simp only [List.length_cons, List.sum_cons]
+        omega
+    refine Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (n := ns.length) (by omega : 0 < 2))
+    calc 2 ^ (ns.sum - ns.length) * 2 ^ ns.length
+        = 2 ^ (ns.sum - ns.length + ns.length) := (pow_add 2 _ _).symm
+      _ = 2 ^ ns.sum := by rw [Nat.sub_add_cancel hlen]
+      _ ≤ P.size * 2 ^ ns.length := hrank
+  · push Not at hpos
+    obtain ⟨m, hm, hm0⟩ := hpos
+    obtain ⟨r₀, _, _⟩ := P.partition (directSumInput_default ns) (directSumInput_default ns)
+    have hempty := isEmpty_krwIterOutput_of_zero_mem (Nat.lt_one_iff.mp hm0 ▸ hm)
+    exact (hempty.false (P.output r₀)).elim
 
 /-- **Unconditional `k`-Fold Direct-Sum Lower Bound for Universal Relations**
-[Meir2017, Kozachinskiy2017]: for any list `ns` of positive widths,
+[Meir2017, Kozachinskiy2017]: for any list `ns` of widths,
 `ns.sum - ns.length ≤ CC(DirectSumUniversalRel ns)`. -/
-theorem sum_sub_length_le_ecomplexity_directSumUniversalRel {ns : List ℕ}
-    (hpos : ∀ m ∈ ns, 1 ≤ m) :
+theorem sum_sub_length_le_ecomplexity_directSumUniversalRel {ns : List ℕ} :
     ((ns.sum - ns.length : ℕ) : ℕ∞) ≤
       Protocol.ecomplexity (DirectSumUniversalRel ns) Set.univ Set.univ := by
   refine Protocol.le_ecomplexity_iff.mpr fun p hp => Nat.cast_le.mpr ?_
-  have hsz := two_pow_sum_sub_length_le_size_directSumUniversalRel hpos
+  have hsz := two_pow_sum_sub_length_le_size_directSumUniversalRel
     p.toRectanglePartition hp.toRectanglePartition
   have hle : 2 ^ (ns.sum - ns.length) ≤ 2 ^ p.depth :=
     hsz.trans (by simpa only [Protocol.toRectanglePartition] using p.leafCount_le_two_pow_depth)
@@ -901,20 +887,11 @@ theorem ecomplexity_krwIterUniversalRel_le {ns : List ℕ} (hpos : ∀ m ∈ ns,
   (Protocol.ecomplexity_le_depth (solves_krwIterUpperProtocol ns hpos)).trans
     (Nat.cast_le.mpr (depth_krwIterUpperProtocol_le ns hpos))
 
-/-- Every protocol for `StrongKRWUniversalCompose m n` solves `KRWUniversalCompose m n`. -/
-theorem ecomplexity_krwUniversalCompose_le_strong (m n : ℕ) :
-    Protocol.ecomplexity (KRWUniversalCompose m n) Set.univ Set.univ ≤
-      Protocol.ecomplexity (StrongKRWUniversalCompose m n) Set.univ Set.univ :=
-  Protocol.le_ecomplexity_iff.mpr fun _ hp =>
-    Protocol.ecomplexity_le_depth fun a ha b hb =>
-      krwUniversalCompose_iff.mpr fun hcons =>
-        (strongKRWUniversalCompose_iff.mp (hp a ha b hb) hcons).2
-
-/-- **Compositional depth upper bound `CC(U_m ⊛ U_n) ≤ CC(U_m) + CC(U_n)`**:
+/-- **Compositional depth upper bound `CC(U_m ⋄_{KRW} U_n) ≤ CC(U_m) + CC(U_n)`**:
 running an outer `UniversalRel (Fin m)` protocol followed by an inner `UniversalRel (Fin n)`
-protocol on the resulting coordinate solves `StrongKRWUniversalCompose m n`. -/
-theorem ecomplexity_strongKRWUniversalCompose_le_add_universalRel (m n : ℕ) :
-    Protocol.ecomplexity (StrongKRWUniversalCompose m n) Set.univ Set.univ ≤
+protocol on the resulting coordinate solves `KRWUniversalCompose m n`. -/
+theorem ecomplexity_krwUniversalCompose_le_add_universalRel (m n : ℕ) :
+    Protocol.ecomplexity (KRWUniversalCompose m n) Set.univ Set.univ ≤
       Protocol.ecomplexity (UniversalRel (Fin m)) Set.univ Set.univ +
         Protocol.ecomplexity (UniversalRel (Fin n)) Set.univ Set.univ := by
   conv_rhs => rw [Protocol.ecomplexity, Protocol.ecomplexity]
@@ -926,38 +903,28 @@ theorem ecomplexity_strongKRWUniversalCompose_le_add_universalRel (m n : ℕ) :
       (BitString m × (Fin m → BitString n)) (Fin m × Fin n) :=
     (p.comap Prod.fst Prod.fst).bind fun i =>
       (q.comap (fun a => a.2 i) (fun b => b.2 i)).map (i, ·)
-  have hpq : pq.Solves (StrongKRWUniversalCompose m n) Set.univ Set.univ := by
+  have hpq : pq.Solves (KRWUniversalCompose m n) Set.univ Set.univ := by
     intro a _ b _
-    rw [strongKRWUniversalCompose_iff]
+    rw [krwUniversalCompose_iff]
     rintro ⟨hab, hcons⟩
     simp only [pq, Protocol.run_bind, Protocol.run_map, Protocol.run_comap]
     have hi : DiffersAt a.1 b.1 (p.run a.1 b.1) :=
       universalRel_iff.mp (hp a.1 (Set.mem_univ _) b.1 (Set.mem_univ _)) hab
-    exact ⟨hi, universalRel_iff.mp
-      (hq (a.2 _) (Set.mem_univ _) (b.2 _) (Set.mem_univ _)) (hcons _ hi)⟩
+    exact universalRel_iff.mp
+      (hq (a.2 _) (Set.mem_univ _) (b.2 _) (Set.mem_univ _)) (hcons _ hi)
   refine (Protocol.ecomplexity_le_depth hpq).trans ?_
-  have hd : pq.depth ≤ p.depth + q.depth := by
-    have h1 : pq.depth ≤ (p.comap Prod.fst Prod.fst).depth + q.depth :=
-      Protocol.depth_bind_le fun _ => by rw [Protocol.depth_map, Protocol.depth_comap]
-    simpa only [Protocol.depth_comap] using h1
-  exact_mod_cast hd
+  exact_mod_cast depth_bind_comap_map_le p Prod.fst Prod.fst q
+    (fun i (a : BitString m × (Fin m → BitString n)) => a.2 i)
+    (fun i (b : BitString m × (Fin m → BitString n)) => b.2 i) Prod.mk
 
-/-- Constructive depth upper bound for `StrongKRWUniversalCompose m n` (`1 ≤ m`, `1 ≤ n`):
-`CC(U_m ⊛ U_n) ≤ (m - 1 + ⌈log₂ m⌉) + (n - 1 + ⌈log₂ n⌉)`. -/
-theorem ecomplexity_strongKRWUniversalCompose_le {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n) :
-    Protocol.ecomplexity (StrongKRWUniversalCompose m n) Set.univ Set.univ ≤
-      (((m - 1 + Nat.clog 2 m) + (n - 1 + Nat.clog 2 n) : ℕ) : ℕ∞) := by
-  refine (ecomplexity_strongKRWUniversalCompose_le_add_universalRel m n).trans ?_
-  push_cast
-  exact add_le_add (ecomplexity_universalRel_le hm) (ecomplexity_universalRel_le hn)
-
-/-- Constructive depth upper bound for `KRWUniversalCompose m n` (`1 ≤ m`, `1 ≤ n`), derived from
-`ecomplexity_strongKRWUniversalCompose_le`. -/
+/-- Constructive depth upper bound for `KRWUniversalCompose m n` (`1 ≤ m`, `1 ≤ n`):
+`CC(U_m ⋄_{KRW} U_n) ≤ (m - 1 + ⌈log₂ m⌉) + (n - 1 + ⌈log₂ n⌉)`. -/
 theorem ecomplexity_krwUniversalCompose_le {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n) :
     Protocol.ecomplexity (KRWUniversalCompose m n) Set.univ Set.univ ≤
-      (((m - 1 + Nat.clog 2 m) + (n - 1 + Nat.clog 2 n) : ℕ) : ℕ∞) :=
-  (ecomplexity_krwUniversalCompose_le_strong m n).trans
-    (ecomplexity_strongKRWUniversalCompose_le hm hn)
+      (((m - 1 + Nat.clog 2 m) + (n - 1 + Nat.clog 2 n) : ℕ) : ℕ∞) := by
+  refine (ecomplexity_krwUniversalCompose_le_add_universalRel m n).trans ?_
+  push_cast
+  exact add_le_add (ecomplexity_universalRel_le hm) (ecomplexity_universalRel_le hn)
 
 /-- Constructive depth upper bound for `KWUniversalCompose f n` (`1 ≤ m`, `1 ≤ n`), witnessing
 in particular that `ecomplexity (KWUniversalCompose f n) Set.univ Set.univ ≠ ⊤`. -/
@@ -992,10 +959,31 @@ end UpperBoundsAndBoundary
 
 section HybridKWUniversalLowerBounds
 
-/-- **Direct outer-function embedding for `KW_f ⋄_{KRW} U_n`**: for every `1 ≤ n` and
+/-- Constant-bit inner embedding: given a protocol `p` solving `KW_f ⋄_{KRW} U_n`, constructs a
+`KW_f` protocol of the same depth and leaf count (vacuously when `n = 0`). -/
+theorem exists_kwProtocol_of_kwUniversalCompose {m n : ℕ}
+    {f : BooleanFunction m}
+    {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
+      (Fin m × Fin n)}
+    (hp : p.Solves (KWUniversalCompose f n) Set.univ Set.univ) :
+    ∃ q : KWProtocol (Fin m),
+      q.Solves DiffersAt {x | f x = true} {y | f y = false} ∧
+      q.depth = p.depth ∧ q.leafCount = p.leafCount := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Fin.elim0
+      (p.run (fun _ => false, fun _ _ => false) (fun _ => false, fun _ _ => false)).2
+  refine ⟨(p.comap (fun u => (u, fun i _ => u i)) (fun v => (v, fun i _ => v i))).map Prod.fst,
+    fun u hu v hv => ?_, by simp only [Protocol.depth_map, Protocol.depth_comap],
+    by simp only [Protocol.leafCount_map, Protocol.leafCount_comap]⟩
+  simpa only [Protocol.run_map, Protocol.run_comap, differsAt_iff] using
+    (kwUniversalCompose_iff.mp
+      (hp (u, fun i _ => u i) (Set.mem_univ _) (v, fun i _ => v i) (Set.mem_univ _)))
+      ⟨hu, hv, fun _ hi heq => hi (congrFun heq ⟨0, hn⟩)⟩
+
+/-- **Direct outer-function embedding for `KW_f ⋄_{KRW} U_n`**: for every `n : ℕ` and
 `f : BooleanFunction m`, `formulaDepth f ≤ CC(KW_f ⋄_{KRW} U_n)` via the consistency-preserving
-constant-bit block embedding `u ↦ (u, i ↦ const (u i))`. -/
-theorem formulaDepth_le_ecomplexity_kwUniversalCompose {m n : ℕ} (hn : 1 ≤ n)
+constant-bit block embedding `u ↦ (u, i ↦ const (u i))` (and vacuously at `n = 0`). -/
+theorem formulaDepth_le_ecomplexity_kwUniversalCompose {m n : ℕ}
     (f : BooleanFunction m) :
     (formulaDepth f : ℕ∞) ≤ Protocol.ecomplexity (KWUniversalCompose f n) Set.univ Set.univ := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -1004,19 +992,8 @@ theorem formulaDepth_le_ecomplexity_kwUniversalCompose {m n : ℕ} (hn : 1 ≤ n
   have : NeZero m := ⟨by omega⟩
   rw [formulaDepth_eq_ecomplexity f]
   refine Protocol.le_ecomplexity_iff.mpr fun p hp => ?_
-  let q : KWProtocol (Fin m) :=
-    (p.comap (fun u => (u, fun i _ => u i)) (fun v => (v, fun i _ => v i))).map Prod.fst
-  have hq : q.Solves DiffersAt {x | f x = true} {y | f y = false} := by
-    intro u hu v hv
-    have hcons : ∀ i : Fin m, u i ≠ v i → (fun _ : Fin n => u i) ≠ (fun _ : Fin n => v i) :=
-      fun i hi heq => hi (congrFun heq ⟨0, hn⟩)
-    have hres := (kwUniversalCompose_iff.mp
-      (hp (u, fun i _ => u i) (Set.mem_univ _) (v, fun i _ => v i) (Set.mem_univ _)))
-      ⟨hu, hv, hcons⟩
-    simp only [q, Protocol.run_map, Protocol.run_comap, differsAt_iff]
-    exact hres
-  exact (Protocol.ecomplexity_le_depth hq).trans (by
-    simp only [q, Protocol.depth_map, Protocol.depth_comap, le_rfl])
+  obtain ⟨q, hq, hdepth, _⟩ := exists_kwProtocol_of_kwUniversalCompose hp
+  exact hdepth ▸ Protocol.ecomplexity_le_depth hq
 
 /-- **Inner-width lower bound for `KW_f ⋄_{KRW} U_n`**: for every surjective `f : BooleanFunction
 m` and `2 ≤ n`, `n ≤ CC(KW_f ⋄_{KRW} U_n)` via a consistency-preserving single-edge embedding

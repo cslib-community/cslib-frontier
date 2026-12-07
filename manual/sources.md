@@ -2220,7 +2220,7 @@ Theorem 2 (Section 5, the branching polytope) and sparse `O(m log n)` / `O(m + n
 Jeff Edmonds, Russell Impagliazzo, Steven Rudich and Jiří Sgall.
 "Communication complexity towards lower bounds on circuit depth."
 *Computational Complexity* 10(3), 210–246, 2001 (bibliography key `EdmondsImpagliazzoRudichSgall2001`). https://doi.org/10.1007/s00037-001-8195-x . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
-Cited in [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for the unconditional `m + n - O(log m)` lower bound on composed universal relations `U_m ⋄_{KRW} U_n`.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for `KW_f ⋄_{KRW} U_n` and the unconditional `m + n - O(log m)` lower bound on composed universal relations `U_m ⋄_{KRW} U_n`.
 
 <a id="ehsanihajiaghayikesselheimsingla2018"></a>
 ## ehsanihajiaghayikesselheimsingla2018
@@ -2696,7 +2696,7 @@ The numerical coefficient bounds in `Coefficient.lean`, the direct cubic-multigr
 Dmitry Gavinsky, Or Meir, Omri Weinstein and Avi Wigderson.
 "Toward Better Formula Lower Bounds: The Composition of a Function and a Universal Relation."
 *SIAM Journal on Computing* 46(1), 114–131, 2017 (bibliography key `GavinskyMeirWeinsteinWigderson2017`). https://doi.org/10.1137/15M1018319 . Bibliographic metadata and abstract summary (composition of `KW_f` with the universal relation `U_n`) were checked against secondary search records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
-Cited in [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for unconditional lower bounds on `KW_f ⋄_{KRW} U_n`.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for `KW_f ⋄_{KRW} U_n` and its unconditional lower bounds.
 
 <a id="gentry09"></a>
 ## gentry09
@@ -4312,7 +4312,7 @@ Alexander Kozachinskiy.
 "Comment on Meir's Paper 'The Direct Sum of Universal Relations'."
 ECCC Technical Report TR17-128 Comment, 2017 (bibliography key `Kozachinskiy2017`).
 Bibliographic metadata and secondary summary (`m(n - 1) - 1` direct-sum lower bound for `m` copies of `U_n`) were checked against web records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
-Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the `m * (n - 1)` direct-sum lower bound on `DirectSumUniversalRel m n`.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the `ns.sum - ns.length` direct-sum lower bound on `DirectSumUniversalRel ns` (specializing to `k * (n - 1)` for `k` copies of `U_n`).
 
 <a id="kozen92"></a>
 ## kozen92
@@ -4952,7 +4952,7 @@ Or Meir.
 "The Direct Sum of Universal Relations."
 ECCC Technical Report TR17-128, 2017 (bibliography key `Meir2017`).
 Bibliographic metadata and secondary summary (direct sum of `m` copies of the universal relation `U_n`) were checked against web records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
-Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the direct-sum universal relation `DirectSumUniversalRel m n`.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the direct-sum universal relation `DirectSumUniversalRel ns` and its `ns.sum - ns.length` direct-sum lower bound.
 
 <a id="meir2020"></a>
 ## meir2020
@@ -4961,14 +4961,6 @@ Or Meir.
 "Toward Better Depth Lower Bounds: Two Results on the Multiplexor Relation."
 *Computational Complexity* 29(1), article 4, 2020 (bibliography key `Meir2020`). https://doi.org/10.1007/s00037-020-00194-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the multiplexor KRW relation `KWMuxCompose`.
-
-<a id="meir2023"></a>
-## meir2023
-
-Or Meir.
-"Toward Better Depth Lower Bounds: A KRW-like Theorem for Strong Composition."
-*Proceedings of the 64th IEEE Annual Symposium on Foundations of Computer Science (FOCS 2023)*, 1056–1081, IEEE, 2023 (bibliography key `Meir2023`). https://doi.org/10.1109/FOCS57990.2023.00064 . Bibliographic metadata and abstract/preprint summary (arXiv:2306.00615, strong composition `KW_f ⊛ KW_g` where players share a single inner input) were checked against web records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
-Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the strong universal-relation composition `StrongKRWUniversalCompose`.
 
 <a id="menger27"></a>
 ## menger27

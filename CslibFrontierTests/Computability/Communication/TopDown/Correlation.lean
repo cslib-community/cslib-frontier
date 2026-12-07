@@ -112,6 +112,6 @@ example :
     simpa only [Fintype.card_unit, Nat.cast_one] using hM_gen T
   exact RoundProtocol.abs_agreement_parity_sub_half_le (n := n) (d := 0) (r := 2) (T := T)
     (by decide) (RoundProtocol.output ⟨0, by decide⟩) hP (mBits := ((T + 1 : ℕ) : ℝ))
-    (ε₀ := 1 / 4) (by norm_num) (by norm_num) (by norm_num [T]) hM (by norm_num [n, T])
+    (ε₀ := 1 / 4) (by norm_num) (by norm_num [T]) hM (by norm_num [n, T])
 
 end CslibFrontierTests.Computability.Communication.TopDown.Correlation

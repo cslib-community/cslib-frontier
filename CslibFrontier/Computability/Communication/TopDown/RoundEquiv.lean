@@ -13,7 +13,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.AltFormula.TopDown
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.RoundProtocol
 public import CslibFrontier.Computability.Languages.Slice
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Tactic.CircuitBound
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.Ring
@@ -32,7 +33,7 @@ and monotone alternating formulas [KarchmerWigderson1990, KushilevitzNisan1997, 
 * `Cslib.Communication.RoundProtocol.SolvesMonotoneKW`: monotone Karchmer–Wigderson soundness in
   Korten's polarity (`f x = false` on Alice, `f y = true` on Bob, outputting `i` with
   `ExceedsAt y x i`, i.e. `y i = true ∧ x i = false`).
-* `Cslib.Communication.RoundProtocol.rootOp`, `Cslib.Communication.RoundProtocol.toAltOp`,
+* `Cslib.Communication.RoundProtocol.toAltOp`,
   `Cslib.Communication.RoundProtocol.toAltFormula`: compile any `(d + 1)`-round `KWRoundProtocol`
   over a finite alphabet `M` into an exact-depth `AltFormula n (d + 1)`, collapsing consecutive
   same-speaker rounds without increasing depth.
@@ -352,7 +353,7 @@ variable {X Y M Z : Type*}
 
 /-- Natural root operation of a round protocol: conjunction at Alice's turns (and leaves),
 disjunction at Bob's turns. -/
-def rootOp : {d : ℕ} → RoundProtocol X Y M Z d → AltOp
+private def rootOp : {d : ℕ} → RoundProtocol X Y M Z d → AltOp
   | _, .output _ => .and
   | _, .alice _ _ => .and
   | _, .bob _ _ => .or

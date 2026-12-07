@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.AverageCase
-public import CslibFrontier.Computability.Communication.TopDown.Adversary
 public import CslibFrontier.Computability.Communication.TopDown.Majority
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Computability.Circuit.Boolean.HardCore
 import CslibFrontier.Computability.Circuit.Boolean.XorLemma
+import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
@@ -132,6 +132,11 @@ private theorem agreement_reindex {ι κ : Type*} [Finite ι] [Finite κ] (e : �
   have : Fintype κ := Fintype.ofFinite κ
   rw [agreement_eq_expect, agreement_eq_expect]
   exact Fintype.expect_equiv (Equiv.arrowCongr e (Equiv.refl Bool)) _ _ fun _ => rfl
+
+private theorem mul_div_le_quarter {A c n : ℝ} (hn : 0 < n) (h : 4 * c * A ≤ n) :
+    A * (c / n) ≤ 1 / 4 := by
+  rw [← mul_div_assoc, div_le_iff₀ hn]
+  linarith
 
 end Agreement
 
@@ -378,11 +383,9 @@ theorem agreement_parity_lt_of_triangular {n d : ℕ}
   obtain ⟨X, hXA₀, hXne, hXdef, hXlim⟩ := parity_near_agreement_density_limits hn32 hge false
   obtain ⟨Y, hYA₁, hYne, hYdef, hYlim⟩ := parity_near_agreement_density_limits hn32 hge true
   simp only [Bool.not_false, Bool.not_true] at hXlim hYlim
-  refine P.not_solves_bilateral_split hM hm (by norm_num) (show (0 : ℝ) < 32 / n by positivity)
-    hXA₀ hYA₁ hXne hYne hXdef hYdef hXlim hYlim ?_
+  exact P.not_solves_bilateral_split hM hm (show (0 : ℝ) < 32 / n by positivity)
+    hXA₀ hYA₁ hXne hYne hXdef hYdef hXlim hYlim (mul_div_le_quarter hnpos (by linarith))
     (fun x hx y hy => hsol x y (mem_filter.mp hx).2.2 (mem_filter.mp hy).2.2)
-  rw [← mul_div_assoc, div_le_iff₀ hnpos]
-  linarith
 
 /-- Two-sided constant-error hardness for parity: under the triangular budget, the agreement of `g`
 with `parity n` stays strictly within `63 / 128` of `1 / 2`. -/
@@ -679,17 +682,14 @@ theorem not_agree_middleLayers_strictMajority_of_triangular {n d : ℕ}
        39 * (weightLayer n (n / 2 + 1)).card ≤
           40 * ((weightLayer n (n / 2 + 1)).filter fun y => g y = true).card) := by
   rintro ⟨h0, h1⟩
-  have hk := le_strictMajorityDeficitBound n
   have hn72 : (72 : ℝ) ≤ n := seventyTwo_le_of_majority_triangular_budget hm hsize
   have hn18 : 18 ≤ n := by exact_mod_cast (show (18 : ℝ) ≤ n by linarith)
   have hnpos : (0 : ℝ) < n := by linarith
   obtain ⟨⟨X, hXA₀, hXne, hXdef, hXlim⟩, ⟨Y, hYA₁, hYne, hYdef, hYlim⟩⟩ :=
     majority_near_layers_limits hn18 (filter_subset _ _) (filter_subset _ _) h0 h1
-  refine P.not_solves_bilateral_split hM hm (by linarith) (show (0 : ℝ) < 18 / n by positivity)
-    hXA₀ hYA₁ hXne hYne hXdef hYdef hXlim hYlim ?_
+  exact P.not_solves_bilateral_split hM hm (show (0 : ℝ) < 18 / n by positivity)
+    hXA₀ hYA₁ hXne hYne hXdef hYdef hXlim hYlim (mul_div_le_quarter hnpos (by linarith))
     (fun x hx y hy => hsol x y (mem_filter.mp hx).2 (mem_filter.mp hy).2)
-  rw [← mul_div_assoc, div_le_iff₀ hnpos]
-  linarith
 
 /-- **Purely top-down uniform agreement upper bound for strict majority**: under the triangular
 budget, any `g` with a `(d + 1)`-round `KWRoundProtocol` satisfies
@@ -852,15 +852,21 @@ BitString m → Bool` and `d`-round KW protocols `P l` for each `g l`, Alice fir
 `T`-bit evaluation vector `fun l => g l x`, Bob responds with an index `l : Fin T` where
 `g l x = false` and `g l y = true`, and both then run `P l`. Uses `d + 2` rounds and alphabet
 `(Fin T → Bool) ⊕ Fin T ⊕ M`. -/
-@[expose] noncomputable def strictMajorityProtocol {m T d : ℕ} (hT : 0 < T) [Nonempty M]
+@[expose] def strictMajorityProtocol {m T d : ℕ} (hT : 0 < T)
     (g : Fin T → BitString m → Bool)
     (P : (l : Fin T) → KWRoundProtocol (Fin m) M d) :
     KWRoundProtocol (Fin m) ((Fin T → Bool) ⊕ Fin T ⊕ M) (d + 2) :=
-  let liftM (Q : KWRoundProtocol (Fin m) M d) :
-      KWRoundProtocol (Fin m) ((Fin T → Bool) ⊕ Fin T ⊕ M) d :=
-    Q.embedAlphabet (fun a => Sum.inr (Sum.inr a)) fun
-      | Sum.inr (Sum.inr a) => a
-      | _ => Classical.arbitrary M
+  let liftM : ∀ {k : ℕ}, KWRoundProtocol (Fin m) M k →
+      KWRoundProtocol (Fin m) ((Fin T → Bool) ⊕ Fin T ⊕ M) k
+    | _, .output i => .output i
+    | _, .alice send next =>
+      (RoundProtocol.alice send next).embedAlphabet (fun a => Sum.inr (Sum.inr a)) fun
+        | Sum.inr (Sum.inr a) => a
+        | _ => send (fun _ => false)
+    | _, .bob send next =>
+      (RoundProtocol.bob send next).embedAlphabet (fun a => Sum.inr (Sum.inr a)) fun
+        | Sum.inr (Sum.inr a) => a
+        | _ => send (fun _ => false)
   .alice (fun x => Sum.inl (fun l => g l x)) fun
     | Sum.inl v =>
       .bob (fun y =>
@@ -873,7 +879,7 @@ BitString m → Bool` and `d`-round KW protocols `P l` for each `g l`, Alice fir
       .bob (fun _ => Sum.inr (Sum.inl ⟨0, hT⟩)) fun _ => liftM (P ⟨0, hT⟩)
 
 /-- `strictMajorityProtocol` solves the KW game of the pointwise strict majority of `g`. -/
-theorem strictMajorityProtocol_solvesKW {m T d : ℕ} (hT : 0 < T) [Nonempty M]
+theorem strictMajorityProtocol_solvesKW {m T d : ℕ} (hT : 0 < T)
     {g : Fin T → BitString m → Bool}
     {P : (l : Fin T) → KWRoundProtocol (Fin m) M d}
     (hP : ∀ l, (P l).SolvesKW (g l)) :
@@ -903,8 +909,12 @@ theorem strictMajorityProtocol_solvesKW {m T d : ℕ} (hT : 0 < T) [Nonempty M]
   | some l =>
     have hcond : (!g l x) && g l y = true := Fin.eq_true_of_find?_eq_some hf
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
-    rw [run_embedAlphabet _ _ (fun _ => rfl)]
-    exact hP l x y hcond.1 hcond.2
+    have hPl := hP l x y hcond.1 hcond.2
+    dsimp only
+    generalize P l = Q at hPl ⊢
+    cases Q with
+    | output _ => exact hPl
+    | alice _ _ | bob _ _ => rwa [run_embedAlphabet _ _ (fun _ => rfl)]
 
 end RoundProtocol
 
@@ -916,7 +926,7 @@ on at most a `1 - δ` fraction of inputs (with `0 < δ ≤ 1`, `0 < ε`, and
 `1 ≤ 3 * ε ^ 2 * δ ^ 2 * T`), then there exists a measure `μ` of density at least `δ` on which
 every Boolean function admitting a `d`-round KW protocol over `M` agrees with `f` on at most a
 `1 / 2 + ε` fraction of `μ`. -/
-theorem exists_hardCoreMeasure_kwRoundProtocol {n d T : ℕ} {M : Type*} [Nonempty M]
+theorem exists_hardCoreMeasure_kwRoundProtocol {n d T : ℕ} {M : Type*}
     {f : BooleanFunction n} {δ ε : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) (hε : 0 < ε)
     (hT : 1 ≤ 3 * ε ^ 2 * δ ^ 2 * T)
     (hf : ∀ (h : BooleanFunction n)
@@ -973,19 +983,6 @@ private theorem parity_append {a b : ℕ} (y : BitString a) (z : BitString b) :
   simp only [parity, parityOn_eq_sum, Fin.sum_univ_add, Fin.append_left, Fin.append_right,
     Bool.add_eq_xor]
 
-private def appendEquiv (a b : ℕ) : (BitString a × BitString b) ≃ BitString (a + b) where
-  toFun p := Fin.append p.1 p.2
-  invFun x := (fun i => x (Fin.castAdd b i), fun j => x (Fin.natAdd a j))
-  left_inv p := by
-    ext i
-    · exact Fin.append_left p.1 p.2 i
-    · exact Fin.append_right p.1 p.2 i
-  right_inv x := by
-    funext p
-    refine Fin.addCases (fun i => ?_) (fun j => ?_) p
-    · exact Fin.append_left _ _ i
-    · exact Fin.append_right _ _ j
-
 private theorem exists_suffix_agreement_parity_le {a b : ℕ} (g : BitString (a + b) → Bool) :
     ∃ z : BitString b,
       agreement {x | parity (a + b) x = true} {x | g x = true} ≤
@@ -994,7 +991,7 @@ private theorem exists_suffix_agreement_parity_le {a b : ℕ} (g : BitString (a 
       𝔼 z : BitString b,
         agreement {y | parity a y = true} {y | (g (Fin.append y z) ^^ parity b z) = true} := by
     simp_rw [agreement_eq_expect]
-    rw [← Fintype.expect_equiv (appendEquiv a b)
+    rw [← Fintype.expect_equiv (Fin.appendEquiv a b)
       (fun p : BitString a × BitString b =>
         if g (Fin.append p.1 p.2) = parity (a + b) (Fin.append p.1 p.2) then (1 : ℝ) else 0)
       (fun x => if g x = parity (a + b) x then (1 : ℝ) else 0) (fun _ => rfl),
@@ -1024,7 +1021,7 @@ private theorem nonneg_mBits_of_alphabet_bound {T : ℕ} {mBits : ℝ}
     linarith
   exact (Real.rpow_le_rpow_left_iff one_lt_two).mp h1
 
-private theorem agreement_parity_mul_le {d r m T : ℕ} [Nonempty M]
+private theorem agreement_parity_mul_le {d r m T : ℕ}
     (P : KWRoundProtocol (Fin (r * m)) M d) {g : BitString (r * m) → Bool} (hsol : P.SolvesKW g)
     {mBits ε₀ : ℝ} (hε₀ : 0 < ε₀) (hε₀' : ε₀ ≤ 1 / 2)
     (hT : 1 ≤ 3 * ε₀ ^ 2 * (1 / 128) ^ 2 * T)
@@ -1076,58 +1073,65 @@ private theorem agreement_parity_mul_le {d r m T : ℕ} [Nonempty M]
 /-- **Purely top-down two-sided correlation bound for `KWRoundProtocol`s on arbitrary `n` bits**:
 splits `n = r * (n / r) + n % r`, averages out the trailing `n % r` bits, and applies
 `agreement_parity_mul_le` to both `P` and `P.swapPlayers`. -/
-theorem abs_agreement_parity_sub_half_le {n d r T : ℕ} (hr : 0 < r) [Nonempty M]
+theorem abs_agreement_parity_sub_half_le {n d r T : ℕ} (hr : 0 < r)
     (P : KWRoundProtocol (Fin n) M d) {g : BitString n → Bool} (hsol : P.SolvesKW g)
-    {mBits ε₀ : ℝ} (hε₀ : 0 < ε₀) (hε₀' : ε₀ ≤ 1 / 2)
+    {mBits ε₀ : ℝ} (hε₀ : 0 < ε₀)
     (hT : 1 ≤ 3 * ε₀ ^ 2 * (1 / 128) ^ 2 * T)
     (hM : ((2 : ℝ) ^ T + T + Fintype.card M) ≤ (2 : ℝ) ^ mBits)
     (hbudget : 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) ≤
       ((n / r : ℕ) : ℝ)) :
     |agreement {x | parity n x = true} {x | g x = true} - 1 / 2| ≤
       ε₀ + (1 / 2 - ε₀) * (127 / 128 : ℝ) ^ r := by
-  have hmBits : 0 ≤ mBits := nonneg_mBits_of_alphabet_bound hM
-  have h194 : (1 : ℝ) ≤ (194 : ℝ) ^ ((d + 1) * d / 2) := one_le_pow₀ (by norm_num)
-  have hC : (1 : ℝ) ≤ (32768 * (mBits + 3)) ^ (d + 1) := one_le_pow₀ (by linarith)
-  have hdiv_ge : (128 : ℝ) ≤ (n / r : ℕ) := by
-    have hprod : (128 : ℝ) ≤
-        128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) := by
-      calc (128 : ℝ) = 128 * 1 * 1 := by ring
-        _ ≤ 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) := by gcongr
-    exact hprod.trans hbudget
-  have hdiv_pos : 0 < n / r := by
-    have : 128 ≤ n / r := by exact_mod_cast hdiv_ge
-    omega
-  have hrm_pos : 0 < r * (n / r) := Nat.mul_pos hr hdiv_pos
-  have heq : r * (n / r) + n % r = n := Nat.div_add_mod n r
-  let e : Fin (r * (n / r) + n % r) ≃ Fin n := finCongr heq
-  have hone (Q : KWRoundProtocol (Fin n) M d) {h : BitString n → Bool} (hQ : Q.SolvesKW h) :
-      agreement {x | parity n x = true} {x | h x = true} ≤
-        1 / 2 + ε₀ + (1 / 2 - ε₀) * (127 / 128 : ℝ) ^ r := by
-    let h' : BitString (r * (n / r) + n % r) → Bool := fun x => h (x ∘ e.symm)
-    have hpar_e (x : BitString (r * (n / r) + n % r)) :
-        parity n (x ∘ e.symm) = parity (r * (n / r) + n % r) x := by
-      simp only [parity, parityOn_eq_sum]
-      exact Equiv.sum_comp e.symm x
-    have hag_eq : agreement {x | parity n x = true} {x | h x = true} =
-        agreement {x | parity (r * (n / r) + n % r) x = true} {x | h' x = true} := by
-      rw [← agreement_reindex e (parity n) h]
-      simp only [hpar_e, h']
-    let Q' : KWRoundProtocol (Fin (r * (n / r) + n % r)) M d :=
-      (Q.comap (fun x => x ∘ e.symm) (fun y => y ∘ e.symm)).mapOutput e.symm
-    have hQ' : Q'.SolvesKW h' := by
-      intro x y hx hy
-      rw [run_mapOutput, run_comap]
-      exact hQ (x ∘ e.symm) (y ∘ e.symm) hx hy
-    obtain ⟨z, hz⟩ := exists_suffix_agreement_parity_le h'
-    have hstep := (Q'.restrictSuffix hrm_pos z (parity (n % r) z)).agreement_parity_mul_le
-      (Q'.restrictSuffix_solvesKW hrm_pos hQ' z (parity (n % r) z))
-      hε₀ hε₀' hT hM hbudget
-    linarith
-  have h1 := hone P hsol
-  have h2 := hone P.swapPlayers hsol.swapPlayers
-  rw [agreement_not_right] at h2
-  rw [abs_le]
-  constructor <;> linarith
+  by_cases hε₀' : ε₀ ≤ 1 / 2
+  · have hmBits : 0 ≤ mBits := nonneg_mBits_of_alphabet_bound hM
+    have h194 : (1 : ℝ) ≤ (194 : ℝ) ^ ((d + 1) * d / 2) := one_le_pow₀ (by norm_num)
+    have hC : (1 : ℝ) ≤ (32768 * (mBits + 3)) ^ (d + 1) := one_le_pow₀ (by linarith)
+    have hdiv_ge : (128 : ℝ) ≤ (n / r : ℕ) := by
+      have hprod : (128 : ℝ) ≤
+          128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) := by
+        calc (128 : ℝ) = 128 * 1 * 1 := by ring
+          _ ≤ 128 * (194 : ℝ) ^ ((d + 1) * d / 2) * (32768 * (mBits + 3)) ^ (d + 1) := by gcongr
+      exact hprod.trans hbudget
+    have hdiv_pos : 0 < n / r := by
+      have : 128 ≤ n / r := by exact_mod_cast hdiv_ge
+      omega
+    have hrm_pos : 0 < r * (n / r) := Nat.mul_pos hr hdiv_pos
+    have heq : r * (n / r) + n % r = n := Nat.div_add_mod n r
+    let e : Fin (r * (n / r) + n % r) ≃ Fin n := finCongr heq
+    have hone (Q : KWRoundProtocol (Fin n) M d) {h : BitString n → Bool} (hQ : Q.SolvesKW h) :
+        agreement {x | parity n x = true} {x | h x = true} ≤
+          1 / 2 + ε₀ + (1 / 2 - ε₀) * (127 / 128 : ℝ) ^ r := by
+      let h' : BitString (r * (n / r) + n % r) → Bool := fun x => h (x ∘ e.symm)
+      have hpar_e (x : BitString (r * (n / r) + n % r)) :
+          parity n (x ∘ e.symm) = parity (r * (n / r) + n % r) x := by
+        simp only [parity, parityOn_eq_sum]
+        exact Equiv.sum_comp e.symm x
+      have hag_eq : agreement {x | parity n x = true} {x | h x = true} =
+          agreement {x | parity (r * (n / r) + n % r) x = true} {x | h' x = true} := by
+        rw [← agreement_reindex e (parity n) h]
+        simp only [hpar_e, h']
+      let Q' : KWRoundProtocol (Fin (r * (n / r) + n % r)) M d :=
+        (Q.comap (fun x => x ∘ e.symm) (fun y => y ∘ e.symm)).mapOutput e.symm
+      have hQ' : Q'.SolvesKW h' := by
+        intro x y hx hy
+        rw [run_mapOutput, run_comap]
+        exact hQ (x ∘ e.symm) (y ∘ e.symm) hx hy
+      obtain ⟨z, hz⟩ := exists_suffix_agreement_parity_le h'
+      have hstep := (Q'.restrictSuffix hrm_pos z (parity (n % r) z)).agreement_parity_mul_le
+        (Q'.restrictSuffix_solvesKW hrm_pos hQ' z (parity (n % r) z))
+        hε₀ hε₀' hT hM hbudget
+      linarith
+    have h1 := hone P hsol
+    have h2 := hone P.swapPlayers hsol.swapPlayers
+    rw [agreement_not_right] at h2
+    rw [abs_le]
+    constructor <;> linarith
+  · have hcorr := abs_correlation_le_one {x | parity n x = true} {x | g x = true}
+    rw [correlation_eq_two_mul_agreement_sub_one, abs_le] at hcorr
+    have hpow : (127 / 128 : ℝ) ^ r ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+    have hgt : (1 / 2 : ℝ) < ε₀ := not_le.mp hε₀'
+    rw [abs_le]
+    constructor <;> nlinarith
 
 end RoundProtocol
 

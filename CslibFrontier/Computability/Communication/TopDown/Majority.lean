@@ -14,7 +14,7 @@ public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
-public import CslibFrontier.Computability.Communication.TopDown.Adversary
+import CslibFrontier.Computability.Communication.TopDown.Adversary
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Nat.LogRpow
@@ -183,9 +183,7 @@ Applying this to the two middle Hamming layers initializes Korten's top-down adv
 majority, extending his initialization for parity [Korten2026].
 -/
 
-/-- A single-bit neighbor inside a mask `P` of weight at most `128` witnesses coordinate density
-at least `2 ^ (-128)`. -/
-theorem coordinateDensity_of_neighbor {n : ℕ} (X : Finset (Fin n → Bool))
+private theorem coordinateDensity_of_neighbor {n : ℕ} (X : Finset (Fin n → Bool))
     (P x : Fin n → Bool) (i : Fin n) (hi : P i = true)
     (hx : Function.update x i (!x i) ∈ X) (hsmall : weight P ≤ 128) :
     (2 : ℝ) ^ (-(128 : ℝ)) ≤ coordinateDensity X P x := by

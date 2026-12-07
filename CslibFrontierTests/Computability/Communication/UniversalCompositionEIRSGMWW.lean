@@ -97,8 +97,7 @@ example :
     · exact ⟨fun _ => false, by decide⟩
     · exact ⟨fun i => decide (i = 0), by decide⟩
   refine ⟨?_, ?_, ?_⟩
-  · simpa using two_pow_mul_formulaSize_le_mul_minLeafCount_kwUniversalCompose (m := 2) (n := 2)
-      (by decide) f
+  · simpa using two_pow_mul_formulaSize_le_mul_minLeafCount_kwUniversalCompose (m := 2) (n := 2) f
   · have h := clog_formulaSize_add_le_ecomplexity_kwUniversalCompose (m := 2) (n := 2) hsurj
     have h4 : Nat.clog 2 (4 * 2) + 1 = 4 := by decide
     simpa only [h4, Nat.cast_ofNat] using h

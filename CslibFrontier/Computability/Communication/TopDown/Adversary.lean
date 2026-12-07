@@ -155,52 +155,75 @@ theorem not_solves_bounded_density {d : ℕ} (P : KWRoundProtocol ι M d)
     ((mul_le_mul_of_nonneg_right (triangular_le_bounded_budget d (by linarith)) hp).trans hbudget) h
 
 /-- **Korten's bilateral adversary with split limit subsets and triangular exponent**:
-if `X ⊆ A₀` and `Y ⊆ A₁` are nonempty sets of deficit at most `k ≥ 1` such that every point of
+if `X ⊆ A₀` and `Y ⊆ A₁` are nonempty sets of deficit at most `k` such that every point of
 `X` is a `(p, k)`-limit of `A₁` and every point of `Y` is a `(p, k)`-limit of `A₀` (with `p > 0`),
 then no `(d + 1)`-round protocol over an alphabet of size at most `2 ^ m` (`m ≥ 0`) separates
 `A₀ × A₁` whenever `194 ^ (d * (d - 1) / 2) * (32768 * (m + k)) ^ d * p ≤ 1 / 4`. -/
 theorem not_solves_bilateral_split {d : ℕ} (P : KWRoundProtocol ι M (d + 1))
     {A₀ A₁ X Y : Finset (ι → Bool)} {m p k : ℝ}
-    (hM : (Fintype.card M : ℝ) ≤ (2 : ℝ) ^ m) (hm : 0 ≤ m) (hk : 1 ≤ k) (hp : 0 < p)
+    (hM : (Fintype.card M : ℝ) ≤ (2 : ℝ) ^ m) (hm : 0 ≤ m) (hp : 0 < p)
     (hXA₀ : X ⊆ A₀) (hYA₁ : Y ⊆ A₁) (hXne : X.Nonempty) (hYne : Y.Nonempty)
     (hXdef : uniformDeficit X ≤ k) (hYdef : uniformDeficit Y ≤ k)
     (hXlim : ∀ x ∈ X, IsDensityLimit A₁ p k x) (hYlim : ∀ y ∈ Y, IsDensityLimit A₀ p k y)
     (hbudget : (194 : ℝ) ^ (d * (d - 1) / 2) * (32768 * (m + k)) ^ d * p ≤ 1 / 4) :
     ¬ P.Solves DiffersAt A₀ A₁ := by
   classical
-  have hA₀ne : A₀.Nonempty := hXne.mono hXA₀
-  have hA₁ne : A₁.Nonempty := hYne.mono hYA₁
-  have hA₀def : uniformDeficit A₀ ≤ k := (uniformDeficit_le_iff hA₀ne).mpr <|
-    ((uniformDeficit_le_iff hXne).mp hXdef).trans (Nat.cast_le.mpr (Finset.card_le_card hXA₀))
-  have hA₁def : uniformDeficit A₁ ≤ k := (uniformDeficit_le_iff hA₁ne).mpr <|
-    ((uniformDeficit_le_iff hYne).mp hYdef).trans (Nat.cast_le.mpr (Finset.card_le_card hYA₁))
-  have h194 : (1 : ℝ) ≤ (194 : ℝ) ^ (d * (d - 1) / 2) := one_le_pow₀ (by norm_num)
-  have hC : (1 : ℝ) ≤ (32768 * (m + k)) ^ d := one_le_pow₀ (by linarith)
-  have hcap : p ≤ 1 / 4 :=
-    (le_mul_of_one_le_left hp.le (one_le_mul_of_one_le_of_one_le h194 hC)).trans hbudget
-  have halice (A B X' : Finset (ι → Bool)) (hXA : X' ⊆ A) (hX'ne : X'.Nonempty) (hBne : B.Nonempty)
-      (hX'def : uniformDeficit X' ≤ k) (hBdef : uniformDeficit B ≤ k)
-      (hlim : ∀ x ∈ X', IsDensityLimit B p k x) (send : (ι → Bool) → M)
-      (next : M → KWRoundProtocol ι M d)
-      (hsol' : (RoundProtocol.alice send next).Solves DiffersAt A B) : False := by
-    obtain ⟨a, hne, hdef⟩ := exists_uniformDeficit_fiber_le X' hX'ne send hM
-    exact (next a).not_solves_triangular_density hM (k := m + k) (by linarith) (by linarith) hbudget
-      ⟨hne, hBne, by linarith, by linarith, p, hp, le_rfl, Or.inl fun x hx =>
-        (hlim x (Finset.mem_filter.mp hx).1).mono_right hp.le (by linarith) (by linarith)⟩
-      (solves_next_of_alice hsol' ((Finset.filter_subset _ X').trans hXA)
-        fun _ hx => (Finset.mem_filter.mp hx).2)
-  intro hsol
-  cases P with
-  | output i =>
-    exact DensityRectangle.not_separated ⟨hXne, hA₁ne, hXdef, hA₁def, p, hp, le_rfl, Or.inl hXlim⟩
-      (by linarith) i fun x hx y hy => hsol x (hXA₀ hx) y hy
-  | alice send next =>
-    exact halice A₀ A₁ X hXA₀ hXne hA₁ne hXdef hA₁def hXlim send next hsol
-  | bob send next =>
-    exact halice A₁ A₀ Y hYA₁ hYne hA₀ne hYdef hA₀def hYlim send (fun a => (next a).swapPlayers)
-      (fun y hy x hx => by
-        simpa only [RoundProtocol.run_alice, RoundProtocol.run_bob,
-          RoundProtocol.run_swapPlayers, DiffersAt] using (hsol x hx y hy).symm)
+  by_cases hk : 1 ≤ k
+  · have hA₀ne : A₀.Nonempty := hXne.mono hXA₀
+    have hA₁ne : A₁.Nonempty := hYne.mono hYA₁
+    have hA₀def : uniformDeficit A₀ ≤ k := (uniformDeficit_le_iff hA₀ne).mpr <|
+      ((uniformDeficit_le_iff hXne).mp hXdef).trans (Nat.cast_le.mpr (Finset.card_le_card hXA₀))
+    have hA₁def : uniformDeficit A₁ ≤ k := (uniformDeficit_le_iff hA₁ne).mpr <|
+      ((uniformDeficit_le_iff hYne).mp hYdef).trans (Nat.cast_le.mpr (Finset.card_le_card hYA₁))
+    have h194 : (1 : ℝ) ≤ (194 : ℝ) ^ (d * (d - 1) / 2) := one_le_pow₀ (by norm_num)
+    have hC : (1 : ℝ) ≤ (32768 * (m + k)) ^ d := one_le_pow₀ (by linarith)
+    have hcap : p ≤ 1 / 4 :=
+      (le_mul_of_one_le_left hp.le (one_le_mul_of_one_le_of_one_le h194 hC)).trans hbudget
+    have halice (A B X' : Finset (ι → Bool)) (hXA : X' ⊆ A) (hX'ne : X'.Nonempty)
+        (hBne : B.Nonempty) (hX'def : uniformDeficit X' ≤ k) (hBdef : uniformDeficit B ≤ k)
+        (hlim : ∀ x ∈ X', IsDensityLimit B p k x) (send : (ι → Bool) → M)
+        (next : M → KWRoundProtocol ι M d)
+        (hsol' : (RoundProtocol.alice send next).Solves DiffersAt A B) : False := by
+      obtain ⟨a, hne, hdef⟩ := exists_uniformDeficit_fiber_le X' hX'ne send hM
+      exact (next a).not_solves_triangular_density hM (k := m + k) (by linarith) (by linarith)
+        hbudget
+        ⟨hne, hBne, by linarith, by linarith, p, hp, le_rfl, Or.inl fun x hx =>
+          (hlim x (Finset.mem_filter.mp hx).1).mono_right hp.le (by linarith) (by linarith)⟩
+        (solves_next_of_alice hsol' ((Finset.filter_subset _ X').trans hXA)
+          fun _ hx => (Finset.mem_filter.mp hx).2)
+    intro hsol
+    cases P with
+    | output i =>
+      exact DensityRectangle.not_separated ⟨hXne, hA₁ne, hXdef, hA₁def, p, hp, le_rfl, Or.inl hXlim⟩
+        (by linarith) i fun x hx y hy => hsol x (hXA₀ hx) y hy
+    | alice send next =>
+      exact halice A₀ A₁ X hXA₀ hXne hA₁ne hXdef hA₁def hXlim send next hsol
+    | bob send next =>
+      exact halice A₁ A₀ Y hYA₁ hYne hA₀ne hYdef hA₀def hYlim send (fun a => (next a).swapPlayers)
+        (fun y hy x hx => by
+          simpa only [RoundProtocol.run_alice, RoundProtocol.run_bob,
+            RoundProtocol.run_swapPlayers, DiffersAt] using (hsol x hx y hy).symm)
+  · intro hsol
+    have hlt (Z : Finset (ι → Bool)) (hZne : Z.Nonempty) (hZdef : uniformDeficit Z ≤ k) :
+        (Fintype.card (ι → Bool) : ℝ) < 2 * Z.card := by
+      have h1 : (2 : ℝ) ^ ((Fintype.card ι : ℝ) - 1) < Z.card :=
+        (Real.rpow_lt_rpow_of_exponent_lt one_lt_two (by linarith)).trans_le
+          ((uniformDeficit_le_iff hZne).mp hZdef)
+      have h2 : (2 : ℝ) ^ ((Fintype.card ι : ℝ) - 1) = (Fintype.card (ι → Bool) : ℝ) / 2 := by
+        rw [Real.rpow_sub two_pos, Real.rpow_natCast, Real.rpow_one,
+          Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+      linarith
+    have hsum : Fintype.card (ι → Bool) < X.card + Y.card := by
+      have hx := hlt X hXne hXdef
+      have hy := hlt Y hYne hYdef
+      exact_mod_cast (by linarith : (Fintype.card (ι → Bool) : ℝ) < X.card + Y.card)
+    have hinter : (X ∩ Y).Nonempty := Finset.card_pos.mp <| by
+      have hu := Finset.card_le_univ (X ∪ Y)
+      have hci := Finset.card_union_add_card_inter X Y
+      omega
+    obtain ⟨z, hz⟩ := hinter
+    obtain ⟨hzX, hzY⟩ := Finset.mem_inter.mp hz
+    exact hsol z (hXA₀ hzX) z (hYA₁ hzY) rfl
 
 /-- **Korten's adversary from mutual limits**: if `X` and `Y` are nonempty of deficit at most
 `k ≥ 1` and their points are `(p, k)`-limits of each other for a rate `p > 0`, then a protocol with
@@ -213,7 +236,7 @@ theorem not_solves_bilateral_density {d : ℕ} (P : KWRoundProtocol ι M (d + 1)
     (hleft : ∀ x ∈ X, IsDensityLimit Y p k x) (hright : ∀ y ∈ Y, IsDensityLimit X p k y)
     (hbudget : (32768 * (194 : ℝ) ^ d * (m + k)) ^ d * p ≤ 1 / 4) :
     ¬ P.Solves DiffersAt X Y :=
-  P.not_solves_bilateral_split hM hm hk hp Finset.Subset.rfl Finset.Subset.rfl hX hY hdX hdY
+  P.not_solves_bilateral_split hM hm hp Finset.Subset.rfl Finset.Subset.rfl hX hY hdX hdY
     hleft hright <|
     (mul_le_mul_of_nonneg_right (triangular_le_bounded_budget d (by linarith)) hp.le).trans hbudget
 

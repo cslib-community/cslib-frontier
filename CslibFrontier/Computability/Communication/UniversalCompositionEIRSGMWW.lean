@@ -8,16 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize
 public import CslibFrontier.Computability.Communication.KhrapchenkoTiling
 public import CslibFrontier.Computability.Communication.KRWUniversal
-public import CslibFrontier.Computability.Communication.Rectangle
-public import CslibFrontier.Computability.Communication.UniversalRelation
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
+import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Spira
 import CslibFrontier.Computability.Communication.Operations
+import CslibFrontier.Computability.Communication.Rectangle
+import CslibFrontier.Computability.Communication.UniversalRelation
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -59,11 +59,12 @@ KorothMeir2018].
    (`two_pow_mul_formulaSize_le_mul_minLeafCount_kwUniversalCompose`,
    `clog_formulaSize_add_le_ecomplexity_kwUniversalCompose`)**
    [GavinskyMeirWeinsteinWigderson2017, KorothMeir2018]:
-   For every `m, n : ℕ` with `2 * m ≤ 2 ^ n` and every `f : BooleanFunction m`,
+   For every `m, n : ℕ` and every `f : BooleanFunction m`,
    averaging a recursive `KW_f` leaf-completion protocol over uniform shared inner matrices
-   `W : Fin m → BitString n` proves
+   `W : Fin m → BitString n` (for `2 * m ≤ 2 ^ n`) and embedding constant inner blocks (for
+   `2 ^ n < 2 * m`) proves
    `2 ^ n * formulaSize f ≤ 4 * m * minLeafCount (KWUniversalCompose f n) Set.univ Set.univ`.
-   Combining with the direct embedding `formulaDepth f ≤ CC(KW_f ⋄_{KRW} U_n)` yields for **all**
+   This immediately yields for **all**
    `m, n : ℕ` and **all** surjective `f : BooleanFunction m`:
    `Nat.clog 2 (formulaSize f) + n ≤ CC(KW_f ⋄_{KRW} U_n) + Nat.clog 2 (4 * m) + 1`,
    upgrading the elementary `max (formulaDepth f) n` envelope in `KRWUniversal.lean` to
@@ -405,17 +406,6 @@ private theorem sum_tensor_chi_sq {t n : ℕ} (A : Finset (Fin t → BitString n
     rw [Finset.sum_congr rfl hY, Finset.sum_ite_eq A X, ite_eq_left hX]
   rw [Finset.sum_congr rfl hinner, Finset.sum_const, nsmul_eq_mul, mul_comm]
 
-private theorem card_eq_filter_false_add_true {α : Type*} (S : Finset α) (p : α → Bool) :
-    S.card = (S.filter fun a => p a = false).card + (S.filter fun a => p a = true).card := by
-  classical
-  rw [← Finset.card_union_of_disjoint]
-  · congr 1
-    ext a
-    simp only [Finset.mem_union, Finset.mem_filter]
-    cases p a <;> simp
-  · exact Finset.disjoint_left.mpr fun a h0 h1 =>
-      Bool.noConfusion ((Finset.mem_filter.mp h0).2.symm.trans (Finset.mem_filter.mp h1).2)
-
 private theorem sum_tensor_neqBlockWeight_eq_zero {t n : ℕ}
     (A B : Finset (Fin t → BitString n))
     (havoid : ∀ X ∈ A, ∀ Y ∈ B, ∃ i : Fin t, X i = Y i) :
@@ -662,7 +652,10 @@ theorem card_inter_fiber_le_of_krwUniversalCompose {m n : ℕ}
       (2 ^ n - 1) ≤ 2 * 2 ^ (m * n) := by
   classical
   let S := Finset.univ.filter fun W : Fin m → BitString n => (u, W) ∈ A ∧ (v, W) ∈ B
-  have hsplit := card_eq_filter_false_add_true S (fun W => W out.1 out.2)
+  have hsplit : S.card = (S.filter fun W => W out.1 out.2 = false).card +
+      (S.filter fun W => W out.1 out.2 = true).card := by
+    simpa only [Bool.not_eq_false] using
+      (Finset.card_filter_add_card_filter_not (s := S) (p := fun W => W out.1 out.2 = false)).symm
   have hhalf (c : Bool) :
       (S.filter fun W => W out.1 out.2 = c).card * (2 ^ n - 1) ≤ 2 ^ (m * n) := by
     let Au := Finset.univ.filter fun X : Fin m → BitString n => (u, X) ∈ A ∧ X out.1 out.2 = c
@@ -734,7 +727,8 @@ private theorem card_eq_sum_splitHead_sides {m n : ℕ}
       simp only [Finset.mem_filter] at hax hay
       exact hxy (hax.2.2.symm.trans hay.2.2)
   rw [← hside_sum false, ← hside_sum true]
-  exact card_eq_filter_false_add_true S (fun a => a.1 0)
+  simpa only [Bool.not_eq_false] using
+    (Finset.card_filter_add_card_filter_not (s := S) (p := fun a => a.1 0 = false)).symm
 
 /-- **Inductive derangement bound:** any set `S ⊆ BitString m × (Fin m → BitString n)` avoiding all
 consistency-valid distinct-outer pairs (`∀ a ∈ S, ∀ b ∈ S, a.1 ≠ b.1 → ∃ i, a.1 i ≠ b.1 i ∧
@@ -836,7 +830,11 @@ theorem two_pow_pred_le_relTilingNumber_krwUniversalCompose {m n : ℕ} :
         a ∈ P.alice r ∧ a ∈ P.bob r).card ≤ 2 * 2 ^ (m * n) := by
     let S := Finset.univ.filter fun a : BitString m × (Fin m → BitString n) =>
       a ∈ P.alice r ∧ a ∈ P.bob r
-    have hsplit := card_eq_filter_false_add_true S (fun a => a.2 (P.output r).1 (P.output r).2)
+    have hsplit : S.card = (S.filter fun a => a.2 (P.output r).1 (P.output r).2 = false).card +
+        (S.filter fun a => a.2 (P.output r).1 (P.output r).2 = true).card := by
+      simpa only [Bool.not_eq_false] using
+        (Finset.card_filter_add_card_filter_not (s := S)
+          (p := fun a => a.2 (P.output r).1 (P.output r).2 = false)).symm
     have hhalf (c : Bool) :
         (S.filter fun a => a.2 (P.output r).1 (P.output r).2 = c).card ≤ 2 ^ (m * n) := by
       refine card_le_two_pow_mul_of_forall_ne_exists_eq hn m _ fun a ha b hb hab => ?_
@@ -1027,11 +1025,11 @@ theorem mul_two_pow_pred_le_relTilingNumber_krwUniversalCompose {m n : ℕ} :
         (Finset.univ.filter fun W : Fin m → BitString n =>
           (u, W) ∈ P.alice r ∧ (Function.update u i (!u i), W) ∈ P.bob r ∧
             W (P.output r).1 (P.output r).2 = true).card := by
-      simpa only [Finset.filter_filter, and_assoc] using
-        card_eq_filter_false_add_true
-          (Finset.univ.filter fun W : Fin m → BitString n =>
+      simpa only [Finset.filter_filter, and_assoc, Bool.not_eq_false] using
+        (Finset.card_filter_add_card_filter_not
+          (s := Finset.univ.filter fun W : Fin m → BitString n =>
             (u, W) ∈ P.alice r ∧ (Function.update u i (!u i), W) ∈ P.bob r)
-          (fun W => W (P.output r).1 (P.output r).2)
+          (p := fun W => W (P.output r).1 (P.output r).2 = false)).symm
     simp_rw [hsplit_ui, Finset.sum_add_distrib]
     have h0 := sum_hammingOne_inter_leaf_krwUniversalCompose_le hn
       (fun a ha b hb => hP' r a (Set.mem_univ _) b (Set.mem_univ _) ha hb) false
@@ -1770,11 +1768,11 @@ private theorem one_le_of_surjective {m : ℕ} {f : BooleanFunction m}
   exact Bool.noConfusion (hx.symm.trans ((Subsingleton.elim x y) ▸ hy))
 
 /-- **Unconditional GMWW17 / Koroth–Meir Protocol Leaf-Count Composition Theorem**
-[GavinskyMeirWeinsteinWigderson2017, KorothMeir2018]: for every `m, n : ℕ` with `2 * m ≤ 2 ^ n`,
+[GavinskyMeirWeinsteinWigderson2017, KorothMeir2018]: for every `m, n : ℕ`,
 every `f : BooleanFunction m`, and every deterministic protocol `p` solving
 `KWUniversalCompose f n` (`KW_f ⋄_{KRW} U_n`), `2 ^ n * formulaSize f ≤ 4 * m * p.leafCount`. -/
 theorem two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose {m n : ℕ}
-    (h2m : 2 * m ≤ 2 ^ n) {f : BooleanFunction m}
+    {f : BooleanFunction m}
     {p : Protocol (BitString m × (Fin m → BitString n)) (BitString m × (Fin m → BitString n))
       (Fin m × Fin n)}
     (hp : p.Solves (KWUniversalCompose f n) Set.univ Set.univ) :
@@ -1783,52 +1781,59 @@ theorem two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose {m n : ℕ}
   by_cases hf : Function.Surjective f
   · have hm : 1 ≤ m := one_le_of_surjective hf
     have : NeZero m := ⟨by omega⟩
-    let A₀ : Set (BitString m) := {x | f x = true}
-    let B₀ : Set (BitString m) := {y | f y = false}
-    have hdisj : Disjoint A₀ B₀ := Set.disjoint_left.mpr fun x hx hy =>
-      Bool.noConfusion (hx.symm.trans hy)
-    have hfs_eq : formulaSize f = kwLeafCost A₀ B₀ := by
-      obtain ⟨x₀, hx₀⟩ := hf true
-      obtain ⟨y₀, hy₀⟩ := hf false
-      have hne : ¬ ∀ u ∈ A₀, ∀ v ∈ B₀, False := fun h => h x₀ hx₀ y₀ hy₀
-      rw [kwLeafCost, Protocol.relLeafCost, ite_eq_right hne, ← formulaSize_eq_minLeafCount hf,
-        ENat.toNat_natCast]
-    rw [hfs_eq, show 4 * m = 2 * (2 * m) by ring]
-    refine two_pow_mul_relLeafCost_le_of_leaf_bit_bound (fun _ _ _ h => False.elim h) p A₀ B₀
-      (exists_differsAt_protocol hm hdisj) (2 * m) fun r c => ?_
-    let out := p.leafOutput r
-    let Ar : Set (BitString m × (Fin m → BitString n)) :=
-      {a | a.1 ∈ A₀ ∧ a ∈ p.leafAlice r ∧ a.2 out.1 out.2 = c}
-    let Br : Set (BitString m × (Fin m → BitString n)) :=
-      {b | b.1 ∈ B₀ ∧ b ∈ p.leafBob r ∧ b.2 out.1 out.2 = c}
-    have hAB : ∀ a ∈ Ar, ∀ b ∈ Br,
-        ∃ i ∈ (Finset.univ : Finset (Fin m)), a.1 i ≠ b.1 i ∧ a.2 i = b.2 i := by
-      intro a ha b hb
-      by_contra hnone
-      push Not at hnone
-      have hres := hp.solves_leafOutput r a ⟨Set.mem_univ _, ha.2.1⟩ b ⟨Set.mem_univ _, hb.2.1⟩
-      exact (kwUniversalCompose_iff.mp hres)
-        ⟨ha.1, hb.1, fun i hi => hnone i (Finset.mem_univ i) hi⟩ (ha.2.2.trans hb.2.2.symm)
-    let eUniv : ({i : Fin m // i ∈ (Finset.univ : Finset (Fin m))} → BitString n) ≃
-        (Fin m → BitString n) :=
-      { toFun := fun W j => W ⟨j, Finset.mem_univ j⟩, invFun := fun W j => W j.val,
-        left_inv := fun _ => rfl, right_inv := fun _ => rfl }
-    have hbound := sum_kwLeafCost_le_of_forall_exists_eq_on hm h2m m Finset.univ
-      (by rw [Finset.card_univ, Fintype.card_fin]) Ar Br hAB (fun _ _ => false)
-    rw [← Equiv.sum_comp eUniv]
-    refine le_trans (Nat.mul_le_mul_left _ (Finset.sum_le_sum fun W _ => ?_)) hbound
-    have hfeq : krwSplice Finset.univ (fun _ _ => false) W = eUniv W :=
-      funext fun j => by simp only [krwSplice, Finset.mem_univ, ↓reduceDIte, eUniv, Equiv.coe_fn_mk]
-    rw [hfeq]
-    exact le_rfl
+    by_cases h2m : 2 * m ≤ 2 ^ n
+    · let A₀ : Set (BitString m) := {x | f x = true}
+      let B₀ : Set (BitString m) := {y | f y = false}
+      have hdisj : Disjoint A₀ B₀ := Set.disjoint_left.mpr fun x hx hy =>
+        Bool.noConfusion (hx.symm.trans hy)
+      have hfs_eq : formulaSize f = kwLeafCost A₀ B₀ := by
+        obtain ⟨x₀, hx₀⟩ := hf true
+        obtain ⟨y₀, hy₀⟩ := hf false
+        have hne : ¬ ∀ u ∈ A₀, ∀ v ∈ B₀, False := fun h => h x₀ hx₀ y₀ hy₀
+        rw [kwLeafCost, Protocol.relLeafCost, ite_eq_right hne, ← formulaSize_eq_minLeafCount hf,
+          ENat.toNat_natCast]
+      rw [hfs_eq, show 4 * m = 2 * (2 * m) by ring]
+      refine two_pow_mul_relLeafCost_le_of_leaf_bit_bound (fun _ _ _ h => False.elim h) p A₀ B₀
+        (exists_differsAt_protocol hm hdisj) (2 * m) fun r c => ?_
+      let out := p.leafOutput r
+      let Ar : Set (BitString m × (Fin m → BitString n)) :=
+        {a | a.1 ∈ A₀ ∧ a ∈ p.leafAlice r ∧ a.2 out.1 out.2 = c}
+      let Br : Set (BitString m × (Fin m → BitString n)) :=
+        {b | b.1 ∈ B₀ ∧ b ∈ p.leafBob r ∧ b.2 out.1 out.2 = c}
+      have hAB : ∀ a ∈ Ar, ∀ b ∈ Br,
+          ∃ i ∈ (Finset.univ : Finset (Fin m)), a.1 i ≠ b.1 i ∧ a.2 i = b.2 i := by
+        intro a ha b hb
+        by_contra hnone
+        push Not at hnone
+        have hres := hp.solves_leafOutput r a ⟨Set.mem_univ _, ha.2.1⟩ b ⟨Set.mem_univ _, hb.2.1⟩
+        exact (kwUniversalCompose_iff.mp hres)
+          ⟨ha.1, hb.1, fun i hi => hnone i (Finset.mem_univ i) hi⟩ (ha.2.2.trans hb.2.2.symm)
+      let eUniv : ({i : Fin m // i ∈ (Finset.univ : Finset (Fin m))} → BitString n) ≃
+          (Fin m → BitString n) :=
+        { toFun := fun W j => W ⟨j, Finset.mem_univ j⟩, invFun := fun W j => W j.val,
+          left_inv := fun _ => rfl, right_inv := fun _ => rfl }
+      have hbound := sum_kwLeafCost_le_of_forall_exists_eq_on hm h2m m Finset.univ
+        (by rw [Finset.card_univ, Fintype.card_fin]) Ar Br hAB (fun _ _ => false)
+      rw [← Equiv.sum_comp eUniv]
+      refine le_trans (Nat.mul_le_mul_left _ (Finset.sum_le_sum fun W _ => ?_)) hbound
+      have hfeq : krwSplice Finset.univ (fun _ _ => false) W = eUniv W :=
+        funext fun j => by
+          simp only [krwSplice, Finset.mem_univ, ↓reduceDIte, eUniv, Equiv.coe_fn_mk]
+      rw [hfeq]
+      exact le_rfl
+    · obtain ⟨q, hq, _, hcnt⟩ := exists_kwProtocol_of_kwUniversalCompose hp
+      have hfs_le : formulaSize f ≤ p.leafCount := Nat.cast_le.mp <| by
+        rw [formulaSize_eq_minLeafCount hf, ← hcnt]
+        exact Protocol.minLeafCount_le_leafCount hq
+      exact Nat.mul_le_mul (by omega : 2 ^ n ≤ 4 * m) hfs_le
   · simp only [formulaSize_eq_zero_of_not_surjective hf, Nat.mul_zero, Nat.zero_le]
 
 /-- **Unconditional GMWW17 / Koroth–Meir `minLeafCount` Lower Bound**
-[GavinskyMeirWeinsteinWigderson2017, KorothMeir2018]: for `m, n : ℕ` with `2 * m ≤ 2 ^ n`
+[GavinskyMeirWeinsteinWigderson2017, KorothMeir2018]: for every `m, n : ℕ`
 and `f : BooleanFunction m`,
 `2 ^ n * formulaSize f ≤ 4 * m * minLeafCount (KWUniversalCompose f n) Set.univ Set.univ`. -/
 theorem two_pow_mul_formulaSize_le_mul_minLeafCount_kwUniversalCompose {m n : ℕ}
-    (h2m : 2 * m ≤ 2 ^ n) (f : BooleanFunction m) :
+    (f : BooleanFunction m) :
     ((2 ^ n * formulaSize f : ℕ) : ℕ∞) ≤
       (4 * m : ℕ) * Protocol.minLeafCount (KWUniversalCompose f n) Set.univ Set.univ := by
   by_cases hf : Function.Surjective f
@@ -1839,7 +1844,7 @@ theorem two_pow_mul_formulaSize_le_mul_minLeafCount_kwUniversalCompose {m n : �
       exact le_top
     · obtain ⟨p, hp, hcnt⟩ := Protocol.exists_solves_leafCount_eq_minLeafCount htop
       rw [← hcnt]
-      exact_mod_cast two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose h2m hp
+      exact_mod_cast two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose hp
   · simp only [formulaSize_eq_zero_of_not_surjective hf, Nat.mul_zero, Nat.cast_zero, zero_le]
 
 /-- **Unconditional GMWW17 / Koroth–Meir Communication Depth Composition Theorem (all `m, n`)**
@@ -1852,59 +1857,36 @@ theorem clog_formulaSize_add_le_ecomplexity_kwUniversalCompose {m n : ℕ}
       Protocol.ecomplexity (KWUniversalCompose f n) Set.univ Set.univ +
         ((Nat.clog 2 (4 * m) + 1 : ℕ) : ℕ∞) := by
   have hm : 1 ≤ m := one_le_of_surjective hf
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · have htop : Protocol.ecomplexity (KWUniversalCompose f 0) Set.univ Set.univ = ⊤ :=
-      top_unique <| Protocol.le_ecomplexity_iff.mpr fun p _ =>
-        Fin.elim0 (p.run (fun _ => false, fun _ _ => false) (fun _ => false, fun _ _ => false)).2
-    rw [htop, top_add]
-    exact le_top
-  by_cases h2m : 2 * m ≤ 2 ^ n
-  · have hne : Protocol.ecomplexity (KWUniversalCompose f n) Set.univ Set.univ ≠ ⊤ :=
-      ne_top_of_le_ne_top (ENat.natCast_ne_top _) (ecomplexity_kwUniversalCompose_le hm hn f)
-    obtain ⟨p, hp, hdp⟩ := Protocol.exists_solves_depth_eq_ecomplexity
-      (Protocol.ecomplexity_ne_top_iff.mp hne)
-    rw [← hdp]
-    norm_cast
-    have hleaf := two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose h2m hp
-    have hpow_le : 2 ^ n * formulaSize f ≤ 2 ^ (Nat.clog 2 (4 * m) + p.depth) := by
+  rw [Protocol.ecomplexity, ENat.iInf_add]
+  refine le_iInf fun ⟨p, hp⟩ => ?_
+  dsimp only
+  norm_cast
+  have hleaf := two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose hp
+  have hpow_le : 2 ^ n * formulaSize f ≤ 2 ^ (Nat.clog 2 (4 * m) + p.depth) := by
+    rw [pow_add]
+    calc 2 ^ n * formulaSize f ≤ 4 * m * p.leafCount := hleaf
+      _ ≤ 2 ^ Nat.clog 2 (4 * m) * 2 ^ p.depth :=
+          Nat.mul_le_mul (Nat.le_pow_clog one_lt_two (4 * m)) p.leafCount_le_two_pow_depth
+  rcases Nat.eq_zero_or_pos (Nat.clog 2 (formulaSize f)) with hcf0 | hcf_pos
+  · have hfs_pos : 1 ≤ formulaSize f := by
+      have : NeZero m := ⟨by omega⟩
+      have h1 : ((1 : ℕ) : ℕ∞) ≤ (formulaSize f : ℕ∞) := by
+        rw [formulaSize_eq_minLeafCount hf, Protocol.le_minLeafCount_iff]
+        intro q _
+        exact Nat.cast_le.mpr q.leafCount_pos
+      exact Nat.cast_le.mp h1
+    have hpow_n : 2 ^ n ≤ 2 ^ (Nat.clog 2 (4 * m) + p.depth) :=
+      (Nat.le_mul_of_pos_right _ hfs_pos).trans hpow_le
+    have hn_le := (Nat.pow_le_pow_iff_right one_lt_two).mp hpow_n
+    omega
+  · have hlt : 2 ^ (Nat.clog 2 (formulaSize f) - 1) < formulaSize f :=
+      (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega)
+    have hstrict : 2 ^ (n + (Nat.clog 2 (formulaSize f) - 1)) <
+        2 ^ (Nat.clog 2 (4 * m) + p.depth) := by
       rw [pow_add]
-      calc 2 ^ n * formulaSize f ≤ 4 * m * p.leafCount := hleaf
-        _ ≤ 2 ^ Nat.clog 2 (4 * m) * 2 ^ p.depth :=
-            Nat.mul_le_mul (Nat.le_pow_clog one_lt_two (4 * m)) p.leafCount_le_two_pow_depth
-    rcases Nat.eq_zero_or_pos (Nat.clog 2 (formulaSize f)) with hcf0 | hcf_pos
-    · have hfs_pos : 1 ≤ formulaSize f := by
-        have : NeZero m := ⟨by omega⟩
-        have h1 : ((1 : ℕ) : ℕ∞) ≤ (formulaSize f : ℕ∞) := by
-          rw [formulaSize_eq_minLeafCount hf, Protocol.le_minLeafCount_iff]
-          intro q _
-          exact Nat.cast_le.mpr q.leafCount_pos
-        exact Nat.cast_le.mp h1
-      have hpow_n : 2 ^ n ≤ 2 ^ (Nat.clog 2 (4 * m) + p.depth) :=
-        (Nat.le_mul_of_pos_right _ hfs_pos).trans hpow_le
-      have hn_le := (Nat.pow_le_pow_iff_right one_lt_two).mp hpow_n
-      omega
-    · have hlt : 2 ^ (Nat.clog 2 (formulaSize f) - 1) < formulaSize f :=
-        (Nat.lt_clog_iff_pow_lt one_lt_two).mp (by omega)
-      have hstrict : 2 ^ (n + (Nat.clog 2 (formulaSize f) - 1)) <
-          2 ^ (Nat.clog 2 (4 * m) + p.depth) := by
-        rw [pow_add]
-        exact (Nat.mul_lt_mul_of_pos_left hlt Nat.one_le_two_pow).trans_le hpow_le
-      have hexp := (Nat.pow_lt_pow_iff_right one_lt_two).mp hstrict
-      omega
-  · have hn_le : n ≤ Nat.clog 2 (4 * m) := by
-      have hlt : 2 ^ n < 4 * m := by omega
-      have hle : n < Nat.clog 2 (4 * m) := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr hlt
-      omega
-    have hclog_le : Nat.clog 2 (formulaSize f) ≤ formulaDepth f := by
-      obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_le_two_pow_formulaDepth f
-      exact Nat.clog_le_of_le_pow ((formulaSize_le hF).trans hL)
-    have hfd := formulaDepth_le_ecomplexity_kwUniversalCompose hn f
-    calc ((Nat.clog 2 (formulaSize f) + n : ℕ) : ℕ∞)
-        = (Nat.clog 2 (formulaSize f) : ℕ∞) + (n : ℕ∞) := Nat.cast_add _ _
-      _ ≤ (formulaDepth f : ℕ∞) + ((Nat.clog 2 (4 * m) + 1 : ℕ) : ℕ∞) :=
-          add_le_add (Nat.cast_le.mpr hclog_le) (Nat.cast_le.mpr (by omega))
-      _ ≤ Protocol.ecomplexity (KWUniversalCompose f n) Set.univ Set.univ +
-            ((Nat.clog 2 (4 * m) + 1 : ℕ) : ℕ∞) := add_le_add hfd le_rfl
+      exact (Nat.mul_lt_mul_of_pos_left hlt Nat.one_le_two_pow).trans_le hpow_le
+    have hexp := (Nat.pow_lt_pow_iff_right one_lt_two).mp hstrict
+    omega
 
 /-- **Unconditional general-`f` formula-depth composition (`D(f)/4 + n - O(log m)`):** combining
 `clog_formulaSize_add_le_ecomplexity_kwUniversalCompose` with Spira's balancing theorem
@@ -2018,50 +2000,28 @@ theorem exists_add_le_ecomplexity_krwUniversalCompose :
         Protocol.ecomplexity (KRWUniversalCompose m n) Set.univ Set.univ +
           ((Nat.clog 2 (12 * m ^ 2) + 1 : ℕ) : ℕ∞) := by
   obtain ⟨B, hB⟩ := exists_hard_function_formulaSize
-  refine ⟨max B 6, fun m hm n => ?_⟩
-  have hmB : B ≤ m := (le_max_left B 6).trans hm
-  have hm6 : 6 ≤ m := (le_max_right B 6).trans hm
-  obtain ⟨f, hf⟩ := hB m hmB
-  by_cases h2m : 2 * m ≤ 2 ^ n
-  · have hn : 1 ≤ n := by
-      rcases Nat.eq_zero_or_pos n with rfl | hn
-      · omega
-      · exact hn
-    have hne : Protocol.ecomplexity (KRWUniversalCompose m n) Set.univ Set.univ ≠ ⊤ :=
-      ne_top_of_le_ne_top (ENat.natCast_ne_top _) (ecomplexity_krwUniversalCompose_le (by omega) hn)
-    obtain ⟨p, hp, hdp⟩ := Protocol.exists_solves_depth_eq_ecomplexity
-      (Protocol.ecomplexity_ne_top_iff.mp hne)
-    rw [← hdp]
-    norm_cast
-    have hpkw : p.Solves (KWUniversalCompose f n) Set.univ Set.univ := by
-      intro a _ b _
-      rw [kwUniversalCompose_iff]
-      rintro ⟨ha, hb, hcons⟩
-      have hne' : a.1 ≠ b.1 := fun heq => Bool.noConfusion (ha.symm.trans (heq ▸ hb))
-      exact (krwUniversalCompose_iff.mp (hp a (Set.mem_univ _) b (Set.mem_univ _))) ⟨hne', hcons⟩
-    have hleaf := two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose h2m hpkw
-    have hlt : 2 ^ (m + n) < 2 ^ (Nat.clog 2 (12 * m ^ 2) + p.depth) := by
-      rw [pow_add, pow_add]
-      calc 2 ^ m * 2 ^ n
-          < (3 * m * formulaSize f) * 2 ^ n := Nat.mul_lt_mul_of_pos_right hf Nat.one_le_two_pow
-        _ = 3 * m * (2 ^ n * formulaSize f) := by ring
-        _ ≤ 3 * m * (4 * m * p.leafCount) := Nat.mul_le_mul_left _ hleaf
-        _ = 12 * m ^ 2 * p.leafCount := by ring
-        _ ≤ 2 ^ Nat.clog 2 (12 * m ^ 2) * 2 ^ p.depth :=
-            Nat.mul_le_mul (Nat.le_pow_clog one_lt_two _) p.leafCount_le_two_pow_depth
-    have hexp := (Nat.pow_lt_pow_iff_right one_lt_two).mp hlt
-    omega
-  · have hn_le : n ≤ Nat.clog 2 (12 * m ^ 2) := by
-      have hlt : 2 ^ n < 12 * m ^ 2 := by nlinarith
-      exact Nat.le_of_lt ((Nat.lt_clog_iff_pow_lt one_lt_two).mpr hlt)
-    have hm_le := pred_le_ecomplexity_krwUniversalCompose_left (m := m) (n := n)
-    calc ((m + n : ℕ) : ℕ∞)
-        = ((m - 1 : ℕ) : ℕ∞) + ((n + 1 : ℕ) : ℕ∞) := by
-            norm_cast
-            omega
-      _ ≤ Protocol.ecomplexity (KRWUniversalCompose m n) Set.univ Set.univ +
-            ((Nat.clog 2 (12 * m ^ 2) + 1 : ℕ) : ℕ∞) :=
-          add_le_add hm_le (Nat.cast_le.mpr (by omega))
+  refine ⟨B, fun m hm n => ?_⟩
+  obtain ⟨f, hf⟩ := hB m hm
+  rw [Protocol.ecomplexity, ENat.iInf_add]
+  refine le_iInf fun ⟨p, hp⟩ => ?_
+  dsimp only
+  norm_cast
+  have hpkw : p.Solves (KWUniversalCompose f n) Set.univ Set.univ := fun a _ b _ =>
+    kwUniversalCompose_iff.mpr fun ⟨ha, hb, hcons⟩ =>
+      krwUniversalCompose_iff.mp (hp a (Set.mem_univ _) b (Set.mem_univ _))
+        ⟨fun heq => Bool.noConfusion (ha.symm.trans (heq ▸ hb)), hcons⟩
+  have hleaf := two_pow_mul_formulaSize_le_mul_leafCount_kwUniversalCompose hpkw
+  have hlt : 2 ^ (m + n) < 2 ^ (Nat.clog 2 (12 * m ^ 2) + p.depth) := by
+    rw [pow_add, pow_add]
+    calc 2 ^ m * 2 ^ n
+        < (3 * m * formulaSize f) * 2 ^ n := Nat.mul_lt_mul_of_pos_right hf Nat.one_le_two_pow
+      _ = 3 * m * (2 ^ n * formulaSize f) := by ring
+      _ ≤ 3 * m * (4 * m * p.leafCount) := Nat.mul_le_mul_left _ hleaf
+      _ = 12 * m ^ 2 * p.leafCount := by ring
+      _ ≤ 2 ^ Nat.clog 2 (12 * m ^ 2) * 2 ^ p.depth :=
+          Nat.mul_le_mul (Nat.le_pow_clog one_lt_two _) p.leafCount_le_two_pow_depth
+  have hexp := (Nat.pow_lt_pow_iff_right one_lt_two).mp hlt
+  omega
 
 /-- **Unconditional two-level `KRWIterUniversalRel [m, n]` lower bound:** transfers
 `exists_add_le_ecomplexity_krwUniversalCompose` verbatim through
