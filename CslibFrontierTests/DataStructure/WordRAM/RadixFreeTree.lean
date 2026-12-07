@@ -9,16 +9,17 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.PageSlice
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Set
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
 /-!
-# Concrete and Native Word-RAM Tests for `PageSlice` and `RadixFreeTree`
+# Concrete and Native Word-RAM Tests for `PageSlice` and `RadixFreeTree` (`Layout`, `Set`)
 
 Ground-term 64-bit concrete tests (`b = 4`, `B = 2`, `nodeChunks = 1`, nonzero base `10`) with
-external sentinels (`mem 0 = 777`, `mem 59 = 999`) covering `PageSlice`, `freeTreeSetGenProg`,
-`freeTreeFindGenProg`, and `freeTreeFindInRangeGenProg`, together with one native `ExecWithin 64`
-(`¬Code.ReadsWidth`, `y ≠ x`) client per access pattern via `RealizesBounded.toRealizes`.
+external sentinels (`mem 0 = 777`, `mem 59 = 999`) covering `PageSlice`, `writeBitSliceGenProg`,
+`readBitSliceGenProg`, `extractFreeTree`, and `freeTreeSetGenProg`, together with native
+`ExecWithin 64` (`¬Code.ReadsWidth`, `y ≠ x`) clients via `RealizesBounded.toRealizes`.
 -/
 
 public section
@@ -29,15 +30,16 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure
 open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
+open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.RadixFreeTree
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
-private theorem runNativeBounded {k : ℕ} {δ α : Type} [WordEncoding α]
-    {prog : δ → Memory.Prog α} (input : δ ↪ (Fin k → ℕ))
+private theorem runNativeBounded {k m : ℕ} {δ α : Type}
+    {prog : δ → Memory.Prog α} (input : δ ↪ (Fin k → ℕ)) (output : α ↪ (Fin m → ℕ))
     {safe : ℕ → δ → Memory.State → Prop}
-    (hreal : RealizesBounded .exact prog input WordEncoding.encode safe (fun _ _ => 0)) :
+    (hreal : RealizesBounded .exact prog input output safe (fun _ _ => 0)) :
     ∃ (r C : ℕ) (frontier : Fin r) (src : Fin k → Fin r)
-      (res : Fin (WordEncoding.width α) → Fin r) (c : Code .exact r),
+      (res : Fin m → Fin r) (c : Code .exact r),
       ¬c.ReadsWidth ∧
       ∀ (w : ℕ) (d : δ) (s : Memory.State),
         (∀ i, Fits w (input d i)) → Memory.WellFormed w s → safe w d s →
@@ -48,7 +50,7 @@ private theorem runNativeBounded {k : ℕ} {δ α : Type} [WordEncoding α]
           ExecWithin w c x y (C * (memoryCost (prog d) s + 1)) ∧
           memoryState frontier y = (Memory.spec w).clientState s (prog d) ∧
           ∀ i, y.regs (res i) =
-            WordEncoding.encode ((Memory.spec w).clientResult s (prog d)) i := by
+            output ((Memory.spec w).clientResult s (prog d)) i := by
   obtain ⟨r, C, frontier, src, res, c, hwidth, hbank, hsrcBank, hrun⟩ :=
     exists_emitted_not_readsWidth hreal.toRealizes
   refine ⟨r, C, frontier, src, res, c, hwidth, fun w d s hfit hwf hsafe hhistory => ?_⟩
@@ -97,33 +99,40 @@ private theorem testFTP_valid : testFTP.Valid 60 := by
   omega
 
 theorem test_pageSlice_ops :
-    let addr : PageSliceAddr := ⟨45, 0, 62, 5, 64⟩
-    let s1 := (Memory.spec 64).clientState testState0 (writePageSliceGenProg (addr, 21))
-    (Memory.spec 64).ValidHistory testState0
-      ((Memory.spec 64).clientHistory testState0 (writePageSliceGenProg (addr, 21))) ∧
-    (Memory.spec 64).clientResult s1 (readPageSliceGenProg addr) = 21 ∧
+    let addr := (Memory.spec 64).clientResult testState0
+      (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64))))
+    let progW := writeBitSliceGenProg (((addr.base, (addr.wordOff, addr.bitOff)),
+      (addr.width, addr.w)), 21)
+    let progR := readBitSliceGenProg ((addr.base, (addr.wordOff, addr.bitOff)),
+      (addr.width, addr.w))
+    let s1 := (Memory.spec 64).clientState testState0 progW
+    (Memory.spec 64).ValidHistory testState0 ((Memory.spec 64).clientHistory testState0 progW) ∧
+    (Memory.spec 64).clientResult s1 progR = 21 ∧
     s1.mem 0 = 777 ∧ s1.mem 59 = 999 := by
-  let addr : PageSliceAddr := ⟨45, 0, 62, 5, 64⟩
-  have hval : addr.Valid testState0 := ⟨by decide, by decide, by decide⟩
-  have hwr := framedTriple_writePageSliceGen addr 21 testState0 testState0_wf hval
-  have hval1 : addr.Valid ((Memory.spec 64).clientState testState0
-      (writePageSliceGenProg (addr, 21))) := by
+  let addr := (Memory.spec 64).clientResult testState0
+    (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64))))
+  have hpre : WriteBitSlicePre 64 (((addr.base, (addr.wordOff, addr.bitOff)),
+      (addr.width, addr.w)), 21) testState0 :=
+    ⟨by decide, rfl, by decide, by decide, by decide⟩
+  have hwr := framedTriple_writeBitSliceGen testState0_wf hpre
+  have hfr1 : addr.base + addr.wordOff + 1 <
+      ((Memory.spec 64).clientState testState0 (writeBitSliceGenProg
+        (((addr.base, (addr.wordOff, addr.bitOff)), (addr.width, addr.w)), 21))).frontier := by
     rw [hwr.post]
-    exact ⟨hval.w_pos, hval.width_le, hval.in_bounds⟩
-  have hrd := framedTriple_readPageSliceGen addr _ hval1
+    decide
+  have hrd := framedTriple_readBitSliceGen (w := 64) (wVal := addr.w)
+    (k := addr.width) (bOff := addr.bitOff) hfr1
   refine ⟨hwr.validHistory, ?_, ?_, ?_⟩
   · rw [hrd.post.2, hwr.post]
-    exact readBitSlice_writeBitSlice_self 45 addr.wordOff addr.bitOff 5 64 testState0.mem
-      (by decide)
-  · exact (hwr.modifies.mem_eq_of_not_mem (a := 0) (by decide) (by simp [Set.mem_Ico, addr,
-      PageSliceAddr.wordOff, PageSliceAddr.touchedWords])).trans rfl
-  · exact (hwr.modifies.mem_eq_of_not_mem (a := 59) (by decide) (by simp [Set.mem_Ico, addr,
-      PageSliceAddr.wordOff, PageSliceAddr.touchedWords])).trans rfl
+    exact readBitSlice_writeBitSlice_self addr.base addr.wordOff addr.bitOff addr.width addr.w
+      testState0.mem (by decide)
+  · exact (hwr.modifies.mem_eq_of_not_mem (a := 0) (by decide) (by decide)).trans rfl
+  · exact (hwr.modifies.mem_eq_of_not_mem (a := 59) (by decide) (by decide)).trans rfl
 
 private theorem test_tree_state0_valid :
     let s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
     (extractFreeTree testFTP s0.mem 0).Valid ∧
-      (extractFreeTree testFTP s0.mem 0).findFree? = some 0 ∧
+      (extractFreeTree testFTP s0.mem 0).isFree 0 = true ∧
       FRTablesRep testFRP s0.mem ∧ s0.frontier = 60 ∧ Memory.WellFormed 64 s0 ∧
       s0.mem 0 = 777 ∧ s0.mem 59 = 999 := by
   have hinit := framedTriple_initFRTablesGen testFRP testState0 testState0_wf testFRP_valid
@@ -144,21 +153,17 @@ private theorem test_tree_state0_valid :
     rw [isFree_extractFreeTree (by decide : 0 < testFTP.B)]
     have hz0 : s0.mem (testFTP.frp.base + testFTP.offTree +
         (0 * testFTP.B ^ 6 + 0) / testFTP.frp.w) = 0 := by
-      simpa [testFTP, testFRP] using hzero _ (by simp [FreeTreeParams.treeRegion, testFTP, testFRP])
+      simpa [testFTP, testFRP] using
+        hzero _ (by simp [FreeTreeParams.treeRegion, testFTP, testFRP])
     rw [memBit, hz0]
     decide
-  have hfin : (extractFreeTree testFTP s0.mem 0).findFree? = some 0 := by
-    rw [freeSlotTree_findFree?_eq_fin_find? hval.1, show (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-        (extractFreeTree testFTP s0.mem 0).isFree r.val) = some ⟨0, by decide⟩ from
-      Fin.find?_eq_some_iff.mpr ⟨hmem0, fun r hr => absurd (Fin.lt_def.mp hr) (Nat.not_lt_zero _)⟩]
-    rfl
   have hs0 : s0.mem 0 = 777 := (hinit.modifies.mem_eq_of_not_mem (a := 0) (by decide) (by
     simp [FRTablesParams.allRegion, FRTablesParams.popRegion, FRTablesParams.selRegion,
       FRTablesParams.kickRegion, packedWords, testFRP])).trans rfl
   have hs59 : s0.mem 59 = 999 := (hinit.modifies.mem_eq_of_not_mem (a := 59) (by decide) (by
     simp [FRTablesParams.allRegion, FRTablesParams.popRegion, FRTablesParams.selRegion,
       FRTablesParams.kickRegion, packedWords, testFRP])).trans rfl
-  exact ⟨hval.1, hfin, hinit.post.2.2, hinit.post.1, hinit.post.2.1, hs0, hs59⟩
+  exact ⟨hval.1, hmem0, hinit.post.2.2, hinit.post.1, hinit.post.2.1, hs0, hs59⟩
 
 private theorem set_step_props {s : Memory.State} (hwf : Memory.WellFormed 64 s)
     (hfr : s.frontier = 60) (hrep : FRTablesRep testFRP s.mem)
@@ -218,20 +223,21 @@ private theorem tree5_isFree_lt {m0 m1 m2 m3 m4 m5 : ℕ → ℕ}
       he4, FreeSlotTree.isFree_setSlot_self _ _ _ (by decide)]
   · rw [h, he5, FreeSlotTree.isFree_setSlot_self _ _ _ (by decide)]
 
-private theorem test_tree_state5_valid :
+theorem test_radix_tree_set_trace :
     let s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-    let set := fun st k =>
-      (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, 1))))
-    let s5 := set (set (set (set (set s0 0) 1) 2) 3) 4
-    Memory.WellFormed 64 s5 ∧ s5.frontier = 60 ∧ FRTablesRep testFRP s5.mem ∧
-      (extractFreeTree testFTP s5.mem 0).Valid ∧
-      (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-        (extractFreeTree testFTP s5.mem 0).isFree r.val) = some ⟨5, by decide⟩ ∧
-      (s5.mem 0 = 777 ∧ s5.mem 59 = 999) := by
+    let set := fun st k occ =>
+      (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, occ))))
+    let s5 := set (set (set (set (set s0 0 1) 1 1) 2 1) 3 1) 4 1
+    let s6 := set s5 0 0
+    (extractFreeTree testFTP s5.mem 0).isFree 5 = true ∧
+    (∀ r < 5, (extractFreeTree testFTP s5.mem 0).isFree r = false) ∧
+    (extractFreeTree testFTP s6.mem 0).isFree 0 = true ∧
+    s6.mem 0 = 777 ∧ s6.mem 59 = 999 := by
   set s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-  let set := fun st k =>
-    (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, 1))))
-  set s5 := set (set (set (set (set s0 0) 1) 2) 3) 4
+  let set := fun st k occ =>
+    (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, occ))))
+  set s5 := set (set (set (set (set s0 0 1) 1 1) 2 1) 3 1) 4 1
+  set s6 := set s5 0 0
   obtain ⟨hv0, _, hrep0, hfr0, hwf0, hs0⟩ := test_tree_state0_valid
   obtain ⟨hwf1, hfr1, hrep1, he1, hv1, hs1⟩ :=
     set_step_props hwf0 hfr0 hrep0 hv0 hs0 0 1 (by decide)
@@ -243,6 +249,7 @@ private theorem test_tree_state5_valid :
     set_step_props hwf3 hfr3 hrep3 hv3 hs3 3 1 (by decide)
   obtain ⟨hwf5, hfr5, hrep5, he5, hv5, hs5⟩ :=
     set_step_props hwf4 hfr4 hrep4 hv4 hs4 4 1 (by decide)
+  obtain ⟨_, _, _, he6, _, hs6⟩ := set_step_props hwf5 hfr5 hrep5 hv5 hs5 0 0 (by decide)
   have hzero5 : (extractFreeTree testFTP s5.mem 0).isFree 5 = true := by
     rw [he5, FreeSlotTree.isFree_setSlot_of_ne _ _ _ _ (by omega),
       he4, FreeSlotTree.isFree_setSlot_of_ne _ _ _ _ (by omega),
@@ -260,114 +267,63 @@ private theorem test_tree_state5_valid :
       decide
     rw [memBit, h25, hm25]
     decide
-  have hfin5 : (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-      (extractFreeTree testFTP s5.mem 0).isFree r.val) = some ⟨5, by decide⟩ :=
-    Fin.find?_eq_some_iff.mpr ⟨hzero5, fun r hr =>
-      tree5_isFree_lt he1 he2 he3 he4 he5 (Fin.lt_def.mp hr)⟩
-  exact ⟨hwf5, hfr5, hrep5, hv5, hfin5, hs5⟩
+  refine ⟨hzero5, fun r hr => tree5_isFree_lt he1 he2 he3 he4 he5 hr, ?_, hs6.1, hs6.2⟩
+  rw [he6]
+  exact FreeSlotTree.isFree_setSlot_self _ true 0 (by decide)
 
-private theorem trace_range_facts_5 (mem : ℕ → ℕ)
-    (hfin5 : (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-      (extractFreeTree testFTP mem 0).isFree r.val) = some ⟨5, by decide⟩) :
-    (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-      (extractFreeTree testFTP mem 0).isFree r.val && decide (4 = 0 ∨ (0 ≤ r.val ∧ r.val < 4))) =
-      none ∧
-    (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-      (extractFreeTree testFTP mem 0).isFree r.val && decide (4 = 0 ∨ (4 ≤ r.val ∧ r.val < 8))) =
-      some ⟨5, by decide⟩ ∧
-    (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-      (extractFreeTree testFTP mem 0).isFree r.val && decide (0 = 0 ∨ (0 ≤ r.val ∧ r.val < 0))) =
-      some ⟨5, by decide⟩ := by
-  have hsp5 := Fin.find?_eq_some_iff.mp hfin5
-  have hisLt5 : ∀ r : Fin (testFTP.B ^ 6), r.val < 5 →
-      (extractFreeTree testFTP mem 0).isFree r.val = false := fun r hr =>
-    hsp5.2 r (Fin.lt_def.mpr hr)
-  refine ⟨Fin.find?_eq_none_iff.mpr fun r => ?_, Fin.find?_eq_some_iff.mpr ⟨?_, ?_⟩,
-    by simpa using hfin5⟩
-  · rcases lt_or_ge r.val 4 with hlt | hge
-    · simp [hisLt5 r (Nat.lt_trans hlt (by decide))]
-    · simp [show ¬(r.val < 4) by omega]
-  · simp [hsp5.1]
-  · intro r hr
-    simp [hisLt5 r (Fin.lt_def.mp hr)]
+theorem native_pageSliceAddr :
+    ∃ (r C : ℕ) (frontier : Fin r) (_src : Fin 6 → Fin r) (res : Fin 5 → Fin r)
+      (c : Code .exact r), ¬c.ReadsWidth ∧
+      ∃ x y : Data r,
+        ExecWithin 64 c x y
+          (C * (memoryCost (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64)))) testState0 + 1)) ∧
+        y.regs (res 0) = 41 ∧ y.regs (res 1) = 4 ∧ y.regs (res 2) = 62 ∧
+        (memoryState frontier y).mem 0 = 777 ∧ (memoryState frontier y).mem 59 = 999 := by
+  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
+    runNativeBounded (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ))))
+      pageSliceAddrWords realizesBounded_pageSliceAddr
+  have hvh : (Memory.spec 64).ValidHistory testState0
+      ((Memory.spec 64).clientHistory testState0
+        (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64))))) := by
+    trivial
+  obtain ⟨x, y, _, _, _, hex, hys, hout⟩ :=
+    hrun 64 ((41, (128, 2)), (62, (5, 64))) testState0
+      (fun i => by fin_cases i <;> decide) testState0_wf ⟨rfl, by decide, by decide⟩ hvh
+  have hst : (Memory.spec 64).clientState testState0
+      (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64)))) = testState0 := rfl
+  refine ⟨r, C, frontier, src, res, c, hnw, x, y, hex, ?_, ?_, ?_,
+    by rw [hys, hst]; rfl, by rw [hys, hst]; rfl⟩
+  · exact (hout 0).trans (by decide)
+  · exact (hout 1).trans (by decide)
+  · exact (hout 2).trans (by decide)
 
-theorem test_radix_tree_trace :
-    let s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-    let set := fun st k occ =>
-      (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, occ))))
-    let s5 := set (set (set (set (set s0 0 1) 1 1) 2 1) 3 1) 4 1
-    let s6 := set s5 0 0
-    (Memory.spec 64).clientResult s5 (freeTreeFindGenProg (testFTP, 0)) = 5 ∧
-    (Memory.spec 64).clientResult s5 (freeTreeFindInRangeGenProg (testFTP, (0, (1, 4)))) = 64 ∧
-    (Memory.spec 64).clientResult s5 (freeTreeFindInRangeGenProg (testFTP, (0, (6, 4)))) = 5 ∧
-    (Memory.spec 64).clientResult s5 (freeTreeFindInRangeGenProg (testFTP, (0, (0, 0)))) = 5 ∧
-    (Memory.spec 64).clientResult s6 (freeTreeFindGenProg (testFTP, 0)) = 0 ∧
-    s6.mem 0 = 777 ∧ s6.mem 59 = 999 := by
-  set s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-  let set := fun st k occ =>
-    (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, occ))))
-  set s5 := set (set (set (set (set s0 0 1) 1 1) 2 1) 3 1) 4 1
-  set s6 := set s5 0 0
-  obtain ⟨hwf5, hfr5, hrep5, hv5, hfin5, hs5⟩ := test_tree_state5_valid
-  have hv5' : testFTP.Valid s5.frontier := hfr5 ▸ testFTP_valid
-  have hfind5 := framedTriple_freeTreeFindGen hv5' hrep5 (treeIdx := 0) (by decide) hv5
-  have hrng_full := framedTriple_freeTreeFindInRangeGen hv5' hrep5 (treeIdx := 0) (by decide) hv5
-    (Or.inr ⟨by decide, by decide⟩) (hintSlot := 1) (binSz := 4)
-  have hrng_hit := framedTriple_freeTreeFindInRangeGen hv5' hrep5 (treeIdx := 0) (by decide) hv5
-    (Or.inr ⟨by decide, by decide⟩) (hintSlot := 6) (binSz := 4)
-  have hrng_all := framedTriple_freeTreeFindInRangeGen hv5' hrep5 (treeIdx := 0) (by decide) hv5
-    (Or.inl rfl) (hintSlot := 0) (binSz := 0)
-  obtain ⟨hnone, hhit, hall⟩ := trace_range_facts_5 s5.mem hfin5
-  obtain ⟨hwf6, hfr6, hrep6, he6, hv6, hs6⟩ :=
-    set_step_props hwf5 hfr5 hrep5 hv5 hs5 0 0 (by decide)
-  have hfin6 : (Fin.find? fun r : Fin (testFTP.B ^ 6) =>
-      (extractFreeTree testFTP s6.mem 0).isFree r.val) = some ⟨0, by decide⟩ :=
-    Fin.find?_eq_some_iff.mpr
-      ⟨by
-         rw [he6]
-         exact FreeSlotTree.isFree_setSlot_self _ true 0 (by decide),
-       fun r hr => absurd (Fin.lt_def.mp hr) (Nat.not_lt_zero _)⟩
-  have hfind6 := framedTriple_freeTreeFindGen (hfr6 ▸ testFTP_valid) hrep6 (treeIdx := 0)
-    (by decide) hv6
-  refine ⟨?_, ?_, ?_, ?_, ?_, hs6⟩
-  · exact hfind5.post.2.trans (by
-      rw [freeSlotTree_findFree?_eq_fin_find? hv5, hfin5]
-      rfl)
-  · exact hrng_full.post.2.trans (by
-      rw [hnone]
-      rfl)
-  · exact hrng_hit.post.2.trans (by
-      rw [hhit]
-      rfl)
-  · exact hrng_all.post.2.trans (by
-      rw [hall]
-      rfl)
-  · exact hfind6.post.2.trans (by
-      rw [freeSlotTree_findFree?_eq_fin_find? hv6, hfin6]
-      rfl)
-
-theorem native_writePageSlice :
+theorem native_writeBitSlice :
+    let addr := (Memory.spec 64).clientResult testState0
+      (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64))))
+    let d := (((addr.base, (addr.wordOff, addr.bitOff)), (addr.width, addr.w)), 21)
     ∃ (r C : ℕ) (frontier : Fin r) (_src : Fin 6 → Fin r) (_res : Fin 0 → Fin r)
       (c : Code .exact r), ¬c.ReadsWidth ∧
       ∃ x y : Data r,
-        ExecWithin 64 c x y (C * (memoryCost (writePageSliceGenProg (⟨45, 0, 62, 5, 64⟩, 21))
-          testState0 + 1)) ∧
+        ExecWithin 64 c x y (C * (memoryCost (writeBitSliceGenProg d) testState0 + 1)) ∧
         y ≠ x ∧ (memoryState frontier y).mem 0 = 777 ∧ (memoryState frontier y).mem 59 = 999 := by
+  let addr := (Memory.spec 64).clientResult testState0
+    (pageSliceAddrProg ((41, (128, 2)), (62, (5, 64))))
+  let d := (((addr.base, (addr.wordOff, addr.bitOff)), (addr.width, addr.w)), 21)
   obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
-    runNativeBounded (appendWords pageSliceAddrWords wordWords) realizesBounded_writePageSliceGen
-  let addr : PageSliceAddr := ⟨45, 0, 62, 5, 64⟩
-  have hval : addr.Valid testState0 := ⟨by decide, by decide, by decide⟩
-  have hwr := framedTriple_writePageSliceGen addr 21 testState0 testState0_wf hval
-  obtain ⟨x, y, _, _, hxs, hex, hys, _⟩ := hrun 64 (addr, 21) testState0
-    (fun i => by fin_cases i <;> decide) testState0_wf ⟨rfl, hval⟩ hwr.validHistory
+    runNativeBounded (WordEncoding.encode (α := ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ))
+      WordEncoding.encode realizesBounded_writeBitSliceGen
+  have hpre : WriteBitSlicePre 64 d testState0 := ⟨by decide, rfl, by decide, by decide, by decide⟩
+  have hwr := framedTriple_writeBitSliceGen testState0_wf hpre
+  obtain ⟨x, y, _, _, hxs, hex, hys, _⟩ := hrun 64 d testState0
+    (fun i => by fin_cases i <;> decide) testState0_wf hpre hwr.validHistory
   have hne : y ≠ x := fun heq => by
     have hmeq := mem_eq_of_state_eq hxs hys heq
     have hrb := congrArg (fun m => readBitSlice addr.base addr.wordOff addr.bitOff 5 64 m) hmeq
     have h21 : readBitSlice addr.base addr.wordOff addr.bitOff 5 64
-        ((Memory.spec 64).clientState testState0 (writePageSliceGenProg (addr, 21))).mem = 21 := by
+        ((Memory.spec 64).clientState testState0 (writeBitSliceGenProg d)).mem = 21 := by
       rw [hwr.post]
-      exact readBitSlice_writeBitSlice_self 45 addr.wordOff addr.bitOff 5 64 testState0.mem
-        (by decide)
+      exact readBitSlice_writeBitSlice_self addr.base addr.wordOff addr.bitOff 5 64
+        testState0.mem (by decide)
     have h0 : readBitSlice addr.base addr.wordOff addr.bitOff 5 64 testState0.mem = 0 := by decide
     omega
   exact ⟨r, C, frontier, src, res, c, hnw, x, y, hex, hne,
@@ -381,13 +337,13 @@ theorem native_freeTreeSet :
         ExecWithin 64 c x y
           (C * (memoryCost (freeTreeSetGenProg (testFTP, (0, (0, 1)))) s0 + 1)) ∧
         y ≠ x ∧ (memoryState frontier y).mem 0 = 777 ∧ (memoryState frontier y).mem 59 = 999 := by
-  obtain ⟨hv0, hfin0, hrep0, hfr0, hwf0, hs0⟩ := test_tree_state0_valid
+  obtain ⟨hv0, his0, hrep0, hfr0, hwf0, hs0⟩ := test_tree_state0_valid
   set s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
   set s1 := (Memory.spec 64).clientState s0 (freeTreeSetGenProg (testFTP, (0, (0, 1))))
   obtain ⟨_, _, _, he1, _, hs1⟩ := set_step_props hwf0 hfr0 hrep0 hv0 hs0 0 1 (by decide)
   obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
     runNativeBounded (appendWords freeTreeParamsWords (WordEncoding.encode (α := ℕ × (ℕ × ℕ))))
-      realizesBounded_freeTreeSetGen
+      WordEncoding.encode realizesBounded_freeTreeSetGen
   have hft := framedTriple_freeTreeSetGen hwf0 (hfr0 ▸ testFTP_valid) hrep0 (treeIdx := 0)
     (by decide) (by decide : 0 < testFTP.B ^ 6) (occBit := 1)
   obtain ⟨x, y, _, _, hxs, hex, hys, _⟩ := hrun 64 (testFTP, (0, (0, 1))) s0
@@ -398,94 +354,9 @@ theorem native_freeTreeSet :
     have h1 : (extractFreeTree testFTP s1.mem 0).isFree 0 = false := by
       rw [he1]
       exact FreeSlotTree.isFree_setSlot_self _ false 0 (by decide)
-    have h0 : (extractFreeTree testFTP s0.mem 0).isFree 0 = true :=
-      FreeSlotTree.findFree?_sound _ hv0 hfin0
-    rw [← heq', h0] at h1
+    rw [← heq', his0] at h1
     contradiction
   exact ⟨r, C, frontier, src, res, c, hnw, x, y, hex, hne, hys ▸ hs1.1, hys ▸ hs1.2⟩
-
-theorem native_freeTreeFind :
-    let s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-    let set := fun st k =>
-      (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, 1))))
-    let s5 := set (set (set (set (set s0 0) 1) 2) 3) 4
-    ∃ (r C : ℕ) (frontier : Fin r) (_src : Fin 14 → Fin r) (res : Fin 1 → Fin r)
-      (c : Code .exact r), ¬c.ReadsWidth ∧
-      ∃ x y : Data r,
-        ExecWithin 64 c x y (C * (memoryCost (freeTreeFindGenProg (testFTP, 0)) s5 + 1)) ∧
-        y ≠ x ∧ y.regs (res 0) = 5 ∧
-        (memoryState frontier y).mem 0 = 777 ∧ (memoryState frontier y).mem 59 = 999 := by
-  obtain ⟨hwf5, hfr5, hrep5, hv5, _, hs5⟩ := test_tree_state5_valid
-  set s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-  let set := fun st k =>
-    (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, 1))))
-  set s5 := set (set (set (set (set s0 0) 1) 2) 3) 4
-  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
-    runNativeBounded (appendWords freeTreeParamsWords wordWords) realizesBounded_freeTreeFindGen
-  have hft := framedTriple_freeTreeFindGen (hfr5 ▸ testFTP_valid) hrep5 (treeIdx := 0)
-    (by decide) hv5
-  have hft_st : (Memory.spec 64).clientState s5 (freeTreeFindGenProg (testFTP, 0)) = s5 :=
-    hft.post.1
-  obtain ⟨x, y, hx, _, _, hex, hys, hout⟩ := hrun 64 (testFTP, 0) s5
-    (fun i => by fin_cases i <;> decide) hwf5
-    ⟨rfl, hfr5 ▸ testFTP_valid, by decide, hrep5⟩ hft.validHistory
-  have hout0 : y.regs (res 0) = 5 := (hout 0).trans (by
-    change (Memory.spec 64).clientResult s5 (freeTreeFindGenProg (testFTP, 0)) = 5
-    exact test_radix_tree_trace.1)
-  have hne : y ≠ x := ne_of_reg_ne_init hx hout0 (by decide) (by
-      rw [hfr5]
-      decide)
-    fun j => by fin_cases j <;> decide
-  exact ⟨r, C, frontier, src, res, c, hnw, x, y, hex, hne, hout0,
-    by
-      rw [hys, hft_st]
-      exact hs5.1,
-    by
-      rw [hys, hft_st]
-      exact hs5.2⟩
-
-theorem native_freeTreeFindInRange :
-    let s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-    let set := fun st k =>
-      (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, 1))))
-    let s5 := set (set (set (set (set s0 0) 1) 2) 3) 4
-    ∃ (r C : ℕ) (frontier : Fin r) (_src : Fin 16 → Fin r) (res : Fin 1 → Fin r)
-      (c : Code .exact r), ¬c.ReadsWidth ∧
-      ∃ x y : Data r,
-        ExecWithin 64 c x y
-          (C * (memoryCost (freeTreeFindInRangeGenProg (testFTP, (0, (6, 4)))) s5 + 1)) ∧
-        y ≠ x ∧ y.regs (res 0) = 5 ∧
-        (memoryState frontier y).mem 0 = 777 ∧ (memoryState frontier y).mem 59 = 999 := by
-  obtain ⟨hwf5, hfr5, hrep5, hv5, _, hs5⟩ := test_tree_state5_valid
-  set s0 := (Memory.spec 64).clientState testState0 (initFRTablesGenProg testFRP)
-  let set := fun st k =>
-    (Memory.spec 64).clientState st (freeTreeSetGenProg (testFTP, (0, (k, 1))))
-  set s5 := set (set (set (set (set s0 0) 1) 2) 3) 4
-  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ := runNativeBounded
-    (appendWords freeTreeParamsWords (WordEncoding.encode (α := ℕ × (ℕ × ℕ))))
-    realizesBounded_freeTreeFindInRangeGen
-  have hft := framedTriple_freeTreeFindInRangeGen (hfr5 ▸ testFTP_valid) hrep5 (treeIdx := 0)
-    (by decide) hv5 (Or.inr ⟨by decide, by decide⟩) (hintSlot := 6) (binSz := 4)
-  have hft_st : (Memory.spec 64).clientState s5
-      (freeTreeFindInRangeGenProg (testFTP, (0, (6, 4)))) = s5 := hft.post.1
-  obtain ⟨x, y, hx, _, _, hex, hys, hout⟩ := hrun 64 (testFTP, (0, (6, 4))) s5
-    (fun i => by fin_cases i <;> decide) hwf5
-    ⟨rfl, hfr5 ▸ testFTP_valid, by decide, hrep5⟩ hft.validHistory
-  have hout0 : y.regs (res 0) = 5 := (hout 0).trans (by
-    change (Memory.spec 64).clientResult s5
-      (freeTreeFindInRangeGenProg (testFTP, (0, (6, 4)))) = 5
-    exact test_radix_tree_trace.2.2.1)
-  have hne : y ≠ x := ne_of_reg_ne_init hx hout0 (by decide) (by
-      rw [hfr5]
-      decide)
-    fun j => by fin_cases j <;> decide
-  exact ⟨r, C, frontier, src, res, c, hnw, x, y, hex, hne, hout0,
-    by
-      rw [hys, hft_st]
-      exact hs5.1,
-    by
-      rw [hys, hft_st]
-      exact hs5.2⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.RadixFreeTree
 

@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
+public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Fits
@@ -35,6 +37,8 @@ and certifies every primitive with `RealizesBounded .exact` (`¬ReadsWidth`) via
   `realizesBounded_readCompQuotGen`, `realizesBounded_writeCompQuotGen`,
   `realizesBounded_readCompValGen`, `realizesBounded_writeCompValGen`: parameter-free
   `RealizesBounded .exact` certificates.
+* `framedTriple_readBitSliceGen`, `framedTriple_writeBitSliceGen`: `Memory.FramedTriple`
+  specifications for `readBitSliceGenProg` and `writeBitSliceGenProg`.
 
 ## References
 
@@ -911,5 +915,31 @@ theorem validHistory_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ)
     wOffV_add_one_lt_packedWords hw hidx
   exact validHistory_writeBitSliceGen hwf ⟨hw, rfl, Nat.clog_le_of_le_pow hV, bOffV_lt hw,
     by omega⟩
+
+/-- `Memory.FramedTriple` specification for `readBitSliceGenProg`. -/
+theorem framedTriple_readBitSliceGen {w base wOff bOff k wVal : ℕ} {s : Memory.State}
+    (hfr : base + wOff + 1 < s.frontier) :
+    Memory.FramedTriple w s (readBitSliceGenProg ((base, (wOff, bOff)), (k, wVal))) 2 ∅
+      fun res s' => s' = s ∧ res = readBitSlice base wOff bOff k wVal s.mem := by
+  refine (Memory.FramedTriple.of_readOnly (w := w) (validHistory_readBitSliceGen hfr)
+    (clientState_readBitSliceGenProg _ s) (clientResult_readBitSliceGenProg _ _ _ _ _ s)
+    (memoryCost_readBitSliceGenProg _ s).le).mono le_rfl fun _ _ ⟨hr, ht⟩ => ⟨ht, hr⟩
+
+/-- `Memory.FramedTriple` specification for `writeBitSliceGenProg` confined to
+`Set.Ico (base + wOff) (base + wOff + 2)`. -/
+theorem framedTriple_writeBitSliceGen {w base wOff bOff k wVal val : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s)
+    (hpre : WriteBitSlicePre w (((base, (wOff, bOff)), (k, wVal)), val) s) :
+    Memory.FramedTriple w s (writeBitSliceGenProg (((base, (wOff, bOff)), (k, wVal)), val)) 4
+      (Set.Ico (base + wOff) (base + wOff + 2)) fun _ s' =>
+        s' = ⟨writeBitSlice base wOff bOff k wVal s.mem val, s.frontier⟩ := by
+  rcases hpre with ⟨hw, rfl, hkw, hbOff, hfr⟩
+  rw [framedTriple_iff_realization]
+  have hst := clientState_writeBitSliceGenProg base wOff bOff k w val s
+  refine ⟨validHistory_writeBitSliceGen hwf ⟨hw, rfl, hkw, hbOff, hfr⟩, by simp,
+    ⟨by rw [hst], fun addr _ hnot => ?_⟩, hst⟩
+  rw [hst]
+  exact BitPackedArray.writeBitSlice_outside (by simp [Set.mem_Ico] at hnot; omega)
+    (by simp [Set.mem_Ico] at hnot; omega)
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
