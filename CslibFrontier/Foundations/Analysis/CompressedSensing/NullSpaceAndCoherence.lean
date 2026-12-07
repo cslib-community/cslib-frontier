@@ -136,7 +136,8 @@ open scoped Classical in
     ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_univ ∅, Nat.zero_le s⟩⟩
     fun S => ∑ j ∈ Sᶜ, |x j|
 
-private lemma l1Norm_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l1Norm x :=
+/-- The coordinate `ℓ₁` norm is nonnegative. -/
+theorem l1Norm_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l1Norm x :=
   Finset.sum_nonneg fun _ _ => abs_nonneg _
 
 private lemma l1Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l1Norm x = 0 ↔ x = 0 := by
@@ -149,7 +150,8 @@ private lemma l1Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l1Norm x = 0 �
   · rintro rfl
     simp only [l1Norm, Pi.zero_apply, abs_zero, Finset.sum_const_zero]
 
-private lemma l1Norm_neg {N : ℕ} (x : Fin N → ℝ) : l1Norm (-x) = l1Norm x := by
+/-- Negation preserves the coordinate `ℓ₁` norm. -/
+theorem l1Norm_neg {N : ℕ} (x : Fin N → ℝ) : l1Norm (-x) = l1Norm x := by
   simp only [l1Norm, Pi.neg_apply, abs_neg]
 
 private lemma l1Norm_restrictSupport_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → ℝ) :
@@ -168,7 +170,8 @@ private lemma l1Norm_restrictSupport_le {N : ℕ} (S : Finset (Fin N)) (x : Fin 
 private lemma l2NormSq_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2NormSq x :=
   Finset.sum_nonneg fun _ _ => sq_nonneg _
 
-private lemma l2Norm_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2Norm x :=
+/-- The coordinate `ℓ₂` norm is nonnegative. -/
+theorem l2Norm_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2Norm x :=
   Real.sqrt_nonneg _
 
 private lemma l2Norm_sq {N : ℕ} (x : Fin N → ℝ) : l2Norm x ^ 2 = l2NormSq x :=
@@ -207,7 +210,8 @@ private lemma abs_sum_mul_le_sqrt {α : Type*} (S : Finset α) (a b : α → ℝ
     mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
   nlinarith [abs_nonneg (∑ i ∈ S, a i * b i), hprod_nn]
 
-private lemma l2Norm_add_le {N : ℕ} (x y : Fin N → ℝ) :
+/-- Triangle inequality for the coordinate `ℓ₂` norm. -/
+theorem l2Norm_add_le {N : ℕ} (x y : Fin N → ℝ) :
     l2Norm (x + y) ≤ l2Norm x + l2Norm y := by
   have hinner : ∑ i : Fin N, x i * y i ≤ l2Norm x * l2Norm y :=
     (le_abs_self _).trans (abs_sum_mul_le_sqrt Finset.univ x y)
@@ -1001,7 +1005,9 @@ theorem HasRobustNSP.noisy_recovery_l2 {m N s : ℕ} {A : Matrix (Fin m) (Fin N)
         (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))
   else 0
 
-private lemma colInner_self_eq_sum_sq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N) :
+/-- The diagonal column inner product `colInner A j j` equals the sum of squared entries in
+column `j`. -/
+theorem colInner_self_eq_sum_sq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N) :
     colInner A j j = ∑ i : Fin m, A i j ^ 2 := by
   simp only [colInner, sq]
 
@@ -1009,7 +1015,9 @@ private lemma colInner_comm {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j k : 
     colInner A j k = colInner A k j := by
   simp only [colInner, mul_comm]
 
-private lemma abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+/-- For a unit-column matrix, every off-diagonal column inner product has absolute value at most
+`mutualCoherence A`. -/
+theorem abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) {j k : Fin N} (hjk : j ≠ k) :
     |colInner A j k| ≤ mutualCoherence A := by
   have hmem : (j, k) ∈ (Finset.univ : Finset (Fin N)).offDiag :=
