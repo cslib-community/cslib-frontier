@@ -242,7 +242,7 @@ example : algebraicQueryComplexity (Fin 1) (ZMod 3) 1 (fun f => decide (∃ x, f
     algebraicQueryComplexity (Fin 1) (ZMod 3) 2 (fun f => decide (∃ x, f x = true)) := by
   rw [algebraicQueryComplexity_two_or, Fintype.card_fin, pow_one]
   refine Nat.lt_succ_of_le (Nat.sInf_le ⟨OracleComp.query (fun _ => 1 / 2) >>= fun a : ZMod 3 =>
-    pure (decide (a ≠ 0)), fun f p hp hf => ?_, fun _ _ _ _ => le_rfl⟩)
+    pure (decide (a ≠ 0)), fun f p hp hf => ⟨?_, le_rfl⟩⟩)
   have hp' : p = multilinearExtension fun x => bitVal (ZMod 3) (f x) :=
     (eq_multilinearExtension_of_mem_restrictDegree hp).trans (congrArg _ (funext hf))
   have hhalf := two_pow_mul_eval_half 1 fun x => bitVal (ZMod 3) (f x)

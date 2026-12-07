@@ -43,27 +43,29 @@ words of length `n` and, for each finite field, a polynomial in `n` variables. T
 diagonalizes against the countably many clocked machines
 (`Cslib.Complexity.BakerGillSolovay.Candidate`,
 `Cslib.Complexity.exists_oracle_diagonal_of_blocks`).
-At a length `n` where the square of the clock is below `2 ^ n`, a machine is run on `1ⁿ` with the
-block empty. If it accepts, the block stays empty. Otherwise its requests name, over the various
-fields, fewer than `2 ^ n` points in `n` variables, even after closing each set of points under the
-automorphisms of its field. By Lemma 4.5 of the source
-(`Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two`) some point `w` of the cube
-can be accepted by polynomials that vanish at all of them; averaging over the automorphisms with an
-element of trace one makes their coefficients fixed. The machine receives the same answers and now
-rejects a word of the language.
+At a length `n` where twice the square of the clock is below `2 ^ n`, a machine is run on `1ⁿ` with
+the block empty. If it accepts, the block stays empty. Otherwise its requests name, over the various
+fields, fewer than `2 ^ (n - 1)` points in `n` variables, even after closing each set of points
+under the automorphisms of its field. By Lemma 4.5 of the source
+(`Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two`) there is then a set of fewer
+than half of the points of the cube such that all the other points can be accepted at once by
+polynomials that vanish at the requested ones; averaging over the automorphisms with an element of
+trace one makes their coefficients fixed. The machine receives the same answers and now rejects a
+word of the language.
 
 The source enumerates deterministic oracle machines with time bound `n ^ log n`. Here the
 machines are those with polynomial clocks, which is what the statement about `P` needs.
 
 ## Randomized polynomial time
 
-The source remarks after the proof of Theorem 5.3 that asking for `2 ^ (n - 1)`, rather than
-`2 ^ n`, to exceed the square of the clock lets a randomized algorithm replace the nondeterministic
-one, so that `RP` relative to `A` is not contained in `P` relative to the extension. Lemma 4.5 then
-allows all points outside a set of fewer than half of them to be accepted at once. The oracle so
-built has, at every length, either no word or at least half of all words, so asking about one random
-word decides its unary length language with one-sided error. The source's further remark that
-`ZPP` can be put in place of `RP`, for which it omits the details, is not proved here.
+The proof of Theorem 5.3 in the source accepts a single point of the cube. The source remarks after
+it that asking for `2 ^ (n - 1)`, rather than `2 ^ n`, to exceed the square of the clock lets a
+randomized algorithm replace the nondeterministic one, so that `RP` relative to `A` is not contained
+in `P` relative to the extension. The construction above is that of the remark, carried out once for
+both separations: the oracle has, at every length, either no word or at least half of all words, so
+asking about one random word decides its unary length language with one-sided error. The source's
+further remark that `ZPP` can be put in place of `RP`, for which it omits the details, is not proved
+here.
 
 ## Main results
 
@@ -75,10 +77,8 @@ word decides its unary length language with one-sided error. The source's furthe
 * `Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle`,
   `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithWordOracle_valueOracle`: the same two
   statements when each request receives the whole value at a point.
-* `Cslib.Complexity.exists_not_RPWithOracle_subset_PWithOracle_extension`,
-  `Cslib.Complexity.exists_not_RPWithOracle_subset_PWithWordOracle_valueOracle`: some oracle
-  language and extension of it are such that `RP` with the oracle is not contained in `P` with the
-  extension, by bits and by whole values.
+* `Cslib.Complexity.exists_not_RPWithOracle_subset_PWithOracle_extension`: some oracle language and
+  extension of it are such that `RP` with the oracle is not contained in `P` with the extension.
 
 ## References
 
@@ -337,26 +337,29 @@ private theorem exists_block_agreeing (ν : FieldNaming) (candidate : Candidate)
   change _ = true ↔ _ = true
   rw [hvalue]
 
-/-- **The diagonalization.** Let `P` be a property of blocks that holds of the empty ones, and let
-`k` be such that, whenever `k` times the size of a set `B` of points of the cube is below `2 ^ n`,
-some Boolean function vanishing on `B` and not everywhere gives only blocks with `P`. Then some
-oracle and extension assembled from blocks with `P` have the unary length language of the oracle
-outside `P` relative to the extension, under every naming of the finite fields. -/
-private theorem exists_blocks_notMem_PWithOracle (P : ∀ n, Block n → Prop)
-    (hempty : ∀ n, P n (Block.empty n)) (k : ℕ)
-    (hP : ∀ (n : ℕ) (B : Finset (Fin n → Bool)), k * B.card < 2 ^ n →
-      ∃ f : (Fin n → Bool) → Bool, (∀ z ∈ B, f z = false) ∧ (∃ w, f w = true) ∧
-        ∀ x : Block n, x.words = List.ofFn '' {z | f z = true} → P n x) :
-    ∃ b : ∀ n, Block n, (∀ n, P n (b n)) ∧ ∀ ν : FieldNaming,
+open Classical in
+/-- A block in `n` variables is half dense when it accepts either no word of length `n` or at least
+half of the `2 ^ n` words of that length. -/
+private def Block.HalfDense {n : ℕ} (x : Block n) : Prop :=
+  (∃ w ∈ x.words, w.length = n) →
+    2 ^ n ≤ 2 * (Finset.univ.filter fun z : Fin n → Bool => List.ofFn z ∈ x.words).card
+
+/-- **The diagonalization.** Some oracle and extension assembled from half-dense blocks have the
+unary length language of the oracle outside `P` relative to the extension, under every naming of the
+finite fields. -/
+private theorem exists_halfDense_blocks_notMem_PWithOracle :
+    ∃ b : ∀ n, Block n, (∀ n, (b n).HalfDense) ∧ ∀ ν : FieldNaming,
       unaryLengthLanguage (oracleSet b) ∉ PWithOracle ((extension b).language ν) encBits := by
   classical
   obtain ⟨ν₀⟩ : Nonempty FieldNaming := inferInstance
-  obtain ⟨b, hb⟩ := exists_oracle_diagonal_of_blocks (Block := fun n => {x : Block n // P n x})
-    (fun n => ⟨Block.empty n, hempty n⟩) (fun b => (extension fun m => (b m).val).language ν₀)
+  obtain ⟨b, hb⟩ := exists_oracle_diagonal_of_blocks
+    (Block := fun n => {x : Block n // x.HalfDense})
+    (fun n => ⟨Block.empty n, fun ⟨_, hw, _⟩ => hw.elim⟩)
+    (fun b => (extension fun m => (b m).val).language ν₀)
     (fun _ _ w h => mem_language_extension_congr ν₀ w fun n hn => congrArg Subtype.val (h n hn))
     (fun (c : Candidate) n => (fun w => decide (w = [true])) <$> c.output n)
     (fun n x => ∃ w ∈ x.val.words, w.length = n) fun c =>
-      (PolynomiallyBounded.eventually_lt_two_pow (f := fun n => k * (c.clock n * c.clock n))
+      (PolynomiallyBounded.eventually_lt_two_pow (f := fun n => 2 * (c.clock n * c.clock n))
         (by unfold Candidate.clock; fun_prop)).mono fun n hn b hbn => by
         simp only [OracleComp.queriesWith_map]
         by_cases hacc : OracleComp.interpret (m := Id)
@@ -367,11 +370,22 @@ private theorem exists_blocks_notMem_PWithOracle (P : ∀ n, Block n → Prop)
           simp [hacc, hbn, Block.empty]
         obtain ⟨B, hB, h⟩ := exists_block_agreeing ν₀ c n (fun m => (b m).val)
           (congrArg Subtype.val hbn)
-        obtain ⟨f, hf, ⟨w, hw⟩, hPf⟩ := hP n B ((Nat.mul_le_mul_left k hB).trans_lt hn)
-        obtain ⟨x, hx, hq⟩ := h f hf
-        refine ⟨⟨x, hPf x hx⟩, fun q hmem => ?_, fun hiff =>
-          hacc (hiff.2 ⟨List.ofFn w, hx ▸ ⟨w, hw, rfl⟩, List.length_ofFn⟩)⟩
-        have hupdate : (fun m => (Function.update b n ⟨x, hPf x hx⟩ m).val) =
+        -- `B` has fewer than half of the points of the cube: accept all the others
+        have hB2 : 2 * B.card < 2 ^ n := (Nat.mul_le_mul_left 2 hB).trans_lt hn
+        obtain ⟨x, hx, hq⟩ := h (fun z => decide (z ∉ B)) fun z hz => by simp [hz]
+        obtain ⟨w, -, hw⟩ := Finset.exists_mem_notMem_of_card_lt_card (s := B) (t := Finset.univ)
+          (by rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]; omega)
+        have hdense : x.HalfDense := fun _ => by
+          have hcompl :
+              (Finset.univ.filter fun z : Fin n → Bool => List.ofFn z ∈ x.words) = Bᶜ := by
+            ext z
+            rw [Finset.mem_filter, hx, List.ofFn_injective.mem_set_image, Finset.mem_compl]
+            simp
+          rw [hcompl, Finset.card_compl, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+          omega
+        refine ⟨⟨x, hdense⟩, fun q hmem => ?_, fun hiff =>
+          hacc (hiff.2 ⟨List.ofFn w, hx ▸ ⟨w, decide_eq_true hw, rfl⟩, List.length_ofFn⟩)⟩
+        have hupdate : (fun m => (Function.update b n ⟨x, hdense⟩ m).val) =
             Function.update (fun m => (b m).val) n x :=
           funext (Function.apply_update (fun _ => Subtype.val) b n _)
         rw [hupdate]
@@ -397,12 +411,7 @@ decidable in polynomial time relative to the language of `E`. -/
 theorem exists_unaryLengthLanguage_notMem_PWithOracle_extension :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
       ∀ ν : FieldNaming, unaryLengthLanguage A ∉ PWithOracle (E.language ν) encBits := by
-  obtain ⟨b, -, hb⟩ := exists_blocks_notMem_PWithOracle (fun _ _ => True) (fun _ => trivial) 1
-    fun n B hB => by
-      obtain ⟨w, -, hw⟩ := Finset.exists_mem_notMem_of_card_lt_card (s := B) (t := Finset.univ)
-        (by simpa using hB)
-      exact ⟨fun z => decide (z = w), fun z hz => decide_eq_false fun h : z = w => hw (h ▸ hz),
-        ⟨w, by simp⟩, fun _ _ => trivial⟩
+  obtain ⟨b, -, hb⟩ := exists_halfDense_blocks_notMem_PWithOracle
   exact ⟨oracleSet b, extension b, hb⟩
 
 /-- **Aaronson–Wigderson, Theorem 5.3** [AaronsonWigderson2009]: there are an oracle language `A`
@@ -458,41 +467,20 @@ private theorem unaryLengthLanguage_mem_RPWithOracle {B : Set (List Bool)}
 /-- **Aaronson–Wigderson, the remark after Theorem 5.3** [AaronsonWigderson2009]: there are an
 oracle language `A` and an extension oracle `E` of `A`, of degree at most two in each variable, such
 that under every naming of the finite fields `RP` relative to `A` is not contained in `P` relative
-to the language of `E`. So the inclusion `RP ⊆ P` does not algebrize. -/
+to the language of `E`. So the inclusion `RP ⊆ P` does not algebrize. The separation also holds when
+each request receives the whole value at a point, since polynomial time with whole values is
+contained in `P` relative to the language
+(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`). -/
 theorem exists_not_RPWithOracle_subset_PWithOracle_extension :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
       ∀ ν : FieldNaming, ¬RPWithOracle A encBits ⊆ PWithOracle (E.language ν) encBits := by
   classical
-  -- every block is empty or accepts at least half of the words of its length
-  obtain ⟨b, hhalf, hb⟩ := exists_blocks_notMem_PWithOracle
-    (fun n x => (∃ w ∈ x.words, w.length = n) →
-      2 ^ n ≤ 2 * (Finset.univ.filter fun z : Fin n → Bool => List.ofFn z ∈ x.words).card)
-    (fun _ ⟨_, hw, _⟩ => hw.elim) 2 fun n B hB => by
-      refine ⟨fun z => decide (z ∉ B), fun z hz => by simp [hz], ?_, fun x hx _ => ?_⟩
-      · obtain ⟨w, -, hw⟩ := Finset.exists_mem_notMem_of_card_lt_card (s := B) (t := Finset.univ)
-          (by rw [Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]; omega)
-        exact ⟨w, decide_eq_true hw⟩
-      · have hcompl : (Finset.univ.filter fun z : Fin n → Bool => List.ofFn z ∈ x.words) = Bᶜ := by
-          ext z
-          rw [Finset.mem_filter, hx, List.ofFn_injective.mem_set_image, Finset.mem_compl]
-          simp
-        rw [hcompl, Finset.card_compl, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-        omega
+  obtain ⟨b, hhalf, hb⟩ := exists_halfDense_blocks_notMem_PWithOracle
   refine ⟨oracleSet b, extension b, fun ν hsub => hb ν (hsub
     (unaryLengthLanguage_mem_RPWithOracle fun n ⟨w, hw, hn⟩ => ?_))⟩
   have hword (v : List Bool) (hv : v.length = n) : v ∈ oracleSet b ↔ v ∈ (b n).words :=
     hv ▸ Iff.rfl
   simp only [hword _ List.length_ofFn]
   exact hhalf n ⟨w, (hword w hn).1 hw, hn⟩
-
-/-- **The remark after Theorem 5.3, with whole values** [AaronsonWigderson2009]: there are an oracle
-language `A` and an extension oracle `E` of `A`, of degree at most two in each variable, such that
-under every naming of the finite fields `RP` relative to `A` is not contained in polynomial time
-with the whole values of the extension. -/
-theorem exists_not_RPWithOracle_subset_PWithWordOracle_valueOracle :
-    ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
-      ∀ ν : FieldNaming, ¬RPWithOracle A encBits ⊆ PWithWordOracle (E.valueOracle ν) encBits := by
-  obtain ⟨A, E, h⟩ := exists_not_RPWithOracle_subset_PWithOracle_extension
-  exact ⟨A, E, fun ν hsub => h ν (hsub.trans (E.PWithWordOracle_valueOracle_subset ν encBits))⟩
 
 end Cslib.Complexity

@@ -57,7 +57,6 @@ Taking 3SAT as the target gives Exercise 3 §6 of the January 2007 draft [AroraB
   to that target.
 * `Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithOracle`: for some oracle `B`, the unary
   length language of `B` is not in `P` relative to `B`.
-* `Cslib.Complexity.computableInPolyTimeWithOracle_all_and_mem`: the test of a certificate.
 * `Cslib.Complexity.unaryLengthLanguage_mem_NPWithOracle`: the unary length language of every
   oracle is in `NP` relative to it.
 * `Cslib.Complexity.exists_PWithOracle_ssubset_NPWithOracle`,

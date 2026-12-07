@@ -101,19 +101,19 @@ register_result "aaronson-wigderson-algebrization-rp" where
     { paper := AaronsonWigderson2009, theorem := "Remark after the proof of Theorem 5.3",
       locator := "authors' copy of May 2008, p. 24; Definitions 2.2 and 2.3, pp. 8–9" }
   ]
-  theorems := [
-    Cslib.Complexity.exists_not_RPWithOracle_subset_PWithWordOracle_valueOracle,
-    Cslib.Complexity.exists_not_RPWithOracle_subset_PWithOracle_extension
-  ]
+  theorems := [Cslib.Complexity.exists_not_RPWithOracle_subset_PWithOracle_extension]
   scope := "Unconditional, for bit-string instances (encBits). There are one oracle language A \
     and one extension oracle E of A, of degree at most two in each variable, such that under \
     every naming of the finite fields RP relative to A (one-sided error, RPWithOracle) is not \
-    contained in P with the extension, whether a request returns the whole value at a point \
-    (E.valueOracle) or one bit of it (E.language). Fields, requests and replies are encoded as \
-    in the entry for Theorem 5.3. As in the source, the proof is that of Theorem 5.3 with half \
-    the margin: at every length the oracle has no word or at least half of all words. Polynomial \
-    clocks are diagonalized against in place of time n^(log n). Not claimed: the further remark \
-    that ZPP can replace RP, for which the source omits the details."
+    contained in P relative to E.language, in which one request returns one bit of a value. The \
+    source's machines receive whole values (E.valueOracle): the separation holds for them too, \
+    because polynomial time with whole values is contained in P relative to E.language \
+    (ExtensionOracle.PWithWordOracle_valueOracle_subset); no separate theorem is stated for \
+    this. Fields, requests and replies are encoded as in the entry for Theorem 5.3. As in the \
+    source, the proof is that of Theorem 5.3 with half the margin: at every length the oracle \
+    has no word or at least half of all words. Polynomial clocks are diagonalized against in \
+    place of time n^(log n). Not claimed: the further remark that ZPP can replace RP, for which \
+    the source omits the details."
   reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
     the listed pages of the authors' copy, not the journal version."
 
