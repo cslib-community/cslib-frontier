@@ -78,8 +78,7 @@ class QuickCheckTests(unittest.TestCase):
     def test_focused_defers_only_unedited_global_test_leaves(self):
         with (self.root / "lakefile.toml").open("a") as stream:
             stream.write('[[lean_lib]]\nname = "CslibFrontierTests"\nroots = []\nglobs = ["CslibFrontierTests.+"]\n')
-        for test in ("Smoke", "Axioms"):
-            self.write(f"CslibFrontierTests/{test}.lean", "import Demo\n")
+        self.write("CslibFrontierTests/Axioms.lean", "import Demo\n")
         self.commit()
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.write("Demo/Base.lean", "def value := 2\n")
@@ -87,11 +86,14 @@ class QuickCheckTests(unittest.TestCase):
             return quick.make_plan(self.root, parser=self.simple_headers, focused=True)
 
         plan = focused()
-        self.assertEqual(plan.deferred, ["CslibFrontierTests.Axioms", "CslibFrontierTests.Smoke"])
+        self.assertEqual(plan.deferred, ["CslibFrontierTests.Axioms"])
         self.assertEqual(set(self.plan().targets) - set(plan.targets), set(plan.deferred))
         self.assertIn("DemoTests.AllClient", plan.targets)
         self.assertNotIn("CslibFrontierTests/Axioms.lean", plan.restore_files)
-        self.write("CslibFrontierTests/Smoke.lean", "import Demo\n-- changed\n")
+        self.write("CslibFrontierTests/Axioms.lean", "import Demo\n-- changed\n")
+        self.assertEqual(focused().deferred, [])
+        self.assertIn("CslibFrontierTests.Axioms", focused().targets)
+        self.write("CslibFrontierTests/Axioms.lean", "import Demo\n")
         self.write("CslibFrontierTests/Client.lean", "import CslibFrontierTests.Axioms\n")
         self.assertEqual(focused().deferred, [])
         self.assertIn("CslibFrontierTests.Axioms", focused().targets)
@@ -615,8 +617,7 @@ class QuickCheckTests(unittest.TestCase):
             stream.write('[[lean_lib]]\nname = "CslibFrontierTests"\nroots = []\nglobs = ["CslibFrontierTests.+"]\n')
         self.write("Demo/Unchanged.lean", "import Init\ndef stable : Nat := 7\n")
         self.write("Demo.lean", "import Demo.Base\nimport Demo.Middle\nimport Demo.Unchanged\n")
-        for test in ("Smoke", "Axioms"):
-            self.write(f"CslibFrontierTests/{test}.lean", "import Demo\n")
+        self.write("CslibFrontierTests/Axioms.lean", "import Demo\n")
         self.add_executable("import Demo.Unchanged")
         self.write("Demo/Base.lean", "def value : Nat := 2\n")
         plan = self.plan()
@@ -624,15 +625,14 @@ class QuickCheckTests(unittest.TestCase):
         self.assertNotIn("tools/Tool.lean", plan.restore_files)
         focused = quick.make_plan(self.root, parser=self.simple_headers, focused=True)
         self.assertNotIn("@/demoTool", focused.targets)
-        self.assertEqual(focused.deferred, ["CslibFrontierTests.Axioms", "CslibFrontierTests.Smoke"])
+        self.assertEqual(focused.deferred, ["CslibFrontierTests.Axioms"])
         self.assertNotIn("CslibFrontierTests.Axioms", focused.targets)
         # Even when an executable with only indexed library imports is itself affected,
         # unedited global test leaves not imported by the executable remain deferred.
         self.write("Demo/Unchanged.lean", "import Init\ndef stable : Nat := 8\n")
         focused_with_exe = quick.make_plan(self.root, parser=self.simple_headers, focused=True)
         self.assertIn("@/demoTool", focused_with_exe.targets)
-        self.assertEqual(focused_with_exe.deferred,
-                         ["CslibFrontierTests.Axioms", "CslibFrontierTests.Smoke"])
+        self.assertEqual(focused_with_exe.deferred, ["CslibFrontierTests.Axioms"])
 
     def test_executable_local_helper_cannot_hide_an_importing_client(self):
         self.write("tools/Helper.lean", "import Demo.Base\ndef result : Nat := value\n")
@@ -1211,7 +1211,7 @@ class RepositoryLayoutTests(unittest.TestCase):
 
     def test_repository_executables_have_no_unindexed_local_helpers(self):
         # An unindexed local helper in a repository executable disables `--focused` deferral of
-        # `Smoke`/`Axioms` and builds that executable on every library edit.
+        # `Axioms` and builds that executable on every library edit.
         modules, _, roots = quick.source_modules(REPO)
         for exe in quick.executable_sources(REPO):
             for dependency in QuickCheckTests.simple_headers(REPO, [exe.path])[exe.path]:

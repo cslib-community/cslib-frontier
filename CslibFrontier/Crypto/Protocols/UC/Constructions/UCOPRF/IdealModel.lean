@@ -35,12 +35,14 @@ pull and programmable-RO model (not a result taken from the literature).
   `Cslib.Crypto.Protocols.UC.OPRF.stepTableFn`, `Cslib.Crypto.Protocols.UC.OPRF.stepH1Fn`,
   `Cslib.Crypto.Protocols.UC.OPRF.stepH1OtherFn`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnSync`,
   `Cslib.Crypto.Protocols.UC.OPRF.idealFnSampleH2`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnROStep`,
-  `Cslib.Crypto.Protocols.UC.OPRF.idealFnNetStep`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnHandler`.
+  `Cslib.Crypto.Protocols.UC.OPRF.idealFnNetStep`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnHandler`,
+  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnit`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.OPRF.eval_exec_oprfIdeal_eq_idealFn`: universal function-table
-  presentation of the ideal execution for every `C : Finset (Fin 2)`.
+  presentation of the ideal execution for every `C : Finset (Fin 2)` (with scalar-decoding helper
+  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnit_ofUnit`).
 
 ## References
 
@@ -252,12 +254,15 @@ private noncomputable def foprfNetHandler (F : DecodablePrimeOrderGroupFamily)
     Machine.closeEval
       (((corruptRouter C ((foprf gen outBits).toProtocol κ C)).handle (.inr q)).run f)
 
-private noncomputable def decodeUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+/-- Decode a unit scalar from `UnitScalar.fwd` in `(ZMod (F.order d))ˣ`, falling back to `1`
+when `sc.fwd` is not a unit. -/
+noncomputable def decodeUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (sc : UnitScalar) : (ZMod (F.order d))ˣ :=
   open Classical in
   if h : IsUnit (sc.fwd : ZMod (F.order d)) then h.unit else 1
 
-private theorem decodeUnit_ofUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+/-- `decodeUnit` is a left inverse to `UnitScalar.ofUnit`. -/
+theorem decodeUnit_ofUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (r : (ZMod (F.order d))ˣ) : decodeUnit F d (.ofUnit r) = r := by
   classical
   have hcast : ((UnitScalar.ofUnit r).fwd : ZMod (F.order d)) = (r : ZMod (F.order d)) := by

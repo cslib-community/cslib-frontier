@@ -110,7 +110,7 @@ theorem edgeCut_symmDiff [DecidableEq E] (S T : Finset V) :
 /-- The edges leaving a single vertex are the edges at it other than self-loops. -/
 theorem edgeCut_singleton (v : V) : edgeCut ends {v} = incidence ends v := by
   ext e
-  rcases Sym2.ind (f := fun z => ∃ a b, z = s(a, b)) (⟨·, ·, rfl⟩) (ends e) with ⟨a, b, hab⟩
+  rcases Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (⟨·, ·, rfl⟩) (ends e) with ⟨a, b, hab⟩
   rw [mem_edgeCut_of_ends_eq hab, mem_incidence_of_ends_eq hab, mem_singleton, mem_singleton]
   by_cases ha : a = v <;> by_cases hb : b = v <;> subst_vars <;> simp_all [eq_comm]
 

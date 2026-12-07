@@ -262,15 +262,15 @@ theorem reedSolomon_row_column_domains_of_basis [FiniteDimensional (ZMod 2) F] {
 private theorem reedSolomonColumnBasis_spec {k : ℕ}
     (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v) (hk : 5 ≤ k) :
     let split := reedSolomonSplitOfBasis v hk
-    let suffix := v ∘ Fin.natAdd_castLEEmb (Nat.sub_le k (k / 2))
+    let suffix := v ∘ Fin.natAddCastLEEmb (Nat.sub_le k (k / 2))
     let family := split.vertical.eval ∘ suffix
     LinearIndependent (ZMod 2) family ∧
       Submodule.span (ZMod 2) (Set.range family) = split.columnSpace := by
   intro split suffix family
-  let index := Fin.natAdd_castLEEmb (Nat.sub_le k (k / 2))
+  let index := Fin.natAddCastLEEmb (Nat.sub_le k (k / 2))
   let cut : Fin k := ⟨k / 2, by omega⟩
   have hindex : Set.range index = (Finset.Ici cut : Set (Fin k)) := by
-    rw [Fin.range_natAdd_castLEEmb, Finset.coe_Ici]
+    rw [Fin.range_natAddCastLEEmb, Finset.coe_Ici]
     ext i
     change k - (k - k / 2) ≤ i.val ↔ k / 2 ≤ i.val
     omega
@@ -303,7 +303,7 @@ theorem coe_reedSolomonColumnBasis {k : ℕ}
     (i : Fin (k - k / 2)) :
     (reedSolomonColumnBasis v hv hk i).val =
       (reedSolomonSplitOfBasis v hk).vertical.eval (v ⟨k / 2 + i, by omega⟩) := by
-  have hindex : Fin.natAdd_castLEEmb (Nat.sub_le k (k / 2)) i = ⟨k / 2 + i, by omega⟩ := by
+  have hindex : Fin.natAddCastLEEmb (Nat.sub_le k (k / 2)) i = ⟨k / 2 + i, by omega⟩ := by
     apply Fin.ext
     change i.val + (k - (k - k / 2)) = k / 2 + i.val
     omega

@@ -171,7 +171,8 @@ theorem nrPartRMultiGame_indistinguishable [Fact q.Prime] {g : G} (hg : g ≠ 0)
       (fun adv => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, Game.WithinQueries n (Q n) adv) := by
   have hbase :=
     nrPartRMultiGame_indistinguishableWithin hg f hf ν₀ ν₁ sk δ₀ δ₁ h₀ h₁
-  refine hbase.indistinguishable PolynomiallyBounded (fun _ h => h) fun Q hQ => ?_
+  refine hbase.indistinguishable PolynomiallyBounded
+    (fun _ ⟨Q, hQ, hw⟩ => ⟨Q, hQ, Filter.Eventually.of_forall hw⟩) fun Q hQ => ?_
   simpa only [mul_comm, Pi.add_apply] using (hneg₀.add hneg₁).polynomiallyBounded_mul hQ
 
 /-- Oracle reply law returning `(sign g f sk m (if b then k₁ else k₀)).s` with `m ← μ n`. -/

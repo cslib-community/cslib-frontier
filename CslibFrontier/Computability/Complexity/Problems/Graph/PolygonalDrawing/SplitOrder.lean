@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
-public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
+import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 
 /-!

@@ -63,7 +63,7 @@ STEPS = (
     # The source-check job has no Lean installation, so the suite's Lean-gated tests skip there;
     # here Lean is installed and they run. It includes the manual checker's tests that check.sh
     # runs first.
-    Step("Test Python tooling", ("python3 -m unittest discover -s scripts -p 'test_*.py'",)),
+    Step("Test Python tooling", ("python3 -B scripts/ci/run_python_tests.py",)),
     Step("Source hygiene", ("python3 -B scripts/check_hygiene.py --check-simp",)),
     Step("Bibliography cross-index", ("python3 -B scripts/check_bib_sources.py --check",)),
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
@@ -73,6 +73,8 @@ STEPS = (
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
     Step("Dead code (changed files)",
          ('python3 -B scripts/check_dead_code.py --base "$BASE"',)),
+    Step("Hardness assumptions locator ratchet",
+         ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
@@ -102,17 +104,18 @@ STEPS = (
           "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py")),
-    Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py",)),
+    Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
     # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
     # scan finds. Run the command by hand to read that.
     Step("Security premise report (changed modules)",
-         ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory',)),
+         ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory --no-build-check',)),
     Step("Reduction witness ratchet (changed modules)",
-         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE"',)),
+         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --no-build-check',)),
     Step("Named assumptions (whole library)",
-         ("python3 -B scripts/check_hardness_assumptions.py",)),
+         ("python3 -B scripts/check_hardness_assumptions.py --no-build-check",)),
     Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
-    Step("Changed-file lints", ('python3 -B scripts/check_changed_files.py --base "$BASE"',)),
+    Step("Changed-file lints",
+         ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
@@ -135,6 +138,21 @@ PREFLIGHT = {
 }
 
 CI_ONLY = {
+    "Restore build outputs published by bump/next":
+        "the first main push on new pins only; CI cache. check.sh runs scripts/cache/ensure.sh",
+    "Stop after an unconfirmed bump-cache shutdown":
+        "the first main push on new pins only; fails the job when the bump-cache download may "
+        "still be running",
+    "Stage bump/next cache publication":
+        "manual runs on `bump/next` only; stages outputs for the bump bucket",
+    "Hand off staged bump/next files to the bump publisher":
+        "manual runs on `bump/next` only; hands the staged outputs to `publish-bump-cache`",
+    "Dependency pins follow upstream cslib":
+        "pull requests that change a pin only; asks GitHub about upstream cslib. Run "
+        "`scripts/check_pin.py` to see it",
+    "bump/next accepts only Lean repairs":
+        "pull requests into `bump/next` only. Run `scripts/check_pin.py --bump-next-pr REF` to "
+        "see it",
     "Encoding readability report":
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
@@ -153,6 +171,7 @@ CI_ONLY = {
         "merge groups only; the `lake build` step with `--fail-fast`, so a failing group ends sooner",
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
+    "Probe the runner's cache volume": "hosted-runner cache volume telemetry (#12122)",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake/build from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",

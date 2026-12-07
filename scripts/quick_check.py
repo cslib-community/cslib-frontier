@@ -574,7 +574,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     # Unindexed executable helpers can import further local modules outside this graph; indexed
     # library imports of executables are checked explicitly via `executable_local_imports`.
     if focused and not unindexed_executable_helper:
-        global_tests = {"CslibFrontierTests.Axioms", "CslibFrontierTests.Smoke"}
+        global_tests = {"CslibFrontierTests.Axioms"}
         deferred = {test for test in (affected & global_tests) - rebuilt - executable_local_imports
                     if not reverse[test]}
         affected -= deferred

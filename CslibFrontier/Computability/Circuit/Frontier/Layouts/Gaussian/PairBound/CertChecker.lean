@@ -13,9 +13,13 @@ public import CslibFrontier.Init
 # Exact fixed-point interval certificate checker for matched-pair Gaussian majorants
 
 This module defines the pure-integer fixed-point interval arithmetic (`Ival` at scale `10 ^ 8`),
-polynomial `arccos` majorant tables (`starQI`, `crossQI`), and a checker for subdivision trees
-(`Certificate`, `checkBox`) used to certify
-`pairCost u 0 ≤ 27735 / 100000` across the `6`-dimensional admissible Gram space. Splitting
+polynomial `arccos` majorant tables (`starQI`, `crossQI`), and a checker for subdivision proofs
+(`Step`, `runSteps`) used to certify
+`pairCost u 0 ≤ 27735 / 100000` across the `6`-dimensional admissible Gram space. A subdivision
+proof is a flat list of steps applied to a stack of open boxes, the preorder traversal of a
+subdivision tree. A planar step records only the choices that need a search (table indices and
+three multipliers to four decimal places); the checker computes the remaining witness parameters
+with integer square roots (`planarOfHint`) and validates them like any other witness. Splitting
 interval evaluations into short strict stages returning `Option` records pops intermediate WHNF
 reduction frames so kernel verification runs well within default recursion and heartbeat limits
 while avoiding analytic imports in the certificate shards.
@@ -36,8 +40,6 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ible`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.iblt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.intEq`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.natLt`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.natEq`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.imax`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.imin`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cdiv`: strict `Int`/`Bool` arithmetic helpers.
@@ -67,14 +69,10 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bindBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.evalBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.rootBoxI`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTree`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.lookupSub`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.SubTreeAll`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarRegion`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ExpectationBound`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarStep`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certificate`: `6`-dimensional fixed-point boxes,
-  balanced sub-box lookup trees, planar witnesses, and subdivision certificates.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.PlanarStep`: `6`-dimensional fixed-point boxes
+  and planar witnesses.
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.calcSchurRhsHi`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.clampBox`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.isEmptyBox`,
@@ -84,11 +82,29 @@ while avoiding analytic imports in the certificate shards.
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkShep`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bound1dPt`,
   `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.bound1dIv`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkPlanar`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.checkBox`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified1`,
-  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified2`: staged leaf checkers and
-  subdivision-tree verifier.
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.cubicCorrelation`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.chkPlanar`: staged leaf checkers.
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.sqrtLoop`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.floorSqrt`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ceilSqrt`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.ExpectationKind`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.hintScale`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.expectationOfKind`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.planarOfHint`: planar witnesses computed
+  from the choices recorded in a step.
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Step`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.axisMid`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.splitStep`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.closeIf`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.stepBox`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.runSteps`,
+  `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified`: subdivision proofs and their
+  verifier.
+
+## Main results
+
+* `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.Certified.of_steps`: a subdivision proof
+  accepted by `runSteps` certifies its box.
 -/
 
 public section
@@ -139,14 +155,6 @@ namespace Cslib.Circuits.Frontier.Gaussian.PairBound.Cert
 /-- Pure `Bool` equality on `Int` without constructing propositional proof terms. -/
 @[expose] def intEq (a b : Int) : Bool :=
   ible a b && ible b a
-
-/-- Pure `Bool` strict order on `Nat` via `iblt`. -/
-@[expose] def natLt (a b : Nat) : Bool :=
-  iblt (.ofNat a) (.ofNat b)
-
-/-- Pure `Bool` equality on `Nat` via `intEq`. -/
-@[expose] def natEq (a b : Nat) : Bool :=
-  intEq (.ofNat a) (.ofNat b)
 
 /-- Pure `Bool`-dispatched integer maximum without propositional proof terms. -/
 @[expose] def imax (a b : Int) : Int :=
@@ -345,25 +353,6 @@ structure BoxI where
     intEq r0 r0' && intEq r1 r1' && intEq o10 o10' && intEq o11 o11' &&
     intEq o20 o20' && intEq o21 o21' && intEq t0 t0' && intEq t1 t1'
 
-/-- Balanced binary search tree of indexed sub-boxes for `O(log N)` WHNF lookup. -/
-inductive SubTree
-  | empty
-  | leaf (k : Nat) (b : BoxI)
-  | node (mid : Nat) (left right : SubTree)
-  deriving Repr
-
-/-- Lookup sub-box `idx` in a `SubTree` in `O(log N)` pure `Bool` comparisons. -/
-@[expose] def lookupSub : SubTree → Nat → Option BoxI
-  | .empty, _ => none
-  | .leaf k b, idx => if natEq idx k then some b else none
-  | .node mid l r, idx => if natLt idx mid then lookupSub l idx else lookupSub r idx
-
-/-- Conjunction of `P` over all leaf boxes stored in a `SubTree`. -/
-@[expose] def SubTreeAll (P : BoxI → Prop) : SubTree → Prop
-  | .empty => True
-  | .leaf _ b => P b
-  | .node _ l r => SubTreeAll P l ∧ SubTreeAll P r
-
 /-- Force all `12` coordinates of a `BoxI` to literals in kernel WHNF (`bindBox b k = k b`). -/
 @[expose] def bindBox {α : Type} (b : BoxI) (k : BoxI → α) : α :=
   BoxI.casesOn b fun a0 a1 b0 b1 r0 r1 o10 o11 o20 o21 t0 t1 =>
@@ -437,20 +426,6 @@ structure PlanarStep where
   sm : Int
   /-- The bound on the planar expectation factor and its supporting witness. -/
   expectation : ExpectationBound
-  deriving DecidableEq, Repr
-
-/-- A subdivision proof for one box. A clamp certifies the tightened box, and a split supplies
-certificates for its left and right children in that order. A leaf discharges its box by a local
-inequality, emptiness, or a reference to a previously certified box. -/
-inductive Certificate
-  | clamp (child : Certificate)
-  | split (d : Nat) (m : Int) (left right : Certificate)
-  | empty
-  | schur (sigPos : Bool)
-  | gram
-  | shep (mode ia ib ic0 ic1 ic2 ic3 : Nat)
-  | planar (p : PlanarStep)
-  | subbox (idx : Nat)
   deriving DecidableEq, Repr
 
 /-- Validated first stage of `calcSchurRhsHi`. -/
@@ -994,10 +969,19 @@ structure PlanarModel where
   /-- Quadratic curvature upper bound of `cEx` in `(o1, o2)`. -/
   cExCurv : Ival
 
+/-- Enclosure of the cubic correlation majorant `r + 8 / (3π) * (1 - r) * (1 - r + r ^ 2 / 2)` at
+the fixed-point correlation `ri`. -/
+@[expose] def cubicCorrelation (ri : Int) : Ival :=
+  let one := ivConst certScale
+  bindIval (ivDivPos (ivConst (8 * certScale)) (ivScaleInt 3 ivPi)) fun c83pi =>
+  let r := ivConst ri
+  let omr := ivSub one r
+  bindIval (ivAdd omr (ivDivInt (ivSq r) 2)) fun q =>
+  ivAdd r (ivMul c83pi (ivMul omr q))
+
 /-- Check the expectation bound using enclosures of `|K₀₁|` and `K₀₀ K₁₁`. The caller must
 supply a nonnegative `bound.upper`, a condition checked by `planarStage1a`. -/
 @[expose] def checkCexOk (bound : ExpectationBound) (absK01 kk : Ival) : Bool :=
-  let one := ivConst certScale
   match bound with
   | .unit => true
   | .determinant hi =>
@@ -1014,13 +998,7 @@ supply a nonnegative `bound.upper`, a condition checked by `planarStage1a`. -/
     else if iblt (ivSq absK01).lo (ivMul (ivSq (ivConst rhoLo)) kk).hi ||
             iblt (ivMul (ivSq (ivConst rhoHi)) kk).lo (ivSq absK01).hi then false
     else
-      bindIval (ivDivPos (ivConst (8 * certScale)) (ivScaleInt 3 ivPi)) fun c83pi =>
-      let hCub (ri : Int) : Ival :=
-        let r := ivConst ri
-        let omr := ivSub one r
-        bindIval (ivAdd omr (ivDivInt (ivSq r) 2)) fun q =>
-        ivAdd r (ivMul c83pi (ivMul omr q))
-      ible (hCub rhoLo).hi hi && ible (hCub rhoHi).hi hi
+      ible (cubicCorrelation rhoLo).hi hi && ible (cubicCorrelation rhoHi).hi hi
 
 /-- Stage 1a of `chkPlanar`: validate domain bounds, polynomial lookups, and `D` enclosure. -/
 @[expose] def planarStage1a (b : BoxI) (st : PlanarStep) : Option PlanarS1a :=
@@ -1694,38 +1672,193 @@ structure PlanarS5c where
           | none => false
           | some s4 => planarStage5 b st s1 s3 md s4
 
-/-- Check a subdivision certificate on one box, using certified boxes from `subs` at references.
-For a split, force the two child boxes to literal endpoints before checking their subtrees. -/
-@[expose] def checkBox (subs : SubTree) : Certificate → BoxI → Bool
-  | .clamp child, b =>
+/-- Newton iteration for `floorSqrt`, decreasing from an upper estimate `x` of `√n`. -/
+@[expose] def sqrtLoop : Nat → Nat → Nat → Nat
+  | 0, _, x => x
+  | fuel + 1, n, x =>
+    forceNat ((x + n / x) / 2) fun y => if Nat.blt y x then sqrtLoop fuel n y else x
+
+/-- Integer square root `⌊√n⌋` of a nonnegative `n` (and `0` for negative `n`). Certificates use it
+only to propose witnesses that the checker then validates, so nothing is proved about it. -/
+@[expose] def floorSqrt (n : Int) : Int :=
+  Int.casesOn n
+    (fun m => forceNat (sqrtLoop 64 m (2 ^ (Nat.log2 m / 2 + 1))) fun r => .ofNat r)
+    (fun _ => 0)
+
+/-- Integer square root `⌈√n⌉` of a nonnegative `n`, used like `floorSqrt`. -/
+@[expose] def ceilSqrt (n : Int) : Int :=
+  bindInt (floorSqrt n) fun r => if intEq (Int.mul r r) n then r else Int.add r 1
+
+/-- Which expectation bound a planar step uses. The checker computes the bound's parameters. -/
+inductive ExpectationKind
+  /-- The universal bound `ExpectationBound.unit`. -/
+  | unit
+  /-- The determinant bound `ExpectationBound.determinant`. -/
+  | det
+  /-- The cubic correlation bound `ExpectationBound.correlation`. -/
+  | corr
+  deriving DecidableEq, Repr
+
+/-- Scale of the multipliers `lam`, `lamM` and `rxy` in a planar step: they are given in units of
+`10 ^ (-4)`, so a step multiplies them by `hintScale` to reach `certScale`. -/
+@[expose] def hintScale : Int := 10000
+
+/-- The tightest `ExpectationBound` of the requested kind that `checkCexOk` accepts, computed from
+enclosures of `|K₀₁| ^ 2` and `K₀₀ K₁₁`. -/
+@[expose] def expectationOfKind {α : Type} (kind : ExpectationKind) (sqK01 kk : Ival)
+    (k : ExpectationBound → α) : α :=
+  match kind with
+  | .unit => k .unit
+  | .det =>
+    bindInt (ivMul (ivSq (ivDivPos (ivConst (2 * certScale)) ivPi)) (ivConst kk.lo)).hi fun lhs =>
+    bindInt (ceilSqrt (Int.mul (cdiv (Int.mul lhs certScale) (Int.sub kk.lo sqK01.hi)) certScale))
+      fun hi => k (.determinant hi)
+  | .corr =>
+    bindInt (floorSqrt (Int.mul (Int.ediv (Int.mul sqK01.lo certScale) kk.hi) certScale))
+      fun rhoLo =>
+    bindInt (imin certScale
+      (ceilSqrt (Int.mul (cdiv (Int.mul sqK01.hi certScale) kk.lo) certScale))) fun rhoHi =>
+    bindInt (imax (cubicCorrelation rhoLo).hi (cubicCorrelation rhoHi).hi) fun hi =>
+    k (.correlation hi rhoLo rhoHi)
+
+/-- The planar witness that a step abbreviates: the table indices and the multipliers `lam`,
+`lamM` and `rxy` (in units of `1 / hintScale`) are given, and the bounds on `√D`, the expansion
+point for `D ^ (-3 / 2)`, the interior bound on `1 / √(det K)` and the expectation bound are the
+tightest integers that `chkPlanar` accepts on `b`. All fields are literals in kernel WHNF. -/
+@[expose] def planarOfHint (b : BoxI) (interior : Bool) (kind : ExpectationKind)
+    (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat) : PlanarStep :=
+  let one := ivConst certScale
+  let sab : Ival := ⟨b.a0, b.a1⟩
+  let scd : Ival := ⟨b.b0, b.b1⟩
+  let rb : Ival := ⟨b.r0, b.r1⟩
+  let o1 : Ival := ⟨b.o10, b.o11⟩
+  let o2 : Ival := ⟨b.o20, b.o21⟩
+  bindIval (ivDivInt (ivAdd one sab) 2) fun vx =>
+  bindIval (ivDivInt (ivAdd one scd) 2) fun vy =>
+  bindIval (ivSub (ivMul vx vy) (ivSq rb)) fun dIv =>
+  bindInt (floorSqrt (Int.mul dIv.lo certScale)) fun slo =>
+  bindInt (ceilSqrt (Int.mul dIv.hi certScale)) fun shi =>
+  bindIval (ivDivInt (ivAdd one (ivDivInt (ivConst (b.a0 + b.a1)) 2)) 2) fun vxM =>
+  bindIval (ivDivInt (ivAdd one (ivDivInt (ivConst (b.b0 + b.b1)) 2)) 2) fun vyM =>
+  bindInt (ivSub (ivMul vxM vyM) (ivSq (ivDivInt (ivConst (b.r0 + b.r1)) 2))).lo fun dMLo =>
+  bindInt (imax (floorSqrt (Int.mul dMLo certScale))
+    (ceilSqrt (cdiv (Int.mul (Int.mul 3 dIv.hi) certScale) 5))) fun sm =>
+  bindIval (ivMax (ivConst 0)
+    (ivSub (ivDivInt (ivSub one sab) 2) (ivDivPos (ivMul (ivSq o1) vx) dIv))) fun k00 =>
+  bindIval (ivMax (ivConst 0)
+    (ivSub (ivDivInt (ivSub one scd) 2) (ivDivPos (ivMul (ivSq o2) vy) dIv))) fun k11 =>
+  bindIval (ivSq (ivAbs (ivAdd ⟨b.t0, b.t1⟩ (ivDivPos (ivMul (ivMul o1 o2) rb) dIv)))) fun sqK01 =>
+  bindIval (ivMul k00 k11) fun kk =>
+  bindInt (Int.mul (.ofNat lam) hintScale) fun lam' =>
+  bindInt (Int.mul (.ofNat lamM) hintScale) fun lamM' =>
+  bindInt (Int.mul (.ofNat rxy) hintScale) fun rxy' =>
+  expectationOfKind kind sqK01 kk fun expectation =>
+  if interior then
+    bindInt (ceilSqrt (Int.mul (cdiv (Int.mul certScale certScale) (Int.sub kk.lo sqK01.hi))
+      certScale)) fun invSdetK =>
+    ⟨.interior invSdetK, ia, ib, ic0, ic1, ic2, ic3, lam', lamM', rxy', slo, shi, sm, expectation⟩
+  else ⟨.exterior, ia, ib, ic0, ic1, ic2, ic3, lam', lamM', rxy', slo, shi, sm, expectation⟩
+
+/-- One step of a subdivision proof, applied to the box on top of the stack of open boxes. A clamp
+replaces the box by its tightening and a split by its two halves, left half on top. Every other
+step discharges the box by a local inequality, emptiness, or a reference to a certified box. -/
+inductive Step
+  /-- Tighten the box with `clampBox`. -/
+  | clamp
+  /-- Bisect axis `d`. -/
+  | split (d : Nat)
+  /-- Split axis `d` at `m`. -/
+  | splitAt (d : Nat) (m : Int)
+  /-- The box is empty. -/
+  | empty
+  /-- The box violates the Schur inequality of the given sign (`chkSchur`). -/
+  | schur (sigPos : Bool)
+  /-- The box violates positive semidefiniteness of the Gram matrix (`chkGram`). -/
+  | gram
+  /-- A Sheppard or inclusion bound (`chkShep`). -/
+  | shep (mode ia ib ic0 ic1 ic2 ic3 : Nat)
+  /-- The exterior planar volume bound, with the witness `planarOfHint`. -/
+  | ext (kind : ExpectationKind) (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat)
+  /-- The interior planar volume bound, with the witness `planarOfHint`. -/
+  | int (kind : ExpectationKind) (ia ib ic0 ic1 ic2 ic3 lam lamM rxy : Nat)
+  /-- A planar volume bound with an explicit witness (`chkPlanar`). -/
+  | planar (p : PlanarStep)
+  /-- The box is entry `idx` of the list of certified boxes. -/
+  | sub (idx : Nat)
+  deriving Repr
+
+/-- Midpoint of axis `d` of `b`, rounded down, with the axis numbering of `splitBox`. -/
+@[expose] def axisMid (b : BoxI) (d : Nat) : Int :=
+  match d with
+  | 0 => Int.ediv (b.a0 + b.a1) 2
+  | 1 => Int.ediv (b.b0 + b.b1) 2
+  | 2 => Int.ediv (b.r0 + b.r1) 2
+  | 3 => Int.ediv (b.o10 + b.o11) 2
+  | 4 => Int.ediv (b.o20 + b.o21) 2
+  | _ => Int.ediv (b.t0 + b.t1) 2
+
+/-- The halves of a nonempty `b` split at `m` along axis `d`, with literal endpoints. -/
+@[expose] def splitStep (b : BoxI) (d : Nat) (m : Int) : Option (List BoxI) :=
+  if isEmptyBox b then none
+  else
+    let (bL, bR) := splitBox b d m
+    match evalBox bL, evalBox bR with
+    | some l, some r => some [l, r]
+    | _, _ => none
+
+/-- A discharged box leaves nothing open; a failed check rejects the proof. -/
+@[expose] def closeIf (ok : Bool) : Option (List BoxI) :=
+  if ok then some [] else none
+
+/-- Apply one step to `b`: the boxes it leaves open, or `none` if its check fails. References
+resolve in `subs`. -/
+@[expose] def stepBox (subs : List BoxI) : Step → BoxI → Option (List BoxI)
+  | .clamp, b =>
     match clampBox b with
-    | some b' => checkBox subs child b'
-    | none => false
-  | .split d m left right, b =>
-    if isEmptyBox b then false
-    else
-      let (bL, bR) := splitBox b d m
-      match evalBox bL, evalBox bR with
-      | some l, some r => checkBox subs left l && checkBox subs right r
-      | _, _ => false
-  | .empty, b => isEmptyBox b
-  | .schur sigPos, b => !isEmptyBox b && chkSchur b sigPos
-  | .gram, b => !isEmptyBox b && chkGram b
+    | some b' => some [b']
+    | none => none
+  | .split d, b => bindInt (axisMid b d) fun m => splitStep b d m
+  | .splitAt d m, b => splitStep b d m
+  | .empty, b => closeIf (isEmptyBox b)
+  | .schur sigPos, b => closeIf (!isEmptyBox b && chkSchur b sigPos)
+  | .gram, b => closeIf (!isEmptyBox b && chkGram b)
   | .shep mode ia ib ic0 ic1 ic2 ic3, b =>
-    !isEmptyBox b && chkShep b mode ia ib ic0 ic1 ic2 ic3
-  | .planar p, b => !isEmptyBox b && chkPlanar b p
-  | .subbox idx, b =>
-    match lookupSub subs idx with
-    | some target => boxEq b target
+    closeIf (!isEmptyBox b && chkShep b mode ia ib ic0 ic1 ic2 ic3)
+  | .ext kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy, b =>
+    PlanarStep.casesOn (planarOfHint b false kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy)
+      fun r a b' c0 c1 c2 c3 l lM x slo shi sm e =>
+      closeIf (!isEmptyBox b && chkPlanar b ⟨r, a, b', c0, c1, c2, c3, l, lM, x, slo, shi, sm, e⟩)
+  | .int kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy, b =>
+    PlanarStep.casesOn (planarOfHint b true kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy)
+      fun r a b' c0 c1 c2 c3 l lM x slo shi sm e =>
+      closeIf (!isEmptyBox b && chkPlanar b ⟨r, a, b', c0, c1, c2, c3, l, lM, x, slo, shi, sm, e⟩)
+  | .planar p, b => closeIf (!isEmptyBox b && chkPlanar b p)
+  | .sub idx, b =>
+    match subs[idx]? with
+    | some target => closeIf (boxEq b target)
+    | none => none
+
+/-- Run a subdivision proof on a stack of open boxes: each step applies to the top box, and the
+proof is accepted when it ends with no box left open. -/
+@[expose] def runSteps (subs : List BoxI) : List Step → List BoxI → Bool
+  | [], stack => stack.isEmpty
+  | _ :: _, [] => false
+  | s :: steps, b :: stack =>
+    match stepBox subs s b with
+    | some opened => runSteps subs steps (opened ++ stack)
     | none => false
 
-/-- Direct certificate witness for `b` using no sub-boxes. -/
-@[expose] def Certified1 (b : BoxI) : Prop :=
-  ∃ p : Certificate, checkBox .empty p b = true
+/-- A box is certified when a subdivision proof discharges it, referring only to certified
+boxes. -/
+inductive Certified : BoxI → Prop
+  /-- A subdivision proof accepted by `runSteps` certifies its box. -/
+  | run {subs : List BoxI} (hsubs : ∀ c ∈ subs, Certified c) (steps : List Step) {b : BoxI}
+      (h : runSteps subs steps [b] = true) : Certified b
 
-/-- Two-level certificate witness for `b` discharging into `Certified1` sub-boxes. -/
-@[expose] def Certified2 (b : BoxI) : Prop :=
-  ∃ (subs : SubTree) (p : Certificate),
-    SubTreeAll Certified1 subs ∧ checkBox subs p b = true
+/-- A subdivision proof accepted by `runSteps` certifies its box, where step `Step.sub idx` refers
+to entry `idx` of the certified boxes `certs`. -/
+theorem Certified.of_steps (certs : List { c : BoxI // Certified c }) (steps : List Step)
+    {b : BoxI} (h : runSteps (certs.map Subtype.val) steps [b] = true) : Certified b :=
+  .run (fun _ hc => by obtain ⟨c, -, rfl⟩ := List.mem_map.mp hc; exact c.property) steps h
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert

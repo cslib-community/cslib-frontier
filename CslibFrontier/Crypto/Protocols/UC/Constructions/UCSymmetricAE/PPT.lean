@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ProtocolPPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
@@ -40,7 +38,7 @@ for the ideal symmetric AE simulator `aeSimOf E` / `aeSim E` and its black-box c
   `compSim_aeSim_isPPT` for every strict-PPT real adversary `A`, without requiring `A` to be
   globally reply-bounded.
 * **Corrupted-mode `validMsg` compatibility**: when `C.Nonempty`, `aeSimOf` supplies
-  `decryptChecked E κ k c` (which already filters plaintexts to length `κ`), matching the
+  `E.decryptChecked κ k c` (which already filters plaintexts to length `κ`), matching the
   `m?.filter (validMsg s.secParam)` filter in `AEState.backdoor`.
 
 ## Main results
@@ -59,7 +57,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
-attribute [local fun_prop] computable_decryptChecked
+attribute [local fun_prop] SymmetricCipher.computable_decryptChecked
 
 private theorem computable_keyLenBound (E : SymmetricCipher) :
     ComputableInPolyTime (keyLenBound E) encUnary encUnary := by
@@ -192,9 +190,6 @@ private theorem aeSimOf_deliverSend_isPPT (E : SymmetricCipher) (keyBound : ℕ 
     IsOraclePPTOn encAESimCtx encAEOut
       fun x => aeStep E keyBound x (.inr .deliverSend) := by
   have henc := E.encrypt_ppt
-  have hRep := ComputableInPolyTime.bitsReplicate false
-  have hLe : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-      (encProd encUnary encUnary) encBool := ComputableInPolyTime.unary_le
   have hBackP : ComputableInPolyTime aeBackPendingEquiv encAEBackPending
       (encSum encUnary encBits) := ComputableInPolyTime.of_eq fun _ => rfl
   have hBackR : ComputableInPolyTime aeBackREquiv aeBackPort.reply
@@ -250,7 +245,7 @@ private theorem aeSimOf_deliverRecv_isPPT (E : SymmetricCipher) (keyBound : ℕ 
       ProbOracleComp.lowerWith (WordInterface.net aeIdealNetPort) z.1.1.replyBound
         (queryNet (NetQ := RoutedNetQ 2 AEInput AEBackQ) (NetR := RoutedNetR AEOutput AEBackR)
           (.inr (.deliverRecv z.2 (if z.1.1.corrupted.Nonempty then
-            decryptChecked E z.1.1.secParam z.1.2 z.2 else none))) >>= fun _ =>
+            E.decryptChecked z.1.1.secParam z.1.2 z.2 else none))) >>= fun _ =>
           pure ((.inr none : RoutedNetR AEOutput AENetR), z.1.2)) :=
     aeIdealNetPort.lowerWith_queryPure (by realize_ppt)
       (by unfold aeIdealNetPort WordPort.sum aeBackPort WordPort.ofDecoder; realize_ppt)
@@ -264,8 +259,6 @@ private theorem aeSimOf_getKey_isPPT (E : SymmetricCipher) (keyBound : ℕ → �
     (hkb : ComputableInPolyTime keyBound encUnary encUnary) :
     IsOraclePPTOn encAESimCtx encAEOut
       fun x => aeStep E keyBound x (.inr .getKey) := by
-  have hLe : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-      (encProd encUnary encUnary) encBool := ComputableInPolyTime.unary_le
   have hCor : ComputableInPolyTime (fun C : Finset (Fin 2) => decide C.Nonempty)
       (encFinite (Finset (Fin 2))) encBool := ComputableInPolyTime.of_finite _
   exact (aeIdealNetPort.lowerWith_pure (lim := fun x : PPTParam 2 × List Bool => x.1.replyBound)

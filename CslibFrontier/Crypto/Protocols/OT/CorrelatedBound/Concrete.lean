@@ -165,7 +165,7 @@ private theorem pmf_eq_of_advantage_eqViewDistinguisher_zero {α : Type}
     simp only [eqViewDistinguisher, ProbComp.eval_pure]
     exact bind_pure_decide_eq_apply_true' r v₀
   have hadv := hzero v₀
-  rw [Game.advantage, nndist_eq_zero, Game.succProbability, Game.succProbability] at hadv
+  rw [Game.advantage, nnDist_eq_zero, Game.succProbability, Game.succProbability] at hadv
   have hnn := (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
     (PMF.apply_ne_top _ _)).mp hadv
   simpa only [hev] using hnn
@@ -514,7 +514,7 @@ private theorem idealROT_apply (k : ℕ) (y : (i : Fin 2) → Fin k → Bool × 
       if ∀ j : Fin k, y 1 j = ((y 1 j).1, otSelect (y 0 j) (y 1 j).1)
       then ((8 ^ k : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
   classical
-  rw [idealROT, PMF.map_apply, tsum_fintype]
+  rw [idealROT_eq_map, PMF.map_apply, tsum_fintype]
   split_ifs with hy
   · rw [Finset.sum_eq_single (y 0, fun j => (y 1 j).1)]
     · have heq : Fin.cases (y 0) (fun _ j => ((y 1 j).1, otSelect (y 0 j) (y 1 j).1)) = y := by
