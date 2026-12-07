@@ -43,3 +43,9 @@ private instance : Monoid (List Nat) where
 example (xs out : Vector (List Nat) 5) :
     (prescanRange xs 1 3 [9] out (by decide))[0] = out[0] := by
   simp [getElem_prescanRange]
+
+-- An empty range strictly inside another range is still disjoint from it.
+example (xs ys out : Vector (List Nat) 5) :
+    prescanRange xs 2 0 [9] (prescanRange ys 0 5 [] out (by decide)) (by decide) =
+      prescanRange ys 0 5 [] (prescanRange xs 2 0 [9] out (by decide)) (by decide) :=
+  prescanRange_comm xs ys 2 0 0 5 [9] [] out (by decide) (by decide) (by simp)

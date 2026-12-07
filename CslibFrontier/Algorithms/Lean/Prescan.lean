@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Defs
+public import Mathlib.Order.Interval.Set.Basic
 import Mathlib.Algebra.Group.Basic
 
 /-!
@@ -159,13 +160,13 @@ theorem getElem_prescanRange [Monoid α] (xs : Vector α n) (start count : Nat) 
 statement about their writes; it does not posit a concurrent runtime or memory model. -/
 theorem prescanRange_comm [Monoid α] (xs ys : Vector α n) (a ac b bc : Nat) (x y : α)
     (out : Vector α n) (ha : a + ac ≤ n) (hb : b + bc ≤ n)
-    (disjoint : a + ac ≤ b ∨ b + bc ≤ a) :
+    (disjoint : Disjoint (Set.Ico a (a + ac)) (Set.Ico b (b + bc))) :
     prescanRange xs a ac x (prescanRange ys b bc y out hb) ha =
       prescanRange ys b bc y (prescanRange xs a ac x out ha) hb := by
   ext i hi
   simp only [getElem_prescanRange]
   by_cases h : a ≤ i ∧ i < a + ac
-  · have h' : ¬ (b ≤ i ∧ i < b + bc) := by lia
+  · have h' : ¬ (b ≤ i ∧ i < b + bc) := fun hb => Set.disjoint_left.mp disjoint h hb
     simp [h, h']
   · simp [h]
 
