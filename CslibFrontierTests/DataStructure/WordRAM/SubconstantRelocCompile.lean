@@ -62,7 +62,7 @@ private theorem evalRelocOps_zero (n' k idx : ℕ) (st : (ℕ → ℕ) × ℕ) :
   induction k generalizing idx st with
   | zero => rfl
   | succ k ih =>
-    dsimp only [evalRelocOps, evalRelocStep]
+    dsimp only [evalRelocOps, decodeRelocOp, evalRelocStep]
     simp only [Nat.zero_mod, Nat.zero_div, ↓reduceIte]
     rw [show Function.update st.1 0 (st.1 0) = st.1 from by
       ext i

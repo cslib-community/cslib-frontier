@@ -272,7 +272,7 @@ private theorem trans_row_reloc_ok (subIdx : Fin 3) (rOld : Fin 2) (xNew : Fin 3
       exact congrArg slots₀ heq.symm
     · dsimp only [numOps, evalRelocOps]
       rw [ite_eq_right heq]
-      dsimp only [evalRelocOps]
+      dsimp only [evalRelocOps, decodeRelocOp]
       dsimp only [surv, i'] at heq
       rw [hread3, ite_eq_right heq, ite_eq_left rfl]
       dsimp only [evalRelocStep]
@@ -920,7 +920,7 @@ theorem test_native_minimap_relocLoop_two_word_slot :
     rw [hcode 0 (by decide), hcode 1 (by decide), hcode 2 (by decide)]
   have hev (f : ℕ → ℕ) : (evalRelocOps 2 swapCode 3 0 (f, 0)).1 0 = f 1 ∧
       (evalRelocOps 2 swapCode 3 0 (f, 0)).1 1 = f 0 := by
-    dsimp only [evalRelocOps, evalRelocStep, swapCode]
+    dsimp only [evalRelocOps, decodeRelocOp, evalRelocStep, swapCode]
     simp [Function.update]
   have hs0 : readLeafSlotVal 0 0 32 16 swapMem0 = 12345 + 54321 * 2 ^ 16 :=
     swapSlot_read 0 (by decide)

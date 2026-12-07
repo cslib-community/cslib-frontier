@@ -37,7 +37,6 @@ bitstream-backed parameter-free (`¬ReadsWidth`) Word-RAM program (`emitRelocGen
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.encodeRelocOp`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocEmitEnv`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocGenProg`
@@ -68,56 +67,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapRep
 open Finset
 
 /-! ### 1. Pure 2-phase partial-injection relocation compiler -/
-
-/-- Encoded relocation micro-instruction `op + 4 * (src + n' * dst)` matching
-`LeafMinimapReplace.evalRelocOps`. -/
-@[expose] def encodeRelocOp (n' op src dst : ℕ) : ℕ := op + 4 * (src + n' * dst)
-
-private theorem decode_encodeRelocOp {n' op src dst : ℕ} (hop : op < 4)
-    (hsrc : src < n') :
-    let raw := encodeRelocOp n' op src dst
-    raw % 4 = op ∧ (raw / 4) % n' = src ∧ (raw / 4) / n' = dst := by
-  have hn_pos := Nat.zero_lt_of_lt hsrc
-  have h1 : encodeRelocOp n' op src dst % 4 = op := by
-    rw [encodeRelocOp, Nat.mul_comm 4, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hop]
-  have h2 : encodeRelocOp n' op src dst / 4 = src + n' * dst := by
-    rw [encodeRelocOp, Nat.mul_comm 4, Nat.add_mul_div_right _ _ (by omega),
-      Nat.div_eq_zero_iff.mpr (.inr hop), zero_add]
-  refine ⟨h1, ?_, ?_⟩
-  · rw [h2, Nat.mul_comm n', Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hsrc]
-  · rw [h2, Nat.mul_comm n', Nat.add_mul_div_right _ _ hn_pos,
-      Nat.div_eq_zero_iff.mpr (.inr hsrc), zero_add]
-
-private theorem encodeRelocOp_lt {n' op src dst : ℕ} (hop : op < 4)
-    (hsrc : src < n') (hdst : dst < n') :
-    encodeRelocOp n' op src dst < 4 * n' * n' := by
-  have hmul := Nat.mul_le_mul_right n' hdst
-  rw [Nat.succ_mul, Nat.mul_comm dst n'] at hmul
-  rw [encodeRelocOp, Nat.mul_assoc]
-  omega
-
-private theorem evalRelocOps_add {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
-    ∀ (k₁ k₂ idx : ℕ) (st : (ℕ → α) × α),
-      evalRelocOps n' code (k₁ + k₂) idx st =
-        evalRelocOps n' code k₂ (idx + k₁) (evalRelocOps n' code k₁ idx st)
-  | 0, k₂, idx, st => by simp [evalRelocOps]
-  | k₁ + 1, k₂, idx, st => by
-    rw [Nat.add_right_comm k₁ 1 k₂, evalRelocOps]
-    conv_rhs => rw [evalRelocOps, ← Nat.add_assoc]
-    rw [evalRelocOps_add n' code k₁ k₂ (idx + 1), Nat.add_right_comm idx 1 k₁]
-
-private theorem evalRelocOps_snoc {α : Type*} {n' numOps op src dst : ℕ}
-    (hop : op < 4) (hsrc : src < n') (code : ℕ → ℕ) (st₀ : (ℕ → α) × α) :
-    let code' := Function.update code numOps (encodeRelocOp n' op src dst)
-    evalRelocOps n' code' (numOps + 1) 0 st₀ =
-      evalRelocStep op src dst (evalRelocOps n' code numOps 0 st₀) := by
-  intro code'
-  rw [evalRelocOps_add n' code' numOps 1 0 st₀, zero_add,
-    evalRelocOps_congr_code numOps 0 st₀ (fun t ht => Function.update_of_ne (by omega) _ _)]
-  dsimp only [evalRelocOps, code']
-  rw [Function.update_self]
-  obtain ⟨h1, h2, h3⟩ := decode_encodeRelocOp (dst := dst) hop hsrc
-  rw [h1, h2, h3]
 
 private def hasRefStepPure (arr : ℕ → ℕ) (dst : ℕ) (st : ℕ × ℕ) : ℕ × ℕ :=
   (st.1 + 1, if arr st.1 = 1 + dst then 1 else st.2)
@@ -325,15 +274,10 @@ private theorem activeRelocSet_erase {n' dst : ℕ} {arr : ℕ → ℕ}
   have hpos : 1 ≤ (activeRelocSet n' arr).card := card_pos.mpr ⟨dst, hmem⟩
   exact ⟨hset, hmem, by omega⟩
 
-private theorem ne_of_update_ne_zero {f : ℕ → ℕ} {i b : ℕ}
-    (h : Function.update f i 0 b ≠ 0) : b ≠ i := fun hbi => by
-  subst hbi
-  exact absurd (Function.update_self b 0 f ▸ h) (by omega)
-
 private theorem update_sub {n' dst : ℕ} {target arr : ℕ → ℕ}
     (hsub : ∀ b < n', arr b ≠ 0 → arr b = target b) {b : ℕ} (hb : b < n')
     (hnz : Function.update arr dst 0 b ≠ 0) : Function.update arr dst 0 b = target b := by
-  have hbc := ne_of_update_ne_zero hnz
+  have hbc : b ≠ dst := fun h => by simp [h] at hnz
   rw [Function.update_of_ne hbc] at hnz ⊢
   exact hsub b hb hnz
 
@@ -566,7 +510,7 @@ private theorem cycleInv_step_done1_eval {α : Type*} {n' start cur curOps : ℕ
       rw [Function.update_self, hreg, htc]
     · rw [Function.update_of_ne hbc]
       exact he1 b hb htnz (by simpa [hbc] using ha0)
-  · have hbc := ne_of_update_ne_zero hnz
+  · have hbc : b ≠ cur := fun h => by simp [h] at hnz
     rw [Function.update_of_ne hbc] at hnz ⊢
     exact he2 b hb hnz
   · have hbc : b ≠ cur := fun h => hcur_nz (hzero cur hcur_lt (h ▸ ht0))
@@ -596,7 +540,7 @@ private theorem cycleInv_step_done1 {α : Type*} {n' start numOps cap cur curOps
     fun _ hb ht0 => update_zero hzero hb ht0,
     fun _ ht => update_code_lt hbds (by omega) h0_lt hcur_lt ht,
     fun h => absurd h (by omega), fun _ => ⟨fun b hb hnz => ?_, by omega⟩, fun s₀ r₀ => ?_⟩
-  · have hbc := ne_of_update_ne_zero hnz
+  · have hbc : b ≠ cur := fun h => by simp [h] at hnz
     rw [Function.update_of_ne hbc] at hnz
     obtain ⟨d, hd_lt, hd_eq⟩ := href_ex b hb hnz hbc
     have hdc : d ≠ cur := fun h => by
@@ -616,7 +560,7 @@ private theorem update_closed {n' start cur : ℕ} {target arr : ℕ → ℕ}
     {d : ℕ} (hd_lt : d < n') (hnz : Function.update arr cur 0 d ≠ 0) :
     Function.update arr cur 0 (Function.update arr cur 0 d - 1) ≠ 0 ∨
       Function.update arr cur 0 d - 1 = start := by
-  have hdc := ne_of_update_ne_zero hnz
+  have hdc : d ≠ cur := fun h => by simp [h] at hnz
   rw [Function.update_of_ne hdc] at hnz ⊢
   rcases hclosed d hd_lt hnz with hnz_t | hst_t
   · by_cases heq_cur : arr d - 1 = cur
@@ -658,7 +602,7 @@ private theorem cycleInv_step_done0_eval {α : Type*} {n' start cur curOps s : �
       rw [Function.update_self, he2 s hs_lt hs_nz', htc]
     · rw [Function.update_of_ne hbc]
       exact he1 b hb htnz (by simpa [hbc] using ha0)
-  · have hbc := ne_of_update_ne_zero hnz
+  · have hbc : b ≠ cur := fun h => by simp [h] at hnz
     rw [Function.update_of_ne hbc] at hnz ⊢
     exact he2 b hb hnz
   · have hbc : b ≠ cur := fun h => hcur_nz (hzero cur hcur_lt (h ▸ ht0))
@@ -714,7 +658,7 @@ private theorem cycleInv_step_done0 {α : Type*} {n' start numOps cap cur curOps
       exact hstart0 hcs
   · rw [← hsub cur hcur_lt hcur_nz]
     omega
-  · have hbc := ne_of_update_ne_zero hnz
+  · have hbc : b ≠ cur := fun h => by simp [h] at hnz
     rw [Function.update_of_ne hbc] at hnz
     obtain ⟨d, hd_lt, hd_eq⟩ := href_ex b hb hnz hbc
     have hdc : d ≠ cur := fun h => hne_s (by
