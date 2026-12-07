@@ -280,9 +280,17 @@ it when the branch is current and green.
   adaptation list (next section) and non-author review of the whole change, and the landing
   procedure for a pin bump.
 
-Builds on `bump/next` have no build snapshot: the repository's Actions cache cannot hold a second
-one (`scripts/cache/README.md`, "The two `.lake` entries in the Actions cache"), and the branch
-never publishes to the remote cache that `main` trusts.
+**What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
+build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
+them, so that it is not a cold build (`scripts/cache/README.md`, "The bump/next bucket"). Lean
+does not re-check an imported `.olean` file. An output is reused only for a module whose input
+hash matches, so source that was never reviewed cannot enter `main` this way; but Lean code runs
+at build time, so a change on `bump/next` can make its CI publish outputs that do not come from
+their sources, and `main` would import them. The branch is therefore a maintainers' branch: a
+change reaches it only from the daily job (the pins and merges of `main`) or from an account
+with the admin or maintain role, by its own push or by merging a pull request it has read. The
+`bump/*` ruleset enforces this. Read a contributor's pull request before merging it there, since
+merging is what lets its code run in the build that `main` will trust.
 
 ### Upstream changes labelled for adaptation
 
