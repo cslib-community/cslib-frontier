@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
