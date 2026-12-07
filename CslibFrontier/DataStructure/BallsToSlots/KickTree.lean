@@ -547,6 +547,7 @@ theorem step_schemeSpec (P : Params) (f : α → Fin (2 ^ P.hashBits)) {st : Sta
   · exact ⟨rfl, rfl⟩
 end Decidable
 /-- Number of balls in `S` landing in the depth-`d` bin of `hx` with depth cap `≥ d`. -/
+@[expose]
 def binLoad {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α)
     (hx : Fin (2 ^ P.hashBits)) (d : Fin (P.depth + 1)) : ℕ :=
   #{y ∈ S | P.InBin (f y) d (P.preferredSlot hx) ∧ d ≤ P.depthCap (f y)}
@@ -572,6 +573,7 @@ theorem binSize_le_binLoad_of_binSaturated {α : Type*} [DecidableEq α] {P : Pa
     simp only [hy₁, hy₂, Option.getD_some] at heq; subst heq; exact st.assignment.injective hy₁ hy₂
 /-- Insertion-time active-set upper bound on `x`'s probe complexity: depends only on the hash
 values on `insert x S`, independent of slot layout and of later operations not deleting `x`. -/
+@[expose]
 def snapshotProbeBound {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α)
     (x : α) : ℕ :=
   min (1 + P.slotBits) (1 + P.binExp (Fin.last P.depth) + ∑ i : Fin P.depth,
