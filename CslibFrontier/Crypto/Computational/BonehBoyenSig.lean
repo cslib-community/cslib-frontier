@@ -32,8 +32,10 @@ This module formalizes:
    `fullVerify`): completeness, salt-conditioned uniqueness of `s.sig`, impossibility at
    `x + m + y * r = 0`, exact `PMF` uniformity over the `(q - 1)` valid salts (`card_validSalt`,
    `mem_support_fullSignProb_iff`, `eval_fullSignProb_apply_mem`,
-   `fullVerify_of_mem_support_fullSignProb`), and an algebraic exponent-collision / SDH-equation
-   dichotomy (`recoverY_of_sig_eq` for `y`-recovery on colliding signatures vs
+   `fullVerify_of_mem_support_fullSignProb`), the valid-salt hitting bound
+   `toOuterMeasure_fullSignProb_salt_mem_le`, and an algebraic exponent-collision / SDH-equation
+   dichotomy (`recoverY_of_sig_eq` for `y`-recovery on colliding signatures,
+   `retargetSig`/`fullVerify_retargetSig` for retargeting a signature once `y` is known, and
    `sdh_or_keyRecovery_of_forgery` for a fresh SDH equation witness).
 
 The computational `q`-SDH assumption, full Boneh–Boyen simulator / polynomial-quotient
@@ -53,6 +55,8 @@ J. Cryptology 2008).
   `{r : ZMod q // x + m + y * r ≠ 0}` and uniform-salt probabilistic signing.
 * `Cslib.Crypto.BonehBoyenSig.recoverY`: secret scalar `y` recovery from two colliding full
   signatures.
+* `Cslib.Crypto.BonehBoyenSig.retargetSig`: salt retargeting of a full signature onto another
+  message once `y` is known.
 
 ## Main results
 
@@ -72,11 +76,14 @@ J. Cryptology 2008).
   `Cslib.Crypto.BonehBoyenSig.nonempty_validSalt`,
   `Cslib.Crypto.BonehBoyenSig.mem_support_fullSignProb_iff`,
   `Cslib.Crypto.BonehBoyenSig.eval_fullSignProb_apply_mem`,
-  `Cslib.Crypto.BonehBoyenSig.fullVerify_of_mem_support_fullSignProb`: exact `(q - 1)`-uniformity
-  and support soundness of `fullSignProb`.
+  `Cslib.Crypto.BonehBoyenSig.fullVerify_of_mem_support_fullSignProb`,
+  `Cslib.Crypto.BonehBoyenSig.toOuterMeasure_fullSignProb_salt_mem_le`: exact `(q - 1)`-uniformity,
+  support soundness, and subset hitting bound of `fullSignProb`.
 * `Cslib.Crypto.BonehBoyenSig.recoverY_of_sig_eq`,
+  `Cslib.Crypto.BonehBoyenSig.fullVerify_retargetSig`,
   `Cslib.Crypto.BonehBoyenSig.sdh_or_keyRecovery_of_forgery`: algebraic `y`-recovery from
-  colliding signatures and exponent-collision / SDH-equation dichotomy.
+  colliding signatures, salt-retargeted verification preservation, and exponent-collision /
+  SDH-equation dichotomy.
 
 ## References
 
@@ -358,19 +365,54 @@ theorem fullVerify_of_mem_support_fullSignProb [Fact q.Prime] {G₁ : Type} [Add
   rw [hsig]
   exact fullVerify_fullSignVal pair g₁ g₂ hsalt
 
+private theorem map_salt_fullSignProb [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) (x y : ZMod q) (hy : y ≠ 0) (m : ZMod q) :
+    (ProbComp.eval (fullSignProb g₁ x y m hy)).map FullSig.salt =
+      (@PMF.uniformOfFintype (ValidSalt x y m) _ (nonempty_validSalt hy)).map Subtype.val := by
+  simp only [fullSignProb, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.map_bind, PMF.pure_map, fullSignVal]
+  exact PMF.bind_pure_comp Subtype.val _
+
+/-- Valid-salt hitting bound `(B.card : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞)⁻¹` on the event that
+`fullSignProb` draws a salt lying in `B : Finset (ZMod q)`. -/
+theorem toOuterMeasure_fullSignProb_salt_mem_le [Fact q.Prime] {G₁ : Type} [AddCommGroup G₁]
+    [Module (ZMod q) G₁] (g₁ : G₁) (x y : ZMod q) (hy : y ≠ 0) (m : ZMod q)
+    (B : Finset (ZMod q)) :
+    (ProbComp.eval (fullSignProb g₁ x y m hy)).toOuterMeasure {s | s.salt ∈ B} ≤
+      (B.card : ℝ≥0∞) * ((q - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  have : Nonempty (ValidSalt x y m) := nonempty_validSalt hy
+  have hpre :
+      (ProbComp.eval (fullSignProb g₁ x y m hy)).toOuterMeasure {s | s.salt ∈ B} =
+        (@PMF.uniformOfFintype (ValidSalt x y m) _ _).toOuterMeasure
+          {r : ValidSalt x y m | r.val ∈ B} := by
+    rw [show {s : FullSig G₁ q | s.salt ∈ B} = FullSig.salt ⁻¹' {r : ZMod q | r ∈ B} from rfl,
+      ← PMF.toOuterMeasure_map_apply, map_salt_fullSignProb, PMF.toOuterMeasure_map_apply]
+    rfl
+  rw [hpre, PMF.toOuterMeasure_uniformOfFintype, card_validSalt hy]
+  gcongr
+  exact Finset.card_le_card_of_injOn Subtype.val
+    (fun _ hr => (Finset.mem_filter.mp hr).2)
+    (fun _ _ _ _ h => Subtype.ext h)
+
 end FullBB
 
 section Collisions
+
+/-- Closed-form secret key component `y` recovered from two colliding signatures `(m₁, r₁)` and
+`(m₂, r₂)`: `-(m₁ - m₂) * (r₁ - r₂)⁻¹`. -/
+@[expose] def recoverY {q : ℕ} (m₁ r₁ m₂ r₂ : ZMod q) : ZMod q :=
+  -(m₁ - m₂) * (r₁ - r₂)⁻¹
+
+/-- Retarget an existing full signature `(m₁, s₁)` onto any target message `mStar` once `y` is
+known: `⟨s₁.sig, s₁.salt + y⁻¹ * (m₁ - mStar)⟩`. -/
+@[expose] def retargetSig {q : ℕ} {G₁ : Type*} (y m₁ : ZMod q) (s₁ : FullSig G₁ q)
+    (mStar : ZMod q) : FullSig G₁ q :=
+  ⟨s₁.sig, s₁.salt + y⁻¹ * (m₁ - mStar)⟩
 
 variable {q : ℕ} {G₁ G₂ GT : Type*}
   [AddCommGroup G₁] [Module (ZMod q) G₁]
   [AddCommGroup G₂] [Module (ZMod q) G₂]
   [AddCommGroup GT] [Module (ZMod q) GT]
-
-/-- Closed-form secret key component `y` recovered from two colliding signatures `(m₁, r₁)` and
-`(m₂, r₂)`: `-(m₁ - m₂) * (r₁ - r₂)⁻¹`. -/
-@[expose] def recoverY (m₁ r₁ m₂ r₂ : ZMod q) : ZMod q :=
-  -(m₁ - m₂) * (r₁ - r₂)⁻¹
 
 private theorem recoverY_eq_of_linear_eq {q : ℕ} [Fact q.Prime] {y m₁ r₁ m₂ r₂ : ZMod q}
     (heq : m₁ + y * r₁ = m₂ + y * r₂) (hr : r₁ ≠ r₂) :
@@ -409,6 +451,25 @@ theorem recoverY_of_sig_eq [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →�
     have hdiff := sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hpair_ne)
     exact add_left_cancel (by simpa only [add_assoc] using hdiff)
   exact recoverY_eq_of_linear_eq heq hsalt
+
+/-- Verification preservation for `retargetSig`: whenever `s₁` verifies on `m₁` and `y ≠ 0`,
+`retargetSig y m₁ s₁ mStar` verifies on `mStar`. -/
+theorem fullVerify_retargetSig [Fact q.Prime] (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
+    (g₁ : G₁) (g₂ : G₂) {x y m₁ mStar : ZMod q} (hy : y ≠ 0) {s₁ : FullSig G₁ q}
+    (hv : fullVerify pair g₁ g₂ (x • g₂) (y • g₂) m₁ s₁) :
+    fullVerify pair g₁ g₂ (x • g₂) (y • g₂) mStar (retargetSig y m₁ s₁ mStar) := by
+  have hlin : x • g₂ + mStar • g₂ + (s₁.salt + y⁻¹ * (m₁ - mStar)) • (y • g₂) =
+      x • g₂ + m₁ • g₂ + s₁.salt • (y • g₂) := by
+    simp only [smul_smul, ← add_smul]
+    congr 1
+    calc
+      x + mStar + (s₁.salt + y⁻¹ * (m₁ - mStar)) * y
+        = x + mStar + s₁.salt * y + (m₁ - mStar) * (y⁻¹ * y) := by ring
+      _ = x + mStar + s₁.salt * y + (m₁ - mStar) * 1 := by
+          rw [inv_mul_cancel₀ hy]
+      _ = x + m₁ + s₁.salt * y := by ring
+  rw [fullVerify, retargetSig, hlin]
+  exact hv
 
 /-- **Algebraic exponent-collision / SDH-equation dichotomy**: given any finite set `Q` of
 `(m_i, r_i)` message-salt pairs and a valid signature `s*` on `m*` with `(m*, s*.salt) ∉ Q`:

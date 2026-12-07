@@ -23,7 +23,8 @@ multiplication pairing `LinearMap.mul (ZMod q) (ZMod q)` on `ZMod 7` and `ZMod 1
 2. **Full Boneh–Boyen (`ZMod 7` and `ZMod 11`):**
    - Exhaustive completeness across `(m, r)` pairs, forbidden-salt `fullSign = none` boundary,
      and tampered message/salt failures.
-   - Collision key recovery (`recoverY`) when two signatures produce the same group element.
+   - Collision key recovery (`recoverY`) when two signatures produce the same group element, and
+     the `y = 0` failure boundary of `retargetSig` when retargeting onto a new message.
    - Degenerate zero pairing collapsing verification.
 -/
 
@@ -65,6 +66,14 @@ theorem fullBB_exec_collision_and_boundaries :
        recoverY 1 s₁.salt 5 s₂.salt = (4 : ZMod 11)) ∧
     fullVerify (0 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7)
       1 1 (3 • (1 : ZMod 7)) (5 • (1 : ZMod 7)) 1 (fullSignVal (1 : ZMod 7) 3 5 1 2) := by
+  decide +kernel
+
+private theorem retargetSig_zero_y_boundary :
+    fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7))
+        ((0 : ZMod 7) • (1 : ZMod 7)) 1 (fullSignVal (1 : ZMod 7) 3 0 1 0) ∧
+      ¬ fullVerify (LinearMap.mul (ZMod 7) (ZMod 7)) 1 1 (3 • (1 : ZMod 7))
+        ((0 : ZMod 7) • (1 : ZMod 7)) 2
+        (retargetSig (0 : ZMod 7) 1 (fullSignVal (1 : ZMod 7) 3 0 1 0) 2) := by
   decide +kernel
 
 end CslibFrontierTests.Crypto.BonehBoyenSig
