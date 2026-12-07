@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.ExplicitCapture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.Time
-import CslibFrontier.Computability.Probabilistic.Time.Capture
+import CslibFrontier.Computability.Probabilistic.Time.ExplicitCapture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind

@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Time.Capture
+public import CslibFrontier.Computability.Probabilistic.Time.ExplicitCapture
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
@@ -22,7 +22,7 @@ import CslibFrontier.Tactic.PPT
 Concrete adversary time predicates (`AdversaryWithinTime`, `LoRAdversaryWithinTime`) and the
 adaptive left-or-right distinguisher runtime bound (`withinTimeUpTo_lorKeyDistinguisherConst`) used
 by concrete `(t, q, ε)` lattice and ML-KEM IND-CPA step-transfer lemmas. Generic explicit-time
-halting combinators live in `CslibFrontier.Computability.Probabilistic.Time.Capture`,
+halting combinators live in `CslibFrontier.Computability.Probabilistic.Time.ExplicitCapture`,
 `CslibFrontier.Computability.Probabilistic.Oracle.Time.ExplicitCapture`, and
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds`.
 
