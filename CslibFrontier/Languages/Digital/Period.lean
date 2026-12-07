@@ -33,10 +33,13 @@ A netlist's state matrix is a companion matrix of a code `p` (`Cslib.polyOfCode`
 satisfy their polynomial (`Cslib.Digital.aeval_companion`,
 `Cslib.Digital.aeval_companion_transpose`).
 
-**Periods.** For a matrix `C` with `P(C) = 0` and `P` irreducible, every nonzero state returns
-exactly after the multiplicative order of `X` modulo `P`: the map `g ↦ g(C)` from `K[X]` sends
-every `g` coprime to `P` to an invertible matrix, so `(C ^ t - 1) x = 0` with `x ≠ 0` forces
-that `P` divides `X ^ t - 1` (`Cslib.Digital.minimalPeriod_mulVec`). With the order certified as
+**Periods.** For a matrix `C` with `P(C) = 0` and `P` irreducible, the minimal period of every
+nonzero state equals the multiplicative order of `X` modulo `P`: the map `g ↦ g(C)` from `K[X]`
+sends every `g` coprime to `P` to an invertible matrix, so `(C ^ t - 1) x = 0` with `x ≠ 0`
+forces that `P` divides `X ^ t - 1` (`Cslib.Digital.minimalPeriod_mulVec`). Both sides follow
+Mathlib's conventions, in which the value `0` means that there is no positive return: for
+`P = X` the root is `0`, of order `0`, and `C` may be the zero matrix, whose nonzero states
+never return. With the order certified as
 `2 ^ n - 1` (`Cslib.checkOrder`, with Pratt certificates or Lucas-Lehmer), an LFSR has period
 `2 ^ n - 1` from every nonzero state (`Cslib.Digital.Netlist.minimalPeriod_step_of_primitive`).
 
@@ -223,7 +226,7 @@ theorem minimalPeriod_mulVec (f : K[X] →+* Matrix ι ι S) {P : K[X]} (hP : Ir
 end Period
 
 /-- The evaluation of polynomials over `𝔽₂ = ZMod 2` at a matrix of bits. -/
-noncomputable def evalBits {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι Bool) :
+private noncomputable def evalBits {ι : Type*} [Fintype ι] [DecidableEq ι] (M : Matrix ι ι Bool) :
     (ZMod 2)[X] →+* Matrix ι ι Bool :=
   (aeval M).toRingHom.comp (mapRingHom BitString.bitEquiv.toRingHom)
 
@@ -283,15 +286,10 @@ def ofRows (n : ℕ) (rows : List ℕ) : Matrix (Fin n) (Fin n) Bool :=
 
 variable {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommRing R] {T T' C₁ C₂ : Matrix ι ι R}
 
-private theorem pow_similar (hs : T * C₁ = C₂ * T) (t : ℕ) : T * C₁ ^ t = C₂ ^ t * T := by
-  induction t with
-  | zero => simp
-  | succ t ih => rw [pow_succ, ← mul_assoc, ih, mul_assoc, hs, ← mul_assoc, ← pow_succ]
-
 /-- `T` carries the orbit of `x` under `C₁` to the orbit of `T x` under `C₂`. -/
-theorem pow_mulVec_of_similar (hs : T * C₁ = C₂ * T) (t : ℕ) (x : ι → R) :
+private theorem pow_mulVec_of_similar (hs : T * C₁ = C₂ * T) (t : ℕ) (x : ι → R) :
     C₂ ^ t *ᵥ (T *ᵥ x) = T *ᵥ (C₁ ^ t *ᵥ x) := by
-  rw [mulVec_mulVec, mulVec_mulVec, pow_similar hs]
+  rw [mulVec_mulVec, mulVec_mulVec, (SemiconjBy.pow_right hs t).eq]
 
 /-- **Similar matrices have the same periods**: with `T' T = 1` and `T C₁ = C₂ T`, the state
 `T x` has the same minimal period under `C₂` as `x` under `C₁`. -/
@@ -304,9 +302,7 @@ theorem minimalPeriod_mulVec_of_similar (hT : T' * T = 1) (hs : T * C₁ = C₂ 
       have := congrArg (T' *ᵥ ·) h
       simpa only [mulVec_mulVec, ← mul_assoc, hT, one_mul, one_mulVec] using this
     · intro h; rw [h]
-  refine Nat.dvd_antisymm ?_ ?_
-  · exact isPeriodicPt_iff_minimalPeriod_dvd.1 ((hiff _).2 (isPeriodicPt_minimalPeriod _ _))
-  · exact isPeriodicPt_iff_minimalPeriod_dvd.1 ((hiff _).1 (isPeriodicPt_minimalPeriod _ _))
+  exact minimalPeriod_eq_minimalPeriod_iff.2 hiff
 
 /-- **Similar matrices have the same readout sequences**: the readout `w` of the orbit of `x`
 under `C₁` is the readout `w T'` of the orbit of `T x` under `C₂`, and conversely the readout

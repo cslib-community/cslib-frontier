@@ -20,9 +20,11 @@ import Mathlib.RingTheory.Ideal.Quotient.Basic
 For a polynomial `P` of degree `n ≥ 1` over a finite field `K` with `q` elements, the quotient
 `K[X] / (P)` has `q ^ n` elements. If `X` has multiplicative order `q ^ n - 1` there, its powers
 are `q ^ n - 1` distinct units, so every nonzero element is a unit, the quotient is a field and
-`P` is irreducible (`Cslib.irreducible_of_orderOf_root`). Such a `P` is *primitive*: its root
-generates the multiplicative group of the field. Over `𝔽₂` the order `2 ^ n - 1` is the longest
-period of a linear feedback shift register with `n` flip-flops.
+`P` is irreducible (`Cslib.irreducible_of_orderOf_root`). The monic associate of such a `P` is
+*primitive* in the convention of the reference below, where a primitive polynomial is the minimal
+polynomial of a generator of the multiplicative group of the field, hence monic; `P` itself need
+not be monic (over `ZMod 3`, `2 * (X + 1)` has `X` of order `3 - 1`). Over `𝔽₂` the order
+`2 ^ n - 1` is the longest period of a linear feedback shift register with `n` flip-flops.
 
 The order of `X` modulo a binary polynomial code `p` (`Cslib.polyOfCode`) is certified by
 `Cslib.checkOrder`, with the arithmetic of `Cslib.powModCode`: for a claimed order `N` and its

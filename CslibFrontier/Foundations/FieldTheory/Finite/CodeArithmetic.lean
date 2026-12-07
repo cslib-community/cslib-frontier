@@ -21,8 +21,11 @@ remainder and the modular power of codes as loops that `decide +kernel` runs fas
 meaning in `(ZMod 2)[X]`.
 
 The loops are structural recursions on an explicit number of rounds (*fuel*), since the kernel does
-not unfold well-founded recursion such as `Cslib.clmul`'s. The fuel of `Cslib.clmulFuel`,
-`Cslib.modCode` and `Cslib.powModCode` suffices for every argument.
+not unfold well-founded recursion such as `Cslib.clmul`'s. `Cslib.clmulFuel` takes the fuel from
+its caller, and computes `Cslib.clmul` only when the fuel is large enough
+(`Cslib.clmulFuel_eq_clmul`; with no fuel, `clmulFuel 0 1 1 = 0`). The wrappers
+`Cslib.mulCode`, `Cslib.modCode` and `Cslib.powModCode` choose fuel that suffices for every
+argument.
 
 **Relation to `BinaryPolynomial.lean`.** `Cslib.modBits` and `Cslib.modMulBits` in
 `CslibFrontier/Foundations/FieldTheory/Finite/BinaryPolynomial.lean` already compute remainders
