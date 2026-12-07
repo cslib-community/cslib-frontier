@@ -20,8 +20,7 @@ Private standalone tests exercising:
 * `CCA2AdversaryOf.IsQueryBounded.toInterleaved`, `isQueryBounded_maulAdversary`, and
   `isQueryBounded_sloppyAdversary`, together with pure query-bounded (non-PPT)
   `Game.IndistinguishableWithin.not_of_lt` refutations on `echoEncrypt` and `sloppyEncrypt`.
-* `isQueryBounded_interleavedToSingle` (including arbitrary `state` words via `remRounds ≤ Q n`
-  clamping) and `eval_cca2GameOn_interleavedToSingle` on
+* `isQueryBounded_interleavedToSingle` and `eval_cca2GameOn_interleavedToSingle` on
   `constKeyGen`/`constEncrypt`/`constDecrypt`.
 -/
 
@@ -162,14 +161,11 @@ private def twoRoundInterleavedAdv : InterleavedCCA2Adversary where
     return (.challenge false true, [])
   finish _ _ _ _ := pure false
 
-/-- Checks `isQueryBounded_interleavedToSingle` (including arbitrary `state` words handled by
-in-place `remRounds ≤ Q n` clamping) and `eval_cca2GameOn_interleavedToSingle` on
+/-- Checks `isQueryBounded_interleavedToSingle` and `eval_cca2GameOn_interleavedToSingle` on
 `twoRoundInterleavedAdv`. -/
 private theorem interleavedToSingle_queryBounded_checks :
     (interleavedToSingle (fun _ _ _ _ => true) constEncrypt (fun _ _ => 1) (fun _ => 2)
       twoRoundInterleavedAdv).IsQueryBounded (fun _ => 2 * (1 + 1)) (fun _ => 2 * (1 + 1) + 0) ∧
-    ((interleavedToSingle (fun _ _ _ _ => true) constEncrypt (fun _ _ => 1) (fun _ => 2)
-      twoRoundInterleavedAdv).guess 0 (List.replicate 64 true) []).IsQueryBounded 4 ∧
     ProbComp.eval (cca2GameOn (fun _ _ _ _ => true) encBool constKeyGen constEncrypt constDecrypt
       (interleavedToSingle (fun _ _ _ _ => true) constEncrypt (fun _ _ => 1) (fun _ => 2)
         twoRoundInterleavedAdv) false 0) =
@@ -183,7 +179,7 @@ private theorem interleavedToSingle_queryBounded_checks :
       OracleComp.IsCostBounded.pure _ 0
   have hred := isQueryBounded_interleavedToSingle (fun _ _ _ _ => true) constEncrypt
     (fun _ _ => 1) (fun _ => 2) hQ
-  refine ⟨hred, hred.2 0 (List.replicate 64 true) [], ?_⟩
+  refine ⟨hred, ?_⟩
   exact eval_cca2GameOn_interleavedToSingle (fun _ _ _ _ => true) encBool constKeyGen constEncrypt
     constDecrypt (fun _ _ => 1) (fun _ => 2) twoRoundInterleavedAdv false 0 le_rfl
 

@@ -963,7 +963,10 @@ noncomputable def interleavedToSingleAt {Msg : Type} [Inhabited Msg]
 /-- Single-challenge `CCA2AdversaryOf Msg` reduction that samples a uniform dyadic round index
 `split ← ProbOracleComp.sample (sampleDyadicIndex (Q n))` in Phase 1 and runs
 `interleavedToSingleAt valid encrypt decBound adversary split`
-([BonehShoup2023], Section 12.1, Theorem 12.1, printed p. 468). -/
+([BonehShoup2023], Section 12.1, Theorem 12.1, printed p. 468). Phase 2 clamps
+`(interleavedSingleStateDecoder.decode state).remRounds ≤ Q n` (returning `pure false`
+otherwise) so `guess` stays query-bounded on arbitrary `state` words, explaining why
+`eval_cca2GameOn_interleavedToSingle` assumes `adversary.numRounds n ≤ Q n`. -/
 noncomputable def interleavedToSingle {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
@@ -1440,12 +1443,9 @@ private theorem isQueryBounded_interleavedOpenRoundStep {Msg : Type} [Inhabited 
       (qStep n + 1) := by
   dsimp only [interleavedOpenRoundStep]
   refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-  refine OracleComp.IsCostBounded.run_interpret (fun q st => ?_)
+  exact ProbOracleComp.IsCostBounded.run_interpret
+    (isQueryBounded_multiPhase2FilterHandler (decBound n) loopSt.forbidden)
     (isQueryBounded_interleavedInnerRound valid encrypt decBound hstep roundBit n pk loopSt) ()
-  rcases q with m | req
-  · simpa [OracleComp.sumHandler, StateT.lift, OracleComp.isCostBounded_map_iff] using
-      ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-  · exact isQueryBounded_multiPhase2FilterHandler (decBound n) loopSt.forbidden req st
 
 private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -1468,13 +1468,10 @@ private theorem isQueryBounded_interleavedToSingle_choose {Msg : Type} [Inhabite
     refine (hiter.bind (m := qStep n) fun stMid => ?_).mono ?_
     · rw [← Nat.add_zero (qStep n)]
       refine ((OracleComp.isCostBounded_map_iff Prod.fst _ _).mpr
-        (OracleComp.IsCostBounded.run_interpret (fun q st => ?_)
+        (ProbOracleComp.IsCostBounded.run_interpret
+          (isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden)
           (hStep n pk stMid.state stMid.lastReply) ())).bind (m := 0) fun _ => ?_
-      · rcases q with m | req
-        · simpa [OracleComp.sumHandler, StateT.lift, OracleComp.isCostBounded_map_iff] using
-            ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-        · exact isQueryBounded_multiPhase2FilterHandler (decBound n) stMid.forbidden req st
-      · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+      split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
     · have hle : split + 1 ≤ Q n := lt_of_lt_of_le hlt (hRounds n)
       calc
         split * (qStep n + 1) + qStep n ≤ (split + 1) * (qStep n + 1) := by
@@ -1505,13 +1502,10 @@ private theorem isQueryBounded_interleavedToSingle_guess {Msg : Type} [Inhabited
         decSt.remRounds (decSt.state, true :: ct, ct :: decSt.forbidden)
       refine (hiter.bind fun finalSt => ?_).mono
         (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcap) _)
-      refine (OracleComp.IsCostBounded.run_interpret (fun q st => ?_)
+      refine (ProbOracleComp.IsCostBounded.run_interpret
+        (isQueryBounded_multiPhase2FilterHandler (decBound n) finalSt.forbidden)
         (hFinish n decSt.pk finalSt.state finalSt.lastReply) ()).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
-      rcases q with m | req
-      · simpa [OracleComp.sumHandler, StateT.lift, OracleComp.isCostBounded_map_iff] using
-          ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-      · exact isQueryBounded_multiPhase2FilterHandler (decBound n) finalSt.forbidden req st
     · simp only [decSt, hact, Bool.false_eq_true, ↓reduceIte]
       exact OracleComp.IsCostBounded.pure _ (Q n * (qStep n + 1) + qFinish n)
   · simp only [decSt, hcap, ↓reduceIte]
