@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -30,6 +29,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Randomized-Base Word-Level VRF and Pseudorandomness without Post-Challenge Queries
@@ -231,64 +231,16 @@ otherwise computes `(sk.secretExp + x)⁻¹ mod q` via Fermat's little theorem
     (P.pairEncoded (d, out.proofWord, pkPlusX) == targetWord) &&
     (P.pairEncoded (d, out.proofWord, g₁Word) == out.valueWord)
 
-private structure KeyGenDraws (α : Type) where
-  caller : α
-  δRaw : ℕ
-  s : ℕ
-
-private enc_structure encKeyGenDraws (α : Type) (enc : α ↪ List Bool) : KeyGenDraws α where
-  caller : enc,
-  δRaw : encNat,
-  s : encNat
-
-private def toKeyGenDraws {α : Type} : (α × ℕ) × ℕ → KeyGenDraws α
-  | ((caller, δRaw), s) => ⟨caller, δRaw, s⟩
-
 /-- Word-level VRF key generation runs in strict probabilistic polynomial time. -/
 @[fun_prop] theorem isPPTOn_dyWordKeyGen (P : PairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {d : α → P.G₀.Desc}
     (hn : ComputableInPolyTime n enc encUnary)
     (hd : ComputableInPolyTime d enc P.G₀.encDesc) :
     IsPPTOn enc encWordKeyPair (fun a => dyWordKeyGen P (n a) (d a)) := by
-  have hto : ComputableInPolyTime toKeyGenDraws
-      (encProd (encProd enc encNat) encNat) (encKeyGenDraws α enc) :=
-    encKeyGenDraws_mk_polyTime α enc
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)
-  have hdQ : ComputableInPolyTime (fun q : KeyGenDraws α => d q.caller)
-      (encKeyGenDraws α enc) P.G₀.encDesc :=
-    hd.comp (encKeyGenDraws_caller_polyTime α enc .id')
-  have hδRaw : ComputableInPolyTime (fun q : KeyGenDraws α => q.δRaw)
-      (encKeyGenDraws α enc) encNat :=
-    encKeyGenDraws_δRaw_polyTime α enc .id'
-  have hδ : ComputableInPolyTime (fun q : KeyGenDraws α => if q.δRaw = 0 then 1 else q.δRaw)
-      (encKeyGenDraws α enc) encNat :=
-    .ite_decide (.decide_eq' hδRaw (.const 0)) (.const 1) hδRaw
-  have hs : ComputableInPolyTime (fun q : KeyGenDraws α => q.s)
-      (encKeyGenDraws α enc) encNat :=
-    encKeyGenDraws_s_polyTime α enc .id'
-  have hbase := P.G₀.computableInPolyTime_smul.comp
-    (hdQ.prod (hδ.prod (P.G₀.computableInPolyTime_encode_generator hdQ)))
-  have hpk₁ := P.G₁.computableInPolyTime_smul.comp
-    (hdQ.prod (hs.prod (P.G₁.toFamily.computableInPolyTime_encode_generator hdQ)))
-  have hdetOnDraws : ComputableInPolyTime
-      (fun q : KeyGenDraws α =>
-        WordKeyPair.mk ⟨if q.δRaw = 0 then 1 else q.δRaw, q.s⟩
-          ⟨P.G₀.smul (d q.caller, if q.δRaw = 0 then 1 else q.δRaw,
-            P.G₀.encode (d q.caller) (P.G₀.generator (d q.caller))),
-           P.G₁.smul (d q.caller, q.s,
-            P.G₁.encode (d q.caller) (P.G₁.generator (d q.caller)))⟩)
-      (encKeyGenDraws α enc) encWordKeyPair :=
-    encWordKeyPair_mk_polyTime (encWordSecretKey_mk_polyTime hδ hs)
-      (encWordPublicKey_mk_polyTime hbase hpk₁)
-  have h1 : IsPPTOn enc encNat (fun a => P.G₀.sampleExp (n a) (d a)) :=
-    P.G₀.isPPTOn_sampleExp hn hd
-  have h2 : IsPPTOn (encProd enc encNat) encNat (fun p => P.G₀.sampleExp (n p.1) (d p.1)) :=
-    h1.preprocess (.fst _ _)
-  refine (IsPPTOn.bind_pair h1 (IsPPTOn.map_pair h2 (hdetOnDraws.comp hto))).congr fun a => ?_
-  simp only [dyWordKeyGen, Function.comp_apply, toKeyGenDraws, pmf_norm]
-  congr 1
+  have _ := P.G₁.computableInPolyTime_smul
+  have _ : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+    P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
+  realize_ppt [dyWordKeyGen]
 
 /-- Word-level VRF evaluation with proof runs in deterministic polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_dyWordEvalWithProof (P : PairingGroupFamily)
@@ -300,19 +252,12 @@ private def toKeyGenDraws {α : Type} : (α × ℕ) × ℕ → KeyGenDraws α
     (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => dyWordEvalWithProof P (d a) (sk a) (pk a) (x a))
       enc (encSilentOption encWordEvalOutput) := by
-  unfold dyWordEvalWithProof
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hmod : ComputableInPolyTime
-      (fun a => ((sk a).secretExp + x a) % P.G₀.order (d a)) enc encNat :=
-    .binary_mod' (.binary_add' (encWordSecretKey_secretExp_polyTime hsk) hx) hq
-  have hpow := computableInPolyTime_powMod hq hmod (.binary_sub' hq (.const 2))
-  have hpi := P.G₀.computableInPolyTime_smul.comp
-    (hd.prod (hpow.prod (encWordPublicKey_baseWord_polyTime hpk)))
-  have hg₁ := P.G₁.toFamily.computableInPolyTime_encode_generator hd
-  have hy := P.computableInPolyTime_pairEncoded.comp (hd.prod (hpi.prod hg₁))
-  have hsome := (ComputableInPolyTime.optionSome encWordEvalOutput).comp
-    (encWordEvalOutput_mk_polyTime hy hpi)
-  exact .ite_decide (.decide_eq' hmod (.const 0)) (.const none) hsome
+  have _ := P.computableInPolyTime_pairEncoded
+  have _ := ComputableInPolyTime.binary_mod
+  have _ : ComputableInPolyTime (fun ⟨q, a, e⟩ => powMod q a e)
+      (encProd encNat (encProd encNat encNat)) encNat :=
+    computableInPolyTime_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [dyWordEvalWithProof]
 
 /-- Word-level VRF verification runs in deterministic polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_dyWordVerify (P : PairingGroupFamily)
@@ -324,20 +269,10 @@ private def toKeyGenDraws {α : Type} : (α × ℕ) × ℕ → KeyGenDraws α
     (hout : ComputableInPolyTime out enc encWordEvalOutput) :
     ComputableInPolyTime (fun a => dyWordVerify P (d a) (pk a) (x a) (out a))
       enc encBool := by
-  unfold dyWordVerify
-  have hbase := encWordPublicKey_baseWord_polyTime hpk
-  have hpkWord := encWordPublicKey_pkWord_polyTime hpk
-  have hy := encWordEvalOutput_valueWord_polyTime hout
-  have hpi := encWordEvalOutput_proofWord_polyTime hout
-  have hg₁ := P.G₁.toFamily.computableInPolyTime_encode_generator hd
-  have hne0 := ComputableInPolyTime.bool_not.comp
-    (hbase.beq (P.G₀.computableInPolyTime_encode_zero hd))
-  have hxSmul := P.G₁.computableInPolyTime_smul.comp (hd.prod (hx.prod hg₁))
-  have hpkx := P.G₁.computableInPolyTime_add.comp (hd.prod (hpkWord.prod hxSmul))
-  have htgt := P.computableInPolyTime_pairEncoded.comp (hd.prod (hbase.prod hg₁))
-  have hp₁ := P.computableInPolyTime_pairEncoded.comp (hd.prod (hpi.prod hpkx))
-  have hp₂ := P.computableInPolyTime_pairEncoded.comp (hd.prod (hpi.prod hg₁))
-  exact .bool_and' (.bool_and' hne0 (hp₁.beq htgt)) (hp₂.beq hy)
+  have _ := P.G₁.computableInPolyTime_add
+  have _ := P.G₁.computableInPolyTime_smul
+  have _ := P.computableInPolyTime_pairEncoded
+  realize_ppt [dyWordVerify, bne]
 
 private lemma mod_eq_zero_iff_zmod_add_eq_zero {q : ℕ} (a b : ℕ) :
     (a + b) % q = 0 ↔ ((a : ZMod q) + (b : ZMod q)) = 0 := by
@@ -667,48 +602,25 @@ private enc_structure simCallerEnc (P : PairingGroupFamily) : SimCaller P where
   xGuess : encUnary,
   r : encNat
 
-private structure SimOracleCall (P : PairingGroupFamily) where
-  caller : SimCaller P
-  reqBits : List Bool
-  aborted : Bool
+private lemma computableInPolyTime_simShiftedPoly (P : PairingGroupFamily) {B : ℕ → ℕ}
+    (hB : ComputableInPolyTime B encUnary encUnary) :
+    ComputableInPolyTime
+      (fun c : SimCaller P =>
+        shiftedLinearPoly (P.G₀.order c.input.groupParameters) (B c.input.secParam) c.xGuess none)
+      (simCallerEnc P) (encList encNat) :=
+  computableInPolyTime_shiftedLinearPoly
+    (fun c : SimCaller P => (P.G₀.prime_order c.input.groupParameters).pos)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
-private enc_structure encSimOracleCall (P : PairingGroupFamily) : SimOracleCall P where
-  caller : (simCallerEnc P),
-  reqBits : encBits,
-  aborted : encBool
-
-private def toSimOracleCall {P : PairingGroupFamily} :
-    SimCaller P × (Unit × List Bool) × Bool → SimOracleCall P
-  | (caller, (_, reqBits), aborted) => ⟨caller, reqBits, aborted⟩
-
-private lemma computableInPolyTime_toSimOracleCall (P : PairingGroupFamily) :
-    ComputableInPolyTime toSimOracleCall
-      (encHandlerCall (simCallerEnc P) (encFinEnum Unit) encBool)
-      (encSimOracleCall P) :=
-  encSimOracleCall_mk_polyTime P (.fst _ _)
-    ((ComputableInPolyTime.snd _ _).comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
-    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-
-private structure SimAfterChooseIn (P : PairingGroupFamily) where
-  caller : SimCaller P
-  choice : WordChoice
-  aborted : Bool
-
-private enc_structure encSimAfterChooseIn (P : PairingGroupFamily) : SimAfterChooseIn P where
-  caller : (simCallerEnc P),
-  choice : encWordChoice,
-  aborted : encBool
-
-private def toSimAfterChooseIn {P : PairingGroupFamily} :
-    SimCaller P × WordChoice × Bool → SimAfterChooseIn P
-  | (caller, choice, aborted) => ⟨caller, choice, aborted⟩
-
-private lemma computableInPolyTime_toSimAfterChooseIn (P : PairingGroupFamily) :
-    ComputableInPolyTime toSimAfterChooseIn
-      (encProd (simCallerEnc P) (encProd encWordChoice encBool))
-      (encSimAfterChooseIn P) :=
-  .of_eq fun | (_, _, _) => rfl
+private lemma computableInPolyTime_simEvalPowers₀ (P : PairingGroupFamily) :
+    ComputableInPolyTime
+      (fun p : QDBDHIInput P × List ℕ =>
+        evalPowers₀ P p.1.groupParameters p.2
+          (p.1.powers₀.map (P.G₀.encode p.1.groupParameters)))
+      (encProd P.encQDBDHIInput (encList encNat)) encBits :=
+  computableInPolyTime_evalPowers₀ P (by realize_ppt) (by realize_ppt)
+    ((encQDBDHIInput_powers₀_bits P).comp (by realize_ppt))
+    (fun _ pw hpw => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp hpw; exact ⟨u, rfl⟩)
 
 private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
@@ -717,33 +629,19 @@ private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : �
         dyVrfSimReply P (B p.1.input.secParam) p.1.input.groupParameters p.1.xGuess p.1.r
           (p.1.input.powers₀.map (P.G₀.encode p.1.input.groupParameters)) (ofBits p.2))
       (encProd (simCallerEnc P) encBits) encBits := by
-  unfold dyVrfSimReply
-  have hxIn : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.input)
-      (encProd (simCallerEnc P) encBits) P.encQDBDHIInput := by fun_prop
-  have hd : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.input.groupParameters)
-      (encProd (simCallerEnc P) encBits) P.G₀.encDesc := by fun_prop
-  have hn : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.input.secParam)
-      (encProd (simCallerEnc P) encBits) encUnary := by fun_prop
-  have hxGuess : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.xGuess)
-      (encProd (simCallerEnc P) encBits) encUnary := by fun_prop
-  have hr : ComputableInPolyTime (fun p : SimCaller P × List Bool => p.1.r)
-      (encProd (simCallerEnc P) encBits) encNat := by fun_prop
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hbound := hB.comp hn
-  have hbits : ComputableInPolyTime (fun p : SimCaller P × List Bool => ofBits p.2)
-      (encProd (simCallerEnc P) encBits) encNat := by fun_prop
-  have hskip := (ComputableInPolyTime.optionSome encUnary).comp
-    (ComputableInPolyTime.binary_min_unary' hbound hbits)
-  have hqCoeffs := computableInPolyTime_shiftedLinearPoly
-    (fun p : SimCaller P × List Bool => (P.G₀.prime_order p.1.input.groupParameters).pos)
-    hq hbound hxGuess hskip
-  have heval := computableInPolyTime_evalPowers₀ P hd hqCoeffs
-    ((encQDBDHIInput_powers₀_bits P).comp hxIn)
-    (fun _ pw hpw => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp hpw; exact ⟨u, rfl⟩)
-  have hpi := P.G₀.computableInPolyTime_smul.comp (hd.prod (hr.prod heval))
-  have hg₁ := P.G₁.toFamily.computableInPolyTime_encode_generator hd
-  have hy := P.computableInPolyTime_pairEncoded.comp (hd.prod (hpi.prod hg₁))
-  exact ComputableInPolyTime.encoding_comp (encWordEvalOutput_mk_polyTime hy hpi)
+  have _ := P.computableInPolyTime_pairEncoded
+  have _ := computableInPolyTime_simEvalPowers₀ P
+  have _ : ComputableInPolyTime
+      (fun p : SimCaller P × List Bool =>
+        shiftedLinearPoly (P.G₀.order p.1.input.groupParameters) (B p.1.input.secParam)
+          p.1.xGuess (some (min (B p.1.input.secParam) (ofBits p.2))))
+      (encProd (simCallerEnc P) encBits) (encList encNat) :=
+    computableInPolyTime_shiftedLinearPoly
+      (fun p => (P.G₀.prime_order p.1.input.groupParameters).pos)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      ((ComputableInPolyTime.optionSome encUnary).comp
+        (.binary_min_unary' (by realize_ppt) (by realize_ppt)))
+  realize_ppt [dyVrfSimReply]
 
 private lemma computableInPolyTime_dyVrfPrep (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
@@ -752,36 +650,13 @@ private lemma computableInPolyTime_dyVrfPrep (P : PairingGroupFamily) {B : ℕ �
         WordChooseInput.mk c.input.secParam c.input.groupParameters
           (dyVrfSimPublicKey P B c.input c.xGuess c.r))
       (simCallerEnc P) (encWordChooseInput P) := by
-  unfold dyVrfSimPublicKey
-  have hxIn : ComputableInPolyTime (fun c : SimCaller P => c.input)
-      (simCallerEnc P) P.encQDBDHIInput := by fun_prop
-  have hd : ComputableInPolyTime (fun c : SimCaller P => c.input.groupParameters)
-      (simCallerEnc P) P.G₀.encDesc := by fun_prop
-  have hn : ComputableInPolyTime (fun c : SimCaller P => c.input.secParam)
-      (simCallerEnc P) encUnary := by fun_prop
-  have hxGuess : ComputableInPolyTime (fun c : SimCaller P => c.xGuess)
-      (simCallerEnc P) encUnary := by fun_prop
-  have hr : ComputableInPolyTime (fun c : SimCaller P => c.r)
-      (simCallerEnc P) encNat := by fun_prop
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hbound := hB.comp hn
-  have hnone := ComputableInPolyTime.const (encIn := simCallerEnc P)
-    (encOut := encSilentOption encUnary) (none : Option ℕ)
-  have hfCoeffs := computableInPolyTime_shiftedLinearPoly
-    (fun c : SimCaller P => (P.G₀.prime_order c.input.groupParameters).pos)
-    hq hbound hxGuess hnone
-  have hg₀Raw := computableInPolyTime_evalPowers₀ P hd hfCoeffs
-    ((encQDBDHIInput_powers₀_bits P).comp hxIn)
-    (fun _ pw hpw => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp hpw; exact ⟨u, rfl⟩)
-  have hbase := P.G₀.computableInPolyTime_smul.comp (hd.prod (hr.prod hg₀Raw))
-  have hg₁ := P.G₁.toFamily.computableInPolyTime_encode_generator hd
-  have hxBin := ComputableInPolyTime.unary_to_binary.comp hxGuess
-  have hneg := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.binary_mod' hxBin hq)) hq
-  have hshift := P.G₁.computableInPolyTime_smul.comp (hd.prod (hneg.prod hg₁))
-  have hpk₁ := P.G₁.computableInPolyTime_add.comp
-    (hd.prod ((encQDBDHIInput_leftOne_polyTime P hxIn).prod hshift))
-  exact encWordChooseInput_mk_polyTime P hn hd (encWordPublicKey_mk_polyTime hbase hpk₁)
+  have _ := P.G₁.computableInPolyTime_add
+  have _ := P.G₁.computableInPolyTime_smul
+  have _ := ComputableInPolyTime.binary_mod
+  have _ := computableInPolyTime_simShiftedPoly P hB
+  have _ := computableInPolyTime_simEvalPowers₀ P
+  dsimp only [dyVrfSimPublicKey]
+  realize_ppt
 
 private lemma isPPTOn_dyVrfSimOracle (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
@@ -790,45 +665,22 @@ private lemma isPPTOn_dyVrfSimOracle (P : PairingGroupFamily) {B : ℕ → ℕ}
       (fun ⟨c, req, st⟩ =>
         dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
           (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)) req st) := by
-  have hreply := computableInPolyTime_dyVrfSimReply P hB
-  have horacleOnStruct : ComputableInPolyTime
-      (fun s : SimOracleCall P =>
-        let xq := ofBits s.reqBits
-        if xq + 1 ≤ B s.caller.input.secParam then
-          if xq = s.caller.xGuess then ([], true)
+  have _ := computableInPolyTime_dyVrfSimReply P hB
+  have hdet : ComputableInPolyTime
+      (fun (⟨c, ⟨_, reqBits⟩, aborted⟩ : SimCaller P × (Unit × List Bool) × Bool) =>
+        let xq := ofBits reqBits
+        if xq < B c.input.secParam then
+          if xq == c.xGuess then ([], true)
           else
-            (dyVrfSimReply P (B s.caller.input.secParam) s.caller.input.groupParameters
-              s.caller.xGuess s.caller.r
-              (s.caller.input.powers₀.map (P.G₀.encode s.caller.input.groupParameters)) xq,
-             s.aborted)
-        else ([], s.aborted))
-      (encSimOracleCall P) (encProd encBits encBool) := by
-    have hxq : ComputableInPolyTime (fun s : SimOracleCall P => ofBits s.reqBits)
-        (encSimOracleCall P) encNat := by fun_prop
-    have hbBin : ComputableInPolyTime
-        (fun s : SimOracleCall P => B s.caller.input.secParam)
-        (encSimOracleCall P) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-    have hxGuess : ComputableInPolyTime (fun s : SimOracleCall P => s.caller.xGuess)
-        (encSimOracleCall P) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-    have harg : ComputableInPolyTime (fun s : SimOracleCall P => (s.caller, s.reqBits))
-        (encSimOracleCall P) (encProd (simCallerEnc P) encBits) := by fun_prop
-    have hstate : ComputableInPolyTime (fun s : SimOracleCall P => s.aborted)
-        (encSimOracleCall P) encBool := by fun_prop
-    exact .ite_decide (.binary_le' (.binary_add' hxq (.const 1)) hbBin)
-      (.ite_decide (.decide_eq' hxq hxGuess) (.const ([], true)) ((hreply.comp harg).prod hstate))
-      ((ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod hstate)
-  refine (horacleOnStruct.comp (computableInPolyTime_toSimOracleCall P)).isPPTOn.congr ?_
+            (dyVrfSimReply P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
+              (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)) xq, aborted)
+        else ([], aborted))
+      (encHandlerCall (simCallerEnc P) (encFinEnum Unit) encBool) (encProd encBits encBool) := by
+    realize_ppt
+  refine hdet.isPPTOn.congr ?_
   rintro ⟨c, ⟨_, req⟩, s⟩
-  dsimp only [Function.comp_apply, toSimOracleCall, dyVrfSimOracle]
-  by_cases h1 : ofBits req < B c.input.secParam
-  · have h1' : ofBits req + 1 ≤ B c.input.secParam := Nat.lt_iff_add_one_le.mp h1
-    by_cases h2 : ofBits req = c.xGuess
-    · simp [h2, h2 ▸ h1]
-    · simp [h1, h1', h2]
-  · have h1' : ¬(ofBits req + 1 ≤ B c.input.secParam) := mt Nat.lt_iff_add_one_le.mpr h1
-    simp [h1, h1']
+  dsimp only [dyVrfSimOracle]
+  split_ifs <;> rfl
 
 private lemma isPPTOn_dyVrfSimRun (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary)
@@ -837,19 +689,19 @@ private lemma isPPTOn_dyVrfSimRun (P : PairingGroupFamily) {B : ℕ → ℕ}
       (fun x => A.choose x.secParam x.groupParameters x.pk)) :
     IsPPTOn (simCallerEnc P) (encProd encWordChoice encBool)
       (fun c : SimCaller P =>
-        let x := c.input
-        let powersWords := x.powers₀.map (P.G₀.encode x.groupParameters)
-        ((A.choose x.secParam x.groupParameters (dyVrfSimPublicKey P B x c.xGuess c.r)).runState
-          (dyVrfSimOracle P (B x.secParam) x.groupParameters c.xGuess c.r powersWords)).run
+        ((A.choose c.input.secParam c.input.groupParameters
+            (dyVrfSimPublicKey P B c.input c.xGuess c.r)).runState
+          (dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
+            (c.input.powers₀.map (P.G₀.encode c.input.groupParameters)))).run
           false) := by
   let replyFn : SimCaller P × List Bool → List Bool := fun p =>
     dyVrfSimReply P (B p.1.input.secParam) p.1.input.groupParameters p.1.xGuess p.1.r
       (p.1.input.powers₀.map (P.G₀.encode p.1.input.groupParameters)) (ofBits p.2)
-  have hreply := computableInPolyTime_dyVrfSimReply P hB
+  have _ := computableInPolyTime_dyVrfSimReply P hB
   have hresComp : ComputableInPolyTime
       (fun pair : SimCaller P × List Bool => (replyFn pair).length + 1)
-      (encProd (simCallerEnc P) encBits) encUnary :=
-    .unary_add' (ComputableInPolyTime.length_bits.comp hreply) (.const 1)
+      (encProd (simCallerEnc P) encBits) encUnary := by
+    realize_ppt [replyFn]
   refine hA.isPPTOn_runState (operationEncoding := encFinEnum Unit)
     (oracle := fun c : SimCaller P =>
       dyVrfSimOracle P (B c.input.secParam) c.input.groupParameters c.xGuess c.r
@@ -859,7 +711,7 @@ private lemma isPPTOn_dyVrfSimRun (P : PairingGroupFamily) {B : ℕ → ℕ}
     (initial := fun _ => false)
     (resources := fun c reqBits => (replyFn (c, reqBits)).length + 1)
     (computableInPolyTime_dyVrfPrep P hB) (isPPTOn_dyVrfSimOracle P hB)
-    (.const false) (fun _ _ => True) (fun _ => trivial) hresComp ?_
+    (by realize_ppt) (fun _ _ => True) (fun _ => trivial) hresComp ?_
   intro c req s _ res hres
   dsimp only [dyVrfSimOracle] at hres
   split_ifs at hres with hlt heq <;>
@@ -867,115 +719,44 @@ private lemma isPPTOn_dyVrfSimRun (P : PairingGroupFamily) {B : ℕ → ℕ}
     subst hres <;>
     refine ⟨trivial, ?_, by simp [encBool]⟩ <;> simp [replyFn]
 
-private lemma computableInPolyTime_dyVrfGuessIn (P : PairingGroupFamily) {B : ℕ → ℕ}
+private lemma computableInPolyTime_dyVrfSimChallengeWord (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime
-      (fun q : SimAfterChooseIn P =>
-        WordGuessInput.mk q.caller.input.secParam
-          (dyVrfSimChallengeWord P B q.caller.input q.caller.xGuess q.caller.r)
-          q.choice.stateWord)
-      (encSimAfterChooseIn P) encWordGuessInput := by
-  unfold dyVrfSimChallengeWord
-  have hxIn : ComputableInPolyTime (fun q : SimAfterChooseIn P => q.caller.input)
-      (encSimAfterChooseIn P) P.encQDBDHIInput := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun q : SimAfterChooseIn P => q.caller.input.groupParameters)
-      (encSimAfterChooseIn P) P.G₀.encDesc := by fun_prop
-  have hn : ComputableInPolyTime
-      (fun q : SimAfterChooseIn P => q.caller.input.secParam)
-      (encSimAfterChooseIn P) encUnary := by fun_prop
-  have hxGuess : ComputableInPolyTime
-      (fun q : SimAfterChooseIn P => q.caller.xGuess)
-      (encSimAfterChooseIn P) encUnary := by fun_prop
-  have hr : ComputableInPolyTime (fun q : SimAfterChooseIn P => q.caller.r)
-      (encSimAfterChooseIn P) encNat := by fun_prop
-  have hst : ComputableInPolyTime (fun q : SimAfterChooseIn P => q.choice.stateWord)
-      (encSimAfterChooseIn P) encBits := by fun_prop
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hbound := hB.comp hn
-  have hnone := ComputableInPolyTime.const
-    (encIn := encSimAfterChooseIn P) (encOut := encSilentOption encUnary) (none : Option ℕ)
-  have hfCoeffs := computableInPolyTime_shiftedLinearPoly
-    (fun q : SimAfterChooseIn P => (P.G₀.prime_order q.caller.input.groupParameters).pos)
-    hq hbound hxGuess hnone
-  have hgEval := computableInPolyTime_evalPowers₀ P hd
-    ((ComputableInPolyTime.listTail encNat).comp hfCoeffs)
-    ((encQDBDHIInput_powers₀_bits P).comp hxIn)
-    (fun _ pw hpw => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp hpw; exact ⟨u, rfl⟩)
-  have hg₁ := P.G₁.toFamily.computableInPolyTime_encode_generator hd
-  have hpairG := P.computableInPolyTime_pairEncoded.comp (hd.prod (hgEval.prod hg₁))
-  have hz := encQDBDHIInput_targetChallenge_polyTime P hxIn
-  have hsmul1 := P.GT.computableInPolyTime_smul.comp
-    (hd.prod ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul'
-      hr ((ComputableInPolyTime.headD (encA := encNat) 0).comp hfCoeffs)) hq).prod hz))
-  have hsmul2 := P.GT.computableInPolyTime_smul.comp (hd.prod (hr.prod hpairG))
-  have hyStar := P.GT.computableInPolyTime_add.comp (hd.prod (hsmul1.prod hsmul2))
-  exact encWordGuessInput_mk_polyTime hn hyStar hst
+      (fun c : SimCaller P => dyVrfSimChallengeWord P B c.input c.xGuess c.r)
+      (simCallerEnc P) encBits := by
+  have _ := P.computableInPolyTime_pairEncoded
+  have _ := P.GT.computableInPolyTime_add
+  have _ := P.GT.computableInPolyTime_smul
+  have _ := ComputableInPolyTime.binary_mod
+  have _ := computableInPolyTime_simShiftedPoly P hB
+  have _ := computableInPolyTime_simEvalPowers₀ P
+  have _ := ComputableInPolyTime.listTail encNat
+  have _ := ComputableInPolyTime.headD (encA := encNat) (encL := encList encNat) 0
+  dsimp only [dyVrfSimChallengeWord]
+  realize_ppt
 
 private lemma isPPTOn_dyVrfAfterChoose (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary)
     {A : VRFAdversary P} (hA : A.IsPPT) :
     IsPPTOn (encProd (simCallerEnc P) (encProd encWordChoice encBool)) encBool
       (fun p => dyVrfSimAfterChoose P B A p.1.input p.1.xGuess p.1.r p.2) := by
-  have hcond : ComputableInPolyTime
-      (fun q : SimAfterChooseIn P =>
-        q.aborted || !(decide (q.choice.xStar + 1 ≤ B q.caller.input.secParam)) ||
-          !(q.choice.xStar == q.caller.xGuess))
-      (encSimAfterChooseIn P) encBool := by
-    have hxStar : ComputableInPolyTime (fun q : SimAfterChooseIn P => q.choice.xStar)
-        (encSimAfterChooseIn P) encNat := by fun_prop
-    have hbound' : ComputableInPolyTime
-        (fun q : SimAfterChooseIn P => B q.caller.input.secParam)
-        (encSimAfterChooseIn P) encUnary := by fun_prop
-    have hxGuess' : ComputableInPolyTime (fun q : SimAfterChooseIn P => q.caller.xGuess)
-        (encSimAfterChooseIn P) encUnary := by fun_prop
-    have hab : ComputableInPolyTime (fun q : SimAfterChooseIn P => q.aborted)
-        (encSimAfterChooseIn P) encBool := by fun_prop
-    have hlt := ComputableInPolyTime.binary_le' (.binary_add' hxStar (.const 1))
-      (ComputableInPolyTime.unary_to_binary.comp hbound')
-    have heq := hxStar.beq (ComputableInPolyTime.unary_to_binary.comp hxGuess')
-    exact .bool_or' (.bool_or' hab (ComputableInPolyTime.bool_not.comp hlt))
-      (ComputableInPolyTime.bool_not.comp heq)
-  have hcond' : ComputableInPolyTime
-      (fun q : SimAfterChooseIn P =>
-        decide ((q.aborted || !(q.choice.xStar < B q.caller.input.secParam) ||
-          !(q.choice.xStar == q.caller.xGuess)) = true))
-      (encSimAfterChooseIn P) encBool :=
-    hcond.of_enc_eq fun _ => congrArg encBool (by simp only [Nat.lt_iff_add_one_le]; rfl)
-  have honStruct : IsPPTOn (encSimAfterChooseIn P) encBool
-      (fun q : SimAfterChooseIn P =>
-        dyVrfSimAfterChoose P B A q.caller.input q.caller.xGuess q.caller.r
-          (q.choice, q.aborted)) := by
-    unfold dyVrfSimAfterChoose
-    exact IsPPTOn.ite hcond' (by fun_prop)
-      (hA.guess.preprocess (computableInPolyTime_dyVrfGuessIn P hB))
-  refine (honStruct.preprocess (computableInPolyTime_toSimAfterChooseIn P)).congr ?_
-  rintro ⟨_, _, _⟩; rfl
+  have _ := computableInPolyTime_dyVrfSimChallengeWord P hB
+  dsimp only [dyVrfSimAfterChoose]
+  exact IsPPTOn.cond (by realize_ppt) (by realize_ppt)
+    (hA.guess.preprocess
+      (prepare := fun (⟨c, choice, _⟩ : SimCaller P × WordChoice × Bool) =>
+        ⟨c.input.secParam, dyVrfSimChallengeWord P B c.input c.xGuess c.r, choice.stateWord⟩)
+      (by realize_ppt))
 
 private lemma computableInPolyTime_dyVrfSimGuard (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) :
     ComputableInPolyTime
       (fun c : SimCaller P => dyVrfSimBad P B c.input c.xGuess)
       (simCallerEnc P) encBool := by
-  unfold dyVrfSimBad
-  have hxIn : ComputableInPolyTime (fun c : SimCaller P => c.input)
-      (simCallerEnc P) P.encQDBDHIInput := by fun_prop
-  have hd : ComputableInPolyTime (fun c : SimCaller P => c.input.groupParameters)
-      (simCallerEnc P) P.G₀.encDesc := by fun_prop
-  have hq := P.G₀.computableInPolyTime_order.comp hd
-  have hbound : ComputableInPolyTime (fun c : SimCaller P => B c.input.secParam)
-      (simCallerEnc P) encUnary := by fun_prop
-  have hxGuess : ComputableInPolyTime (fun c : SimCaller P => c.xGuess)
-      (simCallerEnc P) encUnary := by fun_prop
-  have hnone := ComputableInPolyTime.const (encIn := simCallerEnc P)
-    (encOut := encSilentOption encUnary) (none : Option ℕ)
-  have hf := computableInPolyTime_shiftedLinearPoly
-    (fun c : SimCaller P => (P.G₀.prime_order c.input.groupParameters).pos)
-    hq hbound hxGuess hnone
-  have hev := computableInPolyTime_evalPowers₀ P hd hf ((encQDBDHIInput_powers₀_bits P).comp hxIn)
-    (fun _ pw hpw => by obtain ⟨u, _, rfl⟩ := List.mem_map.mp hpw; exact ⟨u, rfl⟩)
-  exact .bool_or' (hev.beq (P.G₀.computableInPolyTime_encode_zero hd))
-    ((encQDBDHIInput_leftOne_polyTime P hxIn).beq (P.G₁.computableInPolyTime_encode_zero hd))
+  have _ := computableInPolyTime_simShiftedPoly P hB
+  have _ := computableInPolyTime_simEvalPowers₀ P
+  dsimp only [dyVrfSimBad]
+  realize_ppt
 
 private lemma isPPTOn_dyVrfRStep (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary)
@@ -983,71 +764,31 @@ private lemma isPPTOn_dyVrfRStep (P : PairingGroupFamily) {B : ℕ → ℕ}
     IsPPTOn (encProd P.encQDBDHIInput encUnary) encBool
       (fun p : QDBDHIInput P × ℕ => dyVrfSimWithGuess P B A p.1 p.2) := by
   have hrunOnCaller : IsPPTOn (simCallerEnc P) encBool
-      (fun c : SimCaller P => dyVrfSimRunWithR P B A c.input c.xGuess c.r) :=
-    (IsPPTOn.cond (computableInPolyTime_dyVrfSimGuard P hB)
-      (ComputableInPolyTime.const (encIn := simCallerEnc P) (encOut := encBool) false).isPPTOn
-      (IsPPTOn.bind_pair (isPPTOn_dyVrfSimRun P hB hA.choose)
-        (isPPTOn_dyVrfAfterChoose P hB hA))).congr fun _ => rfl
-  have hsamp : IsPPTOn (encProd P.encQDBDHIInput encUnary) encNat
-      (fun p : QDBDHIInput P × ℕ => P.G₀.sampleExp p.1.secParam p.1.groupParameters) := by
-    fun_prop
-  have hrNorm : IsPPTOn (encProd P.encQDBDHIInput encUnary) encNat
-      (fun p : QDBDHIInput P × ℕ =>
-        (fun r => if r = 0 then 1 else r) <$> P.G₀.sampleExp p.1.secParam p.1.groupParameters) :=
-    hsamp.map (.ite_decide (.decide_eq' .id' (.const 0)) (.const 1) .id')
-  let E := encProd (encProd P.encQDBDHIInput encUnary) encNat
-  have hp1 : ComputableInPolyTime (Prod.fst ∘ Prod.fst) E P.encQDBDHIInput :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hp2 : ComputableInPolyTime (Prod.snd ∘ Prod.fst) E encUnary :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
-  have htoCaller : ComputableInPolyTime
-      (fun q : (QDBDHIInput P × ℕ) × ℕ =>
-        SimCaller.mk ((Prod.fst ∘ Prod.fst) q) ((Prod.snd ∘ Prod.fst) q) q.2)
-      E (simCallerEnc P) :=
-    simCallerEnc_mk_polyTime P hp1 hp2 (.snd _ _)
-  exact (IsPPTOn.bind_pair hrNorm (hrunOnCaller.preprocess htoCaller)).congr fun _ => by
-    simp only [dyVrfSimWithGuess, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-      Function.comp_def]
-
-private lemma computableInPolyTime_dyVrfBoundsCond (P : PairingGroupFamily) {B : ℕ → ℕ}
-    (hB : ComputableInPolyTime B encUnary encUnary) :
-    ComputableInPolyTime
-      (fun x : QDBDHIInput P => !(0 < B x.secParam && B x.secParam ≤ P.G₀.order x.groupParameters))
-      P.encQDBDHIInput encBool := by
-  have hB' : ComputableInPolyTime (fun x : QDBDHIInput P => B x.secParam)
-      P.encQDBDHIInput encUnary := hB.comp (by fun_prop)
-  have hpos := ComputableInPolyTime.unary_lt' (.const 0) hB'
-  have hle := ComputableInPolyTime.binary_le'
-    (ComputableInPolyTime.unary_to_binary.comp hB')
-    (P.G₀.computableInPolyTime_order.comp (encQDBDHIInput_groupParameters_polyTime P .id'))
-  exact (ComputableInPolyTime.bool_not.comp (.bool_and' hpos hle)).of_enc_eq fun _ => rfl
+      (fun c : SimCaller P => dyVrfSimRunWithR P B A c.input c.xGuess c.r) := by
+    dsimp only [dyVrfSimRunWithR]
+    exact IsPPTOn.cond (computableInPolyTime_dyVrfSimGuard P hB) (by realize_ppt)
+      (IsPPTOn.bind_with (isPPTOn_dyVrfSimRun P hB hA.choose) (isPPTOn_dyVrfAfterChoose P hB hA))
+  have _ : IsPPTOn (encProd (encProd P.encQDBDHIInput encUnary) encNat) encBool
+      (fun (⟨⟨x, xGuess⟩, r⟩ : (QDBDHIInput P × ℕ) × ℕ) => dyVrfSimRunWithR P B A x xGuess r) :=
+    (hrunOnCaller.preprocess
+      (prepare := fun (⟨⟨x, xGuess⟩, r⟩ : (QDBDHIInput P × ℕ) × ℕ) => ⟨x, xGuess, r⟩)
+      (by realize_ppt)).congr fun ⟨⟨_, _⟩, _⟩ => rfl
+  have _ : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat (fun p => P.G₀.sampleExp p.1 p.2) :=
+    P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)
+  realize_ppt [dyVrfSimWithGuess]
 
 /-- The `q`-DBDHI distinguisher `dyVrfToQDBDHIDistinguisher P B A` is uniform strict PPT whenever
 `B` is computable in polynomial time in unary and `A` satisfies `VRFAdversary.IsPPT`. -/
 theorem dyVrfToQDBDHIDistinguisher_isPPT (P : PairingGroupFamily) {B : ℕ → ℕ}
     (hB : ComputableInPolyTime B encUnary encUnary) {A : VRFAdversary P} (hA : A.IsPPT) :
     (dyVrfToQDBDHIDistinguisher P B A).IsPPT := by
-  unfold QDBDHIDistinguisher.IsPPT
-  have hxSec : ComputableInPolyTime (fun x : QDBDHIInput P => B x.secParam - 1)
-      P.encQDBDHIInput encUnary :=
-    .unary_sub' (hB.comp (by fun_prop)) (.const 1)
-  have hpB : ComputableInPolyTime (fun p : QDBDHIInput P × ℕ => B p.1.secParam)
-      (encProd P.encQDBDHIInput encUnary) encUnary :=
-    hB.comp (by fun_prop)
-  have hcond2 := ComputableInPolyTime.bool_not.comp
-    (ComputableInPolyTime.unary_lt'
-      (ComputableInPolyTime.snd P.encQDBDHIInput encUnary) hpB)
-  have hguess : IsPPTOn (encProd P.encQDBDHIInput encUnary) encBool
-      (fun p : QDBDHIInput P × ℕ =>
-        if !(p.2 < B p.1.secParam) then pure false else dyVrfSimWithGuess P B A p.1 p.2) :=
-    (IsPPTOn.cond hcond2
-      (ComputableInPolyTime.const (encIn := encProd P.encQDBDHIInput encUnary)
-        (encOut := encBool) false).isPPTOn
-      (isPPTOn_dyVrfRStep P hB hA)).congr fun _ => rfl
-  exact (IsPPTOn.cond (computableInPolyTime_dyVrfBoundsCond P hB)
-    (ComputableInPolyTime.const (encIn := P.encQDBDHIInput) (encOut := encBool) false).isPPTOn
-    (IsPPTOn.bind_pair (isPPTOn_sampleDyadicIndex hxSec) hguess)).congr fun _ => by
-      dsimp only [dyVrfToQDBDHIDistinguisher]
+  have _ : IsPPTOn encUnary encUnary ProbComp.sampleDyadicIndex :=
+    isPPTOn_sampleDyadicIndex (by realize_ppt)
+  have _ := isPPTOn_dyVrfRStep P hB hA
+  unfold QDBDHIDistinguisher.IsPPT dyVrfToQDBDHIDistinguisher
+  refine IsPPTOn.cond (by realize_ppt) (by realize_ppt) ?_
+  refine IsPPTOn.bind_with (by realize_ppt) ?_
+  exact IsPPTOn.cond (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-! ### Oracle simulation until abort and concrete advantage bound -/
 

@@ -10,7 +10,8 @@ module
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -233,36 +234,8 @@ private def queryVrfAdversary : VRFAdversary primePairing where
   guess _ yStarWord stateWord := pure (yStarWord.headD false == stateWord.headD false)
 
 private theorem queryVrfAdversary_isPPT : queryVrfAdversary.IsPPT := by
-  refine ⟨?_, ?_⟩
-  · apply IsOraclePPTOn.bind_with (middle := encBits)
-    · fun_prop
-    · let E := encProd (encWordChooseInput primePairing) encBits
-      have hresp : ComputableInPolyTime
-          (fun q : WordChooseInput primePairing × List Bool => q.2) E encBits :=
-        ComputableInPolyTime.snd _ _
-      have hbase : ComputableInPolyTime
-          (fun q : WordChooseInput primePairing × List Bool => q.1.pk.baseWord) E encBits := by
-        fun_prop
-      have hhead := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        hresp
-      have hxStar : ComputableInPolyTime
-          (fun q : WordChooseInput primePairing × List Bool =>
-            if q.2.headD false then 2 else 1) E encNat :=
-        (ComputableInPolyTime.ite_decide (.decide_eq' hhead (.const true))
-          (.const 2) (.const 1)).of_enc_eq fun _ => congrArg encNat (by simp)
-      have htake := ComputableInPolyTime.bitsTakeWithInput hbase (.const 1)
-      have hst : ComputableInPolyTime
-          (fun q : WordChooseInput primePairing × List Bool =>
-            List.take 1 q.1.pk.baseWord ++ q.2) E encBits :=
-        ComputableInPolyTime.bitsAppend htake hresp
-      exact (encWordChoice_mk_polyTime hxStar hst).isOraclePPTOn
-  · have hy : ComputableInPolyTime (fun x : WordGuessInput => x.yStarWord)
-        encWordGuessInput encBits := by fun_prop
-    have hst : ComputableInPolyTime (fun x : WordGuessInput => x.stateWord)
-        encWordGuessInput encBits := by fun_prop
-    have hb1 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hy
-    have hb2 := (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hst
-    exact (hb1.beq hb2).isPPTOn
+  have _ := ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false
+  exact ⟨by realize_ppt [queryVrfAdversary], by realize_ppt [queryVrfAdversary]⟩
 
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
