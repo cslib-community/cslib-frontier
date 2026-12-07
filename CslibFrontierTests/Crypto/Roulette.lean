@@ -90,7 +90,7 @@ example :
         Finset.dens_eq_card_div_card, hcard, Fintype.card_fin]
       norm_num
     apply NNReal.eq
-    rw [rouletteAdvantage, coe_nndist, Real.dist_eq, hprob]
+    rw [rouletteAdvantage, coe_nnDist, Real.dist_eq, hprob]
     norm_num
   · have heval_eq :
         ProbComp.eval (E.oneTimeExperiment sampleKey valid

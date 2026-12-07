@@ -42,7 +42,6 @@ variable {A X Y α β : Type*} [Fintype α] [Fintype β] [Ring A] [StarRing A] [
     Measurement.sequentialProjective_commute _ _ _ (fun j a => S.commute (xs j) y a b) g
 
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A]
 
 private noncomputable def eventWeight (B : Measurement β A) (p : α → β → Prop) (a : α) : A := by
   classical

@@ -1512,7 +1512,7 @@ private theorem macc_step {M : ℕ} (hM : 0 < M) (x : ℕ) (s : State) {ss : Lis
       s.e2 - s.e1 + x + M * -q by ring, Int.add_mul_emod_self_left]
   have c₂ : (((u₂.acc + (u₁.acc + x) % M) % M : ℕ) : ℤ) =
       (-(M * q - (x - 2 * s.e1 + s.e2))) % M := by
-    rw [Int.natCast_mod, Nat.cast_add, c₁, a₂, ← Int.add_emod]
+    rw [Int.natCast_emod, Nat.cast_add, c₁, a₂, ← Int.add_emod]
     congr 1
     ring
   simp only [MASH.step, macc, step, List.map_cons, List.map_nil, List.cons.injEq, and_true]

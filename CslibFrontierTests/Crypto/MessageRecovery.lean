@@ -95,9 +95,9 @@ theorem cex_messageRecovery_invalid_length :
     rw [messageRecoveryAdvantage, hsucc]
     simp only [Fintype.card_option, Fintype.card_bool, Nat.reduceAdd, Nat.cast_ofNat]
     apply NNReal.coe_injective
-    rw [coe_nndist, NNReal.dist_eq]
+    rw [coe_nnDist, NNReal.dist_eq]
     norm_num [abs_of_pos]
-  · rw [Experiment.advantage, Game.advantage, nndist_eq_zero]
+  · rw [Experiment.advantage, Game.advantage, nnDist_eq_zero]
     congr 1
     simp only [Cipher.oneTimeExperiment, E, A, messageRecoveryReduction, lrExperiment,
       MessagePair.select_false, MessagePair.select_true, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -144,7 +144,7 @@ theorem cex_messageRecoveryWord_bad_length :
       simp [Game.coe_succProbability]
     rw [messageRecoveryWordAdvantage, hsucc]
     apply NNReal.coe_injective
-    rw [coe_nndist, NNReal.dist_eq]
+    rw [coe_nnDist, NNReal.dist_eq]
     norm_num [msgLen, abs_of_neg]
   · have heq : ProbComp.eval (demKeyGameOn
         (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
@@ -197,7 +197,7 @@ theorem cex_messageRecoveryWord_not_negligible (keyLen : ℕ → ℕ) :
         simp [Game.coe_succProbability]
       rw [messageRecoveryWordAdvantage, hsucc]
       apply NNReal.coe_injective
-      rw [coe_nndist, NNReal.dist_eq]
+      rw [coe_nnDist, NNReal.dist_eq]
       norm_num [msgLen, abs_of_neg]
     intro hneg
     exact not_negligible_const (by norm_num : (1 : ℝ≥0) / 2 ≠ 0)

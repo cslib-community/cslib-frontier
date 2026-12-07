@@ -1136,7 +1136,7 @@ theorem queyranne_spec {V β : Type} [DecidableEq V] [Fintype V]
     let res := queyranne f vs
     IsNonTrivialCut res.cut ∧ res.val = f res.cut ∧
       ∀ C : Finset V, IsNonTrivialCut C → f res.cut ≤ f C := by
-  have hu_nd : vs.eraseDups.Nodup := List.nodup_eraseDups vs
+  have hu_nd : vs.eraseDups.Nodup := List.nodup_eraseDups (l := vs)
   have hu_cov : ∀ v, v ∈ vs.eraseDups := fun v => (List.mem_eraseDups).mpr (hcov v)
   have hp := blockPart_singletons hu_nd hu_cov
   have hcard : vs.eraseDups.length = Fintype.card V := by
