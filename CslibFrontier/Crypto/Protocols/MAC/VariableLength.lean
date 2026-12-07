@@ -16,20 +16,9 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
@@ -40,7 +29,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.SuppCases
 
@@ -466,10 +455,7 @@ theorem computableInPolyTime_blockCount_comp {γ : Type} {encIn : γ ↪ List Bo
 theorem computableInPolyTime_messageBlock :
     ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => messageBlock p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encUnary)) encBits := by
-  open ComputableInPolyTime in
-  have hp := id' (encIn := encProd encUnary (encProd encBits encUnary))
-  exact bitsTakeWithInput (bitsAppend (bitsDropWithInput hp.snd'.fst'
-    (unary_mul' hp.snd'.snd' hp.fst')) ((bitsReplicate false).comp hp.fst')) hp.fst'
+  realize_ppt [messageBlock]
 
 /-- Composition rule for `messageBlock`. -/
 @[fun_prop]
@@ -503,54 +489,21 @@ theorem IsPolyTimeEncoder.comp {E : Encoder} (hE : IsPolyTimeEncoder E)
       encIn encBits :=
   ComputableInPolyTime.comp hE (hw.prod (hL.prod (hr.prod (hlen.prod (hidx.prod hblock)))))
 
-private theorem isPolyTimeEncoder_of_prefix (k : ℕ)
-    (pref : ℕ → List Bool → ℕ → ℕ → List Bool)
-    (hpref : ComputableInPolyTime
-      (fun p : ℕ × ℕ × List Bool × ℕ × ℕ × List Bool =>
-        pref p.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1)
-      encEncoderInput encBits) :
-    IsPolyTimeEncoder (fun w L r len idx block =>
-      pref w r len idx ++ block ++ List.replicate (L - k * w) false) := by
-  have hp := ComputableInPolyTime.id' (encIn := encEncoderInput)
-  exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsAppend hpref hp.snd'.snd'.snd'.snd'.snd')
-    ((ComputableInPolyTime.bitsReplicate false).comp
-      (ComputableInPolyTime.unary_sub' hp.snd'.fst'
-        (ComputableInPolyTime.unary_mul' (.const k) hp.fst')))
-
-open ComputableInPolyTime in
 /-- `fullEncoder` is polynomial-time. -/
 theorem isPolyTimeEncoder_fullEncoder : IsPolyTimeEncoder fullEncoder := by
-  have hp := id' (encIn := encEncoderInput)
-  have hlen := bitsLow hp.fst' (unary_to_binary.comp hp.snd'.snd'.snd'.fst')
-  have hidx := bitsLow hp.fst' (unary_to_binary.comp hp.snd'.snd'.snd'.snd'.fst')
-  exact isPolyTimeEncoder_of_prefix 4 (fun w r len idx =>
-    r ++ BitString.lowBits w len ++ BitString.lowBits w idx)
-    (bitsAppend (bitsAppend hp.snd'.snd'.fst' hlen) hidx)
+  realize_ppt [IsPolyTimeEncoder, fullEncoder]
 
-open ComputableInPolyTime in
 /-- `noIdentifierEncoder` is polynomial-time. -/
 theorem isPolyTimeEncoder_noIdentifierEncoder : IsPolyTimeEncoder noIdentifierEncoder := by
-  have hp := id' (encIn := encEncoderInput)
-  have hlen := bitsLow hp.fst' (unary_to_binary.comp hp.snd'.snd'.snd'.fst')
-  have hidx := bitsLow hp.fst' (unary_to_binary.comp hp.snd'.snd'.snd'.snd'.fst')
-  exact isPolyTimeEncoder_of_prefix 3 (fun w _ len idx =>
-    BitString.lowBits w len ++ BitString.lowBits w idx) (bitsAppend hlen hidx)
+  realize_ppt [IsPolyTimeEncoder, noIdentifierEncoder]
 
-open ComputableInPolyTime in
 /-- `noLengthEncoder` is polynomial-time. -/
 theorem isPolyTimeEncoder_noLengthEncoder : IsPolyTimeEncoder noLengthEncoder := by
-  have hp := id' (encIn := encEncoderInput)
-  exact isPolyTimeEncoder_of_prefix 3 (fun w r _ idx => r ++ BitString.lowBits w idx)
-    (bitsAppend hp.snd'.snd'.fst'
-      (bitsLow hp.fst' (unary_to_binary.comp hp.snd'.snd'.snd'.snd'.fst')))
+  realize_ppt [IsPolyTimeEncoder, noLengthEncoder]
 
-open ComputableInPolyTime in
 /-- `noIndexEncoder` is polynomial-time. -/
 theorem isPolyTimeEncoder_noIndexEncoder : IsPolyTimeEncoder noIndexEncoder := by
-  have hp := id' (encIn := encEncoderInput)
-  exact isPolyTimeEncoder_of_prefix 3 (fun w r len _ => r ++ BitString.lowBits w len)
-    (bitsAppend hp.snd'.snd'.fst' (bitsLow hp.fst' (unary_to_binary.comp hp.snd'.snd'.snd'.fst')))
+  realize_ppt [IsPolyTimeEncoder, noIndexEncoder]
 
 /-- `blockInputs E` is computable in polynomial time whenever `E` is polynomial-time. -/
 @[fun_prop]
@@ -558,16 +511,8 @@ theorem computableInPolyTime_blockInputs {E : Encoder} (hE : IsPolyTimeEncoder E
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => blockInputs E p.1 p.2.1 p.2.2)
       encSignInput (encList encBits) := by
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        E (fieldWidth q.1.1) q.1.1 q.1.2.1 q.1.2.2.length (q.2 + 1)
-          (messageBlock (fieldWidth q.1.1) q.1.2.2 q.2))
-      (encProd encSignInput encUnary) encBits :=
-    hE.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  unfold blockInputs
-  exact ComputableInPolyTime.ite_decide (by fun_prop)
-    (ComputableInPolyTime.mapWithInput (by fun_prop) hstep)
-    (by fun_prop)
+  unfold IsPolyTimeEncoder at hE
+  realize_ppt [blockInputs]
 
 /-- Composition rule for `blockInputs E`. -/
 @[fun_prop]
@@ -582,17 +527,13 @@ theorem computableInPolyTime_blockInputs_comp {E : Encoder} (hE : IsPolyTimeEnco
   ComputableInPolyTime.comp (g := fun a => (L a, r a, m a))
     (computableInPolyTime_blockInputs hE) (hL.prod (hr.prod hm))
 
-open ComputableInPolyTime in
 /-- `authenticatedInputs E` is computable in polynomial time whenever `E` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_authenticatedInputs {E : Encoder} (hE : IsPolyTimeEncoder E) :
     ComputableInPolyTime
       (fun p : ℕ × List (List Bool × Tag) => authenticatedInputs E p.1 p.2)
       (encProd encUnary encLog) (encList encBits) := by
-  have hp := id' (encIn := encProd (encProd encUnary encLog) encForgerOutput)
-  exact flatMapWithInput (snd encUnary encLog)
-    ((listReverse encBits).comp
-      (computableInPolyTime_blockInputs_comp hE hp.fst'.fst' hp.snd'.snd'.fst' hp.snd'.fst'))
+  realize_ppt [authenticatedInputs]
 
 /-- Composition rule for `authenticatedInputs E`. -/
 @[fun_prop]
@@ -606,7 +547,6 @@ theorem computableInPolyTime_authenticatedInputs_comp {E : Encoder} (hE : IsPoly
   ComputableInPolyTime.comp (g := fun a => (L a, log a))
     (computableInPolyTime_authenticatedInputs hE) (hL.prod hlog)
 
-open ComputableInPolyTime in
 /-- `freshBlockPair E` is computable in polynomial time whenever `E` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_freshBlockPair {E : Encoder} (hE : IsPolyTimeEncoder E) :
@@ -614,17 +554,7 @@ theorem computableInPolyTime_freshBlockPair {E : Encoder} (hE : IsPolyTimeEncode
       (fun p : ℕ × List (List Bool × Tag) × List Bool × Tag =>
         freshBlockPair E p.1 p.2.1 p.2.2.1 p.2.2.2)
       encFreshBlockInput (encProd encBits encBits) := by
-  have hp := id' (encIn := encFreshBlockInput)
-  have hq := id' (encIn := encProd encFreshBlockInput (encProd encBits encBits))
-  unfold freshBlockPair
-  simp only [List.contains_eq_mem]
-  refine optionGetDWithInput (findWithInput
-    ((zip encBits encBits).comp
-      ((computableInPolyTime_blockInputs_comp hE hp.fst' hp.snd'.snd'.snd'.fst'
-        hp.snd'.snd'.fst').prod hp.snd'.snd'.snd'.snd'))
-    (bool_not.comp (decide_mem
-      (computableInPolyTime_authenticatedInputs_comp hE hq.fst'.fst' hq.fst'.snd'.fst')
-      hq.snd'.fst'))) (.const ([], []))
+  realize_ppt [freshBlockPair]
 
 /-- Composition rule for `freshBlockPair E`. -/
 @[fun_prop]
@@ -1149,31 +1079,18 @@ theorem blockwiseGame_noIdentifier (n : ℕ) (hw : 3 ≤ fieldWidth (M.msgLen n)
 
 variable {E}
 
-open ComputableInPolyTime in
 /-- `blockwiseSign E` is strict PPT whenever `E` is a polynomial-time encoder. -/
 @[program_certificate]
 theorem isPPTOn_blockwiseSign (hE : IsPolyTimeEncoder E) :
     IsPPTOn encSignInput encTag
       (fun p : ℕ × List Bool × List Bool => M.blockwiseSign E p.1 p.2.1 p.2.2) := by
-  have hp := id' (encIn := encSignInput)
-  have hq := id' (encIn := encProd encSignInput encBits)
-  have hsample := sampleList (computableInPolyTime_fieldWidth_comp
-    (M.msgLen_polyTime.comp (g := fun p : ℕ × List Bool × List Bool => p.1) hp.fst'))
-  have hsign := M.sign_ppt.preprocess
-    (prepare := fun q : ((ℕ × List Bool × List Bool) × List Bool) × List Bool => (q.1.1.2.1, q.2))
-    ((fst _ encBits).fst'.snd'.fst'.prod (snd (encProd encSignInput encBits) encBits))
-  have htags := IsPPTOn.mapMWith (program := fun (q : (ℕ × List Bool × List Bool) × List Bool) x =>
-      M.sign q.1.2.1 x) hsign
-    (computableInPolyTime_blockInputs_comp hE
-      (M.msgLen_polyTime.comp (g := fun q => q.1.1) hq.fst'.fst') hq.snd' hq.fst'.snd'.snd')
-  have heq : (fun p : ℕ × List Bool × List Bool => M.blockwiseSign E p.1 p.2.1 p.2.2) =
-      fun p => BitString.sampleList (fieldWidth (M.msgLen p.1)) >>= fun r =>
-        (fun tags => (r, tags)) <$>
-          (blockInputs E (M.msgLen p.1) r p.2.2).mapM (M.sign p.2.1) := by
-    funext p; simp only [blockwiseSign, bind_pure_comp]
-  rw [heq]
-  exact hsample.bind_with (htags.map_with (f := fun q tags => (q.2, tags))
-    ((fst _ (encList encBits)).snd'.prod (snd (encProd encSignInput encBits) (encList encBits))))
+  have := M.msgLen_polyTime
+  have := M.sign_ppt
+  have htags : IsPPTOn (encProd encSignInput encBits) (encList encBits)
+      (fun q : (ℕ × List Bool × List Bool) × List Bool =>
+        (blockInputs E (M.msgLen q.1.1) q.2 q.1.2.2).mapM (M.sign q.1.2.1)) :=
+    IsPPTOn.mapMWith (by realize_ppt) (by realize_ppt)
+  realize_ppt [blockwiseSign]
 
 /-- `blockwiseVerify E` is computable in polynomial time whenever `E` is a polynomial-time
 encoder. -/
@@ -1183,19 +1100,9 @@ theorem computableInPolyTime_blockwiseVerify (hE : IsPolyTimeEncoder E) :
       (fun p : ℕ × List Bool × List Bool × Tag =>
         M.blockwiseVerify E p.1 p.2.1 p.2.2.1 p.2.2.2)
       encVerifyInput encBool := by
-  have hmsgLen := M.msgLen_polyTime
-  have hverify := M.verify_polyTime
-  have hall : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × Tag =>
-        ((blockInputs E (M.msgLen p.1) p.2.2.2.1 p.2.2.1).zip p.2.2.2.2).all
-          fun q => M.verify p.2.1 q.1 q.2)
-      encVerifyInput encBool :=
-    ComputableInPolyTime.allWithEncoding
-      (par := fun p : ℕ × List Bool × List Bool × Tag => p.2.1)
-      (test := fun q : List Bool × List Bool × List Bool => M.verify q.1 q.2.1 q.2.2)
-      hverify (by fun_prop) (by fun_prop)
-  unfold blockwiseVerify
-  fun_prop
+  have := M.msgLen_polyTime
+  have := M.verify_polyTime
+  realize_ppt [blockwiseVerify]
 
 /-- `blockwiseSigningOracle E` is strict PPT in `(n, sk, m)` and the signing log `log`. -/
 @[program_certificate]
@@ -1203,15 +1110,9 @@ theorem isPPTOn_blockwiseSigningOracle (hE : IsPolyTimeEncoder E) :
     IsPPTOn (encProd encSignInput encLog) (encProd encTag encLog)
       (fun p : (ℕ × List Bool × List Bool) × List (List Bool × Tag) =>
         M.blockwiseSigningOracle E p.1.1 p.1.2.1 p.1.2.2 p.2) := by
-  have hsign := (M.isPPTOn_blockwiseSign hE).preprocess
-    (input := encProd encSignInput encLog)
-    (prepare := fun p : (ℕ × List Bool × List Bool) × List (List Bool × Tag) => p.1)
-    (by fun_prop)
-  unfold blockwiseSigningOracle
-  simpa only [bind_pure_comp] using
-    hsign.map_with (f := fun p tag => (tag, (p.1.2.2, tag) :: p.2)) (by fun_prop)
+  have := M.isPPTOn_blockwiseSign hE
+  realize_ppt [blockwiseSigningOracle]
 
-open ComputableInPolyTime in
 /-- Every `MACScheme` and polynomial-time `Encoder` admits a plain polynomial-time bound
 `replyBound n ℓ` on the encoded length `(encTag tag).length` of every blockwise tag produced on an
 `ℓ`-bit message at security parameter `n`. -/
@@ -1224,15 +1125,8 @@ theorem exists_blockwiseSign_length_bound (hE : IsPolyTimeEncoder E) :
           (encTag tag).length ≤ replyBound n m.length := by
   obtain ⟨ck, dk, hlenk⟩ := M.keyGen_ppt.length_le
   obtain ⟨cs, ds, hlens⟩ := (M.isPPTOn_blockwiseSign hE).length_le
-  have hn := fst encUnary encUnary
-  have hℓ := snd encUnary encUnary
-  have hpoly := unary_mul' (.const cs) ((unary_pow ds).comp (unary_add'
-    (unary_add' (unary_mul' (.const 2) hn)
-      (unary_mul' (.const 2) (unary_add' (unary_add' (unary_mul' (.const 2)
-        (unary_mul' (.const ck) ((unary_pow dk).comp (unary_add' hn (.const 1))))) hℓ)
-        (.const 1)))) (.const 4)))
   refine ⟨fun n ℓ => cs * (2 * n + 2 * (2 * (ck * (n + 1) ^ dk) + ℓ + 1) + 4) ^ ds,
-    hpoly, fun n sk hsk m tag htag => ?_⟩
+    by realize_ppt, fun n sk hsk m tag htag => ?_⟩
   have hkeyLen := hlenk n sk hsk
   simp only [encUnary_apply, List.length_replicate, encBits_apply] at hkeyLen
   have htagLen := hlens (n, sk, m) tag htag
@@ -1260,17 +1154,8 @@ theorem isPPTOn_blockwiseWordSigningOracle (hE : IsPolyTimeEncoder E) :
       (encProd encBits encLog)
       (fun call : (ℕ × List Bool) × (Unit × List Bool) × List (List Bool × Tag) =>
         M.blockwiseWordSigningOracle E call.1.1 call.1.2 call.2.1 call.2.2) := by
-  have hencode : ComputableInPolyTime encTag encTag encBits :=
-    ComputableInPolyTime.of_eq (fun _ => rfl)
-  have hsign := (M.isPPTOn_blockwiseSign hE).preprocess
-    (input := encProd (encProd encUnary encBits)
-      (encProd (encProd (encFinEnum Unit) encBits) encLog))
-    (prepare := fun call : (ℕ × List Bool) × (Unit × List Bool) × List (List Bool × Tag) =>
-      (call.1.1, call.1.2, call.2.1.2))
-    (by fun_prop)
-  unfold blockwiseWordSigningOracle
-  simpa only [bind_pure_comp] using
-    hsign.map_with (f := fun call tag => (encTag tag, (call.2.1.2, tag) :: call.2.2)) (by fun_prop)
+  have := M.isPPTOn_blockwiseSign hE
+  realize_ppt [blockwiseWordSigningOracle]
 
 private theorem run_interpret_blockwiseSigningOracle_toAdversary (F : BlockwiseMACForger)
     (n : ℕ) (sk : List Bool) (log : List (List Bool × Tag)) :
@@ -1301,7 +1186,6 @@ private theorem length_encLog_cons (m : List Bool) (tag : Tag) (log : List (List
     length_encProd, encBits_apply]
   omega
 
-open ComputableInPolyTime in
 /-- `blockwiseGame E F.toAdversary` is strict PPT on the security parameter `n` whenever `E` is
 a polynomial-time encoder and `F` is a strict oracle-PPT blockwise forger. -/
 @[program_certificate]
@@ -1309,12 +1193,6 @@ theorem isPPTOn_blockwiseGame (hE : IsPolyTimeEncoder E) {F : BlockwiseMACForger
     (hF : IsOraclePPT encForgerOutput F) :
     IsPPTOn encUnary encBool (M.blockwiseGame E F.toAdversary) := by
   obtain ⟨cs, ds, hlens⟩ := (M.isPPTOn_blockwiseSign hE).length_le
-  have hrp := id' (encIn := encProd (encProd encUnary encBits) encBits)
-  have hsignLen := length_bits.comp (hrp.fst'.fst'.prod (hrp.fst'.snd'.prod hrp.snd')).encoding_comp
-  have hres := unary_add' (unary_mul' (.const 2) (unary_add' (unary_add'
-    (unary_mul' (.const 2) (length_bits.comp hrp.snd'))
-    (unary_mul' (.const cs) ((unary_pow ds).comp (unary_add' hsignLen (.const 1)))))
-    (.const 1))) (.const 2)
   have hrun : IsPPTOn (encProd encUnary encBits) (encProd encForgerOutput encLog)
       (fun c : ℕ × List Bool =>
         (OracleComp.interpret
@@ -1325,23 +1203,24 @@ theorem isPPTOn_blockwiseGame (hE : IsPolyTimeEncoder E) {F : BlockwiseMACForger
       (initial := fun _ : ℕ × List Bool => ([] : List (List Bool × Tag)))
       (resources := fun c w =>
         2 * (2 * w.length + cs * ((encSignInput (c.1, c.2, w)).length + 1) ^ ds + 1) + 2)
-      ((fst encUnary encBits).prod (.const []))
-      (M.isPPTOn_blockwiseWordSigningOracle hE) (.const []) (fun _ _ => True)
-      (fun _ => trivial) hres fun c request log _ result hresult => by
+      (by realize_ppt) (M.isPPTOn_blockwiseWordSigningOracle hE) (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+      fun c request log _ result hresult => by
         supp_cases hresult [blockwiseWordSigningOracle, ProbComp.eval_bind, ProbComp.eval_pure]
           with ⟨tag, htag, rfl⟩
         have := hlens (c.1, c.2, request.2) tag htag
         have := length_encLog_cons request.2 tag log
         dsimp only; exact ⟨trivial, by omega, by omega⟩
-  rw [show M.blockwiseGame E F.toAdversary = fun n => M.keyGen n >>= fun sk =>
-      (fun out : (List Bool × Tag) × List (List Bool × Tag) =>
-        !decide (out.1.1 ∈ out.2.map Prod.fst) && M.blockwiseVerify E n sk out.1.1 out.1.2) <$>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (M.blockwiseWordSigningOracle E n sk)) (F n [])).run [] from
-    funext fun n => by simp only [blockwiseGame,
-      run_interpret_blockwiseSigningOracle_toAdversary, List.contains_eq_mem, bind_pure_comp]]
-  exact M.keyGen_ppt.bind_with (hrun.map_with (by fun_prop))
+  have := M.keyGen_ppt
+  have := M.computableInPolyTime_blockwiseVerify hE
+  rw [show M.blockwiseGame E F.toAdversary = fun n => do
+      let sk ← M.keyGen n
+      let ((msg, tag), log) ← (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (M.blockwiseWordSigningOracle E n sk)) (F n [])).run []
+      return !(log.map Prod.fst).contains msg && M.blockwiseVerify E n sk msg tag from
+    funext fun n => by simp only [blockwiseGame, run_interpret_blockwiseSigningOracle_toAdversary]]
+  realize_ppt
 
 /-- `blockwiseGame E F.toAdversary` is strict PPT whenever `E` is a polynomial-time encoder and
 `F` is a strict oracle-PPT blockwise forger. -/
@@ -1404,27 +1283,18 @@ theorem isOraclePPTOn_blockwiseBoundedSimulator (hE : IsPolyTimeEncoder E)
       (encProd encBits encLog)
       (fun call : (ℕ × List Bool) × (Unit × List Bool) × List (List Bool × Tag) =>
         M.blockwiseBoundedSimulator E tagBound call.1.1 call.2.1 call.2.2) := by
-  have hencode : ComputableInPolyTime encTag encTag encBits :=
-    ComputableInPolyTime.of_eq (fun _ => rfl)
-  let encCall :=
-    encProd (encProd encUnary encBits) (encProd (encProd (encFinEnum Unit) encBits) encLog)
-  have hmsgLen := M.msgLen_polyTime
-  have hsample : IsOraclePPTOn encCall encBits
-      (fun call : (ℕ × List Bool) × (Unit × List Bool) × List (List Bool × Tag) =>
-        ProbOracleComp.sample (BitString.sampleList (fieldWidth (M.msgLen call.1.1)))) :=
-    (ComputableInPolyTime.sampleList (by fun_prop)).isOraclePPTOn (Operation := Unit)
-  have htags : IsOraclePPTOn (encProd encCall encBits) (encList encBits)
-      (fun p : ((ℕ × List Bool) × (Unit × List Bool) × List (List Bool × Tag)) × List Bool =>
+  have := M.msgLen_polyTime
+  have htags : IsOraclePPTOn
+      (encProd
+        (encProd (encProd encUnary encBits) (encProd (encProd (encFinEnum Unit) encBits) encLog))
+        encBits)
+      (encList encBits)
+      (fun p =>
         (blockInputs E (M.msgLen p.1.1.1) p.2 p.1.2.1.2).mapM fun x =>
           List.take (tagBound p.1.1.1) <$>
             (ProbOracleComp.query ((), x) : WordOracleComp Unit (List Bool))) :=
-    IsOraclePPTOn.mapM_query_take () (by fun_prop) (by fun_prop)
-  unfold blockwiseBoundedSimulator
-  simpa only [bind_pure_comp] using
-    hsample.bind_with
-      (htags.map_with
-        (f := fun p tags => (encTag (p.2, tags), (p.1.2.1.2, (p.2, tags)) :: p.1.2.2))
-        (by fun_prop))
+    IsOraclePPTOn.mapM_query_take () (by realize_ppt) (by realize_ppt)
+  realize_ppt [blockwiseBoundedSimulator]
 
 private theorem blockwiseBoundedSimulator_bound {tagBound : ℕ → ℕ}
     (c : ℕ × List Bool) (request : Unit × List Bool) (log : List (List Bool × Tag))
@@ -1450,7 +1320,6 @@ private theorem blockwiseBoundedSimulator_bound {tagBound : ℕ → ℕ}
   dsimp only
   exact ⟨by omega, by omega⟩
 
-open ComputableInPolyTime in
 /-- `blockwiseBoundedReduction E tagBound F` is uniformly strict oracle PPT whenever `E` is a
 polynomial-time encoder, `tagBound` is polynomial-time, and `F` is a strict oracle-PPT blockwise
 forger. -/
@@ -1458,39 +1327,23 @@ theorem isOraclePPT_blockwiseBoundedReduction (hE : IsPolyTimeEncoder E)
     {tagBound : ℕ → ℕ} (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
     {F : BlockwiseMACForger} (hF : IsOraclePPT encForgerOutput F) :
     IsOraclePPT (encProd encBits encBits) (M.blockwiseBoundedReduction E tagBound F) := by
-  have heq : M.blockwiseBoundedReduction E tagBound F = fun n _ =>
-      (fun out : (List Bool × Tag) × List (List Bool × Tag) =>
-        freshBlockPair E (M.msgLen n) out.2 out.1.1 out.1.2) <$>
-      (OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (M.blockwiseBoundedSimulator E tagBound n)) (F n [])).run [] := by
-    funext n aux; simp only [blockwiseBoundedReduction, bind_pure_comp]
-  rw [heq]
-  have hrp := id' (encIn := encProd (encProd encUnary encBits) encBits)
-  have hwidth := (unary_div_const 4).comp (M.msgLen_polyTime.comp hrp.fst'.fst')
-  have hlength := length_bits.comp hrp.snd'
-  have htagSize := unary_add' (unary_add' (unary_mul' (.const 2) hwidth)
-    (unary_mul' hlength (unary_add' (unary_mul' (.const 2) (htagBound.comp hrp.fst'.fst'))
-      (.const 2)))) (.const 1)
-  have hres := unary_add' (unary_mul' (.const 2)
-    (unary_add' (unary_add' (unary_mul' (.const 2) hlength) htagSize) (.const 1))) (.const 2)
-  have hr := hF.run_interpret_preprocess_open
-    (input := encProd encUnary encBits)
-    (prepare := fun c : ℕ × List Bool => (c.1, ([] : List Bool)))
-    (initial := fun _ : ℕ × List Bool => ([] : List (List Bool × Tag)))
-    (resources := fun c w =>
-      2 * (2 * w.length +
-        (2 * fieldWidth (M.msgLen c.1) + w.length * (2 * tagBound c.1 + 2) + 1) + 1) + 2)
-    ((fst encUnary encBits).prod (.const []))
-    (M.isOraclePPTOn_blockwiseBoundedSimulator hE htagBound)
-    (.const []) (fun _ _ => True) (fun _ => trivial) hres
-    (fun c request log _ _ h => ⟨trivial, M.blockwiseBoundedSimulator_bound c request log h⟩)
-  have hp := id' (encIn := encProd (encProd encUnary encBits) (encProd encForgerOutput encLog))
-  exact (hr.map_with (f := fun (c : ℕ × List Bool)
-      (out : (List Bool × Tag) × List (List Bool × Tag)) =>
-      freshBlockPair E (M.msgLen c.1) out.2 out.1.1 out.1.2)
-    (computableInPolyTime_freshBlockPair_comp hE (M.msgLen_polyTime.comp hp.fst'.fst')
-      hp.snd'.snd' hp.snd'.fst'.fst' hp.snd'.fst'.snd')).isOraclePPT
+  have := M.msgLen_polyTime
+  have hr : IsOraclePPTOn (encProd encUnary encBits) (encProd encForgerOutput encLog)
+      (fun c : ℕ × List Bool =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (M.blockwiseBoundedSimulator E tagBound c.1)) (F c.1 [])).run []) :=
+    hF.run_interpret_preprocess_open
+      (input := encProd encUnary encBits)
+      (prepare := fun c : ℕ × List Bool => (c.1, ([] : List Bool)))
+      (initial := fun _ : ℕ × List Bool => ([] : List (List Bool × Tag)))
+      (resources := fun c w =>
+        2 * (2 * w.length +
+          (2 * fieldWidth (M.msgLen c.1) + w.length * (2 * tagBound c.1 + 2) + 1) + 1) + 2)
+      (by realize_ppt) (M.isOraclePPTOn_blockwiseBoundedSimulator hE htagBound) (by realize_ppt)
+      (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
+      (fun c request log _ _ h => ⟨trivial, M.blockwiseBoundedSimulator_bound c request log h⟩)
+  realize_ppt [blockwiseBoundedReduction]
 
 private theorem runWith_blockwiseBoundedSimulator (F : BlockwiseMACForger) (tagBound : ℕ → ℕ)
     (n : ℕ) (sk : List Bool)
@@ -1639,114 +1492,53 @@ theorem eval_blockwiseGame_toForger (A : BlockwiseMACAdversary) (replyBound : �
   refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
   rw [List.take_of_length_le (hbound sk hsk m tag htag), tagDecoder.decode_enc]
 
-private theorem isOraclePPTOn_repPairQuery {M : MACScheme} {replyBound : ℕ → ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
-      (encProd encUnary encUnary) encUnary) (b₁ b₂ : Bool) :
-    IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool =>
-        List.take
-          (replyBound p.1
-            (List.replicate (fieldWidth (M.msgLen p.1)) b₁ ++
-              List.replicate (fieldWidth (M.msgLen p.1)) b₂).length) <$>
-          (ProbOracleComp.query
-            ((), List.replicate (fieldWidth (M.msgLen p.1)) b₁ ++
-              List.replicate (fieldWidth (M.msgLen p.1)) b₂) :
-            WordOracleComp Unit (List Bool))) := by
-  open ComputableInPolyTime in
-  have hn := fst encUnary encBits
-  have hw := (unary_div_const 4).comp (M.msgLen_polyTime.comp hn)
-  have hreq := bitsAppend ((bitsReplicate b₁).comp hw) ((bitsReplicate b₂).comp hw)
-  exact IsOraclePPTOn.query_take () hreq (hbound.comp (hn.prod (length_bits.comp hreq)))
+private theorem toForger_query_eq_map (replyBound : ℕ → ℕ → ℕ) (n : ℕ) (m : List Bool) :
+    (do
+      let raw ← (ProbOracleComp.query ((), m) : WordOracleComp Unit (List Bool))
+      return tagDecoder.decode (raw.take (replyBound n m.length))) =
+    (tagDecoder.decode <$>
+      (List.take (replyBound n m.length) <$>
+        (ProbOracleComp.query ((), m) : WordOracleComp Unit (List Bool)))) := by
+  simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
 
 variable (M) in
-open ComputableInPolyTime in
 /-- `M.swapBlocksAdversary.toForger replyBound` is strict oracle PPT for any polynomial-time
 `replyBound`. -/
 theorem isOraclePPT_toForger_swapBlocksAdversary {replyBound : ℕ → ℕ → ℕ}
     (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
       (encProd encUnary encUnary) encUnary) :
     IsOraclePPT encForgerOutput (M.swapBlocksAdversary.toForger replyBound) := by
-  have hp := id' (encIn := encProd (encProd encUnary encBits) encBits)
-  have hw := (unary_div_const 4).comp (M.msgLen_polyTime.comp hp.fst'.fst')
-  have htag := tagDecoder.computableInPolyTime.comp hp.snd'
-  have hres := (bitsAppend ((bitsReplicate true).comp hw) ((bitsReplicate false).comp hw)).prod
-    (htag.fst'.prod ((listReverse encBits).comp htag.snd'))
-  refine show IsOraclePPTOn _ _ _ from ?_
-  convert (isOraclePPTOn_repPairQuery (M := M) hbound false true).map_with
-    (f := fun (p : ℕ × List Bool) (raw : List Bool) =>
-      (List.replicate (fieldWidth (M.msgLen p.1)) true ++
-        List.replicate (fieldWidth (M.msgLen p.1)) false,
-        ((tagDecoder.decode raw).1, (tagDecoder.decode raw).2.reverse))) hres using 1
-  funext ⟨n, aux⟩
-  simp only [BlockwiseMACAdversary.toForger, swapBlocksAdversary, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, bind_assoc, pure_bind,
-    map_eq_bind_pure_comp, Function.comp_def]
+  have := M.msgLen_polyTime
+  unfold BlockwiseMACAdversary.toForger swapBlocksAdversary
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    ProbOracleComp.simulate_pure, toForger_query_eq_map]
+  realize_ppt
 
 variable (M) in
-open ComputableInPolyTime in
 /-- `M.truncateAdversary.toForger replyBound` is strict oracle PPT for any polynomial-time
 `replyBound`. -/
 theorem isOraclePPT_toForger_truncateAdversary {replyBound : ℕ → ℕ → ℕ}
     (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
       (encProd encUnary encUnary) encUnary) :
     IsOraclePPT encForgerOutput (M.truncateAdversary.toForger replyBound) := by
-  have hp := id' (encIn := encProd (encProd encUnary encBits) encBits)
-  have hw := (unary_div_const 4).comp (M.msgLen_polyTime.comp hp.fst'.fst')
-  have htag := tagDecoder.computableInPolyTime.comp hp.snd'
-  have hres := ((bitsReplicate false).comp hw).prod
-    (htag.fst'.prod (listTakeWithInput htag.snd' (.const 1)))
-  refine show IsOraclePPTOn _ _ _ from ?_
-  convert (isOraclePPTOn_repPairQuery (M := M) hbound false true).map_with
-    (f := fun (p : ℕ × List Bool) (raw : List Bool) =>
-      (List.replicate (fieldWidth (M.msgLen p.1)) false,
-        ((tagDecoder.decode raw).1, (tagDecoder.decode raw).2.take 1))) hres using 1
-  funext ⟨n, aux⟩
-  simp only [BlockwiseMACAdversary.toForger, truncateAdversary, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, bind_assoc, pure_bind,
-    map_eq_bind_pure_comp, Function.comp_def]
+  have := M.msgLen_polyTime
+  unfold BlockwiseMACAdversary.toForger truncateAdversary
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    ProbOracleComp.simulate_pure, toForger_query_eq_map]
+  realize_ppt
 
 variable (M) in
-open ComputableInPolyTime in
 /-- `M.mixBlocksAdversary.toForger replyBound` is strict oracle PPT for any polynomial-time
 `replyBound`. -/
 theorem isOraclePPT_toForger_mixBlocksAdversary {replyBound : ℕ → ℕ → ℕ}
     (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
       (encProd encUnary encUnary) encUnary) :
     IsOraclePPT encForgerOutput (M.mixBlocksAdversary.toForger replyBound) := by
-  have hq2 := (isOraclePPTOn_repPairQuery (M := M) hbound true true).preprocess
-    (fst (encProd encUnary encBits) encBits)
-  have hp := id' (encIn := encProd (encProd (encProd encUnary encBits) encBits) encBits)
-  have hw := (unary_div_const 4).comp (M.msgLen_polyTime.comp hp.fst'.fst'.fst')
-  have htag₁ := tagDecoder.computableInPolyTime.comp hp.fst'.snd'
-  have htag₂ := tagDecoder.computableInPolyTime.comp hp.snd'
-  have hres := (bitsAppend ((bitsReplicate false).comp hw) ((bitsReplicate true).comp hw)).prod
-    (htag₁.fst'.prod ((listAppend encBits).comp
-      ((listTakeWithInput htag₁.snd' (.const 1)).prod
-        (listDropWithInput htag₂.snd' (.const 1)))))
-  have hbody := hq2.map_with (f := fun (p : (ℕ × List Bool) × List Bool) (raw' : List Bool) =>
-    (List.replicate (fieldWidth (M.msgLen p.1.1)) false ++
-      List.replicate (fieldWidth (M.msgLen p.1.1)) true,
-      ((tagDecoder.decode p.2).1,
-        (tagDecoder.decode p.2).2.take 1 ++ (tagDecoder.decode raw').2.drop 1))) hres
-  refine show IsOraclePPTOn _ _ _ from ?_
-  convert (isOraclePPTOn_repPairQuery (M := M) hbound false false).bind_with
-    (second := fun (p : ℕ × List Bool) (raw : List Bool) =>
-      (fun raw' : List Bool =>
-        (List.replicate (fieldWidth (M.msgLen p.1)) false ++
-          List.replicate (fieldWidth (M.msgLen p.1)) true,
-          ((tagDecoder.decode raw).1,
-            (tagDecoder.decode raw).2.take 1 ++ (tagDecoder.decode raw').2.drop 1))) <$>
-      (List.take (replyBound p.1
-        (List.replicate (fieldWidth (M.msgLen p.1)) true ++
-          List.replicate (fieldWidth (M.msgLen p.1)) true).length) <$>
-        (ProbOracleComp.query
-          ((), List.replicate (fieldWidth (M.msgLen p.1)) true ++
-            List.replicate (fieldWidth (M.msgLen p.1)) true) :
-          WordOracleComp Unit (List Bool)))) hbody using 1
-  funext ⟨n, aux⟩
-  simp only [BlockwiseMACAdversary.toForger, mixBlocksAdversary, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, bind_assoc, pure_bind,
-    map_eq_bind_pure_comp, Function.comp_def]
+  have := M.msgLen_polyTime
+  unfold BlockwiseMACAdversary.toForger mixBlocksAdversary
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    ProbOracleComp.simulate_pure, toForger_query_eq_map]
+  realize_ppt
 
 private theorem not_blockwiseEUFCMA_of_adversary {E : Encoder} (hE : IsPolyTimeEncoder E)
     (A : BlockwiseMACAdversary)

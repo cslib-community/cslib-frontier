@@ -14,19 +14,13 @@ public import CslibFrontier.Crypto.Computational.RabinFactoring
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Blum–Goldwasser encryption on binary words
@@ -290,6 +284,9 @@ private theorem bgStream_foldl_length_le (N : ℕ) (mask : List Bool) (s : ℕ) 
   have hv := hval (m.take i)
   omega
 
+attribute [local fun_prop] computableInPolyTime_powMod computableInPolyTime_unitOrOne
+  isPPTOn_sampleModNat ComputableInPolyTime.binary_sub' ComputableInPolyTime.binary_mul'
+
 /-- `bgStream` is computable in polynomial time for arbitrary message bit lists. -/
 theorem computableInPolyTime_bgStream {α : Type} {input : α ↪ List Bool}
     {N s : α → ℕ} {mask m : α → List Bool}
@@ -300,28 +297,12 @@ theorem computableInPolyTime_bgStream {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun a => bgStream (N a) (mask a) (s a) (m a))
       input (encProd encNat encBits) := by
   let EP := encProd encNat encBits
-  let ES := encProd EP EP
-  let ET := encProd ES encBool
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × (ℕ × List Bool)) × Bool =>
-        bgStreamStep q.1.1 q.1.2 q.2) ET EP := by
-    unfold bgStreamStep
-    have hq1 := ComputableInPolyTime.fst ES encBool
-    have hbit := ComputableInPolyTime.snd ES encBool
-    have hpar := (ComputableInPolyTime.fst EP EP).comp hq1
-    have hacc := (ComputableInPolyTime.snd EP EP).comp hq1
-    have hN' := (ComputableInPolyTime.fst encNat encBits).comp hpar
-    have hmask' := (ComputableInPolyTime.snd encNat encBits).comp hpar
-    have hs' := (ComputableInPolyTime.fst encNat encBits).comp hacc
-    have hout' := (ComputableInPolyTime.snd encNat encBits).comp hacc
-    have hsq := computableInPolyTime_powMod hN' hs' (.const 2)
-    have hdot : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × (ℕ × List Bool)) × Bool =>
-          listDot q.1.1.2 q.1.2.1.bits) ET encBool :=
-      ComputableInPolyTime.bitsListDot hmask'
-        (by simpa only [encNat_apply, Function.comp_def] using hs'.encoding_comp)
-    exact hsq.prod (ComputableInPolyTime.bitsCons
-      (ComputableInPolyTime.bool_xor.comp (hbit.prod hdot)) hout')
+        bgStreamStep q.1.1 q.1.2 q.2) (encProd (encProd EP EP) encBool) EP := by
+    have := ComputableInPolyTime.natBits
+    have := ComputableInPolyTime.bool_xor
+    realize_ppt [bgStreamStep]
   have hbound : PolyBounded (fun a => (input a).length) (fun a =>
       2 * ((encNat (s a)).length + (encNat (N a)).length + 1) + 2 + (m a).length) := by
     have h1 := hs.polyBounded_length
@@ -333,73 +314,36 @@ theorem computableInPolyTime_bgStream {α : Type} {input : α ↪ List Bool}
   have hfold := ComputableInPolyTime.foldlWith (encP := EP) (encA := encBool) (encL := encBits)
     (encB := EP) (hN.prod hmask) hm (hs.prod (.const [])) hstep hbound
     (fun a i hi => bgStream_foldl_length_le (N a) (mask a) (s a) (m a) i hi)
-  exact ((ComputableInPolyTime.fst encNat encBits).comp hfold).prod
-    (ComputableInPolyTime.bitsReverse.comp ((ComputableInPolyTime.snd encNat encBits).comp hfold))
+  exact hfold.fst'.prod (ComputableInPolyTime.bitsReverse.comp hfold.snd')
+
+attribute [local fun_prop] computableInPolyTime_bgStream
 
 /-- `keyGen gen` is uniform strict PPT whenever `gen` is. -/
 theorem isPPTOn_keyGen {gen : ℕ → ProbComp BlumDesc}
     (hgen : IsPPTOn encUnary encBlumDesc gen) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen gen) := by
-  unfold keyGen
-  have hd := computableInPolyTime_blumDesc_pair.comp (.snd encUnary encBlumDesc)
-  have hN : ComputableInPolyTime (fun x : ℕ × BlumDesc => x.2.modulus)
-      (encProd encUnary encBlumDesc) encNat := .binary_mul' hd.fst' hd.snd'
-  exact hgen.bind_with (hN.encoding_comp.prod hd.encoding_comp).isPPTOn
+  have := computableInPolyTime_blumDesc_pair
+  realize_ppt [keyGen, BlumDesc.modulus]
 
 /-- `encrypt` is uniform strict PPT over arbitrary bit-word messages. -/
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  unfold encrypt
-  let E := encProd encUnary (encProd encBits encBits)
-  let ER := encProd E encNat
-  let EM := encProd ER encBits
-  have hp1 := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hp2 := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-  have hN : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => ofBits x.2.1) E encNat :=
-    ComputableInPolyTime.bitsToNat.comp' hp2.fst'
-  have hlenN : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => (encNat (ofBits x.2.1)).length) E encUnary :=
-    (ComputableInPolyTime.encoding_length encNat).comp hN
-  have hwidth := hp1.unary_add' hlenN
-  have hER1 := ComputableInPolyTime.fst E encNat
-  have hEM1 := ComputableInPolyTime.fst ER encBits
-  have hE_M := hER1.comp hEM1
-  have hN_M := hN.comp hE_M
-  have hm_M := hp2.snd'.comp hE_M
-  have hr_M := (ComputableInPolyTime.snd E encNat).comp hEM1
-  have hmask_M := ComputableInPolyTime.snd ER encBits
-  have hs1_M := computableInPolyTime_powMod hN_M (computableInPolyTime_unitOrOne hN_M hr_M)
-    (.const 2)
-  have hstream := computableInPolyTime_bgStream hN_M hmask_M hs1_M hm_M
-  exact (isPPTOn_sampleModNat hwidth hN).bind_with
-    ((ComputableInPolyTime.sampleList (hlenN.comp hER1)).bind_with
-      (hmask_M.prod hstream).encoding_comp.isPPTOn)
+  have := ComputableInPolyTime.bitsToNat
+  realize_ppt [encrypt]
 
 /-- `decrypt` is computable in polynomial time. -/
 theorem computableInPolyTime_decrypt :
     ComputableInPolyTime (fun x : List Bool × List Bool => decrypt x.1 x.2)
       (encProd encBits encBits) encBits := by
-  unfold decrypt decryptNat blumOrder blumSqrtExp
-  have hsk := ComputableInPolyTime.fst encBits encBits
-  have hct := ComputableInPolyTime.snd encBits encBits
-  have hp := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hsk)
-  have hq := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.dropDelimited.comp' hsk)
-  have hmask := ComputableInPolyTime.undelimit.comp' hct
-  have hrest := ComputableInPolyTime.dropDelimited.comp' hct
-  have hfin := ComputableInPolyTime.bitsToNat.comp' (ComputableInPolyTime.undelimit.comp' hrest)
-  have hbits := ComputableInPolyTime.dropDelimited.comp' hrest
-  have hN := ComputableInPolyTime.binary_mul' hp hq
-  have ht := ComputableInPolyTime.binary_div'
-    (.binary_mul' (.binary_sub' hp (.const 1)) (.binary_sub' hq (.const 1))) (.const 4)
-  have hu := ComputableInPolyTime.binary_div' (.binary_add' ht (.const 1)) (.const 2)
-  have hlen : ComputableInPolyTime (fun x : List Bool × List Bool =>
-      (dropDelimited (dropDelimited x.2)).length) (encProd encBits encBits) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.length_bits.comp hbits)
-  have hv := computableInPolyTime_powMod ht hu hlen
-  have hs1 := computableInPolyTime_powMod hN hfin hv
-  exact (ComputableInPolyTime.snd encNat encBits).comp
-    (computableInPolyTime_bgStream hN hmask hs1 hbits)
+  have hord : ComputableInPolyTime (fun p : ℕ × ℕ => blumOrder p.1 p.2)
+      (encProd encNat encNat) encNat := by
+    realize_ppt [blumOrder]
+  have hsqrt : ComputableInPolyTime (fun p : ℕ × ℕ => blumSqrtExp p.1 p.2)
+      (encProd encNat encNat) encNat := by
+    realize_ppt [blumSqrtExp]
+  have := ComputableInPolyTime.bitsToNat
+  realize_ppt [decrypt, decryptNat]
 
 /-! ### Perfect correctness -/
 

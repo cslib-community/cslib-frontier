@@ -30,7 +30,10 @@ of `1`, `2` and `3` sum to zero. At length `n = 2 ^ m - 1` the code has `2 ^ (n 
 (`card_hammingParityCheckCode`) and is perfect: every word is within distance `1` of a codeword
 (`exists_hammingDist_le_one_hammingParityCheckCode`), because the `m` parity checks leave at least
 `2 ^ (n - m)` words and the Hamming bound at radius `1` allows at most
-`2 ^ n / (n + 1) = 2 ^ (n - m)`. For general `n`, its
+`2 ^ n / (n + 1) = 2 ^ (n - m)`. These are the only lengths with a binary perfect
+single-error-correcting code: if a code of minimum distance at least `3` covers the cube with its
+radius-`1` balls, then `n + 1` divides `2 ^ n`
+(`exists_three_le_minDist_and_forall_exists_hammingDist_le_one_iff`). For general `n`, its
 `2 ^ ⌈log₂ (n + 1)⌉ ≤ max 1 (2 * n)` syndrome fibers partition the Boolean cube `Fin n → Bool` into
 pairwise-disjoint codes of minimum distance at least `3`, formalizing Lemma 1 of
 [Sergeev2026UniqueDisjointness, §2, p. 3] (`exists_partition_minDist_three`). Transporting the
@@ -59,6 +62,8 @@ symmetric difference of size at least `3` (`three_le_card_symmDiff_of_finsetHamm
   has `2 ^ (n - m)` words.
 * `Cslib.Code.exists_hammingDist_le_one_hammingParityCheckCode`: at length `n = 2 ^ m - 1`, the
   binary Hamming code is perfect: every word is within distance `1` of a codeword.
+* `Cslib.Code.exists_three_le_minDist_and_forall_exists_hammingDist_le_one_iff`: a binary perfect
+  single-error-correcting code of length `n` exists iff `n + 1` is a power of `2`.
 * `Cslib.Code.two_pow_clog_succ_le_two_mul`, `Cslib.Code.two_pow_clog_succ_le_max`: the syndrome
   count `2 ^ ⌈log₂ (n + 1)⌉` is at most `2 * n` for `1 ≤ n` (and `max 1 (2 * n)` for all `n`).
 * `Cslib.Code.exists_partition_minDist_three`: Lemma 1 of [Sergeev2026UniqueDisjointness]: for
@@ -255,6 +260,28 @@ theorem exists_hammingDist_le_one_hammingParityCheckCode {n m : ℕ} (hn : n + 1
         card_hammingParityCheckCode hn, ← pow_add, Nat.sub_add_cancel hmn]
       simp) y
   exact ⟨x, (mem_filter.1 hx).2, hxy⟩
+
+/-- **Binary perfect single-error-correcting codes exist exactly at the Hamming lengths**: some code
+in `Fin n → Bool` with minimum distance at least `3` has every word within distance `1` of a
+codeword iff `n + 1` is a power of `2`. Such a code meets the Hamming bound at radius `1`
+(`card_mul_card_filter_hammingDist_le_eq_prod_iff`), so `|C| * (n + 1) = 2 ^ n` and `n + 1` divides
+`2 ^ n`; conversely, at `n = 2 ^ m - 1` the binary Hamming code is such a code
+(`exists_hammingDist_le_one_hammingParityCheckCode`). -/
+theorem exists_three_le_minDist_and_forall_exists_hammingDist_le_one_iff (n : ℕ) :
+    (∃ C : Set (Fin n → Bool), 3 ≤ minDist C ∧ ∀ y, ∃ x ∈ C, hammingDist x y ≤ 1) ↔
+      ∃ m, n + 1 = 2 ^ m := by
+  constructor
+  · rintro ⟨C, hC, hcov⟩
+    have h := (card_mul_card_filter_hammingDist_le_eq_prod_iff (C := C.toFinite.toFinset) (r := 1)
+      (by rw [Set.Finite.coe_toFinset]; exact lt_of_lt_of_le (by norm_num) hC) 0).2
+      fun y => by simpa only [Set.Finite.mem_toFinset] using hcov y
+    rw [card_hammingBall_one] at h
+    simp only [Fintype.card_bool, prod_const, card_univ, Fintype.card_fin] at h
+    obtain ⟨m, -, hm⟩ := (Nat.dvd_prime_pow Nat.prime_two).1 (Dvd.intro_left _ h)
+    exact ⟨m, hm⟩
+  · rintro ⟨m, hm⟩
+    exact ⟨_, three_le_minDist_hammingParityCheckCode n,
+      exists_hammingDist_le_one_hammingParityCheckCode hm⟩
 
 /-- For `1 ≤ n`, the number of Hamming syndromes `2 ^ ⌈log₂ (n + 1)⌉` is at most `2 * n`. -/
 theorem two_pow_clog_succ_le_two_mul {n : ℕ} (hn : 1 ≤ n) :
