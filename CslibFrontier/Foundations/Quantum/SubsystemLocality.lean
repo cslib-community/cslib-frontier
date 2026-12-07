@@ -11,17 +11,15 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.SubsystemCode
 public import CslibFrontier.Foundations.Quantum.GeometricLocality
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Geometric locality tradeoffs for Pauli subsystem codes
 
-This module generalizes `Cslib.Quantum.GeometricLocality` from Pauli stabilizer codes to arbitrary
-geometrically local Pauli **subsystem codes** embedded on the `D`-dimensional periodic lattice
-`(ℤ/Lℤ)^D` (subsuming open boundary conditions `[0, L)^D`) with at most `ρ` physical qubits per
-site and gauge generators of `ℓ_∞`-diameter at most `r`:
+This module generalizes `CslibFrontier.Foundations.Quantum.GeometricLocality` from Pauli
+stabilizer codes to arbitrary geometrically local Pauli **subsystem codes** embedded on the
+`D`-dimensional periodic lattice `(ℤ/Lℤ)^D` (subsuming open boundary conditions `[0, L)^D`) with
+at most `ρ` physical qubits per site and gauge generators of `ℓ_∞`-diameter at most `r`:
 
 1. **Local subsystem codes (`LocalSubsystemCode`, `LocalSubsystemCode.ofOpenBoundary`,
    `LocalSubsystemCode.qubitsIn`, `LocalStabilizerCode.toLocalSubsystemCode`):**
@@ -235,12 +233,15 @@ theorem subsystem_bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
               (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hq_nlt, C.pos u i0, hu_lt, hdist⟩)
         have hA1 : A1.card ≤ 1 := by
           have heq : A1 = Finset.univ.filter fun b : Fin L => t ≤ b.val ∧ b.val < t + 1 := by
-            ext b; simp only [A1, Finset.mem_filter, Finset.mem_univ, true_and]; omega
+            ext b
+            simp only [A1, Finset.mem_filter, Finset.mem_univ, true_and]
+            omega
           rw [heq]
           simpa only [Nat.add_sub_cancel_left] using card_interval_fin_le (L := L) t (t + 1)
         have hA2 : A2.card ≤ 2 * r := card_toric_extBd_1d_le t r
         have hA : (A1 ∪ A2).card ≤ 2 * r + 1 := by
-          have hu := Finset.card_union_le A1 A2; omega
+          have hu := Finset.card_union_le A1 A2
+          omega
         have hband : bandSites.card ≤ (2 * r + 1) * L ^ (D - 1) :=
           (card_filter_one_coord_le i0 (A1 ∪ A2)).trans (Nat.mul_le_mul_right _ hA)
         calc (C.qubitsIn St ∪ (Gin.biUnion pauliSupp \ M)).card
@@ -290,105 +291,33 @@ private lemma bravyi_subsystem_fixed_scale_bound {D L r ρ n d P : ℕ}
     C.code.logicalDim * P ≤ D * (r + 1) * n := by
   set w : ℕ := r + 1
   have hPpos : 1 ≤ P := by omega
-  have hLpos : 1 ≤ L := by omega
   set m : ℕ := L / P
   have hmP_le : m * P ≤ L := Nat.div_mul_le_self L P
-  let wall1D : Fin m → Finset (Fin L) := fun u =>
-    Finset.univ.filter fun a =>
-      toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val
-  let core1D : Fin m → Finset (Fin L) := fun u =>
-    Finset.univ.filter fun a =>
-      toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w
-  have hcell : ∀ u : Fin m,
-      toricCellStart P u.val + P ≤ toricCellEnd L P m u.val ∧
-      toricCellEnd L P m u.val ≤ toricCellStart P u.val + 2 * P - 1 ∧
-      toricCellEnd L P m u.val ≤ L :=
-    fun u => toricCell_bounds rfl hP_hi hPpos u.isLt
-  let cellA : (Fin D → Fin m) → Finset (Fin D → Fin L) := fun u =>
-    Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ core1D (u i)
-  let A_sites : Finset (Fin D → Fin L) := Finset.univ.biUnion cellA
+  let A_sites : Finset (Fin D → Fin L) := Finset.univ.biUnion (toricCellA D L P m w)
   let R_sites : Finset (Fin D → Fin L) := A_sitesᶜ
-  have hcellA_sub_box : ∀ u : Fin D → Fin m,
-      ∃ o : Fin D → Fin L, cellA u ⊆ toricBox o (2 * P) := by
-    intro u
-    refine ⟨fun i => ⟨toricCellStart P (u i).val, by have := hcell (u i); omega⟩, fun x hx => ?_⟩
-    have hx' := (Finset.mem_filter.mp hx).2
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
-    have hxi := (Finset.mem_filter.mp (hx' i)).2
-    have hc := hcell (u i)
-    change ((x i).val + L - toricCellStart P (u i).val) % L < 2 * P
-    have heq : (x i).val + L - toricCellStart P (u i).val =
-        ((x i).val - toricCellStart P (u i).val) + L := by omega
-    rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
-    omega
-  have hshift_bound : ∀ o : Fin D → Fin L,
-      C.code.logicalDim ≤ ((C.translate o).qubitsIn R_sites).card := by
-    intro o
-    let Co := C.translate o
-    have hA_corr : Co.code.IsBareCorrectable (Co.qubitsIn A_sites) := by
-      have hbi : Co.qubitsIn A_sites = Finset.univ.biUnion fun u => Co.qubitsIn (cellA u) := by
+  have havg : L ^ D * C.code.logicalDim ≤ n * R_sites.card :=
+    toric_shift_average_le C.pos R_sites fun o => by
+      let Co := C.translate o
+      change C.code.logicalDim ≤ (Co.qubitsIn R_sites).card
+      have hA_corr : Co.code.IsBareCorrectable (Co.qubitsIn A_sites) :=
+        pred_biUnion_toricCellA_of_toricBox rfl hP_hi hPpos Co.local_gens
+          Co.code.isBareCorrectable_mono
+          (Co.code.isBareCorrectable_biUnion_of_pairwise_decoupled Co.span_gens)
+          (fun o' => isBareCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
+      have hcompl : (Co.qubitsIn A_sites)ᶜ = Co.qubitsIn R_sites := by
         ext q
-        simp only [LocalSubsystemCode.mem_qubitsIn, A_sites, Finset.mem_biUnion, Finset.mem_univ,
-          true_and]
-      rw [hbi]
-      refine Co.code.isBareCorrectable_biUnion_of_pairwise_decoupled Co.span_gens Finset.univ _
-        (fun u _ => ?_)
-        (fun u₁ _ u₂ _ hne => isDecoupled_filter_pos_of_dist_gt Co.local_gens fun x hx y hy => ?_)
-      · rcases hcellA_sub_box u with ⟨o', hsub⟩
-        exact Co.code.isBareCorrectable_mono
-          (fun q hq => (Co.mem_qubitsIn _ q).mpr (hsub ((Co.mem_qubitsIn _ q).mp hq)))
-          (isBareCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
-      · have hex : ∃ i : Fin D, u₁ i ≠ u₂ i := by
-          by_contra hall; push Not at hall; exact hne (funext hall)
-        rcases hex with ⟨i, hi⟩
-        have hlt := toricCore1D_sep rfl hP_hi hPpos hi
-          (Finset.mem_filter.mp ((Finset.mem_filter.mp hx).2 i)).2
-          (Finset.mem_filter.mp ((Finset.mem_filter.mp hy).2 i)).2
-        exact lt_of_lt_of_le hlt
-          (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ i))
-    have hcompl : (Co.qubitsIn A_sites)ᶜ = Co.qubitsIn R_sites := by
-      ext q; simp only [Finset.mem_compl, LocalSubsystemCode.mem_qubitsIn, R_sites]
-    have hle := Co.code.logicalDim_le_card_compl_of_isBareCorrectable hA_corr
-    rwa [hcompl] at hle
-  have havg : L ^ D * C.code.logicalDim ≤ n * R_sites.card := by
-    have hsum_le : ∑ _o : Fin D → Fin L, C.code.logicalDim ≤
-        ∑ o : Fin D → Fin L, ((C.translate o).qubitsIn R_sites).card :=
-      Finset.sum_le_sum fun o _ => hshift_bound o
-    have hLHS : ∑ _o : Fin D → Fin L, C.code.logicalDim = L ^ D * C.code.logicalDim := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-        Fintype.card_fin, smul_eq_mul]
-    have hRHS :
-        ∑ o : Fin D → Fin L, ((C.translate o).qubitsIn R_sites).card = n * R_sites.card :=
-      sum_card_filter_toricShift_eq C.pos R_sites
-    rw [hLHS, hRHS] at hsum_le
-    exact hsum_le
-  let wallAll : Finset (Fin L) := Finset.univ.biUnion wall1D
-  have hwallAll_card : wallAll.card ≤ m * w := by
-    calc wallAll.card ≤ ∑ u : Fin m, (wall1D u).card := Finset.card_biUnion_le
-      _ ≤ ∑ _u : Fin m, w := Finset.sum_le_sum fun u _ => by
-          have hc := hcell u
-          have hle : (wall1D u).card ≤
-              toricCellEnd L P m u.val - (toricCellEnd L P m u.val - w) :=
-            card_interval_fin_le (L := L)
-              (toricCellEnd L P m u.val - w) (toricCellEnd L P m u.val)
-          omega
-      _ = m * w := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+        simp only [Finset.mem_compl, LocalSubsystemCode.mem_qubitsIn, R_sites]
+      have hle := Co.code.logicalDim_le_card_compl_of_isBareCorrectable hA_corr
+      rwa [hcompl] at hle
+  let wallAll : Finset (Fin L) := Finset.univ.biUnion (toricWall1D L P m w)
+  have hwallAll_card : wallAll.card ≤ m * w := card_toricWallAll_le rfl hP_hi hPpos (by omega)
   have hR_sub : R_sites ⊆
       Finset.univ.biUnion fun i : Fin D => Finset.univ.filter fun x => x i ∈ wallAll := by
     intro x hx
-    have hnotA : x ∉ A_sites := Finset.mem_compl.mp hx
-    choose u hu1 hu2 using fun i => toricCell_cover (m := m) rfl hP_hi hPpos (x i)
-    have hex_i : ∃ i : Fin D, x i ∈ wall1D (u i) := by
-      by_contra hall; push Not at hall; apply hnotA
-      refine Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u, Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, fun i => ?_⟩⟩
-      have hnw := hall i
-      simp only [wall1D, Finset.mem_filter, Finset.mem_univ, true_and] at hnw
-      have h1i := hu1 i; have h2i := hu2 i
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1i, by omega⟩
-    rcases hex_i with ⟨i, hiw⟩
+    rcases exists_toricWall1D_of_notMem_cellA rfl hP_hi hPpos (Finset.mem_compl.mp hx) with
+      ⟨i, u, hiw⟩
     exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, Finset.mem_biUnion.mpr ⟨u i, Finset.mem_univ _, hiw⟩⟩⟩
+      ⟨Finset.mem_univ _, Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ _, hiw⟩⟩⟩
   have hR_card : R_sites.card ≤ D * (m * w) * L ^ (D - 1) := by
     calc R_sites.card
         ≤ (Finset.univ.biUnion fun i : Fin D =>
@@ -428,70 +357,27 @@ every `D`-dimensional `r`-local Pauli subsystem code on `(ℤ/Lℤ)^D` (or `[0, 
 theorem bravyi_subsystem_tradeoff_nat {D L r ρ n d : ℕ}
     (C : LocalSubsystemCode D L r ρ n) (hD2 : 2 ≤ D) (hD : C.code.HasDistance d) :
     C.code.logicalDim ^ (D - 1) * d ≤ bravyiSubsystemConst D r ρ * n ^ (D - 1) := by
-  by_cases hk0 : C.code.logicalDim = 0
-  · rw [hk0, zero_pow (by omega), zero_mul]; exact Nat.zero_le _
-  · have hk : 0 < C.code.logicalDim := Nat.pos_of_ne_zero hk0
-    have hn_pos : 0 < n := lt_of_lt_of_le hk C.code.logicalDim_le
-    have hρ_pos : 0 < ρ := by
-      by_contra h0
-      have hn0 := n_le_mul_pow_of_site_cap C.pos C.site_cap
-      rw [show ρ = 0 by omega, zero_mul] at hn0; omega
-    set w : ℕ := r + 1
-    set M : ℕ := ρ * (2 * D * r + 1)
-    have hM_pos : 0 < M := Nat.mul_pos hρ_pos (by omega)
-    by_cases hsmall : d ≤ M * (8 * w) ^ (D - 1)
-    · have hk_le : C.code.logicalDim ^ (D - 1) ≤ n ^ (D - 1) :=
-        Nat.pow_le_pow_left C.code.logicalDim_le (D - 1)
-      have h8 : 8 * w ≤ 8 * D * w := by
-        calc 8 * w = 8 * 1 * w := by ring
-          _ ≤ 8 * D * w := Nat.mul_le_mul_right w (Nat.mul_le_mul_left 8 (by omega))
-      calc C.code.logicalDim ^ (D - 1) * d
-          ≤ n ^ (D - 1) * (M * (8 * w) ^ (D - 1)) := Nat.mul_le_mul hk_le hsmall
-        _ ≤ n ^ (D - 1) * (M * (8 * D * w) ^ (D - 1)) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_left M (Nat.pow_le_pow_left h8 (D - 1)))
-        _ = bravyiSubsystemConst D r ρ * n ^ (D - 1) := by unfold bravyiSubsystemConst; ring
-    · push Not at hsmall
-      rcases exists_max_scale_of_pow_lt (P0 := 2 * w) hM_pos (by omega : 1 ≤ D - 1)
-          (by simpa [show 4 * (2 * w) = 8 * w by ring] using hsmall) with
-        ⟨P, hP_lo, hP_lt, hP_ge⟩
-      have hP_le_L : P ≤ L := by
-        by_contra hgt; push Not at hgt
-        have hBT := subsystem_bravyi_terhal_distance_bound C hk hD
-        have h1 : 2 * r + 1 ≤ 2 * D * r + 1 := by
-          have hDr : r ≤ D * r := Nat.le_mul_of_pos_left r (by omega)
-          have h2Dr : 2 * D * r = 2 * (D * r) := mul_assoc 2 D r
-          omega
-        have h4 : 1 ≤ 4 ^ (D - 1) := Nat.one_le_pow (D - 1) 4 (by omega)
-        have hL_lt : ρ * (2 * r + 1) * L ^ (D - 1) < d := by
-          calc ρ * (2 * r + 1) * L ^ (D - 1)
-              ≤ M * L ^ (D - 1) := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left ρ h1)
-            _ = M * (1 * L ^ (D - 1)) := by ring
-            _ ≤ M * (4 ^ (D - 1) * L ^ (D - 1)) :=
-                Nat.mul_le_mul_left M (Nat.mul_le_mul_right _ h4)
-            _ = M * (4 * L) ^ (D - 1) := by rw [← mul_pow]
-            _ ≤ M * (4 * P) ^ (D - 1) :=
-                Nat.mul_le_mul_left M (Nat.pow_le_pow_left (by omega) _)
-            _ < d := hP_lt
+  have h := tradeoff_nat_of_fixed_scale (e := 1) (c0 := 2) (cFix := D * (r + 1))
+    hD2 (by omega) C.code.logicalDim_le (n_le_mul_pow_of_site_cap C.pos C.site_cap)
+    (fun hk => by
+      have hBT := subsystem_bravyi_terhal_distance_bound C hk hD
+      have h1 : 2 * r + 1 ≤ 2 * D * r + 1 := by
+        have hDr : r ≤ D * r := Nat.le_mul_of_pos_left r (by omega)
+        have h2Dr : 2 * D * r = 2 * (D * r) := mul_assoc 2 D r
         omega
-      have hbox : ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d :=
-        lt_of_le_of_lt (Nat.mul_le_mul_left M
-          (Nat.pow_le_pow_left (by omega : 2 * P + 2 * r ≤ 4 * P) (D - 1))) hP_lt
-      have hkP := bravyi_subsystem_fixed_scale_bound C hD2 hD hP_lo hP_le_L hbox
-      have hd_le : d ≤ M * 8 ^ (D - 1) * P ^ (D - 1) := by
-        calc d ≤ M * (4 * (P + 1)) ^ (D - 1) := hP_ge
-          _ ≤ M * (8 * P) ^ (D - 1) :=
-              Nat.mul_le_mul_left M (Nat.pow_le_pow_left (by omega) (D - 1))
-          _ = M * 8 ^ (D - 1) * P ^ (D - 1) := by rw [mul_pow]; ring
-      calc C.code.logicalDim ^ (D - 1) * d
-          ≤ C.code.logicalDim ^ (D - 1) * (M * 8 ^ (D - 1) * P ^ (D - 1)) :=
-            Nat.mul_le_mul_left _ hd_le
-        _ = M * 8 ^ (D - 1) * (C.code.logicalDim * P) ^ (D - 1) := by rw [mul_pow]; ring
-        _ ≤ M * 8 ^ (D - 1) * (D * w * n) ^ (D - 1) :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hkP (D - 1))
-        _ = M * (8 * (D * w)) ^ (D - 1) * n ^ (D - 1) := by
-            rw [mul_pow (D * w) n, ← mul_assoc, mul_assoc M, ← mul_pow 8 (D * w)]
-        _ = bravyiSubsystemConst D r ρ * n ^ (D - 1) := by
-            unfold bravyiSubsystemConst; congr 1; congr 2; ring
+      calc d ≤ ρ * (2 * r + 1) * L ^ (D - 1) := hBT
+        _ ≤ ρ * (2 * D * r + 1) * L ^ (D - 1) :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left ρ h1)
+        _ ≤ ρ * (2 * D * r + 1) * (4 * L) ^ (D - 1) :=
+            Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+    (by
+      calc (4 * 2 * (r + 1)) ^ 1 = 8 * 1 * (r + 1) := by ring
+        _ ≤ 8 * D * (r + 1) := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8 (by omega))
+        _ = 8 ^ 1 * (D * (r + 1)) := by ring)
+    (fun P hlo hhi hbox => by
+      simpa only [pow_one] using bravyi_subsystem_fixed_scale_bound C hD2 hD hlo hhi hbox)
+  simpa only [bravyiSubsystemConst, pow_one,
+    show 8 * (D * (r + 1)) = 8 * D * (r + 1) by ring] using h
 
 /-- **Bravyi (2011) 2D Subsystem Rate–Distance Tradeoff** ([Bravyi2011, Sections VI–VIII], main 2D
 bound): every 2D `r`-local Pauli subsystem code on `n` qubits with at most `ρ` qubits per site

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -403,31 +403,48 @@ theorem card_filter_coords_le {D L : ℕ} (S : Fin D → Finset (Fin L)) :
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset]
   rw [heq, Fintype.card_piFinset]
 
+private lemma card_filter_coords_one_special_le {D L a b : ℕ} (j : Fin D)
+    (A B : Finset (Fin L)) (hA : A.card ≤ a) (hB : B.card ≤ b) :
+    (Finset.univ.filter fun x : Fin D → Fin L =>
+      x j ∈ A ∧ ∀ i : Fin D, i ≠ j → x i ∈ B).card ≤ a * b ^ (D - 1) := by
+  let F : Fin D → Finset (Fin L) := fun i => if i = j then A else B
+  have hsub : (Finset.univ.filter fun x : Fin D → Fin L =>
+      x j ∈ A ∧ ∀ i : Fin D, i ≠ j → x i ∈ B) ⊆
+      Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ F i := by
+    intro x hx
+    rcases (Finset.mem_filter.mp hx).2 with ⟨hj, hrest⟩
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
+    by_cases hi : i = j
+    · subst hi
+      simpa only [F, ↓reduceIte] using hj
+    · simpa only [F, ite_eq_right hi] using hrest i hi
+  have hFrest : ∀ i ∈ Finset.univ.erase j, (F i).card ≤ b := fun i hi => by
+    have hne : i ≠ j := (Finset.mem_erase.mp hi).1
+    simpa only [F, ite_eq_right hne] using hB
+  calc (Finset.univ.filter fun x : Fin D → Fin L =>
+          x j ∈ A ∧ ∀ i : Fin D, i ≠ j → x i ∈ B).card
+      ≤ ∏ i : Fin D, (F i).card :=
+        (Finset.card_le_card hsub).trans (card_filter_coords_le F)
+    _ = (F j).card * ∏ i ∈ Finset.univ.erase j, (F i).card :=
+        (Finset.mul_prod_erase Finset.univ (fun i => (F i).card) (Finset.mem_univ j)).symm
+    _ ≤ a * ∏ _i ∈ Finset.univ.erase j, b :=
+        Nat.mul_le_mul (by simpa only [F, ↓reduceIte] using hA)
+          (Finset.prod_le_prod fun i hi => hFrest i hi)
+    _ = a * b ^ (D - 1) := by
+        rw [Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ j),
+          Finset.card_univ, Fintype.card_fin]
+
 /-- Cardinality of a single-coordinate slab filter on `(Fin L)^D`. -/
 theorem card_filter_one_coord_le {D L : ℕ} (i0 : Fin D) (A : Finset (Fin L)) :
     (Finset.univ.filter fun x : Fin D → Fin L => x i0 ∈ A).card ≤ A.card * L ^ (D - 1) := by
-  let S : Fin D → Finset (Fin L) := fun i => if i = i0 then A else Finset.univ
-  have hsub : (Finset.univ.filter fun x : Fin D → Fin L => x i0 ∈ A) ⊆
-      Finset.univ.filter fun x : Fin D → Fin L => ∀ i : Fin D, x i ∈ S i := by
-    intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, S] at hx ⊢
-    intro i
-    split_ifs with h
-    · subst h; exact hx
-    · exact Finset.mem_univ _
-  have hprod : ∏ i : Fin D, (S i).card = A.card * L ^ (D - 1) := by
-    rw [← Finset.mul_prod_erase Finset.univ (fun i => (S i).card) (Finset.mem_univ i0)]
-    have h0 : (S i0).card = A.card := by simp only [S, ↓reduceIte]
-    have hrest : ∏ i ∈ Finset.univ.erase i0, (S i).card = L ^ (D - 1) := by
-      have hcongr : ∏ i ∈ Finset.univ.erase i0, (S i).card =
-          ∏ _i ∈ Finset.univ.erase i0, L := by
-        refine Finset.prod_congr rfl fun i hi => ?_
-        have hne : i ≠ i0 := (Finset.mem_erase.mp hi).1
-        simp only [S, ite_eq_right hne, Finset.card_univ, Fintype.card_fin]
-      rw [hcongr, Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ i0),
-        Finset.card_univ, Fintype.card_fin]
-    rw [h0, hrest]
-  exact (Finset.card_le_card hsub).trans ((card_filter_coords_le S).trans hprod.le)
+  have heq : (Finset.univ.filter fun x : Fin D → Fin L => x i0 ∈ A) =
+      Finset.univ.filter fun x : Fin D → Fin L =>
+        x i0 ∈ A ∧ ∀ i : Fin D, i ≠ i0 → x i ∈ (Finset.univ : Finset (Fin L)) := by
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_univ, implies_true, and_true]
+  rw [heq]
+  exact card_filter_coords_one_special_le i0 A Finset.univ le_rfl
+    (by simp only [Finset.card_univ, Fintype.card_fin, le_refl])
 
 /-- Cardinality of a two-coordinate intersection filter on `(Fin L)^D`. -/
 theorem card_filter_two_coords_le {D L : ℕ} {i0 j0 : Fin D} (hne : i0 ≠ j0)
@@ -468,22 +485,9 @@ theorem card_filter_two_coords_le {D L : ℕ} {i0 j0 : Fin D} (hne : i0 ≠ j0)
 /-- Cardinality bound for a half-open integer interval inside `Fin L`. -/
 theorem card_interval_fin_le {L : ℕ} (a b : ℕ) :
     (Finset.univ.filter fun x : Fin L => a ≤ x.val ∧ x.val < b).card ≤ b - a := by
-  let s : Finset (Fin L) := Finset.univ.filter fun x : Fin L => a ≤ x.val ∧ x.val < b
-  have hinj : Set.InjOn (fun x : Fin L => x.val - a) (s : Set (Fin L)) := by
-    intro x hx y hy hxy
-    dsimp only at hxy
-    have hxa := (Finset.mem_filter.mp hx).2.1
-    have hya := (Finset.mem_filter.mp hy).2.1
-    exact Fin.ext (by omega)
-  have hsub : s.image (fun x : Fin L => x.val - a) ⊆ Finset.range (b - a) := by
-    intro m hm
-    rcases Finset.mem_image.mp hm with ⟨x, hx, rfl⟩
-    have hxb := (Finset.mem_filter.mp hx).2
-    exact Finset.mem_range.mpr (by omega)
-  calc s.card = (s.image (fun x : Fin L => x.val - a)).card :=
-        (Finset.card_image_of_injOn hinj).symm
-    _ ≤ (Finset.range (b - a)).card := Finset.card_le_card hsub
-    _ = b - a := Finset.card_range (b - a)
+  simpa only [Nat.card_Ico] using Finset.card_le_card_of_injOn Fin.val
+    (fun x hx => Finset.mem_Ico.mpr (Finset.mem_filter.mp hx).2)
+    (fun _ _ _ _ h => Fin.ext h)
 
 /-! ### 4. Bravyi–Terhal (2009) distance bound `d ≤ 2 * ρ * (r + 1) * L ^ (D - 1)` -/
 
@@ -543,6 +547,72 @@ private lemma btSlabStart_le_of_le (L w k : ℕ) (hw : 1 ≤ w) (hk : 1 ≤ k)
     · have hstep := (btSlabStart_mono L w k hw hk hL1 hL2 (j := b) (by omega)).1
       exact (ih (by omega) (by omega)).trans (by omega)
 
+private lemma btSlabStart_sep {L r k : ℕ} (hk : 1 ≤ k)
+    (hL1 : 2 * k * (r + 1) ≤ L) (hL2 : L < 2 * (k + 1) * (r + 1))
+    {j₁ j₂ : Fin (2 * k)} (hpar : j₁.val % 2 = j₂.val % 2) (hne : j₁ ≠ j₂)
+    {a b : Fin L}
+    (ha : btSlabStart L (r + 1) k j₁.val ≤ a.val ∧ a.val < btSlabStart L (r + 1) k (j₁.val + 1))
+    (hb : btSlabStart L (r + 1) k j₂.val ≤ b.val ∧ b.val < btSlabStart L (r + 1) k (j₂.val + 1)) :
+    r < toricCoordDist L a b := by
+  have hw : 1 ≤ r + 1 := Nat.succ_pos r
+  have hord : ∀ {u₁ u₂ : Fin (2 * k)}, u₁.val % 2 = u₂.val % 2 → u₁.val < u₂.val →
+      ∀ {x y : Fin L},
+        btSlabStart L (r + 1) k u₁.val ≤ x.val ∧ x.val < btSlabStart L (r + 1) k (u₁.val + 1) →
+        btSlabStart L (r + 1) k u₂.val ≤ y.val ∧ y.val < btSlabStart L (r + 1) k (u₂.val + 1) →
+        r < toricCoordDist L x y := by
+    intro u₁ u₂ hp hlt x y hx hy
+    have hmid1 := (btSlabStart_mono L (r + 1) k hw hk hL1 hL2 (j := u₁.val + 1) (by omega)).1
+    rw [show u₁.val + 1 + 1 = u₁.val + 2 by omega] at hmid1
+    have hmid2 := btSlabStart_le_of_le L (r + 1) k hw hk hL1 hL2
+      (a := u₁.val + 2) (b := u₂.val) (by omega) u₂.isLt.le
+    have hwrap : r + 1 ≤ L - (y.val - x.val) := by
+      by_cases hlast : u₂.val + 1 < 2 * k
+      · have htail1 := (btSlabStart_mono L (r + 1) k hw hk hL1 hL2 (j := u₂.val + 1) hlast).1
+        rw [show u₂.val + 1 + 1 = u₂.val + 2 by omega] at htail1
+        have htail2 := btSlabStart_le_of_le L (r + 1) k hw hk hL1 hL2
+          (a := u₂.val + 2) (b := 2 * k) (by omega) le_rfl
+        rw [btSlabStart_end L (r + 1) k hk] at htail2
+        omega
+      · have hhead1 := (btSlabStart_mono L (r + 1) k hw hk hL1 hL2 (j := 0) (by omega)).1
+        rw [btSlabStart_zero L (r + 1) k hk, show (0 : ℕ) + 1 = 1 by rfl] at hhead1
+        have hhead2 := btSlabStart_le_of_le L (r + 1) k hw hk hL1 hL2
+          (a := 1) (b := u₁.val) (by omega) u₁.isLt.le
+        have hyLt := y.isLt
+        omega
+    have hxy : x.val ≤ y.val := by
+      have hle := btSlabStart_le_of_le L (r + 1) k hw hk hL1 hL2
+        (a := u₁.val + 1) (b := u₂.val) (by omega) u₂.isLt.le
+      omega
+    unfold toricCoordDist openCoordDist
+    rw [ite_eq_left hxy]
+    omega
+  rcases lt_or_gt_of_ne (fun h => hne (Fin.ext h)) with hlt | hgt
+  · exact hord hpar hlt ha hb
+  · rw [toricCoordDist_comm]
+    exact hord hpar.symm hgt hb ha
+
+private lemma btSlabStart_cover {L w k : ℕ} (hk : 1 ≤ k) (a : Fin L) :
+    ∃ j : Fin (2 * k), btSlabStart L w k j.val ≤ a.val ∧ a.val < btSlabStart L w k (j.val + 1) := by
+  have hv : a.val < btSlabStart L w k (2 * k) := by
+    rw [btSlabStart_end L w k hk]
+    exact a.isLt
+  have haux : ∀ m : ℕ, m ≤ 2 * k → a.val < btSlabStart L w k m →
+      ∃ j : ℕ, j < m ∧ btSlabStart L w k j ≤ a.val ∧ a.val < btSlabStart L w k (j + 1) := by
+    intro m
+    induction m with
+    | zero =>
+      intro _ hlt0
+      rw [btSlabStart_zero L w k hk] at hlt0
+      omega
+    | succ m ih =>
+      intro hm hlt
+      by_cases hprev : a.val < btSlabStart L w k m
+      · rcases ih (by omega) hprev with ⟨j, hjm, h1, h2⟩
+        exact ⟨j, by omega, h1, h2⟩
+      · exact ⟨m, Nat.lt_succ_self m, by omega, hlt⟩
+  rcases haux (2 * k) le_rfl hv with ⟨j, hjk, h1, h2⟩
+  exact ⟨⟨j, hjk⟩, h1, h2⟩
+
 /-- **Bravyi–Terhal (2009) Distance Bound** ([BravyiTerhal2009, Theorem 1]):
 every `D`-dimensional `r`-local Pauli stabilizer code on `(ℤ/Lℤ)^D` (or `[0, L)^D`) with at most
 `ρ` qubits per site, `k = logicalDim > 0`, and distance `d` satisfies
@@ -556,10 +626,9 @@ theorem bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
   by_cases hD0 : D = 0
   · subst hD0
     simp only [Nat.zero_sub, pow_zero, mul_one] at hn ⊢
-    have h1 : 1 ≤ 2 * (r + 1) := by omega
     calc d ≤ ρ := hdn.trans hn
       _ = ρ * 1 := (mul_one ρ).symm
-      _ ≤ ρ * (2 * (r + 1)) := Nat.mul_le_mul_left ρ h1
+      _ ≤ ρ * (2 * (r + 1)) := Nat.mul_le_mul_left ρ (by omega)
       _ = 2 * ρ * (r + 1) := by ring
   · set w : ℕ := r + 1
     have hw : 1 ≤ w := by omega
@@ -573,16 +642,13 @@ theorem bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
               Nat.mul_le_mul_right _ (Nat.mul_le_mul_left ρ hLsmall.le)
           _ = 2 * ρ * w * L ^ (D - 1) := by ring
       exact hdn.trans (hn.trans h1)
-    · have hLge : 2 * w ≤ L := by omega
-      set k : ℕ := L / (2 * w)
-      have hk_pos : 1 ≤ k := Nat.div_pos hLge (by omega)
+    · set k : ℕ := L / (2 * w)
+      have hk_pos : 1 ≤ k := Nat.div_pos (by omega) (by omega)
       have hL1 : 2 * k * w ≤ L := by
-        have hdm := Nat.div_mul_le_self L (2 * w)
         calc 2 * k * w = k * (2 * w) := by ring
-          _ ≤ L := hdm
+          _ ≤ L := Nat.div_mul_le_self L (2 * w)
       have hL2 : L < 2 * (k + 1) * w := by
-        have hlt := Nat.lt_div_mul_add (a := L) (b := 2 * w) (by omega)
-        calc L < k * (2 * w) + 2 * w := hlt
+        calc L < k * (2 * w) + 2 * w := Nat.lt_div_mul_add (a := L) (b := 2 * w) (by omega)
           _ = 2 * (k + 1) * w := by ring
       by_contra hgt
       push Not at hgt
@@ -590,122 +656,44 @@ theorem bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
       let slab : Fin (2 * k) → Finset (Fin D → Fin L) := fun j =>
         Finset.univ.filter fun x =>
           btSlabStart L w k j.val ≤ (x i0).val ∧ (x i0).val < btSlabStart L w k (j.val + 1)
-      have hslab_corr : ∀ j : Fin (2 * k), C.code.IsCorrectable (C.qubitsIn (slab j)) := by
-        intro j
+      have hslab_corr : ∀ j : Fin (2 * k), C.code.IsCorrectable (C.qubitsIn (slab j)) := fun j => by
         refine C.code.isCorrectable_of_card_lt hD ?_
-        have hstep := (btSlabStart_mono L w k hw hk_pos hL1 hL2 j.isLt).2
+        let I : Finset (Fin L) := Finset.univ.filter fun a =>
+          btSlabStart L w k j.val ≤ a.val ∧ a.val < btSlabStart L w k (j.val + 1)
+        have hI : I.card ≤ 2 * w :=
+          (card_interval_fin_le _ _).trans (btSlabStart_mono L w k hw hk_pos hL1 hL2 j.isLt).2
         have hcoord : (slab j).card ≤ (2 * w) * L ^ (D - 1) := by
-          let I : Finset (Fin L) := Finset.univ.filter fun a =>
-            btSlabStart L w k j.val ≤ a.val ∧ a.val < btSlabStart L w k (j.val + 1)
-          have hI : I.card ≤ 2 * w := (card_interval_fin_le _ _).trans hstep
-          have hcard := card_filter_one_coord_le (D := D) (L := L) i0 I
           have hEq : slab j = Finset.univ.filter fun x : Fin D → Fin L => x i0 ∈ I := by
-            ext x; simp only [slab, I, Finset.mem_filter, Finset.mem_univ, true_and]
+            ext x
+            simp only [slab, I, Finset.mem_filter, Finset.mem_univ, true_and]
           rw [hEq]
-          exact hcard.trans (Nat.mul_le_mul_right _ hI)
-        have hq := C.card_qubitsIn_le (slab j)
-        have hbound : ρ * ((2 * w) * L ^ (D - 1)) = 2 * ρ * w * L ^ (D - 1) := by ring
-        calc (C.qubitsIn (slab j)).card ≤ ρ * (slab j).card := hq
+          exact (card_filter_one_coord_le (D := D) (L := L) i0 I).trans (Nat.mul_le_mul_right _ hI)
+        calc (C.qubitsIn (slab j)).card ≤ ρ * (slab j).card := C.card_qubitsIn_le (slab j)
           _ ≤ ρ * ((2 * w) * L ^ (D - 1)) := Nat.mul_le_mul_left ρ hcoord
-          _ = 2 * ρ * w * L ^ (D - 1) := hbound
+          _ = 2 * ρ * w * L ^ (D - 1) := by ring
           _ < d := hgt
-      have hpair_sep : ∀ (j₁ j₂ : Fin (2 * k)), j₁.val % 2 = j₂.val % 2 → j₁ ≠ j₂ →
-          ∀ x ∈ slab j₁, ∀ y ∈ slab j₂, r < toricLinfDist x y := by
-        have hord : ∀ (j₁ j₂ : Fin (2 * k)), j₁.val % 2 = j₂.val % 2 → j₁.val < j₂.val →
-            ∀ x ∈ slab j₁, ∀ y ∈ slab j₂, r < toricCoordDist L (x i0) (y i0) := by
-          intro j₁ j₂ hpar hlt x hx y hy
-          have hxI := (Finset.mem_filter.mp hx).2
-          have hyI := (Finset.mem_filter.mp hy).2
-          have hj2 : j₁.val + 2 ≤ j₂.val := by omega
-          have hmid1 := (btSlabStart_mono L w k hw hk_pos hL1 hL2 (j := j₁.val + 1) (by omega)).1
-          rw [show j₁.val + 1 + 1 = j₁.val + 2 by omega] at hmid1
-          have hmid2 := btSlabStart_le_of_le L w k hw hk_pos hL1 hL2 hj2 j₂.isLt.le
-          have hfwd : w ≤ (y i0).val - (x i0).val := by omega
-          have hwrap : w ≤ L - ((y i0).val - (x i0).val) := by
-            by_cases hlast : j₂.val + 1 < 2 * k
-            · have htail1 :=
-                (btSlabStart_mono L w k hw hk_pos hL1 hL2 (j := j₂.val + 1) hlast).1
-              rw [show j₂.val + 1 + 1 = j₂.val + 2 by omega] at htail1
-              have htail2 := btSlabStart_le_of_le L w k hw hk_pos hL1 hL2
-                (a := j₂.val + 2) (b := 2 * k) (by omega) le_rfl
-              rw [btSlabStart_end L w k hk_pos] at htail2
-              omega
-            · have hj2_eq : j₂.val = 2 * k - 1 := by omega
-              have hj1_pos : 1 ≤ j₁.val := by omega
-              have hhead1 := (btSlabStart_mono L w k hw hk_pos hL1 hL2 (j := 0) (by omega)).1
-              rw [btSlabStart_zero L w k hk_pos, show (0 : ℕ) + 1 = 1 by rfl] at hhead1
-              have hhead2 := btSlabStart_le_of_le L w k hw hk_pos hL1 hL2
-                (a := 1) (b := j₁.val) hj1_pos j₁.isLt.le
-              have hyLt := (y i0).isLt
-              omega
-          have hxy : (x i0).val ≤ (y i0).val := by
-            have hle := btSlabStart_le_of_le L w k hw hk_pos hL1 hL2 (by omega) j₂.isLt.le
-            omega
-          unfold toricCoordDist openCoordDist
-          rw [ite_eq_left hxy]
-          omega
-        intro j₁ j₂ hpar hne x hx y hy
-        have hlt_coord : r < toricCoordDist L (x i0) (y i0) := by
-          rcases lt_or_gt_of_ne (fun h => hne (Fin.ext h)) with hlt | hgt'
-          · exact hord j₁ j₂ hpar hlt x hx y hy
-          · rw [toricCoordDist_comm]
-            exact hord j₂ j₁ hpar.symm hgt' y hy x hx
-        exact lt_of_lt_of_le hlt_coord
-          (Finset.le_sup (f := fun i => toricCoordDist L (x i) (y i)) (Finset.mem_univ i0))
-      let evens : Finset (Fin (2 * k)) := Finset.univ.filter fun j => j.val % 2 = 0
-      let odds : Finset (Fin (2 * k)) := Finset.univ.filter fun j => j.val % 2 = 1
-      let A : Finset (Fin n) := evens.biUnion fun j => C.qubitsIn (slab j)
-      let B : Finset (Fin n) := odds.biUnion fun j => C.qubitsIn (slab j)
-      have hA : C.code.IsCorrectable A :=
-        C.code.isCorrectable_biUnion_of_pairwise_decoupled C.span_gens evens
-          (fun j => C.qubitsIn (slab j))
+      let part (p : ℕ) : Finset (Fin n) :=
+        (Finset.univ.filter fun j : Fin (2 * k) => j.val % 2 = p).biUnion fun j =>
+          C.qubitsIn (slab j)
+      have hpart_corr : ∀ p : ℕ, C.code.IsCorrectable (part p) := fun p =>
+        C.code.isCorrectable_biUnion_of_pairwise_decoupled C.span_gens _ _
           (fun j _ => hslab_corr j)
-          (fun j₁ hj₁ j₂ hj₂ hne =>
-            C.isDecoupled_qubitsIn_of_dist_gt
-              (hpair_sep j₁ j₂
-                ((Finset.mem_filter.mp hj₁).2.trans (Finset.mem_filter.mp hj₂).2.symm) hne))
-      have hB : C.code.IsCorrectable B :=
-        C.code.isCorrectable_biUnion_of_pairwise_decoupled C.span_gens odds
-          (fun j => C.qubitsIn (slab j))
-          (fun j _ => hslab_corr j)
-          (fun j₁ hj₁ j₂ hj₂ hne =>
-            C.isDecoupled_qubitsIn_of_dist_gt
-              (hpair_sep j₁ j₂
-                ((Finset.mem_filter.mp hj₁).2.trans (Finset.mem_filter.mp hj₂).2.symm) hne))
-      have hcov : ∀ q : Fin n, q ∈ A ∨ q ∈ B ∨ q ∈ (∅ : Finset (Fin n)) := by
-        intro q
-        have hv : (C.pos q i0).val < btSlabStart L w k (2 * k) := by
-          rw [btSlabStart_end L w k hk_pos]; exact (C.pos q i0).isLt
-        have hex : ∃ j : Fin (2 * k),
-            btSlabStart L w k j.val ≤ (C.pos q i0).val ∧
-            (C.pos q i0).val < btSlabStart L w k (j.val + 1) := by
-          have haux : ∀ m : ℕ, m ≤ 2 * k → (C.pos q i0).val < btSlabStart L w k m →
-              ∃ j : ℕ, j < m ∧ btSlabStart L w k j ≤ (C.pos q i0).val ∧
-                (C.pos q i0).val < btSlabStart L w k (j + 1) := by
-            intro m
-            induction m with
-            | zero =>
-              intro _ hlt0
-              rw [btSlabStart_zero L w k hk_pos] at hlt0
-              omega
-            | succ m ih =>
-              intro hm hlt
-              by_cases hprev : (C.pos q i0).val < btSlabStart L w k m
-              · rcases ih (by omega) hprev with ⟨j, hjm, h1, h2⟩
-                exact ⟨j, by omega, h1, h2⟩
-              · exact ⟨m, Nat.lt_succ_self m, by omega, hlt⟩
-          rcases haux (2 * k) le_rfl hv with ⟨j, hjk, h1, h2⟩
-          exact ⟨⟨j, hjk⟩, h1, h2⟩
-        rcases hex with ⟨j, hj1, hj2⟩
-        have hqslab : q ∈ C.qubitsIn (slab j) := by
-          rw [C.mem_qubitsIn]
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj1, hj2⟩
+          (fun j₁ hj₁ j₂ hj₂ hne => C.isDecoupled_qubitsIn_of_dist_gt fun x hx y hy =>
+            lt_of_lt_of_le
+              (btSlabStart_sep hk_pos hL1 hL2
+                ((Finset.mem_filter.mp hj₁).2.trans (Finset.mem_filter.mp hj₂).2.symm) hne
+                (Finset.mem_filter.mp hx).2 (Finset.mem_filter.mp hy).2)
+              (Finset.le_sup (f := fun i => toricCoordDist L (x i) (y i)) (Finset.mem_univ i0)))
+      have hcov : ∀ q : Fin n, q ∈ part 0 ∨ q ∈ part 1 ∨ q ∈ (∅ : Finset (Fin n)) := fun q => by
+        rcases btSlabStart_cover (w := w) hk_pos (C.pos q i0) with ⟨j, hj1, hj2⟩
+        have hqslab : q ∈ C.qubitsIn (slab j) :=
+          (C.mem_qubitsIn _ q).mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj1, hj2⟩)
         by_cases hp : j.val % 2 = 0
         · exact Or.inl (Finset.mem_biUnion.mpr
             ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩, hqslab⟩)
         · exact Or.inr (Or.inl (Finset.mem_biUnion.mpr
             ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega⟩, hqslab⟩))
-      have hk0 := C.code.logicalDim_le_card_of_correctable_pair hA hB hcov
+      have hk0 := C.code.logicalDim_le_card_of_correctable_pair (hpart_corr 0) (hpart_corr 1) hcov
       rw [Finset.card_empty] at hk0
       omega
 
@@ -754,9 +742,7 @@ theorem card_toric_extBd_1d_le {L : ℕ} (m r : ℕ) :
   have h2 : R2.card ≤ r := by
     have hle : R2.card ≤ L - (L - r) := card_interval_fin_le (L := L) (L - r) L
     omega
-  calc S.card ≤ (R1 ∪ R2).card := Finset.card_le_card hsub
-    _ ≤ R1.card + R2.card := Finset.card_union_le R1 R2
-    _ ≤ 2 * r := by omega
+  finset_card
 
 /-- Closed 1D periodic `r`-neighborhood of `[0, m)` has cardinality at most `m + 2 * r`. -/
 theorem card_toric_nbhd_1d_le {L : ℕ} (m r : ℕ) :
@@ -778,9 +764,82 @@ theorem card_toric_nbhd_1d_le {L : ℕ} (m r : ℕ) :
   have hI : I.card ≤ m := by
     simpa only [Nat.sub_zero] using card_interval_fin_le (L := L) 0 m
   have hE : E.card ≤ 2 * r := card_toric_extBd_1d_le m r
-  calc N.card ≤ (I ∪ E).card := Finset.card_le_card hsub
-    _ ≤ I.card + E.card := Finset.card_union_le I E
-    _ ≤ m + 2 * r := by omega
+  finset_card
+
+private lemma card_sliceBox_step_sites_le {D L r ℓ t : ℕ} (i0 : Fin D) (ht : t ≤ ℓ) :
+    let sliceBox : Finset (Fin D → Fin L) :=
+      Finset.univ.filter fun x => (x i0).val < t ∧ ∀ i : Fin D, i ≠ i0 → (x i).val < ℓ
+    let St : Finset (Fin D → Fin L) :=
+      Finset.univ.filter fun x => (x i0).val = t ∧ ∀ i : Fin D, i ≠ i0 → (x i).val < ℓ
+    let extBdSites : Finset (Fin D → Fin L) :=
+      Finset.univ.filter fun y => y ∉ sliceBox ∧ ∃ x ∈ sliceBox, toricLinfDist x y ≤ r
+    (St ∪ extBdSites).card ≤ (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) := by
+  intro sliceBox St extBdSites
+  have hSt_card : St.card ≤ (ℓ + 2 * r) ^ (D - 1) := by
+    let A : Finset (Fin L) := Finset.univ.filter fun a => t ≤ a.val ∧ a.val < t + 1
+    let B : Finset (Fin L) := Finset.univ.filter fun a => 0 ≤ a.val ∧ a.val < ℓ
+    have hsub : St ⊆ Finset.univ.filter fun x : Fin D → Fin L =>
+        x i0 ∈ A ∧ ∀ i : Fin D, i ≠ i0 → x i ∈ B := by
+      intro x hx
+      rcases (Finset.mem_filter.mp hx).2 with ⟨h0, hrest⟩
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, by omega⟩,
+        fun i hi => Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.zero_le _, hrest i hi⟩⟩
+    have hA : A.card ≤ 1 := by
+      simpa only [Nat.add_sub_cancel_left] using card_interval_fin_le (L := L) t (t + 1)
+    have hB : B.card ≤ ℓ + 2 * r := by
+      have hle : B.card ≤ ℓ - 0 := card_interval_fin_le (L := L) 0 ℓ
+      omega
+    simpa only [one_mul] using
+      (Finset.card_le_card hsub).trans (card_filter_coords_one_special_le i0 A B hA hB)
+  have hExt_card : extBdSites.card ≤ 2 * D * r * (ℓ + 2 * r) ^ (D - 1) := by
+    let failAt : Fin D → Finset (Fin D → Fin L) := fun j =>
+      let mj : ℕ := if j = i0 then t else ℓ
+      Finset.univ.filter fun y =>
+        y j ∈ (Finset.univ.filter fun b =>
+          ¬ b.val < mj ∧ ∃ a : Fin L, a.val < mj ∧ toricCoordDist L a b ≤ r) ∧
+        ∀ i : Fin D, i ≠ j →
+          y i ∈ (Finset.univ.filter fun b => ∃ a : Fin L, a.val < ℓ ∧ toricCoordDist L a b ≤ r)
+    have hsub : extBdSites ⊆ Finset.univ.biUnion failAt := by
+      intro y hy
+      rcases (Finset.mem_filter.mp hy).2 with ⟨hnotM, x, hxM, hdist⟩
+      have hxprop := (Finset.mem_filter.mp hxM).2
+      have hdist' := (toricLinfDist_le_iff x y r).mp hdist
+      have hexj : ∃ j : Fin D, ¬ (y j).val < (if j = i0 then t else ℓ) := by
+        by_contra hall
+        push Not at hall
+        apply hnotM
+        refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩
+        · simpa only [↓reduceIte] using hall i0
+        · intro i hi
+          simpa only [ite_eq_right hi] using hall i
+      rcases hexj with ⟨j, hnj⟩
+      refine Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _,
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, hnj, x j, ?_, hdist' j⟩,
+          fun i _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, x i, ?_, hdist' i⟩⟩⟩
+      · split_ifs with hj
+        · subst hj
+          exact hxprop.1
+        · exact hxprop.2 j hj
+      · by_cases hi : i = i0
+        · subst hi
+          omega
+        · exact hxprop.2 i hi
+    calc extBdSites.card ≤ (Finset.univ.biUnion failAt).card := Finset.card_le_card hsub
+      _ ≤ ∑ j : Fin D, (failAt j).card := Finset.card_biUnion_le
+      _ ≤ ∑ _j : Fin D, (2 * r * (ℓ + 2 * r) ^ (D - 1)) :=
+          Finset.sum_le_sum fun j _ =>
+            card_filter_coords_one_special_le j _ _
+              (card_toric_extBd_1d_le (if j = i0 then t else ℓ) r)
+              (card_toric_nbhd_1d_le ℓ r)
+      _ = D * (2 * r * (ℓ + 2 * r) ^ (D - 1)) := by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+      _ = 2 * D * r * (ℓ + 2 * r) ^ (D - 1) := by ring
+  calc (St ∪ extBdSites).card ≤ St.card + extBdSites.card := Finset.card_union_le _ _
+    _ ≤ (ℓ + 2 * r) ^ (D - 1) + 2 * D * r * (ℓ + 2 * r) ^ (D - 1) :=
+        Nat.add_le_add hSt_card hExt_card
+    _ = (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) := by ring
 
 /-- Generic slice-by-slice hypercube expansion on `(ℤ/Lℤ)^D`: any region predicate `P` holding on
 `∅` and preserved under adding `S` whenever `S ∪ extBoundary(gens, M)` has cardinality `< d`
@@ -827,23 +886,17 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
       exact hEmpty
     | succ t ih =>
       intro ht
-      have hM : P (qIn (sliceBox t)) := ih (by omega)
       let St : Finset (Fin D → Fin L) :=
         Finset.univ.filter fun x => (x i0).val = t ∧ ∀ i : Fin D, i ≠ i0 → (x i).val < ℓ
       have hunion : qIn (sliceBox (t + 1)) = qIn (sliceBox t) ∪ qIn St := by
         ext q
         simp only [qIn, Finset.mem_union, sliceBox, St, Finset.mem_filter, Finset.mem_univ,
           true_and]
-        constructor
-        · rintro ⟨hlt, hrest⟩
-          by_cases heq : (pos' q i0).val = t
-          · exact Or.inr ⟨heq, hrest⟩
-          · exact Or.inl ⟨by omega, hrest⟩
-        · rintro (⟨hlt, hrest⟩ | ⟨heq, hrest⟩)
-          · exact ⟨by omega, hrest⟩
-          · exact ⟨by omega, hrest⟩
+        exact ⟨fun ⟨hlt, hr⟩ => (lt_or_eq_of_le (Nat.lt_succ_iff.mp hlt)).imp
+          (fun h => ⟨h, hr⟩) (fun h => ⟨h, hr⟩),
+          fun h => h.elim (fun ⟨hlt, hr⟩ => ⟨by omega, hr⟩) (fun ⟨heq, hr⟩ => ⟨by omega, hr⟩)⟩
       rw [hunion]
-      refine hExpand (qIn (sliceBox t)) (qIn St) hM ?_
+      refine hExpand (qIn (sliceBox t)) (qIn St) (ih (by omega)) ?_
       let M := qIn (sliceBox t)
       let Gin := gens.filter fun g => ¬ Disjoint (pauliSupp g) M
       let extBdSites : Finset (Fin D → Fin L) :=
@@ -858,141 +911,36 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
           rcases Finset.mem_sdiff.mp hbd with ⟨hgin, hnotM⟩
           rcases Finset.mem_biUnion.mp hgin with ⟨g, hg, hqg⟩
           rcases Finset.mem_filter.mp hg with ⟨hgG, hndisj⟩
-          rw [Finset.not_disjoint_iff] at hndisj
-          rcases hndisj with ⟨u, hug, huM⟩
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_,
+          rcases Finset.not_disjoint_iff.mp hndisj with ⟨u, hug, huM⟩
+          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+            fun hposM => hnotM (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hposM⟩),
             pos' u, (Finset.mem_filter.mp huM).2, hloc' g hgG u hug q hqg⟩
-          intro hposM
-          exact hnotM (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hposM⟩)
-      have hSt_card : St.card ≤ (ℓ + 2 * r) ^ (D - 1) := by
-        let F : Fin D → Finset (Fin L) := fun i =>
-          if i = i0 then Finset.univ.filter fun a => a.val = t
-          else Finset.univ.filter fun a => 0 ≤ a.val ∧ a.val < ℓ
-        have hsub : St ⊆ Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ F i := by
-          intro x hx
-          rcases (Finset.mem_filter.mp hx).2 with ⟨h0, hrest⟩
-          refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
-          dsimp only [F]
-          split_ifs with hi
-          · subst hi; exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0⟩
-          · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.zero_le _, hrest i hi⟩
-        have hF0 : (F i0).card ≤ 1 := by
-          dsimp only [F]; rw [ite_eq_left rfl]
-          have heq : (Finset.univ.filter fun a : Fin L => a.val = t) =
-              Finset.univ.filter fun a : Fin L => t ≤ a.val ∧ a.val < t + 1 := by
-            ext a; simp only [Finset.mem_filter, Finset.mem_univ, true_and]; omega
-          rw [heq]
-          simpa only [Nat.add_sub_cancel_left] using card_interval_fin_le (L := L) t (t + 1)
-        have hFrest : ∀ i ∈ Finset.univ.erase i0, (F i).card ≤ ℓ + 2 * r := by
-          intro i hi
-          have hne : i ≠ i0 := (Finset.mem_erase.mp hi).1
-          dsimp only [F]; rw [ite_eq_right hne]
-          have hle := card_interval_fin_le (L := L) 0 ℓ
-          omega
-        calc St.card ≤ ∏ i : Fin D, (F i).card :=
-              (Finset.card_le_card hsub).trans (card_filter_coords_le F)
-          _ = (F i0).card * ∏ i ∈ Finset.univ.erase i0, (F i).card :=
-              (Finset.mul_prod_erase Finset.univ (fun i => (F i).card) (Finset.mem_univ i0)).symm
-          _ ≤ 1 * ∏ _i ∈ Finset.univ.erase i0, (ℓ + 2 * r) :=
-              Nat.mul_le_mul hF0 (Finset.prod_le_prod fun i hi => hFrest i hi)
-          _ = (ℓ + 2 * r) ^ (D - 1) := by
-              rw [one_mul, Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ i0),
-                Finset.card_univ, Fintype.card_fin]
-      have hExt_card : extBdSites.card ≤ 2 * D * r * (ℓ + 2 * r) ^ (D - 1) := by
-        let failAt : Fin D → Finset (Fin D → Fin L) := fun j =>
-          Finset.univ.filter fun y =>
-            (¬ (y j).val < (if j = i0 then t else ℓ) ∧
-              ∃ a : Fin L, a.val < (if j = i0 then t else ℓ) ∧ toricCoordDist L a (y j) ≤ r) ∧
-            ∀ i : Fin D, i ≠ j →
-              ∃ a : Fin L, a.val < ℓ ∧ toricCoordDist L a (y i) ≤ r
-        have hsub : extBdSites ⊆ Finset.univ.biUnion failAt := by
-          intro y hy
-          rcases (Finset.mem_filter.mp hy).2 with ⟨hnotM, x, hxM, hdist⟩
-          have hxprop := (Finset.mem_filter.mp hxM).2
-          have hdist' := (toricLinfDist_le_iff x y r).mp hdist
-          have hexj : ∃ j : Fin D, ¬ (y j).val < (if j = i0 then t else ℓ) := by
-            by_contra hall; push Not at hall; apply hnotM
-            refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩
-            · simpa only [↓reduceIte] using hall i0
-            · intro i hi; simpa only [ite_eq_right hi] using hall i
-          rcases hexj with ⟨j, hnj⟩
-          refine Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, ⟨hnj, x j, ?_, hdist' j⟩, fun i _ => ⟨x i, ?_, hdist' i⟩⟩⟩
-          · split_ifs with hj
-            · subst hj; exact hxprop.1
-            · exact hxprop.2 j hj
-          · by_cases hi : i = i0
-            · subst hi; omega
-            · exact hxprop.2 i hi
-        have hfail_card : ∀ j : Fin D, (failAt j).card ≤ 2 * r * (ℓ + 2 * r) ^ (D - 1) := by
-          intro j
-          let mj : ℕ := if j = i0 then t else ℓ
-          let F : Fin D → Finset (Fin L) := fun i =>
-            if i = j then
-              Finset.univ.filter fun b =>
-                ¬ b.val < mj ∧ ∃ a : Fin L, a.val < mj ∧ toricCoordDist L a b ≤ r
-            else
-              Finset.univ.filter fun b => ∃ a : Fin L, a.val < ℓ ∧ toricCoordDist L a b ≤ r
-          have hsub_j : failAt j ⊆ Finset.univ.filter fun y => ∀ i : Fin D, y i ∈ F i := by
-            intro y hy
-            rcases (Finset.mem_filter.mp hy).2 with ⟨hj, hrest⟩
-            refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
-            dsimp only [F]
-            split_ifs with hi
-            · subst hi; exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩
-            · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hrest i hi⟩
-          have hFj : (F j).card ≤ 2 * r := by
-            dsimp only [F]; rw [ite_eq_left rfl]; exact card_toric_extBd_1d_le mj r
-          have hFrest : ∀ i ∈ Finset.univ.erase j, (F i).card ≤ ℓ + 2 * r := by
-            intro i hi
-            have hne : i ≠ j := (Finset.mem_erase.mp hi).1
-            dsimp only [F]; rw [ite_eq_right hne]; exact card_toric_nbhd_1d_le ℓ r
-          calc (failAt j).card ≤ ∏ i : Fin D, (F i).card :=
-                (Finset.card_le_card hsub_j).trans (card_filter_coords_le F)
-            _ = (F j).card * ∏ i ∈ Finset.univ.erase j, (F i).card :=
-                (Finset.mul_prod_erase Finset.univ (fun i => (F i).card) (Finset.mem_univ j)).symm
-            _ ≤ (2 * r) * ∏ _i ∈ Finset.univ.erase j, (ℓ + 2 * r) :=
-                Nat.mul_le_mul hFj (Finset.prod_le_prod fun i hi => hFrest i hi)
-            _ = 2 * r * (ℓ + 2 * r) ^ (D - 1) := by
-                rw [Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ j),
-                  Finset.card_univ, Fintype.card_fin]
-        calc extBdSites.card ≤ (Finset.univ.biUnion failAt).card := Finset.card_le_card hsub
-          _ ≤ ∑ j : Fin D, (failAt j).card := Finset.card_biUnion_le
-          _ ≤ ∑ _j : Fin D, (2 * r * (ℓ + 2 * r) ^ (D - 1)) :=
-              Finset.sum_le_sum fun j _ => hfail_card j
-          _ = D * (2 * r * (ℓ + 2 * r) ^ (D - 1)) := by
-              rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-          _ = 2 * D * r * (ℓ + 2 * r) ^ (D - 1) := by ring
-      have htot_sites : (St ∪ extBdSites).card ≤ (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) := by
-        calc (St ∪ extBdSites).card ≤ St.card + extBdSites.card := Finset.card_union_le _ _
-          _ ≤ (ℓ + 2 * r) ^ (D - 1) + 2 * D * r * (ℓ + 2 * r) ^ (D - 1) :=
-              Nat.add_le_add hSt_card hExt_card
-          _ = (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) := by ring
       calc (qIn St ∪ (Gin.biUnion pauliSupp \ M)).card
           ≤ (qIn (St ∪ extBdSites)).card := Finset.card_le_card hsub_q
         _ ≤ ρ * (St ∪ extBdSites).card := card_filter_pos_mem_le pos' hcap' _
-        _ ≤ ρ * ((2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1)) := Nat.mul_le_mul_left ρ htot_sites
+        _ ≤ ρ * ((2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1)) :=
+            Nat.mul_le_mul_left ρ (card_sliceBox_step_sites_le (r := r) i0 (by omega))
         _ = ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) := by ring
         _ < d := hsize
   have hcorr := hind ℓ le_rfl
   have hqeq : qIn (sliceBox ℓ) = Finset.univ.filter fun q => pos q ∈ toricBox o ℓ := by
     ext q
     simp only [qIn, sliceBox, toricBox, Finset.mem_filter, Finset.mem_univ, true_and]
-    have hmod : ∀ i : Fin D,
-        (pos' q i).val = ((pos q i).val + L - (o i).val) % L := fun i => by
-      have hpos := (pos q i).isLt; have ho := (o i).isLt
+    have hmod : ∀ i : Fin D, (pos' q i).val = ((pos q i).val + L - (o i).val) % L := fun i => by
+      have hpos := (pos q i).isLt
+      have ho := (o i).isLt
       change ((pos q i).val + (L - (o i).val) % L) % L = _
       by_cases ho0 : (o i).val = 0
       · rw [ho0, Nat.sub_zero, Nat.mod_self, add_zero, Nat.sub_zero, Nat.add_mod_right]
-      · have hltL : L - (o i).val < L := by omega
-        rw [Nat.mod_eq_of_lt hltL]; congr 1; omega
+      · rw [Nat.mod_eq_of_lt (by omega : L - (o i).val < L)]
+        congr 1
+        omega
     simp_rw [hmod]
-    constructor
-    · rintro ⟨h0, hrest⟩ i
-      by_cases hi : i = i0
-      · subst hi; exact h0
-      · exact hrest i hi
-    · intro hall; exact ⟨hall i0, fun i _ => hall i⟩
+    refine ⟨fun ⟨h0, hrest⟩ i => ?_, fun hall => ⟨hall i0, fun i _ => hall i⟩⟩
+    by_cases hi : i = i0
+    · subst hi
+      exact h0
+    · exact hrest i hi
   rwa [hqeq] at hcorr
 
 /-- **Hypercube Correctability Lemma** (stabilizer-code hypercube-correctability step derived by
@@ -1015,16 +963,12 @@ theorem isCorrectable_toricBox {D L r ρ n d : ℕ}
 @[expose] def bptConst (D r ρ : ℕ) : ℕ :=
   (ρ * (2 * D * r + 1)) ^ 2 * (192 * D * (D - 1) * (r + 1) ^ 2) ^ (D - 1)
 
-/-- Start index `u * P` of cell `u` in a `P`-scale torus partition of `[0, L)`. -/
-@[expose] def toricCellStart (P u : ℕ) : ℕ := u * P
+private def toricCellStart (P u : ℕ) : ℕ := u * P
 
-/-- End index of cell `u` in an `m`-cell `P`-scale partition of `[0, L)` (absorbing the tail into
-the last cell). -/
-@[expose] def toricCellEnd (L P m u : ℕ) : ℕ :=
+private def toricCellEnd (L P m u : ℕ) : ℕ :=
   if u + 1 < m then (u + 1) * P else L
 
-/-- Length and range bounds for each cell in a `P`-scale partition of `[0, L)`. -/
-theorem toricCell_bounds {L P m u : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
+private lemma toricCell_bounds {L P m u : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
     (hu : u < m) :
     toricCellStart P u + P ≤ toricCellEnd L P m u ∧
     toricCellEnd L P m u ≤ toricCellStart P u + 2 * P - 1 ∧
@@ -1051,16 +995,14 @@ theorem toricCell_bounds {L P m u : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos
     rw [hu_eq]
     omega
 
-/-- Monotonicity between consecutive cells:
-`u₁ < u₂ → toricCellEnd L P m u₁ ≤ toricCellStart P u₂`. -/
-theorem toricCellEnd_le_start {L P m u₁ u₂ : ℕ} (hlt : u₁ < u₂) (hu₂ : u₂ < m) :
+private lemma toricCellEnd_le_start {L P m u₁ u₂ : ℕ} (hlt : u₁ < u₂) (hu₂ : u₂ < m) :
     toricCellEnd L P m u₁ ≤ toricCellStart P u₂ := by
   unfold toricCellEnd toricCellStart
   rw [ite_eq_left (by omega)]
   exact Nat.mul_le_mul_right P (by omega)
 
-/-- Every coordinate `a : Fin L` falls in some cell `[toricCellStart P u, toricCellEnd L P m u)`. -/
-theorem toricCell_cover {L P m : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P) (a : Fin L) :
+private lemma toricCell_cover {L P m : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
+    (a : Fin L) :
     ∃ u : Fin m, toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val := by
   have hm_pos : 1 ≤ m := by rw [hm]; exact Nat.div_pos hPL hPpos
   by_cases hlt : a.val / P < m
@@ -1082,9 +1024,7 @@ theorem toricCell_cover {L P m : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 
       rw [ite_eq_right hnot]
       exact a.isLt
 
-/-- Any two distinct 1D cell cores separated by width `r + 1` walls lie at periodic distance
-`> r`. -/
-theorem toricCore1D_sep {L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
+private lemma toricCore1D_sep {L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
     {u₁ u₂ : Fin m} (hne : u₁ ≠ u₂) {a b : Fin L}
     (ha : toricCellStart P u₁.val ≤ a.val ∧ a.val < toricCellEnd L P m u₁.val - (r + 1))
     (hb : toricCellStart P u₂.val ≤ b.val ∧ b.val < toricCellEnd L P m u₂.val - (r + 1)) :
@@ -1105,8 +1045,7 @@ theorem toricCore1D_sep {L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos 
   · exact hord hlt ha hb
   · rw [toricCoordDist_comm]; exact hord hgt hb ha
 
-/-- Maximal integer scale `P ≥ P0` satisfying `M * (4 * P) ^ e < d`. -/
-theorem exists_max_scale_of_pow_lt {M d P0 e : ℕ} (hM : 0 < M) (he : 1 ≤ e)
+private lemma exists_max_scale_of_pow_lt {M d P0 e : ℕ} (hM : 0 < M) (he : 1 ≤ e)
     (h0 : M * (4 * P0) ^ e < d) :
     ∃ P : ℕ, P0 ≤ P ∧ M * (4 * P) ^ e < d ∧ d ≤ M * (4 * (P + 1)) ^ e := by
   have hupper : ∀ P : ℕ, d ≤ P → ¬ (M * (4 * P) ^ e < d) := fun P hP => by
@@ -1154,248 +1093,227 @@ theorem real_tradeoff_of_nat_pow {k d M C n m e : ℕ} (hm : 0 < m)
       Real.rpow_one, mul_one_div]
   rwa [hL, hR] at hrpow
 
-private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
-    (C : LocalStabilizerCode D L r ρ n)
-    (hD2 : 2 ≤ D) (hD : C.code.HasDistance d)
-    (hP_lo : 3 * (r + 1) ≤ P) (hP_hi : P ≤ L)
-    (hbox : ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d) :
-    C.code.logicalDim * P ^ 2 ≤ 3 * D * (D - 1) * (r + 1) ^ 2 * n := by
-  set w : ℕ := r + 1
-  have hw : 1 ≤ w := by omega
+/-- 1D wall of width `w` at the right edge of cell `u` in an `m`-cell `P`-scale torus partition. -/
+def toricWall1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
+  Finset.univ.filter fun a =>
+    toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val
+
+private def toricCore1D (L P m w : ℕ) (u : Fin m) : Finset (Fin L) :=
+  Finset.univ.filter fun a =>
+    toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w
+
+/-- `D`-dimensional core hypercube indexed by cell tuple `u : Fin D → Fin m`. -/
+def toricCellA (D L P m w : ℕ) (u : Fin D → Fin m) : Finset (Fin D → Fin L) :=
+  Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ toricCore1D L P m w (u i)
+
+private lemma subset_toricBox_two_mul_of_cell {D L P m : ℕ} (hm : m = L / P) (hPL : P ≤ L)
+    (hPpos : 1 ≤ P) (u : Fin D → Fin m) {S : Finset (Fin D → Fin L)}
+    (hS : ∀ x ∈ S, ∀ i : Fin D,
+      toricCellStart P (u i).val ≤ (x i).val ∧ (x i).val < toricCellEnd L P m (u i).val) :
+    ∃ o : Fin D → Fin L, S ⊆ toricBox o (2 * P) := by
+  refine ⟨fun i => ⟨toricCellStart P (u i).val,
+    by have := toricCell_bounds hm hPL hPpos (u i).isLt; omega⟩, fun x hx => ?_⟩
+  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
+  have hxi := hS x hx i
+  have hc := toricCell_bounds hm hPL hPpos (u i).isLt
+  change ((x i).val + L - toricCellStart P (u i).val) % L < 2 * P
+  have heq : (x i).val + L - toricCellStart P (u i).val =
+      ((x i).val - toricCellStart P (u i).val) + L := by omega
+  rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+private lemma toricCellA_sub_toricBox {D L P m w : ℕ} (hm : m = L / P) (hPL : P ≤ L)
+    (hPpos : 1 ≤ P) (u : Fin D → Fin m) :
+    ∃ o : Fin D → Fin L, toricCellA D L P m w u ⊆ toricBox o (2 * P) :=
+  subset_toricBox_two_mul_of_cell hm hPL hPpos u fun x hx i => by
+    have hxi := (Finset.mem_filter.mp ((Finset.mem_filter.mp hx).2 i)).2
+    omega
+
+private lemma toricCellA_sep {D L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
+    {u₁ u₂ : Fin D → Fin m} (hne : u₁ ≠ u₂)
+    {x y : Fin D → Fin L} (hx : x ∈ toricCellA D L P m (r + 1) u₁)
+    (hy : y ∈ toricCellA D L P m (r + 1) u₂) : r < toricLinfDist x y := by
+  have hex : ∃ i : Fin D, u₁ i ≠ u₂ i := by
+    by_contra hall
+    push Not at hall
+    exact hne (funext hall)
+  rcases hex with ⟨i, hi⟩
+  have hlt := toricCore1D_sep hm hPL hPpos hi
+    (Finset.mem_filter.mp ((Finset.mem_filter.mp hx).2 i)).2
+    (Finset.mem_filter.mp ((Finset.mem_filter.mp hy).2 i)).2
+  exact lt_of_lt_of_le hlt
+    (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ i))
+
+/-- Total cardinality of all `m` 1D cell walls is at most `m * w`. -/
+theorem card_toricWallAll_le {L P m w : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
+    (hwP : w ≤ P) :
+    (Finset.univ.biUnion (toricWall1D L P m w)).card ≤ m * w := by
+  calc (Finset.univ.biUnion (toricWall1D L P m w)).card
+      ≤ ∑ u : Fin m, (toricWall1D L P m w u).card := Finset.card_biUnion_le
+    _ ≤ ∑ _u : Fin m, w := Finset.sum_le_sum fun u _ => by
+        have hc := toricCell_bounds hm hPL hPpos u.isLt
+        have hle : (toricWall1D L P m w u).card ≤
+            toricCellEnd L P m u.val - (toricCellEnd L P m u.val - w) :=
+          card_interval_fin_le (L := L)
+            (toricCellEnd L P m u.val - w) (toricCellEnd L P m u.val)
+        omega
+    _ = m * w := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+
+/-- Any site outside the union of core cells `toricCellA` lies in some coordinate's 1D wall. -/
+theorem exists_toricWall1D_of_notMem_cellA {D L P m w : ℕ} (hm : m = L / P) (hPL : P ≤ L)
+    (hPpos : 1 ≤ P) {x : Fin D → Fin L}
+    (hx : x ∉ Finset.univ.biUnion (toricCellA D L P m w)) :
+    ∃ (i : Fin D) (u : Fin m), x i ∈ toricWall1D L P m w u := by
+  choose u hu1 hu2 using fun i => toricCell_cover hm hPL hPpos (x i)
+  by_contra hall
+  push Not at hall
+  apply hx
+  refine Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u,
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩⟩
+  have hnw := hall i (u i)
+  simp only [toricWall1D, Finset.mem_filter, Finset.mem_univ, true_and] at hnw
+  have h1i := hu1 i
+  have h2i := hu2 i
+  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1i, by omega⟩
+
+/-- Torus shift-averaging inequality: if every cyclic translation of `pos` places at least `k`
+qubits inside `R`, then `L ^ D * k ≤ n * R.card`. -/
+theorem toric_shift_average_le {D L n k : ℕ} (pos : Fin n → (Fin D → Fin L))
+    (R : Finset (Fin D → Fin L))
+    (hshift : ∀ o : Fin D → Fin L,
+      k ≤ (Finset.univ.filter fun q : Fin n =>
+        (fun i => toricShift (o i) (pos q i)) ∈ R).card) :
+    L ^ D * k ≤ n * R.card := by
+  have hsum_le := Finset.sum_le_sum fun o (_ : o ∈ (Finset.univ : Finset (Fin D → Fin L))) =>
+    hshift o
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
+    smul_eq_mul, sum_card_filter_toricShift_eq pos R] at hsum_le
+  exact hsum_le
+
+private lemma pred_biUnion_qubitsIn_of_sub_toricBox {D L r n ℓ : ℕ} {ι : Type*} [Fintype ι]
+    {gens : Finset (PauliVec n)} {pos : Fin n → (Fin D → Fin L)}
+    (hloc : ∀ g ∈ gens, ∀ u ∈ pauliSupp g, ∀ v ∈ pauliSupp g, toricLinfDist (pos u) (pos v) ≤ r)
+    {P : Finset (Fin n) → Prop}
+    (hMono : ∀ {A B}, A ⊆ B → P B → P A)
+    (hBiUnion : ∀ (s : Finset ι) (f : ι → Finset (Fin n)),
+      (∀ i ∈ s, P (f i)) →
+      (∀ i ∈ s, ∀ j ∈ s, i ≠ j → IsDecoupled gens (f i) (f j)) → P (s.biUnion f))
+    (hBox : ∀ o : Fin D → Fin L, P (Finset.univ.filter fun q => pos q ∈ toricBox o ℓ))
+    (cell : ι → Finset (Fin D → Fin L))
+    (hSubBox : ∀ i : ι, ∃ o : Fin D → Fin L, cell i ⊆ toricBox o ℓ)
+    (hSep : ∀ i₁ i₂ : ι, i₁ ≠ i₂ → ∀ x ∈ cell i₁, ∀ y ∈ cell i₂, r < toricLinfDist x y) :
+    P (Finset.univ.filter fun q => pos q ∈ Finset.univ.biUnion cell) := by
+  have hbi : (Finset.univ.filter fun q : Fin n => pos q ∈ Finset.univ.biUnion cell) =
+      Finset.univ.biUnion fun i : ι => Finset.univ.filter fun q : Fin n => pos q ∈ cell i := by
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion]
+  rw [hbi]
+  refine hBiUnion Finset.univ _ (fun i _ => ?_)
+    (fun i₁ _ i₂ _ hne => isDecoupled_filter_pos_of_dist_gt hloc (hSep i₁ i₂ hne))
+  rcases hSubBox i with ⟨o', hsub⟩
+  exact hMono (fun q hq => Finset.mem_filter.mpr
+    ⟨Finset.mem_univ _, hsub (Finset.mem_filter.mp hq).2⟩) (hBox o')
+
+/-- Specialization of `pred_biUnion_qubitsIn_of_sub_toricBox` to the union of core hypercubes
+`toricCellA D L P m (r + 1)`. -/
+theorem pred_biUnion_toricCellA_of_toricBox {D L P m r n : ℕ} (hm : m = L / P) (hPL : P ≤ L)
+    (hPpos : 1 ≤ P) {gens : Finset (PauliVec n)} {pos : Fin n → (Fin D → Fin L)}
+    (hloc : ∀ g ∈ gens, ∀ u ∈ pauliSupp g, ∀ v ∈ pauliSupp g, toricLinfDist (pos u) (pos v) ≤ r)
+    {P_pred : Finset (Fin n) → Prop}
+    (hMono : ∀ {A B}, A ⊆ B → P_pred B → P_pred A)
+    (hBiUnion : ∀ (s : Finset (Fin D → Fin m)) (f : (Fin D → Fin m) → Finset (Fin n)),
+      (∀ i ∈ s, P_pred (f i)) →
+      (∀ i ∈ s, ∀ j ∈ s, i ≠ j → IsDecoupled gens (f i) (f j)) → P_pred (s.biUnion f))
+    (hBox : ∀ o : Fin D → Fin L, P_pred (Finset.univ.filter fun q => pos q ∈ toricBox o (2 * P))) :
+    P_pred (Finset.univ.filter fun q => pos q ∈ Finset.univ.biUnion (toricCellA D L P m (r + 1))) :=
+  pred_biUnion_qubitsIn_of_sub_toricBox hloc hMono hBiUnion hBox
+    (toricCellA D L P m (r + 1)) (toricCellA_sub_toricBox hm hPL hPpos)
+    (fun _ _ hne _ hx _ hy => toricCellA_sep hm hPL hPpos hne hx hy)
+
+private lemma bpt_wall_inner_sep {L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L)
+    (hP_lo : 3 * (r + 1) ≤ P) :
+    let w := r + 1
+    let inner1D : Fin m → Finset (Fin L) := fun u =>
+      Finset.univ.filter fun a =>
+        toricCellStart P u.val + w ≤ a.val ∧ a.val < toricCellEnd L P m u.val - 2 * w
+    (∀ {u₁ u₂ : Fin m}, u₁ ≠ u₂ →
+      ∀ a ∈ toricWall1D L P m w u₁, ∀ b ∈ toricWall1D L P m w u₂, r < toricCoordDist L a b) ∧
+    (∀ {u₁ u₂ : Fin m}, u₁ ≠ u₂ →
+      ∀ a ∈ inner1D u₁, ∀ b ∈ inner1D u₂, r < toricCoordDist L a b) ∧
+    (∀ (u₁ u₂ : Fin m),
+      ∀ a ∈ toricWall1D L P m w u₁, ∀ b ∈ inner1D u₂, r < toricCoordDist L a b) := by
+  intro w inner1D
   have hPpos : 1 ≤ P := by omega
-  have hLpos : 1 ≤ L := by omega
-  set m : ℕ := L / P
-  have hm_pos : 1 ≤ m := Nat.div_pos hP_hi hPpos
-  have hmP_le : m * P ≤ L := Nat.div_mul_le_self L P
-  let wall1D : Fin m → Finset (Fin L) := fun u =>
-    Finset.univ.filter fun a =>
-      toricCellEnd L P m u.val - w ≤ a.val ∧ a.val < toricCellEnd L P m u.val
-  let core1D : Fin m → Finset (Fin L) := fun u =>
-    Finset.univ.filter fun a =>
-      toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val - w
-  let inner1D : Fin m → Finset (Fin L) := fun u =>
-    Finset.univ.filter fun a =>
-      toricCellStart P u.val + w ≤ a.val ∧ a.val < toricCellEnd L P m u.val - 2 * w
-  -- Key 1D separation lemmas
-  have hcell : ∀ u : Fin m,
-      toricCellStart P u.val + P ≤ toricCellEnd L P m u.val ∧
-      toricCellEnd L P m u.val ≤ toricCellStart P u.val + 2 * P - 1 ∧
-      toricCellEnd L P m u.val ≤ L :=
-    fun u => toricCell_bounds rfl hP_hi hPpos u.isLt
-  have hend_le_start : ∀ {u₁ u₂ : Fin m}, u₁.val < u₂.val →
-      toricCellEnd L P m u₁.val ≤ toricCellStart P u₂.val :=
-    fun hlt => toricCellEnd_le_start hlt (by omega)
-  have hcore_sep : ∀ {u₁ u₂ : Fin m}, u₁ ≠ u₂ →
-      ∀ a ∈ core1D u₁, ∀ b ∈ core1D u₂, r < toricCoordDist L a b :=
-    fun hne _ ha _ hb =>
-      toricCore1D_sep rfl hP_hi hPpos hne (Finset.mem_filter.mp ha).2 (Finset.mem_filter.mp hb).2
-  have hwall_sep : ∀ {u₁ u₂ : Fin m}, u₁ ≠ u₂ →
-      ∀ a ∈ wall1D u₁, ∀ b ∈ wall1D u₂, r < toricCoordDist L a b := by
-    have hord : ∀ {u₁ u₂ : Fin m}, u₁.val < u₂.val →
-        ∀ a ∈ wall1D u₁, ∀ b ∈ wall1D u₂, r < toricCoordDist L a b := by
+  have hcell (u : Fin m) := toricCell_bounds hm hPL hPpos u.isLt
+  refine ⟨?_, ?_, ?_⟩
+  · have hord : ∀ {u₁ u₂ : Fin m}, u₁.val < u₂.val →
+        ∀ a ∈ toricWall1D L P m w u₁, ∀ b ∈ toricWall1D L P m w u₂, r < toricCoordDist L a b := by
       intro u₁ u₂ hlt a ha b hb
       have haI := (Finset.mem_filter.mp ha).2
       have hbI := (Finset.mem_filter.mp hb).2
-      have h12 := hend_le_start hlt
+      have h12 := toricCellEnd_le_start (L := L) (P := P) hlt u₂.isLt
       have hc1 := hcell u₁
       have hc2 := hcell u₂
-      have hle : a.val ≤ b.val := by omega
       unfold toricCoordDist openCoordDist
-      rw [ite_eq_left hle]
+      rw [ite_eq_left (by omega : a.val ≤ b.val)]
       omega
     intro u₁ u₂ hne a ha b hb
     rcases lt_or_gt_of_ne (fun h => hne (Fin.ext h)) with hlt | hgt
     · exact hord hlt a ha b hb
-    · rw [toricCoordDist_comm]; exact hord hgt b hb a ha
-  have hinner_sep : ∀ {u₁ u₂ : Fin m}, u₁ ≠ u₂ →
-      ∀ a ∈ inner1D u₁, ∀ b ∈ inner1D u₂, r < toricCoordDist L a b := by
-    intro u₁ u₂ hne a ha b hb
-    have haC : a ∈ core1D u₁ := by
-      have haI := (Finset.mem_filter.mp ha).2
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, by omega⟩
-    have hbC : b ∈ core1D u₂ := by
-      have hbI := (Finset.mem_filter.mp hb).2
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, by omega⟩
-    exact hcore_sep hne a haC b hbC
-  have hwall_inner_sep : ∀ (u₁ u₂ : Fin m),
-      ∀ a ∈ wall1D u₁, ∀ b ∈ inner1D u₂, r < toricCoordDist L a b := by
-    intro u₁ u₂ a ha b hb
+    · rw [toricCoordDist_comm]
+      exact hord hgt b hb a ha
+  · intro u₁ u₂ hne a ha b hb
+    have haI := (Finset.mem_filter.mp ha).2
+    have hbI := (Finset.mem_filter.mp hb).2
+    exact toricCore1D_sep hm hPL hPpos hne ⟨by omega, by omega⟩ ⟨by omega, by omega⟩
+  · intro u₁ u₂ a ha b hb
     have haI := (Finset.mem_filter.mp ha).2
     have hbI := (Finset.mem_filter.mp hb).2
     have hc1 := hcell u₁
     have hc2 := hcell u₂
     by_cases hlt : u₁.val < u₂.val
-    · have h12 := hend_le_start hlt
-      have hab : a.val ≤ b.val := by omega
+    · have h12 := toricCellEnd_le_start (L := L) (P := P) hlt u₂.isLt
       unfold toricCoordDist openCoordDist
-      rw [ite_eq_left hab]
+      rw [ite_eq_left (by omega : a.val ≤ b.val)]
       omega
-    · by_cases hgt : u₂.val < u₁.val
-      · have h21 := hend_le_start hgt
-        have hba : b.val ≤ a.val := by omega
-        rw [toricCoordDist_comm]
-        unfold toricCoordDist openCoordDist
-        rw [ite_eq_left hba]
+    · rw [toricCoordDist_comm]
+      unfold toricCoordDist openCoordDist
+      by_cases hgt : u₂.val < u₁.val
+      · have h21 := toricCellEnd_le_start (L := L) (P := P) hgt u₁.isLt
+        rw [ite_eq_left (by omega : b.val ≤ a.val)]
         omega
       · have heq : u₁ = u₂ := Fin.ext (by omega)
         subst heq
-        have hba : b.val ≤ a.val := by omega
-        rw [toricCoordDist_comm]
-        unfold toricCoordDist openCoordDist
-        rw [ite_eq_left hba]
+        rw [ite_eq_left (by omega : b.val ≤ a.val)]
         omega
-  -- Define A, B, C site sets on (Fin L)^D
-  let cellA : (Fin D → Fin m) → Finset (Fin D → Fin L) := fun u =>
-    Finset.univ.filter fun x => ∀ i : Fin D, x i ∈ core1D (u i)
-  let cellB : (Fin D × (Fin D → Fin m)) → Finset (Fin D → Fin L) := fun p =>
-    Finset.univ.filter fun x =>
-      x p.fst ∈ wall1D (p.snd p.fst) ∧ ∀ i : Fin D, i ≠ p.fst → x i ∈ inner1D (p.snd i)
-  let A_sites : Finset (Fin D → Fin L) := Finset.univ.biUnion cellA
-  let B_sites : Finset (Fin D → Fin L) := Finset.univ.biUnion cellB
-  let C_sites : Finset (Fin D → Fin L) := (A_sites ∪ B_sites)ᶜ
-  -- Each cell fits inside a shifted `toricBox` of side `2 * P`
-  have hcellA_sub_box : ∀ u : Fin D → Fin m, ∃ o : Fin D → Fin L, cellA u ⊆ toricBox o (2 * P) := by
-    intro u
-    refine ⟨fun i => ⟨toricCellStart P (u i).val, by have := hcell (u i); omega⟩, fun x hx => ?_⟩
-    have hx' := (Finset.mem_filter.mp hx).2
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
-    have hxi := (Finset.mem_filter.mp (hx' i)).2
-    have hc := hcell (u i)
-    change ((x i).val + L - toricCellStart P (u i).val) % L < 2 * P
-    have heq : (x i).val + L - toricCellStart P (u i).val =
-        ((x i).val - toricCellStart P (u i).val) + L := by omega
-    rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
-    omega
-  have hcellB_sub_box : ∀ p : Fin D × (Fin D → Fin m),
-      ∃ o : Fin D → Fin L, cellB p ⊆ toricBox o (2 * P) := by
-    intro ⟨k, u⟩
-    refine ⟨fun i => ⟨toricCellStart P (u i).val, by have := hcell (u i); omega⟩, fun x hx => ?_⟩
-    have hx' := (Finset.mem_filter.mp hx).2
-    dsimp only at hx'
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i => ?_⟩
-    have hc := hcell (u i)
-    have hxi_bounds : toricCellStart P (u i).val ≤ (x i).val ∧
-        (x i).val < toricCellEnd L P m (u i).val := by
-      by_cases hi : i = k
-      · subst hi
-        have hw' := (Finset.mem_filter.mp hx'.1).2
-        omega
-      · have hin' := (Finset.mem_filter.mp (hx'.2 i hi)).2
-        omega
-    change ((x i).val + L - toricCellStart P (u i).val) % L < 2 * P
-    have heq : (x i).val + L - toricCellStart P (u i).val =
-        ((x i).val - toricCellStart P (u i).val) + L := by omega
-    rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
-    omega
-  -- Prove that for EVERY translation C_o = C.translate o, logicalDim ≤ (C_o.qubitsIn C_sites).card
-  have hshift_bound : ∀ o : Fin D → Fin L,
-      C.code.logicalDim ≤ ((C.translate o).qubitsIn C_sites).card := by
-    intro o
-    let Co := C.translate o
-    have hA_corr : Co.code.IsCorrectable (Co.qubitsIn A_sites) := by
-      have hbi : Co.qubitsIn A_sites = Finset.univ.biUnion fun u => Co.qubitsIn (cellA u) := by
-        ext q
-        simp only [LocalStabilizerCode.mem_qubitsIn, A_sites, Finset.mem_biUnion, Finset.mem_univ,
-          true_and]
-      rw [hbi]
-      refine Co.code.isCorrectable_biUnion_of_pairwise_decoupled Co.span_gens Finset.univ _
-        (fun u _ => ?_)
-        (fun u₁ _ u₂ _ hne => Co.isDecoupled_qubitsIn_of_dist_gt fun x hx y hy => ?_)
-      · rcases hcellA_sub_box u with ⟨o', hsub⟩
-        exact Co.code.isCorrectable_mono
-          (fun q hq => (Co.mem_qubitsIn _ q).mpr (hsub ((Co.mem_qubitsIn _ q).mp hq)))
-          (isCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
-      · have hex : ∃ i : Fin D, u₁ i ≠ u₂ i := by
-          by_contra hall
-          push Not at hall
-          exact hne (funext hall)
-        rcases hex with ⟨i, hi⟩
-        have hlt := hcore_sep hi (x i) ((Finset.mem_filter.mp hx).2 i)
-          (y i) ((Finset.mem_filter.mp hy).2 i)
-        exact lt_of_lt_of_le hlt
-          (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ i))
-    have hB_corr : Co.code.IsCorrectable (Co.qubitsIn B_sites) := by
-      have hbi : Co.qubitsIn B_sites = Finset.univ.biUnion fun p => Co.qubitsIn (cellB p) := by
-        ext q
-        simp only [LocalStabilizerCode.mem_qubitsIn, B_sites, Finset.mem_biUnion, Finset.mem_univ,
-          true_and]
-      rw [hbi]
-      refine Co.code.isCorrectable_biUnion_of_pairwise_decoupled Co.span_gens Finset.univ _
-        (fun p _ => ?_)
-        (fun p₁ _ p₂ _ hne => Co.isDecoupled_qubitsIn_of_dist_gt fun x hx y hy => ?_)
-      · rcases hcellB_sub_box p with ⟨o', hsub⟩
-        exact Co.code.isCorrectable_mono
-          (fun q hq => (Co.mem_qubitsIn _ q).mpr (hsub ((Co.mem_qubitsIn _ q).mp hq)))
-          (isCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
-      · rcases p₁ with ⟨k₁, u₁⟩
-        rcases p₂ with ⟨k₂, u₂⟩
-        have hx' := (Finset.mem_filter.mp hx).2
-        have hy' := (Finset.mem_filter.mp hy).2
-        by_cases hk : k₁ = k₂
-        · subst hk
-          have hu_ne : u₁ ≠ u₂ := fun h => hne (by rw [h])
-          have hex : ∃ i : Fin D, u₁ i ≠ u₂ i := by
-            by_contra hall; push Not at hall; exact hu_ne (funext hall)
-          rcases hex with ⟨i, hi⟩
-          have hlt : r < toricCoordDist L (x i) (y i) := by
-            by_cases hik : i = k₁
-            · subst hik; exact hwall_sep hi (x i) hx'.1 (y i) hy'.1
-            · exact hinner_sep hi (x i) (hx'.2 i hik) (y i) (hy'.2 i hik)
-          exact lt_of_lt_of_le hlt
-            (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ i))
-        · have hlt := hwall_inner_sep (u₁ k₁) (u₂ k₁) (x k₁) hx'.1 (y k₁) (hy'.2 k₁ hk)
-          exact lt_of_lt_of_le hlt
-            (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ k₁))
-    have hcov : ∀ q : Fin n, q ∈ Co.qubitsIn A_sites ∨ q ∈ Co.qubitsIn B_sites ∨
-        q ∈ Co.qubitsIn C_sites := by
-      intro q
-      simp only [LocalStabilizerCode.mem_qubitsIn, C_sites, Finset.mem_compl, Finset.mem_union]
-      by_cases hA : Co.pos q ∈ A_sites
-      · exact Or.inl hA
-      · by_cases hB : Co.pos q ∈ B_sites
-        · exact Or.inr (Or.inl hB)
-        · exact Or.inr (Or.inr fun h => h.elim hA hB)
-    exact Co.code.logicalDim_le_card_of_correctable_pair hA_corr hB_corr hcov
-  -- Step 2: Shift-averaging over all o : Fin D → Fin L
-  have havg : L ^ D * C.code.logicalDim ≤ n * C_sites.card := by
-    have hsum_le : ∑ _o : Fin D → Fin L, C.code.logicalDim ≤
-        ∑ o : Fin D → Fin L, ((C.translate o).qubitsIn C_sites).card :=
-      Finset.sum_le_sum fun o _ => hshift_bound o
-    have hLHS : ∑ _o : Fin D → Fin L, C.code.logicalDim = L ^ D * C.code.logicalDim := by
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin,
-        smul_eq_mul]
-    have hRHS :
-        ∑ o : Fin D → Fin L, ((C.translate o).qubitsIn C_sites).card = n * C_sites.card :=
-      sum_card_filter_toricShift_eq C.pos C_sites
-    rw [hLHS, hRHS] at hsum_le
-    exact hsum_le
-  -- Step 3: Upper bound C_sites.card ≤ 3 * D * (D - 1) * m^2 * w^2 * L^(D - 2)
-  let wallAll : Finset (Fin L) := Finset.univ.biUnion wall1D
+
+private lemma card_bpt_skeleton_le {D L P m w : ℕ} (hm : m = L / P) (hPL : P ≤ L)
+    (hP_lo : 3 * w ≤ P) (hw : 1 ≤ w) :
+    let inner1D : Fin m → Finset (Fin L) := fun u =>
+      Finset.univ.filter fun a =>
+        toricCellStart P u.val + w ≤ a.val ∧ a.val < toricCellEnd L P m u.val - 2 * w
+    let A_sites := Finset.univ.biUnion (toricCellA D L P m w)
+    let B_sites := Finset.univ.biUnion fun p : Fin D × (Fin D → Fin m) =>
+      Finset.univ.filter fun x : Fin D → Fin L =>
+        x p.fst ∈ toricWall1D L P m w (p.snd p.fst) ∧
+          ∀ i : Fin D, i ≠ p.fst → x i ∈ inner1D (p.snd i)
+    (A_sites ∪ B_sites)ᶜ.card ≤ 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) := by
+  intro inner1D A_sites B_sites
+  have hPpos : 1 ≤ P := by omega
+  let wallAll : Finset (Fin L) := Finset.univ.biUnion (toricWall1D L P m w)
   let notInnerAll : Finset (Fin L) := (Finset.univ.biUnion inner1D)ᶜ
-  have hwallAll_card : wallAll.card ≤ m * w := by
-    calc wallAll.card ≤ ∑ u : Fin m, (wall1D u).card := Finset.card_biUnion_le
-      _ ≤ ∑ _u : Fin m, w := Finset.sum_le_sum fun u _ => by
-          have hc := hcell u
-          have hle : (wall1D u).card ≤
-              toricCellEnd L P m u.val - (toricCellEnd L P m u.val - w) :=
-            card_interval_fin_le (L := L) (toricCellEnd L P m u.val - w) (toricCellEnd L P m u.val)
-          omega
-      _ = m * w := by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  have hcell_cover : ∀ a : Fin L, ∃ u : Fin m,
-      toricCellStart P u.val ≤ a.val ∧ a.val < toricCellEnd L P m u.val :=
-    toricCell_cover rfl hP_hi hPpos
+  have hwallAll_card : wallAll.card ≤ m * w := card_toricWallAll_le hm hPL hPpos (by omega)
   have hnotInner_card : notInnerAll.card ≤ 3 * m * w := by
     let margin1D : Fin m → Finset (Fin L) := fun u =>
       (Finset.univ.filter fun a =>
         toricCellStart P u.val ≤ a.val ∧ a.val < toricCellStart P u.val + w) ∪
-      (Finset.univ.filter fun a => toricCellEnd L P m u.val - 2 * w ≤ a.val ∧
-        a.val < toricCellEnd L P m u.val)
+      (Finset.univ.filter fun a =>
+        toricCellEnd L P m u.val - 2 * w ≤ a.val ∧ a.val < toricCellEnd L P m u.val)
     have hsub : notInnerAll ⊆ Finset.univ.biUnion margin1D := by
       intro a ha
-      have hnot : ∀ u : Fin m, a ∉ inner1D u := fun u hu =>
+      rcases toricCell_cover hm hPL hPpos a with ⟨u, hu1, hu2⟩
+      have hnu : a ∉ inner1D u := fun hu =>
         (Finset.mem_compl.mp ha) (Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u, hu⟩)
-      rcases hcell_cover a with ⟨u, hu1, hu2⟩
-      have hnu := hnot u
       simp only [inner1D, Finset.mem_filter, Finset.mem_univ, true_and] at hnu
       refine Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u, ?_⟩
       by_cases hlow : a.val < toricCellStart P u.val + w
@@ -1405,7 +1323,7 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
     calc notInnerAll.card ≤ (Finset.univ.biUnion margin1D).card := Finset.card_le_card hsub
       _ ≤ ∑ u : Fin m, (margin1D u).card := Finset.card_biUnion_le
       _ ≤ ∑ _u : Fin m, (3 * w) := Finset.sum_le_sum fun u _ => by
-          have hc := hcell u
+          have hc := toricCell_bounds hm hPL hPpos u.isLt
           have h1 := card_interval_fin_le (L := L) (toricCellStart P u.val)
             (toricCellStart P u.val + w)
           have h2 := card_interval_fin_le (L := L) (toricCellEnd L P m u.val - 2 * w)
@@ -1419,85 +1337,140 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
             Finset.card_union_le _ _
           omega
       _ = 3 * m * w := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]; ring
-  have hC_sub : C_sites ⊆
-      (Finset.univ.filter fun p : Fin D × Fin D => p.fst ≠ p.snd).biUnion fun p =>
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+          ring
+  have hC_sub : (A_sites ∪ B_sites)ᶜ ⊆
+      (Finset.univ : Finset (Fin D)).offDiag.biUnion fun p =>
         Finset.univ.filter fun x : Fin D → Fin L => x p.fst ∈ wallAll ∧ x p.snd ∈ notInnerAll := by
     intro x hx
     have hnotA : x ∉ A_sites := fun h => (Finset.mem_compl.mp hx) (Finset.mem_union_left _ h)
     have hnotB : x ∉ B_sites := fun h => (Finset.mem_compl.mp hx) (Finset.mem_union_right _ h)
-    choose u hu1 hu2 using fun i => hcell_cover (x i)
-    have hex_i : ∃ i : Fin D, x i ∈ wall1D (u i) := by
-      by_contra hall
-      push Not at hall
-      apply hnotA
-      refine Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u, Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, fun i => ?_⟩⟩
-      have hnw := hall i
-      simp only [wall1D, Finset.mem_filter, Finset.mem_univ, true_and] at hnw
-      have h1i := hu1 i
-      have h2i := hu2 i
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1i, by omega⟩
-    rcases hex_i with ⟨i, hiw⟩
+    rcases exists_toricWall1D_of_notMem_cellA hm hPL hPpos hnotA with ⟨i, ui, hiw⟩
     have hex_j : ∃ j : Fin D, j ≠ i ∧ x j ∈ notInnerAll := by
       by_contra hall
       push Not at hall
       apply hnotB
-      have hinner_all : ∀ j : Fin D, j ≠ i → ∃ v : Fin m, x j ∈ inner1D v := by
-        intro j hj
+      have hinner_all : ∀ j : Fin D, j ≠ i → ∃ v : Fin m, x j ∈ inner1D v := fun j hj => by
         have hnot := hall j hj
         rw [Finset.mem_compl, not_not, Finset.mem_biUnion] at hnot
         rcases hnot with ⟨v, _, hv⟩
         exact ⟨v, hv⟩
       choose v hv using hinner_all
-      let u' : Fin D → Fin m := fun j => if hj : j = i then u i else v j hj
+      let u' : Fin D → Fin m := fun j => if hj : j = i then ui else v j hj
       refine Finset.mem_biUnion.mpr ⟨(i, u'), Finset.mem_univ _, Finset.mem_filter.mpr
         ⟨Finset.mem_univ _, ?_, fun j hj => ?_⟩⟩
       · simpa only [u', ↓reduceDIte] using hiw
       · simpa only [u', dite_eq_right hj] using hv j hj
     rcases hex_j with ⟨j, hji, hjn⟩
-    refine Finset.mem_biUnion.mpr
-      ⟨(i, j), Finset.mem_filter.mpr ⟨Finset.mem_univ _, hji.symm⟩,
+    exact Finset.mem_biUnion.mpr
+      ⟨(i, j), Finset.mem_offDiag.mpr ⟨Finset.mem_univ _, Finset.mem_univ _, hji.symm⟩,
         Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-          Finset.mem_biUnion.mpr ⟨u i, Finset.mem_univ _, hiw⟩, hjn⟩⟩
-  have hpairs_card : (Finset.univ.filter fun p : Fin D × Fin D => p.fst ≠ p.snd).card =
-      D * (D - 1) := by
-    have hsplit := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin D × Fin D))) (p := fun p => p.fst = p.snd)
-    have hdiag : (Finset.univ.filter fun p : Fin D × Fin D => p.fst = p.snd).card = D := by
-      have himg : (Finset.univ.filter fun p : Fin D × Fin D => p.fst = p.snd) =
-          Finset.univ.image fun i : Fin D => (i, i) := by
-        ext ⟨a, b⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image, Prod.mk.injEq]
-        exact ⟨fun h => ⟨a, rfl, h⟩, fun ⟨i, h1, h2⟩ => h1.symm.trans h2⟩
-      rw [himg, Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1),
-        Finset.card_univ, Fintype.card_fin]
-    have htot : (Finset.univ : Finset (Fin D × Fin D)).card = D * D := by
-      rw [Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
-    rw [hdiag, htot] at hsplit
-    have hmul : D + D * (D - 1) = D * D := by
-      have hD' : (D - 1) + 1 = D := by omega
-      calc D + D * (D - 1) = D * ((D - 1) + 1) := by ring
-        _ = D * D := by rw [hD']
-    change (Finset.univ.filter fun p : Fin D × Fin D => ¬ p.fst = p.snd).card = D * (D - 1)
-    omega
-  have hC_card : C_sites.card ≤ 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) := by
-    calc C_sites.card
-        ≤ ((Finset.univ.filter fun p : Fin D × Fin D => p.fst ≠ p.snd).biUnion fun p =>
-            Finset.univ.filter fun x : Fin D → Fin L =>
-              x p.fst ∈ wallAll ∧ x p.snd ∈ notInnerAll).card := Finset.card_le_card hC_sub
-      _ ≤ ∑ p ∈ Finset.univ.filter (fun p : Fin D × Fin D => p.fst ≠ p.snd),
-            (Finset.univ.filter fun x : Fin D → Fin L =>
-              x p.fst ∈ wallAll ∧ x p.snd ∈ notInnerAll).card := Finset.card_biUnion_le
-      _ ≤ ∑ _p ∈ Finset.univ.filter (fun p : Fin D × Fin D => p.fst ≠ p.snd),
-            ((m * w) * (3 * m * w) * L ^ (D - 2)) := by
-          refine Finset.sum_le_sum fun p hp => ?_
-          have hne : p.fst ≠ p.snd := (Finset.mem_filter.mp hp).2
-          exact (card_filter_two_coords_le hne wallAll notInnerAll).trans
+          Finset.mem_biUnion.mpr ⟨ui, Finset.mem_univ _, hiw⟩, hjn⟩⟩
+  have hoff : (Finset.univ : Finset (Fin D)).offDiag.card = D * (D - 1) := by
+    rw [Finset.offDiag_card, Finset.card_univ, Fintype.card_fin]
+    have hD' : D * D - D = D * (D - 1) := by
+      rw [Nat.mul_sub_left_distrib, mul_one]
+    exact hD'
+  calc (A_sites ∪ B_sites)ᶜ.card
+      ≤ ((Finset.univ : Finset (Fin D)).offDiag.biUnion fun p =>
+          Finset.univ.filter fun x : Fin D → Fin L =>
+            x p.fst ∈ wallAll ∧ x p.snd ∈ notInnerAll).card := Finset.card_le_card hC_sub
+    _ ≤ ∑ p ∈ (Finset.univ : Finset (Fin D)).offDiag,
+          (Finset.univ.filter fun x : Fin D → Fin L =>
+            x p.fst ∈ wallAll ∧ x p.snd ∈ notInnerAll).card := Finset.card_biUnion_le
+    _ ≤ ∑ _p ∈ (Finset.univ : Finset (Fin D)).offDiag,
+          ((m * w) * (3 * m * w) * L ^ (D - 2)) :=
+        Finset.sum_le_sum fun p hp =>
+          (card_filter_two_coords_le (Finset.mem_offDiag.mp hp).2.2 wallAll notInnerAll).trans
             (Nat.mul_le_mul_right _ (Nat.mul_le_mul hwallAll_card hnotInner_card))
-      _ = D * (D - 1) * ((m * w) * (3 * m * w) * L ^ (D - 2)) := by
-          rw [Finset.sum_const, hpairs_card, smul_eq_mul]
-      _ = 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) := by ring
+    _ = D * (D - 1) * ((m * w) * (3 * m * w) * L ^ (D - 2)) := by
+        rw [Finset.sum_const, hoff, smul_eq_mul]
+    _ = 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) := by ring
+
+private lemma LocalStabilizerCode.isCorrectable_toricCellA_biUnion {D L r ρ n d P m : ℕ}
+    (C : LocalStabilizerCode D L r ρ n) (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
+    (hDpos : 1 ≤ D) (hD : C.code.HasDistance d)
+    (hbox : ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d) :
+    C.code.IsCorrectable (C.qubitsIn (Finset.univ.biUnion (toricCellA D L P m (r + 1)))) :=
+  pred_biUnion_toricCellA_of_toricBox hm hPL hPpos C.local_gens C.code.isCorrectable_mono
+    (C.code.isCorrectable_biUnion_of_pairwise_decoupled C.span_gens)
+    (fun o' => isCorrectable_toricBox C hD hDpos o' (2 * P) hbox)
+
+private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
+    (C : LocalStabilizerCode D L r ρ n)
+    (hD2 : 2 ≤ D) (hD : C.code.HasDistance d)
+    (hP_lo : 3 * (r + 1) ≤ P) (hP_hi : P ≤ L)
+    (hbox : ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d) :
+    C.code.logicalDim * P ^ 2 ≤ 3 * D * (D - 1) * (r + 1) ^ 2 * n := by
+  set w : ℕ := r + 1
+  have hPpos : 1 ≤ P := by omega
+  set m : ℕ := L / P
+  have hmP_le : m * P ≤ L := Nat.div_mul_le_self L P
+  let inner1D : Fin m → Finset (Fin L) := fun u =>
+    Finset.univ.filter fun a =>
+      toricCellStart P u.val + w ≤ a.val ∧ a.val < toricCellEnd L P m u.val - 2 * w
+  let cellB : (Fin D × (Fin D → Fin m)) → Finset (Fin D → Fin L) := fun p =>
+    Finset.univ.filter fun x =>
+      x p.fst ∈ toricWall1D L P m w (p.snd p.fst) ∧
+        ∀ i : Fin D, i ≠ p.fst → x i ∈ inner1D (p.snd i)
+  let A_sites := Finset.univ.biUnion (toricCellA D L P m w)
+  let B_sites := Finset.univ.biUnion cellB
+  let C_sites := (A_sites ∪ B_sites)ᶜ
+  rcases bpt_wall_inner_sep (m := m) rfl hP_hi hP_lo with ⟨hwall_sep, hinner_sep, hwall_inner_sep⟩
+  have hcellB_sub_box : ∀ p : Fin D × (Fin D → Fin m),
+      ∃ o : Fin D → Fin L, cellB p ⊆ toricBox o (2 * P) := fun ⟨k, u⟩ =>
+    subset_toricBox_two_mul_of_cell (m := m) rfl hP_hi hPpos u fun x hx i => by
+      have hx' := (Finset.mem_filter.mp hx).2
+      dsimp only at hx'
+      have hc := toricCell_bounds (m := m) rfl hP_hi hPpos (u i).isLt
+      by_cases hi : i = k
+      · subst hi
+        have hw' := (Finset.mem_filter.mp hx'.1).2
+        omega
+      · have hin' := (Finset.mem_filter.mp (hx'.2 i hi)).2
+        omega
+  have hcellB_sep : ∀ p₁ p₂ : Fin D × (Fin D → Fin m), p₁ ≠ p₂ →
+      ∀ x ∈ cellB p₁, ∀ y ∈ cellB p₂, r < toricLinfDist x y := by
+    rintro ⟨k₁, u₁⟩ ⟨k₂, u₂⟩ hne x hx y hy
+    have hx' := (Finset.mem_filter.mp hx).2
+    have hy' := (Finset.mem_filter.mp hy).2
+    by_cases hk : k₁ = k₂
+    · subst hk
+      have hex : ∃ i : Fin D, u₁ i ≠ u₂ i := by
+        by_contra hall
+        push Not at hall
+        exact hne (by rw [funext hall])
+      rcases hex with ⟨i, hi⟩
+      have hlt : r < toricCoordDist L (x i) (y i) := by
+        by_cases hik : i = k₁
+        · subst hik
+          exact hwall_sep hi (x i) hx'.1 (y i) hy'.1
+        · exact hinner_sep hi (x i) (hx'.2 i hik) (y i) (hy'.2 i hik)
+      exact lt_of_lt_of_le hlt
+        (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ i))
+    · exact lt_of_lt_of_le (hwall_inner_sep (u₁ k₁) (u₂ k₁) (x k₁) hx'.1 (y k₁) (hy'.2 k₁ hk))
+        (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ k₁))
+  have havg : L ^ D * C.code.logicalDim ≤ n * C_sites.card :=
+    toric_shift_average_le C.pos C_sites fun o => by
+      let Co := C.translate o
+      change C.code.logicalDim ≤ (Co.qubitsIn C_sites).card
+      have hA_corr : Co.code.IsCorrectable (Co.qubitsIn A_sites) :=
+        Co.isCorrectable_toricCellA_biUnion rfl hP_hi hPpos (by omega) hD hbox
+      have hB_corr : Co.code.IsCorrectable (Co.qubitsIn B_sites) :=
+        pred_biUnion_qubitsIn_of_sub_toricBox Co.local_gens
+          Co.code.isCorrectable_mono
+          (Co.code.isCorrectable_biUnion_of_pairwise_decoupled Co.span_gens)
+          (fun o' => isCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
+          cellB hcellB_sub_box hcellB_sep
+      refine Co.code.logicalDim_le_card_of_correctable_pair hA_corr hB_corr fun q => ?_
+      simp only [LocalStabilizerCode.mem_qubitsIn, C_sites, Finset.mem_compl, Finset.mem_union]
+      by_cases hA : Co.pos q ∈ A_sites
+      · exact Or.inl hA
+      · by_cases hB : Co.pos q ∈ B_sites
+        · exact Or.inr (Or.inl hB)
+        · exact Or.inr (Or.inr fun h => h.elim hA hB)
+  have hC_card : C_sites.card ≤ 3 * D * (D - 1) * (m * w) ^ 2 * L ^ (D - 2) :=
+    card_bpt_skeleton_le rfl hP_hi hP_lo (by omega)
   have hC_P2 : C_sites.card * P ^ 2 ≤ 3 * D * (D - 1) * w ^ 2 * L ^ D := by
     have hLD : L ^ 2 * L ^ (D - 2) = L ^ D := by
       rw [← pow_add, show 2 + (D - 2) = D by omega]
@@ -1508,16 +1481,81 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
       _ ≤ 3 * D * (D - 1) * w ^ 2 * (L ^ 2 * L ^ (D - 2)) :=
             Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hmP_le 2))
       _ = 3 * D * (D - 1) * w ^ 2 * L ^ D := by rw [hLD]
-  have hmul : L ^ D * (C.code.logicalDim * P ^ 2) ≤
-      L ^ D * (3 * D * (D - 1) * w ^ 2 * n) := by
+  have hmul : L ^ D * (C.code.logicalDim * P ^ 2) ≤ L ^ D * (3 * D * (D - 1) * w ^ 2 * n) := by
     calc L ^ D * (C.code.logicalDim * P ^ 2)
         = (L ^ D * C.code.logicalDim) * P ^ 2 := by ring
       _ ≤ (n * C_sites.card) * P ^ 2 := Nat.mul_le_mul_right _ havg
       _ = n * (C_sites.card * P ^ 2) := by ring
       _ ≤ n * (3 * D * (D - 1) * w ^ 2 * L ^ D) := Nat.mul_le_mul_left n hC_P2
       _ = L ^ D * (3 * D * (D - 1) * w ^ 2 * n) := by ring
-  have hLD_pos : 0 < L ^ D := pow_pos (by omega) D
-  exact Nat.le_of_mul_le_mul_left hmul hLD_pos
+  exact Nat.le_of_mul_le_mul_left hmul (pow_pos (by omega) D)
+
+/-- Generic scale-optimization engine converting a Bravyi–Terhal bound and a fixed-scale tradeoff
+`k * P ^ e ≤ cFix * n` into the polynomial `ℕ` rate–distance tradeoff
+`k ^ (D - 1) * d ^ e ≤ M ^ e * (8 ^ e * cFix) ^ (D - 1) * n ^ (D - 1)` (shared by stabilizer and
+subsystem tradeoffs). -/
+theorem tradeoff_nat_of_fixed_scale {D L r ρ n k d e c0 cFix : ℕ}
+    (hD2 : 2 ≤ D) (hc0 : 1 ≤ c0) (hkn : k ≤ n) (hnL : n ≤ ρ * L ^ D)
+    (hBT : 0 < k → d ≤ ρ * (2 * D * r + 1) * (4 * L) ^ (D - 1))
+    (hsmall_c : (4 * c0 * (r + 1)) ^ e ≤ 8 ^ e * cFix)
+    (hfix : ∀ P : ℕ, c0 * (r + 1) ≤ P → P ≤ L →
+      ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d → k * P ^ e ≤ cFix * n) :
+    k ^ (D - 1) * d ^ e ≤
+      (ρ * (2 * D * r + 1)) ^ e * (8 ^ e * cFix) ^ (D - 1) * n ^ (D - 1) := by
+  by_cases hk0 : k = 0
+  · rw [hk0, zero_pow (by omega), zero_mul]
+    exact Nat.zero_le _
+  · have hk : 0 < k := Nat.pos_of_ne_zero hk0
+    have hn_pos : 0 < n := lt_of_lt_of_le hk hkn
+    have hρ_pos : 0 < ρ := by
+      by_contra h0
+      rw [show ρ = 0 by omega, zero_mul] at hnL
+      omega
+    set w : ℕ := r + 1
+    set M : ℕ := ρ * (2 * D * r + 1)
+    have hM_pos : 0 < M := Nat.mul_pos hρ_pos (by omega)
+    have hpow_e : ∀ {a : ℕ}, d ≤ M * a ^ (D - 1) → d ^ e ≤ M ^ e * (a ^ e) ^ (D - 1) := by
+      intro a h
+      calc d ^ e ≤ (M * a ^ (D - 1)) ^ e := Nat.pow_le_pow_left h e
+        _ = M ^ e * (a ^ e) ^ (D - 1) := by rw [mul_pow, ← pow_mul, mul_comm (D - 1) e, pow_mul]
+    by_cases hsmall : d ≤ M * (4 * c0 * w) ^ (D - 1)
+    · calc k ^ (D - 1) * d ^ e
+          ≤ n ^ (D - 1) * (M ^ e * ((4 * c0 * w) ^ e) ^ (D - 1)) :=
+              Nat.mul_le_mul (Nat.pow_le_pow_left hkn _) (hpow_e hsmall)
+        _ ≤ n ^ (D - 1) * (M ^ e * (8 ^ e * cFix) ^ (D - 1)) :=
+              Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsmall_c _))
+        _ = M ^ e * (8 ^ e * cFix) ^ (D - 1) * n ^ (D - 1) := by ring
+    · push Not at hsmall
+      rcases exists_max_scale_of_pow_lt (P0 := c0 * w) hM_pos (by omega : 1 ≤ D - 1)
+          (by simpa only [mul_assoc] using hsmall) with ⟨P, hP_lo, hP_lt, hP_ge⟩
+      have hP_le_L : P ≤ L := by
+        by_contra hgt
+        push Not at hgt
+        have h1 : d ≤ M * (4 * L) ^ (D - 1) := hBT hk
+        have h2 : M * (4 * L) ^ (D - 1) ≤ M * (4 * P) ^ (D - 1) :=
+          Nat.mul_le_mul_left M (Nat.pow_le_pow_left (by omega) _)
+        omega
+      have h2r : 2 * P + 2 * r ≤ 4 * P := by
+        have hwP : w ≤ P := (Nat.le_mul_of_pos_left w hc0).trans hP_lo
+        omega
+      have hbox : M * (2 * P + 2 * r) ^ (D - 1) < d :=
+        lt_of_le_of_lt (Nat.mul_le_mul_left M (Nat.pow_le_pow_left h2r (D - 1))) hP_lt
+      have hkPe := hfix P hP_lo hP_le_L hbox
+      have hPpos : 1 ≤ P := (Nat.mul_pos hc0 (by omega)).trans_le hP_lo
+      have hd_le : d ≤ M * (8 * P) ^ (D - 1) :=
+        hP_ge.trans (Nat.mul_le_mul_left M (Nat.pow_le_pow_left (by omega) (D - 1)))
+      have hde : d ^ e ≤ M ^ e * (8 ^ e) ^ (D - 1) * (P ^ e) ^ (D - 1) := by
+        simpa only [mul_pow 8 P, mul_pow (8 ^ e) (P ^ e), mul_assoc] using hpow_e hd_le
+      calc k ^ (D - 1) * d ^ e
+          ≤ k ^ (D - 1) * (M ^ e * (8 ^ e) ^ (D - 1) * (P ^ e) ^ (D - 1)) :=
+              Nat.mul_le_mul_left _ hde
+        _ = M ^ e * (8 ^ e) ^ (D - 1) * (k * P ^ e) ^ (D - 1) := by
+              rw [mul_pow]
+              ring
+        _ ≤ M ^ e * (8 ^ e) ^ (D - 1) * (cFix * n) ^ (D - 1) :=
+              Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hkPe (D - 1))
+        _ = M ^ e * (8 ^ e * cFix) ^ (D - 1) * n ^ (D - 1) := by
+              rw [mul_pow cFix n, ← mul_assoc, mul_assoc (M ^ e), ← mul_pow (8 ^ e) cFix]
 
 /-- **Bravyi–Poulin–Terhal (2010) Rate–Distance Tradeoff (polynomial `ℕ` form)**
 ([BravyiPoulinTerhal2010], `D`-dimensional generalization of the main 2D theorem):
@@ -1527,100 +1565,32 @@ for every `D ≥ 2`, every `D`-dimensional `r`-local Pauli stabilizer code on `(
 theorem bpt_rate_distance_tradeoff_nat {D L r ρ n d : ℕ}
     (C : LocalStabilizerCode D L r ρ n) (hD2 : 2 ≤ D) (hD : C.code.HasDistance d) :
     C.code.logicalDim ^ (D - 1) * d ^ 2 ≤ bptConst D r ρ * n ^ (D - 1) := by
-  by_cases hk0 : C.code.logicalDim = 0
-  · rw [hk0, zero_pow (by omega), zero_mul]
-    exact Nat.zero_le _
-  · have hk : 0 < C.code.logicalDim := Nat.pos_of_ne_zero hk0
-    have hn_pos : 0 < n := lt_of_lt_of_le hk C.code.logicalDim_le
-    have hρ_pos : 0 < ρ := by
-      by_contra h0
-      have hρ0 : ρ = 0 := by omega
-      have hn0 := C.n_le_site_cap
-      rw [hρ0, zero_mul] at hn0
-      omega
-    set w : ℕ := r + 1
-    set M : ℕ := ρ * (2 * D * r + 1)
-    have hM_pos : 0 < M := Nat.mul_pos hρ_pos (by omega)
-    by_cases hsmall : d ≤ M * (12 * w) ^ (D - 1)
-    · have hk_le : C.code.logicalDim ^ (D - 1) ≤ n ^ (D - 1) :=
-        Nat.pow_le_pow_left C.code.logicalDim_le (D - 1)
-      have hd2 : d ^ 2 ≤ M ^ 2 * (144 * w ^ 2) ^ (D - 1) := by
-        calc d ^ 2 ≤ (M * (12 * w) ^ (D - 1)) ^ 2 := Nat.pow_le_pow_left hsmall 2
-          _ = M ^ 2 * ((12 * w) ^ 2) ^ (D - 1) := by
-              rw [mul_pow, ← pow_mul, mul_comm (D - 1) 2, pow_mul]
-          _ = M ^ 2 * (144 * w ^ 2) ^ (D - 1) := by congr 2; ring
-      have hc_le : 144 * w ^ 2 ≤ 192 * D * (D - 1) * w ^ 2 := by
-        have hDprod : 2 ≤ D * (D - 1) := by
-          have : 1 ≤ D - 1 := by omega
-          calc 2 = 2 * 1 := (mul_one 2).symm
-            _ ≤ D * (D - 1) := Nat.mul_le_mul hD2 this
-        have h144 : 144 ≤ 192 * (D * (D - 1)) := by omega
-        calc 144 * w ^ 2 ≤ (192 * (D * (D - 1))) * w ^ 2 := Nat.mul_le_mul_right _ h144
-          _ = 192 * D * (D - 1) * w ^ 2 := by ring
-      calc C.code.logicalDim ^ (D - 1) * d ^ 2
-          ≤ n ^ (D - 1) * (M ^ 2 * (144 * w ^ 2) ^ (D - 1)) := Nat.mul_le_mul hk_le hd2
-        _ ≤ n ^ (D - 1) * (M ^ 2 * (192 * D * (D - 1) * w ^ 2) ^ (D - 1)) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hc_le _))
-        _ = bptConst D r ρ * n ^ (D - 1) := by unfold bptConst; ring
-    · push Not at hsmall
-      -- Pick maximal P with M * (4 * P)^(D - 1) < d
-      rcases exists_max_scale_of_pow_lt (P0 := 3 * w) hM_pos (by omega : 1 ≤ D - 1)
-          (by simpa [show 4 * (3 * w) = 12 * w by ring] using hsmall) with
-        ⟨P, hP_lo, hP_lt, hP_ge⟩
-      have hP_le_L : P ≤ L := by
-        by_contra hgt
-        push Not at hgt
-        have hBT := bravyi_terhal_distance_bound C hk hD
-        have h4 : 4 ≤ 4 ^ (D - 1) := by
-          have : 1 ≤ D - 1 := by omega
-          calc 4 = 4 ^ 1 := (pow_one 4).symm
-            _ ≤ 4 ^ (D - 1) := Nat.pow_le_pow_right (by omega) this
-        have hM_ge : 2 * ρ * w ≤ M * 4 ^ (D - 1) := by
-          have h1 : 2 * w ≤ (2 * D * r + 1) * 4 := by
-            have hDr : 2 * r ≤ D * r := Nat.mul_le_mul_right r hD2
-            have h2Dr : 2 * D * r = 2 * (D * r) := mul_assoc 2 D r
-            omega
-          calc 2 * ρ * w = ρ * (2 * w) := by ring
-            _ ≤ ρ * ((2 * D * r + 1) * 4) := Nat.mul_le_mul_left ρ h1
-            _ ≤ ρ * ((2 * D * r + 1) * 4 ^ (D - 1)) :=
-                Nat.mul_le_mul_left ρ (Nat.mul_le_mul_left _ h4)
-            _ = M * 4 ^ (D - 1) := by ring
-        have hL_lt : 2 * ρ * w * L ^ (D - 1) < d := by
-          calc 2 * ρ * w * L ^ (D - 1)
-              ≤ (M * 4 ^ (D - 1)) * L ^ (D - 1) := Nat.mul_le_mul_right _ hM_ge
-            _ = M * (4 * L) ^ (D - 1) := by rw [mul_pow, mul_assoc]
-            _ ≤ M * (4 * P) ^ (D - 1) :=
-                Nat.mul_le_mul_left M (Nat.pow_le_pow_left (by omega) _)
-            _ < d := hP_lt
-        have hBT' : d ≤ 2 * ρ * w * L ^ (D - 1) := hBT
+  have h := tradeoff_nat_of_fixed_scale (e := 2) (c0 := 3) (cFix := 3 * D * (D - 1) * (r + 1) ^ 2)
+    hD2 (by omega) C.code.logicalDim_le C.n_le_site_cap
+    (fun hk => by
+      have hBT := bravyi_terhal_distance_bound C hk hD
+      have h4 : 4 ≤ 4 ^ (D - 1) :=
+        (pow_one 4).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
+      have h1 : 2 * (r + 1) ≤ (2 * D * r + 1) * 4 := by
+        have hDr : 2 * r ≤ D * r := Nat.mul_le_mul_right r hD2
+        have h2Dr : 2 * D * r = 2 * (D * r) := mul_assoc 2 D r
         omega
-      have hbox : ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d := by
-        have h2r : 2 * P + 2 * r ≤ 4 * P := by omega
-        exact lt_of_le_of_lt
-          (Nat.mul_le_mul_left M (Nat.pow_le_pow_left h2r (D - 1))) hP_lt
-      have hkP2 := bpt_fixed_scale_bound C hD2 hD hP_lo hP_le_L hbox
-      have hd_le : d ≤ M * (8 * P) ^ (D - 1) := by
-        have h48 : 4 * (P + 1) ≤ 8 * P := by omega
-        exact hP_ge.trans (Nat.mul_le_mul_left M (Nat.pow_le_pow_left h48 (D - 1)))
-      have hd2 : d ^ 2 ≤ M ^ 2 * 64 ^ (D - 1) * (P ^ 2) ^ (D - 1) := by
-        calc d ^ 2 ≤ (M * (8 * P) ^ (D - 1)) ^ 2 := Nat.pow_le_pow_left hd_le 2
-          _ = M ^ 2 * ((8 * P) ^ 2) ^ (D - 1) := by
-              rw [mul_pow, ← pow_mul, mul_comm (D - 1) 2, pow_mul]
-          _ = M ^ 2 * (64 * P ^ 2) ^ (D - 1) := by congr 2; ring
-          _ = M ^ 2 * 64 ^ (D - 1) * (P ^ 2) ^ (D - 1) := by
-              rw [mul_pow 64 (P ^ 2), mul_assoc]
-      calc C.code.logicalDim ^ (D - 1) * d ^ 2
-          ≤ C.code.logicalDim ^ (D - 1) * (M ^ 2 * 64 ^ (D - 1) * (P ^ 2) ^ (D - 1)) :=
-              Nat.mul_le_mul_left _ hd2
-        _ = M ^ 2 * 64 ^ (D - 1) * (C.code.logicalDim * P ^ 2) ^ (D - 1) := by
-              rw [mul_pow]; ring
-        _ ≤ M ^ 2 * 64 ^ (D - 1) * (3 * D * (D - 1) * w ^ 2 * n) ^ (D - 1) :=
-              Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hkP2 (D - 1))
-        _ = M ^ 2 * (64 * (3 * D * (D - 1) * w ^ 2)) ^ (D - 1) * n ^ (D - 1) := by
-              rw [mul_pow (3 * D * (D - 1) * w ^ 2) n, ← mul_assoc, mul_assoc (M ^ 2),
-                ← mul_pow 64 (3 * D * (D - 1) * w ^ 2)]
-        _ = bptConst D r ρ * n ^ (D - 1) := by
-              unfold bptConst; congr 1; congr 2; ring
+      calc d ≤ 2 * ρ * (r + 1) * L ^ (D - 1) := hBT
+        _ = ρ * (2 * (r + 1)) * L ^ (D - 1) := by ring
+        _ ≤ ρ * ((2 * D * r + 1) * 4) * L ^ (D - 1) :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left ρ h1)
+        _ ≤ ρ * ((2 * D * r + 1) * 4 ^ (D - 1)) * L ^ (D - 1) :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_left ρ (Nat.mul_le_mul_left _ h4))
+        _ = ρ * (2 * D * r + 1) * (4 * L) ^ (D - 1) := by rw [mul_pow]; ring)
+    (by
+      have hDprod : 2 ≤ D * (D - 1) :=
+        (mul_one 2).symm.trans_le (Nat.mul_le_mul hD2 (by omega))
+      calc (4 * 3 * (r + 1)) ^ 2 = 144 * (r + 1) ^ 2 := by ring
+        _ ≤ (192 * (D * (D - 1))) * (r + 1) ^ 2 := Nat.mul_le_mul_right _ (by omega)
+        _ = 8 ^ 2 * (3 * D * (D - 1) * (r + 1) ^ 2) := by ring)
+    (fun P hlo hhi hbox => bpt_fixed_scale_bound C hD2 hD hlo hhi hbox)
+  simpa only [bptConst, show 8 ^ 2 * (3 * D * (D - 1) * (r + 1) ^ 2) =
+    192 * D * (D - 1) * (r + 1) ^ 2 by ring] using h
 
 /-- **Bravyi–Poulin–Terhal 2D tradeoff** ([BravyiPoulinTerhal2010], main theorem):
 every 2D `r`-local Pauli stabilizer code on `n` qubits with at most `ρ` qubits per site satisfies

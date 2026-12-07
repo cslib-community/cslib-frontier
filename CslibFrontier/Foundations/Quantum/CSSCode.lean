@@ -13,8 +13,6 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import Mathlib.InformationTheory.Hamming
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
@@ -24,7 +22,7 @@ import Mathlib.Tactic.Ring
 /-!
 # CSS quantum error-correcting codes, coset clusters, and energy-syndrome bounds
 
-A binary **Calderbank-Shor-Steane (CSS) code** (Calderbank-Shor 1996, Steane 1996) on `n` qubits
+A binary **Calderbank-Shor-Steane (CSS) code** ([CalderbankShor1996], [Steane1996]) on `n` qubits
 is specified by a pair of binary parity-check matrices `hx : Matrix (Fin mX) (Fin n) Bool` and
 `hz : Matrix (Fin mZ) (Fin n) Bool` whose rows are pairwise orthogonal over `𝔽₂`
 (`Cslib.Quantum.CSSCode`). Its `X`- and `Z`-codes `codeX = ker hx` and `codeZ = ker hz` contain
@@ -91,6 +89,15 @@ tightly linked layers:
 * `Cslib.Quantum.CSSCode.markov_codeDistZ_gt_le`, `Cslib.Quantum.CSSCode.markov_codeDistX_gt_le`,
   `Cslib.Quantum.CSSCode.markov_notMem_codeZ_le`, `Cslib.Quantum.CSSCode.markov_notMem_codeX_le`:
   Markov concentration of `Z`- and `X`-basis distributions onto low-distance code neighborhoods.
+
+## References
+
+* [A. R. Calderbank and P. W. Shor, *Good quantum error-correcting codes exist*][CalderbankShor1996]
+* [A. M. Steane, *Error Correcting Codes in Quantum Theory*][Steane1996]
+* [L. Eldar and A. W. Harrow, *Local Hamiltonians Whose Ground States Are Hard to Approximate*]
+  [EldarHarrow2017], §4, Cor. 43
+* [A. Anshu, N. P. Breuckmann, and C. Nirkhe, *NLTS Hamiltonians from Good Quantum Codes*]
+  [AnshuBreuckmannNirkhe2023], §2
 -/
 
 public section
@@ -102,7 +109,7 @@ open scoped ComplexOrder
 
 /-! ### 1. CSS codes, subspaces, distances, locality, and soundness -/
 
-/-- A binary **CSS quantum error-correcting code** (Calderbank-Shor 1996, Steane 1996) on `n`
+/-- A binary **CSS quantum error-correcting code** ([CalderbankShor1996], [Steane1996]) on `n`
 qubits with `mX` `X`-checks and `mZ` `Z`-checks whose binary parity-check rows are pairwise
 orthogonal over `𝔽₂`. -/
 structure CSSCode (n mX mZ : ℕ) where
@@ -779,15 +786,17 @@ theorem toCheckHamiltonian_frustrationFree (C : CSSCode n mX mZ) :
   have h0S : (0 : Fin n → Bool) ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _, C.stabX.zero_mem⟩
   have hφ_ne : φ ≠ 0 := by
     intro h0
-    have h0_eval : (φ.ofLp (0 : Fin n → Bool)).re = 0 := by rw [h0]; rfl
+    have h0_eval : (φ.ofLp (0 : Fin n → Bool)).re = 0 := by
+      rw [h0]
+      rfl
     have hre_ge : (1 : ℝ) ≤ (φ.ofLp (0 : Fin n → Bool)).re := by
       dsimp only [φ]
       rw [WithLp.ofLp_sum, Finset.sum_apply, Complex.re_sum]
       have hnn (u : Fin n → Bool) : 0 ≤ ((ket u).ofLp (0 : Fin n → Bool)).re := by
         rw [ket_apply]
         split_ifs <;> norm_num
-      have hle := Finset.single_le_sum (fun u _ => hnn u) h0S
-      simpa only [ket_apply, ↓reduceIte, Complex.one_re] using hle
+      simpa only [ket_apply, ↓reduceIte, Complex.one_re] using
+        Finset.single_le_sum (fun u _ => hnn u) h0S
     linarith
   have hnorm_pos : 0 < ‖φ‖ := norm_pos_iff.mpr hφ_ne
   let ψ : Qubits n := ((‖φ‖⁻¹ : ℝ) : ℂ) • φ
@@ -798,39 +807,39 @@ theorem toCheckHamiltonian_frustrationFree (C : CSSCode n mX mZ) :
   have hX_fix (i : Fin mX) : pauliXPow (C.hx i) *ᵥ φ.ofLp = φ.ofLp := by
     have hrow : C.hx i ∈ C.stabX := C.hx_row_mem_stabX i
     dsimp only [φ]
-    rw [WithLp.ofLp_sum, Matrix.mulVec_sum]
-    have hstep :
-        ∑ u ∈ S, pauliXPow (C.hx i) *ᵥ (ket u).ofLp =
-          ∑ u ∈ S, (ket (u + C.hx i)).ofLp :=
-      Finset.sum_congr rfl fun u _ => pauliXPow_mulVec_ket (C.hx i) u
-    rw [hstep]
-    refine Finset.sum_bij (fun u _ => u + C.hx i) ?_ ?_ ?_ (fun _ _ => rfl)
-    · intro u hu
-      exact Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, C.stabX.add_mem (Finset.mem_filter.mp hu).2 hrow⟩
-    · intro u₁ _ u₂ _ h
-      have := congrArg (· + C.hx i) h
-      simpa only [BitString.add_cancel_right] using this
-    · intro v hv
-      refine ⟨v + C.hx i, Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, C.stabX.add_mem (Finset.mem_filter.mp hv).2 hrow⟩, ?_⟩
-      rw [BitString.add_cancel_right]
+    rw [WithLp.ofLp_sum, Matrix.mulVec_sum,
+      Finset.sum_congr rfl fun u _ => pauliXPow_mulVec_ket (C.hx i) u]
+    refine Finset.sum_bij (fun u _ => u + C.hx i)
+      (fun u hu => Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, C.stabX.add_mem (Finset.mem_filter.mp hu).2 hrow⟩)
+      (fun u₁ _ u₂ _ h => by simpa only [BitString.add_cancel_right] using congrArg (· + C.hx i) h)
+      (fun v hv => ⟨v + C.hx i, Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, C.stabX.add_mem (Finset.mem_filter.mp hv).2 hrow⟩,
+        BitString.add_cancel_right v (C.hx i)⟩)
+      (fun _ _ => rfl)
   have hZ_fix (j : Fin mZ) : pauliZPow (C.hz j) *ᵥ φ.ofLp = φ.ofLp := by
     dsimp only [φ]
     rw [WithLp.ofLp_sum, Matrix.mulVec_sum]
     refine Finset.sum_congr rfl fun u hu => ?_
-    have huZ : u ∈ C.codeZ := C.stabX_le_codeZ (Finset.mem_filter.mp hu).2
     have hdot : C.hz j ⬝ᵥ u = false :=
-      Cslib.Code.mem_parityCheckCode_iff_forall_dotProduct.mp huZ j
+      Cslib.Code.mem_parityCheckCode_iff_forall_dotProduct.mp
+        (C.stabX_le_codeZ (Finset.mem_filter.mp hu).2) j
     rw [pauliZPow_mulVec_ket, hdot, signVal_false, Complex.ofReal_one, one_smul]
   refine ⟨ψ, hψ_norm, fun k => ?_⟩
-  change (if hk : k.val < mX then pauliXPow (C.hx ⟨k.val, hk⟩)
-      else pauliZPow (C.hz ⟨k.val - mX, by have := k.isLt; omega⟩)) *ᵥ ψ.ofLp = ψ.ofLp
-  split_ifs with hk
-  · dsimp only [ψ]
+  by_cases hk : k.val < mX
+  · have hk_eq : k = Fin.castAdd mZ ⟨k.val, hk⟩ := Fin.ext rfl
+    rw [hk_eq, C.toCheckHamiltonian_checks_X]
+    dsimp only [ψ]
     rw [WithLp.ofLp_smul, Matrix.mulVec_smul, hX_fix ⟨k.val, hk⟩]
-  · dsimp only [ψ]
-    rw [WithLp.ofLp_smul, Matrix.mulVec_smul, hZ_fix ⟨k.val - mX, by have := k.isLt; omega⟩]
+  · have hlt : k.val - mX < mZ := by
+      have := k.isLt
+      omega
+    have hk_eq : k = Fin.natAdd mX ⟨k.val - mX, hlt⟩ := Fin.ext (by
+      simp only [Fin.val_natAdd]
+      omega)
+    rw [hk_eq, C.toCheckHamiltonian_checks_Z]
+    dsimp only [ψ]
+    rw [WithLp.ofLp_smul, Matrix.mulVec_smul, hZ_fix ⟨k.val - mX, hlt⟩]
 
 private lemma sum_dotProduct_toNat_eq_hammingNorm {m : ℕ} (H : Matrix (Fin m) (Fin n) Bool)
     (v : Fin n → Bool) :
@@ -838,6 +847,14 @@ private lemma sum_dotProduct_toNat_eq_hammingNorm {m : ℕ} (H : Matrix (Fin m) 
   rw [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
   push_cast
   rfl
+
+private theorem sum_expected_parity_eq_expected_hammingNorm {m : ℕ}
+    (H : Matrix (Fin m) (Fin n) Bool) (p : (Fin n → Bool) → ℝ) :
+    (∑ i : Fin m, ∑ x : Fin n → Bool, p x * ((H i ⬝ᵥ x).toNat : ℝ)) =
+      ∑ x : Fin n → Bool, p x * (hammingNorm (H *ᵥ x) : ℝ) := by
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [← Finset.mul_sum, sum_dotProduct_toNat_eq_hammingNorm]
 
 /-- **Exact CSS energy-syndrome identity**: the unnormalized energy `(mX + mZ) · Tr(H ρ)` of any
 density matrix `ρ` equals the sum of the expected `X`-syndrome weight in the Hadamard basis and
@@ -852,40 +869,43 @@ theorem energy_eq_expected_syndrome (C : CSSCode n mX mZ)
     have hmZ : mZ = 0 := by omega
     subst hmX hmZ
     simp only [add_zero, Nat.cast_zero, zero_mul]
-    have h0X (x : Fin n → Bool) : hammingNorm (C.hx *ᵥ x) = 0 := by
+    have h0 {H : Matrix (Fin 0) (Fin n) Bool} (v : Fin n → Bool) : hammingNorm (H *ᵥ v) = 0 := by
       rw [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
       exact Finset.sum_empty
-    have h0Z (z : Fin n → Bool) : hammingNorm (C.hz *ᵥ z) = 0 := by
-      rw [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight_eq_sum_toNat]
-      exact Finset.sum_empty
-    simp only [h0X, h0Z, Nat.cast_zero, mul_zero, Finset.sum_const_zero, add_zero]
+    simp only [h0, Nat.cast_zero, mul_zero, Finset.sum_const_zero, add_zero]
   · have hm_ne : ((mX + mZ : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm
     rw [CheckHamiltonian.energy_eq_avg_checkDefect, mul_div_cancel₀ _ hm_ne, Fin.sum_univ_add]
-    have hXsum :
-        ∑ i : Fin mX, checkDefect (C.toCheckHamiltonian.checks (Fin.castAdd mZ i)) ρ =
-          ∑ x : Fin n → Bool, diagProbX ρ x * (hammingNorm (C.hx *ᵥ x) : ℝ) := by
-      calc ∑ i : Fin mX, checkDefect (C.toCheckHamiltonian.checks (Fin.castAdd mZ i)) ρ
-          = ∑ i : Fin mX, ∑ x : Fin n → Bool, diagProbX ρ x * ((C.hx i ⬝ᵥ x).toNat : ℝ) := by
-            refine Finset.sum_congr rfl fun i _ => ?_
-            rw [C.toCheckHamiltonian_checks_X i, checkDefect_pauliXPow (C.hx i) hρ]
-        _ = ∑ x : Fin n → Bool, ∑ i : Fin mX, diagProbX ρ x * ((C.hx i ⬝ᵥ x).toNat : ℝ) :=
-            Finset.sum_comm
-        _ = ∑ x : Fin n → Bool, diagProbX ρ x * (hammingNorm (C.hx *ᵥ x) : ℝ) := by
-            refine Finset.sum_congr rfl fun x _ => ?_
-            rw [← Finset.mul_sum, sum_dotProduct_toNat_eq_hammingNorm]
-    have hZsum :
-        ∑ j : Fin mZ, checkDefect (C.toCheckHamiltonian.checks (Fin.natAdd mX j)) ρ =
-          ∑ z : Fin n → Bool, diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) := by
-      calc ∑ j : Fin mZ, checkDefect (C.toCheckHamiltonian.checks (Fin.natAdd mX j)) ρ
-          = ∑ j : Fin mZ, ∑ z : Fin n → Bool, diagProbZ ρ z * ((C.hz j ⬝ᵥ z).toNat : ℝ) := by
-            refine Finset.sum_congr rfl fun j _ => ?_
-            rw [C.toCheckHamiltonian_checks_Z j, checkDefect_pauliZPow (C.hz j) hρ]
-        _ = ∑ z : Fin n → Bool, ∑ j : Fin mZ, diagProbZ ρ z * ((C.hz j ⬝ᵥ z).toNat : ℝ) :=
-            Finset.sum_comm
-        _ = ∑ z : Fin n → Bool, diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) := by
-            refine Finset.sum_congr rfl fun z _ => ?_
-            rw [← Finset.mul_sum, sum_dotProduct_toNat_eq_hammingNorm]
-    rw [hXsum, hZsum]
+    simp_rw [C.toCheckHamiltonian_checks_X, C.toCheckHamiltonian_checks_Z,
+      checkDefect_pauliXPow _ hρ, checkDefect_pauliZPow _ hρ]
+    rw [sum_expected_parity_eq_expected_hammingNorm C.hx (diagProbX ρ),
+      sum_expected_parity_eq_expected_hammingNorm C.hz (diagProbZ ρ)]
+
+/-- Passing to the dual CSS code and rotating the state by `H^{⊗n}` preserves the check
+Hamiltonian energy. -/
+theorem energy_dual_hadamardN_conj (C : CSSCode n mX mZ)
+    {ρ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ} (hρ : IsDensityMatrix ρ) :
+    C.dual.toCheckHamiltonian.energy (hadamardN n * ρ * hadamardN n) =
+      C.toCheckHamiltonian.energy ρ := by
+  by_cases hm : mX + mZ = 0
+  · have hmX : mX = 0 := by omega
+    have hmZ : mZ = 0 := by omega
+    subst hmX hmZ
+    simp [CheckHamiltonian.energy, CheckHamiltonian.operator]
+  · have hm_ne : ((mZ + mX : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hXconj : diagProbX (hadamardN n * ρ * hadamardN n) = diagProbZ ρ := by
+      ext z
+      have hH : hadamardN n * (hadamardN n * ρ * hadamardN n) * hadamardN n = ρ := by
+        calc hadamardN n * (hadamardN n * ρ * hadamardN n) * hadamardN n
+            = (hadamardN n * hadamardN n) * ρ * (hadamardN n * hadamardN n) := by noncomm_ring
+          _ = ρ := by rw [hadamardN_mul_self, Matrix.one_mul, Matrix.mul_one]
+      simp only [diagProbX, diagProbZ, hH]
+    have hmul : ((mZ + mX : ℕ) : ℝ) *
+        C.dual.toCheckHamiltonian.energy (hadamardN n * ρ * hadamardN n) =
+        ((mZ + mX : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ := by
+      rw [C.dual.energy_eq_expected_syndrome (isDensityMatrix_hadamardN_conj hρ),
+        Nat.add_comm mZ mX, C.energy_eq_expected_syndrome hρ, hXconj, add_comm]
+      rfl
+    exact mul_left_cancel₀ hm_ne hmul
 
 private theorem markov_codeDist_gt_le_aux {m : ℕ} (H : Matrix (Fin m) (Fin n) Bool)
     (p : (Fin n → Bool) → ℝ) (hp : ∀ x, 0 ≤ p x) {s : ℝ} {r : ℕ}
@@ -970,16 +990,9 @@ theorem markov_codeDistX_gt_le (C : CSSCode n mX mZ)
     ∑ x ∈ Finset.univ.filter (fun x => r < codeDist C.codeX x), diagProbX ρ x ≤
       (n : ℝ) * ((mX + mZ : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ /
         (sX * (r : ℝ) * (mX : ℝ)) := by
-  have hden : 0 < sX * (r : ℝ) * (mX : ℝ) := by positivity
-  have haux := markov_codeDist_gt_le_aux C.hx (diagProbX ρ) (diagProbX_nonneg hρ) hS hsX hr hmX
-  have hZnn : 0 ≤ ∑ z : Fin n → Bool, diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) :=
-    Finset.sum_nonneg fun z _ => mul_nonneg (diagProbZ_nonneg hρ z) (Nat.cast_nonneg _)
-  have hnum :
-      (n : ℝ) * (∑ x : Fin n → Bool, diagProbX ρ x * (hammingNorm (C.hx *ᵥ x) : ℝ)) ≤
-        (n : ℝ) * ((mX + mZ : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ := by
-    rw [mul_assoc, C.energy_eq_expected_syndrome hρ]
-    exact mul_le_mul_of_nonneg_left (le_add_of_nonneg_right hZnn) (Nat.cast_nonneg n)
-  exact haux.trans (div_le_div_of_nonneg_right hnum hden.le)
+  have h := C.dual.markov_codeDistZ_gt_le (isDensityMatrix_hadamardN_conj hρ) hS hsX hr hmX
+  rw [C.energy_dual_hadamardN_conj hρ, Nat.add_comm mZ mX] at h
+  exact h
 
 /-- **Zero-distance Markov bound (`Z`-basis)**: the computational-basis probability outside `codeZ`
 is at most the unnormalized energy `(mX + mZ) · Tr(H ρ)`. -/
@@ -999,11 +1012,9 @@ theorem markov_notMem_codeX_le (C : CSSCode n mX mZ)
     {ρ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ} (hρ : IsDensityMatrix ρ) :
     ∑ x ∈ Finset.univ.filter (fun x => x ∉ C.codeX), diagProbX ρ x ≤
       ((mX + mZ : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ := by
-  have hZnn : 0 ≤ ∑ z : Fin n → Bool, diagProbZ ρ z * (hammingNorm (C.hz *ᵥ z) : ℝ) :=
-    Finset.sum_nonneg fun z _ => mul_nonneg (diagProbZ_nonneg hρ z) (Nat.cast_nonneg _)
-  rw [C.energy_eq_expected_syndrome hρ]
-  exact (markov_notMem_code_le_aux C.hx (diagProbX ρ) (diagProbX_nonneg hρ)).trans
-    (le_add_of_nonneg_right hZnn)
+  have h := C.dual.markov_notMem_codeZ_le (isDensityMatrix_hadamardN_conj hρ)
+  rw [C.energy_dual_hadamardN_conj hρ, Nat.add_comm mZ mX] at h
+  exact h
 
 /-- Complementary form of `markov_codeDistZ_gt_le`: lower bound on the computational-basis mass
 inside the `r`-neighborhood `{z | codeDist codeZ z ≤ r}`. -/
@@ -1031,15 +1042,10 @@ theorem one_sub_le_sum_diagProbX_codeDistX_le (C : CSSCode n mX mZ)
     1 - (n : ℝ) * ((mX + mZ : ℕ) : ℝ) * C.toCheckHamiltonian.energy ρ /
         (sX * (r : ℝ) * (mX : ℝ)) ≤
       ∑ x ∈ Finset.univ.filter (fun x => codeDist C.codeX x ≤ r), diagProbX ρ x := by
-  have hsplit := Finset.sum_filter_add_sum_filter_not (Finset.univ : Finset (Fin n → Bool))
-    (fun x => codeDist C.codeX x ≤ r) (diagProbX ρ)
-  rw [sum_diagProbX_eq_one hρ] at hsplit
-  have hnot : (Finset.univ.filter fun x => ¬ codeDist C.codeX x ≤ r) =
-      Finset.univ.filter fun x => r < codeDist C.codeX x := by
-    refine Finset.filter_congr fun x _ => Nat.not_le
-  rw [hnot] at hsplit
-  have hmk := C.markov_codeDistX_gt_le hρ hS hsX hr hmX
-  linarith
+  have h := C.dual.one_sub_le_sum_diagProbZ_codeDistZ_le
+    (isDensityMatrix_hadamardN_conj hρ) hS hsX hr hmX
+  rw [C.energy_dual_hadamardN_conj hρ, Nat.add_comm mZ mX] at h
+  exact h
 
 end CSSCode
 

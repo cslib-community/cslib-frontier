@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Quantum.CSSCode
-import Mathlib.Tactic.NormNum
 
 /-!
 # Client Witnesses for `CSSCode`
@@ -57,5 +56,15 @@ theorem code422_hamiltonian_witness :
   intro ρ
   exact ⟨code422.toCheckHamiltonian_commuting, code422.toCheckHamiltonian_frustrationFree,
     code422.energy_eq_expected_syndrome (isDensityMatrix_pureState (norm_ket _))⟩
+
+/-- Concrete Markov concentration witness: `code422` is self-dual and its Markov bound applies to
+`|0000⟩⟨0000|`. -/
+theorem code422_markov_witness :
+    let ρ := pureState (ket (0 : Fin 4 → Bool))
+    code422.dual = code422 ∧
+      ∑ z ∈ Finset.univ.filter (fun z : Fin 4 → Bool => z ∉ code422.codeZ), diagProbZ ρ z ≤
+        ((1 + 1 : ℕ) : ℝ) * code422.toCheckHamiltonian.energy ρ := by
+  intro ρ
+  exact ⟨rfl, code422.markov_notMem_codeZ_le (isDensityMatrix_pureState (norm_ket _))⟩
 
 end CslibFrontierTests.Foundations.Quantum.CSSCode

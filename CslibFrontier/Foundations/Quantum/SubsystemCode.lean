@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Quantum.StabilizerCode
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Symplectic Pauli subsystem codes, Cleaning Lemma, Union Lemma, and Quantum Singleton Bound
@@ -125,36 +124,36 @@ theorem even_finrank_sub_radical {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n))
     intro U hm
     let R : Submodule (ZMod 2) (PauliVec n) := U ⊓ sympOrth U
     by_cases hUR : U ≤ R
-    · have heq : U = R := le_antisymm hUR inf_le_left
-      have hmR : Module.finrank (ZMod 2) U - Module.finrank (ZMod 2) R = m := hm
-      have hm0 : m = 0 := by rw [← hmR, heq, Nat.sub_self]
+    · have hEq : U = U ⊓ sympOrth U := le_antisymm hUR inf_le_left
+      have hm0 : m = 0 := by rw [← hm, ← hEq, Nat.sub_self]
       rw [hm0]
       exact Even.zero
-    · have hex : ∃ u ∈ U, u ∉ R := by
+    · obtain ⟨u, huU, huR⟩ : ∃ u ∈ U, u ∉ R := by
         by_contra hall
         push Not at hall
         exact hUR hall
-      rcases hex with ⟨u, huU, huR⟩
       have hu_not_orth : u ∉ sympOrth U := fun h => huR ⟨huU, h⟩
       rw [mem_sympOrth] at hu_not_orth
       push Not at hu_not_orth
       rcases hu_not_orth with ⟨v, hvU, huv_ne⟩
       have huv : pauliSymp u v = 1 := zmod2_eq_one_of_ne_zero huv_ne
+      have hsymp_v (a b : ZMod 2) : pauliSymp (a • u + b • v) v = a := by
+        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, huv, pauliSymp_self,
+          mul_one, mul_zero, add_zero]
+      have hsymp_u (a b : ZMod 2) : pauliSymp (a • u + b • v) u = b := by
+        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_self,
+          pauliSymp_comm v u, huv, mul_zero, mul_one, zero_add]
       let H : Submodule (ZMod 2) (PauliVec n) := Submodule.span (ZMod 2) ({u, v} : Set (PauliVec n))
       let U' : Submodule (ZMod 2) (PauliVec n) := U ⊓ sympOrth H
       have hH_le : H ≤ U := Submodule.span_le.mpr (Set.pair_subset huU hvU)
-      have hmem_H : ∀ x ∈ H, ∃ a b : ZMod 2, x = a • u + b • v := by
-        intro x hx
-        rcases Submodule.mem_span_pair.mp hx with ⟨a, b, rfl⟩
-        exact ⟨a, b, rfl⟩
+      have hmem_pair (a b : ZMod 2) : a • u + b • v ∈ H :=
+        Submodule.add_mem _
+          (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert u {v})))
+          (Submodule.smul_mem _ _
+            (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v))))
       have hH_dim : Module.finrank (ZMod 2) H = 2 := by
         let e : (ZMod 2 × ZMod 2) ≃ₗ[ZMod 2] H :=
-          { toFun := fun p =>
-              ⟨p.fst • u + p.snd • v,
-                Submodule.add_mem _
-                  (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert u {v})))
-                  (Submodule.smul_mem _ _
-                    (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v))))⟩
+          { toFun := fun p => ⟨p.fst • u + p.snd • v, hmem_pair p.fst p.snd⟩
             invFun := fun x => (pauliSymp x.val v, pauliSymp x.val u)
             map_add' := fun p q => Subtype.ext (by
               simp only [Submodule.coe_add, Prod.fst_add, Prod.snd_add, add_smul]
@@ -162,89 +161,50 @@ theorem even_finrank_sub_radical {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n))
             map_smul' := fun c p => Subtype.ext (by
               simp only [SetLike.val_smul, Prod.smul_fst, Prod.smul_snd, RingHom.id_apply,
                 smul_add, smul_smul, smul_eq_mul])
-            left_inv := fun ⟨a, b⟩ => by
-              refine Prod.ext ?_ ?_
-              · change pauliSymp (a • u + b • v) v = a
-                rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-                  huv, pauliSymp_self, mul_one, mul_zero, add_zero]
-              · change pauliSymp (a • u + b • v) u = b
-                rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-                  pauliSymp_self, pauliSymp_comm v u, huv, mul_zero, mul_one, zero_add]
-            right_inv := fun ⟨x, hx⟩ => by
-              apply Subtype.ext
-              rcases hmem_H x hx with ⟨a, b, rfl⟩
-              have h1 : pauliSymp (a • u + b • v) v = a := by
-                rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-                  huv, pauliSymp_self, mul_one, mul_zero, add_zero]
-              have h2 : pauliSymp (a • u + b • v) u = b := by
-                rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-                  pauliSymp_self, pauliSymp_comm v u, huv, mul_zero, mul_one, zero_add]
-              change pauliSymp (a • u + b • v) v • u + pauliSymp (a • u + b • v) u • v =
-                a • u + b • v
-              rw [h1, h2] }
+            left_inv := fun ⟨a, b⟩ => Prod.ext (hsymp_v a b) (hsymp_u a b)
+            right_inv := fun ⟨x, hx⟩ => Subtype.ext (by
+              rcases Submodule.mem_span_pair.mp hx with ⟨a, b, rfl⟩
+              change pauliSymp (a • u + b • v) v • u + pauliSymp (a • u + b • v) u • v = _
+              rw [hsymp_v, hsymp_u]) }
         rw [← e.finrank_eq, Module.finrank_prod, Module.finrank_self]
       have hHU'_inf : H ⊓ U' = ⊥ := by
         rw [Submodule.eq_bot_iff]
         intro x ⟨hxH, _, hxO⟩
-        rcases hmem_H x hxH with ⟨a, b, rfl⟩
-        have h1 : pauliSymp (a • u + b • v) v = 0 :=
-          hxO v (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v)))
-        have h2 : pauliSymp (a • u + b • v) u = 0 :=
-          hxO u (Submodule.subset_span (Set.mem_insert u {v}))
-        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-          huv, pauliSymp_self, mul_one, mul_zero, add_zero] at h1
-        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-          pauliSymp_self, pauliSymp_comm v u, huv, mul_zero, mul_one, zero_add] at h2
+        rcases Submodule.mem_span_pair.mp hxH with ⟨a, b, rfl⟩
+        have h1 := hxO v (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v)))
+        have h2 := hxO u (Submodule.subset_span (Set.mem_insert u {v}))
+        rw [hsymp_v] at h1
+        rw [hsymp_u] at h2
         rw [h1, h2, zero_smul, zero_smul, add_zero]
       have hHU'_sup : H ⊔ U' = U := by
-        apply le_antisymm
-        · exact sup_le hH_le inf_le_left
-        · intro w hwU
-          let a : ZMod 2 := pauliSymp w v
-          let b : ZMod 2 := pauliSymp w u
-          let hpart : PauliVec n := a • u + b • v
-          have hhH : hpart ∈ H :=
-            Submodule.add_mem _
-              (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert u {v})))
-              (Submodule.smul_mem _ _
-                (Submodule.subset_span (Set.mem_insert_of_mem u (Set.mem_singleton v))))
-          have hw'_mem : w + hpart ∈ U' := by
-            refine ⟨U.add_mem hwU (hH_le hhH), fun q hqH => ?_⟩
-            rcases hmem_H q hqH with ⟨c, d, rfl⟩
-            have hwu : pauliSymp (w + hpart) u = 0 := by
-              rw [pauliSymp_add_left, pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-                pauliSymp_self, pauliSymp_comm v u, huv, mul_zero, mul_one, zero_add]
-              exact zmod2_add_self (pauliSymp w u)
-            have hwv : pauliSymp (w + hpart) v = 0 := by
-              rw [pauliSymp_add_left, pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left,
-                huv, pauliSymp_self, mul_one, mul_zero, add_zero]
-              exact zmod2_add_self (pauliSymp w v)
-            rw [pauliSymp_add_right, pauliSymp_smul_right, pauliSymp_smul_right, hwu, hwv,
-              mul_zero, mul_zero, add_zero]
-          have hdecomp : hpart + (w + hpart) = w := by
-            rw [add_comm hpart (w + hpart), pauliVec_add_cancel_right]
-          rw [← hdecomp]
-          exact Submodule.add_mem_sup hhH hw'_mem
+        refine le_antisymm (sup_le hH_le inf_le_left) fun w hwU => ?_
+        let hpart : PauliVec n := pauliSymp w v • u + pauliSymp w u • v
+        have hhH : hpart ∈ H := hmem_pair _ _
+        have hw'_mem : w + hpart ∈ U' := by
+          refine ⟨U.add_mem hwU (hH_le hhH), fun q hqH => ?_⟩
+          rcases Submodule.mem_span_pair.mp hqH with ⟨c, d, rfl⟩
+          have hwu : pauliSymp (w + hpart) u = 0 := by
+            rw [pauliSymp_add_left, hsymp_u, zmod2_add_self]
+          have hwv : pauliSymp (w + hpart) v = 0 := by
+            rw [pauliSymp_add_left, hsymp_v, zmod2_add_self]
+          rw [pauliSymp_add_right, pauliSymp_smul_right, pauliSymp_smul_right, hwu, hwv,
+            mul_zero, mul_zero, add_zero]
+        have hdecomp : hpart + (w + hpart) = w := by
+          rw [add_comm hpart (w + hpart), pauliVec_add_cancel_right]
+        exact hdecomp ▸ Submodule.add_mem_sup hhH hw'_mem
       have hrad_eq : (U' ⊓ sympOrth U' : Submodule (ZMod 2) (PauliVec n)) = R := by
-        apply le_antisymm
-        · intro x ⟨⟨hxU, hxOH⟩, hxOU'⟩
-          refine ⟨hxU, ?_⟩
-          rw [← hHU'_sup, sympOrth_sup]
-          exact ⟨hxOH, hxOU'⟩
-        · intro x ⟨hxU, hxOU⟩
-          refine ⟨⟨hxU, sympOrth_antitone hH_le hxOU⟩, sympOrth_antitone inf_le_left hxOU⟩
+        refine le_antisymm (fun x ⟨⟨hxU, hxOH⟩, hxOU'⟩ => ⟨hxU, ?_⟩)
+          (fun x ⟨hxU, hxOU⟩ =>
+            ⟨⟨hxU, sympOrth_antitone hH_le hxOU⟩, sympOrth_antitone inf_le_left hxOU⟩)
+        rw [← hHU'_sup, sympOrth_sup]
+        exact ⟨hxOH, hxOU'⟩
       have hmod := Submodule.finrank_sup_add_finrank_inf_eq H U'
       rw [hHU'_sup, hHU'_inf, hH_dim, finrank_bot, add_zero] at hmod
       have hR_le_U' : Module.finrank (ZMod 2) R ≤ Module.finrank (ZMod 2) U' := by
         rw [← hrad_eq]
         exact Submodule.finrank_mono inf_le_left
-      have hmR : Module.finrank (ZMod 2) U - Module.finrank (ZMod 2) R = m := hm
-      have hsub_eq : Module.finrank (ZMod 2) U' -
-          Module.finrank (ZMod 2) (U' ⊓ sympOrth U' : Submodule (ZMod 2) (PauliVec n)) = m - 2 := by
-        rw [hrad_eq]
-        omega
-      have hm_ge : 2 ≤ m := by omega
-      have hev := ih (m - 2) (by omega) U' hsub_eq
+      have hm' : Module.finrank (ZMod 2) U - Module.finrank (ZMod 2) R = m := hm
+      have hev := ih (m - 2) (by omega) U' (by rw [hrad_eq]; omega)
       rcases hev with ⟨r, hr⟩
       exact ⟨r + 1, by omega⟩
 
@@ -349,13 +309,9 @@ theorem logicalDim_le (C : SubsystemCode n) : C.logicalDim ≤ n := by
 
 /-- If `0 < C.logicalDim` and `C.HasDistance d`, then `d ≤ n`. -/
 theorem distance_le_n (C : SubsystemCode n) {d : ℕ}
-    (hk : 0 < C.logicalDim) (hD : C.HasDistance d) : d ≤ n := by
-  have hne : C.gauge ≠ C.dressedLogical := fun heq => by
-    have hdim := C.finrank_dressedLogical_eq; rw [heq] at hdim; omega
-  have hex : ∃ p ∈ C.dressedLogical, p ∉ C.gauge := by
-    by_contra h; push Not at h; exact hne (le_antisymm C.gauge_le_dressedLogical fun p hp => h p hp)
-  rcases hex with ⟨p, hpC, hpG⟩
-  exact (hD p hpC hpG).trans (pauliVecWeight_le p)
+    (hk : 0 < C.logicalDim) (hD : C.HasDistance d) : d ≤ n :=
+  pauli_distance_le_n_of_finrank_lt C.gauge_le_dressedLogical
+    (by have := C.finrank_dressedLogical_eq; omega) hD
 
 /-- A qubit region `M` is **dressed-correctable** (`IsCorrectable`) if it supports no nontrivial
 dressed logical operator: `C(S) ⊓ P(M) ≤ G`. -/
@@ -497,18 +453,9 @@ theorem isBareCorrectable_biUnion_of_pairwise_decoupled {ι : Type*}
     (s : Finset ι) (R : ι → Finset (Fin n))
     (hcorr : ∀ i ∈ s, C.IsBareCorrectable (R i))
     (hdec : ∀ i ∈ s, ∀ j ∈ s, i ≠ j → IsDecoupled G (R i) (R j)) :
-    C.IsBareCorrectable (s.biUnion R) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => rw [Finset.biUnion_empty]; exact C.isBareCorrectable_empty
-  | @insert a t ha ih =>
-    rw [Finset.biUnion_insert]
-    exact C.isBareCorrectable_union_of_decoupled hG (hcorr a (Finset.mem_insert_self a t))
-      (ih (fun i hi => hcorr i (Finset.mem_insert_of_mem hi))
-        (fun i hi j hj hij => hdec i (Finset.mem_insert_of_mem hi) j
-          (Finset.mem_insert_of_mem hj) hij))
-      (isDecoupled_biUnion_right fun j hj =>
-        hdec a (Finset.mem_insert_self a t) j (Finset.mem_insert_of_mem hj) fun h => ha (h ▸ hj))
+    C.IsBareCorrectable (s.biUnion R) :=
+  biUnion_of_pairwise_decoupled C.IsBareCorrectable C.isBareCorrectable_empty
+    (fun h₁ h₂ hd => C.isBareCorrectable_union_of_decoupled hG h₁ h₂ hd) s R hcorr hdec
 
 /-- **Subsystem Local-Cleaning Expansion Lemma** ([Bravyi2011, Section VI]):
 if `M` is bare-correctable and the union of `S` with the exterior gauge-generator boundary of `M`

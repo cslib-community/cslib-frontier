@@ -118,6 +118,15 @@ Alok Aggarwal, Maria M. Klawe, Shlomo Moran, Peter Shor and Robert Wilber.
 Cited by [Matrix/SMAWK.lean](../CslibFrontier/Algorithms/Lean/Matrix/SMAWK.lean) for the SMAWK row-minima algorithm on totally monotone matrices and its linear comparison-query bound (`O(m + n)` comparisons in `FreeM (LEQuery (ℕ × ℕ))`; no Word-RAM running-time claim).
 The published article text was not inspected directly, so primary-source locators remain unverified.
 
+<a id="aharonovaradlandauvazirani2009"></a>
+## aharonovaradlandauvazirani2009
+
+Dorit Aharonov, Itai Arad, Zeph Landau and Umesh Vazirani.
+"The Detectability Lemma and Quantum Gap Amplification."
+*Proceedings of the 41st Annual ACM Symposium on Theory of Computing (STOC 2009)*, 417–426, 2009 (bibliography key `AharonovAradLandauVazirani2009`). https://doi.org/10.1145/1536414.1536472 ; preprint arXiv:0811.3412.
+Bibliographic metadata and main results were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [DetectabilityLemma.lean](../CslibFrontier/Foundations/Quantum/DetectabilityLemma.lean) for the detectability lemma operator and gap-amplification framework.
+
 <a id="ahocorasick75"></a>
 ## ahocorasick75
 
@@ -462,6 +471,24 @@ Elliot Anshelevich, Anirban Dasgupta, Jon Kleinberg, Éva Tardos, Tom Wexler and
 SIAM Journal on Computing 38(4), 1602–1623, 2008; preliminary version in FOCS 2004. https://doi.org/10.1137/070680096 . Bibliographic metadata only, as given in [roughgarden13cs364a](#roughgarden13cs364a), Lecture #15, reference [1]; the DOI was taken from a search summary.
 The paper's text was not inspected (the author-hosted copies tried returned 404), so no locator in it is cited.
 The `H_k` price-of-stability theorem is attributed to it as in [roughgarden13cs364a](#roughgarden13cs364a), Lecture #15, Theorem 2.1, and proved following [tardoswexler07](#tardoswexler07), §19.3.
+
+<a id="anshuaradvidick2016"></a>
+## anshuaradvidick2016
+
+Anurag Anshu, Itai Arad and Thomas Vidick.
+"Simple Proof of the Detectability Lemma and Spectral Gap Amplification."
+*Physical Review B* 93(20), 205142, 2016 (bibliography key `AnshuAradVidick2016`). https://doi.org/10.1103/PhysRevB.93.205142 ; preprint arXiv:1602.01210.
+Bibliographic metadata and Lemma 2's statement were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [DetectabilityLemma.lean](../CslibFrontier/Foundations/Quantum/DetectabilityLemma.lean) for the simplified detectability lemma (`detectability_lemma_aav16`, `detectability_lemma_aav16_norm`, `detectability_lemma_aav16_pow_norm`) and converse energy bound (`detectability_lemma_converse`).
+
+<a id="anshubreuckmannnirkhe2023"></a>
+## anshubreuckmannnirkhe2023
+
+Anurag Anshu, Nikolas P. Breuckmann and Chinmay Nirkhe.
+"NLTS Hamiltonians from Good Quantum Codes."
+*Proceedings of the 55th Annual ACM Symposium on Theory of Computing (STOC 2023)*, 1090–1096, 2023 (bibliography key `AnshuBreuckmannNirkhe2023`). https://doi.org/10.1145/3564246.3585114 ; preprint arXiv:2206.13228.
+Bibliographic metadata and section-level overview (Sections 2–3 on small-set boundary expansion and clustering of low-energy CSS distributions) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) and [SmallSetExpansion.lean](../CslibFrontier/Foundations/Quantum/SmallSetExpansion.lean).
 
 <a id="apostolicobreslauergalil95"></a>
 ## apostolicobreslauergalil95
@@ -878,6 +905,15 @@ Section 2.1.5, Algorithm 7, printed p. 14 tries at most 256 separately derived r
 The formalization records only the deterministic abstract solver contract, shift correctness and ordered bounded-retry behavior.
 It does not formalize the source's uniform-sampling statement, rank probability, signing algorithm, correctness or security reductions.
 
+<a id="beverlandcampbellhowardkliuchnikov2020"></a>
+## beverlandcampbellhowardkliuchnikov2020
+
+Michael Beverland, Earl Campbell, Mark Howard and Vadym Kliuchnikov.
+"Lower bounds on the non-Clifford resources for quantum computations."
+*Quantum Science and Technology* 5(3), 035009, 2020 (bibliography key `BeverlandCampbellHowardKliuchnikov2020`). https://doi.org/10.1088/2058-9565/ab8d5b ; preprint arXiv:1904.01124.
+Bibliographic metadata and main definitions (stabilizer nullity monotone and subadditivity under adaptive Clifford + `T` circuits) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [StabilizerNullity.lean](../CslibFrontier/Foundations/Quantum/StabilizerNullity.lean).
+
 <a id="beyersdorffgalesilauria10"></a>
 ## beyersdorffgalesilauria10
 
@@ -1213,6 +1249,33 @@ The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and al
 The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
 No partition-refinement time or space bound is asserted.
 
+<a id="bravyi2011"></a>
+## bravyi2011
+
+Sergey Bravyi.
+"Subsystem codes with spatially local generators."
+*Physical Review A* 83(1), 012320, 2011 (bibliography key `Bravyi2011`). https://doi.org/10.1103/PhysRevA.83.012320 ; preprint arXiv:1008.1029.
+Bibliographic metadata and section structure (Section II on local subsystem codes, Sections VI–VIII on technical tools and the 2D `k d = O(n)` upper bound) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [SubsystemCode.lean](../CslibFrontier/Foundations/Quantum/SubsystemCode.lean) and [SubsystemLocality.lean](../CslibFrontier/Foundations/Quantum/SubsystemLocality.lean).
+
+<a id="bravyipoulinterhal2010"></a>
+## bravyipoulinterhal2010
+
+Sergey Bravyi, David Poulin and Barbara Terhal.
+"Tradeoffs for reliable quantum information storage in 2D systems."
+*Physical Review Letters* 104(5), 050503, 2010 (bibliography key `BravyiPoulinTerhal2010`). https://doi.org/10.1103/PhysRevLett.104.050503 ; preprint arXiv:0909.5200.
+Bibliographic metadata, Lemma 2 (the Union Lemma for decoupled correctable regions) and the main 2D `k d^2 = O(n)` tradeoff were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [StabilizerCode.lean](../CslibFrontier/Foundations/Quantum/StabilizerCode.lean), [GeometricLocality.lean](../CslibFrontier/Foundations/Quantum/GeometricLocality.lean), [SubsystemCode.lean](../CslibFrontier/Foundations/Quantum/SubsystemCode.lean) and [SubsystemLocality.lean](../CslibFrontier/Foundations/Quantum/SubsystemLocality.lean).
+
+<a id="bravyiterhal2009"></a>
+## bravyiterhal2009
+
+Sergey Bravyi and Barbara Terhal.
+"A no-go theorem for a two-dimensional self-correcting quantum memory based on stabilizer codes."
+*New Journal of Physics* 11(4), 043029, 2009 (bibliography key `BravyiTerhal2009`). https://doi.org/10.1088/1367-2630/11/4/043029 ; preprint arXiv:0810.1983.
+Bibliographic metadata, Lemma 1 (the Cleaning Lemma) and Theorem 1 (`d ≤ r L^{D-1}` on a `D`-dimensional lattice) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [StabilizerCode.lean](../CslibFrontier/Foundations/Quantum/StabilizerCode.lean), [GeometricLocality.lean](../CslibFrontier/Foundations/Quantum/GeometricLocality.lean), [SubsystemCode.lean](../CslibFrontier/Foundations/Quantum/SubsystemCode.lean) and [SubsystemLocality.lean](../CslibFrontier/Foundations/Quantum/SubsystemLocality.lean).
+
 <a id="bregman73"></a>
 ## bregman73
 
@@ -1334,6 +1397,14 @@ Jin-Yi Cai.
 "With probability one, a random oracle separates PSPACE from the polynomial-time hierarchy."
 *Journal of Computer and System Sciences* 38(1), 68–85, February 1989 (preliminary version in STOC 1986). https://doi.org/10.1016/0022-0000(89)90033-0 . Bibliographic metadata was verified against Crossref on 2026-11-30; Section 2 (pp. 69–72, defining alternating-formula size by counting literal occurrences at the bottom and summing through the formula) and Theorem 2.1 (average-case parity error bound quantifying over input width `n` with an exponential size threshold) follow the published JCSS 1989 version checked during independent review of PR #9314 (the full journal PDF was not downloaded locally in the takeover pass).
 [ParityCorrelation.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad/ParityCorrelation.lean) formalizes Theorem 2.1 in the alternating-formula literal-occurrence model (`Cslib.Circuits.Boolean.Hastad.cai_parity_altFormula_error_lower_bound`, registered as `cai-parity-correlation`) over `AltFormula n d` (`d ≤ k`) measured by `(AltFormula.toFormula op f).leafSize`, bridged via zero-leaf constant-subtree pruning and `AltFormula.exists_circuit` to the library's Håstad switching-lemma correlation estimate (`abs_parity_agree_sub_half_le`), together with the DAG-circuit derivation `Cslib.Circuits.Boolean.Hastad.cai_parity_circuit_error_lower_bound` for `Circuit Unbounded.signature n 1` and total gate count `C.size`.
+
+<a id="calderbankshor1996"></a>
+## calderbankshor1996
+
+A. R. Calderbank and Peter W. Shor.
+"Good quantum error-correcting codes exist."
+*Physical Review A* 54(2), 1098–1105, 1996 (bibliography key `CalderbankShor1996`). https://doi.org/10.1103/PhysRevA.54.1098 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
 <a id="candoganozdaglarparrilo2013"></a>
 ## candoganozdaglarparrilo2013
@@ -2229,6 +2300,15 @@ Edmund Eisenberg and David Gale.
 "Consensus of Subjective Probabilities: The Pari-Mutuel Method."
 *The Annals of Mathematical Statistics* 30(1), 165–168, 1959. https://doi.org/10.1214/aoms/1177706369 . Bibliographic metadata only (library key `EisenbergGale1959`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited as the origin of the Eisenberg–Gale convex program formalized in [EisenbergGale.lean](../CslibFrontier/GameTheory/Market/EisenbergGale.lean).
+
+<a id="eldarharrow2017"></a>
+## eldarharrow2017
+
+Lior Eldar and Aram W. Harrow.
+"Local Hamiltonians Whose Ground States Are Hard to Approximate."
+*2017 IEEE 58th Annual Symposium on Foundations of Computer Science (FOCS)*, 427–438, 2017 (bibliography key `EldarHarrow2017`). https://doi.org/10.1109/FOCS.2017.46 ; preprint arXiv:1510.02082.
+Bibliographic metadata and Corollary 43 (well-separated bitstring-subset clustering obstruction for shallow quantum circuits) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean).
 
 <a id="epsteinfeldmanmansour09"></a>
 ## epsteinfeldmanmansour09
@@ -4429,6 +4509,15 @@ The paper's text was not inspected (it is paywalled).
 The definitions of reproduction, production, history and exhaustive history, and the statements that the exhaustive history is unique and has the fewest components (so that the complexity `c(S)` is its number of components), were taken from secondary summaries.
 No theorem numbers are cited.
 
+<a id="leoneolivierohamma2022"></a>
+## leoneolivierohamma2022
+
+Lorenzo Leone, Salvatore F. E. Oliviero and Alioscia Hamma.
+"Stabilizer Rényi Entropy."
+*Physical Review Letters* 128(5), 050402, 2022 (bibliography key `LeoneOlivieroHamma2022`). https://doi.org/10.1103/PhysRevLett.128.050402 ; preprint arXiv:2106.12587.
+Bibliographic metadata and the definition of stabilizer 2-Rényi entropy `M₂` were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [StabilizerNullity.lean](../CslibFrontier/Foundations/Quantum/StabilizerNullity.lean).
+
 <a id="lerch1903"></a>
 ## lerch1903
 
@@ -4457,6 +4546,15 @@ Leonid A. Levin.
 *Average Case Complete Problems*.
 SIAM Journal on Computing 15(1), 285–286, 1986. https://doi.org/10.1137/0215020 . Bibliographic metadata checked on 2026-11-07.
 The manual attributes only the existence of a complete distributional problem for `(NP, PComp)` to this paper, and follows the proof of [bt06](#bt06), Theorem 19.
+
+<a id="leverrierzemor2022"></a>
+## leverrierzemor2022
+
+Anthony Leverrier and Gilles Zémor.
+"Quantum Tanner Codes."
+*2022 IEEE 63rd Annual Symposium on Foundations of Computer Science (FOCS)*, 872–883, 2022 (bibliography key `LeverrierZemor2022`). https://doi.org/10.1109/FOCS54457.2022.00117 ; preprint arXiv:2202.13641.
+Bibliographic metadata and main results were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [SmallSetExpansion.lean](../CslibFrontier/Foundations/Quantum/SmallSetExpansion.lean) for CSS codes with small-set boundary expansion.
 
 <a id="levinperes2017"></a>
 ## levinperes2017
@@ -6099,6 +6197,15 @@ Emil L. Post.
 The publisher's PDF returned an access error and was not inspected.
 It is cited as the origin of the correspondence problem and its unsolvability, as in [sipser13](#sipser13), §5.2.
 
+<a id="poulin2005"></a>
+## poulin2005
+
+David Poulin.
+"Stabilizer Formalism for Operator Quantum Error Correction."
+*Physical Review Letters* 95(23), 230504, 2005 (bibliography key `Poulin2005`). https://doi.org/10.1103/PhysRevLett.95.230504 ; preprint arXiv:quant-ph/0508131.
+Bibliographic metadata and the gauge-group formalism (Section II) were checked against arXiv/publisher records on 2026-12-07 UTC; the full published PDF was not inspected locally in this pass.
+Cited by [SubsystemCode.lean](../CslibFrontier/Foundations/Quantum/SubsystemCode.lean).
+
 <a id="procacciatennenholtz13"></a>
 ## procacciatennenholtz13
 
@@ -6843,6 +6950,15 @@ Richard P. Stanley.
 Course notes, version of 1 February 2013, author-hosted at https://math.mit.edu/~rstan/algcomb/algcomb.pdf ; published as *Algebraic Combinatorics: Walks, Trees, Tableaux, and More*, Springer, 2013.
 Checked in the author-hosted version on 2026-11-08 UTC (Corollary 10.3 re-checked 2026-11-11 UTC), Chapter 10 ("Eulerian digraphs and oriented trees"): the definitions of tours, Eulerian tours, balanced digraphs and oriented trees (pp. 189–190); Theorem 10.2, the BEST theorem `ε(D, e) = τ(D, v) ∏_u (outdeg(u) − 1)!` for a connected balanced digraph, with the last-exit proof (pp. 191–192); Corollary 10.3, root independence `τ(D, v) = τ(D, v')` via cyclic rotation of Eulerian tours in display `(10.1)` (p. 193); Theorem 10.4, the directed matrix-tree theorem `det L₀ = τ(D, v_p)` for a connected digraph with parallel edges and loops (p. 193); Corollary 10.5, the determinant form of the BEST theorem (p. 194); and the chapter notes (pp. 198–199), which attribute Theorem 10.2 to van Aardenne-Ehrenfest and de Bruijn, Theorem 5a, and Theorem 10.4 to Tutte, Theorem 3.6.
 The page numbers are those of the notes; the printed book was not checked.
+
+<a id="steane1996"></a>
+## steane1996
+
+Andrew M. Steane.
+"Multiple-particle interference and quantum error correction."
+*Proceedings of the Royal Society of London.
+Series A: Mathematical, Physical and Engineering Sciences* 452(1954), 2551–2577, 1996 (bibliography key `Steane1996`). https://doi.org/10.1098/rspa.1996.0136 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
 <a id="stoerwagner97"></a>
 ## stoerwagner97

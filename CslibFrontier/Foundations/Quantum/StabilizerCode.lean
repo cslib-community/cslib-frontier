@@ -98,84 +98,13 @@ namespace Cslib.Quantum
 
 open Finset Matrix
 
-/-! ### 1. Symplectic form, complements, and qubit supports -/
-
-private lemma zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  fin_cases a <;> rfl
-
-/-- Adding a symplectic Pauli vector to itself yields `0`. -/
-theorem pauliVec_add_self {n : ℕ} (p : PauliVec n) : p + p = 0 :=
-  Prod.ext (funext fun i => zmod2_add_self (p.fst i)) (funext fun i => zmod2_add_self (p.snd i))
-
-/-- Right cancellation in `PauliVec n` (`p + q + q = p`). -/
-theorem pauliVec_add_cancel_right {n : ℕ} (p q : PauliVec n) : p + q + q = p := by
-  rw [add_assoc, pauliVec_add_self, add_zero]
-
-/-- The symplectic form on `PauliVec n` is alternating: `pauliSymp p p = 0`. -/
-theorem pauliSymp_self {n : ℕ} (p : PauliVec n) : pauliSymp p p = 0 := by
-  unfold pauliSymp
-  exact Finset.sum_eq_zero fun i _ => by rw [mul_comm (p.snd i), zmod2_add_self]
-
-/-- Symmetry of the `𝔽₂`-symplectic form `pauliSymp`. -/
-theorem pauliSymp_comm {n : ℕ} (p q : PauliVec n) : pauliSymp p q = pauliSymp q p := by
-  unfold pauliSymp
-  exact Finset.sum_congr rfl fun i _ => by ring
-
-/-- Left additivity of `pauliSymp`. -/
-theorem pauliSymp_add_left {n : ℕ} (p₁ p₂ q : PauliVec n) :
-    pauliSymp (p₁ + p₂) q = pauliSymp p₁ q + pauliSymp p₂ q := by
-  unfold pauliSymp
-  rw [← Finset.sum_add_distrib]
-  exact Finset.sum_congr rfl fun i _ => by
-    simp only [Prod.fst_add, Prod.snd_add, Pi.add_apply]; ring
-
-/-- Right additivity of `pauliSymp`. -/
-theorem pauliSymp_add_right {n : ℕ} (p q₁ q₂ : PauliVec n) :
-    pauliSymp p (q₁ + q₂) = pauliSymp p q₁ + pauliSymp p q₂ := by
-  rw [pauliSymp_comm, pauliSymp_add_left, pauliSymp_comm, pauliSymp_comm q₂]
-
-/-- Left `ZMod 2`-linearity of `pauliSymp`. -/
-theorem pauliSymp_smul_left {n : ℕ} (c : ZMod 2) (p q : PauliVec n) :
-    pauliSymp (c • p) q = c * pauliSymp p q := by
-  unfold pauliSymp
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun i _ => by
-    simp only [Prod.smul_fst, Prod.smul_snd, Pi.smul_apply, smul_eq_mul]; ring
-
-/-- Right `ZMod 2`-linearity of `pauliSymp`. -/
-theorem pauliSymp_smul_right {n : ℕ} (c : ZMod 2) (p q : PauliVec n) :
-    pauliSymp p (c • q) = c * pauliSymp p q := by
-  rw [pauliSymp_comm, pauliSymp_smul_left, pauliSymp_comm]
-
-private def sympToDual (n : ℕ) :
-    PauliVec n →ₗ[ZMod 2] Module.Dual (ZMod 2) (PauliVec n) where
-  toFun p :=
-    { toFun := fun q => pauliSymp p q
-      map_add' := pauliSymp_add_right p
-      map_smul' := fun c q => by
-        rw [pauliSymp_comm, pauliSymp_smul_left, pauliSymp_comm]; rfl }
-  map_add' p₁ p₂ := LinearMap.ext fun q => pauliSymp_add_left p₁ p₂ q
-  map_smul' c p := LinearMap.ext fun q => pauliSymp_smul_left c p q
-
-private lemma sympToDual_bijective (n : ℕ) : Function.Bijective (sympToDual n) := by
-  have hker : LinearMap.ker (sympToDual n) = ⊥ := by
-    rw [Submodule.eq_bot_iff]
-    intro p hp
-    exact pauliSymp_nondeg fun q => congrFun (congrArg DFunLike.coe (LinearMap.mem_ker.mp hp)) q
-  have hinj : Function.Injective (sympToDual n) := LinearMap.ker_eq_bot.mp hker
-  have hdim : Module.finrank (ZMod 2) (PauliVec n) =
-      Module.finrank (ZMod 2) (Module.Dual (ZMod 2) (PauliVec n)) :=
-    (Subspace.dual_finrank_eq).symm
-  exact ⟨hinj, (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hdim).mp hinj⟩
+/-! ### 1. Symplectic complements and qubit supports -/
 
 /-- The symplectic orthogonal complement `V^⊥ = {p | ∀ q ∈ V, ω(p, q) = 0}` in `PauliVec n`. -/
 @[expose] def sympOrth {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n)) :
     Submodule (ZMod 2) (PauliVec n) where
   carrier := {p | ∀ q ∈ V, pauliSymp p q = 0}
-  zero_mem' q _ := by
-    unfold pauliSymp
-    exact Finset.sum_eq_zero fun i _ => by
-      simp only [Prod.fst_zero, Prod.snd_zero, Pi.zero_apply, zero_mul, add_zero]
+  zero_mem' q _ := pauliSymp_zero_left q
   add_mem' {p₁ p₂} h₁ h₂ q hq := by
     rw [pauliSymp_add_left, h₁ q hq, h₂ q hq, add_zero]
   smul_mem' c {p} hp q hq := by
@@ -195,9 +124,9 @@ theorem sympOrth_antitone {n : ℕ} {U V : Submodule (ZMod 2) (PauliVec n)} (hUV
 theorem finrank_sympOrth_add_finrank {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n)) :
     Module.finrank (ZMod 2) (sympOrth V) + Module.finrank (ZMod 2) V = 2 * n := by
   let Ψ : PauliVec n →ₗ[ZMod 2] Module.Dual (ZMod 2) V :=
-    V.subtype.dualMap.comp (sympToDual n)
+    V.subtype.dualMap.comp (pauliSympToDual n)
   have hΨ_surj : Function.Surjective Ψ :=
-    (LinearMap.dualMap_surjective_iff.mpr V.injective_subtype).comp (sympToDual_bijective n).2
+    (LinearMap.dualMap_surjective_iff.mpr V.injective_subtype).comp (pauliSympToDual_bijective n).2
   have hker : LinearMap.ker Ψ = sympOrth V := by
     ext p
     rw [LinearMap.mem_ker, mem_sympOrth]
@@ -523,23 +452,10 @@ theorem exists_tripartition_of_le (n m : ℕ) :
   let B : Finset (Fin n) := Finset.univ.filter fun i => m ≤ i.val ∧ i.val < 2 * m
   let R : Finset (Fin n) := Finset.univ.filter fun i => 2 * m ≤ i.val
   have hcard_Ico : ∀ a b : ℕ,
-      (Finset.univ.filter fun i : Fin n => a ≤ i.val ∧ i.val < b).card ≤ b - a := by
-    intro a b
-    let S := Finset.univ.filter fun i : Fin n => a ≤ i.val ∧ i.val < b
-    have hinj : Set.InjOn (fun i : Fin n => i.val - a) (S : Set (Fin n)) := fun i hi j hj hij => by
-      dsimp only at hij
-      have hiS := (Finset.mem_filter.mp hi).2
-      have hjS := (Finset.mem_filter.mp hj).2
-      exact Fin.ext (by omega)
-    have hsub : S.image (fun i : Fin n => i.val - a) ⊆ Finset.range (b - a) := by
-      intro x hx
-      rcases Finset.mem_image.mp hx with ⟨i, hi, rfl⟩
-      have hiS := (Finset.mem_filter.mp hi).2
-      exact Finset.mem_range.mpr (by omega)
-    calc S.card = (S.image (fun i : Fin n => i.val - a)).card :=
-          (Finset.card_image_of_injOn hinj).symm
-      _ ≤ (Finset.range (b - a)).card := Finset.card_le_card hsub
-      _ = b - a := Finset.card_range _
+      (Finset.univ.filter fun i : Fin n => a ≤ i.val ∧ i.val < b).card ≤ b - a := fun a b =>
+    (Finset.card_le_card_of_injOn Fin.val
+      (fun _ hi => Finset.mem_Ico.mpr (Finset.mem_filter.mp hi).2)
+      (fun _ _ _ _ h => Fin.ext h)).trans_eq (Nat.card_Ico a b)
   have hA : A.card ≤ m := by
     have heq : A = Finset.univ.filter fun i : Fin n => 0 ≤ i.val ∧ i.val < m := by
       ext i; simp [A]
@@ -655,6 +571,44 @@ theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
     · exact Finset.mem_union_left _ hiS
   · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hgIn_supp hig, hnotM⟩)
 
+/-- If `U < V ≤ PauliVec n` (witnessed by `finrank U < finrank V`) and every `p ∈ V \ U` has
+Pauli weight at least `d`, then `d ≤ n`. -/
+theorem pauli_distance_le_n_of_finrank_lt {n d : ℕ}
+    {U V : Submodule (ZMod 2) (PauliVec n)} (hUV : U ≤ V)
+    (hlt : Module.finrank (ZMod 2) U < Module.finrank (ZMod 2) V)
+    (hD : ∀ p ∈ V, p ∉ U → d ≤ pauliVecWeight p) : d ≤ n := by
+  have hex : ∃ p ∈ V, p ∉ U := by
+    by_contra h
+    push Not at h
+    have heq : U = V := le_antisymm hUV fun p hp => h p hp
+    rw [heq] at hlt
+    exact lt_irrefl _ hlt
+  rcases hex with ⟨p, hpV, hpU⟩
+  exact (hD p hpV hpU).trans (pauliVecWeight_le p)
+
+/-- Induction lifting a pairwise decoupled union closure property from pairs to arbitrary finite
+families of regions. -/
+theorem biUnion_of_pairwise_decoupled {n : ℕ} {ι : Type*} {G : Finset (PauliVec n)}
+    (P : Finset (Fin n) → Prop) (hEmpty : P ∅)
+    (hUnion : ∀ {M₁ M₂ : Finset (Fin n)}, P M₁ → P M₂ → IsDecoupled G M₁ M₂ → P (M₁ ∪ M₂))
+    (s : Finset ι) (R : ι → Finset (Fin n))
+    (hP : ∀ i ∈ s, P (R i))
+    (hdec : ∀ i ∈ s, ∀ j ∈ s, i ≠ j → IsDecoupled G (R i) (R j)) :
+    P (s.biUnion R) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    rw [Finset.biUnion_empty]
+    exact hEmpty
+  | @insert a t ha ih =>
+    rw [Finset.biUnion_insert]
+    exact hUnion (hP a (Finset.mem_insert_self a t))
+      (ih (fun i hi => hP i (Finset.mem_insert_of_mem hi))
+        (fun i hi j hj hij => hdec i (Finset.mem_insert_of_mem hi) j
+          (Finset.mem_insert_of_mem hj) hij))
+      (isDecoupled_biUnion_right fun j hj =>
+        hdec a (Finset.mem_insert_self a t) j (Finset.mem_insert_of_mem hj) fun h => ha (h ▸ hj))
+
 namespace StabilizerCode
 
 variable {n : ℕ}
@@ -762,13 +716,9 @@ theorem logicalDim_le_card_of_correctable_pair (C : StabilizerCode n)
 
 /-- If `0 < C.logicalDim` and `C.HasDistance d`, then `d ≤ n`. -/
 theorem distance_le_n (C : StabilizerCode n) {d : ℕ}
-    (hk : 0 < C.logicalDim) (hD : C.HasDistance d) : d ≤ n := by
-  have hne : C.stab ≠ C.centralizer := fun heq => by
-    have hdim := C.finrank_centralizer_eq; rw [heq] at hdim; omega
-  have hex : ∃ p ∈ C.centralizer, p ∉ C.stab := by
-    by_contra h; push Not at h; exact hne (le_antisymm C.stab_le_centralizer fun p hp => h p hp)
-  rcases hex with ⟨p, hpC, hpS⟩
-  exact (hD p hpC hpS).trans (pauliVecWeight_le p)
+    (hk : 0 < C.logicalDim) (hD : C.HasDistance d) : d ≤ n :=
+  pauli_distance_le_n_of_finrank_lt C.stab_le_centralizer
+    (by have := C.finrank_centralizer_eq; omega) hD
 
 /-- **Stabilizer Quantum Singleton Bound**:
 for any Pauli stabilizer code on `n` qubits with `k = logicalDim > 0` and distance at least `d`,
@@ -816,18 +766,9 @@ theorem isCorrectable_biUnion_of_pairwise_decoupled {ι : Type*}
     (s : Finset ι) (R : ι → Finset (Fin n))
     (hcorr : ∀ i ∈ s, C.IsCorrectable (R i))
     (hdec : ∀ i ∈ s, ∀ j ∈ s, i ≠ j → IsDecoupled G (R i) (R j)) :
-    C.IsCorrectable (s.biUnion R) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => rw [Finset.biUnion_empty]; exact C.isCorrectable_empty
-  | @insert a t ha ih =>
-    rw [Finset.biUnion_insert]
-    exact C.isCorrectable_union_of_decoupled hG (hcorr a (Finset.mem_insert_self a t))
-      (ih (fun i hi => hcorr i (Finset.mem_insert_of_mem hi))
-        (fun i hi j hj hij => hdec i (Finset.mem_insert_of_mem hi) j
-          (Finset.mem_insert_of_mem hj) hij))
-      (isDecoupled_biUnion_right fun j hj =>
-        hdec a (Finset.mem_insert_self a t) j (Finset.mem_insert_of_mem hj) fun h => ha (h ▸ hj))
+    C.IsCorrectable (s.biUnion R) :=
+  biUnion_of_pairwise_decoupled C.IsCorrectable C.isCorrectable_empty
+    (fun h₁ h₂ hd => C.isCorrectable_union_of_decoupled hG h₁ h₂ hd) s R hcorr hdec
 
 /-- **Abstract Local-Cleaning Expansion Lemma** (stabilizer-code expansion step derived from
 `cleaning_lemma`, supporting the hypercube-correctability argument of [BravyiPoulinTerhal2010]):
@@ -863,13 +804,6 @@ variable {n mX mZ : ℕ}
 
 private lemma ofBoolVec_zero_eq : ofBoolVec (0 : Fin n → Bool) = 0 := by
   funext i; rfl
-
-private lemma ofBoolVec_add_eq (a b : Fin n → Bool) :
-    ofBoolVec (a + b) = ofBoolVec a + ofBoolVec b := by
-  funext i
-  change (if (a i ^^ b i) then (1 : ZMod 2) else 0) =
-    (if a i then 1 else 0) + (if b i then 1 else 0)
-  cases a i <;> cases b i <;> decide
 
 private lemma pauliSymp_ofBoolVec_eq (a b a' b' : Fin n → Bool) :
     pauliSymp (ofBoolVec a, ofBoolVec b) (ofBoolVec a', ofBoolVec b') =
@@ -962,48 +896,42 @@ theorem mem_toStabilizerCode_stab (C : CSSCode n mX mZ) (p : PauliVec n) :
       p.snd ∈ Cslib.BitString.submoduleZModIso (Fin n) C.stabZ) ↔ _
   rw [mem_submoduleZModIso_iff, mem_submoduleZModIso_iff]
 
+private lemma eq_false_of_ite_zmod2_eq_zero {b : Bool} (h : (if b then (1 : ZMod 2) else 0) = 0) :
+    b = false := by
+  cases b
+  · rfl
+  · exact absurd h one_ne_zero
+
 /-- Membership in `C.toStabilizerCode.centralizer`. -/
 theorem mem_toStabilizerCode_centralizer (C : CSSCode n mX mZ) (p : PauliVec n) :
     p ∈ C.toStabilizerCode.centralizer ↔ toBoolVec p.fst ∈ C.codeZ ∧ toBoolVec p.snd ∈ C.codeX := by
+  have hp' : p = (ofBoolVec (toBoolVec p.fst), ofBoolVec (toBoolVec p.snd)) :=
+    Prod.ext (ofBoolVec_toBoolVec p.fst).symm (ofBoolVec_toBoolVec p.snd).symm
   constructor
   · intro hp
     constructor
     · rw [codeZ, Cslib.Code.mem_parityCheckCode_iff_forall_dotProduct]
       intro j
-      have hq : ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j)) ∈ C.toStabilizerCode.stab :=
-        (C.mem_toStabilizerCode_stab _).mpr
+      have h0 := hp ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j))
+        ((C.mem_toStabilizerCode_stab _).mpr
           ⟨by simpa only [toBoolVec_zero] using C.stabX.zero_mem,
-           by simpa only [toBoolVec_ofBoolVec] using C.hz_row_mem_stabZ j⟩
-      have h0 := hp _ hq
-      have hp' : p = (ofBoolVec (toBoolVec p.fst), ofBoolVec (toBoolVec p.snd)) :=
-        Prod.ext (ofBoolVec_toBoolVec p.fst).symm (ofBoolVec_toBoolVec p.snd).symm
+           by simpa only [toBoolVec_ofBoolVec] using C.hz_row_mem_stabZ j⟩)
       rw [hp', ← ofBoolVec_zero_eq, pauliSymp_ofBoolVec_eq, dotProduct_zero] at h0
-      change (if (toBoolVec p.fst ⬝ᵥ C.hz j ^^ false) then (1 : ZMod 2) else 0) = 0 at h0
-      rw [Bool.xor_false] at h0
       rw [dotProduct_comm]
-      cases hdot : toBoolVec p.fst ⬝ᵥ C.hz j
-      · rfl
-      · rw [hdot] at h0; exact absurd h0 one_ne_zero
+      exact eq_false_of_ite_zmod2_eq_zero
+        (by simpa only [show (0 : Bool) = false from rfl, Bool.xor_false] using h0)
     · rw [codeX, Cslib.Code.mem_parityCheckCode_iff_forall_dotProduct]
       intro i
-      have hq : (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2)) ∈ C.toStabilizerCode.stab :=
-        (C.mem_toStabilizerCode_stab _).mpr
+      have h0 := hp (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2))
+        ((C.mem_toStabilizerCode_stab _).mpr
           ⟨by simpa only [toBoolVec_ofBoolVec] using C.hx_row_mem_stabX i,
-           by simpa only [toBoolVec_zero] using C.stabZ.zero_mem⟩
-      have h0 := hp _ hq
-      have hp' : p = (ofBoolVec (toBoolVec p.fst), ofBoolVec (toBoolVec p.snd)) :=
-        Prod.ext (ofBoolVec_toBoolVec p.fst).symm (ofBoolVec_toBoolVec p.snd).symm
+           by simpa only [toBoolVec_zero] using C.stabZ.zero_mem⟩)
       rw [hp', ← ofBoolVec_zero_eq, pauliSymp_ofBoolVec_eq, dotProduct_zero] at h0
-      change (if (false ^^ toBoolVec p.snd ⬝ᵥ C.hx i) then (1 : ZMod 2) else 0) = 0 at h0
-      rw [Bool.false_xor] at h0
       rw [dotProduct_comm]
-      cases hdot : toBoolVec p.snd ⬝ᵥ C.hx i
-      · rfl
-      · rw [hdot] at h0; exact absurd h0 one_ne_zero
+      exact eq_false_of_ite_zmod2_eq_zero
+        (by simpa only [show (0 : Bool) = false from rfl, Bool.false_xor] using h0)
   · rintro ⟨hpZ, hpX⟩ q hq
     rcases (C.mem_toStabilizerCode_stab q).mp hq with ⟨hq1, hq2⟩
-    have hp' : p = (ofBoolVec (toBoolVec p.fst), ofBoolVec (toBoolVec p.snd)) :=
-      Prod.ext (ofBoolVec_toBoolVec p.fst).symm (ofBoolVec_toBoolVec p.snd).symm
     have hq' : q = (ofBoolVec (toBoolVec q.fst), ofBoolVec (toBoolVec q.snd)) :=
       Prod.ext (ofBoolVec_toBoolVec q.fst).symm (ofBoolVec_toBoolVec q.snd).symm
     rw [hp', hq', pauliSymp_ofBoolVec_eq]
@@ -1013,6 +941,33 @@ theorem mem_toStabilizerCode_centralizer (C : CSSCode n mX mZ) (p : PauliVec n) 
       Cslib.BitString.mem_orthogonal.mp hq1 _ hpX
     rw [h1, h2]
     rfl
+
+private lemma ofBoolVec_transpose_mulVec {m : ℕ} (H : Matrix (Fin m) (Fin n) Bool)
+    (u : Fin m → Bool) :
+    ofBoolVec (H.transpose *ᵥ u) =
+      ∑ i : Fin m, (if u i then (1 : ZMod 2) else 0) • ofBoolVec (H i) := by
+  funext q
+  rw [Finset.sum_apply]
+  have hdot : (H.transpose *ᵥ u) q = ∑ i : Fin m, (u i && H i q) := by
+    simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
+    exact Finset.sum_congr rfl fun i _ => Bool.and_comm _ _
+  unfold ofBoolVec
+  rw [hdot]
+  have haux : ∀ s : Finset (Fin m),
+      (if (∑ i ∈ s, (u i && H i q)) then (1 : ZMod 2) else 0) =
+        ∑ i ∈ s, (if u i then (1 : ZMod 2) else 0) * (if H i q then 1 else 0) := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty =>
+      simp only [Finset.sum_empty]
+      rfl
+    | insert a s ha ih =>
+      rw [Finset.sum_insert ha, Finset.sum_insert ha, ← ih]
+      change (if ((u a && H a q) ^^ ∑ i ∈ s, (u i && H i q)) then (1 : ZMod 2) else 0) =
+        (if u a then 1 else 0) * (if H a q then 1 else 0) +
+          (if ∑ i ∈ s, (u i && H i q) then 1 else 0)
+      cases u a <;> cases H a q <;> cases (∑ i ∈ s, (u i && H i q)) <;> decide
+  simpa only [Pi.smul_apply, smul_eq_mul] using haux Finset.univ
 
 /-- `C.pauliGenerators` generates `C.toStabilizerCode.stab`. -/
 theorem toStabilizerCode_span_generators (C : CSSCode n mX mZ) :
@@ -1029,70 +984,26 @@ theorem toStabilizerCode_span_generators (C : CSSCode n mX mZ) :
         by simpa only [toBoolVec_ofBoolVec] using C.hz_row_mem_stabZ j⟩
   · intro p hp
     rcases (C.mem_toStabilizerCode_stab p).mp hp with ⟨hpX, hpZ⟩
-    have hX_row : toBoolVec p.fst ∈ LinearMap.range C.hx.transpose.mulVecLin := by
-      rwa [← Cslib.Code.orthogonal_parityCheckCode_bool C.hx]
-    have hZ_row : toBoolVec p.snd ∈ LinearMap.range C.hz.transpose.mulVecLin := by
-      rwa [← Cslib.Code.orthogonal_parityCheckCode_bool C.hz]
-    rcases hX_row with ⟨u, hu⟩
-    rcases hZ_row with ⟨v, hv⟩
+    rw [CSSCode.stabX, CSSCode.codeX, Cslib.Code.orthogonal_parityCheckCode_bool] at hpX
+    rw [CSSCode.stabZ, CSSCode.codeZ, Cslib.Code.orthogonal_parityCheckCode_bool] at hpZ
+    rcases hpX with ⟨u, hu⟩
+    rcases hpZ with ⟨v, hv⟩
     have hpX_eq : (p.fst, (0 : Fin n → ZMod 2)) =
         ∑ i : Fin mX, (if u i then (1 : ZMod 2) else 0) •
           (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2)) := by
-      refine Prod.ext (funext fun q => ?_) (funext fun q => ?_)
-      · rw [← ofBoolVec_toBoolVec p.fst, ← hu]
-        change ofBoolVec (C.hx.transpose *ᵥ u) q =
-          (∑ i : Fin mX, (if u i then (1 : ZMod 2) else 0) •
-            (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2))).fst q
-        rw [Prod.fst_sum, Finset.sum_apply]
-        have hdot : (C.hx.transpose *ᵥ u) q = ∑ i : Fin mX, (u i && C.hx i q) := by
-          simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
-          exact Finset.sum_congr rfl fun i _ => Bool.and_comm _ _
-        unfold ofBoolVec
-        rw [hdot]
-        have haux : ∀ s : Finset (Fin mX),
-            (if (∑ i ∈ s, (u i && C.hx i q)) then (1 : ZMod 2) else 0) =
-              ∑ i ∈ s, (if u i then (1 : ZMod 2) else 0) * (if C.hx i q then 1 else 0) := by
-          intro s
-          induction s using Finset.induction_on with
-          | empty => simp only [Finset.sum_empty]; rfl
-          | insert a s ha ih =>
-            rw [Finset.sum_insert ha, Finset.sum_insert ha, ← ih]
-            change (if ((u a && C.hx a q) ^^ ∑ i ∈ s, (u i && C.hx i q)) then (1 : ZMod 2) else 0) =
-              (if u a then 1 else 0) * (if C.hx a q then 1 else 0) +
-                (if ∑ i ∈ s, (u i && C.hx i q) then 1 else 0)
-            cases u a <;> cases C.hx a q <;> cases (∑ i ∈ s, (u i && C.hx i q)) <;> decide
-        simpa only [Prod.smul_fst, Pi.smul_apply, smul_eq_mul] using haux Finset.univ
-      · simp only [Pi.zero_apply, Prod.snd_sum, Prod.smul_snd, smul_zero,
-          Finset.sum_apply, Finset.sum_const_zero]
+      refine Prod.ext ?_ (by simp only [Prod.snd_sum, Prod.smul_snd, smul_zero,
+        Finset.sum_const_zero])
+      rw [Prod.fst_sum, ← ofBoolVec_toBoolVec p.fst, ← hu, Matrix.mulVecLin_apply,
+        ofBoolVec_transpose_mulVec]
+      rfl
     have hpZ_eq : ((0 : Fin n → ZMod 2), p.snd) =
         ∑ j : Fin mZ, (if v j then (1 : ZMod 2) else 0) •
           ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j)) := by
-      refine Prod.ext (funext fun q => ?_) (funext fun q => ?_)
-      · simp only [Pi.zero_apply, Prod.fst_sum, Prod.smul_fst, smul_zero,
-          Finset.sum_apply, Finset.sum_const_zero]
-      · rw [← ofBoolVec_toBoolVec p.snd, ← hv]
-        change ofBoolVec (C.hz.transpose *ᵥ v) q =
-          (∑ j : Fin mZ, (if v j then (1 : ZMod 2) else 0) •
-            ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j))).snd q
-        rw [Prod.snd_sum, Finset.sum_apply]
-        have hdot : (C.hz.transpose *ᵥ v) q = ∑ j : Fin mZ, (v j && C.hz j q) := by
-          simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
-          exact Finset.sum_congr rfl fun j _ => Bool.and_comm _ _
-        unfold ofBoolVec
-        rw [hdot]
-        have haux : ∀ s : Finset (Fin mZ),
-            (if (∑ j ∈ s, (v j && C.hz j q)) then (1 : ZMod 2) else 0) =
-              ∑ j ∈ s, (if v j then (1 : ZMod 2) else 0) * (if C.hz j q then 1 else 0) := by
-          intro s
-          induction s using Finset.induction_on with
-          | empty => simp only [Finset.sum_empty]; rfl
-          | insert a s ha ih =>
-            rw [Finset.sum_insert ha, Finset.sum_insert ha, ← ih]
-            change (if ((v a && C.hz a q) ^^ ∑ j ∈ s, (v j && C.hz j q)) then (1 : ZMod 2) else 0) =
-              (if v a then 1 else 0) * (if C.hz a q then 1 else 0) +
-                (if ∑ j ∈ s, (v j && C.hz j q) then 1 else 0)
-            cases v a <;> cases C.hz a q <;> cases (∑ j ∈ s, (v j && C.hz j q)) <;> decide
-        simpa only [Prod.smul_snd, Pi.smul_apply, smul_eq_mul] using haux Finset.univ
+      refine Prod.ext (by simp only [Prod.fst_sum, Prod.smul_fst, smul_zero,
+        Finset.sum_const_zero]) ?_
+      rw [Prod.snd_sum, ← ofBoolVec_toBoolVec p.snd, ← hv, Matrix.mulVecLin_apply,
+        ofBoolVec_transpose_mulVec]
+      rfl
     have hsplit : p = (p.fst, (0 : Fin n → ZMod 2)) + ((0 : Fin n → ZMod 2), p.snd) :=
       Prod.ext (by simp only [Prod.fst_add, add_zero]) (by simp only [Prod.snd_add, zero_add])
     rw [hsplit, hpX_eq, hpZ_eq]
@@ -1151,21 +1062,19 @@ theorem toStabilizerCode_hasDistance_iff (C : CSSCode n mX mZ) (d : ℕ) :
       exact hwt
   · rintro ⟨hDZ, hDX⟩ p hpC hpS
     rcases (C.mem_toStabilizerCode_centralizer p).mp hpC with ⟨hpZ, hpX⟩
+    have hle_wt {v : Fin n → ZMod 2} (hv : ∀ i, v i ≠ 0 → i ∈ pauliSupp p) :
+        hammingNorm (toBoolVec v) ≤ pauliVecWeight p := by
+      rw [hammingNorm_eq_card_filter_true]
+      refine Finset.card_le_card fun i hi => hv i ?_
+      simpa only [Finset.mem_filter, Finset.mem_univ, true_and, toBoolVec,
+        decide_eq_true_eq] using hi
     by_cases h1 : toBoolVec p.fst ∈ C.stabX
     · have h2 : toBoolVec p.snd ∉ C.stabZ := fun h2 =>
         hpS ((C.mem_toStabilizerCode_stab p).mpr ⟨h1, h2⟩)
-      have hwt := hDX (toBoolVec p.snd) hpX h2
-      rw [hammingNorm_eq_card_filter_true] at hwt
-      refine hwt.trans (Finset.card_le_card fun i hi => ?_)
-      rw [Finset.mem_filter] at hi
-      refine mem_pauliSupp.mpr (Or.inr ?_)
-      simpa only [toBoolVec, decide_eq_true_eq] using hi.2
-    · have hwt := hDZ (toBoolVec p.fst) hpZ h1
-      rw [hammingNorm_eq_card_filter_true] at hwt
-      refine hwt.trans (Finset.card_le_card fun i hi => ?_)
-      rw [Finset.mem_filter] at hi
-      refine mem_pauliSupp.mpr (Or.inl ?_)
-      simpa only [toBoolVec, decide_eq_true_eq] using hi.2
+      exact (hDX (toBoolVec p.snd) hpX h2).trans
+        (hle_wt fun _ h => mem_pauliSupp.mpr (Or.inr h))
+    · exact (hDZ (toBoolVec p.fst) hpZ h1).trans
+        (hle_wt fun _ h => mem_pauliSupp.mpr (Or.inl h))
 
 end CSSCode
 

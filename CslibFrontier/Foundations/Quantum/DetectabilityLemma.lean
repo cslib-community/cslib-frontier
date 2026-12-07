@@ -33,8 +33,8 @@ the detectability operator `DL(H) = Π_{g-1} ⋯ Π_0`.
    `detectability_lemma_aav16_norm`, `detectability_lemma_aav16_pow_norm`): if every `Q_i` fails
    to commute with at most `d` other projectors `Q_j`, then every state `ψ` satisfies
    `⟨DL(H) ψ, H (DL(H) ψ)⟩ ≤ d² (‖ψ‖² - ‖DL(H) ψ‖²)`. Consequently, for a frustration-free
-   Hamiltonian with spectral gap `γ ≥ 0` on `(groundSubspace)ᗮ` and `d ≤ g` (`0 < g`),
-   `‖DL(H)^ℓ - Π_GS‖ ≤ (γ / g² + 1)^{-ℓ / 2}` for every `ℓ : ℕ`.
+   Hamiltonian with spectral gap `γ ≥ 0` on `(groundSubspace)ᗮ` and `0 < d`,
+   `‖DL(H)^ℓ - Π_GS‖ ≤ (γ / d² + 1)^{-ℓ / 2}` for every `ℓ : ℕ`.
 3. **Sharp converse disturbance bounds** (`detectability_lemma_converse`,
    `norm_sq_sub_norm_sq_dlOp_le_sqrt`, `norm_sq_sub_norm_sq_dlOp_le_linear`): sharp bounds
    `‖(I - DL(H)) ψ‖² ≤ energy(ψ)`, `‖ψ‖² - ‖DL(H) ψ‖² ≤ 2 ‖ψ‖ √(energy(ψ))`, and
@@ -293,8 +293,9 @@ variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
 
 /-- The finite set of indices `j ≠ i` whose operator `Q j` fails to commute with `Q i`. -/
 noncomputable def conflictNeighbors {m : ℕ} (Q : Fin m → (H →L[ℂ] H)) (i : Fin m) :
-    Finset (Fin m) := by
-  classical exact Finset.univ.filter (fun j : Fin m => j ≠ i ∧ Q i * Q j ≠ Q j * Q i)
+    Finset (Fin m) :=
+  letI := Classical.decPred fun j : Fin m => j ≠ i ∧ Q i * Q j ≠ Q j * Q i
+  Finset.univ.filter fun j : Fin m => j ≠ i ∧ Q i * Q j ≠ Q j * Q i
 
 theorem mem_conflictNeighbors_iff {m : ℕ} (Q : Fin m → (H →L[ℂ] H)) (i j : Fin m) :
     j ∈ conflictNeighbors Q i ↔ j ≠ i ∧ Q i * Q j ≠ Q j * Q i := by
@@ -717,12 +718,15 @@ private theorem norm_sq_sub_norm_sq_stepState (L : LayeredProjectorHamiltonian H
 
 /-- Non-commuting indices strictly between `a` and `k` in layer order. -/
 private noncomputable def afterConflictTo (L : LayeredProjectorHamiltonian H m g)
-    (a : Fin m) (k : ℕ) : Finset (Fin m) := by
-  classical
-  exact Finset.univ.filter (fun b : Fin m =>
+    (a : Fin m) (k : ℕ) : Finset (Fin m) :=
+  letI := Classical.decPred fun b : Fin m =>
     a.val < b.val ∧ b.val < k ∧
       L.Q (L.layerOrderEquiv a) * L.Q (L.layerOrderEquiv b) ≠
-      L.Q (L.layerOrderEquiv b) * L.Q (L.layerOrderEquiv a))
+      L.Q (L.layerOrderEquiv b) * L.Q (L.layerOrderEquiv a)
+  Finset.univ.filter fun b : Fin m =>
+    a.val < b.val ∧ b.val < k ∧
+      L.Q (L.layerOrderEquiv a) * L.Q (L.layerOrderEquiv b) ≠
+      L.Q (L.layerOrderEquiv b) * L.Q (L.layerOrderEquiv a)
 
 private theorem mem_afterConflictTo_iff (L : LayeredProjectorHamiltonian H m g)
     (a b : Fin m) (k : ℕ) :
@@ -900,10 +904,7 @@ theorem energy_dlOp_le (L : LayeredProjectorHamiltonian H m g) {d : ℕ}
       nsmul_eq_mul]
   have htele : ∑ b : Fin m, term b ^ 2 = ‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2 := by
     have h := L.norm_sq_sub_norm_sq_stepState ψ m (le_refl m)
-    rw [L.stepState_end ψ] at h
-    have hfilt : Finset.univ.filter (fun a : Fin m => a.val < m) = Finset.univ := by
-      ext a; simp only [Finset.mem_filter, Finset.mem_univ, true_and, a.isLt]
-    rw [hfilt] at h
+    rw [L.stepState_end ψ, Finset.filter_true_of_mem fun a _ => a.isLt] at h
     exact h.symm
   calc L.energy (L.dlOp ψ)
       = ∑ a : Fin m, ‖L.Q (σ a) (L.dlOp ψ)‖ ^ 2 := henergy
@@ -918,11 +919,11 @@ theorem energy_dlOp_le (L : LayeredProjectorHamiltonian H m g) {d : ℕ}
         rw [← Finset.mul_sum, ← mul_assoc, sq]
     _ = (d : ℝ) ^ 2 * (‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2) := by rw [htele]
 
-/-- **Sharp Detectability Lemma (degree-`d` form)** ([AnshuAradVidick2016], Lemma 2):
+/-- **Sharp Detectability Lemma** ([AnshuAradVidick2016], Lemma 2):
 for any state `ψ` whose post-detectability energy satisfies `ε * ‖DL(H) ψ‖² ≤ energy (DL(H) ψ)`
 with `0 ≤ ε`, conflict degree `≤ d`, and `0 < d`,
 `‖DL(H) ψ‖² ≤ ‖ψ‖² / (ε / d² + 1)`. -/
-theorem detectability_lemma_aav16_of_degree (L : LayeredProjectorHamiltonian H m g)
+theorem detectability_lemma_aav16 (L : LayeredProjectorHamiltonian H m g)
     {d : ℕ} (hd_pos : 0 < d)
     (hd : ∀ i : Fin m, (conflictNeighbors L.Q i).card ≤ d)
     {ε : ℝ} (hε : 0 ≤ ε) (ψ : H)
@@ -934,30 +935,6 @@ theorem detectability_lemma_aav16_of_degree (L : LayeredProjectorHamiltonian H m
   have h1 : ε * ‖L.dlOp ψ‖ ^ 2 ≤ (d : ℝ) ^ 2 * (‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2) := hE.trans hdrop
   rw [le_div_iff₀ hden]
   have h2 : (ε / (d : ℝ) ^ 2 + 1) * (d : ℝ) ^ 2 = ε + (d : ℝ) ^ 2 := by
-    field_simp
-  nlinarith
-
-/-- **Sharp Detectability Lemma (layer-count `g` form)** ([AnshuAradVidick2016], Lemma 2):
-if `0 < g`, every projector has conflict degree `≤ d ≤ g`, and
-`ε * ‖DL(H) ψ‖² ≤ energy (DL(H) ψ)` (`0 ≤ ε`), then
-`‖DL(H) ψ‖² ≤ ‖ψ‖² / (ε / g² + 1)`. -/
-theorem detectability_lemma_aav16 (L : LayeredProjectorHamiltonian H m g)
-    (hg : 0 < g) {d : ℕ} (hdg : d ≤ g)
-    (hd : ∀ i : Fin m, (conflictNeighbors L.Q i).card ≤ d)
-    {ε : ℝ} (hε : 0 ≤ ε) (ψ : H)
-    (hE : ε * ‖L.dlOp ψ‖ ^ 2 ≤ L.energy (L.dlOp ψ)) :
-    ‖L.dlOp ψ‖ ^ 2 ≤ ‖ψ‖ ^ 2 / (ε / (g : ℝ) ^ 2 + 1) := by
-  have hg2 : (0 : ℝ) < (g : ℝ) ^ 2 := pow_pos (Nat.cast_pos.mpr hg) 2
-  have hden : (0 : ℝ) < ε / (g : ℝ) ^ 2 + 1 := by positivity
-  have hdiff : 0 ≤ ‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2 := by
-    have hle := pow_le_pow_left₀ (norm_nonneg _) (L.norm_dlOp_le ψ) 2
-    linarith
-  have hd2_le : (d : ℝ) ^ 2 ≤ (g : ℝ) ^ 2 :=
-    pow_le_pow_left₀ (Nat.cast_nonneg d) (Nat.cast_le.mpr hdg) 2
-  have h1 : ε * ‖L.dlOp ψ‖ ^ 2 ≤ (g : ℝ) ^ 2 * (‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2) :=
-    (hE.trans (L.energy_dlOp_le hd ψ)).trans (mul_le_mul_of_nonneg_right hd2_le hdiff)
-  rw [le_div_iff₀ hden]
-  have h2 : (ε / (g : ℝ) ^ 2 + 1) * (g : ℝ) ^ 2 = ε + (g : ℝ) ^ 2 := by
     field_simp
   nlinarith
 
@@ -1100,59 +1077,59 @@ theorem dlOp_pow_sub_gsProj_apply (L : LayeredProjectorHamiltonian H m g) (ℓ :
 
 /-- **Sharp Detectability Lemma on `(groundSubspace)ᗮ`** ([AnshuAradVidick2016], Lemma 2):
 for a frustration-free Hamiltonian with spectral gap `γ ≥ 0` on `(groundSubspace)ᗮ` and conflict
-degree `≤ d ≤ g` (`0 < g`), every `ψ ∈ (groundSubspace)ᗮ` obeys
-`‖DL(H) ψ‖² ≤ ‖ψ‖² / (γ / g² + 1)`. -/
+degree `≤ d` (`0 < d`), every `ψ ∈ (groundSubspace)ᗮ` obeys
+`‖DL(H) ψ‖² ≤ ‖ψ‖² / (γ / d² + 1)`. -/
 theorem detectability_lemma_aav16_of_gap (L : LayeredProjectorHamiltonian H m g)
-    (hg : 0 < g) {d : ℕ} (hdg : d ≤ g)
+    {d : ℕ} (hd_pos : 0 < d)
     (hd : ∀ i : Fin m, (conflictNeighbors L.Q i).card ≤ d)
     {γ : ℝ} (hγ : 0 ≤ γ)
     (hgap : ∀ φ ∈ L.groundSubspaceᗮ, γ * ‖φ‖ ^ 2 ≤ L.energy φ)
     {ψ : H} (hψ : ψ ∈ L.groundSubspaceᗮ) :
-    ‖L.dlOp ψ‖ ^ 2 ≤ ‖ψ‖ ^ 2 / (γ / (g : ℝ) ^ 2 + 1) :=
-  L.detectability_lemma_aav16 hg hdg hd hγ ψ
+    ‖L.dlOp ψ‖ ^ 2 ≤ ‖ψ‖ ^ 2 / (γ / (d : ℝ) ^ 2 + 1) :=
+  L.detectability_lemma_aav16 hd_pos hd hγ ψ
     (hgap (L.dlOp ψ) (L.dlOp_mem_groundSubspace_orthogonal hψ))
 
 /-- Pointwise contraction bound on `(groundSubspace)ᗮ`. -/
 theorem norm_dlOp_le_of_gap (L : LayeredProjectorHamiltonian H m g)
-    (hg : 0 < g) {d : ℕ} (hdg : d ≤ g)
+    {d : ℕ} (hd_pos : 0 < d)
     (hd : ∀ i : Fin m, (conflictNeighbors L.Q i).card ≤ d)
     {γ : ℝ} (hγ : 0 ≤ γ)
     (hgap : ∀ φ ∈ L.groundSubspaceᗮ, γ * ‖φ‖ ^ 2 ≤ L.energy φ)
     {ψ : H} (hψ : ψ ∈ L.groundSubspaceᗮ) :
-    ‖L.dlOp ψ‖ ≤ (1 / Real.sqrt (γ / (g : ℝ) ^ 2 + 1)) * ‖ψ‖ := by
-  have hden : 0 < γ / (g : ℝ) ^ 2 + 1 := by positivity
-  have hsq := L.detectability_lemma_aav16_of_gap hg hdg hd hγ hgap hψ
-  have hrhs_nonneg : 0 ≤ (1 / Real.sqrt (γ / (g : ℝ) ^ 2 + 1)) * ‖ψ‖ := by positivity
-  have hsq' : ‖L.dlOp ψ‖ ^ 2 ≤ ((1 / Real.sqrt (γ / (g : ℝ) ^ 2 + 1)) * ‖ψ‖) ^ 2 := by
+    ‖L.dlOp ψ‖ ≤ (1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) * ‖ψ‖ := by
+  have hden : 0 < γ / (d : ℝ) ^ 2 + 1 := by positivity
+  have hsq := L.detectability_lemma_aav16_of_gap hd_pos hd hγ hgap hψ
+  have hrhs_nonneg : 0 ≤ (1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) * ‖ψ‖ := by positivity
+  have hsq' : ‖L.dlOp ψ‖ ^ 2 ≤ ((1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) * ‖ψ‖) ^ 2 := by
     rw [mul_pow, one_div, inv_pow, Real.sq_sqrt hden.le, inv_mul_eq_div]
     exact hsq
   nlinarith [norm_nonneg (L.dlOp ψ)]
 
 /-- **Sharp Detectability Lemma (spectral norm bound)** ([AnshuAradVidick2016], Lemma 2):
-`‖DL(H) - Π_GS‖ ≤ 1 / √(γ / g² + 1)`. -/
+`‖DL(H) - Π_GS‖ ≤ 1 / √(γ / d² + 1)`. -/
 theorem detectability_lemma_aav16_norm (L : LayeredProjectorHamiltonian H m g)
-    (hg : 0 < g) {d : ℕ} (hdg : d ≤ g)
+    {d : ℕ} (hd_pos : 0 < d)
     (hd : ∀ i : Fin m, (conflictNeighbors L.Q i).card ≤ d)
     {γ : ℝ} (hγ : 0 ≤ γ)
     (hgap : ∀ φ ∈ L.groundSubspaceᗮ, γ * ‖φ‖ ^ 2 ≤ L.energy φ) :
-    ‖L.dlOp - L.gsProj‖ ≤ 1 / Real.sqrt (γ / (g : ℝ) ^ 2 + 1) := by
+    ‖L.dlOp - L.gsProj‖ ≤ 1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1) := by
   refine ContinuousLinearMap.opNorm_le_bound _ (by positivity) fun ψ => ?_
   have h1 : (L.dlOp - L.gsProj) ψ = L.dlOp (ψ - L.gsProj ψ) := by
     simpa only [pow_one] using L.dlOp_pow_sub_gsProj_apply 1 ψ
   rw [h1]
-  exact (L.norm_dlOp_le_of_gap hg hdg hd hγ hgap (L.sub_gsProj_mem_orthogonal ψ)).trans
+  exact (L.norm_dlOp_le_of_gap hd_pos hd hγ hgap (L.sub_gsProj_mem_orthogonal ψ)).trans
     (mul_le_mul_of_nonneg_left (L.norm_sub_gsProj_le ψ) (by positivity))
 
 /-- **Iterated Sharp Detectability Lemma** ([AnshuAradVidick2016], Lemma 2):
-for every `ℓ : ℕ`, `‖DL(H)^ℓ - Π_GS‖ ≤ (1 / √(γ / g² + 1))^ℓ`. -/
+for every `ℓ : ℕ`, `‖DL(H)^ℓ - Π_GS‖ ≤ (1 / √(γ / d² + 1))^ℓ`. -/
 theorem detectability_lemma_aav16_pow_norm (L : LayeredProjectorHamiltonian H m g)
-    (hg : 0 < g) {d : ℕ} (hdg : d ≤ g)
+    {d : ℕ} (hd_pos : 0 < d)
     (hd : ∀ i : Fin m, (conflictNeighbors L.Q i).card ≤ d)
     {γ : ℝ} (hγ : 0 ≤ γ)
     (hgap : ∀ φ ∈ L.groundSubspaceᗮ, γ * ‖φ‖ ^ 2 ≤ L.energy φ) (ℓ : ℕ) :
-    ‖L.dlOp ^ ℓ - L.gsProj‖ ≤ (1 / Real.sqrt (γ / (g : ℝ) ^ 2 + 1)) ^ ℓ := by
+    ‖L.dlOp ^ ℓ - L.gsProj‖ ≤ (1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) ^ ℓ := by
   have hpow_orth : ∀ k : ℕ, ∀ φ ∈ L.groundSubspaceᗮ,
-      ‖(L.dlOp ^ k) φ‖ ≤ (1 / Real.sqrt (γ / (g : ℝ) ^ 2 + 1)) ^ k * ‖φ‖ := by
+      ‖(L.dlOp ^ k) φ‖ ≤ (1 / Real.sqrt (γ / (d : ℝ) ^ 2 + 1)) ^ k * ‖φ‖ := by
     intro k
     induction k with
     | zero =>
@@ -1163,7 +1140,7 @@ theorem detectability_lemma_aav16_pow_norm (L : LayeredProjectorHamiltonian H m 
       intro φ hφ
       rw [pow_succ']
       change ‖L.dlOp ((L.dlOp ^ k) φ)‖ ≤ _
-      have hstep := L.norm_dlOp_le_of_gap hg hdg hd hγ hgap
+      have hstep := L.norm_dlOp_le_of_gap hd_pos hd hγ hgap
         (L.dlOp_pow_mem_groundSubspace_orthogonal k hφ)
       have hih := ih φ hφ
       have hle := hstep.trans (mul_le_mul_of_nonneg_left hih (by positivity))
@@ -1233,9 +1210,7 @@ private theorem sum_norm_sq_one_sub_layerProj_le (L : LayeredProjectorHamiltonia
 theorem detectability_lemma_converse (L : LayeredProjectorHamiltonian H m g) (ψ : H) :
     ‖(1 - L.dlOp) ψ‖ ^ 2 ≤ L.energy ψ := by
   have h1 := L.norm_sq_one_sub_dlPrefix_le ψ g (le_refl g)
-  have hfilt : Finset.univ.filter (fun r : Fin g => r.val < g) = Finset.univ := by
-    ext r; simp only [Finset.mem_filter, Finset.mem_univ, true_and, r.isLt]
-  rw [hfilt] at h1
+  rw [Finset.filter_true_of_mem fun r _ => r.isLt] at h1
   exact h1.trans (L.sum_norm_sq_one_sub_layerProj_le ψ)
 
 /-- Square-root norm-drop converse: `‖ψ‖² - ‖DL(H) ψ‖² ≤ 2 ‖ψ‖ √(energy(ψ))`. -/
@@ -1337,9 +1312,7 @@ private theorem norm_sq_sub_norm_sq_dlPrefix_le (L : LayeredProjectorHamiltonian
 theorem norm_sq_sub_norm_sq_dlOp_le_linear (L : LayeredProjectorHamiltonian H m g) (ψ : H) :
     ‖ψ‖ ^ 2 - ‖L.dlOp ψ‖ ^ 2 ≤ ((g * (g + 1) : ℝ) / 2) * L.energy ψ := by
   have h1 := L.norm_sq_sub_norm_sq_dlPrefix_le ψ g (le_refl g)
-  have hfilt : Finset.univ.filter (fun r : Fin g => r.val < g) = Finset.univ := by
-    ext r; simp only [Finset.mem_filter, Finset.mem_univ, true_and, r.isLt]
-  rw [hfilt] at h1
+  rw [Finset.filter_true_of_mem fun r _ => r.isLt] at h1
   have hsum_tri : ∑ r : Fin g, ((r.val + 1 : ℕ) : ℝ) = (g * (g + 1) : ℝ) / 2 := by
     have hnat_aux : ∀ n : ℕ, 2 * ∑ k ∈ Finset.range n, (k + 1) = n * (n + 1) := by
       intro n
