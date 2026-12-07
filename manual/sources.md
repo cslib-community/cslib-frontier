@@ -697,6 +697,15 @@ ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
 
+<a id="bealsnishinotanaka1998"></a>
+## bealsnishinotanaka1998
+
+Robert Beals, Tetsuro Nishino and Keisuke Tanaka.
+"On the complexity of negation-limited Boolean networks."
+*SIAM Journal on Computing* 27(5), 1334–1347, 1998 (bibliography key `BealsNishinoTanaka1998`).
+Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published journal PDF in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for `O(log² n)`-depth, `O(n log² n)`-size negation-limited inverters built via sorting networks (`windowedInverter_spec`, `markovFischer_inverter`, `fischerCompile_spec`).
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -826,6 +835,15 @@ Memoirs of the American Mathematical Society 66, 1966.
 Bibliographic metadata checked on 2026-11-16 against the publisher record and its Crossref deposit.
 The book's full text was inaccessible in this pass: internal locator not verified.
 The formalization uses the later Robinson–Ollinger route described under [Jeandel–Vanier](#jeandelvanier2020), ported from the pinned lean-wang revision there.
+
+<a id="berkowitz1982"></a>
+## berkowitz1982
+
+Stuart J. Berkowitz.
+"On Some Relationships Between Monotone and Non-Monotone Circuit Complexity."
+Technical Report, Department of Computer Science, University of Toronto, 1982 (bibliography key `Berkowitz1982`).
+Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the technical report in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) for zero-negation slice inverters (`berkowitz_slice_inverter`).
 
 <a id="bermangaray1989"></a>
 ## bermangaray1989
@@ -1752,6 +1770,14 @@ Clément L. Canonne, Gautam Kamath and Thomas Steinke.
 *The Discrete Gaussian for Differential Privacy*.
 NeurIPS 2020; cited from arXiv:2004.00010v5, 2021. https://arxiv.org/abs/2004.00010 . Definition 28 and Lemmas 29–30 were checked against the arXiv v5 PDF on 2026-11-07.
 
+<a id="cleve1991"></a>
+## cleve1991
+
+Richard Cleve.
+"Towards optimal simulations of formulas by bounded-width programs."
+*Computational Complexity* 1(1), 91–105, 1991 (preliminary version in STOC 1990; bibliography key `Cleve1991`). https://doi.org/10.1007/BF01200059 . Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published journal PDF in this pass.
+Cited by [BarringtonA6D8.lean](../CslibFrontier/Computability/Circuit/Boolean/BarringtonA6D8.lean) as context for improved bounded-width branching-program depth exponents (`compileAltNNF_spec`, `exists_a6_program_of_isConstFreeAltNNF`).
+
 <a id="clrs09"></a>
 ## clrs09
 
@@ -2469,6 +2495,15 @@ They do not formalize digest slicing, WOTS+ key generation or signing, XMSS tree
 FIPS 205 Section 11.2 additionally incorporates FIPS 198-1 HMAC and RFC 8017 MGF1 into the SHA-2 definitions of `PRF_msg` and `H_msg`.
 `CslibFrontier.Crypto.Primitives.Hash.HMAC` and `CslibFrontier.Crypto.Primitives.Hash.MGF1` supply those shared primitives, including the full HMAC key preprocessing and MGF1's four-byte counters.
 `CslibFrontier.Crypto.Primitives.SLHDSA.MessageCalls` builds the FIPS 205 `PRF_msg` and `H_msg` calls on them, with the parameter-set truncation and message packaging of Sections 11.1--11.2.2; it proves nothing about those calls beyond the lengths of their byte packages.
+
+<a id="fischer1975"></a>
+## fischer1975
+
+Michael J. Fischer.
+"The complexity of negation-limited networks --- a brief survey."
+In *Automata Theory and Formal Languages*, Lecture Notes in Computer Science 33, 71–82, Springer, 1975 (bibliography key `Fischer1975`).
+Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published LNCS proceedings PDF in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for canonical `⌈log₂(n + 1)⌉`-negation inversion and general circuit compilation (`markovFischer_inverter`, `fischerCompile_spec`).
 
 <a id="fischerlynch1982"></a>
 ## fischerlynch1982
@@ -4890,6 +4925,14 @@ Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEnt
 
 Cassandra Marcussen, Edward Pyne and Ronitt Rubinfeld.
 "Graph Spectral Sparsification is in Catalytic Logspace." arXiv:2608.21594v1, 2026. https://arxiv.org/abs/2608.21594v1 . Cited by [PrefixSemimeasureCoding.lean](../CslibFrontier/Computability/Catalytic/PrefixSemimeasureCoding.lean) for §5 (Lemma 5.3 length sandwich, Claim 5.5 prefix extension dichotomy, Lemma 5.8 termination, Definition 5.9 final compression record, and Proposition 5.10 four-bit suffix slack) and by [InPlaceArithmeticCoding.lean](../CslibFrontier/Computability/Catalytic/InPlaceArithmeticCoding.lean) for Algorithms 1–2 (reverse loops), §5.2 Algorithms 3–4 (first prefix crossing `(C + 3) log₂ t` and header/code/raw-suffix/padding layout), and the functional correctness and payload-length part of Theorem 1.7; Lean fixes rounded widths (`w = Nat.clog 2 t`, `headerWidth t = 2 * w`, `freedBits C t = C * Nat.log 2 t`), little-endian fields, and the `0`-based header index `t' - 1`, while leaving the catalytic machine implementation and space bound open.
+
+<a id="markov1958"></a>
+## markov1958
+
+Andrey A. Markov.
+"On the inversion complexity of a system of functions."
+*Journal of the ACM* 5(4), 331–334, 1958 (bibliography key `Markov1958`). https://doi.org/10.1145/320941.320945 . Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published JACM PDF in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for the `⌈log₂(n + 1)⌉` negation-complexity lower bound (`clog_le_notCost_of_invertsOn`, `clog_le_notCost_of_maskedBandInverter`); verified locators for Markov's later multi-output theorem are recorded under [markov1963](#markov1963) and [jukna2012](#jukna2012).
 
 <a id="markov1963"></a>
 ## markov1963

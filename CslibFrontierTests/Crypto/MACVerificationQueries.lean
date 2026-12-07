@@ -236,6 +236,14 @@ theorem eval_eufCmaVqGame_twoTagMAC_freshMessage :
   simp [ProbOracleComp.interpret_query,
     vqOracleWithFreshness, freshMessage, encProd_apply, encBits_apply, runWith_norm, pmf_norm]
 
+/-- Both word games agree on the deterministic MAC for every verification-query adversary. -/
+theorem eval_sufCmaVqGame_eq_eufCmaVqGame_echoMAC (A : VqForger) (n : ℕ) :
+    (echoMAC.sufCmaVqGame A n).eval = (echoMAC.eufCmaVqGame A n).eval := by
+  apply echoMAC.eval_sufCmaVqGame_eq_eufCmaVqGame_of_unique_tag A n
+  intro sk _ msg _ tag tag' htag htag'
+  simp only [echoMAC, prfMAC, prfMACOver, Bool.and_eq_true, beq_iff_eq] at htag htag'
+  exact htag.2.symm.trans htag'.2
+
 theorem not_sufCmaVq_twoTagMAC : ¬ twoTagMAC.SUFCMAVq := by
   intro hsec
   have hneg := hsec.negligible flipSignedTagVqForger isOraclePPT_flipSignedTagVqForger

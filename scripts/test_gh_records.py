@@ -241,6 +241,43 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual([p.writer for p in gr.posts(pr, events)], [False] * 4)
         self.assertFalse(gr.Post(T0, "x", "", "", "comment").writer)
 
+    def test_posts_marks_github_bot_accounts_non_writer_without_lookup(self):
+        bot = {"login": "Copilot", "type": "Bot"}
+        pr = {"created_at": stamp(0), "user": bot, "body": "B", "html_url": "pr"}
+        events = [
+            {"event": "reviewed", "submitted_at": stamp(1), "state": "commented",
+             "commit_id": HEAD, "body": "R", "user": bot, "html_url": "r"},
+            {"event": "commented", "created_at": stamp(2), "body": "C",
+             "actor": {"login": "bot-actor", "type": "Bot"}, "html_url": "c1"},
+            {"event": "commented", "created_at": stamp(3), "body": "D",
+             "user": {"login": "rev", "type": "User"}, "html_url": "c2"},
+            {"event": "commented", "created_at": stamp(4), "body": "E",
+             "user": {"login": "app[bot]"}, "html_url": "c3"},
+        ]
+        asked = []
+
+        def can_write(login: str) -> bool:
+            asked.append(login)
+            return login == "rev"
+
+        self.assertEqual([(p.author, p.writer) for p in gr.posts(pr, events, can_write)], [
+            ("Copilot", False), ("Copilot", False), ("bot-actor", False),
+            ("rev", True), ("app[bot]", False)])
+        self.assertEqual(asked, ["rev", "app[bot]"])
+        # With GitHub.can_write: a 404 on Copilot is never hit for type=="Bot", but still fails
+        # closed when type is absent or "User".
+        gh = fake_github({**permission("Copilot", None), **permission("rev", "write")})
+        found = gr.posts(pr, events[:3], gh.can_write)
+        self.assertEqual([(p.author, p.writer) for p in found], [
+            ("Copilot", False), ("Copilot", False), ("bot-actor", False), ("rev", True)])
+        self.assertEqual([e for _, e, _ in gh._run.calls if "/collaborators/" in e],
+                         [f"repos/{REPO}/collaborators/rev/permission"])
+        for user in ({"login": "Copilot", "type": "User"}, {"login": "Copilot"}):
+            with self.subTest(user=user), self.assertRaises(gr.GitHubError) as caught:
+                gr.posts({"created_at": stamp(0), "user": user, "body": "", "html_url": "pr"},
+                         [], gh.can_write)
+            self.assertEqual(caught.exception.status, 404)
+
     def test_queue_state_follows_the_last_queue_event(self):
         added = {"event": "added_to_merge_queue"}
         removed = {"event": "removed_from_merge_queue"}

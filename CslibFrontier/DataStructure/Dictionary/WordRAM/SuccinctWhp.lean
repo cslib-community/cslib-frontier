@@ -1121,14 +1121,6 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
 
 /-! ## Section 5: Per-Operation Deterministic Execution (`exec_opCode`) -/
 
-private theorem run_fst_snoc {U V n_max : ℕ} (s : Dictionary.State U)
-    (ops : List (Dynamic.Op U)) (o : Dynamic.Op U) :
-    ((Dynamic.spec U V n_max).run s (ops ++ [o])).1 =
-      (Dynamic.step ((Dynamic.spec U V n_max).run s ops).1 o).1 := by
-  induction ops generalizing s with
-  | nil => rfl
-  | cons op rest ih => exact ih _
-
 private theorem whpRunPure_snoc (c U n_max : ℕ) (θ : SeedWhp c U n_max)
     (ops : List (Dynamic.Op U)) (o : Dynamic.Op U) :
     whpRunPure c U n_max θ (ops ++ [o]) =
@@ -1224,7 +1216,8 @@ private theorem exec_opCode {c U V w n_max base : ℕ}
   have hvh_snoc : (Dynamic.spec U V n_max).ValidHistory (Dictionary.empty U) (ops ++ [o]) :=
     ((Dynamic.spec U V n_max).validHistory_append _ ops [o]).mpr ⟨hvh, hs_eq ▸ hval_op, trivial⟩
   refine ⟨(y, n₁ + n₂), he₁.seq he₂, hdec, ⟨hy_bdd, hbase_y, hfr_y, ?_, ?_,
-    by rw [run_fst_snoc, ← hs_eq], hvh_snoc⟩, hmod, fun hhit => ?_⟩
+    by rw [StateTransitionSpec.run_fst_append_singleton, ← hs_eq], hvh_snoc⟩, hmod,
+    fun hhit => ?_⟩
   · rwa [whpRunPure_snoc, hmem_y]
   · rwa [whpRunPure_snoc]
   have hmc_le := hfast_mc ops rfl hhit
