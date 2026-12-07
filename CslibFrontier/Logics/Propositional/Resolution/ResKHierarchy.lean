@@ -17,6 +17,8 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Probability.PMF.Event
@@ -134,58 +136,16 @@ open Cslib.BitString Finset
 
 /-! ### Section 1: `(k + 1)`-ary XOR gadget and `xorLiftCNF` -/
 
-/-- Computable enumeration of all Boolean vectors `Fin m → Bool`. -/
-private def allVecs : ∀ m : ℕ, List (Fin m → Bool)
-  | 0 => [Fin.elim0]
-  | m + 1 =>
-    (allVecs m).map (fun v => Fin.cons false v) ++
-      (allVecs m).map (fun v => Fin.cons true v)
-
-private theorem mem_allVecs : ∀ {m : ℕ} (v : Fin m → Bool), v ∈ allVecs m
-  | 0, v => by
-    have hv : v = Fin.elim0 := funext fun i => i.elim0
-    simp [allVecs, hv]
-  | m + 1, v => by
-    have hv : v = Fin.cons (v 0) (fun i => v i.succ) := by
-      funext i
-      cases i using Fin.cases with
-      | zero => rfl
-      | succ j => rfl
-    rw [hv, allVecs, List.mem_append, List.mem_map, List.mem_map]
-    cases v 0
-    · exact Or.inl ⟨fun i => v i.succ, mem_allVecs _, rfl⟩
-    · exact Or.inr ⟨fun i => v i.succ, mem_allVecs _, rfl⟩
-
-private theorem nodup_allVecs : ∀ m : ℕ, (allVecs m).Nodup
-  | 0 => List.nodup_singleton _
-  | m + 1 => by
-    rw [allVecs, List.nodup_append]
-    refine ⟨?_, ?_, ?_⟩
-    · exact (nodup_allVecs m).map fun u v h => by
-        funext i
-        have := congrFun h i.succ
-        simpa using this
-    · exact (nodup_allVecs m).map fun u v h => by
-        funext i
-        have := congrFun h i.succ
-        simpa using this
-    · intro x hx y hy hxy
-      rw [List.mem_map] at hx hy
-      obtain ⟨u, -, rfl⟩ := hx
-      obtain ⟨v, -, rfl⟩ := hy
-      have := congrFun hxy 0
-      simp at this
-
 /-- All `(k + 1)`-bit vectors with parity `b`. -/
 def xorVecs (k : ℕ) (b : Bool) : List (Fin (k + 1) → Bool) :=
-  (allVecs (k + 1)).filter fun a => parity (k + 1) a == b
+  (BitString.enum (k + 1)).filter fun a => parity (k + 1) a == b
 
 theorem mem_xorVecs {k : ℕ} {b : Bool} {a : Fin (k + 1) → Bool} :
     a ∈ xorVecs k b ↔ parity (k + 1) a = b := by
-  simp [xorVecs, mem_allVecs]
+  simp [xorVecs, BitString.mem_enum]
 
 theorem nodup_xorVecs (k : ℕ) (b : Bool) : (xorVecs k b).Nodup :=
-  (nodup_allVecs (k + 1)).filter _
+  (BitString.nodup_enum (k + 1)).filter _
 
 theorem length_xorVecs (k : ℕ) (b : Bool) : (xorVecs k b).length = 2 ^ k := by
   rw [← List.toFinset_card_of_nodup (nodup_xorVecs k b)]
@@ -1489,13 +1449,6 @@ private lemma blockProb_singleBlock_termSatBy_ge {V : Type*} [Fintype V] [Decida
     Nat.cast_mul]
   exact singleBlock_ratio_ge hlen
 
-private lemma length_filter_split {α : Type*} (p : α → Bool) :
-    ∀ l : List α, (l.filter p).length + (l.filter fun x => !p x).length = l.length
-  | [] => rfl
-  | x :: rest => by
-    have ih := length_filter_split p rest
-    cases hx : p x <;> simp [hx] <;> omega
-
 /-- Multi-block satisfaction probability: every consistent nodup term `t` with `t.length ≤ k` is
 satisfied by `blockRestrict ω` with probability at least `(1 / (2 * (k + 1))) ^ t.length`. -/
 private lemma blockProb_termSatBy_ge {V : Type*} [Fintype V] [DecidableEq V] {k : ℕ}
@@ -1532,10 +1485,10 @@ private lemma blockProb_termSatBy_ge {V : Type*} [Fintype V] [DecidableEq V] {k 
     let t₁ := t.filter fun l => decide (l.1.1 = v)
     let t₂ := t.filter fun l => decide (l.1.1 ≠ v)
     have hlen_split : t₁.length + t₂.length = t.length := by
-      have h1 := length_filter_split (fun l : Literal (V × Fin (k + 1)) => decide (l.1.1 = v)) t
       have h2 : t₂ = t.filter (fun l => !decide (l.1.1 = v)) :=
         List.filter_congr fun l _ => by simp
-      rw [h2]; exact h1
+      rw [h2]
+      exact (List.length_eq_length_filter_add (l := t) (fun l => decide (l.1.1 = v))).symm
     have hnd₁ : (t₁.map Prod.fst).Nodup := hnd.sublist (List.filter_sublist.map Prod.fst)
     have hnd₂ : (t₂.map Prod.fst).Nodup := hnd.sublist (List.filter_sublist.map Prod.fst)
     have hblocks₂ : termBlocks t₂ = (termBlocks t).erase v := by
@@ -2112,34 +2065,6 @@ theorem resolution_vs_res2_exponential_separation {n : ℕ} (hn : 8 ≤ n) :
   rw [← hC]
   exact resKHierarchyCNF_resK_size_ge le_rfl hn href.toResK
 
-private lemma exists_nat_pow_lt_two_pow (A d : ℕ) (hA : 1 ≤ A) :
-    ∃ m₀ : ℕ, ∀ m ≥ m₀, (A * (m + 1)) ^ d < 2 ^ m := by
-  have hlim : Filter.Tendsto (fun m : ℕ => ((m + 1 : ℝ) ^ d) / (2 : ℝ) ^ m)
-      Filter.atTop (nhds 0) := by
-    have h0 := tendsto_pow_const_div_const_pow_of_one_lt d (by norm_num : (1 : ℝ) < 2)
-    have hshift : Filter.Tendsto (fun m : ℕ => ((m + 1 : ℕ) : ℝ) ^ d / (2 : ℝ) ^ (m + 1))
-        Filter.atTop (nhds 0) := h0.comp (Filter.tendsto_add_atTop_nat 1)
-    have hmul := hshift.const_mul (2 : ℝ)
-    simp only [mul_zero] at hmul
-    refine hmul.congr fun m => ?_
-    rw [pow_succ', ← mul_div_assoc, mul_div_mul_left _ _ (by norm_num : (2 : ℝ) ≠ 0)]
-    push_cast; rfl
-  have hposA : (0 : ℝ) < ((A : ℝ) ^ d)⁻¹ := by positivity
-  obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.1 (hlim.eventually (gt_mem_nhds hposA))
-  refine ⟨m₀, fun m hm => ?_⟩
-  have hlt := hm₀ m hm
-  have h2m_pos : (0 : ℝ) < (2 : ℝ) ^ m := by positivity
-  have hAd_pos : (0 : ℝ) < (A : ℝ) ^ d := by positivity
-  have hR : ((A : ℝ) * ((m + 1 : ℕ) : ℝ)) ^ d < (2 : ℝ) ^ m := by
-    rw [mul_pow]
-    rw [div_lt_iff₀ h2m_pos] at hlt
-    have hmul := mul_lt_mul_of_pos_left hlt hAd_pos
-    have hcancel : (A : ℝ) ^ d * (((A : ℝ) ^ d)⁻¹ * (2 : ℝ) ^ m) = (2 : ℝ) ^ m := by
-      rw [← mul_assoc, mul_inv_cancel₀ hAd_pos.ne', one_mul]
-    rw [hcancel] at hmul
-    simpa [Nat.cast_add, Nat.cast_one] using hmul
-  exact_mod_cast hR
-
 /-- **Superpolynomial `Res(k) ⊊ Res(k + 1)` hierarchy separation**: for every `k ≥ 1` and every
 polynomial degree `d : ℕ`, for all sufficiently large `n`, `resKHierarchyCNF k n` has a cubic
 `Res(k + 1)` refutation (`≤ resKUpperConst k * n ^ 3`) yet no DAG-like `Res(k)` refutation of
@@ -2154,7 +2079,8 @@ theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (hk : 1 ≤ k) (d : ℕ)
   have hDpos : 1 ≤ D := by
     have : 0 < D := by simp only [D, xorHeightConst]; positivity
     omega
-  obtain ⟨m₀, hm₀⟩ := exists_nat_pow_lt_two_pow (2 * D + 4) d (by omega)
+  obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.mp
+    (eventually_mul_add_one_pow_lt_pow (((2 * D + 4 : ℕ) : ℝ) ^ d) d (by norm_num : (1 : ℝ) < 2))
   refine ⟨max 8 (2 * (D * m₀ + 2)), fun n hn => ?_⟩
   have hn8 : 8 ≤ n := (le_max_left _ _).trans hn
   refine ⟨not_satisfiable_resKHierarchyCNF (by omega),
@@ -2177,8 +2103,12 @@ theorem resK_strict_hierarchy_superpolynomial {k : ℕ} (hk : 1 ≤ k) (d : ℕ)
     have hdiv' : n / 2 ≤ D * (m + 1) := by omega
     have hm1 : 1 ≤ m + 1 := Nat.succ_pos m
     nlinarith
+  have hm_lt : ((2 * D + 4) * (m + 1)) ^ d < 2 ^ m := by
+    have hR := hm₀ m hm0
+    rw [← mul_pow] at hR
+    exact_mod_cast hR
   have hnd : n ^ d < 2 ^ m :=
-    (Nat.pow_le_pow_left hn_ub d).trans_lt (hm₀ m hm0)
+    (Nat.pow_le_pow_left hn_ub d).trans_lt hm_lt
   exact absurd (hlb.trans_lt hnd) (lt_irrefl _)
 
 end ResKHierarchy

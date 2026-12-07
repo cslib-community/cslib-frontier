@@ -18,6 +18,7 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Resolution.Restrict
 import CslibFrontier.Probability.PMF.Event
@@ -1989,25 +1990,11 @@ theorem exists_unsat_wcnf_resK_superpolynomial {k : ℕ} (hk : 1 ≤ k) (d : ℕ
   let E := 4 * k * (k + 1)
   obtain ⟨n₁, hn₁⟩ := exists_unsat_wcnf_resK_size_ge hk
   have hE_pos : 0 < E := by simp only [E]; nlinarith
-  have hlim : Filter.Tendsto (fun t : ℕ => ((t + 1 : ℝ) ^ (E * d)) / (2 : ℝ) ^ ((t : ℝ) / 2))
-      Filter.atTop (nhds 0) := by
-    have hbase : (1 : ℝ) < (2 : ℝ) ^ (1 / 2 : ℝ) := by
-      rw [← Real.rpow_zero (2 : ℝ)]
-      exact Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by norm_num)
-    have h0 := tendsto_pow_const_div_const_pow_of_one_lt (E * d) hbase
-    have hshift : Filter.Tendsto
-        (fun t : ℕ => ((t + 1 : ℕ) : ℝ) ^ (E * d) / ((2 : ℝ) ^ (1 / 2 : ℝ)) ^ (t + 1))
-        Filter.atTop (nhds 0) := h0.comp (Filter.tendsto_add_atTop_nat 1)
-    have hmul := hshift.const_mul ((2 : ℝ) ^ (1 / 2 : ℝ))
-    simp only [mul_zero] at hmul
-    refine hmul.congr fun t => ?_
-    have hpos2 : (2 : ℝ) ^ (1 / 2 : ℝ) ≠ 0 := (Real.rpow_pos_of_pos (by norm_num) _).ne'
-    rw [pow_succ', ← mul_div_assoc, mul_div_mul_left _ _ hpos2]
-    congr 1
-    · push_cast; rfl
-    · rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-      ring_nf
-  obtain ⟨t₁, ht₁⟩ := Filter.eventually_atTop.mp (hlim.eventually (gt_mem_nhds one_pos))
+  have hbase : (1 : ℝ) < (2 : ℝ) ^ (1 / 2 : ℝ) := by
+    rw [← Real.rpow_zero (2 : ℝ)]
+    exact Real.rpow_lt_rpow_of_exponent_lt (by norm_num) (by norm_num)
+  obtain ⟨t₁, ht₁⟩ := Filter.eventually_atTop.mp
+    (eventually_mul_add_one_pow_lt_pow 1 (E * d) hbase)
   refine ⟨max n₁ (t₁ ^ E), fun n hn => ?_⟩
   obtain ⟨φ, hunsat, hlen, hcw, hlb⟩ := hn₁ n ((le_max_left _ _).trans hn)
   refine ⟨φ, hunsat, hlen, hcw, fun href => ?_⟩
@@ -2026,9 +2013,13 @@ theorem exists_unsat_wcnf_resK_superpolynomial {k : ℕ} (hk : 1 ≤ k) (d : ℕ
     have h2 : (t + 1) ^ E ≤ t₁ ^ E := Nat.pow_le_pow_left (by omega) E
     have h3 : t₁ ^ E ≤ n := (le_max_right _ _).trans hn
     omega
-  have hlt1 := ht₁ t ht1_le
-  have hden_pos : (0 : ℝ) < (2 : ℝ) ^ ((t : ℝ) / 2) := Real.rpow_pos_of_pos (by norm_num) _
-  rw [div_lt_one hden_pos] at hlt1
+  have hlt1 : ((t : ℝ) + 1) ^ (E * d) < (2 : ℝ) ^ ((t : ℝ) / 2) := by
+    have h := ht₁ t ht1_le
+    rw [one_mul] at h
+    have hrhs : ((2 : ℝ) ^ (1 / 2 : ℝ)) ^ t = (2 : ℝ) ^ ((t : ℝ) / 2) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
+      congr 1; ring
+    rwa [hrhs] at h
   have hnd_le : ((n ^ d : ℕ) : ℝ) ≤ (t + 1 : ℝ) ^ (E * d) := by
     rw [Nat.cast_pow, ← hxE, ← pow_mul]
     exact pow_le_pow_left₀ hx_nn hx_lt.le (E * d)

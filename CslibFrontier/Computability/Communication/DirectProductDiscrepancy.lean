@@ -10,17 +10,17 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Grothendieck
-public import CslibFrontier.Computability.Communication.Operations
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Computability.Communication.FactorizationNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
+import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.QuadFormSignRank
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import Mathlib.Analysis.InnerProductSpace.Dual
 import Mathlib.Analysis.LocallyConvex.Separation
+import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.Normed.Module.FiniteDimension
 import Mathlib.Analysis.RCLike.Basic
 import Mathlib.Basic.Real.Basic
@@ -55,7 +55,7 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
      sign matrices `discrepancy ν f ≤ gamma2Dual (weightedSign ν f) ≤ 4 * K_G * discrepancy ν f`.
    - Exact Gram-matrix characterization: `HasFactorNorm 1 F` holds if and only if `F` is the
      off-diagonal block of a real symmetric positive semidefinite matrix `G` on `X ⊕ Y` with
-     diagonal entries at most `1` (proved via `Matrix.IsHermitian.spectral_theorem`).
+     diagonal entries at most `1` (proved via `CStarAlgebra.nonneg_iff_eq_star_mul_self`).
 3. **Strong conic duality and exact tensor multiplicativity
    ([Lee, Shraibman, and Špalek][LeeShraibmanSpalek2008]):**
    - Applying `geometric_hahn_banach_closed_point` to the closed convex Minkowski difference of
@@ -590,32 +590,21 @@ theorem gamma2Dual_weighted_le_l2_opNorm {X Y : Type*} [Fintype X] [Fintype Y] [
 
 /-! ### Section 3: Conic/SDP Duality and Exact Tensor Multiplicativity of `γ₂` and `γ₂*` -/
 
+open scoped MatrixOrder in
 /-- Every real positive semidefinite matrix `G` on a finite type `N` admits a Gram realization
-`G i j = ⟪w i, w j⟫` via its spectral decomposition. -/
+`G i j = ⟪w i, w j⟫` via `CStarAlgebra.nonneg_iff_eq_star_mul_self`. -/
 private theorem exists_gram_of_posSemidef {N : Type*} [Fintype N]
     {G : Matrix N N ℝ} (hG : G.PosSemidef) :
     ∃ w : N → EuclideanSpace ℝ (Fin (Fintype.card N)), ∀ i j, ⟪w i, w j⟫ = G i j := by
   classical
-  let U : Matrix N N ℝ := (hG.1.eigenvectorUnitary : Matrix N N ℝ)
-  let lam : N → ℝ := hG.1.eigenvalues
-  have hlam : ∀ k : N, 0 ≤ lam k := fun k => hG.eigenvalues_nonneg k
-  have hG_entry (i j : N) : G i j = ∑ k : N, lam k * U i k * U j k := by
-    have hij := congrFun (congrFun hG.1.spectral_theorem i) j
-    simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
-      Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq, Matrix.star_eq_conjTranspose,
-      Matrix.conjTranspose_apply, star_trivial, mul_ite, mul_zero, sum_ite_eq', mem_univ,
-      ↓reduceIte] at hij
-    rw [hij]
-    exact sum_congr rfl fun k _ => by dsimp only [U, lam]; ring
+  obtain ⟨C, hC⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hG.nonneg
   let e : N ≃ Fin (Fintype.card N) := Fintype.equivFin N
-  refine ⟨fun i => WithLp.toLp 2 fun idx => Real.sqrt (lam (e.symm idx)) * U i (e.symm idx),
-    fun i j => ?_⟩
-  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, ← Equiv.sum_comp e, hG_entry i j]
+  refine ⟨fun i => WithLp.toLp 2 fun k => C (e.symm k) i, fun i j => ?_⟩
+  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, ← Equiv.sum_comp e, hC,
+    Matrix.star_eq_conjTranspose, Matrix.mul_apply]
   refine sum_congr rfl fun k _ => ?_
-  simp only [Equiv.symm_apply_apply, star_trivial]
-  calc Real.sqrt (lam k) * U j k * (Real.sqrt (lam k) * U i k)
-      = (Real.sqrt (lam k) * Real.sqrt (lam k)) * U i k * U j k := by ring
-    _ = lam k * U i k * U j k := by rw [Real.mul_self_sqrt (hlam k)]
+  simp only [Equiv.symm_apply_apply, star_trivial, Matrix.conjTranspose_apply]
+  ring
 
 /-- Real Gram-matrix characterization of `HasFactorNorm 1 F`: `F` admits a unit factorization iff
 `F` is the `(inl, inr)` block of a real symmetric PSD matrix `G` on `X ⊕ Y` with diagonal `≤ 1`. -/

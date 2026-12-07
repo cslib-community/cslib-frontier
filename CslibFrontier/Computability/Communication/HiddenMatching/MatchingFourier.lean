@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.HiddenMatching.Defs
-public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
-import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
