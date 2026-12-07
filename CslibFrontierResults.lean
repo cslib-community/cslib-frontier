@@ -52,6 +52,7 @@ import CslibFrontierResults.Entries.SeparatingWordsHorner
 import CslibFrontierResults.Entries.TimeHierarchy
 import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.BenSassonSudanReedSolomon
+import CslibFrontierResults.Entries.ComplexityBulkB33
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.AdlerPLL

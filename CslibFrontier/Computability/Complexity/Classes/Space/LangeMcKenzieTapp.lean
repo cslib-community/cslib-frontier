@@ -3871,8 +3871,8 @@ private theorem lmt_checkInit_ne_cInit {k : ℕ} {State : Type} [Fintype State]
           | zero => intro _; exact ReachesWithin.refl (hir_h _ _)
           | succ n ih =>
             intro hle
-            have hstep := lmt_checkBlank_fwd_true M emptyAns S ⟨1, by omega⟩ dTapes
-              ⟨n, by omega⟩ f (hn0_min n (by omega) (by omega))
+            have hstep := lmt_checkBlank_fwd_true M emptyAns (input := input) S
+              ⟨1, by omega⟩ dTapes ⟨n, by omega⟩ f (hn0_min n (by omega) (by omega))
             simp only [scanExit, show n + 1 < k + 1 by omega, ↓reduceDIte] at hstep
             exact (ih (by omega)).trans hstep
       have hdown : ∀ n (hn : n ≤ n0),
@@ -4737,9 +4737,13 @@ private theorem lmt_euler_root_turn {k : ℕ} {State : Type} [Fintype State]
   · refine lmt_reaches_noop M emptyAns (inRange_fcLift M (by omega) _ u) ?_
     rcases u with ⟨uq, up, ut, uh⟩
     dsimp only [lmtTr] at hne_init hok ⊢
-    rw [dite_eq_right (lt_irrefl _), Cfg.inputSymbol_eq_inputAt]
-    dsimp only [lmtCfg]
-    rw [dite_eq_right hok]
+    have hok' : lmtInpOk uq (lmtCfg M
+        (some (.atChild uq ⟨(inSteps M uq).length, Nat.lt_succ_self _⟩ f)) up
+        (fcTape ⟨uq, up, ut, uh⟩) (fun _ => fenceTape S)
+        (fcHeads ⟨uq, up, ut, uh⟩) []).inputSymbol ≠ true := by
+      rw [Cfg.inputSymbol_eq_inputAt]
+      exact hok
+    rw [dite_eq_right (lt_irrefl _), dite_eq_right hok']
     cases uq with
     | init => exact absurd rfl hne_init
     | halt _ _ | run _ _ _ | checkBd _ _ _ => rfl
