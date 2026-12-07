@@ -168,7 +168,9 @@ private theorem ddhOT_zmod7_receiver_discharged :
           (fun _ => {1}) x)
         (ignoresUnchosenOTBranch x) (fun _ _ => 0) := by
   intro x D₀
-  refine ⟨fun k b u p₀ p₁ c' => by dsimp only [D₀, singletonView, ddhOTReceiverViewWith]; rfl, ?_⟩
+  refine ⟨fun k b u p₀ p₁ c' => by
+    dsimp only [D₀, singletonView, ddhOTReceiverViewWith]
+    rfl, ?_⟩
   let WithinDDH : ℕ → Unit → (∀ _ : ℕ, ZMod 7 → ZMod 7 → ZMod 7 → ProbComp Bool) → Prop :=
     fun _ _ A => ∀ k a₁ a₂ w₁ w₂, A k a₁ a₂ w₁ = A k a₁ a₂ w₂
   have hDDH :
@@ -292,6 +294,26 @@ private def headHash : List Bool → Bool := fun xs => xs.headD false
 private theorem headHash_polyTime : ComputableInPolyTime headHash encBits encBool :=
   ComputableInPolyTime.headD false
 
+/-- Sampling `u : Fin 1 → Bool` and feeding `u` into `A (t, u)` reduces to drawing `b : Bool`
+and passing `fun _ => b`. -/
+private theorem idealGame_finOne_eq {k : ℕ}
+    (A : CorrelationRobust.Adversary 1 (BitString k) Bool) :
+    CorrelationRobust.idealGame A =
+      (PMF.uniformOfFintype (Fin 1 → BitString k)).bind fun t =>
+        (PMF.uniformOfFintype Bool).bind fun b =>
+          ProbComp.eval (A (t, fun _ => b)) := by
+  simp only [CorrelationRobust.idealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+  refine congrArg (PMF.bind _) (funext fun t => ?_)
+  have h1 : ((PMF.uniformOfFintype (Fin 1 → Bool)).map fun u : Fin 1 → Bool => u 0) =
+      PMF.uniformOfFintype Bool := by
+    rw [← Cslib.Probability.PMF.pi_uniformOfFintype, Cslib.Probability.PMF.pi_map_eval]
+  have hfun : (fun u : Fin 1 → Bool => ProbComp.eval (A (t, u))) =
+      fun u => (fun b => ProbComp.eval (A (t, fun _ => b))) (u 0) :=
+    funext fun u => congrArg (fun u' => ProbComp.eval (A (t, u')))
+      (funext fun i => by rw [Fin.fin_one_eq_zero i])
+  rw [← h1, PMF.bind_map]
+  exact congrArg (PMF.bind _) hfun
+
 /-- For `1 ≤ k`, `atLevel headHash k 1` reads `s 0` on a single query, which masks the output bit
 independently of `t`, giving `CorrelationRobust.advantage = 0` for every adversary. -/
 private theorem correlationRobust_headHash_one_eq_zero {k : ℕ} (hk : 1 ≤ k)
@@ -329,36 +351,9 @@ private theorem correlationRobust_headHash_one_eq_zero {k : ℕ} (hk : 1 ≤ k)
       rw [Fin.fin_one_eq_zero j, List.ofFn_succ]
       simp only [headHash, List.headD_cons, Pi.add_apply]
       cases t 0 0 <;> cases s 0 <;> decide
-    have hbind :
-        ((PMF.uniformOfFintype (BitString (k' + 1))).bind fun s =>
-          (fun b => ProbComp.eval (A (t, fun _ => b))) (t 0 0 ^^ s 0)) =
-        (PMF.uniformOfFintype Bool).bind fun b => ProbComp.eval (A (t, fun _ => b)) := by
-      rw [← hbit t, PMF.bind_map]
-      rfl
-    exact (congrArg (PMF.bind _) hhead).trans hbind
-  have hideal :
-      CorrelationRobust.idealGame A =
-        (PMF.uniformOfFintype (Fin 1 → BitString (k' + 1))).bind fun t =>
-          (PMF.uniformOfFintype Bool).bind fun b =>
-            ProbComp.eval (A (t, fun _ => b)) := by
-    simp only [CorrelationRobust.idealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine congrArg (PMF.bind _) (funext fun t => ?_)
-    have h1 : ((PMF.uniformOfFintype (Fin 1 → Bool)).map fun u : Fin 1 → Bool => u 0) =
-        PMF.uniformOfFintype Bool := by
-      rw [← Cslib.Probability.PMF.pi_uniformOfFintype, Cslib.Probability.PMF.pi_map_eval]
-    have hfun : (fun u : Fin 1 → Bool => ProbComp.eval (A (t, u))) =
-        fun u => (fun b => ProbComp.eval (A (t, fun _ => b))) (u 0) := by
-      funext u
-      have hu : u = fun _ => u 0 := funext fun i => by rw [Fin.fin_one_eq_zero i]
-      exact congrArg (fun u' => ProbComp.eval (A (t, u'))) hu
-    have hbind :
-        ((PMF.uniformOfFintype (Fin 1 → Bool)).bind fun u =>
-          (fun b => ProbComp.eval (A (t, fun _ => b))) (u 0)) =
-        (PMF.uniformOfFintype Bool).bind fun b => ProbComp.eval (A (t, fun _ => b)) := by
-      rw [← h1, PMF.bind_map]
-      rfl
-    exact (congrArg (PMF.bind _) hfun).trans hbind
-  rw [CorrelationRobust.advantage, hreal, hideal, Game.advantage_self]
+    rw [← hbit t, PMF.bind_map]
+    exact congrArg (PMF.bind _) hhead
+  rw [CorrelationRobust.advantage, hreal, idealGame_finOne_eq, Game.advantage_self]
 
 /-- Negative threshold boundary at `k = 0`: `atLevel headHash 0 1` returns constant `false`, so an
 environment inspecting the first bit achieves advantage `1 / 2`. -/
