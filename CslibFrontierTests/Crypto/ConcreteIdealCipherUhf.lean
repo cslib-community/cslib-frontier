@@ -19,8 +19,9 @@ End-to-end checked instantiations and non-vacuity boundary refutations for:
    collision bound (`12 / 16`), `2`-query inverse attacks on `cipherOutput`, `keyMasked`, and
    `keyMaskedInput` over `ZMod 2`, and `0`-query `|Block| = 1` Davies–Meyer boundary break.
 2. `CslibFrontier/Crypto/Primitives/UHF/Concrete.lean`: `ZMod 7` universal multiplication hash
-   `k * m` (`1 / 7` pairwise, `2 / 7` for `Q = 2` queries via `succWithin_multiQueryExperiment` and
-   `succWithin_multiQueryGame_of_reduction_le` with `hsource` discharged from `isUniversalHash`),
+   `k * m` (`1 / 7` pairwise, `6 / 7` for `Q = 4` queries via `succWithin_multiQueryExperiment`,
+   and `2 / 7` for `Q = 2` queries via `succWithin_multiQueryGame_of_reduction_le` with `hsource`
+   discharged from `isUniversalHash_iff_eval_collisionExperiment_le` and `isUniversalHash_mulMod7`),
    Exercise 7.3 `bestCollisionGuess` threshold refutation, `Bool` pigeonhole refutation (`3`
    messages), and Exercise 7.29 `xpolyHash` prediction break over `ZMod 7`.
 -/
@@ -208,7 +209,7 @@ private theorem uhf_concrete_refutations :
   · exact not_succWithin_multiQueryExperiment_of_pigeonhole
       (fun _ (_ : Unit) (m : Fin 3) => decide (m.val < 2))
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) (n₀ := 0) (r₀ := ())
-      [0, 1, 2] (by decide) (by decide) trivial (by norm_num)
+      [0, 1, 2] (by decide) (by decide) (fun _ => pure [0, 1, 2]) rfl trivial (by norm_num)
   · exact not_succWithin_predictionExperiment_xpolyHash (F := fun _ => ZMod 7)
       (ℓ := 1) le_rfl (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))
       (n₀ := 0) (r₀ := ()) trivial (by norm_num)

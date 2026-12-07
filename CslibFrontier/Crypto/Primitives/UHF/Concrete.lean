@@ -22,9 +22,10 @@ This module lifts the finite and computational universal-hash results in
 
 * `Cslib.Crypto.UHF.succWithin_multiQueryExperiment`: multi-query `ε`-UHF concrete bound
   `Nat.choose (Q n r) 2 * ε n` ([BonehShoup2023], Section 7.1.1, p. 254).
-* `Cslib.Crypto.UHF.succWithin_multiQueryGame_of_reduction_le`: conditional step helper lifting
-  `succProbability_multiQueryGame_le_collisionPairReduction` ([BonehShoup2023], Lemma 7.1,
-  pp. 254–255; tracked under `#5285`).
+* `Cslib.Crypto.UHF.succWithin_multiQueryGame_of_reduction_le`: conditional step helper (not the
+  cited Lemma 7.1 endpoint `IsComputationalUHF.isMultiQueryUHF`; lifts
+  `succProbability_multiQueryGame_le_collisionPairReduction`, [BonehShoup2023], Lemma 7.1,
+  pp. 254–255; `#5285`).
 * `Cslib.Crypto.UHF.not_succWithin_collisionExperiment_of_exists_gt`: exhaustive-search threshold
   refutation via `bestCollisionGuess_wins` ([BonehShoup2023], Exercise 7.3, p. 277).
 * `Cslib.Crypto.UHF.not_succWithin_multiQueryExperiment_of_pigeonhole`: digest-cardinality
@@ -71,14 +72,19 @@ theorem succWithin_multiQueryExperiment {K M Y : ℕ → Type} {Resource : Type*
   refine (ENNReal.toNNReal_mono hfin hle).trans_eq ?_
   simp only [ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast, ENNReal.toNNReal_coe]
 
-/-- Step helper lifting `succProbability_multiQueryGame_le_collisionPairReduction`
-([BonehShoup2023], v0.6, Lemma 7.1, pp. 254–255; arbitrary-`Within` / finite-control gap tracked
-under `#5285`): conditional on `(SourceWithin, ε)` single-pair collision security of
-`collisionGame`, any multi-query adversary family satisfying `TargetWithin` (with supported output
-lists of length `≤ Q n r` mapped into `SourceWithin` via `collisionPairReduction`) satisfies
-`Game.SuccWithin` for `multiQueryGame` with bound `((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r)`.
-Because `SourceWithin` and `TargetWithin` are arbitrary, meaningful computational security holds
-only when `SourceWithin` charges runtime or description budgets rather than transitions alone. -/
+/-- Conditional algebraic reduction step—not the cited Lemma 7.1 endpoint
+(`Cslib.Crypto.UHF.IsComputationalUHF.isMultiQueryUHF` in
+`CslibFrontier/Crypto/Primitives/UHF/Computational.lean` is the asymptotic endpoint;
+arbitrary-`Within` / finite-control gap tracked under `#5285`): conditional on
+`(SourceWithin, ε)` single-pair collision security of `collisionGame`, lifts
+`succProbability_multiQueryGame_le_collisionPairReduction` ([BonehShoup2023], v0.6, Lemma 7.1,
+pp. 254–255) so that any multi-query adversary family satisfying `TargetWithin` (with supported
+output lists of length `≤ Q n r` mapped into `SourceWithin` via `collisionPairReduction`)
+satisfies `Game.SuccWithin` for `multiQueryGame` with bound
+`((Q n r : ℝ≥0) ^ 2 / 2) * ε n (mapRes n r)`. Because `SourceWithin` and `TargetWithin` are
+arbitrary, computational instantiations must bound encoded description size (finite control /
+transition-table size) as well as running time / transitions (`#5285`); charging runtime or
+transitions alone collapses computational security under pointwise `Game.SuccWithin`. -/
 theorem succWithin_multiQueryGame_of_reduction_le {D M : Type} {K Y : D → Type}
     {SourceResource TargetResource : Type*}
     [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [DecidableEq M] [∀ d, DecidableEq (Y d)]
@@ -138,8 +144,9 @@ theorem not_succWithin_collisionExperiment_of_exists_gt {K M Y : ℕ → Type} {
   exact not_le_of_gt hlt (hsucc n₀ r₀ A hAw)
 
 /-- **Digest-cardinality pigeonhole refutation:** when `messages : List (M n₀)` is `Nodup` and
-longer than `Fintype.card (Y n₀)`, `messages` wins `multiQueryExperiment (H n₀)` with probability
-`1`, refuting `Game.SuccWithin` for every `ε n₀ r₀ < 1`. -/
+longer than `Fintype.card (Y n₀)`, any adversary `A` with `A n₀ = pure messages` wins
+`multiQueryExperiment (H n₀)` with probability `1`, refuting `Game.SuccWithin` for every
+`ε n₀ r₀ < 1`. -/
 theorem not_succWithin_multiQueryExperiment_of_pigeonhole {K M Y : ℕ → Type} {Resource : Type*}
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
     [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (Y n)] {n₀ : ℕ} [Fintype (Y n₀)]
@@ -147,7 +154,7 @@ theorem not_succWithin_multiQueryExperiment_of_pigeonhole {K M Y : ℕ → Type}
     (Within : ℕ → Resource → (∀ n, ProbComp (List (M n))) → Prop)
     (ε : ℕ → Resource → ℝ≥0) {r₀ : Resource} (messages : List (M n₀))
     (hnodup : messages.Nodup) (hlt : Fintype.card (Y n₀) < messages.length)
-    (hw : Within n₀ r₀ fun n => if hn : n = n₀ then hn ▸ pure messages else pure [])
+    (A : ∀ n, ProbComp (List (M n))) (hA : A n₀ = pure messages) (hw : Within n₀ r₀ A)
     (hε : ε n₀ r₀ < 1) :
     ¬ Game.SuccWithin
       (fun (A : ∀ n, ProbComp (List (M n))) n => ProbComp.eval (multiQueryExperiment (H n) (A n)))
@@ -163,19 +170,15 @@ theorem not_succWithin_multiQueryExperiment_of_pigeonhole {K M Y : ℕ → Type}
         hcard
     refine ⟨messages[i], List.getElem_mem _, messages[j], List.getElem_mem _, ?_, heq⟩
     exact fun h => hij (Fin.ext (hnodup.getElem_inj_iff.mp h))
-  let A : ∀ n, ProbComp (List (M n)) := fun n =>
-    if hn : n = n₀ then hn ▸ pure messages else pure []
   have h1 : Game.succProbability (ProbComp.eval (multiQueryExperiment (H n₀) (A n₀))) = 1 := by
     have htrue : ProbComp.eval (multiQueryExperiment (H n₀) (A n₀)) = PMF.pure true := by
-      have hA : A n₀ = pure messages := by simp [A]
       have hwin : (fun k : K n₀ =>
           ProbComp.eval (pure (decide (∃ m ∈ messages, ∃ m' ∈ messages,
             m ≠ m' ∧ H n₀ k m = H n₀ k m')))) = fun _ => PMF.pure true :=
         funext fun k => by rw [ProbComp.eval_pure, decide_eq_true (hcol k)]
       rw [hA, multiQueryExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
         ProbComp.eval_bind, ProbComp.eval_uniform, hwin]
-      exact (PMF.bind_pure_comp (fun _ => true) (PMF.uniformOfFintype (K n₀))).trans
-        (PMF.map_const _ true)
+      exact PMF.bind_const _ _
     rw [htrue, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
   exact not_le_of_gt hε (h1 ▸ hsucc n₀ r₀ A hw)
 
