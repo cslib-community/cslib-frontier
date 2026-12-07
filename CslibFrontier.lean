@@ -2075,6 +2075,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.AGMAsymptotics
 public import CslibFrontier.Logics.Propositional.CNF.PolynomialTests
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters
+public import CslibFrontier.Probability.EntropicConeNonClosure
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicFirstFlag
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.PrefixStep
 public import CslibFrontier.MachineLearning.OnlineLearning.DoublingTrick
