@@ -384,4 +384,25 @@ theorem deleteFinishHashArgsWords_eq_tuple
   funext i
   fin_cases i <;> rfl
 
+theorem deleteSwapArgsWords_eq_tuple (base bucket idx phys microLast lastIdx : ℕ) :
+    deleteSwapArgsWords { base, bucket, idx, phys, microLast, lastIdx } =
+      WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ))
+        ((((base, bucket), idx), phys), (microLast, lastIdx)) := by
+  funext i
+  fin_cases i <;> rfl
+
+theorem deleteFoundArgsWords_eq_tuple (base bucket idx phys micro microLast : ℕ) :
+    deleteFoundArgsWords { base, bucket, idx, phys, micro, microLast } =
+      WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ))
+        ((((base, bucket), idx), phys), (micro, microLast)) := by
+  funext i
+  fin_cases i <;> rfl
+
+theorem deleteFinishArgsWords_eq_tuple (base bucket found idx phys micro microLast : ℕ) :
+    deleteFinishArgsWords { base, bucket, found, idx, phys, micro, microLast } =
+      WordEncoding.encode (α := ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ)
+        (((((base, bucket), (found, idx)), phys), micro), microLast) := by
+  funext i
+  fin_cases i <;> rfl
+
 end CslibFrontierTests.WordRAMSuccinctDictionary
