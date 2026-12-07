@@ -136,24 +136,36 @@ example (n : ℕ) :
   exact (by decide : (3 : ZMod (schnorrDecodableGroups.order d23)) ≠ 0)
     (schnorrDecodableGroups.smul_generator_injective d23 hinj.symm)
 
+-- Checked encoding-layout preservation for the `WordConfirmNoOracleForger` record migrations:
+-- encoded words are definitionally unchanged from the former tuple encodings.
+example (n : ℕ) (d : schnorrDecodableGroups.Desc) (pkW mW : List Bool) :
+    encProd encUnary schnorrDecodableGroups.encWordCDHInstance (n, ⟨d, pkW, mW⟩) =
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.encWordCDHInput (n, d, pkW, mW) := rfl
+
+example (zW stW : List Bool) :
+    encWordForgeOutput ⟨zW, stW⟩ = encProd encBits encBits (zW, stW) := rfl
+
+example (n : ℕ) (stW chW : List Bool) :
+    encProd encUnary encWordConfirmRespondInput (n, ⟨stW, chW⟩) =
+      encProd encUnary (encProd encBits encBits) (n, stW, chW) := rfl
+
 -- PPT-adversary interfaces for no-oracle confirmation forging and batch invisibility are
--- inhabited by trivial uniform strict-PPT adversaries.
+-- inhabited by input-reading uniform strict-PPT adversaries.
 example : ∃ A : WordConfirmNoOracleForger schnorrDecodableGroups, A.IsPPT := by
-  refine ⟨⟨fun _ x => pure (x.2.2, []), fun _ _ => pure []⟩, ?_,
-    (ComputableInPolyTime.const []).isPPTOn⟩
-  have hm : ComputableInPolyTime
-      (fun x : ℕ × schnorrDecodableGroups.Desc × List Bool × List Bool => x.2.2.2)
-      schnorrDecodableGroups.toPrimeOrderGroupFamily.encWordCDHInput encBits := by
-    fun_prop
-  exact (hm.prod (ComputableInPolyTime.const [])).isPPTOn
+  refine ⟨⟨fun _ inst => pure ⟨inst.msgWord, []⟩, fun _ inp => pure inp.challengeWord⟩, ?_, ?_⟩
+  · exact (by fun_prop : ComputableInPolyTime
+      (fun x : ℕ × WordCDHInstance schnorrDecodableGroups =>
+        (⟨x.2.msgWord, []⟩ : WordForgeOutput))
+      (encProd encUnary schnorrDecodableGroups.encWordCDHInstance) encWordForgeOutput).isPPTOn
+  · exact (by fun_prop : ComputableInPolyTime
+      (fun x : ℕ × WordConfirmRespondInput => x.2.challengeWord)
+      (encProd encUnary encWordConfirmRespondInput) encBits).isPPTOn
 
 example : ∃ D : WordBatchInvisNoOracleDistinguisher schnorrDecodableGroups, D.IsPPT := by
-  refine ⟨fun _ x => pure (x.2.2 == [([true], [true])]), ?_⟩
-  have hp : ComputableInPolyTime
-      (fun x : WordBatchInvisNoOracleInput schnorrDecodableGroups => x.pairs)
-      schnorrDecodableGroups.encWordBatchInvisNoOracleInput
-      (encList (encProd encBits encBits)) := by
-    fun_prop
-  exact (hp.beq (.const [([true], [true])])).isPPTOn
+  refine ⟨fun x => pure (x.pairs == [([true], [true])]), ?_⟩
+  exact (by fun_prop : ComputableInPolyTime
+    (fun x : WordBatchInvisNoOracleInput schnorrDecodableGroups =>
+      x.pairs == [([true], [true])])
+    schnorrDecodableGroups.encWordBatchInvisNoOracleInput encBool).isPPTOn
 
 end CslibFrontierTests.Crypto.UndeniableSigSecurity

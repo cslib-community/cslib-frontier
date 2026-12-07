@@ -8,26 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+public import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
 # Adaptive Bipartite Walk-Maximum Kernel and Non-Backtracking Boundary-Mass Bounds
 
-Private pruned bipartite incidence graph (`PrunedEdge`, `BipNode`, `bipSimpleGraph`), adaptive
-step attenuation `stepWeight`, walk-maximum kernel `walkMax`, and boundary-mass / square-norm
-bounds imported via `import all` by downstream correlation and layout modules.
+Pruned bipartite incidence graph (`PrunedEdge`, `BipNode`, `bipSimpleGraph`), adaptive step
+attenuation `stepWeight`, walk-maximum kernel `walkMax`, and boundary-mass / square-norm bounds
+used by downstream correlation and layout modules.
 -/
-
--- Internal proof-only helpers; downstream correlation and layout modules import all.
-set_option linter.privateModule false
 
 public section
 
 namespace Cslib.Circuits.Frontier.Hypergraph
 
-open MeasureTheory ProbabilityTheory Real Set Filter Cslib.Circuits
-open scoped RealInnerProductSpace Interval
+open Real Set Cslib.Circuits
+open scoped RealInnerProductSpace
 
 /-! ### Pruned bipartite incidence graph and `walkMax` kernel -/
 
@@ -36,15 +33,15 @@ section BipartiteKernel
 variable {σ : Signature} {n : ℕ} (c : Circuit σ n 1) (K₀ : ℕ)
 
 /-- Live signals whose hyperedge has cardinality in `[2, K₀]`. -/
-private abbrev PrunedEdge : Type :=
+abbrev PrunedEdge : Type :=
   {w : LiveSignal c // 2 ≤ (hyperEdge c w).card ∧ (hyperEdge c w).card ≤ K₀}
 
 /-- Nodes of the pruned bipartite hypergraph: `HyperNode c ⊕ PrunedEdge c K₀`. -/
-private abbrev BipNode : Type :=
+abbrev BipNode : Type :=
   HyperNode c ⊕ PrunedEdge c K₀
 
 /-- Incidence adjacency on `BipNode c K₀`. -/
-private def bipAdj : BipNode c K₀ → BipNode c K₀ → Prop
+@[expose] def bipAdj : BipNode c K₀ → BipNode c K₀ → Prop
   | .inl v, .inr e => v ∈ hyperEdge c e.val
   | .inr e, .inl v => v ∈ hyperEdge c e.val
   | _, _ => False
@@ -52,18 +49,15 @@ private def bipAdj : BipNode c K₀ → BipNode c K₀ → Prop
 private theorem bipAdj_symm {x y : BipNode c K₀} (h : bipAdj c K₀ x y) : bipAdj c K₀ y x := by
   cases x <;> cases y <;> exact h
 
-private theorem bipAdj_irrefl (x : BipNode c K₀) : ¬bipAdj c K₀ x x := by
-  cases x <;> simp [bipAdj]
-
 /-- Simple graph on `BipNode c K₀` induced by `bipAdj`. -/
-private def bipSimpleGraph : SimpleGraph (BipNode c K₀) where
+@[expose] def bipSimpleGraph : SimpleGraph (BipNode c K₀) where
   Adj := bipAdj c K₀
-  symm := ⟨fun _ _ h => bipAdj_symm c K₀ h⟩
-  loopless := ⟨bipAdj_irrefl c K₀⟩
+  symm := ⟨fun x y h => by cases x <;> cases y <;> exact h⟩
+  loopless := ⟨fun x => by cases x <;> simp [bipAdj]⟩
 
 /-- Non-backtracking branching bound on `BipNode c K₀`: `r` at circuit nodes and `|e| - 1` at
 pruned hyperedges. -/
-private noncomputable def bipBranch (r : ℕ) : BipNode c K₀ → ℕ
+@[expose] noncomputable def bipBranch (r : ℕ) : BipNode c K₀ → ℕ
   | .inl _ => r
   | .inr e => (hyperEdge c e.val).card - 1
 
@@ -76,14 +70,14 @@ private theorem one_le_bipBranch {r : ℕ} (hr : 2 ≤ r) (x : BipNode c K₀) :
     omega
 
 /-- Adaptive step attenuation `θ / √(√(br x) * √(br y))` along an incidence step `(x, y)`. -/
-private noncomputable def stepWeight (r : ℕ) (θ : ℝ) (x y : BipNode c K₀) : ℝ :=
+@[expose] noncomputable def stepWeight (r : ℕ) (θ : ℝ) (x y : BipNode c K₀) : ℝ :=
   θ / √(√(bipBranch c K₀ r x : ℝ) * √(bipBranch c K₀ r y : ℝ))
 
-private theorem stepWeight_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c K₀) :
+theorem stepWeight_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c K₀) :
     0 ≤ stepWeight c K₀ r θ x y :=
   div_nonneg hθ (sqrt_nonneg _)
 
-private theorem stepWeight_le {r : ℕ} (hr : 2 ≤ r) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c K₀) :
+theorem stepWeight_le {r : ℕ} (hr : 2 ≤ r) {θ : ℝ} (hθ : 0 ≤ θ) (x y : BipNode c K₀) :
     stepWeight c K₀ r θ x y ≤ θ := by
   have hx1 : (1 : ℝ) ≤ (bipBranch c K₀ r x : ℝ) := by exact_mod_cast one_le_bipBranch c K₀ hr x
   have hy1 : (1 : ℝ) ≤ (bipBranch c K₀ r y : ℝ) := by exact_mod_cast one_le_bipBranch c K₀ hr y
@@ -102,7 +96,7 @@ private theorem stepWeight_sq (r : ℕ) (θ : ℝ) (x y : BipNode c K₀) :
 
 open Classical in
 /-- Radius-`m` walk-maximum kernel on `BipNode c K₀ → HyperNode c → ℝ`. -/
-private noncomputable def walkMax (r : ℕ) (θ : ℝ) : ℕ → BipNode c K₀ → HyperNode c → ℝ
+noncomputable def walkMax (r : ℕ) (θ : ℝ) : ℕ → BipNode c K₀ → HyperNode c → ℝ
   | 0, .inl v, z => if v = z then 1 else 0
   | 0, .inr _, _ => 0
   | m + 1, x, z =>
@@ -115,20 +109,20 @@ private theorem walkMax_mono_step (r : ℕ) (θ : ℝ) (m : ℕ) (x : BipNode c 
   classical
   exact Finset.le_max' _ _ (Finset.mem_insert_self _ _)
 
-private theorem walkMax_mono (r : ℕ) (θ : ℝ) {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) (x : BipNode c K₀)
+theorem walkMax_mono (r : ℕ) (θ : ℝ) {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂) (x : BipNode c K₀)
     (z : HyperNode c) : walkMax c K₀ r θ m₁ x z ≤ walkMax c K₀ r θ m₂ x z := by
   induction hm with
   | refl => exact le_rfl
   | step _ ih => exact ih.trans (walkMax_mono_step c K₀ r θ _ x z)
 
-private theorem walkMax_nonneg (r : ℕ) {θ : ℝ} (_hθ : 0 ≤ θ) (m : ℕ) (x : BipNode c K₀)
+theorem walkMax_nonneg (r : ℕ) (θ : ℝ) (m : ℕ) (x : BipNode c K₀)
     (z : HyperNode c) : 0 ≤ walkMax c K₀ r θ m x z := by
   refine le_trans ?_ (walkMax_mono c K₀ r θ (Nat.zero_le m) x z)
   cases x with
   | inl v => dsimp only [walkMax]; split_ifs <;> norm_num
   | inr _ => exact le_rfl
 
-private theorem step_mul_walkMax_le (r : ℕ) (θ : ℝ) (m : ℕ) {x y : BipNode c K₀}
+theorem step_mul_walkMax_le (r : ℕ) (θ : ℝ) (m : ℕ) {x y : BipNode c K₀}
     (hadj : bipAdj c K₀ x y) (z : HyperNode c) :
     stepWeight c K₀ r θ x y * walkMax c K₀ r θ m y z ≤ walkMax c K₀ r θ (m + 1) x z := by
   classical
@@ -154,10 +148,14 @@ private theorem exists_step_of_walkMax_lt (r : ℕ) (θ : ℝ) (m : ℕ) {x : Bi
   · obtain ⟨y, hy, heq⟩ := Finset.mem_image.mp himg
     exact ⟨y, (Finset.mem_filter.mp hy).2, heq.symm⟩
 
-private theorem one_le_norm_walkMax (r : ℕ) (θ : ℝ) (m : ℕ) (v : HyperNode c) :
+/-- Diagonal entry lower bound `1 ≤ walkMax c K₀ r θ m (.inl v) v`. -/
+theorem one_le_walkMax_self (r : ℕ) (θ : ℝ) (m : ℕ) (v : HyperNode c) :
+    1 ≤ walkMax c K₀ r θ m (.inl v) v := by
+  simpa [walkMax] using walkMax_mono c K₀ r θ (Nat.zero_le m) (.inl v) v
+
+theorem one_le_norm_walkMax (r : ℕ) (θ : ℝ) (m : ℕ) (v : HyperNode c) :
     1 ≤ ‖WithLp.toLp 2 (walkMax c K₀ r θ m (.inl v))‖ := by
-  have hv1 : 1 ≤ walkMax c K₀ r θ m (.inl v) v := by
-    simpa [walkMax] using walkMax_mono c K₀ r θ (Nat.zero_le m) (.inl v) v
+  have hv1 : 1 ≤ walkMax c K₀ r θ m (.inl v) v := one_le_walkMax_self c K₀ r θ m v
   have hsq : 1 ≤ ‖WithLp.toLp 2 (walkMax c K₀ r θ m (.inl v))‖ ^ 2 := by
     rw [EuclideanSpace.real_norm_sq_eq]
     calc (1 : ℝ) ≤ walkMax c K₀ r θ m (.inl v) v ^ 2 := by nlinarith
@@ -226,7 +224,7 @@ private theorem card_bipAdj_ne_le {r : ℕ} (hfan : c.FanInAtMost r) {prev x : B
     dsimp only [bipBranch]
     omega
 
-private theorem degree_bipSimpleGraph_le {r : ℕ} (hfan : c.FanInAtMost r)
+theorem degree_bipSimpleGraph_le {r : ℕ} (hfan : c.FanInAtMost r)
     [DecidableRel (bipSimpleGraph c K₀).Adj] (x : BipNode c K₀) :
     (bipSimpleGraph c K₀).degree x ≤ max (r + 1) K₀ := by
   classical
@@ -238,7 +236,7 @@ private theorem degree_bipSimpleGraph_le {r : ℕ} (hfan : c.FanInAtMost r)
   rw [heq]
   exact card_bipAdj_le c K₀ hfan x
 
-private theorem edist_le_of_walkMax_ne_zero {r : ℕ} {θ : ℝ} :
+theorem edist_le_of_walkMax_ne_zero {r : ℕ} {θ : ℝ} :
     ∀ {m : ℕ} {x : BipNode c K₀} {z : HyperNode c},
       walkMax c K₀ r θ m x z ≠ 0 → (bipSimpleGraph c K₀).edist x (.inl z) ≤ m
   | 0, .inl v, z, hne => by
@@ -276,6 +274,14 @@ private noncomputable def edgeBoundaryMass (r : ℕ) (θ : ℝ) (m : ℕ) (prev 
       walkMax c K₀ r θ m prev z < walkMax c K₀ r θ (m + 1) prev z ∧
       walkMax c K₀ r θ (m + 1) prev z = stepWeight c K₀ r θ prev x * walkMax c K₀ r θ m x z),
     walkMax c K₀ r θ m x z ^ 2 / √(bipBranch c K₀ r x : ℝ)
+
+/-- Subadditivity of nonnegative `Finset` sums over unions. -/
+private theorem sum_union_le_of_nonneg {α : Type*} [DecidableEq α] {A B : Finset α} {f : α → ℝ}
+    (hf : ∀ x, 0 ≤ f x) :
+    ∑ x ∈ A ∪ B, f x ≤ (∑ x ∈ A, f x) + ∑ x ∈ B, f x := by
+  have h1 := Finset.sum_union_inter (s₁ := A) (s₂ := B) (f := f)
+  have h2 : 0 ≤ ∑ x ∈ A ∩ B, f x := Finset.sum_nonneg fun x _ => hf x
+  linarith
 
 private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) {θ : ℝ}
     (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) :
@@ -323,7 +329,7 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
         have hy_ne : y ≠ prev := by
           -- A backtracking step `prev → x → prev` cannot improve `walkMax` at `prev`.
           rintro rfl
-          have h0 := walkMax_nonneg c K₀ r hθ0.le m y z
+          have h0 := walkMax_nonneg c K₀ r θ m y z
           have hxy := mul_le_of_le_one_left h0 ((stepWeight_le c K₀ hr hθ0.le x y).trans hθ1)
           have hyx := mul_le_of_le_one_left (mul_nonneg (stepWeight_nonneg c K₀ r hθ0.le x y) h0)
             ((stepWeight_le c K₀ hr hθ0.le y x).trans hθ1)
@@ -377,7 +383,7 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
 /-- **Non-backtracking boundary-mass bound:** for every `x : BipNode c K₀` and `m : ℕ`, the sum of
 `walkMax (m + 1) x z ^ 2` over coordinates where step `m + 1` strictly improves `walkMax m x z` is
 at most `max (r + 1) K₀ * θ ^ (2 (m + 1))`. -/
-private theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) {θ : ℝ}
+theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) {θ : ℝ}
     (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) (m : ℕ) (x : BipNode c K₀) :
     open Classical in
     ∑ z ∈ Finset.univ.filter (fun z => walkMax c K₀ r θ m x z < walkMax c K₀ r θ (m + 1) x z),
@@ -438,7 +444,7 @@ private theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanI
 
 /-- Two-step boundary mass bound: coordinates where `walkMax (m + 2) x z > walkMax m x z` have
 sum of squares at most `2 * max (r + 1) K₀ * θ ^ (2 * m + 2)`. -/
-private theorem sum_sq_walkMax_twoStep_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
+theorem sum_sq_walkMax_twoStep_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
     {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) (m : ℕ) (x : BipNode c K₀) :
     open Classical in
     ∑ z ∈ Finset.univ.filter (fun z => walkMax c K₀ r θ m x z < walkMax c K₀ r θ (m + 2) x z),
