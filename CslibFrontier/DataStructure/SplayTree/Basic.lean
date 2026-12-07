@@ -241,9 +241,9 @@ theorem focusMin_spec {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
   fun_induction focusMin t ctx with
   | case1 => cases hf
   | case2 a l r ctx ih =>
-    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, hf⟩
+    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, ⟨⟩⟩
     · exact ih hl
-    · cases hf; exact ⟨rfl, (focusMin_eq_none_iff l _).mp hl⟩
+    · exact ⟨rfl, (focusMin_eq_none_iff l _).mp hl⟩
 
 theorem focusMax_spec {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
     (hf : focusMax t ctx = some f) :
@@ -251,9 +251,9 @@ theorem focusMax_spec {t : BinaryTree α} {ctx : List (Frame α)} {f : Focus α}
   fun_induction focusMax t ctx with
   | case1 => cases hf
   | case2 a l r ctx ih =>
-    rcases Option.or_eq_some_iff.mp hf with hr | ⟨hr, hf⟩
+    rcases Option.or_eq_some_iff.mp hf with hr | ⟨hr, ⟨⟩⟩
     · exact ih hr
-    · cases hf; exact ⟨rfl, (focusMax_eq_none_iff r _).mp hr⟩
+    · exact ⟨rfl, (focusMax_eq_none_iff r _).mp hr⟩
 
 /-- Splay the leftmost (minimum) node of `t` to the root. -/
 @[expose] def splayMin (t : BinaryTree α) : SplayResult α :=
@@ -301,9 +301,9 @@ private theorem allLeft_focusMin {t : BinaryTree α} {ctx : List (Frame α)} {f 
   fun_induction focusMin t ctx with
   | case1 => cases hf
   | case2 a l r ctx ih =>
-    rcases Option.or_eq_some_iff.mp hf with hl | ⟨_, hf⟩
+    rcases Option.or_eq_some_iff.mp hf with hl | ⟨_, ⟨⟩⟩
     · exact ih hctx hl
-    · cases hf; exact hctx
+    · exact hctx
 
 private theorem left_nil_splayUp (x : α) (r : BinaryTree α) :
     ∀ ctx : List (Frame α), AllLeft ctx →
@@ -336,9 +336,9 @@ private theorem allRight_focusMax {t : BinaryTree α} {ctx : List (Frame α)} {f
   fun_induction focusMax t ctx with
   | case1 => cases hf
   | case2 a l r ctx ih =>
-    rcases Option.or_eq_some_iff.mp hf with hr | ⟨_, hf⟩
+    rcases Option.or_eq_some_iff.mp hf with hr | ⟨_, ⟨⟩⟩
     · exact ih hctx hr
-    · cases hf; exact hctx
+    · exact hctx
 
 private theorem right_nil_splayUp (x : α) (l : BinaryTree α) :
     ∀ ctx : List (Frame α), AllRight ctx →
@@ -377,9 +377,9 @@ theorem focusMin_ctx_length {t : BinaryTree α} {ctx : List (Frame α)} {f : Foc
   fun_induction focusMin t ctx with
   | case1 => cases hf
   | case2 a l r ctx ih =>
-    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, hf⟩
+    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, ⟨⟩⟩
     · simpa only [List.length_cons, minimumVisits, Nat.add_assoc, Nat.add_comm 1] using ih hl
-    · cases hf; simp [(focusMin_eq_none_iff l _).mp hl, minimumVisits]
+    · simp [(focusMin_eq_none_iff l _).mp hl, minimumVisits]
 
 theorem elements_plug_congr {t₁ t₂ : BinaryTree α} (ctx : List (Frame α))
     (he : elements t₁ = elements t₂) :
@@ -505,25 +505,36 @@ Figure 6). -/
     focusSearch x t ctx = none ↔ t = .nil := by
   fun_cases focusSearch x t ctx <;> simp
 
+/-- One step of `focusSearch`: it descends into the child on `x`'s side, falling back to the node
+itself when that child is empty, or stops at a node whose key is `x`. -/
+private theorem focusSearch_node_eq_some {x a : α} {l r : BinaryTree α} {ctx : List (Frame α)}
+    {f : Focus α} (hf : focusSearch x (.node a l r) ctx = some f) :
+    x < a ∧ (focusSearch x l (.left a r :: ctx) = some f ∨ l = .nil ∧ f = ⟨a, l, r, ctx⟩) ∨
+      a < x ∧ (focusSearch x r (.right l a :: ctx) = some f ∨ r = .nil ∧ f = ⟨a, l, r, ctx⟩) ∨
+      x = a ∧ f = ⟨a, l, r, ctx⟩ := by
+  simp only [focusSearch] at hf
+  split_ifs at hf with hxa hax
+  · exact .inl ⟨hxa, (Option.or_eq_some_iff.mp hf).imp_right fun ⟨hl, hf⟩ =>
+      ⟨(focusSearch_eq_none_iff x l _).mp hl, (Option.some.inj hf).symm⟩⟩
+  · exact .inr (.inl ⟨hax, (Option.or_eq_some_iff.mp hf).imp_right fun ⟨hr, hf⟩ =>
+      ⟨(focusSearch_eq_none_iff x r _).mp hr, (Option.some.inj hf).symm⟩⟩)
+  · exact .inr (.inr ⟨le_antisymm (le_of_not_gt hax) (le_of_not_gt hxa), (Option.some.inj hf).symm⟩)
+
 theorem focusSearch_toTree_and_length {x : α} {t : BinaryTree α} {ctx : List (Frame α)}
     {f : Focus α} (hf : focusSearch x t ctx = some f) :
     f.toTree = plug t ctx ∧ f.ctx.length + 1 = ctx.length + searchVisits x t := by
-  fun_induction focusSearch x t ctx with
-  | case1 => cases hf
-  | case2 a l r ctx hxa ih =>
-    rcases Option.or_eq_some_iff.mp hf with hl | ⟨hl, ⟨⟩⟩
-    · refine (ih hl).imp_right fun hlen => ?_
+  induction t generalizing ctx with
+  | nil => simp [focusSearch] at hf
+  | node a l r ihl ihr =>
+    rcases focusSearch_node_eq_some hf with
+      ⟨hxa, hl | ⟨rfl, rfl⟩⟩ | ⟨hax, hr | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl⟩
+    · refine (ihl hl).imp_right fun hlen => ?_
       simp only [List.length_cons, searchVisits, hxa, ↓reduceIte] at hlen ⊢; omega
-    · simp [(focusSearch_eq_none_iff x l _).mp hl, Focus.toTree, Focus.sub, searchVisits, hxa]
-  | case3 a l r ctx _ hax ih =>
-    rcases Option.or_eq_some_iff.mp hf with hr | ⟨hr, ⟨⟩⟩
-    · refine (ih hr).imp_right fun hlen => ?_
+    · simp [Focus.toTree, Focus.sub, searchVisits, hxa]
+    · refine (ihr hr).imp_right fun hlen => ?_
       simp only [List.length_cons, searchVisits, lt_asymm hax, hax, ↓reduceIte] at hlen ⊢; omega
-    · simp [(focusSearch_eq_none_iff x r _).mp hr, Focus.toTree, Focus.sub, searchVisits,
-        lt_asymm hax, hax]
-  | case4 a l r ctx hxa hax =>
-    cases hf
-    simp [Focus.toTree, Focus.sub, searchVisits, hxa, hax]
+    · simp [Focus.toTree, Focus.sub, searchVisits, lt_asymm hax, hax]
+    · simp [Focus.toTree, Focus.sub, searchVisits]
 
 /-- Search step to the left of `a` for `focusSearch_ordered_spec`: if the search continues left of
 `a` and returns a key `k ≤ a` satisfying the invariant on `l` (vacuously when `l` is empty and
@@ -568,26 +579,19 @@ theorem focusSearch_ordered_spec {x : α} {t : BinaryTree α} {ctx : List (Frame
     f.key ∈ elements t ∧
       (x ∈ elements t → f.key = x) ∧
       (∀ y ∈ elements t, ¬ (x < y ∧ y < f.key) ∧ ¬ (f.key < y ∧ y < x)) := by
-  fun_induction focusSearch x t ctx with
-  | case1 => cases hf
-  | case2 a l r ctx hxa ih =>
-    obtain ⟨hl, _, hla, har⟩ := ht
-    rcases Option.or_eq_some_iff.mp hf with hfl | ⟨hfl, ⟨⟩⟩
-    · obtain ⟨hmem, hxeq, hbet⟩ := ih hl hfl
+  induction t generalizing ctx with
+  | nil => simp [focusSearch] at hf
+  | node a l r ihl ihr =>
+    obtain ⟨hl, hr, hla, har⟩ := ht
+    rcases focusSearch_node_eq_some hf with
+      ⟨hxa, hfl | ⟨rfl, rfl⟩⟩ | ⟨hax, hfr | ⟨rfl, rfl⟩⟩ | ⟨rfl, rfl⟩
+    · obtain ⟨hmem, hxeq, hbet⟩ := ihl hl hfl
       exact focusSearch_spec_left hxa har (hla _ hmem).le (.inr hmem) hxeq hbet
-    · rw [(focusSearch_eq_none_iff x l _).mp hfl]
-      exact focusSearch_spec_left hxa har le_rfl (.inl rfl) (by simp) (by simp)
-  | case3 a l r ctx _ hax ih =>
-    obtain ⟨_, hr, hla, har⟩ := ht
-    rcases Option.or_eq_some_iff.mp hf with hfr | ⟨hfr, ⟨⟩⟩
-    · obtain ⟨hmem, hxeq, hbet⟩ := ih hr hfr
+    · exact focusSearch_spec_left hxa har le_rfl (.inl rfl) (by simp) (by simp)
+    · obtain ⟨hmem, hxeq, hbet⟩ := ihr hr hfr
       exact focusSearch_spec_right hax hla (har _ hmem).le (.inr hmem) hxeq hbet
-    · rw [(focusSearch_eq_none_iff x r _).mp hfr]
-      exact focusSearch_spec_right hax hla le_rfl (.inl rfl) (by simp) (by simp)
-  | case4 a l r ctx hxa hax =>
-    cases hf
-    obtain rfl : x = a := le_antisymm (le_of_not_gt hax) (le_of_not_gt hxa)
-    exact ⟨by simp, fun _ => rfl, fun _ _ => and_self_iff.mpr fun h => lt_asymm h.1 h.2⟩
+    · exact focusSearch_spec_right hax hla le_rfl (.inl rfl) (by simp) (by simp)
+    · exact ⟨by simp, fun _ => rfl, fun _ _ => and_self_iff.mpr fun h => lt_asymm h.1 h.2⟩
 
 /-! ### Core Splaying Operations -/
 

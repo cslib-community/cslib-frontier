@@ -2124,26 +2124,28 @@ private theorem universalTreeLB_ge_add_half {n : ℕ} (hn : 2 ≤ n) (h : ℕ) :
 
 private theorem choose_le_universalTreeLB (h : ℕ) {n : ℕ} (hn : 1 ≤ n) :
     Nat.choose (Nat.log 2 n + h) h ≤ universalTreeLB n h := by
-  match h, n with
-  | 0, _ + 1 => simp [universalTreeLB]
-  | 0, 0 | _ + 1, 0 => omega
-  | _ + 1, 1 => simp [universalTreeLB_one]
-  | h + 1, n + 2 =>
-    have hn2 : 2 ≤ n + 2 := by omega
-    have hhalf_pos : 1 ≤ (n + 2) / 2 := by omega
-    have hlog_half : Nat.log 2 ((n + 2) / 2) + 1 = Nat.log 2 (n + 2) := by
-      rw [Nat.log_of_one_lt_of_le (by decide) hn2, Nat.add_comm]
-    have h1 := choose_le_universalTreeLB h hn
-    have h2 := choose_le_universalTreeLB (h + 1) hhalf_pos
-    have harg : Nat.log 2 ((n + 2) / 2) + (h + 1) = Nat.log 2 (n + 2) + h := by omega
-    rw [harg] at h2
-    calc Nat.choose (Nat.log 2 (n + 2) + (h + 1)) (h + 1)
-        = Nat.choose (Nat.log 2 (n + 2) + h) h + Nat.choose (Nat.log 2 (n + 2) + h) (h + 1) := by
-          rw [← Nat.add_assoc, Nat.choose_succ_succ]
-      _ ≤ universalTreeLB (n + 2) h + universalTreeLB ((n + 2) / 2) (h + 1) := Nat.add_le_add h1 h2
-      _ ≤ universalTreeLB (n + 2) (h + 1) := universalTreeLB_ge_add_half hn2 h
-termination_by h + n
-decreasing_by all_goals omega
+  generalize hs : Nat.log 2 n + h = s
+  induction s generalizing h n with
+  | zero =>
+    match h, n with
+    | 0, _ + 1 => simp [universalTreeLB]
+    | _, 0 => cases hn
+    | _ + 1, _ => cases hs
+  | succ s ih =>
+    match h, n with
+    | 0, _ + 1 => simp [universalTreeLB]
+    | _, 0 => cases hn
+    | _ + 1, 1 => simp [← hs, universalTreeLB_one]
+    | h + 1, n + 2 =>
+      have hn2 : 2 ≤ n + 2 := Nat.le_add_left 2 n
+      have hlog := Nat.log_of_one_lt_of_le (by decide) hn2
+      calc Nat.choose (s + 1) (h + 1)
+          = Nat.choose s h + Nat.choose s (h + 1) := Nat.choose_succ_succ s h
+        _ ≤ universalTreeLB (n + 2) h + universalTreeLB ((n + 2) / 2) (h + 1) :=
+            Nat.add_le_add (ih h hn (Nat.succ.inj hs))
+              (ih (h + 1) (Nat.div_pos hn2 (by decide))
+                (Nat.succ.inj (by rwa [hlog, Nat.add_right_comm] at hs)))
+        _ ≤ universalTreeLB (n + 2) (h + 1) := universalTreeLB_ge_add_half hn2 h
 
 private theorem pow_le_choose_mul (q k : ℕ) : q ^ k ≤ Nat.choose (q * k) k := by
   by_cases hq : q = 0
@@ -2174,16 +2176,15 @@ private theorem pow_le_choose_mul (q k : ℕ) : q ^ k ≤ Nat.choose (q * k) k :
     exact Nat.le_of_mul_le_mul_left hfull (Nat.factorial_pos k)
 
 private theorem le_two_pow_half_ceil (k : ℕ) (hk : 4 ≤ k) : k ≤ 2 ^ (k - k / 2) := by
-  if hlt : k < 6 then
-    have : k = 4 ∨ k = 5 := by omega
-    rcases this with rfl | rfl <;> decide
-  else
-    have hih := le_two_pow_half_ceil (k - 2) (by omega)
-    have hexp : k - k / 2 = (k - 2 - (k - 2) / 2) + 1 := by omega
-    rw [hexp, pow_succ]
-    omega
-termination_by k
-decreasing_by omega
+  have hpow : ∀ d : ℕ, 2 * (d + 2) ≤ 2 ^ (d + 2) := fun d => by
+    induction d with
+    | zero => decide
+    | succ d ih => rw [pow_succ]; omega
+  have hm : 2 ≤ k - k / 2 := by omega
+  have h2m : k ≤ 2 * (k - k / 2) := by omega
+  have h := hpow (k - k / 2 - 2)
+  rw [Nat.sub_add_cancel hm] at h
+  exact le_trans h2m h
 
 /-- Two-sided all-`(n, h)` binomial pincer (`C(⌊log₂ n⌋ + h, h) ≤ T.leafCount` for every
 **unordered** `(n, h)`-universal tree `T`, matched from above by `jlTree n h` with

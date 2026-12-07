@@ -620,11 +620,11 @@ sequence `xs` ([SleatorTarjan1985b], Section 2, p. 658). -/
 
 theorem splaySeqRotations_le_splaySeqCost (xs : List α) (t : BinaryTree α) :
     splaySeqRotations xs t ≤ splaySeqCost xs t := by
-  fun_induction splaySeq xs t with
-  | case1 => exact le_rfl
-  | case2 x xs t _ _ ih =>
+  induction xs generalizing t with
+  | nil => exact le_rfl
+  | cons x xs ih =>
     simp only [splaySeqRotations, splaySeqCost, splaySeq, List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (rotations_le_splayCost _) ih
+    exact Nat.add_le_add (rotations_le_splayCost _) (ih _)
 
 theorem splaySeq_ordered_and_elements (xs : List α) {t : BinaryTree α} (ht : Ordered t) :
     Ordered (splaySeq xs t).1 ∧ elements (splaySeq xs t).1 = elements t := by

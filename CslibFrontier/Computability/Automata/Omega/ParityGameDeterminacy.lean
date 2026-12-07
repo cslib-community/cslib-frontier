@@ -965,27 +965,28 @@ private theorem zielonkaOn_spec {V : Type*} [DecidableEq V] (G : ParityGame V)
     (G.zielonkaOn U).1 ∪ (G.zielonkaOn U).2 = U ∧
     (∃ σ : PosStrategy V, G.SubWin U true σ (G.zielonkaOn U).1) ∧
     (∃ τ : PosStrategy V, G.SubWin U false τ (G.zielonkaOn U).2) := by
+  have hopp {U A : Finset V} {plr : Bool} {res₁ : Finset V × Finset V}
+      {σ₁E σ₁O : PosStrategy V}
+      (hwin₁E : G.SubWin (U \ A) true σ₁E res₁.1)
+      (hwin₁O : G.SubWin (U \ A) false σ₁O res₁.2) :
+      let W := (if plr = true then res₁.2 else res₁.1) ∩ U
+      W = (if plr = true then res₁.2 else res₁.1) ∧ W ⊆ U \ A ∧
+        ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W := by
+    cases plr
+    · have heq : res₁.1 ∩ U = res₁.1 :=
+        inter_eq_left.mpr (Subset.trans hwin₁E.subset sdiff_subset)
+      exact ⟨heq, heq.symm ▸ hwin₁E.subset, σ₁E, heq.symm ▸ hwin₁E⟩
+    · have heq : res₁.2 ∩ U = res₁.2 :=
+        inter_eq_left.mpr (Subset.trans hwin₁O.subset sdiff_subset)
+      exact ⟨heq, heq.symm ▸ hwin₁O.subset, σ₁O, heq.symm ▸ hwin₁O⟩
   fun_induction G.zielonkaOn U with
   | case1 U hU_ne d plr Pd A res₁ W₁opp hW_ne B res₂ hplr ih₁ _ _ _ ih₂
   | case2 U hU_ne d plr Pd A res₁ W₁opp hW_ne B res₂ hplr ih₁ _ _ _ ih₂ =>
     obtain ⟨hUA_sub, hUA_trap⟩ :=
       G.sdiff_finAttractor_subarena hU_sub (filter_subset (fun u => G.prio u = d) U) plr
-    obtain ⟨_, hunion₁, ⟨σ₁E, hwin₁E⟩, ⟨σ₁O, hwin₁O⟩⟩ := ih₁ hUA_sub
-    have hW₁opp_eq : W₁opp = if plr = true then res₁.2 else res₁.1 := by
-      refine inter_eq_left.mpr ?_
-      cases plr
-      · exact Subset.trans hwin₁E.subset sdiff_subset
-      · exact Subset.trans hwin₁O.subset sdiff_subset
-    have hW₁opp_sub : W₁opp ⊆ U \ A := by
-      rw [hW₁opp_eq]
-      cases plr
-      · exact hwin₁E.subset
-      · exact hwin₁O.subset
-    have hW₁opp_win : ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W₁opp := by
-      rw [hW₁opp_eq]
-      cases plr
-      · exact ⟨σ₁E, hwin₁E⟩
-      · exact ⟨σ₁O, hwin₁O⟩
+    obtain ⟨_, _, ⟨_, hwin₁E⟩, ⟨_, hwin₁O⟩⟩ := ih₁ hUA_sub
+    obtain ⟨_, (hW₁opp_sub : W₁opp ⊆ U \ A),
+      (hW₁opp_win : ∃ τ₁, G.SubWin (U \ A) (!plr) τ₁ W₁opp)⟩ := hopp hwin₁E hwin₁O
     obtain ⟨hUB_sub, hUB_trap⟩ := G.sdiff_finAttractor_subarena hU_sub
       (Subset.trans hW₁opp_sub sdiff_subset) (!plr)
     obtain ⟨hdisj₂, hunion₂, hwin₂E, hwin₂O⟩ := ih₂ hUB_sub
@@ -996,16 +997,11 @@ private theorem zielonkaOn_spec {V : Type*} [DecidableEq V] (G : ParityGame V)
   | case4 U hU_ne d plr Pd A res₁ W₁opp hW_ne hplr ih₁ =>
     obtain ⟨hUA_sub, _⟩ :=
       G.sdiff_finAttractor_subarena hU_sub (filter_subset (fun u => G.prio u = d) U) plr
-    obtain ⟨_, hunion₁, ⟨σ₁E, hwin₁E⟩, ⟨σ₁O, hwin₁O⟩⟩ := ih₁ hUA_sub
-    have hW₁opp_eq : W₁opp = if plr = true then res₁.2 else res₁.1 := by
-      refine inter_eq_left.mpr ?_
-      cases plr
-      · exact Subset.trans hwin₁E.subset sdiff_subset
-      · exact Subset.trans hwin₁O.subset sdiff_subset
+    obtain ⟨_, hunion₁, ⟨_, hwin₁E⟩, ⟨_, hwin₁O⟩⟩ := ih₁ hUA_sub
     dsimp only [plr, d] at hplr
     simpa only [hplr, Bool.false_eq_true, ↓reduceIte] using
       G.zielonka_step_empty hU_sub hunion₁ hwin₁E hwin₁O
-        (hW₁opp_eq ▸ not_nonempty_iff_eq_empty.mp hW_ne)
+        ((hopp hwin₁E hwin₁O).1 ▸ not_nonempty_iff_eq_empty.mp hW_ne)
   | case5 U hU_ne =>
     have hU_empty : U = ∅ := not_nonempty_iff_eq_empty.mp hU_ne
     subst hU_empty

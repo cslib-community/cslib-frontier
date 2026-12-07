@@ -1331,32 +1331,30 @@ access cost `splaySeqCost`. -/
 theorem splaySeqCost_le_splayStrategy_touchedCost {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     splaySeqCost xs t₀ ≤ (splayStrategy.execute ht₀ hxs).touchedCost := by
-  fun_induction splaySeq xs t₀ with
-  | case1 => exact le_rfl
-  | case2 x xs t₀ res _ ih =>
+  induction xs generalizing t₀ with
+  | nil => exact le_rfl
+  | cons x xs ih =>
     rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqCost_cons]
     have hhead := splayAccess_touchedCost ht₀ (hxs x List.mem_cons_self)
     have hst : splayCost (splay x t₀) ≤ (splay x t₀).rotations + 1 := by
       simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
-    dsimp only [res] at htail
     omega
 
 /-- `splayStrategy`'s touched-node cost is at most `2 * splaySeqCost`. -/
 theorem splayStrategy_touchedCost_le {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     (splayStrategy.execute ht₀ hxs).touchedCost ≤ 2 * splaySeqCost xs t₀ := by
-  fun_induction splaySeq xs t₀ with
-  | case1 => exact le_rfl
-  | case2 x xs t₀ res _ ih =>
+  induction xs generalizing t₀ with
+  | nil => exact le_rfl
+  | cons x xs ih =>
     rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqCost_cons]
     have hhead := splayAccess_touchedCost ht₀ (hxs x List.mem_cons_self)
     have hst : (splay x t₀).rotations + 1 ≤ 2 * splayCost (splay x t₀) := by
       simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
-    dsimp only [res] at htail
     omega
 
 /-- `splayStrategy`'s atomic step cost is lower-bounded by `splaySeqCost`. -/
@@ -1370,16 +1368,15 @@ theorem splaySeqCost_le_splayStrategy_stepCost {t₀ : BinaryTree α} (ht₀ : O
 theorem splayStrategy_stepCost_le {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     (splayStrategy.execute ht₀ hxs).stepCost ≤ 4 * splaySeqCost xs t₀ := by
-  fun_induction splaySeq xs t₀ with
-  | case1 => exact le_rfl
-  | case2 x xs t₀ res _ ih =>
+  induction xs generalizing t₀ with
+  | nil => exact le_rfl
+  | cons x xs ih =>
     rw [splayStrategy_execute_cons, BSTExecution.stepCost, splaySeqCost_cons]
     have hhead := (splayAccess_stepCost_bounds ht₀ (hxs x List.mem_cons_self)).2
     have hst : 3 * (splay x t₀).rotations + 1 ≤ 4 * splayCost (splay x t₀) := by
       simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
-    dsimp only [res] at htail
     omega
 
 end OnlineAndSplay
