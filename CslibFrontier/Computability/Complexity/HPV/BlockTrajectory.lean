@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.BlockNetwork
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -603,6 +604,53 @@ private theorem trueWinIn_eq {τ : Schedule k m} (w : Fin m → EpochWitness) (e
       congrFun (hhead e'.val hlt.le).symm (some ℓ)]
     exact S.tapes_runUpTo_succ_port w e' ℓ η'
 
+private theorem epochLocalHolds_step_at {c_α c_blk : ℕ}
+    (τ : Schedule k m) {codeControl : Control → Fin c_α → Bool}
+    {codeBlock : BlockVal → Fin c_blk → Bool} (hctrl : Injective codeControl)
+    (hblk : Injective codeBlock) (y : LiveWire τ c_α c_blk → Bool)
+    (w : Fin m → EpochWitness) (e : Fin m)
+    (he : S.EpochLocalHolds τ codeControl codeBlock e y (w e))
+    (ih_tr : ∀ j : Fin m, j.val < e.val → S.trajectory w j = τ j)
+    (ih_ctrl : ∀ b : Fin (m - 1), b.val < e.val →
+      (fun bit => y (.inl (b, bit))) = codeControl (S.runUpTo w (b.val + 1)).control)
+    (ih_slot : ∀ s : LiveSlot τ, s.epoch.val < e.val →
+      (fun bit => y (.inr (s, bit))) =
+        codeBlock ((S.epochStepAt w s.epoch).outWindow s.tape s.port)) :
+    S.trajectory w e = τ e ∧
+      (if hlt_m : e.val + 1 < m then
+        (fun bit => y (.inl (⟨e.val, by omega⟩, bit))) =
+          codeControl (S.epochStepAt w e).nextControl
+      else S.isAccept (S.epochStepAt w e).nextControl = true) ∧
+      ∀ ℓ η' (hlive : (nextSlot τ e ℓ η').isSome = true),
+        (fun bit => y (.inr (⟨e, ℓ, η', hlive⟩, bit))) =
+          codeBlock ((S.epochStepAt w e).outWindow ℓ η') := by
+  obtain ⟨α_in, win_in, hα, hwin_none, hwin_some, hshift, hout_ctrl, hout_slot⟩ := he
+  have hα_eq : α_in = (S.runUpTo w e.val).control := by
+    split_ifs at hα with he0
+    · rwa [he0, runUpTo_zero]
+    · have hprev := ih_ctrl ⟨e.val - 1, by omega⟩ (by dsimp only; omega)
+      rw [show (⟨e.val - 1,
+          by omega⟩ : Fin (m - 1)).val + 1 = e.val by dsimp only; omega] at hprev
+      exact hctrl (hα.symm.trans hprev)
+  have hhead_e := S.headBlock_runUpTo_eq_scheduleBlock w τ e.isLt.le ih_tr
+  have hwin_eq : win_in = fun ℓ (η : Fin 3) =>
+      (S.runUpTo w e.val).tapes ℓ ((S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1) := by
+    funext ℓ η
+    have hpb : portBlock τ e ℓ η = (S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1 := by
+      rw [portBlock, congrFun hhead_e (some ℓ)]
+    rw [← hpb, S.trueWinIn_eq w e ih_tr ℓ η]
+    cases hprev : prevSlot τ e ℓ η with
+    | none => exact hwin_none ℓ η hprev
+    | some p =>
+      exact hblk ((hwin_some ℓ η p.1 p.2 hprev).symm.trans
+        (ih_slot ⟨p.1, ℓ, p.2, isSome_nextSlot_of_prevSlot hprev⟩
+          (prevSlot_eq_some_iff.mp hprev).1))
+  have hstep_eq : S.stepEpoch e (w e) α_in win_in = S.epochStepAt w e := by
+    rw [hα_eq, hwin_eq]
+    rfl
+  rw [hstep_eq] at hshift hout_ctrl hout_slot
+  exact ⟨hshift, by split_ifs with hlt_m <;> simpa [hlt_m] using hout_ctrl, hout_slot⟩
+
 private theorem forall_epochLocalHolds_iff {c_α c_blk : ℕ} [NeZero m]
     (τ : Schedule k m) {codeControl : Control → Fin c_α → Bool}
     {codeBlock : BlockVal → Fin c_blk → Bool} (hctrl : Injective codeControl)
@@ -613,46 +661,6 @@ private theorem forall_epochLocalHolds_iff {c_α c_blk : ℕ} [NeZero m]
   have hm : 0 < m := Nat.pos_of_neZero m
   constructor
   · intro hall
-    have hstep_at (e : Fin m)
-        (ih_tr : ∀ j : Fin m, j.val < e.val → S.trajectory w j = τ j)
-        (ih_ctrl : ∀ b : Fin (m - 1), b.val < e.val →
-          (fun bit => y (.inl (b, bit))) = codeControl (S.runUpTo w (b.val + 1)).control)
-        (ih_slot : ∀ s : LiveSlot τ, s.epoch.val < e.val →
-          (fun bit => y (.inr (s, bit))) =
-            codeBlock ((S.epochStepAt w s.epoch).outWindow s.tape s.port)) :
-        S.trajectory w e = τ e ∧
-          (if hlt_m : e.val + 1 < m then
-            (fun bit => y (.inl (⟨e.val, by omega⟩, bit))) =
-              codeControl (S.epochStepAt w e).nextControl
-          else S.isAccept (S.epochStepAt w e).nextControl = true) ∧
-          ∀ ℓ η' (hlive : (nextSlot τ e ℓ η').isSome = true),
-            (fun bit => y (.inr (⟨e, ℓ, η', hlive⟩, bit))) =
-              codeBlock ((S.epochStepAt w e).outWindow ℓ η') := by
-      obtain ⟨α_in, win_in, hα, hwin_none, hwin_some, hshift, hout_ctrl, hout_slot⟩ := hall e
-      have hα_eq : α_in = (S.runUpTo w e.val).control := by
-        split_ifs at hα with he0
-        · rwa [he0, runUpTo_zero]
-        · have hprev := ih_ctrl ⟨e.val - 1, by omega⟩ (by dsimp only; omega)
-          rw [show (⟨e.val - 1,
-              by omega⟩ : Fin (m - 1)).val + 1 = e.val by dsimp only; omega] at hprev
-          exact hctrl (hα.symm.trans hprev)
-      have hhead_e := S.headBlock_runUpTo_eq_scheduleBlock w τ e.isLt.le ih_tr
-      have hwin_eq : win_in = fun ℓ (η : Fin 3) =>
-          (S.runUpTo w e.val).tapes ℓ ((S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1) := by
-        funext ℓ η
-        have hpb : portBlock τ e ℓ η = (S.runUpTo w e.val).headBlock (some ℓ) + (η : ℕ) - 1 := by
-          rw [portBlock, congrFun hhead_e (some ℓ)]
-        rw [← hpb, S.trueWinIn_eq w e ih_tr ℓ η]
-        cases hprev : prevSlot τ e ℓ η with
-        | none => exact hwin_none ℓ η hprev
-        | some p =>
-          exact hblk ((hwin_some ℓ η p.1 p.2 hprev).symm.trans
-            (ih_slot ⟨p.1, ℓ, p.2, isSome_nextSlot_of_prevSlot hprev⟩
-              (prevSlot_eq_some_iff.mp hprev).1))
-      have hstep_eq : S.stepEpoch e (w e) α_in win_in = S.epochStepAt w e := by
-        rw [hα_eq, hwin_eq]; rfl
-      rw [hstep_eq] at hshift hout_ctrl hout_slot
-      exact ⟨hshift, by split_ifs with hlt_m <;> simpa [hlt_m] using hout_ctrl, hout_slot⟩
     have hpref (n : ℕ) (hn : n ≤ m) :
         (∀ j : Fin m, j.val < n → S.trajectory w j = τ j) ∧
         (∀ b : Fin (m - 1), b.val < n →
@@ -665,7 +673,8 @@ private theorem forall_epochLocalHolds_iff {c_α c_blk : ℕ} [NeZero m]
       | succ n ih =>
         obtain ⟨ih_tr, ih_ctrl, ih_slot⟩ := ih (by omega)
         let e : Fin m := ⟨n, by omega⟩
-        obtain ⟨hshift, hout_ctrl, hout_slot⟩ := hstep_at e ih_tr ih_ctrl ih_slot
+        obtain ⟨hshift, hout_ctrl, hout_slot⟩ :=
+          S.epochLocalHolds_step_at τ hctrl hblk y w e (hall e) ih_tr ih_ctrl ih_slot
         refine ⟨fun j hj => ?_, fun b hb => ?_, fun s hs => ?_⟩
         · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | hj
           · exact ih_tr j hj
@@ -686,7 +695,8 @@ private theorem forall_epochLocalHolds_iff {c_α c_blk : ℕ} [NeZero m]
     obtain ⟨htr_all, hctrl_all, hslot_all⟩ := hpref m le_rfl
     let elast : Fin m := ⟨m - 1, by omega⟩
     have hout_last :=
-      (hstep_at elast (fun j _ => htr_all j j.isLt) (fun b _ => hctrl_all b (by omega))
+      (S.epochLocalHolds_step_at τ hctrl hblk y w elast (hall elast)
+        (fun j _ => htr_all j j.isLt) (fun b _ => hctrl_all b (by omega))
         (fun s _ => hslot_all s s.epoch.isLt)).2.1
     simp only [show ¬ elast.val + 1 < m by dsimp only [elast]; omega, ↓reduceDIte] at hout_last
     refine ⟨funext ?_, ?_, funext fun j => htr_all j j.isLt⟩
@@ -874,7 +884,8 @@ theorem exists_depth_savitchHPV_le {t s : ℝ} (ht : 1 < t) (hs : 0 < s)
     exact mul_le_of_le_one_right hs.le ((div_le_one h2d_pos).mpr hR_lt.le)
   refine ⟨d, hleaf_le, ?_⟩
   have hd_le : (d : ℝ) ≤ Real.logb 2 R + 1 := by
-    dsimp only [d]; push_cast; linarith [Nat.floor_le hlogR_pos.le]
+    dsimp only [d]
+    cast_linarith [Nat.floor_le hlogR_pos.le]
   have h4R : 4 * R ≤ (2 + R) ^ 2 := by
     linarith [sq_nonneg (R - 2), sub_sq R 2, add_sq (2 : ℝ) R]
   have hlog : 2 + Real.logb 2 R ≤ 2 * Real.logb 2 (2 + R) := by

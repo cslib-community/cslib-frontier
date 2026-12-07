@@ -830,6 +830,50 @@ both are `some true`, `some false` when either is `some false`, and `none` other
     | _, some false => some false
     | _, _ => none
 
+private theorem formulaAgreesWith_or_partialDisjointOr
+    {f : BitString n → Option Bool} {g : BitString m → Option Bool}
+    {F : Formula signature n} {G : Formula signature m}
+    (hF : FormulaAgreesWith F f) (hG : FormulaAgreesWith G g) :
+    FormulaAgreesWith ((F.rename (Fin.castAdd m)).or (G.rename (Fin.natAdd n)))
+      (partialDisjointOr f g) := by
+  intro z b hz
+  simp only [eval_or, eval_rename]
+  dsimp only [partialDisjointOr] at hz
+  cases hfx : f (fun i => z (Fin.castAdd m i)) with
+  | some b₁ =>
+    rw [hfx] at hz
+    cases b₁ with
+    | true =>
+      obtain rfl : b = true := by simpa using hz.symm
+      simp [hF (z ∘ Fin.castAdd m) true hfx]
+    | false =>
+      cases hgx : g (fun j => z (Fin.natAdd n j)) with
+      | none =>
+        rw [hgx] at hz
+        simp at hz
+      | some b₂ =>
+        rw [hgx] at hz
+        cases b₂ with
+        | false =>
+          obtain rfl : b = false := by simpa using hz.symm
+          simp [hF (z ∘ Fin.castAdd m) false hfx, hG (z ∘ Fin.natAdd n) false hgx]
+        | true =>
+          obtain rfl : b = true := by simpa using hz.symm
+          simp [hG (z ∘ Fin.natAdd n) true hgx]
+  | none =>
+    rw [hfx] at hz
+    cases hgx : g (fun j => z (Fin.natAdd n j)) with
+    | none =>
+      rw [hgx] at hz
+      simp at hz
+    | some b₂ =>
+      rw [hgx] at hz
+      cases b₂ with
+      | false => simp at hz
+      | true =>
+        obtain rfl : b = true := by simpa using hz.symm
+        simp [hG (z ∘ Fin.natAdd n) true hgx]
+
 /-- **Exact Weighted Direct-Sum Identity (Partial De Morgan, `OR`).**
 When both `f` and `g` have a `some false` witness, the weighted partial De Morgan formula size of
 `partialDisjointOr f g` equals
@@ -845,56 +889,13 @@ theorem partialWeightedFormulaSize_partialDisjointOr_eq_add
   apply le_antisymm
   · obtain ⟨F, hF, hFw⟩ := exists_agreesWith_weightedLeafSize_eq w₁ f
     obtain ⟨G, hG, hGw⟩ := exists_agreesWith_weightedLeafSize_eq w₂ g
-    let H : Formula signature (n + m) := (F.rename (Fin.castAdd m)).or (G.rename (Fin.natAdd n))
-    have hH : FormulaAgreesWith H (partialDisjointOr f g) := by
-      intro z b hz
-      simp only [H, eval_or, eval_rename]
-      dsimp only [partialDisjointOr] at hz
-      cases hfx : f (fun i => z (Fin.castAdd m i)) with
-      | none =>
-        rw [hfx] at hz
-        cases hgx : g (fun j => z (Fin.natAdd n j)) with
-        | none => rw [hgx] at hz; simp at hz
-        | some b₂ =>
-          rw [hgx] at hz
-          cases b₂ with
-          | false => simp at hz
-          | true =>
-            have hb : b = true := by simpa using hz.symm
-            subst hb
-            have := hG (z ∘ Fin.natAdd n) true hgx
-            simp [this]
-      | some b₁ =>
-        rw [hfx] at hz
-        cases b₁ with
-        | true =>
-          have hb : b = true := by simpa using hz.symm
-          subst hb
-          have := hF (z ∘ Fin.castAdd m) true hfx
-          simp [this]
-        | false =>
-          cases hgx : g (fun j => z (Fin.natAdd n j)) with
-          | none => rw [hgx] at hz; simp at hz
-          | some b₂ =>
-            rw [hgx] at hz
-            cases b₂ with
-            | false =>
-              have hb : b = false := by simpa using hz.symm
-              subst hb
-              have h1 := hF (z ∘ Fin.castAdd m) false hfx
-              have h2 := hG (z ∘ Fin.natAdd n) false hgx
-              simp [h1, h2]
-            | true =>
-              have hb : b = true := by simpa using hz.symm
-              subst hb
-              have := hG (z ∘ Fin.natAdd n) true hgx
-              simp [this]
-    refine (partialWeightedFormulaSize_le hH).trans_eq ?_
-    simp only [H, weightedLeafSize_or, weightedLeafSize_rename]
-    have hL : (Fin.addCases (motive := fun _ => ℕ) w₁ w₂) ∘ Fin.castAdd m = w₁ := by
-      funext i; exact Fin.addCases_left i
-    have hR : (Fin.addCases (motive := fun _ => ℕ) w₁ w₂) ∘ Fin.natAdd n = w₂ := by
-      funext j; exact Fin.addCases_right j
+    refine (partialWeightedFormulaSize_le
+      (formulaAgreesWith_or_partialDisjointOr hF hG)).trans_eq ?_
+    simp only [weightedLeafSize_or, weightedLeafSize_rename]
+    have hL : (Fin.addCases (motive := fun _ => ℕ) w₁ w₂) ∘ Fin.castAdd m = w₁ :=
+      funext Fin.addCases_left
+    have hR : (Fin.addCases (motive := fun _ => ℕ) w₁ w₂) ∘ Fin.natAdd n = w₂ :=
+      funext Fin.addCases_right
     rw [hL, hR, hFw, hGw]
   · obtain ⟨a₀, ha₀⟩ := hf
     obtain ⟨b₀, hb₀⟩ := hg
@@ -913,10 +914,12 @@ theorem partialWeightedFormulaSize_partialDisjointOr_eq_add
       dsimp only [partialDisjointOr]
       have h1 : (fun i : Fin n => (Fin.addCases (motive := fun _ => Formula signature n)
           input (fun j => const (b₀ j)) (Fin.castAdd m i)).eval interpretation x) = x := by
-        funext i; simp
+        funext i
+        simp
       have h2 : (fun j : Fin m => (Fin.addCases (motive := fun _ => Formula signature n)
           input (fun j => const (b₀ j)) (Fin.natAdd n j)).eval interpretation x) = b₀ := by
-        funext j; simp
+        funext j
+        simp
       rw [h1, h2, hx, hb₀]
       cases b <;> rfl
     have hHR : FormulaAgreesWith HR g := fun y b hy => by
@@ -927,10 +930,12 @@ theorem partialWeightedFormulaSize_partialDisjointOr_eq_add
       dsimp only [partialDisjointOr]
       have h1 : (fun i : Fin n => (Fin.addCases (motive := fun _ => Formula signature m)
           (fun i => const (a₀ i)) input (Fin.castAdd m i)).eval interpretation y) = a₀ := by
-        funext i; simp
+        funext i
+        simp
       have h2 : (fun j : Fin m => (Fin.addCases (motive := fun _ => Formula signature m)
           (fun i => const (a₀ i)) input (Fin.natAdd n j)).eval interpretation y) = y := by
-        funext j; simp
+        funext j
+        simp
       rw [h1, h2, ha₀, hy]
       cases b <;> rfl
     calc partialWeightedFormulaSize w₁ f + partialWeightedFormulaSize w₂ g
@@ -1069,43 +1074,47 @@ theorem formulaSize_disjointAnd_eq_add
 /-- Equivalence between `Fin (n + 1)` and `Fin (∑ j : Fin n, bumpWeight i 1 j)` placing
 `Fin.last n` at `(i, 1)` and `j.castSucc` at `(j, 0)`. -/
 private noncomputable def dupAndEquiv (i : Fin n) :
-    Fin (n + 1) ≃ Fin (∑ j : Fin n, bumpWeight i 1 j) := by
-  refine Equiv.ofBijective (fun u : Fin (n + 1) =>
-    finSigmaFinEquiv (Fin.lastCases
-      ⟨i, ⟨1, by simp [bumpWeight]⟩⟩
-      (fun j => ⟨j, ⟨0, by by_cases h : j = i <;> simp [bumpWeight, h]⟩⟩) u)) ?_
-  constructor
-  · intro u₁ u₂ h
-    have hsig := finSigmaFinEquiv.injective h
-    revert hsig
-    refine Fin.lastCases ?_ (fun j₁ => ?_) u₁ <;> refine Fin.lastCases ?_ (fun j₂ => ?_) u₂
-    · intro _; rfl
-    · intro h'
-      simp only [Fin.lastCases_last, Fin.lastCases_castSucc, Sigma.mk.inj_iff] at h'
-      obtain ⟨rfl, h2⟩ := h'
-      have hval := congrArg (fun x : Fin (bumpWeight i 1 i) => x.val) (eq_of_heq h2)
-      simp at hval
-    · intro h'
-      simp only [Fin.lastCases_last, Fin.lastCases_castSucc, Sigma.mk.inj_iff] at h'
-      obtain ⟨rfl, h2⟩ := h'
-      have hval := congrArg (fun x : Fin (bumpWeight j₁ 1 j₁) => x.val) (eq_of_heq h2)
-      simp at hval
-    · intro h'
-      simp only [Fin.lastCases_castSucc, Sigma.mk.inj_iff] at h'
-      exact congrArg Fin.castSucc h'.1
-  · intro v
-    obtain ⟨⟨j, ⟨r, hr⟩⟩, rfl⟩ := finSigmaFinEquiv.surjective v
-    by_cases hji : j = i
-    · subst hji
-      simp only [bumpWeight, Function.update_self] at hr
-      have hr2 : r = 0 ∨ r = 1 := by omega
-      rcases hr2 with rfl | rfl
-      · exact ⟨j.castSucc, by simp⟩
-      · exact ⟨Fin.last n, by simp⟩
-    · simp only [bumpWeight, Function.update_of_ne hji] at hr
-      have hr0 : r = 0 := by omega
-      subst hr0
-      exact ⟨j.castSucc, by simp⟩
+    Fin (n + 1) ≃ Fin (∑ j : Fin n, bumpWeight i 1 j) :=
+  Equiv.ofBijective
+    (fun u : Fin (n + 1) =>
+      finSigmaFinEquiv (Fin.lastCases
+        (motive := fun _ => Σ j : Fin n, Fin (bumpWeight i 1 j))
+        ⟨i, ⟨1, by simp [bumpWeight]⟩⟩
+        (fun j => ⟨j, ⟨0, by by_cases h : j = i <;> simp [bumpWeight, h]⟩⟩) u))
+    ⟨by
+      intro u₁ u₂ h
+      have hsig := finSigmaFinEquiv.injective h
+      revert hsig
+      refine Fin.lastCases ?_ (fun j₁ => ?_) u₁ <;> refine Fin.lastCases ?_ (fun j₂ => ?_) u₂
+      · intro _
+        rfl
+      · intro h'
+        simp only [Fin.lastCases_last, Fin.lastCases_castSucc, Sigma.mk.inj_iff] at h'
+        obtain ⟨rfl, h2⟩ := h'
+        have hval := congrArg (fun x : Fin (bumpWeight i 1 i) => x.val) (eq_of_heq h2)
+        simp at hval
+      · intro h'
+        simp only [Fin.lastCases_last, Fin.lastCases_castSucc, Sigma.mk.inj_iff] at h'
+        obtain ⟨rfl, h2⟩ := h'
+        have hval := congrArg (fun x : Fin (bumpWeight j₁ 1 j₁) => x.val) (eq_of_heq h2)
+        simp at hval
+      · intro h'
+        simp only [Fin.lastCases_castSucc, Sigma.mk.inj_iff] at h'
+        exact congrArg Fin.castSucc h'.1,
+     by
+      intro v
+      obtain ⟨⟨j, ⟨r, hr⟩⟩, rfl⟩ := finSigmaFinEquiv.surjective v
+      by_cases hji : j = i
+      · subst hji
+        simp only [bumpWeight, Function.update_self] at hr
+        have hr2 : r = 0 ∨ r = 1 := by omega
+        rcases hr2 with rfl | rfl
+        · exact ⟨j.castSucc, by simp⟩
+        · exact ⟨Fin.last n, by simp⟩
+      · simp only [bumpWeight, Function.update_of_ne hji] at hr
+        have hr0 : r = 0 := by omega
+        subst hr0
+        exact ⟨j.castSucc, by simp⟩⟩
 
 /-- **Single-Variable Duplication Identity.**
 Composing variable `i` with `AND₂` on one fresh variable has exact De Morgan formula size

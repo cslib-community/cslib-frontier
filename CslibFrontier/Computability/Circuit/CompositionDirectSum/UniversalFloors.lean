@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -239,6 +240,74 @@ noncomputable def exampleBoundedSmallCover :
     unfold Cslib.Threshold.coverCost
     norm_num [Finset.sum_pair (by decide : ({(0 : Fin 4)} : Finset (Fin 4)) ≠ {(2 : Fin 4)})]
 
+private theorem sum_le_sum_cover_filter {N : ℕ} {family cover : Finset (Finset (Fin N))}
+    {μ : Finset (Fin N) → ℝ} (hμ_nonneg : ∀ W, 0 ≤ μ W)
+    (hCovers : ∀ W ∈ family, ∃ S ∈ cover, S ⊆ W) :
+    ∑ W ∈ family, μ W ≤ ∑ S ∈ cover, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W := by
+  have hsub : family ⊆ cover.biUnion (fun S => univ.filter (fun W => S ⊆ W)) := by
+    intro W hW
+    rcases hCovers W hW with ⟨S, hS, hSW⟩
+    exact mem_biUnion.mpr ⟨S, hS, by simp [hSW]⟩
+  have hbi : ∀ (s : Finset (Finset (Fin N))),
+      ∑ W ∈ s.biUnion (fun S => univ.filter (fun W => S ⊆ W)), μ W ≤
+        ∑ S ∈ s, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty => simp
+    | @insert a s' ha ih =>
+      rw [Finset.biUnion_insert, Finset.sum_insert ha]
+      have hui := Finset.sum_union_inter (f := μ)
+        (s₁ := univ.filter (fun W => a ⊆ W))
+        (s₂ := s'.biUnion (fun S => univ.filter (fun W => S ⊆ W)))
+      have hinter : 0 ≤ ∑ W ∈ (univ.filter (fun W => a ⊆ W)) ∩
+          s'.biUnion (fun S => univ.filter (fun W => S ⊆ W)), μ W :=
+        Finset.sum_nonneg fun W _ => hμ_nonneg W
+      linarith
+  exact le_trans (Finset.sum_le_sum_of_subset_of_nonneg hsub fun W _ _ => hμ_nonneg W) (hbi cover)
+
+private theorem cover_split_G1_le {N s₀ w : ℕ} {family : Finset (Finset (Fin N))}
+    {μ : Finset (Fin N) → ℝ} {Q p₀ : ℝ}
+    (C : BoundedSmallCover N s₀ family p₀)
+    (hQ_pos : 0 < Q) (hp0_pos : 0 < p₀) (hQp0 : 2 ≤ Q * p₀)
+    (hSpread : ∀ U : Finset (Fin N), 1 ≤ U.card → U.card ≤ 2 * w →
+      ∑ W ∈ univ.filter (fun W => U ⊆ W), μ W ≤ Q⁻¹ ^ U.card) :
+    ∑ S ∈ C.cover.filter (fun S => S.card ≤ 2 * w),
+      ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W ≤ (1 / 4 : ℝ) := by
+  let G1 := C.cover.filter (fun S => S.card ≤ 2 * w)
+  have hinv : Q⁻¹ ≤ (1 / 2 : ℝ) * p₀ := by
+    have := mul_le_mul_of_nonneg_left hQp0 (inv_nonneg.mpr (le_of_lt hQ_pos))
+    have hcancel : Q⁻¹ * (Q * p₀) = p₀ := by field_simp [ne_of_gt hQ_pos]
+    linarith
+  have hterm : ∀ S ∈ G1, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W ≤
+      (1 / 2 : ℝ) * p₀ ^ S.card := by
+    intro S hS
+    have hSm : S ∈ C.cover := (mem_filter.mp hS).1
+    have hSle : S.card ≤ 2 * w := (mem_filter.mp hS).2
+    have hSge : 1 ≤ S.card := (C.hCard S hSm).1
+    have hsp := hSpread S hSge hSle
+    have hpow : Q⁻¹ ^ S.card ≤ ((1 / 2 : ℝ) * p₀) ^ S.card :=
+      pow_le_pow_left₀ (inv_nonneg.mpr (le_of_lt hQ_pos)) hinv S.card
+    have hhalf : (1 / 2 : ℝ) ^ S.card ≤ (1 / 2 : ℝ) := by
+      cases hcard : S.card with
+      | zero => omega
+      | succ k =>
+        rw [pow_succ']
+        have : (1 / 2 : ℝ) ^ k ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+        nlinarith
+    calc ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W
+        ≤ Q⁻¹ ^ S.card := hsp
+      _ ≤ ((1 / 2 : ℝ) * p₀) ^ S.card := hpow
+      _ = (1 / 2 : ℝ) ^ S.card * p₀ ^ S.card := mul_pow _ _ _
+      _ ≤ (1 / 2 : ℝ) * p₀ ^ S.card := mul_le_mul_of_nonneg_right hhalf (by positivity)
+  calc ∑ S ∈ G1, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W
+      ≤ ∑ S ∈ G1, (1 / 2 : ℝ) * p₀ ^ S.card := Finset.sum_le_sum hterm
+    _ = (1 / 2 : ℝ) * ∑ S ∈ G1, p₀ ^ S.card := (Finset.mul_sum _ _ _).symm
+    _ ≤ (1 / 2 : ℝ) * ∑ S ∈ C.cover, p₀ ^ S.card := by
+        apply mul_le_mul_of_nonneg_left _ (by norm_num)
+        exact Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
+    _ ≤ (1 / 2 : ℝ) * (1 / 2 : ℝ) := mul_le_mul_of_nonneg_left C.hWeight (by norm_num)
+    _ = (1 / 4 : ℝ) := by norm_num
+
 /-- Unconditional combinatorial cover-split bound: splitting a `BoundedSmallCover` `G = G₁ ⊔ G₂` at
 cardinality `2 w` under `(2 w)`-wise `Q`-spreadness when `2 ≤ Q * p₀` forces
 `(5 / 4) * Q^(2 w) ≤ (1 / p₀)^s₀`. -/
@@ -267,86 +336,18 @@ theorem cover_split_bound_of_smallCover {N s₀ w : ℕ} {family : Finset (Finse
     rw [Finset.disjoint_filter]
     intro S _ h1 h2
     omega
-  -- Union bound over the cover
-  have hunion : ∑ W ∈ family, μ W ≤
-      ∑ S ∈ C.cover, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W := by
-    have hsub : family ⊆ C.cover.biUnion (fun S => univ.filter (fun W => S ⊆ W)) := by
-      intro W hW
-      rcases C.hCovers W hW with ⟨S, hS, hSW⟩
-      exact mem_biUnion.mpr ⟨S, hS, by simp [hSW]⟩
-    have hbi : ∀ (s : Finset (Finset (Fin N))),
-        ∑ W ∈ s.biUnion (fun S => univ.filter (fun W => S ⊆ W)), μ W ≤
-          ∑ S ∈ s, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W := by
-      intro s
-      induction s using Finset.induction_on with
-      | empty => simp
-      | @insert a s' ha ih =>
-        rw [Finset.biUnion_insert, Finset.sum_insert ha]
-        have hu : ∑ W ∈ (univ.filter (fun W => a ⊆ W)) ∪
-            s'.biUnion (fun S => univ.filter (fun W => S ⊆ W)), μ W ≤
-            (∑ W ∈ univ.filter (fun W => a ⊆ W), μ W) +
-              ∑ W ∈ s'.biUnion (fun S => univ.filter (fun W => S ⊆ W)), μ W := by
-          have hui := Finset.sum_union_inter (f := μ)
-            (s₁ := univ.filter (fun W => a ⊆ W))
-            (s₂ := s'.biUnion (fun S => univ.filter (fun W => S ⊆ W)))
-          have hinter : 0 ≤ ∑ W ∈ (univ.filter (fun W => a ⊆ W)) ∩
-              s'.biUnion (fun S => univ.filter (fun W => S ⊆ W)), μ W :=
-            Finset.sum_nonneg fun W _ => hμ_nonneg W
-          linarith
-        linarith
-    exact le_trans (Finset.sum_le_sum_of_subset_of_nonneg hsub fun W _ _ => hμ_nonneg W)
-      (hbi C.cover)
+  have hunion := sum_le_sum_cover_filter hμ_nonneg C.hCovers
   have hsplit : ∑ S ∈ C.cover, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W =
       (∑ S ∈ G1, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W) +
         (∑ S ∈ G2, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W) := by
     rw [← hG_union, Finset.sum_union hG_disj]
-  -- Bound G1 via Q^(-|S|) <= (1/2) * p0^|S|
-  have hG1 : ∑ S ∈ G1, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W ≤ (1 / 4 : ℝ) := by
-    have hterm : ∀ S ∈ G1, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W ≤
-        (1 / 2 : ℝ) * p₀ ^ S.card := by
-      intro S hS
-      have hSm : S ∈ C.cover := (mem_filter.mp hS).1
-      have hSle : S.card ≤ 2 * w := (mem_filter.mp hS).2
-      have hSge : 1 ≤ S.card := (C.hCard S hSm).1
-      have hsp := hSpread S hSge hSle
-      have hinv : Q⁻¹ ≤ (1 / 2 : ℝ) * p₀ := by
-        have : (2 : ℝ) * Q⁻¹ ≤ p₀ := by
-          have := mul_le_mul_of_nonneg_left hQp0 (inv_nonneg.mpr (le_of_lt hQ_pos))
-          have hcancel : Q⁻¹ * (Q * p₀) = p₀ := by field_simp [ne_of_gt hQ_pos]
-          linarith
-        linarith
-      have hpow : Q⁻¹ ^ S.card ≤ ((1 / 2 : ℝ) * p₀) ^ S.card :=
-        pow_le_pow_left₀ (inv_nonneg.mpr (le_of_lt hQ_pos)) hinv S.card
-      have hhalf : (1 / 2 : ℝ) ^ S.card ≤ (1 / 2 : ℝ) := by
-        cases hcard : S.card with
-        | zero => omega
-        | succ k =>
-          rw [pow_succ']
-          have : (1 / 2 : ℝ) ^ k ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-          nlinarith
-      calc ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W
-          ≤ Q⁻¹ ^ S.card := hsp
-        _ ≤ ((1 / 2 : ℝ) * p₀) ^ S.card := hpow
-        _ = (1 / 2 : ℝ) ^ S.card * p₀ ^ S.card := mul_pow _ _ _
-        _ ≤ (1 / 2 : ℝ) * p₀ ^ S.card := mul_le_mul_of_nonneg_right hhalf (by positivity)
-    calc ∑ S ∈ G1, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W
-        ≤ ∑ S ∈ G1, (1 / 2 : ℝ) * p₀ ^ S.card := Finset.sum_le_sum hterm
-      _ = (1 / 2 : ℝ) * ∑ S ∈ G1, p₀ ^ S.card := (Finset.mul_sum _ _ _).symm
-      _ ≤ (1 / 2 : ℝ) * ∑ S ∈ C.cover, p₀ ^ S.card := by
-          apply mul_le_mul_of_nonneg_left _ (by norm_num)
-          exact Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
-      _ ≤ (1 / 2 : ℝ) * (1 / 2 : ℝ) := mul_le_mul_of_nonneg_left C.hWeight (by norm_num)
-      _ = (1 / 4 : ℝ) := by norm_num
-  -- Lower bound G2 mass >= 5/8
-  have hG2_lb : (5 / 8 : ℝ) ≤ ∑ S ∈ G2, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W := by
-    linarith
-  -- Upper bound each term in G2 by Q^(-2w)
+  have hG1 := cover_split_G1_le C hQ_pos hp0_pos hQp0 hSpread
+  have hG2_lb : (5 / 8 : ℝ) ≤ ∑ S ∈ G2, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W := by linarith
   have hG2_ub : ∑ S ∈ G2, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W ≤
       (G2.card : ℝ) * Q⁻¹ ^ (2 * w) := by
     have hterm : ∀ S ∈ G2, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W ≤ Q⁻¹ ^ (2 * w) := by
       intro S hS
-      have hgt : 2 * w < S.card := (mem_filter.mp hS).2
-      obtain ⟨U, hUS, hUcard⟩ := Finset.exists_subset_card_eq (le_of_lt hgt)
+      obtain ⟨U, hUS, hUcard⟩ := Finset.exists_subset_card_eq (le_of_lt (mem_filter.mp hS).2)
       have hfilt : univ.filter (fun W => S ⊆ W) ⊆ univ.filter (fun W => U ⊆ W) := by
         intro W hW
         simp only [mem_filter, mem_univ, true_and] at hW ⊢
@@ -359,19 +360,15 @@ theorem cover_split_bound_of_smallCover {N s₀ w : ℕ} {family : Finset (Finse
     calc ∑ S ∈ G2, ∑ W ∈ univ.filter (fun W => S ⊆ W), μ W
         ≤ ∑ _S ∈ G2, Q⁻¹ ^ (2 * w) := Finset.sum_le_sum hterm
       _ = (G2.card : ℝ) * Q⁻¹ ^ (2 * w) := by simp
-  -- Bound |G2| * p0^s0 <= 1/2
   have hG2_card : (G2.card : ℝ) * p₀ ^ s₀ ≤ (1 / 2 : ℝ) := by
-    have hterm : ∀ S ∈ G2, p₀ ^ s₀ ≤ p₀ ^ S.card := by
-      intro S hS
-      have hSle : S.card ≤ s₀ := (C.hCard S (mem_filter.mp hS).1).2
-      exact pow_le_pow_of_le_one (le_of_lt hp0_pos) hp0_le hSle
+    have hterm : ∀ S ∈ G2, p₀ ^ s₀ ≤ p₀ ^ S.card := fun S hS =>
+      pow_le_pow_of_le_one (le_of_lt hp0_pos) hp0_le (C.hCard S (mem_filter.mp hS).1).2
     calc (G2.card : ℝ) * p₀ ^ s₀
         = ∑ _S ∈ G2, p₀ ^ s₀ := by simp
       _ ≤ ∑ S ∈ G2, p₀ ^ S.card := Finset.sum_le_sum hterm
       _ ≤ ∑ S ∈ C.cover, p₀ ^ S.card :=
           Finset.sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
       _ ≤ (1 / 2 : ℝ) := C.hWeight
-  -- Combine: 5/8 <= (1/2) * p0^(-s0) * Q^(-2w)
   have hcomb : (5 / 8 : ℝ) * (Q ^ (2 * w) * p₀ ^ s₀) ≤ (1 / 2 : ℝ) := by
     have h1 : (5 / 8 : ℝ) * Q ^ (2 * w) ≤ (G2.card : ℝ) := by
       have hmul := mul_le_mul_of_nonneg_right (le_trans hG2_lb hG2_ub)
@@ -430,9 +427,10 @@ theorem cover_ratio_of_smallCover {N s₀ w : ℕ} {family : Finset (Finset (Fin
     (hQp0 : 2 ≤ Q * (ρ₁ / A))
     (hSpread : ∀ U : Finset (Fin N), 1 ≤ U.card → U.card ≤ 2 * w →
       ∑ W ∈ univ.filter (fun W => U ⊆ W), μ W ≤ Q⁻¹ ^ U.card)
-    (hmEff_nonneg : 0 ≤ mEff)
     (hSizeBound : (s₀ : ℝ) / 2 ≤ mEff * ρ₁) :
     (2 * (w : ℝ)) * Real.logb 2 Q / Real.logb 2 (2 * A) ≤ mEff := by
+  have hmEff_nonneg : 0 ≤ mEff :=
+    nonneg_of_mul_nonneg_left (le_trans (by positivity) hSizeBound) hρ1_pos
   have hA_gt_one : 1 < A := by linarith [Real.exp_one_gt_d9]
   have hA_pos : 0 < A := by linarith
   have hρ1_le_A : ρ₁ ≤ A := by linarith
@@ -688,6 +686,17 @@ theorem singleWitnessAdv_eq_one_iff {m : ℕ} (hm : 1 ≤ m) {g : BooleanFunctio
     singleWitnessAdv g p = 1 ↔ p = 0 ∧ g = orFn m := by
   have hm0 : m ≠ 0 := by omega
   have hmq : (0 : ℚ) < (m : ℚ) := Nat.cast_pos.mpr (by omega)
+  have hweight_pos : ∀ u : BitString m, u ≠ (fun _ => false) → 0 < BitString.weight u := by
+    intro u hne
+    by_contra h0
+    push Not at h0
+    refine hne (funext fun j => ?_)
+    cases h : u j
+    · rfl
+    · have hj : j ∈ univ.filter (fun i : Fin m => u i = true) := by simp [h]
+      have hpos := Finset.card_pos.mpr ⟨j, hj⟩
+      simp only [BitString.weight] at h0
+      omega
   constructor
   · intro heq
     have hle := singleWitnessAdv_le_one_sub hm g hp0 hp1
@@ -703,20 +712,9 @@ theorem singleWitnessAdv_eq_one_iff {m : ℕ} (hm : 1 ≤ m) {g : BooleanFunctio
         linarith
       exact (pivotalCount_zero_eq_iff_or hg hg0).mp (Nat.cast_injective hpiv)
     · intro u _ hne
-      have hwpos : 0 < BitString.weight u := by
-        by_contra h0
-        push Not at h0
-        have : u = fun _ => false := by
-          funext j
-          cases h : u j
-          · rfl
-          · have : j ∈ univ.filter (fun i : Fin m => u i = true) := by simp [h]
-            have := Finset.card_pos.mpr ⟨j, this⟩
-            simp only [BitString.weight] at h0
-            omega
-        exact hne this
-      simp [zero_pow (by omega : BitString.weight u ≠ 0)]
-    · intro hnot; exact absurd (mem_univ _) hnot
+      simp [zero_pow (Nat.ne_of_gt (hweight_pos u hne))]
+    · intro hnot
+      exact absurd (mem_univ _) hnot
   · rintro ⟨rfl, rfl⟩
     simp only [singleWitnessAdv, hm0, ↓reduceIte, sub_zero, one_pow, mul_one]
     rw [Finset.sum_eq_single (fun _ : Fin m => false)]
@@ -726,22 +724,21 @@ theorem singleWitnessAdv_eq_one_iff {m : ℕ} (hm : 1 ≤ m) {g : BooleanFunctio
       simp only [hor0, ↓reduceIte, hw0, pow_zero, one_mul, hpiv]
       field_simp [ne_of_gt hmq]
     · intro u _ hne
-      have hwpos : 0 < BitString.weight u := by
-        by_contra h0
-        push Not at h0
-        have : u = fun _ => false := by
-          funext j
-          cases h : u j
-          · rfl
-          · have : j ∈ univ.filter (fun i : Fin m => u i = true) := by simp [h]
-            have := Finset.card_pos.mpr ⟨j, this⟩
-            simp only [BitString.weight] at h0
-            omega
-        exact hne this
-      simp [zero_pow (by omega : BitString.weight u ≠ 0)]
-    · intro hnot; exact absurd (mem_univ _) hnot
+      simp [zero_pow (Nat.ne_of_gt (hweight_pos u hne))]
+    · intro hnot
+      exact absurd (mem_univ _) hnot
 
 /-! ### Exact closed-form `Thr_k^m` advantage and universal `< 1 / e` theorem -/
+
+private lemma weight_update_true_of_false {m : ℕ} {u : BitString m} {j : Fin m}
+    (huj : u j = false) :
+    BitString.weight (Function.update u j true) = BitString.weight u + 1 := by
+  simp only [BitString.weight]
+  have hfilt : (univ.filter fun i : Fin m => Function.update u j true i = true) =
+      insert j (univ.filter fun i : Fin m => u i = true) := by
+    ext i
+    by_cases hij : i = j <;> simp [hij]
+  rw [hfilt, Finset.card_insert_of_notMem (by simp [huj])]
 
 /-- Exact single-witness advantage of `Thr_k^m` for `1 ≤ k ≤ m`:
 `Δ_{Thr_k^m}(p) = C(m - 1, k - 1) * p^(k - 1) * (1 - p)^(m - k + 1)`. -/
@@ -770,14 +767,7 @@ theorem singleWitnessAdv_threshold {m k : ℕ} (hk1 : 1 ≤ k) (hkm : k ≤ m) (
           ext j
           simp only [mem_filter, mem_univ, true_and, and_iff_left_iff_imp]
           intro huj
-          simp only [Cslib.threshold, decide_eq_true_eq]
-          have hw_upd : BitString.weight (Function.update u j true) = BitString.weight u + 1 := by
-            simp only [BitString.weight]
-            have : (univ.filter fun i : Fin m => Function.update u j true i = true) =
-                insert j (univ.filter fun i : Fin m => u i = true) := by
-              ext i
-              by_cases hij : i = j <;> simp [hij]
-            rw [this, Finset.card_insert_of_notMem (by simp [huj])]
+          simp only [Cslib.threshold, decide_eq_true_eq, weight_update_true_of_false huj]
           omega
         have hcf : (univ.filter fun j : Fin m => u j = false).card = m - BitString.weight u := by
           simpa using BitString.card_filter_eq_false_eq_card_sub_weight u
@@ -792,14 +782,7 @@ theorem singleWitnessAdv_threshold {m k : ℕ} (hk1 : 1 ≤ k) (hkm : k ≤ m) (
         have hpiv0 : pivotalCount (Cslib.threshold m k) u = 0 := by
           rw [pivotalCount, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
           intro j _ ⟨huj, hupd⟩
-          simp only [Cslib.threshold, decide_eq_true_eq] at hupd
-          have hw_upd : BitString.weight (Function.update u j true) = BitString.weight u + 1 := by
-            simp only [BitString.weight]
-            have : (univ.filter fun i : Fin m => Function.update u j true i = true) =
-                insert j (univ.filter fun i : Fin m => u i = true) := by
-              ext i
-              by_cases hij : i = j <;> simp [hij]
-            rw [this, Finset.card_insert_of_notMem (by simp [huj])]
+          simp only [Cslib.threshold, decide_eq_true_eq, weight_update_true_of_false huj] at hupd
           omega
         simp [hpiv0]
       · rfl
@@ -898,10 +881,8 @@ theorem thresholdAdv_le_peak {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k ≤ m)
   have h2 : (1 - (p : ℝ)) / ((b : ℝ) / (m : ℝ)) ≤
       Real.exp ((1 - (p : ℝ)) / ((b : ℝ) / (m : ℝ)) - 1) := by
     linarith [Real.add_one_le_exp ((1 - (p : ℝ)) / ((b : ℝ) / (m : ℝ)) - 1)]
-  have hp0r : (0 : ℝ) ≤ (p : ℝ) := by exact_mod_cast hp0
-  have hp1r : (0 : ℝ) ≤ 1 - (p : ℝ) := by
-    have : (p : ℝ) ≤ 1 := by exact_mod_cast hp1
-    linarith
+  have hp0r : (0 : ℝ) ≤ (p : ℝ) := Rat.cast_nonneg.mpr hp0
+  have hp1r : (0 : ℝ) ≤ 1 - (p : ℝ) := sub_nonneg.mpr (by exact_mod_cast hp1)
   have hp1_pow := pow_le_pow_left₀ (by positivity) h1 a
   have hp2_pow := pow_le_pow_left₀ (by positivity) h2 b
   rw [← Real.exp_natCast_mul] at hp1_pow hp2_pow
@@ -910,13 +891,29 @@ theorem thresholdAdv_le_peak {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k ≤ m)
   have hexp0 :
       (a : ℝ) * ((p : ℝ) / ((a : ℝ) / (m : ℝ)) - 1) +
         (b : ℝ) * ((1 - (p : ℝ)) / ((b : ℝ) / (m : ℝ)) - 1) = 0 := by
-    have hab_r : (a : ℝ) + (b : ℝ) = (m : ℝ) := by exact_mod_cast hab
     field_simp [ne_of_gt ha, ne_of_gt hb, ne_of_gt hm_pos]
-    linarith
+    cast_linarith
   rw [hexp0, Real.exp_zero, div_pow (p : ℝ), div_pow (1 - (p : ℝ))] at hmul
   have hden_pos : 0 < ((a : ℝ) / (m : ℝ)) ^ a * ((b : ℝ) / (m : ℝ)) ^ b := by positivity
   rw [div_mul_div_comm, div_le_one hden_pos] at hmul
   exact hmul
+
+/-- Strict inequality `(1 - 1 / m)^m < 1 / e` for every `m ≥ 1`. -/
+theorem one_sub_inv_pow_lt_inv_exp {m : ℕ} (hm : 1 ≤ m) :
+    (1 - 1 / (m : ℝ)) ^ m < (Real.exp 1)⁻¹ := by
+  have hm_pos : 0 < (m : ℝ) := Nat.cast_pos.mpr hm
+  have hlt : 1 - 1 / (m : ℝ) < Real.exp (-1 / (m : ℝ)) := by
+    have h0 := Real.add_one_lt_exp (show (-1 / (m : ℝ)) ≠ 0 from
+      div_ne_zero (by norm_num) (ne_of_gt hm_pos))
+    have heq : -1 / (m : ℝ) + 1 = 1 - 1 / (m : ℝ) := by ring
+    linarith
+  have hnn : 0 ≤ 1 - 1 / (m : ℝ) :=
+    sub_nonneg.mpr ((div_le_one hm_pos).mpr (Nat.one_le_cast.mpr hm))
+  have hp := pow_lt_pow_left₀ hlt hnn (by omega : m ≠ 0)
+  rw [← Real.exp_natCast_mul] at hp
+  have hsimp : (m : ℝ) * (-1 / (m : ℝ)) = -1 := by field_simp [ne_of_gt hm_pos]
+  rw [hsimp, Real.exp_neg] at hp
+  exact hp
 
 /-- Strict antitonicity of threshold peaks: `M(m, k + 1) < M(m, k)` for all `2 ≤ k < m`. -/
 theorem thresholdPeak_strict_step {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k < m) :
@@ -935,7 +932,6 @@ theorem thresholdPeak_strict_step {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k < m) :
       ((m - 1).choose r : ℝ) * ((m - 1 - r : ℕ) : ℝ) := by exact_mod_cast hchoose
   have hchoose_pos : 0 < ((m - 1).choose r : ℝ) :=
     Nat.cast_pos.mpr (Nat.choose_pos (by omega))
-  -- (1 + 1/r)^r < exp 1 and (1 - 1/(m-r))^(m-r) < exp(-1)
   have he1 : (1 + 1 / (r : ℝ)) ^ r < Real.exp 1 := by
     have hlt : 1 + 1 / (r : ℝ) < Real.exp (1 / (r : ℝ)) := by
       linarith [Real.add_one_lt_exp (show (1 / (r : ℝ)) ≠ 0 by positivity)]
@@ -943,29 +939,15 @@ theorem thresholdPeak_strict_step {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k < m) :
     rw [← Real.exp_natCast_mul] at hp
     have hsimp : (r : ℝ) * (1 / (r : ℝ)) = 1 := by field_simp [ne_of_gt hr_pos]
     rwa [hsimp] at hp
-  have he2 : (1 - 1 / ((m - r : ℕ) : ℝ)) ^ (m - r) < Real.exp (-1) := by
-    have hlt : 1 - 1 / ((m - r : ℕ) : ℝ) < Real.exp (-1 / ((m - r : ℕ) : ℝ)) := by
-      have h0 := Real.add_one_lt_exp (show (-1 / ((m - r : ℕ) : ℝ)) ≠ 0 from
-        div_ne_zero (by norm_num) (ne_of_gt hmr_pos))
-      have heq : -1 / ((m - r : ℕ) : ℝ) + 1 = 1 - 1 / ((m - r : ℕ) : ℝ) := by ring
-      linarith
-    have hnn : 0 ≤ 1 - 1 / ((m - r : ℕ) : ℝ) := by
-      have : (1 : ℝ) ≤ ((m - r : ℕ) : ℝ) := by exact_mod_cast hmr
-      have : 1 / ((m - r : ℕ) : ℝ) ≤ 1 := (div_le_one hmr_pos).mpr this
-      linarith
-    have hp := pow_lt_pow_left₀ hlt hnn (by omega : m - r ≠ 0)
-    rw [← Real.exp_natCast_mul] at hp
-    have hsimp : ((m - r : ℕ) : ℝ) * (-1 / ((m - r : ℕ) : ℝ)) = -1 := by
-      field_simp [ne_of_gt hmr_pos]
-    rwa [hsimp] at hp
+  have he2 : (1 - 1 / ((m - r : ℕ) : ℝ)) ^ (m - r) < (Real.exp 1)⁻¹ :=
+    one_sub_inv_pow_lt_inv_exp hmr
+  have hnn2 : 0 ≤ 1 - 1 / ((m - r : ℕ) : ℝ) :=
+    sub_nonneg.mpr ((div_le_one hmr_pos).mpr (Nat.one_le_cast.mpr hmr))
   have hprod_lt : (1 + 1 / (r : ℝ)) ^ r * (1 - 1 / ((m - r : ℕ) : ℝ)) ^ (m - r) < 1 := by
     calc (1 + 1 / (r : ℝ)) ^ r * (1 - 1 / ((m - r : ℕ) : ℝ)) ^ (m - r)
-        < Real.exp 1 * Real.exp (-1) :=
-          mul_lt_mul'' he1 he2 (by positivity) (by
-            have : (1 : ℝ) ≤ ((m - r : ℕ) : ℝ) := by exact_mod_cast hmr
-            have : 1 / ((m - r : ℕ) : ℝ) ≤ 1 := (div_le_one hmr_pos).mpr this
-            positivity)
-      _ = 1 := by rw [← Real.exp_add]; norm_num
+        < Real.exp 1 * (Real.exp 1)⁻¹ :=
+          mul_lt_mul'' he1 he2 (by positivity) (pow_nonneg hnn2 _)
+      _ = 1 := mul_inv_cancel₀ (Real.exp_ne_zero 1)
   have hpk_pos : 0 < (thresholdPeak m k : ℝ) := by
     unfold thresholdPeak
     have hk_eq : k - 1 = r := rfl
@@ -986,9 +968,11 @@ theorem thresholdPeak_strict_step {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k < m) :
     have hm1r : ((m - 1 - r : ℕ) : ℝ) = ((m - r : ℕ) : ℝ) - 1 := by
       rw [show m - 1 - r = (m - r) - 1 by omega, Nat.cast_sub hmr, Nat.cast_one]
     have h1r : 1 + 1 / (r : ℝ) = ((r + 1 : ℕ) : ℝ) / (r : ℝ) := by
-      push_cast; field_simp [ne_of_gt hr_pos]
+      push_cast
+      field_simp [ne_of_gt hr_pos]
     have h1mr : 1 - 1 / ((m - r : ℕ) : ℝ) = ((m - 1 - r : ℕ) : ℝ) / ((m - r : ℕ) : ℝ) := by
-      rw [hm1r]; field_simp [ne_of_gt hmr_pos]
+      rw [hm1r]
+      field_simp [ne_of_gt hmr_pos]
     rw [h1r, h1mr]
     have hpow_r1 : ((r + 1 : ℝ) / (m : ℝ)) ^ (r + 1) =
         ((r + 1 : ℝ) / (m : ℝ)) * ((r + 1 : ℝ) / (m : ℝ)) ^ r := pow_succ' _ r
@@ -1008,7 +992,9 @@ theorem thresholdPeak_strict_step {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k < m) :
     have hch_div : ((m - 1).choose (r + 1) : ℝ) =
         ((m - 1).choose r : ℝ) * ((m - 1 - r : ℕ) : ℝ) / (r + 1 : ℝ) :=
       (eq_div_iff hr1_ne).mpr hchoose_r'
-    have hpow_r1_cast : ((r + 1 : ℕ) : ℝ) = (r : ℝ) + 1 := by push_cast; rfl
+    have hpow_r1_cast : ((r + 1 : ℕ) : ℝ) = (r : ℝ) + 1 := by
+      push_cast
+      rfl
     rw [hpow_r1_cast, hpow_r1, hpow_mr, hch_div, div_pow, div_pow, div_pow, div_pow, div_pow,
       div_pow, hpow_mr_num, hpow_mr_den]
     have hmr_pow_ne : ((m - r : ℕ) : ℝ) ^ (m - 1 - r) ≠ 0 := pow_ne_zero _ (ne_of_gt hmr_pos)
@@ -1037,25 +1023,6 @@ theorem thresholdAdv_le_one_sub_inv_pow {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k ≤
     {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     singleWitnessAdv (Cslib.threshold m k) p ≤ (1 - 1 / (m : ℚ)) ^ m :=
   le_trans (thresholdAdv_le_peak hk2 hkm hp0 hp1) (thresholdPeak_le_two hk2 hkm)
-
-/-- Strict inequality `(1 - 1 / m)^m < 1 / e` for every `m ≥ 1`. -/
-theorem one_sub_inv_pow_lt_inv_exp {m : ℕ} (hm : 1 ≤ m) :
-    (1 - 1 / (m : ℝ)) ^ m < (Real.exp 1)⁻¹ := by
-  have hm_pos : 0 < (m : ℝ) := Nat.cast_pos.mpr hm
-  have hlt : 1 - 1 / (m : ℝ) < Real.exp (-1 / (m : ℝ)) := by
-    have h0 := Real.add_one_lt_exp (show (-1 / (m : ℝ)) ≠ 0 from
-      div_ne_zero (by norm_num) (ne_of_gt hm_pos))
-    have heq : -1 / (m : ℝ) + 1 = 1 - 1 / (m : ℝ) := by ring
-    linarith
-  have hnn : 0 ≤ 1 - 1 / (m : ℝ) := by
-    have : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-    have : 1 / (m : ℝ) ≤ 1 := (div_le_one hm_pos).mpr this
-    linarith
-  have hp := pow_lt_pow_left₀ hlt hnn (by omega : m ≠ 0)
-  rw [← Real.exp_natCast_mul] at hp
-  have hsimp : (m : ℝ) * (-1 / (m : ℝ)) = -1 := by field_simp [ne_of_gt hm_pos]
-  rw [hsimp, Real.exp_neg] at hp
-  exact hp
 
 /-- Universal strict threshold bound `Δ_{Thr_k^m}(p) < 1 / e` for all `2 ≤ k ≤ m`, `p ∈ [0, 1]`. -/
 theorem thresholdAdv_lt_inv_exp {m k : ℕ} (hk2 : 2 ≤ k) (hkm : k ≤ m)

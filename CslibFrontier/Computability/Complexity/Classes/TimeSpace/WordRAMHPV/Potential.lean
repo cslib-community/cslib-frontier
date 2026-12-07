@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
@@ -77,39 +78,46 @@ private lemma div_logb_two_mono {x y : ℝ} (hx : 4 ≤ x) (hxy : x ≤ y) :
   rw [Real.logb, Real.logb, div_div_eq_mul_div, div_div_eq_mul_div, mul_comm x, mul_comm y,
     mul_div_assoc, mul_div_assoc]
   exact mul_le_mul_of_nonneg_left hdiv (Real.log_pos one_lt_two).le
-/-- `hpvGTilde` is monotone on `[0, ∞)`. -/
-theorem hpvGTilde_mono {x y : ℝ} (_hx : 0 ≤ x) (hxy : x ≤ y) : hpvGTilde x ≤ hpvGTilde y := by
+/-- `hpvGTilde` is monotone on `ℝ`. -/
+theorem hpvGTilde_mono {x y : ℝ} (hxy : x ≤ y) : hpvGTilde x ≤ hpvGTilde y := by
   rcases le_or_gt x 256 with hx256 | hx256
   · rcases le_or_gt y 256 with hy256 | hy256
-    · rw [hpvGTilde_of_le hx256, hpvGTilde_of_le hy256]; linarith
+    · rw [hpvGTilde_of_le hx256, hpvGTilde_of_le hy256]
+      linarith
     · rw [hpvGTilde_of_le hx256, hpvGTilde_of_ge hy256.le]
       exact (show x / 8 ≤ 256 / Real.logb 2 256 by rw [logb_two_256]; linarith).trans
         (div_logb_two_mono (by norm_num) hy256.le)
   · rw [hpvGTilde_of_ge hx256.le, hpvGTilde_of_ge (by linarith)]
     exact div_logb_two_mono (by linarith) hxy
+
 private lemma hpvGTilde_half_gap {E : ℕ} (hE512 : 512 ≤ E) :
     (7 / 16 : ℝ) * ((E : ℝ) / Real.logb 2 E) ≤ hpvGTilde E - hpvGTilde (E / 2 : ℕ) ∧
       56 ≤ (E : ℝ) / Real.logb 2 E := by
-  set x : ℝ := Real.logb 2 E; have hEr : (512 : ℝ) ≤ E := by exact_mod_cast hE512
+  set x : ℝ := Real.logb 2 E
+  have hEr : (512 : ℝ) ≤ E := by exact_mod_cast hE512
   have hx9 : 9 ≤ x := logb_two_512 ▸ Real.logb_le_logb_of_le one_lt_two (by norm_num) hEr
   have hghalf : hpvGTilde (E / 2 : ℕ) ≤ ((E : ℝ) / 2) / (x - 1) := by
-    have h1 := hpvGTilde_mono (by positivity) (show ((E / 2 : ℕ) : ℝ) ≤ (E : ℝ) / 2 by
-      have : (2 : ℝ) * ((E / 2 : ℕ) : ℝ) ≤ E := (by exact_mod_cast Nat.mul_div_le E 2); linarith)
+    have h1 := hpvGTilde_mono (show ((E / 2 : ℕ) : ℝ) ≤ (E : ℝ) / 2 by
+      have : (2 : ℝ) * ((E / 2 : ℕ) : ℝ) ≤ E := by exact_mod_cast Nat.mul_div_le E 2
+      linarith)
     rwa [hpvGTilde_of_ge (by linarith : (256 : ℝ) ≤ (E : ℝ) / 2),
       Real.logb_div (by positivity) (by norm_num), Real.logb_self_eq_one one_lt_two] at h1
   have hgE : hpvGTilde E = (E : ℝ) / x := hpvGTilde_of_ge (by linarith)
   have hfrac : 7 / (16 * x) ≤ 1 / x - 1 / (2 * (x - 1)) := by
     have hsub : 1 / x - 1 / (2 * (x - 1)) - 7 / (16 * x) = (x - 9) / (16 * x * (x - 1)) := by
-      field_simp [(show x ≠ 0 by linarith), (show x - 1 ≠ 0 by linarith)]; ring
+      field_simp [(show x ≠ 0 by linarith), (show x - 1 ≠ 0 by linarith)]
+      ring
     have : 0 ≤ (x - 9) / (16 * x * (x - 1)) :=
-      div_nonneg (by linarith) (mul_nonneg (by linarith) (by linarith)); linarith
+      div_nonneg (by linarith) (mul_nonneg (by linarith) (by linarith))
+    linarith
   have hgap : (7 / 16 : ℝ) * ((E : ℝ) / x) ≤ hpvGTilde E - hpvGTilde (E / 2 : ℕ) := by
     have h1 : (E : ℝ) / x - ((E : ℝ) / 2) / (x - 1) = (E : ℝ) * (1 / x - 1 / (2 * (x - 1))) := by
       field_simp [(show x ≠ 0 by linarith), (show x - 1 ≠ 0 by linarith)]
     have h3 : (E : ℝ) * (7 / (16 * x)) = (7 / 16 : ℝ) * ((E : ℝ) / x) := by ring
     linarith [mul_le_mul_of_nonneg_left hfrac (by positivity : (0 : ℝ) ≤ E)]
   have hm := div_logb_two_mono (by norm_num : (4 : ℝ) ≤ 512) hEr
-  rw [logb_two_512] at hm; exact ⟨hgap, by linarith⟩
+  rw [logb_two_512] at hm
+  exact ⟨hgap, by linarith⟩
 
 /-! ### Exact recursive budget potential `hpvPhi` and computable bound `hpvBudgetMax` -/
 
@@ -121,26 +129,38 @@ theorem hpvPhi_zero : hpvPhi 0 = 2 := rfl
 theorem hpvPhi_pos {E : ℕ} (hE : 1 ≤ E) : hpvPhi E = Nat.floor (96 * hpvGTilde E) - 3 := by
   rcases E with _ | E <;> [omega; rfl]
 private lemma hpvPhi_one : hpvPhi 1 = 9 := by
-  rw [hpvPhi_pos le_rfl, Nat.cast_one, hpvGTilde_of_le (by norm_num)]; norm_num
+  rw [hpvPhi_pos le_rfl, Nat.cast_one, hpvGTilde_of_le (by norm_num)]
+  norm_num
 
 /-- `hpvPhi` is monotone in `E`. -/
 theorem hpvPhi_mono {E₁ E₂ : ℕ} (h : E₁ ≤ E₂) : hpvPhi E₁ ≤ hpvPhi E₂ := by
   have hpos : ∀ {a b : ℕ}, 1 ≤ a → a ≤ b → hpvPhi a ≤ hpvPhi b := fun ha hab => by
     rw [hpvPhi_pos ha, hpvPhi_pos (ha.trans hab)]
     exact Nat.sub_le_sub_right (Nat.floor_mono (mul_le_mul_of_nonneg_left
-      (hpvGTilde_mono (by positivity) (by exact_mod_cast hab)) (by norm_num))) _
-  rcases Nat.eq_zero_or_pos E₁ with rfl | h1; swap; · exact hpos h1 h
-  rcases Nat.eq_zero_or_pos E₂ with rfl | h2; · exact le_rfl
-  have := hpvPhi_one; have := hpos le_rfl h2; rw [hpvPhi_zero]; omega
+      (hpvGTilde_mono (by exact_mod_cast hab)) (by norm_num))) _
+  rcases Nat.eq_zero_or_pos E₁ with rfl | h1
+  · rcases Nat.eq_zero_or_pos E₂ with rfl | h2
+    · exact le_rfl
+    · have := hpvPhi_one
+      have := hpos le_rfl h2
+      rw [hpvPhi_zero]
+      omega
+  · exact hpos h1 h
+
 private lemma hpvPhi_real_bounds {E : ℕ} (hE : 1 ≤ E) :
     96 * hpvGTilde E - 4 < (hpvPhi E : ℝ) ∧ (hpvPhi E : ℝ) ≤ 96 * hpvGTilde E - 3 := by
   have hA1 : 3 ≤ Nat.floor (96 * hpvGTilde E) := by
-    have h1 := hpvPhi_one; have h1E := hpvPhi_mono hE; rw [hpvPhi_pos hE] at h1E; omega
+    have h1 := hpvPhi_one
+    have h1E := hpvPhi_mono hE
+    rw [hpvPhi_pos hE] at h1E
+    omega
   rw [hpvPhi_pos hE, Nat.cast_sub hA1]
   have hnn : 0 ≤ (96 : ℝ) * hpvGTilde E :=
     mul_nonneg (by norm_num) (hpvGTilde_nonneg (by positivity))
-  have hlt := Nat.sub_one_lt_floor (96 * hpvGTilde E); have hle := Nat.floor_le hnn
-  push_cast; exact ⟨by linarith, by linarith⟩
+  have hlt := Nat.sub_one_lt_floor (96 * hpvGTilde E)
+  have hle := Nat.floor_le hnn
+  exact ⟨by cast_linarith, by cast_linarith⟩
+
 private lemma hpvPhi_half_step {E d : ℕ} (hE2 : 2 ≤ E)
     (h : (d : ℝ) < 96 * (hpvGTilde E - hpvGTilde (E / 2 : ℕ))) :
     d + hpvPhi (E / 2) ≤ hpvPhi E := by
@@ -154,44 +174,34 @@ private lemma hpvPhi_half_step {E d : ℕ} (hE2 : 2 ≤ E)
     exact_mod_cast (by linarith : (d : ℝ) < ((hpvPhi E - hpvPhi (E / 2) + 1 : ℕ) : ℝ))
   omega
 
-/-- **Case 1 / Case 2 recurrence dichotomy for `hpvPhi`:** for any balanced 3-way split
-`E₁, E₂ ≤ E / 2` with `E₁ + E₂ + M ≤ E` and `1 ≤ E`, either Case 1 fits
-(`M + hpvPhi (E / 2) + 2 ≤ hpvPhi E`) or Case 2 fits (`hpvPhi E₁ + hpvPhi E₂ + 2 ≤ hpvPhi E`). -/
-theorem hpvPhi_split {E E₁ E₂ M : ℕ} (hE1 : 1 ≤ E) (h1 : E₁ ≤ E / 2) (h2 : E₂ ≤ E / 2)
-    (hsum : E₁ + E₂ + M ≤ E) :
-    M + hpvPhi (E / 2) + 2 ≤ hpvPhi E ∨ hpvPhi E₁ + hpvPhi E₂ + 2 ≤ hpvPhi E := by
-  rcases le_or_gt E 511 with hE511 | hE512
-  · left; rcases eq_or_lt_of_le hE1 with rfl | hE2
-    · have := hpvPhi_one; rw [show (1 : ℕ) / 2 = 0 by decide, hpvPhi_zero]; omega
-    have hghalf : hpvGTilde (E / 2 : ℕ) ≤ (E : ℝ) / 16 := by
-      rw [hpvGTilde_of_le (by exact_mod_cast (by omega : E / 2 ≤ 256))]
-      have : (2 : ℝ) * ((E / 2 : ℕ) : ℝ) ≤ E := (by exact_mod_cast Nat.mul_div_le E 2); linarith
-    have hgE : (E : ℝ) / 9 ≤ hpvGTilde E := by
-      rcases le_or_gt E 256 with h256 | h256
-      · rw [hpvGTilde_of_le (by exact_mod_cast h256)]; linarith [(by positivity : (0 : ℝ) ≤ E)]
-      · rw [hpvGTilde_of_ge (by exact_mod_cast h256.le)]
-        exact div_le_div_of_nonneg_left (by positivity)
-          (Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < E)))
-          (logb_two_512 ▸ Real.logb_le_logb_of_le one_lt_two (by positivity)
-            (by exact_mod_cast (by omega : E ≤ 512)))
-    have hEr : (2 : ℝ) ≤ E := by exact_mod_cast hE2
-    have hMr : (M : ℝ) ≤ E := by exact_mod_cast (by omega : M ≤ E)
-    have := hpvPhi_half_step hE2 (d := M + 2) (by push_cast; linarith); omega
-  set x : ℝ := Real.logb 2 E; have hEr : (512 : ℝ) ≤ E := by exact_mod_cast hE512
+private lemma hpvPhi_split_small {E M : ℕ} (hE1 : 1 ≤ E) (hE511 : E ≤ 511) (hM : M ≤ E) :
+    M + hpvPhi (E / 2) + 2 ≤ hpvPhi E := by
+  rcases eq_or_lt_of_le hE1 with rfl | hE2
+  · have := hpvPhi_one
+    rw [show (1 : ℕ) / 2 = 0 by decide, hpvPhi_zero]
+    omega
+  have hghalf : hpvGTilde (E / 2 : ℕ) ≤ (E : ℝ) / 16 := by
+    rw [hpvGTilde_of_le (by exact_mod_cast (by omega : E / 2 ≤ 256))]
+    have : (2 : ℝ) * ((E / 2 : ℕ) : ℝ) ≤ E := by exact_mod_cast Nat.mul_div_le E 2
+    linarith
+  have hgE : (E : ℝ) / 9 ≤ hpvGTilde E := by
+    rcases le_or_gt E 256 with h256 | h256
+    · rw [hpvGTilde_of_le (by exact_mod_cast h256)]
+      linarith [(by positivity : (0 : ℝ) ≤ E)]
+    · rw [hpvGTilde_of_ge (by exact_mod_cast h256.le)]
+      exact div_le_div_of_nonneg_left (by positivity)
+        (Real.logb_pos one_lt_two (by exact_mod_cast (by omega : 1 < E)))
+        (logb_two_512 ▸ Real.logb_le_logb_of_le one_lt_two (by positivity)
+          (by exact_mod_cast (by omega : E ≤ 512)))
+  have hstep := hpvPhi_half_step hE2 (d := M + 2) (by cast_linarith)
+  omega
+
+private lemma hpvGTilde_add_le_of_large {E E₁ E₂ : ℕ} (hE512 : 512 ≤ E) (h1 : E₁ ≤ E / 2)
+    (h2 : E₂ ≤ E / 2) (hsum_lt : ((E₁ + E₂ : ℕ) : ℝ) < (E : ℝ) * (1 - 3 / Real.logb 2 E)) :
+    hpvGTilde E₁ + hpvGTilde E₂ ≤ hpvGTilde E := by
+  set x : ℝ := Real.logb 2 E
+  have hEr : (512 : ℝ) ≤ E := by exact_mod_cast hE512
   have hx9 : 9 ≤ x := logb_two_512 ▸ Real.logb_le_logb_of_le one_lt_two (by norm_num) hEr
-  obtain ⟨hgap, hEx⟩ := hpvGTilde_half_gap (by omega : 512 ≤ E)
-  by_cases hM : (M : ℝ) ≤ 3 * (E : ℝ) / x
-  · left; have := hpvPhi_half_step (by omega : 2 ≤ E) (d := M + 2)
-      (by push_cast; dsimp only [x] at hM; rw [mul_div_assoc] at hM; linarith); omega
-  right
-  have hzero : ∀ {E' : ℕ}, E' ≤ E / 2 → 2 + hpvPhi E' + 2 ≤ hpvPhi E := fun hE' => by
-    have := hpvPhi_mono hE'
-    have := hpvPhi_half_step (by omega : 2 ≤ E) (d := 4) (by push_cast; linarith); omega
-  rcases Nat.eq_zero_or_pos E₁ with rfl | hE₁; · rw [hpvPhi_zero]; exact hzero h2
-  rcases Nat.eq_zero_or_pos E₂ with rfl | hE₂; · rw [hpvPhi_zero]; have := hzero h1; omega
-  have hsum_lt : ((E₁ + E₂ : ℕ) : ℝ) < (E : ℝ) * (1 - 3 / x) := by
-    push Not at hM; have hEsumR : ((E₁ + E₂ : ℕ) : ℝ) + (M : ℝ) ≤ E := by exact_mod_cast hsum
-    have : (E : ℝ) * (1 - 3 / x) = (E : ℝ) - 3 * (E : ℝ) / x := (by ring); linarith
   have hlog8 : Real.logb 2 ((E : ℝ) / 8) = x - 3 := by
     have h8 : Real.logb 2 8 = 3 := by
       simpa [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num] using logb_two_pow_nat 3
@@ -207,37 +217,79 @@ theorem hpvPhi_split {E E₁ E₂ M : ℕ} (hE1 : 1 ≤ E) (h1 : E₁ ≤ E / 2)
     · rw [hpvGTilde_of_ge h256.le]
       exact div_le_div_of_nonneg_left (by linarith) (by linarith)
         (hlog8 ▸ Real.logb_le_logb_of_le one_lt_two (by linarith) hy)
-  have hg_sum : hpvGTilde E₁ + hpvGTilde E₂ ≤ hpvGTilde E := by
-    rw [hpvGTilde_of_ge (by linarith : (256 : ℝ) ≤ E)]
-    have hasym : ∀ {a b : ℕ}, a ≤ E / 2 → (b : ℝ) ≤ (E : ℝ) / 8 →
-        hpvGTilde a + hpvGTilde b ≤ (E : ℝ) / x := fun {a b} ha hb => by
-      have ha_le : (a : ℝ) ≤ (E : ℝ) / 2 := by
-        have : (2 : ℝ) * a ≤ E := (by exact_mod_cast (by omega : 2 * a ≤ E)); linarith
-      have ha' := hpvGTilde_mono (by positivity) ha_le
-      rw [hpvGTilde_of_ge (by linarith : (256 : ℝ) ≤ (E : ℝ) / 2),
-        Real.logb_div (by positivity) (by norm_num), Real.logb_self_eq_one one_lt_two] at ha'
-      have hb' := (hpvGTilde_mono (by positivity) hb).trans (hgt_div le_rfl)
-      have h1d : (E : ℝ) / 2 / (x - 1) ≤ (E : ℝ) / 2 / (x - 3) :=
-        div_le_div_of_nonneg_left (by linarith) (by linarith) (by linarith)
-      have hsub : (E : ℝ) / x - ((E : ℝ) / 2 / (x - 3) + (E : ℝ) / 8 / (x - 3)) =
-          (E : ℝ) * (3 * x - 24) / (8 * x * (x - 3)) := by
-        field_simp [(show x ≠ 0 by linarith), (show x - 3 ≠ 0 by linarith)]; ring
-      have : 0 ≤ (E : ℝ) * (3 * x - 24) / (8 * x * (x - 3)) :=
-        div_nonneg (mul_nonneg (by positivity) (by linarith))
-          (mul_nonneg (by linarith) (by linarith)); linarith
-    rcases le_or_gt (E₁ : ℝ) ((E : ℝ) / 8) with h1s | h1l; · rw [add_comm]; exact hasym h2 h1s
-    rcases le_or_gt (E₂ : ℝ) ((E : ℝ) / 8) with h2s | h2l; · exact hasym h1 h2s
-    have h1g := hgt_div h1l.le; have h2g := hgt_div h2l.le
-    have hnum : ((E₁ : ℝ) + (E₂ : ℝ)) / (x - 3) ≤ (E : ℝ) * (1 - 3 / x) / (x - 3) :=
-      div_le_div_of_nonneg_right (by simpa only [Nat.cast_add] using hsum_lt.le) (by linarith)
-    have hexact : (E : ℝ) * (1 - 3 / x) / (x - 3) = (E : ℝ) / x := by
+  rw [hpvGTilde_of_ge (by linarith : (256 : ℝ) ≤ E)]
+  have hasym : ∀ {a b : ℕ}, a ≤ E / 2 → (b : ℝ) ≤ (E : ℝ) / 8 →
+      hpvGTilde a + hpvGTilde b ≤ (E : ℝ) / x := fun {a b} ha hb => by
+    have ha_le : (a : ℝ) ≤ (E : ℝ) / 2 := by
+      have : 2 * a ≤ E := by omega
+      cast_linarith
+    have ha' := hpvGTilde_mono ha_le
+    rw [hpvGTilde_of_ge (by linarith : (256 : ℝ) ≤ (E : ℝ) / 2),
+      Real.logb_div (by positivity) (by norm_num), Real.logb_self_eq_one one_lt_two] at ha'
+    have hb' := (hpvGTilde_mono hb).trans (hgt_div le_rfl)
+    have h1d : (E : ℝ) / 2 / (x - 1) ≤ (E : ℝ) / 2 / (x - 3) :=
+      div_le_div_of_nonneg_left (by linarith) (by linarith) (by linarith)
+    have hsub : (E : ℝ) / x - ((E : ℝ) / 2 / (x - 3) + (E : ℝ) / 8 / (x - 3)) =
+        (E : ℝ) * (3 * x - 24) / (8 * x * (x - 3)) := by
       field_simp [(show x ≠ 0 by linarith), (show x - 3 ≠ 0 by linarith)]
-    have hadd : (E₁ : ℝ) / (x - 3) + (E₂ : ℝ) / (x - 3) = ((E₁ : ℝ) + (E₂ : ℝ)) / (x - 3) := by ring
+      ring
+    have : 0 ≤ (E : ℝ) * (3 * x - 24) / (8 * x * (x - 3)) :=
+      div_nonneg (mul_nonneg (by positivity) (by linarith))
+        (mul_nonneg (by linarith) (by linarith))
     linarith
-  have hub1 := (hpvPhi_real_bounds hE₁).2; have hub2 := (hpvPhi_real_bounds hE₂).2
+  rcases le_or_gt (E₁ : ℝ) ((E : ℝ) / 8) with h1s | h1l
+  · rw [add_comm]
+    exact hasym h2 h1s
+  rcases le_or_gt (E₂ : ℝ) ((E : ℝ) / 8) with h2s | h2l
+  · exact hasym h1 h2s
+  have h1g := hgt_div h1l.le
+  have h2g := hgt_div h2l.le
+  have hnum : ((E₁ : ℝ) + (E₂ : ℝ)) / (x - 3) ≤ (E : ℝ) * (1 - 3 / x) / (x - 3) :=
+    div_le_div_of_nonneg_right (by simpa only [Nat.cast_add] using hsum_lt.le) (by linarith)
+  have hexact : (E : ℝ) * (1 - 3 / x) / (x - 3) = (E : ℝ) / x := by
+    field_simp [(show x ≠ 0 by linarith), (show x - 3 ≠ 0 by linarith)]
+  have hadd : (E₁ : ℝ) / (x - 3) + (E₂ : ℝ) / (x - 3) = ((E₁ : ℝ) + (E₂ : ℝ)) / (x - 3) := by ring
+  linarith
+
+/-- **Case 1 / Case 2 recurrence dichotomy for `hpvPhi`:** for any balanced 3-way split
+`E₁, E₂ ≤ E / 2` with `E₁ + E₂ + M ≤ E` and `1 ≤ E`, either Case 1 fits
+(`M + hpvPhi (E / 2) + 2 ≤ hpvPhi E`) or Case 2 fits (`hpvPhi E₁ + hpvPhi E₂ + 2 ≤ hpvPhi E`). -/
+theorem hpvPhi_split {E E₁ E₂ M : ℕ} (hE1 : 1 ≤ E) (h1 : E₁ ≤ E / 2) (h2 : E₂ ≤ E / 2)
+    (hsum : E₁ + E₂ + M ≤ E) :
+    M + hpvPhi (E / 2) + 2 ≤ hpvPhi E ∨ hpvPhi E₁ + hpvPhi E₂ + 2 ≤ hpvPhi E := by
+  rcases le_or_gt E 511 with hE511 | hE512
+  · exact Or.inl (hpvPhi_split_small hE1 hE511 (by omega))
+  set x : ℝ := Real.logb 2 E
+  obtain ⟨hgap, hEx⟩ := hpvGTilde_half_gap (by omega : 512 ≤ E)
+  by_cases hM : (M : ℝ) ≤ 3 * (E : ℝ) / x
+  · left
+    have hstep := hpvPhi_half_step (by omega : 2 ≤ E) (d := M + 2) (by
+      dsimp only [x] at hM
+      rw [mul_div_assoc] at hM
+      cast_linarith)
+    omega
+  right
+  have hzero : ∀ {E' : ℕ}, E' ≤ E / 2 → 2 + hpvPhi E' + 2 ≤ hpvPhi E := fun hE' => by
+    have := hpvPhi_mono hE'
+    have := hpvPhi_half_step (by omega : 2 ≤ E) (d := 4) (by cast_linarith)
+    omega
+  rcases Nat.eq_zero_or_pos E₁ with rfl | hE₁
+  · rw [hpvPhi_zero]
+    exact hzero h2
+  rcases Nat.eq_zero_or_pos E₂ with rfl | hE₂
+  · rw [hpvPhi_zero]
+    have := hzero h1
+    omega
+  have hsum_lt : ((E₁ + E₂ : ℕ) : ℝ) < (E : ℝ) * (1 - 3 / x) := by
+    push Not at hM
+    have hring : (E : ℝ) * (1 - 3 / x) = (E : ℝ) - 3 * (E : ℝ) / x := by ring
+    cast_linarith
+  have hg_sum := hpvGTilde_add_le_of_large (by omega) h1 h2 hsum_lt
+  have hub1 := (hpvPhi_real_bounds hE₁).2
+  have hub2 := (hpvPhi_real_bounds hE₂).2
   have hlbE := (hpvPhi_real_bounds (by omega : 1 ≤ E)).1
   have hlt : hpvPhi E₁ + hpvPhi E₂ + 2 < hpvPhi E + 1 := by
-    exact_mod_cast (by push_cast; linarith :
+    exact_mod_cast (by cast_linarith :
       ((hpvPhi E₁ + hpvPhi E₂ + 2 : ℕ) : ℝ) < ((hpvPhi E + 1 : ℕ) : ℝ))
   omega
 
@@ -247,37 +299,44 @@ def hpvBudgetMax (T : ℕ) : ℕ := 192 * (T / (Nat.log2 T + 1)) + 3074
 /-- `hpvPhi E` is bounded above by `hpvBudgetMax T` for `E ≤ T`. -/
 theorem hpvPhi_le_hpvBudgetMax {E T : ℕ} (hET : E ≤ T) : hpvPhi E ≤ hpvBudgetMax T := by
   refine (hpvPhi_mono hET).trans ?_
-  rcases Nat.eq_zero_or_pos T with rfl | hTpos; · simp [hpvPhi_zero, hpvBudgetMax]
+  rcases Nat.eq_zero_or_pos T with rfl | hTpos
+  · simp [hpvPhi_zero, hpvBudgetMax]
   have hub := (hpvPhi_real_bounds hTpos).2
   rcases le_or_gt T 256 with hT256 | hT256
   · rw [hpvGTilde_of_le (by exact_mod_cast hT256)] at hub
-    have hT256r : (T : ℝ) ≤ 256 := by exact_mod_cast hT256
     have hnat : hpvPhi T ≤ 3072 := by
-      exact_mod_cast (by push_cast; linarith : (hpvPhi T : ℝ) ≤ ((3072 : ℕ) : ℝ))
-    unfold hpvBudgetMax; omega
+      exact_mod_cast (by cast_linarith : (hpvPhi T : ℝ) ≤ ((3072 : ℕ) : ℝ))
+    unfold hpvBudgetMax
+    omega
   · rw [hpvGTilde_of_ge (by exact_mod_cast hT256.le)] at hub
     have hlog_ge : (Nat.log2 T : ℝ) ≤ Real.logb 2 T := by
       rw [Real.le_logb_iff_rpow_le one_lt_two (by positivity), Real.rpow_natCast]
       exact_mod_cast Nat.log2_self_le (by omega)
     have hlog_pos : 1 ≤ Nat.log2 T := by
-      rw [Nat.log2_eq_log_two]; exact (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by omega)
-    set L := Nat.log2 T; set q := T / (L + 1)
+      rw [Nat.log2_eq_log_two]
+      exact (Nat.le_log_iff_pow_le one_lt_two (by omega)).mpr (by omega)
+    set L := Nat.log2 T
+    set q := T / (L + 1)
     have hT_le : T ≤ (2 * q + 1) * L := by
       have hdecomp : T = (L + 1) * q + T % (L + 1) := (Nat.div_add_mod T (L + 1)).symm
       have := Nat.mod_lt T (by omega : 0 < L + 1)
-      have := Nat.mul_le_mul_right q (by omega : L + 1 ≤ 2 * L); nlinarith
+      have := Nat.mul_le_mul_right q (by omega : L + 1 ≤ 2 * L)
+      nlinarith
     have hdiv_r : (T : ℝ) / Real.logb 2 T ≤ ((2 * q + 1 : ℕ) : ℝ) :=
       (div_le_div_of_nonneg_left (by positivity) (by exact_mod_cast hlog_pos) hlog_ge).trans
         ((div_le_iff₀ (by exact_mod_cast hlog_pos)).mpr (by exact_mod_cast hT_le))
     have hnat : hpvPhi T ≤ 96 * (2 * q + 1) := by
-      exact_mod_cast (by push_cast at hdiv_r ⊢; linarith :
-        (hpvPhi T : ℝ) ≤ ((96 * (2 * q + 1) : ℕ) : ℝ))
-    unfold hpvBudgetMax; dsimp only [q, L] at hnat; omega
+      exact_mod_cast (by cast_linarith : (hpvPhi T : ℝ) ≤ ((96 * (2 * q + 1) : ℕ) : ℝ))
+    unfold hpvBudgetMax
+    dsimp only [q, L] at hnat
+    omega
+
 private lemma add_one_le_two_pow_half_succ (m : ℕ) : m + 1 ≤ 2 ^ (m / 2 + 1) := by
   induction m using Nat.strong_induction_on with | ind m ih =>
   rcases m with _ | _ | _ | _ | m <;> try decide
   have := ih (m + 2) (by omega)
-  rw [show (m + 4) / 2 + 1 = ((m + 2) / 2 + 1) + 1 by omega, pow_succ]; omega
+  rw [show (m + 4) / 2 + 1 = ((m + 2) / 2 + 1) + 1 by omega, pow_succ]
+  omega
 
 /-- Pure-`ℕ` early-halt absorption: `(T / (log₂ T + 1)) * (log₂ n + 1) ≤ 3 * T + n`. -/
 theorem div_log2_succ_mul_log2_le (T n : ℕ) :
@@ -288,7 +347,10 @@ theorem div_log2_succ_mul_log2_le (T n : ℕ) :
       _ = 3 * ((T / (Nat.log2 T + 1)) * (Nat.log2 T + 1)) := by ring
       _ ≤ 3 * T + n :=
         (Nat.mul_le_mul_left 3 (Nat.div_mul_le_self T _)).trans (Nat.le_add_right _ _)
-  set m := Nat.log2 n; have hn_ne : n ≠ 0 := fun h0 => by subst h0; simp [m] at hgt
+  set m := Nat.log2 n
+  have hn_ne : n ≠ 0 := fun h0 => by
+    subst h0
+    simp [m] at hgt
   have hm_le := (add_one_le_two_pow_half_succ m).trans
     (Nat.pow_le_pow_right (by norm_num) (by omega : m / 2 + 1 ≤ m - (Nat.log2 T + 1)))
   have hprod : T * (m + 1) ≤ 2 ^ m :=
@@ -301,31 +363,45 @@ theorem div_log2_succ_mul_log2_le (T n : ℕ) :
 theorem hpvBudgetMax_mul_unit_le (k c C : ℕ) :
     ∃ K : ℕ, ∀ (t : ℕ → ℕ) (n T : ℕ), n ≤ t n → T ≤ 2 * (c * t n + c) + 2 →
       hpvBudgetMax T * (logWidth k n + Nat.log2 (T + 2) + C) ≤ K * t n + K := by
-  set U := k + 3 + C; refine ⟨3266 * U * (6 * c + 7), fun t n T hnt hT => ?_⟩
-  have hlogW : logWidth k n = k * (Nat.log2 n + 1) := by rw [logWidth, Nat.log2_eq_log_two]
+  set U := k + 3 + C
+  refine ⟨3266 * U * (6 * c + 7), fun t n T hnt hT => ?_⟩
+  have hlogW : logWidth k n = k * (Nat.log2 n + 1) := by
+    rw [logWidth, Nat.log2_eq_log_two]
   have hlogT2 : Nat.log2 (T + 2) ≤ Nat.log2 T + 2 := by
-    rcases Nat.eq_zero_or_pos T with rfl | hTpos; · decide
+    rcases Nat.eq_zero_or_pos T with rfl | hTpos
+    · decide
     have h1 : T + 2 < 2 ^ (Nat.log2 T + 3) := by
       have hlt : T < 2 ^ (Nat.log2 T + 1) := Nat.lt_log2_self
       have hp : 2 ≤ 2 ^ (Nat.log2 T + 1) :=
         (show 2 = 2 ^ 1 by norm_num).symm ▸ Nat.pow_le_pow_right (by norm_num) (by omega)
-      rw [pow_succ, pow_succ]; omega
-    rw [Nat.log2_eq_log_two]; have := Nat.log_lt_of_lt_pow (by omega : T + 2 ≠ 0) h1; omega
+      rw [pow_succ, pow_succ]
+      omega
+    rw [Nat.log2_eq_log_two]
+    have := Nat.log_lt_of_lt_pow (by omega : T + 2 ≠ 0) h1
+    omega
   have hq_logn := div_log2_succ_mul_log2_le T n
   have hq_logT := Nat.div_mul_le_self T (Nat.log2 T + 1)
   have hq_le_T := Nat.div_le_self T (Nat.log2 T + 1)
   have hpart1 : (T / (Nat.log2 T + 1)) * (logWidth k n + Nat.log2 (T + 2) + C) ≤
       U * (3 * T + n) := by
-    rw [hlogW]; have := Nat.mul_le_mul_left k hq_logn
+    rw [hlogW]
+    have := Nat.mul_le_mul_left k hq_logn
     have := Nat.mul_le_mul_left (T / (Nat.log2 T + 1))
       (by omega : Nat.log2 (T + 2) + C ≤ (Nat.log2 T + 1) + (1 + C))
-    have := Nat.mul_le_mul_left (1 + C) hq_le_T; dsimp only [U]; nlinarith
+    have := Nat.mul_le_mul_left (1 + C) hq_le_T
+    dsimp only [U]
+    nlinarith
   have hpart2 : logWidth k n + Nat.log2 (T + 2) + C ≤ U * (3 * T + n + 1) := by
-    rw [hlogW]; dsimp only [U]; nlinarith [Nat.log2_le_self n, Nat.log2_le_self T]
+    rw [hlogW]
+    dsimp only [U]
+    nlinarith [Nat.log2_le_self n, Nat.log2_le_self T]
   have hexp : hpvBudgetMax T * (logWidth k n + Nat.log2 (T + 2) + C) =
       192 * ((T / (Nat.log2 T + 1)) * (logWidth k n + Nat.log2 (T + 2) + C)) +
-        3074 * (logWidth k n + Nat.log2 (T + 2) + C) := by unfold hpvBudgetMax; ring
-  rw [hexp]; nlinarith [Nat.mul_le_mul_left (3266 * U) (by nlinarith :
+        3074 * (logWidth k n + Nat.log2 (T + 2) + C) := by
+    unfold hpvBudgetMax
+    ring
+  rw [hexp]
+  nlinarith [Nat.mul_le_mul_left (3266 * U) (by nlinarith :
     3 * T + n + 1 ≤ (6 * c + 7) * t n + (6 * c + 7))]
 
 end Cslib.WordRAM.HPV

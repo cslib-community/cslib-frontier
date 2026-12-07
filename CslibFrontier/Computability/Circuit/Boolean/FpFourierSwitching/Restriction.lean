@@ -17,8 +17,6 @@ public import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -47,8 +45,6 @@ partial-assignment layer of [Hastad1986] and [LinialMansourNisan1993] to alphabe
   for composing random restrictions over `𝔽_p`.
 * `Cslib.Circuits.Boolean.FpFourierSwitching.sum_card_filter_outside`: exact `p^ℓ`-to-`1` bridge
   between `(J, z)` restrictions and `withFree p n ℓ`.
-* `Cslib.Circuits.Boolean.FpFourierSwitching.choose_sub_mul_pow_le`: exact binomial ratio bound
-  for the switching lemma.
 
 ## References
 
@@ -429,31 +425,5 @@ theorem sum_card_filter_outside [NeZero p] (ℓ : ℕ) (P : FpRestrict p n → P
       intro z _ heq
       exact hne (by rw [← heq, freeCoords_outside])
   rw [sum_congr rfl hfiber, sum_const, smul_eq_mul, mul_comm]
-
-/-- Exact binomial ratio inequality: `C(m, ℓ - s) * (m - ℓ + 1)^s ≤ C(m, ℓ) * ℓ^s` for
-`s ≤ ℓ ≤ m`. -/
-theorem choose_sub_mul_pow_le {m ℓ s : ℕ} (hs : s ≤ ℓ) (hℓ : ℓ ≤ m) :
-    m.choose (ℓ - s) * (m - ℓ + 1) ^ s ≤ m.choose ℓ * ℓ ^ s := by
-  induction s generalizing ℓ with
-  | zero => simp
-  | succ s ih =>
-    have hstep := ih (by omega : s ≤ ℓ - 1) (by omega : ℓ - 1 ≤ m)
-    have hsub : ℓ - (s + 1) = ℓ - 1 - s := by omega
-    have hrec : m.choose (ℓ - 1) * (m - (ℓ - 1)) = m.choose ℓ * ℓ := by
-      have h := Nat.add_one_mul_choose_eq m (ℓ - 1)
-      have hℓ1 : ℓ - 1 + 1 = ℓ := by omega
-      rw [hℓ1] at h
-      have h' := Nat.choose_succ_right_eq m (ℓ - 1)
-      rw [hℓ1] at h'
-      linarith
-    calc m.choose (ℓ - (s + 1)) * (m - ℓ + 1) ^ (s + 1)
-        = (m.choose (ℓ - 1 - s) * (m - ℓ + 1) ^ s) * (m - ℓ + 1) := by rw [hsub, pow_succ]; ring
-      _ ≤ (m.choose (ℓ - 1 - s) * (m - (ℓ - 1) + 1) ^ s) * (m - (ℓ - 1)) :=
-            Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) s)) (by omega)
-      _ ≤ (m.choose (ℓ - 1) * (ℓ - 1) ^ s) * (m - (ℓ - 1)) := Nat.mul_le_mul_right _ hstep
-      _ = (m.choose (ℓ - 1) * (m - (ℓ - 1))) * (ℓ - 1) ^ s := by ring
-      _ = m.choose ℓ * ℓ * (ℓ - 1) ^ s := by rw [hrec]
-      _ ≤ m.choose ℓ * ℓ * ℓ ^ s := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sub_le ℓ 1) s)
-      _ = m.choose ℓ * ℓ ^ (s + 1) := by rw [pow_succ]; ring
 
 end Cslib.Circuits.Boolean.FpFourierSwitching

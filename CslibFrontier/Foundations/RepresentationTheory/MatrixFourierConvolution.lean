@@ -26,8 +26,7 @@ import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 # Non-Abelian Matrix Fourier Transform and Group Convolution
 
 Zero-`Real`, zero-`Complex` foundation for finite-group non-Abelian Fourier analysis over
-arbitrary commutative semirings, rings, and fields, split out from
-`CslibFrontier.Foundations.GroupTheory.SL2F4Gowers` and extended to Mathlib `Representation`,
+arbitrary commutative semirings, rings, and fields, covering Mathlib `Representation`,
 `MonoidAlgebra`, bilinear/Hermitian matrix duality, inhomogeneous list convolution, base-change
 functoriality, and `MonoidProgram` product-input convolution.
 
@@ -52,7 +51,7 @@ functoriality, and `MonoidProgram` product-input convolution.
 ## Main results
 
 * `Cslib.fourierMat_groupConv`, `Cslib.frobNormSq_eq_trace_mul_transpose`: core matrix Fourier
-  convolution homomorphism and Frobenius trace identity (re-exported by `SL2F4Gowers`).
+  convolution homomorphism and Frobenius trace identity.
 * `Cslib.MatrixFourier.sum_groupConv`, `Cslib.MatrixFourier.groupConv_assoc`,
   `Cslib.MatrixFourier.groupConv_delta_one_left`, `Cslib.MatrixFourier.groupConv_delta_one_right`,
   `Cslib.MatrixFourier.groupConv_single_mul_single`, `Cslib.MatrixFourier.groupConv_rev`,

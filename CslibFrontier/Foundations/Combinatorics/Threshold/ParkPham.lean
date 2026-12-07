@@ -15,6 +15,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -353,7 +354,7 @@ private theorem one_sub_mul_mul_one_add_pow_le {η : ℝ} (hη0 : 0 ≤ η) :
     ∀ ℓ : ℕ, (ℓ : ℝ) * η ≤ 1 → (1 - (ℓ : ℝ) * η) * (1 + η) ^ ℓ ≤ 1
   | 0, _ => by simp only [Nat.cast_zero, zero_mul, sub_zero, pow_zero, mul_one, le_refl]
   | ℓ + 1, hle => by
-    have hle' : (ℓ : ℝ) * η ≤ 1 := by push_cast at hle; linarith
+    have hle' : (ℓ : ℝ) * η ≤ 1 := by cast_linarith
     have ih := one_sub_mul_mul_one_add_pow_le hη0 ℓ hle'
     have hstep : (1 - ((ℓ + 1 : ℕ) : ℝ) * η) * (1 + η) ≤ 1 - (ℓ : ℝ) * η := by
       have hdiff : 1 - (ℓ : ℝ) * η - (1 - ((ℓ + 1 : ℕ) : ℝ) * η) * (1 + η) =
@@ -367,6 +368,93 @@ private theorem one_sub_mul_mul_one_add_pow_le {η : ℝ} (hη0 : 0 ≤ η) :
         = ((1 - ((ℓ + 1 : ℕ) : ℝ) * η) * (1 + η)) * (1 + η) ^ ℓ := by rw [pow_succ']; ring
       _ ≤ (1 - (ℓ : ℝ) * η) * (1 + η) ^ ℓ := mul_le_mul_of_nonneg_right hstep (by positivity)
       _ ≤ 1 := ih
+
+private theorem coverCost_le_pBiasedMeasure_of_empty_mem {H : Finset (Finset X)}
+    (hemp : (∅ : Finset X) ∈ H) {p q c : ℝ}
+    (hc : ∀ G, IsCover G H → c ≤ coverCost q G) :
+    c - 21 / 50 ≤ pBiasedMeasure p (upperClosure H) := by
+  have huniv : upperClosure H = Finset.univ := by
+    ext A
+    simp only [upperClosure, mem_filter, mem_univ, true_and, iff_true]
+    exact ⟨∅, hemp, empty_subset A⟩
+  have hc1 : c ≤ 1 := by
+    have := hc {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
+    simpa only [coverCost, sum_singleton, card_empty, pow_zero] using this
+  rw [huniv, pBiasedMeasure_univ]
+  linarith
+
+omit [Fintype X] [DecidableEq X] in
+private theorem exists_rat_coverCost_approx {ℓ : ℕ} {H : Finset (Finset X)}
+    (hHℓ : ∀ S ∈ H, S.card ≤ ℓ) (hℓpos : 0 < ℓ) {q c : ℝ} (hqpos : 0 < q) (hc_pos : 0 < c)
+    (hc : ∀ G, IsCover G H → c ≤ coverCost q G) {c₁ : ℚ} (hc₁_pos : 0 < (c₁ : ℝ))
+    (hc₁_lt : (c₁ : ℝ) < c) :
+    ∃ q₀ : ℚ, 0 ≤ q₀ ∧ (q₀ : ℝ) < q ∧
+      ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) → c₁ ≤ ∑ T ∈ G, q₀ ^ T.card := by
+  classical
+  have hℓ_pos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓpos
+  set η : ℝ := (c - (c₁ : ℝ)) / (2 * c * (ℓ : ℝ))
+  have hη_pos : 0 < η := div_pos (by linarith) (by positivity)
+  set r₀ : ℝ := 1 + η
+  have hr₀_gt1 : 1 < r₀ := by dsimp only [r₀]; linarith
+  have hr₀_pos : 0 < r₀ := by linarith
+  have hℓη : (ℓ : ℝ) * η = (c - (c₁ : ℝ)) / (2 * c) := by
+    dsimp only [η]
+    field_simp [hc_pos.ne', hℓ_pos.ne']
+  have hℓη_le1 : (ℓ : ℝ) * η ≤ 1 := by
+    rw [hℓη]
+    exact (div_le_one (by positivity)).mpr (by linarith)
+  have hbern_inv := one_sub_mul_mul_one_add_pow_le hη_pos.le ℓ hℓη_le1
+  have hc₁_le_c_sub : (c₁ : ℝ) ≤ c * (1 - (ℓ : ℝ) * η) := by
+    rw [hℓη]
+    have heq : c * (1 - (c - (c₁ : ℝ)) / (2 * c)) = (c + (c₁ : ℝ)) / 2 := by
+      field_simp [hc_pos.ne']
+      ring
+    rw [heq]
+    linarith
+  have hc₁_mul_r : (c₁ : ℝ) * r₀ ^ ℓ ≤ c := by
+    calc
+      (c₁ : ℝ) * r₀ ^ ℓ ≤ (c * (1 - (ℓ : ℝ) * η)) * r₀ ^ ℓ :=
+        mul_le_mul_of_nonneg_right hc₁_le_c_sub (by positivity)
+      _ = c * ((1 - (ℓ : ℝ) * η) * (1 + η) ^ ℓ) := by dsimp only [r₀]; ring
+      _ ≤ c * 1 := mul_le_mul_of_nonneg_left hbern_inv hc_pos.le
+      _ = c := mul_one c
+  obtain ⟨q₀, hq₀_lo, hq₀_hi⟩ := exists_rat_btwn (div_lt_self hqpos hr₀_gt1)
+  have hq₀_pos_r : 0 < (q₀ : ℝ) := (div_pos hqpos hr₀_pos).trans hq₀_lo
+  have hq_le_mul : q ≤ r₀ * (q₀ : ℝ) :=
+    mul_comm (q₀ : ℝ) r₀ ▸ ((div_lt_iff₀ hr₀_pos).mp hq₀_lo).le
+  refine ⟨q₀, Rat.cast_nonneg.mp hq₀_pos_r.le, hq₀_hi, fun G hG => ?_⟩
+  set G' : Finset (Finset X) := G.filter fun T => ∃ S ∈ H, T ⊆ S
+  have hG'cov : IsCover G' H := fun S hS => by
+    obtain ⟨T, hTG, hTS⟩ := hG S hS
+    exact ⟨T, mem_filter.mpr ⟨hTG, S, hS, hTS⟩, hTS⟩
+  have hG'cost : coverCost q G' ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G := by
+    have h1 : coverCost q G' ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G' := by
+      unfold coverCost
+      rw [mul_sum]
+      refine sum_le_sum fun T hT => ?_
+      obtain ⟨_, S, hSH, hTS⟩ := mem_filter.mp hT
+      have hTℓ : T.card ≤ ℓ := (card_le_card hTS).trans (hHℓ S hSH)
+      calc
+        q ^ T.card ≤ (r₀ * (q₀ : ℝ)) ^ T.card := pow_le_pow_left₀ hqpos.le hq_le_mul T.card
+        _ = r₀ ^ T.card * (q₀ : ℝ) ^ T.card := mul_pow _ _ _
+        _ ≤ r₀ ^ ℓ * (q₀ : ℝ) ^ T.card :=
+            mul_le_mul_of_nonneg_right (pow_le_pow_right₀ hr₀_gt1.le hTℓ) (by positivity)
+    have h2 : coverCost (q₀ : ℝ) G' ≤ coverCost (q₀ : ℝ) G :=
+      sum_le_sum_of_subset_of_nonneg (filter_subset _ G) fun _ _ _ => by positivity
+    exact h1.trans (mul_le_mul_of_nonneg_left h2 (by positivity))
+  have hmul_le : r₀ ^ ℓ * (c₁ : ℝ) ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G :=
+    calc
+      r₀ ^ ℓ * (c₁ : ℝ) = (c₁ : ℝ) * r₀ ^ ℓ := mul_comm _ _
+      _ ≤ c := hc₁_mul_r
+      _ ≤ coverCost q G' := hc G' hG'cov
+      _ ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G := hG'cost
+  have hreal_le : (c₁ : ℝ) ≤ coverCost (q₀ : ℝ) G :=
+    le_of_mul_le_mul_left hmul_le (pow_pos hr₀_pos ℓ)
+  have hcast : coverCost (q₀ : ℝ) G = ((∑ T ∈ G, q₀ ^ T.card : ℚ) : ℝ) := by
+    unfold coverCost
+    push_cast
+    rfl
+  exact Rat.cast_le.mp (hcast ▸ hreal_le)
 
 /-- **Single-pass `C = 10` real cover-cost threshold theorem** (after [ParkPham2024, Theorem 1.1
 and Lemma 2.1], lifted from `Cslib.SetFamily.rat_coverCost_sub_le_ratBernProb`): for every
@@ -384,145 +472,62 @@ theorem coverCost_sub_le_pBiasedMeasure {ℓ : ℕ} {H : Finset (Finset X)}
     Finset.sum_nonneg fun A _ => pWeight_nonneg hpStar0 hpStar1 A
   by_cases hc_low : c ≤ 21 / 50
   · linarith
-  · have hc_gt : 21 / 50 < c := lt_of_not_ge hc_low
-    have hc_pos : 0 < c := by linarith
-    have hHne : H.Nonempty := by
-      by_contra hemp
-      rw [Finset.not_nonempty_iff_eq_empty] at hemp
-      have h0 : c ≤ 0 := by
-        simpa only [coverCost, sum_empty] using
-          hc ∅ (fun _ h => absurd (hemp ▸ h) (notMem_empty _))
+  have hc_gt : 21 / 50 < c := lt_of_not_ge hc_low
+  have hc_pos : 0 < c := by linarith
+  have hHne : H.Nonempty := by
+    by_contra hemp
+    rw [Finset.not_nonempty_iff_eq_empty] at hemp
+    have h0 : c ≤ 0 := by
+      simpa only [coverCost, sum_empty] using
+        hc ∅ (fun _ h => absurd (hemp ▸ h) (notMem_empty _))
+    linarith
+  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓpos
+  · obtain ⟨S, hS⟩ := hHne
+    have hS0 : S = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp (hHℓ S hS))
+    exact coverCost_le_pBiasedMeasure_of_empty_mem (hS0 ▸ hS) hc
+  rcases eq_or_lt_of_le hq0 with rfl | hqpos
+  · have hempH : (∅ : Finset X) ∈ H := by
+      by_contra h0
+      have hcost0 : coverCost 0 H = 0 := by
+        refine Finset.sum_eq_zero fun S hS => ?_
+        have hne : S.card ≠ 0 := Finset.card_ne_zero.mpr (Finset.ne_empty_iff_nonempty.mp
+          fun h => h0 (h ▸ hS))
+        exact zero_pow hne
+      have := (hc H fun S hS => ⟨S, hS, Subset.rfl⟩).trans_eq hcost0
       linarith
-    rcases Nat.eq_zero_or_pos ℓ with rfl | hℓpos
-    · obtain ⟨S, hS⟩ := hHne
-      have hS0 : S = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp (hHℓ S hS))
-      have huniv : upperClosure H = Finset.univ := by
-        ext A
-        simp only [upperClosure, mem_filter, mem_univ, true_and, iff_true]
-        exact ⟨S, hS, hS0 ▸ empty_subset A⟩
-      have hc1 : c ≤ 1 := by
-        have := hc {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
-        simpa only [coverCost, sum_singleton, card_empty, pow_zero] using this
-      rw [huniv, pBiasedMeasure_univ]
-      linarith
-    · rcases eq_or_lt_of_le hq0 with rfl | hqpos
-      · have hempH : (∅ : Finset X) ∈ H := by
-          by_contra h0
-          have hcost0 : coverCost 0 H = 0 := by
-            refine Finset.sum_eq_zero fun S hS => ?_
-            have hne : S.card ≠ 0 := Finset.card_ne_zero.mpr (Finset.ne_empty_iff_nonempty.mp
-              fun h => h0 (h ▸ hS))
-            exact zero_pow hne
-          have := (hc H fun S hS => ⟨S, hS, Subset.rfl⟩).trans_eq hcost0
-          linarith
-        have huniv : upperClosure H = Finset.univ := by
-          ext A
-          simp only [upperClosure, mem_filter, mem_univ, true_and, iff_true]
-          exact ⟨∅, hempH, empty_subset A⟩
-        have hc1 : c ≤ 1 := by
-          have := hc {∅} (fun _ _ => ⟨∅, mem_singleton_self _, empty_subset _⟩)
-          simpa only [coverCost, sum_singleton, card_empty, pow_zero] using this
-        rw [huniv, pBiasedMeasure_univ]
-        linarith
-      · by_contra hlt_meas
-        have hlt' : pBiasedMeasure pStar (upperClosure H) < c - 21 / 50 := lt_of_not_ge hlt_meas
-        set δ : ℝ := (c - 21 / 50 - pBiasedMeasure pStar (upperClosure H)) / 2
-        have hδ : 0 < δ := by dsimp only [δ]; linarith
-        have hbtwn_c : max (21 / 50 : ℝ) (c - δ) < c := max_lt hc_gt (by linarith)
-        obtain ⟨c₁, hc₁_lo, hc₁_hi⟩ := exists_rat_btwn hbtwn_c
-        have hc₁_gt_del : c - δ < (c₁ : ℝ) := (le_max_right _ _).trans_lt hc₁_lo
-        have hc₁_pos : 0 < (c₁ : ℝ) := by
-          have : (21 / 50 : ℝ) < (c₁ : ℝ) := (le_max_left _ _).trans_lt hc₁_lo
-          linarith
-        have hℓ_pos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓpos
-        set η : ℝ := (c - (c₁ : ℝ)) / (2 * c * (ℓ : ℝ))
-        have hη_pos : 0 < η := div_pos (by linarith) (by positivity)
-        set r₀ : ℝ := 1 + η
-        have hr₀_gt1 : 1 < r₀ := by dsimp only [r₀]; linarith
-        have hr₀_pos : 0 < r₀ := by linarith
-        have hℓη : (ℓ : ℝ) * η = (c - (c₁ : ℝ)) / (2 * c) := by
-          dsimp only [η]
-          field_simp [hc_pos.ne', hℓ_pos.ne']
-        have hℓη_le1 : (ℓ : ℝ) * η ≤ 1 := by
-          rw [hℓη]
-          exact (div_le_one (by positivity)).mpr (by linarith)
-        have hbern_inv := one_sub_mul_mul_one_add_pow_le hη_pos.le ℓ hℓη_le1
-        have hc₁_le_c_sub : (c₁ : ℝ) ≤ c * (1 - (ℓ : ℝ) * η) := by
-          rw [hℓη]
-          have heq : c * (1 - (c - (c₁ : ℝ)) / (2 * c)) = (c + (c₁ : ℝ)) / 2 := by
-            field_simp [hc_pos.ne']
-            ring
-          rw [heq]
-          linarith
-        have hc₁_mul_r : (c₁ : ℝ) * r₀ ^ ℓ ≤ c := by
-          calc
-            (c₁ : ℝ) * r₀ ^ ℓ ≤ (c * (1 - (ℓ : ℝ) * η)) * r₀ ^ ℓ :=
-              mul_le_mul_of_nonneg_right hc₁_le_c_sub (by positivity)
-            _ = c * ((1 - (ℓ : ℝ) * η) * (1 + η) ^ ℓ) := by dsimp only [r₀]; ring
-            _ ≤ c * 1 := mul_le_mul_of_nonneg_left hbern_inv hc_pos.le
-            _ = c := mul_one c
-        obtain ⟨q₀, hq₀_lo, hq₀_hi⟩ := exists_rat_btwn (div_lt_self hqpos hr₀_gt1)
-        have hq₀_pos_r : 0 < (q₀ : ℝ) := (div_pos hqpos hr₀_pos).trans hq₀_lo
-        have hq₀_nn : 0 ≤ q₀ := Rat.cast_nonneg.mp hq₀_pos_r.le
-        have hq_le_mul : q ≤ r₀ * (q₀ : ℝ) :=
-          mul_comm (q₀ : ℝ) r₀ ▸ ((div_lt_iff₀ hr₀_pos).mp hq₀_lo).le
-        have hcov_q₀ : ∀ G : Finset (Finset X), (∀ S ∈ H, ∃ T ∈ G, T ⊆ S) →
-            c₁ ≤ ∑ T ∈ G, q₀ ^ T.card := by
-          intro G hG
-          set G' : Finset (Finset X) := G.filter fun T => ∃ S ∈ H, T ⊆ S
-          have hG'cov : IsCover G' H := fun S hS => by
-            obtain ⟨T, hTG, hTS⟩ := hG S hS
-            exact ⟨T, mem_filter.mpr ⟨hTG, S, hS, hTS⟩, hTS⟩
-          have hG'cost : coverCost q G' ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G := by
-            have h1 : coverCost q G' ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G' := by
-              unfold coverCost
-              rw [mul_sum]
-              refine sum_le_sum fun T hT => ?_
-              obtain ⟨_, S, hSH, hTS⟩ := mem_filter.mp hT
-              have hTℓ : T.card ≤ ℓ := (card_le_card hTS).trans (hHℓ S hSH)
-              calc
-                q ^ T.card ≤ (r₀ * (q₀ : ℝ)) ^ T.card := pow_le_pow_left₀ hq0 hq_le_mul T.card
-                _ = r₀ ^ T.card * (q₀ : ℝ) ^ T.card := mul_pow _ _ _
-                _ ≤ r₀ ^ ℓ * (q₀ : ℝ) ^ T.card :=
-                    mul_le_mul_of_nonneg_right (pow_le_pow_right₀ hr₀_gt1.le hTℓ) (by positivity)
-            have h2 : coverCost (q₀ : ℝ) G' ≤ coverCost (q₀ : ℝ) G :=
-              sum_le_sum_of_subset_of_nonneg (filter_subset _ G) fun _ _ _ => by positivity
-            exact h1.trans (mul_le_mul_of_nonneg_left h2 (by positivity))
-          have hmul_le : r₀ ^ ℓ * (c₁ : ℝ) ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G := by
-            calc
-              r₀ ^ ℓ * (c₁ : ℝ) = (c₁ : ℝ) * r₀ ^ ℓ := mul_comm _ _
-              _ ≤ c := hc₁_mul_r
-              _ ≤ coverCost q G' := hc G' hG'cov
-              _ ≤ r₀ ^ ℓ * coverCost (q₀ : ℝ) G := hG'cost
-          have hreal_le : (c₁ : ℝ) ≤ coverCost (q₀ : ℝ) G :=
-            le_of_mul_le_mul_left hmul_le (pow_pos hr₀_pos ℓ)
-          have hcast : coverCost (q₀ : ℝ) G = ((∑ T ∈ G, q₀ ^ T.card : ℚ) : ℝ) := by
-            unfold coverCost
-            push_cast
-            rfl
-          exact Rat.cast_le.mp (hcast ▸ hreal_le)
-        have hrat := Cslib.SetFamily.rat_coverCost_sub_le_ratBernProb hHℓ hq₀_nn hcov_q₀
-        set p₀ : ℚ := min 1 (10 * ((Nat.log 2 ℓ + 1 : ℕ) : ℚ) * q₀)
-        have hp₀0 : 0 ≤ (p₀ : ℝ) := by
-          have : (0 : ℚ) ≤ p₀ := le_min zero_le_one (by positivity)
-          exact_mod_cast this
-        have hp₀_le_star : (p₀ : ℝ) ≤ pStar := by
-          have hcast : (p₀ : ℝ) = min 1 (10 * ((Nat.log 2 ℓ + 1 : ℕ) : ℝ) * (q₀ : ℝ)) := by
-            simp only [p₀]
-            push_cast
-            rfl
-          rw [hcast]
-          refine min_le_min_left 1 ?_
-          exact mul_le_mul_of_nonneg_left hq₀_hi.le (by positivity)
-        have hrat_r : (c₁ : ℝ) - 21 / 50 ≤ pBiasedMeasure (p₀ : ℝ) (upperClosure H) := by
-          rw [pBiasedMeasure_ratCast]
-          have h1 : (((c₁ - 21 / 50 : ℚ) : ℝ)) ≤
-              (Cslib.SetFamily.ratBernProb p₀ (upperClosure H) : ℝ) := Rat.cast_le.mpr hrat
-          push_cast at h1
-          exact h1
-        have hmono := pBiasedMeasure_upperClosure_mono H hp₀0 hp₀_le_star hpStar1
-        dsimp only [δ] at hc₁_gt_del hδ
-        linarith
+    exact coverCost_le_pBiasedMeasure_of_empty_mem hempH hc
+  by_contra hlt_meas
+  have hlt' : pBiasedMeasure pStar (upperClosure H) < c - 21 / 50 := lt_of_not_ge hlt_meas
+  set δ : ℝ := (c - 21 / 50 - pBiasedMeasure pStar (upperClosure H)) / 2
+  have hδ : 0 < δ := by dsimp only [δ]; linarith
+  obtain ⟨c₁, hc₁_lo, hc₁_hi⟩ := exists_rat_btwn (max_lt hc_gt (by linarith : c - δ < c))
+  have hc₁_gt_del : c - δ < (c₁ : ℝ) := (le_max_right _ _).trans_lt hc₁_lo
+  have hc₁_pos : 0 < (c₁ : ℝ) := by
+    have : (21 / 50 : ℝ) < (c₁ : ℝ) := (le_max_left _ _).trans_lt hc₁_lo
+    linarith
+  obtain ⟨q₀, hq₀_nn, hq₀_hi, hcov_q₀⟩ :=
+    exists_rat_coverCost_approx hHℓ hℓpos hqpos hc_pos hc hc₁_pos hc₁_hi
+  have hrat := Cslib.SetFamily.rat_coverCost_sub_le_ratBernProb hHℓ hq₀_nn hcov_q₀
+  set p₀ : ℚ := min 1 (10 * ((Nat.log 2 ℓ + 1 : ℕ) : ℚ) * q₀)
+  have hp₀0 : 0 ≤ (p₀ : ℝ) := by
+    have : (0 : ℚ) ≤ p₀ := le_min zero_le_one (by positivity)
+    exact_mod_cast this
+  have hp₀_le_star : (p₀ : ℝ) ≤ pStar := by
+    have hcast : (p₀ : ℝ) = min 1 (10 * ((Nat.log 2 ℓ + 1 : ℕ) : ℝ) * (q₀ : ℝ)) := by
+      simp only [p₀]
+      push_cast
+      rfl
+    rw [hcast]
+    exact min_le_min_left 1 (mul_le_mul_of_nonneg_left hq₀_hi.le (by positivity))
+  have hrat_r : (c₁ : ℝ) - 21 / 50 ≤ pBiasedMeasure (p₀ : ℝ) (upperClosure H) := by
+    rw [pBiasedMeasure_ratCast]
+    have h1 : (((c₁ - 21 / 50 : ℚ) : ℝ)) ≤
+        (Cslib.SetFamily.ratBernProb p₀ (upperClosure H) : ℝ) := Rat.cast_le.mpr hrat
+    push_cast at h1
+    exact h1
+  have hmono := pBiasedMeasure_upperClosure_mono H hp₀0 hp₀_le_star hpStar1
+  dsimp only [δ] at hc₁_gt_del hδ
+  linarith
 
 /-- **The Kahn–Kalai conjecture (`C = 20`)** ([KahnKalai2007, Conjecture 1]; after
 [ParkPham2024, Theorem 1.1]): for every `ℓ`-bounded family `H : Finset (Finset X)` and every

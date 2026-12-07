@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Computability.WordRAM.Time
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Linarith
@@ -161,30 +162,38 @@ theorem execTrace_of_executes {B : Basis} {r : ℕ} {p : Program B r} {w v m : �
     (∀ T, m ≤ T → (execTrace p w (initCPU r) (initMem x) T).1 = .halted v) ∧
     (∀ T v', (execTrace p w (initCPU r) (initMem x) T).1 = .halted v' → v' = v) := by
   have hinit_mem : (State.init (r := r) (x.map Bool.toNat)).data.mem = initMem x := by
-    funext a; cases a with | zero => simp [State.init, Data.init, initMem] | succ j =>
+    funext a
+    cases a with
+    | zero => simp [State.init, Data.init, initMem]
+    | succ j =>
       simp only [State.init, Data.init, initMem, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
       rcases lt_or_ge j x.length with hj | hj
       · simp [List.getD_eq_getElem?_getD, hj]
       · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none hj]
-  obtain ⟨u, k, hr, hhalt, rfl⟩ := hex; have hub := hr.bounded_init hfit
+  obtain ⟨u, k, hr, hhalt, rfl⟩ := hex
+  have hub := hr.bounded_init hfit
   obtain ⟨hrun, hrun_st⟩ := execTrace_of_runs p w hr (Data.Bounded.init hfit)
   change execTrace p w (initCPU r) (State.init (r := r) (x.map Bool.toNat)).data.mem k = _ at hrun
   change ∀ j ≤ k,
     (execTrace p w (initCPU r) (State.init (r := r) (x.map Bool.toNat)).data.mem j).1.isFaulted =
       false ∧ _ at hrun_st
-  rw [hinit_mem] at hrun hrun_st; have hhalt1 := (stepAdvance_ofState p w u).2 v hhalt
+  rw [hinit_mem] at hrun hrun_st
+  have hhalt1 := (stepAdvance_ofState p w u).2 v hhalt
   have hstep_halt : execTrace p w (initCPU r) (initMem x) (k + 1) = (.halted v, u.data.mem) := by
-    rw [execTrace_add, hrun]; simpa only [execTrace] using Prod.ext hhalt1.1 hhalt1.2
+    rw [execTrace_add, hrun]
+    simpa only [execTrace] using Prod.ext hhalt1.1 hhalt1.2
   have hge : ∀ T, k + 1 ≤ T →
       execTrace p w (initCPU r) (initMem x) T = (.halted v, u.data.mem) := fun T hT => by
     rw [show T = (k + 1) + (T - (k + 1)) by omega, execTrace_add, hstep_halt]
     exact execTrace_halt_absorb p w v u.data.mem (T - (k + 1))
-  exact ⟨fun t => (le_or_gt t k).elim (fun h => (hrun_st t h).1) (fun h => by rw [hge t h]; rfl),
+  refine ⟨fun t => (le_or_gt t k).elim (fun h => (hrun_st t h).1) (fun h => by rw [hge t h]; rfl),
     fun t a => (le_or_gt t k).elim (fun h => (hrun_st t h).2.2 a)
       (fun h => by rw [hge t h]; exact fits_iff.mp (hub.2 a)),
     fun T hT => by rw [hge T hT],
-    fun T v' hv' => (le_or_gt T k).elim (fun h => absurd hv' ((hrun_st T h).2.1 v'))
-      (fun h => by rw [hge T h] at hv'; cases hv'; rfl)⟩
+    fun T v' hv' => (le_or_gt T k).elim (fun h => absurd hv' ((hrun_st T h).2.1 v')) fun h => ?_⟩
+  rw [hge T h] at hv'
+  cases hv'
+  rfl
 
 /-! ### Internal read-after-write loads and Balanced Three-Way Split -/
 
@@ -251,17 +260,26 @@ theorem exists_balanced_three_way_split (tr : ℕ → CPUState r × (ℕ → ℕ
       (internalLoads p w tr L tMid).card + (internalLoads p w tr (tMid + 1) R).card +
         (crossLoads p w tr L tMid R).card ≤ (internalLoads p w tr L R).card := by
   set E := (internalLoads p w tr L R).card
-  have hLR : L < R := by have := length_ge_two_of_internalLoads_pos p w tr hE; omega
+  have hLR : L < R := by
+    have := length_ge_two_of_internalLoads_pos p w tr hE
+    omega
   let S : Finset ℕ := (Finset.Ico L R).filter fun t => (internalLoads p w tr L t).card ≤ E / 2
   have hLmem : L ∈ S :=
     Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨le_rfl, hLR⟩, by simp [internalLoads]⟩
-  let tMid := S.max' ⟨L, hLmem⟩; have htMem : tMid ∈ S := Finset.max'_mem S ⟨L, hLmem⟩
-  simp only [S, Finset.mem_filter, Finset.mem_Ico] at htMem; obtain ⟨⟨hLt, htR⟩, hE1⟩ := htMem
+  let tMid := S.max' ⟨L, hLmem⟩
+  have htMem : tMid ∈ S := Finset.max'_mem S ⟨L, hLmem⟩
+  simp only [S, Finset.mem_filter, Finset.mem_Ico] at htMem
+  obtain ⟨⟨hLt, htR⟩, hE1⟩ := htMem
   have hE1_succ : E / 2 + 1 ≤ (internalLoads p w tr L (tMid + 1)).card := by
     by_cases ht1 : tMid + 1 < R
-    · by_contra hle; have := Finset.le_max' S (tMid + 1) (by
-        simp only [S, Finset.mem_filter, Finset.mem_Ico]; exact ⟨⟨by omega, ht1⟩, by omega⟩); omega
-    · rw [show tMid + 1 = R by omega]; change E / 2 + 1 ≤ E; omega
+    · by_contra hle
+      have hle' := Finset.le_max' S (tMid + 1) (by
+        simp only [S, Finset.mem_filter, Finset.mem_Ico]
+        exact ⟨⟨by omega, ht1⟩, by omega⟩)
+      omega
+    · rw [show tMid + 1 = R by omega]
+      change E / 2 + 1 ≤ E
+      omega
   have hsub1 := internalLoads_mono p w tr (L₁ := L) (L₂ := L) (R₁ := R) (R₂ := tMid + 1)
     le_rfl (by omega)
   have hsub2 := internalLoads_mono p w tr (L₁ := L) (L₂ := tMid + 1) (R₁ := R) (R₂ := R)
@@ -269,35 +287,49 @@ theorem exists_balanced_three_way_split (tr : ℕ → CPUState r × (ℕ → ℕ
   have hdisj : ∀ {a b c d : ℕ} {s₁ s₂ : Finset ℕ},
       s₁ ⊆ Finset.Ico a b → s₂ ⊆ Finset.Ico c d → b ≤ c → Disjoint s₁ s₂ := fun hs1 hs2 hbc =>
     Finset.disjoint_left.mpr fun τ h1 h2 => by
-      have := Finset.mem_Ico.mp (hs1 h1); have := Finset.mem_Ico.mp (hs2 h2); omega
+      have h1' := Finset.mem_Ico.mp (hs1 h1)
+      have h2' := Finset.mem_Ico.mp (hs2 h2)
+      omega
+  have hd_left_right :
+      Disjoint (internalLoads p w tr L (tMid + 1)) (internalLoads p w tr (tMid + 1) R) :=
+    hdisj (Finset.filter_subset _ _) (Finset.filter_subset _ _) le_rfl
   have hE2 : (internalLoads p w tr (tMid + 1) R).card ≤ E / 2 := by
-    have hu := Finset.card_le_card (Finset.union_subset hsub1 hsub2)
-    have hd : Disjoint (internalLoads p w tr L (tMid + 1)) (internalLoads p w tr (tMid + 1) R) :=
-      hdisj (Finset.filter_subset _ _) (Finset.filter_subset _ _) le_rfl
-    rw [Finset.card_union_of_disjoint hd] at hu; omega
+    have hcard_le :
+        (internalLoads p w tr L (tMid + 1)).card + (internalLoads p w tr (tMid + 1) R).card ≤
+          (internalLoads p w tr L R).card := by
+      finset_card
+    omega
   have hsub_cr : crossLoads p w tr L tMid R ⊆ internalLoads p w tr L R := fun τ hτ => by
     simp only [crossLoads, internalLoads, Finset.mem_filter, Finset.mem_Ico] at hτ ⊢
-    refine ⟨⟨by omega, hτ.1.2⟩, ?_⟩; unfold hasInternalRaw
-    cases hq : stepQuery p (tr τ).1 with | none => simp [hq] at hτ | some a =>
-      simp only [hq] at hτ; obtain ⟨τ', hτ', hw⟩ := hτ.2.1
+    refine ⟨⟨by omega, hτ.1.2⟩, ?_⟩
+    unfold hasInternalRaw
+    cases hq : stepQuery p (tr τ).1 with
+    | none => simp [hq] at hτ
+    | some a =>
+      simp only [hq] at hτ
+      obtain ⟨τ', hτ', hw⟩ := hτ.2.1
       exact ⟨τ', Finset.mem_Ico.mpr ⟨hτ'.1, by omega⟩, hw⟩
   have hd_2_c : Disjoint (internalLoads p w tr (tMid + 1) R) (crossLoads p w tr L tMid R) :=
     Finset.disjoint_left.mpr fun τ h1 h2 => by
       simp only [internalLoads, crossLoads, Finset.mem_filter, Finset.mem_Ico] at h1 h2
       unfold hasInternalRaw at h1
-      cases hq : stepQuery p (tr τ).1 with | none => simp [hq] at h1 | some a =>
-        simp only [hq] at h1 h2; obtain ⟨τ', hτ', hw⟩ := h1.2
+      cases hq : stepQuery p (tr τ).1 with
+      | none => simp [hq] at h1
+      | some a =>
+        simp only [hq] at h1 h2
+        obtain ⟨τ', hτ', hw⟩ := h1.2
         exact h2.2.2.2 ⟨τ', Finset.mem_Ico.mp hτ', hw⟩
-  have hsum := Finset.card_le_card (Finset.union_subset
-    (Finset.union_subset (internalLoads_mono p w tr le_rfl htR.le) hsub2) hsub_cr)
+  have hsub1' := internalLoads_mono p w tr (L₁ := L) (L₂ := L) (R₁ := R) (R₂ := tMid)
+    le_rfl htR.le
   have hd_1_c : Disjoint (internalLoads p w tr L tMid) (crossLoads p w tr L tMid R) :=
     hdisj (Finset.filter_subset _ _)
       (fun _ hτ => by simp only [crossLoads, Finset.mem_filter] at hτ; exact hτ.1)
       (Nat.le_succ tMid)
   have hd_1_2 : Disjoint (internalLoads p w tr L tMid) (internalLoads p w tr (tMid + 1) R) :=
     hdisj (Finset.filter_subset _ _) (Finset.filter_subset _ _) (Nat.le_succ tMid)
-  rw [Finset.card_union_of_disjoint (Finset.disjoint_union_left.mpr ⟨hd_1_c, hd_2_c⟩),
-    Finset.card_union_of_disjoint hd_1_2] at hsum
+  have hsum : (internalLoads p w tr L tMid).card + (internalLoads p w tr (tMid + 1) R).card +
+      (crossLoads p w tr L tMid R).card ≤ (internalLoads p w tr L R).card := by
+    finset_card
   exact ⟨tMid, hLt, htR, hE1, hE2, hsum⟩
 
 end RawLoads
@@ -377,18 +409,25 @@ theorem exists_finset_code {lo hi V : ℕ} (hV : 0 < V) (s : Finset ℕ) (f : �
   let tbl : List (ℕ × ℕ) := (s.sort (· ≤ ·)).map fun k => (k, f k)
   have hlen : tbl.length = s.card := by simp [tbl, Finset.length_sort]
   have hmem : ∀ e ∈ tbl, lo ≤ e.1 ∧ e.1 < hi ∧ e.2 < V := fun e he => by
-    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp he; exact hs k ((Finset.mem_sort _).mp hk)
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp he
+    exact hs k ((Finset.mem_sort _).mp hk)
   have hdec : decodeTable hi V s.card (encodeTable hi V tbl) = tbl := by
-    rw [← hlen]; exact decodeTable_encodeTable hV tbl fun e he => ⟨(hmem e he).2.1, (hmem e he).2.2⟩
+    rw [← hlen]
+    exact decodeTable_encodeTable hV tbl fun e he => ⟨(hmem e he).2.1, (hmem e he).2.2⟩
   have hpw : tbl.Pairwise (fun a b => a.1 < b.1) := List.pairwise_map.mpr
     (((Finset.pairwise_sort s (· ≤ ·)).and (List.nodup_iff_pairwise_ne.mp
       (Finset.sort_nodup s (· ≤ ·)))).imp fun ⟨h1, h2⟩ => lt_of_le_of_ne h1 h2)
   have hlook : ∀ (l : List (ℕ × ℕ)) (k v : ℕ),
       l.Pairwise (fun a b => a.1 < b.1) → (k, v) ∈ l → l.lookup k = some v := by
-    intro l k v hl hm; induction l with | nil => cases hm | cons e rest ihl =>
-      rw [List.pairwise_cons] at hl; simp only [List.lookup]
-      rcases List.mem_cons.mp hm with rfl | hrest; · simp
-      simp [beq_false_of_ne (Nat.ne_of_gt (hl.1 _ hrest)), ihl hl.2 hrest]
+    intro l k v hl hm
+    induction l with
+    | nil => cases hm
+    | cons e rest ihl =>
+      rw [List.pairwise_cons] at hl
+      simp only [List.lookup]
+      rcases List.mem_cons.mp hm with rfl | hrest
+      · simp
+      · simp [beq_false_of_ne (Nat.ne_of_gt (hl.1 _ hrest)), ihl hl.2 hrest]
   refine ⟨encodeTable hi V tbl, hlen ▸ encodeTable_lt tbl fun e he =>
       ⟨(hmem e he).2.1, (hmem e he).2.2⟩,
     (codeStrictInc_iff hi V s.card _ lo).mpr
@@ -398,7 +437,8 @@ theorem exists_finset_code {lo hi V : ℕ} (hV : 0 < V) (s : Finset ℕ) (f : �
   by_cases hk : k ∈ s
   · rw [ite_eq_left hk]
     exact hlook tbl k (f k) hpw (List.mem_map.mpr ⟨k, (Finset.mem_sort _).mpr hk, rfl⟩)
-  · rw [ite_eq_right hk]; refine List.lookup_eq_none_iff.mpr fun e he => ?_
+  · rw [ite_eq_right hk]
+    refine List.lookup_eq_none_iff.mpr fun e he => ?_
     obtain ⟨k', hk', rfl⟩ := List.mem_map.mp he
     exact bne_iff_ne.mpr fun heq => hk (heq ▸ (Finset.mem_sort _).mp hk')
 

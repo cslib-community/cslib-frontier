@@ -7,17 +7,42 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Restriction
+import CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Restriction
 
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.FpFourierSwitching.Restriction`
 -/
 
-namespace Cslib.Circuits.Boolean.FpFourierSwitching
+namespace Cslib.Circuits.Boolean.FpFourierSwitching.Tests
 
-open Cslib.Circuits.Boolean.FpFourierSwitching
+open Finset
 
-example : (3 : ℕ) = 3 := rfl
+/-- Concrete count of `𝔽_3` restrictions on `4` variables with `2` free coordinates:
+`C(4, 2) * 3 ^ 2 = 54`. -/
+example : #(withFree 3 4 2) = 54 := by
+  rw [card_withFree]
+  decide
 
-end Cslib.Circuits.Boolean.FpFourierSwitching
+/-- Concrete two-stage double counting on `𝔽_3^3` from `ℓ₁ = 2` to `ℓ₂ = 1` for an arbitrary
+predicate. -/
+example (P : FpRestrict 3 3 → Prop) [DecidablePred P] :
+    ∑ ρ₁ ∈ withFree 3 3 2, #((withFreeExt ρ₁ 1).filter P) =
+      2 * #((withFree 3 3 1).filter P) := by
+  simpa using sum_card_filter_withFreeExt (p := 3) (n := 3) (ℓ₁ := 2) (ℓ₂ := 1) (by decide) P
+
+/-- Concrete `(J, z)`-to-`withFree` bridge on `𝔽_3^3` with `1` free variable. -/
+example (P : FpRestrict 3 3 → Prop) [DecidablePred P] :
+    ∑ J ∈ (univ : Finset (Fin 3)).powersetCard 1,
+      #(univ.filter fun z : Fin 3 → ZMod 3 => P (outside J z)) =
+      3 * #((withFree 3 3 1).filter P) := by
+  simpa using sum_card_filter_outside (p := 3) (n := 3) 1 P
+
+/-- Concrete `fill` / `outside` boundary check on `𝔽_3^2`: free coordinates take `x`, fixed ones
+take `z`. -/
+example :
+    fill (outside ({(0 : Fin 2)} : Finset (Fin 2)) (fun _ => (2 : ZMod 3)))
+      (fun _ => (1 : ZMod 3)) =
+      ({(0 : Fin 2)} : Finset (Fin 2)).piecewise (fun _ => (1 : ZMod 3)) (fun _ => (2 : ZMod 3)) :=
+  fill_outside _ _ _
+
+end Cslib.Circuits.Boolean.FpFourierSwitching.Tests

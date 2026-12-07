@@ -21,8 +21,7 @@ with its exact clause-length and clause-count lemmas (`length_of_mem_xorCNF`,
 `CNF.length_parityOnEq_three`, `length_xorCNF_eq_four_mul`).
 
 Kept strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`)
-so it is shared between algebraic proof-complexity (`ThreeXORSeparation`) and pure-`ℕ`
-bounded-degree property testing (`BogdanovObataTrevisan`).
+so it can be shared between algebraic proof-complexity and pure-`ℕ` bounded-degree property testing.
 
 ## Main definitions
 

@@ -276,6 +276,96 @@ private theorem card_partialAssignment_support_le_pow {m b : ℕ} :
 
 /-! ### Probabilistic existence of a short point list at a leaf -/
 
+private theorem card_bad_miss_le {m t M : ℕ} (hM : 1 ≤ M)
+    {S : Finset (BitString m)} {ρ : PartialAssignment (Fin m)}
+    (hdense : S.card ≤ (S.filter fun x => ρ.Agrees x).card * M) :
+    (#(univ.filter fun f : Fin t → S => ∀ r : Fin t, ¬ ρ.Agrees (f r).val) : ℝ) ≤
+      (1 - (M : ℝ)⁻¹) ^ t * ((S.card : ℝ) ^ t) := by
+  have hMpos : (0 : ℝ) < M := Nat.cast_pos.2 (Nat.lt_of_lt_of_le Nat.zero_lt_one hM)
+  let miss : Finset S := univ.filter fun x : S => ¬ ρ.Agrees x.val
+  have hbad_eq : (univ.filter fun f : Fin t → S => ∀ r : Fin t, ¬ ρ.Agrees (f r).val) =
+      Fintype.piFinset fun _ : Fin t => miss := by
+    ext f
+    simp only [miss, mem_filter, mem_univ, true_and, Fintype.mem_piFinset]
+  have hcard_bad : #(univ.filter fun f : Fin t → S => ∀ r : Fin t, ¬ ρ.Agrees (f r).val) =
+      (#miss) ^ t := by
+    rw [hbad_eq, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
+  have hmiss_card : #miss + #(S.filter fun x => ρ.Agrees x) = S.card := by
+    have h1 : #(univ.filter fun x : S => ρ.Agrees x.val) =
+        #(S.filter fun x => ρ.Agrees x) := by
+      refine card_bij (fun x _ => x.val) (fun x hx => mem_filter.2 ⟨x.property,
+          (mem_filter.1 hx).2⟩)
+        (fun _ _ _ _ h => Subtype.ext h) (fun x hx => ?_)
+      exact ⟨⟨x, (mem_filter.1 hx).1⟩, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩, rfl⟩
+    rw [← h1]
+    have hadd := card_filter_add_card_filter_not (s := (univ : Finset S))
+      (fun x : S => ρ.Agrees x.val)
+    rw [card_univ, Fintype.card_coe] at hadd
+    linarith
+  have hdensR : (S.card : ℝ) ≤ ((S.filter fun x => ρ.Agrees x).card : ℝ) * (M : ℝ) := by
+    exact_mod_cast hdense
+  have hmiss_le : (#miss : ℝ) ≤ (1 - (M : ℝ)⁻¹) * (S.card : ℝ) := by
+    have hmissR : (#miss : ℝ) + ((S.filter fun x => ρ.Agrees x).card : ℝ) = (S.card : ℝ) := by
+      exact_mod_cast hmiss_card
+    have hhit_ge : (M : ℝ)⁻¹ * (S.card : ℝ) ≤ ((S.filter fun x => ρ.Agrees x).card : ℝ) := by
+      rw [inv_mul_le_iff₀ hMpos, mul_comm]
+      exact hdensR
+    linarith
+  have hmiss_nn : (0 : ℝ) ≤ #miss := Nat.cast_nonneg _
+  rw [hcard_bad, Nat.cast_pow, ← mul_pow]
+  exact pow_le_pow_left₀ hmiss_nn hmiss_le t
+
+private theorem pow_mul_one_sub_inv_pow_lt_one {m b M : ℕ} (hM : 1 ≤ M) :
+    ((2 * m + 1 : ℕ) : ℝ) ^ b *
+      (1 - (M : ℝ)⁻¹) ^ (M * (b * (Nat.log 2 (2 * m + 1) + 1) + 1)) < 1 := by
+  let t : ℕ := M * (b * (Nat.log 2 (2 * m + 1) + 1) + 1)
+  have hMpos : (0 : ℝ) < M := Nat.cast_pos.2 (Nat.lt_of_lt_of_le Nat.zero_lt_one hM)
+  have h1m_nn : (0 : ℝ) ≤ 1 - (M : ℝ)⁻¹ :=
+    sub_nonneg.mpr (inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr hM))
+  have h1m_exp : (1 - (M : ℝ)⁻¹) ^ t ≤ Real.exp (-(t : ℝ) / (M : ℝ)) := by
+    have hle : 1 - (M : ℝ)⁻¹ ≤ Real.exp (-(M : ℝ)⁻¹) := by
+      linarith [Real.add_one_le_exp (-(M : ℝ)⁻¹)]
+    calc (1 - (M : ℝ)⁻¹) ^ t
+        ≤ (Real.exp (-(M : ℝ)⁻¹)) ^ t := pow_le_pow_left₀ h1m_nn hle t
+      _ = Real.exp ((t : ℝ) * (-(M : ℝ)⁻¹)) := (Real.exp_natCast_mul t _).symm
+      _ = Real.exp (-(t : ℝ) / (M : ℝ)) := by congr 1; ring
+  have hdiv : (t : ℝ) / (M : ℝ) = (b : ℝ) * ((Nat.log 2 (2 * m + 1) : ℝ) + 1) + 1 := by
+    dsimp only [t]
+    push_cast
+    field_simp [hMpos.ne']
+  have hlog_lt : Real.log ((2 * m + 1 : ℕ) : ℝ) < (Nat.log 2 (2 * m + 1) : ℝ) + 1 := by
+    have hlt_nat : 2 * m + 1 < 2 ^ (Nat.log 2 (2 * m + 1) + 1) :=
+      Nat.lt_pow_succ_log_self (by norm_num) (2 * m + 1)
+    have hlt_real : ((2 * m + 1 : ℕ) : ℝ) < (2 : ℝ) ^ (Nat.log 2 (2 * m + 1) + 1) := by
+      exact_mod_cast hlt_nat
+    have hpos_m : (0 : ℝ) < ((2 * m + 1 : ℕ) : ℝ) := by positivity
+    have hlog2 : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
+    calc Real.log ((2 * m + 1 : ℕ) : ℝ)
+        < Real.log ((2 : ℝ) ^ (Nat.log 2 (2 * m + 1) + 1)) := Real.log_lt_log hpos_m hlt_real
+      _ = ((Nat.log 2 (2 * m + 1) : ℝ) + 1) * Real.log 2 := by
+          rw [Real.log_pow]
+          push_cast
+          rfl
+      _ < ((Nat.log 2 (2 * m + 1) : ℝ) + 1) * 1 :=
+          mul_lt_mul_of_pos_left hlog2 (by positivity)
+      _ = (Nat.log 2 (2 * m + 1) : ℝ) + 1 := mul_one _
+  have hexp_lt : (b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ) < (t : ℝ) / (M : ℝ) := by
+    rw [hdiv]
+    nlinarith
+  have hpow_eq : ((2 * m + 1 : ℕ) : ℝ) ^ b =
+      Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ)) := by
+    have hpos_m : (0 : ℝ) < ((2 * m + 1 : ℕ) : ℝ) := by positivity
+    rw [Real.exp_natCast_mul, Real.exp_log hpos_m]
+  calc ((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t
+      ≤ Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ)) * Real.exp (-(t : ℝ) / (M : ℝ)) := by
+        rw [← hpow_eq]
+        exact mul_le_mul_of_nonneg_left h1m_exp (by positivity)
+    _ = Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ) - (t : ℝ) / (M : ℝ)) := by
+        rw [← Real.exp_add]
+        ring_nf
+    _ < Real.exp 0 := Real.exp_lt_exp.2 (by linarith)
+    _ = 1 := Real.exp_zero
+
 private theorem exists_short_pointList_of_dense {m b M : ℕ} (hM : 1 ≤ M)
     {S : Finset (BitString m)} (hSne : S.Nonempty) (hS : IsWidthCNF b S)
     (hdense : ∀ ρ : PartialAssignment (Fin m), #ρ.support ≤ b →
@@ -289,92 +379,16 @@ private theorem exists_short_pointList_of_dense {m b M : ℕ} (hM : 1 ≤ M)
   have hP_card : #P ≤ (2 * m + 1) ^ b :=
     (card_le_card fun ρ hρ => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hρ).2.1⟩).trans
       card_partialAssignment_support_le_pow
-  -- Count `f : Fin t → S` that miss at least one pattern `ρ ∈ P`.
   let bad (ρ : PartialAssignment (Fin m)) : Finset (Fin t → S) :=
     univ.filter fun f => ∀ r : Fin t, ¬ ρ.Agrees (f r).val
   have hbad_card (ρ : PartialAssignment (Fin m)) (hρ : ρ ∈ P) :
-      (#(bad ρ) : ℝ) ≤ (1 - (M : ℝ)⁻¹) ^ t * ((S.card : ℝ) ^ t) := by
-    have hρb : #ρ.support ≤ b := (mem_filter.1 hρ).2.1
-    have hρne : (S.filter fun x => ρ.Agrees x).Nonempty := (mem_filter.1 hρ).2.2
-    have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.2 hSne.card_pos
-    have hMpos : (0 : ℝ) < M := Nat.cast_pos.2 (Nat.lt_of_lt_of_le Nat.zero_lt_one hM)
-    let miss : Finset S := univ.filter fun x : S => ¬ ρ.Agrees x.val
-    have hbad_eq : bad ρ = Fintype.piFinset fun _ : Fin t => miss := by
-      ext f
-      simp only [bad, miss, mem_filter, mem_univ, true_and, Fintype.mem_piFinset]
-    have hcard_bad : #(bad ρ) = (#miss) ^ t := by
-      rw [hbad_eq, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
-    have hmiss_card : #miss + #(S.filter fun x => ρ.Agrees x) = S.card := by
-      have h1 : #(univ.filter fun x : S => ρ.Agrees x.val) =
-          #(S.filter fun x => ρ.Agrees x) := by
-        refine card_bij (fun x _ => x.val) (fun x hx => mem_filter.2 ⟨x.property,
-            (mem_filter.1 hx).2⟩)
-          (fun _ _ _ _ h => Subtype.ext h) (fun x hx => ?_)
-        exact ⟨⟨x, (mem_filter.1 hx).1⟩, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩, rfl⟩
-      rw [← h1]
-      have hadd := card_filter_add_card_filter_not (s := (univ : Finset S))
-        (fun x : S => ρ.Agrees x.val)
-      rw [card_univ, Fintype.card_coe] at hadd
-      linarith
-    have hdensR : (S.card : ℝ) ≤ ((S.filter fun x => ρ.Agrees x).card : ℝ) * (M : ℝ) := by
-      exact_mod_cast hdense ρ hρb hρne
-    have hmiss_le : (#miss : ℝ) ≤ (1 - (M : ℝ)⁻¹) * (S.card : ℝ) := by
-      have hmissR : (#miss : ℝ) + ((S.filter fun x => ρ.Agrees x).card : ℝ) = (S.card : ℝ) := by
-        exact_mod_cast hmiss_card
-      have hhit_ge : (M : ℝ)⁻¹ * (S.card : ℝ) ≤ ((S.filter fun x => ρ.Agrees x).card : ℝ) := by
-        rw [inv_mul_le_iff₀ hMpos, mul_comm]
-        exact hdensR
-      linarith
-    have hmiss_nn : (0 : ℝ) ≤ #miss := Nat.cast_nonneg _
-    rw [hcard_bad, Nat.cast_pow, ← mul_pow]
-    exact pow_le_pow_left₀ hmiss_nn hmiss_le t
-  -- Show `#(P.biUnion bad) < #(univ : Finset (Fin t → S))`.
+      (#(bad ρ) : ℝ) ≤ (1 - (M : ℝ)⁻¹) ^ t * ((S.card : ℝ) ^ t) :=
+    card_bad_miss_le hM (hdense ρ (mem_filter.1 hρ).2.1 (mem_filter.1 hρ).2.2)
   have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.2 hSne.card_pos
-  have hMpos : (0 : ℝ) < M := Nat.cast_pos.2 (Nat.lt_of_lt_of_le Nat.zero_lt_one hM)
-  have hpow_lt : ((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t < 1 := by
-    have h1m_nn : (0 : ℝ) ≤ 1 - (M : ℝ)⁻¹ := by
-      have : (M : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast hM)
-      linarith
-    have h1m_exp : (1 - (M : ℝ)⁻¹) ^ t ≤ Real.exp (-(t : ℝ) / (M : ℝ)) := by
-      have hle : 1 - (M : ℝ)⁻¹ ≤ Real.exp (-(M : ℝ)⁻¹) := by
-        linarith [Real.add_one_le_exp (-(M : ℝ)⁻¹)]
-      calc (1 - (M : ℝ)⁻¹) ^ t
-          ≤ (Real.exp (-(M : ℝ)⁻¹)) ^ t := pow_le_pow_left₀ h1m_nn hle t
-        _ = Real.exp ((t : ℝ) * (-(M : ℝ)⁻¹)) := (Real.exp_natCast_mul t _).symm
-        _ = Real.exp (-(t : ℝ) / (M : ℝ)) := by congr 1; ring
-    have hdiv : (t : ℝ) / (M : ℝ) = (b : ℝ) * ((Nat.log 2 (2 * m + 1) : ℝ) + 1) + 1 := by
-      dsimp only [t]
-      push_cast
-      field_simp [hMpos.ne']
-    have hlog_lt : Real.log ((2 * m + 1 : ℕ) : ℝ) < (Nat.log 2 (2 * m + 1) : ℝ) + 1 := by
-      have hlt_nat : 2 * m + 1 < 2 ^ (Nat.log 2 (2 * m + 1) + 1) :=
-        Nat.lt_pow_succ_log_self (by norm_num) (2 * m + 1)
-      have hlt_real : ((2 * m + 1 : ℕ) : ℝ) < (2 : ℝ) ^ (Nat.log 2 (2 * m + 1) + 1) := by
-        exact_mod_cast hlt_nat
-      have hpos_m : (0 : ℝ) < ((2 * m + 1 : ℕ) : ℝ) := by positivity
-      have hlog2 : Real.log 2 < 1 := by linarith [Real.log_two_lt_d9]
-      calc Real.log ((2 * m + 1 : ℕ) : ℝ)
-          < Real.log ((2 : ℝ) ^ (Nat.log 2 (2 * m + 1) + 1)) := Real.log_lt_log hpos_m hlt_real
-        _ = ((Nat.log 2 (2 * m + 1) : ℝ) + 1) * Real.log 2 := by
-            rw [Real.log_pow]; push_cast; rfl
-        _ < ((Nat.log 2 (2 * m + 1) : ℝ) + 1) * 1 :=
-            mul_lt_mul_of_pos_left hlog2 (by positivity)
-        _ = (Nat.log 2 (2 * m + 1) : ℝ) + 1 := mul_one _
-    have hexp_lt : (b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ) < (t : ℝ) / (M : ℝ) := by
-      rw [hdiv]
-      nlinarith
-    have hpow_eq : ((2 * m + 1 : ℕ) : ℝ) ^ b =
-        Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ)) := by
-      have hpos_m : (0 : ℝ) < ((2 * m + 1 : ℕ) : ℝ) := by positivity
-      rw [Real.exp_natCast_mul, Real.exp_log hpos_m]
-    calc ((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t
-        ≤ Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ)) * Real.exp (-(t : ℝ) / (M : ℝ)) := by
-          rw [← hpow_eq]
-          exact mul_le_mul_of_nonneg_left h1m_exp (by positivity)
-      _ = Real.exp ((b : ℝ) * Real.log ((2 * m + 1 : ℕ) : ℝ) - (t : ℝ) / (M : ℝ)) := by
-          rw [← Real.exp_add]; ring_nf
-      _ < Real.exp 0 := Real.exp_lt_exp.2 (by linarith)
-      _ = 1 := Real.exp_zero
+  have hpow_lt : ((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t < 1 :=
+    pow_mul_one_sub_inv_pow_lt_one hM
+  have h1m_nn : (0 : ℝ) ≤ 1 - (M : ℝ)⁻¹ :=
+    sub_nonneg.mpr (inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr hM))
   have hlt_total : #(P.biUnion bad) < #(univ : Finset (Fin t → S)) := by
     have hR : (#(P.biUnion bad) : ℝ) < (#(univ : Finset (Fin t → S)) : ℝ) := by
       have htot : (#(univ : Finset (Fin t → S)) : ℝ) = (S.card : ℝ) ^ t := by
@@ -386,13 +400,8 @@ private theorem exists_short_pointList_of_dense {m b M : ℕ} (hM : 1 ≤ M)
         _ ≤ ∑ _ρ ∈ P, (1 - (M : ℝ)⁻¹) ^ t * (S.card : ℝ) ^ t := sum_le_sum hbad_card
         _ = (#P : ℝ) * ((1 - (M : ℝ)⁻¹) ^ t * (S.card : ℝ) ^ t) := by
             rw [sum_const, nsmul_eq_mul]
-        _ ≤ ((2 * m + 1 : ℕ) : ℝ) ^ b * ((1 - (M : ℝ)⁻¹) ^ t * (S.card : ℝ) ^ t) := by
-            refine mul_le_mul_of_nonneg_right ?_ (by
-              have : (0 : ℝ) ≤ 1 - (M : ℝ)⁻¹ := by
-                have h1 : (M : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast hM)
-                linarith
-              positivity)
-            exact_mod_cast hP_card
+        _ ≤ ((2 * m + 1 : ℕ) : ℝ) ^ b * ((1 - (M : ℝ)⁻¹) ^ t * (S.card : ℝ) ^ t) :=
+            mul_le_mul_of_nonneg_right (by exact_mod_cast hP_card) (by positivity)
         _ = (((2 * m + 1 : ℕ) : ℝ) ^ b * (1 - (M : ℝ)⁻¹) ^ t) * (S.card : ℝ) ^ t := by ring
         _ < 1 * (S.card : ℝ) ^ t := mul_lt_mul_of_pos_right hpow_lt (by positivity)
         _ = (S.card : ℝ) ^ t := one_mul _
@@ -472,6 +481,69 @@ private theorem extends_trans {m : ℕ} {τ₂ τ₁ τ₀ : PartialAssignment (
 private theorem extends_refl {m : ℕ} (τ : PartialAssignment (Fin m)) : τ.Extends τ :=
   fun _ _ hv => hv
 
+private theorem merge_dense_leaves {m b C : ℕ} {S : Finset (BitString m)}
+    {τ ρ : PartialAssignment (Fin m)} (hτ_ag : ∀ x ∈ S, τ.Agrees x)
+    {x0 : BitString m} (hx0 : x0 ∈ S.filter fun x => ρ.Agrees x)
+    {LT LF : List (Finset (BitString m) × PartialAssignment (Fin m))}
+    (hLT_inv : ∀ p ∈ LT, p.1.Nonempty ∧ IsWidthCNF b p.1 ∧ (∀ x ∈ p.1, p.2.Agrees x) ∧
+      p.2.Extends (mergePA τ ρ) ∧ #p.2.support ≤ m / C ∧
+      ∀ ρ' : PartialAssignment (Fin m), #ρ'.support ≤ b →
+        (p.1.filter fun x => ρ'.Agrees x).Nonempty →
+        p.1.card ≤ (p.1.filter fun x => ρ'.Agrees x).card * 2 ^ (C * b))
+    (hLT_nodup : (LT.map Prod.snd).Nodup)
+    (hLT_disj : LT.Pairwise (fun p q => Disjoint p.1 q.1))
+    (hLT_cov : ∀ x : BitString m, x ∈ S.filter (fun x => ρ.Agrees x) ↔ ∃ p ∈ LT, x ∈ p.1)
+    (hLF_inv : ∀ p ∈ LF, p.1.Nonempty ∧ IsWidthCNF b p.1 ∧ (∀ x ∈ p.1, p.2.Agrees x) ∧
+      p.2.Extends τ ∧ #p.2.support ≤ m / C ∧
+      ∀ ρ' : PartialAssignment (Fin m), #ρ'.support ≤ b →
+        (p.1.filter fun x => ρ'.Agrees x).Nonempty →
+        p.1.card ≤ (p.1.filter fun x => ρ'.Agrees x).card * 2 ^ (C * b))
+    (hLF_nodup : (LF.map Prod.snd).Nodup)
+    (hLF_disj : LF.Pairwise (fun p q => Disjoint p.1 q.1))
+    (hLF_cov : ∀ x : BitString m, x ∈ S.filter (fun x => ¬ ρ.Agrees x) ↔ ∃ p ∈ LF, x ∈ p.1) :
+    (∀ p ∈ LT ++ LF, p.1.Nonempty ∧ IsWidthCNF b p.1 ∧ (∀ x ∈ p.1, p.2.Agrees x) ∧
+      p.2.Extends τ ∧ #p.2.support ≤ m / C ∧
+      ∀ ρ' : PartialAssignment (Fin m), #ρ'.support ≤ b →
+        (p.1.filter fun x => ρ'.Agrees x).Nonempty →
+        p.1.card ≤ (p.1.filter fun x => ρ'.Agrees x).card * 2 ^ (C * b)) ∧
+    ((LT ++ LF).map Prod.snd).Nodup ∧
+    (LT ++ LF).Pairwise (fun p q => Disjoint p.1 q.1) ∧
+    ∀ x : BitString m, x ∈ S ↔ ∃ p ∈ LT ++ LF, x ∈ p.1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro p hp
+    rcases List.mem_append.1 hp with hpT | hpF
+    · obtain ⟨hne, hcnf, hag, hext, hsupp, hden⟩ := hLT_inv p hpT
+      exact ⟨hne, hcnf, hag, extends_trans hext (mergePA_extends_left τ ρ), hsupp, hden⟩
+    · exact hLF_inv p hpF
+  · rw [List.map_append, List.nodup_append]
+    refine ⟨hLT_nodup, hLF_nodup, fun τ₁ hτ₁ τ₂ hτ₂ hEq => ?_⟩
+    obtain ⟨p, hpT, rfl⟩ := List.mem_map.1 hτ₁
+    obtain ⟨q, hqF, rfl⟩ := List.mem_map.1 hτ₂
+    have hp_ext_ρ : p.2.Extends ρ :=
+      extends_trans (hLT_inv p hpT).2.2.2.1
+        (mergePA_extends_right (hτ_ag x0 (mem_filter.1 hx0).1) (mem_filter.1 hx0).2)
+    obtain ⟨y, hyq⟩ := (hLF_inv q hqF).1
+    have hySF : y ∈ S.filter (fun x => ¬ ρ.Agrees x) := (hLF_cov y).2 ⟨q, hqF, hyq⟩
+    have hy_p2 : p.2.Agrees y := hEq.symm ▸ (hLF_inv q hqF).2.2.1 y hyq
+    exact (mem_filter.1 hySF).2 (agrees_of_extends hp_ext_ρ hy_p2)
+  · rw [List.pairwise_append]
+    refine ⟨hLT_disj, hLF_disj, fun p hpT q hqF => Finset.disjoint_left.2 fun x hxP hxQ => ?_⟩
+    have hxST := (hLT_cov x).2 ⟨p, hpT, hxP⟩
+    have hxSF := (hLF_cov x).2 ⟨q, hqF, hxQ⟩
+    exact (mem_filter.1 hxSF).2 (mem_filter.1 hxST).2
+  · intro x
+    constructor
+    · intro hxS
+      by_cases hxρ : ρ.Agrees x
+      · obtain ⟨p, hpT, hxp⟩ := (hLT_cov x).1 (mem_filter.2 ⟨hxS, hxρ⟩)
+        exact ⟨p, List.mem_append_left LF hpT, hxp⟩
+      · obtain ⟨q, hqF, hxq⟩ := (hLF_cov x).1 (mem_filter.2 ⟨hxS, hxρ⟩)
+        exact ⟨q, List.mem_append_right LT hqF, hxq⟩
+    · rintro ⟨p, hp, hxp⟩
+      rcases List.mem_append.1 hp with hpT | hpF
+      · exact (mem_filter.1 ((hLT_cov x).2 ⟨p, hpT, hxp⟩)).1
+      · exact (mem_filter.1 ((hLF_cov x).2 ⟨p, hpF, hxp⟩)).1
+
 /-- Recursive splitting tree of [Li and Zhong][LiZhong2026AC0]: splits any width-`b`
 CNF `S` into pairwise-disjoint dense leaves paired with distinct partial assignments `τ` of support
 size at most `⌊m / C⌋`. -/
@@ -507,15 +579,12 @@ private theorem exists_dense_leaves {m b C : ℕ} (hb : 1 ≤ b) (hC : 1 ≤ C) 
         let ST : Finset (BitString m) := S.filter fun x => ρ.Agrees x
         let SF : Finset (BitString m) := S.filter fun x => ¬ ρ.Agrees x
         have hST_pos : 0 < ST.card := hpos
-        have hST_ne : ST.Nonempty := card_pos.1 hST_pos
-        obtain ⟨x0, hx0⟩ := hST_ne
+        obtain ⟨x0, hx0⟩ := card_pos.1 hST_pos
         have hST_lt : ST.card < S.card := by
           have h1 : 1 ≤ 2 ^ (C * b) := Nat.one_le_pow _ _ (by norm_num)
           exact lt_of_le_of_lt (Nat.le_mul_of_pos_right _ h1) hlt
-        have hST_le : ST.card ≤ N := by omega
         have hSF_card : ST.card + SF.card = S.card :=
           card_filter_add_card_filter_not (s := S) (fun x => ρ.Agrees x)
-        have hSF_le : SF.card ≤ N := by omega
         let τT : PartialAssignment (Fin m) := mergePA τ ρ
         have hτT_card : #τT.support ≤ (k + 1) * b := by
           calc #τT.support
@@ -530,51 +599,17 @@ private theorem exists_dense_leaves {m b C : ℕ} (hb : 1 ≤ b) (hC : 1 ≤ C) 
           exact (Nat.mul_le_mul_right _ hlt.le).trans hvol
         have hvolF : SF.card * 2 ^ (C * b * k) ≤ 2 ^ m :=
           (Nat.mul_le_mul_right _ (by omega : SF.card ≤ S.card)).trans hvol
-        obtain ⟨LT, hLT_inv, hLT_nodup, hLT_disj, hLT_cov⟩ := ih ST τT (k + 1) hST_le
+        obtain ⟨LT, hLT_inv, hLT_nodup, hLT_disj, hLT_cov⟩ := ih ST τT (k + 1) (by omega)
           (isWidthCNF_filter_agrees hb hS ρ)
           (fun x hx => agrees_mergePA (hτ_ag x (mem_filter.1 hx).1) (mem_filter.1 hx).2)
           hτT_card hvolT
-        obtain ⟨LF, hLF_inv, hLF_nodup, hLF_disj, hLF_cov⟩ := ih SF τ k hSF_le
+        obtain ⟨LF, hLF_inv, hLF_nodup, hLF_disj, hLF_cov⟩ := ih SF τ k (by omega)
           (isWidthCNF_filter_not_agrees hS hρb)
           (fun x hx => hτ_ag x (mem_filter.1 hx).1)
           hτ_card hvolF
-        refine ⟨LT ++ LF, ?_, ?_, ?_, ?_⟩
-        · intro p hp
-          rcases List.mem_append.1 hp with hpT | hpF
-          · obtain ⟨hne, hcnf, hag, hext, hsupp, hden⟩ := hLT_inv p hpT
-            exact ⟨hne, hcnf, hag, extends_trans hext (mergePA_extends_left τ ρ), hsupp, hden⟩
-          · exact hLF_inv p hpF
-        · rw [List.map_append, List.nodup_append]
-          refine ⟨hLT_nodup, hLF_nodup, fun τ₁ hτ₁ τ₂ hτ₂ hEq => ?_⟩
-          obtain ⟨p, hpT, rfl⟩ := List.mem_map.1 hτ₁
-          obtain ⟨q, hqF, rfl⟩ := List.mem_map.1 hτ₂
-          have hp_ext_ρ : p.2.Extends ρ :=
-            extends_trans (hLT_inv p hpT).2.2.2.1
-              (mergePA_extends_right (hτ_ag x0 (mem_filter.1 hx0).1) (mem_filter.1 hx0).2)
-          obtain ⟨y, hyq⟩ := (hLF_inv q hqF).1
-          have hySF : y ∈ SF := (hLF_cov y).2 ⟨q, hqF, hyq⟩
-          have hy_not_ρ : ¬ ρ.Agrees y := (mem_filter.1 hySF).2
-          have hy_p2 : p.2.Agrees y := hEq.symm ▸ (hLF_inv q hqF).2.2.1 y hyq
-          exact hy_not_ρ (agrees_of_extends hp_ext_ρ hy_p2)
-        · rw [List.pairwise_append]
-          refine ⟨hLT_disj, hLF_disj, fun p hpT q hqF => Finset.disjoint_left.2 fun x hxP hxQ => ?_⟩
-          have hxST : x ∈ ST := (hLT_cov x).2 ⟨p, hpT, hxP⟩
-          have hxSF : x ∈ SF := (hLF_cov x).2 ⟨q, hqF, hxQ⟩
-          exact (mem_filter.1 hxSF).2 (mem_filter.1 hxST).2
-        · intro x
-          constructor
-          · intro hxS
-            by_cases hxρ : ρ.Agrees x
-            · obtain ⟨p, hpT, hxp⟩ := (hLT_cov x).1 (mem_filter.2 ⟨hxS, hxρ⟩)
-              exact ⟨p, List.mem_append_left LF hpT, hxp⟩
-            · obtain ⟨q, hqF, hxq⟩ := (hLF_cov x).1 (mem_filter.2 ⟨hxS, hxρ⟩)
-              exact ⟨q, List.mem_append_right LT hqF, hxq⟩
-          · rintro ⟨p, hp, hxp⟩
-            rcases List.mem_append.1 hp with hpT | hpF
-            · exact (mem_filter.1 ((hLT_cov x).2 ⟨p, hpT, hxp⟩)).1
-            · exact (mem_filter.1 ((hLF_cov x).2 ⟨p, hpF, hxp⟩)).1
-      · -- Leaf: no width-`≤ b` pattern is `2 ^ (-C * b)`-rare in `S`.
-        push Not at hsplit
+        exact ⟨LT ++ LF, merge_dense_leaves hτ_ag hx0 hLT_inv hLT_nodup hLT_disj hLT_cov
+          hLF_inv hLF_nodup hLF_disj hLF_cov⟩
+      · push Not at hsplit
         have hkb_le : k * b ≤ m / C := by
           have hpow_le : 2 ^ (C * b * k) ≤ 2 ^ m :=
             (Nat.le_mul_of_pos_left _ hSne.card_pos).trans hvol
