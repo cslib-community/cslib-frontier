@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Computability.WordRAM.ListOutput
+public import CslibFrontier.Computability.WordRAM.TailProcedure
+public import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.ListArray
@@ -65,26 +67,35 @@ open Cslib.Algorithms.Lean
 
 /-! ## Parameterized Word-RAM bisection combinator -/
 
-/-- Structured Word-RAM bisection on `[lo, hi)`: while `lo < hi`, computes the overflow-safe
-midpoint `mid ← lo + ((hi - lo) >>> 1)`, runs `probe` (which tests `mid` and writes a positive
-word to `res` for `true` or `0` for `false`), and updates `lo ← mid + 1` or `hi ← mid`. Leaves
-`Cslib.Algorithms.Lean.lowerBound` in `lo` (and `hi = lo` when `lo ≤ hi`). Requires registers
-`zero` and `one` holding `0` and `1`. -/
-def bisectCode {r : ℕ} (lo hi mid res zero one : Fin r) (probe : Code .standard r) :
-    Code .standard r :=
-  ram[
-    while lo < hi do [
-      mid ← hi - lo;
-      mid ← mid >>> one;
-      mid ← lo + mid;
-      ⟪probe⟫;
-      if zero < res then [
-        lo ← mid + one
-      ] else [
-        hi ← mid
-      ]
-    ]
-  ]
+/-- Tail-recursive lower-bound search. Each call probes the overflow-safe midpoint once. -/
+wordProcedure bisect(lo, hi) with probe(mid) into res constants zero, one
+    compiling_to bisectCode where
+  if lo ≥ hi then return lo
+  let mid := lo + ((hi - lo) / 2)
+  if probe(mid) then return bisect(mid + 1, hi)
+  else return bisect(lo, mid)
+termination_by hi - lo
+
+/-- The recursive procedure agrees with the existing bisection specification on all intervals. -/
+theorem bisect_eq_lowerBound (probe : ℕ → Bool) (lo hi : ℕ) :
+    bisect probe lo hi = lowerBound probe lo hi := by
+  fun_induction lowerBound probe lo hi with
+  | case1 a b h hp ih =>
+    rw [bisect, dite_eq_left h]
+    have hm : a + (b - a) / 2 = (a + b) / 2 := by omega
+    simpa only [hm, hp, ↓reduceIte] using ih
+  | case2 a b h hp ih =>
+    rw [bisect, dite_eq_left h]
+    have hm : a + (b - a) / 2 = (a + b) / 2 := by omega
+    simpa only [hm, ite_eq_right hp] using ih
+  | case3 a b h => rw [bisect, dite_eq_right h]
+
+/-- The bisection controller writes no frame memory. All stores come from the supplied probe. -/
+theorem bisectCode_storeFree_iff {r : ℕ} (lo hi mid res zero one : Fin r)
+    (probe : Code .standard r) :
+    (bisectCode lo hi mid res zero one probe).StoreFree ↔ probe.StoreFree := by
+  change (True ∧ True ∧ True ∧ probe.StoreFree ∧ True ∧ True) ↔ _
+  simp
 
 private theorem log_step {d k' : ℕ} (hd : 0 < d) (hk : 2 * k' ≤ d) :
     1 + Nat.log 2 (2 * k') ≤ Nat.log 2 (2 * d) := by
@@ -108,8 +119,7 @@ private theorem bisectBody_exec {r w T_probe L R : ℕ} {lo hi mid res zero one 
     (x : Data r) (hx : Inv x) (hlt : x.regs lo < x.regs hi)
     (hL : L ≤ x.regs lo) (hR : x.regs hi ≤ R) (hfit_hi : Fits w (x.regs hi)) :
     ∃ y, ExecWithin w
-        (ram[ mid ← hi - lo; mid ← mid >>> one; mid ← lo + mid; ⟪probe⟫;
-              if zero < res then [ lo ← mid + one ] else [ hi ← mid ] ])
+        (bisectCodeBody lo hi mid res zero one probe)
         x y (T_probe + 6) ∧
       Inv y ∧
       (if t ((x.regs lo + x.regs hi) / 2) then
@@ -219,47 +229,38 @@ theorem bisectCode_exec_tight {r w T_probe L R : ℕ} {lo hi mid res zero one : 
       Inv y ∧
       y.regs lo = lowerBound t (x.regs lo) (x.regs hi) ∧
       (x.regs lo ≤ x.regs hi → y.regs hi = y.regs lo) := by
-  set lo₀ := x.regs lo
-  set hi₀ := x.regs hi
-  suffices ∀ (a b : ℕ) (s : Data r), s.regs lo = a → s.regs hi = b →
-      Inv s → L ≤ a → b ≤ R → Fits w b →
-      ∃ y, ExecWithin w (bisectCode lo hi mid res zero one probe) s y
-          ((T_probe + 8) * Nat.log 2 (2 * (b - a)) + 2) ∧
-        Inv y ∧ y.regs lo = lowerBound t a b ∧ (a ≤ b → y.regs hi = y.regs lo) from
-    this lo₀ hi₀ x rfl rfl hx hL hR hfit_hi
-  intro a b
-  fun_induction lowerBound t a b with
-  | case1 a b hlt htm ihR =>
-    intro s hsa hsb hs hLa hbR hfit
-    obtain ⟨s₁, hstep, hs₁, hbr⟩ := bisectBody_exec hd t hz ho hset_lo hset_hi hset_mid hprobe
-      s hs (by omega) (by omega) (by omega) (by rwa [hsb])
-    rw [hsa, hsb, ite_eq_left htm] at hbr
-    obtain ⟨y, hrec, hy_inv, hy_lo, hy_hi⟩ :=
-      ihR s₁ hbr.1 hbr.2 hs₁ (by omega) hbR hfit
-    have hc : (Cond.lt lo hi).Holds s := by simp only [Cond.holds_lt, hsa, hsb]; exact hlt
-    have hlog := Nat.mul_le_mul_left (T_probe + 8)
-      (log_step (d := b - a) (k' := b - ((a + b) / 2 + 1)) (by omega) (by omega))
-    rw [Nat.mul_add, Nat.mul_one] at hlog
-    refine ⟨y, (ExecWithin.loop_iter hc hstep hrec).mono (by omega),
-      hy_inv, hy_lo, fun _ => hy_hi (by omega)⟩
-  | case2 a b hlt htm ihL =>
-    intro s hsa hsb hs hLa hbR hfit
-    obtain ⟨s₁, hstep, hs₁, hbr⟩ := bisectBody_exec hd t hz ho hset_lo hset_hi hset_mid hprobe
-      s hs (by omega) (by omega) (by omega) (by rwa [hsb])
-    rw [hsa, hsb, ite_eq_right htm] at hbr
-    obtain ⟨y, hrec, hy_inv, hy_lo, hy_hi⟩ :=
-      ihL s₁ hbr.1 hbr.2 hs₁ hLa (by omega) (hfit.of_le (by omega))
-    have hc : (Cond.lt lo hi).Holds s := by simp only [Cond.holds_lt, hsa, hsb]; exact hlt
-    have hlog := Nat.mul_le_mul_left (T_probe + 8)
-      (log_step (d := b - a) (k' := (a + b) / 2 - a) (by omega) (by omega))
-    rw [Nat.mul_add, Nat.mul_one] at hlog
-    refine ⟨y, (ExecWithin.loop_iter hc hstep hrec).mono (by omega),
-      hy_inv, hy_lo, fun _ => hy_hi (by omega)⟩
-  | case3 a b hle =>
-    intro s hsa hsb hs _ _ _
-    have hc : ¬(Cond.lt lo hi).Holds s := by simp only [Cond.holds_lt, hsa, hsb]; exact hle
-    refine ⟨s, (ExecWithin.loop_exit hc).mono (by omega), hs, hsa, fun h => ?_⟩
-    rw [hsa, hsb]; omega
+  let P (s : Data r) := Inv s ∧ L ≤ s.regs lo ∧ s.regs hi ≤ R ∧ Fits w (s.regs hi) ∧
+    (x.regs lo ≤ x.regs hi → s.regs lo ≤ s.regs hi)
+  let budget (s : Data r) := (T_probe + 8) * Nat.log 2 (2 * (s.regs hi - s.regs lo))
+  rw [← bisect_eq_lowerBound]
+  apply Cslib.Program.ExecWithin.tailProcedure (I := instructionSet w .standard r) P
+    (fun s => bisect t (s.regs lo) (s.regs hi)) budget
+    (fun v s => Inv s ∧ s.regs lo = v ∧ (x.regs lo ≤ x.regs hi → s.regs hi = s.regs lo))
+  · intro s ⟨hs, _, _, _, ordered⟩ stop
+    have h : ¬s.regs lo < s.regs hi := stop
+    rw [bisect, dite_eq_right h]
+    exact ⟨hs, rfl, fun hx => Nat.le_antisymm (Nat.le_of_not_gt h) (ordered hx)⟩
+  · intro s ⟨hs, hl, hr, hf, _⟩ go
+    have h : s.regs lo < s.regs hi := go
+    obtain ⟨y, run, hy, sides⟩ := bisectBody_exec hd t hz ho hset_lo hset_hi hset_mid hprobe
+      s hs h hl hr hf
+    refine ⟨y, _, run, ?_⟩
+    have hm : s.regs lo + (s.regs hi - s.regs lo) / 2 = (s.regs lo + s.regs hi) / 2 := by omega
+    rw [bisect.eq_def t (s.regs lo) (s.regs hi), dite_eq_left h]
+    dsimp only
+    rw [hm]
+    split at sides <;> rename_i test
+    all_goals
+      obtain ⟨ha, hb⟩ := sides
+      refine ⟨⟨hy, by omega, by omega, hf.of_le (by omega), fun _ => by omega⟩, ?_, ?_⟩
+      · simp [ha, hb, test]
+      · have halve := Nat.mul_le_mul_left (T_probe + 8)
+          (log_step (d := s.regs hi - s.regs lo) (k' := y.regs hi - y.regs lo)
+            (by omega) (by omega))
+        rw [Nat.mul_add, Nat.mul_one] at halve
+        dsimp only [budget]
+        omega
+  · exact ⟨hx, hL, hR, hfit_hi, id⟩
 
 /-- **Logarithmic execution bound for `bisectCode`.** Runs within
 `(T_probe + 8) * (Nat.log 2 (hi - lo) + 1) + 2` instructions, preserving `Inv` and setting `lo` to

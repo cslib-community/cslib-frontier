@@ -10,6 +10,26 @@ Copies and memory moves rely on a bounded-state invariant rather than rechecking
 
 Structured [CslibFrontier/Computability/WordRAM/Structured.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/Structured.lean) has operations, sequencing, branches and loops. Its `Exec` relation counts actual branch/jump overhead, and assembly preserves exact counts. Hoare and potential rules prove executions of this code; they do not treat a source-language loop as one machine instruction.
 
+## Writing self-tail-recursive bisection
+
+Import [WordRAM tail procedures](../../CslibFrontier/Computability/WordRAM/TailProcedure.lean)
+and open `Cslib.WordRAM`. The [binary-search definition](../../CslibFrontier/Algorithms/WordRAM/BinarySearch.lean)
+uses one `wordProcedure` declaration to generate the recursive function `bisect` and the machine
+program `bisectCode`. Read the `where` block for the algorithm. Its header specifies the probe's
+input and output registers and the registers holding zero and one.
+
+The entry guard returns the first argument. In the recursive body, bind the scratch register
+with `let`, call the supplied predicate in an `if`, and write self calls in tail position.
+Each call can update one of the two arguments. Supply a natural-number termination measure
+whose decrease Lean can prove with `omega`. Machine execution additionally needs distinct
+registers, word-size bounds and a contract for the probe.
+
+For a cost proof, apply `Cslib.Program.ExecWithin.tailProcedure`. Show that the base case returns
+the answer and that one body execution preserves the recursive answer and pays its cost plus two
+control instructions. Bisection's `bisectCode_exec_tight` applies this rule. The
+[regression tests](../../CslibFrontierTests/WordRAMTailProcedure.lean) compare the generated code
+with the original loop and run it near the four-bit word limit.
+
 ## Running concrete programs in tests
 
 `Code.eval` runs a structured program on concrete data, and `Exec.of_eval` turns a successful
