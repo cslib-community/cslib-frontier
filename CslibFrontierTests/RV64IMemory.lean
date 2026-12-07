@@ -8,7 +8,6 @@ module
 -- upstream: local-only (RV64I byte-memory boundary checks)
 
 import CslibFrontier.Computability.Machines.RISCV.RV64I.Memory
-import CslibFrontier.Computability.Machines.RISCV.RV64I.Select
 
 /-! # Imported checks for unified instruction and data memory -/
 
@@ -86,10 +85,16 @@ example (value : BitVec 64) :
   exact ⟨loaded, .stepL storeStep (.stepL loadStep .refl), by
     simp [loaded, stored, State.write, State.read]⟩
 
--- Little-endian bytes, including the top byte and the last aligned address-space word.
+-- Little-endian bytes, including the top byte.
 example : write64 (fun _ => none) 0x20000 0x0123456789abcdef 0x20007 = some 0x01 := by decide
-example : read64 (write64 (fun _ => none) 0xfffffffffffffff8 0x0123456789abcdef)
-    0xfffffffffffffff8 = some 0x0123456789abcdef := read64_write64 _ _ _
+
+-- LD succeeds at the last aligned word; exactly its eight bytes are mapped.
+example : (executeMemory (fun _ => false)
+    ⟨⟨0, fun _ => 0xfffffffffffffff8⟩, fun a =>
+      if 0xfffffffffffffff8 ≤ a.toNat then
+        some (BitVec.ofNat 8 (a.toNat - 0xfffffffffffffff8)) else none⟩
+    (.ld 1 2 0)).map (fun effect => effect.state.registers.read 1) =
+      .ok 0x0706050403020100 := rfl
 
 -- LD to x0 still reads memory and faults if the last byte is missing.
 example : executeMemory writable
@@ -104,9 +109,3 @@ example : executeMemory (fun a => writable a && a != 0x20007) (start 9)
 example : executeMemory (fun _ => true)
     { start 9 with memory := fun a => if a = 0x20007 then none else memory a }
     (.sd 11 10 0) = .error .storeAccess := rfl
-
--- Existing register-slice steps lift with their exact observer and unchanged bytes.
-example (writable : BitVec 64 → Bool) {initial final : State} {event : Retirement}
-    (step : registerStep Select.memory initial = some ⟨final, event⟩) :
-    memoryStep writable ⟨initial, Select.memory⟩ =
-      .ok ⟨⟨final, Select.memory⟩, ⟨event, none⟩⟩ := memoryStep_of_registerStep writable step

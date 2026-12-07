@@ -174,7 +174,8 @@ def evalTime (x : ι → α) : {n : ℕ} → Nodes ι α Out n → Fin n → ℕ
       (P.evalTime x) v
 
 /-- The action at node `v`, with successors lifted into `Fin n`. -/
-private def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n)
+@[expose]
+def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n)
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
     Fin.lastCases
@@ -307,8 +308,24 @@ private theorem eval_and_evalTime_of_stepOf {n : ℕ} (P : Nodes ι α Out n) (x
         rw [hsu] at ih
         simp only [eval_node_castSucc, evalTime_node_castSucc, ih, and_self]
 
+/-- At a sink of `P.stepOf v`, `P.eval x v` emits the sink list and `P.evalTime x v = 0`. -/
+theorem eval_of_stepOf_sink {n : ℕ} (P : Nodes ι α Out n) (x : ι → α)
+    {v : Fin n} {out : List Out} (h : P.stepOf v = .sink out) :
+    P.eval x v = out ∧ P.evalTime x v = 0 := by
+  simpa only [h] using P.eval_and_evalTime_of_stepOf x v
+
+/-- At a branch of `P.stepOf v`, `P.eval x v` prepends `em (x i)` and `P.evalTime` increments
+by one. -/
+theorem eval_of_stepOf_branch {n : ℕ} (P : Nodes ι α Out n) (x : ι → α)
+    {v : Fin n} {i : ι} {em : α → List Out} {next : α → Fin n}
+    (h : P.stepOf v = .branch i em next) :
+    P.eval x v = em (x i) ++ P.eval x (next (x i)) ∧
+      P.evalTime x v = P.evalTime x (next (x i)) + 1 := by
+  simpa only [h] using P.eval_and_evalTime_of_stepOf x v
+
 /-- Set of input coordinates queried when executing `P` from node `v` on input `x`. -/
-private def queriedCoords [DecidableEq ι] (x : ι → α) :
+@[expose]
+def queriedCoords [DecidableEq ι] (x : ι → α) :
     {n : ℕ} → Nodes ι α Out n → Fin n → Finset ι
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
@@ -319,7 +336,7 @@ private def queriedCoords [DecidableEq ι] (x : ι → α) :
       (P.queriedCoords x) v
 
 /-- The number of queried coordinates starting from `v` is at most `P.evalTime x v`. -/
-private theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
+theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n), (P.queriedCoords x v).card ≤ P.evalTime x v
   | _, .empty, v => v.elim0
   | _, .node P step, v => by
@@ -337,7 +354,7 @@ private theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
 
 /-- Two inputs agreeing on every coordinate in `P.queriedCoords x v` produce the same output from
 node `v`. -/
-private theorem eval_eq_of_eq_on_queriedCoords [DecidableEq ι] {x y : ι → α} :
+theorem eval_eq_of_eq_on_queriedCoords [DecidableEq ι] {x y : ι → α} :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n),
       (∀ i ∈ P.queriedCoords x v, y i = x i) → P.eval y v = P.eval x v
   | _, .empty, v, _ => v.elim0
@@ -709,12 +726,14 @@ def encodeWordVec {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) : List Bool :=
 def encodeSortedList {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) : List Bool :=
   (sortedList x).flatMap fun a => List.ofFn fun r : Fin b => a.val.testBit r.val
 
-private theorem length_encodeWordVec {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
+/-- The length of `encodeWordVec b x` is `n * b`. -/
+theorem length_encodeWordVec {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
     (encodeWordVec b x).length = n * b := by
   simp only [encodeWordVec, List.length_flatMap, List.length_ofFn, List.map_const',
     List.sum_replicate, smul_eq_mul]
 
-private theorem getElem_encodeWordVec {n R : ℕ} {b : ℕ} (hb : 1 ≤ b) (x : Fin n → Fin R)
+/-- Bit lookup of `encodeWordVec b x` at flat index `idx < n * b`. -/
+theorem getElem_encodeWordVec {n R : ℕ} {b : ℕ} (hb : 1 ≤ b) (x : Fin n → Fin R)
     (idx : ℕ) (hidx : idx < n * b) :
     (encodeWordVec b x)[idx]'(by rw [length_encodeWordVec]; exact hidx) =
       (x ⟨idx / b, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hidx)⟩).val.testBit (idx % b) := by
@@ -2194,15 +2213,15 @@ theorem borodinCook_sorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : T
     fun x => (heval x (hspace x)).trans (hsort x)
 
 /-- Logarithmic upper bound on the compiled `MultiOutputBranchingProgram` state count
-`(T + 1) * (n * b + 2) * |BoundedStorage Bool State (fun _ : Fin k => s)| * 3` in terms of
+`(T + 1) * (m + 2) * |BoundedStorage Bool State (fun _ : Fin k => s)| * 3` in terms of
 linear visited work-tape space `s`. -/
-private theorem clog_boundedStorage_config_card_le {k n b s T : ℕ} {State : Type*}
+theorem clog_boundedStorage_config_card_le {k m s T : ℕ} {State : Type*}
     [Fintype State] :
-    Nat.clog 2 ((T + 1) * (n * b + 2) *
+    Nat.clog 2 ((T + 1) * (m + 2) *
       Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3) ≤
       storageBoundExp Bool k * (k + 1) * s +
         Nat.clog 2 (storageBoundBase Bool State k) +
-        Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + 2 := by
+        Nat.clog 2 (T + 1) + Nat.clog 2 (m + 2) + 2 := by
   set B := storageBoundBase Bool State k
   set E := storageBoundExp Bool k
   set D := E * (k + 1)
@@ -2218,16 +2237,16 @@ private theorem clog_boundedStorage_config_card_le {k n b s T : ℕ} {State : Ty
     exact Nat.mul_le_mul_right s (Nat.mul_le_mul_left _ (Nat.le_succ k))
   refine Nat.clog_le_of_le_pow ?_
   have h1 : T + 1 ≤ 2 ^ Nat.clog 2 (T + 1) := Nat.le_pow_clog one_lt_two _
-  have h2 : n * b + 2 ≤ 2 ^ Nat.clog 2 (n * b + 2) := Nat.le_pow_clog one_lt_two _
+  have h2 : m + 2 ≤ 2 ^ Nat.clog 2 (m + 2) := Nat.le_pow_clog one_lt_two _
   have h3 : B ≤ 2 ^ Nat.clog 2 B := Nat.le_pow_clog one_lt_two _
   have h4 : 3 ≤ 2 ^ 2 := by norm_num
-  calc (T + 1) * (n * b + 2) *
+  calc (T + 1) * (m + 2) *
         Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3
-      ≤ 2 ^ Nat.clog 2 (T + 1) * 2 ^ Nat.clog 2 (n * b + 2) *
+      ≤ 2 ^ Nat.clog 2 (T + 1) * 2 ^ Nat.clog 2 (m + 2) *
           (2 ^ Nat.clog 2 B * 2 ^ (D * s)) * 2 ^ 2 := by
         gcongr
         exact hsbk.trans (Nat.mul_le_mul_right _ h3)
-    _ = 2 ^ (D * s + Nat.clog 2 B + Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + 2) := by
+    _ = 2 ^ (D * s + Nat.clog 2 B + Nat.clog 2 (T + 1) + Nat.clog 2 (m + 2) + 2) := by
         simp only [← pow_add]
         congr 1
         omega
@@ -2248,7 +2267,7 @@ theorem borodinCook_sorting_linearSpace_lower_bound {k n R b s T : ℕ} {State :
         Nat.clog 2 (storageBoundBase Bool State k) +
         Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + Nat.clog 2 b + 4) := by
   have hbase := borodinCook_sorting_timeSpace_lower_bound tm hnR hb1 hRb hspace hsort
-  have hclog := clog_boundedStorage_config_card_le (k := k) (n := n) (b := b) (s := s) (T := T)
+  have hclog := clog_boundedStorage_config_card_le (k := k) (m := n * b) (s := s) (T := T)
     (State := State)
   exact hbase.trans (Nat.mul_le_mul_left _ (by omega))
 
