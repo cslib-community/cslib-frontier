@@ -40,8 +40,8 @@ composition are checked directly in `CslibFrontierTests.Crypto.ConcreteDkgBlindS
 ## Main results
 
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_indistinguishableWithin`: `ε = 0`
-  game-level indistinguishability for the non-rushing, fixed-`Q = Finset.univ`, honest-format
-  intermediate `Π_sdkg` step (`#5684`).
+  game-level indistinguishability for the non-rushing, honest-format intermediate `Π_sdkg` step
+  (`#5684`) with `Q n` containing an honest dealer `hStar n ∈ Q n \ C n` and authorized `L n`.
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqual_indistinguishableWithin`: `ε = 0`
   game-level indistinguishability for the non-rushing, disqualify-on-complaint intermediate
   `Π_sdkg` step (`#5684`) for `g ≠ 0` and honest majority.

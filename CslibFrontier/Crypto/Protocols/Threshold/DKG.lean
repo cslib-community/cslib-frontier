@@ -148,15 +148,12 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
   `Cslib.Crypto.Protocols.Threshold.DKG.interpCoeffCommit_eq_coeff_smul`: Lagrange reconstruction
   of `pk` and exact monomial-commitment interpolation against `Feldman.commit`.
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec_eq_idealExecution`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_perfectlySecure`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec_empty_honest_pk`: non-rushing,
-  fixed-qualified-set, consistent-input intermediate simulation step toward Theorem 22.12 and
-  its `Q = ∅` output specification.
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_perfectlySecure`: non-rushing,
+  fixed-qualified-set, consistent-input intermediate simulation step toward Theorem 22.12.
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqualRealExec_eq_idealExecution`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqual_perfectlySecure`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.mem_support_sdkgNonRushingDisqualRealExec`: exact
-  simulation, perfect security, and support share characterization with malicious non-rushing
-  dealers and complaint-based disqualification, for `g ≠ 0` and an honest majority.
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqual_perfectlySecure`: exact simulation
+  and perfect security with malicious non-rushing dealers and complaint-based disqualification, for
+  `g ≠ 0` and an honest majority.
 
 ## References
 

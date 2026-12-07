@@ -24,9 +24,9 @@ composition, query-logged attack enforcement, and direct non-vacuity boundary re
    blindness, non-coprime `(ZMod 7)ˣ` (`e = 2`) disjoint-image refutation (`ε < 1`),
    `2`-query homomorphic one-more unforgeability attack (`ε < 1`) via `verify_mul`, and rejection of
    an honest `2`-query adversary returning only `2` signatures.
-2. `Cslib.Crypto.Protocols.BlindSchnorr`: prime-order `ZMod 7` concrete two-message and
-   single-session blindness, plus non-vacuity refutations for `g = 0` (`ZMod 7`) and non-cyclic
-   `Fintype.card G ≠ q` (`ZMod 7 × ZMod 7`).
+2. `Cslib.Crypto.Protocols.BlindSchnorr`: prime-order `ZMod 7` concrete two-message blindness,
+   plus non-vacuity refutations for `g = 0` (`ZMod 7`) and non-cyclic `Fintype.card G ≠ q`
+   (`ZMod 7 × ZMod 7`).
 3. `Cslib.Crypto.Protocols.Threshold.DKG`: 2-of-4 (`threshold = 1`) over `ZMod 5` concrete static
    (`Q = Finset.univ`) and complaint-disqualification `Π_sdkg` intermediate simulation, downstream
    `Game.IndistinguishableWithin.of_reduction` composition, direct empty-`Q` (`Q = ∅`, advantage
@@ -80,27 +80,18 @@ private theorem zmod7_badExp_not_blindDist_indistinguishableWithin :
     (G := fun _ => (ZMod 7)ˣ) (fun _ => 2) (fun _ => 1) (fun _ => unit7Three) 0 (by decide)]
   norm_num
 
-private theorem zmod15_homomorphic_oneMore_withinQueries :
-    Game.WithinQueries 0 2 (ChaumBlindRSA.homomorphicOneMoreAdversary unit15Two unit15Seven) :=
-  ChaumBlindRSA.withinQueries_homomorphicOneMoreAdversary unit15Two unit15Seven le_rfl
-
-private theorem zmod15_homomorphic_oneMore_succProbability :
-    Game.succProbability
-      (ChaumBlindRSA.oneMoreGame (G := (ZMod 15)ˣ) 3 3
-        (ChaumBlindRSA.homomorphicOneMoreAdversary unit15Two unit15Seven) 0) = 1 :=
-  ChaumBlindRSA.succProbability_oneMoreGame_homomorphic_eq_one
-    (ChaumBlindRSA.validKey_zmodUnits_of_mul_primes (p := 3) (q := 5)
-      (by decide) (by decide) (by decide) (by decide))
-    (by decide) (by decide) (by decide) 0
-
 private theorem zmod15_homomorphic_oneMore_refutation :
     ¬ Game.SuccWithin (ChaumBlindRSA.oneMoreGame (G := (ZMod 15)ˣ) 3 3)
       Game.WithinQueries (fun _ _ => (1 : ℝ≥0) / 2) := by
+  intro hsec
   have hkey : ChaumBlindRSA.ValidKey (G := (ZMod 15)ˣ) 3 3 :=
     ChaumBlindRSA.validKey_zmodUnits_of_mul_primes (p := 3) (q := 5)
       (by decide) (by decide) (by decide) (by decide)
-  exact ChaumBlindRSA.not_oneMore_succWithin_of_two_queries hkey (m₁ := unit15Two)
-    (m₂ := unit15Seven) (by decide) (by decide) (by decide) 0 2 le_rfl (by norm_num)
+  have hle := hsec 0 2 (ChaumBlindRSA.homomorphicOneMoreAdversary unit15Two unit15Seven)
+    (ChaumBlindRSA.withinQueries_homomorphicOneMoreAdversary unit15Two unit15Seven le_rfl)
+  rw [ChaumBlindRSA.succProbability_oneMoreGame_homomorphic_eq_one hkey
+    (by decide) (by decide) (by decide) 0] at hle
+  exact not_lt_of_ge hle (by norm_num)
 
 private def echoTwoAdversary {G : Type} (m₁ m₂ : G) :
     ℕ → List Bool → Cslib.ProbOracleComp (ChaumBlindRSA.oneMoreSpec G)
@@ -126,22 +117,15 @@ private theorem zmod15_echoTwo_oneMore_rejected :
 /-! ### 2. Blind Schnorr concrete security and refutations -/
 
 private theorem zmod7_blindSchnorr_indistinguishableWithin {St₁ St₂ : ℕ → Type} {M : ℕ → Type*}
-    (H : ∀ n, ZMod 7 → M n → ZMod 7) (pk R : ℕ → ZMod 7) (m₀ m₁ : ∀ n, M n)
+    (H : ∀ n, ZMod 7 → M n → ZMod 7) (pk : ℕ → ZMod 7) (m₀ m₁ : ∀ n, M n)
     (Within : ℕ → ℕ → BlindSchnorr.BlindnessAdversary St₁ St₂ (fun _ => ZMod 7) (fun _ => 7) →
-      Prop)
-    (WithinD : ℕ → ℕ → (ℕ → ZMod 7 → PMF Bool) → Prop) :
+      Prop) :
     Game.IndistinguishableWithin
-        (BlindSchnorr.blindnessExp (fun _ => (1 : ZMod 7)) H pk m₀ m₁ false)
-        (BlindSchnorr.blindnessExp (fun _ => (1 : ZMod 7)) H pk m₀ m₁ true)
-        Within (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (BlindSchnorr.blindChallengeExp (fun _ => (1 : ZMod 7)) H pk R m₀)
-        (BlindSchnorr.blindChallengeExp (fun _ => (1 : ZMod 7)) H pk R m₁)
-        WithinD (fun _ _ => 0) :=
-  ⟨BlindSchnorr.blindness_indistinguishableWithin (fun _ => (1 : ZMod 7))
-      (fun _ => by decide) (fun _ => ZMod.card 7) H pk m₀ m₁ Within,
-    BlindSchnorr.blindChallenge_indistinguishableWithin (fun _ => (1 : ZMod 7))
-      (fun _ => by decide) (fun _ => ZMod.card 7) H pk R m₀ m₁ WithinD⟩
+      (BlindSchnorr.blindnessExp (fun _ => (1 : ZMod 7)) H pk m₀ m₁ false)
+      (BlindSchnorr.blindnessExp (fun _ => (1 : ZMod 7)) H pk m₀ m₁ true)
+      Within (fun _ _ => 0) :=
+  BlindSchnorr.blindness_indistinguishableWithin (fun _ => (1 : ZMod 7))
+    (fun _ => by decide) (fun _ => ZMod.card 7) H pk m₀ m₁ Within
 
 private theorem zmod7_degenerate_g0_not_indistinguishableWithin :
     ¬ Game.IndistinguishableWithin

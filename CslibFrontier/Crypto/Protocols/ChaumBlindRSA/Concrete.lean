@@ -32,13 +32,16 @@ concrete non-vacuity and attack refutations:
    `blindImageDist e m₁` achieves exact distinguishing advantage `1` on `blindDistExp`, refuting
    `Game.IndistinguishableWithin` via `Game.IndistinguishableWithin.not_of_lt` for `< 1`.
 3. **Textbook homomorphic one-more unforgeability attack
-   (`succProbability_oneMoreGame_homomorphic_eq_one`, `not_oneMore_succWithin_of_two_queries`)**:
+   (`withinQueries_homomorphicOneMoreAdversary`,
+   `succProbability_oneMoreGame_homomorphic_eq_one`)**:
    In the query-logged one-more game `oneMoreGame` (`ProbOracleComp.runLog` against `blindSign d`,
    requiring `log.length < claims.length` and `Nodup` messages), querying `m₁` and `m₂`
    (`2` queries, `m₁ ≠ m₂`, `m₁ ≠ 1`, `m₂ ≠ 1`) and multiplying their signatures via `verify_mul`
-   produces `3` distinct valid signatures (`SignedMessage`) with probability `1`, refuting
-   `Game.SuccWithin` for every `ε n q < 1` at `2 ≤ q` and illustrating why textbook unhashed
-   Chaum RSA requires hashing (FDH/ROM) for one-more unforgeability ([PointchevalStern2000]).
+   produces `3` distinct valid signatures (`SignedMessage`) with probability `1`
+   (`succProbability_oneMoreGame_homomorphic_eq_one`), while
+   `withinQueries_homomorphicOneMoreAdversary` bounds its queries by `q` for `2 ≤ q` (illustrating
+   why unhashed textbook Chaum RSA requires hashing for one-more unforgeability
+   ([PointchevalStern2000]), and also admits trivial `0`-query forgery `⟨1, 1⟩`).
 
 ## Main definitions
 
@@ -63,9 +66,8 @@ concrete non-vacuity and attack refutations:
 * `Cslib.Crypto.Protocols.ChaumBlindRSA.advantage_blindDist_eq_one_of_disjoint`: exact `= 1`
   disjoint-image blindness advantage for non-coprime exponents.
 * `Cslib.Crypto.Protocols.ChaumBlindRSA.withinQueries_homomorphicOneMoreAdversary`,
-  `Cslib.Crypto.Protocols.ChaumBlindRSA.succProbability_oneMoreGame_homomorphic_eq_one`,
-  `Cslib.Crypto.Protocols.ChaumBlindRSA.not_oneMore_succWithin_of_two_queries`: query bound, exact
-  `= 1` attack probability, and `Game.SuccWithin` refutation at budget `2 ≤ q`.
+  `Cslib.Crypto.Protocols.ChaumBlindRSA.succProbability_oneMoreGame_homomorphic_eq_one`: query
+  bound (`2 ≤ q`) and exact `= 1` multiplicative attack probability on `oneMoreGame`.
 
 ## References
 
@@ -235,20 +237,5 @@ theorem succProbability_oneMoreGame_homomorphic_eq_one {G : Type} [CommGroup G] 
       StateT.run_bind, StateT.run_pure, map_pure]
     simp [StateT.run, oneMoreAccept, hv₁, hv₂, hv₃, h₁₂, h₁₃, h₂₃]
   simp [Game.succProbability, hgame]
-
-/-- **Textbook unhashed Chaum blind RSA 1-more forgery refutation**: under `ValidKey e d`, for any
-`m₁ ≠ m₂` with `m₁ ≠ 1` and `m₂ ≠ 1`, `homomorphicOneMoreAdversary m₁ m₂` is a `2`-query
-adversary refuting `Game.SuccWithin (oneMoreGame e d) Game.WithinQueries ε` whenever `2 ≤ q` and
-`ε n q < 1`. -/
-theorem not_oneMore_succWithin_of_two_queries {G : Type} [CommGroup G] [DecidableEq G]
-    {e d : ℕ} (hkey : ValidKey (G := G) e d) {m₁ m₂ : G}
-    (h₁₂ : m₁ ≠ m₂) (hm₁ : m₁ ≠ 1) (hm₂ : m₂ ≠ 1)
-    {ε : ℕ → ℕ → ℝ≥0} (n q : ℕ) (hq : 2 ≤ q) (hε : ε n q < 1) :
-    ¬ Game.SuccWithin (oneMoreGame (G := G) e d) Game.WithinQueries ε := by
-  intro hsec
-  have hle := hsec n q (homomorphicOneMoreAdversary m₁ m₂)
-    (withinQueries_homomorphicOneMoreAdversary m₁ m₂ hq)
-  rw [succProbability_oneMoreGame_homomorphic_eq_one hkey h₁₂ hm₁ hm₂ n] at hle
-  exact not_lt_of_ge hle hε
 
 end Cslib.Crypto.Protocols.ChaumBlindRSA

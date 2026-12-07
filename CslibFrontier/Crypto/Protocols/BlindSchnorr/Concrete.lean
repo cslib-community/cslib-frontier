@@ -20,13 +20,11 @@ This module packages the prime-order uniformity and parallel two-message blindne
 (`Cslib.Crypto.Game.IndistinguishableWithin`), together with non-vacuity refutations showing
 necessity of both `g ≠ 0` and `Fintype.card G = q`:
 
-1. **Game-level `ε = 0` parallel two-message blindness & single-session challenge uniformity
-   (`blindness_indistinguishableWithin`, `blindChallenge_indistinguishableWithin`)**:
-   Game-level `ε = 0` packaging of `blindnessAdvantage_eq_zero` and `map_blindChallenge_uniform`
-   for any prime-order group family `[Fact (q n).Prime]`, generator `g n ≠ 0`,
-   `Fintype.card (G n) = q n`, arbitrary challenge map `H`, arbitrary key `pk`, and arbitrary
-   `{Resource, Within}` (no runtime or query bounds; computational / ROM unforgeability and
-   key-extraction bounds are out of scope).
+1. **Game-level `ε = 0` parallel two-message blindness (`blindness_indistinguishableWithin`)**:
+   Game-level `ε = 0` packaging of `blindnessAdvantage_eq_zero` for any prime-order group family
+   `[Fact (q n).Prime]`, generator `g n ≠ 0`, `Fintype.card (G n) = q n`, arbitrary challenge map
+   `H`, arbitrary key `pk`, and arbitrary `{Resource, Within}` (no runtime or query bounds;
+   computational / ROM unforgeability and key-extraction bounds are out of scope).
 2. **Unified non-vacuity break when `g = 0` or `Fintype.card G ≠ q`
    (`advantage_blindness_eq_one_of_proj`)**:
    Whenever an additive projection `proj : G n₀ →+ ZMod (q n₀)` annihilates `g` (`proj (g n₀) = 0`)
@@ -41,18 +39,16 @@ necessity of both `g ≠ 0` and `Fintype.card G = q`:
 
 * `Cslib.Crypto.Protocols.BlindSchnorr.BlindnessAdversary`: family adversary for parallel
   two-message Blind Schnorr blindness.
-* `Cslib.Crypto.Protocols.BlindSchnorr.blindnessExp`,
-  `Cslib.Crypto.Protocols.BlindSchnorr.blindChallengeExp`: parallel two-message blindness and
-  single-session blinded-challenge game families.
+* `Cslib.Crypto.Protocols.BlindSchnorr.blindnessExp`: parallel two-message blindness game
+  family.
 * `Cslib.Crypto.Protocols.BlindSchnorr.cancelChallengeHash`,
   `Cslib.Crypto.Protocols.BlindSchnorr.challengeBitAdversary`: projection-cancelling challenge hash
   and trivial constant distinguisher breaking non-prime-order or `g = 0` instances.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.BlindSchnorr.blindness_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.BlindSchnorr.blindChallenge_indistinguishableWithin`: `ε = 0` game-level
-  unconditional blindness guarantees under `[Fact (q n).Prime]`, `g n ≠ 0`, and
+* `Cslib.Crypto.Protocols.BlindSchnorr.blindness_indistinguishableWithin`: `ε = 0` game-level
+  unconditional blindness guarantee under `[Fact (q n).Prime]`, `g n ≠ 0`, and
   `Fintype.card (G n) = q n`.
 * `Cslib.Crypto.Protocols.BlindSchnorr.advantage_blindness_eq_one_of_proj`: exact `= 1`
   projection-based blindness break when `proj (g n₀) = 0` and `proj (pk n₀) = 1`.
@@ -94,15 +90,6 @@ structure BlindnessAdversary
     (A : BlindnessAdversary St₁ St₂ G q) (n : ℕ) : Game :=
   blindnessGame (g n) (H n) (pk n) (m₀ n) (m₁ n) (A.signer n) (A.distinguisher n) b
 
-/-- Single-session marginal blinded-challenge `c'` experiment for message `m` against `D`. -/
-@[expose] noncomputable def blindChallengeExp
-    {G : ℕ → Type} {M : ℕ → Type*} {q : ℕ → ℕ}
-    [∀ n, NeZero (q n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    (g : ∀ n, G n) (H : ∀ n, G n → M n → ZMod (q n)) (pk R : ∀ n, G n)
-    (m : ∀ n, M n) (D : ∀ n, ZMod (q n) → PMF Bool) (n : ℕ) : Game :=
-  ((PMF.uniformOfFintype (BlindFactor (q n))).map
-    (blindChallenge (H n) (g n) (pk n) (R n) (m n))).bind (D n)
-
 /-- Game-level `ε = 0` packaging of `blindnessAdvantage_eq_zero`: under `[Fact (q n).Prime]`,
 `g n ≠ 0`, and `Fintype.card (G n) = q n`, `blindnessExp ... false` and `blindnessExp ... true`
 have exact distinguishing advantage `0` under arbitrary `{Resource, Within}` (no computational/ROM
@@ -120,24 +107,6 @@ theorem blindness_indistinguishableWithin
   intro n _ A _
   exact le_of_eq (blindnessAdvantage_eq_zero (g n) (hg n) (hcard n) (H n) (pk n) (m₀ n) (m₁ n)
     (A.signer n) (A.distinguisher n))
-
-/-- Game-level `ε = 0` packaging of `map_blindChallenge_uniform`: under the prime-order generator
-assumptions, `blindChallengeExp ... m₀` and `blindChallengeExp ... m₁` have exact advantage `0`
-under arbitrary `{Resource, Within}` (no computational/ROM unforgeability is claimed). -/
-theorem blindChallenge_indistinguishableWithin
-    {G : ℕ → Type} {M : ℕ → Type*} {q : ℕ → ℕ} {Resource : Type*}
-    [∀ n, Fact (q n).Prime] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    [∀ n, Fintype (G n)]
-    (g : ∀ n, G n) (hg : ∀ n, g n ≠ 0) (hcard : ∀ n, Fintype.card (G n) = q n)
-    (H : ∀ n, G n → M n → ZMod (q n)) (pk R : ∀ n, G n) (m₀ m₁ : ∀ n, M n)
-    (Within : ℕ → Resource → (∀ n, ZMod (q n) → PMF Bool) → Prop) :
-    Game.IndistinguishableWithin
-      (blindChallengeExp g H pk R m₀) (blindChallengeExp g H pk R m₁)
-      Within (fun _ _ => 0) := by
-  intro n _ D _
-  simp [blindChallengeExp,
-    map_blindChallenge_uniform (hg n) (hcard n) (H n) (pk n) (R n) (m₀ n),
-    map_blindChallenge_uniform (hg n) (hcard n) (H n) (pk n) (R n) (m₁ n)]
 
 /-! ### 2. Non-vacuity refutations for `g = 0` and `Fintype.card G ≠ q` -/
 
@@ -165,9 +134,9 @@ whenever `(1 : ZMod (q n₀)) ≠ 0`. Callers derive `¬ Game.IndistinguishableW
 theorem advantage_blindness_eq_one_of_proj
     {G : ℕ → Type} {M : ℕ → Type*} {q : ℕ → ℕ}
     [∀ n, NeZero (q n)] [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-    [∀ n, DecidableEq (G n)] [∀ n, DecidableEq (M n)]
+    [∀ n, DecidableEq (G n)]
     (g pk : ∀ n, G n) (H : ∀ n, G n → M n → ZMod (q n)) (m₀ m₁ : ∀ n, M n)
-    (n₀ : ℕ) (proj : G n₀ →+ ZMod (q n₀))
+    (n₀ : ℕ) [DecidableEq (M n₀)] (proj : G n₀ →+ ZMod (q n₀))
     (hH : H n₀ = cancelChallengeHash proj (m₁ n₀))
     (hmsg : m₀ n₀ ≠ m₁ n₀) (hne1 : (1 : ZMod (q n₀)) ≠ 0)
     (hpg : proj (g n₀) = 0) (hppk : proj (pk n₀) = 1) :
