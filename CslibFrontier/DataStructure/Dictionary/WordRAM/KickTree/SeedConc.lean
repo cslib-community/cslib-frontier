@@ -135,8 +135,7 @@ theorem one_le_mConc (c n_max : ℕ) : 1 ≤ mConc c n_max := by
   have hc : 1 ≤ SuccinctWhp.cEff c := SuccinctWhp.one_le_cEff c
   exact Nat.mul_pos (by omega) (Nat.succ_pos _)
 
-/-- Above `kickThreshold c`, `64000000000000000000 ≤ Nat.log 2 n_max`. -/
-theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+private theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     64000000000000000000 ≤ Nat.log 2 n_max := by
   have hc : 496 ≤ cTabKick c := by
     unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff

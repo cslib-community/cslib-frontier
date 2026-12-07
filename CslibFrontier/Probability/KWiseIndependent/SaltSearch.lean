@@ -7,15 +7,14 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
+public import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.Concentration
-import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -166,7 +165,7 @@ theorem minValidSalt_congr {h₁ h₂ : ℕ × Q → Y} {S : Finset Q} {sMax : �
 /-- Bit-masked hash `h` restricted to `e` low bits in `Fin (2 ^ e)`. -/
 @[expose] def maskSaltHash {Q : Type*} {b : ℕ} (e : ℕ) (h : ℕ × Q → Fin (2 ^ b)) :
     ℕ × Q → Fin (2 ^ e) :=
-  fun p => ⟨(h p).val &&& (2 ^ e - 1), Nat.and_two_pow_sub_one_lt _ e⟩
+  fun p => maskLowBits e (h p)
 
 /-- Supremum of `minValidSalt` over all multi-item subsets `Q' ⊆ B` (`2 ≤ #Q'`) under
 cardinality-dependent bit-masking `maskSaltHash (maskExp (#Q')) h`. -/
@@ -194,20 +193,6 @@ theorem supMinValidSaltMasked_congr {Q : Type*} {b : ℕ} (maskExp : ℕ → ℕ
 end Pure
 
 section SingleBucket
-
-private theorem sum_geometric_four_le :
-    ∀ n : ℕ, (∑ r ∈ Finset.range n, ((1 : ℝ) / 4) ^ (r + 1)) ≤ 1 / 3
-  | 0 => by simp
-  | n + 1 => by
-    rw [Finset.sum_range_succ']
-    have ih := sum_geometric_four_le n
-    have hmul : ∑ x ∈ Finset.range n, ((1 : ℝ) / 4) ^ (x + 1 + 1) =
-        (1 / 4 : ℝ) * ∑ x ∈ Finset.range n, ((1 : ℝ) / 4) ^ (x + 1) := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [pow_succ']
-    rw [hmul, pow_one]
-    linarith
 
 /-- For any `r ≤ sMax`, the fraction of seeds in a `2 * sMax`-wise independent family for which
 `r ≤ minValidSalt (H i) S sMax` is at most `((#S : ℝ) ^ 2 / |Y|) ^ r`. -/
@@ -301,7 +286,15 @@ private theorem sum_tail_offset_le {sMax M : ℕ} (f : ℕ → ℝ)
           have hnot : ¬ M + j < M := by omega
           simp only [hnot, ↓reduceIte, show M + j - M + 1 = j + 1 by omega]
       rw [hcongr]
-      exact (sum_geometric_four_le (sMax - M)).trans (by norm_num)
+      calc ∑ j ∈ Finset.range (sMax - M), ((1 : ℝ) / 4) ^ (j + 1)
+          = (1 / 4 : ℝ) * ∑ j ∈ Finset.range (sMax - M), ((1 : ℝ) / 4) ^ j := by
+            simp_rw [pow_succ', ← Finset.mul_sum]
+        _ = (1 / 4 : ℝ) * ((((1 : ℝ) / 4) ^ (sMax - M) - 1) / ((1 : ℝ) / 4 - 1)) := by
+            rw [geom_sum_eq (by norm_num : ((1 : ℝ) / 4) ≠ 1)]
+        _ = (1 / 3 : ℝ) * (1 - ((1 : ℝ) / 4) ^ (sMax - M)) := by ring
+        _ ≤ 1 := by
+            have : (0 : ℝ) ≤ ((1 : ℝ) / 4) ^ (sMax - M) := by positivity
+            linarith
     linarith
   · have hcongr : (∑ r ∈ Finset.range sMax,
         if r < M then (1 : ℝ) else ((1 : ℝ) / 4) ^ (r - M + 1)) =
@@ -339,15 +332,61 @@ theorem avg_minValidSalt_succ_le_two {ι Q Y : Type*} [Fintype ι]
   simp only [Nat.not_lt_zero r, ↓reduceIte, Nat.sub_zero, Fintype.expect_boole]
   exact dens_le_minValidSalt_le hh S hY hYpos (Finset.mem_range.mp hr)
 
-private theorem maskSaltHash_kWise {ι Q : Type*} [Fintype ι] {b sMax kDeg e : ℕ}
-    {H : ι → ℕ × Q → Fin (2 ^ b)}
-    (hh : IsKWiseIndependentHash kDeg (fun i (p : Fin sMax × Q) => H i (p.1.val, p.2)))
-    (he : e ≤ b) :
-    IsKWiseIndependentHash kDeg
-      (fun i (p : Fin sMax × Q) => maskSaltHash e (H i) (p.1.val, p.2)) := by
-  convert hh.mod_two_pow he using 1
-  funext i p
-  exact Fin.ext (Nat.and_two_pow_sub_one_eq_mod (H i (p.1.val, p.2)).val e)
+private theorem supMinValidSaltMasked_tail_le {ι Q : Type*} [Fintype ι]
+    {b sMax : ℕ} {maskExp : ℕ → ℕ} {H : ι → ℕ × Q → Fin (2 ^ b)}
+    (hh : IsKWiseIndependentHash (2 * sMax) (fun i (p : Fin sMax × Q) => H i (p.1.val, p.2)))
+    (B : Finset Q) (hExp : ∀ m, 2 ≤ m → m ≤ #B → maskExp m ≤ b ∧ 4 * m ^ 2 ≤ 2 ^ maskExp m)
+    {r : ℕ} (hr : r ∈ Finset.range sMax) (hge : #B ≤ r) :
+    (𝔼 i : ι, if r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax then (1 : ℝ) else 0) ≤
+      ((1 : ℝ) / 4) ^ (r - #B + 1) := by
+  classical
+  let subBkts := B.powerset.filter fun Q' => 2 ≤ #Q'
+  have hpt (i : ι) :
+      (if r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax then (1 : ℝ) else 0) ≤
+        ∑ Q' ∈ subBkts,
+          if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax
+          then (1 : ℝ) else 0 := by
+    by_cases hle : r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax
+    · simp only [hle, ↓reduceIte]
+      have hex : ∃ Q' ∈ subBkts,
+          r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax := by
+        by_contra! hnone
+        exact absurd hle (not_le.mpr (Nat.lt_succ_of_le
+          (Finset.sup_le fun Q' hQ' => Nat.le_of_lt_succ (hnone Q' hQ'))))
+      obtain ⟨Q', hQ', hrQ⟩ := hex
+      have h1 := Finset.single_le_sum (s := subBkts)
+        (f := fun Q'' => if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q'')) (H i)) Q'' sMax
+          then (1 : ℝ) else 0)
+        (fun _ _ => by split_ifs <;> norm_num) hQ'
+      simpa only [hrQ, ↓reduceIte] using h1
+    · simp only [hle, ↓reduceIte]
+      exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+  have hterm (Q' : Finset Q) (hQ' : Q' ∈ subBkts) :
+      𝔼 i : ι, (if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax
+        then (1 : ℝ) else 0) ≤ ((1 : ℝ) / 4) ^ (r + 1) := by
+    obtain ⟨hpow, h2⟩ := Finset.mem_filter.mp hQ'
+    obtain ⟨hle_b, h4m⟩ := hExp (#Q') h2 (Finset.card_le_card (Finset.mem_powerset.mp hpow))
+    rw [Fintype.expect_boole]
+    exact dens_le_minValidSalt_le (hh.maskLowBits hle_b) Q'
+      (by simpa [Fintype.card_fin] using h4m) (by simp [Fintype.card_fin])
+      (Finset.mem_range.mp hr)
+  have hexp_sum : (𝔼 i : ι,
+      if r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax then (1 : ℝ) else 0) ≤
+      ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) :=
+    calc (𝔼 i : ι, _) ≤ ∑ Q' ∈ subBkts, 𝔼 i : ι, _ :=
+          (Finset.expect_le_expect fun i _ => hpt i).trans_eq
+            (Finset.expect_sum_comm Finset.univ subBkts _)
+      _ ≤ ∑ _Q' ∈ subBkts, ((1 : ℝ) / 4) ^ (r + 1) := Finset.sum_le_sum hterm
+      _ = (#subBkts : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) := by simp [Finset.sum_const]
+      _ ≤ ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) :=
+          mul_le_mul_of_nonneg_right (by exact_mod_cast
+            (Finset.card_le_card (Finset.filter_subset _ _)).trans_eq (Finset.card_powerset B))
+            (by positivity)
+  refine hexp_sum.trans ?_
+  rw [show r + 1 = #B + (r - #B + 1) by omega, pow_add, Nat.cast_pow, Nat.cast_ofNat,
+    ← mul_assoc, ← mul_pow]
+  have hhalf : ((2 : ℝ) * (1 / 4)) ^ #B ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  exact (mul_le_mul_of_nonneg_right hhalf (by positivity)).trans_eq (one_mul _)
 
 /-- Under `2 * sMax`-wise independence and `4 * m ^ 2 ≤ 2 ^ maskExp m` (`maskExp m ≤ b`), the
 average subset-supremum `supMinValidSaltMasked maskExp (H i) B sMax + 1` is at most `#B + 2`. -/
@@ -357,64 +396,13 @@ theorem avg_sup_minValidSalt_succ_le_add_two {ι Q : Type*} [Fintype ι]
     (B : Finset Q) (hExp : ∀ m, 2 ≤ m → m ≤ #B → maskExp m ≤ b ∧ 4 * m ^ 2 ≤ 2 ^ maskExp m) :
     (∑ i : ι, ((supMinValidSaltMasked maskExp (H i) B sMax + 1 : ℕ) : ℝ)) /
         Fintype.card ι ≤ (#B : ℝ) + 2 := by
-  classical
   have : Nonempty ι := hh.nonempty
-  let subBkts := B.powerset.filter fun Q' => 2 ≤ #Q'
   refine expect_salt_of_tail_le (M := #B) (fun i => supMinValidSaltMasked maskExp (H i) B sMax)
     (fun i => supMinValidSaltMasked_le maskExp (H i) B sMax) fun r hr => ?_
   split_ifs with hlt
   · rw [Fintype.expect_boole]
     exact_mod_cast Finset.dens_le_one
-  · have hge : #B ≤ r := not_lt.mp hlt
-    have hpt (i : ι) :
-        (if r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax then (1 : ℝ) else 0) ≤
-          ∑ Q' ∈ subBkts,
-            if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax
-            then (1 : ℝ) else 0 := by
-      by_cases hle : r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax
-      · simp only [hle, ↓reduceIte]
-        have hex : ∃ Q' ∈ subBkts,
-            r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax := by
-          by_contra! hnone
-          have hsup : supMinValidSaltMasked maskExp (H i) B sMax ≤ r :=
-            Finset.sup_le fun Q' hQ' => Nat.le_of_lt_succ (hnone Q' hQ')
-          exact absurd hle (not_le.mpr (Nat.lt_succ_of_le hsup))
-        obtain ⟨Q', hQ', hrQ⟩ := hex
-        have h1 := Finset.single_le_sum (s := subBkts)
-          (f := fun Q'' =>
-            if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q'')) (H i)) Q'' sMax
-            then (1 : ℝ) else 0)
-          (fun _ _ => by split_ifs <;> norm_num) hQ'
-        simpa only [hrQ, ↓reduceIte] using h1
-      · simp only [hle, ↓reduceIte]
-        exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
-    have hterm (Q' : Finset Q) (hQ' : Q' ∈ subBkts) :
-        𝔼 i : ι, (if r + 1 ≤ minValidSalt (maskSaltHash (maskExp (#Q')) (H i)) Q' sMax
-          then (1 : ℝ) else 0) ≤ ((1 : ℝ) / 4) ^ (r + 1) := by
-      obtain ⟨hpow, h2⟩ := Finset.mem_filter.mp hQ'
-      obtain ⟨hle_b, h4m⟩ := hExp (#Q') h2 (Finset.card_le_card (Finset.mem_powerset.mp hpow))
-      rw [Fintype.expect_boole]
-      exact dens_le_minValidSalt_le (maskSaltHash_kWise hh hle_b) Q'
-        (by simpa [Fintype.card_fin] using h4m)
-        (by simp [Fintype.card_fin])
-        (Finset.mem_range.mp hr)
-    have hsub_cnt : #subBkts ≤ 2 ^ #B :=
-      (Finset.card_le_card (Finset.filter_subset _ _)).trans_eq (Finset.card_powerset B)
-    have hexp_sum : (𝔼 i : ι,
-        if r + 1 ≤ supMinValidSaltMasked maskExp (H i) B sMax then (1 : ℝ) else 0) ≤
-        ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) :=
-      calc (𝔼 i : ι, _) ≤ ∑ Q' ∈ subBkts, 𝔼 i : ι, _ :=
-            (Finset.expect_le_expect fun i _ => hpt i).trans_eq
-              (Finset.expect_sum_comm Finset.univ subBkts _)
-        _ ≤ ∑ _Q' ∈ subBkts, ((1 : ℝ) / 4) ^ (r + 1) := Finset.sum_le_sum hterm
-        _ = (#subBkts : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) := by simp [Finset.sum_const]
-        _ ≤ ((2 ^ #B : ℕ) : ℝ) * ((1 : ℝ) / 4) ^ (r + 1) :=
-            mul_le_mul_of_nonneg_right (by exact_mod_cast hsub_cnt) (by positivity)
-    refine hexp_sum.trans ?_
-    rw [show r + 1 = #B + (r - #B + 1) by omega, pow_add, Nat.cast_pow, Nat.cast_ofNat,
-      ← mul_assoc, ← mul_pow]
-    have hhalf : ((2 : ℝ) * (1 / 4)) ^ #B ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-    exact (mul_le_mul_of_nonneg_right hhalf (by positivity)).trans_eq (one_mul _)
+  · exact supMinValidSaltMasked_tail_le hh B hExp hr (not_lt.mp hlt)
 
 end SingleBucket
 
@@ -450,7 +438,9 @@ private theorem dens_pow_succ_le_minValidSalt_le {ι Q : Type*} [Fintype ι]
         (e := fun p : Fin (2 ^ r) × Q => (⟨p.1.val, p.1.isLt.trans_le hcap⟩, p.2))
         (fun _ _ h => Prod.ext (Fin.ext (by simpa using congrArg (fun q => q.1.val) h))
           (by simpa using congrArg Prod.snd h))
-    have hh_r := maskSaltHash_kWise hcomp he
+    have hh_r : IsKWiseIndependentHash (2 * 2 ^ r)
+        (fun i (p : Fin (2 ^ r) × Q) => maskSaltHash e (H i) (p.1.val, p.2)) :=
+      hcomp.maskLowBits he
     have hcoll := dens_le_minValidSalt_le hh_r S (by simpa [Fintype.card_fin] using h4S)
       (by simp [Fintype.card_fin]) (r := 2 ^ r) le_rfl
     have hsub : ({i : ι | 2 ^ (r + 1) ≤ minValidSalt (maskSaltHash e (H i)) S sMax + 1} :
@@ -572,8 +562,7 @@ private def restrictBucketSalt {Q : Type*} [DecidableEq Q] {b sMax : ℕ}
   fun p =>
     if hs : p.1 < sMax then
       if hu : p.2 ∈ S then
-        ⟨(ρ ⟨(⟨p.1, hs⟩, p.2), Finset.mem_product.mpr ⟨Finset.mem_univ _, hu⟩⟩).val &&&
-          (2 ^ e - 1), Nat.and_two_pow_sub_one_lt _ e⟩
+        maskLowBits e (ρ ⟨(⟨p.1, hs⟩, p.2), Finset.mem_product.mpr ⟨Finset.mem_univ _, hu⟩⟩)
       else ⟨0, Nat.two_pow_pos e⟩
     else ⟨0, Nat.two_pow_pos e⟩
 
