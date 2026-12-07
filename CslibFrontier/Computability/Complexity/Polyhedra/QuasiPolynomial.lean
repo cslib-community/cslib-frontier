@@ -11,19 +11,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Data.ZMod.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.MvPolynomial.Rename
-import Mathlib.Algebra.Polynomial.Eval.SMul
-import Mathlib.Data.Int.Interval
-import Mathlib.Data.ZMod.Basic
-import Mathlib.GroupTheory.Index
-import Mathlib.GroupTheory.OrderOfElement
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
+import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
+import Mathlib.Algebra.Polynomial.Eval.SMul
 
 /-!
 # Piecewise Quasi-Polynomials, Faulhaber Summation, and Polynomial-Time Evaluation
@@ -105,6 +97,15 @@ def mulSublattice (d : ℕ) (M : ℕ) : AddSubgroup (Fin d → ℤ) where
 theorem mem_mulSublattice_iff {d M : ℕ} {y : Fin d → ℤ} :
     y ∈ mulSublattice d M ↔ ∀ i, (M : ℤ) ∣ y i := Iff.rfl
 
+private theorem intCast_zmod_eq_of_mem_mulSublattice {d M : ℕ} {a b : Fin d → ℤ}
+    (h : -a + b ∈ mulSublattice d M) :
+    (fun i ↦ (a i : ZMod M)) = (fun i ↦ (b i : ZMod M)) := by
+  ext i
+  have h0 : ((b i - a i : ℤ) : ZMod M) = 0 :=
+    (ZMod.intCast_zmod_eq_zero_iff_dvd (b i - a i) M).2 (by simpa [sub_eq_neg_add] using h i)
+  push_cast at h0
+  exact (sub_eq_zero.1 h0).symm
+
 theorem finite_quotient_mulSublattice (d : ℕ) {M : ℕ} (hM : 0 < M) :
     Finite ((Fin d → ℤ) ⧸ mulSublattice d M) := by
   let φ : (Fin d → ℤ) →+ (Fin d → ZMod M) :=
@@ -113,18 +114,12 @@ theorem finite_quotient_mulSublattice (d : ℕ) {M : ℕ} (hM : 0 < M) :
       map_add' := fun x y ↦ by ext i; simp }
   have hker : φ.ker = mulSublattice d M := by
     ext y
-    simp only [AddMonoidHom.mem_ker, funext_iff, Pi.zero_apply, mem_mulSublattice_iff]
-    constructor
-    · intro h i
-      exact (ZMod.intCast_zmod_eq_zero_iff_dvd (y i) M).1 (h i)
-    · intro h i
-      exact (ZMod.intCast_zmod_eq_zero_iff_dvd (y i) M).2 (h i)
+    simp only [AddMonoidHom.mem_ker, funext_iff, Pi.zero_apply, mem_mulSublattice_iff, φ,
+      AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+    exact forall_congr' fun i ↦ ZMod.intCast_zmod_eq_zero_iff_dvd (y i) M
   have : NeZero M := ⟨hM.ne'⟩
-  have hinj : Function.Injective (QuotientAddGroup.lift (mulSublattice d M) φ (by
-      intro x hx; rw [← hker] at hx; exact hx)) := by
-    rw [← AddMonoidHom.ker_eq_bot_iff, QuotientAddGroup.ker_lift]
-    simp [hker]
-  exact Finite.of_injective _ hinj
+  exact hker ▸ Finite.of_injective (QuotientAddGroup.kerLift φ)
+    (QuotientAddGroup.kerLift_injective φ)
 
 /-- Construct a quasi-polynomial from an explicit positive modulus `M` and polynomials indexed by
 `Fin d → ZMod M`. -/
@@ -132,18 +127,8 @@ noncomputable def ofPeriod {d M : ℕ} (hM : 0 < M)
     (P : (Fin d → ZMod M) → MvPolynomial (Fin d) ℚ) : QuasiPolynomial d where
   sublattice := mulSublattice d M
   finiteQuot := finite_quotient_mulSublattice d hM
-  poly := Quotient.lift (fun y ↦ P (fun i ↦ (y i : ZMod M))) (by
-    intro a b hab
-    have hmem : -a + b ∈ mulSublattice d M := QuotientAddGroup.leftRel_apply.1 hab
-    have heq : (fun i ↦ (a i : ZMod M)) = (fun i ↦ (b i : ZMod M)) := by
-      ext i
-      have hdiv : (M : ℤ) ∣ b i - a i := by
-        simpa [sub_eq_neg_add] using hmem i
-      have h0 : ((b i - a i : ℤ) : ZMod M) = 0 :=
-        (ZMod.intCast_zmod_eq_zero_iff_dvd (b i - a i) M).2 hdiv
-      push_cast at h0
-      exact (sub_eq_zero.1 h0).symm
-    rw [heq])
+  poly := Quotient.lift (fun y ↦ P (fun i ↦ (y i : ZMod M))) fun _ _ hab ↦ by
+    rw [intCast_zmod_eq_of_mem_mulSublattice (QuotientAddGroup.leftRel_apply.1 hab)]
 
 @[simp]
 theorem eval_ofPeriod {d M : ℕ} (hM : 0 < M)
@@ -201,11 +186,8 @@ private theorem finite_quotient_inf {G : Type*} [AddCommGroup G] (L₁ L₂ : Ad
   have hker : φ.ker = L₁ ⊓ L₂ := by
     ext x
     simp [φ, Prod.ext_iff, QuotientAddGroup.eq_zero_iff]
-  have hinj : Function.Injective (QuotientAddGroup.lift (L₁ ⊓ L₂) φ (by
-      intro x hx; rw [← hker] at hx; exact hx)) := by
-    rw [← AddMonoidHom.ker_eq_bot_iff, QuotientAddGroup.ker_lift]
-    simp [hker]
-  exact Finite.of_injective _ hinj
+  exact hker ▸ Finite.of_injective (QuotientAddGroup.kerLift φ)
+    (QuotientAddGroup.kerLift_injective φ)
 
 /-- Pointwise sum of two quasi-polynomials. -/
 noncomputable def add {d : ℕ} (q₁ q₂ : QuasiPolynomial d) : QuasiPolynomial d :=
@@ -245,11 +227,8 @@ noncomputable def compAffine {d k : ℕ} (q : QuasiPolynomial k)
       (QuotientAddGroup.mk' q.sublattice).comp B
     have hker : ψ.ker = L := by
       ext x; simp [ψ, L, QuotientAddGroup.eq_zero_iff]
-    have hinj : Function.Injective (QuotientAddGroup.lift L ψ (by
-        intro x hx; rw [← hker] at hx; exact hx)) := by
-      rw [← AddMonoidHom.ker_eq_bot_iff, QuotientAddGroup.ker_lift]
-      simp [hker]
-    exact Finite.of_injective _ hinj
+    exact hker ▸ Finite.of_injective (QuotientAddGroup.kerLift ψ)
+      (QuotientAddGroup.kerLift_injective ψ)
   let affPoly : Fin k → MvPolynomial (Fin d) ℚ := fun j ↦
     (∑ i : Fin d, MvPolynomial.C ((B (Pi.single i 1) j : ℤ) : ℚ) * MvPolynomial.X i) +
       MvPolynomial.C (c j : ℚ)
@@ -307,21 +286,10 @@ noncomputable def mulPeriodicIndicator {d M : ℕ} (hM : 0 < M)
   { sublattice := L
     finiteQuot := hfin
     poly := Quotient.lift (fun y ↦
-        if pred (fun i ↦ (y i : ZMod M)) then q.poly (QuotientAddGroup.mk y) else 0) (by
-      intro a b hab
-      have hmem : -a + b ∈ L := QuotientAddGroup.leftRel_apply.1 hab
-      have h1 : QuotientAddGroup.mk (s := q.sublattice) a =
-          QuotientAddGroup.mk (s := q.sublattice) b :=
-        (QuotientAddGroup.eq).2 hmem.1
-      have h2 : (fun i ↦ (a i : ZMod M)) = (fun i ↦ (b i : ZMod M)) := by
-        ext i
-        have hdiv : (M : ℤ) ∣ b i - a i := by
-          simpa [sub_eq_neg_add] using hmem.2 i
-        have h0 : ((b i - a i : ℤ) : ZMod M) = 0 :=
-          (ZMod.intCast_zmod_eq_zero_iff_dvd (b i - a i) M).2 hdiv
-        push_cast at h0
-        exact (sub_eq_zero.1 h0).symm
-      rw [h1, h2]) }
+        if pred (fun i ↦ (y i : ZMod M)) then q.poly (QuotientAddGroup.mk y) else 0)
+      fun _ _ hab ↦ by
+        have hmem : -_ + _ ∈ L := QuotientAddGroup.leftRel_apply.1 hab
+        rw [(QuotientAddGroup.eq).2 hmem.1, intCast_zmod_eq_of_mem_mulSublattice hmem.2] }
 
 @[simp]
 theorem eval_mulPeriodicIndicator {d M : ℕ} (hM : 0 < M)
@@ -604,6 +572,21 @@ def splitPartition {d : ℕ} (chambers : List (PolyhedralChamber d))
     (a : Fin d → ℤ) (c : ℤ) : List (PolyhedralChamber d) :=
   chambers.flatMap fun C ↦ [C.addIneq a c, C.addIneq (-a) (-c - 1)]
 
+private theorem mem_addIneq_neg_iff {d : ℕ} {C : PolyhedralChamber d} {a : Fin d → ℤ} {c : ℤ}
+    {y : Fin d → ℤ} :
+    y ∈ (C.addIneq (-a) (-c - 1)).carrier ↔ ¬ (∑ i, a i * y i) ≤ c ∧ y ∈ C.carrier := by
+  rw [PolyhedralChamber.mem_addIneq_iff]
+  have hneg : (∑ i, (-a) i * y i) = -(∑ i, a i * y i) := by
+    simp [Finset.sum_neg_distrib]
+  rw [hneg]
+  exact and_congr_left' (by omega)
+
+private theorem carrier_subset_of_mem_splitPair {d : ℕ} {C C' : PolyhedralChamber d}
+    {a : Fin d → ℤ} {c : ℤ} (hC' : C' ∈ [C.addIneq a c, C.addIneq (-a) (-c - 1)]) :
+    C'.carrier ⊆ C.carrier := by
+  rcases List.mem_pair.1 hC' with rfl | rfl <;>
+    exact fun _ hy ↦ (PolyhedralChamber.mem_addIneq_iff.1 hy).2
+
 theorem splitPartition_cover {d : ℕ} {chambers : List (PolyhedralChamber d)}
     (hcov : ∀ y, ∃ C ∈ chambers, y ∈ C.carrier) (a : Fin d → ℤ) (c : ℤ) (y : Fin d → ℤ) :
     ∃ C ∈ splitPartition chambers a c, y ∈ C.carrier := by
@@ -611,12 +594,8 @@ theorem splitPartition_cover {d : ℕ} {chambers : List (PolyhedralChamber d)}
   by_cases h : (∑ i, a i * y i) ≤ c
   · exact ⟨C.addIneq a c, List.mem_flatMap.2 ⟨C, hC, by simp⟩,
       PolyhedralChamber.mem_addIneq_iff.2 ⟨h, hy⟩⟩
-  · refine ⟨C.addIneq (-a) (-c - 1), List.mem_flatMap.2 ⟨C, hC, by simp⟩,
-      PolyhedralChamber.mem_addIneq_iff.2 ⟨?_, hy⟩⟩
-    have hneg : (∑ i, (-a) i * y i) = -(∑ i, a i * y i) := by
-      simp [Finset.sum_neg_distrib]
-    rw [hneg]
-    omega
+  · exact ⟨C.addIneq (-a) (-c - 1), List.mem_flatMap.2 ⟨C, hC, by simp⟩,
+      mem_addIneq_neg_iff.2 ⟨h, hy⟩⟩
 
 theorem splitPartition_disjoint {d : ℕ} {chambers : List (PolyhedralChamber d)}
     (hdisj : chambers.Pairwise fun C₁ C₂ ↦ Disjoint C₁.carrier C₂.carrier)
@@ -625,25 +604,10 @@ theorem splitPartition_disjoint {d : ℕ} {chambers : List (PolyhedralChamber d)
   refine List.pairwise_flatMap.2 ⟨?_, ?_⟩
   · intro C _
     simp only [List.pairwise_cons, List.mem_singleton, forall_eq, List.Pairwise.nil, and_true]
-    refine ⟨?_, by simp⟩
-    rw [Set.disjoint_left]
-    intro y h1 h2
-    have h1' := (PolyhedralChamber.mem_addIneq_iff.1 h1).1
-    have h2' := (PolyhedralChamber.mem_addIneq_iff.1 h2).1
-    have hneg : (∑ i, (-a) i * y i) = -(∑ i, a i * y i) := by
-      simp [Finset.sum_neg_distrib]
-    rw [hneg] at h2'
-    omega
-  · refine hdisj.imp fun {C₁ C₂} h C₁' h₁' C₂' h₂' ↦ ?_
-    have hs₁ : C₁'.carrier ⊆ C₁.carrier := by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at h₁'
-      rcases h₁' with h₁ | h₁ <;> rw [h₁] <;> intro y hy <;>
-        exact (PolyhedralChamber.mem_addIneq_iff.1 hy).2
-    have hs₂ : C₂'.carrier ⊆ C₂.carrier := by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at h₂'
-      rcases h₂' with h₂ | h₂ <;> rw [h₂] <;> intro y hy <;>
-        exact (PolyhedralChamber.mem_addIneq_iff.1 hy).2
-    exact h.mono hs₁ hs₂
+    refine ⟨Set.disjoint_left.2 fun y h1 h2 ↦
+      (mem_addIneq_neg_iff.1 h2).1 (PolyhedralChamber.mem_addIneq_iff.1 h1).1, by simp⟩
+  · refine hdisj.imp fun h C₁' h₁' C₂' h₂' ↦ ?_
+    exact h.mono (carrier_subset_of_mem_splitPair h₁') (carrier_subset_of_mem_splitPair h₂')
 
 /-- Split a chamber partition successively by a finite list of linear inequalities. -/
 def splitPartitionList {d : ℕ} (chambers : List (PolyhedralChamber d))
@@ -681,29 +645,20 @@ theorem splitPartitionList_decides {d : ℕ} (chambers : List (PolyhedralChamber
           (∀ y ∈ D.carrier, ¬ (∑ i, p₀.1 i * y i) ≤ p₀.2) := by
       intro D hD
       obtain ⟨E, _, hDE⟩ := List.mem_flatMap.1 hD
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hDE
-      rcases hDE with hD_eq | hD_eq
-      · rw [hD_eq]; left; intro y hy; exact (PolyhedralChamber.mem_addIneq_iff.1 hy).1
-      · rw [hD_eq]; right; intro y hy
-        have h2 := (PolyhedralChamber.mem_addIneq_iff.1 hy).1
-        have hneg : (∑ i, (-p₀.1) i * y i) = -(∑ i, p₀.1 i * y i) := by
-          simp [Finset.sum_neg_distrib]
-        rw [hneg] at h2
-        omega
+      rcases List.mem_pair.1 hDE with rfl | rfl
+      · exact Or.inl fun _ hy ↦ (PolyhedralChamber.mem_addIneq_iff.1 hy).1
+      · exact Or.inr fun _ hy ↦ (mem_addIneq_neg_iff.1 hy).1
     have hsub : ∀ {L : List (PolyhedralChamber d)} {qs : List ((Fin d → ℤ) × ℤ)}
         {D : PolyhedralChamber d}, D ∈ splitPartitionList L qs →
           ∃ E ∈ L, D.carrier ⊆ E.carrier := by
       intro L qs
       induction qs generalizing L with
-      | nil => intro D hD; exact ⟨D, hD, Set.Subset.rfl⟩
+      | nil => exact fun hD ↦ ⟨_, hD, Set.Subset.rfl⟩
       | cons q qs' ih' =>
         intro D hD
         obtain ⟨E, hE, hDE⟩ := ih' hD
         obtain ⟨F, hF, hEF⟩ := List.mem_flatMap.1 hE
-        refine ⟨F, hF, hDE.trans ?_⟩
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hEF
-        rcases hEF with hE_eq | hE_eq <;> rw [hE_eq] <;> intro y hy <;>
-          exact (PolyhedralChamber.mem_addIneq_iff.1 hy).2
+        exact ⟨F, hF, hDE.trans (carrier_subset_of_mem_splitPair hEF)⟩
     simp only [List.mem_cons] at hp
     rcases hp with rfl | hp'
     · obtain ⟨D, hD, hCD⟩ := hsub hC
@@ -937,60 +892,16 @@ section PolyTimeEval
 open Turing.MultiTapeTM
 open Turing.MultiTapeTM.ComputableInPolyTime
 
-private theorem computableInPolyTime_congr {α β : Type*} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f g : α → β}
-    (hf : ComputableInPolyTime f encIn encOut) (h : ∀ a, f a = g a) :
-    ComputableInPolyTime g encIn encOut := by
-  have : f = g := funext h
-  rwa [← this]
-
-private theorem computableInPolyTime_fin_apply {d : ℕ} (i : Fin d) :
-    ComputableInPolyTime (fun y : Fin d → ℤ ↦ y i) (encFinFn d encIntBin) encIntBin := by
-  let e : Fin d ≃ Fin d := (Fintype.equivFin (Fin d)).trans (finCongr (Fintype.card_fin d))
-  have hreidx : ComputableInPolyTime (fun y : Fin d → ℤ ↦ fun j : Fin d ↦ y (e j))
-      (encFinFn d encIntBin) (encPi encIntBin) :=
-    ComputableInPolyTime.of_eq fun y ↦ by
-      simp [encPi_apply, encFinFn_apply, e]
-  exact computableInPolyTime_congr
-    ((pi_apply (Index := Fin d) encIntBin (e.symm i)).comp hreidx)
-    fun y ↦ by simp [e]
-
-private theorem computableInPolyTime_int_mul_const {α : Type} {enc : α ↪ List Bool}
-    {f : α → ℤ} (hf : ComputableInPolyTime f enc encIntBin) (c : ℤ) :
-    ComputableInPolyTime (fun a ↦ c * f a) enc encIntBin :=
-  intBin_mul' (const c) hf
-
 private theorem computableInPolyTime_linearForm {d : ℕ} (a : Fin d → ℤ) :
     ComputableInPolyTime (fun y : Fin d → ℤ ↦ ∑ i : Fin d, a i * y i)
       (encFinFn d encIntBin) encIntBin := by
-  suffices ∀ (s : Finset (Fin d)),
-      ComputableInPolyTime (fun y : Fin d → ℤ ↦ ∑ i ∈ s, a i * y i)
-        (encFinFn d encIntBin) encIntBin from this Finset.univ
-  intro s
-  induction s using Finset.induction_on with
-  | empty => simpa using (const (0 : ℤ))
-  | insert i s hi ih =>
-    simp_rw [Finset.sum_insert hi]
-    exact intBin_add' (computableInPolyTime_int_mul_const (computableInPolyTime_fin_apply i) (a i))
-      ih
+  simpa only [Function.comp_def, Fin.sum_univ_def] using intBin_sum.comp <|
+    mapConst (List.finRange d) fun i _ ↦ intBin_mul' (const (a i)) (finFn_apply encIntBin i)
 
 /-- Deciding membership in a fixed polyhedral chamber `C` is computable in polynomial time. -/
 theorem PolyhedralChamber.computableInPolyTime_decideMem {d : ℕ} (C : PolyhedralChamber d) :
-    ComputableInPolyTime C.decideMem (encFinFn d encIntBin) encBool := by
-  unfold PolyhedralChamber.decideMem
-  induction C.ineqs with
-  | nil => simpa using (const true)
-  | cons p ps ih =>
-    have h1 : ComputableInPolyTime (fun y : Fin d → ℤ ↦ decide ((∑ i, p.1 i * y i) ≤ p.2))
-        (encFinFn d encIntBin) encBool :=
-      intBin_le.comp ((computableInPolyTime_linearForm p.1).prod (const p.2))
-    have hand : ComputableInPolyTime
-        (fun y : Fin d → ℤ ↦ decide ((∑ i, p.1 i * y i) ≤ p.2) &&
-          ps.all fun q ↦ decide ((∑ i, q.1 i * y i) ≤ q.2))
-        (encFinFn d encIntBin) encBool :=
-      computableInPolyTime_congr (ite' h1 ih (const false)) fun y ↦ by
-        cases decide ((∑ i, p.1 i * y i) ≤ p.2) <;> rfl
-    simpa [List.all_cons] using hand
+    ComputableInPolyTime C.decideMem (encFinFn d encIntBin) encBool :=
+  allConst C.ineqs fun p _ ↦ intBin_le' (computableInPolyTime_linearForm p.1) (const p.2)
 
 /-- Evaluating a fixed integer multivariate polynomial `P : MvPolynomial (Fin d) ℤ` at binary
 integer inputs `y : Fin d → ℤ` is computable in polynomial time. -/
@@ -999,77 +910,10 @@ theorem computableInPolyTime_mvPoly_eval {d : ℕ} (P : MvPolynomial (Fin d) ℤ
       (encFinFn d encIntBin) encIntBin := by
   induction P using MvPolynomial.induction_on' with
   | monomial s c =>
-    have hpow : ∀ (i : Fin d) (e : ℕ),
-        ComputableInPolyTime (fun y : Fin d → ℤ ↦ (y i) ^ e)
-          (encFinFn d encIntBin) encIntBin := by
-      intro i e
-      induction e with
-      | zero => simpa using (const (1 : ℤ))
-      | succ e ihe =>
-        simp_rw [pow_succ]
-        exact intBin_mul' ihe (computableInPolyTime_fin_apply i)
-    have hprod : ∀ (t : Finset (Fin d)),
-        ComputableInPolyTime (fun y : Fin d → ℤ ↦ ∏ i ∈ t, (y i) ^ (s i))
-          (encFinFn d encIntBin) encIntBin := by
-      intro t
-      induction t using Finset.induction_on with
-      | empty => simpa using (const (1 : ℤ))
-      | insert i t hi iht =>
-        simp_rw [Finset.prod_insert hi]
-        exact intBin_mul' (hpow i (s i)) iht
-    have hmon := intBin_mul' (const c) (hprod s.support)
-    refine computableInPolyTime_congr hmon fun y ↦ ?_
-    simp [MvPolynomial.eval_monomial, Finsupp.prod]
+    simpa only [MvPolynomial.eval_monomial, Finsupp.prod] using intBin_mul' (const c) <|
+      intBin_finset_prod s.support fun i _ ↦ intBin_pow' (finFn_apply encIntBin i) (const (s i))
   | add p₁ p₂ ih₁ ih₂ =>
-    simpa [map_add] using intBin_add' ih₁ ih₂
-
-private theorem computableInPolyTime_int_emod_toNat {M : ℕ} (hM : 0 < M) :
-    ComputableInPolyTime (fun z : ℤ ↦ (z % (M : ℤ)).toNat) encIntBin encNat := by
-  have hrem : ComputableInPolyTime (fun z : ℤ ↦ z.natAbs % M) encIntBin encNat :=
-    binary_mod' intBin_natAbs (const M)
-  have hneg : ComputableInPolyTime (fun z : ℤ ↦ decide (z < 0)) encIntBin encBool :=
-    intBin_isNeg
-  have hrem0 : ComputableInPolyTime (fun z : ℤ ↦ decide (z.natAbs % M = 0)) encIntBin encBool :=
-    computableInPolyTime_congr (intBin_isZero.comp (intBin_natCast.comp hrem)) fun z ↦ by
-      simp only [Function.comp_apply, Int.natCast_eq_zero]
-  have hsub : ComputableInPolyTime (fun z : ℤ ↦ M - z.natAbs % M) encIntBin encNat :=
-    binary_sub' (const M) hrem
-  have hbranch := ite' hneg (ite' hrem0 (const (0 : ℕ)) hsub) hrem
-  refine computableInPolyTime_congr hbranch fun z ↦ ?_
-  by_cases hz : z < 0
-  · simp only [hz, decide_true, ↓reduceIte]
-    have hz_eq : z = -(z.natAbs : ℤ) := by omega
-    by_cases hr0 : z.natAbs % M = 0
-    · simp only [hr0, decide_true, ↓reduceIte]
-      have hdvd : (M : ℤ) ∣ z := by
-        rw [hz_eq]; exact dvd_neg.2 (Int.natCast_dvd_natCast.2 (Nat.dvd_of_mod_eq_zero hr0))
-      rw [Int.emod_eq_zero_of_dvd hdvd]; rfl
-    · simp only [hr0, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have h1 : 0 < z.natAbs % M := Nat.pos_of_ne_zero hr0
-      have h2 : z.natAbs % M < M := Nat.mod_lt _ hM
-      have hq : z = (M : ℤ) * (-(z.natAbs / M : ℕ) - 1) + ((M - z.natAbs % M : ℕ) : ℤ) := by
-        have hdm : (z.natAbs : ℤ) = (M : ℤ) * (z.natAbs / M : ℕ) + (z.natAbs % M : ℕ) := by
-          exact_mod_cast (Nat.div_add_mod z.natAbs M).symm
-        have hsub' : ((M - z.natAbs % M : ℕ) : ℤ) = (M : ℤ) - (z.natAbs % M : ℕ) := by omega
-        linarith
-      have hmod : z % (M : ℤ) = ((M - z.natAbs % M : ℕ) : ℤ) := by
-        conv_lhs => rw [hq]
-        rw [Int.mul_add_emod_self_left, Int.emod_eq_of_lt (by omega) (by omega)]
-      rw [hmod, Int.toNat_natCast]
-  · simp only [hz, decide_false, Bool.false_eq_true, ↓reduceIte]
-    have hz_eq : z = (z.natAbs : ℤ) := by omega
-    rw [hz_eq]
-    have hnat : ((z.natAbs : ℤ) % (M : ℤ)).toNat = z.natAbs % M := by
-      rw [← Int.natCast_emod, Int.toNat_natCast]
-    exact hnat
-
-private theorem computableInPolyTime_int_exactDiv {α : Type} {enc : α ↪ List Bool}
-    {f : α → ℤ} (hf : ComputableInPolyTime f enc encIntBin) (D : ℕ) :
-    ComputableInPolyTime
-      (fun a ↦ if decide (f a < 0) then -(((f a).natAbs / D : ℕ) : ℤ)
-        else (((f a).natAbs / D : ℕ) : ℤ))
-      enc encIntBin :=
-  intBin_signMagnitude' (intBin_isNeg.comp hf) (binary_div' (intBin_natAbs.comp hf) (const D))
+    simpa only [map_add] using intBin_add' ih₁ ih₂
 
 private theorem exists_clearDenom_mvPoly {d : ℕ} (p : MvPolynomial (Fin d) ℚ) :
     ∃ (D : ℕ) (P : MvPolynomial (Fin d) ℤ), 0 < D ∧
@@ -1120,172 +964,60 @@ theorem PiecewiseQuasiPolynomial.computableInPolyTime_int {d : ℕ}
         ∀ y ∈ piece.1.carrier, evalPiece y = g y := by
     intro piece hpiece
     obtain ⟨M, hM, hML⟩ := piece.2.exists_pos_period
-    have : NeZero M := ⟨hM.ne'⟩
     let rVec (r : Fin d → Fin M) : Fin d → ℤ := fun i ↦ (r i).val
-    have hclear : ∀ r : Fin d → Fin M,
-        ∃ (D : ℕ) (P : MvPolynomial (Fin d) ℤ), 0 < D ∧
-          ∀ y : Fin d → ℤ,
-            (D : ℚ) * MvPolynomial.eval (fun i ↦ (y i : ℚ))
-              (piece.2.poly (QuotientAddGroup.mk (rVec r))) = (MvPolynomial.eval y P : ℚ) :=
-      fun r ↦ exists_clearDenom_mvPoly _
-    choose Dr Pr hDr hPr using hclear
-    let evalRes (r : Fin d → Fin M) (y : Fin d → ℤ) : ℤ :=
-      let v := MvPolynomial.eval y (Pr r)
-      if decide (v < 0) then -((v.natAbs / Dr r : ℕ) : ℤ) else ((v.natAbs / Dr r : ℕ) : ℤ)
-    have hevalRes_pt : ∀ r : Fin d → Fin M,
-        ComputableInPolyTime (evalRes r) (encFinFn d encIntBin) encIntBin :=
-      fun r ↦ computableInPolyTime_int_exactDiv (computableInPolyTime_mvPoly_eval (Pr r)) (Dr r)
-    let eqRes (r : Fin d → Fin M) (y : Fin d → ℤ) : Bool :=
-      (List.finRange d).all fun i ↦ decide (((y i % (M : ℤ)).toNat : ℤ) = ((r i).val : ℤ))
-    have heqRes_pt : ∀ r : Fin d → Fin M,
-        ComputableInPolyTime (eqRes r) (encFinFn d encIntBin) encBool := by
-      intro r
-      suffices ∀ (l : List (Fin d)),
-          ComputableInPolyTime
-            (fun y : Fin d → ℤ ↦
-              l.all fun i ↦ decide (((y i % (M : ℤ)).toNat : ℤ) = ((r i).val : ℤ)))
-            (encFinFn d encIntBin) encBool from this (List.finRange d)
-      intro l
-      induction l with
-      | nil => simpa using (const true)
-      | cons i ls ih =>
-        have hi : ComputableInPolyTime
-            (fun y : Fin d → ℤ ↦ decide (((y i % (M : ℤ)).toNat : ℤ) = ((r i).val : ℤ)))
-            (encFinFn d encIntBin) encBool :=
-          computableInPolyTime_congr (intBin_isZero.comp (intBin_sub'
-            (intBin_natCast.comp ((computableInPolyTime_int_emod_toNat hM).comp
-              (computableInPolyTime_fin_apply i)))
-            (const ((r i).val : ℤ)))) fun y ↦ by
-            simp [sub_eq_zero]
-        have hand := ite' hi ih (const false)
-        refine computableInPolyTime_congr hand fun y ↦ ?_
-        simp only [List.all_cons]
-        cases decide (((y i % (M : ℤ)).toNat : ℤ) = ((r i).val : ℤ)) <;> rfl
-    let resList : List (Fin d → Fin M) := (Finset.univ : Finset (Fin d → Fin M)).toList
-    let evalPiece : (Fin d → ℤ) → ℤ := fun y ↦
-      resList.foldr (fun r acc ↦ if eqRes r y then evalRes r y else acc) 0
-    have hevalPiece_pt : ComputableInPolyTime evalPiece (encFinFn d encIntBin) encIntBin := by
-      suffices ∀ (l : List (Fin d → Fin M)),
-          ComputableInPolyTime
-            (fun y : Fin d → ℤ ↦ l.foldr (fun r acc ↦ if eqRes r y then evalRes r y else acc) 0)
-            (encFinFn d encIntBin) encIntBin from this resList
-      intro l
-      induction l with
-      | nil => simpa using (const (0 : ℤ))
-      | cons r ls ih =>
-        simpa [List.foldr_cons] using ite' (heqRes_pt r) (hevalRes_pt r) ih
-    refine ⟨evalPiece, hevalPiece_pt, fun y hy ↦ ?_⟩
-    let r₀ : Fin d → Fin M := fun i ↦
+    choose Dr Pr hDr hPr using
+      fun r : Fin d → Fin M ↦ exists_clearDenom_mvPoly (piece.2.poly (QuotientAddGroup.mk (rVec r)))
+    let res (y : Fin d → ℤ) : Fin d → Fin M := fun i ↦
       ⟨(y i % (M : ℤ)).toNat, by
-        have h0 := Int.emod_nonneg (y i) (by positivity : (M : ℤ) ≠ 0)
-        have hlt := Int.emod_lt_of_pos (y i) (by positivity : (0 : ℤ) < M)
+        have := Int.emod_nonneg (y i) (by positivity : (M : ℤ) ≠ 0)
+        have := Int.emod_lt_of_pos (y i) (by positivity : (0 : ℤ) < M)
         omega⟩
-    have heqRes_iff : ∀ r : Fin d → Fin M, eqRes r y = true ↔ r = r₀ := by
-      intro r
-      simp only [eqRes, List.all_eq_true, List.mem_finRange, true_implies, decide_eq_true_eq,
-        funext_iff, Fin.ext_iff, r₀]
-      refine forall_congr' fun i ↦ ?_
-      omega
-    have hfold : ∀ (l : List (Fin d → Fin M)), r₀ ∈ l →
-        l.foldr (fun r acc ↦ if eqRes r y then evalRes r y else acc) 0 = evalRes r₀ y := by
-      intro l hl
-      induction l with
-      | nil => cases hl
-      | cons r ls ih =>
-        simp only [List.foldr_cons]
-        by_cases hrr : r = r₀
-        · rw [hrr]
-          have htrue : eqRes r₀ y = true := (heqRes_iff r₀).2 rfl
-          simp only [htrue, ↓reduceIte]
-        · have hfalse : eqRes r y = false := Bool.eq_false_iff.2 fun h ↦ hrr ((heqRes_iff r).1 h)
-          simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-          exact ih ((List.mem_cons.1 hl).resolve_left (Ne.symm hrr))
-    have hr₀_mem : r₀ ∈ resList := Finset.mem_toList.2 (Finset.mem_univ r₀)
-    change resList.foldr _ 0 = g y
-    rw [hfold resList hr₀_mem]
+    let evalRes (r : Fin d → Fin M) (y : Fin d → ℤ) : ℤ := MvPolynomial.eval y (Pr r) / (Dr r : ℤ)
+    have hres_pt : ComputableInPolyTime res (encFinFn d encIntBin)
+        (encFinFn d ((⟨Fin.val, Fin.val_injective⟩ : Fin M ↪ ℕ).trans encNat)) :=
+      finFn fun i ↦ (intBin_emodNat' (finFn_apply encIntBin i) (const M)).of_enc_eq fun _ ↦ rfl
+    refine ⟨fun y ↦ evalRes (res y) y,
+      hres_pt.finite_cases fun r ↦
+        intBin_div' (computableInPolyTime_mvPoly_eval (Pr r)) (const (Dr r : ℤ)),
+      fun y hy ↦ ?_⟩
     have hcoset : QuotientAddGroup.mk (s := piece.2.sublattice) y =
-        QuotientAddGroup.mk (s := piece.2.sublattice) (rVec r₀) := by
+        QuotientAddGroup.mk (s := piece.2.sublattice) (rVec (res y)) := by
       rw [QuotientAddGroup.eq]
-      apply hML
-      intro i
+      refine hML fun i ↦ ⟨-(y i / (M : ℤ)), ?_⟩
       have h0 := Int.emod_nonneg (y i) (by positivity : (M : ℤ) ≠ 0)
       have hdm := Int.mul_ediv_add_emod (y i) (M : ℤ)
-      have hr0_val : rVec r₀ i = y i % (M : ℤ) := by
-        simp only [rVec, r₀]; omega
-      change (M : ℤ) ∣ -(y i) + rVec r₀ i
-      rw [hr0_val]
-      exact ⟨-(y i / (M : ℤ)), by linarith⟩
-    have hval_q : (MvPolynomial.eval y (Pr r₀) : ℚ) = (Dr r₀ : ℚ) * (g y : ℚ) := by
-      rw [← hPr r₀ y, ← hcoset]
-      have hg_eq := hf y
-      dsimp only at hg_eq
-      rw [PiecewiseQuasiPolynomial.eval_eq_of_mem f hpiece hy] at hg_eq
-      rw [← hg_eq]
+      change -(y i) + ((y i % (M : ℤ)).toNat : ℤ) = (M : ℤ) * -(y i / (M : ℤ))
+      linarith [Int.toNat_of_nonneg h0]
+    have hval_q : (MvPolynomial.eval y (Pr (res y)) : ℚ) = (Dr (res y) : ℚ) * (g y : ℚ) := by
+      have hg_eq : f.eval y = (g y : ℚ) := hf y
+      rw [← hPr (res y) y, ← hcoset, ← hg_eq, PiecewiseQuasiPolynomial.eval_eq_of_mem f hpiece hy]
       rfl
-    have hval_z : MvPolynomial.eval y (Pr r₀) = (Dr r₀ : ℤ) * g y := by exact_mod_cast hval_q
-    simp only [evalRes, hval_z]
-    have hDpos : 0 < Dr r₀ := hDr r₀
-    by_cases hneg : (Dr r₀ : ℤ) * g y < 0
-    · simp only [hneg, decide_true, ↓reduceIte]
-      have hgn : g y < 0 := by nlinarith
-      have habs : ((Dr r₀ : ℤ) * g y).natAbs = Dr r₀ * (g y).natAbs := by
-        rw [Int.natAbs_mul, Int.natAbs_natCast]
-      rw [habs, Nat.mul_div_cancel_left _ hDpos]
-      omega
-    · simp only [hneg, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hgn : 0 ≤ g y := by nlinarith
-      have habs : ((Dr r₀ : ℤ) * g y).natAbs = Dr r₀ * (g y).natAbs := by
-        rw [Int.natAbs_mul, Int.natAbs_natCast]
-      rw [habs, Nat.mul_div_cancel_left _ hDpos]
-      omega
-  classical
-  let evalOf (p : PolyhedralChamber d × QuasiPolynomial d) : (Fin d → ℤ) → ℤ :=
-    if h : p ∈ f.pieces then (hpiece_pt p h).choose else fun _ ↦ 0
-  let evalAll : (Fin d → ℤ) → ℤ := fun y ↦
-    f.pieces.foldr (fun p acc ↦ if p.1.decideMem y then evalOf p y else acc) 0
-  have hevalAll_pt : ComputableInPolyTime evalAll (encFinFn d encIntBin) encIntBin := by
-    suffices ∀ (l : List (PolyhedralChamber d × QuasiPolynomial d)),
-        (∀ p ∈ l, p ∈ f.pieces) →
-        ComputableInPolyTime
-          (fun y : Fin d → ℤ ↦
-            l.foldr (fun p acc ↦ if p.1.decideMem y then evalOf p y else acc) 0)
-          (encFinFn d encIntBin) encIntBin from this f.pieces (fun _ h ↦ h)
-    intro l hl
-    induction l with
-    | nil => simpa using (const (0 : ℤ))
-    | cons p ps ih =>
-      have hp : p ∈ f.pieces := hl p (List.mem_cons_self ..)
-      have hev : ComputableInPolyTime (evalOf p) (encFinFn d encIntBin) encIntBin := by
-        simp only [evalOf, hp, ↓reduceDIte]
-        exact (hpiece_pt p hp).choose_spec.1
-      simpa [List.foldr_cons] using
-        ite' p.1.computableInPolyTime_decideMem hev (ih fun q hq ↦ hl q (List.mem_cons_of_mem _ hq))
-  have hevalAll_eq : ∀ y : Fin d → ℤ, evalAll y = g y := by
-    intro y
-    suffices ∀ (l : List (PolyhedralChamber d × QuasiPolynomial d)),
-        (∀ p ∈ l, p ∈ f.pieces) → (∃ p ∈ l, y ∈ p.1.carrier) →
-        l.foldr (fun p acc ↦ if p.1.decideMem y then evalOf p y else acc) 0 = g y from
-      this f.pieces (fun _ h ↦ h) (f.cover y)
-    intro l hl hex
-    induction l with
-    | nil => rcases hex with ⟨_, h, _⟩; cases h
-    | cons p ps ih =>
-      simp only [List.foldr_cons]
-      by_cases hy : y ∈ p.1.carrier
-      · have htrue : p.1.decideMem y = true := (p.1.decideMem_eq_true_iff y).2 hy
-        have hp : p ∈ f.pieces := hl p (List.mem_cons_self ..)
-        simp only [htrue, ↓reduceIte, evalOf, hp, ↓reduceDIte]
-        exact (hpiece_pt p hp).choose_spec.2 y hy
-      · have hfalse : p.1.decideMem y = false :=
-          Bool.eq_false_iff.2 fun h ↦ hy ((p.1.decideMem_eq_true_iff y).1 h)
-        simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨q, hq, hyq⟩ := hex
-        have hqps : q ∈ ps := by
-          rcases List.mem_cons.1 hq with rfl | hq'
-          · exact (hy hyq).elim
-          · exact hq'
-        exact ih (fun r hr ↦ hl r (List.mem_cons_of_mem _ hr)) ⟨q, hqps, hyq⟩
-  exact computableInPolyTime_congr hevalAll_pt hevalAll_eq
+    have hval_z : MvPolynomial.eval y (Pr (res y)) = (Dr (res y) : ℤ) * g y := by
+      exact_mod_cast hval_q
+    have hDne : (Dr (res y) : ℤ) ≠ 0 := Nat.cast_ne_zero.2 (hDr (res y)).ne'
+    simp only [evalRes, hval_z, Int.mul_ediv_cancel_left _ hDne]
+  suffices ∀ l : List (PolyhedralChamber d × QuasiPolynomial d),
+      (∀ p ∈ l, p ∈ f.pieces) →
+      ∃ evalL : (Fin d → ℤ) → ℤ,
+        ComputableInPolyTime evalL (encFinFn d encIntBin) encIntBin ∧
+        ∀ y, (∃ p ∈ l, y ∈ p.1.carrier) → evalL y = g y by
+    obtain ⟨evalAll, hevalAll_pt, hevalAll_eq⟩ := this f.pieces fun _ h ↦ h
+    exact hevalAll_pt.of_enc_eq fun y ↦ congrArg encIntBin (hevalAll_eq y (f.cover y)).symm
+  intro l hl
+  induction l with
+  | nil => exact ⟨fun _ ↦ 0, const 0, fun _ ⟨_, h, _⟩ ↦ by cases h⟩
+  | cons p ps ih =>
+    obtain ⟨evalP, hP_pt, hP_eq⟩ := hpiece_pt p (hl p (List.mem_cons_self ..))
+    obtain ⟨evalPs, hPs_pt, hPs_eq⟩ := ih fun q hq ↦ hl q (List.mem_cons_of_mem _ hq)
+    refine ⟨fun y ↦ if p.1.decideMem y then evalP y else evalPs y,
+      ite' p.1.computableInPolyTime_decideMem hP_pt hPs_pt, fun y ⟨q, hq, hyq⟩ ↦ ?_⟩
+    by_cases hy : y ∈ p.1.carrier
+    · simp only [(p.1.decideMem_eq_true_iff y).2 hy, ↓reduceIte]
+      exact hP_eq y hy
+    · have hfalse : p.1.decideMem y = false :=
+        Bool.eq_false_iff.2 fun h ↦ hy ((p.1.decideMem_eq_true_iff y).1 h)
+      simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
+      exact hPs_eq y ⟨q, (List.mem_cons.1 hq).resolve_left (by rintro rfl; exact hy hyq), hyq⟩
 
 /-- Polynomial-time evaluation of a nonnegative-integer-valued piecewise quasi-polynomial,
 outputting binary natural numbers (`encNat`). -/
@@ -1295,7 +1027,7 @@ theorem PiecewiseQuasiPolynomial.computableInPolyTime_nat {d : ℕ}
     ComputableInPolyTime g (encFinFn d encIntBin) encNat := by
   have hint : ComputableInPolyTime (fun y ↦ (g y : ℤ)) (encFinFn d encIntBin) encIntBin :=
     PiecewiseQuasiPolynomial.computableInPolyTime_int (by simpa using hg)
-  exact computableInPolyTime_congr (intBin_toNat.comp hint) fun y ↦ by simp
+  simpa only [Function.comp_def, Int.toNat_natCast] using intBin_toNat.comp hint
 
 /-- **Polynomial-Time Positivity Decision**:
 deciding whether a fixed integer-valued piecewise quasi-polynomial is strictly positive lies in

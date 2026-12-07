@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Substitution
+public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Typing
+
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Substitution
 
 /-!
 # Generation and correctness of types
@@ -19,6 +21,7 @@ functionality or normalization assumption.
 ## Main results
 
 * `Typing.generation`: a syntax-directed description of any derivation.
+* `Typing.abstraction`: the bundled abstraction rule takes a typed product as a premise.
 * `Typing.type_correct`: a derived type is either a sort or is itself well sorted.
 -/
 
@@ -117,4 +120,3 @@ theorem Typing.type_correct (h : Typing P Γ t A) :
   | conv _ hB _ _ _ => exact .inr ⟨_, hB⟩
 
 end Cslib.LambdaCalculus.PureTypeSystem
-

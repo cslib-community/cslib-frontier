@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -211,16 +212,9 @@ private theorem real_handle_ro_step (F : DecodablePrimeOrderGroupFamily)
     oprfRealHandler F gen outBits κ C (.inr (.inr (.inr roNetQ))) (p, ro) =
       (Machine.closeEval (((corruptRouter C ((oprfRO F outBits).toProtocol κ C)).handle
         (.inr roNetQ)).run ro)).map
-          fun (r, ro') => (.inr (.inr r), (p, ro')) := by
-  have hch := corruptRouter_handle_inr_inr C (oprfReal F gen outBits κ C) (.inr roNetQ)
-  change Machine.closeEval (((corruptRouter C (oprfReal F gen outBits κ C)).handle
-    (.inr (.inr (.inr roNetQ)))).run (p, ro)) = _
-  erw [hch, StateT.run_map]; rw [Machine.closeEval_map]
-  change (Machine.closeEval ((((hybridWrap (oprfHybrid F gen κ C)).comp
-    (corruptRouter C ((oprfRO F outBits).toProtocol κ C))).handle
-      (.inr (.inr roNetQ))).run (p, ro))).map _ = _
-  erw [Machine.closeEval_comp_handle, hybridWrap_handle_inr_inr, Machine.runFrom_map,
-    Machine.runFrom_query, Machine.closeEval_map, PMF.map_comp, PMF.map_comp]; rfl
+          fun (r, ro') => (.inr (.inr r), (p, ro')) :=
+  closeEval_corruptHybrid_inr_inr_inr C (M := oprfHybrid F gen κ C)
+    (P := corruptRouter C ((oprfRO F outBits).toProtocol κ C)) roNetQ
 
 private theorem real_handle_ro_corrupt (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))

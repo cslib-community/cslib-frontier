@@ -16,6 +16,7 @@ public import CslibFrontier.Logics.Propositional.CSP.ToOneHotCNF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
+import CslibFrontier.Computability.PolyTime.CSP.OneHot
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -165,69 +166,6 @@ variable {Rel : Type}
 
 open Cslib.Logic.PL.CSP ComputableInPolyTime
 
-@[local fun_prop]
-private theorem computableInPolyTime_forbidOneHot (q : ℕ) (ts : List (Fin q)) :
-    ComputableInPolyTime (fun vs : List ℕ => forbidOneHotClause q vs ts)
-      (encList encNat) (encClause encNat) := by
-  induction ts with
-  | nil =>
-    exact (const (encOut := encClause encNat) []).of_enc_eq fun _ => by simp [forbidOneHotClause]
-  | cons a ts ih =>
-    have : ComputableInPolyTime (fun vs : List ℕ => vs.getD 0 0) (encList encNat) encNat :=
-      listGetD_binary 0 (id' (encIn := encList encNat)) (const 0)
-    refine (show ComputableInPolyTime
-        (fun vs : List ℕ => if decide (vs.length = 0) then [] else
-          (vs.getD 0 0 * q + a.val, false) :: forbidOneHotClause q vs.tail ts)
-        (encList encNat) (encClause encNat) by polytime).of_enc_eq fun vs =>
-      congrArg (encClause encNat) (by cases vs <;> simp [forbidOneHotClause])
-
-private theorem computableInPolyTime_toOneHotCNFAt (encRel : Rel ↪ List Bool) (q r : ℕ)
-    (sem : Rel → List (Fin q) → Bool)
-    (hsem : ∀ ts ∈ finTuples q r,
-      ComputableInPolyTime (fun R : Rel => sem R ts) encRel encBool) :
-    ComputableInPolyTime
-      (fun c : Constraint Rel ℕ =>
-        ((finTuples q r).filter fun ts => !sem c.rel ts).map (forbidOneHotClause q c.scope))
-      (encConstraint encRel encNat) encCNF :=
-  mapFilterConst (finTuples q r)
-    (test := fun (c : Constraint Rel ℕ) (ts : List (Fin q)) => !sem c.rel ts)
-    (f := fun (c : Constraint Rel ℕ) (ts : List (Fin q)) => forbidOneHotClause q c.scope ts)
-    (fun ts hts => by
-      have := hsem ts hts
-      fun_prop)
-    fun ts _ => by fun_prop
-
-private theorem computableInPolyTime_constraintToOneHotCNFBounded
-    (encRel : Rel ↪ List Bool) (q k : ℕ) (sem : Rel → List (Fin q) → Bool)
-    (hsem : ∀ ts : List (Fin q), ts.length ≤ k →
-      ComputableInPolyTime (fun R : Rel => sem R ts) encRel encBool) :
-    ComputableInPolyTime (Constraint.toOneHotCNFBounded q k sem)
-      (encConstraint encRel encNat) encCNF := by
-  induction k with
-  | zero =>
-    refine (ComputableInPolyTime.ite (c := fun c : Constraint Rel ℕ => decide (c.scope.length = 0))
-      (by polytime) (computableInPolyTime_toOneHotCNFAt encRel q 0 sem
-        fun ts hts => hsem ts (by simp [mem_finTuples.mp hts])) (const [])).of_enc_eq fun c => ?_
-    by_cases h : c.scope.length = 0 <;>
-      simp [Constraint.toOneHotCNFBounded, Constraint.toOneHotCNF, h]
-  | succ k ih =>
-    refine (ComputableInPolyTime.ite
-      (c := fun c : Constraint Rel ℕ => decide (c.scope.length = k + 1)) (by polytime)
-      (computableInPolyTime_toOneHotCNFAt encRel q (k + 1) sem
-        fun ts hts => hsem ts (by simp [mem_finTuples.mp hts]))
-      (ih fun ts hts => hsem ts (hts.trans (Nat.le_succ k)))).of_enc_eq fun c => ?_
-    simp only [Constraint.toOneHotCNFBounded, Constraint.toOneHotCNF]
-    by_cases h1 : c.scope.length = k + 1
-    · simp [h1]
-    · simp [h1, show (c.scope.length ≤ k + 1) ↔ (c.scope.length ≤ k) by omega]
-
-@[local fun_prop]
-private theorem computableInPolyTime_exactlyOneBlock (q : ℕ) :
-    ComputableInPolyTime
-      (fun v : ℕ => CNF.exactlyOne ((List.range q).map fun a => v * q + a))
-      encNat encCNF := by
-  polytime [CNF.exactlyOne, CNF.atLeastOne, CNF.atMostOne]
-
 /-- Declared-variable one-hot CNF compilation `⟨x.numVars * q, toOneHotCNFBounded ...⟩`. -/
 @[expose] def toOneHotDeclaredCNF (q k : ℕ) (sem : Rel → List (Fin q) → Bool)
     (x : DeclaredCSP Rel) : DeclaredCNF where
@@ -251,8 +189,14 @@ theorem computableInPolyTime_toOneHotDeclaredCNF_of_forall (encRel : Rel ↪ Lis
       ComputableInPolyTime (fun R : Rel => sem R ts) encRel encBool) :
     ComputableInPolyTime (toOneHotDeclaredCNF q k sem)
       (encDeclaredCSP encRel) encDeclaredCNF := by
-  have := computableInPolyTime_constraintToOneHotCNFBounded encRel q k sem hsem
-  polytime [toOneHotDeclaredCNF, toOneHotCNFBounded]
+  have hpair : ComputableInPolyTime (fun x : DeclaredCSP Rel => (x.numVars, x.formula))
+      (encDeclaredCSP encRel) (encProd encUnary (encCSP encRel encNat)) := by
+    polytime
+  have hformula : ComputableInPolyTime
+      (fun x : DeclaredCSP Rel => toOneHotCNFBounded q k x.numVars x.formula sem)
+      (encDeclaredCSP encRel) encCNF :=
+    (computableInPolyTime_toOneHotCNFBounded_of_forall encRel q k sem hsem).comp hpair
+  polytime [toOneHotDeclaredCNF]
 
 /-- Over a finite relation alphabet `Rel`, `toOneHotDeclaredCNF q k sem` is polynomial-time. -/
 theorem computableInPolyTime_toOneHotDeclaredCNF_of_finite [Finite Rel]

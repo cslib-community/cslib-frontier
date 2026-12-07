@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # Universally Composable Security with Global Setup (EUC / GUC)
@@ -625,41 +626,35 @@ private theorem isQueryBounded_liftNetWithG
     (liftNetWithG (n := n) (In := In) (Out := Out) program).IsQueryBounded m :=
   h.interpret fun | .inl _ => .query _ | .inr (.inl _) => .query _ | .inr (.inr _) => .query _
 
-private theorem isQueryBounded_stateT_lift_query {ιI : Type} {I : ιI → Type} {State : Type}
-    (q : ιI) (s : State) {t : ℕ} (ht : 1 ≤ t) :
-    ((StateT.lift (ProbOracleComp.query (spec := I) q) :
-      StateT State (ProbOracleComp I) (I q)).run s).IsQueryBounded t := by
-  rw [StateT.run_lift, bind_pure_comp]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.IsCostBounded.query _).mono ht)
-
 private theorem isBounded_gLiftAdversary
     {A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)} {t : ℕ} (h : A.IsBounded t) :
     (gLiftAdversary (n := n) (In := In) (Out := Out) A).IsBounded (t + 1) := by
   refine ⟨h.1.mono (by omega), fun q s => ?_⟩
   rcases q with ⟨p | q⟩ | g
-  · exact isQueryBounded_stateT_lift_query _ s (by omega)
+  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (by omega)
   · exact (isQueryBounded_liftNetWithG (h.2 q s)).mono (by omega)
-  · exact isQueryBounded_stateT_lift_query _ s (by omega)
+  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (by omega)
 
 private theorem isBounded_passRight {ιL ιE ιI : Type} {L : ιL → Type} {E : ιE → Type}
     {I : ιI → Type} {M : Machine (L ⊕ₒ I) E} {t : ℕ} (h : M.IsBounded (t + 1)) :
     (passRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
-    | .inr i => isQueryBounded_stateT_lift_query (Sum.inr i) s (Nat.le_add_left 1 t)⟩
+    | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr i) s).mono
+        (Nat.le_add_left 1 t)⟩
 
 private theorem isBounded_shareRight {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M : Machine I E} {t : ℕ} (h : M.IsBounded (t + 1)) : (shareRight M).IsBounded (t + 1) :=
   ⟨h.1, fun q s => match q with
     | .inl e => h.2 e s
-    | .inr i => isQueryBounded_stateT_lift_query i s (Nat.le_add_left 1 t)⟩
+    | .inr i => (ProbOracleComp.isQueryBounded_run_lift_query i s).mono (Nat.le_add_left 1 t)⟩
 
 /-- The global-setup dummy adversary makes one oracle call per activation. -/
 theorem gDummyAdversary_polyBounded (n : ℕ) (NetQ NetR : Type) {ιG : Type} (GSpec : ιG → Type) :
     (gDummyAdversary n NetQ NetR GSpec).PolyBounded 1 := fun _ _ => by
   rw [Polynomial.eval_one]
   exact ⟨OracleComp.IsCostBounded.pure _ 1, fun q s =>
-    isQueryBounded_stateT_lift_query (Sum.inl q) s le_rfl⟩
+    ProbOracleComp.isQueryBounded_run_lift_query (Sum.inl q) s⟩
 
 /-- The black-box simulator `gCompSim S_D A` has budget `pA * (pD + 2) + (pD + 1)` when `S_D` and
 `A` have budgets `pD` and `pA`. -/
@@ -1027,7 +1022,7 @@ private theorem gHybridWrap_handle_inr_inr
         ProbOracleComp.query
           (spec := protocolSpec n SubIn SubOut NQ NR ⊕ₒ GSpec) (Sum.inl (Sum.inr q)) := by
   change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
 
 private theorem gHybridSimMachine_handle_inl
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
@@ -1038,7 +1033,7 @@ private theorem gHybridSimMachine_handle_inl
         (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ GSpec) (.inl (.inl p)) := by
   change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
 
 private theorem gHybridSimMachine_handle_inr_inl
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
@@ -1050,7 +1045,7 @@ private theorem gHybridSimMachine_handle_inr_inl
         (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ GSpec) (.inl (.inr (.inl q))) := by
   change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
 
 private theorem gHybridSimMachine_handle_inr_inr
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
@@ -1202,9 +1197,9 @@ private theorem isBounded_gHybridWrap
   · erw [gHybridWrap_handle_inr_inl]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((isQueryBounded_liftPartyWithG (h.2 _ s)).mono (by omega))
-  · erw [gHybridWrap_handle_inr_inr]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+        (E := protocolSpec n SubIn SubOut NQ NR ⊕ₒ GSpec)
+        (Sum.inl (Sum.inr q)) Sum.inr s).mono (by omega)
 
 /-- The absorbed environment `gAbsorbHybrid C ρ Z` has budget `absorbPoly pZ pρ`. -/
 theorem gAbsorbHybrid_polyBounded (C : Finset (Fin n))
@@ -1232,12 +1227,14 @@ theorem gHybridSim_polyBounded
   refine ⟨(hS κ C).1.mono (by omega), fun q s => ?_⟩
   dsimp only [gHybridSim] at s ⊢
   rcases q with p | q | q
-  · erw [gHybridSimMachine_handle_inl]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
-  · erw [gHybridSimMachine_handle_inr_inl]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+        (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+          (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ GSpec)
+        (Sum.inl (Sum.inl p)) outerReply s).mono (by omega)
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+        (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+          (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ GSpec)
+        (Sum.inl (Sum.inr (Sum.inl q))) outerReply s).mono (by omega)
   · erw [gHybridSimMachine_handle_inr_inr]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((isQueryBounded_gLiftSubNet ((hS κ C).2 q s)).mono (by omega))
