@@ -2935,7 +2935,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
-public import CslibFrontier.Crypto.Protocols.OT.TetrahedralConcrete
 public import CslibFrontier.Foundations.Analysis.ENNRealTsum
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Prefix
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Correct
