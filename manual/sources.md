@@ -7444,7 +7444,7 @@ The page numbers are those of the notes; the printed book was not checked.
 Richard P. Stanley.
 "A zonotope associated with graphical degree sequences."
 *Applied Geometry and Discrete Mathematics: The Victor Klee Festschrift*, DIMACS Series in Discrete Mathematics and Theoretical Computer Science 4, 555–570, American Mathematical Society, 1991 (bibliography key `Stanley1991`). https://doi.org/10.1090/dimacs/004/42 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Additive/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
 
 <a id="steane1996"></a>
 ## steane1996

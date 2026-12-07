@@ -153,13 +153,113 @@ example :
     fun hm => h4 ((mem_zonotopeLatticePts_iff V 2 ![2, 0]).right.mp hm),
     by decide +kernel, by decide +kernel⟩
 
-/-- Unimodular 3-generator 2D zonotope (`V = ![![1, 0], ![0, 1], ![1, 1]]`) witnessing
-`IsUnimodularGenerators` and `card_zonotopeLatticePts_of_isUnimodular` (`1 + 3·2 + 3·2² = 19`). -/
-example :
+private theorem minorGcd_fin2_singleton (V : Fin 3 → Fin 2 → ℤ) (a : Fin 3) :
+    minorGcd V {a} = (V a 0).natAbs.gcd (V a 1).natAbs := by
+  unfold minorGcd
+  have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
+      C.card = ({a} : Finset (Fin 3)).card) = {{0}, {1}} := by
+    ext C
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.card_singleton,
+      Finset.mem_insert, Finset.mem_singleton, Finset.card_eq_one]
+    constructor
+    · rintro ⟨x, rfl⟩
+      fin_cases x <;> simp
+    · rintro (rfl | rfl)
+      · exact ⟨0, rfl⟩
+      · exact ⟨1, rfl⟩
+  rw [hfilt, Finset.gcd_insert, Finset.gcd_singleton]
+  have h01 : ∀ (c : Fin 2),
+      (if h : ({c} : Finset (Fin 2)).card = ({a} : Finset (Fin 3)).card then
+        (Matrix.of fun (r k : Fin ({a} : Finset (Fin 3)).card) =>
+          V (({a} : Finset (Fin 3)).orderEmbOfFin rfl r)
+            (({c} : Finset (Fin 2)).orderEmbOfFin h k)).det.natAbs
+      else 0) = (V a c).natAbs := by
+    intro c
+    have hcard : ({c} : Finset (Fin 2)).card = ({a} : Finset (Fin 3)).card := by simp
+    rw [dite_eq_left hcard]
+    let e : Fin ({a} : Finset (Fin 3)).card ≃ Fin 1 := finCongr (Finset.card_singleton a)
+    have hdet : (Matrix.of fun (r k : Fin ({a} : Finset (Fin 3)).card) =>
+        V (({a} : Finset (Fin 3)).orderEmbOfFin rfl r)
+          (({c} : Finset (Fin 2)).orderEmbOfFin hcard k)).det = V a c := by
+      rw [← Matrix.det_reindex_self e, Matrix.det_fin_one]
+      simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply]
+      have ha_eq : ({a} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) = a :=
+        Finset.mem_singleton.mp (Finset.orderEmbOfFin_mem _ _ _)
+      have hc_eq : ({c} : Finset (Fin 2)).orderEmbOfFin hcard (e.symm 0) = c :=
+        Finset.mem_singleton.mp (Finset.orderEmbOfFin_mem _ _ _)
+      rw [ha_eq, hc_eq]
+    rw [hdet]
+  rw [h01 0, h01 1, normalize_eq]
+  rfl
+
+private theorem minorGcd_fin2_pair (V : Fin 3 → Fin 2 → ℤ) {a b : Fin 3} (hab : a < b) :
+    minorGcd V {a, b} = (V a 0 * V b 1 - V a 1 * V b 0).natAbs := by
+  unfold minorGcd
+  have hcard : ({a, b} : Finset (Fin 3)).card = 2 := Finset.card_pair hab.ne
+  have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
+      C.card = ({a, b} : Finset (Fin 3)).card) = {Finset.univ} := by
+    ext C
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hcard, Finset.mem_singleton]
+    rw [← Finset.card_eq_iff_eq_univ]
+    simp
+  rw [hfilt, Finset.gcd_singleton, normalize_eq]
+  have hu2 : (Finset.univ : Finset (Fin 2)).card = ({a, b} : Finset (Fin 3)).card := by
+    rw [hcard]
+    simp
+  rw [dite_eq_left hu2]
+  let e : Fin ({a, b} : Finset (Fin 3)).card ≃ Fin 2 := finCongr hcard
+  have hab_emb : ∀ (r : Fin 2),
+      ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm r) = ![a, b] r := by
+    have hlt : ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) <
+        ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 1) :=
+      (({a, b} : Finset (Fin 3)).orderEmbOfFin rfl).strictMono (by
+        change (e.symm 0).val < (e.symm 1).val
+        simp [e])
+    have h0m := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem _ rfl (e.symm 0))
+    have h1m := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem _ rfl (e.symm 1))
+    have hpair : ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) = a ∧
+        ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 1) = b := by
+      rcases h0m with h0 | h0 <;> rcases h1m with h1 | h1
+      · rw [h0, h1] at hlt
+        exact (lt_irrefl _ hlt).elim
+      · exact ⟨h0, Finset.mem_singleton.mp h1⟩
+      · rw [Finset.mem_singleton.mp h0, h1] at hlt
+        exact (lt_asymm hab hlt).elim
+      · rw [Finset.mem_singleton.mp h0, Finset.mem_singleton.mp h1] at hlt
+        exact (lt_irrefl _ hlt).elim
+    intro r
+    fin_cases r
+    · exact hpair.left
+    · exact hpair.right
+  have hu_emb : ∀ (c : Fin 2),
+      (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm c) = c := by
+    have hlt : (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0) <
+        (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1) :=
+      ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2).strictMono (by
+        change (e.symm 0).val < (e.symm 1).val
+        simp [e])
+    have h0lt : ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0)).val < 2 := Fin.isLt _
+    have h1lt : ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1)).val < 2 := Fin.isLt _
+    intro c
+    fin_cases c
+    · change (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0) = 0
+      exact Fin.ext (by omega)
+    · change (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1) = 1
+      exact Fin.ext (by omega)
+  have hdet : (Matrix.of fun (r c : Fin ({a, b} : Finset (Fin 3)).card) =>
+      V (({a, b} : Finset (Fin 3)).orderEmbOfFin rfl r)
+        ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 c)).det =
+      V a 0 * V b 1 - V a 1 * V b 0 := by
+    rw [← Matrix.det_reindex_self e, Matrix.det_fin_two]
+    simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply,
+      hab_emb, hu_emb, Matrix.cons_val_zero, Matrix.cons_val_one]
+  rw [hdet]
+
+private theorem testUnimod_linIndep_iff (I : Finset (Fin 3)) :
     let V : Fin 3 → Fin 2 → ℤ := ![![1, 0], ![0, 1], ![1, 1]]
-    IsUnimodularGenerators V ∧ (zonotopeLatticePts V 2).card = 19 := by
+    I ∈ ({∅, {0}, {1}, {2}, {0, 1}, {0, 2}, {1, 2}} : Finset (Finset (Fin 3))) ↔
+      LinearIndependent ℚ (fun (i : I) (j : Fin 2) => (V i.val j : ℚ)) := by
   intro V
-  let S : Finset (Finset (Fin 3)) := {∅, {0}, {1}, {2}, {0, 1}, {0, 2}, {1, 2}}
   have hnot_univ : ¬ LinearIndependent ℚ
       (fun (i : (Finset.univ : Finset (Fin 3))) (j : Fin 2) => (V i.val j : ℚ)) := by
     intro hli
@@ -173,183 +273,105 @@ example :
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
       rw [hu, Finset.sum_insert (by decide), Finset.sum_pair (by decide)]
       fin_cases j <;> norm_num [V]
-  have hS_iff : ∀ I : Finset (Fin 3), I ∈ S ↔
-      LinearIndependent ℚ (fun (i : I) (j : Fin 2) => (V i.val j : ℚ)) := by
-    intro I
-    have hcases : I ∈ S ∨ I = Finset.univ := by decide +revert
-    constructor
-    · intro hI
-      rw [Fintype.linearIndependent_iff]
-      intro c hc i
-      have h0 := congrFun hc 0
-      have h1 := congrFun hc 1
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at h0 h1
-      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hI
-      rcases hI with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      · exact (Finset.notMem_empty i.val i.property).elim
-      · have hu : (Finset.univ : Finset ↥({0} : Finset (Fin 3))) = {⟨0, by decide⟩} := by decide
-        rw [hu, Finset.sum_singleton] at h0
-        simp only [V, Matrix.cons_val_zero, Int.cast_one, mul_one] at h0
-        have hi : i = ⟨0, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
-        rw [hi]; exact h0
-      · have hu : (Finset.univ : Finset ↥({1} : Finset (Fin 3))) = {⟨1, by decide⟩} := by decide
-        rw [hu, Finset.sum_singleton] at h1
-        simp only [V, Matrix.cons_val_one, Matrix.cons_val_zero, Int.cast_one, mul_one] at h1
-        have hi : i = ⟨1, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
-        rw [hi]; exact h1
-      · have hu : (Finset.univ : Finset ↥({2} : Finset (Fin 3))) = {⟨2, by decide⟩} := by decide
-        rw [hu, Finset.sum_singleton] at h0
-        simp only [V, Matrix.cons_val, Int.cast_one, mul_one] at h0
-        have hi : i = ⟨2, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
-        rw [hi]; exact h0
-      · have hu : (Finset.univ : Finset ↥({0, 1} : Finset (Fin 3))) =
-            {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
-        rw [hu, Finset.sum_pair (by decide)] at h0 h1
-        simp only [V, Matrix.cons_val_zero, Matrix.cons_val_one, Int.cast_one, Int.cast_zero,
-          mul_one, mul_zero, add_zero, zero_add] at h0 h1
-        rcases i with ⟨i, hi⟩
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hi
-        rcases hi with rfl | rfl <;> assumption
-      · have hu : (Finset.univ : Finset ↥({0, 2} : Finset (Fin 3))) =
-            {⟨0, by decide⟩, ⟨2, by decide⟩} := by decide
-        rw [hu, Finset.sum_pair (by decide)] at h0 h1
-        simp only [V, Matrix.cons_val, Int.cast_one, Int.cast_zero,
-          mul_one, mul_zero, zero_add] at h0 h1
-        rcases i with ⟨i, hi⟩
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hi
-        rcases hi with rfl | rfl
-        · linarith
-        · exact h1
-      · have hu : (Finset.univ : Finset ↥({1, 2} : Finset (Fin 3))) =
-            {⟨1, by decide⟩, ⟨2, by decide⟩} := by decide
-        rw [hu, Finset.sum_pair (by decide)] at h0 h1
-        simp only [V, Matrix.cons_val, Int.cast_one, Int.cast_zero,
-          mul_one, mul_zero, zero_add] at h0 h1
-        rcases i with ⟨i, hi⟩
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hi
-        rcases hi with rfl | rfl
-        · linarith
-        · exact h0
-    · intro hli
-      rcases hcases with hI | rfl
-      · exact hI
-      · exact (hnot_univ hli).elim
+  have hcases : I ∈ ({∅, {0}, {1}, {2}, {0, 1}, {0, 2}, {1, 2}} : Finset (Finset (Fin 3))) ∨
+      I = Finset.univ := by decide +revert
+  constructor
+  · intro hI
+    rw [Fintype.linearIndependent_iff]
+    intro c hc i
+    have h0 := congrFun hc 0
+    have h1 := congrFun hc 1
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at h0 h1
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hI
+    rcases hI with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact (Finset.notMem_empty i.val i.property).elim
+    · have hu : (Finset.univ : Finset ↥({0} : Finset (Fin 3))) = {⟨0, by decide⟩} := by decide
+      rw [hu, Finset.sum_singleton] at h0
+      have hi : i = ⟨0, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
+      subst hi
+      simpa [V] using h0
+    · have hu : (Finset.univ : Finset ↥({1} : Finset (Fin 3))) = {⟨1, by decide⟩} := by decide
+      rw [hu, Finset.sum_singleton] at h1
+      have hi : i = ⟨1, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
+      subst hi
+      simpa [V] using h1
+    · have hu : (Finset.univ : Finset ↥({2} : Finset (Fin 3))) = {⟨2, by decide⟩} := by decide
+      rw [hu, Finset.sum_singleton] at h0
+      have hi : i = ⟨2, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
+      subst hi
+      simpa [V] using h0
+    · have hu : (Finset.univ : Finset ↥({0, 1} : Finset (Fin 3))) =
+          {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
+      rw [hu, Finset.sum_pair (by decide)] at h0 h1
+      simp only [V, Matrix.cons_val_zero, Matrix.cons_val_one, Int.cast_one, Int.cast_zero,
+        mul_one, mul_zero, add_zero, zero_add] at h0 h1
+      rcases Finset.mem_insert.mp i.property with hi | hi
+      · rw [show i = ⟨0, by decide⟩ from Subtype.ext hi]
+        exact h0
+      · rw [show i = ⟨1, by decide⟩ from Subtype.ext (Finset.mem_singleton.mp hi)]
+        exact h1
+    · have hu : (Finset.univ : Finset ↥({0, 2} : Finset (Fin 3))) =
+          {⟨0, by decide⟩, ⟨2, by decide⟩} := by decide
+      rw [hu, Finset.sum_pair (by decide)] at h0 h1
+      simp only [V, Matrix.cons_val, Int.cast_one, Int.cast_zero,
+        mul_one, mul_zero, zero_add] at h0 h1
+      rcases Finset.mem_insert.mp i.property with hi | hi
+      · rw [show i = ⟨0, by decide⟩ from Subtype.ext hi]
+        linarith
+      · rw [show i = ⟨2, by decide⟩ from Subtype.ext (Finset.mem_singleton.mp hi)]
+        exact h1
+    · have hu : (Finset.univ : Finset ↥({1, 2} : Finset (Fin 3))) =
+          {⟨1, by decide⟩, ⟨2, by decide⟩} := by decide
+      rw [hu, Finset.sum_pair (by decide)] at h0 h1
+      simp only [V, Matrix.cons_val, Int.cast_one, Int.cast_zero,
+        mul_one, mul_zero, zero_add] at h0 h1
+      rcases Finset.mem_insert.mp i.property with hi | hi
+      · rw [show i = ⟨1, by decide⟩ from Subtype.ext hi]
+        linarith
+      · rw [show i = ⟨2, by decide⟩ from Subtype.ext (Finset.mem_singleton.mp hi)]
+        exact h0
+  · intro hli
+    rcases hcases with hI | rfl
+    · exact hI
+    · exact (hnot_univ hli).elim
+
+/-- Unimodular 3-generator 2D zonotope (`V = ![![1, 0], ![0, 1], ![1, 1]]`) witnessing
+`IsUnimodularGenerators` and `card_zonotopeLatticePts_of_isUnimodular` (`1 + 3·2 + 3·2² = 19`). -/
+example :
+    let V : Fin 3 → Fin 2 → ℤ := ![![1, 0], ![0, 1], ![1, 1]]
+    IsUnimodularGenerators V ∧ (zonotopeLatticePts V 2).card = 19 := by
+  intro V
+  let S : Finset (Finset (Fin 3)) := {∅, {0}, {1}, {2}, {0, 1}, {0, 2}, {1, 2}}
   have hu : IsUnimodularGenerators V := by
     intro I hli
-    have hI : I ∈ S := (hS_iff I).mpr hli
-    have hmg1 : ∀ a : Fin 3, minorGcd V {a} = (V a 0).natAbs.gcd (V a 1).natAbs := by
-      intro a
-      unfold minorGcd
-      have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
-          C.card = ({a} : Finset (Fin 3)).card) = {{0}, {1}} := by
-        ext C; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.card_singleton,
-          Finset.mem_insert, Finset.mem_singleton, Finset.card_eq_one]
-        constructor
-        · rintro ⟨x, rfl⟩; fin_cases x <;> simp
-        · rintro (rfl | rfl)
-          · exact ⟨0, rfl⟩
-          · exact ⟨1, rfl⟩
-      rw [hfilt, Finset.gcd_insert, Finset.gcd_singleton]
-      have h01 : ∀ (c : Fin 2),
-          (if h : ({c} : Finset (Fin 2)).card = ({a} : Finset (Fin 3)).card then
-            (Matrix.of fun (r k : Fin ({a} : Finset (Fin 3)).card) =>
-              V (({a} : Finset (Fin 3)).orderEmbOfFin rfl r)
-                (({c} : Finset (Fin 2)).orderEmbOfFin h k)).det.natAbs
-          else 0) = (V a c).natAbs := by
-        intro c
-        have hcard : ({c} : Finset (Fin 2)).card = ({a} : Finset (Fin 3)).card := by simp
-        rw [dite_eq_left hcard]
-        let e : Fin ({a} : Finset (Fin 3)).card ≃ Fin 1 := finCongr (Finset.card_singleton a)
-        have hdet : (Matrix.of fun (r k : Fin ({a} : Finset (Fin 3)).card) =>
-            V (({a} : Finset (Fin 3)).orderEmbOfFin rfl r)
-              (({c} : Finset (Fin 2)).orderEmbOfFin hcard k)).det = V a c := by
-          rw [← Matrix.det_reindex_self e, Matrix.det_fin_one]
-          simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply]
-          have ha_eq : ({a} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) = a :=
-            Finset.mem_singleton.mp (Finset.orderEmbOfFin_mem _ _ _)
-          have hc_eq : ({c} : Finset (Fin 2)).orderEmbOfFin hcard (e.symm 0) = c :=
-            Finset.mem_singleton.mp (Finset.orderEmbOfFin_mem _ _ _)
-          rw [ha_eq, hc_eq]
-        rw [hdet]
-      rw [h01 0, h01 1, normalize_eq]; rfl
-    have hmg2 : ∀ {a b : Fin 3}, a < b →
-        minorGcd V {a, b} = (V a 0 * V b 1 - V a 1 * V b 0).natAbs := by
-      intro a b hab
-      unfold minorGcd
-      have hcard : ({a, b} : Finset (Fin 3)).card = 2 := Finset.card_pair hab.ne
-      have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
-          C.card = ({a, b} : Finset (Fin 3)).card) = {Finset.univ} := by
-        ext C
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hcard, Finset.mem_singleton]
-        rw [← Finset.card_eq_iff_eq_univ]; simp
-      rw [hfilt, Finset.gcd_singleton, normalize_eq]
-      have hu2 : (Finset.univ : Finset (Fin 2)).card = ({a, b} : Finset (Fin 3)).card := by
-        rw [hcard]; simp
-      rw [dite_eq_left hu2]
-      let e : Fin ({a, b} : Finset (Fin 3)).card ≃ Fin 2 := finCongr hcard
-      have hab_emb : ∀ (r : Fin 2),
-          ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm r) = ![a, b] r := by
-        have hlt : ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) <
-            ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 1) :=
-          (({a, b} : Finset (Fin 3)).orderEmbOfFin rfl).strictMono (by
-            change (e.symm 0).val < (e.symm 1).val; simp [e])
-        have h0m := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem _ rfl (e.symm 0))
-        have h1m := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem _ rfl (e.symm 1))
-        have hpair : ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) = a ∧
-            ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 1) = b := by
-          rcases h0m with h0 | h0 <;> rcases h1m with h1 | h1
-          · rw [h0, h1] at hlt; exact (lt_irrefl _ hlt).elim
-          · exact ⟨h0, Finset.mem_singleton.mp h1⟩
-          · rw [Finset.mem_singleton.mp h0, h1] at hlt; exact (lt_asymm hab hlt).elim
-          · rw [Finset.mem_singleton.mp h0, Finset.mem_singleton.mp h1] at hlt
-            exact (lt_irrefl _ hlt).elim
-        intro r; fin_cases r
-        · exact hpair.left
-        · exact hpair.right
-      have hu_emb : ∀ (c : Fin 2),
-          (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm c) = c := by
-        have hlt : (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0) <
-            (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1) :=
-          ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2).strictMono (by
-            change (e.symm 0).val < (e.symm 1).val; simp [e])
-        have h0lt : ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0)).val < 2 :=
-          Fin.isLt _
-        have h1lt : ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1)).val < 2 :=
-          Fin.isLt _
-        intro c; fin_cases c
-        · change (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0) = 0
-          exact Fin.ext (by omega)
-        · change (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1) = 1
-          exact Fin.ext (by omega)
-      have hdet : (Matrix.of fun (r c : Fin ({a, b} : Finset (Fin 3)).card) =>
-          V (({a, b} : Finset (Fin 3)).orderEmbOfFin rfl r)
-            ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 c)).det =
-          V a 0 * V b 1 - V a 1 * V b 0 := by
-        rw [← Matrix.det_reindex_self e, Matrix.det_fin_two]
-        simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply,
-          hab_emb, hu_emb, Matrix.cons_val_zero, Matrix.cons_val_one]
-      rw [hdet]
+    have hI : I ∈ S := (testUnimod_linIndep_iff I).mpr hli
     simp only [S, Finset.mem_insert, Finset.mem_singleton] at hI
     rcases hI with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · unfold minorGcd
       have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
           C.card = (∅ : Finset (Fin 3)).card) = {∅} := by
-        ext C; simp [Finset.card_eq_zero]
-      rw [hfilt, Finset.gcd_singleton, normalize_eq]
-      split_ifs with h
-      · have hempty : IsEmpty (Fin (∅ : Finset (Fin 3)).card) :=
-          ⟨fun x => by have hx := x.isLt; simp at hx⟩
-        rw [@Matrix.det_isEmpty _ _ _ _ _ hempty]; rfl
-      · exact (h rfl).elim
-    · rw [hmg1 0]; decide
-    · rw [hmg1 1]; decide
-    · rw [hmg1 2]; decide
-    · rw [hmg2 (by decide : (0 : Fin 3) < 1)]; decide
-    · rw [hmg2 (by decide : (0 : Fin 3) < 2)]; decide
-    · rw [hmg2 (by decide : (1 : Fin 3) < 2)]; decide
+        ext C
+        simp [Finset.card_eq_zero]
+      rw [hfilt, Finset.gcd_singleton, normalize_eq, dite_eq_left rfl]
+      have hempty : IsEmpty (Fin (∅ : Finset (Fin 3)).card) :=
+        ⟨fun x => by have hx := x.isLt; simp at hx⟩
+      rw [@Matrix.det_isEmpty _ _ _ _ _ hempty]
+      rfl
+    · rw [minorGcd_fin2_singleton V 0]
+      decide
+    · rw [minorGcd_fin2_singleton V 1]
+      decide
+    · rw [minorGcd_fin2_singleton V 2]
+      decide
+    · rw [minorGcd_fin2_pair V (by decide : (0 : Fin 3) < 1)]
+      decide
+    · rw [minorGcd_fin2_pair V (by decide : (0 : Fin 3) < 2)]
+      decide
+    · rw [minorGcd_fin2_pair V (by decide : (1 : Fin 3) < 2)]
+      decide
   have hsum : ∑ I ∈ S, (2 : ℕ) ^ I.card = 19 := by decide
   refine ⟨hu, ?_⟩
-  rw [card_zonotopeLatticePts_of_isUnimodular hu (by decide : 1 ≤ 2) hS_iff, hsum]
+  rw [card_zonotopeLatticePts_of_isUnimodular hu (by decide : 1 ≤ 2) testUnimod_linIndep_iff, hsum]
 
 /-- Non-unimodular full-rank 2D zonotope (`V = ![![2, 0], ![1, 2]]`, `det = 4`, `rank = 2`):
 exact `generatorRank_spec`, Ehrhart count, and Ehrhart–Macdonald reciprocity. -/
@@ -435,56 +457,43 @@ example :
     rw [Fintype.linearIndependent_iff]
     intro c hc i
     have h0 := congrFun hc 0
+    have hu : (Finset.univ : Finset ↥({1} : Finset (Fin 3))) = {⟨1, by decide⟩} := by decide
     simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at h0
-    have hu : (Finset.univ : Finset ↥({1} : Finset (Fin 3))) =
-        {⟨1, Finset.mem_singleton_self 1⟩} := by decide
     rw [hu, Finset.sum_singleton] at h0
-    simp only [V, Matrix.cons_val_one, Matrix.cons_val_zero, Int.cast_ofNat] at h0
-    have hc1 : c ⟨1, Finset.mem_singleton_self 1⟩ = 0 := by linarith
-    rcases i with ⟨i, hi⟩
-    have hi1 : i = 1 := Finset.mem_singleton.mp hi
-    subst hi1
-    exact hc1
+    have hi : i = ⟨1, by decide⟩ := Subtype.ext (Finset.mem_singleton.mp i.property)
+    subst hi
+    norm_num [V] at h0
+    exact h0
   obtain ⟨_, hmax, I, hIli, hIcard⟩ := generatorRank_spec V
   have hge := hmax {1} hli1
   simp only [Finset.card_singleton] at hge
   have hle : I.card ≤ 1 := by
     by_contra hgt
-    push Not at hgt
-    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp hgt
-    have hdep := Fintype.linearIndependent_iff.mp hIli
+    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp (not_le.mp hgt)
     let f : I → ℚ := fun x =>
       if x.val = a then (V b 0 : ℚ) else if x.val = b then -(V a 0 : ℚ) else 0
-    have hzero_y : ∀ k : Fin 3, (V k 1 : ℚ) = 0 := by
-      intro k; fin_cases k <;> simp [V]
     have hcomb : ∑ x : I, f x • (fun j : Fin 2 => (V x.val j : ℚ)) = 0 := by
       funext j
+      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
       fin_cases j
-      · simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-        change ∑ x : I, f x * (V x.val 0 : ℚ) = 0
-        have hsub : ∑ x : I, f x * (V x.val 0 : ℚ) =
-            ∑ x ∈ ({⟨a, ha⟩, ⟨b, hb⟩} : Finset I), f x * (V x.val 0 : ℚ) := by
-          symm
-          refine Finset.sum_subset (Finset.subset_univ _) fun x _ hx => ?_
-          simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
-          have hxa : x.val ≠ a := fun h => hx.left (Subtype.ext h)
-          have hxb : x.val ≠ b := fun h => hx.right (Subtype.ext h)
-          simp [f, hxa, hxb]
+      · have hsub : ∑ x : I, f x * (V x.val 0 : ℚ) =
+            ∑ x ∈ ({⟨a, ha⟩, ⟨b, hb⟩} : Finset I), f x * (V x.val 0 : ℚ) :=
+          (Finset.sum_subset (Finset.subset_univ _) fun x _ hx => by
+            simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
+            simp [f, fun h => hx.left (Subtype.ext h), fun h => hx.right (Subtype.ext h)]).symm
         rw [hsub, Finset.sum_pair (fun h => hab (congrArg Subtype.val h))]
         simp [f, hab.symm]
         ring
-      · simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
-        change ∑ x : I, f x * (V x.val 1 : ℚ) = 0
-        refine Finset.sum_eq_zero fun x _ => by rw [hzero_y x.val, mul_zero]
-    have hall := hdep f hcomb
-    have ha0 : (V b 0 : ℚ) = 0 := by
-      have := hall ⟨a, ha⟩
-      simpa [f] using this
-    have hb0 : -(V a 0 : ℚ) = 0 := by
-      have := hall ⟨b, hb⟩
-      simpa [f, hab.symm] using this
-    have hVa : V a 0 = 0 := by exact_mod_cast (neg_eq_zero.mp hb0)
-    have hVb : V b 0 = 0 := by exact_mod_cast ha0
+      · refine Finset.sum_eq_zero fun x _ => ?_
+        have hy : ∀ k : Fin 3, (V k 1 : ℚ) = 0 := fun k => by fin_cases k <;> simp [V]
+        rw [hy x.val, mul_zero]
+    have hall := Fintype.linearIndependent_iff.mp hIli f hcomb
+    have hVa : V a 0 = 0 := by
+      have h := hall ⟨b, hb⟩
+      simpa [f, hab.symm] using h
+    have hVb : V b 0 = 0 := by
+      have h := hall ⟨a, ha⟩
+      simpa [f] using h
     fin_cases a <;> fin_cases b <;> simp [V] at hVa hVb hab
   have hrk : generatorRank V = 1 := by omega
   have hrec := card_zonotopeRelIntLatticePts_reciprocity V (t := 1) le_rfl

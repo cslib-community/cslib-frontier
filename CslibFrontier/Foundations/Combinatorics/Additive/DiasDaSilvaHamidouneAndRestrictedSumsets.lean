@@ -2540,11 +2540,9 @@ theorem asymErdosHeilbronn_zmod_iff_prime {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
         rw [hA, hB, hcard] at hbound
         omega
       · obtain ⟨B, hB5, h3B, h0B, hclosed⟩ := exists_odd_composite_subgroup_zmod hn hnp heven h9
-        have hAcard : (B.erase 0).card = B.card - 1 := Finset.card_erase_of_mem h0B
-        have hbound := hall (B.erase 0) B (Finset.card_pos.mp (by omega))
-          (Finset.card_pos.mp (by omega)) (by omega)
-        have hle := hbound.trans (Finset.card_le_card (hclosed _ (Finset.erase_subset 0 B)))
-        omega
+        have hsub := hclosed _ (Finset.erase_subset 0 B)
+        have hbound := hall (B.erase 0) B (by finset_card) (by finset_card) (by finset_card)
+        finset_card
   · intro hp A B hA hB hne
     have : Fact n.Prime := ⟨hp⟩
     exact card_restrictedSumset_ge_of_card_ne_charP hA hB hne

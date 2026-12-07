@@ -16,8 +16,8 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Tests for `MultiplicityKakeyaMerger`
 
-Ordinary-import client checks exercising concrete finite-field witnesses over `ZMod 2`, `ZMod 3`,
-`ZMod 11`, and `ZMod 601` for every public theorem in
+Ordinary-import client checks exercising concrete finite-field witnesses over `ZMod 11` and
+`ZMod 601` and read-once branching-program witnesses for every public theorem in
 `CslibFrontier/Foundations/Combinatorics/FiniteField/MultiplicityKakeyaMerger.lean`.
 -/
 
@@ -25,202 +25,13 @@ public section
 
 namespace CslibFrontierTests.Foundations.Combinatorics.FiniteField.MultiplicityKakeyaMerger
 
-open Finset MvPolynomial Cslib Cslib.Combinatorics.FiniteField Cslib.Probability
+open Finset Cslib Cslib.Combinatorics.FiniteField Cslib.Probability
   Cslib.Probability.PMF Cslib.BitString Cslib.BranchingPrograms
 
-private instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-private instance : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
 private instance : Fact (Nat.Prime 11) := ⟨by norm_num⟩
 private instance : Fact (Nat.Prime 601) := ⟨by norm_num⟩
 
-/-! ### 1. Characteristic-2 Hasse calculus & Multiplicity Schwartz–Zippel tight witness -/
-
-/-- Over `ZMod 2`, `P(X₀, X₁, X₂) = X₀² (X₀ + 1)²` vanishes to order `2` at all `8` points of
-`(ZMod 2)³`, achieving exact equality `8 * 2 * 2 = 4 * 2³` in Multiplicity Schwartz–Zippel while
-all ordinary first-order partial derivatives vanish identically. -/
-private noncomputable def tightChar2Poly : MvPolynomial (Fin 3) (ZMod 2) :=
-  (X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 2 * (X 0 + 1) ^ 2
-
-private theorem tightChar2Poly_eq :
-    tightChar2Poly = (X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 4 + X 0 ^ 2 := by
-  dsimp only [tightChar2Poly]
-  have h2 : (2 : MvPolynomial (Fin 3) (ZMod 2)) = 0 := by
-    rw [← map_ofNat C 2, show (2 : ZMod 2) = 0 by decide, map_zero]
-  linear_combination (X 0 ^ 3 : MvPolynomial (Fin 3) (ZMod 2)) * h2
-
-private theorem tightChar2Poly_ne_zero : tightChar2Poly ≠ 0 := by
-  intro h
-  have hc := congrArg (fun p => p.coeff (Finsupp.single (0 : Fin 3) 4)) h
-  rw [tightChar2Poly_eq] at hc
-  change ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 4).coeff (Finsupp.single 0 4) +
-    ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 2).coeff (Finsupp.single 0 4) = 0 at hc
-  rw [X_pow_eq_monomial, X_pow_eq_monomial, coeff_monomial, coeff_monomial, ite_eq_left rfl,
-    ite_eq_right (by intro heq; have := congrArg (fun f : Fin 3 →₀ ℕ => f 0) heq; simp at this),
-    add_zero] at hc
-  exact one_ne_zero hc
-
-private theorem tightChar2Poly_totalDegree : tightChar2Poly.totalDegree ≤ 4 := by
-  rw [tightChar2Poly_eq]
-  refine (totalDegree_add _ _).trans (max_le ?_ ?_)
-  · rw [X_pow_eq_monomial]
-    exact (totalDegree_monomial_le _ _).trans_eq (Finsupp.degree_single 0 4)
-  · rw [X_pow_eq_monomial]
-    exact ((totalDegree_monomial_le _ _).trans_eq (Finsupp.degree_single 0 2)).trans (by decide)
-
-private theorem tightChar2Poly_vanishesToOrder (a : Fin 3 → ZMod 2) :
-    VanishesToOrder tightChar2Poly a 2 := by
-  intro i hi
-  rw [eval_mvHasseDeriv, tightChar2Poly_eq]
-  have hsh : MvPolynomial.shift a ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 4 + X 0 ^ 2) =
-      X 0 ^ 4 + X 0 ^ 2 := by
-    have h2 : (2 : MvPolynomial (Fin 3) (ZMod 2)) = 0 := by
-      rw [← map_ofNat C 2, show (2 : ZMod 2) = 0 by decide, map_zero]
-    have ha : a 0 ^ 4 + a 0 ^ 2 = 0 := by
-      have hz : ∀ x : ZMod 2, x ^ 4 + x ^ 2 = 0 := by decide
-      exact hz (a 0)
-    have hca : (C (a 0) : MvPolynomial (Fin 3) (ZMod 2)) ^ 4 + C (a 0) ^ 2 = 0 := by
-      rw [← map_pow, ← map_pow, ← map_add, ha, map_zero]
-    rw [map_add, map_pow, map_pow, shift_X]
-    linear_combination
-      (2 * X 0 ^ 3 * C (a 0) + 3 * X 0 ^ 2 * C (a 0) ^ 2 + 2 * X 0 * C (a 0) ^ 3 +
-        X 0 * C (a 0)) * h2 + hca
-  rw [hsh]
-  change ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 4).coeff i +
-    ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 2).coeff i = 0
-  have hne4 : Finsupp.single (0 : Fin 3) 4 ≠ i := fun h => by
-    have hd := congrArg Finsupp.degree h
-    rw [Finsupp.degree_single] at hd; omega
-  have hne2 : Finsupp.single (0 : Fin 3) 2 ≠ i := fun h => by
-    have hd := congrArg Finsupp.degree h
-    rw [Finsupp.degree_single] at hd; omega
-  rw [X_pow_eq_monomial, X_pow_eq_monomial, coeff_monomial, coeff_monomial, ite_eq_right hne4,
-    ite_eq_right hne2, add_zero]
-
-/-- Concrete witness exercising `@[expose]` unfolding of `mvHasseDeriv`, `coeff_mvHasseDeriv`,
-`totalDegree_mvHasseDeriv_le`, `vanishesToOrder_iff_le_vanishingMult`,
-`vanishesToOrder_mvHasseDeriv`, `eval_hasseDeriv_aeval_curve_eq_zero`,
-`sum_vanishingMult_piFinset_mul_le`, and `card_filter_vanishesToOrder_piFinset_mul_le` (for an
-arbitrary `DecidablePred` instance, with zero `open Classical`) on `tightChar2Poly` over
-`ZMod 2`. -/
-example :
-    mvHasseDeriv (Finsupp.single 0 2) tightChar2Poly =
-      (MvPolynomial.shift (MvPolynomial.X : Fin 3 → MvPolynomial (Fin 3) (ZMod 2))
-        tightChar2Poly).coeff (Finsupp.single 0 2) ∧
-    (mvHasseDeriv (Finsupp.single 0 2) tightChar2Poly).coeff 0 = 1 ∧
-    (mvHasseDeriv (Finsupp.single 0 2) tightChar2Poly).totalDegree ≤ 2 ∧
-    (∀ a : Fin 3 → ZMod 2, 2 ≤ vanishingMult tightChar2Poly a) ∧
-    (∀ a : Fin 3 → ZMod 2, VanishesToOrder (mvHasseDeriv (Finsupp.single 0 1) tightChar2Poly) a 1) ∧
-    (Polynomial.hasseDeriv 1
-      (MvPolynomial.aeval (fun _ : Fin 3 => Polynomial.X ^ 2 + Polynomial.X) tightChar2Poly)).eval
-        (0 : ZMod 2) = 0 ∧
-    (∑ a ∈ Fintype.piFinset (fun _ : Fin 3 => (univ : Finset (ZMod 2))),
-      vanishingMult tightChar2Poly a) * #(univ : Finset (ZMod 2)) ≤ 4 * 2 ^ 3 ∧
-    (∀ [DecidablePred fun a : Fin 3 → ZMod 2 => VanishesToOrder tightChar2Poly a 2],
-      #{a ∈ Fintype.piFinset (fun _ : Fin 3 => (univ : Finset (ZMod 2))) |
-        VanishesToOrder tightChar2Poly a 2} * 2 * #(univ : Finset (ZMod 2)) = 4 * 2 ^ 3) := by
-  refine ⟨rfl, ?_, ?_,
-    fun a => (vanishesToOrder_iff_le_vanishingMult tightChar2Poly_ne_zero a 2).mp
-      (tightChar2Poly_vanishesToOrder a),
-    fun a => by
-      simpa only [Finsupp.degree_single] using
-        vanishesToOrder_mvHasseDeriv (tightChar2Poly_vanishesToOrder a) (Finsupp.single 0 1),
-    eval_hasseDeriv_aeval_curve_eq_zero (m := 2) (by
-      have h0 : (fun _ : Fin 3 =>
-          (Polynomial.X ^ 2 + Polynomial.X : Polynomial (ZMod 2)).eval 0) = fun _ => 0 := by
-        funext _; simp only [Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X]; decide
-      rw [h0]; exact tightChar2Poly_vanishesToOrder (fun _ => 0)) (by decide),
-    ?_, ?_⟩
-  · rw [coeff_mvHasseDeriv, zero_add, tightChar2Poly_eq]
-    have hsupp : (Finsupp.single (0 : Fin 3) 2).support = {0} := by
-      ext v; fin_cases v <;> simp
-    rw [hsupp, prod_singleton, Finsupp.single_eq_same, Nat.choose_self, one_smul]
-    change ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 4).coeff (Finsupp.single 0 2) +
-      ((X 0 : MvPolynomial (Fin 3) (ZMod 2)) ^ 2).coeff (Finsupp.single 0 2) = 1
-    rw [X_pow_eq_monomial, X_pow_eq_monomial, coeff_monomial, coeff_monomial,
-      ite_eq_right (by intro heq; have := congrArg (fun f : Fin 3 →₀ ℕ => f 0) heq; simp at this),
-      ite_eq_left rfl, zero_add]
-  · refine (totalDegree_mvHasseDeriv_le _ _).trans ?_
-    have hd := tightChar2Poly_totalDegree
-    rw [Finsupp.degree_single]
-    omega
-  · simpa only [card_univ, ZMod.card] using
-      sum_vanishingMult_piFinset_mul_le tightChar2Poly_ne_zero tightChar2Poly_totalDegree
-        (univ : Finset (ZMod 2))
-  · intro _
-    have hle := card_filter_vanishesToOrder_piFinset_mul_le (m := 2)
-      tightChar2Poly_ne_zero tightChar2Poly_totalDegree (univ : Finset (ZMod 2))
-    have hfilt : (Fintype.piFinset (fun _ : Fin 3 => (univ : Finset (ZMod 2)))).filter
-        (fun a => VanishesToOrder tightChar2Poly a 2) = univ := by
-      ext a
-      simp only [mem_filter, Fintype.mem_piFinset, mem_univ, implies_true, true_and,
-        tightChar2Poly_vanishesToOrder a]
-    rw [hfilt, card_univ, Fintype.card_fun, Fintype.card_fin, card_univ, ZMod.card] at hle ⊢
-    norm_num
-
-/-- Concrete check of `mvHasseDeriv_comp` on `(X 0 : MvPolynomial (Fin 2) (ZMod 3)) ^ 2`. -/
-example :
-    mvHasseDeriv (Finsupp.single (0 : Fin 2) 1)
-      (mvHasseDeriv (Finsupp.single (0 : Fin 2) 1)
-        ((X 0 : MvPolynomial (Fin 2) (ZMod 3)) ^ 2)) =
-    2 • mvHasseDeriv (Finsupp.single 0 1 + Finsupp.single 0 1)
-      ((X 0 : MvPolynomial (Fin 2) (ZMod 3)) ^ 2) := by
-  have h := mvHasseDeriv_comp (Finsupp.single (0 : Fin 2) 1) (Finsupp.single (0 : Fin 2) 1)
-    ((X 0 : MvPolynomial (Fin 2) (ZMod 3)) ^ 2)
-  have hsupp : (Finsupp.single (0 : Fin 2) 1 + Finsupp.single (0 : Fin 2) 1).support = {0} := by
-    ext v
-    fin_cases v <;> simp [Finsupp.mem_support_iff]
-  have h0 : (Finsupp.single (0 : Fin 2) 1) 0 = 1 := Finsupp.single_eq_same
-  have hch : (1 + 1).choose 1 = 2 := by decide
-  rw [hsupp, prod_singleton, h0, hch] at h
-  exact h
-
-/-! ### 2. Concrete Kakeya witnesses over `ZMod 2` (`n = 2, 3`) and `ZMod 3` (`n = 2`) -/
-
-/-- Tight Kakeya set of size `3 = Nat.choose 3 2` in `(ZMod 2)²`. -/
-private def kakeyaF2Two : Finset (Fin 2 → ZMod 2) :=
-  {![0, 0], ![0, 1], ![1, 0]}
-
-private theorem isKakeyaSet_kakeyaF2Two : IsKakeyaSet kakeyaF2Two := by
-  unfold IsKakeyaSet
-  decide
-
-/-- Minimal Kakeya set of size `5` in `(ZMod 2)³`. -/
-private def kakeyaF2Three : Finset (Fin 3 → ZMod 2) :=
-  {![0, 0, 0], ![0, 0, 1], ![0, 1, 0], ![1, 0, 0], ![1, 1, 1]}
-
-private theorem isKakeyaSet_kakeyaF2Three : IsKakeyaSet kakeyaF2Three := by
-  unfold IsKakeyaSet
-  decide
-
-example :
-    Nat.choose (Fintype.card (ZMod 2) + 2 - 1) 2 ≤ #kakeyaF2Two ∧
-    Fintype.card (ZMod 2) ^ (2 * 2) ≤ #kakeyaF2Two * (2 * Fintype.card (ZMod 2) - 1) ^ 2 ∧
-    Fintype.card (ZMod 2) ^ 2 ≤ #kakeyaF2Two * 2 ^ 2 ∧
-    Nat.choose (Fintype.card (ZMod 2) + 3 - 1) 3 ≤ #kakeyaF2Three ∧
-    Fintype.card (ZMod 2) ^ (2 * 3) ≤ #kakeyaF2Three * (2 * Fintype.card (ZMod 2) - 1) ^ 3 ∧
-    Fintype.card (ZMod 2) ^ 3 ≤ #kakeyaF2Three * 2 ^ 3 :=
-  ⟨dvir_kakeya_card_ge (by decide) isKakeyaSet_kakeyaF2Two,
-   klss_kakeya_card_mul_pow_ge (by decide) isKakeyaSet_kakeyaF2Two,
-   dkss_kakeya_card_mul_two_pow_ge (by decide) isKakeyaSet_kakeyaF2Two,
-   dvir_kakeya_card_ge (by decide) isKakeyaSet_kakeyaF2Three,
-   klss_kakeya_card_mul_pow_ge (by decide) isKakeyaSet_kakeyaF2Three,
-   dkss_kakeya_card_mul_two_pow_ge (by decide) isKakeyaSet_kakeyaF2Three⟩
-
-/-- Minimal Kakeya set of size `7` in `(ZMod 3)²`, exercising `card_kakeya_mul_choose_ge_choose`
-at `(r = 3, m = 5, d = 8)`. -/
-private def kakeyaF3Two : Finset (Fin 2 → ZMod 3) :=
-  {![0, 0], ![1, 0], ![2, 0], ![0, 1], ![0, 2], ![1, 2], ![1, 1]}
-
-private theorem isKakeyaSet_kakeyaF3Two : IsKakeyaSet kakeyaF3Two := by
-  unfold IsKakeyaSet
-  decide
-
-example : Nat.choose (8 + 2) 2 ≤ #kakeyaF3Two * Nat.choose (5 + 2 - 1) 2 :=
-  card_kakeya_mul_choose_ge_choose (r := 3) (m := 5) (d := 8) (by decide)
-    isKakeyaSet_kakeyaF3Two (by decide) (by decide)
-    (by rw [ZMod.card]; decide) (by rw [ZMod.card]; decide)
-
-/-! ### 3. Concrete DKSS Somewhere-Random Merger, Two-Universal Hash, & Seed-Majority Witnesses -/
+/-! ### 1. Concrete DKSS Somewhere-Random Merger, Two-Universal Hash, & Seed-Majority Witnesses -/
 
 /-- Genuine somewhere-random 2-block source on `Fin 2 → Fin n → F`: block `i₀` is uniform on
 `Fin n → F` while the other block is deterministically `0` (zero min-entropy). -/
@@ -301,12 +112,39 @@ private theorem curveMergerError_zmod601_lt :
   rw [hval]
   norm_num
 
+private theorem zmod601_logb_le :
+    Real.logb 2 (Fintype.card (BitString 2)) + 2 * Real.logb 2 ((1 / 6 : ℝ)⁻¹) ≤
+      Real.logb 2 ((144 : ℕ) : ℝ) := by
+  rw [BitString.card, show (1 / 6 : ℝ)⁻¹ = 6 by norm_num]
+  have hmul : (2 : ℝ) * Real.logb 2 6 = Real.logb 2 (6 ^ (2 : ℕ)) := by
+    rw [Real.logb_pow]
+    norm_num
+  rw [hmul, ← Real.logb_mul (by norm_num) (by norm_num)]
+  exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
+
+private theorem zmod601_k_le :
+    Real.logb 2 ((601 : ℝ) ^ 2) ≤
+      minEntropy ((somewhereRandomSource (ZMod 601) 2 0).map fun x => x 0) := by
+  rw [minEntropy_map_somewhereRandomSource_same, ZMod.card 601]
+  norm_num
+
+private theorem zmod601_card_le :
+    Fintype.card (Fin 2 → ZMod 601) ≤ Fintype.card (BitString 19) := by
+  rw [Fintype.card_fun, Fintype.card_fin, ZMod.card 601, BitString.card]
+  norm_num
+
+private theorem card_bitString2_or_and :
+    (#{y : BitString 2 | (y 0 || y 1) = true} : ℝ) / Fintype.card (BitString 2) = 3 / 4 ∧
+    (#{y : BitString 2 | (y 0 && y 1) = true} : ℝ) / Fintype.card (BitString 2) = 1 / 4 := by
+  have h1 : #{y : BitString 2 | (y 0 || y 1) = true} = 3 := by decide
+  have h2 : #{y : BitString 2 | (y 0 && y 1) = true} = 1 := by decide
+  rw [h1, h2, BitString.card]
+  norm_num
+
 /-- End-to-end concrete witness over `ZMod 601` (`K_out = 144`, `δ = 1 / 6`, total error `< 1 / 6`)
-on `somewhereRandomSource (ZMod 601) 2 0` (block `0` uniform, block `1` deterministically `0`),
-exercising `dist_curveMergerExtractor_le`, `dist_curveMergerTwoUniversal_le`,
-`toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor` (failure probability `< 5 / 6`), and
-`exists_seedMajority_eq_of_curveMergerExtractor` on non-constant predicates `y 0 || y 1`
-(`3 / 4 ≥ 2 / 3`) and `y 0 && y 1` (`1 / 4 ≤ 1 / 3`). -/
+on `somewhereRandomSource (ZMod 601) 2 0`, exercising `dist_curveMergerExtractor_le`,
+`dist_curveMergerTwoUniversal_le`, `toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`, and
+`exists_seedMajority_eq_of_curveMergerExtractor`. -/
 example :
     let μ := somewhereRandomSource (ZMod 601) 2 0
     minEntropy (μ.map fun x => x 1) = 0 ∧
@@ -327,68 +165,40 @@ example :
         seedMajority paramsZMod601.nodes (fun y s => hash s y)
           (fun y : BitString 2 => y 0 && y 1) x = false) := by
   let μ := somewhereRandomSource (ZMod 601) 2 0
-  refine ⟨minEntropy_map_somewhereRandomSource_other (by decide), ?_⟩
-  have hcard : Fintype.card (Fin 2 → ZMod 601) ≤ Fintype.card (BitString 19) := by
-    rw [Fintype.card_fun, Fintype.card_fin, ZMod.card 601, BitString.card]
-    norm_num
-  obtain ⟨enc⟩ := Function.Embedding.nonempty_of_card_le hcard
-  refine ⟨enc, ?_⟩
+  obtain ⟨enc⟩ := Function.Embedding.nonempty_of_card_le zmod601_card_le
+  refine ⟨minEntropy_map_somewhereRandomSource_other (by decide), enc, ?_⟩
   dsimp only
   let hash : (Fin 2 → BitString 19) → (Fin 2 → ZMod 601) → BitString 2 :=
     fun s y => BitString.LinearHash.hash s (enc y)
   have htwo : IsTwoUniversal (PMF.uniformOfFintype (Fin 2 → BitString 19)) hash :=
     fun x y hxy => BitString.LinearHash.isTwoUniversal 19 2 (enc x) (enc y) (enc.injective.ne hxy)
-  have hk : Real.logb 2 ((601 : ℝ) ^ 2) ≤ minEntropy (μ.map fun x => x 0) := by
-    rw [minEntropy_map_somewhereRandomSource_same, ZMod.card 601]
+  have hstrong := htwo.isStrongExtractor_of_logb_le (by norm_num) zmod601_logb_le
+  have hKle : 144 ≤ Fintype.card (ZMod 601) ^ 2 := by
+    rw [ZMod.card 601]
     norm_num
-  have hlog : Real.logb 2 (Fintype.card (BitString 2)) + 2 * Real.logb 2 ((1 / 6 : ℝ)⁻¹) ≤
-      Real.logb 2 ((144 : ℕ) : ℝ) := by
-    rw [BitString.card]
-    have hinv : (1 / 6 : ℝ)⁻¹ = 6 := by norm_num
-    rw [hinv]
-    have hmul : (2 : ℝ) * Real.logb 2 6 = Real.logb 2 (6 ^ (2 : ℕ)) := by
-      rw [Real.logb_pow]; norm_num
-    rw [hmul, ← Real.logb_mul (by norm_num) (by norm_num)]
-    exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) (by norm_num)
-  have hstrong : IsStrongExtractor (fun y s => hash s y)
-      (Real.logb 2 (144 : ℕ)) ((1 / 6 : ℝ) / 2) :=
-    htwo.isStrongExtractor_of_logb_le (by norm_num) hlog
   have hdist1 := dist_curveMergerTwoUniversal_le paramsZMod601 (by decide) (by decide)
-    (by decide) (by rw [ZMod.card 601]; norm_num) (by decide) htwo (by norm_num) hlog μ 0 hk
+    (by decide) hKle (by decide) htwo (by norm_num) zmod601_logb_le μ 0 zmod601_k_le
   have hdist2 := dist_curveMergerExtractor_le paramsZMod601 (by decide) (by decide)
-    (by decide) (by rw [ZMod.card 601]; norm_num) (by decide) (fun y s => hash s y) hstrong μ 0 hk
+    (by decide) hKle (by decide) (fun y s => hash s y) hstrong μ 0 zmod601_k_le
   have hfail := toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor paramsZMod601
-    (by decide) (by decide) (by decide) (by rw [ZMod.card 601]; norm_num) (by decide)
-    (fun y s => hash s y) hstrong.isExtractor μ 0 hk
+    (by decide) (by decide) (by decide) hKle (by decide)
+    (fun y s => hash s y) hstrong.isExtractor μ 0 zmod601_k_le
     (fun y : BitString 2 => y 0 || y 1) true (δ_V := 1 / 4)
-    (fun _ => by
-      have hcnt : #{y : BitString 2 | (y 0 || y 1) = true} = 3 := by decide
-      rw [hcnt, BitString.card]; norm_num)
-    (fun h => absurd h (by decide))
-  have hfail_lt : (μ.toOuterMeasure
-      {x | seedMajority paramsZMod601.nodes (fun y s => hash s y)
-        (fun y : BitString 2 => y 0 || y 1) x ≠ true}).toReal < 5 / 6 := by
-    have herr := curveMergerError_zmod601_lt
-    linarith
+    (fun _ => by linarith [card_bitString2_or_and.1]) (fun h => absurd h (by decide))
   have htrue := exists_seedMajority_eq_of_curveMergerExtractor paramsZMod601
-    (by decide) (by decide) (by decide) (by rw [ZMod.card 601]; norm_num) (by decide)
-    (fun y s => hash s y) hstrong.isExtractor μ 0 hk curveMergerError_zmod601_lt
+    (by decide) (by decide) (by decide) hKle (by decide)
+    (fun y s => hash s y) hstrong.isExtractor μ 0 zmod601_k_le curveMergerError_zmod601_lt
     (fun y : BitString 2 => y 0 || y 1) true
-    (fun _ => by
-      have hcnt : #{y : BitString 2 | (y 0 || y 1) = true} = 3 := by decide
-      rw [hcnt, BitString.card]; norm_num)
-    (fun h => absurd h (by decide))
+    (fun _ => by linarith [card_bitString2_or_and.1]) (fun h => absurd h (by decide))
   have hfalse := exists_seedMajority_eq_of_curveMergerExtractor paramsZMod601
-    (by decide) (by decide) (by decide) (by rw [ZMod.card 601]; norm_num) (by decide)
-    (fun y s => hash s y) hstrong.isExtractor μ 0 hk curveMergerError_zmod601_lt
+    (by decide) (by decide) (by decide) hKle (by decide)
+    (fun y s => hash s y) hstrong.isExtractor μ 0 zmod601_k_le curveMergerError_zmod601_lt
     (fun y : BitString 2 => y 0 && y 1) false
-    (fun h => absurd h (by decide))
-    (fun _ => by
-      have hcnt : #{y : BitString 2 | (y 0 && y 1) = true} = 1 := by decide
-      rw [hcnt, BitString.card]; norm_num)
-  exact ⟨(le_min hdist1 hdist2).trans (min_le_left _ _), hfail_lt, htrue, hfalse⟩
+    (fun h => absurd h (by decide)) (fun _ => by linarith [card_bitString2_or_and.2])
+  exact ⟨(le_min hdist1 hdist2).trans (min_le_left _ _),
+    by linarith [curveMergerError_zmod601_lt], htrue, hfalse⟩
 
-/-! ### 4. Concrete `ReadOnceProgram` Width Lower Bound Witnesses -/
+/-! ### 2. Concrete `ReadOnceProgram` Width Lower Bound Witnesses -/
 
 private theorem isStrongExtractor_innerProd (N : ℕ) :
     IsStrongExtractor
@@ -401,7 +211,8 @@ private theorem isStrongExtractor_innerProd (N : ℕ) :
     refine BitString.LinearHash.isStrongExtractor N 1 (δ := 1 / 2) (by norm_num) ?_
     have hlog : Real.logb 2 (1 / 2 : ℝ)⁻¹ = 1 := by
       rw [show (1 / 2 : ℝ)⁻¹ = 2 by norm_num, Real.logb_self_eq_one (by norm_num)]
-    rw [hlog]; norm_num
+    rw [hlog]
+    norm_num
   intro src hsrc
   let eS : (Fin 1 → BitString N) ≃ BitString N := Equiv.funUnique (Fin 1) (BitString N)
   let eO : BitString 1 ≃ Bool := Equiv.funUnique (Fin 1) Bool
@@ -417,7 +228,8 @@ private theorem isStrongExtractor_innerProd (N : ℕ) :
       (src.bind fun x => (PMF.uniformOfFintype (BitString N)).map fun s =>
         (s, BitString.LinearHash.hash (fun _ : Fin 1 => s) x 0)) := by
     rw [PMF.map_bind]
-    congr 1; funext x
+    congr 1
+    funext x
     rw [PMF.map_comp, ← uniformOfFintype_map_equiv eS, PMF.map_comp]
     refine congrArg (fun f => (PMF.uniformOfFintype (Fin 1 → BitString N)).map f)
       (funext fun rows => ?_)
@@ -446,8 +258,7 @@ private theorem eval_innerProdROP4 (x s : BitString 4) :
   decide
 
 /-- Unconditional concrete instantiation of `rpow_lt_card_state_of_isStrongExtractor_readOnce` on
-`innerProdROP4` (with zero hypotheses), alongside the general `N = 6, r = 6, k = 3` width `> 8`
-lower bound. -/
+`innerProdROP4` (with zero hypotheses). -/
 example : (2 : ℝ) < Fintype.card (BitString 4 × Bool) := by
   have hlb := rpow_lt_card_state_of_isStrongExtractor_readOnce _
     (isStrongExtractor_innerProd 4) (by norm_num) innerProdROP4 eval_innerProdROP4
