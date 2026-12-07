@@ -10431,6 +10431,7 @@ public import CslibFrontier.DataStructure.FusionTree.Capacity
 public import CslibFrontier.Computability.Communication.Nondeterministic.Functions
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedSpeedup
 public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.UpdateWorkConc
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.ExtractCheck
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.SingleCycle
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
