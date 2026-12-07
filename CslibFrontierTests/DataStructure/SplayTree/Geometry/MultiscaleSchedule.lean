@@ -16,10 +16,10 @@ import Mathlib.Tactic.Positivity
 /-!
 # Tests for `Finset.Rank`, `MultiscaleSchedule`, `UniformGrid`, and `CoarseProfile`
 
-Checked concrete witnesses for `Finset.orderedRank`, `gapIndex`, `SameEmptyGap`,
-`Multiscale.width`, `Multiscale.activeBands`, `uniformKeyBand`, `uniformOccupied`, a non-vacuous
-instance of `Multiscale.exists_linear_constant_of_grid_step`, `strictlyVisible_reflectHistory`,
-and `rightwardProfile` / `twoDirectionProfile` vanishing on `initialGrid`.
+Checked concrete witnesses for `Finset.orderedRank`, `gapIndex`, `uniformKeyBand`,
+`uniformOccupied`, a non-vacuous instance of `Multiscale.exists_linear_constant_of_grid_step`,
+`strictlyVisible_reflectHistory`, and `rightwardProfile` / `twoDirectionProfile` vanishing on
+`initialGrid`.
 -/
 
 public section
@@ -34,19 +34,8 @@ open Cslib.DataStructure.SplayTree.Geometry
 /-- Concrete predecessor-count rank witness on `{1, 3, 5, 7, 9}`. -/
 example : Finset.orderedRank ({1, 3, 5, 7, 9} : Finset ℕ) 5 = 2 := by decide
 
-/-- Concrete gap-index and empty-gap witnesses on row `0`. -/
+/-- Concrete gap-index, key-band, and `uniformOccupied` evaluations. -/
 example : gapIndex ({(0, 0), (3, 0)} : Finset (ℕ × ℕ)) 0 2 = 1 := by decide
-
-example : SameEmptyGap ({(0, 0), (3, 0)} : Finset (ℕ × ℕ)) 0 1 2 :=
-  ⟨by decide, by decide, by decide⟩
-
-example : ¬ SameEmptyGap ({(0, 0), (2, 0)} : Finset (ℕ × ℕ)) 0 1 3 :=
-  fun h => absurd h.2.2 (by decide)
-
-/-- Concrete schedule width, active-band, key-band, and `uniformOccupied` evaluations. -/
-example : Multiscale.width 2 1 = 16 := by decide
-
-example : Multiscale.activeBands 5 2 = 3 := by decide
 
 example : uniformKeyBand 2 (2 : Fin 3) = 1 := by decide
 
@@ -54,13 +43,9 @@ example : uniformOccupied sampleAccesses 2 = {(0, 0), (1, 0), (0, 1)} := by deci
 
 /-- Non-vacuous instance of `Multiscale.exists_linear_constant_of_grid_step` at `m = 2`. -/
 example : ∃ A : ℝ, (2 : ℝ) ≤ A * (2 : ℝ) := by
-  obtain ⟨A, hA⟩ := Multiscale.exists_linear_constant_of_grid_step 0 0 1 (by decide)
+  obtain ⟨A, hA⟩ := Multiscale.exists_linear_constant_of_grid_step 0 0 1
   let F : ℕ → ℝ := fun D => if D < 2 then 1 else 0
-  refine ⟨A, hA 2 2 1 F (by norm_num) (by norm_num) (by norm_num)
-    (by dsimp only [F]; norm_num) ?_ ?_ ?_⟩
-  · intro D
-    dsimp only [F]
-    split_ifs <;> norm_num
+  refine ⟨A, hA 2 2 1 F (by norm_num) (by dsimp only [F]; norm_num) ?_ ?_⟩
   · intro D _
     dsimp only [F]
     rw [ite_eq_right (by omega)]
@@ -91,18 +76,9 @@ example :
     (2, 2) ∈ strictlyVisible (([0, 2] : List (Fin 3)).map Fin.rev)
       (reflectHistory ({(0, 1), (0, 2), (2, 2)} : History 3)) := by
   have h02 : IsStrictlyVisible ([0, 2] : List (Fin 3))
-      ({(0, 1), (0, 2), (2, 2)} : History 3) (0, 2) := by
-    refine ⟨1, by decide, rfl, by decide, by decide, ?_⟩
-    intro y _ hne
-    have hy : y = 1 ∨ y = 2 := by
-      have : y.val ≠ 0 := fun h => hne (Fin.ext h)
-      match y with
-      | 0 => exact (this rfl).elim
-      | 1 => exact .inl rfl
-      | 2 => exact .inr rfl
-    rcases hy with rfl | rfl <;> decide
+      ({(0, 1), (0, 2), (2, 2)} : History 3) (0, 2) := ⟨1, by decide, rfl, by decide⟩
   rw [strictlyVisible_reflectHistory]
-  exact mem_reflectHistory (p := (0, 2)) |>.mpr (mem_strictlyVisible.mpr ⟨by decide, h02⟩)
+  exact (mem_reflectHistory (p := (0, 2))).mpr (mem_strictlyVisible.mpr ⟨by decide, h02⟩)
 
 /-- Concrete `rightwardProfile` and `twoDirectionProfile` vanishing on `initialGrid`. -/
 example :

@@ -30,7 +30,7 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
 * `Cslib.DataStructure.SplayTree.Geometry.colRowsBelow`, `colHeightBelow`, `colPred`: occupied
   rows below `y`, clamped column height below `y`, and predecessor map on positive-row points.
 * `Cslib.DataStructure.SplayTree.Geometry.accessColAt`: accessed column at `p.2` (defaulting to
-  `p.1` out of bounds; planned for the representative-snapshot consumer PR in #12143).
+  `p.1` outside `1..X.length`).
 * `Cslib.DataStructure.SplayTree.Geometry.WeakPreviousRecord`,
   `Cslib.DataStructure.SplayTree.Geometry.StrictPreviousRecord`: weak and strict previous-date
   dominance predicates across `keyBetween a x`.

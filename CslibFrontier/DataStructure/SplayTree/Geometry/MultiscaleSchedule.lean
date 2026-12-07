@@ -30,12 +30,8 @@ geometrically summable.
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Geometry.Multiscale.width`: band width `2 ^ (L * 2 ^ i)` at
-  scale `i`.
 * `Cslib.DataStructure.SplayTree.Geometry.Multiscale.logFactor`: polylogarithmic factor
   `(1 + Nat.log 2 (2 * d)) ^ a` arising from a step of factor `d`.
-* `Cslib.DataStructure.SplayTree.Geometry.Multiscale.activeBands`: number of ceiling bands
-  `m ⌈/⌉ D` at an active scale `D < m`, or `0` once `m ≤ D`.
 
 ## Main results
 
@@ -47,17 +43,14 @@ public section
 
 namespace Cslib.DataStructure.SplayTree.Geometry.Multiscale
 
-/-! ### Public schedule parameters -/
-
-/-- Band width `2 ^ (L * 2 ^ i)` at scale `i`. -/
-@[expose] def width (L i : ℕ) : ℕ := 2 ^ (L * 2 ^ i)
+/-! ### Public schedule parameter and private internals -/
 
 /-- Polylogarithmic factor `(1 + Nat.log 2 (2 * d)) ^ a` arising from a step of factor `d`. -/
 @[expose] def logFactor (a d : ℕ) : ℕ := (1 + Nat.log 2 (2 * d)) ^ a
 
-/-- Number of bands `m ⌈/⌉ D` at a scale where contraction is still needed; terminal scales
-contribute no error. -/
-@[expose] def activeBands (m D : ℕ) : ℕ := if D < m then m ⌈/⌉ D else 0
+private def width (L i : ℕ) : ℕ := 2 ^ (L * 2 ^ i)
+
+private def activeBands (m D : ℕ) : ℕ := if D < m then m ⌈/⌉ D else 0
 
 /-! ### Private accounting and doubly exponential schedule internals -/
 
@@ -443,7 +436,7 @@ private theorem width_two_le (K a i : ℕ) : 2 ≤ width (widthExponent K a) i :
   simpa only [one_mul] using Nat.mul_le_mul hL hDi
 
 private theorem profile_contraction_step_active (m c b w a : ℕ) (N : ℝ) (F : ℕ → ℝ)
-    (hb : 1 ≤ b) (hF : ∀ D, 0 ≤ F D) (hterminal : ∀ D, m ≤ D → F D = 0)
+    (hb : 1 ≤ b) (hterminal : ∀ D, m ≤ D → F D = 0)
     (hgrid : ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
       F D ≤ (2 : ℝ) ^ c *
         ((k : ℝ) * F (D * d) + N / k +
@@ -469,9 +462,12 @@ private theorem profile_contraction_step_active (m c b w a : ℕ) (N : ℝ) (F :
   have hFn : F (D * d) ≤ F (width L (i + 1)) := by
     by_cases hDn : D ≤ n
     · rw [show d = D from min_eq_left hDn, width_succ]
-    · rw [show d = n from min_eq_right (le_of_lt (lt_of_not_ge hDn)),
-        hterminal (D * n) (Nat.mul_comm D n ▸ Nat.le_ceilDiv_mul hD)]
-      exact hF _
+    · have hmDn : m ≤ D * n := Nat.mul_comm D n ▸ Nat.le_ceilDiv_mul hD
+      have hmD2 : m ≤ width L (i + 1) := by
+        rw [width_succ]
+        exact hmDn.trans (Nat.mul_le_mul_left D (le_of_not_ge hDn))
+      rw [show d = n from min_eq_right (le_of_lt (lt_of_not_ge hDn)),
+        hterminal (D * n) hmDn, hterminal (width L (i + 1)) hmD2]
   have hlog : (logFactor a d : ℝ) ≤ logFactor a D := by exact_mod_cast logFactor_mono a hdD
   have hlogmul := mul_le_mul_of_nonneg_left hlog
     (by positivity : (0 : ℝ) ≤ (n : ℝ) * (k : ℝ) ^ 2)
@@ -493,7 +489,7 @@ private theorem profile_contraction_step_active (m c b w a : ℕ) (N : ℝ) (F :
       ring
 
 private theorem profile_contraction_step (m c b w a : ℕ) (N : ℝ) (F : ℕ → ℝ)
-    (hb : 1 ≤ b) (hN : 0 ≤ N) (hF : ∀ D, 0 ≤ F D) (hterminal : ∀ D, m ≤ D → F D = 0)
+    (hb : 1 ≤ b) (hN : 0 ≤ N) (hterminal : ∀ D, m ≤ D → F D = 0)
     (hgrid : ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
       F D ≤ (2 : ℝ) ^ c *
         ((k : ℝ) * F (D * d) + N / k +
@@ -505,15 +501,17 @@ private theorem profile_contraction_step (m c b w a : ℕ) (N : ℝ) (F : ℕ �
         stepError m c b w a (widthExponent (growthExponent c b w) a) N i := by
   let L := widthExponent (growthExponent c b w) a
   by_cases hDm : width L i < m
-  · exact profile_contraction_step_active m c b w a N F hb hF hterminal hgrid hDm
-  · rw [hterminal (width L i) (le_of_not_gt hDm)]
-    have hnext : 0 ≤ F (width L (i + 1)) := hF _
+  · exact profile_contraction_step_active m c b w a N F hb hterminal hgrid hDm
+  · have hle : width L i ≤ width L (i + 1) := by
+      rw [width_succ]
+      exact Nat.le_mul_of_pos_right _ (width_pos L i)
+    rw [hterminal (width L i) (le_of_not_gt hDm),
+      hterminal (width L (i + 1)) ((le_of_not_gt hDm).trans hle)]
     have herror : 0 ≤ stepError m c b w a L N i := by unfold stepError; positivity
-    positivity
+    linarith
 
 private theorem profile_contraction_bound (m c b w a : ℕ) (N : ℝ) (F : ℕ → ℝ)
-    (hb : 1 ≤ b) (hN : 0 ≤ N) (hF : ∀ D, 0 ≤ F D)
-    (hterminal : ∀ D, m ≤ D → F D = 0)
+    (hb : 1 ≤ b) (hN : 0 ≤ N) (hterminal : ∀ D, m ≤ D → F D = 0)
     (hgrid : ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
       F D ≤ (2 : ℝ) ^ c *
         ((k : ℝ) * F (D * d) + N / k +
@@ -524,7 +522,7 @@ private theorem profile_contraction_bound (m c b w a : ℕ) (N : ℝ) (F : ℕ �
         (2 * N / (2 : ℝ) ^ b + 2 * (m : ℝ) + 4 * (m : ℝ) / (2 : ℝ) ^ b) :=
   scheduled_contraction_bound m c b w a m N
     (fun i => F (width (widthExponent (growthExponent c b w) a) i)) hN
-    (fun i _ => profile_contraction_step m c b w a N F hb hN hF hterminal hgrid i)
+    (fun i _ => profile_contraction_step m c b w a N F hb hN hterminal hgrid i)
     (hterminal _ (input_le_terminal_width _ _ m))
 
 private def scheduleB (c C₀ : ℕ) : ℕ := 16 * 2 ^ c * C₀
@@ -538,49 +536,17 @@ private noncomputable def scheduleLinear (c a C₀ : ℕ) : ℝ :=
   let D₀ := scheduleD0 c a C₀
   1 + (2 : ℝ) ^ c * (B ^ 2 * logFactor a D₀ + (D₀ : ℝ) / B + 2 + 4 / B)
 
-private theorem exists_linear_constant_large_m (c a C₀ : ℕ) (hC₀ : 0 < C₀)
-    (m : ℕ) (N G : ℝ) (F : ℕ → ℝ)
-    (hN : 0 ≤ N) (hcount : N ≤ (C₀ : ℝ) * ((m : ℝ) + G)) (hG : G ≤ (m : ℝ) + F 1)
-    (hF : ∀ D, 0 ≤ F D) (hterminal : ∀ D, m ≤ D → F D = 0)
-    (hgrid : ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
-      F D ≤ (2 : ℝ) ^ c *
-        ((k : ℝ) * F (D * d) + N / k +
-          ((m ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * logFactor a d +
-          ((m ⌈/⌉ D : ℕ) : ℝ) * d / k))
-    (hlarge : scheduleD0 c a C₀ < m) :
-    N ≤ (4 * (C₀ : ℝ) * (scheduleLinear c a C₀ + 1) / 3) * (m : ℝ) := by
+private theorem linear_bound_from_step_coef {c C₀ : ℕ} (hC₀ : 0 < C₀)
+    {m : ℕ} {N G linear : ℝ} (hN : 0 ≤ N)
+    (hcount : N ≤ (C₀ : ℝ) * ((m : ℝ) + G))
+    (hpre : G ≤ linear * (m : ℝ) + (3 * (2 : ℝ) ^ c / (2 ^ scheduleB c C₀ : ℕ)) * N) :
+    N ≤ (4 * (C₀ : ℝ) * (linear + 1) / 3) * (m : ℝ) := by
   let b := scheduleB c C₀
   let B := 2 ^ b
-  let w := c + b
-  let D₀ := scheduleD0 c a C₀
-  let linear := scheduleLinear c a C₀
-  have hbpos : 0 < b :=
-    Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos (by decide))) hC₀
   have hB : 0 < (B : ℝ) := Nat.cast_pos.mpr (Nat.pow_pos (by decide))
-  have hBcast : (B : ℝ) = (2 : ℝ) ^ b := by simp only [B, Nat.cast_pow, Nat.cast_ofNat]
   have hBlarge : 16 * (2 : ℝ) ^ c * C₀ ≤ (B : ℝ) := by
     exact_mod_cast le_of_lt (Nat.lt_two_pow_self (n := b))
   have hC₀real : (0 : ℝ) < (C₀ : ℝ) := Nat.cast_pos.mpr hC₀
-  have hD₂ : 2 ≤ D₀ := width_two_le (growthExponent c b w) a 0
-  have hB₂ : 2 ≤ B := by
-    simpa only [B, pow_one] using
-      Nat.pow_le_pow_right (by decide : 0 < 2) (show 1 ≤ b by omega)
-  have hadmissible : D₀ ≤ m ⌈/⌉ 1 := by simpa only [ceilDiv_one] using le_of_lt hlarge
-  have hfirst : F 1 ≤ (2 : ℝ) ^ c *
-      ((B : ℝ) * F D₀ + N / B + (m : ℝ) * (B : ℝ) ^ 2 * logFactor a D₀ +
-        (m : ℝ) * D₀ / B) := by
-    simpa only [ceilDiv_one, one_mul] using
-      hgrid 1 D₀ B (by decide) hD₂ hadmissible hB₂
-  have htailraw := profile_contraction_bound m c b w a N F
-    (by omega : 1 ≤ b) hN hF hterminal hgrid
-  have hpoww : (2 : ℝ) ^ w = (2 : ℝ) ^ c * (B : ℝ) := by simp only [w, pow_add, hBcast]
-  rw [hpoww, ← hBcast] at htailraw
-  have htail : (2 : ℝ) ^ c * (B : ℝ) * F D₀ ≤
-      (2 : ℝ) ^ c * (2 * N / B + 2 * (m : ℝ) + 4 * (m : ℝ) / B) := htailraw
-  have hpre : G ≤ linear * (m : ℝ) + (3 * (2 : ℝ) ^ c / B) * N := by
-    dsimp only [linear, scheduleLinear, b, B, D₀] at *
-    simp only [div_eq_mul_inv] at hfirst htail ⊢
-    nlinarith only [hG, hfirst, htail]
   have hcoef : 3 * (2 : ℝ) ^ c / B ≤ 1 / (4 * (C₀ : ℝ)) := by
     apply (div_le_div_iff₀ hB (by positivity)).mpr
     have hprod : (0 : ℝ) ≤ (2 : ℝ) ^ c * C₀ := by positivity
@@ -593,30 +559,139 @@ private theorem exists_linear_constant_large_m (c a C₀ : ℕ) (hC₀ : 0 < C�
       _ = _ := by ring
   exact linear_cost_of_group_bounds hC₀real hcount hgroups
 
+private theorem exists_linear_constant_medium_m (c a C₀ : ℕ) (hC₀ : 0 < C₀)
+    (m : ℕ) (N G : ℝ) (F : ℕ → ℝ)
+    (hN : 0 ≤ N) (hcount : N ≤ (C₀ : ℝ) * ((m : ℝ) + G)) (hG : G ≤ (m : ℝ) + F 1)
+    (hterminal : ∀ D, m ≤ D → F D = 0)
+    (hgrid : ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
+      F D ≤ (2 : ℝ) ^ c *
+        ((k : ℝ) * F (D * d) + N / k +
+          ((m ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * logFactor a d +
+          ((m ⌈/⌉ D : ℕ) : ℝ) * d / k))
+    (hm2 : 2 ≤ m) (hmD₀ : m ≤ scheduleD0 c a C₀) :
+    N ≤ (4 * (C₀ : ℝ) * (scheduleLinear c a C₀ + 1) / 3) * (m : ℝ) := by
+  let b := scheduleB c C₀
+  let B := 2 ^ b
+  let D₀ := scheduleD0 c a C₀
+  have hbpos : 0 < b :=
+    Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos (by decide))) hC₀
+  have hB : 0 < (B : ℝ) := Nat.cast_pos.mpr (Nat.pow_pos (by decide))
+  have hB₂ : 2 ≤ B := by
+    simpa only [B, pow_one] using
+      Nat.pow_le_pow_right (by decide : 0 < 2) (show 1 ≤ b by omega)
+  have hfirst := hgrid 1 m B (by decide) hm2 (by simpa only [ceilDiv_one] using le_rfl) hB₂
+  rw [one_mul, hterminal m le_rfl, mul_zero, zero_add] at hfirst
+  simp only [ceilDiv_one] at hfirst
+  have hlog : (logFactor a m : ℝ) ≤ logFactor a D₀ := by exact_mod_cast logFactor_mono a hmD₀
+  have hmD₀R : (m : ℝ) ≤ (D₀ : ℝ) := Nat.cast_le.mpr hmD₀
+  have hstep : F 1 ≤ (2 : ℝ) ^ c *
+      (N / B + (m : ℝ) * (B : ℝ) ^ 2 * logFactor a D₀ + (m : ℝ) * D₀ / B) := by
+    refine hfirst.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
+    gcongr
+  have hpre : G ≤ scheduleLinear c a C₀ * (m : ℝ) + (3 * (2 : ℝ) ^ c / B) * N := by
+    dsimp only [scheduleLinear, b, B, D₀] at *
+    simp only [div_eq_mul_inv] at hstep ⊢
+    have hnonnegN : 0 ≤ (2 : ℝ) ^ c * ((B : ℝ)⁻¹ * N) := by positivity
+    have hnonnegM : 0 ≤ (2 : ℝ) ^ c * (2 + 4 * (B : ℝ)⁻¹) * (m : ℝ) := by positivity
+    nlinarith only [hG, hstep, hnonnegN, hnonnegM]
+  exact linear_bound_from_step_coef hC₀ hN hcount hpre
+
+private theorem exists_linear_constant_large_m (c a C₀ : ℕ) (hC₀ : 0 < C₀)
+    (m : ℕ) (N G : ℝ) (F : ℕ → ℝ)
+    (hN : 0 ≤ N) (hcount : N ≤ (C₀ : ℝ) * ((m : ℝ) + G)) (hG : G ≤ (m : ℝ) + F 1)
+    (hterminal : ∀ D, m ≤ D → F D = 0)
+    (hgrid : ∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
+      F D ≤ (2 : ℝ) ^ c *
+        ((k : ℝ) * F (D * d) + N / k +
+          ((m ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * logFactor a d +
+          ((m ⌈/⌉ D : ℕ) : ℝ) * d / k))
+    (hlarge : scheduleD0 c a C₀ < m) :
+    N ≤ (4 * (C₀ : ℝ) * (scheduleLinear c a C₀ + 1) / 3) * (m : ℝ) := by
+  let b := scheduleB c C₀
+  let B := 2 ^ b
+  let w := c + b
+  let D₀ := scheduleD0 c a C₀
+  have hbpos : 0 < b :=
+    Nat.mul_pos (Nat.mul_pos (by decide) (Nat.pow_pos (by decide))) hC₀
+  have hBcast : (B : ℝ) = (2 : ℝ) ^ b := by simp only [B, Nat.cast_pow, Nat.cast_ofNat]
+  have hD₂ : 2 ≤ D₀ := width_two_le (growthExponent c b w) a 0
+  have hB₂ : 2 ≤ B := by
+    simpa only [B, pow_one] using
+      Nat.pow_le_pow_right (by decide : 0 < 2) (show 1 ≤ b by omega)
+  have hadmissible : D₀ ≤ m ⌈/⌉ 1 := by simpa only [ceilDiv_one] using le_of_lt hlarge
+  have hfirst : F 1 ≤ (2 : ℝ) ^ c *
+      ((B : ℝ) * F D₀ + N / B + (m : ℝ) * (B : ℝ) ^ 2 * logFactor a D₀ +
+        (m : ℝ) * D₀ / B) := by
+    simpa only [ceilDiv_one, one_mul] using
+      hgrid 1 D₀ B (by decide) hD₂ hadmissible hB₂
+  have htailraw := profile_contraction_bound m c b w a N F
+    (by omega : 1 ≤ b) hN hterminal hgrid
+  have hpoww : (2 : ℝ) ^ w = (2 : ℝ) ^ c * (B : ℝ) := by simp only [w, pow_add, hBcast]
+  rw [hpoww, ← hBcast] at htailraw
+  have htail : (2 : ℝ) ^ c * (B : ℝ) * F D₀ ≤
+      (2 : ℝ) ^ c * (2 * N / B + 2 * (m : ℝ) + 4 * (m : ℝ) / B) := htailraw
+  have hpre : G ≤ scheduleLinear c a C₀ * (m : ℝ) + (3 * (2 : ℝ) ^ c / B) * N := by
+    dsimp only [scheduleLinear, b, B, D₀] at *
+    simp only [div_eq_mul_inv] at hfirst htail ⊢
+    nlinarith only [hG, hfirst, htail]
+  exact linear_bound_from_step_coef hC₀ hN hcount hpre
+
 /-- A fixed grid-step coefficient, logarithm degree, and point-to-group coefficient yield a single
 linear constant for every input length. -/
-theorem exists_linear_constant_of_grid_step (c a C₀ : ℕ) (hC₀ : 0 < C₀) :
+theorem exists_linear_constant_of_grid_step (c a C₀ : ℕ) :
     ∃ A : ℝ, ∀ (m : ℕ) (N G : ℝ) (F : ℕ → ℝ),
-      0 ≤ N → N ≤ (m : ℝ) ^ 2 →
       N ≤ (C₀ : ℝ) * ((m : ℝ) + G) → G ≤ (m : ℝ) + F 1 →
-      (∀ D, 0 ≤ F D) → (∀ D, m ≤ D → F D = 0) →
+      (∀ D, m ≤ D → F D = 0) →
       (∀ D d k : ℕ, 0 < D → 2 ≤ d → d ≤ m ⌈/⌉ D → 2 ≤ k →
         F D ≤ (2 : ℝ) ^ c *
           ((k : ℝ) * F (D * d) + N / k +
             ((m ⌈/⌉ D : ℕ) : ℝ) * (k : ℝ) ^ 2 * logFactor a d +
             ((m ⌈/⌉ D : ℕ) : ℝ) * d / k)) →
       N ≤ A * (m : ℝ) := by
-  let D₀ := scheduleD0 c a C₀
-  refine ⟨max (D₀ : ℝ) (4 * (C₀ : ℝ) * (scheduleLinear c a C₀ + 1) / 3), ?_⟩
-  intro m N G F hN hquad hcount hG hF hterminal hgrid
-  have hm : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
-  by_cases hsmall : m ≤ D₀
-  · have hmD : (m : ℝ) ≤ (D₀ : ℝ) := Nat.cast_le.mpr hsmall
-    have hsquare : (m : ℝ) ^ 2 ≤ (D₀ : ℝ) * m := by
-      simpa only [pow_two] using mul_le_mul_of_nonneg_right hmD hm
-    exact (hquad.trans hsquare).trans (mul_le_mul_of_nonneg_right (le_max_left _ _) hm)
-  · have hbound := exists_linear_constant_large_m c a C₀ hC₀ m N G F hN hcount hG hF
-      hterminal hgrid (lt_of_not_ge hsmall)
-    exact hbound.trans (mul_le_mul_of_nonneg_right (le_max_right _ _) hm)
+  by_cases hC₀ : C₀ = 0
+  · subst hC₀
+    refine ⟨0, fun m N G F hcount _ _ _ => ?_⟩
+    simpa only [Nat.cast_zero, zero_mul] using hcount
+  have hC₀pos : 0 < C₀ := Nat.pos_of_ne_zero hC₀
+  refine ⟨4 * (C₀ : ℝ) * (scheduleLinear c a C₀ + 1) / 3,
+    fun m N G F hcount hG hterminal hgrid => ?_⟩
+  have hlin1 : 1 ≤ scheduleLinear c a C₀ := by
+    unfold scheduleLinear
+    have hnonneg : 0 ≤ (2 : ℝ) ^ c * (((2 ^ scheduleB c C₀ : ℕ) : ℝ) ^ 2 *
+        logFactor a (scheduleD0 c a C₀) + (scheduleD0 c a C₀ : ℝ) /
+          ((2 ^ scheduleB c C₀ : ℕ) : ℝ) + 2 + 4 / ((2 ^ scheduleB c C₀ : ℕ) : ℝ)) := by
+      positivity
+    linarith
+  by_cases hN : 0 ≤ N
+  · rcases lt_trichotomy m 1 with hm0 | rfl | hm2
+    · obtain rfl : m = 0 := by omega
+      have hF1 : F 1 = 0 := hterminal 1 (Nat.zero_le 1)
+      have hG0 : G ≤ 0 := by
+        simp only [Nat.cast_zero, hF1, add_zero] at hG
+        exact hG
+      have hC₀nn : (0 : ℝ) ≤ (C₀ : ℝ) := Nat.cast_nonneg C₀
+      have hN0 : N ≤ 0 := hcount.trans (by
+        simp only [Nat.cast_zero, zero_add]
+        exact mul_nonpos_of_nonneg_of_nonpos hC₀nn hG0)
+      simpa only [Nat.cast_zero, mul_zero] using hN0
+    · have hF1 : F 1 = 0 := hterminal 1 le_rfl
+      have hG1 : G ≤ 1 := by
+        simp only [Nat.cast_one, hF1, add_zero] at hG
+        exact hG
+      have hC₀nn : (0 : ℝ) ≤ (C₀ : ℝ) := Nat.cast_nonneg C₀
+      have hN2 : N ≤ 2 * (C₀ : ℝ) := hcount.trans (by
+        simp only [Nat.cast_one]
+        nlinarith only [hG1, hC₀nn])
+      simp only [Nat.cast_one, mul_one]
+      nlinarith only [hN2, hlin1, hC₀nn]
+    · by_cases hmD₀ : m ≤ scheduleD0 c a C₀
+      · exact exists_linear_constant_medium_m c a C₀ hC₀pos m N G F
+          hN hcount hG hterminal hgrid hm2 hmD₀
+      · exact exists_linear_constant_large_m c a C₀ hC₀pos m N G F
+          hN hcount hG hterminal hgrid (lt_of_not_ge hmD₀)
+  · have hm : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
+    have hC₀nn : (0 : ℝ) ≤ (C₀ : ℝ) := Nat.cast_nonneg C₀
+    have hA : 0 ≤ 4 * (C₀ : ℝ) * (scheduleLinear c a C₀ + 1) / 3 := by nlinarith only [hlin1, hC₀nn]
+    exact (le_of_not_ge hN).trans (mul_nonneg hA hm)
 
 end Cslib.DataStructure.SplayTree.Geometry.Multiscale

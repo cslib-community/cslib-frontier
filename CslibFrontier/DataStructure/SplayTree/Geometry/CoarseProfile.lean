@@ -14,7 +14,6 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGrid
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Int.Interval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -215,26 +214,10 @@ private theorem twoDirectionProfile_le_step {n C a : ℕ}
         mul_le_mul_of_nonneg_left (by linarith only [hK]) (Nat.cast_nonneg C)
     _ = _ := by push_cast; simp only [K, U]; ring
 
-private theorem card_le_length_square_of_weaklyVisible {n : ℕ} {X : List (Fin n)}
-    {G : History n} (hlen : X.length = n) (hweak : WeaklyVisible X G) :
-    G.card ≤ X.length ^ 2 := by
-  have hsub : G ⊆ (Finset.univ : Finset (Fin n)) ×ˢ Finset.Icc (1 : ℤ) (X.length : ℤ) := by
-    intro p hp
-    exact Finset.mem_product.mpr ⟨Finset.mem_univ _, Finset.mem_Icc.mpr (hweak.row_bounds hp)⟩
-  calc
-    G.card ≤ ((Finset.univ : Finset (Fin n)) ×ˢ Finset.Icc (1 : ℤ) (X.length : ℤ)).card :=
-      Finset.card_le_card hsub
-    _ = n * X.length := by
-      have hIcc : (Finset.Icc (1 : ℤ) (X.length : ℤ)).card = X.length := by
-        rw [Int.card_Icc]
-        omega
-      rw [Finset.card_product, Finset.card_univ, Fintype.card_fin, hIcc]
-    _ = X.length ^ 2 := by rw [hlen, pow_two]
-
 /-- End-to-end conditional linear point bound: any `s`-pattern-avoiding weakly visible history
 satisfying a single-direction `RightwardGridStep` bound and a unit-width profile budget has at
 most `A * X.length` points for a constant `A` depending only on `(s, B, C, a)`. -/
-theorem exists_card_le_mul_length_of_rightward_grid_step (s B C a : ℕ) (hB : 0 < B)
+theorem exists_card_le_mul_length_of_rightward_grid_step (s B C a : ℕ)
     (hstep : ∀ {n : ℕ} {Y : List (Fin n)} {H : History n} {σ : Equiv.Perm (Fin s)},
       2 ≤ s → Y.length = n → WeaklyVisible Y H →
       AvoidsPermutation σ (initialGrid Y) → RightwardGridStep Y H C a) :
@@ -242,22 +225,21 @@ theorem exists_card_le_mul_length_of_rightward_grid_step (s B C a : ℕ) (hB : 0
       X.length = n →
       WeaklyVisible X G →
       AvoidsPermutation π (initialGrid X) →
-      (G.card : ℝ) ≤ (B : ℝ) * (X.length + (twoDirectionProfile X 1 G : ℝ)) →
+      G.card ≤ B * (X.length + twoDirectionProfile X 1 G) →
       G.card ≤ A * X.length := by
   by_cases hs : 2 ≤ s
-  · obtain ⟨A₀, hA₀⟩ := Multiscale.exists_linear_constant_of_grid_step (2 * C) a B hB
+  · obtain ⟨A₀, hA₀⟩ := Multiscale.exists_linear_constant_of_grid_step (2 * C) a B
     obtain ⟨A, hA⟩ := exists_nat_ge A₀
     refine ⟨A, fun π n X G hlen hweak havoid hunit => ?_⟩
-    have hquad := card_le_length_square_of_weaklyVisible hlen hweak
     have hcoeff : ((2 * C : ℕ) : ℝ) ≤ (2 : ℝ) ^ (2 * C) := by
       exact_mod_cast (Nat.lt_two_pow_self (n := 2 * C)).le
     have hreflect : AvoidsPermutation (π.trans Fin.revPerm) (initialGrid (X.map Fin.rev)) := by
       rw [initialGrid_reflect]
       exact (avoidsPermutation_rev_col_iff π (initialGrid X)).mpr havoid
+    have hunitR : (G.card : ℝ) ≤ (B : ℝ) * (X.length + (twoDirectionProfile X 1 G : ℝ)) := by
+      exact_mod_cast hunit
     have hbound := hA₀ X.length (G.card : ℝ) (twoDirectionProfile X 1 G : ℝ)
-      (fun D => (twoDirectionProfile X D G : ℝ)) (Nat.cast_nonneg _)
-      (by exact_mod_cast hquad) hunit (le_add_of_nonneg_left (Nat.cast_nonneg _))
-      (fun _ => Nat.cast_nonneg _)
+      (fun D => (twoDirectionProfile X D G : ℝ)) hunitR (le_add_of_nonneg_left (Nat.cast_nonneg _))
       (fun _ hD => by simp [twoDirectionProfile_eq_zero_of_length_le hweak hD])
       (fun D d k hD hd hfactor hk =>
         (twoDirectionProfile_le_step (hstep hs hlen hweak havoid)
@@ -266,12 +248,13 @@ theorem exists_card_le_mul_length_of_rightward_grid_step (s B C a : ℕ) (hB : 0
           (mul_le_mul_of_nonneg_right hcoeff
             (by unfold Multiscale.logFactor; positivity)))
     exact_mod_cast hbound.trans (mul_le_mul_of_nonneg_right hA (Nat.cast_nonneg _))
-  · refine ⟨0, fun π n X G hlen hweak havoid _ => ?_⟩
+  · refine ⟨0, fun π n X G _ hweak havoid _ => ?_⟩
     have hempty : initialGrid X = ∅ := eq_empty_of_avoidsPermutation_of_le_one (by omega) havoid
     have hzero : X.length = 0 := by
       simpa only [hempty, Finset.card_empty] using (card_initialGrid X).symm
-    have hquad := card_le_length_square_of_weaklyVisible hlen hweak
-    rw [hzero] at hquad
-    simpa only [zero_pow (by decide : 2 ≠ 0), zero_mul] using hquad
+    have hGempty : G = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun p hp => by
+      have ⟨hlo, hhi⟩ := hweak.row_bounds hp
+      omega
+    simp [hGempty]
 
 end Cslib.DataStructure.SplayTree.Geometry

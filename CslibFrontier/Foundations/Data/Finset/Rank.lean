@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC, Erik Demaine, Renfei Zhou. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Anthropic, PBC, Erik Demaine, Renfei Zhou
 -/
 
 module
@@ -13,9 +13,9 @@ public import Mathlib.Data.Finset.Card
 /-!
 # Predecessor-count rank on finite linearly ordered sets
 
-This module defines `Finset.orderedRank s x`, the number of elements in `s : Finset α` strictly
-preceding `x`, and proves strict monotonicity on `s` together with the image identity
-`s.image (orderedRank s) = Finset.range s.card`.
+This module extracts `Finset.orderedRank s x`, the number of elements in `s : Finset α` strictly
+preceding `x`, together with strict monotonicity on `s` and the image identity
+`s.image (orderedRank s) = Finset.range s.card` from `CslibFrontier.Foundations.Data.Finset.Lowest`.
 
 ## Main definitions
 

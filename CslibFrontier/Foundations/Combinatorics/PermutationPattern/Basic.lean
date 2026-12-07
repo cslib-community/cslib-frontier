@@ -66,8 +66,7 @@ theorem containsPermutation_zero {α β : Type*} [Preorder α] [Preorder β]
     (p : Equiv.Perm (Fin 0)) (S : Finset (α × β)) : ContainsPermutation p S :=
   ⟨Fin.elim0, Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
 
-/-- Only the empty point set avoids the unique permutation of size `1`. -/
-theorem eq_empty_of_avoidsPermutation_one {α β : Type*} [Preorder α] [Preorder β]
+private theorem eq_empty_of_avoidsPermutation_one {α β : Type*} [Preorder α] [Preorder β]
     {p : Equiv.Perm (Fin 1)} {S : Finset (α × β)} (h : AvoidsPermutation p S) : S = ∅ := by
   by_contra hne
   obtain ⟨q, hq⟩ := Finset.ne_empty_iff_nonempty.mp hne
