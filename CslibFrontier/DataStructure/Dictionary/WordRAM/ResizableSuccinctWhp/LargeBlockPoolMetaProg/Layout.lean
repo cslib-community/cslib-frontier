@@ -469,6 +469,20 @@ theorem slabOf_idx_lt {L : BlockPoolLayout} {b vp : ℕ}
     (Nat.succ_mul b L.maxSlabs).symm ▸ Nat.mul_le_mul_right L.maxSlabs hb
   omega
 
+/-- Distinct `(b, vp)` coordinates with `vp₁, vp₂ < L.maxSlabs` map to distinct `slabOfReg`
+indices. -/
+theorem slabOf_idx_inj {L : BlockPoolLayout} {b₁ vp₁ b₂ vp₂ : ℕ}
+    (hvp₁ : vp₁ < L.maxSlabs) (hvp₂ : vp₂ < L.maxSlabs) (hne : b₁ ≠ b₂ ∨ vp₁ ≠ vp₂) :
+    b₁ * L.maxSlabs + vp₁ ≠ b₂ * L.maxSlabs + vp₂ := by
+  intro heq
+  rcases eq_or_ne b₁ b₂ with rfl | hb
+  · omega
+  · rcases lt_or_gt_of_ne hb with hlt | hgt
+    · have : b₁ * L.maxSlabs + L.maxSlabs ≤ b₂ * L.maxSlabs := by nlinarith
+      omega
+    · have : b₂ * L.maxSlabs + L.maxSlabs ≤ b₁ * L.maxSlabs := by nlinarith
+      omega
+
 /-- Index `b * (6 * L.K) + rk` lies within `tailRingReg`. -/
 theorem tailRing_idx_lt {L : BlockPoolLayout} {b rk : ℕ}
     (hb : b < L.M) (hrk : rk < 6 * L.K) :
@@ -813,6 +827,10 @@ private theorem realizesBounded_wrSlot (slot : Fin 13) (NFn : BlockPoolLayout �
 @[expose] def wrBktMetaProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (idx, val)) => writePackedGenProg ((((L.bktMetaBase, 0), (L.ptrBits, L.w)), idx), val)
 
+/-- Write `(idx, val)` into `slabOfReg`. -/
+@[expose] def wrSlabOfIdxProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
+  | (L, (idx, val)) => writePackedGenProg ((((L.slabOfBase, 0), (L.ptrBits, L.w)), idx), val)
+
 /-- Write `(idx, val)` into `tailRingReg`. -/
 @[expose] def wrTailRingIdxProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (idx, val)) => writePackedGenProg ((((L.tailRingBase, 0), (L.ptrBits, L.w)), idx), val)
@@ -867,6 +885,14 @@ theorem realizesBounded_wrBktMeta :
       (fun w (L, (idx, val)) _ => L.Valid w ∧ idx < L.bktStride * L.M ∧ Fits w val)
       (fun _ _ => 0) :=
   realizesBounded_wrSlot 8 (fun L => L.bktStride * L.M) (fun h => h.hfitRegs.2.1)
+
+/-- Bounded realization for `wrSlabOfIdxProg`. -/
+theorem realizesBounded_wrSlabOfIdx :
+    RealizesBounded .exact wrSlabOfIdxProg
+      (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
+      (fun w (L, (idx, val)) _ => L.Valid w ∧ idx < L.M * L.maxSlabs ∧ Fits w val)
+      (fun _ _ => 0) :=
+  realizesBounded_wrSlot 9 (fun L => L.M * L.maxSlabs) (fun h => h.hfitRegs.2.2.1)
 
 /-- Bounded realization for `wrTailRingIdxProg`. -/
 theorem realizesBounded_wrTailRingIdx :
@@ -1002,6 +1028,17 @@ theorem ft_wrBktMeta {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.Stat
         L.rdBktMeta t.mem idx = val ∧
         ∀ idx', idx' ≠ idx → L.rdBktMeta t.mem idx' = L.rdBktMeta s₀.mem idx' :=
   ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.1 hidx hv
+
+/-- Framed triple for writing one entry in `slabOfReg`. -/
+theorem ft_wrSlabOf {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+    (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
+    (hidx : idx < L.M * L.maxSlabs) (hv : val < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w s₀ (wrSlabOfIdxProg (L, (idx, val))) 4 L.slabOfReg
+      fun r t => r = () ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
+        readPacked L.slabOfBase L.ptrBits L.w t.mem idx = val ∧
+        ∀ idx', idx' ≠ idx → readPacked L.slabOfBase L.ptrBits L.w t.mem idx' =
+          readPacked L.slabOfBase L.ptrBits L.w s₀.mem idx' :=
+  ft_wrSlot hval hwf (BlockPoolLayout.inFrontier_bounds hfr).2.2.1 hidx hv
 
 /-- Framed triple for writing one entry in `tailRingReg`. -/
 theorem ft_wrTailRing {w idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
