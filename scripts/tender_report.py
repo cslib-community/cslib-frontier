@@ -33,8 +33,8 @@ REST API, and also checks open draft PRs for author-posted `RELEASED` lines, rep
   `HOLD-RELEASED` line from someone other than a hold's owner, a review `CLAIM` still in its lease,
   an unanswered `REQUEST_CHANGES` at the head from another reviewer, or an approval of the head
   that is not a verdict line naming a non-author reviewer. This section also flags a passing
-  `lean-checks` attempt that started before the latest pin change on the PR's reported `main`
-  base. Fetch `main` in a full checkout to enable that advisory. A later start date alone cannot
+  `lean-checks` attempt that started before the latest pin change on the live `main` branch.
+  Fetch `main` in a full checkout to enable that advisory. A later start date alone cannot
   establish which pins were tested.
 * **Approved at the head, not ready**: an active `HOLD`, required checks pending or failed,
   a conflict, mergeability not yet computed, or a base other than `main`.
@@ -65,9 +65,9 @@ accounts. "Approved" means agent or human review recorded in the PR; the
 report does not judge whether the review was sufficient, and the queueing reviewer still rereads
 the discussion. Mergeability is GitHub's cached answer for the current base.
 
-Cost: about one REST call per open PR (two for long timelines), plus two per approved
-candidate and one more per otherwise ready candidate whose base pins are known locally. Also one
-per closed PR that a `Depends-on:` line names and one per account that posted in the scanned PRs
+Cost: about one REST call per open PR (two for long timelines), two per approved candidate,
+and one lookup of live `main` plus one per otherwise ready candidate when that tip is available
+locally. Also one per closed PR that a `Depends-on:` line names and one per posting account
 (GitHub answers that permission lookup only for a caller with write access). It refuses to start
 with fewer than `--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
@@ -79,7 +79,6 @@ import argparse
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from functools import cache
 import json
 from pathlib import Path
 import re
@@ -265,9 +264,8 @@ def check_runs(gh: gr.GitHub, sha: str, names: Iterable[str] = REQUIRED_CHECKS) 
     return runs
 
 
-@cache
 def latest_pin_change(base: str) -> tuple[str, datetime] | None:
-    """Read the current base's latest pin change from local first-parent history."""
+    """Read the latest pin change on the given main revision's first-parent history."""
     if not re.fullmatch(r"[0-9a-f]{40}", base):
         return None
     try:
@@ -284,13 +282,10 @@ def latest_pin_change(base: str) -> tuple[str, datetime] | None:
         return None
 
 
-def pre_pin_check(gh: gr.GitHub, a: Analysis) -> str | None:
+def pre_pin_check(gh: gr.GitHub, head: str, pin: tuple[str, datetime]) -> str | None:
     """Flag CI evidence that started before the pin change's commit timestamp."""
-    pin = latest_pin_change(a.pr["base"].get("sha") or "")
-    if pin is None:
-        return None
     commit, committed = pin
-    runs = check_runs(gh, a.head, ("lean-checks",))
+    runs = check_runs(gh, head, ("lean-checks",))
     lean = latest_check(runs, "lean-checks", REQUIRED_CHECKS["ci-checks"])
     if not lean or lean.get("status") != "completed" or lean.get("conclusion") != "success":
         return None
@@ -552,6 +547,13 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
             continue
         candidates.append(a)
 
+    pin = None
+    if candidates:
+        # GitHub's PR record may retain the base SHA from an old check or merge. Every
+        # candidate here targets main, so check once against the actual branch tip instead.
+        main = gh.get(f"repos/{gh.repo}/git/ref/heads/main")["object"]["sha"]
+        pin = latest_pin_change(main)
+
     def probe(a: Analysis) -> tuple[str, list[str], bool | None]:
         state, failed = ci_state(check_runs(gh, a.head))
         return state, failed, mergeable(gh, a.number, sleep)
@@ -582,7 +584,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         if not a.at_head:
             checks.append(f"{link(a.other_approval, 'approval of this head')} is not a verdict "
                           "line")
-        if stale := pre_pin_check(gh, a):
+        if pin is not None and (stale := pre_pin_check(gh, a.head, pin)):
             checks.append(stale)
         entry = row(a, command=queue_command(a.number, a.head, gh.repo))
         if checks:

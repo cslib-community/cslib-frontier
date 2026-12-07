@@ -17,6 +17,7 @@ import tender_report as tr  # noqa: E402
 from test_gh_records import OLD, REPO, T0, fake_github, permission, stamp  # noqa: E402
 
 NOW = T0 + timedelta(hours=24)
+MAIN_REF = f"repos/{REPO}/git/ref/heads/main"
 
 
 def sha(number: int) -> str:
@@ -61,7 +62,8 @@ def runs(conclusion: str | None = "success", status: str = "completed", app: int
 
 def routes(pulls: list[dict], timelines: dict[int, list[dict]], checks: dict[int, dict] = {},
            mergeable: dict[int, object] = {}, extra: dict | None = None) -> dict:
-    found = {f"repos/{REPO}/pulls?state=open&per_page=100": pulls}
+    found = {f"repos/{REPO}/pulls?state=open&per_page=100": pulls,
+             MAIN_REF: {"object": {"sha": sha(9000)}}}
     for number, events in timelines.items():
         found[f"repos/{REPO}/issues/{number}/timeline?per_page=100"] = events
     for number, value in checks.items():
@@ -513,7 +515,7 @@ class CheckStateTests(unittest.TestCase):
 
 
 class PinCheckTests(unittest.TestCase):
-    def test_only_old_passing_lean_jobs_get_an_advisory(self):
+    def test_old_passing_lean_jobs_are_compared_to_live_main(self):
         entry = pr(1)
         entry["base"]["sha"] = OLD
         endpoint = (f"repos/{REPO}/commits/{sha(1)}/check-runs?check_name=lean-checks"
@@ -534,9 +536,9 @@ class PinCheckTests(unittest.TestCase):
                                         mergeable={1: {"mergeable": True}},
                                         extra={endpoint: {"check_runs": jobs}}))
                 with mock.patch.object(tr, "latest_pin_change",
-                                       return_value=(OLD, gr.parse_time(stamp(3)))) as pin:
+                                       return_value=(sha(8000), gr.parse_time(stamp(3)))) as pin:
                     report = tr.build_report(gh, NOW)
-                    pin.assert_called_once_with(OLD)
+                    pin.assert_called_once_with(sha(9000))
                 if advisory:
                     self.assertEqual(report["ready"], [])
                     self.assertIn("Verify a build on the current pins", tr.render(report))
