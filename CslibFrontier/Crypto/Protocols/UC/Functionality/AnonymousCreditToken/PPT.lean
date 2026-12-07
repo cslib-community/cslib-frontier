@@ -9,13 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
 public import CslibFrontier.Crypto.Protocols.UC.PPT
-public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
@@ -542,20 +539,20 @@ private theorem actInput_decode_len (n : ℕ) (w : List Bool) :
     | .spendReq nid c d => 16 * (encNat nid).length + 16 * c.length + 8 * (encNat d).length
     | .spendRefund _ r? => 16 * (encSilentOption encNat r?).length
     | _ => 0) ≤ 16 * w.length
-  cases h0 : w.headD false
-  · simp only [Decoder.sum, h0, Bool.false_eq_true, ↓reduceIte, actInputEquiv, Decoder.pair,
-      Decoder.bits, Equiv.coe_fn_symm_mk, id_eq]
+  dsimp only [Decoder.sum]
+  cases w.headD false
+  · dsimp only [Bool.false_eq_true, ↓reduceIte, actInputEquiv, Equiv.coe_fn_symm_mk,
+      Decoder.pair, Decoder.bits, id_eq]
     have hp := length_pairBitsNat_decode w.tail
     have ht : w.tail.length ≤ w.length := by simp only [List.length_tail]; exact Nat.sub_le _ 1
     change 16 * (undelimit w.tail).length +
       8 * (encNat (Decoder.nat.decode (dropDelimited w.tail))).length ≤ 16 * w.length
     omega
-  · cases h1 : w.tail.headD false
-    · simp only [Decoder.sum, h0, h1, Bool.false_eq_true, ↓reduceIte, actInputEquiv,
-        Equiv.coe_fn_symm_mk]; exact Nat.zero_le _
-    · cases h2 : w.tail.tail.headD false
-      · simp only [Decoder.sum, h0, h1, h2, Bool.false_eq_true, ↓reduceIte, actInputEquiv,
-          Decoder.pair, Decoder.bits, Equiv.coe_fn_symm_mk, id_eq]
+  · cases w.tail.headD false
+    · exact Nat.zero_le _
+    · cases w.tail.tail.headD false
+      · dsimp only [Bool.false_eq_true, ↓reduceIte, actInputEquiv, Equiv.coe_fn_symm_mk,
+          Decoder.pair, Decoder.bits, id_eq]
         set v := w.tail.tail.tail
         have hp := length_tripleNatBitsNat_decode v
         have ht : v.length ≤ w.length := by simp only [v, List.length_tail]; omega
@@ -563,20 +560,16 @@ private theorem actInput_decode_len (n : ℕ) (w : List Bool) :
           16 * (undelimit (dropDelimited v)).length +
           8 * (encNat (Decoder.nat.decode (dropDelimited (dropDelimited v)))).length ≤ 16 * w.length
         omega
-      · cases h3 : w.tail.tail.tail.headD false
-        · simp only [Decoder.sum, h0, h1, h2, h3, Bool.false_eq_true, ↓reduceIte, actInputEquiv,
-            Equiv.coe_fn_symm_mk]; exact Nat.zero_le _
-        · cases h4 : w.tail.tail.tail.tail.headD false
-          · simp only [Decoder.sum, h0, h1, h2, h3, h4, Bool.false_eq_true, ↓reduceIte,
-              actInputEquiv, Equiv.coe_fn_symm_mk]; exact Nat.zero_le _
-          · cases h5 : w.tail.tail.tail.tail.tail.headD false
-            · simp only [Decoder.sum, h0, h1, h2, h3, h4, h5, Bool.false_eq_true, ↓reduceIte,
-                actInputEquiv, Equiv.coe_fn_symm_mk]; exact Nat.zero_le _
-            · cases h6 : w.tail.tail.tail.tail.tail.tail.headD false
-              · simp only [Decoder.sum, h0, h1, h2, h3, h4, h5, h6, Bool.false_eq_true, ↓reduceIte,
-                  actInputEquiv, Equiv.coe_fn_symm_mk]; exact Nat.zero_le _
-              · simp only [Decoder.sum, h0, h1, h2, h3, h4, h5, h6, ↓reduceIte, actInputEquiv,
-                  Decoder.pair, Decoder.option, Equiv.coe_fn_symm_mk]
+      · cases w.tail.tail.tail.headD false
+        · exact Nat.zero_le _
+        · cases w.tail.tail.tail.tail.headD false
+          · exact Nat.zero_le _
+          · cases w.tail.tail.tail.tail.tail.headD false
+            · exact Nat.zero_le _
+            · cases w.tail.tail.tail.tail.tail.tail.headD false
+              · exact Nat.zero_le _
+              · dsimp only [↓reduceIte, actInputEquiv, Equiv.coe_fn_symm_mk,
+                  Decoder.pair, Decoder.option]
                 set u := dropDelimited w.tail.tail.tail.tail.tail.tail.tail
                 have hu : u.length ≤ w.length :=
                   (length_dropDelimited_le _).trans (by simp only [List.length_tail]; omega)
@@ -1686,43 +1679,40 @@ private theorem computable_factOnBackdoor (n : ℕ) {maxCredit : ℕ → ℕ}
       (encProd (actBackPort n).query (encACTState n))
       (encProd (actBackPort n).reply (encACTState n)) := by
   let encP := encProd (encACTState n) encNat
-  have hI : ComputableInPolyTime (fun p : ACTState n × ℕ =>
-      factOnBackdoor maxCredit (.deliverIssue p.2) p.1)
-      encP (encProd (actBackPort n).reply (encACTState n)) := by
-    have hst := computable_act_entryDispatch (n := n) (encG := encP)
-      (getSt := Prod.fst) (getList := fun p => p.1.issueReqs) (getIdx := Prod.snd)
-      (getCl := ACTIssueEntry.client) (toSum := fun e => issuePhaseEquiv e.phase)
-      (f₁ := fun p => p.1.1.1)
-      (f₂ := fun p => p.1.1.1.settleIssue maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
-      (f₃ := fun p => p.1.1.1)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (computable_act_settleIssue n hmax) (by fun_prop)
-    refine ((ComputableInPolyTime.const (encOut := (actBackPort n).reply) .ack).prod
-      hst).of_enc_eq fun p => ?_
-    congr 1; dsimp only [factOnBackdoor]
-    cases p.1.issueReqs[p.2]? with
-    | none => rfl
-    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
-  have hS : ComputableInPolyTime (fun p : ACTState n × ℕ =>
-      factOnBackdoor maxCredit (.deliverSpend p.2) p.1)
-      encP (encProd (actBackPort n).reply (encACTState n)) := by
-    have hst := computable_act_entryDispatch (n := n) (encG := encP)
-      (getSt := Prod.fst) (getList := fun p => p.1.spendReqs) (getIdx := Prod.snd)
-      (getCl := ACTSpendEntry.client) (toSum := fun e => spendPhaseEquiv e.phase)
-      (f₁ := fun p => p.1.1.1)
-      (f₂ := fun p => p.1.1.1.settleSpend maxCredit p.1.1.2 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (f₃ := fun p => p.1.1.1)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (computable_act_settleSpend n hmax) (by fun_prop)
-    refine ((ComputableInPolyTime.const (encOut := (actBackPort n).reply) .ack).prod
-      hst).of_enc_eq fun p => ?_
-    congr 1; dsimp only [factOnBackdoor]
-    cases p.1.spendReqs[p.2]? with
-    | none => rfl
-    | some e => rcases e with ⟨ph, cl⟩; cases ph <;> rfl
+  let encOut := encProd (actBackPort n).reply (encACTState n)
+  have hdeliver {E A₁ A₂ A₃ : Type} {encE : E ↪ List Bool} {e₁ : A₁ ↪ List Bool}
+      {e₂ : A₂ ↪ List Bool} {e₃ : A₃ ↪ List Bool} (getList : ACTState n → List E)
+      (getCl : E → Fin (n + 1)) (toSum : E → A₁ ⊕ A₂ ⊕ A₃) (mkQ : ℕ → ACTBackQ)
+      {settle : ((ACTState n × ℕ) × Fin (n + 1)) × A₂ → ACTState n}
+      (hSettle : ComputableInPolyTime settle
+        (encProd (encProd encP (encFinEnum (Fin (n + 1)))) e₂) (encACTState n))
+      (heq : ∀ s idx, factOnBackdoor maxCredit (mkQ idx) s =
+        (.ack, match (getList s)[idx]? with
+          | none => s
+          | some e => Sum.elim (fun _ => s)
+              (Sum.elim (fun b => settle (((s, idx), getCl e), b)) (fun _ => s)) (toSum e)))
+      (hList : ComputableInPolyTime getList (encACTState n) (encList encE) := by fun_prop)
+      (hCl : ComputableInPolyTime getCl encE (encFinEnum (Fin (n + 1))) := by fun_prop)
+      (hSum : ComputableInPolyTime toSum encE (encSum e₁ (encSum e₂ e₃)) := by fun_prop) :
+      ComputableInPolyTime (fun p : ACTState n × ℕ => factOnBackdoor maxCredit (mkQ p.2) p.1)
+        encP encOut :=
+    ((ComputableInPolyTime.const (encOut := (actBackPort n).reply) .ack).prod
+      (computable_act_entryDispatch (n := n) (encG := encP)
+        (getSt := Prod.fst) (getList := fun p => getList p.1) (getIdx := Prod.snd)
+        (getCl := getCl) (toSum := toSum)
+        (f₁ := fun (((s, _), _), _) => s) (f₂ := settle) (f₃ := fun (((s, _), _), _) => s)
+        (by fun_prop) (hList.comp (by fun_prop)) (by fun_prop) hCl hSum
+        (by fun_prop) hSettle (by fun_prop))).of_enc_eq fun p => congrArg _ (heq p.1 p.2)
+  have hI := hdeliver ACTState.issueReqs ACTIssueEntry.client (fun e => issuePhaseEquiv e.phase)
+    .deliverIssue (computable_act_settleIssue n hmax) fun s rid => by
+      simp only [factOnBackdoor]
+      rcases s.issueReqs[rid]? with _ | ⟨⟨_, _⟩ | ⟨_, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
+  have hS := hdeliver ACTState.spendReqs ACTSpendEntry.client (fun e => spendPhaseEquiv e.phase)
+    .deliverSpend (computable_act_settleSpend n hmax) fun s sid => by
+      simp only [factOnBackdoor]
+      rcases s.spendReqs[sid]? with _ | ⟨⟨_, _, _⟩ | ⟨_, _, _, _⟩ | ⟨_⟩, _⟩ <;> rfl
   have hpoll : ComputableInPolyTime (fun p : ACTState n × Unit =>
-      factOnBackdoor maxCredit .poll p.1)
-      (encProd (encACTState n) encUnit) (encProd (actBackPort n).reply (encACTState n)) := by
+      factOnBackdoor maxCredit .poll p.1) (encProd (encACTState n) encUnit) encOut := by
     dsimp only [factOnBackdoor]; fun_prop
   have hswap : ComputableInPolyTime (fun p : ACTBackQ × ACTState n => (p.2, actBackQEquiv p.1))
       (encProd (actBackPort n).query (encACTState n))
