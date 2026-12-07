@@ -21,6 +21,7 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Pointwise reduction and zero-knowledge simulation for the 3-copy GMW protocol
@@ -188,8 +189,8 @@ private theorem eval_bind_runTwoRound_reply1 {α β : Type} (μ : ProbComp β)
         ProbComp.eval (μ >>= fun b =>
           runTwoRound (f₂ b) r2 (OracleComp.query (Sum.inl n) >>= k) .init)
       simp only [h1, h2, ProbComp.eval_bind]
-      rw [PMF.bind_comm (ProbComp.eval μ), PMF.bind_comm (ProbComp.eval μ)]
-      refine congrArg (PMF.bind _) (funext fun u => ?_)
+      pmf_hoist (ProbComp.eval (ProbComp.unifFin n))
+      pmf_swap with u
       simpa only [ProbComp.eval_bind] using ih u
     | inr q =>
       have h1 (b : β) := runTwoRound_query_inr (f₁ b) r2 q k .init id
@@ -393,10 +394,7 @@ private theorem eval_bind_gameWithPads {β : Type} (d_pads : ProbComp (List (Lis
           (fun _ => proverReply2 s φ ch_guess bits seeds)
           prog .init) := by
   simp only [gmwRealWithPads, ProbComp.eval_bind, BitString.eval_sampleList]
-  rw [PMF.bind_comm]; refine congrArg (PMF.bind _) (funext fun ch_guess => ?_)
-  rw [PMF.bind_comm]; refine congrArg (PMF.bind _) (funext fun m₀ => ?_)
-  rw [PMF.bind_comm]; refine congrArg (PMF.bind _) (funext fun m₁ => ?_)
-  rw [PMF.bind_comm]; exact congrArg (PMF.bind _) (funext fun m₂ => PMF.bind_comm _ _ _)
+  pmf_swap
 
 private theorem proverReply1_eq_naorSelectPads (generator : List Bool → List Bool) (m : ℕ)
     (r openFlags bits : List Bool) (seeds pads : List (List Bool)) :
@@ -501,10 +499,7 @@ private theorem eval_bind_gmwSimWithPads {β : Type} (d_pads : ProbComp (List (L
           (fun _ => proverReply2 s φ ch_guess bits seeds) prog .init) := by
   simp only [gmwSimWithPads, gmwSampleSimCoins, bind_assoc, pure_bind,
     ProbComp.eval_bind, BitString.eval_sampleList]
-  rw [PMF.bind_comm]; refine congrArg (PMF.bind _) (funext fun ch_guess => ?_)
-  rw [PMF.bind_comm]; refine congrArg (PMF.bind _) (funext fun r₀ => ?_)
-  rw [PMF.bind_comm]; refine congrArg (PMF.bind _) (funext fun r₁ => ?_)
-  rw [PMF.bind_comm]; exact congrArg (PMF.bind _) (funext fun r₂ => PMF.bind_comm _ _ _)
+  pmf_swap
 
 private theorem eval_pads_runTwoRound_mask {β : Type} (generator : List Bool → List Bool)
     (s m : ℕ) (φ : CNF ℕ) (ch_guess openFlags bits : List Bool) (seeds : List (List Bool))

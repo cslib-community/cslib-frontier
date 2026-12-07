@@ -39,6 +39,7 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -706,8 +707,7 @@ private theorem dist_bind_pair_le {α β γ : Type} [Fintype α] [Fintype β] [F
       dist a₁ a₂ + dist b₁ b₂ := by
   have hswap (a : PMF α) (b : PMF β) :
       (a.bind fun x => b.map (x, ·)) = (b.bind fun y => a.map (·, y)) := by
-    simp only [PMF.map, Function.comp_def]
-    exact PMF.bind_comm a b fun x y => PMF.pure (x, y)
+    pmf_swap
   refine (dist_bind_le _ _ k).trans ((dist_triangle _ (a₂.bind fun x => b₁.map (x, ·)) _).trans ?_)
   refine add_le_add (dist_bind_le a₁ a₂ _) ?_
   rw [hswap a₂ b₁, hswap a₂ b₂]
@@ -731,7 +731,7 @@ private theorem dist_frontierLevelWithExpLaw_le (F : PrimeOrderGroupFamily) (d :
       frontierLevelWithExpLaw F d m k prog u v w μ =
         ((PMF.iid μ r).bind fun s => (PMF.iid (PMF.iid μ 2) Q).map (s, ·)).bind detKernel := by
     unfold frontierLevelWithExpLaw
-    simp only [PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [pmf_norm]
     congr 1; funext s
     set αs := List.ofFn fun j => (s j).val
     set pairLaw := (PMF.iid μ 2).map fun p =>
@@ -893,15 +893,13 @@ private theorem frontierLevelWithExpLaw_uniform_eq_multi (F : PrimeOrderGroupFam
     refine (iid_two_map (PMF.uniformOfFintype (ZMod (F.order d)))
       (fun a b => F.ddhFixedUWordRerandomize d (F.encode d u₀) (F.encode d v₀) (F.encode d w₀)
         a.val b.val)).trans ?_
-    simp only [ddhFixedURerandomizeLaw, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.map, Function.comp_def, Prod.map, PMF.bind_bind, PMF.pure_bind,
+    simp only [ddhFixedURerandomizeLaw, pmf_norm, PMF.map, Prod.map,
       F.ddhFixedUWordRerandomize_encode, ZMod.natCast_zmod_val]
   unfold frontierLevelWithExpLaw naorReingoldWordLevelTest
   rw [hpairLaw]
   simp only [iid_uniformOfFintype, PMF.monad_bind_eq_bind]
   symm
-  rw [PMF.bind_comm]
-  congr 1; funext suffix
+  pmf_swap with suffix
   let αs := List.ofFn fun j => (suffix j).val
   let valMap : F.Carrier d × F.Carrier d → List Bool × List Bool :=
     Prod.map (F.encode d) (F.encode d)
@@ -965,8 +963,7 @@ private theorem bind_ite_comm {α β γ : Type} (μ : PMF α) (ν : PMF γ) (p :
     [DecidablePred p] (f : α → γ → PMF β) (fallback : PMF β) :
     (μ.bind fun a => ν.bind fun c => if p c then f a c else fallback) =
       (ν.bind fun c => if p c then μ.bind fun a => f a c else fallback) := by
-  rw [PMF.bind_comm]
-  congr 1; funext c
+  pmf_swap with c
   by_cases hc : p c <;> simp [hc, PMF.bind_const]
 
 private theorem advantage_exactDDHRandom_le (F : PrimeOrderGroupFamily)
@@ -1144,7 +1141,7 @@ private theorem advantage_sampleModZModLaw_bind_le (n : ℕ) (d : F.Desc) {m : �
         detRun (α₀, α)) =
       (ν.bind fun α₀ => (PMF.iid ν m).map (α₀, ·)).bind detRun := by
     rw [iid_uniformOfFintype]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [pmf_norm]
   rw [hword, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
   have hd_step : dist μ ν ≤ 1 / 2 ^ n := by
     rw [dist_comm]
@@ -1188,14 +1185,10 @@ private theorem advantage_probNaorReingold_le (F : PrimeOrderGroupFamily)
       prog
   refine Eq.trans_le (congrArg (Game.advantage · _) ?_)
     (F.advantage_sampleModZModLaw_bind_le n d detRun)
-  simp only [ProbComp.eval_bind, ProbOracleComp.eval_interpret, ProbComp.eval_pure,
+  simp only [ProbOracleComp.eval_interpret,
     eval_sampleNaorReingoldExp_eq_map_val F n d,
-    eval_replicate_sampleNaorReingoldExp_eq_iid F n m d,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  congr 1
-  funext α₀
-  congr 1
-  funext α
+    eval_replicate_sampleNaorReingoldExp_eq_iid F n m d, pmf_norm]
+  pmf_swap with α₀ α
   dsimp only [detRun]
   congr 1; funext q
   cases q with
@@ -1521,8 +1514,7 @@ private theorem advantage_naorReingoldHashedIdeal_at_le (F : PrimeOrderGroupFami
       ((tableWith fun _ => PMF.uniformOfFintype (BitString ℓ)).bind detKernel) ≤
       (Q : ℝ≥0) * (NNReal.sqrt ((2 : ℝ≥0) ^ ℓ / (F.order d : ℝ≥0)) / 2) by
     refine Eq.trans_le (congrArg₂ Game.advantage ?_ ?_) h
-    · simp only [linearHashSeedLen, Cslib.BitString.uniformList, PMF.bind_map, PMF.bind_bind,
-        Function.comp_def, tableWith, seedLaw]
+    · simp only [linearHashSeedLen, Cslib.BitString.uniformList, tableWith, seedLaw, pmf_norm]
       congr 1; funext seed
       have hpi : PMF.pi (fun _ : BitString m => source.map (hashSeed seed)) =
           (PMF.uniformOfFintype (BitString m → ZMod (F.order d))).map
@@ -1547,8 +1539,7 @@ private theorem advantage_naorReingoldHashedIdeal_at_le (F : PrimeOrderGroupFami
             Cslib.BitString.LinearHash.wordHash_eq_ofFn, Cslib.BitString.ofList_ofFn,
             Cslib.BitString.blocksEquiv_apply, hashSeed]
         · simp [hq]
-    · simp only [linearHashSeedLen, Cslib.BitString.uniformList, PMF.bind_map, PMF.bind_bind,
-        Function.comp_def, tableWith, seedLaw]
+    · simp only [linearHashSeedLen, Cslib.BitString.uniformList, tableWith, seedLaw, pmf_norm]
       congr 1; funext seed
       rw [← PMF.pi_uniformOfFintype, run_eager_bitStringTable_eq_presample (hQ seed)]
   rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]

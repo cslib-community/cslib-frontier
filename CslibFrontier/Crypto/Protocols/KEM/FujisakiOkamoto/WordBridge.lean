@@ -1118,13 +1118,12 @@ private theorem eval_romIndCcaExperimentWord_eq {n : ℕ} (hfit : P.CiphertextFi
       ProbComp.eval ((P.savedCoinAdversary keyLen machine c d keyC keyD n).play
         (fun A' b => (P.finiteScheme keyLen n).romIndCcaExperiment keyGen' decaps' A' b) b) := by
   simp only [romIndCcaExperimentWord, RandomizedROAdversary.play, Scheme.romIndCcaExperiment,
-    ProbComp.eval_bind, hkeyGen, PMF.bind_map]
-  rw [PMF.bind_comm (ProbComp.eval (P.savedCoinAdversary keyLen machine c d keyC keyD n).coins)]
+    hkeyGen, pmf_norm]
+  pmf_hoist (ProbComp.eval keyGen')
   apply PMF.bind_congr_on_support
   rintro ⟨pk, dk⟩ hx
   obtain ⟨sk, hkeys'⟩ := hkeys pk dk hx
   have hfit' := hfit n pk sk hkeys'
-  simp only [Function.comp_def]
   rw [eval_run_withRO_encaps hfit']
   simp only [BitString.eval_sampleList, uniformList_eq_map_ofFn,
     ProbOracleComp.eval_run_interpret_eq_runWith, finiteScheme_pke, finiteScheme_sampleMsg,
@@ -1144,7 +1143,7 @@ private theorem eval_romIndCcaExperimentWord_eq {n : ℕ} (hfit : P.CiphertextFi
       (P.ccaWordOracle keyLen n (decaps n pk (dkRep dk)) ((P.finitePKE n).encDet pk m r).val)
       (represents_ccaWordOracle _ _ (hdecaps pk dk hx) (hlong pk (dkRep dk)) _)
       ⟨[(m, r)], [((false, m, (P.finitePKE n).encDet pk m r), kR)]⟩
-  simp only [hite, hrun, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [hite, hrun, pmf_norm]
   pmf_swap
 
 /-- **The `FO-notbot` word game is the typed game** of the saved-coin view, at a parameter where
@@ -1254,7 +1253,7 @@ private theorem eval_gameOn_romFilterCpaReductionWord_eq {n : ℕ} (hfit : P.Cip
       ((P.finiteScheme keyLen n).simFilterHandler (test' pk) pk ((P.finitePKE n).encDet pk m r))
       (P.simFilterWordHandler keyLen test n pk ((P.finitePKE n).encDet pk m r).val)
       (represents_simFilterWordHandler test test' pk _ hfit' (htest pk sk hkeys)) {}
-  simp only [hsel, hct, hrun, PMF.bind_bind, PMF.bind_map, Function.comp_def, lookup_simRep_isSome]
+  simp only [hsel, hct, hrun, pmf_norm, lookup_simRep_isSome]
   pmf_swap
 
 /-- **The `FO-notbot` reduction's game is the typed IND-CPA game** of the typed reduction
