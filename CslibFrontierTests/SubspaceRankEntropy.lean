@@ -3,7 +3,12 @@ Copyright (c) 2026 Josh Liebow-Feeser. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Josh Liebow-Feeser
 -/
+
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Probability.SubspaceRankEntropy
+import Mathlib.FieldTheory.Finite.Basic
 
 /-! # Client Tests for Subspace-Rank Cones and Group-Characterizable Entropy -/
 

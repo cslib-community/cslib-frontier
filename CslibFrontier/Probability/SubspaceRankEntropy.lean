@@ -27,7 +27,8 @@ linear-algebraic and finite-group-theoretic entropy cones inside $\Gamma^*_n$ an
 $\overline{\Gamma^*_n}$:
 
 1. **Subspace-rank vectors and Ingleton's inequality** ([Ingleton1971], consulted via [Kinser2011],
-   `arXiv:0905.1519v3`, §1.2, eq. (1), p. 2, and §2, Lemma 2, pp. 3–4):
+   `arXiv:0905.1519v3`, §1.2, eq. (1), p. 2, and the finite-field closure part of §2, Lemma 2(a),
+   pp. 3–4):
    - `subspaceRankVec`: the rank function $S \mapsto \dim_F(\bigsqcup_{i \in S} W_i)$ of $n$
      subspaces of a vector space over a division ring $F$, proved to be a Shannon polymatroid
      (`subspaceRankVec_isPolymatroid`).
@@ -36,8 +37,8 @@ $\overline{\Gamma^*_n}$:
    - `LinearEntropicRegion n` ($L_n^{\mathrm{lin}}$) and `SubspaceRankCone n` ($L_n$), with
      `ingleton_ineq_subspaceRankCone` and pullback closure (`subspaceRankCone_pullback`).
 
-2. **Chan–Yeung group-characterizable entropy vectors** ([ChanYeung2002], paywalled; consulted via
-   [MaoHassibi2009], `arXiv:0910.1335v1`, §I-A, pp. 2–3):
+2. **Chan–Yeung group-characterizable entropy vectors** ([ChanYeung2002], §III, Theorem 3.1,
+   p. 1993; also summarized in [MaoHassibi2009], `arXiv:0910.1335v1`, §I-A, pp. 2–3):
    - `groupEntVec G H` ($S \mapsto \log_2 [G : \bigcap_{i \in S} H_i]$) and
      `GroupCharacterizableRegion n` ($\Upsilon_n$).
    - `linearEntropic_subset_groupCharacterizable` ($L_n^{\mathrm{lin}} \subseteq \Upsilon_n$, via
@@ -60,8 +61,7 @@ $\overline{\Gamma^*_n}$:
   its Applications*, Academic Press, 1971, pp. 149–167 (not inspected directly; consulted via
   [Kinser2011], §1.2, eq. (1), p. 2).
 - [ChanYeung2002] T. H. Chan and R. W. Yeung, *On a relation between information inequalities and
-  group theory*, IEEE Trans. Inform. Theory 48(7):1992–1995, 2002 (paywalled; consulted via
-  [MaoHassibi2009], §I-A, pp. 2–3).
+  group theory*, IEEE Trans. Inform. Theory 48(7):1992–1995, 2002 (§III, Theorem 3.1, p. 1993).
 - [MaoHassibi2009] W. Mao and B. Hassibi, *Violating the Ingleton inequality with finite groups*,
   `arXiv:0910.1335v1`, 2009.
 - [Kinser2011] R. Kinser, *New inequalities for subspace arrangements*, J. Combin. Theory Ser. A
@@ -252,7 +252,8 @@ theorem ingleton_ineq_subspaceRankCone {n : ℕ} {h : Finset (Fin n) → ℝ}
       linarith
 
 /-- `SubspaceRankCone n` is closed under union-preserving subset-block pullbacks
-`S ↦ h (S.biUnion f)` ([Kinser2011], `arXiv:0905.1519v3`, §2, Lemma 2, pp. 3–4). -/
+`S ↦ h (S.biUnion f)` (finite-field closure part of [Kinser2011], `arXiv:0905.1519v3`,
+§2, Lemma 2(a), pp. 3–4). -/
 theorem subspaceRankCone_pullback {n m : ℕ} (f : Fin m → Finset (Fin n))
     {h : Finset (Fin n) → ℝ} (hh : h ∈ SubspaceRankCone n) :
     (fun S : Finset (Fin m) => h (S.biUnion f)) ∈ SubspaceRankCone m := by
@@ -316,19 +317,6 @@ group `G` and `n` subgroups `H : Fin n → Subgroup G`. -/
   {h | ∃ (G : Type) (_ : Group G) (_ : Fintype G) (H : Fin n → Subgroup G),
       h = groupEntVec G H}
 
-private theorem dualAnnihilator_biSup {n : ℕ} {F V : Type*} [Field F] [AddCommGroup V]
-    [Module F V] (W : Fin n → Submodule F V) (S : Finset (Fin n)) :
-    (⨅ i ∈ S, (W i).dualAnnihilator) = (⨆ i ∈ S, W i).dualAnnihilator := by
-  ext φ
-  simp only [Submodule.mem_iInf, Submodule.mem_dualAnnihilator]
-  constructor
-  · intro hS u hu
-    let K : Submodule F V := LinearMap.ker φ
-    have hUK : (⨆ i ∈ S, W i) ≤ K := iSup₂_le fun i hi v hv => hS i hi v hv
-    exact hUK hu
-  · intro hU i hi u hu
-    exact hU u (le_biSup W hi hu)
-
 /-- Every finite-field linear entropy vector is group-characterizable
 (`LinearEntropicRegion n ⊆ GroupCharacterizableRegion n`), realized by the additive dual group
 `Multiplicative (Module.Dual F (Fin m → F))` and dual annihilator subgroups `(W i).dualAnnihilator`.
@@ -354,8 +342,7 @@ theorem linearEntropic_subset_groupCharacterizable {n : ℕ} :
     simp only [Subgroup.mem_iInf]
     change (∀ i ∈ S, Multiplicative.toAdd x ∈ (W i).dualAnnihilator) ↔
       Multiplicative.toAdd x ∈ U.dualAnnihilator
-    rw [← dualAnnihilator_biSup W S]
-    simp only [Submodule.mem_iInf]
+    simp only [U, Submodule.dualAnnihilator_iSup_eq, Submodule.mem_iInf]
   rw [hinf]
   have hcard_mul := Subgroup.card_mul_index (toMulSub U.dualAnnihilator)
   have hG_card : Nat.card G = (Fintype.card F) ^ Module.finrank F (Module.Dual F (Fin m → F)) := by

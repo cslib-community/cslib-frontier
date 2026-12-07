@@ -1543,7 +1543,7 @@ In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [
 
 Terence H. Chan and Raymond W. Yeung.
 "On a relation between information inequalities and group theory."
-*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC; the paywalled IEEE Xplore PDF was not inspected locally, and the group-characterizable entropy region $\Upsilon_n \subseteq \Gamma^*_n$ is consulted via [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3.
+*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 ; MIT 6.454 PDF at https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC; Section III, Theorem 3.1, printed p. 1993 (group-characterizable entropy vectors lie in $\Gamma^*_n$ via uniform left-coset random variables) verified in the independent source check on PR `#11934` (also summarized in [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3).
 Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
 
 <a id="charikar02"></a>
@@ -4014,7 +4014,7 @@ As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFro
 
 Ryan Kinser.
 "New inequalities for subspace arrangements."
-*Journal of Combinatorial Theory, Series A* 118(1), 152–161, 2011. https://doi.org/10.1016/j.jcta.2009.10.014 ; open preprint arXiv:0905.1519v3, https://arxiv.org/pdf/0905.1519 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-07 UTC against the arXiv:0905.1519v3 PDF (11 pages, 171,220 bytes, SHA-256 `ccad4442407c9b14bdafaea1dc18542ce775f54cc7e2c3927077585ca95352e4`): Section 1.2, eq. (1), p. 2 (Ingleton's inequality for arrangements of four subspaces and the realizable cone $R_n$) and Section 2, Lemma 2, pp. 3–4 (closure of realizable polymatroids under union-preserving pullbacks).
+*Journal of Combinatorial Theory, Series A* 118(1), 152–161, 2011. https://doi.org/10.1016/j.jcta.2009.10.014 ; open preprint arXiv:0905.1519v3, https://arxiv.org/pdf/0905.1519 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-07 UTC against the arXiv:0905.1519v3 PDF (11 pages, 171,220 bytes, SHA-256 `ccad4442407c9b14bdafaea1dc18542ce775f54cc7e2c3927077585ca95352e4`): Section 1.2, eq. (1), p. 2 (Ingleton's inequality for arrangements of four subspaces and the realizable cone $R_n$) and the finite-field closure assertion of Section 2, Lemma 2(a), pp. 3–4 (closure of the finite-field subspace-rank cone under union-preserving pullbacks).
 Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
 
 <a id="kirshnersamorodnitsky21"></a>
