@@ -39,8 +39,7 @@ has at least `2 ^ n / 2` leaves.
 * `Cslib.Circuits.Formula.two_pow_le_two_mul_leafCount_of_weaklyEquivalent_noncommPermanent`,
   `Cslib.Circuits.Formula.two_pow_le_two_mul_leafCount_of_weaklyEquivalent_cayleyDeterminant`
   ([Nisan1991NonCommutative], Theorem 2): a formula whose polynomial is weakly equivalent to the
-  permanent or determinant has `2 ^ n ≤ 2 * ℓ` for its `ℓ` leaves, and
-  `2 ^ n ≤ 2 * F.size + 2` for its size.
+  permanent or determinant has `2 ^ n ≤ 2 * ℓ` for its `ℓ` leaves.
 
 **Scope.** The polynomials live in the free algebra on `Fin (n * n)`, the variable `n * i + j`
 being the entry in row `i` and column `j` (`finProdFinEquiv`), as in
@@ -177,24 +176,6 @@ theorem two_pow_le_two_mul_leafCount_of_weaklyEquivalent_cayleyDeterminant
     (hF : WeaklyEquivalent F.noncommPolynomial (cayleyDeterminant K n)) :
     2 ^ n ≤ 2 * F.leafCount :=
   two_pow_le_two_mul_leafCount_of_weaklyEquivalent_noncommPermanent F
-    (hF.trans weaklyEquivalent_cayleyDeterminant_noncommPermanent)
-
-/-- A formula weakly equivalent to the permanent has `2 ^ n ≤ 2 * F.size + 2` for its number of
-operation nodes. -/
-theorem two_pow_le_two_mul_size_add_two_of_weaklyEquivalent_noncommPermanent
-    (F : Formula (arithSignature K) (n * n))
-    (hF : WeaklyEquivalent F.noncommPolynomial (noncommPermanent K n)) :
-    2 ^ n ≤ 2 * F.size + 2 :=
-  (two_pow_le_sum_rank_nisanMatrix_of_weaklyEquivalent hF).trans
-    (sum_rank_nisanMatrix_le_two_mul_size_add_two F (isHomogeneous_of_weaklyEquivalent hF))
-
-/-- A formula weakly equivalent to the determinant has `2 ^ n ≤ 2 * F.size + 2` for its number of
-operation nodes. -/
-theorem two_pow_le_two_mul_size_add_two_of_weaklyEquivalent_cayleyDeterminant
-    (F : Formula (arithSignature K) (n * n))
-    (hF : WeaklyEquivalent F.noncommPolynomial (cayleyDeterminant K n)) :
-    2 ^ n ≤ 2 * F.size + 2 :=
-  two_pow_le_two_mul_size_add_two_of_weaklyEquivalent_noncommPermanent F
     (hF.trans weaklyEquivalent_cayleyDeterminant_noncommPermanent)
 
 end Cslib.Circuits.Formula

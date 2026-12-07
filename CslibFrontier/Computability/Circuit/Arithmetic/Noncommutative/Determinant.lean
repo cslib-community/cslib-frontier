@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.ABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+import Mathlib.GroupTheory.Perm.DomMulAct
+import Mathlib.LinearAlgebra.Matrix.IsDiag
 
 /-!
 # The Nisan ranks of the non-commutative permanent and determinant
@@ -410,31 +413,6 @@ private theorem compl_of_entry [CommSemiring K] {f : FreeAlgebra K (Fin (k + m) 
   have := split_of_perm (g := Fin.append u v) (σ := σ) hσ
   simpa only [Fin.append_left, Fin.append_right] using And.intro this.1 this.2.1
 
-/-- The permutations of `Fin N` that preserve a set `S`, at most `|S|! (N - |S|)!` of them. -/
-private theorem card_stabilizer_le {N : ℕ} (S : Finset (Fin N)) :
-    (Finset.univ.filter fun ρ : Perm (Fin N) => ∀ x, ρ x ∈ S ↔ x ∈ S).card ≤
-      S.card.factorial * (N - S.card).factorial := by
-  classical
-  have hsub : (Finset.univ.filter fun ρ : Perm (Fin N) => ∀ x, ρ x ∈ S ↔ x ∈ S) ⊆
-      Finset.univ.image (fun p : Perm {x // x ∈ S} × Perm {x // x ∉ S} =>
-        p.1.subtypeCongr p.2) := by
-    intro ρ hρ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hρ
-    refine Finset.mem_image.2 ⟨(ρ.subtypePerm fun x => hρ x,
-      ρ.subtypePerm fun x => not_congr (hρ x)), Finset.mem_univ _, ?_⟩
-    ext x
-    by_cases hx : x ∈ S
-    · rw [Equiv.Perm.subtypeCongr.left_apply _ _ hx]
-      rfl
-    · rw [Equiv.Perm.subtypeCongr.right_apply _ _ hx]
-      rfl
-  calc _ ≤ (Finset.univ.image (fun p : Perm {x // x ∈ S} × Perm {x // x ∉ S} =>
-          p.1.subtypeCongr p.2)).card := Finset.card_le_card hsub
-    _ ≤ (Finset.univ : Finset (Perm {x // x ∈ S} × Perm {x // x ∉ S})).card :=
-        Finset.card_image_le
-    _ = S.card.factorial * (N - S.card).factorial := by
-        simp [Fintype.card_perm, Fintype.card_subtype_compl]
-
 /-- At most `|S₁|! (N - |S₁|)!` permutations of `Fin N` map `S₁` onto `S₂`. -/
 private theorem card_image_eq_le {N : ℕ} (S₁ S₂ : Finset (Fin N)) :
     (Finset.univ.filter fun σ : Perm (Fin N) => S₁.image σ = S₂).card ≤
@@ -452,41 +430,22 @@ private theorem card_image_eq_le {N : ℕ} (S₁ S₂ : Finset (Fin N)) :
         rwa [← σ.injective hyx]
       · exact fun hx => Finset.mem_image_of_mem _ hx
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ₀
-    refine le_trans (Finset.card_le_card_of_injOn (fun σ => σ₀⁻¹ * σ) ?_ ?_)
-      (card_stabilizer_le S₁)
+    -- the permutations preserving `S₁` are those preserving its indicator function
+    have hstab : (Finset.univ.filter fun ρ : Perm (Fin N) =>
+          (fun x => decide (x ∈ S₁)) ∘ ρ = fun x => decide (x ∈ S₁)).card =
+        S₁.card.factorial * (N - S₁.card).factorial := by
+      rw [← Fintype.card_subtype, DomMulAct.stabilizer_card, Fintype.prod_bool]
+      simp [Fintype.card_subtype_compl]
+    refine le_trans (Finset.card_le_card_of_injOn (fun σ => σ₀⁻¹ * σ) ?_ ?_) hstab.le
     · intro σ hσ
       simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hσ
-      refine Finset.mem_coe.2 (Finset.mem_filter.2 ⟨Finset.mem_univ _, fun x => ?_⟩)
+      refine Finset.mem_coe.2 (Finset.mem_filter.2 ⟨Finset.mem_univ _, funext fun x => ?_⟩)
       have h₀ : σ₀ ((σ₀⁻¹ * σ) x) = σ x := by simp
+      refine decide_eq_decide.2 ?_
       rw [← key σ₀ hσ₀ ((σ₀⁻¹ * σ) x), h₀]
       exact key σ hσ x
     · intro σ _ τ _ h
       exact mul_left_cancel h
-
-/-- **Rows with a private nonzero entry are independent**: if the rows `r b` meet the columns
-`c b'` in a nonzero entry only for `b = b'`, and always for `b = b'`, then there are at most
-`rank M` of them. -/
-private theorem card_le_rank_of_diagonal [Field K] {R C ι : Type*} [Fintype ι] [Finite R]
-    [Finite C] (M : Matrix R C K) (r : ι → R) (c : ι → C) (hdiag : ∀ b, M (r b) (c b) ≠ 0)
-    (hoff : ∀ b b', M (r b) (c b') ≠ 0 → b = b') : Fintype.card ι ≤ M.rank := by
-  have hli : LinearIndependent K fun b : ι => M.row (r b) := by
-    rw [Fintype.linearIndependent_iff]
-    intro l hl b0
-    have h0 := congrFun hl (c b0)
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] at h0
-    rw [Finset.sum_eq_single b0 (fun b _ hb => ?_) (fun h => absurd (Finset.mem_univ _) h)] at h0
-    · exact (mul_eq_zero.1 h0).resolve_right (hdiag b0)
-    · have : M (r b) (c b0) = 0 := by
-        by_contra hne
-        exact hb (hoff b b0 hne)
-      change l b * M (r b) (c b0) = 0
-      rw [this, mul_zero]
-  calc Fintype.card ι
-      = Module.finrank K (Submodule.span K (Set.range fun b : ι => M.row (r b))) :=
-        (finrank_span_eq_card hli).symm
-    _ ≤ Module.finrank K (Submodule.span K (Set.range M.row)) :=
-        Submodule.finrank_mono (Submodule.span_mono (Set.range_subset_iff.2 fun b => ⟨_, rfl⟩))
-    _ = M.rank := Matrix.finrank_span_range_row M
 
 open scoped Classical in
 /-- **The rank bound from the support**: if every word of `f` is a rearrangement of the word of a
@@ -528,7 +487,9 @@ private theorem choose_le_rank_of_support [Field K] {f : FreeAlgebra K (Fin (k +
     exact Prod.ext (compl_injective (e1.1.symm.trans e2.1))
       (compl_injective (e1.2.symm.trans e2.2))
   have hrank : T.card ≤ M.rank := by
-    simpa using card_le_rank_of_diagonal M r c hdiag hoff
+    simpa using Matrix.card_le_rank_of_submatrix_eq_diagonal M r c hdiag
+      (Matrix.IsDiag.diagonal_diag (A := M.submatrix r c)
+        fun b b' h => by_contra fun hne => h (hoff b b' hne)).symm
   -- counting: every block carries at most `k! m!` permutations
   have hfiber : ∀ b ∈ T, (Finset.univ.filter fun σ => κ σ = b).card ≤
       k.factorial * m.factorial := by

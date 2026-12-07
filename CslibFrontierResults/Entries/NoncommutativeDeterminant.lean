@@ -53,6 +53,6 @@ register_result "nisan-noncommutative-determinant-permanent" where
     the determinant (n ≥ 1, homogeneous layered ABPs and general ABPs alike), and at least 2^n \
     for any polynomial weakly equivalent to them. A formula over the n * n entries whose \
     polynomial is weakly equivalent to the permanent or the determinant has 2^n ≤ 2ℓ for its ℓ \
-    leaves, input leaves and constants alike (Theorem 2, whose F(f) ≥ 2^Ω(n) is made explicit; \
-    via the bound ℓ ≤ size + 1 also 2^n ≤ 2 * size + 2). Not covered: the upper bound \
+    leaves, input leaves and constants alike (Theorem 2, whose F(f) ≥ 2^Ω(n) is made explicit). \
+    Not covered: the upper bound \
     C(perm) = O(n 2^n) of Theorem 3, circuits other than formulas, and the monotone variants."

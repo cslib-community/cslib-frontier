@@ -31,6 +31,8 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
 * `Matrix.rank_add_le`, `Matrix.rank_sub_le`: rank is subadditive.
 * `Matrix.rank_fromBlocks_zero_zero`: the rank of a block-diagonal rectangular matrix is the
   sum of the ranks of its diagonal blocks.
+* `Matrix.card_le_rank_of_submatrix_eq_diagonal`: a diagonal submatrix with nonzero diagonal
+  bounds the rank from below.
 * `Matrix.rank_neg`: negation preserves rank.
 * `Matrix.rank_smul_le`: scaling does not increase rank.
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
@@ -101,6 +103,17 @@ theorem rank_fromBlocks_zero_zero {i j : Type*} [Finite j] (A : Matrix m n K) (B
   rw [← finrank_range_mulVecLin, ← e.finrank_map_eq, ← LinearMap.range_comp, h,
     LinearEquiv.range_comp, LinearMap.range_prodMap, (Submodule.prodEquiv ..).finrank_eq,
     Module.finrank_prod, A.finrank_range_mulVecLin, B.finrank_range_mulVecLin]
+
+/-- **A diagonal submatrix with nonzero diagonal bounds the rank from below**: if the rows `r` and
+the columns `c` of `M` meet in a diagonal matrix with no zero on the diagonal, then there are at
+most `M.rank` of them. -/
+theorem card_le_rank_of_submatrix_eq_diagonal {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (M : Matrix m n K) (r : ι → m) (c : ι → n) {d : ι → K} (hd : ∀ i, d i ≠ 0)
+    (h : M.submatrix r c = diagonal d) : Fintype.card ι ≤ M.rank := by
+  classical
+  refine le_of_eq_of_le ?_ (rank_submatrix_le M r c)
+  rw [h, rank_diagonal]
+  exact (Fintype.card_congr (Equiv.subtypeUnivEquiv hd)).symm
 
 /-- **Rank factorization**: a matrix with finitely many columns is the product of a matrix with
 `A.rank` columns and a matrix with `A.rank` rows. The first factor lists a basis of the column

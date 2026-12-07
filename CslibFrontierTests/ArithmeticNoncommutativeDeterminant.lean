@@ -166,13 +166,4 @@ example : 2 ^ 2 ≤ 2 * detF.leafCount :=
   two_pow_le_two_mul_leafCount_of_weaklyEquivalent_cayleyDeterminant detF
     (noncommPolynomial_detF ▸ WeaklyEquivalent.refl _)
 
-/-- The same in operation nodes: the permanent formula has three. -/
-example : permF.size = 3 ∧ 2 ^ 2 ≤ 2 * permF.size + 2 :=
-  ⟨by decide +kernel, two_pow_le_two_mul_size_add_two_of_weaklyEquivalent_noncommPermanent permF
-    (noncommPolynomial_permF ▸ WeaklyEquivalent.refl _)⟩
-
-example : 2 ^ 2 ≤ 2 * detF.size + 2 :=
-  two_pow_le_two_mul_size_add_two_of_weaklyEquivalent_cayleyDeterminant detF
-    (noncommPolynomial_detF ▸ WeaklyEquivalent.refl _)
-
 end CslibFrontierTests.ArithmeticNoncommutativeDeterminant

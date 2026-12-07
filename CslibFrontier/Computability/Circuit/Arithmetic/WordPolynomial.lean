@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.ListProd
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
 /-!
 # Word polynomials and iterated matrix multiplication
@@ -674,13 +675,6 @@ private theorem relMatrix_wordPoly_apply (τ : ℕ)
     sideDigits_wordMerge_neg]
   rfl
 
-/-- A matrix containing an identity submatrix has rank at least its size. -/
-private theorem card_le_rank_of_submatrix_eq_one {α β γ F : Type*} [Field F] [Finite β]
-    [Fintype γ] [DecidableEq γ] (M : Matrix α β F) (f : γ → α) (g : γ → β)
-    (h : M.submatrix f g = 1) : Fintype.card γ ≤ M.rank := by
-  rw [← Matrix.rank_one (R := F) (n := γ), ← h]
-  exact Matrix.rank_submatrix_le _ _ _
-
 private theorem sum_eq_wordStringLen_sub : (∑ i, w i) =
     (wordStringLen (0 ≤ ·) (wordSeq w) d : ℤ) - wordStringLen (· < 0) (wordSeq w) d := by
   rw [wordStringLen_sub, wordPrefixSum, ← Fin.sum_univ_eq_sum_range]
@@ -712,10 +706,10 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
       rw [Nat.add_sub_cancel' hba] at hlt
       exact exists_choiceValue_eq (w := w) _ hlt
     choose g hg using hrow
-    refine card_le_rank_of_submatrix_eq_one _ g id ?_
+    refine Matrix.card_le_rank_of_submatrix_eq_diagonal _ g id (d := 1) (fun _ => one_ne_zero) ?_
     ext c c'
     rw [Matrix.submatrix_apply, relMatrix_wordPoly_apply, hg, id,
-      prefixRest_add_left (choiceValue_lt _ c) hba, Matrix.one_apply]
+      prefixRest_add_left (choiceValue_lt _ c) hba, Matrix.diagonal_apply, Pi.one_apply]
     by_cases h : c = c'
     · simp [h]
     · simp [h, (choiceValue_injective _).ne h]
@@ -729,10 +723,10 @@ theorem rank_relMatrix_wordPoly {K : Type*} [Field K] {τ : ℕ}
       rw [Nat.add_sub_cancel' hab.le] at hlt
       exact exists_choiceValue_eq (w := w) _ hlt
     choose g hg using hcol
-    refine card_le_rank_of_submatrix_eq_one _ id g ?_
+    refine Matrix.card_le_rank_of_submatrix_eq_diagonal _ id g (d := 1) (fun _ => one_ne_zero) ?_
     ext r r'
     rw [Matrix.submatrix_apply, relMatrix_wordPoly_apply, hg, id,
-      prefixRest_add_right (choiceValue_lt _ r') hab, Matrix.one_apply]
+      prefixRest_add_right (choiceValue_lt _ r') hab, Matrix.diagonal_apply, Pi.one_apply]
     by_cases h : r = r'
     · simp [h]
     · simp [h, (choiceValue_injective _).ne (Ne.symm h)]
