@@ -5,19 +5,25 @@ name: bump/next
 # `main` into the branch, advances the pins to the head of upstream cslib `main`, pushes, starts
 # Lean CI on the branch and keeps one tracking issue for whatever needs a person.
 #
-# Two properties of the workflow token shape this file:
-# - A push made with GITHUB_TOKEN starts no workflow run, so the script starts Lean CI itself with
-#   `gh workflow run lean_action_ci.yml --ref bump/next`; `workflow_dispatch` is exempt from that
-#   rule.
-# - GITHUB_TOKEN cannot push commits that change `.github/workflows/`, which a merge of `main`
-#   contains whenever a workflow changed there since the last merge. With the optional secret
-#   BUMP_NEXT_TOKEN (a fine-grained token or GitHub App token for this repository with
-#   `contents: write` and `workflows: write`) the push uses that instead. Without it, such a push
-#   is rejected, the tracking issue asks a maintainer to push the merge of `main`, and the next
-#   run carries on from there.
+# The push needs the secret BUMP_NEXT_TOKEN; the workflow's own GITHUB_TOKEN cannot do it:
+# - The `bump branches` ruleset on `refs/heads/bump/**` restricts updates to accounts with the
+#   admin or maintain role. GITHUB_TOKEN acts as the Actions app, which has no role and which
+#   GitHub does not accept as a bypass actor of a repository ruleset here.
+# - GITHUB_TOKEN also cannot push commits that change `.github/workflows/`, which a merge of
+#   `main` contains whenever a workflow changed there since the last merge.
+# BUMP_NEXT_TOKEN is therefore a token whose actor the ruleset authorizes: one of an account with
+# the admin or maintain role on this repository, with `contents: write` and `workflows: write`.
+# The script never pushes with GITHUB_TOKEN. When the secret is missing, the run does no work,
+# says so in the tracking issue and fails; when the push is rejected (a token without the role
+# or without `workflows: write`), it reports the rejection there and fails. Either way the
+# branch stays as it was and the next run starts again from it.
 #
-# A manual run does the same as a scheduled one. The script pushes without force, so the `bump/*`
-# ruleset can forbid force pushes and deletion for everyone.
+# GITHUB_TOKEN does the rest: it reads the branch's Lean CI runs, writes the issue and starts
+# Lean CI with `gh workflow run lean_action_ci.yml --ref bump/next`. The script starts that run
+# itself because the workflow has no `push` trigger for the branch, and `workflow_dispatch` is
+# one of the two events that a GITHUB_TOKEN may start.
+#
+# A manual run does the same as a scheduled one. The script never pushes with force.
 on:
   schedule:
     - cron: "41 5 * * *"
@@ -36,7 +42,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
-      contents: write   # push bump/next
+      contents: read    # the push uses BUMP_NEXT_TOKEN, not this token
       actions: write    # read the branch's Lean CI runs and start one
       issues: write     # the tracking issue
     steps:
@@ -57,5 +63,5 @@ jobs:
       - name: Merge main, advance the pin, push and start Lean CI
         env:
           GH_TOKEN: ${{ github.token }}
-          PUSH_TOKEN: ${{ secrets.BUMP_NEXT_TOKEN || github.token }}
+          PUSH_TOKEN: ${{ secrets.BUMP_NEXT_TOKEN }}
         run: python3 -B scripts/bump_next.py --repo "$GITHUB_REPOSITORY"

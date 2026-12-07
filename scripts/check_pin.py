@@ -11,8 +11,9 @@ commitment is "the base pin is upstream cslib `main` at a SHA; never a fork" (AG
 
 Without `--bump-next-pr` the script checks the checked-out pins:
 
-- `lakefile.toml` requires cslib from `CSLIB_URL` at a full commit hash, and the cslib entry of
-  `lake-manifest.json` has that URL and hash;
+- `lakefile.toml` has cslib as its only direct requirement, from `CSLIB_URL` at a full commit
+  hash, there is no `lakefile.lean` beside it, and the cslib entry of `lake-manifest.json` has
+  that URL and hash;
 - that commit is on upstream `main` (GitHub's comparison of it with `main` is `ahead` or
   `identical`);
 - every other package in `lake-manifest.json` is the one cslib's own `lake-manifest.json` locks at
@@ -22,13 +23,14 @@ Without `--bump-next-pr` the script checks the checked-out pins:
 
 `scripts/check_docs.py --config-only` checks that the documentation projects' lockfiles follow
 these. With `--if-changed BASE` the script does nothing unless a pin file (`PIN_FILES`) differs
-between the commit BASE and `HEAD`, so that ordinary pull requests make no network request.
+(or the Lake configuration `lakefile.lean`) differs between the commit BASE and `HEAD`, so that
+ordinary pull requests make no network request.
 
 With `--bump-next-pr BASE` it checks a pull request into `bump/next`
 (policy/build-and-files.md, "The bump/next branch") instead, without the network: between BASE
-and `HEAD` no pin file differs and every changed path is under one of `REPAIR_ROOTS`. Only the
-scheduled job (`scripts/bump_next.py`) moves the pin or merges `main` there; anything else is a
-maintainer's push.
+and `HEAD` no pin file differs and every changed path is a `.lean` file under one of
+`REPAIR_ROOTS` or one of `REPAIR_FILES`. Only the scheduled job (`scripts/bump_next.py`) moves the
+pin or merges `main` there; anything else is a maintainer's push.
 
 Needs `gh` for the upstream lookups (a token in `GH_TOKEN` in CI). Exit status: 0 when the check
 passes or is skipped, 1 when it fails, 2 when upstream could not be read.
@@ -88,10 +90,19 @@ def on_upstream_main(rev: str) -> bool:
 
 
 def cslib_requirement(lakefile: str) -> dict:
-    requirements = [r for r in tomllib.loads(lakefile).get("require", [])
-                    if r.get("name") == "cslib"]
-    if len(requirements) != 1:
-        raise ValueError("lakefile.toml must require cslib exactly once")
+    """The root configuration's one direct requirement, which must be cslib.
+
+    A second requirement, of Mathlib say, would make that package a direct dependency whose
+    source the root configuration chooses, even while the lockfile still shows the entry that
+    cslib's own lockfile has.
+    """
+    requirements = tomllib.loads(lakefile).get("require", [])
+    names = [r.get("name") if isinstance(r, dict) else None for r in requirements]
+    if names != ["cslib"]:
+        extra = ", ".join(sorted(str(name) for name in names if name != "cslib"))
+        raise ValueError("lakefile.toml must require cslib, once, and nothing else"
+                         + (f" (it also requires {extra})" if extra else "")
+                         + "; Mathlib and the other packages come through cslib")
     return requirements[0]
 
 
@@ -164,7 +175,8 @@ def changed_paths(base: str, root: Path | None = None) -> list[str]:
 
 
 def repair_path(path: str) -> bool:
-    return path in REPAIR_FILES or path.startswith(REPAIR_ROOTS)
+    """Whether `path` is a Lean source that a repair pull request into `bump/next` may change."""
+    return path in REPAIR_FILES or path.startswith(REPAIR_ROOTS) and path.endswith(".lean")
 
 
 def check_bump_next_pr(paths: list[str]) -> list[str]:
@@ -179,7 +191,7 @@ def check_bump_next_pr(paths: list[str]) -> list[str]:
         shown = ", ".join(others[:10]) + (f" and {len(others) - 10} more" if len(others) > 10
                                           else "")
         problems.append(
-            "a pull request into bump/next may change only the Lean sources under "
+            "a pull request into bump/next may change only `.lean` files under "
             + ", ".join(REPAIR_ROOTS) + f" and the import aggregates, but changes {shown}; the "
             "scheduled job merges `main`, and other changes are a maintainer's push")
     return problems
@@ -197,9 +209,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.bump_next_pr:
             problems = check_bump_next_pr(changed_paths(args.bump_next_pr))
         else:
-            if args.if_changed and not set(changed_paths(args.if_changed)) & set(PIN_FILES):
+            if args.if_changed and not (set(changed_paths(args.if_changed))
+                                        & {*PIN_FILES, "lakefile.lean"}):
                 print("Pins unchanged; nothing to check.")
                 return 0
+            if (ROOT / "lakefile.lean").exists():
+                # Lake would read it in place of, or besides, the checked `lakefile.toml`.
+                raise ValueError("a `lakefile.lean` beside lakefile.toml is not checked; the "
+                                 "root package is configured by lakefile.toml alone")
             problems = check_pins((ROOT / "lakefile.toml").read_text(),
                                   json.loads((ROOT / "lake-manifest.json").read_text()),
                                   (ROOT / "lean-toolchain").read_text())

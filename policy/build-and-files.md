@@ -255,8 +255,8 @@ instead of expanding an unrelated PR.
 repairs that needs. A daily job (`.github/workflows/bump-next.yml`, logic in
 `scripts/bump_next.py`) merges `main` into it, advances the pins in a commit of their own and
 starts Lean CI on the branch, so upstream breakage shows up within a day and the next bump stays
-small. What needs a person (a merge conflict, a failing build, a rejected push, pins that could
-not be regenerated) is in the open issue titled "ci: bump/next needs attention"; the job closes
+small. What needs a person (a merge conflict, a failing build, a missing or rejected push
+credential, pins that could not be regenerated) is in the open issue titled "ci: bump/next needs attention"; the job closes
 it when the branch is current and green.
 
 - **Only the job moves the pins**, and only to an upstream `main` commit: `scripts/check_pin.py`
@@ -270,7 +270,9 @@ it when the branch is current and green.
   happens once, on the bump pull request into `main`. Whoever takes the tracking issue says so
   on it, so that two fleets do not repair the same break. Forward-compatible fixes are better
   made on `main`, where the job's next merge picks them up. Nobody force-pushes or deletes the
-  branch.
+  branch. The daily job pushes with the secret `BUMP_NEXT_TOKEN`, a token of an account with
+  one of those roles; the workflow's own token cannot update the branch, and without the secret
+  the job fails and says so in the tracking issue.
 - **Anyone else sends a pull request into `bump/next`**, and a maintainer merges it after
   reading it. Such a pull request may change only Lean sources of the library, tests, results
   and Guide chapters; CI refuses pins, workflows, scripts and anything else.
