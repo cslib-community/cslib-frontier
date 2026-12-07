@@ -47,22 +47,22 @@ example :
    card_xorComposeFn_two_block_xor_firstBit (m := 2) (by decide)⟩
 
 /-- Concrete instantiation of `card_sensitive_mul_formulaSize_le_minLeafCount_kwMuxCompose` on
-`f = parity 3`, `w = 0`, and `g = parity 3`: since `parity 3` has sensitivity `3` at `0` and
-`formulaSize (parity 3) = 10`, this gives `30 ≤ minLeafCount (KWMuxCompose (parity 3) 3)`. -/
+`f = parity 3`, `w = 0`, and `g = parity 3` (sensitivity `3`, `formulaSize (parity 3) = 10`,
+giving `30 ≤ minLeafCount`), plus a non-surjective constant `g` boundary check. -/
 example :
-    (30 : ℕ∞) ≤ Protocol.minLeafCount (KWMuxCompose (parity 3) 3) Set.univ Set.univ := by
-  have hsurj : Function.Surjective (parity 3) := by
-    intro b
-    cases b
-    · exact ⟨fun _ => false, by decide⟩
-    · exact ⟨fun i => decide (i = 0), by decide⟩
+    (30 : ℕ∞) ≤ Protocol.minLeafCount (KWMuxCompose (parity 3) 3) Set.univ Set.univ ∧
+    ((#{i : Fin 3 | parity 3 (Function.update (fun _ => false) i (!false)) ≠
+        parity 3 (fun _ => false)} * formulaSize (fun _ : BitString 3 => false) : ℕ) : ℕ∞) ≤
+      Protocol.minLeafCount (KWMuxCompose (parity 3) 3) Set.univ Set.univ := by
   have hsens : #{i : Fin 3 | parity 3 (Function.update (fun _ => false) i true) ≠
       parity 3 (fun _ => false)} = 3 := by
     decide
   have hbd := card_sensitive_mul_formulaSize_le_minLeafCount_kwMuxCompose
-    (parity 3) (fun _ => false) hsurj
+    (parity 3) (fun _ => false) (parity 3)
   simp only [Bool.not_false, hsens, formulaSize_parity_three] at hbd
-  simpa using hbd
+  exact ⟨by simpa using hbd,
+    card_sensitive_mul_formulaSize_le_minLeafCount_kwMuxCompose
+      (parity 3) (fun _ => false) (fun _ : BitString 3 => false)⟩
 
 /-- Concrete strict leaf-size submultiplicativity witness combining `formulaSize_parity_three`
 and `formulaSize_parity_nine_le`:

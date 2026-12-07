@@ -51,11 +51,12 @@ This file formalizes two distinct multi-level universal-relation problems:
   direct-sum Kronecker rank argument does **not** directly embed into `KRWIterUniversalRel`.
   For the consistency-promised KRW relations, this file proves the exact `blockCompose` /
   `iterBlockCompose` formula-depth reductions, matching constructive sequential upper bounds, the
-  constant-block slice boundary witness (`0` bits), and the elementary outer/inner embedding
-  envelope `max (formulaDepth f) n ≤ CC(KW_f ⋄_{KRW} U_n)`. For the unconditional
+  constant-block slice boundary witness (`0` bits), and the elementary outer and inner embeddings
+  `formulaDepth f ≤ CC(KW_f ⋄_{KRW} U_n)` and `n ≤ CC(KW_f ⋄_{KRW} U_n)`. For the unconditional
   `KW_f ⋄_{KRW} U_n` (`log₂ L(f) + n - O(log m)`) and `U_m ⋄_{KRW} U_n` (`m + n - O(log m)`)
   composition lower bounds of [EdmondsImpagliazzoRudichSgall2001] / [HastadWigderson1993] /
-  [GavinskyMeirWeinsteinWigderson2017].
+  [GavinskyMeirWeinsteinWigderson2017], see
+  `CslibFrontier.Computability.Communication.UniversalCompositionEIRSGMWW`.
 
 ## Main definitions
 
@@ -81,20 +82,18 @@ This file formalizes two distinct multi-level universal-relation problems:
   leaf-only consistency-promised KRW communication complexity.
 * `Cslib.Communication.two_pow_sum_sub_length_le_size_directSumUniversalRel`,
   `Cslib.Communication.sum_sub_length_le_ecomplexity_directSumUniversalRel`,
-  `Cslib.Communication.add_sub_two_le_ecomplexity_directSumUniversalRel_pair`,
   `Cslib.Communication.ecomplexity_directSumUniversalRel_le`: unconditional direct-sum lower
   bounds (`∑ (m_r - 1) ≤ CC(U_{m₁} × ⋯ × U_{mₖ})`) and matching constructive upper bounds
   [Meir2017, Kozachinskiy2017].
 * `Cslib.Communication.ecomplexity_krwIterUniversalRel_le`,
+  `Cslib.Communication.ecomplexity_krwUniversalCompose_le_strong`,
   `Cslib.Communication.ecomplexity_strongKRWUniversalCompose_le_add_universalRel`,
   `Cslib.Communication.ecomplexity_strongKRWUniversalCompose_le`,
   `Cslib.Communication.ecomplexity_krwUniversalCompose_le`,
   `Cslib.Communication.ecomplexity_kwUniversalCompose_le`: constructive sequential upper bounds.
 * `Cslib.Communication.formulaDepth_le_ecomplexity_kwUniversalCompose`,
-  `Cslib.Communication.le_ecomplexity_kwUniversalCompose_of_surjective`,
-  `Cslib.Communication.max_formulaDepth_le_ecomplexity_kwUniversalCompose`:
-  elementary outer/inner embeddings yielding the envelope
-  `max (formulaDepth f) n ≤ CC(KW_f ⋄_{KRW} U_n)`.
+  `Cslib.Communication.le_ecomplexity_kwUniversalCompose_of_surjective`:
+  elementary outer and inner embeddings for `KW_f ⋄_{KRW} U_n`.
 * `Cslib.Communication.ecomplexity_krwUniversalCompose_constBlock_eq_zero`: negative boundary
   witness showing that on any fixed constant-block slice `{(u, const z)}`, consistency-promised
   `KRWUniversalCompose m n` has complexity `0`.
@@ -294,27 +293,12 @@ theorem formulaDepth_blockCompose_le_ecomplexity_krwUniversalCompose
   exact hp a (Set.mem_univ _) b (Set.mem_univ _) ⟨hne, hcons⟩
 
 /-- Split an output path for `pre ++ suf` into its `pre`-prefix and `suf`-suffix. -/
-@[expose] def splitOutputPrefix :
+private def splitOutputPrefix :
     ∀ {pre suf : List ℕ}, KRWIterOutput (pre ++ suf) → KRWIterOutput pre × KRWIterOutput suf
   | [], _, out => (.nil, out)
   | _ :: _, _, .cons i rest =>
     let p := splitOutputPrefix rest
     (.cons i p.1, p.2)
-
-/-- Equivalence splitting the head coordinate from `KRWIterOutput (m :: ms)`. -/
-@[expose] def krwIterOutputConsEquiv (m : ℕ) (ms : List ℕ) :
-    KRWIterOutput (m :: ms) ≃ Fin m × KRWIterOutput ms where
-  toFun | .cons i rest => (i, rest)
-  invFun p := .cons p.1 p.2
-  left_inv | .cons _ _ => rfl
-  right_inv | (_, _) => rfl
-
-/-- Equivalence identifying `KRWIterOutput []` with `Unit`. -/
-@[expose] def krwIterOutputNilEquiv : KRWIterOutput [] ≃ Unit where
-  toFun | .nil => ()
-  invFun _ := .nil
-  left_inv | .nil => rfl
-  right_inv | () => rfl
 
 private def appendLeaf : ∀ {ns : List ℕ} {n : ℕ},
     KRWIterInput ns → (KRWIterOutput ns → BitString n) → KRWIterInput (ns ++ [n])
@@ -787,16 +771,12 @@ theorem sum_sub_length_le_ecomplexity_directSumUniversalRel {ns : List ℕ}
     hsz.trans (by simpa only [Protocol.toRectanglePartition] using p.leafCount_le_two_pow_depth)
   exact (Nat.pow_le_pow_iff_right (by omega)).mp hle
 
-/-- Binary specialization of `sum_sub_length_le_ecomplexity_directSumUniversalRel`:
-`m + n - 2 ≤ CC(U_m × U_n)` for `1 ≤ m` and `1 ≤ n` [Meir2017, Kozachinskiy2017]. -/
-theorem add_sub_two_le_ecomplexity_directSumUniversalRel_pair {m n : ℕ}
-    (hm : 1 ≤ m) (hn : 1 ≤ n) :
-    ((m + n - 2 : ℕ) : ℕ∞) ≤
-      Protocol.ecomplexity (DirectSumUniversalRel [m, n]) Set.univ Set.univ := by
-  have h := sum_sub_length_le_ecomplexity_directSumUniversalRel (ns := [m, n]) fun k hk => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl <;> assumption
-  simpa using h
+private theorem depth_bind_comap_map_le {X Y Z₁ Z₂ Z₃ X₁ Y₁ X₂ Y₂ : Type*}
+    (p : Protocol X₁ Y₁ Z₁) (a₁ : X → X₁) (b₁ : Y → Y₁)
+    (q : Protocol X₂ Y₂ Z₂) (a₂ : Z₁ → X → X₂) (b₂ : Z₁ → Y → Y₂) (f : Z₁ → Z₂ → Z₃) :
+    ((p.comap a₁ b₁).bind fun i => (q.comap (a₂ i) (b₂ i)).map (f i)).depth ≤ p.depth + q.depth :=
+  (Protocol.depth_bind_le (d := q.depth) fun _ => by
+    rw [Protocol.depth_map, Protocol.depth_comap]).trans_eq (by rw [Protocol.depth_comap])
 
 private def directSumUpperProtocol :
     (ns : List ℕ) → (∀ m ∈ ns, 1 ≤ m) →
@@ -838,21 +818,12 @@ private theorem depth_directSumUpperProtocol_le :
     ∀ (ns : List ℕ) (hpos : ∀ m ∈ ns, 1 ≤ m),
       (directSumUpperProtocol ns hpos).depth ≤ (ns.map fun n => n - 1 + Nat.clog 2 n).sum
   | [], _ => by simp [directSumUpperProtocol]
-  | m :: ms, hpos => by
-    dsimp only [directSumUpperProtocol]
-    have h1 := depth_universalRelUpperProtocol_le (hpos m (by simp))
-    have h2 := depth_directSumUpperProtocol_le ms fun k hk => hpos k (by simp [hk])
-    have hb := Protocol.depth_bind_le
-      (p := (universalRelUpperProtocol m (hpos m (by simp))).comap
-        (Prod.fst : DirectSumInput (m :: ms) → BitString m) Prod.fst)
-      (q := fun i => ((directSumUpperProtocol ms fun k hk => hpos k (by simp [hk])).comap
-        (Prod.snd : DirectSumInput (m :: ms) → DirectSumInput ms) Prod.snd).map
-        (KRWIterOutput.cons i))
-      (d := (directSumUpperProtocol ms fun k hk => hpos k (by simp [hk])).depth)
-      fun _ => by rw [Protocol.depth_map, Protocol.depth_comap]
-    rw [Protocol.depth_comap] at hb
-    simp only [List.map_cons, List.sum_cons]
-    exact hb.trans (Nat.add_le_add h1 h2)
+  | m :: ms, hpos =>
+    (depth_bind_comap_map_le (universalRelUpperProtocol m (hpos m (by simp))) Prod.fst Prod.fst
+      (directSumUpperProtocol ms fun k hk => hpos k (by simp [hk]))
+      (fun _ => Prod.snd) (fun _ => Prod.snd) KRWIterOutput.cons).trans <|
+      Nat.add_le_add (depth_universalRelUpperProtocol_le (hpos m (by simp)))
+        (depth_directSumUpperProtocol_le ms fun k hk => hpos k (by simp [hk]))
 
 /-- Matching constructive depth upper bound for `DirectSumUniversalRel ns`. -/
 theorem ecomplexity_directSumUniversalRel_le {ns : List ℕ} (hpos : ∀ m ∈ ns, 1 ≤ m) :
@@ -916,19 +887,12 @@ private theorem depth_krwIterUpperProtocol_le :
     ∀ (ns : List ℕ) (hpos : ∀ m ∈ ns, 1 ≤ m),
       (krwIterUpperProtocol ns hpos).depth ≤ (ns.map fun n => n - 1 + Nat.clog 2 n).sum
   | [], _ => by simp [krwIterUpperProtocol]
-  | m :: ms, hpos => by
-    dsimp only [krwIterUpperProtocol]
-    have h1 := depth_universalRelUpperProtocol_le (hpos m (by simp))
-    have h2 := depth_krwIterUpperProtocol_le ms fun k hk => hpos k (by simp [hk])
-    have hb := Protocol.depth_bind_le
-      (p := (universalRelUpperProtocol m (hpos m (by simp))).comap krwRoot krwRoot)
-      (q := fun i => ((krwIterUpperProtocol ms fun k hk => hpos k (by simp [hk])).comap
-        (fun a => krwSub a i) (fun b => krwSub b i)).map (KRWIterOutput.cons i))
-      (d := (krwIterUpperProtocol ms fun k hk => hpos k (by simp [hk])).depth)
-      fun _ => by rw [Protocol.depth_map, Protocol.depth_comap]
-    rw [Protocol.depth_comap] at hb
-    simp only [List.map_cons, List.sum_cons]
-    exact hb.trans (Nat.add_le_add h1 h2)
+  | m :: ms, hpos =>
+    (depth_bind_comap_map_le (universalRelUpperProtocol m (hpos m (by simp))) krwRoot krwRoot
+      (krwIterUpperProtocol ms fun k hk => hpos k (by simp [hk]))
+      (fun i a => krwSub a i) (fun i b => krwSub b i) KRWIterOutput.cons).trans <|
+      Nat.add_le_add (depth_universalRelUpperProtocol_le (hpos m (by simp)))
+        (depth_krwIterUpperProtocol_le ms fun k hk => hpos k (by simp [hk]))
 
 /-- Matching constructive depth upper bound for `KRWIterUniversalRel ns`. -/
 theorem ecomplexity_krwIterUniversalRel_le {ns : List ℕ} (hpos : ∀ m ∈ ns, 1 ≤ m) :
@@ -1028,12 +992,15 @@ end UpperBoundsAndBoundary
 
 section HybridKWUniversalLowerBounds
 
-/-- **Direct outer-function embedding for `KW_f ⋄_{KRW} U_n`**: for every `1 ≤ m`, `1 ≤ n`, and
+/-- **Direct outer-function embedding for `KW_f ⋄_{KRW} U_n`**: for every `1 ≤ n` and
 `f : BooleanFunction m`, `formulaDepth f ≤ CC(KW_f ⋄_{KRW} U_n)` via the consistency-preserving
 constant-bit block embedding `u ↦ (u, i ↦ const (u i))`. -/
-theorem formulaDepth_le_ecomplexity_kwUniversalCompose {m n : ℕ} (hm : 1 ≤ m) (hn : 1 ≤ n)
+theorem formulaDepth_le_ecomplexity_kwUniversalCompose {m n : ℕ} (hn : 1 ≤ n)
     (f : BooleanFunction m) :
     (formulaDepth f : ℕ∞) ≤ Protocol.ecomplexity (KWUniversalCompose f n) Set.univ Set.univ := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · rw [formulaDepth_eq_zero_of_arity_eq_zero rfl f]
+    exact bot_le
   have : NeZero m := ⟨by omega⟩
   rw [formulaDepth_eq_ecomplexity f]
   refine Protocol.le_ecomplexity_iff.mpr fun p hp => ?_
@@ -1073,21 +1040,6 @@ theorem le_ecomplexity_kwUniversalCompose_of_surjective {m n : ℕ}
     exact hres
   refine (Protocol.ecomplexity_le_depth hq).trans ?_
   simp only [q, Protocol.depth_map, Protocol.depth_comap, le_rfl]
-
-/-- **Elementary outer/inner envelope for `KW_f ⋄_{KRW} U_n`**: combining
-`formulaDepth_le_ecomplexity_kwUniversalCompose` and
-`le_ecomplexity_kwUniversalCompose_of_surjective` yields
-`max (formulaDepth f) n ≤ CC(KW_f ⋄_{KRW} U_n)` for all `1 ≤ m`, `2 ≤ n`, and surjective
-`f : BooleanFunction m`. (For `n = 2 ^ s`, this elementary bound already implies
-`D(f) / 4 + 2 * s ≤ CC + 1` with no parity-shrinkage input; for genuinely additive
-`log₂ (formulaSize f) + n - O(log m)` bounds, see
-`CslibFrontier.Computability.Communication.UniversalCompositionEIRSGMWW`.) -/
-theorem max_formulaDepth_le_ecomplexity_kwUniversalCompose {m n : ℕ}
-    (hm : 1 ≤ m) (hn : 2 ≤ n) {f : BooleanFunction m} (hf : Function.Surjective f) :
-    max (formulaDepth f : ℕ∞) (n : ℕ∞) ≤
-      Protocol.ecomplexity (KWUniversalCompose f n) Set.univ Set.univ :=
-  max_le (formulaDepth_le_ecomplexity_kwUniversalCompose hm (by omega) f)
-    (le_ecomplexity_kwUniversalCompose_of_surjective hf hn)
 
 end HybridKWUniversalLowerBounds
 

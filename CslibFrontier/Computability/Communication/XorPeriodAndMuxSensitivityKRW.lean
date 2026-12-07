@@ -32,7 +32,7 @@ communication and De Morgan formula complexity program [KarchmerRazWigderson1995
    two-block first-bit parity `(X₀, X₁) ↦ X₀ 0 ^^ X₁ 0`.
 2. **Sensitivity-product protocol-leaf lower bound on `KWMuxCompose`**
    (`card_sensitive_mul_formulaSize_le_minLeafCount_kwMuxCompose`): for `f : BooleanFunction m`,
-   input `w : BitString m`, and surjective `g : BooleanFunction n`, every deterministic protocol
+   input `w : BitString m`, and `g : BooleanFunction n`, every deterministic protocol
    solving `KWMuxCompose f n` has at least `s(f, w) * formulaSize g` leaves, where `s(f, w)` is the
    number of coordinates sensitive for `f` at `w`.
 3. **Exact `parity 3` formula size and strict size submultiplicativity at `parity 9`**
@@ -411,134 +411,132 @@ private theorem run_pruneToPred_eq {X Y Z : Type*} (P : Z → Prop) [DecidablePr
       · simp only [Protocol.run_bob, hs, Bool.cond_true, ih₁ h₁ hrun]
       · exact ih₁ _ hrun
 
+private theorem exists_sensitive_pair {m : ℕ} (f : BooleanFunction m) (w : BitString m)
+    {i : Fin m} (hsens : f (Function.update w i (!w i)) ≠ f w) :
+    ∃ u₀ v₀ : BitString m,
+      f u₀ = true ∧ f v₀ = false ∧ (∀ j : Fin m, j ≠ i → u₀ j = v₀ j) ∧ u₀ i ≠ v₀ i := by
+  refine ⟨if f w then w else Function.update w i (!w i),
+    if f w then Function.update w i (!w i) else w, ?_, ?_, ?_, ?_⟩
+  · cases hfw : f w
+    · simp only [hfw, Bool.false_eq_true, ↓reduceIte] at hsens ⊢
+      exact Bool.eq_true_of_not_eq_false hsens
+    · simp only [↓reduceIte, hfw]
+  · cases hfw : f w
+    · simp only [Bool.false_eq_true, ↓reduceIte, hfw]
+    · simp only [hfw, ↓reduceIte] at hsens ⊢
+      exact Bool.eq_false_of_not_eq_true hsens
+  · intro j hj
+    cases f w <;> simp only [Bool.false_eq_true, ↓reduceIte, Function.update_of_ne hj]
+  · cases f w <;> simp only [Bool.false_eq_true, ↓reduceIte, Function.update_self]
+    · exact Bool.not_ne_self (w i)
+    · exact (Bool.not_ne_self (w i)).symm
+
+private theorem formulaSize_le_matchingLeafCount_of_sensitive {m n : ℕ} [NeZero n]
+    {f : BooleanFunction m} {w : BitString m} {g : BooleanFunction n}
+    (hg : Function.Surjective g)
+    {p : Protocol (BitString (2 ^ n) × (Fin m → BitString n))
+      (BitString (2 ^ n) × (Fin m → BitString n)) (Fin m × Fin n)}
+    (hp : p.Solves (KWMuxCompose f n) Set.univ Set.univ)
+    {i : Fin m} (hsens : f (Function.update w i (!w i)) ≠ f w) :
+    formulaSize g ≤ matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p := by
+  obtain ⟨u₀, v₀, hu₀, hv₀, hagree, hdiff_i⟩ := exists_sensitive_pair f w hsens
+  let g' : BooleanFunction n := if u₀ i then g else fun z => !g z
+  have hg' : Function.Surjective g' := fun b => by
+    dsimp only [g']
+    cases u₀ i
+    · obtain ⟨z, hz⟩ := hg (!b)
+      exact ⟨z, by simp only [Bool.false_eq_true, ↓reduceIte, hz, Bool.not_not]⟩
+    · obtain ⟨z, hz⟩ := hg b
+      exact ⟨z, by simp only [↓reduceIte, hz]⟩
+  choose fill hfill using hg'
+  let T : BitString (2 ^ n) := tableOfFn g'
+  let mkEmb (u : BitString m) (x : BitString n) : BitString (2 ^ n) × (Fin m → BitString n) :=
+    (T, fun j => if j = i then x else fill (u j))
+  let embA := mkEmb u₀
+  let embB := mkEmb v₀
+  have heval_emb (u : BitString m) (x : BitString n) (hx : g' x = u i) :
+      (fun j => tableFn n (mkEmb u x).1 ((mkEmb u x).2 j)) = u := by
+    funext j
+    dsimp only [mkEmb, T]
+    rw [tableFn_tableOfFn]
+    by_cases hj : j = i
+    · subst hj
+      simp only [↓reduceIte, hx]
+    · simp only [hj, ↓reduceIte, hfill]
+  have hrun : ∀ x ∈ {x | g x = true}, ∀ y ∈ {y | g y = false},
+      (p.run (embA x) (embB y)).1 = i ∧ DiffersAt x y (p.run (embA x) (embB y)).2 := by
+    intro x hx y hy
+    change g x = true at hx
+    change g y = false at hy
+    have hx' : g' x = u₀ i := by
+      dsimp only [g']
+      cases u₀ i <;> simp only [Bool.false_eq_true, ↓reduceIte, hx, Bool.not_true]
+    have hy' : g' y = v₀ i := by
+      dsimp only [g']
+      cases hu : u₀ i <;> cases hv : v₀ i
+      · exact absurd (hu.trans hv.symm) hdiff_i
+      · simp only [Bool.false_eq_true, ↓reduceIte, hy, Bool.not_false]
+      · simp only [↓reduceIte, hy]
+      · exact absurd (hu.trans hv.symm) hdiff_i
+    have hfA : f (fun j => tableFn n (embA x).1 ((embA x).2 j)) = true := by
+      rw [heval_emb u₀ x hx', hu₀]
+    have hfB : f (fun j => tableFn n (embB y).1 ((embB y).2 j)) = false := by
+      rw [heval_emb v₀ y hy', hv₀]
+    have hres := kwMuxCompose_iff.mp
+      (hp (embA x) (Set.mem_univ _) (embB y) (Set.mem_univ _)) ⟨rfl, hfA, hfB⟩
+    set out := p.run (embA x) (embB y)
+    have hout1 : out.1 = i := by
+      by_contra hne
+      have hsame : (embA x).2 out.1 = (embB y).2 out.1 := by
+        simp only [embA, embB, mkEmb, hne, ↓reduceIte, hagree out.1 hne]
+      exact (differsAt_iff.mp hres) (congrFun hsame out.2)
+    refine ⟨hout1, ?_⟩
+    have hAx : (embA x).2 out.1 = x := by simp only [embA, mkEmb, hout1, ↓reduceIte]
+    have hBy : (embB y).2 out.1 = y := by simp only [embB, mkEmb, hout1, ↓reduceIte]
+    rw [hAx, hBy] at hres
+    exact hres
+  obtain ⟨x₀, hx₀⟩ := hg true
+  obtain ⟨y₀, hy₀⟩ := hg false
+  have hpos : 0 < matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
+    matchingLeafCount_pos_of_run _ p (embA x₀) (embB y₀) (hrun x₀ hx₀ y₀ hy₀).1
+  let pq : Protocol (BitString n) (BitString n) (Fin n) :=
+    ((pruneToPred (fun z : Fin m × Fin n => z.1 = i) p hpos).comap embA embB).map Prod.snd
+  have hpq_solves : pq.Solves DiffersAt {x | g x = true} {y | g y = false} :=
+    fun x hx y hy => by
+      simp only [pq, Protocol.run_map, Protocol.run_comap]
+      rw [run_pruneToPred_eq _ p hpos (embA x) (embB y) (hrun x hx y hy).1]
+      exact (hrun x hx y hy).2
+  have hleaf_eq : pq.leafCount = matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p := by
+    simp only [pq, Protocol.leafCount_map, Protocol.leafCount_comap, leafCount_pruneToPred]
+  rw [← hleaf_eq]
+  exact Nat.cast_le.mp ((formulaSize_eq_minLeafCount hg).symm ▸
+    Protocol.minLeafCount_le_leafCount hpq_solves)
+
 /-- **Sensitivity-product protocol-leaf lower bound on `KWMuxCompose`:** if `w : BitString m` has
 sensitivity `k = #{i : Fin m | f (Function.update w i (!w i)) ≠ f w}` for `f : BooleanFunction m`
-and `g : BooleanFunction n` is surjective, then every deterministic protocol solving
-`KWMuxCompose f n` has at least `k * formulaSize g` leaves (disjoint leaf buckets per sensitive
-coordinate `i`). -/
+and `g : BooleanFunction n`, then every deterministic protocol solving `KWMuxCompose f n` has at
+least `k * formulaSize g` leaves (disjoint leaf buckets per sensitive coordinate `i`). -/
 theorem card_sensitive_mul_formulaSize_le_minLeafCount_kwMuxCompose {m n : ℕ}
-    (f : BooleanFunction m) (w : BitString m) {g : BooleanFunction n}
-    (hg : Function.Surjective g) :
+    (f : BooleanFunction m) (w : BitString m) (g : BooleanFunction n) :
     ((#{i : Fin m | f (Function.update w i (!w i)) ≠ f w} * formulaSize g : ℕ) : ℕ∞) ≤
       Protocol.minLeafCount (KWMuxCompose f n) Set.univ Set.univ := by
-  have : NeZero n := ⟨by
-    rintro rfl
-    obtain ⟨x, hx⟩ := hg true
-    obtain ⟨y, hy⟩ := hg false
-    have hxy : x = y := Subsingleton.elim x y
-    exact Bool.noConfusion (hx.symm.trans (hxy ▸ hy))⟩
-  refine Protocol.le_minLeafCount_iff.mpr fun p hp => Nat.cast_le.mpr ?_
-  let S : Finset (Fin m) := univ.filter fun i => f (Function.update w i (!w i)) ≠ f w
-  have hcoord : ∀ i ∈ S,
-      formulaSize g ≤ matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p := by
-    intro i hi
-    have hsens : f (Function.update w i (!w i)) ≠ f w := (mem_filter.mp hi).2
-    let u₀ : BitString m := if f w then w else Function.update w i (!w i)
-    let v₀ : BitString m := if f w then Function.update w i (!w i) else w
-    have hu₀ : f u₀ = true := by
-      dsimp only [u₀]
-      cases hfw : f w
-      · simp only [hfw, Bool.false_eq_true, ↓reduceIte] at hsens ⊢
-        exact Bool.eq_true_of_not_eq_false hsens
-      · simp only [↓reduceIte, hfw]
-    have hv₀ : f v₀ = false := by
-      dsimp only [v₀]
-      cases hfw : f w
-      · simp only [Bool.false_eq_true, ↓reduceIte, hfw]
-      · simp only [hfw, ↓reduceIte] at hsens ⊢
-        exact Bool.eq_false_of_not_eq_true hsens
-    have hagree : ∀ j : Fin m, j ≠ i → u₀ j = v₀ j := by
-      intro j hj
-      dsimp only [u₀, v₀]
-      cases f w <;> simp only [Bool.false_eq_true, ↓reduceIte, Function.update_of_ne hj]
-    have hdiff_i : u₀ i ≠ v₀ i := by
-      dsimp only [u₀, v₀]
-      cases f w <;> simp only [Bool.false_eq_true, ↓reduceIte, Function.update_self]
-      · exact Bool.not_ne_self (w i)
-      · exact (Bool.not_ne_self (w i)).symm
-    let g' : BooleanFunction n := if u₀ i then g else fun z => !g z
-    have hg' : Function.Surjective g' := by
-      intro b
-      dsimp only [g']
-      cases u₀ i
-      · obtain ⟨z, hz⟩ := hg (!b)
-        exact ⟨z, by simp only [Bool.false_eq_true, ↓reduceIte, hz, Bool.not_not]⟩
-      · obtain ⟨z, hz⟩ := hg b
-        exact ⟨z, by simp only [↓reduceIte, hz]⟩
-    choose fill hfill using hg'
-    let T : BitString (2 ^ n) := tableOfFn g'
-    let embA : BitString n → BitString (2 ^ n) × (Fin m → BitString n) :=
-      fun x => (T, fun j => if j = i then x else fill (u₀ j))
-    let embB : BitString n → BitString (2 ^ n) × (Fin m → BitString n) :=
-      fun y => (T, fun j => if j = i then y else fill (v₀ j))
-    have hrun : ∀ x ∈ {x | g x = true}, ∀ y ∈ {y | g y = false},
-        (p.run (embA x) (embB y)).1 = i ∧ DiffersAt x y (p.run (embA x) (embB y)).2 := by
-      intro x hx y hy
-      change g x = true at hx
-      change g y = false at hy
-      have hx' : g' x = u₀ i := by
-        dsimp only [g']
-        cases hu : u₀ i <;> simp only [Bool.false_eq_true, ↓reduceIte, hx, Bool.not_true]
-      have hy' : g' y = v₀ i := by
-        dsimp only [g']
-        cases hu : u₀ i <;> cases hv : v₀ i
-        · exact absurd (hu.trans hv.symm) hdiff_i
-        · simp only [Bool.false_eq_true, ↓reduceIte, hy, Bool.not_false]
-        · simp only [↓reduceIte, hy]
-        · exact absurd (hu.trans hv.symm) hdiff_i
-      have hfA : f (fun j => tableFn n (embA x).1 ((embA x).2 j)) = true := by
-        have heq : (fun j => tableFn n (embA x).1 ((embA x).2 j)) = u₀ := by
-          funext j
-          dsimp only [embA, T]
-          rw [tableFn_tableOfFn]
-          by_cases hj : j = i
-          · subst hj; simp only [↓reduceIte, hx']
-          · simp only [hj, ↓reduceIte, hfill]
-        rw [heq, hu₀]
-      have hfB : f (fun j => tableFn n (embB y).1 ((embB y).2 j)) = false := by
-        have heq : (fun j => tableFn n (embB y).1 ((embB y).2 j)) = v₀ := by
-          funext j
-          dsimp only [embB, T]
-          rw [tableFn_tableOfFn]
-          by_cases hj : j = i
-          · subst hj; simp only [↓reduceIte, hy']
-          · simp only [hj, ↓reduceIte, hfill]
-        rw [heq, hv₀]
-      have hres := kwMuxCompose_iff.mp
-        (hp (embA x) (Set.mem_univ _) (embB y) (Set.mem_univ _)) ⟨rfl, hfA, hfB⟩
-      set out := p.run (embA x) (embB y)
-      have hout1 : out.1 = i := by
-        by_contra hne
-        have hsame : (embA x).2 out.1 = (embB y).2 out.1 := by
-          simp only [embA, embB, hne, ↓reduceIte, hagree out.1 hne]
-        exact (differsAt_iff.mp hres) (congrFun hsame out.2)
-      refine ⟨hout1, ?_⟩
-      have hAx : (embA x).2 out.1 = x := by simp only [embA, hout1, ↓reduceIte]
-      have hBy : (embB y).2 out.1 = y := by simp only [embB, hout1, ↓reduceIte]
-      rw [hAx, hBy] at hres
-      exact hres
-    obtain ⟨x₀, hx₀⟩ := hg true
-    obtain ⟨y₀, hy₀⟩ := hg false
-    have hpos : 0 < matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
-      matchingLeafCount_pos_of_run _ p (embA x₀) (embB y₀) (hrun x₀ hx₀ y₀ hy₀).1
-    let pq : Protocol (BitString n) (BitString n) (Fin n) :=
-      ((pruneToPred (fun z : Fin m × Fin n => z.1 = i) p hpos).comap embA embB).map Prod.snd
-    have hpq_solves : pq.Solves DiffersAt {x | g x = true} {y | g y = false} :=
-      fun x hx y hy => by
-        simp only [pq, Protocol.run_map, Protocol.run_comap]
-        rw [run_pruneToPred_eq _ p hpos (embA x) (embB y) (hrun x hx y hy).1]
-        exact (hrun x hx y hy).2
-    have hleaf_eq : pq.leafCount = matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p := by
-      simp only [pq, Protocol.leafCount_map, Protocol.leafCount_comap, leafCount_pruneToPred]
-    rw [← hleaf_eq]
-    exact Nat.cast_le.mp ((formulaSize_eq_minLeafCount hg).symm ▸
-      Protocol.minLeafCount_le_leafCount hpq_solves)
-  calc #S * formulaSize g
-      = ∑ _ ∈ S, formulaSize g := by rw [sum_const, smul_eq_mul]
-    _ ≤ ∑ i ∈ S, matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p := sum_le_sum hcoord
-    _ ≤ ∑ i : Fin m, matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
-        sum_le_sum_of_subset (subset_univ S)
-    _ = p.leafCount := sum_matchingLeafCount Prod.fst p
+  by_cases hg : Function.Surjective g
+  · have : NeZero n := ⟨by
+      rintro rfl
+      obtain ⟨x, hx⟩ := hg true
+      obtain ⟨y, hy⟩ := hg false
+      exact Bool.noConfusion (hx.symm.trans ((Subsingleton.elim x y) ▸ hy))⟩
+    refine Protocol.le_minLeafCount_iff.mpr fun p hp => Nat.cast_le.mpr ?_
+    let S : Finset (Fin m) := univ.filter fun i => f (Function.update w i (!w i)) ≠ f w
+    calc #S * formulaSize g
+        = ∑ _ ∈ S, formulaSize g := by rw [sum_const, smul_eq_mul]
+      _ ≤ ∑ i ∈ S, matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
+          sum_le_sum fun i hi =>
+            formulaSize_le_matchingLeafCount_of_sensitive hg hp (mem_filter.mp hi).2
+      _ ≤ ∑ i : Fin m, matchingLeafCount (fun z : Fin m × Fin n => z.1 = i) p :=
+          sum_le_sum_of_subset (subset_univ S)
+      _ = p.leafCount := sum_matchingLeafCount Prod.fst p
+  · simp only [formulaSize_eq_zero_of_not_surjective hg, Nat.mul_zero, Nat.cast_zero, zero_le]
 
 end MuxSensitivityLeafBound
 
@@ -587,6 +585,83 @@ private theorem card_parity3_xor (b c : Bool) :
   · exact card_filter_parity_eq_false (by decide : 1 ≤ 3)
   · exact card_filter_parity_eq_true (by decide : 1 ≤ 3)
 
+private theorem nine_le_leafSize_of_computes_parity3_xor (F : Formula signature 3) (b : Bool)
+    (hF : ∀ x : BitString 3, F.eval interpretation x = (parity 3 x ^^ b)) :
+    9 ≤ F.leafSize := by
+  have hcomp : (if b then F.not else F).Computes interpretation (parity 3) := fun x => by
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.eval_not, hF x]
+    · exact Bool.xor_false _
+    · cases parity 3 x <;> decide
+  have h9 := sq_le_leafSize_of_computes_parity hcomp
+  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.leafSize_not] at h9 <;> omega
+
+private theorem ten_le_leafSize_and_of_computes_parity3_xor (G H : Formula signature 3) (b : Bool)
+    (hF : ∀ x : BitString 3,
+      (G.eval interpretation x && H.eval interpretation x) = (parity 3 x ^^ b))
+    (ihG : (∀ x, G.eval interpretation x = (parity 3 x ^^ b)) → 10 ≤ G.leafSize)
+    (ihH : (∀ x, H.eval interpretation x = (parity 3 x ^^ b)) → 10 ≤ H.leafSize) :
+    10 ≤ G.leafSize + H.leafSize := by
+  let A : Finset (BitString 3) := univ.filter fun x => (parity 3 x ^^ b) = true
+  let B : Finset (BitString 3) := univ.filter fun x => (parity 3 x ^^ b) = false
+  let B₁ : Finset (BitString 3) := B.filter fun y => G.eval interpretation y = false
+  let B₂ : Finset (BitString 3) := B.filter fun y => ¬ (G.eval interpretation y = false)
+  have hAcard : #A = 4 := card_parity3_xor b true
+  have hsumB : #B₁ + #B₂ = 4 :=
+    (card_filter_add_card_filter_not (s := B) _).trans (card_parity3_xor b false)
+  have hA_GH : ∀ x ∈ A, G.eval interpretation x = true ∧ H.eval interpretation x = true :=
+    fun x hx => Bool.and_eq_true _ _ |>.mp ((hF x).trans (mem_filter.mp hx).2)
+  have hB₂_H : ∀ y ∈ B₂, H.eval interpretation y = false := fun y hy => by
+    have hyB : y ∈ B := (mem_filter.mp hy).1
+    have hGtrue : G.eval interpretation y = true :=
+      Bool.eq_true_of_not_eq_false (mem_filter.mp hy).2
+    simpa only [hGtrue, Bool.true_and] using (hF y).trans (mem_filter.mp hyB).2
+  by_cases h0 : #B₁ = 0
+  · have h10 : 10 ≤ H.leafSize := ihH fun x => by
+      cases hx : (parity 3 x ^^ b)
+      · have hxB : x ∈ B := mem_filter.mpr ⟨mem_univ _, hx⟩
+        have hGne : ¬ (G.eval interpretation x = false) := fun hGf => by
+          have : x ∈ B₁ := mem_filter.mpr ⟨hxB, hGf⟩
+          rw [card_eq_zero.mp h0] at this
+          exact notMem_empty x this
+        exact hB₂_H x (mem_filter.mpr ⟨hxB, hGne⟩)
+      · exact (hA_GH x (mem_filter.mpr ⟨mem_univ _, hx⟩)).2
+    omega
+  · by_cases h4 : #B₂ = 0
+    · have h10 : 10 ≤ G.leafSize := ihG fun x => by
+        cases hx : (parity 3 x ^^ b)
+        · have hxB : x ∈ B := mem_filter.mpr ⟨mem_univ _, hx⟩
+          by_contra hne
+          have : x ∈ B₂ := mem_filter.mpr ⟨hxB, hne⟩
+          rw [card_eq_zero.mp h4] at this
+          exact notMem_empty x this
+        · exact (hA_GH x (mem_filter.mpr ⟨mem_univ _, hx⟩)).1
+      omega
+    · have hsq (K : Formula signature 3) (S : Finset (BitString 3))
+          (hA : ∀ x ∈ A, K.eval interpretation x = true)
+          (hS : ∀ y ∈ S, K.eval interpretation y = false)
+          (hsub : ∀ y ∈ S, (parity 3 y ^^ b) = false) :
+          (3 * #S) ^ 2 ≤ K.leafSize * 4 * #S :=
+        (Nat.pow_le_pow_left (card_hammingEdges_parity3_subset b S hsub) 2).trans
+          (hAcard ▸ K.sq_card_hammingEdges_le hA hS)
+      have hsq1 := hsq G B₁ (fun x hx => (hA_GH x hx).1) (fun y hy => (mem_filter.mp hy).2)
+        (fun y hy => (mem_filter.mp (mem_filter.mp hy).1).2)
+      have hsq2 := hsq H B₂ (fun x hx => (hA_GH x hx).2) hB₂_H
+        (fun y hy => (mem_filter.mp (mem_filter.mp hy).1).2)
+      have hB1 : #B₁ = 1 ∨ #B₁ = 2 ∨ #B₁ = 3 := by omega
+      rcases hB1 with h1 | h2 | h3
+      · have hB2 : #B₂ = 3 := by omega
+        rw [h1] at hsq1
+        rw [hB2] at hsq2
+        omega
+      · have hB2 : #B₂ = 2 := by omega
+        rw [h2] at hsq1
+        rw [hB2] at hsq2
+        omega
+      · have hB2 : #B₂ = 1 := by omega
+        rw [h3] at hsq1
+        rw [hB2] at hsq2
+        omega
+
 /-- Any De Morgan formula computing `parity 3 ^^ b` (`b : Bool`) has leaf size at least `10`,
 proved by root-splitting Khrapchenko inequalities (`3 + 7`, `5 + 5`, `7 + 3`) and De Morgan
 duality for `or`. -/
@@ -594,103 +669,40 @@ private theorem ten_le_leafSize_of_computes_parity3_xor :
     ∀ (F : Formula signature 3) (b : Bool),
       (∀ x : BitString 3, F.eval interpretation x = (parity 3 x ^^ b)) →
       10 ≤ F.leafSize := by
-  have hAnd : ∀ (G H : Formula signature 3) (b : Bool),
-      (∀ x : BitString 3, (G.eval interpretation x && H.eval interpretation x) =
-        (parity 3 x ^^ b)) →
-      ((∀ x, G.eval interpretation x = (parity 3 x ^^ b)) → 10 ≤ G.leafSize) →
-      ((∀ x, H.eval interpretation x = (parity 3 x ^^ b)) → 10 ≤ H.leafSize) →
-      10 ≤ G.leafSize + H.leafSize := by
-    intro G H b hF ihG ihH
-    let A : Finset (BitString 3) := univ.filter fun x => (parity 3 x ^^ b) = true
-    let B : Finset (BitString 3) := univ.filter fun x => (parity 3 x ^^ b) = false
-    let B₁ : Finset (BitString 3) := B.filter fun y => G.eval interpretation y = false
-    let B₂ : Finset (BitString 3) := B.filter fun y => ¬ (G.eval interpretation y = false)
-    have hAcard : #A = 4 := card_parity3_xor b true
-    have hsumB : #B₁ + #B₂ = 4 :=
-      (card_filter_add_card_filter_not (s := B) _).trans (card_parity3_xor b false)
-    have hA_GH : ∀ x ∈ A, G.eval interpretation x = true ∧ H.eval interpretation x = true :=
-      fun x hx => Bool.and_eq_true _ _ |>.mp ((hF x).trans (mem_filter.mp hx).2)
-    have hB₂_H : ∀ y ∈ B₂, H.eval interpretation y = false := fun y hy => by
-      have hyB : y ∈ B := (mem_filter.mp hy).1
-      have hGtrue : G.eval interpretation y = true :=
-        Bool.eq_true_of_not_eq_false (mem_filter.mp hy).2
-      simpa only [hGtrue, Bool.true_and] using (hF y).trans (mem_filter.mp hyB).2
-    by_cases h0 : #B₁ = 0
-    · have h10 : 10 ≤ H.leafSize := ihH fun x => by
-        cases hx : (parity 3 x ^^ b)
-        · have hxB : x ∈ B := mem_filter.mpr ⟨mem_univ _, hx⟩
-          have hGne : ¬ (G.eval interpretation x = false) := fun hGf => by
-            have : x ∈ B₁ := mem_filter.mpr ⟨hxB, hGf⟩
-            rw [card_eq_zero.mp h0] at this; exact notMem_empty x this
-          exact hB₂_H x (mem_filter.mpr ⟨hxB, hGne⟩)
-        · exact (hA_GH x (mem_filter.mpr ⟨mem_univ _, hx⟩)).2
-      omega
-    · by_cases h4 : #B₂ = 0
-      · have h10 : 10 ≤ G.leafSize := ihG fun x => by
-          cases hx : (parity 3 x ^^ b)
-          · have hxB : x ∈ B := mem_filter.mpr ⟨mem_univ _, hx⟩
-            by_contra hne
-            have : x ∈ B₂ := mem_filter.mpr ⟨hxB, hne⟩
-            rw [card_eq_zero.mp h4] at this; exact notMem_empty x this
-          · exact (hA_GH x (mem_filter.mpr ⟨mem_univ _, hx⟩)).1
-        omega
-      · have hsq (K : Formula signature 3) (S : Finset (BitString 3))
-            (hA : ∀ x ∈ A, K.eval interpretation x = true)
-            (hS : ∀ y ∈ S, K.eval interpretation y = false)
-            (hsub : ∀ y ∈ S, (parity 3 y ^^ b) = false) :
-            (3 * #S) ^ 2 ≤ K.leafSize * 4 * #S :=
-          (Nat.pow_le_pow_left (card_hammingEdges_parity3_subset b S hsub) 2).trans
-            (hAcard ▸ K.sq_card_hammingEdges_le hA hS)
-        have hsq1 := hsq G B₁ (fun x hx => (hA_GH x hx).1) (fun y hy => (mem_filter.mp hy).2)
-          (fun y hy => (mem_filter.mp (mem_filter.mp hy).1).2)
-        have hsq2 := hsq H B₂ (fun x hx => (hA_GH x hx).2) hB₂_H
-          (fun y hy => (mem_filter.mp (mem_filter.mp hy).1).2)
-        rcases (show #B₁ = 1 ∨ #B₁ = 2 ∨ #B₁ = 3 by omega) with h1 | h2 | h3
-        · rw [h1] at hsq1; rw [show #B₂ = 3 by omega] at hsq2; omega
-        · rw [h2] at hsq1; rw [show #B₂ = 2 by omega] at hsq2; omega
-        · rw [h3] at hsq1; rw [show #B₂ = 1 by omega] at hsq2; omega
   intro F
   induction F with
   | input i =>
     intro b hF
-    have hcomp : (if b then (Formula.input i).not else Formula.input i).Computes
-        interpretation (parity 3) := fun x => by
-      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.eval_not, hF x]
-      · exact Bool.xor_false _
-      · cases parity 3 x <;> decide
-    have h9 := sq_le_leafSize_of_computes_parity hcomp
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.leafSize_not,
-      Formula.leafSize_input] at h9 <;> omega
+    have h9 := nine_le_leafSize_of_computes_parity3_xor (.input i) b hF
+    simp only [Formula.leafSize_input] at h9
+    omega
   | gate op args ih =>
     intro b hF
     cases op with
     | const c =>
-      have hcomp : (if b then (Formula.gate (Op.const c) args).not
-          else Formula.gate (Op.const c) args).Computes interpretation (parity 3) := fun x => by
-        cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.eval_not, hF x]
-        · exact Bool.xor_false _
-        · cases parity 3 x <;> decide
-      have h9 := sq_le_leafSize_of_computes_parity hcomp
-      cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Formula.leafSize_not,
-        Formula.leafSize_gate, univ_eq_empty, sum_empty] at h9 <;> omega
+      have h9 := nine_le_leafSize_of_computes_parity3_xor (.gate (Op.const c) args) b hF
+      simp only [Formula.leafSize_gate, univ_eq_empty, sum_empty] at h9
+      omega
     | not =>
       have harg : ∀ x, (args 0).eval interpretation x = (parity 3 x ^^ !b) := fun x => by
-        have hx := hF x; simp only [Formula.eval_gate, interpretation] at hx
+        have hx := hF x
+        simp only [Formula.eval_gate, interpretation] at hx
         cases ha : (args 0).eval interpretation x <;> cases hp : parity 3 x <;>
           cases b <;> simp_all
       simpa only [Formula.leafSize_gate, Fin.sum_univ_one] using ih 0 (!b) harg
     | and =>
       rw [Formula.leafSize_gate, Fin.sum_univ_two]
-      exact hAnd (args 0) (args 1) b
+      exact ten_le_leafSize_and_of_computes_parity3_xor (args 0) (args 1) b
         (fun x => by simpa [Formula.eval_gate, interpretation] using hF x) (ih 0 b) (ih 1 b)
     | or =>
       have hOrNot : ∀ a₁ a₂ c d : Bool, (a₁ || a₂) = (c ^^ d) → (!a₁ && !a₂) = (c ^^ !d) := by
         decide
       have hNotEq : ∀ a c d : Bool, (!a) = (c ^^ !d) → a = (c ^^ d) := by decide
       rw [Formula.leafSize_gate, Fin.sum_univ_two]
-      have h := hAnd (args 0).not (args 1).not (!b)
+      have h := ten_le_leafSize_and_of_computes_parity3_xor (args 0).not (args 1).not (!b)
         (fun x => by
-          have hx := hF x; simp only [Formula.eval_gate, interpretation] at hx
+          have hx := hF x
+          simp only [Formula.eval_gate, interpretation] at hx
           simpa only [Formula.eval_not] using hOrNot _ _ _ _ hx)
         (fun hG => by
           rw [Formula.leafSize_not]

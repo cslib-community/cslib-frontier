@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Communication.TopDown.RoundEquiv
 # Tests for `CslibFrontier.Computability.Communication.TopDown.RoundEquiv`
 
 Concrete instances exercising `AltFormula.IsMonotone`, `RoundProtocol.SolvesMonotoneKW`,
-`RoundProtocol.mapAlphabet`, `RoundProtocol.toAltFormula`, and the two-way bounded-round
+`RoundProtocol.embedAlphabet`, `RoundProtocol.toAltFormula`, and the two-way bounded-round
 Karchmer–Wigderson characterizations, including same-speaker collapse and constant functions.
 -/
 
@@ -43,21 +43,20 @@ example :
   exact ⟨hmon, AltFormula.kwProtocol_solvesMonotone hmon hev 0⟩
 
 /-- A 2-round protocol with consecutive Alice rounds solving monotone KW for 2-bit AND exercises
-`mapAlphabet`, `toAltFormula`, `eval_toAltFormula_eq`, `size_toAltFormula_le`,
+`embedAlphabet`, `toAltFormula`, `eval_toAltFormula_eq`, `size_toAltFormula_le`,
 `isMonotone_toAltFormula`, `monotone_of_solvesMonotoneKW`, and the two-way monotone theorems. -/
 example :
     let P : KWRoundProtocol (Fin 2) Bool 2 :=
       .alice (fun x => x 0) fun b0 =>
         .alice (fun x => x 1) fun _ => if b0 then .output 1 else .output 0
     let f : BitString 2 → Bool := fun x => x 0 && x 1
-    let e : Bool ≃ Bool := ⟨not, not, Bool.not_not, Bool.not_not⟩
-    (P.mapAlphabet e).run (fun _ => false) (fun _ => true) = 0 ∧
-    (P.mapAlphabet e).SolvesMonotoneKW f ∧
+    (P.embedAlphabet not not).run (fun _ => false) (fun _ => true) = 0 ∧
+    (P.embedAlphabet not not).SolvesMonotoneKW f ∧
     Monotone f ∧
     (P.toAltFormula f).IsMonotone ∧
     (∀ x, AltFormula.eval (P.toAltOp f) (P.toAltFormula f) x = f x) ∧
     AltFormula.size (P.toAltFormula f) ≤ 18 := by
-  intro P f e
+  intro P f
   have hP : P.SolvesMonotoneKW f := by
     intro x y hx hy
     simp only [f, Bool.and_eq_true, Bool.and_eq_false_iff] at hx hy
@@ -70,7 +69,8 @@ example :
         · exact absurd h (by rw [hx0]; decide)
         · exact h
       exact ⟨hy.2, hx1⟩
-  refine ⟨by rw [RoundProtocol.run_mapAlphabet]; rfl, hP.mapAlphabet e,
+  refine ⟨by rw [RoundProtocol.run_embedAlphabet _ _ Bool.not_not]; rfl,
+    hP.embedAlphabet not not Bool.not_not,
     RoundProtocol.monotone_of_solvesMonotoneKW hP, P.isMonotone_toAltFormula hP,
     P.eval_toAltFormula_eq hP.solvesKW, ?_⟩
   simpa using P.size_toAltFormula_le f

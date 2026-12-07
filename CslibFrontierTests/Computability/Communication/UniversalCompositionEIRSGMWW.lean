@@ -35,17 +35,35 @@ example :
   ⟨by simp, by simp, ecomplexity_krwIterUniversalRel_pair_eq 2 2⟩
 
 /-- Concrete instantiation of the Walsh–Fourier–Hoffman non-equality tensor bound
-`card_mul_card_le_of_forall_exists_eq` at `(t, n) = (2, 2)` on two singleton families sharing a
-common block. -/
+`card_mul_card_le_of_forall_exists_eq` at `(t, n) = (2, 2)` and the per-leaf cross-fiber bound
+`card_inter_fiber_le_of_krwUniversalCompose` on a valid singleton leaf. -/
 example :
     let A : Finset (Fin 2 → BitString 2) := {fun _ _ => false}
     let B : Finset (Fin 2 → BitString 2) := {fun _ _ => false}
     A.card * B.card * (2 ^ 2 - 1) ^ 2 ≤ (2 ^ (2 * 2)) ^ 2 := by
   intro A B
-  refine card_mul_card_le_of_forall_exists_eq (t := 2) (n := 2) (by decide) A B ?_
+  refine card_mul_card_le_of_forall_exists_eq (t := 2) (n := 2) A B ?_
   intro X hX Y hY
   simp only [A, B, Finset.mem_singleton] at hX hY
   exact ⟨0, by rw [hX, hY]⟩
+
+/-- Concrete non-vacuous instantiation of `card_inter_fiber_le_of_krwUniversalCompose` on a valid
+leaf of `KRWUniversalCompose 2 2` where Alice's and Bob's outer strings differ at coordinate `0`. -/
+example :
+    let u : BitString 2 := fun _ => false
+    let v : BitString 2 := fun i => decide (i = 0)
+    let W₀ : Fin 2 → BitString 2 := fun _ _ => false
+    let A : Set (BitString 2 × (Fin 2 → BitString 2)) := {(u, W₀)}
+    let B : Set (BitString 2 × (Fin 2 → BitString 2)) := {(v, W₀)}
+    (Finset.univ.filter fun W : Fin 2 → BitString 2 => (u, W) ∈ A ∧ (v, W) ∈ B).card *
+      (2 ^ 2 - 1) ≤ 2 * 2 ^ (2 * 2) := by
+  intro u v W₀ A B
+  have hrect : ∀ a ∈ A, ∀ b ∈ B, KRWUniversalCompose 2 2 a b (0, 0) := by
+    rintro a rfl b rfl
+    rw [krwUniversalCompose_iff]
+    rintro ⟨_, hcons⟩
+    exact absurd rfl (hcons 0 (by decide))
+  exact card_inter_fiber_le_of_krwUniversalCompose hrect (by decide : u ≠ v)
 
 /-- Concrete derangement and Hamming-1 tiling and communication-depth lower bounds for
 `KRWUniversalCompose 4 3`: `8 ≤ relTilingNumber`, `16 ≤ relTilingNumber`, `3 ≤ CC`, and `4 ≤ CC`. -/
@@ -56,13 +74,9 @@ example :
     (4 : ℕ∞) ≤ Protocol.ecomplexity (KRWUniversalCompose 4 3) Set.univ Set.univ := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · simpa using two_pow_pred_le_relTilingNumber_krwUniversalCompose (m := 4) (n := 3)
-      (by decide) (by decide)
   · simpa using mul_two_pow_pred_le_relTilingNumber_krwUniversalCompose (m := 4) (n := 3)
-      (by decide) (by decide)
   · simpa using pred_le_ecomplexity_krwUniversalCompose_left (m := 4) (n := 3)
-      (by decide) (by decide)
   · have h := clog_add_sub_one_le_ecomplexity_krwUniversalCompose (m := 4) (n := 3)
-      (by decide) (by decide)
     have h4 : Nat.clog 2 4 + 3 - 1 = 4 := by decide
     simpa only [h4, Nat.cast_ofNat] using h
 
@@ -84,13 +98,12 @@ example :
     · exact ⟨fun i => decide (i = 0), by decide⟩
   refine ⟨?_, ?_, ?_⟩
   · simpa using two_pow_mul_formulaSize_le_mul_minLeafCount_kwUniversalCompose (m := 2) (n := 2)
-      (by decide) (by decide) (by decide) hsurj
-  · have h := clog_formulaSize_add_le_ecomplexity_kwUniversalCompose (m := 2) (n := 2)
-      (by decide) (by decide) hsurj
+      (by decide) f
+  · have h := clog_formulaSize_add_le_ecomplexity_kwUniversalCompose (m := 2) (n := 2) hsurj
     have h4 : Nat.clog 2 (4 * 2) + 1 = 4 := by decide
     simpa only [h4, Nat.cast_ofNat] using h
   · have h := formulaDepth_div_four_add_le_ecomplexity_kwUniversalCompose (m := 2) (n := 2)
-      (by decide) (by decide) hsurj
+      (by decide) hsurj
     have h4 : Nat.clog 2 (4 * 2) + 1 = 4 := by decide
     simpa only [h4, Nat.cast_ofNat] using h
 
@@ -103,6 +116,6 @@ example :
           ((Nat.clog 2 (12 * M₀ ^ 2) + 1 : ℕ) : ℕ∞) := by
   obtain ⟨M₀, hM₀⟩ := exists_add_le_ecomplexity_krwIterUniversalRel_pair
   refine ⟨max M₀ 1, le_max_right _ _,
-    hM₀ (max M₀ 1) (le_max_left _ _) (max M₀ 1) (le_max_right _ _)⟩
+    hM₀ (max M₀ 1) (le_max_left _ _) (max M₀ 1)⟩
 
 end CslibFrontierTests.Computability.Communication.UniversalCompositionEIRSGMWW
