@@ -28,7 +28,6 @@ Shared quantitative `ComputableInO` building blocks supporting the Paul–Pippen
 
 ## Main definitions
 
-* `Cslib.Complexity.PPST.checkMaxFrameLenAux`: stateful left-to-right framed-word length scanner.
 * `Cslib.Complexity.PPST.checkMaxFrameLen`: tests whether every framed entry of a raw bitstring has
   decoded bit-length at most `cap`.
 * `Cslib.Complexity.PPST.maxWordLen`: maximum bit-length among a list of bitstrings.
@@ -56,7 +55,7 @@ open _root_.Turing.MultiTapeTM.Encodings
 
 /-- Pure specification of `checkMaxFrameLen cap raw`: scans framed words in `raw` left-to-right and
 returns `true` iff no framed word contains more than `cap` payload bits. -/
-@[expose] def checkMaxFrameLenAux (cap : ℕ) : Bool → ℕ → List Bool → Bool
+private def checkMaxFrameLenAux (cap : ℕ) : Bool → ℕ → List Bool → Bool
   | _, _, [] => true
   | false, cur, true :: rest =>
     if cur < cap then checkMaxFrameLenAux cap true (cur + 1) rest else false
@@ -64,7 +63,7 @@ returns `true` iff no framed word contains more than `cap` payload bits. -/
   | true, cur, _ :: rest => checkMaxFrameLenAux cap false cur rest
 
 /-- Tests whether every framed entry of `raw` has decoded bit-length at most `cap`. -/
-@[expose] def checkMaxFrameLen (cap : ℕ) (raw : List Bool) : Bool :=
+def checkMaxFrameLen (cap : ℕ) (raw : List Bool) : Bool :=
   checkMaxFrameLenAux cap false 0 raw
 
 private theorem checkMaxFrameLenAux_frame_append (cap : ℕ) (w rest : List Bool) :

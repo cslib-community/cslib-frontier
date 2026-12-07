@@ -172,7 +172,7 @@ private theorem vPadLook_inO :
     (fun _ => by split_ifs <;> omega)).of_enc_eq fun _ => rfl
 
 /-- `n ↦ (2 * n + 1) + c * (n + 1) ^ k + c` is binary polynomial-time computable. -/
-theorem computableInPolyTime_padTotalLen (c k : ℕ) :
+private theorem computableInPolyTime_padTotalLen (c k : ℕ) :
     ComputableInPolyTime (fun n : ℕ => (2 * n + 1) + c * (n + 1) ^ k + c) encNat encNat := by
   have hpow (j : ℕ) : ComputableInPolyTime (fun n : ℕ => (n + 1) ^ j) encNat encNat := by
     induction j with

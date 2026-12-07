@@ -1118,16 +1118,21 @@ private theorem logStar_mul_le (a b : ℕ) :
   omega
 
 /-- **PPST Segregator Theorem (asymptotic `Nat.logStar` form):**
-for every `r ≥ 1`, there exists `N₀` such that every `G : MultiPushdownGraph r N` with `N ≥ N₀`
+for every `r : ℕ`, there exists `N₀ ≥ 1` such that every `G : MultiPushdownGraph r N` with `N ≥ N₀`
 admits a segregator `J : Finset (Fin N)` containing `⟨N - 1, _⟩` with
 `#J ≤ 8 * (r + 1) * N / (Nat.logStar N + 1) + 2` and
 `∀ v : Fin N, #(ancestorsAvoiding G J v) ≤ 1 + 16 * r * N / (Nat.logStar N + 1)`. -/
-theorem exists_segregator_multiPushdown_logStar {r : ℕ} (hr : 1 ≤ r) :
+theorem exists_segregator_multiPushdown_logStar {r : ℕ} :
     ∃ N₀ : ℕ, ∃ hN₀ : 1 ≤ N₀, ∀ (N : ℕ) (hN : N₀ ≤ N) (G : MultiPushdownGraph r N),
       ∃ J : Finset (Fin N),
         ⟨N - 1, by omega⟩ ∈ J ∧
         #J ≤ 8 * (r + 1) * N / (Nat.logStar N + 1) + 2 ∧
         ∀ v : Fin N, #(ancestorsAvoiding G J v) ≤ 1 + 16 * r * N / (Nat.logStar N + 1) := by
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · refine ⟨1, le_rfl, fun N hN G =>
+      ⟨{⟨N - 1, by omega⟩}, mem_singleton_self _, by simp, fun v => ?_⟩⟩
+    simpa using card_ancestorsAvoiding_le_of_notMem G {⟨N - 1, by omega⟩}
+      (M := N) (fun _ _ => (card_le_univ _).trans_eq (Fintype.card_fin N)) v
   let C_r : ℕ := Nat.logStar (16 * r + 16) + 12
   refine ⟨Nat.twoTower (4 * C_r + 16) + 2, by omega, fun N hN G => ?_⟩
   have hN_pos : 1 ≤ N := by omega

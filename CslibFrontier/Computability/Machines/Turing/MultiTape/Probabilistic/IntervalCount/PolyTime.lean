@@ -556,7 +556,8 @@ noncomputable def encControlData : ControlData k State ↪ List Bool :=
 /-- Unfolding equation for `encControlData`. -/
 theorem encControlData_apply (c : ControlData k State) :
     encControlData c =
-      encProd (encFinite (Option State)) (encProd (encPi encUnary) (encFinite OutputTrack)) c := by
+      encProd (encFinite (Option State))
+        (encProd (encPi encUnary) (encFinite OutputSummary)) c := by
   unfold encControlData
   rfl
 

@@ -713,7 +713,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Equivocation
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.DataStructure.HashFamily.Spec
 public import CslibFrontier.Computability.CellProbe.Randomized
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SigmaTwoBlock
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.RotationCertificate
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs

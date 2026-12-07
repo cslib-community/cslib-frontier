@@ -80,6 +80,14 @@ example : ∃ N₀ : ℕ, ∃ _ : 1 ≤ N₀, ∀ (N : ℕ) (_ : N₀ ≤ N) (G 
       ⟨N - 1, by omega⟩ ∈ J ∧
       #J ≤ 8 * (1 + 1) * N / (Nat.logStar N + 1) + 2 ∧
       ∀ v : Fin N, #(ancestorsAvoiding G J v) ≤ 1 + 16 * 1 * N / (Nat.logStar N + 1) :=
-  exists_segregator_multiPushdown_logStar (r := 1) le_rfl
+  exists_segregator_multiPushdown_logStar (r := 1)
+
+/-- Boundary case `r = 0`: edgeless graphs admit the trivial singleton segregator `{N - 1}`. -/
+example : ∃ N₀ : ℕ, ∃ _ : 1 ≤ N₀, ∀ (N : ℕ) (_ : N₀ ≤ N) (G : MultiPushdownGraph 0 N),
+    ∃ J : Finset (Fin N),
+      ⟨N - 1, by omega⟩ ∈ J ∧
+      #J ≤ 8 * (0 + 1) * N / (Nat.logStar N + 1) + 2 ∧
+      ∀ v : Fin N, #(ancestorsAvoiding G J v) ≤ 1 + 16 * 0 * N / (Nat.logStar N + 1) :=
+  exists_segregator_multiPushdown_logStar (r := 0)
 
 end CslibFrontierTests.PPSTSegregator

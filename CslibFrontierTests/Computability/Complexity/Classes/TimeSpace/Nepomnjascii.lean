@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nepomnjascii
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SigmaTwoBlock
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.NormNum
@@ -35,16 +35,19 @@ example :
       [false] ∉ ({w : List Bool | w = [true]} : Set (List Bool)) ∧
       [] ∉ ({w : List Bool | w = [true]} : Set (List Bool)) := by
   refine ⟨(mem_SigmaKTIME_iff Nat.one_pos).mpr ?_, rfl, by decide, by decide⟩
-  refine ⟨fun p => decide (p.1 = [true]), 0, ?_, fun x L _ => ?_⟩
-  · have h := linPair bitsEq_inO
-      (ComputableInO.fst encBits encBits)
-      (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBits) [true])
-    exact h.mono 1 (fun _ => by simp) (fun _ => by simp)
+  refine ⟨fun p => decide ([true] = p.1), 0, ?_, fun x L _ => ?_⟩
+  · have h := ComputableInO.eqWords.comp
+      ((ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBits) [true]).prod
+        (ComputableInO.fst encBits encBits))
+    exact h.mono 16
+      (fun _ => by simp only [encBits_apply, length_encProd, List.length_singleton]; omega)
+      (fun _ => by simp only [encBits_apply, length_encProd, List.length_singleton]; omega)
   · simp only [Set.mem_ofPred_eq, List.replicate_one, alternation_true_cons, alternation_nil,
       decide_eq_true_eq]
-    exact ⟨fun hx => ⟨List.replicate L false, List.length_replicate, hx⟩, fun ⟨_, _, hx⟩ => hx⟩
+    exact ⟨fun hx => ⟨List.replicate L false, List.length_replicate, hx.symm⟩,
+      fun ⟨_, _, hx⟩ => hx.symm⟩
 
-/-- Complement duality, `Σ_kᵖ` inclusion, and `Σ_0ᵖ` characterization. -/
+/-- Complement duality and `Σ_kᵖ` inclusion. -/
 example {A : Set (List Bool)} (hA : A ∈ SigmaKTIME 3 encBits (· ^ 2)) :
     Aᶜ ∈ PiKTIME 3 encBits (· ^ 2) ∧ A ∈ SigmaP 3 encBits :=
   ⟨compl_mem_PiKTIME_iff.mpr hA, mem_SigmaP_of_mem_SigmaKTIME hA⟩

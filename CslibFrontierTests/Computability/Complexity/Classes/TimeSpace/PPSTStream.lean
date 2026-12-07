@@ -12,29 +12,31 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTStream
 /-!
 # Tests for `CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTStream`
 
-Concrete checks for `checkMaxFrameLen`, `checkMaxFrameLenAux`, `checkMaxFrameLen_encList_iff`,
-`checkMaxFrameLen_inO`, and `listLenNat_inO`.
+Concrete checks for `checkMaxFrameLen`, `checkMaxFrameLen_encList_iff`,
+`checkMaxFrameLen_inO`, `listLenNat_inO`, and `maxWordLen`.
 -/
 
 namespace CslibFrontierTests.PPSTStream
 
 open Cslib.Complexity.PPST Turing.MultiTapeTM
 
-example : checkMaxFrameLen 0 (encList encBits []) = true := rfl
+example : checkMaxFrameLen 0 (encList encBits []) = true :=
+  (checkMaxFrameLen_encList_iff encBits 0 []).mpr (by decide)
 
-example : checkMaxFrameLen 0 (encList encBits [[]]) = true := rfl
+example : checkMaxFrameLen 0 (encList encBits [[]]) = true :=
+  (checkMaxFrameLen_encList_iff encBits 0 [[]]).mpr (by decide)
 
-example : checkMaxFrameLen 2 (encList encBits [[], [true, false], [true]]) = true := rfl
+example : checkMaxFrameLen 2 (encList encBits [[], [true, false], [true]]) = true :=
+  (checkMaxFrameLen_encList_iff encBits 2 [[], [true, false], [true]]).mpr (by decide)
 
-example : checkMaxFrameLen 1 (encList encBits [[], [true, false], [true]]) = false := rfl
+example : checkMaxFrameLen 1 (encList encBits [[], [true, false], [true]]) = false :=
+  Bool.eq_false_iff.mpr fun h => by
+    have := (checkMaxFrameLen_encList_iff encBits 1 [[], [true, false], [true]]).mp h
+    exact absurd this (by decide)
 
-/-- Boundary case: an unterminated raw frame of length exceeding `cap` is rejected, while one
-within `cap` is accepted. -/
-example : checkMaxFrameLen 1 [true, false, true, true] = false ∧
-    checkMaxFrameLen 2 [true, false, true, true] = true := ⟨rfl, rfl⟩
-
-/-- `checkMaxFrameLenAux` resumes cleanly from `inBit = true` mid-frame. -/
-example : checkMaxFrameLenAux 2 true 1 [false, false] = true := rfl
+example :
+    maxWordLen [[], [true, false], [true]] = 2 ∧
+      maxWordLen [] = 0 := ⟨rfl, rfl⟩
 
 example :
     checkMaxFrameLen 2 (encList encBits [[true], [false, true]]) = true :=

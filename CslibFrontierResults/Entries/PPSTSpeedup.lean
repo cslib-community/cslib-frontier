@@ -29,7 +29,7 @@ register_result "ppst-multi-pushdown-segregator" where
     Cslib.Complexity.PPST.exists_segregator_multiPushdown_logStar
   ]
   review := .recorded
-  scope := "For every r ≥ 1, there exists N₀ ≥ 1 such that every r-pushdown computation DAG \
+  scope := "For every r : ℕ, there exists N₀ ≥ 1 such that every r-pushdown computation DAG \
     G : MultiPushdownGraph r N (a union of r non-crossing DAGs on Fin N) with N ≥ N₀ admits a \
     segregator J : Finset (Fin N) containing ⟨N - 1, _⟩ with \
     #J ≤ 8 * (r + 1) * N / (Nat.logStar N + 1) + 2 and every surviving ancestor cone bounded by \

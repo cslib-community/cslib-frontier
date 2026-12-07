@@ -117,6 +117,12 @@ theorem leadingTrues_inO :
       (fun v => (encBits v).length) :=
   (ComputableInDegree.of_transducer leadingTruesT fun v => (leadingTruesT_run v).symm).inO_one
 
+/-- A run of `L` `true`s has `L` leading `true`s. -/
+theorem leadingTrues_replicate_true (L : ℕ) : leadingTrues (List.replicate L true) = L := by
+  induction L with
+  | zero => rfl
+  | succ L ih => simpa [List.replicate_succ, leadingTrues] using ih
+
 /-- A run of `i` `true`s followed by `false` has `i` leading `true`s. -/
 theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
     leadingTrues (List.replicate i true ++ false :: v) = i := by

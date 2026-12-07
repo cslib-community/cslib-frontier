@@ -8,8 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SigmaTwoBlock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -64,14 +65,16 @@ example :
     [true] ∈ L ∧ [false] ∉ L ∧ [] ∉ L ∧
       L ∈ NTIME encBits (fun n => n * (Nat.logStar n + 1)) := by
   intro L
-  have hcomp : ComputableInO (fun w : List Bool => decide (w = [true])) encBits encBool
+  have hcomp : ComputableInO (fun w : List Bool => decide ([true] = w)) encBits encBool
       (fun w => w.length) (fun w => w.length) :=
-    (linPair bitsEq_inO ComputableInO.id'
-      (ComputableInO.const (encIn := encBits) (encMid := encBits) [true])).mono 1
-      (fun _ => by simp) (fun _ => by simp)
-  have hset : {w : List Bool | decide (w = [true]) = true} = L := by
+    (ComputableInO.eqWords.comp
+      ((ComputableInO.const (encIn := encBits) (encMid := encBits) [true]).prod
+        (ComputableInO.of_eq (encIn := encBits) (encMid := encBits) fun _ => rfl))).mono 16
+      (fun _ => by simp only [encBits_apply, List.length_singleton]; omega)
+      (fun _ => by simp only [encBits_apply, List.length_singleton]; omega)
+  have hset : {w : List Bool | decide ([true] = w) = true} = L := by
     ext w
-    simp [L]
+    simp [L, eq_comm]
   have hL_dt : L ∈ DTIME encBits id := by
     rw [← hset]
     exact setOf_mem_DTIME_of_computableInO hcomp (fun _ => le_rfl)

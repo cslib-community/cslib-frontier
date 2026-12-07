@@ -36,12 +36,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OOptionPri
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OneWorkTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -70,7 +72,7 @@ with **zero `log T` factor** via three linear-time streaming checks:
 1. **Control, table, and output check (`checkCtrl`):** a single
    `ComputableInO.streamFold_pair_final` pass over `τ` verifying initial state, canonical
    first-match transition lookup `d.table.find?`, binary symbol range `{none, some 0, some 1}`,
-   tape-count arity, `OutputTrack` acceptance `[eBit true]`, and halting.
+   tape-count arity, `OutputSummary` acceptance `[eBit true]`, and halting.
 2. **Input-tape check (`checkInTape`):** `computableInO_streamFold` extracts the flat 4-bit stream
    of `(expectedRead, inputMove)` operations, stripped of framing by a 2-state transducer and
    verified by a native 1-work-tape machine (`OneWorkTape.Seg`) that copies the input word onto
@@ -379,37 +381,24 @@ private lemma seg_workTapeCheck_readExp_match {w : List Bool} {S : Finset ℤ} {
       min (moveInputPosNat w.length (min p (w.length + 1)) 1) (w.length + 1) =
       min (p + 1) (w.length + 1) := by
     rw [Nat.min_eq_left (by omega : p ≤ w.length + 1), moveInputPosNat_one hp]
-  rcases exp with _ | b
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : workTapeCheckTM.step (cfgAt w (some .readExp0) pos tape h []) =
-        cfgAt w (some (.readExp1 false)) (pos + 1) tape h [] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin0]
+  have hst0 : workTapeCheckTM.step (cfgAt w (some .readExp0) pos tape h []) =
+      cfgAt w (some (.readExp1 e0)) (pos + 1) tape h [] := by
+    rw [step_cfgAt workTapeCheckTM_tr, hin0]
+    cases exp <;> simp only [encOptBool, List.cons.injEq, and_true] at he_eq <;>
+      obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [workAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
-        Option.toList_none]
+        Option.toList_none] <;>
       exact cfgAt_congr (hstep_pos pos hle0) rfl
-    have hst1 : workTapeCheckTM.step
-        (cfgAt w (some (.readExp1 false)) (pos + 1) tape h []) =
-        cfgAt w (some .readWrt0) (pos + 2) tape h [] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin1]
-      simp only [workAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr (hstep_pos (pos + 1) hle1) rfl
-    exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : workTapeCheckTM.step (cfgAt w (some .readExp0) pos tape h []) =
-        cfgAt w (some (.readExp1 true)) (pos + 1) tape h [] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin0]
-      simp only [workAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr (hstep_pos pos hle0) rfl
-    have hst1 : workTapeCheckTM.step
-        (cfgAt w (some (.readExp1 true)) (pos + 1) tape h []) =
-        cfgAt w (some .readWrt0) (pos + 2) tape h [] := by
-      rw [step_cfgAt workTapeCheckTM_tr, hin1]
+  have hst1 : workTapeCheckTM.step
+      (cfgAt w (some (.readExp1 e0)) (pos + 1) tape h []) =
+      cfgAt w (some .readWrt0) (pos + 2) tape h [] := by
+    rw [step_cfgAt workTapeCheckTM_tr, hin1]
+    cases exp <;> simp only [encOptBool, List.cons.injEq, and_true] at he_eq <;>
+      obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [workAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
-        Option.toList_none]
+        Option.toList_none] <;>
       exact cfgAt_congr (hstep_pos (pos + 1) hle1) rfl
-    exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
+  exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
 
 private lemma seg_workTapeCheck_readExp_mismatch {w : List Bool} {S : Finset ℤ} {pos : ℕ}
     {tape : ℤ → Option Bool} {h : ℤ} {exp : Option Bool} {e0 e1 : Bool}
@@ -940,39 +929,25 @@ private lemma seg_inReplay_readExp_match {raw w : List Bool} {S : Finset ℤ} {p
       min (moveInputPosNat w.length (min q (w.length + 1)) 1) (w.length + 1) =
       min (q + 1) (w.length + 1) := by
     rw [Nat.min_eq_left (by omega : q ≤ w.length + 1), moveInputPosNat_one hq]
-  rcases exp with _ | b
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readExp1 (decide (p = 0)) false)) (pos + 1) (rawTape raw) (p : ℤ) [] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin0]
+  have hst0 : inTapeCheckTM.step
+      (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
+      cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (rawTape raw) (p : ℤ) [] := by
+    rw [step_cfgAt inTapeCheckTM_tr, hin0]
+    cases exp <;> simp only [encOptBool, List.cons.injEq, and_true] at he_eq <;>
+      obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [inAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
-        Option.toList_none]
+        Option.toList_none] <;>
       exact cfgAt_congr (hstep_pos pos hle0) rfl
-    have hst1 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp1 (decide (p = 0)) false)) (pos + 1) (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) [] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin1]
-      simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr (hstep_pos (pos + 1) hle1) rfl
-    exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
-  · simp only [encOptBool, List.cons.injEq, and_true] at he_eq
-    obtain ⟨rfl, rfl⟩ := he_eq
-    have hst0 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp0 (decide (p = 0)))) pos (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readExp1 (decide (p = 0)) true)) (pos + 1) (rawTape raw) (p : ℤ) [] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin0]
-      simp only [inAct, SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
-      exact cfgAt_congr (hstep_pos pos hle0) rfl
-    have hst1 : inTapeCheckTM.step
-        (cfgAt w (some (.readExp1 (decide (p = 0)) true)) (pos + 1) (rawTape raw) (p : ℤ) []) =
-        cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) [] := by
-      rw [step_cfgAt inTapeCheckTM_tr, hin1]
+  have hst1 : inTapeCheckTM.step
+      (cfgAt w (some (.readExp1 (decide (p = 0)) e0)) (pos + 1) (rawTape raw) (p : ℤ) []) =
+      cfgAt w (some (.readMov0 (decide (p = 0)))) (pos + 2) (rawTape raw) (p : ℤ) [] := by
+    rw [step_cfgAt inTapeCheckTM_tr, hin1]
+    cases exp <;> simp only [encOptBool, List.cons.injEq, and_true] at he_eq <;>
+      obtain ⟨rfl, rfl⟩ := he_eq <;>
       simp only [inAct, hmatch, ↓reduceIte, SignType.coe_zero, add_zero, List.append_nil,
-        Option.toList_none]
+        Option.toList_none] <;>
       exact cfgAt_congr (hstep_pos (pos + 1) hle1) rfl
-    exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
+  exact (Seg.single hmem hst0 hmem).trans (Seg.single hmem hst1 hmem)
 
 private lemma seg_inReplay_readExp_mismatch {raw w : List Bool} {S : Finset ℤ} {pos p : ℕ}
     {exp : Option Bool} {e0 e1 : Bool}
@@ -1394,7 +1369,7 @@ private lemma computableInPolyTime_optOptNatToBit :
 private structure CtrlState where
   desc : Desc
   state : Option ℕ
-  track : OutputTrack
+  track : OutputSummary
   ok : Bool
 
 noncomputable section
@@ -1402,7 +1377,7 @@ noncomputable section
 private enc_structure encCtrlState : CtrlState where
   desc : eDesc,
   state : eSym,
-  track : (encFinite OutputTrack),
+  track : (encFinite OutputSummary),
   ok : encBool
 
 end
@@ -1432,7 +1407,7 @@ private def ctrlStep (p : CtrlState × List Bool) : CtrlState :=
   else
     let entry := d.table.getD idx default
     if ctrlOkStep s entry then
-      { s with state := entry.2.state, track := s.track.emit (optNatToBit entry.2.output) }
+      { s with state := entry.2.state, track := s.track.append (optNatToBit entry.2.output) }
     else
       { s with ok := false }
 
@@ -1547,7 +1522,8 @@ private lemma ctrlStep_ok_spec {st : CtrlState} {f : List Bool} {d : Desc}
     (∀ a ∈ entry.2.workTapes, isBitTapeAct a = true) ∧
     isBitSym entry.2.output = true ∧
     ctrlStep (st, f) =
-      { st with state := entry.2.state, track := st.track.emit (optNatToBit entry.2.output) } := by
+      { st with
+        state := entry.2.state, track := st.track.append (optNatToBit entry.2.output) } := by
   intro entry
   have hidx_lt : ofBits f < d.table.length := by
     by_contra hlt
@@ -1560,7 +1536,8 @@ private lemma ctrlStep_ok_spec {st : CtrlState} {f : List Bool} {d : Desc}
     have hcf : ctrlOkStep st (d.table.getD (ofBits f) default) = false := Bool.eq_false_iff.mpr hc
     simp only [hcf, Bool.false_eq_true, ↓reduceIte] at hok1
   have hcs : ctrlStep (st, f) =
-      { st with state := entry.2.state, track := st.track.emit (optNatToBit entry.2.output) } := by
+      { st with
+        state := entry.2.state, track := st.track.append (optNatToBit entry.2.output) } := by
     simp only [ctrlStep, hdesc, hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
       hidx_lt, decide_true]
     have hct : ctrlOkStep st (d.table.getD (ofBits f) default) = true := hcond
@@ -1628,7 +1605,7 @@ private lemma simulate_step_of_validTranscript_step {d : Desc} {raw f : List Boo
     {ys : List (List Bool)} {st : CtrlState} {sc : SCfg} {out : List Bool}
     {workTapes : Fin d.tapes → ℤ → Option Bool}
     (hdesc : st.desc = d) (hok : st.ok = true) (hst : sc.state = st.state)
-    (hout : OutputTrack.ofWord out = st.track) (hwt_len : sc.workTapes.length = d.tapes)
+    (hout : OutputSummary.ofList out = st.track) (hwt_len : sc.workTapes.length = d.tapes)
     (hcells : ∀ (j : Fin d.tapes) (z : ℤ),
       (sc.workTapes.getD j.val .blank).cellAt z = (workTapes j z).map eBit)
     (hok1 : (ctrlStep (st, f)).ok = true)
@@ -1645,7 +1622,7 @@ private lemma simulate_step_of_validTranscript_step {d : Desc} {raw f : List Boo
     stepOut d (raw.map eBit) (sc, out.map eBit) = (sc', out'.map eBit) ∧
     (ctrlStep (st, f)).desc = d ∧
     sc'.state = (ctrlStep (st, f)).state ∧
-    OutputTrack.ofWord out' = (ctrlStep (st, f)).track ∧
+    OutputSummary.ofList out' = (ctrlStep (st, f)).track ∧
     sc'.workTapes.length = d.tapes ∧
     (∀ (j : Fin d.tapes) (z : ℤ),
       (sc'.workTapes.getD j.val .blank).cellAt z = (workTapes' j z).map eBit) ∧
@@ -1731,7 +1708,7 @@ private lemma simulate_step_of_validTranscript_step {d : Desc} {raw f : List Boo
       rw [← h1]
       rfl
   refine ⟨by simp only [stepOut, hstep_sc, hout_map], by rw [hcs_eq]; exact hdesc,
-    by rw [hcs_eq]; rfl, by rw [hcs_eq, ← hout]; exact OutputTrack.ofWord_append out _,
+    by rw [hcs_eq]; rfl, by rw [hcs_eq, ← hout]; exact OutputSummary.ofList_append out _,
     by simp only [sc', Act.apply, applyTapes_length, hwt_len],
     fun j => (hwt j).1,
     by rw [hpos_next]; simpa only [hin_match] using hin_s,
@@ -1752,7 +1729,7 @@ private lemma simulate_eq_accept_of_validTranscript {d : Desc} {raw rawτ : List
       (checkAllWorkTapes_eq_true_iff d τ).mp hv⟩
   have hloop : ∀ (ys : List (List Bool)) (st : CtrlState) (sc : SCfg) (out : List Bool)
       (workTapes : Fin d.tapes → ℤ → Option Bool),
-      st.desc = d → st.ok = true → sc.state = st.state → OutputTrack.ofWord out = st.track →
+      st.desc = d → st.ok = true → sc.state = st.state → OutputSummary.ofList out = st.track →
       sc.workTapes.length = d.tapes →
       (∀ (j : Fin d.tapes) (z : ℤ),
         (sc.workTapes.getD j.val .blank).cellAt z = (workTapes j z).map eBit) →
@@ -1763,7 +1740,7 @@ private lemma simulate_eq_accept_of_validTranscript {d : Desc} {raw rawτ : List
       let res := (stepOut d (raw.map eBit))^[ys.length] (sc, out.map eBit)
       let fin := ys.foldl (fun s f => ctrlStep (s, f)) st
       res.1.state = fin.state ∧
-      ∃ out' : List Bool, res.2 = out'.map eBit ∧ OutputTrack.ofWord out' = fin.track := by
+      ∃ out' : List Bool, res.2 = out'.map eBit ∧ OutputSummary.ofList out' = fin.track := by
     intro ys
     induction ys with
     | nil => intro st sc out _ _ _ hst hout _ _ _ _ _; exact ⟨hst, out, rfl, hout⟩
@@ -1789,7 +1766,7 @@ private lemma simulate_eq_accept_of_validTranscript {d : Desc} {raw rawτ : List
       (fun j z => by rw [hinit_getD j]; simp only [Tape.cellAt]; split_ifs <;> rfl)
       hok_fin hin (fun j => by rw [hinit_getD j]; exact hwork j.val j.isLt)
   have hout'_true : out' = [true] :=
-    (OutputTrack.ofWord_eq_accept_iff out').mp (htr_eq.trans hacc_fin)
+    OutputSummary.ofList_eq_accept_iff.mp (htr_eq.trans hacc_fin)
   have hst_none : ((stepOut d (raw.map eBit))^[τ.length] (init d, [])).1.state = none :=
     hstate_m.trans (Option.isNone_iff_eq_none.mp hnone_fin)
   unfold simulate
@@ -1819,23 +1796,7 @@ private lemma desc_table_props {k : ℕ} {State : Type} [Fintype State]
     cases (tm.tr q inp wrk).workTapes j |>.1 with
     | none => rfl
     | some o => exact isBitSym_map_eBit o
-  · have hmem : (key (eS q) (inp.map eBit) (Option.map eBit ∘ wrk),
-        Act.ofAction ((tm.tr q inp wrk).map eS eBit)) ∈ (desc eS eBit tm).table :=
-      List.mem_map.mpr ⟨(q, inp, wrk), Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩
-    obtain ⟨e', he'⟩ := Option.isSome_iff_exists.mp ((List.find?_isSome
-      (p := fun x => decide (x.1 = key (eS q) (inp.map eBit) (Option.map eBit ∘ wrk)))).mpr
-      ⟨_, hmem, by simp⟩)
-    obtain ⟨⟨q', inp', wrk'⟩, -, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some he')
-    have hk : key (eS q') (inp'.map eBit) (Option.map eBit ∘ wrk') =
-        key (eS q) (inp.map eBit) (Option.map eBit ∘ wrk) := by
-      have hfs := List.find?_some he'
-      dsimp only at hfs
-      exact of_decide_eq_true hfs
-    have hpair := key_injective eS eBit (a₁ := (q', inp', wrk')) (a₂ := (q, inp, wrk)) hk
-    obtain ⟨rfl, rfl, rfl⟩ : q' = q ∧ inp' = inp ∧ wrk' = wrk :=
-      ⟨(Prod.mk.inj hpair).1, (Prod.mk.inj (Prod.mk.inj hpair).2).1,
-        (Prod.mk.inj (Prod.mk.inj hpair).2).2⟩
-    exact he'
+  · exact find?_desc eS eBit tm q inp wrk
 
 private lemma ctrlStep_prefix_of_runFrom {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) {raw : List Bool} {m : ℕ}
@@ -1851,7 +1812,7 @@ private lemma ctrlStep_prefix_of_runFrom {k : ℕ} {State : Type} [Fintype State
       (τ.take t).foldl (fun s f => ctrlStep (s, f))
           ⟨desc eS eBit tm, some (desc eS eBit tm).q₀, .empty, true⟩ =
         ⟨desc eS eBit tm, (tm.runFrom (tm.initCfg raw) t).state.map eS,
-          OutputTrack.ofWord (tm.runFrom (tm.initCfg raw) t).output, true⟩ := by
+          OutputSummary.ofList (tm.runFrom (tm.initCfg raw) t).output, true⟩ := by
   intro t
   induction t with
   | zero => intro _; rfl
@@ -1875,7 +1836,7 @@ private lemma ctrlStep_prefix_of_runFrom {k : ℕ} {State : Type} [Fintype State
     have hst_m : (tm.runFrom (tm.initCfg raw) t).state.map eS = some entry.1.state := by
       rw [hq, hent]; rfl
     have hcond : ctrlOkStep ⟨desc eS eBit tm, (tm.runFrom (tm.initCfg raw) t).state.map eS,
-        OutputTrack.ofWord (tm.runFrom (tm.initCfg raw) t).output, true⟩ entry = true := by
+        OutputSummary.ofList (tm.runFrom (tm.initCfg raw) t).output, true⟩ entry = true := by
       simp only [ctrlOkStep, ctrlMatchFirst, hst_m, hfind, hkw, haw, hki,
         List.all_eq_true.mpr hkwb, List.all_eq_true.mpr hawb, hao,
         Bool.and_true, decide_true, and_self]
@@ -1884,13 +1845,13 @@ private lemma ctrlStep_prefix_of_runFrom {k : ℕ} {State : Type} [Fintype State
     simp only [hcond, ↓reduceIte]
     have hst_next : entry.2.state = (tm.runFrom (tm.initCfg raw) (t + 1)).state.map eS := by
       rw [hent, hnext_cfg]; rfl
-    have hout_next : (OutputTrack.ofWord (tm.runFrom (tm.initCfg raw) t).output).emit
+    have hout_next : (OutputSummary.ofList (tm.runFrom (tm.initCfg raw) t).output).append
         (optNatToBit entry.2.output) =
-        OutputTrack.ofWord (tm.runFrom (tm.initCfg raw) (t + 1)).output := by
+        OutputSummary.ofList (tm.runFrom (tm.initCfg raw) (t + 1)).output := by
       rw [hent, hnext_cfg]
-      change (OutputTrack.ofWord _).emit
-        (optNatToBit ((tm.tr q _ _).output.map eBit)) = OutputTrack.ofWord (_ ++ _)
-      rw [optNatToBit_map_eBit_left, ← OutputTrack.ofWord_append]
+      change (OutputSummary.ofList _).append
+        (optNatToBit ((tm.tr q _ _).output.map eBit)) = OutputSummary.ofList (_ ++ _)
+      rw [optNatToBit_map_eBit_left, ← OutputSummary.ofList_append]
     rw [hst_next, hout_next]
 
 private lemma simInTape_of_runFrom {k : ℕ} {State : Type} [Fintype State]
@@ -2125,8 +2086,8 @@ private lemma exists_validTranscript_of_simulate {k : ℕ} {State : Type} [Finty
       have h := congrArg Cfg.output hcfg_m
       simp only [Cfg.map_output, SCfg.toCfg, hout_m] at h
       exact List.map_injective_iff.mpr eBit.injective (by simpa using h)
-    simp only [hτ_map_len, hst_m, hout_tm, OutputTrack.ofWord, Option.map_none, Option.isNone_none,
-      Bool.true_and, decide_true, List.cons_ne_nil, ↓reduceIte]
+    simp only [hτ_map_len, hst_m, hout_tm, OutputSummary.ofList, Option.map_none,
+      Option.isNone_none, Bool.true_and, decide_true, List.cons_ne_nil, ↓reduceIte]
   have hin_ok : checkInTape (desc eS eBit tm) raw (τ.map encNat) = true := by
     unfold checkInTape
     have h := simInTape_of_runFrom eS tm hτ_map_len
@@ -2291,10 +2252,10 @@ private lemma computableInPolyTime_ctrlStep :
   have hokStep := computableInPolyTime_ctrlOkStep.comp (hfst.prod hentry)
   have htrNext : ComputableInPolyTime
       (fun p : CtrlState × List Bool =>
-        p.1.track.emit (optNatToBit (p.1.desc.table.getD (ofBits p.2) default).2.output))
-      eIn (encFinite OutputTrack) :=
-    (ComputableInPolyTime.of_finite (encIn := encProd (encFinite OutputTrack) (encOption encBool))
-      (encOut := encFinite OutputTrack) (fun q => q.1.emit q.2)).comp
+        p.1.track.append (optNatToBit (p.1.desc.table.getD (ofBits p.2) default).2.output))
+      eIn (encFinite OutputSummary) :=
+    (ComputableInPolyTime.of_finite (encIn := encProd (encFinite OutputSummary) (encOption encBool))
+      (encOut := encFinite OutputSummary) (fun q => q.1.append q.2)).comp
       (htr.prod (computableInPolyTime_optNatToBit.comp hao))
   have hmkGood := encCtrlState_mk_polyTime hd has htrNext hok
   have hmkBad := encCtrlState_mk_polyTime hd hst htr (ComputableInPolyTime.const false)
@@ -2328,7 +2289,7 @@ private lemma ctrlStep_foldl_inv (ys : List (List Bool)) (s : CtrlState) :
       · exact Or.inr ⟨e, he, h.trans hs⟩
     · exact Or.inr ⟨e, hstep.1 ▸ he, h⟩
 
-private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card OutputTrack + 8)
+private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card OutputSummary + 8)
     (q : CtrlState × List (List Bool)) (j : ℕ) :
     (encCtrlState (streamState q.1 ctrlStep q.2 j)).length ≤
       8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length + maxWordLen q.2 +
@@ -2343,11 +2304,11 @@ private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card Outp
     · rw [heq]; exact (encCtrlState_state_length_le q.1).trans (by omega)
     · have h1 := length_encProd_eSym_le_eDesc q.1.desc s.state (Or.inr ⟨e, he, heq⟩)
       omega
-  have htr_len : (encFinite OutputTrack s.track).length < C_tr :=
+  have htr_len : (encFinite OutputSummary s.track).length < C_tr :=
     (length_encFinite_lt s.track).trans (by rw [hC_tr]; omega)
   have hlen_s : (encCtrlState s).length =
       2 * (eDesc q.1.desc).length + 1 + (2 * (eSym s.state).length + 1 +
-        (2 * (encFinite OutputTrack s.track).length + 1 + 1)) := by
+        (2 * (encFinite OutputSummary s.track).length + 1 + 1)) := by
     simp only [encCtrlState_apply, encCtrlStateFields, length_encProd, hd,
       encBool_apply, List.length_singleton]
   omega
@@ -2359,7 +2320,7 @@ private lemma checkCtrl_inO :
         (p.2.length + 1) * ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d₁)
       (fun p => (encProd eDesc (encList encBits) p).length +
         ((eDesc p.1).length + maxWordLen p.2 + 1) ^ d₁) := by
-  obtain ⟨C_tr, hC_tr⟩ : ∃ c : ℕ, c = Nat.card OutputTrack + 8 := ⟨_, rfl⟩
+  obtain ⟨C_tr, hC_tr⟩ : ∃ c : ℕ, c = Nat.card OutputSummary + 8 := ⟨_, rfl⟩
   let lMax (q : CtrlState × List (List Bool)) : ℕ :=
     8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length + maxWordLen q.2 + 4 * C_tr + 16
   obtain ⟨d, hfold⟩ := ComputableInO.streamFold_pair_final (finish := id)
@@ -2390,7 +2351,7 @@ private lemma checkCtrl_inO :
         (fun p => (encProd eDesc (encList encBits) p).length)
         (fun p => (encProd eDesc (encList encBits) p).length) :=
       (encCtrlState_mk_inO hd hq0
-        (ComputableInO.const (encMid := encFinite OutputTrack) OutputTrack.empty)
+        (ComputableInO.const (encMid := encFinite OutputSummary) OutputSummary.empty)
         (ComputableInO.const (encMid := encBool) true)).mono 8
         (fun _ => by omega) (fun _ => by omega)
     exact (hcs.prod hτ).mono 2 (fun _ => by omega) (fun _ => by omega)
@@ -2400,8 +2361,9 @@ private lemma checkCtrl_inO :
       (fun s => (encCtrlState s).length) := by
     have hnone := (ComputableInDegree.isSome encUnary).inO_one.not'.comp_linear
       encCtrlState_state_inO
-    have hacc := (ComputableInDegree.of_finite (encIn := encFinite OutputTrack) (encMid := encBool)
-      fun t => decide (t = .accept)).inO_one.comp_linear encCtrlState_track_inO
+    have hacc :=
+      (ComputableInDegree.of_finite (encIn := encFinite OutputSummary) (encMid := encBool)
+        fun t => decide (t = .accept)).inO_one.comp_linear encCtrlState_track_inO
     exact (((encCtrlState_ok_inO.and' hnone).and' hacc).mono 8
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq
       fun s => by simp only [Function.comp_apply]; cases s.state <;> rfl
@@ -2411,7 +2373,7 @@ private lemma checkCtrl_inO :
   all_goals
     set N := (encProd eDesc (encList encBits) p).length
     have hcs_len : (encCtrlState (mkInit p).1).length ≤ 4 * (eDesc p.1).length + 2 * C_tr + 8 := by
-      have htr : (encFinite OutputTrack OutputTrack.empty).length < C_tr :=
+      have htr : (encFinite OutputSummary OutputSummary.empty).length < C_tr :=
         (length_encFinite_lt _).trans (by rw [hC_tr]; omega)
       have hq0 : (eSym (some p.1.q₀)).length ≤ (eDesc p.1).length + 2 :=
         length_encProd_eSym_le_eDesc p.1 _ (Or.inl rfl)
@@ -3530,6 +3492,22 @@ private lemma linHorizonAny_inO {g : ℕ → ℕ}
   obtain ⟨Tbf, Sbf, hTbf, hSbf, hbfO⟩ := hbf_test.exists_computableInO
   exact exists_computableInO_any_enumList hbfO hTbf hSbf hℓ_bf
 
+private lemma undelimit_comp_inO {α : Type} {eA : α ↪ List Bool} {f : α → List Bool}
+    (hf : ComputableInO f eA encBits (fun a => (eA a).length) (fun a => (eA a).length)) :
+    ComputableInO (fun a => undelimit (f a)) eA encBits
+      (fun a => (eA a).length) (fun a => (eA a).length) :=
+  ((ComputableInO.of_linear (.of_undelimit fun _ => rfl)).comp_linear hf).mono 2
+    (fun _ => by omega) (fun _ => by omega)
+
+private lemma fst_length_poly_inO {f : ℕ → ℕ} (hf : ComputableInPolyTime f encNat encNat) :
+    ComputableInO (fun p : List Bool × List Bool => f p.1.length)
+      (encProd encBits encBits) encNat
+      (fun p => (encProd encBits encBits p).length)
+      (fun p => (encProd encBits encBits p).length) :=
+  (hf.nat_inO.comp (ComputableInO.lengthNat.comp_linear (ComputableInO.fst encBits encBits))).mono 4
+    (fun p => by simp only [Function.comp_apply, length_encProd, encBits_apply]; omega)
+    (fun p => by simp only [Function.comp_apply, length_encProd, encBits_apply]; omega)
+
 private lemma linLazyBelow_inO {g : ℕ → ℕ}
     (hf_bin : ComputableInPolyTime (scaleF g) encNat encNat)
     {d_tr dd : ℕ}
@@ -3578,22 +3556,14 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
   let eP := encProd encBits encBits
   have hx := ComputableInO.fst encBits encBits
   have hw := ComputableInO.snd encBits encBits
-  have hunf : ComputableInO undelimit encBits encBits List.length List.length :=
-    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
   have hdrp : ComputableInO dropDelimited encBits encBits List.length List.length :=
     ComputableInO.of_linear (.of_dropDelimited fun _ => rfl)
-  have hw_desc := (hunf.comp_linear hx).mono (T' := fun p => (eP p).length)
+  have hw_desc := undelimit_comp_inO hx
+  have hcode_inO := undelimit_comp_inO hw_desc
+  have hv_inO := undelimit_comp_inO hw
+  have hrawτ_inO := undelimit_comp_inO ((hdrp.comp_linear hw).mono (T' := fun p => (eP p).length)
     (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega)
-  have hcode_inO := (hunf.comp_linear hw_desc).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega)
-  have hv_inO := (hunf.comp_linear hw).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega)
-  have hrawτ_inO := (hunf.comp_linear (hdrp.comp_linear hw)).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 4 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega)
+    (fun _ => by dsimp only [eP]; omega))
   have hL_nat_pt : ComputableInPolyTime (fun n : ℕ => linCertLen g (n + 1)) encNat encNat := by
     have hf1 : ComputableInPolyTime (fun n : ℕ => scaleF g (n + 1)) encNat encNat :=
       hf_bin.comp (by polytime)
@@ -3605,19 +3575,7 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
         (fun n : ℕ => (n + 1 + 1) * (scaleF g (n + 1) * scaleF g (n + 1)))
         encNat encNat := by polytime
     exact hsq.of_enc_eq fun n => by simp only [linBudget]; congr 1; ring
-  have hLl : ComputableInO (fun p : List Bool × List Bool => linCertLen g (p.1.length + 1))
-      eP encNat (fun p => (eP p).length) (fun p => (eP p).length) :=
-    (hL_nat_pt.nat_inO.comp (ComputableInO.lengthNat.comp_linear hx)).mono 4
-      (fun p => by
-        have : p.1.length ≤ (encProd encBits encBits p).length := by
-          simp only [length_encProd, encBits_apply]; omega
-        simp only [Function.comp_apply, eP]
-        omega)
-      (fun p => by
-        have : p.1.length ≤ (encProd encBits encBits p).length := by
-          simp only [length_encProd, encBits_apply]; omega
-        simp only [Function.comp_apply, eP]
-        omega)
+  have hLl := fst_length_poly_inO hL_nat_pt
   have heqNat : ComputableInO (fun q : ℕ × ℕ => decide (q.1 = q.2))
       (encProd encNat encNat) encBool
       (fun q => (encProd encNat encNat q).length) (fun q => (encProd encNat encNat q).length) := by
@@ -3643,19 +3601,7 @@ private lemma linLazyBelow_inO {g : ℕ → ℕ}
     |>.mono (T' := fun p => (eP p).length) (S' := fun p => (eP p).length) 4
       (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
       (fun _ => by simp only [eP, length_encProd, encBits_apply]; omega)
-  have hβ_inO : ComputableInO (fun p : List Bool × List Bool => linBudget g (p.1.length + 1))
-      eP encNat (fun p => (eP p).length) (fun p => (eP p).length) :=
-    (hβ_nat_pt.nat_inO.comp (ComputableInO.lengthNat.comp_linear hx)).mono 4
-      (fun p => by
-        have : p.1.length ≤ (encProd encBits encBits p).length := by
-          simp only [length_encProd, encBits_apply]; omega
-        simp only [Function.comp_apply, eP]
-        omega)
-      (fun p => by
-        have : p.1.length ≤ (encProd encBits encBits p).length := by
-          simp only [length_encProd, encBits_apply]; omega
-        simp only [Function.comp_apply, eP]
-        omega)
+  have hβ_inO := fst_length_poly_inO hβ_nat_pt
   have hdec := hdec_inO.comp hcode_inO
   have hbelow := hv_len_eq.and' (hVT.comp ((hdec.prod hrawInp_inO).prod (hβ_inO.prod hrawτ_inO)))
   exact hbelow.mono 1
@@ -3732,14 +3678,8 @@ private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
               else (eP p).length) := by
   let eP := encProd encBits encBits
   have hx := ComputableInO.fst encBits encBits
-  have hunf : ComputableInO undelimit encBits encBits List.length List.length :=
-    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
-  have hw_desc := (hunf.comp_linear hx).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega)
-  have hcode_inO := (hunf.comp_linear hw_desc).mono (T' := fun p => (eP p).length)
-    (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
-    (fun _ => by dsimp only [eP]; omega)
+  have hw_desc := undelimit_comp_inO hx
+  have hcode_inO := undelimit_comp_inO hw_desc
   have hshort_pt : ComputableInPolyTime
       (fun q : ℕ × ℕ => !decide ((q.1 + 1) ^ K_desc ≤ scaleF g q.2))
       (encProd encNat encNat) encBool := by
@@ -3755,8 +3695,9 @@ private lemma linLazyVerifier_inO {g : ℕ → ℕ} (K_desc c_H : ℕ)
       (fun p => ?_) (fun p => ?_) <;>
     · have := length_undelimit_le p.1
       have := length_undelimit_le (undelimit p.1)
-      have : p.1.length ≤ (eP p).length := by simp only [eP, length_encProd, encBits_apply]; omega
-      simp only [Function.comp_apply]
+      have : p.1.length ≤ (encProd encBits encBits p).length := by
+        simp only [length_encProd, encBits_apply]; omega
+      simp only [Function.comp_apply, eP]
       omega
   have hhor1 := ((horizonTest_inO c_H 1).comp_linear hx).mono (T' := fun p => (eP p).length)
     (S' := fun p => (eP p).length) 4 (fun _ => by dsimp only [eP]; omega)

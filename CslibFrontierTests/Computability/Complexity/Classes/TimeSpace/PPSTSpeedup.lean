@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SigmaTwoBlock
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 
 /-!
@@ -55,14 +55,16 @@ example :
       L ∈ SigmaP 4 encBits := by
   intro L
   have hL_dt : L ∈ DTIME encBits (fun n => n * (Nat.logStar n + 1)) := by
-    have hcomp : ComputableInO (fun w : List Bool => decide (w = [true])) encBits encBool
+    have hcomp : ComputableInO (fun w : List Bool => decide ([true] = w)) encBits encBool
         (fun w => w.length) (fun w => w.length) :=
-      (linPair bitsEq_inO ComputableInO.id'
-        (ComputableInO.const (encIn := encBits) (encMid := encBits) [true])).mono 1
-        (fun _ => by simp) (fun _ => by simp)
-    have hset : {w : List Bool | decide (w = [true]) = true} = L := by
+      (ComputableInO.eqWords.comp
+        ((ComputableInO.const (encIn := encBits) (encMid := encBits) [true]).prod
+          (ComputableInO.of_eq (encIn := encBits) (encMid := encBits) fun _ => rfl))).mono 16
+        (fun _ => by simp only [encBits_apply, List.length_singleton]; omega)
+        (fun _ => by simp only [encBits_apply, List.length_singleton]; omega)
+    have hset : {w : List Bool | decide ([true] = w) = true} = L := by
       ext w
-      simp [L]
+      simp [L, eq_comm]
     rw [← hset]
     exact setOf_mem_DTIME_of_computableInO hcomp
       (fun _ => Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
