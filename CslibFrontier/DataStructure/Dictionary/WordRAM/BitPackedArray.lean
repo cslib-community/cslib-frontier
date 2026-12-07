@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.ExactLog
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import Mathlib.Data.Nat.Bitwise
+public import Mathlib.Order.Interval.Set.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import Mathlib.Tactic.Ring
@@ -537,6 +538,41 @@ theorem readPacked_writePacked_disjoint {off_r N_r k_r off_w N_w k_w w idx_r idx
       readPacked off_r k_r w mem idx_r :=
   readPacked_congr hw
     (fun _ ⟨ha1, ha2⟩ => writePacked_outside hw mem hw_idx val (by omega)) hr
+
+/-- Reading from a `0`-bit packed array (`k = 0`) always returns `0`. -/
+theorem readPacked_zero_bits (base w : ℕ) (mem : ℕ → ℕ) (idx : ℕ) :
+    readPacked base 0 w mem idx = 0 :=
+  Nat.lt_one_iff.mp (by simpa using readPacked_lt base 0 w mem idx)
+
+/-- `readPacked` on `[br, br + packedWords Nr kr w)` is invariant under `writePacked` on a
+`Set.Ico`-disjoint packed segment `[bw, bw + packedWords Nw kw w)`. -/
+theorem readPacked_writePacked_ico_disjoint {br Nr kr bw Nw kw w ir iw val : ℕ}
+    {mem : ℕ → ℕ} (hw : 0 < w) (hir : ir < Nr) (hiw : iw < Nw)
+    (hd : Disjoint (Set.Ico br (br + packedWords Nr kr w))
+      (Set.Ico bw (bw + packedWords Nw kw w))) :
+    readPacked br kr w (writePacked bw kw w mem iw val) ir = readPacked br kr w mem ir :=
+  readPacked_congr hw (fun _ ⟨ha1, ha2⟩ =>
+    writePacked_outside hw mem hiw val fun hb =>
+      Set.disjoint_left.mp hd ⟨ha1, ha2⟩ hb) hir
+
+/-- If a nonempty interval `[b, b + len)` is contained in `R` and all elements of `R` lie below
+`frontier`, then `b + len ≤ frontier`. -/
+theorem ico_add_le_of_subset {b len frontier : ℕ} {R : Set ℕ} (hlen : 0 < len)
+    (hsub : Set.Ico b (b + len) ⊆ R) (hlt : ∀ x ∈ R, x < frontier) :
+    b + len ≤ frontier := by
+  by_contra hgt
+  have hm : b + len - 1 ∈ Set.Ico b (b + len) := by
+    simp only [Set.mem_Ico]
+    omega
+  have := hlt _ (hsub hm)
+  omega
+
+/-- If a packed segment `[b, b + packedWords N k w)` is contained in `R` and all elements of `R`
+lie below `frontier`, then `b + packedWords N k w ≤ frontier`. -/
+theorem packedWords_add_le_of_subset {b N k w frontier : ℕ} {R : Set ℕ}
+    (hsub : Set.Ico b (b + packedWords N k w) ⊆ R) (hlt : ∀ x ∈ R, x < frontier) :
+    b + packedWords N k w ≤ frontier :=
+  ico_add_le_of_subset (by simp [packedWords]) hsub hlt
 
 /-- Updating a single plain word at `addr < off_r` or `off_r + packedWords N_r k_r w ≤ addr`
 leaves `readPacked off_r k_r w` unchanged on `0 .. N_r - 1`. -/
