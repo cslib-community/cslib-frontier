@@ -64,8 +64,10 @@ adversaries.
 
 ## Main results
 
-- `Cslib.Crypto.IsAIOWF.isDistAIOWF`, `Cslib.Crypto.IsAIOWF.aiDistInverterJoint_not_closeTo_const`:
-  AIOWF implies distributional AIOWF and rules out constant total-variation approximation.
+- `Cslib.Crypto.IsAIOWF.aiDistInverterJoint_not_closeTo_const`,
+  `Cslib.Crypto.one_sub_le_succProbability_of_closeTo`, `Cslib.Crypto.IsAIOWF.isDistAIOWF`:
+  AIOWF rules out constant total-variation approximation, yields distributional AIOWF, and
+  quantitative inversion-to-closeness bridge.
 - `Cslib.Crypto.isPPTOn_aiPrgInverterDist`,
   `Cslib.Crypto.succProbability_aiInversionGame_le_advantage_aiPrg`,
   `Cslib.Crypto.advantage_aiPrgBruteDist_ge`: PPT efficiency, quantitative single-`z`
@@ -303,7 +305,7 @@ It is weaker than standard uniform Boolean-output PRF security and yields an `Is
 
 /-- The inversion probability in `aiInversionGame f A z` equals the probability of the valid
 preimage event under `aiDistInverterJoint f A z`. -/
-theorem eval_aiInversionGame_eq_toOuterMeasure (f : AuxInputFamily)
+private theorem eval_aiInversionGame_eq_toOuterMeasure (f : AuxInputFamily)
     (A : List Bool → List Bool → ProbComp (List Bool)) (z : List Bool) :
     ProbComp.eval (aiInversionGame f A z) true =
       (aiDistInverterJoint f A z).toOuterMeasure
@@ -320,7 +322,7 @@ theorem eval_aiInversionGame_eq_toOuterMeasure (f : AuxInputFamily)
   by_cases h : x'.length = f.inputLen z.length ∧ f.eval z x' = f.eval z x <;> simp [h]
 
 /-- The valid preimage event has probability `1` under `aiTrueJoint f z`. -/
-theorem aiTrueJoint_preimage_event_eq_one (f : AuxInputFamily) (z : List Bool) :
+private theorem aiTrueJoint_preimage_event_eq_one (f : AuxInputFamily) (z : List Bool) :
     (aiTrueJoint f z).toOuterMeasure
         {p : List Bool × List Bool |
           p.1.length = f.inputLen z.length ∧ f.eval z p.1 = p.2} = 1 := by
@@ -340,22 +342,6 @@ theorem one_sub_le_succProbability_of_closeTo (f : AuxInputFamily)
     (ENNReal.add_ne_top.2 ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hbound
   rw [ENNReal.toReal_one, ENNReal.toReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top,
     ENNReal.coe_toReal, ← Game.coe_succProbability] at hle
-  linarith
-
-/-- Every auxiliary-input one-way function is distributionally one-way. -/
-theorem IsAIOWF.isDistAIOWF {f : AuxInputFamily} (hf : IsAIOWF f) : IsDistAIOWF f := by
-  refine ⟨1, fun A hA N => ?_⟩
-  obtain ⟨z, hNz, hlt⟩ := hf 1 A hA (max N 2)
-  refine ⟨z, (le_max_left N 2).trans hNz, fun hclose => ?_⟩
-  let δ : ℝ≥0 := ⟨((z.length + 1 : ℝ) ^ 1)⁻¹, by positivity⟩
-  have hcoe : (δ : ℝ≥0∞) = ENNReal.ofReal (((z.length + 1 : ℝ) ^ 1)⁻¹) :=
-    (ENNReal.ofReal_eq_coe_nnreal (by positivity)).symm
-  have hsub := one_sub_le_succProbability_of_closeTo f A z (hcoe ▸ hclose)
-  have hz : 2 ≤ z.length := (le_max_right N 2).trans hNz
-  have hhalf : ((z.length + 1 : ℝ) ^ 1)⁻¹ < 1 / 2 := by
-    rw [pow_one, one_div]
-    exact inv_strictAnti₀ (by norm_num) (by exact_mod_cast (by omega : 2 < z.length + 1))
-  have hδ_eq : (δ : ℝ) = ((z.length + 1 : ℝ) ^ 1)⁻¹ := rfl
   linarith
 
 /-- On any `IsAIOWF` and any constant tolerance `δ < 1`, every uniform PPT inverter fails
@@ -378,9 +364,24 @@ theorem IsAIOWF.aiDistInverterJoint_not_closeTo_const {f : AuxInputFamily} (hf :
     exact (inv_strictAnti₀ (inv_pos.mpr hpos) (by linarith)).trans_eq (inv_inv _)
   linarith
 
+/-- Every auxiliary-input one-way function is distributionally one-way. -/
+theorem IsAIOWF.isDistAIOWF {f : AuxInputFamily} (hf : IsAIOWF f) : IsDistAIOWF f := by
+  refine ⟨1, fun A hA N => ?_⟩
+  obtain ⟨z, hNz, hnot⟩ :=
+    hf.aiDistInverterJoint_not_closeTo_const A hA (1 / 2) (by norm_num) (max N 2)
+  refine ⟨z, (le_max_left N 2).trans hNz, fun hclose => hnot (hclose.mono ?_)⟩
+  have hz : 2 ≤ z.length := (le_max_right N 2).trans hNz
+  have hle : (((z.length + 1 : ℝ) ^ 1)⁻¹) ≤ ((1 / 2 : ℝ≥0) : ℝ) := by
+    rw [pow_one, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, one_div]
+    exact inv_anti₀ (by norm_num) (by exact_mod_cast (by omega : 2 ≤ z.length + 1))
+  calc
+    ENNReal.ofReal (((z.length + 1 : ℝ) ^ 1)⁻¹) ≤ ENNReal.ofReal ((1 / 2 : ℝ≥0) : ℝ) :=
+      ENNReal.ofReal_le_ofReal hle
+    _ = ((1 / 2 : ℝ≥0) : ℝ≥0∞) := ENNReal.ofReal_coe_nnreal
+
 /-- Distinguisher converting a candidate inverter `A` into a PRG distinguisher by accepting when
 `A z y` produces a valid length-`G.inputLen |z|` preimage of `y`. -/
-@[expose] noncomputable def aiPrgInverterDist (G : AuxInputFamily)
+noncomputable def aiPrgInverterDist (G : AuxInputFamily)
     (A : List Bool → List Bool → ProbComp (List Bool)) :
     List Bool → List Bool → ProbComp Bool := fun z y => do
   let x' ← A z y
@@ -398,16 +399,10 @@ theorem isPPTOn_aiPrgInverterDist (G : AuxInputFamily)
   simp only [aiPrgInverterDist, Bool.decide_and, ← Bool.beq_eq_decide_eq]
   ppt
 
-/-- On real `G`-outputs, `aiPrgInverterDist G A` accepts with the inversion probability of `A`. -/
-theorem eval_aiPrgRealGame_inverterDist (G : AuxInputFamily)
-    (A : List Bool → List Bool → ProbComp (List Bool)) (z : List Bool) :
-    ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z) true =
-      ProbComp.eval (aiInversionGame G A z) true := rfl
-
 /-- Any distinguisher accepting only words in the image of length-`G.inputLen |z|` seeds accepts
 uniform outputs of length `G.outputLen |z|` with probability at most
 `2 ^ G.inputLen |z| / 2 ^ G.outputLen |z|`. -/
-theorem eval_aiPrgIdealGame_le_of_support_image (G : AuxInputFamily)
+private theorem eval_aiPrgIdealGame_le_of_support_image (G : AuxInputFamily)
     (D : List Bool → List Bool → ProbComp Bool) (z : List Bool)
     (hD : ∀ y, ProbComp.eval (D z y) true ≠ 0 →
       ∃ x, x.length = G.inputLen z.length ∧ G.eval z x = y) :
@@ -453,18 +448,19 @@ theorem succProbability_aiInversionGame_le_advantage_aiPrg (G : AuxInputFamily)
     by_cases h : x.length = G.inputLen z.length ∧ G.eval z x = y
     · exact ⟨x, h⟩
     · simp [h] at hdec
+  have hreal : ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z) true =
+      ProbComp.eval (aiInversionGame G A z) true := rfl
   have hsub := le_abs_self
     ((Game.succProbability (ProbComp.eval (aiPrgRealGame G (aiPrgInverterDist G A) z)) : ℝ) -
       Game.succProbability (ProbComp.eval (aiPrgIdealGame G (aiPrgInverterDist G A) z)))
   rw [Game.coe_advantage]
-  rw [Game.coe_succProbability, Game.coe_succProbability,
-    eval_aiPrgRealGame_inverterDist] at hsub ⊢
+  rw [Game.coe_succProbability, Game.coe_succProbability, hreal] at hsub ⊢
   rw [Game.coe_succProbability]
   linarith
 
 /-- Unbounded brute-force image-membership distinguisher for `G`: accepts `y` iff `y` is the image
 of some seed of length `G.inputLen |z|`. -/
-@[expose] noncomputable def aiPrgBruteDist (G : AuxInputFamily) :
+noncomputable def aiPrgBruteDist (G : AuxInputFamily) :
     List Bool → List Bool → ProbComp Bool := fun z y =>
   haveI := Classical.propDecidable
   pure (decide (∃ x, x.length = G.inputLen z.length ∧ G.eval z x = y))
@@ -491,25 +487,6 @@ theorem advantage_aiPrgBruteDist_ge (G : AuxInputFamily) (z : List Bool) :
     ENNReal.toReal_one]
   linarith [le_abs_self (1 -
     (ProbComp.eval (aiPrgIdealGame G (aiPrgBruteDist G) z) true).toReal)]
-
-private theorem eval_aiPrgRealGame_range_eq_one (G : AuxInputFamily) (z : List Bool)
-    {N : ℕ} (hcap : 2 ^ (G.inputLen z.length + 1) ≤ N) :
-    ProbComp.eval (aiPrgRealGame G (fun z y => pure ((List.range N).any fun j =>
-      (Ladner.word j).length == G.inputLen z.length && G.eval z (Ladner.word j) == y)) z)
-      true = 1 := by
-  refine le_antisymm (PMF.coe_le_one _ _) ?_
-  simp only [aiPrgRealGame, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  refine PMF.le_bind_apply_on_support _ fun v hv => ?_
-  have hvlen := length_of_mem_support_uniformList hv
-  have : Ladner.index v + 2 ≤ 2 ^ (G.inputLen z.length + 1) := by
-    simpa [hvlen] using Ladner.index_add_two_le v
-  have hany : ((List.range N).any fun j =>
-      (Ladner.word j).length == G.inputLen z.length &&
-      G.eval z (Ladner.word j) == G.eval z v) = true :=
-    List.any_eq_true.2 ⟨Ladner.index v, List.mem_range.2 (by omega),
-      by simp [Ladner.word_index, hvlen]⟩
-  rw [hany]
-  simp
 
 /-- Every auxiliary-input PRG with quadratic stretch `(G.inputLen k) ^ 2 < G.outputLen k` is an
 auxiliary-input one-way function. -/
@@ -552,12 +529,17 @@ theorem IsAIPRG.isAIOWF_of_sq_lt {G : AuxInputFamily} (hG : IsAIPRG G)
   set m := G.outputLen z.length
   by_cases hbr : useBrute z = true
   · have hcap : 2 ^ (n + 1) ≤ Ncap z := by simpa [useBrute, Ladner.capPow] using hbr
-    have hDeq : D z = fun y => pure ((List.range (Ncap z)).any fun j =>
-        (Ladner.word j).length == G.inputLen z.length && G.eval z (Ladner.word j) == y) := by
-      funext y; simp [D, hbr, isPre]
     have hreal : ProbComp.eval (aiPrgRealGame G D z) true = 1 := by
-      simp only [aiPrgRealGame, hDeq]
-      exact eval_aiPrgRealGame_range_eq_one G z hcap
+      refine le_antisymm (PMF.coe_le_one _ _) ?_
+      simp only [aiPrgRealGame, ProbComp.eval_bind, BitString.eval_sampleList]
+      refine PMF.le_bind_apply_on_support _ fun v hv => ?_
+      have hvlen := length_of_mem_support_uniformList hv
+      have : Ladner.index v + 2 ≤ 2 ^ (n + 1) := by simpa [n, hvlen] using Ladner.index_add_two_le v
+      have hany : ((List.range (Ncap z)).any fun j => isPre z (Ladner.word j) (G.eval z v)) =
+          true :=
+        List.any_eq_true.2 ⟨Ladner.index v, List.mem_range.2 (by omega),
+          by simp [isPre, Ladner.word_index, hvlen]⟩
+      simp [D, hbr, hany]
     have hideal : (ProbComp.eval (aiPrgIdealGame G D z) true).toReal ≤ 2 ^ n / 2 ^ m :=
       eval_aiPrgIdealGame_le_of_support_image G D z fun y hne => by
         by_contra hnot
@@ -629,7 +611,7 @@ theorem PseudorandomGenerator.isIoPRG {G : List Bool → List Bool} {len : ℕ �
 
 /-- Wrap a uniform polynomial-time bitstring function with an exact length schedule as an
 `AuxInputFamily` that ignores the auxiliary string `z` except for its length. -/
-@[expose] def ofUniformFamily (f : List Bool → List Bool) (len : ℕ → ℕ)
+private def ofUniformFamily (f : List Bool → List Bool) (len : ℕ → ℕ)
     (hf : ComputableInPolyTime f encBits encBits)
     (hlen : ∀ x, (f x).length = len x.length) : AuxInputFamily where
   inputLen := id

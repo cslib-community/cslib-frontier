@@ -18,8 +18,7 @@ import CslibFrontier.Crypto.Protocols.Quantum.Concrete
 This regression module checks ordinary imports and exports no test fixtures:
 
 * Non-trivial finite witness for `one_sub_le_succProbability_of_closeTo` and
-  `advantage_aiPrgBruteDist_ge` on a length-stretching `AuxInputFamily` (`zeroHeadFamily`),
-  alongside the constant-TV-gap consequence `IsAIOWF.aiDistInverterJoint_not_closeTo_const`.
+  `advantage_aiPrgBruteDist_ge` on a length-stretching `AuxInputFamily` (`zeroHeadFamily`).
 * Classical-vs-quantum separation on `1`-qubit `X`-only QOTP (`pauliXOnlyAvg`): bit-flip averaging
   hides computational-basis states (`|0⟩`, `|1⟩`) completely (`0` distinguishing advantage under
   every two-outcome POVM), whereas `|+⟩` vs `|-⟩` achieves exact advantage `1`
@@ -101,11 +100,7 @@ private theorem pauliXOnlyAvg_ket_unit (b : Unit → Bool) :
       exact calc y = (y + a) + a := by simp
         _ = (z + a) + a := by rw [h.1, h.2]
         _ = z := by simp
-  rw [pauliXOnlyAvg, Matrix.smul_apply, Matrix.sum_apply]
-  change (↑(Fintype.card (Unit → Bool)))⁻¹ *
-      (∑ a : Unit → Bool, (pauliXPow a * pureState (ket b) * (pauliXPow a)ᴴ) y z) =
-    ((2 : ℂ)⁻¹ • (1 : OneTimePad.Op Unit)) y z
-  rw [hsum, Matrix.smul_apply, Matrix.one_apply]
+  rw [pauliXOnlyAvg_apply, hsum, Matrix.smul_apply, Matrix.one_apply]
   simp [Fintype.card_bool]
 
 /-- Consequently, `1`-qubit `X`-only encryption reveals zero information about computational-basis

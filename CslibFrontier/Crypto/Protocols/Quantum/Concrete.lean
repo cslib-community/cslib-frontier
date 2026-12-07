@@ -20,8 +20,8 @@ Finite, fixed-register distinguishing witnesses complementing
 `CslibFrontier.Crypto.Protocols.Quantum.KeyLowerBound`:
 
 * Any private quantum channel attempt on `n = |α|` qubits using fewer than `4ⁿ` keys or key
-  entropy strictly below `2n` admits an explicit unentangled product-state pair `(ψ₁, ψ₀)` and
-  two-outcome POVM achieving strictly positive `Game.advantage` (`helstromPOVM`).
+  entropy strictly below `2n` distinguishes some unentangled product state `ψ₁` from any given
+  unit state `ψ₀` with strictly positive `Game.advantage` under a two-outcome POVM (`helstromPOVM`).
 * Restricting the quantum one-time pad to `n`-bit bit-flips `X^a` (`pauliXOnlyAvg`) achieves
   exact `Game.advantage = 1` between `|+⟩^{⊗ n}` (`plusAllVec`) and a single-qubit `|-⟩`
   variant (`minusAtVec i₀`) under the `X_{i₀}` measurement (`hadamardBitPOVM i₀`).
@@ -137,10 +137,18 @@ theorem exists_distinguisher_of_entropy_lt_two_mul_card {α K κ : Type*}
 
 /-- Key-averaged ciphertext using only the `n`-bit bit-flip pad `X^a` (half the key length of
 full `2n`-bit QOTP). -/
-@[expose] noncomputable def pauliXOnlyAvg {α : Type*} [Fintype α] [DecidableEq α]
+noncomputable def pauliXOnlyAvg {α : Type*} [Fintype α] [DecidableEq α]
     (ρ : OneTimePad.Op α) : OneTimePad.Op α :=
   (Fintype.card (α → Bool) : ℂ)⁻¹ •
     ∑ a : α → Bool, pauliXPow a * ρ * (pauliXPow a)ᴴ
+
+/-- Matrix-entry formula for `pauliXOnlyAvg`. -/
+theorem pauliXOnlyAvg_apply {α : Type*} [Fintype α] [DecidableEq α]
+    (ρ : OneTimePad.Op α) (y z : α → Bool) :
+    pauliXOnlyAvg ρ y z =
+      (Fintype.card (α → Bool) : ℂ)⁻¹ *
+        ∑ a : α → Bool, (pauliXPow a * ρ * (pauliXPow a)ᴴ) y z := by
+  simp [pauliXOnlyAvg]
 
 /-- `pauliXOnlyAvg` maps density matrices to density matrices. -/
 theorem isDensityMatrix_pauliXOnlyAvg {α : Type*} [Fintype α] [DecidableEq α]
@@ -165,11 +173,11 @@ private theorem norm_eq_one_of_norm_sq {α : Type*} [Fintype α] [DecidableEq α
   nlinarith [norm_nonneg ψ]
 
 /-- Equal-superposition `n`-qubit state `|+⟩^{⊗ n}`. -/
-@[expose] noncomputable def plusAllVec (α : Type*) [Fintype α] : EuclideanSpace ℂ (α → Bool) :=
+noncomputable def plusAllVec (α : Type*) [Fintype α] : EuclideanSpace ℂ (α → Bool) :=
   WithLp.toLp 2 fun _ => ((Real.sqrt (2 ^ Fintype.card α : ℝ))⁻¹ : ℂ)
 
 /-- Normalized `n`-qubit state with `|-⟩` on qubit `i₀` and `|+⟩` elsewhere. -/
-@[expose] noncomputable def minusAtVec {α : Type*} [Fintype α] (i₀ : α) :
+noncomputable def minusAtVec {α : Type*} [Fintype α] (i₀ : α) :
     EuclideanSpace ℂ (α → Bool) :=
   WithLp.toLp 2 fun z =>
     (signVal (z i₀) : ℂ) * ((Real.sqrt (2 ^ Fintype.card α : ℝ))⁻¹ : ℂ)
@@ -183,7 +191,8 @@ theorem norm_plusAllVec (α : Type*) [Fintype α] [DecidableEq α] : ‖plusAllV
     Complex.norm_real, Real.norm_of_nonneg (by positivity), inv_pow, Real.sq_sqrt hr]
 
 /-- `minusAtVec i₀` is a unit vector. -/
-theorem norm_minusAtVec {α : Type*} [Fintype α] [DecidableEq α] (i₀ : α) : ‖minusAtVec i₀‖ = 1 := by
+theorem norm_minusAtVec {α : Type*} [Fintype α] [DecidableEq α] (i₀ : α) :
+    ‖minusAtVec i₀‖ = 1 := by
   refine norm_eq_one_of_norm_sq (minusAtVec i₀) fun z => ?_
   have hr : 0 ≤ (2 ^ Fintype.card α : ℝ) := by positivity
   have hs : |(signVal (z i₀) : ℝ)| = 1 := by cases z i₀ <;> simp [signVal]
@@ -228,7 +237,7 @@ private theorem pauliXOnlyAvg_minusAtVec {α : Type*} [Fintype α] [DecidableEq 
         signVal]
 
 /-- Projective single-qubit `X`-basis measurement on qubit `i₀` (observable `X_{i₀}`). -/
-@[expose] noncomputable def hadamardBitPOVM {α : Type*} [Fintype α] [DecidableEq α] (i₀ : α) :
+noncomputable def hadamardBitPOVM {α : Type*} [Fintype α] [DecidableEq α] (i₀ : α) :
     POVM Bool (α → Bool) :=
   POVM.ofObservable (pauliXPow (Pi.single i₀ true))
     (pauliXPow_isHermitian _) (pauliXPow_mul_self _)

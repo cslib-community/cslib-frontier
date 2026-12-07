@@ -15,11 +15,13 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataP
 # Concrete game bounds for native uniform quantum oracle circuits
 
 The existing resource-indexed game API applies to uniform quantum oracle-circuit families with
-separate qubit, elementary-gate, query and exact encoded-description budgets. Native generation
-supplies polynomial schedules for all classical input lengths up to a polynomial bound. A concrete
-error negligible along every componentwise polynomial schedule therefore gives asymptotic
-indistinguishability for every such family. This is an instance of the existing
-concrete-to-asymptotic theorem, not a new game or advantage notion.
+separate qubit, elementary-gate, query and exact encoded-description budgets, and two-outcome
+POVM measurements (`POVM.measureDensity`) bridge `Game.advantage` directly to `traceDistance`
+(`advantage_measureDensity_le_traceDistance`, `advantage_measureDensity_helstromPOVM`). Native
+generation supplies polynomial schedules for all classical input lengths up to a polynomial bound.
+A concrete error negligible along every componentwise polynomial schedule therefore gives asymptotic
+indistinguishability for every such family. This reuses the existing concrete-to-asymptotic and
+POVM/trace-distance interfaces without introducing a new game or advantage notion.
 
 The games remain parameters. A caller must show that its experiment executes the supplied family
 on input lengths within the declared bound and establishes the concrete security premise. These
