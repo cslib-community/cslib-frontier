@@ -222,7 +222,7 @@ def finToScopeIncidence (n_free : ℕ) (scopes : List (List ℕ))
     ScopeIncidence (listScopeFamily n_free scopes) :=
   have hm := mem_scopeIncidencesList.mp (List.getElem_mem i.isLt)
   ⟨⟨((scopeIncidencesList n_free scopes)[i.val]'i.isLt).1, hm.1⟩,
-   ⟨⟨((scopeIncidencesList n_free scopes)[i.val]'i.isLt).2, hm.2.1⟩, by
+   ⟨⟨((scopeIncidencesList n_free scopes)[i.val]'i.isLt).2, let ⟨_, hv, _⟩ := hm; hv⟩, by
     rw [mem_listScopeFamily]
     simpa only [Fin.getElem_fin, List.getD_eq_getElem _ _ hm.1] using hm.2.2⟩⟩
 
