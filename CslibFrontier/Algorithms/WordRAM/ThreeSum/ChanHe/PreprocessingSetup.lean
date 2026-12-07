@@ -8,32 +8,41 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingProgram
-import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
+public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingLayout
 import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingReserve
-import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
-# Internal initialization proof for native preprocessing
+# Initialization stage contracts for native preprocessing
 
 The controller saves the computed frontend metadata, builds the shared prime bitmap, delivers
-the traversal arguments and reserves space for the forest. These private stage contracts keep
-the computed metadata and exact instruction costs together; catalogue and visitor initialization
-compose them.
+the traversal arguments and reserves space for the forest. These stage contracts keep the
+computed metadata and exact instruction costs together so catalogue and visitor initialization
+can compose them directly.
+
+## Main definitions
+
+* `Saved`: computed frontend and parameter metadata retained in the outer register bank.
+
+## Main results
+
+* `snapshot_exec`: saves computed frontend and parameter scalars without modifying memory.
+* `primes_exec`: builds the shared prime bitmap while preserving `Saved` and lower memory.
+* `setupTraversal_exec`: prepares traversal control registers and explicit-stack reservations.
+* `finish_exec`: computes root output-table reservations and the initial fresh heap frontier.
+
 The native ABI, layout and composition proofs are original.
 -/
 
--- Proof-only companion; catalogue and visitor initialization use `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Algorithms.WordRAM.ThreeSum.ChanHe.Preprocessing
 
 open Cslib.WordRAM
 
 /-- Exact computed metadata retained outside the root program's register bank. -/
-private structure Saved (κ n : ℕ) (x : Data 128) : Prop where
+structure Saved (κ n : ℕ) (x : Data 128) : Prop where
   /-- Descriptor table and count produced by the frontend. -/
   base : x.regs descriptors = (Frontend.layout κ n).descriptors
   count : x.regs roots = (Frontend.layout κ n).count
@@ -53,14 +62,14 @@ private structure Saved (κ n : ℕ) (x : Data 128) : Prop where
   four : x.regs four = 4
 
 /-- Programs restricted to lower registers retain all computed outer metadata. -/
-private theorem Saved.congr {κ n : ℕ} {x y : Data 128} (h : Saved κ n x)
+theorem Saved.congr {κ n : ℕ} {x y : Data 128} (h : Saved κ n x)
     (hr : ∀ i : Fin 128, 109 ≤ i.val → (i.val ≤ 120 ∨ i.val = 126) →
       y.regs i = x.regs i) : Saved κ n y := by
   cases h
   constructor <;> rw [hr _ (by decide) (by decide)] <;> assumption
 
 /-- Saving computed scalars and initializing the outer constants changes no memory. -/
-private theorem snapshot_exec {κ n w : ℕ} (x : Data 128)
+theorem snapshot_exec {κ n w : ℕ} (x : Data 128)
     (hp : Parameters.Output n ((n + 2) ^ κ) (x.comap Frontend.parameterRegisters))
     (hb : x.regs Frontend.descriptorBase = (Frontend.layout κ n).descriptors)
     (hc : x.regs Frontend.descriptorCount = (Frontend.layout κ n).count)
@@ -74,7 +83,7 @@ private theorem snapshot_exec {κ n w : ℕ} (x : Data 128)
   exact ⟨by constructor <;> wram_simp [Frontend.layout], by wram_simp⟩
 
 /-- Compute the actual shared bitmap from the already computed frontend and numeric parameters. -/
-private theorem primes_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
+theorem primes_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
     (hfit : Fits w ((Frontend.layout κ n).endpoint +
       Cslib.Algorithms.ThreeSum.ChanHe.mPar n (2 * (n + 2) ^ κ) + 4)) :
     let m := Cslib.Algorithms.ThreeSum.ChanHe.mPar n (2 * (n + 2) ^ κ)
@@ -118,7 +127,7 @@ private theorem primes_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
     exact ite_eq_right (by omega)
 
 /-- Execute all shared traversal arguments, constants and explicit-stack reservations. -/
-private theorem setupTraversal_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
+theorem setupTraversal_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
     (hc : x.regs (primeRegisters PrimeTable.count) =
       (Nat.primesLE (Cslib.Algorithms.ThreeSum.ChanHe.mPar n (2 * (n + 2) ^ κ))).card)
     (hfit : Fits w ((arena κ n x.mem).floor + (arena κ n x.mem).U +
@@ -150,7 +159,7 @@ private theorem setupTraversal_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ
     all_goals omega
 
 /-- Compute all root reservations and the actual first fresh heap address by native code. -/
-private theorem finish_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
+theorem finish_exec {κ n w : ℕ} (x : Data 128) (hs : Saved κ n x)
     (hc : (arena κ n x.mem).Controls x) (hcount : x.regs Traversal.outputCount = 0)
     (hp : x.regs power = 1)
     (hr : x.regs remaining = Cslib.Algorithms.ThreeSum.ChanHe.fuel n + 1)

@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Perturbation
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClippedError
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelIteration
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Perturbation
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Group.MinMax

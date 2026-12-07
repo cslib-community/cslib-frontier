@@ -55,6 +55,8 @@ runtime chunk width `b_tri` (including `b_tri = 0`) over a 3-word `ClmulInitEnv`
 
 ## Main definitions
 
+* `clmulChunkExp`, `clmulChunkBits`, `effLimbExp`, `effChunkBits`, `effHalfLimbs`: power-of-3
+  Four-Russians chunk schedule reused across trinomial evaluation and tree routing.
 * `ClmulTabRep`: representation invariant asserting every entry `idx < 2 ^ (2 * b_tri)` holds
   `clmul (idx >>> b_tri) (idx &&& (2 ^ b_tri - 1))`.
 * `ClmulInitEnv`, `encClmulInitEnv`: minimal 3-word register environment `(clmulBase, bTri, w)`.
@@ -63,6 +65,10 @@ runtime chunk width `b_tri` (including `b_tri = 0`) over a 3-word `ClmulInitEnv`
 
 ## Main results
 
+* `clmulChunkBits_pos`, `clmulChunkBits_le`, `effChunkBits_pos`, `effHalfLimbs_pos`,
+  `effChunkBits_le_clmulChunkBits`, `effHalfLimbs_mul_effChunkBits`,
+  `two_mul_effHalfLimbs_mul_effChunkBits`: basic positivity and factorization identities for the
+  power-of-3 chunk schedule.
 * `realizes_initClmulTabGen`: uniform parameter-free `Realizes .exact` certificate with zero
   residual local work.
 * `initClmulTabGenProg_framedTriple`: `iterationSafe` and `Memory.FramedTriple` specification with
@@ -81,6 +87,52 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabP
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+
+/-- Largest base-3 exponent `k_c` with `3 ^ k_c ≤ max 1 (⌊log₂ (max n 2)⌋ / 3)`. -/
+@[expose] def clmulChunkExp (n : ℕ) : ℕ :=
+  Nat.log 3 (max 1 (Nat.log 2 (max n 2) / 3))
+
+/-- Power-of-3 Four-Russians chunk bit-width `b_tri = 3 ^ clmulChunkExp n`. -/
+@[expose] def clmulChunkBits (n : ℕ) : ℕ :=
+  3 ^ clmulChunkExp n
+
+theorem clmulChunkBits_pos (n : ℕ) : 0 < clmulChunkBits n :=
+  Nat.pow_pos (by decide)
+
+theorem clmulChunkBits_le (n : ℕ) :
+    clmulChunkBits n ≤ max 1 (Nat.log 2 (max n 2) / 3) :=
+  Nat.pow_log_le_self 3 (by positivity)
+
+/-- Effective limb exponent `min (clmulChunkExp n) t` for `TrinomialField t`. -/
+@[expose] def effLimbExp (n t : ℕ) : ℕ :=
+  min (clmulChunkExp n) t
+
+/-- Effective limb width `c_eff = 3 ^ min (clmulChunkExp n) t ≤ clmulChunkBits n`. -/
+@[expose] def effChunkBits (n t : ℕ) : ℕ :=
+  3 ^ effLimbExp n t
+
+/-- Half-field limb count `L₀ = 3 ^ (t - min (clmulChunkExp n) t)` (`L₀ * c_eff = 3 ^ t`). -/
+@[expose] def effHalfLimbs (n t : ℕ) : ℕ :=
+  3 ^ (t - effLimbExp n t)
+
+theorem effChunkBits_pos (n t : ℕ) : 0 < effChunkBits n t :=
+  Nat.pow_pos (by decide)
+
+theorem effHalfLimbs_pos (n t : ℕ) : 0 < effHalfLimbs n t :=
+  Nat.pow_pos (by decide)
+
+theorem effChunkBits_le_clmulChunkBits (n t : ℕ) :
+    effChunkBits n t ≤ clmulChunkBits n :=
+  Nat.pow_le_pow_right (by decide) (Nat.min_le_left _ _)
+
+theorem effHalfLimbs_mul_effChunkBits (n t : ℕ) :
+    effHalfLimbs n t * effChunkBits n t = 3 ^ t := by
+  dsimp only [effHalfLimbs, effChunkBits, effLimbExp]
+  rw [← Nat.pow_add, Nat.sub_add_cancel (Nat.min_le_right _ _)]
+
+theorem two_mul_effHalfLimbs_mul_effChunkBits (n t : ℕ) :
+    2 * effHalfLimbs n t * effChunkBits n t = 2 * 3 ^ t := by
+  rw [Nat.mul_assoc, effHalfLimbs_mul_effChunkBits]
 
 /-- Representation invariant for a bit-packed Four-Russians carryless multiplication table at
 `clmulBase`: for every `idx < 2 ^ (2 * b_tri)`, entry `idx` holds

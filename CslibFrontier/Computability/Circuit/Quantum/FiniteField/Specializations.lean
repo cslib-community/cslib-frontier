@@ -58,8 +58,7 @@ doubled ket–bra unitarity `U† U = I`:
   `Cslib.Quantum.FiniteField.mapUnitaryKet`,
   `Cslib.Quantum.FiniteField.mapUnitaryBra`: entrywise ket and bra images of a matrix
   over a conjugate-closed subring `R ⊆ ℂ`.
-* `Cslib.Quantum.FiniteField.phaseS`,
-  `Cslib.Quantum.FiniteField.gateCZ`,
+* `Cslib.Quantum.FiniteField.gateCZ`,
   `Cslib.Quantum.FiniteField.gateSWAP`,
   `Cslib.Quantum.FiniteField.gateCCZ`,
   `Cslib.Quantum.FiniteField.gateCS`,
@@ -746,51 +745,17 @@ theorem mapUnitaryKet_mul_mapUnitaryBra {ι K : Type*} [Fintype ι] [DecidableEq
 
 /-! ### Clifford+T+Toffoli+CCZ+CS+√SWAP gates in `cliffordRing` -/
 
-/-- The single-qubit phase gate `S = T² = diag(1, i)`. Defined directly from `Gate.phaseT` rather
-than importing `CslibFrontier/Computability/Circuit/Quantum/PhaseCode.lean` so this algebraic
-module stays independent of the uniform Turing-machine complexity stack. -/
-noncomputable def phaseS : Gate 1 :=
-  Gate.phaseT * Gate.phaseT
-
-theorem phaseS_def : phaseS = Gate.phaseT * Gate.phaseT := by rfl
-
-theorem phaseS_apply (y x : Fin 1 → Bool) :
-    (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y x =
-      if y 0 = x 0 then (if x 0 then Complex.I else 1) else 0 := by
-  change ((Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
-      (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) y x = _
-  rw [Matrix.mul_apply]
-  have hsum :
-      (∑ z : Fin 1 → Bool,
-        (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y z *
-          (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) z x) =
-      ∑ b : Bool,
-        (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) y (fun _ => b) *
-          (Gate.phaseT : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => b) x :=
-    Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ _ fun z => by
-      have hz : (fun _ : Fin 1 => z 0) = z := funext fun i => by rw [Fin.eq_zero i]
-      simp only [Equiv.funUnique_apply, Fin.default_eq_zero, hz]
-  rw [hsum, Fintype.sum_bool]
-  have hzeta : Complex.exp (Complex.I * (Real.pi / 4)) *
-      Complex.exp (Complex.I * (Real.pi / 4)) = Complex.I := by
-    rw [← sq]
-    exact zeta8_sq
-  cases hy : y 0 <;> cases hx : x 0 <;>
-    simp [Gate.phaseT_apply, hy, hx, hzeta]
-
 /-- The two-qubit controlled-`Z` gate `CZ`. -/
 noncomputable def gateCZ : Gate 2 :=
   Gate.controlled Gate.pauliZ
 
 theorem gateCZ_def : gateCZ = Gate.controlled Gate.pauliZ := by rfl
 
-/-- The two-qubit controlled-`S` gate `CS`. Defined directly via `Gate.controlled phaseS` rather
-than importing `CslibFrontier/Computability/Circuit/Quantum/PhaseCode.lean` to avoid pulling in
-Turing-machine uniformity dependencies. -/
+/-- The two-qubit controlled-`S` gate `CS = Gate.controlled Gate.phaseS`. -/
 noncomputable def gateCS : Gate 2 :=
-  Gate.controlled phaseS
+  Gate.controlled Gate.phaseS
 
-theorem gateCS_def : gateCS = Gate.controlled phaseS := by rfl
+theorem gateCS_def : gateCS = Gate.controlled Gate.phaseS := by rfl
 
 /-- The two-qubit `SWAP` gate `|a, b⟩ ↦ |b, a⟩`. -/
 noncomputable def gateSWAP : Gate 2 :=
@@ -971,9 +936,9 @@ theorem hasEntriesIn_cyclotomic8Ring_phaseT :
   · exact zero_mem _
 
 theorem hasEntriesIn_cyclotomic8Ring_phaseS :
-    HasEntriesIn cyclotomic8Ring (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
+    HasEntriesIn cyclotomic8Ring (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
   intro y x
-  rw [phaseS_apply]
+  rw [Gate.phaseS_apply]
   split_ifs
   · exact I_mem_cyclotomic8Ring
   · exact one_mem _
@@ -992,7 +957,7 @@ theorem hasEntriesIn_cliffordRing_phaseT :
   hasEntriesIn_cyclotomic8Ring_phaseT.mono cyclotomic8Ring_le_cliffordRing
 
 theorem hasEntriesIn_cliffordRing_phaseS :
-    HasEntriesIn cliffordRing (phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
+    HasEntriesIn cliffordRing (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
   hasEntriesIn_cyclotomic8Ring_phaseS.mono cyclotomic8Ring_le_cliffordRing
 
 theorem hasEntriesIn_cliffordRing_gateCS :

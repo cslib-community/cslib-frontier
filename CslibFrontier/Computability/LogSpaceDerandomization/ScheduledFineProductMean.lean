@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledProductMean
-public import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 
 /-!
 # Scheduled fine-product means

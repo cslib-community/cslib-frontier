@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.BuildHelpers
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Charged Randomized Word-RAM Las Vegas Builder for FKS Perfect Hashing
@@ -92,10 +95,77 @@ open Reg BuildReg
 open scoped Cslib.WordRAM ENNReal
 
 /-- Explicit linear expected instruction bound `1328 * n + 214` for `buildCode`. -/
-@[expose] def buildExpectedTime (n : ℕ) : ℕ :=
+@[expose, wram_arith] def buildExpectedTime (n : ℕ) : ℕ :=
   1328 * n + 214
 
-/-! ### Shared probability, randomized-sampling, and table-assembly helpers -/
+/-! ### Shared bucket, register-frame, probability, and table-assembly helpers -/
+
+/-- Keys of `keys` routed to top-level bucket `j` under canonical `topBits w₀ keys.length`. -/
+private abbrev topBucketList {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
+    (topSeed : Fin (2 ^ (w₀ - 1))) (j : ℕ) : List (Fin (2 ^ w₀)) :=
+  keys.filter fun x => decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed x = j)
+
+/-- Starting offset of bucket `j`'s slice in the scattered key array. -/
+private abbrev topBucketStart {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
+    (topSeed : Fin (2 ^ (w₀ - 1))) (j : ℕ) : ℕ :=
+  ∑ t ∈ Finset.range j, (topBucketList keys topSeed t).length
+
+/-- Top-level FKS sum-of-squares condition `∑ b_j² ≤ 4 n` for canonical `topBits`. -/
+private abbrev GoodTopSeed {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
+    (topSeed : Fin (2 ^ (w₀ - 1))) : Prop :=
+  ∑ j : Fin (2 ^ topBits w₀ keys.length),
+    (keys.toFinset.filter fun x =>
+      multiplyShift w₀ (topBits w₀ keys.length) topSeed x = j.val).card ^ 2 ≤ 4 * keys.length
+
+/-- Secondary-table slot invariant for bucket `L` inserted at `[outBase + relOff, +2 ^ M)`. -/
+private abbrev SecSlotsAt {w₀ : ℕ} (M : ℕ) (seed : Fin (2 ^ (w₀ - 1)))
+    (L : List (Fin (2 ^ w₀))) (outBase relOff : ℕ) (mem : ℕ → ℕ) : Prop :=
+  ∀ s < 2 ^ M,
+    (mem (outBase + relOff + s) = 0 ↔ ∀ x ∈ L, multiplyShift w₀ M seed x ≠ s) ∧
+    (∀ x ∈ L, multiplyShift w₀ M seed x = s → mem (outBase + relOff + s) = x.val + 1)
+
+/-- Phase-1 workspace contents (`counts`, `starts`, `scattered`) at `outBase + spaceBound n`. -/
+private structure Phase1Mem {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
+    (topSeed : Fin (2 ^ (w₀ - 1))) (outBase : ℕ) (mem : ℕ → ℕ) : Prop where
+  hcnt : ∀ j < 2 ^ topBits w₀ keys.length,
+    mem (outBase + spaceBound keys.length + j) = (topBucketList keys topSeed j).length
+  hst : ∀ j < 2 ^ topBits w₀ keys.length,
+    mem (outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length + j) =
+      topBucketStart keys topSeed j
+  hscat : ∀ j < 2 ^ topBits w₀ keys.length,
+    ∀ k (hk : k < (topBucketList keys topSeed j).length),
+      mem (outBase + spaceBound keys.length + 3 * 2 ^ topBits w₀ keys.length +
+        topBucketStart keys topSeed j + k) = ((topBucketList keys topSeed j)[k]'hk).val
+
+/-- Fixed base registers initialized by `buildInitCode` and preserved throughout Phases 1 and 2. -/
+private structure BaseRegs (w₀ n inBase outBase : ℕ) (u : Data rBuild) : Prop where
+  hin : u.regs bIn = inBase
+  hn : u.regs bN = n
+  hw0 : u.regs bW0 = w₀
+  hbase : u.regs bBase = outBase
+  h0 : u.regs bZero = 0
+  h1 : u.regs bOne = 1
+  h2 : u.regs bTwo = 2
+  h3 : u.regs bThree = 3
+  hwork : u.regs bWork = outBase + spaceBound n
+  hmask : u.regs bMask = 2 ^ w₀ - 1
+  hseedMax : u.regs bSeedMax = 2 ^ (w₀ - 1) - 1
+  htopBits : u.regs bTopBits = topBits w₀ n
+  hm0 : u.regs bM0 = 2 ^ topBits w₀ n
+
+/-- Registers preserved across every secondary Las Vegas trial (`secTrialCode`). -/
+private structure SecRegs (w₀ outBase relOff sliceBase len : ℕ) (u : Data rBuild) : Prop where
+  hbase : u.regs bBase = outBase
+  hrel : u.regs bRelOff = relOff
+  hstart : u.regs bStart = sliceBase
+  htarg : u.regs bTarget = len
+  hwidth : u.regs bWidth = 2 ^ secBits w₀ len
+  h0 : u.regs bZero = 0
+  h1 : u.regs bOne = 1
+  h2 : u.regs bTwo = 2
+  hmask : u.regs bMask = 2 ^ w₀ - 1
+  hshift : u.regs bShift = w₀ - secBits w₀ len
+  hsm : u.regs bSeedMax = 2 ^ (w₀ - 1) - 1
 
 private theorem sum_filter_lt_succ {m : ℕ} (f : Fin m → ℕ) (j : Fin m) :
     (∑ k : Fin m with k.val < j.val + 1, f k) =
@@ -122,13 +192,12 @@ private theorem sum_filter_length_range {α : Type*} (L : List α) {m : ℕ} (f 
     List.nodup_range fun x hx => List.mem_range.mpr (hf x hx)).length_eq
   rwa [List.length_flatMap, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range] at hlen
 
-private theorem sum_filter_prefix_add_le {w₀ M₀ : ℕ} (hM₀ : M₀ ≤ w₀)
-    (keys : List (Fin (2 ^ w₀))) (seed : Fin (2 ^ (w₀ - 1))) {j : ℕ} (hj : j < 2 ^ M₀) :
-    (∑ t ∈ Finset.range j,
-      (keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = t))).length) +
-      (keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = j))).length ≤ keys.length := by
-  have hsum_all := sum_filter_length_range keys (multiplyShift w₀ M₀ seed) fun x _ =>
-    multiplyShift_lt hM₀ seed x
+private theorem sum_filter_prefix_add_le {w₀ : ℕ}
+    (keys : List (Fin (2 ^ w₀))) (seed : Fin (2 ^ (w₀ - 1)))
+    {j : ℕ} (hj : j < 2 ^ topBits w₀ keys.length) :
+    topBucketStart keys seed j + (topBucketList keys seed j).length ≤ keys.length := by
+  have hsum_all := sum_filter_length_range keys (multiplyShift w₀ (topBits w₀ keys.length) seed)
+    fun x _ => multiplyShift_lt (topBits_le w₀ _) seed x
   rw [← hsum_all, ← Finset.sum_range_succ]
   exact Finset.sum_le_sum_of_subset (Finset.range_mono hj)
 
@@ -170,8 +239,7 @@ private theorem execCodeDist_rand_seed_seq {w w₀ T : ℕ} (hw₀ : 0 < w₀) (
     ExecCodeDist w (.seq (ram_exact[bSeed ← rand bSeedMax]) code) z
       ((ProbComp.unifFin (2 ^ (w₀ - 1) - 1)).eval.map f) ((T + 1 : ℕ) : ℝ≥0∞) := by
   classical
-  have hfit_sm : Fits w (2 ^ (w₀ - 1) - 1) :=
-    lt_of_le_of_lt (Nat.sub_le _ _) (Nat.pow_lt_pow_right (by decide) (by omega))
+  have hfit_sm : Fits w (2 ^ (w₀ - 1) - 1) := by fits
   have hrand_gen : ∀ m, z.regs bSeedMax = m → Fits w m →
       ExecCodeDist w (ram_exact[bSeed ← rand bSeedMax] : Code .exact rBuild) z
         ((ProbComp.unifFin m).eval.map fun k => z.set bSeed k.val) 1 := by
@@ -214,7 +282,8 @@ private theorem card_le_two_pow_secBits {w₀ : ℕ} {B : Finset (Fin (2 ^ w₀)
       rw [this]; exact Nat.one_le_two_pow
     · have hclog := Nat.le_pow_clog Nat.one_lt_two (2 * B.card * (B.card - 1))
       have hb1 : 1 ≤ B.card - 1 := by omega
-      nlinarith
+      exact (Nat.le_mul_of_pos_right _ (by omega : 0 < 2 * (B.card - 1))).trans
+        (by rw [show B.card * (2 * (B.card - 1)) = 2 * B.card * (B.card - 1) by ring]; exact hclog)
 
 private theorem exists_bucket_slot_of_lt_wordSize {w₀ : ℕ} (T : Table w₀)
     (keys : List (Fin (2 ^ w₀))) {off : ℕ}
@@ -312,7 +381,7 @@ private theorem storedAt_of_parts {w₀ outBase : ℕ} (T : Table w₀) (keys : 
   by_cases ho2 : off = 2
   · subst ho2; simpa using h2
   by_cases hoh : off < headerSize T.topBits
-  · let j : Fin (2 ^ T.topBits) := ⟨(off - 3) / 3, by unfold headerSize at hoh; omega⟩
+  · let j : Fin (2 ^ T.topBits) := ⟨(off - 3) / 3, by wram_omega⟩
     have hmod : (off - 3) % 3 = 0 ∨ (off - 3) % 3 = 1 ∨ (off - 3) % 3 = 2 := by omega
     rcases hmod with hr | hr | hr
     · have hoff_eq : off = 3 + 3 * j.val := by dsimp only [j]; omega
@@ -352,74 +421,28 @@ private theorem buildInitCode_execWithin {w w₀ n inBase outBase : ℕ}
     (hin : x.regs bIn = inBase) (hn : x.regs bN = n)
     (hw0 : x.regs bW0 = w₀) (hbase : x.regs bBase = outBase) :
     ∃ y, ExecWithin w buildInitCode x y (32 * n + 46) ∧
-      y.regs bIn = inBase ∧ y.regs bN = n ∧ y.regs bW0 = w₀ ∧ y.regs bBase = outBase ∧
-      y.regs bZero = 0 ∧ y.regs bOne = 1 ∧ y.regs bTwo = 2 ∧ y.regs bThree = 3 ∧
-      y.regs bWork = outBase + spaceBound n ∧
-      y.regs bMask = 2 ^ w₀ - 1 ∧ y.regs bSeedMax = 2 ^ (w₀ - 1) - 1 ∧
-      y.regs bTopBits = topBits w₀ n ∧ y.regs bM0 = 2 ^ topBits w₀ n ∧
+      BaseRegs w₀ n inBase outBase y ∧
       y.regs bShift = w₀ - topBits w₀ n ∧
       y.mem outBase = w₀ ∧ y.mem (outBase + 1) = topBits w₀ n ∧
       (∀ a, a ≠ outBase → a ≠ outBase + 1 → y.mem a = x.mem a) := by
   have hfit_bs : Fits w (outBase + (41 * n + 9)) := hfit_out
-  have hfit_6 : Fits w 6 := hfit_bs.of_le (by omega)
-  have h1 : ∃ u₁, ExecWithin w
-      (ram_exact[
-        bZero ← #0; bOne ← #1; bTwo ← #2; bThree ← #3;
-        bTmp ← bN + bN; bWork ← bTmp + bN; bWork ← bWork + bWork; bWork ← bWork + bN;
-        bWork ← bWork + bWork; bWork ← bWork + bWork; bTmp ← #6; bWork ← bWork + bTmp;
-        bWork ← bBase + bWork;
-        bMask ← bOne <<< bW0; bMask ← bMask - bOne;
-        bTmp ← bW0 - bOne; bSeedMax ← bOne <<< bTmp; bSeedMax ← bSeedMax - bOne;
-        bTmp ← bN + bN] : Code .exact rBuild) x u₁ 19 ∧
-      u₁.regs bIn = inBase ∧ u₁.regs bN = n ∧ u₁.regs bW0 = w₀ ∧ u₁.regs bBase = outBase ∧
-      u₁.regs bZero = 0 ∧ u₁.regs bOne = 1 ∧ u₁.regs bTwo = 2 ∧ u₁.regs bThree = 3 ∧
-      u₁.regs bWork = outBase + spaceBound n ∧ u₁.regs bMask = 2 ^ w₀ - 1 ∧
-      u₁.regs bSeedMax = 2 ^ (w₀ - 1) - 1 ∧ u₁.regs bTmp = 2 * n ∧ u₁.mem = x.mem := by
-    refine WP.exists_execWithin ?_
-    wram_exec [hin, hn, hw0, hbase, Nat.shiftLeft_eq, one_mul]
-    exact ⟨by wram_simp [hin], by wram_simp [hn], by wram_simp [hw0], by wram_simp [hbase],
-      by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp [spaceBound]; omega, by wram_simp, by wram_simp,
-      by wram_simp; omega, rfl⟩
-  obtain ⟨u₁, hu₁, h1in, h1n, h1w0, h1base, h1z, h1o, h1t, h1th, h1wk, h1mk, h1sm, h1tmp, h1m⟩ := h1
-  obtain ⟨u₂, hu₂, h2m, h2w, h2mem, h2r⟩ := clog2CapCode_execWithin hw₀ hw
-    (Or.inr (hfit_bs.of_le (by omega))) h1w0 h1tmp h1z h1o
-  have hM_le : topBits w₀ n ≤ 4 * n + 1 :=
+  have hfit_6 : Fits w 6 := by wram_omega
+  have hM_le : min w₀ (Nat.clog 2 (2 * n)) ≤ 4 * n + 1 :=
     Nat.lt_two_pow_self.le.trans (two_pow_topBits_le w₀ n)
   have htop_le : topBits w₀ n ≤ w₀ := topBits_le w₀ n
-  have h3 : ∃ y, ExecWithin w
-      (ram_exact[
-        bTopBits ← bSecBits; bM0 ← bWidth; bShift ← bW0 - bTopBits;
-        *bBase ← bW0; bAddr ← bBase + bOne; *bAddr ← bTopBits] : Code .exact rBuild) u₂ y 6 ∧
-      y.regs bIn = inBase ∧ y.regs bN = n ∧ y.regs bW0 = w₀ ∧ y.regs bBase = outBase ∧
-      y.regs bZero = 0 ∧ y.regs bOne = 1 ∧ y.regs bTwo = 2 ∧ y.regs bThree = 3 ∧
-      y.regs bWork = outBase + spaceBound n ∧ y.regs bMask = 2 ^ w₀ - 1 ∧
-      y.regs bSeedMax = 2 ^ (w₀ - 1) - 1 ∧ y.regs bTopBits = topBits w₀ n ∧
-      y.regs bM0 = 2 ^ topBits w₀ n ∧ y.regs bShift = w₀ - topBits w₀ n ∧
-      y.mem outBase = w₀ ∧ y.mem (outBase + 1) = topBits w₀ n ∧
-      (∀ a, a ≠ outBase → a ≠ outBase + 1 → y.mem a = x.mem a) := by
-    have h2w0 := (h2r bW0 (by decide) (by decide) (by decide)).trans h1w0
-    have h2base := (h2r bBase (by decide) (by decide) (by decide)).trans h1base
-    have h2o := (h2r bOne (by decide) (by decide) (by decide)).trans h1o
-    refine WP.exists_execWithin ?_
-    wram_exec [show u₂.regs bSecBits = topBits w₀ n from h2m,
-      show u₂.regs bWidth = 2 ^ topBits w₀ n from h2w, h2w0, h2base, h2o]
-    exact ⟨by wram_simp [(h2r bIn (by decide) (by decide) (by decide)).trans h1in],
-      by wram_simp [(h2r bN (by decide) (by decide) (by decide)).trans h1n],
-      by wram_simp [h2w0], by wram_simp [h2base],
-      by wram_simp [(h2r bZero (by decide) (by decide) (by decide)).trans h1z],
-      by wram_simp [h2o],
-      by wram_simp [(h2r bTwo (by decide) (by decide) (by decide)).trans h1t],
-      by wram_simp [(h2r bThree (by decide) (by decide) (by decide)).trans h1th],
-      by wram_simp [(h2r bWork (by decide) (by decide) (by decide)).trans h1wk],
-      by wram_simp [(h2r bMask (by decide) (by decide) (by decide)).trans h1mk],
-      by wram_simp [(h2r bSeedMax (by decide) (by decide) (by decide)).trans h1sm],
-      by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp [show outBase ≠ outBase + 1 by omega], by wram_simp,
-      fun a ha0 ha1 => by wram_simp [ha0, ha1, h2mem, h1m]⟩
-  obtain ⟨y, hy, hrest⟩ := h3
-  have hM_le' : min w₀ (Nat.clog 2 (2 * n)) ≤ 4 * n + 1 := hM_le
-  exact ⟨y, (hu₁.seq (hu₂.seq hy)).mono (by omega), hrest⟩
+  have hfit_4n : Fits w (2 * (2 * n)) := by wram_omega
+  refine WP.exists_execWithin ?_
+  wram_exec [buildInitCode, hin, hn, hw0, hbase, Nat.shiftLeft_eq, one_mul,
+    show 2 * n + n + (2 * n + n) + n + (2 * n + n + (2 * n + n) + n) +
+      (2 * n + n + (2 * n + n) + n + (2 * n + n + (2 * n + n) + n)) + 6 =
+      spaceBound n by wram_omega,
+    show n + n = 2 * n by omega]
+  wram_call (clog2CapCode_execWithin (target := 2 * n) hw₀ hw (Or.inr hfit_4n))
+    with u ⟨h2m, h2w, h2mem, h2reg⟩
+  wram_exec * [h2m, h2w, show min w₀ (Nat.clog 2 (2 * n)) = topBits w₀ n from rfl]
+  refine ⟨by omega, by regs_frame, by regs_frame,
+    by wram_simp [show outBase ≠ outBase + 1 by omega], by wram_simp,
+    fun a ha0 ha1 => by wram_simp [ha0, ha1, h2mem]⟩
 
 /-! ### Stage 1: Top-level Las Vegas seed search & key scattering (`topLevelPhaseCode`) -/
 
@@ -436,48 +459,14 @@ private def topLevelPhaseCode : Code .exact rBuild :=
       (.seq (ram_exact[bAddr ← bBase + bTwo; *bAddr ← bSeed])
         (.seq prefixSumsCode scatterKeysCode)))
 
-/-- Shared invariant for Phase-1 states (registers fixed and memory outside `counts` preserved). -/
+/-- Shared invariant for Phase-1 states (base registers + `bShift` fixed, memory outside `counts`
+preserved). -/
 private structure TopInv {w₀ : ℕ} (keys : List (Fin (2 ^ w₀))) (inBase outBase : ℕ)
     (mem₀ : ℕ → ℕ) (u : Data rBuild) : Prop where
-  hin : u.regs bIn = inBase
-  hn : u.regs bN = keys.length
-  hw0 : u.regs bW0 = w₀
-  hbase : u.regs bBase = outBase
-  h0 : u.regs bZero = 0
-  h1 : u.regs bOne = 1
-  h2 : u.regs bTwo = 2
-  h3 : u.regs bThree = 3
-  hwork : u.regs bWork = outBase + spaceBound keys.length
-  hmask : u.regs bMask = 2 ^ w₀ - 1
-  hseedMax : u.regs bSeedMax = 2 ^ (w₀ - 1) - 1
-  htopBits : u.regs bTopBits = topBits w₀ keys.length
-  hm0 : u.regs bM0 = 2 ^ topBits w₀ keys.length
+  base : BaseRegs w₀ keys.length inBase outBase u
   hshift : u.regs bShift = w₀ - topBits w₀ keys.length
   hframe : ∀ a, a < outBase + spaceBound keys.length ∨
     outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length ≤ a → u.mem a = mem₀ a
-
-private theorem TopInv.of_regs {w₀ inBase outBase : ℕ} {keys : List (Fin (2 ^ w₀))}
-    {mem₀ : ℕ → ℕ} {z y : Data rBuild} (hz : TopInv keys inBase outBase mem₀ z)
-    (hregs : ∀ r, r ≠ bI → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bTarget → r ≠ bOk →
-      r ≠ bSeed → y.regs r = z.regs r)
-    (hframe : ∀ a, a < outBase + spaceBound keys.length ∨
-      outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length ≤ a → y.mem a = mem₀ a) :
-    TopInv keys inBase outBase mem₀ y where
-  hin := by rw [hregs] <;> first | exact hz.hin | decide
-  hn := by rw [hregs] <;> first | exact hz.hn | decide
-  hw0 := by rw [hregs] <;> first | exact hz.hw0 | decide
-  hbase := by rw [hregs] <;> first | exact hz.hbase | decide
-  h0 := by rw [hregs] <;> first | exact hz.h0 | decide
-  h1 := by rw [hregs] <;> first | exact hz.h1 | decide
-  h2 := by rw [hregs] <;> first | exact hz.h2 | decide
-  h3 := by rw [hregs] <;> first | exact hz.h3 | decide
-  hwork := by rw [hregs] <;> first | exact hz.hwork | decide
-  hmask := by rw [hregs] <;> first | exact hz.hmask | decide
-  hseedMax := by rw [hregs] <;> first | exact hz.hseedMax | decide
-  htopBits := by rw [hregs] <;> first | exact hz.htopBits | decide
-  hm0 := by rw [hregs] <;> first | exact hz.hm0 | decide
-  hshift := by rw [hregs] <;> first | exact hz.hshift | decide
-  hframe := hframe
 
 private theorem topTrialCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup)
@@ -489,16 +478,11 @@ private theorem topTrialCode_execCodeDist {w w₀ inBase outBase : ℕ}
     let M₀ := topBits w₀ keys.length
     ∃ μ, ExecCodeDist w topTrialCode z μ (82 * keys.length + 32 : ℕ) ∧
       (∀ y ∈ μ.support, TopInv keys inBase outBase mem₀ y ∧
-        (∀ r, r ≠ bI → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bTarget →
-          r ≠ bOk → r ≠ bSeed → y.regs r = z.regs r) ∧
         (y.regs bOk = 0 ∨ y.regs bOk = 1) ∧
         ∃ seed : Fin (2 ^ (w₀ - 1)), y.regs bSeed = seed.val ∧
-          (∀ j < 2 ^ M₀, y.mem (outBase + spaceBound keys.length + j) =
-            (keys.filter (fun x => decide (multiplyShift w₀ M₀ seed x = j))).length) ∧
-          (y.regs bOk = 1 ↔
-            ∑ j : Fin (2 ^ M₀),
-              (keys.toFinset.filter fun x => multiplyShift w₀ M₀ seed x = j.val).card ^ 2 ≤
-              4 * keys.length)) ∧
+          (∀ j < 2 ^ M₀,
+            y.mem (outBase + spaceBound keys.length + j) = (topBucketList keys seed j).length) ∧
+          (y.regs bOk = 1 ↔ GoodTopSeed keys seed)) ∧
       (2⁻¹ : ℝ≥0∞) ≤ μ.toOuterMeasure {y | ¬(Cond.eq bOk bZero).Holds y} := by
   classical
   intro M₀
@@ -506,51 +490,38 @@ private theorem topTrialCode_execCodeDist {w w₀ inBase outBase : ℕ}
     finCongr (Nat.sub_add_cancel Nat.one_le_two_pow)
   have hm0_le : 2 ^ topBits w₀ keys.length ≤ 4 * keys.length + 1 :=
     two_pow_topBits_le w₀ keys.length
-  have hwork_fit : Fits w (outBase + spaceBound keys.length + 2 ^ M₀) :=
-    hfit_out.of_le (by unfold buildSpace spaceBound; dsimp only [M₀]; omega)
-  have h4n_fit : Fits w (4 * keys.length) := hfit_out.of_le (by unfold buildSpace; omega)
-  have hdisj' : inBase + keys.length ≤ outBase + spaceBound keys.length ∨
-      outBase + spaceBound keys.length + 2 ^ M₀ ≤ inBase := by
-    unfold buildSpace at hdisj; unfold spaceBound; dsimp only [M₀]; omega
   have hdet : ∀ k : Fin (2 ^ (w₀ - 1) - 1 + 1),
       ∃ y, ExecWithin w countAndCheckCode (z.set bSeed k.val) y (82 * keys.length + 31) ∧
         TopInv keys inBase outBase mem₀ y ∧
-        (∀ r, r ≠ bI → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bTarget →
-          r ≠ bOk → r ≠ bSeed → y.regs r = z.regs r) ∧
         (y.regs bOk = 0 ∨ y.regs bOk = 1) ∧ y.regs bSeed = (e k).val ∧
-        (∀ j < 2 ^ M₀, y.mem (outBase + spaceBound keys.length + j) =
-          (keys.filter (fun x => decide (multiplyShift w₀ M₀ (e k) x = j))).length) ∧
-        (y.regs bOk = 1 ↔
-          ∑ j : Fin (2 ^ M₀),
-            (keys.toFinset.filter fun x => multiplyShift w₀ M₀ (e k) x = j.val).card ^ 2 ≤
-            4 * keys.length) := fun k => by
-    obtain ⟨y, hy, hregs, hcnt, hfr, hok, hbit⟩ := countAndCheckCode_execWithin
-      (d := z.set bSeed k.val) hw₀ (topBits_le w₀ _) hw (e k) hnd hfit_in hwork_fit h4n_fit hdisj'
-      (fun i hi => (hz.hframe _ (by unfold buildSpace at hdisj; unfold spaceBound; omega)).trans
-        (hkeys i hi))
-      (by wram_simp [hz.hin]) (by wram_simp [hz.hn]) (by wram_simp [hz.hwork])
-      (by wram_simp [hz.hm0]) (by wram_simp [hz.h0]) (by wram_simp [hz.h1])
-      (by wram_simp [hz.h2]) (by wram_simp [hz.hmask]) (by wram_simp [hz.hshift])
-      (by wram_simp [e]; rfl)
+        (∀ j < 2 ^ M₀,
+          y.mem (outBase + spaceBound keys.length + j) = (topBucketList keys (e k) j).length) ∧
+        (y.regs bOk = 1 ↔ GoodTopSeed keys (e k)) := fun k => by
+    obtain ⟨y, hy, hreg, hcnt, hfr, hok, hbit⟩ := countAndCheckCode_execWithin
+      (M₀ := topBits w₀ keys.length) (inBase := inBase)
+      (workBase := outBase + spaceBound keys.length)
+      (d := z.set bSeed k.val) hw₀ (topBits_le w₀ _) hw (e k) hnd hfit_in
+      (by wram_omega) (by wram_omega) (by wram_omega)
+      (fun i hi => (hz.hframe _ (by wram_omega)).trans (hkeys i hi))
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+      (by regs_frame) (by wram_simp [e]; rfl)
     rw [← Fin.sum_univ_eq_sum_range] at hok
-    have hkeep : ∀ r, r ≠ bI → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bTarget →
-        r ≠ bOk → r ≠ bSeed → y.regs r = z.regs r := fun r h1 h2 h3 h4 h5 h6 h7 h8 =>
-      (hregs r h1 h2 h3 h4 h5 h6 h7).trans (by wram_simp [h8])
     exact ⟨y, hy.mono (by omega),
-      hz.of_regs hkeep (fun a ha => (hfr a ha).trans (hz.hframe a ha)), hkeep, hbit,
-      (by rw [hregs] <;> first | (wram_simp [e]; rfl) | decide), hcnt, hok⟩
-  choose f hf_exec hf_inv hf_keep hf_bit hf_seed hf_cnt hf_ok using hdet
+      ⟨by regs_frame, by regs_frame, fun a ha => (hfr a ha).trans (hz.hframe a ha)⟩,
+      hbit, by regs_frame, hcnt, hok⟩
+  choose f hf_exec hf_inv hf_bit hf_seed hf_cnt hf_ok using hdet
   refine ⟨(ProbComp.unifFin (2 ^ (w₀ - 1) - 1)).eval.map f,
-    execCodeDist_rand_seed_seq hw₀ hw countAndCheckCode hz.hseedMax f hf_exec,
+    execCodeDist_rand_seed_seq hw₀ hw countAndCheckCode hz.base.hseedMax f hf_exec,
     fun y hy => by
       supp_cases hy with ⟨k, rfl⟩
-      exact ⟨hf_inv k, hf_keep k, hf_bit k, e k, hf_seed k, hf_cnt k, hf_ok k⟩, ?_⟩
+      exact ⟨hf_inv k, hf_bit k, e k, hf_seed k, hf_cnt k, hf_ok k⟩, ?_⟩
   have hbad := toOuterMeasure_bad_topSeed_canonical_le (S := keys.toFinset) hw₀
     (List.toFinset_card_le keys)
   rw [List.toFinset_card_of_nodup hnd] at hbad
   exact half_le_toOuterMeasure_map_of_bad_le_half hbad fun k hnotbad => by
     have h1 := (hf_ok k).mpr (by simpa [Set.mem_ofPred_eq, not_lt, e] using hnotbad)
-    simp [Cond.Holds, (hf_inv k).h0, h1]
+    simp [Cond.Holds, (hf_inv k).base.h0, h1]
 
 /-- Deterministic post-loop stage of Phase 1: write `topSeed`, compute prefix sums, and scatter
 `keys` into contiguous bucket slices (`≤ 60 * n + 23` instructions). -/
@@ -563,88 +534,53 @@ private theorem topLevelPhase_post {w w₀ inBase outBase : ℕ}
     {u : Data rBuild} (huI : TopInv keys inBase outBase mem₀ u)
     {seed : Fin (2 ^ (w₀ - 1))} (hsd : u.regs bSeed = seed.val)
     (hcnt : ∀ j < 2 ^ topBits w₀ keys.length,
-      u.mem (outBase + spaceBound keys.length + j) =
-        (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) seed k = j))).length) :
-    let M₀ := topBits w₀ keys.length
-    let m₀ := 2 ^ M₀
+      u.mem (outBase + spaceBound keys.length + j) = (topBucketList keys seed j).length) :
+    let m₀ := 2 ^ topBits w₀ keys.length
     let wb := outBase + spaceBound keys.length
     ∃ y, ExecWithin w
         (.seq (ram_exact[bAddr ← bBase + bTwo; *bAddr ← bSeed])
           (.seq prefixSumsCode scatterKeysCode)) u y (60 * keys.length + 23) ∧
-      (∀ r, r ≠ bAddr → r ≠ bStart → r ≠ bJ → r ≠ bTmp → r ≠ bSecBits → r ≠ bWidth →
-        r ≠ bI → r ≠ bKey → y.regs r = u.regs r) ∧
+      BaseRegs w₀ keys.length inBase outBase y ∧
       y.mem (outBase + 2) = seed.val ∧
-      (∀ j < m₀, y.mem (wb + j) =
-        (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = j))).length) ∧
-      (∀ j < m₀, y.mem (wb + m₀ + j) = ∑ t ∈ Finset.range j,
-        (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = t))).length) ∧
-      (∀ j < m₀, ∀ k (hk : k < (keys.filter
-          (fun z => decide (multiplyShift w₀ M₀ seed z = j))).length),
-        y.mem (wb + 3 * m₀ + (∑ t ∈ Finset.range j,
-          (keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = t))).length) + k) =
-          ((keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = j)))[k]'hk).val) ∧
+      Phase1Mem keys seed outBase y.mem ∧
       (∀ a, a ≠ outBase + 2 → (a < wb ∨ wb + 3 * m₀ + keys.length ≤ a) → y.mem a = mem₀ a) := by
-  intro M₀ m₀ wb
+  intro m₀ wb
   have hm0_le : 2 ^ topBits w₀ keys.length ≤ 4 * keys.length + 1 :=
     two_pow_topBits_le w₀ keys.length
-  have hwr : ∃ u₁, ExecWithin w
-      (ram_exact[bAddr ← bBase + bTwo; *bAddr ← bSeed] : Code .exact rBuild) u u₁ 2 ∧
-      u₁.mem = Function.update u.mem (outBase + 2) seed.val ∧
-      (∀ r, r ≠ bAddr → u₁.regs r = u.regs r) := by
-    have : Fits w (outBase + 2) := hfit_out.of_le (by unfold buildSpace; omega)
-    refine WP.exists_execWithin ?_; wram_exec [huI.hbase, huI.h2, hsd]
-    exact ⟨rfl, fun r hr => by wram_simp [hr]⟩
-  obtain ⟨u₁, hu₁, hu1m, hu1r⟩ := hwr
-  have hsum_eq : ∑ j ∈ Finset.range m₀,
-      (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = j))).length = keys.length :=
-    sum_filter_length_range keys (multiplyShift w₀ M₀ seed) fun k _ =>
+  have hsum_eq : ∑ j ∈ Finset.range m₀, (topBucketList keys seed j).length = keys.length :=
+    sum_filter_length_range keys (multiplyShift w₀ (topBits w₀ keys.length) seed) fun k _ =>
       multiplyShift_lt (topBits_le w₀ _) seed k
-  obtain ⟨u₂, hu₂, hu2r, hu2st, hu2cu, hu2fr⟩ := prefixSumsCode_execWithin
-    (hfit_out.of_le (by unfold buildSpace spaceBound; dsimp only [m₀, M₀]; omega))
-    (hfit_out.of_le (by unfold buildSpace; omega))
-    (fun j => (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = j))).length)
-    hsum_eq.le
-    (fun j hj => by
-      rw [hu1m, Function.update_of_ne (by unfold spaceBound; omega)]; exact hcnt j hj)
-    ((hu1r bWork (by decide)).trans huI.hwork) ((hu1r bM0 (by decide)).trans huI.hm0)
-    ((hu1r bOne (by decide)).trans huI.h1)
-  have hkeep2 : ∀ r, r ≠ bAddr → r ≠ bStart → r ≠ bJ → r ≠ bTmp → u₂.regs r = u.regs r :=
-    fun r h1 h2 h3 h4 => (hu2r r h2 h3 h1 h4).trans (hu1r r h1)
-  obtain ⟨y, hy, hyr, hysc, hyfr⟩ := scatterKeysCode_execWithin hw₀ (topBits_le w₀ _) hw seed keys
-    hfit_in (hfit_out.of_le (by unfold buildSpace spaceBound; omega))
-    (by unfold buildSpace at hdisj; unfold spaceBound; omega)
-    (fun i hi => by
-      rw [hu2fr _ (by unfold buildSpace at hdisj; unfold spaceBound; dsimp only [m₀, M₀]; omega),
-        hu1m, Function.update_of_ne (by unfold buildSpace at hdisj; omega),
-        huI.hframe _ (by unfold buildSpace at hdisj; unfold spaceBound; omega)]
-      exact hkeys i hi)
-    hu2cu
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.hin)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.hn)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.hwork)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.hm0)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.h1)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.h2)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.hmask)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans huI.hshift)
-    ((hkeep2 _ (by decide) (by decide) (by decide) (by decide)).trans hsd)
-  refine ⟨y, (hu₁.seq (hu₂.seq hy)).mono (by dsimp only [m₀, M₀]; omega),
-    fun r h1 h2 h3 h4 h5 h6 h7 h8 => (hyr r h5 h6 h7 h1 h8 h4 h2).trans (hkeep2 r h1 h2 h3 h4),
-    by rw [hyfr _ (by unfold spaceBound; omega), hu2fr _ (by unfold spaceBound; omega),
-        hu1m, Function.update_self],
-    fun j hj => by
-      have hj' : j < 2 ^ topBits w₀ keys.length := hj
-      rw [hyfr _ (by dsimp only [wb]; omega), hu2fr _ (by dsimp only [wb, m₀, M₀]; omega), hu1m,
-        Function.update_of_ne (by dsimp only [wb]; unfold spaceBound; omega)]; exact hcnt j hj,
-    fun j hj => by
-      have hj' : j < 2 ^ topBits w₀ keys.length := hj
-      rw [hyfr _ (by dsimp only [wb, m₀, M₀]; omega)]; exact hu2st j hj,
-    hysc,
-    fun a ha2 ha => by
-      dsimp only [wb, m₀, M₀] at ha
-      rw [hyfr a (by omega), hu2fr a (by dsimp only [m₀, M₀]; omega), hu1m,
-        Function.update_of_ne ha2, huI.hframe a (by omega)]⟩
+  have hfit2 : Fits w (outBase + 2) := by wram_omega
+  have hfit_wb3 : Fits w (wb + 3 * m₀) := by wram_omega
+  have hfit_n : Fits w keys.length := by wram_omega
+  have hfit_wb3n : Fits w (wb + 3 * m₀ + keys.length) := by wram_omega
+  have hdisj_sc : inBase + keys.length ≤ wb + 2 * m₀ ∨ wb + 3 * m₀ + keys.length ≤ inBase := by
+    wram_omega
+  refine WP.exists_execWithin ?_
+  wram_exec * [hsd]
+  wram_call (prefixSumsCode_execWithin (m₀ := m₀) (workBase := wb) (n := keys.length)
+    hfit_wb3 hfit_n (fun j => (topBucketList keys seed j).length) hsum_eq.le)
+    with u₂ ⟨hu2reg, hu2st, hu2cu, hu2fr⟩
+  · wram_call (scatterKeysCode_execWithin (M₀ := topBits w₀ keys.length) (inBase := inBase)
+      (workBase := wb) hw₀ (topBits_le w₀ _) hw seed keys hfit_in hfit_wb3n hdisj_sc)
+      with y ⟨hyreg, hysc, hyfr⟩
+    · refine ⟨by dsimp only [m₀]; omega, by regs_frame,
+        by rw [hyfr _ (by wram_omega), hu2fr _ (by wram_omega)]; wram_simp,
+        ⟨fun j hj => by
+            rw [hyfr _ (by wram_omega), hu2fr _ (by wram_omega)]
+            wram_simp [show outBase + spaceBound keys.length + j ≠ outBase + 2 by wram_omega,
+              hcnt j hj],
+          fun j hj => by rw [hyfr _ (by wram_omega)]; exact hu2st j hj, hysc⟩,
+        fun a ha2 ha => by
+          rw [hyfr a (by wram_omega), hu2fr a (by wram_omega)]
+          wram_simp [ha2, huI.hframe a (by wram_omega)]⟩
+    · intro i hi
+      rw [hu2fr _ (by wram_omega)]
+      wram_simp [show inBase + i ≠ outBase + 2 by wram_omega]
+      exact (huI.hframe (inBase + i) (by wram_omega)).trans (hkeys i hi)
+  · intro j hj
+    wram_simp [show wb + j ≠ outBase + 2 by wram_omega]
+    exact hcnt j hj
 
 /-- Phase-1 `ExecCodeDist` certificate (`≤ 224 * n + 94` expected instructions). -/
 private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
@@ -654,69 +590,48 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (hdisj : inBase + keys.length ≤ outBase ∨ outBase + buildSpace keys.length ≤ inBase)
     {mem₀ : ℕ → ℕ} (hkeys : ∀ i (hi : i < keys.length), mem₀ (inBase + i) = keys[i].val)
     {x : Data rBuild} (hx : TopInv keys inBase outBase mem₀ x) :
-    let M₀ := topBits w₀ keys.length
-    let m₀ := 2 ^ M₀
+    let m₀ := 2 ^ topBits w₀ keys.length
     let wb := outBase + spaceBound keys.length
     ∃ μ, ExecCodeDist w topLevelPhaseCode x μ (224 * keys.length + 94 : ℕ) ∧
       ∀ y ∈ μ.support,
-        (∀ r, r ≠ bAddr → r ≠ bStart → r ≠ bJ → r ≠ bTmp → r ≠ bSecBits → r ≠ bWidth →
-          r ≠ bI → r ≠ bKey → r ≠ bTarget → r ≠ bOk → r ≠ bSeed → y.regs r = x.regs r) ∧
+        BaseRegs w₀ keys.length inBase outBase y ∧
         ∃ seed : Fin (2 ^ (w₀ - 1)),
           y.mem (outBase + 2) = seed.val ∧
-          (∑ j : Fin m₀,
-            (keys.toFinset.filter fun k => multiplyShift w₀ M₀ seed k = j.val).card ^ 2 ≤
-            4 * keys.length) ∧
-          (∀ j < m₀, y.mem (wb + j) =
-            (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = j))).length) ∧
-          (∀ j < m₀, y.mem (wb + m₀ + j) = ∑ t ∈ Finset.range j,
-            (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = t))).length) ∧
-          (∀ j < m₀, ∀ k (hk : k < (keys.filter
-              (fun z => decide (multiplyShift w₀ M₀ seed z = j))).length),
-            y.mem (wb + 3 * m₀ + (∑ t ∈ Finset.range j,
-              (keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = t))).length) + k) =
-              ((keys.filter (fun z => decide (multiplyShift w₀ M₀ seed z = j)))[k]'hk).val) ∧
+          GoodTopSeed keys seed ∧
+          Phase1Mem keys seed outBase y.mem ∧
           (∀ a, a ≠ outBase + 2 → (a < wb ∨ wb + 3 * m₀ + keys.length ≤ a) → y.mem a = mem₀ a) := by
   classical
-  intro M₀ m₀ wb
-  let I : Data rBuild → Prop := fun u => TopInv keys inBase outBase mem₀ u ∧
-    ∀ r, r ≠ bI → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bTarget → r ≠ bOk →
-      r ≠ bSeed → u.regs r = x.regs r
+  intro m₀ wb
+  let I : Data rBuild → Prop := TopInv keys inBase outBase mem₀
   let Q : Data rBuild → Prop := fun y => I y ∧ ∃ seed : Fin (2 ^ (w₀ - 1)),
     y.regs bSeed = seed.val ∧
-    (∀ j < m₀, y.mem (wb + j) =
-      (keys.filter (fun k => decide (multiplyShift w₀ M₀ seed k = j))).length) ∧
-    (∑ j : Fin m₀, (keys.toFinset.filter fun k => multiplyShift w₀ M₀ seed k = j.val).card ^ 2 ≤
-      4 * keys.length)
+    (∀ j < m₀, y.mem (wb + j) = (topBucketList keys seed j).length) ∧ GoodTopSeed keys seed
   choose! μ_body h_dist h_supp h_half using fun z (hz : I z) =>
-    topTrialCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hkeys hz.1
+    topTrialCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hkeys hz
   have hinit : ExecCodeDist w (ram_exact[bOk ← #0] : Code .exact rBuild) x
       (PMF.pure (x.set bOk 0)) 1 :=
     (ExecCodeDist.of_exec (Exec.const (fits_zero w))).mono (by simp)
   have hx0_inv : I (x.set bOk 0) :=
-    ⟨hx.of_regs (fun r _ _ _ _ _ _ h7 _ => by wram_simp [h7]) hx.hframe,
-     fun r _ _ _ _ _ _ h7 _ => by wram_simp [h7]⟩
+    ⟨by regs_frame, by regs_frame, hx.hframe⟩
   have hinv_step : ∀ z, I z → (Cond.eq bOk bZero).Holds z →
       ∀ y ∈ (μ_body z).support, LoopStateInv (.eq bOk bZero) I Q y := fun z hz _ y hy => by
-    obtain ⟨hyI, hykeep, hybit, seed, hsd, hcnt, hok⟩ := h_supp z hz y hy
-    have hyr : ∀ r, r ≠ bI → r ≠ bJ → r ≠ bAddr → r ≠ bKey → r ≠ bTmp → r ≠ bTarget →
-        r ≠ bOk → r ≠ bSeed → y.regs r = x.regs r := fun r h1 h2 h3 h4 h5 h6 h7 h8 =>
-      (hykeep r h1 h2 h3 h4 h5 h6 h7 h8).trans (hz.2 r h1 h2 h3 h4 h5 h6 h7 h8)
+    obtain ⟨hyI, hybit, seed, hsd, hcnt, hok⟩ := h_supp z hz y hy
     rcases hybit with h0' | h1'
-    · exact Or.inl ⟨by simp [Cond.Holds, hyI.h0, h0'], hyI, hyr⟩
-    · exact Or.inr ⟨by simp [Cond.Holds, hyI.h0, h1'], ⟨hyI, hyr⟩, seed, hsd, hcnt, hok.mp h1'⟩
+    · exact Or.inl ⟨by simp [Cond.Holds, hyI.base.h0, h0'], hyI⟩
+    · exact Or.inr ⟨by simp [Cond.Holds, hyI.base.h0, h1'], hyI, seed, hsd, hcnt, hok.mp h1'⟩
   have hloop := ExecCodeDist.loop_geometric I Q (p_exit := 2⁻¹) (by norm_num) (by norm_num)
     (μ_body := μ_body) (T_body := fun _ => ((82 * keys.length + 32 : ℕ) : ℝ≥0∞))
     (B_body := ((82 * keys.length + 32 : ℕ) : ℝ≥0∞))
     (fun z hz _ => h_dist z hz) (fun _ _ _ => le_rfl) hinv_step (fun z hz _ => h_half z hz)
-    (Or.inl ⟨by wram_simp [Cond.Holds, hx.h0], hx0_inv⟩)
+    (Or.inl ⟨by wram_simp [Cond.Holds, hx.base.h0], hx0_inv⟩)
   have hq : ∀ u ∈ (loopExitPMF (.eq bOk bZero) μ_body (x.set bOk 0)).support, Q u := fun u hu =>
     (mem_support_loopExitPMF (by norm_num) (by norm_num) hinv_step (fun z hz _ => h_half z hz)
-      (Or.inl ⟨by wram_simp [Cond.Holds, hx.h0], hx0_inv⟩) hu).1.2
+      (Or.inl ⟨by wram_simp [Cond.Holds, hx.base.h0], hx0_inv⟩) hu).1.2
   choose! seed hsd hcnt hsq using fun u (hu : u ∈ (loopExitPMF
       (.eq bOk bZero) μ_body (x.set bOk 0)).support) => (hq u hu).2
-  choose! g hg_exec hg_r hg_2 hg_c hg_st hg_sc hg_fr using fun u (hu : u ∈ (loopExitPMF
+  choose! g hg_exec hg_base hg_2 hg_p1 hg_fr using fun u (hu : u ∈ (loopExitPMF
       (.eq bOk bZero) μ_body (x.set bOk 0)).support) =>
-    topLevelPhase_post hw₀ hw hfit_in hfit_out hdisj hkeys (hq u hu).1.1 (hsd u hu) (hcnt u hu)
+    topLevelPhase_post hw₀ hw hfit_in hfit_out hdisj hkeys (hq u hu).1 (hsd u hu) (hcnt u hu)
   have hrest := ExecCodeDist.seq_const hloop
     (μ₂ := fun u => PMF.pure (g u)) (T₂ := fun _ => ((60 * keys.length + 23 : ℕ) : ℝ≥0∞))
     (B₂ := ((60 * keys.length + 23 : ℕ) : ℝ≥0∞))
@@ -725,10 +640,7 @@ private theorem topLevelPhaseCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (hinit.seq_pure hrest).mono (by rw [div_inv_two_eq_two_mul]; push_cast; ring_nf; exact le_rfl),
     fun y hy => by
       supp_cases hy with ⟨u, hu, rfl⟩
-      exact ⟨fun r h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
-          (hg_r u hu r h1 h2 h3 h4 h5 h6 h7 h8).trans
-            ((hq u hu).1.2 r h7 h3 h1 h8 h4 h9 h10 h11),
-        seed u, hg_2 u hu, hsq u hu, hg_c u hu, hg_st u hu, hg_sc u hu, hg_fr u hu⟩⟩
+      exact ⟨hg_base u hu, seed u, hg_2 u hu, hsq u hu, hg_p1 u hu, hg_fr u hu⟩⟩
 
 /-! ### Stage 2: Per-bucket secondary Las Vegas construction (`buildBucketsCode`) -/
 
@@ -774,15 +686,8 @@ private theorem secTrialCode_execCodeDist {w w₀ outBase relOff sliceBase : ℕ
     (hfit_slice : Fits w (sliceBase + L.length))
     (hdisj : sliceBase + L.length ≤ outBase + relOff ∨
       outBase + relOff + 2 ^ secBits w₀ L.length ≤ sliceBase)
-    {mem₀ : ℕ → ℕ}
-    (hslice : ∀ k (hk : k < L.length), mem₀ (sliceBase + k) = L[k].val)
-    {z : Data rBuild}
-    (hbase : z.regs bBase = outBase) (hrel : z.regs bRelOff = relOff)
-    (hstart : z.regs bStart = sliceBase) (htarg : z.regs bTarget = L.length)
-    (hwidth : z.regs bWidth = 2 ^ secBits w₀ L.length)
-    (h0 : z.regs bZero = 0) (h1 : z.regs bOne = 1) (h2 : z.regs bTwo = 2)
-    (hmask : z.regs bMask = 2 ^ w₀ - 1) (hshift : z.regs bShift = w₀ - secBits w₀ L.length)
-    (hsm : z.regs bSeedMax = 2 ^ (w₀ - 1) - 1)
+    {mem₀ : ℕ → ℕ} (hslice : ∀ k (hk : k < L.length), mem₀ (sliceBase + k) = L[k].val)
+    {z : Data rBuild} (hsec : SecRegs w₀ outBase relOff sliceBase L.length z)
     (hfr0 : ∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ secBits w₀ L.length ≤ a →
       z.mem a = mem₀ a) :
     let M := secBits w₀ L.length
@@ -795,10 +700,7 @@ private theorem secTrialCode_execCodeDist {w w₀ outBase relOff sliceBase : ℕ
         ∃ seed : Fin (2 ^ (w₀ - 1)), y.regs bSeed = seed.val ∧
           (y.regs bOk = 1 →
             Set.InjOn (multiplyShift w₀ M seed) (L.toFinset : Set (Fin (2 ^ w₀))) ∧
-            ∀ s < 2 ^ M,
-              (y.mem (outBase + relOff + s) = 0 ↔ ∀ x ∈ L, multiplyShift w₀ M seed x ≠ s) ∧
-              (∀ x ∈ L, multiplyShift w₀ M seed x = s →
-                y.mem (outBase + relOff + s) = x.val + 1))) ∧
+            SecSlotsAt M seed L outBase relOff y.mem)) ∧
       (2⁻¹ : ℝ≥0∞) ≤ μ.toOuterMeasure {y | ¬(Cond.eq bOk bZero).Holds y} := by
   classical
   intro M
@@ -813,36 +715,32 @@ private theorem secTrialCode_execCodeDist {w w₀ outBase relOff sliceBase : ℕ
           y.regs r = z.regs r) ∧
         (y.regs bOk = 0 ∨ y.regs bOk = 1) ∧ y.regs bSeed = (e k).val ∧
         (y.regs bOk = 1 ↔ Set.InjOn (multiplyShift w₀ M (e k)) (L.toFinset : Set (Fin (2 ^ w₀)))) ∧
-        (y.regs bOk = 1 → ∀ s < 2 ^ M,
-          (y.mem (outBase + relOff + s) = 0 ↔ ∀ x ∈ L, multiplyShift w₀ M (e k) x ≠ s) ∧
-          (∀ x ∈ L, multiplyShift w₀ M (e k) x = s → y.mem (outBase + relOff + s) = x.val + 1)) ∧
+        (y.regs bOk = 1 → SecSlotsAt M (e k) L outBase relOff y.mem) ∧
         (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → y.mem a = mem₀ a) := fun k => by
-    obtain ⟨y, hy, hregs, hok, hbit, hsl, hfr⟩ := secTryInsertCode_execWithin
+    obtain ⟨y, hy, hreg, hok, hbit, hsl, hfr⟩ := secTryInsertCode_execWithin
       (d := z.set bSeed k.val) hw₀ (secBits_le w₀ _) hw (e k) hnd hfit_blk hfit_slice hdisj
       (fun i hi => (hfr0 _ (by omega)).trans (hslice i hi))
-      (by wram_simp [hbase]) (by wram_simp [hrel]) (by wram_simp [hstart])
-      (by wram_simp [htarg]) (by wram_simp [hwidth]) (by wram_simp [h0]) (by wram_simp [h1])
-      (by wram_simp [h2]) (by wram_simp [hmask]) (by wram_simp [hshift]) (by wram_simp [e]; rfl)
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+      (by wram_simp [e]; rfl)
     refine ⟨y, hy.mono (by dsimp only [M] at hL_le ⊢; omega),
-      fun r h1' h2' h3' h4' h5' h6' =>
-        (hregs r h1' h2' h3' h4' h5').trans (by wram_simp [h6']),
-      hbit, (by rw [hregs] <;> first | (wram_simp [e]; rfl) | decide),
-      hok, hsl, fun a ha => (hfr a ha).trans (hfr0 a ha)⟩
-  choose f hf_exec hf_regs hf_bit hf_seed hf_ok hf_sl hf_fr using hdet
+      fun r h1' h2' h3' h4' h5' h6' => (hreg r h1' h2' h3' h4' h5').trans
+        (by simp [Data.set_regs, h6']),
+      hbit, by regs_frame, hok, hsl, fun a ha => (hfr a ha).trans (hfr0 a ha)⟩
+  choose f hf_exec hf_reg hf_bit hf_seed hf_ok hf_sl hf_fr using hdet
   refine ⟨(ProbComp.unifFin (2 ^ (w₀ - 1) - 1)).eval.map f,
-    execCodeDist_rand_seed_seq hw₀ hw secTryInsertCode hsm f hf_exec,
+    execCodeDist_rand_seed_seq hw₀ hw secTryInsertCode hsec.hsm f hf_exec,
     fun y hy => by
       supp_cases hy with ⟨k, rfl⟩
-      exact ⟨hf_regs k, hf_bit k, hf_fr k, e k, hf_seed k,
+      exact ⟨hf_reg k, hf_bit k, hf_fr k, e k, hf_seed k,
         fun h1' => ⟨(hf_ok k).mp h1', hf_sl k h1'⟩⟩, ?_⟩
   have hbad := toOuterMeasure_bad_secSeed_le hw₀ L.toFinset
   rw [hcard] at hbad
   exact half_le_toOuterMeasure_map_of_bad_le_half hbad fun k hnotbad => by
     have hinj : Set.InjOn (multiplyShift w₀ M (e k)) (L.toFinset : Set (Fin (2 ^ w₀))) := by
       simpa [Set.mem_ofPred_eq, e] using hnotbad
-    have h1' := (hf_ok k).mpr hinj
-    have h0' : (f k).regs bZero = 0 := by rw [hf_regs k] <;> first | exact h0 | decide
-    simp [Cond.Holds, h0', h1']
+    have h0' : (f k).regs bZero = 0 := by have := hf_reg k; regs_frame
+    simp [Cond.Holds, h0', (hf_ok k).mpr hinj]
 
 /-- Canonical table constructed from `topSeed` and a per-bucket seed assignment `secSeeds`. -/
 private abbrev canonicalTable {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
@@ -851,9 +749,7 @@ private abbrev canonicalTable {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
   topBits := topBits w₀ keys.length
   topBits_le := topBits_le w₀ keys.length
   topSeed := topSeed
-  secBits k := secBits w₀
-    ((keys.filter
-      (fun x => decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed x = k.val))).length)
+  secBits k := secBits w₀ (topBucketList keys topSeed k.val).length
   secBits_le _ := secBits_le w₀ _
   secSeed := secSeeds
 
@@ -862,8 +758,7 @@ private theorem canonicalTable_bucket_card {w₀ : ℕ} {keys : List (Fin (2 ^ w
     (secSeeds : Fin (2 ^ topBits w₀ keys.length) → Fin (2 ^ (w₀ - 1)))
     (k : Fin (2 ^ topBits w₀ keys.length)) :
     ((canonicalTable keys topSeed secSeeds).bucket keys k).card =
-      (keys.filter (fun x =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed x = k.val))).length := by
+      (topBucketList keys topSeed k.val).length := by
   rw [← List.toFinset_card_of_nodup (hnd.filter _)]
   congr 1; ext x; simp [canonicalTable, Table.mem_bucket, Table.topHash, Fin.ext_iff]
 
@@ -871,18 +766,13 @@ private theorem canonicalTable_width_eq_of_ne {w₀ : ℕ} {keys : List (Fin (2 
     (hnd : keys.Nodup) (topSeed : Fin (2 ^ (w₀ - 1)))
     (secSeeds : Fin (2 ^ topBits w₀ keys.length) → Fin (2 ^ (w₀ - 1)))
     (j : Fin (2 ^ topBits w₀ keys.length))
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val))).length ≠ 0) :
+    (hne : (topBucketList keys topSeed j.val).length ≠ 0) :
     (canonicalTable keys topSeed secSeeds).width keys j =
-      2 ^ secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val))).length := by
+      2 ^ secBits w₀ (topBucketList keys topSeed j.val).length := by
   unfold Table.width; rw [canonicalTable_bucket_card hnd, ite_eq_right hne]
 
 private theorem canonicalTable_sum_width_le {w₀ : ℕ} {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup)
-    {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    {topSeed : Fin (2 ^ (w₀ - 1))} (hsq : GoodTopSeed keys topSeed)
     (secSeeds : Fin (2 ^ topBits w₀ keys.length) → Fin (2 ^ (w₀ - 1))) :
     ∑ k : Fin (2 ^ topBits w₀ keys.length), (canonicalTable keys topSeed secSeeds).width keys k ≤
       16 * keys.length := by
@@ -903,23 +793,21 @@ private theorem canonicalTable_sum_width_le {w₀ : ℕ} {keys : List (Fin (2 ^ 
     ext x; rw [Table.mem_bucket]; simp [canonicalTable, Table.topHash, Fin.ext_iff]
   omega
 
+/-- Per-bucket completed header and secondary slot predicate for `T` at `outBase`. -/
+private abbrev BucketDone {w₀ : ℕ} (T : Table w₀) (keys : List (Fin (2 ^ w₀)))
+    (outBase : ℕ) (mem : ℕ → ℕ) (k : Fin (2 ^ T.topBits)) : Prop :=
+  Set.InjOn (T.secHash k) (T.bucket keys k) ∧
+  mem (outBase + 3 + 3 * k.val) = T.wordAt keys (3 + 3 * k.val) ∧
+  mem (outBase + 3 + 3 * k.val + 1) = T.wordAt keys (3 + 3 * k.val + 1) ∧
+  mem (outBase + 3 + 3 * k.val + 2) = T.wordAt keys (3 + 3 * k.val + 2) ∧
+  ∀ s < T.width keys k,
+    mem (outBase + T.relOffset keys k + s) = T.wordAt keys (T.relOffset keys k + s)
+
 /-- Phase-2 outer loop invariant at bucket index `j ≤ 2 ^ topBits w₀ n`. -/
 private structure BucketInv {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
     (topSeed : Fin (2 ^ (w₀ - 1))) (inBase outBase : ℕ) (mem₁ : ℕ → ℕ)
     (u : Data rBuild) : Prop where
-  hin : u.regs bIn = inBase
-  hn : u.regs bN = keys.length
-  hw0 : u.regs bW0 = w₀
-  hbase : u.regs bBase = outBase
-  h0 : u.regs bZero = 0
-  h1 : u.regs bOne = 1
-  h2 : u.regs bTwo = 2
-  h3 : u.regs bThree = 3
-  hwork : u.regs bWork = outBase + spaceBound keys.length
-  hmask : u.regs bMask = 2 ^ w₀ - 1
-  hseedMax : u.regs bSeedMax = 2 ^ (w₀ - 1) - 1
-  htopBits : u.regs bTopBits = topBits w₀ keys.length
-  hm0 : u.regs bM0 = 2 ^ topBits w₀ keys.length
+  base : BaseRegs w₀ keys.length inBase outBase u
   hj_le : u.regs bJ ≤ 2 ^ topBits w₀ keys.length
   hglob : u.mem outBase = w₀ ∧ u.mem (outBase + 1) = topBits w₀ keys.length ∧
     u.mem (outBase + 2) = topSeed.val
@@ -929,66 +817,15 @@ private structure BucketInv {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
     let T := canonicalTable keys topSeed secSeeds
     u.regs bRelOff = headerSize M₀ +
       ∑ k : Fin (2 ^ M₀) with k.val < u.regs bJ, T.width keys k ∧
-    (∀ k : Fin (2 ^ M₀), k.val < u.regs bJ →
-      Set.InjOn (T.secHash k) (T.bucket keys k) ∧
-      u.mem (outBase + 3 + 3 * k.val) = T.wordAt keys (3 + 3 * k.val) ∧
-      u.mem (outBase + 3 + 3 * k.val + 1) = T.wordAt keys (3 + 3 * k.val + 1) ∧
-      u.mem (outBase + 3 + 3 * k.val + 2) = T.wordAt keys (3 + 3 * k.val + 2) ∧
-      ∀ s < T.width keys k,
-        u.mem (outBase + T.relOffset keys k + s) = T.wordAt keys (T.relOffset keys k + s))
-
-private theorem BucketInv.of_regs {w₀ inBase outBase : ℕ} {keys : List (Fin (2 ^ w₀))}
-    {topSeed : Fin (2 ^ (w₀ - 1))} {mem₁ : ℕ → ℕ} {u v : Data rBuild}
-    (hu : BucketInv keys topSeed inBase outBase mem₁ u)
-    (hregs : ∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → r ≠ bSeed →
-      r ≠ bTarget → r ≠ bStart → r ≠ bSecBits → r ≠ bWidth → r ≠ bShift →
-      r ≠ bRelOff → r ≠ bJ → v.regs r = u.regs r)
-    (hj_le : v.regs bJ ≤ 2 ^ topBits w₀ keys.length)
-    (hglob : v.mem outBase = w₀ ∧ v.mem (outBase + 1) = topBits w₀ keys.length ∧
-      v.mem (outBase + 2) = topSeed.val)
-    (hframe : ∀ a, a < outBase ∨ outBase + spaceBound keys.length ≤ a → v.mem a = mem₁ a)
-    (htable : ∃ secSeeds : Fin (2 ^ topBits w₀ keys.length) → Fin (2 ^ (w₀ - 1)),
-      let M₀ := topBits w₀ keys.length
-      let T := canonicalTable keys topSeed secSeeds
-      v.regs bRelOff = headerSize M₀ +
-        ∑ k : Fin (2 ^ M₀) with k.val < v.regs bJ, T.width keys k ∧
-      (∀ k : Fin (2 ^ M₀), k.val < v.regs bJ →
-        Set.InjOn (T.secHash k) (T.bucket keys k) ∧
-        v.mem (outBase + 3 + 3 * k.val) = T.wordAt keys (3 + 3 * k.val) ∧
-        v.mem (outBase + 3 + 3 * k.val + 1) = T.wordAt keys (3 + 3 * k.val + 1) ∧
-        v.mem (outBase + 3 + 3 * k.val + 2) = T.wordAt keys (3 + 3 * k.val + 2) ∧
-        ∀ s < T.width keys k,
-          v.mem (outBase + T.relOffset keys k + s) = T.wordAt keys (T.relOffset keys k + s))) :
-    BucketInv keys topSeed inBase outBase mem₁ v where
-  hin := by rw [hregs] <;> first | exact hu.hin | decide
-  hn := by rw [hregs] <;> first | exact hu.hn | decide
-  hw0 := by rw [hregs] <;> first | exact hu.hw0 | decide
-  hbase := by rw [hregs] <;> first | exact hu.hbase | decide
-  h0 := by rw [hregs] <;> first | exact hu.h0 | decide
-  h1 := by rw [hregs] <;> first | exact hu.h1 | decide
-  h2 := by rw [hregs] <;> first | exact hu.h2 | decide
-  h3 := by rw [hregs] <;> first | exact hu.h3 | decide
-  hwork := by rw [hregs] <;> first | exact hu.hwork | decide
-  hmask := by rw [hregs] <;> first | exact hu.hmask | decide
-  hseedMax := by rw [hregs] <;> first | exact hu.hseedMax | decide
-  htopBits := by rw [hregs] <;> first | exact hu.htopBits | decide
-  hm0 := by rw [hregs] <;> first | exact hu.hm0 | decide
-  hj_le := hj_le
-  hglob := hglob
-  hframe := hframe
-  htable := htable
+    (∀ k : Fin (2 ^ M₀), k.val < u.regs bJ → BucketDone T keys outBase u.mem k)
 
 private theorem BucketInv.relOffset_add_width_le {w₀ inBase outBase : ℕ}
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    (hsq : GoodTopSeed keys topSeed)
     {mem₁ : ℕ → ℕ} {u : Data rBuild} (hu : BucketInv keys topSeed inBase outBase mem₁ u)
     (hlt : u.regs bJ < 2 ^ topBits w₀ keys.length)
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≠ 0) :
-    u.regs bRelOff + 2 ^ secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≤
+    (hne : (topBucketList keys topSeed (u.regs bJ)).length ≠ 0) :
+    u.regs bRelOff + 2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length ≤
       spaceBound keys.length := by
   let jFin : Fin (2 ^ topBits w₀ keys.length) := ⟨u.regs bJ, hlt⟩
   obtain ⟨secSeeds, hrel, _⟩ := hu.htable
@@ -1000,14 +837,12 @@ private theorem BucketInv.relOffset_add_width_le {w₀ inBase outBase : ℕ}
     have hsw : ∑ k : Fin (2 ^ T₀.topBits), T₀.width keys k ≤ 16 * keys.length :=
       canonicalTable_sum_width_le hnd hsq secSeeds
     have htop : 2 ^ T₀.topBits ≤ 4 * keys.length + 1 := two_pow_topBits_le w₀ keys.length
-    unfold Table.wordSize headerSize spaceBound; omega
+    unfold Table.wordSize; wram_omega
   rw [hrel_eq, ← hwj_eq]; exact (T₀.relOffset_add_width_le_wordSize keys jFin).trans hws_le
 
 private theorem BucketInv.to_table {w₀ inBase outBase : ℕ}
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    (hsq : GoodTopSeed keys topSeed)
     {mem₁ : ℕ → ℕ} {y : Data rBuild} (hy : BucketInv keys topSeed inBase outBase mem₁ y)
     (hyj : y.regs bJ = 2 ^ topBits w₀ keys.length) :
     ∃ T : Table w₀, T.Valid keys ∧ T.topBits = topBits w₀ keys.length ∧
@@ -1033,36 +868,31 @@ private theorem buildOneBucket_empty_step {w w₀ inBase outBase : ℕ}
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
     (hfit_out : Fits w (outBase + buildSpace keys.length))
     {mem₁ : ℕ → ℕ}
-    (hcnt : ∀ j < 2 ^ topBits w₀ keys.length, mem₁ (outBase + spaceBound keys.length + j) =
-      (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j))).length)
+    (hcnt : ∀ j < 2 ^ topBits w₀ keys.length,
+      mem₁ (outBase + spaceBound keys.length + j) = (topBucketList keys topSeed j).length)
     {u : Data rBuild} (hu : BucketInv keys topSeed inBase outBase mem₁ u)
     (hlt : u.regs bJ < 2 ^ topBits w₀ keys.length)
-    (hempty : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length = 0) :
+    (hempty : (topBucketList keys topSeed (u.regs bJ)).length = 0) :
     ∃ v, ExecWithin w (.seq buildOneBucketCode (ram_exact[bJ ← bJ + bOne])) u v 13 ∧
       v.regs bJ = u.regs bJ + 1 ∧ BucketInv keys topSeed inBase outBase mem₁ v := by
   let jFin : Fin (2 ^ topBits w₀ keys.length) := ⟨u.regs bJ, hlt⟩
-  have hm0_le : 2 ^ topBits w₀ keys.length ≤ 4 * keys.length + 1 :=
-    two_pow_topBits_le w₀ keys.length
+  have hm0_le := two_pow_topBits_le w₀ keys.length
   have hmem_cnt : u.mem (outBase + spaceBound keys.length + u.regs bJ) = 0 := by
     rw [hu.hframe _ (by omega), hcnt _ hlt, hempty]
-  have hfit_cnt : Fits w (outBase + spaceBound keys.length + u.regs bJ) :=
-    hfit_out.of_le (by unfold buildSpace spaceBound; omega)
-  have hhdr_fit : Fits w (outBase + 3 + 3 * u.regs bJ + 2) :=
-    hfit_out.of_le (by unfold buildSpace; omega)
+  have hfit_cnt : Fits w (outBase + spaceBound keys.length + u.regs bJ) := by wram_omega
+  have hhdr_fit : Fits w (outBase + 3 + 3 * u.regs bJ + 2) := by wram_omega
   have hstep : ∃ v, ExecWithin w (.seq buildOneBucketCode (ram_exact[bJ ← bJ + bOne])) u v 13 ∧
-      v.regs bJ = u.regs bJ + 1 ∧
-      (∀ r, r ≠ bAddr → r ≠ bTarget → r ≠ bTmp → r ≠ bJ → v.regs r = u.regs r) ∧
+      v.regs bJ = u.regs bJ + 1 ∧ v.regs bRelOff = u.regs bRelOff ∧
+      BaseRegs w₀ keys.length inBase outBase v ∧
       v.mem = Function.update (Function.update (Function.update u.mem
         (outBase + 3 + 3 * u.regs bJ) 0) (outBase + 3 + 3 * u.regs bJ + 1) 0)
         (outBase + 3 + 3 * u.regs bJ + 2) 0 := by
     refine WP.exists_execWithin ?_
-    wram_exec [buildOneBucketCode, hu.hwork, hmem_cnt, hu.h0, hu.hbase, hu.h3, hu.h1,
+    wram_exec * [buildOneBucketCode, hmem_cnt,
       show u.regs bJ + u.regs bJ + u.regs bJ = 3 * u.regs bJ by omega,
       show outBase + 3 + 3 * u.regs bJ + 1 + 1 = outBase + 3 + 3 * u.regs bJ + 2 by omega]
-    exact ⟨by wram_simp, fun r h1' h2' h3' h4' => by wram_simp [h1', h2', h3', h4'], rfl⟩
-  obtain ⟨v, hv, hvj, hvr, hvm⟩ := hstep
+    exact ⟨by wram_simp, by wram_simp, by regs_frame, rfl⟩
+  obtain ⟨v, hv, hvj, hvrel, hvbase, hvm⟩ := hstep
   obtain ⟨secSeeds, hrel, hprev⟩ := hu.htable
   have hcard0 : ((canonicalTable keys topSeed secSeeds).bucket keys jFin).card = 0 := by
     rw [canonicalTable_bucket_card hnd]; exact hempty
@@ -1072,33 +902,30 @@ private theorem buildOneBucket_empty_step {w w₀ inBase outBase : ℕ}
       v.mem a = u.mem a := fun a ha => by
     rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
       Function.update_of_ne (by omega)]
-  have hhdr_lt : 3 + 3 * u.regs bJ + 2 < headerSize (topBits w₀ keys.length) := by
-    unfold headerSize; omega
-  have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by
-    unfold spaceBound; omega
-  refine ⟨v, hv, hvj, hu.of_regs (fun r _ h2 _ h4 _ _ h7 _ _ _ _ _ h13 => hvr r h4 h7 h2 h13)
-    (by omega)
+  have hhdr_lt : 3 + 3 * u.regs bJ + 2 < headerSize (topBits w₀ keys.length) := by wram_omega
+  have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by wram_omega
+  refine ⟨v, hv, hvj, ⟨hvbase, by omega,
     ⟨(hup_out _ (by omega)).trans hu.hglob.1, (hup_out _ (by omega)).trans hu.hglob.2.1,
-      (hup_out _ (by omega)).trans hu.hglob.2.2⟩
-    (fun a ha => (hup_out a (by omega)).trans (hu.hframe a ha))
-    ⟨secSeeds, by rw [hvr bRelOff (by decide) (by decide) (by decide) (by decide), hvj,
-        sum_filter_lt_succ _ jFin, hw0_j, add_zero]; exact hrel, fun k hk => by
-      rw [hvj] at hk
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hklt | hkeq
-      · obtain ⟨hinj, hp0, hp1, hp2, hps⟩ := hprev k hklt
-        have hrel_k : headerSize (topBits w₀ keys.length) ≤
-            (canonicalTable keys topSeed secSeeds).relOffset keys k :=
-          (canonicalTable keys topSeed secSeeds).headerSize_le_relOffset keys k
-        exact ⟨hinj, (hup_out _ (by omega)).trans hp0, (hup_out _ (by omega)).trans hp1,
-          (hup_out _ (by omega)).trans hp2, fun s hs => (hup_out _ (by omega)).trans (hps s hs)⟩
-      · obtain rfl : k = jFin := Fin.ext hkeq
-        exact ⟨fun x hx => absurd (Finset.card_pos.mpr ⟨x, hx⟩) (by omega),
-          by rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-              Function.update_self, Table.wordAt_bucket_relOffset, ite_eq_left hcard0],
-          by rw [hvm, Function.update_of_ne (by omega), Function.update_self,
-              Table.wordAt_bucket_secBits, ite_eq_left hcard0],
-          by rw [hvm, Function.update_self, Table.wordAt_bucket_secSeed, ite_eq_left hcard0],
-          fun s hs => by rw [hw0_j] at hs; omega⟩⟩⟩
+      (hup_out _ (by omega)).trans hu.hglob.2.2⟩,
+    fun a ha => (hup_out a (by omega)).trans (hu.hframe a ha),
+    ⟨secSeeds, by rw [hvrel, hvj, sum_filter_lt_succ _ jFin, hw0_j, add_zero]; exact hrel,
+      fun k hk => by
+        rw [hvj] at hk
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hklt | hkeq
+        · obtain ⟨hinj, hp0, hp1, hp2, hps⟩ := hprev k hklt
+          have hrel_k : headerSize (topBits w₀ keys.length) ≤
+              (canonicalTable keys topSeed secSeeds).relOffset keys k :=
+            (canonicalTable keys topSeed secSeeds).headerSize_le_relOffset keys k
+          exact ⟨hinj, (hup_out _ (by omega)).trans hp0, (hup_out _ (by omega)).trans hp1,
+            (hup_out _ (by omega)).trans hp2, fun s hs => (hup_out _ (by omega)).trans (hps s hs)⟩
+        · obtain rfl : k = jFin := Fin.ext hkeq
+          exact ⟨fun x hx => absurd (Finset.card_pos.mpr ⟨x, hx⟩) (by omega),
+            by rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
+                Function.update_self, Table.wordAt_bucket_relOffset, ite_eq_left hcard0],
+            by rw [hvm, Function.update_of_ne (by omega), Function.update_self,
+                Table.wordAt_bucket_secBits, ite_eq_left hcard0],
+            by rw [hvm, Function.update_self, Table.wordAt_bucket_secSeed, ite_eq_left hcard0],
+            fun s hs => by rw [hw0_j] at hs; omega⟩⟩⟩⟩
 
 private theorem wordAt_slot_congr_update_secSeed {w₀ : ℕ} (keys : List (Fin (2 ^ w₀)))
     (topSeed : Fin (2 ^ (w₀ - 1)))
@@ -1142,25 +969,9 @@ private theorem bucket_prev_preserved_of_update {w₀ outBase : ℕ}
       (a < outBase + 3 + 3 * jFin.val ∨ outBase + 3 + 3 * jFin.val + 2 < a) →
       mem_v a = mem_u a)
     {k : Fin (2 ^ topBits w₀ keys.length)} (hklt : k.val < jFin.val)
-    (hp : Set.InjOn ((canonicalTable keys topSeed secSeeds).secHash k)
-        ((canonicalTable keys topSeed secSeeds).bucket keys k) ∧
-      mem_u (outBase + 3 + 3 * k.val) =
-        (canonicalTable keys topSeed secSeeds).wordAt keys (3 + 3 * k.val) ∧
-      mem_u (outBase + 3 + 3 * k.val + 1) =
-        (canonicalTable keys topSeed secSeeds).wordAt keys (3 + 3 * k.val + 1) ∧
-      mem_u (outBase + 3 + 3 * k.val + 2) =
-        (canonicalTable keys topSeed secSeeds).wordAt keys (3 + 3 * k.val + 2) ∧
-      ∀ s < (canonicalTable keys topSeed secSeeds).width keys k,
-        mem_u (outBase + (canonicalTable keys topSeed secSeeds).relOffset keys k + s) =
-          (canonicalTable keys topSeed secSeeds).wordAt keys
-            ((canonicalTable keys topSeed secSeeds).relOffset keys k + s)) :
-    let T₁ := canonicalTable keys topSeed (Function.update secSeeds jFin sd)
-    Set.InjOn (T₁.secHash k) (T₁.bucket keys k) ∧
-      mem_v (outBase + 3 + 3 * k.val) = T₁.wordAt keys (3 + 3 * k.val) ∧
-      mem_v (outBase + 3 + 3 * k.val + 1) = T₁.wordAt keys (3 + 3 * k.val + 1) ∧
-      mem_v (outBase + 3 + 3 * k.val + 2) = T₁.wordAt keys (3 + 3 * k.val + 2) ∧
-      ∀ s < T₁.width keys k,
-        mem_v (outBase + T₁.relOffset keys k + s) = T₁.wordAt keys (T₁.relOffset keys k + s) := by
+    (hp : BucketDone (canonicalTable keys topSeed secSeeds) keys outBase mem_u k) :
+    BucketDone (canonicalTable keys topSeed (Function.update secSeeds jFin sd)) keys outBase
+      mem_v k := by
   let T₀ := canonicalTable keys topSeed secSeeds
   let T₁ := canonicalTable keys topSeed (Function.update secSeeds jFin sd)
   have hkne : k ≠ jFin := fun h => by subst h; omega
@@ -1174,9 +985,9 @@ private theorem bucket_prev_preserved_of_update {w₀ outBase : ℕ}
   have hrel_k : headerSize (topBits w₀ keys.length) ≤ T₀.relOffset keys k :=
     T₀.headerSize_le_relOffset keys k
   have hhdr_k : 3 + 3 * k.val + 2 < headerSize (topBits w₀ keys.length) := by
-    unfold headerSize; have := k.isLt; omega
+    have := k.isLt; wram_omega
   have hhdr_j : 3 + 3 * jFin.val + 2 < headerSize (topBits w₀ keys.length) := by
-    unfold headerSize; have := jFin.isLt; omega
+    have := jFin.isLt; wram_omega
   exact ⟨fun x hx y hy hxy => hp_inj hx hy (Fin.ext (by
       have hval := congrArg Fin.val hxy
       dsimp only [Table.secHash, T₁, T₀, canonicalTable] at hval ⊢; rwa [hsec_eq] at hval)),
@@ -1199,42 +1010,20 @@ private theorem bucket_curr_established_of_update {w₀ outBase : ℕ}
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) (topSeed : Fin (2 ^ (w₀ - 1)))
     (secSeeds : Fin (2 ^ topBits w₀ keys.length) → Fin (2 ^ (w₀ - 1)))
     (jFin : Fin (2 ^ topBits w₀ keys.length)) (sd : Fin (2 ^ (w₀ - 1)))
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length ≠ 0)
+    (hne : (topBucketList keys topSeed jFin.val).length ≠ 0)
     {mem_z mem_v : ℕ → ℕ}
     (hvm : mem_v = Function.update (Function.update (Function.update mem_z
       (outBase + 3 + 3 * jFin.val) ((canonicalTable keys topSeed secSeeds).relOffset keys jFin))
-      (outBase + 3 + 3 * jFin.val + 1) (secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length))
+      (outBase + 3 + 3 * jFin.val + 1) (secBits w₀ (topBucketList keys topSeed jFin.val).length))
       (outBase + 3 + 3 * jFin.val + 2) sd.val)
-    (hinj : Set.InjOn (multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length) sd)
-      (((keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).toFinset :
-        Set (Fin (2 ^ w₀)))))
-    (hsl : ∀ s < 2 ^ secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length,
-      (mem_z (outBase + (canonicalTable keys topSeed secSeeds).relOffset keys jFin + s) = 0 ↔
-        ∀ x ∈ keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val)),
-          multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-            decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length)
-            sd x ≠ s) ∧
-      (∀ x ∈ keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val)),
-        multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length)
-          sd x = s →
-        mem_z (outBase + (canonicalTable keys topSeed secSeeds).relOffset keys jFin + s) =
-          x.val + 1)) :
-    let T₁ := canonicalTable keys topSeed (Function.update secSeeds jFin sd)
-    Set.InjOn (T₁.secHash jFin) (T₁.bucket keys jFin) ∧
-      mem_v (outBase + 3 + 3 * jFin.val) = T₁.wordAt keys (3 + 3 * jFin.val) ∧
-      mem_v (outBase + 3 + 3 * jFin.val + 1) = T₁.wordAt keys (3 + 3 * jFin.val + 1) ∧
-      mem_v (outBase + 3 + 3 * jFin.val + 2) = T₁.wordAt keys (3 + 3 * jFin.val + 2) ∧
-      ∀ s < T₁.width keys jFin,
-        mem_v (outBase + T₁.relOffset keys jFin + s) =
-          T₁.wordAt keys (T₁.relOffset keys jFin + s) := by
+    (hinj : Set.InjOn
+      (multiplyShift w₀ (secBits w₀ (topBucketList keys topSeed jFin.val).length) sd)
+      ((topBucketList keys topSeed jFin.val).toFinset : Set (Fin (2 ^ w₀))))
+    (hsl : SecSlotsAt (secBits w₀ (topBucketList keys topSeed jFin.val).length) sd
+      (topBucketList keys topSeed jFin.val) outBase
+      ((canonicalTable keys topSeed secSeeds).relOffset keys jFin) mem_z) :
+    BucketDone (canonicalTable keys topSeed (Function.update secSeeds jFin sd)) keys outBase
+      mem_v jFin := by
   let T₀ := canonicalTable keys topSeed secSeeds
   let T₁ := canonicalTable keys topSeed (Function.update secSeeds jFin sd)
   have hcard_ne : (T₁.bucket keys jFin).card ≠ 0 := by
@@ -1244,10 +1033,9 @@ private theorem bucket_curr_established_of_update {w₀ outBase : ℕ}
   have hrel_j : headerSize (topBits w₀ keys.length) ≤ T₀.relOffset keys jFin :=
     T₀.headerSize_le_relOffset keys jFin
   have hhdr_lt : 3 + 3 * jFin.val + 2 < headerSize (topBits w₀ keys.length) := by
-    unfold headerSize; have := jFin.isLt; omega
+    have := jFin.isLt; wram_omega
   have hbuck_eq : (T₁.bucket keys jFin : Set (Fin (2 ^ w₀))) =
-      ((keys.filter (fun k => decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k =
-        jFin.val))).toFinset : Set (Fin (2 ^ w₀))) := by
+      ((topBucketList keys topSeed jFin.val).toFinset : Set (Fin (2 ^ w₀))) := by
     ext x; simp [T₁, canonicalTable, Table.mem_bucket, Table.topHash, Fin.ext_iff]
   exact ⟨fun x hx y hy hxy => hinj (hbuck_eq ▸ hx) (hbuck_eq ▸ hy) (by
       have hval := congrArg Fin.val hxy
@@ -1260,8 +1048,7 @@ private theorem bucket_curr_established_of_update {w₀ outBase : ℕ}
     by rw [hvm, Function.update_self, T₁.wordAt_bucket_secSeed (keys := keys) jFin,
         ite_eq_right hcard_ne]; exact congrArg Fin.val hsec_sd.symm,
     fun s hs => by
-      have hs' : s < 2 ^ secBits w₀ (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = jFin.val))).length := by
+      have hs' : s < 2 ^ secBits w₀ (topBucketList keys topSeed jFin.val).length := by
         rwa [canonicalTable_width_eq_of_ne hnd topSeed _ jFin hne] at hs
       have hrel1 : T₁.relOffset keys jFin = T₀.relOffset keys jFin := rfl
       rw [hrel1, hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
@@ -1275,70 +1062,47 @@ private theorem bucketInv_update_nonempty {w₀ inBase outBase : ℕ}
     {mem₁ : ℕ → ℕ} {u z v : Data rBuild}
     (hu : BucketInv keys topSeed inBase outBase mem₁ u)
     (hlt : u.regs bJ < 2 ^ topBits w₀ keys.length)
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≠ 0)
-    (hrel_bound : u.regs bRelOff + 2 ^ secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≤
+    (hne : (topBucketList keys topSeed (u.regs bJ)).length ≠ 0)
+    (hrel_bound : u.regs bRelOff + 2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length ≤
       spaceBound keys.length)
-    (hreg_uv : ∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → r ≠ bSeed →
-      r ≠ bTarget → r ≠ bStart → r ≠ bSecBits → r ≠ bWidth → r ≠ bShift →
-      r ≠ bRelOff → r ≠ bJ → v.regs r = u.regs r)
+    (hvbase : BaseRegs w₀ keys.length inBase outBase v)
     (hvj : v.regs bJ = u.regs bJ + 1)
-    (hvrel : v.regs bRelOff = u.regs bRelOff + 2 ^ secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length)
+    (hvrel : v.regs bRelOff =
+      u.regs bRelOff + 2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length)
     (hzf : ∀ a, a < outBase + u.regs bRelOff ∨ outBase + u.regs bRelOff +
-      2 ^ secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≤ a →
-      z.mem a = u.mem a)
+      2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length ≤ a → z.mem a = u.mem a)
     {sd : Fin (2 ^ (w₀ - 1))}
     (hvm : v.mem = Function.update (Function.update (Function.update z.mem
       (outBase + 3 + 3 * u.regs bJ) (u.regs bRelOff))
-      (outBase + 3 + 3 * u.regs bJ + 1) (secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length))
+      (outBase + 3 + 3 * u.regs bJ + 1)
+        (secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length))
       (outBase + 3 + 3 * u.regs bJ + 2) sd.val)
-    (hinj : Set.InjOn (multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length) sd)
-      (((keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).toFinset :
-        Set (Fin (2 ^ w₀)))))
-    (hsl : ∀ s < 2 ^ secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length,
-      (z.mem (outBase + u.regs bRelOff + s) = 0 ↔
-        ∀ x ∈ keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ)),
-          multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-            decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k =
-              u.regs bJ))).length) sd x ≠ s) ∧
-      (∀ x ∈ keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ)),
-        multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k =
-            u.regs bJ))).length) sd x = s →
-          z.mem (outBase + u.regs bRelOff + s) = x.val + 1)) :
+    (hinj : Set.InjOn
+      (multiplyShift w₀ (secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length) sd)
+      ((topBucketList keys topSeed (u.regs bJ)).toFinset : Set (Fin (2 ^ w₀))))
+    (hsl : SecSlotsAt (secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length) sd
+      (topBucketList keys topSeed (u.regs bJ)) outBase (u.regs bRelOff) z.mem) :
     BucketInv keys topSeed inBase outBase mem₁ v := by
   let jFin : Fin (2 ^ topBits w₀ keys.length) := ⟨u.regs bJ, hlt⟩
-  have hm0_le : 2 ^ topBits w₀ keys.length ≤ 4 * keys.length + 1 :=
-    two_pow_topBits_le w₀ keys.length
+  have hm0_le := two_pow_topBits_le w₀ keys.length
   obtain ⟨secSeeds, hrel, hprev⟩ := hu.htable
   let T₀ := canonicalTable keys topSeed secSeeds
   have hrel_eq : u.regs bRelOff = T₀.relOffset keys jFin :=
     hrel.trans (relOffset_eq_headerSize_add_sum_lt T₀ keys jFin).symm
-  have hwj_eq := canonicalTable_width_eq_of_ne hnd topSeed secSeeds jFin hne
   have hhdr_lt_rel : outBase + 3 + 3 * u.regs bJ + 2 < outBase + u.regs bRelOff := by
     have h1' : headerSize (topBits w₀ keys.length) ≤ u.regs bRelOff :=
       hrel_eq ▸ T₀.headerSize_le_relOffset keys jFin
-    unfold headerSize at h1'; omega
+    wram_omega
   have hup_out : ∀ a, a < outBase + 3 + 3 * u.regs bJ ∨ outBase + 3 + 3 * u.regs bJ + 2 < a →
       v.mem a = z.mem a := fun a ha => by
     rw [hvm, Function.update_of_ne (by omega), Function.update_of_ne (by omega),
       Function.update_of_ne (by omega)]
-  have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by
-    unfold spaceBound; omega
-  refine hu.of_regs hreg_uv (by omega)
+  have hsp : outBase + 3 + 3 * u.regs bJ + 2 < outBase + spaceBound keys.length := by wram_omega
+  exact ⟨hvbase, by omega,
     ⟨(hup_out _ (by omega)).trans ((hzf _ (by omega)).trans hu.hglob.1),
      (hup_out _ (by omega)).trans ((hzf _ (by omega)).trans hu.hglob.2.1),
-     (hup_out _ (by omega)).trans ((hzf _ (by omega)).trans hu.hglob.2.2)⟩
-    (fun a ha => (hup_out a (by omega)).trans ((hzf a (by omega)).trans (hu.hframe a ha)))
+     (hup_out _ (by omega)).trans ((hzf _ (by omega)).trans hu.hglob.2.2)⟩,
+    fun a ha => (hup_out a (by omega)).trans ((hzf a (by omega)).trans (hu.hframe a ha)),
     ⟨Function.update secSeeds jFin sd, by
         rw [hvrel, hvj, sum_filter_lt_succ _ jFin, hrel, add_assoc,
           canonicalTable_width_eq_of_ne hnd topSeed _ jFin hne]; rfl,
@@ -1351,7 +1115,7 @@ private theorem bucketInv_update_nonempty {w₀ inBase outBase : ℕ}
         · obtain rfl : k = jFin := Fin.ext hkeq
           exact bucket_curr_established_of_update hnd topSeed secSeeds jFin sd hne (mem_z := z.mem)
             (by simpa [jFin, T₀, ← hrel_eq] using hvm) hinj
-            (by simpa [jFin, T₀, ← hrel_eq] using hsl)⟩
+            (by simpa [jFin, T₀, ← hrel_eq] using hsl)⟩⟩
 
 /-- Inner randomized loop for one nonempty bucket: retries `secTrialCode` until collision-free
 in expected `≤ 42 * 2 ^ M + 26` instructions. -/
@@ -1362,13 +1126,8 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
     (hdisj : sliceBase + L.length ≤ outBase + relOff ∨
       outBase + relOff + 2 ^ secBits w₀ L.length ≤ sliceBase)
     {mem₀ : ℕ → ℕ} (hslice : ∀ k (hk : k < L.length), mem₀ (sliceBase + k) = L[k].val)
-    {u₃ : Data rBuild}
-    (hbase : u₃.regs bBase = outBase) (hrel : u₃.regs bRelOff = relOff)
-    (hstart : u₃.regs bStart = sliceBase) (htarg : u₃.regs bTarget = L.length)
-    (hwidth : u₃.regs bWidth = 2 ^ secBits w₀ L.length)
-    (h0 : u₃.regs bZero = 0) (h1 : u₃.regs bOne = 1) (h2 : u₃.regs bTwo = 2)
-    (hmask : u₃.regs bMask = 2 ^ w₀ - 1) (hshift : u₃.regs bShift = w₀ - secBits w₀ L.length)
-    (hsm : u₃.regs bSeedMax = 2 ^ (w₀ - 1) - 1) (hok0 : u₃.regs bOk = 0)
+    {u₃ : Data rBuild} (hsec : SecRegs w₀ outBase relOff sliceBase L.length u₃)
+    (hok0 : u₃.regs bOk = 0)
     (hfr0 : ∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ secBits w₀ L.length ≤ a →
       u₃.mem a = mem₀ a) :
     let M := secBits w₀ L.length
@@ -1380,49 +1139,35 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
         (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → z.mem a = mem₀ a) ∧
         ∃ sd : Fin (2 ^ (w₀ - 1)), z.regs bSeed = sd.val ∧
           Set.InjOn (multiplyShift w₀ M sd) (L.toFinset : Set (Fin (2 ^ w₀))) ∧
-          ∀ s < 2 ^ M,
-            (z.mem (outBase + relOff + s) = 0 ↔ ∀ x ∈ L, multiplyShift w₀ M sd x ≠ s) ∧
-            (∀ x ∈ L, multiplyShift w₀ M sd x = s → z.mem (outBase + relOff + s) = x.val + 1) := by
+          SecSlotsAt M sd L outBase relOff z.mem := by
   classical
   intro M
-  let Is : Data rBuild → Prop := fun z =>
-    (∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → r ≠ bSeed → z.regs r = u₃.regs r) ∧
+  let Is (z : Data rBuild) : Prop :=
+    (∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → r ≠ bSeed →
+      z.regs r = u₃.regs r) ∧
     (∀ a, a < outBase + relOff ∨ outBase + relOff + 2 ^ M ≤ a → z.mem a = mem₀ a)
-  let Qs : Data rBuild → Prop := fun z =>
+  let Qs (z : Data rBuild) : Prop :=
     Is z ∧ ∃ sd : Fin (2 ^ (w₀ - 1)), z.regs bSeed = sd.val ∧
       Set.InjOn (multiplyShift w₀ M sd) (L.toFinset : Set (Fin (2 ^ w₀))) ∧
-      ∀ s < 2 ^ M,
-        (z.mem (outBase + relOff + s) = 0 ↔ ∀ x ∈ L, multiplyShift w₀ M sd x ≠ s) ∧
-        (∀ x ∈ L, multiplyShift w₀ M sd x = s → z.mem (outBase + relOff + s) = x.val + 1)
+      SecSlotsAt M sd L outBase relOff z.mem
   have htrial : ∀ z, Is z → ∃ μ, ExecCodeDist w secTrialCode z μ (21 * 2 ^ M + 10 : ℕ) ∧
       (∀ y ∈ μ.support, LoopStateInv (.eq bOk bZero) Is Qs y) ∧
-      (2⁻¹ : ℝ≥0∞) ≤ μ.toOuterMeasure {y | ¬(Cond.eq bOk bZero).Holds y} := fun z ⟨hzr, hzf⟩ => by
+      (2⁻¹ : ℝ≥0∞) ≤ μ.toOuterMeasure {y | ¬(Cond.eq bOk bZero).Holds y} := fun z ⟨hzreg, hzf⟩ => by
     obtain ⟨μ, hdist, hsupp, hhalf⟩ := secTrialCode_execCodeDist hw₀ hw hnd hne hfit_blk hfit_slice
-      hdisj hslice
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hbase)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hrel)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hstart)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans htarg)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hwidth)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h0)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h1)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans h2)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hmask)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hshift)
-      ((hzr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hsm)
-      hzf
+      hdisj hslice (by regs_frame) hzf
     refine ⟨μ, hdist, fun y hy => ?_, hhalf⟩
-    obtain ⟨hyr, hyb, hyf, sd, hsd, hyok⟩ := hsupp y hy
-    have hyI : Is y := ⟨fun r h1' h2' h3' h4' h5' h6' => (hyr r h1' h2' h3' h4' h5' h6').trans
-      (hzr r h1' h2' h3' h4' h5' h6'), hyf⟩
-    have hy0 : y.regs bZero = 0 := by rw [hyI.1] <;> first | exact h0 | decide
+    obtain ⟨hyreg, hyb, hyf, sd, hsd, hyok⟩ := hsupp y hy
+    have hyreg' : ∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → r ≠ bSeed →
+        y.regs r = u₃.regs r := fun r h1' h2' h3' h4' h5' h6' =>
+      (hyreg r h1' h2' h3' h4' h5' h6').trans (hzreg r h1' h2' h3' h4' h5' h6')
+    have hy0 : y.regs bZero = 0 := by regs_frame
     rcases hyb with h0' | h1'
-    · exact Or.inl ⟨by simp [Cond.Holds, hy0, h0'], hyI⟩
+    · exact Or.inl ⟨by simp [Cond.Holds, hy0, h0'], hyreg', hyf⟩
     · obtain ⟨hinj, hsl⟩ := hyok h1'
-      exact Or.inr ⟨by simp [Cond.Holds, hy0, h1'], hyI, sd, hsd, hinj, hsl⟩
+      exact Or.inr ⟨by simp [Cond.Holds, hy0, h1'], ⟨hyreg', hyf⟩, sd, hsd, hinj, hsl⟩
   choose! μ_s h_sd h_si h_sh using htrial
   have hstart_inv : LoopStateInv (.eq bOk bZero) Is Qs u₃ :=
-    Or.inl ⟨by simp [Cond.Holds, h0, hok0], fun _ _ _ _ _ _ _ => rfl, hfr0⟩
+    Or.inl ⟨by simp [Cond.Holds, hsec.h0, hok0], fun _ _ _ _ _ _ _ => rfl, hfr0⟩
   have hloop := ExecCodeDist.loop_geometric Is Qs (p_exit := 2⁻¹) (by norm_num) (by norm_num)
     (μ_body := μ_s) (T_body := fun _ => ((21 * 2 ^ M + 10 : ℕ) : ℝ≥0∞))
     (B_body := ((21 * 2 ^ M + 10 : ℕ) : ℝ≥0∞))
@@ -1430,19 +1175,15 @@ private theorem secBucketLoop_execCodeDist {w w₀ outBase relOff sliceBase : �
     (fun z hz _ => h_sh z hz) hstart_inv
   refine ⟨loopExitPMF (.eq bOk bZero) μ_s u₃,
     hloop.mono (by rw [div_inv_two_eq_two_mul]; push_cast; ring_nf; exact le_rfl), fun z hz => ?_⟩
-  obtain ⟨⟨_, ⟨hzr, hzf⟩, sd, hsd, hinj, hsl⟩, _⟩ :=
+  obtain ⟨⟨_, ⟨hzreg, hzf⟩, sd, hsd, hinj, hsl⟩, _⟩ :=
     mem_support_loopExitPMF (by norm_num) (by norm_num) (fun w hw _ => h_si w hw)
       (fun w hw _ => h_sh w hw) hstart_inv hz
-  exact ⟨hzr, hzf, sd, hsd, hinj, hsl⟩
+  exact ⟨hzreg, hzf, sd, hsd, hinj, hsl⟩
 
 private theorem bucket_mul_pred_le_of_sum_sq_le {w₀ : ℕ} {keys : List (Fin (2 ^ w₀))}
-    (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))} (hsq : GoodTopSeed keys topSeed)
     {j : ℕ} (hlt : j < 2 ^ topBits w₀ keys.length) :
-    let bj := (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j))).length
+    let bj := (topBucketList keys topSeed j).length
     bj * (bj - 1) ≤ 4 * keys.length := by
   intro bj
   let jFin : Fin (2 ^ topBits w₀ keys.length) := ⟨j, hlt⟩
@@ -1455,35 +1196,26 @@ private theorem bucket_mul_pred_le_of_sum_sq_le {w₀ : ℕ} {keys : List (Fin (
       (keys.toFinset.filter fun k =>
         multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ jFin)).trans hsq
-  have hle : bj * (bj - 1) ≤ bj ^ 2 := by rw [sq]; exact Nat.mul_le_mul_left bj (Nat.sub_le _ _)
-  exact hle.trans hbj_sq
+  exact (by rw [sq]; exact Nat.mul_le_mul_left bj (Nat.sub_le _ _) : bj * (bj - 1) ≤ bj ^ 2).trans
+    hbj_sq
 
 private theorem buildOneBucket_nonempty_prep {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w) {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup)
-    {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    {topSeed : Fin (2 ^ (w₀ - 1))} (hsq : GoodTopSeed keys topSeed)
     (hfit_out : Fits w (outBase + buildSpace keys.length))
     {mem₁ : ℕ → ℕ}
     (hst : ∀ j < 2 ^ topBits w₀ keys.length,
       mem₁ (outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length + j) =
-        ∑ t ∈ Finset.range j, (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = t))).length)
+        topBucketStart keys topSeed j)
     {u u₀ : Data rBuild} (hu : BucketInv keys topSeed inBase outBase mem₁ u)
     (hlt : u.regs bJ < 2 ^ topBits w₀ keys.length)
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≠ 0)
-    (hu0t : u₀.regs bTarget = (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length)
-    (hu0m : u₀.mem = u.mem)
-    (hu0r : ∀ r, r ≠ bAddr → r ≠ bTarget → u₀.regs r = u.regs r) :
-    let M₀ := topBits w₀ keys.length
-    let m₀ := 2 ^ M₀
+    (hne : (topBucketList keys topSeed (u.regs bJ)).length ≠ 0)
+    (hu0_exec : ExecWithin w (ram_exact[bAddr ← bWork + bJ; bTarget ← *bAddr]) u u₀ 2)
+    (hu0t : u₀.regs bTarget = (topBucketList keys topSeed (u.regs bJ)).length) :
+    let m₀ := 2 ^ topBits w₀ keys.length
     let wb := outBase + spaceBound keys.length
-    let bj := (keys.filter (fun k => decide (multiplyShift w₀ M₀ topSeed k = u.regs bJ))).length
-    let stj := ∑ t ∈ Finset.range (u.regs bJ),
-      (keys.filter (fun z => decide (multiplyShift w₀ M₀ topSeed z = t))).length
+    let bj := (topBucketList keys topSeed (u.regs bJ)).length
+    let stj := topBucketStart keys topSeed (u.regs bJ)
     ∃ u₃, ExecWithin w
         (.seq (ram_exact[
           bAddr ← bWork + bM0; bAddr ← bAddr + bJ; bStart ← *bAddr;
@@ -1492,70 +1224,41 @@ private theorem buildOneBucket_nonempty_prep {w w₀ inBase outBase : ℕ}
           bTmp ← bTarget - bOne; bTmp ← bTarget * bTmp; bTmp ← bTmp + bTmp])
           (.seq clog2CapCode (ram_exact[bShift ← bW0 - bSecBits; bOk ← #0]))) u₀ u₃
         (8 * 2 ^ secBits w₀ bj + 25) ∧
-      u₃.regs bTarget = bj ∧ u₃.regs bStart = wb + 3 * m₀ + stj ∧
-      u₃.regs bSecBits = secBits w₀ bj ∧ u₃.regs bWidth = 2 ^ secBits w₀ bj ∧
-      u₃.regs bShift = w₀ - secBits w₀ bj ∧ u₃.regs bOk = 0 ∧ u₃.mem = u.mem ∧
-      (∀ r, r ≠ bAddr → r ≠ bTarget → r ≠ bStart → r ≠ bTmp → r ≠ bSecBits →
-        r ≠ bWidth → r ≠ bOk → r ≠ bShift → u₃.regs r = u.regs r) := by
-  intro M₀ m₀ wb bj stj
-  have hm0_le : 2 ^ topBits w₀ keys.length ≤ 4 * keys.length + 1 :=
-    two_pow_topBits_le w₀ keys.length
+      BaseRegs w₀ keys.length inBase outBase u₃ ∧ u₃.regs bJ = u.regs bJ ∧
+      SecRegs w₀ outBase (u.regs bRelOff) (wb + 3 * m₀ + stj) bj u₃ ∧
+      u₃.regs bSecBits = secBits w₀ bj ∧ u₃.regs bOk = 0 ∧ u₃.mem = u.mem := by
+  intro m₀ wb bj stj
+  have hm0_le := two_pow_topBits_le w₀ keys.length
   have hbj_mul : bj * (bj - 1) ≤ 4 * keys.length := bucket_mul_pred_le_of_sum_sq_le hnd hsq hlt
-  have hstj_le : stj + bj ≤ keys.length :=
-    sum_filter_prefix_add_le (topBits_le w₀ _) keys topSeed hlt
-  have hprep : ∃ u₁, ExecWithin w
-      (ram_exact[
-        bAddr ← bWork + bM0; bAddr ← bAddr + bJ; bStart ← *bAddr;
-        bAddr ← bWork + bM0; bAddr ← bAddr + bM0; bAddr ← bAddr + bM0;
-        bStart ← bAddr + bStart;
-        bTmp ← bTarget - bOne; bTmp ← bTarget * bTmp; bTmp ← bTmp + bTmp] :
-        Code .exact rBuild) u₀ u₁ 10 ∧
-      u₁.regs bStart = wb + 3 * m₀ + stj ∧ u₁.regs bTmp = 2 * bj * (bj - 1) ∧ u₁.mem = u.mem ∧
-      (∀ r, r ≠ bAddr → r ≠ bStart → r ≠ bTmp → u₁.regs r = u₀.regs r) := by
-    have hmem_s : u₀.mem
-        (outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length + u.regs bJ) = stj := by
-      rw [hu0m, hu.hframe _ (by omega)]; exact hst _ hlt
-    have hfit_addr : Fits w (wb + 3 * m₀ + stj) :=
-      hfit_out.of_le (by dsimp only [wb, m₀, M₀]; unfold buildSpace spaceBound; omega)
-    have hfit_b1 : Fits w (bj - 1) := hfit_out.of_le (by unfold buildSpace; omega)
-    have hfit_mul : Fits w (bj * (bj - 1)) := hfit_out.of_le (by unfold buildSpace; omega)
-    have hfit_2m : Fits w (bj * (bj - 1) + bj * (bj - 1)) :=
-      hfit_out.of_le (by unfold buildSpace; omega)
-    dsimp only [bj, M₀] at hfit_b1 hfit_mul hfit_2m
-    refine WP.exists_execWithin ?_
-    wram_exec [(hu0r bWork (by decide) (by decide)).trans hu.hwork,
-      (hu0r bM0 (by decide) (by decide)).trans hu.hm0, hu0r bJ (by decide) (by decide),
-      (hu0r bOne (by decide) (by decide)).trans hu.h1, hu0t, hmem_s,
-      show outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length +
-          2 ^ topBits w₀ keys.length + 2 ^ topBits w₀ keys.length = wb + 3 * m₀ by
-        dsimp only [wb, m₀, M₀]; omega,
-      show bj * (bj - 1) + bj * (bj - 1) = 2 * bj * (bj - 1) by ring]
-    exact ⟨by wram_simp [wb, m₀, M₀], by wram_simp [bj, M₀]; ring, hu0m,
-      fun r h1 h2 h3 => by wram_simp [h1, h2, h3]⟩
-  obtain ⟨u₁, hu₁, hu1s, hu1tmp, hu1m, hu1r⟩ := hprep
-  have hu1w0 : u₁.regs bW0 = w₀ := by rw [hu1r, hu0r] <;> first | exact hu.hw0 | decide
-  obtain ⟨u₂, hu₂, hu2m, hu2w, hu2mem, hu2r⟩ := clog2CapCode_execWithin hw₀ hw
-    (Or.inr (hfit_out.of_le (by unfold buildSpace; rw [Nat.mul_assoc]; omega))) hu1w0 hu1tmp
-    (by rw [hu1r, hu0r] <;> first | exact hu.h0 | decide)
-    (by rw [hu1r, hu0r] <;> first | exact hu.h1 | decide)
-  have hsh : ∃ u₃, ExecWithin w (ram_exact[bShift ← bW0 - bSecBits; bOk ← #0] : Code .exact rBuild)
-      u₂ u₃ 2 ∧ u₃.regs bShift = w₀ - secBits w₀ bj ∧ u₃.regs bOk = 0 ∧ u₃.mem = u.mem ∧
-      (∀ r, r ≠ bShift → r ≠ bOk → u₃.regs r = u₂.regs r) := by
-    have hMj_le : secBits w₀ bj ≤ w₀ := secBits_le w₀ bj
-    refine WP.exists_execWithin ?_
-    wram_exec [(hu2r bW0 (by decide) (by decide) (by decide)).trans hu1w0, hu2m]
-    exact ⟨by wram_simp [secBits], by wram_simp, hu2mem.trans hu1m,
-      fun r h1 h2 => by wram_simp [h1, h2]⟩
-  obtain ⟨u₃, hu₃, hu3sh, hu3ok, hu3m, hu3r⟩ := hsh
+  have hstj_le : stj + bj ≤ keys.length := sum_filter_prefix_add_le keys topSeed hlt
+  have hu0m : u₀.mem = u.mem := by mem_frame
+  have hmem_s : u.mem (outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length + u.regs bJ) =
+      stj := by
+    rw [hu.hframe _ (by wram_omega)]; exact hst _ hlt
+  have hfit_addr : Fits w (wb + 3 * m₀ + stj) := by wram_omega
+  have hfit_b1 : Fits w (bj - 1) := by wram_omega
+  have hfit_mul : Fits w (bj * (bj - 1)) := by wram_omega
+  have hfit_2m : Fits w (2 * bj * (bj - 1)) := by rw [Nat.mul_assoc]; wram_omega
+  have hfit_4m : Fits w (2 * (2 * bj * (bj - 1))) := by rw [Nat.mul_assoc]; wram_omega
+  have hMj_le : secBits w₀ bj ≤ w₀ := secBits_le w₀ bj
   have hMj_lt : min w₀ (Nat.clog 2 (2 * bj * (bj - 1))) ≤ 2 ^ secBits w₀ bj :=
     Nat.lt_two_pow_self.le
-  refine ⟨u₃, (hu₁.seq (hu₂.seq hu₃)).mono (by omega),
-    by rw [hu3r, hu2r, hu1r] <;> first | exact hu0t | decide,
-    by rw [hu3r, hu2r] <;> first | exact hu1s | decide,
-    by rw [hu3r] <;> first | exact hu2m | decide,
-    by rw [hu3r] <;> first | exact hu2w | decide, hu3sh, hu3ok, hu3m,
-    fun r h1 h2 h3 h4 h5 h6 h7 h8 =>
-      (((hu3r r h8 h7).trans (hu2r r h5 h6 h7)).trans (hu1r r h1 h3 h4)).trans (hu0r r h1 h2)⟩
+  refine WP.exists_execWithin ?_
+  wram_exec * [hu0t, hmem_s,
+    show outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length +
+      2 ^ topBits w₀ keys.length + 2 ^ topBits w₀ keys.length = wb + 3 * m₀ by
+      dsimp only [wb, m₀]; omega,
+    show (topBucketList keys topSeed (u.regs bJ)).length *
+      ((topBucketList keys topSeed (u.regs bJ)).length - 1) +
+      (topBucketList keys topSeed (u.regs bJ)).length *
+      ((topBucketList keys topSeed (u.regs bJ)).length - 1) = 2 * bj * (bj - 1) by
+      dsimp only [bj]; ring]
+  wram_call (clog2CapCode_execWithin (target := 2 * bj * (bj - 1)) hw₀ hw (Or.inr hfit_4m))
+    with u₂ ⟨h2m, h2w, h2mem, h2reg⟩
+  wram_exec * [h2m, h2w,
+    show min w₀ (Nat.clog 2 (2 * bj * (bj - 1))) = secBits w₀ bj from rfl]
+  exact ⟨by omega, by regs_frame, by regs_frame, by regs_frame,
+    by regs_frame, by regs_frame, h2mem.trans hu0m⟩
 
 private theorem buildOneBucket_nonempty_hdr {w w₀ inBase outBase : ℕ}
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
@@ -1563,41 +1266,21 @@ private theorem buildOneBucket_nonempty_hdr {w w₀ inBase outBase : ℕ}
     {mem₁ : ℕ → ℕ} {u z : Data rBuild}
     (hu : BucketInv keys topSeed inBase outBase mem₁ u)
     (hlt : u.regs bJ < 2 ^ topBits w₀ keys.length)
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≠ 0)
-    (hrel_add_le : u.regs bRelOff + 2 ^ secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≤
+    (hne : (topBucketList keys topSeed (u.regs bJ)).length ≠ 0)
+    (hrel_add_le : u.regs bRelOff + 2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length ≤
       spaceBound keys.length)
-    (hzk : ∀ r, r ≠ bKey → r ≠ bTmp → r ≠ bI → r ≠ bAddr → r ≠ bOk → r ≠ bSeed →
-      r ≠ bTarget → r ≠ bStart → r ≠ bSecBits → r ≠ bWidth → r ≠ bShift → z.regs r = u.regs r)
-    (hzsb : z.regs bSecBits = secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length)
-    (hzw : z.regs bWidth = 2 ^ secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length)
+    (hzbase : BaseRegs w₀ keys.length inBase outBase z)
+    (hzj : z.regs bJ = u.regs bJ) (hzrel : z.regs bRelOff = u.regs bRelOff)
+    (hzsb : z.regs bSecBits = secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length)
+    (hzw : z.regs bWidth = 2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length)
     {sd : Fin (2 ^ (w₀ - 1))} (hsd : z.regs bSeed = sd.val)
     (hzf : ∀ a, a < outBase + u.regs bRelOff ∨ outBase + u.regs bRelOff +
-      2 ^ secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≤ a →
-      z.mem a = u.mem a)
-    (hinj : Set.InjOn (multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length) sd)
-      (((keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).toFinset :
-        Set (Fin (2 ^ w₀)))))
-    (hsl : ∀ s < 2 ^ secBits w₀ (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length,
-      (z.mem (outBase + u.regs bRelOff + s) = 0 ↔
-        ∀ x ∈ keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ)),
-          multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-            decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k =
-              u.regs bJ))).length) sd x ≠ s) ∧
-      (∀ x ∈ keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ)),
-        multiplyShift w₀ (secBits w₀ (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k =
-            u.regs bJ))).length) sd x = s →
-          z.mem (outBase + u.regs bRelOff + s) = x.val + 1)) :
+      2 ^ secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length ≤ a → z.mem a = u.mem a)
+    (hinj : Set.InjOn
+      (multiplyShift w₀ (secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length) sd)
+      ((topBucketList keys topSeed (u.regs bJ)).toFinset : Set (Fin (2 ^ w₀))))
+    (hsl : SecSlotsAt (secBits w₀ (topBucketList keys topSeed (u.regs bJ)).length) sd
+      (topBucketList keys topSeed (u.regs bJ)) outBase (u.regs bRelOff) z.mem) :
     ∃ v₁, ExecWithin w
         (ram_exact[
           bTmp ← bJ + bJ; bTmp ← bTmp + bJ; bAddr ← bBase + bThree; bAddr ← bAddr + bTmp;
@@ -1606,136 +1289,84 @@ private theorem buildOneBucket_nonempty_hdr {w w₀ inBase outBase : ℕ}
         z v₁ 10 ∧
       v₁.regs bJ = u.regs bJ ∧ v₁.regs bOne = 1 ∧
       BucketInv keys topSeed inBase outBase mem₁ (v₁.set bJ (v₁.regs bJ + 1)) := by
-  let M₀ := topBits w₀ keys.length
-  let bj := (keys.filter (fun k => decide (multiplyShift w₀ M₀ topSeed k = u.regs bJ))).length
+  let bj := (topBucketList keys topSeed (u.regs bJ)).length
   let Mj := secBits w₀ bj
   let wj := 2 ^ Mj
-  have hm0_le : 2 ^ topBits w₀ keys.length ≤ 4 * keys.length + 1 :=
-    two_pow_topBits_le w₀ keys.length
-  have hfit_hdr : Fits w (outBase + 3 + 3 * u.regs bJ + 2) :=
-    hfit_out.of_le (by unfold buildSpace; omega)
-  have hfit_rel' : Fits w (u.regs bRelOff + wj) := by
-    have hle : u.regs bRelOff + wj ≤ outBase + buildSpace keys.length := by
-      unfold buildSpace; unfold spaceBound at hrel_add_le; dsimp only [wj, Mj, bj, M₀]; omega
-    exact hfit_out.of_le hle
+  have hm0_le := two_pow_topBits_le w₀ keys.length
+  have hfit_hdr : Fits w (outBase + 3 + 3 * u.regs bJ + 2) := by wram_omega
+  have hfit_rel' : Fits w (u.regs bRelOff + wj) := by wram_omega
   have hwr : ∃ v₁, ExecWithin w
       (ram_exact[
         bTmp ← bJ + bJ; bTmp ← bTmp + bJ; bAddr ← bBase + bThree; bAddr ← bAddr + bTmp;
         *bAddr ← bRelOff; bAddr ← bAddr + bOne; *bAddr ← bSecBits;
         bAddr ← bAddr + bOne; *bAddr ← bSeed; bRelOff ← bRelOff + bWidth] : Code .exact rBuild)
       z v₁ 10 ∧ v₁.regs bRelOff = u.regs bRelOff + wj ∧
-      (∀ r, r ≠ bTmp → r ≠ bAddr → r ≠ bRelOff → v₁.regs r = z.regs r) ∧
       v₁.mem = Function.update (Function.update (Function.update z.mem
         (outBase + 3 + 3 * u.regs bJ) (u.regs bRelOff))
         (outBase + 3 + 3 * u.regs bJ + 1) Mj) (outBase + 3 + 3 * u.regs bJ + 2) sd.val := by
-    have hzj : z.regs bJ = u.regs bJ := by rw [hzk] <;> decide
-    have hzbase : z.regs bBase = outBase := by rw [hzk] <;> first | exact hu.hbase | decide
-    have hz3 : z.regs bThree = 3 := by rw [hzk] <;> first | exact hu.h3 | decide
-    have hz1 : z.regs bOne = 1 := by rw [hzk] <;> first | exact hu.h1 | decide
-    have hzrel : z.regs bRelOff = u.regs bRelOff := by rw [hzk] <;> decide
     refine WP.exists_execWithin ?_
-    wram_exec [hzj, hzbase, hz3, hz1, hzrel, hzsb, hsd, hzw,
+    wram_exec * [hzj, hzrel, hzsb, hsd, hzw,
       show u.regs bJ + u.regs bJ + u.regs bJ = 3 * u.regs bJ by omega,
       show outBase + 3 + 3 * u.regs bJ + 1 + 1 = outBase + 3 + 3 * u.regs bJ + 2 by omega]
-    exact ⟨by wram_simp [wj, Mj, bj, M₀], fun r h1 h2 h3 => by wram_simp [h1, h2, h3], rfl⟩
-  obtain ⟨v₁, hv₁, hv1rel, hv1r, hv1m⟩ := hwr
-  have hv1j : v₁.regs bJ = u.regs bJ :=
-    (hv1r bJ (by decide) (by decide) (by decide)).trans (by rw [hzk] <;> decide)
-  have hv1one : v₁.regs bOne = 1 :=
-    (hv1r bOne (by decide) (by decide) (by decide)).trans
-      (by rw [hzk] <;> first | exact hu.h1 | decide)
-  refine ⟨v₁, hv₁, hv1j, hv1one,
-    bucketInv_update_nonempty hnd hu hlt hne hrel_add_le
-      (fun r h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 => by
-        rw [Data.set_regs, Function.update_of_ne h13]
-        exact (hv1r r h2 h4 h12).trans (hzk r h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11))
-      (by wram_simp [hv1j]) (by wram_simp [hv1rel]; rfl) hzf hv1m hinj hsl⟩
+    exact ⟨by wram_simp [wj, Mj, bj], rfl⟩
+  obtain ⟨v₁, hv₁, hv1rel, hv1m⟩ := hwr
+  exact ⟨v₁, hv₁, by regs_frame, by regs_frame,
+    bucketInv_update_nonempty hnd hu hlt hne hrel_add_le (by regs_frame)
+      (by regs_frame) (by regs_frame) hzf hv1m hinj hsl⟩
 
 private theorem buildOneBucket_nonempty_step {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    (hsq : GoodTopSeed keys topSeed)
     (hfit_out : Fits w (outBase + buildSpace keys.length))
-    {mem₁ : ℕ → ℕ}
-    (hcnt : ∀ j < 2 ^ topBits w₀ keys.length, mem₁ (outBase + spaceBound keys.length + j) =
-      (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j))).length)
-    (hst : ∀ j < 2 ^ topBits w₀ keys.length,
-      mem₁ (outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length + j) =
-        ∑ t ∈ Finset.range j, (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = t))).length)
-    (hscat : ∀ j < 2 ^ topBits w₀ keys.length,
-      ∀ k (hk : k < (keys.filter (fun z =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed z = j))).length),
-        mem₁ (outBase + spaceBound keys.length + 3 * 2 ^ topBits w₀ keys.length +
-          (∑ t ∈ Finset.range j,
-            (keys.filter (fun z =>
-              decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed z = t))).length) + k) =
-          ((keys.filter (fun z =>
-            decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed z = j)))[k]'hk).val)
+    {mem₁ : ℕ → ℕ} (hp1 : Phase1Mem keys topSeed outBase mem₁)
     {u : Data rBuild} (hu : BucketInv keys topSeed inBase outBase mem₁ u)
     (hlt : u.regs bJ < 2 ^ topBits w₀ keys.length)
-    (hne : (keys.filter (fun k =>
-      decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = u.regs bJ))).length ≠ 0) :
-    let M₀ := topBits w₀ keys.length
-    let bj := (keys.filter (fun k => decide (multiplyShift w₀ M₀ topSeed k = u.regs bJ))).length
+    (hne : (topBucketList keys topSeed (u.regs bJ)).length ≠ 0) :
+    let bj := (topBucketList keys topSeed (u.regs bJ)).length
     ∃ μ, ExecCodeDist w (.seq buildOneBucketCode (ram_exact[bJ ← bJ + bOne])) u μ
         (50 * 2 ^ secBits w₀ bj + 66 : ℕ) ∧
       ∀ v ∈ μ.support,
         v.regs bJ = u.regs bJ + 1 ∧ BucketInv keys topSeed inBase outBase mem₁ v := by
   classical
-  intro M₀ bj
-  let L := keys.filter (fun k => decide (multiplyShift w₀ M₀ topSeed k = u.regs bJ))
+  intro bj
+  let L := topBucketList keys topSeed (u.regs bJ)
   let wj := 2 ^ secBits w₀ bj
-  let stj := ∑ t ∈ Finset.range (u.regs bJ),
-    (keys.filter (fun z => decide (multiplyShift w₀ M₀ topSeed z = t))).length
+  let stj := topBucketStart keys topSeed (u.regs bJ)
   have hm0_le := two_pow_topBits_le w₀ keys.length
-  have hstj_le := sum_filter_prefix_add_le (topBits_le w₀ _) keys topSeed hlt
+  have hstj_le := sum_filter_prefix_add_le keys topSeed hlt
   have hrel_add_le := hu.relOffset_add_width_le hnd hsq hlt hne
-  obtain ⟨u₀, hu₀, hu0t, hu0m, hu0r⟩ : ∃ u₀, ExecWithin w
+  obtain ⟨u₀, hu₀, hu0t⟩ : ∃ u₀, ExecWithin w
       (ram_exact[bAddr ← bWork + bJ; bTarget ← *bAddr] : Code .exact rBuild) u u₀ 2 ∧
-      u₀.regs bTarget = bj ∧ u₀.mem = u.mem ∧
-      (∀ r, r ≠ bAddr → r ≠ bTarget → u₀.regs r = u.regs r) := by
+      u₀.regs bTarget = bj := by
     have hmem_c : u.mem (outBase + spaceBound keys.length + u.regs bJ) = bj :=
-      (hu.hframe _ (by omega)).trans (hcnt _ hlt)
-    have hfit_cnt : Fits w (outBase + spaceBound keys.length + u.regs bJ) :=
-      hfit_out.of_le (by unfold buildSpace spaceBound; omega)
-    refine WP.exists_execWithin ?_; wram_exec [hu.hwork, hmem_c]
-    exact ⟨by wram_simp, rfl, fun r h1 h2 => by wram_simp [h1, h2]⟩
-  obtain ⟨u₃, hu₃, hu3t, hu3s, hu3sb, hu3w, hu3sh, hu3ok, hu3m, hu3r⟩ :=
-    buildOneBucket_nonempty_prep hw₀ hw hnd hsq hfit_out hst hu hlt hne hu0t hu0m hu0r
+      (hu.hframe _ (by omega)).trans (hp1.hcnt _ hlt)
+    have hfit_cnt : Fits w (outBase + spaceBound keys.length + u.regs bJ) := by wram_omega
+    refine WP.exists_execWithin ?_; wram_exec [hu.base.hwork, hmem_c]
+    exact by wram_simp
+  obtain ⟨u₃, hu₃, hu3b, hu3j, hu3sec, hu3sb, hu3ok, hu3m⟩ :=
+    buildOneBucket_nonempty_prep hw₀ hw hnd hsq hfit_out hp1.hst hu hlt hne hu₀ hu0t
   obtain ⟨μ_s, hloop, hloop_supp⟩ := secBucketLoop_execCodeDist (outBase := outBase)
     (relOff := u.regs bRelOff) hw₀ hw (L := L) (hnd.filter _) hne
-    (hfit_out.of_le (by
-      dsimp only [L, wj, bj, M₀] at hrel_add_le ⊢; unfold buildSpace spaceBound at *; omega))
-    (hfit_out.of_le (by dsimp only [L, stj, bj, M₀] at *; unfold buildSpace spaceBound; omega))
-    (Or.inr (by dsimp only [L, wj, stj, bj, M₀] at *; omega))
-    (fun k hk => (hu.hframe _ (by omega)).trans (hscat _ hlt k hk))
-    (by rw [hu3r] <;> first | exact hu.hbase | decide) (by rw [hu3r] <;> decide) hu3s hu3t hu3w
-    (by rw [hu3r] <;> first | exact hu.h0 | decide) (by rw [hu3r] <;> first | exact hu.h1 | decide)
-    (by rw [hu3r] <;> first | exact hu.h2 | decide)
-    (by rw [hu3r] <;> first | exact hu.hmask | decide) hu3sh
-    (by rw [hu3r] <;> first | exact hu.hseedMax | decide) hu3ok (fun a _ => congrFun hu3m a)
+    (by wram_omega) (by wram_omega) (Or.inr (by wram_omega))
+    (fun k hk => (hu.hframe _ (by omega)).trans (hp1.hscat _ hlt k hk))
+    hu3sec hu3ok (fun a _ => congrFun hu3m a)
   choose! g hg_exec hg_j hg_1 hg_inv using fun z (hz : z ∈ μ_s.support) =>
-    let ⟨hzr, hzf, _, hsd, hinj, hsl⟩ := hloop_supp z hz
+    let ⟨hzreg, hzf, _, hsd, hinj, hsl⟩ := hloop_supp z hz
     buildOneBucket_nonempty_hdr hnd hfit_out hu hlt hne hrel_add_le
-      (fun r h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
-        (hzr r h1 h2 h3 h4 h5 h6).trans (hu3r r h4 h7 h8 h2 h9 h10 h5 h11))
-      (by rw [hzr] <;> first | exact hu3sb | decide) (by rw [hzr] <;> first | exact hu3w | decide)
+      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
       hsd hzf hinj hsl
   have hinc : ∀ v₁ ∈ (μ_s.bind fun z => PMF.pure (g z)).support,
       ExecCodeDist w (ram_exact[bJ ← bJ + bOne] : Code .exact rBuild) v₁
         (PMF.pure (v₁.set bJ (v₁.regs bJ + 1))) 1 := fun v₁ hv₁ => by
     supp_cases hv₁ with ⟨z, hz, rfl⟩
-    have hfit_gz : Fits w ((g z).regs bJ + 1) := by
-      rw [hg_j z hz]; exact hfit_out.of_le (by unfold buildSpace; omega)
+    have hfit_gz : Fits w ((g z).regs bJ + 1) := by rw [hg_j z hz]; wram_omega
     exact (ExecCodeDist.of_exec (Exec.op (o := .exactBin .add bJ bJ bOne) (by
       simp [Op.exactBin, Op.eval, StandardOp.evalExact, BinOp.evalExact, hg_1 z hz,
         Data.put_of_fits hfit_gz]))).mono (by simp)
   have hneg : ¬(Cond.eq bTarget bZero).Holds u₀ := by
-    simp only [Cond.Holds, hu0t, (hu0r bZero (by decide) (by decide)).trans hu.h0]; exact hne
+    have h0' : u₀.regs bZero = 0 := by regs_frame
+    simp only [Cond.Holds, hu0t, h0']; exact hne
   refine ⟨(μ_s.bind fun z => PMF.pure (g z)).bind (fun v₁ => PMF.pure (v₁.set bJ (v₁.regs bJ + 1))),
     (ExecCodeDist.seq_const ((ExecCodeDist.of_execWithin hu₀).seq_pure (ExecCodeDist.branch_neg hneg
       ((ExecCodeDist.of_execWithin hu₃).seq_pure (ExecCodeDist.seq_const hloop
@@ -1747,12 +1378,9 @@ private theorem buildOneBucket_nonempty_step {w w₀ inBase outBase : ℕ}
       supp_cases hv with ⟨v₁, ⟨z, hz, rfl⟩, rfl⟩; exact ⟨by simp [hg_j z hz], hg_inv z hz⟩⟩
 
 private theorem sum_bucket_potential_le {w₀ : ℕ} {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup)
-    {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length) :
+    {topSeed : Fin (2 ^ (w₀ - 1))} (hsq : GoodTopSeed keys topSeed) :
     let M₀ := topBits w₀ keys.length
-    let bj (k : ℕ) : ℕ := (keys.filter (fun z => decide (multiplyShift w₀ M₀ topSeed z = k))).length
+    let bj (k : ℕ) : ℕ := (topBucketList keys topSeed k).length
     let wid (k : ℕ) : ℕ := if bj k = 0 then 0 else 2 ^ secBits w₀ (bj k)
     (∑ k ∈ Finset.range (2 ^ M₀), ((50 * wid k + 68 : ℕ) : ℝ≥0∞)) + 2 ≤
       ((1072 * keys.length + 70 : ℕ) : ℝ≥0∞) := by
@@ -1774,36 +1402,12 @@ bucket header and secondary slot block via `ExecCodeDist.loop_potential`. -/
 private theorem buildBucketsCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup) {topSeed : Fin (2 ^ (w₀ - 1))}
-    (hsq : ∑ j : Fin (2 ^ topBits w₀ keys.length),
-      (keys.toFinset.filter fun k =>
-        multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j.val).card ^ 2 ≤ 4 * keys.length)
+    (hsq : GoodTopSeed keys topSeed)
     (hfit_out : Fits w (outBase + buildSpace keys.length))
-    {x : Data rBuild}
-    (hin : x.regs bIn = inBase) (hn : x.regs bN = keys.length) (hw0 : x.regs bW0 = w₀)
-    (hbase : x.regs bBase = outBase) (h0 : x.regs bZero = 0) (h1 : x.regs bOne = 1)
-    (h2 : x.regs bTwo = 2) (h3 : x.regs bThree = 3)
-    (hwork : x.regs bWork = outBase + spaceBound keys.length)
-    (hmask : x.regs bMask = 2 ^ w₀ - 1) (hsm : x.regs bSeedMax = 2 ^ (w₀ - 1) - 1)
-    (htb : x.regs bTopBits = topBits w₀ keys.length)
-    (hm0 : x.regs bM0 = 2 ^ topBits w₀ keys.length)
+    {x : Data rBuild} (hxbase : BaseRegs w₀ keys.length inBase outBase x)
     (hglob : x.mem outBase = w₀ ∧ x.mem (outBase + 1) = topBits w₀ keys.length ∧
       x.mem (outBase + 2) = topSeed.val)
-    (hcnt : ∀ j < 2 ^ topBits w₀ keys.length, x.mem (outBase + spaceBound keys.length + j) =
-      (keys.filter (fun k =>
-        decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = j))).length)
-    (hst : ∀ j < 2 ^ topBits w₀ keys.length,
-      x.mem (outBase + spaceBound keys.length + 2 ^ topBits w₀ keys.length + j) =
-        ∑ t ∈ Finset.range j, (keys.filter (fun k =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed k = t))).length)
-    (hscat : ∀ j < 2 ^ topBits w₀ keys.length,
-      ∀ k (hk : k < (keys.filter (fun z =>
-          decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed z = j))).length),
-        x.mem (outBase + spaceBound keys.length + 3 * 2 ^ topBits w₀ keys.length +
-          (∑ t ∈ Finset.range j,
-            (keys.filter (fun z =>
-              decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed z = t))).length) + k) =
-          ((keys.filter (fun z =>
-            decide (multiplyShift w₀ (topBits w₀ keys.length) topSeed z = j)))[k]'hk).val) :
+    (hp1 : Phase1Mem keys topSeed outBase x.mem) :
     ∃ μ, ExecCodeDist w buildBucketsCode x μ (1072 * keys.length + 74 : ℕ) ∧
       ∀ y ∈ μ.support,
         y.regs bBase = outBase ∧
@@ -1817,18 +1421,17 @@ private theorem buildBucketsCode_execCodeDist {w w₀ inBase outBase : ℕ}
       (ram_exact[bRelOff ← bM0 + bM0; bRelOff ← bRelOff + bM0;
         bRelOff ← bRelOff + bThree; bJ ← #0] : Code .exact rBuild) x u₀ 4 ∧
       u₀.regs bJ = 0 ∧ BucketInv keys topSeed inBase outBase x.mem u₀ := by
-    have hfit_hdr : Fits w (3 * m₀ + 3) := hfit_out.of_le (by unfold buildSpace; omega)
+    have hfit_hdr : Fits w (3 * m₀ + 3) := by wram_omega
     refine WP.exists_execWithin ?_
-    wram_exec [hm0, h3, show m₀ + m₀ + m₀ + 3 = headerSize M₀ by unfold headerSize; omega]
-    exact ⟨by wram_simp, ⟨by wram_simp [hin], by wram_simp [hn], by wram_simp [hw0],
-      by wram_simp [hbase], by wram_simp [h0], by wram_simp [h1], by wram_simp [h2],
-      by wram_simp [h3], by wram_simp [hwork], by wram_simp [hmask], by wram_simp [hsm],
-      by wram_simp [htb], by wram_simp [hm0], by wram_simp; exact Nat.zero_le _, hglob,
-      fun _ _ => rfl, ⟨fun _ => ⟨0, Nat.one_le_two_pow⟩, by
-        wram_simp [headerSize]; simp only [Finset.filter_false, Finset.sum_empty, add_zero]; omega,
+    wram_exec *
+    refine ⟨by wram_simp, ⟨by regs_frame, by wram_simp; exact Nat.zero_le _, hglob, fun _ _ => rfl,
+      ⟨fun _ => ⟨0, Nat.one_le_two_pow⟩, by
+        wram_simp
+        simp only [Finset.filter_false, Finset.sum_empty, add_zero]
+        wram_omega,
         fun _ hk => by wram_simp at hk⟩⟩⟩
   obtain ⟨u₀, hu₀, hu0j, hu0I⟩ := hinit
-  let bj (k : ℕ) : ℕ := (keys.filter (fun z => decide (multiplyShift w₀ M₀ topSeed z = k))).length
+  let bj (k : ℕ) : ℕ := (topBucketList keys topSeed k).length
   let wid (k : ℕ) : ℕ := if bj k = 0 then 0 else 2 ^ secBits w₀ (bj k)
   let Φ (u : Data rBuild) : ℝ≥0∞ :=
     ∑ k ∈ Finset.Ico (u.regs bJ) m₀, ((50 * wid k + 68 : ℕ) : ℝ≥0∞)
@@ -1836,19 +1439,19 @@ private theorem buildBucketsCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (body := .seq buildOneBucketCode (ram_exact[bJ ← bJ + bOne]))
     (BucketInv keys topSeed inBase outBase x.mem) (fun u => m₀ - u.regs bJ) Φ
     (fun z hz hc => by
-      have hlt : z.regs bJ < m₀ := by simpa [Cond.Holds, hz.hm0] using hc
+      have hlt : z.regs bJ < m₀ := by simpa [Cond.Holds, hz.base.hm0] using hc
       have hsplit : Φ z = ((50 * wid (z.regs bJ) + 68 : ℕ) : ℝ≥0∞) +
           ∑ k ∈ Finset.Ico (z.regs bJ + 1) m₀, ((50 * wid k + 68 : ℕ) : ℝ≥0∞) := by
         dsimp only [Φ]; rw [Finset.sum_eq_sum_Ico_succ_bot hlt]
       by_cases hempty : bj (z.regs bJ) = 0
-      · obtain ⟨v, hv, hvj, hvI⟩ := buildOneBucket_empty_step hnd hfit_out hcnt hz hlt hempty
+      · obtain ⟨v, hv, hvj, hvI⟩ := buildOneBucket_empty_step hnd hfit_out hp1.hcnt hz hlt hempty
         refine ⟨PMF.pure v, (66 : ℝ≥0∞), (ExecCodeDist.of_execWithin hv).mono (by norm_num),
           fun y hy => by
             supp_cases hy
             refine ⟨hvI, by omega, ?_⟩
             rw [hsplit]; dsimp only [Φ, wid]; rw [hvj, ite_eq_left hempty]; norm_num⟩
       · obtain ⟨μb, hμb, hsupp⟩ :=
-          buildOneBucket_nonempty_step hw₀ hw hnd hsq hfit_out hcnt hst hscat hz hlt hempty
+          buildOneBucket_nonempty_step hw₀ hw hnd hsq hfit_out hp1 hz hlt hempty
         refine ⟨μb, ((50 * 2 ^ secBits w₀ (bj (z.regs bJ)) + 66 : ℕ) : ℝ≥0∞), hμb, fun y hy => by
           obtain ⟨hyj, hyI⟩ := hsupp y hy
           refine ⟨hyI, by omega, ?_⟩
@@ -1860,9 +1463,9 @@ private theorem buildBucketsCode_execCodeDist {w w₀ inBase outBase : ℕ}
     ((add_le_add le_rfl hΦ_le).trans (by norm_cast; omega)), fun y hy => ?_⟩
   obtain ⟨hyI, hnotc⟩ := hμ_supp y hy
   have hyj : y.regs bJ = m₀ := by
-    have : ¬(y.regs bJ < m₀) := by simpa [Cond.Holds, hyI.hm0] using hnotc
+    have : ¬(y.regs bJ < m₀) := by simpa [Cond.Holds, hyI.base.hm0] using hnotc
     have hle : y.regs bJ ≤ m₀ := hyI.hj_le; omega
-  exact ⟨hyI.hbase, hyI.to_table hnd hsq hyj, hyI.hframe⟩
+  exact ⟨hyI.base.hbase, hyI.to_table hnd hsq hyj, hyI.hframe⟩
 
 /-! ### Complete FKS randomized Word-RAM builder (`buildCode`) and end-to-end theorems -/
 
@@ -1905,14 +1508,12 @@ theorem buildCode_execCodeDist {w w₀ inBase outBase : ℕ}
   let m₀ := 2 ^ M₀
   let wb := outBase + spaceBound keys.length
   have hm0_le : m₀ ≤ 4 * keys.length + 1 := two_pow_topBits_le w₀ keys.length
-  obtain ⟨u₁, hu₁, h1in, h1n, h1w0, h1base, h1z, h1o, h1t, h1th, h1wk, h1mk, h1sm, h1tb, h1m0,
-    h1sh, h1m_0, h1m_1, h1fr⟩ := buildInitCode_execWithin hw₀ hw hfit_out hin hn hw0 hbase
+  obtain ⟨u₁, hu₁, h1base, h1sh, h1m_0, h1m_1, h1fr⟩ :=
+    buildInitCode_execWithin hw₀ hw hfit_out hin hn hw0 hbase
   have hu1_keys : ∀ i (hi : i < keys.length), u₁.mem (inBase + i) = keys[i].val := fun i hi =>
-    (h1fr _ (by unfold buildSpace at hdisj; omega) (by unfold buildSpace at hdisj; omega)).trans
-      (hkeys i hi)
+    (h1fr _ (by wram_omega) (by wram_omega)).trans (hkeys i hi)
   obtain ⟨μ₁, hμ₁, hμ₁_supp⟩ := topLevelPhaseCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj
-    hu1_keys ⟨h1in, h1n, h1w0, h1base, h1z, h1o, h1t, h1th, h1wk, h1mk, h1sm, h1tb, h1m0, h1sh,
-      fun _ _ => rfl⟩
+    hu1_keys ⟨h1base, h1sh, fun _ _ => rfl⟩
   have hstage2 : ∀ u ∈ μ₁.support, ∃ μ₂,
       ExecCodeDist w buildBucketsCode u μ₂ (1072 * keys.length + 74 : ℕ) ∧
       ∀ y ∈ μ₂.support, y.regs bBase = outBase ∧
@@ -1920,40 +1521,22 @@ theorem buildCode_execCodeDist {w w₀ inBase outBase : ℕ}
           T.wordSize keys ≤ spaceBound keys.length ∧ T.StoredAt keys outBase y.mem) ∧
         (∀ a, a < outBase ∨ outBase + buildSpace keys.length ≤ a → y.mem a = x.mem a) := by
     intro u hu
-    obtain ⟨hur, seed, hu2, hsq, hcnt, hst, hscat, hufr⟩ := hμ₁_supp u hu
+    obtain ⟨hubase, seed, hu2, hsq, hp1, hufr⟩ := hμ₁_supp u hu
     obtain ⟨μ₂, hμ₂, hμ₂_supp⟩ := buildBucketsCode_execCodeDist (inBase := inBase) hw₀ hw hnd hsq
-      hfit_out (by rw [hur] <;> first | exact h1in | decide)
-      (by rw [hur] <;> first | exact h1n | decide)
-      (by rw [hur] <;> first | exact h1w0 | decide)
-      (by rw [hur] <;> first | exact h1base | decide)
-      (by rw [hur] <;> first | exact h1z | decide)
-      (by rw [hur] <;> first | exact h1o | decide)
-      (by rw [hur] <;> first | exact h1t | decide)
-      (by rw [hur] <;> first | exact h1th | decide)
-      (by rw [hur] <;> first | exact h1wk | decide)
-      (by rw [hur] <;> first | exact h1mk | decide)
-      (by rw [hur] <;> first | exact h1sm | decide)
-      (by rw [hur] <;> first | exact h1tb | decide)
-      (by rw [hur] <;> first | exact h1m0 | decide)
-      ⟨(hufr outBase (by omega) (Or.inl (by unfold spaceBound; omega))).trans h1m_0,
-       (hufr (outBase + 1) (by omega) (Or.inl (by unfold spaceBound; omega))).trans h1m_1, hu2⟩
-      hcnt hst hscat
+      hfit_out hubase
+      ⟨(hufr outBase (by omega) (Or.inl (by wram_omega))).trans h1m_0,
+       (hufr (outBase + 1) (by omega) (Or.inl (by wram_omega))).trans h1m_1, hu2⟩
+      hp1
     refine ⟨μ₂, hμ₂, fun y hy => ?_⟩
     obtain ⟨hyb, hT, hyf⟩ := hμ₂_supp y hy
-    refine ⟨hyb, hT, fun a ha => ?_⟩
-    have ha1 : a < outBase ∨ outBase + spaceBound keys.length ≤ a := by
-      unfold buildSpace at ha; unfold spaceBound; omega
-    have ha2 : a < wb ∨ wb + 3 * m₀ + keys.length ≤ a := by
-      unfold buildSpace at ha; dsimp only [wb]; unfold spaceBound; omega
-    exact (hyf a ha1).trans ((hufr a (by unfold buildSpace at ha; omega) ha2).trans
-      (h1fr a (by unfold buildSpace at ha; omega) (by unfold buildSpace at ha; omega)))
+    exact ⟨hyb, hT, fun a ha => (hyf a (by wram_omega)).trans
+      ((hufr a (by wram_omega) (by wram_omega)).trans
+        (h1fr a (by wram_omega) (by wram_omega)))⟩
   choose! μ₂ hμ₂ hμ₂_supp using hstage2
   refine ⟨μ₁.bind μ₂, ((ExecCodeDist.of_execWithin hu₁).seq_pure
     (ExecCodeDist.seq_const hμ₁ hμ₂ (fun _ _ => le_rfl))).mono (by
-      have htot : (32 * keys.length + 46) + ((224 * keys.length + 94) +
-          (1072 * keys.length + 74)) = buildExpectedTime keys.length := by
-        unfold buildExpectedTime; omega
-      exact_mod_cast htot.le),
+      exact_mod_cast (show (32 * keys.length + 46) + ((224 * keys.length + 94) +
+        (1072 * keys.length + 74)) ≤ buildExpectedTime keys.length by wram_omega)),
     fun y hy => by supp_cases hy with ⟨u, hu, hyu⟩; exact hμ₂_supp u hu y hyu⟩
 
 private theorem buildCode_halts_of_execCodeDist {B : Basis} {c : Code B rBuild}
@@ -2071,12 +1654,8 @@ theorem build_then_lookup {w w₀ inBase outBase : ℕ}
   have hdqbdd : (⟨encode outBase (.member key), y.mem⟩ : Data rLookup).Bounded w := by
     refine ⟨fun i => ?_, hybdd.2⟩
     dsimp only [encode]
-    split_ifs
-    · exact hfit_out.of_le (by omega)
-    · exact hkey
-    · exact fits_zero w
-  have hfit_end : Fits w (outBase + T.wordSize keys) :=
-    hfit_out.of_le (by unfold buildSpace; unfold spaceBound at hws; omega)
+    split_ifs <;> fits
+  have hfit_end : Fits w (outBase + T.wordSize keys) := by wram_omega
   obtain ⟨z, hz, hzm, _, _, hzout⟩ := lookupCode_execWithin (key := key)
     (d := ⟨encode outBase (.member key), y.mem⟩) hw₀ hw hfit_end
     hvalid.secondaryInjective hst (by simp [encode]) (by simp [encode])

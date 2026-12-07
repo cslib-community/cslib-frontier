@@ -42,7 +42,10 @@ smallest salt `s < sMax` with no distinct-key collision inside `S` (`sMax` if no
 ## Main results
 
 * `Cslib.Probability.minValidSalt_le`, `saltCollisionFree_minValidSalt`,
-  `minValidSalt_eq_of_first`, `minValidSalt_mono`, `minValidSalt_congr`.
+  `minValidSalt_eq_of_first`, `minValidSalt_mono`, `minValidSalt_eq_of_scf_iff`,
+  `minValidSalt_congr`.
+* `Cslib.Probability.supMinValidSaltMasked_le`, `supMinValidSaltMasked_eq_of_bij`,
+  `supMinValidSaltMasked_congr`.
 * `Cslib.Probability.dens_minValidSalt_eq_sMax_le`: failure probability
   `(1 / 4) ^ sMax` via `VarianceTail.dens_forall_salt_exists_collision_le`.
 * `Cslib.Probability.avg_minValidSalt_succ_le_two`,
@@ -139,28 +142,29 @@ private theorem le_minValidSalt_iff (h : ℕ × Q → Y) (S : Finset Q) (sMax r 
       exact hfail _ (not_le.mp hlt) (Nat.find_spec hex).2
     · exact hr
 
+/-- Congruence for `minValidSalt` across different key and hash types whenever
+`SaltCollisionFree` holds at the same salts `< sMax`. -/
+theorem minValidSalt_eq_of_scf_iff {Q₁ Q₂ Y₁ Y₂ : Type*}
+    {h₁ : ℕ × Q₁ → Y₁} {h₂ : ℕ × Q₂ → Y₂} {B₁ : Finset Q₁} {B₂ : Finset Q₂} {sMax : ℕ}
+    (hcf : ∀ s < sMax, SaltCollisionFree h₁ B₁ s ↔ SaltCollisionFree h₂ B₂ s) :
+    minValidSalt h₁ B₁ sMax = minValidSalt h₂ B₂ sMax := by
+  classical
+  unfold minValidSalt
+  split_ifs with h1 h2 h2
+  · exact le_antisymm
+      (Nat.find_le ⟨(Nat.find_spec h2).1, (hcf _ (Nat.find_spec h2).1).mpr (Nat.find_spec h2).2⟩)
+      (Nat.find_le ⟨(Nat.find_spec h1).1, (hcf _ (Nat.find_spec h1).1).mp (Nat.find_spec h1).2⟩)
+  · exact absurd ⟨_, (Nat.find_spec h1).1, (hcf _ (Nat.find_spec h1).1).mp (Nat.find_spec h1).2⟩ h2
+  · exact absurd ⟨_, (Nat.find_spec h2).1, (hcf _ (Nat.find_spec h2).1).mpr (Nat.find_spec h2).2⟩ h1
+  · rfl
+
+/-- Pointwise congruence for `minValidSalt` on the same set `S` up to `sMax`. -/
 theorem minValidSalt_congr {h₁ h₂ : ℕ × Q → Y} {S : Finset Q} {sMax : ℕ}
     (heq : ∀ s < sMax, ∀ u ∈ S, h₁ (s, u) = h₂ (s, u)) :
-    minValidSalt h₁ S sMax = minValidSalt h₂ S sMax := by
-  classical
-  have hcf (s : ℕ) (hs : s < sMax) :
-      SaltCollisionFree h₁ S s ↔ SaltCollisionFree h₂ S s := by
-    refine forall₂_congr fun u hu => forall₂_congr fun v hv => forall_congr' fun _ => ?_
-    rw [heq s hs u hu, heq s hs v hv]
-  unfold minValidSalt
-  by_cases h1 : ∃ s < sMax, SaltCollisionFree h₁ S s
-  · have h2 : ∃ s < sMax, SaltCollisionFree h₂ S s := by
-      rcases h1 with ⟨s, hs, hc⟩
-      exact ⟨s, hs, (hcf s hs).mp hc⟩
-    simp only [h1, h2, ↓reduceDIte]
-    refine le_antisymm ?_ ?_
-    · exact Nat.find_le
-        ⟨(Nat.find_spec h2).1, (hcf _ (Nat.find_spec h2).1).mpr (Nat.find_spec h2).2⟩
-    · exact Nat.find_le
-        ⟨(Nat.find_spec h1).1, (hcf _ (Nat.find_spec h1).1).mp (Nat.find_spec h1).2⟩
-  · have h2 : ¬ ∃ s < sMax, SaltCollisionFree h₂ S s :=
-      fun ⟨s, hs, hc⟩ => h1 ⟨s, hs, (hcf s hs).mpr hc⟩
-    simp only [h1, h2, ↓reduceDIte]
+    minValidSalt h₁ S sMax = minValidSalt h₂ S sMax :=
+  minValidSalt_eq_of_scf_iff fun s hs =>
+    forall₂_congr fun u hu => forall₂_congr fun v hv => forall_congr' fun _ => by
+      rw [heq s hs u hu, heq s hs v hv]
 
 /-- Bit-masked hash `h` restricted to `e` low bits in `Fin (2 ^ e)`. -/
 @[expose] def maskSaltHash {Q : Type*} {b : ℕ} (e : ℕ) (h : ℕ × Q → Fin (2 ^ b)) :
@@ -180,15 +184,64 @@ theorem supMinValidSaltMasked_le {Q : Type*} {b : ℕ}
   unfold supMinValidSaltMasked
   exact Finset.sup_le fun Q' _ => minValidSalt_le _ Q' sMax
 
+/-- Transfer `supMinValidSaltMasked` along a bijection `i : Q₁ → Q₂` between `S₁` and `S₂`
+preserving `h` up to `sMax`. -/
+theorem supMinValidSaltMasked_eq_of_bij {Q₁ Q₂ : Type*}
+    {bExp : ℕ} (fExp : ℕ → ℕ) (h₁ : ℕ × Q₁ → Fin (2 ^ bExp)) (h₂ : ℕ × Q₂ → Fin (2 ^ bExp))
+    (S₁ : Finset Q₁) (S₂ : Finset Q₂) (sMax : ℕ) (i : Q₁ → Q₂)
+    (hi_mem : ∀ u ∈ S₁, i u ∈ S₂) (hi_inj : Function.Injective i)
+    (hi_surj : ∀ v ∈ S₂, ∃ u ∈ S₁, i u = v)
+    (hi_eq : ∀ s < sMax, ∀ u ∈ S₁, h₁ (s, u) = h₂ (s, i u)) :
+    supMinValidSaltMasked fExp h₁ S₁ sMax = supMinValidSaltMasked fExp h₂ S₂ sMax := by
+  classical
+  have hmv (Q' : Finset Q₁) (hQ' : Q' ⊆ S₁) :
+      minValidSalt (maskSaltHash (fExp (#Q')) h₁) Q' sMax =
+        minValidSalt (maskSaltHash (fExp (#(Q'.image i))) h₂) (Q'.image i) sMax := by
+    have hcard : #(Q'.image i) = #Q' := Finset.card_image_of_injective Q' hi_inj
+    have hmask : ∀ a b : Fin (2 ^ bExp),
+        (maskLowBits (fExp #Q') a = maskLowBits (fExp #Q') b) ↔
+          (maskLowBits (fExp #(Q'.image i)) a = maskLowBits (fExp #(Q'.image i)) b) :=
+      fun a b => by rw [hcard]
+    refine minValidSalt_eq_of_scf_iff fun s hs => ⟨fun hcf x hx y hy hxy heq => ?_,
+      fun hcf u hu v hv huv heq => hcf (i u) (Finset.mem_image_of_mem i hu) (i v)
+        (Finset.mem_image_of_mem i hv) (fun h => huv (hi_inj h)) ?_⟩
+    · obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hx
+      obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hy
+      refine hcf u hu v hv (fun h => hxy (congrArg i h)) ?_
+      simp only [maskSaltHash, hi_eq s hs u (hQ' hu), hi_eq s hs v (hQ' hv)] at heq ⊢
+      exact (hmask _ _).mpr heq
+    · simp only [maskSaltHash, hi_eq s hs u (hQ' hu), hi_eq s hs v (hQ' hv)] at heq ⊢
+      exact (hmask _ _).mp heq
+  unfold supMinValidSaltMasked
+  refine le_antisymm (Finset.sup_le fun Q' hQ' => ?_) (Finset.sup_le fun R hR => ?_)
+  · obtain ⟨hsub, h2⟩ := Finset.mem_filter.mp hQ'
+    have hsub' := Finset.mem_powerset.mp hsub
+    have hmem : Q'.image i ∈ S₂.powerset.filter fun R => 2 ≤ #R := Finset.mem_filter.mpr
+      ⟨Finset.mem_powerset.mpr (Finset.image_subset_iff.mpr fun u hu => hi_mem u (hsub' hu)),
+        (Finset.card_image_of_injective Q' hi_inj).symm ▸ h2⟩
+    exact (hmv Q' hsub').le.trans
+      (Finset.le_sup (f := fun T => minValidSalt (maskSaltHash (fExp #T) h₂) T sMax) hmem)
+  · obtain ⟨hsub, h2⟩ := Finset.mem_filter.mp hR
+    let Q' := S₁.filter fun u => i u ∈ R
+    have himg : Q'.image i = R := Finset.ext fun v =>
+      ⟨fun hv => (Finset.mem_image.mp hv).elim fun _ ⟨hu, heq⟩ => heq ▸ (Finset.mem_filter.mp hu).2,
+       fun hv => let ⟨u, huS, heq⟩ := hi_surj v (Finset.mem_powerset.mp hsub hv)
+         Finset.mem_image.mpr ⟨u, Finset.mem_filter.mpr ⟨huS, heq.symm ▸ hv⟩, heq⟩⟩
+    have hmem : Q' ∈ S₁.powerset.filter fun T => 2 ≤ #T := Finset.mem_filter.mpr
+      ⟨Finset.mem_powerset.mpr (Finset.filter_subset _ _), by
+        rw [← Finset.card_image_of_injective Q' hi_inj, himg]; exact h2⟩
+    have heq := hmv Q' (Finset.filter_subset _ _)
+    rw [himg] at heq
+    exact heq.symm.le.trans
+      (Finset.le_sup (f := fun T => minValidSalt (maskSaltHash (fExp #T) h₁) T sMax) hmem)
+
+/-- Pointwise congruence for `supMinValidSaltMasked` on `B` up to `sMax`. -/
 theorem supMinValidSaltMasked_congr {Q : Type*} {b : ℕ} (maskExp : ℕ → ℕ)
     {h₁ h₂ : ℕ × Q → Fin (2 ^ b)} {B : Finset Q} {sMax : ℕ}
     (heq : ∀ s < sMax, ∀ u ∈ B, h₁ (s, u) = h₂ (s, u)) :
-    supMinValidSaltMasked maskExp h₁ B sMax = supMinValidSaltMasked maskExp h₂ B sMax := by
-  unfold supMinValidSaltMasked
-  refine Finset.sup_congr rfl fun Q' hQ' => minValidSalt_congr fun s hs u hu => ?_
-  have hsub : Q' ⊆ B := Finset.mem_powerset.mp (Finset.mem_filter.mp hQ').1
-  exact congrArg (fun v => (⟨v.val &&& (2 ^ maskExp (#Q') - 1),
-    Nat.and_two_pow_sub_one_lt _ _⟩ : Fin (2 ^ maskExp (#Q')))) (heq s hs u (hsub hu))
+    supMinValidSaltMasked maskExp h₁ B sMax = supMinValidSaltMasked maskExp h₂ B sMax :=
+  supMinValidSaltMasked_eq_of_bij maskExp h₁ h₂ B B sMax id
+    (fun _ h => h) Function.injective_id (fun v hv => ⟨v, hv, rfl⟩) heq
 
 end Pure
 

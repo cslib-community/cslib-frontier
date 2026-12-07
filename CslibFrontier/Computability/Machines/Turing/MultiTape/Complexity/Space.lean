@@ -75,7 +75,7 @@ theorem outputClass :
   have h : MultiTapeNTM.outputClass = fun word : List Bool =>
       if decide (word = []) then [] else if decide (word = [true]) then [true] else [false] := by
     funext word
-    unfold MultiTapeNTM.outputClass
+    simp only [MultiTapeNTM.outputClass, OutputSummary.toList_ofList]
     split_ifs <;> simp_all
   rw [h]
   exact ite' (decide_eq' id' (const [])) (const [])

@@ -167,7 +167,9 @@ private theorem realize_cellNegStepRHS {L' : Language.{0, 0}} {r : TableauRels L
     (r.headNeg i) (r.cellNeg i) (.inl 0 : Fin 2 ⊕ Fin 1) (.inr 0) (Sum.elim y yA) ht
     (hA.headNeg i (yA 0)) (fun s' => hA.cellNeg i s' (yA 0))
 
-private theorem agreesAt_step_of_realize_stepSentence {L' : Language.{0, 0}}
+/-- One step of `stepSentence`: if a tableau structure encodes `u ++ w` and agrees with `tm` at
+time `n`, then it agrees with `tm` at time `n + 1`. -/
+theorem agreesAt_step_of_realize_stepSentence {L' : Language.{0, 0}}
     {r : TableauRels L' m State} {B : ℕ} [L'.Structure (Fin B)]
     (hlt : ∀ x : Fin 2 → Fin B, RelMap r.lt x ↔ x 0 < x 1)
     {u w : List Bool} (hI : r.EncodesInput B u w) (hstepSent : (stepSentence r tm).Realize (Fin B))
@@ -199,7 +201,8 @@ private theorem agreesAt_step_of_realize_stepSentence {L' : Language.{0, 0}}
     fun i s a => ((hs_work i ![a]).2 s).2.trans
       (realize_cellNegStepRHS tm hlt hI hb' hA_t i s y ![a] rfl)⟩
 
-private theorem realize_stepSentence_of_agreesAt {L' : Language.{0, 0}}
+/-- Soundness of `stepSentence` for a tableau agreeing with `tm` at every time `t : Fin B`. -/
+theorem realize_stepSentence_of_agreesAt {L' : Language.{0, 0}}
     {r : TableauRels L' m State} {B : ℕ} [L'.Structure (Fin B)]
     (hlt : ∀ x : Fin 2 → Fin B, RelMap r.lt x ↔ x 0 < x 1)
     {u w : List Bool} (hI : r.EncodesInput B u w)
@@ -234,7 +237,8 @@ private theorem realize_stepSentence_of_agreesAt {L' : Language.{0, 0}}
           (realize_cellNegStepRHS tm hlt hI hb' hA_t i s y yA rfl).symm⟩⟩⟩
 
 omit [Fintype State] [DecidableEq State] in
-private theorem realize_acceptSentence_iff_of_agreesAt {L' : Language.{0, 0}}
+/-- Acceptance-sentence semantics at the final step `B - 1` of a valid tableau. -/
+theorem realize_acceptSentence_iff_of_agreesAt {L' : Language.{0, 0}}
     {r : TableauRels L' m State} {B : ℕ} [L'.Structure (Fin B)] (hB1 : 1 < B)
     (hlt : ∀ x : Fin 2 → Fin B, RelMap r.lt x ↔ x 0 < x 1)
     {w : List Bool} {cfg : Cfg m Bool State w}

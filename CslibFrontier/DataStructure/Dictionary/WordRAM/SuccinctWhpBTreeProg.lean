@@ -28,18 +28,19 @@ parameter-free `Memory.Prog` subroutines across focused parallel submodules unde
 * `SuccinctWhpBTreeProg.Pre`: layout and static query/update/insert preconditions
   (`BTreeLayoutQueryPre`, `BTreeLayoutUpdatePre`, `BTreeLayoutInsertPre`, `BTreeQueryGenPre`,
   `BTreeModGenPre`).
-* `SuccinctWhpBTreeProg.Lookup`: read-only lookup (`btreeLookupLayoutProg`, `btreeLookupGenProg`).
-* `SuccinctWhpBTreeProg.Delete`, `Update`, `Insert`: lazy leaf deletion, in-place value update,
-  and top-down proactive-split insertion (`btreeDeleteGenProg`, `btreeUpdateGenProg`,
-  `btreeInsertGenProg`).
+* `SuccinctWhpBTreeProg.Lookup`, `Delete`, `Update`: read-only lookup, lazy leaf deletion, and
+  in-place value update (`btreeLookupLayoutProg`, `btreeDeleteLayoutProg`, `btreeUpdateLayoutProg`,
+  `btreeLookupGenProg`, `btreeDeleteGenProg`, `btreeUpdateGenProg`).
+* `SuccinctWhpBTreeProg.Insert`: top-down proactive-split insertion (`btreeInsertGenProg`).
 
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BTreeLayoutQueryPre`,
   `BTreeLayoutUpdatePre`, `BTreeLayoutInsertPre`, `BTreeQueryGenPre`, `BTreeModGenPre`:
   layout and static preconditions for B+-tree operations.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupLayoutProg`:
-  layout-parameterized `Memory.Prog` implementation of `btreeLookup`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupLayoutProg`,
+  `btreeDeleteLayoutProg`, `btreeUpdateLayoutProg`:
+  layout-parameterized `Memory.Prog` implementations of lookup, lazy leaf deletion, and update.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg`,
   `btreeDeleteGenProg`, `btreeUpdateGenProg`, `btreeInsertGenProg`:
   parameter-free `Memory.Prog` implementations of all four SWAR B+-tree operations.
@@ -48,6 +49,12 @@ parameter-free `Memory.Prog` subroutines across focused parallel submodules unde
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupLayoutProg_spec`,
   `framedTriple_btreeLookupLayout`, `realizesBounded_btreeLookupLayout`: layout-level lookup
+  specification, framed triple, and `RealizesBounded .exact` certificate.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeDeleteLayoutProg_spec`,
+  `framedTriple_btreeDeleteLayout`, `realizesBounded_btreeDeleteLayout`: layout-level lazy deletion
+  specification, framed triple, and `RealizesBounded .exact` certificate.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateLayoutProg_spec`,
+  `framedTriple_btreeUpdateLayout`, `realizesBounded_btreeUpdateLayout`: layout-level update
   specification, framed triple, and `RealizesBounded .exact` certificate.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_btreeLookupGen`,
   `realizes_btreeDeleteGen`, `realizes_btreeUpdateGen`, `realizes_btreeInsertGen`:

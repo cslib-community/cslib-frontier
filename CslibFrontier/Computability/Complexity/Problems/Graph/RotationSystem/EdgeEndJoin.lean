@@ -87,7 +87,6 @@ theorem numericalGenusZero_mergeEdgeEnds {G : Graph} (r : RotationSystem G)
       ((r.mergeVertices h k h₁).mergeVertices a' b' h₂).NumericalGenusZero ∧
         (f a).vertex = (f b).vertex ∧ (f a.reverse).vertex = (f b.reverse).vertex ∧
         (f a).vertex ≠ (f a.reverse).vertex := by
-  classical
   dsimp only
   let h := r.faceNext a.reverse
   let k := r.faceNext b.reverse
@@ -104,10 +103,10 @@ theorem numericalGenusZero_mergeEdgeEnds {G : Graph} (r : RotationSystem G)
   have h₂ : a'.vertex ≠ b'.vertex := fun he => hsep ((sameComponent_reverse hG a).trans
     ((av.symm.trans (he.trans bv)).symm ▸ (sameComponent_reverse hG b).symm))
   let s := r.mergeVertices h k h₁
-  let g := Equiv.swap h k * r.faceNext
-  have hg : g.SameCycle h k :=
+  have hs := r.numericalGenusZero_mergeVertices_of_not_sameComponent hG hr h k h₁ hnot
+  have hg : (Equiv.swap h k * r.faceNext).SameCycle h k :=
     sameCycle_after_join_swap r.faceNext (fun he => h₁ (congrArg Dart.vertex he)) differentFaces
-  have semiconj : Function.Semiconj e g s.faceNext :=
+  have semiconj : Function.Semiconj e ⇑(Equiv.swap h k * r.faceNext) s.faceNext :=
     fun d => (r.faceNext_mergeVertices h k h₁ d).symm
   have cofacial : s.faceNext.SameCycle a' b' := by
     have fa : s.faceNext a' = e k :=
@@ -116,10 +115,10 @@ theorem numericalGenusZero_mergeEdgeEnds {G : Graph} (r : RotationSystem G)
       (semiconj b.reverse).symm.trans (congrArg e (swap_apply_right h k))
     exact Perm.sameCycle_apply_right.mp <| Perm.sameCycle_apply_left.mp <|
       fa.symm ▸ fb.symm ▸ (hg.map_of_semiconj semiconj).symm
+  have hres := s.numericalGenusZero_mergeVertices (mergeGraph_endpoints_declared h k hG)
+    (by assumption) a' b' h₂ cofacial
   have endpoint := vertex_mergeDartEquiv a' b'
-  refine ⟨h₁, h₂, s.numericalGenusZero_mergeVertices (mergeGraph_endpoints_declared h k hG)
-    (r.numericalGenusZero_mergeVertices_of_not_sameComponent hG hr h k h₁ hnot) a' b' h₂ cofacial,
-    ?_, ?_, ?_⟩
+  refine ⟨h₁, h₂, (by assumption), ?_, ?_, ?_⟩
   · rw [Equiv.trans_apply, Equiv.trans_apply, endpoint, endpoint,
       vertex_mergeDartEquiv h k a, vertex_mergeDartEquiv h k b, ← hh, ← hk,
       Function.update_self, Function.update_of_ne h₁, id_eq]
@@ -132,14 +131,14 @@ theorem numericalGenusZero_mergeEdgeEnds {G : Graph} (r : RotationSystem G)
     rwa [Equiv.trans_apply, Equiv.trans_apply, endpoint, endpoint, frontA,
       Function.update_of_ne otherB, Function.update_of_ne h₂, id_eq, av]
 
-private theorem lifted_rotationWord_eq {G H : Graph} (s : RotationSystem H)
-    (lift : Dart H ↪ Dart G) (root : Dart H) (tail : List ℕ)
-    (hn : ((lift root).index :: tail).Nodup)
+private theorem lifted_sourceTail_eq {G H : Graph} (s : RotationSystem H)
+    (lift : Dart H ↪ Dart G) (root : Dart H) (tail : List (Dart G))
+    (hn : ((lift root).index :: tail.map Dart.index).Nodup)
     (hstep : ∀ d, d.vertex = root.vertex →
-      ((lift root).index :: tail).formPerm (lift d).index = (lift (s.rotate d)).index) :
-    (List.range (Function.minimalPeriod s.rotate root)).map
-      (fun n => (lift (s.rotate^[n] root)).index) = (lift root).index :: tail := by
-  let word := (lift root).index :: tail
+      ((lift root).index :: tail.map Dart.index).formPerm (lift d).index =
+        (lift (s.rotate d)).index) :
+    (s.sourceTail root).map lift = tail := by
+  let word := (lift root).index :: tail.map Dart.index
   have hpow (n : ℕ) :
       (word.formPerm ^ n) (lift root).index = (lift (s.rotate^[n] root)).index := by
     induction n with
@@ -148,26 +147,31 @@ private theorem lifted_rotationWord_eq {G H : Graph} (s : RotationSystem H)
       rw [pow_succ', Perm.mul_apply, ih, Function.iterate_succ_apply']
       exact hstep _ (Perm.iterate_eq_pow s.rotate n ▸
         (s.sameCycle_iff _ _).mp ((Perm.SameCycle.refl s.rotate root).pow_left (n := n)))
-  have hi : Function.Injective (fun d => (lift d).index) := fun _ _ h =>
-    lift.injective ((Dart.indexEquiv G).injective (Fin.ext h))
+  have hidx : Function.Injective (Dart.index (G := G)) :=
+    fun _ _ h => (Dart.indexEquiv G).injective (Fin.ext h)
+  have hi : Function.Injective (fun d => (lift d).index) := hidx.comp lift.injective
   have hrecur (n : ℕ) : s.rotate^[n] root = root ↔ word.length ∣ n := by
     rw [← hi.eq_iff, ← hpow n, List.formPerm_pow_apply_head _ _ hn]
-    have hpos : 0 < word.length := Nat.zero_lt_succ _
-    have hm := Nat.mod_lt n hpos
+    have hm : n % word.length < word.length := Nat.mod_lt n (Nat.zero_lt_succ _)
     change word[n % word.length] = word[0] ↔ _
     rw [hn.getElem_inj_iff, Nat.dvd_iff_mod_eq_zero]
   have hlen : Function.minimalPeriod s.rotate root = word.length :=
     Nat.dvd_antisymm
       (Function.isPeriodicPt_iff_minimalPeriod_dvd.mp ((hrecur word.length).mpr dvd_rfl))
       ((hrecur _).mp Function.iterate_minimalPeriod)
-  change _ = word
-  refine List.ext_getElem (by simp [hlen]) fun n hn₁ hn₂ => ?_
-  simp only [List.getElem_map, List.getElem_range, ← hpow n,
-    List.formPerm_pow_apply_head _ _ hn, word, Nat.mod_eq_of_lt hn₂]
+  have hword : ((List.range (Function.minimalPeriod s.rotate root)).map
+      fun n => (lift (s.rotate^[n] root)).index) = word :=
+    List.ext_getElem (by simp [hlen]) fun n hn₁ hn₂ => by
+      simp only [List.getElem_map, List.getElem_range, ← hpow n,
+        List.formPerm_pow_apply_head _ _ hn, word, Nat.mod_eq_of_lt hn₂]
+  apply List.map_injective_iff.mpr hidx
+  rw [List.map_map]
+  simpa only [s.map_range_eq_cons_sourceTail root (fun x => (lift x).index), word,
+    List.cons.injEq, true_and, Function.comp_def] using hword
 
-private theorem lifted_rotationWord_of_skip {G H : Graph} (s : RotationSystem H)
+private theorem lifted_sourceTail_of_skip {G H : Graph} (s : RotationSystem H)
     (lift : Dart H ↪ Dart G) {names : ℕ → ℕ} {splice f : Perm (Dart G)}
-    {b x y : Dart G} {w : Dart H} {p : Dart G → Prop} {tail : List ℕ}
+    {b x y : Dart G} {w : Dart H} {p : Dart G → Prop} {tail : List (Dart G)}
     (hcoords : ∀ d, d.vertex = names (lift d).vertex)
     (hrange : ∀ d, d ∈ Set.range lift ↔ d.1 ≠ b.1)
     (hstep : ∀ u v, s.rotate u = v ↔ splice (lift u) = lift v ∨
@@ -175,16 +179,14 @@ private theorem lifted_rotationWord_of_skip {G H : Graph} (s : RotationSystem H)
     (hw : lift w = x) (hname : ∀ d : Dart G, names d.vertex = x.vertex ↔ p d)
     (hpx : p x) (hy_edge : y.1 = b.1) (hpy : p y) (hpy' : ¬p y.reverse)
     (hagree : ∀ d, p d → splice d = f d) (hmem : ∀ d, p d → p (f d))
-    (hn : (x.index :: tail).Nodup)
+    (hn : (x.index :: tail.map Dart.index).Nodup)
     (hform : ∀ d c, p d → d ≠ y → c ≠ y → (f d = c ∨ f d = y ∧ f y = c) →
-      (x.index :: tail).formPerm d.index = c.index) :
-    (List.range (Function.minimalPeriod s.rotate w)).map
-      (fun i => (lift (s.rotate^[i] w)).index) = x.index :: tail := by
+      (x.index :: tail.map Dart.index).formPerm d.index = c.index) :
+    (s.sourceTail w).map lift = tail := by
   have hwv : w.vertex = x.vertex := (hcoords w).trans ((hname _).mpr (hw.symm ▸ hpx))
   have hne (d : Dart H) : lift d ≠ y :=
     fun he => (hrange (lift d)).mp ⟨d, rfl⟩ ((congrArg Prod.fst he).trans hy_edge)
-  refine (lifted_rotationWord_eq s lift w tail (by simpa only [hw] using hn) fun d hd => ?_).trans
-    (by rw [hw])
+  refine lifted_sourceTail_eq s lift w tail (hw.symm ▸ hn) fun d hd => ?_
   have hpd : p (lift d) := (hname _).mp ((hcoords d).symm.trans (hd.trans hwv))
   have hskip : f (lift d) = lift (s.rotate d) ∨ f (lift d) = y ∧ f y = lift (s.rotate d) := by
     rcases (hstep d (s.rotate d)).mp rfl with h1 | ⟨tag, h1, h2⟩
@@ -244,7 +246,6 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
   let splice := r.rotate * swap h k * swap a.reverse b.reverse
   obtain ⟨h₁, h₂, hgenus, hfront, hback, hnonloop⟩ :=
     r.numericalGenusZero_mergeEdgeEnds hG hr a b ha hb hsep
-  let t := (r.mergeVertices h k h₁).mergeVertices a' b' h₂
   have hh : h.vertex = a.vertex := faceNext_reverse_vertex r a
   have hk : k.vertex = b.vertex := faceNext_reverse_vertex r b
   obtain ⟨av, bv⟩ : a'.vertex = a.reverse.vertex ∧ b'.vertex = b.reverse.vertex :=
@@ -256,8 +257,10 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
     exact Graph.ext (by simp [Graph.relabel, names])
       (by simp [Graph.relabel, names, Function.comp_def])
   have hcoords (d : Dart G) : (f d).vertex = names d.vertex := by
-    simp [f, e, vertex_mergeDartEquiv, av, bv, hh, hk, names]
-  have hrotate (d : Dart G) : t.rotate (f d) = f (splice d) := by
+    simp only [f, e, Equiv.trans_apply, vertex_mergeDartEquiv, av, bv, hh, hk, names,
+      Function.comp_apply]
+  have hrotate (d : Dart G) :
+      ((r.mergeVertices h k h₁).mergeVertices a' b' h₂).rotate (f d) = f (splice d) := by
     change ((r.mergeVertices h k h₁).mergeVertices a' b' h₂).rotate
       (mergeDartEquiv a' b' (e d)) = mergeDartEquiv a' b' (e (splice d))
     rw [rotate_mergeVertices, permCongr_apply, symm_apply_apply, Perm.mul_apply,
@@ -271,25 +274,25 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
     rw [← htag false, ← htag true]
     rcases b with ⟨i, _ | _⟩ <;> first | exact hb' | exact hb'.symm
   obtain ⟨H, s, e', hV, hEdges, hz, he', hsurvives, hstep⟩ :=
-    t.exists_numericalGenusZero_deleteNonloopEdge
+    ((r.mergeVertices h k h₁).mergeVertices a' b' h₂).exists_numericalGenusZero_deleteNonloopEdge
       (mergeGraph_endpoints_declared a' b' (mergeGraph_endpoints_declared h k hG))
-      hgenus (f b).1 hnb
+      (by assumption) (f b).1 hnb
   let lift := e'.trans f.symm.toEmbedding
   have hLift (d : Dart H) : f (lift d) = e' d := f.apply_symm_apply _
   have coords (d : Dart H) : d.vertex = names (lift d).vertex ∧ (lift d).2 = d.2 ∧
       (lift d).1.val = if d.1.val < b.1.val then d.1.val else d.1.val + 1 := by
-    have hc := he' d
-    rw [← hLift d, hcoords] at hc
-    exact ⟨hc.1.symm, hc.2.1, hc.2.2⟩
+    obtain ⟨hv, hside, hidx⟩ := he' d
+    rw [← hLift d, hcoords] at hv
+    exact ⟨hv.symm, hside, hidx⟩
   have hEdges' : H.edges = (G.relabel names).edges.eraseIdx b.1.val := hgraph ▸ hEdges
   have hrange (d : Dart G) : d ∈ Set.range lift ↔ d.1 ≠ b.1 := by
-    have h : d ∈ Set.range lift ↔ f d ∈ Set.range e' :=
-      ⟨fun ⟨x, hx⟩ => ⟨x, (hLift x).symm.trans (congrArg f hx)⟩,
-        fun ⟨x, hx⟩ => ⟨x, f.injective ((hLift x).trans hx)⟩⟩
+    have h : d ∈ Set.range lift ↔ f d ∈ Set.range e' := by
+      change d ∈ Set.range (f.symm ∘ e') ↔ _
+      rw [Set.range_comp, Set.mem_image_equiv, Equiv.symm_symm]
     rw [h, hsurvives]
-    have val (x : Dart G) : (f x).1.val = x.1.val := rfl
-    apply not_congr
-    rw [← Fin.val_inj, ← Fin.val_inj, val, val]
+    exact not_congr <| by
+      rw [← Fin.val_inj, ← Fin.val_inj]
+      rfl
   have hstep (x y : Dart H) : s.rotate x = y ↔ splice (lift x) = lift y ∨
       ∃ tag, splice (lift x) = (b.1, tag) ∧ splice (b.1, tag) = lift y := by
     simpa only [← hLift, ← htag, hrotate, f.injective.eq_iff] using hstep x y
@@ -319,18 +322,17 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
       (hx : p x) (hy : p y) (hd : p d) : p (swap x y d) :=
     (Equiv.predicate_swap p x y (iff_of_true hx hy) d).mpr hd
   have hbefore (d : Dart G) (hd : front d) : splice d = before d := by
-    have hda : d ≠ a.reverse := fun he => disjoint d hd (Or.inl (congrArg Dart.vertex he))
-    have hdb : d ≠ b.reverse := fun he => disjoint d hd (Or.inr (congrArg Dart.vertex he))
     change (r.rotate * swap h k) (swap a.reverse b.reverse d) = _
-    rw [swap_apply_of_ne_of_ne hda hdb]
+    rw [swap_apply_of_ne_of_ne (fun he => disjoint d hd (Or.inl (congrArg Dart.vertex he)))
+      (fun he => disjoint d hd (Or.inr (congrArg Dart.vertex he)))]
     simp only [h, k, faceNext_reverse, before]
   have hafter (d : Dart G) (hd : back d) : splice d = after d := by
-    let e := swap a.reverse b.reverse d
-    have he : back e := hswapMem back d a.reverse b.reverse (Or.inl rfl) (Or.inr rfl) hd
-    have heh : e ≠ h := fun he' => disjoint e (Or.inl ((congrArg Dart.vertex he').trans hh)) he
-    have hek : e ≠ k := fun he' => disjoint e (Or.inr ((congrArg Dart.vertex he').trans hk)) he
-    change r.rotate (swap h k e) = r.rotate e
-    rw [swap_apply_of_ne_of_ne heh hek]
+    let x := swap a.reverse b.reverse d
+    have hx : back x := hswapMem back d a.reverse b.reverse (Or.inl rfl) (Or.inr rfl) hd
+    change r.rotate (swap h k x) = r.rotate x
+    rw [swap_apply_of_ne_of_ne
+      (fun he => disjoint x (Or.inl ((congrArg Dart.vertex he).trans hh)) hx)
+      (fun he => disjoint x (Or.inr ((congrArg Dart.vertex he).trans hk)) hx)]
   have beforeMem (d : Dart G) (hd : front d) : front (before d) := by
     simpa only [before, Perm.mul_apply, front, r.vertex_rotate] using
       hswapMem front d (r.rotate.symm a) (r.rotate.symm b)
@@ -342,46 +344,34 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
     (Dart.eq_or_eq_reverse_of_edge_eq he).elim (fun h => hab (congrArg Dart.vertex h))
       (fun h => hab' (congrArg Dart.vertex h))
   obtain ⟨u, hu⟩ := (hrange a).mpr ret
-  have hv : lift u.reverse = a.reverse := by
-    rw [← hu]
-    exact lift_reverse_of_index_and_tag lift (fun i => if i < b.1.val then i else i + 1)
-      (fun d => (coords d).2.2) (fun d => (coords d).2.1) u
-  let word (d : Dart G) := cycleWord (ofRotation r) d.index
+  have hv : lift u.reverse = a.reverse := hu ▸ lift_reverse_of_index_and_tag lift
+    (fun i => if i < b.1.val then i else i + 1)
+    (fun d => let ⟨_, _, hidx⟩ := coords d; hidx) (fun d => let ⟨_, hside, _⟩ := coords d; hside) u
   have hc : verifyRotation G (ofRotation r) = true := verifyRotation_ofRotation r hG
   have nodupHeads (x y : Dart G) (hxy : x.vertex ≠ y.vertex) :
-      (x.index :: ((word x).tail ++ (word y).tail)).Nodup ∧
-      (x.index :: ((word y).tail ++ (word x).tail)).Nodup := by
-    have hn : (word x ++ (word y).tail).Nodup := List.nodup_append'.mpr
-      ⟨nodup_cycleWord hc x, (nodup_cycleWord hc y).sublist (List.tail_sublist _),
+      (x.index :: ((r.sourceTail x ++ r.sourceTail y).map Dart.index)).Nodup ∧
+      (x.index :: ((r.sourceTail y ++ r.sourceTail x).map Dart.index)).Nodup := by
+    rw [List.map_append, List.map_append, r.sourceTail_map_index hG, r.sourceTail_map_index hG]
+    have hn : (cycleWord (ofRotation r) x.index ++ (cycleWord (ofRotation r) y.index).tail).Nodup :=
+      List.nodup_append'.mpr ⟨nodup_cycleWord hc x,
+        (nodup_cycleWord hc y).sublist (List.tail_sublist _),
         List.disjoint_left.mpr fun _ hx hy =>
           List.disjoint_left.mp (disjoint_cycleWord hc x y hxy) hx (List.mem_of_mem_tail hy)⟩
     exact ⟨hn, (List.Perm.cons _ List.perm_append_comm).nodup_iff.mp hn⟩
-  have indexInjective : Function.Injective (Dart.index (G := G)) :=
-    fun _ _ h => (Dart.indexEquiv G).injective (Fin.ext h)
-  have typedTail {d : Dart H} {head : Dart G} (hhead : lift d = head) {tail : List (Dart G)}
-      (h : ((List.range (Function.minimalPeriod s.rotate d)).map
-        (fun i => (lift (s.rotate^[i] d)).index)) = head.index :: tail.map Dart.index) :
-      (s.sourceTail d).map lift = tail := by
-    apply List.map_injective_iff.mpr indexInjective
-    rw [List.map_map]
-    change (s.sourceTail d).map (fun x => (lift x).index) = tail.map Dart.index
-    simpa only [s.map_range_eq_cons_sourceTail d (fun x => (lift x).index), hhead,
-      List.cons.injEq, true_and] using h
   refine ⟨H, s, lift, hV.trans (congrArg Graph.vertices hgraph), hEdges', hz, coords, hrange,
     hstep, u, hu, hv, ?_, ?_⟩
-  · apply typedTail hu
-    rw [List.map_append, r.sourceTail_map_index hG, r.sourceTail_map_index hG]
-    exact lifted_rotationWord_of_skip s lift (fun d => (coords d).1) hrange hstep hu nameFront
+  · exact lifted_sourceTail_of_skip s lift (fun d => (coords d).1) hrange hstep hu nameFront
       (Or.inl rfl) rfl (Or.inr rfl) (fun hb' => disjoint b.reverse hb' (Or.inr rfl))
-      hbefore beforeMem (nodupHeads a b hab).1 fun d c hfd hd hc' hs =>
-        (formPerm_cycleWord_join_skip_iff r hG a b d c hab hfd hd hc').1.mpr hs
-  · apply typedTail hv
-    rw [List.map_append, r.sourceTail_map_index hG, r.sourceTail_map_index hG]
-    exact lifted_rotationWord_of_skip s lift (y := b.reverse) (fun d => (coords d).1) hrange
+      hbefore beforeMem (nodupHeads a b hab).1 fun d c hfd hd hc' hs => by
+        rw [List.map_append, r.sourceTail_map_index hG, r.sourceTail_map_index hG]
+        exact (formPerm_cycleWord_join_skip_iff r hG a b d c hab hfd hd hc').1.mpr hs
+  · exact lifted_sourceTail_of_skip s lift (y := b.reverse) (fun d => (coords d).1) hrange
       hstep hv nameBack (Or.inl rfl) rfl (Or.inr rfl)
       (fun hb' => disjoint b (Or.inr rfl) (by simpa only [Dart.reverse_reverse] using hb'))
-      hafter afterMem (nodupHeads a.reverse b.reverse ha'b').2 fun d c hbd hd hc' hs =>
-        (formPerm_cycleWord_join_skip_iff r hG a.reverse b.reverse d c ha'b' hbd hd hc').2.mpr hs
+      hafter afterMem (nodupHeads a.reverse b.reverse ha'b').2 fun d c hbd hd hc' hs => by
+        rw [List.map_append, r.sourceTail_map_index hG, r.sourceTail_map_index hG]
+        exact (formPerm_cycleWord_join_skip_iff r hG a.reverse b.reverse d c ha'b' hbd hd hc').2.mpr
+          hs
 
 /-- Glue a marked edge from each of two genus-zero rotations. The surviving darts retain their
 source summands and indices, with precisely the two right marker darts omitted. Rotation
@@ -398,7 +388,6 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
       if v = b.vertex then 2 * a.vertex
       else if v = b.reverse.vertex then 2 * a.reverse.vertex else 2 * v + 1
     ∃ (K : Graph) (t : RotationSystem K) (lift : Dart K ↪ Dart G ⊕ Dart H) (u : Dart K),
-      K.vertices = G.vertices.map (2 * ·) ++ H.vertices.map rightName ∧
       (∀ v ∈ K.incidenceVertices, v ∈ K.vertices) ∧ t.NumericalGenusZero ∧
       (∀ d, d.vertex = Sum.elim (fun x => 2 * x.vertex) (fun x => rightName x.vertex) (lift d)) ∧
       (∀ d, lift d.reverse = Sum.map Dart.reverse Dart.reverse (lift d)) ∧
@@ -416,12 +405,10 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
   let e := disjointDartEquiv G H
   let A := e (.inl a)
   let B := e (.inr b)
-  let q := r.disjointUnion s
   let names := Function.update id B.reverse.vertex A.reverse.vertex ∘
     Function.update id B.vertex A.vertex
-  have rev (d : Dart G ⊕ Dart H) := reverse_disjointDartEquiv G H d
-  have revA : e (.inl a.reverse) = A.reverse := rev (.inl a)
-  have revB : e (.inr b.reverse) = B.reverse := rev (.inr b)
+  have revA : e (.inl a.reverse) = A.reverse := reverse_disjointDartEquiv G H (.inl a)
+  have revB : e (.inr b.reverse) = B.reverse := reverse_disjointDartEquiv G H (.inr b)
   have left (d : Dart G) : (e (.inl d)).vertex = 2 * d.vertex :=
     vertex_disjointDartEquiv_inl G H d
   have right (d : Dart H) : (e (.inr d)).vertex = 2 * d.vertex + 1 :=
@@ -435,106 +422,106 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
   have hEnd := endpoints_declared_disjointUnion G H hG hH
   have hsep : ¬SameComponent (G.disjointUnion H) A.vertex B.vertex :=
     fun he => (sameComponent_disjointUnion_iff hG hH (.inl a) (.inr b)).mp he
+  have hdisj := r.numericalGenusZero_disjointUnion s hG hH hr hs
   obtain ⟨K, t, emb, hV, hE, hz, coords, range, step, u, hu, _, hf, hb'⟩ :=
-    q.exists_numericalGenusZero_glueMarkerEdges hEnd
-      (r.numericalGenusZero_disjointUnion s hG hH hr hs)
-      A B (by rw [av, arv]; omega) (by rw [bv, brv]; omega) hsep
+    (r.disjointUnion s).exists_numericalGenusZero_glueMarkerEdges hEnd
+      (by assumption) A B (by omega) (by omega) hsep
   let lift := emb.trans e.symm.toEmbedding
   have hEmb (d : Dart K) : e (lift d) = emb d := e.apply_symm_apply _
   have leftName (v : ℕ) : names (2 * v) = 2 * v := by
-    simp [names, av, bv, arv, brv, show 2 * v ≠ 2 * b.vertex + 1 by omega,
-      show 2 * v ≠ 2 * b.reverse.vertex + 1 by omega]
+    simp only [names, Function.comp_apply, av, bv, arv, brv,
+      Function.update_of_ne (show 2 * v ≠ 2 * b.vertex + 1 by omega),
+      Function.update_of_ne (show 2 * v ≠ 2 * b.reverse.vertex + 1 by omega), id_eq]
   have rightName_eq (v : ℕ) : names (2 * v + 1) = rightName v := by
-    have h : 2 * a.vertex ≠ 2 * b.reverse.vertex + 1 := by omega
-    simp only [names, av, bv, arv, brv, Function.comp_apply]
-    rw [Function.update_apply, Function.update_apply]
-    by_cases hv : v = b.vertex
-    · rw [ite_eq_left (show 2 * v + 1 = 2 * b.vertex + 1 by omega), ite_eq_right h]
-      exact (ite_eq_left hv).symm
-    · have hne : 2 * v + 1 ≠ 2 * b.vertex + 1 := by omega
-      rw [ite_eq_right hne, id_eq]
-      change _ = if v = b.vertex then _ else _
-      rw [ite_eq_right hv]
-      by_cases hw : v = b.reverse.vertex
-      · rw [ite_eq_left (show 2 * v + 1 = 2 * b.reverse.vertex + 1 by omega), ite_eq_left hw]
-      · simp only [ite_eq_right (show 2 * v + 1 ≠ 2 * b.reverse.vertex + 1 by omega),
-          ite_eq_right hw, id_eq]
-  have hvK : K.vertices = G.vertices.map (2 * ·) ++ H.vertices.map rightName := by
-    rw [hV]
-    change (G.vertices.map (2 * ·) ++ H.vertices.map (fun v => 2 * v + 1)).map names = _
-    simp only [List.map_append, List.map_map, Function.comp_def, leftName, rightName_eq]
+    dsimp only [names, rightName, Function.comp_apply]
+    rw [av, bv, arv, brv]
+    by_cases h1 : v = b.vertex
+    · rw [ite_eq_left h1, h1, Function.update_self,
+        Function.update_of_ne (show 2 * a.vertex ≠ 2 * b.reverse.vertex + 1 by omega), id_eq]
+    · rw [ite_eq_right h1, Function.update_of_ne (show 2 * v + 1 ≠ 2 * b.vertex + 1 by omega),
+        id_eq]
+      by_cases h2 : v = b.reverse.vertex
+      · rw [ite_eq_left h2, h2, Function.update_self]
+      · rw [ite_eq_right h2,
+          Function.update_of_ne (show 2 * v + 1 ≠ 2 * b.reverse.vertex + 1 by omega), id_eq]
   have hK : ∀ v ∈ K.incidenceVertices, v ∈ K.vertices :=
     endpoints_declared_of_edge_sublist ((G.disjointUnion H).endpoints_declared_relabel names hEnd)
       hV (hE.symm ▸ List.eraseIdx_sublist _ _)
   have vertex (d : Dart K) :
       d.vertex = Sum.elim (fun x => 2 * x.vertex) (fun x => rightName x.vertex) (lift d) := by
     rw [(coords d).1, ← hEmb d]
-    change names (e (lift d)).vertex = _
     cases lift d with
     | inl x => exact (congrArg names (left x)).trans (leftName x.vertex)
     | inr x => exact (congrArg names (right x)).trans (rightName_eq x.vertex)
   have reverse (d : Dart K) : lift d.reverse = Sum.map Dart.reverse Dart.reverse (lift d) := by
     apply e.injective
-    rw [hEmb, rev, hEmb]
+    rw [hEmb, reverse_disjointDartEquiv, hEmb]
     exact lift_reverse_of_index_and_tag emb (fun i => if i < B.1.val then i else i + 1)
-      (fun x => (coords x).2.2) (fun x => (coords x).2.1) d
+      (fun x => let ⟨_, _, hidx⟩ := coords x; hidx)
+      (fun x => let ⟨_, hside, _⟩ := coords x; hside) d
   have cover (x : Dart G ⊕ Dart H) :
       x ∈ Set.range lift ↔ x ≠ .inr b ∧ x ≠ .inr b.reverse := by
-    have h : x ∈ Set.range lift ↔ e x ∈ Set.range emb :=
-      ⟨fun ⟨d, hd⟩ => ⟨d, (hEmb d).symm.trans (congrArg e hd)⟩,
-        fun ⟨d, hd⟩ => ⟨d, e.injective ((hEmb d).trans hd)⟩⟩
+    have h : x ∈ Set.range lift ↔ e x ∈ Set.range emb := by
+      change x ∈ Set.range (e.symm ∘ emb) ↔ _
+      rw [Set.range_comp, Set.mem_image_equiv, Equiv.symm_symm]
     rw [h, range]
-    constructor
-    · intro hn
-      refine ⟨fun he => hn (congrArg Prod.fst (congrArg e he)), fun he => ?_⟩
-      have he' : e x = B.reverse := (congrArg e he).trans revB
-      exact hn (show (e x).1 = B.reverse.1 from congrArg Prod.fst he')
-    · rintro ⟨h₁, h₂⟩ he
-      rcases Dart.eq_or_eq_reverse_of_edge_eq he with he | he
-      · exact h₁ (e.injective he)
-      · exact h₂ (e.injective (he.trans revB.symm))
+    refine ⟨fun hn => ⟨fun he => hn (congrArg Prod.fst (congrArg e he)),
+      fun he => hn (congrArg Prod.fst ((congrArg e he).trans revB) : (e x).1 = B.reverse.1)⟩,
+      fun ⟨h₁, h₂⟩ he =>
+        (Dart.eq_or_eq_reverse_of_edge_eq he).elim (fun h => h₁ (e.injective h))
+          (fun h => h₂ (e.injective (h.trans revB.symm)))⟩
   have interior (d : Dart K) (hd : match lift d with
       | .inl x => x.vertex ≠ a.vertex ∧ x.vertex ≠ a.reverse.vertex
       | .inr x => x.vertex ≠ b.vertex ∧ x.vertex ≠ b.reverse.vertex) :
       lift (t.rotate d) = Sum.map r.rotate s.rotate (lift d) := by
-    let x := emb d
-    have hx : x.vertex ≠ A.vertex ∧ x.vertex ≠ B.vertex ∧
-        x.vertex ≠ A.reverse.vertex ∧ x.vertex ≠ B.reverse.vertex := by
-      rw [show x = e (lift d) from (hEmb d).symm, av, bv, arv, brv]
-      cases h : lift d with
-      | inl y => rw [h] at hd; rw [left]; obtain ⟨_, _⟩ := hd; omega
-      | inr y => rw [h] at hd; rw [right]; obtain ⟨_, _⟩ := hd; omega
+    have hxv : ∀ z : Dart G ⊕ Dart H,
+        (match z with
+          | .inl y => y.vertex ≠ a.vertex ∧ y.vertex ≠ a.reverse.vertex
+          | .inr y => y.vertex ≠ b.vertex ∧ y.vertex ≠ b.reverse.vertex) →
+        (e z).vertex ≠ A.vertex ∧ (e z).vertex ≠ B.vertex ∧
+        (e z).vertex ≠ A.reverse.vertex ∧ (e z).vertex ≠ B.reverse.vertex := by
+      rintro (y | y) hy
+      · have := left y
+        omega
+      · have := right y
+        omega
+    have hx := hxv (lift d) hd
+    rw [hEmb d] at hx
     obtain ⟨hA, hB, hAr, hBr⟩ := hx
-    have hnA : x ≠ q.faceNext A.reverse := by
-      intro he
-      exact hA ((congrArg Dart.vertex he).trans (faceNext_reverse_vertex q A))
-    have hnB : x ≠ q.faceNext B.reverse := by
-      intro he
-      exact hB ((congrArg Dart.vertex he).trans (faceNext_reverse_vertex q B))
-    have fixed : (q.rotate * swap (q.faceNext A.reverse) (q.faceNext B.reverse) *
-        swap A.reverse B.reverse) x = q.rotate x := by
+    have hn {w : Dart (G.disjointUnion H)} (hw : (emb d).vertex ≠ w.vertex) :
+        emb d ≠ (r.disjointUnion s).faceNext w.reverse :=
+      ne_of_apply_ne Dart.vertex ((faceNext_reverse_vertex _ w).symm ▸ hw)
+    have fixed : ((r.disjointUnion s).rotate *
+        swap ((r.disjointUnion s).faceNext A.reverse) ((r.disjointUnion s).faceNext B.reverse) *
+        swap A.reverse B.reverse) (emb d) = (r.disjointUnion s).rotate (emb d) := by
       simp only [Perm.mul_apply, swap_apply_of_ne_of_ne (ne_of_apply_ne Dart.vertex hAr)
-        (ne_of_apply_ne Dart.vertex hBr), swap_apply_of_ne_of_ne hnA hnB]
+        (ne_of_apply_ne Dart.vertex hBr), swap_apply_of_ne_of_ne (hn hA) (hn hB)]
+    have hrot_ne {v : ℕ} (hv : (emb d).vertex ≠ v) :
+        (((r.disjointUnion s).rotate *
+          swap ((r.disjointUnion s).faceNext A.reverse) ((r.disjointUnion s).faceNext B.reverse) *
+          swap A.reverse B.reverse) (emb d)).vertex ≠ v :=
+      fun h => hv (((r.disjointUnion s).vertex_rotate (emb d)).symm.trans
+        ((congrArg Dart.vertex fixed).symm.trans h))
     apply e.injective
     rw [hEmb, ← rotate_disjointUnion, hEmb]
     exact (rotate_eq_of_skip_step B ((step d (t.rotate d)).mp rfl)
-      (by rw [fixed, q.vertex_rotate]; exact hB)
-      (by rw [fixed, q.vertex_rotate]; exact hBr)).symm.trans fixed
+      (hrot_ne hB) (hrot_ne hBr)).symm.trans fixed
   have root : lift u = .inl a := e.injective ((hEmb u).trans hu)
   have rootRev : lift u.reverse = .inl a.reverse := (reverse u).trans (congrArg _ root)
-  refine ⟨K, t, lift, u, hvK, hK, hz, vertex, reverse, cover, interior, root, ?_, ?_, ?_⟩
+  refine ⟨K, t, lift, u, hK, hz, vertex, reverse, cover, interior, root, ?_, ?_, ?_⟩
   · rw [vertex u, vertex u.reverse, root, rootRev]
     change 2 * a.vertex ≠ 2 * a.reverse.vertex
     omega
   · have h := congrArg (List.map e.symm) hf
     rw [r.sourceTail_disjointUnion_inl s, r.sourceTail_disjointUnion_inr s] at h
     change (t.sourceTail u).map (fun d => e.symm (emb d)) = _
-    simpa only [List.map_append, List.map_map, Function.comp_def, e, Equiv.symm_apply_apply] using h
+    simpa only [List.map_append, List.map_map, Function.comp_def, e,
+      Equiv.symm_apply_apply] using h
   · have h := congrArg (List.map e.symm) hb'
-    rw [← revA, ← revB] at h
-    rw [r.sourceTail_disjointUnion_inr s, r.sourceTail_disjointUnion_inl s] at h
+    rw [← revA, ← revB, r.sourceTail_disjointUnion_inr s, r.sourceTail_disjointUnion_inl s] at h
     change (t.sourceTail u.reverse).map (fun d => e.symm (emb d)) = _
-    simpa only [List.map_append, List.map_map, Function.comp_def, e, Equiv.symm_apply_apply] using h
+    simpa only [List.map_append, List.map_map, Function.comp_def, e,
+      Equiv.symm_apply_apply] using h
 
 private theorem vertex_eq_iff_of_tagged_successor {ι : Type*} {G : ι → Graph} {K : Graph}
     (r : ∀ i, RotationSystem (G i)) (t : RotationSystem K) (lift : Dart K ↪ Σ i, Dart (G i))
@@ -549,7 +536,7 @@ private theorem vertex_eq_iff_of_tagged_successor {ι : Type*} {G : ι → Graph
   have iter (n : ℕ) :
       lift ((t.rotate ^ n) d) = ⟨(lift d).1, ((r (lift d).1).rotate ^ n) (lift d).2⟩ := by
     induction n with
-    | zero => simp
+    | zero => rfl
     | succ n ih =>
       simp only [pow_succ', Perm.mul_apply]
       rw [hnext _ (vertex_pow t d n), ih]
@@ -562,10 +549,8 @@ private theorem vertex_eq_iff_of_tagged_successor {ι : Type*} {G : ι → Graph
     rcases hd : lift d with ⟨i, a⟩
     rcases he : lift e with ⟨j, b⟩
     rw [hd, he] at h
-    have hij : i = j := congrArg Prod.fst h
-    subst j
-    have hv : a.vertex = b.vertex := congrArg Prod.snd h
-    obtain ⟨n, hn⟩ := (((r i).sameCycle_iff _ _).mpr hv).exists_nat_pow_eq
+    obtain rfl : i = j := congrArg Prod.fst h
+    obtain ⟨n, hn⟩ := (((r i).sameCycle_iff _ _).mpr (congrArg Prod.snd h)).exists_nat_pow_eq
     have hde : lift ((t.rotate ^ n) d) = lift e := by rw [iter, hd, he, hn]
     rw [← lift.injective hde, vertex_pow]
 
@@ -628,16 +613,9 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
     (hne : ∀ i ∈ root :: order, (marker i).vertex ≠ (marker i).reverse.vertex)
     (horder : (root :: order).Nodup) :
     Nonempty (MarkerListJoin r marker root order) := by
-  let reverse (d : Σ i, Dart (G i)) : Σ i, Dart (G i) := ⟨d.1, d.2.reverse⟩
-  let next (d : Σ i, Dart (G i)) : Σ i, Dart (G i) := ⟨d.1, (r d.1).rotate d.2⟩
-  let forward (i : ι) : List (Σ j, Dart (G j)) := ((r i).sourceTail (marker i)).map (Sigma.mk i)
-  let backward (i : ι) : List (Σ j, Dart (G j)) :=
-    ((r i).sourceTail (marker i).reverse).map (Sigma.mk i)
   let tagged (i : ι) (d : Dart (G i)) : Σ j, Dart (G j) := ⟨i, d⟩
-  have tagged_injective (i : ι) : Function.Injective (tagged i) := by
-    intro x y h
-    change (⟨i, x⟩ : Σ j, Dart (G j)) = ⟨i, y⟩ at h
-    exact eq_of_heq (Sigma.mk.inj h).2
+  have tagged_injective (i : ι) : Function.Injective (tagged i) :=
+    fun _ _ h => eq_of_heq (Sigma.mk.inj h).2
   induction order using List.reverseRecOn with
   | nil =>
     let lift : Dart (G root) ↪ Σ i, Dart (G i) := ⟨tagged root, tagged_injective root⟩
@@ -649,28 +627,25 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
       endpointsDeclared := hG root (by simp)
       genusZero := hr root (by simp)
       lift_reverse := fun _ => rfl
-      mem_range_liftDart := ?_
+      mem_range_liftDart := fun ⟨i, x⟩ =>
+        ⟨fun ⟨_, hd⟩ => by
+          obtain rfl : root = i := congrArg Sigma.fst hd
+          simp,
+         fun ⟨hi, _⟩ => by
+          obtain rfl : i = root := List.mem_singleton.mp hi
+          exact ⟨x, rfl⟩⟩
       vertex_at_terminals := fun _ => ⟨Iff.rfl, Iff.rfl⟩
       rotate_interior := fun _ _ _ => rfl
-      vertex_interior := ?_
+      vertex_interior := fun d e _ _ =>
+        vertex_eq_iff_of_tagged_successor r (r root) lift d e (fun _ _ => rfl)
       lift_root := rfl
       terminals_ne := hne root (by simp)
-      tail_forward := ?_
-      tail_reverse := ?_ }⟩
-    · rintro ⟨i, x⟩
-      constructor
-      · rintro ⟨d, hd⟩
-        have hi : root = i := congrArg Sigma.fst hd
-        subst i
-        simp
-      · rintro ⟨hi, -⟩
-        have hi' : i = root := List.mem_singleton.mp hi
-        subst i
-        exact ⟨x, rfl⟩
-    · intro d e _ _
-      exact vertex_eq_iff_of_tagged_successor r (r root) lift d e (fun _ _ => rfl)
-    · simp only [List.flatMap_singleton]; rfl
-    · simp only [List.reverse_singleton, List.flatMap_singleton]; rfl
+      tail_forward := by
+        simp only [List.flatMap_singleton]
+        rfl
+      tail_reverse := by
+        simp only [List.reverse_singleton, List.flatMap_singleton]
+        rfl }⟩
   | append_singleton order i ih =>
     have hn : ((root :: order) ++ [i]).Nodup := horder
     obtain ⟨hp, _, hdisjoint⟩ := List.nodup_append'.mp hn
@@ -678,67 +653,67 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
     have hir : i ≠ root := fun h => hi (List.mem_cons.mpr (Or.inl h))
     have retained {j : ι} (hj : j ∈ root :: order) : j ∈ root :: (order ++ [i]) :=
       List.mem_append.mpr (Or.inl hj)
-    have added : i ∈ root :: (order ++ [i]) := by
-      change i ∈ (root :: order) ++ [i]
-      exact List.mem_append.mpr (Or.inr (List.mem_singleton_self i))
+    have added : i ∈ root :: (order ++ [i]) :=
+      List.mem_cons_of_mem _ (List.mem_append.mpr (Or.inr (List.mem_singleton_self i)))
     obtain ⟨prev⟩ := ih (fun j hj => hG j (retained hj)) (fun j hj => hr j (retained hj))
       (fun j hj => hne j (retained hj)) hp
     let J := prev.graph
-    let s := prev.rotation
     let old := prev.liftDart
     let m := prev.rootDart
-    obtain ⟨K, t, joined, u, _, hK, ht, coord, flip, cover, step, hu, hun, front, back⟩ :=
-      s.exists_numericalGenusZero_glueDisjointMarkerEdges (r i) prev.endpointsDeclared (hG i added)
-        prev.genusZero (hr i added) m (marker i) prev.terminals_ne (hne i added)
+    obtain ⟨K, t, joined, u, hK, ht, coord, flip, cover, step, hu, hun, front, back⟩ :=
+      prev.rotation.exists_numericalGenusZero_glueDisjointMarkerEdges (r i) prev.endpointsDeclared
+        (hG i added) prev.genusZero (hr i added) m (marker i) prev.terminals_ne (hne i added)
     let tag : Dart J ⊕ Dart (G i) ↪ Σ j, Dart (G j) := ⟨Sum.elim old (tagged i), by
+      have hne_i (d : Dart J) (h : (old d).1 = i) : False :=
+        hi (h ▸ ((prev.mem_range_liftDart (old d)).mp ⟨d, rfl⟩).1)
       rintro (d | d) (e | e) he
       · exact congrArg Sum.inl (old.injective he)
-      · have h : (old d).1 = i := congrArg Sigma.fst he
-        exact False.elim (hi (h ▸ ((prev.mem_range_liftDart (old d)).mp ⟨d, rfl⟩).1))
-      · have h : (old e).1 = i := (congrArg Sigma.fst he).symm
-        exact False.elim (hi (h ▸ ((prev.mem_range_liftDart (old e)).mp ⟨e, rfl⟩).1))
+      · exact (hne_i d (congrArg Sigma.fst he)).elim
+      · exact (hne_i e (congrArg Sigma.fst he.symm)).elim
       · exact congrArg Sum.inr (tagged_injective i he)⟩
     let lift := joined.trans tag
-    have hu' : joined u.reverse = .inl m.reverse := by rw [flip, hu]; rfl
-    have frontName : u.vertex = 2 * m.vertex := by rw [coord u, hu]; rfl
+    have hlift (d : Dart K) : lift d = tag (joined d) := rfl
+    have htag_inl (x : Dart prev.graph) : tag (.inl x) = prev.liftDart x := rfl
+    have htag_inr (x : Dart (G i)) : tag (.inr x) = ⟨i, x⟩ := rfl
+    have hu' : joined u.reverse = .inl m.reverse :=
+      (flip u).trans (congrArg (Sum.map Dart.reverse Dart.reverse) hu)
+    have frontName : u.vertex = 2 * m.vertex := by
+      rw [coord u, hu]
+      rfl
     have backName : u.reverse.vertex = 2 * m.reverse.vertex := by
       rw [coord u.reverse, hu']
       rfl
     have ends (d : Dart K) :
         (d.vertex = u.vertex ↔ (lift d).2.vertex = (marker (lift d).1).vertex) ∧
-        (d.vertex = u.reverse.vertex ↔
-          (lift d).2.vertex = (marker (lift d).1).reverse.vertex) := by
-      rw [frontName, backName, coord d]
-      change (_ ↔ (tag (joined d)).2.vertex = (marker (tag (joined d)).1).vertex) ∧
-        (_ ↔ (tag (joined d)).2.vertex = (marker (tag (joined d)).1).reverse.vertex)
+        (d.vertex = u.reverse.vertex ↔ (lift d).2.vertex = (marker (lift d).1).reverse.vertex) := by
+      rw [frontName, backName, coord d, hlift d]
       cases joined d with
       | inl x =>
-        change (2 * x.vertex = 2 * m.vertex ↔ _) ∧ (2 * x.vertex = 2 * m.reverse.vertex ↔ _)
         exact ⟨(show 2 * x.vertex = 2 * m.vertex ↔ x.vertex = m.vertex by omega).trans
           (prev.vertex_at_terminals x).1, (show 2 * x.vertex = 2 * m.reverse.vertex ↔
           x.vertex = m.reverse.vertex by omega).trans (prev.vertex_at_terminals x).2⟩
       | inr x =>
-        change (_ ↔ x.vertex = (marker i).vertex) ∧ (_ ↔ x.vertex = (marker i).reverse.vertex)
+        change (_ = 2 * m.vertex ↔ x.vertex = (marker i).vertex) ∧
+          (_ = 2 * m.reverse.vertex ↔ x.vertex = (marker i).reverse.vertex)
         simp only [Sum.elim_inr]
-        by_cases hf : x.vertex = (marker i).vertex
-        · rw [ite_eq_left hf]
-          exact ⟨⟨fun _ => hf, fun _ => rfl⟩,
-            ⟨fun h => (prev.terminals_ne (by omega)).elim,
-              fun h => (hne i added (hf.symm.trans h)).elim⟩⟩
-        · by_cases hb : x.vertex = (marker i).reverse.vertex <;> simp [hf, hb] <;> omega
-    have tagLeft (xs : List (Dart J)) :
-        (xs.map Sum.inl).map tag = xs.map old := by
-      simp only [List.map_map]; rfl
-    have tagRight (xs : List (Dart (G i))) :
-        (xs.map Sum.inr).map tag = xs.map (tagged i) := by
-      simp only [List.map_map]; rfl
+        have hne' := hne i added
+        have htm : m.vertex ≠ m.reverse.vertex := prev.terminals_ne
+        by_cases h1 : x.vertex = (marker i).vertex
+        · rw [ite_eq_left h1]
+          exact ⟨by simp [h1], by simp [h1, hne', htm]⟩
+        · rw [ite_eq_right h1]
+          by_cases h2 : x.vertex = (marker i).reverse.vertex
+          · rw [ite_eq_left h2]
+            exact ⟨by simp [h2, hne'.symm, htm.symm], by simp [h2]⟩
+          · rw [ite_eq_right h2]
+            exact ⟨⟨by omega, fun h => (h1 h).elim⟩, ⟨by omega, fun h => (h2 h).elim⟩⟩
     have nextInterior (d : Dart K) (hf : d.vertex ≠ u.vertex) (hb : d.vertex ≠ u.reverse.vertex) :
-        lift (t.rotate d) = next (lift d) := by
+        lift (t.rotate d) = ⟨(lift d).1, (r (lift d).1).rotate (lift d).2⟩ := by
       have hfront : (tag (joined d)).2.vertex ≠ (marker (tag (joined d)).1).vertex :=
         fun h => hf ((ends d).1.mpr h)
       have hback : (tag (joined d)).2.vertex ≠ (marker (tag (joined d)).1).reverse.vertex :=
         fun h => hb ((ends d).2.mpr h)
-      change tag (joined (t.rotate d)) = next (tag (joined d))
+      rw [hlift (t.rotate d), hlift d]
       cases hd : joined d with
       | inl x =>
         rw [hd] at hfront hback
@@ -759,65 +734,49 @@ theorem exists_numericalGenusZero_glueMarkerList {ι : Type*} (G : ι → Graph)
       rootDart := u
       endpointsDeclared := hK
       genusZero := ht
-      lift_reverse := ?_
-      mem_range_liftDart := ?_
+      lift_reverse := fun d => by
+        rw [hlift d.reverse, hlift d, flip]
+        cases joined d with
+        | inl x => exact prev.lift_reverse x
+        | inr x => rfl
+      mem_range_liftDart := fun x => by
+        change x ∈ Set.range (tag ∘ joined) ↔ x.1 ∈ (root :: order) ++ [i] ∧ _
+        rw [Set.range_comp]
+        simp only [Set.mem_image, cover, List.mem_append, List.mem_singleton]
+        constructor
+        · rintro ⟨y | y, ⟨hy₁, hy₂⟩, rfl⟩
+          · obtain ⟨hin, hx⟩ := (prev.mem_range_liftDart (old y)).mp ⟨y, rfl⟩
+            exact ⟨Or.inl hin, hx⟩
+          · exact ⟨Or.inr rfl, fun _ =>
+              ⟨fun h => hy₁ (congrArg Sum.inr h), fun h => hy₂ (congrArg Sum.inr h)⟩⟩
+        · rintro ⟨hin | hin, hx⟩
+          · obtain ⟨y, hy⟩ := (prev.mem_range_liftDart x).mpr ⟨hin, hx⟩
+            exact ⟨.inl y, ⟨Sum.inl_ne_inr, Sum.inl_ne_inr⟩, hy⟩
+          · rcases x with ⟨j, x⟩
+            obtain rfl : j = i := hin
+            obtain ⟨h₁, h₂⟩ := hx hir
+            exact ⟨.inr x, ⟨fun h => h₁ (Sum.inr.inj h), fun h => h₂ (Sum.inr.inj h)⟩, rfl⟩
       vertex_at_terminals := ends
       rotate_interior := nextInterior
-      vertex_interior := ?_
-      lift_root := ?_
+      vertex_interior := fun d e hf hb =>
+        vertex_eq_iff_of_tagged_successor r t lift d e fun x hx =>
+          nextInterior x (hx.trans_ne hf) (hx.trans_ne hb)
+      lift_root := (congrArg tag hu).trans prev.lift_root
       terminals_ne := hun
-      tail_forward := ?_
-      tail_reverse := ?_ }⟩
-    · intro d
-      change tag (joined d.reverse) = reverse (tag (joined d))
-      rw [flip]
-      cases joined d with
-      | inl x => exact prev.lift_reverse x
-      | inr x => rfl
-    · intro x
-      change _ ↔ x.1 ∈ (root :: order) ++ [i] ∧ _
-      simp only [List.mem_append, List.mem_singleton]
-      constructor
-      · rintro ⟨d, hd⟩
-        change tag (joined d) = x at hd
-        cases hj : joined d with
-        | inl y =>
-          rw [hj] at hd
-          change old y = x at hd
-          obtain ⟨hin, hx⟩ := (prev.mem_range_liftDart x).mp ⟨y, hd⟩
-          exact ⟨Or.inl hin, hx⟩
-        | inr y =>
-          rw [hj] at hd
-          change tagged i y = x at hd
-          subst x
-          have hs := (cover (.inr y)).mp ⟨d, hj⟩
-          exact ⟨Or.inr rfl, fun _ => ⟨fun h => hs.1 (congrArg Sum.inr h),
-            fun h => hs.2 (congrArg Sum.inr h)⟩⟩
-      · rintro ⟨hin | hin, hx⟩
-        · obtain ⟨y, hy⟩ := (prev.mem_range_liftDart x).mpr ⟨hin, hx⟩
-          obtain ⟨d, hd⟩ := (cover (.inl y)).mpr ⟨Sum.inl_ne_inr, Sum.inl_ne_inr⟩
-          exact ⟨d, (congrArg tag hd).trans hy⟩
-        · rcases x with ⟨j, x⟩
-          change j = i at hin
-          subst j
-          obtain ⟨h₁, h₂⟩ := hx hir
-          obtain ⟨d, hd⟩ := (cover (.inr x)).mpr
-            ⟨fun h => h₁ (Sum.inr.inj h), fun h => h₂ (Sum.inr.inj h)⟩
-          exact ⟨d, congrArg tag hd⟩
-    · intro d e hf hb
-      exact vertex_eq_iff_of_tagged_successor r t lift d e fun x hx =>
-        nextInterior x (hx.trans_ne hf) (hx.trans_ne hb)
-    · exact (congrArg tag hu).trans prev.lift_root
-    · have h := congrArg (List.map tag) front
-      change (t.sourceTail u).map (fun d => tag (joined d)) =
-        ((root :: order) ++ [i]).flatMap forward
-      rw [List.flatMap_append, List.flatMap_singleton, ← prev.tail_forward]
-      simpa only [List.map_append, tagLeft, tagRight, List.map_map, Function.comp_def] using h
-    · have h := congrArg (List.map tag) back
-      change (t.sourceTail u.reverse).map (fun d => tag (joined d)) =
-        ((root :: order) ++ [i]).reverse.flatMap backward
-      rw [List.reverse_append, List.reverse_singleton, List.flatMap_append,
-        List.flatMap_singleton, ← prev.tail_reverse]
-      simpa only [List.map_append, tagLeft, tagRight, List.map_map, Function.comp_def] using h
+      tail_forward := by
+        have h := congrArg (List.map tag) front
+        change (t.sourceTail u).map (fun d => tag (joined d)) =
+          ((root :: order) ++ [i]).flatMap fun j => ((r j).sourceTail (marker j)).map (Sigma.mk j)
+        rw [List.flatMap_append, List.flatMap_singleton, ← prev.tail_forward]
+        simpa only [List.map_append, List.map_map, Function.comp_def, htag_inl, htag_inr, m] using h
+      tail_reverse := by
+        have h := congrArg (List.map tag) back
+        change (t.sourceTail u.reverse).map (fun d => tag (joined d)) =
+          ((root :: order) ++ [i]).reverse.flatMap fun j =>
+            ((r j).sourceTail (marker j).reverse).map (Sigma.mk j)
+        rw [List.reverse_append, List.reverse_singleton, List.flatMap_append,
+          List.flatMap_singleton, ← prev.tail_reverse]
+        simpa only [List.map_append, List.map_map, Function.comp_def,
+          htag_inl, htag_inr, m] using h }⟩
 
 end Cslib.Complexity.Graph.RotationSystem
