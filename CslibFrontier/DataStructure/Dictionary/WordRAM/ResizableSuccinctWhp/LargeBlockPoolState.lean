@@ -79,7 +79,11 @@ swaps and 2D coordinate transpositions.
 * `BlockPoolState.CoreValid.unresRemoveAt_unres`,
   `BlockPoolState.CoreValid.unresRemoveAt_blkMeta1_ne0`, `BlockPoolState.CoreValid.unresPush_unres`,
   `BlockPoolState.CoreValid.freeTb_inv`, `BlockPoolState.CoreValid.allocTbFor_inv`,
-  `BlockPoolState.allocTbFor_unchanged`, `BlockPoolState.CoreValid.tb_inv_of_same_tag02`:
+  `BlockPoolState.allocTbFor_unchanged`, `BlockPoolState.CoreValid.tb_inv_of_same_tag02`,
+  `BlockPoolState.CoreValid.tbHighWater_lt_of_freeTbTop_zero`,
+  `BlockPoolState.CoreValid.freeTbStack_top_lt`,
+  `BlockPoolState.CoreValid.allocTbFor_tbPhysBlk_pres`,
+  `BlockPoolState.allocTbFor_meta2_top`, `BlockPoolState.CoreValid.allocTbFor_tb_ne`:
   shared unreserved-stack and tail-block ID allocator invariant lemmas.
 
 ## References
@@ -1665,6 +1669,62 @@ theorem allocTbFor_unchanged (bp : BlockPoolState) (P_in : ℕ) :
         blkMeta1 := rfl, unresLen := rfl, unresStack := rfl, tailOwnerBkt := rfl,
         tailOwnerRing := rfl, topSwapAct := rfl, topSwapSrc := rfl, topSwapDst := rfl,
         topSwapCur := rfl, blkMeta2_ne := fun _ hne => Function.update_of_ne hne .. }
+
+/-- When the free tail-block stack is empty, `tbHighWater < 8 * bp.M` under `CoreValid`. -/
+theorem CoreValid.tbHighWater_lt_of_freeTbTop_zero {bp : BlockPoolState} (hv : bp.CoreValid)
+    (hz : bp.freeTbTop = 0) : bp.tbHighWater < 8 * bp.M := by
+  have hsup := hv.tbAlloc.tbHighWater_supply
+  obtain ⟨_, hlt8⟩ := hv.tail_block_card_lt
+  have hce := hv.tail_block_card_lt.1
+  rw [hz, zero_add, hce] at hsup
+  omega
+
+/-- The top entry on `freeTbStack` lies strictly below `8 * bp.M` under `CoreValid`. -/
+theorem CoreValid.freeTbStack_top_lt {bp : BlockPoolState} (hv : bp.CoreValid)
+    (hpos : 0 < bp.freeTbTop) : bp.freeTbStack (bp.freeTbTop - 1) < 8 * bp.M :=
+  (hv.tbAlloc.freeTb_valid (bp.freeTbTop - 1) (by omega)).1.trans_le
+    hv.tbAlloc.tbHighWater_le_max
+
+/-- `allocTbFor (bp.bFull + 1)` preserves `tbPhysBlk (bp.blkMeta2 P) = P` for every tail-owning
+block `P ≤ bp.bFull`. -/
+theorem CoreValid.allocTbFor_tbPhysBlk_pres {bp : BlockPoolState} (hv : bp.CoreValid)
+    {P : ℕ} (hP : P ≤ bp.bFull) (ht : bp.blkTag P = 0 ∨ bp.blkTag P = 2) :
+    (bp.allocTbFor (bp.bFull + 1)).tbPhysBlk (bp.blkMeta2 P) = P := by
+  unfold allocTbFor
+  by_cases hp : 0 < bp.freeTbTop
+  · rw [ite_eq_left hp]
+    dsimp only
+    rw [Function.update_of_ne ((hv.tbAlloc.freeTb_valid (bp.freeTbTop - 1) (by omega)).2 P hP ht)]
+    exact (hv.tbAlloc.tb_fwd P hP ht).2
+  · rw [ite_eq_right hp]
+    dsimp only
+    rw [Function.update_of_ne (hv.tbAlloc.tb_fwd P hP ht).1.ne]
+    exact (hv.tbAlloc.tb_fwd P hP ht).2
+
+/-- Allocated tail-block index and stack monotonicity after `bp.allocTbFor P`. -/
+theorem allocTbFor_meta2_top (bp : BlockPoolState) (P : ℕ) :
+    (bp.allocTbFor P).blkMeta2 P =
+      (if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater) ∧
+    (bp.allocTbFor P).tbPhysBlk
+      (if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater) = P ∧
+    (bp.allocTbFor P).freeTbTop ≤ bp.freeTbTop ∧
+    (bp.allocTbFor P).freeTbStack = bp.freeTbStack := by
+  unfold allocTbFor
+  by_cases hp : 0 < bp.freeTbTop
+  · simp only [ite_eq_left hp, Function.update_self, Nat.sub_le, and_self]
+  · simp only [ite_eq_right hp, Function.update_self, le_refl, and_self]
+
+/-- Any newly allocated tail-block ID is distinct from `bp.blkMeta2 P` for every live
+tail-owning block `P ≤ bp.bFull`. -/
+theorem CoreValid.allocTbFor_tb_ne {bp : BlockPoolState} (hv : bp.CoreValid)
+    {P : ℕ} (hP : P ≤ bp.bFull) (ht : bp.blkTag P = 0 ∨ bp.blkTag P = 2) :
+    (if 0 < bp.freeTbTop then bp.freeTbStack (bp.freeTbTop - 1) else bp.tbHighWater) ≠
+      bp.blkMeta2 P := by
+  by_cases hp : 0 < bp.freeTbTop
+  · rw [ite_eq_left hp]
+    exact ((hv.tbAlloc.freeTb_valid (bp.freeTbTop - 1) (by omega)).2 P hP ht).symm
+  · rw [ite_eq_right hp]
+    exact (hv.tbAlloc.tb_fwd P hP ht).1.ne'
 
 /-- Shared tail-block ID allocator invariant preservation whenever the set of tail-owning blocks
 `{P ≤ bFull | blkTag P ∈ {0, 2}}` and its `blkMeta2` / allocator tables are unchanged. -/
