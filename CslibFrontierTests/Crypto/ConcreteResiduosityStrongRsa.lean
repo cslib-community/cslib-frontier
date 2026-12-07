@@ -40,11 +40,21 @@ private def dcrDesc57 : BalancedModulus.Desc :=
 private noncomputable def dcrSetup57 : ℕ → PMF BalancedModulus.Desc :=
   fun _ => PMF.pure dcrDesc57
 
+private theorem dcrSetup57_modulus_ge :
+    ∀ d ∈ (dcrSetup57 0).support, 35 ≤ d.modulus := by
+  intro d hd
+  rw [dcrSetup57, PMF.support_pure, Set.mem_singleton_iff] at hd
+  subst hd
+  decide
+
 /-- Concrete `N = 35` (`(5, 7)`) DCR checks: fixed-modulus advantage `34 / 35`, exact
-`factorToDCR` advantage `≥ 34 / 35`, and arbitrary-`{Within}` `Game.IndistinguishableWithin`
-refutation below `34 / 35`. -/
+`factorToDCR` advantage `≥ 34 / 35`, unconditional `succProbability_dcrRandomGame_factorToDCR_le`
+on non-factoring `(1, 1)`, and arbitrary-`{Within}` `Game.IndistinguishableWithin` refutation below
+`34 / 35`. -/
 theorem dcr_desc57_checks :
     dcrAdvantage dcrDesc57.modulus (dcrFiniteDistinguisher dcrDesc57) = 34 / 35 ∧
+    Game.succProbability (dcrRandomGame dcrSetup57 (factorToDCR fun _ _ => pure (1, 1)) 0) ≤
+      (35 : ℝ≥0)⁻¹ ∧
     (34 / 35 : ℝ≥0) ≤ Game.advantage
       (dcrRealGame dcrSetup57 (factorToDCR fun _ _ => pure (5, 7)) 0)
       (dcrRandomGame dcrSetup57 (factorToDCR fun _ _ => pure (5, 7)) 0) ∧
@@ -66,11 +76,7 @@ theorem dcr_desc57_checks :
       (dcrRealGame dcrSetup57 (factorToDCR fun _ _ => pure (5, 7)) 0)
       (dcrRandomGame dcrSetup57 (factorToDCR fun _ _ => pure (5, 7)) 0) := by
     have hge := advantage_dcrGame_factorToDCR_ge dcrSetup57 (fun _ _ => pure (5, 7)) 0 35
-      (by decide)
-      (fun d hd => by
-        rw [dcrSetup57, PMF.support_pure, Set.mem_singleton_iff] at hd
-        subst hd
-        decide)
+      (by decide) dcrSetup57_modulus_ge
       (fun d hd ab hab => by
         rw [dcrSetup57, PMF.support_pure, Set.mem_singleton_iff] at hd
         rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hab
@@ -81,7 +87,10 @@ theorem dcr_desc57_checks :
       rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
       norm_num
     exact hconst ▸ hge
-  refine ⟨hfin, hadv, fun hW hlt => ?_⟩
+  refine ⟨hfin,
+    succProbability_dcrRandomGame_factorToDCR_le dcrSetup57 (fun _ _ => pure (1, 1)) 0 35
+      (by decide) dcrSetup57_modulus_ge,
+    hadv, fun hW hlt => ?_⟩
   exact Game.IndistinguishableWithin.not_of_lt 0 _ (factorToDCR fun _ _ => pure (5, 7)) hW
     (hlt.trans_le hadv)
 
