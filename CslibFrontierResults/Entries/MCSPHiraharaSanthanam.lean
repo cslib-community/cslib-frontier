@@ -35,6 +35,12 @@ register_result "hirahara-santhanam-mcsp-formula-lower-bound" where
     s(N) = 2^(√m / 2). In the source, §2.1 wire count is the inner circuit-size measure for \
     MCSP[s] (vs Lean's De Morgan gate count complexity interpretation), whereas §4.1 already uses \
     leaf size for De Morgan formulas (vs Lean's input-leaf formulaSize)."
-  review := .recorded
-  reviewNote := "Source-to-Lean mapping recorded from CCC 2017 (LIPIcs Vol. 79); awaiting \
-    independent source check."
+  review := .agentReviewed
+  reviewNote := "Independent AI agent primary-source check by srccheck-6d07-12131 (not human \
+    review) at commit c4af9b9ba9 against HiraharaSanthanam2017 CCC 2017 (LIPIcs Vol. 79, \
+    LIPIcs.CCC.2017.7.pdf, SHA-256 0b4db7bb; §1.1 Theorem 2 p. 7:4, §2.1–§2.2 pp. 7:5–7:6, \
+    §4 Theorem 26 & §§4.1–4.2 pp. 7:11–7:13), checking \
+    eventually_truthTableLength_rpow_le_formulaSize, \
+    eventually_truthTableLength_pow_le_formulaSize_pow, and opened definitions of formulaSize, \
+    Formula.leafSize, GapMCSP.yesSet, Language.slice, complexity, and hastadFormulaCutoff \
+    (PR #12131, issuecomment-7489880400)."
