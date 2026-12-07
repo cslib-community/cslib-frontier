@@ -7088,6 +7088,15 @@ IPEC 2015, LIPIcs 43, 282–293. https://doi.org/10.4230/LIPIcs.IPEC.2015.282 . 
 Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848), 2026-11-23: §2.1 and Definition 4; §3, Theorem 6 and its proof, printed pp. 286–289 (PDF pp. 5–8).
 The registered result is configuration-to-configuration PSPACE-completeness for planar AND/OR graphs with one fixed bandwidth bound, under the general graph encoding.
 
+<a id="vanmelkebeekwatson2012"></a>
+## vanmelkebeekwatson2012
+
+Dieter van Melkebeek and Thomas Watson.
+“Time-Space Efficient Simulations of Quantum Computations.”
+*Theory of Computing* 8(1), 1–51 (2012).
+DOI: https://doi.org/10.4086/toc.2012.v008a001.
+Bibliographic metadata checked against the Theory of Computing record on 2026-12-07; full paper text was not inspected for theorem-number locators, so [TimeSpace/CountingHierarchyTime.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/CountingHierarchyTime.lean) cites the paper as a whole for the time-bounded counting-hierarchy quantifier elimination framework.
+
 <a id="varian04"></a>
 ## varian04
 

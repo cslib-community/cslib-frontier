@@ -5552,6 +5552,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.EasySearch
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Certificate
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.CountingHierarchyTime
 public import CslibFrontier.Probability.HashFamily
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Width
 public import CslibFrontier.DataStructure.DisjointSet.Spec
