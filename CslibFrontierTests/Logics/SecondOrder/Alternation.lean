@@ -1,0 +1,129 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Logics.SecondOrder.Alternation
+
+/-!
+# Tests for second-order quantifier alternation and prenex normalization
+
+Concrete strict-`module` tests exercising `CslibFrontier.Logics.SecondOrder.Alternation` on
+empty and nonempty finite structures (`Empty`, `Fin 1`, `Bool`, `Fin 2`), covering
+`PrefixSentence`, negation duality, full-`SO` embedding, `withLinearOrder`, prenex normalization
+(`Sentence.exists_prefixSentence`), and `Σ_k^1` / `Π_k^1` definability.
+-/
+
+public section
+
+namespace CslibFrontierTests.Logics.SecondOrder.Alternation
+
+open FirstOrder Language Structure CategoryTheory BoundedFormula Cslib.Logic.SO
+
+/-- The unique empty-language structure on any type `M`. -/
+local instance (priority := low) instEmptyStructure (M : Type) : Language.empty.Structure M where
+  funMap f := f.elim
+  RelMap r := r.elim
+
+private abbrev unarySym : (Cslib.Logic.ESO.varLanguage (fun _ : Unit => 1)).Relations 1 :=
+  ⟨(), rfl⟩
+
+/-- `∃ R : unary, ∃ x, R(x)` as a `Σ_1^1` prenex sentence over the empty language. -/
+def existsNonemptyUnary : PrefixSentence Language.empty true 1 :=
+  .cons (ι := Unit) inferInstance (fun _ => 1)
+    (.nil (∃' Relations.boundedFormula₁ (Sum.inr unarySym) &0))
+
+private theorem realize_existsNonemptyUnary (M : Type) [Language.empty.Structure M] :
+    existsNonemptyUnary.Realize M ↔ Nonempty M := by
+  constructor
+  · rintro ⟨R, hR⟩
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := M) (arity := fun _ : Unit => 1) R
+    simp only [PrefixSentence.Realize, FirstOrder.Language.Sentence.Realize,
+      FirstOrder.Language.Formula.Realize, FirstOrder.Language.BoundedFormula.realize_ex] at hR
+    exact hR.elim fun x _ => ⟨x⟩
+  · rintro ⟨x⟩
+    refine ⟨fun _ => Set.univ, ?_⟩
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := M) (arity := fun _ : Unit => 1)
+      (fun _ => Set.univ)
+    simp only [PrefixSentence.Realize, FirstOrder.Language.Sentence.Realize,
+      FirstOrder.Language.Formula.Realize, FirstOrder.Language.BoundedFormula.realize_ex]
+    exact ⟨x, trivial⟩
+
+/-- On `Bool` and `Empty`, `existsNonemptyUnary` agrees with its full-`SO` embedding and its
+`Π_1^1` negation. -/
+theorem test_realize_toSentence_and_neg :
+    existsNonemptyUnary.toSentence.Realize Bool ∧ existsNonemptyUnary.neg.Realize Empty := by
+  refine ⟨(existsNonemptyUnary.realize_toSentence Bool).2
+    ((realize_existsNonemptyUnary Bool).2 ⟨true⟩), ?_⟩
+  rw [existsNonemptyUnary.realize_neg, realize_existsNonemptyUnary]
+  exact fun ⟨x⟩ => x.elim
+
+/-- A `Σ_1^1` sentence over `L.sum orderLanguage` expressing `∃ x y, x < y`. -/
+def hasOrderedPair :
+    PrefixSentence (Language.empty.sum Cslib.Logic.ESO.orderLanguage) true 1 :=
+  .cons (ι := Empty) inferInstance Empty.elim
+    (.nil (∃' ∃' Relations.boundedFormula₂ (Sum.inl (Sum.inr Cslib.Logic.ESO.ltSym)) &0 &1))
+
+/-- `withLinearOrder` distinguishes `Fin 2` (has a strict `<`-pair) from `Fin 1` (does not). -/
+theorem test_withLinearOrder_fin2_fin1 :
+    hasOrderedPair.withLinearOrder.Realize (Fin 2) ∧
+      ¬ hasOrderedPair.withLinearOrder.Realize (Fin 1) := by
+  constructor
+  · rw [PrefixSentence.realize_withLinearOrder_true]
+    refine ⟨Finite.equivFin (Fin 2), fun i => i.elim, ?_⟩
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := Fin 2) (arity := fun _ : Unit => 2)
+      (Cslib.Logic.ESO.orderRelOfEquiv (Finite.equivFin (Fin 2)))
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := Fin 2) (arity := Empty.elim)
+      (fun i => i.elim)
+    simp only [PrefixSentence.Realize, FirstOrder.Language.Sentence.Realize,
+      FirstOrder.Language.Formula.Realize, FirstOrder.Language.BoundedFormula.realize_ex]
+    refine ⟨(Finite.equivFin (Fin 2)).symm ⟨0, by rw [Nat.card_fin]; decide⟩,
+      (Finite.equivFin (Fin 2)).symm ⟨1, by rw [Nat.card_fin]; decide⟩, ?_⟩
+    change (Finite.equivFin (Fin 2) ((Finite.equivFin (Fin 2)).symm ⟨0, _⟩)).val <
+      (Finite.equivFin (Fin 2) ((Finite.equivFin (Fin 2)).symm ⟨1, _⟩)).val
+    simp only [Equiv.apply_symm_apply]
+    decide
+  · rw [PrefixSentence.realize_withLinearOrder_true]
+    rintro ⟨e, R, hR⟩
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := Fin 1) (arity := fun _ : Unit => 2)
+      (Cslib.Logic.ESO.orderRelOfEquiv e)
+    let _ := Cslib.Logic.ESO.varLanguage.structure (M := Fin 1) (arity := Empty.elim) R
+    simp only [PrefixSentence.Realize, FirstOrder.Language.Sentence.Realize,
+      FirstOrder.Language.Formula.Realize, FirstOrder.Language.BoundedFormula.realize_ex] at hR
+    rcases hR with ⟨x, y, hxy⟩
+    have hlt : (e x).val < (e y).val := hxy
+    have hcard : Nat.card (Fin 1) = 1 := Nat.card_fin 1
+    omega
+
+/-- Prenex normalization turns a non-prenex `SO.Sentence` (`∀ x, ∃ R, R(x)`) into a `Σ_k^1`
+`PrefixSentence` holding on both `Empty` and `Bool`. -/
+theorem test_exists_prefixSentence_nonprenex :
+    ∃ (k : ℕ) (Φ : PrefixSentence Language.empty true k),
+      Φ.Realize Empty ∧ Φ.Realize Bool := by
+  let φ : Cslib.Logic.SO.Sentence Language.empty :=
+    .all (Cslib.Logic.SO.BoundedFormula.exRel (fun _ : Unit => 1)
+      (.ofFirstOrder (Relations.boundedFormula₁ (Sum.inr unarySym) &0)))
+  obtain ⟨k, Φ, hΦ⟩ := Cslib.Logic.SO.Sentence.exists_prefixSentence.{0, 0, 0} φ
+  refine ⟨k, Φ, (hΦ Empty).1 fun x => x.elim, (hΦ Bool).1 fun _ => ?_⟩
+  rw [Cslib.Logic.SO.BoundedFormula.realize_exRel]
+  refine ⟨fun _ => Set.univ, ?_⟩
+  let _ := Cslib.Logic.ESO.varLanguage.structure (M := Bool) (arity := fun _ : Unit => 1)
+    (fun _ => Set.univ)
+  trivial
+
+/-- The class of nonempty finite structures is `Σ_1^1`-definable, its complement is
+`Π_1^1`-definable, and it is `SO`-definable via prenex normalization. -/
+theorem test_nonempty_hierarchy :
+    let K : Set (Bundled.{0} Language.empty.Structure) := {M | Nonempty M}
+    SigmaOneDefinable 1 K ∧ PiOneDefinable 1 Kᶜ ∧ Definable K := by
+  intro K
+  have hSig : SigmaOneDefinable 1 K :=
+    ⟨existsNonemptyUnary, fun M _ => (realize_existsNonemptyUnary M).symm⟩
+  exact ⟨hSig, compl_piOneDefinable_iff_sigmaOneDefinable.2 hSig,
+    (definable_iff_exists_sigmaOneDefinable K).2 ⟨1, hSig⟩⟩
+
+end CslibFrontierTests.Logics.SecondOrder.Alternation
