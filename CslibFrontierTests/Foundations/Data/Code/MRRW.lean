@@ -55,13 +55,13 @@ example : krawtchoukSmallestRoot 8 4 ≤ 4 - (1 / 2) * Real.sqrt 18 := by
 every nonempty binary code of length `4` and minimum distance `≥ 3`, and the hypotheses are
 non-vacuously witnessed by the repetition code `{0000, 1111}`. -/
 example :
-    (∀ C : Finset (Fin 4 → Bool), C.Nonempty → (3 : ℕ∞) ≤ minDist (C : Set (Fin 4 → Bool)) →
+    (∀ C : Finset (Fin 4 → Bool), (3 : ℕ∞) ≤ minDist (C : Set (Fin 4 → Bool)) →
       (C.card : ℝ) ≤ 3) ∧
     let C₀ : Finset (Fin 4 → Bool) := {fun _ => false, fun _ => true}
     C₀.Nonempty ∧ (3 : ℕ∞) ≤ minDist (C₀ : Set (Fin 4 → Bool)) := by
-  refine ⟨fun C hC hd => ?_, ⟨fun _ => false, by simp⟩, ?_⟩
+  refine ⟨fun C hd => ?_, ⟨fun _ => false, by simp⟩, ?_⟩
   · let α : ℕ → ℝ := fun k => match k with | 0 => 2 | 1 => 1 | _ => 0
-    have hlp := delsarte_lp_bound_of_coeffs hC hd α (by norm_num [α])
+    have hlp := delsarte_lp_bound_of_coeffs hd α (by norm_num [α])
       (fun k _ => by rcases k with _ | _ | k <;> norm_num [α])
       (fun j hj => by
         simp only [Fintype.card_fin, Finset.mem_Icc] at hj
@@ -82,21 +82,24 @@ example :
     · exact Nat.cast_le.mpr (by decide)
     · exact absurd rfl hxy
 
-/-- Concrete finite MRRW1 bound for `n = 4, d = 2, t = 1`: `r₁(4, 1) = 2 ≤ d`, so every binary
-code of length `4` and minimum distance `≥ 2` has size at most `4 · C(4, 2) = 24`. -/
-example (C : Finset (Fin 4 → Bool)) (hd : (2 : ℕ∞) ≤ minDist (C : Set (Fin 4 → Bool))) :
-    (C.card : ℝ) ≤ 24 := by
-  have hr : krawtchoukSmallestRoot (Fintype.card (Fin 4)) 1 ≤ (2 : ℕ) := by
+/-- Concrete finite MRRW1 bound in a non-trivial regime (`n = 10, d = 5, t = 1`):
+`r₁(10, 1) = 5 ≤ d`, so every binary code of length `10` and minimum distance `≥ 5` has size at
+most `4 · C(10, 2) = 180 < 2 ^ 10 = 1024`. -/
+example (C : Finset (Fin 10 → Bool)) (hd : (5 : ℕ∞) ≤ minDist (C : Set (Fin 10 → Bool))) :
+    (C.card : ℝ) ≤ 180 := by
+  have hr : krawtchoukSmallestRoot (Fintype.card (Fin 10)) 1 ≤ (5 : ℕ) := by
     rw [Fintype.card_fin]
-    have h := krawtchouk_eval_smallestRoot (n := 4) (k := 1) le_rfl (by omega)
+    have h := krawtchouk_eval_smallestRoot (n := 10) (k := 1) le_rfl (by omega)
     simp only [krawtchouk_one, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_mul,
       Polynomial.eval_ofNat, Polynomial.eval_X, Nat.cast_ofNat] at h
     norm_num
     linarith
   have hcard := mrrw1_card_le hd (t := 1) le_rfl (by simp) hr
   simp only [Fintype.card_fin] at hcard
-  norm_num [Nat.choose] at hcard
-  exact_mod_cast hcard
+  have hc : (10 : ℕ).choose 2 = 45 := by decide
+  rw [hc] at hcard
+  norm_num at hcard
+  exact hcard
 
 /-- Boundary values of `mrrw1Rate`: `mrrw1Rate 0 = 1` and `mrrw1Rate (1 / 2) = 0`. -/
 example : mrrw1Rate 0 = 1 ∧ mrrw1Rate (1 / 2) = 0 := by

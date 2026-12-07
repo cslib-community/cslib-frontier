@@ -8,42 +8,36 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BranchingProgram.ReadOnce
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Probability.Extractor.Basic
 public import CslibFrontier.Probability.Extractor.LeftoverHash
 public import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
-# DKSS Lagrange Curve Mergers, Weak-Source Extractors, and Read-Once Branching-Program Bounds
+# DKSS Lagrange Curve Mergers and Weak-Source Extractors
 
 Building on the multivariate Hasse calculus, Multiplicity Schwartz–Zippel lemma, and Lagrange curve
 merger in `CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod`, this module
-formalizes the DKSS somewhere-source curve merger, extractor compositions, weak-source
-seed-majority simulation, and a source-first read-once branching-program lower bound:
+formalizes the DKSS somewhere-source curve merger, two-universal hash composition, and weak-source
+seed-majority simulation:
 
 1. **DKSS Lagrange curve-tube incidence and somewhere-source curve merger**: we prove the
    heavy-tube incidence bound for degree-`(Λ - 1)` Lagrange curves (`curveTubeIncidenceBound_of_le`)
    and deduce the somewhere-`k`-source curve merger (`isSource_curveMerger`) into
-   `Cslib.Probability.PMF.IsSource` with exact min-entropy `log₂ K_out` (via probability-mass
-   redistribution, with zero `log₂(1 - ε)` loss), following [DvirKoppartySarafSudan2013].
-2. **Extractor composition and weak-source seed-majority simulation**: composing `curveMergerDist`
-   (with the curve seed `t : F` marginalized out) with strong extractors
-   (`dist_curveMergerExtractor_le`) or two-universal hashing (`dist_curveMergerTwoUniversal_le`,
-   [HILL1999], [Vadhan2012]) bounds `(s, output)` statistical distance to uniform on
-   `Seed × Output`; for any bounded-error predicate `V : Output → Bool`, voting over all seed pairs
-   `(t, s)` in `seedMajority` yields a weak-source failure-probability bound over `x ~ μ`
-   (`toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`) and a per-`(V, ans)` support
-   witness (`exists_seedMajority_eq_of_curveMergerExtractor`).
-3. **Read-once branching-program width lower bound**: any source-first `ReadOnceProgram`
-   ([HatamiHoza2024]) computing a strong `(k, ε)`-extractor ([NisanZuckerman1996]) with `ε < 1 / 2`
-   has strictly more than `2 ^ (N - k)` states (`rpow_lt_card_state_of_isStrongExtractor_readOnce`).
+   `Cslib.Probability.PMF.IsSource` with exact min-entropy `log₂ K_out` (via
+   `Cslib.Probability.PMF.isSource_of_heavy_le_exact`, with zero `log₂(1 - ε)` loss), following
+   [DvirKoppartySarafSudan2013].
+2. **Two-universal hashing and weak-source seed-majority simulation**: composing `curveMergerDist`
+   (with the curve seed `t : F` marginalized out) with two-universal hashing
+   (`dist_curveMergerTwoUniversal_le`, [HILL1999], [Vadhan2012]) bounds `(s, output)` statistical
+   distance to uniform on `Seed × Output`; for any bounded-error predicate `V : Output → Bool`,
+   voting over all seed pairs `(t, s)` in `seedMajority` yields a weak-source failure-probability
+   bound over `x ~ μ` (`toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`) and a
+   per-`(V, ans)` support witness (`exists_seedMajority_eq_of_curveMergerExtractor`).
 
 ## Main definitions
 
@@ -59,24 +53,19 @@ seed-majority simulation, and a source-first read-once branching-program lower b
 
 * `Cslib.Combinatorics.FiniteField.curveTubeIncidenceBound_of_le`,
   `Cslib.Combinatorics.FiniteField.isSource_curveMerger`,
-  `Cslib.Combinatorics.FiniteField.dist_curveMergerExtractor_le`,
   `Cslib.Combinatorics.FiniteField.dist_curveMergerTwoUniversal_le`,
   `Cslib.Combinatorics.FiniteField.toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`,
   `Cslib.Combinatorics.FiniteField.exists_seedMajority_eq_of_curveMergerExtractor`:
   DKSS curve-tube incidence discharge, exact-min-entropy somewhere-source merger bound,
-  marginalized-curve-seed extractor compositions, weak-source seed-majority failure bound, and
-  support averaging witness.
-* `Cslib.Combinatorics.FiniteField.rpow_lt_card_state_of_isStrongExtractor_readOnce`: source-first
-  read-once branching-program width lower bound from strong extractors.
+  two-universal hash composition, weak-source seed-majority failure bound, and support averaging
+  witness.
 
 ## References
 
 * [Z. Dvir, S. Kopparty, S. Saraf, and M. Sudan, *Extensions to the Method of Multiplicities, with
   Applications to Kakeya Sets and Mergers*][DvirKoppartySarafSudan2013]
-* [P. Hatami, W. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024]
 * [J. Håstad, R. Impagliazzo, L. Levin, M. Luby, *A Pseudorandom Generator from any One-way
   Function*][HILL1999]
-* [N. Nisan, D. Zuckerman, *Randomness is Linear in Space*][NisanZuckerman1996]
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6
 -/
 
@@ -85,7 +74,6 @@ public section
 namespace Cslib.Combinatorics.FiniteField
 
 open Finset MvPolynomial Cslib.Combinatorics.Kakeya Cslib.Probability Cslib.Probability.PMF
-  Cslib.BitString Cslib.BranchingPrograms
 open scoped BigOperators NNReal
 
 /-! ### Part 1: DKSS Lagrange Curve-Tube Incidence & Somewhere-Source Curve Merger -/
@@ -112,24 +100,6 @@ structure CurveTubeParams (F : Type*) (n Λ : ℕ) where
       ∀ (x : Fin Λ → (Fin n → F)) (i₀ : Fin Λ), x i₀ ∉ Z →
         #{t : F | lagrangeCurveMerger P.nodes x t ∈ B} * (P.mult - P.dropOrder + 1) ≤
           P.polyDeg * (Λ - 1)
-
-private theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDomain R]
-    {g : Polynomial R} (S : Finset R) :
-    ∑ b ∈ S, g.rootMultiplicity b ≤ g.natDegree := by
-  classical
-  have h1 : ∑ b ∈ S, g.rootMultiplicity b = ∑ b ∈ S, g.roots.count b :=
-    sum_congr rfl fun b _ => (Polynomial.count_roots g).symm
-  have h2 : ∑ b ∈ S, g.roots.count b = ∑ b ∈ S ∩ g.roots.toFinset, g.roots.count b := by
-    refine (Finset.sum_subset Finset.inter_subset_left fun b hb hnot => ?_).symm
-    have hnot' : b ∉ g.roots := fun hm =>
-      hnot (Finset.mem_inter.mpr ⟨hb, Multiset.mem_toFinset.mpr hm⟩)
-    exact Multiset.count_eq_zero_of_notMem hnot'
-  have h3 : ∑ b ∈ S ∩ g.roots.toFinset, g.roots.count b ≤
-      ∑ b ∈ g.roots.toFinset, g.roots.count b :=
-    Finset.sum_le_sum_of_subset Finset.inter_subset_right
-  have h4 : ∑ b ∈ g.roots.toFinset, g.roots.count b = Multiset.card g.roots :=
-    Multiset.toFinset_sum_count_eq g.roots
-  exact h1.le.trans (h2.le.trans (h3.trans (h4.le.trans (Polynomial.card_roots' g))))
 
 /-- **Unconditional Discharge of Curve-Tube Incidence** [DvirKoppartySarafSudan2013]: holds
 whenever `1 ≤ P.dropOrder ≤ P.mult`. -/
@@ -196,106 +166,8 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
             (P.mult - P.dropOrder + 1) := by rw [sum_const, smul_eq_mul]
       _ ≤ ∑ t ∈ univ.filter (fun t : F => lagrangeCurveMerger P.nodes x t ∈ B),
             g.rootMultiplicity t := sum_le_sum hrm_ge
-      _ ≤ g.natDegree := sum_rootMultiplicity_le_natDegree _
+      _ ≤ g.natDegree := sum_rootMultiplicity_le_natDegree g _
       _ ≤ P.polyDeg * (Λ - 1) := hg_deg
-
-private theorem isSource_of_heavy_le_exact {α : Type*} [Fintype α] (p : PMF α)
-    {K : ℕ} (hK_pos : 1 ≤ K) (hK_le : K ≤ Fintype.card α) {δ : ℝ≥0}
-    (hheavy : (p.toOuterMeasure {a | (K : ℝ)⁻¹ < (p a).toReal}).toReal ≤ δ) :
-    IsSource p (Real.logb 2 K) δ := by
-  classical
-  have hK_real_pos : (0 : ℝ) < (K : ℝ) := by exact_mod_cast hK_pos
-  have h2pow : (2 : ℝ) ^ (-(Real.logb 2 (K : ℝ))) = (K : ℝ)⁻¹ := by
-    rw [Real.rpow_neg zero_le_two, Real.rpow_logb two_pos (by norm_num) hK_real_pos]
-  set M : ℝ := (K : ℝ)⁻¹
-  set l : α → ℝ := fun a => min (p a).toReal M
-  set D : ℝ := ∑ a : α, ((p a).toReal - l a)
-  set R : ℝ := ∑ a : α, (M - l a)
-  have hl_le_p : ∀ a, l a ≤ (p a).toReal := fun a => min_le_left _ _
-  have hl_le_M : ∀ a, l a ≤ M := fun a => min_le_right _ _
-  have hl_nonneg : ∀ a, 0 ≤ l a := fun a => le_min ENNReal.toReal_nonneg (by positivity)
-  have hD_nonneg : 0 ≤ D := sum_nonneg fun a _ => sub_nonneg.mpr (hl_le_p a)
-  have hD_le_heavy : D ≤ (p.toOuterMeasure {a | M < (p a).toReal}).toReal := by
-    rw [toOuterMeasure_apply_toReal]
-    refine sum_le_sum fun a _ => ?_
-    simp only [Set.mem_ofPred_eq]
-    by_cases ha : M < (p a).toReal
-    · rw [ite_eq_left ha, show l a = M from min_eq_right ha.le]
-      have hM : 0 ≤ M := by positivity
-      linarith
-    · rw [ite_eq_right ha, show l a = (p a).toReal from min_eq_left (not_lt.mp ha), sub_self]
-  have hD_le_δ : D ≤ (δ : ℝ) := hD_le_heavy.trans hheavy
-  have hDR : D ≤ R := by
-    have hcard : (1 : ℝ) ≤ (Fintype.card α : ℝ) * M := by
-      rw [← div_eq_mul_inv, one_le_div hK_real_pos]
-      exact_mod_cast hK_le
-    have hsum_p : ∑ a : α, (p a).toReal = 1 := sum_toReal p
-    have hsum_M : ∑ _a : α, M = (Fintype.card α : ℝ) * M := by
-      rw [sum_const, card_univ, nsmul_eq_mul]
-    have hdiff : R - D = (Fintype.card α : ℝ) * M - 1 := by
-      dsimp only [R, D]
-      rw [sum_sub_distrib, sum_sub_distrib, hsum_M, hsum_p]
-      ring
-    linarith
-  by_cases hD0 : D = 0
-  · refine ⟨p, (le_minEntropy_iff p).mpr fun a => ?_,
-      StatisticallyClose.mono (zero_le (a := δ)) (StatisticallyClose.refl p)⟩
-    rw [h2pow]
-    have hterm : (p a).toReal - l a = 0 :=
-      (sum_eq_zero_iff_of_nonneg fun b _ => sub_nonneg.mpr (hl_le_p b)).mp hD0 a (mem_univ a)
-    exact (sub_eq_zero.mp hterm).le.trans (hl_le_M a)
-  · have hD_pos : 0 < D := lt_of_le_of_ne hD_nonneg (Ne.symm hD0)
-    have hR_pos : 0 < R := lt_of_lt_of_le hD_pos hDR
-    have hratio_le : D / R ≤ 1 := (div_le_one hR_pos).mpr hDR
-    have hratio_nonneg : 0 ≤ D / R := div_nonneg hD_nonneg hR_pos.le
-    set qfun : α → ℝ := fun a => l a + (D / R) * (M - l a)
-    have hq_nonneg : ∀ a, 0 ≤ qfun a := fun a =>
-      add_nonneg (hl_nonneg a) (mul_nonneg hratio_nonneg (sub_nonneg.mpr (hl_le_M a)))
-    have hq_le_M : ∀ a, qfun a ≤ M := fun a => by
-      have h1 : (D / R) * (M - l a) ≤ 1 * (M - l a) :=
-        mul_le_mul_of_nonneg_right hratio_le (sub_nonneg.mpr (hl_le_M a))
-      dsimp only [qfun]
-      linarith
-    have hq_sum : ∑ a : α, qfun a = 1 := by
-      have h1 : ∑ a : α, l a = 1 - D := by
-        have hsp : ∑ a : α, (p a).toReal = 1 := sum_toReal p
-        have hD' : D = (∑ a : α, (p a).toReal) - ∑ a : α, l a := by
-          dsimp only [D]
-          rw [sum_sub_distrib]
-        linarith
-      dsimp only [qfun]
-      rw [sum_add_distrib, ← mul_sum, h1, show (∑ a : α, (M - l a)) = R from rfl,
-        div_mul_cancel₀ _ hR_pos.ne']
-      ring
-    let q : PMF α := ⟨fun a => ENNReal.ofReal (qfun a), by
-      have hsum_enn : ∑ a : α, ENNReal.ofReal (qfun a) = 1 := by
-        rw [← ENNReal.ofReal_sum_of_nonneg (fun a _ => hq_nonneg a), hq_sum, ENNReal.ofReal_one]
-      rw [← hsum_enn]
-      exact hasSum_fintype _⟩
-    have hq_toReal : ∀ a, (q a).toReal = qfun a := fun a => ENNReal.toReal_ofReal (hq_nonneg a)
-    refine ⟨q, (le_minEntropy_iff q).mpr fun a => by rw [hq_toReal, h2pow]; exact hq_le_M a, ?_⟩
-    rw [StatisticallyClose, dist_eq]
-    have habs : ∀ a : α, |(p a).toReal - (q a).toReal| =
-        ((p a).toReal - l a) + (D / R) * (M - l a) := fun a => by
-      rw [hq_toReal]
-      by_cases ha : M < (p a).toReal
-      · have hlM : l a = M := min_eq_right ha.le
-        have hqM : qfun a = M := by simp only [qfun, hlM, sub_self, mul_zero, add_zero]
-        rw [hqM, hlM, sub_self, mul_zero, add_zero, abs_of_nonneg (by linarith)]
-      · have hlp : l a = (p a).toReal := min_eq_left (not_lt.mp ha)
-        have hsub : (p a).toReal - qfun a = -((D / R) * (M - l a)) := by
-          dsimp only [qfun]
-          rw [hlp]
-          ring
-        rw [hsub, abs_neg, abs_of_nonneg (mul_nonneg hratio_nonneg (sub_nonneg.mpr (hl_le_M a))),
-          hlp, sub_self, zero_add]
-    have hsum_abs : ∑ a : α, |(p a).toReal - (q a).toReal| = 2 * D := by
-      rw [sum_congr rfl fun a _ => habs a, sum_add_distrib, ← mul_sum,
-        show (∑ a : α, ((p a).toReal - l a)) = D from rfl,
-        show (∑ a : α, (M - l a)) = R from rfl, div_mul_cancel₀ _ hR_pos.ne']
-      ring
-    rw [hsum_abs]
-    linarith
 
 /-- Output distribution of the DKSS Lagrange curve merger on a joint block source `μ` (sampling
 `x ~ μ` and a uniform curve parameter `t : F`, then outputting `lagrangeCurveMerger nodes x t` with
@@ -460,26 +332,7 @@ theorem isSource_curveMerger
               (by positivity)
       _ = B_err := by rw [sum_toReal μ, one_mul]
 
-/-! ### Part 2: Extractor Composition, Weak-Source Seed-Majority, and `ReadOnceProgram` LB -/
-
-/-- **Curve-Merger + Strong-Extractor Composition**: composing `curveMergerDist P.nodes μ` (with
-the curve seed `t : F` marginalized out) with any strong `(Real.logb 2 K_out, ε_ext)`-extractor
-produces `(s, ext y s)` (revealing only the extractor seed `s : Seed`) within statistical distance
-`curveMergerError P k + ε_ext` of uniform on `Seed × Output`. -/
-theorem dist_curveMergerExtractor_le
-    {F Seed Output : Type*} [Field F] [Fintype F]
-    [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] {n Λ : ℕ}
-    (P : CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult)
-    {K_out : ℕ} (hK_pos : 1 ≤ K_out) (hK_le : K_out ≤ Fintype.card F ^ n)
-    (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
-    (ext : (Fin n → F) → Seed → Output) {ε_ext : ℝ}
-    (hExt : IsStrongExtractor ext (Real.logb 2 K_out) ε_ext)
-    (μ : PMF (Fin Λ → (Fin n → F))) (i₀ : Fin Λ) {k : ℝ}
-    (hk : k ≤ minEntropy (μ.map fun x => x i₀)) :
-    dist ((curveMergerDist P.nodes μ).bind fun y =>
-      (PMF.uniformOfFintype Seed).map fun s => (s, ext y s))
-      (PMF.uniformOfFintype (Seed × Output)) ≤ (curveMergerError P k : ℝ) + ε_ext :=
-  hExt.dist_le_of_isSource (isSource_curveMerger P hr hrm hK_pos hK_le hK μ i₀ hk)
+/-! ### Part 2: Two-Universal Hash Composition and Weak-Source Seed-Majority Simulation -/
 
 /-- **Curve-Merger + Two-Universal Hashing Composition**: composing `curveMergerDist P.nodes μ`
 (with the curve seed `t : F` marginalized out) with a two-universal hash family (`IsTwoUniversal`,
@@ -500,8 +353,8 @@ theorem dist_curveMergerTwoUniversal_le
     dist ((curveMergerDist P.nodes μ).bind fun y =>
       (PMF.uniformOfFintype Seed).map fun s => (s, hash s y))
       (PMF.uniformOfFintype (Seed × Output)) ≤ (curveMergerError P k : ℝ) + δ / 2 :=
-  dist_curveMergerExtractor_le P hr hrm hK_pos hK_le hK (fun y s => hash s y)
-    (hhash.isStrongExtractor_of_logb_le hδ hlog) μ i₀ hk
+  (hhash.isStrongExtractor_of_logb_le hδ hlog).dist_le_of_isSource
+    (isSource_curveMerger P hr hrm hK_pos hK_le hK μ i₀ hk)
 
 /-- Strict-majority vote of `V : Output → Bool` over all seed pairs `(t, s) : F × Seed` evaluating
 `ext (lagrangeCurveMerger nodes x t) s` on a fixed block tuple `x`. -/
@@ -723,145 +576,5 @@ theorem exists_seedMajority_eq_of_curveMergerExtractor
   have hpos : 0 < (μ.toOuterMeasure E).toReal := by linarith
   obtain ⟨x, hxE, hx_supp⟩ := (toOuterMeasure_toReal_pos_iff μ E).mp hpos
   exact ⟨x, hx_supp, hxE⟩
-
-private theorem readOnceProgram_eval_append {N r : ℕ} {S : Type*}
-    (prog : ReadOnceProgram (N + r) S Bool) (x : BitString N) (s : BitString r) :
-    prog.eval (Fin.append x s) =
-      prog.accept ((List.ofFn s).foldlIdx prog.stepAt
-        ((List.ofFn x).foldlIdx prog.stepAt prog.start) N) := by
-  rw [ReadOnceProgram.eval, ReadOnceProgram.finalState_eq]
-  have hsplit : List.ofFn (Fin.append x s) =
-      (List.ofFn (Fin.append x s)).take N ++ (List.ofFn (Fin.append x s)).drop N :=
-    (List.take_append_drop N _).symm
-  have htake : (List.ofFn (Fin.append x s)).take N = List.ofFn x := by
-    refine List.ext_getElem (by
-      rw [List.length_take, List.length_ofFn, List.length_ofFn,
-        min_eq_left (Nat.le_add_right N r)]) fun i _ hi₂ => ?_
-    rw [List.getElem_take, List.getElem_ofFn, List.getElem_ofFn]
-    have hiN : i < N := by simpa only [List.length_ofFn] using hi₂
-    exact Fin.append_left x s ⟨i, hiN⟩
-  have hdrop : (List.ofFn (Fin.append x s)).drop N = List.ofFn s := by
-    refine List.ext_getElem (by simp only [List.length_drop, List.length_ofFn,
-      Nat.add_sub_cancel_left]) fun i _ hi₂ => ?_
-    rw [List.getElem_drop, List.getElem_ofFn, List.getElem_ofFn]
-    have hir : i < r := by simpa only [List.length_ofFn] using hi₂
-    exact Fin.append_right x s ⟨i, hir⟩
-  rw [hsplit, htake, hdrop, List.foldlIdx_append, Nat.zero_add, List.length_ofFn]
-
-private theorem dist_uniform_graph_bool_eq_half {r : ℕ} (f : BitString r → Bool) :
-    dist ((PMF.uniformOfFintype (BitString r)).map fun s => (s, f s))
-      (PMF.uniformOfFintype (BitString r × Bool)) = 1 / 2 := by
-  rw [dist_eq, Fintype.sum_prod_type]
-  have hcard_r : (Fintype.card (BitString r) : ℝ) = (2 : ℝ) ^ r := by
-    rw [BitString.card]
-    push_cast
-    rfl
-  have hcard_rb : (Fintype.card (BitString r × Bool) : ℝ) = 2 * (2 : ℝ) ^ r := by
-    rw [Fintype.card_prod, BitString.card, Fintype.card_bool]
-    push_cast
-    ring
-  have hseed_sum : ∀ s : BitString r,
-      ∑ b : Bool,
-        |(((PMF.uniformOfFintype (BitString r)).map fun s' => (s', f s')) (s, b)).toReal -
-          ((PMF.uniformOfFintype (BitString r × Bool)) (s, b)).toReal| =
-        ((2 : ℝ) ^ r)⁻¹ := fun s => by
-    have hmap_val : ∀ b : Bool,
-        (((PMF.uniformOfFintype (BitString r)).map fun s' => (s', f s')) (s, b)).toReal =
-        if b = f s then ((2 : ℝ) ^ r)⁻¹ else 0 := fun b => by
-      rw [PMF.map_apply, tsum_eq_single s (fun s' hs' => by
-        rw [ite_eq_right (fun h => hs' (congrArg Prod.fst h).symm)])]
-      by_cases hb : b = f s
-      · rw [ite_eq_left (show (s, b) = (s, f s) from Prod.ext rfl hb), ite_eq_left hb,
-          PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_r]
-      · rw [ite_eq_right (fun h => hb (congrArg Prod.snd h)), ite_eq_right hb, ENNReal.toReal_zero]
-    have hu_val : ∀ b : Bool,
-        ((PMF.uniformOfFintype (BitString r × Bool)) (s, b)).toReal =
-          (2 * (2 : ℝ) ^ r)⁻¹ := fun b => by
-      rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_rb]
-    rw [Fintype.sum_bool, hmap_val true, hmap_val false, hu_val true, hu_val false]
-    have h2r_pos : (0 : ℝ) < (2 : ℝ) ^ r := by positivity
-    have hdiff_nonneg : 0 ≤ ((2 : ℝ) ^ r)⁻¹ - (2 * (2 : ℝ) ^ r)⁻¹ := by
-      rw [mul_inv]
-      linarith [inv_pos.mpr h2r_pos]
-    cases f s <;> simp only [↓reduceIte, Bool.true_eq_false, Bool.false_eq_true, zero_sub, abs_neg]
-    · rw [abs_of_nonneg (by positivity), abs_of_nonneg hdiff_nonneg]
-      field_simp
-      ring
-    · rw [abs_of_nonneg hdiff_nonneg, abs_of_nonneg (by positivity)]
-      field_simp
-      ring
-  rw [sum_congr rfl fun s _ => hseed_sum s, sum_const, card_univ, nsmul_eq_mul, hcard_r,
-    mul_inv_cancel₀ (by positivity : ((2 : ℝ) ^ r) ≠ 0)]
-
-/-- **Source-First `ReadOnceProgram` Width Lower Bound from `IsStrongExtractor`**: any read-once
-branching program ([HatamiHoza2024]) reading `N` source bits before `r` seed bits that computes a
-strong `(k, ε)`-extractor ([NisanZuckerman1996]) with `ε < 1 / 2` has strictly more than
-`2 ^ (N - k)` states. -/
-theorem rpow_lt_card_state_of_isStrongExtractor_readOnce {N r : ℕ} {S : Type*} [Fintype S]
-    (ext : BitString N → BitString r → Bool) {k ε : ℝ}
-    (hExt : IsStrongExtractor ext k ε) (hε : ε < 1 / 2)
-    (prog : ReadOnceProgram (N + r) S Bool)
-    (hComp : ∀ (x : BitString N) (s : BitString r),
-      prog.eval (Fin.append x s) = ext x s) :
-    (2 : ℝ) ^ ((N : ℝ) - k) < Fintype.card S := by
-  classical
-  let st : BitString N → S := fun x => (List.ofFn x).foldlIdx prog.stepAt prog.start
-  let g : S → BitString r → Bool := fun q s =>
-    prog.accept ((List.ofFn s).foldlIdx prog.stepAt q N)
-  have hfac : ∀ x s, ext x s = g (st x) s := fun x s => by
-    rw [← hComp x s, readOnceProgram_eval_append]
-  by_contra hle
-  push Not at hle
-  have hS_ne : (univ : Finset S).Nonempty := ⟨st (fun _ => false), mem_univ _⟩
-  have hfib_exists : ∃ q : S, (2 : ℝ) ^ k ≤ (#{x : BitString N | st x = q} : ℝ) := by
-    by_contra hno
-    push Not at hno
-    have hsum_nat : ∑ q : S, #{x : BitString N | st x = q} = 2 ^ N := by
-      have h1 := Finset.card_eq_sum_card_fiberwise (f := st) (s := (univ : Finset (BitString N)))
-        (t := (univ : Finset S)) (fun _ _ => mem_univ _)
-      rw [card_univ, BitString.card] at h1
-      exact h1.symm
-    have hsum_lt : (∑ q : S, (#{x : BitString N | st x = q} : ℝ)) <
-        (Fintype.card S : ℝ) * (2 : ℝ) ^ k :=
-      calc ∑ q : S, (#{x : BitString N | st x = q} : ℝ)
-          < ∑ _q : S, (2 : ℝ) ^ k := Finset.sum_lt_sum_of_nonempty hS_ne fun q _ => hno q
-        _ = (Fintype.card S : ℝ) * (2 : ℝ) ^ k := by rw [sum_const, card_univ, nsmul_eq_mul]
-    have hrhs_le : (Fintype.card S : ℝ) * (2 : ℝ) ^ k ≤ (2 : ℝ) ^ N :=
-      calc (Fintype.card S : ℝ) * (2 : ℝ) ^ k
-          ≤ (2 : ℝ) ^ ((N : ℝ) - k) * (2 : ℝ) ^ k :=
-            mul_le_mul_of_nonneg_right hle (by positivity)
-        _ = (2 : ℝ) ^ (N : ℝ) := by rw [← Real.rpow_add two_pos, sub_add_cancel]
-        _ = (2 : ℝ) ^ N := Real.rpow_natCast 2 N
-    cast_linarith [hsum_nat]
-  obtain ⟨q, hq_card⟩ := hfib_exists
-  set Fq : Finset (BitString N) := univ.filter fun x => st x = q
-  have hFq_pos : 0 < #Fq := by
-    exact_mod_cast (lt_of_lt_of_le (by positivity) hq_card : (0 : ℝ) < #Fq)
-  have hFq_ne : Fq.Nonempty := Finset.card_pos.mp hFq_pos
-  have hk_ent : k ≤ minEntropy (PMF.uniformOfFinset Fq hFq_ne) := by
-    rw [minEntropy_uniformOfFinset,
-      Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast hFq_pos)]
-    exact hq_card
-  have hdist := hExt (PMF.uniformOfFinset Fq hFq_ne) hk_ent
-  have hdet :
-      ((PMF.uniformOfFinset Fq hFq_ne).bind fun x =>
-        (PMF.uniformOfFintype (BitString r)).map fun s => (s, ext x s)) =
-      (PMF.uniformOfFintype (BitString r)).map fun s => (s, g q s) := by
-    ext p
-    rw [PMF.bind_apply]
-    have hcongr : ∀ x : BitString N,
-        (PMF.uniformOfFinset Fq hFq_ne) x *
-          ((PMF.uniformOfFintype (BitString r)).map fun s => (s, ext x s)) p =
-        (PMF.uniformOfFinset Fq hFq_ne) x *
-          ((PMF.uniformOfFintype (BitString r)).map fun s => (s, g q s)) p := fun x => by
-      by_cases hx : x ∈ Fq
-      · have hfn : (fun s : BitString r => (s, ext x s)) = (fun s : BitString r => (s, g q s)) :=
-          funext fun s => by rw [hfac x s, (mem_filter.mp hx).2]
-        rw [hfn]
-      · rw [(PMF.apply_eq_zero_iff _ x).mpr (by rwa [PMF.mem_support_uniformOfFinset_iff]),
-          zero_mul, zero_mul]
-    rw [tsum_congr hcongr, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hdet, dist_uniform_graph_bool_eq_half] at hdist
-  linarith
 
 end Cslib.Combinatorics.FiniteField

@@ -2285,7 +2285,7 @@ Cited in [CremerMcLean.lean](../CslibFrontier/GameTheory/Mechanism/CremerMcLean.
 ## crootlevpach2017
 
 Ernie Croot, Vsevolod F. Lev, and Péter Pál Pach.
-"Progression-free sets in ℤ_4^n are exponentially small."
+"Progression-free sets in $\mathbb{Z}_4^n$ are exponentially small."
 *Annals of Mathematics* 185(1), 331–337, 2017 (bibliography key `CrootLevPach2017`). https://doi.org/10.4007/annals.2017.185.1.7 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [EllenbergGijswijtCapSetAndNaslundSawin.lean](../CslibFrontier/Foundations/Combinatorics/Additive/EllenbergGijswijtCapSetAndNaslundSawin.lean).
 
@@ -4772,7 +4772,7 @@ Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEnt
 ## kirchberger1903
 
 Paul Kirchberger.
-"Über Tchebychefsche Annäherungsmethoden."
+"Über Tschebyschefsche Annäherungsmethoden."
 *Mathematische Annalen* 57, 509–540, 1903 (bibliography key `Kirchberger1903`). https://doi.org/10.1007/BF01445182 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
 
@@ -7045,7 +7045,7 @@ Foundations and Trends in Theoretical Computer Science 10(4), 283–424, 2016. h
 ## pellegrino1970
 
 Giuseppe Pellegrino.
-"Sul massimo ordine delle calotte in S_{4,3}."
+"Sul massimo ordine delle calotte in $S_{4,3}$."
 *Le Matematiche* 25, 149–157, 1970 (bibliography key `Pellegrino1970`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [EllenbergGijswijtCapSetAndNaslundSawin.lean](../CslibFrontier/Foundations/Combinatorics/Additive/EllenbergGijswijtCapSetAndNaslundSawin.lean).
@@ -7128,7 +7128,7 @@ Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/Noncommutat
 Gilles Pisier.
 "Probabilistic Methods in the Geometry of Banach Spaces."
 In Giorgio Letta and Maurizio Pratelli (eds.), *Probability and Analysis*, Lecture Notes in Mathematics 1206, 167–241, Springer, Berlin, Heidelberg, 1986 (bibliography key `Pisier1986`). https://doi.org/10.1007/BFb0076302 . Bibliographic metadata only; the published text was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
-Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) for the noncommutative Khintchine inequality, and by [GaussianMatchingCover.lean](../CslibFrontier/Foundations/Combinatorics/GaussianMatchingCover.lean).
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) for the noncommutative Khintchine inequality, by [Poincare.lean](../CslibFrontier/Foundations/Probability/Gaussian/Poincare.lean), and by [GaussianMatchingCover.lean](../CslibFrontier/Foundations/Combinatorics/GaussianMatchingCover.lean).
 
 <a id="pisier2012"></a>
 ## pisier2012

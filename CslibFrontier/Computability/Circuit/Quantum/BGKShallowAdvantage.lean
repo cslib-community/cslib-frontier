@@ -28,14 +28,14 @@ import Mathlib.Data.Fintype.BigOperators
 This module formalizes an unconditional separation between constant-depth quantum circuits and
 constant-depth bounded fan-in classical Boolean circuits for a 1D search (relation) problem
 following the **1D Magic Square Problem** of Bravyi, Gosset, König, and Tomamichel
-[BravyiGossetKonigTomamichel2020], §II, which streamlines the foundational 2D
+[BravyiGossetKonigTomamichel2020], which streamlines the foundational 2D
 Hidden Linear Function separation of Bravyi, Gosset, and König [BravyiGossetKonig2018] by embedding
 the Mermin–Peres magic square [Mermin1990], [Peres1990] into 1D entanglement swapping.
 
 ## Relation to the source
 
-The construction and classical reduction follow [BravyiGossetKonigTomamichel2020], §II
-(the 1D Magic Square problem) in the noiseless setting, with the following
+The construction and classical reduction follow the 1D Magic Square problem of
+[BravyiGossetKonigTomamichel2020] in the noiseless setting, with the following
 explicit choices and adaptations:
 
 * **Graph-state layout & quantum circuits**: Each site carries two parallel 1D path graph states
@@ -56,7 +56,7 @@ explicit choices and adaptations:
   Counting bad endpoint pairs on the 2-track readout gives the explicit uniform average-case upper
   bound `8 / 9 + 4 * L ^ 2 / (9 * (N - 1))` and exact logarithmic depth lower bound
   `N ≤ 4 * 4 ^ c.depth + 1` (for `N ≥ 2`), matching the asymptotic `8 / 9 + O(L ^ 2 / N)` behavior
-  of the 1D light-cone reduction in [BravyiGossetKonigTomamichel2020], §II with explicit constants
+  of the 1D light-cone reduction in [BravyiGossetKonigTomamichel2020] with explicit constants
   for this 2-track encoding.
 
 ## Construction and proof
@@ -68,7 +68,7 @@ explicit choices and adaptations:
    (Fin 3 → Bool)` and `bgkEncodeTags`) selecting two endpoints `i₁ < i₂` and magic-square
    questions `(r, c) ∈ Fin 3 × Fin 3`. Measuring internal path qubits in the `X`-basis and exterior
    qubits in the `Z`-basis teleports two Bell pairs to `(i₁, i₂)` up to a 4-bit Pauli frame
-   `bgkPauliFrame N i₁ i₂ z ∈ Bool⁴`.
+   `bgkPauliFrame N i₁ i₂ z : BGKPauliFrame`.
 2. **Depth-4 1D-local `QNC⁰` circuit (`bgkLayeredCircuit`) and single input-independent coherent
    `QNC⁰` circuit (`bgkCoherentLayeredCircuit`)**:
    - `bgkLayeredCircuit N τ` prepares the two 1D path graph states in 3 `τ`-independent disjoint
@@ -105,7 +105,7 @@ circuit) and proves the classical impossibility both for semantic light-cone fun
 canonical fan-in-2 `Cslib.Circuits.Circuit` De Morgan circuits. It does not formalize the 2D Hidden
 Linear Function construction of [BravyiGossetKonig2018], decision-class definitions `QNC⁰` / `NC⁰`,
 unbounded-fan-in `AC⁰` circuits, or the noisy 3D fault-tolerant extension of
-[BravyiGossetKonigTomamichel2020], §§III–IV.
+[BravyiGossetKonigTomamichel2020].
 
 ## Main definitions
 
@@ -113,8 +113,9 @@ unbounded-fan-in `AC⁰` circuits, or the noisy 3D fault-tolerant extension of
   `Cslib.Quantum.bgkEncodeTags`: site tags and their 3-bit binary encoding.
 * `Cslib.Quantum.bgkQubits`, `Cslib.Quantum.bgkTrackQubit`, `Cslib.Quantum.bgkInEmb`,
   `Cslib.Quantum.bgkWorkEmb`: 2-track 1D qubit indexing and coherent register embeddings.
-* `Cslib.Quantum.bgkSymp`, `Cslib.Quantum.bgkSympInner`, `Cslib.Quantum.bgkPauliFrame`,
-  `Cslib.Quantum.bgkAccepts`: magic-square symplectic inner product and relation verifier.
+* `Cslib.Quantum.BGKPauliFrame`, `Cslib.Quantum.bgkSymp`, `Cslib.Quantum.bgkSympInner`,
+  `Cslib.Quantum.bgkPauliFrame`, `Cslib.Quantum.bgkAccepts`: magic-square symplectic Pauli frame,
+  inner product, and relation verifier.
 * `Cslib.Quantum.IsDisjointLayer`, `Cslib.Quantum.bgkLayeredCircuit`, `Cslib.Quantum.bgkCircuit`,
   `Cslib.Quantum.bgkCoherentLayeredCircuit`, `Cslib.Quantum.bgkCoherentCircuit`: depth-4
   site-local and depth-6 input-independent coherent `QNC⁰` circuits.
@@ -123,15 +124,11 @@ unbounded-fan-in `AC⁰` circuits, or the noisy 3D fault-tolerant extension of
 
 ## Main results
 
-* `Cslib.Quantum.bgkSympInner_row_xor`, `Cslib.Quantum.bgkSympInner_col_xor`: exact `𝔽₂⁴`
-  symplectic zero-sum invariance along every row and column of the magic square.
-* `Cslib.Quantum.bgkLayeredCircuit_depth`, `Cslib.Quantum.bgkLayeredCircuit_disjoint`,
-  `Cslib.Quantum.bgkLayeredCircuit_gate_arity`, `Cslib.Quantum.bgkLayeredCircuit_init_indep`,
+* `Cslib.Quantum.bgkLayeredCircuit_disjoint`, `Cslib.Quantum.bgkLayeredCircuit_gate_arity`,
   `Cslib.Quantum.bgkLayeredCircuit_layer4_site_local`,
   `Cslib.Quantum.bgkLayeredCircuit_nearestNeighbor`,
   `Cslib.Quantum.bgkCircuit_measure_accepts_eq_one`: depth-4 1D-local `QNC⁰` upper bound.
-* `Cslib.Quantum.bgkCoherentLayeredCircuit_depth`,
-  `Cslib.Quantum.bgkCoherentLayeredCircuit_disjoint`,
+* `Cslib.Quantum.bgkCoherentLayeredCircuit_disjoint`,
   `Cslib.Quantum.bgkCoherentLayeredCircuit_gate_arity`,
   `Cslib.Quantum.bgkCoherentCircuit_measure_accepts_eq_one`: single input-independent coherent
   `QNC⁰` circuit succeeding with probability `1`.
@@ -147,7 +144,7 @@ unbounded-fan-in `AC⁰` circuits, or the noisy 3D fault-tolerant extension of
 * [S. Bravyi, D. Gosset, R. König, *Quantum advantage with shallow
   circuits*][BravyiGossetKonig2018] (foundational 2D HLF `QNC⁰` vs. `NC⁰` separation).
 * [S. Bravyi, D. Gosset, R. König, M. Tomamichel, *Quantum advantage with noisy shallow
-  circuits*][BravyiGossetKonigTomamichel2020], §II (1D Magic Square problem and
+  circuits*][BravyiGossetKonigTomamichel2020] (1D Magic Square problem and
   classical light-cone reduction).
 * [N. D. Mermin, *Simple unified form for the major no-hidden-variables theorems*][Mermin1990].
 * [A. Peres, *Incompatible results of quantum measurements*][Peres1990].
@@ -191,37 +188,48 @@ column `c`, `path` on sites strictly between `i₁` and `i₂`, and `off` outsid
     · rw [h0]; omega
     · rw [h1]; omega⟩
 
-/-- Symplectic representation `(x₀, z₀, x₁, z₁) ∈ Bool⁴` of the Mermin–Peres magic-square Pauli
-operator `M_{r, c}`: row `0` is `(I⊗X, X⊗I, X⊗X)`, row `1` is `(Z⊗I, I⊗Z, Z⊗Z)`, and row `2` is
-`(Z⊗X, X⊗Z, Y⊗Y)`. -/
-@[expose] def bgkSymp : Fin 3 → Fin 3 → Bool × Bool × Bool × Bool
-  | 0, 0 => (false, false, true, false)
-  | 0, 1 => (true, false, false, false)
-  | 0, 2 => (true, false, true, false)
-  | 1, 0 => (false, true, false, false)
-  | 1, 1 => (false, false, false, true)
-  | 1, 2 => (false, true, false, true)
-  | 2, 0 => (false, true, true, false)
-  | 2, 1 => (true, false, false, true)
-  | 2, 2 => (true, true, true, true)
+/-- Symplectic 4-bit Pauli vector `(x₀, z₀, x₁, z₁) ∈ 𝔽₂⁴` on two tracks, representing either a
+Mermin–Peres magic-square Pauli operator (`bgkSymp`) or a teleported Pauli frame
+(`bgkPauliFrame`). -/
+structure BGKPauliFrame where
+  /-- Track-0 `X` bit. -/
+  x₀ : Bool
+  /-- Track-0 `Z` bit. -/
+  z₀ : Bool
+  /-- Track-1 `X` bit. -/
+  x₁ : Bool
+  /-- Track-1 `Z` bit. -/
+  z₁ : Bool
+  deriving DecidableEq
 
-/-- The `𝔽₂`-linear Pauli-frame sign bit `⟨M_{r, c}, f⟩` for a 4-bit frame `f = (qX₀, qZ₀, qX₁,
-qZ₁)`. -/
-@[expose] def bgkSympInner (r c : Fin 3) (f : Bool × Bool × Bool × Bool) : Bool :=
-  let (mx₀, mz₀, mx₁, mz₁) := bgkSymp r c
-  let (fx₀, fz₀, fx₁, fz₁) := f
-  ((mx₀ && fx₀) ^^ (mz₀ && fz₀)) ^^ ((mx₁ && fx₁) ^^ (mz₁ && fz₁))
+/-- Symplectic representation of the Mermin–Peres magic-square Pauli operator `M_{r, c}`: row `0`
+is `(I⊗X, X⊗I, X⊗X)`, row `1` is `(Z⊗I, I⊗Z, Z⊗Z)`, and row `2` is `(Z⊗X, X⊗Z, Y⊗Y)`. -/
+@[expose] def bgkSymp : Fin 3 → Fin 3 → BGKPauliFrame
+  | 0, 0 => ⟨false, false, true, false⟩
+  | 0, 1 => ⟨true, false, false, false⟩
+  | 0, 2 => ⟨true, false, true, false⟩
+  | 1, 0 => ⟨false, true, false, false⟩
+  | 1, 1 => ⟨false, false, false, true⟩
+  | 1, 2 => ⟨false, true, false, true⟩
+  | 2, 0 => ⟨false, true, true, false⟩
+  | 2, 1 => ⟨true, false, false, true⟩
+  | 2, 2 => ⟨true, true, true, true⟩
+
+/-- The `𝔽₂`-linear Pauli-frame sign bit `⟨M_{r, c}, f⟩` for a 4-bit frame `f : BGKPauliFrame`. -/
+@[expose] def bgkSympInner (r c : Fin 3) (f : BGKPauliFrame) : Bool :=
+  let m := bgkSymp r c
+  ((m.x₀ && f.x₀) ^^ (m.z₀ && f.z₀)) ^^ ((m.x₁ && f.x₁) ^^ (m.z₁ && f.z₁))
 
 /-- Exact row zero-sum invariance: along every row `r` of the magic square, the three Pauli-frame
-sign flips XOR to `false` for every `f ∈ Bool⁴`. -/
-theorem bgkSympInner_row_xor (r : Fin 3) (f : Bool × Bool × Bool × Bool) :
+sign flips XOR to `false` for every `f : BGKPauliFrame`. -/
+theorem bgkSympInner_row_xor (r : Fin 3) (f : BGKPauliFrame) :
     ((bgkSympInner r 0 f ^^ bgkSympInner r 1 f) ^^ bgkSympInner r 2 f) = false := by
   rcases f with ⟨a, b, c, d⟩
   fin_cases r <;> cases a <;> cases b <;> cases c <;> cases d <;> rfl
 
 /-- Exact column zero-sum invariance: along every column `c` of the magic square, the three
-Pauli-frame sign flips XOR to `false` for every `f ∈ Bool⁴`. -/
-theorem bgkSympInner_col_xor (c : Fin 3) (f : Bool × Bool × Bool × Bool) :
+Pauli-frame sign flips XOR to `false` for every `f : BGKPauliFrame`. -/
+theorem bgkSympInner_col_xor (c : Fin 3) (f : BGKPauliFrame) :
     ((bgkSympInner 0 c f ^^ bgkSympInner 1 c f) ^^ bgkSympInner 2 c f) = false := by
   rcases f with ⟨a, b, d, e⟩
   fin_cases c <;> cases a <;> cases b <;> cases d <;> cases e <;> rfl
@@ -245,11 +253,11 @@ private def bgkFrameZ (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2)
       2 * i₁.val < w.val ∧ w.val < 2 * i₂.val ∧ w.val % 2 = 1)
     (fun w => z (bgkTrackQubit N t w))
 
-/-- The 4-bit Pauli frame `(qX₀, qZ₀, qX₁, qZ₁)` determined by the path and boundary outcomes. -/
+/-- The 4-bit Pauli frame determined by the path and boundary outcomes. -/
 def bgkPauliFrame (N : ℕ) (i₁ i₂ : Fin N)
-    (z : Fin (bgkQubits N) → Bool) : Bool × Bool × Bool × Bool :=
-  (bgkFrameX N i₁ i₂ 0 z, bgkFrameZ N i₁ i₂ 0 z,
-   bgkFrameX N i₁ i₂ 1 z, bgkFrameZ N i₁ i₂ 1 z)
+    (z : Fin (bgkQubits N) → Bool) : BGKPauliFrame :=
+  ⟨bgkFrameX N i₁ i₂ 0 z, bgkFrameZ N i₁ i₂ 0 z,
+   bgkFrameX N i₁ i₂ 1 z, bgkFrameZ N i₁ i₂ 1 z⟩
 
 /-- Even track position `2 * s` in `Fin (2 * N - 1)` for a site `s : Fin N`. -/
 private def bgkSitePos (N : ℕ) (s : Fin N) : Fin (2 * N - 1) :=
@@ -271,7 +279,7 @@ private def bgkBobBits (N : ℕ) (i₂ : Fin N) (c : Fin 3) (z : Fin (bgkQubits 
   (b₀, b₁, (b₀ ^^ b₁) ^^ decide (c = 2))
 
 /-- Acceptance relation for the 1D 2-track magic-square search problem (adapting the 1D Magic
-Square problem of [BravyiGossetKonigTomamichel2020], §II; see `## Relation to the source`): Alice's
+Square problem of [BravyiGossetKonigTomamichel2020]; see `## Relation to the source`): Alice's
 `c`-th entry and Bob's `r`-th entry differ by the Pauli-frame sign bit
 `bgkSympInner r c (bgkPauliFrame ...)`. -/
 def bgkAccepts (N : ℕ) (i₁ i₂ : Fin N) (r c : Fin 3)
@@ -1096,9 +1104,9 @@ private theorem cnot_apply (y x : Fin 2 → Bool) :
 /-- Local Alice and Bob involution identities across all 9 cells `(r, c) ∈ Fin 3 × Fin 3`. -/
 private theorem rowGate_involution (r c : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
     let m := bgkSymp r c
-    let ySign : ℂ := if m.1 && m.2.1 && m.2.2.1 && m.2.2.2 then -1 else 1
-    (signVal ((m.2.1 && x₀) ^^ (m.2.2.2 && x₁)) : ℂ) *
-      (rowGate r : Matrix _ _ ℂ) ![z₀, z₁] ![x₀ ^^ m.1, x₁ ^^ m.2.2.1] =
+    let ySign : ℂ := if m.x₀ && m.z₀ && m.x₁ && m.z₁ then -1 else 1
+    (signVal ((m.z₀ && x₀) ^^ (m.z₁ && x₁)) : ℂ) *
+      (rowGate r : Matrix _ _ ℂ) ![z₀, z₁] ![x₀ ^^ m.x₀, x₁ ^^ m.x₁] =
     ySign * (signVal (Cslib.PCP.TwoProverGame.entry₃ (z₀, z₁, z₀ ^^ z₁) c) : ℂ) *
       (rowGate r : Matrix _ _ ℂ) ![z₀, z₁] ![x₀, x₁] := by
   fin_cases r <;> fin_cases c <;> cases z₀ <;> cases z₁ <;> cases x₀ <;> cases x₁ <;>
@@ -1110,9 +1118,9 @@ private theorem rowGate_involution (r c : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
 
 private theorem colGate_involution (r c : Fin 3) (z₀ z₁ x₀ x₁ : Bool) :
     let m := bgkSymp r c
-    let ySign : ℂ := if m.1 && m.2.1 && m.2.2.1 && m.2.2.2 then -1 else 1
-    (signVal ((m.2.1 && x₀) ^^ (m.2.2.2 && x₁)) : ℂ) *
-      (colGate c : Matrix _ _ ℂ) ![z₀, z₁] ![x₀ ^^ m.1, x₁ ^^ m.2.2.1] =
+    let ySign : ℂ := if m.x₀ && m.z₀ && m.x₁ && m.z₁ then -1 else 1
+    (signVal ((m.z₀ && x₀) ^^ (m.z₁ && x₁)) : ℂ) *
+      (colGate c : Matrix _ _ ℂ) ![z₀, z₁] ![x₀ ^^ m.x₀, x₁ ^^ m.x₁] =
     ySign *
       (signVal (Cslib.PCP.TwoProverGame.entry₃ (z₀, z₁, (z₀ ^^ z₁) ^^ decide (c = 2)) r) : ℂ) *
       (colGate c : Matrix _ _ ℂ) ![z₀, z₁] ![x₀, x₁] := by
@@ -2271,8 +2279,8 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
     let v₁ := bgkTrackQubit N 1 (bgkSitePos N i₂)
     let m := bgkSymp r c
     let y : Fin (bgkQubits N) → Bool := fun q =>
-      x q ^^ (if q.val < 2 * N - 1 then trackFlipBit (2 * i₁.val) (2 * i₂.val) m.1 m.2.1 q.val
-        else trackFlipBit (2 * i₁.val) (2 * i₂.val) m.2.2.1 m.2.2.2 (q.val - (2 * N - 1)))
+      x q ^^ (if q.val < 2 * N - 1 then trackFlipBit (2 * i₁.val) (2 * i₂.val) m.x₀ m.z₀ q.val
+        else trackFlipBit (2 * i₁.val) (2 * i₂.val) m.x₁ m.z₁ (q.val - (2 * N - 1)))
     (rowGate r : Matrix _ _ ℂ) ![z u₀, z u₁] ![y u₀, y u₁] *
       (colGate c : Matrix _ _ ℂ) ![z v₀, z v₁] ![y v₀, y v₁] *
       (∏ q ∈ (bgkInternalWires N i₁ i₂).toFinset, (signVal (z q && y q) : ℂ)) *
@@ -2285,8 +2293,8 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
   have hy_track : ∀ (t : Fin 2) (w : Fin (2 * N - 1)),
       y (bgkTrackQubit N t w) =
         (x (bgkTrackQubit N t w) ^^
-          if t = 0 then trackFlipBit (2 * i₁.val) (2 * i₂.val) m.1 m.2.1 w.val
-          else trackFlipBit (2 * i₁.val) (2 * i₂.val) m.2.2.1 m.2.2.2 w.val) := fun t w => by
+          if t = 0 then trackFlipBit (2 * i₁.val) (2 * i₂.val) m.x₀ m.z₀ w.val
+          else trackFlipBit (2 * i₁.val) (2 * i₂.val) m.x₁ m.z₁ w.val) := fun t w => by
     fin_cases t
     · simp only [y, bgkTrackQubit, zero_mul, zero_add, w.isLt, ↓reduceIte]
       rfl
@@ -2296,16 +2304,16 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
   have hy0 := fun w => by simpa using hy_track 0 w
   have hy1 := fun w => by simpa using hy_track 1 w
   have hle : i₁.val ≤ i₂.val := by omega
-  have hy_u0 : y u₀ = (x u₀ ^^ m.1) := by simp [u₀, hy0, bgkSitePos, trackFlipBit, hle]
-  have hy_u1 : y u₁ = (x u₁ ^^ m.2.2.1) := by simp [u₁, hy1, bgkSitePos, trackFlipBit, hle]
-  have hy_v0 : y v₀ = (x v₀ ^^ m.1) := by simp [v₀, hy0, bgkSitePos, trackFlipBit, hle]
-  have hy_v1 : y v₁ = (x v₁ ^^ m.2.2.1) := by simp [v₁, hy1, bgkSitePos, trackFlipBit, hle]
+  have hy_u0 : y u₀ = (x u₀ ^^ m.x₀) := by simp [u₀, hy0, bgkSitePos, trackFlipBit, hle]
+  have hy_u1 : y u₁ = (x u₁ ^^ m.x₁) := by simp [u₁, hy1, bgkSitePos, trackFlipBit, hle]
+  have hy_v0 : y v₀ = (x v₀ ^^ m.x₀) := by simp [v₀, hy0, bgkSitePos, trackFlipBit, hle]
+  have hy_v1 : y v₁ = (x v₁ ^^ m.x₁) := by simp [v₁, hy1, bgkSitePos, trackFlipBit, hle]
   rw [prod_bgkInternalWires_eq_tracks, prod_bgkInternalWires_eq_tracks,
     bgkEdgeSign, bgkEdgeSign, Fin.prod_univ_two, Fin.prod_univ_two,
     hy_u0, hy_u1, hy_v0, hy_v1]
   simp_rw [hy0, hy1]
-  have htr0 := track_edge_h_flip N hlt 0 m.1 m.2.1 z x (hv 0)
-  have htr1 := track_edge_h_flip N hlt 1 m.2.2.1 m.2.2.2 z x (hv 1)
+  have htr0 := track_edge_h_flip N hlt 0 m.x₀ m.z₀ z x (hv 0)
+  have htr1 := track_edge_h_flip N hlt 1 m.x₁ m.z₁ z x (hv 1)
   dsimp only at htr0 htr1
   have hrearr : ∀ R C h0 h1 p0 p1 : ℂ,
       R * C * (h0 * h1) * (p0 * p1) = R * C * (p0 * h0) * (p1 * h1) :=
@@ -2318,10 +2326,10 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
       show (a ^^ (b && (c ^^ d))) = (a ^^ (b && c) ^^ (b && d)) by
         cases a <;> cases b <;> cases c <;> cases d <;> rfl]
   set f0 : ℂ :=
-    (signVal ((m.1 && bgkFrameX N i₁ i₂ 0 z) ^^ (m.2.1 && bgkFrameZ N i₁ i₂ 0 z)) : ℂ)
+    (signVal ((m.x₀ && bgkFrameX N i₁ i₂ 0 z) ^^ (m.z₀ && bgkFrameZ N i₁ i₂ 0 z)) : ℂ)
   set f1 : ℂ :=
-    (signVal ((m.2.2.1 && bgkFrameX N i₁ i₂ 1 z) ^^ (m.2.2.2 && bgkFrameZ N i₁ i₂ 1 z)) : ℂ)
-  set yPh : ℂ := if m.1 && m.2.1 && m.2.2.1 && m.2.2.2 then (-1 : ℂ) else 1
+    (signVal ((m.x₁ && bgkFrameX N i₁ i₂ 1 z) ^^ (m.z₁ && bgkFrameZ N i₁ i₂ 1 z)) : ℂ)
+  set yPh : ℂ := if m.x₀ && m.z₀ && m.x₁ && m.z₁ then (-1 : ℂ) else 1
   set sA : ℂ := (signVal (Cslib.PCP.TwoProverGame.entry₃ (z u₀, z u₁, z u₀ ^^ z u₁) c) : ℂ)
   set sB : ℂ := (signVal (Cslib.PCP.TwoProverGame.entry₃
       (z v₀, z v₁, (z v₀ ^^ z v₁) ^^ decide (c = 2)) r) : ℂ)
@@ -2329,7 +2337,7 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
     show bgkTrackQubit N 0 (bgkSitePos N i₂) = v₀ from rfl,
     show bgkTrackQubit N 1 (bgkSitePos N i₁) = u₁ from rfl,
     show bgkTrackQubit N 1 (bgkSitePos N i₂) = v₁ from rfl,
-    hsplit _ m.2.1 (x u₀) (x v₀), hsplit _ m.2.2.2 (x u₁) (x v₁)]
+    hsplit _ m.z₀ (x u₀) (x v₀), hsplit _ m.z₁ (x u₁) (x v₁)]
   have hA := rowGate_involution r c (z u₀) (z u₁) (x u₀) (x u₁)
   have hB := colGate_involution r c (z v₀) (z v₁) (x v₀) (x v₁)
   simp only [ofReal_signVal_xor] at hA hB
@@ -2338,8 +2346,8 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
     have hne_s :
         (Cslib.PCP.TwoProverGame.entry₃ (z u₀, z u₁, z u₀ ^^ z u₁) c ^^
          Cslib.PCP.TwoProverGame.entry₃ (z v₀, z v₁, (z v₀ ^^ z v₁) ^^ decide (c = 2)) r) ≠
-        (((m.1 && bgkFrameX N i₁ i₂ 0 z) ^^ (m.2.1 && bgkFrameZ N i₁ i₂ 0 z)) ^^
-         ((m.2.2.1 && bgkFrameX N i₁ i₂ 1 z) ^^ (m.2.2.2 && bgkFrameZ N i₁ i₂ 1 z))) := by
+        (((m.x₀ && bgkFrameX N i₁ i₂ 0 z) ^^ (m.z₀ && bgkFrameZ N i₁ i₂ 0 z)) ^^
+         ((m.x₁ && bgkFrameX N i₁ i₂ 1 z) ^^ (m.z₁ && bgkFrameZ N i₁ i₂ 1 z))) := by
       dsimp only [bgkAccepts, bgkAliceBits, bgkBobBits, bgkSympInner, bgkPauliFrame] at hrej
       exact of_decide_eq_false hrej
     dsimp only [f0, f1, sA, sB]
@@ -2366,9 +2374,9 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
     (signVal (z (bgkTrackQubit N 1 w) && x (bgkTrackQubit N 1 w)) : ℂ)
   set R0 : ℂ := (rowGate r : Matrix _ _ ℂ) ![z u₀, z u₁] ![x u₀, x u₁]
   set C0 : ℂ := (colGate c : Matrix _ _ ℂ) ![z v₀, z v₁] ![x v₀, x v₁]
-  set C1 : ℂ := (colGate c : Matrix _ _ ℂ) ![z v₀, z v₁] ![x v₀ ^^ m.1, x v₁ ^^ m.2.2.1]
+  set C1 : ℂ := (colGate c : Matrix _ _ ℂ) ![z v₀, z v₁] ![x v₀ ^^ m.x₀, x v₁ ^^ m.x₁]
   linear_combination
-    (f0 * f1 * (signVal (m.2.1 && x v₀) : ℂ) * (signVal (m.2.2.2 && x v₁) : ℂ) *
+    (f0 * f1 * (signVal (m.z₀ && x v₀) : ℂ) * (signVal (m.z₁ && x v₁) : ℂ) *
       C1 * e0 * h0 * e1 * h1) * hA +
     (f0 * f1 * yPh * sA * R0 * e0 * h0 * e1 * h1) * hB +
     (f0 * f1 * sA * sB * R0 * C0 * e0 * h0 * e1 * h1) * hySq +
@@ -2394,8 +2402,8 @@ private theorem bgkCircuit_run_eq_zero_of_not_accepts (N : ℕ) {i₁ i₂ : Fin
     else 0
   let m := bgkSymp r c
   let mask (q : Fin (bgkQubits N)) : Bool :=
-    if q.val < 2 * N - 1 then trackFlipBit (2 * i₁.val) (2 * i₂.val) m.1 m.2.1 q.val
-    else trackFlipBit (2 * i₁.val) (2 * i₂.val) m.2.2.1 m.2.2.2 (q.val - (2 * N - 1))
+    if q.val < 2 * N - 1 then trackFlipBit (2 * i₁.val) (2 * i₂.val) m.x₀ m.z₀ q.val
+    else trackFlipBit (2 * i₁.val) (2 * i₂.val) m.x₁ m.z₁ (q.val - (2 * N - 1))
   let φ : Equiv.Perm (Fin (bgkQubits N) → Bool) :=
     { toFun := fun x q => x q ^^ mask q
       invFun := fun x q => x q ^^ mask q
@@ -2433,7 +2441,7 @@ private theorem bgkCircuit_run_eq_zero_of_not_accepts (N : ℕ) {i₁ i₂ : Fin
   rw [hsum_zero, mul_zero]
 
 /-- **Exact probability-`1` quantum success (`QNC⁰` upper bound)**: following the 1D Magic Square
-protocol of [BravyiGossetKonigTomamichel2020], §II (see `## Relation to the source`), on every
+protocol of [BravyiGossetKonigTomamichel2020] (see `## Relation to the source`), on every
 valid input `(i₁ < i₂, r, c)`, measuring the depth-4 1D-local circuit `bgkCircuit` returns an
 accepted outcome `bgkAccepts N i₁ i₂ r c z = true` with exact probability `1`. -/
 theorem bgkCircuit_measure_accepts_eq_one (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂)
@@ -2740,7 +2748,7 @@ private theorem card_bgkBadPairs_le {N L : ℕ}
     omega
 
 /-- **Unconditional bounded light-cone average-case lower bound**: following the 1D light-cone
-reduction to the magic square game of [BravyiGossetKonigTomamichel2020], §II (see
+reduction to the magic square game of [BravyiGossetKonigTomamichel2020] (see
 `## Relation to the source`), any deterministic classical function `C` of light-cone size at most
 `L` achieves uniform average winning probability at most `8 / 9 + 4 * L ^ 2 / (9 * (N - 1))` for
 all `N ≥ 2`. -/
@@ -2815,7 +2823,7 @@ theorem bgk_lightCone_avg_win_le {N L : ℕ} (hN : 2 ≤ N)
     nlinarith [hvpR]
   linarith
 
-/-- **Exact bounded light-cone impossibility**: following [BravyiGossetKonigTomamichel2020], §II
+/-- **Exact bounded light-cone impossibility**: following [BravyiGossetKonigTomamichel2020]
 (see `## Relation to the source`), whenever `4 * L ^ 2 + 1 < N`, no deterministic classical
 function `C` with light-cone size at most `L` satisfies `bgkAccepts` on all valid inputs. -/
 theorem bgk_lightCone_not_exact {N L : ℕ} (hN : 4 * L ^ 2 + 1 < N)
@@ -2852,7 +2860,7 @@ theorem bgk_lightCone_not_exact {N L : ℕ} (hN : 4 * L ^ 2 + 1 < N)
   linarith
 
 /-- **Unconditional mixture bounded light-cone lower bound**: following
-[BravyiGossetKonigTomamichel2020], §II (see `## Relation to the source`), any finite probability
+[BravyiGossetKonigTomamichel2020] (see `## Relation to the source`), any finite probability
 distribution `μ` over classical functions of light-cone size at most `L` has expected average
 winning probability at most `8 / 9 + 4 * L ^ 2 / (9 * (N - 1))`. -/
 theorem bgk_lightCone_mixture_avg_win_le {N L : ℕ} (hN : 2 ≤ N) {Ω : Type*} [Fintype Ω]
@@ -3110,7 +3118,7 @@ private noncomputable def bgkCoherentOddLayer (N : ℕ) (t : Fin 2) :
   (List.finRange (N - 1)).map (bgkCoherentOddGate N t)
 
 /-- **Single input-independent coherent `QNC⁰` layered circuit**: adapting the 1D Magic Square
-protocol of [BravyiGossetKonigTomamichel2020], §II (see `## Relation to the source`) to a fixed
+protocol of [BravyiGossetKonigTomamichel2020] (see `## Relation to the source`) to a fixed
 `N`-indexed depth-6 circuit on `3 * N + bgkQubits N` qubits (completely independent of `τ`) whose
 6 disjoint layers prepare the 2-track 1D graph state on `bgkWorkEmb N` (Layers 1–3), apply
 site-local 3-controlled even-site gates (Layer 4), and apply 2-qubit controlled-Hadamards on
@@ -3864,7 +3872,7 @@ private theorem bgkLayer4_matrix_eq_split (N : ℕ) (τ : Fin N → BGKSiteTag) 
   rfl
 
 /-- **Exact probability-`1` quantum success of the single input-independent coherent `QNC⁰`
-circuit**: following [BravyiGossetKonigTomamichel2020], §II (see `## Relation to the source`),
+circuit**: following [BravyiGossetKonigTomamichel2020] (see `## Relation to the source`),
 running the fixed depth-6 circuit `bgkCoherentCircuit N` on the basis state with
 `bgkEncodeTags N (bgkInputTag N i₁ i₂ r c)` on the input register `bgkInEmb N` and `|0…0⟩` on the
 work register `bgkWorkEmb N` produces an accepted work-register outcome
@@ -3982,7 +3990,7 @@ theorem hasLightCone_circuit_eval {σ : Cslib.Circuits.Signature} {N r : ℕ}
         rw [hagree ⟨k.val / 3, by have := k.isLt; omega⟩ (Finset.mem_image_of_mem _ hk)]
 
 /-- **Unconditional `NC⁰` lower bound for canonical De Morgan Boolean circuits**: following the 1D
-Magic Square classical lower bound of [BravyiGossetKonigTomamichel2020], §II (see
+Magic Square classical lower bound of [BravyiGossetKonigTomamichel2020] (see
 `## Relation to the source`), any `Cslib.Circuits.Circuit Boolean.signature` of depth `c.depth`
 operating on the 3-bit-per-site tag encoding `bgkEncodeTags N` achieves uniform average winning
 probability at most `8 / 9 + 4 * (2 ^ c.depth) ^ 2 / (9 * (N - 1))`. -/
@@ -3994,7 +4002,7 @@ theorem bgk_booleanCircuit_avg_win_le {N : ℕ} (hN : 2 ≤ N)
   simpa using bgk_lightCone_avg_win_le hN hcone
 
 /-- **Explicit logarithmic depth lower bound for exact De Morgan Boolean circuits**: following
-[BravyiGossetKonigTomamichel2020], §II (see `## Relation to the source`), any canonical
+[BravyiGossetKonigTomamichel2020] (see `## Relation to the source`), any canonical
 `Cslib.Circuits.Circuit Boolean.signature` solving the 1D magic-square relation on every valid
 input `(i₁ < i₂, r, c)` must satisfy `N ≤ 4 * 4 ^ c.depth + 1` (i.e., `c.depth = Ω(log N)`). -/
 theorem bgk_booleanCircuit_depth_lower_bound {N : ℕ}
@@ -4017,7 +4025,7 @@ theorem bgk_booleanCircuit_depth_lower_bound {N : ℕ}
   exact absurd (hexact i₁ i₂ hlt' r c') (by simp [hfalse])
 
 /-- **Unconditional `RNC⁰` lower bound for randomized canonical De Morgan Boolean circuits**:
-following [BravyiGossetKonigTomamichel2020], §II (see `## Relation to the source`), any
+following [BravyiGossetKonigTomamichel2020] (see `## Relation to the source`), any
 `Cslib.Circuits.Circuit Boolean.signature` of depth `c.depth` with `3 * N` encoded tag inputs and
 `m` auxiliary random coin bits drawn from `μ : PMF (Fin m → Bool)` has expected average winning
 probability at most `8 / 9 + 4 * (2 ^ c.depth) ^ 2 / (9 * (N - 1))`. -/

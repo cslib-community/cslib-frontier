@@ -83,7 +83,7 @@ example :
     · exact absurd rfl hxy
   refine ⟨hcard, distanceDistribution_zero hCne, ?_⟩
   let α : ℕ → ℝ := fun k => if k = 0 then 1 else if k = 1 then 1 / 3 else 0
-  have hbound := delsarte_lp_bound_of_coeffs hCne hd α (by simp [α])
+  have hbound := delsarte_lp_bound_of_coeffs hd α (by simp [α])
     (fun k _ => by dsimp [α]; split_ifs <;> norm_num)
     (fun j hj => by
       have hj3 : j = 3 := by

@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.BranchingProgram.ReadOnceExtractorLowerBound
 import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage
 import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets
 import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin
@@ -14,6 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.FiniteField.MultiplicityKakeyaMer
 import CslibFrontier.Foundations.Combinatorics.GaussianMatchingCover
 import CslibFrontier.Foundations.Data.Code.Krawtchouk
 import CslibFrontier.Foundations.Data.Code.MRRW
+import CslibFrontier.Foundations.Probability.Gaussian.Poincare
 
 /-! # Collected results: shallow quantum advantage, additive and convex combinatorics, and codes -/
 
@@ -268,7 +270,6 @@ register_result "dkss-lagrange-curve-merger-and-extractors" where
   theorems := [
     Cslib.Combinatorics.FiniteField.curveTubeIncidenceBound_of_le,
     Cslib.Combinatorics.FiniteField.isSource_curveMerger,
-    Cslib.Combinatorics.FiniteField.dist_curveMergerExtractor_le,
     Cslib.Combinatorics.FiniteField.dist_curveMergerTwoUniversal_le
   ]
   corollaries := [
@@ -290,33 +291,45 @@ register_result "strong-extractor-read-once-width-lower-bound" where
     { paper := HatamiHoza2024, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Combinatorics.FiniteField.rpow_lt_card_state_of_isStrongExtractor_readOnce
+    Cslib.BranchingPrograms.rpow_lt_card_state_of_isStrongExtractor_readOnce
   ]
   review := .recorded
   scope := "Any source-first ReadOnceProgram over a finite state space computing a strong \
     (k, eps)-extractor on N-bit sources with eps < 1/2 has strictly more than 2^(N - k) states."
 
-register_result "arv-lee-gaussian-matching-cover-bound" where
-  title := "Smooth-max L2 Gaussian Poincaré inequality and l2^2 matching-cover lower bound"
+register_result "gaussian-poincare-and-smooth-max-bounds" where
+  title := "Gaussian Poincaré inequality and smooth-max Gaussian bounds"
   topic := "probability"
   sources := [
-    { paper := AroraRaoVazirani2009, theorem := unverified, locator := unverified },
-    { paper := Lee2005, theorem := unverified, locator := unverified },
     { paper := Pisier1986, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.GaussianMatchingCover.integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian,
-    Cslib.GaussianMatchingCover.integral_sub_mean_sq_sup'_inner_le,
-    Cslib.GaussianMatchingCover.integral_sup'_inner_stdGaussian_le,
+    Cslib.Probability.Gaussian.integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian,
+    Cslib.Probability.Gaussian.integral_sub_mean_sq_sup'_inner_le,
+    Cslib.Probability.Gaussian.integral_sup'_inner_stdGaussian_le
+  ]
+  review := .recorded
+  scope := "Under the standard d-dimensional Gaussian measure stdGaussian, proves the \
+    bounded-gradient Gaussian Poincaré inequality Var f <= L^2 via Ornstein-Uhlenbeck \
+    interpolation, its log-sum-exp smooth-max corollary Var(max_{w in S} <v_w, g>) <= L^2, \
+    and the finite-maximum expectation bound E[max_{w in S} <v_w, g>] <= sqrt(2 R log |S|)."
+
+register_result "arv-lee-gaussian-matching-cover-bound" where
+  title := "Arora-Rao-Vazirani / Lee l2^2 Gaussian-width matching-cover lower bound"
+  topic := "combinatorics"
+  sources := [
+    { paper := AroraRaoVazirani2009, theorem := unverified, locator := unverified },
+    { paper := Lee2005, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
     Cslib.GaussianMatchingCover.gaussian_matching_cover_sq_dist_ge,
-    Cslib.GaussianMatchingCover.gaussian_matching_cover_sq_dist_ge_rpow,
     Cslib.GaussianMatchingCover.card_ge_exp_of_gaussian_matching_cover
   ]
   review := .recorded
-  scope := "Proves the bounded-gradient Gaussian Poincaré inequality (Var f <= L^2) under \
-    stdGaussian, its log-sum-exp smooth-max corollary Var(max_{w in S} <v_w, g>) <= L^2, the \
-    finite-maximum expectation bound sqrt(2 R log |S|), and the Arora-Rao-Vazirani / Lee \
-    l2^2 Gaussian-width matching-cover lower bound with explicit constants."
+  scope := "Using the Gaussian Poincaré and finite-maximum bounds from \
+    Foundations.Probability.Gaussian.Poincare, proves the Arora-Rao-Vazirani / Lee l2^2 \
+    matching-cover lower bound Delta >= (1 / 64) * (eta * sqrt eta) * sigma / sqrt(log n) \
+    and its exponential cardinality corollary (deriving eta <= 1/2 and 0 < Delta internally)."
 
 register_result "delsarte-binary-krawtchouk-lp-bound" where
   title := "Binary Krawtchouk polynomials, MacWilliams-Delsarte inequalities, and Delsarte LP bound"

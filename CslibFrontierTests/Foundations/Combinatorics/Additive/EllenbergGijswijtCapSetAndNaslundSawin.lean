@@ -25,8 +25,8 @@ Ordinary-`import` client checks exercising:
 2. BCCGNU tri-colored sum-free bounds (`card_tricoloredSumFree_le_lowDeg`,
    `tricoloredSumFree_pow_mul_le_all_prime`), Ellenberg–Gijswijt odd-prime cap-set bounds on
    Mathlib's `ThreeAPFree` (`threeAPFree_zmod3_iff`, `card_threeAPFree_le_lowDeg`,
-   `card_threeAPFree_zmod3_cube_le`, `capSetCramerNum_mul_le`,
-   `card_threeAPFree_all_odd_prime_le`), and Pellegrino's `20`-cap and product lower bounds
+   `card_threeAPFree_zmod3_cube_le`, `card_threeAPFree_all_odd_prime_le`), and Pellegrino's
+   `20`-cap and product lower bounds
    (`pellegrinoCap4`, `threeAPFree_and_card_pellegrinoCap4`, `exists_threeAPFree_prodConcat`,
    `exists_threeAPFree_zmod3_twenty_pow`).
 3. Croot–Lev–Pach `(ZMod 4)^n` bounds and `6^m` lower bounds (`card_zmodFour_threeAPFree_le`,
@@ -126,8 +126,6 @@ example : HasOrderSliceRankLe (ZMod 2) 1 (fun _ : Fin 1 → Fin 2 => (1 : ZMod 2
 
 example : lowDegMonomialCount 2 3 = 4 := by decide
 example : lowDegMonomialCount 3 4 = 15 := by decide
-example : capSetCramerNum 3 = 89281 := by decide
-example : capSetCramerDen 3 = 32400 := by decide
 
 /-- Non-trivial `m = 2` tri-colored sum-free witness over `ZMod 2` (`p = 2, n = 2`), exercising
 both `card_tricoloredSumFree_le_lowDeg` and `tricoloredSumFree_pow_mul_le_all_prime`. -/
@@ -180,27 +178,23 @@ example :
   refine ⟨by decide, by decide, hpCard, hlow, hcube, C, hC, ?_, hCgt (by decide)⟩
   simpa only [show 20 ^ 2 = 400 by decide] using hC400
 
-/-- Closed witnesses for `exists_threeAPFree_prodConcat`, all three conjuncts of
-`capSetCramerNum_mul_le` (at `p = 3` and `p = 11`, exercising the `p ≥ 9` Bernoulli-cubic branch),
-and `card_threeAPFree_all_odd_prime_le` at `p = 5`. -/
+/-- Closed witnesses for `exists_threeAPFree_prodConcat` and `card_threeAPFree_all_odd_prime_le`
+at `p = 5` and `p = 11` (exercising the `p ≥ 9` Bernoulli-cubic branch). -/
 example :
     let A5 : Finset (Fin 2 → ZMod 5) := {![0, 0], ![1, 0], ![0, 1]}
+    let A11 : Finset (Fin 2 → ZMod 11) := {![0, 0], ![1, 0], ![0, 1]}
     ThreeAPFree (A5 : Set (Fin 2 → ZMod 5)) ∧ 25 ^ 2 * #A5 ≤ 3 * (23 * 5) ^ 2 ∧
       (∃ C : Finset (Fin 4 → ZMod 5), ThreeAPFree (C : Set (Fin 4 → ZMod 5)) ∧ #C = 9) ∧
-      (1 ≤ capSetCramerDen 3 ∧ 25 * capSetCramerNum 3 ≤ 23 * 3 * capSetCramerDen 3 ∧
-        capSetCramerDen 3 ^ 4 * lowDegMonomialCount 3 4 ≤ capSetCramerNum 3 ^ 4) ∧
-      (1 ≤ capSetCramerDen 11 ∧ 25 * capSetCramerNum 11 ≤ 23 * 11 * capSetCramerDen 11 ∧
-        capSetCramerDen 11 ^ 2 * lowDegMonomialCount 11 2 ≤ capSetCramerNum 11 ^ 2) := by
-  intro A5
+      ThreeAPFree (A11 : Set (Fin 2 → ZMod 11)) ∧ 25 ^ 2 * #A11 ≤ 3 * (23 * 11) ^ 2 := by
+  intro A5 A11
   let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
+  let _ : Fact (Nat.Prime 11) := ⟨by decide⟩
   have hA5 : ThreeAPFree (A5 : Set (Fin 2 → ZMod 5)) := by decide
+  have hA11 : ThreeAPFree (A11 : Set (Fin 2 → ZMod 11)) := by decide
   obtain ⟨C, hC, hCcard⟩ := exists_threeAPFree_prodConcat hA5 hA5
   have hA5_card : #A5 = 3 := by decide
-  obtain ⟨hden3, hmul3, hlow3⟩ := capSetCramerNum_mul_le (p := 3) (by decide) (by decide)
-  obtain ⟨hden11, hmul11, hlow11⟩ := capSetCramerNum_mul_le (p := 11) (by decide) (by decide)
   exact ⟨hA5, card_threeAPFree_all_odd_prime_le 5 (by decide) hA5,
-    ⟨C, hC, by rw [hCcard, hA5_card]⟩,
-    ⟨hden3, hmul3, hlow3 4⟩, ⟨hden11, hmul11, hlow11 2⟩⟩
+    ⟨C, hC, by rw [hCcard, hA5_card]⟩, hA11, card_threeAPFree_all_odd_prime_le 11 (by decide) hA11⟩
 
 /-! ### 3. Croot–Lev–Pach `(ZMod 4)^n` bounds and `6^m` lower bounds -/
 

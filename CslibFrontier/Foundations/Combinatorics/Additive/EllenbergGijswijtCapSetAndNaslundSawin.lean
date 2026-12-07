@@ -85,11 +85,8 @@ rather than general prime-power fields `𝔽_q`.
   slice-rank upper bounds over a commutative semiring.
 * `Cslib.Combinatorics.SliceRankMethod.lowDegMonomialCount`: degree-bounded monomial count
   `#{α : Fin n → Fin p | 3 * ∑ i, (α i).val ≤ (p - 1) * n}`.
-* `Cslib.Combinatorics.SliceRankMethod.capSetCramerNum`,
-  `Cslib.Combinatorics.SliceRankMethod.capSetCramerDen`,
-  `Cslib.Combinatorics.SliceRankMethod.pellegrinoCap4`: explicit rational-Cramer
-  numerator/denominator for all odd primes and the `20`-element punctured quadric cap set in
-  `Fin 4 → ZMod 3`.
+* `Cslib.Combinatorics.SliceRankMethod.pellegrinoCap4`: the `20`-element punctured quadric cap set
+  in `Fin 4 → ZMod 3`.
 * `Cslib.Combinatorics.SliceRankMethod.IsZModFourThreeAPFree`,
   `Cslib.Combinatorics.SliceRankMethod.instDecidableIsZModFourThreeAPFree`: distinct-triple
   `3`-AP-free predicate on `Fin n → ZMod 4` (`x + y = 2 • z → x = y`, avoiding the `2`-torsion
@@ -111,7 +108,6 @@ rather than general prime-power fields `𝔽_q`.
 * `Cslib.Combinatorics.SliceRankMethod.threeAPFree_zmod3_iff`,
   `Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_le_lowDeg`,
   `Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_zmod3_cube_le`,
-  `Cslib.Combinatorics.SliceRankMethod.capSetCramerNum_mul_le`,
   `Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_all_odd_prime_le`: Ellenberg–Gijswijt
   odd-prime cap-set upper bounds on Mathlib's `ThreeAPFree`, `5625 ^ n * #A ^ 3 ≤ 27 * 117649 ^ n`
   on `(ZMod 3)^n`, and universal `25 ^ n * #A ≤ 3 * (23 * p) ^ n`.
@@ -1138,11 +1134,11 @@ theorem card_threeAPFree_zmod3_cube_le {n : ℕ} {A : Finset (Fin n → ZMod 3)}
     _ ≤ 27 * 117649 ^ n := Nat.mul_le_mul_left 27 hcram
 
 /-- Explicit Cramer numerator at `r = (2 * p - 1) / (2 * p)` for all-odd-prime cap-set saving. -/
-@[expose] def capSetCramerNum (p : ℕ) : ℕ :=
+private def capSetCramerNum (p : ℕ) : ℕ :=
   ∑ j ∈ range p, (2 * p - 1) ^ (3 * j) * (2 * p) ^ (3 * (p - 1 - j))
 
 /-- Explicit Cramer denominator `(2 * p - 1) ^ (p - 1) * (2 * p) ^ (2 * (p - 1))`. -/
-@[expose] def capSetCramerDen (p : ℕ) : ℕ :=
+private def capSetCramerDen (p : ℕ) : ℕ :=
   (2 * p - 1) ^ (p - 1) * (2 * p) ^ (2 * (p - 1))
 
 private theorem capSetCramerDen_pow_mul_lowDeg_le {p : ℕ} (hp3 : 3 ≤ p) (n : ℕ) :
@@ -1350,7 +1346,7 @@ private theorem capSetCramerNum_ratio_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2
 /-- Explicit rational Cramer bounds for every odd integer `p ≥ 3`: positive denominator, uniform
 `25 * capSetCramerNum p ≤ 23 * p * capSetCramerDen p`, and exact degree-generating inequality
 `capSetCramerDen p ^ n * lowDegMonomialCount p n ≤ capSetCramerNum p ^ n`. -/
-theorem capSetCramerNum_mul_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2 = 1) :
+private theorem capSetCramerNum_mul_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2 = 1) :
     1 ≤ capSetCramerDen p ∧ 25 * capSetCramerNum p ≤ 23 * p * capSetCramerDen p ∧
       ∀ n : ℕ, capSetCramerDen p ^ n * lowDegMonomialCount p n ≤ capSetCramerNum p ^ n :=
   ⟨Nat.mul_pos (Nat.one_le_pow _ _ (by omega)) (Nat.one_le_pow _ _ (by omega)),

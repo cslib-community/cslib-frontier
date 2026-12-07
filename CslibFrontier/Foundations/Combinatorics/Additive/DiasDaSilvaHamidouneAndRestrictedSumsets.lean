@@ -1056,10 +1056,14 @@ private theorem card_restrictedKSumset_ge_charP_core {K : Type*} [Field K] [Deci
     (coeff_sum_pow_mul_vandermonde_ne_zero_charP d hsum_d.symm hN_lt_p hdiff)
 
 /-- **Dias da Silva–Hamidoune theorem (1994)** over every field of prime characteristic `p`
-(including `ZMod p` and all extensions `𝔽_{p^e}`, for all `1 ≤ k ≤ A.card`). -/
+(including `ZMod p` and all extensions `𝔽_{p^e}`, for all `k ≤ A.card`). -/
 theorem card_restrictedKSumset_ge_charP {K : Type*} [Field K] [DecidableEq K] {p : ℕ}
-    [Fact p.Prime] [CharP K p] {k : ℕ} {A : Finset K} (hk1 : 1 ≤ k) (hkA : k ≤ A.card) :
+    [Fact p.Prime] [CharP K p] {k : ℕ} {A : Finset K} (hkA : k ≤ A.card) :
     min p (k * A.card - k ^ 2 + 1) ≤ (restrictedKSumset k A).card := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk1
+  · have hmem : (0 : K) ∈ restrictedKSumset 0 A :=
+      Finset.mem_image.mpr ⟨∅, Finset.mem_powersetCard.mpr ⟨Finset.empty_subset _, rfl⟩, rfl⟩
+    exact (min_le_right _ _).trans (by simpa using Finset.card_pos.mpr ⟨0, hmem⟩)
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   by_cases hAp : A.card ≤ p
   · exact card_restrictedKSumset_ge_charP_core hk1 hkA hAp
@@ -1130,9 +1134,8 @@ theorem card_restrictedKSumset_ge_charP {K : Type*} [Field K] [DecidableEq K] {p
 
 /-- **Dias da Silva–Hamidoune theorem** over every field of characteristic zero. -/
 theorem card_restrictedKSumset_ge_charZero {K : Type*} [Field K] [DecidableEq K] [CharZero K]
-    {k : ℕ} {A : Finset K} (hk1 : 1 ≤ k) (hkA : k ≤ A.card) :
+    {k : ℕ} {A : Finset K} (hkA : k ≤ A.card) :
     k * A.card - k ^ 2 + 1 ≤ (restrictedKSumset k A).card := by
-  have _ := hk1
   let c := A.card
   let N := k * (c - k)
   let d : Fin k → ℕ := fun i => (c - k) + i.val
@@ -1156,7 +1159,7 @@ theorem card_restrictedSumset_self_ge_charP {K : Type*} [Field K] [DecidableEq K
     [Fact p.Prime] [CharP K p] {A : Finset K} (hA : 2 ≤ A.card) :
     min p (2 * A.card - 3) ≤ (restrictedSumset A A).card := by
   rw [restrictedSumset_self_eq_restrictedKSumset_two]
-  have h := card_restrictedKSumset_ge_charP (K := K) (p := p) (k := 2) (A := A) (by omega) hA
+  have h := card_restrictedKSumset_ge_charP (K := K) (p := p) (k := 2) (A := A) hA
   have hcalc : 2 * A.card - 2 ^ 2 + 1 = 2 * A.card - 3 := by omega
   rwa [hcalc] at h
 
@@ -1165,7 +1168,7 @@ theorem card_restrictedSumset_self_ge_charZero {K : Type*} [Field K] [DecidableE
     {A : Finset K} (hA : 2 ≤ A.card) :
     2 * A.card - 3 ≤ (restrictedSumset A A).card := by
   rw [restrictedSumset_self_eq_restrictedKSumset_two]
-  have h := card_restrictedKSumset_ge_charZero (K := K) (k := 2) (A := A) (by omega) hA
+  have h := card_restrictedKSumset_ge_charZero (K := K) (k := 2) (A := A) hA
   have hcalc : 2 * A.card - 2 ^ 2 + 1 = 2 * A.card - 3 := by omega
   rwa [hcalc] at h
 
@@ -1385,8 +1388,13 @@ private theorem card_weightedRestrictedKSumset_ge_of_ne_zero {K : Type*} [Field 
 nonzero weights `α`. -/
 theorem card_weightedRestrictedKSumset_ge_charZero {K : Type*} [Field K] [DecidableEq K]
     [CharZero K] {k : ℕ} {α : Fin k → K} (hα_nz : ∀ i, α i ≠ 0) (hα_inj : Function.Injective α)
-    {A : Finset K} (hk1 : 1 ≤ k) (hkA : k ≤ A.card) :
+    {A : Finset K} (hkA : k ≤ A.card) :
     k * A.card - (k + 1).choose 2 + 1 ≤ (weightedRestrictedKSumset α A).card := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk1
+  · have hmem : (0 : K) ∈ weightedRestrictedKSumset α A :=
+      Finset.mem_image.mpr ⟨Fin.elim0, Finset.mem_filter.mpr
+        ⟨Fintype.mem_piFinset.mpr fun i => i.elim0, fun i => i.elim0⟩, by simp⟩
+    simpa using Finset.card_pos.mpr ⟨0, hmem⟩
   refine card_weightedRestrictedKSumset_ge_of_ne_zero hα_nz hα_inj hk1 hkA
     (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _)) fun j => ?_
   have hjle : j.val ≤ A.card - 1 := by have := j.isLt; omega
@@ -1438,9 +1446,14 @@ private theorem card_weightedRestrictedKSumset_ge_charP_core {K : Type*} [Field 
 nonzero weights `α` with `k.choose 2 < p`. -/
 theorem card_weightedRestrictedKSumset_ge_charP {K : Type*} [Field K] [DecidableEq K] {p : ℕ}
     [Fact p.Prime] [CharP K p] {k : ℕ} {α : Fin k → K} (hα_nz : ∀ i, α i ≠ 0)
-    (hα_inj : Function.Injective α) {A : Finset K} (hk1 : 1 ≤ k) (hkA : k ≤ A.card)
+    (hα_inj : Function.Injective α) {A : Finset K} (hkA : k ≤ A.card)
     (hkp : k.choose 2 < p) :
     min (p + 1 - k) (k * A.card - (k + 1).choose 2 + 1) ≤ (weightedRestrictedKSumset α A).card := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk1
+  · have hmem : (0 : K) ∈ weightedRestrictedKSumset α A :=
+      Finset.mem_image.mpr ⟨Fin.elim0, Finset.mem_filter.mpr
+        ⟨Fintype.mem_piFinset.mpr fun i => i.elim0, fun i => i.elim0⟩, by simp⟩
+    exact (min_le_right _ _).trans (by simpa using Finset.card_pos.mpr ⟨0, hmem⟩)
   by_cases hNp : k * (A.card - 1) - k.choose 2 < p
   · exact (min_le_right _ _).trans
       (card_weightedRestrictedKSumset_ge_charP_core hα_nz hα_inj hk1 hkA hNp)
@@ -1593,7 +1606,7 @@ theorem card_binaryWeightedRestrictedSumset_ge_charP {K : Type*} [Field K] [Deci
   by_cases hsum0 : α + β = 0
   · rw [ite_eq_left hsum0]
     have h := card_weightedRestrictedKSumset_ge_charP (K := K) (p := p) (k := 2)
-      hα_nz hα_inj (by omega) hA (by rw [Nat.choose_self]; omega)
+      hα_nz hα_inj hA (by rw [Nat.choose_self]; omega)
     have h1 : p + 1 - 2 = p - 1 := by omega
     rwa [h1, hcalc2] at h
   · rw [ite_eq_right hsum0]
@@ -1936,38 +1949,28 @@ private theorem subset_sum_quad_ident (c : ℕ) :
 theorem card_finsetSubsetSums_ge_charP {K : Type*} [Field K] [DecidableEq K] {p : ℕ} [Fact p.Prime]
     [CharP K p] {A : Finset K} (h0 : (0 : K) ∉ A) :
     min p ((A.card + 1) ^ 2 / 4 + 1) ≤ (finsetSubsetSums A).card := by
-  have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
-  by_cases hA0 : A = ∅
-  · subst hA0
-    have hmin : min p ((0 + 1) ^ 2 / 4 + 1) = 1 := by omega
-    simp only [Finset.card_empty, hmin]
-    have hmem : (0 : K) ∈ finsetSubsetSums (∅ : Finset K) :=
-      Finset.mem_image.mpr ⟨∅, Finset.mem_powerset.mpr (Finset.empty_subset _), by simp⟩
-    exact Finset.card_pos.mpr ⟨0, hmem⟩
-  · have hApos : 1 ≤ A.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hA0)
-    let A₀ : Finset K := insert 0 A
-    have hA₀card : A₀.card = A.card + 1 := Finset.card_insert_of_notMem h0
-    let k := (A.card + 1) / 2
-    have hk1 : 1 ≤ k := by dsimp only [k]; omega
-    have hkA₀ : k ≤ A₀.card := by rw [hA₀card]; dsimp only [k]; omega
-    have hsub : restrictedKSumset k A₀ ⊆ finsetSubsetSums A := by
-      intro s hs
-      obtain ⟨T, hT, rfl⟩ := Finset.mem_image.mp hs
-      obtain ⟨hTA₀, _⟩ := Finset.mem_powersetCard.mp hT
-      refine Finset.mem_image.mpr ⟨T.erase 0, Finset.mem_powerset.mpr ?_, ?_⟩
-      · intro x hx
-        obtain ⟨hx0, hxT⟩ := Finset.mem_erase.mp hx
-        have hxA₀ := hTA₀ hxT
-        rcases Finset.mem_insert.mp hxA₀ with rfl | hxA
-        · exact absurd rfl hx0
-        · exact hxA
-      · by_cases h0T : (0 : K) ∈ T
-        · have h := Finset.add_sum_erase T (fun x => x) h0T
-          simpa using h
-        · rw [Finset.erase_eq_of_notMem h0T]
-    have hDSH := card_restrictedKSumset_ge_charP (K := K) (p := p) (k := k) (A := A₀) hk1 hkA₀
-    rw [hA₀card, subset_sum_quad_ident A.card] at hDSH
-    exact hDSH.trans (Finset.card_le_card hsub)
+  let A₀ : Finset K := insert 0 A
+  have hA₀card : A₀.card = A.card + 1 := Finset.card_insert_of_notMem h0
+  let k := (A.card + 1) / 2
+  have hkA₀ : k ≤ A₀.card := by rw [hA₀card]; dsimp only [k]; omega
+  have hsub : restrictedKSumset k A₀ ⊆ finsetSubsetSums A := by
+    intro s hs
+    obtain ⟨T, hT, rfl⟩ := Finset.mem_image.mp hs
+    obtain ⟨hTA₀, _⟩ := Finset.mem_powersetCard.mp hT
+    refine Finset.mem_image.mpr ⟨T.erase 0, Finset.mem_powerset.mpr ?_, ?_⟩
+    · intro x hx
+      obtain ⟨hx0, hxT⟩ := Finset.mem_erase.mp hx
+      have hxA₀ := hTA₀ hxT
+      rcases Finset.mem_insert.mp hxA₀ with rfl | hxA
+      · exact absurd rfl hx0
+      · exact hxA
+    · by_cases h0T : (0 : K) ∈ T
+      · have h := Finset.add_sum_erase T (fun x => x) h0T
+        simpa using h
+      · rw [Finset.erase_eq_of_notMem h0T]
+  have hDSH := card_restrictedKSumset_ge_charP (K := K) (p := p) (k := k) (A := A₀) hkA₀
+  rw [hA₀card, subset_sum_quad_ident A.card] at hDSH
+  exact hDSH.trans (Finset.card_le_card hsub)
 
 private theorem sum_range_succ_eq_tri (n : ℕ) :
     ∑ r ∈ Finset.range n, (r + 1) = n * (n + 1) / 2 := by
@@ -2333,7 +2336,7 @@ theorem card_restrictedKSumset_ap_zmod {p k c : ℕ} [Fact p.Prime] (hk1 : 1 ≤
       dsimp only [lo, hi]
       omega
     exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans_eq hcard_icc)
-  · have h := card_restrictedKSumset_ge_charP (K := ZMod p) (p := p) (k := k) (A := A) hk1
+  · have h := card_restrictedKSumset_ge_charP (K := ZMod p) (p := p) (k := k) (A := A)
       (by rw [hAcard]; exact hkc)
     rwa [hAcard] at h
 
@@ -2491,9 +2494,10 @@ private theorem exists_odd_composite_subgroup_zmod {n : ℕ} (hn2 : 2 ≤ n) (hn
 
 /-- **Tier 1 exact modular dichotomy:** asymmetric Erdős–Heilbronn holds on `ZMod n` (`n ≥ 2`)
 if and only if `n` is prime. -/
-theorem asymErdosHeilbronn_zmod_iff_prime {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
+theorem asymErdosHeilbronn_zmod_iff_prime {n : ℕ} (hn : 2 ≤ n) :
     (∀ A B : Finset (ZMod n), A.Nonempty → B.Nonempty → A.card ≠ B.card →
       min n (A.card + B.card - 2) ≤ (restrictedSumset A B).card) ↔ n.Prime := by
+  haveI : NeZero n := ⟨by omega⟩
   constructor
   · intro hall
     by_contra hnp
@@ -2737,9 +2741,10 @@ private theorem notMem_restrictedKSumset_three_zmod9 :
 
 /-- **Tier 2 exact modular dichotomy:** all-`k` Dias da Silva–Hamidoune holds on `ZMod n` (`n ≥ 2`)
 if and only if `n.Prime ∨ n = 4`. -/
-theorem diasDaSilvaHamidoune_zmod_iff {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
+theorem diasDaSilvaHamidoune_zmod_iff {n : ℕ} (hn : 2 ≤ n) :
     (∀ (k : ℕ) (A : Finset (ZMod n)), 1 ≤ k → k ≤ A.card →
       min n (k * A.card - k ^ 2 + 1) ≤ (restrictedKSumset k A).card) ↔ n.Prime ∨ n = 4 := by
+  haveI : NeZero n := ⟨by omega⟩
   constructor
   · intro hall
     by_contra hnot
@@ -2763,7 +2768,7 @@ theorem diasDaSilvaHamidoune_zmod_iff {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
       omega
   · rintro (hp | rfl) k A hk1 hkA
     · have : Fact n.Prime := ⟨hp⟩
-      exact card_restrictedKSumset_ge_charP hk1 hkA
+      exact card_restrictedKSumset_ge_charP hkA
     · exact dsh_zmod_four k A hk1 hkA
 
 private theorem zmod9_coset_self_card {C : Finset (ZMod 9)} {r : ℕ} (hr : r < 3)
@@ -2945,9 +2950,10 @@ private theorem erdosHeilbronn_self_zmod_nine (A : Finset (ZMod 9)) (hA : 2 ≤ 
 
 /-- **Tier 3 exact modular dichotomy:** symmetric `k = 2` Erdős–Heilbronn holds on `ZMod n`
 (`n ≥ 2`) if and only if `n.Prime ∨ n = 4 ∨ n = 9`. -/
-theorem erdosHeilbronn_self_zmod_iff {n : ℕ} [NeZero n] (hn : 2 ≤ n) :
+theorem erdosHeilbronn_self_zmod_iff {n : ℕ} (hn : 2 ≤ n) :
     (∀ A : Finset (ZMod n), 2 ≤ A.card →
       min n (2 * A.card - 3) ≤ (restrictedSumset A A).card) ↔ n.Prime ∨ n = 4 ∨ n = 9 := by
+  haveI : NeZero n := ⟨by omega⟩
   constructor
   · intro hall
     by_contra hnot

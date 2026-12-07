@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart
+import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.LinearIndependent.Defs
@@ -26,7 +25,8 @@ on `InZonotope`, `InZonotopeRelInt`, `zonotopeLatticePts`, `zonotopeRelIntLattic
 `triangleIntPts`, and `triangleBdryPts`.
 -/
 
-public section
+-- This test module intentionally exports no declarations.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Foundations.Combinatorics.Convexity.TverbergEhrhart
 
@@ -121,7 +121,7 @@ example :
     let p : Fin 7 → Fin 2 → ℚ := fun i => ![(i.val : ℚ), (i.val : ℚ) ^ 2]
     ∃ c : Fin 2 → ℚ, ∀ (a : Fin 2 → ℚ) (γ : ℚ), dotProduct a c ≤ γ →
       3 ≤ (Finset.univ.filter fun i : Fin 7 => dotProduct a (p i) ≤ γ).card :=
-  exists_rado_centerpoint (K := ℚ) (d := 2) (n := 7) (by decide)
+  exists_rado_centerpoint (K := ℚ) (d := 2) (n := 7)
     (fun i => ![(i.val : ℚ), (i.val : ℚ) ^ 2])
 
 /-! ### Part II: Zonotope Ehrhart, Reciprocity, Computable `decide`, & 2D Pick Checks -/
@@ -152,108 +152,6 @@ example :
     (mem_zonotopeLatticePts_iff V 2 ![2, 0]).left.mpr h3,
     fun hm => h4 ((mem_zonotopeLatticePts_iff V 2 ![2, 0]).right.mp hm),
     by decide +kernel, by decide +kernel⟩
-
-theorem minorGcd_fin2_singleton (V : Fin 3 → Fin 2 → ℤ) (a : Fin 3) :
-    minorGcd V {a} = (V a 0).natAbs.gcd (V a 1).natAbs := by
-  unfold minorGcd
-  have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
-      C.card = ({a} : Finset (Fin 3)).card) = {{0}, {1}} := by
-    ext C
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.card_singleton,
-      Finset.mem_insert, Finset.mem_singleton, Finset.card_eq_one]
-    constructor
-    · rintro ⟨x, rfl⟩
-      fin_cases x <;> simp
-    · rintro (rfl | rfl)
-      · exact ⟨0, rfl⟩
-      · exact ⟨1, rfl⟩
-  rw [hfilt, Finset.gcd_insert, Finset.gcd_singleton]
-  have h01 : ∀ (c : Fin 2),
-      (if h : ({c} : Finset (Fin 2)).card = ({a} : Finset (Fin 3)).card then
-        (Matrix.of fun (r k : Fin ({a} : Finset (Fin 3)).card) =>
-          V (({a} : Finset (Fin 3)).orderEmbOfFin rfl r)
-            (({c} : Finset (Fin 2)).orderEmbOfFin h k)).det.natAbs
-      else 0) = (V a c).natAbs := by
-    intro c
-    have hcard : ({c} : Finset (Fin 2)).card = ({a} : Finset (Fin 3)).card := by simp
-    rw [dite_eq_left hcard]
-    let e : Fin ({a} : Finset (Fin 3)).card ≃ Fin 1 := finCongr (Finset.card_singleton a)
-    have hdet : (Matrix.of fun (r k : Fin ({a} : Finset (Fin 3)).card) =>
-        V (({a} : Finset (Fin 3)).orderEmbOfFin rfl r)
-          (({c} : Finset (Fin 2)).orderEmbOfFin hcard k)).det = V a c := by
-      rw [← Matrix.det_reindex_self e, Matrix.det_fin_one]
-      simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply]
-      have ha_eq : ({a} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) = a :=
-        Finset.mem_singleton.mp (Finset.orderEmbOfFin_mem _ _ _)
-      have hc_eq : ({c} : Finset (Fin 2)).orderEmbOfFin hcard (e.symm 0) = c :=
-        Finset.mem_singleton.mp (Finset.orderEmbOfFin_mem _ _ _)
-      rw [ha_eq, hc_eq]
-    rw [hdet]
-  rw [h01 0, h01 1, normalize_eq]
-  rfl
-
-theorem minorGcd_fin2_pair (V : Fin 3 → Fin 2 → ℤ) {a b : Fin 3} (hab : a < b) :
-    minorGcd V {a, b} = (V a 0 * V b 1 - V a 1 * V b 0).natAbs := by
-  unfold minorGcd
-  have hcard : ({a, b} : Finset (Fin 3)).card = 2 := Finset.card_pair hab.ne
-  have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
-      C.card = ({a, b} : Finset (Fin 3)).card) = {Finset.univ} := by
-    ext C
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hcard, Finset.mem_singleton]
-    rw [← Finset.card_eq_iff_eq_univ]
-    simp
-  rw [hfilt, Finset.gcd_singleton, normalize_eq]
-  have hu2 : (Finset.univ : Finset (Fin 2)).card = ({a, b} : Finset (Fin 3)).card := by
-    rw [hcard]
-    simp
-  rw [dite_eq_left hu2]
-  let e : Fin ({a, b} : Finset (Fin 3)).card ≃ Fin 2 := finCongr hcard
-  have hab_emb : ∀ (r : Fin 2),
-      ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm r) = ![a, b] r := by
-    have hlt : ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) <
-        ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 1) :=
-      (({a, b} : Finset (Fin 3)).orderEmbOfFin rfl).strictMono (by
-        change (e.symm 0).val < (e.symm 1).val
-        simp [e])
-    have h0m := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem _ rfl (e.symm 0))
-    have h1m := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem _ rfl (e.symm 1))
-    have hpair : ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 0) = a ∧
-        ({a, b} : Finset (Fin 3)).orderEmbOfFin rfl (e.symm 1) = b := by
-      rcases h0m with h0 | h0 <;> rcases h1m with h1 | h1
-      · rw [h0, h1] at hlt
-        exact (lt_irrefl _ hlt).elim
-      · exact ⟨h0, Finset.mem_singleton.mp h1⟩
-      · rw [Finset.mem_singleton.mp h0, h1] at hlt
-        exact (lt_asymm hab hlt).elim
-      · rw [Finset.mem_singleton.mp h0, Finset.mem_singleton.mp h1] at hlt
-        exact (lt_irrefl _ hlt).elim
-    intro r
-    fin_cases r
-    · exact hpair.left
-    · exact hpair.right
-  have hu_emb : ∀ (c : Fin 2),
-      (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm c) = c := by
-    have hlt : (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0) <
-        (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1) :=
-      ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2).strictMono (by
-        change (e.symm 0).val < (e.symm 1).val
-        simp [e])
-    have h0lt : ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0)).val < 2 := Fin.isLt _
-    have h1lt : ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1)).val < 2 := Fin.isLt _
-    intro c
-    fin_cases c
-    · change (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 0) = 0
-      exact Fin.ext (by omega)
-    · change (Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 (e.symm 1) = 1
-      exact Fin.ext (by omega)
-  have hdet : (Matrix.of fun (r c : Fin ({a, b} : Finset (Fin 3)).card) =>
-      V (({a, b} : Finset (Fin 3)).orderEmbOfFin rfl r)
-        ((Finset.univ : Finset (Fin 2)).orderEmbOfFin hu2 c)).det =
-      V a 0 * V b 1 - V a 1 * V b 0 := by
-    rw [← Matrix.det_reindex_self e, Matrix.det_fin_two]
-    simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Matrix.of_apply,
-      hab_emb, hu_emb, Matrix.cons_val_zero, Matrix.cons_val_one]
-  rw [hdet]
 
 private theorem testUnimod_linIndep_iff (I : Finset (Fin 3)) :
     let V : Fin 3 → Fin 2 → ℤ := ![![1, 0], ![0, 1], ![1, 1]]
@@ -347,28 +245,18 @@ example :
     have hI : I ∈ S := (testUnimod_linIndep_iff I).mpr hli
     simp only [S, Finset.mem_insert, Finset.mem_singleton] at hI
     rcases hI with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · unfold minorGcd
-      have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
-          C.card = (∅ : Finset (Fin 3)).card) = {∅} := by
-        ext C
-        simp [Finset.card_eq_zero]
-      rw [hfilt, Finset.gcd_singleton, normalize_eq,
-        dite_eq_left (show (∅ : Finset (Fin 2)).card = (∅ : Finset (Fin 3)).card from rfl)]
-      have hempty : IsEmpty (Fin (∅ : Finset (Fin 3)).card) :=
-        ⟨fun x => by have hx := x.isLt; simp at hx⟩
-      rw [@Matrix.det_isEmpty _ _ _ _ _ hempty]
-      rfl
-    · rw [minorGcd_fin2_singleton V 0]
+    · exact minorGcd_empty V
+    · rw [minorGcd_singleton_fin2 V 0]
       decide
-    · rw [minorGcd_fin2_singleton V 1]
+    · rw [minorGcd_singleton_fin2 V 1]
       decide
-    · rw [minorGcd_fin2_singleton V 2]
+    · rw [minorGcd_singleton_fin2 V 2]
       decide
-    · rw [minorGcd_fin2_pair V (by decide : (0 : Fin 3) < 1)]
+    · rw [minorGcd_pair_fin2 V (by decide : (0 : Fin 3) < 1)]
       decide
-    · rw [minorGcd_fin2_pair V (by decide : (0 : Fin 3) < 2)]
+    · rw [minorGcd_pair_fin2 V (by decide : (0 : Fin 3) < 2)]
       decide
-    · rw [minorGcd_fin2_pair V (by decide : (1 : Fin 3) < 2)]
+    · rw [minorGcd_pair_fin2 V (by decide : (1 : Fin 3) < 2)]
       decide
   have hsum : ∑ I ∈ S, (2 : ℕ) ^ I.card = 19 := by decide
   refine ⟨hu, ?_⟩

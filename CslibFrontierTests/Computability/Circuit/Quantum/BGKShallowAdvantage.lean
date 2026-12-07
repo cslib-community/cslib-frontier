@@ -37,7 +37,7 @@ example :
 
 /-- Concrete symplectic row and column zero-sum invariance witnesses for a non-zero Pauli frame. -/
 example :
-    let f : Bool × Bool × Bool × Bool := (true, false, true, true)
+    let f : BGKPauliFrame := ⟨true, false, true, true⟩
     ((bgkSympInner 2 0 f ^^ bgkSympInner 2 1 f) ^^ bgkSympInner 2 2 f) = false ∧
     ((bgkSympInner 0 2 f ^^ bgkSympInner 1 2 f) ^^ bgkSympInner 2 2 f) = false :=
   ⟨bgkSympInner_row_xor 2 _, bgkSympInner_col_xor 2 _⟩

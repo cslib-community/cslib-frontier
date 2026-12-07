@@ -7,7 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests of CslibFrontier.Foundations.Data.BitString.Sign.Parity)
 
-public import CslibFrontier.Foundations.Data.BitString.Sign.Parity
+import CslibFrontier.Foundations.Data.BitString.Sign.Parity
 import Mathlib.Algebra.BigOperators.Fin
 
 /-! # Unit tests for `Cslib.BitString.signVal_parityOn` -/

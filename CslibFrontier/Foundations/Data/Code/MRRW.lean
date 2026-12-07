@@ -506,9 +506,6 @@ theorem mrrw1_card_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
     (hr : krawtchoukSmallestRoot (Fintype.card ι) t ≤ (d : ℝ)) :
     (C.card : ℝ) ≤ 2 * ((t : ℝ) + 1) * ((Fintype.card ι).choose (t + 1) : ℝ) := by
   set n := Fintype.card ι
-  rcases C.eq_empty_or_nonempty with rfl | hC
-  · simp only [Finset.card_empty, Nat.cast_zero]
-    positivity
   have htn : t < n := by omega
   have hct_pos : (0 : ℝ) < (n.choose t : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos htn.le)
   obtain ⟨a, ha_ge_one, ha_lt_r, ha_zero, hK_pos, hKt1_neg⟩ :=
@@ -528,7 +525,7 @@ theorem mrrw1_card_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
     simp only [f, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_X]
     have hsq : 0 ≤ Q.eval (j : ℝ) * Q.eval (j : ℝ) := mul_self_nonneg _
     nlinarith
-  have hlp := delsarte_lp_bound hC hd hf0_pos hf_coeff_nn hf_neg
+  have hlp := delsarte_lp_bound hd hf0_pos hf_coeff_nn hf_neg
   have hf_zero : f.eval 0 = (2 * ((t : ℝ) + 1) * (n.choose (t + 1) : ℝ) / a) *
       krawtchoukCoeff n f 0 := by
     have h2aQ0 : 2 * a * Q.eval 0 =

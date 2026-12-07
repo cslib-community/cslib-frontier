@@ -65,6 +65,7 @@ Delsarte's linear programming upper bound for unrestricted binary codes [Delsart
 
 * `Cslib.Code.krawtchouk`: the `k`-th binary Krawtchouk polynomial `K_k(X; n) ∈ ℝ[X]`.
 * `Cslib.Code.krawtchoukCoeff`: the `k`-th Krawtchouk expansion coefficient of a real polynomial.
+* `Cslib.Code.krawtchoukFamily`: the `OrthogonalPolyFamily` bundle of binary Krawtchouk polynomials.
 * `Cslib.Code.distanceDistribution`: the distance distribution `A_j(C)` of a finite binary code.
 
 ## Main results
@@ -1087,13 +1088,13 @@ theorem sum_distanceDistribution_mul_krawtchouk_nonneg {C : Finset (ι → Bool)
   exact nonneg_of_mul_nonneg_right hnonneg hC_pos
 
 /-- **Delsarte's Linear Programming Bound** (polynomial form) [Delsarte1972] [Delsarte1973]
-[McElieceRodemichRumseyWelch1977]: if `C : Finset (ι → Bool)` is a nonempty binary code of
+[McElieceRodemichRumseyWelch1977]: if `C : Finset (ι → Bool)` is a binary code of
 minimum distance at least `d` and `f : Polynomial ℝ` satisfies
 * `0 < krawtchoukCoeff |ι| f 0`,
 * `0 ≤ krawtchoukCoeff |ι| f k` for all `k ≤ |ι|`, and
 * `f.eval j ≤ 0` for all `d ≤ j ≤ |ι|`,
 then `|C| ≤ f(0) / krawtchoukCoeff |ι| f 0`. -/
-theorem delsarte_lp_bound {C : Finset (ι → Bool)} (hC : C.Nonempty) {d : ℕ}
+theorem delsarte_lp_bound {C : Finset (ι → Bool)} {d : ℕ}
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → Bool)))
     {f : Polynomial ℝ}
     (hf0 : 0 < krawtchoukCoeff (Fintype.card ι) f 0)
@@ -1101,6 +1102,15 @@ theorem delsarte_lp_bound {C : Finset (ι → Bool)} (hC : C.Nonempty) {d : ℕ}
     (hfneg : ∀ j ∈ Finset.Icc d (Fintype.card ι), f.eval (j : ℝ) ≤ 0) :
     (C.card : ℝ) ≤ f.eval 0 / krawtchoukCoeff (Fintype.card ι) f 0 := by
   set n := Fintype.card ι
+  rcases C.eq_empty_or_nonempty with rfl | hC
+  · simp only [Finset.card_empty, Nat.cast_zero]
+    refine div_nonneg ?_ hf0.le
+    have h0 := poly_eval_eq_sum_krawtchoukCoeff n f (Nat.zero_le n)
+    rw [Nat.cast_zero] at h0
+    rw [h0]
+    exact Finset.sum_nonneg fun k hk => by
+      rw [krawtchouk_eval_zero]
+      exact mul_nonneg (hfk k hk) (Nat.cast_nonneg _)
   rw [le_div_iff₀ hf0]
   have hupper : ∑ j ∈ Finset.range (n + 1), distanceDistribution C j * f.eval (j : ℝ) ≤
       f.eval 0 := by
@@ -1162,9 +1172,9 @@ theorem delsarte_lp_bound {C : Finset (ι → Bool)} (hC : C.Nonempty) {d : ℕ}
 
 /-- **Delsarte's Linear Programming Bound** (explicit Krawtchouk-coefficient form) [Delsarte1972]
 [Delsarte1973]: given `α : ℕ → ℝ` with `α 0 > 0`, `α k ≥ 0` for `k ≤ |ι|`, and
-`∑_{k ≤ |ι|} α k · K_k(j; |ι|) ≤ 0` for all `d ≤ j ≤ |ι|`, every nonempty code `C` of minimum
+`∑_{k ≤ |ι|} α k · K_k(j; |ι|) ≤ 0` for all `d ≤ j ≤ |ι|`, every code `C` of minimum
 distance at least `d` satisfies `|C| ≤ (∑_{k ≤ |ι|} α k · C(|ι|, k)) / α 0`. -/
-theorem delsarte_lp_bound_of_coeffs {C : Finset (ι → Bool)} (hC : C.Nonempty) {d : ℕ}
+theorem delsarte_lp_bound_of_coeffs {C : Finset (ι → Bool)} {d : ℕ}
     (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → Bool)))
     (α : ℕ → ℝ) (hα0 : 0 < α 0)
     (hαk : ∀ k ∈ Finset.range (Fintype.card ι + 1), 0 ≤ α k)
@@ -1194,7 +1204,7 @@ theorem delsarte_lp_bound_of_coeffs {C : Finset (ι → Bool)} (hC : C.Nonempty)
       · rw [mul_zero]
     rw [Finset.sum_congr rfl hterm]
     simp only [Finset.sum_ite_eq', hr, ↓reduceIte]
-  have hbound := delsarte_lp_bound hC hd (f := f)
+  have hbound := delsarte_lp_bound hd (f := f)
     (by
       rw [hf_coeff 0 (Finset.mem_range.mpr (Nat.succ_pos n))]
       exact hα0)

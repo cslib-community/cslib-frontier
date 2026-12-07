@@ -1701,9 +1701,13 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
 
 /-- Rado's (1946) Centerpoint Theorem over every linearly ordered field `K` with exact threshold
 `(n + d) / (d + 1)`. -/
-theorem exists_rado_centerpoint {n : ℕ} (hn : 1 ≤ n) (p : Fin n → Fin d → K) :
+theorem exists_rado_centerpoint {n : ℕ} (p : Fin n → Fin d → K) :
     ∃ c : Fin d → K, ∀ (a : Fin d → K) (γ : K), dotProduct a c ≤ γ →
       (n + d) / (d + 1) ≤ (univ.filter fun i : Fin n => dotProduct a (p i) ≤ γ).card := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · refine ⟨0, fun _ _ _ => ?_⟩
+    rw [zero_add, Nat.div_eq_of_lt (Nat.lt_succ_self d)]
+    exact Nat.zero_le _
   let r := (n + d) / (d + 1)
   have hr1 : 1 ≤ r := by
     dsimp only [r]
@@ -1775,7 +1779,8 @@ end OrderedFieldPart
 @[expose] def generatorRank {m d : ℕ} (V : Fin m → Fin d → ℤ) : ℕ :=
   ((univ : Finset (Finset (Fin m))).filter fun I => minorGcd V I ≠ 0).sup Finset.card
 
-private theorem minorGcd_empty {m d : ℕ} (V : Fin m → Fin d → ℤ) :
+/-- The empty generator subset has `minorGcd V ∅ = 1`. -/
+theorem minorGcd_empty {m d : ℕ} (V : Fin m → Fin d → ℤ) :
     minorGcd V ∅ = 1 := by
   unfold minorGcd
   have hfilt : (univ.filter fun C : Finset (Fin d) =>
@@ -2077,9 +2082,13 @@ theorem generatorRank_spec {m d : ℕ} (V : Fin m → Fin d → ℤ) :
 
 /-! #### Computable Rational Fourier–Motzkin Decision & Fiber Projection Engine -/
 
-private structure FMConstraint (n : ℕ) where
+/-- A rational linear inequality `∑ i, coeff i * x i ≤ rhs` (or `< rhs` when `strict = true`). -/
+structure FMConstraint (n : ℕ) where
+  /-- Rational coefficient vector. -/
   coeff : Fin n → ℚ
+  /-- Rational right-hand side. -/
   rhs : ℚ
+  /-- Whether the inequality is strict (`<`) rather than nonstrict (`≤`). -/
   strict : Bool
 
 private def FMConstraint.holds {n : ℕ} (c : FMConstraint n) (x : Fin n → ℚ) : Prop :=
@@ -2089,7 +2098,8 @@ private def FMConstraint.holds {n : ℕ} (c : FMConstraint n) (x : Fin n → ℚ
 private def fmSat {n : ℕ} (cs : List (FMConstraint n)) (x : Fin n → ℚ) : Prop :=
   ∀ c ∈ cs, c.holds x
 
-private def fmElimLast {n : ℕ} (cs : List (FMConstraint (n + 1))) : List (FMConstraint n) :=
+/-- Single-variable Fourier–Motzkin elimination of the last coordinate `Fin.last n`. -/
+@[expose] def fmElimLast {n : ℕ} (cs : List (FMConstraint (n + 1))) : List (FMConstraint n) :=
   let zeros := cs.filterMap fun c =>
     if c.coeff (Fin.last n) = 0 then
       some ⟨fun i => c.coeff i.castSucc, c.rhs, c.strict⟩
@@ -2104,7 +2114,9 @@ private def fmElimLast {n : ℕ} (cs : List (FMConstraint (n + 1))) : List (FMCo
         a * u.rhs + b * l.rhs, l.strict || u.strict⟩
   zeros ++ pairs
 
-private def fmFeasible : ∀ {n : ℕ}, List (FMConstraint n) → Bool
+/-- Computable Fourier–Motzkin feasibility test for a finite system of rational linear
+inequalities. -/
+@[expose] def fmFeasible : ∀ {n : ℕ}, List (FMConstraint n) → Bool
   | 0, cs => cs.all fun c => if c.strict then decide (0 < c.rhs) else decide (0 ≤ c.rhs)
   | _ + 1, cs => fmFeasible (fmElimLast cs)
 
@@ -2317,7 +2329,9 @@ private theorem fmFeasible_iff : ∀ {n : ℕ} (cs : List (FMConstraint n)),
         refine Fin.lastCases ?_ ?_ i <;> simp
       rwa [hsnoc]
 
-private def zonotopeConstraints {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) (z : Fin d → ℤ)
+/-- Rational linear inequality system encoding membership of `z` in the closed (`strict = false`)
+or relative-interior (`strict = true`) `t`-dilated zonotope of `V`. -/
+@[expose] def zonotopeConstraints {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) (z : Fin d → ℤ)
     (strict : Bool) : List (FMConstraint m) :=
   let loBounds := (List.finRange m).map fun i =>
     ⟨fun k => if k = i then -1 else 0, 0, strict⟩
@@ -2376,100 +2390,11 @@ private theorem fmSat_zonotopeConstraints {m d : ℕ} (V : Fin m → Fin d → �
         Finset.sum_congr rfl fun _ _ => mul_comm _ _
       rw [hcomm, ← heq j]
 
-private def fmToTuple {n : ℕ} (c : FMConstraint n) : (Fin n → ℚ) × ℚ × Bool :=
-  (c.coeff, c.rhs, c.strict)
-
-private def fmFeasibleTuple : ∀ n : ℕ, List ((Fin n → ℚ) × ℚ × Bool) → Bool :=
-  Nat.rec
-    (motive := fun k => List ((Fin k → ℚ) × ℚ × Bool) → Bool)
-    (fun ts => ts.all fun (_, rhs, strict) =>
-      if strict then decide (0 < rhs) else decide (0 ≤ rhs))
-    (fun k ih ts =>
-      let zeros := ts.filterMap fun (coeff, rhs, strict) =>
-        if coeff (Fin.last k) = 0 then
-          some (fun i : Fin k => coeff i.castSucc, rhs, strict)
-        else none
-      let pos := ts.filter fun (coeff, _, _) => decide (0 < coeff (Fin.last k))
-      let neg := ts.filter fun (coeff, _, _) => decide (coeff (Fin.last k) < 0)
-      let pairs := neg.flatMap fun (lCoeff, lRhs, lStrict) =>
-        pos.map fun (uCoeff, uRhs, uStrict) =>
-          let a := -lCoeff (Fin.last k)
-          let b := uCoeff (Fin.last k)
-          (fun i : Fin k => a * uCoeff i.castSucc + b * lCoeff i.castSucc,
-            a * uRhs + b * lRhs, lStrict || uStrict)
-      ih (zeros ++ pairs))
-
-private theorem fmElimTuple_map {n : ℕ} (cs : List (FMConstraint (n + 1))) :
-    (let ts := cs.map fmToTuple
-     let zeros := ts.filterMap fun (coeff, rhs, strict) =>
-       if coeff (Fin.last n) = 0 then
-         some (fun i : Fin n => coeff i.castSucc, rhs, strict)
-       else none
-     let pos := ts.filter fun (coeff, _, _) => decide (0 < coeff (Fin.last n))
-     let neg := ts.filter fun (coeff, _, _) => decide (coeff (Fin.last n) < 0)
-     let pairs := neg.flatMap fun (lCoeff, lRhs, lStrict) =>
-       pos.map fun (uCoeff, uRhs, uStrict) =>
-         let a := -lCoeff (Fin.last n)
-         let b := uCoeff (Fin.last n)
-         (fun i : Fin n => a * uCoeff i.castSucc + b * lCoeff i.castSucc,
-           a * uRhs + b * lRhs, lStrict || uStrict)
-     zeros ++ pairs) = (fmElimLast cs).map fmToTuple := by
-  dsimp only [fmElimLast]
-  rw [List.map_append]
-  congr 1
-  · rw [List.filterMap_map, List.map_filterMap]
-    congr 1
-    funext c
-    by_cases h0 : c.coeff (Fin.last n) = 0 <;> simp [h0, fmToTuple]
-  · rw [List.filter_map, List.filter_map, List.flatMap_map, List.map_flatMap]
-    congr 1
-    funext l
-    rw [List.map_map, List.map_map]
-    rfl
-
-private theorem fmFeasibleTuple_map : ∀ {n : ℕ} (cs : List (FMConstraint n)),
-    fmFeasibleTuple n (cs.map fmToTuple) = fmFeasible cs
-  | 0, cs => by
-    change (cs.map fmToTuple).all _ = _
-    rw [List.all_map]
-    rfl
-  | n + 1, cs => by
-    change fmFeasibleTuple n _ = fmFeasible (fmElimLast cs)
-    rw [fmElimTuple_map cs]
-    exact fmFeasibleTuple_map (fmElimLast cs)
-
 /-- Computable Fourier–Motzkin feasibility test for membership in the closed (`strict = false`)
 or relative-interior (`strict = true`) `t`-dilated zonotope. -/
 @[expose] def zonotopeFMFeasible {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ)
     (z : Fin d → ℤ) (strict : Bool) : Bool :=
-  let elim : ∀ n : ℕ, List ((Fin n → ℚ) × ℚ × Bool) → Bool :=
-    Nat.rec
-      (motive := fun k => List ((Fin k → ℚ) × ℚ × Bool) → Bool)
-      (fun ts => ts.all fun (_, rhs, strict) =>
-        if strict then decide (0 < rhs) else decide (0 ≤ rhs))
-      (fun k ih ts =>
-        let zeros := ts.filterMap fun (coeff, rhs, strict) =>
-          if coeff (Fin.last k) = 0 then
-            some (fun i : Fin k => coeff i.castSucc, rhs, strict)
-          else none
-        let pos := ts.filter fun (coeff, _, _) => decide (0 < coeff (Fin.last k))
-        let neg := ts.filter fun (coeff, _, _) => decide (coeff (Fin.last k) < 0)
-        let pairs := neg.flatMap fun (lCoeff, lRhs, lStrict) =>
-          pos.map fun (uCoeff, uRhs, uStrict) =>
-            let a := -lCoeff (Fin.last k)
-            let b := uCoeff (Fin.last k)
-            (fun i : Fin k => a * uCoeff i.castSucc + b * lCoeff i.castSucc,
-              a * uRhs + b * lRhs, lStrict || uStrict)
-        ih (zeros ++ pairs))
-  let loBounds : List ((Fin m → ℚ) × ℚ × Bool) := (List.finRange m).map fun i =>
-    (fun k : Fin m => if k = i then (-1 : ℚ) else 0, (0 : ℚ), strict)
-  let hiBounds : List ((Fin m → ℚ) × ℚ × Bool) := (List.finRange m).map fun i =>
-    (fun k : Fin m => if k = i then (1 : ℚ) else 0, (t : ℚ), strict)
-  let eqPos : List ((Fin m → ℚ) × ℚ × Bool) := (List.finRange d).map fun j =>
-    (fun i : Fin m => (V i j : ℚ), (z j : ℚ), false)
-  let eqNeg : List ((Fin m → ℚ) × ℚ × Bool) := (List.finRange d).map fun j =>
-    (fun i : Fin m => -(V i j : ℚ), -(z j : ℚ), false)
-  elim m (loBounds ++ hiBounds ++ eqPos ++ eqNeg)
+  fmFeasible (zonotopeConstraints V t z strict)
 
 /-- Soundness and completeness of `zonotopeFMFeasible`: it returns `true` iff `z` lies in the
 closed (`strict = false`) or relative-interior (`strict = true`) `t`-dilated zonotope. -/
@@ -2477,12 +2402,8 @@ theorem zonotopeFMFeasible_eq_true_iff {m d : ℕ} (V : Fin m → Fin d → ℤ)
     (z : Fin d → ℤ) (strict : Bool) :
     zonotopeFMFeasible V t z strict = true ↔
       if strict then InZonotopeRelInt V t z else InZonotope V t z := by
-  have hts : zonotopeFMFeasible V t z strict =
-      fmFeasibleTuple m ((zonotopeConstraints V t z strict).map fmToTuple) := by
-    change fmFeasibleTuple m _ = _
-    congr 1
-    simp [zonotopeConstraints, fmToTuple, List.map_map, Function.comp_def]
-  rw [hts, fmFeasibleTuple_map, fmFeasible_iff]
+  unfold zonotopeFMFeasible
+  rw [fmFeasible_iff]
   cases strict with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, InZonotope]
@@ -4420,8 +4341,8 @@ private theorem card_zonotopeLatticePts_fiber_add {m d' : ℕ}
   push_cast
   ring
 
-/-- Shephard (1974)–Stanley (1991, Theorem 2.2) [Stanley1991] Zonotope Ehrhart Theorem for every
-integer generator matrix `V : Fin m → Fin d → ℤ` and every `t : ℕ`. -/
+/-- Shephard (1974)–Stanley [Stanley1991] Zonotope Ehrhart Theorem for every integer generator
+matrix `V : Fin m → Fin d → ℤ` and every `t : ℕ`. -/
 theorem card_zonotopeLatticePts_eq_eval {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) :
     ((zonotopeLatticePts V t).card : ℤ) = (zonotopeEhrhartPoly V).eval (t : ℤ) := by
   induction m generalizing d with
@@ -4741,7 +4662,8 @@ private theorem minorGcd_eq_zero_of_card_gt {m d : ℕ} (V : Fin m → Fin d →
     omega
   rw [hemp, Finset.gcd_empty]
 
-private theorem minorGcd_singleton_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) (k : Fin m) :
+/-- For 2D integer generators, the singleton minor gcd equals `gcd (V k 0) (V k 1)`. -/
+theorem minorGcd_singleton_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) (k : Fin m) :
     minorGcd V {k} = (V k 0).gcd (V k 1) := by
   unfold minorGcd
   have hfilt : (univ.filter fun C : Finset (Fin 2) =>
@@ -4780,7 +4702,8 @@ private theorem minorGcd_singleton_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) 
   rw [h01 0, h01 1, normalize_eq]
   rfl
 
-private theorem minorGcd_pair_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) {a b : Fin m}
+/-- For 2D integer generators, the pair minor gcd on `{a, b}` (`a < b`) is `|det(V a, V b)|`. -/
+theorem minorGcd_pair_fin2 {m : ℕ} (V : Fin m → Fin 2 → ℤ) {a b : Fin m}
     (hab : a < b) :
     minorGcd V {a, b} = (V a 0 * V b 1 - V a 1 * V b 0).natAbs := by
   unfold minorGcd
