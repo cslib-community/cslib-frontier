@@ -9,1210 +9,82 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.WordRAM.Signed.Arithmetic
-public import Mathlib.Algebra.Order.Field.Basic
-public import Mathlib.Algebra.Order.Floor.Defs
-public import Mathlib.Data.Finset.Max
+public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
-import Mathlib.Algebra.Order.Floor.Ring
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Log
-import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.LinearIndependent.Lemmas
-import Mathlib.LinearAlgebra.Matrix.RowCol
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Circuit imbalance, Tardos active-set crossover, and WordRAM Bareiss kernel projection
+# Word-RAM Fraction-Free Gram–Bareiss Kernel Projection
 
-This module formalizes algebraic, polyhedral, and `Cslib.WordRAM` infrastructure for
-circuit-imbalance variable fixing in linear and convex quadratic programming and Tardos's (1986)
-unweighted orthogonal kernel projection.
+This module formalizes Tardos's unweighted orthogonal kernel projection `(A * Aᵀ) y = A c`,
+`p = c - Aᵀ y` on `Cslib.WordRAM` (`Basis.standard`) via fraction-free Sylvester–Bareiss
+elimination (`CslibFrontier.Algorithms.LinearAlgebra.BareissElimination`), pairing with the pure
+linear-algebra circuit-imbalance and Tardos rounding theory in
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance`.
 
 **Model and scope boundary:** Zero **layered least-squares (LLS)** scaling layers or weighted
-least-squares steps (in the sense of Vavasis–Ye 1996 or Dadush–Huiberts–Natura–Végh 2024) are
-formalized in this module. Specifically:
-* Section 4 (`bareissKernelProjectCode`) implements Tardos's (1986) **unweighted** orthogonal
-  kernel projection `(A * Aᵀ) y = A c`, `p = c - Aᵀ y` via fraction-free Sylvester–Bareiss
-  elimination in the super-logarithmic single-word regime
-  `w ≥ bareissGramWidth (m + n) L = Θ((m + n) · (L + log(m + n)))`, where `L` bounds the binary
-  bit-length of *both* `A` and `c` (`|entry| < 2 ^ L`) so that `m × m` Gram–Bareiss
-  subdeterminants execute in unit-cost `Basis.standard` instructions (not transdichotomous
-  `O(log N)` words or `L_c`-free word width).
-* Section 2 proves single-point KKT circuit and cocircuit variable-fixing certificates.
-* Section 3 proves one round of Tardos ceiling-rounding contraction assuming an external LP solver
-  supplies a primal-dual optimal solution `(xTilde, yTilde, sTilde)` of the rounded integer
-  objective.
+least-squares steps ([VavasisYe1996], [DadushHuibertsNaturaVegh2024]) are formalized here.
+Specifically, `bareissKernelProjectCode` implements Tardos's [Tardos1986] **unweighted**
+orthogonal kernel projection in the super-logarithmic single-word regime
+`w ≥ bareissGramWidth (m + n) L = Θ((m + n) · (L + log(m + n)))`, where `L` bounds the binary
+bit-length of *both* `A` and `c` (`|entry| < 2 ^ L`) so that `m × m` Gram–Bareiss
+subdeterminants execute in unit-cost `Basis.standard` instructions (not transdichotomous
+`O(log N)` words or `L_c`-free word width). Paper-level citations are used; internal theorem and
+page locators were not locally verified.
 
 ## Main definitions
 
-* `IsSubspaceCircuit`, `HasCircuitImbalanceLe`, `dotOrthogonal`, `HasMaxSubdetLe`: elementary
-  subspace vectors (circuits), pairwise circuit-imbalance bounds, dot-product orthogonal
-  complements, and integer square-subdeterminant bounds.
-* `tardosScale`, `vecInfNorm`, `tardosCeilObj`: Tardos objective-rounding scale
-  `n ^ 2 * κBound + 2 * n`, computable `ℓ_∞` norm, and ceiling-rounded integer objective.
-* `ProjectionInstance`, `bareissGramWidth`, `workspaceLen`, `workspaceFootprint`,
-  `ValidProjectionInput`, `ProjectionRegs`, `EncodesKernelProjection`,
-  `bareissKernelProjectCode`: input/output specifications and structured `Code .standard 32`
-  routine for fraction-free Gram–Bareiss kernel projection on `Cslib.WordRAM`.
+* `Cslib.Algorithms.WordRAM.LinearProgramming.ProjectionInstance`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.bareissGramWidth`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.workspaceLen`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.workspaceFootprint`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.ValidProjectionInput`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.ProjectionRegs`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.EncodesKernelProjection`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode`: input/output
+  specifications and structured `Code .standard 32` routine for fraction-free Gram–Bareiss kernel
+  projection on `Cslib.WordRAM`.
 
 ## Main results
 
-* `exists_conformal_circuit_sum`: over any linearly ordered field, every `z ∈ W` decomposes into
-  at most `Fintype.card κ` sign-conformal circuits of `W`.
-* `hasCircuitImbalanceLe_dotOrthogonal_iff`, `circuitImbalance_eq_dual`: circuit-imbalance bounds
-  are invariant under `dotOrthogonal` (`κ(ker A) = κ(range Aᵀ)`).
-* `circuitImbalance_le_maxSubdet`: `κ(ker A) ≤ Δ(A)` for integer matrices via Cramer's rule.
-* `convexQP_kkt_cross_identity`, `convexQP_kkt_coord_bounds`: exact KKT cross-product identity and
-  coordinate/curvature bounds for positive semidefinite Hessians `Q` (including `Q = 0`).
-* `optimal_eq_zero_of_circuit_slack_gt`, `optimal_slack_eq_zero_of_cocircuit_primal_gt`: primal
-  (`xStar i = 0`) and dual (`sStar i = 0`) circuit-imbalance active-set certificates.
-* `tardos_ceil_round_fixes_variable`: one-step Tardos ceiling-rounding contraction fixing at least
-  one primal variable `xStar i = 0` across all optima of the unrounded LP.
-* `bareissKernelProjectCode_not_readsWidth`, `bareissKernelProjectCode_isRandFree`,
-  `bareissKernelProjectCode_execWithin`: deterministic, width-oblivious execution of unweighted
-  Gram–Bareiss kernel projection within `184 * (m + n + 1) ^ 3` `Basis.standard` instructions at
-  word width `w ≥ bareissGramWidth (m + n) L`, preserving caller registers, framing memory writes
-  to `workspaceFootprint`, and certifying `Signed.Fits (w - 2)` on output numerators/denominator.
+* `Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_not_readsWidth`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_isRandFree`,
+  `Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_execWithin`: deterministic,
+  width-oblivious execution of unweighted Gram–Bareiss kernel projection within
+  `184 * (m + n + 1) ^ 3` `Basis.standard` instructions at word width
+  `w ≥ bareissGramWidth (m + n) L`, preserving caller registers, framing memory writes to
+  `workspaceFootprint`, and certifying `Signed.Fits (w - 2)` on output numerators/denominator.
 
 ## References
 
 Formalized sources:
-* Éva Tardos, *A strongly polynomial algorithm to solve combinatorial linear programs*, Oper. Res.
-  34(2):250–256 (1986), DOI `10.1287/opre.34.2.250`.
+* [É. Tardos, *A strongly polynomial algorithm to solve combinatorial linear programs*][Tardos1986]
 * [A. Schrijver, *Theory of Linear and Integer Programming*][Schrijver1986]
 
 Background literature (context and unformalized extensions):
-* Nimrod Megiddo, *Towards a genuinely polynomial algorithm for linear programming*, SIAM J. Comput.
-  12(2):347–353 (1983), DOI `10.1137/0212022`.
-* Frieda Granot and Jadranka Skorin-Kapov, *Towards a strongly polynomial algorithm for strictly
-  convex quadratic programs: An extension of Tardos' algorithm*, Math. Program. 46:225–236 (1990),
-  DOI `10.1007/BF01585740`.
-* Stephen A. Vavasis and Yinyu Ye, *A primal-dual interior point method whose running time depends
-  only on the constraint matrix*, Math. Program. 74(1):79–120 (1996), DOI `10.1007/BF02592148`.
-* Daniel Dadush, Sophie Huiberts, Bento Natura, and László A. Végh, *A scaling-invariant algorithm
-  for linear programming whose running time depends only on the constraint matrix*, Math. Program.
-  204:135–206 (2024), DOI `10.1007/s10107-023-01956-2`.
+* [S. A. Vavasis and Y. Ye, *A primal-dual interior point method whose running time depends only on
+  the constraint matrix*][VavasisYe1996]
+* [D. Dadush, S. Huiberts, B. Natura, and L. A. Végh, *A scaling-invariant algorithm for linear
+  programming whose running time depends only on the constraint
+  matrix*][DadushHuibertsNaturaVegh2024]
 -/
 
 public section
 
 namespace Cslib.Algorithms.WordRAM.LinearProgramming
 
-open Matrix Finset Submodule
+open Matrix Finset Submodule Cslib.LinearAlgebra.CircuitImbalance
 open scoped Matrix BigOperators
-
-/-! ## Section 1: Circuits, Conformal Decomposition, Duality, and Subdeterminant Bounds -/
-
-/-- An elementary vector (*circuit*) of a submodule `W ≤ (κ → K)`: nonzero and minimal with respect
-to coordinate support inclusion among nonzero vectors of `W`. -/
-structure IsSubspaceCircuit {κ K : Type*} [Field K]
-    (W : Submodule K (κ → K)) (g : κ → K) : Prop where
-  /-- Membership in the subspace `W`. -/
-  mem : g ∈ W
-  /-- Nonzero vector condition. -/
-  ne_zero : g ≠ 0
-  /-- Support minimality: any nonzero `h ∈ W` supported inside `supp(g)` has equal support. -/
-  minimal_supp : ∀ h ∈ W, h ≠ 0 →
-    (∀ j, h j ≠ 0 → g j ≠ 0) → (∀ j, g j ≠ 0 → h j ≠ 0)
-
-/-- Scaling a circuit by a nonzero scalar preserves `IsSubspaceCircuit`. -/
-theorem IsSubspaceCircuit.smul {κ K : Type*} [Field K]
-    {W : Submodule K (κ → K)} {g : κ → K} (hg : IsSubspaceCircuit W g)
-    {c : K} (hc : c ≠ 0) : IsSubspaceCircuit W (c • g) where
-  mem := W.smul_mem c hg.mem
-  ne_zero := smul_ne_zero hc hg.ne_zero
-  minimal_supp h hh_mem hh_ne hsub j hcg := by
-    have hgj : g j ≠ 0 := fun h0 => hcg (by simp [h0])
-    exact hg.minimal_supp h hh_mem hh_ne
-      (fun k hhk => fun hgk0 => hsub k hhk (by simp [hgk0])) j hgj
-
-/-- Upper bound `κBound` on pairwise nonzero coordinate ratios of all circuits of `W`. -/
-@[expose] def HasCircuitImbalanceLe {κ K : Type*} [Field K] [LinearOrder K]
-    (W : Submodule K (κ → K)) (κBound : K) : Prop :=
-  1 ≤ κBound ∧ ∀ g, IsSubspaceCircuit W g →
-    ∀ i j, g j ≠ 0 → |g i| ≤ κBound * |g j|
-
-theorem HasCircuitImbalanceLe.mono {κ K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {W : Submodule K (κ → K)} {κ₁ κ₂ : K}
-    (h : HasCircuitImbalanceLe W κ₁) (hle : κ₁ ≤ κ₂) :
-    HasCircuitImbalanceLe W κ₂ := by
-  obtain ⟨h1, hcirc⟩ := h
-  refine ⟨h1.trans hle, fun g hg i j hgj => (hcirc g hg i j hgj).trans ?_⟩
-  exact mul_le_mul_of_nonneg_right hle (abs_nonneg _)
-
-/-- Dot-product orthogonal complement `{u | ∀ w ∈ W, u ⬝ᵥ w = 0}` of `W ≤ (κ → K)`. -/
-@[expose] def dotOrthogonal {κ K : Type*} [Fintype κ] [Field K]
-    (W : Submodule K (κ → K)) : Submodule K (κ → K) where
-  carrier := {u | ∀ w ∈ W, u ⬝ᵥ w = 0}
-  add_mem' {u v} hu hv w hw := by rw [add_dotProduct, hu w hw, hv w hw, add_zero]
-  zero_mem' w _ := zero_dotProduct w
-  smul_mem' c {u} hu w hw := by rw [smul_dotProduct, hu w hw, smul_zero]
-
-@[simp]
-theorem mem_dotOrthogonal_iff {κ K : Type*} [Fintype κ] [Field K]
-    {W : Submodule K (κ → K)} {u : κ → K} :
-    u ∈ dotOrthogonal W ↔ ∀ w ∈ W, u ⬝ᵥ w = 0 :=
-  Iff.rfl
-
-private def suppCard {κ K : Type*} [Fintype κ] [Field K] [LinearOrder K] (z : κ → K) : ℕ :=
-  #{j : κ | z j ≠ 0}
-
-private theorem list_sum_apply {κ K : Type*} [AddCommMonoid K] (pcs : List (κ → K)) (i : κ) :
-    pcs.sum i = (pcs.map (· i)).sum := by
-  induction pcs with
-  | nil => rfl
-  | cons hd tl ih => simp [ih]
-
-/-- From any nonzero `z ∈ W` over a linearly ordered field, extract a single circuit `g` of `W`
-that is strictly conformal with `z` on its support (`0 < g j * z j` whenever `g j ≠ 0`). -/
-private theorem exists_conformal_circuit_of_ne_zero {κ K : Type*} [Finite κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) {z : κ → K} (hz_mem : z ∈ W) (hz_ne : z ≠ 0) :
-    ∃ g : κ → K, IsSubspaceCircuit W g ∧ ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j := by
-  let _ : Fintype κ := Fintype.ofFinite κ
-  let Conformal (u : κ → K) : Prop :=
-    u ∈ W ∧ u ≠ 0 ∧ ∀ j, u j ≠ 0 → z j ≠ 0 ∧ 0 < u j * z j
-  have hz_conf : Conformal z := ⟨hz_mem, hz_ne, fun j hj => ⟨hj, mul_self_pos.mpr hj⟩⟩
-  -- Strong induction on `suppCard u` among `Conformal u` finds one of minimal support.
-  have hex_min : ∀ n, ∀ u, Conformal u → suppCard u ≤ n →
-      ∃ g, Conformal g ∧ ∀ v, Conformal v → suppCard g ≤ suppCard v := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro u hu hle
-      by_cases hmin : ∀ v, Conformal v → suppCard u ≤ suppCard v
-      · exact ⟨u, hu, hmin⟩
-      · push Not at hmin
-        obtain ⟨v, hv, hlt⟩ := hmin
-        exact ih (suppCard v) (hlt.trans_le hle) v hv le_rfl
-  obtain ⟨g, ⟨hg_mem, hg_ne, hg_conf⟩, hg_min⟩ := hex_min (suppCard z) z hz_conf le_rfl
-  refine ⟨g, ⟨hg_mem, hg_ne, fun h hh_mem hh_ne hsub => ?_⟩, hg_conf⟩
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hh_ne
-  have hj₀' : h j₀ ≠ 0 := by simpa using hj₀
-  have hgj₀ : g j₀ ≠ 0 := hsub j₀ hj₀'
-  -- Orient `h` to `h'` so that `0 < h' j₀ / g j₀`.
-  obtain ⟨h', hh'_mem, hh'_sub, hh'_pos₀, hh'_supp⟩ :
-      ∃ h' : κ → K, h' ∈ W ∧ (∀ j, h' j ≠ 0 → g j ≠ 0) ∧
-        0 < h' j₀ / g j₀ ∧ (∀ j, h' j ≠ 0 ↔ h j ≠ 0) := by
-    have hdiv_ne : h j₀ / g j₀ ≠ 0 := div_ne_zero hj₀' hgj₀
-    rcases lt_or_gt_of_ne hdiv_ne with hneg | hpos
-    · refine ⟨-h, W.neg_mem hh_mem, fun j hj => hsub j (neg_ne_zero.mp hj), ?_,
-        fun j => neg_ne_zero⟩
-      rw [Pi.neg_apply, neg_div]
-      exact neg_pos.mpr hneg
-    · exact ⟨h, hh_mem, hsub, hpos, fun _ => Iff.rfl⟩
-  let S : Finset κ := {j | g j ≠ 0 ∧ 0 < h' j / g j}
-  have hS_ne : S.Nonempty := ⟨j₀, by simp [S, hgj₀, hh'_pos₀]⟩
-  obtain ⟨j₁, hj₁S, hj₁_max⟩ := Finset.exists_max_image S (fun j => h' j / g j) hS_ne
-  have hj₁_prop : g j₁ ≠ 0 ∧ 0 < h' j₁ / g j₁ := by simpa [S] using hj₁S
-  have hh'j₁ : h' j₁ ≠ 0 := fun h0 => by simp [h0] at hj₁_prop
-  let t : K := g j₁ / h' j₁
-  have ht_pos : 0 < t := by
-    have hinv : t = (h' j₁ / g j₁)⁻¹ := (inv_div (h' j₁) (g j₁)).symm
-    rw [hinv]
-    exact inv_pos.mpr hj₁_prop.right
-  let g' : κ → K := g - t • h'
-  have hg'_j₁ : g' j₁ = 0 := by
-    simp [g', t, div_mul_cancel₀ _ hh'j₁]
-  have hg'_eq_zero : g' = 0 := by
-    by_contra hg'_ne
-    have hg'_sub : ∀ j, g' j ≠ 0 → g j ≠ 0 := fun j hj => by
-      by_contra hgj0
-      have hh'j0 : h' j = 0 := by_contra fun hnz => hh'_sub j hnz hgj0
-      apply hj
-      simp [g', hgj0, hh'j0]
-    have hg'_lt : suppCard g' < suppCard g := Finset.card_lt_card
-      ⟨fun j hj => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-        exact hg'_sub j hj,
-       fun hall => by
-        have hmem : j₁ ∈ ({j : κ | g j ≠ 0} : Finset κ) := by simp [hj₁_prop.left]
-        have hmem' := hall hmem
-        simp [hg'_j₁] at hmem'⟩
-    have hg'_conf : Conformal g' := by
-      refine ⟨W.sub_mem hg_mem (W.smul_mem t hh'_mem), hg'_ne, fun j hgj' => ?_⟩
-      have hgj : g j ≠ 0 := hg'_sub j hgj'
-      obtain ⟨hzj, hgz_pos⟩ := hg_conf j hgj
-      refine ⟨hzj, ?_⟩
-      -- Show `0 < g' j / g j`, so `g' j` has the exact same sign as `g j`.
-      have hratio_pos : 0 < g' j / g j := by
-        have hdecomp : g' j / g j = 1 - t * (h' j / g j) := by
-          simp only [g', Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-          field_simp [hgj]
-        have hne_zero : g' j / g j ≠ 0 := div_ne_zero hgj' hgj
-        rw [hdecomp] at hne_zero ⊢
-        rcases le_or_gt (h' j / g j) 0 with hle0 | hgt0
-        · have hnonpos : t * (h' j / g j) ≤ 0 := mul_nonpos_of_nonneg_of_nonpos ht_pos.le hle0
-          linarith
-        · have hjS : j ∈ S := by simp [S, hgj, hgt0]
-          have hmax := hj₁_max j hjS
-          have hprod_le : t * (h' j / g j) ≤ 1 := by
-            have hmul := mul_le_mul_of_nonneg_left hmax ht_pos.le
-            have h1 : t * (h' j₁ / g j₁) = 1 := by
-              dsimp only [t]
-              field_simp [hj₁_prop.left, hh'j₁]
-            linarith
-          exact lt_of_le_of_ne (by linarith) hne_zero.symm
-      have hsame : g' j * z j = (g' j / g j) * (g j * z j) := by field_simp [hgj]
-      rw [hsame]
-      exact mul_pos hratio_pos hgz_pos
-    exact absurd (hg_min g' hg'_conf) (not_le.mpr hg'_lt)
-  intro j hgj
-  have hgj_eq : g j = t * h' j := by
-    have h0 : g' j = 0 := congrFun hg'_eq_zero j
-    simp only [g', Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at h0
-    linarith
-  exact (hh'_supp j).mp fun hh'0 => hgj (by simp [hgj_eq, hh'0])
-
-/-- **Conformal circuit decomposition:** over any linearly ordered field, every `z ∈ W` is a sum of
-at most `Fintype.card κ` circuits of `W`, each supported inside `supp(z)` and strictly sign-aligned
-with `z` on its own support. -/
-theorem exists_conformal_circuit_sum {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) (z : κ → K) (hz : z ∈ W) :
-    ∃ pcs : List (κ → K),
-      pcs.length ≤ Fintype.card κ ∧
-      pcs.sum = z ∧
-      ∀ g ∈ pcs, IsSubspaceCircuit W g ∧
-        ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j := by
-  suffices haux : ∀ s, ∀ z : κ → K, z ∈ W → suppCard z = s →
-      ∃ pcs : List (κ → K),
-        pcs.length ≤ s ∧
-        pcs.sum = z ∧
-        ∀ g ∈ pcs, IsSubspaceCircuit W g ∧
-          ∀ j, g j ≠ 0 → z j ≠ 0 ∧ 0 < g j * z j by
-    obtain ⟨pcs, hlen, hsum, hmem⟩ := haux (suppCard z) z hz rfl
-    have hcard : suppCard z ≤ Fintype.card κ := Finset.card_filter_le _ _
-    exact ⟨pcs, hlen.trans hcard, hsum, hmem⟩
-  intro s
-  induction s using Nat.strong_induction_on with
-  | ind s ih =>
-    intro z hz hs
-    by_cases hz0 : z = 0
-    · subst hz0
-      exact ⟨[], Nat.zero_le _, List.sum_nil, fun _ h => nomatch h⟩
-    · obtain ⟨g₀, hg₀_circ, hg₀_conf⟩ := exists_conformal_circuit_of_ne_zero W hz hz0
-      obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hg₀_circ.ne_zero
-      have hj₀' : g₀ j₀ ≠ 0 := by simpa using hj₀
-      let S : Finset κ := {j | g₀ j ≠ 0}
-      have hS_ne : S.Nonempty := ⟨j₀, by simp [S, hj₀']⟩
-      obtain ⟨j₁, hj₁S, hj₁_min⟩ := Finset.exists_min_image S (fun j => z j / g₀ j) hS_ne
-      have hgj₁ : g₀ j₁ ≠ 0 := by simpa [S] using hj₁S
-      have hratio_pos : ∀ j, g₀ j ≠ 0 → 0 < z j / g₀ j := fun j hgj => by
-        obtain ⟨_, hpos⟩ := hg₀_conf j hgj
-        have heq : z j / g₀ j = (g₀ j * z j) / (g₀ j ^ 2) := by field_simp [hgj]
-        rw [heq]
-        exact div_pos hpos (sq_pos_of_ne_zero hgj)
-      let α : K := z j₁ / g₀ j₁
-      have hα_pos : 0 < α := hratio_pos j₁ hgj₁
-      let g₁ : κ → K := α • g₀
-      let z' : κ → K := z - g₁
-      have hg₁_circ : IsSubspaceCircuit W g₁ := hg₀_circ.smul hα_pos.ne'
-      have hg₁_conf : ∀ j, g₁ j ≠ 0 → z j ≠ 0 ∧ 0 < g₁ j * z j := fun j hgj₁' => by
-        have hgj₀ : g₀ j ≠ 0 := fun h0 => hgj₁' (by simp [g₁, h0])
-        obtain ⟨hzj, hpos⟩ := hg₀_conf j hgj₀
-        refine ⟨hzj, ?_⟩
-        simp only [g₁, Pi.smul_apply, smul_eq_mul, mul_assoc]
-        exact mul_pos hα_pos hpos
-      have hz'_j₁ : z' j₁ = 0 := by
-        simp [z', g₁, α, div_mul_cancel₀ _ hgj₁]
-      have hz'_align : ∀ j, z' j ≠ 0 → z j ≠ 0 ∧ 0 < z' j * z j := fun j hzj' => by
-        by_cases hgj : g₀ j = 0
-        · have heq : z' j = z j := by simp [z', g₁, hgj]
-          rw [← heq] at *
-          exact ⟨hzj', mul_self_pos.mpr hzj'⟩
-        · obtain ⟨hzj, hgz_pos⟩ := hg₀_conf j hgj
-          have hjS : j ∈ S := by simp [S, hgj]
-          have hle : α ≤ z j / g₀ j := hj₁_min j hjS
-          have hdiff_ne : z j / g₀ j - α ≠ 0 := by
-            intro h0
-            apply hzj'
-            have h1 : z j = α * g₀ j := by
-              have hdiv : z j / g₀ j = α := sub_eq_zero.mp h0
-              rw [← hdiv, div_mul_cancel₀ _ hgj]
-            simp [z', g₁, h1]
-          have hdiff_pos : 0 < z j / g₀ j - α := lt_of_le_of_ne (sub_nonneg.mpr hle) hdiff_ne.symm
-          have hprod : z' j * z j = (z j / g₀ j - α) * (g₀ j * z j) := by
-            simp only [z', g₁, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-            field_simp [hgj]
-          exact ⟨hzj, hprod ▸ mul_pos hdiff_pos hgz_pos⟩
-      have hz'_lt : suppCard z' < s := by
-        rw [← hs]
-        refine Finset.card_lt_card ⟨fun j hj => ?_, fun hall => ?_⟩
-        · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
-          exact (hz'_align j hj).left
-        · have hzj₁ : z j₁ ≠ 0 := (hg₀_conf j₁ hgj₁).left
-          have hmem : j₁ ∈ ({j : κ | z j ≠ 0} : Finset κ) := by simp [hzj₁]
-          have hmem' := hall hmem
-          simp [hz'_j₁] at hmem'
-      obtain ⟨pcs', hlen', hsum', hmem'⟩ :=
-        ih (suppCard z') hz'_lt z' (W.sub_mem hz hg₁_circ.mem) rfl
-      refine ⟨g₁ :: pcs', by simp; omega, ?_, ?_⟩
-      · rw [List.sum_cons, hsum']
-        simp [z']
-      · intro g hg
-        rcases List.mem_cons.mp hg with rfl | hg_in
-        · exact ⟨hg₁_circ, hg₁_conf⟩
-        · obtain ⟨hg_c, hg_z'⟩ := hmem' g hg_in
-          refine ⟨hg_c, fun j hgj => ?_⟩
-          obtain ⟨hz'j, hpos'⟩ := hg_z' j hgj
-          obtain ⟨hzj, halign⟩ := hz'_align j hz'j
-          refine ⟨hzj, ?_⟩
-          have hid : g j * z j = (g j * z' j) * (z' j * z j) / (z' j ^ 2) := by
-            field_simp [hz'j]
-          rw [hid]
-          exact div_pos (mul_pos hpos' halign) (sq_pos_of_ne_zero hz'j)
-
-/-! ### Orthogonal Complement Duality over Linearly Ordered Fields -/
-
-private theorem disjoint_dotOrthogonal {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) : Disjoint W (dotOrthogonal W) := by
-  rw [Submodule.disjoint_def]
-  intro x hx hx_orth
-  exact dotProduct_self_eq_zero.mp (hx_orth x hx)
-
-private theorem finrank_add_finrank_dotOrthogonal {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) :
-    Module.finrank K W + Module.finrank K (dotOrthogonal W) = Fintype.card κ := by
-  -- Map `u : κ → K` to `(w : W ↦ u ⬝ᵥ w.val)`; its kernel is `dotOrthogonal W`.
-  let phi : (κ → K) →ₗ[K] Module.Dual K W :=
-    { toFun := fun u =>
-        { toFun := fun w => u ⬝ᵥ w.val
-          map_add' := fun a b => dotProduct_add u a.val b.val
-          map_smul' := fun c a => by simp [dotProduct_smul] }
-      map_add' := fun u v => by ext w; exact add_dotProduct u v w.val
-      map_smul' := fun c u => by ext w; simp [smul_dotProduct] }
-  have hker : LinearMap.ker phi = dotOrthogonal W := by
-    ext u
-    simp [phi, LinearMap.mem_ker, LinearMap.ext_iff]
-  have hrn := phi.finrank_range_add_finrank_ker
-  rw [hker, Module.finrank_fintype_fun_eq_card] at hrn
-  have hle_dual : Module.finrank K (LinearMap.range phi) ≤ Module.finrank K W :=
-    (Submodule.finrank_le (LinearMap.range phi)).trans_eq
-      (Subspace.dual_finrank_eq (K := K) (V := W))
-  have hsup := Submodule.finrank_sup_add_finrank_inf_eq W (dotOrthogonal W)
-  rw [(disjoint_dotOrthogonal W).eq_bot, finrank_bot, add_zero] at hsup
-  have hle_top : Module.finrank K (W ⊔ dotOrthogonal W : Submodule K (κ → K)) ≤ Fintype.card κ :=
-    (Submodule.finrank_le _).trans_eq (Module.finrank_fintype_fun_eq_card K)
-  omega
-
-/-- Double orthogonal complement identity `dotOrthogonal (dotOrthogonal W) = W` over any linearly
-ordered field. -/
-theorem dotOrthogonal_dotOrthogonal {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) :
-    dotOrthogonal (dotOrthogonal W) = W := by
-  have hle : W ≤ dotOrthogonal (dotOrthogonal W) := fun w hw u hu => by
-    rw [dotProduct_comm]
-    exact hu w hw
-  have hcard1 := finrank_add_finrank_dotOrthogonal W
-  have hcard2 := finrank_add_finrank_dotOrthogonal (dotOrthogonal W)
-  exact (Submodule.eq_of_le_of_finrank_eq hle (by omega)).symm
-
-/-- Over any linearly ordered field, `W ⊔ dotOrthogonal W = ⊤`. -/
-theorem sup_dotOrthogonal_eq_top {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) :
-    W ⊔ dotOrthogonal W = ⊤ := by
-  have hsup := Submodule.finrank_sup_add_finrank_inf_eq W (dotOrthogonal W)
-  rw [(disjoint_dotOrthogonal W).eq_bot, finrank_bot, add_zero,
-    finrank_add_finrank_dotOrthogonal W] at hsup
-  exact Submodule.eq_top_of_finrank_eq (hsup.trans (Module.finrank_fintype_fun_eq_card K).symm)
-
-/-- The dot-product orthogonal complement of `range Aᵀ` is `ker A`. -/
-theorem dotOrthogonal_range_transpose {ι κ K : Type*} [Fintype ι] [Fintype κ] [Field K]
-    (A : Matrix ι κ K) :
-    dotOrthogonal (LinearMap.range Aᵀ.mulVecLin) = LinearMap.ker A.mulVecLin := by
-  classical
-  ext u
-  simp only [mem_dotOrthogonal_iff, LinearMap.mem_range, mulVecLin_apply,
-    forall_exists_index, forall_apply_eq_imp_iff, LinearMap.mem_ker]
-  constructor
-  · intro h
-    ext i
-    have hi := h (Pi.single i 1)
-    change u ⬝ᵥ (Aᵀ *ᵥ Pi.single i 1) = 0 at hi
-    rw [dotProduct_mulVec, vecMul_transpose] at hi
-    simpa [dotProduct, Pi.single_apply] using hi
-  · intro hu y
-    rw [dotProduct_mulVec, vecMul_transpose, hu, zero_dotProduct]
-
-/-- Over a linearly ordered field, the dot-product orthogonal complement of `ker A` is
-`range Aᵀ`. -/
-theorem dotOrthogonal_ker_mulVecLin {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (A : Matrix ι κ K) :
-    dotOrthogonal (LinearMap.ker A.mulVecLin) = LinearMap.range Aᵀ.mulVecLin := by
-  rw [← dotOrthogonal_range_transpose A, dotOrthogonal_dotOrthogonal]
-
-/-- From any `u ∈ W` with `u i ≠ 0`, conformal circuit decomposition yields a single circuit `g`
-of `W` conformal with `u` and satisfying `g i ≠ 0`. -/
-private theorem exists_conformal_circuit_ne_zero_at {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) {u : κ → K} (hu : u ∈ W) {i : κ} (hui : u i ≠ 0) :
-    ∃ g : κ → K, IsSubspaceCircuit W g ∧
-      (∀ k, g k ≠ 0 → u k ≠ 0 ∧ 0 < g k * u k) ∧ g i ≠ 0 := by
-  obtain ⟨pcs, -, hsum, hpcs⟩ := exists_conformal_circuit_sum W u hu
-  have hex : ∃ g ∈ pcs, g i ≠ 0 := by
-    by_contra! hall
-    have h0 : pcs.sum i = 0 := by
-      rw [list_sum_apply]
-      exact List.sum_eq_zero fun x hx => by
-        obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hx
-        exact hall g hg
-    rw [hsum] at h0
-    exact hui h0
-  obtain ⟨g, hg_in, hgi⟩ := hex
-  obtain ⟨hg_circ, hg_conf⟩ := hpcs g hg_in
-  exact ⟨g, hg_circ, hg_conf, hgi⟩
-
-/-- Given a circuit `g` of `W` and distinct `i ≠ j` in `supp(g)`, there exists `u ∈ dotOrthogonal W`
-with `u i = 1` that vanishes on `supp(g) \ {i, j}`. -/
-private theorem exists_dual_vector_isolating_pair {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {W : Submodule K (κ → K)} {g : κ → K} (hg : IsSubspaceCircuit W g)
-    {i j : κ} (hij : i ≠ j) (hgi : g i ≠ 0) (hgj : g j ≠ 0) :
-    ∃ u ∈ dotOrthogonal W, u i = 1 ∧ ∀ k, g k ≠ 0 → k ≠ i → k ≠ j → u k = 0 := by
-  classical
-  let R : Finset κ := ((univ.filter fun k : κ => g k ≠ 0).erase i).erase j
-  let spanBasis : Submodule K (κ → K) :=
-    Submodule.span K (Set.image (fun k : κ => Pi.single k (1 : K)) (R : Set κ))
-  have hs_supp : ∀ x ∈ spanBasis, ∀ k, k ∉ R → x k = 0 := fun x hx k hk => by
-    induction hx using Submodule.span_induction with
-    | mem x hx =>
-      obtain ⟨r, hr, rfl⟩ := hx
-      have hne : k ≠ r := fun h => hk (h ▸ hr)
-      simp [Pi.single_eq_of_ne hne]
-    | zero => rfl
-    | add x y _ _ hx hy => simp [hx, hy]
-    | smul c x _ hx => simp [hx]
-  have hnot_mem : Pi.single i (1 : K) ∉ W ⊔ spanBasis := by
-    intro hmem
-    rw [Submodule.mem_sup] at hmem
-    obtain ⟨w, hwW, s, hsR, hws⟩ := hmem
-    have hij_notR : i ∉ R := by simp [R]
-    have hjj_notR : j ∉ R := Finset.notMem_erase j _
-    have hwi : w i = 1 := by
-      simpa [hs_supp s hsR i hij_notR] using congrFun hws i
-    have hwj : w j = 0 := by
-      simpa [hs_supp s hsR j hjj_notR, Pi.single_eq_of_ne (Ne.symm hij)] using congrFun hws j
-    have hw_ne : w ≠ 0 := fun h0 => by simp [h0] at hwi
-    have hw_sub : ∀ k, w k ≠ 0 → g k ≠ 0 := fun k hwk => by
-      by_cases hki : k = i
-      · exact hki ▸ hgi
-      by_cases hkR : k ∈ R
-      · exact (Finset.mem_filter.mp (Finset.mem_of_mem_erase (Finset.mem_of_mem_erase hkR))).right
-      · exfalso
-        exact hwk (by simpa [hs_supp s hsR k hkR, Pi.single_eq_of_ne hki] using congrFun hws k)
-    exact hg.minimal_supp w hwW hw_ne hw_sub j hgj hwj
-  have hex_orth : ∃ u ∈ dotOrthogonal (W ⊔ spanBasis), u i ≠ 0 := by
-    by_contra! hall0
-    have hmem_dd : Pi.single i (1 : K) ∈ dotOrthogonal (dotOrthogonal (W ⊔ spanBasis)) := by
-      intro u hu
-      simpa [dotProduct, Pi.single_apply] using hall0 u hu
-    rw [dotOrthogonal_dotOrthogonal] at hmem_dd
-    exact hnot_mem hmem_dd
-  obtain ⟨u₀, hu₀, hu₀i⟩ := hex_orth
-  refine ⟨(u₀ i)⁻¹ • u₀, fun w hw => ?_, inv_mul_cancel₀ hu₀i, fun k hgk hki hkj => ?_⟩
-  · simp only [smul_dotProduct, smul_eq_mul]
-    rw [hu₀ w (Submodule.mem_sup_left hw), mul_zero]
-  · have hkR : k ∈ R := Finset.mem_erase.mpr
-      ⟨hkj, Finset.mem_erase.mpr ⟨hki, Finset.mem_filter.mpr ⟨mem_univ k, hgk⟩⟩⟩
-    have h0 := hu₀ (Pi.single k 1) (Submodule.mem_sup_right (Submodule.subset_span ⟨k, hkR, rfl⟩))
-    have hu₀k : u₀ k = 0 := by simpa [dotProduct, Pi.single_apply] using h0
-    simp [hu₀k]
-
-/-- One-way circuit imbalance transfer from `dotOrthogonal W` to `W`. -/
-private theorem hasCircuitImbalanceLe_of_dotOrthogonal {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {W : Submodule K (κ → K)} {κBound : K}
-    (hOrth : HasCircuitImbalanceLe (dotOrthogonal W) κBound) :
-    HasCircuitImbalanceLe W κBound := by
-  classical
-  obtain ⟨h1, hbound⟩ := hOrth
-  refine ⟨h1, fun g hg i j hgj => ?_⟩
-  by_cases hij : i = j
-  · subst hij
-    simpa using mul_le_mul_of_nonneg_right h1 (abs_nonneg (g i))
-  by_cases hgi : g i = 0
-  · simp only [hgi, abs_zero]
-    exact mul_nonneg (zero_le_one.trans h1) (abs_nonneg _)
-  obtain ⟨u, hu_mem, hui, huR⟩ := exists_dual_vector_isolating_pair hg hij hgi hgj
-  obtain ⟨h, hh_circ, hh_conf, hhi⟩ :=
-    exists_conformal_circuit_ne_zero_at (dotOrthogonal W) hu_mem (hui ▸ one_ne_zero)
-  have hhR : ∀ k, g k ≠ 0 → k ≠ i → k ≠ j → h k = 0 := fun k hgk hki hkj => by
-    by_contra hhk
-    exact (hh_conf k hhk).left (huR k hgk hki hkj)
-  have hdot : g ⬝ᵥ h = 0 := by
-    rw [dotProduct_comm]
-    exact hh_circ.mem g hg.mem
-  have htwo : g i * h i + g j * h j = 0 := by
-    have hsplit : ∑ k : κ, g k * h k =
-        g i * h i + (g j * h j + ∑ k ∈ (univ.erase i).erase j, g k * h k) := by
-      rw [← Finset.add_sum_erase univ _ (Finset.mem_univ i),
-        ← Finset.add_sum_erase (univ.erase i) _
-          (Finset.mem_erase.mpr ⟨Ne.symm hij, Finset.mem_univ j⟩)]
-    have hrest : ∑ k ∈ (univ.erase i).erase j, g k * h k = 0 := by
-      refine Finset.sum_eq_zero fun k hk => ?_
-      have hkj : k ≠ j := (Finset.mem_erase.mp hk).left
-      have hki : k ≠ i := (Finset.mem_erase.mp (Finset.mem_erase.mp hk).right).left
-      by_cases hgk : g k = 0
-      · simp [hgk]
-      · simp [hhR k hgk hki hkj]
-    change ∑ k : κ, g k * h k = 0 at hdot
-    rw [hsplit, hrest, add_zero] at hdot
-    exact hdot
-  have habs_eq : |g i| * |h i| = |g j| * |h j| := by
-    have hneg : g i * h i = -(g j * h j) := eq_neg_of_add_eq_zero_left htwo
-    calc |g i| * |h i| = |g i * h i| := (abs_mul _ _).symm
-      _ = |-(g j * h j)| := by rw [hneg]
-      _ = |g j| * |h j| := by rw [abs_neg, abs_mul]
-  have hhj_le : |h j| ≤ κBound * |h i| := hbound h hh_circ j i hhi
-  have hmul : |g i| * |h i| ≤ (κBound * |g j|) * |h i| := by
-    calc |g i| * |h i| = |g j| * |h j| := habs_eq
-      _ ≤ |g j| * (κBound * |h i|) := mul_le_mul_of_nonneg_left hhj_le (abs_nonneg _)
-      _ = (κBound * |g j|) * |h i| := by ring
-  exact le_of_mul_le_mul_right hmul (abs_pos.mpr hhi)
-
-/-- **Orthogonal circuit-imbalance duality:** a subspace and its dot-product orthogonal complement
-have identical circuit imbalance bounds over any linearly ordered field. -/
-theorem hasCircuitImbalanceLe_dotOrthogonal_iff {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (W : Submodule K (κ → K)) (κBound : K) :
-    HasCircuitImbalanceLe (dotOrthogonal W) κBound ↔ HasCircuitImbalanceLe W κBound :=
-  ⟨hasCircuitImbalanceLe_of_dotOrthogonal,
-   fun h => hasCircuitImbalanceLe_of_dotOrthogonal (by rwa [dotOrthogonal_dotOrthogonal])⟩
-
-/-- **Primal–dual circuit imbalance equality (`κ(ker A) = κ(range Aᵀ)`):** the kernel of `A` and
-the column space of `Aᵀ` satisfy identical circuit imbalance bounds. -/
-theorem circuitImbalance_eq_dual {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (A : Matrix ι κ K) (κBound : K) :
-    HasCircuitImbalanceLe (LinearMap.ker A.mulVecLin) κBound ↔
-      HasCircuitImbalanceLe (LinearMap.range Aᵀ.mulVecLin) κBound := by
-  rw [← dotOrthogonal_range_transpose A]
-  exact hasCircuitImbalanceLe_dotOrthogonal_iff (LinearMap.range Aᵀ.mulVecLin) κBound
-
-/-- Uniform bound `Δ` on the absolute value of every square subdeterminant of an integer matrix. -/
-@[expose] def HasMaxSubdetLe {ι κ : Type*} (A : Matrix ι κ ℤ) (Δ : ℕ) : Prop :=
-  1 ≤ Δ ∧ ∀ (k : ℕ) (rSub : Fin k → ι) (cSub : Fin k → κ),
-    Function.Injective rSub → Function.Injective cSub →
-      |(A.submatrix rSub cSub).det| ≤ (Δ : ℤ)
-
-/-- Columns of `AK` indexed by a proper subset `cSub` of `supp(g)` omitting `j ∈ supp(g)` are
-linearly independent whenever `g` is a circuit of `ker(AK)`. -/
-private theorem circuit_support_erase_linearIndependent {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] (AK : Matrix ι κ K) {g : κ → K} (hg : IsSubspaceCircuit (LinearMap.ker AK.mulVecLin) g)
-    {j : κ} (hgj : g j ≠ 0) {k : ℕ} {cSub : Fin k → κ} (hcSub_inj : Function.Injective cSub)
-    (hcSub_supp : ∀ a, g (cSub a) ≠ 0) (hj_not_cSub : ∀ a, cSub a ≠ j) :
-    LinearIndependent K (fun a : Fin k => fun r : ι => AK r (cSub a)) := by
-  classical
-  rw [Fintype.linearIndependent_iff]
-  intro coeff hcomb
-  by_contra! hne
-  obtain ⟨a₀, ha₀⟩ := hne
-  let w : κ → K := Function.extend cSub coeff 0
-  have hw_cSub : ∀ a : Fin k, w (cSub a) = coeff a := hcSub_inj.extend_apply coeff 0
-  have hw_ne : w ≠ 0 := fun h0 => ha₀ (by simpa [hw_cSub a₀] using congrFun h0 (cSub a₀))
-  have hwj : w j = 0 := Function.extend_apply' coeff 0 j fun ⟨a, ha⟩ => hj_not_cSub a ha
-  have hw_sub : ∀ c, w c ≠ 0 → g c ≠ 0 := fun c hwc => by
-    by_cases hc : ∃ a : Fin k, cSub a = c
-    · obtain ⟨a, rfl⟩ := hc
-      exact hcSub_supp a
-    · exact False.elim (hwc (Function.extend_apply' coeff 0 c hc))
-  have hw_ker : w ∈ LinearMap.ker AK.mulVecLin := by
-    rw [LinearMap.mem_ker, mulVecLin_apply]
-    ext r
-    change ∑ c : κ, AK r c * w c = 0
-    have hsum : ∑ c : κ, AK r c * w c = ∑ a : Fin k, coeff a * AK r (cSub a) := by
-      rw [← Finset.sum_subset (Finset.subset_univ (univ.image cSub))]
-      · rw [Finset.sum_image fun a _ b _ hab => hcSub_inj hab]
-        refine Finset.sum_congr rfl fun a _ => ?_
-        rw [hw_cSub a, mul_comm]
-      · intro c _ hc_not
-        have hnc : ¬∃ a : Fin k, cSub a = c := by simpa using hc_not
-        simp [w, Function.extend_apply' coeff 0 c hnc]
-    rw [hsum]
-    simpa using congrFun hcomb r
-  exact hg.minimal_supp w hw_ker hw_ne hw_sub j hgj hwj
-
-/-- Any `k` linearly independent columns of `AK` contain a nonsingular `k × k` row submatrix. -/
-private theorem exists_nonsing_rowSub_of_col_li {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] (AK : Matrix ι κ K) {k : ℕ} {cSub : Fin k → κ}
-    (hcol_li : LinearIndependent K (fun a : Fin k => fun r : ι => AK r (cSub a))) :
-    ∃ rSub : Fin k → ι, Function.Injective rSub ∧ (AK.submatrix rSub cSub).det ≠ 0 := by
-  let M : Matrix ι (Fin k) K := AK.submatrix id cSub
-  have hrank_M : M.rank = k := by
-    rw [← finrank_span_range_col, show M.col = fun a r => AK r (cSub a) from rfl,
-      finrank_span_eq_card hcol_li, Fintype.card_fin]
-  obtain ⟨rRaw, cRaw, hrRaw_inj, -, hdetRaw_ne⟩ := Matrix.exists_submatrix_det_ne_zero M
-  let eRk : Fin k ≃ Fin M.rank := finCongr hrank_M.symm
-  refine ⟨rRaw ∘ eRk, hrRaw_inj.comp eRk.injective, fun hdet0 => ?_⟩
-  obtain ⟨v, hv_ne, hv0⟩ := Matrix.exists_vecMul_eq_zero_iff.mpr hdet0
-  apply hdetRaw_ne (Matrix.exists_vecMul_eq_zero_iff.mp ⟨v ∘ eRk.symm, ?_, ?_⟩)
-  · intro h0
-    exact hv_ne (funext fun t => by simpa using congrFun h0 (eRk t))
-  · ext b
-    change ∑ u : Fin M.rank, v (eRk.symm u) * AK (rRaw u) (cSub (cRaw b)) = 0
-    rw [← eRk.sum_comp]
-    simpa [vecMul, dotProduct] using congrFun hv0 (cRaw b)
-
-/-- **Cramer–subdeterminant upper bound (`κ(ker A) ≤ Δ(A)`):** for any integer matrix `A` whose
-square subdeterminants have magnitude at most `Δ ≥ 1`, the circuit imbalance of `ker(A)` over any
-linearly ordered field `K` is bounded by `Δ`. -/
-theorem circuitImbalance_le_maxSubdet {ι κ K : Type*} [Finite ι] [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    (A : Matrix ι κ ℤ) {Δ : ℕ} (hΔ : HasMaxSubdetLe A Δ) :
-    HasCircuitImbalanceLe (LinearMap.ker (A.map (Int.cast : ℤ → K)).mulVecLin) (Δ : K) := by
-  classical
-  let _ : Fintype ι := Fintype.ofFinite ι
-  obtain ⟨hΔ1, hsubdet⟩ := hΔ
-  set AK : Matrix ι κ K := A.map (Int.cast : ℤ → K)
-  refine ⟨by exact_mod_cast hΔ1, fun g hg i j hgj => ?_⟩
-  by_cases hij : i = j
-  · subst hij
-    have h1K : (1 : K) ≤ (Δ : K) := by exact_mod_cast hΔ1
-    simpa using mul_le_mul_of_nonneg_right h1K (abs_nonneg (g i))
-  by_cases hgi : g i = 0
-  · simp only [hgi, abs_zero]
-    positivity
-  let S' : Finset κ := (univ.filter fun c : κ => g c ≠ 0).erase j
-  let k : ℕ := S'.card
-  let e : Fin k ≃ S' := (Fintype.equivFinOfCardEq (Fintype.card_coe S')).symm
-  let cSub : Fin k → κ := fun a => (e a).val
-  have hcSub_inj : Function.Injective cSub := fun a b hab => e.injective (Subtype.ext hab)
-  have hj_not_cSub : ∀ a : Fin k, cSub a ≠ j := fun a ha =>
-    (Finset.mem_erase.mp (e a).property).left ha
-  have hcol_li := circuit_support_erase_linearIndependent AK hg hgj hcSub_inj
-    (fun a => (Finset.mem_filter.mp (Finset.mem_of_mem_erase (e a).property)).right) hj_not_cSub
-  obtain ⟨rSub, hrSub_inj, hBK_det_ne⟩ := exists_nonsing_rowSub_of_col_li AK hcol_li
-  let B : Matrix (Fin k) (Fin k) ℤ := A.submatrix rSub cSub
-  let BK : Matrix (Fin k) (Fin k) K := AK.submatrix rSub cSub
-  have hdet_cast : ∀ f : Fin k → κ, (AK.submatrix rSub f).det =
-      (((A.submatrix rSub f).det : ℤ) : K) := fun f => by
-    have hmap : AK.submatrix rSub f = (A.submatrix rSub f).map (Int.castRingHom K) := by
-      ext u v
-      simp [AK]
-    rw [hmap]
-    exact ((Int.castRingHom K).map_det (A.submatrix rSub f)).symm
-  have hB_abs_ge : (1 : K) ≤ |(B.det : K)| := by
-    have hB_det_ne : B.det ≠ 0 := fun h0 => hBK_det_ne (by rw [hdet_cast cSub, h0, Int.cast_zero])
-    exact_mod_cast Int.one_le_abs hB_det_ne
-  have hi_mem : i ∈ S' :=
-    Finset.mem_erase.mpr ⟨hij, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hgi⟩⟩
-  let a₀ : Fin k := e.symm ⟨i, hi_mem⟩
-  have hcSub_a₀ : cSub a₀ = i := by simp [cSub, a₀]
-  let colJ : Fin k → K := fun t => -g j * AK (rSub t) j
-  have hBg : BK *ᵥ (fun a : Fin k => g (cSub a)) = colJ := by
-    have hker : AK *ᵥ g = 0 := by simpa using hg.mem
-    ext t
-    have hrow : ∑ c : κ, AK (rSub t) c * g c = 0 := congrFun hker (rSub t)
-    have hsplit : ∑ c : κ, AK (rSub t) c * g c =
-        AK (rSub t) j * g j + ∑ a : Fin k, AK (rSub t) (cSub a) * g (cSub a) := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j)]
-      congr 1
-      rw [← Finset.sum_subset (show S' ⊆ univ.erase j from fun c hc =>
-        Finset.mem_erase.mpr ⟨(Finset.mem_erase.mp hc).left, Finset.mem_univ c⟩)]
-      · rw [← Finset.sum_coe_sort S', ← Equiv.sum_comp e]
-      · intro c hc_er hc_notS'
-        have hgc0 : g c = 0 := by
-          by_contra hnz
-          exact hc_notS' (Finset.mem_erase.mpr
-            ⟨(Finset.mem_erase.mp hc_er).left, Finset.mem_filter.mpr ⟨mem_univ c, hnz⟩⟩)
-        simp [hgc0]
-    rw [hsplit] at hrow
-    change ∑ a : Fin k, AK (rSub t) (cSub a) * g (cSub a) = -g j * AK (rSub t) j
-    linarith
-  have hcramer : BK.det * g (cSub a₀) = (BK.updateCol a₀ colJ).det := by
-    have hinv : g (cSub a₀) = (BK⁻¹ *ᵥ colJ) a₀ := by
-      have h1 : BK⁻¹ *ᵥ (BK *ᵥ fun a => g (cSub a)) = BK⁻¹ *ᵥ colJ := congrArg (BK⁻¹ *ᵥ ·) hBg
-      rw [mulVec_mulVec, nonsing_inv_mul BK (isUnit_iff_ne_zero.mpr hBK_det_ne), one_mulVec] at h1
-      exact congrFun h1 a₀
-    rw [hinv, ← cramer_apply, ← det_smul_inv_mulVec_eq_cramer BK colJ
-      (isUnit_iff_ne_zero.mpr hBK_det_ne)]
-    rfl
-  let cSub' : Fin k → κ := Function.update cSub a₀ j
-  have hcSub'_inj : Function.Injective cSub' := fun u v huv => by
-    by_cases hu : u = a₀ <;> by_cases hv : v = a₀
-    · exact hu.trans hv.symm
-    · exact False.elim (hj_not_cSub v (by simpa [cSub', hu, hv] using huv.symm))
-    · exact False.elim (hj_not_cSub u (by simpa [cSub', hu, hv] using huv))
-    · exact hcSub_inj (by simpa [cSub', hu, hv] using huv)
-  have hupd_eq : (BK.updateCol a₀ colJ).det =
-      (-g j) * (((A.submatrix rSub cSub').det : ℤ) : K) := by
-    have hmat : BK.updateCol a₀ colJ =
-        (AK.submatrix rSub cSub').updateCol a₀
-          ((-g j) • fun t => (AK.submatrix rSub cSub') t a₀) := by
-      ext t b
-      by_cases hb : b = a₀
-      · subst hb
-        simp [colJ, cSub']
-      · simp [BK, cSub', hb]
-    rw [hmat, det_updateCol_smul, updateCol_eq_self, hdet_cast cSub']
-  rw [hcSub_a₀, hupd_eq] at hcramer
-  calc |g i| = 1 * |g i| := (one_mul _).symm
-    _ ≤ |(B.det : K)| * |g i| := mul_le_mul_of_nonneg_right hB_abs_ge (abs_nonneg _)
-    _ = |BK.det * g i| := by rw [← hdet_cast cSub, abs_mul]
-    _ = |(-g j) * (((A.submatrix rSub cSub').det : ℤ) : K)| := by rw [hcramer]
-    _ = |g j| * |(((A.submatrix rSub cSub').det : ℤ) : K)| := by rw [abs_mul, abs_neg]
-    _ ≤ |g j| * (Δ : K) :=
-        mul_le_mul_of_nonneg_left (by exact_mod_cast hsubdet k rSub cSub' hrSub_inj hcSub'_inj)
-          (abs_nonneg _)
-    _ = (Δ : K) * |g j| := mul_comm _ _
-
-/-! ## Section 2: Convex QP KKT Cross-Monotonicity & Circuit-Imbalance Active-Set Crossover -/
-
-/-- **Convex QP KKT cross-monotonicity identity:** for any matrix `Q` (specializing at `Q = 0` to
-linear programming), any primal-dual feasible point `(x, y, s)` and any primal-dual optimal point
-`(xStar, yStar, sStar)` satisfying complementary slackness `xStar ⬝ᵥ sStar = 0`, we have
-`xStar ⬝ᵥ s + sStar ⬝ᵥ x + (x - xStar) ⬝ᵥ (Q *ᵥ (x - xStar)) = x ⬝ᵥ s`. -/
-theorem convexQP_kkt_cross_identity {ι κ K : Type*} [Fintype ι] [Fintype κ] [CommRing K]
-    (Q : Matrix κ κ K) (A : Matrix ι κ K) (b : ι → K) (c : κ → K)
-    (x xStar s sStar : κ → K) (y yStar : ι → K)
-    (hAx : A *ᵥ x = b) (hAxStar : A *ᵥ xStar = b)
-    (hDual : Q *ᵥ x - Aᵀ *ᵥ y - s = -c)
-    (hDualStar : Q *ᵥ xStar - Aᵀ *ᵥ yStar - sStar = -c)
-    (hComp : xStar ⬝ᵥ sStar = 0) :
-    xStar ⬝ᵥ s + sStar ⬝ᵥ x + (x - xStar) ⬝ᵥ (Q *ᵥ (x - xStar)) = x ⬝ᵥ s := by
-  have hQdiff : Q *ᵥ (x - xStar) = Aᵀ *ᵥ (y - yStar) + (s - sStar) := by
-    have hsub := congrArg₂ (· - ·) hDual hDualStar
-    simp only [sub_neg_eq_add, neg_add_cancel] at hsub
-    rw [mulVec_sub, mulVec_sub]
-    ext j
-    have hj := congrFun hsub j
-    simp only [Pi.sub_apply, Pi.add_apply, Pi.zero_apply] at hj ⊢
-    calc (Q *ᵥ x) j - (Q *ᵥ xStar) j
-        = ((Q *ᵥ x) j - (Aᵀ *ᵥ y) j - s j - ((Q *ᵥ xStar) j - (Aᵀ *ᵥ yStar) j - sStar j)) +
-            ((Aᵀ *ᵥ y) j - (Aᵀ *ᵥ yStar) j + (s j - sStar j)) := by ring
-      _ = (Aᵀ *ᵥ y) j - (Aᵀ *ᵥ yStar) j + (s j - sStar j) := by rw [hj, zero_add]
-  have horth : (x - xStar) ⬝ᵥ (Aᵀ *ᵥ (y - yStar)) = 0 := by
-    rw [dotProduct_mulVec, vecMul_transpose, mulVec_sub, hAx, hAxStar, sub_self, zero_dotProduct]
-  rw [hQdiff, dotProduct_add, horth, zero_add, sub_dotProduct, dotProduct_sub, dotProduct_sub,
-    hComp, sub_zero, dotProduct_comm x sStar]
-  ring
-
-private theorem single_le_dotProduct_of_nonneg {κ K : Type*} [Fintype κ]
-    [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
-    {u v : κ → K} (hu : 0 ≤ u) (hv : 0 ≤ v) (j : κ) :
-    u j * v j ≤ u ⬝ᵥ v := by
-  classical
-  change u j * v j ≤ ∑ k : κ, u k * v k
-  exact Finset.single_le_sum (fun k _ => mul_nonneg (hu k) (hv k)) (Finset.mem_univ j)
-
-/-- **PSD convex QP coordinate and curvature bounds:** for any positive semidefinite `Q` (including
-rank-deficient `Q` and `Q = 0`), any nonnegative KKT-feasible `(x, y, s)` bounds the curvature gap
-`(x - xStar) ⬝ᵥ (Q *ᵥ (x - xStar)) ≤ x ⬝ᵥ s` and every coordinate of `xStar` and `sStar`. -/
-theorem convexQP_kkt_coord_bounds {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {Q : Matrix κ κ K} {A : Matrix ι κ K} {b : ι → K} {c : κ → K}
-    {x xStar s sStar : κ → K} {y yStar : ι → K}
-    (hPSD : ∀ d : κ → K, 0 ≤ d ⬝ᵥ (Q *ᵥ d))
-    (hx : 0 ≤ x) (hs : 0 ≤ s) (hxStar : 0 ≤ xStar) (hsStar : 0 ≤ sStar)
-    (hAx : A *ᵥ x = b) (hAxStar : A *ᵥ xStar = b)
-    (hDual : Q *ᵥ x - Aᵀ *ᵥ y - s = -c)
-    (hDualStar : Q *ᵥ xStar - Aᵀ *ᵥ yStar - sStar = -c)
-    (hComp : xStar ⬝ᵥ sStar = 0) :
-    (x - xStar) ⬝ᵥ (Q *ᵥ (x - xStar)) ≤ x ⬝ᵥ s ∧
-      (∀ j, 0 < s j → xStar j ≤ (x ⬝ᵥ s) / s j) ∧
-      (∀ j, 0 < x j → sStar j ≤ (x ⬝ᵥ s) / x j) := by
-  have hid := convexQP_kkt_cross_identity Q A b c x xStar s sStar y yStar
-    hAx hAxStar hDual hDualStar hComp
-  have hxs_nonneg : 0 ≤ xStar ⬝ᵥ s :=
-    Finset.sum_nonneg fun k _ => mul_nonneg (hxStar k) (hs k)
-  have hsx_nonneg : 0 ≤ sStar ⬝ᵥ x :=
-    Finset.sum_nonneg fun k _ => mul_nonneg (hsStar k) (hx k)
-  have hq_nonneg : 0 ≤ (x - xStar) ⬝ᵥ (Q *ᵥ (x - xStar)) := hPSD (x - xStar)
-  refine ⟨by linarith, fun j hsj => ?_, fun j hxj => ?_⟩
-  · rw [le_div_iff₀ hsj]
-    have hterm := single_le_dotProduct_of_nonneg hxStar hs j
-    linarith
-  · rw [le_div_iff₀ hxj]
-    have hterm := single_le_dotProduct_of_nonneg hsStar hx j
-    linarith
-
-private theorem eq_zero_of_dotProduct_eq_zero_of_pos {κ K : Type*} [Fintype κ]
-    [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
-    {u v : κ → K} (hu : 0 ≤ u) (hv : 0 ≤ v) (hdot : u ⬝ᵥ v = 0) {i : κ} (hvi : 0 < v i) :
-    u i = 0 := by
-  have hle := single_le_dotProduct_of_nonneg hu hv i
-  rw [hdot] at hle
-  have hge : 0 ≤ u i * v i := mul_nonneg (hu i) (hv i)
-  have heq : u i * v i = 0 := le_antisymm hle hge
-  exact (mul_eq_zero.mp heq).resolve_right hvi.ne'
-
-/-- Subspace-level active-set lemma shared by primal circuit and dual cocircuit crossover: given a
-circuit `g` of `W` normalized with `g i = 1` that is orthogonal to `u - uStar`, cross-orthogonality
-`(v - vStar) ⬝ᵥ (u - uStar) = 0`, and complementary slackness `uStar ⬝ᵥ vStar = 0`, a strict gap at
-coordinate `i` forces `0 < uStar i`, hence `vStar i = 0`. -/
-private theorem active_set_zero_of_subspace_circuit {κ K : Type*} [Fintype κ] [DecidableEq κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {W : Submodule K (κ → K)} {u uStar v vStar g : κ → K} {κBound : K} {i : κ}
-    (hκ : HasCircuitImbalanceLe W κBound)
-    (hg : IsSubspaceCircuit W g) (hgi : g i = 1)
-    (hu_nonneg : 0 ≤ u) (hv_pos : ∀ j, 0 < v j)
-    (huStar_nonneg : 0 ≤ uStar) (hvStar_nonneg : 0 ≤ vStar)
-    (horth_vu : (v - vStar) ⬝ᵥ (u - uStar) = 0)
-    (hg_orth : g ⬝ᵥ (u - uStar) = 0)
-    (hComp : vStar ⬝ᵥ uStar = 0)
-    (hCert : κBound * ∑ j ∈ univ.erase i, (u j + (v ⬝ᵥ u) / v j) < u i) :
-    vStar i = 0 := by
-  have hid_vu : vStar ⬝ᵥ u + uStar ⬝ᵥ v = v ⬝ᵥ u := by
-    rw [sub_dotProduct, dotProduct_sub, dotProduct_sub, hComp, sub_zero,
-      dotProduct_comm v uStar] at horth_vu
-    linarith
-  have hv_nonneg : 0 ≤ v := fun j => (hv_pos j).le
-  have hvu_nonneg : 0 ≤ vStar ⬝ᵥ u :=
-    Finset.sum_nonneg fun j _ => mul_nonneg (hvStar_nonneg j) (hu_nonneg j)
-  have huStar_le : ∀ j, uStar j ≤ (v ⬝ᵥ u) / v j := fun j => by
-    rw [le_div_iff₀ (hv_pos j)]
-    have hterm := single_le_dotProduct_of_nonneg huStar_nonneg hv_nonneg j
-    linarith
-  have hsplit : (u i - uStar i) + ∑ j ∈ univ.erase i, g j * (u j - uStar j) = 0 := by
-    have hsum := Finset.add_sum_erase univ (fun j => g j * (u j - uStar j)) (Finset.mem_univ i)
-    change ∑ j : κ, g j * (u j - uStar j) = 0 at hg_orth
-    rw [← hsum, hgi, one_mul] at hg_orth
-    exact hg_orth
-  have hdiff_le : u i - uStar i ≤ κBound * ∑ j ∈ univ.erase i, (u j + (v ⬝ᵥ u) / v j) := by
-    have heq : u i - uStar i = ∑ j ∈ univ.erase i, (-g j) * (u j - uStar j) := by
-      have hneg : u i - uStar i = -(∑ j ∈ univ.erase i, g j * (u j - uStar j)) :=
-        eq_neg_of_add_eq_zero_left hsplit
-      rw [hneg, ← Finset.sum_neg_distrib]
-      exact Finset.sum_congr rfl fun j _ => by ring
-    rw [heq, Finset.mul_sum]
-    refine Finset.sum_le_sum fun j _ => ?_
-    have hgj_le : |g j| ≤ κBound := by
-      have h1 := hκ.right g hg j i (by rw [hgi]; exact one_ne_zero)
-      simpa [hgi] using h1
-    have h_udiff : |u j - uStar j| ≤ u j + (v ⬝ᵥ u) / v j := by
-      have htri : |u j - uStar j| ≤ |u j| + |uStar j| := abs_sub _ _
-      rw [abs_of_nonneg (hu_nonneg j), abs_of_nonneg (huStar_nonneg j)] at htri
-      linarith [huStar_le j]
-    have hprod_le : (-g j) * (u j - uStar j) ≤ |g j| * |u j - uStar j| := by
-      calc (-g j) * (u j - uStar j) ≤ |(-g j) * (u j - uStar j)| := le_abs_self _
-        _ = |g j| * |u j - uStar j| := by rw [abs_mul, abs_neg]
-    exact hprod_le.trans (mul_le_mul hgj_le h_udiff (abs_nonneg _)
-      (zero_le_one.trans hκ.left))
-  have huStar_pos : 0 < uStar i := by linarith
-  exact eq_zero_of_dotProduct_eq_zero_of_pos hvStar_nonneg huStar_nonneg hComp huStar_pos
-
-/-- **Exact circuit-imbalance primal active-set crossover:** if `g` is a circuit of `ker(A)`
-normalized with `g i = 1` and `s i` exceeds `κBound * ∑_{j ≠ i} (s j + (x ⬝ᵥ s) / x j)` at an
-interior primal-dual point `(x, s)`, then `xStar i = 0` in *every* optimal primal solution. -/
-theorem optimal_eq_zero_of_circuit_slack_gt {ι κ K : Type*} [Fintype ι] [Fintype κ] [DecidableEq κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {A : Matrix ι κ K} {b : ι → K} {x xStar s sStar : κ → K}
-    {g : κ → K} {κBound : K} {i : κ}
-    (hκ : HasCircuitImbalanceLe (LinearMap.ker A.mulVecLin) κBound)
-    (hg : IsSubspaceCircuit (LinearMap.ker A.mulVecLin) g) (hgi : g i = 1)
-    (hx_pos : ∀ j, 0 < x j) (hs_nonneg : 0 ≤ s)
-    (hxStar_nonneg : 0 ≤ xStar) (hsStar_nonneg : 0 ≤ sStar)
-    (hAx : A *ᵥ x = b) (hAxStar : A *ᵥ xStar = b)
-    (hDual : s - sStar ∈ LinearMap.range Aᵀ.mulVecLin)
-    (hComp : xStar ⬝ᵥ sStar = 0)
-    (hCert : κBound * ∑ j ∈ univ.erase i, (s j + (x ⬝ᵥ s) / x j) < s i) :
-    xStar i = 0 := by
-  obtain ⟨yDiff, hyDiff⟩ := hDual
-  have horth_xs : (x - xStar) ⬝ᵥ (s - sStar) = 0 := by
-    rw [← hyDiff, mulVecLin_apply, dotProduct_mulVec, vecMul_transpose, mulVec_sub, hAx, hAxStar,
-      sub_self, zero_dotProduct]
-  have hg_orth : g ⬝ᵥ (s - sStar) = 0 := by
-    have hAg : A *ᵥ g = 0 := by simpa using hg.mem
-    rw [← hyDiff, mulVecLin_apply, dotProduct_mulVec, vecMul_transpose, hAg, zero_dotProduct]
-  exact active_set_zero_of_subspace_circuit hκ hg hgi hs_nonneg hx_pos hsStar_nonneg
-    hxStar_nonneg horth_xs hg_orth hComp hCert
-
-/-- **Dual cocircuit active-set crossover:** using `circuitImbalance_eq_dual`, if `h` is a circuit
-of `range Aᵀ` normalized with `h i = 1` and `x i` exceeds
-`κBound * ∑_{j ≠ i} (x j + (x ⬝ᵥ s) / s j)`, then `sStar i = 0` in *every* optimal dual slack. -/
-theorem optimal_slack_eq_zero_of_cocircuit_primal_gt {ι κ K : Type*}
-    [Fintype ι] [Fintype κ] [DecidableEq κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {A : Matrix ι κ K} {b : ι → K} {x xStar s sStar : κ → K}
-    {h : κ → K} {κBound : K} {i : κ}
-    (hκ : HasCircuitImbalanceLe (LinearMap.ker A.mulVecLin) κBound)
-    (hh : IsSubspaceCircuit (LinearMap.range Aᵀ.mulVecLin) h) (hhi : h i = 1)
-    (hx_nonneg : 0 ≤ x) (hs_pos : ∀ j, 0 < s j)
-    (hxStar_nonneg : 0 ≤ xStar) (hsStar_nonneg : 0 ≤ sStar)
-    (hAx : A *ᵥ x = b) (hAxStar : A *ᵥ xStar = b)
-    (hDual : s - sStar ∈ LinearMap.range Aᵀ.mulVecLin)
-    (hComp : xStar ⬝ᵥ sStar = 0)
-    (hCert : κBound * ∑ j ∈ univ.erase i, (x j + (x ⬝ᵥ s) / s j) < x i) :
-    sStar i = 0 := by
-  obtain ⟨yDiff, hyDiff⟩ := hDual
-  obtain ⟨yH, hyH⟩ := hh.mem
-  have horth_sx : (s - sStar) ⬝ᵥ (x - xStar) = 0 := by
-    rw [dotProduct_comm, ← hyDiff, mulVecLin_apply, dotProduct_mulVec, vecMul_transpose,
-      mulVec_sub, hAx, hAxStar, sub_self, zero_dotProduct]
-  have hh_orth : h ⬝ᵥ (x - xStar) = 0 := by
-    change Aᵀ *ᵥ yH = h at hyH
-    rw [← hyH, dotProduct_comm, dotProduct_mulVec, vecMul_transpose, mulVec_sub, hAx, hAxStar,
-      sub_self, zero_dotProduct]
-  exact active_set_zero_of_subspace_circuit ((circuitImbalance_eq_dual A κBound).mp hκ) hh hhi
-    hx_nonneg hs_pos hxStar_nonneg hsStar_nonneg horth_sx hh_orth
-    (by rwa [dotProduct_comm]) (by simpa only [dotProduct_comm s x] using hCert)
-
-/-! ## Section 3: Self-Contained Tardos Ceiling-Rounding Contraction -/
-
-/-- Tardos objective-rounding scale `n ^ 2 * κBound + 2 * n`. -/
-@[expose] def tardosScale {K : Type*} [Semiring K] (n : ℕ) (κBound : K) : K :=
-  (n : K) ^ 2 * κBound + 2 * (n : K)
-
-/-- Computable `ℓ_∞` norm `max_{j} |p j|` (returning `0` on empty index types). -/
-@[expose] def vecInfNorm {κ K : Type*} [Fintype κ] [AddCommGroup K] [LinearOrder K]
-    (p : κ → K) : K :=
-  (insert (0 : K) (univ.image fun j => |p j|)).max' (insert_nonempty _ _)
-
-theorem abs_le_vecInfNorm {κ K : Type*} [Fintype κ] [AddCommGroup K] [LinearOrder K]
-    (p : κ → K) (j : κ) : |p j| ≤ vecInfNorm p :=
-  Finset.le_max' _ |p j|
-    (Finset.mem_insert_of_mem (Finset.mem_image_of_mem (fun k : κ => |p k|) (Finset.mem_univ j)))
-
-theorem vecInfNorm_nonneg {κ K : Type*} [Fintype κ] [AddCommGroup K] [LinearOrder K]
-    (p : κ → K) : 0 ≤ vecInfNorm p :=
-  Finset.le_max' _ _ (Finset.mem_insert_self 0 _)
-
-theorem exists_abs_eq_vecInfNorm_of_ne_zero {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {p : κ → K} (hp : p ≠ 0) :
-    0 < vecInfNorm p ∧ ∃ j₀ : κ, |p j₀| = vecInfNorm p := by
-  obtain ⟨j₁, hj₁⟩ := Function.ne_iff.mp hp
-  have hpos : 0 < vecInfNorm p := (abs_pos.mpr hj₁).trans_le (abs_le_vecInfNorm p j₁)
-  have hmem := Finset.max'_mem (insert (0 : K) (univ.image fun j => |p j|)) (insert_nonempty _ _)
-  rcases Finset.mem_insert.mp hmem with h0 | himg
-  · exact absurd h0 hpos.ne'
-  · obtain ⟨j₀, -, hj₀⟩ := Finset.mem_image.mp himg
-    exact ⟨hpos, j₀, hj₀⟩
-
-/-- Tardos ceiling-rounded integer objective `⌈tardosScale (card κ) κBound * p j / ‖p‖_∞⌉`. -/
-@[expose] def tardosCeilObj {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [FloorRing K]
-    (κBound : K) (p : κ → K) (j : κ) : ℤ :=
-  ⌈tardosScale (Fintype.card κ) κBound * p j / vecInfNorm p⌉
-
-/-- Rounding residual `⌈M · p j / ‖p‖_∞⌉ - (M / ‖p‖_∞) · p j` lies in `[0, 1)`. -/
-private theorem tardosCeilObj_rem_bounds {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
-    (κBound : K) (p : κ → K) (j : κ) :
-    let r := (tardosCeilObj κBound p j : K) -
-      (tardosScale (Fintype.card κ) κBound / vecInfNorm p) * p j
-    0 ≤ r ∧ r < 1 := by
-  intro r
-  dsimp only [r, tardosCeilObj]
-  rw [div_mul_eq_mul_div, sub_nonneg, sub_lt_iff_lt_add']
-  exact ⟨Int.le_ceil _, Int.ceil_lt_add_one _⟩
-
-/-- Coordinate magnitude bound for Tardos's ceiling-rounded objective:
-`|(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1`. -/
-private theorem tardosCeilObj_abs_le {κ K : Type*} [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
-    {κBound : K} (hκ_pos : 0 < κBound) {p : κ → K} (hp_ne : p ≠ 0) (j : κ) :
-    |(tardosCeilObj κBound p j : K)| ≤ tardosScale (Fintype.card κ) κBound + 1 := by
-  obtain ⟨hpMax_pos, j₀, -⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
-  have hn_pos : 0 < Fintype.card κ := Fintype.card_pos_iff.mpr ⟨j₀⟩
-  set M : K := tardosScale (Fintype.card κ) κBound
-  have hM_pos : 0 < M := by
-    dsimp only [M, tardosScale]
-    positivity
-  obtain ⟨hr_nonneg, hr_lt_one⟩ := tardosCeilObj_rem_bounds κBound p j
-  set r : K := (tardosCeilObj κBound p j : K) - (M / vecInfNorm p) * p j
-  have hscaled : |(M / vecInfNorm p) * p j| ≤ M := by
-    rw [abs_mul, abs_of_pos (div_pos hM_pos hpMax_pos), div_mul_eq_mul_div, div_le_iff₀ hpMax_pos]
-    exact mul_le_mul_of_nonneg_left (abs_le_vecInfNorm p j) hM_pos.le
-  have habs_r : |r| ≤ 1 := by
-    rw [abs_of_nonneg hr_nonneg]
-    exact hr_lt_one.le
-  have heq : (tardosCeilObj κBound p j : K) = (M / vecInfNorm p) * p j + r := by simp [r]
-  rw [heq]
-  exact (abs_add_le _ _).trans (add_le_add hscaled habs_r)
-
-/-- Every dual feasible slack `sTilde ≥ 0` of the Tardos ceiling-rounded LP has at least one
-coordinate satisfying `(Fintype.card κ : K) * κBound + 1 ≤ sTilde i`. -/
-private theorem exists_tardos_dual_slack_ge {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
-    {A : Matrix ι κ K} {p sTilde : κ → K} {yTilde : ι → K} {κBound : K}
-    (hκ_pos : 0 < κBound) (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0)
-    (hsTilde_nonneg : 0 ≤ sTilde)
-    (hDualTilde : Aᵀ *ᵥ yTilde + sTilde = fun j => (tardosCeilObj κBound p j : K)) :
-    ∃ i : κ, (Fintype.card κ : K) * κBound + 1 ≤ sTilde i := by
-  set n : ℕ := Fintype.card κ
-  obtain ⟨hpMax_pos, j₀, hj₀_max⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
-  have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨j₀⟩
-  set M : K := tardosScale n κBound
-  have hM_pos : 0 < M := by
-    dsimp only [M, tardosScale]
-    positivity
-  set cT : κ → K := fun j => (tardosCeilObj κBound p j : K)
-  let r : κ → K := fun j => cT j - (M / vecInfNorm p) * p j
-  have hr_bd : ∀ j, 0 ≤ r j ∧ r j < 1 := tardosCeilObj_rem_bounds κBound p
-  have hp_sTilde : p ⬝ᵥ sTilde = p ⬝ᵥ cT := by
-    have hs_eq : sTilde = cT - Aᵀ *ᵥ yTilde := eq_sub_of_add_eq' hDualTilde
-    rw [hs_eq, dotProduct_sub, dotProduct_mulVec, vecMul_transpose, hp_ker, zero_dotProduct,
-      sub_zero]
-  have hp_self_ge : vecInfNorm p ^ 2 ≤ p ⬝ᵥ p := by
-    rw [← hj₀_max, sq_abs, sq]
-    change p j₀ * p j₀ ≤ ∑ k : κ, p k * p k
-    exact Finset.single_le_sum (fun k _ => mul_self_nonneg (p k)) (Finset.mem_univ j₀)
-  have hp_r_ge : -((n : K) * vecInfNorm p) ≤ p ⬝ᵥ r := by
-    have hsum : ∑ _k : κ, -vecInfNorm p ≤ ∑ k : κ, p k * r k := by
-      refine Finset.sum_le_sum fun k _ => ?_
-      have hpk : -vecInfNorm p ≤ p k := neg_le_of_abs_le (abs_le_vecInfNorm p k)
-      rcases le_or_gt 0 (p k) with hp0 | hp0
-      · exact (neg_nonpos.mpr (vecInfNorm_nonneg p)).trans (mul_nonneg hp0 (hr_bd k).1)
-      · have h1 : p k * 1 ≤ p k * r k := mul_le_mul_of_nonpos_left (hr_bd k).2.le hp0.le
-        linarith
-    change -((n : K) * vecInfNorm p) ≤ ∑ k : κ, p k * r k
-    simpa [n, Finset.sum_const, nsmul_eq_mul] using hsum
-  have hp_cT_ge : ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) ≤ p ⬝ᵥ cT := by
-    have hcT_split : p ⬝ᵥ cT = (M / vecInfNorm p) * (p ⬝ᵥ p) + p ⬝ᵥ r := by
-      have heq : cT = (M / vecInfNorm p) • p + r := by ext k; simp [r]
-      rw [heq, dotProduct_add, dotProduct_smul, smul_eq_mul]
-    have h1 : M * vecInfNorm p ≤ (M / vecInfNorm p) * (p ⬝ᵥ p) := by
-      have hmul := mul_le_mul_of_nonneg_left hp_self_ge (div_pos hM_pos hpMax_pos).le
-      have hsimp : (M / vecInfNorm p) * vecInfNorm p ^ 2 = M * vecInfNorm p := by
-        field_simp [hpMax_pos.ne']
-      linarith
-    have hident : M * vecInfNorm p - (n : K) * vecInfNorm p =
-        ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) := by
-      dsimp only [M, tardosScale]
-      ring
-    linarith
-  by_contra! hall_lt
-  have hle1 : p ⬝ᵥ sTilde ≤ ∑ k : κ, vecInfNorm p * sTilde k := by
-    refine Finset.sum_le_sum fun k _ => ?_
-    calc p k * sTilde k ≤ |p k| * sTilde k :=
-          mul_le_mul_of_nonneg_right (le_abs_self _) (hsTilde_nonneg k)
-      _ ≤ vecInfNorm p * sTilde k :=
-          mul_le_mul_of_nonneg_right (abs_le_vecInfNorm p k) (hsTilde_nonneg k)
-  have hlt2 : ∑ k : κ, vecInfNorm p * sTilde k <
-      ∑ _k : κ, vecInfNorm p * ((n : K) * κBound + 1) :=
-    Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty_iff.mpr ⟨j₀⟩) fun k _ =>
-      mul_lt_mul_of_pos_left (hall_lt k) hpMax_pos
-  have heq3 : (∑ _k : κ, vecInfNorm p * ((n : K) * κBound + 1)) =
-      ((n : K) * κBound + 1) * ((n : K) * vecInfNorm p) := by
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, n]
-    ring
-  linarith [hp_sTilde]
-
-/-- **Tardos ceiling-rounding contraction theorem:** projecting `c` onto `0 ≠ p ∈ ker(A)`
-(`c - p ∈ range Aᵀ`) and solving the rounded integer-objective LP with
-`cTilde j = tardosCeilObj κBound p j` guarantees:
-1. `|(cTilde j : K)| ≤ tardosScale n κBound + 1` (completely independent of `b` and `c`),
-2. `∃ i, n * κBound + 1 ≤ sTilde i` at any rounded dual feasible `sTilde`, and
-3. for every optimal primal-dual pair `(xStar, yStar, sStar)` of the *unrounded* LP `(A, b, c)`,
-   every coordinate `i` with `n * κBound < sTilde i` satisfies `xStar i = 0`. -/
-theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype κ]
-    [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K]
-    {A : Matrix ι κ K} {b : ι → K} {c p : κ → K} {κBound : K}
-    {xTilde sTilde xStar sStar : κ → K} {yTilde yStar : ι → K}
-    (hκ : HasCircuitImbalanceLe (LinearMap.ker A.mulVecLin) κBound)
-    (hp_ker : A *ᵥ p = 0) (hp_ne : p ≠ 0)
-    (hcp_range : c - p ∈ LinearMap.range Aᵀ.mulVecLin)
-    (hxTilde_nonneg : 0 ≤ xTilde) (hsTilde_nonneg : 0 ≤ sTilde)
-    (hAxTilde : A *ᵥ xTilde = b)
-    (hDualTilde : Aᵀ *ᵥ yTilde + sTilde = fun j => (tardosCeilObj κBound p j : K))
-    (hCompTilde : xTilde ⬝ᵥ sTilde = 0)
-    (hxStar_nonneg : 0 ≤ xStar) (hsStar_nonneg : 0 ≤ sStar)
-    (hAxStar : A *ᵥ xStar = b)
-    (hDualStar : Aᵀ *ᵥ yStar + sStar = c)
-    (hCompStar : xStar ⬝ᵥ sStar = 0) :
-    let n : ℕ := Fintype.card κ
-    (∀ j : κ, |(tardosCeilObj κBound p j : K)| ≤ tardosScale n κBound + 1) ∧
-      (∃ i : κ, (n : K) * κBound + 1 ≤ sTilde i) ∧
-      (∀ i : κ, (n : K) * κBound < sTilde i → xStar i = 0) := by
-  intro n
-  have hκ_pos : 0 < κBound := zero_lt_one.trans_le hκ.left
-  refine ⟨tardosCeilObj_abs_le hκ_pos hp_ne,
-    exists_tardos_dual_slack_ge hκ_pos hp_ker hp_ne hsTilde_nonneg hDualTilde, fun i hsi => ?_⟩
-  obtain ⟨hpMax_pos, j₀, -⟩ := exists_abs_eq_vecInfNorm_of_ne_zero hp_ne
-  have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨j₀⟩
-  set M : K := tardosScale n κBound
-  have hM_pos : 0 < M := by
-    dsimp only [M, tardosScale]
-    positivity
-  set cT : κ → K := fun j => (tardosCeilObj κBound p j : K)
-  let r : κ → K := fun j => cT j - (M / vecInfNorm p) * p j
-  by_contra hxStar_ne
-  have hxStar_i_pos : 0 < xStar i := lt_of_le_of_ne (hxStar_nonneg i) (Ne.symm hxStar_ne)
-  have hsTilde_i_pos : 0 < sTilde i := (mul_pos (Nat.cast_pos.mpr hn_pos) hκ_pos).trans hsi
-  have hxTilde_i_zero : xTilde i = 0 :=
-    eq_zero_of_dotProduct_eq_zero_of_pos hxTilde_nonneg hsTilde_nonneg hCompTilde hsTilde_i_pos
-  let z : κ → K := xStar - xTilde
-  have hz_ker : z ∈ LinearMap.ker A.mulVecLin := by
-    rw [LinearMap.mem_ker, mulVecLin_apply, mulVec_sub, hAxStar, hAxTilde, sub_self]
-  have hzi_pos : 0 < z i := by simp [z, hxTilde_i_zero, hxStar_i_pos]
-  obtain ⟨g, hg_circ, hg_conf, hgi_ne⟩ :=
-    exists_conformal_circuit_ne_zero_at (LinearMap.ker A.mulVecLin) hz_ker hzi_pos.ne'
-  have hAg : A *ᵥ g = 0 := by simpa using hg_circ.mem
-  have hgi_pos : 0 < g i := pos_of_mul_pos_left (hg_conf i hgi_ne).right hzi_pos.le
-  have hsTilde_zero_of_neg : ∀ k, g k < 0 → sTilde k = 0 := fun k hgk => by
-    have hzk_neg : xStar k - xTilde k < 0 := neg_of_mul_pos_right (hg_conf k hgk.ne).right hgk.le
-    have hxTk_pos : 0 < xTilde k := by linarith [hxStar_nonneg k]
-    exact eq_zero_of_dotProduct_eq_zero_of_pos hsTilde_nonneg hxTilde_nonneg
-      (by rwa [dotProduct_comm]) hxTk_pos
-  have hsStar_zero_of_pos : ∀ k, 0 < g k → sStar k = 0 := fun k hgk => by
-    have hzk_pos : 0 < xStar k - xTilde k := pos_of_mul_pos_right (hg_conf k hgk.ne').right hgk.le
-    have hxSk_pos : 0 < xStar k := by linarith [hxTilde_nonneg k]
-    exact eq_zero_of_dotProduct_eq_zero_of_pos hsStar_nonneg hxStar_nonneg
-      (by rwa [dotProduct_comm]) hxSk_pos
-  have hcT_g_gt : (n : K) * κBound * g i < cT ⬝ᵥ g := by
-    have hcT_eq : cT ⬝ᵥ g = sTilde ⬝ᵥ g := by
-      rw [← hDualTilde, add_dotProduct, dotProduct_comm (Aᵀ *ᵥ yTilde) g, dotProduct_mulVec,
-        vecMul_transpose, hAg, zero_dotProduct, zero_add]
-    have hle_sum : sTilde i * g i ≤ sTilde ⬝ᵥ g :=
-      Finset.single_le_sum (fun k _ => by
-        rcases lt_trichotomy (g k) 0 with hneg | hzero | hpos
-        · simp [hsTilde_zero_of_neg k hneg]
-        · simp [hzero]
-        · exact mul_nonneg (hsTilde_nonneg k) hpos.le) (Finset.mem_univ i)
-    have hstrict : (n : K) * κBound * g i < sTilde i * g i :=
-      mul_lt_mul_of_pos_right hsi hgi_pos
-    linarith
-  have hp_g_nonpos : p ⬝ᵥ g ≤ 0 := by
-    obtain ⟨y₀, hy₀⟩ := hcp_range
-    have hp_eq : p = c - Aᵀ *ᵥ y₀ := by
-      ext k
-      have hk := congrFun hy₀ k
-      simp only [mulVecLin_apply, Pi.sub_apply] at hk ⊢
-      linarith
-    have hpc : p ⬝ᵥ g = sStar ⬝ᵥ g := by
-      rw [hp_eq, sub_dotProduct, dotProduct_comm (Aᵀ *ᵥ y₀) g, dotProduct_mulVec,
-        vecMul_transpose, hAg, zero_dotProduct, sub_zero, ← hDualStar, add_dotProduct,
-        dotProduct_comm (Aᵀ *ᵥ yStar) g, dotProduct_mulVec, vecMul_transpose, hAg,
-        zero_dotProduct, zero_add]
-    rw [hpc]
-    refine Finset.sum_nonpos fun k _ => ?_
-    rcases lt_trichotomy (g k) 0 with hneg | hzero | hpos
-    · exact mul_nonpos_of_nonneg_of_nonpos (hsStar_nonneg k) hneg.le
-    · simp [hzero]
-    · simp [hsStar_zero_of_pos k hpos]
-  have hr_g_le : r ⬝ᵥ g ≤ (n : K) * κBound * g i := by
-    have hle : ∑ k : κ, r k * g k ≤ ∑ _k : κ, κBound * g i := by
-      refine Finset.sum_le_sum fun k _ => ?_
-      have hgk_abs : |g k| ≤ κBound * g i := by
-        simpa [abs_of_pos hgi_pos] using hκ.right g hg_circ k i hgi_ne
-      obtain ⟨hr0, hr1⟩ := tardosCeilObj_rem_bounds κBound p k
-      calc r k * g k ≤ r k * |g k| := mul_le_mul_of_nonneg_left (le_abs_self _) hr0
-        _ ≤ 1 * |g k| := mul_le_mul_of_nonneg_right hr1.le (abs_nonneg _)
-        _ ≤ κBound * g i := by simpa using hgk_abs
-    simpa [dotProduct, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, n, mul_assoc] using hle
-  have hrel : cT ⬝ᵥ g = (M / vecInfNorm p) * (p ⬝ᵥ g) + r ⬝ᵥ g := by
-    have heq : cT = (M / vecInfNorm p) • p + r := by ext k; simp [r]
-    rw [heq, add_dotProduct, smul_dotProduct, smul_eq_mul]
-  have hscaled_nonpos : (M / vecInfNorm p) * (p ⬝ᵥ g) ≤ 0 :=
-    mul_nonpos_of_nonneg_of_nonpos (div_pos hM_pos hpMax_pos).le hp_g_nonpos
-  linarith
 
 /-! ## Section 4: WordRAM Fraction-Free Gram–Bareiss Kernel Projection Specification -/
 
@@ -1721,16 +593,16 @@ private theorem clearDenoms_gramRatSys_and_consistent (inst : ProjectionInstance
     let sys := gramRatSys inst
     let AQ : Matrix (Fin inst.rows) (Fin inst.cols) ℚ := inst.toMatrix.map (Int.cast : ℤ → ℚ)
     let cQ : Fin inst.cols → ℚ := fun j => (inst.objVec j : ℚ)
-    sys.coeff.toMatrix = AQ * AQᵀ ∧
+    sys.matrix.toMatrix = AQ * AQᵀ ∧
       (fun i : Fin inst.rows => sys.rhs.getD i.val 0) = AQ *ᵥ cQ ∧
-      Cslib.LinearAlgebra.clearDenoms (Cslib.LinearAlgebra.augmentRatTable sys.coeff sys.rhs) =
+      Cslib.LinearAlgebra.clearDenoms (Cslib.LinearAlgebra.augmentRatTable sys.matrix sys.rhs) =
         augGramTable inst ∧
-      ∃ y : Fin inst.rows → ℚ, sys.coeff.toMatrix *ᵥ y =
+      ∃ y : Fin inst.rows → ℚ, sys.matrix.toMatrix *ᵥ y =
         fun i : Fin inst.rows => sys.rhs.getD i.val 0 := by
   intro sys AQ cQ
-  have hGTable_mat : sys.coeff.toMatrix = AQ * AQᵀ := by
+  have hGTable_mat : sys.matrix.toMatrix = AQ * AQᵀ := by
     ext (i : Fin inst.rows) (j : Fin inst.rows)
-    change sys.coeff.entry i.val j.val = (AQ * AQᵀ) i j
+    change sys.matrix.entry i.val j.val = (AQ * AQᵀ) i j
     dsimp only [sys, gramRatSys]
     rw [Cslib.RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, dite_eq_left ⟨i.isLt, j.isLt⟩]
   have hrhs_vec : (fun i : Fin inst.rows => sys.rhs.getD i.val 0) = AQ *ᵥ cQ := by
@@ -1741,7 +613,7 @@ private theorem clearDenoms_gramRatSys_and_consistent (inst : ProjectionInstance
       ProjectionInstance.toMatrix, ProjectionInstance.objVec, gramRhsSum, matGet, objGet,
       of_apply, map_apply, Int.cast_sum, Int.cast_mul]
     rw [← Fin.sum_univ_eq_sum_range]
-  have haug_rat_eq : Cslib.LinearAlgebra.augmentRatTable sys.coeff sys.rhs =
+  have haug_rat_eq : Cslib.LinearAlgebra.augmentRatTable sys.matrix sys.rhs =
       ⟨(augGramTable inst).numRows, (augGramTable inst).numCols,
         (augGramTable inst).rows.map (List.map (Int.cast : ℤ → ℚ))⟩ := by
     have hwf := augGramTable_wellFormed inst
@@ -1775,7 +647,7 @@ private theorem clearDenoms_gramRatSys_and_consistent (inst : ProjectionInstance
       simp [Cslib.LinearAlgebra.normalizedRatRow, List.getD_eq_getElem?_getD,
         List.getElem?_range hi]
   have hclear : Cslib.LinearAlgebra.clearDenoms
-      (Cslib.LinearAlgebra.augmentRatTable sys.coeff sys.rhs) = augGramTable inst := by
+      (Cslib.LinearAlgebra.augmentRatTable sys.matrix sys.rhs) = augGramTable inst := by
     rw [haug_rat_eq]
     exact clearDenoms_intCast_eq (augGramTable inst) (augGramTable_wellFormed inst)
   refine ⟨hGTable_mat, hrhs_vec, hclear, ?_⟩
@@ -1785,7 +657,7 @@ private theorem clearDenoms_gramRatSys_and_consistent (inst : ProjectionInstance
     exact sup_dotOrthogonal_eq_top (LinearMap.ker AQ.mulVecLin)
   have hmem : cQ ∈ (⊤ : Submodule ℚ (Fin inst.cols → ℚ)) := Submodule.mem_top
   rw [← htop, Submodule.mem_sup] at hmem
-  obtain ⟨p₀, hp₀_ker, -, ⟨y₀, hy₀⟩, hsum⟩ := hmem
+  obtain ⟨p₀, hp₀_ker, _, ⟨y₀, hy₀⟩, hsum⟩ := hmem
   refine ⟨y₀, ?_⟩
   have hAp₀ : AQ *ᵥ p₀ = 0 := by simpa using hp₀_ker
   have hcQ_eq : cQ = p₀ + AQᵀ *ᵥ y₀ := by
@@ -1821,8 +693,8 @@ private theorem gramBareiss_projection_correct (inst : ProjectionInstance) :
         match (st.pivotRows.zip st.pivotCols).find? (fun pc => pc.snd == col) with
         | some (p, _) => Rat.divInt (st.table.entry p inst.rows) st.pivotDet
         | none => 0 := by
-      have hG_cols : sys.coeff.numCols = inst.rows := rfl
-      have hG_rows : sys.coeff.numRows = inst.rows := rfl
+      have hG_cols : sys.matrix.numCols = inst.rows := rfl
+      have hG_rows : sys.matrix.numRows = inst.rows := rfl
       dsimp only [Cslib.LinearAlgebra.ratSolve] at hsol
       rw [hG_cols, hG_rows, hclear_aug,
         show Cslib.LinearAlgebra.bareissElimCols (augGramTable inst) inst.rows = st from rfl]
@@ -2285,14 +1157,14 @@ private theorem mat_offset_lt {rows cols i k : ℕ} (hi : i < rows) (hk : k < co
     _ = (i + 1) * cols := (Nat.succ_mul i cols).symm
     _ ≤ rows * cols := Nat.mul_le_mul_right _ hi
 
-/-- Strict row-major monotonicity `u * stride + v < i * stride` whenever `u < i` and `v < stride`. -/
+/-- Strict row-major monotonicity `u * stride + v < i * stride` for `u < i` and `v < stride`. -/
 private theorem tbl_row_lt {stride u i v : ℕ} (hu : u < i) (hv : v < stride) :
     u * stride + v < i * stride :=
   calc u * stride + v < u * stride + stride := Nat.add_lt_add_left hv _
     _ = (u + 1) * stride := (Nat.succ_mul u stride).symm
     _ ≤ i * stride := Nat.mul_le_mul_right _ hu
 
-/-- Word-width fit bundle for the address computation `wsBase + (r * (m + 1) + c)` of a table cell. -/
+/-- Word-width fit bundle for table-cell address `wsBase + (r * (m + 1) + c)`. -/
 private theorem fits_tbl_entry {w : ℕ} (hLayout : ValidProjectionInput w inst x)
     {r c : ℕ} (hr : r < inst.rows) (hc : c < inst.rows + 1) :
     Fits w (r * (inst.rows + 1)) ∧ Fits w (r * (inst.rows + 1) + c) ∧
@@ -2345,7 +1217,8 @@ private theorem gramBareissFinal_signedFits {w L : ℕ}
     fun j => hEnv.of_natAbs_le (((objGet_natAbs_lt hMagC j).le.trans h2L_le_M).trans hM_le_env),
     fun j => hEnv.of_natAbs_le (by
       rw [Int.natAbs_mul]
-      exact (Nat.mul_le_mul hdet_bd ((objGet_natAbs_lt hMagC j).le.trans h2L_le_M)).trans hM2_le_env),
+      exact (Nat.mul_le_mul hdet_bd
+        ((objGet_natAbs_lt hMagC j).le.trans h2L_le_M)).trans hM2_le_env),
     fun col j p hp => hEnv.of_natAbs_le (by
       rw [Int.natAbs_mul]
       exact (Nat.mul_le_mul ((matGet_natAbs_lt hMagA col j).le.trans h2L_le_M)
@@ -2672,7 +1545,10 @@ private theorem exec_gramMatColLoop {w L : ℕ}
   have hFitWs := hLayout.2.2.2.2.1
   have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
   have hfit_istr : Fits w (i * (inst.rows + 1)) :=
-    hFitWs.of_le (by have := tbl_offset_lt hi (Nat.lt_succ_self inst.rows); dsimp only [workspaceLen]; omega)
+    hFitWs.of_le (by
+      have := tbl_offset_lt hi (Nat.lt_succ_self inst.rows)
+      dsimp only [workspaceLen]
+      omega)
   let PCol (colIdx : ℕ) (z : Data 32) : Prop :=
     BaseRegs inst x z ∧ z.regs ProjReg.idxI = i ∧
     Modifies (workspaceFootprint inst x) x.mem z.mem ∧
@@ -2754,7 +1630,7 @@ private theorem exec_gramMatColLoop {w L : ℕ}
     (hJ₀.symm ▸ ⟨hbase₀, hI₀, hmod₀, hprev₀, him₀,
       fun _ h => absurd h (Nat.not_lt_zero _), hpiv₀, hused₀⟩)
   obtain ⟨y, hy_exec, ⟨hy_base, hy_i, hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩, -⟩ := hMid
-  exact ⟨y, hy_exec.mono (by rw [hJ₀]; omega), hy_base, hy_i, hy_mod, hy_prev, hy_im,
+  exact ⟨y, hy_exec.mono (by rw [hJ₀]; ring_nf; omega), hy_base, hy_i, hy_mod, hy_prev, hy_im,
     hy_row, hy_piv, hy_used⟩
 
 /-- Phase 1: Build the `m × (m + 1)` augmented Gram table `augGramTable inst` at `wsBase`,
@@ -2878,7 +1754,7 @@ private theorem exec_buildGramCode {w L : ℕ}
   ring_nf
   omega
 
-/-- Single-row step of `findPivotBody`: checks whether `idxI` is an unused nonzero pivot in `col`. -/
+/-- Single-row step of `findPivotBody`: tests if `idxI` is an unused nonzero pivot in `col`. -/
 private theorem exec_findPivotBody {w : ℕ}
     (hLayout : ValidProjectionInput w inst x)
     {st : Cslib.LinearAlgebra.BareissState} {col : ℕ} (hcol : col < inst.rows)
@@ -3034,7 +1910,8 @@ private theorem exec_bareissCellBody {w L : ℕ}
     (hinv : Cslib.LinearAlgebra.BareissInv (augGramTable inst) col st)
     (hcol : col < inst.rows) (hp : p < inst.rows) (hi : i < inst.rows) (hj : j < inst.rows + 1)
     {y : Data 32} (hy_base : BaseRegs inst x y)
-    (hy_pr : y.regs ProjReg.pivRow = p) (hy_pv : y.regs ProjReg.pivVal = encode (st.table.entry p col))
+    (hy_pr : y.regs ProjReg.pivRow = p)
+    (hy_pv : y.regs ProjReg.pivVal = encode (st.table.entry p col))
     (hy_ric : y.regs ProjReg.rowIC = encode (st.table.entry i col))
     (hy_det : y.regs ProjReg.prevDet = encode st.pivotDet)
     (hy_i : y.regs ProjReg.idxI = i) (hy_j : y.regs ProjReg.idxJ = j)
@@ -3098,7 +1975,8 @@ private theorem exec_bareissCellBody {w L : ℕ}
   wram_call (Signed.exec_multiply (r := 23) hfRIC hfPJ hfProd2 _) with
     z₂ ⟨hz₂_res, hz₂_mem, hz₂_regs⟩
   have hz₂_acc : z₂.regs ProjReg.acc = encode (st.table.entry p col * st.table.entry i j) :=
-    (hz₂_regs ProjReg.acc (Or.inr (by decide))).trans (by wram_simp [GenericRAM.Signed.Arithmetic.eval])
+    (hz₂_regs ProjReg.acc (Or.inr (by decide))).trans
+      (by wram_simp [GenericRAM.Signed.Arithmetic.eval])
   wram_exec [hz₂_acc, hz₂_res]
   wram_call (Signed.exec_subtract (r := 23) hfProd1 hfProd2 _) with
     z₃ ⟨hz₃_res, hz₃_mem, hz₃_regs⟩
@@ -3109,11 +1987,12 @@ private theorem exec_bareissCellBody {w L : ℕ}
   wram_exec [hz₃_res, hz₃_det]
   wram_call (Signed.exec_divide (r := 23) hfDiff hfDet _) with
     z₄ ⟨hz₄_res, hz₄_mem, hz₄_regs⟩
-  have hkeep : ∀ r : Fin 32, r.val < 23 →
+  have hkeep : ∀ r : Fin 32, 9 ≤ r.val →
       r ≠ ProjReg.acc → r ≠ ProjReg.tmp1 → r ≠ ProjReg.addr1 →
       z₄.regs r = y.regs r := fun r hr h1 h2 h3 => by
     rw [hz₄_regs r (Or.inr hr)]
-    wram_simp [hz₃_regs r (Or.inr hr), hz₂_regs r (Or.inr hr), hz₁_regs r (Or.inr hr), h1, h2, h3]
+    wram_simp [hz₃_regs r (Or.inr hr), hz₂_regs r (Or.inr hr), hz₁_regs r (Or.inr hr),
+      h1, h2, h3]
   have hz₄_i : z₄.regs ProjReg.idxI = i :=
     (hkeep _ (by decide) (by decide) (by decide) (by decide)).trans hy_i
   have hz₄_j : z₄.regs ProjReg.idxJ = j :=
@@ -3234,6 +2113,21 @@ private theorem exec_bareissCellLoop {w L : ℕ}
   exact ⟨y, hy_exec.mono (by rw [hJ]; omega), hy_base, hy_mod, hy_pr, hy_pv, hy_det,
     hy_k, hy_i, hy_done, hy_frame⟩
 
+private theorem bareissStep_entry_eq {inst : ProjectionInstance}
+    {st : Cslib.LinearAlgebra.BareissState} {col p r j : ℕ}
+    (hinv : Cslib.LinearAlgebra.BareissInv (augGramTable inst) col st)
+    (hfind : Cslib.LinearAlgebra.findPivotRow st col = some p)
+    (hr : r < inst.rows) (hj : j < inst.rows + 1) :
+    (Cslib.LinearAlgebra.bareissStep st col).table.entry r j =
+      if r = p then st.table.entry p j
+      else (st.table.entry p col * st.table.entry r j -
+        st.table.entry r col * st.table.entry p j) / st.pivotDet := by
+  dsimp only [Cslib.LinearAlgebra.bareissStep]
+  rw [hfind, hinv.dims.left, hinv.dims.right,
+    (augGramTable_dims inst).left, (augGramTable_dims inst).right]
+  dsimp only
+  exact Cslib.RowTable.entry_tabulate_of_lt _ hr hj
+
 /-- Single-row step of `bareissRowBody`: leaves pivot row `p` untouched and updates every other row
 via `exec_bareissCellLoop`. -/
 private theorem exec_bareissRowBody {w L : ℕ}
@@ -3279,19 +2173,13 @@ private theorem exec_bareissRowBody {w L : ℕ}
   intro st'
   have hFitWs := hLayout.2.2.2.2.1
   set i := z.regs ProjReg.idxI
-  have hst'_entry : ∀ r < inst.rows, ∀ j < inst.rows + 1,
-      st'.table.entry r j =
-        if r = p then st.table.entry p j
-        else (st.table.entry p col * st.table.entry r j -
-          st.table.entry r col * st.table.entry p j) / st.pivotDet := fun r hr j hj => by
-    dsimp only [st', Cslib.LinearAlgebra.bareissStep]
-    rw [hfind, hinv.dims.left, hinv.dims.right, Cslib.RowTable.entry_tabulate_of_lt _ hr hj]
+  have hst'_entry := fun r hr j hj => bareissStep_entry_eq hinv hfind hr hj
   have hfit_i1 : Fits w (i + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
   by_cases hip : i = p
   · have hSmall : ∃ z', ExecWithin w BareissCode.bareissRowBody z z' 4 ∧
         z'.regs ProjReg.pivRow = p ∧ z'.regs ProjReg.idxI = i + 1 ∧ z'.mem = z.mem := by
-      wram_exec [BareissCode.bareissRowBody, hz_pr, hip, hz_base.one]
-      wram_simp [hz_pr, hip]
+      wram_exec [BareissCode.bareissRowBody, hz_pr, hip, hz_base.one, i, hfit_i1]
+      wram_simp [hz_pr, hip, i]
     obtain ⟨z', hz', hz'_pr, hz'_i, hz'_mem⟩ := hSmall
     have hz'_exec := hz'.mono (by omega : 4 ≤ 87 * (inst.rows + 1) + 10)
     refine ⟨z', hz'_exec, hz_base.of_execWithin hz'_exec (by decide), hz'_mem ▸ hz_mod, hz'_pr,
@@ -3308,7 +2196,8 @@ private theorem exec_bareissRowBody {w L : ℕ}
       rw [hz'_mem]
       exact hz_todo u (by omega) hu2 j hj
   · have hNotEq : ¬Cond.Holds (.eq ProjReg.idxI ProjReg.pivRow) z := by
-      simp [Cond.holds_eq, hz_pr, hip]
+      simp only [Cond.holds_eq, hz_pr]
+      exact hip
     obtain ⟨hfit_istr, hfit_icol, hfit_aicol⟩ := fits_tbl_entry hLayout hi (Nat.lt_succ_of_lt hcol)
     have hReadIC : z.mem (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + col)) =
         encode (st.table.entry i col) := hz_todo i le_rfl hi col (Nat.lt_succ_of_lt hcol)
@@ -3320,8 +2209,9 @@ private theorem exec_bareissRowBody {w L : ℕ}
         ProjReg.idxJ ← #0 ]) z z1 5 ∧
         z1.regs ProjReg.rowIC = encode (st.table.entry i col) ∧
         z1.regs ProjReg.idxJ = 0 ∧ z1.mem = z.mem := by
-      wram_exec [hz_base.stride, hz_k, hz_base.wsBase, hReadIC]
-      wram_simp
+      wram_exec [hz_base.stride, hz_k, hz_base.wsBase, hReadIC, i,
+        hfit_istr, hfit_icol, hfit_aicol]
+      wram_simp [i]
     obtain ⟨z1, hz1_exec, hz1_ric, hz1_j, hz1_mem⟩ := hLoadIC
     have hz1_rowP : ∀ j < inst.rows + 1,
         z1.mem (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j)) =
@@ -3418,7 +2308,7 @@ private theorem exec_bareissRowLoop {w L : ℕ}
       fun _ _ => rfl⟩)
   obtain ⟨y₄, hy₄_exec, ⟨hy₄_base, hy₄_mod, -, hy₄_pv, -, hy₄_k, hy₄_done, -, hy₄_high⟩, -⟩ :=
     hRowLoop
-  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i]; omega), hy₄_base, hy₄_mod, hy₄_pv, hy₄_k,
+  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i]; ring_nf; omega), hy₄_base, hy₄_mod, hy₄_pv, hy₄_k,
     hy₄_done, hy₄_high⟩
 
 /-- Column-step helper when `findPivotRow st col = none`. -/
@@ -3497,14 +2387,63 @@ private theorem exec_bareissColBody_none {w : ℕ}
     exact hy_used r hr
   · intro c hc
     rw [hst_eq, hy4_mem, hy3_mem]
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | rfl
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hc with hlt | heq
     · rw [Function.update_of_ne (by omega)]
       exact hy_piv c hlt
-    · rw [Function.update_self]
+    · subst heq
+      rw [Function.update_self]
       dsimp only [pivOfCol]
-      have hnot_in : col ∉ st.pivotCols := fun hmem => Nat.lt_irrefl col (hinv.col_lt col hmem)
+      have hnot_in : c ∉ st.pivotCols := fun hmem => Nat.lt_irrefl c (hinv.col_lt c hmem)
       rw [List.find?_eq_none.mpr fun ⟨_, q⟩ hq => by
-        simpa using fun h : q = col => hnot_in (h ▸ (List.of_mem_zip hq).right)]
+        simpa using fun h : q = c => hnot_in (h ▸ (List.of_mem_zip hq).right)]
+
+/-- Pivot-registration head sequence for `exec_bareissColBody_some`: records `pivCol[col] := p`,
+marks `rowUsed[p] := 1`, loads `pivVal := table[p][col]`, and zeroes `idxI`. -/
+private theorem exec_bareissColHead_some {w : ℕ}
+    (hLayout : ValidProjectionInput w inst x)
+    {st : Cslib.LinearAlgebra.BareissState} {col p : ℕ}
+    (hcol : col < inst.rows) (hp : p < inst.rows)
+    {y y2 : Data 32}
+    (hy_tbl : ∀ i < inst.rows, ∀ j < inst.rows + 1,
+      y.mem (x.regs ProjReg.wsBase + (i * (inst.rows + 1) + j)) = encode (st.table.entry i j))
+    (hy2_base : BaseRegs inst x y2) (hy2_mem : y2.mem = y.mem)
+    (hy2_k : y2.regs ProjReg.idxK = col) (hy2_det' : y2.regs ProjReg.prevDet = encode st.pivotDet)
+    (hy2_piv : y2.regs ProjReg.pivRow = p) :
+    ∃ y3, ExecWithin w (ram[
+        ProjReg.addr1 ← ProjReg.pivColBase + ProjReg.idxK;
+        *ProjReg.addr1 ← ProjReg.pivRow;
+        ProjReg.addr2 ← ProjReg.rowUsedBase + ProjReg.pivRow;
+        *ProjReg.addr2 ← ProjReg.one;
+        ProjReg.tmp1 ← ProjReg.pivRow * ProjReg.stride;
+        ProjReg.tmp1 ← ProjReg.tmp1 + ProjReg.idxK;
+        ProjReg.addr1 ← ProjReg.wsBase + ProjReg.tmp1;
+        ProjReg.pivVal ← *ProjReg.addr1;
+        ProjReg.idxI ← #0 ]) y2 y3 9 ∧
+      y3.regs ProjReg.pivRow = p ∧ y3.regs ProjReg.pivVal = encode (st.table.entry p col) ∧
+      y3.regs ProjReg.prevDet = encode st.pivotDet ∧ y3.regs ProjReg.idxK = col ∧
+      y3.regs ProjReg.idxI = 0 ∧
+      y3.mem = Function.update
+        (Function.update y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) p)
+        (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1 := by
+  have hFitWs := hLayout.2.2.2.2.1
+  have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
+  have hfit_pivc : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) :=
+    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
+  have hfit_usedp : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) :=
+    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
+  obtain ⟨hfit_pstr, hfit_pcol, hfit_apcol⟩ := fits_tbl_entry hLayout hp (Nat.lt_succ_of_lt hcol)
+  have hoff_p := tbl_offset_lt hp (Nat.lt_succ_of_lt hcol)
+  have hReadP : Function.update
+      (Function.update y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) p)
+      (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1
+      (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + col)) =
+      encode (st.table.entry p col) := by
+    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+    exact hy_tbl p hp col (Nat.lt_succ_of_lt hcol)
+  wram_exec [hy2_base.pivColBase, hy2_base.rowUsedBase, hy2_base.wsBase,
+    hy2_base.stride, hy2_base.one, hy2_piv, hy2_k, hy2_mem,
+    hfit_pivc, hfit_usedp, hfit_pstr, hfit_pcol, hfit_apcol, hFit0, hReadP]
+  wram_simp [hy2_piv, hy2_det', hy2_k, hy2_mem, hReadP]
 
 /-- Column-step helper when `findPivotRow st col = some p`. -/
 private theorem exec_bareissColBody_some {w L : ℕ}
@@ -3549,35 +2488,15 @@ private theorem exec_bareissColBody_some {w L : ℕ}
   intro st'
   have hFitWs := hLayout.2.2.2.2.1
   have hFit0 : Fits w 0 := Cslib.WordRAM.fits_zero w
-  have hp : p < inst.rows := hinv.dims.left ▸ List.mem_range.mp (List.mem_of_find?_eq_some hfind)
+  have hp : p < inst.rows := by
+    have hmem := List.mem_range.mp (List.mem_of_find?_eq_some hfind)
+    rw [hinv.dims.left, (augGramTable_dims inst).left] at hmem
+    exact hmem
   have hLt : Cond.Holds (.lt ProjReg.pivRow ProjReg.rows) y2 := by
     simp [Cond.holds_lt, hy2_piv, hy2_base.rows, hp]
   have hfit_col1 : Fits w (col + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_pivc : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  have hfit_usedp : Fits w (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) :=
-    hFitWs.of_le (by dsimp only [workspaceLen]; omega)
-  obtain ⟨hfit_pstr, hfit_pcol, hfit_apcol⟩ := fits_tbl_entry hLayout hp (Nat.lt_succ_of_lt hcol)
-  have hHead : ∃ y3, ExecWithin w (ram[
-      ProjReg.addr1 ← ProjReg.pivColBase + ProjReg.idxK;
-      *ProjReg.addr1 ← ProjReg.pivRow;
-      ProjReg.addr2 ← ProjReg.rowUsedBase + ProjReg.pivRow;
-      *ProjReg.addr2 ← ProjReg.one;
-      ProjReg.tmp1 ← ProjReg.pivRow * ProjReg.stride;
-      ProjReg.tmp1 ← ProjReg.tmp1 + ProjReg.idxK;
-      ProjReg.addr1 ← ProjReg.wsBase + ProjReg.tmp1;
-      ProjReg.pivVal ← *ProjReg.addr1;
-      ProjReg.idxI ← #0 ]) y2 y3 9 ∧
-      y3.regs ProjReg.pivRow = p ∧ y3.regs ProjReg.pivVal = encode (st.table.entry p col) ∧
-      y3.regs ProjReg.prevDet = encode st.pivotDet ∧ y3.regs ProjReg.idxK = col ∧
-      y3.regs ProjReg.idxI = 0 ∧
-      y3.mem = Function.update
-        (Function.update y.mem (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + col) p)
-        (x.regs ProjReg.wsBase + inst.rows * (inst.rows + 1) + inst.rows + p) 1 := by
-    wram_exec [hy2_base.pivColBase, hy2_base.rowUsedBase, hy2_base.wsBase,
-      hy2_base.stride, hy2_base.one, hy2_piv, hy2_k, hy2_mem]
-    wram_simp [hy2_piv, hy2_det', hy2_k, hy2_mem, hy_tbl p hp col (Nat.lt_succ_of_lt hcol)]
-  obtain ⟨y3, hy3_exec, hy3_pr, hy3_pv, hy3_det, hy3_k, hy3_i, hy3_mem⟩ := hHead
+  obtain ⟨y3, hy3_exec, hy3_pr, hy3_pv, hy3_det, hy3_k, hy3_i, hy3_mem⟩ :=
+    exec_bareissColHead_some hLayout hcol hp hy_tbl hy2_base hy2_mem hy2_k hy2_det' hy2_piv
   have hy3_mod : Modifies (workspaceFootprint inst x) x.mem y3.mem := by
     rw [hy3_mem]
     exact modifies_workspace_write
@@ -3633,10 +2552,10 @@ private theorem exec_bareissColBody_some {w L : ℕ}
         simp [hne]
       | some _ => rfl
     · rw [Function.update_self]
-      have hnot_in : col ∉ st.pivotCols := fun hmem => Nat.lt_irrefl col (hinv.col_lt col hmem)
-      have hnone : (st.pivotRows.zip st.pivotCols).find? (fun pc => pc.snd == col) = none :=
+      have hnot_in : c ∉ st.pivotCols := fun hmem => Nat.lt_irrefl c (hinv.col_lt c hmem)
+      have hnone : (st.pivotRows.zip st.pivotCols).find? (fun pc => pc.snd == c) = none :=
         List.find?_eq_none.mpr fun ⟨_, q⟩ hq => by
-          simpa using fun h : q = col => hnot_in (h ▸ (List.of_mem_zip hq).right)
+          simpa using fun h : q = c => hnot_in (h ▸ (List.of_mem_zip hq).right)
       rw [hnone]
       simp
 
@@ -3709,6 +2628,8 @@ private theorem exec_bareissElimCode {w L : ℕ}
         hy2_det.trans ((hy1_exec.regs_eq (by decide)).trans hy_det)
       cases hfind : Cslib.LinearAlgebra.findPivotRow st col with
       | none =>
+        change y2.regs ProjReg.pivRow = match Cslib.LinearAlgebra.findPivotRow st col with
+          | some p => p | none => inst.rows at hy2_piv
         rw [hfind] at hy2_piv
         obtain ⟨y4, hColExec, h1, h2, h3, h4, h5, h6, hk'⟩ :=
           exec_bareissColBody_none hLayout hinv hcol hfind hy_base hy_mod hy_tbl hy_used hy_piv
@@ -3716,6 +2637,8 @@ private theorem exec_bareissElimCode {w L : ℕ}
         exact ⟨y4, hColExec, ⟨hcol, h1, hst_succ ▸ h2, h3, hst_succ ▸ h4, hst_succ ▸ h5,
           hst_succ ▸ h6⟩, hk'⟩
       | some p =>
+        change y2.regs ProjReg.pivRow = match Cslib.LinearAlgebra.findPivotRow st col with
+          | some p => p | none => inst.rows at hy2_piv
         rw [hfind] at hy2_piv
         obtain ⟨y6, hColExec, h1, h2, h3, h4, h5, h6, hk'⟩ :=
           exec_bareissColBody_some hw hMagA hMagC hLayout hinv hcol hfind hy_base hy_mod hy_tbl
@@ -3785,6 +2708,7 @@ private theorem exec_extractInnerBody {w L : ℕ}
       hz_mem ▸ read_mat_of_modifies hLayout hy_mod hcol hj
     have hReadY : z.mem (x.regs ProjReg.wsBase + (p * (inst.rows + 1) + inst.rows)) =
         encode (stFinal.table.entry p inst.rows) := by
+      have hoff_p := tbl_offset_lt hp (Nat.lt_succ_self _)
       rw [hz_mem, hy_low _ (by omega), htbl₀ p hp inst.rows (Nat.lt_succ_self _)]
     have hfAcc : Cslib.GenericRAM.Signed.Fits (w - 2) (projExtractSum inst j col) :=
       (arithEnvelope_fits hw).of_natAbs_le (projExtractPartial_natAbs_le hMagA hMagC hcol.le j)
@@ -3812,19 +2736,23 @@ private theorem exec_extractInnerBody {w L : ℕ}
     have hnext : projExtractSum inst j col - matGet inst col j * stFinal.table.entry p inst.rows =
         projExtractSum inst j (col + 1) := by
       unfold projExtractSum gramYNum
-      rw [Finset.sum_range_succ, show pivOfCol (gramBareissFinal inst) inst.rows col = p from rfl,
-        ite_eq_left hp]
+      rw [Finset.sum_range_succ]
+      dsimp only
+      rw [show pivOfCol (gramBareissFinal inst) inst.rows col = p from rfl, ite_eq_left hp]
       ring
     wram_simp [GenericRAM.Signed.Arithmetic.eval, hnext, hz₂_mem, hz₁_mem]
   · have hSmall : ∃ z', ExecWithin w BareissCode.extractInnerBody z z' 7 ∧
-        z'.mem = z.mem ∧ z'.regs ProjReg.idxI = col + 1 ∧ z'.regs ProjReg.acc = z.regs ProjReg.acc := by
+        z'.mem = z.mem ∧ z'.regs ProjReg.idxI = col + 1 ∧
+        z'.regs ProjReg.acc = z.regs ProjReg.acc := by
       wram_exec [BareissCode.extractInnerBody, hz_base.pivColBase, hz_base.rows, hz_base.one,
         hz_i, hReadPiv, hp]
       wram_simp
     obtain ⟨z', hz'_exec, hz'_mem, hz'_i, hz'_acc⟩ := hSmall
     have hnext0 : projExtractSum inst j (col + 1) = projExtractSum inst j col := by
       unfold projExtractSum gramYNum
-      rw [Finset.sum_range_succ, show pivOfCol (gramBareissFinal inst) inst.rows col = p from rfl,
+      rw [Finset.sum_range_succ]
+      dsimp only
+      rw [show pivOfCol (gramBareissFinal inst) inst.rows col = p from rfl,
         ite_eq_right hp, mul_zero, add_zero]
     exact ⟨z', hz'_exec.mono (by omega), hz'_mem, hz'_i, hz'_acc.trans (hnext0.symm ▸ hz_acc)⟩
 
@@ -3955,8 +2883,8 @@ private theorem exec_extractProjCode {w L : ℕ}
       refine ⟨y3, hColExec, ⟨hy_base.of_execWithin hColExec (by decide),
         (hColExec.regs_eq (by decide)).trans hy_det, ?_, ?_, ?_⟩, hy3_j⟩
       · rw [hy3_mem]
-        exact modifies_workspace_write hy_mod (by dsimp only [outBaseAddr]; omega)
-          (by dsimp only [outBaseAddr, workspaceLen]; omega) _
+        exact modifies_workspace_write hy_mod (by omega)
+          (by dsimp only [workspaceLen]; omega) _
       · intro u hu
         rw [hy3_mem]
         rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl

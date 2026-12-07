@@ -1652,15 +1652,6 @@ Timothy M. Chan, Reina Itakura, Zhiyuan Ma and Yuancheng Yu.
 STOC submission 1421, manuscript dated November 3, 2026, https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1421.pdf . Checked against that manuscript (PDF SHA-256 `a21997be2b5840f7287e0995cef3c44b02ebdb3f81a5e53067c8b35b1a3d3996`): §2.1 Problem 2.1 and Theorem 2.2 on p. 5 (ranked supports of size `t`, query rank `2t`, deterministic `(n + binom(d, ≤s) + |C| · binom(2t, ≥s)) · d^{O(1)}` bound for `0 ≤ s ≤ 2t`), together with the preprocessing/query recurrences and word-RAM footnote 7 on pp. 5–6.
 In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [WordRAM/TrimmedYates.lean](../CslibFrontier/Algorithms/WordRAM/TrimmedYates.lean), Lean generalizes the input ranks to `t₁, t₂` with query size `t₁ + t₂` (`s ≤ t₁ + t₂`) and formalizes the standard-basis Word-RAM program (`computesListInTime_program` for general `coveringProduct` with `highPeak` bound; `executesList_program` and `exec_solveFromTries_subsetConvolution` for ranked signed-integer `subsetConvolution` at explicit word width `w`); the §2.2 hashing reduction (Theorem 2.3) and Sections 3–5 remain open in [#4667](https://github.com/cslib-community/cslib-frontier/issues/4667).
 
-<a id="chanwilliams2016"></a>
-## chanwilliams2016
-
-Timothy M. Chan and R. Ryan Williams.
-"Deterministic APSP, Orthogonal Vectors, and More: Quickly Derandomizing Razborov–Smolensky."
-*Proceedings of the Twenty-Seventh Annual ACM-SIAM Symposium on Discrete Algorithms (SODA)*, 1246–1255, SIAM, 2016 (journal version: *ACM Transactions on Algorithms* 17(1), 2:1–2:14, 2021, https://doi.org/10.1145/3402926 ; bibliography key `ChanWilliams2016`).
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [SplitZetaPartialMatch.lean](../CslibFrontier/Algorithms/WordRAM/OrthogonalVectors/SplitZetaPartialMatch.lean).
-
 <a id="chanyeung2002"></a>
 ## chanyeung2002
 
@@ -2039,6 +2030,15 @@ The Word-RAM nice-tree CSP dynamic program in [WordRAM/TreeDecomposition/CSP.lea
 
 The same author PDF supports the weighted-circuit enumeration in Section 13.3, p. 436, and the definition of `W[t]` in Definition 13.16, p. 437, used in [parameterized complexity](machines-and-classes/parameterized-complexity.md).
 This section does not define `W[P]`; the library's `WP` reduction closure is documented separately and its equivalence with an effective literature class is not claimed.
+
+<a id="dadushhuibertsnaturavegh2024"></a>
+## dadushhuibertsnaturavegh2024
+
+Daniel Dadush, Sophie Huiberts, Bento Natura and László A. Végh.
+"A scaling-invariant algorithm for linear programming whose running time depends only on the constraint matrix."
+*Mathematical Programming* 204, 135–206, 2024. https://doi.org/10.1007/s10107-023-01956-2 (bibliography key `DadushHuibertsNaturaVegh2024`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context (unformalized scaling-invariant layered least-squares extension) in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean).
 
 <a id="danezisanderson05"></a>
 ## danezisanderson05
@@ -3057,6 +3057,15 @@ Mika Göös, Alexandros Hollender, Siddhartha Jain, Gilbert Maystre, William Pir
 `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/PotentialLineCollapse.lean` implements Lemma 4 directly from `SOPL` and `PPAD` (`SOPL_inter_PPAD_subset_EOPL`, `EOPL_eq_SOPL_inter_PPAD`).
 `CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/SOPLCollapse.lean` implements Lemmas 1–3 directly on `PLS` and `PPADS` families over width `n₁(a) + 2(n₁(a) + n₂(a))` (`plsPpads_sink`, `mem_SOPL_of_localOpt_sinkOfLine`, `PLS_inter_PPADS_subset_SOPL`) and deduces Theorem 2 (`SOPL_eq_PLS_inter_PPADS`) and Theorem 1 (`EOPL_eq_PLS_inter_PPAD`).
 `UEOPL` and the query-model results of the paper are not formalized.
+
+<a id="granotskorinkapov1990"></a>
+## granotskorinkapov1990
+
+Frieda Granot and Jadranka Skorin-Kapov.
+"Towards a strongly polynomial algorithm for strictly convex quadratic programs: An extension of Tardos' algorithm."
+*Mathematical Programming* 46, 225–236, 1990. https://doi.org/10.1007/BF01585740 (bibliography key `GranotSkorinKapov1990`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context for convex-QP extensions of Tardos variable fixing in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
 
 <a id="gray1978"></a>
 ## gray1978
@@ -5212,6 +5221,15 @@ Dylan McKay, Cody D. Murray and R. Ryan Williams.
 *Weak Lower Bounds on Resource-Bounded Compression Imply Strong Separations of Complexity Classes*.
 STOC 2019, 1215–1225. https://doi.org/10.1145/3313276.3316396 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
 
+<a id="megiddo1983"></a>
+## megiddo1983
+
+Nimrod Megiddo.
+"Towards a genuinely polynomial algorithm for linear programming."
+*SIAM Journal on Computing* 12(2), 347–353, 1983. https://doi.org/10.1137/0212022 (bibliography key `Megiddo1983`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context for strongly polynomial linear programming in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
+
 <a id="meir2017"></a>
 ## meir2017
 
@@ -7345,6 +7363,15 @@ Checked firsthand on 2026-12-01 against the arXiv:2312.17097v1 PDF (`2312.17097.
 [CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affineSubspace_inter_le_of_finrank_le`, `Cslib.Code.isListDecodable_of_forall_affineSubspace_finrank_le`) formalizes the combinatorial list-decoding (`ℓ = 1`) bound over arbitrary fields and affine subspaces; list recovery (`ℓ > 1`) and the randomized pruning algorithm of Lemma 3.1 are not formalized.
 Journal metadata (DOI, volume, issue, and pages) was verified against Crossref on 2026-12-01; the published IEEE PDF was not inspected.
 
+<a id="tardos1986"></a>
+## tardos1986
+
+Éva Tardos.
+"A strongly polynomial algorithm to solve combinatorial linear programs."
+*Operations Research* 34(2), 250–256, 1986. https://doi.org/10.1287/opre.34.2.250 (bibliography key `Tardos1986`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem or page locators are asserted.
+Cited in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) (circuit imbalance, conformal decomposition, KKT active-set variable fixing, and single-round Tardos ceiling rounding) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean) (unweighted Gram–Bareiss kernel projection on Word RAM).
+
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
 
@@ -7595,6 +7622,15 @@ Hal R. Varian.
 "Equity, Envy, and Efficiency."
 *Journal of Economic Theory* 9(1), 63–91, 1974 (library key `Varian1974`). https://doi.org/10.1016/0022-0531(74)90075-1 . Bibliographic metadata only; the journal PDF was not directly inspected, so no internal theorem, lemma or page locators are claimed.
 Cited in [Welfare.lean](../CslibFrontier/GameTheory/Market/Welfare.lean) for Fisher-market equal-budget envy-freeness (`FisherMarket.IsEquilibrium.utility_le_of_budget_le`, `LinearFisherMarket.IsEquilibrium.envyFree_of_budget_eq`), budget-weighted envy-freeness (`LinearFisherMarket.IsEquilibrium.budget_mul_utility_le`), and proportional-share guarantees (`FisherMarket.IsEquilibrium.utility_budgetShare_supply_le`, `LinearFisherMarket.IsEquilibrium.proportional_share`), steps toward [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+
+<a id="vavasisye1996"></a>
+## vavasisye1996
+
+Stephen A. Vavasis and Yinyu Ye.
+"A primal-dual interior point method whose running time depends only on the constraint matrix."
+*Mathematical Programming* 74(1), 79–120, 1996. https://doi.org/10.1007/BF02592148 (bibliography key `VavasisYe1996`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context (unformalized layered least-squares extension) in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean).
 
 <a id="vazirani2007"></a>
 ## vazirani2007

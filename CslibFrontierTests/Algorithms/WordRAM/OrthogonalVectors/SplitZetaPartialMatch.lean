@@ -33,7 +33,6 @@ open Cslib.WordRAM
 `1`, `3`, `4` exercising implicit trailing `false` database bits and trailing `.star` query bits. -/
 def sampleRaggedYes : PartialMatchInstance where
   dim := 3
-  splitDim := 2
   db := [[], [true, false], [true, true, false]]
   queries :=
     [ [.zero]                                  -- matches `[]` (`x[0] = false`)
@@ -45,7 +44,6 @@ def sampleRaggedYes : PartialMatchInstance where
 /-- Negative instance (`sampleNo ∉ PartialMatch`) with non-empty database and non-empty queries. -/
 def sampleNo : PartialMatchInstance where
   dim := 3
-  splitDim := 1
   db := [[true, false, true], [false, true, false]]
   queries := [[.zero, .zero, .star], [.one, .one, .one]]
 
@@ -70,9 +68,9 @@ example : OV.dim (pmToOV sampleRaggedYes) ≤ 2 * pmEffectiveDim sampleRaggedYes
 
 /-! ## 2. Concrete Word-RAM width-admissibility and `ExecutesList` execution witnesses -/
 
-example : sampleRaggedYes.FitsWidth 16 ∧ InputFits 16 sampleRaggedYes.encodeFlat := by
-  have hfit : sampleRaggedYes.FitsWidth 16 := by decide
-  exact ⟨hfit, sampleRaggedYes.inputFits hfit⟩
+example : sampleRaggedYes.FitsWidth 2 16 ∧ InputFits 16 (sampleRaggedYes.encodeFlat 2) := by
+  have hfit : sampleRaggedYes.FitsWidth 2 16 := by decide
+  exact ⟨hfit, sampleRaggedYes.inputFits 2 hfit⟩
 
 example : sampleRaggedYes.AutoFitsWidth 16 ∧ InputFits 16 sampleRaggedYes.encodeAutoFlat := by
   have hfit : sampleRaggedYes.AutoFitsWidth 16 := by decide
@@ -95,10 +93,10 @@ example : OVFitsWidth sampleOVPair 16 ∧ InputFits 16 (encodeOVFlat sampleOVPai
 producing a halting `ExecutesList` run returning `[1, 2, 0, 1]`. -/
 example : ∃ (r : ℕ) (prog : Program .standard r) (steps : ℕ),
     ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
-      ExecutesList 16 prog (.init sampleRaggedYes.encodeFlat) [1, 2, 0, 1] steps := by
+      ExecutesList 16 prog (.init (sampleRaggedYes.encodeFlat 2)) [1, 2, 0, 1] steps := by
   obtain ⟨r, C, prog, hnw, hrf, hcomp⟩ := exists_sharpPartialMatch_splitZeta_program
-  have hfit : sampleRaggedYes.FitsWidth 16 := by decide
-  obtain ⟨steps, hexec, _⟩ := hcomp sampleRaggedYes 16 hfit (sampleRaggedYes.inputFits hfit)
+  have hfit : sampleRaggedYes.FitsWidth 2 16 := by decide
+  obtain ⟨steps, hexec, _⟩ := hcomp (sampleRaggedYes, 2) 16 hfit (sampleRaggedYes.inputFits 2 hfit)
   have hout : sharpPartialMatch sampleRaggedYes = [1, 2, 0, 1] := by decide
   rw [hout] at hexec
   exact ⟨r, prog, steps, hnw, hrf, hexec⟩
@@ -146,7 +144,6 @@ example : max (1 : ℝ) (1 + (3 : ℝ) / 2 - Real.logb 3 2) < 2 :=
 `log_2 8 = 3`, `d = 4 ≤ 4.5`), exercising `splitZeta_optimal_time_le_rpow`. -/
 def sampleLogDimPM : PartialMatchInstance where
   dim := 4
-  splitDim := 1
   db := [[true, false, true, false], [false, false, true, true], [true, true, false, false]]
   queries := [[.one, .star, .one, .zero], [.star, .zero, .star, .one], [.zero, .one, .zero, .zero]]
 

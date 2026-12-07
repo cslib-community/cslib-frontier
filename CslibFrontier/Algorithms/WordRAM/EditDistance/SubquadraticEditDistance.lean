@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.EditDistance.Basic
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Algorithms.Lean.EditDistance.HirschbergSplit
 import CslibFrontier.Algorithms.Lean.EditDistance.Unit
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
@@ -61,46 +62,30 @@ distance `Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit` over a finite 
 ## Honest scope
 
 * The algorithm operates on the uniform deterministic standard-basis Word RAM (`Basis.standard`)
-  at logarithmic word width `w = Ω(log (m + n + σ))`, not on a multi-tape Turing machine.
+  at logarithmic word width `w = Ω(log (m + n + σ))`, rather than the multi-tape Turing machine
+  model with rational edit weights of [Masek and Paterson][MasekPaterson1980].
 * The `O(n² / (log n)²)` asymptotic speedup holds for any fixed finite alphabet `σ ≥ 1` (with
   constant depending polynomially on `σ` and `(log(3σ))²`).
+* Paper-level citation: the full text of [MasekPaterson1980] was not locally inspected, so no
+  internal theorem or page locators are claimed.
 
 ## Main definitions
 
-* `Cslib.Algorithms.WordRAM.EditDistance.editDistTable`,
-  `Cslib.Algorithms.WordRAM.EditDistance.horizDiff`,
-  `Cslib.Algorithms.WordRAM.EditDistance.vertDiff`: canonical prefix DP table and shifted
-  `{0, 1, 2}` adjacent step differences.
-* `Cslib.Algorithms.WordRAM.EditDistance.cellDiag`,
-  `Cslib.Algorithms.WordRAM.EditDistance.cellHOut`,
-  `Cslib.Algorithms.WordRAM.EditDistance.cellVOut`: single-cell differential update rules.
-* `Cslib.Algorithms.WordRAM.EditDistance.RowStepResult`,
-  `Cslib.Algorithms.WordRAM.EditDistance.BlockOutput`,
-  `Cslib.Algorithms.WordRAM.EditDistance.blockTransition`,
-  `Cslib.Algorithms.WordRAM.EditDistance.blockTiledEditDist`: exact `t × t` block transition and
-  full grid tiling evaluator.
+* `Cslib.Algorithms.WordRAM.EditDistance.blockTiledEditDist`: exact `t × t` block-tiled
+  unit-cost edit-distance evaluator.
 * `Cslib.Algorithms.WordRAM.EditDistance.FinAlphabetInstance`,
   `Cslib.Algorithms.WordRAM.EditDistance.FinAlphabetPair`: finite-alphabet unit-cost edit-distance
   instances and their Word-RAM encodings and decidable word-width predicates.
 * `Cslib.Algorithms.WordRAM.EditDistance.alphabetBits`,
   `Cslib.Algorithms.WordRAM.EditDistance.blockSize`,
-  `Cslib.Algorithms.WordRAM.EditDistance.tableSize`,
-  `Cslib.Algorithms.WordRAM.EditDistance.colBlocks`,
+  `Cslib.Algorithms.WordRAM.EditDistance.workspaceBound`,
   `Cslib.Algorithms.WordRAM.EditDistance.subquadraticEditDistSteps`: Four-Russians parameters and
   end-to-end instruction count bound.
-* `Cslib.Algorithms.WordRAM.EditDistance.fourRussiansEditDistCode`,
-  `Cslib.Algorithms.WordRAM.EditDistance.fourRussiansEditDistProgram`: single fixed 38-register
+* `Cslib.Algorithms.WordRAM.EditDistance.fourRussiansEditDistProgram`: single fixed 38-register
   standard-basis Word-RAM program outputting `editDist Costs.unit` in `R[0]`.
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.EditDistance.editDist_reverse`: Wagner–Fischer edit distance is
-  invariant under word reversal.
-* `Cslib.Algorithms.WordRAM.EditDistance.editDistTable_horiz_lipschitz`,
-  `Cslib.Algorithms.WordRAM.EditDistance.editDistTable_vert_lipschitz`: adjacent DP table entries
-  differ by at most `1`.
-* `Cslib.Algorithms.WordRAM.EditDistance.blockTransition_eq_diffs`: exact `t × t` block
-  transition equivalence on canonical `editDistTable`.
 * `Cslib.Algorithms.WordRAM.EditDistance.blockTiledEditDist_eq_editDist`: exact recovery of
   canonical `editDist Costs.unit x y` by `t × t` block tiling.
 * `Cslib.Algorithms.WordRAM.EditDistance.not_readsWidth_fourRussiansEditDistProgram`,
@@ -108,13 +93,13 @@ distance `Cslib.Algorithms.Lean.EditDistance.editDist Costs.unit` over a finite 
   program is width-oblivious and deterministic (`rand`-free).
 * `Cslib.Algorithms.WordRAM.EditDistance.computesInTime_fourRussiansEditDist`,
   `Cslib.Algorithms.WordRAM.EditDistance.uniformComputableInTime_fourRussiansEditDist`,
-  `Cslib.Algorithms.WordRAM.EditDistance.computesInTime_fourRussiansEditDist_fixed`: end-to-end
-  Word-RAM correctness and instruction-bound certificates.
+  `Cslib.Algorithms.WordRAM.EditDistance.computesInTime_fourRussiansEditDist_fixed`,
+  `Cslib.Algorithms.WordRAM.EditDistance.uniformComputableInTime_fourRussiansEditDist_fixed`:
+  end-to-end Word-RAM correctness and instruction-bound certificates.
 * `Cslib.Algorithms.WordRAM.EditDistance.subquadraticEditDistSteps_rect_le_div_log_sq`,
-  `Cslib.Algorithms.WordRAM.EditDistance.subquadraticEditDistSteps_le_div_log_sq`,
   `Cslib.Algorithms.WordRAM.EditDistance.tendsto_subquadraticEditDistSteps_div_sq_zero`,
   `Cslib.Algorithms.WordRAM.EditDistance.exists_subquadraticEditDistSteps_lt_sq`: explicit
-  `O(N² / (log N)²)`, `O(n² / (log n)²)`, `o(n²)`, and eventual `< n²` bounds.
+  `O(N² / (log N)²)`, `o(n²)`, and eventual `< n²` bounds.
 * `Cslib.Algorithms.WordRAM.EditDistance.uniformComputableInO_fourRussiansEditDist_div_log_sq`,
   `Cslib.Algorithms.WordRAM.EditDistance.exists_subquadratic_editDistance_wordRAM`: headline
   uniform sub-quadratic Word-RAM edit-distance theorems.
@@ -137,55 +122,13 @@ open Cslib.WordRAM
 
 /-! ## Section 1: Canonical Prefix DP Table and Differential `{-1, 0, +1}` Invariant -/
 
-private theorem editOp_src_reverse {α : Type*} (o : EditOp α) : o.src.reverse = o.src := by
-  cases o <;> rfl
-
-private theorem editOp_tgt_reverse {α : Type*} (o : EditOp α) : o.tgt.reverse = o.tgt := by
-  cases o <;> rfl
-
-private theorem editScript_src_reverse {α : Type*} (s : EditScript α) :
-    EditScript.src s.reverse = (EditScript.src s).reverse := by
-  induction s with
-  | nil => simp [EditScript.src_nil]
-  | cons o s ih =>
-    rw [List.reverse_cons, EditScript.src_append, EditScript.src_cons, EditScript.src_cons,
-      EditScript.src_nil, List.append_nil, List.reverse_append, ih, editOp_src_reverse]
-
-private theorem editScript_tgt_reverse {α : Type*} (s : EditScript α) :
-    EditScript.tgt s.reverse = (EditScript.tgt s).reverse := by
-  induction s with
-  | nil => simp [EditScript.tgt_nil]
-  | cons o s ih =>
-    rw [List.reverse_cons, EditScript.tgt_append, EditScript.tgt_cons, EditScript.tgt_cons,
-      EditScript.tgt_nil, List.append_nil, List.reverse_append, ih, editOp_tgt_reverse]
-
-private theorem editScript_cost_reverse {α : Type*} (C : Costs α) (s : EditScript α) :
-    EditScript.cost C s.reverse = EditScript.cost C s := by
-  induction s with
-  | nil => rfl
-  | cons o s ih =>
-    rw [List.reverse_cons, EditScript.cost_append, EditScript.cost_cons, ih,
-      EditScript.cost_cons, EditScript.cost_nil, Nat.add_zero, Nat.add_comm]
-
-/-- Wagner–Fischer edit distance is invariant under reversing both words. -/
-theorem editDist_reverse {α : Type*} (C : Costs α) (x y : List α) :
-    editDist C x.reverse y.reverse = editDist C x y := by
-  have hle (u v : List α) : editDist C u.reverse v.reverse ≤ editDist C u v := by
-    let s : EditScript α := (optScript C u v).reverse
-    have hs : editDist C (EditScript.src s) (EditScript.tgt s) ≤ EditScript.cost C s :=
-      editDist_le_cost C s
-    rw [editScript_src_reverse, editScript_tgt_reverse, editScript_cost_reverse,
-      src_optScript, tgt_optScript, cost_optScript] at hs
-    exact hs
-  exact le_antisymm (hle x y) (by simpa only [List.reverse_reverse] using hle x.reverse y.reverse)
-
 /-- Prefix-indexed unit-cost Levenshtein DP table
 `D(i, j) = editDist Costs.unit (x.take i) (y.take j)`. -/
-@[expose] def editDistTable {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
+private def editDistTable {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDist Costs.unit (x.take i) (y.take j)
 
 /-- Top border of `editDistTable`: `D(0, j) = j` for `j ≤ |y|`. -/
-theorem editDistTable_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j : ℕ}
+private theorem editDistTable_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j : ℕ}
     (hj : j ≤ y.length) : editDistTable x y 0 j = j := by
   simp only [editDistTable, List.take_zero, editDist_nil_left]
   have hins : (Costs.unit (α := α)).ins = fun _ => 1 := rfl
@@ -193,7 +136,7 @@ theorem editDistTable_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j
   omega
 
 /-- Left border of `editDistTable`: `D(i, 0) = i` for `i ≤ |x|`. -/
-theorem editDistTable_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : ℕ}
+private theorem editDistTable_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : ℕ}
     (hi : i ≤ x.length) : editDistTable x y i 0 = i := by
   simp only [editDistTable, List.take_zero, editDist_nil_right]
   have hdel : (Costs.unit (α := α)).del = fun _ => 1 := rfl
@@ -201,7 +144,7 @@ theorem editDistTable_zero_right {α : Type*} [DecidableEq α] {x y : List α} {
   omega
 
 /-- Interior Wagner–Fischer recurrence on prefix-indexed `editDistTable`. -/
-theorem editDistTable_succ_succ {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
+private theorem editDistTable_succ_succ {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
     (hi : i < x.length) (hj : j < y.length) :
     editDistTable x y (i + 1) (j + 1) =
       min ((if x[i] = y[j] then 0 else 1) + editDistTable x y i j)
@@ -219,7 +162,7 @@ theorem editDistTable_succ_succ {α : Type*} [DecidableEq α] {x y : List α} {i
   simp only [Costs.unit_sub, Costs.unit_del, Costs.unit_ins]
 
 /-- Bottom-right entry of `editDistTable` equals canonical `editDist Costs.unit x y`. -/
-theorem editDistTable_full {α : Type*} [DecidableEq α] (x y : List α) :
+private theorem editDistTable_full {α : Type*} [DecidableEq α] (x y : List α) :
     editDistTable x y x.length y.length = editDist Costs.unit x y := by
   simp only [editDistTable, List.take_length]
 
@@ -255,7 +198,7 @@ private theorem editDist_unit_append_singleton_left {α : Type*} [DecidableEq α
 
 /-- **Horizontal Lipschitz invariant (`{-1, 0, +1}`):** Adjacent horizontal entries of the canonical
 unit-cost edit-distance DP table differ by at most `1`. -/
-theorem editDistTable_horiz_lipschitz {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+private theorem editDistTable_horiz_lipschitz {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     |(editDistTable x y i (j + 1) : ℤ) - (editDistTable x y i j : ℤ)| ≤ 1 := by
   by_cases hj : j < y.length
   · unfold editDistTable
@@ -270,7 +213,7 @@ theorem editDistTable_horiz_lipschitz {α : Type*} [DecidableEq α] (x y : List 
 
 /-- **Vertical Lipschitz invariant (`{-1, 0, +1}`):** Adjacent vertical entries of the canonical
 unit-cost edit-distance DP table differ by at most `1`. -/
-theorem editDistTable_vert_lipschitz {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+private theorem editDistTable_vert_lipschitz {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     |(editDistTable x y (i + 1) j : ℤ) - (editDistTable x y i j : ℤ)| ≤ 1 := by
   by_cases hi : i < x.length
   · unfold editDistTable
@@ -284,50 +227,50 @@ theorem editDistTable_vert_lipschitz {α : Type*} [DecidableEq α] (x y : List �
     norm_num
 
 /-- Shifted horizontal DP step difference `D(i, j + 1) - D(i, j) + 1 ∈ {0, 1, 2}`. -/
-@[expose] def horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
+private def horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDistTable x y i (j + 1) + 1 - editDistTable x y i j
 
 /-- Shifted vertical DP step difference `D(i + 1, j) - D(i, j) + 1 ∈ {0, 1, 2}`. -/
-@[expose] def vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
+private def vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) : ℕ :=
   editDistTable x y (i + 1) j + 1 - editDistTable x y i j
 
 /-- Every shifted horizontal step difference lies in `{0, 1, 2}`. -/
-theorem horizDiff_le_two {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+private theorem horizDiff_le_two {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     horizDiff x y i j ≤ 2 := by
   have h := abs_le.mp (editDistTable_horiz_lipschitz x y i j)
   unfold horizDiff
   omega
 
 /-- Every shifted vertical step difference lies in `{0, 1, 2}`. -/
-theorem vertDiff_le_two {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+private theorem vertDiff_le_two {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     vertDiff x y i j ≤ 2 := by
   have h := abs_le.mp (editDistTable_vert_lipschitz x y i j)
   unfold vertDiff
   omega
 
 /-- Recovering `D(i, j + 1) + 1` from `D(i, j)` and `horizDiff x y i j`. -/
-theorem editDistTable_add_horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+private theorem editDistTable_add_horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     editDistTable x y i j + horizDiff x y i j = editDistTable x y i (j + 1) + 1 := by
   have h := abs_le.mp (editDistTable_horiz_lipschitz x y i j)
   unfold horizDiff
   omega
 
 /-- Recovering `D(i + 1, j) + 1` from `D(i, j)` and `vertDiff x y i j`. -/
-theorem editDistTable_add_vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
+private theorem editDistTable_add_vertDiff {α : Type*} [DecidableEq α] (x y : List α) (i j : ℕ) :
     editDistTable x y i j + vertDiff x y i j = editDistTable x y (i + 1) j + 1 := by
   have h := abs_le.mp (editDistTable_vert_lipschitz x y i j)
   unfold vertDiff
   omega
 
 /-- Top-row shifted horizontal differences are identically `2` (representing `+1`). -/
-theorem horizDiff_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j : ℕ}
+private theorem horizDiff_zero_left {α : Type*} [DecidableEq α] {x y : List α} {j : ℕ}
     (hj : j < y.length) : horizDiff x y 0 j = 2 := by
   unfold horizDiff
   rw [editDistTable_zero_left (by omega), editDistTable_zero_left (by omega)]
   omega
 
 /-- Left-column shifted vertical differences are identically `2` (representing `+1`). -/
-theorem vertDiff_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : ℕ}
+private theorem vertDiff_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : ℕ}
     (hi : i < x.length) : vertDiff x y i 0 = 2 := by
   unfold vertDiff
   rw [editDistTable_zero_right (by omega), editDistTable_zero_right (by omega)]
@@ -335,19 +278,19 @@ theorem vertDiff_zero_right {α : Type*} [DecidableEq α] {x y : List α} {i : �
 
 /-- Single-cell diagonal increment `D(i + 1, j + 1) - D(i, j) ∈ {0, 1}` as a function of letter
 equality and shifted incoming differences `hIn, vIn ∈ {0, 1, 2}`. -/
-@[expose] def cellDiag (eq : Bool) (hIn vIn : ℕ) : ℕ :=
+private def cellDiag (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   if eq || decide (hIn = 0) || decide (vIn = 0) then 0 else 1
 
 /-- Single-cell output bottom shifted horizontal difference `D(i + 1, j + 1) - D(i + 1, j) + 1`. -/
-@[expose] def cellHOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
+private def cellHOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   cellDiag eq hIn vIn + 2 - vIn
 
 /-- Single-cell output right shifted vertical difference `D(i + 1, j + 1) - D(i, j + 1) + 1`. -/
-@[expose] def cellVOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
+private def cellVOut (eq : Bool) (hIn vIn : ℕ) : ℕ :=
   cellDiag eq hIn vIn + 2 - hIn
 
 /-- `cellHOut` always lies in `{0, 1, 2}`. -/
-theorem cellHOut_le_two (eq : Bool) (hIn vIn : ℕ) :
+private theorem cellHOut_le_two (eq : Bool) (hIn vIn : ℕ) :
     cellHOut eq hIn vIn ≤ 2 := by
   unfold cellHOut cellDiag
   by_cases hcond : (eq || decide (hIn = 0) || decide (vIn = 0)) = true
@@ -358,7 +301,7 @@ theorem cellHOut_le_two (eq : Bool) (hIn vIn : ℕ) :
     omega
 
 /-- `cellVOut` always lies in `{0, 1, 2}`. -/
-theorem cellVOut_le_two (eq : Bool) (hIn vIn : ℕ) :
+private theorem cellVOut_le_two (eq : Bool) (hIn vIn : ℕ) :
     cellVOut eq hIn vIn ≤ 2 := by
   unfold cellVOut cellDiag
   by_cases hcond : (eq || decide (hIn = 0) || decide (vIn = 0)) = true
@@ -369,7 +312,7 @@ theorem cellVOut_le_two (eq : Bool) (hIn vIn : ℕ) :
     omega
 
 /-- Exact single-cell diagonal identity on `editDistTable`. -/
-theorem editDistTable_diag_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
+private theorem editDistTable_diag_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
     (hi : i < x.length) (hj : j < y.length) :
     editDistTable x y (i + 1) (j + 1) =
       editDistTable x y i j +
@@ -392,7 +335,7 @@ theorem editDistTable_diag_eq {α : Type*} [DecidableEq α] {x y : List α} {i j
         omega
 
 /-- Exact single-cell bottom horizontal difference update. -/
-theorem horizDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
+private theorem horizDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
     (hi : i < x.length) (hj : j < y.length) :
     horizDiff x y (i + 1) j =
       cellHOut (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j) := by
@@ -405,7 +348,7 @@ theorem horizDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : �
   omega
 
 /-- Exact single-cell right vertical difference update. -/
-theorem vertDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
+private theorem vertDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : ℕ}
     (hi : i < x.length) (hj : j < y.length) :
     vertDiff x y i (j + 1) =
       cellVOut (decide (x[i] = y[j])) (horizDiff x y i j) (vertDiff x y i j) := by
@@ -418,7 +361,8 @@ theorem vertDiff_succ_eq {α : Type*} [DecidableEq α] {x y : List α} {i j : �
   omega
 
 /-- Prefix telescoping sum along row `i` of `editDistTable`. -/
-theorem editDistTable_add_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α) (i k : ℕ) :
+private theorem editDistTable_add_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α)
+    (i k : ℕ) :
     editDistTable x y i k + k =
       editDistTable x y i 0 + ∑ j ∈ Finset.range k, horizDiff x y i j := by
   induction k with
@@ -430,7 +374,7 @@ theorem editDistTable_add_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : 
 
 /-- Exact recovery of canonical `editDist Costs.unit x y` from the final-row shifted horizontal
 differences `horizDiff x y |x| j`. -/
-theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α) :
+private theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α) :
     editDist Costs.unit x y =
       x.length + (∑ j ∈ Finset.range y.length, horizDiff x y x.length j) - y.length := by
   have hsum := editDistTable_add_eq_sum_horizDiff x y x.length y.length
@@ -440,21 +384,21 @@ theorem editDist_eq_sum_horizDiff {α : Type*} [DecidableEq α] (x y : List α) 
 /-! ## Section 2: Exact `t × t` Block Transition Function and Tiling Equivalence -/
 
 /-- Output of advancing one differential row of width `t`. -/
-structure RowStepResult (t : ℕ) where
+private structure RowStepResult (t : ℕ) where
   /-- Updated shifted horizontal differences across the `t` columns. -/
   hRow : Fin t → ℕ
   /-- Shifted vertical difference exiting the right edge of the row. -/
   vRight : ℕ
 
 /-- Output of a `t × t` differential DP block transition. -/
-structure BlockOutput (t : ℕ) where
+private structure BlockOutput (t : ℕ) where
   /-- Shifted horizontal differences along the bottom edge of the block. -/
   hOut : Fin t → ℕ
   /-- Shifted vertical differences along the right edge of the block. -/
   vOut : Fin t → ℕ
 
 /-- Sweep the first `k ≤ t` columns of a single differential DP row. -/
-@[expose] def rowStepPrefix {α : Type*} [DecidableEq α] {t : ℕ} (a : α) (v : Fin t → α)
+private def rowStepPrefix {α : Type*} [DecidableEq α] {t : ℕ} (a : α) (v : Fin t → α)
     (hIn : Fin t → ℕ) (vLeft : ℕ) : (k : ℕ) → k ≤ t → RowStepResult t
   | 0, _ => ⟨hIn, vLeft⟩
   | k + 1, hk =>
@@ -466,7 +410,7 @@ structure BlockOutput (t : ℕ) where
       cellVOut eq hOld prev.vRight⟩
 
 /-- Sweep the first `r ≤ t` rows of a `t × t` differential DP block. -/
-@[expose] def blockTransitionPrefix {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
+private def blockTransitionPrefix {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) : (r : ℕ) → r ≤ t → BlockOutput t
   | 0, _ => ⟨hIn, fun _ => 0⟩
   | r + 1, hr =>
@@ -478,7 +422,7 @@ structure BlockOutput (t : ℕ) where
 /-- Exact Masek–Paterson `t × t` block transition mapping top/left shifted difference vectors
 `(hIn, vIn)` and length-`t` substrings `(u, v)` to bottom/right shifted difference vectors
 `(hOut, vOut)`. -/
-@[expose] def blockTransition {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
+private def blockTransition {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) : BlockOutput t :=
   blockTransitionPrefix u v hIn vIn t le_rfl
 
@@ -521,7 +465,7 @@ private theorem blockTransitionPrefix_vOut_le_two {α : Type*} [DecidableEq α] 
       exact blockTransitionPrefix_vOut_le_two u v hIn vIn r (Nat.le_of_succ_le hr) i
 
 /-- Output bottom differences of `blockTransition` always lie in `{0, 1, 2}`. -/
-theorem blockTransition_hOut_le_two {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
+private theorem blockTransition_hOut_le_two {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
     (hIn vIn : Fin t → ℕ) (c : Fin t) :
     (blockTransition u v hIn vIn).hOut c ≤ 2 := by
   unfold blockTransition
@@ -530,12 +474,6 @@ theorem blockTransition_hOut_le_two {α : Type*} [DecidableEq α] {t : ℕ} (u v
   | succ t' =>
     dsimp only [blockTransitionPrefix]
     exact rowStepPrefix_hRow_le_two _ _ _ _ (t' + 1) le_rfl c c.isLt
-
-/-- Output right differences of `blockTransition` always lie in `{0, 1, 2}`. -/
-theorem blockTransition_vOut_le_two {α : Type*} [DecidableEq α] {t : ℕ} (u v : Fin t → α)
-    (hIn vIn : Fin t → ℕ) (r : Fin t) :
-    (blockTransition u v hIn vIn).vOut r ≤ 2 :=
-  blockTransitionPrefix_vOut_le_two u v hIn vIn t le_rfl r
 
 private theorem rowStepPrefix_eq_diffs {α : Type*} [DecidableEq α] {x y : List α}
     {i j₀ t : ℕ} (hi : i < x.length) (hj : j₀ + t ≤ y.length)
@@ -609,7 +547,7 @@ private theorem blockTransitionPrefix_eq_diffs {α : Type*} [DecidableEq α] {x 
 /-- **Exact `t × t` block transition theorem:** On any `t × t` subgrid `[i₀, i₀ + t] × [j₀, j₀ + t]`
 of the canonical `editDistTable x y`, `blockTransition` recovers the exact bottom horizontal and
 right vertical shifted differences from the top/left differences and length-`t` substrings alone. -/
-theorem blockTransition_eq_diffs {α : Type*} [DecidableEq α] {x y : List α}
+private theorem blockTransition_eq_diffs {α : Type*} [DecidableEq α] {x y : List α}
     {i₀ j₀ t : ℕ} (hi : i₀ + t ≤ x.length) (hj : j₀ + t ≤ y.length)
     (u v : Fin t → α) (hu : ∀ r : Fin t, u r = x[i₀ + r.val]'(by omega))
     (hv : ∀ c : Fin t, v c = y[j₀ + c.val]'(by omega))
@@ -624,11 +562,11 @@ theorem blockTransition_eq_diffs {α : Type*} [DecidableEq α] {x y : List α}
   exact ⟨hH, fun r => hV r r.isLt⟩
 
 /-- Number of `t`-column blocks `⌈n / t⌉ = (n + t - 1) / t` (equals `0` when `n = 0`, `t ≥ 1`). -/
-@[expose] def colBlocks (t n : ℕ) : ℕ :=
+private def colBlocks (t n : ℕ) : ℕ :=
   (n + t - 1) / t
 
 /-- Padded block columns always cover `n` whenever `t ≥ 1`. -/
-theorem le_colBlocks_mul {t n : ℕ} (ht : 1 ≤ t) : n ≤ colBlocks t n * t := by
+private theorem le_colBlocks_mul {t n : ℕ} (ht : 1 ≤ t) : n ≤ colBlocks t n * t := by
   unfold colBlocks
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · exact Nat.zero_le _
@@ -643,7 +581,7 @@ private theorem colBlocks_mul_le {t n : ℕ} : colBlocks t n * t ≤ n + t := by
   omega
 
 /-- Target string padded on the right with `0` to exact block multiple `colBlocks t |y| * t`. -/
-@[expose] def padTarget (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (y : List (Fin σ)) : List (Fin σ) :=
+private def padTarget (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (y : List (Fin σ)) : List (Fin σ) :=
   y ++ List.replicate (colBlocks t y.length * t - y.length) ⟨0, hσ⟩
 
 private theorem length_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (ht : 1 ≤ t) (y : List (Fin σ)) :
@@ -679,7 +617,7 @@ private theorem horizDiff_padTarget {σ t : ℕ} (hσ : 1 ≤ σ) (x y : List (F
   rw [editDistTable_padTarget hσ x y (by omega), editDistTable_padTarget hσ x y (by omega)]
 
 /-- State after sweeping a prefix of `t × t` blocks along one block row. -/
-structure TileRowResult (Q t : ℕ) where
+private structure TileRowResult (Q t : ℕ) where
   /-- Packed shifted horizontal differences for all `Q` column blocks. -/
   hBlocks : Fin Q → Fin t → ℕ
   /-- Shifted vertical difference vector exiting the right edge of the last swept block. -/
@@ -687,7 +625,7 @@ structure TileRowResult (Q t : ℕ) where
 
 /-- Sweep one block row of `k ≤ Q` adjacent `t × t` blocks across `yPad`, updating the packed row
 of horizontal block vectors and threading the vertical boundary vector across blocks. -/
-@[expose] def tileBlockRow {α : Type*} [DecidableEq α] {t Q : ℕ} (u : Fin t → α)
+private def tileBlockRow {α : Type*} [DecidableEq α] {t Q : ℕ} (u : Fin t → α)
     (vBlocks : Fin Q → Fin t → α) (hBlocks : Fin Q → Fin t → ℕ) :
     (k : ℕ) → k ≤ Q → TileRowResult Q t
   | 0, _ => ⟨hBlocks, fun _ => 2⟩
@@ -698,7 +636,7 @@ of horizontal block vectors and threading the vertical boundary vector across bl
     ⟨Function.update prev.hBlocks q out.hOut, out.vOut⟩
 
 /-- Sweep `p ≤ P` block rows of `Q` blocks each. -/
-@[expose] def tileAllBlockRows {α : Type*} [DecidableEq α] {t P Q : ℕ}
+private def tileAllBlockRows {α : Type*} [DecidableEq α] {t P Q : ℕ}
     (uBlocks : Fin P → Fin t → α) (vBlocks : Fin Q → Fin t → α) :
     (p : ℕ) → p ≤ P → (Fin Q → Fin t → ℕ)
   | 0, _ => fun _ _ => 2
@@ -707,7 +645,7 @@ of horizontal block vectors and threading the vertical boundary vector across bl
     (tileBlockRow (uBlocks ⟨p, hp⟩) vBlocks prev Q le_rfl).hBlocks
 
 /-- Sweep `r` remaining single rows starting from row `i₀` across `y`. -/
-@[expose] def sweepRemainderRows {α : Type*} [DecidableEq α] (x y : List α) (i₀ : ℕ)
+private def sweepRemainderRows {α : Type*} [DecidableEq α] (x y : List α) (i₀ : ℕ)
     (hInit : Fin y.length → ℕ) : (r : ℕ) → i₀ + r ≤ x.length → (Fin y.length → ℕ)
   | 0, _ => hInit
   | r + 1, hr =>
@@ -718,7 +656,7 @@ of horizontal block vectors and threading the vertical boundary vector across bl
 
 /-- Pure Four-Russians `t × t` block-tiled edit-distance evaluator for any `t ≥ 1` and alphabet
 `Fin σ` (`σ ≥ 1`). -/
-@[expose] def blockTiledEditDist (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (ht : 1 ≤ t)
+def blockTiledEditDist (σ : ℕ) (hσ : 1 ≤ σ) (t : ℕ) (ht : 1 ≤ t)
     (x y : List (Fin σ)) : ℕ :=
   let P := x.length / t
   let Q := colBlocks t y.length
@@ -984,7 +922,7 @@ private theorem flatBlockIdx_decode {σ t idx : ℕ} (hσ : 1 ≤ σ)
   max 1 (Nat.log 2 (m + n + 2) / (4 * alphabetBits σ))
 
 /-- Number of lookup-table entries `S = (3^t · σ^t)² = (3σ)^{2t}`. -/
-@[expose] def tableSize (σ m n : ℕ) : ℕ :=
+private def tableSize (σ m n : ℕ) : ℕ :=
   let t := blockSize σ m n
   (3 ^ t * σ ^ t) * (3 ^ t * σ ^ t)
 
@@ -998,7 +936,7 @@ packing, Four-Russians lookup sweep, remainder rows, final sum, and `halt`) for
 `fourRussiansEditDistProgram` on alphabet `Fin σ` and string lengths `m, n`. -/
 @[expose] def subquadraticEditDistSteps (σ m n : ℕ) : ℕ :=
   let t := blockSize σ m n
-  19 * (m / t) * colBlocks t n + 21 * t * n + 220 * (m + n) + 920 * σ ^ 2 + 460
+  19 * (m / t) * ((n + t - 1) / t) + 21 * t * n + 220 * (m + n) + 920 * σ ^ 2 + 460
 
 /-- A unit-cost Levenshtein edit-distance instance over an arbitrary non-empty finite alphabet
 `Fin sigma`. -/
@@ -1360,7 +1298,7 @@ private theorem packRadix_step (base k : ℕ) (f : ℕ → ℕ) :
 /-! ## Section 4: Uniform Deterministic 38-Register Standard-Basis Word-RAM Program -/
 
 /-- Output register `R[0]` holding `editDist Costs.unit I.src I.tgt` on termination. -/
-abbrev regAns : Fin 38 := 0
+private abbrev regAns : Fin 38 := 0
 private abbrev rZero : Fin 38 := 1
 private abbrev rOne : Fin 38 := 2
 private abbrev rTwo : Fin 38 := 3
@@ -1743,7 +1681,7 @@ private def remainderAndSumCode : Code .standard 38 := ram[
 
 /-- Complete structured 38-register Masek–Paterson Four-Russians Word-RAM edit-distance program,
 leaving `editDist Costs.unit I.src I.tgt` in register `regAns` (`R[0]`). -/
-def fourRussiansEditDistCode : Code .standard 38 := ram[
+private def fourRussiansEditDistCode : Code .standard 38 := ram[
   ⟪setupCode⟫;
   ⟪buildTablesCode⟫;
   ⟪packUCode⟫;
@@ -1755,11 +1693,11 @@ def fourRussiansEditDistCode : Code .standard 38 := ram[
 
 /-- Compiled flat `Basis.standard` 38-register Word-RAM program halting with
 `editDist Costs.unit I.src I.tgt` in register `regAns` (`R[0]`). -/
-@[expose] def fourRussiansEditDistProgram : Program .standard 38 :=
+def fourRussiansEditDistProgram : Program .standard 38 :=
   fourRussiansEditDistCode.program regAns
 
 /-- `fourRussiansEditDistCode` never reads the physical word size `width%`. -/
-theorem not_readsWidth_fourRussiansEditDistCode :
+private theorem not_readsWidth_fourRussiansEditDistCode :
     ¬fourRussiansEditDistCode.ReadsWidth := by decide
 
 /-- The compiled flat program `fourRussiansEditDistProgram` never reads `width%`. -/
@@ -1768,7 +1706,7 @@ theorem not_readsWidth_fourRussiansEditDistProgram :
   Code.not_readsWidth_program not_readsWidth_fourRussiansEditDistCode regAns
 
 /-- `fourRussiansEditDistCode` is completely deterministic (`rand`-free). -/
-theorem isRandFree_fourRussiansEditDistCode :
+private theorem isRandFree_fourRussiansEditDistCode :
     fourRussiansEditDistCode.IsRandFree := by decide
 
 /-- The compiled flat program `fourRussiansEditDistProgram` is deterministic (`rand`-free). -/
@@ -1978,7 +1916,8 @@ private theorem exec_setupPart1Code {w : ℕ} (I : FinAlphabetInstance) (hw : I.
   have h3s_le : 3 * σ ≤ workspaceBound σ m n := by dsimp only [workspaceBound]; nlinarith
   have hlg3s_le : Nat.log 2 (3 * σ) ≤ 3 * σ := Nat.log_le_self 2 (3 * σ)
   have hb_le : alphabetBits σ ≤ 3 * σ + 1 := by dsimp only [alphabetBits]; omega
-  have h4b_le : 4 * alphabetBits σ ≤ workspaceBound σ m n := by dsimp only [workspaceBound]; nlinarith
+  have h4b_le : 4 * alphabetBits σ ≤ workspaceBound σ m n := by
+    dsimp only [workspaceBound]; nlinarith
   refine WP.exists_execWithin ?_
   have hf0 : Fits w 0 := fits_zero w
   have hf1 : Fits w 1 := hfit 1 (by dsimp only [workspaceBound]; omega)
@@ -2120,15 +2059,16 @@ private theorem exec_setupPart2Code {σ m n w : ℕ} (hσ : 1 ≤ σ)
   refine ⟨by wram_simp [hs6_zero], by wram_simp [hs6_one], by wram_simp [hs6_two],
     by wram_simp [hs6_three], by wram_simp [hs6_sig], by wram_simp [hs6_m],
     by wram_simp [hs6_n], by wram_simp [hs6_t, t], by wram_simp [hs6_p3],
-    by wram_simp [hs6_ps], by wram_simp [t], by wram_simp [t],
-    by wram_simp [t], by wram_simp, by wram_simp, by wram_simp [baseBufHAddr],
+    by wram_simp [hs6_ps], by wram_simp [hS_eq], by wram_simp [t],
+    by wram_simp [hQ_eq], by wram_simp, by wram_simp, by wram_simp [baseBufHAddr],
     by wram_simp [baseTHAddr, baseBufHAddr, t],
-    by wram_simp [baseTVAddr, baseTHAddr, baseBufHAddr, t],
-    by wram_simp [baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr, t],
-    by wram_simp [baseVAddr, baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr, t],
-    by wram_simp [baseHAddr, baseVAddr, baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr, t],
+    by wram_simp [baseTVAddr, baseTHAddr, baseBufHAddr, hS_eq, t],
+    by wram_simp [baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr, hS_eq, t],
+    by wram_simp [baseVAddr, baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr, hS_eq, t],
+    by wram_simp [baseHAddr, baseVAddr, baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr,
+      hS_eq, hQ_eq, t],
     by wram_simp [baseHRowAddr, baseHAddr, baseVAddr, baseUAddr, baseTVAddr, baseTHAddr,
-      baseBufHAddr, t]⟩
+      baseBufHAddr, hS_eq, hQ_eq, t]⟩
 
 private theorem exec_setupCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w) :
     ∃ x₁, ExecWithin w setupCode (.init I.encode) x₁
@@ -2403,8 +2343,9 @@ private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode 
   refine wp_loop_count_zero w (21 * t + 12) (N := t) precompOuterBody Pinv
     (fun _ _ ⟨_, hl, _⟩ => hl.rt) (by wram_simp)
     ⟨Nat.zero_le t, by repeat first | exact hlay | apply layoutRegs_set (hr := by decide),
-      by wram_simp [hv], by wram_simp, by wram_simp [hu, pow_zero], by wram_simp [hvi, pow_zero],
-      by wram_simp [pow_zero], by wram_simp [packRadix], hbuf, fun _ _ => rfl⟩
+      by wram_simp [hv], by wram_simp, by wram_simp [hu, pow_zero, Nat.div_one],
+      by wram_simp [hvi, pow_zero, Nat.div_one], by wram_simp [pow_zero],
+      by wram_simp [packRadix, Finset.range_zero, Finset.sum_empty], hbuf, fun _ _ => rfl⟩
     (fun st r hst hr_eq hr => by
       obtain ⟨hr_le, hslay, hsvcode, hsidx, hsremU, hsremVIn, hspow, hsoutC, hsbuf, hsoutM⟩ := hst
       have hfA : Fits w (uCode / σ ^ r % σ) := fits_div_mod_sigma hσ hw
@@ -2450,7 +2391,9 @@ private theorem exec_precompOuterLoopCode {σ m n w uCode vCode hInCode vInCode 
         (by wram_simp : _ = s2.regs rRemVIn).trans
           ((hs2_reg rRemVIn).trans (hs1 ▸ by wram_simp [div_pow_div])),
         by wram_simp [pow_succ],
-        by wram_simp [hpack_step],
+        by
+          wram_simp
+          exact hpack_step,
         fun c => hs2_buf c,
         fun a ha' => (hs2_outM a ha').trans (hs1 ▸ hsoutM a ha')⟩, by wram_simp⟩)
     fun _ ⟨_, hylay, _, hyidx, _, _, _, hyoutC, hybuf, hyoutM⟩ =>
@@ -2478,7 +2421,8 @@ private theorem exec_packBufHCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
   wram_exec [packBufHCode, hf1]
   exact wp_loop_count_zero w 6 (N := t) packBufHBody Pinv (fun _ _ h => h.1.rt) (by wram_simp)
     ⟨by repeat first | exact hlay | apply layoutRegs_set (hr := by decide),
-      rfl, by wram_simp, by wram_simp [pow_zero], by wram_simp [packRadix]⟩
+      rfl, by wram_simp, by wram_simp [pow_zero],
+      by wram_simp [packRadix, Finset.range_zero, Finset.sum_empty]⟩
     (fun st k hst hk_eq hk => by
       obtain ⟨hslay, hsmem, hsidx, hspow, hsoutC⟩ := hst
       have hread : st.mem (baseBufHAddr m n + k) = g k := by
@@ -2595,12 +2539,15 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
   refine WP.name fun s4 hs4 => ?_
   have hl4 : LayoutRegs σ m n s4 := hs4 ▸ layoutRegs_write (layoutRegs_set hl3 _) _ _
   have hs4_mem : s4.mem = Function.update s3.mem (baseTVAddr σ m n + idx)
-      (encodedBlockVOut σ hσ t uC vC hInC vInC) :=
-    hs4 ▸ by wram_simp [Data.write_mem, t]
+      (encodedBlockVOut σ hσ t uC vC hInC vInC) := by
+    rw [hs4]
+    wram_simp [Data.write_mem]
+    rfl
   have hs4_buf : ∀ c : Fin t, s4.mem (baseBufHAddr m n + c.val) =
       (blockTransition (t := t) (decodeSym σ hσ uC) (decodeSym σ hσ vC)
         (decodeDiff hInC) (decodeDiff vInC)).hOut c := fun c => by
-    rw [hs4_mem, Function.update_of_ne (by dsimp only [baseTVAddr, baseTHAddr]; have := c.isLt; omega)]
+    rw [hs4_mem, Function.update_of_ne (by
+      dsimp only [baseTVAddr, baseTHAddr]; have := c.isLt; omega)]
     exact hs3_buf c
   obtain ⟨s5, he_pk, hl5, hs5_mem, hs5_hOut, hs5_idx⟩ :=
     exec_packBufHCode hσ hw _ (blockTransition_hOut_le_two _ _ _ _) hl4 hs4_buf
@@ -2609,8 +2556,8 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
   have hfAddrTH : Fits w (baseTHAddr σ m n + idx) := hfitTH.of_le (by omega)
   have hfInc : Fits w (idx + 1) := hfitS.of_le (by omega)
   wram_exec [hl5.baseTH, hl5.one, hs5_idx', hs5_hOut, hfAddrTH, hfInc]
-  refine ⟨by dsimp only [t]; omega,
-    by repeat first | exact hl5 | apply layoutRegs_set (hr := by decide) | apply layoutRegs_write,
+  refine ⟨by
+      repeat first | exact hl5 | apply layoutRegs_set (hr := by decide) | apply layoutRegs_write,
     by wram_simp, ?_, ?_⟩
   · intro a ha
     wram_simp [Data.write_mem, hs5_mem, hs4_mem]
@@ -2623,8 +2570,9 @@ private theorem exec_buildTablesBody {σ m n w idx : ℕ} (hσ : 1 ≤ σ)
     wram_simp [Data.write_mem, hs5_mem, hs4_mem]
     by_cases hji : j = idx
     · subst hji
-      refine ⟨by rw [Function.update_self]; rfl, ?_⟩
-      rw [Function.update_of_ne (by dsimp only [baseTVAddr, baseTHAddr]; omega), Function.update_self]
+      exact ⟨by rw [Function.update_self]; rfl,
+        by rw [Function.update_of_ne (by dsimp only [baseTVAddr, baseTHAddr]; omega),
+          Function.update_self]⟩
     · obtain ⟨hTHj, hTVj⟩ := hstab j (by omega)
       refine ⟨?_, ?_⟩
       · rw [Function.update_of_ne (by omega),
@@ -2681,7 +2629,7 @@ private theorem exec_buildTablesCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
   intro uC vC hInC vInC hu hv hh hvi
   have htab := hytab _ (flatBlockIdx_lt hu hv hh hvi)
   obtain ⟨hmod1, hmod2, hmod3, hdiv3⟩ := flatBlockIdx_decode_eq hσ hv hh hvi
-  simpa only [hmod1, hmod2, hmod3, hdiv3] using htab
+  simpa only [t, hmod1, hmod2, hmod3, hdiv3] using htab
 
 /-! ### Phases 3–5: Packing source/target blocks and initializing `H` -/
 
@@ -2833,8 +2781,10 @@ private theorem exec_packUCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsW
         have hlt_m : p * t + k < m := by omega
         have hread : q.mem (4 + (p * t + k)) =
             if h : p * t + k < m then (I.src[p * t + k]'h).val else 0 := by
-          rw [hqmem, hslow _ (by dsimp only [baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr]; omega),
-            hxmem (p * t + k) hlt_m, dite_eq_left hlt_m]
+          have hlt : 4 + (p * t + k) < baseUAddr σ m n := by
+            dsimp only [baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr]
+            omega
+          rw [hqmem, hslow _ hlt, hxmem (p * t + k) hlt_m, dite_eq_left hlt_m]
         have hfOff : Fits w (p * t + k) := hfitM.of_le (by omega)
         have hfAddr : Fits w (4 + (p * t + k)) := hfitM.of_le (by omega)
         obtain ⟨hfMul, hfAdd, hfPow⟩ := fits_packRadix_step hσ hfitPS
@@ -3064,7 +3014,7 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
     {x st' : Data 38} (hqlay : LayoutRegs I.sigma I.src.length I.tgt.length st')
     (hqidx : st'.regs rIdx = p) (hqU : st'.regs rRemU = srcBlockCode I p)
     (hqVIn : st'.regs rRemVIn = tileVCode I p q)
-    (hq_eq : st'.regs rJ = q)
+    (hq_eq : st'.regs rRow = q)
     (htab : ∀ uC vC hInC vInC,
       uC < I.sigma ^ blockSize I.sigma I.src.length I.tgt.length →
       vC < I.sigma ^ blockSize I.sigma I.src.length I.tgt.length →
@@ -3095,7 +3045,7 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
       (∀ a < baseHAddr σ m n, z.mem a = x.mem a) ∧
       (∀ q' < Q, z.mem (baseHAddr σ m n + q') =
         if q' < q + 1 then tileHCode I (p + 1) q' else tileHCode I p q') ∧
-      z.regs rJ = q + 1 := by
+      z.regs rRow = q + 1 := by
   let σ := I.sigma
   let hσ := I.sigma_pos
   let m := I.src.length
@@ -3128,7 +3078,8 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
     exact hv q hq
   have hreadH : st'.mem (baseHAddr σ m n + q) = tileHCode I p q := by
     simpa only [Nat.lt_irrefl, ↓reduceIte] using hqH q hq
-  let fidx := flatBlockIdx σ t (srcBlockCode I p) (tgtBlockCode I q) (tileHCode I p q) (tileVCode I p q)
+  let fidx := flatBlockIdx σ t (srcBlockCode I p) (tgtBlockCode I q)
+    (tileHCode I p q) (tileVCode I p q)
   have hfidx_lt : fidx < S :=
     flatBlockIdx_lt (srcBlockCode_lt I p) (tgtBlockCode_lt I q) hhCode_lt hvCode_lt
   have hreadTab := htab (srcBlockCode I p) (tgtBlockCode I q) (tileHCode I p q) (tileVCode I p q)
@@ -3159,7 +3110,7 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
   wram_exec [tileInnerBody, hqlay.one, hqlay.rp3, hqlay.rps, hqlay.baseV, hqlay.baseH,
     hqlay.baseTH, hqlay.baseTV, hqU, hqVIn, hq_eq, hreadV, hreadH, hfAddrV, hfAddrH,
     hf1, hf2, hf3, hf4, hf5, hfidx_eq, hf6, hfTH, hfTV, hreadTH, hreadTV, hfIncQ]
-  refine ⟨le_rfl, by repeat first
+  refine ⟨by repeat first
       | exact hqlay | apply layoutRegs_set (hr := by decide) | apply layoutRegs_write,
     by wram_simp [hqidx], by wram_simp [hqU], by wram_simp, ?_, ?_, by wram_simp⟩
   · intro a ha
@@ -3217,9 +3168,12 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
   let Q := colBlocks t n
   have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
   have hfitU : Fits w (baseUAddr σ m n + P) := hw.of_le (baseUAddr_add_P_le hσ m n)
-  have hU_le_H : baseUAddr σ m n + P ≤ baseHAddr σ m n := baseVAddr_le_baseHAddr σ m n
+  have hU_le_H : baseUAddr σ m n + P ≤ baseHAddr σ m n := by
+    have := baseVAddr_le_baseHAddr σ m n
+    dsimp only [baseVAddr] at this
+    exact this
   have hreadU : st.mem (baseUAddr σ m n + p) = srcBlockCode I p := by
-    rw [hslow _ (by omega)]
+    rw [hslow _ (by dsimp only [P, t] at hp ⊢; omega)]
     exact hu p hp
   have hv0_eq : 3 ^ t - 1 = tileVCode I p 0 := by
     dsimp only [tileVCode]
@@ -3240,13 +3194,16 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
     (∀ q' < Q, st'.mem (baseHAddr σ m n + q') =
       if q' < q then tileHCode I (p + 1) q' else tileHCode I p q')
   refine WP.exists_execWithin ?_
-  have hfAddrU : Fits w (baseUAddr σ m n + p) := hfitU.of_le (by omega)
+  have hfAddrU : Fits w (baseUAddr σ m n + p) := hfitU.of_le (by dsimp only [P, t] at hp ⊢; omega)
   have hfSub : Fits w (3 ^ t - 1) := hfitP3.of_le (Nat.sub_le _ 1)
   wram_exec [tileOuterBody, hslay.baseU, hslay.rp3, hslay.one, hp_eq, hreadU, hfAddrU, hfSub]
   refine wp_loop_count_zero w 17 (N := Q) tileInnerBody Pin (fun _ _ h => h.1.rq) (by wram_simp)
     ⟨by repeat first | exact hslay | apply layoutRegs_set (hr := by decide),
-      by wram_simp [hp_eq], by wram_simp, by wram_simp [hv0_eq], hslow,
-      fun q' hq' => by simp only [Nat.not_lt_zero, ↓reduceIte]; exact hsh q' hq'⟩
+      by wram_simp [hp_eq], by wram_simp,
+      by
+        wram_simp
+        exact hv0_eq,
+      hslow, fun q' hq' => by simp only [Nat.not_lt_zero, ↓reduceIte]; exact hsh q' hq'⟩
     (fun st' q ⟨hqlay, hqidx, hqU, hqVIn, hqlow, hqH⟩ hq_eq hq => by
       obtain ⟨z, hez, h1, h2, h3, h4, h5, h6, h7⟩ :=
         exec_tileInnerBody I hw hp hq hqlay hqidx hqU hqVIn hq_eq htab hv hqlow hqH
@@ -3254,8 +3211,8 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
     fun _ ⟨hl2, hs2_idx, _, _, hs2_low, hs2_H⟩ => ?_
   have hfIncP : Fits w (p + 1) := fits_inc_rowBlocks hw hp
   wram_exec [hl2.one, hs2_idx, hfIncP]
-  exact ⟨le_rfl, layoutRegs_set hl2 _, by wram_simp, hs2_low, fun q' hq' => by
-    simpa only [Data.set_mem, hq', ↓reduceIte] using hs2_H q' hq'⟩
+  exact ⟨by dsimp only [Q, t]; omega, layoutRegs_set hl2 _, by wram_simp, hs2_low, fun q' hq' => by
+    simpa only [Data.set_mem, Q, t, hq', ↓reduceIte] using hs2_H q' hq'⟩
 
 private theorem exec_tileBlocksCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
     {x : Data 38} (hlay : LayoutRegs I.sigma I.src.length I.tgt.length x)
@@ -3400,7 +3357,7 @@ private theorem exec_unpackHCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.Fit
       refine wp_loop_count_zero w 6 (N := t) unpackHInnerBody Pin (fun _ _ h => h.1.rt)
         (by wram_simp)
         ⟨by repeat first | exact hslay | apply layoutRegs_set (hr := by decide),
-          by wram_simp [hq_eq], by wram_simp [t], by wram_simp [pow_zero], hslow,
+          by wram_simp [hq_eq], by wram_simp [t], by wram_simp [pow_zero, Nat.div_one], hslow,
           by simpa only [Data.set_mem, Nat.add_zero] using hsrow⟩
         (fun st' k ⟨hqlay, hqidx, hqrow, hqrem, hqlow, hqmem⟩ hk_eq hk => by
           have hdigit : hCode q / 3 ^ k % 3 = horizDiff I.src yPad (P * t) (q * t + k) := by
@@ -3473,7 +3430,7 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
       ((baseTVAddr_le_baseUAddr σ m n).trans ((baseUAddr_le_baseVAddr σ m n).trans
         ((baseVAddr_le_baseHAddr σ m n).trans (baseHAddr_le_baseHRowAddr σ m n)))))
   have hreadX : st.mem (4 + i) = (I.src[i]'hi).val := by
-    rw [hslow _ (by dsimp only [baseBufHAddr] at hbuf_le_HR; omega)]
+    rw [hslow _ (by dsimp only [baseBufHAddr, m] at hbuf_le_HR ⊢; omega)]
     exact hxmem i hi
   let Pin (j : ℕ) (st' : Data 38) : Prop :=
     LayoutRegs σ m n st' ∧ st'.regs rIdx = i ∧ st'.regs rA = (I.src[i]'hi).val ∧
@@ -3482,11 +3439,14 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
     (∀ j' < n, st'.mem (baseHRowAddr σ m n + j') =
       if j' < j then horizDiff I.src I.tgt (i + 1) j' else horizDiff I.src I.tgt i j')
   refine WP.exists_execWithin ?_
-  have hfAddrX : Fits w (4 + i) := hfitMN.of_le (by omega)
+  have hfAddrX : Fits w (4 + i) := hfitMN.of_le (by dsimp only [m]; omega)
   wram_exec [remOuterBody, hslay.baseX, hi_eq, hreadX, hfAddrX, hf2]
   refine wp_loop_count_zero w 19 (N := n) remInnerBody Pin (fun _ _ h => h.1.rn) (by wram_simp)
     ⟨by repeat first | exact hslay | apply layoutRegs_set (hr := by decide),
-      by wram_simp [hi_eq], by wram_simp, by wram_simp [(vertDiff_zero_right hi).symm],
+      by wram_simp [hi_eq], by wram_simp,
+      by
+        wram_simp
+        exact (vertDiff_zero_right hi).symm,
       hslow, fun j' hj' => by simp only [Nat.not_lt_zero, ↓reduceIte]; exact hsrow j' hj'⟩
     (fun st' j ⟨hqlay, hqidx, hqA, hqV, hqlow, hqrow⟩ hj_eq hj => by
       have hreadY : st'.mem (4 + m + j) = (I.tgt[j]'hj).val := by
@@ -3531,10 +3491,10 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
           · rw [ite_eq_left hlt, ite_eq_left (by omega)]
           · rw [ite_eq_right hlt, ite_eq_right (by omega)])
     fun _ ⟨hl2, hs2_idx, _, _, hs2_low, hs2_row⟩ => ?_
-  have hfIncI : Fits w (i + 1) := hfitM.of_le (by omega)
+  have hfIncI : Fits w (i + 1) := hfitM.of_le (by dsimp only [m]; omega)
   wram_exec [hl2.one, hs2_idx, hfIncI]
-  exact ⟨le_rfl, layoutRegs_set hl2 _, by wram_simp, hs2_low, fun j' hj' => by
-    simpa only [Data.set_mem, hj', ↓reduceIte] using hs2_row j' hj'⟩
+  exact ⟨layoutRegs_set hl2 _, by wram_simp, hs2_low, fun j' hj' => by
+    simpa only [Data.set_mem, n, hj', ↓reduceIte] using hs2_row j' hj'⟩
 
 private theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
     {x : Data 38} (hlay : LayoutRegs I.sigma I.src.length I.tgt.length x)
@@ -3575,7 +3535,10 @@ private theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw
   have hfPt : Fits w (P * t) := hfitM.of_le hPt_le
   wram_exec [remainderAndSumCode, hlay.rp, hlay.rt, hfPt]
   refine WP.name fun x₀ hx₀ => ?_
-  have hx0_idx : x₀.regs rIdx = P * t := hx₀ ▸ by wram_simp [P, t]
+  have hx0_idx : x₀.regs rIdx = P * t := by
+    rw [hx₀]
+    wram_simp
+    rfl
   have hx0_inv : Pout (P * t) x₀ :=
     hx₀ ▸ ⟨layoutRegs_set hlay _, fun _ _ => rfl, hrow0⟩
   obtain ⟨x₁, he_rem, hl1, _, hx1_row⟩ :=
@@ -3590,7 +3553,8 @@ private theorem exec_remainderAndSumCode {w : ℕ} (I : FinAlphabetInstance) (hw
     LayoutRegs σ m n st ∧ st.mem = x₁.mem ∧
     st.regs rOutCode = m + ∑ j ∈ Finset.range k, horizDiff I.src I.tgt m j
   refine wp_loop_count_zero w 4 (N := n) finalSumBody Psum (fun _ _ h => h.1.rn) (by wram_simp)
-    ⟨layoutRegs_set (layoutRegs_set hl1 _) _, rfl, by wram_simp⟩
+    ⟨layoutRegs_set (layoutRegs_set hl1 _) _, rfl,
+      by wram_simp [Finset.range_zero, Finset.sum_empty, Nat.add_zero]⟩
     (fun st k ⟨hslay, hsmem, hsout⟩ hk_eq hk => by
       have hread : st.mem (baseHRowAddr σ m n + k) = horizDiff I.src I.tgt m k := by
         rw [hsmem]
@@ -3654,7 +3618,8 @@ private theorem init_mem_tgt (I : FinAlphabetInstance) {j : ℕ} (hj : j < I.tgt
 /-- End-to-end structured execution of `fourRussiansEditDistCode` from `Data.init I.encode`,
 recovering `editDist Costs.unit I.src I.tgt` in `regAns` (`R[0]`) within
 `subquadraticEditDistSteps I.sigma |x| |y| - 1` instructions. -/
-theorem exec_fourRussiansEditDistCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w) :
+private theorem exec_fourRussiansEditDistCode {w : ℕ} (I : FinAlphabetInstance)
+    (hw : I.FitsWidth w) :
     ∃ xf, ExecWithin w fourRussiansEditDistCode (.init I.encode) xf
         (subquadraticEditDistSteps I.sigma I.src.length I.tgt.length - 1) ∧
       xf.regs regAns = editDist Costs.unit I.src I.tgt := by
@@ -3741,7 +3706,7 @@ theorem exec_fourRussiansEditDistCode {w : ℕ} (I : FinAlphabetInstance) (hw : 
     have ht_le : t ≤ m + n + 2 := blockSize_le_add σ m n
     have hSt2 : tableSize σ m n * t ^ 2 ≤ m + n + 2 + 9 * σ ^ 2 := tableSize_mul_sq_le hσ m n
     have hsig : σ ≤ σ ^ 2 := by nlinarith
-    unfold subquadraticEditDistSteps
+    unfold subquadraticEditDistSteps colBlocks
     dsimp only [t, σ, m, n] at hlg1 hlg2 ht_le hSt2 hsig ⊢
     omega
   exact ⟨xf, (he₁.seq (he₂.seq (he₃.seq (he₄.seq (he₅.seq (he₆.seq (he₇.seq he₈))))))).mono hbound,
@@ -3945,7 +3910,8 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ)
       (3680 * (σ : ℝ) ^ 2 + 2222) * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
     have hlin : (220 : ℝ) * ((m : ℝ) + (n : ℝ)) + 920 * (σ : ℝ) ^ 2 + 460 ≤
         (920 * (σ : ℝ) ^ 2 + 555) * (N : ℝ) := by cast_nlinarith [hmN, hnN, hN4]
-    have hmul := mul_le_mul_of_nonneg_left hN_div (by positivity : (0 : ℝ) ≤ 920 * (σ : ℝ) ^ 2 + 555)
+    have hmul := mul_le_mul_of_nonneg_left hN_div
+      (by positivity : (0 : ℝ) ≤ 920 * (σ : ℝ) ^ 2 + 555)
     have hnn : 0 ≤ (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by positivity
     linarith [show (3680 * (σ : ℝ) ^ 2 + 2222) * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 -
         (920 * (σ : ℝ) ^ 2 + 555) * (4 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2) =
@@ -3953,7 +3919,7 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ)
   have hcast : (subquadraticEditDistSteps σ m n : ℝ) =
       19 * ((m / t : ℕ) : ℝ) * (colBlocks t n : ℝ) + 21 * (t : ℝ) * (n : ℝ) +
         (220 * ((m : ℝ) + (n : ℝ)) + 920 * (σ : ℝ) ^ 2 + 460) := by
-    simp only [subquadraticEditDistSteps, t, Nat.cast_add, Nat.cast_mul, Nat.cast_pow,
+    simp only [subquadraticEditDistSteps, colBlocks, t, Nat.cast_add, Nat.cast_mul, Nat.cast_pow,
       Nat.cast_ofNat]
     ring
   rw [hcast]
@@ -3962,22 +3928,16 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ)
       (3680 * (σ : ℝ) ^ 2 + 2222) * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 =
       C * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 by dsimp only [C]; ring]
 
-/-- **Explicit Masek–Paterson `O(n² / (log n)²)` step bound:** For every fixed finite alphabet
-size `σ ≥ 1`, `subquadraticEditDistSteps σ n n ≤ C · n² / (log n)²` for all `n ≥ 4`. -/
-theorem subquadraticEditDistSteps_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ) :
-    ∃ C : ℝ, 0 < C ∧ ∀ n ≥ 4,
-      (subquadraticEditDistSteps σ n n : ℝ) ≤ C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := by
-  obtain ⟨C, hC, hrect⟩ := subquadraticEditDistSteps_rect_le_div_log_sq hσ
-  refine ⟨C, hC, fun n hn => ?_⟩
-  simpa only [max_self] using hrect n n (by simpa only [max_self] using hn)
-
 /-- **Explicit `O(n² / log n)` step bound:** Immediate corollary of the `O(n² / (log n)²)` bound
 for every fixed finite alphabet size `σ ≥ 1`. -/
 private theorem subquadraticEditDistSteps_le_div_log {σ : ℕ} (hσ : 1 ≤ σ) :
     ∃ C : ℝ, 0 < C ∧ ∀ n ≥ 4,
       (subquadraticEditDistSteps σ n n : ℝ) ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := by
-  obtain ⟨C, hC, hbound⟩ := subquadraticEditDistSteps_le_div_log_sq hσ
+  obtain ⟨C, hC, hrect⟩ := subquadraticEditDistSteps_rect_le_div_log_sq hσ
   refine ⟨C, hC, fun n hn => ?_⟩
+  have hbound : (subquadraticEditDistSteps σ n n : ℝ) ≤
+      C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := by
+    simpa only [max_self] using hrect n n (by simpa only [max_self] using hn)
   have hn4 : (4 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
   have hlog_ge_one : 1 ≤ Real.log (n : ℝ) := by
     have hexp : Real.exp 1 ≤ (n : ℝ) := by
@@ -3999,7 +3959,7 @@ private theorem subquadraticEditDistSteps_le_div_log {σ : ℕ} (hσ : 1 ≤ σ)
     simpa only [Real.log_exp] using Real.log_le_log (Real.exp_pos 1) hexp
   have hlog_pos : 0 < Real.log (n : ℝ) := by linarith
   calc (subquadraticEditDistSteps σ n n : ℝ)
-      ≤ C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := hbound n hn
+      ≤ C * (n : ℝ) ^ 2 / (Real.log (n : ℝ)) ^ 2 := hbound
     _ ≤ C * (n : ℝ) ^ 2 / Real.log (n : ℝ) := by
         gcongr
         nlinarith

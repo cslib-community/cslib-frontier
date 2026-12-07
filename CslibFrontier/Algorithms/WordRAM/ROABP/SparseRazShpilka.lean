@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.Computability.WordRAM.Turing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -77,7 +78,8 @@ integer-coefficient sparse ROABP identity testing over `ℚ` to `Cslib.Complexit
   exact `{0,1}^n` functional vanishing equivalence for `boolReduceLayers` over every field.
 * `Cslib.Algorithms.WordRAM.ROABP.sum_boolCube_eval_roabpProd`: exact hypercube sum contraction.
 * `Cslib.Algorithms.WordRAM.ROABP.answers_sparseRazShpilkaProgram`: certified WordRAM execution
-  of `sparseRazShpilkaProgram` within `modSparseROABPTime`.
+  of `sparseRazShpilkaProgram` within `modSparseROABPTime` (together with width-obliviousness
+  `not_readsWidth_sparseRazShpilkaProgram` and determinism `isRandFree_sparseRazShpilkaProgram`).
 * `Cslib.Algorithms.WordRAM.ROABP.sparseRatROABPPIT_mem_P`: deterministic polynomial-time
   membership `SparseRatROABPPIT ∈ Complexity.P encIntSparseROABP`.
 
@@ -91,7 +93,7 @@ integer-coefficient sparse ROABP identity testing over `ℚ` to `Cslib.Complexit
 * [S. A. Cook and R. A. Reckhow, *Time bounded random access machines*][CookReckhow1973]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Algorithms.WordRAM.ROABP
 
@@ -214,7 +216,7 @@ enc_structure encIntSparseROABP : IntSparseROABP where
 /-! ## Semantics, well-formedness, and Boolean quotient -/
 
 /-- Structural well-formedness of a modular sparse ROABP. -/
-def ModSparseROABP.WellFormed (inst : ModSparseROABP) : Prop :=
+@[expose] def ModSparseROABP.WellFormed (inst : ModSparseROABP) : Prop :=
   inst.src < inst.width ∧
   inst.snk < inst.width ∧
   inst.order.length = inst.layers.length ∧
@@ -223,7 +225,7 @@ def ModSparseROABP.WellFormed (inst : ModSparseROABP) : Prop :=
   (∀ L ∈ inst.layers, ∀ t ∈ L, t.row < inst.width ∧ t.col < inst.width)
 
 /-- Structural well-formedness of an integer sparse ROABP. -/
-def IntSparseROABP.WellFormed (inst : IntSparseROABP) : Prop :=
+@[expose] def IntSparseROABP.WellFormed (inst : IntSparseROABP) : Prop :=
   inst.src < inst.width ∧
   inst.snk < inst.width ∧
   inst.order.length = inst.layers.length ∧
@@ -232,7 +234,7 @@ def IntSparseROABP.WellFormed (inst : IntSparseROABP) : Prop :=
   (∀ L ∈ inst.layers, ∀ t ∈ L, t.row < inst.width ∧ t.col < inst.width)
 
 /-- Evaluate a sparse modular layer list to a `w × w` univariate polynomial matrix over `ZMod p`. -/
-noncomputable def evalSparseNatLayer (p w : ℕ) (terms : List SparseNatCellTerm) :
+@[expose] noncomputable def evalSparseNatLayer (p w : ℕ) (terms : List SparseNatCellTerm) :
     Matrix (Fin w) (Fin w) (Polynomial (ZMod p)) :=
   Matrix.of fun r c =>
     (terms.map fun t =>
@@ -241,7 +243,7 @@ noncomputable def evalSparseNatLayer (p w : ℕ) (terms : List SparseNatCellTerm
       else 0).sum
 
 /-- Evaluate a sparse integer layer list to a `w × w` univariate polynomial matrix over `ℤ`. -/
-noncomputable def evalSparseIntLayer (w : ℕ) (terms : List SparseIntCellTerm) :
+@[expose] noncomputable def evalSparseIntLayer (w : ℕ) (terms : List SparseIntCellTerm) :
     Matrix (Fin w) (Fin w) (Polynomial ℤ) :=
   Matrix.of fun r c =>
     (terms.map fun t =>
@@ -250,7 +252,7 @@ noncomputable def evalSparseIntLayer (w : ℕ) (terms : List SparseIntCellTerm) 
       else 0).sum
 
 /-- Multivariate layer matrix for variable `v` in a modular sparse ROABP. -/
-noncomputable def sparseNatLayerMvMatrix (p n w : ℕ) (v : ℕ)
+@[expose] noncomputable def sparseNatLayerMvMatrix (p n w : ℕ) (v : ℕ)
     (terms : List SparseNatCellTerm) :
     Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) (ZMod p)) :=
   if hv : v < n then
@@ -259,7 +261,7 @@ noncomputable def sparseNatLayerMvMatrix (p n w : ℕ) (v : ℕ)
   else 1
 
 /-- Multivariate layer matrix for variable `v` in an integer sparse ROABP. -/
-noncomputable def sparseIntLayerMvMatrix (n w : ℕ) (v : ℕ)
+@[expose] noncomputable def sparseIntLayerMvMatrix (n w : ℕ) (v : ℕ)
     (terms : List SparseIntCellTerm) :
     Matrix (Fin w) (Fin w) (MvPolynomial (Fin n) ℤ) :=
   if hv : v < n then
@@ -268,7 +270,7 @@ noncomputable def sparseIntLayerMvMatrix (n w : ℕ) (v : ℕ)
   else 1
 
 /-- Multivariate polynomial over `ZMod inst.modulus` denoted by a modular sparse ROABP. -/
-noncomputable def ModSparseROABP.toMvPolynomial (inst : ModSparseROABP) :
+@[expose] noncomputable def ModSparseROABP.toMvPolynomial (inst : ModSparseROABP) :
     MvPolynomial (Fin inst.numVars) (ZMod inst.modulus) :=
   if h : inst.src < inst.width ∧ inst.snk < inst.width then
     ((inst.order.zip inst.layers).map fun pair =>
@@ -277,12 +279,12 @@ noncomputable def ModSparseROABP.toMvPolynomial (inst : ModSparseROABP) :
   else 0
 
 /-- Boolean evaluation of a modular sparse ROABP at `b : Fin inst.numVars → Bool`. -/
-noncomputable def ModSparseROABP.evalBool (inst : ModSparseROABP)
+@[expose] noncomputable def ModSparseROABP.evalBool (inst : ModSparseROABP)
     (b : Fin inst.numVars → Bool) : ZMod inst.modulus :=
   MvPolynomial.eval (fun i => if b i then (1 : ZMod inst.modulus) else 0) inst.toMvPolynomial
 
 /-- Multivariate polynomial over `ℤ` denoted by an integer sparse ROABP. -/
-noncomputable def IntSparseROABP.toIntMvPolynomial (inst : IntSparseROABP) :
+@[expose] noncomputable def IntSparseROABP.toIntMvPolynomial (inst : IntSparseROABP) :
     MvPolynomial (Fin inst.numVars) ℤ :=
   if h : inst.src < inst.width ∧ inst.snk < inst.width then
     ((inst.order.zip inst.layers).map fun pair =>
@@ -291,37 +293,31 @@ noncomputable def IntSparseROABP.toIntMvPolynomial (inst : IntSparseROABP) :
   else 0
 
 /-- Multivariate polynomial over `ℚ` denoted by an integer sparse ROABP. -/
-noncomputable def IntSparseROABP.toRatMvPolynomial (inst : IntSparseROABP) :
+@[expose] noncomputable def IntSparseROABP.toRatMvPolynomial (inst : IntSparseROABP) :
     MvPolynomial (Fin inst.numVars) ℚ :=
   MvPolynomial.map (Int.castRingHom ℚ) inst.toIntMvPolynomial
 
 /-- Boolean-quotient reduction `X^e ↦ X` (`e ≥ 1`) of a univariate polynomial. -/
-noncomputable def boolReducePoly {R : Type*} [CommRing R] (p : Polynomial R) : Polynomial R :=
+@[expose] noncomputable def boolReducePoly {R : Type*} [CommRing R] (p : Polynomial R) :
+    Polynomial R :=
   Polynomial.C (p.eval 0) + Polynomial.C (p.eval 1 - p.eval 0) * Polynomial.X
 
 /-- Apply `boolReducePoly` entrywise to every layer matrix of an ROABP. -/
-noncomputable def boolReduceLayers {R : Type*} [CommRing R] {n w : ℕ}
+@[expose] noncomputable def boolReduceLayers {R : Type*} [CommRing R] {n w : ℕ}
     (M : Fin n → Matrix (Fin w) (Fin w) (Polynomial R)) :
     Fin n → Matrix (Fin w) (Fin w) (Polynomial R) :=
   fun i => (M i).map boolReducePoly
 
 /-- Reduce a single sparse modular term modulo `X^2 - X`. -/
-def boolReduceNatTerm (t : SparseNatCellTerm) : SparseNatCellTerm :=
+@[expose] def boolReduceNatTerm (t : SparseNatCellTerm) : SparseNatCellTerm :=
   { t with exp := if t.exp = 0 then 0 else 1 }
 
 /-- Reduce every layer of a modular sparse ROABP modulo `X^2 - X`. -/
-def ModSparseROABP.boolReduce (inst : ModSparseROABP) : ModSparseROABP :=
+@[expose] def ModSparseROABP.boolReduce (inst : ModSparseROABP) : ModSparseROABP :=
   { inst with layers := inst.layers.map (List.map boolReduceNatTerm) }
 
-/-- Canonical residue in `[0, p)` of an integer `z` modulo `p` (returning `0` when `p = 0`). -/
-def intModNat (z : ℤ) (p : ℕ) : ℕ :=
-  if z < 0 then
-    let r := z.natAbs % p
-    if r = 0 then 0 else p - r
-  else z.natAbs % p
-
 /-- Reduce an integer sparse ROABP modulo `p`. -/
-def IntSparseROABP.reduceMod (inst : IntSparseROABP) (p : ℕ) : ModSparseROABP where
+@[expose] def IntSparseROABP.reduceMod (inst : IntSparseROABP) (p : ℕ) : ModSparseROABP where
   modulus := p
   numVars := inst.numVars
   width := inst.width
@@ -329,38 +325,39 @@ def IntSparseROABP.reduceMod (inst : IntSparseROABP) (p : ℕ) : ModSparseROABP 
   snk := inst.snk
   order := inst.order
   layers := inst.layers.map (List.map fun t =>
-    { row := t.row, col := t.col, exp := t.exp, coeff := intModNat t.coeff p })
+    { row := t.row, col := t.col, exp := t.exp, coeff := (t.coeff % (p : ℤ)).toNat })
 
 /-- Integer-coefficient sparse ROABP polynomial identity testing language over `ℚ`. -/
-def SparseRatROABPPIT : Set IntSparseROABP :=
+@[expose] def SparseRatROABPPIT : Set IntSparseROABP :=
   {inst | inst.WellFormed ∧ inst.toRatMvPolynomial = 0}
 
 /-! ## WordRAM encoding, width contract, and time bound -/
 
 /-- Deduplicated list of states referenced by `src`, `snk`, and all layer terms. -/
-def ModSparseROABP.activeStates (inst : ModSparseROABP) : List ℕ :=
+@[expose] def ModSparseROABP.activeStates (inst : ModSparseROABP) : List ℕ :=
   (inst.src :: inst.snk ::
     (inst.layers.flatten.flatMap fun t => [t.row, t.col])).eraseDupsBy
       (fun a b => decide (a = b))
 
 /-- Effective active state width `≤ min inst.width (2 + 2 * totalTerms)`. -/
-def ModSparseROABP.effWidth (inst : ModSparseROABP) : ℕ :=
+@[expose] def ModSparseROABP.effWidth (inst : ModSparseROABP) : ℕ :=
   inst.activeStates.length
 
 /-- Deduplicated active exponents of a single sparse layer. -/
-def layerActiveExps (terms : List SparseNatCellTerm) : List ℕ :=
+@[expose] def layerActiveExps (terms : List SparseNatCellTerm) : List ℕ :=
   (terms.map fun t => t.exp).eraseDupsBy (fun a b => decide (a = b))
 
 /-- Maximum number of distinct active exponents across all layers. -/
-def ModSparseROABP.maxActiveExps (inst : ModSparseROABP) : ℕ :=
+@[expose] def ModSparseROABP.maxActiveExps (inst : ModSparseROABP) : ℕ :=
   (inst.layers.map fun L => (layerActiveExps L).length).foldl max 0
 
 /-- Total number of sparse terms across all layers. -/
-def ModSparseROABP.totalTerms (inst : ModSparseROABP) : ℕ :=
+@[expose] def ModSparseROABP.totalTerms (inst : ModSparseROABP) : ℕ :=
   (inst.layers.map List.length).sum
 
 /-- Encode a single layer grouped by active exponent using compressed state indices. -/
-def encodeGroupedLayer (p : ℕ) (states : List ℕ) (terms : List SparseNatCellTerm) : List ℕ :=
+@[expose] def encodeGroupedLayer (p : ℕ) (states : List ℕ) (terms : List SparseNatCellTerm) :
+    List ℕ :=
   let exps := layerActiveExps terms
   exps.length ::
     (exps.flatMap fun e =>
@@ -370,20 +367,20 @@ def encodeGroupedLayer (p : ℕ) (states : List ℕ) (terms : List SparseNatCell
 
 /-- Single-word WordRAM input encoding of a modular sparse ROABP with exponent grouping and
 active-state compression (independent of binary exponent and unused-width magnitudes). -/
-def encodeModSparseROABP (inst : ModSparseROABP) : List ℕ :=
+@[expose] def encodeModSparseROABP (inst : ModSparseROABP) : List ℕ :=
   let states := inst.activeStates
   [inst.modulus, states.length, states.idxOf inst.src, states.idxOf inst.snk, inst.layers.length] ++
     (inst.layers.flatMap (encodeGroupedLayer inst.modulus states))
 
 /-- Single-word width contract for `sparseRazShpilkaProgram`: every residue product `p^2`,
 input word, and `O(effWidth^2)` workspace address fits in an `ω`-bit word. -/
-def FitsModROABPWidth (inst : ModSparseROABP) (ω : ℕ) : Prop :=
+@[expose] def FitsModROABPWidth (inst : ModSparseROABP) (ω : ℕ) : Prop :=
   Fits ω (inst.modulus * inst.modulus + 4 * inst.modulus +
     3 * inst.effWidth * inst.effWidth + 2 * inst.effWidth +
     (encodeModSparseROABP inst).length + 32)
 
 /-- Explicit worst-case WordRAM instruction bound for `sparseRazShpilkaProgram`. -/
-def modSparseROABPTime (inst : ModSparseROABP) : ℕ :=
+@[expose] def modSparseROABPTime (inst : ModSparseROABP) : ℕ :=
   let L := inst.layers.length
   let w := inst.effWidth
   let s := inst.maxActiveExps
@@ -771,16 +768,16 @@ private theorem toMvPolynomial_eq_roabpProd (inst : ModSparseROABP)
       roabpProd (modSparseToLayers inst) (modSparseVarOrder inst hwf)
         ⟨inst.src, hwf.1⟩ ⟨inst.snk, hwf.2.1⟩ := by
   have : Fact inst.modulus.Prime := ⟨hprime⟩
-  simp only [ModSparseROABP.toMvPolynomial, hwf.1, hwf.2.1, and_self, ↓reduceDIte, roabpProd]
-  congr 1
-  exact congrArg List.prod (list_zip_map_eq_attach_map hwf.2.2.1 hwf.2.2.2.2.1
+  simp only [ModSparseROABP.toMvPolynomial, hwf.1, hwf.2.1, and_self, ↓reduceDIte, roabpProd,
+    modSparseVarOrder]
+  rw [list_zip_map_eq_attach_map hwf.2.2.1 hwf.2.2.2.2.1
     (fun pair => sparseNatLayerMvMatrix inst.modulus inst.numVars inst.width pair.fst pair.snd)
     (fun i => (modSparseToLayers inst i).map
       (Polynomial.aeval (X i : MvPolynomial (Fin inst.numVars) (ZMod inst.modulus))))
     fun k hk => by
       obtain ⟨hkL, hv, hmem, hidx⟩ := getElem_order_specs hwf.2.2.1 hwf.2.2.2.1 hwf.2.2.2.2.1 hk
       simp only [sparseNatLayerMvMatrix, hv, ↓reduceDIte, modSparseToLayers, hmem, ↓reduceIte,
-        hidx, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkL, Option.getD_some])
+        hidx, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkL, Option.getD_some]]
 
 private theorem modSparseToLayers_boolReduce (inst : ModSparseROABP) :
     modSparseToLayers inst.boolReduce = boolReduceLayers (modSparseToLayers inst) := by
@@ -874,7 +871,7 @@ private theorem prod_compress_matrices {R : Type*} [CommRing R] {w w' : ℕ}
     rw [hAx, zero_mul]
 
 /-- A state-compressed, residue-reduced sparse term within a single active-exponent group. -/
-structure GroupedCellTerm where
+private structure GroupedCellTerm where
   /-- Compressed source state index `< effWidth`. -/
   row : ℕ
   /-- Compressed target state index `< effWidth`. -/
@@ -884,7 +881,7 @@ structure GroupedCellTerm where
   deriving DecidableEq, Repr
 
 /-- Compressed layer list of grouped terms by distinct active exponent. -/
-def groupedLayerTerms (p : ℕ) (states : List ℕ) (terms : List SparseNatCellTerm) :
+private def groupedLayerTerms (p : ℕ) (states : List ℕ) (terms : List SparseNatCellTerm) :
     List (List GroupedCellTerm) :=
   (layerActiveExps terms).map fun e =>
     (terms.filter fun t => decide (t.exp = e)).map fun t =>
@@ -893,7 +890,7 @@ def groupedLayerTerms (p : ℕ) (states : List ℕ) (terms : List SparseNatCellT
 /-! ## Pure functional model of online-echelon sparse Raz–Shpilka -/
 
 /-- Binary modular exponentiation `res * base ^ exp % p` matching the WordRAM loop. -/
-def modPowAux (p : ℕ) (base exp res : ℕ) : ℕ :=
+private def modPowAux (p : ℕ) (base exp res : ℕ) : ℕ :=
   if exp = 0 then res
   else
     let res' := if exp &&& 1 = 1 then (res * base) % p else res
@@ -962,7 +959,7 @@ private theorem zmod_mul_modPowAux_eq_one {p a : ℕ} (hprime : p.Prime)
   simpa only [ZMod.card] using FiniteField.pow_card_sub_one_eq_one (a : ZMod p) ha_ne
 
 /-- One pivot-elimination step reducing `row` by pivot row `c` of `(has, U)`. -/
-def reduceRowStep (p w : ℕ) (has : Fin w → ℕ) (U : Matrix (Fin w) (Fin w) ℕ)
+private def reduceRowStep (p w : ℕ) (has : Fin w → ℕ) (U : Matrix (Fin w) (Fin w) ℕ)
     (row : Fin w → ℕ) (c : Fin w) : Fin w → ℕ :=
   if has c = 1 then
     let factor := row c
@@ -971,16 +968,16 @@ def reduceRowStep (p w : ℕ) (has : Fin w → ℕ) (U : Matrix (Fin w) (Fin w) 
   else row
 
 /-- Reduce a row vector against all existing pivot rows in `(has, U)` in column order. -/
-def reduceRowNat (p w : ℕ) (has : Fin w → ℕ) (U : Matrix (Fin w) (Fin w) ℕ)
+private def reduceRowNat (p w : ℕ) (has : Fin w → ℕ) (U : Matrix (Fin w) (Fin w) ℕ)
     (row : Fin w → ℕ) : Fin w → ℕ :=
   (List.finRange w).foldl (reduceRowStep p w has U) row
 
 /-- First nonzero coordinate of `row`, if any. -/
-def firstNonzero? (w : ℕ) (row : Fin w → ℕ) : Option (Fin w) :=
+private def firstNonzero? (w : ℕ) (row : Fin w → ℕ) : Option (Fin w) :=
   (List.finRange w).find? fun c => decide (row c ≠ 0)
 
 /-- Insert one row into the online row-echelon basis `(has, U)` modulo `p`. -/
-def insertRowNat (p w : ℕ) (state : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ)
+private def insertRowNat (p w : ℕ) (state : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ)
     (row : Fin w → ℕ) : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ :=
   let r := reduceRowNat p w state.fst state.snd row
   match firstNonzero? w r with
@@ -993,7 +990,7 @@ def insertRowNat (p w : ℕ) (state : (Fin w → ℕ) × Matrix (Fin w) (Fin w) 
 
 /-- Accumulate `W = currU * C_{r, g} (mod p)` from the grouped sparse terms of one
 exponent group. -/
-def accumGroupNat (p w : ℕ) (currU : Matrix (Fin w) (Fin w) ℕ)
+private def accumGroupNat (p w : ℕ) (currU : Matrix (Fin w) (Fin w) ℕ)
     (terms : List GroupedCellTerm) : Matrix (Fin w) (Fin w) ℕ :=
   terms.foldl (fun W t =>
     Matrix.of fun u j =>
@@ -1004,19 +1001,19 @@ def accumGroupNat (p w : ℕ) (currU : Matrix (Fin w) (Fin w) ℕ)
       else W u j) 0
 
 /-- Process one exponent group of a layer: form `W` and insert all `w` rows into `nextState`. -/
-def processGroupNat (p w : ℕ) (currU : Matrix (Fin w) (Fin w) ℕ)
+private def processGroupNat (p w : ℕ) (currU : Matrix (Fin w) (Fin w) ℕ)
     (nextState : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ)
     (terms : List GroupedCellTerm) : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ :=
   let W := accumGroupNat p w currU terms
   (List.finRange w).foldl (fun st u => insertRowNat p w st (fun j => W u j)) nextState
 
 /-- Process one complete layer by folding `processGroupNat` over its exponent groups. -/
-def processLayerNat (p w : ℕ) (currState : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ)
+private def processLayerNat (p w : ℕ) (currState : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ)
     (groups : List (List GroupedCellTerm)) : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ :=
   groups.foldl (processGroupNat p w currState.snd) (fun _ => 0, 0)
 
 /-- Initial echelon basis for `e_src`: pivot at `src` with row `e_src`. -/
-def initStateNat (w src : ℕ) : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ :=
+private def initStateNat (w src : ℕ) : (Fin w → ℕ) × Matrix (Fin w) (Fin w) ℕ :=
   (fun c => if c.val = src then 1 else 0,
    Matrix.of fun i j => if i.val = src ∧ j.val = src then 1 else 0)
 
@@ -1336,9 +1333,10 @@ private theorem linearIndependent_insertPivot {p n w : ℕ} [Fact p.Prime]
       ∑ c : {c : Fin w // has c = 1}, α (oldToNew c) • b' (oldToNew c).val := by
     refine (Finset.sum_bij (fun c _ => oldToNew c) ?_ ?_ ?_ fun _ _ => rfl).symm
     · intro c _
-      exact Finset.mem_erase.mpr ⟨fun heq => hne_piv c (congrArg Subtype.val heq), Finset.mem_univ _⟩
+      exact Finset.mem_erase.mpr
+        ⟨fun heq => hne_piv c (congrArg Subtype.val heq), Finset.mem_univ _⟩
     · intro _ _ _ _ h
-      exact Subtype.ext (congrArg Subtype.val h)
+      exact Subtype.ext (congrArg (fun x : {c : Fin w // has' c = 1} => x.val) h)
     · intro c hc
       have hne : c.val ≠ piv := fun h => (Finset.mem_erase.mp hc).left (Subtype.ext h)
       have hc1 : has c.val = 1 := by
@@ -1789,7 +1787,8 @@ private theorem processLayerNat_spec {p n w : ℕ} (hprime : p.Prime)
         rw [List.take_succ_eq_append_getElem (by simp [hklt])]
         simp [g₀]
       have hstep := processGroupNat_spec hprime hsh (fun _ _ => rfl) hq_supp hq_ind
-        (hgroups g₀) (fun _ h => Nat.lt_irrefl k h) (ih (Nat.le_of_succ_le hk))
+        (hgroups g₀) (fun _ h => Nat.lt_irrefl k (by simpa [groupSet, g₀] using h))
+        (ih (Nat.le_of_succ_le hk))
       have hset_k1 : groupSet k ∪ {pair | pair.snd = g₀} = groupSet (k + 1) := by
         ext pair
         simp only [groupSet, Set.mem_union, Set.mem_ofPred_eq]
@@ -1816,7 +1815,8 @@ private theorem processLayerNat_spec {p n w : ℕ} (hprime : p.Prime)
   dsimp only [processLayerNat]
   rw [htake_all] at hfinal
   obtain ⟨hsh', b', hb'_supp, _, hb'_ind, hb'_eq⟩ := hfinal
-  refine ⟨hsh', b', hb'_supp, fun _ _ => Submodule.subset_span (Set.mem_univ _), hb'_ind, fun j => ?_⟩
+  refine ⟨hsh', b', hb'_supp, fun _ _ => Submodule.subset_span (Set.mem_univ _),
+    hb'_ind, fun j => ?_⟩
   rw [← hb'_eq j]
   simp only [groupTarget, Fin.is_lt, ↓reduceIte, Matrix.of_apply, qFull]
   simp_rw [hb_eq, Finset.mul_sum, Finset.sum_mul]
@@ -1931,7 +1931,8 @@ private theorem idxOf_eq_iff_getElem_of_nodup {l : List ℕ} (hnd : l.Nodup)
     have hlt : l.idxOf x < l.length := List.idxOf_lt_length_of_mem hx
     have hget : l[l.idxOf x]'hlt = x := List.getElem_idxOf hlt
     rw [← hget]
-    exact congrArg (fun idx : Fin l.length => l[idx.val]) (Fin.ext h)
+    exact congrArg (fun idx : Fin l.length => l[idx.val])
+      (Fin.ext h : (⟨l.idxOf x, hlt⟩ : Fin l.length) = i)
 
 private theorem echelonShape_initStateNat {p w src : ℕ} (hp1 : 1 < p) :
     EchelonShape p w (initStateNat w src).fst (initStateNat w src).snd :=
@@ -1976,7 +1977,7 @@ private theorem ghostBasisInv_initStateNat {p n w src : ℕ} (hprime : p.Prime)
       exact Subtype.ext (Fin.ext hxv)
     rw [Finset.sum_eq_single c (fun x _ hxc => (hxc ((huniq x).trans (huniq c).symm)).elim)
       (fun hc => (hc (Finset.mem_univ c)).elim)] at hα
-    simpa using hα
+    exact C_eq_zero.mp (by simpa [smul_eq_C_mul] using hα)
   · rw [Finset.sum_eq_single ⟨src, hsrc_lt⟩]
     · by_cases hj : (⟨src, hsrc_lt⟩ : Fin w) = j
       · subst hj
@@ -2003,7 +2004,8 @@ private theorem toMvPolynomial_eq_activeCompressed_prod (inst : ModSparseROABP)
       ((inst.order.zip inst.layers).map fun pair =>
         Matrix.of fun a b =>
           sparseNatLayerMvMatrix inst.modulus inst.numVars inst.width pair.fst pair.snd
-            (emb a) (emb b)).prod ⟨states.idxOf inst.src, hsrc_lt⟩ ⟨states.idxOf inst.snk, hsnk_lt⟩ := by
+            (emb a) (emb b)).prod
+        ⟨states.idxOf inst.src, hsrc_lt⟩ ⟨states.idxOf inst.snk, hsnk_lt⟩ := by
   intro states hsrc_lt hsnk_lt emb
   have hemb_src : emb ⟨states.idxOf inst.src, hsrc_lt⟩ = ⟨inst.src, hwf.1⟩ :=
     Fin.ext (List.getElem_idxOf hsrc_lt)
@@ -2109,8 +2111,8 @@ private theorem activeCompressedLayer_eq_groupedSum (inst : ModSparseROABP)
   by_cases hrc : states.idxOf t.row = r.val ∧ states.idxOf t.col = c.val
   · have hrc' : t.row = (emb r).val ∧ t.col = (emb c).val :=
       ⟨hrow_iff.mpr hrc.1, hcol_iff.mpr hrc.2⟩
-    simp only [hrc', hrc, and_self, ↓reduceIte]
-    rw [hte, Polynomial.aeval_monomial, algebraMap_eq, ZMod.natCast_mod, smul_eq_C_mul]
+    rw [if_pos hrc', if_pos hrc, hte, Polynomial.aeval_monomial, algebraMap_eq,
+      ZMod.natCast_mod, smul_eq_C_mul]
   · have hrc' : ¬ (t.row = (emb r).val ∧ t.col = (emb c).val) :=
       fun h => hrc ⟨hrow_iff.mp h.1, hcol_iff.mp h.2⟩
     simp [hrc, hrc']
@@ -2224,7 +2226,8 @@ theorem sparseRazShpilkaDecide_eq_true_iff (inst : ModSparseROABP)
   rw [show groupsList.take inst.layers.length = groupsList by simp [groupsList]] at hdone
   set finalState := groupsList.foldl (processLayerNat inst.modulus w) (initStateNat w src')
   obtain ⟨hshF, bF, _, _, hbF_ind, hbF_eq⟩ := hdone
-  have htake_z : (inst.order.zip inst.layers).take inst.layers.length = inst.order.zip inst.layers :=
+  have htake_z :
+      (inst.order.zip inst.layers).take inst.layers.length = inst.order.zip inst.layers :=
     List.take_of_length_le (by rw [List.length_zip, hwf.2.2.1, Nat.min_self])
   have hpoly_eq : inst.toMvPolynomial =
       ∑ c : Fin w, if finalState.fst c = 1 then
@@ -2263,39 +2266,22 @@ theorem sparseRazShpilkaDecide_eq_true_iff (inst : ModSparseROABP)
 /-! ## Multi-prime CRT reduction for `IntSparseROABP` -/
 
 /-- Sum of bit-lengths `t.coeff.natAbs.size + 1` over all integer terms (in unary). -/
-def intCoeffBitBudget (inst : IntSparseROABP) : ℕ :=
+@[expose] def intCoeffBitBudget (inst : IntSparseROABP) : ℕ :=
   (inst.layers.map fun L => (L.map fun t => t.coeff.natAbs.size + 1).sum).sum
 
 /-- Number of primes needed to certify `inst.toIntMvPolynomial = 0` via CRT. -/
-def crtNumPrimes (inst : IntSparseROABP) : ℕ :=
+@[expose] def crtNumPrimes (inst : IntSparseROABP) : ℕ :=
   inst.layers.length * (inst.width.size + intCoeffBitBudget inst) + 1
 
 /-- Explicit Chebyshev prime upper bound guaranteeing at least `crtNumPrimes inst` primes. -/
-def crtPrimeBound (inst : IntSparseROABP) : ℕ :=
+@[expose] def crtPrimeBound (inst : IntSparseROABP) : ℕ :=
   let K := crtNumPrimes inst
   (K + 1) * (2 * Nat.log 2 (K + 1) + 4)
 
-private theorem intModNat_cast_zmod {p : ℕ} (hp : 0 < p) (z : ℤ) :
-    ((intModNat z p : ℕ) : ZMod p) = (z : ZMod p) := by
-  unfold intModNat
-  by_cases h1 : z < 0
-  · simp only [h1, ↓reduceIte]
-    have hz : z = -(z.natAbs : ℤ) := by omega
-    by_cases h2 : z.natAbs % p = 0
-    · simp only [h2, ↓reduceIte, Nat.cast_zero]
-      have hmod : ((z.natAbs % p : ℕ) : ZMod p) = 0 := by simp [h2]
-      rw [ZMod.natCast_mod] at hmod
-      rw [hz, Int.cast_neg, Int.cast_natCast, hmod, neg_zero]
-    · simp only [h2, ↓reduceIte]
-      have hle : z.natAbs % p ≤ p := (Nat.mod_lt z.natAbs hp).le
-      rw [Nat.cast_sub hle, ZMod.natCast_self, zero_sub, ZMod.natCast_mod]
-      conv_rhs => rw [hz]
-      rw [Int.cast_neg, Int.cast_natCast]
-  · simp only [h1, ↓reduceIte]
-    rw [ZMod.natCast_mod]
-    have hz : z = (z.natAbs : ℤ) := by omega
-    conv_rhs => rw [hz]
-    rw [Int.cast_natCast]
+private theorem int_emod_toNat_cast_zmod {p : ℕ} (hp : 0 < p) (z : ℤ) :
+    (((z % (p : ℤ)).toNat : ℕ) : ZMod p) = (z : ZMod p) := by
+  have hnn : 0 ≤ z % (p : ℤ) := Int.emod_nonneg z (Int.natCast_ne_zero.mpr hp.ne')
+  rw [← Int.cast_natCast (R := ZMod p), Int.toNat_of_nonneg hnn, ZMod.intCast_mod]
 
 private theorem reduceMod_wellFormed {inst : IntSparseROABP} (hwf : inst.WellFormed) (p : ℕ) :
     (inst.reduceMod p).WellFormed := by
@@ -2316,7 +2302,7 @@ private theorem reduceMod_toMvPolynomial {inst : IntSparseROABP} {p : ℕ} (hp :
   · simp only [h.left, h.right, and_self, ↓reduceDIte]
     have hmat :
         ((inst.order.zip (inst.layers.map (List.map fun t =>
-          { row := t.row, col := t.col, exp := t.exp, coeff := intModNat t.coeff p }))).map
+          { row := t.row, col := t.col, exp := t.exp, coeff := (t.coeff % (p : ℤ)).toNat }))).map
             fun pair => sparseNatLayerMvMatrix p inst.numVars inst.width pair.fst pair.snd).prod =
         (MvPolynomial.map (Int.castRingHom (ZMod p))).mapMatrix
           ((inst.order.zip inst.layers).map fun pair =>
@@ -2338,7 +2324,7 @@ private theorem reduceMod_toMvPolynomial {inst : IntSparseROABP} {p : ℕ} (hp :
         change (Polynomial.aeval
           (X ⟨inst.order[i]'hi_ord, hv⟩ : MvPolynomial (Fin inst.numVars) (ZMod p))) _ = _
         by_cases hrc : t.row = r.val ∧ t.col = c.val
-        · simp [hrc, Polynomial.aeval_monomial, algebraMap_eq, intModNat_cast_zmod hp]
+        · simp [hrc, Polynomial.aeval_monomial, algebraMap_eq, int_emod_toNat_cast_zmod hp]
         · simp [hrc]
       · simp only [hv, ↓reduceDIte, Matrix.one_apply]
         split_ifs <;> simp
@@ -2387,7 +2373,7 @@ private theorem evalSparseIntLayer_coeff_natAbs_lt (inst : IntSparseROABP)
       have hterm : ((if t.row = r.val ∧ t.col = c.val then
           Polynomial.monomial t.exp t.coeff else 0).coeff e).natAbs ≤ t.coeff.natAbs := by
         split_ifs
-        · rw [Polynomial.coeff_monomial]
+        · rw [Polynomial.coeff_monomial, Finsupp.single_apply]
           split_ifs <;> omega
         · simp
       exact (Int.natAbs_add_le _ _).trans (Nat.add_le_add hterm ih)
@@ -2596,76 +2582,65 @@ theorem toRatMvPolynomial_eq_zero_iff_forall_prime_le (inst : IntSparseROABP)
 
 /-! ## Canonical 28-register WordRAM sparse Raz–Shpilka implementation -/
 
-end Cslib.Algorithms.WordRAM.ROABP
-
-end
-
-public section
-
-namespace Cslib.Algorithms.WordRAM.ROABP
-
-open Cslib.WordRAM Cslib.Circuits.Arithmetic Cslib.Complexity MvPolynomial
-open _root_.Turing.MultiTapeTM
-
 -- Register allocation for the 28-register standard-basis sparse Raz–Shpilka decider.
 namespace Reg
 
 /-- Constant `0`. -/
-abbrev zero : Fin 28 := 0
+private abbrev zero : Fin 28 := 0
 /-- Constant `1`. -/
-abbrev one : Fin 28 := 1
+private abbrev one : Fin 28 := 1
 /-- Prime modulus `p`. -/
-abbrev pReg : Fin 28 := 2
+private abbrev pReg : Fin 28 := 2
 /-- Effective state width `w`. -/
-abbrev wReg : Fin 28 := 3
+private abbrev wReg : Fin 28 := 3
 /-- Square width `w * w`. -/
-abbrev w2Reg : Fin 28 := 4
+private abbrev w2Reg : Fin 28 := 4
 /-- Base address of `currHas[0 .. w - 1]`. -/
-abbrev currHasBase : Fin 28 := 5
+private abbrev currHasBase : Fin 28 := 5
 /-- Base address of `currU[0 .. w * w - 1]`. -/
-abbrev currUBase : Fin 28 := 6
+private abbrev currUBase : Fin 28 := 6
 /-- Base address of `nextHas[0 .. w - 1]`. -/
-abbrev nextHasBase : Fin 28 := 7
+private abbrev nextHasBase : Fin 28 := 7
 /-- Base address of `nextU[0 .. w * w - 1]`. -/
-abbrev nextUBase : Fin 28 := 8
+private abbrev nextUBase : Fin 28 := 8
 /-- Base address of temporary group matrix `W[0 .. w * w - 1]`. -/
-abbrev wMatBase : Fin 28 := 9
+private abbrev wMatBase : Fin 28 := 9
 /-- Stream read cursor into the encoded input array. -/
-abbrev cursor : Fin 28 := 10
+private abbrev cursor : Fin 28 := 10
 /-- Remaining layers counter. -/
-abbrev layersRem : Fin 28 := 11
+private abbrev layersRem : Fin 28 := 11
 /-- Remaining exponent groups in the current layer. -/
-abbrev groupsRem : Fin 28 := 12
+private abbrev groupsRem : Fin 28 := 12
 /-- Remaining sparse terms in the current exponent group. -/
-abbrev termsRem : Fin 28 := 13
+private abbrev termsRem : Fin 28 := 13
 /-- Row loop index `u`. -/
-abbrev uReg : Fin 28 := 14
+private abbrev uReg : Fin 28 := 14
 /-- Pivot column loop index `c`. -/
-abbrev cReg : Fin 28 := 15
+private abbrev cReg : Fin 28 := 15
 /-- Inner column loop index `j`. -/
-abbrev jReg : Fin 28 := 16
+private abbrev jReg : Fin 28 := 16
 /-- Row base pointer / current term row / copy destination. -/
-abbrev rowBase : Fin 28 := 17
+private abbrev rowBase : Fin 28 := 17
 /-- Pivot row base pointer / current term col / copy source. -/
-abbrev pivBase : Fin 28 := 18
+private abbrev pivBase : Fin 28 := 18
 /-- Scratch A: factor, pivot index, term coefficient, or `modPow` base. -/
-abbrev tmpA : Fin 28 := 19
+private abbrev tmpA : Fin 28 := 19
 /-- Scratch B: negated factor, `W` row pointer, or `modPow` exponent. -/
-abbrev tmpB : Fin 28 := 20
+private abbrev tmpB : Fin 28 := 20
 /-- Scratch C: slice length, pivot-found flag, or `modPow` result. -/
-abbrev tmpC : Fin 28 := 21
+private abbrev tmpC : Fin 28 := 21
 /-- Scratch D: `modPow` bit or `currU` row pointer. -/
-abbrev tmpD : Fin 28 := 22
+private abbrev tmpD : Fin 28 := 22
 /-- Scratch memory address 1. -/
-abbrev addr1 : Fin 28 := 23
+private abbrev addr1 : Fin 28 := 23
 /-- Scratch memory address 2. -/
-abbrev addr2 : Fin 28 := 24
+private abbrev addr2 : Fin 28 := 24
 /-- Scratch loaded value 1. -/
-abbrev val1 : Fin 28 := 25
+private abbrev val1 : Fin 28 := 25
 /-- Scratch loaded value 2. -/
-abbrev val2 : Fin 28 := 26
+private abbrev val2 : Fin 28 := 26
 /-- Halting output register (`1` if polynomial is identically zero, `0` otherwise). -/
-abbrev outReg : Fin 28 := 27
+private abbrev outReg : Fin 28 := 27
 
 end Reg
 
@@ -2903,7 +2878,7 @@ private def finalCheckCode : Code .standard 28 := ram[
   ⟪.loop (.lt uReg wReg) checkSnkBody⟫ ]
 
 /-- Structured 28-register standard-basis WordRAM code for sparse Raz–Shpilka PIT. -/
-def sparseRazShpilkaCode : Code .standard 28 := ram[
+private def sparseRazShpilkaCode : Code .standard 28 := ram[
   ⟪setupCode⟫;
   ⟪.loop (.lt zero layersRem) layerBody⟫;
   ⟪finalCheckCode⟫ ]
@@ -2911,6 +2886,20 @@ def sparseRazShpilkaCode : Code .standard 28 := ram[
 /-- Compiled 28-register standard-basis WordRAM program for modular sparse Raz–Shpilka PIT. -/
 def sparseRazShpilkaProgram : Program .standard 28 :=
   sparseRazShpilkaCode.program outReg
+
+private theorem not_readsWidth_sparseRazShpilkaCode : ¬sparseRazShpilkaCode.ReadsWidth := by
+  decide
+
+/-- `sparseRazShpilkaProgram` never reads the physical machine word width `width%`. -/
+theorem not_readsWidth_sparseRazShpilkaProgram : ¬sparseRazShpilkaProgram.ReadsWidth :=
+  Code.not_readsWidth_program not_readsWidth_sparseRazShpilkaCode outReg
+
+private theorem isRandFree_sparseRazShpilkaCode : sparseRazShpilkaCode.IsRandFree := by
+  decide
+
+/-- `sparseRazShpilkaProgram` is completely deterministic (`rand`-free). -/
+theorem isRandFree_sparseRazShpilkaProgram : sparseRazShpilkaProgram.IsRandFree :=
+  Code.isRandFree_program.mpr isRandFree_sparseRazShpilkaCode
 
 /-! ## WordRAM memory views and verified subroutine contracts -/
 
@@ -2987,6 +2976,32 @@ private theorem ne_cursor_of_lt_ne_cur {i : Fin 28} {k : ℕ}
   · exact hc
   · decide
 
+private theorem set_regs_of_val_lt {i : Fin 28} (r : Fin 28) {k : ℕ}
+    (hi : i.val < k) (hr : k ≤ r.val) (x : Data 28) (v : ℕ) :
+    (x.set r v).regs i = x.regs i :=
+  Data.set_regs_of_ne (ne_of_val_lt r hi hr) v
+
+private theorem set_regs_of_lt_or_out {i : Fin 28} (r : Fin 28) {k : ℕ}
+    (hi : i.val < k ∨ i = outReg) (hr : k ≤ r.val ∧ r ≠ outReg) (x : Data 28) (v : ℕ) :
+    (x.set r v).regs i = x.regs i :=
+  Data.set_regs_of_ne (ne_of_lt_or_out r hi hr) v
+
+private theorem set_regs_of_keep15 {i : Fin 28} (r : Fin 28)
+    (hi : i.val < 15 ∨ i = rowBase ∨ i = outReg)
+    (hr : 15 ≤ r.val ∧ r ≠ rowBase ∧ r ≠ outReg) (x : Data 28) (v : ℕ) :
+    (x.set r v).regs i = x.regs i :=
+  Data.set_regs_of_ne (ne_of_keep15 r hi hr) v
+
+private theorem set_regs_of_lt_ne_cur {i : Fin 28} (r : Fin 28) {k : ℕ}
+    (hi : i.val < k ∧ i ≠ cursor ∨ i = outReg) (hr : k ≤ r.val ∧ r ≠ outReg)
+    (x : Data 28) (v : ℕ) : (x.set r v).regs i = x.regs i :=
+  Data.set_regs_of_ne (ne_of_lt_ne_cur r hi hr) v
+
+private theorem set_regs_cursor_of_lt_ne_cur {i : Fin 28} {k : ℕ}
+    (hi : i.val < k ∧ i ≠ cursor ∨ i = outReg) (x : Data 28) (v : ℕ) :
+    (x.set cursor v).regs i = x.regs i :=
+  Data.set_regs_of_ne (ne_cursor_of_lt_ne_cur hi) v
+
 private theorem matMem_frame {mem₀ mem₁ : ℕ → ℕ} {base w lo hi : ℕ}
     {M : Matrix (Fin w) (Fin w) ℕ} (hM : MatMem mem₀ base w M)
     (hf : FrameOutside lo hi mem₀ mem₁) (hdisj : base + w * w ≤ lo ∨ hi ≤ base) :
@@ -3046,7 +3061,8 @@ private theorem zeroSlice_post_core {p w workBase b l : ℕ} {x z : Data 28}
     CoreRegs p w workBase z ∧ ∀ i : Fin 28, i.val < 16 ∨ i = outReg → z.regs i = x.regs i := by
   have hreg : ∀ i : Fin 28, i.val < 16 ∨ i = outReg → z.regs i = x.regs i := fun i hi => by
     rw [hz i (ne_of_lt_or_out jReg hi (by decide)) (ne_of_lt_or_out addr1 hi (by decide))]
-    wram_simp [ne_of_lt_or_out tmpC hi (by decide), ne_of_lt_or_out rowBase hi (by decide)]
+    simp only [set_regs_of_lt_or_out tmpC hi (by decide),
+      set_regs_of_lt_or_out rowBase hi (by decide)]
   exact ⟨coreRegs_of_eq h fun i hi => hreg i (Or.inl (by omega)), hreg⟩
 
 private theorem copySlice_post_core {p w workBase d s l : ℕ} {x z : Data 28}
@@ -3057,8 +3073,9 @@ private theorem copySlice_post_core {p w workBase d s l : ℕ} {x z : Data 28}
   have hreg : ∀ i : Fin 28, i.val < 16 ∨ i = outReg → z.regs i = x.regs i := fun i hi => by
     rw [hz i (ne_of_lt_or_out jReg hi (by decide)) (ne_of_lt_or_out addr1 hi (by decide))
       (ne_of_lt_or_out addr2 hi (by decide)) (ne_of_lt_or_out val1 hi (by decide))]
-    wram_simp [ne_of_lt_or_out tmpC hi (by decide), ne_of_lt_or_out pivBase hi (by decide),
-      ne_of_lt_or_out rowBase hi (by decide)]
+    simp only [set_regs_of_lt_or_out tmpC hi (by decide),
+      set_regs_of_lt_or_out pivBase hi (by decide),
+      set_regs_of_lt_or_out rowBase hi (by decide)]
   exact ⟨coreRegs_of_eq h fun i hi => hreg i (Or.inl (by omega)), hreg⟩
 
 private abbrev WordFit (ω p w workBase : ℕ) : Prop :=
@@ -3360,9 +3377,9 @@ private theorem reduceRowOuterBody_spec {ω p w workBase rBase : ℕ} (s : Data 
         rw [hz_reg i (ne_of_keep15 jReg hi (by decide)) (ne_of_keep15 addr1 hi (by decide))
           (ne_of_keep15 addr2 hi (by decide)) (ne_of_keep15 val1 hi (by decide))
           (ne_of_keep15 val2 hi (by decide))]
-        wram_simp [ne_of_keep15 tmpB hi (by decide), ne_of_keep15 tmpA hi (by decide),
-          ne_of_keep15 addr2 hi (by decide), ne_of_keep15 val1 hi (by decide),
-          ne_of_keep15 addr1 hi (by decide)]
+        simp only [set_regs_of_keep15 tmpB hi (by decide), set_regs_of_keep15 tmpA hi (by decide),
+          set_regs_of_keep15 addr2 hi (by decide), set_regs_of_keep15 val1 hi (by decide),
+          set_regs_of_keep15 addr1 hi (by decide)]
     have hzc : CoreRegs p w workBase z := coreRegs_of_keep15 sc hz_keep
     have hz_pb : z.regs pivBase = workBase + 2 * w + w * w + s.regs cReg * w :=
       (hz_reg pivBase (by decide) (by decide) (by decide) (by decide) (by decide)).trans
@@ -3379,7 +3396,8 @@ private theorem reduceRowOuterBody_spec {ω p w workBase rBase : ℕ} (s : Data 
     refine (fun hreg => ⟨coreRegs_of_keep15 sc hreg, by wram_simp [hz_rb],
       by wram_simp; ring, by wram_simp, by rw [hstep_eq]; exact hz_row, hz_fr, hreg⟩)
       fun i hi => by
-        wram_simp [ne_of_keep15 cReg hi (by decide), ne_of_keep15 pivBase hi (by decide)]
+        simp only [set_regs_of_keep15 cReg hi (by decide),
+          set_regs_of_keep15 pivBase hi (by decide)]
         exact hz_keep i hi
   · have hstep_eq : reduceRowStep p w nextHas nextU curRow c₀ = curRow := by
       funext j
@@ -3387,9 +3405,9 @@ private theorem reduceRowOuterBody_spec {ω p w workBase rBase : ℕ} (s : Data 
     refine (fun hreg => ⟨coreRegs_of_keep15 sc hreg, by wram_simp [srb],
       by wram_simp; ring, by wram_simp, by rw [hstep_eq]; exact srow, fun _ _ => rfl, hreg⟩)
       fun i hi => by
-        wram_simp [ne_of_keep15 cReg hi (by decide), ne_of_keep15 pivBase hi (by decide),
-          ne_of_keep15 tmpA hi (by decide), ne_of_keep15 val1 hi (by decide),
-          ne_of_keep15 addr1 hi (by decide)]
+        simp only [set_regs_of_keep15 cReg hi (by decide),
+          set_regs_of_keep15 pivBase hi (by decide), set_regs_of_keep15 tmpA hi (by decide),
+          set_regs_of_keep15 val1 hi (by decide), set_regs_of_keep15 addr1 hi (by decide)]
 
 private theorem reduceRowCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     (hp : 1 < p) (hcore : CoreRegs p w workBase x) (hrb : x.regs rowBase = rBase)
@@ -3440,7 +3458,7 @@ private theorem reduceRowCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     omega
   · have hinit_reg : ∀ i : Fin 28, i.val < 15 ∨ i = rowBase ∨ i = outReg →
         ((x.set cReg 0).set pivBase (workBase + 2 * w + w * w)).regs i = x.regs i := fun i hi => by
-      wram_simp [ne_of_keep15 pivBase hi (by decide), ne_of_keep15 cReg hi (by decide)]
+      simp only [set_regs_of_keep15 pivBase hi (by decide), set_regs_of_keep15 cReg hi (by decide)]
     refine ⟨coreRegs_of_keep15 hcore hinit_reg, by wram_simp [hrb], ?_, ?_, fun _ _ => rfl,
       hinit_reg⟩
     · wram_simp
@@ -3507,9 +3525,9 @@ private theorem findPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
       have hne : row c₀ ≠ 0 := by omega
       refine (fun hreg => ⟨⟨coreRegs_of_keep15 hcore hreg, by wram_simp [srb], smem, ?_, hreg⟩,
         by wram_simp⟩) fun i hi => by
-        wram_simp [ne_of_keep15 cReg hi (by decide), ne_of_keep15 tmpA hi (by decide),
-          ne_of_keep15 tmpC hi (by decide), ne_of_keep15 val1 hi (by decide),
-          ne_of_keep15 addr1 hi (by decide)]
+        simp only [set_regs_of_keep15 cReg hi (by decide), set_regs_of_keep15 tmpA hi (by decide),
+          set_regs_of_keep15 tmpC hi (by decide), set_regs_of_keep15 val1 hi (by decide),
+          set_regs_of_keep15 addr1 hi (by decide)]
         exact sreg i hi
       rw [hfound_succ, hnone, show (if row c₀ ≠ 0 then some c₀ else none) = some c₀ by simp [hne]]
       exact ⟨by wram_simp, by wram_simp [c₀]⟩
@@ -3523,8 +3541,8 @@ private theorem findPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
       have hz : row c₀ = 0 := by omega
       refine (fun hreg => ⟨⟨coreRegs_of_keep15 hcore hreg, by wram_simp [srb], smem, ?_, hreg⟩,
         by wram_simp⟩) fun i hi => by
-        wram_simp [ne_of_keep15 cReg hi (by decide), ne_of_keep15 tmpC hi (by decide),
-          ne_of_keep15 val1 hi (by decide), ne_of_keep15 addr1 hi (by decide)]
+        simp only [set_regs_of_keep15 cReg hi (by decide), set_regs_of_keep15 tmpC hi (by decide),
+          set_regs_of_keep15 val1 hi (by decide), set_regs_of_keep15 addr1 hi (by decide)]
         exact sreg i hi
       rw [hfound_succ, hnone, show (if row c₀ ≠ 0 then some c₀ else none) = none by simp [hz]]
       wram_simp [htmp0]
@@ -3536,7 +3554,7 @@ private theorem findPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
         rw [hf] at hfound
         refine (fun hreg => ⟨⟨coreRegs_of_keep15 hcore hreg, by wram_simp [srb], smem, ?_, hreg⟩,
           by wram_simp⟩) fun i hi => by
-          wram_simp [ne_of_keep15 cReg hi (by decide), ne_of_keep15 tmpC hi (by decide)]
+          simp only [set_regs_of_keep15 cReg hi (by decide), set_regs_of_keep15 tmpC hi (by decide)]
           exact sreg i hi
         rw [hfound_succ, hf]
         exact ⟨by wram_simp [hfound.1], by wram_simp [hfound.2]⟩
@@ -3544,8 +3562,8 @@ private theorem findPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     omega
   · have hinit_reg : ∀ i : Fin 28, i.val < 15 ∨ i = rowBase ∨ i = outReg →
         (((x.set tmpC 0).set tmpA 0).set cReg 0).regs i = x.regs i := fun i hi => by
-      wram_simp [ne_of_keep15 cReg hi (by decide), ne_of_keep15 tmpA hi (by decide),
-        ne_of_keep15 tmpC hi (by decide)]
+      simp only [set_regs_of_keep15 cReg hi (by decide), set_regs_of_keep15 tmpA hi (by decide),
+        set_regs_of_keep15 tmpC hi (by decide)]
     refine ⟨coreRegs_of_keep15 hcore hinit_reg, by wram_simp [hrb], rfl, ?_, hinit_reg⟩
     have hc0 : (((x.set tmpC 0).set tmpA 0).set cReg 0).regs cReg = 0 := by wram_simp
     rw [hc0, show foundAt 0 = none by simp [foundAt]]
@@ -3602,8 +3620,9 @@ private theorem normRowLoop_spec {ω p w workBase rBase inv : ℕ} (m : Data 28)
     wram_exec [sc.hp, sc.hone, srb, spb, sinv, hrow_j]
     refine (fun hreg => ⟨⟨coreRegs_of_keep15 hmc hreg, by wram_simp [srb], by wram_simp [spb],
       by wram_simp [sinv], ?_, ?_, ?_, hreg⟩, by wram_simp⟩) fun i hi => by
-      wram_simp [ne_of_keep15 jReg hi (by decide), ne_of_keep15 addr2 hi (by decide),
-        ne_of_keep15 val1 hi (by decide), ne_of_keep15 addr1 hi (by decide)]
+      simp only [Data.write_regs, set_regs_of_keep15 jReg hi (by decide),
+        set_regs_of_keep15 addr2 hi (by decide), set_regs_of_keep15 val1 hi (by decide),
+        set_regs_of_keep15 addr1 hi (by decide)]
       exact sreg i hi
     · intro c
       wram_simp [show workBase + w + w * w + c.val ≠
@@ -3685,9 +3704,10 @@ private theorem insertPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     fun i hi => by
       rw [hm_reg i (ne_of_keep15 tmpA hi (by decide)) (ne_of_keep15 tmpB hi (by decide))
         (ne_of_keep15 tmpC hi (by decide)) (ne_of_keep15 tmpD hi (by decide))]
-      wram_simp [ne_of_keep15 tmpB hi (by decide), ne_of_keep15 tmpA hi (by decide),
-        ne_of_keep15 addr2 hi (by decide), ne_of_keep15 pivBase hi (by decide),
-        ne_of_keep15 val1 hi (by decide), ne_of_keep15 addr1 hi (by decide)]
+      simp only [Data.write_regs, set_regs_of_keep15 tmpB hi (by decide),
+        set_regs_of_keep15 tmpA hi (by decide), set_regs_of_keep15 addr2 hi (by decide),
+        set_regs_of_keep15 pivBase hi (by decide), set_regs_of_keep15 val1 hi (by decide),
+        set_regs_of_keep15 addr1 hi (by decide)]
   have hmc : CoreRegs p w workBase m := coreRegs_of_keep15 hcore hm_keep
   have hm_rb : m.regs rowBase = rBase := (hm_keep rowBase (Or.inr (Or.inl rfl))).trans hrb
   have hm_pb : m.regs pivBase = workBase + 2 * w + w * w + piv.val * w :=
@@ -3715,8 +3735,8 @@ private theorem insertPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     wram_simp [show rBase + j.val ≠ workBase + w + w * w + piv.val by omega]
     exact hrow_mem j
   refine WP.of_spec (normRowLoop_spec (m.set jReg 0) hp
-    (coreRegs_of_eq hmc fun _ hi => Data.set_regs_of_ne (ne_of_val_lt jReg hi (by decide)))
-    (by wram_simp [hm_rb]) piv (by wram_simp [hm_pb]) (by wram_simp) (by wram_simp [hm_inv])
+    (coreRegs_of_eq hmc fun _ hi => set_regs_of_val_lt jReg hi (by decide) _ _)
+    (by wram_simp [hm_rb]) piv (by wram_simp [hm_pb]) (by wram_simp) (by wram_simp [hm_inv, inv])
     hinv_lt hrb_ge hrb_le hrow_lt hm_nh hm_nu hm_row hfit) ?_
   rintro y ⟨ynh, ynu, yfr, yc, yreg⟩
   have hsize_le : (p - 2).size ≤ Nat.log 2 p + 1 :=
@@ -3775,6 +3795,7 @@ private theorem echelonShape_insertRowNat {p w : ℕ} (hprime : p.Prime)
     have hcnt := pivotCount_update_one hpiv0
     dsimp only [insertRowNat]
     rw [hfn]
+    dsimp only
     exact ⟨echelonShape_insertPivot hprime hsh hr_lt hrpiv_ne hr_before, by omega, hcnt⟩
 
 private def rowBaseTime (w : ℕ) : ℕ := 11 * w * w + 23 * w + 13
@@ -3825,7 +3846,7 @@ private theorem insertRowCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
     refine (fun hreg => ⟨by
       wram_simp [rowBaseTime]
       omega, ?_, ?_, ?_, ?_, coreRegs_of_keep15 hcore hreg, hreg⟩) fun i hi => by
-      wram_simp [ne_of_keep15 tmpC hi (by decide)]
+      simp only [set_regs_of_keep15 tmpC hi (by decide)]
       exact (hz2_reg i hi).trans (hz1_reg i hi)
     · dsimp only [insertRowNat]
       rw [hfn]
@@ -3936,10 +3957,12 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
     refine (fun hreg => ⟨⟨coreRegs_of_lt14 hcore hreg,
       by wram_simp; ring, by wram_simp; ring, by wram_simp [shrb], by wram_simp [shpb],
       by wram_simp [shca], ?_, ?_, hreg⟩, by wram_simp⟩) fun i hi => by
-      wram_simp [ne_of_lt_or_out uReg hi (by decide), ne_of_lt_or_out tmpB hi (by decide),
-        ne_of_lt_or_out tmpD hi (by decide), ne_of_lt_or_out val2 hi (by decide),
-        ne_of_lt_or_out addr2 hi (by decide), ne_of_lt_or_out val1 hi (by decide),
-        ne_of_lt_or_out addr1 hi (by decide)]
+      rw [set_regs_of_lt_or_out uReg hi (by decide), set_regs_of_lt_or_out tmpB hi (by decide),
+        set_regs_of_lt_or_out tmpD hi (by decide), Data.write_regs,
+        set_regs_of_lt_or_out val2 hi (by decide), set_regs_of_lt_or_out val2 hi (by decide),
+        set_regs_of_lt_or_out val2 hi (by decide), set_regs_of_lt_or_out addr2 hi (by decide),
+        set_regs_of_lt_or_out val1 hi (by decide), set_regs_of_lt_or_out val1 hi (by decide),
+        set_regs_of_lt_or_out val1 hi (by decide), set_regs_of_lt_or_out addr1 hi (by decide)]
       exact sreg i hi
     · intro u j
       by_cases huj : u = u₀ ∧ t.col = j.val
@@ -4068,10 +4091,10 @@ private theorem termLoop_spec {ω p w workBase : ℕ} (hp : 0 < p)
       · exact Nat.mod_lt _ hp
       · exact hW₀_lt u j
     refine WP.of_spec (termRowLoop_spec _ hp (coreRegs_of_eq hcore fun i hi => by
-        wram_simp [ne_of_val_lt tmpB hi (by decide), ne_of_val_lt tmpD hi (by decide),
-          ne_of_val_lt uReg hi (by decide), ne_of_val_lt cursor hi (by decide),
-          ne_of_val_lt tmpA hi (by decide), ne_of_val_lt pivBase hi (by decide),
-          ne_of_val_lt rowBase hi (by decide)])
+        simp only [set_regs_of_val_lt tmpB hi (by decide), set_regs_of_val_lt tmpD hi (by decide),
+          set_regs_of_val_lt uReg hi (by decide), set_regs_of_val_lt cursor hi (by decide),
+          set_regs_of_val_lt tmpA hi (by decide), set_regs_of_val_lt pivBase hi (by decide),
+          set_regs_of_val_lt rowBase hi (by decide)])
       t ht_cur.1 ht_cur.2.1 ht_cur.2.2 hU_lt hW₀_lt hcu_mem hW_mem (by wram_simp)
       (by wram_simp [hcore.hcu]) (by wram_simp [hcore.hwm]) (by wram_simp [hmem0])
       (by wram_simp [hmem1']) (by wram_simp [hmem2']) hfit) ?_
@@ -4082,7 +4105,7 @@ private theorem termLoop_spec {ω p w workBase : ℕ} (hp : 0 < p)
       (hz1_reg cursor (Or.inl (by decide))).trans (by wram_simp)
     wram_exec [hz1_core.hone, hz1_tr]
     refine WP.of_spec (ih hts_wf (pos + 3) (by omega) W₁ hW₁_lt _
-      (coreRegs_of_eq hz1_core fun _ hi => Data.set_regs_of_ne (ne_of_val_lt termsRem hi (by decide)))
+      (coreRegs_of_eq hz1_core fun _ hi => set_regs_of_val_lt termsRem hi (by decide) _ _)
       (by wram_simp [hz1_cur]) (by wram_simp)
       (matMem_frame hcu_mem hz1_fr (Or.inl (by omega))) hz1_W
       (holdsList_frame hst3 hz1_fr (Or.inl (by simp only [List.length_append]; omega)))) ?_
@@ -4099,10 +4122,11 @@ private theorem termLoop_spec {ω p w workBase : ℕ} (hp : 0 < p)
     · have hlt14 := lt_or_out_of_lt_ne_cur (m := 14) (by decide) hi
       rw [hz2_reg i hi, Data.set_regs_of_ne (ne_of_lt_ne_cur termsRem hi (by decide)),
         hz1_reg i hlt14]
-      wram_simp [ne_of_lt_or_out tmpB hlt14 (by decide), ne_of_lt_or_out tmpD hlt14 (by decide),
-        ne_of_lt_or_out uReg hlt14 (by decide), ne_cursor_of_lt_ne_cur hi,
-        ne_of_lt_or_out tmpA hlt14 (by decide), ne_of_lt_or_out pivBase hlt14 (by decide),
-        ne_of_lt_or_out rowBase hlt14 (by decide)]
+      simp only [set_regs_of_lt_or_out tmpB hlt14 (by decide),
+        set_regs_of_lt_or_out tmpD hlt14 (by decide), set_regs_of_lt_or_out uReg hlt14 (by decide),
+        set_regs_cursor_of_lt_ne_cur hi, set_regs_of_lt_or_out tmpA hlt14 (by decide),
+        set_regs_of_lt_or_out pivBase hlt14 (by decide),
+        set_regs_of_lt_or_out rowBase hlt14 (by decide)]
 
 private theorem echelonShape_foldl_insertRowNat {p w : ℕ} (hprime : p.Prime)
     {W : Matrix (Fin w) (Fin w) ℕ} (hW_lt : ∀ u j, W u j < p)
@@ -4237,7 +4261,8 @@ private theorem insertAllRowsLoop_spec {ω p w workBase : ℕ} (hprime : p.Prime
       wram_exec [hz1_core.hw, hz1_core.hone, hz1_rb, hz1_u]
       refine WP.of_spec (ih (k + 1) (by omega) _
         (coreRegs_of_eq hz1_core fun i hi => by
-          wram_simp [ne_of_val_lt uReg hi (by decide), ne_of_val_lt rowBase hi (by decide)])
+          simp only [set_regs_of_val_lt uReg hi (by decide),
+            set_regs_of_val_lt rowBase hi (by decide)])
         (by wram_simp) (by wram_simp; ring)
         (hst_succ.symm ▸ hz1_nh) (hst_succ.symm ▸ hz1_nu)
         (insertAllRows_tail_mem hz1_Wfr sWrem)) ?_
@@ -4246,7 +4271,8 @@ private theorem insertAllRowsLoop_spec {ω p w workBase : ℕ} (hprime : p.Prime
         fun i hi => ?_⟩
       · wram_simp
         rw [← hst_succ]
-        have hle1 : pivotCount (stAt k).fst ≤ pivotCount (stAt (k + 1)).fst := hst_succ.symm ▸ hcnt_le1
+        have hle1 : pivotCount (stAt k).fst ≤ pivotCount (stAt (k + 1)).fst :=
+          hst_succ.symm ▸ hcnt_le1
         have hmul_tel :
             (pivotCount (stAt w).fst - pivotCount (stAt (k + 1)).fst) * pivExtraTime p w +
             (pivotCount (stAt (k + 1)).fst - pivotCount (stAt k).fst) * pivExtraTime p w =
@@ -4262,7 +4288,8 @@ private theorem insertAllRowsLoop_spec {ω p w workBase : ℕ} (hprime : p.Prime
           · exact Or.inl (by omega)
           · exact Or.inr (Or.inr h)
         rw [hz2_reg i hi]
-        wram_simp [ne_of_lt_or_out uReg hi (by decide), ne_of_lt_or_out rowBase hi (by decide)]
+        simp only [set_regs_of_lt_or_out uReg hi (by decide),
+          set_regs_of_lt_or_out rowBase hi (by decide)]
         exact hz1_reg i hlt15
   have hdone := hloop w 0 (by omega) x hcore hu0 (by simpa using hrb0) hnh_mem hnu_mem
     (fun u j _ => hW_mem u j)
@@ -4298,8 +4325,9 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   obtain ⟨hmem_glen, hst_g⟩ := Block.holdsList_cons_iff.mp hstream
   unfold groupBody
   wram_exec [hcore.hwm, hcore.hw2]
-  refine WP.of_spec (zeroSliceCode_spec _ (by wram_simp [hcore.hzero])
-    (by wram_simp [hcore.hone]) (by wram_simp) (by wram_simp) (hfit.of_le (by omega))) ?_
+  refine WP.of_spec (zeroSliceCode_spec (base := workBase + 2 * w + 2 * (w * w)) (len := w * w) _
+    (by wram_simp [hcore.hzero]) (by wram_simp [hcore.hone]) (by wram_simp) (by wram_simp)
+    (hfit.of_le (by omega))) ?_
   rintro z₁ ⟨hz1_zero, hz1_fr, hz1_reg⟩
   obtain ⟨hz1_core, hz1_keep⟩ := zeroSlice_post_core hcore hz1_reg
   have hz1_cur : z₁.regs cursor = pos := (hz1_keep cursor (Or.inl (by decide))).trans hcur
@@ -4317,7 +4345,8 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
     holdsList_frame hst_g hz1_fr (Or.inl (by simp only [List.length_append, hglen_3]; omega))
   refine WP.of_spec (termLoop_spec hp0 hU_lt g hg_wf rest (pos + 1) (by omega) 0 (fun _ _ => hp0) _
     (coreRegs_of_eq hz1_core fun i hi => by
-      wram_simp [ne_of_val_lt cursor hi (by decide), ne_of_val_lt termsRem hi (by decide)])
+      simp only [set_regs_of_val_lt cursor hi (by decide),
+        set_regs_of_val_lt termsRem hi (by decide)])
     (by wram_simp) (by wram_simp) hz1_cu hW0_mem hz1_st hfit) ?_
   rintro z₂ ⟨hz2_cur, hz2_W, hz2_fr, hz2_core, hz2_reg⟩
   wram_exec [hz2_core.hzero, hz2_core.hwm]
@@ -4328,7 +4357,8 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
     matMem_frame (matMem_frame hnu_mem hz1_fr (Or.inl (by omega))) hz2_fr (Or.inl (by omega))
   refine WP.of_spec (insertAllRowsLoop_spec hprime hW_spec.1 hsh₀ _
     (coreRegs_of_eq hz2_core fun i hi => by
-      wram_simp [ne_of_val_lt rowBase hi (by decide), ne_of_val_lt uReg hi (by decide)])
+      simp only [set_regs_of_val_lt rowBase hi (by decide),
+        set_regs_of_val_lt uReg hi (by decide)])
     (by wram_simp) (by wram_simp) hz2_nh hz2_nu hz2_W hfit) ?_
   rintro z₃ ⟨hz3_nh, hz3_nu, hz3_fr, hz3_core, hz3_reg⟩
   have hz3_grem : z₃.regs groupsRem = grem + 1 :=
@@ -4346,7 +4376,7 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
       (pivotCount (processGroupNat p w currU st₀ g).fst - pivotCount st₀.fst) * pivExtraTime p w
     dsimp only [processGroupNat]
     omega, by wram_simp [hz3_cur], by wram_simp, hz3_nh, hz3_nu, fun a ha => ?_,
-    coreRegs_of_eq hz3_core fun _ hi => Data.set_regs_of_ne (ne_of_val_lt groupsRem hi (by decide)),
+    coreRegs_of_eq hz3_core fun _ hi => set_regs_of_val_lt groupsRem hi (by decide) _ _,
     fun i hi => ?_⟩
   · rw [Data.set_mem_apply, hz3_fr a ha, Data.set_mem_apply, Data.set_mem_apply,
       hz2_fr a (by omega), Data.set_mem_apply, Data.set_mem_apply, hz1_fr a (by omega),
@@ -4357,9 +4387,10 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
       · exact Or.inl ⟨by omega, hc⟩
       · exact Or.inr h
     rw [Data.set_regs_of_ne (ne_of_lt_ne_cur groupsRem hi (by decide)), hz3_reg i hlt14]
-    wram_simp [ne_of_lt_or_out rowBase hlt14 (by decide), ne_of_lt_or_out uReg hlt14 (by decide)]
+    simp only [set_regs_of_lt_or_out rowBase hlt14 (by decide),
+      set_regs_of_lt_or_out uReg hlt14 (by decide)]
     rw [hz2_reg i hlt13]
-    wram_simp [ne_of_lt_ne_cur termsRem hi (by decide), ne_cursor_of_lt_ne_cur hi]
+    simp only [set_regs_of_lt_ne_cur termsRem hi (by decide), set_regs_cursor_of_lt_ne_cur hi]
     exact hz1_keep i (lt_or_out_of_lt_ne_cur (m := 16) (by decide) hi)
 
 private theorem length_le_length_flatMap_cons {α β : Type*}
@@ -4423,9 +4454,9 @@ private theorem groupLoop_spec {ω p w workBase : ℕ} (hprime : p.Prime)
       hcur hgrem hcu_mem hnh_mem hnu_mem hstream' hfit) ?_
     rintro z₁ ⟨hz1_cur, hz1_grem, hz1_nh, hz1_nu, hz1_fr, hz1_core, hz1_reg⟩
     set st₁ := processGroupNat p w currU st₀ g
-    obtain ⟨hsh_st1, hcnt_st1⟩ := echelonShape_processGroupNat hprime
+    obtain ⟨hsh_st1, hcnt_st1⟩ := echelonShape_processGroupNat hprime (currU := currU)
       (fun t ht => ⟨(hg_wf t ht).1, (hg_wf t ht).2.1⟩) hsh₀
-    have hcnt_gs := (echelonShape_foldl_processGroupNat hprime
+    have hcnt_gs := (echelonShape_foldl_processGroupNat hprime (currU := currU)
       (fun g' hg' t ht => ⟨(hgs_wf g' hg' t ht).1, (hgs_wf g' hg' t ht).2.1⟩) hsh_st1).2
     have hst_gs : Block.HoldsList (pos + 1 + 3 * g.length)
         (gs.flatMap encodeGroupTerms ++ rest) z₁.mem := by
@@ -4532,23 +4563,21 @@ private theorem layerBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   refine WP.of_spec (groupLoop_spec hprime hsh₀.U_lt gs hgs_wf rest (pos + 1) (by omega)
     (fun _ => 0, 0) hsh_zero _
     (coreRegs_of_eq hz2_core fun i hi => by
-      wram_simp [ne_of_val_lt cursor hi (by decide), ne_of_val_lt groupsRem hi (by decide)])
+      simp only [set_regs_of_val_lt cursor hi (by decide),
+        set_regs_of_val_lt groupsRem hi (by decide)])
     (by wram_simp) (by wram_simp) hz2_cu hz2_nh hz2_nu hz2_st hfit) ?_
   rintro z₃ ⟨hz3_cur, hz3_nh, hz3_nu, hz3_fr, hz3_core, hz3_reg⟩
   wram_exec [hz3_core.hch, hz3_core.hnh, hz3_core.hw]
   refine WP.of_spec (copySliceCode_spec (dst := workBase) (src := workBase + w + w * w) (len := w)
     _ (by wram_simp [hz3_core.hzero]) (by wram_simp [hz3_core.hone]) (by wram_simp) (by wram_simp)
-    (by wram_simp) (Or.inl (by omega))
-    (hfit.of_le (by have := max_le (a := workBase + w) (b := workBase + w + w * w + w)
-      (c := workBase + 2 * w + 3 * (w * w)) (by omega) (by omega); omega))) ?_
+    (by wram_simp) (Or.inl (by omega)) (hfit.of_le (max_le (by omega) (by omega)))) ?_
   rintro z₄ ⟨hz4_copy, hz4_fr, hz4_reg⟩
   obtain ⟨hz4_core, hz4_keep⟩ := copySlice_post_core hz3_core hz4_reg
   wram_exec [hz4_core.hcu, hz4_core.hnu, hz4_core.hw2]
   refine WP.of_spec (copySliceCode_spec (dst := workBase + w) (src := workBase + 2 * w + w * w)
     (len := w * w) _ (by wram_simp [hz4_core.hzero]) (by wram_simp [hz4_core.hone])
     (by wram_simp) (by wram_simp) (by wram_simp) (Or.inl (by omega))
-    (hfit.of_le (by have := max_le (a := workBase + w + w * w) (b := workBase + 2 * w + w * w + w * w)
-      (c := workBase + 2 * w + 3 * (w * w)) (by omega) (by omega); omega))) ?_
+    (hfit.of_le (max_le (by omega) (by omega)))) ?_
   rintro z₅ ⟨hz5_copy, hz5_fr, hz5_reg⟩
   obtain ⟨hz5_core, hz5_keep⟩ := copySlice_post_core hz4_core hz5_reg
   have hz5_lrem : z₅.regs layersRem = lrem + 1 :=
@@ -4561,7 +4590,7 @@ private theorem layerBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   have hf_rl : Fits ω lrem := hfit.of_le (by omega)
   wram_exec [hz5_core.hone, hz5_lrem]
   refine ⟨?_, by wram_simp [hz5_cur], by wram_simp, ?_, ?_, fun a ha => ?_,
-    coreRegs_of_eq hz5_core fun _ hi => Data.set_regs_of_ne (ne_of_val_lt layersRem hi (by decide))⟩
+    coreRegs_of_eq hz5_core fun _ hi => set_regs_of_val_lt layersRem hi (by decide) _ _⟩
   · wram_simp
     have hpiv_mul := Nat.mul_le_mul_right (pivExtraTime p w)
       ((Nat.sub_le _ (pivotCount (fun _ : Fin w => 0))).trans (pivotCount_le _))
@@ -4927,13 +4956,14 @@ private theorem encodeModSparseROABP_init_stream (inst : ModSparseROABP) :
       (Data.init input : Data 28).mem (1 + k) = input[k]'hk := fun k hk => by
     simp [Data.init, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
   refine ⟨by omega, hstream_len, by simp [Data.init],
-    by simpa only [hlayers_enc] using hinit_mem 0 (by omega),
-    by simpa only [hlayers_enc] using hinit_mem 1 (by omega),
-    by simpa only [hlayers_enc] using hinit_mem 2 (by omega),
-    by simpa only [hlayers_enc] using hinit_mem 3 (by omega),
-    by simpa only [hlayers_enc] using hinit_mem 4 (by omega),
+    by simpa [hlayers_enc] using hinit_mem 0 (by omega),
+    by simpa [hlayers_enc] using hinit_mem 1 (by omega),
+    by simpa [hlayers_enc] using hinit_mem 2 (by omega),
+    by simpa [hlayers_enc] using hinit_mem 3 (by omega),
+    by simpa [hlayers_enc] using hinit_mem 4 (by omega),
     fun hmem i => ?_⟩
   have hi : i.val < (groupsList.flatMap encodeGroupedLayerOf).length := by simpa using i.isLt
+  dsimp only [Block.read]
   change _ = (groupsList.flatMap encodeGroupedLayerOf ++ [])[i.val]
   rw [hmem (6 + i.val) (by omega)]
   have hget := hinit_mem (5 + i.val) (by omega)
@@ -4944,7 +4974,7 @@ private theorem encodeModSparseROABP_init_stream (inst : ModSparseROABP) :
   simp
 
 /-- Certified execution of `sparseRazShpilkaCode` from `Data.init (encodeModSparseROABP inst)`. -/
-theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
+private theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
     (hprime : inst.modulus.Prime) (hfit : FitsModROABPWidth inst ω) :
     ∃ y, ExecWithin ω sparseRazShpilkaCode (.init (encodeModSparseROABP inst)) y
         (modSparseROABPTime inst - 1) ∧
@@ -4992,11 +5022,15 @@ theorem exec_sparseRazShpilkaCode (inst : ModSparseROABP) (ω : ℕ)
     hwf_fit) ?_)).exists_execWithin
   rintro z₀ ⟨hz0_core, hz0_cur, hz0_lrem, hz0_ch, hz0_cu, hz0_m4, hz0_in⟩
   refine WP.seq (WP.of_spec (layerLoop_spec hprime groupsList hgroupsList_wf [] 6
-    (by simp only [List.length_nil, add_zero]; omega)
+    (by
+      dsimp only [workBase, input, groupsList, states] at hstream_len ⊢
+      simp only [List.length_nil, add_zero]
+      omega)
     (initStateNat w src') (echelonShape_initStateNat hprime.one_lt) z₀ hz0_core hz0_cur
     (by simpa [groupsList] using hz0_lrem) hz0_ch hz0_cu (hstream_of hz0_in) hwf_fit) ?_)
   rintro z₁ ⟨_, hz1_cu, hz1_fr, hz1_core⟩
-  have hz1_m4 : z₁.mem 4 = snk' := (hz1_fr 4 (by omega)).trans hz0_m4
+  have hz1_m4 : z₁.mem 4 = snk' :=
+    (hz1_fr 4 (by dsimp only [workBase, input] at hlen_ge5 ⊢; omega)).trans hz0_m4
   refine WP.of_spec (finalCheckCode_spec z₁ hz1_core hsnk_lt hz1_m4 hz1_cu hwf_fit) ?_
   rintro z₂ hz2_out
   refine ⟨?_, ?_⟩
@@ -5253,16 +5287,6 @@ private theorem decideIntWellFormed_polyTime :
   have h6 := allWith h6inner id' (encIntSparseROABP_layers_polyTime id')
   exact bool_and' (bool_and' (bool_and' (bool_and' (bool_and' h1 h2) h3) h4) h5) h6
 
-private theorem intModNat_polyTime :
-    ComputableInPolyTime (fun q : ℤ × ℕ => intModNat q.fst q.snd)
-      (encProd encIntBin encNat) encNat := by
-  have hneg := intBin_isNeg.comp (fst encIntBin encNat)
-  have habs := intBin_natAbs.comp (fst encIntBin encNat)
-  have hp := snd encIntBin encNat
-  have hr := binary_mod' habs hp
-  have hnegBranch := (hr.decide_eq' (const 0)).ite' (const 0) (binary_sub' hp hr)
-  exact (hneg.ite' hnegBranch hr).of_enc_eq fun q => by simp [intModNat]
-
 private theorem reduceMod_unary_polyTime :
     ComputableInPolyTime (fun q : IntSparseROABP × ℕ => q.fst.reduceMod q.snd)
       (encProd encIntSparseROABP encUnary) encModSparseROABP := by
@@ -5274,19 +5298,18 @@ private theorem reduceMod_unary_polyTime :
   have hterm : ComputableInPolyTime
       (fun r : ℕ × SparseIntCellTerm =>
         ({ row := r.snd.row, col := r.snd.col, exp := r.snd.exp,
-           coeff := intModNat r.snd.coeff r.fst } : SparseNatCellTerm))
+           coeff := (r.snd.coeff % (r.fst : ℤ)).toNat } : SparseNatCellTerm))
       (encProd encNat encSparseIntCellTerm) encSparseNatCellTerm :=
     encSparseNatCellTerm_mk_polyTime
       (encSparseIntCellTerm_row_polyTime (snd _ _))
       (encSparseIntCellTerm_col_polyTime (snd _ _))
       (encSparseIntCellTerm_exp_polyTime (snd _ _))
-      (intModNat_polyTime.comp
-        ((encSparseIntCellTerm_coeff_polyTime (snd _ _)).prod (fst _ _)))
+      (intBin_emodNat' (encSparseIntCellTerm_coeff_polyTime (snd _ _)) (fst _ _))
   have hlayer : ComputableInPolyTime
       (fun r : ℕ × List SparseIntCellTerm =>
         r.snd.map fun t =>
           ({ row := t.row, col := t.col, exp := t.exp,
-             coeff := intModNat t.coeff r.fst } : SparseNatCellTerm))
+             coeff := (t.coeff % (r.fst : ℤ)).toNat } : SparseNatCellTerm))
       (encProd encNat encSparseIntLayer) encSparseNatLayer :=
     mapWith hterm (fst encNat encSparseIntLayer) (snd encNat encSparseIntLayer)
   have hlayers := mapWith hlayer hp (encIntSparseROABP_layers_polyTime hinst)

@@ -14,7 +14,7 @@ meta import CslibFrontier.Algorithms.WordRAM.EditDistance.SubquadraticEditDistan
 # Concrete Non-Vacuity and Executed Word-RAM Witnesses for `SubquadraticEditDistance`
 
 Exercises the Masek–Paterson Four-Russians sub-quadratic edit-distance formalization
-(`blockTiledEditDist`, `fourRussiansEditDistCode`, `fourRussiansEditDistProgram`) on concrete
+(`blockTiledEditDist`, `fourRussiansEditDistProgram`) on concrete
 binary (`σ = 2`), ternary (`σ = 3`), and empty-string boundary witnesses, and checks strict `< n²`
 sub-quadratic step-count dominance concretely.
 -/
@@ -98,7 +98,7 @@ open Cslib.WordRAM
     decide (blockTiledEditDist 3 (by decide) 2 (by decide) ternWitness2.src ternWitness2.tgt = d),
     decide (blockTiledEditDist 3 (by decide) 3 (by decide) ternWitness2.src ternWitness2.tgt = d))
 
-/-! ## 3. Executed Word-RAM Runs (`Code.eval` and Flat `Cslib.WordRAM.run`) -/
+/-! ## 3. Executed Word-RAM Runs (Flat `Cslib.WordRAM.run`) -/
 
 /-- Execute the flat compiled `fourRussiansEditDistProgram` and verify both exact output against
 canonical `editDist Costs.unit` and compliance with `subquadraticEditDistSteps`. -/
@@ -112,41 +112,29 @@ private def checkFlatRun {σ : ℕ} (I : FinAlphabetPair σ) : Bool :=
   | some (outVal, steps) => decide (outVal = expected ∧ steps ≤ budget)
   | none => false
 
-/-- Execute the structured `fourRussiansEditDistCode` via `Code.eval` and verify `regAns` (`R[0]`)
-equals `editDist Costs.unit` within the step budget. -/
-private def checkCodeEval {σ : ℕ} (I : FinAlphabetPair σ) : Bool :=
-  let m := I.src.length
-  let n := I.tgt.length
-  let w := FinAlphabetPair.fixedLogWidth σ m n
-  let budget := subquadraticEditDistSteps σ m n
-  let expected := editDist Costs.unit I.src I.tgt
-  match fourRussiansEditDistCode.eval w 200 (.init I.encode) with
-  | some (st, steps) => decide (st.regs regAns = expected ∧ steps + 1 ≤ budget)
-  | none => false
+/-- info: true -/
+#guard_msgs in
+#eval checkFlatRun binWitness1
 
 /-- info: true -/
 #guard_msgs in
-#eval checkFlatRun binWitness1 && checkCodeEval binWitness1
+#eval checkFlatRun binWitness2
 
 /-- info: true -/
 #guard_msgs in
-#eval checkFlatRun binWitness2 && checkCodeEval binWitness2
+#eval checkFlatRun ternWitness1
 
 /-- info: true -/
 #guard_msgs in
-#eval checkFlatRun ternWitness1 && checkCodeEval ternWitness1
+#eval checkFlatRun ternWitness2
 
 /-- info: true -/
 #guard_msgs in
-#eval checkFlatRun ternWitness2 && checkCodeEval ternWitness2
+#eval checkFlatRun emptySrcWitness
 
 /-- info: true -/
 #guard_msgs in
-#eval checkFlatRun emptySrcWitness && checkCodeEval emptySrcWitness
-
-/-- info: true -/
-#guard_msgs in
-#eval checkFlatRun emptyTgtWitness && checkCodeEval emptyTgtWitness
+#eval checkFlatRun emptyTgtWitness
 
 /-! ## 4. Non-Vacuous Theorem Instantiations and Strict `< n²` Sub-Quadratic Witnesses -/
 
@@ -188,7 +176,6 @@ theorem binary_strict_subquadratic_witness :
   unfold subquadraticEditDistSteps
   dsimp only
   rw [ht]
-  unfold colBlocks
   omega
 
 /-- Concrete strict sub-quadratic witness for ternary alphabet (`σ = 3`) at `n = 2 ^ 80`:
@@ -209,7 +196,6 @@ theorem ternary_strict_subquadratic_witness :
   unfold subquadraticEditDistSteps
   dsimp only
   rw [ht]
-  unfold colBlocks
   omega
 
 /-- External clients can inspect width-obliviousness and `rand`-freeness directly. -/

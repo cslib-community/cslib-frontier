@@ -211,13 +211,21 @@ example :
   have hwf1 : emptyUnitMod3.WellFormed :=
     ⟨by decide, by decide, rfl, List.nodup_nil,
       by simp [emptyUnitMod3, emptyZeroMod3], by simp [emptyUnitMod3, emptyZeroMod3]⟩
-  refine ⟨(sparseRazShpilkaDecide_eq_true_iff emptyZeroMod3 (by decide) hwf0).mp (by decide),
-    ?_, by decide, by decide⟩
-  intro h0
-  have ht := (sparseRazShpilkaDecide_eq_true_iff emptyUnitMod3 (by decide) hwf1).mpr h0
-  have hf : sparseRazShpilkaDecide emptyUnitMod3 = false := by decide
-  rw [hf] at ht
-  cases ht
+  have hz0 : emptyZeroMod3.toMvPolynomial = 0 := by
+    simp [ModSparseROABP.toMvPolynomial, emptyZeroMod3]
+  have hnz1 : emptyUnitMod3.toMvPolynomial ≠ 0 := by
+    have : emptyUnitMod3.toMvPolynomial = 1 := by
+      simp [ModSparseROABP.toMvPolynomial, emptyUnitMod3, emptyZeroMod3]
+    rw [this]
+    exact one_ne_zero
+  have hd0 : sparseRazShpilkaDecide emptyZeroMod3 = true :=
+    (sparseRazShpilkaDecide_eq_true_iff emptyZeroMod3 (by decide) hwf0).mpr hz0
+  have hd1 : sparseRazShpilkaDecide emptyUnitMod3 = false := by
+    cases h : sparseRazShpilkaDecide emptyUnitMod3 with
+    | false => rfl
+    | true =>
+      exact absurd ((sparseRazShpilkaDecide_eq_true_iff emptyUnitMod3 (by decide) hwf1).mp h) hnz1
+  exact ⟨hz0, hnz1, hd0, hd1⟩
 
 /-! ### 3. Boolean-quotient reduction over `ZMod 2` -/
 
@@ -342,6 +350,8 @@ example :
 /-- At concrete single-word width `ω = 16`, `sparseRazShpilkaProgram` halts within
 `modSparseROABPTime` and outputs `1` on `cancelMod5` and `0` on `nonCancelMod5`. -/
 example :
+    ¬sparseRazShpilkaProgram.ReadsWidth ∧
+    sparseRazShpilkaProgram.IsRandFree ∧
     (∃ n ≤ modSparseROABPTime cancelMod5,
       Executes 16 sparseRazShpilkaProgram (State.init (encodeModSparseROABP cancelMod5)) 1 n) ∧
     (∃ n ≤ modSparseROABPTime nonCancelMod5,
@@ -363,7 +373,8 @@ example :
   have hv1 : v1 = 0 := by
     have hne : v1 ≠ 1 := fun h => nonCancelMod5_toMvPolynomial_ne_zero (hiff1.mp h)
     omega
-  exact ⟨⟨n0, hn0, hv0 ▸ hex0⟩, ⟨n1, hn1, hv1 ▸ hex1⟩⟩
+  exact ⟨not_readsWidth_sparseRazShpilkaProgram, isRandFree_sparseRazShpilkaProgram,
+    ⟨n0, hn0, hv0 ▸ hex0⟩, ⟨n1, hn1, hv1 ▸ hex1⟩⟩
 
 /-! ### 6. Multi-prime CRT and `SparseRatROABPPIT ∈ P` non-vacuity witnesses -/
 
@@ -418,7 +429,8 @@ private theorem evenNonzeroInt_reduceMod_two_three :
       List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
       algebraMap_eq]
     rw [← add_mul, ← map_add]
-    have h2 : ((intModNat (-3) 2 : ℕ) : ZMod 2) + ((intModNat 5 2 : ℕ) : ZMod 2) = 0 := by decide
+    have h2 : ((((-3 : ℤ) % (2 : ℤ)).toNat : ℕ) : ZMod 2) +
+        ((((5 : ℤ) % (2 : ℤ)).toNat : ℕ) : ZMod 2) = 0 := by decide
     rw [h2, map_zero, zero_mul]
     rfl
   · intro h0
@@ -441,24 +453,12 @@ private theorem evenNonzeroInt_reduceMod_two_three :
 private theorem cancelInt_reduceMod_eq_zero {p : ℕ} (hp : p.Prime) :
     (cancelInt.reduceMod p).toMvPolynomial = 0 := by
   have h01 : (0 : ℕ) < 2 ∧ (1 : ℕ) < 2 := by decide
-  have h3 : (intModNat (-3) p : ZMod p) + (intModNat 3 p : ZMod p) = 0 := by
-    have hm3 : (intModNat (-3) p : ZMod p) = ((-3 : ℤ) : ZMod p) := by
-      unfold intModNat
-      have hlt : (-3 : ℤ) < 0 := by decide
-      have habs : (-3 : ℤ).natAbs = 3 := rfl
-      simp only [hlt, ↓reduceIte, habs]
-      by_cases hdiv : 3 % p = 0
-      · simp only [hdiv, ↓reduceIte, Nat.cast_zero]
-        have hz : ((3 : ℕ) : ZMod p) = 0 :=
-          (ZMod.natCast_eq_zero_iff 3 p).mpr (Nat.dvd_of_mod_eq_zero hdiv)
-        simpa using congrArg Neg.neg hz.symm
-      · simp only [hdiv, ↓reduceIte]
-        rw [Nat.cast_sub (Nat.mod_lt 3 hp.pos).le, ZMod.natCast_self, zero_sub, ZMod.natCast_mod]
-        norm_num
-    have hp3 : (intModNat 3 p : ZMod p) = ((3 : ℤ) : ZMod p) := by
-      unfold intModNat
-      simp [ZMod.natCast_mod]
-    rw [hm3, hp3]
+  have h3 : ((((-3 : ℤ) % (p : ℤ)).toNat : ℕ) : ZMod p) +
+      ((((3 : ℤ) % (p : ℤ)).toNat : ℕ) : ZMod p) = 0 := by
+    have hcast : ∀ z : ℤ, ((((z % (p : ℤ)).toNat : ℕ) : ZMod p)) = (z : ZMod p) := fun z => by
+      have hnn : 0 ≤ z % (p : ℤ) := Int.emod_nonneg z (Int.natCast_ne_zero.mpr hp.pos.ne')
+      rw [← Int.cast_natCast (R := ZMod p), Int.toNat_of_nonneg hnn, ZMod.intCast_mod]
+    rw [hcast (-3), hcast 3]
     norm_num
   dsimp only [ModSparseROABP.toMvPolynomial, IntSparseROABP.reduceMod, cancelInt]
   simp only [h01, and_self, ↓reduceDIte]
