@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Order.Interval.Set.UnorderedInterval
+public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Analysis.Real.Sqrt
+public import Mathlib.Order.Interval.Set.UnorderedInterval
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -20,39 +20,40 @@ import Mathlib.Tactic.Ring
 /-!
 # Planar `120°` sectors, boundary normals, and oriented ray crossings
 
-Internal `ℝ × ℝ` geometry for `Z₃`-symmetric `120°` open sectors (`inOpenSector`), oriented ray
-crossings (`rayCross`), and Cramer's rule for `(0, 0) ∈ conv(z₀, z₁, z₂)`
-(`convex_zero_of_pos_det2`).
+`ℝ × ℝ` geometry for `Z₃`-symmetric `120°` open sectors (`inOpenSector`), oriented ray crossings
+(`rayCross`), and Cramer's rule for `(0, 0) ∈ conv(z₀, z₁, z₂)` (`convex_zero_of_pos_det2`).
 -/
 
--- This proof-only companion is intentionally private; sibling ThreeWayCut modules use import all.
-set_option linter.privateModule false
+public section
 
 open Real Set
 open scoped Interval
 
 namespace Cslib.Circuits.Frontier.TensorRank
 
-private def dot2 (u v : ℝ × ℝ) : ℝ :=
+/-- Planar Euclidean dot product on `ℝ × ℝ`. -/
+@[expose] def dot2 (u v : ℝ × ℝ) : ℝ :=
   u.1 * v.1 + u.2 * v.2
 
-private def det2 (u v : ℝ × ℝ) : ℝ :=
+/-- Planar `2 × 2` determinant on `ℝ × ℝ`. -/
+@[expose] def det2 (u v : ℝ × ℝ) : ℝ :=
   u.1 * v.2 - u.2 * v.1
 
-private def neg2 (z : ℝ × ℝ) : ℝ × ℝ :=
+/-- Componentwise negation on `ℝ × ℝ`. -/
+@[expose] def neg2 (z : ℝ × ℝ) : ℝ × ℝ :=
   (-z.1, -z.2)
 
 /-- Outward normals of the three `120°` boundary rays (`60°`, `180°`, `300°`). -/
-private noncomputable def normVec : Fin 3 → ℝ × ℝ
+@[expose] noncomputable def normVec : Fin 3 → ℝ × ℝ
   | 0 => (-√3 / 2, 1 / 2)
   | 1 => (0, -1)
   | 2 => (√3 / 2, 1 / 2)
 
 /-- Counterclockwise `120°` rotation on `ℝ × ℝ`. -/
-private noncomputable def rot120 (z : ℝ × ℝ) : ℝ × ℝ :=
+@[expose] noncomputable def rot120 (z : ℝ × ℝ) : ℝ × ℝ :=
   (-1 / 2 * z.1 - √3 / 2 * z.2, √3 / 2 * z.1 - 1 / 2 * z.2)
 
-private theorem normVec_sq (c : Fin 3) : (normVec c).1 ^ 2 + (normVec c).2 ^ 2 = 1 := by
+theorem normVec_sq (c : Fin 3) : (normVec c).1 ^ 2 + (normVec c).2 ^ 2 = 1 := by
   fin_cases c
   · dsimp [normVec]; ring_nf; rw [sq_sqrt (by norm_num)]; norm_num
   · dsimp [normVec]; norm_num
@@ -90,21 +91,21 @@ private theorem det2_neg2 (z₁ z₂ : ℝ × ℝ) : det2 (neg2 z₁) (neg2 z₂
 
 /-- The `c`-th open `120°` sector: strictly negative on `normVec c` and strictly positive on
 `normVec (c + 2)`. -/
-private def inOpenSector (c : Fin 3) (z : ℝ × ℝ) : Prop :=
+@[expose] def inOpenSector (c : Fin 3) (z : ℝ × ℝ) : Prop :=
   dot2 (normVec c) z < 0 ∧ 0 < dot2 (normVec (c + 2)) z
 
-private theorem inOpenSector_rot120 (c : Fin 3) (z : ℝ × ℝ) :
+theorem inOpenSector_rot120 (c : Fin 3) (z : ℝ × ℝ) :
     inOpenSector (c + 1) (rot120 z) ↔ inOpenSector c z := by
   have h2 : (c + 1) + 2 = (c + 2) + 1 := by fin_cases c <;> decide
   simp only [inOpenSector, h2, dot2_normVec_rot120]
 
-private theorem inOpenSector_unique {c₁ c₂ : Fin 3} {z : ℝ × ℝ}
+theorem inOpenSector_unique {c₁ c₂ : Fin 3} {z : ℝ × ℝ}
     (h₁ : inOpenSector c₁ z) (h₂ : inOpenSector c₂ z) : c₁ = c₂ := by
   by_contra hne
   have h : c₂ + 2 = c₁ ∨ c₁ + 2 = c₂ := by fin_cases c₁ <;> fin_cases c₂ <;> simp_all
   rcases h with rfl | rfl <;> linarith only [h₁.1, h₁.2, h₂.1, h₂.2]
 
-private theorem exists_inOpenSector_of_ne_zero {z : ℝ × ℝ}
+theorem exists_inOpenSector_of_ne_zero {z : ℝ × ℝ}
     (hz : ∀ c : Fin 3, dot2 (normVec c) z ≠ 0) : ∃ c : Fin 3, inOpenSector c z := by
   have hsum := sum_dot2_normVec z
   rcases lt_or_gt_of_ne (hz 0) with h0 | h0
@@ -118,7 +119,7 @@ private theorem exists_inOpenSector_of_ne_zero {z : ℝ × ℝ}
 
 /-- Oriented crossing of the positive boundary ray `{w | dot2 (normVec c) w = 0}` between `z₁` and
 `z₂`: opposite signs on `normVec c` paired with the matching orientation sign on `det2 z₁ z₂`. -/
-private def rayCross (c : Fin 3) (z₁ z₂ : ℝ × ℝ) : Prop :=
+@[expose] def rayCross (c : Fin 3) (z₁ z₂ : ℝ × ℝ) : Prop :=
   (dot2 (normVec c) z₁ < 0 ∧ 0 < dot2 (normVec c) z₂ ∧ 0 < det2 z₁ z₂) ∨
     (dot2 (normVec c) z₂ < 0 ∧ 0 < dot2 (normVec c) z₁ ∧ det2 z₁ z₂ < 0)
 
@@ -126,19 +127,19 @@ private theorem rayCross_rot120 (c : Fin 3) (z₁ z₂ : ℝ × ℝ) :
     rayCross (c + 1) (rot120 z₁) (rot120 z₂) ↔ rayCross c z₁ z₂ := by
   simp only [rayCross, dot2_normVec_rot120, det2_rot120]
 
-private theorem rayCross_comm (c : Fin 3) (z₁ z₂ : ℝ × ℝ) :
+theorem rayCross_comm (c : Fin 3) (z₁ z₂ : ℝ × ℝ) :
     rayCross c z₁ z₂ ↔ rayCross c z₂ z₁ := by
   have hdet : det2 z₂ z₁ = -det2 z₁ z₂ := by dsimp [det2]; ring
   simp only [rayCross, hdet, Left.neg_pos_iff, Left.neg_neg_iff]
   exact or_comm
 
-private theorem rayCross_disjoint_neg2 (c : Fin 3) (z₁ z₂ : ℝ × ℝ) :
+theorem rayCross_disjoint_neg2 (c : Fin 3) (z₁ z₂ : ℝ × ℝ) :
     ¬(rayCross c z₁ z₂ ∧ rayCross c (neg2 z₁) (neg2 z₂)) := by
   simp only [rayCross, dot2_neg2, det2_neg2]
   rintro ⟨⟨h1, h2, hd⟩ | ⟨h1, h2, hd⟩, ⟨h3, h4, hd'⟩ | ⟨h3, h4, hd'⟩⟩ <;>
     linarith only [h1, h2, h3, h4, hd, hd']
 
-private theorem rayCross_or_neg2_imp_mem_uIoc (c : Fin 3) (z₁ z₂ : ℝ × ℝ)
+theorem rayCross_or_neg2_imp_mem_uIoc (c : Fin 3) (z₁ z₂ : ℝ × ℝ)
     (h : rayCross c z₁ z₂ ∨ rayCross c (neg2 z₁) (neg2 z₂)) :
     (0 : ℝ) ∈ Ι (dot2 (normVec c) z₁) (dot2 (normVec c) z₂) := by
   rw [mem_uIoc]
@@ -199,7 +200,7 @@ private theorem rayCross_of_adj_sectors (c : Fin 3) {z₁ z₂ : ℝ × ℝ}
 
 /-- **Cramer's rule for `(0, 0) ∈ conv(z₀, z₁, z₂)`.** When all three cyclic determinants are
 strictly positive, `(0, 0)` is a convex combination of `z₀, z₁, z₂`. -/
-private theorem convex_zero_of_pos_det2 {z₀ z₁ z₂ : ℝ × ℝ}
+theorem convex_zero_of_pos_det2 {z₀ z₁ z₂ : ℝ × ℝ}
     (hd₀ : 0 < det2 z₀ z₁) (hd₁ : 0 < det2 z₁ z₂) (hd₂ : 0 < det2 z₂ z₀) :
     ∃ w₀ w₁ w₂ : ℝ, 0 ≤ w₀ ∧ 0 ≤ w₁ ∧ 0 ≤ w₂ ∧ w₀ + w₁ + w₂ = 1 ∧
       w₀ * z₀.1 + w₁ * z₁.1 + w₂ * z₂.1 = 0 ∧
@@ -216,7 +217,7 @@ private theorem convex_zero_of_pos_det2 {z₀ z₁ z₂ : ℝ × ℝ}
 open Classical in
 /-- Sum of `rayCross` indicators over `c : Fin 3` for an adjacent-sector pair `(z₁, z₂)` with
 nonzero determinant: at least `1` when `0 < det2 z₁ z₂` and at least `2` when `det2 z₁ z₂ < 0`. -/
-private theorem one_or_two_le_sum_rayCross (c : Fin 3) {z₁ z₂ : ℝ × ℝ}
+theorem one_or_two_le_sum_rayCross (c : Fin 3) {z₁ z₂ : ℝ × ℝ}
     (h₁ : inOpenSector c z₁) (h₂ : inOpenSector (c + 1) z₂) (hd : det2 z₁ z₂ ≠ 0) :
     1 ≤ (∑ k : Fin 3, if rayCross k z₁ z₂ then (1 : ℕ) else 0) ∧
       (det2 z₁ z₂ < 0 → 2 ≤ ∑ k : Fin 3, if rayCross k z₁ z₂ then (1 : ℕ) else 0) := by

@@ -7,17 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
--- `import all`: reads private `capAt` helpers from `Coefficient`, `BlockSample` / `blockMeasure`
--- from `SampleSpace`, quotient coloring / cut marginals from `QuotientColoring`, `badCount` /
--- `sum_cutAny_le_sum_badCount` from `BadCountPointwise`, and `integral_badCount_le_capAt` from
--- `DegreeThreeCap`.
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.DegreeThreeCap
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.DegreeThreeCap
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompression
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 import CslibFrontier.Foundations.Probability.SecondMoment
@@ -45,11 +39,6 @@ open MeasureTheory ProbabilityTheory Real Set
 namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
-
-attribute [local instance]
-  instIsProbabilityMeasure_gauss2
-  instIsProbabilityMeasure_gaussTie
-  instIsProbabilityMeasure_blockMeasure
 
 /-! ### Parameter selection and the global balanced `3`-way cut theorem -/
 

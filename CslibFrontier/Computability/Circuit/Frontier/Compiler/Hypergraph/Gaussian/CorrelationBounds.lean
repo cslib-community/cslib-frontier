@@ -8,20 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 
 /-!
 # Unit Vertex Rows and the Three Correlation Lower Bounds
 
-Private unit row embedding `hyperUnitRow` and the two-step pairwise, one-step spherical-cap
-center, and two-step star-cone correlation lower bounds imported via `import all` by
-`ParamSelection.lean` and `Layout.lean`.
+Unit row embedding `hyperUnitRow` and the two-step pairwise, one-step spherical-cap center, and
+two-step star-cone correlation lower bounds used by `ParamSelection.lean` and `Layout.lean`.
 -/
-
--- Internal proof-only helpers; downstream parameter-selection and layout modules import all.
-set_option linter.privateModule false
 
 public section
 
@@ -37,12 +33,17 @@ variable {σ : Signature} {n : ℕ} (c : Circuit σ n 1) (K₀ : ℕ)
 /-! ### Unit vertex rows and the three correlation lower bounds -/
 
 /-- Unit row of vertex `v : HyperNode c` at radius `2 * S`. -/
-private noncomputable def hyperUnitRow (r : ℕ) (θ : ℝ) (S : ℕ) (v : HyperNode c) :
+noncomputable def hyperUnitRow (r : ℕ) (θ : ℝ) (S : ℕ) (v : HyperNode c) :
     EuclideanSpace ℝ (HyperNode c) :=
   let a := WithLp.toLp 2 (walkMax c K₀ r θ (2 * S) (.inl v))
   ‖a‖⁻¹ • a
 
-private theorem norm_hyperUnitRow (r : ℕ) (θ : ℝ) (S : ℕ) (v : HyperNode c) :
+theorem hyperUnitRow_eq_zero_of_walkMax_eq_zero (r : ℕ) (θ : ℝ) (S : ℕ) (v z : HyperNode c)
+    (hw0 : walkMax c K₀ r θ (2 * S) (.inl v) z = 0) :
+    hyperUnitRow c K₀ r θ S v z = 0 := by
+  simp [hyperUnitRow, hw0]
+
+theorem norm_hyperUnitRow (r : ℕ) (θ : ℝ) (S : ℕ) (v : HyperNode c) :
     ‖hyperUnitRow c K₀ r θ S v‖ = 1 := by
   have h1 := one_le_norm_walkMax c K₀ r θ (2 * S) v
   dsimp only [hyperUnitRow]
@@ -52,7 +53,7 @@ private theorem hyperUnitRow_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (S : �
     0 ≤ hyperUnitRow c K₀ r θ S v z :=
   mul_nonneg (inv_nonneg.mpr (norm_nonneg _)) (walkMax_nonneg c K₀ r hθ (2 * S) (.inl v) z)
 
-private theorem inner_hyperUnitRow_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (S : ℕ)
+theorem inner_hyperUnitRow_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (S : ℕ)
     (u v : HyperNode c) : 0 ≤ ⟪hyperUnitRow c K₀ r θ S u, hyperUnitRow c K₀ r θ S v⟫ := by
   rw [PiLp.inner_apply]
   simp only [RCLike.inner_apply, conj_trivial]
@@ -113,7 +114,7 @@ private theorem two_mul_div_sub_le_inner_normalize {ι : Type*} [Fintype ι] {q 
 /-- **Two-step pairwise correlation lower bound:** for `S ≥ 1` and `u, v ∈ hyperEdge c e.1`,
 `⟪hyperUnitRow u, hyperUnitRow v⟫ ≥ 2 q₂' / (1 + q₂'²) - 4 D θ ^ (4S - 2)` where
 `q₂' = θ² / √(r (k - 1))`. -/
-private theorem twoStep_le_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
+theorem twoStep_le_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
     {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) {S : ℕ} (hS : 1 ≤ S) (e : PrunedEdge c K₀)
     {u v : HyperNode c} (hu : u ∈ hyperEdge c e.val) (hv : v ∈ hyperEdge c e.val) :
     let q₂' := θ ^ 2 / √((r : ℝ) * (((hyperEdge c e.val).card : ℝ) - 1))
@@ -156,7 +157,7 @@ private theorem twoStep_le_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r) (hfan : c
 `v ∈ hyperEdge c e.1`, there exists a unit center vector `w_e` (independent of `v`) with
 `⟪hyperUnitRow v, w_e⟫ ≥ 2 q₁' / (1 + q₁'²) - 2 D θ ^ (4S) / q₁'` where
 `q₁' = θ / √(√r * √(k - 1))`. -/
-private theorem oneStep_le_inner_hyperUnitRow_center {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
+theorem oneStep_le_inner_hyperUnitRow_center {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r)
     {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) {S : ℕ} (hS : 1 ≤ S) (e : PrunedEdge c K₀) :
     let q₁' := stepWeight c K₀ r θ (.inr e) (.inl (Classical.choose
       (Finset.card_pos.mp (Nat.zero_lt_of_lt e.property.1))))
@@ -186,8 +187,7 @@ private theorem oneStep_le_inner_hyperUnitRow_center {r : ℕ} (hr : 2 ≤ r) (h
   have hb_ge : q₁' ≤ ‖b‖ := by
     have hv₀_val : q₁' ≤ b v₀ := by
       have h1 := step_mul_walkMax_le c K₀ r θ m (x := .inr e) (y := .inl v₀) hv₀ v₀
-      have h2 : 1 ≤ walkMax c K₀ r θ m (.inl v₀) v₀ := by
-        simpa [walkMax] using walkMax_mono c K₀ r θ (Nat.zero_le m) (.inl v₀) v₀
+      have h2 : 1 ≤ walkMax c K₀ r θ m (.inl v₀) v₀ := one_le_walkMax_self c K₀ r θ m v₀
       rw [hm1, (hq₁'_eq_all v₀).1] at h1
       nlinarith
     have hsq : q₁' ^ 2 ≤ ‖b‖ ^ 2 := by
@@ -220,7 +220,7 @@ private theorem oneStep_le_inner_hyperUnitRow_center {r : ℕ} (hr : 2 ≤ r) (h
 cone tangent hypotheses hold at `q₂' = θ² / √(r (k - 1))`, the off-diagonal inner products of
 `hyperUnitRow` on `hyperEdge c e.1` average at least
 `(2 q₂' + (k - 2) q₂'²) / (1 + (k - 1) q₂'²) - 8 √D θ ^ (2S - 1)`. -/
-private theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r)
+theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r)
     (hfan : c.FanInAtMost r) {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) {S : ℕ} (hS : 1 ≤ S)
     (e : PrunedEdge c K₀) (hk : 3 ≤ (hyperEdge c e.val).card)
     (htan_lo : θ ^ 2 / √((r : ℝ) * (((hyperEdge c e.val).card : ℝ) - 1)) ≤
@@ -265,8 +265,8 @@ private theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤
   have ⟨v₀, hv₀⟩ := hs_ne
   have hM_nn (z : HyperNode c) : 0 ≤ M z :=
     (walkMax_nonneg c K₀ r hθ0.le m (.inl v₀) z).trans (hle_M_of_mem v₀ hv₀ z)
-  have hone (n : ℕ) (v : HyperNode c) : 1 ≤ walkMax c K₀ r θ n (.inl v) v := by
-    simpa [walkMax] using walkMax_mono c K₀ r θ (Nat.zero_le n) (.inl v) v
+  have hone (n : ℕ) (v : HyperNode c) : 1 ≤ walkMax c K₀ r θ n (.inl v) v :=
+    one_le_walkMax_self c K₀ r θ n v
   have one_le_norm (x : EuclideanSpace ℝ (HyperNode c)) (v : HyperNode c) (h : 1 ≤ x v) :
       1 ≤ ‖x‖ :=
     h.trans ((Real.le_norm_self _).trans (PiLp.norm_apply_le x v))

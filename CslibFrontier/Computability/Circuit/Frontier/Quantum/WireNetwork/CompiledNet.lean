@@ -7,18 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
--- `import all`: reads private active-decoupling, capped-wire-network, and single-cut inequality
--- lemmas from sibling `WireNetwork` modules.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.CappedNet
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.AcceptCutBounds
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.StateLinearCutBounds
-import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
+import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.CappedNet
+import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.AcceptCutBounds
+import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.StateLinearCutBounds
 
 /-!
 # Packaged compiled wire-segment tensor networks for quantum circuits

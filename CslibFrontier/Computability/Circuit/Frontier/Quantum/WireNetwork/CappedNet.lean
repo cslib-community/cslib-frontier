@@ -8,15 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `placeAct`, `evalAct` from `ActiveSplit`, private
--- `OpenState` / `CappedWireNet` from `OpenState`, and private 2-qubit splice steps from
--- `SpliceTwo`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
+import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTwo
 import Mathlib.Data.Fintype.Sum
 
 /-!
@@ -27,15 +21,12 @@ output leaves and component cycle-rank inequality (`OpenState.toCappedWireNet`),
 arbitrary active gate lists (`exists_cappedWireNet`).
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
 open Set Matrix
 open scoped Finset Kronecker
-
-attribute [local instance] OpenState.instFV OpenState.instDV OpenState.instFE OpenState.instDE
 
 private theorem OpenState.sum_comp_eq {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
@@ -231,23 +222,25 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
 
 /-- Every list of active gates compiles into a `CappedWireNet 4 W` (`d = 4`), and into a
 `CappedWireNet 3 W` (`d = 3`) when all arity-two gates satisfy `HasBondRankTwo`. -/
-private theorem exists_cappedWireNet {W : Type} [Fintype W] [DecidableEq W] [Nonempty W]
+theorem exists_cappedWireNet {W : Type} [Fintype W] [DecidableEq W] [Nonempty W]
     (L : List (ActiveGate W)) :
-    CappedWireNet 4 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length ∧
-      ((∀ g ∈ L, ∀ h : g.1.val = 2, HasBondRankTwo (h ▸ g.2.1)) →
-        CappedWireNet 3 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length) := by
+    CappedWireNet 4 W (evalAct L) (L.filter fun g => decide (g.arity.val = 2)).length ∧
+      ((∀ g ∈ L, ∀ h : g.arity.val = 2, HasBondRankTwo (h ▸ g.gate)) →
+        CappedWireNet 3 W (evalAct L) (L.filter fun g => decide (g.arity.val = 2)).length) := by
   suffices hopen :
-      Nonempty (OpenState 4 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length) ∧
-        ((∀ g ∈ L, ∀ h : g.1.val = 2, HasBondRankTwo (h ▸ g.2.1)) →
-          Nonempty (OpenState 3 W (evalAct L) (L.filter fun g => decide (g.1.val = 2)).length)) by
+      Nonempty (OpenState 4 W (evalAct L) (L.filter fun g => decide (g.arity.val = 2)).length) ∧
+        ((∀ g ∈ L, ∀ h : g.arity.val = 2, HasBondRankTwo (h ▸ g.gate)) →
+          Nonempty (OpenState 3 W (evalAct L)
+            (L.filter fun g => decide (g.arity.val = 2)).length)) by
     exact ⟨let ⟨S₄⟩ := hopen.1; S₄.toCappedWireNet (Or.inr rfl),
       fun hb => let ⟨S₃⟩ := hopen.2 hb; S₃.toCappedWireNet (Or.inl rfl)⟩
   induction L using List.reverseRecOn with
   | nil =>
     exact ⟨⟨openStateNil 4 W⟩, fun _ => ⟨openStateNil 3 W⟩⟩
   | append_singleton L g ih =>
-    have hlen_app : ((L ++ [g]).filter fun a => decide (a.1.val = 2)).length =
-        (L.filter fun a => decide (a.1.val = 2)).length + (if g.1.val = 2 then 1 else 0) := by
+    have hlen_app : ((L ++ [g]).filter fun a => decide (a.arity.val = 2)).length =
+        (L.filter fun a => decide (a.arity.val = 2)).length +
+          (if g.arity.val = 2 then 1 else 0) := by
       simp only [List.filter_append, List.filter_cons, List.filter_nil, List.length_append,
         decide_eq_true_eq]
       split_ifs <;> rfl
@@ -257,7 +250,7 @@ private theorem exists_cappedWireNet {W : Type} [Fintype W] [DecidableEq W] [Non
       simp only [evalAct, one_mul, Submonoid.coe_mul]
     rw [hlen_app, heval_app]
     obtain ⟨⟨S₄⟩, h₃⟩ := ih
-    rcases (by omega : g.1.val = 0 ∨ g.1.val = 1 ∨ g.1.val = 2) with h0 | h1 | h2
+    rcases (by omega : g.arity.val = 0 ∨ g.arity.val = 1 ∨ g.arity.val = 2) with h0 | h1 | h2
     · simp only [h0, (by decide : (0 : ℕ) ≠ 2), ↓reduceIte, add_zero]
       exact ⟨⟨openStateZero S₄ g h0⟩, fun hb =>
         let ⟨S₃⟩ := h₃ fun a ha => hb a (List.mem_append_left _ ha)

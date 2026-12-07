@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 public import Mathlib.Basic.Real.Basic
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -50,13 +50,13 @@ noncomputable def threeWayCapCoefficient : ℝ :=
   3 / 2 * gaussianCoefficient + 1 / 2 * (1 - √((1 + 2 * √2 / 3) / 2))
 
 /-- The parametric `3`-way mismatch bound at adjacent kernel correlation `ρ₀`. -/
-private noncomputable def capAt (ρ₀ : ℝ) : ℝ :=
+@[expose] noncomputable def capAt (ρ₀ : ℝ) : ℝ :=
   3 / 2 * straddleBound ρ₀ + 1 / 2 * (1 - √((1 + ρ₀) / 2))
 
-private theorem capAt_limit : capAt (2 * √2 / 3) = threeWayCapCoefficient := by
+theorem capAt_limit : capAt (2 * √2 / 3) = threeWayCapCoefficient := by
   rw [capAt, threeWayCapCoefficient, gaussianCoefficient_eq]
 
-private theorem capAt_le_three (ρ₀ : ℝ) : capAt ρ₀ ≤ 3 := by
+theorem capAt_le_three (ρ₀ : ℝ) : capAt ρ₀ ≤ 3 := by
   have hpi : 0 < π := pi_pos
   have harc : arccos ((1 + 3 * ρ₀) / 4) ≤ π := arccos_le_pi _
   have hstrad : straddleBound ρ₀ ≤ 3 / 2 := by

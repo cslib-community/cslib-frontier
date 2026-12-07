@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Communication.QuadFormSignRank
+public import CslibFrontier.Foundations.Data.Set.Card
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Data.Fintype.Sum
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -22,7 +22,7 @@ import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 Defines single-qubit acceptance probability `quantumAcceptProb`, Boolean correlation
 `quantumCorrelation`, computational-basis quadratic phase states `phaseState`, Boolean matrix-vector
 multiplication `boolMulVec`, and the bipartite `(2n) × (2n)` block matrix `linBlockMatrix` (proving
-its bisection cut-rank lower bound `half_le_cutRank_linBlockMatrix`), along with internal vertex-cut
+its bisection cut-rank lower bound `half_le_cutRank_linBlockMatrix`), along with vertex-cut
 amplitude and real-matrix factorization helpers.
 
 ## Main definitions
@@ -53,7 +53,7 @@ open Classical in
 /-- **Amplitude cut factorization.** In any `CappedWireNet`, across any vertex cut `P ⊆ V_fin`,
 `M y x` factors as a sum over `τ : G.edgeCut P → Bool` of
 `Φ_P(x_P, y_P, τ) * Ψ_{Pᶜ}(x_{Pᶜ}, y_{Pᶜ}, τ)`. -/
-private theorem amplitude_cut_factorization {V_fin E_fin W : Type}
+theorem amplitude_cut_factorization {V_fin E_fin W : Type}
     [Fintype V_fin] [Fintype E_fin] [DecidableEq E_fin]
     (G : Multigraph V_fin E_fin) (inVert outVert : W ↪ V_fin)
     (F : V_fin → (W → Bool) → (W → Bool) → (E_fin → Bool) → ℂ)
@@ -157,7 +157,7 @@ private theorem amplitude_cut_factorization {V_fin E_fin W : Type}
           simp only [glueE, hnot_in, ↓reduceDIte]
 
 
-private theorem glue_left_injective {n N : ℕ} (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool) :
+theorem glue_left_injective {n N : ℕ} (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool) :
     Function.Injective (fun x : Fin n → Bool => Quantum.glue e x x₀) := fun x₁ x₂ h =>
   funext fun i => by
     have hi : Quantum.glue e x₁ x₀ (e i) = Quantum.glue e x₂ x₀ (e i) := congrFun h (e i)
@@ -195,13 +195,14 @@ noncomputable def quantumCorrelation {n : ℕ} (S : Set (Fin n → Bool))
 /-- The `n`-qubit computational-basis phase state
 `2^{-n/2} ∑_{z : Bool^n} (-1)^{BitString.quadForm Q z} |Quantum.glue e z x₀⟩`, embedded via
 `Quantum.embedState`. -/
+@[expose]
 noncomputable def phaseState {n N : ℕ} (Q : Matrix (Fin n) (Fin n) (ZMod 2))
     (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool) : Quantum.Qubits N :=
   Quantum.embedState e x₀
     (WithLp.toLp 2 fun z : Fin n → Bool =>
       (((1 / √2) ^ n : ℝ) : ℂ) * (if BitString.quadForm Q z then -1 else 1))
 
-private theorem sq_one_div_sqrt_two_pow (n : ℕ) :
+theorem sq_one_div_sqrt_two_pow (n : ℕ) :
     ((1 / √2 : ℝ) ^ n) ^ 2 = (1 / 2 : ℝ) ^ n := by
   rw [← pow_mul, mul_comm n 2, pow_mul, div_pow, one_pow, Real.sq_sqrt (by norm_num)]
 
@@ -248,7 +249,7 @@ private theorem exists_lift_domRestrict {n N : ℕ} {α : Type*}
 /-- Given `Q_sub ⊆ ↥A` inducing `S = {i : Fin n | ⟨e i, _⟩ ∈ Q_sub}`, restricting
 `Quantum.glue e (glueS (a, b)) x₀` to `Q_sub` depends only on `a : S → Bool` and restricting to
 `Q_subᶜ` depends only on `b : ↥Sᶜ → Bool`. -/
-private theorem exists_lift_domRestrict_glue {n N : ℕ}
+theorem exists_lift_domRestrict_glue {n N : ℕ}
     (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool) {A : Set (Fin N)} (heA : Set.range e ⊆ A)
     (Q_sub : Set ↥A)
     [DecidablePred (· ∈ ({i : Fin n | (⟨e i, heA ⟨i, rfl⟩⟩ : ↥A) ∈ Q_sub} : Set (Fin n)))] :
@@ -271,13 +272,15 @@ private theorem exists_lift_domRestrict_glue {n N : ℕ}
 
 /-! ### Core single-cut bounds from `CappedWireNet` -/
 
-private def realCutLeft {α ι : Type*} (Φ : α → ι → ℂ) : Matrix α (ι × Bool) ℝ :=
+/-- Real left factor matrix splitting a complex family `Φ` into real and negated imaginary parts. -/
+def realCutLeft {α ι : Type*} (Φ : α → ι → ℂ) : Matrix α (ι × Bool) ℝ :=
   fun a p => if p.2 then -(Φ a p.1).im else (Φ a p.1).re
 
-private def realCutRight {β ι : Type*} (Ψ : β → ι → ℂ) : Matrix (ι × Bool) β ℝ :=
+/-- Real right factor matrix splitting a complex family `Ψ` into real and imaginary parts. -/
+def realCutRight {β ι : Type*} (Ψ : β → ι → ℂ) : Matrix (ι × Bool) β ℝ :=
   fun p b => if p.2 then (Ψ b p.1).im else (Ψ b p.1).re
 
-private theorem realCutLeft_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
+theorem realCutLeft_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
     (Φ : α → ι → ℂ) (Ψ : β → ι → ℂ) (a : α) (b : β) :
     (realCutLeft Φ * realCutRight Ψ) a b = (∑ τ : ι, Φ a τ * Ψ b τ).re := by
   rw [Complex.re_sum, Matrix.mul_apply, Fintype.sum_prod_type]
@@ -286,7 +289,7 @@ private theorem realCutLeft_mul_realCutRight_apply {α β ι : Type*} [Fintype �
   simp only [realCutLeft, realCutRight, Bool.false_eq_true, ↓reduceIte, neg_mul]
   ring
 
-private theorem realCutLeft_neg_I_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
+theorem realCutLeft_neg_I_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
     (Φ : α → ι → ℂ) (Ψ : β → ι → ℂ) (a : α) (b : β) :
     (realCutLeft (fun a' τ => -Complex.I * Φ a' τ) * realCutRight Ψ) a b =
       (∑ τ : ι, Φ a τ * Ψ b τ).im := by
@@ -296,7 +299,7 @@ private theorem realCutLeft_neg_I_mul_realCutRight_apply {α β ι : Type*} [Fin
     Complex.mul_im]
   ring
 
-private theorem card_cut_prod_bool {E_fin : Type} (Ecut : Set E_fin) [Fintype Ecut]
+theorem card_cut_prod_bool {E_fin : Type} (Ecut : Set E_fin) [Fintype Ecut]
     [DecidableEq Ecut] :
     (Fintype.card ((Ecut → Bool) × Bool) : ℝ) = 2 * (2 : ℝ) ^ Ecut.ncard := by
   have hE : Fintype.card Ecut = Ecut.ncard := by
@@ -304,14 +307,14 @@ private theorem card_cut_prod_bool {E_fin : Type} (Ecut : Set E_fin) [Fintype Ec
   simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, hE, mul_comm]
   push_cast; rfl
 
-private theorem sum_prod_subtype_compl_one {m : ℕ} (S : Set (Fin m)) [Fintype S] [Fintype ↥Sᶜ] :
+theorem sum_prod_subtype_compl_one {m : ℕ} (S : Set (Fin m)) [Fintype S] [Fintype ↥Sᶜ] :
     (∑ _a : S → Bool, ∑ _b : ↥Sᶜ → Bool, (1 : ℝ)) = (2 : ℝ) ^ m := by
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, Fintype.card_fun,
     Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
   rw [← pow_add, ← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, Nat.card_coe_set_eq,
     Nat.card_coe_set_eq, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
 
-private theorem run_ofLp_eq_matrix_apply {N : ℕ} (C : Quantum.Circuit N)
+theorem run_ofLp_eq_matrix_apply {N : ℕ} (C : Quantum.Circuit N)
     (x y : Fin N → Bool) :
     (C.run x).ofLp y = (C.matrix : Matrix _ _ ℂ) y x := by
   simp only [Quantum.Circuit.run, Quantum.Circuit.eval, Quantum.unitaryEquiv_apply,
@@ -324,16 +327,18 @@ def boolMulVec {n : ℕ} (M : Matrix (Fin n) (Fin n) (ZMod 2)) (x : Fin n → Bo
     Bool :=
   decide ((M *ᵥ fun j => BitString.bitVal (ZMod 2) (x j)) i = 1)
 
-private def inl2n (n : ℕ) (i : Fin n) : Fin (2 * n) :=
+/-- First half injection `Fin n → Fin (2 * n)` (`i ↦ i`). -/
+@[expose] def inl2n (n : ℕ) (i : Fin n) : Fin (2 * n) :=
   ⟨i.val, by omega⟩
 
-private def inr2n (n : ℕ) (j : Fin n) : Fin (2 * n) :=
+/-- Second half injection `Fin n → Fin (2 * n)` (`j ↦ n + j`). -/
+@[expose] def inr2n (n : ℕ) (j : Fin n) : Fin (2 * n) :=
   ⟨n + j.val, by omega⟩
 
-private theorem inl2n_injective (n : ℕ) : Function.Injective (inl2n n) :=
+theorem inl2n_injective (n : ℕ) : Function.Injective (inl2n n) :=
   fun _ _ h => Fin.ext (Fin.mk.inj h)
 
-private theorem inr2n_injective (n : ℕ) : Function.Injective (inr2n n) :=
+theorem inr2n_injective (n : ℕ) : Function.Injective (inr2n n) :=
   fun _ _ h => Fin.ext (Nat.add_left_cancel (Fin.mk.inj h))
 
 private theorem disjoint_range_inl2n_inr2n (n : ℕ) :
@@ -346,6 +351,7 @@ private theorem disjoint_range_inl2n_inr2n (n : ℕ) :
 
 /-- Bipartite `(2 n) × (2 n)` block matrix placing `R` on output rows `inr2n n` and input columns
 `inl2n n`. -/
+@[expose]
 noncomputable def linBlockMatrix (n : ℕ) (R : Matrix (Fin n) (Fin n) (ZMod 2)) :
     Matrix (Fin (2 * n)) (Fin (2 * n)) (ZMod 2) :=
   Matrix.extendBlock (inr2n n) (inl2n n) R
@@ -363,7 +369,7 @@ theorem half_le_cutRank_linBlockMatrix (n : ℕ) {t : ℕ}
     (fun _ _ h => Matrix.extendBlock_eq_zero R h)
     (by rw [Nat.card_eq_fintype_card, Fintype.card_fin]; omega) hU
 
-private theorem sign_dotProduct_eq_prod {α : Type*} (s : Finset α)
+theorem sign_dotProduct_eq_prod {α : Type*} (s : Finset α)
     (y : α → Bool) (v : α → ZMod 2) :
     (if decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) then (-1 : ℂ) else 1) =
       ∏ j ∈ s, if y j && decide (v j = 1) then (-1 : ℂ) else 1 := by

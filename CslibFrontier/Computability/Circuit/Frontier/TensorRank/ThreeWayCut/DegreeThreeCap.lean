@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `capAt` from `Coefficient`, planar ray-crossing helpers from
--- `PlanarGeometry`, Gaussian sample symmetries from `SampleSpace`, `edgeVec2` / `blockColor`
--- helpers from `QuotientColoring`, and `badCount` / `four_mul_badCount_le` from
--- `BadCountPointwise`.
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
@@ -35,8 +31,7 @@ and combines spherical-cap inner-product concavity with `measureReal_pi_prod_con
 establish `integral_badCount_le_capAt`.
 -/
 
--- This proof-only companion is intentionally private; sibling ThreeWayCut modules use import all.
-set_option linter.privateModule false
+public section
 
 open MeasureTheory ProbabilityTheory Real Set
 open scoped RealInnerProductSpace Interval
@@ -44,11 +39,6 @@ open scoped RealInnerProductSpace Interval
 namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
-
-attribute [local instance]
-  instIsProbabilityMeasure_gauss2
-  instIsProbabilityMeasure_gaussTie
-  instIsProbabilityMeasure_blockMeasure
 
 section DegreeThreeCap
 
@@ -120,7 +110,7 @@ private theorem measureReal_rayCross_le {Q : Multigraph W F} (hloop : Q.Loopless
 
 /-- **Expected `badCount` at a degree-`3` block.** At any block `B` with
 `(Q.incidenceSet B).ncard = 3`, `E[badCount Q q R · B] ≤ capAt ρ₀`. -/
-private theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
+theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
     (hdeg : Q.MaxDegreeLE 3) {q : ℝ} (hq : 0 ≤ q) {R : ℕ} {ρ₀ : ℝ}
     (hρ₀ : 0 ≤ ρ₀) (hρ_lt : ρ₀ < 1)
     (hρ : ρ₀ ≤ 2 * q / (1 + q ^ 2) - 3 * (2 * q ^ 2) ^ R)

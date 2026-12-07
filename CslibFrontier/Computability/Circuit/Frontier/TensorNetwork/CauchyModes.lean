@@ -552,6 +552,50 @@ omit [Fintype E] in
     (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').packet = packet := by
   unfold cauchyModeSplitting; rfl
 
+omit [Fintype E] in
+/-- The local part of the Cauchy mode splitting: the Cauchy matrix between ports of the same
+group. -/
+@[simp] theorem cauchyModeSplitting_localPart :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').localPart =
+      fun e e' => if group (N.tgt e') = group (N.src e) then
+        cauchyValueMatrix κ ζ a t packet slot e e' else 0 := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The packet of the mode `(q, y₀, b)` is `q`. -/
+@[simp] theorem cauchyModeSplitting_modePacket :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').modePacket =
+      Prod.fst := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The source group of the mode `(q, y₀, b)`: the group of the columns of its tile. -/
+@[simp] theorem cauchyModeSplitting_source :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').source =
+      fun (q, y₀, _) => if (y₀ : ℕ).testBit i then (sym q).1 else (sym q).2 := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The target group of the mode `(q, y₀, b)`: the other group of its packet. -/
+@[simp] theorem cauchyModeSplitting_target :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').target =
+      fun (q, y₀, _) => if (y₀ : ℕ).testBit i then (sym q).2 else (sym q).1 := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The mode coefficients are `cauchyModeCoeff`. -/
+@[simp] theorem cauchyModeSplitting_coeff :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').coeff =
+      cauchyModeCoeff κ ζ a i t packet slot sym := by
+  unfold cauchyModeSplitting; rfl
+
+omit [Fintype E] in
+/-- The mode forms are `cauchyModeForm`. -/
+@[simp] theorem cauchyModeSplitting_form :
+    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').form =
+      cauchyModeForm R i packet slot sym := by
+  unfold cauchyModeSplitting; rfl
+
 end Fields
 
 omit [Fintype E] [Fintype P] in

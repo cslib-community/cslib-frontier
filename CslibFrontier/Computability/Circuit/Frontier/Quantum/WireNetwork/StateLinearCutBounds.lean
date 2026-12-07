@@ -8,15 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `evalAct` from `ActiveSplit` and private
--- cut-factorization, real-matrix, and `2n`-block helpers from `Observables`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Quantum.Input
-import CslibFrontier.Computability.Communication.QuadFormSignRank
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.Data.Fintype.Sum
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -24,13 +17,12 @@ import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 /-!
 # Single-cut transition-amplitude, phase-state fidelity, and linear synthesis bounds
 
-Internal transition-amplitude cut factorization (`exists_run_glue_cut_factorization`), quadratic
-phase-state preparation fidelity bound (`sq_fidelity_phaseState_mul_le_of_capped`), and Walsh–
-Hadamard coherent `𝔽₂` linear synthesis cut-rank bound (`cutRank_linBlockMatrix_le_of_capped`).
+Transition-amplitude cut factorization (`exists_run_glue_cut_factorization`), quadratic phase-state
+preparation fidelity bound (`sq_fidelity_phaseState_mul_le_of_capped`), and Walsh–Hadamard coherent
+`𝔽₂` linear synthesis cut-rank bound (`cutRank_linBlockMatrix_le_of_capped`).
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
@@ -113,7 +105,7 @@ open Classical in
 /-- Single-cut state-preparation fidelity inequality for `phaseState Q e x₀`: across any cut `P`
 inducing `Y = {i | outVert ⟨e i, _⟩ ∈ P}`,
 `‖inner ℂ (phaseState Q e x₀) (C.run x₀)‖ ^ 2 * 2 ^ (Q + Qᵀ).cutRank Y ≤ 4 * 2 ^ |G.edgeCut P|`. -/
-private theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
+theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
     {C : Quantum.Circuit N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A)
     {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}
@@ -261,7 +253,7 @@ open Classical in
 coherently computes `|Quantum.glue e x x₀⟩ ↦ |Quantum.glue e (boolMulVec R x) x₀⟩`, then across any
 cut `P`, the joint input/output cut `U ⊆ Fin (2 * n)` satisfies
 `(linBlockMatrix n R + (linBlockMatrix n R)ᵀ).cutRank U ≤ |G.edgeCut P| + 1`. -/
-private theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
+theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
     {C : Quantum.Circuit N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A)
     {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}

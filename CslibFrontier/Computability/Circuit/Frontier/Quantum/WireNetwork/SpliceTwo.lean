@@ -8,31 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `placeAct` from `ActiveSplit` and private
--- `capGraph`, `OpenState`, `activeGate_wires_ne`, `placeAct_two_mul_apply` from `OpenState`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
 import Mathlib.Data.Fintype.Sum
 
 /-!
 # Two-qubit gadget splicing for degree-3 and degree-4 wire networks
 
-Internal 2-wire multigraph gadget splice (`OpenState.spliceTwo`) and its degree-`4` (`U(4)`) and
+2-wire multigraph gadget splice (`OpenState.spliceTwo`) and its degree-`4` (`U(4)`) and
 degree-`3` (`HasBondRankTwo`) specializations (`openStateTwoDegFour`, `openStateTwoDegThree`).
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
 open Set Matrix
 open scoped Finset Kronecker
-
-attribute [local instance] OpenState.instFV OpenState.instDV OpenState.instFE OpenState.instDE
 
 private def spliceTwoGraph {V E V_add E_int W : Type} (G : Multigraph V E) (tip : W → V)
     (q₀ q₁ : W) (G_int : Multigraph V_add E_int) (v₀ v₁ : V_add) :
@@ -130,10 +122,10 @@ private theorem ncard_incidence_spliceTwo_inr {V E V_add E_int W : Type} [Decida
     ncard_union_eq hd₁ hfin₁ hfin_int, hc₀, hc₁, hc_int, add_assoc]
 
 /-- Shared 2-wire gadget splice constructor for `OpenState d W`: attaches a finite gadget
-`(V_add, E_int, G_int, v₀, v₁, T_add)` onto active wires `q₀ = g.2.2 0` and `q₁ = g.2.2 1`. -/
+`(V_add, E_int, G_int, v₀, v₁, T_add)` onto active wires `q₀ = g.wires 0` and `q₁ = g.wires 1`. -/
 private noncomputable def OpenState.spliceTwo {d : ℕ} {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState d W M s)
-    (g : ActiveGate W) (h2 : g.1.val = 2)
+    (g : ActiveGate W) (h2 : g.arity.val = 2)
     (V_add E_int : Type) [Fintype V_add] [DecidableEq V_add] [Fintype E_int] [DecidableEq E_int]
     (G_int : Multigraph V_add E_int) (hloop_int : G_int.Loopless) (v₀ v₁ : V_add)
     (hcard_add : (d - 2) * Fintype.card V_add = 2)
@@ -143,20 +135,20 @@ private noncomputable def OpenState.spliceTwo {d : ℕ} {W : Type} [Fintype W] [
     (hT_contract : ∀ b₀ b₁ a₀ a₁ : Bool,
       (∑ β : E_int → Bool, ∏ v : V_add, T_add v b₀ b₁ a₀ a₁ β) =
         ∑ z₀ : Bool, ∑ z₁ : Bool,
-          (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
-            (fun i => if i = (⟨0, by omega⟩ : Fin g.1.val) then a₀ else a₁)
-            (fun i => if i = (⟨0, by omega⟩ : Fin g.1.val) then z₀ else z₁) *
-          S.tipMat (g.2.2 ⟨0, by omega⟩) z₀ b₀ * S.tipMat (g.2.2 ⟨1, by omega⟩) z₁ b₁)
+          (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
+            (fun i => if i = (⟨0, by omega⟩ : Fin g.arity.val) then a₀ else a₁)
+            (fun i => if i = (⟨0, by omega⟩ : Fin g.arity.val) then z₀ else z₁) *
+          S.tipMat (g.wires ⟨0, by omega⟩) z₀ b₀ * S.tipMat (g.wires ⟨1, by omega⟩) z₁ b₁)
     (hT_loc : ∀ (v : V_add) (b₀ b₀' b₁ b₁' a₀ a₀' a₁ a₁' : Bool) (β β' : E_int → Bool),
       (v = v₀ → b₀ = b₀' ∧ a₀ = a₀') →
       (v = v₁ → b₁ = b₁' ∧ a₁ = a₁') →
       Set.EqOn β β' (G_int.incidenceSet v) →
       T_add v b₀ b₁ a₀ a₁ β = T_add v b₀' b₁' a₀' a₁' β') :
     OpenState d W ((placeAct g : Matrix _ _ ℂ) * M) (s + 1) :=
-  let i₀ : Fin g.1.val := ⟨0, by omega⟩
-  let i₁ : Fin g.1.val := ⟨1, by omega⟩
-  let q₀ : W := g.2.2 i₀
-  let q₁ : W := g.2.2 i₁
+  let i₀ : Fin g.arity.val := ⟨0, by omega⟩
+  let i₁ : Fin g.arity.val := ⟨1, by omega⟩
+  let q₀ : W := g.wires i₀
+  let q₁ : W := g.wires i₁
   have hq_ne : q₀ ≠ q₁ := activeGate_wires_ne g h2
   let G' := spliceTwoGraph S.G S.tip q₀ q₁ G_int v₀ v₁
   let tip' := spliceTwoTip S.tip q₀ q₁ v₀ v₁
@@ -288,7 +280,7 @@ private noncomputable def OpenState.spliceTwo {d : ℕ} {W : Type} [Fintype W] [
           ∑ γ : S.E ⊕ W → Bool,
             (∏ u : S.V, S.openF u x γ) *
               (∑ z₀ : Bool, ∑ z₁ : Bool,
-                (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
+                (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
                   (fun i => if i = i₀ then y q₀ else y q₁)
                   (fun i => if i = i₀ then z₀ else z₁) *
                   S.tipMat q₀ z₀ (γ (.inr q₀)) * S.tipMat q₁ z₁ (γ (.inr q₁))) *
@@ -390,13 +382,13 @@ private noncomputable def OpenState.spliceTwo {d : ℕ} {W : Type} [Fintype W] [
 
 /-- Step for a general `2`-qubit gate in degree `d = 4` (adds `Unit` vertex and `Bool ⊕ Empty`
 edges). -/
-private noncomputable def openStateTwoDegFour {W : Type} [Fintype W] [DecidableEq W]
+noncomputable def openStateTwoDegFour {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState 4 W M s)
-    (g : ActiveGate W) (h2 : g.1.val = 2) :
+    (g : ActiveGate W) (h2 : g.arity.val = 2) :
     OpenState 4 W ((placeAct g : Matrix _ _ ℂ) * M) (s + 1) :=
-  let i₀ : Fin g.1.val := ⟨0, by omega⟩
-  let q₀ : W := g.2.2 i₀
-  let q₁ : W := g.2.2 ⟨1, by omega⟩
+  let i₀ : Fin g.arity.val := ⟨0, by omega⟩
+  let q₀ : W := g.wires i₀
+  let q₁ : W := g.wires ⟨1, by omega⟩
   S.spliceTwo g h2 Unit Empty { src := Empty.elim, tgt := Empty.elim } (fun e => Empty.elim e)
     () () (by simp)
     (fun ⟨⟩ => by
@@ -405,7 +397,7 @@ private noncomputable def openStateTwoDegFour {W : Type} [Fintype W] [DecidableE
       rw [hemp, ncard_empty]; rfl)
     (fun _ b₀ b₁ a₀ a₁ _ =>
       ∑ z₀ : Bool, ∑ z₁ : Bool,
-        (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
+        (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
           (fun i => if i = i₀ then a₀ else a₁)
           (fun i => if i = i₀ then z₀ else z₁) *
         S.tipMat q₀ z₀ b₀ * S.tipMat q₁ z₁ b₁)
@@ -417,12 +409,12 @@ private noncomputable def openStateTwoDegFour {W : Type} [Fintype W] [DecidableE
 
 /-- Step for a bond-rank-two `2`-qubit gate in degree `d = 3` (adds `Bool` vertices and
 `Bool ⊕ Unit` edges). -/
-private noncomputable def openStateTwoDegThree {W : Type} [Fintype W] [DecidableEq W]
+noncomputable def openStateTwoDegThree {W : Type} [Fintype W] [DecidableEq W]
     {M : Matrix (W → Bool) (W → Bool) ℂ} {s : ℕ} (S : OpenState 3 W M s)
-    (g : ActiveGate W) (h2 : g.1.val = 2) (hbond : HasBondRankTwo (h2 ▸ g.2.1)) :
+    (g : ActiveGate W) (h2 : g.arity.val = 2) (hbond : HasBondRankTwo (h2 ▸ g.gate)) :
     OpenState 3 W ((placeAct g : Matrix _ _ ℂ) * M) (s + 1) :=
-  let q₀ : W := g.2.2 ⟨0, by omega⟩
-  let q₁ : W := g.2.2 ⟨1, by omega⟩
+  let q₀ : W := g.wires ⟨0, by omega⟩
+  let q₁ : W := g.wires ⟨1, by omega⟩
   let L_ten : Bool → Bool → Bool → ℂ := Classical.choose hbond
   let R_ten : Bool → Bool → Bool → ℂ := Classical.choose (Classical.choose_spec hbond)
   let G_int : Multigraph Bool Unit := { src := fun _ => false, tgt := fun _ => true }
@@ -437,7 +429,7 @@ private noncomputable def openStateTwoDegThree {W : Type} [Fintype W] [Decidable
       | true => ∑ z₁ : Bool, R_ten z₁ a₁ (β ()) * S.tipMat q₁ z₁ b₁)
     (fun b₀ b₁ a₀ a₁ => by
       have hg_eq (z₀ z₁ : Bool) :
-          (g.2.1 : Matrix (Fin g.1.val → Bool) (Fin g.1.val → Bool) ℂ)
+          (g.gate : Matrix (Fin g.arity.val → Bool) (Fin g.arity.val → Bool) ℂ)
             (fun i => if i = ⟨0, by omega⟩ then a₀ else a₁)
             (fun i => if i = ⟨0, by omega⟩ then z₀ else z₁) =
             ∑ b : Bool, L_ten z₀ a₀ b * R_ten z₁ a₁ b := by
