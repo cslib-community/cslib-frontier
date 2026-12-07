@@ -78,7 +78,9 @@ which register `0` receives the choice. A halted branch accepts when its final w
 def toNondeterministicQueryMachine : NondeterministicQueryMachine Config where
   init := P.init
   query := P.query
-  next p := withChoice (P.exec p.1 p.2.1) p.2.2
+  next p :=
+    let (s, sym, choice) := p
+    withChoice (P.exec s sym) choice
   halted := P.halted
   accept s := decide (P.finish s = [true])
 
