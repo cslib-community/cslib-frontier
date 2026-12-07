@@ -488,8 +488,10 @@ write access.
   queue when it ends; `python3 scripts/queue_freeze.py status` says whether one is in force.
 - **Admissions.** A fix that the landing needs on `main` first is admitted by
   `FREEZE-ADMIT #<N> by=<id> reason=<text>` on the holder (`queue_freeze.py admit`). Admit only
-  such fixes. An admission lasts for that freeze and its renewals, not for a later freeze on the
-  same holder.
+  such fixes, with the freeze owner's id as `by=`. An admission lasts for that owner's freeze
+  and its renewals, not for a later freeze on the same holder.
+- **Two owners.** Each owner's freeze on a holder is its own: a release ends only its owner's,
+  and while two are in force a PR is admitted only when both owners admit it.
 - **Entries already queued** keep building. The holder may pass them with `queue_pr.py --jump`,
   which puts it at the front and is refused for any PR that does not hold a freeze. Nothing is
   ahead of the holder then, so its queue-prefix replay and hub pacing are skipped. Every entry it

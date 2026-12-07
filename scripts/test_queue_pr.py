@@ -1591,6 +1591,7 @@ class QueuePrefixTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         with patch.object(cli_mod, "fetch_pr", return_value=ready_pr), \
+             patch.object(cli_mod, "freeze_check", return_value=(None, False)), \
              patch.object(queue_status, "prefix",
                           side_effect=queue_pr.GhError("prefix API failed")), \
              patch.object(cli_mod, "gh_graphql") as api, \
@@ -1614,6 +1615,9 @@ class QueuePrefixTests(unittest.TestCase):
                 "    fh.write(joined + '\\n')\n"
                 "if 'enqueuePullRequest' in joined:\n"
                 "    sys.exit(99)\n"
+                "if 'labels=queue-freeze' in joined:\n"
+                "    sys.stdout.write('[]')\n"
+                "    sys.exit(0)\n"
                 "if 'mergeQueue { entries' in joined:\n"
                 "    sys.stderr.write('HTTP 502 from GitHub\\n')\n"
                 "    sys.exit(1)\n"
