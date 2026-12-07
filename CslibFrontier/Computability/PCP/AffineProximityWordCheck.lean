@@ -51,7 +51,10 @@ noncomputable def affineProximityOracleCodec (B : Basis (Fin n) (ZMod 2) F)
     OracleCodec (AffineProximityWordOp OpLabel OpQuotient) _
       (AffineProximityOracleSpec F labelSpec quotientSpec) :=
   let bits := (BinaryField.basisEquivBits B).toEquiv
-  let field := (OracleCodec.bitString n).comap bits (fun _ => bits.toEmbedding)
+  let field : OracleCodec Unit F (fun _ => F) :=
+    { (OracleCodec.bitString n).comap bits (fun _ => bits.toEmbedding) with
+      encodeQuery := fun x => ((), BinaryField.fieldBits B x)
+      encodeReply := fun _ => BinaryField.fieldBits B }
   (field.sum labelCodec).sum (field.sum (field.sum quotientCodec))
 
 private def replyCap (n : ℕ) (labelCap : κLabel → ℕ) (quotientCap : κQuotient → ℕ) :
@@ -125,20 +128,16 @@ theorem eval_run_affineProximityWordCheck
   unfold affineProximityWordCheck
   apply OracleCodec.run_wordOracle_toWord
   · rintro ((x | q) | (x | (x | q))) r _
-    · exact List.length_ofFn.le
+    · exact (BinaryField.length_fieldBits B r).le
     · exact hlabelCap q r
-    · exact List.length_ofFn.le
-    · exact List.length_ofFn.le
+    · exact (BinaryField.length_fieldBits B r).le
+    · exact (BinaryField.length_fieldBits B r).le
     · exact hquotientCap q r
-  · have hfield (r : F) : BinaryField.fieldOfBits B
-        (List.ofFn (BinaryField.basisEquivBits B r)) = r :=
-      (BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm B _).trans
-        ((BinaryField.basisEquivBits B).symm_apply_apply r)
-    rintro ((x | q) | (x | (x | q))) r
-    · exact hfield r
+  · rintro ((x | q) | (x | (x | q))) r
+    · exact BinaryField.fieldOfBits_fieldBits B r
     · exact hlabel q r
-    · exact hfield r
-    · exact hfield r
+    · exact BinaryField.fieldOfBits_fieldBits B r
+    · exact BinaryField.fieldOfBits_fieldBits B r
     · exact hquotient q r
 
 end Cslib.PCP
