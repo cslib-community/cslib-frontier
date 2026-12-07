@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Tests for `ReplayGates`
 
-Concrete checks for `moveInputCodes`, `copyQueryCodes`, `classicalRun_reverse`,
+Concrete checks for `moveInputCodes`, `copyQueryCodes`, `classicalRun_moveBit`,
 `classicalRun_map_shift`, `eval_query_ket_of_response_false`, and polynomial-time gate-list
 combinators.
 -/
@@ -28,9 +28,6 @@ open Cslib.Quantum GateCode Turing.MultiTapeTM
 example : moveInputCodes 3 2 =
     [(false, 3, [1]), (false, 4, [2]), (false, 1, [3]), (false, 2, [4])] := rfl
 
-example : isClassical_moveInputCodes (W := 5) (xBase := 3) (ℓ := 2) (by omega) (by omega) =
-    isClassical_moveInputCodes (by omega) (by omega) := rfl
-
 example : readBit (classicalRun (moveInputCodes 3 2) (inputState 5 [false, true, false])) 3 =
     true := by
   simpa using classicalRun_moveInputCodes (W := 5) (xBase := 3) (ℓ := 2)
@@ -41,6 +38,13 @@ example : readBit (classicalRun (moveInputCodes 3 2) (inputState 5 [false, true,
   simpa using classicalRun_moveInputCodes (W := 5) (xBase := 3) (ℓ := 2)
     (by omega) (by omega) (x := [true, false]) rfl 1
 
+-- `classicalRun_moveBit` transfers a bit between distinct zeroed wires and clears the source.
+example :
+    classicalRun [(false, 3, [1]), (false, 1, [3])]
+      (Function.update (fun _ : Fin 4 => false) ⟨1, by omega⟩ true) =
+    Function.update (fun _ : Fin 4 => false) ⟨3, by omega⟩ true :=
+  classicalRun_moveBit (by omega) (by omega) (by omega) rfl rfl true
+
 -- `copyQueryCodes` XORs selected output wires into `0 .. Q - 1`.
 example : copyQueryCodes 3 2 2 [1, 0] = [(false, 0, [4]), (false, 1, [3])] := rfl
 
@@ -49,11 +53,6 @@ example : readBit (classicalRun (copyQueryCodes 3 2 2 [1, 0])
   rw [readBit_classicalRun_copyQueryCodes (W := 6) (xBase := 3) (z := 2) (Q := 2)
     [1, 0] (by omega) (by omega)]
   rfl
-
--- Reversing classical gates computes `classicalUnrun`.
-example (gs : List GateCode) (h : IsClassical 4 gs) (Y : Fin 4 → Bool) :
-    classicalRun (gs ++ gs.reverse) Y = Y := by
-  rw [classicalRun_append, classicalRun_reverse, classicalUnrun_classicalRun h]
 
 -- Coherent `.query` on a computational basis ket flips response wire `Q` when `Q` starts `false`.
 example : Circuit.eval

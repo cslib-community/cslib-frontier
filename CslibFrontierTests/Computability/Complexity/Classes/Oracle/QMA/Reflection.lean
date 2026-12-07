@@ -81,18 +81,23 @@ example (A : Fin 1 ↪ Fin 2) (φ : Qubits 2) :
   sum_norm_sq_registerSlice A φ
 
 example (φ₀ : Qubits 1) (hφ₀ : ‖φ₀‖ = 1) :
-    ∃ (A : Fin (UnitaryOracleCircuit.queryCountAt 1 []) → (Fin 1 ↪ Fin 1))
-      (φ : Fin (UnitaryOracleCircuit.queryCountAt 1 []) → Qubits 1),
+    let qCircuit : UnitaryOracleCircuit := [.query ⟨false, none, [0]⟩]
+    ∃ (A : Fin (UnitaryOracleCircuit.queryCountAt 1 qCircuit) → (Fin 1 ↪ Fin 1))
+      (φ : Fin (UnitaryOracleCircuit.queryCountAt 1 qCircuit) → Qubits 1),
       (∀ t, ‖φ t‖ = 1) ∧
       ∀ (ψ : Qubits 1) (hψ : ‖ψ‖ = 1),
         (measureProb
-            ((UnitaryOracleCircuit.toCircuit 1 (plantReflection (fun _ => 1) 1 ψ hψ) []).eval φ₀)
-            (accepting 1) -
-          measureProb ((UnitaryOracleCircuit.toCircuit 1 (fun _ => 1) []).eval φ₀)
+            ((UnitaryOracleCircuit.toCircuit 1 (plantReflection (fun _ => 1) 1 ψ hψ) qCircuit).eval
+              φ₀) (accepting 1) -
+          measureProb ((UnitaryOracleCircuit.toCircuit 1 (fun _ => 1) qCircuit).eval φ₀)
             (accepting 1)) ^ 2 ≤
-          4 * (UnitaryOracleCircuit.queryCountAt 1 [] : ℝ) *
-            ∑ t : Fin (UnitaryOracleCircuit.queryCountAt 1 []), queryWeight (A t) ψ (φ t) :=
-  exists_querySteps_sq_acceptProb_plantReflection_sub_le (V := fun _ => 1) rfl []
-    (fun _ h => by simp at h) φ₀ hφ₀
+          4 * (UnitaryOracleCircuit.queryCountAt 1 qCircuit : ℝ) *
+            ∑ t : Fin (UnitaryOracleCircuit.queryCountAt 1 qCircuit), queryWeight (A t) ψ (φ t) :=
+  exists_querySteps_sq_acceptProb_plantReflection_sub_le (V := fun _ => 1) rfl
+    [.query ⟨false, none, [0]⟩]
+    (fun g hg => by
+      rw [List.mem_singleton.mp hg]
+      exact ⟨by decide, by decide, fun _ h => by cases h⟩)
+    φ₀ hφ₀
 
 end CslibFrontierTests.OracleQMAReflection

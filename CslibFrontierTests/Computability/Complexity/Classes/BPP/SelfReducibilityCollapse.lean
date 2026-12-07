@@ -31,21 +31,6 @@ example : BPPWithOracle (∅ : Set (List Bool)) encBits = BPP encBits :=
 example : BPPWithOracle (Set.univ : Set (List Bool)) encCNF = BPP encCNF :=
   BPPWithOracle_eq_BPP (P_subset_BPP univ_mem_P) encCNF
 
-example :
-    let machine : MultiTapePTM 0 Bool Unit Unit :=
-      { initial := ()
-        tr := fun _ _ _ _ _ => .query () () }
-    let g₁ : List Bool → Bool := fun w => w.isEmpty
-    let g₂ : List Bool → Bool := fun _ => true
-    let init : FiniteConfig 0 Bool Unit Unit := FiniteConfig.init machine.initial []
-    g₁ [true] ≠ g₂ [true] ∧
-      (machine.answerStep (fun q => [g₂ q.2]))^[1] init =
-        (machine.answerStep (fun q => [g₁ q.2]))^[1] init := by
-  intro machine g₁ g₂ init
-  refine ⟨by decide, iterate_answerStep_eq_of_forall_lt machine g₁ g₂ init 1 fun i hi => ?_⟩
-  obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
-  rfl
-
 /-! ### Instantiations of the Ko (1982), Zachos (1988), and IW97 collapse endpoints -/
 
 example (h : SAT ∈ BPP encCNF) : SAT ∈ RP encCNF ∧ NP encBits = RP encBits :=
@@ -54,7 +39,7 @@ example (h : SAT ∈ BPP encCNF) : SAT ∈ RP encCNF ∧ NP encBits = RP encBits
 example (h : NP encCNF ⊆ BPP encCNF) : NP encCNF = RP encCNF ∧ coNP encCNF = coRP encCNF :=
   ⟨NP_eq_RP_of_NP_subset_BPP h encCNF, coNP_eq_coRP_of_NP_subset_BPP h encCNF⟩
 
-example (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB) :
+example (h : NP encCNF ⊆ BPP encCNF) :
     PH encBits = BPP encBits ∧
       (PH encCNF = SigmaP 2 encCNF ∧ PH encCNF = BPP encCNF ∧ NP encCNF = RP encCNF ∧
         coNP encCNF = coRP encCNF ∧ MA encCNF = BPP encCNF ∧ AM encCNF = BPP encCNF) :=

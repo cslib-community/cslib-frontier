@@ -14,9 +14,10 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Classica
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Problems.SAT
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Collapse
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
@@ -181,134 +182,143 @@ private theorem foldl_selfReduceStep_eq_of_forall_mem {D Dstar : CNF ℕ → Boo
     rw [List.foldl_cons, List.foldl_cons, hstep]
     exact ih _ fun ψ hψ => hagree ψ (List.mem_cons_of_mem _ hψ)
 
+private theorem satSearch_polyTime (p : Polynomial ℕ) {V : CNF ℕ × List Bool → Bool}
+    (hV : ComputableInPolyTime V (encProd encCNF encBits) encBool) :
+    ComputableInPolyTime
+      (fun x : CNF ℕ × List Bool =>
+        SAT.verifier (x.1, SAT.search (fun ψ => V (ψ, x.2.take (p.eval (encCNF ψ).length))) x.1))
+      (encProd encCNF encBits) encBool := by
+  have hD : ComputableInPolyTime
+      (fun z : (CNF ℕ × List Bool) × CNF ℕ => V (z.2, z.1.2.take (p.eval (encCNF z.2).length)))
+      (encProd (encProd encCNF encBits) encCNF) encBool := by
+    have hlen : ComputableInPolyTime
+        (fun z : (CNF ℕ × List Bool) × CNF ℕ => p.eval (encCNF z.2).length)
+        (encProd (encProd encCNF encBits) encCNF) encUnary :=
+      (ComputableInPolyTime.unary_eval p).comp
+        ((ComputableInPolyTime.encoding_length encCNF).comp (by polytime))
+    exact hV.comp ((by polytime : ComputableInPolyTime
+      (fun z : (CNF ℕ × List Bool) × CNF ℕ => z.2) _ encCNF).prod
+      (ComputableInPolyTime.bitsTakeWithInput (by polytime) hlen))
+  exact SAT.computableInPolyTime_verifier.comp
+    ((by polytime : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1) _ encCNF).prod
+      (SAT.computableInPolyTime_search hD (by polytime)))
+
+private theorem satSearch_completeness (p : Polynomial ℕ) {V : CNF ℕ × List Bool → Bool}
+    (hVerr : DecidesWithErrorExponent encCNF (Polynomial.X + 2) p V SAT)
+    {φ : CNF ℕ} (hφ : φ ∈ SAT) :
+    let P : Polynomial ℕ := p.comp satQueryBoundPoly
+    let W : CNF ℕ × List Bool → Bool := fun x =>
+      SAT.verifier (x.1, SAT.search (fun ψ => V (ψ, x.2.take (p.eval (encCNF ψ).length))) x.1)
+    2 ^ P.eval (encCNF φ).length ≤
+      2 * (univ.filter fun r : Fin (P.eval (encCNF φ).length) → Bool =>
+        W (φ, List.ofFn r) = true).card := by
+  classical
+  dsimp only
+  let P : Polynomial ℕ := p.comp satQueryBoundPoly
+  let D : (CNF ℕ × List Bool) → CNF ℕ → Bool :=
+    fun x ψ => V (ψ, x.2.take (p.eval (encCNF ψ).length))
+  let W : CNF ℕ × List Bool → Bool := fun x => SAT.verifier (x.1, SAT.search (D x) x.1)
+  let Dstar : CNF ℕ → Bool := fun ψ => decide (ψ ∈ SAT)
+  let Qs : List (CNF ℕ) := satSelfReduceQueries Dstar φ φ.vars []
+  set K := P.eval (encCNF φ).length
+  set L := (encCNF φ).length
+  have hQs_len : Qs.length ≤ L := by
+    simpa only [Qs, length_satSelfReduceQueries] using SAT.length_vars_le φ
+  have hQs_bounds : ∀ ψ ∈ Qs, L ≤ (encCNF ψ).length ∧ (encCNF ψ).length ≤ SAT.queryBound L :=
+    fun ψ hψ => length_mem_satSelfReduceQueries φ.vars (fun _ hv => hv) [] (by simp) (by simp) hψ
+  have hbad_sub :
+      (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false) ⊆
+        univ.biUnion fun i : Fin Qs.length =>
+          univ.filter fun r : Fin K → Bool =>
+            V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i] := by
+    intro r hr
+    simp only [mem_filter, mem_univ, true_and] at hr
+    by_contra hall
+    simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists] at hall
+    have hagree : ∀ ψ ∈ Qs, D (φ, List.ofFn r) ψ = Dstar ψ := by
+      intro ψ hψ
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hψ
+      have hi' := hall ⟨i, hi⟩
+      cases hb : Dstar Qs[i] <;> cases hv : V (Qs[i], (List.ofFn r).take
+        (p.eval (encCNF Qs[i]).length)) <;> simp_all [D]
+    have hself : SAT.selfReduce (D (φ, List.ofFn r)) φ = SAT.selfReduce Dstar φ :=
+      foldl_selfReduceStep_eq_of_forall_mem φ.vars [] hagree
+    have htrue : W (φ, List.ofFn r) = true := by
+      change SAT.verifier (φ, (SAT.selfReduce (D (φ, List.ofFn r)) φ).map Prod.snd) = true
+      rw [hself]
+      exact SAT.verifier_search (D := Dstar) (fun ψ _ => decide_eq_true_iff) hφ
+    exact Bool.false_ne_true (hr.symm.trans htrue)
+  have hquery_err (i : Fin Qs.length) :
+      2 ^ (L + 2) *
+        (univ.filter fun r : Fin K → Bool =>
+          V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i]).card ≤
+        2 ^ K := by
+    obtain ⟨hL_le, hle_Q⟩ := hQs_bounds Qs[i] (List.getElem_mem i.isLt)
+    set k := p.eval (encCNF Qs[i]).length
+    have hkK : k ≤ K := by
+      change p.eval (encCNF Qs[i]).length ≤ (p.comp satQueryBoundPoly).eval L
+      rw [Polynomial.eval_comp, eval_satQueryBoundPoly]
+      exact Polynomial.monotone_eval p hle_Q
+    have herr : ErrorExponentAt encCNF (Polynomial.X + 2) p V Qs[i] (Dstar Qs[i]) := by
+      by_cases hsat : Qs[i] ∈ SAT
+      · simpa only [Dstar, decide_eq_true hsat] using (hVerr Qs[i]).1 hsat
+      · simpa only [Dstar, decide_eq_false hsat] using (hVerr Qs[i]).2 hsat
+    unfold ErrorExponentAt at herr
+    simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat] at herr
+    have hpow_le : 2 ^ (L + 2) ≤ 2 ^ ((encCNF Qs[i]).length + 2) :=
+      Nat.pow_le_pow_right (by norm_num) (by omega)
+    rw [BitString.card_filter_take hkK (fun u => V (Qs[i], u) = !Dstar Qs[i])]
+    calc 2 ^ (L + 2) *
+            (2 ^ (K - k) *
+              (univ.filter fun u : Fin k → Bool => V (Qs[i], List.ofFn u) = !Dstar Qs[i]).card)
+        = 2 ^ (K - k) * (2 ^ (L + 2) *
+            (univ.filter fun u : Fin k → Bool => V (Qs[i], List.ofFn u) = !Dstar Qs[i]).card) := by
+          ring
+      _ ≤ 2 ^ (K - k) * (2 ^ ((encCNF Qs[i]).length + 2) *
+            (univ.filter fun u : Fin k → Bool => V (Qs[i], List.ofFn u) = !Dstar Qs[i]).card) :=
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hpow_le)
+      _ ≤ 2 ^ (K - k) * 2 ^ k := Nat.mul_le_mul_left _ herr
+      _ = 2 ^ K := by rw [← pow_add, Nat.sub_add_cancel hkK]
+  have hunion :
+      2 ^ (L + 2) * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card ≤
+        2 ^ L * 2 ^ K := by
+    calc 2 ^ (L + 2) * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card
+        ≤ 2 ^ (L + 2) * ∑ i : Fin Qs.length,
+            (univ.filter fun r : Fin K → Bool =>
+              V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i]).card :=
+          Nat.mul_le_mul_left _ ((card_le_card hbad_sub).trans card_biUnion_le)
+      _ = ∑ i : Fin Qs.length, 2 ^ (L + 2) *
+            (univ.filter fun r : Fin K → Bool =>
+              V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i]).card :=
+          mul_sum ..
+      _ ≤ ∑ _i : Fin Qs.length, 2 ^ K := sum_le_sum fun i _ => hquery_err i
+      _ = Qs.length * 2 ^ K := by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+      _ ≤ L * 2 ^ K := Nat.mul_le_mul_right _ hQs_len
+      _ ≤ 2 ^ L * 2 ^ K := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
+  have h4 :
+      4 * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card ≤ 2 ^ K := by
+    refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos L)
+    calc 2 ^ L * (4 * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card)
+        = 2 ^ (L + 2) * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card := by
+          rw [pow_add]; ring
+      _ ≤ 2 ^ L * 2 ^ K := hunion
+  have hsum := acceptCount_add_card_filter_eq_false (V := W) (a := φ) (n := K)
+  dsimp only [acceptCount, W, D] at hsum h4 ⊢
+  omega
+
 /-- **Ko's theorem (1982), `SAT` version** [Ko1982], [AroraBarak09]: if `SAT ∈ BPP`, then
 randomized self-reduction places `SAT ∈ RP` (zero false positives, one-sided error ≤ 1/2). -/
 theorem SAT_mem_RP_of_mem_BPP (h : SAT ∈ BPP encCNF) : SAT ∈ RP encCNF := by
   classical
   obtain ⟨p, V, hV, hVerr⟩ :=
     mem_BPP_iff_forall_decidesWithErrorExponent.mp h (Polynomial.X + 2)
-  let P : Polynomial ℕ := p.comp satQueryBoundPoly
-  let D : (CNF ℕ × List Bool) → CNF ℕ → Bool :=
-    fun x ψ => V (ψ, x.2.take (p.eval (encCNF ψ).length))
-  let W : CNF ℕ × List Bool → Bool :=
-    fun x => SAT.verifier (x.1, SAT.search (D x) x.1)
-  have hD : ComputableInPolyTime (fun z : (CNF ℕ × List Bool) × CNF ℕ => D z.1 z.2)
-      (encProd (encProd encCNF encBits) encCNF) encBool := by
-    have hlen : ComputableInPolyTime
-        (fun z : (CNF ℕ × List Bool) × CNF ℕ => p.eval (encCNF z.2).length)
-        (encProd (encProd encCNF encBits) encCNF) encUnary :=
-      (ComputableInPolyTime.unary_eval p).comp
-        ((ComputableInPolyTime.encoding_length encCNF).comp (.snd _ _))
-    exact hV.comp ((ComputableInPolyTime.snd _ _).prod
-      (ComputableInPolyTime.bitsTakeWithInput
-        ((ComputableInPolyTime.snd encCNF encBits).comp (.fst _ _)) hlen))
-  have hW : ComputableInPolyTime W (encProd encCNF encBits) encBool :=
-    SAT.computableInPolyTime_verifier.comp
-      ((ComputableInPolyTime.fst encCNF encBits).prod
-        (SAT.computableInPolyTime_search hD (.fst encCNF encBits)))
-  refine ⟨P, W, hW, fun φ => ⟨fun hφ => ?_, fun hφ r => ?_⟩⟩
-  · -- Completeness: union bound over the at most `|encCNF φ|` canonical self-reduction queries
-    let Dstar : CNF ℕ → Bool := fun ψ => decide (ψ ∈ SAT)
-    let Qs : List (CNF ℕ) := satSelfReduceQueries Dstar φ φ.vars []
-    set K := P.eval (encCNF φ).length
-    set L := (encCNF φ).length
-    have hQs_len : Qs.length ≤ L := by
-      simpa only [Qs, length_satSelfReduceQueries] using SAT.length_vars_le φ
-    have hQs_bounds : ∀ ψ ∈ Qs, L ≤ (encCNF ψ).length ∧ (encCNF ψ).length ≤ SAT.queryBound L :=
-      fun ψ hψ => length_mem_satSelfReduceQueries φ.vars (fun _ hv => hv) [] (by simp)
-        (by simp) hψ
-    -- Every `r` on which `W` rejects must err on some canonical query `ψ ∈ Qs`
-    have hbad_sub :
-        (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false) ⊆
-          univ.biUnion fun i : Fin Qs.length =>
-            univ.filter fun r : Fin K → Bool =>
-              V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i] := by
-      intro r hr
-      simp only [mem_filter, mem_univ, true_and] at hr
-      by_contra hall
-      simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists] at hall
-      have hagree : ∀ ψ ∈ Qs, D (φ, List.ofFn r) ψ = Dstar ψ := by
-        intro ψ hψ
-        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hψ
-        have hi' := hall ⟨i, hi⟩
-        cases hb : Dstar Qs[i] <;> cases hv : V (Qs[i], (List.ofFn r).take
-          (p.eval (encCNF Qs[i]).length)) <;> simp_all [D]
-      have hself : SAT.selfReduce (D (φ, List.ofFn r)) φ = SAT.selfReduce Dstar φ :=
-        foldl_selfReduceStep_eq_of_forall_mem φ.vars [] hagree
-      have htrue : W (φ, List.ofFn r) = true := by
-        change SAT.verifier (φ, (SAT.selfReduce (D (φ, List.ofFn r)) φ).map Prod.snd) = true
-        rw [hself]
-        exact SAT.verifier_search (D := Dstar) (fun ψ _ => decide_eq_true_iff) hφ
-      exact Bool.false_ne_true (hr.symm.trans htrue)
-    -- Per-query error bound: at most a `2 ^ (-(L + 2))` fraction of `K`-bit strings err
-    have hquery_err (i : Fin Qs.length) :
-        2 ^ (L + 2) *
-          (univ.filter fun r : Fin K → Bool =>
-            V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i]).card ≤
-          2 ^ K := by
-      have hmem : Qs[i] ∈ Qs := List.getElem_mem i.isLt
-      obtain ⟨hL_le, hle_Q⟩ := hQs_bounds Qs[i] hmem
-      set k := p.eval (encCNF Qs[i]).length
-      have hkK : k ≤ K := by
-        change p.eval (encCNF Qs[i]).length ≤ (p.comp satQueryBoundPoly).eval L
-        rw [Polynomial.eval_comp, eval_satQueryBoundPoly]
-        exact Polynomial.monotone_eval p hle_Q
-      have herr : ErrorExponentAt encCNF (Polynomial.X + 2) p V Qs[i] (Dstar Qs[i]) := by
-        by_cases hsat : Qs[i] ∈ SAT
-        · simpa only [Dstar, decide_eq_true hsat] using (hVerr Qs[i]).1 hsat
-        · simpa only [Dstar, decide_eq_false hsat] using (hVerr Qs[i]).2 hsat
-      unfold ErrorExponentAt at herr
-      simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_ofNat] at herr
-      have hpow_le : 2 ^ (L + 2) ≤ 2 ^ ((encCNF Qs[i]).length + 2) :=
-        Nat.pow_le_pow_right (by norm_num) (by omega)
-      have htake := BitString.card_filter_take hkK
-        (fun u => V (Qs[i], u) = !Dstar Qs[i])
-      rw [htake]
-      calc 2 ^ (L + 2) *
-              (2 ^ (K - k) *
-                (univ.filter fun u : Fin k → Bool => V (Qs[i], List.ofFn u) = !Dstar Qs[i]).card)
-          = 2 ^ (K - k) *
-              (2 ^ (L + 2) *
-                (univ.filter fun u : Fin k → Bool =>
-                  V (Qs[i], List.ofFn u) = !Dstar Qs[i]).card) := by ring
-        _ ≤ 2 ^ (K - k) *
-              (2 ^ ((encCNF Qs[i]).length + 2) *
-                (univ.filter fun u : Fin k → Bool =>
-                  V (Qs[i], List.ofFn u) = !Dstar Qs[i]).card) :=
-            Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hpow_le)
-        _ ≤ 2 ^ (K - k) * 2 ^ k := Nat.mul_le_mul_left _ herr
-        _ = 2 ^ K := by rw [← pow_add, Nat.sub_add_cancel hkK]
-    -- Union bound across all `Qs.length ≤ L ≤ 2 ^ L` queries
-    have hunion :
-        2 ^ (L + 2) * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card ≤
-          2 ^ L * 2 ^ K := by
-      calc 2 ^ (L + 2) * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card
-          ≤ 2 ^ (L + 2) * ∑ i : Fin Qs.length,
-              (univ.filter fun r : Fin K → Bool =>
-                V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i]).card :=
-            Nat.mul_le_mul_left _ ((card_le_card hbad_sub).trans card_biUnion_le)
-        _ = ∑ i : Fin Qs.length, 2 ^ (L + 2) *
-              (univ.filter fun r : Fin K → Bool =>
-                V (Qs[i], (List.ofFn r).take (p.eval (encCNF Qs[i]).length)) = !Dstar Qs[i]).card :=
-            mul_sum ..
-        _ ≤ ∑ _i : Fin Qs.length, 2 ^ K := sum_le_sum fun i _ => hquery_err i
-        _ = Qs.length * 2 ^ K := by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-        _ ≤ L * 2 ^ K := Nat.mul_le_mul_right _ hQs_len
-        _ ≤ 2 ^ L * 2 ^ K := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-    have h4 :
-        4 * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card ≤ 2 ^ K := by
-      refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos L)
-      calc 2 ^ L * (4 * (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card)
-          = 2 ^ (L + 2) *
-              (univ.filter fun r : Fin K → Bool => W (φ, List.ofFn r) = false).card := by
-            rw [pow_add]; ring
-        _ ≤ 2 ^ L * 2 ^ K := hunion
-    have hsum := acceptCount_add_card_filter_eq_false (V := W) (a := φ) (n := K)
-    omega
-  · -- Zero false positives: any accepting witness proves `φ ∈ SAT`
-    cases hval : W (φ, List.ofFn r)
-    · rfl
-    · exact absurd ⟨SAT.assignment φ (SAT.search (D (φ, List.ofFn r)) φ), hval⟩ hφ
+  let W : CNF ℕ × List Bool → Bool := fun x =>
+    SAT.verifier (x.1, SAT.search (fun ψ => V (ψ, x.2.take (p.eval (encCNF ψ).length))) x.1)
+  refine ⟨p.comp satQueryBoundPoly, W, satSearch_polyTime p hV,
+    fun φ => ⟨fun hφ => satSearch_completeness p hVerr hφ, fun hφ r => ?_⟩⟩
+  cases hval : W (φ, List.ofFn r)
+  · rfl
+  · exact absurd ⟨SAT.assignment φ (SAT.search _ φ), hval⟩ hφ
 
 /-- **Ko's theorem (1982)** [Ko1982], [AroraBarak09]: if `SAT ∈ BPP`, then `NP = RP` for every
 instance encoding. -/
@@ -340,7 +350,7 @@ theorem BPP_subset_BPPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) 
 
 /-- If two Boolean oracles agree on every pending request encountered during the first `N` steps
 of `machine`'s coin-fixed run, then both oracles yield identical configurations after `N` steps. -/
-theorem iterate_answerStep_eq_of_forall_lt {k : ℕ} {Control Operation : Type}
+private theorem iterate_answerStep_eq_of_forall_lt {k : ℕ} {Control Operation : Type}
     [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
     (g₁ g₂ : List Bool → Bool) (init : FiniteConfig k Bool Control Operation) (N : ℕ)
     (hagree : ∀ i < N,
@@ -354,18 +364,6 @@ theorem iterate_answerStep_eq_of_forall_lt {k : ℕ} {Control Operation : Type}
     have hprev := ih fun i hi => hagree i (Nat.lt_succ_of_lt hi)
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply', hprev,
       machine.answerStep_bit g₂, machine.answerStep_bit g₁, hagree N (Nat.lt_succ_self N)]
-
-/-- Iterated `answerStep` against a one-bit oracle satisfies `FiniteConfig.SpaceBound`. -/
-private theorem spaceBound_iterate_answerStep {k : ℕ} {Control Operation : Type}
-    [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
-    (g : List Bool → Bool) (input : List Bool) (i : ℕ) :
-    FiniteConfig.SpaceBound input.length i 1
-      ((machine.answerStep fun q => [g q.2])^[i] (FiniteConfig.init machine.initial input)) := by
-  induction i with
-  | zero => exact FiniteConfig.spaceBound_init _ _ _
-  | succ i ih =>
-    rw [Function.iterate_succ_apply']
-    exact machine.spaceBound_answerStep g ih
 
 /-- Second random-tape length polynomial for simulating an oracle `A ∈ BPP` over `Tpoly n` steps:
 `12 * (Tpoly n + 4) * pA (Tpoly n)`. -/
@@ -387,65 +385,32 @@ private theorem computableInPolyTime_simOracle (Tpoly pA : Polynomial ℕ)
     (hVA : ComputableInPolyTime VA (encProd encBits encBits) encBool) :
     ComputableInPolyTime (fun z : (ℕ × List Bool) × List Bool => simOracle Tpoly pA VA z.1 z.2)
       (encProd (encProd encUnary encBits) encBits) encBool := by
-  have hn : ComputableInPolyTime (fun z : (ℕ × List Bool) × List Bool => z.1.1)
-      (encProd (encProd encUnary encBits) encBits) encUnary :=
-    (ComputableInPolyTime.fst encUnary encBits).comp (.fst _ _)
-  have hN : ComputableInPolyTime (fun z : (ℕ × List Bool) × List Bool => Tpoly.eval z.1.1)
-      (encProd (encProd encUnary encBits) encBits) encUnary :=
-    (ComputableInPolyTime.unary_eval Tpoly).comp hn
   have hM : ComputableInPolyTime
       (fun z : (ℕ × List Bool) × List Bool => pA.eval (Tpoly.eval z.1.1))
-      (encProd (encProd encUnary encBits) encBits) encUnary :=
-    (ComputableInPolyTime.unary_eval pA).comp hN
+      (encProd (encProd encUnary encBits) encBits) encUnary := by polytime
   have hR : ComputableInPolyTime
       (fun z : (ℕ × List Bool) × List Bool => 6 * (Tpoly.eval z.1.1 + 4))
-      (encProd (encProd encUnary encBits) encBits) encUnary := by
-    have hRpoly : ComputableInPolyTime
-        (fun z : (ℕ × List Bool) × List Bool =>
-          (Polynomial.C 6 * (Tpoly + Polynomial.C 4)).eval z.1.1)
-        (encProd (encProd encUnary encBits) encBits) encUnary :=
-      (ComputableInPolyTime.unary_eval _).comp hn
-    exact hRpoly.of_enc_eq fun z => by
-      simp only [Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C]
-  have h2R : ComputableInPolyTime
-      (fun z : (ℕ × List Bool) × List Bool => 2 * (6 * (Tpoly.eval z.1.1 + 4)))
-      (encProd (encProd encUnary encBits) encBits) encUnary := by
-    have h2Rpoly : ComputableInPolyTime
-        (fun z : (ℕ × List Bool) × List Bool =>
-          (Polynomial.C 2 * (Polynomial.C 6 * (Tpoly + Polynomial.C 4))).eval z.1.1)
-        (encProd (encProd encUnary encBits) encBits) encUnary :=
-      (ComputableInPolyTime.unary_eval _).comp hn
-    exact h2Rpoly.of_enc_eq fun z => by
-      simp only [Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C]
+      (encProd (encProd encUnary encBits) encBits) encUnary := by polytime
   have hrange : ComputableInPolyTime
       (fun z : (ℕ × List Bool) × List Bool => List.range (2 * (6 * (Tpoly.eval z.1.1 + 4))))
-      (encProd (encProd encUnary encBits) encBits) (encList encUnary) := by
-    fun_prop
+      (encProd (encProd encUnary encBits) encBits) (encList encUnary) := by polytime
   have htest : ComputableInPolyTime
       (fun u : ((ℕ × List Bool) × List Bool) × ℕ =>
         VA (u.1.2,
           (BitString.listRow (pA.eval (Tpoly.eval u.1.1.1)) u.2 u.1.1.2).take
             (pA.eval u.1.2.length)))
       (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBool := by
-    have hq : ComputableInPolyTime
-        (fun u : ((ℕ × List Bool) × List Bool) × ℕ => u.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits :=
-      (ComputableInPolyTime.snd (encProd encUnary encBits) encBits).comp (.fst _ _)
-    have hs : ComputableInPolyTime
-        (fun u : ((ℕ × List Bool) × List Bool) × ℕ => u.1.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits :=
-      ((ComputableInPolyTime.snd encUnary encBits).comp (.fst _ _)).comp (.fst _ _)
     have hrow : ComputableInPolyTime
         (fun u : ((ℕ × List Bool) × List Bool) × ℕ =>
           BitString.listRow (pA.eval (Tpoly.eval u.1.1.1)) u.2 u.1.1.2)
         (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBits :=
-      ComputableInPolyTime.bitsRowWithInput (hM.comp (.fst _ _)) (.snd _ _) hs
+      ComputableInPolyTime.bitsRowWithInput (hM.comp (by polytime)) (by polytime) (by polytime)
     have hqlen : ComputableInPolyTime
         (fun u : ((ℕ × List Bool) × List Bool) × ℕ => pA.eval u.1.2.length)
-        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encUnary :=
-      (ComputableInPolyTime.unary_eval pA).comp
-        ((ComputableInPolyTime.encoding_length encBits).comp hq)
-    exact hVA.comp (hq.prod (ComputableInPolyTime.bitsTakeWithInput hrow hqlen))
+        (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encUnary := by polytime
+    exact hVA.comp ((by polytime : ComputableInPolyTime
+      (fun u : ((ℕ × List Bool) × List Bool) × ℕ => u.1.2) _ encBits).prod
+      (ComputableInPolyTime.bitsTakeWithInput hrow hqlen))
   exact ComputableInPolyTime.unary_lt' hR
     (ComputableInPolyTime.countPWithInput (encA := encUnary) hrange htest)
 
@@ -582,7 +547,7 @@ private theorem computableInPolyTime_simVerifier {k m : ℕ} (enc : α ↪ List 
     exact hBpt.polyBounded
   have hiter := ComputableInPolyTime.iterateWith hpar hcount hinit hstepSim hB
     fun x i hi => by
-      have hsb := spaceBound_iterate_answerStep machine
+      have hsb := machine.spaceBound_iterate_answerStep
         (fun q => simOracle Tpoly pA VA ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) q)
         (inputWord x) i
       have hlen_le : (enc x.1).length ≤ (encProd enc encBits x).length := by
@@ -633,7 +598,7 @@ private theorem simVerifier_match_bound {A : Set (List Bool)} {k m : ℕ} {enc :
   let qAt (i : Fin N) : List Bool :=
     machine.pendingRequest ((machine.answerStep (fun q => [gA q.2]))^[i.val] init)
   have hqAt_len (i : Fin N) : (qAt i).length ≤ N :=
-    (machine.length_pendingRequest_le (spaceBound_iterate_answerStep machine gA _ i.val)).trans
+    (machine.length_pendingRequest_le (machine.spaceBound_iterate_answerStep gA _ i.val)).trans
       i.isLt.le
   have hbad_sub :
       (univ.filter fun s : BitString ((simSpoly Tpoly pA).eval n) =>
@@ -697,6 +662,63 @@ private theorem simVerifier_match_bound {A : Set (List Bool)} {k m : ℕ} {enc :
   dsimp only [n] at hsum h16
   omega
 
+private theorem simVerifier_weak_bound {enc : α ↪ List Bool} {p Spoly : Polynomial ℕ}
+    {V Wsim : α × List Bool → Bool} {a : α} {b : Bool}
+    (hb : BoundedErrorAt enc p V a b)
+    (hsim_match : ∀ r : BitString (p.eval (enc a).length),
+      15 * 2 ^ Spoly.eval (enc a).length ≤
+        16 * (univ.filter fun s : BitString (Spoly.eval (enc a).length) =>
+          Wsim (a, List.ofFn r ++ List.ofFn s) = V (a, List.ofFn r)).card) :
+    2 * 2 ^ (p + Spoly).eval (enc a).length ≤
+      (Polynomial.C 8 : Polynomial ℕ).eval (enc a).length *
+        (2 * (univ.filter fun x : Fin ((p + Spoly).eval (enc a).length) → Bool =>
+          Wsim (a, List.ofFn x) = b).card - 2 ^ (p + Spoly).eval (enc a).length) := by
+  set mr := p.eval (enc a).length
+  set ms := Spoly.eval (enc a).length
+  have hlen : (p + Spoly).eval (enc a).length = mr + ms := Polynomial.eval_add
+  rw [hlen, Polynomial.eval_C]
+  have hsplit :
+      (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card =
+        ∑ r : Fin mr → Bool,
+          (univ.filter fun s : Fin ms → Bool => Wsim (a, List.ofFn r ++ List.ofFn s) = b).card := by
+    have h := BitString.card_filter_ofFn_add mr ms (fun u v => Wsim (a, u ++ v) = b)
+    convert h using 2
+    ext x
+    simp only [mem_filter, mem_univ, true_and, List.take_append_drop]
+  have hsum_ge :
+      15 * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card ≤
+        16 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card := by
+    rw [hsplit, mul_sum]
+    calc 15 * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card
+        = ∑ _r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = b),
+            15 * 2 ^ ms := by
+          rw [sum_const, smul_eq_mul, mul_comm]
+      _ ≤ ∑ r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = b),
+            16 * (univ.filter fun s : Fin ms → Bool =>
+              Wsim (a, List.ofFn r ++ List.ofFn s) = b).card := by
+          refine sum_le_sum fun r hr => ?_
+          have hVr : V (a, List.ofFn r) = b := (mem_filter.mp hr).2
+          simpa only [hVr] using hsim_match r
+      _ ≤ ∑ r : Fin mr → Bool,
+            16 * (univ.filter fun s : Fin ms → Bool =>
+              Wsim (a, List.ofFn r ++ List.ofFn s) = b).card :=
+          sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+  have h30 : 30 * 2 ^ (mr + ms) ≤
+      48 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card := by
+    rw [pow_add]
+    calc 30 * (2 ^ mr * 2 ^ ms)
+        = 15 * 2 ^ ms * (2 * 2 ^ mr) := by ring
+      _ ≤ 15 * 2 ^ ms *
+            (3 * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card) :=
+          Nat.mul_le_mul_left _ hb
+      _ = 3 * (15 * 2 ^ ms *
+            (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card) := by ring
+      _ ≤ 3 * (16 * (univ.filter fun x : Fin (mr + ms) → Bool =>
+            Wsim (a, List.ofFn x) = b).card) := Nat.mul_le_mul_left 3 hsum_ge
+      _ = 48 * (univ.filter fun x : Fin (mr + ms) → Bool =>
+            Wsim (a, List.ofFn x) = b).card := by ring
+  omega
+
 /-- **`BPP^{BPP} = BPP`** [Zachos1988], [AroraBarak09]: any oracle in `BPP` adds zero power to
 `BPP`, for every instance encoding. -/
 theorem BPPWithOracle_eq_BPP {A : Set (List Bool)} (hA : A ∈ BPP encBits) (enc : α ↪ List Bool) :
@@ -734,64 +756,13 @@ theorem BPPWithOracle_eq_BPP {A : Set (List Bool)} (hA : A ∈ BPP encBits) (enc
       have hr' := congrArg (fun w => w.headD false) hr
       simpa only [encBool_apply, List.headD_cons] using hr'
     exact simVerifier_match_bound machine hVA_dec r htrue_out
-  -- Combine outer accuracy `≥ 2 / 3` and simulation accuracy `≥ 15 / 16` → `≥ 5 / 8 = 1/2 + 1/8`
-  have hweak (a : α) (b : Bool) (hb : BoundedErrorAt enc p V a b) :
-      2 * 2 ^ (p + Spoly).eval (enc a).length ≤
-        (Polynomial.C 8 : Polynomial ℕ).eval (enc a).length *
-          (2 * (univ.filter fun x : Fin ((p + Spoly).eval (enc a).length) → Bool =>
-            Wsim (a, List.ofFn x) = b).card - 2 ^ (p + Spoly).eval (enc a).length) := by
-    set mr := p.eval (enc a).length
-    set ms := Spoly.eval (enc a).length
-    have hlen : (p + Spoly).eval (enc a).length = mr + ms := Polynomial.eval_add
-    rw [hlen, Polynomial.eval_C]
-    have hsplit :
-        (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card =
-          ∑ r : Fin mr → Bool,
-            (univ.filter fun s : Fin ms → Bool =>
-              Wsim (a, List.ofFn r ++ List.ofFn s) = b).card := by
-      have h := BitString.card_filter_ofFn_add mr ms (fun u v => Wsim (a, u ++ v) = b)
-      convert h using 2
-      ext x
-      simp only [mem_filter, mem_univ, true_and, List.take_append_drop]
-    have hsum_ge :
-        15 * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card ≤
-          16 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card := by
-      rw [hsplit, mul_sum]
-      calc 15 * 2 ^ ms * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card
-          = ∑ _r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = b),
-              15 * 2 ^ ms := by
-            rw [sum_const, smul_eq_mul, mul_comm]
-        _ ≤ ∑ r ∈ univ.filter (fun r : Fin mr → Bool => V (a, List.ofFn r) = b),
-              16 * (univ.filter fun s : Fin ms → Bool =>
-                Wsim (a, List.ofFn r ++ List.ofFn s) = b).card := by
-            refine sum_le_sum fun r hr => ?_
-            have hVr : V (a, List.ofFn r) = b := (mem_filter.mp hr).2
-            simpa only [hVr] using hsim_match a r
-        _ ≤ ∑ r : Fin mr → Bool,
-              16 * (univ.filter fun s : Fin ms → Bool =>
-                Wsim (a, List.ofFn r ++ List.ofFn s) = b).card :=
-            sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-    have h30 : 30 * 2 ^ (mr + ms) ≤
-        48 * (univ.filter fun x : Fin (mr + ms) → Bool => Wsim (a, List.ofFn x) = b).card := by
-      rw [pow_add]
-      calc 30 * (2 ^ mr * 2 ^ ms)
-          = 15 * 2 ^ ms * (2 * 2 ^ mr) := by ring
-        _ ≤ 15 * 2 ^ ms *
-              (3 * (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card) :=
-            Nat.mul_le_mul_left _ hb
-        _ = 3 * (15 * 2 ^ ms *
-              (univ.filter fun r : Fin mr → Bool => V (a, List.ofFn r) = b).card) := by ring
-        _ ≤ 3 * (16 * (univ.filter fun x : Fin (mr + ms) → Bool =>
-              Wsim (a, List.ofFn x) = b).card) := Nat.mul_le_mul_left 3 hsum_ge
-        _ = 48 * (univ.filter fun x : Fin (mr + ms) → Bool =>
-              Wsim (a, List.ofFn x) = b).card := by ring
-    omega
-  -- Amplify `5 / 8` accuracy to `≥ 4 / 5 ≥ 2 / 3` via `boundedErrorAt_repeatMajority_sq`
   refine ⟨2 * (Polynomial.C 8) ^ 2 * (p + Spoly),
     repeatMajority enc ((Polynomial.C 8) ^ 2) (p + Spoly) Wsim,
     computableInPolyTime_repeatMajority hWsim _ _, fun a => ?_⟩
-  exact ⟨fun ha => boundedErrorAt_repeatMajority_sq (hweak a true ((hL a).1 ha)),
-    fun ha => boundedErrorAt_repeatMajority_sq (hweak a false ((hL a).2 ha))⟩
+  exact ⟨fun ha => boundedErrorAt_repeatMajority_sq
+      (simVerifier_weak_bound ((hL a).1 ha) (hsim_match a)),
+    fun ha => boundedErrorAt_repeatMajority_sq
+      (simVerifier_weak_bound ((hL a).2 ha) (hsim_match a))⟩
 
 /-- Under `NP ⊆ BPP`, every `AM` problem lies in `BPP` (via `AM ⊆ BPP^NP ⊆ BPP^BPP = BPP`). -/
 private theorem AM_subset_BPP_of_NP_subset_BPP
@@ -839,33 +810,36 @@ private theorem AM_subset_BPP_of_NP_subset_BPP
   exact (BPPWithOracle_eq_BPP hO_BPP enc) ▸ hL_oracle
 
 /-- **Zachos's theorem (1988): `NP ⊆ BPP ⇒ PH = BPP`** [Zachos1988], [AroraBarak09]: if `NP ⊆ BPP`
-for every instance encoding, then the entire polynomial hierarchy collapses to `BPP`. -/
-theorem PH_eq_BPP_of_NP_subset_BPP
-    (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB) (enc : α ↪ List Bool) :
+on CNF formulas, then the entire polynomial hierarchy collapses to `BPP` for every instance
+encoding. -/
+theorem PH_eq_BPP_of_NP_subset_BPP (h : NP encCNF ⊆ BPP encCNF) (enc : α ↪ List Bool) :
     PH enc = BPP enc := by
+  have hAll : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB := fun encB =>
+    (NP_eq_RP_of_NP_subset_BPP h encB).symm ▸ RP_subset_BPP
   have hcoNP : ∀ {β : Type} (encB : β ↪ List Bool), coNP encB ⊆ AM encB := fun encB A hA =>
-    BPP_subset_AM (compl_compl A ▸ compl_mem_BPP (h encB hA))
+    BPP_subset_AM (compl_compl A ▸ compl_mem_BPP (hAll encB hA))
   have hAM_eq : AM enc = BPP enc :=
-    (AM_subset_BPP_of_NP_subset_BPP h enc).antisymm BPP_subset_AM
+    (AM_subset_BPP_of_NP_subset_BPP hAll enc).antisymm BPP_subset_AM
   exact (PH_eq_SigmaP_two_of_coNP_subset_AM hcoNP).trans
     ((SigmaP_two_eq_AM_of_coNP_subset_AM hcoNP).trans hAM_eq)
 
 /-- **Full collapse lattice under `NP ⊆ BPP`** [Ko1982], [Zachos1988], [AroraBarak09]: if
-`NP ⊆ BPP` for every instance encoding, then `PH = Σ₂ = BPP = MA = AM`, `NP = RP`, and
-`coNP = coRP` for every instance encoding. -/
-theorem collapse_lattice_of_NP_subset_BPP
-    (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB) (enc : α ↪ List Bool) :
+`NP ⊆ BPP` on CNF formulas, then `PH = Σ₂ = BPP = MA = AM`, `NP = RP`, and `coNP = coRP` for
+every instance encoding. -/
+theorem collapse_lattice_of_NP_subset_BPP (h : NP encCNF ⊆ BPP encCNF) (enc : α ↪ List Bool) :
     PH enc = SigmaP 2 enc ∧ PH enc = BPP enc ∧ NP enc = RP enc ∧
       coNP enc = coRP enc ∧ MA enc = BPP enc ∧ AM enc = BPP enc := by
+  have hAll : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ BPP encB := fun encB =>
+    (NP_eq_RP_of_NP_subset_BPP h encB).symm ▸ RP_subset_BPP
   have hPH_BPP : PH enc = BPP enc := PH_eq_BPP_of_NP_subset_BPP h enc
   have hAM_BPP : AM enc = BPP enc :=
-    (AM_subset_BPP_of_NP_subset_BPP h enc).antisymm BPP_subset_AM
+    (AM_subset_BPP_of_NP_subset_BPP hAll enc).antisymm BPP_subset_AM
   have hMA_BPP : MA enc = BPP enc :=
-    (MA_subset_AM.trans (AM_subset_BPP_of_NP_subset_BPP h enc)).antisymm BPP_subset_MA
-  exact ⟨PH_eq_SigmaP_two_of_NP_subset_BPP h,
+    (MA_subset_AM.trans (AM_subset_BPP_of_NP_subset_BPP hAll enc)).antisymm BPP_subset_MA
+  exact ⟨PH_eq_SigmaP_two_of_NP_subset_BPP hAll,
     hPH_BPP,
-    NP_eq_RP_of_NP_subset_BPP (h encCNF) enc,
-    coNP_eq_coRP_of_NP_subset_BPP (h encCNF) enc,
+    NP_eq_RP_of_NP_subset_BPP h enc,
+    coNP_eq_coRP_of_NP_subset_BPP h enc,
     hMA_BPP,
     hAM_BPP⟩
 

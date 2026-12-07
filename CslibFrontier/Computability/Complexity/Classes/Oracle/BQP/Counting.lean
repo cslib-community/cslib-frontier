@@ -14,12 +14,11 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Space
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting and space upper bounds for `BQPWithOracle`, and the `PSPACE` collapse
@@ -174,6 +173,113 @@ private theorem length_encPathLoopState_step_le (a b : ℕ) (st next : PathLoopS
     simp only [length_encProd] at hp ⊢
     omega
 
+private theorem pathLoopPopStep_interpret_eq (qW rW : ℕ) (st : PathLoopState) :
+    OracleComp.interpret ProbOracleComp.query (pathLoopPopStep qW rW st) =
+    if st.1.isEmpty then pure st
+    else if (st.1.headD none).isSome then
+      pure (st.1.tail, pathStep st.2 ((st.1.headD none).getD (false, 0, [])))
+    else if decide (0 < rW ∧ qW < st.2.1.length) &&
+        (decodeQueryWord (st.2.1.take qW)).isSome then
+      (fun ans => (st.1.tail,
+        if qW < st.2.1.length then
+          st.2.1.take qW ++
+            (st.2.1.getD qW false ^^ ans) :: st.2.1.drop (qW + 1)
+        else st.2.1,
+        st.2.2.1, st.2.2.2)) <$>
+        OracleComp.interpret ProbOracleComp.query
+          (queryBit ((decodeQueryWord (st.2.1.take qW)).getD []))
+    else pure (st.1.tail, st.2) := by
+  rcases st with ⟨_ | ⟨_ | g, rest⟩, s, π', σ⟩
+  · rfl
+  · simp only [pathLoopPopStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+      List.headD_cons, Option.isSome_none, List.tail_cons]
+    by_cases h : 0 < rW ∧ qW < s.length
+    · rw [ite_eq_left h]
+      simp only [decide_eq_true h, Bool.true_and]
+      cases hdec : decodeQueryWord (s.take qW) with
+      | none => simp
+      | some w =>
+        simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, OracleComp.interpret_map,
+          List.set_eq_take_append_cons_drop]
+    · rw [ite_eq_right h]
+      simp [decide_eq_false h]
+  · rfl
+
+private theorem isOraclePPTOn_pathLoopPopStep {γ : Type} {encIn : γ ↪ List Bool}
+    {qW rW : γ → ℕ}
+    (hqW : ComputableInPolyTime qW encIn encUnary)
+    (hrW : ComputableInPolyTime rW encIn encUnary) :
+    IsOraclePPTOn (encProd encIn encPathLoopState) encPathLoopState
+      (fun p : γ × PathLoopState =>
+        OracleComp.interpret ProbOracleComp.query (pathLoopPopStep (qW p.1) (rW p.1) p.2)) := by
+  let encP := encProd encIn encPathLoopState
+  have hhd : ComputableInPolyTime (fun p : γ × PathLoopState => p.2.1.headD none)
+      encP (encOption encGateCode) :=
+    (ComputableInPolyTime.headD (encA := encOption encGateCode) none).comp (by polytime)
+  have hgetG : ComputableInPolyTime
+      (fun p : γ × PathLoopState => (p.2.1.headD none).getD (false, 0, []))
+      encP encGateCode := by polytime
+  have hpstep : ComputableInPolyTime
+      (fun p : γ × PathLoopState => pathStep p.2.2 ((p.2.1.headD none).getD (false, 0, [])))
+      encP (encProd encBits (encProd encBits encBool)) :=
+    computableInPolyTime_pathStep.comp ((by polytime : ComputableInPolyTime
+      (fun p : γ × PathLoopState => p.2.2) encP _).prod hgetG)
+  have htakeQ : ComputableInPolyTime (fun p : γ × PathLoopState => p.2.2.1.take (qW p.1))
+      encP encBits :=
+    ComputableInPolyTime.bitsTakeWithInput (by polytime) (by polytime)
+  have hdecQ := computableInPolyTime_decodeQueryWord htakeQ
+  have hreq : ComputableInPolyTime
+      (fun p : γ × PathLoopState => (decodeQueryWord (p.2.2.1.take (qW p.1))).getD [])
+      encP encBits := by polytime
+  have hcond3 : ComputableInPolyTime
+      (fun p : γ × PathLoopState =>
+        decide (0 < rW p.1 ∧ qW p.1 < p.2.2.1.length) &&
+          (decodeQueryWord (p.2.2.1.take (qW p.1))).isSome) encP encBool := by
+    have hc1 : ComputableInPolyTime (fun p : γ × PathLoopState => decide (0 < rW p.1))
+        encP encBool := ComputableInPolyTime.unary_lt' (.const 0) (by polytime)
+    have hc2 : ComputableInPolyTime (fun p : γ × PathLoopState => decide (qW p.1 < p.2.2.1.length))
+        encP encBool := ComputableInPolyTime.unary_lt' (by polytime) (by polytime)
+    exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.decide_and hc1 hc2)
+      (ComputableInPolyTime.optionIsSome hdecQ)
+  have hupd : ComputableInPolyTime
+      (fun pa : (γ × PathLoopState) × Bool =>
+        (pa.1.2.1.tail,
+          if qW pa.1.1 < pa.1.2.2.1.length then
+            pa.1.2.2.1.take (qW pa.1.1) ++
+              (pa.1.2.2.1.getD (qW pa.1.1) false ^^ pa.2) :: pa.1.2.2.1.drop (qW pa.1.1 + 1)
+          else pa.1.2.2.1,
+          pa.1.2.2.2.1, pa.1.2.2.2.2)) (encProd encP encBool) encPathLoopState := by
+    have hin : ComputableInPolyTime
+        (fun pa : (γ × PathLoopState) × Bool => decide (qW pa.1.1 < pa.1.2.2.1.length))
+        (encProd encP encBool) encBool :=
+      ComputableInPolyTime.unary_lt' (by polytime) (by polytime)
+    have hnewS : ComputableInPolyTime
+        (fun pa : (γ × PathLoopState) × Bool =>
+          if qW pa.1.1 < pa.1.2.2.1.length then
+            pa.1.2.2.1.take (qW pa.1.1) ++
+              (pa.1.2.2.1.getD (qW pa.1.1) false ^^ pa.2) :: pa.1.2.2.1.drop (qW pa.1.1 + 1)
+          else pa.1.2.2.1) (encProd encP encBool) encBits :=
+      ComputableInPolyTime.ite_decide hin
+        (ComputableInPolyTime.bitsAppend
+          (ComputableInPolyTime.bitsTakeWithInput (by polytime) (by polytime))
+          (ComputableInPolyTime.bitsCons
+            (ComputableInPolyTime.bool_xor.comp
+              ((ComputableInPolyTime.bitsGetDWithInput (by polytime) (by polytime) false).prod
+                (by polytime)))
+            (ComputableInPolyTime.bitsDropWithInput (by polytime) (by polytime))))
+        (by polytime)
+    polytime
+  simp only [pathLoopPopStep_interpret_eq]
+  refine IsOraclePPTOn.cond (by polytime) (by polytime : ComputableInPolyTime
+    (fun p : γ × PathLoopState => p.2) encP encPathLoopState).isOraclePPTOn ?_
+  refine IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hhd)
+    (by polytime : ComputableInPolyTime (fun p : γ × PathLoopState =>
+      (p.2.1.tail, pathStep p.2.2 ((p.2.1.headD none).getD (false, 0, []))))
+      encP encPathLoopState).isOraclePPTOn ?_
+  refine IsOraclePPTOn.cond hcond3 ((isOraclePPTOn_queryBit hreq).map_with hupd)
+    (by polytime : ComputableInPolyTime (fun p : γ × PathLoopState => (p.2.1.tail, p.2.2))
+      encP encPathLoopState).isOraclePPTOn
+
 private theorem computableInPolyTimeWithOracle_oraclePathRun {γ : Type} {encIn : γ ↪ List Bool}
     (A : Set (List Bool)) {qW rW : γ → ℕ} {gs : γ → List (Option GateCode)}
     {x π : γ → List Bool}
@@ -185,119 +291,12 @@ private theorem computableInPolyTimeWithOracle_oraclePathRun {γ : Type} {encIn 
     ComputableInPolyTimeWithOracle A
       (fun c => oraclePathRun A (qW c) (rW c) (gs c) (x c) (π c))
       encIn (encProd encBits encBool) := by
-  let encP := encProd encIn encPathLoopState
-  have hstep_eq (p : γ × PathLoopState) :
-      OracleComp.interpret ProbOracleComp.query
-        (pathLoopPopStep (qW p.1) (rW p.1) p.2) =
-      if p.2.1.isEmpty then pure p.2
-      else if (p.2.1.headD none).isSome then
-        pure (p.2.1.tail, pathStep p.2.2 ((p.2.1.headD none).getD (false, 0, [])))
-      else if decide (0 < rW p.1 ∧ qW p.1 < p.2.2.1.length) &&
-          (decodeQueryWord (p.2.2.1.take (qW p.1))).isSome then
-        (fun ans => (p.2.1.tail,
-          if qW p.1 < p.2.2.1.length then
-            p.2.2.1.take (qW p.1) ++
-              (p.2.2.1.getD (qW p.1) false ^^ ans) :: p.2.2.1.drop (qW p.1 + 1)
-          else p.2.2.1,
-          p.2.2.2.1, p.2.2.2.2)) <$>
-          OracleComp.interpret ProbOracleComp.query
-            (queryBit ((decodeQueryWord (p.2.2.1.take (qW p.1))).getD []))
-      else pure (p.2.1.tail, p.2.2) := by
-    rcases p with ⟨c, _ | ⟨_ | g, rest⟩, s, π', σ⟩
-    · rfl
-    · simp only [pathLoopPopStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-        List.headD_cons, Option.isSome_none, List.tail_cons]
-      by_cases h : 0 < rW c ∧ qW c < s.length
-      · rw [ite_eq_left h]
-        simp only [decide_eq_true h, Bool.true_and]
-        cases hdec : decodeQueryWord (s.take (qW c)) with
-        | none => simp
-        | some w =>
-          simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, OracleComp.interpret_map,
-            List.set_eq_take_append_cons_drop]
-      · rw [ite_eq_right h]
-        simp [decide_eq_false h]
-    · rfl
-  have hstep_ppt : IsOraclePPTOn encP encPathLoopState
-      (fun p : γ × PathLoopState =>
-        OracleComp.interpret ProbOracleComp.query
-          (pathLoopPopStep (qW p.1) (rW p.1) p.2)) := by
-    have hc : ComputableInPolyTime (fun p : γ × PathLoopState => p.1) encP encIn :=
-      ComputableInPolyTime.fst _ _
-    have hst : ComputableInPolyTime (fun p : γ × PathLoopState => p.2) encP encPathLoopState :=
-      ComputableInPolyTime.snd _ _
-    have hlist := hst.fst'
-    have hinner := hst.snd'
-    have hs := hinner.fst'
-    have hpi := hinner.snd'.fst'
-    have hsig := hinner.snd'.snd'
-    have htail : ComputableInPolyTime (fun p : γ × PathLoopState => p.2.1.tail)
-        encP (encList (encOption encGateCode)) := by fun_prop
-    have hhd : ComputableInPolyTime (fun p : γ × PathLoopState => p.2.1.headD none)
-        encP (encOption encGateCode) :=
-      (ComputableInPolyTime.headD (encA := encOption encGateCode) none).comp hlist
-    have hgetG : ComputableInPolyTime
-        (fun p : γ × PathLoopState => (p.2.1.headD none).getD (false, 0, []))
-        encP encGateCode := by fun_prop
-    have hpstep := computableInPolyTime_pathStep.comp (hinner.prod hgetG)
-    have hqWc := hqW.comp hc
-    have hrWc := hrW.comp hc
-    have htakeQ := ComputableInPolyTime.bitsTakeWithInput hs hqWc
-    have hdecQ := computableInPolyTime_decodeQueryWord htakeQ
-    have hreq : ComputableInPolyTime
-        (fun p : γ × PathLoopState => (decodeQueryWord (p.2.2.1.take (qW p.1))).getD [])
-        encP encBits := by fun_prop
-    have hcond3 : ComputableInPolyTime
-        (fun p : γ × PathLoopState =>
-          decide (0 < rW p.1 ∧ qW p.1 < p.2.2.1.length) &&
-            (decodeQueryWord (p.2.2.1.take (qW p.1))).isSome)
-        encP encBool := by
-      have hc1 : ComputableInPolyTime (fun p : γ × PathLoopState => decide (0 < rW p.1))
-          encP encBool :=
-        ComputableInPolyTime.unary_lt.comp ((ComputableInPolyTime.const 0).prod hrWc)
-      have hc2 : ComputableInPolyTime
-          (fun p : γ × PathLoopState => decide (qW p.1 < p.2.2.1.length)) encP encBool :=
-        ComputableInPolyTime.unary_lt.comp
-          (hqWc.prod (ComputableInPolyTime.length_bits.comp hs))
-      exact ComputableInPolyTime.bool_and' (ComputableInPolyTime.decide_and hc1 hc2)
-        (ComputableInPolyTime.optionIsSome hdecQ)
-    have hupd : ComputableInPolyTime
-        (fun pa : (γ × PathLoopState) × Bool =>
-          (pa.1.2.1.tail,
-            if qW pa.1.1 < pa.1.2.2.1.length then
-              pa.1.2.2.1.take (qW pa.1.1) ++
-                (pa.1.2.2.1.getD (qW pa.1.1) false ^^ pa.2) ::
-                  pa.1.2.2.1.drop (qW pa.1.1 + 1)
-            else pa.1.2.2.1,
-            pa.1.2.2.2.1, pa.1.2.2.2.2))
-        (encProd encP encBool) encPathLoopState := by
-      have hp0 := ComputableInPolyTime.fst encP encBool
-      have hans := ComputableInPolyTime.snd encP encBool
-      have hs0 := hs.comp hp0
-      have hqW0 := hqWc.comp hp0
-      have hin := ComputableInPolyTime.unary_lt.comp
-        (hqW0.prod (ComputableInPolyTime.length_bits.comp hs0))
-      have hbit := ComputableInPolyTime.bitsGetDWithInput hs0 hqW0 false
-      have htk := ComputableInPolyTime.bitsTakeWithInput hs0 hqW0
-      have hdr := ComputableInPolyTime.bitsDropWithInput hs0
-        (ComputableInPolyTime.unary_add.comp (hqW0.prod (.const 1)))
-      have hnewS := ComputableInPolyTime.ite_decide hin
-        (ComputableInPolyTime.bitsAppend htk
-          (ComputableInPolyTime.bitsCons
-            (ComputableInPolyTime.bool_xor.comp (hbit.prod hans)) hdr))
-        hs0
-      exact (htail.comp hp0).prod (hnewS.prod ((hpi.comp hp0).prod (hsig.comp hp0)))
-    simp only [hstep_eq]
-    refine IsOraclePPTOn.cond (by fun_prop) hst.isOraclePPTOn ?_
-    refine IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hhd)
-      (htail.prod hpstep).isOraclePPTOn ?_
-    refine IsOraclePPTOn.cond hcond3 ?_ (htail.prod hinner).isOraclePPTOn
-    exact (isOraclePPTOn_queryBit hreq).map_with hupd
-  have hcount : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary := by fun_prop
+  have hcount : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary := by polytime
   have hinit : ComputableInPolyTime (fun c => (gs c, (x c, π c, false))) encIn encPathLoopState :=
-    hgs.prod (hx.prod (hπ.prod (.const false)))
-  have hiter_ppt := IsOraclePPTOn.iterateWith_of_bounded_growth hcount hinit hstep_ppt
-    (.const 0) fun c st next hnext => length_encPathLoopState_step_le (qW c) (rW c) st next hnext
+    by polytime
+  have hiter_ppt := IsOraclePPTOn.iterateWith_of_bounded_growth hcount hinit
+    (isOraclePPTOn_pathLoopPopStep hqW hrW) (.const 0)
+    fun c st next hnext => length_encPathLoopState_step_le (qW c) (rW c) st next hnext
   have hprog_ppt : IsOraclePPTOn encIn encPathLoopState
       (fun c => OracleComp.interpret ProbOracleComp.query
         (OracleComp.iterate (gs c).length (pathLoopPopStep (qW c) (rW c))
@@ -311,40 +310,40 @@ private theorem computableInPolyTimeWithOracle_oraclePathRun {γ : Type} {encIn 
      hprog_ppt,
      fun c => iterate_interpret_pathLoopPopStep A (qW c) (rW c) (gs c) (x c, π c, false)⟩
   convert hraw.map (g := fun st : PathLoopState => (st.2.1, st.2.2.2))
-    (output := encProd encBits encBool) (by fun_prop) using 1
+    (output := encProd encBits encBool) (by polytime) using 1
   funext c
   unfold oraclePathRun
   rcases (gs c).foldl (oraclePathStep A (qW c) (rW c)) (x c, π c, false) with ⟨s, _, σ⟩
   rfl
 
-/-- **`BQP^A ⊆ PP^A`** [Adleman, DeMarrais and Huang][AdlemanDeMarraisHuang1997],
-[Fortnow and Rogers][FortnowRogers1999]: acceptance of a uniform family of quantum oracle circuits
-is positivity of `2 * oracleAcceptGap - 2^h ∈ GapPWithOracle A`. -/
-theorem BQPWithOracle_subset_PPWithOracle {α : Type} (A : Set (List Bool))
-    (enc : α ↪ List Bool) : BQPWithOracle A enc ⊆ PPWithOracle A enc := by
-  intro L hL
-  rw [mem_BQPWithOracle] at hL
-  obtain ⟨F, hF⟩ := hL
+private theorem oracleAcceptGap_margin_mem_GapPWithOracle {α : Type} (A : Set (List Bool))
+    (enc : α ↪ List Bool) (F : UniformOracleCircuitFamily) :
+    let desc (a : α) := F.description 0 (enc a).length
+    let gs (a : α) := OracleCircuit.toRealOracleCodes (desc a).width (desc a).instructions
+    let X₀ (a : α) := (false :: enc a) ++ List.replicate ((desc a).width - (enc a).length) false
+    (fun a : α =>
+      2 * oracleAcceptGap A (desc a).queryWidth (desc a).responseWidth (gs a) (X₀ a) -
+        (2 : ℤ) ^ oracleHadamardCount (gs a)) ∈
+      GapPWithOracle A enc := by
+  dsimp only
   open scoped OracleInputSize OracleCircuitDescription in
-  let desc (a : α) : OracleCircuitDescription := F.description 0 (enc a).length
+  let desc (a : α) := F.description 0 (enc a).length
+  let qW (a : α) := (desc a).queryWidth
+  let rW (a : α) := (desc a).responseWidth
+  let W (a : α) := (desc a).width
+  let gs (a : α) := OracleCircuit.toRealOracleCodes (W a) (desc a).instructions
+  let X₀ (a : α) := (false :: enc a) ++ List.replicate (W a - (enc a).length) false
+  let h (a : α) := oracleHadamardCount (gs a)
   have hdesc : ComputableInPolyTime desc enc encOracleCircuitDescription := by
-    have hd := F.computableInPolyTime_description
+    have := F.computableInPolyTime_description
     have hin : ComputableInPolyTime (fun a : α => OracleInputSize.mk 0 (enc a).length)
-        enc encOracleInputSize := by fun_prop
-    exact hd.comp hin
-  let qW (a : α) : ℕ := (desc a).queryWidth
-  let rW (a : α) : ℕ := (desc a).responseWidth
-  let W (a : α) : ℕ := (desc a).width
-  let gs (a : α) : List (Option GateCode) :=
-    OracleCircuit.toRealOracleCodes (W a) (desc a).instructions
-  let X₀ (a : α) : List Bool :=
-    (false :: enc a) ++ List.replicate (W a - (enc a).length) false
-  let h (a : α) : ℕ := oracleHadamardCount (gs a)
-  have hqW : ComputableInPolyTime qW enc encUnary := by dsimp [qW]; fun_prop
-  have hrW : ComputableInPolyTime rW enc encUnary := by dsimp [rW]; fun_prop
-  have hW : ComputableInPolyTime W enc encUnary := by dsimp [W]; fun_prop
+        enc encOracleInputSize := by polytime
+    exact this.comp hin
+  have hqW : ComputableInPolyTime qW enc encUnary := by dsimp [qW]; polytime
+  have hrW : ComputableInPolyTime rW enc encUnary := by dsimp [rW]; polytime
+  have hW : ComputableInPolyTime W enc encUnary := by dsimp [W]; polytime
   have hgs : ComputableInPolyTime gs enc (encList (encOption encGateCode)) :=
-    OracleCircuit.computableInPolyTime_toRealOracleCodes hW (by fun_prop)
+    OracleCircuit.computableInPolyTime_toRealOracleCodes hW (by polytime)
   have hX₀ : ComputableInPolyTime X₀ enc encBits := by
     have hcons : ComputableInPolyTime (fun a : α => false :: enc a) enc encBits :=
       ComputableInPolyTime.bitsCons (.const false)
@@ -358,23 +357,20 @@ theorem BQPWithOracle_subset_PPWithOracle {α : Type} (A : Set (List Bool))
     have hpred : ComputableInPolyTime
         (fun inst : Option GateCode => inst.elim false fun g => g.1)
         (encOption encGateCode) encBool :=
-      ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id'
-        (.const false) (by fun_prop)
+      ComputableInPolyTime.optionElimWithInput ComputableInPolyTime.id' (.const false) (by polytime)
     simp only [h, oracleHadamardCount_eq_countP]
-    exact ComputableInPolyTime.countPWithInput hgs (hpred.comp (ComputableInPolyTime.snd _ _))
+    exact ComputableInPolyTime.countPWithInput hgs (hpred.comp (by polytime))
   let encPair2 := encProd (encProd enc encBits) encBits
-  have ha2 : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1) encPair2 enc :=
-    (ComputableInPolyTime.fst enc encBits).comp (ComputableInPolyTime.fst _ _)
-  have hπ1 : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.2)
-      encPair2 encBits :=
-    (ComputableInPolyTime.snd enc encBits).comp (ComputableInPolyTime.fst _ _)
-  have hπ2 : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.2)
-      encPair2 encBits :=
-    ComputableInPolyTime.snd _ _
+  have ha2 : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.1) encPair2 enc := by
+    polytime
   have hrun₁ := computableInPolyTimeWithOracle_oraclePathRun A
-    (hqW.comp ha2) (hrW.comp ha2) (hgs.comp ha2) (hX₀.comp ha2) hπ1
+    (hqW.comp ha2) (hrW.comp ha2) (hgs.comp ha2) (hX₀.comp ha2)
+    (by polytime : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1.2)
+      encPair2 encBits)
   have hrun₂ := computableInPolyTimeWithOracle_oraclePathRun A
-    (hqW.comp ha2) (hrW.comp ha2) (hgs.comp ha2) (hX₀.comp ha2) hπ2
+    (hqW.comp ha2) (hrW.comp ha2) (hgs.comp ha2) (hX₀.comp ha2)
+    (by polytime : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.2)
+      encPair2 encBits)
   let pairTerm : (List Bool × Bool) × (List Bool × Bool) → ℤ := fun rr =>
     if rr.1.1 = rr.2.1 ∧ rr.1.1.headD false = true then
       (if rr.1.2 ^^ rr.2.2 then -2 else 2) else 0
@@ -390,71 +386,92 @@ theorem BQPWithOracle_subset_PPWithOracle {α : Type} (A : Set (List Bool))
   have htwoGap : (fun a : α => 2 * oracleAcceptGap A (qW a) (rW a) (gs a) (X₀ a)) ∈
       GapPWithOracle A enc := by
     have hsum := GapPWithOracle.sum_bits_mem
-      (GapPWithOracle.sum_bits_mem hT_gap (r := fun p : α × List Bool => h p.1)
-        (hh.comp (ComputableInPolyTime.fst enc encBits)))
-      hh
+      (GapPWithOracle.sum_bits_mem hT_gap (r := fun p : α × List Bool => h p.1) (by polytime)) hh
     convert hsum using 1
     funext a
     simp only [oracleAcceptGap, Finset.mul_sum, pairTerm]
     refine Finset.sum_congr rfl fun π _ => Finset.sum_congr rfl fun π' _ => ?_
     split_ifs <;> rfl
   obtain ⟨f₁, hf₁, f₂, hf₂, htwo_eq⟩ := htwoGap
-  have hpow_pt : ComputableInPolyTime (fun a : α => 2 ^ h a) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hh
   have hpow_sharp : (fun a : α => 2 ^ h a) ∈ SharpPWithOracle A enc :=
-    mem_SharpPWithOracle_of_polyTime (hpow_pt.computableInPolyTimeWithOracle A)
-  have hmargin : (fun a : α =>
-      2 * oracleAcceptGap A (qW a) (rW a) (gs a) (X₀ a) - (2 : ℤ) ^ h a) ∈
-      GapPWithOracle A enc :=
-    ⟨f₁, hf₁, fun a => f₂ a + 2 ^ h a, SharpPWithOracle.add_mem hf₂ hpow_sharp, fun a => by
-      dsimp only at htwo_eq ⊢
-      rw [htwo_eq a]; push_cast; ring⟩
-  rw [mem_PPWithOracle_iff_exists_GapPWithOracle]
-  refine ⟨_, hmargin, fun a => ?_⟩
-  have hle_W : (false :: enc a).length ≤ W a := by
+    mem_SharpPWithOracle_of_polyTime
+      ((ComputableInPolyTime.binary_two_pow.comp hh).computableInPolyTimeWithOracle A)
+  refine ⟨f₁, hf₁, fun a => f₂ a + 2 ^ h a, SharpPWithOracle.add_mem hf₂ hpow_sharp, fun a => ?_⟩
+  dsimp only at htwo_eq ⊢
+  rw [htwo_eq a]
+  push_cast
+  ring
+
+private theorem languageAcceptProb_eq_oracleAcceptGap {α : Type} (A : Set (List Bool))
+    (enc : α ↪ List Bool) (F : UniformOracleCircuitFamily) (a : α) :
+    let desc := F.description 0 (enc a).length
+    let gs := OracleCircuit.toRealOracleCodes desc.width desc.instructions
+    let X₀ := (false :: enc a) ++ List.replicate (desc.width - (enc a).length) false
+    F.languageAcceptProb A (enc a) =
+      (oracleAcceptGap A desc.queryWidth desc.responseWidth gs X₀ : ℝ) /
+        2 ^ oracleHadamardCount gs := by
+  dsimp only
+  set desc := F.description 0 (enc a).length
+  set W := desc.width
+  set qW := desc.queryWidth
+  set rW := desc.responseWidth
+  set gs := OracleCircuit.toRealOracleCodes W desc.instructions
+  set X₀ := (false :: enc a) ++ List.replicate (W - (enc a).length) false
+  have hle_W : (false :: enc a).length ≤ W := by
     have hwf := (F.wellFormed 0 (enc a).length).input_le
-    change 2 * 0 + 1 + (enc a).length + (desc a).quantumInputWidth ≤ W a at hwf
-    simp only [List.length_cons]; omega
-  have hW_pos : 0 < W a := F.width_zero_pos (enc a).length
-  have hX₀_eq : List.ofFn (inputState (W a + 1) (false :: enc a)) = X₀ a := by
+    change 2 * 0 + 1 + (enc a).length + desc.quantumInputWidth ≤ W at hwf
+    simp only [List.length_cons]
+    omega
+  have hW_pos : 0 < W := F.width_zero_pos (enc a).length
+  have hX₀_eq : List.ofFn (inputState (W + 1) (false :: enc a)) = X₀ := by
     rw [ofFn_inputState (Nat.le_succ_of_le hle_W)]
     simp only [List.length_cons,
-      show W a + 1 - ((enc a).length + 1) = W a - (enc a).length by omega]
+      show W + 1 - ((enc a).length + 1) = W - (enc a).length by omega]
     rfl
   have hsim := OracleCircuit.realSimulates_toRealOracleCodes
-    (languageOracleTable A (qW a) (rW a)) (F.wellFormed 0 (enc a).length).instructions
+    (languageOracleTable A qW rW) (F.wellFormed 0 (enc a).length).instructions
   have hprob_real :
       F.languageAcceptProb A (enc a) =
         measureProb
           (Circuit.run
-            (OracleCircuit.toCircuit (W a + 1) (languageOracleTable A (qW a) (rW a))
-              ((gs a).map realInstToOracleGate))
-            (inputState (W a + 1) (false :: enc a)))
-          (accepting (W a + 1)) := by
+            (OracleCircuit.toCircuit (W + 1) (languageOracleTable A qW rW)
+              (gs.map realInstToOracleGate))
+            (inputState (W + 1) (false :: enc a)))
+          (accepting (W + 1)) := by
     rw [F.languageAcceptProb_eq, F.languageRun_eq, ← Circuit.run,
       inputState_succ hle_W, hsim.run_snoc_false,
-      show accepting (W a + 1) =
-        univ.filter (fun z : Fin (W a + 1) → Bool => Fin.init z ∈ accepting (W a)) from
+      show accepting (W + 1) =
+        univ.filter (fun z : Fin (W + 1) → Bool => Fin.init z ∈ accepting W) from
         onesAt_succ (by simpa using hW_pos),
       measureProb_realEncode]
-  have hprob_gap :
-      F.languageAcceptProb A (enc a) =
-        (oracleAcceptGap A (qW a) (rW a) (gs a) (X₀ a) : ℝ) / 2 ^ h a := by
-    rw [hprob_real,
-      acceptProb_toRealOracleCodes_eq_gap A (gs a)
-        (OracleCircuit.wellFormed_toRealOracleCodes (F.wellFormed 0 (enc a).length).instructions)
-        (Nat.succ_pos _) (inputState (W a + 1) (false :: enc a)),
-      hX₀_eq]
-  set gap := oracleAcceptGap A (qW a) (rW a) (gs a) (X₀ a)
-  have hpos : (0 : ℝ) < 2 ^ h a := by positivity
+  rw [hprob_real,
+    acceptProb_toRealOracleCodes_eq_gap A gs
+      (OracleCircuit.wellFormed_toRealOracleCodes (F.wellFormed 0 (enc a).length).instructions)
+      (Nat.succ_pos _) (inputState (W + 1) (false :: enc a)),
+    hX₀_eq]
+
+/-- **`BQP^A ⊆ PP^A`** [Adleman, DeMarrais and Huang][AdlemanDeMarraisHuang1997],
+[Fortnow and Rogers][FortnowRogers1999]: acceptance of a uniform family of quantum oracle circuits
+is positivity of `2 * oracleAcceptGap - 2^h ∈ GapPWithOracle A`. -/
+theorem BQPWithOracle_subset_PPWithOracle {α : Type} (A : Set (List Bool))
+    (enc : α ↪ List Bool) : BQPWithOracle A enc ⊆ PPWithOracle A enc := by
+  intro L hL
+  obtain ⟨F, hF⟩ := mem_BQPWithOracle.mp hL
+  rw [mem_PPWithOracle_iff_exists_GapPWithOracle]
+  refine ⟨_, oracleAcceptGap_margin_mem_GapPWithOracle A enc F, fun a => ?_⟩
+  have hprob_gap := languageAcceptProb_eq_oracleAcceptGap A enc F a
+  dsimp only at hprob_gap ⊢
+  set desc := F.description 0 (enc a).length
+  set gs := OracleCircuit.toRealOracleCodes desc.width desc.instructions
+  set X₀ := (false :: enc a) ++ List.replicate (desc.width - (enc a).length) false
+  set gap := oracleAcceptGap A desc.queryWidth desc.responseWidth gs X₀
+  have hpos : (0 : ℝ) < 2 ^ oracleHadamardCount gs := by positivity
   refine ⟨fun ha => ?_, fun hgt => ?_⟩
   · have hge := (le_div_iff₀ hpos).mp (hprob_gap ▸ (hF a).1 ha)
-    have hlt : (0 : ℝ) < 2 * (gap : ℝ) - 2 ^ h a := by linarith
-    exact_mod_cast hlt
+    cast_linarith
   · by_contra hna
     have hle := (div_le_iff₀ hpos).mp (hprob_gap ▸ (hF a).2 hna)
-    have hgt' : (0 : ℝ) < 2 * (gap : ℝ) - 2 ^ h a := by exact_mod_cast hgt
-    linarith
+    cast_linarith
 
 /-! ### `PSPACE` containment and `TQBF` / `PSPACE`-complete collapse -/
 

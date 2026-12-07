@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
 import CslibFrontier.Probability.SubGaussian
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -191,37 +192,32 @@ private theorem exp_moment_norm_inner_phaseState_le {n : ℕ} {u : Qubits n} (hu
       Real.sqrt 2 := by
   let a : (Fin n → Bool) → ℝ := fun x => (u.ofLp x).re
   let b : (Fin n → Bool) → ℝ := fun x => (u.ofLp x).im
+  have hnorm_ab : ∑ x : Fin n → Bool, a x ^ 2 + ∑ x : Fin n → Bool, b x ^ 2 = 1 := by
+    rw [← Finset.sum_add_distrib, ← one_pow 2, ← hu, EuclideanSpace.norm_sq_eq]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [Complex.sq_norm, Complex.normSq_apply, ← sq, ← sq]
   have ha_sum : ∑ x : Fin n → Bool, a x ^ 2 ≤ 1 := by
-    have hnorm : ∑ x : Fin n → Bool, ‖u.ofLp x‖ ^ 2 = 1 := by
-      rw [← EuclideanSpace.norm_sq_eq, hu, one_pow]
-    refine (Finset.sum_le_sum fun x _ => ?_).trans_eq hnorm
-    rw [Complex.sq_norm, Complex.normSq_apply]
-    nlinarith [sq_nonneg (u.ofLp x).im]
+    linarith [Finset.sum_nonneg (s := (univ : Finset (Fin n → Bool))) fun x _ => sq_nonneg (b x)]
   have hb_sum : ∑ x : Fin n → Bool, b x ^ 2 ≤ 1 := by
-    have hnorm : ∑ x : Fin n → Bool, ‖u.ofLp x‖ ^ 2 = 1 := by
-      rw [← EuclideanSpace.norm_sq_eq, hu, one_pow]
-    refine (Finset.sum_le_sum fun x _ => ?_).trans_eq hnorm
-    rw [Complex.sq_norm, Complex.normSq_apply]
-    nlinarith [sq_nonneg (u.ofLp x).re]
+    linarith [Finset.sum_nonneg (s := (univ : Finset (Fin n → Bool))) fun x _ => sq_nonneg (a x)]
   have hinner_sq (f : (Fin n → Bool) → Bool) :
       ‖inner ℂ (phaseState f) u‖ ^ 2 = rademacherSum a f ^ 2 + rademacherSum b f ^ 2 := by
-    have hre : (inner ℂ (phaseState f) u).re = rademacherSum a f := by
-      rw [PiLp.inner_apply, Complex.re_sum, rademacherSum, Finset.mul_sum]
+    have hinner_eq : inner ℂ (phaseState f) u =
+        (rademacherSum a f : ℂ) + (rademacherSum b f : ℂ) * Complex.I := by
+      rw [PiLp.inner_apply, rademacherSum, rademacherSum]
+      push_cast
+      rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun x _ => ?_
-      simp only [RCLike.inner_apply', phaseState_apply, map_mul, Complex.conj_ofReal, a]
+      simp only [RCLike.inner_apply', phaseState_apply, map_mul, Complex.conj_ofReal]
+      have hu_eq : u.ofLp x = (a x : ℂ) + (b x : ℂ) * Complex.I :=
+        (Complex.re_add_im (u.ofLp x)).symm
+      rw [hu_eq]
       cases f x <;>
-        simp only [↓reduceIte, Bool.false_eq_true, map_neg, map_one, mul_neg, mul_one, neg_mul,
-          Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero,
-          Complex.neg_re, one_mul]
-    have him : (inner ℂ (phaseState f) u).im = rademacherSum b f := by
-      rw [PiLp.inner_apply, Complex.im_sum, rademacherSum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      simp only [RCLike.inner_apply', phaseState_apply, map_mul, Complex.conj_ofReal, b]
-      cases f x <;>
-        simp only [↓reduceIte, Bool.false_eq_true, map_neg, map_one, mul_neg, mul_one, neg_mul,
-          Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, add_zero,
-          Complex.neg_im, one_mul]
-    rw [Complex.sq_norm, Complex.normSq_apply, ← sq, ← sq, hre, him]
+        simp only [↓reduceIte, Bool.false_eq_true, map_neg, map_one, Complex.ofReal_neg,
+          Complex.ofReal_one, Complex.ofReal_inv] <;>
+        ring
+    rw [hinner_eq, Complex.sq_norm, Complex.normSq_apply, ← sq, ← sq]
+    simp
   have hamgm (f : (Fin n → Bool) → Bool) :
       Real.exp (((2 : ℝ) ^ n / 8) * ‖inner ℂ (phaseState f) u‖ ^ 2) ≤
         (Real.exp (((2 : ℝ) ^ n / 4) * rademacherSum a f ^ 2) +
@@ -477,8 +473,7 @@ theorem exists_phaseState_forall_lt_of_sq_le_queryWeight {W n M T : ℕ} {ι : T
       rw [← h1]
       exact pow_le_pow_left₀ (by norm_num) h2le (M + 1)
     refine hpow.trans_lt (Real.exp_lt_exp.mpr ?_)
-    push_cast
-    exact (lt_div_iff₀ (by positivity)).mpr (by linarith)
+    exact (lt_div_iff₀ (by positivity)).mpr (by cast_linarith)
   have hlt_real : (badUnion.card : ℝ) < (2 : ℝ) ^ (2 ^ n) := by
     have hlt_mul : (badUnion.card : ℝ) * E < (2 : ℝ) ^ (2 ^ n) * E :=
       hcard_union.trans_lt (by

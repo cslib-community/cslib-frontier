@@ -478,10 +478,9 @@ theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
   have hnorm (g : ℤ) :
       ‖(g : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ oracleHadamardCount gs‖ ^ 2 =
         (g : ℝ) ^ 2 / 2 ^ oracleHadamardCount gs := by
-    rw [norm_mul, norm_pow, Complex.norm_real, Real.norm_eq_abs, abs_inv,
-      abs_of_nonneg (Real.sqrt_nonneg 2), Complex.norm_intCast, mul_pow, sq_abs, ← pow_mul,
-      mul_comm (oracleHadamardCount gs) 2, pow_mul, inv_pow, Real.sq_sqrt (by norm_num), inv_pow,
-      div_eq_mul_inv]
+    rw [norm_mul, norm_pow, Complex.norm_intCast, Complex.norm_real, Real.norm_of_nonneg
+      (inv_nonneg.mpr (Real.sqrt_nonneg 2)), mul_pow, sq_abs, ← pow_mul, mul_comm _ 2, pow_mul,
+      inv_pow, Real.sq_sqrt (by norm_num), inv_pow, ← div_eq_mul_inv]
   rw [measureProb]
   simp only [hamp, hnorm, ← Finset.sum_div]
   congr 1
@@ -503,19 +502,21 @@ theorem acceptProb_toRealOracleCodes_eq_gap {a b m : ℕ} (A : Set (List Bool))
     rcases hr₂ : oraclePathRun A a b gs (List.ofFn x) (List.ofFn π') with ⟨s', σ'⟩
     rw [hr₁] at hs
     dsimp only at hs ⊢
-    let y₀ : Fin m → Bool := fun i => s.getD i false
-    have hs₀ : s = List.ofFn y₀ := List.ext_getElem (by simp [hs])
-      fun i h₁ _ => by simp [y₀, List.getD_eq_getElem?_getD, h₁]
-    have hiff (y : Fin m → Bool) : s = List.ofFn y ↔ y = y₀ := by
+    let ys : Fin m → Bool := fun i => s[i.val]'(by omega)
+    have hs₀ : s = List.ofFn ys := by
+      refine List.ext_getElem (by simp [hs]) fun i _ _ => ?_
+      simp [ys]
+    have hiff (y : Fin m → Bool) : s = List.ofFn y ↔ y = ys := by
       rw [hs₀, List.ofFn_inj, eq_comm]
     simp only [hiff, ite_mul, zero_mul]
-    rw [Finset.sum_ite_eq' (accepting m) y₀]
-    have hacc : y₀ ∈ accepting m ↔ s.headD false = true := by
+    rw [Finset.sum_ite_eq' (accepting m) ys]
+    have hacc : ys ∈ accepting m ↔ s.headD false = true := by
       rw [mem_accepting hm]
       rcases s with _ | ⟨b₀, _⟩
-      · simp at hs; omega
+      · simp at hs
+        omega
       · rfl
-    by_cases h₀ : y₀ ∈ accepting m
+    by_cases h₀ : ys ∈ accepting m
     · simp only [h₀, ↓reduceIte, ← hs₀, hacc.mp h₀, and_true]
       rcases eq_or_ne s s' with rfl | hne
       · cases σ <;> cases σ' <;> simp
