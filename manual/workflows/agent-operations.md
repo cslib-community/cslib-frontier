@@ -229,7 +229,10 @@ separates those that need a person to read the thread: free-text hold wording or
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
 review claim still in its lease, an unanswered `REQUEST_CHANGES` at the head from another reviewer,
-or an approval not written as a verdict line naming a non-author reviewer. It also lists approved
+or an approval not written as a verdict line naming a non-author reviewer. With the reported `main`
+base available in a full local checkout, it also flags a passing `lean-checks` run whose start
+predates the most recent pin change's Git commit timestamp. Check that the candidate builds on the
+current pins before queueing. A later run time alone leaves the tested pins unknown. It also lists approved
 PRs blocked by checks, conflicts or holds; stacked PRs whose lower PR has landed, and approved PRs
 whose head moved after the approval, which need a restack or `scripts/check_restack.py` first;
 expired `HOLD` lines; review claims that expired without a verdict; and PRs (draft or ready)
