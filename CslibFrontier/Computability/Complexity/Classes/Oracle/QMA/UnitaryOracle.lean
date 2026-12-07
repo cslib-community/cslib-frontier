@@ -454,7 +454,8 @@ private theorem queryArity_le_foldl_max {codes : UnitaryOracleCircuit} {g : Unit
     · exact (le_max_right init g.queryArity).trans (le_foldl_max gs _)
     · exact ih hg' _
 
-private theorem queryArity_le_maxQueryArity {codes : UnitaryOracleCircuit}
+/-- Every instruction's query arity is bounded by `maxQueryArity codes`. -/
+theorem queryArity_le_maxQueryArity {codes : UnitaryOracleCircuit}
     {g : UnitaryOracleGateCode} (hg : g ∈ codes) : g.queryArity ≤ maxQueryArity codes :=
   queryArity_le_foldl_max hg 0
 
@@ -738,7 +739,10 @@ private theorem toCircuit_embed_larger {m N : ℕ} (h : m ≤ N) (U : UnitaryOra
         simp only [UnitaryOracleQueryCode.toPlacedGate, PlacedGate.mapWires]
         congr 1
 
-private def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
+/-- Decoherence wrapper around a uniform unitary-oracle verifier family `V`: prepends CNOT gates
+copying each of the `m` witness qubits to fresh ancillas before running `V`, effectively measuring
+the witness in the computational basis without adding any oracle queries. -/
+def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
     UniformUnitaryOracleVerifierFamily where
   description ℓ :=
     { width := (V.description ℓ).width + (V.description ℓ).witnessLength
@@ -791,8 +795,36 @@ private def decohereWitness (V : UniformUnitaryOracleVerifierFamily) :
           fun c hc => ⟨Nat.lt_of_lt_of_le (hgm.2.2 c hc).1 (Nat.le_add_right _ _),
             (hgm.2.2 c hc).2⟩⟩
 
-private theorem witnessLength_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
-    (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength :=
+@[simp] theorem witnessLength_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).witnessLength = (V.description ℓ).witnessLength := by
+  unfold decohereWitness
+  rfl
+
+/-- Every oracle query instruction in `V.decohereWitness` already occurs in `V`. -/
+theorem mem_instructions_decohereWitness_query {V : UniformUnitaryOracleVerifierFamily} {ℓ : ℕ}
+    {q : UnitaryOracleQueryCode}
+    (hq : UnitaryOracleGateCode.query q ∈ (V.decohereWitness.description ℓ).instructions) :
+    UnitaryOracleGateCode.query q ∈ (V.description ℓ).instructions := by
+  rcases List.mem_append.mp hq with h | h
+  · obtain ⟨_, _, hc⟩ := List.mem_map.mp h
+    cases hc
+  · exact h
+
+/-- `V.decohereWitness` has the same maximum query arity as `V`. -/
+@[simp] theorem maxQueryArity_decohereWitness (V : UniformUnitaryOracleVerifierFamily) (ℓ : ℕ) :
+    (V.decohereWitness.description ℓ).instructions.maxQueryArity =
+      (V.description ℓ).instructions.maxQueryArity := by
+  change (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength ++
+      (V.description ℓ).instructions).maxQueryArity = _
+  rw [UnitaryOracleCircuit.maxQueryArity, List.foldl_append]
+  have hcopy : (copyWitnessCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength).foldl
+      (fun acc g => max acc g.queryArity) 0 = 0 := by
+    unfold copyWitnessCodes
+    rw [List.foldl_map]
+    induction copyWitnessGateCodes ℓ (V.description ℓ).width (V.description ℓ).witnessLength with
+    | nil => rfl
+    | cons _ _ ih => exact ih
+  rw [hcopy]
   rfl
 
 private theorem eval_decohereWitness_ket (V : UniformUnitaryOracleVerifierFamily)
@@ -930,7 +962,9 @@ private theorem norm_sq_decohereWitness_apply {w m : ℕ} (ψ' : Qubits m)
   · intro hmem
     exact absurd (mem_univ yz) hmem
 
-private theorem acceptProb_decohereWitness (V : UniformUnitaryOracleVerifierFamily)
+/-- Exact acceptance probability of `V.decohereWitness`: a classical mixture over
+computational-basis witnesses weighted by `|ψ_y|²`. -/
+theorem acceptProb_decohereWitness (V : UniformUnitaryOracleVerifierFamily)
     (U : UnitaryOracle)
     (x : List Bool) (ψ : Qubits (V.decohereWitness.description x.length).witnessLength) :
     V.decohereWitness.acceptProb U x ψ =
