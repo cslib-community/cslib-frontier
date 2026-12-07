@@ -1,3 +1,6 @@
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Languages.Probabilistic.ExpectReal
 import Mathlib.Tactic.NormNum
 
