@@ -11,17 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
+import CslibFrontier.Foundations.Analysis.Convex.MaxEntropy
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.GameTheory.Graphical.TreeNash
-import Mathlib.Analysis.Calculus.LocalExtr.Basic
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
-import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.StdBasis
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -265,9 +261,7 @@ theorem partition_eq_of_weights_eq_prod_div [Fintype ι] [DecidableEq ι] [∀ i
   have hsum : (1 : ℝ) = (∑ s : (∀ i, S i), ∏ i : ι, ψ i (fun j => s j.val)) / Z := by
     rw [← σ.total_of_fintype, div_eq_mul_inv, sum_mul]
     exact sum_congr rfl fun s _ => by rw [hfac s, div_eq_mul_inv]
-  have hne : Z ≠ 0 := hZ.ne'
-  field_simp [hne] at hsum
-  linarith
+  rwa [eq_div_iff hZ.ne', one_mul] at hsum
 
 private theorem exists_prod_div_iff_exists_prod [Fintype ι] [Nonempty ι] {G : SimpleGraph ι}
     {σ : Convexity.StdSimplex ℝ (∀ i, S i)} (P : ℝ → Prop)
@@ -353,10 +347,8 @@ section Cycle4Counterexample
 
 private abbrev cycle4 : SimpleGraph (Fin 4) := SimpleGraph.cycleGraph 4
 
-private instance : DecidableRel cycle4.Adj := by
-  intro i j
-  rw [SimpleGraph.cycleGraph_adj]
-  infer_instance
+private instance : DecidableRel cycle4.Adj := fun i j =>
+  decidable_of_iff (i - j = 1 ∨ j - i = 1) SimpleGraph.cycleGraph_adj.symm
 
 private def cycle4UnitPayoffNat (i : Fin 4) (s : Fin 4 → Bool) : ℕ :=
   if (univ.filter fun j : ClosedNeighborhood cycle4 i => s j.val).card = 1 then 1 else 0
@@ -436,6 +428,83 @@ private theorem cycle4UnitDist_expectedPayoff (i : Fin 4) :
     ← sum_filter, ← mul_sum, ← Nat.cast_sum, cycle4UnitPayoff_sum_weightOne i]
   norm_num
 
+private theorem cycle4UnitGame_expectedPayoffEquiv_unique
+    {τ : Convexity.StdSimplex ℝ (Fin 4 → Bool)}
+    (hEP : cycle4UnitGame.ExpectedPayoffEquiv τ cycle4UnitDist) :
+    τ = cycle4UnitDist := by
+  have hpay (i : Fin 4) :
+      ∑ s : Fin 4 → Bool, τ.weights s * (cycle4UnitPayoffNat i s : ℝ) = 3 / 4 := by
+    have h := (hEP i).trans (cycle4UnitDist_expectedPayoff i)
+    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)] at h
+    simpa only [cycle4UnitGame_payoff_eq_cast] using h
+  -- Step 1: Total expected payoff `3` forces `τ` to be supported on weight-1 profiles.
+  have hsum_pay : ∑ s : Fin 4 → Bool,
+      τ.weights s * (3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ)) = 0 := by
+    simp only [mul_sub, sum_sub_distrib, ← sum_mul, τ.total_of_fintype, mul_sum]
+    rw [sum_comm]
+    simp only [hpay, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    norm_num
+  have hterm0 : ∀ s : Fin 4 → Bool,
+      τ.weights s * (3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ)) = 0 := fun s =>
+    (sum_eq_zero_iff_of_nonneg fun t _ => mul_nonneg (τ.weights_nonneg t) <| by
+      have hle : ((∑ i : Fin 4, cycle4UnitPayoffNat i t : ℕ) : ℝ) ≤ (3 : ℕ) :=
+        Nat.cast_le.mpr (cycle4UnitPayoff_sum_le t)
+      simpa only [Nat.cast_sum, Nat.cast_ofNat] using sub_nonneg.mpr hle).mp hsum_pay s (mem_univ s)
+  have hzero_of_not (s : Fin 4 → Bool) (hs : isWeightOne s ≠ true) : τ.weights s = 0 := by
+    have hlt : ∑ i : Fin 4, cycle4UnitPayoffNat i s < 3 :=
+      (cycle4UnitPayoff_sum_le s).lt_of_ne fun heq =>
+        hs ((cycle4UnitPayoff_sum_eq_three_iff s).mp heq)
+    have hpos : (0 : ℝ) < 3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ) := by
+      have hlt' : ((∑ i : Fin 4, cycle4UnitPayoffNat i s : ℕ) : ℝ) < (3 : ℕ) :=
+        Nat.cast_lt.mpr hlt
+      simpa only [Nat.cast_sum, Nat.cast_ofNat] using sub_pos.mpr hlt'
+    exact (mul_eq_zero.mp (hterm0 s)).resolve_right hpos.ne'
+  -- Step 2: Player `k + 2`'s payoff `3 / 4` pins `τ.weights (cycle4UnitProfile k) = 1 / 4`.
+  have hunit_val (k : Fin 4) : τ.weights (cycle4UnitProfile k) = 1 / 4 := by
+    have hk2 : k + 2 + 2 = k := by rw [add_assoc]; exact add_zero k
+    have h1 : ∑ s : Fin 4 → Bool,
+        τ.weights s * (1 - (cycle4UnitPayoffNat (k + 2) s : ℝ)) =
+        τ.weights (cycle4UnitProfile k) := by
+      rw [show τ.weights (cycle4UnitProfile k) =
+          ∑ s : Fin 4 → Bool, if s = cycle4UnitProfile k then τ.weights s else 0 by simp]
+      refine sum_congr rfl fun s _ => ?_
+      by_cases hw : isWeightOne s = true
+      · obtain ⟨m, rfl⟩ := (isWeightOne_iff_exists_unitProfile s).mp hw
+        simp only [cycle4UnitPayoff_unitProfile (k + 2) m, hk2, cycle4UnitProfile_injective.eq_iff]
+        split_ifs <;> simp
+      · have hne : s ≠ cycle4UnitProfile k := fun h =>
+          hw (h ▸ (isWeightOne_iff_exists_unitProfile _).mpr ⟨k, rfl⟩)
+        simp [hzero_of_not s hw, hne]
+    have h2 : ∑ s : Fin 4 → Bool,
+        τ.weights s * (1 - (cycle4UnitPayoffNat (k + 2) s : ℝ)) = 1 / 4 := by
+      simp only [mul_sub, mul_one, sum_sub_distrib, τ.total_of_fintype, hpay (k + 2)]
+      norm_num
+    linarith
+  ext s
+  by_cases hs : isWeightOne s = true
+  · obtain ⟨k, rfl⟩ := (isWeightOne_iff_exists_unitProfile s).mp hs
+    simp [cycle4UnitDist_weights, hs, hunit_val k]
+  · simp [cycle4UnitDist_weights, hs, hzero_of_not s hs]
+
+private theorem not_isLocalMarkovNetwork_cycle4UnitDist :
+    ¬ IsLocalMarkovNetwork cycle4 cycle4UnitDist := by
+  rintro ⟨ψ, Z, hnn, hZ, hfac⟩
+  have hpsi_pos (i : Fin 4) : 0 < ψ i (fun _ => false) := by
+    have hw : 0 < cycle4UnitDist.weights (cycle4UnitProfile (i + 2)) := by
+      simp [cycle4UnitDist_weights, (isWeightOne_iff_exists_unitProfile _).mpr ⟨i + 2, rfl⟩]
+    rw [hfac, div_pos_iff_of_pos_right hZ] at hw
+    have hne : ψ i (fun k => cycle4UnitProfile (i + 2) k.val) ≠ 0 :=
+      fun h0 => hw.ne' (prod_eq_zero (mem_univ i) h0)
+    rw [show (fun k : ClosedNeighborhood cycle4 i => cycle4UnitProfile (i + 2) k.val) =
+        fun _ => false from funext (cycle4UnitProfile_opp_restrict i)] at hne
+    exact (hnn i _).lt_of_ne' hne
+  have hall_pos : 0 < cycle4UnitDist.weights (fun _ => false) := by
+    rw [hfac]
+    exact div_pos (prod_pos fun i _ => hpsi_pos i) hZ
+  have hall_zero : cycle4UnitDist.weights (fun _ => false) = 0 := by
+    simp [cycle4UnitDist_weights, show isWeightOne (fun _ : Fin 4 => false) = false by decide]
+  linarith
+
 /-- **Boundary counterexample on `C₄` refuting literal Lemma 7.12 and Theorem 7.13**
 (contrast [Kearns2007], §7.4.2, pp. 172–174): on the 4-cycle `C₄ = SimpleGraph.cycleGraph 4` with
 binary actions `Bool`, there exists a `{0, 1}`-payoff graphical game `M` and a correlated
@@ -449,155 +518,26 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
       M.toCostGame.IsCorrelatedEquilibrium σ ∧
       (∀ τ, M.ExpectedPayoffEquiv τ σ → τ = σ) ∧
       ¬ IsLocalMarkovNetwork (SimpleGraph.cycleGraph 4) σ := by
-  refine ⟨cycle4UnitGame, cycle4UnitDist, rfl, ?_, ?_, ?_, ?_⟩
-  · intro i u
-    simp only [cycle4UnitGame]
-    split_ifs <;> norm_num
-  · rw [CostGame.isCorrelatedEquilibrium_iff]
-    intro i a b
-    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-      Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-    have hrewrite (f : (Fin 4 → Bool) → ℕ) :
-        ∑ s : Fin 4 → Bool, cycle4UnitDist.weights s *
-          (if s i = a then -(f s : ℝ) else 0) =
-        -((1 / 4 : ℝ) *
-          ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a, f s : ℕ) : ℝ)) := by
-      simp only [cycle4UnitDist_weights, Nat.cast_sum, mul_sum,
-        ← sum_neg_distrib,
-        sum_filter]
-      refine sum_congr rfl fun s _ => ?_
-      by_cases hw : isWeightOne s = true <;> by_cases hsi : s i = a <;> simp [hw, hsi]
-    simp only [GraphicalGame.toCostGame_cost, cycle4UnitGame_payoff_eq_cast]
-    rw [hrewrite (fun s => cycle4UnitPayoffNat i s),
-      hrewrite (fun s => cycle4UnitPayoffNat i (update s i b))]
-    have hnat : ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a,
-          cycle4UnitPayoffNat i (update s i b) : ℕ) : ℝ) ≤
-        ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a,
-          cycle4UnitPayoffNat i s : ℕ) : ℝ) :=
-      Nat.cast_le.mpr (cycle4UnitPayoff_ce_nat i a b)
-    linarith
-  · intro τ hEP
-    -- Step 1: Total expected payoff equals `3`, forcing `τ` to be supported on weight-1 profiles.
-    have hsum_pay : ∑ s : Fin 4 → Bool, τ.weights s *
-        (3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ)) = 0 := by
-      have htot : ∑ i : Fin 4, τ.weights.sum (fun s w => w * cycle4UnitGame.payoff i s) = 3 := by
-        calc ∑ i : Fin 4, τ.weights.sum (fun s w => w * cycle4UnitGame.payoff i s)
-            = ∑ i : Fin 4, cycle4UnitDist.weights.sum (fun s w => w * cycle4UnitGame.payoff i s) :=
-              sum_congr rfl fun i _ => hEP i
-          _ = ∑ _i : Fin 4, (3 / 4 : ℝ) :=
-              sum_congr rfl fun i _ => cycle4UnitDist_expectedPayoff i
-          _ = 3 := by norm_num
-      have hcomm : ∑ s : Fin 4 → Bool, τ.weights s * (∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ)) =
-          3 := by
-        calc ∑ s : Fin 4 → Bool, τ.weights s * (∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ))
-            = ∑ s : Fin 4 → Bool, ∑ i : Fin 4, τ.weights s * (cycle4UnitPayoffNat i s : ℝ) :=
-              sum_congr rfl fun s _ => mul_sum _ _ _
-          _ = ∑ i : Fin 4, ∑ s : Fin 4 → Bool, τ.weights s * cycle4UnitGame.payoff i s := by
-              rw [sum_comm]
-              exact sum_congr rfl fun i _ => sum_congr rfl fun s _ => by
-                rw [cycle4UnitGame_payoff_eq_cast]
-          _ = ∑ i : Fin 4, τ.weights.sum (fun s w => w * cycle4UnitGame.payoff i s) :=
-              sum_congr rfl fun i _ =>
-                (Finsupp.sum_fintype τ.weights (fun s w => w * cycle4UnitGame.payoff i s)
-                  (fun _ => zero_mul _)).symm
-          _ = 3 := htot
-      calc ∑ s : Fin 4 → Bool, τ.weights s * (3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ))
-          = (∑ s : Fin 4 → Bool, τ.weights s) * 3 -
-              ∑ s : Fin 4 → Bool, τ.weights s * (∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ)) := by
-            simp only [mul_sub, sum_sub_distrib, ← sum_mul]
-        _ = 1 * 3 - 3 := by rw [τ.total_of_fintype, hcomm]
-        _ = 0 := by norm_num
-    have hzero_of_not : ∀ s : Fin 4 → Bool, isWeightOne s ≠ true → τ.weights s = 0 := by
-      intro s hs
-      have hterm0 : τ.weights s * (3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ)) = 0 := by
-        have hall := (sum_eq_zero_iff_of_nonneg fun t _ => by
-          refine mul_nonneg (τ.weights_nonneg t) ?_
-          rw [← Nat.cast_sum]
-          have : ((∑ i : Fin 4, cycle4UnitPayoffNat i t : ℕ) : ℝ) ≤ (3 : ℕ) :=
-            Nat.cast_le.mpr (cycle4UnitPayoff_sum_le t)
-          simpa using sub_nonneg.mpr this).mp hsum_pay
-        exact hall s (mem_univ s)
-      have hlt : ∑ i : Fin 4, cycle4UnitPayoffNat i s < 3 :=
-        lt_of_le_of_ne (cycle4UnitPayoff_sum_le s)
-          fun heq => hs ((cycle4UnitPayoff_sum_eq_three_iff s).mp heq)
-      have hpos : (0 : ℝ) < 3 - ∑ i : Fin 4, (cycle4UnitPayoffNat i s : ℝ) := by
-        rw [← Nat.cast_sum]
-        have : ((∑ i : Fin 4, cycle4UnitPayoffNat i s : ℕ) : ℝ) < (3 : ℕ) := Nat.cast_lt.mpr hlt
-        simpa using sub_pos.mpr this
-      exact (mul_eq_zero.mp hterm0).resolve_right hpos.ne'
-    -- Step 2: Each player's payoff `3 / 4` pins `τ.weights (cycle4UnitProfile (i + 2)) = 1 / 4`.
-    have hfilt : (univ.filter fun s : Fin 4 → Bool => isWeightOne s = true) =
-        univ.image cycle4UnitProfile := by
-      ext s
-      simp only [mem_filter, mem_univ, true_and, mem_image, isWeightOne_iff_exists_unitProfile]
-      exact ⟨fun ⟨k, hk⟩ => ⟨k, hk.symm⟩, fun ⟨k, hk⟩ => ⟨k, hk.symm⟩⟩
-    have hsum_units : ∑ k : Fin 4, τ.weights (cycle4UnitProfile k) = 1 := by
-      calc ∑ k : Fin 4, τ.weights (cycle4UnitProfile k)
-          = ∑ s ∈ univ.image cycle4UnitProfile, τ.weights s :=
-            (sum_image fun _ _ _ _ h => cycle4UnitProfile_injective h).symm
-        _ = ∑ s ∈ univ.filter (fun s : Fin 4 → Bool => isWeightOne s = true), τ.weights s := by
-            rw [hfilt]
-        _ = ∑ s : Fin 4 → Bool, τ.weights s :=
-            sum_subset (filter_subset _ _) fun s _ hs =>
-              hzero_of_not s (by simpa using hs)
-        _ = 1 := τ.total_of_fintype
-    have hunit_val : ∀ k : Fin 4, τ.weights (cycle4UnitProfile k) = 1 / 4 := by
-      intro k
-      let i : Fin 4 := k + 2
-      have hik : i + 2 = k := by fin_cases k <;> decide
-      have heq := (hEP i).trans (cycle4UnitDist_expectedPayoff i)
-      rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)] at heq
-      have hval : ∑ s : Fin 4 → Bool, τ.weights s * cycle4UnitGame.payoff i s =
-          1 - τ.weights (cycle4UnitProfile k) := by
-        calc ∑ s : Fin 4 → Bool, τ.weights s * cycle4UnitGame.payoff i s
-            = ∑ s ∈ univ.filter (fun s : Fin 4 → Bool => isWeightOne s = true),
-                τ.weights s * cycle4UnitGame.payoff i s :=
-              (sum_subset (filter_subset _ _) fun s _ hs => by
-                rw [hzero_of_not s (by simpa using hs), zero_mul]).symm
-          _ = ∑ m : Fin 4, τ.weights (cycle4UnitProfile m) *
-                cycle4UnitGame.payoff i (cycle4UnitProfile m) := by
-              rw [hfilt, sum_image fun _ _ _ _ h => cycle4UnitProfile_injective h]
-          _ = ∑ m : Fin 4, if m = k then 0 else τ.weights (cycle4UnitProfile m) := by
-              refine sum_congr rfl fun m _ => ?_
-              rw [cycle4UnitGame_payoff_eq_cast, cycle4UnitPayoff_unitProfile i m, hik]
-              split_ifs <;> simp
-          _ = (∑ m : Fin 4, τ.weights (cycle4UnitProfile m)) - τ.weights (cycle4UnitProfile k) := by
-              rw [← add_sum_erase univ (fun m => τ.weights (cycle4UnitProfile m)) (mem_univ k),
-                ← add_sum_erase univ (fun m => if m = k then 0 else τ.weights (cycle4UnitProfile m))
-                  (mem_univ k)]
-              simp only [↓reduceIte, zero_add]
-              rw [sum_congr rfl fun m hm => ite_eq_right (ne_of_mem_erase hm)]
-              ring
-          _ = 1 - τ.weights (cycle4UnitProfile k) := by rw [hsum_units]
-      linarith
-    ext s
-    by_cases hs : isWeightOne s = true
-    · obtain ⟨k, rfl⟩ := (isWeightOne_iff_exists_unitProfile s).mp hs
-      simp [cycle4UnitDist_weights, hs, hunit_val k]
-    · simp [cycle4UnitDist_weights, hs, hzero_of_not s hs]
-  · rintro ⟨ψ, Z, hnn, hZ, hfac⟩
-    have hpsi_pos : ∀ i : Fin 4, 0 < ψ i (fun _ => false) := by
-      intro i
-      have hw : 0 < cycle4UnitDist.weights (cycle4UnitProfile (i + 2)) := by
-        have hw1 : isWeightOne (cycle4UnitProfile (i + 2)) = true :=
-          (isWeightOne_iff_exists_unitProfile _).mpr ⟨i + 2, rfl⟩
-        simp [cycle4UnitDist_weights, hw1]
-      rw [hfac (cycle4UnitProfile (i + 2))] at hw
-      have hprod_pos : 0 < ∏ j : Fin 4, ψ j (fun k => cycle4UnitProfile (i + 2) k.val) :=
-        (div_pos_iff_of_pos_right hZ).mp hw
-      have hfactor_ne : ψ i (fun k => cycle4UnitProfile (i + 2) k.val) ≠ 0 := fun h0 =>
-        hprod_pos.ne' (prod_eq_zero (mem_univ i) h0)
-      have hrestrict : (fun k : ClosedNeighborhood cycle4 i => cycle4UnitProfile (i + 2) k.val) =
-          fun _ => false := funext fun k => cycle4UnitProfile_opp_restrict i k
-      rw [hrestrict] at hfactor_ne
-      exact (hnn i _).lt_of_ne' hfactor_ne
-    have hall_pos : 0 < cycle4UnitDist.weights (fun _ => false) := by
-      rw [hfac (fun _ => false)]
-      exact div_pos (prod_pos fun i _ => hpsi_pos i) hZ
-    have hall_zero : cycle4UnitDist.weights (fun _ => false) = 0 := by
-      have hnot : isWeightOne (fun _ : Fin 4 => false) = false := by decide
-      simp [cycle4UnitDist_weights, hnot]
-    linarith
+  refine ⟨cycle4UnitGame, cycle4UnitDist, rfl, fun i u => by
+      simp only [cycle4UnitGame]; split_ifs <;> norm_num,
+    ?_, fun _ => cycle4UnitGame_expectedPayoffEquiv_unique, not_isLocalMarkovNetwork_cycle4UnitDist⟩
+  rw [CostGame.isCorrelatedEquilibrium_iff]
+  intro i a b
+  have hsum (f : (Fin 4 → Bool) → ℕ) :
+      cycle4UnitDist.weights.sum (fun s w => w * if s i = a then -(f s : ℝ) else 0) =
+      -(1 / 4 : ℝ) *
+        ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a, f s : ℕ) : ℝ) := by
+    rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
+    simp only [cycle4UnitDist_weights, Nat.cast_sum, mul_sum, sum_filter]
+    refine sum_congr rfl fun s _ => ?_
+    by_cases hw : isWeightOne s = true <;> by_cases hsi : s i = a <;> simp [hw, hsi]
+  simp only [GraphicalGame.toCostGame_cost, cycle4UnitGame_payoff_eq_cast, hsum]
+  have hnat : ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a,
+        cycle4UnitPayoffNat i (update s i b) : ℕ) : ℝ) ≤
+      ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a,
+        cycle4UnitPayoffNat i s : ℕ) : ℝ) :=
+    Nat.cast_le.mpr (cycle4UnitPayoff_ce_nat i a b)
+  linarith
 
 /-- **Boundary counterexample on `C₄` refuting literal Lemma 7.12** ([Kearns2007], §7.4.2, p. 172):
 there exists a joint distribution `σ` on `C₄` with binary actions for which no local Markov network
@@ -619,8 +559,6 @@ end Cycle4Counterexample
 
 section MaxEntropy
 
-open scoped Topology
-
 variable {ι : Type*} {S : ι → Type*} [Fintype ι] [∀ i, Finite (S i)]
 
 /-- If the closed-neighborhood marginals of `σ` admit a strictly positive representative, they
@@ -636,221 +574,58 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
       LocalNeighborhoodEquiv G τ σ ∧ IsPositiveLocalMarkovNetwork G τ := by
   classical
   have := fun i => Fintype.ofFinite (S i)
-  by_cases hι : Nonempty ι
-  · obtain ⟨τ₀, hτ₀_ln, hτ₀_pos⟩ := hpos
-    let X := ∀ i : ι, S i
-    let K : Set (Convexity.StdSimplex ℝ X) := {τ | LocalNeighborhoodEquiv G τ σ}
-    -- Step 1: `K` is compact and nonempty.
-    have hcont_marg (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.val) :
-        Continuous (fun τ : Convexity.StdSimplex ℝ X => neighborhoodMarginal G τ i u) := by
-      have heq : (fun τ : Convexity.StdSimplex ℝ X => neighborhoodMarginal G τ i u) =
-          fun τ => ∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u
-            then τ.weights s else 0 :=
-        funext fun τ => neighborhoodMarginal_eq_sum G τ i u
-      rw [heq]
-      refine continuous_finsetSum (univ : Finset X) fun s _ => ?_
-      split_ifs
-      · exact Convexity.StdSimplex.continuous_weights_apply (R := ℝ) (M := X) s
-      · exact continuous_const
-    have hK_closed : IsClosed K := by
-      have hK_eq : K = ⋂ i : ι, ⋂ u : (∀ j : ClosedNeighborhood G i, S j.val),
-          {τ : Convexity.StdSimplex ℝ X |
-            neighborhoodMarginal G τ i u = neighborhoodMarginal G σ i u} := by
-        ext τ
-        simp [K, LocalNeighborhoodEquiv]
-      rw [hK_eq]
-      exact isClosed_iInter fun i => isClosed_iInter fun u =>
-        isClosed_eq (hcont_marg i u) continuous_const
-    have hK_compact : IsCompact K := hK_closed.isCompact
-    have hK_nonempty : K.Nonempty := ⟨τ₀, hτ₀_ln⟩
-    -- Step 2: Maximize Shannon entropy `H τ = ∑ s, Real.negMulLog (τ.weights s)` on `K`.
-    let H : Convexity.StdSimplex ℝ X → ℝ := fun τ => ∑ s : X, Real.negMulLog (τ.weights s)
-    have hH_cont : Continuous H :=
-      continuous_finsetSum (univ : Finset X) fun s _ =>
-        Real.continuous_negMulLog.comp
-          (Convexity.StdSimplex.continuous_weights_apply (R := ℝ) (M := X) s)
-    obtain ⟨τStar, hτStar_mem, hτStar_max⟩ :=
-      hK_compact.exists_isMaxOn hK_nonempty hH_cont.continuousOn
-    -- Step 3: Strict positivity of `τStar` via the infinite boundary slope of `negMulLog` at `0⁺`.
-    have hτStar_pos : ∀ s : X, 0 < τStar.weights s := by
-      intro s₀
-      by_contra hle
-      have h0 : τStar.weights s₀ = 0 :=
-        le_antisymm (not_lt.mp hle) (τStar.weights_nonneg s₀)
-      have hb_pos : 0 < τ₀.weights s₀ := hτ₀_pos s₀
-      have hb_le : τ₀.weights s₀ ≤ 1 := τ₀.weights_apply_le_one s₀
-      let M : ℝ := max 0 (H τStar) + 1
-      have hM_pos : 0 < M := by positivity
-      have hH_lt_M : H τStar < M := by
-        have := le_max_right (0 : ℝ) (H τStar)
-        linarith
-      let t : ℝ := Real.exp (-M / τ₀.weights s₀) / 2
-      have ht_pos : 0 < t := by positivity
-      have hexp_lt_one : Real.exp (-M / τ₀.weights s₀) < 1 := by
-        rw [Real.exp_lt_one_iff]
-        exact div_neg_of_neg_of_pos (neg_lt_zero.mpr hM_pos) hb_pos
-      have ht_lt_one : t < 1 := by
-        dsimp [t]; linarith
-      have ht_le_one : 0 ≤ 1 - t := by linarith
-      let τt : Convexity.StdSimplex ℝ X :=
-        Convexity.convexCombPair (1 - t) t ht_le_one ht_pos.le (by ring) τStar τ₀
-      have hτt_mem : τt ∈ K := by
-        intro i u
-        rw [neighborhoodMarginal_convexCombPair, hτStar_mem i u, hτ₀_ln i u]
-        ring
-      have hdiff_ge : t * (-τ₀.weights s₀ * Real.log (t * τ₀.weights s₀) - H τStar) ≤
-          H τt - H τStar := by
-        have hsub : H τt - H τStar =
-            ∑ s : X, (Real.negMulLog ((1 - t) * τStar.weights s + t * τ₀.weights s) -
-              Real.negMulLog (τStar.weights s)) := by
-          simp only [H, ← sum_sub_distrib, τt, Convexity.StdSimplex.weights_convexCombPair,
-            Finsupp.coe_add, Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-        rw [hsub, ← add_sum_erase univ _ (mem_univ s₀)]
-        have hs₀_term :
-            Real.negMulLog ((1 - t) * τStar.weights s₀ + t * τ₀.weights s₀) -
-              Real.negMulLog (τStar.weights s₀) =
-            t * (-τ₀.weights s₀ * Real.log (t * τ₀.weights s₀)) := by
-          rw [h0, mul_zero, zero_add, Real.negMulLog_zero, sub_zero, Real.negMulLog]
-          ring
-        have hrest_ge :
-            -t * H τStar ≤
-              ∑ s ∈ univ.erase s₀,
-                (Real.negMulLog ((1 - t) * τStar.weights s + t * τ₀.weights s) -
-                  Real.negMulLog (τStar.weights s)) := by
-          have hH_erase : H τStar = ∑ s ∈ univ.erase s₀, Real.negMulLog (τStar.weights s) := by
-            dsimp only [H]
-            rw [← add_sum_erase univ (fun s => Real.negMulLog (τStar.weights s)) (mem_univ s₀),
-              h0, Real.negMulLog_zero, zero_add]
-          rw [hH_erase, mul_sum]
-          refine sum_le_sum fun s _ => ?_
-          have hconc := Real.concaveOn_negMulLog.2
-            (Set.mem_Ici.mpr (τStar.weights_nonneg s))
-            (Set.mem_Ici.mpr (τ₀.weights_nonneg s))
-            ht_le_one ht_pos.le (by ring : (1 - t) + t = 1)
-          have hb_nn : 0 ≤ Real.negMulLog (τ₀.weights s) :=
-            Real.negMulLog_nonneg (τ₀.weights_nonneg s) (τ₀.weights_apply_le_one s)
-          simp only [smul_eq_mul] at hconc
-          nlinarith
-        linarith
-      have hlog_lt : Real.log (t * τ₀.weights s₀) < -M / τ₀.weights s₀ := by
-        have hprod_lt : t * τ₀.weights s₀ < Real.exp (-M / τ₀.weights s₀) := by
-          have h1 : t * τ₀.weights s₀ ≤ t * 1 :=
-            mul_le_mul_of_nonneg_left hb_le ht_pos.le
-          have h2 : t < Real.exp (-M / τ₀.weights s₀) := by
-            dsimp [t]
-            have : 0 < Real.exp (-M / τ₀.weights s₀) := Real.exp_pos _
-            linarith
-          linarith
-        calc Real.log (t * τ₀.weights s₀)
-            < Real.log (Real.exp (-M / τ₀.weights s₀)) :=
-              Real.log_lt_log (mul_pos ht_pos hb_pos) hprod_lt
-          _ = -M / τ₀.weights s₀ := Real.log_exp _
-      have hslope_pos : 0 < -τ₀.weights s₀ * Real.log (t * τ₀.weights s₀) - H τStar := by
-        have hmul : τ₀.weights s₀ * Real.log (t * τ₀.weights s₀) < -M := by
-          have := mul_lt_mul_of_pos_left hlog_lt hb_pos
-          rwa [mul_div_cancel₀ (-M) hb_pos.ne'] at this
-        linarith
-      have hgt : H τStar < H τt := by
-        have := mul_pos ht_pos hslope_pos
-        linarith
-      exact not_lt_of_ge (hτStar_max hτt_mem) hgt
-    -- Step 4: First-order stationarity along the kernel of the neighborhood-marginal linear map.
-    let Y := Σ i : ι, ∀ j : ClosedNeighborhood G i, S j.val
-    let features (s : X) : Y → ℝ :=
-      ∑ i : ι, Pi.single ⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ 1
-    let basis := Pi.basisFun ℝ X
-    let A : (X → ℝ) →ₗ[ℝ] (Y → ℝ) := basis.constr ℝ features
-    have hA (v : X → ℝ) (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.val) :
-        A v ⟨i, u⟩ =
-          ∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u then v s else 0 := by
-      rw [show A v = ∑ s : X, v s • features s from Module.piEquiv_apply_apply X ℝ _ features v]
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      refine sum_congr rfl fun s _ => ?_
-      dsimp only [features]
-      rw [Finset.sum_apply, Fintype.sum_eq_single i fun k hki =>
-        Pi.single_eq_of_ne (fun h => hki (congrArg Sigma.fst h).symm) _]
-      rw [Pi.single_apply, mul_ite, mul_one, mul_zero]
-      exact if_congr ⟨fun h => (eq_of_heq (Sigma.mk.inj_iff.mp h).2).symm,
-        fun h => congrArg (Sigma.mk i) h.symm⟩ rfl rfl
-    have hA_weights (τ : Convexity.StdSimplex ℝ X) (i : ι)
-        (u : ∀ j : ClosedNeighborhood G i, S j.val) :
-        A τ.weights ⟨i, u⟩ = neighborhoodMarginal G τ i u := by
-      rw [hA, neighborhoodMarginal_eq_sum]
-    let slope (s : X) : ℝ := -Real.log (τStar.weights s) - 1
-    let φ : Module.Dual ℝ (X → ℝ) := basis.constr ℝ slope
-    have hφ_ker : φ ∈ (LinearMap.ker A).dualAnnihilator := by
-      rw [Submodule.mem_dualAnnihilator]
-      intro v hv
-      rw [LinearMap.mem_ker] at hv
-      have hv_marg : ∀ (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.val),
-          (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u then v s else 0) = 0 :=
-        fun i u => (hA v i u).symm.trans (congrFun hv ⟨i, u⟩)
-      obtain ⟨i₀⟩ := hι
-      have hv_sum : ∑ s : X, v s = 0 := by
-        have hsum0 : ∑ u : (∀ j : ClosedNeighborhood G i₀, S j.val),
-            (∑ s : X, if (fun j : ClosedNeighborhood G i₀ => s j.val) = u then v s else 0) = 0 :=
-          sum_eq_zero fun u _ => hv_marg i₀ u
-        rw [sum_comm] at hsum0
-        simpa only [sum_ite_eq univ, mem_univ, ↓reduceIte] using hsum0
-      let g : ℝ → ℝ := fun t => ∑ s : X, Real.negMulLog (τStar.weights s + t * v s)
-      have hg_max : IsLocalMax g 0 := by
-        have hnear : ∀ᶠ t : ℝ in 𝓝 0, ∀ s : X, 0 ≤ τStar.weights s + t * v s := by
-          refine Filter.eventually_all.mpr fun s => ?_
-          have hc : ContinuousAt (fun t : ℝ => τStar.weights s + t * v s) 0 := by fun_prop
-          exact hc.eventually_const_le (by simpa only [zero_mul, add_zero] using hτStar_pos s)
-        rw [IsLocalMax, IsMaxFilter]
-        filter_upwards [hnear] with t hw_nn
-        have hw_sum : ∑ s : X, (τStar.weights s + t * v s) = 1 := by
-          rw [sum_add_distrib, τStar.total_of_fintype, ← mul_sum, hv_sum, mul_zero, add_zero]
-        let τt : Convexity.StdSimplex ℝ X := Convexity.StdSimplex.ofFintype _ hw_nn hw_sum
-        have hτt_mem : τt ∈ K := by
-          intro i u
-          rw [← hτStar_mem i u, ← hA_weights, ← hA_weights]
-          have hpres : A τt.weights = A τStar.weights := by
-            change A ((τStar.weights : X → ℝ) + t • v) = A _
-            rw [map_add, map_smul, hv, smul_zero, add_zero]
-          exact congrFun hpres ⟨i, u⟩
-        have hle : H τt ≤ H τStar := hτStar_max hτt_mem
-        simpa only [g, H, τt, Convexity.StdSimplex.weights_ofFintype, zero_mul, add_zero] using hle
-      have hg_deriv : HasDerivAt g (φ v) 0 := by
-        have hterm (s : X) (_ : s ∈ (univ : Finset X)) :
-            HasDerivAt (fun t : ℝ => Real.negMulLog (τStar.weights s + t * v s))
-              ((-Real.log (τStar.weights s) - 1) * v s) 0 := by
-          have hlin : HasDerivAt (fun t : ℝ => τStar.weights s + t * v s) (v s) 0 := by
-            simpa using ((hasDerivAt_id (0 : ℝ)).mul_const (v s)).const_add (τStar.weights s)
-          have houter : HasDerivAt Real.negMulLog (-Real.log (τStar.weights s) - 1)
-              (τStar.weights s + 0 * v s) := by
-            simpa only [zero_mul, add_zero] using
-              Real.hasDerivAt_negMulLog (hτStar_pos s).ne'
-          exact houter.comp (0 : ℝ) hlin
-        rw [show φ v = ∑ s : X, v s • slope s from Module.piEquiv_apply_apply X ℝ ℝ slope v]
-        simpa only [slope, smul_eq_mul, mul_comm] using HasDerivAt.fun_sum hterm
-      exact hg_max.hasDerivAt_eq_zero hg_deriv
-    -- Step 5: Dual map surjectivity yields Lagrange multipliers on closed neighborhoods.
-    rw [← LinearMap.range_dualMap_eq_dualAnnihilator_ker] at hφ_ker
-    obtain ⟨η, hη⟩ := hφ_ker
-    let ψ : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ :=
-      fun i u => Real.exp (-η (Pi.single ⟨i, u⟩ 1))
-    refine ⟨τStar, hτStar_mem, ψ, Real.exp 1, fun i u => Real.exp_pos _, Real.exp_pos 1,
-      fun s => ?_⟩
-    have hdual : ∑ i : ι, η (Pi.single ⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ 1) =
-        -Real.log (τStar.weights s) - 1 := by
-      have hev := congrArg (fun f : Module.Dual ℝ (X → ℝ) => f (basis s)) hη
-      simpa only [LinearMap.dualMap_apply, A, φ, slope, Module.Basis.constr_basis, features,
-        map_sum] using hev
-    calc τStar.weights s
-        = Real.exp (Real.log (τStar.weights s)) := (Real.exp_log (hτStar_pos s)).symm
-      _ = Real.exp ((∑ i : ι, -η (Pi.single ⟨i, fun j => s j.val⟩ 1)) - 1) := by
-          rw [sum_neg_distrib, hdual]
-          congr 1; ring
-      _ = Real.exp (∑ i : ι, -η (Pi.single ⟨i, fun j => s j.val⟩ 1)) / Real.exp 1 :=
-          Real.exp_sub _ _
-      _ = (∏ i : ι, ψ i (fun j => s j.val)) / Real.exp 1 := by
-          rw [Real.exp_sum]
-  · have : IsEmpty ι := not_nonempty_iff.mp hι
-    refine ⟨σ, fun _ _ => rfl, fun i => isEmptyElim i, 1, fun i => isEmptyElim i, zero_lt_one,
-      fun s => ?_⟩
-    rw [Convexity.StdSimplex.weights_apply_eq_one, Fintype.prod_empty, div_one]
+  obtain ⟨τ₀, hτ₀_ln, hτ₀_pos⟩ := hpos
+  let X := ∀ i : ι, S i
+  let Y := Σ i : ι, ∀ j : ClosedNeighborhood G i, S j.val
+  let features (s : X) : Y → ℝ :=
+    ∑ i : ι, Pi.single ⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ 1
+  let A : (X → ℝ) →ₗ[ℝ] (Y → ℝ) := (Pi.basisFun ℝ X).constr ℝ features
+  have hA_weights (τ : Convexity.StdSimplex ℝ X) (i : ι)
+      (u : ∀ j : ClosedNeighborhood G i, S j.val) :
+      A τ.weights ⟨i, u⟩ = neighborhoodMarginal G τ i u := by
+    rw [show A τ.weights = ∑ s : X, τ.weights s • features s from
+      Module.piEquiv_apply_apply X ℝ _ features τ.weights, neighborhoodMarginal_eq_sum]
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+    refine sum_congr rfl fun s _ => ?_
+    dsimp only [features]
+    rw [Finset.sum_apply, Fintype.sum_eq_single i fun k hki =>
+      Pi.single_eq_of_ne (fun h => hki (congrArg Sigma.fst h).symm) _,
+      Pi.single_apply, mul_ite, mul_one, mul_zero]
+    exact if_congr ⟨fun h => (eq_of_heq (Sigma.mk.inj_iff.mp h).2).symm,
+      fun h => congrArg (Sigma.mk i) h.symm⟩ rfl rfl
+  have hmem_iff (τ : Convexity.StdSimplex ℝ X) :
+      A τ.weights = A σ.weights ↔ LocalNeighborhoodEquiv G τ σ :=
+    ⟨fun h i u => by rw [← hA_weights, ← hA_weights, h],
+      fun h => funext fun ⟨i, u⟩ => by rw [hA_weights, hA_weights, h i u]⟩
+  have hA_cont : Continuous (fun τ : Convexity.StdSimplex ℝ X => A τ.weights) := by
+    refine continuous_pi fun ⟨i, u⟩ => ?_
+    simp_rw [hA_weights, neighborhoodMarginal_eq_sum]
+    refine continuous_finsetSum univ fun s _ => ?_
+    split_ifs
+    · exact Convexity.StdSimplex.continuous_weights_apply (R := ℝ) (M := X) s
+    · exact continuous_const
+  have hH_cont : Continuous (fun τ : Convexity.StdSimplex ℝ X =>
+      ∑ s : X, Real.negMulLog (τ.weights s)) :=
+    continuous_finsetSum univ fun s _ =>
+      Real.continuous_negMulLog.comp
+        (Convexity.StdSimplex.continuous_weights_apply (R := ℝ) (M := X) s)
+  obtain ⟨τStar, hτStar_mem, hτStar_max⟩ :=
+    (isClosed_eq hA_cont continuous_const).isCompact.exists_isMaxOn
+      ⟨τ₀, (hmem_iff τ₀).mpr hτ₀_ln⟩ hH_cont.continuousOn
+  have hτStar_pos : ∀ s : X, 0 < τStar.weights s := fun s =>
+    Convexity.StdSimplex.pos_of_isMaxOn_shannonEntropy (fun a b ha hb hab => by
+      change A (Convexity.convexCombPair a b ha hb hab τStar τ₀).weights = A σ.weights
+      rw [Convexity.StdSimplex.weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+        Finsupp.coe_smul, map_add, map_smul, map_smul, hτStar_mem, (hmem_iff τ₀).mpr hτ₀_ln,
+        ← add_smul, hab, one_smul]) hτStar_max (hτ₀_pos s)
+  obtain ⟨η, Z, hZ, hfac⟩ :=
+    Convexity.StdSimplex.exists_dual_exp_of_isMaxOn_shannonEntropy_fiber A hτStar_pos
+      (hτStar_mem ▸ hτStar_max)
+  refine ⟨τStar, (hmem_iff τStar).mp hτStar_mem,
+    fun i u => Real.exp (η (Pi.single ⟨i, u⟩ 1)), Z, fun _ _ => Real.exp_pos _, hZ, fun s => ?_⟩
+  have hAs : A (Pi.single s 1) = features s := by
+    simpa only [A, Pi.basisFun_apply] using Module.Basis.constr_basis (Pi.basisFun ℝ X) ℝ features s
+  rw [hfac s, hAs, map_sum, Real.exp_sum]
 
 /-- Special case of `exists_isPositiveLocalMarkovNetwork_of_exists_pos` when `σ` itself has
 strictly positive weights everywhere. -/
@@ -963,22 +738,19 @@ theorem GraphicalGame.exists_isPositiveLocalMarkovNetwork_isApproxCorrelatedEqui
   have := fun i => Fintype.ofFinite (S i)
   let B : ℝ := 1 + ∑ i : ι, ∑ s : (∀ k, S k), |M.payoff i s|
   have hB_ge_one : 1 ≤ B := by
-    dsimp [B]
     have : 0 ≤ ∑ i : ι, ∑ s : (∀ k, S k), |M.payoff i s| :=
       sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _
-    linarith
-  have hB_pos : 0 < B := lt_of_lt_of_le zero_lt_one hB_ge_one
-  have hpay_le : ∀ (i : ι) (s : ∀ k, S k), |M.payoff i s| ≤ B := fun i s => by
-    have h1 : |M.payoff i s| ≤ ∑ t : (∀ k, S k), |M.payoff i t| :=
-      single_le_sum (f := fun t => |M.payoff i t|) (fun _ _ => abs_nonneg _) (mem_univ s)
-    have h2 : (∑ t : (∀ k, S k), |M.payoff i t|) ≤
-        ∑ j : ι, ∑ t : (∀ k, S k), |M.payoff j t| :=
-      single_le_sum (f := fun j => ∑ t : (∀ k, S k), |M.payoff j t|)
-        (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ i)
     dsimp [B]; linarith
-  have hexp_le : ∀ (ρ : Convexity.StdSimplex ℝ (∀ k, S k)) (f : (∀ k, S k) → ℝ),
-      (∀ s, |f s| ≤ B) → |ρ.weights.sum (fun s w => w * f s)| ≤ B := by
-    intro ρ f hf
+  have hB_pos : 0 < B := lt_of_lt_of_le zero_lt_one hB_ge_one
+  have hpay_le (i : ι) (s : ∀ k, S k) : |M.payoff i s| ≤ B :=
+    calc |M.payoff i s| ≤ ∑ t : (∀ k, S k), |M.payoff i t| :=
+          single_le_sum (f := fun t => |M.payoff i t|) (fun _ _ => abs_nonneg _) (mem_univ s)
+      _ ≤ ∑ j : ι, ∑ t : (∀ k, S k), |M.payoff j t| :=
+          single_le_sum (f := fun j => ∑ t : (∀ k, S k), |M.payoff j t|)
+            (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ i)
+      _ ≤ B := by dsimp [B]; linarith
+  have hexp_le (ρ : Convexity.StdSimplex ℝ (∀ k, S k)) (f : (∀ k, S k) → ℝ)
+      (hf : ∀ s, |f s| ≤ B) : |ρ.weights.sum (fun s w => w * f s)| ≤ B := by
     rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
     calc |∑ s, ρ.weights s * f s|
         ≤ ∑ s, |ρ.weights s * f s| := abs_sum_le_sum_abs _ _
@@ -989,36 +761,24 @@ theorem GraphicalGame.exists_isPositiveLocalMarkovNetwork_isApproxCorrelatedEqui
   let δ : ℝ := min (1 / 2) (ε / (2 * B))
   have hδ_pos : 0 < δ := lt_min (by norm_num) (div_pos hε (by positivity))
   have hδ_le_one : δ ≤ 1 := (min_le_left _ _).trans (by norm_num)
-  have hδ_le_div : δ ≤ ε / (2 * B) := min_le_right _ _
-  have h2Bδ : 2 * B * δ ≤ ε := by
-    calc 2 * B * δ ≤ 2 * B * (ε / (2 * B)) := mul_le_mul_of_nonneg_left hδ_le_div (by positivity)
-      _ = ε := mul_div_cancel₀ ε (by positivity)
+  have hmul_le {x : ℝ} (hx : x ≤ 2 * B) : δ * x ≤ ε :=
+    calc δ * x ≤ δ * (2 * B) := mul_le_mul_of_nonneg_left hx hδ_pos.le
+      _ ≤ (ε / (2 * B)) * (2 * B) := mul_le_mul_of_nonneg_right (min_le_right _ _) (by positivity)
+      _ = ε := div_mul_cancel₀ ε (by positivity)
+  have hδ_le_ε : δ ≤ ε := by simpa only [mul_one] using hmul_le (x := 1) (by linarith)
   obtain ⟨τ, hmk, hmarg, uDist, hln⟩ := exists_posMarkov_mixUniform M.graph σ hδ_pos hδ_le_one
-  refine ⟨τ, hmk, ?_, ?_, fun i u => (hmarg i u).trans (by nlinarith)⟩
+  refine ⟨τ, hmk, ?_, ?_, fun i u => (hmarg i u).trans hδ_le_ε⟩
   · rw [hln.isApproxCorrelatedEquilibrium_iff]
     intro i sw
     rw [CostGame.sum_convexCombPair_weights, CostGame.sum_convexCombPair_weights]
-    have hσ_ce := hce i sw
-    have h1 : (1 - δ) * σ.weights.sum (fun s w => w * M.toCostGame.cost i s) ≤
-        (1 - δ) * σ.weights.sum (fun s w => w * M.toCostGame.cost i (update s i (sw (s i)))) :=
-      mul_le_mul_of_nonneg_left hσ_ce (by linarith)
-    have hu1 : |uDist.weights.sum (fun s w => w * M.toCostGame.cost i s)| ≤ B :=
-      hexp_le uDist _ fun s => by
-        simpa [GraphicalGame.toCostGame_cost] using hpay_le i s
-    have hu2 : |uDist.weights.sum (fun s w =>
-        w * M.toCostGame.cost i (update s i (sw (s i))))| ≤ B :=
-      hexp_le uDist _ fun s => by
-        simpa [GraphicalGame.toCostGame_cost] using hpay_le i (update s i (sw (s i)))
-    have hdiff_u : uDist.weights.sum (fun s w => w * M.toCostGame.cost i s) -
-        uDist.weights.sum (fun s w => w * M.toCostGame.cost i (update s i (sw (s i)))) ≤
-        2 * B := by
-      linarith [(abs_le.mp hu1).2, (abs_le.mp hu2).1]
+    have h1 := mul_le_mul_of_nonneg_left (hce i sw) (by linarith : 0 ≤ 1 - δ)
+    have hu1 := hexp_le uDist (M.toCostGame.cost i) fun s => by
+      simpa [GraphicalGame.toCostGame_cost] using hpay_le i s
+    have hu2 := hexp_le uDist (fun s => M.toCostGame.cost i (update s i (sw (s i)))) fun s => by
+      simpa [GraphicalGame.toCostGame_cost] using hpay_le i (update s i (sw (s i)))
     have h2 : δ * (uDist.weights.sum (fun s w => w * M.toCostGame.cost i s) -
-        uDist.weights.sum (fun s w => w * M.toCostGame.cost i (update s i (sw (s i))))) ≤
-        ε := by
-      calc δ * _ ≤ δ * (2 * B) := mul_le_mul_of_nonneg_left hdiff_u hδ_pos.le
-        _ = 2 * B * δ := by ring
-        _ ≤ ε := h2Bδ
+        uDist.weights.sum (fun s w => w * M.toCostGame.cost i (update s i (sw (s i))))) ≤ ε :=
+      hmul_le (by linarith [(abs_le.mp hu1).2, (abs_le.mp hu2).1])
     linarith
   · intro i
     rw [hln.expectedPayoffEquiv i, CostGame.sum_convexCombPair_weights]
@@ -1028,14 +788,8 @@ theorem GraphicalGame.exists_isPositiveLocalMarkovNetwork_isApproxCorrelatedEqui
         δ * (uDist.weights.sum (fun s w => w * M.payoff i s) -
           σ.weights.sum (fun s w => w * M.payoff i s)) := by ring
     rw [hrew, abs_mul, abs_of_pos hδ_pos]
-    have h1 := hexp_le uDist _ (hpay_le i)
-    have h2 := hexp_le σ _ (hpay_le i)
-    have hdiff : |uDist.weights.sum (fun s w => w * M.payoff i s) -
-        σ.weights.sum (fun s w => w * M.payoff i s)| ≤ 2 * B :=
-      (abs_sub _ _).trans (by linarith)
-    calc δ * _ ≤ δ * (2 * B) := mul_le_mul_of_nonneg_left hdiff hδ_pos.le
-      _ = 2 * B * δ := by ring
-      _ ≤ ε := h2Bδ
+    exact hmul_le ((abs_sub _ _).trans (by
+      linarith [hexp_le uDist _ (hpay_le i), hexp_le σ _ (hpay_le i)]))
 
 end ApproxClosure
 
@@ -1279,9 +1033,9 @@ variable [Fintype ι] [∀ i, Fintype (S i)]
 `q v / edgeMarginal v (parent r v)` at non-root vertices `v ≠ r` (with `0 / 0 = 0`). -/
 private noncomputable def treePotential {G : SimpleGraph ι} (hT : G.IsTree)
     (q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ) (r v : ι)
-    (u : ∀ j : ClosedNeighborhood G v, S j.val) : ℝ := by
-  classical
-  exact if hv : v = r then q v u
+    (u : ∀ j : ClosedNeighborhood G v, S j.val) : ℝ :=
+  open Classical in
+  if hv : v = r then q v u
   else
     q v u /
       edgeMarginal G q v (hT.parent r v) (hT.adj_parent r hv)
@@ -1404,7 +1158,6 @@ private theorem prod_treePotential_eq_mul {G : SimpleGraph ι} (hT : G.IsTree)
     ∏ z ∈ A, treePotential hT q r z (fun j => s j.val) =
       treePotential hT q r v (fun j => s j.val) *
         ∏ c : UpstreamNeighbors hT r v, subtreeWeight hT q r c.val v s := by
-  classical
   have hv : v ∉ univ.biUnion fun c : UpstreamNeighbors hT r v =>
       univ.filter (· ∈ hT.treeSide c.val v) := by
     simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists]
@@ -1482,7 +1235,6 @@ private theorem sum_subtree_treePotential {G : SimpleGraph ι} (hT : G.IsTree)
     ∑ x : (∀ z : {z : ι // z ∈ hT.treeSide v p ∧ z ≠ v}, S z.val),
         subtreeWeight hT q r v p (override s₀ x) =
       if edgeMarginal G q v p hadj (s₀ v) (s₀ p) = 0 then 0 else 1 := by
-  classical
   induction v using (_root_.measure fun v => Fintype.card ι - (hT.pathTo r v).length).wf.induction
     generalizing p s₀ with
   | h v ih =>
@@ -1553,17 +1305,15 @@ private theorem sum_subtree_treePotential {G : SimpleGraph ι} (hT : G.IsTree)
   · simp [h]
   · exact div_self h
 
+open Classical in
 /-- Root marginal of `treeWeight hT q r` equals `q r u_r`. -/
 private theorem sum_treeWeight_restrict_root {G : SimpleGraph ι} (hT : G.IsTree) (r : ι)
     {q : ∀ i : ι, (∀ j : ClosedNeighborhood G i, S j.val) → ℝ}
     (hnn : ∀ i u, 0 ≤ q i u) (hedge : IsEdgeConsistent G q) (hne : ∀ i, Nonempty (S i))
     (u_r : ∀ j : ClosedNeighborhood G r, S j.val) :
-    by
-      classical
-      exact ∑ s : (∀ i, S i),
-        (if (fun j : ClosedNeighborhood G r => s j.val) = u_r then treeWeight hT q r s else 0) =
+    (∑ s : (∀ i, S i),
+      if (fun j : ClosedNeighborhood G r => s j.val) = u_r then treeWeight hT q r s else 0) =
       q r u_r := by
-  classical
   -- Outside `N_G[r]`, the vertices are partitioned by the strict upstream subtrees of `r`.
   have hout (z : ι) : (¬ ∃ c : UpstreamNeighbors hT r r, z ∈ hT.treeSide c.val r ∧ z ≠ c.val) ↔
       (z = r ∨ G.Adj r z) := by
@@ -1597,7 +1347,7 @@ private theorem sum_treeWeight_restrict_root {G : SimpleGraph ι} (hT : G.IsTree
     ← Fintype.sum_equiv eBase (fun x => treeWeight hT q r (override sBase x)) _ fun _ => rfl]
   simp_rw [treeWeight, prod_treePotential_eq_mul hT q r univ fun z => by
     simp only [mem_univ, true_iff]
-    exact (em (z = r)).imp_right (exists_upstream_mem_treeSide_root hT r)]
+    exact (Classical.em (z = r)).imp_right (exists_upstream_mem_treeSide_root hT r)]
   rw [sum_children_subtreeWeight hT r hnn hedge fun c s =>
     sum_subtree_treePotential hT r hnn hedge c.property.1 c.parent_eq c.adj s]
   unfold treePotential
@@ -1746,53 +1496,31 @@ private theorem isEdgeConsistent_of_isIntersectionConsistent_of_isTree {G : Simp
     if hki : k.val = i then hki ▸ a else ((hT_eq k.val).mp k.property).resolve_left hki ▸ b
   have hy_i : y ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩ = a := by simp [y]
   have hy_j : y ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩ = b := by simp [y, hadj.ne']
-  have hcond_i : ∀ u : (∀ k : ClosedNeighborhood G i, S k.val),
-      ((fun k : T => u ⟨k.val, k.property.1⟩) = y) ↔
-        (u ⟨i, Or.inl rfl⟩ = a ∧ u ⟨j, Or.inr hadj⟩ = b) := by
-    intro u
-    constructor
-    · intro h
-      refine ⟨?_, ?_⟩
-      · have h1 := congrFun h ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩
-        simpa [hy_i] using h1
-      · have h2 := congrFun h ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩
-        simpa [hy_j] using h2
-    · rintro ⟨ha, hb⟩
-      ext ⟨k, hk⟩
-      rcases (hT_eq k).mp hk with rfl | rfl
-      · simpa [hy_i] using ha
-      · simpa [hy_j] using hb
-  have hcond_j : ∀ v : (∀ k : ClosedNeighborhood G j, S k.val),
-      ((fun k : T => v ⟨k.val, k.property.2⟩) = y) ↔
-        (v ⟨j, Or.inl rfl⟩ = b ∧ v ⟨i, Or.inr hadj.symm⟩ = a) := by
-    intro v
-    constructor
-    · intro h
-      refine ⟨?_, ?_⟩
-      · have h2 := congrFun h ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩
-        simpa [hy_j] using h2
-      · have h1 := congrFun h ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩
-        simpa [hy_i] using h1
-    · rintro ⟨hb, ha⟩
-      ext ⟨k, hk⟩
-      rcases (hT_eq k).mp hk with rfl | rfl
-      · simpa [hy_i] using ha
-      · simpa [hy_j] using hb
+  have hcond (x : ι) (hx : ∀ k ∈ T, k = x ∨ G.Adj x k)
+      (u : ∀ k : ClosedNeighborhood G x, S k.val) :
+      ((fun k : T => u ⟨k.val, hx k.val k.property⟩) = y) ↔
+        u ⟨i, hx i ((hT_eq i).mpr (Or.inl rfl))⟩ = a ∧
+        u ⟨j, hx j ((hT_eq j).mpr (Or.inr rfl))⟩ = b := by
+    refine ⟨fun h => ⟨by simpa [hy_i] using congrFun h ⟨i, (hT_eq i).mpr (Or.inl rfl)⟩,
+        by simpa [hy_j] using congrFun h ⟨j, (hT_eq j).mpr (Or.inr rfl)⟩⟩,
+      fun ⟨ha, hb⟩ => funext fun ⟨k, hk⟩ => ?_⟩
+    rcases (hT_eq k).mp hk with rfl | rfl
+    · simpa [hy_i] using ha
+    · simpa [hy_j] using hb
   have heq := hint i j y
-  unfold restrictMarginal at heq
-  rw [edgeMarginal_def, edgeMarginal_def]
-  have hL : (∑ u : (∀ k : ClosedNeighborhood G i, S k.val),
+  rw [edgeMarginal_def, edgeMarginal_def,
+    show (∑ u : (∀ k : ClosedNeighborhood G i, S k.val),
         if u ⟨i, Or.inl rfl⟩ = a ∧ u ⟨j, Or.inr hadj⟩ = b then q i u else 0) =
-      ∑ u : (∀ k : ClosedNeighborhood G i, S k.val),
-        if (fun k : T => u ⟨k.val, k.property.1⟩) = y then q i u else 0 :=
-    sum_congr rfl fun u _ => by simp only [hcond_i]
-  have hR : (∑ v : (∀ k : ClosedNeighborhood G j, S k.val),
+      restrictMarginal G q i T (fun _ h => h.1) y by
+      rw [restrictMarginal_def]
+      exact sum_congr rfl fun u _ => if_congr (hcond i (fun _ h => h.1) u).symm rfl rfl,
+    show (∑ v : (∀ k : ClosedNeighborhood G j, S k.val),
         if v ⟨j, Or.inl rfl⟩ = b ∧ v ⟨i, Or.inr hadj.symm⟩ = a then q j v else 0) =
-      ∑ v : (∀ k : ClosedNeighborhood G j, S k.val),
-        if (fun k : T => v ⟨k.val, k.property.2⟩) = y then q j v else 0 :=
-    sum_congr rfl fun v _ => by simp only [hcond_j]
-  rw [hL, hR]
-  convert heq
+      restrictMarginal G q j T (fun _ h => h.2) y by
+      rw [restrictMarginal_def]
+      exact sum_congr rfl fun v _ =>
+        if_congr (and_comm.trans (hcond j (fun _ h => h.2) v).symm) rfl rfl]
+  exact heq
 
 /-- On any finite tree `G`, full neighborhood-intersection consistency is equivalent to edge
 consistency for locally normalized families `q`. -/
@@ -1853,41 +1581,27 @@ private theorem isCorrelatedEquilibrium_iff_satisfiesLocalCE [DecidableEq ι]
   classical
   rw [CostGame.isCorrelatedEquilibrium_iff]
   refine forall_congr' fun i => forall_congr' fun a => forall_congr' fun b => ?_
-  have hL : σ.weights.sum (fun s w => w * if s i = a then M.toCostGame.cost i s else 0) =
-      -(∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.val),
-        if u ⟨i, Or.inl rfl⟩ = a then
-          neighborhoodMarginal M.graph σ i u * M.localPayoff i u
-        else 0) := by
-    have h1 := sum_mul_local_eq_sum_neighborhoodMarginal M.graph σ i
-      (fun u => if u ⟨i, Or.inl rfl⟩ = a then -M.localPayoff i u else 0)
-    simp only [GraphicalGame.toCostGame_cost, GraphicalGame.payoff_eq_localPayoff]
-    rw [h1, ← sum_neg_distrib]
+  have hsum (g : (∀ j : ClosedNeighborhood M.graph i, S j.val) → ℝ) :
+      σ.weights.sum (fun s w => w * if s i = a then -g (fun j => s j.val) else 0) =
+        -(∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.val),
+          if u ⟨i, Or.inl rfl⟩ = a then neighborhoodMarginal M.graph σ i u * g u else 0) := by
+    rw [sum_mul_local_eq_sum_neighborhoodMarginal M.graph σ i
+      (fun u => if u ⟨i, Or.inl rfl⟩ = a then -g u else 0), ← sum_neg_distrib]
     exact sum_congr rfl fun u _ => by split_ifs <;> ring
-  have hR : σ.weights.sum (fun s w =>
-        w * if s i = a then M.toCostGame.cost i (update s i b) else 0) =
-      -(∑ u : (∀ j : ClosedNeighborhood M.graph i, S j.val),
-        if u ⟨i, Or.inl rfl⟩ = a then
-          neighborhoodMarginal M.graph σ i u * M.localPayoff i (update u ⟨i, Or.inl rfl⟩ b)
-        else 0) := by
-    have hupd : ∀ s : (∀ k, S k),
-        M.payoff i (update s i b) =
-          M.localPayoff i (update (fun j : ClosedNeighborhood M.graph i => s j.val)
-            ⟨i, Or.inl rfl⟩ b) := fun s => by
-      rw [GraphicalGame.payoff_eq_localPayoff]
-      congr 1
-      ext ⟨j, hj⟩
-      by_cases hji : j = i
-      · subst hji; simp
-      · have hne : (⟨j, hj⟩ : ClosedNeighborhood M.graph i) ≠ ⟨i, Or.inl rfl⟩ :=
-          fun h => hji (congrArg Subtype.val h)
-        simp [update_of_ne hji, update_of_ne hne]
-    have h1 := sum_mul_local_eq_sum_neighborhoodMarginal M.graph σ i
-      (fun u => if u ⟨i, Or.inl rfl⟩ = a then
-        -M.localPayoff i (update u ⟨i, Or.inl rfl⟩ b) else 0)
-    simp only [GraphicalGame.toCostGame_cost, hupd]
-    rw [h1, ← sum_neg_distrib]
-    exact sum_congr rfl fun u _ => by split_ifs <;> ring
-  rw [hL, hR, neg_le_neg_iff]
+  have hupd (s : ∀ k, S k) :
+      M.payoff i (update s i b) =
+        M.localPayoff i (update (fun j : ClosedNeighborhood M.graph i => s j.val)
+          ⟨i, Or.inl rfl⟩ b) := by
+    rw [GraphicalGame.payoff_eq_localPayoff]
+    congr 1; ext ⟨j, hj⟩
+    by_cases hji : j = i
+    · subst hji; simp
+    · have hne : (⟨j, hj⟩ : ClosedNeighborhood M.graph i) ≠ ⟨i, Or.inl rfl⟩ :=
+        fun h => hji (congrArg Subtype.val h)
+      simp [update_of_ne hji, update_of_ne hne]
+  simp only [GraphicalGame.toCostGame_cost, hupd, GraphicalGame.payoff_eq_localPayoff]
+  rw [hsum (M.localPayoff i), hsum (fun u => M.localPayoff i (update u ⟨i, Or.inl rfl⟩ b)),
+    neg_le_neg_iff]
 
 /-- **Completeness of Kearns's local CE linear program** ([Kearns2007], §7.4.3, p. 175): for any
 finite graphical game `M` (on an arbitrary graph) and any correlated equilibrium `σ` of
