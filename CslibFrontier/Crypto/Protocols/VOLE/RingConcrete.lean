@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Finset.Card
 
 /-!
 # Concrete-Security Bounds for Ring VOLE IT-MACs and Masked Multiplication over `ZMod n`
@@ -20,33 +18,44 @@ import Mathlib.Data.Finset.Card
 This module lifts the ring-modulo-`n` IT-MAC opening and masked multiplication soundness theorems
 of `CslibFrontier.Crypto.Protocols.VOLE.RingMAC` and
 `CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck` (`1 / n.minFac`, `2 / n.minFac`, Damgård–Jurik
-`1 / p` and `2 / p` specializations, and exact ring view simulation) into canonical
-`Game.SuccWithin` and `Game.IndistinguishableWithin` statements, together with explicit
-`ringMacGap` non-vacuity lower bounds attaining `1 / n.minFac` and `2 / n.minFac` exactly.
+`1 / p` and `2 / p` specializations from `[HazayYang2024]`, §5.1, Lemmas 3–4, and exact ring view
+simulation) into canonical `Game.SuccWithin` and `Game.IndistinguishableWithin` statements,
+together with explicit `ringMacGap` non-vacuity lower bounds attaining `1 / n.minFac` and
+`2 / n.minFac` exactly whenever `1 < n`.
+
+## Scope and model boundaries
+
+* **Single-check ideal uniform-key model (`ringVerifyOpeningGame`, `ringMulCheckGame`)**: both
+  games test one opening forgery or one masked multiplication check against an independent uniform
+  global key `Δ : ZMod n`. They lift the information-theoretic root bounds of `RingMAC` and
+  `RingMulCheck` directly; they do not formalize amortized batching across checks, adaptive setup
+  corruption, or PPT simulator bounds.
+* **Single-execution view simulation (`ringMulCheckView_indistinguishableWithin`)**: lifts
+  `ringMulCheckView_eq_simulate` against the `noncomputable` simulator `ringMulCheckSimulate` for
+  a single check over any finite commutative ring family.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.VOLE.RingOpeningForger`,
   `Cslib.Crypto.Protocols.VOLE.ringVerifyOpeningGame`: IT-MAC opening forgery bundle and
-  soundness game over `ZMod n`.
+  soundness game over `ZMod n` (requiring `f.x' ≠ f.x`).
 * `Cslib.Crypto.Protocols.VOLE.RingMulAdv`,
   `Cslib.Crypto.Protocols.VOLE.ringMulCheckGame`: randomized prover strategy and soundness game
   for `RingMulCheckAccepts`.
 * `Cslib.Crypto.Protocols.VOLE.ringOpeningGapForger`,
   `Cslib.Crypto.Protocols.VOLE.ringMulGapAdv`: explicit `ringMacGap`-based adversaries attaining
-  exact success probabilities `1 / n.minFac` and `2 / n.minFac`.
+  exact success probabilities `1 / n.minFac` and `2 / n.minFac` for `1 < n`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.VOLE.succProbability_ringVerifyOpeningGame_le`,
   `Cslib.Crypto.Protocols.VOLE.ringVerifyOpening_succWithin`,
   `Cslib.Crypto.Protocols.VOLE.ringVerifyOpening_inv_prime_succWithin`: concrete `1 / n.minFac`
-  and Damgård–Jurik `1 / p` opening soundness bounds.
+  and Damgård–Jurik `1 / p` opening soundness bounds (`[HazayYang2024]`, §5.1, Lemma 3).
 * `Cslib.Crypto.Protocols.VOLE.succProbability_ringMulCheckGame_le`,
   `Cslib.Crypto.Protocols.VOLE.ringMulCheck_succWithin`,
-  `Cslib.Crypto.Protocols.VOLE.ringMulCheck_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.VOLE.ringMulCheck_inv_prime_succWithin`: concrete `2 / n.minFac` and
-  Damgård–Jurik `2 / p` multiplication check bounds.
+  Damgård–Jurik `2 / p` multiplication check bounds (`[HazayYang2024]`, §5.1, Lemma 4).
 * `Cslib.Crypto.Protocols.VOLE.ringMulCheckView_indistinguishableWithin`: concrete `0`-error
   `Game.IndistinguishableWithin` simulation of `ringMulCheckView` over arbitrary finite commutative
   rings.
@@ -54,7 +63,13 @@ of `CslibFrontier.Crypto.Protocols.VOLE.RingMAC` and
   `Cslib.Crypto.Protocols.VOLE.not_ringVerifyOpening_succWithin_lt`,
   `Cslib.Crypto.Protocols.VOLE.succProbability_ringMulCheckGame_ringMacGap_eq`,
   `Cslib.Crypto.Protocols.VOLE.not_ringMulCheck_succWithin_lt`: exact tightness and non-vacuity
-  refutations below `1 / n.minFac` and `2 / n.minFac`.
+  refutations below `1 / n.minFac` and `2 / n.minFac` over arbitrary `{Adversary Resource}` and
+  `{Within}` when `1 < n`.
+
+## References
+
+* [C. Hazay, Y. Yang, *Toward Malicious Constant-Rate 2PC via Arithmetic
+  Garbling*][HazayYang2024]
 -/
 
 public section
@@ -110,51 +125,57 @@ structure RingOpeningForger (n k : ℕ) where
   /-- Forged MAC tag mask vector. -/
   v' : Fin k → ZMod n
 
-/-- Soundness experiment for an IT-MAC opening forgery over `ZMod n` under a uniform key `Δ`. -/
+/-- Soundness experiment for an IT-MAC opening forgery (`f.x' ≠ f.x`) over `ZMod n` under a
+uniform key `Δ`. -/
 @[expose] noncomputable def ringVerifyOpeningGame (n k : ℕ) [NeZero n]
     (f : RingOpeningForger n k) : Game :=
   (PMF.uniformOfFintype (ZMod n)).map fun delta =>
-    decide (∀ i, f.x i * delta + f.v i = f.x' i * delta + f.v' i)
+    decide (f.x' ≠ f.x ∧ ∀ i, f.x i * delta + f.v i = f.x' i * delta + f.v' i)
 
-/-- Exact `1 / n.minFac` opening soundness bound whenever `f.x' ≠ f.x`. -/
+/-- Exact `1 / n.minFac` opening soundness bound for `ringVerifyOpeningGame`. -/
 theorem succProbability_ringVerifyOpeningGame_le {n k : ℕ} [NeZero n]
-    (f : RingOpeningForger n k) (hne : f.x' ≠ f.x) :
+    (f : RingOpeningForger n k) :
     Game.succProbability (ringVerifyOpeningGame n k f) ≤ 1 / (n.minFac : ℝ≥0) := by
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq (ENNReal.toNNReal_coe _)
-  rw [← PMF.toOuterMeasure_apply_singleton]
-  have h := toOuterMeasure_voleVerifyOpening_le_minFac (v := f.v) (v' := f.v') hne
-  have hcoe : (1 : ℝ≥0∞) / (n.minFac : ℝ≥0∞) =
-      (((1 : ℝ≥0) / (n.minFac : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'), ENNReal.coe_one,
+  by_cases hne : f.x' ≠ f.x
+  · have h := toOuterMeasure_voleVerifyOpening_le_minFac (v := f.v) (v' := f.v') hne
+    rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
+      ← PMF.toOuterMeasure_apply_singleton, ringVerifyOpeningGame, PMF.toOuterMeasure_map_apply,
+      ENNReal.coe_div (Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'), ENNReal.coe_one,
       ENNReal.coe_natCast]
-  rw [ringVerifyOpeningGame, PMF.toOuterMeasure_map_apply, ← hcoe]
-  simpa only [Set.preimage, Set.mem_singleton_iff, decide_eq_true_eq] using h
+    refine le_trans (MeasureTheory.measure_mono fun delta hd => ?_) h
+    have hd' := of_decide_eq_true (by simpa only [Set.mem_preimage, Set.mem_singleton_iff] using hd)
+    exact hd'.2
+  · have hzero : ringVerifyOpeningGame n k f = PMF.pure false := by
+      rw [ringVerifyOpeningGame]
+      simp only [hne, false_and, decide_false]
+      exact PMF.map_const _ _
+    rw [hzero, Game.succProbability, PMF.pure_apply]
+    simp
 
-/-- **Concrete `1 / (n κ).minFac` `Game.SuccWithin` bound for IT-MAC opening over `ZMod (n κ)`.** -/
+/-- **Concrete `1 / (n κ).minFac` `Game.SuccWithin` bound for IT-MAC opening over `ZMod (n κ)`**
+(`[HazayYang2024]`, §5.1, Lemma 3). -/
 theorem ringVerifyOpening_succWithin {Adversary Resource : Type*}
     {n k : ℕ → ℕ} [∀ κ, NeZero (n κ)]
     (forger : Adversary → ∀ κ, RingOpeningForger (n κ) (k κ))
-    (hne : ∀ A κ, (forger A κ).x' ≠ (forger A κ).x)
     (Within : ℕ → Resource → Adversary → Prop) :
     Game.SuccWithin
       (fun A κ => ringVerifyOpeningGame (n κ) (k κ) (forger A κ))
       Within (fun κ _ => 1 / ((n κ).minFac : ℝ≥0)) :=
-  fun κ _ A _ => succProbability_ringVerifyOpeningGame_le (forger A κ) (hne A κ)
+  fun κ _ A _ => succProbability_ringVerifyOpeningGame_le (forger A κ)
 
-/-- **Damgård–Jurik `1 / p κ` `Game.SuccWithin` specialization** for modulus family
-`(p κ * q κ) ^ ζ κ` with primes `p κ < q κ` and `ζ κ ≠ 0`. -/
+/-- **Damgård–Jurik `1 / p κ` `Game.SuccWithin` specialization** (`[HazayYang2024]`, §5.1,
+Lemma 3) for modulus family `(p κ * q κ) ^ ζ κ` with primes `p κ < q κ` and `ζ κ ≠ 0`. -/
 theorem ringVerifyOpening_inv_prime_succWithin {Adversary Resource : Type*}
     {p q ζ k : ℕ → ℕ} (hp : ∀ κ, (p κ).Prime) (hq : ∀ κ, (q κ).Prime)
     (hpq : ∀ κ, p κ < q κ) (hζ : ∀ κ, ζ κ ≠ 0)
     [∀ κ, NeZero ((p κ * q κ) ^ ζ κ)]
     (forger : Adversary → ∀ κ, RingOpeningForger ((p κ * q κ) ^ ζ κ) (k κ))
-    (hne : ∀ A κ, (forger A κ).x' ≠ (forger A κ).x)
     (Within : ℕ → Resource → Adversary → Prop) :
     Game.SuccWithin
       (fun A κ => ringVerifyOpeningGame ((p κ * q κ) ^ ζ κ) (k κ) (forger A κ))
       Within (fun κ _ => 1 / (p κ : ℝ≥0)) := by
   intro κ r A hw
-  have h := ringVerifyOpening_succWithin forger hne Within κ r A hw
+  have h := ringVerifyOpening_succWithin forger Within κ r A hw
   dsimp only at h ⊢
   rwa [Nat.minFac_mul_pow (hp κ) (hq κ) (hpq κ) (hζ κ)] at h
 
@@ -196,8 +217,6 @@ structure RingMulAdv (n : ℕ) (S : Type) where
 theorem succProbability_ringMulCheckGame_le {n : ℕ} [NeZero n] {S : Type}
     (c : RingMulAdv n S) :
     Game.succProbability (ringMulCheckGame c) ≤ 2 / (n.minFac : ℝ≥0) := by
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq (ENNReal.toNNReal_coe _)
-  rw [← PMF.toOuterMeasure_apply_singleton]
   have h := toOuterMeasure_ringMulCheck_bind_le
     c.prover c.x c.y c.z c.mX c.mY c.mZ c.r c.mR c.reply
   have hmap : ringMulCheckGame c =
@@ -208,14 +227,14 @@ theorem succProbability_ringMulCheckGame_le {n : ℕ} [NeZero n] {S : Type}
             (c.reply sd.1)) := by
     simp only [ringMulCheckGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
       PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  have hcoe : (2 : ℝ≥0∞) / (n.minFac : ℝ≥0∞) =
-      (((2 : ℝ≥0) / (n.minFac : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'), ENNReal.coe_ofNat,
-      ENNReal.coe_natCast]
-  rw [hmap, PMF.toOuterMeasure_map_apply, ← hcoe]
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
+    ← PMF.toOuterMeasure_apply_singleton, hmap, PMF.toOuterMeasure_map_apply,
+    ENNReal.coe_div (Nat.cast_ne_zero.mpr (Nat.minFac_pos n).ne'), ENNReal.coe_ofNat,
+    ENNReal.coe_natCast]
   exact (MeasureTheory.measure_mono fun sd hsd => of_decide_eq_true hsd).trans h
 
-/-- **Concrete `2 / (n κ).minFac` `Game.SuccWithin` bound for `ringMulCheckGame`.** -/
+/-- **Concrete `2 / (n κ).minFac` `Game.SuccWithin` bound for `ringMulCheckGame`**
+(`[HazayYang2024]`, §5.1, Lemma 4). -/
 theorem ringMulCheck_succWithin {Adversary Resource : Type*}
     {n : ℕ → ℕ} [∀ κ, NeZero (n κ)] {S : ℕ → Type}
     (strategy : Adversary → ∀ κ, RingMulAdv (n κ) (S κ))
@@ -225,20 +244,8 @@ theorem ringMulCheck_succWithin {Adversary Resource : Type*}
       Within (fun κ _ => 2 / ((n κ).minFac : ℝ≥0)) :=
   fun κ _ A _ => succProbability_ringMulCheckGame_le (strategy A κ)
 
-/-- **Concrete `2 / (n κ).minFac` `Game.IndistinguishableWithin` bound for `ringMulCheckGame`.** -/
-theorem ringMulCheck_indistinguishableWithin {Adversary Resource : Type*}
-    {n : ℕ → ℕ} [∀ κ, NeZero (n κ)] {S : ℕ → Type}
-    (strategy : Adversary → ∀ κ, RingMulAdv (n κ) (S κ))
-    (Within : ℕ → Resource → Adversary → Prop) :
-    Game.IndistinguishableWithin
-      (fun A κ => ringMulCheckGame (strategy A κ))
-      (fun _ _ => PMF.pure false)
-      Within (fun κ _ => 2 / ((n κ).minFac : ℝ≥0)) :=
-  (Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
-    (ringMulCheck_succWithin strategy Within)
-
-/-- **Damgård–Jurik `2 / p κ` `Game.SuccWithin` specialization** for `ringMulCheckGame` over
-`ZMod ((p κ * q κ) ^ ζ κ)`. -/
+/-- **Damgård–Jurik `2 / p κ` `Game.SuccWithin` specialization** (`[HazayYang2024]`, §5.1,
+Lemma 4) for `ringMulCheckGame` over `ZMod ((p κ * q κ) ^ ζ κ)`. -/
 theorem ringMulCheck_inv_prime_succWithin {Adversary Resource : Type*}
     {p q ζ : ℕ → ℕ} (hp : ∀ κ, (p κ).Prime) (hq : ∀ κ, (q κ).Prime)
     (hpq : ∀ κ, p κ < q κ) (hζ : ∀ κ, ζ κ ≠ 0)
@@ -282,11 +289,17 @@ theorem ringMulCheckView_indistinguishableWithin {Resource : Type*}
   x' := fun i => if i = 0 then x 0 + ringMacGap n else x i
   v' := m
 
-/-- Exact `1 / n.minFac` opening probability attained by `ringOpeningGapForger` (`1 < n`). -/
+/-- Exact `1 / n.minFac` opening probability attained by `ringOpeningGapForger` whenever
+`1 < n`. -/
 theorem succProbability_ringVerifyOpeningGame_ringMacGap_eq {n k : ℕ} [NeZero n] [NeZero k]
-    (x m : Fin k → ZMod n) :
+    (hn : 1 < n) (x m : Fin k → ZMod n) :
     Game.succProbability (ringVerifyOpeningGame n k (ringOpeningGapForger n k x m)) =
       1 / (n.minFac : ℝ≥0) := by
+  have hne : (ringOpeningGapForger n k x m).x' ≠ (ringOpeningGapForger n k x m).x := by
+    intro heq
+    have h0 := congrFun heq 0
+    simp only [ringOpeningGapForger, ↓reduceIte] at h0
+    exact ringMacGap_ne_zero hn (add_eq_left.mp h0)
   have hev : ringVerifyOpeningGame n k (ringOpeningGapForger n k x m) =
       (PMF.uniformOfFintype (ZMod n)).map
         fun delta => decide (x 0 * delta + m 0 = (x 0 + ringMacGap n) * delta + m 0) := by
@@ -295,9 +308,10 @@ theorem succProbability_ringVerifyOpeningGame_ringMacGap_eq {n k : ℕ} [NeZero 
     congr 2
     apply propext
     constructor
-    · intro h
+    · rintro ⟨_, h⟩
       simpa using h 0
-    · intro h i
+    · intro h
+      refine ⟨hne, fun i => ?_⟩
       by_cases hi : i = 0
       · subst hi; exact h
       · simp [hi]
@@ -306,19 +320,24 @@ theorem succProbability_ringVerifyOpeningGame_ringMacGap_eq {n k : ℕ} [NeZero 
   rw [← one_mul (n / n.minFac)] at hcard
   simpa using succProbability_eq_div_minFac hcard
 
-/-- **Non-vacuity refutation for composite-ring opening soundness:** no bound strictly below
-`1 / n.minFac` (in particular `1 / n` when `n` is composite, or `0`) can hold for
-`ringVerifyOpeningGame` even against `ringOpeningGapForger`. -/
-theorem not_ringVerifyOpening_succWithin_lt {n : ℕ} [NeZero n] (hn : 1 < n)
-    {ε : ℝ≥0} (hε : ε < 1 / (n.minFac : ℝ≥0)) :
+/-- **Non-vacuity refutation for composite-ring opening soundness:** over any modulus/dimension
+families `n, k`, arbitrary `{Adversary Resource}`, and any predicate `Within` admitting `A₀` at
+`(κ₀, r₀)` with `forger A₀ κ₀ = ringOpeningGapForger (n κ₀) (k κ₀) x₀ m₀` and `1 < n κ₀`, no
+`Game.SuccWithin` bound strictly below `1 / (n κ₀).minFac` at `(κ₀, r₀)` can hold. -/
+theorem not_ringVerifyOpening_succWithin_lt {Adversary Resource : Type*}
+    {n k : ℕ → ℕ} [∀ κ, NeZero (n κ)] [∀ κ, NeZero (k κ)]
+    (forger : Adversary → ∀ κ, RingOpeningForger (n κ) (k κ))
+    (Within : ℕ → Resource → Adversary → Prop) (ε : ℕ → Resource → ℝ≥0)
+    {κ₀ : ℕ} {r₀ : Resource} (x₀ m₀ : Fin (k κ₀) → ZMod (n κ₀))
+    (hn : 1 < n κ₀) (A₀ : Adversary) (hA : Within κ₀ r₀ A₀)
+    (hforger : forger A₀ κ₀ = ringOpeningGapForger (n κ₀) (k κ₀) x₀ m₀)
+    (hε : ε κ₀ r₀ < 1 / ((n κ₀).minFac : ℝ≥0)) :
     ¬ Game.SuccWithin
-      (fun (_ : Unit) (_ : ℕ) =>
-        ringVerifyOpeningGame n 1 (ringOpeningGapForger n 1 0 0))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
-  have _ := hn
+      (fun A κ => ringVerifyOpeningGame (n κ) (k κ) (forger A κ)) Within ε := by
   intro h
-  have hle := h 0 () () trivial
-  rw [succProbability_ringVerifyOpeningGame_ringMacGap_eq] at hle
+  have hle := h κ₀ r₀ A₀ hA
+  dsimp only at hle
+  rw [hforger, succProbability_ringVerifyOpeningGame_ringMacGap_eq hn] at hle
   exact not_lt_of_ge hle hε
 
 /-- Explicit ring multiplication prover claiming `(ringMacGap n) * 1 = 0` with zero masks and
@@ -352,16 +371,22 @@ theorem succProbability_ringMulCheckGame_ringMacGap_eq {n : ℕ} [NeZero n] (hn 
   rw [hev]
   simpa using succProbability_eq_div_minFac (card_filter_quadratic_ringMacGap hn)
 
-/-- **Non-vacuity refutation for composite-ring multiplication soundness:** no bound strictly below
-`2 / n.minFac` can hold for `ringMulCheckGame`. -/
-theorem not_ringMulCheck_succWithin_lt {n : ℕ} [NeZero n] (hn : 1 < n)
-    {ε : ℝ≥0} (hε : ε < 2 / (n.minFac : ℝ≥0)) :
-    ¬ Game.SuccWithin
-      (fun (_ : Unit) (_ : ℕ) => ringMulCheckGame (ringMulGapAdv n))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
+/-- **Non-vacuity refutation for composite-ring multiplication soundness:** over any modulus
+family `n`, arbitrary `{Adversary Resource}`, and any predicate `Within` admitting `A₀` at
+`(κ₀, r₀)` with `strategy A₀ κ₀ = ringMulGapAdv (n κ₀)` and `1 < n κ₀`, no `Game.SuccWithin`
+bound strictly below `2 / (n κ₀).minFac` at `(κ₀, r₀)` can hold. -/
+theorem not_ringMulCheck_succWithin_lt {Adversary Resource : Type*}
+    {n : ℕ → ℕ} [∀ κ, NeZero (n κ)]
+    (strategy : Adversary → ∀ κ, RingMulAdv (n κ) Unit)
+    (Within : ℕ → Resource → Adversary → Prop) (ε : ℕ → Resource → ℝ≥0)
+    {κ₀ : ℕ} {r₀ : Resource} (hn : 1 < n κ₀) (A₀ : Adversary) (hA : Within κ₀ r₀ A₀)
+    (hstrat : strategy A₀ κ₀ = ringMulGapAdv (n κ₀))
+    (hε : ε κ₀ r₀ < 2 / ((n κ₀).minFac : ℝ≥0)) :
+    ¬ Game.SuccWithin (fun A κ => ringMulCheckGame (strategy A κ)) Within ε := by
   intro h
-  have hle := h 0 () () trivial
-  rw [succProbability_ringMulCheckGame_ringMacGap_eq hn] at hle
+  have hle := h κ₀ r₀ A₀ hA
+  dsimp only at hle
+  rw [hstrat, succProbability_ringMulCheckGame_ringMacGap_eq hn] at hle
   exact not_lt_of_ge hle hε
 
 end Cslib.Crypto.Protocols.VOLE

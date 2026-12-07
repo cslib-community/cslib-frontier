@@ -10,22 +10,33 @@ module
 public import CslibFrontier.Computability.Circuit.Pi
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.CircuitPrivacy
-public import CslibFrontier.Crypto.Protocols.VOLE.CircuitSound
-public import CslibFrontier.Crypto.Protocols.VOLE.NativePPT
+import CslibFrontier.Crypto.Protocols.VOLE.CircuitSound
+public import CslibFrontier.Crypto.Protocols.VOLE.Native
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Finset.Card
 
 /-!
 # Concrete-Security Bounds for Arithmetic-Circuit VOLE-ZK and Native Simulation
 
 This module lifts the circuit-level VOLE soundness theorem (`circuitCheck_sound`), full-view
 receiver simulation (`circuitReceiverView_eq_simulate`), and list-level native simulation
-(`Native.receiverView_eq_eval_simulate`, `Native.isPPTOn_simulate`) into canonical
-`Game.SuccWithin` and `Game.IndistinguishableWithin` statements, together with an explicit
-two-root cheating prover achieving probability `≥ 2 / |F|` against a false `1 * 1 = 0` circuit
-statement.
+(`Native.receiverView_eq_eval_simulate`) into canonical `Game.SuccWithin` and
+`Game.IndistinguishableWithin` statements, together with an explicit two-root cheating prover
+achieving probability `≥ 2 / |F|` against a false `1 * 1 = 0` circuit statement.
+
+## Scope and model boundaries
+
+* **Ideal cached-VOLE session (`voleCircuitCheckGame`, `circuitReceiver_indistinguishableWithin`)**:
+  both statements operate in the single-session ideal VOLE world `voleWorld` against an honest
+  receiver querying cached shares. In particular, `circuitReceiver_indistinguishableWithin`
+  establishes single-session view simulation against the `noncomputable` simulator
+  `circuitReceiverSimulate` with no runtime bound; it does not establish plain-model, concurrent,
+  or PPT-simulator zero knowledge.
+* **First-order native receiver (`nativeVOLE_indistinguishableWithin`)**: fixes a single commutative
+  ring `F` and applies to the first-order callback subclass `Native.Receiver` rather than arbitrary
+  higher-order verifier strategies; uniform strict-PPT certification of `Native.simulate` is
+  separately proved in `VOLE.NativePPT` (`Native.isPPTOn_simulate`).
 
 ## Main definitions
 
@@ -34,7 +45,6 @@ statement.
 * `Cslib.Crypto.Protocols.VOLE.voleCircuitCheckGame`: Boolean verifier acceptance game in
   `voleWorld`.
 * `Cslib.Crypto.Protocols.VOLE.voleCircuitSquare`,
-  `Cslib.Crypto.Protocols.VOLE.voleCircuitSquareGate`,
   `Cslib.Crypto.Protocols.VOLE.voleCircuitCheatAdv`: explicit false `1 * 1 = 0` circuit statement
   and cheating prover accepting on both `Δ = 0` and `Δ = 1`.
 
@@ -43,17 +53,17 @@ statement.
 * `Cslib.Crypto.Protocols.VOLE.succProbability_voleCircuitCheckGame_le_mixture`,
   `Cslib.Crypto.Protocols.VOLE.succProbability_voleCircuitCheckGame_le`,
   `Cslib.Crypto.Protocols.VOLE.voleCircuit_succWithin_mixture`,
-  `Cslib.Crypto.Protocols.VOLE.voleCircuit_succWithin`,
-  `Cslib.Crypto.Protocols.VOLE.voleCircuit_indistinguishableWithin`: circuit-size-independent
+  `Cslib.Crypto.Protocols.VOLE.voleCircuit_succWithin`: circuit-size-independent
   `1 / |F| + (1 - 1 / |F|) * (2 / |F|)` and `3 / |F|` concrete soundness bounds.
 * `Cslib.Crypto.Protocols.VOLE.circuitReceiver_indistinguishableWithin`: concrete `0`-error
-  `Game.IndistinguishableWithin` full-view receiver simulation for satisfying circuit traces.
-* `Cslib.Crypto.Protocols.VOLE.nativeVOLE_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.VOLE.nativeVOLE_isPPTOn`: concrete `0`-error
-  `Game.IndistinguishableWithin` native simulation and uniform strict-PPT certificate.
+  `Game.IndistinguishableWithin` single-session ideal receiver view simulation for satisfying
+  circuit traces.
+* `Cslib.Crypto.Protocols.VOLE.nativeVOLE_indistinguishableWithin`: concrete `0`-error
+  `Game.IndistinguishableWithin` native simulation over fixed ring `F` and `Native.Receiver`.
 * `Cslib.Crypto.Protocols.VOLE.two_div_le_succProbability_voleCircuitCheat`,
   `Cslib.Crypto.Protocols.VOLE.not_voleCircuit_succWithin_lt`: non-vacuity lower bound refuting
-  every false-circuit `Game.SuccWithin` bound strictly below `2 / |F|`.
+  every false-circuit `Game.SuccWithin` bound strictly below `2 / |F|` over arbitrary
+  `{Adversary Resource}` and `{Within}`.
 -/
 
 public section
@@ -61,7 +71,6 @@ public section
 namespace Cslib.Crypto.Protocols.VOLE
 
 open Cslib.Circuits Cslib.Crypto Cslib.Interactive Cslib.Interactive.Spec Cslib.Probability
-open Turing.MultiTapeTM
 open scoped ENNReal NNReal Matrix
 
 /-! ### Circuit soundness (`1/|F| + (1 - 1/|F|)*(2/|F|) ≤ 3/|F|`) -/
@@ -97,17 +106,12 @@ theorem succProbability_voleCircuitCheckGame_le_mixture {F : Type} [Field F] [Fi
       (Fintype.card F : ℝ≥0)⁻¹ +
         (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / (Fintype.card F : ℝ≥0)) := by
   have hsound := circuitCheck_sound C adv.statement hfalse α adv.prover
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq (ENNReal.toNNReal_coe _)
-  rw [← PMF.toOuterMeasure_apply_singleton, voleCircuitCheckGame, PMF.toOuterMeasure_map_apply]
-  have hcoe : (Fintype.card F : ℝ≥0∞)⁻¹ +
-        (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / (Fintype.card F : ℝ≥0∞)) =
-      (((Fintype.card F : ℝ≥0)⁻¹ +
-        (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / (Fintype.card F : ℝ≥0)) : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_sub, ENNReal.coe_one,
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-      ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-      ENNReal.coe_ofNat, ENNReal.coe_natCast]
-  rw [← hcoe]
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
+    ← PMF.toOuterMeasure_apply_singleton, voleCircuitCheckGame, PMF.toOuterMeasure_map_apply,
+    ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_sub, ENNReal.coe_one,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
+    ENNReal.coe_natCast]
   refine le_trans (MeasureTheory.measure_mono ?_) hsound
   rintro ⟨_, verOut, _⟩ hr
   simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hr
@@ -133,48 +137,35 @@ theorem voleCircuit_succWithin_mixture {Adversary Resource : Type*}
     {F α : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
     {p k m : ℕ → ℕ} (C : ∀ κ, Circuit (arithSignature (F κ)) (p κ + k κ) (m κ))
     (strategy : Adversary → ∀ κ, VOLECircuitAdv (F κ) (C κ) (α κ))
-    (hfalse : ∀ A κ, ¬ ∃ w, (C κ).eval (arithInterpretation (F κ))
-      (Fin.append (strategy A κ).statement.1 w) = (strategy A κ).statement.2)
-    (Within : ℕ → Resource → Adversary → Prop) :
+    (Within : ℕ → Resource → Adversary → Prop)
+    (hfalse : ∀ κ r A, Within κ r A → ¬ ∃ w, (C κ).eval (arithInterpretation (F κ))
+      (Fin.append (strategy A κ).statement.1 w) = (strategy A κ).statement.2) :
     Game.SuccWithin
       (fun A κ => voleCircuitCheckGame (C κ) (strategy A κ)) Within
       (fun κ _ => (Fintype.card (F κ) : ℝ≥0)⁻¹ +
         (1 - (Fintype.card (F κ) : ℝ≥0)⁻¹) * (2 / (Fintype.card (F κ) : ℝ≥0))) :=
-  fun κ _ A _ => succProbability_voleCircuitCheckGame_le_mixture (C κ) (strategy A κ) (hfalse A κ)
+  fun κ r A hw =>
+    succProbability_voleCircuitCheckGame_le_mixture (C κ) (strategy A κ) (hfalse κ r A hw)
 
 /-- **Concrete `3 / |F|` `Game.SuccWithin` bound for `circuitCheck`** (independent of `C.size`). -/
 theorem voleCircuit_succWithin {Adversary Resource : Type*}
     {F α : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
     {p k m : ℕ → ℕ} (C : ∀ κ, Circuit (arithSignature (F κ)) (p κ + k κ) (m κ))
     (strategy : Adversary → ∀ κ, VOLECircuitAdv (F κ) (C κ) (α κ))
-    (hfalse : ∀ A κ, ¬ ∃ w, (C κ).eval (arithInterpretation (F κ))
-      (Fin.append (strategy A κ).statement.1 w) = (strategy A κ).statement.2)
-    (Within : ℕ → Resource → Adversary → Prop) :
+    (Within : ℕ → Resource → Adversary → Prop)
+    (hfalse : ∀ κ r A, Within κ r A → ¬ ∃ w, (C κ).eval (arithInterpretation (F κ))
+      (Fin.append (strategy A κ).statement.1 w) = (strategy A κ).statement.2) :
     Game.SuccWithin
       (fun A κ => voleCircuitCheckGame (C κ) (strategy A κ)) Within
       (fun κ _ => 3 / (Fintype.card (F κ) : ℝ≥0)) :=
-  fun κ _ A _ => succProbability_voleCircuitCheckGame_le (C κ) (strategy A κ) (hfalse A κ)
+  fun κ r A hw => succProbability_voleCircuitCheckGame_le (C κ) (strategy A κ) (hfalse κ r A hw)
 
-/-- **Concrete `3 / |F|` `Game.IndistinguishableWithin` bound for `circuitCheck`.** -/
-theorem voleCircuit_indistinguishableWithin {Adversary Resource : Type*}
-    {F α : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
-    {p k m : ℕ → ℕ} (C : ∀ κ, Circuit (arithSignature (F κ)) (p κ + k κ) (m κ))
-    (strategy : Adversary → ∀ κ, VOLECircuitAdv (F κ) (C κ) (α κ))
-    (hfalse : ∀ A κ, ¬ ∃ w, (C κ).eval (arithInterpretation (F κ))
-      (Fin.append (strategy A κ).statement.1 w) = (strategy A κ).statement.2)
-    (Within : ℕ → Resource → Adversary → Prop) :
-    Game.IndistinguishableWithin
-      (fun A κ => voleCircuitCheckGame (C κ) (strategy A κ))
-      (fun _ _ => PMF.pure false) Within
-      (fun κ _ => 3 / (Fintype.card (F κ) : ℝ≥0)) :=
-  (Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
-    (voleCircuit_succWithin C strategy hfalse Within)
+/-! ### Circuit ideal view privacy & native concrete simulation (`0`-error) -/
 
-/-! ### Circuit zero-knowledge privacy & native PPT concrete simulation (`0`-error) -/
-
-/-- **Concrete `0`-error `Game.IndistinguishableWithin` zero-knowledge privacy** of
-`circuitReceiverView` against the witness-free simulator `circuitReceiverSimulate` for every
-satisfying circuit witness `w κ` and arbitrary distinguisher class `Within`. -/
+/-- **Concrete `0`-error `Game.IndistinguishableWithin` single-session ideal receiver view
+simulation** of `circuitReceiverView` against the `noncomputable` witness-free simulator
+`circuitReceiverSimulate` in `voleWorld` (no runtime bound; does not establish plain-model,
+concurrent, or PPT-simulator zero knowledge). -/
 theorem circuitReceiver_indistinguishableWithin {Resource : Type*} {Aux View : Type}
     {F : ℕ → Type} [∀ κ, CommRing (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
     {p k m : ℕ → ℕ} (C : ∀ κ, Circuit (arithSignature (F κ)) (p κ + k κ) (m κ))
@@ -200,9 +191,9 @@ theorem circuitReceiver_indistinguishableWithin {Resource : Type*} {Aux View : T
     exact (Game.advantage_self _).le
 
 /-- **Concrete `0`-error `Game.IndistinguishableWithin` simulation by the list-level native
-simulator `Native.simulate`**, over fixed ring `F`, layout `layout`, and receiver callbacks
-`receiver`. -/
-theorem nativeVOLE_indistinguishableWithin {Resource F I First State Result : Type}
+simulator `Native.simulate`**, over fixed ring `F`, layout `layout`, and first-order receiver
+callbacks `receiver`. -/
+theorem nativeVOLE_indistinguishableWithin {Resource : Type*} {F I First State Result : Type}
     [CommRing F] [Fintype F] [DecidableEq F]
     {n m : ℕ → ℕ} (left right output : ∀ κ, Fin (m κ) → Fin (n κ))
     (sample : ProbComp F) (hsample : ProbComp.eval sample = PMF.uniformOfFintype F)
@@ -225,43 +216,6 @@ theorem nativeVOLE_indistinguishableWithin {Resource F I First State Result : Ty
     rw [Native.receiverView_eq_eval_simulate (left κ) (right κ) (output κ) sample hsample
       receiver layout first (input κ) (hlayout κ) (w κ) (hw κ), ← ProbComp.eval_bind]
     exact (Game.advantage_self _).le
-
-/-- Uniform strict-PPT runtime certificate of `Native.simulate` lifted alongside
-`nativeVOLE_indistinguishableWithin`. -/
-theorem nativeVOLE_isPPTOn {F I First State Result : Type} [CommRing F] [Finite F]
-    {eF : F ↪ List Bool} {eInput : I ↪ List Bool} {eFirst : First ↪ List Bool}
-    {eState : State ↪ List Bool} {eResult : Result ↪ List Bool}
-    (sample : ProbComp F) (receiver : Native.Receiver F I First State Result)
-    (layout : I → Native.Input) (first : I → Native.Share F → List F → First)
-    (hsample : IsPPTOn encUnit eF (fun _ : Unit => sample))
-    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2)
-      (encProd eF eF) eF)
-    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2)
-      (encProd eF eF) eF)
-    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2)
-      (encProd eF eF) eF)
-    (hlayout : ComputableInPolyTime layout eInput Native.encInput)
-    (hfirst : ComputableInPolyTime
-      (fun p : I × Native.Share F × List F => first p.1 p.2.1 p.2.2)
-      (encProd eInput (encProd (Native.encShare eF) (encList eF))) eFirst)
-    (hinit : IsPPTOn (encProd eInput (Native.encShare eF)) eState
-      (fun p : I × Native.Share F => receiver.init p.1 p.2))
-    (hchallenge : IsPPTOn
-      (encProd eInput (encProd (Native.encShare eF) (encProd eState eFirst)))
-      (encProd (encList eF) eState)
-      (fun p : I × Native.Share F × State × First =>
-        receiver.challenge p.1 p.2.1 p.2.2.1 p.2.2.2))
-    (hreceive : IsPPTOn
-      (encProd eInput (encProd (Native.encShare eF)
-        (encProd eState (encProd eF eF)))) eState
-      (fun p : I × Native.Share F × State × (F × F) =>
-        receiver.receive p.1 p.2.1 p.2.2.1 p.2.2.2))
-    (hterminal : IsPPTOn (encProd eInput (encProd (Native.encShare eF) eState))
-      eResult (fun p : I × Native.Share F × State => receiver.terminal p.1 p.2.1 p.2.2)) :
-    IsPPTOn eInput (Native.encView eF eResult)
-      (Native.simulate sample receiver layout first) :=
-  Native.isPPTOn_simulate sample receiver layout first eInput eFirst eState eResult
-    hsample hadd hsub hmul hlayout hfirst hinit hchallenge hreceive hterminal
 
 /-! ### Non-vacuity: false `1 * 1 = 0` squaring circuit cheating prover (`≥ 2 / |F|`) -/
 
@@ -289,74 +243,60 @@ private lemma voleCircuitSquare_line0 (F : Type) :
   rw [hfin]
   exact Program.lines_gate_last _ _
 
-/-- The unique multiplication gate index `0` of `voleCircuitSquare F`. -/
-@[expose] def voleCircuitSquareGate (F : Type) : CircuitMulGate (voleCircuitSquare F) :=
+private def voleCircuitSquareGate (F : Type) : CircuitMulGate (voleCircuitSquare F) :=
   ⟨⟨0, by simp [voleCircuitSquare]⟩, by rw [voleCircuitSquare_line0 F]⟩
-
-/-- Role-local cheating prover strategy claiming `1 * 1 = 0` on `voleCircuitSquare F`. -/
-@[expose] noncomputable def voleCircuitCheatProver (F : Type) [CommRing F] :
-    ProbOracleComp (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
-      (ProverStrategy
-        (ProbOracleComp (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1)))
-        (circuitCheckSpec (voleCircuitSquare F)) Unit) := do
-  let setup ← ProbOracleComp.query ()
-  let aTarget : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := ![1, 0]
-  let d : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := aTarget - Fin.init setup.1
-  let linOpen : (Fin 1 ⊕ Fin (voleCircuitSquare F).size ⊕ Fin 1) → F :=
-    fun row => (circuitLinearCoeffs (voleCircuitSquare F) *ᵥ Fin.init setup.2) row
-  return (show ProbOracleComp
-      (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
-      (((Fin ((1 + 0) + (voleCircuitSquare F).size) → F) ×
-        ((Fin 1 ⊕ Fin (voleCircuitSquare F).size ⊕ Fin 1) → F)) ×
-        ((CircuitMulGate (voleCircuitSquare F) → F) →
-          ProbOracleComp (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
-            (ProbOracleComp (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
-              ((F × F) × Unit)))) from pure
-    ((d, linOpen), fun r =>
-      let w0 := r (voleCircuitSquareGate F)
-      pure (pure
-        ((w0 * (2 * setup.2 0 - setup.2 1 + 1) + setup.1 2,
-          w0 * (setup.2 0 * setup.2 0) + setup.2 2), ()))))
 
 /-- Explicit cheating prover claiming `1 * 1 = 0` on `voleCircuitSquare F`: commits to wire values
 `![1, 0]` (satisfying all linear checks identically) and chooses its masked multiplication reply so
 that `Δ = 0` and `Δ = 1` always verify. -/
-@[expose] noncomputable def voleCircuitCheatAdv (F : Type) [CommRing F] :
+noncomputable def voleCircuitCheatAdv (F : Type) [CommRing F] :
     VOLECircuitAdv F (voleCircuitSquare F) Unit where
   statement := (fun _ => 1, fun _ => 0)
-  prover := voleCircuitCheatProver F
+  prover := do
+    let setup ← ProbOracleComp.query ()
+    let aTarget : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := ![1, 0]
+    let d : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := aTarget - Fin.init setup.1
+    let linOpen : (Fin 1 ⊕ Fin (voleCircuitSquare F).size ⊕ Fin 1) → F :=
+      fun row => (circuitLinearCoeffs (voleCircuitSquare F) *ᵥ Fin.init setup.2) row
+    return (show ProbOracleComp
+        (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
+        (((Fin ((1 + 0) + (voleCircuitSquare F).size) → F) ×
+          ((Fin 1 ⊕ Fin (voleCircuitSquare F).size ⊕ Fin 1) → F)) ×
+          ((CircuitMulGate (voleCircuitSquare F) → F) →
+            ProbOracleComp (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
+              (ProbOracleComp (voleSenderSpec F (((1 + 0) + (voleCircuitSquare F).size) + 1))
+                ((F × F) × Unit)))) from pure
+      ((d, linOpen), fun r =>
+        let w0 := r (voleCircuitSquareGate F)
+        pure (pure
+          ((w0 * (2 * setup.2 0 - setup.2 1 + 1) + setup.1 2,
+            w0 * (setup.2 0 * setup.2 0) + setup.2 2), ()))))
 
 private lemma voleCircuitSquare_linear (F : Type) [CommRing F]
     (row : Fin 1 ⊕ Fin (voleCircuitSquare F).size ⊕ Fin 1) :
     (circuitLinearCoeffs (voleCircuitSquare F) *ᵥ (![1, 0] : Fin _ → F)) row =
       circuitLinearTargets (voleCircuitSquare F) (fun _ => 1) (fun _ => 0) row := by
+  suffices h : ∀ a : Fin ((1 + 0) + (voleCircuitSquare F).size) → F,
+      a 0 = 1 → a 1 = 0 →
+      (circuitLinearCoeffs (voleCircuitSquare F) *ᵥ a) row =
+        circuitLinearTargets (voleCircuitSquare F) (fun _ => 1) (fun _ => 0) row from
+    h ![1, 0] rfl rfl
+  intro a ha0 ha1
   rcases row with i | (i | j)
-  · have hi : i = 0 := Fin.ext (Nat.lt_one_iff.mp i.isLt)
-    have hidx : ((Wire.equiv (1 + 0) (voleCircuitSquare F).size).trans finSumFinEquiv)
-        (.input (Fin.castAdd 0 (0 : Fin 1))) = 0 := Fin.ext rfl
-    rw [hi]
-    simp only [circuitLinearCoeffs, circuitLinearTargets, Matrix.mulVec, dotProduct]
-    rw [hidx, Finset.sum_eq_single_of_mem (0 : Fin ((1 + 0) + (voleCircuitSquare F).size))
-      (Finset.mem_univ _)]
-    · rw [Pi.single_eq_same, one_mul]; rfl
-    · intro b _ hb; rw [Pi.single_eq_of_ne hb, zero_mul]
-  · have hlt : i.val < 1 := by simpa [voleCircuitSquare] using i.isLt
-    have hi : i = ⟨0, by simp [voleCircuitSquare]⟩ := Fin.ext (Nat.lt_one_iff.mp hlt)
-    have hline := voleCircuitSquare_line0 F
+  · fin_cases i
+    simp only [circuitLinearCoeffs, circuitLinearTargets, Matrix.mulVec, dotProduct,
+      Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    exact ha0
+  · have hi : i = ⟨0, by simp [voleCircuitSquare]⟩ :=
+      Fin.ext (Nat.lt_one_iff.mp (by simpa [voleCircuitSquare] using i.isLt))
     rw [hi]
     dsimp only [circuitLinearCoeffs, circuitLinearTargets, Matrix.mulVec]
-    rw [hline]
-    dsimp only [dotProduct]
-    simp only [Pi.zero_apply, zero_mul, Finset.sum_const_zero]
-  · have hj : j = 0 := Fin.ext (Nat.lt_one_iff.mp j.isLt)
-    have hidx : (((Wire.equiv (1 + 0) (voleCircuitSquare F).size).trans finSumFinEquiv)
-        ((voleCircuitSquare F).outputs 0)) = 1 := Fin.ext rfl
-    rw [hj]
-    simp only [circuitLinearCoeffs, circuitLinearTargets, Matrix.mulVec, dotProduct]
-    rw [hidx, Finset.sum_eq_single_of_mem (1 : Fin ((1 + 0) + (voleCircuitSquare F).size))
-      (Finset.mem_univ _)]
-    · rw [Pi.single_eq_same, one_mul]; rfl
-    · intro b _ hb; rw [Pi.single_eq_of_ne hb, zero_mul]
+    rw [voleCircuitSquare_line0 F]
+    simp only [dotProduct, Pi.zero_apply, zero_mul, Finset.sum_const_zero]
+  · fin_cases j
+    simp only [circuitLinearCoeffs, circuitLinearTargets, Matrix.mulVec, dotProduct,
+      Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    exact ha1
 
 private lemma voleCircuitSquare_mulInput (F : Type) (side : Fin 2) :
     circuitMulInput (voleCircuitSquare F) (voleCircuitSquareGate F) side = 0 := by
@@ -423,15 +363,6 @@ private lemma voleCircuitCheat_verify (F : Type) [CommRing F] [DecidableEq F]
     simp only [reply]
     rcases hdelta with rfl | rfl <;> ring
 
-private theorem le_bind_apply_of_forall_le {α β : Type} (p : PMF α) (f : α → PMF β)
-    (s : Set β) (c : ℝ≥0∞) (hc : ∀ a, c ≤ (f a).toOuterMeasure s) :
-    c ≤ (p.bind f).toOuterMeasure s := by
-  rw [PMF.toOuterMeasure_bind_apply]
-  calc c = (∑' a, p a) * c := by rw [p.tsum_coe, one_mul]
-    _ = ∑' a, p a * c := ENNReal.tsum_mul_right.symm
-    _ ≤ ∑' a, p a * (f a).toOuterMeasure s :=
-        tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (hc a) zero_le
-
 private lemma voleCircuitCheat_law (F : Type) [Field F] [Fintype F] [DecidableEq F] :
     voleCircuitCheckGame (voleCircuitSquare F) (voleCircuitCheatAdv F) = do
       let u ← PMF.uniformOfFintype (Fin (((1 + 0) + (voleCircuitSquare F).size) + 1) → F)
@@ -446,7 +377,7 @@ private lemma voleCircuitCheat_law (F : Type) [Field F] [Fintype F] [DecidableEq
       return circuitVerify (voleCircuitSquare F) (fun _ => 1, fun _ => 0)
         (voleSample u v delta).receiverView first r reply := by
   rw [voleCircuitCheckGame, voleCircuitCheatAdv, circuitCheck_eval_execute]
-  simp only [voleCircuitCheatProver, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+  simp only [interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
   congr 1 with u : 1; congr 1 with v : 1; congr 1 with r : 1; congr 1 with delta : 1
   refine congrArg PMF.pure ?_
@@ -461,58 +392,54 @@ theorem two_div_le_succProbability_voleCircuitCheat (F : Type) [Field F] [Fintyp
     2 / (Fintype.card F : ℝ≥0) ≤
       Game.succProbability (voleCircuitCheckGame (voleCircuitSquare F)
         (voleCircuitCheatAdv F)) := by
-  have houter : (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ≤
-      (voleCircuitCheckGame (voleCircuitSquare F) (voleCircuitCheatAdv F)).toOuterMeasure
-        {true} := by
-    rw [voleCircuitCheat_law]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine le_bind_apply_of_forall_le _ _ _ _ fun u =>
-      le_bind_apply_of_forall_le _ _ _ _ fun v =>
-      le_bind_apply_of_forall_le _ _ _ _ fun r => ?_
-    change (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ≤
-      ((PMF.uniformOfFintype F).map fun delta => _).toOuterMeasure {true}
-    classical
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype]
-    let g0 := voleCircuitSquareGate F
-    let aTarget : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := ![1, 0]
-    let first := (aTarget - Fin.init u,
-      fun row => (circuitLinearCoeffs (voleCircuitSquare F) *ᵥ Fin.init v) row)
-    let reply := (r g0 * (2 * v 0 - v 1 + 1) + u 2, r g0 * (v 0 * v 0) + v 2)
-    have hpair : ({0, 1} : Finset F).card ≤
-        (Finset.univ.filter fun delta : F =>
-          delta ∈ (fun d : F => circuitVerify (voleCircuitSquare F) (fun _ => 1, fun _ => 0)
-            (voleSample u v d).receiverView first r reply) ⁻¹' {true}).card := by
-      refine Finset.card_le_card fun delta hmem => ?_
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
-      exact Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, voleCircuitCheat_verify F u v r delta hmem⟩
-    rw [Finset.card_pair zero_ne_one] at hpair
-    dsimp only [first, reply, aTarget, g0] at hpair
-    rw [div_eq_mul_inv]
-    gcongr
-    exact_mod_cast hpair
-  rw [PMF.toOuterMeasure_apply_singleton] at houter
-  have hcoe : (((2 : ℝ≥0) / (Fintype.card F : ℝ≥0) : ℝ≥0) : ℝ≥0∞) =
-      (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
-      ENNReal.coe_natCast]
-  rw [← hcoe] at houter
-  have htop : (voleCircuitCheckGame (voleCircuitSquare F) (voleCircuitCheatAdv F)) true ≠ ⊤ :=
-    PMF.apply_ne_top _ true
-  have hnn := ENNReal.toNNReal_mono htop houter
-  simpa only [Game.succProbability, ENNReal.toNNReal_coe] using hnn
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
+    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
+    ENNReal.coe_natCast, voleCircuitCheat_law]
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  refine Cslib.Probability.PMF.le_bind_apply_on_support _ fun u _ =>
+    Cslib.Probability.PMF.le_bind_apply_on_support _ fun v _ =>
+    Cslib.Probability.PMF.le_bind_apply_on_support _ fun r _ => ?_
+  rw [← PMF.toOuterMeasure_apply_singleton]
+  change (2 : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ≤
+    ((PMF.uniformOfFintype F).map fun delta => _).toOuterMeasure {true}
+  classical
+  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype]
+  let g0 := voleCircuitSquareGate F
+  let aTarget : Fin ((1 + 0) + (voleCircuitSquare F).size) → F := ![1, 0]
+  let first := (aTarget - Fin.init u,
+    fun row => (circuitLinearCoeffs (voleCircuitSquare F) *ᵥ Fin.init v) row)
+  let reply := (r g0 * (2 * v 0 - v 1 + 1) + u 2, r g0 * (v 0 * v 0) + v 2)
+  have hpair : ({0, 1} : Finset F).card ≤
+      (Finset.univ.filter fun delta : F =>
+        delta ∈ (fun d : F => circuitVerify (voleCircuitSquare F) (fun _ => 1, fun _ => 0)
+          (voleSample u v d).receiverView first r reply) ⁻¹' {true}).card := by
+    refine Finset.card_le_card fun delta hmem => ?_
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, voleCircuitCheat_verify F u v r delta hmem⟩
+  rw [Finset.card_pair zero_ne_one] at hpair
+  dsimp only [first, reply, aTarget, g0] at hpair
+  rw [div_eq_mul_inv]
+  gcongr
+  exact_mod_cast hpair
 
-/-- **Non-vacuity refutation for arithmetic-circuit VOLE soundness:** no bound strictly below
-`2 / |F|` (in particular `1 / |F|` or `0`) can hold for `voleCircuitCheckGame`, even on the
-single-gate `voleCircuitSquare F` circuit against `voleCircuitCheatAdv F`. -/
-theorem not_voleCircuit_succWithin_lt (F : Type) [Field F] [Fintype F] [DecidableEq F]
-    {ε : ℝ≥0} (hε : ε < 2 / (Fintype.card F : ℝ≥0)) :
+/-- **Non-vacuity refutation for arithmetic-circuit VOLE soundness:** over any field family `F`,
+arbitrary `{Adversary Resource}`, and any predicate `Within` admitting `A₀` at `(κ₀, r₀)` with
+`strategy A₀ κ₀ = voleCircuitCheatAdv (F κ₀)`, no `Game.SuccWithin` bound strictly below
+`2 / |F κ₀|` at `(κ₀, r₀)` can hold for `voleCircuitCheckGame`. -/
+theorem not_voleCircuit_succWithin_lt {Adversary Resource : Type*}
+    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
+    (strategy : Adversary → ∀ κ, VOLECircuitAdv (F κ) (voleCircuitSquare (F κ)) Unit)
+    (Within : ℕ → Resource → Adversary → Prop) (ε : ℕ → Resource → ℝ≥0)
+    {κ₀ : ℕ} {r₀ : Resource} (A₀ : Adversary) (hA : Within κ₀ r₀ A₀)
+    (hstrat : strategy A₀ κ₀ = voleCircuitCheatAdv (F κ₀))
+    (hε : ε κ₀ r₀ < 2 / (Fintype.card (F κ₀) : ℝ≥0)) :
     ¬ Game.SuccWithin
-      (fun (_ : Unit) (_ : ℕ) =>
-        voleCircuitCheckGame (voleCircuitSquare F) (voleCircuitCheatAdv F))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
+      (fun A κ => voleCircuitCheckGame (voleCircuitSquare (F κ)) (strategy A κ)) Within ε := by
   intro h
-  have hle := h 0 () () trivial
-  exact not_lt_of_ge ((two_div_le_succProbability_voleCircuitCheat F).trans hle) hε
+  have hle := h κ₀ r₀ A₀ hA
+  dsimp only at hle
+  rw [hstrat] at hle
+  exact not_lt_of_ge ((two_div_le_succProbability_voleCircuitCheat (F κ₀)).trans hle) hε
 
 end Cslib.Crypto.Protocols.VOLE
