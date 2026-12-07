@@ -28,7 +28,11 @@ the point is not sent, since both players know it.
 
 A randomized query algorithm is a distribution on programs, and the same simulation gives a
 public-coin protocol with the same distribution of outputs. The simulation uses no division, so
-for the multilinear extension itself it is stated over every finite commutative ring.
+for the multilinear extension itself it is stated over every finite commutative ring. This
+randomized form is the source's remark that Theorem 4.11 holds for randomized algorithms, for
+queries over one fixed ring. The proof that `NP` is not in `BPP` with a multilinear extension
+does not go through it: there one machine asks about different fields, so it uses the general
+simulation `Cslib.Communication.exists_protocol_run_eq_interpret`.
 
 ## Main results
 

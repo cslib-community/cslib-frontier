@@ -75,7 +75,7 @@ private theorem stage {Block : ℕ → Type*} {empty : ∀ n, Block n}
         q.2 ∈ oracle (Function.update b n x) ↔ q.2 ∈ oracle b) ∧
       ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D n) = true ↔ accepts n x))
     (b : ∀ n, Block n) (m : ℕ) (hb : ∀ n, m < n → b n = empty n) :
-    ∃ (m' : ℕ) (b' : ∀ n, Block n), m < m' ∧ (∀ n, m' < n → b' n = empty n) ∧
+    ∃ (m' : ℕ) (b' : ∀ n, Block n), (∀ n, m' < n → b' n = empty n) ∧
       (∀ n ≤ m, b' n = b n) ∧
       ∃ n, ∀ c : ∀ n, Block n, (∀ k ≤ m', c k = b' k) →
         ¬(OracleComp.interpret (m := Id) (languageOracle (oracle c)) (D n) = true ↔
@@ -86,7 +86,7 @@ private theorem stage {Block : ℕ → Type*} {empty : ∀ n, Block n}
   obtain ⟨x, hagree, hdefeat⟩ := hN n (le_max_left _ _) b (hb n (by omega))
   set Q := OracleComp.queriesWith (languageOracle (oracle b)) (D n)
   set m' := n + (Q.map fun q => q.2.length).sum with hm'
-  refine ⟨m', Function.update b n x, by omega, fun k hk => ?_,
+  refine ⟨m', Function.update b n x, fun k hk => ?_,
     fun k hk => Function.update_of_ne (by omega) _ _, n, fun c hc => ?_⟩
   · rw [Function.update_of_ne (by omega), hb k (by omega)]
   -- `c` answers every request of the stage as `b` does, and has the adversary's block at `n`
@@ -147,7 +147,7 @@ put at `n` without changing the membership of any word that `D i n` requests, su
 not answer whether `accepts n x` holds. Then some assembly `b` defeats each family: for every `i`
 there is an `n` at which `D i n`, run against the oracle assembled from `b`, does not answer whether
 `accepts n (b n)` holds. -/
-theorem exists_oracle_diagonal_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type*}
+theorem exists_oracle_diagonal_of_blocks {ι : Type*} [Countable ι] {Block : ℕ → Type*}
     (empty : ∀ n, Block n) (oracle : (∀ n, Block n) → Set (List Bool))
     (hlocal : ∀ (b b' : ∀ n, Block n) (w : List Bool), (∀ n ≤ w.length, b n = b' n) →
       (w ∈ oracle b ↔ w ∈ oracle b'))
@@ -161,7 +161,7 @@ theorem exists_oracle_diagonal_of_blocks {ι : Type} [Countable ι] {Block : ℕ
       ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D i n) = true ↔
         accepts n (b n)) := by
   refine exists_forall_of_blocks empty _ fun i b m hb => ?_
-  obtain ⟨m', b', -, hempty, hkeep, n, hn⟩ := stage hlocal (hadversary i) b m hb
+  obtain ⟨m', b', hempty, hkeep, n, hn⟩ := stage hlocal (hadversary i) b m hb
   exact ⟨m', b', hempty, hkeep, fun c hc => ⟨n, hn c hc⟩⟩
 
 /-- **An oracle defeating every query-bounded family.** Given countably many families of
@@ -169,7 +169,7 @@ deterministic word-query programs, where `D i n` makes at most `bound i n` reque
 oracle language and `bound i n < 2 ^ n` for all large `n`, some oracle language `B` defeats each
 family: for every `i` there is an `n` at which `D i n`, run against `B`, does not answer whether
 `B` has a word of length `n`. -/
-theorem exists_oracle_diagonal {ι : Type} [Countable ι]
+theorem exists_oracle_diagonal {ι : Type*} [Countable ι]
     (D : ι → ℕ → WordQueryComp Operation Bool) (bound : ι → ℕ → ℕ)
     (hbound : ∀ i, ∀ᶠ n in Filter.atTop, bound i n < 2 ^ n)
     (hqueries : ∀ i n (A : Set (List Bool)),

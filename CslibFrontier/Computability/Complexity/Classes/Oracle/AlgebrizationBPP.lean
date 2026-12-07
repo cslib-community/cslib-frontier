@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Diagonal
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Finsupp.Encodable
+import Mathlib.Algebra.MonoidAlgebra.Cardinal
 
 /-!
 # `NP` is not contained in `BPP` relative to a multilinear extension
@@ -132,12 +132,8 @@ private theorem mem_language_oracleOf_congr {b b' : ∀ n, (Fin n → Bool) → 
     (h : ∀ e : ExtensionQuery, encExtensionQuery e = v → b e.point.length = b' e.point.length) :
     v ∈ (ExtensionOracle.multilinear (oracleOf b)).language ν ↔
       v ∈ (ExtensionOracle.multilinear (oracleOf b')).language ν := by
-  refine exists_congr fun e => and_congr_left fun he => ?_
-  have hvalue : (ExtensionOracle.multilinear (oracleOf b)).value ν e.code e.point =
-      (ExtensionOracle.multilinear (oracleOf b')).value ν e.code e.point := by
-    rw [value_multilinear_oracleOf b ν _ _ rfl, value_multilinear_oracleOf b' ν _ _ rfl, h e he]
-  change _ = true ↔ _ = true
-  rw [hvalue]
+  refine ExtensionOracle.mem_language_congr fun e he => ?_
+  rw [value_multilinear_oracleOf b ν _ _ rfl, value_multilinear_oracleOf b' ν _ _ rfl, h e he]
 
 /-- The elements of the field of a query of length at most `L` can be written with `L * L` bits. -/
 private theorem nonempty_embedding_bitString (e : ExtensionQuery) {L : ℕ}
@@ -148,8 +144,7 @@ private theorem nonempty_embedding_bitString (e : ExtensionQuery) {L : ℕ}
   have := Fintype.ofFinite (AdjoinRoot e.code.f)
   refine Function.Embedding.nonempty_of_card_le ?_
   rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, ← Nat.card_eq_fintype_card,
-    Module.natCard_eq_pow_finrank (K := ZMod e.code.p), Nat.card_zmod,
-    (AdjoinRoot.powerBasis' e.code.monic).finrank, AdjoinRoot.powerBasis'_dim]
+    e.code.natCard_adjoinRoot]
   have hdeg : e.code.f.natDegree ≤ L := e.natDegree_le_length.trans he
   have hsize : e.code.p.size ≤ L := by
     refine le_trans ?_ ((encExtensionQueryData_characteristic_length_le e.data).trans he)
@@ -237,11 +232,8 @@ private theorem exists_protocol_language {β : Type} [Nonempty β] (ν : FieldNa
 /-- The verifier that a candidate gives relative to the oracle language `B`. -/
 private noncomputable def verifier (candidate : Candidate) (B : Set (List Bool))
     (xr : List Bool × List Bool) : Bool :=
-  decide (@Eq (List Bool) (OracleComp.interpret (m := Id) (languageOracle B)
-    (candidate.outputOn (encProd encBits encBits xr))) [true])
-
-/-- The length of the word of the instance `1ⁿ` with a random string of length `p n`. -/
-private abbrev wordLength (p : Polynomial ℕ) (n : ℕ) : ℕ := 2 * n + 1 + p.eval n
+  OracleComp.interpret (m := Id) (languageOracle B)
+    (candidate.acceptOn (encProd encBits encBits xr))
 
 /-- Protocols of depth at most `D`, one for each of the `2 ^ m` random strings, that on every pair
 of Boolean functions on `{0, 1} ^ n` tell for at least two thirds of the strings whether the two are
@@ -297,34 +289,34 @@ private theorem eventually_exists_not_boundedErrorAt (candidate : Candidate) (p 
         ¬BoundedErrorAt encBits p (verifier candidate
           ((ExtensionOracle.multilinear (oracleOf (withHalves b n x w))).language ν))
           (List.replicate n true) (decide (∃ u, x u = true ∧ w u = true)) := by
+  -- the instance `1ⁿ` with its `p n` random bits is a word of length `2 n + 1 + p n`
   have hbound : PolynomiallyBounded fun n =>
-      2 ^ 16 * (candidate.clock (wordLength p n) *
-        (2 * (candidate.clock (wordLength p n) * candidate.clock (wordLength p n)))) + 2 ^ 12 := by
-    unfold Candidate.clock wordLength
+      2 ^ 16 * (candidate.clock (2 * n + 1 + p.eval n) *
+        (2 * (candidate.clock (2 * n + 1 + p.eval n) *
+          candidate.clock (2 * n + 1 + p.eval n)))) + 2 ^ 12 := by
+    unfold Candidate.clock
     fun_prop
   classical
   refine hbound.eventually_lt_two_pow.mono fun n hn b => ?_
   by_contra hall
   push Not at hall
-  set L := candidate.clock (wordLength p n) with hL
+  set L := candidate.clock (2 * n + 1 + p.eval n) with hL
   have hlength : p.eval (encBits (List.replicate n true)).length = p.eval n := by simp [encBits]
   have hword (r : Fin (p.eval n) → Bool) :
-      (encProd encBits encBits (List.replicate n true, List.ofFn r)).length = wordLength p n := by
-    simp [encBits, wordLength]
+      (encProd encBits encBits (List.replicate n true, List.ofFn r)).length =
+        2 * n + 1 + p.eval n := by
+    simp [encBits]
   choose P hdepth hrun using fun r : Fin (p.eval n) → Bool =>
-    exists_protocol_language ν b n L L ((fun s => decide (s = [true])) <$>
-      candidate.outputOn (encProd encBits encBits (List.replicate n true, List.ofFn r)))
+    exists_protocol_language ν b n L L
+      (candidate.acceptOn (encProd encBits encBits (List.replicate n true, List.ofFn r)))
   have hP (r : Fin (p.eval n) → Bool) (x w : (Fin n → Bool) → Bool) : (P r).run x w =
       verifier candidate ((ExtensionOracle.multilinear (oracleOf (withHalves b n x w))).language ν)
         (List.replicate n true, List.ofFn r) := by
-    refine (hrun r x w ?_ fun q hq => ?_).trans ?_
-    · rw [OracleComp.queriesWith_map, hL, ← hword r]
-      exact candidate.length_queriesWith_outputOn_le _ _
-    · rw [OracleComp.queriesWith_map] at hq
-      rw [hL, ← hword r]
-      exact candidate.length_le_of_mem_queriesWith_outputOn _ _ q hq
-    · rw [OracleComp.interpret_map]
-      rfl
+    refine hrun r x w ?_ fun q hq => ?_
+    · rw [hL, ← hword r]
+      exact candidate.length_queriesWith_acceptOn_le _ _
+    · rw [hL, ← hword r]
+      exact candidate.length_le_of_mem_queriesWith_acceptOn _ _ q hq
   have hcost := ecomplexityFun_disjointness_le_of_protocols P hdepth fun x w => by
     have hgood := hall x w
     rw [BoundedErrorAt, hlength] at hgood
@@ -363,8 +355,6 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
     ∃ A : Set (List Bool), ∀ ν : FieldNaming, unaryIntersectionLanguage A ∉
       BPPWithOracle ((ExtensionOracle.multilinear A).language ν) encBits := by
   obtain ⟨ν₀⟩ : Nonempty FieldNaming := inferInstance
-  have : Countable (Polynomial ℕ) := Function.Injective.countable
-    (f := fun p : Polynomial ℕ => AddMonoidAlgebra.coeff p) AddMonoidAlgebra.coeff_injective
   obtain ⟨b, hb⟩ := exists_forall_of_blocks (Block := fun n => (Fin n → Bool) → Bool)
     (fun _ _ => false)
     (fun (i : Candidate × Polynomial ℕ) c => ∃ n, ¬BoundedErrorAt encBits i.2
@@ -376,7 +366,7 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
         (eventually_exists_not_boundedErrorAt i.1 i.2 ν₀)
       set n := max N m with hn
       obtain ⟨x, w, hfail⟩ := hN n (le_max_left _ _) b
-      set L := i.1.clock (wordLength i.2 n) with hL
+      set L := i.1.clock (2 * n + 1 + i.2.eval n) with hL
       refine ⟨max (n + 1) L, withHalves b n x w, fun k hk => ?_,
         fun k hk => Function.update_of_ne (by omega) _ _, fun c hc => ⟨n, fun h => hfail ?_⟩⟩
       · exact (Function.update_of_ne (show k ≠ n + 1 by omega) _ _).trans (hbm k (by omega))
@@ -386,31 +376,23 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
           ((hc (n + 1) (le_max_left _ _)).trans (Function.update_self ..)))
       rw [hmember] at h
       refine h.congr fun r => ?_
-      unfold verifier
-      refine congrArg (fun s => decide (s = [true]))
-        (interpret_languageOracle_congr
-        (i.1.outputOn (encProd encBits encBits (List.replicate n true, List.ofFn r)))
+      refine (interpret_languageOracle_congr
+        (i.1.acceptOn (encProd encBits encBits (List.replicate n true, List.ofFn r)))
         fun q hq => ?_).1
       have hq' : q.2.length ≤ L := by
-        refine (i.1.length_le_of_mem_queriesWith_outputOn _ _ q hq).trans_eq ?_
-        have hr : (encBits (List.replicate n true)).length = n := by simp [encBits]
+        refine (i.1.length_le_of_mem_queriesWith_acceptOn _ _ q hq).trans_eq ?_
         rw [hL]
         congr 1
-        simp [encBits, wordLength]
+        simp [encBits]
       exact mem_language_oracleOf_congr ν₀ q.2 fun e he => hc _
         ((he ▸ e.length_point_le_length).trans (hq'.trans (le_max_right _ _)))
   refine ⟨oracleOf b, fun ν hmem => ?_⟩
-  have hlanguage : (ExtensionOracle.multilinear (oracleOf b)).language ν =
-      (ExtensionOracle.multilinear (oracleOf b)).language ν₀ := by
-    simp only [ExtensionOracle.language, ExtensionOracle.value_multilinear]
-  rw [hlanguage] at hmem
+  rw [ExtensionOracle.language_multilinear_eq _ ν ν₀] at hmem
   obtain ⟨p, V, hV, hdecides⟩ := hmem
-  obtain ⟨candidate, hcandidate⟩ := Candidate.exists_interpret_outputOn_eq hV
+  obtain ⟨candidate, hcandidate⟩ := Candidate.exists_interpret_acceptOn_eq hV
   have hverifier : verifier candidate
-      ((ExtensionOracle.multilinear (oracleOf b)).language ν₀) = V := by
-    funext xr
-    rw [verifier, hcandidate]
-    simp [encBool]
+      ((ExtensionOracle.multilinear (oracleOf b)).language ν₀) = V :=
+    funext hcandidate
   obtain ⟨n, hn⟩ := hb (candidate, p)
   refine hn (hverifier ▸ ?_)
   by_cases h : List.replicate n true ∈ unaryIntersectionLanguage (oracleOf b)

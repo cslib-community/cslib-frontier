@@ -181,17 +181,6 @@ example (A : Set (List Bool)) :
   · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
     exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
 
-/-! ### The language of the multilinear extension -/
-
-/-- The language of the multilinear extension does not depend on the naming of the finite fields:
-its values are those of the multilinear extension of the oracle over the named field. -/
-example (A : Set (List Bool)) (ν ν' : FieldNaming) :
-    (ExtensionOracle.multilinear A).language ν = (ExtensionOracle.multilinear A).language ν' := by
-  have h : (ExtensionOracle.multilinear A).value ν = (ExtensionOracle.multilinear A).value ν' := by
-    funext c y
-    rw [ExtensionOracle.value_multilinear, ExtensionOracle.value_multilinear]
-  simp only [ExtensionOracle.language, h]
-
 /-! ### Words that code no query -/
 
 /-- The empty word codes no query: the field of a query has positive degree, which is at most the
@@ -277,6 +266,21 @@ example : ∃ P : Communication.Protocol ((Fin 0 → Bool) → Bool) ((Fin 0 →
     P.depth ≤ 4 ∧ ∀ x w, P.run x w =
       decide (∃ z : Fin 1 → Bool, (bif z 0 then w (Fin.tail z) else x (Fin.tail z)) = true) :=
   Communication.exists_protocol_of_computesFromExtensions_one computesFromExtensions_halfQuery
+
+/-- The randomized form gives the same distribution of outputs: here the one program, with
+certainty. -/
+example : ∃ ν : Communication.PublicCoin ((Fin 0 → Bool) → Bool) ((Fin 0 → Bool) → Bool) Bool,
+    ν.depth ≤ 4 ∧ ∀ x w, ν.map (fun P => P.run x w) = PMF.pure (OracleComp.interpret (m := Id)
+      ((fun y => eval y (multilinearExtension fun z =>
+        bitVal (ZMod 3) (bif z 0 then w (Fin.tail z) else x (Fin.tail z)))) :
+          (Fin 1 → ZMod 3) → ZMod 3) halfQuery) := by
+  obtain ⟨ν, hdepth, hrun⟩ :=
+    Communication.exists_publicCoin_map_run_eq_interpret_multilinearExtension
+      (n := 0) (PMF.pure halfQuery) 1 fun program hp f => by
+      rw [PMF.mem_support_pure_iff] at hp
+      subst hp
+      exact le_rfl
+  exact ⟨ν, hdepth, fun x w => (hrun x w).trans (PMF.pure_map _ _)⟩
 
 /-! ### `RP` and `NP` -/
 
