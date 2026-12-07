@@ -24,9 +24,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Unconditional `AC⁰` lower bound for `k`-clique (after Rossman 2008)
 
-This module completes the formalization of Rossman's unconditional constant-depth circuit lower
-bound for `k`-clique [Rossman2008], assembling the multi-layer `SignedPairDNF` approximation from
-`Approximation.lean` with:
+This module proves a strengthening of Rossman's constant-depth circuit lower bound for fixed
+`k ≥ 3` [Rossman2008, Theorem 1.2, p. 722]. It assembles the multi-layer `SignedPairDNF`
+approximation from `Approximation.lean` with:
 
 1. **Elementary asymptotic helpers** (`exists_rpow_neg_le`, `exists_rpow_exp_neg_le`) and
    asymptotic parameter instantiation (`exists_paramsLayerBudget`) showing that every condition in
@@ -53,8 +53,9 @@ Formalization after [Rossman2008]:
 * **Circuit model & size**: canonical unbounded fan-in Boolean DAGs
   `Circuit Unbounded.signature (edgeCount n) 1` (`Cslib.Circuits.Boolean.Unbounded`), with
   `C.size` counting all internal gates (AND, OR, NOT).
-* **Depth measure**: `C.depthWith Unbounded.andOrCost` (counting AND/OR layers while charging
-  `NOT` gates `0`).
+* **Depth measure**: `C.depthWith Unbounded.andOrCost` counts AND/OR layers, while Rossman's
+  depth counts every gate. The weighted depth is at most the source's depth by
+  `Circuit.depthWith_le_depth` and `Unbounded.andOrCost_le_one`.
 * **Graph encoding & distributions**: `n`-vertex simple graphs encoded as `BitString (edgeCount n)`
   via `toBitString` / `toBitString_edgeEquiv`; `G(n, n ^ (-2 / (k - 1)))` via `bernProb univ` /
   `bernExpect univ` (`BernoulliSubset`) at `p = n ^ (-cliqueAlpha k)`, and planted `k`-clique via
@@ -2511,11 +2512,13 @@ private theorem rossman_mid_diff_le {n k d : ℕ} {ε : ℝ}
   rw [layerExpect_vertexOnly]
   exact hWeight
 
-/-- Average-case indistinguishability for constant-depth `k`-clique circuits [Rossman2008]: for
-every clique size `k ≥ 3`, depth `d : ℕ`, exponent slack `η > 0`, and accuracy `ε > 0`, every
-sufficiently large `n` satisfies that no `Unbounded.signature` circuit of AND/OR depth at most `d`
-and size at most `n ^ ((k + 1) / 4 - η)` can distinguish `G(n, n ^ (-2 / (k - 1)))` from the
-planted clique distribution `G(n, n ^ (-2 / (k - 1))) ∪ K_k` with advantage exceeding `ε`. -/
+/-- A fixed-density marginal bound for the clique lower bound, after
+[Rossman2008, Theorem 1.1, p. 722]. For fixed clique size `k ≥ 3`, depth `d`, exponent slack
+`η > 0`, and accuracy `ε > 0`, at every sufficiently large `n`, an `Unbounded.signature` circuit
+of AND/OR depth at most `d` and size at most `n ^ ((k + 1) / 4 - η)` has acceptance probabilities
+within `ε` under `G(n, n ^ (-2 / (k - 1)))` and its uniformly planted `k`-clique distribution.
+The source varies the edge-density exponent and bounds disagreement under a common draw of the
+graph and planted vertices. -/
 theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
     (hk : 3 ≤ k) (hη : 0 < η) (hε : 0 < ε) :
     ∀ᶠ n in Filter.atTop,
@@ -2591,10 +2594,12 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
     bernExpect (univ : Finset (Edge n)) P.p _| ≤ ε
   linarith
 
-/-- Unconditional `AC⁰` size lower bound for `k`-clique [Rossman2008]: for every `k ≥ 3`,
-depth `d : ℕ`, and `η > 0`, every sufficiently large `n` satisfies that every
-`Unbounded.signature` circuit computing `Cslib.Circuits.clique n k` with AND/OR depth at most `d`
-has size strictly exceeding `n ^ ((k + 1) / 4 - η)`. -/
+/-- Strengthening of [Rossman2008, Theorem 1.2, p. 722] for fixed `k ≥ 3`. For each depth bound `d`
+and `η > 0`, at every sufficiently large `n`, an `Unbounded.signature` circuit computing
+`Cslib.Circuits.clique n k` at AND/OR depth at most `d` has size above
+`n ^ ((k + 1) / 4 - η)`. Taking `η < 1 / 4` gives the source's `ω(n ^ (k / 4))` lower bound at
+bounded depth. Size counts every gate, as in the source. The `k = 2` case has the one-gate
+counterexample `clique_two_depth_one_size_one` in this model. -/
 theorem clique_size_lower_bound {k d : ℕ} {η : ℝ} (hk : 3 ≤ k) (hη : 0 < η) :
     ∀ᶠ n in Filter.atTop,
       ∀ C : Circuit Unbounded.signature (edgeCount n) 1,

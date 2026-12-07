@@ -40,9 +40,12 @@ abstract hash hypothesis:
    circuit size at most `2 * n + n / (32 * LL) + 1` and collision probability at most
    `3 * Real.exp (-ℓ / 20480)`.
 3. **Unconditional sharp magnification (`exists_hard_hashedImage_of_hard_probabilisticB2_sharp`,
-   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`, `mcspSquare_sharp_magnification`):**
+   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`):**
    Direct instantiations of `SharpMagnification.lean`'s contrapositive magnification theorems at the
-   unconditional `2n + O(n / log log n)` circuit-size threshold.
+   unconditional `2n + O(n / log log n)` circuit-size threshold. Non-trivial instantiation on a
+   sparse language such as `MCSP[s(m)]` requires sparsity `S` satisfying
+   `S * (3 * Real.exp (-ℓ / 20480)) < 1` (i.e., `s(m) = o(m ^ 2 / log ^ 2 m)` rather than
+   `mcspSquare`).
 
 ## References
 
@@ -611,42 +614,6 @@ theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (
   obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
   obtain ⟨v, hB2, hDM⟩ := exists_seed_hashedObstruction_hard H hObs hEps
   exact ⟨H, v, hB2, hDM⟩
-
-/-- **Unconditional `mcspSquare` sharp magnification at `2N + N / (32 * log m) + 1`:**
-for truth-table length `N = 2 ^ m` (`m ≥ 128`), if `mcspSquare m` has no `ProbabilisticB2Circuit`
-of size `2 * 2 ^ m + 2 ^ m / (32 * Nat.log 2 m) + 1 + sizeD` within one-sided error
-`2 ^ descriptionBitBound m * (3 * Real.exp (-ℓ / 20480))`, then some `ℓ`-bit hashed slice
-(`ℓ = m ^ 2 / (64 * Nat.log 2 m)`) has De Morgan complexity strictly greater than `sizeD`. -/
-theorem mcspSquare_sharp_magnification {m sizeD : ℕ} (hm : 128 ≤ m)
-    (hHard :
-      let LL : ℕ := Nat.log 2 m
-      let ℓ : ℕ := m ^ 2 / (64 * LL)
-      ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
-        ¬ ComputesWithOneSidedError P (mcspSquare m)
-          (((2 ^ descriptionBitBound m : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
-    let LL : ℕ := Nat.log 2 m
-    let ℓ : ℕ := m ^ 2 / (64 * LL)
-    ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
-        ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-      sizeD < complexity Boolean.interpretation (single (hashedImage (mcspSquare m) H v)) := by
-  have hn : 2 ^ 128 ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm
-  have hlog : Nat.log 2 (2 ^ m) = m := Nat.log_pow (by decide : 1 < 2) m
-  have helper : ∀ (L : ℕ), L = Nat.log 2 (2 ^ m) →
-      (let LL : ℕ := Nat.log 2 L
-       let ℓ : ℕ := L ^ 2 / (64 * LL)
-       ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
-         ¬ ComputesWithOneSidedError P (mcspSquare m)
-           (((2 ^ descriptionBitBound m : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)))) →
-      (let LL : ℕ := Nat.log 2 L
-       let ℓ : ℕ := L ^ 2 / (64 * LL)
-       ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
-           ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-         sizeD < complexity Boolean.interpretation (single (hashedImage (mcspSquare m) H v))) := by
-    intro L hL hHardL
-    subst hL
-    exact exists_hard_hashedImage_of_hard_probabilisticB2_sharp hn
-      (card_accepting_mcspSquare_le m) hHardL
-  exact helper m hlog.symm hHard
 
 end UnconditionalMagnification
 

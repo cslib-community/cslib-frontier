@@ -88,8 +88,8 @@ private def outClass (word : List Bool) : Option Bool :=
 
 private theorem toList_outClass (word : List Bool) :
     (outClass word).toList = MultiTapeNTM.outputClass word := by
-  unfold outClass MultiTapeNTM.outputClass
-  split_ifs <;> rfl
+  simpa only [outClass, List.take_one] using
+    List.take_of_length_le (MultiTapeNTM.length_outputClass_le word)
 
 private theorem outClass_append (word : List Bool) (symbol : Option Bool) :
     outClass ((outClass word).toList ++ symbol.toList) = outClass (word ++ symbol.toList) := by
