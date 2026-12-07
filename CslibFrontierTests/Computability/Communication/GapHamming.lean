@@ -14,31 +14,32 @@ import Mathlib.Tactic.NormNum
 /-!
 # Client tests for `CslibFrontier.Computability.Communication.GapHamming`
 
-Strict-`module` concrete witnesses exercising every public declaration in
-`CslibFrontier.Computability.Communication.GapHamming`: `signInner`, `GapHammingRel`,
-`GapOrthRel`, `sum_exp_subspace_proj_le`, rectangle anti-concentration and corruption, canonical
-one-way and multi-pass streaming bridges, and unconditional interactive communication and
-multi-pass streaming lower bounds.
+Strict-`module` concrete witnesses exercising `Cslib.BitString.signInner`, `GapHammingRel`,
+`GapOrthRel`, `sum_exp_subspace_proj_le`, the canonical multi-pass streaming bridge, and the
+unconditional interactive communication and multi-pass streaming lower bounds.
 -/
 
 namespace CslibFrontierTests.Communication.GapHamming
 
-open Cslib Cslib.Communication Cslib.Probability Cslib.Streaming Finset
+open Cslib Cslib.BitString Cslib.Communication Cslib.Probability Cslib.Streaming Finset
 
-/-! ### 1. Concrete `signInner`, `GapHammingRel`, and `GapOrthRel` witnesses -/
+/-! ### 1. Concrete `signInner`, `GapHammingRel`, `GapOrthRel`, and projection witnesses -/
 
 example :
     let a : BitString 4 := fun i => decide (i.val < 2)
     let b : BitString 4 := fun i => decide (i.val < 3)
     signInner a a = 4 ∧ signInner a b = 2 ∧ signInner b a = 2 ∧
       signInner (fun i => !a i) a = -4 ∧
-      signInner a b = (4 : ℤ) - 2 * (hammingDist a b : ℤ) := by
+      signInner a b = (4 : ℤ) - 2 * (hammingDist a b : ℤ) ∧
+      (signInner a b : ℝ) = ∑ i : Fin 4, signVal (a i) * signVal (b i) := by
   intro a b
-  refine ⟨by decide, by decide, ?_, ?_, signInner_eq_sub_two_mul_hammingDist a b⟩
+  refine ⟨by decide, by decide, ?_, ?_, ?_, signInner_cast_eq_sum_signVal a b⟩
   · rw [signInner_comm]
     decide
   · rw [signInner_not_left]
     decide
+  · simpa only [Fintype.card_fin, Nat.cast_ofNat] using
+      signInner_eq_card_sub_two_mul_hammingDist a b
 
 example :
     let a : BitString 4 := fun i => decide (i.val < 2)
@@ -66,8 +67,11 @@ example :
     GapHammingRel 4 2 a b true ∧ GapHammingRel 4 2 a b false := by
   intro a b
   have hd : hammingDist a b = 1 := by decide
-  refine ⟨⟨fun _ => rfl, fun h => by rw [hd] at h; norm_num at h⟩,
-    ⟨fun h => by rw [hd] at h; norm_num at h, fun _ => rfl⟩⟩
+  refine ⟨⟨fun _ => rfl, fun h => ?_⟩, ⟨fun h => ?_, fun _ => rfl⟩⟩
+  · rw [hd] at h
+    norm_num at h
+  · rw [hd] at h
+    norm_num at h
 
 example :
     let a : BitString 4 := fun i => decide (i.val < 2)
@@ -75,64 +79,36 @@ example :
     GapOrthRel 4 2 3 a b true := by
   intro a b
   have hs : signInner a b = 2 := by decide
-  refine ⟨fun _ => rfl, fun h => by rw [hs] at h; norm_num at h⟩
+  refine ⟨fun _ => rfl, fun h => ?_⟩
+  rw [hs] at h
+  norm_num at h
 
-/-! ### 2. Concrete bridge to `SolvesOneWayGapHamming`, projection, and rectangle bounds -/
+/-- Non-degenerate 1D subspace (`V = ℝ ∙ e₀`) witness for `sum_exp_subspace_proj_le`:
+every `signWord x` (`x : BitString 2`) projects onto `±e₀` with squared norm `1`, yielding
+`4 * exp (1 / 4) ≤ 4 * (√(1 / 2))⁻¹`. -/
+example : (4 : ℝ) * Real.exp (1 / 4) ≤ (4 : ℝ) * (Real.sqrt (1 / 2))⁻¹ := by
+  let e0 : EuclideanSpace ℝ (Fin 2) := EuclideanSpace.single 0 1
+  let V : Submodule ℝ (EuclideanSpace ℝ (Fin 2)) := Submodule.span ℝ {e0}
+  have he0 : ‖e0‖ = 1 := by
+    simp [e0]
+  have hdim : Module.finrank ℝ V = 1 :=
+    finrank_span_singleton (by
+      intro h0
+      rw [h0, norm_zero] at he0
+      norm_num at he0)
+  have hproj (x : BitString 2) : ‖V.starProjection (signWord x)‖ ^ 2 = 1 := by
+    rw [Submodule.starProjection_singleton, norm_smul, he0, mul_one, Real.norm_eq_abs, sq_abs]
+    have hin : inner ℝ e0 (signWord x) = signVal (x 0) := by
+      simp [e0, signWord, EuclideanSpace.inner_single_left]
+    rw [hin]
+    cases x 0 <;> norm_num
+  have h := sum_exp_subspace_proj_le V (lam := 1 / 4) (by norm_num) (by norm_num)
+  simp_rw [hproj, mul_one, hdim, pow_one, sum_const, card_univ, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul] at h
+  norm_num at h ⊢
+  exact h
 
-/-- Realizable 2-bit deterministic one-way solver for `GHD_2` at gap `g = 1` and error `0`,
-bridged via `PublicCoin.ecomplexity_gapHamming_le_of_solvesOneWayGapHamming`. -/
-example : PublicCoin.ecomplexity 0 (GapHammingRel 2 1) Set.univ Set.univ ≤ 3 := by
-  let ν : PMF ((BitString 2 → BitString 2) × (BitString 2 → BitString 2 → Bool)) :=
-    PMF.pure (id, fun u v => decide (hammingDist u v = 0))
-  have hν : SolvesOneWayGapHamming ν 1 0 := by
-    constructor
-    · intro u v hle
-      dsimp only [ν]
-      rw [PMF.toOuterMeasure_pure_apply]
-      have hd : hammingDist u v = 0 := by
-        have h0 : (hammingDist u v : ℝ) ≤ 0 := by linarith
-        exact_mod_cast le_antisymm h0 (Nat.cast_nonneg _)
-      simp [hammingDist_eq_zero.mp hd]
-    · intro u v hge
-      dsimp only [ν]
-      rw [PMF.toOuterMeasure_pure_apply]
-      have hne : u ≠ v := by
-        rintro rfl
-        simp only [hammingDist_self, Nat.cast_zero] at hge
-        linarith
-      simp [hne]
-  exact PublicCoin.ecomplexity_gapHamming_le_of_solvesOneWayGapHamming
-    (by norm_num) le_rfl ν hν
-
-/-- Trivial subspace (`V = ⊥`) instantiation of `sum_exp_subspace_proj_le`. -/
-example :
-    (∑ x : BitString 2,
-      Real.exp ((1 / 4 : ℝ) * ‖(⊥ : Submodule ℝ (EuclideanSpace ℝ (Fin 2))).starProjection
-        (WithLp.toLp 2 (fun i => if x i then (1 : ℝ) else -1))‖ ^ 2)) ≤
-      (2 : ℝ) ^ 2 * ((Real.sqrt (1 - 2 * (1 / 4 : ℝ)))⁻¹) ^
-        Module.finrank ℝ (⊥ : Submodule ℝ (EuclideanSpace ℝ (Fin 2))) :=
-  sum_exp_subspace_proj_le (⊥ : Submodule ℝ (EuclideanSpace ℝ (Fin 2)))
-    (by norm_num) (by norm_num)
-
-/-- Concrete empty-rectangle witness for `card_mul_card_le_of_almost_orthogonal` at `n = 256`. -/
-example :
-    (#(∅ : Finset (BitString 256)) : ℝ) * (#(∅ : Finset (BitString 256)) : ℝ) ≤
-      2 * (4 : ℝ) ^ 256 * Real.exp (-(256 : ℝ) / 500000) :=
-  card_mul_card_le_of_almost_orthogonal (n := 256) le_rfl ∅ ∅ (by simp)
-
-/-- Concrete empty-rectangle witness for `gapOrth_rectangle_corrupted` at `n = 256`. -/
-example :
-    (1 / 1000000 : ℝ) *
-        ∑ x ∈ (∅ : Finset (BitString 256)), ∑ y ∈ (∅ : Finset (BitString 256)),
-          (if |(signInner x y : ℝ)| ≤ Real.sqrt (256 : ℕ) / 8 then
-            ((PMF.uniformOfFintype (BitString 256 × BitString 256)) (x, y)).toReal else 0) ≤
-      (∑ x ∈ (∅ : Finset (BitString 256)), ∑ y ∈ (∅ : Finset (BitString 256)),
-        if Real.sqrt (256 : ℕ) / 4 < |(signInner x y : ℝ)| then
-          ((PMF.uniformOfFintype (BitString 256 × BitString 256)) (x, y)).toReal else 0) +
-      2 * Real.exp (-(256 : ℝ) / 500000) :=
-  gapOrth_rectangle_corrupted (n := 256) le_rfl ∅ ∅
-
-/-! ### 3. Unconditional interactive & multi-pass streaming lower-bound witnesses -/
+/-! ### 2. Unconditional interactive & multi-pass streaming lower-bound witnesses -/
 
 /-- Unconditional lower bound `1 ≤ R_{1/3}(GAPORT_{11500001})`. -/
 example :

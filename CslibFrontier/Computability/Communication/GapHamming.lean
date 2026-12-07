@@ -10,16 +10,19 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Streaming.Frequency
-public import CslibFrontier.Computability.Streaming.GapHammingLowerBound
 public import CslibFrontier.Computability.Streaming.MultiPass
-public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+public import CslibFrontier.Foundations.Data.BitString.SignWord
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Communication.Amplification
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.Rectangle
+import CslibFrontier.Computability.Streaming.GapHammingLowerBound
 import CslibFrontier.Computability.Streaming.GraphStream
+import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
+import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
@@ -28,8 +31,6 @@ import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
-import Mathlib.Data.Nat.Choose.Central
 import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Probability.Distributions.Gaussian.Real
@@ -57,14 +58,14 @@ protocols and `p`-pass streaming algorithms (`CslibFrontier.Computability.Stream
 1. **Exponential subspace-projection concentration on the Boolean cube
    (`sum_exp_subspace_proj_le`):**
    Using Gaussian linearization over `Measure.pi (fun _ : Fin d => gaussianReal 0 1)`
-   (`ProbabilityTheory.mgf_id_gaussianReal`, `Real.cosh_le_exp_half_sq`, and
-   `ProbabilityTheory.integral_exp_mul_sq_gaussianReal`), for any `d`-dimensional subspace
+   (`ProbabilityTheory.mgf_id_gaussianReal`, `Cslib.BitString.expect_exp_mul_sum_mul_signVal_le`,
+   and `ProbabilityTheory.integral_exp_mul_sq_gaussianReal`), for any `d`-dimensional subspace
    `V ⊆ EuclideanSpace ℝ (Fin n)` and any `0 ≤ λ < 1 / 2`:
-   `2⁻ⁿ ∑_{x ∈ {0, 1}ⁿ} exp(λ ‖proj_V(sign(x))‖²) ≤ (√(1 - 2 λ))⁻ᵈ`.
+   `2⁻ⁿ ∑_{x ∈ {0, 1}ⁿ} exp(λ ‖proj_V(signWord x)‖²) ≤ (√(1 - 2 λ))⁻ᵈ`.
    Applying Markov's inequality directly to `V` gives the exponential upper tail for
-   `‖proj_V(sign(x))‖²`; applying the same inequality to the orthogonal complement `Vᗮ` (using
-   `‖sign(y)‖² = n`) yields the matching exponential lower tail
-   `Pr[‖proj_V(sign(y))‖² ≤ d / 2] ≤ exp(-d² / (32 n))`, completely self-contained without
+   `‖proj_V(signWord x)‖²`; applying the same inequality to the orthogonal complement `Vᗮ` (using
+   `‖signWord y‖² = n`) yields the matching exponential lower tail
+   `Pr[‖proj_V(signWord y)‖² ≤ d / 2] ≤ exp(-d² / (32 n))`, completely self-contained without
    invoking Talagrand's convex-distance inequality or Borell isoperimetry.
 2. **Sherstov's near-orthogonal core and anti-concentration
    (`card_mul_card_le_of_almost_orthogonal`, [Sherstov2012]):**
@@ -94,11 +95,12 @@ protocols and `p`-pass streaming algorithms (`CslibFrontier.Computability.Stream
      running two amplified `GHD_N` calls (on `x` and `!x`) reduces `GAPORT_n` to `GHD_N` at gap
      `√N`, proving `R_{1/3}(GHD_N) = Ω(N)`.
    - Block repetition (`k = ⌈4 g² / N⌉`) reduces `GHD_{m, √m}` (`m = ⌊N / k⌋`) to `GHD_{N, g}`,
-     giving the tight parametric bound `R_{1/3}(GHD_{N, g}) = Ω(min(N, N² / g²))` and `Ω(N / t²)`
-     at `g = t √N`.
-4. **Canonical bridges and multi-pass streaming `Ω(ε⁻² / p)` lower bounds
-   (`PublicCoin.ecomplexity_gapHamming_le_of_solvesOneWayGapHamming`,
-   `PublicCoin.ecomplexity_gapHamming_le_of_multiPass_freqMoment`,
+     giving `Ω(N² / g²)` for `√N ≤ g` (`PublicCoin.gapHamming_parametric_lower_bound`) and
+     `Ω(N / t²)` at `g = t √N` (`PublicCoin.gapHamming_normalized_gap_lower_bound`). Combining
+     `PublicCoin.le_mul_ecomplexity_gapHamming_add` with `gapHammingRel_mono` for `0 < g ≤ √N`
+     gives the full `Ω(min(N, N² / g²))` bound across all gaps `g > 0`.
+4. **Canonical bridge and multi-pass streaming `Ω(ε⁻² / p)` lower bounds
+   (`PublicCoin.ecomplexity_gapHamming_le_of_multiPass_freqMoment`,
    `Cslib.Streaming.MultiPass.inv_sq_le_of_approx_freqMoment_one_third`,
    `Cslib.Streaming.MultiPass.inv_sq_le_of_approx_distinctElements_one_third`):**
    Bridging `Cslib.Streaming.MultiPass.toProtocol` and `Cslib.Streaming.graphStream` directly to
@@ -109,15 +111,13 @@ protocols and `p`-pass streaming algorithms (`CslibFrontier.Computability.Stream
 
 ## Main definitions
 
-* `Cslib.Communication.signInner`: the `±1` inner product `∑ i, sign(x i) * sign(y i)` on
-  `BitString n`.
 * `Cslib.Communication.GapHammingRel`: the partial Gap-Hamming Distance relation at gap `g`.
 * `Cslib.Communication.GapOrthRel`: the partial Gap Orthogonality relation with thresholds `a, b`.
 
 ## Main results
 
 * `Cslib.Communication.sum_exp_subspace_proj_le`: exponential moment bound for subspace
-  projections of uniform `{-1, +1}ⁿ` vectors.
+  projections of uniform `{-1, +1}ⁿ` vectors (`Cslib.BitString.signWord`).
 * `Cslib.Communication.card_mul_card_le_of_almost_orthogonal`: Sherstov's rectangle
   anti-concentration bound [Sherstov2012].
 * `Cslib.Communication.gapOrth_rectangle_corrupted`: uniform rectangle corruption for
@@ -125,11 +125,10 @@ protocols and `p`-pass streaming algorithms (`CslibFrontier.Computability.Stream
 * `Cslib.Communication.PublicCoin.le_mul_ecomplexity_gapOrth_add`: `R_{1/3}(GAPORT_n) = Ω(n)`.
 * `Cslib.Communication.PublicCoin.le_mul_ecomplexity_gapHamming_add`: `R_{1/3}(GHD_N) = Ω(N)`.
 * `Cslib.Communication.PublicCoin.gapHamming_parametric_lower_bound`,
-  `Cslib.Communication.PublicCoin.gapHamming_normalized_gap_lower_bound`: tight `Ω(min(N, N²/g²))`
-  and `Ω(N / t²)` parametric Gap-Hamming Distance lower bounds.
-* `Cslib.Communication.PublicCoin.ecomplexity_gapHamming_le_of_solvesOneWayGapHamming`,
-  `Cslib.Communication.PublicCoin.ecomplexity_gapHamming_le_of_multiPass_freqMoment`: canonical
-  bridges to `Cslib.Streaming.SolvesOneWayGapHamming` and `Cslib.Streaming.MultiPass.Randomized`.
+  `Cslib.Communication.PublicCoin.gapHamming_normalized_gap_lower_bound`: tight `Ω(N²/g²)`
+  (`√N ≤ g`) and `Ω(N / t²)` parametric Gap-Hamming Distance lower bounds.
+* `Cslib.Communication.PublicCoin.ecomplexity_gapHamming_le_of_multiPass_freqMoment`: canonical
+  bridge from `Cslib.Streaming.MultiPass.Randomized` to interactive `GapHammingRel`.
 * `Cslib.Streaming.MultiPass.inv_sq_le_of_approx_freqMoment_one_third`,
   `Cslib.Streaming.MultiPass.inv_sq_le_of_approx_distinctElements_one_third`: multi-pass streaming
   `Ω(ε⁻² / p)` space lower bounds for all `F_k` (`k ≠ 1`) and distinct elements `F₀`.
@@ -148,14 +147,10 @@ public section
 
 namespace Cslib.Communication
 
-open Finset InnerProductSpace MeasureTheory Probability ProbabilityTheory Real
+open BitString Finset InnerProductSpace MeasureTheory Probability ProbabilityTheory Real
 open scoped BigOperators ENNReal NNReal RealInnerProductSpace Matrix
 
-/-! ### Section 1: Core relations and `±1` inner product -/
-
-/-- The `±1` inner product `⟨x, y⟩ = ∑_{i < n} sign(x i) * sign(y i)` on `n`-bit strings. -/
-@[expose] def signInner {n : ℕ} (x y : BitString n) : ℤ :=
-  ∑ i : Fin n, (if x i then (1 : ℤ) else -1) * (if y i then 1 else -1)
+/-! ### Section 1: Core relations -/
 
 /-- The **Gap-Hamming Distance relation** on `n`-bit strings with additive gap `g`: requires
 output `true` when `hammingDist x y ≤ n / 2 - g`, and `false` when `n / 2 + g ≤ hammingDist x y`,
@@ -170,82 +165,12 @@ output `true` when `|⟨x, y⟩| ≤ a`, and `false` when `b < |⟨x, y⟩|`. -/
   (|(signInner x y : ℝ)| ≤ a → out = true) ∧
   (b < |(signInner x y : ℝ)| → out = false)
 
-/-- Exact identity relating `signInner` and `hammingDist`: `⟨x, y⟩ = n - 2 · d(x, y)`. -/
-theorem signInner_eq_sub_two_mul_hammingDist {n : ℕ} (x y : BitString n) :
-    signInner x y = (n : ℤ) - 2 * (hammingDist x y : ℤ) := by
-  unfold signInner hammingDist
-  have h1 : ∀ i : Fin n,
-      (if x i then (1 : ℤ) else -1) * (if y i then 1 else -1) =
-        1 - 2 * if x i ≠ y i then (1 : ℤ) else 0 := fun i => by
-    cases x i <;> cases y i <;> simp
-  simp_rw [h1, sum_sub_distrib, ← mul_sum, sum_const, card_univ, Fintype.card_fin,
-    nsmul_eq_mul, mul_one, sum_boole]
-
-/-- Symmetry of the `±1` inner product. -/
-theorem signInner_comm {n : ℕ} (x y : BitString n) : signInner x y = signInner y x := by
-  unfold signInner
-  exact sum_congr rfl fun i _ => mul_comm _ _
-
-/-- Bitwise negation negates the `±1` inner product. -/
-theorem signInner_not_left {n : ℕ} (x y : BitString n) :
-    signInner (fun i => !x i) y = -signInner x y := by
-  unfold signInner
-  rw [← sum_neg_distrib]
-  refine sum_congr rfl fun i _ => ?_
-  by_cases hx : x i = true <;> by_cases hy : y i = true <;> simp [hx, hy]
-
 /-- Enlarging the gap relaxes `GapHammingRel`. -/
 theorem gapHammingRel_mono {n : ℕ} {g₁ g₂ : ℝ} (hg : g₁ ≤ g₂) {x y : BitString n} {b : Bool}
     (h : GapHammingRel n g₁ x y b) : GapHammingRel n g₂ x y b :=
   ⟨fun hle => h.1 (by linarith), fun hge => h.2 (by linarith)⟩
 
 /-! ### Section 2: Exponential subspace-projection concentration on `{-1, +1}ⁿ` -/
-
-/-- Embed `x : BitString n` into `EuclideanSpace ℝ (Fin n)` with `±1` coordinates. -/
-private noncomputable def toSignEuclid {n : ℕ} (x : BitString n) : EuclideanSpace ℝ (Fin n) :=
-  WithLp.toLp 2 (fun i => if x i then (1 : ℝ) else -1)
-
-private theorem inner_toSignEuclid {n : ℕ} (x y : BitString n) :
-    ⟪toSignEuclid x, toSignEuclid y⟫ = (signInner x y : ℝ) := by
-  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-  simp only [toSignEuclid, star_trivial, signInner, Int.cast_sum, Int.cast_mul]
-  refine sum_congr rfl fun i _ => ?_
-  cases x i <;> cases y i <;> simp
-
-private theorem norm_sq_toSignEuclid {n : ℕ} (x : BitString n) :
-    ‖toSignEuclid x‖ ^ 2 = (n : ℝ) := by
-  rw [EuclideanSpace.real_norm_sq_eq]
-  calc ∑ i : Fin n, ((toSignEuclid x).ofLp i) ^ 2
-      = ∑ _i : Fin n, (1 : ℝ) := sum_congr rfl fun i _ => by
-          dsimp only [toSignEuclid]
-          cases x i <;> norm_num
-    _ = (n : ℝ) := by simp
-
-/-- Averaging `exp (∑ i, c i * sign(x i))` over `BitString n` yields `2^n ∏ i, cosh (c i)`. -/
-private theorem sum_bitString_exp_sign :
-    ∀ {n : ℕ} (c : Fin n → ℝ),
-      ∑ x : BitString n, Real.exp (∑ i : Fin n, c i * (if x i then (1 : ℝ) else -1)) =
-        (2 : ℝ) ^ n * ∏ i : Fin n, Real.cosh (c i)
-  | 0, _ => by simp
-  | n + 1, c => by
-      let e : (Bool × BitString n) ≃ BitString (n + 1) :=
-        { toFun := fun p => Fin.cons p.1 p.2
-          invFun := fun x => (x 0, Fin.tail x)
-          left_inv := fun ⟨b, t⟩ => by ext <;> simp [Fin.tail]
-          right_inv := fun x => by
-            ext i
-            refine Fin.cases ?_ ?_ i <;> simp [Fin.tail] }
-      rw [← Fintype.sum_equiv e _ _ (fun _ => rfl), Fintype.sum_prod_type, Fintype.sum_bool]
-      have hsplit (b : Bool) (t : BitString n) :
-          Real.exp (∑ i : Fin (n + 1), c i * (if e (b, t) i then (1 : ℝ) else -1)) =
-            Real.exp (c 0 * (if b then (1 : ℝ) else -1)) *
-              Real.exp (∑ i : Fin n, c i.succ * (if t i then (1 : ℝ) else -1)) := by
-        rw [Fin.sum_univ_succ, Real.exp_add]
-        simp [e]
-      simp_rw [hsplit, ← mul_sum, sum_bitString_exp_sign (fun i => c i.succ)]
-      rw [Fin.prod_univ_succ, pow_succ', Real.cosh_eq]
-      simp only [↓reduceIte, Bool.false_eq_true, mul_one, mul_neg]
-      ring
 
 /-- Gaussian moment generating function of `gaussianReal 0 1` as an explicit integral. -/
 private theorem integral_exp_mul_stdGaussian (t : ℝ) :
@@ -258,37 +183,24 @@ projection's exponential moment. -/
 private theorem sum_exp_orthonormal_pointwise_le {n d : ℕ}
     (u : Fin d → EuclideanSpace ℝ (Fin n)) (hu : Orthonormal ℝ u)
     {lam c : ℝ} (hc2 : c ^ 2 = 2 * lam) (g : Fin d → ℝ) :
-    (∑ x : BitString n, ∏ j : Fin d, Real.exp ((c * ⟪u j, toSignEuclid x⟫) * g j)) ≤
+    (∑ x : BitString n, ∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) ≤
       (2 : ℝ) ^ n * ∏ j : Fin d, Real.exp (lam * g j ^ 2) := by
   let w : Fin n → ℝ := fun i => ∑ j : Fin d, g j * (u j).ofLp i
   have hrew (x : BitString n) :
-      (∏ j : Fin d, Real.exp ((c * ⟪u j, toSignEuclid x⟫) * g j)) =
-        Real.exp (∑ i : Fin n, (c * w i) * (if x i then (1 : ℝ) else -1)) := by
-    rw [← Real.exp_sum]
+      (∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) =
+        Real.exp (c * ∑ i : Fin n, w i * signVal (x i)) := by
+    rw [← Real.exp_sum, mul_sum]
     congr 1
     have hinner (j : Fin d) :
-        ⟪u j, toSignEuclid x⟫ = ∑ i : Fin n, (u j).ofLp i * (if x i then (1 : ℝ) else -1) := by
+        ⟪u j, signWord x⟫ = ∑ i : Fin n, (u j).ofLp i * signVal (x i) := by
       rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
-      exact sum_congr rfl fun i _ => by simp [toSignEuclid, mul_comm]
+      exact sum_congr rfl fun i _ => by simp [signWord, mul_comm]
     simp_rw [hinner, mul_sum, sum_mul]
     rw [sum_comm]
     refine sum_congr rfl fun i _ => ?_
     dsimp only [w]
-    rw [mul_sum, sum_mul]
+    rw [sum_mul, mul_sum]
     exact sum_congr rfl fun j _ => by ring
-  simp_rw [hrew]
-  rw [sum_bitString_exp_sign (fun i => c * w i)]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  have hcosh : ∏ i : Fin n, Real.cosh (c * w i) ≤ ∏ i : Fin n, Real.exp ((c * w i) ^ 2 / 2) :=
-    prod_le_prod₀ (fun _ _ => (Real.cosh_pos _).le) (fun _ _ => Real.cosh_le_exp_half_sq _)
-  refine hcosh.trans ?_
-  rw [← Real.exp_sum, ← Real.exp_sum]
-  refine Real.exp_le_exp.mpr ?_
-  have hsum_w : ∑ i : Fin n, (c * w i) ^ 2 / 2 = lam * ∑ i : Fin n, (w i) ^ 2 := by
-    rw [mul_sum]
-    refine sum_congr rfl fun i _ => ?_
-    rw [mul_pow, hc2]
-    ring
   have hortho_norm : ∑ i : Fin n, (w i) ^ 2 = ∑ j : Fin d, (g j) ^ 2 := by
     have hvec : ∑ i : Fin n, (w i) ^ 2 = ‖∑ j : Fin d, g j • u j‖ ^ 2 := by
       rw [EuclideanSpace.real_norm_sq_eq]
@@ -303,25 +215,30 @@ private theorem sum_exp_orthonormal_pointwise_le {n d : ℕ}
       simp
     · intro hnot
       exact absurd (mem_univ j) hnot
-  rw [hsum_w, hortho_norm, mul_sum]
+  have hexp := expect_exp_mul_sum_mul_signVal_le w c
+  rw [Fintype.expect_eq_sum_div_card, BitString.card, div_le_iff₀ (by positivity)] at hexp
+  simp_rw [hrew]
+  refine hexp.trans_eq ?_
+  rw [mul_comm, ← Real.exp_sum, hc2, hortho_norm, mul_assoc,
+    mul_div_cancel_left₀ _ (by norm_num), mul_sum, Nat.cast_pow, Nat.cast_ofNat]
 
 /-- **Exponential moment bound for orthonormal projections of uniform `{-1, +1}ⁿ` vectors**:
 for any orthonormal family `u : Fin d → EuclideanSpace ℝ (Fin n)` and `0 ≤ λ < 1 / 2`,
-`∑_{x : BitString n} exp (λ * ∑ j, ⟪u j, toSignEuclid x⟫²) ≤ 2^n * (√(1 - 2λ))⁻ᵈ`. -/
+`∑_{x : BitString n} exp (λ * ∑ j, ⟪u j, signWord x⟫²) ≤ 2^n * (√(1 - 2λ))⁻ᵈ`. -/
 private theorem sum_exp_orthonormal_sq_le {n d : ℕ}
     (u : Fin d → EuclideanSpace ℝ (Fin n)) (hu : Orthonormal ℝ u)
     {lam : ℝ} (hlam0 : 0 ≤ lam) (hlam : lam < 1 / 2) :
-    (∑ x : BitString n, Real.exp (lam * ∑ j : Fin d, ⟪u j, toSignEuclid x⟫ ^ 2)) ≤
+    (∑ x : BitString n, Real.exp (lam * ∑ j : Fin d, ⟪u j, signWord x⟫ ^ 2)) ≤
       (2 : ℝ) ^ n * ((Real.sqrt (1 - 2 * lam))⁻¹) ^ d := by
   let γ : Measure (Fin d → ℝ) := Measure.pi (fun _ : Fin d => gaussianReal 0 1)
   let c : ℝ := Real.sqrt (2 * lam)
   have hc2 : c ^ 2 = 2 * lam := Real.sq_sqrt (by linarith)
   have hlin (x : BitString n) :
-      Real.exp (lam * ∑ j : Fin d, ⟪u j, toSignEuclid x⟫ ^ 2) =
+      Real.exp (lam * ∑ j : Fin d, ⟪u j, signWord x⟫ ^ 2) =
         ∫ g : Fin d → ℝ,
-          (∏ j : Fin d, Real.exp ((c * ⟪u j, toSignEuclid x⟫) * g j)) ∂γ := by
+          (∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) ∂γ := by
     rw [integral_fintype_prod_eq_prod (μ := fun _ : Fin d => gaussianReal 0 1)
-      (f := fun j z => Real.exp ((c * ⟪u j, toSignEuclid x⟫) * z))]
+      (f := fun j z => Real.exp ((c * ⟪u j, signWord x⟫) * z))]
     simp_rw [integral_exp_mul_stdGaussian, ← Real.exp_sum, mul_sum]
     congr 1
     refine sum_congr rfl fun j _ => ?_
@@ -329,14 +246,14 @@ private theorem sum_exp_orthonormal_sq_le {n d : ℕ}
     ring
   have hint_x (x : BitString n) :
       Integrable (fun g : Fin d → ℝ =>
-        ∏ j : Fin d, Real.exp ((c * ⟪u j, toSignEuclid x⟫) * g j)) γ :=
+        ∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) γ :=
     Integrable.fintype_prod (μ := fun _ : Fin d => gaussianReal 0 1) fun j =>
-      integrable_exp_mul_gaussianReal (c * ⟪u j, toSignEuclid x⟫)
+      integrable_exp_mul_gaussianReal (c * ⟪u j, signWord x⟫)
   have hswap :
-      (∑ x : BitString n, Real.exp (lam * ∑ j : Fin d, ⟪u j, toSignEuclid x⟫ ^ 2)) =
+      (∑ x : BitString n, Real.exp (lam * ∑ j : Fin d, ⟪u j, signWord x⟫ ^ 2)) =
         ∫ g : Fin d → ℝ,
           (∑ x : BitString n,
-            ∏ j : Fin d, Real.exp ((c * ⟪u j, toSignEuclid x⟫) * g j)) ∂γ := by
+            ∏ j : Fin d, Real.exp ((c * ⟪u j, signWord x⟫) * g j)) ∂γ := by
     simp_rw [hlin]
     exact (integral_finsetSum univ fun x _ => hint_x x).symm
   have hint_rhs : Integrable (fun g : Fin d → ℝ =>
@@ -368,19 +285,16 @@ private theorem norm_sq_starProjection_eq_sum_inner {n : ℕ} {ι : Type*} [Fint
 
 /-- **Subspace projection exponential moment bound**: for any linear subspace
 `V : Submodule ℝ (EuclideanSpace ℝ (Fin n))` and `0 ≤ λ < 1 / 2`,
-`∑_{x : BitString n} exp (λ * ‖V.starProjection (toSignEuclid x)‖²) ≤
+`∑_{x : BitString n} exp (λ * ‖V.starProjection (signWord x)‖²) ≤
   2^n * (√(1 - 2λ)) ^ (-finrank V)`. -/
 theorem sum_exp_subspace_proj_le {n : ℕ}
     (V : Submodule ℝ (EuclideanSpace ℝ (Fin n))) {lam : ℝ} (hlam0 : 0 ≤ lam) (hlam : lam < 1 / 2) :
-    (∑ x : BitString n,
-      Real.exp (lam * ‖V.starProjection (WithLp.toLp 2
-        (fun i => if x i then (1 : ℝ) else -1))‖ ^ 2)) ≤
+    (∑ x : BitString n, Real.exp (lam * ‖V.starProjection (signWord x)‖ ^ 2)) ≤
       (2 : ℝ) ^ n * ((Real.sqrt (1 - 2 * lam))⁻¹) ^ Module.finrank ℝ V := by
   let b := stdOrthonormalBasis ℝ V
   let u : Fin (Module.finrank ℝ V) → EuclideanSpace ℝ (Fin n) := fun j => (b j : _)
   have hu : Orthonormal ℝ u :=
     ⟨fun j => b.orthonormal.1 j, fun {j₁ j₂} hne => b.orthonormal.2 hne⟩
-  change (∑ x : BitString n, Real.exp (lam * ‖V.starProjection (toSignEuclid x)‖ ^ 2)) ≤ _
   simp_rw [norm_sq_starProjection_eq_sum_inner V b]
   exact sum_exp_orthonormal_sq_le u hu hlam0 hlam
 
@@ -388,25 +302,25 @@ theorem sum_exp_subspace_proj_le {n : ℕ}
 private theorem card_subspace_proj_ge_le {n : ℕ}
     (V : Submodule ℝ (EuclideanSpace ℝ (Fin n))) {lam t : ℝ}
     (hlam0 : 0 ≤ lam) (hlam : lam < 1 / 2) :
-    (#{x : BitString n | t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2} : ℝ) ≤
+    (#{x : BitString n | t ≤ ‖V.starProjection (signWord x)‖ ^ 2} : ℝ) ≤
       (2 : ℝ) ^ n * ((Real.sqrt (1 - 2 * lam))⁻¹) ^ Module.finrank ℝ V * Real.exp (-lam * t) := by
   have hmarkov :
-      (#{x : BitString n | t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2} : ℝ) *
+      (#{x : BitString n | t ≤ ‖V.starProjection (signWord x)‖ ^ 2} : ℝ) *
         Real.exp (lam * t) ≤
-      ∑ x : BitString n, Real.exp (lam * ‖V.starProjection (toSignEuclid x)‖ ^ 2) := by
-    calc (#{x : BitString n | t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2} : ℝ) *
+      ∑ x : BitString n, Real.exp (lam * ‖V.starProjection (signWord x)‖ ^ 2) := by
+    calc (#{x : BitString n | t ≤ ‖V.starProjection (signWord x)‖ ^ 2} : ℝ) *
             Real.exp (lam * t)
-        = ∑ _x ∈ univ.filter (fun x : BitString n => t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2),
+        = ∑ _x ∈ univ.filter (fun x : BitString n => t ≤ ‖V.starProjection (signWord x)‖ ^ 2),
             Real.exp (lam * t) := by rw [sum_const, nsmul_eq_mul]
-      _ ≤ ∑ x ∈ univ.filter (fun x : BitString n => t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2),
-            Real.exp (lam * ‖V.starProjection (toSignEuclid x)‖ ^ 2) :=
+      _ ≤ ∑ x ∈ univ.filter (fun x : BitString n => t ≤ ‖V.starProjection (signWord x)‖ ^ 2),
+            Real.exp (lam * ‖V.starProjection (signWord x)‖ ^ 2) :=
           sum_le_sum fun x hx =>
             Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (mem_filter.mp hx).2 hlam0)
-      _ ≤ ∑ x : BitString n, Real.exp (lam * ‖V.starProjection (toSignEuclid x)‖ ^ 2) :=
+      _ ≤ ∑ x : BitString n, Real.exp (lam * ‖V.starProjection (signWord x)‖ ^ 2) :=
           sum_le_univ_sum_of_nonneg fun _ => (Real.exp_pos _).le
   have hbound := hmarkov.trans (sum_exp_subspace_proj_le V hlam0 hlam)
-  calc (#{x : BitString n | t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2} : ℝ)
-      = (#{x : BitString n | t ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2} : ℝ) *
+  calc (#{x : BitString n | t ≤ ‖V.starProjection (signWord x)‖ ^ 2} : ℝ)
+      = (#{x : BitString n | t ≤ ‖V.starProjection (signWord x)‖ ^ 2} : ℝ) *
           Real.exp (lam * t) * Real.exp (-lam * t) := by
             rw [mul_assoc, ← Real.exp_add]
             simp
@@ -468,10 +382,10 @@ private theorem norm_sq_starProjection_span_orthonormal {n s : ℕ}
 
 /-- **Lower tail for orthonormal projections on `{-1, +1}ⁿ` via the orthogonal complement**:
 for any orthonormal family `w : Fin s → EuclideanSpace ℝ (Fin n)` (`0 < s ≤ n`),
-`#{y : BitString n | ∑ i, ⟪w i, toSignEuclid y⟫² ≤ s / 2} ≤ 2^n * exp (-s² / (32 n))`. -/
+`#{y : BitString n | ∑ i, ⟪w i, signWord y⟫² ≤ s / 2} ≤ 2^n * exp (-s² / (32 n))`. -/
 private theorem card_orthonormal_sq_le_half_le {n s : ℕ} (hn : 0 < n) (hs : 0 < s)
     (w : Fin s → EuclideanSpace ℝ (Fin n)) (hw : Orthonormal ℝ w) :
-    (#{y : BitString n | ∑ i : Fin s, ⟪w i, toSignEuclid y⟫ ^ 2 ≤ (s : ℝ) / 2} : ℝ) ≤
+    (#{y : BitString n | ∑ i : Fin s, ⟪w i, signWord y⟫ ^ 2 ≤ (s : ℝ) / 2} : ℝ) ≤
       (2 : ℝ) ^ n * Real.exp (-((s : ℝ) ^ 2 / (32 * n))) := by
   let V : Submodule ℝ (EuclideanSpace ℝ (Fin n)) := Submodule.span ℝ (Set.range w)
   have hdimV : Module.finrank ℝ V = s := by
@@ -481,17 +395,17 @@ private theorem card_orthonormal_sq_le_half_le {n s : ℕ} (hn : 0 < n) (hs : 0 
   have hsn : s ≤ n := by omega
   have hdim_orth : Module.finrank ℝ Vᗮ = n - s := by omega
   have hsub :
-      (univ.filter fun y : BitString n => ∑ i : Fin s, ⟪w i, toSignEuclid y⟫ ^ 2 ≤ (s : ℝ) / 2) ⊆
+      (univ.filter fun y : BitString n => ∑ i : Fin s, ⟪w i, signWord y⟫ ^ 2 ≤ (s : ℝ) / 2) ⊆
       (univ.filter fun y : BitString n =>
-        (n : ℝ) - (s : ℝ) / 2 ≤ ‖Vᗮ.starProjection (toSignEuclid y)‖ ^ 2) := by
+        (n : ℝ) - (s : ℝ) / 2 ≤ ‖Vᗮ.starProjection (signWord y)‖ ^ 2) := by
     intro y hy
     simp only [mem_filter, mem_univ, true_and] at hy ⊢
-    have hpyth := Submodule.norm_sq_eq_add_norm_sq_starProjection (toSignEuclid y) V
-    rw [norm_sq_toSignEuclid, norm_sq_starProjection_span_orthonormal w hw] at hpyth
+    have hpyth := Submodule.norm_sq_eq_add_norm_sq_starProjection (signWord y) V
+    rw [norm_signWord_sq, Fintype.card_fin, norm_sq_starProjection_span_orthonormal w hw] at hpyth
     linarith
   have hcard_le :
-      (#{y : BitString n | ∑ i : Fin s, ⟪w i, toSignEuclid y⟫ ^ 2 ≤ (s : ℝ) / 2} : ℝ) ≤
-      (#{y : BitString n | (n : ℝ) - (s : ℝ) / 2 ≤ ‖Vᗮ.starProjection (toSignEuclid y)‖ ^ 2} : ℝ) :=
+      (#{y : BitString n | ∑ i : Fin s, ⟪w i, signWord y⟫ ^ 2 ≤ (s : ℝ) / 2} : ℝ) ≤
+      (#{y : BitString n | (n : ℝ) - (s : ℝ) / 2 ≤ ‖Vᗮ.starProjection (signWord y)‖ ^ 2} : ℝ) :=
     Nat.cast_le.mpr (card_le_card hsub)
   set lam : ℝ := (s : ℝ) / (8 * n)
   have hNR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
@@ -669,11 +583,11 @@ private theorem half_le_card_large_of_sum_prod {k : ℕ} {n : ℝ} (hn : 0 < n)
 norm at most `n / 9` preserves squared norm at least `(8 / 9) * n`. -/
 private theorem gramSchmidt_norm_sq_ge_of_proj_le {n k : ℕ} (x : Fin k → BitString n)
     (hproj : ∀ i : Fin k,
-      ‖(Submodule.span ℝ (Set.image (fun j : Fin k => toSignEuclid (x j))
-        {j | j < i})).starProjection (toSignEuclid (x i))‖ ^ 2 ≤ (n : ℝ) / 9)
+      ‖(Submodule.span ℝ (Set.image (fun j : Fin k => signWord (x j))
+        {j | j < i})).starProjection (signWord (x i))‖ ^ 2 ≤ (n : ℝ) / 9)
     (i : Fin k) :
-    (8 / 9 : ℝ) * n ≤ ‖gramSchmidt ℝ (fun j => toSignEuclid (x j)) i‖ ^ 2 := by
-  let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun j => toSignEuclid (x j)
+    (8 / 9 : ℝ) * n ≤ ‖gramSchmidt ℝ (fun j => signWord (x j)) i‖ ^ 2 := by
+  let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun j => signWord (x j)
   let u : Fin k → EuclideanSpace ℝ (Fin n) := fun j => gramSchmidt ℝ xv j
   let V : Submodule ℝ (EuclideanSpace ℝ (Fin n)) := Submodule.span ℝ (Set.image xv {j | j < i})
   have hV_eq : V = Submodule.span ℝ (Set.image xv (Set.Iio i)) := rfl
@@ -708,7 +622,7 @@ private theorem gramSchmidt_norm_sq_ge_of_proj_le {n k : ℕ} (x : Fin k → Bit
       _ = xv i - (xv i - u i) := by rw [hsum_proj]
       _ = u i := by abel
   have hpyth := Submodule.norm_sq_eq_add_norm_sq_starProjection (xv i) V
-  rw [horth_proj, norm_sq_toSignEuclid] at hpyth
+  rw [horth_proj, norm_signWord_sq, Fintype.card_fin] at hpyth
   linarith [hproj i]
 
 /-- Lower-triangular Gram–Schmidt expansion of `xv` in terms of `u = gramSchmidt ℝ xv`. -/
@@ -755,16 +669,16 @@ private theorem gramSchmidt_expand_lowerTriangular {n k : ℕ}
     rw [Matrix.det_of_isLowerTriangular C hC_lower]
     exact prod_eq_one fun i _ => by simp [C]
 
-/-- Determinant lower bound and exact trace of the Gram matrix `G_{i, j} = ⟪toSignEuclid (x i),
-toSignEuclid (x j)⟫` for a near-orthogonal sequence `x`. -/
+/-- Determinant lower bound and exact trace of the Gram matrix `G_{i, j} = ⟪signWord (x i),
+signWord (x j)⟫` for a near-orthogonal sequence `x`. -/
 private theorem gramMatrix_det_ge_and_trace_eq {n k : ℕ} (x : Fin k → BitString n)
     (hu_norm_ge : ∀ i : Fin k,
-      (8 / 9 : ℝ) * n ≤ ‖gramSchmidt ℝ (fun j => toSignEuclid (x j)) i‖ ^ 2) :
+      (8 / 9 : ℝ) * n ≤ ‖gramSchmidt ℝ (fun j => signWord (x j)) i‖ ^ 2) :
     let G : Matrix (Fin k) (Fin k) ℝ := Matrix.of fun i j =>
-      ⟪toSignEuclid (x i), toSignEuclid (x j)⟫
+      ⟪signWord (x i), signWord (x j)⟫
     G.IsHermitian ∧ ((8 / 9 : ℝ) * n) ^ k ≤ G.det ∧ G.trace = (k : ℝ) * n := by
   intro G
-  let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun j => toSignEuclid (x j)
+  let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun j => signWord (x j)
   let u := gramSchmidt ℝ xv
   have hu_orth : Pairwise fun i j => ⟪u i, u j⟫ = 0 := gramSchmidt_pairwise_orthogonal ℝ xv
   let C : Matrix (Fin k) (Fin k) ℝ := Matrix.of fun i j =>
@@ -800,7 +714,7 @@ private theorem gramMatrix_det_ge_and_trace_eq {n k : ℕ} (x : Fin k → BitStr
   · rw [Matrix.trace]
     have hterm (i : Fin k) : G.diag i = (n : ℝ) := by
       simp only [Matrix.diag_apply, G, Matrix.of_apply, real_inner_self_eq_norm_sq,
-        norm_sq_toSignEuclid]
+        norm_signWord_sq, Fintype.card_fin]
     simp_rw [hterm, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
 /-- Bilinear form identity for a Gram matrix `G_{i, j} = ⟪xv i, xv j⟫`. -/
@@ -894,34 +808,34 @@ private theorem norm_sq_signInner_vec_le {n k : ℕ} (x : Fin k → BitString n)
 most `#S / 2`. -/
 private theorem gramMatrix_rightSingular_proj_le {n k : ℕ} (hn : 0 < n)
     (x : Fin k → BitString n)
-    (hG_herm : (Matrix.of fun i j => ⟪toSignEuclid (x i), toSignEuclid (x j)⟫).IsHermitian)
+    (hG_herm : (Matrix.of fun i j => ⟪signWord (x i), signWord (x j)⟫).IsHermitian)
     (S : Finset (Fin k)) (hS_ge : ∀ i ∈ S, (n : ℝ) / 4 ≤ hG_herm.eigenvalues i)
     (hS_half : k ≤ 2 * #S) (emb : Fin #S ≃ S)
     {y : BitString n} (hy : ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4) :
     ∑ a : Fin #S,
       ⟪(Real.sqrt (hG_herm.eigenvalues (emb a).val))⁻¹ •
-          ∑ j : Fin k, (hG_herm.eigenvectorBasis (emb a).val).ofLp j • toSignEuclid (x j),
-        toSignEuclid y⟫ ^ 2 ≤ (#S : ℝ) / 2 := by
+          ∑ j : Fin k, (hG_herm.eigenvectorBasis (emb a).val).ofLp j • signWord (x j),
+        signWord y⟫ ^ 2 ≤ (#S : ℝ) / 2 := by
   have hNR : (0 : ℝ) < n := Nat.cast_pos.mpr hn
   have hev_S_pos (a : Fin #S) : 0 < hG_herm.eigenvalues (emb a).val := by
     linarith [hS_ge (emb a).val (emb a).property]
   let v : EuclideanSpace ℝ (Fin k) := WithLp.toLp 2 (fun j => (signInner (x j) y : ℝ))
   have hterm (a : Fin #S) :
       ⟪(Real.sqrt (hG_herm.eigenvalues (emb a).val))⁻¹ •
-          ∑ j : Fin k, (hG_herm.eigenvectorBasis (emb a).val).ofLp j • toSignEuclid (x j),
-        toSignEuclid y⟫ ^ 2 =
+          ∑ j : Fin k, (hG_herm.eigenvectorBasis (emb a).val).ofLp j • signWord (x j),
+        signWord y⟫ ^ 2 =
         (hG_herm.eigenvalues (emb a).val)⁻¹ * ⟪hG_herm.eigenvectorBasis (emb a).val, v⟫ ^ 2 := by
     have hin :
         ⟪(Real.sqrt (hG_herm.eigenvalues (emb a).val))⁻¹ •
-            ∑ j : Fin k, (hG_herm.eigenvectorBasis (emb a).val).ofLp j • toSignEuclid (x j),
-          toSignEuclid y⟫ =
+            ∑ j : Fin k, (hG_herm.eigenvectorBasis (emb a).val).ofLp j • signWord (x j),
+          signWord y⟫ =
           (Real.sqrt (hG_herm.eigenvalues (emb a).val))⁻¹ *
             ⟪hG_herm.eigenvectorBasis (emb a).val, v⟫ := by
       rw [inner_smul_left, sum_inner, EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
       simp only [conj_trivial]
       congr 1
       refine sum_congr rfl fun j _ => ?_
-      rw [inner_smul_left, conj_trivial, inner_toSignEuclid]
+      rw [inner_smul_left, conj_trivial, inner_signWord, ← signInner_cast_eq_sum_signVal]
       simp [v, mul_comm]
     rw [hin, mul_pow, inv_pow, Real.sq_sqrt (hev_S_pos a).le]
   simp_rw [hterm]
@@ -960,12 +874,12 @@ satisfy `|⟨x i, y⟩| ≤ √n / 4` for all `i`. -/
 private theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n) (hk : 0 < k)
     (x : Fin k → BitString n)
     (hproj : ∀ i : Fin k,
-      ‖(Submodule.span ℝ (Set.image (fun j : Fin k => toSignEuclid (x j))
+      ‖(Submodule.span ℝ (Set.image (fun j : Fin k => signWord (x j))
         {j | j < i})).starProjection
-        (toSignEuclid (x i))‖ ^ 2 ≤ (n : ℝ) / 9) :
+        (signWord (x i))‖ ^ 2 ≤ (n : ℝ) / 9) :
     (#{y : BitString n | ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4} : ℝ) ≤
       (2 : ℝ) ^ n * Real.exp (-((k : ℝ) ^ 2 / (128 * n))) := by
-  let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun i => toSignEuclid (x i)
+  let xv : Fin k → EuclideanSpace ℝ (Fin n) := fun i => signWord (x i)
   obtain ⟨hG_herm, hG_det, hG_trace⟩ :=
     gramMatrix_det_ge_and_trace_eq x (gramSchmidt_norm_sq_ge_of_proj_le x hproj)
   have hev_nn := gramMatrix_eigenvalues_nonneg xv hG_herm
@@ -993,13 +907,13 @@ private theorem card_filter_forall_abs_signInner_le {n k : ℕ} (hn : 0 < n) (hk
       (univ.filter fun y : BitString n =>
         ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4) ⊆
       (univ.filter fun y : BitString n =>
-        ∑ a : Fin #S, ⟪w a, toSignEuclid y⟫ ^ 2 ≤ (#S : ℝ) / 2) := by
+        ∑ a : Fin #S, ⟪w a, signWord y⟫ ^ 2 ≤ (#S : ℝ) / 2) := by
     intro y hy
     simp only [mem_filter, mem_univ, true_and] at hy ⊢
     exact gramMatrix_rightSingular_proj_le hn x hG_herm S
       (fun _ hi => (mem_filter.mp hi).2) hS_half emb hy
   have h1 : (#{y : BitString n | ∀ i : Fin k, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4} : ℝ) ≤
-      (#{y : BitString n | ∑ a : Fin #S, ⟪w a, toSignEuclid y⟫ ^ 2 ≤ (#S : ℝ) / 2} : ℝ) :=
+      (#{y : BitString n | ∑ a : Fin #S, ⟪w a, signWord y⟫ ^ 2 ≤ (#S : ℝ) / 2} : ℝ) :=
     Nat.cast_le.mpr (card_le_card hsub_y)
   refine h1.trans ((card_orthonormal_sq_le_half_le hn hs_pos w hw_ortho).trans ?_)
   refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (by positivity)
@@ -1051,7 +965,7 @@ private theorem card_filter_good_partners_ge_half {α β : Type*}
 most `n / 50`. -/
 private theorem card_subspace_proj_ge_ninth_le {n m : ℕ} (hm : m ≤ n / 50)
     (V : Submodule ℝ (EuclideanSpace ℝ (Fin n))) (hdim : Module.finrank ℝ V ≤ m) :
-    (#{x : BitString n | (n : ℝ) / 9 ≤ ‖V.starProjection (toSignEuclid x)‖ ^ 2} : ℝ) ≤
+    (#{x : BitString n | (n : ℝ) / 9 ≤ ‖V.starProjection (signWord x)‖ ^ 2} : ℝ) ≤
       (2 : ℝ) ^ n * Real.exp (-(n : ℝ) / 50) := by
   have h2le_exp : (2 : ℝ) ≤ Real.exp (3 / 4) := by
     have h := Real.sum_le_exp_of_nonneg (x := (3 / 4 : ℝ)) (by norm_num) 3
@@ -1162,19 +1076,19 @@ private theorem exists_good_partner_avg {n : ℕ} {ε : ℝ} (hε : 0 ≤ ε)
 projection invariant. -/
 private theorem snoc_proj_invariant {n m : ℕ} (xprev : Fin m → BitString n) (a_new : BitString n)
     (hproj_prev : ∀ i : Fin m,
-      ‖(Submodule.span ℝ (Set.image (fun j : Fin m => toSignEuclid (xprev j))
-        {j | j < i})).starProjection (toSignEuclid (xprev i))‖ ^ 2 ≤ (n : ℝ) / 9)
-    (hnew : ‖(Submodule.span ℝ (Set.range fun j : Fin m => toSignEuclid (xprev j))).starProjection
-      (toSignEuclid a_new)‖ ^ 2 ≤ (n : ℝ) / 9)
+      ‖(Submodule.span ℝ (Set.image (fun j : Fin m => signWord (xprev j))
+        {j | j < i})).starProjection (signWord (xprev i))‖ ^ 2 ≤ (n : ℝ) / 9)
+    (hnew : ‖(Submodule.span ℝ (Set.range fun j : Fin m => signWord (xprev j))).starProjection
+      (signWord a_new)‖ ^ 2 ≤ (n : ℝ) / 9)
     (i : Fin (m + 1)) :
     ‖(Submodule.span ℝ (Set.image
-      (fun j : Fin (m + 1) => toSignEuclid (Fin.snoc (α := fun _ => BitString n) xprev a_new j))
+      (fun j : Fin (m + 1) => signWord (Fin.snoc (α := fun _ => BitString n) xprev a_new j))
       {j | j < i})).starProjection
-      (toSignEuclid (Fin.snoc (α := fun _ => BitString n) xprev a_new i))‖ ^ 2 ≤ (n : ℝ) / 9 := by
+      (signWord (Fin.snoc (α := fun _ => BitString n) xprev a_new i))‖ ^ 2 ≤ (n : ℝ) / 9 := by
   let xnext : Fin (m + 1) → BitString n := Fin.snoc xprev a_new
   refine Fin.lastCases ?_ (fun j => ?_) i
-  · have hset : Set.image (fun l : Fin (m + 1) => toSignEuclid (xnext l)) {l | l < Fin.last m} =
-        Set.range (fun j : Fin m => toSignEuclid (xprev j)) := by
+  · have hset : Set.image (fun l : Fin (m + 1) => signWord (xnext l)) {l | l < Fin.last m} =
+        Set.range (fun j : Fin m => signWord (xprev j)) := by
       ext z
       simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_range]
       constructor
@@ -1190,8 +1104,8 @@ private theorem snoc_proj_invariant {n m : ℕ} (xprev : Fin m → BitString n) 
         exact ⟨j.castSucc, j.castSucc_lt_last, by simp [xnext]⟩
     rw [hset]
     simpa [xnext, Fin.snoc_last] using hnew
-  · have hset : Set.image (fun l : Fin (m + 1) => toSignEuclid (xnext l)) {l | l < j.castSucc} =
-        Set.image (fun l : Fin m => toSignEuclid (xprev l)) {l | l < j} := by
+  · have hset : Set.image (fun l : Fin (m + 1) => signWord (xnext l)) {l | l < j.castSucc} =
+        Set.image (fun l : Fin m => signWord (xprev l)) {l | l < j} := by
       ext z
       simp only [Set.mem_image, Set.mem_ofPred_eq]
       constructor
@@ -1219,8 +1133,8 @@ private theorem exists_near_orthogonal_core {n : ℕ} {ε : ℝ} (hε : 0 ≤ ε
     ∀ m : ℕ, m ≤ n / 50 →
       ∃ x : Fin m → BitString n,
         (∀ i : Fin m,
-          ‖(Submodule.span ℝ (Set.image (fun j : Fin m => toSignEuclid (x j))
-            {j | j < i})).starProjection (toSignEuclid (x i))‖ ^ 2 ≤ (n : ℝ) / 9) ∧
+          ‖(Submodule.span ℝ (Set.image (fun j : Fin m => signWord (x j))
+            {j | j < i})).starProjection (signWord (x i))‖ ^ 2 ≤ (n : ℝ) / 9) ∧
         (1 - 4 * ε) ^ m * (#B' : ℝ) ≤
           (#(B'.filter fun y => ∀ i : Fin m, |(signInner (x i) y : ℝ)| ≤ Real.sqrt n / 4) : ℝ) := by
   intro m
@@ -1232,16 +1146,16 @@ private theorem exists_near_orthogonal_core {n : ℕ} {ε : ℝ} (hε : 0 ≤ ε
       intro hm
       obtain ⟨xprev, hproj_prev, hB_prev⟩ := ih (by omega)
       let V : Submodule ℝ (EuclideanSpace ℝ (Fin n)) :=
-        Submodule.span ℝ (Set.range fun j : Fin m => toSignEuclid (xprev j))
+        Submodule.span ℝ (Set.range fun j : Fin m => signWord (xprev j))
       have hdimV : Module.finrank ℝ V ≤ m := by
-        have h1 := finrank_span_le_card (R := ℝ) (Set.range fun j : Fin m => toSignEuclid (xprev j))
+        have h1 := finrank_span_le_card (R := ℝ) (Set.range fun j : Fin m => signWord (xprev j))
         rw [Set.toFinset_card] at h1
-        have h2 : Fintype.card (Set.range fun j : Fin m => toSignEuclid (xprev j)) ≤ m := by
-          simpa using Fintype.card_range_le fun j : Fin m => toSignEuclid (xprev j)
+        have h2 : Fintype.card (Set.range fun j : Fin m => signWord (xprev j)) ≤ m := by
+          simpa using Fintype.card_range_le fun j : Fin m => signWord (xprev j)
         exact h1.trans h2
-      let Agood := A.filter fun a => ‖V.starProjection (toSignEuclid a)‖ ^ 2 ≤ (n : ℝ) / 9
+      let Agood := A.filter fun a => ‖V.starProjection (signWord a)‖ ^ 2 ≤ (n : ℝ) / 9
       have hAgood_ge : (#A : ℝ) / 2 ≤ (#Agood : ℝ) := by
-        let Abad := A.filter fun a => (n : ℝ) / 9 < ‖V.starProjection (toSignEuclid a)‖ ^ 2
+        let Abad := A.filter fun a => (n : ℝ) / 9 < ‖V.starProjection (signWord a)‖ ^ 2
         have hdisj : Disjoint Agood Abad := disjoint_filter.mpr fun _ _ h1 h2 => by linarith
         have hunion : Agood ∪ Abad = A := by
           ext a
@@ -1251,7 +1165,7 @@ private theorem exists_near_orthogonal_core {n : ℕ} {ε : ℝ} (hε : 0 ≤ ε
         have hsum_A : (#Agood : ℝ) + (#Abad : ℝ) = (#A : ℝ) := by
           exact_mod_cast (by rw [← card_union_of_disjoint hdisj, hunion] : #Agood + #Abad = #A)
         have hAbad_sub : Abad ⊆ univ.filter fun a : BitString n =>
-            (n : ℝ) / 9 ≤ ‖V.starProjection (toSignEuclid a)‖ ^ 2 := fun a ha => by
+            (n : ℝ) / 9 ≤ ‖V.starProjection (signWord a)‖ ^ 2 := fun a ha => by
           simp only [Abad, mem_filter, mem_univ, true_and] at ha ⊢
           exact ha.2.le
         have hAbad_le : (#Abad : ℝ) ≤ (#A : ℝ) / 2 :=
@@ -1455,42 +1369,15 @@ theorem gapOrth_rectangle_corrupted {n : ℕ} (hn : 256 ≤ n)
 
 /-! ### Section 4: Uniform `YES` mass and `R_{1/3}(GAPORT_n) = Ω(n)` -/
 
-/-- Elementary central binomial lower bound `(4 ^ m) ^ 2 ≤ (4 * m + 1) * (m.centralBinom) ^ 2`. -/
-private theorem centralBinom_sq_ge (m : ℕ) :
-    (4 ^ m) ^ 2 ≤ (4 * m + 1) * m.centralBinom ^ 2 := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-      have hrec := Nat.succ_mul_centralBinom_succ m
-      have h1 : (m + 1) ^ 2 * (4 ^ (m + 1)) ^ 2 = 16 * (m + 1) ^ 2 * (4 ^ m) ^ 2 := by
-        rw [pow_succ]
-        ring
-      have h2 : (m + 1) ^ 2 * ((4 * (m + 1) + 1) * (m + 1).centralBinom ^ 2) =
-          (4 * m + 5) * (2 * (2 * m + 1)) ^ 2 * m.centralBinom ^ 2 := by
-        calc (m + 1) ^ 2 * ((4 * (m + 1) + 1) * (m + 1).centralBinom ^ 2)
-            = (4 * m + 5) * ((m + 1) * (m + 1).centralBinom) ^ 2 := by ring
-          _ = (4 * m + 5) * (2 * (2 * m + 1) * m.centralBinom) ^ 2 := by rw [hrec]
-          _ = (4 * m + 5) * (2 * (2 * m + 1)) ^ 2 * m.centralBinom ^ 2 := by ring
-      have hcoef : 16 * (m + 1) ^ 2 * (4 * m + 1) ≤ (4 * m + 5) * (2 * (2 * m + 1)) ^ 2 := by
-        nlinarith
-      have hmul : (m + 1) ^ 2 * (4 ^ (m + 1)) ^ 2 ≤
-          (m + 1) ^ 2 * ((4 * (m + 1) + 1) * (m + 1).centralBinom ^ 2) := by
-        rw [h1, h2]
-        calc 16 * (m + 1) ^ 2 * (4 ^ m) ^ 2
-            ≤ 16 * (m + 1) ^ 2 * ((4 * m + 1) * m.centralBinom ^ 2) :=
-              Nat.mul_le_mul_left _ ih
-          _ = (16 * (m + 1) ^ 2 * (4 * m + 1)) * m.centralBinom ^ 2 := by ring
-          _ ≤ ((4 * m + 5) * (2 * (2 * m + 1)) ^ 2) * m.centralBinom ^ 2 :=
-              Nat.mul_le_mul_right _ hcoef
-      exact Nat.le_of_mul_le_mul_left hmul (Nat.pow_pos (Nat.succ_pos m))
-
 /-- Lower bound on the middle binomial coefficient: `2 ^ n / (4 * √n) ≤ C(n, ⌊n / 2⌋)`. -/
 private theorem choose_half_ge_div_sqrt {n : ℕ} (hn : 0 < n) :
     (2 : ℝ) ^ n / (4 * Real.sqrt n) ≤ (n.choose (n / 2) : ℝ) := by
   set m := n / 2
   have hcb_m : ((4 ^ m : ℕ) : ℝ) ^ 2 ≤ ((4 * m + 1 : ℕ) : ℝ) * ((2 * m).choose m : ℝ) ^ 2 := by
-    have h := centralBinom_sq_ge m
-    rw [Nat.centralBinom_eq_two_mul_choose] at h
+    have h := Nat.sixteen_pow_le_mul_centralBinom_sq m
+    rw [Nat.centralBinom_eq_two_mul_choose, show (16 : ℕ) ^ m = (4 ^ m) ^ 2 by
+      rw [← pow_mul, mul_comm, pow_mul]
+      norm_num] at h
     exact_mod_cast h
   have h4m_le : ((4 * m + 1 : ℕ) : ℝ) ≤ 4 * (n : ℝ) := by
     have : 4 * m + 1 ≤ 4 * n := by omega
@@ -1703,7 +1590,7 @@ private theorem card_pair_abs_signInner_le_eq (n : ℕ) :
         ext i
         simp only [mem_filter, mem_univ, true_and]
         cases q.1 i <;> cases q.2 i <;> simp
-      rw [signInner_eq_sub_two_mul_hammingDist, hhd] at hq
+      rw [signInner_eq_card_sub_two_mul_hammingDist, Fintype.card_fin, hhd] at hq
       simpa using hq
     · intro q₁ _ q₂ _ h
       simp only [Prod.mk.injEq] at h
@@ -1723,7 +1610,7 @@ private theorem card_pair_abs_signInner_le_eq (n : ℕ) :
           ext i
           simp only [mem_filter, mem_univ, true_and]
           cases p.1 i <;> cases p.2 i <;> simp
-        rw [signInner_eq_sub_two_mul_hammingDist, hhd]
+        rw [signInner_eq_card_sub_two_mul_hammingDist, Fintype.card_fin, hhd]
         simpa using hp
       · refine Prod.ext rfl ?_
         funext i
@@ -2200,7 +2087,8 @@ private theorem signInner_to_hammingDist {N : ℕ} (u v : BitString N) :
       (hammingDist u v : ℝ) ≤ (N : ℝ) / 2 - Real.sqrt N) ∧
     ((signInner u v : ℝ) ≤ -(2 * Real.sqrt N) →
       (N : ℝ) / 2 + Real.sqrt N ≤ (hammingDist u v : ℝ)) :=
-  let hid := signInner_eq_sub_two_mul_hammingDist u v
+  let hid : signInner u v = (N : ℤ) - 2 * (hammingDist u v : ℤ) := by
+    simpa only [Fintype.card_fin] using signInner_eq_card_sub_two_mul_hammingDist u v
   ⟨fun h => by cast_linarith [hid, h], fun h => by cast_linarith [hid, h]⟩
 
 /-- Error bound for the `GapOrthRel → GapHammingRel` two-call reduction on YES inputs
@@ -2483,8 +2371,10 @@ private theorem gapHamming_blockRepeat_solves {N m k : ℕ} {g : ℝ}
     intro p hp hok
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, Protocol.run_comap] at hp
     apply hp
-    have hid_m := signInner_eq_sub_two_mul_hammingDist x y
-    have hid_N := signInner_eq_sub_two_mul_hammingDist x' y'
+    have hid_m : signInner x y = (m : ℤ) - 2 * (hammingDist x y : ℤ) := by
+      simpa only [Fintype.card_fin] using signInner_eq_card_sub_two_mul_hammingDist x y
+    have hid_N : signInner x' y' = (N : ℤ) - 2 * (hammingDist x' y' : ℤ) := by
+      simpa only [Fintype.card_fin] using signInner_eq_card_sub_two_mul_hammingDist x' y'
     have hrep := signInner_blockRepeat hk hfit x y
     refine ⟨fun hsmall => hok.1 ?_, fun hbig => hok.2 ?_⟩
     · have h1 : 2 * Real.sqrt m ≤ (signInner x y : ℝ) := by cast_linarith [hid_m, hsmall]
@@ -2616,51 +2506,7 @@ theorem PublicCoin.gapHamming_normalized_gap_lower_bound {N c : ℕ} {t : ℝ}
     field_simp
   rwa [heq] at h
 
-/-! ### Section 6: Canonical bridges & multi-pass streaming `Ω(ε⁻² / p)` lower bounds -/
-
-/-- **Canonical bridge to `Cslib.Streaming.SolvesOneWayGapHamming`**: for `0 < g` and `0 ≤ δ`, any
-`b`-bit one-way public-coin Gap-Hamming Distance solver yields an interactive `PublicCoin` protocol
-of depth at most `b + 1` solving `GapHammingRel N g` with the same error `δ`. -/
-theorem PublicCoin.ecomplexity_gapHamming_le_of_solvesOneWayGapHamming {N b : ℕ} {g δ : ℝ}
-    (hg : 0 < g) (hδ : 0 ≤ δ)
-    (μ : PMF ((BitString N → BitString b) × (BitString b → BitString N → Bool)))
-    (hμ : Streaming.SolvesOneWayGapHamming μ g δ) :
-    PublicCoin.ecomplexity δ (GapHammingRel N g) Set.univ Set.univ ≤ ((b + 1 : ℕ) : ℕ∞) := by
-  let toProto : ((BitString N → BitString b) × (BitString b → BitString N → Bool)) →
-      Protocol (BitString N) (BitString N) Bool := fun p =>
-    Protocol.aliceSend b p.1 fun m =>
-      Protocol.bob (fun y => p.2 m y) (.output false) (.output true)
-  have hrun (p : (BitString N → BitString b) × (BitString b → BitString N → Bool))
-      (u v : BitString N) : (toProto p).run u v = p.2 (p.1 u) v := by
-    simp only [toProto, Protocol.run_aliceSend, Protocol.run_bob]
-    cases p.2 (p.1 u) v <;> rfl
-  have hdepth (p : (BitString N → BitString b) × (BitString b → BitString N → Bool)) :
-      (toProto p).depth ≤ b + 1 := Protocol.depth_aliceSend_le fun _ => by simp
-  have hsol : PublicCoin.Solves (μ.map toProto) δ (GapHammingRel N g) Set.univ Set.univ := by
-    intro u _ v _
-    unfold PublicCoin.errorProb PMF.errorProb
-    rw [PMF.toOuterMeasure_map_apply]
-    by_cases h1 : (hammingDist u v : ℝ) ≤ (N : ℝ) / 2 - g
-    · refine (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-        (OuterMeasure.mono _ fun p hp => ?_)).trans (hμ.1 u v h1)
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, hrun] at hp ⊢
-      intro ht
-      exact hp ⟨fun _ => ht, fun h2 => by linarith⟩
-    · by_cases h2 : (N : ℝ) / 2 + g ≤ (hammingDist u v : ℝ)
-      · refine (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-          (OuterMeasure.mono _ fun p hp => ?_)).trans (hμ.2 u v h2)
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, hrun] at hp ⊢
-        intro hf
-        exact hp ⟨fun hle => absurd hle h1, fun _ => hf⟩
-      · have hempty : toProto ⁻¹' {p | ¬GapHammingRel N g u v (p.run u v)} = ∅ := by
-          ext p
-          simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_empty_iff_false,
-            iff_false, not_not]
-          exact ⟨fun hle => absurd hle h1, fun hge => absurd hge h2⟩
-        rw [hempty, measure_empty, ENNReal.toReal_zero]
-        exact hδ
-  exact (PublicCoin.ecomplexity_le_depth hsol).trans
-    (PMF.maxCost_map_le_of_le Protocol.depth toProto μ fun p _ => Nat.cast_le.mpr (hdepth p))
+/-! ### Section 6: Canonical bridge & multi-pass streaming `Ω(ε⁻² / p)` lower bounds -/
 
 /-- **Multi-pass streaming `GHD_N → F_k` reduction** [Woodruff2004]: for any `p ≥ 1`, `k ≠ 1`,
 `0 ≤ ε < 1`, and `3 * ε * N < 2 * (1 - ε) * g`, any `p`-pass randomized streaming algorithm

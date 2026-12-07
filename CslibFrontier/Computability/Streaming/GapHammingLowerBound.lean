@@ -15,7 +15,9 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
@@ -23,7 +25,6 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -263,13 +264,9 @@ least `1 - δ` whenever `hammingDist u v ≤ N / 2 - g`, and `false` with probab
   (∀ u v : BitString N, (N : ℝ) / 2 + g ≤ (hammingDist u v : ℝ) →
     (μ.toOuterMeasure {p | p.2 (p.1 u) v ≠ false}).toReal ≤ δ)
 
-/-- The `±1` inner product `⟨x, R⟩` in `ℤ` used in the Jayram–Kumar–Sivakumar reduction. -/
-private def jksSignInner {ℓ : ℕ} (x R : BitString ℓ) : ℤ :=
-  ∑ j : Fin ℓ, (if x j then (1 : ℤ) else -1) * (if R j then 1 else -1)
-
 /-- Alice's single-coordinate JKS bit: `true` iff `⟨x, R⟩ > 0`. -/
 private def jksAliceBit {ℓ : ℕ} (x R : BitString ℓ) : Bool :=
-  decide (0 < jksSignInner x R)
+  decide (0 < BitString.signInner x R)
 
 /-- The contribution of coordinates `j ≠ i` to `⟨x, R⟩`, weighted by `±1` of `R i`. -/
 private def jksRest {ℓ : ℕ} (x R : BitString ℓ) (i : Fin ℓ) : ℤ :=
@@ -303,14 +300,15 @@ private theorem jksTwistedRest_even {r : ℕ} (x R : BitString (2 * r + 1)) (i :
 
 private theorem jksSignInner_mul_sign {r : ℕ} (x R : BitString (2 * r + 1))
     (i : Fin (2 * r + 1)) :
-    (if R i then (1 : ℤ) else -1) * jksSignInner x R =
+    (if R i then (1 : ℤ) else -1) * BitString.signInner x R =
       (if x i then (1 : ℤ) else -1) + jksTwistedRest x i R := by
   have hterm : ∀ j : Fin (2 * r + 1),
       (if x j then (1 : ℤ) else -1) * (if R j then 1 else -1) =
         if x j = R j then 1 else -1 := fun j => by
     cases x j <;> cases R j <;> rfl
-  have hsplit : jksSignInner x R = (if x i = R i then (1 : ℤ) else -1) + jksRest x R i := by
-    rw [jksSignInner, jksRest, ← add_sum_erase _ _ (mem_univ i)]
+  have hsplit : BitString.signInner x R =
+      (if x i = R i then (1 : ℤ) else -1) + jksRest x R i := by
+    rw [BitString.signInner, jksRest, ← add_sum_erase _ _ (mem_univ i)]
     congr 1
     · exact hterm i
     · exact sum_congr rfl fun j _ => hterm j
@@ -469,59 +467,17 @@ private theorem card_jksAliceBit_ne {r : ℕ} (x : BitString (2 * r + 1)) (i : F
     rw [hfilter, hL]
     simp
 
-/-- Elementary central-binomial lower bound: `(4 ^ r) ^ 2 ≤ (4 * r + 1) * C(2 r, r) ^ 2`. -/
-private theorem pow_four_sq_le_mul_choose_sq (r : ℕ) :
-    (4 ^ r) ^ 2 ≤ (4 * r + 1) * ((2 * r).choose r) ^ 2 := by
-  induction r with
-  | zero => simp
-  | succ r ih =>
-    have hrec : (r + 1) * (2 * (r + 1)).choose (r + 1) = (4 * r + 2) * (2 * r).choose r := by
-      have hf1 : (2 * (r + 1)).choose (r + 1) * (r + 1).factorial * (r + 1).factorial =
-          (2 * (r + 1)).factorial := by
-        simpa only [show 2 * (r + 1) - (r + 1) = r + 1 by omega] using
-          Nat.choose_mul_factorial_mul_factorial (show r + 1 ≤ 2 * (r + 1) by omega)
-      have hf0 : (2 * r).choose r * r.factorial * r.factorial = (2 * r).factorial := by
-        simpa only [show 2 * r - r = r by omega] using
-          Nat.choose_mul_factorial_mul_factorial (show r ≤ 2 * r by omega)
-      have hfac2 : (2 * (r + 1)).factorial = (2 * r + 2) * ((2 * r + 1) * (2 * r).factorial) := by
-        rw [show 2 * (r + 1) = (2 * r + 1) + 1 by omega, Nat.factorial_succ, Nat.factorial_succ]
-      have hmul : ((r + 1) * (2 * (r + 1)).choose (r + 1)) * (r.factorial * (r + 1).factorial) =
-          ((4 * r + 2) * (2 * r).choose r) * (r.factorial * (r + 1).factorial) := by
-        calc ((r + 1) * (2 * (r + 1)).choose (r + 1)) * (r.factorial * (r + 1).factorial)
-            = (2 * (r + 1)).choose (r + 1) * ((r + 1) * r.factorial) * (r + 1).factorial := by ring
-          _ = (2 * (r + 1)).choose (r + 1) * (r + 1).factorial * (r + 1).factorial := by
-              rw [Nat.factorial_succ]
-          _ = (2 * r + 2) * ((2 * r + 1) * ((2 * r).choose r * r.factorial * r.factorial)) := by
-              rw [hf1, hfac2, hf0]
-          _ = (4 * r + 2) * (2 * r).choose r * (r.factorial * ((r + 1) * r.factorial)) := by ring
-          _ = ((4 * r + 2) * (2 * r).choose r) * (r.factorial * (r + 1).factorial) := by
-              rw [Nat.factorial_succ]
-      exact Nat.eq_of_mul_eq_mul_right (Nat.mul_pos (Nat.factorial_pos _) (Nat.factorial_pos _))
-        hmul
-    have hpoly : 16 * (4 * r + 1) * (r + 1) ^ 2 ≤ (4 * (r + 1) + 1) * (4 * r + 2) ^ 2 := by
-      nlinarith
-    have hmul : (4 ^ (r + 1)) ^ 2 * (r + 1) ^ 2 ≤
-        (4 * (r + 1) + 1) * ((2 * (r + 1)).choose (r + 1)) ^ 2 * (r + 1) ^ 2 := by
-      calc (4 ^ (r + 1)) ^ 2 * (r + 1) ^ 2
-          = 16 * (4 ^ r) ^ 2 * (r + 1) ^ 2 := by
-            rw [pow_succ]
-            ring
-        _ ≤ 16 * ((4 * r + 1) * ((2 * r).choose r) ^ 2) * (r + 1) ^ 2 := by gcongr
-        _ = (16 * (4 * r + 1) * (r + 1) ^ 2) * ((2 * r).choose r) ^ 2 := by ring
-        _ ≤ ((4 * (r + 1) + 1) * (4 * r + 2) ^ 2) * ((2 * r).choose r) ^ 2 :=
-            Nat.mul_le_mul_right _ hpoly
-        _ = (4 * (r + 1) + 1) * ((4 * r + 2) * (2 * r).choose r) ^ 2 := by ring
-        _ = (4 * (r + 1) + 1) * ((r + 1) * (2 * (r + 1)).choose (r + 1)) ^ 2 := by rw [← hrec]
-        _ = (4 * (r + 1) + 1) * ((2 * (r + 1)).choose (r + 1)) ^ 2 * (r + 1) ^ 2 := by ring
-    exact Nat.le_of_mul_le_mul_right hmul (by positivity)
-
 /-- Real lower bound on the JKS central-binomial bias `C(2 r, r) / 2 ^ (2 * r + 1)`. -/
 private theorem jksBias_ge (r : ℕ) :
     1 / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ))) ≤
       ((2 * r).choose r : ℝ) / (2 ^ (2 * r + 1) : ℝ) := by
   have h2 : (4 * r + 1 : ℝ) ≤ 2 * (2 * r + 1 : ℝ) := by linarith
   have h1 : (4 ^ r : ℝ) ^ 2 ≤ (4 * r + 1 : ℝ) * ((2 * r).choose r : ℝ) ^ 2 := by
-    exact_mod_cast pow_four_sq_le_mul_choose_sq r
+    have hcb := Nat.sixteen_pow_le_mul_centralBinom_sq r
+    rw [Nat.centralBinom_eq_two_mul_choose, show (16 : ℕ) ^ r = (4 ^ r) ^ 2 by
+      rw [← pow_mul, mul_comm, pow_mul]
+      norm_num] at hcb
+    exact_mod_cast hcb
   have h3 : (2 ^ (2 * r + 1) : ℝ) ^ 2 ≤
       (2 * Real.sqrt (2 * (2 * r + 1 : ℝ)) * ((2 * r).choose r : ℝ)) ^ 2 := by
     have hsq : (Real.sqrt (2 * (2 * r + 1 : ℝ))) ^ 2 = 2 * (2 * r + 1 : ℝ) :=
