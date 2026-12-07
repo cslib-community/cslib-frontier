@@ -331,6 +331,12 @@ class PushTests(unittest.TestCase):
     TOKEN = "ghp_t0kenValue123"
     ENCODED = bump_next.basic_auth(TOKEN)
 
+    def setUp(self) -> None:
+        # Each test starts with no credential known to the redactor.
+        patcher = mock.patch.object(bump_next, "_SECRETS", set())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_token_reaches_git_through_its_environment_never_argv(self) -> None:
         done = subprocess.CompletedProcess([], 0, "", "")
         with mock.patch.object(bump_next.subprocess, "run", return_value=done) as run, \
@@ -377,6 +383,68 @@ class PushTests(unittest.TestCase):
         self.assertIsNone(raised.exception.__cause__)
         self.assertTrue(raised.exception.__suppress_context__)
 
+    def assert_no_fragment(self, text: str, length: int = 6) -> None:
+        """No run of `length` characters of the token, or of its encoding, is in `text`."""
+        for secret in (self.TOKEN, self.ENCODED):
+            for start in range(len(secret) - length + 1):
+                self.assertNotIn(secret[start:start + length], text)
+
+    def straddling(self, secret: str, limit: int = 1500) -> str:
+        """Output whose last `limit` characters begin in the middle of `secret`."""
+        text = "fatal: sent " + secret + "x" * (limit - len(secret) // 2)
+        cut = text[-limit:]
+        self.assertTrue(cut.startswith(secret[len(secret) - len(secret) // 2:]))
+        self.assertNotIn(secret, cut)  # exact-match redaction after the cut would miss it
+        return text
+
+    def test_cut_inside_a_credential_leaves_no_fragment_anywhere(self) -> None:
+        # The credential is given to `push` alone: no environment variable holds it.
+        for secret in (self.TOKEN, self.ENCODED):
+            failed = subprocess.CompletedProcess([], 128, "", self.straddling(secret))
+            printed = []
+            with mock.patch.object(bump_next.subprocess, "run", return_value=failed), \
+                    mock.patch.dict("os.environ", {"PUSH_TOKEN": "", "GH_TOKEN": ""}), \
+                    mock.patch("builtins.print",
+                               lambda *args, **kwargs: printed.append(" ".join(map(str, args)))):
+                with self.assertRaises(bump_next.Failure) as raised:
+                    bump_next.push(ROOT, "o/r", self.TOKEN)
+            # The failure, which the tracking issue repeats, has no Git output at all.
+            self.assertEqual(str(raised.exception),
+                             "The push to `bump/next` was rejected (`git push` exited 128). "
+                             "The job's log has Git's message.")
+            # The job's log has the output, redacted before it was shortened.
+            self.assertIn("sent ***x", printed[0])
+            self.assert_no_fragment("\n".join(printed) + str(raised.exception))
+
+    def test_other_command_failures_are_redacted_before_they_are_shortened(self) -> None:
+        bump_next.protect(self.TOKEN)
+        for secret in (self.TOKEN, self.ENCODED):
+            failed = subprocess.CompletedProcess([], 1, "", self.straddling(secret))
+            with mock.patch.object(bump_next.subprocess, "run", return_value=failed):
+                with self.assertRaises(bump_next.Failure) as command_failure:
+                    bump_next.out(["lake", "update"], cwd=ROOT)
+                with self.assertRaises(bump_next.Failure) as merge_failure:
+                    bump_next.merge_main(ROOT)
+            for failure in (command_failure, merge_failure):
+                self.assertIn("***", str(failure.exception))
+                self.assert_no_fragment(str(failure.exception))
+
+    def test_run_protects_its_token_and_main_withholds_it_from_other_commands(self) -> None:
+        seen = {}
+
+        def run(repo, tree, *, token, **kwargs):
+            seen.update(token=token, inherited=bump_next.os.environ.get("PUSH_TOKEN"))
+            raise OSError(f"cannot reach {token} / {bump_next.basic_auth(token)}")
+
+        printed = []
+        with mock.patch.object(bump_next, "run", run), \
+                mock.patch.dict("os.environ", {"PUSH_TOKEN": self.TOKEN}), \
+                mock.patch("builtins.print",
+                           lambda *args, **kwargs: printed.append(" ".join(map(str, args)))):
+            self.assertEqual(bump_next.main([]), 1)
+        self.assertEqual(seen, {"token": self.TOKEN, "inherited": None})
+        self.assertEqual(printed, ["bump_next: OSError: cannot reach *** / ***"])
+
     def test_whole_run_prints_nothing_secret_when_the_push_times_out_or_echoes(self) -> None:
         echoed = subprocess.CompletedProcess(
             [], 1, "", f"fatal: header AUTHORIZATION: basic {self.ENCODED} for {self.TOKEN}")
@@ -406,17 +474,23 @@ class PushTests(unittest.TestCase):
         failed = subprocess.CompletedProcess(
             [], 1, "", "remote: error: GH013: Repository rule violations found for "
                        "refs/heads/bump/next.\nremote: - Cannot update this protected ref.")
-        with mock.patch.object(bump_next, "sh", return_value=failed):
+        with mock.patch.object(bump_next, "sh", return_value=failed), \
+                mock.patch("builtins.print"):
             with self.assertRaises(bump_next.Failure) as raised:
                 bump_next.push(ROOT, "o/r")
         self.assertIn("admin or maintain role", str(raised.exception))
         self.assertIn("BUMP_NEXT_TOKEN", str(raised.exception))
+        self.assertIn("(`git push` exited 1)", str(raised.exception))
+        # Git's own words stay out of what the tracking issue repeats.
+        self.assertNotIn("GH013", str(raised.exception))
+        self.assertNotIn("remote:", str(raised.exception))
 
     def test_workflow_rejection_names_the_secret(self) -> None:
         failed = subprocess.CompletedProcess(
             [], 1, "", "refusing to allow a GitHub App to create or update workflow "
                        "`.github/workflows/x.yml` without `workflows` permission")
-        with mock.patch.object(bump_next, "sh", return_value=failed):
+        with mock.patch.object(bump_next, "sh", return_value=failed), \
+                mock.patch("builtins.print"):
             with self.assertRaises(bump_next.Failure) as raised:
                 bump_next.push(ROOT, "o/r")
         self.assertIn("BUMP_NEXT_TOKEN", str(raised.exception))
