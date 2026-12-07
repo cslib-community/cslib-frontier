@@ -30,74 +30,93 @@ def post(body: str, posted: str = "2026-12-07T11:00:00Z", author: str = "alice",
     return queue_pr.ReviewPost(f"https://example.test/{posted}", posted, body, author, writer)
 
 
+MAINTAINER = queue_pr.MAINTAINER_LOGIN
+
+
 class LandRequestTests(unittest.TestCase):
-    def test_counts_only_for_this_head_from_a_maintaining_role(self) -> None:
-        roles = {"alice": "admin", "mo": "maintain", "bob": "write"}
+    def test_counts_only_for_this_head_from_the_maintainer_account(self) -> None:
         for name, body, author, found in (
-                ("admin", REQUEST, "alice", True),
-                ("maintain", f"Please land it.\n\n{REQUEST}", "mo", True),
-                ("write role", REQUEST, "bob", False),
-                ("unknown account", REQUEST, "eve", False),
-                ("another head", REQUEST.replace(SHA, "c" * 40), "alice", False),
-                ("fenced", f"```\n{REQUEST}\n```", "alice", False),
-                ("no reason", f"LAND-DIRECT head={SHA} by=maintainer reason=", "alice", False)):
+                ("maintainer", REQUEST, MAINTAINER, True),
+                ("in a longer comment", f"Please land it.\n\n{REQUEST}", MAINTAINER.lower(), True),
+                ("another account with write access", REQUEST, "bob", False),
+                ("another head", REQUEST.replace(SHA, "c" * 40), MAINTAINER, False),
+                ("fenced", f"```\n{REQUEST}\n```", MAINTAINER, False),
+                ("inside a longer fence", f"````\n```\nx\n```\n{REQUEST}\n````", MAINTAINER,
+                 False),
+                ("no reason", f"LAND-DIRECT head={SHA} by=maintainer reason=", MAINTAINER, False)):
             with self.subTest(name):
-                result = land_bump.land_request([post(body, author=author)], SHA, roles)
+                result = land_bump.land_request([post(body, author=author)], SHA)
                 self.assertEqual(result is not None, found)
 
 
 class PreconditionTests(unittest.TestCase):
-    def check(self, posts, *, freezes=(FREEZE,), roles="admin", **fields):
+    READY = (post(APPROVE), post(REQUEST, author=MAINTAINER))
+
+    def check(self, posts=READY, *, freezes=(FREEZE,), files=("lake-manifest.json", "A.lean"),
+              library=False, **fields):
         with patch.object(queue_pr, "fetch_pr",
                           return_value=pr(check_run(), queueDepth=0, **fields)), \
              patch.object(queue_pr, "fetch_review_posts", return_value=list(posts)), \
-             patch.object(queue_pr, "changes_library", return_value=False), \
-             patch.object(land_bump, "role", return_value=roles) as role, \
+             patch.object(queue_pr, "changes_library", return_value=library), \
+             patch.object(land_bump, "changed_files", return_value=set(files)), \
              patch.object(queue_freeze, "active_freezes", return_value=list(freezes)):
             try:
-                return land_bump.preconditions("o", "r", 12, SHA, NOW), role
+                return land_bump.preconditions("o", "r", 12, SHA, NOW)
             except land_bump.Refused as refused:
-                return str(refused), role
+                return str(refused)
 
     def test_everything_in_place(self) -> None:
-        (request, depth), role = self.check([post(APPROVE), post(REQUEST)])
-        self.assertEqual((request.body, depth), (REQUEST, 0))
-        role.assert_called_once_with("o", "r", "alice")  # only accounts that posted the line
+        request, depth, advisories = self.check()
+        self.assertEqual((request.body, depth, advisories), (REQUEST, 0, []))
 
     def test_each_missing_condition_is_named(self) -> None:
-        ready = [post(APPROVE), post(REQUEST)]
+        ready = list(self.READY)
         hold = post("HOLD owner=x until=2026-12-08T00:00Z reason=wait", "2026-12-07T11:30:00Z")
+        other = FREEZE._replace(holder=9)
         for name, kwargs, text in (
-                ("no approval", {"posts": [post(REQUEST)]}, "no **APPROVE** at"),
+                ("no approval", {"posts": ready[1:]}, "no **APPROVE** at"),
                 ("approval without write access",
-                 {"posts": [post(APPROVE, writer=False), post(REQUEST)]}, "write access"),
-                ("no request", {"posts": [post(APPROVE)]}, "no `LAND-DIRECT head="),
-                ("request from a write role", {"posts": ready, "roles": "write"},
-                 "no `LAND-DIRECT head="),
-                ("no freeze", {"posts": ready, "freezes": ()}, "does not hold a queue freeze"),
-                ("freeze held elsewhere", {"posts": ready, "freezes": (FREEZE._replace(holder=9),)},
-                 "does not hold a queue freeze"),
+                 {"posts": [post(APPROVE, writer=False), ready[1]]}, "write access"),
+                ("no request", {"posts": ready[:1]}, "no `LAND-DIRECT head="),
+                ("request from another account", {"posts": [ready[0], post(REQUEST)]},
+                 f"posted from the `{MAINTAINER}` account"),
+                ("no freeze", {"freezes": ()}, "does not hold a queue freeze"),
+                ("freeze held elsewhere", {"freezes": (other,)}, "does not hold a queue freeze"),
+                ("a second freeze excludes it", {"freezes": (FREEZE, other)}, "frozen by #9"),
+                ("not a pin bump", {"files": ("CslibFrontier/A.lean",)}, "changes no pin file"),
+                ("no review record on a library change", {"library": True}, "Scope:"),
                 ("hold", {"posts": ready + [hold]}, "HOLD owner=x"),
-                ("draft", {"posts": ready, "isDraft": True}, "it is a draft"),
-                ("stacked", {"posts": ready, "baseRefName": "lower"}, "based on `lower`"),
-                ("queued", {"posts": ready, "mergeQueueEntry": {"position": 1, "state": "QUEUED"}},
+                ("draft", {"isDraft": True}, "it is a draft"),
+                ("stacked", {"baseRefName": "lower"}, "based on `lower`"),
+                ("queued", {"mergeQueueEntry": {"position": 1, "state": "QUEUED"}},
                  "in the merge queue"),
-                ("moved head", {"posts": ready, "headRefOid": "c" * 40}, "its head is"),
-                ("closed", {"posts": ready, "state": "MERGED"}, "is merged")):
+                ("moved head", {"headRefOid": "c" * 40}, "its head is"),
+                ("closed", {"state": "MERGED"}, "is merged")):
             with self.subTest(name):
-                posts = kwargs.pop("posts")
-                result, _ = self.check(posts, **kwargs)
+                result = self.check(**kwargs)
                 self.assertIsInstance(result, str, name)
                 self.assertIn(text, result)
+
+    def test_free_text_holds_are_returned_as_advisories(self) -> None:
+        note = post("Please hold this until Friday.", "2026-12-07T11:40:00Z")
+        *_, advisories = self.check(list(self.READY) + [note])
+        self.assertEqual(len(advisories), 1)
+        self.assertIn("hold this until Friday", advisories[0])
+
+    def test_named_proofs_are_checked_when_the_record_has_answers(self) -> None:
+        with patch.object(queue_pr, "read_record", return_value=(None, ["a proof"])), \
+             patch.object(queue_pr, "unnamed_proofs_refusal",
+                          return_value="the review names no long proof") as named:
+            self.assertIn("names no long proof", self.check())
+        named.assert_called_once_with("o", "r", 12, SHA, ["a proof"])
 
     def test_failed_pr_checks_do_not_block(self) -> None:
         # The local build replaces the PR's cold required check.
         with patch.object(queue_pr, "fetch_pr", return_value=pr(
                 check_run(conclusion="FAILURE"), queueDepth=0)), \
-             patch.object(queue_pr, "fetch_review_posts",
-                          return_value=[post(APPROVE), post(REQUEST)]), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=list(self.READY)), \
              patch.object(queue_pr, "changes_library", return_value=False), \
-             patch.object(land_bump, "role", return_value="admin"), \
+             patch.object(land_bump, "changed_files", return_value={"lean-toolchain"}), \
              patch.object(queue_freeze, "active_freezes", return_value=[FREEZE]):
             self.assertEqual(land_bump.preconditions("o", "r", 12, SHA, NOW)[1], 0)
 
@@ -140,7 +159,20 @@ class TreeTests(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def prepare(self, base: str, head: str | None = None) -> str:
-        return land_bump.prepare_tree(self.root, self.tree, "o", "r", 12, base, head or self.head)
+        commit, built = land_bump.prepare_tree(self.root, self.tree, "o", "r", 12, base,
+                                               head or self.head)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.tree), commit)
+        return built
+
+    def test_one_run_at_a_time_may_use_a_tree(self) -> None:
+        with land_bump.exclusive(self.root, self.tree):
+            with self.assertRaisesRegex(land_bump.Refused, "another land_bump run"):
+                with land_bump.exclusive(self.root, self.tree):
+                    self.fail("the second run entered")
+            with land_bump.exclusive(self.root, self.tree.with_name("other")):
+                pass
+        with land_bump.exclusive(self.root, self.tree):
+            pass
 
     def test_the_tree_is_the_squash_of_the_head_onto_main(self) -> None:
         built = self.prepare(self.base1)
@@ -178,10 +210,13 @@ class TreeTests(unittest.TestCase):
 
 
 class LandTests(unittest.TestCase):
-    def land(self, *, merge=False, mains=(BASE,), depths=(0,), check_ok=True, dirty="",
-             merge_ok=True, rounds=3, drain=0):
-        request = post(REQUEST)
-        states = iter([(request, depth) for depth in depths] + [(request, 0)] * 10)
+    PREPARED, BUILT = "9" * 40, "7" * 40
+
+    def land(self, *, merge=False, mains=(BASE,), depths=(0,), check_ok=True, head=None,
+             dirty="", merge_ok=True, rounds=3, drain=0, landed=None, advisories=()):
+        request = post(REQUEST, author=MAINTAINER)
+        states = iter([(request, depth, list(advisories)) for depth in depths]
+                      + [(request, 0, [])] * 10)
         shas = iter(list(mains) + [mains[-1]] * 10)
         runs: list[list[str]] = []
 
@@ -189,13 +224,20 @@ class LandTests(unittest.TestCase):
             runs.append(command)
             return subprocess.CompletedProcess(command, 0 if merge_ok else 1, "", "not allowed")
 
+        def git(*args, cwd):
+            return (head or self.PREPARED) if args[0] == "rev-parse" else dirty
+
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, \
              patch.object(land_bump, "preconditions", side_effect=lambda *a: next(states)), \
              patch.object(land_bump, "main_sha", side_effect=lambda *a: next(shas)), \
-             patch.object(land_bump, "prepare_tree", return_value="t" * 40) as prepare, \
+             patch.object(land_bump, "prepare_tree",
+                          return_value=(self.PREPARED, self.BUILT)) as prepare, \
              patch.object(land_bump, "run_check", return_value=check_ok) as check, \
-             patch.object(land_bump, "git", return_value=dirty), \
+             patch.object(land_bump, "git", side_effect=git), \
+             patch.object(land_bump, "exclusive", return_value=contextlib.nullcontext()), \
+             patch.object(land_bump, "merged_commit", return_value=landed or (
+                 "e" * 40, [mains[-1]], self.BUILT)), \
              patch.object(land_bump, "gh_json", return_value={}) as posted, \
              patch.object(land_bump.subprocess, "run", side_effect=run), \
              patch.object(land_bump.time, "sleep"), \
@@ -209,25 +251,38 @@ class LandTests(unittest.TestCase):
         return code, out.getvalue(), runs, prepare, check, posted
 
     def test_without_merge_it_builds_and_stops(self) -> None:
-        code, out, runs, prepare, check, _ = self.land()
+        code, out, runs, prepare, check, _ = self.land(advisories=["u: hold this"])
         self.assertEqual(code, 0, out)
         self.assertEqual(runs, [])
         self.assertEqual(check.call_args.args[0], f"check {BASE}")
         self.assertEqual(prepare.call_args.args[5:], (BASE, SHA))
         self.assertIn("Ready: `check " + BASE, out)
+        self.assertIn("Advisory: comments since the approval", out)
+        self.assertIn("u: hold this", out)
 
-    def test_merge_pins_the_head_and_records_what_was_built(self) -> None:
-        code, out, runs, _, _, posted = self.land(merge=True, mains=(BASE, BASE, "e" * 40))
+    def test_merge_pins_the_head_and_records_the_verified_commit(self) -> None:
+        code, out, runs, _, _, posted = self.land(merge=True)
         self.assertEqual(code, 0, out)
         self.assertEqual(runs, [["gh", "pr", "merge", "12", "--repo", "o/r", "--admin",
                                  "--squash", "--match-head-commit", SHA]])
         body = posted.call_args.args[-1]
-        for part in ("e" * 40, SHA, BASE, "t" * 40, "merge queue did not build"):
+        for part in ("e" * 40, SHA, BASE, self.BUILT, "exactly what was built",
+                     "merge queue did not build"):
             self.assertIn(part, body)
+        self.assertIn("the commit that was built", out)
+
+    def test_a_landed_commit_that_differs_is_recorded_and_is_an_error(self) -> None:
+        for landed in (("e" * 40, ["c" * 40], self.BUILT),      # `main` moved under the merge
+                       ("e" * 40, [BASE], "8" * 40)):           # another tree
+            code, out, _, _, _, posted = self.land(merge=True, landed=landed)
+            self.assertIn("GhError", code)
+            self.assertIn("is not the one built", code)
+            self.assertIn("**It is not what was built**", posted.call_args.args[-1])
 
     def test_a_failed_check_or_changed_tree_never_merges(self) -> None:
         for kwargs, text in (({"check_ok": False}, "failed on"),
-                             ({"dirty": " M a.txt"}, "changed tracked files")):
+                             ({"dirty": " M a.txt"}, "no longer exactly the prepared commit"),
+                             ({"head": "3" * 40}, "no longer exactly the prepared commit")):
             code, _, runs, *_ = self.land(merge=True, **kwargs)
             self.assertIn(text, code)
             self.assertEqual(runs, [])
@@ -264,8 +319,10 @@ class MainTests(unittest.TestCase):
             with patch.object(land_bump, "land", side_effect=effect), \
                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                 self.assertEqual(land_bump.main(["12", SHA]), status)
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            land_bump.main(["12", "abc"])
+        for argv in (["12", "abc"], ["12", SHA, "--merge", "--check", "true"]):
+            with self.subTest(argv), contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit):
+                land_bump.main(argv)
 
 
 if __name__ == "__main__":

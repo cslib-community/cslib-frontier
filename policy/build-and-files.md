@@ -314,16 +314,25 @@ twice, by its PR check and by its merge group, and each catch-up push restarts t
 3. **Land it** by one of two routes.
    - *Through the queue.* `python3 scripts/queue_pr.py <PR> <head> --jump` puts it ahead of the
      entries already queued. This needs the PR's hosted check to pass first.
-   - *From a local build,* when a maintainer asks for it. The maintainer posts
-     `LAND-DIRECT head=<40-hex sha> by=<id> reason=<text>` on the PR from an account with the
-     admin or maintain role. `python3 scripts/land_bump.py <PR> <head>` then waits for the queue
-     to empty, builds the squash of that head onto current `main` in its own worktree and runs
-     `scripts/check.sh` there; with `--merge` it merges directly and records on the PR what it
-     built. This is the one standing exception to
+   - *From a local build,* when the maintainer asks for it. The maintainer posts
+     `LAND-DIRECT head=<40-hex sha> by=<id> reason=<text>` on the PR from the maintainer's own
+     GitHub account. The script can check the account and not who typed the line, so an agent
+     working under that account never posts it. `python3 scripts/land_bump.py <PR> <head>` then
+     waits for the queue to empty, builds the squash of that head onto current `main` in its own
+     worktree and runs `scripts/check.sh` there; with `--merge`, which it accepts only with that
+     default check, it merges directly. This is the one standing exception to
      [every merge goes through the queue](review.md#approve-and-queue): the request names the
-     head, the script refuses without the approval, the request and the freeze, and it rebuilds
-     if `main` moved. Only an account that GitHub lets bypass the rules of `main` can complete
-     it. Do not call a merge endpoint by hand instead.
+     head; the script refuses a PR that changes no pin file, lacks the approval, the review
+     record, the request or the freeze, or is excluded by another freeze; and it rebuilds if
+     `main` moved. Only an account that GitHub lets bypass the rules of `main` can complete it.
+     Do not call a merge endpoint by hand instead.
+
+     GitHub's merge pins the PR's head, not the commit of `main` it lands on. The script checks
+     that `main` is the commit it built on and that the queue is empty immediately before
+     merging, then reads the PR's merge commit and compares its parent and tree with the build.
+     It records the result on the PR and fails loudly if they differ. During those seconds
+     nobody with bypass rights pushes to or merges into `main`; that is the one gap the freeze
+     does not close.
 4. **Other PRs repair afterwards.** A PR that breaks under the new pins is fixed by its author
    after the bump lands, by merging `main`. During the freeze, admit only a fix that the bump's
    own build needs on `main` first (`queue_freeze.py admit`), preferably one that builds under
