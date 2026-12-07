@@ -280,12 +280,19 @@ theorem satisfiable_countTwo_iff (m : ℕ) : (countTwo m).Satisfiable ↔ Even m
     exact iff_of_true (satisfiable_countTwo_two_mul k) ⟨k, two_mul k⟩
   · exact iff_of_false (not_satisfiable_countTwo n) (by rintro ⟨k, hk⟩; omega)
 
-/-- Every clause of `CNF.countTwo m` has at most `max m 2` literals. -/
+/-- Every clause of `CNF.countTwo m` has at most `m` literals. -/
 theorem length_le_of_mem_countTwo {c : Clause (CountEdge m)} (hc : c ∈ countTwo m) :
-    c.length ≤ max m 2 := by
-  rcases mem_countTwo.mp hc with ⟨u, rfl⟩ | ⟨u, v, w, -, huv, huw, rfl⟩
+    c.length ≤ m := by
+  rcases mem_countTwo.mp hc with ⟨u, rfl⟩ | ⟨u, v, w, hvw, huv, huw, rfl⟩
   · exact (List.length_filterMap_le _ _).trans (by simp)
-  · simp [atMostOneClause]
+  · simp only [atMostOneClause, List.length_cons, List.length_nil]
+    have := u.isLt
+    have := v.isLt
+    have := w.isLt
+    have := Fin.val_ne_of_ne huv
+    have := Fin.val_ne_of_ne huw
+    have : v.val < w.val := hvw
+    omega
 
 /-- `CNF.countTwo m` has at most `m + m ^ 3` clauses. -/
 theorem length_countTwo_le (m : ℕ) : (countTwo m).length ≤ m + m ^ 3 := by

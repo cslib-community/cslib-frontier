@@ -1573,8 +1573,6 @@ private theorem card_bfsBall_ge_two_pow_add_one
     (hminDeg : ∀ v ∈ V', 3 ≤ cellDeg P E' v) {L : ℕ}
     (hno_excess : ∀ r ≤ L,
       (inducedEdges P E' (bfsBall P E' v₀ r)).card ≤ (bfsBall P E' v₀ r).card)
-    (htree_lb : ∀ r,
-      (bfsBall P E' v₀ r).card ≤ (inducedEdges P E' (bfsBall P E' v₀ r)).card + 1)
     {r : ℕ} (hr1 : 1 ≤ r) (hrL : r ≤ L) :
     2 ^ r + 1 ≤ (bfsBall P E' v₀ r).card := by
   induction r with
@@ -1610,7 +1608,6 @@ private theorem card_bfsBall_ge_two_pow_add_one
               Finset.sum_le_sum fun v hv => hminDeg v (bfsBall_subset_V' P hv₀ hV'ends r hv)
       have hex_r := hno_excess r (by omega)
       have hex_s := hno_excess (r + 1) hrL
-      have htree_r := htree_lb r
       have hdisj : Disjoint (inducedEdges P E' (bfsBall P E' v₀ r))
           (boundaryEdges P E' (bfsBall P E' v₀ r)) := by
         rw [Finset.disjoint_left]
@@ -1685,14 +1682,8 @@ theorem static_cellProbe_twoProbe_quadratic_break_lb
     have hlb := card_le_card_cells_of_isKSurjective hf P hsol J (by omega)
     unfold edgeEnds at hUlt
     omega
-  have htree_lb : ∀ r,
-      (bfsBall P E' v₀ r).card ≤ (inducedEdges P E' (bfsBall P E' v₀ r)).card + 1 := by
-    intro r
-    obtain ⟨T, hTsub, hTcard, -⟩ := bfs_tree_and_excess_bound P E' v₀ hnoLoop' r
-    have hle := Finset.card_le_card hTsub
-    omega
   have hL_ge : 2 ^ L + 1 ≤ (bfsBall P E' v₀ L).card :=
-    card_bfsBall_ge_two_pow_add_one P hv₀ hV'ends hnoLoop' hminDeg hno_excess htree_lb
+    card_bfsBall_ge_two_pow_add_one P hv₀ hV'ends hnoLoop' hminDeg hno_excess
       (by omega) le_rfl
   have hL_le : (bfsBall P E' v₀ L).card ≤ S := by
     simpa using Finset.card_le_univ (bfsBall P E' v₀ L)

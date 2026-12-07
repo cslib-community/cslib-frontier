@@ -68,13 +68,16 @@ theorem polyEvalModP_twoProbe_concrete_lb {S : ℕ}
   have : Fact (Nat.Prime 101) := ⟨by decide⟩
   exact polyEvalModP_twoProbe_quadratic_break_lb (by decide) P hsol (by decide)
 
+/-- Non-trivial Siegel cell-sampling witness with `N = 100, K = 10, p = 101, r = 9`:
+`100 * 8 ^ 2 < 10 * S ^ 2` forces `S ≥ 26`, which strictly beats both `r = 9` (the `hS` hypothesis)
+and `K = 10` (`K`-surjectivity). -/
 theorem polyEvalModP_siegel_concrete_lb {S : ℕ}
-    (P : NonAdaptiveStaticScheme (Fin 10 → ZMod 11) (Fin 11) Bool S 1 2)
-    (hsol : P.Solves (polyEvalModP 11 10 11)) (hS : 9 ≤ S) :
-    11 * 8 ^ 2 < 10 * S ^ 2 := by
-  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+    (P : NonAdaptiveStaticScheme (Fin 10 → ZMod 101) (Fin 100) Bool S 1 2)
+    (hsol : P.Solves (polyEvalModP 101 10 100)) (hS : 9 ≤ S) :
+    100 * 8 ^ 2 < 10 * S ^ 2 := by
+  have : Fact (Nat.Prime 101) := ⟨by decide⟩
   exact siegel_cell_sampling_pow_lb
-    (polyEvalModP_isKSurjective (p := 11) (K := 10) (N := 11) (by decide))
+    (polyEvalModP_isKSurjective (p := 101) (K := 10) (N := 100) (by decide))
     P hsol (r := 9) (by decide) hS (by decide)
 
 end CslibFrontierTests.Computability.CellProbe.StaticLocalPRG

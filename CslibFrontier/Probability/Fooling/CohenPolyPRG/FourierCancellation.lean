@@ -38,10 +38,9 @@ Lovett, Tal, and Viola ([CHLLTV2026], formalized in
 `CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation`), providing the core Fourier
 engine behind Gil Cohen's expander-walk and polarizing-walk fooling theorems ([Cohen2026PolyPRG]):
 
-1. **Affine and additive invariance of `lowDegree (ZMod 2)`:**
-   Substituting any `ZMod 2`-affine map `x i = xor (c i) (parityOn (A i) w)` (and in particular any
-   `AddMonoidHom` `BitString m →+ BitString n`, restriction, or disjoint-block parity involution)
-   preserves `lowDegree (ZMod 2) · d` (`comp_affine_mem_lowDegree`, `comp_addHom_mem_lowDegree`).
+1. **Affine invariance of `lowDegree R` in characteristic `2`:**
+   Substituting any affine map `x i = xor (c i) (parityOn (A i) w)` preserves `lowDegree R · d`
+   over any commutative ring `R` of characteristic `2` (`comp_affine_mem_lowDegree`).
 2. **Disjoint-block signed level-`k` cancellation (`abs_sum_disjoint_fourierCoeff_polySign_le`):**
    Embedding `k` pairwise disjoint coordinate blocks `B₀, …, B_{k-1} ⊆ Fin n` into the `k` blocks
    of `xorMajority k (2 * m + 1)`, dividing by the singleton majority coefficient
@@ -58,9 +57,8 @@ engine behind Gil Cohen's expander-walk and polarizing-walk fooling theorems ([C
 
 ## Main results
 
-* `Cslib.Probability.CohenPolyPRG.comp_affine_mem_lowDegree`,
-  `Cslib.Probability.CohenPolyPRG.comp_addHom_mem_lowDegree`: affine and additive invariance of
-  `lowDegree (ZMod 2)`.
+* `Cslib.Probability.CohenPolyPRG.comp_affine_mem_lowDegree`: affine invariance of `lowDegree R`
+  in characteristic `2`.
 * `Cslib.Probability.CohenPolyPRG.abs_sum_disjoint_fourierCoeff_polySign_le`: disjoint-block signed
   level-`k` Fourier bound `≤ (2 * √2 * d) ^ k`.
 * `Cslib.Probability.CohenPolyPRG.abs_sum_level_fourierCoeff_polySign_le`: unrestricted signed
@@ -81,73 +79,37 @@ namespace Cslib.Probability.CohenPolyPRG
 open Finset Cslib.BitString
 open scoped BigOperators
 
-/-! ### 1. Affine and additive invariance of `lowDegree (ZMod 2)` -/
+/-! ### 1. Affine invariance of `lowDegree` in characteristic `2` -/
 
-private theorem bitVal_zmod2_parityOn {m : ℕ} (A : Finset (Fin m)) (w : BitString m) :
-    bitVal (ZMod 2) (parityOn A w) = ∑ j ∈ A, bitVal (ZMod 2) (w j) := by
+private theorem bitVal_parityOn_of_char_two {R : Type*} [CommRing R] [CharP R 2] {κ : Type*}
+    (A : Finset κ) (w : κ → Bool) :
+    bitVal R (parityOn A w) = ∑ j ∈ A, bitVal R (w j) := by
+  classical
   induction A using Finset.induction_on with
   | empty => simp [parityOn, bitVal]
   | insert j s hj ih =>
     rw [parityOn_insert hj, sum_insert hj, bitVal_xor_of_char_two, ih]
 
-/-- Substituting any `ZMod 2`-affine map `w ↦ fun i => xor (c i) (parityOn (A i) w)` preserves
-`lowDegree (ZMod 2) · d`. -/
-theorem comp_affine_mem_lowDegree {n m d : ℕ} (A : Fin n → Finset (Fin m)) (c : BitString n)
-    {p : BitString n → ZMod 2} (hp : p ∈ lowDegree (ZMod 2) (Fin n) d) :
-    (fun w : BitString m => p (fun i => xor (c i) (parityOn (A i) w))) ∈
-      lowDegree (ZMod 2) (Fin m) d := by
-  let L : BitString m → BitString n := fun w i => xor (c i) (parityOn (A i) w)
-  have hcoord (i : Fin n) : (fun w : BitString m => bitVal (ZMod 2) (L w i)) ∈
-      lowDegree (ZMod 2) (Fin m) 1 := by
-    have heq : (fun w : BitString m => bitVal (ZMod 2) (L w i)) =
-        (fun _ => bitVal (ZMod 2) (c i)) +
-          ∑ j ∈ A i, fun w : BitString m => bitVal (ZMod 2) (w j) := by
+/-- Substituting any affine map `w ↦ fun i => xor (c i) (parityOn (A i) w)` preserves
+`lowDegree R · d` over any commutative ring `R` of characteristic `2`. -/
+theorem comp_affine_mem_lowDegree {R : Type*} [CommRing R] [CharP R 2] {ι κ : Type*} {d : ℕ}
+    (A : ι → Finset κ) (c : ι → Bool)
+    {p : (ι → Bool) → R} (hp : p ∈ lowDegree R ι d) :
+    (fun w : κ → Bool => p (fun i => xor (c i) (parityOn (A i) w))) ∈
+      lowDegree R κ d := by
+  let L : (κ → Bool) → ι → Bool := fun w i => xor (c i) (parityOn (A i) w)
+  have hcoord (i : ι) : (fun w : κ → Bool => bitVal R (L w i)) ∈
+      lowDegree R κ 1 := by
+    have heq : (fun w : κ → Bool => bitVal R (L w i)) =
+        (fun _ => bitVal R (c i)) +
+          ∑ j ∈ A i, fun w : κ → Bool => bitVal R (w j) := by
       funext w
-      simp only [L, Pi.add_apply, Finset.sum_apply, bitVal_xor_of_char_two, bitVal_zmod2_parityOn]
+      simp only [L, Pi.add_apply, Finset.sum_apply, bitVal_xor_of_char_two,
+        bitVal_parityOn_of_char_two]
     rw [heq]
     exact Submodule.add_mem _ (const_mem_lowDegree 1 _)
       (Submodule.sum_mem _ fun j _ => bitVal_mem_lowDegree j)
   exact comp_mem_lowDegree hcoord hp
-
-/-- Substituting any additive map `L : BitString m →+ BitString n` preserves
-`lowDegree (ZMod 2) · d`. -/
-theorem comp_addHom_mem_lowDegree {n m d : ℕ} (L : BitString m →+ BitString n)
-    {p : BitString n → ZMod 2} (hp : p ∈ lowDegree (ZMod 2) (Fin n) d) :
-    (fun w : BitString m => p (L w)) ∈ lowDegree (ZMod 2) (Fin m) d := by
-  let A : Fin n → Finset (Fin m) := fun i =>
-    univ.filter fun j : Fin m => L (Function.update (0 : BitString m) j true) i = true
-  have hLw : ∀ w : BitString m, L w = fun i => xor false (parityOn (A i) w) := by
-    intro w
-    have hw : w = ∑ j : Fin m,
-        if w j = true then Function.update (0 : BitString m) j true else 0 := by
-      funext k
-      rw [Finset.sum_apply, Finset.sum_eq_single k]
-      · cases w k
-        · simp; rfl
-        · simp
-      · intro j _ hjk
-        split_ifs <;> simp [Function.update_of_ne (Ne.symm hjk)]
-      · intro h; exact absurd (mem_univ k) h
-    conv_lhs => rw [hw]
-    rw [map_sum]
-    funext i
-    rw [Finset.sum_apply, Bool.false_xor, parityOn_eq_sum]
-    have hterm (j : Fin m) :
-        L (if w j = true then Function.update (0 : BitString m) j true else 0) i =
-          if j ∈ A i then w j else 0 := by
-      simp only [A, mem_filter, mem_univ, true_and]
-      cases h1 : w j
-      · simp
-      · cases h2 : L (Function.update (0 : BitString m) j true) i
-        · simp [h2]; rfl
-        · simp [h2]
-    simp_rw [hterm]
-    rw [← Finset.sum_filter]
-    refine Finset.sum_congr (by ext j; simp) fun j _ => rfl
-  have hfun : (fun w : BitString m => p (L w)) =
-      fun w => p (fun i => xor false (parityOn (A i) w)) := funext fun w => by rw [hLw w]
-  rw [hfun]
-  exact comp_affine_mem_lowDegree A (fun _ => false) hp
 
 /-! ### 2. Central binomial lower bound and majority Fourier decay -/
 
@@ -673,16 +635,23 @@ private theorem abs_sum_disjoint_fourierCoeff_polySign_sign_le {n k d : ℕ} (hk
   linarith [hbound m hm_ge]
 
 /-- **Disjoint-block signed level-`k` Fourier cancellation bound** ([CHLLTV2026],
-[Cohen2026PolyPRG]): for every `p ∈ lowDegree (ZMod 2) (Fin n) d`, `k ≥ 1`, pairwise disjoint
+[Cohen2026PolyPRG]): for every `p ∈ lowDegree (ZMod 2) (Fin n) d`, pairwise disjoint
 blocks `B : Fin k → Finset (Fin n)`, and vectors `v : Fin k → Fin n → ℝ` bounded in `[-1, 1]`,
 `|∑ f ∈ piFinset B, fourierCoeff (polySign p) (univ.image f) * ∏ a, v a (f a)| ≤ (2 √2 d) ^ k`. -/
-theorem abs_sum_disjoint_fourierCoeff_polySign_le {n k d : ℕ} (hk : 1 ≤ k)
+theorem abs_sum_disjoint_fourierCoeff_polySign_le {n k d : ℕ}
     {p : BitString n → ZMod 2} (hp : p ∈ lowDegree (ZMod 2) (Fin n) d)
     (B : Fin k → Finset (Fin n)) (hB : Pairwise fun a b => Disjoint (B a) (B b))
     (v : Fin k → Fin n → ℝ) (hv : ∀ a i, |v a i| ≤ 1) :
     |∑ f ∈ Fintype.piFinset B,
         fourierCoeff (polySign p) (univ.image f) * ∏ a : Fin k, v a (f a)| ≤
       (2 * Real.sqrt 2 * (d : ℝ)) ^ k := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · have hpi : Fintype.piFinset B = {Fin.elim0} := by
+      ext f
+      exact ⟨fun _ => mem_singleton.2 (Subsingleton.elim _ _),
+        fun _ => Fintype.mem_piFinset.2 fun a => a.elim0⟩
+    simp only [hpi, sum_singleton, univ_eq_empty, image_empty, prod_empty, mul_one, pow_zero]
+    exact abs_fourierCoeff_le_one_of_abs_le_one (fun x => (abs_polySign p x).le) ∅
   -- Collapse `v` to a single vector `w : Fin n → ℝ` using pairwise disjointness of `B`.
   let w : Fin n → ℝ := fun i =>
     if h : ∃ a : Fin k, i ∈ B a then v h.choose i else 0
@@ -915,14 +884,19 @@ private theorem expect_disjointBlock_coloring_eq {n k : ℕ} (hk : 0 < k)
     simp [hempty]
 
 /-- **Unrestricted signed level-`k` Fourier cancellation bound** ([CHLLTV2026], [Cohen2026PolyPRG]):
-for every `p ∈ lowDegree (ZMod 2) (Fin n) d`, `k ≥ 1`, and `v : Fin n → ℝ` with `|v i| ≤ 1`,
+for every `p ∈ lowDegree (ZMod 2) (Fin n) d` and `v : Fin n → ℝ` with `|v i| ≤ 1`,
 `|∑ S with #S = k, fourierCoeff (polySign p) S * ∏ i ∈ S, v i| ≤ (8 * d) ^ k`. -/
-theorem abs_sum_level_fourierCoeff_polySign_le {n k d : ℕ} (hk : 1 ≤ k)
+theorem abs_sum_level_fourierCoeff_polySign_le {n k d : ℕ}
     {p : BitString n → ZMod 2} (hp : p ∈ lowDegree (ZMod 2) (Fin n) d)
     (v : Fin n → ℝ) (hv : ∀ i, |v i| ≤ 1) :
     |∑ S : Finset (Fin n) with #S = k, fourierCoeff (polySign p) S * ∏ i ∈ S, v i| ≤
       (8 * (d : ℝ)) ^ k := by
-  have hk_pos : 0 < k := by omega
+  rcases Nat.eq_zero_or_pos k with rfl | hk_pos
+  · have hfilt : (univ : Finset (Finset (Fin n))).filter (fun S => #S = 0) = {∅} := by
+      ext S
+      simp
+    simp only [hfilt, sum_singleton, prod_empty, mul_one, pow_zero]
+    exact abs_fourierCoeff_le_one_of_abs_le_one (fun x => (abs_polySign p x).le) ∅
   have : Nonempty (Fin k) := ⟨⟨0, hk_pos⟩⟩
   let B (c : Fin n → Fin k) (a : Fin k) : Finset (Fin n) := univ.filter fun i => c i = a
   have hB_disj (c : Fin n → Fin k) : Pairwise fun a b => Disjoint (B c a) (B c b) :=
@@ -935,7 +909,7 @@ theorem abs_sum_level_fourierCoeff_polySign_le {n k d : ℕ} (hk : 1 ≤ k)
       |∑ f ∈ Fintype.piFinset (B c),
           fourierCoeff (polySign p) (univ.image f) * ∏ a : Fin k, v (f a)| ≤
         (2 * Real.sqrt 2 * (d : ℝ)) ^ k :=
-    abs_sum_disjoint_fourierCoeff_polySign_le hk hp (B c) (hB_disj c) (fun _ => v) (fun _ => hv)
+    abs_sum_disjoint_fourierCoeff_polySign_le hp (B c) (hB_disj c) (fun _ => v) (fun _ => hv)
   have havg_le :
       |((Nat.factorial k : ℝ) / (k : ℝ) ^ k) *
           ∑ S : Finset (Fin n) with #S = k, fourierCoeff (polySign p) S * ∏ i ∈ S, v i| ≤

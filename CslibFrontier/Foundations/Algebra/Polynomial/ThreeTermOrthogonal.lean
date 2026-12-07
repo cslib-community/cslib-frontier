@@ -352,7 +352,7 @@ theorem eval_pos_of_lt_smallestRoot {k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ N) {x 
         ⟨hneg.le, h0pos.le⟩
     exact absurd (F.smallestRoot_le_of_isRoot hk1 hk hc0) (not_le_of_gt (hcI.2.trans_lt hx))
 
-theorem cd_sum_at_pos {k : ℕ} (hk : k ≤ N) (u : ℝ) :
+private theorem cd_sum_at_pos {k : ℕ} (hk : k ≤ N) (u : ℝ) :
     1 ≤ ∑ j ∈ range (k + 1), F.dualWeight j * ((F.poly j).eval u) ^ 2 := by
   have hnn : ∀ j ∈ range (k + 1), 0 ≤ F.dualWeight j * ((F.poly j).eval u) ^ 2 := fun j hj =>
     mul_nonneg (F.dualWeight_pos j (by have := mem_range.mp hj; omega)).le (sq_nonneg _)

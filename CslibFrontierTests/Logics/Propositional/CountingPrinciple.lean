@@ -48,7 +48,7 @@ example :
 
 example :
     (countTwo 3).length ≤ 3 + 3 ^ 3 ∧
-    ∀ c ∈ countTwo 3, c.length ≤ max 3 2 :=
+    ∀ c ∈ countTwo 3, c.length ≤ 3 :=
   ⟨length_countTwo_le 3, fun _ hc => length_le_of_mem_countTwo hc⟩
 
 end CslibFrontierTests.Logics.Propositional.CountingPrinciple

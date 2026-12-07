@@ -553,7 +553,7 @@ theorem isEmpty_iso_cfiGraph_of_sum_ne (hm : 3 ≤ m) {f g : Fin m → ZMod 2}
     (hsum : ∑ v, f v ≠ ∑ v, g v) : IsEmpty (cfiGraph m f ≃g cfiGraph m g) := by
   have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
   exact ⟨fun φ =>
-    (isEmpty_iso_cfiGraphOn_of_sum_ne ⟨preconnected_top⟩ (by simpa using hm) hsum).false
+    (isEmpty_iso_cfiGraphOn_of_sum_ne ⟨preconnected_top⟩ hsum).false
       ((cfiGraphIsoCfiGraphOnTop f).symm.trans (φ.trans (cfiGraphIsoCfiGraphOnTop g)))⟩
 
 /-- `¬ Nonempty` form of `SimpleGraph.isEmpty_iso_cfiGraph_of_sum_ne`. -/
@@ -567,8 +567,7 @@ the same `ZMod 2`-sum. -/
 theorem nonempty_iso_cfiGraph_iff_sum_eq (hm : 3 ≤ m) {f g : Fin m → ZMod 2} :
     Nonempty (cfiGraph m f ≃g cfiGraph m g) ↔ ∑ v, f v = ∑ v, g v := by
   have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
-  rw [← nonempty_iso_cfiGraphOn_iff_sum_eq (B := (⊤ : SimpleGraph (Fin m))) ⟨preconnected_top⟩
-    (by simpa using hm)]
+  rw [← nonempty_iso_cfiGraphOn_iff_sum_eq (B := (⊤ : SimpleGraph (Fin m))) ⟨preconnected_top⟩]
   exact ⟨fun ⟨φ⟩ => ⟨(cfiGraphIsoCfiGraphOnTop f).symm.trans
       (φ.trans (cfiGraphIsoCfiGraphOnTop g))⟩,
     fun ⟨ψ⟩ => ⟨(cfiGraphIsoCfiGraphOnTop f).trans

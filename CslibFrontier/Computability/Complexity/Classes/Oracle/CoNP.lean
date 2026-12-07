@@ -20,7 +20,7 @@ import Mathlib.Algebra.MonoidAlgebra.Cardinal
 /-!
 # Relativizations of `NP` versus `coNP`
 
-Baker, Gill and Solovay [BakerGillSolovay1975] show (Theorems 1 and 3) that the `NP =? coNP`
+Baker, Gill and Solovay [BakerGillSolovay1975] show (Theorems 1 and 4) that the `NP =? coNP`
 question cannot be settled by relativizing techniques: there is an oracle relative to which `NP` and
 `coNP` coincide, and another relative to which they differ.
 
@@ -61,7 +61,7 @@ length `n`):
   language is not in `coNP` relative to that oracle.
 * `Cslib.Complexity.exists_NPWithOracle_ne_coNPWithOracle`: relative to some oracle, `NP ≠ coNP`.
 * `Cslib.Complexity.baker_gill_solovay_coNP`: the two-sided relativization barrier for `NP =? coNP`
-  ([Baker, Gill and Solovay, Theorems 1 and 3][BakerGillSolovay1975]).
+  ([Baker, Gill and Solovay, Theorems 1 and 4][BakerGillSolovay1975]).
 
 ## References
 
@@ -327,7 +327,7 @@ end CoNPDiagonal
 
 open Classical CoNPDiagonal in
 /-- **Baker–Gill–Solovay `coNP` lower bound**
-([Baker, Gill and Solovay, Theorem 3][BakerGillSolovay1975]):
+([Baker, Gill and Solovay, Theorem 4][BakerGillSolovay1975]):
 for some oracle language `B`, `unaryLengthLanguage B` does not belong to `coNP` relative to `B`. -/
 theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
     ∃ B : Set (List Bool), unaryLengthLanguage B ∉ coNPWithOracle B encBits := by
@@ -351,7 +351,7 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
     V (List.replicate n true, w) = true
   cases V (List.replicate n true, w) <;> rfl
 
-/-- **Baker–Gill–Solovay, Theorem 3** [BakerGillSolovay1975]: relative to some oracle language `B`,
+/-- **Baker–Gill–Solovay, Theorem 4** [BakerGillSolovay1975]: relative to some oracle language `B`,
 `NP` and `coNP` differ. -/
 theorem exists_NPWithOracle_ne_coNPWithOracle :
     ∃ B : Set (List Bool), NPWithOracle B encBits ≠ coNPWithOracle B encBits := by
@@ -359,7 +359,7 @@ theorem exists_NPWithOracle_ne_coNPWithOracle :
   exact ⟨B, fun h => hB (h ▸ unaryLengthLanguage_mem_NPWithOracle B)⟩
 
 /-- **Baker–Gill–Solovay `coNP` relativization barrier** ([Baker, Gill and Solovay, Theorems 1 and
-3][BakerGillSolovay1975]): there is an oracle relative to which `NP = coNP` and another relative to
+4][BakerGillSolovay1975]): there is an oracle relative to which `NP = coNP` and another relative to
 which `NP ≠ coNP`. -/
 theorem baker_gill_solovay_coNP :
     (∃ A : Set (List Bool), NPWithOracle A encBits = coNPWithOracle A encBits) ∧

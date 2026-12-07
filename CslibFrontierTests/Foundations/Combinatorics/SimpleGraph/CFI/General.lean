@@ -41,9 +41,18 @@ example :
     Nonempty (cfiGraphOn (pathGraph 3) 0 ≃g
       cfiGraphOn (pathGraph 3) (Pi.single 0 1 + Pi.single 2 1)) ∧
       IsEmpty (cfiGraphOn (pathGraph 3) 0 ≃g cfiGraphOn (pathGraph 3) (Pi.single 0 1)) := by
-  refine ⟨(nonempty_iso_cfiGraphOn_iff_sum_eq (connected_pathGraph_add_one 2) (by decide)).2
-    (by decide), isEmpty_iso_cfiGraphOn_of_sum_ne (connected_pathGraph_add_one 2) (by decide)
-    (by decide)⟩
+  refine ⟨(nonempty_iso_cfiGraphOn_iff_sum_eq (connected_pathGraph_add_one 2)).2 (by decide),
+    isEmpty_iso_cfiGraphOn_of_sum_ne (connected_pathGraph_add_one 2) (by decide)⟩
+
+/-- Boundary classification on `pathGraph 1` (`card V = 1`) and `pathGraph 2` (`card V = 2`). -/
+example :
+    IsEmpty (cfiGraphOn (pathGraph 1) 0 ≃g cfiGraphOn (pathGraph 1) (Pi.single 0 1)) ∧
+      Nonempty (cfiGraphOn (pathGraph 2) 0 ≃g
+        cfiGraphOn (pathGraph 2) (Pi.single 0 1 + Pi.single 1 1)) ∧
+      IsEmpty (cfiGraphOn (pathGraph 2) 0 ≃g cfiGraphOn (pathGraph 2) (Pi.single 0 1)) :=
+  ⟨isEmpty_iso_cfiGraphOn_of_sum_ne (connected_pathGraph_add_one 0) (by decide),
+    (nonempty_iso_cfiGraphOn_iff_sum_eq (connected_pathGraph_add_one 1)).2 (by decide),
+    isEmpty_iso_cfiGraphOn_of_sum_ne (connected_pathGraph_add_one 1) (by decide)⟩
 
 /-- Along the single-edge walk `0 ⟶ 1` in `pathGraph 4`, `cfiSingleWalkIso` preserves fibers and
 acts as `CFIVertexOn.castAway` on a gadget vertex supported at `3`. -/

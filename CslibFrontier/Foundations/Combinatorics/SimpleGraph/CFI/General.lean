@@ -41,12 +41,14 @@ vertex `v : V` by the parity gadget of assignments `α : {w : V // B.Adj v w} �
   (`SimpleGraph.fiber_cfiSingleWalkIso`) and acts as `CFIVertexOn.castAway` on every vertex whose
   base-vertex support is disjoint from `p.support`
   (`SimpleGraph.cfiSingleWalkIso_castAway_of_disjoint`).
-* **Exact isomorphism classification.** When `B` is connected on at least `3` vertices,
-  `cfiGraphOn B f` and `cfiGraphOn B g` are isomorphic if and only if `∑ v, f v = ∑ v, g v`
-  (`SimpleGraph.nonempty_iso_cfiGraphOn_iff_sum_eq`, [CaiFurerImmerman1992], Section 6). Every
-  connected base graph on at least `3` vertices has at least one endpoint of degree `≥ 2` on every
-  edge, so uncoloring via triangles recovers the three vertex sorts (`gadget`, `edge`, `apex`) and
-  induces an automorphism `B ≃g B` without requiring minimum degree `≥ 2`.
+* **Exact isomorphism classification.** When `B` is connected, `cfiGraphOn B f` and `cfiGraphOn B g`
+  are isomorphic if and only if `∑ v, f v = ∑ v, g v`
+  (`SimpleGraph.nonempty_iso_cfiGraphOn_iff_sum_eq`, [CaiFurerImmerman1992], Section 6). For
+  `Fintype.card V = 1` the two parity classes have `1` and `0` vertices; for `Fintype.card V = 2`
+  (`K_2`) the even twist has a universal vertex while the odd twist does not; and for
+  `3 ≤ Fintype.card V`, every edge has at least one endpoint of degree `≥ 2`, so uncoloring via
+  triangles recovers the three vertex sorts (`gadget`, `edge`, `apex`) and induces an automorphism
+  `B ≃g B` without requiring minimum degree `≥ 2`.
 * **Exact vertex count.** When every vertex of `B` has at least one neighbor (in particular, when
   `B` is connected on at least `2` vertices), the number of vertices of `cfiGraphOn B f` is
   `(∑ v, 2 ^ (B.degree v - 1)) + 3 * B.edgeFinset.card` (`SimpleGraph.card_cfiVertexOn_eq`),
@@ -70,7 +72,7 @@ vertex `v : V` by the parity gadget of assignments `α : {w : V // B.Adj v w} �
   fiber preservation and support-disjoint invariance of walk-twist isomorphisms.
 * `SimpleGraph.isEmpty_iso_cfiGraphOn_of_sum_ne`,
   `SimpleGraph.nonempty_iso_cfiGraphOn_iff_sum_eq`: `cfiGraphOn B f` and `cfiGraphOn B g` are
-  isomorphic iff `∑ v, f v = ∑ v, g v` for connected `B` on at least `3` vertices.
+  isomorphic iff `∑ v, f v = ∑ v, g v` for any connected finite base graph `B`.
 
 ## References
 
@@ -1049,7 +1051,7 @@ private theorem sum_symm_zero_diag_on (F : V → V → ZMod 2)
   exact sum_symm_zero_diag_fin (fun i j => F (e i) (e j)) (fun _ _ => hsymm _ _)
     (fun _ => hdiag _)
 
-private theorem sum_eq_of_iso_on (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
+private theorem sum_eq_of_iso_on_of_three_le (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
     ∑ v : V, f v = ∑ v : V, g v := by
   set π := isoBaseEquivOn hB hV φ
@@ -1094,13 +1096,116 @@ private theorem sum_eq_of_iso_on (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
   rw [← π.sum_comp g]
   simp only [hv_eq, Finset.sum_add_distrib, sum_symm_zero_diag_on F hF_symm hF_diag, add_zero]
 
+private theorem sum_eq_of_iso_on_of_card_eq_one (hcard : Fintype.card V = 1)
+    {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
+    ∑ v : V, f v = ∑ v : V, g v := by
+  obtain ⟨u, hu⟩ := Fintype.card_eq_one_iff.1 hcard
+  have hsum : ∀ h : V → ZMod 2, ∑ v : V, h v = h u := fun h =>
+    Fintype.sum_eq_single u fun v hv => absurd (hu v) hv
+  have hnoAdj : ∀ v w : V, ¬ B.Adj v w := fun v w hvw =>
+    B.ne_of_adj hvw ((hu v).trans (hu w).symm)
+  have hne : ∀ h : V → ZMod 2, Nonempty (CFIVertexOn B h) ↔ h u = 0 := by
+    intro h
+    have : IsEmpty {w : V // B.Adj u w} := ⟨fun w => hnoAdj u w.val w.property⟩
+    refine ⟨fun ⟨x⟩ => ?_, fun h0 => ⟨.gadget u isEmptyElim (by simp [h0])⟩⟩
+    cases x with
+    | gadget v α hα =>
+      obtain rfl := hu v
+      simpa using hα.symm
+    | edge e he _ | apex e he =>
+      induction e using Sym2.ind with
+      | _ v w => exact absurd he (hnoAdj v w)
+  have hiff : f u = 0 ↔ g u = 0 := by
+    rw [← hne f, ← hne g]
+    exact ⟨fun ⟨x⟩ => ⟨φ x⟩, fun ⟨y⟩ => ⟨φ.symm y⟩⟩
+  have hz : ∀ a b : ZMod 2, (a = 0 ↔ b = 0) → a = b := by decide
+  rw [hsum f, hsum g]
+  exact hz (f u) (g u) hiff
+
+private theorem sum_eq_of_iso_on_of_card_eq_two (hB : B.Connected) (hcard : Fintype.card V = 2)
+    {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
+    ∑ v : V, f v = ∑ v : V, g v := by
+  obtain ⟨u, v, huv, huniv⟩ :=
+    Finset.card_eq_two.1 (show (Finset.univ : Finset V).card = 2 from hcard)
+  have hmem : ∀ z : V, z = u ∨ z = v := fun z => by
+    simpa [huniv] using Finset.mem_univ z
+  have hadj : B.Adj u v := by
+    obtain ⟨w, huw⟩ := connected_exists_adj hB (by omega) u
+    exact (hmem w).resolve_left (B.ne_of_adj huw).symm ▸ huw
+  have hedge : ∀ e ∈ B.edgeSet, e = s(u, v) := fun e he => by
+    induction e using Sym2.ind with
+    | _ a b =>
+      have hab : B.Adj a b := he
+      rcases hmem a with rfl | rfl <;> rcases hmem b with rfl | rfl
+      · exact absurd hab (B.loopless.irrefl _)
+      · rfl
+      · exact Sym2.eq_swap
+      · exact absurd hab (B.loopless.irrefl _)
+  have hu_adj : ∀ w : {w : V // B.Adj u w}, w = ⟨v, hadj⟩ := fun w =>
+    Subtype.ext <| (hmem w.val).resolve_left (B.ne_of_adj w.property).symm
+  have hv_adj : ∀ w : {w : V // B.Adj v w}, w = ⟨u, hadj.symm⟩ := fun w =>
+    Subtype.ext <| (hmem w.val).resolve_right (B.ne_of_adj w.property).symm
+  let gu (h : V → ZMod 2) : CFIVertexOn B h :=
+    .gadget u (fun _ => h u) (Fintype.sum_eq_single ⟨v, hadj⟩ fun w hw => absurd (hu_adj w) hw)
+  let gv (h : V → ZMod 2) : CFIVertexOn B h :=
+    .gadget v (fun _ => h v) (Fintype.sum_eq_single ⟨u, hadj.symm⟩ fun w hw => absurd (hv_adj w) hw)
+  have huni : ∀ h : V → ZMod 2,
+      (∃ x : CFIVertexOn B h, ∀ y, y ≠ x → (cfiGraphOn B h).Adj x y) ↔ h u = h v := by
+    intro h
+    refine ⟨fun ⟨x, hx⟩ => ?_, fun huv_eq => ⟨.edge s(u, v) hadj (h u), fun y hy => ?_⟩⟩
+    · by_contra hne
+      cases x with
+      | gadget w α hα =>
+        exact not_cfiGraphOn_adj_gadget_apex w α hα s(u, v) hadj (hx (.apex s(u, v) hadj) (by simp))
+      | apex e' he' =>
+        exact not_cfiGraphOn_adj_apex_gadget e' he' u _ _ (hx (gu h) (by simp [gu]))
+      | edge e' he' b =>
+        by_cases hbu : b = h u
+        · have hbv : b ≠ h v := fun hbv => hne (hbu.symm.trans hbv)
+          obtain ⟨-, -, hbw⟩ :=
+            (cfiGraphOn_adj_edge_gadget _ _ _ _ _ _).1 (hx (gv h) (by simp [gv]))
+          exact hbv hbw
+        · obtain ⟨-, -, hbw⟩ :=
+            (cfiGraphOn_adj_edge_gadget _ _ _ _ _ _).1 (hx (gu h) (by simp [gu]))
+          exact hbu hbw
+    · cases y with
+      | gadget w α hα =>
+        rcases hmem w with rfl | rfl
+        · refine ⟨⟨v, hadj⟩, rfl, hα.symm.trans ?_⟩
+          exact Fintype.sum_eq_single (f := α) ⟨v, hadj⟩ fun z hz => absurd (hu_adj z) hz
+        · refine ⟨⟨u, hadj.symm⟩, Sym2.eq_swap, huv_eq.trans (hα.symm.trans ?_)⟩
+          exact Fintype.sum_eq_single (f := α) ⟨u, hadj.symm⟩ fun z hz => absurd (hv_adj z) hz
+      | edge e' he' b =>
+        obtain rfl := hedge e' he'
+        exact ⟨rfl, fun hbu => hy (by rw [hbu])⟩
+      | apex e' he' =>
+        exact (hedge e' he').symm
+  have hiff : f u = f v ↔ g u = g v := by
+    rw [← huni f, ← huni g]
+    refine ⟨fun ⟨x, hx⟩ => ⟨φ x, fun y hy => ?_⟩, fun ⟨x, hx⟩ => ⟨φ.symm x, fun y hy => ?_⟩⟩
+    · simpa using φ.map_adj_iff.2 (hx (φ.symm y) fun h => hy (by rw [← h, φ.apply_symm_apply]))
+    · simpa using φ.symm.map_adj_iff.2 (hx (φ y) fun h => hy (by rw [← h, φ.symm_apply_apply]))
+  have hz : ∀ a b c d : ZMod 2, (a = b ↔ c = d) → a + b = c + d := by decide
+  rw [huniv, Finset.sum_pair huv, Finset.sum_pair huv]
+  exact hz (f u) (f v) (g u) (g v) hiff
+
+private theorem sum_eq_of_iso_on (hB : B.Connected) {f g : V → ZMod 2}
+    (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
+    ∑ v : V, f v = ∑ v : V, g v := by
+  have hpos : 0 < Fintype.card V := Fintype.card_pos_iff.2 hB.nonempty
+  by_cases h1 : Fintype.card V = 1
+  · exact sum_eq_of_iso_on_of_card_eq_one h1 φ
+  · by_cases h2 : Fintype.card V = 2
+    · exact sum_eq_of_iso_on_of_card_eq_two hB h2 φ
+    · exact sum_eq_of_iso_on_of_three_le hB (by omega) φ
+
 /-- **Cai–Fürer–Immerman non-isomorphism over arbitrary connected base graphs**
-([CaiFurerImmerman1992], Section 6): when `B` is connected on at least `3` vertices and
-`∑ v, f v ≠ ∑ v, g v`, `cfiGraphOn B f` and `cfiGraphOn B g` have no graph isomorphism. -/
-theorem isEmpty_iso_cfiGraphOn_of_sum_ne (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
+([CaiFurerImmerman1992], Section 6): when `B` is connected and `∑ v, f v ≠ ∑ v, g v`,
+`cfiGraphOn B f` and `cfiGraphOn B g` have no graph isomorphism. -/
+theorem isEmpty_iso_cfiGraphOn_of_sum_ne (hB : B.Connected)
     {f g : V → ZMod 2} (hsum : ∑ v, f v ≠ ∑ v, g v) :
     IsEmpty (cfiGraphOn B f ≃g cfiGraphOn B g) :=
-  ⟨fun φ => hsum (sum_eq_of_iso_on hB hV φ)⟩
+  ⟨fun φ => hsum (sum_eq_of_iso_on hB φ)⟩
 
 private theorem zmod_two_add_one_eq_of_ne_on {a b : ZMod 2} (h : a ≠ b) : a + 1 = b := by
   decide +revert
@@ -1162,13 +1267,11 @@ theorem nonempty_iso_cfiGraphOn_of_sum_eq (hB : B.Connected) {f g : V → ZMod 2
   nonempty_iso_cfiGraphOn_of_sum_eq_aux hB _ rfl hsum
 
 /-- **Cai–Fürer–Immerman isomorphism classification over arbitrary connected base graphs**
-([CaiFurerImmerman1992], Section 6): for connected `B` on at least `3` vertices, `cfiGraphOn B f`
-and `cfiGraphOn B g` are isomorphic if and only if their twist functions have the same
-`ZMod 2`-sum. -/
-theorem nonempty_iso_cfiGraphOn_iff_sum_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
-    {f g : V → ZMod 2} :
+([CaiFurerImmerman1992], Section 6): for any connected `B`, `cfiGraphOn B f` and `cfiGraphOn B g`
+are isomorphic if and only if their twist functions have the same `ZMod 2`-sum. -/
+theorem nonempty_iso_cfiGraphOn_iff_sum_eq (hB : B.Connected) {f g : V → ZMod 2} :
     Nonempty (cfiGraphOn B f ≃g cfiGraphOn B g) ↔ ∑ v, f v = ∑ v, g v :=
-  ⟨fun ⟨φ⟩ => sum_eq_of_iso_on hB hV φ, nonempty_iso_cfiGraphOn_of_sum_eq hB⟩
+  ⟨fun ⟨φ⟩ => sum_eq_of_iso_on hB φ, nonempty_iso_cfiGraphOn_of_sum_eq hB⟩
 
 end NonIsomorphism
 
