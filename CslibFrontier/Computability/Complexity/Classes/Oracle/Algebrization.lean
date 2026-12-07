@@ -159,12 +159,9 @@ its length. -/
 private theorem mem_language_extension_congr {b b' : ∀ n, Block n} (ν : FieldNaming)
     (w : List Bool) (h : ∀ n ≤ w.length, b n = b' n) :
     w ∈ (extension b).language ν ↔ w ∈ (extension b').language ν := by
-  refine exists_congr fun e => and_congr_left fun he => ?_
+  refine ExtensionOracle.mem_language_congr fun e he => ?_
   have hlen : e.point.length ≤ w.length := he ▸ e.length_point_le_length
-  have hvalue : (extension b).value ν e.code e.point = (extension b').value ν e.code e.point :=
-    value_extension rfl ν rfl |>.trans (value_extension (h _ hlen).symm ν rfl).symm
-  change _ = true ↔ _ = true
-  rw [hvalue]
+  exact value_extension rfl ν rfl |>.trans (value_extension (h _ hlen).symm ν rfl).symm
 
 /-- Over a finite Galois extension `L` of `K`, let a polynomial of degree at most `d` in each
 variable extend a Boolean function and vanish on a set of points closed under the automorphisms.
@@ -309,33 +306,29 @@ private theorem exists_block_agreeing (ν : FieldNaming) (candidate : Candidate)
       ∀ f : (Fin n → Bool) → Bool, (∀ z ∈ B, f z = false) →
         ∃ x : Block n, x.words = List.ofFn '' {z | f z = true} ∧
           ∀ q ∈ OracleComp.queriesWith (languageOracle ((extension b).language ν))
-              (candidate.output n),
+              (candidate.outputOn (List.replicate n true)),
             q.2 ∈ (extension (Function.update b n x)).language ν ↔
               q.2 ∈ (extension b).language ν := by
   classical
-  set Q := OracleComp.queriesWith (languageOracle ((extension b).language ν)) (candidate.output n)
-    with hQ
+  set Q := OracleComp.queriesWith (languageOracle ((extension b).language ν))
+    (candidate.outputOn (List.replicate n true)) with hQ
   have hcard : (Q.map Prod.snd).toFinset.card ≤ candidate.clock n :=
     (List.toFinset_card_le _).trans <| by
       rw [List.length_map]
-      exact candidate.length_queriesWith_output_le n _
+      simpa using candidate.length_queriesWith_outputOn_le (List.replicate n true) _
   obtain ⟨B, hB, h⟩ := exists_block ν n (candidate.clock n) (Q.map Prod.snd).toFinset
     fun v hv => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
-      exact candidate.length_le_of_mem_queriesWith_output n _ q hq
+      simpa using candidate.length_le_of_mem_queriesWith_outputOn (List.replicate n true) _ q hq
   refine ⟨B, hB.trans (Nat.mul_le_mul_right _ hcard), fun f hf => ?_⟩
   obtain ⟨x, hx, hzero⟩ := h f hf
-  refine ⟨x, hx, fun q hq => exists_congr fun e => and_congr_left fun he => ?_⟩
-  have hvalue : (extension (Function.update b n x)).value ν e.code e.point =
-      (extension b).value ν e.code e.point := by
-    by_cases h : e.point.length = n
-    · rw [value_extension (Function.update_self ..) ν h, value_extension hb ν h,
-        hzero e (List.mem_toFinset.mpr (he ▸ List.mem_map_of_mem hq)) h]
-      simp [Block.empty]
-    · exact (value_extension (Function.update_of_ne h x b) ν rfl).trans
-        (value_extension rfl ν rfl).symm
-  change _ = true ↔ _ = true
-  rw [hvalue]
+  refine ⟨x, hx, fun q hq => ExtensionOracle.mem_language_congr fun e he => ?_⟩
+  by_cases h : e.point.length = n
+  · rw [value_extension (Function.update_self ..) ν h, value_extension hb ν h,
+      hzero e (List.mem_toFinset.mpr (he ▸ List.mem_map_of_mem hq)) h]
+    simp [Block.empty]
+  · exact (value_extension (Function.update_of_ne h x b) ν rfl).trans
+      (value_extension rfl ν rfl).symm
 
 open Classical in
 /-- A block in `n` variables is half dense when it accepts either no word of length `n` or at least
@@ -357,14 +350,13 @@ private theorem exists_halfDense_blocks_notMem_PWithOracle :
     (fun n => ⟨Block.empty n, fun ⟨_, hw, _⟩ => hw.elim⟩)
     (fun b => (extension fun m => (b m).val).language ν₀)
     (fun _ _ w h => mem_language_extension_congr ν₀ w fun n hn => congrArg Subtype.val (h n hn))
-    (fun (c : Candidate) n => (fun w => decide (w = [true])) <$> c.output n)
+    (fun (c : Candidate) n => c.acceptOn (List.replicate n true))
     (fun n x => ∃ w ∈ x.val.words, w.length = n) fun c =>
       (PolynomiallyBounded.eventually_lt_two_pow (f := fun n => 2 * (c.clock n * c.clock n))
         (by unfold Candidate.clock; fun_prop)).mono fun n hn b hbn => by
-        simp only [OracleComp.queriesWith_map]
         by_cases hacc : OracleComp.interpret (m := Id)
             (languageOracle ((extension fun m => (b m).val).language ν₀))
-            ((fun w => decide (w = [true])) <$> c.output n) = true
+            (c.acceptOn (List.replicate n true)) = true
         · -- an accepting run is wrong when the block stays empty
           refine ⟨b n, fun q _ => by rw [Function.update_eq_self], ?_⟩
           simp [hacc, hbn, Block.empty]
@@ -389,20 +381,20 @@ private theorem exists_halfDense_blocks_notMem_PWithOracle :
             Function.update (fun m => (b m).val) n x :=
           funext (Function.apply_update (fun _ => Subtype.val) b n _)
         rw [hupdate]
-        exact hq q hmem
+        exact hq q (by simpa only [Candidate.acceptOn, OracleComp.queriesWith_map] using hmem)
   refine ⟨fun m => (b m).val, fun n => (b n).property, fun ν hPmem => ?_⟩
   rw [language_extension_eq _ ν ν₀] at hPmem
   obtain ⟨f, hf, hdecides⟩ := hPmem
-  obtain ⟨c, hc⟩ := Candidate.exists_interpret_output_eq hf
+  obtain ⟨c, hc⟩ := Candidate.exists_interpret_acceptOn_eq hf
   obtain ⟨n, hn⟩ := hb c
   apply hn
-  rw [OracleComp.interpret_map, hc n]
-  change decide (encBool (f (List.replicate n true)) = [true]) = true ↔ _
+  have hcn := hc (List.replicate n true)
+  simp only [encBits, Function.Embedding.refl_apply] at hcn
+  rw [hcn]
   have hwords : (∃ w ∈ oracleSet fun m => (b m).val, w.length = n) ↔
       ∃ w ∈ (b n).val.words, w.length = n :=
     exists_congr fun w => and_congr_left fun h => h ▸ Iff.rfl
   rw [← hwords, ← replicate_mem_unaryLengthLanguage, hdecides]
-  simp [encBool]
 
 /-- **Aaronson–Wigderson, Theorem 5.3, with its separating language** [AaronsonWigderson2009]:
 there are an oracle language `A` and an extension oracle `E` of `A`, of degree at most two in each
