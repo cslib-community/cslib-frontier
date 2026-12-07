@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!

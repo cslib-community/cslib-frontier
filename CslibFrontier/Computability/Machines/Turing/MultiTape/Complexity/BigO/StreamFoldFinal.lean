@@ -1,0 +1,189 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
+public import CslibFrontier.Init
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
+
+/-!
+# Single-pass streaming fold returning the final state
+
+Wraps `ComputableTidilyInTimeAndSpace.streamFold_pair_sum` into a `ComputableInO` certificate for
+folding a polynomial-time transition `next : σ × α → σ` over a framed pair `(init, elems)` and
+applying a polynomial-time finalizer `finish : σ → ω` to the final state without copying `elems`,
+in time `O((|elems| + 1) * (lMax + 1) ^ D)` and space `O((lMax + 1) ^ D)`.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInO.streamFold_pair_final`: single-pass `ComputableInO` streaming
+  `foldl` returning `finish (p.2.foldl (fun s a => next (s, a)) p.1)`.
+-/
+
+public section
+
+namespace Turing.MultiTapeTM.ComputableInO
+
+open Encodings Internal.NativeCompiler
+
+/-- Single-pass linear-in-length `ComputableInO` streaming `foldl` returning `finish` of the final
+state, with polynomial-time `next` and `finish` and uniform element/state size bound `lMax`. -/
+theorem streamFold_pair_final {α σ ω : Type}
+    {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encOut : ω ↪ List Bool}
+    {next : σ × α → σ} {finish : σ → ω}
+    (hnext : ComputableInPolyTime next (encProd encS encA) encS)
+    (hfinish : ComputableInPolyTime finish encS encOut)
+    {lMax : σ × List α → ℕ}
+    (hS : ∀ p j, j ≤ p.2.length → (encS (streamState p.1 next p.2 j)).length ≤ lMax p)
+    (hA : ∀ p j (hj : j < p.2.length), (encA p.2[j]).length ≤ lMax p) :
+    ∃ D : ℕ, ComputableInO (fun p : σ × List α => finish (p.2.foldl (fun s a => next (s, a)) p.1))
+      (encProd encS (encList encA)) encOut
+      (fun p => (p.2.length + 1) * (lMax p + 1) ^ D)
+      (fun p => (lMax p + 1) ^ D) := by
+  obtain ⟨cn, dn, _, _, _, tmn, htn⟩ := Internal.NormalForm.polyTime hnext
+  obtain ⟨cf, df, _, _, _, tmf, htf⟩ := Internal.NormalForm.polyTime hfinish
+  obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const
+    (encIn := encProd encS encA) (encOut := encUnit) ()
+  let d := max dn df + 1
+  let K := 3 ^ d * (cn + 2 * ce + 1) + 6
+  have hstep_pow : ∀ p j (hj : j < p.2.length),
+      cn * ((encProd encS encA (streamState p.1 next p.2 j, p.2[j])).length + 1) ^ dn ≤
+        cn * (3 ^ d * (lMax p + 1) ^ d) := by
+    intro p j hj
+    have hs0 := hS p j hj.le
+    have ha := hA p j hj
+    have hlen_p : (encProd encS encA (streamState p.1 next p.2 j, p.2[j])).length + 1 ≤
+        3 * (lMax p + 1) := by
+      simp only [length_encProd]; omega
+    exact Nat.mul_le_mul_left _
+      ((Nat.pow_le_pow_left hlen_p dn).trans
+        ((Nat.pow_le_pow_right (by omega) (by omega)).trans_eq (Nat.mul_pow _ _ _)))
+  obtain ⟨c, hc⟩ := ComputableInTimeAndSpace.streamFold_pair_sum
+    (g := fun p : σ × List α => finish (p.2.foldl (fun s a => next (s, a)) p.1))
+    (encIn := encProd encS (encList encA)) (encOut := encOut) (encE := encUnit) (encF := encOut)
+    frameValueReader
+    (fun a => delimit (encA a)) (fun a => delimit_ne_nil (encA a))
+    (fun a rest => read_frameValueReader (encA a) rest)
+    Prod.fst Prod.snd (fun p => by rw [encProd_apply]; rfl)
+    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace ⟨_, _, inferInstance, tmn, htn⟩)
+    he
+    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace ⟨_, _, inferInstance, tmf, htf⟩)
+    (fun p => by
+      simp only [encUnit_apply, streamEmit_const_nil, List.nil_append, streamState,
+        List.take_length])
+    (roundCost := fun p _ => K * (lMax p + 1) ^ d)
+    (sMax := fun p => K * (lMax p + 1) ^ d)
+    (lMax := lMax)
+    (fun p j hj => by
+      have h1 := hstep_pow p j hj
+      have hl1 : lMax p + 1 ≤ (lMax p + 1) ^ d := Nat.le_self_pow (by omega) _
+      have hpow1 : 1 ≤ (lMax p + 1) ^ d := Nat.one_le_pow _ _ (Nat.succ_pos _)
+      have h3ge : 3 ≤ 3 ^ d := Nat.le_self_pow (by omega) 3
+      have h3mul : 3 * (lMax p + 1) ^ d ≤ 3 ^ d * (lMax p + 1) ^ d :=
+        Nat.mul_le_mul_right _ h3ge
+      have hce_le : 2 * ce ≤ 3 ^ d * (2 * ce) * (lMax p + 1) ^ d := by
+        calc 2 * ce = 1 * (2 * ce) * 1 := by ring
+          _ ≤ 3 ^ d * (2 * ce) * (lMax p + 1) ^ d :=
+            Nat.mul_le_mul (Nat.mul_le_mul_right _ (by omega)) hpow1
+      have h6_le : 6 ≤ 6 * (lMax p + 1) ^ d := Nat.le_mul_of_pos_right 6 hpow1
+      dsimp only [K]
+      linarith [hS p j hj.le, hS p (j + 1) hj, hA p j hj, h1, hl1, h3mul, hce_le, h6_le])
+    (fun p j hj => by
+      have h1 := hstep_pow p j hj
+      calc cn * ((encProd encS encA (streamState p.1 next p.2 j, p.2[j])).length + 1) ^ dn + 0
+          ≤ cn * (3 ^ d * (lMax p + 1) ^ d) := by simpa only [Nat.add_zero] using h1
+        _ = (3 ^ d * cn) * (lMax p + 1) ^ d := by ring
+        _ ≤ K * (lMax p + 1) ^ d := by
+            refine Nat.mul_le_mul_right _ ?_
+            dsimp only [K]
+            have : 3 ^ d * cn ≤ 3 ^ d * (cn + 2 * ce + 1) := Nat.mul_le_mul_left _ (by omega)
+            omega)
+    hS hA
+  obtain ⟨cfo, dfo, hcfo⟩ := hfinish.polyBounded_length.exists_le
+  set D := max d dfo + 1
+  have hEncIn (p : σ × List α) :
+      (encProd encS (encList encA) p).length ≤ 3 * (p.2.length + 1) * (lMax p + 1) := by
+    have hL : (encList encA p.2).length ≤ p.2.length * (2 * lMax p + 1) := by
+      have hmem : ∀ a ∈ p.2, (encA a).length ≤ lMax p := by
+        intro a ha
+        obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp ha
+        exact hA p j hj
+      exact length_encList_le encA p.2 hmem
+    have hS0 : (encS p.1).length ≤ lMax p := hS p 0 (Nat.zero_le _)
+    simp only [length_encProd]
+    nlinarith
+  have hfin_pow (p : σ × List α) :
+      ((encS (streamState p.1 next p.2 p.2.length)).length + 1) ^ df ≤ (lMax p + 1) ^ D :=
+    (Nat.pow_le_pow_left (Nat.add_le_add_right (hS p p.2.length le_rfl) 1) df).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
+  have hfin_out (p : σ × List α) :
+      (encOut (finish (p.2.foldl (fun s a => next (s, a)) p.1))).length ≤
+        cfo * (lMax p + 1) ^ D := by
+    have hs := hS p p.2.length le_rfl
+    simp only [streamState, List.take_length] at hs
+    exact (hcfo _).trans (Nat.mul_le_mul_left cfo
+      ((Nat.pow_le_pow_left (Nat.add_le_add_right hs 1) dfo).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
+  refine ⟨D, ComputableInO.of_bounds hc
+    (c * (cf + K + 6) + cfo + 1) (fun p => ?_) (fun p => ?_) (fun p => ?_)⟩
+  · simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
+    have h1 : lMax p + 1 ≤ (lMax p + 1) ^ D := Nat.le_self_pow (by omega) _
+    have h2 : (lMax p + 1) ^ d ≤ (lMax p + 1) ^ D :=
+      Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+    have h3 := hfin_pow p
+    have h4 : cf * ((encS (streamState p.1 next p.2 p.2.length)).length + 1) ^ df ≤
+        cf * ((p.2.length + 1) * (lMax p + 1) ^ D) :=
+      (Nat.mul_le_mul_left cf h3).trans
+        (Nat.mul_le_mul_left cf (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))
+    have h5 : (encProd encS (encList encA) p).length ≤
+        3 * ((p.2.length + 1) * (lMax p + 1) ^ D) := by
+      calc (encProd encS (encList encA) p).length
+          ≤ 3 * (p.2.length + 1) * (lMax p + 1) := hEncIn p
+        _ = 3 * ((p.2.length + 1) * (lMax p + 1)) := by ring
+        _ ≤ 3 * ((p.2.length + 1) * (lMax p + 1) ^ D) :=
+            Nat.mul_le_mul_left 3 (Nat.mul_le_mul_left _ h1)
+    have h6 : p.2.length * (K * (lMax p + 1) ^ d) ≤ K * ((p.2.length + 1) * (lMax p + 1) ^ D) := by
+      calc p.2.length * (K * (lMax p + 1) ^ d)
+          = K * (p.2.length * (lMax p + 1) ^ d) := by ring
+        _ ≤ K * ((p.2.length + 1) * (lMax p + 1) ^ D) :=
+            Nat.mul_le_mul_left K (Nat.mul_le_mul (Nat.le_succ _) h2)
+    have h7 : lMax p + 1 ≤ (p.2.length + 1) * (lMax p + 1) ^ D :=
+      h1.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+    have h8 :
+        cf * ((encS (streamState p.1 next p.2 p.2.length)).length + 1) ^ df +
+          (encProd encS (encList encA) p).length + p.2.length * (K * (lMax p + 1) ^ d) +
+          lMax p + 1 ≤ (cf + K + 6) * ((p.2.length + 1) * (lMax p + 1) ^ D + 1) := by
+      nlinarith
+    calc c * _ ≤ c * ((cf + K + 6) * ((p.2.length + 1) * (lMax p + 1) ^ D + 1)) :=
+          Nat.mul_le_mul_left c h8
+      _ = (c * (cf + K + 6)) * ((p.2.length + 1) * (lMax p + 1) ^ D + 1) := by ring
+      _ ≤ (c * (cf + K + 6) + cfo + 1) * ((p.2.length + 1) * (lMax p + 1) ^ D + 1) :=
+          Nat.mul_le_mul_right _ (by omega)
+  · have h1 : lMax p + 1 ≤ (lMax p + 1) ^ D := Nat.le_self_pow (by omega) _
+    have h2 : (lMax p + 1) ^ d ≤ (lMax p + 1) ^ D :=
+      Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
+    have h3 := hfin_pow p
+    have h8 : cf * ((encS (streamState p.1 next p.2 p.2.length)).length + 1) ^ df +
+        K * (lMax p + 1) ^ d + lMax p + 1 ≤ (cf + K + 6) * ((lMax p + 1) ^ D + 1) := by
+      nlinarith
+    calc c * _ ≤ c * ((cf + K + 6) * ((lMax p + 1) ^ D + 1)) := Nat.mul_le_mul_left c h8
+      _ = (c * (cf + K + 6)) * ((lMax p + 1) ^ D + 1) := by ring
+      _ ≤ (c * (cf + K + 6) + cfo + 1) * ((lMax p + 1) ^ D + 1) :=
+          Nat.mul_le_mul_right _ (by omega)
+  · exact (hfin_out p).trans (Nat.mul_le_mul (by omega) (Nat.le_succ _))
+
+end Turing.MultiTapeTM.ComputableInO
