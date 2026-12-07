@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
 import CslibFrontier.Crypto.Protocols.UC.Linking
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
@@ -64,18 +65,6 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-! ### Runs that agree until an observation freezes -/
 
-/-- From a state in which an observation is frozen, the observation at the end of a run is the
-observation of the starting state. -/
-private theorem map_runWith_of_frozen {Q : Type} {spec : Q → Type} {T Ω β : Type}
-    (step : (q : Q) → StateT T PMF (spec q)) (dead : T → Prop) (obs : T → Ω)
-    (hdead : ∀ q t, dead t → ∀ a t', (a, t') ∈ (step q t).support → dead t' ∧ obs t' = obs t)
-    (prog : ProbOracleComp spec β) (t : T) (ht : dead t) :
-    (ProbOracleComp.runWith step prog t).map (fun x => obs x.2) = PMF.pure (obs t) :=
-  (PMF.map_congr_on_support _ _ (Function.const _ (obs t)) fun x hx =>
-    (ProbOracleComp.runWith_invariant step (fun t' => dead t' ∧ obs t' = obs t)
-      (fun q s hs a s' h => ⟨(hdead q s hs.1 a s' h).1, (hdead q s hs.1 a s' h).2.trans hs.2⟩)
-      prog t ⟨ht, rfl⟩ x.1 x.2 hx).2).trans (PMF.map_const _ _)
-
 /-- Reading only the first `L` bits of every reply does not change an observation at the end of
 a run, when a second machine matches the run for as long as the observation is live and the
 replies of that machine fit `L` bits on the run (`RepliesFitOn`). Once the observation is not
@@ -128,8 +117,8 @@ private theorem map_runWith_window {ιI ιE α : Type} {I : ιI → Type} {E : �
     simp only [Function.comp_apply, hwin]
     by_cases hl' : live x.2
     · exact ih _ hmem x.2 rfl hl'
-    · rw [map_runWith_of_frozen _ (fun t => ¬ live t) obs hdeadW _ _ hl',
-        map_runWith_of_frozen step (fun t => ¬ live t) obs hdead _ _ hl']
+    · rw [ProbOracleComp.map_runWith_of_frozen _ (fun t => ¬ live t) obs hdeadW _ _ hl',
+        ProbOracleComp.map_runWith_of_frozen step (fun t => ¬ live t) obs hdead _ _ hl']
 
 /-! ### The routed scheduling machine: one call per activation, and cut signatures -/
 

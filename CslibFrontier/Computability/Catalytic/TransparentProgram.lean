@@ -150,27 +150,12 @@ variable {r : ℕ} {ι : Type*} {R : Type*} [Ring R]
         Function.update_of_ne hb.symm, signedOne_not, neg_mul, add_neg_cancel_right]
     · simp [exec, invert, Function.update_of_ne hi]
 
+private theorem invert_invert (st : TransparentStep r ι R) : st.invert.invert = st := by
+  cases st <;> simp [invert]
+
 @[simp] theorem exec_exec_invert (st : TransparentStep r ι R) (inp : ι → R) (S : Fin r → R) :
     st.exec inp (st.invert.exec inp S) = S := by
-  cases st with
-  | addConst dst c =>
-    funext i
-    by_cases hi : i = dst
-    · subst hi; simp [exec, invert, add_assoc]
-    · simp [exec, invert, Function.update_of_ne hi]
-  | addInput dst idx sign =>
-    funext i
-    by_cases hi : i = dst
-    · subst hi
-      simp only [exec, invert, Function.update_self, signedOne_not, neg_mul, neg_add_cancel_right]
-    · simp [exec, invert, Function.update_of_ne hi]
-  | addMul dst a b sign ha hb =>
-    funext i
-    by_cases hi : i = dst
-    · subst hi
-      simp only [exec, invert, Function.update_self, Function.update_of_ne ha.symm,
-        Function.update_of_ne hb.symm, signedOne_not, neg_mul, neg_add_cancel_right]
-    · simp [exec, invert, Function.update_of_ne hi]
+  simpa [invert_invert] using exec_invert_exec st.invert inp S
 
 end TransparentStep
 
@@ -288,6 +273,36 @@ private theorem noncomm_commutator_id (t s x y u v : R) :
   rw [h1, h2, h3, mul_add, mul_add, mul_add, mul_add]
   abel
 
+/-- Eight-step commutator update sequence on a register file `S`, shared by
+`computesTransparently_commutatorMul` and `matPowIterStep_run_level`. -/
+private theorem commutator_updates_eq {dst a b : Fin r}
+    (ha : dst ≠ a) (hb : dst ≠ b) (hab : a ≠ b) (sign : Bool) (S : Fin r → R) (u v : R) :
+    let S1 := Function.update S dst (S dst + signedOne sign * (S a * S b))
+    let S2 := Function.update S1 a (S1 a + u)
+    let S3 := Function.update S2 dst (S2 dst + signedOne (!sign) * (S2 a * S2 b))
+    let S4 := Function.update S3 b (S3 b + v)
+    let S5 := Function.update S4 dst (S4 dst + signedOne sign * (S4 a * S4 b))
+    let S6 := Function.update S5 a (S5 a + -u)
+    let S7 := Function.update S6 dst (S6 dst + signedOne (!sign) * (S6 a * S6 b))
+    Function.update S7 b (S7 b + -v) =
+      Function.update S dst (S dst + signedOne sign * (u * v)) := by
+  intro S1 S2 S3 S4 S5 S6 S7
+  funext i
+  dsimp only [S7, S6, S5, S4, S3, S2, S1]
+  by_cases hid : i = dst
+  · subst hid
+    simp only [Function.update_of_ne ha, Function.update_of_ne hb, Function.update_of_ne ha.symm,
+      Function.update_of_ne hb.symm, Function.update_of_ne hab, Function.update_of_ne hab.symm,
+      Function.update_self, add_neg_cancel_right, signedOne_not, neg_mul]
+    exact noncomm_commutator_id (S i) (signedOne sign) (S a) (S b) u v
+  · by_cases hia : i = a
+    · subst hia
+      simp [Function.update_of_ne hid, Function.update_of_ne hab, add_assoc]
+    · by_cases hib : i = b
+      · subst hib
+        simp [Function.update_of_ne hid, Function.update_of_ne hab.symm, add_assoc]
+      · simp [Function.update_of_ne hid, Function.update_of_ne hia, Function.update_of_ne hib]
+
 /-- Correctness and exact catalytic restoration of `commutatorMul` over any `[Ring R]`.
 Requires `a ≠ b` (when `a = b`, the commutator produces `u * v + v * u`). -/
 theorem computesTransparently_commutatorMul {dst a b : Fin r} {sign : Bool}
@@ -300,20 +315,22 @@ theorem computesTransparently_commutatorMul {dst a b : Fin r} {sign : Bool}
   have hQi := computesTransparently_invert hQ
   simp only [commutatorMul, exec_append, exec_cons, exec_nil, TransparentStep.exec]
   rw [hP, hQ, hPi, hQi]
-  funext i
-  by_cases hid : i = dst
-  · subst hid
-    simp only [Function.update_of_ne ha, Function.update_of_ne hb, Function.update_of_ne ha.symm,
-      Function.update_of_ne hb.symm, Function.update_of_ne hab, Function.update_of_ne hab.symm,
-      Function.update_self, add_neg_cancel_right, signedOne_not, neg_mul]
-    exact noncomm_commutator_id (S i) (signedOne sign) (S a) (S b) (u inp) (v inp)
-  · by_cases hia : i = a
-    · subst hia
-      simp [Function.update_of_ne hid, Function.update_of_ne hab, add_assoc]
-    · by_cases hib : i = b
-      · subst hib
-        simp [Function.update_of_ne hid, Function.update_of_ne hab.symm, add_assoc]
-      · simp [Function.update_of_ne hid, Function.update_of_ne hia, Function.update_of_ne hib]
+  exact commutator_updates_eq ha hb hab sign S (u inp) (v inp)
+
+/-- Register-pair specialization of `computesTransparently_commutatorMul` for the top-down
+allocation invariant `dst = 0 ∨ 2 * (k + 1) < dst` with scratch registers `2 * k + 1, 2 * k + 2`. -/
+private theorem computesTransparently_commutatorMul_pair {k : ℕ}
+    (hk : 2 * (k + 1) < r) (dst : Fin r) (hdst : dst.val = 0 ∨ 2 * (k + 1) < dst.val)
+    (sign : Bool) {P Q : TransparentProgram r ι R} {u v : (ι → R) → R}
+    (hP : ComputesTransparently P ⟨2 * k + 1, by omega⟩ u)
+    (hQ : ComputesTransparently Q ⟨2 * k + 2, by omega⟩ v) :
+    ComputesTransparently
+      (commutatorMul dst ⟨2 * k + 1, by omega⟩ ⟨2 * k + 2, by omega⟩ sign
+        (fun h => by have hv : dst.val = 2 * k + 1 := congrArg Fin.val h; omega)
+        (fun h => by have hv : dst.val = 2 * k + 2 := congrArg Fin.val h; omega) P Q)
+      dst (fun inp => signedOne sign * (u inp * v inp)) :=
+  computesTransparently_commutatorMul _ _
+    (fun h => by have hv : 2 * k + 1 = 2 * k + 2 := congrArg Fin.val h; omega) hP hQ
 
 /-! ### Uniform matrix-level transparent squaring (`O(4 ^ d)` steps, `2 * d + 1` registers) -/
 
@@ -361,12 +378,7 @@ theorem computesTransparently_matPowProgramAux {r : ℕ} :
     have hQ := computesTransparently_matPowProgramAux (r := r) k (by omega)
       ⟨2 * k + 2, by omega⟩ (Or.inr (by dsimp only; omega)) true
     simp only [signedOne_true, one_mul] at hP hQ
-    have hab : (⟨2 * k + 1, by omega⟩ : Fin r) ≠ ⟨2 * k + 2, by omega⟩ := fun h => by
-      have hv : 2 * k + 1 = 2 * k + 2 := congrArg Fin.val h; omega
-    have hc := computesTransparently_commutatorMul (sign := sign)
-      (ha := fun h => by have hv : dst.val = 2 * k + 1 := congrArg Fin.val h; omega)
-      (hb := fun h => by have hv : dst.val = 2 * k + 2 := congrArg Fin.val h; omega)
-      hab hP hQ
+    have hc := computesTransparently_commutatorMul_pair hk dst hdst sign hP hQ
     have hfn : (fun inp : Unit → R => signedOne sign * (inp () ^ 2 ^ k * inp () ^ 2 ^ k)) =
         (fun inp : Unit → R => signedOne sign * inp () ^ 2 ^ (k + 1)) := by
       funext inp
@@ -544,81 +556,55 @@ private theorem matPowIterStep_run_level {R : Type*} [Ring R] (A : R) (d : ℕ) 
       simp [matPowTarget, hlen1, hsub1, a]
     have htb : matPowTarget d (rest.length + 1) true = b := by
       simp [matPowTarget, hlen1, hsub1, b]
-    have hsplit : matPowIterSteps (k + 1) =
-        1 + matPowIterSteps k + 1 + 1 + matPowIterSteps k +
-        1 + 1 + matPowIterSteps k + 1 + 1 + matPowIterSteps k + 1 + 1 := by
-      rw [matPowIterSteps_succ]; omega
-    rw [hsplit]
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S hk]
-    dsimp only
-    set S1 := Function.update S dst (S dst + signedOne sign * (S a * S b))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S1 hk]
-    dsimp only
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ (matPowIterSteps k)]
-    rw [matPowIterStep_run_level A d k ({ whichTarget := wT, sign := sign, phase := ⟨2, by decide⟩ }
-      :: rest) hlen1 hsub1 false true S1]
-    simp only [List.length_cons, hta, signedOne_true, one_mul]
-    set S2 := Function.update S1 a (S1 a + A ^ (2 ^ k))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S2 hk]
-    dsimp only
-    set S3 := Function.update S2 dst (S2 dst + signedOne (!sign) * (S2 a * S2 b))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S3 hk]
-    dsimp only
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ (matPowIterSteps k)]
-    rw [matPowIterStep_run_level A d k ({ whichTarget := wT, sign := sign, phase := ⟨4, by decide⟩ }
-      :: rest) hlen1 hsub1 true true S3]
-    simp only [List.length_cons, htb, signedOne_true, one_mul]
-    set S4 := Function.update S3 b (S3 b + A ^ (2 ^ k))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S4 hk]
-    dsimp only
-    set S5 := Function.update S4 dst (S4 dst + signedOne sign * (S4 a * S4 b))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S5 hk]
-    dsimp only
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ (matPowIterSteps k)]
-    rw [matPowIterStep_run_level A d k ({ whichTarget := wT, sign := sign, phase := ⟨6, by decide⟩ }
-      :: rest) hlen1 hsub1 false false S5]
-    simp only [List.length_cons, hta, signedOne_false, neg_mul, one_mul]
-    set S6 := Function.update S5 a (S5 a + -(A ^ (2 ^ k)))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S6 hk]
-    dsimp only
-    set S7 := Function.update S6 dst (S6 dst + signedOne (!sign) * (S6 a * S6 b))
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ 1, Function.iterate_one,
-      matPowIterStep_eq_succ A d k _ rest S7 hk]
-    dsimp only
-    rw [Function.iterate_add_apply (matPowIterStep A d) _ (matPowIterSteps k)]
-    rw [matPowIterStep_run_level A d k ({ whichTarget := wT, sign := sign, phase := ⟨8, by decide⟩ }
-      :: rest) hlen1 hsub1 true false S7]
-    simp only [List.length_cons, htb, signedOne_false, neg_mul, one_mul]
-    set S8 := Function.update S7 b (S7 b + -(A ^ (2 ^ k)))
-    rw [Function.iterate_one, matPowIterStep_eq_succ A d k _ rest S8 hk]
+    have hquarter (ph0 ph1 ph2 : Fin 9) (mulSign childWT childSign : Bool)
+        (S₀ : Fin (2 * d + 1) → R)
+        (hmul : matPowIterStep A d (⟨wT, sign, ph0⟩ :: rest, S₀) =
+          (⟨wT, sign, ph1⟩ :: rest,
+            Function.update S₀ dst (S₀ dst + signedOne mulSign * (S₀ a * S₀ b))))
+        (hpush : ∀ S', matPowIterStep A d (⟨wT, sign, ph1⟩ :: rest, S') =
+          (⟨childWT, childSign, ⟨0, by decide⟩⟩ :: ⟨wT, sign, ph2⟩ :: rest, S')) :
+        (matPowIterStep A d)^[matPowIterSteps k + 2] (⟨wT, sign, ph0⟩ :: rest, S₀) =
+          let S' := Function.update S₀ dst (S₀ dst + signedOne mulSign * (S₀ a * S₀ b))
+          let tgt := if childWT then b else a
+          (⟨wT, sign, ph2⟩ :: rest,
+            Function.update S' tgt (S' tgt + signedOne childSign * A ^ (2 ^ k))) := by
+      let S' := Function.update S₀ dst (S₀ dst + signedOne mulSign * (S₀ a * S₀ b))
+      rw [show matPowIterSteps k + 2 = (matPowIterSteps k + 1) + 1 by omega,
+        Function.iterate_add_apply, Function.iterate_one, hmul,
+        Function.iterate_add_apply, Function.iterate_one, hpush]
+      have hrec := matPowIterStep_run_level A d k (⟨wT, sign, ph2⟩ :: rest) hlen1 hsub1
+        childWT childSign S'
+      have htgt : matPowTarget d (rest.length + 1) childWT = if childWT then b else a := by
+        cases childWT <;> simp [hta, htb]
+      simpa only [List.length_cons, htgt] using hrec
+    rw [matPowIterSteps_succ,
+      show 4 * matPowIterSteps k + 9 =
+        1 + (matPowIterSteps k + 2) + (matPowIterSteps k + 2) +
+          (matPowIterSteps k + 2) + (matPowIterSteps k + 2) by omega,
+      Function.iterate_add_apply,
+      hquarter ⟨0, by decide⟩ ⟨1, by decide⟩ ⟨2, by decide⟩ sign false true S
+        (matPowIterStep_eq_succ A d k _ rest _ hk)
+        (fun _ => matPowIterStep_eq_succ A d k _ rest _ hk),
+      Function.iterate_add_apply,
+      hquarter ⟨2, by decide⟩ ⟨3, by decide⟩ ⟨4, by decide⟩ (!sign) true true _
+        (matPowIterStep_eq_succ A d k _ rest _ hk)
+        (fun _ => matPowIterStep_eq_succ A d k _ rest _ hk),
+      Function.iterate_add_apply,
+      hquarter ⟨4, by decide⟩ ⟨5, by decide⟩ ⟨6, by decide⟩ sign false false _
+        (matPowIterStep_eq_succ A d k _ rest _ hk)
+        (fun _ => matPowIterStep_eq_succ A d k _ rest _ hk),
+      Function.iterate_add_apply,
+      hquarter ⟨6, by decide⟩ ⟨7, by decide⟩ ⟨8, by decide⟩ (!sign) true false _
+        (matPowIterStep_eq_succ A d k _ rest _ hk)
+        (fun _ => matPowIterStep_eq_succ A d k _ rest _ hk),
+      Function.iterate_one, matPowIterStep_eq_succ A d k _ rest _ hk]
     dsimp only
     congr 1
-    funext i
     have hpow : A ^ (2 ^ (k + 1)) = A ^ (2 ^ k) * A ^ (2 ^ k) := by
       rw [← pow_add, pow_succ]; congr 1; omega
-    rw [hpow]
-    dsimp only [S8, S7, S6, S5, S4, S3, S2, S1]
-    by_cases hid : i = dst
-    · subst hid
-      simp only [Function.update_of_ne ha, Function.update_of_ne hb, Function.update_of_ne ha.symm,
-        Function.update_of_ne hb.symm, Function.update_of_ne hab, Function.update_of_ne hab.symm,
-        Function.update_self, add_neg_cancel_right, signedOne_not, neg_mul]
-      exact TransparentProgram.noncomm_commutator_id (S dst) (signedOne sign) (S a) (S b)
-        (A ^ (2 ^ k)) (A ^ (2 ^ k))
-    · by_cases hia : i = a
-      · subst hia
-        simp [Function.update_of_ne hid, Function.update_of_ne hab, add_assoc]
-      · by_cases hib : i = b
-        · subst hib
-          simp [Function.update_of_ne hid, Function.update_of_ne hab.symm, add_assoc]
-        · simp [Function.update_of_ne hid, Function.update_of_ne hia, Function.update_of_ne hib]
+    simp only [Bool.false_eq_true, ↓reduceIte, signedOne_true, signedOne_false, one_mul, neg_mul,
+      hpow]
+    exact TransparentProgram.commutator_updates_eq ha hb hab sign S (A ^ (2 ^ k)) (A ^ (2 ^ k))
 
 /-- Exact specification of the top-level iterative matrix-powering stack machine: in
 `4 ^ (d + 1) - 3` steps it empties the stack, adds `signedOne sign * A ^ (2 ^ d)` into register `0`,
@@ -892,6 +878,48 @@ private theorem ofBits_update_flip {m : ℕ} (bits : Fin m → Bool) (idx : Fin 
     ← Finset.add_sum_erase Finset.univ f (Finset.mem_univ idx), hrest]
   cases hb : bits idx <;> simp [f, g, hb] <;> ring
 
+/-- Unified ripple-carry (`add = true`) / ripple-borrow (`add = false`) invariant
+on `ZMod (2 ^ m)`. -/
+private theorem ofBits_ripple (m : ℕ) (add : Bool) (f : ℕ → (Fin m → Bool) → (Fin m → Bool))
+    (hf : ∀ p bits, f p bits =
+      if hp : p < m then
+        let b := bits ⟨p, hp⟩
+        let bits' := Function.update bits ⟨p, hp⟩ (!b)
+        if b == add then f (p + 1) bits' else bits'
+      else bits) :
+    ∀ (p : ℕ) (bits : Fin m → Bool),
+      ofBits (f p bits) = ofBits bits + signedOne add * (2 ^ p : ZMod (2 ^ m)) := by
+  intro p
+  induction hrem : m - p generalizing p with
+  | zero =>
+    intro bits
+    rw [hf]
+    simp only [show ¬p < m by omega, ↓reduceDIte]
+    have hz : (2 ^ p : ZMod (2 ^ m)) = 0 := by
+      rw [show (2 ^ p : ZMod (2 ^ m)) = ((2 ^ p : ℕ) : ZMod (2 ^ m)) by simp,
+        ZMod.natCast_eq_zero_iff]
+      exact Nat.pow_dvd_pow 2 (by omega)
+    rw [hz, mul_zero, add_zero]
+  | succ r ih =>
+    intro bits
+    have hp : p < m := by omega
+    rw [hf]
+    simp only [hp, ↓reduceDIte]
+    set idx : Fin m := ⟨p, hp⟩
+    have hflip := ofBits_update_flip bits idx
+    by_cases hcarry : bits idx = add
+    · simp only [hcarry, beq_self_eq_true, ↓reduceIte]
+      rw [ih (p + 1) (by omega), ← hcarry, hflip]
+      cases add <;> simp only [hcarry, ↓reduceIte, Bool.false_eq_true, idx, signedOne_true,
+        signedOne_false, pow_succ] <;> ring
+    · simp only [beq_eq_false_iff_ne.mpr hcarry, Bool.false_eq_true, ↓reduceIte]
+      rw [hflip]
+      cases add <;> cases hb : bits idx
+      · exact absurd hb hcarry
+      · simp only [↓reduceIte, idx, signedOne_false, neg_mul, one_mul]
+      · simp only [Bool.false_eq_true, ↓reduceIte, idx, signedOne_true, one_mul]
+      · exact absurd hb hcarry
+
 /-- Ripple-carry increment starting at bit index `p` (flips bits strictly by single-bit
 negation). -/
 @[expose] def rippleAddBit (m : ℕ) : ℕ → (Fin m → Bool) → (Fin m → Bool)
@@ -906,34 +934,8 @@ negation). -/
 theorem ofBits_rippleAddBit (m : ℕ) :
     ∀ (p : ℕ) (bits : Fin m → Bool),
       ofBits (rippleAddBit m p bits) = ofBits bits + (2 ^ p : ZMod (2 ^ m)) := by
-  intro p
-  induction hrem : m - p generalizing p with
-  | zero =>
-    intro bits
-    have hge : m ≤ p := by omega
-    rw [rippleAddBit]
-    simp only [show ¬p < m by omega, ↓reduceDIte]
-    have hz : (2 ^ p : ZMod (2 ^ m)) = 0 := by
-      rw [show (2 ^ p : ZMod (2 ^ m)) = ((2 ^ p : ℕ) : ZMod (2 ^ m)) by simp,
-        ZMod.natCast_eq_zero_iff]
-      exact Nat.pow_dvd_pow 2 hge
-    rw [hz, add_zero]
-  | succ r ih =>
-    intro bits
-    have hp : p < m := by omega
-    rw [rippleAddBit]
-    simp only [hp, ↓reduceDIte]
-    set idx : Fin m := ⟨p, hp⟩
-    cases hb : bits idx with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hf := ofBits_update_flip bits idx
-      simpa [hb, idx] using hf
-    | true =>
-      simp only [↓reduceIte]
-      rw [ih (p + 1) (by omega), ← hb, ofBits_update_flip bits idx]
-      simp only [hb, ↓reduceIte, idx, pow_succ]
-      ring
+  simpa only [signedOne_true, one_mul] using ofBits_ripple m true (rippleAddBit m) fun p bits => by
+    rw [rippleAddBit]; simp
 
 /-- Ripple-borrow decrement starting at bit index `p` (strictly single-bit flips). -/
 @[expose] def rippleSubBit (m : ℕ) : ℕ → (Fin m → Bool) → (Fin m → Bool)
@@ -948,34 +950,12 @@ theorem ofBits_rippleAddBit (m : ℕ) :
 theorem ofBits_rippleSubBit (m : ℕ) :
     ∀ (p : ℕ) (bits : Fin m → Bool),
       ofBits (rippleSubBit m p bits) = ofBits bits - (2 ^ p : ZMod (2 ^ m)) := by
-  intro p
-  induction hrem : m - p generalizing p with
-  | zero =>
-    intro bits
-    have hge : m ≤ p := by omega
-    rw [rippleSubBit]
-    simp only [show ¬p < m by omega, ↓reduceDIte]
-    have hz : (2 ^ p : ZMod (2 ^ m)) = 0 := by
-      rw [show (2 ^ p : ZMod (2 ^ m)) = ((2 ^ p : ℕ) : ZMod (2 ^ m)) by simp,
-        ZMod.natCast_eq_zero_iff]
-      exact Nat.pow_dvd_pow 2 hge
-    rw [hz, sub_zero]
-  | succ r ih =>
-    intro bits
-    have hp : p < m := by omega
-    rw [rippleSubBit]
-    simp only [hp, ↓reduceDIte]
-    set idx : Fin m := ⟨p, hp⟩
-    cases hb : bits idx with
-    | true =>
-      simp only [↓reduceIte]
-      have hf := ofBits_update_flip bits idx
-      simpa [hb, idx, sub_eq_add_neg] using hf
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [ih (p + 1) (by omega), ← hb, ofBits_update_flip bits idx]
-      simp only [hb, Bool.false_eq_true, ↓reduceIte, idx, pow_succ]
-      ring
+  simpa only [signedOne_false, neg_mul, one_mul, sub_eq_add_neg] using
+    ofBits_ripple m false (rippleSubBit m) fun p bits => by
+      rw [rippleSubBit]
+      split_ifs with hp
+      · cases bits ⟨p, hp⟩ <;> rfl
+      · rfl
 
 /-- Schoolbook bitwise multiply-accumulate `dst ← dst + signedOne sign * (a * b)` in `ZMod (2 ^ m)`,
 modifying `dst` purely via `rippleAddBit` / `rippleSubBit`. -/
@@ -1213,189 +1193,158 @@ registers. -/
     let core := TransparentProgram.commutatorMul dst a b true ha hb P Q
     if neg then core else .addConst dst 1 :: core
 
-open Cslib.Circuits in
-theorem three_mul_length_ofBooleanFormulaAux {n r : ℕ} :
-    ∀ (φ : Formula Boolean.signature n) (hφ : 2 * φ.depth < r)
-      (dst : Fin r) (hdst : dst.val = 0 ∨ 2 * φ.depth < dst.val) (neg : Bool),
-      3 * (ofBooleanFormulaAux φ hφ dst hdst neg).length + 5 ≤ 11 * 4 ^ φ.depth
-  | .input _, _, _, _, neg => by
-    cases neg <;> simp [ofBooleanFormulaAux, Formula.depth]
-  | .gate (.const _) _, _, _, _, _ => by simp [ofBooleanFormulaAux, Formula.depth]
-  | .gate .not args, hφ, dst, hdst, neg => by
-    have hd0 : (args 0).depth < (Formula.gate (σ := Boolean.signature) Boolean.Op.not args).depth :=
-      depth_arg_lt args 0
-    have ih := three_mul_length_ofBooleanFormulaAux (r := r) (args 0) (by omega) dst
-      (hdst.elim Or.inl fun h => Or.inr (by omega)) (!neg)
-    have hpow : 4 ^ (args 0).depth ≤
-        4 ^ (Formula.gate (σ := Boolean.signature) Boolean.Op.not args).depth :=
-      Nat.pow_le_pow_right (by decide) (Nat.le_of_lt hd0)
-    simp only [ofBooleanFormulaAux]
-    omega
-  | .gate .and args, hφ, dst, hdst, neg => by
-    let k := Finset.univ.sup fun i : Fin 2 => (args i).depth
-    have hd0 : (args 0).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (0 : Fin 2))
-    have hd1 : (args 1).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (1 : Fin 2))
-    have hdepth : (Formula.gate (σ := Boolean.signature) Boolean.Op.and args).depth = k + 1 := rfl
-    have ih0 := three_mul_length_ofBooleanFormulaAux (r := r) (args 0) (by omega)
-      ⟨2 * k + 1, by omega⟩ (Or.inr (by dsimp only; omega)) false
-    have ih1 := three_mul_length_ofBooleanFormulaAux (r := r) (args 1) (by omega)
-      ⟨2 * k + 2, by omega⟩ (Or.inr (by dsimp only; omega)) false
-    have hp0 : 4 ^ (args 0).depth ≤ 4 ^ k := Nat.pow_le_pow_right (by decide) hd0
-    have hp1 : 4 ^ (args 1).depth ≤ 4 ^ k := Nat.pow_le_pow_right (by decide) hd1
-    have hpk : 4 ^ (Formula.gate (σ := Boolean.signature) Boolean.Op.and args).depth =
-        4 * 4 ^ k := by rw [hdepth, pow_succ']
-    dsimp only [ofBooleanFormulaAux]
-    dsimp only [k] at ih0 ih1 hp0 hp1 hpk
-    cases neg <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons,
-      TransparentProgram.length_commutatorMul] <;> omega
-  | .gate .or args, hφ, dst, hdst, neg => by
-    let k := Finset.univ.sup fun i : Fin 2 => (args i).depth
-    have hd0 : (args 0).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (0 : Fin 2))
-    have hd1 : (args 1).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (1 : Fin 2))
-    have hdepth : (Formula.gate (σ := Boolean.signature) Boolean.Op.or args).depth = k + 1 := rfl
-    have ih0 := three_mul_length_ofBooleanFormulaAux (r := r) (args 0) (by omega)
-      ⟨2 * k + 1, by omega⟩ (Or.inr (by dsimp only; omega)) true
-    have ih1 := three_mul_length_ofBooleanFormulaAux (r := r) (args 1) (by omega)
-      ⟨2 * k + 2, by omega⟩ (Or.inr (by dsimp only; omega)) true
-    have hp0 : 4 ^ (args 0).depth ≤ 4 ^ k := Nat.pow_le_pow_right (by decide) hd0
-    have hp1 : 4 ^ (args 1).depth ≤ 4 ^ k := Nat.pow_le_pow_right (by decide) hd1
-    have hpk : 4 ^ (Formula.gate (σ := Boolean.signature) Boolean.Op.or args).depth =
-        4 * 4 ^ k := by rw [hdepth, pow_succ']
-    dsimp only [ofBooleanFormulaAux]
-    dsimp only [k] at ih0 ih1 hp0 hp1 hpk
-    cases neg <;> simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons,
-      TransparentProgram.length_commutatorMul] <;> omega
+private theorem computesTransparently_flipConst {r : ℕ} {ι : Type*}
+    {P : TransparentProgram r ι (ZMod 2)} {dst : Fin r} {f : (ι → ZMod 2) → Bool}
+    (hP : TransparentProgram.ComputesTransparently P dst (fun inp => boolToZMod2 (f inp)))
+    (flip : Bool) :
+    TransparentProgram.ComputesTransparently (if flip then .addConst dst 1 :: P else P) dst
+      (fun inp => boolToZMod2 (f inp ^^ flip)) := by
+  cases flip
+  · simpa only [Bool.false_eq_true, ↓reduceIte, Bool.xor_false] using hP
+  · have h := TransparentProgram.computesTransparently_append
+      (TransparentProgram.computesTransparently_addConst (ι := ι) dst (1 : ZMod 2)) hP
+    have hfn : (fun inp => (1 : ZMod 2) + boolToZMod2 (f inp)) =
+        (fun inp => boolToZMod2 (f inp ^^ true)) :=
+      funext fun inp => by rw [boolToZMod2_xor, add_comm]; rfl
+    rw [hfn] at h
+    simpa only [↓reduceIte, List.singleton_append] using h
 
 open Cslib.Circuits in
-theorem computesTransparently_ofBooleanFormulaAux {n r : ℕ} :
+private theorem ofBooleanFormulaAux_binary_spec {n r : ℕ} (isOr : Bool)
+    (args : Fin 2 → Formula Boolean.signature n)
+    (hk : 2 * ((Finset.univ.sup fun i : Fin 2 => (args i).depth) + 1) < r)
+    (dst : Fin r)
+    (hdst : dst.val = 0 ∨ 2 * ((Finset.univ.sup fun i : Fin 2 => (args i).depth) + 1) < dst.val)
+    (neg : Bool)
+    (hih : ∀ (i : Fin 2) (hi : 2 * (args i).depth < r) (d : Fin r)
+      (hd : d.val = 0 ∨ 2 * (args i).depth < d.val),
+      3 * (ofBooleanFormulaAux (args i) hi d hd isOr).length + 5 ≤ 11 * 4 ^ (args i).depth ∧
+      TransparentProgram.ComputesTransparently (ofBooleanFormulaAux (args i) hi d hd isOr) d
+        (fun inp => boolToZMod2
+          ((args i).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ isOr))) :
+    let k := Finset.univ.sup fun i : Fin 2 => (args i).depth
+    have hd0 : (args 0).depth ≤ k :=
+      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (0 : Fin 2))
+    have hd1 : (args 1).depth ≤ k :=
+      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (1 : Fin 2))
+    let P := ofBooleanFormulaAux (args 0) (by omega) ⟨2 * k + 1, by omega⟩
+      (Or.inr (by dsimp only; omega)) isOr
+    let Q := ofBooleanFormulaAux (args 1) (by omega) ⟨2 * k + 2, by omega⟩
+      (Or.inr (by dsimp only; omega)) isOr
+    let core := TransparentProgram.commutatorMul dst ⟨2 * k + 1, by omega⟩ ⟨2 * k + 2, by omega⟩
+      true
+      (fun h => by have hv : dst.val = 2 * k + 1 := congrArg Fin.val h; omega)
+      (fun h => by have hv : dst.val = 2 * k + 2 := congrArg Fin.val h; omega) P Q
+    let prog := if (neg ^^ isOr) then .addConst dst 1 :: core else core
+    3 * prog.length + 5 ≤ 11 * 4 ^ (k + 1) ∧
+    TransparentProgram.ComputesTransparently prog dst
+      (fun inp => boolToZMod2
+        ((if isOr then
+            (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ||
+              (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j))
+          else
+            (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) &&
+              (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j))) ^^ neg)) := by
+  intro k hd0 hd1 P Q core prog
+  obtain ⟨hPlen, hP⟩ := hih 0 (by omega) ⟨2 * k + 1, by omega⟩ (Or.inr (by dsimp only; omega))
+  obtain ⟨hQlen, hQ⟩ := hih 1 (by omega) ⟨2 * k + 2, by omega⟩ (Or.inr (by dsimp only; omega))
+  have hp0 : 4 ^ (args 0).depth ≤ 4 ^ k := Nat.pow_le_pow_right (by decide) hd0
+  have hp1 : 4 ^ (args 1).depth ≤ 4 ^ k := Nat.pow_le_pow_right (by decide) hd1
+  constructor
+  · have hpk : 4 ^ (k + 1) = 4 * 4 ^ k := pow_succ' 4 k
+    cases neg <;> cases isOr <;>
+      simp only [prog, core, P, Q, Bool.xor_false, Bool.xor_true, Bool.not_false, Bool.not_true,
+        Bool.false_eq_true, ↓reduceIte, List.length_cons,
+        TransparentProgram.length_commutatorMul] <;> omega
+  · have hcore := TransparentProgram.computesTransparently_commutatorMul_pair hk dst hdst true hP hQ
+    simp only [signedOne_true, one_mul, ← boolToZMod2_and] at hcore
+    have hflip := computesTransparently_flipConst hcore (neg ^^ isOr)
+    have hdm :
+        (fun inp : Fin n → ZMod 2 => boolToZMod2
+          ((((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ isOr) &&
+            ((args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ isOr)) ^^
+            (neg ^^ isOr))) =
+        (fun inp => boolToZMod2
+          ((if isOr then
+              (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ||
+                (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j))
+            else
+              (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) &&
+                (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j))) ^^ neg)) :=
+      funext fun inp => by
+        cases isOr <;>
+          cases (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;>
+          cases (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;>
+          cases neg <;> rfl
+    rwa [hdm] at hflip
+
+open Cslib.Circuits in
+private theorem ofBooleanFormulaAux_spec {n r : ℕ} :
     ∀ (φ : Formula Boolean.signature n) (hφ : 2 * φ.depth < r)
       (dst : Fin r) (hdst : dst.val = 0 ∨ 2 * φ.depth < dst.val) (neg : Bool),
+      3 * (ofBooleanFormulaAux φ hφ dst hdst neg).length + 5 ≤ 11 * 4 ^ φ.depth ∧
       TransparentProgram.ComputesTransparently (ofBooleanFormulaAux φ hφ dst hdst neg) dst
         (fun inp => boolToZMod2
           (φ.eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ neg))
   | .input i, _, dst, _, neg => by
-    cases neg
-    · have h := TransparentProgram.computesTransparently_addInput (R := ZMod 2) dst i true
+    have hbase : TransparentProgram.ComputesTransparently
+        ([.addInput dst i true] : TransparentProgram r (Fin n) (ZMod 2)) dst
+        (fun inp => boolToZMod2 (zmod2ToBool (inp i))) := by
+      have h := TransparentProgram.computesTransparently_addInput (R := ZMod 2) dst i true
       have hfn : (fun inp : Fin n → ZMod 2 => signedOne (R := ZMod 2) true * inp i) =
-          (fun inp : Fin n → ZMod 2 => boolToZMod2
-            ((Formula.input i).eval Boolean.interpretation
-              (fun j => zmod2ToBool (inp j)) ^^ false)) := by
-        funext inp
-        simp [Formula.eval]
+          (fun inp => boolToZMod2 (zmod2ToBool (inp i))) :=
+        funext fun inp => by simp
       rwa [hfn] at h
-    · have h := TransparentProgram.computesTransparently_append
-        (TransparentProgram.computesTransparently_addConst (ι := Fin n) dst (1 : ZMod 2))
-        (TransparentProgram.computesTransparently_addInput (R := ZMod 2) dst i true)
-      have hfn : (fun inp : Fin n → ZMod 2 => (1 : ZMod 2) + signedOne true * inp i) =
-          (fun inp : Fin n → ZMod 2 => boolToZMod2
-            ((Formula.input i).eval Boolean.interpretation
-              (fun j => zmod2ToBool (inp j)) ^^ true)) := by
-        funext inp
-        simp only [Formula.eval, signedOne_true, one_mul, boolToZMod2_xor,
-          boolToZMod2_zmod2ToBool, add_comm]
-        rfl
-      rw [hfn] at h
-      simpa only [ofBooleanFormulaAux, ↓reduceIte, List.singleton_append] using h
+    exact ⟨by cases neg <;> simp [ofBooleanFormulaAux, Formula.depth],
+      by simpa [ofBooleanFormulaAux, Formula.eval] using computesTransparently_flipConst hbase neg⟩
   | .gate (.const b) _, _, dst, _, neg =>
-    TransparentProgram.computesTransparently_addConst dst (boolToZMod2 (b ^^ neg))
+    ⟨by simp [ofBooleanFormulaAux, Formula.depth],
+      TransparentProgram.computesTransparently_addConst dst (boolToZMod2 (b ^^ neg))⟩
   | .gate .not args, hφ, dst, hdst, neg => by
     have hd0 : (args 0).depth < (Formula.gate (σ := Boolean.signature) Boolean.Op.not args).depth :=
       depth_arg_lt args 0
-    have ih := computesTransparently_ofBooleanFormulaAux (r := r) (args 0) (by omega) dst
+    obtain ⟨ihLen, ihComp⟩ := ofBooleanFormulaAux_spec (r := r) (args 0) (by omega) dst
       (hdst.elim Or.inl fun h => Or.inr (by omega)) (!neg)
+    have hpow : 4 ^ (args 0).depth ≤
+        4 ^ (Formula.gate (σ := Boolean.signature) Boolean.Op.not args).depth :=
+      Nat.pow_le_pow_right (by decide) (Nat.le_of_lt hd0)
     have hfn : (fun inp : Fin n → ZMod 2 => boolToZMod2
           ((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ !neg)) =
         (fun inp : Fin n → ZMod 2 => boolToZMod2
           ((Formula.gate (σ := Boolean.signature) Boolean.Op.not args).eval
-            Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ neg)) := by
-      funext inp
-      simp only [Formula.eval, Boolean.interpretation]
-      cases (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;>
-        cases neg <;> rfl
-    rwa [hfn] at ih
+            Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ neg)) :=
+      funext fun inp => by
+        simp only [Formula.eval, Boolean.interpretation]
+        cases (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;>
+          cases neg <;> rfl
+    exact ⟨by simp only [ofBooleanFormulaAux]; omega, by rwa [hfn] at ihComp⟩
   | .gate .and args, hφ, dst, hdst, neg => by
-    let k := Finset.univ.sup fun i : Fin 2 => (args i).depth
-    have hd0 : (args 0).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (0 : Fin 2))
-    have hd1 : (args 1).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (1 : Fin 2))
-    have hdepth : (Formula.gate (σ := Boolean.signature) Boolean.Op.and args).depth = k + 1 := rfl
-    have ih0 := computesTransparently_ofBooleanFormulaAux (r := r) (args 0) (by omega)
-      ⟨2 * k + 1, by omega⟩ (Or.inr (by dsimp only; omega)) false
-    have ih1 := computesTransparently_ofBooleanFormulaAux (r := r) (args 1) (by omega)
-      ⟨2 * k + 2, by omega⟩ (Or.inr (by dsimp only; omega)) false
-    have hab : (⟨2 * k + 1, by omega⟩ : Fin r) ≠ ⟨2 * k + 2, by omega⟩ := fun h => by
-      have hv : 2 * k + 1 = 2 * k + 2 := congrArg Fin.val h; omega
-    have hcore := TransparentProgram.computesTransparently_commutatorMul (sign := true)
-      (ha := fun h => by have hv : dst.val = 2 * k + 1 := congrArg Fin.val h; omega)
-      (hb := fun h => by have hv : dst.val = 2 * k + 2 := congrArg Fin.val h; omega)
-      hab ih0 ih1
-    simp only [signedOne_true, one_mul, Bool.xor_false, ← boolToZMod2_and] at hcore
-    cases neg
-    · simpa only [ofBooleanFormulaAux, Formula.eval, Boolean.interpretation, Bool.xor_false,
-        Bool.false_eq_true, ↓reduceIte] using hcore
-    · have h1 := TransparentProgram.computesTransparently_append
-        (TransparentProgram.computesTransparently_addConst (ι := Fin n) dst (1 : ZMod 2)) hcore
-      have hfn : (fun inp : Fin n → ZMod 2 => (1 : ZMod 2) + boolToZMod2
-            ((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) &&
-              (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)))) =
-          (fun inp : Fin n → ZMod 2 => boolToZMod2
-            (((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) &&
-              (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j))) ^^
-                true)) := by
-        funext inp
-        rw [boolToZMod2_xor, add_comm]; rfl
-      rw [hfn] at h1
-      simpa only [ofBooleanFormulaAux, Formula.eval, Boolean.interpretation, Bool.xor_false,
-        Bool.false_eq_true, ↓reduceIte, List.singleton_append] using h1
+    have hspec := ofBooleanFormulaAux_binary_spec false args hφ dst hdst neg
+      (fun i hi d hd => ofBooleanFormulaAux_spec (args i) hi d hd false)
+    cases neg <;> simpa only [ofBooleanFormulaAux, Formula.depth, Formula.eval,
+      Boolean.interpretation, Bool.xor_false, Bool.false_eq_true, ↓reduceIte] using hspec
   | .gate .or args, hφ, dst, hdst, neg => by
-    let k := Finset.univ.sup fun i : Fin 2 => (args i).depth
-    have hd0 : (args 0).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (0 : Fin 2))
-    have hd1 : (args 1).depth ≤ k :=
-      Finset.le_sup (f := fun i : Fin 2 => (args i).depth) (Finset.mem_univ (1 : Fin 2))
-    have hdepth : (Formula.gate (σ := Boolean.signature) Boolean.Op.or args).depth = k + 1 := rfl
-    have ih0 := computesTransparently_ofBooleanFormulaAux (r := r) (args 0) (by omega)
-      ⟨2 * k + 1, by omega⟩ (Or.inr (by dsimp only; omega)) true
-    have ih1 := computesTransparently_ofBooleanFormulaAux (r := r) (args 1) (by omega)
-      ⟨2 * k + 2, by omega⟩ (Or.inr (by dsimp only; omega)) true
-    have hab : (⟨2 * k + 1, by omega⟩ : Fin r) ≠ ⟨2 * k + 2, by omega⟩ := fun h => by
-      have hv : 2 * k + 1 = 2 * k + 2 := congrArg Fin.val h; omega
-    have hcore := TransparentProgram.computesTransparently_commutatorMul (sign := true)
-      (ha := fun h => by have hv : dst.val = 2 * k + 1 := congrArg Fin.val h; omega)
-      (hb := fun h => by have hv : dst.val = 2 * k + 2 := congrArg Fin.val h; omega)
-      hab ih0 ih1
-    simp only [signedOne_true, one_mul, ← boolToZMod2_and] at hcore
-    cases neg
-    · have h1 := TransparentProgram.computesTransparently_append
-        (TransparentProgram.computesTransparently_addConst (ι := Fin n) dst (1 : ZMod 2)) hcore
-      have hfn : (fun inp : Fin n → ZMod 2 => (1 : ZMod 2) + boolToZMod2
-            (((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ true) &&
-              ((args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ true))) =
-          (fun inp : Fin n → ZMod 2 => boolToZMod2
-            ((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ||
-              (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)))) := by
-        funext inp
-        cases (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;>
-        cases (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;> decide
-      rw [hfn] at h1
-      simpa only [ofBooleanFormulaAux, Formula.eval, Boolean.interpretation, Bool.xor_false,
-        Bool.false_eq_true, ↓reduceIte, List.singleton_append] using h1
-    · have hfn : (fun inp : Fin n → ZMod 2 => boolToZMod2
-            (((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ true) &&
-              ((args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ true))) =
-          (fun inp : Fin n → ZMod 2 => boolToZMod2
-            (((args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ||
-              (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j))) ^^ true)) := by
-        funext inp
-        cases (args 0).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;>
-        cases (args 1).eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) <;> decide
-      rw [hfn] at hcore
-      exact hcore
+    have hspec := ofBooleanFormulaAux_binary_spec true args hφ dst hdst neg
+      (fun i hi d hd => ofBooleanFormulaAux_spec (args i) hi d hd true)
+    cases neg <;> simpa only [ofBooleanFormulaAux, Formula.depth, Formula.eval,
+      Boolean.interpretation, Bool.xor_true, Bool.not_false, Bool.not_true, Bool.false_eq_true,
+      ↓reduceIte] using hspec
+
+open Cslib.Circuits in
+theorem three_mul_length_ofBooleanFormulaAux {n r : ℕ}
+    (φ : Formula Boolean.signature n) (hφ : 2 * φ.depth < r)
+    (dst : Fin r) (hdst : dst.val = 0 ∨ 2 * φ.depth < dst.val) (neg : Bool) :
+    3 * (ofBooleanFormulaAux φ hφ dst hdst neg).length + 5 ≤ 11 * 4 ^ φ.depth :=
+  (ofBooleanFormulaAux_spec φ hφ dst hdst neg).1
+
+open Cslib.Circuits in
+theorem computesTransparently_ofBooleanFormulaAux {n r : ℕ}
+    (φ : Formula Boolean.signature n) (hφ : 2 * φ.depth < r)
+    (dst : Fin r) (hdst : dst.val = 0 ∨ 2 * φ.depth < dst.val) (neg : Bool) :
+    TransparentProgram.ComputesTransparently (ofBooleanFormulaAux φ hφ dst hdst neg) dst
+      (fun inp => boolToZMod2
+        (φ.eval Boolean.interpretation (fun j => zmod2ToBool (inp j)) ^^ neg)) :=
+  (ofBooleanFormulaAux_spec φ hφ dst hdst neg).2
 
 open Cslib.Circuits in
 /-- Compile a De Morgan formula `φ : Formula Boolean.signature n` into a single input-independent

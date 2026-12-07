@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.AffineProximityCheck
+import CslibFrontier.Probability.PMF.Map
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
 
@@ -57,5 +58,39 @@ example :
       have h := hfar 0 (Submodule.zero_mem _)
       norm_num at h)
   simpa only [min_eq_right (show (1 : ℝ) / 200 ≤ 1 by norm_num)] using h
+
+/-- At address one the selected labeling slot queries three. The comparison and quotient
+agree with one another, so the outcome depends on the selected slot. -/
+example (value : F) :
+    OracleComp.evalPure
+      (OracleComp.sumPure (OracleComp.sumPure id (fun _ : Unit => ()))
+        (OracleComp.sumPure (fun _ => value)
+          (OracleComp.sumPure (fun _ => value) (fun _ : Unit => ()))))
+      (affineProximityOracleCheck (k := 2) (MvPolynomial.X ((1 : Fin 2).castSucc))
+        (fun i => if i = 0 then 1 else 2) (fun i => if i = 0 then 0 else 1)
+        {0} id (fun _ => pure true) (fun _ => pure true) (1 : F)) =
+      decide (value = 3) := by
+  rw [evalPure_affineProximityOracleCheck]
+  norm_num [affineProximityCheck, affineConstraintEval, vanishingReedSolomonCheck, Lagrange.nodal,
+    Fin.snoc, Fin.lastCases]
+
+-- The labeling check needs both bits, the quotient check reads one, and the decoder reads none.
+example :
+    OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (fun i => PMF.pure
+        (OracleComp.sumPure (OracleComp.sumPure (fun _ : F => 0) (fun _ : Unit => ()))
+          (OracleComp.sumPure (fun _ => 1)
+            (OracleComp.sumPure (fun _ => 1) (fun _ : Unit => ()))) i)))
+      (affineProximityRandomCheck (k := 0) 1 Fin.elim0 Fin.elim0 {0} 2 1 0
+        (fun tape => if tape.isEmpty then 1 else 0)
+        (fun tape => pure (decide (tape.length = 2)))
+        (fun tape => pure (decide (tape = [true])))) =
+      (BitString.uniformList 1).map (fun tape => decide (tape = [true])) := by
+  rw [evalWith_affineProximityRandomCheck, ← BitString.uniformList_take (by decide : 1 ≤ 2),
+    PMF.map_comp]
+  apply Cslib.Probability.PMF.map_congr_on_support
+  intro tape htape
+  have hlen := BitString.length_of_mem_support_uniformList htape
+  simp [affineProximityCheck, affineConstraintEval, vanishingReedSolomonCheck,
+    Lagrange.nodal, hlen]
 
 end CslibFrontierTests.PCPAffineProximityCheck
