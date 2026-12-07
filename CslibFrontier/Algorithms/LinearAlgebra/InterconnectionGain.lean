@@ -129,14 +129,6 @@ theorem le_sq_norm_series_of_gainGe {a b : ℚ} (ha : 0 ≤ a)
   exact mul_le_mul (G₂.le_sq_norm_of_gainGe h₂ hω₂) (G₁.le_sq_norm_of_gainGe h₁ hω₁)
     (by exact_mod_cast ha) (by positivity)
 
-/-- `10 ^ (L₁ / 20) · 10 ^ (L₂ / 20) = 10 ^ ((L₁ + L₂) / 20)`: decibel levels add. -/
-private theorem ten_rpow_mul (L₁ L₂ : ℚ) :
-    (10 : ℝ) ^ ((L₁ : ℝ) / 20) * (10 : ℝ) ^ ((L₂ : ℝ) / 20) =
-      (10 : ℝ) ^ (((L₁ + L₂ : ℚ) : ℝ) / 20) := by
-  rw [← Real.rpow_add (by norm_num)]
-  push_cast
-  ring_nf
-
 /-- **Upper decibel levels add in series**: from `gainLe` checks with `γᵢ² ≤ 10 ^ (Lᵢ / 10)`
 (`dbLe`), the cascade has `‖H‖ ≤ 10 ^ ((L₁ + L₂) / 20)` on the intersection of the bands. -/
 theorem norm_series_le_db_of_gainLe {a b L₁ L₂ : ℚ} (h₁ : G₁.gainLe 0 j B₁ a = true)
@@ -145,7 +137,7 @@ theorem norm_series_le_db_of_gainLe {a b L₁ L₂ : ℚ} (h₁ : G₁.gainLe 0 
     ‖(G₁.series G₂).toSystem.transferFunction ((ω : ℂ) * I) i j‖ ≤
       (10 : ℝ) ^ (((L₁ + L₂ : ℚ) : ℝ) / 20) := by
   rw [transferFunction_series_apply G₁ G₂ (G₁.isUnit_of_gainLe h₁ hω₁)
-    (G₂.isUnit_of_gainLe h₂ hω₂), norm_mul, ← ten_rpow_mul, mul_comm]
+    (G₂.isUnit_of_gainLe h₂ hω₂), norm_mul, Rat.cast_add, ← ten_rpow_mul, mul_comm]
   exact mul_le_mul (G₁.norm_le_db_of_gainLe h₁ hdb₁ hω₁) (G₂.norm_le_db_of_gainLe h₂ hdb₂ hω₂)
     (norm_nonneg _) (by positivity)
 
@@ -157,7 +149,7 @@ theorem rpow_le_norm_series_of_gainGe {a b L₁ L₂ : ℚ} (h₁ : G₁.gainGe 
     (10 : ℝ) ^ (((L₁ + L₂ : ℚ) : ℝ) / 20) ≤
       ‖(G₁.series G₂).toSystem.transferFunction ((ω : ℂ) * I) i j‖ := by
   rw [transferFunction_series_apply G₁ G₂ (G₁.isUnit_of_gainGe h₁ hω₁)
-    (G₂.isUnit_of_gainGe h₂ hω₂), norm_mul, add_comm, ← ten_rpow_mul]
+    (G₂.isUnit_of_gainGe h₂ hω₂), norm_mul, Rat.cast_add, add_comm, ← ten_rpow_mul]
   exact mul_le_mul (G₂.rpow_le_norm_of_gainGe h₂ hdb₂ hω₂)
     (G₁.rpow_le_norm_of_gainGe h₁ hdb₁ hω₁) (by positivity) (norm_nonneg _)
 
