@@ -7,9 +7,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionStability
-public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipeStability
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.MeanBias
+import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipeStability
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 
 /-!
 # Changing raw and preparatory correction children

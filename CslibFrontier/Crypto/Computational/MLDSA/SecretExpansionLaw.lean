@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.MatrixOracle
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Languages.Probabilistic.Norm
-import all CslibFrontier.Crypto.Computational.MLDSA.MatrixOracle
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.IID
 import CslibFrontier.Tactic.PMFSwap
+import Batteries.Data.Vector.Lemmas
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -170,8 +168,9 @@ theorem uniform_rejBoundedPoly (s : Level) (n : ℕ) :
 
 /-- Parse the ordered nonce prefixes for one vector of Algorithm 33, failing when any
 component exhausts its input before producing 256 coefficients. -/
-private def rejBoundedVector (s : Level) {r n : ℕ} (rows : Fin r → FixedBytes n) :
-    Option (Fin r → Poly) := tabulate r fun i => rejBoundedPoly s (List.ofFn (rows i))
+@[expose] def rejBoundedVector (s : Level) {r n : ℕ} (rows : Fin r → FixedBytes n) :
+    Option (Fin r → Poly) :=
+  Vector.get <$> Vector.ofFnM fun i => rejBoundedPoly s (List.ofFn (rows i))
 
 private theorem vector_law (s : Level) (n r : ℕ) :
     let U := PMF.uniformOfFintype (Fin r → FixedBytes n)
@@ -192,14 +191,15 @@ private theorem vector_law (s : Level) (n r : ℕ) :
   change PMF.pi (fun _ : Fin r => B.map decode) = PMF.pi (fun _ : Fin r => B.bind _) at joint
   rw [PMF.pi_map, PMF.pi_bind] at joint
   simp only [B, PMF.pi_uniformOfFintype] at joint
-  have score := congrArg (PMF.map (tabulate r)) joint
+  let collect (g : Fin r → Option Poly) : Option (Fin r → Poly) := Vector.get <$> Vector.ofFnM g
+  have score := congrArg (PMF.map collect) joint
   simp only [pmf_norm, PMF.pi_map] at score
-  change U.map (fun v => tabulate r fun i => decode (v i)) = _
+  change U.map (fun v => collect fun i => decode (v i)) = _
   rw [score]
   refine congrArg (PMF.bind U ·) (funext fun v => ?_)
-  have exchange (p : Fin r → Poly) : tabulate r (fun i => (decode (v i)).map fun _ => p i) =
+  have exchange (p : Fin r → Poly) : collect (fun i => (decode (v i)).map fun _ => p i) =
       (rejBoundedVector s v).map fun _ => p := by
-    simp only [tabulate, rejBoundedVector, Vector.ofFnM_option_replace, Functor.map, Option.map_map]
+    simp only [collect, rejBoundedVector, Vector.ofFnM_option_replace, Functor.map, Option.map_map]
     cases Vector.ofFnM (fun i => decode (v i)) with
     | none => rfl
     | some _ => exact congrArg some (funext (Vector.get_ofFn p))
@@ -211,7 +211,7 @@ private theorem vector_law (s : Level) (n r : ℕ) :
 The actual Algorithm 31 parser is applied separately at every nonce used for the MLWE secret
 and error. The joint law retains failure of either vector and, on success, gives independent
 samples from the two short-vector laws of the decision-MLWE game. -/
-private theorem uniform_vector_pair (s : Level) :
+theorem uniform_vector_pair (s : Level) :
     let U := PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)
     let V := PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)
     let parse := fun x y => do
@@ -240,89 +240,106 @@ private theorem uniform_vector_pair (s : Level) :
       pmf_norm, PMF.bind_const]
   exact PMF.map_const ..
 
-private abbrev Nonce (s : Level) := Fin s.params.ℓ ⊕ Fin s.params.k
-private abbrev SecretRows (s : Level) := (Fin s.params.ℓ → FixedBytes 481) ×
+/-- Index of one secret (`s₁`) or error (`s₂`) polynomial nonce in Algorithm 33. -/
+abbrev SecretNonce (s : Level) := Fin s.params.ℓ ⊕ Fin s.params.k
+
+/-- Raw 481-byte SHAKE256 prefix rows for the secret and error vectors of Algorithm 33. -/
+abbrev SecretRows (s : Level) := (Fin s.params.ℓ → FixedBytes 481) ×
   (Fin s.params.k → FixedBytes 481)
 
-private def nonceWord (s : Level) (rho : FixedBytes 64) (j : Nonce s) : List Bool :=
+/-- The 528-bit raw SHAKE256 input for Algorithm 33 at secret seed `rho` and nonce index `j`. -/
+@[expose] def secretNonceWord (s : Level) (rho : FixedBytes 64) (j : SecretNonce s) : List Bool :=
   Keccak.bytesToBitsLE (nonceInput rho.toList (finSumFinEquiv j).val)
 
-private theorem nonceWord_injective (s : Level) (rho : FixedBytes 64) :
-    Function.Injective (nonceWord s rho) := by
+private theorem secretNonceWord_injective (s : Level) (rho : FixedBytes 64) :
+    Function.Injective (secretNonceWord s rho) := by
   intro i j h
   have size : s.params.ℓ + s.params.k ≤ 65536 := by cases s <;> decide
   exact finSumFinEquiv.injective (Fin.ext (eq_of_nonceInput_eq
     ((finSumFinEquiv i).isLt.trans_le size) ((finSumFinEquiv j).isLt.trans_le size)
     (Keccak.bytesToBitsLE_injective h)))
 
-private def secretPoint {a b : ℕ} (s : Level) (rho : FixedBytes 64) (ha : 528 ≤ a)
-    (hb : 481 ≤ b) : (Nonce s × Fin 481) ↪ (RawWord a × Fin b) where
-  toFun p := (word (nonceWord s rho p.1) ((length_nonceInput_bits rho _).le.trans ha),
+/-- Embed the byte coordinates of all Algorithm 33 secret-vector prefix rows into a finite
+prefix table covering at least 528-bit inputs and 481 output bytes. -/
+@[expose] def secretPoint {a b : ℕ} (s : Level) (rho : FixedBytes 64) (ha : 528 ≤ a)
+    (hb : 481 ≤ b) : (SecretNonce s × Fin 481) ↪ (Xofs.RawWord a × Fin b) where
+  toFun p := (Xofs.rawWord (secretNonceWord s rho p.1) ((length_nonceInput_bits rho _).le.trans ha),
     p.2.castLE hb)
   inj' := by
     intro p q h
-    have raw := word_inj (hx := (length_nonceInput_bits rho (finSumFinEquiv p.1).val).le.trans ha)
+    have raw := Xofs.rawWord_inj
+      (hx := (length_nonceInput_bits rho (finSumFinEquiv p.1).val).le.trans ha)
       (hy := (length_nonceInput_bits rho (finSumFinEquiv q.1).val).le.trans ha)
       (congrArg Prod.fst h)
-    exact Prod.ext (nonceWord_injective s rho raw) (Fin.castLE_injective hb (congrArg Prod.snd h))
+    exact Prod.ext (secretNonceWord_injective s rho raw)
+      (Fin.castLE_injective hb (congrArg Prod.snd h))
 
-private def rowPair (s : Level) : ((Nonce s × Fin 481) → Byte) ≃ SecretRows s :=
+/-- Reindex a flat secret-row byte table into separate `s₁` and `s₂` 481-byte row arrays. -/
+def secretRowPair (s : Level) : ((SecretNonce s × Fin 481) → Byte) ≃ SecretRows s :=
   (Equiv.curry _ _ _).trans (Equiv.sumArrowEquivProdArrow _ _ _)
 
-private def vectors (s : Level) (p : SecretRows s) :
+/-- Parse both short secret vectors `(s₁, s₂)` from their 481-byte Algorithm 33 prefix rows. -/
+@[expose] def secretVectors (s : Level) (p : SecretRows s) :
     Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)) := do
   let x ← rejBoundedVector s p.1
   let y ← rejBoundedVector s p.2
   return (x, y)
 
-private theorem expandS_install {a b : ℕ} (s : Level) (rho : FixedBytes 64)
-    (ha : 528 ≤ a) (hb : 481 ≤ b) (H : Xofs) (T : Table a b) :
-    ({H with h256 := install H.h256 T} : Xofs).expandS s rho.toList =
-      vectors s (rowPair s (fun p => T (secretPoint s rho ha hb p))) := by
+/-- Evaluating `Xofs.expandS` on an installed prefix table depends only on the slice at
+`secretPoint s rho ha hb`. -/
+theorem expandS_install {a b : ℕ} (s : Level) (rho : FixedBytes 64)
+    (ha : 528 ≤ a) (hb : 481 ≤ b) (H : Xofs) (T : Xofs.PrefixTable a b) :
+    ({H with h256 := Xofs.installPrefixTable H.h256 T} : Xofs).expandS s rho.toList =
+      secretVectors s (secretRowPair s (fun p => T (secretPoint s rho ha hb p))) := by
   let p := secretPoint s rho ha hb
-  have read (j : Nonce s) :
-      (install H.h256 T).read (nonceWord s rho j) 481 = List.ofFn (fun i => T (p (j, i))) := by
+  have read (j : SecretNonce s) :
+      (Xofs.installPrefixTable H.h256 T).read (secretNonceWord s rho j) 481 =
+        List.ofFn (fun i => T (p (j, i))) := by
     apply List.ext_getElem
-    · exact ((install H.h256 T).length_read _ _).trans (List.length_ofFn ..).symm
+    · exact ((Xofs.installPrefixTable H.h256 T).length_read _ _).trans (List.length_ofFn ..).symm
     · intro i hi _
       have h : i < 481 := by simpa only [ExtendableOutput.length_read] using hi
-      rw [ExtendableOutput.getElem_read _ _ h, byteAt_install,
+      rw [ExtendableOutput.getElem_read _ _ h, Xofs.byteAt_installPrefixTable,
         dite_eq_left ⟨(length_nonceInput_bits rho _).le.trans ha, h.trans_le hb⟩, List.getElem_ofFn]
       rfl
-  have row (j : Nonce s) :
-      ({H with h256 := install H.h256 T} : Xofs).secretPoly s rho.toList
+  have row (j : SecretNonce s) :
+      ({H with h256 := Xofs.installPrefixTable H.h256 T} : Xofs).secretPoly s rho.toList
         (finSumFinEquiv j).val = rejBoundedPoly s (List.ofFn fun i => T (p (j, i))) :=
     congrArg (rejBoundedPoly s) (read j)
-  let G : Xofs := {H with h256 := install H.h256 T}
+  let G : Xofs := {H with h256 := Xofs.installPrefixTable H.h256 T}
   have first (i : Fin s.params.ℓ) : G.secretPoly s rho.toList i.val =
       rejBoundedPoly s (List.ofFn fun j => T (p (.inl i, j))) := row (.inl i)
   have second (i : Fin s.params.k) : G.secretPoly s rho.toList (s.params.ℓ + i.val) =
       rejBoundedPoly s (List.ofFn fun j => T (p (.inr i, j))) := row (.inr i)
   change G.expandS s _ = _
-  simp only [Xofs.expandS, first, second, vectors, rejBoundedVector]
+  simp only [Xofs.expandS, first, second, secretVectors, rejBoundedVector]
   rfl
 
-private theorem uniformPrefixes_secretRows (base : Xofs) (s : Level) (rho : FixedBytes 64)
+/-- Under `uniformPrefixes`, `Xofs.expandS` at a fixed 64-byte seed has the same distribution as
+parsing independent uniform 481-byte prefix rows for `s₁` and `s₂`. -/
+theorem uniformPrefixes_secretRows (base : Xofs) (s : Level) (rho : FixedBytes 64)
     {a b : ℕ} (ha : 528 ≤ a) (hb : 481 ≤ b) :
     ((base.uniformPrefixes a b).map fun H => H.expandS s rho.toList) =
       (PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)).bind fun x =>
-      (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).map fun y => vectors s (x, y) := by
-  rw [independent_tables]
+      (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).map fun y =>
+        secretVectors s (x, y) := by
+  rw [Xofs.uniformPrefixes_eq_independentTables]
   simp only [pmf_norm]
-  have read (t u : Table a b) :
-      (⟨install base.h128 u, install base.h256 t⟩ : Xofs).expandS s rho.toList =
-        vectors s (rowPair s (fun j => t (secretPoint s rho ha hb j))) :=
-    expandS_install s rho ha hb {base with h128 := install base.h128 u} t
+  have read (t u : Xofs.PrefixTable a b) :
+      (⟨Xofs.installPrefixTable base.h128 u, Xofs.installPrefixTable base.h256 t⟩ : Xofs).expandS s
+          rho.toList =
+        secretVectors s (secretRowPair s (fun j => t (secretPoint s rho ha hb j))) :=
+    expandS_install s rho ha hb {base with h128 := Xofs.installPrefixTable base.h128 u} t
   simp_rw [read]
-  let take (t : Table a b) := rowPair s (fun j => t (secretPoint s rho ha hb j))
-  have ignore (t : Table a b) : (PMF.uniformOfFintype (Table a b)).map
-      (fun _ => vectors s (take t)) = PMF.pure (vectors s (take t)) := PMF.map_const ..
-  change (PMF.uniformOfFintype (Table a b)).bind (fun t =>
-    (PMF.uniformOfFintype (Table a b)).map fun _ => vectors s (take t)) = _
+  let take (t : Xofs.PrefixTable a b) := secretRowPair s (fun j => t (secretPoint s rho ha hb j))
+  have ignore (t : Xofs.PrefixTable a b) : (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map
+      (fun _ => secretVectors s (take t)) = PMF.pure (secretVectors s (take t)) := PMF.map_const ..
+  change (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind (fun t =>
+    (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map fun _ => secretVectors s (take t)) = _
   simp_rw [ignore]
-  change (PMF.uniformOfFintype (Table a b)).map
-    ((vectors s ∘ rowPair s) ∘ fun t j => t (secretPoint s rho ha hb j)) = _
-  have eq := congrArg (PMF.map (vectors s ∘ rowPair s))
+  change (PMF.uniformOfFintype (Xofs.PrefixTable a b)).map
+    ((secretVectors s ∘ secretRowPair s) ∘ fun t j => t (secretPoint s rho ha hb j)) = _
+  have eq := congrArg (PMF.map (secretVectors s ∘ secretRowPair s))
     (PMF.uniformOfFintype_pi_map_comp_embedding (α := Byte) (secretPoint s rho ha hb))
   rw [PMF.map_comp] at eq
   exact eq.trans (by
@@ -345,6 +362,6 @@ theorem uniformPrefixes_expandS (base : Xofs) (s : Level) (rho : FixedBytes 64) 
       (MatrixOracle.shortVectorLaw s s.params.k).map fun y => some (x, y) else PMF.pure none
   change _ = R.bind (test ∘ fun H => H.expandS s rho.toList)
   rw [← PMF.bind_map, uniformPrefixes_secretRows base s rho ha hb, PMF.bind_bind]
-  simpa only [pmf_norm, test, vectors] using uniform_vector_pair s
+  simpa only [pmf_norm, test, secretVectors] using uniform_vector_pair s
 
 end Cslib.Crypto.MLDSA.FIPS204

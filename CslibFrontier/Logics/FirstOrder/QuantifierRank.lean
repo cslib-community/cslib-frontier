@@ -32,8 +32,9 @@ bounded formulas over an arbitrary language; no finiteness assumption is involve
 * `Cslib.Logic.FO.quantifierRank_iInf_le`, `Cslib.Logic.FO.quantifierRank_iSup_le`: finite
   conjunctions and disjunctions do not increase the rank.
 * `Cslib.Logic.FO.quantifierRank_castLE`, `Cslib.Logic.FO.quantifierRank_relabel`,
-  `Cslib.Logic.FO.quantifierRank_formula_relabel`, `Cslib.Logic.FO.quantifierRank_toFormula`:
-  Mathlib's maps between formulas with different variables preserve the rank.
+  `Cslib.Logic.FO.quantifierRank_formula_relabel`, `Cslib.Logic.FO.quantifierRank_toFormula`,
+  `Cslib.Logic.FO.quantifierRank_onBoundedFormula`, `Cslib.Logic.FO.quantifierRank_onSentence`:
+  Mathlib's maps between formulas with different variables or languages preserve the rank.
 
 ## References
 
@@ -191,5 +192,28 @@ theorem quantifierRank_iSup_le {β : Type*} [Finite β] {f : β → L.BoundedFor
   | all _ ih =>
     rw [BoundedFormula.toFormula, quantifierRank_all, quantifierRank_all, quantifierRank_relabel,
       ih]
+
+/-- Pushing a bounded formula forward along a language homomorphism preserves quantifier rank. -/
+@[simp]
+theorem quantifierRank_onBoundedFormula {L' : Language.{_, _}} (f : L →ᴸ L') :
+    ∀ {n : ℕ} (φ : L.BoundedFormula α n),
+      quantifierRank (f.onBoundedFormula φ) = quantifierRank φ
+  | _, .falsum => by
+    simp only [LHom.onBoundedFormula, quantifierRank_falsum]
+  | _, .equal _ _ => by
+    simp only [LHom.onBoundedFormula, quantifierRank_bdEqual, quantifierRank_equal]
+  | _, .rel _ _ => by
+    simp only [LHom.onBoundedFormula, quantifierRank_relations_boundedFormula, quantifierRank_rel]
+  | _, .imp φ ψ => by
+    simp only [LHom.onBoundedFormula, quantifierRank_imp,
+      quantifierRank_onBoundedFormula f φ, quantifierRank_onBoundedFormula f ψ]
+  | _, .all φ => by
+    simp only [LHom.onBoundedFormula, quantifierRank_all, quantifierRank_onBoundedFormula f φ]
+
+/-- Pushing a sentence forward along a language homomorphism preserves quantifier rank. -/
+@[simp]
+theorem quantifierRank_onSentence {L' : Language.{_, _}} (f : L →ᴸ L') (φ : L.Sentence) :
+    quantifierRank (f.onSentence φ) = quantifierRank φ :=
+  quantifierRank_onBoundedFormula f φ
 
 end Cslib.Logic.FO
