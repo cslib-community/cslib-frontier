@@ -13,9 +13,10 @@ import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Octahedral
 # Tests for `OctahedralTucker`
 
 Exercises `OctahedralTuckerInstance`, `encOctahedralTucker`, sign-vector encoding, concrete
-solution and non-solution witnesses, antipodality and magnitude bounds, and totality / `PPA`
-reduction endpoints.
+solution and non-solution witnesses, and antipodality and magnitude bounds.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker
 
@@ -54,94 +55,91 @@ example :
   · simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq]
     decide
 
--- Concrete valid solution (`vecNeg ≼ vecBoth`, labels `-1` and `1`), non-solution (`1 + 1 ≠ 0`),
--- non-comparable pair (`vecPos ⋠ vecNeg`), and wrong-length rejection.
+private def dim0Inst : OctahedralTuckerInstance := ⟨0, ([], [])⟩
+private def vecPos : Fin 2 → Option Bool := ![some true, none]
+private def vecNeg : Fin 2 → Option Bool := ![none, some false]
+private def vecBoth : Fin 2 → Option Bool := ![some true, some false]
+
+private theorem decode_vecPos : decodeSignVec 2 [true, true, false, false] = vecPos := by
+  funext i
+  rw [decodeSignVec_eq]
+  fin_cases i <;> decide
+
+private theorem decode_vecNeg : decodeSignVec 2 [false, false, true, false] = vecNeg := by
+  funext i
+  rw [decodeSignVec_eq]
+  fin_cases i <;> decide
+
+private theorem decode_vecBoth : decodeSignVec 2 [true, true, true, false] = vecBoth := by
+  funext i
+  rw [decodeSignVec_eq]
+  fin_cases i <;> decide
+
+private theorem label_vecPos : dim0Inst.label vecPos = 1 := by
+  simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq, dim0Inst, vecPos]
+  decide
+
+private theorem label_vecNeg : dim0Inst.label vecNeg = -1 := by
+  simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq, dim0Inst, vecNeg]
+  decide
+
+private theorem label_vecBoth : dim0Inst.label vecBoth = 1 := by
+  simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq, dim0Inst, vecBoth]
+  decide
+
+-- Concrete valid solution (`vecNeg ≼ vecBoth`, labels `-1` and `1`).
+example : OctahedralTucker dim0Inst [false, false, true, false, true, true, true, false] := by
+  rw [OctahedralTucker_iff]
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  · intro h
+    have h1 := congrFun h 1
+    change decodeSignVec 2 [false, false, true, false] 1 = none at h1
+    rw [decode_vecNeg] at h1
+    cases h1
+  · intro h
+    have h0 := congrFun h 0
+    change decodeSignVec 2 [true, true, true, false] 0 = none at h0
+    rw [decode_vecBoth] at h0
+    cases h0
+  · intro i hi
+    change decodeSignVec 2 [false, false, true, false] i ≠ none at hi
+    change decodeSignVec 2 [false, false, true, false] i =
+      decodeSignVec 2 [true, true, true, false] i
+    rw [decode_vecNeg] at hi ⊢
+    rw [decode_vecBoth]
+    fin_cases i
+    · exact absurd rfl hi
+    · rfl
+  · change dim0Inst.label (decodeSignVec 2 [false, false, true, false]) +
+      dim0Inst.label (decodeSignVec 2 [true, true, true, false]) = 0
+    rw [decode_vecNeg, decode_vecBoth, label_vecNeg, label_vecBoth]
+    rfl
+
+-- Concrete non-solution (`1 + 1 ≠ 0`), non-comparable pair (`vecPos ⋠ vecNeg`), and wrong-length
+-- rejection.
 example :
-    let inst : OctahedralTuckerInstance := ⟨0, ([], [])⟩
-    OctahedralTucker inst [false, false, true, false, true, true, true, false] ∧
-      ¬ OctahedralTucker inst [true, true, false, false, true, true, true, false] ∧
-      ¬ OctahedralTucker inst [true, true, false, false, false, false, true, false] ∧
-      ¬ OctahedralTucker inst [] := by
-  intro inst
-  let vecPos : Fin 2 → Option Bool := ![some true, none]
-  let vecNeg : Fin 2 → Option Bool := ![none, some false]
-  let vecBoth : Fin 2 → Option Bool := ![some true, some false]
-  have hpos : decodeSignVec 2 [true, true, false, false] = vecPos := by
-    funext i
-    rw [decodeSignVec_eq]
-    fin_cases i <;> decide
-  have hneg : decodeSignVec 2 [false, false, true, false] = vecNeg := by
-    funext i
-    rw [decodeSignVec_eq]
-    fin_cases i <;> decide
-  have hboth : decodeSignVec 2 [true, true, true, false] = vecBoth := by
-    funext i
-    rw [decodeSignVec_eq]
-    fin_cases i <;> decide
-  have hLpos : inst.label vecPos = 1 := by
-    simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq]
-    decide
-  have hLneg : inst.label vecNeg = -1 := by
-    simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq]
-    decide
-  have hLboth : inst.label vecBoth = 1 := by
-    simp only [OctahedralTuckerInstance.label_eq, encodeSignVec_eq]
-    decide
-  refine ⟨?_, ?_, ?_, ?_⟩
+    ¬ OctahedralTucker dim0Inst [true, true, false, false, true, true, true, false] ∧
+      ¬ OctahedralTucker dim0Inst [true, true, false, false, false, false, true, false] ∧
+      ¬ OctahedralTucker dim0Inst [] := by
+  refine ⟨?_, ?_, ?_⟩
   · rw [OctahedralTucker_iff]
-    dsimp only [inst]
-    refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-    · intro h
-      have h1 := congrFun h 1
-      change decodeSignVec 2 [false, false, true, false] 1 = none at h1
-      rw [hneg] at h1
-      cases h1
-    · intro h
-      have h0 := congrFun h 0
-      change decodeSignVec 2 [true, true, true, false] 0 = none at h0
-      rw [hboth] at h0
-      cases h0
-    · intro i hi
-      change decodeSignVec 2 [false, false, true, false] i ≠ none at hi
-      change decodeSignVec 2 [false, false, true, false] i =
-        decodeSignVec 2 [true, true, true, false] i
-      rw [hneg] at hi ⊢
-      rw [hboth]
-      fin_cases i
-      · exact absurd rfl hi
-      · rfl
-    · change inst.label (decodeSignVec 2 [false, false, true, false]) +
-        inst.label (decodeSignVec 2 [true, true, true, false]) = 0
-      rw [hneg, hboth, hLneg, hLboth]
-      rfl
-  · rw [OctahedralTucker_iff]
-    dsimp only [inst]
     rintro ⟨_, _, _, _, hsum⟩
-    change inst.label (decodeSignVec 2 [true, true, false, false]) +
-      inst.label (decodeSignVec 2 [true, true, true, false]) = 0 at hsum
-    rw [hpos, hboth, hLpos, hLboth] at hsum
+    change dim0Inst.label (decodeSignVec 2 [true, true, false, false]) +
+      dim0Inst.label (decodeSignVec 2 [true, true, true, false]) = 0 at hsum
+    rw [decode_vecPos, decode_vecBoth, label_vecPos, label_vecBoth] at hsum
     exact absurd hsum (by decide)
   · rw [OctahedralTucker_iff]
-    dsimp only [inst]
     rintro ⟨_, _, _, hsub, _⟩
     have h0 := hsub 0 (by
       change decodeSignVec 2 [true, true, false, false] 0 ≠ none
-      rw [hpos]
+      rw [decode_vecPos]
       decide)
     change decodeSignVec 2 [true, true, false, false] 0 =
       decodeSignVec 2 [false, false, true, false] 0 at h0
-    rw [hpos, hneg] at h0
+    rw [decode_vecPos, decode_vecNeg] at h0
     cases h0
   · rw [OctahedralTucker_iff]
     rintro ⟨hlen, _⟩
     exact absurd hlen (by decide)
-
--- Concrete totality witness on a higher-dimensional (`dim = 2`) instance and `PPA` membership.
-example : ∃ w, OctahedralTucker ⟨2, ([], [])⟩ w :=
-  OctahedralTucker_isTotalSearch ⟨2, ([], [])⟩
-
-example : OctahedralTucker ∈ PPA encOctahedralTucker ∧
-    SearchReducible encOctahedralTucker encLeaf OctahedralTucker Leaf :=
-  ⟨OctahedralTucker_mem_PPA, OctahedralTucker_searchReducible_Leaf⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker

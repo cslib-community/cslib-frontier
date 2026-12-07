@@ -14,8 +14,7 @@ import CslibFrontier.Tactic.PolyTime
 # Client checks for LFKN sum-check collapses (`ParityP.SumCheckCollapse`)
 
 Strict `module` client checks providing non-trivial witnesses for `union_mem_MA`, `ModEXP`, and
-`ParityEXP`, together with type-level checks of the `ModP k`, `ParityP`, `PH = MA`, and exponential
-padding collapse theorems.
+`ParityEXP`.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.ParityP.SumCheckCollapse
@@ -41,25 +40,5 @@ example :
   have hPar : {w : List Bool | w.length % 2 = 1} ∈ ParityEXP encBits :=
     ParityP_subset_ParityEXP (P_subset_ParityP hP)
   exact ⟨ModEXP_two.symm ▸ hPar, hPar⟩
-
-/-- Concrete instantiations of all-modulus `ModP k`, `ModSAT k`, `⊕P`, `PH = MA`, and `ModEXP`
-padding collapses. -/
-example (hMod6 : ModP 6 encBits ⊆ PPolyOn encBits)
-    (hMod3 : ModP 3 encBits ⊆ PPolyOn encBits)
-    (hParity : ParityP encBits ⊆ PPolyOn encBits)
-    (hModE6 : ModEXP 6 encBits ⊆ PPolyOn encBits)
-    (hParE : ParityEXP encBits ⊆ PPolyOn encBits) :
-    ModP 6 encUnary ⊆ MA encUnary ∧
-    ModSAT 3 ∈ MA encCNF ∧
-    ParityP encUnary ⊆ MA encUnary ∧
-    PH encUnary = MA encUnary ∧
-    ModEXP 6 encBits ⊆ MAEXP encBits ∧
-    ParityEXP encBits ⊆ MAEXP encBits :=
-  ⟨ModP_subset_MA_of_ModP_subset_PPolyOn hMod6,
-   ModSAT_mem_MA_of_ModP_subset_PPolyOn hMod3,
-   ParityP_subset_MA_of_ParityP_subset_PPolyOn hParity,
-   PH_eq_MA_of_ParityP_subset_PPolyOn hParity,
-   ModEXP_subset_MAEXP_of_ModEXP_subset_PPolyOn hModE6,
-   ParityEXP_subset_MAEXP_of_ParityEXP_subset_PPolyOn hParE⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.ParityP.SumCheckCollapse

@@ -486,26 +486,14 @@ private lemma altSign_succ (startPos : Bool) (r : ℕ) :
   simp only [altSign]
   rcases Nat.mod_two_eq_zero_or_one r with h | h <;> simp [Nat.add_mod, h]
 
-private lemma card_filter_lt_fin {k : ℕ} (a : Fin k) :
-    (Finset.univ.filter fun b : Fin k => b < a).card = a.val := by
-  rw [← Fintype.card_fin a.val, ← Finset.card_univ]
-  refine Finset.card_bij
-      (fun (b : Fin k) (hb : b ∈ Finset.univ.filter fun x : Fin k => x < a) =>
-        (⟨b.val, (Finset.mem_filter.1 hb).2⟩ : Fin a.val))
-      (fun _ _ => Finset.mem_univ _)
-      (fun _ _ _ _ h => Fin.ext (congrArg (@Fin.val a.val) h))
-      fun c _ => ⟨⟨c.val, c.isLt.trans a.isLt⟩, ?_, Fin.ext rfl⟩
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def]
-  exact c.isLt
-
 private lemma card_filter_lt_of_orderIso {k : ℕ} {f : Fin k → ℕ}
     (_hf : Function.Injective f) (e : Fin k ≃ Fin k)
     (he : ∀ a b : Fin k, a < b → f (e a) < f (e b)) (a : Fin k) :
     (Finset.univ.filter fun j : Fin k => f j < f (e a)).card = a.val := by
-  trans (Finset.univ.filter fun b : Fin k => b < a).card
+  trans (Finset.Iio a).card
   · refine Finset.card_bij (fun j _ => e.symm j) ?_ ?_ ?_
     · intro j hj
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio] at hj ⊢
       by_contra hge
       rcases eq_or_lt_of_le (Nat.le_of_not_lt hge) with h | h
       · have heq : e a = j := by rw [Fin.ext h, e.apply_symm_apply]
@@ -517,9 +505,9 @@ private lemma card_filter_lt_of_orderIso {k : ℕ} {f : Fin k → ℕ}
     · intro j₁ _ j₂ _ h
       exact e.symm.injective h
     · intro b hb
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hb ⊢
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio] at hb ⊢
       exact ⟨e b, he b a hb, e.symm_apply_apply b⟩
-  · exact card_filter_lt_fin a
+  · exact Fin.card_Iio a
 
 private lemma isAltSeq_iff_rank {k : ℕ} (startPos : Bool) {g : Fin k → ℤ}
     (hg : ∀ i, g i ≠ 0) :
@@ -658,10 +646,10 @@ private lemma card_filter_natAbs_lt_succAbove {m : ℕ} {g : Fin (m + 1) → ℤ
   have hf_spec (q' : Fin m) : t.succAbove (f q') = e.symm (r.succAbove q') :=
     (Fin.exists_succAbove_eq (hne_t q')).choose_spec
   rw [hq]
-  trans (Finset.univ.filter fun j' : Fin m => j' < j).card
+  trans (Finset.Iio j).card
   · refine Finset.card_bij (fun q' _ => f q') ?_ ?_ ?_
     · intro q' hq'
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq' ⊢
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio] at hq' ⊢
       by_contra hge
       rcases eq_or_lt_of_le (Nat.le_of_not_lt hge) with hEq | hlt
       · have hspec := hf_spec q'
@@ -677,7 +665,7 @@ private lemma card_filter_natAbs_lt_succAbove {m : ℕ} {g : Fin (m + 1) → ℤ
       rw [hf_spec q₁, hf_spec q₂] at this
       exact Fin.succAbove_right_injective (e.symm.injective this)
     · intro j' hj'
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj'
+      simp only [Finset.mem_Iio] at hj'
       have hne_r : e (t.succAbove j') ≠ r := fun heq =>
         t.succAbove_ne j' (by rw [← e.symm_apply_apply (t.succAbove j'), heq])
       obtain ⟨q', hq'⟩ := Fin.exists_succAbove_eq hne_r
@@ -687,7 +675,7 @@ private lemma card_filter_natAbs_lt_succAbove {m : ℕ} {g : Fin (m + 1) → ℤ
       · have hj'_eq := hf_spec q'
         rw [hq', e.symm_apply_apply] at hj'_eq
         exact Fin.succAbove_right_injective hj'_eq
-  · exact card_filter_lt_fin j
+  · exact Fin.card_Iio j
 
 private lemma strictMono_sort_natAbs {k : ℕ} {g : Fin k → ℤ}
     (hinj : Function.Injective (fun i : Fin k => (g i).natAbs)) :
@@ -765,238 +753,6 @@ private lemma card_succAbove_IsAltSeq_le_two {m : ℕ} (g : Fin (m + 1) → ℤ)
     simpa [b, hq] using hrank
   exact hgt (hS_le.trans (card_succAbove_altBool_le_two b))
 
-private lemma card_mod_two_eq_zero_of_subset_pair_iff {α : Type*} [DecidableEq α]
-    {S : Finset α} {a b : α} (hab : a ≠ b) (hsub : S ⊆ {a, b}) (hiff : a ∈ S ↔ b ∈ S) :
-    S.card % 2 = 0 := by
-  by_cases ha : a ∈ S
-  · have hSeq : S = {a, b} := Finset.Subset.antisymm hsub fun x hx => by
-      rcases Finset.mem_insert.1 hx with rfl | hx
-      · exact ha
-      · rw [Finset.mem_singleton.1 hx]
-        exact hiff.1 ha
-    rw [hSeq, Finset.card_pair hab]
-  · have hSeq : S = ∅ := by
-      rw [Finset.eq_empty_iff_forall_notMem]
-      intro x hx
-      rcases Finset.mem_insert.1 (hsub hx) with rfl | hx'
-      · exact ha hx
-      · rw [Finset.mem_singleton.1 hx'] at hx
-        exact ha (hiff.2 hx)
-    rw [hSeq, Finset.card_empty]
-
-private lemma card_succAbove_altSign_mod_two_of_min_zero {k : ℕ} (b : Fin (k + 1) → Bool)
-    (hb0 : b 0 = false) :
-    (Finset.univ.filter fun t : Fin (k + 1) =>
-      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val).card % 2 =
-      (if ∀ t : Fin (k + 1), b t = altSign false t.val then 1 else 0) % 2 := by
-  classical
-  let S : Finset (Fin (k + 1)) :=
-    Finset.univ.filter fun t : Fin (k + 1) =>
-      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val
-  change S.card % 2 = _
-  have hsub : S ⊆ {0} := by
-    intro t ht
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-    simp only [Finset.mem_singleton]
-    by_contra hne0
-    have hpos : 0 < t.val := Nat.pos_of_ne_zero fun h => hne0 (Fin.ext h)
-    cases k with
-    | zero => omega
-    | succ k' =>
-      have h0 := ht 0
-      have hs0 : t.succAbove (0 : Fin (k' + 1)) = 0 := by
-        rw [Fin.succAbove]
-        split_ifs with h
-        · rfl
-        · exact absurd hpos h
-      rw [hs0, hb0] at h0
-      simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte, Bool.false_eq_true] at h0
-  have h0_iff : (0 : Fin (k + 1)) ∈ S ↔ ∀ t : Fin (k + 1), b t = altSign false t.val := by
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · intro h0 t
-      refine Fin.cases ?_ (fun j => ?_) t
-      · simp only [hb0, Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte]
-      · have hj := h0 j
-        rw [Fin.succAbove_zero] at hj
-        rw [hj, Fin.val_succ, altSign_succ]
-        simp only [altSign]
-        split_ifs <;> rfl
-    · intro hf j
-      rw [Fin.succAbove_zero, hf j.succ, Fin.val_succ, altSign_succ]
-      simp only [altSign]
-      split_ifs <;> rfl
-  by_cases hf : ∀ t : Fin (k + 1), b t = altSign false t.val
-  · have hSeq : S = {0} := Finset.Subset.antisymm hsub
-      (Finset.singleton_subset_iff.2 (h0_iff.2 hf))
-    rw [hSeq, Finset.card_singleton]
-    split_ifs
-    rfl
-  · have hSeq : S = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun t ht =>
-      hf (h0_iff.1 ((Finset.mem_singleton.1 (hsub ht)) ▸ ht))
-    rw [hSeq, Finset.card_empty]
-    simp only [hf, ↓reduceIte]
-
-private lemma card_succAbove_altSign_mod_two {k : ℕ} (b : Fin (k + 1) → Bool) :
-    (Finset.univ.filter fun t : Fin (k + 1) =>
-      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val).card % 2 =
-      ((if ∀ t : Fin (k + 1), b t = altSign true t.val then 1 else 0) +
-        (if ∀ t : Fin (k + 1), b t = altSign false t.val then 1 else 0)) % 2 := by
-  classical
-  let S : Finset (Fin (k + 1)) :=
-    Finset.univ.filter fun t : Fin (k + 1) =>
-      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val
-  let mism : Finset (Fin (k + 1)) :=
-    Finset.univ.filter fun t => b t ≠ altSign true t.val
-  change S.card % 2 = _
-  by_cases hemp : mism = ∅
-  · have hall : ∀ t : Fin (k + 1), b t = altSign true t.val := by
-      intro t
-      by_contra hne
-      have hmem : t ∈ mism := Finset.mem_filter.2 ⟨Finset.mem_univ _, hne⟩
-      rw [hemp] at hmem
-      exact Finset.notMem_empty _ hmem
-    have hnotF : ¬ ∀ t : Fin (k + 1), b t = altSign false t.val := fun hf => by
-      have h0t := hall 0
-      have h0f := hf 0
-      simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte] at h0t h0f
-      rw [h0t] at h0f
-      cases h0f
-    dsimp only [S]
-    rw [succAbove_altSign_eq_last_of_all b hall, Finset.card_singleton]
-    simp only [hnotF, ↓reduceIte]
-    split_ifs
-    rfl
-  · have hne : mism.Nonempty := Finset.ne_empty_iff_nonempty.1 hemp
-    let m := mism.min' hne
-    have hm_ne : b m ≠ altSign true m.val := (Finset.mem_filter.1 (Finset.min'_mem mism hne)).2
-    have hnotT : ¬ ∀ t : Fin (k + 1), b t = altSign true t.val := fun h => hm_ne (h m)
-    by_cases hm0 : m.val = 0
-    · have hb0 : b 0 = false := by
-        rw [show m = 0 from Fin.ext hm0] at hm_ne
-        simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte] at hm_ne
-        exact Bool.eq_false_iff.2 hm_ne
-      simp only [hnotT, ↓reduceIte, zero_add]
-      exact card_succAbove_altSign_mod_two_of_min_zero b hb0
-    · have hm_pos : 0 < m.val := Nat.pos_of_ne_zero hm0
-      have hb0 : b 0 = true := by
-        have h0_not : (0 : Fin (k + 1)) ∉ mism := fun h =>
-          Nat.not_lt.2 (Finset.min'_le mism _ h) hm_pos
-        by_contra hne0
-        exact h0_not (Finset.mem_filter.2 ⟨Finset.mem_univ _, by
-          simpa only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte] using hne0⟩)
-      have hnotF : ¬ ∀ t : Fin (k + 1), b t = altSign false t.val := fun hf => by
-        have h0f := hf 0
-        rw [hb0] at h0f
-        simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte, Bool.true_eq_false] at h0f
-      let mPred : Fin (k + 1) := ⟨m.val - 1, by omega⟩
-      have hne_mp : m ≠ mPred := fun h => by
-        have := congrArg Fin.val h
-        dsimp only [mPred] at this
-        omega
-      have hbm_eq : ∀ j : Fin k, b (m.succAbove j) = b (mPred.succAbove j) := by
-        intro j
-        by_cases hlt : j.val < m.val - 1
-        · rw [Fin.succAbove_of_castSucc_lt _ _ (by simp [Fin.lt_def]; omega),
-            Fin.succAbove_of_castSucc_lt _ _ (by simp [Fin.lt_def, mPred]; omega)]
-        · by_cases heq : j.val = m.val - 1
-          · rw [Fin.succAbove_of_castSucc_lt _ _ (by simp [Fin.lt_def]; omega),
-              Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def, mPred]; omega),
-              show j.castSucc = mPred from Fin.ext heq,
-              show j.succ = m from Fin.ext (by simp; omega)]
-            have hmp_not : mPred ∉ mism := fun h =>
-              Nat.not_lt.2 (Finset.min'_le mism _ h) (by dsimp [mPred]; omega)
-            have hbmp : b mPred = altSign true mPred.val := by
-              by_contra hne_b
-              exact hmp_not (Finset.mem_filter.2 ⟨Finset.mem_univ _, hne_b⟩)
-            have hbm : b m = altSign true mPred.val := by
-              have hms : altSign true m.val = !(altSign true mPred.val) := by
-                rw [show m.val = mPred.val + 1 by dsimp [mPred]; omega, altSign_succ]
-              rw [hms] at hm_ne
-              cases hbv : b m <;> cases hav : altSign true mPred.val <;> simp_all
-            rw [hbmp, hbm]
-          · rw [Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def]; omega),
-              Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def, mPred]; omega)]
-      simp only [hnotT, hnotF, ↓reduceIte, add_zero, Nat.zero_mod]
-      exact card_mod_two_eq_zero_of_subset_pair_iff hne_mp
-        (succAbove_altSign_subset_min_pair b hne)
-        (by
-          simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨fun h j => by rw [← hbm_eq j]; exact h j,
-            fun h j => by rw [hbm_eq j]; exact h j⟩)
-
-private lemma card_succAbove_IsAltSeq_mod_two_of_not_inj {m : ℕ} (f : Fin (m + 1) → ℤ)
-    (hnocomp : ∀ i j, f i + f j ≠ 0)
-    (hinj : ¬ Function.Injective (fun i : Fin (m + 1) => (f i).natAbs)) :
-    letI := Classical.decPred fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
-    (Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)).card % 2 = 0 := by
-  classical
-  have hne : ∀ i, f i ≠ 0 := fun i h => hnocomp i i (by simp [h])
-  have hex : ∃ u v : Fin (m + 1), u ≠ v ∧ (f u).natAbs = (f v).natAbs := by
-    by_contra h
-    push Not at h
-    exact hinj fun u v huv => by_contra fun hne_uv => h u v hne_uv huv
-  obtain ⟨u, v, huv, habs⟩ := hex
-  have hfeq : f u = f v := by
-    have hnc := hnocomp u v
-    have := Int.natAbs_eq_natAbs_iff.1 habs
-    omega
-  let S := Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
-  change S.card % 2 = 0
-  have hsub : S ⊆ {u, v} := by
-    intro r hr
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hr
-    simp only [Finset.mem_insert, Finset.mem_singleton]
-    by_contra hnot_r
-    push Not at hnot_r
-    obtain ⟨iu, hiu⟩ := Fin.exists_succAbove_eq (Ne.symm hnot_r.1)
-    obtain ⟨iv, hiv⟩ := Fin.exists_succAbove_eq (Ne.symm hnot_r.2)
-    have hne_i : iu ≠ iv := fun h => huv (by rw [← hiu, ← hiv, h])
-    have hinj_r := ((isAltSeq_iff_rank true fun q => hne (r.succAbove q)).1 hr).1
-    exact hinj_r iu iv hne_i (by simpa only [Function.comp_apply, hiu, hiv] using habs)
-  have hcomp_equiv : ∀ (g : Fin m → ℤ) (σ : Fin m ≃ Fin m),
-      IsAltSeq true (g ∘ σ) ↔ IsAltSeq true g := by
-    intro g σ
-    constructor <;> intro hAlt <;> rw [isAltSeq_iff] at hAlt ⊢
-    · rcases hAlt with ⟨hgn, e, hmono, halt⟩
-      refine ⟨fun i => by
-          simpa only [Function.comp_apply, σ.apply_symm_apply] using hgn (σ.symm i),
-        e.trans σ, fun a c hac => hmono a c hac, fun a => halt a⟩
-    · rcases hAlt with ⟨hgn, e, hmono, halt⟩
-      refine ⟨fun i => hgn (σ i), e.trans σ.symm,
-        fun a c hac => by simpa only [Function.comp_apply, Equiv.trans_apply,
-          σ.apply_symm_apply] using hmono a c hac,
-        fun a => by simpa only [Function.comp_apply, Equiv.trans_apply,
-          σ.apply_symm_apply] using halt a⟩
-  let τ : Equiv.Perm (Fin (m + 1)) := Equiv.swap u v
-  have hτf : ∀ x, f (τ x) = f x := by
-    intro x
-    by_cases hxu : x = u
-    · subst hxu
-      simp only [τ, Equiv.swap_apply_left]
-      exact hfeq.symm
-    · by_cases hxv : x = v
-      · subst hxv
-        simp only [τ, Equiv.swap_apply_right]
-        exact hfeq
-      · simp only [τ, Equiv.swap_apply_of_ne_of_ne hxu hxv]
-  have hmem_v (q : Fin m) : ∃ j : Fin m, v.succAbove j = τ (u.succAbove q) :=
-    Fin.exists_succAbove_eq fun h =>
-      u.succAbove_ne q (τ.injective (by rw [h]; simp [τ]))
-  let σfun : Fin m → Fin m := fun q => (hmem_v q).choose
-  have hσ_spec (q : Fin m) : v.succAbove (σfun q) = τ (u.succAbove q) :=
-    (hmem_v q).choose_spec
-  have hσ_inj : Function.Injective σfun := fun q₁ q₂ h =>
-    Fin.succAbove_right_injective (τ.injective (by rw [← hσ_spec q₁, ← hσ_spec q₂, h]))
-  let σ : Fin m ≃ Fin m := Equiv.ofBijective σfun (Finite.injective_iff_bijective.1 hσ_inj)
-  have hfun_eq : (f ∘ v.succAbove) ∘ σ = f ∘ u.succAbove := by
-    funext q
-    change f (v.succAbove (σfun q)) = f (u.succAbove q)
-    rw [hσ_spec q, hτf]
-  exact card_mod_two_eq_zero_of_subset_pair_iff huv hsub (by
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [← hfun_eq, hcomp_equiv])
-
 private lemma card_succAbove_IsAltSeq_mod_two {m : ℕ} (f : Fin (m + 1) → ℤ)
     (hnocomp : ∀ i j, f i + f j ≠ 0) :
     letI := Classical.decPred fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
@@ -1005,71 +761,9 @@ private lemma card_succAbove_IsAltSeq_mod_two {m : ℕ} (f : Fin (m + 1) → ℤ
     (Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)).card % 2 =
       ((if IsAltSeq true f then 1 else 0) + (if IsAltSeq false f then 1 else 0)) % 2 := by
   classical
-  have hne : ∀ i, f i ≠ 0 := fun i h => hnocomp i i (by simp [h])
-  by_cases hinj : Function.Injective (fun i : Fin (m + 1) => (f i).natAbs)
-  · let e : Fin (m + 1) ≃ Fin (m + 1) := Tuple.sort fun i => (f i).natAbs
-    have he := strictMono_sort_natAbs hinj
-    let b : Fin (m + 1) → Bool := fun t => decide (0 < f (e t))
-    have hfull_iff : ∀ s : Bool, IsAltSeq s f ↔ ∀ t : Fin (m + 1), b t = altSign s t.val := by
-      intro s
-      rw [isAltSeq_iff_rank s hne]
-      constructor
-      · rintro ⟨_, hrank⟩ t
-        have hc := card_filter_lt_of_orderIso hinj e he t
-        have hr := hrank (e t)
-        rw [hc] at hr
-        exact hr
-      · intro hb
-        refine ⟨fun i j hij hEq => hij (hinj hEq), fun i => ?_⟩
-        have hc := card_filter_lt_of_orderIso hinj e he (e.symm i)
-        simp only [e.apply_symm_apply] at hc
-        rw [hc]
-        simpa [b] using hb (e.symm i)
-    have hsub_iff : ∀ r : Fin (m + 1),
-        IsAltSeq true (f ∘ r.succAbove) ↔
-          ∀ j : Fin m, b ((e.symm r).succAbove j) = altSign true j.val := by
-      intro r
-      rw [isAltSeq_iff_rank true (g := f ∘ r.succAbove) fun q => hne (r.succAbove q)]
-      set t := e.symm r
-      constructor
-      · rintro ⟨_, hrank⟩ j
-        have hne_rt : e (t.succAbove j) ≠ r := fun heq =>
-          t.succAbove_ne j (by rw [← e.symm_apply_apply (t.succAbove j), heq])
-        obtain ⟨q, hq⟩ := Fin.exists_succAbove_eq hne_rt
-        have hr := hrank q
-        simp only [Function.comp_apply] at hr
-        rw [card_filter_natAbs_lt_succAbove he r q j hq] at hr
-        simpa [b, hq] using hr
-      · intro hb
-        refine ⟨fun i j hij hEq => hij (Fin.succAbove_right_injective (hinj hEq)), fun q => ?_⟩
-        have hne_t : e.symm (r.succAbove q) ≠ t := fun heq =>
-          r.succAbove_ne q (e.symm.injective heq)
-        obtain ⟨j, hj⟩ := Fin.exists_succAbove_eq hne_t
-        have hq : r.succAbove q = e (t.succAbove j) := by rw [hj, e.apply_symm_apply]
-        simp only [Function.comp_apply]
-        rw [card_filter_natAbs_lt_succAbove he r q j hq]
-        simpa [b, hq] using hb j
-    have hcard_eq :
-        (Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)).card =
-        (Finset.univ.filter fun t : Fin (m + 1) =>
-          ∀ j : Fin m, b (t.succAbove j) = altSign true j.val).card := by
-      refine Finset.card_bij (fun r _ => e.symm r) ?_ (fun _ _ _ _ h => e.symm.injective h) ?_
-      · intro r hr
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-        exact (hsub_iff r).1 hr
-      · intro t ht
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ht
-        refine ⟨e t, ?_, e.symm_apply_apply t⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        exact (hsub_iff (e t)).2 (by simpa only [e.symm_apply_apply] using ht)
-    rw [hcard_eq]
-    simp only [hfull_iff true, hfull_iff false]
-    exact card_succAbove_altSign_mod_two b
-  · have hnot : ∀ s : Bool, ¬ IsAltSeq s f := fun s hAlt =>
-      hinj fun i j hij =>
-        by_contra fun hne_ij => ((isAltSeq_iff_rank s hne).1 hAlt).1 i j hne_ij hij
-    simp only [hnot true, hnot false, ↓reduceIte, add_zero, Nat.zero_mod]
-    exact card_succAbove_IsAltSeq_mod_two_of_not_inj f hnocomp hinj
+  rw [← ZMod.natCast_eq_natCast_iff', Finset.card_filter, Nat.cast_sum, Nat.cast_add]
+  simpa only [apply_ite (Nat.cast : ℕ → ZMod 2), Nat.cast_one, Nat.cast_zero] using
+    sum_succAbove_IsAltSeq f hnocomp
 
 /-! ### Bit-level graph primitives and modular `PolyTime` proofs -/
 

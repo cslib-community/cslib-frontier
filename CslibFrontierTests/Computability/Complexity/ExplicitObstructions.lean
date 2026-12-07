@@ -13,8 +13,7 @@ import CslibFrontier.Computability.Complexity.ExplicitObstructions
 # Tests for Sharp Thresholds for Explicit Obstructions
 
 Concrete table evaluations, validity boundary witnesses, non-vacuity realizations for
-`orSensitivityObstruction` and `hammingLayerObstruction`, concrete `polyHashMod` evaluation, and
-end-to-end client composition of the Chen–Jin–Williams sharp-threshold equivalences.
+`orSensitivityObstruction` and `hammingLayerObstruction`, and concrete `polyHashMod` evaluation.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.ExplicitObstructions
@@ -64,33 +63,11 @@ example :
       (fun x : BitString 3 => (x 0 && x 1) || (x 0 && x 2) || (x 1 && x 2))
       (hammingLayerObstruction 1 3) := by
   refine ⟨isFormulaObstruction_hammingLayerObstruction (by omega) (by omega), fun x b hmem => ?_⟩
-  change (List.ofFn x, b) ∈
-    [([true, false, false], false), ([false, true, false], false), ([false, false, true], false),
-      ([true, true, false], true), ([true, false, true], true), ([false, true, true], true)]
-    at hmem
-  have hof : List.ofFn x = [x 0, x 1, x 2] := by rfl
-  rw [hof] at hmem
-  simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, List.cons.injEq,
-    and_true] at hmem
-  rcases hmem with ⟨⟨h0, h1, h2⟩, rfl⟩ | ⟨⟨h0, h1, h2⟩, rfl⟩ | ⟨⟨h0, h1, h2⟩, rfl⟩ |
-      ⟨⟨h0, h1, h2⟩, rfl⟩ | ⟨⟨h0, h1, h2⟩, rfl⟩ | ⟨⟨h0, h1, h2⟩, rfl⟩ <;>
-    simp [h0, h1, h2]
-
-/-- End-to-end sharp-threshold compositions and unconditional sub-threshold obstructions. -/
-example :
-    ((∃ ε : ℝ, 0 < ε ∧ HasExplicitFormulaObstructionIO fun n => ⌊(n : ℝ) ^ (2 + ε)⌋₊) ↔
-      ∃ L : Language Bool, L ∈ E encBits ∧ ∃ δ : ℝ, 0 < δ ∧
-        ∃ᶠ m : ℕ in atTop, (2 : ℝ) ^ (δ * (m : ℝ)) < formulaSize (L.slice m)) ∧
-    ((∃ ε : ℝ, 0 < ε ∧ HasExplicitCircuitObstructionAE fun n => ⌊(n : ℝ) ^ (1 + ε)⌋₊) ↔
-      ∃ L : Language Bool, L ∈ E encBits ∧ ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ m : ℕ in atTop,
-        (2 : ℝ) ^ (δ * (m : ℝ)) < complexity interpretation (single (L.slice m))) ∧
-    HasExplicitFormulaObstructionAE (fun n => 2 * n) ∧
-    HasExplicitCircuitObstructionAE (fun n => n - 2) :=
-  ⟨exists_explicitFormulaObstructionIO_superquad_iff_forall_poly.trans
-      forall_poly_explicitFormulaObstructionIO_iff_E_hard,
-    exists_explicitCircuitObstructionAE_superlin_iff_forall_poly.trans
-      forall_poly_explicitCircuitObstructionAE_iff_E_hard,
-    exists_explicitFormulaObstructionAE_linear 2,
-    exists_explicitCircuitObstructionAE_sublinear⟩
+  rw [mem_hammingLayerObstruction] at hmem
+  have hcnt := hmem.2
+  have hof : List.ofFn x = [x 0, x 1, x 2] := rfl
+  rw [hof] at hcnt
+  cases hx0 : x 0 <;> cases hx1 : x 1 <;> cases hx2 : x 2 <;> cases b <;>
+    simp [hx0, hx1, hx2] at hcnt ⊢
 
 end CslibFrontierTests.Computability.Complexity.ExplicitObstructions

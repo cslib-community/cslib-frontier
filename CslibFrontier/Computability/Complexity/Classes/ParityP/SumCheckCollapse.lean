@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.Complexity.Classes.ModP.Time
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
-public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Circuit.Boolean.Advice
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PH
@@ -27,6 +26,7 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.Machine
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Toda.Hierarchy
 import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
+import CslibFrontier.Computability.Complexity.Problems.CountingSAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
@@ -65,8 +65,8 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the non-relativizing Lund–Fortnow–Karloff–Nisan (LFKN) sum-check collapse
 for modular counting classes over finite extension fields `𝔽_{p^w} = 𝔽_p[X] / (g(X))`
-[LundFortnowKarloffNisan1992, Section 3], [BabaiFortnowNisanWigderson1993, Section 4],
-[Toda1991, Section 2], [BeigelGill1992, Theorem 32]:
+[LundFortnowKarloffNisan1992], [BabaiFortnowNisanWigderson1993],
+[Toda1991], [BeigelGill1992]:
 
 1. **Extension-field LFKN sum-check over `𝔽_{p^w}` for every prime `p`**:
    for a CNF formula `φ` with `m = φ.numVars` variables and `D = φ.vars.length` literal
@@ -81,17 +81,15 @@ for modular counting classes over finite extension fields `𝔽_{p^w} = 𝔽_p[X
    prover circuits while Arthur runs the `m`-round sum-check protocol with perfect completeness
    `1` and soundness error at most `2 m D / p ^ w ≤ 1 / 8`.
 2. **Modular counting collapses for all moduli `k : ℕ`**:
-   * `Cslib.Complexity.union_mem_MA`: `MA` is closed under finite union.
    * `Cslib.Complexity.ModP_subset_MA_of_ModP_subset_PPolyOn`: for every modulus `k : ℕ` (prime,
      prime-power, or composite via Hertrampf's prime-factorization union decomposition
-     `mem_ModP_iff_primeFactors` [BeigelGill1992, Theorem 32]), `ModP k ⊆ P/poly → ModP k ⊆ MA`
-     for every instance encoding.
-   * `Cslib.Complexity.ModSAT_mem_MA_of_ModP_subset_PPolyOn`: `ModP k ⊆ P/poly → ModSAT k ∈ MA`.
+     `mem_ModP_iff_primeFactors` [BeigelGill1992] and `union_mem_MA`),
+     `ModP k ⊆ P/poly → ModP k ⊆ MA` for every instance encoding.
    * `Cslib.Complexity.ParityP_subset_MA_of_ParityP_subset_PPolyOn`: `k = 2` specialization
      (`⊕P ⊆ P/poly → ⊕P ⊆ MA`).
 3. **Toda + LFKN collapse of `PH` to `MA`**:
    * `Cslib.Complexity.PH_eq_MA_of_ParityP_subset_PPolyOn`: combining Toda's `PH ⊆ BP·⊕P` at
-     error `1 / 8` (`Toda.exists_isRandomParityRep_alternation`, [Toda1991, Section 2]) with the
+     error `1 / 8` (`Toda.exists_isRandomParityRep_alternation`, [Toda1991]) with the
      length-uniform prover advice for `ParitySAT` collapses `PH = MA` under `⊕P ⊆ P/poly`.
 4. **Exponential modular counting classes and padding**:
    * `Cslib.Complexity.ModEXP`, `Cslib.Complexity.ParityEXP`,
@@ -108,9 +106,7 @@ for modular counting classes over finite extension fields `𝔽_{p^w} = 𝔽_p[X
 
 ## Main results
 
-* `Cslib.Complexity.union_mem_MA`: closure of `MA` under union.
 * `Cslib.Complexity.ModP_subset_MA_of_ModP_subset_PPolyOn`: `ModP k ⊆ P/poly → ModP k ⊆ MA`.
-* `Cslib.Complexity.ModSAT_mem_MA_of_ModP_subset_PPolyOn`: `ModP k ⊆ P/poly → ModSAT k ∈ MA`.
 * `Cslib.Complexity.ParityP_subset_MA_of_ParityP_subset_PPolyOn`: `⊕P ⊆ P/poly → ⊕P ⊆ MA`.
 * `Cslib.Complexity.PH_eq_MA_of_ParityP_subset_PPolyOn`: `⊕P ⊆ P/poly → PH = MA`.
 * `Cslib.Complexity.ModEXP_subset_MAEXP_of_ModP_subset_MA`,
@@ -3294,139 +3290,6 @@ private theorem modSAT_mem_MA_of_prime {p : ℕ} (hp : p.Prime)
         Fintype.card_bool, Fintype.card_fin]
       omega
 
-private noncomputable def unionMAVerifier {α : Type} (enc : α ↪ List Bool)
-    (q₁ p₁ q₂ p₂ : Polynomial ℕ) (V₁ V₂ : α × List Bool → Bool) (x : α × List Bool) : Bool :=
-  let n := (enc x.1).length
-  let q := 1 + q₁ + q₂
-  if !x.2.headD false then
-    V₁ (x.1, (x.2.drop 1).take (q₁.eval n) ++ (x.2.drop (q.eval n)).take (p₁.eval n))
-  else
-    V₂ (x.1, (x.2.drop 1).take (q₂.eval n) ++ (x.2.drop (q.eval n)).take (p₂.eval n))
-
-private theorem unionMAVerifier_pt {α : Type} {enc : α ↪ List Bool} {q₁ p₁ q₂ p₂ : Polynomial ℕ}
-    {V₁ V₂ : α × List Bool → Bool}
-    (hV₁ : ComputableInPolyTime V₁ (encProd enc encBits) encBool)
-    (hV₂ : ComputableInPolyTime V₂ (encProd enc encBits) encBool) :
-    ComputableInPolyTime (unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂)
-      (encProd enc encBits) encBool := by
-  open ComputableInPolyTime in
-  unfold unionMAVerifier
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst enc encBits)
-  have htag : ComputableInPolyTime (fun x : α × List Bool => x.2.headD false)
-      (encProd enc encBits) encBool :=
-    (listHeadDWithInput (bitsToList.comp (snd enc encBits)) (const false)).of_enc_eq fun _ => rfl
-  have hbranch (Vi : α × List Bool → Bool)
-      (hVi : ComputableInPolyTime Vi (encProd enc encBits) encBool) (qi pi : Polynomial ℕ) :
-      ComputableInPolyTime (fun x : α × List Bool =>
-        Vi (x.1, (x.2.drop 1).take (qi.eval (enc x.1).length) ++
-          (x.2.drop ((1 + q₁ + q₂).eval (enc x.1).length)).take (pi.eval (enc x.1).length)))
-        (encProd enc encBits) encBool :=
-    hVi.comp ((fst enc encBits).prod (bitsAppend
-      (bitsTakeWithInput (bitsDropWithInput (snd enc encBits) (const 1)) ((unary_eval qi).comp hn))
-      (bitsTakeWithInput (bitsDropWithInput (snd enc encBits) ((unary_eval (1 + q₁ + q₂)).comp hn))
-        ((unary_eval pi).comp hn))))
-  exact ite' (bool_not.comp htag) (hbranch V₁ hV₁ q₁ p₁) (hbranch V₂ hV₂ q₂ p₂)
-
-/-- **`MA` is closed under union**: Merlin prefixes his proof with a single branch bit selecting
-`A` (`false`) or `B` (`true`), and Arthur runs the selected `MA` verifier on truncated proof and
-randomness prefixes. -/
-theorem union_mem_MA {α : Type} {enc : α ↪ List Bool} {A B : Set α}
-    (hA : A ∈ MA enc) (hB : B ∈ MA enc) : A ∪ B ∈ MA enc := by
-  obtain ⟨q₁, p₁, V₁, hV₁, hMA₁⟩ := hA
-  obtain ⟨q₂, p₂, V₂, hV₂, hMA₂⟩ := hB
-  let q : Polynomial ℕ := 1 + q₁ + q₂
-  let p : Polynomial ℕ := p₁ + p₂
-  let V := unionMAVerifier enc q₁ p₁ q₂ p₂ V₁ V₂
-  refine ⟨q, p, V, unionMAVerifier_pt hV₁ hV₂, fun a => ?_⟩
-  set n := (enc a).length
-  have hq_eval : q.eval n = 1 + q₁.eval n + q₂.eval n := by
-    simp only [q, Polynomial.eval_add, Polynomial.eval_one]
-  have hp_eval : p.eval n = p₁.eval n + p₂.eval n := Polynomial.eval_add
-  have hV_tag (y : Fin (q.eval n) → Bool) (r : Fin (p.eval n) → Bool) :
-      V (a, List.ofFn y ++ List.ofFn r) =
-        if !(List.ofFn y).headD false then
-          V₁ (a, ((List.ofFn y).drop 1).take (q₁.eval n) ++ (List.ofFn r).take (p₁.eval n))
-        else
-          V₂ (a, ((List.ofFn y).drop 1).take (q₂.eval n) ++ (List.ofFn r).take (p₂.eval n)) := by
-    have hlen_y : (List.ofFn y).length = q.eval n := List.length_ofFn
-    have hhead : (List.ofFn y ++ List.ofFn r).headD false = (List.ofFn y).headD false := by
-      cases h : List.ofFn y with
-      | nil => have h0 := congrArg List.length h; rw [hlen_y, hq_eval, List.length_nil] at h0; omega
-      | cons _ _ => rfl
-    have hdrop (m : ℕ) (hm : m ≤ q.eval n - 1) :
-        ((List.ofFn y ++ List.ofFn r).drop 1).take m = ((List.ofFn y).drop 1).take m := by
-      rw [List.drop_append_of_le_length (by omega),
-        List.take_append_of_le_length (by rw [List.length_drop, hlen_y]; omega)]
-    dsimp only [V, unionMAVerifier]
-    change (if !(List.ofFn y ++ List.ofFn r).headD false then
-        V₁ (a, ((List.ofFn y ++ List.ofFn r).drop 1).take (q₁.eval n) ++
-          ((List.ofFn y ++ List.ofFn r).drop (q.eval n)).take (p₁.eval n))
-      else
-        V₂ (a, ((List.ofFn y ++ List.ofFn r).drop 1).take (q₂.eval n) ++
-          ((List.ofFn y ++ List.ofFn r).drop (q.eval n)).take (p₂.eval n))) = _
-    simp only [hhead, hdrop (q₁.eval n) (by omega), hdrop (q₂.eval n) (by omega),
-      List.drop_left' hlen_y]
-  have hbuild_y {m : ℕ} (hm : m ≤ q.eval n - 1) (b : Bool) (u : Fin m → Bool) :
-      let y : Fin (q.eval n) → Bool := BitString.ofList (q.eval n) (b :: List.ofFn u)
-      (List.ofFn y).headD false = b ∧ ((List.ofFn y).drop 1).take m = List.ofFn u := by
-    refine ⟨?_, ?_⟩
-    · rw [BitString.ofFn_ofList_eq_take, List.cons_append,
-        List.take_cons (by omega : 0 < q.eval n)]
-      rfl
-    · rw [BitString.ofFn_ofList_eq_take, List.cons_append,
-        List.take_cons (by omega : 0 < q.eval n), List.drop_succ_cons, List.drop_zero,
-        List.take_take, Nat.min_eq_left hm,
-        List.take_append_of_le_length (by rw [List.length_ofFn]),
-        List.take_of_length_le (by rw [List.length_ofFn])]
-  have hcomp {Vi : α × List Bool → Bool} {qi pi : Polynomial ℕ} (b : Bool)
-      (hqi : qi.eval n ≤ q.eval n - 1) (hpi : pi.eval n ≤ p.eval n)
-      (hVb : ∀ (y : Fin (q.eval n) → Bool) (r : Fin (p.eval n) → Bool),
-        (List.ofFn y).headD false = b →
-        V (a, List.ofFn y ++ List.ofFn r) =
-          Vi (a, ((List.ofFn y).drop 1).take (qi.eval n) ++ (List.ofFn r).take (pi.eval n)))
-      (u : Fin (qi.eval n) → Bool)
-      (hu : 2 * 2 ^ pi.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (pi.eval n) → Bool =>
-        Vi (a, List.ofFn u ++ List.ofFn r) = true).card) :
-      ∃ y : Fin (q.eval n) → Bool,
-        2 * 2 ^ p.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (p.eval n) → Bool =>
-          V (a, List.ofFn y ++ List.ofFn r) = true).card := by
-    obtain ⟨hyh, hyt⟩ := hbuild_y hqi b u
-    refine ⟨BitString.ofList (q.eval n) (b :: List.ofFn u), ?_⟩
-    simp_rw [hVb _ _ hyh, hyt]
-    exact BitString.mul_two_pow_le_mul_card_filter_take hpi
-      (fun w => Vi (a, List.ofFn u ++ w) = true) hu
-  constructor
-  · rintro (haA | haB)
-    · obtain ⟨y₁, hy₁⟩ := (hMA₁ a).1 haA
-      exact hcomp false (by omega) (by omega)
-        (fun y r hy => by rw [hV_tag, hy]; rfl) y₁ hy₁
-    · obtain ⟨y₂, hy₂⟩ := (hMA₂ a).1 haB
-      exact hcomp true (by omega) (by omega)
-        (fun y r hy => by rw [hV_tag, hy]; rfl) y₂ hy₂
-  · intro ha y
-    dsimp only [BoundedErrorAt]
-    have hlen_y : (List.ofFn y).length = q.eval n := List.length_ofFn
-    have hrej {Vi : α × List Bool → Bool} {qi pi : Polynomial ℕ}
-        (hqi : qi.eval n ≤ q.eval n - 1) (hpi : pi.eval n ≤ p.eval n)
-        (hbound : ∀ u : Fin (qi.eval n) → Bool,
-          2 * 2 ^ pi.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (pi.eval n) → Bool =>
-            Vi (a, List.ofFn u ++ List.ofFn r) = false).card) :
-        let yiL := ((List.ofFn y).drop 1).take (qi.eval n)
-        2 * 2 ^ p.eval n ≤ 3 * (Finset.univ.filter fun r : Fin (p.eval n) → Bool =>
-          Vi (a, yiL ++ (List.ofFn r).take (pi.eval n)) = false).card := by
-      set yiL := ((List.ofFn y).drop 1).take (qi.eval n)
-      have hyi_len : yiL.length = qi.eval n := by
-        rw [List.length_take, List.length_drop, hlen_y, Nat.min_eq_left hqi]
-      have h0 := hbound (BitString.ofList (qi.eval n) yiL)
-      rw [BitString.ofFn_ofList hyi_len] at h0
-      exact BitString.mul_two_pow_le_mul_card_filter_take hpi (fun w => Vi (a, yiL ++ w) = false) h0
-    cases htag : (List.ofFn y).headD false
-    · simp_rw [hV_tag, htag]
-      exact hrej (by omega) (by omega) (fun u => (hMA₁ a).2 (fun h => ha (Or.inl h)) u)
-    · simp_rw [hV_tag, htag]
-      exact hrej (by omega) (by omega) (fun u => (hMA₂ a).2 (fun h => ha (Or.inr h)) u)
-
 private theorem biUnion_mem_MA {α : Type} {enc : α ↪ List Bool} (s : Finset ℕ) (B : ℕ → Set α)
     (hB : ∀ p ∈ s, B p ∈ MA enc) : (⋃ p ∈ s, B p) ∈ MA enc := by
   classical
@@ -3440,7 +3303,7 @@ private theorem biUnion_mem_MA {α : Type} {enc : α ↪ List Bool} (s : Finset 
       (ih fun p hp => hB p (Finset.mem_insert_of_mem hp))
 
 /-- **LFKN collapse for `ModP k`** for every modulus `k : ℕ` (prime, prime-power, or composite)
-[LundFortnowKarloffNisan1992, Section 3], [BeigelGill1992, Theorem 32]: if
+[LundFortnowKarloffNisan1992], [BeigelGill1992]: if
 `ModP k encBits ⊆ PPolyOn encBits`, then `ModP k enc ⊆ MA enc` for every instance encoding `enc`.
 Prime moduli use extension-field sum-check over `𝔽_{p^w}`; composite moduli follow via Hertrampf's
 prime-factorization union decomposition (`mem_ModP_iff_primeFactors`) and union closure of `MA`
@@ -3460,15 +3323,7 @@ theorem ModP_subset_MA_of_ModP_subset_PPolyOn {k : ℕ} {α : Type} {enc : α �
     exact ((ModSAT_modPComplete p).2 enc _ (hB p hp)).mem_MA
       (modSAT_mem_MA_of_prime hp_prime hp_ppoly)
 
-/-- **LFKN checkability of `ModSAT k` under `ModP k ⊆ P/poly`** for every modulus `k : ℕ`
-[LundFortnowKarloffNisan1992, Section 3]: if `ModP k encBits ⊆ PPolyOn encBits`, then
-`ModSAT k ∈ MA encCNF`. -/
-theorem ModSAT_mem_MA_of_ModP_subset_PPolyOn {k : ℕ}
-    (hModP : ModP k encBits ⊆ PPolyOn encBits) :
-    ModSAT k ∈ MA encCNF :=
-  ModP_subset_MA_of_ModP_subset_PPolyOn hModP (ModSAT_modPComplete k).1
-
-/-- **LFKN collapse for `⊕P`** [LundFortnowKarloffNisan1992, Section 3]:
+/-- **LFKN collapse for `⊕P`** [LundFortnowKarloffNisan1992]:
 if `ParityP encBits ⊆ PPolyOn encBits`, then `ParityP enc ⊆ MA enc` for every instance encoding
 `enc`. -/
 theorem ParityP_subset_MA_of_ParityP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
@@ -3696,8 +3551,8 @@ private theorem PH_subset_MA_of_ParityP_subset_PPolyOn {α : Type} {enc : α ↪
         hbad
     omega
 
-/-- **Collapse `PH = MA` under `⊕P ⊆ P/poly`** [LundFortnowKarloffNisan1992, Section 3],
-[Toda1991, Section 2]: combining `PH ⊆ MA` (from Toda's `PH ⊆ BP·⊕P` at error `1 / 8` and
+/-- **Collapse `PH = MA` under `⊕P ⊆ P/poly`** [LundFortnowKarloffNisan1992],
+[Toda1991]: combining `PH ⊆ MA` (from Toda's `PH ⊆ BP·⊕P` at error `1 / 8` and
 length-uniform `P/poly` prover advice over `𝔽_{2^w}`) with `MA ⊆ Σ₂ ⊆ PH`
 (`MA_subset_SigmaP_two`, `SigmaP_subset_PH`). -/
 theorem PH_eq_MA_of_ParityP_subset_PPolyOn {α : Type} {enc : α ↪ List Bool}
