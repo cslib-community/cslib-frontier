@@ -4997,6 +4997,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.Machines.Turing.TM2.WindowSpace
 public import CslibFrontier.DataStructure.StateTransition.Impl
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.MatroidGreedy
+public import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedTruncExec
 public import CslibFrontier.Computability.Circuit.Boolean.PippengerFischer
