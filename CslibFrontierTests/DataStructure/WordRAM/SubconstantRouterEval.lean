@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 public import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+public import CslibFrontierTests.DataStructure.WordRAM.SubconstantTrinomialEval
 
 /-!
 # Concrete and Native Word-RAM Tests for `RouterEvalProg`
@@ -18,7 +19,7 @@ Tests `RouterEvalProg` toward `#5349` ([LiLiangYuZhou2024], Section 5.1) via pla
 
 * concrete ground-term witness instantiating `routerRoundGenProg_framedTriple` across both
   double-tabulation (`usesDoubleTab = 1`) and trinomial (`usesDoubleTab = 0`) regimes;
-* self-inverse `idCompressorGenProg_framedTriple` involution test (`(13, 5) ↦ (4, 5) ↦ (13, 5)`)
+* self-inverse `idCompressorGenProg_framedTriple` involution test (`(14, 5) ↦ (7, 5) ↦ (14, 5)`)
   verifying `Memory.WellFormed 16`, cost bounds, and outside-frame sentinels;
 * native `ExecWithin 16` (`¬ReadsWidth`, `y ≠ x`) certification via `realizes_routerRoundGen`
   and `realizes_idCompressorGen`.
@@ -38,120 +39,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalP
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
 open Cslib.Probability
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-
-/-- Base memory layout on `[0, 26)` with sentinels at `0` (`555`) and `25` (`999`), bitstream
-words at `[1, 8)`, Four-Russians `clmul` table at `[10, 16)`, and scratch slice at `[18, 22)`. -/
-@[expose] def baseMem (a : ℕ) : ℕ :=
-  if a = 0 then 555
-  else if a = 1 then 40960
-  else if a = 2 then 24611
-  else if a = 3 then 50696
-  else if a = 4 then 1
-  else if a = 5 then 192
-  else if a = 25 then 999
-  else 0
-
-/-- Initial state after populating `ClmulTabRep 10 2 16` via `initClmulTabGenProg`. -/
-@[expose] noncomputable def tabInitState : Memory.State :=
-  (Memory.spec 0).clientState ⟨baseMem, 26⟩ (initClmulTabGenProg ((⟨10, 2, 16⟩, 0), 2 ^ 4))
-
-private theorem baseMem_wellFormed : Memory.WellFormed 16 ⟨baseMem, 26⟩ :=
-  ⟨by decide, fun a => by
-    dsimp only [Fits, baseMem]
-    split_ifs <;> decide⟩
-
-private theorem tabInitState_spec :
-    ClmulTabRep 10 2 16 tabInitState.mem ∧ tabInitState.frontier = 26 ∧
-    Memory.WellFormed 16 tabInitState ∧
-    (∀ a < 26, ¬(10 ≤ a ∧ a < 16) → tabInitState.mem a = baseMem a) := by
-  have hpk : packedWords (2 ^ (2 * 2)) (2 * 2) 16 = 6 := by decide
-  obtain ⟨_, h⟩ := initClmulTabGenProg_framedTriple (w := 16) (clmulBase := 10) (b_tri := 2)
-    (s₀ := ⟨baseMem, 26⟩) baseMem_wellFormed (by
-      change 10 + packedWords 16 4 16 ≤ 26
-      decide)
-  obtain ⟨_, _, hmod, _, hfr, hwf, hrep⟩ := framedTriple_iff.mp h
-  rw [clientState_width] at hfr hwf hrep hmod
-  refine ⟨hrep, hfr, hwf, fun a ha hnot => hmod.2 a ha ?_⟩
-  simp only [Set.mem_Ico, hpk]
-  omega
-
-private theorem trinomial_witness_valid :
-    let tp : TrinomialEvalParams := ⟨16, 1, 13, 10, 2, 18, 1, 3, 2, 4⟩
-    TrinomialParamsValid 16 77 1 tp tabInitState := by
-  intro tp
-  dsimp only [tp]
-  have hfr := tabInitState_spec.2.1
-  have hpk77 : packedWords 77 1 16 = 7 := by decide
-  have hpk16 : packedWords (2 ^ (2 * 2)) (2 * 2) 16 = 6 := by decide
-  have hpk18 : packedWords (6 * 3) 1 16 = 4 := by decide
-  refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_,
-    Or.inl (by
-      dsimp only
-      rw [hpk77]
-      decide),
-    Or.inl (by
-      dsimp only
-      rw [hpk16]
-      decide)⟩
-  · dsimp only
-    rw [hfr, hpk77]
-    decide
-  · dsimp only
-    rw [hpk77]
-    decide
-  · dsimp only
-    rw [hfr, hpk16]
-    decide
-  · dsimp only
-    rw [hpk16]
-    decide
-  · dsimp only
-    rw [hfr, hpk18]
-    decide
-  · dsimp only
-    rw [hpk18]
-    decide
-
-private theorem trinomialPolyHash_deg2_val {U sOut : ℕ} (θ : Fin 2 → Fin (2 ^ 6)) (z : Fin U)
-    (hz : z.val < 2 ^ 6) :
-    (trinomialPolyHash 1 2 U sOut θ z).val =
-      (reduceTrinomialCode 1 (clmul (θ 1).val z.val) ^^^ (θ 0).val) &&& (2 ^ sOut - 1) := by
-  rw [val_trinomialPolyHash]
-  congr 1
-  dsimp only [trinomialPolyEval, polynomialHash]
-  rw [Fin.sum_univ_two]
-  dsimp only [Fin.val_zero, Fin.val_one]
-  rw [pow_zero, mul_one,
-    show (AdjoinRoot.mk (trinomial 1) (polyOfCode z.val)) ^ 1 =
-      AdjoinRoot.mk (trinomial 1) (polyOfCode z.val) from pow_one _,
-    add_comm, TrinomialField.val_equivFin_add, TrinomialField.val_equivFin_mul]
-  simp only [Equiv.apply_symm_apply, TrinomialField.val_equivFin_mk_polyOfCode 1 hz]
-
-private theorem extractSeed_k2_val :
-    let hdeg : 2 * 3 * 1 = 2 * 3 ^ 1 := rfl
-    let θ := extractTrinomialSeed 1 13 1 3 2 1 16 hdeg tabInitState.mem
-    (θ 0).val = 29 ∧ (θ 1).val = 4 := by
-  intro hdeg θ
-  have hmem : ∀ a, 1 ≤ a → a < 1 + packedWords 77 1 16 → tabInitState.mem a = baseMem a :=
-    fun a h1 h2 => tabInitState_spec.2.2.2 a (by
-      have hp : packedWords 77 1 16 = 7 := by decide
-      omega) (by
-      have hp : packedWords 77 1 16 = 7 := by decide
-      omega)
-  have hcon := extractTrinomialSeed_congr (streamBase := 1) (seedBitOff := 13) (c_eff := 1)
-    (L₀ := 3) (k_deg := 2) (t_step := 1) (w := 16) (totalBits := 77) (hdeg := hdeg)
-    (by decide) (by decide) hmem
-  dsimp only [θ]
-  rw [hcon]
-  constructor <;> decide
-
-private theorem eval_poly_5_eq_9 :
-    (reduceTrinomialCode 1 (clmul 4 5) ^^^ 29) &&& (2 ^ 4 - 1) = 9 := by
-  change (reduceTrinomialCode 1 (clmul 4 5) ^^^ 29) &&& 15 = 9
-  rw [clmul_step, show (5 >>> 1) = 2 from rfl, clmul_step, show (2 >>> 1) = 1 from rfl,
-    clmul_step, show (1 >>> 1) = 0 from rfl, clmul_zero_right]
-  decide
+open CslibFrontierTests.DataStructure.WordRAM.SubconstantTrinomialEval
 
 /-- Behavioral verification of `routerRoundGenProg_framedTriple` across both double-tabulation
 (`usesDoubleTab = 1`) and trinomial (`usesDoubleTab = 0`) regimes. -/
@@ -169,11 +57,12 @@ theorem test_router_round_regimes :
     omega
   have hdt := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
     (U := 16) (rp := rpDt) (z := ⟨11, by decide⟩) (s₀ := tabInitState)
-    (fun _ => ⟨rfl, by decide, by decide, hfr77⟩) (fun h0 => absurd rfl h0) tabInitState_spec.2.2.1
+    (fun _ => ⟨rfl, by decide, hfr77⟩) (fun h0 => absurd rfl h0) tabInitState_spec.2.2.1
   have htri := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
     (U := 64) (rp := rpTri) (z := ⟨5, by decide⟩) (s₀ := tabInitState)
     (fun h1 => by simp [rpTri] at h1)
-    (fun _ => ⟨trinomial_witness_valid, tabInitState_spec.1, by decide, by decide, by decide⟩)
+    (fun _ => ⟨trinomial_witness_valid (by decide) (by decide), tabInitState_spec.1,
+      by decide, by decide, by decide⟩)
     tabInitState_spec.2.2.1
   obtain ⟨_, _, _, hr_dt, _⟩ := framedTriple_iff.mp hdt
   obtain ⟨_, _, _, _, hr_tri, _⟩ := framedTriple_iff.mp htri
@@ -205,14 +94,15 @@ private theorem id_compressor_step {xL : ℕ} {s : Memory.State}
     (Memory.spec 0).clientResult s (idCompressorGenProg (tp, (xL, 5))) = (xL ^^^ 9, 5) ∧
     s'.frontier = tabInitState.frontier ∧ Memory.WellFormed 16 s' := by
   intro tp s'
-  have hvp := trinomial_witness_valid.with_frontier hfr
-  have htab := trinomial_witness_valid.clmulTabRep_of_modifies tabInitState_spec.1 hmod
+  have htw := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
+  have hvp := htw.with_frontier hfr
+  have htab := htw.clmulTabRep_of_modifies tabInitState_spec.1 hmod
   have hft := idCompressorGenProg_framedTriple (U := 64) (xL := xL) hvp hwf htab
     (z := ⟨5, by decide⟩) (by decide) (by decide) (by decide)
   obtain ⟨_, hcost_w, hmod', hr_eq, hfr', hwf'⟩ := framedTriple_iff.mp hft
   rw [clientResult_width] at hr_eq
   rw [clientState_width] at hmod' hfr' hwf'
-  have hθ := extractTrinomialSeed_of_modifies trinomial_witness_valid rfl hmod
+  have hθ := extractTrinomialSeed_of_modifies htw rfl hmod
   have hr_val : (Memory.spec 0).clientResult s (idCompressorGenProg (tp, (xL, 5))) =
       (xL ^^^ 9, 5) := by
     rw [hr_eq, trinomialPolyHash_deg2_val _ _ (by decide)]
@@ -284,14 +174,15 @@ theorem test_native_router_execWithin :
       y.regs (res 0) = 9 ∧ y.regs f = 26 ∧ y ≠ x := by
   intro dp tp rp
   obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ := runNativeShared realizes_routerRoundGen
+  have htw := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
   have hpre : RouterRoundPre 16 (rp, 5) tabInitState := by
     dsimp only [RouterRoundPre, rp]
     rw [ite_eq_right (by decide)]
-    exact ⟨77, 1, trinomial_witness_valid, tabInitState_spec.1, by decide, by decide, by decide⟩
+    exact ⟨77, 1, htw, tabInitState_spec.1, by decide, by decide, by decide⟩
   have hft := routerRoundGenProg_framedTriple (w := 16) (totalBits := 77) (t_step := 1)
     (U := 64) (rp := rp) (z := ⟨5, by decide⟩) (s₀ := tabInitState)
     (fun h1 => by simp [rp] at h1)
-    (fun _ => ⟨trinomial_witness_valid, tabInitState_spec.1, by decide, by decide, by decide⟩)
+    (fun _ => ⟨htw, tabInitState_spec.1, by decide, by decide, by decide⟩)
     tabInitState_spec.2.2.1
   obtain ⟨x, y, hinit, hsrc, hm_x, hex, hm, hout⟩ := hrun 16 (rp, 5) tabInitState
     (fun i => by fin_cases i <;> decide) tabInitState_spec.2.2.1 hpre hft.validHistory
@@ -324,10 +215,10 @@ theorem test_native_id_compressor_execWithin :
       y.regs (res 0) = 7 ∧ y.regs (res 1) = 5 ∧ y.regs f = 26 ∧ y ≠ x := by
   intro tp
   obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ := runNativeShared realizes_idCompressorGen
+  have htw := trinomial_witness_valid (kDeg := 2) (sOut := 4) (by decide) (by decide)
   have hpre : IdCompressorPre 16 (tp, (14, 5)) tabInitState :=
-    ⟨by decide, 77, 1, trinomial_witness_valid, tabInitState_spec.1, by decide, by decide,
-      by decide⟩
-  have hft := idCompressorGenProg_framedTriple (U := 64) (xL := 14) trinomial_witness_valid
+    ⟨77, 1, htw, tabInitState_spec.1, by decide, by decide, by decide⟩
+  have hft := idCompressorGenProg_framedTriple (U := 64) (xL := 14) htw
     tabInitState_spec.2.2.1 tabInitState_spec.1 (z := ⟨5, by decide⟩)
     (by decide) (by decide) (by decide)
   obtain ⟨x, y, hinit, hsrc, hm_x, hex, hm, hout⟩ := hrun 16 (tp, (14, 5)) tabInitState
