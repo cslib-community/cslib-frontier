@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Typing
 
-import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Substitution
 import Cslib.Foundations.Relation.Preserves
 
 /-!
