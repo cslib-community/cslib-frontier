@@ -64,7 +64,7 @@ open Probability Turing.MultiTapeTM
 Phase 1 makes no query, chooses `(msg₀ n pk, msg₁ n pk)` and saves the public key `pk` as its
 state. Phase 2 queries the decryption oracle once on `maul n pk ct` and outputs whether the reply
 is `target n pk`; it reads only a reply prefix one bit longer than `target n pk`. -/
-def maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+@[expose] def maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
     (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
     CCA2AdversaryOf Msg where
   choose n pk := pure ((msg₀ n pk, msg₁ n pk), pk)
@@ -99,7 +99,7 @@ theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
     exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
 
 /-- Reading a prefix one bit longer than `l` decides equality with `l`. -/
-private theorem take_length_succ_beq (l r : List Bool) :
+theorem take_length_succ_beq (l r : List Bool) :
     (List.take (l.length + 1) r == l) = decide (r = l) := by
   by_cases h : r = l
   · subst h
