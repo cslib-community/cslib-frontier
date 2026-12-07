@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Exe
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
 import CslibFrontier.Tactic.FinIndex
 
 /-!

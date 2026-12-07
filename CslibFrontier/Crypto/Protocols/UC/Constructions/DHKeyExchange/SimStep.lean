@@ -208,9 +208,8 @@ theorem lowerWith_dhCallBackdoors_eq (F : DecodablePrimeOrderGroupFamily)
         let slots := dhFlushSlots F C d e auth
         optQueryBackdoor F descDecoder limit slots.1
         optQueryBackdoor F descDecoder limit slots.2) := by
-  rw [dhFlushBackdoor_eq_slots]
-  simp only [dhCallBackdoors, List.foldlM_append, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_bind]
+  rw [dhFlushBackdoor_eq_slots, dhCallBackdoors, List.map_append, queryNetAll_append,
+    ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
   exact congrArg₂ (· >>= ·)
     (lowerWith_dhCallBackdoors_toList F descDecoder limit _)
     (funext fun _ => lowerWith_dhCallBackdoors_toList F descDecoder limit _)
