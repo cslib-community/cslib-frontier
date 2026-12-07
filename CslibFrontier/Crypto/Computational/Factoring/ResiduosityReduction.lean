@@ -128,7 +128,7 @@ probability of `game₁` is at most twice `Game.advantage game₁ game₂`. -/
 theorem Game.succProbability_le_two_mul_advantage {game₁ game₂ : Game}
     (h : 2 * Game.succProbability game₂ ≤ Game.succProbability game₁) :
     Game.succProbability game₁ ≤ 2 * Game.advantage game₁ game₂ := by
-  rw [Game.advantage, NNReal.nndist_eq]
+  rw [Game.advantage, NNReal.nnDist_eq]
   set p := Game.succProbability game₁
   set q := Game.succProbability game₂
   have hle : q ≤ p := le_trans

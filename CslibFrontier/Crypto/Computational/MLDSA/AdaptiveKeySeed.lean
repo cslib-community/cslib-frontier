@@ -290,7 +290,7 @@ theorem randomPrefixGame_forgery_le_of_query_budget (C : QuantumSigningForger) (
     C.dist_matrixTrial_sharedMaskSeedGame s base ha hb hn hsize _
   have ref : dist (view false) priv ≤ n / 2 ^ 256 :=
     C.dist_maskSeedGame_privateMaskSeedGame s base ha _ hn hsize
-  rw [← coe_nndist, ← Game.advantage_eq_nndist] at birthday ref
+  rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at birthday ref
   have amp : √(Game.succProbability (view true) : ℝ) ≤
       √((Game.succProbability priv : ℝ) + n / 2 ^ 256) + loss :=
     (C.sqrt_maskSeedGame_le s base ha ((by decide : 128 ≤ 894).trans hb)
