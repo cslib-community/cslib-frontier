@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
@@ -347,7 +346,7 @@ private theorem realizesBounded_descendSplitStepLayout :
         exact hbr.2.1 | exact hbr.2.2.1 | exact hbr.2.2.2
 
 /-- Bounded `iterate` loop refining `descendSplitToLeaf` (`d = (((r, q), (alloc, cur)), fuel)`). -/
-def descendSplitLoopLayoutProg :
+@[irreducible] def descendSplitLoopLayoutProg :
     ((BTreeSliceRef × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((d0, ac), fuel) => iterate descendSplitStepLayoutProg d0 fuel ac
 
@@ -895,6 +894,8 @@ theorem descendSplitLoopLayoutProg_spec {isRoot : Bool}
       dsimp only [BTreeTree.rootIdx] at hrt hnf
       obtain rfl := hrt
       have hc0 : c0 < 2 * r.tMin - 1 := by rwa [hT.2.1, metaCount_mkNodeMeta] at hnf
+      unfold descendSplitLoopLayoutProg
+      dsimp only [iterate]
       exact ⟨rfl, rfl, le_rfl, Memory.RWConfined.pure _, trivial, hrep,
         ⟨isRoot, c0, lo, hi, hc0, hqlo, hqhi, hhi, hT⟩,
         fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ => rfl⟩
@@ -906,15 +907,20 @@ theorem descendSplitLoopLayoutProg_spec {isRoot : Bool}
       descendSplitStep_one hv hrep halloc_fuel hrt hnf hht_le hqlo hqhi hhi hT (s := s)
     obtain ⟨ih_fr, ih_res, ih_mc, ih_rw, ih_safe, ih_rep, ih_lf, ih_nf, ih_hef, ih_out⟩ :=
       ih hrep1 ha_fuel' hrt' hnf' hht' hlo' hhi' hhi_lt' hT'
-    dsimp only [descendSplitLoopLayoutProg, iterate] at *
-    rw [clientState_bind, clientResult_bind, hres1, hdesc]
+    have hloop : iterate descendSplitStepLayoutProg (r, q) f (sl'.alloc, cur') =
+        descendSplitLoopLayoutProg (((r, q), (sl'.alloc, cur')), f) := by
+      unfold descendSplitLoopLayoutProg
+      rfl
+    unfold descendSplitLoopLayoutProg
+    dsimp only [iterate] at *
+    rw [clientState_bind, clientResult_bind, hres1, hdesc, hloop]
     refine ⟨ih_fr.trans hfr1, ih_res, ?_, Memory.RWConfined.bind_same hrw1 ?_, ⟨hsafe1, ?_⟩,
       ih_rep, ih_lf, fun i hi_t hor => ?_,
       fun i hi_h h1 h2 => (ih_hef i hi_h h1 h2).trans (hhef_step i hi_h h1 h2),
       fun a ha => (ih_out a ha).trans (hout_step a ha)⟩
-    · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hres1]
+    · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hres1, hloop]
       exact (Nat.add_le_add hmc1 ih_mc).trans (by omega)
-    · simpa only [hres1] using ih_rw
+    · simpa only [hres1, hloop] using ih_rw
     · simpa only [hres1] using ih_safe
     · have hp_le := descendSplitToLeaf_alloc_le r.fpBits r.wValLane r.tMin sl' f cur' q
       exact (ih_nf i hi_t hor).trans
@@ -1031,15 +1037,22 @@ theorem descendSplitLoopLayout_validHistory {isRoot : Bool}
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
   induction fuel generalizing isRoot cur lo hi sl T s with
-  | zero => exact ⟨trivial, hwf⟩
+  | zero =>
+    unfold descendSplitLoopLayoutProg
+    exact ⟨trivial, hwf⟩
   | succ f ih =>
     obtain ⟨hvh1, hwf1⟩ := descendSplitStep_validHistory hv hwf hfr hrep halloc_fuel
       hrt hnf hht_le hqlo hqhi hhi hT
     obtain ⟨_, sl', cur', lo', hi', T', hfr1, hres1, _, _, hrep1, _, ha_fuel', hrt', hnf', hht',
       hlo', hhi', hhi_lt', hT', _, _, _, _⟩ :=
       descendSplitStep_one hv hrep halloc_fuel hrt hnf hht_le hqlo hqhi hhi hT (s := s)
-    dsimp only [descendSplitLoopLayoutProg, iterate]
-    rw [validHistory_bind', clientState_bind, hres1]
+    have hloop : iterate descendSplitStepLayoutProg (r, q) f (sl'.alloc, cur') =
+        descendSplitLoopLayoutProg (((r, q), (sl'.alloc, cur')), f) := by
+      unfold descendSplitLoopLayoutProg
+      rfl
+    unfold descendSplitLoopLayoutProg
+    dsimp only [iterate]
+    rw [validHistory_bind', clientState_bind, hres1, hloop]
     exact ⟨⟨hvh1, (ih hwf1 (hfr1 ▸ hfr) hrep1 ha_fuel' hrt' hnf' hht' hlo' hhi' hhi_lt' hT').1⟩,
       (ih hwf1 (hfr1 ▸ hfr) hrep1 ha_fuel' hrt' hnf' hht' hlo' hhi' hhi_lt' hT').2⟩
 

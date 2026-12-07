@@ -143,12 +143,12 @@ theorem btreeInsertLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
     r.HdrEntryFrame B true s.mem s'.mem ∧
     ∀ a, a ∉ r.ownedSet B → s'.mem a = s.mem a := by
   obtain ⟨hfr1, hres1, hmc1, hrw1, hrep1, halloc1, ⟨T1, hrt1, hht1, hnf1, hv1⟩,
-    hnf_1, hhef_1, _⟩ := ensureAndSplitRootLayoutProg_spec hv hrep hvalid halloc (s := s)
+    hnf_1, hhef_1, _⟩ := ensureAndSplitRootLayoutProg_spec hv hrep hvalid (by omega) (s := s)
   set s1 := (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r)
   set sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin (ensureRootSlice sl)
   have hhi : 2 ^ r.fpBits - 1 < 2 ^ r.fpBits := Nat.sub_lt (Nat.two_pow_pos _) one_pos
   obtain ⟨hfr2, hres2, hmc2, hrw2, _, hrep2, ⟨_, _, _, _, _, _, hqhi, hhiL, hvlf⟩,
-    hnf_2, hhef_2, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 halloc1 hrt1 hnf1 hht1
+    hnf_2, hhef_2, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 (by omega) hrt1 hnf1 hht1
       (Nat.zero_le q) (by omega) hhi hv1 (s := s1) (fuel := hMaxBTree)
   set s2 := (Memory.spec 0).clientState s1
     (descendSplitLoopLayoutProg (((r, q), (sl1.alloc, sl1.root)), hMaxBTree))
@@ -187,15 +187,15 @@ private theorem btreeInsertLayout_validHistory {r : BTreeSliceRef} {B : BTreePoo
     let prog := btreeInsertLayoutProg ((r, q), val)
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨hvh1, hwf1⟩ := ensureAndSplitRootLayout_validHistory hv hwf hfr hrep hvalid halloc
+  obtain ⟨hvh1, hwf1⟩ := ensureAndSplitRootLayout_validHistory hv hwf hfr hrep hvalid (by omega)
   obtain ⟨hfr1, hres1, _, _, hrep1, halloc1, ⟨T1, hrt1, hht1, hnf1, hv1⟩, _, _, _⟩ :=
-    ensureAndSplitRootLayoutProg_spec hv hrep hvalid halloc (s := s)
+    ensureAndSplitRootLayoutProg_spec hv hrep hvalid (by omega) (s := s)
   set s1 := (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r)
   have hhi : 2 ^ r.fpBits - 1 < 2 ^ r.fpBits := Nat.sub_lt (Nat.two_pow_pos _) one_pos
   obtain ⟨hvh2, hwf2⟩ := descendSplitLoopLayout_validHistory hv hwf1 (hfr1 ▸ hfr) hrep1
-    halloc1 hrt1 hnf1 hht1 (Nat.zero_le q) (by omega) hhi hv1
+    (by omega) hrt1 hnf1 hht1 (Nat.zero_le q) (by omega) hhi hv1
   obtain ⟨hfr2, hres2, _, _, _, hrep2, ⟨_, cntL, loL, hiL, hcntL, hqlo, hqhi, hhiL, hvlf⟩,
-    _, _, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 halloc1 hrt1 hnf1 hht1
+    _, _, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 (by omega) hrt1 hnf1 hht1
       (Nat.zero_le q) (by omega) hhi hv1 (s := s1) (fuel := hMaxBTree)
   set sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin (ensureRootSlice sl)
   set s2 := (Memory.spec 0).clientState s1
@@ -241,14 +241,14 @@ theorem realizesBounded_btreeInsertLayout :
     rcases hv.hwEq with rfl
     try first
       | exact hv.fits_hMaxBTree
-      | exact ⟨B, sl, mf, hv, hrep, hvalid, halloc⟩
+      | exact ⟨B, sl, mf, hv, hrep, hvalid, by omega⟩
   all_goals
     obtain ⟨_, hres1, _, _, hrep1, halloc1, ⟨T1, hrt1, hht1, hnf1, hv1⟩, _, _, _⟩ :=
-      ensureAndSplitRootLayoutProg_spec hv hrep hvalid halloc (s := s)
+      ensureAndSplitRootLayoutProg_spec hv hrep hvalid (by omega) (s := s)
     simp only [hres1] at *
     have hhi : 2 ^ r.fpBits - 1 < 2 ^ r.fpBits := Nat.sub_lt (Nat.two_pow_pos _) one_pos
     obtain ⟨_, hres2, _, _, hpre2, hrep2, ⟨isR, cntL, loL, hiL, hcntL, hqlo, hqhi, hhiL, hvlf⟩,
-      _, _, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 halloc1 hrt1 hnf1 hht1
+      _, _, _⟩ := descendSplitLoopLayoutProg_spec hv hrep1 (by omega) hrt1 hnf1 hht1
         (Nat.zero_le q) (by omega) hhi hv1
         (s := (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r)) (fuel := hMaxBTree)
     first
@@ -279,10 +279,8 @@ private theorem btreeInsertGenProg_bkt_and_out {c U V w n_max base sIdx : ℕ}
         (base + offFbStart c U V w n_max ≤ a ∧ a < base + offBtMeta c U V w n_max) ∨
         base + offTrieChild0 c U V w n_max ≤ a) →
       m₂ a = m₁ a) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hFb, hBp, hBa, hPfs, hPo, hBtM, hBtK, hBtV, hTc0, _⟩ :=
-    largeOffsetChain c U V w n_max
-  refine ⟨fun idx hidx h1 h2 => ?_, fun a ha => ?_⟩
-  · have := hhef idx (by
+  refine ⟨fun idx hidx h1 h2 => ?_, fun a ha => hout a (whp_ownedSet_outside hth ha)⟩
+  have := hhef idx (by
         dsimp [whpBTreePoolBounds]
         exact hidx)
       (by
@@ -291,21 +289,8 @@ private theorem btreeInsertGenProg_bkt_and_out {c U V w n_max base sIdx : ℕ}
       (fun _ => by
         dsimp [whpBTreeSliceRef]
         omega)
-    dsimp only [BTreeSliceRef.rdHdr, whpBTreeSliceRef] at this
-    rwa [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth] at this
-  · refine hout a fun hmem => ?_
-    simp only [BTreeSliceRef.ownedSet, Set.mem_union] at hmem
-    rcases hmem with hhdr | hnode
-    · dsimp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, whpBTreeSliceRef,
-        whpBTreePoolBounds] at hhdr
-      rw [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth] at hhdr
-      simp only [Set.mem_Ico] at hhdr
-      omega
-    · refine whp_nodeOwned_outside hth ?_ hnode
-      rcases ha with h | ⟨_, _⟩ | h
-      · exact Or.inl (by omega)
-      · exact Or.inl (by omega)
-      · exact Or.inr (by omega)
+  dsimp only [BTreeSliceRef.rdHdr, whpBTreeSliceRef] at this
+  rwa [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth] at this
 
 theorem btreeInsertGenProg_spec {c U V w n_max base sIdx insCount q val : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
@@ -371,14 +356,13 @@ private theorem realizesBounded_btreeInsertGen :
       BTreeModGenPre (fun _ _ => 0) := by
   unfold btreeInsertGenProg
   realize [realizesBounded_whpBTreeSliceRef, realizesBounded_btreeInsertLayout]
-  · exact (BTreeModGenPre.toLayoutInsert (cp := d.1.1.1.1) (base := d.1.1.1.2)
-      (sIdx := d.1.1.2) (q := d.1.2) (val := d.2) h).1
-  · exact (BTreeModGenPre.toLayoutInsert (cp := d.1.1.1.1) (base := d.1.1.1.2)
-      (sIdx := d.1.1.2) (q := d.1.2) (val := d.2) h).2.1
-  · rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
+  all_goals
+    rcases d with ⟨⟨⟨⟨cp, base⟩, sIdx⟩, q⟩, val⟩
+    dsimp only
+    obtain ⟨h1, h2, h3⟩ := h.toLayoutInsert
+    try rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
       StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-    exact (BTreeModGenPre.toLayoutInsert (cp := d.1.1.1.1) (base := d.1.1.1.2)
-      (sIdx := d.1.1.2) (q := d.1.2) (val := d.2) h).2.2
+    first | exact h1 | exact h2 | exact h3
 
 theorem realizes_btreeInsertGen :
     Realizes .exact btreeInsertGenProg

@@ -32,12 +32,6 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
-theorem validWhpProg_splitFullNodeGenProg {w F : ℕ} {s : Memory.State}
-    (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) : ValidProg w F s (splitFullNodeGenProg d) := by
-  unfold splitFullNodeGenProg splitFullNodeScalarProg
-  simp only [pure_bind, laneGetGenProg_eq_pure]
-  split_ifs <;> exact validProg_pure _
-
 theorem descendToLeaf_leaf {isRoot : Bool}
     {fpBits W_val tMin alloc lo hi q fuel : ℕ}
     {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}

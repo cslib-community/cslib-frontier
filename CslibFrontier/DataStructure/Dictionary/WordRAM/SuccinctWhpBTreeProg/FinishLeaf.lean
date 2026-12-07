@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
@@ -108,7 +107,7 @@ private theorem realizesBounded_checkLeafHitGen :
       ValidSubtree isR r.fpBits r.wValLane r.tMin sl.alloc sl.nodes loL hiL mf (.leaf leafIdx cntL)
 
 /-- Parameter-free `finishLeafInsert` on `BTreeSliceRef` (`d = (((r, leafIdx), q), val)`). -/
-def finishLeafInsertLayoutProg : ((BTreeSliceRef × ℕ) × ℕ) × ℕ → Memory.Prog Unit
+@[irreducible] def finishLeafInsertLayoutProg : ((BTreeSliceRef × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | (((r, leafIdx), q), val) => do
     let nd ← readBTreeNodeLayoutProg (r, leafIdx)
     let cnt ← pure (nd.metaWord / 2)
