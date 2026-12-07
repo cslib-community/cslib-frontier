@@ -249,6 +249,49 @@ local file with its deprecated shim ([file rule 3](#file-rules)). Record unresol
 the module's marker or docstring, the coordination threads in `CONTRIBUTING.md`, or a linked issue
 instead of expanding an unrelated PR.
 
+### The bump/next branch
+
+`bump/next` is `main` with the pins advanced to the head of upstream cslib `main`, plus the
+repairs that needs. A daily job (`.github/workflows/bump-next.yml`, logic in
+`scripts/bump_next.py`) merges `main` into it, advances the pins in a commit of their own and
+starts Lean CI on the branch, so upstream breakage shows up within a day and the next bump stays
+small. What needs a person (a merge conflict, a failing build, a missing or rejected push
+credential, pins that could not be regenerated) is in the open issue titled "ci: bump/next needs attention"; the job closes
+it when the branch is current and green.
+
+- **Only the job moves the pins**, and only to an upstream `main` commit: `scripts/check_pin.py`
+  checks, on every pull request that changes a pin file, that cslib comes from its canonical
+  repository at a commit on upstream `main`, that every other package is the one cslib's own
+  lockfile names, and that the toolchain is cslib's. Run the job by hand
+  (`gh workflow run bump-next.yml`) instead of bumping the branch yourself.
+- **Maintainers repair the branch by pushing to it.** A ruleset on `bump/*` lets only accounts
+  with the admin or maintain role update the branch, which includes agents working under those
+  accounts. A repair needs no pull request and no review there: push the fix, and the review
+  happens once, on the bump pull request into `main`. Whoever takes the tracking issue says so
+  on it, so that two fleets do not repair the same break. Forward-compatible fixes are better
+  made on `main`, where the job's next merge picks them up. Nobody force-pushes or deletes the
+  branch. The daily job pushes with the secret `BUMP_NEXT_TOKEN`, a token of an account with
+  one of those roles; the workflow's own token cannot update the branch, and without the secret
+  the job fails and says so in the tracking issue.
+- **Anyone else sends a pull request into `bump/next`**, and a maintainer merges it after
+  reading it. Such a pull request may change only Lean sources of the library, tests, results
+  and Guide chapters; CI refuses pins, workflows, scripts and anything else.
+- **The branch is not the review.** Reaching `main` still takes the bump pull request, its
+  adaptation list (next section) and non-author review of the whole change, and the landing
+  procedure for a pin bump.
+
+**What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
+build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
+them, so that it is not a cold build (`scripts/cache/README.md`, "The bump/next bucket"). Lean
+does not re-check an imported `.olean` file. An output is reused only for a module whose input
+hash matches, so source that was never reviewed cannot enter `main` this way; but Lean code runs
+at build time, so a change on `bump/next` can make its CI publish outputs that do not come from
+their sources, and `main` would import them. The branch is therefore a maintainers' branch: a
+change reaches it only from the daily job (the pins and merges of `main`) or from an account
+with the admin or maintain role, by its own push or by merging a pull request it has read. The
+`bump/*` ruleset enforces this. Read a contributor's pull request before merging it there, since
+merging is what lets its code run in the build that `main` will trust.
+
 ### Upstream changes labelled for adaptation
 
 cslib maintainers put the label
@@ -299,3 +342,29 @@ PR.
 The bump PR's description lists each labelled PR with what was done or the issue that tracks it,
 or says that the query found none. Its reviewers rerun the query and check that list against the
 diff.
+
+### Landing a pin bump
+
+A pin bump invalidates every build cache, so each hosted build of it is cold, each catch-up push
+restarts its PR check, and `main` keeps moving under it. Land it in one sitting instead:
+
+1. **Review as usual.** The bump needs a non-author `**APPROVE**` at its head
+   ([review cycle](review.md#review-cycle)). Nothing below replaces review.
+2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
+   head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
+   the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it
+   to learn whether the head still builds after `main` moved, and which fix it needs first,
+   without a catch-up push; quote its report in the PR when it is the evidence for a decision.
+   It is a local candidate tree, not the merge the queue builds.
+3. **Freeze the queue** when the head is approved and its hosted check has passed:
+   `python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"`
+   ([Queue freeze](review.md#queue-freeze)). From then on the bump does not chase `main`.
+4. **Queue it at the front:** `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to
+   `main` goes through the queue, a pin bump included; do not call a merge endpoint.
+5. **Other PRs repair afterwards.** A PR that breaks under the new pins is fixed by its author
+   after the bump lands, by merging `main`. During the freeze, admit only a fix that the bump's
+   own build needs on `main` first (`queue_freeze.py admit`), preferably one that builds under
+   both pins.
+6. **After landing,** the freeze ends with the merged PR. `main` builds the first cache on the new
+   pins and CI holds other Lean builds until it is saved; a tender queues held heads with
+   [`queue_status.py cache-ready`](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).

@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Foundations.Quantum.Algebra.Measurement
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
+import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 import CslibFrontier.Probability.PMF.Event
-public import CslibFrontier.Foundations.Quantum.Algebra.Tsirelson
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled

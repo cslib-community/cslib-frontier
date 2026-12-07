@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
 
 /-!
 # Actual incidence transport for joining two constraint centers

@@ -53,7 +53,8 @@ is.
   `Cslib.BitString.hammingDist_add_hammingDist_or`: geodesics.
 * `Cslib.BitString.hammingDist_and_le`, `Cslib.BitString.hammingDist_or_le`: Lipschitz gates.
 * `Cslib.BitString.hammingDist_add_right`, `Cslib.BitString.hammingDist_add_left`,
-  `Cslib.BitString.hammingDist_not`: isometries.
+  `Cslib.BitString.hammingDist_not`, `Cslib.BitString.hammingDist_eq_hammingNorm_add`,
+  `Cslib.BitString.hammingNorm_add_le`: isometries and Hamming-norm laws.
 * `Cslib.BitString.median_self_left`, `Cslib.BitString.median_swap_left`,
   `Cslib.BitString.median_swap_right`, `Cslib.BitString.median_assoc`: the median algebra laws.
 * `Cslib.BitString.median_median_distrib`: distributivity.
@@ -196,6 +197,18 @@ theorem hammingDist_or_le (f f' g g' : ι → Bool) :
 @[simp] theorem hammingDist_not (f g : ι → Bool) :
     hammingDist (fun i => !f i) (fun i => !g i) = hammingDist f g :=
   hammingDist_comp (fun _ => not) fun _ => Function.LeftInverse.injective Bool.not_not
+
+/-- On binary vectors, Hamming distance equals the Hamming norm of the bitwise XOR (`+`). -/
+theorem hammingDist_eq_hammingNorm_add (f g : ι → Bool) :
+    hammingDist f g = hammingNorm (f + g) := by
+  rw [hammingDist_eq_weight_add, weight_eq_hammingNorm]
+
+/-- Triangle inequality for the Hamming norm on binary vectors. -/
+theorem hammingNorm_add_le (f g : ι → Bool) :
+    hammingNorm (f + g) ≤ hammingNorm f + hammingNorm g := by
+  rw [← hammingDist_eq_hammingNorm_add, ← hammingDist_zero_right f, ← hammingDist_zero_right g]
+  have htri := hammingDist_triangle f 0 g
+  rwa [hammingDist_comm 0 g] at htri
 
 /-! ### Distances to the median -/
 
