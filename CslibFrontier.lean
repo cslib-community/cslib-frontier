@@ -1824,6 +1824,7 @@ public import CslibFrontier.Computability.PointerMachine.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.PathSum
 public import CslibFrontier.Algorithms.Lean.HousingMarket.TopTradingCycles
+public import CslibFrontier.Foundations.Data.Finset.Rank
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Padding
 public import CslibFrontier.Computability.WordRAM.Realization.Function
 public import CslibFrontier.Computability.Complexity.Problems.BoundedComputation
@@ -7664,7 +7665,6 @@ public import CslibFrontier.Foundations.Data.Matrix.Permanent.FixedPointTruncati
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
-public import CslibFrontier.DataStructure.SplayTree.Geometry.OrderedChunks
 public import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
 public import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
@@ -9494,7 +9494,6 @@ public import CslibFrontier.Logics.Propositional.Pigeonhole.Bit
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Residue
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
-public import CslibFrontier.DataStructure.SplayTree.Geometry.RepresentativeSnapshot
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Clamp
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 public import CslibFrontier.Computability.Complexity.Classes.US
