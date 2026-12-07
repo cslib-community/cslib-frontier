@@ -52,10 +52,11 @@ register_result "dawson-nielsen-su2-balanced-commutator" where
   scope := "Under Mathlib's ℓ² operator norm (Matrix.Norms.L2Operator), norm_rotAxis_sub_one \
     proves ‖rotAxis n hn θ - 1‖ = 2 |sin(θ / 4)|, and su2_commutator_factor proves that every \
     U : Cslib.Quantum.Gate 1 with det U = 1 factors as U = V W V† W† with V, W ∈ SU(2) and \
-    ‖V - 1‖ ≤ √‖U - 1‖ and ‖W - 1‖ ≤ √‖U - 1‖. This establishes the global constant c_gc = 1 for \
-    all U ∈ SU(2), sharpening the local asymptotic c_gc ≈ 1 / √2 discussion in DawsonNielsen2006 \
-    Section 4.1 (inspected directly in arXiv:quant-ph/0505030v2, submit-qic-v2.tex). The full \
-    Solovay–Kitaev recursive approximation algorithm is not formalized in this module."
+    ‖V - 1‖ ≤ √‖U - 1‖ and ‖W - 1‖ ≤ √‖U - 1‖. This establishes the rigorous global constant \
+    c_gc = 1 for all U ∈ SU(2), whereas DawsonNielsen2006 Section 4.1 (inspected directly in \
+    arXiv:quant-ph/0505030v2, submit-qic-v2.tex) gives an informal local asymptotic c_gc ≈ 1 / √2 \
+    near the identity and leaves an explicit global bound to the reader. The full Solovay–Kitaev \
+    recursive approximation algorithm is not formalized in this module."
 
 register_result "exact-quantum-ket-bra-compilation" where
   title := "Active-qubit sparse doubled ket–bra compilation of exact quantum circuits"

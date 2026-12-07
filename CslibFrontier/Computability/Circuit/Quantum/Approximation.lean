@@ -44,8 +44,8 @@ one. Statements mentioning `‖(U : Matrix _ _ ℂ)‖` refer to it and need
 * `Cslib.Quantum.Circuit.abs_measureProb_run_sub_le`: the measurement probabilities of circuits
   whose gates are `ε`-close differ by at most `m ε`.
 * `Cslib.Quantum.Circuit.measureProb_eval_smul_unit`,
-  `Cslib.Quantum.Circuit.measureProb_run_smul_unit`: multiplying a circuit unitary by any unit
-  global phase preserves measurement probabilities identically.
+  `Cslib.Quantum.Circuit.measureProb_run_smul_unit`: two circuit unitaries differing by a scalar
+  multiple (automatically of norm `1`) produce identical measurement probabilities.
 
 These are the standard error estimates of circuit approximation (the hybrid argument); no source
 locator is claimed. They are the bookkeeping step of the comparison of `BQP` with Arora and Barak's
@@ -180,24 +180,28 @@ private lemma eval_eq_smul_of_matrix_eq_smul {C₁ C₂ : Circuit n} {z : ℂ}
   simp only [eval, unitaryEquiv_apply, WithLp.ofLp_smul, Pi.smul_apply, h, Matrix.smul_mulVec]
 
 /-- **Global-phase invariance of `measureProb` under `Circuit.eval`**: if two circuit unitaries
-differ by a unit scalar `z` (`‖z‖ = 1`), they produce identical measurement probabilities on every
-input state. -/
-theorem measureProb_eval_smul_unit {C₁ C₂ : Circuit n} {z : ℂ} (hz : ‖z‖ = 1)
+differ by a scalar multiple `z` (automatically `‖z‖ = 1` by unitarity), they produce identical
+measurement probabilities on every input state. -/
+theorem measureProb_eval_smul_unit {C₁ C₂ : Circuit n} {z : ℂ}
     (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
       z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
     (ψ : Qubits n) (S : Finset (Fin n → Bool)) :
     measureProb (eval C₁ ψ) S = measureProb (eval C₂ ψ) S := by
+  have hz : ‖z‖ = 1 := by
+    have hn := congrArg (‖·‖) (eval_eq_smul_of_matrix_eq_smul h (ket (fun _ => false)))
+    rw [norm_eval, norm_smul, norm_eval, norm_ket, mul_one] at hn
+    exact hn.symm
   rw [eval_eq_smul_of_matrix_eq_smul h ψ, measureProb_smul, hz, one_pow, one_mul]
 
 /-- **Global-phase invariance of `measureProb` under `Circuit.run`**: if two circuit unitaries
-differ by a unit scalar `z` (`‖z‖ = 1`), they produce identical measurement probabilities on every
-basis state. -/
-theorem measureProb_run_smul_unit {C₁ C₂ : Circuit n} {z : ℂ} (hz : ‖z‖ = 1)
+differ by a scalar multiple `z` (automatically `‖z‖ = 1` by unitarity), they produce identical
+measurement probabilities on every basis state. -/
+theorem measureProb_run_smul_unit {C₁ C₂ : Circuit n} {z : ℂ}
     (h : (matrix C₁ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
       z • (matrix C₂ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
     (x : Fin n → Bool) (S : Finset (Fin n → Bool)) :
     measureProb (run C₁ x) S = measureProb (run C₂ x) S :=
-  measureProb_eval_smul_unit hz h (ket x) S
+  measureProb_eval_smul_unit h (ket x) S
 
 end Circuit
 

@@ -158,19 +158,26 @@ theorem projProb_mem {N : ℕ} {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → s
   · exact mul_mem (hstar (hM z x)) (hM z x)
   · exact zero_mem R
 
-/-- Global-phase invariance of `projProb`: multiplying the circuit unitary by any unit scalar `z`
-(`‖z‖ = 1`) preserves `projProb` identically. -/
-theorem projProb_smul_unit {N : ℕ} {C₁ C₂ : Circuit N} {z : ℂ} (hz : ‖z‖ = 1)
+/-- Global-phase invariance of `projProb`: if two circuit unitaries differ by a scalar multiple `z`
+(automatically `‖z‖ = 1` by unitarity), they yield identical `projProb` values. -/
+theorem projProb_smul_unit {N : ℕ} {C₁ C₂ : Circuit N} {z : ℂ}
     (h : (C₁.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) =
       z • (C₂.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ))
     (x : Fin N → Bool) (O : Finset (Fin N)) (target : Fin N → Bool) :
     projProb C₁ x O target = projProb C₂ x O target := by
+  have hrun : C₁.run x = z • C₂.run x := by
+    ext y
+    simp only [Circuit.run, Circuit.eval_ket_apply, WithLp.ofLp_smul, Pi.smul_apply, h,
+      Matrix.smul_apply, smul_eq_mul]
+  have hz : ‖z‖ = 1 := by
+    have hn := congrArg (‖·‖) hrun
+    rw [Circuit.norm_run, norm_smul, Circuit.norm_run, mul_one] at hn
+    exact hn.symm
   rw [projProb_eq_sum_norm_sq, projProb_eq_sum_norm_sq]
   congr 1
   refine Finset.sum_congr rfl fun y _ => ?_
   split_ifs
-  · rw [Circuit.run, Circuit.run, Circuit.eval_ket_apply, Circuit.eval_ket_apply, h,
-      Matrix.smul_apply, smul_eq_mul, norm_mul, hz, one_mul]
+  · rw [hrun, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, norm_mul, hz, one_mul]
   · rfl
 
 /-- Padding an `n`-bit input `x` with `m` zero-initialized ancilla qubits `|x, 0^m⟩`. -/
@@ -742,37 +749,39 @@ theorem fuseOneQubit_arity_le {k r : ℕ} (hr1 : 1 ≤ r) {C : Circuit k}
   fuseLoop_arity_le hr1 (fun _ => 1) hr
 
 private lemma fuseLoop_sum_arity_le {k r : ℕ} (buf : Fin k → Gate 1) {C : Circuit k}
-    (hpos : ∀ g ∈ C, 1 ≤ g.arity) (hr : ∀ g ∈ C, g.arity ≤ r) :
+    (hr : ∀ g ∈ C, g.arity ≤ r) :
     ((fuseLoop buf C).map PlacedGate.arity).sum ≤ r * multiQubitCount C + k := by
   induction C generalizing buf with
   | nil =>
     simp [fuseLoop, singleLayerCircuit_eq, multiQubitCount, Function.comp_def]
   | cons g tail ih =>
-    have htail_pos := fun g' hg' => hpos g' (List.mem_cons_of_mem _ hg')
     have htail_r := fun g' hg' => hr g' (List.mem_cons_of_mem _ hg')
-    have hg_pos : 1 ≤ g.arity := hpos g (List.mem_cons_self ..)
     have hg_r : g.arity ≤ r := hr g (List.mem_cons_self ..)
     rcases g with ⟨arity, U, w⟩
-    dsimp only at hg_pos hg_r
+    dsimp only at hg_r
     match arity with
-    | 0 => omega
+    | 0 =>
+      have hcnt : multiQubitCount (⟨0, U, w⟩ :: tail) = multiQubitCount tail := by
+        simp [multiQubitCount]
+      simp only [fuseLoop, hcnt, List.map_cons, List.sum_cons, zero_add]
+      exact ih _ htail_r
     | 1 =>
       have hcnt : multiQubitCount (⟨1, U, w⟩ :: tail) = multiQubitCount tail := by
         simp [multiQubitCount]
       rw [fuseLoop, hcnt]
-      exact ih _ htail_pos htail_r
+      exact ih _ htail_r
     | d + 2 =>
       have hcnt : multiQubitCount (⟨d + 2, U, w⟩ :: tail) = multiQubitCount tail + 1 := by
         have h2 : 2 ≤ d + 2 := by omega
         simp [multiQubitCount, h2]
       simp only [fuseLoop, hcnt, List.map_cons, List.sum_cons]
-      have hih := ih (fun q => if ∃ i, w i = q then 1 else buf q) htail_pos htail_r
+      have hih := ih (fun q => if ∃ i, w i = q then 1 else buf q) htail_r
       linarith
 
 theorem fuseOneQubit_sum_arity_le {k r : ℕ} {C : Circuit k}
-    (hpos : ∀ g ∈ C, 1 ≤ g.arity) (hr : ∀ g ∈ C, g.arity ≤ r) :
+    (hr : ∀ g ∈ C, g.arity ≤ r) :
     ((fuseOneQubit C).map PlacedGate.arity).sum ≤ r * multiQubitCount C + k :=
-  fuseLoop_sum_arity_le (fun _ => 1) hpos hr
+  fuseLoop_sum_arity_le (fun _ => 1) hr
 
 private lemma fuseLoop_hasEntriesIn {k : ℕ} {R : Subring ℂ} (buf : Fin k → Gate 1)
     (hbuf : ∀ q, HasEntriesIn R (buf q : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ))
@@ -1819,12 +1828,11 @@ theorem card_compiledKetBraEdge_le {N r : ℕ} {Q : Circuit N} (O : Finset (Fin 
     Fintype.card (KetBraEdge (activeFusedCircuit Q O)) ≤
       4 * r * multiQubitCount Q + 2 * O.card := by
   have hAcard := card_activeWires_le O hr
-  have hpos := restrictCircuit_arity_pos (activeWires Q O) Q
   have hrar := restrictCircuit_arity_le (activeWires Q O) hr
   have hcnt := restrictCircuit_multiQubitCount (activeWires Q O)
     (by rw [activeWires]; exact Finset.subset_union_left)
   rw [card_ketBraEdge, activeFusedCircuit]
-  have hsum := fuseOneQubit_sum_arity_le hpos hrar
+  have hsum := fuseOneQubit_sum_arity_le hrar
   rw [hcnt] at hsum
   linarith
 

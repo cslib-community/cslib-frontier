@@ -1122,9 +1122,9 @@ private lemma norm_conj_sub_one (S U : Gate 1) :
 /-- **Exact `SU(2)` balanced group-commutator factorization**
 ([Dawson & Nielsen][DawsonNielsen2006], Section 4.1, "Balanced commutators in `SU(2)`"): every
 `U ∈ SU(2)` factors as a group commutator `U = V * W * star V * star W` with `V, W ∈ SU(2)` and
-global balanced bounds `‖V - 1‖ ≤ √‖U - 1‖`, `‖W - 1‖ ≤ √‖U - 1‖` (achieving the constant
-`c_gc = 1` globally for all `U ∈ SU(2)`, sharpening the local `c_gc ≈ 1/√2` asymptotic discussion
-in Section 4.1). -/
+global balanced bounds `‖V - 1‖ ≤ √‖U - 1‖`, `‖W - 1‖ ≤ √‖U - 1‖`. This establishes the rigorous
+global constant `c_gc = 1` for all `U ∈ SU(2)`, whereas Section 4.1 gives an informal local
+asymptotic `c_gc ≈ 1 / √2` near the identity and leaves an explicit global bound to the reader. -/
 theorem su2_commutator_factor {U : Gate 1}
     (hU : Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1) :
     ∃ V W : Gate 1,

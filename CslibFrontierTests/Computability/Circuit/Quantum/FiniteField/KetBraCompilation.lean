@@ -258,8 +258,8 @@ theorem postselected_half_circuit_compiled_normalized :
   · intro h
     exact absurd (Finset.mem_univ z₀) h
 
-/-- Global-phase invariance witness for `projProb_smul_unit` under the unit scalar `i`
-(`‖Complex.I‖ = 1`) on `Gate.hadamard`. -/
+/-- Global-phase invariance witness for `projProb_smul_unit` under the scalar `i` on
+`Gate.hadamard`. -/
 example (x target : Fin 1 → Bool) (O : Finset (Fin 1)) :
     let iH : Gate 1 :=
       ⟨Complex.I • (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ), by
@@ -269,7 +269,7 @@ example (x target : Fin 1 → Bool) (O : Finset (Fin 1)) :
     projProb ([⟨1, iH, Function.Embedding.refl _⟩] : Circuit 1) x O target =
       projProb ([⟨1, Gate.hadamard, Function.Embedding.refl _⟩] : Circuit 1) x O target := by
   intro iH
-  refine projProb_smul_unit (z := Complex.I) Complex.norm_I ?_ x O target
+  refine projProb_smul_unit (z := Complex.I) ?_ x O target
   ext y x'
   simp only [Circuit.matrix_cons, Circuit.matrix_nil, one_mul, PlacedGate.matrix, place_apply,
     Function.Embedding.refl_apply, Matrix.smul_apply, smul_eq_mul]

@@ -70,14 +70,11 @@ example (x : Fin 1 → Bool) (S : Finset (Fin 1 → Bool)) :
       measureProb
         (Circuit.run ([⟨1, rotZ (Real.pi / 4), Function.Embedding.refl _⟩] : Circuit 1) x) S := by
   refine Circuit.measureProb_run_smul_unit
-    (z := Complex.exp (Complex.I * (Real.pi / 8))) ?_ ?_ x S
-  · rw [show Complex.I * ((Real.pi : ℂ) / 8) = ((Real.pi / 8 : ℝ) : ℂ) * Complex.I by
-      push_cast; ring]
-    exact Complex.norm_exp_ofReal_mul_I _
-  · ext y x'
-    simp only [Circuit.matrix_cons, Circuit.matrix_nil, one_mul, PlacedGate.matrix, place_apply,
-      Function.Embedding.refl_apply, Matrix.smul_apply, smul_eq_mul, phaseT_eq_globalPhase_rotZ]
-    have hcomp : ∀ z : Fin 1 → Bool, z ∘ ⇑(Function.Embedding.refl (Fin 1)) = z := fun _ => rfl
-    simp [hcomp]
+    (z := Complex.exp (Complex.I * (Real.pi / 8))) ?_ x S
+  ext y x'
+  simp only [Circuit.matrix_cons, Circuit.matrix_nil, one_mul, PlacedGate.matrix, place_apply,
+    Function.Embedding.refl_apply, Matrix.smul_apply, smul_eq_mul, phaseT_eq_globalPhase_rotZ]
+  have hcomp : ∀ z : Fin 1 → Bool, z ∘ ⇑(Function.Embedding.refl (Fin 1)) = z := fun _ => rfl
+  simp [hcomp]
 
 end CslibFrontierTests.Computability.Circuit.Quantum.Synthesis.EulerSU2
