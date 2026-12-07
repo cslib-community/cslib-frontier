@@ -505,7 +505,7 @@ theorem expect_comp_eq_sum_fiber {n : ℕ} {Y R : Type*} [Fintype Y] [Semifield 
 then `T.restrictedCost` under independent sampling is at most
 `2 * c * T.origLeaves + 2 * T.numBlocks`. -/
 theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y : Type*}
-    [Fintype Y] [Nonempty Y] (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
+    [Fintype Y] (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
     (hind : ∀ G : Formula signature n,
       (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘
         PartialAssignment.fill (fun j => decode (y j))) : ℝ)) ≤
