@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -90,9 +91,9 @@ private def wordLook (q : (List Bool × ℕ) × ℕ) : Option ℕ :=
 
 private theorem wordLook_polyTime : ComputableInPolyTime wordLook (encProd eParam encNat) eSym := by
   have hw : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.1.1) (encProd eParam encNat)
-      encBits := (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
+      encBits := by polytime
   have hq : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ => q.2) (encProd eParam encNat)
-      encNat := ComputableInPolyTime.snd _ _
+      encNat := by polytime
   have hread := ComputableInPolyTime.listGetElem?_binary_with
     (ComputableInPolyTime.bitsToList.comp hw) (ComputableInPolyTime.binary_sub' hq (.const 1))
   have hmap : ComputableInPolyTime (Option.map eBit) (encSilentOption encBool) eSym :=
@@ -746,7 +747,10 @@ private theorem sigma_of_blocks {α : Type} {enc : α ↪ List Bool} {A : Set α
     A ∈ SigmaTwoTIME enc fun n => (n + 1) ^ (N * (N₁ * y)) := by
   set d := desc eSt eBit M with hd
   obtain ⟨CM, hCM⟩ : ∃ CM, CM = honestBound c (descLen d) := ⟨_, rfl⟩
-  have hCM0 : 0 < CM := by rw [hCM]; unfold honestBound; omega
+  have hCM0 : 0 < CM := by
+    rw [hCM]
+    unfold honestBound
+    omega
   -- the configurations of the run are short
   have hshortR (a : α) (j : ℕ) :
       (eState ((lookStep d wordLook (padWord N CM (enc a)))^[j] (init d, []))).length ≤

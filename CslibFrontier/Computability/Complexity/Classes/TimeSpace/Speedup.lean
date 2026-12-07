@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LookupRun
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
@@ -23,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -704,13 +704,12 @@ private theorem exists_computableInO_replicate_size : ∃ c : ℕ, 0 < c ∧ ∀
   have hsize : ComputableInPolyTime (fun y : (ℕ × ℕ) × ℕ => (y.2 + 1).size)
       (encProd (encProd encUnary encUnary) encUnary) encUnary :=
     ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)) (.const 1))
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (.const 1))
   have hcount : ComputableInPolyTime
       (fun y : (ℕ × ℕ) × ℕ => y.1.1 * (y.2 + 1).size + y.1.2)
       (encProd (encProd encUnary encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul'
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)) hsize)
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
+    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (by polytime) hsize)
+      (by polytime)
   obtain ⟨d, _, hd⟩ := hcount.exists_degree
   refine ⟨d + 1, Nat.succ_pos _, fun e s => ?_⟩
   have hid : ComputableInO (fun n : ℕ => n) encUnary encUnary (fun n => (encUnary n).length)
