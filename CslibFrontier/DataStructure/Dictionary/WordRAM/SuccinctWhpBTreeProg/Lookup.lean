@@ -34,7 +34,7 @@ certificates for `btreeLookup`.
   `framedTriple_btreeLookupLayout`, `realizesBounded_btreeLookupLayout`: layout-level exact
   refinement, `memoryCost ≤ 262`, confinement, and `RealizesBounded .exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg_spec`,
-  `realizesBounded_btreeLookupGen`, `realizes_btreeLookupGen`: backward-compatible static
+  `realizes_btreeLookupGen`: backward-compatible static
   `SuccinctWhp` specification and realization certificates.
 -/
 
