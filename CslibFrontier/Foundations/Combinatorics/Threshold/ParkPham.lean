@@ -480,18 +480,21 @@ theorem spread_threshold_ge {ℓ : ℕ} {H : Finset (Finset X)} (hHℓ : ∀ S �
     (fun G hG => one_le_coverCost_of_isFractionalSpread hsp hG)
   linarith
 
-/-- **Iterated-layer `(α, (21 / 50) ^ ℓ)`-robust threshold bound (`C = 10`):** for any `1 ≤ ℓ`,
+/-- **Iterated-layer `(α, (21 / 50) ^ ℓ)`-robust threshold bound (`C = 10`):** for any `ℓ : ℕ`,
 `α ∈ (0, 1]`, and nonempty `w`-bounded family `H : Finset (Finset X)` that is
 `(10 * ℓ * (Nat.log 2 w + 1) / α)`-spread, a `p`-biased random subset at density `α` contains a
 member of `H` with probability at least `1 - (21 / 50) ^ ℓ` (after
 [AlweissLovettWuZhang2021, Theorem 1.9] and [FrankstonKahnNarayananPark2021, Theorem 1.6] via
 [ParkPham2024, Theorems 1.1–1.2] and `BitString.bernoulliAverage_lowerSet_pow_le`). -/
-theorem productProb_upperClosure_ge_of_iterated_spread {w ℓ : ℕ} (hℓ : 1 ≤ ℓ)
+theorem productProb_upperClosure_ge_of_iterated_spread {w ℓ : ℕ}
     {α : ℝ} (hα0 : 0 < α) (hα1 : α ≤ 1)
     {H : Finset (Finset X)} (hHne : H.Nonempty) (hHw : ∀ S ∈ H, S.card ≤ w)
     (hspread : Cslib.IsSpread (10 * (ℓ : ℝ) * ((Nat.log 2 w + 1 : ℕ) : ℝ) / α) H) :
     1 - (21 / 50 : ℝ) ^ ℓ ≤ productProb α (upperClosure H : Set (Finset X)) := by
   classical
+  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
+  · simpa only [pow_zero, sub_self] using
+      productProb_nonneg hα0.le hα1 (upperClosure H : Set (Finset X))
   have hℓ_pos : (0 : ℝ) < (ℓ : ℝ) := Nat.cast_pos.mpr hℓ
   have hℓ_ge1 : (1 : ℝ) ≤ (ℓ : ℝ) := by exact_mod_cast hℓ
   have hlog_pos : (0 : ℝ) < ((Nat.log 2 w + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos _)

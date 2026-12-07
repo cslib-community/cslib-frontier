@@ -92,21 +92,26 @@ instance (θ ρ : FpRestrict p n) : Decidable (Extends θ ρ) := by
 @[expose] def withFree (p n ℓ : ℕ) [NeZero p] : Finset (FpRestrict p n) :=
   univ.filter fun ρ : FpRestrict p n => #(freeCoords ρ) = ℓ
 
+/-- Filling `outside J z` with `x` agrees with `Finset.piecewise J x z`. -/
 theorem fill_outside (J : Finset (Fin n)) (z x : Fin n → ZMod p) :
     fill (outside J z) x = J.piecewise x z := by
   ext i
   by_cases hi : i ∈ J <;> simp [fill, outside, hi]
 
+/-- The free coordinates of `outside J z` are exactly `J`. -/
 theorem freeCoords_outside (J : Finset (Fin n)) (z : Fin n → ZMod p) :
     freeCoords (outside J z) = J := by
   ext i
   by_cases hi : i ∈ J <;> simp [freeCoords, outside, hi]
 
+/-- Reflexivity of restriction extension. -/
 theorem Extends.refl (ρ : FpRestrict p n) : Extends ρ ρ := fun _ _ h => h
 
+/-- Transitivity of restriction extension. -/
 theorem Extends.trans {ρ₁ ρ₂ ρ₃ : FpRestrict p n} (h₁ : Extends ρ₁ ρ₂) (h₂ : Extends ρ₂ ρ₃) :
     Extends ρ₁ ρ₃ := fun i a h => h₁ i a (h₂ i a h)
 
+/-- An extension `θ` of `ρ` leaves a subset of `ρ`'s free coordinates free. -/
 theorem Extends.freeCoords_subset {θ ρ : FpRestrict p n} (h : Extends θ ρ) :
     freeCoords θ ⊆ freeCoords ρ := by
   intro i hi
@@ -118,6 +123,7 @@ theorem Extends.freeCoords_subset {θ ρ : FpRestrict p n} (h : Extends θ ρ) :
     rw [hi] at hθ
     cases hθ
 
+/-- Filling `ρ` after filling an extension `θ` leaves `fill θ x` unchanged. -/
 theorem Extends.fill_eq {θ ρ : FpRestrict p n} (h : Extends θ ρ) (x : Fin n → ZMod p) :
     fill ρ (fill θ x) = fill θ x := by
   ext i
@@ -125,6 +131,7 @@ theorem Extends.fill_eq {θ ρ : FpRestrict p n} (h : Extends θ ρ) (x : Fin n 
   | none => simp [fill, hρ]
   | some a => simp [fill, hρ, h i a hρ]
 
+/-- An extension with the same free coordinates equals the original restriction. -/
 theorem Extends.eq_of_freeCoords_eq {θ ρ : FpRestrict p n} (h : Extends θ ρ)
     (hf : freeCoords θ = freeCoords ρ) : θ = ρ := by
   funext i
@@ -134,10 +141,12 @@ theorem Extends.eq_of_freeCoords_eq {θ ρ : FpRestrict p n} (h : Extends θ ρ)
     exact (mem_filter.1 hi).2
   | some a => exact h i a hρ
 
+/-- Membership characterization for `withFreeExt`. -/
 theorem mem_withFreeExt_iff [NeZero p] {ρ₀ ρ : FpRestrict p n} {ℓ : ℕ} :
     ρ ∈ withFreeExt ρ₀ ℓ ↔ Extends ρ ρ₀ ∧ #(freeCoords ρ) = ℓ := by
   simp [withFreeExt]
 
+/-- `withFree p n ℓ` is `withFreeExt` from the all-free restriction. -/
 theorem withFree_eq_withFreeExt (p n ℓ : ℕ) [NeZero p] :
     withFree p n ℓ = withFreeExt (fun _ : Fin n => (none : Option (ZMod p))) ℓ := by
   ext ρ
@@ -298,17 +307,24 @@ theorem sum_card_filter_withFreeExt [NeZero p] {ℓ₁ ℓ₂ : ℕ} (hℓ : ℓ
   rw [hR, sum_const, smul_eq_mul, mul_comm]
 
 /-- **Two-stage union bound over `𝔽_p` restrictions**: if at most a `G₁ / M` fraction of
-`withFree p n ℓ₁` lies in `B₁`, and every `ρ₁ ∉ B₁` has at most a `G₂ / M` fraction of extensions
-in `withFreeExt ρ₁ ℓ₂` satisfying `P`, then at most a `(G₁ + G₂) / M` fraction of `withFree p n ℓ₂`
-satisfies `P`. -/
+`withFree p n ℓ₁` lies in `B₁`, and every `ρ₁ ∈ withFree p n ℓ₁` outside `B₁` has at most a
+`G₂ / M` fraction of extensions in `withFreeExt ρ₁ ℓ₂` satisfying `P`, then at most a
+`(G₁ + G₂) / M` fraction of `withFree p n ℓ₂` satisfies `P`. -/
 theorem card_filter_withFree_step [NeZero p] {ℓ₁ ℓ₂ M G₁ G₂ : ℕ}
     (hℓ : ℓ₂ ≤ ℓ₁) (hℓ₁ : ℓ₁ ≤ n)
-    (B₁ : Finset (FpRestrict p n)) (hB₁ : B₁ ⊆ withFree p n ℓ₁)
+    (B₁ : Finset (FpRestrict p n))
     (P : FpRestrict p n → Prop) [DecidablePred P]
     (h1 : M * #B₁ ≤ G₁ * #(withFree p n ℓ₁))
     (h2 : ∀ ρ₁ ∈ withFree p n ℓ₁, ρ₁ ∉ B₁ →
       M * #((withFreeExt ρ₁ ℓ₂).filter P) ≤ G₂ * #(withFreeExt ρ₁ ℓ₂)) :
     M * #((withFree p n ℓ₂).filter P) ≤ (G₁ + G₂) * #(withFree p n ℓ₂) := by
+  let B₁' : Finset (FpRestrict p n) := B₁ ∩ withFree p n ℓ₁
+  have hB₁' : B₁' ⊆ withFree p n ℓ₁ := inter_subset_right
+  have h1' : M * #B₁' ≤ G₁ * #(withFree p n ℓ₁) :=
+    (Nat.mul_le_mul_left M (card_le_card inter_subset_left)).trans h1
+  have h2' : ∀ ρ₁ ∈ withFree p n ℓ₁, ρ₁ ∉ B₁' →
+      M * #((withFreeExt ρ₁ ℓ₂).filter P) ≤ G₂ * #(withFreeExt ρ₁ ℓ₂) :=
+    fun ρ₁ hρ₁ hnot => h2 ρ₁ hρ₁ fun hmem => hnot (mem_inter.2 ⟨hmem, hρ₁⟩)
   have hpos : 0 < (n - ℓ₂).choose (ℓ₁ - ℓ₂) := Nat.choose_pos (by omega)
   let C := ℓ₁.choose ℓ₂ * p ^ (ℓ₁ - ℓ₂)
   have hC (ρ₁ : FpRestrict p n) (hρ₁ : ρ₁ ∈ withFree p n ℓ₁) : #(withFreeExt ρ₁ ℓ₂) = C := by
@@ -325,29 +341,29 @@ theorem card_filter_withFree_step [NeZero p] {ℓ₁ ℓ₂ M G₁ G₂ : ℕ}
         = M * ((n - ℓ₂).choose (ℓ₁ - ℓ₂) * #((withFree p n ℓ₂).filter P)) := by ring
       _ = ∑ ρ₁ ∈ withFree p n ℓ₁, M * #((withFreeExt ρ₁ ℓ₂).filter P) := by
             rw [← hsum, mul_sum]
-      _ = (∑ ρ₁ ∈ B₁, M * #((withFreeExt ρ₁ ℓ₂).filter P)) +
-          (∑ ρ₁ ∈ withFree p n ℓ₁ \ B₁, M * #((withFreeExt ρ₁ ℓ₂).filter P)) := by
-            rw [add_comm, sum_sdiff hB₁]
-      _ ≤ (∑ ρ₁ ∈ B₁, M * C) + (∑ ρ₁ ∈ withFree p n ℓ₁ \ B₁, G₂ * C) := by
+      _ = (∑ ρ₁ ∈ B₁', M * #((withFreeExt ρ₁ ℓ₂).filter P)) +
+          (∑ ρ₁ ∈ withFree p n ℓ₁ \ B₁', M * #((withFreeExt ρ₁ ℓ₂).filter P)) := by
+            rw [add_comm, sum_sdiff hB₁']
+      _ ≤ (∑ ρ₁ ∈ B₁', M * C) + (∑ ρ₁ ∈ withFree p n ℓ₁ \ B₁', G₂ * C) := by
             refine add_le_add ?_ ?_
             · refine sum_le_sum fun ρ₁ hρ₁ => ?_
-              rw [← hC ρ₁ (hB₁ hρ₁)]
+              rw [← hC ρ₁ (hB₁' hρ₁)]
               exact Nat.mul_le_mul_left M (card_filter_le _ _)
             · refine sum_le_sum fun ρ₁ hρ₁ => ?_
               have hmem := mem_sdiff.1 hρ₁
               rw [← hC ρ₁ hmem.1]
-              exact h2 ρ₁ hmem.1 hmem.2
-      _ ≤ M * #B₁ * C + G₂ * #(withFree p n ℓ₁) * C := by
+              exact h2' ρ₁ hmem.1 hmem.2
+      _ ≤ M * #B₁' * C + G₂ * #(withFree p n ℓ₁) * C := by
             rw [sum_const, sum_const, smul_eq_mul, smul_eq_mul]
-            have hle : #(withFree p n ℓ₁ \ B₁) ≤ #(withFree p n ℓ₁) := card_le_card sdiff_subset
-            have hR : #(withFree p n ℓ₁ \ B₁) * (G₂ * C) ≤ G₂ * #(withFree p n ℓ₁) * C := by
-              calc #(withFree p n ℓ₁ \ B₁) * (G₂ * C)
+            have hle : #(withFree p n ℓ₁ \ B₁') ≤ #(withFree p n ℓ₁) := card_le_card sdiff_subset
+            have hR : #(withFree p n ℓ₁ \ B₁') * (G₂ * C) ≤ G₂ * #(withFree p n ℓ₁) * C := by
+              calc #(withFree p n ℓ₁ \ B₁') * (G₂ * C)
                   ≤ #(withFree p n ℓ₁) * (G₂ * C) := Nat.mul_le_mul_right _ hle
                 _ = G₂ * #(withFree p n ℓ₁) * C := by ring
-            have hL : #B₁ * (M * C) = M * #B₁ * C := by ring
+            have hL : #B₁' * (M * C) = M * #B₁' * C := by ring
             omega
       _ ≤ G₁ * #(withFree p n ℓ₁) * C + G₂ * #(withFree p n ℓ₁) * C :=
-            Nat.add_le_add_right (Nat.mul_le_mul_right C h1) _
+            Nat.add_le_add_right (Nat.mul_le_mul_right C h1') _
       _ = (G₁ + G₂) * (#(withFree p n ℓ₁) * C) := by ring
   calc (n - ℓ₂).choose (ℓ₁ - ℓ₂) * (M * #((withFree p n ℓ₂).filter P))
       ≤ (G₁ + G₂) * (#(withFree p n ℓ₁) * C) := hbound

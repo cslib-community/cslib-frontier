@@ -46,4 +46,14 @@ example :
         (fun _ => (1 : ZMod 3)) 1 = (2 : ZMod 3) := by
   decide
 
+/-- Concrete `card_filter_withFree_step` exercise without `B₁ ⊆ withFree p n ℓ₁`: taking
+`B₁ = {fun _ => some 0}` (0 free coords, outside `withFree 2 2 1`) and `P` requiring both
+coordinates fixed to `0` (`M = 2, G₁ = 1, G₂ = 1`). -/
+example :
+    2 * #((withFree 2 2 0).filter fun ρ => ρ 0 = some 0 ∧ ρ 1 = some 0) ≤
+      (1 + 1) * #(withFree 2 2 0) :=
+  card_filter_withFree_step (p := 2) (n := 2) (ℓ₁ := 1) (ℓ₂ := 0) (M := 2) (G₁ := 1) (G₂ := 1)
+    (by decide) (by decide) {fun _ => some 0} (fun ρ => ρ 0 = some 0 ∧ ρ 1 = some 0)
+    (by decide) (by decide)
+
 end Cslib.Circuits.Boolean.FpFourierSwitching.Tests

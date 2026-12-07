@@ -22,8 +22,10 @@ example : hpvGTilde 256 ≤ 256 := by
   norm_num [hpvGTilde]
 
 example : 100 + hpvPhi 500 + 2 ≤ hpvPhi 1000 ∨ hpvPhi 400 + hpvPhi 500 + 2 ≤ hpvPhi 1000 :=
-  hpvPhi_split (E := 1000) (E₁ := 400) (E₂ := 500) (M := 100)
-    (by decide) (by decide) (by decide) (by decide)
+  hpvPhi_split (E := 1000) (E₁ := 400) (E₂ := 500) (M := 100) (by decide) (by decide)
+
+example : 400 + hpvPhi 500 + 2 ≤ hpvPhi 1000 ∨ hpvPhi 600 + hpvPhi 0 + 2 ≤ hpvPhi 1000 :=
+  hpvPhi_split (E := 1000) (E₁ := 600) (E₂ := 0) (M := 400) (by decide) (by decide)
 
 example : hpvPhi 1000 ≤ hpvBudgetMax 1000 :=
   hpvPhi_le_hpvBudgetMax le_rfl

@@ -145,7 +145,7 @@ example :
       norm_num]
     exact hspread 40
   exact ⟨hfrac, one_le_coverCost_of_isFractionalSpread hfrac fun S hS => ⟨S, hS, Subset.rfl⟩, hst,
-    productProb_upperClosure_ge_of_iterated_spread (by decide) (by norm_num) (by norm_num)
+    productProb_upperClosure_ge_of_iterated_spread (by norm_num) (by norm_num)
       hne40 (hbdd 40) hsp40⟩
 
 end CslibFrontierTests.Foundations.Combinatorics.Threshold.ParkPham

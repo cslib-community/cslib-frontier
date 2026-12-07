@@ -25,7 +25,7 @@ example :
       codeStrictInc 10 8 tbl.length (encodeTable 10 8 tbl) 0 = true ∧
       codeLookup 10 8 tbl.length (encodeTable 10 8 tbl) 6 = some 3 := by
   intro tbl
-  refine ⟨decodeTable_encodeTable (by decide) tbl (by decide), ?_, ?_⟩
+  refine ⟨decodeTable_encodeTable tbl (by decide), ?_, ?_⟩
   · decide
   · decide
 
@@ -35,7 +35,7 @@ example :
       codeStrictInc 8 16 ({1, 4} : Finset ℕ).card code 0 = true ∧
       codeLookup 8 16 ({1, 4} : Finset ℕ).card code 4 = some 9 := by
   obtain ⟨code, hlt, hinc, hlook⟩ :=
-    exists_finset_code (lo := 0) (hi := 8) (V := 16) (by decide) ({1, 4} : Finset ℕ)
+    exists_finset_code (lo := 0) (hi := 8) (V := 16) ({1, 4} : Finset ℕ)
       (fun k => 2 * k + 1) (by
         intro k hk
         simp only [Finset.mem_insert, Finset.mem_singleton] at hk

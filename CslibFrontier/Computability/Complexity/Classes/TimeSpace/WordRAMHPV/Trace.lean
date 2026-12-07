@@ -227,8 +227,13 @@ instance (tr : ℕ → CPUState r × (ℕ → ℕ)) (L τ : ℕ) : Decidable (ha
 def internalLoads (tr : ℕ → CPUState r × (ℕ → ℕ)) (L R : ℕ) : Finset ℕ :=
   (Finset.Ico L R).filter (hasInternalRaw p w tr L)
 /-- Cross-cut load timestamps in `[tMid + 1, R)` whose most recent write lies in `[L, tMid)`. -/
-noncomputable def crossLoads (tr : ℕ → CPUState r × (ℕ → ℕ)) (L tMid R : ℕ) : Finset ℕ :=
-  open Classical in (Finset.Ico (tMid + 1) R).filter fun τ =>
+def crossLoads (tr : ℕ → CPUState r × (ℕ → ℕ)) (L tMid R : ℕ) : Finset ℕ :=
+  letI : DecidablePred fun τ =>
+      match stepQuery p (tr τ).1 with
+      | some a => (∃ τ' ∈ Finset.Ico L tMid, writesTo p w tr τ' a) ∧ ¬ writesTo p w tr tMid a ∧
+          ¬ (∃ τ' ∈ Finset.Ico (tMid + 1) τ, writesTo p w tr τ' a)
+      | none => False := fun τ => by dsimp only; cases stepQuery p (tr τ).1 <;> infer_instance
+  (Finset.Ico (tMid + 1) R).filter fun τ =>
     match stepQuery p (tr τ).1 with
     | some a => (∃ τ' ∈ Finset.Ico L tMid, writesTo p w tr τ' a) ∧ ¬ writesTo p w tr tMid a ∧
         ¬ (∃ τ' ∈ Finset.Ico (tMid + 1) τ, writesTo p w tr τ' a)
@@ -354,12 +359,13 @@ def codeStrictInc (hi V : ℕ) : ℕ → ℕ → ℕ → Bool
   | M + 1, code, lo =>
     let k := code % (hi * V) / V
     decide (lo ≤ k ∧ k < hi) && codeStrictInc hi V M (code / (hi * V)) (k + 1)
-theorem decodeTable_encodeTable {hi V : ℕ} (hV : 0 < V) :
+theorem decodeTable_encodeTable {hi V : ℕ} :
     ∀ tbl : List (ℕ × ℕ), (∀ e ∈ tbl, e.1 < hi ∧ e.2 < V) →
       decodeTable hi V tbl.length (encodeTable hi V tbl) = tbl
   | [], _ => rfl
   | (k, v) :: rest, htbl => by
     have h0 := htbl (k, v) List.mem_cons_self
+    have hV : 0 < V := Nat.zero_lt_of_lt h0.2
     have hkv_lt : k * V + v < hi * V := by have : k + 1 ≤ hi := h0.1; nlinarith
     simp only [List.length_cons, decodeTable, encodeTable]
     rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hkv_lt,
@@ -367,7 +373,7 @@ theorem decodeTable_encodeTable {hi V : ℕ} (hV : 0 < V) :
       Nat.mul_comm k V, Nat.mul_add_div hV, Nat.div_eq_of_lt h0.2, add_zero,
       Nat.mul_add_mod, Nat.mod_eq_of_lt h0.2]
     exact congrArg ((k, v) :: ·)
-      (decodeTable_encodeTable hV rest fun e' he' => htbl e' (List.mem_cons_of_mem _ he'))
+      (decodeTable_encodeTable rest fun e' he' => htbl e' (List.mem_cons_of_mem _ he'))
 theorem encodeTable_lt {hi V : ℕ} :
     ∀ tbl : List (ℕ × ℕ), (∀ e ∈ tbl, e.1 < hi ∧ e.2 < V) →
       encodeTable hi V tbl < (hi * V) ^ tbl.length
@@ -400,7 +406,7 @@ theorem codeStrictInc_iff (hi V : ℕ) :
 
 /-- Encode any finite set of keys `s ⊆ [lo, hi)` with values `f : ℕ → ℕ` in `[0, V)` as a single
 strictly increasing base-`(hi * V)` integer code `< (hi * V) ^ s.card`. -/
-theorem exists_finset_code {lo hi V : ℕ} (hV : 0 < V) (s : Finset ℕ) (f : ℕ → ℕ)
+theorem exists_finset_code {lo hi V : ℕ} (s : Finset ℕ) (f : ℕ → ℕ)
     (hs : ∀ k ∈ s, lo ≤ k ∧ k < hi ∧ f k < V) :
     ∃ code < (hi * V) ^ s.card, codeStrictInc hi V s.card code lo = true ∧
       ∀ k, codeLookup hi V s.card code k = if k ∈ s then some (f k) else none := by
@@ -411,7 +417,7 @@ theorem exists_finset_code {lo hi V : ℕ} (hV : 0 < V) (s : Finset ℕ) (f : �
     exact hs k ((Finset.mem_sort _).mp hk)
   have hdec : decodeTable hi V s.card (encodeTable hi V tbl) = tbl := by
     rw [← hlen]
-    exact decodeTable_encodeTable hV tbl fun e he => ⟨(hmem e he).2.1, (hmem e he).2.2⟩
+    exact decodeTable_encodeTable tbl fun e he => ⟨(hmem e he).2.1, (hmem e he).2.2⟩
   have hpw : tbl.Pairwise (fun a b => a.1 < b.1) := List.pairwise_map.mpr
     (((Finset.pairwise_sort s (· ≤ ·)).and (List.nodup_iff_pairwise_ne.mp
       (Finset.sort_nodup s (· ≤ ·)))).imp fun ⟨h1, h2⟩ => lt_of_le_of_ne h1 h2)
