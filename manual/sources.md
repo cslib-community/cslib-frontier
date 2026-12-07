@@ -1552,8 +1552,9 @@ In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [
 
 Terence H. Chan and Raymond W. Yeung.
 "On a relation between information inequalities and group theory."
-*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 ; MIT 6.454 PDF at https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC; Section III, Theorem 3.1, printed p. 1993 (group-characterizable entropy vectors lie in $\Gamma^*_n$ via uniform left-coset random variables) verified in the independent source check on PR `#11934` (also summarized in [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3).
-Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
+*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 ; MIT 6.454 PDF at https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC.
+Checked firsthand on 2026-12-07 UTC against the MIT 6.454 PDF (4 pages, printed pp. 1992–1995, 244,029 bytes, SHA-256 `948f6714e7b40041c765e0db442197ad9eb5253cdc26c52c53ff48fba4c393b5`): Section III, Theorem 3.1, printed p. 1993 (group-characterizable entropy vectors lie in $\Gamma^*_n$ via uniform left-coset random variables; also checked in PR `#11934` and summarized in [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3), Section IV, Lemma 4.1 (p. 1993), Theorem 4.1 (pp. 1993–1994, approximating any entropic vector by scaled subgroup-index entropy vectors in $\Upsilon_n$), Corollary 4.1 (p. 1994, $\overline{\mathrm{cone}(\Upsilon_n)} = \overline{\Gamma^*_n}$), and Section V, eqs. (21)–(25) (p. 1994, one-to-one correspondence between linear information inequalities and linear group-index inequalities).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean) and [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean).
 
 <a id="charikar02"></a>
 ## charikar02
@@ -3804,6 +3805,15 @@ Valentine Kabanets and Jin-Yi Cai.
 *Circuit Minimization Problem*.
 STOC 2000, 73–79. https://doi.org/10.1145/335305.335314 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
 The theorem number of the one-way-function consequence is unverified.
+
+<a id="kacedromashchenko2013"></a>
+## kacedromashchenko2013
+
+Tarik Kaced and Andrei Romashchenko.
+"Conditional Information Inequalities for Entropic and Almost Entropic Points."
+*IEEE Transactions on Information Theory* 59(11), 7149–7167, 2013. https://doi.org/10.1109/TIT.2013.2274614 ; arXiv:1207.5742, https://arxiv.org/abs/1207.5742 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC.
+Checked firsthand on 2026-12-07 UTC against arXiv:1207.5742v4 (23 pages, 479,721 bytes, SHA-256 `3f5baa370a0ad441c2d6e010a3afbfbed0a277d24733c6fecc45cf04a55135f8`): Section III-B, Corollary 1, `(I5')` (p. 8: if $I(C;D|A) = I(A;C|D) = 0$ then Ingleton's inequality $I(A;B) \le I(A;B|C) + I(A;B|D) + I(C;D)$ holds for all almost-entropic points) and Section IV-A, Theorem 3 & Claim 5, eq. (9) (pp. 9, 11: `(I5')` is essentially conditional — no linear combination $l_1 I(C;D|A) + l_2 I(A;C|D)$ with any real multipliers $l_1, l_2 \in \mathbb{R}$ makes Ingleton valid on all entropic tuples).
+Cited in [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean).
 
 <a id="kaibelweltge15"></a>
 ## kaibelweltge15
@@ -7483,7 +7493,7 @@ Journal pagination was not inspected directly.
 Zhen Zhang and Raymond W. Yeung.
 "A non-Shannon-type conditional inequality of information quantities."
 *IEEE Transactions on Information Theory* 43(6), 1982–1986, 1997. https://doi.org/10.1109/18.641561 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore PDF was not inspected locally, and the convex-cone property of $\overline{\Gamma^*_n}$ is consulted via [zhangyeung1998](#zhangyeung1998), Section I, p. 1442, and Section IV, Lemma 3, p. 1448, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 1 (citing [44, Theorem 1]).
-Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`.
+Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`, and in [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean) for `entropic_xor3_eq_logb_nat` and `entropicRegion_ssubset_almostEntropic` (non-closure $\Gamma^*_n \subsetneq \overline{\Gamma^*_n}$ for all $n \ge 3$).
 
 <a id="zhangyeung1998"></a>
 ## zhangyeung1998
