@@ -150,6 +150,15 @@ Benny Applebaum, Yuval Ishai, Eyal Kushilevitz.
 *52nd Annual IEEE Symposium on Foundations of Computer Science (FOCS 2011)*, 120–129, 2011. https://doi.org/10.1109/FOCS.2011.40 . Checked on 2026-11-10 against the author-hosted copy of the FOCS version, https://bennyapplebaum.sites.tau.ac.il/_files/ugd/f706bf_ccb157901f504e32a79d89a666f56de3.pdf , which has no printed page numbers: Definition 4.2 (affinization gadget), Definition 4.5 (perfect privacy of a gadget) and Section 5, Fact 5.1.
 Cited for the framework of affine key encodings over a ring (with per-wire keys) and for the notion of an affinization gadget; the four-value multiplication gadget formalized here is an explicit instance derived in the Lean source, not the general compiler of the paper.
 
+<a id="ajtaichvatalnewbornszemeredi1982"></a>
+## ajtaichvatalnewbornszemeredi1982
+
+Miklós Ajtai, Vašek Chvátal, Monroe M. Newborn and Endre Szemerédi.
+"Crossing-free subgraphs."
+*Annals of Discrete Mathematics* 12, 9–12, 1982.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the crossing number inequality.
+
 <a id="akiangaubertvannucci2023"></a>
 ## akiangaubertvannucci2023
 
@@ -2239,6 +2248,14 @@ Edmund Eisenberg and David Gale.
 *The Annals of Mathematical Statistics* 30(1), 165–168, 1959. https://doi.org/10.1214/aoms/1177706369 . Bibliographic metadata only (library key `EisenbergGale1959`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited as the origin of the Eisenberg–Gale convex program formalized in [EisenbergGale.lean](../CslibFrontier/GameTheory/Market/EisenbergGale.lean).
 
+<a id="elekes1997"></a>
+## elekes1997
+
+György Elekes.
+"On the number of sums and products."
+*Acta Arithmetica* 81(4), 365–367, 1997. https://doi.org/10.4064/AA-81-4-365-367 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the `max(|A + A|, |A · A|) = Ω(|A|^(5/4))` sum-product bound.
+
 <a id="epsteinfeldmanmansour09"></a>
 ## epsteinfeldmanmansour09
 
@@ -2814,6 +2831,14 @@ No theorem relates the Lean checker to CakePB's; acceptance of the same proofs b
 [Graph/Lad.lean](../CslibFrontier/Logics/Propositional/PseudoBoolean/Graph/Lad.lean) accepts the LAD texts `parse_lad` and `check_good_graph` accept, except that it rejects loops, which CakePB accepts and a simple graph cannot have; on an accepted text it gives the same adjacency relation as CakePB, but it keeps the neighbour lists as written, a repeated neighbour included, where CakePB stores sets (`list_to_num_set`).
 Registered in [VeriPBClique](../CslibFrontierResults/Entries/VeriPBClique.lean), with the outside-fleet source check of [PR #7675](https://github.com/cslib-community/cslib-frontier/pull/7675#pullrequestreview-6015059703), and in [VeriPBSubgraphIso](../CslibFrontierResults/Entries/VeriPBSubgraphIso.lean), with the outside-fleet source check of [PR #7944](https://github.com/cslib-community/cslib-frontier/pull/7944#pullrequestreview-6024571013) and the outside-fleet delta source check of [PR #8361](https://github.com/cslib-community/cslib-frontier/pull/8361#issuecomment-7141434117) for the names `xa_u` and the reading of `ia`.
 
+<a id="godsilgutman1981"></a>
+## godsilgutman1981
+
+Chris D. Godsil and Ivan Gutman.
+"On the Theory of the Matching Polynomial."
+*Journal of Graph Theory* 5(2), 137–144, 1981. https://doi.org/10.1002/jgt.3190050203 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean) for the average characteristic polynomial over random signings equaling the matching polynomial.
+
 <a id="goemansmirroknivetta05"></a>
 ## goemansmirroknivetta05
 
@@ -3213,6 +3238,14 @@ The reductions compile closed, well-typed plane words into loop-free graphs with
 David Heath.
 "Efficient Arithmetic in Garbled Circuits."
 *Advances in Cryptology – EUROCRYPT 2024*, Lecture Notes in Computer Science 14655, 3–31, 2024. https://doi.org/10.1007/978-3-031-58740-5_1 . Full version: Cryptology ePrint Archive, Paper 2024/139, https://eprint.iacr.org/2024/139 . Locators follow the ePrint full version: §2.1 Definition 1 (circular correlation robustness), §3.2 Definitions 4 and 6 (switch systems and legality), §3.3 Construction 1 and Figure 2 (switch-system garbling and evaluation), §4 (pp. 13–14) and §4.1 `bin-to-hot` (p. 14, single-ciphertext binary-to-one-hot conversion, halving the material of Heath–Kolesnikov CCS 2021), and Appendix A, Theorem 4 and Figure 4 (obliviousness and its hybrids).
+
+<a id="heilmannlieb1972"></a>
+## heilmannlieb1972
+
+Ole J. Heilmann and Elliott H. Lieb.
+"Theory of Monomer-Dimer Systems."
+*Communications in Mathematical Physics* 25(3), 190–232, 1972. https://doi.org/10.1007/BF01877590 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean) for real-rootedness and the `2√(d - 1)` root bound of the matching polynomial.
 
 <a id="heldkarp62"></a>
 ## heldkarp62
@@ -4444,6 +4477,15 @@ Troy Lee, Anupam Prakash, Ronald de Wolf, and Henry Yuen.
 Bibliographic metadata verified via DataCite and Section 4.1 (Theorem 4.3 and Lemma 4.4, pp. 17:17–17:18) checked directly against the LIPIcs PDF (SHA-256 `0c6a13b8096dfb5b01ffcd2ae196dbc55105e76757390adfcb75a15c8b6200c6`) on 2026-12-05 UTC.
 Theorem 4.3 proves that for `0 ≤ k ≤ n / 2` and `k < r < k + 1`, the unit-weight `0/1` knapsack system has a static equations-only Positivstellensatz (sum-of-squares) refutation of degree `2k + 4`, via Lemma 4.4's Boolean-cube decomposition of the falling factorial `A_{k+2}(x) = |x|(|x| - 1)⋯(|x| - k - 1)` into `(k + 2)! e_{k+2}(x₁², …, xₙ²)` modulo the Boolean axioms `xᵢ² - xᵢ`, divided by `-A_{k+2}(r) > 0`.
 In [SumOfSquares/Knapsack.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Knapsack.lean), `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` combines Theorem 4.3 / Lemma 4.4 with reflection (`Xᵢ ↦ 1 - Xᵢ`) for the upper half `j > n - 1 - j`, degree-`n + 1` Nullstellensatz completeness, and [grigoriev01-knapsack](#grigoriev01-knapsack)'s Theorem (i) to establish the exact interior equations-only degree threshold `min (2 * min j (n - 1 - j) + 4) (n + 1)`; `Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` adapts the same falling-factorial construction using the `0/1` box factors `Xᵢ` directly in place of squares `Xᵢ²`.
+
+<a id="leighton1983"></a>
+## leighton1983
+
+F. Thomson Leighton.
+*Complexity Issues in VLSI: Optimal Layouts for the Shuffle-Exchange Graph and Other Networks*.
+MIT Press, 1983.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the crossing number inequality.
 
 <a id="lemkehowson64"></a>
 ## lemkehowson64
@@ -6560,6 +6602,14 @@ Section 4.1 (Theorem 4.1, Corollaries 4.1a and 4.1b including directed multigrap
 Section 7.3 (display (17), Theorems 7.5 and 7.6) was consulted on 2026-11-08 for the Mirsky and Dilworth modules.
 The corresponding chapter of Schrijver's 2003 monograph (Chapter 41) is cited in the library from secondary descriptions only; its theorem and page locators are unverified.
 
+<a id="schrijver1998"></a>
+## schrijver1998
+
+Alexander Schrijver.
+"Counting 1-Factors in Regular Bipartite Graphs."
+*Journal of Combinatorial Theory, Series B* 72(1), 122–135, 1998. https://doi.org/10.1006/jctb.1997.1798 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [VanDerWaerdenSchrijver.lean](../CslibFrontier/Foundations/Combinatorics/VanDerWaerdenSchrijver.lean) for the lower bound on the permanent of `k`-regular bipartite adjacency matrices.
+
 <a id="schrijver78"></a>
 ## schrijver78
 
@@ -6935,6 +6985,22 @@ Maxim Sviridenko.
 "A Note on Maximizing a Submodular Set Function Subject to a Knapsack Constraint."
 *Operations Research Letters* 32(1), 41–43, 2004. https://doi.org/10.1016/S0167-6377(03)00062-2 . Published ORL 32 (2004) pp. 41–43 PDF inspected on 2026-12-01 UTC at https://thibaut.horel.org/submodularity/papers/sviridenko2004.pdf : problem (1) and `O(n⁵)` function-value query bound (Abstract p. 41, §1 pp. 41–42), two-phase Algorithm with eq. (3), Wolsey's inequality (4), marginal-gain inequality (5), and Theorem 1 (`1 - e⁻¹` worst-case performance guarantee, §2, pp. 42–43).
 Cited (`Sviridenko2004`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for partial enumeration (size `≤ 3` seeds) + filtered density greedy (`1 - 1/e` approximation and `≤ n⁵ + n` `FreeM` value-oracle queries separated from `n` weight queries; assumes strictly positive real weights `0 < w x` and explicitly filters remaining candidates for each size-`3` seed `S₀` by `modularSum w S₀ + w e ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`).
+
+<a id="szekely1997"></a>
+## szekely1997
+
+László A. Székely.
+"Crossing numbers and hard Erdős problems in discrete geometry."
+*Combinatorics, Probability and Computing* 6(3), 353–358, 1997. https://doi.org/10.1017/S0963548397002976 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the crossing-number proof of the Szemerédi–Trotter theorem.
+
+<a id="szemereditrotter1983"></a>
+## szemereditrotter1983
+
+Endre Szemerédi and William T. Trotter.
+"Extremal problems in discrete geometry."
+*Combinatorica* 3(3–4), 381–392, 1983. https://doi.org/10.1007/BF02579194 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the point-line incidence bound `I(P, L) = O(|P|^(2/3) |L|^(2/3) + |P| + |L|)`.
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small
