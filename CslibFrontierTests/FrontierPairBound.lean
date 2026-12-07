@@ -31,9 +31,22 @@ example : cdiv (-4) 3 = -1 ∧ cdiv 7 0 = 0 ∧ cdiv (-4) (-3) = 3 := by decide
 open Gaussian.PairBound.Cert in
 example :
     let (left, right) := splitBox rootBoxI 0 97000000
-    let subs := SubTree.node 1 (.leaf 0 left) (.leaf 1 right)
-    let check (i j : Nat) := checkBox subs (.split 0 97000000 (.subbox i) (.subbox j)) rootBoxI
+    let check (i j : Nat) :=
+      runSteps [left, right] [.splitAt 0 97000000, .sub i, .sub j] [rootBoxI]
     check 0 1 = true ∧ check 0 0 = false ∧ check 1 1 = false := by
+  decide
+
+-- A step list must discharge every open box and may not have steps left over.
+open Gaussian.PairBound.Cert in
+example :
+    runSteps [] [.split 0] [rootBoxI] = false ∧ runSteps [] [.empty] [] = false ∧
+      runSteps [] [] [] = true := by
+  decide
+
+-- Bisection splits at the midpoint of the axis, rounded down.
+open Gaussian.PairBound.Cert in
+example : axisMid rootBoxI 0 = 97140000 ∧ axisMid rootBoxI 5 = 0 ∧
+    floorSqrt 99 = 9 ∧ ceilSqrt 99 = 10 ∧ ceilSqrt 100 = 10 ∧ floorSqrt 0 = 0 := by
   decide
 
 /-! ### 1. `@[expose]` definitional checks and strict numerical hierarchy -/

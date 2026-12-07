@@ -19,7 +19,7 @@ import Mathlib.Tactic.Ring
 # Soundness of the fixed-point certificate checker and `pairCost_zero_le`
 
 This module proves that every interval combinator, domain-tightening step (`clampBox`), leaf
-verifier (`chkSchur`, `chkGram`, `chkShep`, `chkPlanar`), and the recursive checker `checkBox`
+verifier (`chkSchur`, `chkGram`, `chkShep`, `chkPlanar`), and the step-list checker `runSteps`
 in `CertChecker.lean` is sound with respect to real arithmetic and Gaussian measure on `E`.
 Combining soundness with `Cert.rootBoxI_certified` from `CertTop.lean` and the
 dihedral `D_4` reduction `exists_admissiblePair_wlog` yields the unconditional matched-pair bound
@@ -628,35 +628,10 @@ private theorem intEq_iff (a b : Int) : Cert.intEq a b = true ↔ a = b := by
   rw [Bool.and_eq_true, ible_iff, ible_iff]
   omega
 
-private theorem natLt_iff (a b : Nat) : Cert.natLt a b = true ↔ a < b := by
-  unfold Cert.natLt
-  rw [iblt_iff]
-  simp only [Int.ofNat_eq_natCast, Nat.cast_lt]
-
-private theorem natEq_iff (a b : Nat) : Cert.natEq a b = true ↔ a = b := by
-  unfold Cert.natEq
-  rw [intEq_iff]
-  simp only [Int.ofNat_eq_natCast, Nat.cast_inj]
-
 private theorem boxEq_iff (a b : Cert.BoxI) : Cert.boxEq a b = true ↔ a = b := by
   cases a; cases b
   simp only [Cert.boxEq, Bool.and_eq_true, intEq_iff, Cert.BoxI.mk.injEq]
   tauto
-
-private theorem lookupSub_sound {P : Cert.BoxI → Prop} {t : Cert.SubTree}
-    (ht : Cert.SubTreeAll P t) {idx : Nat} {b : Cert.BoxI}
-    (hl : Cert.lookupSub t idx = some b) : P b := by
-  induction t with
-  | empty => cases hl
-  | leaf k c =>
-    simp only [Cert.lookupSub] at hl
-    split_ifs at hl with heq
-    injection hl with hb; exact hb ▸ ht
-  | node mid l r ihl ihr =>
-    simp only [Cert.lookupSub] at hl
-    split_ifs at hl with hlt
-    · exact ihl ht.1 hl
-    · exact ihr ht.2 hl
 
 private theorem divPos_one_lo_le {y : ℝ} {b : Cert.Ival} (hy : 0 < y) (hb : MemI y b) :
     valI (Cert.ivDivPos (Cert.ivConst Cert.certScale) b).lo ≤ 1 / y := by
@@ -1457,7 +1432,7 @@ private theorem checkCexOk_sound {bound : Cert.ExpectationBound} {absK01 kk : Ce
     unfold Cert.checkCexOk at hok
     dsimp only at hok
     split_ifs at hok with g1 g2
-    simp only [bindIval_eq, Bool.and_eq_true, ible_iff] at hok
+    simp only [Cert.cubicCorrelation, bindIval_eq, Bool.and_eq_true, ible_iff] at hok
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, iblt_false_iff, ible_false_iff] at g1 g2
     have hr0_nn : 0 ≤ valI rhoLo := by
       simpa only [valI, Int.cast_zero, zero_div] using valI_mono g1.1.1.1
@@ -3079,7 +3054,7 @@ private theorem chkPlanar_sound {b : Cert.BoxI} {st : Cert.PlanarStep}
   have hv4 := planarStage4_sound hs4 hadm ho1 ho12 hm hv1 hv3 hvmd
   exact planarStage5_sound hok hadm ho1 ho12 hm hv1 hv3 hv4
 
-/-! ### Part 4: Certificate tree soundness and `pairCost_le` -/
+/-! ### Part 4: Subdivision proof soundness and `pairCost_le` -/
 omit [BorelSpace E] in
 private theorem splitBox_sound {b : Cert.BoxI} (d : Nat) (m : Int)
     (hL : BoxValid (E := E) (Cert.splitBox b d m).1)
@@ -3109,61 +3084,74 @@ private theorem splitBox_sound {b : Cert.BoxI} (d : Nat) (m : Int)
       [exact hL u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, h⟩;
        exact hR u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, h⟩]
 
-private theorem checkBox_sound {subs : Cert.SubTree}
-    (hsubs : Cert.SubTreeAll (BoxValid (E := E)) subs)
-    {p : Cert.Certificate} {b : Cert.BoxI}
-    (hchk : Cert.checkBox subs p b = true) :
-    BoxValid (E := E) b := by
-  induction p generalizing b with
-  | split d m left right ihl ihr =>
+private theorem stepBox_sound {subs : List Cert.BoxI}
+    (hsubs : ∀ c ∈ subs, BoxValid (E := E) c) {s : Cert.Step} {b : Cert.BoxI}
+    {opened : List Cert.BoxI} (h : Cert.stepBox subs s b = some opened)
+    (hopen : ∀ c ∈ opened, BoxValid (E := E) c) : BoxValid (E := E) b := by
+  have hsplit {d : Nat} {m : Int} (h : Cert.splitStep b d m = some opened) :
+      BoxValid (E := E) b := by
     by_cases hempty : Cert.isEmptyBox b = true
     · exact boxValid_of_isEmptyBox hempty
     · cases hs : Cert.splitBox b d m with
       | mk bl br =>
-        simp only [Cert.checkBox, hempty, hs, evalBox_eq] at hchk
-        obtain ⟨hl, hr⟩ := Bool.and_eq_true_iff.mp
-          (show (Cert.checkBox subs left bl && Cert.checkBox subs right br) = true from hchk)
-        exact splitBox_sound d m (hs ▸ ihl hl) (hs ▸ ihr hr)
-  | clamp child ih =>
+        simp only [Cert.splitStep, hempty, hs, evalBox_eq, Bool.false_eq_true, ite_false,
+          Option.some.injEq] at h
+        subst h
+        exact splitBox_sound d m (hs ▸ hopen bl (by simp)) (hs ▸ hopen br (by simp))
+  have hclose {ok : Bool} (h : Cert.closeIf ok = some opened) : ok = true := by
+    unfold Cert.closeIf at h
+    split_ifs at h with hok
+    exact hok
+  cases s with
+  | clamp =>
     cases hc : Cert.clampBox b with
-    | none => simp [Cert.checkBox, hc] at hchk
+    | none => simp [Cert.stepBox, hc] at h
     | some cur =>
-      have hcur := ih (b := cur) (by simpa only [Cert.checkBox, hc] using hchk)
-      exact fun u hadm ho1 ho12 hm => hcur u hadm ho1 ho12 (clampBox_sound hc hadm ho1 ho12 hm)
-  | empty => exact boxValid_of_isEmptyBox hchk
-  | schur sigPos => exact chkSchur_sound (Bool.and_eq_true_iff.mp hchk).2
-  | gram => exact chkGram_sound (Bool.and_eq_true_iff.mp hchk).2
-  | shep mode ia ib ic0 ic1 ic2 ic3 => exact chkShep_sound (Bool.and_eq_true_iff.mp hchk).2
-  | planar p => exact chkPlanar_sound (Bool.and_eq_true_iff.mp hchk).2
-  | subbox idx =>
-    cases hl : Cert.lookupSub subs idx with
-    | none => simp [Cert.checkBox, hl] at hchk
+      simp only [Cert.stepBox, hc, Option.some.injEq] at h
+      subst h
+      exact fun u hadm ho1 ho12 hm =>
+        hopen cur (by simp) u hadm ho1 ho12 (clampBox_sound hc hadm ho1 ho12 hm)
+  | split d => exact hsplit (by simpa only [Cert.stepBox, bindInt_eq] using h)
+  | splitAt d m => exact hsplit h
+  | empty => exact boxValid_of_isEmptyBox (hclose h)
+  | schur sigPos => exact chkSchur_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | gram => exact chkGram_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | shep mode ia ib ic0 ic1 ic2 ic3 =>
+    exact chkShep_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | ext kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy =>
+    exact chkPlanar_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | int kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy =>
+    exact chkPlanar_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | planar p => exact chkPlanar_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | sub idx =>
+    cases hl : subs[idx]? with
+    | none => simp [Cert.stepBox, hl] at h
     | some target =>
-      have heq : b = target := (boxEq_iff _ _).mp (by
-        simpa only [Cert.checkBox, hl] using hchk)
-      exact heq.symm ▸ lookupSub_sound hsubs hl
+      have heq : b = target :=
+        (boxEq_iff _ _).mp (hclose (by simpa only [Cert.stepBox, hl] using h))
+      exact heq ▸ hsubs target (List.mem_of_getElem? hl)
 
-private theorem subTreeAll_imp {P Q : Cert.BoxI → Prop} (hPQ : ∀ b, P b → Q b)
-    {t : Cert.SubTree} (ht : Cert.SubTreeAll P t) :
-    Cert.SubTreeAll Q t := by
-  induction t with
-  | empty => trivial
-  | leaf _ b => exact hPQ b ht
-  | node _ _ _ ihl ihr => exact ⟨ihl ht.1, ihr ht.2⟩
+private theorem runSteps_sound {subs : List Cert.BoxI}
+    (hsubs : ∀ c ∈ subs, BoxValid (E := E) c) :
+    ∀ (steps : List Cert.Step) (stack : List Cert.BoxI),
+      Cert.runSteps subs steps stack = true → ∀ b ∈ stack, BoxValid (E := E) b
+  | [], [], _, _, hb => nomatch hb
+  | [], _ :: _, h, _, _ => nomatch h
+  | _ :: _, [], _, _, hb => nomatch hb
+  | s :: steps, b :: stack, h, c, hc => by
+    cases hs : Cert.stepBox subs s b with
+    | none => simp [Cert.runSteps, hs] at h
+    | some opened =>
+      have ih := runSteps_sound hsubs steps (opened ++ stack)
+        (by simpa only [Cert.runSteps, hs] using h)
+      rcases List.mem_cons.mp hc with rfl | hc
+      · exact stepBox_sound hsubs hs fun c hc => ih c (List.mem_append_left _ hc)
+      · exact ih c (List.mem_append_right _ hc)
 
-private theorem boxValid_of_certified1 {b : Cert.BoxI} (hc : Cert.Certified1 b) :
+private theorem boxValid_of_certified {b : Cert.BoxI} (hc : Cert.Certified b) :
     BoxValid (E := E) b := by
-  rcases hc with ⟨p, hp⟩
-  exact checkBox_sound (subs := .empty) trivial hp
-
-private theorem boxValid_of_certified2 {b : Cert.BoxI} (hc : Cert.Certified2 b) :
-    BoxValid (E := E) b := by
-  rcases hc with ⟨subs, p, hsubs, hp⟩
-  exact checkBox_sound (subTreeAll_imp (fun _ => boxValid_of_certified1) hsubs) hp
-
-private theorem rootBoxI_valid : BoxValid (E := E) Cert.rootBoxI := by
-  obtain ⟨subs, p, hsubs, hp⟩ := Cert.rootBoxI_certified
-  exact checkBox_sound (subTreeAll_imp (fun _ => boxValid_of_certified2) hsubs) hp
+  induction hc with
+  | run _ steps h ih => exact runSteps_sound ih steps _ h _ List.mem_cons_self
 
 /-- **Zero-threshold matched-pair Gaussian majorant.** Any admissible `4`-tuple of unit vectors has
 zero-threshold matched-pair cost at most `27735 / 100000`. -/
@@ -3173,7 +3161,8 @@ theorem pairCost_zero_le {u : Fin 4 → E} (h : IsAdmissiblePair u) :
   rw [hcost_eq]
   obtain ⟨ha0, ha1, hb0, hb1, hr0, hr1, ho10, ho11, ho20, ho21, ht0, ht1, _⟩ :=
     admissiblePair_root_bounds hv_adm ho1 ho12
-  refine rootBoxI_valid v hv_adm ho1 ho12 ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine boxValid_of_certified Cert.rootBoxI_certified v hv_adm ho1 ho12
+    ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (unfold MemI valI Cert.rootBoxI Cert.sminI Cert.cminI Cert.maxoI Cert.certScale;
      push_cast; constructor <;> linarith)
 
