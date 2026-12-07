@@ -307,6 +307,23 @@ private def atLabel (l : Λ' K Γ Λ σ) (v : σ) (T : Tape (Γ' K Γ)) (p : ℤ
     HeadPosition.Cfg (Γ' K Γ) (TM1to0.Λ' (tr M)) :=
   ⟨TM1to0.trCfg (tr M) ⟨some l, v, T⟩, p⟩
 
+/-- A false branch that moves once and returns to its label stays within the two head positions. -/
+private theorem move_goto_within {R : ℤ} {l : Λ' K Γ Λ σ} {dir : Dir}
+    {f : Γ' K Γ → σ → Bool} {other : TM1.Stmt (Γ' K Γ) (Λ' K Γ Λ σ) σ}
+    {v : σ} {T T' : Tape (Γ' K Γ)} {p p' : ℤ}
+    (hcode : tr M l = .branch f other (.move dir (.goto fun _ _ => l)))
+    (hguard : f T.head v = false) (hT : T.move dir = T')
+    (hpos : p' = match (generalizing := false) dir with | .left => p - 1 | .right => p + 1)
+    (hp : -1 ≤ p ∧ p ≤ R ∧ -1 ≤ p' ∧ p' ≤ R) :
+    ReachesWithin (compiler M) (-1) R (atLabel M l v T p) (atLabel M l v T' p') := by
+  subst hT hpos
+  cases dir <;>
+    simpa only [ReachesWithin, atLabel, TM1to0.trCfg, Option.map_some, hcode, TM1.stepAux,
+      TM1.headAfter, hguard, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] using
+      (TM1to0.headRange_reaches (tr M) (tr M l) v T p (by
+        simpa only [hcode, TM1.HeadRange, hguard, Bool.false_eq_true, ↓reduceIte] using
+          hp)).to_reflTransGen
+
 private theorem go_within {R : ℤ} {k : K} (o : StAct K Γ σ k)
     (q : TM2.Stmt Γ Λ σ) (v : σ) {S : List (Γ k)}
     {L : ListBlank (∀ k, Option (Γ k))}
@@ -319,27 +336,14 @@ private theorem go_within {R : ℤ} {k : K} (o : StAct K Γ σ k)
   induction n with
   | zero => exact .refl
   | succ n ih =>
-    have hlt : n < S.length := by omega
     have hbit : (((Tape.move .right)^[n] (Tape.mk' ∅ (addBottom L))).head.2 k).isNone =
         false := by
       rw [Tape.move_right_n_head, Tape.mk'_nth_nat, addBottom_nth_snd, stk_nth_val _ hL,
-        List.getElem?_eq_getElem (by simpa only [List.length_reverse] using hlt)]
+        List.getElem?_eq_getElem (by simpa only [List.length_reverse] using Nat.lt_of_succ_le hn)]
       rfl
-    have hr := TM1to0.headRange_reaches (tr M) (tr M (.go k o q)) v
-      ((Tape.move .right)^[n] (Tape.mk' ∅ (addBottom L))) n
-      (lo := -1) (hi := R) (by
-        simp only [tr, TM1.HeadRange, hbit, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨by omega, by omega, by omega, by omega⟩)
-    have he : TM1.stepAux (tr M (.go k o q)) v
-        ((Tape.move .right)^[n] (Tape.mk' ∅ (addBottom L))) =
-        ⟨some (.go k o q), v,
-          (Tape.move .right)^[n + 1] (Tape.mk' ∅ (addBottom L))⟩ := by
-      simp only [tr, TM1.stepAux, hbit, Bool.cond_false, Function.iterate_succ_apply']
-    have hp : TM1.headAfter (tr M (.go k o q)) v
-        ((Tape.move .right)^[n] (Tape.mk' ∅ (addBottom L))) n = (n + 1 : ℕ) := by
-      simp only [tr, TM1.headAfter, hbit, Bool.false_eq_true, ↓reduceIte, Int.natCast_succ]
-    rw [he, hp] at hr
-    exact (ih (by omega)).trans hr.to_reflTransGen
+    exact (ih (Nat.le_of_succ_le hn)).trans <| move_goto_within M rfl hbit
+      (Function.iterate_succ_apply' ..).symm (Int.natCast_succ n)
+      ⟨by omega, by omega, by omega, by omega⟩
 
 private theorem ret_within {R : ℤ} (q : TM2.Stmt Γ Λ σ) (v : σ)
     (L : ListBlank (∀ k, Option (Γ k))) (n : ℕ) (hn : (n : ℤ) ≤ R) :
@@ -352,21 +356,9 @@ private theorem ret_within {R : ℤ} (q : TM2.Stmt Γ Λ σ) (v : σ)
   | succ n ih =>
     have hbit : ((Tape.move .right)^[n + 1] (Tape.mk' ∅ (addBottom L))).head.1 = false := by
       rw [Tape.move_right_n_head, Tape.mk'_nth_nat, addBottom_nth_succ_fst]
-    have hr := TM1to0.headRange_reaches (tr M) (tr M (.ret q)) v
-      ((Tape.move .right)^[n + 1] (Tape.mk' ∅ (addBottom L))) (n + 1)
-      (lo := -1) (hi := R) (by
-        simp only [tr, TM1.HeadRange, hbit, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨by omega, by omega, by omega, by omega⟩)
-    have he : TM1.stepAux (tr M (.ret q)) v
-        ((Tape.move .right)^[n + 1] (Tape.mk' ∅ (addBottom L))) =
-        ⟨some (.ret q), v, (Tape.move .right)^[n] (Tape.mk' ∅ (addBottom L))⟩ := by
-      rw [tr, TM1.stepAux, hbit, Bool.cond_false]
-      simp only [TM1.stepAux, Function.iterate_succ_apply', Tape.move_right_left]
-    have hp : TM1.headAfter (tr M (.ret q)) v
-        ((Tape.move .right)^[n + 1] (Tape.mk' ∅ (addBottom L))) (n + 1) = n := by
-      simp only [tr, TM1.headAfter, hbit, Bool.false_eq_true, ↓reduceIte]; omega
-    rw [he, hp] at hr
-    exact hr.to_reflTransGen.trans (ih (by omega))
+    exact (move_goto_within M rfl hbit (by rw [Function.iterate_succ_apply', Tape.move_right_left])
+      (by simp only [Int.natCast_succ, add_sub_cancel_right])
+      ⟨by omega, by omega, by omega, by omega⟩).trans (ih (by omega))
 
 section
 
