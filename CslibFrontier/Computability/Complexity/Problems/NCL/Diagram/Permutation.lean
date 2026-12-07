@@ -186,6 +186,16 @@ private def splitAt (tag : Label) : (xs : List Label) → tag ∈ xs → Split t
       let r := splitAt tag xs ((List.mem_cons.1 h).resolve_left (Ne.symm he))
       ⟨x :: r.before, r.after, congrArg (x :: ·) r.eq_list⟩
 
+private theorem splitAt_append (y : Label) (pre post : List Label) (hy : y ∉ pre)
+    (hm : y ∈ pre ++ y :: post) :
+    splitAt y (pre ++ y :: post) hm = ⟨pre, post, rfl⟩ := by
+  induction pre with
+  | nil => simp [splitAt]
+  | cons x xs ih =>
+    have hne : x ≠ y := fun h => hy (h ▸ List.mem_cons_self ..)
+    have hy' : y ∉ xs := fun h => hy (List.mem_cons_of_mem x h)
+    simp only [List.cons_append, splitAt, hne, ↓reduceDIte, ih hy']
+
 private structure CrossingTrace (xs ys : List Label) (pairs : List (Label × Label)) : Prop where
   supports : ∀ a b, (a, b) ∈ pairs → [a, b].Sublist xs ∧ [b, a].Sublist ys
   nodup : xs.Nodup → pairs.Nodup
@@ -220,52 +230,86 @@ private structure BoundedWiring (a b : List Color) (xs ys : List Label) where
   bound : swapCount wiring.diagram ≤ ys.length ^ 2
   trace : CrossingTrace xs ys (wiring.diagram.crossingPairs wiring.labeling.label)
 
+private def BoundedWiring.cast {a b a' b' : List Color} {xs ys : List Label}
+    (ha : a = a') (hb : b = b') (B : BoundedWiring (Γ := Γ) a b xs ys) :
+    BoundedWiring (Γ := Γ) a' b' xs ys where
+  wiring := B.wiring.cast ha hb
+  bound := (Wiring.swapCount_cast ha hb B.wiring).trans_le B.bound
+  trace := (Wiring.crossingPairs_cast ha hb B.wiring).symm ▸ B.trace
+
+private def reorderBoundedStep (color : Label → Color) (y : Label) (ys : List Label)
+    (ih : ∀ (pre post : List Label), (pre ++ post).Perm ys →
+      BoundedWiring (Γ := Γ) ((pre ++ post).map color) (ys.map color) (pre ++ post) ys)
+    (xs : List Label) (h : xs.Perm (y :: ys)) (s : Split y xs) :
+    BoundedWiring (Γ := Γ) (xs.map color) ((y :: ys).map color) xs (y :: ys) :=
+  let ⟨pre, post, heq⟩ := s
+  heq.symm.rec (motive := fun xs' _ => xs'.Perm (y :: ys) →
+      BoundedWiring (Γ := Γ) (xs'.map color) ((y :: ys).map color) xs' (y :: ys))
+    (fun h =>
+      have htail : (pre ++ post).Perm ys := (List.perm_middle.symm.trans h).cons_inv
+      let first := Wiring.moveLeft (Γ := Γ) (color y) y (post.map color) post
+        (List.length_map ..).symm (pre.map color) pre (List.length_map ..).symm
+      let rest := (ih pre post htail).cast (List.map_append ..) rfl
+      let out := first.comp ((Wiring.id [color y] [y] rfl).tensor rest.wiring)
+      have hout : out.diagram.crossingPairs out.labeling.label =
+          pre.reverse.map (·, y) ++
+            rest.wiring.diagram.crossingPairs rest.wiring.labeling.label := by
+        simp only [out, first, Wiring.crossingPairs_comp, Wiring.crossingPairs_tensor,
+          Wiring.crossingPairs_moveLeft, Wiring.id, crossingPairs, List.nil_append]
+      have hcount : swapCount out.diagram = pre.length + swapCount rest.wiring.diagram := by
+        rw [← length_crossingPairs out.diagram out.labeling.label, hout,
+          List.length_append, List.length_map, List.length_reverse, length_crossingPairs]
+      have hpre : pre.length ≤ ys.length := by
+        have hlen := htail.length_eq
+        rw [List.length_append] at hlen
+        omega
+      have hbound : swapCount out.diagram ≤ (y :: ys).length ^ 2 := by
+        rw [hcount]
+        have hr := rest.bound
+        simp only [List.length_cons, pow_two, Nat.add_mul, Nat.mul_add,
+          Nat.one_mul, Nat.mul_one] at hr ⊢
+        omega
+      have htrace : CrossingTrace (pre ++ y :: post) (y :: ys)
+          (out.diagram.crossingPairs out.labeling.label) := by
+        rw [hout]
+        exact pull_front_trace htail rest.trace
+      BoundedWiring.cast (by simp only [List.map_append, List.map_cons]) rfl ⟨out, hbound, htrace⟩)
+    h
+
 private def reorderBounded (color : Label → Color) : (ys xs : List Label) → xs.Perm ys →
     BoundedWiring (Γ := Γ) (xs.map color) (ys.map color) xs ys
-  | [], xs, h => by
-    have hx : xs = [] := List.perm_nil.1 h
-    subst xs
-    exact ⟨Wiring.id [] [] rfl, Nat.zero_le _,
+  | [], [], _ =>
+    ⟨Wiring.id [] [] rfl, Nat.zero_le _,
       ⟨fun _ _ h => (List.not_mem_nil h).elim, fun _ => List.nodup_nil⟩⟩
-  | y :: ys, xs, h => by
-    obtain ⟨pre, post, rfl⟩ := splitAt y xs (h.mem_iff.mpr (List.mem_cons_self ..))
-    have htail : (pre ++ post).Perm ys := (List.perm_middle.symm.trans h).cons_inv
-    let first := Wiring.moveLeft (Γ := Γ) (color y) y (post.map color) post
-      (List.length_map ..).symm (pre.map color) pre (List.length_map ..).symm
-    let rest : BoundedWiring (Γ := Γ) (pre.map color ++ post.map color)
-        (ys.map color) (pre ++ post) ys := by
-      simpa only [List.map_append] using reorderBounded color ys (pre ++ post) htail
-    let out := first.comp ((Wiring.id [color y] [y] rfl).tensor rest.wiring)
-    have hout : out.diagram.crossingPairs out.labeling.label =
-        pre.reverse.map (·, y) ++
-          rest.wiring.diagram.crossingPairs rest.wiring.labeling.label := by
-      simp only [out, first, Wiring.crossingPairs_comp, Wiring.crossingPairs_tensor,
-        Wiring.crossingPairs_moveLeft, Wiring.id, crossingPairs, List.nil_append]
-    have hcount : swapCount out.diagram = pre.length + swapCount rest.wiring.diagram := by
-      rw [← length_crossingPairs out.diagram out.labeling.label, hout,
-        List.length_append, List.length_map, List.length_reverse, length_crossingPairs]
-    have hpre : pre.length ≤ ys.length := by
-      have hlen := htail.length_eq
-      rw [List.length_append] at hlen
-      omega
-    have hbound : swapCount out.diagram ≤ (y :: ys).length ^ 2 := by
-      rw [hcount]
-      have hr := rest.bound
-      simp only [List.length_cons, pow_two, Nat.add_mul, Nat.mul_add,
-        Nat.one_mul, Nat.mul_one] at hr ⊢
-      omega
-    have htrace : CrossingTrace (pre ++ y :: post) (y :: ys)
-        (out.diagram.crossingPairs out.labeling.label) := by
-      rw [hout]
-      exact pull_front_trace htail rest.trace
-    simpa only [List.map_append, List.map_cons, List.singleton_append] using
-      (show BoundedWiring (Γ := Γ) (pre.map color ++ color y :: post.map color)
-        (color y :: ys.map color) (pre ++ y :: post) (y :: ys) from ⟨out, hbound, htrace⟩)
+  | [], _ :: _, h => (List.cons_ne_nil _ _ (List.perm_nil.1 h)).elim
+  | y :: ys, xs, h =>
+    reorderBoundedStep color y ys (fun pre post ht => reorderBounded color ys (pre ++ post) ht)
+      xs h (splitAt y xs (h.mem_iff.mpr (List.mem_cons_self ..)))
 
 /-- Route a list of colored labels to any specified permutation, using only adjacent swaps. -/
 def reorder (color : Label → Color) (ys xs : List Label) (h : xs.Perm ys) :
     Wiring Γ (xs.map color) (ys.map color) xs ys :=
   (reorderBounded color ys xs h).wiring
+
+/-- Reordering the empty wire list is the empty identity wiring. -/
+theorem reorder_nil (color : Label → Color) (h : ([] : List Label).Perm []) :
+    reorder (Γ := Γ) color [] [] h = Wiring.id (Γ := Γ) (Label := Label) [] [] rfl := by
+  rfl
+
+/-- Pulling a requested label past its first-occurrence prefix unfolds one step of `reorder`. -/
+theorem reorder_cons (color : Label → Color) {y : Label} {ys pre post : List Label}
+    (hy : y ∉ pre) (h : (pre ++ y :: post).Perm (y :: ys)) :
+    reorder (Γ := Γ) color (y :: ys) (pre ++ y :: post) h =
+      ((Wiring.moveLeft (Γ := Γ) (color y) y (post.map color) post
+          (List.length_map ..).symm (pre.map color) pre (List.length_map ..).symm).comp
+        ((Wiring.id [color y] [y] rfl).tensor
+          ((reorder (Γ := Γ) color ys (pre ++ post)
+              ((List.perm_middle.symm.trans h).cons_inv)).cast
+            (List.map_append ..) rfl))).cast
+        (by simp only [List.map_append, List.map_cons]) rfl := by
+  conv_lhs => unfold reorder reorderBounded
+  rw [splitAt_append y pre post hy]
+  rfl
 
 /-- The canonical colored reordering uses at most quadratically many crossings. -/
 theorem swapCount_reorder_le (color : Label → Color) (ys xs : List Label) (h : xs.Perm ys) :

@@ -30,7 +30,7 @@ complement has a vertex cover of `k` vertices, so the circuits are those of
 ## Main results
 
 * `Cslib.Complexity.VertexCover.ofFn_mem_largeCliqueWords_iff`: membership of an edge word.
-* `Cslib.Complexity.VertexCover.localAC0Class_largeCliqueWords`: `(n − (log₂ n) ^ C)`-Clique is
+* `Cslib.Complexity.VertexCover.localAC0Class_largeCliqueWords`: `(n − (Nat.log 2 n) ^ C)`-Clique is
   in `[1, (log₂ n) ^ (4 C), 1]–AC⁰_d[m ^ (1 + o(1))]` for every `d ≥ 48 C + 22`.
 
 ## References
@@ -76,9 +76,10 @@ theorem ofFn_mem_largeCliqueWords_iff (k : ℕ → ℕ) {n : ℕ} (x : BitString
   exact (exists_isClique_iff_exists_isVertexCover_compl _ _).symm
 
 /-- **Proposition 50 (E1O)**
-[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.5, p. 70:33]. For `k = (log₂ n) ^ C`
-and every depth `d ≥ 48 C + 22`, `(n − k)`-Clique on `m = n.choose 2` edge bits is in the local
-AC⁰ class with at most one oracle gate, of fan-in at most `(log₂ n) ^ (4 C)`, where `n` is
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.5, p. 70:33]. For natural `C`,
+`k = (Nat.log 2 n) ^ C`, and every depth `d ≥ 48 C + 22`, `(n − k)`-Clique on
+`m = n.choose 2` edge bits is in the local AC⁰ class with at most one oracle gate, of fan-in at
+most `(Nat.log 2 n) ^ (4 C)`, where `n` is
 recovered from `m` as `√(2 m) + 1`, and at most `m ^ (1 + o(1))` gates. The source's bound
 `m ^ (1 + ε_d)` with `ε_d → 0` holds here with one size bound for all these depths. The depth counts
 every gate, negations included. The circuits are nonuniform, and no complexity bound on the oracle

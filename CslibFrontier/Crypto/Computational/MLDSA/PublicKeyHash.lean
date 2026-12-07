@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -35,19 +33,21 @@ open scoped ENNReal
 private abbrev keyBits (s : Level) := 8 * (32 + 320 * s.params.k)
 
 private abbrev KeyCell (s : Level) (a b : ℕ) :=
-  {p : RawWord a × Fin b // p.1.1.val = keyBits s}
+  {p : Xofs.RawWord a × Fin b // p.1.1.val = keyBits s}
 
 private noncomputable def replaceRows {s : Level} {a b : ℕ}
-    (t : Table a b) (g : KeyCell s a b → Byte) : Table a b :=
+    (t : Xofs.PrefixTable a b) (g : KeyCell s a b → Byte) : Xofs.PrefixTable a b :=
   Function.extend Subtype.val g t
 
-private theorem short_read {s : Level} {a b : ℕ} (t : Table a b) (g : KeyCell s a b → Byte)
-    (base : ExtendableOutput) (x : List Bool) (hx : x.length ≤ 528) (n : ℕ) :
-    (install base (replaceRows t g)).read x n = (install base t).read x n := by
+private theorem short_read {s : Level} {a b : ℕ} (t : Xofs.PrefixTable a b)
+    (g : KeyCell s a b → Byte) (base : ExtendableOutput) (x : List Bool) (hx : x.length ≤ 528)
+    (n : ℕ) :
+    (Xofs.installPrefixTable base (replaceRows t g)).read x n =
+      (Xofs.installPrefixTable base t).read x n := by
   refine List.ext_getElem (by simp only [length_read]) fun i hi _ => ?_
   have hin : i < n := by simpa only [length_read] using hi
   rw [getElem_read _ _ hin, getElem_read _ _ hin]
-  simp only [byteAt_install]
+  simp only [Xofs.byteAt_installPrefixTable]
   split
   · apply Function.extend_apply'
     rintro ⟨p, hp⟩
@@ -61,12 +61,12 @@ private theorem short_read {s : Level} {a b : ℕ} (t : Table a b) (g : KeyCell 
 private abbrev pub (H : Xofs) (s : Level) (seed : FixedBytes 32) :=
   (H.keyGen s seed).map KeyPair.publicKey
 
-private theorem pub_replaceRows {s : Level} {a b : ℕ} (H : Xofs) (t : Table a b)
+private theorem pub_replaceRows {s : Level} {a b : ℕ} (H : Xofs) (t : Xofs.PrefixTable a b)
     (g : KeyCell s a b → Byte) (seed : FixedBytes 32) :
-    pub ⟨H.h128, install H.h256 (replaceRows t g)⟩ s seed =
-      pub ⟨H.h128, install H.h256 t⟩ s seed := by
-  let R : Xofs := ⟨H.h128, install H.h256 (replaceRows t g)⟩
-  let G : Xofs := ⟨H.h128, install H.h256 t⟩
+    pub ⟨H.h128, Xofs.installPrefixTable H.h256 (replaceRows t g)⟩ s seed =
+      pub ⟨H.h128, Xofs.installPrefixTable H.h256 t⟩ s seed := by
+  let R : Xofs := ⟨H.h128, Xofs.installPrefixTable H.h256 (replaceRows t g)⟩
+  let G : Xofs := ⟨H.h128, Xofs.installPrefixTable H.h256 t⟩
   change pub R s seed = pub G s seed
   have exp : R.expandKeySeed s seed = G.expandKeySeed s seed := by
     apply short_read
@@ -98,36 +98,38 @@ private theorem pub_length {H : Xofs} {s : Level} {seed : FixedBytes 32} {pk : L
     (h : pub H s seed = some pk) : pk.length = 32 + 320 * s.params.k := by
   obtain ⟨keys, hk, rfl⟩ := Option.map_eq_some_iff.mp h
   obtain ⟨rho, sk, _, eq, _⟩ := privateKey_of_keyGen hk
-  rw [eq, encodePublic, List.length_append, FixedBytes.length_toList, length_packCoeffs]
+  rw [eq, length_encodePublic, FixedBytes.length_toList]
 
 private def rowPos {s : Level} {a b : ℕ} {x : List Bool} (hx : x.length = keyBits s)
     (ha : keyBits s ≤ a) (hb : 64 ≤ b) : Fin 64 ↪ KeyCell s a b where
-  toFun i := ⟨(word x (hx.le.trans ha), Fin.castLE hb i), hx⟩
+  toFun i := ⟨(Xofs.rawWord x (hx.le.trans ha), Fin.castLE hb i), hx⟩
   inj' _ _ eq := Fin.ext (congrArg (fun p => p.val.2.val) eq)
 
-private theorem read_at_key {s : Level} {a b : ℕ} (t : Table a b) (g : KeyCell s a b → Byte)
-    (base : ExtendableOutput) {x : List Bool} (hx : x.length = keyBits s)
-    (ha : keyBits s ≤ a) (hb : 64 ≤ b) :
-    (install base (replaceRows t g)).read x 64 = FixedBytes.toList (g ∘ rowPos hx ha hb) := by
+private theorem read_at_key {s : Level} {a b : ℕ} (t : Xofs.PrefixTable a b)
+    (g : KeyCell s a b → Byte) (base : ExtendableOutput) {x : List Bool}
+    (hx : x.length = keyBits s) (ha : keyBits s ≤ a) (hb : 64 ≤ b) :
+    (Xofs.installPrefixTable base (replaceRows t g)).read x 64 =
+      FixedBytes.toList (g ∘ rowPos hx ha hb) := by
   refine List.ext_getElem (by simp only [length_read, FixedBytes.length_toList]) fun i hi _ => ?_
   have hin : i < 64 := by simpa only [length_read] using hi
-  rw [getElem_read _ _ hin, byteAt_install, dite_eq_left ⟨hx.le.trans ha, hin.trans_le hb⟩]
+  rw [getElem_read _ _ hin, Xofs.byteAt_installPrefixTable,
+    dite_eq_left ⟨hx.le.trans ha, hin.trans_le hb⟩]
   change Function.extend Subtype.val g t ((rowPos hx ha hb ⟨i, hin⟩).val) = _
   rw [Subtype.val_injective.extend_apply]
   simp only [FixedBytes.toList, List.getElem_ofFn, Function.comp_apply]
 
 private theorem table_publicKeyHash (H : Xofs) (s : Level) (seed : FixedBytes 32)
     {a b : ℕ} (ha : keyBits s ≤ a) (hb : 64 ≤ b) :
-    let stream (t : Table a b) : Xofs := ⟨H.h128, install H.h256 t⟩
-    ((PMF.uniformOfFintype (Table a b)).map fun t =>
+    let stream (t : Xofs.PrefixTable a b) : Xofs := ⟨H.h128, Xofs.installPrefixTable H.h256 t⟩
+    ((PMF.uniformOfFintype (Xofs.PrefixTable a b)).map fun t =>
       (pub (stream t) s seed).map fun pk => (pk, (stream t).h256.readBytes pk 64)) =
-    (PMF.uniformOfFintype (Table a b)).bind fun t =>
+    (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun t =>
       (PMF.uniformOfFintype (FixedBytes 64)).map fun v =>
         (pub (stream t) s seed).map (fun pk => (pk, v.toList)) := by
   classical
   intro stream
-  let U := PMF.uniformOfFintype (Table a b)
-  let observe (t : Table a b) := PMF.pure ((pub (stream t) s seed).map fun pk =>
+  let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
+  let observe (t : Xofs.PrefixTable a b) := PMF.pure ((pub (stream t) s seed).map fun pk =>
     (pk, (stream t).h256.readBytes pk 64))
   change U.bind observe = _
   rw [← PMF.uniformOfFintype_bind_bind_extend (Subtype.val : KeyCell s a b → _) observe]
@@ -149,7 +151,7 @@ private theorem table_publicKeyHash (H : Xofs) (s : Level) (seed : FixedBytes 32
     have eq := congrArg (PMF.map (fun v : FixedBytes 64 => some (pk, v.toList))) uniform
     rw [PMF.map_comp] at eq
     have raw (g : KeyCell s a b → Byte) :
-        (install H.h256 (replaceRows t g)).read (Keccak.bytesToBitsLE pk) 64 =
+        (Xofs.installPrefixTable H.h256 (replaceRows t g)).read (Keccak.bytesToBitsLE pk) 64 =
           FixedBytes.toList (g ∘ rowPos hx ha hb) := read_at_key t g H.h256 hx ha hb
     simpa only [stream, ExtendableOutput.readBytes, Option.map_some, Function.comp_def, raw]
       using eq
@@ -165,17 +167,18 @@ theorem uniformPrefixes_publicKeyHash (base : Xofs) (s : Level) (seed : FixedByt
     (base.uniformPrefixes a b).bind fun H =>
       (PMF.uniformOfFintype (FixedBytes 64)).map fun v =>
         (H.keyGen s seed).map (fun keys => (keys.publicKey, v.toList)) := by
-  let U := PMF.uniformOfFintype (Table a b)
+  let U := PMF.uniformOfFintype (Xofs.PrefixTable a b)
   have tables : base.uniformPrefixes a b = U.bind fun t₁ =>
-      U.map fun t₂ => ⟨install base.h128 t₁, install base.h256 t₂⟩ := by
-    rw [independent_tables]
+      U.map fun t₂ =>
+        ⟨Xofs.installPrefixTable base.h128 t₁, Xofs.installPrefixTable base.h256 t₂⟩ := by
+    rw [Xofs.uniformPrefixes_eq_independentTables]
     exact PMF.bind_comm U U _
   rw [tables]
   simp only [pmf_norm]
   congr 1
   funext t
   simpa only [pub, Option.map_map, Function.comp_def] using
-    table_publicKeyHash ({base with h128 := install base.h128 t}) s seed ha hb
+    table_publicKeyHash ({base with h128 := Xofs.installPrefixTable base.h128 t}) s seed ha hb
 
 private theorem uniform_hash_hit (pk : List Byte) :
     ((PMF.uniformOfFintype (FixedBytes 64)).map fun v => decide (v.toList = pk.take 64)) true ≤

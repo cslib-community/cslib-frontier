@@ -1134,7 +1134,7 @@ theorem writeLeafSlotGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {m
     have h2 := writeBitsAtGenProg_framedTriple (a := ⟨a.base, a.bitPos + w, a.width - w, w⟩)
       (val := mHi) (s := { s with mem := writeBitsAt a.base a.bitPos w w s.mem mLo })
       rfl (show a.width - w ≤ w by omega) (show a.bitPos + w < totalBits by omega)
-      ⟨hwf.frontier_fits, writeBitsAt_lt_two_pow le_rfl hwf.mem_fits mLo⟩ hfr
+      (hwf.writeBitsAt le_rfl mLo) hfr
     dsimp only at h1 h2
     simp only [pure_bind]
     exact (h1.call subset_rfl fun _ t ht _ => ht ▸ h2).mono (by omega) fun _ _ h => h

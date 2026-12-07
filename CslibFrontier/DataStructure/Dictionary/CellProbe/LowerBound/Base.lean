@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Base `Ω(n)` Bound, `MetaTree` Aggregation, and `optBits` Bridges
@@ -48,24 +47,19 @@ open Cslib.BitString Cslib.Probability
 theorem optBits_le_benchmarkBits_add {U V n : ℕ} (hn : n ≤ U) (hV : 1 ≤ V) :
     (Dynamic.optBits U V n : ℝ) ≤ benchmarkBits U V n + (n : ℝ) + 1 := by
   have hc1 := (clog_two_lt_logb_add_one (Nat.choose_pos hn)).le
-  have hc2 := (clog_two_lt_logb_add_one hV).le
-  have hn_nn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
-  have hn_mul : (n : ℝ) * (Nat.clog 2 V : ℝ) ≤ (n : ℝ) * Real.logb 2 V + (n : ℝ) := by nlinarith
+  have hn_mul := mul_le_mul_of_nonneg_left (clog_two_lt_logb_add_one hV).le (Nat.cast_nonneg n)
   simp only [Dynamic.optBits, benchmarkBits_eq, Nat.cast_add, Nat.cast_mul]
-  linarith
+  linarith only [hc1, hn_mul]
 
 /-- Tight `+ 1`-bit bridge from `Dynamic.optBits` to `benchmarkBits` when `V = 2 ^ b` (including
 key-only dictionaries `V = 1 = 2 ^ 0`). -/
 theorem optBits_two_pow_le_benchmarkBits_add_one {U b n : ℕ} (hn : n ≤ U) :
     (Dynamic.optBits U (2 ^ b) n : ℝ) ≤ benchmarkBits U (2 ^ b) n + 1 := by
   have hc1 := (clog_two_lt_logb_add_one (Nat.choose_pos hn)).le
-  have hc2 : Nat.clog 2 (2 ^ b) = b := Nat.clog_pow 2 b Nat.one_lt_two
-  have hl2 : Real.logb 2 ((2 ^ b : ℕ) : ℝ) = (b : ℝ) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
-      Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one]
-  simp only [Dynamic.optBits, benchmarkBits_eq, Nat.cast_add, Nat.cast_mul, hc2]
-  rw [hl2]
-  linarith
+  simp only [Dynamic.optBits, benchmarkBits_eq, Nat.cast_add, Nat.cast_mul,
+    Nat.clog_pow 2 b Nat.one_lt_two, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
+    Real.logb_self_eq_one one_lt_two, mul_one]
+  linarith only [hc1]
 
 /-- Lift a real-valued expected probe-count lower bound `L ≤ ∑' ops, (dist ops).toReal *
 (D_det.seqProbes ops : ℝ)` into `ℝ≥0∞`: `ENNReal.ofReal L ≤ ∑' ops, dist ops *
@@ -83,33 +77,18 @@ theorem ofReal_le_tsum_seqProbes_of_toReal_le {Op : Type*} {Result : Op → Type
     simp only [ENNReal.toReal_mul, ENNReal.toReal_natCast] at htsum
     exact ENNReal.ofReal_le_ofReal (hL.trans_eq htsum.symm)
 
+private def swapInitPerm (n : ℕ) (i : Fin n) : Equiv.Perm (Fin (2 * n)) :=
+  Equiv.swap ⟨i.val, by omega⟩ ⟨n + i.val, by omega⟩
+
 private def swapInitKeySeed {U V n : ℕ} (i : Fin n) :
     HardKeyValSeed U V n ≃ HardKeyValSeed U V n :=
-  let σ : Equiv.Perm (Fin (2 * n)) :=
-    Equiv.swap ⟨i.val, by have := i.isLt; omega⟩ ⟨n + i.val, by have := i.isLt; omega⟩
-  have hinv (s : HardKeyValSeed U V n) :
-      (⟨σ.toEmbedding.trans (σ.toEmbedding.trans s.keys), s.kv, s.delPerm⟩ :
-        HardKeyValSeed U V n) = s := by
-    have hσm (m : Fin (2 * n)) : σ (σ m) = m := by
-      dsimp only [σ]
-      by_cases h1 : m = ⟨i.val, by have := i.isLt; omega⟩
-      · subst h1; simp only [Equiv.swap_apply_left, Equiv.swap_apply_right]
-      · by_cases h2 : m = ⟨n + i.val, by have := i.isLt; omega⟩
-        · subst h2; simp only [Equiv.swap_apply_right, Equiv.swap_apply_left]
-        · simp only [Equiv.swap_apply_of_ne_of_ne h1 h2]
-    cases s; simp only [HardKeyValSeed.mk.injEq, and_true]
-    refine DFunLike.ext _ _ fun m => ?_
-    simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding, hσm m]
-  { toFun := fun s => ⟨σ.toEmbedding.trans s.keys, s.kv, s.delPerm⟩
-    invFun := fun s => ⟨σ.toEmbedding.trans s.keys, s.kv, s.delPerm⟩
-    left_inv := hinv
-    right_inv := hinv }
+  Function.Involutive.toPerm
+    (fun s => ⟨(swapInitPerm n i).toEmbedding.trans s.keys, s.kv, s.delPerm⟩)
+    fun s => HardKeyValSeed.ext (Function.Embedding.ext fun m => by simp [swapInitPerm]) rfl rfl
 
 @[simp]
 private theorem swapInitKeySeed_keys {U V n : ℕ} (i : Fin n) (s : HardKeyValSeed U V n) :
-    (swapInitKeySeed i s).keys =
-      (Equiv.swap ⟨i.val, by have := i.isLt; omega⟩
-        ⟨n + i.val, by have := i.isLt; omega⟩).toEmbedding.trans s.keys := rfl
+    (swapInitKeySeed i s).keys = (swapInitPerm n i).toEmbedding.trans s.keys := rfl
 
 @[simp]
 private theorem swapInitKeySeed_kv {U V n : ℕ} (i : Fin n) (s : HardKeyValSeed U V n) :
@@ -123,6 +102,101 @@ private theorem take_n_modeOps_eq_initInsertSeq (withQueries : Bool) {U V n : �
     (s : HardKeyValSeed U V n) :
     (s.modeOps withQueries).take n = initInsertSeq s.keys (fun idx => s.kv (s.keys idx)) := by
   cases withQueries <;> exact List.take_left' (length_initInsertSeq _ _)
+
+private theorem tsum_modeDist_mul_natCast (withQueries : Bool) {U V n : ℕ}
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) (f : List (Dynamic.Op U) → ℕ) :
+    letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
+    (∑' ops, (modeDist withQueries U V n hU hV ops).toReal * (f ops : ℝ)) =
+      ∑ s, ((PMF.uniformOfFintype (HardKeyValSeed U V n)) s).toReal *
+        (f (s.modeOps withQueries) : ℝ) := by
+  let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
+  rw [← map_modeOps_uniformOfFintype_hardKeyValSeed]
+  exact PMF.tsum_toReal_map_mul_natCast _ (HardKeyValSeed.modeOps withQueries) f
+
+/-- Zero probes on a single unit step `[k, k + 1)` leaves the cell-probe memory unchanged. -/
+private theorem memAt_succ_eq_of_rangeProbes_eq_zero {Op : Type*} {Result : Op → Type}
+    {cells w : ℕ} (D : IndexedScheme Op Result cells w) (ops : List Op) (k : ℕ)
+    (hp : rangeProbes D 0 1 ops k (k + 1) = 0) :
+    memAt D ops (k + 1) = memAt D ops k := by
+  have hemp : rangeProbedCells D 0 1 ops k (k + 1) = ∅ :=
+    Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero
+      ((card_rangeProbedCells_le_rangeProbes D 0 1 ops k (k + 1)).trans hp.le))
+  have hm := memAt_eq_runInterval_elemSlice D 0 1 ops (Nat.le_add_right k 1)
+  simp only [rangeProbedCells, Nat.zero_add, Nat.one_mul] at hemp hm
+  rw [hm]
+  refine funext fun cell => D.nextMem_runInterval_eq_of_notMem_probedCellsInterval k _ _ ?_
+  rw [hemp]; exact Finset.notMem_empty cell
+
+/-- Every initial insertion index `i : Fin n` must probe at least one cell on either `s` or
+`swapInitKeySeed i s`, otherwise step-`n` memory agrees and cannot distinguish whether `s.keys i`
+was inserted. -/
+private theorem one_le_initStepProbe_add_swap (withQueries : Bool) {U V n cells w : ℕ}
+    {D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w}
+    (hcorr : ∀ ops ∈ validHistoriesUpTo U V n (modeHorizon withQueries n + 1),
+      (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2)
+    (i : Fin n) (s : HardKeyValSeed U V n) :
+    1 ≤ rangeProbes D_det 0 1 (s.modeOps withQueries) i.val (i.val + 1) +
+      rangeProbes D_det 0 1 ((swapInitKeySeed i s).modeOps withQueries) i.val (i.val + 1) := by
+  by_contra h0
+  set s₂ := swapInitKeySeed i s
+  set ops₁ := s.modeOps withQueries
+  set ops₂ := s₂.modeOps withQueries
+  have hp₁ : rangeProbes D_det 0 1 ops₁ i.val (i.val + 1) = 0 := by omega
+  have hp₂ : rangeProbes D_det 0 1 ops₂ i.val (i.val + 1) = 0 := by omega
+  have hops_raw {k : ℕ} (hk : k < n) (hne : k ≠ i.val) : ops₁[k]? = ops₂[k]? := by
+    have hkey : s₂.keys ⟨k, by omega⟩ = s.keys ⟨k, by omega⟩ := by
+      simp only [s₂, swapInitKeySeed_keys, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+        swapInitPerm]
+      congr 1
+      exact Equiv.swap_apply_of_ne_of_ne (fun h => hne (congrArg Fin.val h))
+        (fun h => by have := congrArg Fin.val h; dsimp only at this; omega)
+    have hfr : (List.finRange n)[k]? = some ⟨k, hk⟩ := by
+      rw [List.getElem?_eq_getElem (by simpa using hk), List.getElem_finRange]; rfl
+    have htake : (ops₁.take n)[k]? = (ops₂.take n)[k]? := by
+      rw [take_n_modeOps_eq_initInsertSeq, take_n_modeOps_eq_initInsertSeq]
+      simp only [initInsertSeq, List.getElem?_map, hfr, Option.map_some, s₂, swapInitKeySeed_kv,
+        hkey]
+    rwa [List.getElem?_take_of_lt hk, List.getElem?_take_of_lt hk] at htake
+  have htake_i : ops₁.take i.val = ops₂.take i.val := List.ext_getElem? fun j => by
+    rw [List.getElem?_take, List.getElem?_take]
+    split_ifs with hj
+    exacts [hops_raw (hj.trans i.isLt) hj.ne, rfl]
+  have hslice_after : elemSlice 0 1 ops₁ (i.val + 1) n = elemSlice 0 1 ops₂ (i.val + 1) n :=
+    List.ext_getElem? fun k => by
+      simp only [elemSlice, Nat.zero_add, Nat.one_mul, List.getElem?_take, List.getElem?_drop]
+      split_ifs with hk
+      exacts [hops_raw (by omega) (by omega), rfl]
+  have hmem_i1 : memAt D_det ops₁ (i.val + 1) = memAt D_det ops₂ (i.val + 1) :=
+    (memAt_succ_eq_of_rangeProbes_eq_zero D_det ops₁ i.val hp₁).trans
+      ((congrArg (fun l => (D_det.runSeq l).2) htake_i :
+          memAt D_det ops₁ i.val = memAt D_det ops₂ i.val).trans
+        (memAt_succ_eq_of_rangeProbes_eq_zero D_det ops₂ i.val hp₂).symm)
+  have hmem_n : memAt D_det ops₁ n = memAt D_det ops₂ n := by
+    have hm1 := memAt_eq_runInterval_elemSlice D_det 0 1 ops₁ i.isLt
+    have hm2 := memAt_eq_runInterval_elemSlice D_det 0 1 ops₂ i.isLt
+    simp only [Nat.zero_add, Nat.one_mul] at hm1 hm2
+    rw [hm1, hm2, hmem_i1, hslice_after]
+  have hdec (s' : HardKeyValSeed U V n) :=
+    by simpa only [Nat.mul_zero, Nat.add_zero] using
+      s'.decodeDict_memAt_modeOps withQueries hcorr (Nat.zero_le n)
+  let u := s.keys ⟨i.val, by omega⟩
+  have hu_eq := congrFun ((hdec s).symm.trans ((congrArg (decodeDict D_det n) hmem_n).trans
+    (hdec s₂))) u
+  have hu1 : u ∈ s.activeKeys 0 (Nat.zero_le n) :=
+    Finset.mem_map.mpr ⟨s.delPerm.symm i, Finset.mem_univ _, by
+      simp [windowEmb_apply, HardKeyValSeed.permKeyEmb,
+        liftDelPerm_apply_lt s.delPerm (s.delPerm.symm i).isLt, u]⟩
+  have hu2 : u ∉ s₂.activeKeys 0 (Nat.zero_le n) := fun hu => by
+    obtain ⟨k, -, heq⟩ := Finset.mem_map.mp hu
+    simp only [windowEmb_apply, Nat.zero_add, HardKeyValSeed.permKeyEmb, s₂, swapInitKeySeed_keys,
+      swapInitKeySeed_delPerm, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+      liftDelPerm_apply_lt s.delPerm k.isLt, u] at heq
+    have hswap := congrArg (swapInitPerm n i) (s.keys.injective heq)
+    simp only [swapInitPerm, Equiv.swap_apply_self, Equiv.swap_apply_left, Fin.ext_iff] at hswap
+    have := (s.delPerm k).isLt
+    omega
+  simp only [hu1, hu2, ↓reduceIte] at hu_eq
+  cases hu_eq
 
 /-- Base unconditional `Ω(n)` expected cell-probe lower bound across all `2 * n ≤ U`, `1 ≤ V`,
 `cells`, and `w`: every initial insertion `i : Fin n` must probe at least one cell on either `s`
@@ -138,11 +212,7 @@ theorem det_expectedSeqProbes_ge_linear (withQueries : Bool) {U V n cells w : �
   classical
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
   let μ := PMF.uniformOfFintype (HardKeyValSeed U V n)
-  have hexp : (∑' ops, (modeDist withQueries U V n hU hV ops).toReal * (D_det.seqProbes ops : ℝ)) =
-      ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
-    rw [← map_modeOps_uniformOfFintype_hardKeyValSeed]
-    exact PMF.tsum_toReal_map_mul_natCast μ (HardKeyValSeed.modeOps withQueries) _
-  rw [hexp]
+  rw [tsum_modeDist_mul_natCast withQueries hU hV]
   let stepProbe (s : HardKeyValSeed U V n) (k : ℕ) : ℕ :=
     rangeProbes D_det 0 1 (s.modeOps withQueries) k (k + 1)
   have hsum_le_seq (s : HardKeyValSeed U V n) :
@@ -159,118 +229,6 @@ theorem det_expectedSeqProbes_ge_linear (withQueries : Bool) {U V n cells w : �
           ← rangeProbes_append D_det 0 1 (s.modeOps withQueries) (Nat.zero_le m) (Nat.le_succ m)]
     rw [Fin.sum_univ_eq_sum_range, htel n]
     exact rangeProbes_le_seqProbes D_det 0 1 (s.modeOps withQueries) 0 n
-  have hone_le_pair (i : Fin n) (s : HardKeyValSeed U V n) :
-      1 ≤ stepProbe s i.val + stepProbe (swapInitKeySeed i s) i.val := by
-    by_contra h0
-    have hp₁ : stepProbe s i.val = 0 := by omega
-    have hp₂ : stepProbe (swapInitKeySeed i s) i.val = 0 := by omega
-    let s₂ := swapInitKeySeed i s
-    let ops₁ := s.modeOps withQueries
-    let ops₂ := s₂.modeOps withQueries
-    have hget_eq (j : ℕ) (hj : j < n) (hne : j ≠ i.val) :
-        (initInsertSeq s.keys (fun idx => s.kv (s.keys idx)))[j]? =
-          (initInsertSeq s₂.keys (fun idx => s₂.kv (s₂.keys idx)))[j]? := by
-      have hkey : s₂.keys ⟨j, by omega⟩ = s.keys ⟨j, by omega⟩ := by
-        dsimp only [s₂]; rw [swapInitKeySeed_keys]
-        simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-        congr 1
-        refine Equiv.swap_apply_of_ne_of_ne (fun h => hne (congrArg Fin.val h)) fun h => ?_
-        have hv := congrArg Fin.val h; dsimp only at hv; omega
-      have hfr : (List.finRange n)[j]? = some ⟨j, hj⟩ := by
-        rw [List.getElem?_eq_getElem (by simp only [List.length_finRange]; exact hj),
-          List.getElem_finRange]
-        rfl
-      simp only [initInsertSeq, List.getElem?_map, hfr, Option.map_some, s₂, swapInitKeySeed_kv,
-        hkey]
-    have hops_raw {k : ℕ} (hk : k < n) (hne : k ≠ i.val) : ops₁[k]? = ops₂[k]? := by
-      have h : (ops₁.take n)[k]? = (ops₂.take n)[k]? := by
-        rw [take_n_modeOps_eq_initInsertSeq, take_n_modeOps_eq_initInsertSeq]
-        exact hget_eq k hk hne
-      rwa [List.getElem?_take_of_lt hk, List.getElem?_take_of_lt hk] at h
-    have htake_i : ops₁.take i.val = ops₂.take i.val := List.ext_getElem? fun j => by
-      rw [List.getElem?_take, List.getElem?_take]
-      split_ifs with hj
-      exacts [hops_raw (hj.trans i.isLt) hj.ne, rfl]
-    have hslice_after : elemSlice 0 1 ops₁ (i.val + 1) n = elemSlice 0 1 ops₂ (i.val + 1) n := by
-      simp only [elemSlice, Nat.zero_add, Nat.one_mul]
-      refine List.ext_getElem? fun k => ?_
-      rw [List.getElem?_take, List.getElem?_take, List.getElem?_drop, List.getElem?_drop]
-      split_ifs with hk
-      exacts [hops_raw (by omega) (by omega), rfl]
-    have hmem_step_zero (s' : HardKeyValSeed U V n) (hp : stepProbe s' i.val = 0) :
-        memAt D_det (s'.modeOps withQueries) (i.val + 1) =
-          memAt D_det (s'.modeOps withQueries) i.val := by
-      have hcard0 : (rangeProbedCells D_det 0 1 (s'.modeOps withQueries) i.val (i.val + 1)).card =
-          0 := Nat.eq_zero_of_le_zero ((card_rangeProbedCells_le_rangeProbes D_det 0 1 _ _ _).trans
-            hp.le)
-      have hemp := Finset.card_eq_zero.mp hcard0
-      have hm := memAt_eq_runInterval_elemSlice D_det 0 1 (s'.modeOps withQueries)
-        (show i.val ≤ i.val + 1 by omega)
-      simp only [Nat.zero_add, Nat.one_mul] at hm
-      rw [hm]
-      refine funext fun cell => D_det.nextMem_runInterval_eq_of_notMem_probedCellsInterval i.val _ _
-        ?_
-      have hnot : cell ∉ rangeProbedCells D_det 0 1 (s'.modeOps withQueries) i.val (i.val + 1) := by
-        simp only [hemp, Finset.notMem_empty, not_false_eq_true]
-      simpa only [rangeProbedCells, Nat.zero_add, Nat.one_mul] using hnot
-    have hmem_i1 : memAt D_det ops₁ (i.val + 1) = memAt D_det ops₂ (i.val + 1) :=
-      (hmem_step_zero s hp₁).trans
-        ((congrArg (fun l => (D_det.runSeq l).2) htake_i :
-            memAt D_det ops₁ i.val = memAt D_det ops₂ i.val).trans
-          (hmem_step_zero s₂ hp₂).symm)
-    have hmem_n : memAt D_det ops₁ n = memAt D_det ops₂ n := by
-      have hm1 := memAt_eq_runInterval_elemSlice D_det 0 1 ops₁ i.isLt
-      have hm2 := memAt_eq_runInterval_elemSlice D_det 0 1 ops₂ i.isLt
-      simp only [Nat.zero_add, Nat.one_mul] at hm1 hm2
-      rw [hm1, hm2, hmem_i1, hslice_after]
-    have hdec (s' : HardKeyValSeed U V n) :
-        decodeDict D_det n (memAt D_det (s'.modeOps withQueries) n) =
-          (windowDict s'.permKeyEmb (fun idx => s'.kv (s'.permKeyEmb idx))
-            0 (Nat.zero_le n)).val := by
-      have hlen : ((s'.modeOps withQueries).take n).length = n := by
-        simpa only [Nat.mul_zero, Nat.add_zero] using
-          s'.length_take_modeOps withQueries (Nat.zero_le n)
-      have hdec' := decodeDict_runSeq_eq hcorr
-        (by simpa only [Nat.mul_zero, Nat.add_zero] using
-          s'.validHistory_take_modeOps withQueries (Nat.zero_le n))
-        (by rw [hlen]; cases withQueries <;>
-          simp only [modeHorizon, modeStride, ↓reduceIte, Bool.false_eq_true] <;> omega)
-      rw [hlen] at hdec'
-      exact hdec'.trans (by
-        simpa only [Nat.mul_zero, Nat.add_zero] using
-          s'.run_take_modeOps_fst withQueries (Nat.zero_le n))
-    have hdict_eq : (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) 0
-        (Nat.zero_le n)).val =
-        (windowDict s₂.permKeyEmb (fun idx => s₂.kv (s₂.permKeyEmb idx)) 0 (Nat.zero_le n)).val :=
-      (hdec s).symm.trans ((congrArg (decodeDict D_det n) hmem_n).trans (hdec s₂))
-    let u := s.keys ⟨i.val, by have := i.isLt; omega⟩
-    have hu1 : (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) 0
-        (Nat.zero_le n)).val u = some (s.kv u).val := by
-      rw [windowDict_coe]
-      let k₀ : Fin n := s.delPerm.symm i
-      have hk₀ : windowEmb s.permKeyEmb 0 (Nat.zero_le n) k₀ = u := by
-        simp only [windowEmb_apply, Nat.zero_add, HardKeyValSeed.permKeyEmb,
-          Function.Embedding.trans_apply, Equiv.coe_toEmbedding, k₀,
-          liftDelPerm_apply_lt s.delPerm k₀.isLt, s.delPerm.apply_symm_apply, u]
-      rw [← hk₀, dictOfEmb_apply_self]
-      simp only [windowVals_apply, windowEmb_apply]
-    have hu2 : (windowDict s₂.permKeyEmb (fun idx => s₂.kv (s₂.permKeyEmb idx)) 0
-        (Nat.zero_le n)).val u = none := by
-      rw [windowDict_coe]
-      refine dictOfEmb_apply_eq_none _ _ fun k heq => ?_
-      dsimp only [s₂] at heq
-      simp only [windowEmb_apply, Nat.zero_add, HardKeyValSeed.permKeyEmb, swapInitKeySeed_keys,
-        swapInitKeySeed_delPerm, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        liftDelPerm_apply_lt s.delPerm k.isLt, u] at heq
-      have hinj := s.keys.injective heq
-      have := i.isLt; have := (s.delPerm k).isLt
-      rw [Equiv.swap_apply_def] at hinj
-      split_ifs at hinj with h1 h2
-      · simp only [Fin.ext_iff] at hinj; omega
-      · simp only [Fin.ext_iff] at h2; omega
-      · exact h1 hinj
-    have hcon := (congrFun hdict_eq u).symm.trans hu1
-    rw [hu2] at hcon; cases hcon
   have hstep_ge (i : Fin n) : (1 / 2 : ℝ) ≤ ∑ s, (μ s).toReal * (stepProbe s i.val : ℝ) := by
     have hswap_sum : (∑ s, (μ s).toReal * (stepProbe (swapInitKeySeed i s) i.val : ℝ)) =
         ∑ s, (μ s).toReal * (stepProbe s i.val : ℝ) := by
@@ -279,9 +237,10 @@ theorem det_expectedSeqProbes_ge_linear (withQueries : Bool) {U V n cells w : �
     have h1 : (1 : ℝ) ≤ ∑ s, (μ s).toReal *
         ((stepProbe s i.val : ℝ) + (stepProbe (swapInitKeySeed i s) i.val : ℝ)) :=
       (PMF.sum_toReal μ).symm.le.trans (Finset.sum_le_sum fun s _ =>
-        le_mul_of_one_le_right ENNReal.toReal_nonneg (by exact_mod_cast hone_le_pair i s))
+        le_mul_of_one_le_right ENNReal.toReal_nonneg
+          (by exact_mod_cast one_le_initStepProbe_add_swap withQueries hcorr i s))
     simp only [mul_add, Finset.sum_add_distrib, hswap_sum] at h1
-    linarith
+    linarith only [h1]
   calc ((n : ℝ) / 2) = ∑ _i : Fin n, (1 / 2 : ℝ) := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
     _ ≤ ∑ i : Fin n, ∑ s, (μ s).toReal * (stepProbe s i.val : ℝ) :=
@@ -317,49 +276,35 @@ theorem det_expectedSeqProbes_ge_of_outer_tree (withQueries : Bool) {U V n cells
   let μ := PMF.uniformOfFintype (HardKeyValSeed U V n)
   let stride := modeStride withQueries
   let h1_real : ℝ := ((H - 1 : ℕ) : ℝ)
-  have hh1_pos : 0 < h1_real := by dsimp [h1_real]; exact_mod_cast (show 0 < H - 1 by omega)
-  have hexp_eq (c : List (Dynamic.Op U) → ℕ) :
-      (∑' ops, (modeDist withQueries U V n hU hV ops).toReal * (c ops : ℝ)) =
-        ∑ s, (μ s).toReal * (c (s.modeOps withQueries) : ℝ) := by
-    rw [← map_modeOps_uniformOfFintype_hardKeyValSeed]
-    exact PMF.tsum_toReal_map_mul_natCast μ (HardKeyValSeed.modeOps withQueries) c
+  have hh1_pos : 0 < h1_real := Nat.cast_pos.mpr (by omega)
+  let E (f : HardKeyValSeed U V n → ℕ) : ℝ := ∑ s, (μ s).toReal * (f s : ℝ)
+  have hE_nn (f : HardKeyValSeed U V n → ℕ) : 0 ≤ E f :=
+    Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
+  have hE_sum_le (S : Finset ℕ) (f : ℕ → HardKeyValSeed U V n → ℕ)
+      (g : HardKeyValSeed U V n → ℕ) (h : ∀ s, (∑ x ∈ S, f x s) ≤ g s) :
+      (∑ x ∈ S, E (f x)) ≤ E g := by
+    dsimp only [E]; rw [Finset.sum_comm]
+    refine Finset.sum_le_sum fun s _ => ?_
+    rw [← Finset.mul_sum]
+    exact mul_le_mul_of_nonneg_left (by exact_mod_cast h s) ENNReal.toReal_nonneg
   have hnode_comb (ℓ : ℕ) (hℓ : ℓ ∈ Finset.Ico 1 H) (b : ℕ)
       (hb : b ∈ Finset.range (T.nodeCount (ℓ + 1))) :
       (γ / 100) * (T.blockSize (ℓ + 1) : ℝ) ≤
-        (∑ s, (μ s).toReal * (T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b : ℝ)) +
+        E (fun s => T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b) +
           (1 / h1_real) *
-            (∑ s, (μ s).toReal *
-              (T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b : ℝ)) := by
-    have hcost_nn : 0 ≤ ∑ s, (μ s).toReal *
-        (T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b : ℝ) :=
-      Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
-    have hprobe_nn : 0 ≤ ∑ s, (μ s).toReal *
-        (T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b : ℝ) :=
-      Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
+            E (fun s => T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b) := by
     rcases houter ℓ hℓ b (Finset.mem_range.mp hb) with hc | hp
-    · rw [hexp_eq] at hc
-      have hnn : 0 ≤ (1 / h1_real) * ∑ s, (μ s).toReal *
-          (T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b : ℝ) :=
-        mul_nonneg (by positivity) hprobe_nn
-      linarith
-    · rw [hexp_eq] at hp
+    · rw [tsum_modeDist_mul_natCast] at hc
+      exact le_add_of_le_of_nonneg hc (mul_nonneg (one_div_nonneg.mpr hh1_pos.le) (hE_nn _))
+    · rw [tsum_modeDist_mul_natCast] at hp
       have hid : (1 / h1_real) *
           ((1 / 16) * (T.blockSize (ℓ + 1) : ℝ) * (h1_real * (4 * γ / 25))) =
           (γ / 100) * (T.blockSize (ℓ + 1) : ℝ) := by
         have hne : h1_real ≠ 0 := hh1_pos.ne'
         field_simp; ring
-      have hdiv := mul_le_mul_of_nonneg_left hp (show 0 ≤ 1 / h1_real by positivity)
-      dsimp only [h1_real] at hid hdiv
-      linarith
-  have hlevel_cover (ℓ : ℕ) (hℓ : ℓ ∈ Finset.Ico 1 H) :
-      ((n : ℝ) / 2) ≤ ((T.nodeCount (ℓ + 1) * T.blockSize (ℓ + 1) : ℕ) : ℝ) := by
-    have hbh : T.blockSize (ℓ + 1) ≤ T.horizon :=
-      (hblock_half ℓ hℓ).trans ((Nat.div_le_self n 2).trans_eq hT_hor.symm)
-    have hn_le : n ≤ 2 * (T.nodeCount (ℓ + 1) * T.blockSize (ℓ + 1)) :=
-      hT_hor ▸ T.horizon_le_two_mul_nodeCount_mul_blockSize hbh
-    have hn_r : (n : ℝ) ≤ 2 * ((T.nodeCount (ℓ + 1) * T.blockSize (ℓ + 1) : ℕ) : ℝ) := by
-      exact_mod_cast hn_le
-    linarith
+      have hdiv := (mul_le_mul_of_nonneg_left hp (one_div_nonneg.mpr hh1_pos.le))
+      rw [hid] at hdiv
+      exact le_add_of_nonneg_of_le (hE_nn _) hdiv
   have hlhs_le : h1_real * (γ / 200) * (n : ℝ) ≤
       ∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
         (γ / 100) * (T.blockSize (ℓ + 1) : ℝ) := by
@@ -367,71 +312,53 @@ theorem det_expectedSeqProbes_ge_of_outer_tree (withQueries : Bool) {U V n cells
         (γ / 200) * (n : ℝ) ≤
           ∑ _b ∈ Finset.range (T.nodeCount (ℓ + 1)), (γ / 100) * (T.blockSize (ℓ + 1) : ℝ) := by
       rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-      have hcov := hlevel_cover ℓ hℓ
-      push_cast at hcov
-      nlinarith
+      have hbh : T.blockSize (ℓ + 1) ≤ T.horizon :=
+        (hblock_half ℓ hℓ).trans ((Nat.div_le_self n 2).trans_eq hT_hor.symm)
+      have hn_r : (n : ℝ) ≤ 2 * ((T.nodeCount (ℓ + 1) : ℝ) * (T.blockSize (ℓ + 1) : ℝ)) := by
+        exact_mod_cast (hT_hor ▸ T.horizon_le_two_mul_nodeCount_mul_blockSize hbh)
+      nlinarith only [hn_r, hγ]
     calc h1_real * (γ / 200) * (n : ℝ)
         = ∑ _ℓ ∈ Finset.Ico 1 H, (γ / 200) * (n : ℝ) := by
           rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]; dsimp [h1_real]; ring
       _ ≤ _ := Finset.sum_le_sum hrow
   have hcost_tot :
       (∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-        ∑ s, (μ s).toReal * (T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b : ℝ)) ≤
-      ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
-    have hsub : Finset.Ico 1 H ⊆ Finset.range H := fun x hx =>
-      Finset.mem_range.mpr (Finset.mem_Ico.mp hx).2
-    have hpt (s : HardKeyValSeed U V n) :
-        (∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-          (T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b : ℝ)) ≤
-        (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
-      have hnat : (∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-          T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b) ≤
-          D_det.seqProbes (s.modeOps withQueries) :=
-        (Finset.sum_le_sum_of_subset hsub).trans
-          (T.sum_nodeCost_le_seqProbes_of_height D_det n stride (s.modeOps withQueries) H)
-      exact_mod_cast hnat
-    calc _ = ∑ s, (μ s).toReal *
-            (∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-              (T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b : ℝ)) := by
-          simp_rw [Finset.mul_sum]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ ≤ _ := Finset.sum_le_sum fun s _ =>
-          mul_le_mul_of_nonneg_left (hpt s) ENNReal.toReal_nonneg
+        E (fun s => T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b)) ≤
+      E (fun s => D_det.seqProbes (s.modeOps withQueries)) := by
+    have hrow (ℓ : ℕ) : (∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
+        E (fun s => T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b)) =
+        E (fun s => ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
+          T.nodeCost D_det n stride (s.modeOps withQueries) ℓ b) := by
+      dsimp only [E]; rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun s _ => by rw [← Finset.mul_sum, Nat.cast_sum]
+    simp_rw [hrow]
+    refine hE_sum_le (Finset.Ico 1 H) _ _ fun s =>
+      (Finset.sum_le_sum_of_subset fun x hx => Finset.mem_range.mpr (Finset.mem_Ico.mp hx).2).trans
+        (T.sum_nodeCost_le_seqProbes_of_height D_det n stride (s.modeOps withQueries) H)
   have hprobe_tot :
       (∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-        (1 / h1_real) * ∑ s, (μ s).toReal *
-          (T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b : ℝ)) ≤
-      ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
+        (1 / h1_real) *
+          E (fun s => T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b)) ≤
+      E (fun s => D_det.seqProbes (s.modeOps withQueries)) := by
     have hrow (ℓ : ℕ) (_hℓ : ℓ ∈ Finset.Ico 1 H) :
         (∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-          ∑ s, (μ s).toReal *
-            (T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b : ℝ)) ≤
-        ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
-      rw [Finset.sum_comm]
-      refine Finset.sum_le_sum fun s _ => ?_
-      rw [← Finset.mul_sum]
-      refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      exact_mod_cast T.sum_nodeProbes_le_seqProbes D_det n stride (s.modeOps withQueries) (ℓ + 1)
+          E (fun s => T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b)) ≤
+        E (fun s => D_det.seqProbes (s.modeOps withQueries)) :=
+      hE_sum_le (Finset.range (T.nodeCount (ℓ + 1))) _ _ fun s =>
+        T.sum_nodeProbes_le_seqProbes D_det n stride (s.modeOps withQueries) (ℓ + 1)
     calc _ = (1 / h1_real) * ∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-            ∑ s, (μ s).toReal *
-              (T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b : ℝ) := by
+            E (fun s => T.nodeProbes D_det n stride (s.modeOps withQueries) (ℓ + 1) b) := by
           simp_rw [← Finset.mul_sum]
       _ ≤ (1 / h1_real) * ∑ _ℓ ∈ Finset.Ico 1 H,
-            ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum hrow) (by positivity)
-      _ = ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
+            E (fun s => D_det.seqProbes (s.modeOps withQueries)) :=
+          mul_le_mul_of_nonneg_left (Finset.sum_le_sum hrow) (one_div_nonneg.mpr hh1_pos.le)
+      _ = E (fun s => D_det.seqProbes (s.modeOps withQueries)) := by
           rw [Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
           have hne : h1_real ≠ 0 := hh1_pos.ne'
-          dsimp [h1_real] at hne ⊢; field_simp
-  have hsum_all :
-      (∑ ℓ ∈ Finset.Ico 1 H, ∑ b ∈ Finset.range (T.nodeCount (ℓ + 1)),
-        (γ / 100) * (T.blockSize (ℓ + 1) : ℝ)) ≤
-      2 * ∑ s, (μ s).toReal * (D_det.seqProbes (s.modeOps withQueries) : ℝ) := by
-    have h1 := Finset.sum_le_sum fun ℓ hℓ => Finset.sum_le_sum (hnode_comb ℓ hℓ)
-    simp_rw [Finset.sum_add_distrib] at h1
-    linarith
-  rw [hexp_eq]
-  linarith
+          dsimp only [h1_real] at hne ⊢; field_simp
+  have h1 := Finset.sum_le_sum fun ℓ hℓ => Finset.sum_le_sum (hnode_comb ℓ hℓ)
+  simp_rw [Finset.sum_add_distrib] at h1
+  rw [tsum_modeDist_mul_natCast]
+  linarith only [hlhs_le, h1, hcost_tot, hprobe_tot]
 
 end Cslib.DataStructure.Dictionary.CellProbe
