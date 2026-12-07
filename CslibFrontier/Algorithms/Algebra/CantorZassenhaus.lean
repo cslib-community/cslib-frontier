@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.List.Prime
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -495,9 +496,7 @@ private theorem card_cz_not_split_le [Fintype F] {r₁ r₂ : F} (hr : r₁ ≠ 
           (Finset.univ.filter fun u : F => u ^ e = -1) := by
         intro u hu
         simpa using hdich (Finset.mem_erase.mp hu).1
-      have hcard := (Finset.card_le_card hcover).trans (Finset.card_union_le _ _)
-      rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ] at hcard
-      omega
+      finset_card [Finset.mem_univ (0 : F)]
     have hne1 : ∀ u : F, u ^ e = -1 → 1 - u ≠ 0 := fun u hu =>
       sub_ne_zero.mpr fun h => by subst h; simp only [one_pow] at hu; exact hone_ne_neg hu
     have hev_odd : ∀ (a r : F), Polynomial.X - Polynomial.C r ∣ ofCoeffList g →

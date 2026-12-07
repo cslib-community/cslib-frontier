@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.Nat.Cast.Order.Field
 import Mathlib.Tactic.Linarith
@@ -419,10 +420,8 @@ theorem card_submodularGreedy_eq_min (f : Finset α → β) (xs : List α) (k : 
       rw [heq]
       omega
     · -- `x ∈ u \ S`, so `S` has not exhausted `u` yet
-      have hlt : S.card < u.toFinset.card := Finset.card_lt_card <|
-        (Finset.ssubset_iff_of_subset hS_sub).2 ⟨x, List.mem_toFinset.mpr hxu, hxS⟩
-      rw [heq, Finset.card_insert_of_notMem hxS]
-      omega
+      rw [heq]
+      finset_card [List.mem_toFinset.mpr hxu]
 
 theorem card_submodularGreedy_le (f : Finset α → β) (xs : List α) (k : ℕ) :
     (submodularGreedy f xs k).card ≤ k := by

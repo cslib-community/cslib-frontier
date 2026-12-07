@@ -47,8 +47,8 @@ lemmas.
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.deltaFac`, `deltaCub`, `zone2Slots`,
-  `capBackFac`: per-facility and per-cubby concentration margins, Zone-2 overflow slot budget,
-  and per-facility spillover cap.
+  `capBackFac`, `kIndepKick`, `mConc`: per-facility and per-cubby concentration margins, Zone-2
+  overflow slot budget, per-facility spillover cap, seed independence degree, and moment exponent.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.facLoad`, `cubbyLoad`, `FacConc`, `CubbyConc`:
   per-facility and per-cubby key counts under `encodeKey` and their concentration predicates.
 
@@ -64,8 +64,18 @@ lemmas.
 
 ## Interface lemmas
 
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.one_le_mConc`, `le_slabScale_of_kickThreshold`,
+  `mConc_scaled_le_slabScale_sq`, `mConc_mul_le_kIndepKick`, `two_mul_half_pow_mConc_le`,
+  `redBitsKick_le_cTab_mul_bChar`: positivity of `mConc` and large-regime scale, moment-budget,
+  tail, and input-width bounds reused by downstream concentration modules.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.facOfSeed0`, `facOfSeed0_lt`,
+  `encodeKey_fac_eq_facOfSeed0`: single-seed (`Seed 0`) facility coordinate map, range bound, and
+  `encodeKey` projection identity reused by downstream `Seed 2` bucket-concentration modules.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sum_facLoad`, `sum_cubbyLoad`: exact partition
   sum identities connecting `facLoad` and `cubbyLoad` to `sum_cubbySpillover_le_zone2Slots`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.toOuterMeasure_seed_bad_of_goodTop_le`,
+  `toOuterMeasure_not_goodTop_single_le`: two-stage double-tabulation union bound and single-seed
+  `GoodTop` failure bound `≤ 1 / (256 * n_max ^ (SuccinctWhp.cEff c + 4))`.
 
 ## References
 
@@ -109,36 +119,24 @@ margin slack. -/
 @[expose] def capBackFac (n_max : ℕ) : ℕ :=
   8 * deltaFac n_max + cubbySize n_max
 
-private def kIndepKick (n_max : ℕ) : ℕ :=
+/-- Required `k`-wise independence degree `(slabScale n_max) ^ 28` for large-regime
+double-tabulation seeds. -/
+@[expose] def kIndepKick (n_max : ℕ) : ℕ :=
   (slabScale n_max) ^ 28
 
-private def mConc (c n_max : ℕ) : ℕ :=
+/-- Moment exponent `(SuccinctWhp.cEff c + 6) * (⌊log₂ n_max⌋ + 1)` for `2m`-th moment
+concentration. -/
+@[expose] def mConc (c n_max : ℕ) : ℕ :=
   (SuccinctWhp.cEff c + 6) * (Nat.log 2 n_max + 1)
 
-private theorem one_le_mConc (c n_max : ℕ) : 1 ≤ mConc c n_max := by
+/-- Positivity `1 ≤ mConc c n_max`. -/
+theorem one_le_mConc (c n_max : ℕ) : 1 ≤ mConc c n_max := by
   unfold mConc
   have hc : 1 ≤ SuccinctWhp.cEff c := SuccinctWhp.one_le_cEff c
   exact Nat.mul_pos (by omega) (Nat.succ_pos _)
 
-private theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    64000000000000000000 ≤ Nat.log 2 n_max := by
-  have hc : 496 ≤ cTabKick c := by
-    unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
-    omega
-  have hq : 250 ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
-  have hcode : 1000000000 ≤ 640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c := by
-    have hsq : 500 ^ 2 ≤ (cTabKick c + 4) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    nlinarith
-  have hsq2 : 1000000000 ^ 2 ≤ (640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c) ^ 2 :=
-    Nat.pow_le_pow_left hcode 2
-  have hbm : 64000000000000000000 ≤ bMinKick c := by
-    rw [bMinKick_eq]
-    omega
-  exact hbm.trans (Nat.le_log_of_pow_le Nat.one_lt_two hth)
-
-private theorem le_slabScale_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, `64000000000000000000 ≤ slabScale n_max`. -/
+theorem le_slabScale_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     64000000000000000000 ≤ slabScale n_max :=
   (log_ge_big_of_kickThreshold hth).trans (SuccinctWhp.log_le_scaleWhp n_max)
 
@@ -195,7 +193,9 @@ private theorem cEff_mul_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤
   exact (hM_ge.trans hM_sq).trans
     ((Nat.le_log_of_pow_le Nat.one_lt_two hth).trans (SuccinctWhp.log_le_scaleWhp n_max))
 
-private theorem mConc_scaled_le_slabScale_sq {c n_max k : ℕ} (hth : kickThreshold c ≤ n_max)
+/-- Above `kickThreshold c`, any `k ≤ 256000000` satisfies
+`k * mConc c n_max ≤ (slabScale n_max) ^ 2`. -/
+theorem mConc_scaled_le_slabScale_sq {c n_max k : ℕ} (hth : kickThreshold c ≤ n_max)
     (hk : k ≤ 256000000) :
     k * mConc c n_max ≤ (slabScale n_max) ^ 2 := by
   have hcEff := cEff_mul_le_slabScale hth
@@ -225,7 +225,8 @@ private theorem mul_512_pow_le_two_pow {n_max k m : ℕ}
         rw [← Nat.pow_mul, Nat.mul_comm (Nat.log 2 n_max + 1), ← Nat.pow_add]
     _ ≤ 2 ^ m := Nat.pow_le_pow_right two_pos hexp
 
-private theorem mConc_mul_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Independence budget bound `20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max`. -/
+theorem mConc_mul_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     20 * mConc c n_max * (slabScale n_max) ^ 6 ≤ kIndepKick n_max := by
   have hL_ge := le_slabScale_of_kickThreshold hth
   have hm_ub : 20 * mConc c n_max ≤ (slabScale n_max) ^ 2 :=
@@ -236,7 +237,8 @@ private theorem mConc_mul_le_kIndepKick {c n_max : ℕ} (hth : kickThreshold c �
     _ ≤ (slabScale n_max) ^ 28 := Nat.pow_le_pow_right (by omega) (by decide)
     _ = kIndepKick n_max := rfl
 
-private theorem two_mul_half_pow_mConc_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Tail bound `2 * (1 / 2) ^ mConc c n_max ≤ 1 / (256 * n_max ^ (SuccinctWhp.cEff c + 5))`. -/
+theorem two_mul_half_pow_mConc_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     2 * ((1 : ℝ) / 2) ^ mConc c n_max ≤
       1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5)) := by
   have hm := log_ge_of_kickThreshold hth
@@ -583,7 +585,9 @@ private theorem one_div_two_mul_add_self (x : ℝ≥0∞) :
   rw [one_div, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
     ← add_mul, ← one_div, ENNReal.add_halves 1, one_mul, ← one_div]
 
-private theorem toOuterMeasure_seed_bad_of_goodTop_le {c n_max w₀ R c_tab d b : ℕ}
+/-- Two-stage double-tabulation union bound combining `GoodTop` failure with a bottom-table
+density bound. -/
+theorem toOuterMeasure_seed_bad_of_goodTop_le {c n_max w₀ R c_tab d b : ℕ}
     (W : Finset (Fin (2 ^ w₀)))
     (Bad : BitPackedDoubleTabulation.Seed w₀ c_tab d b b → Prop)
     (hm : (PMF.uniformOfFintype (BitPackedDoubleTabulation.Seed w₀ c_tab d b b)).toOuterMeasure
@@ -650,7 +654,9 @@ private theorem toOuterMeasure_seed_bad_of_goodTop_le {c n_max w₀ R c_tab d b 
       _ ≤ 128 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 4) := by gcongr
   exact ENNReal.div_le_div_left hden 1
 
-private theorem redBitsKick_le_cTab_mul_bChar {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, the stage-1 reduced width `redBitsKick c n_max` fits inside
+`cTabKick c * SuccinctWhp.bCharWhp n_max`. -/
+theorem redBitsKick_le_cTab_mul_bChar {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     redBitsKick c n_max ≤ cTabKick c * SuccinctWhp.bCharWhp n_max := by
   have hm := log_ge_of_kickThreshold hth
   have hbm := le_bMinKick c
@@ -798,7 +804,8 @@ private theorem goodTop_stage2_term_le {c n_max : ℕ} (hth : kickThreshold c �
   rw [hcast, ENNReal.natCast_div_le_natCast_div_iff (by positivity) (by positivity)]
   simpa only [one_mul] using hnat
 
-private theorem toOuterMeasure_not_goodTop_single_le {c U n_max : ℕ}
+/-- Single-seed `GoodTop` failure bound on any subset `W` of size `≤ 8 * n_max`. -/
+theorem toOuterMeasure_not_goodTop_single_le {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (W : Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (hW : #W ≤ 8 * n_max) :
     (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
@@ -1046,7 +1053,8 @@ private theorem facConc_per_fac_dens_le {c U n_max w₀ : ℕ} {Bot₀ : Type*} 
       habs (by linarith))
   exact (show (dens _ : ℝ) ≤ dens _ by exact_mod_cast Finset.dens_le_dens hsub).trans hconc
 
-private def facOfSeed0 {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+/-- Single-seed (`Seed 0`) facility assignment of `u`. -/
+@[expose] def facOfSeed0 {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 : SingleKickSeed c U n_max) (u : Fin U) : ℕ :=
   (u.val &&& (2 ^ SuccinctWhp.bWhp n_max - 1)) ^^^
     (MultiLimbDoubleTabulation.evalMultiLimb (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
@@ -1055,7 +1063,8 @@ private def facOfSeed0 {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n
       ⟨(u.val >>> SuccinctWhp.bWhp n_max) % 2 ^ SuccinctWhp.w0Whp U,
         Nat.mod_lt _ (Nat.two_pow_pos _)⟩).val
 
-private theorem encodeKey_fac_eq_facOfSeed0 {c U n_max : ℕ}
+/-- Projection identity `(encodeKey c U n_max θ u).fac = facOfSeed0 hs5 (θ 0) u`. -/
+theorem encodeKey_fac_eq_facOfSeed0 {c U n_max : ℕ}
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
     (encodeKey c U n_max θ u).fac = facOfSeed0 hs5 (θ 0) u := by
@@ -1598,7 +1607,8 @@ private theorem cubbyConc_per_fc_dens_le {c U n_max w₀ : ℕ} {Bot₁ : Type*}
       (by linarith [Nat.cast_nonneg (α := ℝ) (deltaCub n_max)]))
   exact (show (dens _ : ℝ) ≤ dens _ by exact_mod_cast Finset.dens_le_dens hsub).trans hconc
 
-private theorem facOfSeed0_lt {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+/-- Range bound `facOfSeed0 hs5 s0 u < 2 ^ SuccinctWhp.bWhp n_max`. -/
+theorem facOfSeed0_lt {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 : SingleKickSeed c U n_max) (u : Fin U) :
     facOfSeed0 hs5 s0 u < 2 ^ SuccinctWhp.bWhp n_max :=
   Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _)

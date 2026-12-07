@@ -81,3 +81,8 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Private query answering and learning** ([#2977](https://github.com/cslib-community/cslib-frontier/issues/2977)): private query answering and private learning, building on the exponential mechanism and the sparse vector technique; privacy–accuracy and sample-complexity lower bounds; then adaptive data-analysis and generalization guarantees.
   Keep the adjacency relation, interaction model, privacy parameters and computational resources explicit, reusing the probability, oracle-computation and learning APIs.
 - **Privacy–accuracy lower bounds** ([#3201](https://github.com/cslib-community/cslib-frontier/issues/3201)): settling whether Dwork–Roth's constant `(2 α / η) ^ 2` in Theorem 8.2 holds for `η / 2 ≤ α < 1 / 2`, Theorem 8.8 for add/remove adjacency on histograms, and `(ε, δ)` lower bounds via fingerprinting codes.
+
+### Electrical circuits and digital hardware
+
+- **CMOS timing and sampled digital gates** ([#11899](https://github.com/cslib-community/cslib-frontier/issues/11899)): connect two-transistor inverter dynamics to Boolean gates with explicit voltage bands, load, earliest disturbance and latest settling bounds.
+  Prove setup and hold for a two-register path, then connect sampled steps to the RISC-V hardware work in [#11884](https://github.com/cslib-community/cslib-frontier/issues/11884).

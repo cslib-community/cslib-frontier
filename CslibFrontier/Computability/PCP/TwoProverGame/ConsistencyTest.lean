@@ -90,7 +90,7 @@ private theorem CommutingStrategy.sum_ite_prob_eq_agreement (S : CommutingStrate
 namespace SeededGame
 
 variable [Fintype R] [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
 
 /-- The seed-weighted squared distance of the decoded observables is at most four times the
 probability that the verifier rejects. The estimate applies also to nonprojective measurements. -/
@@ -177,7 +177,7 @@ special-question player returns one. The verifier checks the first bit for the X
     (fun p => (question p, question p)) (fun p => (question p).checkedBit) (fun _ => id)
 
 variable {ι} [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
 
 /-- In the matched-basis special-question rounds, the conditional average squared distance
 between the checked pair marginal and the special-question observable is at most four times

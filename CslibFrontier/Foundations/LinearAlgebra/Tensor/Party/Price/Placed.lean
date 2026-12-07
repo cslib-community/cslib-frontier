@@ -18,7 +18,7 @@ public import Mathlib.Topology.MetricSpace.Pseudo.Defs
 
 A *priced space* (`Cslib.PartyTensor.PricedSpace`) is a pseudometric space `X` with, for every
 finite family `z` of points, a spectral point `φ_z` on the tensors whose party `p` is placed at
-`z p` and a scale `D_z > 0`. The *price* of such a tensor is `H(t; z) = D_z log φ_z(t)`
+`z p` and a scale `D_z ≥ 0`. The *price* of such a tensor is `H(t; z) = D_z log φ_z(t)`
 (`Cslib.PartyTensor.PricedSpace.price`). Two axioms tie the placements together:
 
 * prices are unchanged by grouping legs and by adding legs with one-dimensional slots:
@@ -26,14 +26,12 @@ finite family `z` of points, a spectral point `φ_z` on the tensors whose party 
 * a wire costs at most its length: `D_z` times the wire exponent of two parties is at most the
   distance of their points (`PricedSpace.wire_le`).
 
-The model for these prices is [OpenAI2026HamiltonianPermanent, Section 2.1]. There a finite set
-`A` of sites of positive diameter carries the price `H_A = δ(A) log φ_A`, where the diagonal rate
-`δ(A) ≥ diam A` is the scale of that set; prices agree when one-dimensional slots are added and
-indices at one site are grouped, and the wire prices induce the distances, an equality where the
-second axiom asks only `≤`. A spectral space gives a priced space, with `φ_z` the spectral point of
-the occupied sites read through the grouping and `D_z` their diagonal rate; constructing that
-instance for spectral spaces and the priced cones of [Anonymous2026MonotoneCNF, Section 4.2]
-remains open in #8623. The price of the zero tensor, `-∞` in the paper, is not used here.
+The model for these prices is [OpenAI2026HamiltonianPermanent, Section 2.1]. Its price on
+a finite set `A` of positive diameter is `δ(A) log φ_A`, with wire prices equal to the
+distances. Here a spectral point is a multiplicative upper functional with cover subadditivity.
+The placements are pseudometric and the real-valued price of a zero array is zero, by
+`Real.log_zero`. The manuscript uses direct-sum additivity, metric sites and price `-∞` for a
+zero tensor. Nonnegative scales allow the diagonal rate of single-site placements to be zero.
 
 The labels (P1)–(P3) follow [Anonymous2026MonotoneCNF, Section 4.1]. The rules (P1) follow
 from the axioms of spectral points. A restriction does not raise
@@ -43,10 +41,11 @@ transport bound (P2) of [OpenAI2026HamiltonianPermanent, Lemma 2.1, Equation (2.
 `|H(t; z) - H(t; z')| ≤ ∑ p, d(z p, z' p) log q_p` for local dimensions `q_p`, follows by the
 paper's proof (`PricedSpace.transport`): place the legs at both families at once and move each leg
 along a wire of its dimension (`Cslib.PartyTensor.SpectralPoint.apply_push_le`). The cover bound
-`PricedSpace.price_le_of_coveredBy` is a step toward Equation (2.2) of that lemma, rule (P3).
-Subadditivity gives the logarithmic charge with the abstract placement scale `D_z`.
-Identifying that scale with the occupied sites' diagonal rate and establishing the lemma's
-closedness of price sublevels remain open in #8623.
+`PricedSpace.price_le_of_coveredBy` gives the charge of Equation (2.2), rule (P3), with the
+abstract placement scale `D_z`. The spectral-space construction specializes this bound to the
+diagonal rate of the occupied sites. Zariski closedness of price
+sublevels and the priced-cone instance of
+[Anonymous2026MonotoneCNF, Section 4.2] remain open in #8623.
 
 The *weighted price* of a tensor with real weights on the letters of its legs
 [OpenAI2026HamiltonianPermanent, Equation (11.1)] is the supremum over `h ≥ 1` and the weights
@@ -67,8 +66,8 @@ the grouped power onto the words of weight `w p` (`PartyTensor.sector`,
 * `Cslib.PartyTensor.PricedSpace.price_push`, `PricedSpace.price_le_of_le`,
   `PricedSpace.price_mul`, `PricedSpace.price_const`: the rules (P1).
 * `Cslib.PartyTensor.PricedSpace.transport` gives the transport bound (P2) in priced spaces.
-* `Cslib.PartyTensor.PricedSpace.price_le_of_coveredBy` gives the abstract-scale cover bound,
-  a step toward [OpenAI2026HamiltonianPermanent, Lemma 2.1, Equation (2.2)] tracked in #8623.
+* `Cslib.PartyTensor.PricedSpace.price_le_of_coveredBy` gives the cover bound with the placement's
+  abstract scale, after [OpenAI2026HamiltonianPermanent, Lemma 2.1, Equation (2.2)].
 * `Cslib.PartyTensor.PricedSpace.price_le_card_log`: a nonzero tensor at points within distance
   one of a single point costs at most the logarithms of its local dimensions.
 * `Cslib.PartyTensor.PricedSpace.le_weightedPrice`: each nonzero sector bounds the weighted price
@@ -90,15 +89,16 @@ open Finset
 
 /-- A *priced space*: a pseudometric space with a spectral point and a scale for each finite family
 of points, whose prices `scale z * log (point z t)` are unchanged by grouping legs and adding legs
-with one-dimensional slots, and in which a wire costs at most its length. These are the spectral
-prices of [OpenAI2026HamiltonianPermanent, Section 2.1], with the scale of a family the diagonal
-rate `δ(A)` of its set `A` of points; there the wire prices equal the distances. -/
+with one-dimensional slots, and in which a wire costs at most its length. The scale is nonnegative
+for every placement. In the model of [OpenAI2026HamiltonianPermanent, Section 2.1], the scale is
+the diagonal rate of the occupied sites, and the wire prices equal the distances. -/
 structure PricedSpace (K : Type) [Field K] (X : Type*) [PseudoMetricSpace X] where
   /-- The spectral point on the tensors placed at a finite family of points. -/
   point : ∀ {I : Type} [Fintype I] [DecidableEq I], (I → X) → SpectralPoint K I
   /-- The scale `D_z` of the prices at a finite family of points. -/
   scale : ∀ {I : Type} [Fintype I] [DecidableEq I], (I → X) → ℝ
-  scale_pos : ∀ {I : Type} [Fintype I] [DecidableEq I] (z : I → X), 0 < scale z
+  /-- The scale may vanish, as it does for a spectral placement at a single site. -/
+  scale_nonneg : ∀ {I : Type} [Fintype I] [DecidableEq I] (z : I → X), 0 ≤ scale z
   /-- **Grouping.** Giving the legs of `t` to the parties `π` and placing the parties at `z` costs
   what placing the legs at `z ∘ π` costs: legs at one point are grouped, and parties with no leg
   carry one-dimensional slots. -/
@@ -118,6 +118,17 @@ sum of the weights of its letters. -/
     (wt : ∀ p, t.Index p → ℝ) (h : ℕ) (w : I → ℝ) : PartyTensor K I :=
   (t ^ h).withEntry fun x =>
     if ∀ p, ∑ e : Fin h, wt p (x p e) = w p then (t ^ h).entry x else 0
+
+-- Even with no parties, a nonzero entry has a reciprocal that produces a restriction of unit value.
+private theorem UpperFunctional.pos_of_entry_ne_zero {K I : Type} [Field K] [Fintype I]
+    [DecidableEq I] (F : UpperFunctional K I) {t : PartyTensor K I} {y : ∀ p, t.Index p}
+    (hy : t.entry y ≠ 0) : 0 < F t := by
+  let u := t.withEntry fun _ => (t.entry y)⁻¹
+  have hle : (1 : PartyTensor K I) ≤ t * u :=
+    le_of_entry_eq (fun p _ => (y p, y p)) (fun _ => (mul_inv_cancel₀ hy).symm)
+  have h := F.le_mul hle
+  rw [F.map_one] at h
+  exact pos_of_mul_pos_left (zero_lt_one.trans_le h) (F.nonneg u)
 
 namespace PricedSpace
 
@@ -141,18 +152,14 @@ private theorem price_le_price_add (z z' : I → X) (t : PartyTensor K I) {y : �
     (hy : t.entry y ≠ 0) :
     P.price z t ≤ P.price z' t + ∑ p, dist (z p) (z' p) * Real.log (Fintype.card (t.Index p)) := by
   classical
-  rcases isEmpty_or_nonempty I with hI | hI
-  · have : z = z' := funext fun p => (hI.false p).elim
-    subst this
-    simp
   set F := P.point (Sum.elim z z')
   set S := P.scale (Sum.elim z z')
   have hz : P.price z t = S * Real.log (F (push Sum.inl t)) :=
     (P.price_push (Sum.elim z z') Sum.inl t).symm
   have hz' : P.price z' t = S * Real.log (F (push Sum.inr t)) :=
     (P.price_push (Sum.elim z z') Sum.inr t).symm
-  have h0 : 1 ≤ F (push Sum.inl t) := F.toUpperFunctional.one_le (y := fun _ j => y j.val) hy
-  have h1 : 1 ≤ F (push Sum.inr t) := F.toUpperFunctional.one_le (y := fun _ j => y j.val) hy
+  have hleft := F.toUpperFunctional.pos_of_entry_ne_zero (push_entry_ne_zero Sum.inl hy)
+  have hright := F.toUpperFunctional.pos_of_entry_ne_zero (push_entry_ne_zero Sum.inr hy)
   have hq (p : I) : (1 : ℝ) ≤ Fintype.card (t.Index p) := by
     exact_mod_cast Fintype.card_pos_iff.2 ⟨y p⟩
   have hpos : 0 < ∏ p, (Fintype.card (t.Index p) : ℝ) ^ F.wireExponent (Sum.inl p) (Sum.inr p) :=
@@ -160,15 +167,15 @@ private theorem price_le_price_add (z z' : I → X) (t : PartyTensor K I) {y : �
   have hlog : Real.log (F (push Sum.inl t)) ≤
       ∑ p, F.wireExponent (Sum.inl p) (Sum.inr p) * Real.log (Fintype.card (t.Index p)) +
         Real.log (F (push Sum.inr t)) := by
-    refine (Real.log_le_log (by linarith) (F.apply_push_le Sum.inl Sum.inr t)).trans_eq ?_
-    rw [Real.log_mul hpos.ne' (by linarith), Real.log_prod (fun p _ =>
+    refine (Real.log_le_log hleft (F.apply_push_le Sum.inl Sum.inr t)).trans_eq ?_
+    rw [Real.log_mul hpos.ne' hright.ne', Real.log_prod (fun p _ =>
       (Real.rpow_pos_of_pos (by linarith [hq p]) _).ne')]
     exact congrArg (· + _) (Finset.sum_congr rfl fun p _ => Real.log_rpow (by linarith [hq p]) _)
   rw [hz, hz']
   calc S * Real.log (F (push Sum.inl t))
       ≤ S * (∑ p, F.wireExponent (Sum.inl p) (Sum.inr p) *
           Real.log (Fintype.card (t.Index p)) + Real.log (F (push Sum.inr t))) :=
-        mul_le_mul_of_nonneg_left hlog (P.scale_pos _).le
+        mul_le_mul_of_nonneg_left hlog (P.scale_nonneg _)
     _ = S * Real.log (F (push Sum.inr t)) + ∑ p, (S * F.wireExponent (Sum.inl p) (Sum.inr p)) *
           Real.log (Fintype.card (t.Index p)) := by
         rw [mul_add, Finset.mul_sum, add_comm]
@@ -191,36 +198,27 @@ theorem transport (z z' : I → X) (t : PartyTensor K I) {y : ∀ p, t.Index p}
   simp only [dist_comm (z' _)] at this
   linarith
 
-/-- **(P1), restrictions.** A nonzero restriction of a tensor costs at most the tensor. Without
-parties, a restriction is an equivalence. -/
+/-- **(P1), restrictions.** A nonzero restriction of a tensor costs at most the tensor. -/
 theorem price_le_of_le (z : I → X) {s t : PartyTensor K I} (hst : s ≤ t)
-    {y : ∀ p, s.Index p} (hs : s.entry y ≠ 0) : P.price z s ≤ P.price z t := by
-  rcases isEmpty_or_nonempty I with hI | hI
-  · obtain ⟨L, hL⟩ := id hst
-    have hts : t ≤ s := le_of_entry_eq (fun p => isEmptyElim p) fun x => by
-      rw [hL, localApply, Fintype.sum_eq_single x fun x' hx' =>
-        absurd (funext fun p => isEmptyElim p) hx']
-      simp
-    rw [price, price, (P.point z).toUpperFunctional.congr ⟨hst, hts⟩]
-  have h1 := (P.point z).toUpperFunctional.one_le hs
-  have h2 : P.point z s ≤ P.point z t := (P.point z).toUpperFunctional.monotone hst
-  exact mul_le_mul_of_nonneg_left (Real.log_le_log (by linarith) h2) (P.scale_pos z).le
+    {y : ∀ p, s.Index p} (hs : s.entry y ≠ 0) : P.price z s ≤ P.price z t :=
+  mul_le_mul_of_nonneg_left (Real.log_le_log
+    ((P.point z).toUpperFunctional.pos_of_entry_ne_zero hs)
+    ((P.point z).toUpperFunctional.monotone hst)) (P.scale_nonneg z)
 
 /-- **(P1), products.** Prices add on products of nonzero tensors. -/
-theorem price_mul [Nonempty I] (z : I → X) {s t : PartyTensor K I} {y : ∀ p, s.Index p}
+theorem price_mul (z : I → X) {s t : PartyTensor K I} {y : ∀ p, s.Index p}
     {y' : ∀ p, t.Index p} (hs : s.entry y ≠ 0) (ht : t.entry y' ≠ 0) :
     P.price z (s * t) = P.price z s + P.price z t := by
-  have h1 := (P.point z).toUpperFunctional.one_le hs
-  have h2 := (P.point z).toUpperFunctional.one_le ht
-  have hmul : P.point z (s * t) = P.point z s * P.point z t := (P.point z).map_mul s t
-  rw [price, price, price, hmul, Real.log_mul (by positivity) (by positivity), mul_add]
+  have hleft := (P.point z).toUpperFunctional.pos_of_entry_ne_zero hs
+  have hright := (P.point z).toUpperFunctional.pos_of_entry_ne_zero ht
+  rw [price, price, price, (P.point z).map_mul s t, Real.log_mul hleft.ne' hright.ne', mul_add]
 
 /-- **(P1), one point.** A nonzero tensor with all its legs at one point has price zero: grouped at
 one party, it has spectral value `1`. -/
 theorem price_const (z₀ : X) {t : PartyTensor K I} {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) :
     P.price (fun _ => z₀) t = 0 := by
   have hpush := P.price_push (fun _ : Unit => z₀) (fun _ : I => ()) t
-  have hs : (push (fun _ : I => ()) t).entry (fun _ j => y j.val) ≠ 0 := h
+  have hs := push_entry_ne_zero (fun _ : I => ()) h
   have h1 : P.point (fun _ : Unit => z₀) (push (fun _ : I => ()) t) = 1 :=
     le_antisymm ((P.point _).toUpperFunctional.push_const_le () t)
       ((P.point _).toUpperFunctional.one_le hs)
@@ -239,43 +237,45 @@ theorem price_le_card_log (z : I → X) (o : X) (hz : ∀ p, dist (z p) o ≤ 1)
     exact_mod_cast Fintype.card_pos_iff.2 ⟨y p⟩
   exact mul_le_of_le_one_left (Real.log_nonneg hcard) (hz p)
 
-/-- A step toward the sum rule of [OpenAI2026HamiltonianPermanent, Lemma 2.1, Equation (2.2)],
-rule (P3) of [Anonymous2026MonotoneCNF, Section 4.1]. A cover of a nonzero tensor by `L`
-tensors, each zero or of price at most `c`, costs at most `c + D_z log L` at the placement's
-abstract scale `D_z`. Constructing the priced-space instance for spectral spaces and identifying
-its scale with the diagonal rate of the occupied sites remain open in #8623. -/
+/-- A cover of a nonzero tensor by `L` tensors, each zero or of price at most `c`, costs
+at most `c + D_z log L` at the placement's scale `D_z`. This is the abstract-scale form of
+[OpenAI2026HamiltonianPermanent, Lemma 2.1, Equation (2.2)], rule (P3) of
+[Anonymous2026MonotoneCNF, Section 4.1]. -/
 theorem price_le_of_coveredBy (z : I → X) {L : ℕ} {s : PartyTensor K I}
     {b : Fin L → PartyTensor K I} (hs : s.CoveredBy b) {y : ∀ p, s.Index p} (hy : s.entry y ≠ 0)
     {c : ℝ} (hb : ∀ k, (∀ x, (b k).entry x = 0) ∨ P.price z (b k) ≤ c) :
     P.price z s ≤ c + P.scale z * Real.log L := by
-  have hD := P.scale_pos z
-  have hF (k : Fin L) : P.point z (b k) ≤ Real.exp (c / P.scale z) := by
-    rcases hb k with h0 | hk
-    · rw [(P.point z).toUpperFunctional.eq_zero h0]
+  let F := P.point z
+  simp only [price] at hb ⊢
+  have hr' := P.scale_nonneg z
+  generalize P.scale z = r at hr' hb ⊢
+  have hpos := F.toUpperFunctional.pos_of_entry_ne_zero hy
+  have hsum := F.le_sum s b hs
+  rcases hr'.eq_or_lt with hzero | hrpos
+  · subst r
+    simp only [zero_mul, add_zero]
+    obtain ⟨k, x, hx⟩ := hs.exists_entry_ne_zero hy
+    rcases hb k with h | h
+    · exact (hx (h x)).elim
+    · simpa using h
+  have hF (k : Fin L) : F (b k) ≤ Real.exp (c / r) := by
+    rcases hb k with hzero | hk
+    · rw [F.toUpperFunctional.eq_zero hzero]
       exact (Real.exp_pos _).le
-    · by_cases hpos : 0 < P.point z (b k)
-      · rw [← Real.exp_log hpos]
-        exact Real.exp_le_exp.2 ((le_div_iff₀ hD).2 (by rw [mul_comm]; exact hk))
-      · exact (not_lt.1 hpos).trans (Real.exp_pos _).le
-  have hpos : 0 < P.point z s := by
-    let u := s.withEntry (fun _ => (s.entry y)⁻¹)
-    have hle : (1 : PartyTensor K I) ≤ s * u :=
-      le_of_entry_eq (fun p _ => (y p, y p)) (fun _ => (mul_inv_cancel₀ hy).symm)
-    have h := (P.point z).toUpperFunctional.le_mul hle
-    rw [(P.point z).map_one] at h
-    exact (pos_of_mul_pos_left (zero_lt_one.trans_le h) ((P.point z).nonneg u))
-  have hsum : P.point z s ≤ L * Real.exp (c / P.scale z) := by
-    refine ((P.point z).toUpperFunctional.le_sum s b hs).trans ?_
+    · by_cases hp : 0 < F (b k)
+      · rw [← Real.exp_log hp]
+        exact Real.exp_le_exp.2 ((le_div_iff₀ hrpos).2 (by rwa [mul_comm]))
+      · exact (not_lt.1 hp).trans (Real.exp_pos _).le
+  have hbound : F s ≤ L * Real.exp (c / r) := by
+    refine hsum.trans ?_
     simpa using Finset.sum_le_sum fun k (_ : k ∈ univ) => hF k
-  have hL := (pos_of_mul_pos_left (hpos.trans_le hsum) (Real.exp_pos _).le).ne'
-  rw [price]
-  calc P.scale z * Real.log (P.point z s)
-      ≤ P.scale z * Real.log (L * Real.exp (c / P.scale z)) :=
-        mul_le_mul_of_nonneg_left (Real.log_le_log hpos hsum) hD.le
-    _ = c + P.scale z * Real.log L := by
-        rw [Real.log_mul hL (Real.exp_pos _).ne', Real.log_exp, mul_add,
-          mul_div_cancel₀ _ hD.ne']
-        ring
+  have hL := (pos_of_mul_pos_left (hpos.trans_le hbound) (Real.exp_pos _).le).ne'
+  calc
+    r * Real.log (F s) ≤ r * Real.log (L * Real.exp (c / r)) :=
+      mul_le_mul_of_nonneg_left (Real.log_le_log hpos hbound) hrpos.le
+    _ = c + r * Real.log L := by
+      rw [Real.log_mul hL (Real.exp_pos _).ne', Real.log_exp, mul_add,
+        mul_div_cancel₀ _ hrpos.ne', add_comm]
 
 /-- The *weighted price* of `t` with weights `wt` on the letters of its legs, placed at `z`
 [OpenAI2026HamiltonianPermanent, Equation (11.1)]: the supremum over `h ≥ 1` and `w` of

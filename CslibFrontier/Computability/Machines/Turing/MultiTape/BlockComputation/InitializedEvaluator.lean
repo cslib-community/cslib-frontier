@@ -89,44 +89,13 @@ theorem start_inSpace : ComputableInSpace (start (Q := Q) k s)
     (ConcreteEvaluator.encState (k := k) (Q := Q)))
   exact (budget_comp_linear hinl (Initializer.prepare_inSpace k s)).of_enc_eq fun _ => rfl
 
-/-- Initializer clocks need no input; evaluator clocks preserve the original-input queries. -/
-theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) :=
-  sumElim (budget_const (encIn := Initializer.encState) (encB := encNat) 0)
-    (ConcreteEvaluator.machine_query_inSpace M e)
-
-/-- Native transitions cover streamed growth, handoff and concrete evaluator execution. -/
-theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
-      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
-  have hs := fst Initializer.encState (encSilentOption encBool)
-  have hinl := of_inO (ComputableInO.inl Initializer.encState
-    (ConcreteEvaluator.encState (k := k) (Q := Q)))
-  have hinr := of_inO (ComputableInO.inr Initializer.encState
-    (ConcreteEvaluator.encState (k := k) (Q := Q)))
-  have hrun := budget_comp_linear hinl (budget_comp_linear (Initializer.step_inSpace k) hs)
-  have hresume := budget_comp_linear hinr (budget_comp_linear resume_inSpace hs)
-  have hhalt := budget_comp_linear (Initializer.machine_halted_inSpace k) hs
-  have hleft := budget_ite hhalt hresume hrun
-  have hright := budget_comp_linear hinr (ConcreteEvaluator.machine_next_inSpace M e)
-  exact sumElimFst hleft hright
-
-/-- Both phases keep their result in state and emit no intermediate word. -/
-theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
-      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
-  budget_const []
-
-/-- Initialization remains live until handoff; concrete evaluation decides final completion. -/
-theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) :=
-  sumElim (budget_const (encIn := Initializer.encState) (encB := encBool) false)
-    (ConcreteEvaluator.machine_halted_inSpace M e)
-
-/-- The final bank is read from the actual returned state. -/
-theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
-  budget_const []
+/-- Native linear-space certificates for both phases and their handoff. -/
+theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
+    (machine M e).LinearSpace encState :=
+  have hinit := Initializer.machine_linearSpace k
+  have heval := ConcreteEvaluator.machine_linearSpace M e
+  .sumHandoff _ hinit.query hinit.next hinit.halted heval.query heval.next heval.halted
+    resume_inSpace (budget_const [])
 
 omit [Finite Q] in
 /-- Decode only returned active evaluator banks; incomplete or suspended states give no decision. -/
@@ -182,9 +151,9 @@ through `start`, and a returned bank's root is classified by `outcome`. -/
   machine := machine M e
   start := start k s
   outcome := outcome e
-  machine_query_inSpace := machine_query_inSpace M e
-  machine_next_inSpace := machine_next_inSpace M e
-  machine_halted_inSpace := machine_halted_inSpace M e
+  machine_query_inSpace := (machine_linearSpace M e).query
+  machine_next_inSpace := (machine_linearSpace M e).next
+  machine_halted_inSpace := (machine_linearSpace M e).halted
   start_inSpace := start_inSpace
   outcome_inSpace := outcome_inSpace e
 

@@ -102,10 +102,6 @@ open Cslib.Electrical.Text
 
 /-! ### Numbers -/
 
-/-- Whether `c` may occur in a number. -/
-def isNumChar (c : Char) : Bool :=
-  c.isDigit || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E'
-
 /-- A `0` before a leading `.` (after an optional sign), so that `.95` reads as `0.95`. -/
 def leadZero : List Char → List Char
   | '+' :: '.' :: cs => '+' :: '0' :: '.' :: cs
@@ -398,20 +394,6 @@ private theorem pword_lit {w : List Char} (hne : w ≠ [])
 private theorem pword_printValue {q : ℚ} (hq : isDecimal q = true) : PWord (printValue q) := by
   refine ⟨isWord_printValue hq, fun h => ?_⟩
   rcases printValue_chars '!' h with h | h | h <;> revert h <;> decide
-
-private theorem mem_intercalate :
-    ∀ {ws : List (List Char)} {c : Char}, c ∈ [' '].intercalate ws → c = ' ' ∨ ∃ w ∈ ws, c ∈ w
-  | [], _, h => by simp at h
-  | [w], _, h => .inr ⟨w, by simp, by simpa using h⟩
-  | w :: w' :: ws, c, h => by
-    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at h
-    rcases h with (h | h) | h
-    · exact .inr ⟨w, by simp, h⟩
-    · simp only [List.mem_singleton] at h
-      exact .inl h
-    · rcases mem_intercalate h with h | ⟨v, hv, hc⟩
-      · exact .inl h
-      · exact .inr ⟨v, List.mem_cons_of_mem _ hv, hc⟩
 
 private theorem words_strip_line {ws : List (List Char)} (hw : ∀ w ∈ ws, PWord w) :
     words (stripComment ([' '].intercalate ws)) = ws := by

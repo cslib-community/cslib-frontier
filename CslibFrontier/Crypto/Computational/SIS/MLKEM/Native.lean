@@ -173,7 +173,7 @@ theorem modulusSwitchResidue_natCast (q p x : ℕ) :
     rw [roundDiv]
     push_cast
     ring_nf
-  rw [ZMod.modulusSwitchResidue, hdiv, ← Int.natCast_mod, Int.toNat_natCast]
+  rw [ZMod.modulusSwitchResidue, hdiv, ← Int.natCast_emod, Int.toNat_natCast]
 
 /-- Native compression computes `compressPoly`. -/
 theorem compressResidues_polyResidues {n q : ℕ} (d : ℕ) (f : Fin n → ZMod q) :

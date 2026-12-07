@@ -483,11 +483,6 @@ noncomputable def obliviousImpl {U V w base : ℕ}
   initInv := fun ν₀ =>
     (∀ t ∈ ν₀.support, EpochRep U V w base (EpochState.empty U) t.latent t.data) ∧
       ∃ mem₀ : ℕ → ℕ, ∀ t ∈ ν₀.support, ∀ addr < base, t.data.mem addr = mem₀ addr
-  validOp := fun _ o =>
-    match o with
-    | .query _ => True
-    | .insert _ v => v < V
-    | .delete _ => True
   encode := resizableEncode
   decode := resizableDecode
   bounded := fun hinv _ ht => (hinv.1 _ ht).compacted_rep.bounded
@@ -498,16 +493,6 @@ noncomputable def obliviousImpl {U V w base : ℕ}
     have hsp0 : epochSpaceBound U V w [] = compactedEpochWords U V w 0 0 := by
       simp [epochSpaceBound, EpochState.run, EpochState.empty]
     exact ⟨by rw [hfr]; exact Nat.le_add_right _ _, by rw [hfr, hsp0], (hinv.1 t ht).base_reg_eq⟩
-  arguments_fit := fun o hv_op => by
-    have hval : (Dynamic.spec U V U).valid (Dictionary.empty U) o := by
-      cases o with
-      | query _ => trivial
-      | insert _ _ =>
-        refine ⟨Or.inl ?_, hv_op⟩
-        rw [Dictionary.dom_empty, Finset.card_empty]
-        exact hU_pos
-      | delete _ => trivial
-    exact fits_resizableEncode hw2 hU hV hval
   init_exec := fun {x₀} hx₀ hfr₀ _ hfit₀ => by
     rw [epochSpaceBound_nil] at hfit₀ ⊢
     obtain ⟨y, hex_init, hrep_y, hbel_y⟩ :=

@@ -133,7 +133,7 @@ private theorem invariant_jacobiInit (p : ℕ × ℕ) : Invariant p (jacobiInit 
     simp [sign, jacobiSym.zero_right, jacobiSym.one_right]
   · refine ⟨?_, Nat.mod_lt _ (by omega), le_max_left _ _⟩
     simp only [sign, Bool.false_eq_true, ite_false, one_mul]
-    rw [jacobiSym.mod_left, Int.natCast_mod]
+    rw [jacobiSym.mod_left, Int.natCast_emod]
 
 /-- One step preserves the signed symbol. -/
 private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
@@ -163,7 +163,7 @@ private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
     have : NeZero (n / 2) := ⟨by omega⟩
     conv_lhs => rw [show n = 2 * (n / 2) by omega]
     rw [jacobiSym.mul_right, ← jacobiSym.legendreSym.to_jacobiSym, hodd, one_mul,
-      jacobiSym.mod_left, Int.natCast_mod]
+      jacobiSym.mod_left, Int.natCast_emod]
   · -- `a` even, `n` odd: the second supplementary law
     rw [sign_xor, mul_assoc]
     congr 1
@@ -177,7 +177,7 @@ private theorem sign_mul_jacobiSym_jacobiStep {s : State} (hs : s.num < s.mod) :
     rw [sign_xor, mul_assoc]
     congr 1
     rw [← jacobiSym.quadratic_reciprocity_if (a := a) (b := n) (by omega) (by omega),
-      jacobiSym.mod_left (n : ℤ) a, ← Int.natCast_mod]
+      jacobiSym.mod_left (n : ℤ) a, ← Int.natCast_emod]
     split_ifs with h4
     · simp [sign, h4.1, h4.2]
     · simp only [not_and] at h4

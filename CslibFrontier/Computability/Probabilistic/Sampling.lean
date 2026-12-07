@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.PPT.Composition
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 
 /-!
 # Certified fair-bit and word sampling
@@ -35,7 +35,7 @@ Adapted from Cslib/Computability/Probabilistic/Sampling.lean on the cslib `crypt
 `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the existing encodings and common machine.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability
 

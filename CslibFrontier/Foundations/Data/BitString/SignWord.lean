@@ -38,7 +38,7 @@ open scoped RealInnerProductSpace
 variable {X : Type*} [Fintype X]
 
 /-- The `±1` word of a Boolean function, as a vector of `EuclideanSpace ℝ X`. -/
-noncomputable def signWord (f : X → Bool) : EuclideanSpace ℝ X :=
+@[expose] noncomputable def signWord (f : X → Bool) : EuclideanSpace ℝ X :=
   WithLp.toLp 2 fun x => signVal (f x)
 
 /-- The inner product of two sign vectors is the sign correlation of the words. -/
