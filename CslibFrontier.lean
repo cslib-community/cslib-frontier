@@ -7067,6 +7067,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SpectralSample
 public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
 public import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
+public import CslibFrontier.Logics.Propositional.Frege.Basis
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 public import CslibFrontier.Algorithms.Lean.StableMatching.Roommates
 public import CslibFrontier.Computability.Complexity.Classes.PP.TruthTable
