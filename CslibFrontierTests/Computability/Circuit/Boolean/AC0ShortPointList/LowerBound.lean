@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Lowe
 /-!
 # Tests for `AC0ShortPointList.LowerBound`
 
-Concrete checks exercising `goldreichTal`, `exists_two_rpow_le_size_goldreichTal_depthWith`,
-`exists_two_rpow_le_size_goldreichTal_depth`, and `goldreichTal_notMem_AC0`.
+Concrete checks exercising `goldreichTal` (explicit depth-1 circuit and `n = 8` cancellation) and
+`goldreichTal_notMem_AC0`.
 -/
 
 public section
@@ -45,26 +45,6 @@ example :
     goldreichTal 8 ![true, true, true, false, true, true, false, false] = false ∧
     goldreichTal 8 ![true, true, true, false, true, false, false, false] = true := by
   decide
-
-example :
-    ∃ c : ℝ, 0 < c ∧
-      ∀ᶠ n : ℕ in Filter.atTop,
-        ∀ C : Circuit Unbounded.signature n 1,
-          C.depthWith Unbounded.andOrCost ≤ 3 →
-          C.Computes Unbounded.interpretation (single (goldreichTal n)) →
-          (2 : ℝ) ^ (c * ((n : ℝ) * Real.log (n : ℝ)) ^ (((3 - 1 : ℕ) : ℝ)⁻¹)) ≤
-            (C.size : ℝ) :=
-  exists_two_rpow_le_size_goldreichTal_depthWith (d := 3) (by omega)
-
-example :
-    ∃ c : ℝ, 0 < c ∧
-      ∀ᶠ n : ℕ in Filter.atTop,
-        ∀ C : Circuit Unbounded.signature n 1,
-          C.depth ≤ 3 →
-          C.Computes Unbounded.interpretation (single (goldreichTal n)) →
-          (2 : ℝ) ^ (c * ((n : ℝ) * Real.log (n : ℝ)) ^ (((3 - 1 : ℕ) : ℝ)⁻¹)) ≤
-            (C.size : ℝ) :=
-  exists_two_rpow_le_size_goldreichTal_depth (d := 3) (by omega)
 
 example :
     [true, true, true, false] ∈ Language.ofSlices goldreichTal ∧

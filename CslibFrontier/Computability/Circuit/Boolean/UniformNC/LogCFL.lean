@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
-public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 import CslibFrontier.Computability.Circuit.Boolean.RevHeap
+import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Machines.AuxPDA.SurfaceRadix
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
@@ -82,19 +82,11 @@ Given a finite-state, finite-stack-alphabet binary `AuxPDA` running in work spac
 * The unbounded fan-in counterpart replaces each reverse-heap `OR`-tree with a single unbounded
   `OR` gate, achieving depth `≤ 2 * R + 5 = O(log n)` (`AC 1`).
 
-## Main definitions
-
-* `Cslib.Circuits.Boolean.BalancedContraction.numGates`,
-  `Cslib.Circuits.Boolean.BalancedContraction.depthBound`,
-  `Cslib.Circuits.Boolean.BalancedContraction.circuit`: reusable fan-in-2 De Morgan balanced
-  tree-contraction circuit builder over `Fin S` vertices and `R` contraction rounds.
-
 ## Main results
 
-* `Cslib.Circuits.Boolean.BalancedContraction.size_circuit`,
-  `Cslib.Circuits.Boolean.BalancedContraction.depth_circuit_le`,
-  `Cslib.Circuits.Boolean.BalancedContraction.eval_circuit_eq_true_iff`: exact gate count,
-  `O(R · log S)` depth bound, and equivalence with `balancedCircuit.Eval .output`.
+* `Cslib.Circuits.Boolean.BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL`:
+  logspace-uniform semi-unbounded balanced-contraction specification for every language in
+  `LogCFL encBits`.
 * `Cslib.Circuits.Boolean.LogCFL_subset_AC_one`: **Non-uniform `LogCFL ⊆ AC¹`**
   (`AC 1` is non-uniform `AC¹/poly`; weakens [Venkateswaran1991]'s uniform `SAC¹` bound).
 * `Cslib.Circuits.Boolean.LogCFL_subset_LUniformNC_two`: **`LogCFL ⊆ L`-uniform `NC²`**
@@ -106,13 +98,13 @@ Given a finite-state, finite-stack-alphabet binary `AuxPDA` running in work spac
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.7][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 * [A. Borodin, *On Relating Time and Space to Size and Depth*][Borodin1977]
 * [W. L. Ruzzo, *Tree-size bounded alternation*][Ruzzo1980]
 * [I. H. Sudborough, *On the tape complexity of deterministic context-free
   languages*][Sudborough1978]
 * [H. Venkateswaran, *Properties that characterize LOGCFL*][Venkateswaran1991]
-* [H. Vollmer, *Introduction to Circuit Complexity*, Chapter 4][Vollmer1999]
+* [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999]
 -/
 
 public section
@@ -568,60 +560,60 @@ end Gadgets
 namespace BalancedContraction
 
 /-- Number of clauses in each `Q`-round disjunction (`S² + 2S`). -/
-@[expose] def maxFanIn (S : ℕ) : ℕ := S * S + 2 * S
+private def maxFanIn (S : ℕ) : ℕ := S * S + 2 * S
 
 /-- Binary height `Nat.size (S² + 2S)` of each uniform reverse-heap `OR`-tree. -/
-@[expose] def treeHeight (S : ℕ) : ℕ := Nat.size (maxFanIn S)
+private def treeHeight (S : ℕ) : ℕ := Nat.size (maxFanIn S)
 
 /-- Padded leaf count `2 ^ treeHeight S` (`S² + 2S < treeLeaves S ≤ 2 * (S² + 2S)`). -/
-@[expose] def treeLeaves (S : ℕ) : ℕ := 2 ^ treeHeight S
+private def treeLeaves (S : ℕ) : ℕ := 2 ^ treeHeight S
 
 /-- Gate count `2 * treeLeaves S - 1` of one reverse-heap `OR`-tree. -/
-@[expose] def treeSize (S : ℕ) : ℕ := 2 * treeLeaves S - 1
+private def treeSize (S : ℕ) : ℕ := 2 * treeLeaves S - 1
 
 /-- Base-layer gate count (`S²` gates for `P₀` plus `6 * S⁴` gates for `Q₀`). -/
-@[expose] def baseSize (S : ℕ) : ℕ := S * S + 6 * ((S * S) * (S * S))
+private def baseSize (S : ℕ) : ℕ := S * S + 6 * ((S * S) * (S * S))
 
 /-- Gate count for all `P`-trees in one contraction round. -/
-@[expose] def roundPSize (S : ℕ) : ℕ := S * S * treeSize S
+private def roundPSize (S : ℕ) : ℕ := S * S * treeSize S
 
 /-- Gate count for all `Q`-trees in one contraction round. -/
-@[expose] def roundQSize (S : ℕ) : ℕ := (S * S) * (S * S) * treeSize S
+private def roundQSize (S : ℕ) : ℕ := (S * S) * (S * S) * treeSize S
 
 /-- Total gates per contraction round. -/
-@[expose] def roundSize (S : ℕ) : ℕ := roundPSize S + roundQSize S
+private def roundSize (S : ℕ) : ℕ := roundPSize S + roundQSize S
 
 /-- Starting gate index of the final output `OR`-tree. -/
-@[expose] def outOffset (S R : ℕ) : ℕ := baseSize S + R * roundSize S
+private def outOffset (S R : ℕ) : ℕ := baseSize S + R * roundSize S
 
 /-- Total number of gates in the fan-in-2 balanced tree-contraction circuit. -/
-@[expose] def numGates (S R : ℕ) : ℕ := outOffset S R + treeSize S
+private def numGates (S R : ℕ) : ℕ := outOffset S R + treeSize S
 
 /-- Explicit upper bound `3 + (R + 1) * (1 + treeHeight S)` on circuit depth. -/
-@[expose] def depthBound (S R : ℕ) : ℕ := 3 + (R + 1) * (1 + treeHeight S)
+private def depthBound (S R : ℕ) : ℕ := 3 + (R + 1) * (1 + treeHeight S)
 
 /-- Flat index `((u * S + v) * S + x) * S + y` of a quadruple `(u, v, x, y) ∈ (Fin S)⁴`. -/
-@[expose] def quadIdx (S u v x y : ℕ) : ℕ := ((u * S + v) * S + x) * S + y
+private def quadIdx (S u v x y : ℕ) : ℕ := ((u * S + v) * S + x) * S + y
 
 /-- Zero-based gate index for `P(r, u, v)`. -/
-@[expose] def pGateIdx (S r u v : ℕ) : ℕ :=
+private def pGateIdx (S r u v : ℕ) : ℕ :=
   if r = 0 then u * S + v
   else baseSize S + (r - 1) * roundSize S + (u * S + v) * treeSize S + (treeSize S - 1)
 
 /-- Zero-based gate index for `Q(r, u, v, x, y)`. -/
-@[expose] def qGateIdx (S r u v x y : ℕ) : ℕ :=
+private def qGateIdx (S r u v x y : ℕ) : ℕ :=
   if r = 0 then S * S + quadIdx S u v x y * 6 + 5
   else baseSize S + (r - 1) * roundSize S + roundPSize S +
     quadIdx S u v x y * treeSize S + (treeSize S - 1)
 
 /-- Wire number for `P(r, u, v)` on `n` inputs. -/
-@[expose] def pWire (n S r u v : ℕ) : ℕ := n + pGateIdx S r u v
+private def pWire (n S r u v : ℕ) : ℕ := n + pGateIdx S r u v
 
 /-- Wire number for `Q(r, u, v, x, y)` on `n` inputs. -/
-@[expose] def qWire (n S r u v x y : ℕ) : ℕ := n + qGateIdx S r u v x y
+private def qWire (n S r u v x y : ℕ) : ℕ := n + qGateIdx S r u v x y
 
 /-- Designated output wire number of the circuit. -/
-@[expose] def outWire (n S R : ℕ) : ℕ := n + outOffset S R + (treeSize S - 1)
+private def outWire (n S R : ℕ) : ℕ := n + outOffset S R + (treeSize S - 1)
 
 private theorem lt_treeLeaves (S : ℕ) : maxFanIn S < treeLeaves S :=
   Nat.lt_size_self (maxFanIn S)
@@ -719,7 +711,7 @@ private theorem qGateIdx_lt_round {S r u v x y : ℕ} (hS : 1 ≤ S)
 
 /-- Specification of the base `P₀`, base `Q₀`, start vertex, and accepting-vertex predicate for a
 balanced tree-contraction circuit on `n` input bits and `S` vertices. -/
-structure Spec where
+private structure Spec where
   /-- Input bit index read by base `P(0, u, v)`. -/
   pQuery : ℕ → ℕ → ℕ
   /-- Truth table of base `P(0, u, v)` as a function of the single bit `x[pQuery u v]`. -/
@@ -737,7 +729,7 @@ structure Spec where
 
 /-- Closed-form fan-in-2 De Morgan gate at zero-based index `i` of the `R`-round balanced
 contraction circuit on `n` inputs and `S` vertices. -/
-def gateCode (n S R : ℕ) (sp : Spec) (i : ℕ) : Op × List ℕ :=
+private def gateCode (n S R : ℕ) (sp : Spec) (i : ℕ) : Op × List ℕ :=
   if i < S * S then
     let u := i / S
     let v := i % S
@@ -812,10 +804,10 @@ def gateCode (n S R : ℕ) (sp : Spec) (i : ℕ) : Op × List ℕ :=
       (.or, [base + 2 * m, base + 2 * m + 1])
 
 /-- Full gate list of the fan-in-2 balanced tree-contraction circuit. -/
-@[expose] def gates (n S R : ℕ) (sp : Spec) : List (Op × List ℕ) :=
+private def gates (n S R : ℕ) (sp : Spec) : List (Op × List ℕ) :=
   (List.range (numGates S R)).map (gateCode n S R sp)
 
-@[simp] theorem length_gates (n S R : ℕ) (sp : Spec) :
+private theorem length_gates (n S R : ℕ) (sp : Spec) :
     (gates n S R sp).length = numGates S R := by
   simp only [gates, List.length_map, List.length_range]
 
@@ -974,7 +966,7 @@ private theorem isCodeFrom_gates {n S R : ℕ} {sp : Spec} (hS : 1 ≤ S) (hstar
 
 /-- **The fan-in-2 De Morgan balanced tree-contraction circuit** on `n` inputs, `S ≥ 1` vertices,
 and `R` contraction rounds. -/
-def circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
+private def circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
     Circuit signature n 1 :=
   (Circuit.ofCode n 1 (gates n S R sp, [outWire n S R])).get <| by
     rw [Circuit.isSome_ofCode_iff]
@@ -987,14 +979,9 @@ def circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
     omega
 
 /-- Exact serialized code of `BalancedContraction.circuit`. -/
-theorem code_circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
+private theorem code_circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
     (circuit n S R sp hS hstart).code = (gates n S R sp, [outWire n S R]) :=
   Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
-
-/-- Exact gate count of `BalancedContraction.circuit`. -/
-theorem size_circuit (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
-    (circuit n S R sp hS hstart).size = numGates S R := by
-  rw [← Circuit.length_code_fst, code_circuit, length_gates]
 
 private theorem round_add_lt_outOffset {S R r rem : ℕ} (hr : r < R) (hrem : rem < roundSize S) :
     baseSize S + r * roundSize S + rem < outOffset S R := by
@@ -1184,7 +1171,7 @@ private theorem depth_round_step_le {n S R r D : ℕ} {sp : Spec} (hS : 1 ≤ S)
     simpa only [qWire, qGateIdx, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
       Nat.add_sub_cancel, base] using htree
 
-theorem depth_circuit_le (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
+private theorem depth_circuit_le (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S) :
     (circuit n S R sp hS hstart).depth ≤ depthBound S R := by
   rw [← depthCode_code, code_circuit]
   set gs := gates n S R sp
@@ -1527,7 +1514,8 @@ private theorem eval_roundQ_iff {n S R r : ℕ} {sp : Spec} (hS : 1 ≤ S)
 /-- **Exact evaluation semantics of `BalancedContraction.circuit`**: agrees identically with
 `balancedCircuit.Eval .output` for any `stay`/`pushPop` relations matching the base truth tables
 on input `x`. -/
-theorem eval_circuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstart : sp.start < S)
+private theorem eval_circuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S)
+    (hstart : sp.start < S)
     (x : BitString n) (stay : Fin S → Fin S → Prop) (pp : Fin S → Fin S → Fin S → Fin S → Prop)
     (hP0 : ∀ u v : Fin S,
       (if (List.ofFn x).getD (sp.pQuery u.val v.val) false
@@ -1618,13 +1606,6 @@ theorem eval_circuit_eq_true_iff (n S R : ℕ) (sp : Spec) (hS : 1 ≤ S) (hstar
 section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-
-private theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
-    (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs :=
-  budget_prod (budget_const (encB := encOp) op)
-    ((budget_comp_linear (ComputableInSpace.delimit encNat) ha).of_enc_eq fun _ => by
-      simp only [encList_cons, encList_nil, List.append_nil, encBits_apply])
 
 private theorem oneBitGate_inSpace {n q : α → ℕ} {f0 f1 : α → Bool}
     (hn : ComputableInSpace n encIn encNat Bs)

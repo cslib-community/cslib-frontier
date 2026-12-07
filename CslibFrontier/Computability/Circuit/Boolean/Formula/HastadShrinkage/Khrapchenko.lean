@@ -353,11 +353,6 @@ theorem rpExpect_indicator {n : ℕ} (p : ℝ) (S : Finset (PartialAssignment (F
 theorem qParam_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) : 0 ≤ qParam p :=
   div_nonneg (by linarith) (by linarith)
 
-theorem rpWeight_eq_qParam_mul_update {n : ℕ} {p : ℝ} (hp1 : p ≠ 1)
-    {ρ : PartialAssignment (Fin n)} {i : Fin n} (hi : ρ i = none) (b : Bool) :
-    rpWeight p ρ = qParam p * rpWeight p (update ρ i (some b)) :=
-  rpWeight_eq_mul_update_some hp1 hi b
-
 end RandomRestrictionWeights
 
 section FiltersAndLifting
@@ -907,7 +902,7 @@ theorem rpProb_le_qParam_mul_of_update {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     ∑ ρ ∈ S, rpWeight p ρ
         = ∑ ρ ∈ S, qParam p * rpWeight p (f ρ) :=
           Finset.sum_congr rfl fun ρ hρ =>
-            rpWeight_eq_qParam_mul_update (ne_of_lt hp1) (hfree ρ hρ) val
+            rpWeight_eq_mul_update_some (ne_of_lt hp1) (hfree ρ hρ) val
     _ = qParam p * ∑ ρ ∈ S, rpWeight p (f ρ) := (Finset.mul_sum _ _ _).symm
     _ = qParam p * ∑ σ ∈ S.image f, rpWeight p σ := by rw [Finset.sum_image hinj]
     _ ≤ qParam p * ∑ σ ∈ T, rpWeight p σ :=

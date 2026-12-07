@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
@@ -243,18 +244,6 @@ private theorem listScanStep_inSpace :
     hnone
   exact (budget_ite hdone (budget_const none) (budget_optionSome hbody)).of_enc_eq fun p =>
     congrArg (encSilentOption encListScanState) (listScanStep_eq_ite p).symm
-
-/-- Split `encList encE l` at index `k < l.length` into the prefix encoding, the delimited `k`-th
-entry, and the suffix encoding. -/
-theorem encList_split_at {ε : Type} (encE : ε ↪ List Bool) (l : List ε)
-    {k : ℕ} (hk : k < l.length) :
-    encList encE l =
-      encList encE (l.take k) ++ delimit (encE l[k]) ++ encList encE (l.drop (k + 1)) := by
-  have hsplit : l = l.take k ++ [l[k]] ++ l.drop (k + 1) := by
-    rw [List.append_assoc, List.singleton_append, ← List.drop_eq_getElem_cons hk,
-      List.take_append_drop]
-  conv_lhs => rw [hsplit]
-  simp only [encList_append, encList_cons, encList_nil, List.append_nil]
 
 private theorem encList_take_succ {ε : Type} (encE : ε ↪ List Bool) (l : List ε)
     {k : ℕ} (hk : k < l.length) :

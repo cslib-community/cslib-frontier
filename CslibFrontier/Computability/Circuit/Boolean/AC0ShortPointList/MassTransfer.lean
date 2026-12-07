@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -86,7 +85,10 @@ private def HasCnfMassLe {m : ℕ} (b : ℕ) (f : BitString m → ℝ) (M : ℝ)
     ∀ x : BitString m, f x = ∑ i : Fin r, c i * cnfInd (J i) x
 
 /-- Signed `ℓ₁` mass `Mass_b(f)` of a real function `f : BitString m → ℝ` over exact expansions
-into width-`b` CNFs ([Li and Zhong][LiZhong2026], [Chukhin et al.][Chukhin2026]). -/
+into width-`b` CNFs ([Li and Zhong][LiZhong2026], [Chukhin et al.][Chukhin2026]).
+
+The intended domain is `1 ≤ b` (which ensures the expansion set is nonempty); at `b = 0`, any
+non-constant `f` has an empty width-`0` expansion set, yielding Lean's `Real.sInf ∅ = 0`. -/
 noncomputable def cnfMass {m : ℕ} (b : ℕ) (f : BitString m → ℝ) : ℝ :=
   sInf {M : ℝ | HasCnfMassLe b f M}
 
@@ -295,17 +297,6 @@ private theorem sum_rpWeight_split {m : ℕ} (p : ℝ) (S : Finset (Fin m))
   rw [hprod, mul_assoc]
   rfl
 
-/-- Evaluating a restricted CNF `H.restrictBy ρ` at `x` equals evaluating `H` at `ρ.fill x`. -/
-theorem eval_restrictBy_fill {V : Type*} (H : CNF V) (ρ : PartialAssignment V)
-    (x : V → Bool) : (H.restrictBy ρ).eval x = H.eval (ρ.fill x) := by
-  have hsame : (H.restrictBy ρ).eval x = (H.restrictBy ρ).eval (ρ.fill x) := by
-    rw [Bool.eq_iff_iff, CNF.eval_eq_true_iff, CNF.eval_eq_true_iff]
-    refine forall₂_congr fun c hc => ?_
-    rw [Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
-    refine exists_congr fun l => and_congr_right fun hl => ?_
-    rw [PartialAssignment.fill_of_eq_none (CNF.eq_none_of_mem_restrictBy hc hl)]
-  exact hsame.trans (CNF.eval_restrictBy (PartialAssignment.agrees_fill ρ x))
-
 private theorem eval_clause_eq_true_of_taut {m : ℕ} {c : Clause (Fin m)}
     {l₁ l₂ : Literal (Fin m)} (h1 : l₁ ∈ c) (h2 : l₂ ∈ c) (hfst : l₁.1 = l₂.1)
     (hsnd : l₁.2 ≠ l₂.2) (x : BitString m) : c.eval x = true := by
@@ -468,7 +459,7 @@ private theorem cnfMass_cons_restrictBy_wide_le {m b : ℕ} (hb : 1 ≤ b) (C : 
       by_cases hj : j ∈ S
       · rw [PartialAssignment.fill_of_eq_some (hcomb ρFals ⟨j, hj⟩), hneg_fill ⟨j, hj⟩ hneg]
       · simp [PartialAssignment.fill, comb, hj]
-    simp only [cnfInd, eval_restrictBy_fill, CNF.eval_cons]
+    simp only [cnfInd, CNF.eval_restrictBy_fill, CNF.eval_cons]
     by_cases hneg : negC.eval x = true
     · rw [hnegC_iff.1 hneg, Bool.false_and, hfill_eq hneg]
       simp [hneg]
@@ -509,7 +500,7 @@ private theorem cnfMass_cons_restrictBy_le {m b : ℕ} (hb : 1 ≤ b) (C : Claus
         obtain ⟨hi, hv⟩ := hval_uniq l hlc
         rw [PartialAssignment.fill_of_eq_some (hcomb ρFals ⟨l.1, hi⟩), hv] at hxl
         cases val ⟨l.1, hi⟩ <;> simp at hxl
-      simp [cnfInd, eval_restrictBy_fill, CNF.eval_cons, hcfalse]
+      simp [cnfInd, CNF.eval_restrictBy_fill, CNF.eval_cons, hcfalse]
     rw [hzero, cnfMass_zero]
   · exact cnfMass_cons_restrictBy_wide_le hb C H' S val hval_mem hval_uniq ρS ρR hwide.1
   · by_cases hsat : ∃ i : S, ρS i = some (val i)
@@ -519,7 +510,7 @@ private theorem cnfMass_cons_restrictBy_le {m b : ℕ} (hb : 1 ≤ b) (C : Claus
         funext x
         have hct : C.eval ((comb ρS).fill x) = true := (Clause.eval_eq_true_iff _ _).2
           ⟨(i.val, val i), hval_mem i, PartialAssignment.fill_of_eq_some (hcomb ρS i ▸ hi) x⟩
-        simp [cnfInd, eval_restrictBy_fill, CNF.eval_cons, hct]
+        simp [cnfInd, CNF.eval_restrictBy_fill, CNF.eval_cons, hct]
       rw [heq]
     · push Not at hsat
       have hcard_le : #(univ.filter fun i : S => ρS i = none) ≤ b :=
@@ -550,7 +541,7 @@ private theorem cnfMass_cons_restrictBy_le {m b : ℕ} (hb : 1 ≤ b) (C : Claus
             | some v =>
               rw [PartialAssignment.fill_of_eq_some (hcomb ρS ⟨l.1, hi⟩ ▸ hρ), hv] at hxl
               exact absurd (hxl ▸ hρ) (hsat ⟨l.1, hi⟩)
-        simp only [cnfInd, eval_restrictBy_fill, CNF.eval_cons, CNF.eval_nil, Bool.and_true,
+        simp only [cnfInd, CNF.eval_restrictBy_fill, CNF.eval_cons, CNF.eval_nil, Bool.and_true,
           hc'_eval]
         cases C.eval ((comb ρS).fill x) <;> cases H'.eval ((comb ρS).fill x) <;> simp
       rw [heq]
@@ -569,7 +560,7 @@ private theorem expect_cnfMass_cons_le {m b k : ℕ} (hb : 1 ≤ b) {p : ℝ} (h
   · obtain ⟨l₁, h1, l₂, h2, hfst, hsnd⟩ := htaut
     refine le_of_eq (sum_congr rfl fun ρ _ => ?_)
     have heq : cnfInd (CNF.restrictBy (C :: H') ρ) = cnfInd (H'.restrictBy ρ) := funext fun x => by
-      simp only [cnfInd, eval_restrictBy_fill, CNF.eval_cons,
+      simp only [cnfInd, CNF.eval_restrictBy_fill, CNF.eval_cons,
         eval_clause_eq_true_of_taut h1 h2 hfst hsnd, Bool.true_and]
     rw [heq]
   · push Not at htaut
@@ -671,7 +662,7 @@ theorem expect_cnfMass_restrict_le_one {m b k : ℕ} (hb : 1 ≤ b) {p : ℝ} (h
     exact (expect_cnfMass_cons_le hb hp0 hp1 hϑ C hC H').trans (ih hH')
 
 /-- Checking Chukhin's parameter condition `ϑ ≤ 1` for `p ≤ b / (64 * k)`. -/
-theorem chukhin_vartheta_le_one {b k : ℕ} (hb : 1 ≤ b) (hbk : b ≤ k) {p : ℝ} (hp0 : 0 ≤ p)
+private theorem chukhin_vartheta_le_one {b k : ℕ} (hb : 1 ≤ b) (hbk : b ≤ k) {p : ℝ} (hp0 : 0 ≤ p)
     (hp : p ≤ (b : ℝ) / (64 * (k : ℝ))) :
     p < 1 ∧ ∑ j ∈ Ioc b k, (k.choose j : ℝ) * (2 * p / (1 - p)) ^ j ≤ 1 := by
   have hk_pos : (0 : ℝ) < k := Nat.cast_pos.2 (hb.trans hbk)
@@ -694,38 +685,11 @@ theorem chukhin_vartheta_le_one {b k : ℕ} (hb : 1 ≤ b) (hbk : b ≤ k) {p : 
       (k.choose j : ℝ) * (2 * p / (1 - p)) ^ j ≤ (1 / 4 : ℝ) ^ j := by
     have hjb : b < j := (mem_Ioc.1 hj).1
     have hjpos : (0 : ℝ) < j := Nat.cast_pos.2 (by omega)
-    -- Elementary bound `(k.choose j : ℝ) * (j : ℝ) ^ j ≤ (3 * k : ℝ) ^ j`.
-    have hch_bound : (k.choose j : ℝ) * (j : ℝ) ^ j ≤ (3 * (k : ℝ)) ^ j := by
-      have hdescNat : k.choose j * j.factorial ≤ k ^ j := by
-        rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
-        exact Nat.descFactorial_le_pow k j
-      have hdesc : (k.choose j : ℝ) * (j.factorial : ℝ) ≤ (k : ℝ) ^ j := by
-        exact_mod_cast hdescNat
-      have hjj : (j : ℝ) ^ j ≤ (j.factorial : ℝ) * (3 : ℝ) ^ j := by
-        have h := Real.pow_div_factorial_le_exp (j : ℝ) (Nat.cast_nonneg j) j
-        have h2 : Real.exp (j : ℝ) ≤ (3 : ℝ) ^ j := by
-          rw [show (j : ℝ) = (j : ℕ) * (1 : ℝ) by ring, Real.exp_natCast_mul]
-          exact pow_le_pow_left₀ (Real.exp_pos 1).le
-            (le_trans Real.exp_one_lt_d9.le (by norm_num)) j
-        have hfac_pos : (0 : ℝ) < j.factorial := Nat.cast_pos.2 (Nat.factorial_pos j)
-        exact ((div_le_iff₀ hfac_pos).1 (h.trans h2)).trans_eq (mul_comm _ _)
-      calc (k.choose j : ℝ) * (j : ℝ) ^ j
-          ≤ (k.choose j : ℝ) * ((j.factorial : ℝ) * (3 : ℝ) ^ j) :=
-            mul_le_mul_of_nonneg_left hjj (Nat.cast_nonneg _)
-        _ = ((k.choose j : ℝ) * (j.factorial : ℝ)) * (3 : ℝ) ^ j := by ring
-        _ ≤ (k : ℝ) ^ j * (3 : ℝ) ^ j := mul_le_mul_of_nonneg_right hdesc (by positivity)
-        _ = (3 * (k : ℝ)) ^ j := by rw [mul_pow]; ring
-    have hbj : (b : ℝ) / (j : ℝ) ≤ 1 := by
-      rw [div_le_one hjpos]
-      exact_mod_cast hjb.le
+    have hbj : (b : ℝ) / (j : ℝ) ≤ 1 := (div_le_one hjpos).2 (by exact_mod_cast hjb.le)
     calc (k.choose j : ℝ) * (2 * p / (1 - p)) ^ j
-        ≤ (k.choose j : ℝ) * ((b : ℝ) / (16 * (k : ℝ))) ^ j :=
-          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hratio j) (Nat.cast_nonneg _)
-      _ = ((k.choose j : ℝ) * (j : ℝ) ^ j) * ((b : ℝ) / (16 * (k : ℝ) * (j : ℝ))) ^ j := by
-          rw [div_pow, div_pow, mul_pow, mul_pow, mul_pow]
-          field_simp [hjpos.ne', hk_pos.ne']
-      _ ≤ (3 * (k : ℝ)) ^ j * ((b : ℝ) / (16 * (k : ℝ) * (j : ℝ))) ^ j :=
-          mul_le_mul_of_nonneg_right hch_bound (by positivity)
+        ≤ (3 * (k : ℝ) / (j : ℝ)) ^ j * ((b : ℝ) / (16 * (k : ℝ))) ^ j :=
+          mul_le_mul (Nat.choose_le_three_mul_div_pow k j)
+            (pow_le_pow_left₀ (by positivity) hratio j) (by positivity) (by positivity)
       _ = (3 / 16 * ((b : ℝ) / (j : ℝ))) ^ j := by
           rw [← mul_pow]
           congr 1
@@ -788,7 +752,7 @@ theorem exists_cnf_of_wire_depth_le {m g s j : ℕ} {p : Program Unbounded.signa
       CNF.length_le_of_mem_restrictBy fun c' hc' => by
         rw [List.mem_singleton] at hc'; subst hc'; simp only [List.length_singleton]; omega,
       fun y => ?_⟩
-    rw [eval_restrictBy_fill, Bool.bne_false]
+    rw [CNF.eval_restrictBy_fill, Bool.bne_false]
     simp [CNF.eval, Clause.eval, Literal.eval]
   · by_cases hop : (p.lines k).op = .not
     · have harg_le :

@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Deco
 /-!
 # Tests for `AC0ShortPointList.Decomposition`
 
-Concrete witnesses exercising `widthClosure`, `widthClosure_subset_of_cnf`,
-`exists_pointList_partition` (including the `b = 0` boundary), `sum_choose_mul_two_pow_le`, and
-`exists_pointList_partition_eps`.
+Concrete witnesses exercising `widthClosure` (including the `b = 0` boundary) and
+`widthClosure_subset_of_cnf`.
 -/
 
 public section
@@ -73,20 +72,16 @@ example :
       simp only [mem_insert, mem_singleton] at ha
       rcases ha with rfl | rfl <;> decide) hx
 
--- Concrete `b = 0` boundary of `exists_pointList_partition` on a satisfiable empty CNF.
+-- Concrete `b = 0` boundary: any nonempty point list has width-0 closure equal to all of
+-- `BitString 2`, whereas `widthClosure 0 ∅ = ∅`.
 example :
-    ∃ (R : ℕ) (A : Fin R → Finset (BitString 2)),
-      R ≤ ∑ j ∈ range (2 / 1 + 1), (2 : ℕ).choose j * 2 ^ j ∧
-      (∀ i : Fin R, 1 ≤ #(A i) ∧ #(A i) ≤ 1 ∧ ∀ a ∈ A i, CNF.eval a ([] : CNF (Fin 2)) = true) ∧
-      (∀ i j : Fin R, i ≠ j → Disjoint (widthClosure 0 (A i)) (widthClosure 0 (A j))) ∧
-      ∀ x : BitString 2,
-        CNF.eval x ([] : CNF (Fin 2)) = true ↔ ∃ i : Fin R, x ∈ widthClosure 0 (A i) := by
-  simpa using exists_pointList_partition (m := 2) (b := 0) (C := 1) le_rfl [] (by simp)
-
--- Concrete numerical check of `sum_choose_mul_two_pow_le` at `m = 4, C = 2`.
-example :
-    ((∑ j ∈ range (4 / 2 + 1), (4 : ℕ).choose j * 2 ^ j : ℕ) : ℝ) ≤
-      ((8 * (2 : ℕ) : ℝ) ^ (((2 : ℕ) : ℝ)⁻¹)) ^ 4 :=
-  sum_choose_mul_two_pow_le (m := 4) (C := 2) (by omega)
+    widthClosure 0 (∅ : Finset (BitString 2)) = ∅ ∧
+    (![false, false] : BitString 2) ∈ widthClosure 0 ({![true, true]} : Finset (BitString 2)) := by
+  refine ⟨rfl, ?_⟩
+  rw [mem_widthClosure_iff]
+  intro U hU
+  exact ⟨![true, true], mem_singleton_self _, fun i hi => by
+    have : U = ∅ := card_eq_zero.1 (Nat.eq_zero_of_le_zero hU)
+    simp [this] at hi⟩
 
 end Cslib.Tests.Circuits.Boolean.AC0ShortPointList.Decomposition

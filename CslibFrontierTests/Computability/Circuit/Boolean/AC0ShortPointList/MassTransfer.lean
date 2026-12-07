@@ -14,8 +14,7 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `AC0ShortPointList.MassTransfer`
 
-Concrete instances exercising `cnfInd`, `cnfMass`, `abs_sum_mul_le_cnfMass_mul`,
-`chukhin_vartheta_le_one`, `expect_cnfMass_restrict_le_one_of_le`, and
+Concrete instances exercising `cnfInd`, `cnfMass`, `abs_sum_mul_le_cnfMass_mul`, and
 `exists_cnf_of_wire_depth_le`.
 -/
 
@@ -43,23 +42,6 @@ example : cnfMass 1 (cnfInd ([[((0 : Fin 2), true)]] : CNF (Fin 2))) ≤ 1 :=
     simp only [List.mem_singleton] at hc
     subst hc
     simp
-
-example :
-    (1 / 128 : ℝ) < 1 ∧
-      ∑ j ∈ Finset.Ioc 1 2, ((2 : ℕ).choose j : ℝ) *
-        (2 * (1 / 128 : ℝ) / (1 - (1 / 128 : ℝ))) ^ j ≤ 1 :=
-  chukhin_vartheta_le_one (b := 1) (k := 2) (by omega) (by omega) (by norm_num) (by norm_num)
-
-example :
-    ∑ ρ : PartialAssignment (Fin 2),
-        rpWeight (1 / 128 : ℝ) ρ *
-          cnfMass 1 (cnfInd (CNF.restrictBy
-            ([[((0 : Fin 2), true), ((1 : Fin 2), false)]] : CNF (Fin 2)) ρ)) ≤ 1 :=
-  expect_cnfMass_restrict_le_one_of_le (b := 1) (k := 2) (by omega) (by omega)
-    (by norm_num) (by norm_num) _ fun c hc => by
-      simp only [List.mem_singleton] at hc
-      subst hc
-      simp
 
 example (f : BitString 1 → ℝ) :
     |∑ x : BitString 1, (1 : ℝ) * f x| ≤ cnfMass 1 f * 2 :=

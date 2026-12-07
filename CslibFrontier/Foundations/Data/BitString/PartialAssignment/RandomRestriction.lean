@@ -40,10 +40,9 @@ This module defines the product `p`-random restriction distribution `R_p` on
   unit-sum normalization of single-coordinate weights.
 * `Cslib.BitString.rpWeight_nonneg`, `Cslib.BitString.sum_rpWeight`: nonnegativity and unit-sum
   normalization of `rpWeight p` over `PartialAssignment (Fin n)`.
-* `Cslib.BitString.rpProb_nonneg`, `Cslib.BitString.rpProb_mono`, `Cslib.BitString.rpProb_univ`:
-  basic probability properties of `rpProb`.
-* `Cslib.BitString.rpWeight_update_some`, `Cslib.BitString.rpWeight_eq_mul_update_some`: ratio
-  identities for fixing a free coordinate.
+* `Cslib.BitString.rpProb_nonneg`, `Cslib.BitString.rpProb_mono`: basic probability properties of
+  `rpProb`.
+* `Cslib.BitString.rpWeight_eq_mul_update_some`: ratio identity for fixing a free coordinate.
 * `Cslib.BitString.rpProb_all_free_eq_pow`: under `R_p`, the probability that every coordinate in
   `T` stays free equals `p ^ #T`.
 -/
@@ -107,26 +106,7 @@ theorem sum_rpWeight (p : ℝ) :
     _ = ∏ _ : Fin n, (1 : ℝ) := Finset.prod_congr rfl fun _ _ => sum_rpCoordWeight p
     _ = 1 := Finset.prod_const_one
 
-theorem rpProb_univ (p : ℝ) :
-    rpProb p (univ : Finset (PartialAssignment (Fin n))) = 1 :=
-  sum_rpWeight p
-
-/-- Fixing a free coordinate `i` of `ρ` to `b` multiplies `rpWeight p ρ` by `(1 - p) / (2 * p)`. -/
-theorem rpWeight_update_some {p : ℝ} (hp0 : p ≠ 0) {ρ : PartialAssignment (Fin n)} {i : Fin n}
-    (hi : ρ i = none) (b : Bool) :
-    rpWeight p (update ρ i (some b)) = ((1 - p) / (2 * p)) * rpWeight p ρ := by
-  unfold rpWeight
-  rw [← Finset.mul_prod_erase univ _ (mem_univ i),
-    ← Finset.mul_prod_erase univ (fun j => rpCoordWeight p (ρ j)) (mem_univ i)]
-  have hrest :
-      ∏ j ∈ univ.erase i, rpCoordWeight p (update ρ i (some b) j) =
-        ∏ j ∈ univ.erase i, rpCoordWeight p (ρ j) :=
-    Finset.prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)]
-  rw [hrest, update_self, hi]
-  simp only [rpCoordWeight]
-  field_simp
-
-/-- Inverse ratio of `rpWeight_update_some`: when `ρ i = none` and `p ≠ 1`,
+/-- When `ρ i = none` and `p ≠ 1`,
 `rpWeight p ρ = (2 * p / (1 - p)) * rpWeight p (update ρ i (some b))`. -/
 theorem rpWeight_eq_mul_update_some {p : ℝ} (hp1 : p ≠ 1)
     {ρ : PartialAssignment (Fin n)} {i : Fin n} (hi : ρ i = none) (b : Bool) :

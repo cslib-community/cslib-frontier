@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
 import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.EvalSpace
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Basic
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
@@ -33,6 +33,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
@@ -48,15 +49,15 @@ import CslibFrontier.Tactic.EncLen
 /-!
 # Venkateswaran's theorem: `LogCFL = L`-uniform `SAC¹`
 
-H. Venkateswaran ([Venkateswaran1991, Sections 3–4]) characterized `LogCFL` (defined in
+H. Venkateswaran ([Venkateswaran1991]) characterized `LogCFL` (defined in
 `CslibFrontier.Computability.Complexity.Classes.LogCFL` via Sudborough's `AuxPDA(O(log n), poly)`
-characterization [Sudborough1978], cf. [Vollmer1999, Chapter 4]) as the class of languages decided
+characterization [Sudborough1978], cf. [Vollmer1999]) as the class of languages decided
 by `L`-uniform polynomial-size, `O(log n)`-depth semi-unbounded fan-in negation-normal Boolean
 circuits (`LogspaceUniformSAC 1`), refining the non-uniform `LogCFL ⊆ AC¹` and `L`-uniform
 `LogCFL ⊆ LogspaceUniformNC 2` inclusions of
 `CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL` into the exact chain
 `NL ⊆ LogCFL = LogspaceUniformSAC 1 ⊆ LogspaceUniformAC 1 ⊆ LogspaceUniformNC 2`
-[Vollmer1999, Chapter 4].
+[Vollmer1999].
 
 ## Mathematical faithfulness
 
@@ -91,7 +92,7 @@ BOTH:
   1991][Venkateswaran1991]
 * [I. H. Sudborough, *On the tape complexity of deterministic context-free languages*,
   JACM 25(3):405–414, 1978][Sudborough1978]
-* [H. Vollmer, *Introduction to Circuit Complexity*, Chapter 4][Vollmer1999]
+* [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999]
 -/
 
 namespace Cslib.Circuits.Boolean
@@ -116,7 +117,7 @@ never appear above unbounded disjunctions). -/
 circuits whose binary circuit description `1^n ↦ ⟨n, C n⟩` is computable in deterministic
 logarithmic space (`Circuit.IsLogspaceUniform Unbounded.encOp`, which automatically implies
 polynomial size via `Circuit.IsLogspaceUniform.polynomiallyBounded_size`)
-[Venkateswaran1991, Sections 3–4], [Vollmer1999, Chapter 4]. -/
+[Venkateswaran1991], [Vollmer1999]. -/
 @[expose] public def LogspaceUniformSAC (i : ℕ) : Set (Language Bool) :=
   {L | ∃ (C : ∀ n, Circuit Unbounded.signature n 1),
     Circuit.IsLogspaceUniform Unbounded.encOp C ∧
@@ -234,94 +235,43 @@ private theorem flatten_unbSlotChunk (opTag ar maxSlot : ℕ) (wireAt : ℕ → 
   simp only [Circuit.encGate, encProd_apply, Unbounded.encOp, Function.Embedding.coeFn_mk,
     encUnary_apply, hoN_eq, delimit_eq_doubled, doubled_append, List.append_assoc]
 
-/-- Reusable `WriterSpec` emitting `Unbounded.encCircuit 1 ⟨n, C n⟩` one unary-op / wire slot per
-chunk. -/
-private def unbCircuitWriterSpec (numG maxSlot outW : ℕ → ℕ)
-    (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ) : WriterSpec where
-  countUnit := [true, true]
-  countEnd := [false]
-  numChunks n := numG n * maxSlot n
-  chunk n idx :=
-    let ms := maxSlot n
-    let i := idx / ms
-    let slot := idx % ms
-    unbSlotChunk (opTag n i) (arity n i) (wireAt n i) slot
-  trailer n := [false] ++ Cslib.Encoding.delimit (encNat (outW n))
-  copyBit _ := []
-
-private theorem unbEncCircuit_eq_writerSpec_output {C : ∀ n, Circuit Unbounded.signature n 1}
-    {numG maxSlot outW : ℕ → ℕ} {opTag arity : ℕ → ℕ → ℕ} {wireAt : ℕ → ℕ → ℕ → ℕ}
+private theorem flatten_unbSlotChunks {numG maxSlot : ℕ → ℕ}
+    {opTag arity : ℕ → ℕ → ℕ} {wireAt : ℕ → ℕ → ℕ → ℕ}
     (hms : ∀ n, 1 ≤ maxSlot n)
-    (hcode : ∀ n, (C n).code = ((List.range (numG n)).map fun i =>
-      (if opTag n i = 0 then .not else if opTag n i = 1 then .and (arity n i)
-        else .or (arity n i),
-      (List.range (arity n i)).map (wireAt n i)), [outW n]))
     (hslot : ∀ n, ∀ i < numG n,
       (if opTag n i = 0 then 0 else if opTag n i = 1 then 2 * arity n i + 1
-        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n)
-    (w : List Bool) :
-    Unbounded.encCircuit 1 (⟨w.length, C w.length⟩ : Σ n, Circuit Unbounded.signature n 1) =
-      (unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).output w := by
-  have hl : ∀ L : List (Unbounded.Op × List ℕ),
-      encList (Circuit.encGate Unbounded.encOp) L =
-        (L.map fun g => Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp g)).flatten := by
-    intro L; induction L with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.map_cons, encList_cons, List.flatten_cons, ih]
-  have hflat : ∀ l : List Bool, l.flatMap (fun _ => ([] : List Bool)) = [] := fun l => by
-    induction l with
-    | nil => rfl
-    | cons _ _ ih => simp only [List.flatMap_cons, List.nil_append, ih]
-  have hrep : doubled (List.replicate w.length true) =
-      (List.replicate w.length [true, true]).flatten := by
-    induction w.length with
-    | zero => rfl
-    | succ _ ih =>
-      simp only [List.replicate_succ, doubled_cons, List.flatten_cons, ih, List.cons_append,
-        List.nil_append]
-  have hchunks :
-      ((List.range (numG w.length * maxSlot w.length)).map
-        ((unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).chunk w.length)).flatten =
-      ((List.range (numG w.length)).map fun i =>
-        doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp
-          (if opTag w.length i = 0 then .not
-            else if opTag w.length i = 1 then .and (arity w.length i)
-            else .or (arity w.length i),
-          (List.range (arity w.length i)).map (wireAt w.length i))))).flatten := by
-    rw [flatten_map_range_mul]
-    congr 1
-    refine List.map_congr_left fun i hi => ?_
-    have hi_lt : i < numG w.length := List.mem_range.mp hi
-    have hms_pos : 0 < maxSlot w.length := hms w.length
-    have hinner : ((List.range (maxSlot w.length)).map fun s =>
-        (unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).chunk w.length
-          (i * maxSlot w.length + s)) =
-        (List.range (maxSlot w.length)).map (unbSlotChunk (opTag w.length i)
-          (arity w.length i) (wireAt w.length i)) := by
-      refine List.map_congr_left fun s hs => ?_
-      have hs_lt : s < maxSlot w.length := List.mem_range.mp hs
-      dsimp only [unbCircuitWriterSpec]
-      have hdiv : (i * maxSlot w.length + s) / maxSlot w.length = i := by
-        rw [Nat.add_comm, Nat.add_mul_div_right _ _ hms_pos, Nat.div_eq_of_lt hs_lt, Nat.zero_add]
-      have hmod : (i * maxSlot w.length + s) % maxSlot w.length = s := by
-        rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
-      rw [hdiv, hmod]
-    rw [hinner]
-    exact flatten_unbSlotChunk _ _ _ _ (hslot w.length i hi_lt)
-  rw [Unbounded.encCircuit, Circuit.encCircuit_apply, hcode w.length, WriterSpec.output]
-  change encProd encUnary (Circuit.encCode Unbounded.encOp) _ =
-    (List.replicate w.length [true, true]).flatten ++ [false] ++
-      ((List.range (numG w.length * maxSlot w.length)).map
-        ((unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).chunk w.length)).flatten ++
-      ([false] ++ Cslib.Encoding.delimit (encNat (outW w.length))) ++
-      w.flatMap fun _ => []
-  rw [hchunks, hflat w, List.append_nil]
-  simp only [Circuit.encCode, encProd_apply, encUnary_apply, encList_cons, encList_nil,
-    List.append_nil, hl, delimit_eq_doubled, doubled_flatten, List.map_map, Function.comp_def,
-    List.append_assoc, hrep]
+        else 2 * arity n i + 2) + arity n i + 2 ≤ maxSlot n) (n : ℕ) :
+    ((List.range (numG n * maxSlot n)).map fun idx =>
+        unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+          (wireAt n (idx / maxSlot n)) (idx % maxSlot n)).flatten =
+      (((List.range (numG n)).map fun i =>
+          (if opTag n i = 0 then Unbounded.Op.not else if opTag n i = 1 then .and (arity n i)
+            else .or (arity n i),
+          (List.range (arity n i)).map (wireAt n i))).map fun g =>
+        doubled (Cslib.Encoding.delimit (Circuit.encGate Unbounded.encOp g))).flatten := by
+  rw [flatten_map_range_mul, List.map_map]
+  congr 1
+  refine List.map_congr_left fun i hi => ?_
+  have hi_lt : i < numG n := List.mem_range.mp hi
+  have hms_pos : 0 < maxSlot n := hms n
+  have hinner : ((List.range (maxSlot n)).map fun s =>
+      unbSlotChunk (opTag n ((i * maxSlot n + s) / maxSlot n))
+        (arity n ((i * maxSlot n + s) / maxSlot n))
+        (wireAt n ((i * maxSlot n + s) / maxSlot n))
+        ((i * maxSlot n + s) % maxSlot n)) =
+      (List.range (maxSlot n)).map (unbSlotChunk (opTag n i) (arity n i) (wireAt n i)) := by
+    refine List.map_congr_left fun s hs => ?_
+    have hs_lt : s < maxSlot n := List.mem_range.mp hs
+    have hdiv : (i * maxSlot n + s) / maxSlot n = i := by
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hms_pos, Nat.div_eq_of_lt hs_lt, Nat.zero_add]
+    have hmod : (i * maxSlot n + s) % maxSlot n = s := by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hs_lt]
+    rw [hdiv, hmod]
+  rw [hinner]
+  exact flatten_unbSlotChunk _ _ _ _ (hslot n i hi_lt)
 
 /-- **Logspace uniformity for unbounded fan-in circuits** from slot-level linear-workspace
-accessors via `WriterSpec`. -/
+accessors via `MatrixSquaring.computableInLogSpace_encCircuit_of_chunks`. -/
 private theorem computableInLogSpace_unboundedEncCircuit
     (C : ∀ n, Circuit Unbounded.signature n 1)
     (numG maxSlot outW : ℕ → ℕ) (opTag arity : ℕ → ℕ → ℕ) (wireAt : ℕ → ℕ → ℕ → ℕ)
@@ -357,13 +307,7 @@ private theorem computableInLogSpace_unboundedEncCircuit
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.signature n 1))
       encUnary (Unbounded.encCircuit 1) := by
-  have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
-    .of_le_linear 2 0 fun p => by
-      simp only [length_encProd, encBool_apply, wBudget]
-      enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
-  have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
-  have hidx := snd' (snd' hs)
-  have hslot_sp := budget_natMod hidx hmaxSlot
+  have hslot_sp := budget_natMod MatrixSquaring.encStepIn_pair_inSpace.snd' hmaxSlot
   have hoN_sp := budget_ite (budget_natIsZero hopTag) (budget_const 0)
     (budget_ite (budget_natEq hopTag (budget_const 1))
       (budget_natAdd (budget_natMul (budget_const 2) harity) (budget_const 1))
@@ -384,7 +328,10 @@ private theorem computableInLogSpace_unboundedEncCircuit
         (budget_comp_linear (ComputableInSpace.delimit encNat) hwireAt))).of_enc_eq fun _ => rfl
   have hchunk : ComputableInSpace
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        (unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).chunk p.1.2.1 p.1.2.2)
+        unbSlotChunk (opTag p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+          (arity p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+          (wireAt p.1.2.1 (p.1.2.2 / maxSlot p.1.2.1))
+          (p.1.2.2 % maxSlot p.1.2.1))
       WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
     refine (budget_ite (budget_natLt hslot_sp hoN_sp)
       (budget_const (encB := encBits) (doubled (doubled [true, true])))
@@ -394,33 +341,17 @@ private theorem computableInLogSpace_unboundedEncCircuit
           (budget_ite (budget_natEq hslot_sp hlim_sp)
             (budget_const (encB := encBits) (doubled [false]))
             (budget_const (encB := encBits) []))))).of_enc_eq fun p => ?_
-    simp only [unbCircuitWriterSpec, unbSlotChunk, decide_eq_true_eq]
-  have htrailer : ComputableInSpace
-      (fun p : (ℕ × ℕ × ℕ) × Bool =>
-        (unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).trailer p.1.2.1)
-      WriterSpec.encStepIn encBits fun p => wBudget p.1 := by
-    have hfr := budget_comp_linear (ComputableInSpace.delimit encNat) houtW
-    exact (((budget_const (encB := encBits) [false]).append hfr
-      (g := fun p : (ℕ × ℕ × ℕ) × Bool =>
-        [false] ++ Cslib.Encoding.delimit (encNat (outW p.1.2.1)))
-      (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _)))
-  have hnumC := budget_natMul hnumG hmaxSlot
-  have hpolyC : PolynomiallyBounded
-      (unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).numChunks :=
-    hpolyG.mul hpolyS
-  have hwriter : ComputableInLogSpace
-      (fun w : List Bool => (⟨w.length, C w.length⟩ : Σ n, Circuit Unbounded.signature n 1))
-      (encDelimited encBits) (Unbounded.encCircuit 1) :=
-    (unbCircuitWriterSpec numG maxSlot outW opTag arity wireAt).computableInLogSpace
-      (unbEncCircuit_eq_writerSpec_output hms hcode hslot) hnumC hchunk htrailer hpolyC
-  refine (hwriter.comp (computableInLogSpace_delimit encUnary)).congr fun n => ?_
-  have hlen : n = (encUnary n).length := by simp only [encUnary_apply, List.length_replicate]
-  have hsig : ∀ m, n = m →
-      (⟨n, C n⟩ : Σ k, Circuit Unbounded.signature k 1) = ⟨m, C m⟩ := fun _ h => h ▸ rfl
-  exact congrArg (Unbounded.encCircuit 1) (hsig _ hlen)
+    simp only [unbSlotChunk, decide_eq_true_eq]
+  exact MatrixSquaring.computableInLogSpace_encCircuit_of_chunks (σ' := Unbounded.signature)
+    Unbounded.encOp C _
+    (fun n => numG n * maxSlot n)
+    (fun n idx => unbSlotChunk (opTag n (idx / maxSlot n)) (arity n (idx / maxSlot n))
+      (wireAt n (idx / maxSlot n)) (idx % maxSlot n))
+    outW hcode (flatten_unbSlotChunks hms hslot) (hpolyG.mul hpolyS)
+    (budget_natMul hnumG hmaxSlot) hchunk houtW
 
 /-- **Venkateswaran (1991), upper bound (`LogCFL ⊆ L`-uniform `SAC¹`)**
-([Venkateswaran1991, Sections 3–4], [Vollmer1999, Chapter 4]): every language decided by
+([Venkateswaran1991], [Vollmer1999]): every language decided by
 a logarithmic-space, polynomial-time `AuxPDA` is decided by an `L`-uniform family of
 polynomial-size, `O(log n)`-depth semi-unbounded negation-normal circuits. -/
 private theorem LogCFL_subset_LogspaceUniformSAC_one : LogCFL encBits ⊆ LogspaceUniformSAC 1 := by
@@ -2340,6 +2271,7 @@ private theorem pdaRoutines_of_tidy {α σ : Type} {enc : α ↪ List Bool} {enc
   refine ⟨{
     k := m + 4, SI := _, SP := fun t b => _, SF := _,
     finiteI := inferInstance,
+    -- Nested `Sum`/`Option` state type of the multi-pass `passTM` exceeds the default `maxSize`.
     finiteP := fun t b => by set_option synthInstance.maxSize 1024 in infer_instance,
     finiteF := inferInstance,
     I := (tmI.outputToWord.extendTapes eI).seq ((tmC.onWords true).extendTapes eC),
@@ -3867,9 +3799,6 @@ private theorem nat_size_succ_eq (m : ℕ) : Nat.size (m + 1) = Nat.size ((m + 1
       omega
     omega
   omega
-
-private theorem nat_size_le_log2_succ (w : ℕ) : Nat.size w ≤ Nat.log2 w + 1 :=
-  Nat.size_le.mpr (Nat.lt_log2_self)
 
 private theorem list_take_split_add {α : Type*} (l : List α) {a b : ℕ} (h : a ≤ b) :
     l.take b = l.take a ++ (l.drop a).take (b - a) := by
@@ -6286,7 +6215,9 @@ private theorem sacEval_poly_bounds {C : ∀ n, Circuit Unbounded.signature n 1}
     dsimp only [B]
     nlinarith
   · refine PolyBounded.of_forall_le (2 ^ (2 * c + 1) + 2) c fun x => ?_
-    have hsz := nat_size_le_log2_succ x.length
+    have hsz : Nat.size x.length ≤ Nat.log2 x.length + 1 := by
+      rw [Nat.log2_eq_log_two]
+      exact Nat.size_le_log_two_add_one x.length
     have hexp : D₀ x + 1 ≤ c * (Nat.log2 x.length + 2) + 1 := by
       dsimp only [D₀]
       nlinarith
@@ -6360,7 +6291,7 @@ private theorem sacEval_accepts_iff {x : List Bool} {C : Circuit Unbounded.signa
       rwa [sacEvalMachine.replay_append, hstart_eq _ List.length_replicate]
 
 /-- **Venkateswaran (1991), lower bound (`L`-uniform `SAC¹ ⊆ LogCFL`)**
-([Venkateswaran1991, Sections 3–4], [Vollmer1999, Chapter 4]): every language decided by
+([Venkateswaran1991], [Vollmer1999]): every language decided by
 an `L`-uniform family of polynomial-size, `O(log n)`-depth semi-unbounded negation-normal circuits
 is decided by a logarithmic-space, polynomial-time `AuxPDA` (hence lies in `LogCFL encBits`). -/
 private theorem LogspaceUniformSAC_one_subset_LogCFL : LogspaceUniformSAC 1 ⊆ LogCFL encBits := by
@@ -6465,7 +6396,7 @@ end SacEval
 /-! ### 5. Venkateswaran's characterization: `LogCFL = L`-uniform `SAC¹` -/
 
 /-- **Venkateswaran's theorem (`LogCFL = L`-uniform `SAC¹`)**
-([Venkateswaran1991, Sections 3–4], [Vollmer1999, Chapter 4]): a Boolean language is
+([Venkateswaran1991], [Vollmer1999]): a Boolean language is
 decided by a logarithmic-space, polynomial-time `AuxPDA` (`LogCFL encBits`) if and only if it is
 decided by an `L`-uniform family of polynomial-size, `O(log n)`-depth semi-unbounded
 negation-normal circuits (`LogspaceUniformSAC 1`). -/

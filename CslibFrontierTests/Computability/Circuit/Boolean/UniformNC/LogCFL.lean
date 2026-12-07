@@ -13,10 +13,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 /-!
 # Client checks for `UniformNC.LogCFL`
 
-Non-vacuous class-membership witnesses and concrete circuit checks exercising
-`BalancedContraction.circuit`, `LogCFL_subset_AC_one`, `LogCFL_subset_LUniformNC_two`,
-`LogCFL_subset_P_inter_PolyL`, `LogCFL_ssubset_PolyL`, `LogCFL_ssubset_DSPACE_id`, and
-`LogCFL_ssubset_PSPACE`.
+Non-vacuous class-membership witnesses exercising
+`BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL`, `LogCFL_subset_AC_one`,
+`LogCFL_subset_LUniformNC_two`, `LogCFL_subset_P_inter_PolyL`, `LogCFL_ssubset_PolyL`,
+`LogCFL_ssubset_DSPACE_id`, and `LogCFL_ssubset_PSPACE`.
 -/
 
 public section
@@ -37,75 +37,38 @@ private theorem startsWithTrue_mem_L : (startsWithTrue : Set (List Bool)) ∈ L 
     fun _ => Iff.rfl⟩
 
 /-- Concrete nontrivial witness traversing `L ⊆ NL ⊆ LogCFL ⊆ AC 1`, `LogspaceUniformNC 2`,
-`NC 2`, and `P ∩ PolyL`. -/
+`NC 2`, `P ∩ PolyL`, and the semi-unbounded balanced-contraction specification. -/
 theorem startsWithTrue_logCFL_witness :
     (startsWithTrue : Set (List Bool)) ∈ LogCFL encBits ∧
     startsWithTrue ∈ AC 1 ∧
     startsWithTrue ∈ LogspaceUniformNC 2 ∧
     startsWithTrue ∈ NC 2 ∧
-    (startsWithTrue : Set (List Bool)) ∈ P encBits ∩ PolyL encBits :=
-  let hLogCFL := NL_subset_LogCFL (L_subset_NL startsWithTrue_mem_L)
-  ⟨hLogCFL,
+    (startsWithTrue : Set (List Bool)) ∈ P encBits ∩ PolyL encBits ∧
+    (∃ (C : Circuit Unbounded.signature 2 1),
+      C.eval Unbounded.interpretation ![true, false] 0 = true ∧
+      C.eval Unbounded.interpretation ![false, true] 0 = false) := by
+  have hLogCFL := NL_subset_LogCFL (L_subset_NL startsWithTrue_mem_L)
+  refine ⟨hLogCFL,
     LogCFL_subset_AC_one hLogCFL,
     LogCFL_subset_LUniformNC_two hLogCFL,
     LogspaceUniformDepthClass.subset_depthClass (LogCFL_subset_LUniformNC_two hLogCFL),
-    LogCFL_subset_P_inter_PolyL hLogCFL⟩
-
-/-- Concrete 1-input, 2-vertex balanced contraction spec accepting iff input bit `0` is `true`. -/
-def bitZeroSpec : BalancedContraction.Spec where
-  pQuery _ _ := 0
-  pTruth u v b := (u == v) || (u == 0 && v == 1 && b)
-  qQuery1 _ _ _ _ := 0
-  qQuery2 _ _ _ _ := 0
-  qTruth u v a b _ _ := (u == a) && (v == b)
-  start := 0
-  accept v := v == 1
-
-private theorem realTree_empty_eq {V : Type*} {u v : V}
-    (T : RealTree (fun _ _ => False) (fun _ _ _ _ => False) u v) : u = v := by
-  induction T with
-  | refl _ => rfl
-  | stay h => exact False.elim h
-  | pushPop h _ => exact False.elim h
-  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-
-/-- Size, depth, and semantic check of `BalancedContraction.circuit` on `bitZeroSpec` for both
-input bits `true` and `false`. -/
-theorem bitZeroSpec_circuit_checks :
-    let R := roundsForSize 1
-    (BalancedContraction.circuit 1 2 R bitZeroSpec (by decide) (by decide)).size =
-      BalancedContraction.numGates 2 R ∧
-    (BalancedContraction.circuit 1 2 R bitZeroSpec (by decide) (by decide)).depth ≤
-      BalancedContraction.depthBound 2 R ∧
-    (BalancedContraction.circuit 1 2 R bitZeroSpec (by decide) (by decide)).eval
-        interpretation (fun _ => true) 0 = true ∧
-    (BalancedContraction.circuit 1 2 R bitZeroSpec (by decide) (by decide)).eval
-        interpretation (fun _ => false) 0 = false := by
-  let R := roundsForSize 1
-  refine ⟨BalancedContraction.size_circuit 1 2 R bitZeroSpec (by decide) (by decide),
-    BalancedContraction.depth_circuit_le 1 2 R bitZeroSpec (by decide) (by decide), ?_, ?_⟩
-  · rw [BalancedContraction.eval_circuit_eq_true_iff 1 2 R bitZeroSpec (by decide) (by decide)
-      (fun _ => true) (fun u v => u = 0 ∧ v = 1) (fun _ _ _ _ => False)
-      (fun u v => by fin_cases u <;> fin_cases v <;> decide)
-      (fun u v a b => by fin_cases u <;> fin_cases v <;> fin_cases a <;> fin_cases b <;> decide)]
-    exact balancedCircuit_eval_output_complete (sz := 1) le_rfl (v := 1) (by decide)
-      (.stay ⟨rfl, rfl⟩) le_rfl
-  · by_contra h
-    have ht : (BalancedContraction.circuit 1 2 R bitZeroSpec (by decide) (by decide)).eval
-        interpretation (fun _ => false) 0 = true := by
-      cases hc : (BalancedContraction.circuit 1 2 R bitZeroSpec (by decide) (by decide)).eval
-          interpretation (fun _ => false) 0
-      · exact False.elim (h hc)
-      · rfl
-    rw [BalancedContraction.eval_circuit_eq_true_iff 1 2 R bitZeroSpec (by decide) (by decide)
-      (fun _ => false) (fun _ _ => False) (fun _ _ _ _ => False)
-      (fun u v => by fin_cases u <;> fin_cases v <;> decide)
-      (fun u v a b => by fin_cases u <;> fin_cases v <;> fin_cases a <;> fin_cases b <;> decide)]
-      at ht
-    obtain ⟨v, hacc, ⟨T⟩⟩ := balancedCircuit_eval_output_sound ht
-    have hv := realTree_empty_eq T
-    subst hv
-    simp only [bitZeroSpec, beq_iff_eq, Nat.zero_ne_one] at hacc
+    LogCFL_subset_P_inter_PolyL hLogCFL, ?_⟩
+  obtain ⟨C, _, _, _, _, _, _, _, _, _, hspec, _⟩ :=
+    BalancedContraction.exists_logSpace_semiUnbounded_spec_of_mem_LogCFL hLogCFL
+  have hcomp := (hspec 2).2.1
+  refine ⟨C 2, ?_, ?_⟩
+  · have h := congrFun (hcomp ![true, false]) 0
+    change (C 2).eval Unbounded.interpretation ![true, false] 0 =
+      startsWithTrue.slice 2 ![true, false] at h
+    rw [h, Language.slice_eq_true_iff]
+    change (List.ofFn ![true, false]).headD false = true
+    decide
+  · have h := congrFun (hcomp ![false, true]) 0
+    change (C 2).eval Unbounded.interpretation ![false, true] 0 =
+      startsWithTrue.slice 2 ![false, true] at h
+    rw [h, Bool.eq_false_iff, Ne, Language.slice_eq_true_iff]
+    change ¬ (List.ofFn ![false, true]).headD false = true
+    decide
 
 /-- Non-vacuous strict-separation witnesses: languages in `PolyL`, `DSPACE id`, and `PSPACE`
 lying outside `LogCFL`. -/

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Deco
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.MassTransfer
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Field.ZMod
@@ -103,15 +104,6 @@ such that `j + Δ ∈ Jy`. -/
 @[expose] def diffMult {a : ℕ} (Jy : Finset (Fin a)) (Δ : ℕ) : ℕ :=
   #(Jy.filter fun j : Fin a => ∃ h : j.val + Δ < a, ⟨j.val + Δ, h⟩ ∈ Jy)
 
-private theorem zmod2_cases (v : ZMod 2) : v = 0 ∨ v = 1 :=
-  match v with
-  | ⟨0, _⟩ => Or.inl rfl
-  | ⟨1, _⟩ => Or.inr rfl
-
-private theorem signVal_bitEquiv_add (u v : ZMod 2) :
-    signVal (bitEquiv (u + v)) = signVal (bitEquiv u) * signVal (bitEquiv v) := by
-  rw [map_add, Bool.add_eq_xor, signVal_xor]
-
 private theorem signVal_bitEquiv_sum {ι : Type*} (s : Finset ι) (f : ι → ZMod 2) :
     signVal (bitEquiv (∑ i ∈ s, f i)) = ∏ i ∈ s, signVal (bitEquiv (f i)) := by
   classical
@@ -125,12 +117,12 @@ private theorem sum_signVal_bitEquiv_mul (c : ZMod 2) :
   have h : (∑ y : ZMod 2, signVal (bitEquiv (c * y))) =
       signVal (bitEquiv (c * 0)) + signVal (bitEquiv (c * 1)) :=
     Fintype.sum_eq_add (0 : ZMod 2) 1 (by decide) fun y ⟨hy0, hy1⟩ => by
-      rcases zmod2_cases y with rfl | rfl
+      rcases ZMod.eq_zero_or_one y with rfl | rfl
       · exact absurd rfl hy0
       · exact absurd rfl hy1
   have h10 : (1 : ZMod 2) ≠ 0 := by decide
   rw [h]
-  rcases zmod2_cases c with rfl | rfl
+  rcases ZMod.eq_zero_or_one c with rfl | rfl
   · simp [Bool.zero_eq_false]; norm_num
   · simp [h10, bitEquiv]
 
@@ -289,7 +281,7 @@ private def b2z (b : Bool) : ZMod 2 := if b then 1 else 0
 private def z2b (v : ZMod 2) : Bool := decide (v = 1)
 
 private theorem b2z_z2b (v : ZMod 2) : b2z (z2b v) = v := by
-  rcases zmod2_cases v with rfl | rfl <;> decide
+  rcases ZMod.eq_zero_or_one v with rfl | rfl <;> decide
 
 private theorem z2b_b2z (b : Bool) : z2b (b2z b) = b := by
   cases b <;> decide
@@ -691,7 +683,7 @@ private theorem exists_distinct_max_basis {a : ℕ} {Jx : Finset (Fin a)} :
     obtain ⟨iMax, hiMax_mem, hiMax_ge⟩ :=
       Finset.exists_max_image active (fun i : Jx => i.val.val) hact_ne
     obtain ⟨vMax, hvMaxU, hvMax_ne⟩ := (mem_filter.1 hiMax_mem).2
-    have hvMax_one : vMax iMax = 1 := (zmod2_cases (vMax iMax)).resolve_left hvMax_ne
+    have hvMax_one : vMax iMax = 1 := (ZMod.eq_zero_or_one (vMax iMax)).resolve_left hvMax_ne
     have habove : ∀ v ∈ U, ∀ i : Jx, iMax.val.val < i.val.val → v i = 0 := fun v hvU i hlt =>
       by_contra fun hne => absurd (hiMax_ge i (mem_filter.2 ⟨mem_univ _, v, hvU, hne⟩)) (by omega)
     let ev : U →ₗ[ZMod 2] ZMod 2 :=
@@ -907,7 +899,7 @@ private theorem finrank_span_cons_eq {α : Type} [Finite α]
   · have hdisj : Submodule.span (ZMod 2) ({v} : Set (α → ZMod 2)) ⊓
         Submodule.span (ZMod 2) (Set.range x) = ⊥ := eq_bot_iff.2 fun w ⟨hwL, hwU⟩ => by
       obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.1 hwL
-      rcases zmod2_cases c with rfl | rfl
+      rcases ZMod.eq_zero_or_one c with rfl | rfl
       · simp
       · exact absurd (by simpa only [one_smul, SetLike.mem_coe] using hwU) hv
     have hLdim : Module.finrank (ZMod 2) (Submodule.span (ZMod 2) ({v} : Set (α → ZMod 2))) = 1 :=

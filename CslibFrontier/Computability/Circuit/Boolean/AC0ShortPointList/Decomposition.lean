@@ -95,13 +95,7 @@ theorem mem_widthClosure_iff {m b : ℕ} {A : Finset (BitString m)} {x : BitStri
     x ∈ widthClosure b A ↔ ∀ U : Finset (Fin m), #U ≤ b → ∃ a ∈ A, ∀ i ∈ U, x i = a i := by
   simp only [widthClosure, mem_filter, mem_univ, true_and]
 
-theorem subset_widthClosure {m : ℕ} (b : ℕ) (A : Finset (BitString m)) :
-    A ⊆ widthClosure b A := by
-  intro a ha
-  rw [mem_widthClosure_iff]
-  exact fun _ _ => ⟨a, ha, fun _ _ => rfl⟩
-
-theorem mem_widthClosure_iff_partialAssignment {m b : ℕ} {A : Finset (BitString m)}
+private theorem mem_widthClosure_iff_partialAssignment {m b : ℕ} {A : Finset (BitString m)}
     {x : BitString m} :
     x ∈ widthClosure b A ↔
       ∀ ρ : PartialAssignment (Fin m), #ρ.support ≤ b → ρ.Agrees x → ∃ a ∈ A, ρ.Agrees a := by

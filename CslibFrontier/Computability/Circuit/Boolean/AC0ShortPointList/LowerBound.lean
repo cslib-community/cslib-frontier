@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 import CslibFrontier.Computability.Languages.Slice
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
@@ -172,11 +173,6 @@ private theorem card_filter_extensions_liftPA (n : ℕ) (z : BitString (2 * (n /
     rw [← card_free_liftPA n z (projPA n θ), hl, hfree]
   · exact liftPA_projPA_of_extends (PartialAssignment.mem_extensions.1 (mem_filter.1 hθ).1).1
 
-private theorem card_extensions_liftPA (n : ℕ) (z : BitString (2 * (n / 4)))
-    (ρ : PartialAssignment (Fin (2 * (n / 4)))) (ℓ' : ℕ) :
-    #(ρ.extensions ℓ') = #((liftPA n z ρ).extensions ℓ') := by
-  simpa using card_filter_extensions_liftPA n z ρ ℓ' (fun _ => True)
-
 private theorem free_mergePA {m : ℕ} (ρ₁ ρ₂ : PartialAssignment (Fin m)) :
     (mergePA ρ₁ ρ₂).free = ρ₁.free ∩ ρ₂.free := by
   ext i
@@ -230,7 +226,7 @@ private theorem eval_projCNF (n : ℕ) (H : CNF (Fin n)) (w : BitString (2 * (n 
     funext k
     simp only [PartialAssignment.fill, projMask, liftBit]
     split_ifs <;> rfl
-  rw [← hfill, ← eval_restrictBy_fill, Bool.eq_iff_iff, projCNF, CNF.eval_map_eq_true_iff,
+  rw [← hfill, ← CNF.eval_restrictBy_fill, Bool.eq_iff_iff, projCNF, CNF.eval_map_eq_true_iff,
     CNF.eval_eq_true_iff]
   refine forall₂_congr fun c hc => ?_
   rw [Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
@@ -286,7 +282,7 @@ private theorem abs_trilinearCorr_cnfInd_le_of_forall_restrict {a b : ℕ}
   have heval_out (u w : BitString (2 * a)) :
       ((J.restrictBy (PartialAssignment.outside S u)).restrictBy ρ).eval w =
         J.eval (S.piecewise w u) := by
-    rw [eval_restrictBy_fill, eval_restrictBy_fill]
+    rw [CNF.eval_restrictBy_fill, CNF.eval_restrictBy_fill]
     congr 1
     funext i
     by_cases hi : i ∈ S
@@ -381,67 +377,9 @@ private theorem abs_trilinearCorr_le_cnfMass_mul {a b : ℕ} (hb : 1 ≤ b)
 
 /-! ### Stage 1: `d - 2` switching stages on `liftPA n z ρ` -/
 
-private theorem two_pow_mul_card_filter_extensions_liftPA_le {n g s k j ℓ' : ℕ}
-    {p : Program Unbounded.signature n g} (z : BitString (2 * (n / 4)))
-    {ρ : PartialAssignment (Fin (2 * (n / 4)))}
-    (hk : 1 ≤ k) (hks : k + 1 ≤ s) (hsℓ' : s ≤ ℓ') (hℓ : (16 * k + 1) * ℓ' ≤ #ρ.free)
-    (hgood : ∀ k', p.depthsWith Unbounded.andOrCost k' ≤ j →
-      Shallow (k + 1) (liftPA n z ρ) fun x => p.eval Unbounded.interpretation x k') :
-    2 ^ s * #{ρ' ∈ ρ.extensions ℓ' | ∃ k', p.depthsWith Unbounded.andOrCost k' ≤ j + 1 ∧
-        ¬ Shallow s (liftPA n z ρ') fun x => p.eval Unbounded.interpretation x k'} ≤
-      #{k' | (p.lines k').op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k' = j + 1} *
-        #(ρ.extensions ℓ') := by
-  set T : Finset (Fin g) :=
-    {k' | (p.lines k').op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k' = j + 1}
-  have hsub : {ρ' ∈ ρ.extensions ℓ' | ∃ k', p.depthsWith Unbounded.andOrCost k' ≤ j + 1 ∧
-      ¬ Shallow s (liftPA n z ρ') fun x => p.eval Unbounded.interpretation x k'} ⊆
-      T.biUnion fun k' => {ρ' ∈ ρ.extensions ℓ' |
-        ¬ Shallow s (liftPA n z ρ') fun x => p.eval Unbounded.interpretation x k'} := by
-    intro ρ' hρ'
-    obtain ⟨hext, k₀, hk₀, hdeep⟩ := mem_filter.1 hρ'
-    have hext' : (liftPA n z ρ').Extends (liftPA n z ρ) :=
-      liftPA_extends (PartialAssignment.mem_extensions.1 hext).1
-    by_contra hnot
-    refine hdeep (Unbounded.shallow_trace_of_forall_ne_not (by omega) (j := j + 1)
-      (fun k' hop hk' => ?_) (.gate k₀) hk₀)
-    by_cases hk'j : p.depthsWith Unbounded.andOrCost k' ≤ j
-    · exact ((hgood k' hk'j).of_le hks).mono hext'
-    · by_contra hdeep'
-      exact hnot (mem_biUnion.2 ⟨k', mem_filter.2 ⟨mem_univ _, hop, by omega⟩,
-        mem_filter.2 ⟨hext, hdeep'⟩⟩)
-  calc 2 ^ s * #{ρ' ∈ ρ.extensions ℓ' | ∃ k', p.depthsWith Unbounded.andOrCost k' ≤ j + 1 ∧
-        ¬ Shallow s (liftPA n z ρ') fun x => p.eval Unbounded.interpretation x k'}
-      ≤ 2 ^ s * ∑ k' ∈ T, #{ρ' ∈ ρ.extensions ℓ' |
-          ¬ Shallow s (liftPA n z ρ') fun x => p.eval Unbounded.interpretation x k'} :=
-        Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)
-    _ = ∑ k' ∈ T, 2 ^ s * #{ρ' ∈ ρ.extensions ℓ' |
-          ¬ Shallow s (liftPA n z ρ') fun x => p.eval Unbounded.interpretation x k'} :=
-        mul_sum _ _ _
-    _ ≤ ∑ _k' ∈ T, #(ρ.extensions ℓ') := sum_le_sum fun k' hk' => by
-        obtain ⟨hop, hdk⟩ := (mem_filter.1 hk').2
-        have hcf := card_filter_extensions_liftPA n z ρ ℓ'
-          (fun θ => ¬ Shallow s θ fun x => p.eval Unbounded.interpretation x k')
-        rw [hcf, card_extensions_liftPA n z ρ ℓ']
-        have hgate : (fun x => p.eval Unbounded.interpretation x k') = fun x =>
-            Unbounded.interpretation (p.lines k').op fun a =>
-              p.trace Unbounded.interpretation x ((p.lines k').wires a) :=
-          funext fun x => (p.lines_eval Unbounded.interpretation x k').symm
-        rw [hgate]
-        refine Unbounded.two_pow_mul_card_filter_not_shallow_le_of_ne_not hop (fun a => ?_)
-          hsℓ' (by rw [card_free_liftPA]; exact hℓ)
-        have hlt := p.wireDepthsWith_lines_add_le Unbounded.andOrCost k' a
-        rw [Unbounded.andOrCost_eq_one_of_ne_not hop] at hlt
-        cases hw : (p.lines k').wires a with
-        | input i => exact shallow_proj (by omega) (liftPA n z ρ) i
-        | gate k'' =>
-          rw [hw, Program.wireDepthsWith_gateWire] at hlt
-          exact hgood k'' (by omega)
-    _ = #T * #(ρ.extensions ℓ') := by rw [sum_const, smul_eq_mul]
-
 /-- Multi-stage switching lemma on `Fin (2 * (n / 4))` with coordinates `≥ 2 * (n / 4)` fixed to
-`z` and `false`: after `i + 1` stages leaving `ℓ = (2a) / 17 / (16s + 1)^i` free coordinates, at
-most a `g / 2^s` fraction of `withFree (Fin (2a)) ℓ` leaves some gate of AND/OR-depth `≤ i + 1`
-not `s`-shallow. -/
+`z` and `false`: specializes `Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map`
+to `liftPA n z`. -/
 private theorem two_pow_mul_card_filter_exists_not_shallow_liftPA {n g s e : ℕ}
     {p : Program Unbounded.signature n g} (z : BitString (2 * (n / 4))) (hs : 2 ≤ s)
     (hn : s * (16 * s + 1) ^ e ≤ (2 * (n / 4)) / 17) (i : ℕ) (hi : i ≤ e) :
@@ -451,40 +389,10 @@ private theorem two_pow_mul_card_filter_exists_not_shallow_liftPA {n g s e : ℕ
           ¬ Shallow s (liftPA n z ρ) fun x => p.eval Unbounded.interpretation x k} ≤
       #{k | (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ i + 1} *
         #(PartialAssignment.withFree (Fin (2 * (n / 4)))
-          ((2 * (n / 4)) / 17 / (16 * s + 1) ^ i)) := by
-  have hsm : s ≤ (2 * (n / 4)) / 17 / (16 * s + 1) ^ i :=
-    Nat.le_div_pow_of_mul_pow_le (by omega) hi hn
-  induction i with
-  | zero =>
-    rw [pow_zero, Nat.div_one] at hsm ⊢
-    refine PartialAssignment.mul_card_filter_withFree_le (B := fun _ => False) (G := 0)
-      (H := #{k | (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k = 0 + 1})
-      (Nat.div_le_self _ 17) le_rfl (by simp) (fun ρ hρ _ => ?_) ?_
-    · refine two_pow_mul_card_filter_extensions_liftPA_le z (k := 1) (j := 0) le_rfl hs hsm
-        (by rw [PartialAssignment.mem_withFree.1 hρ]; omega) fun k' hk' =>
-          Unbounded.shallow_two_trace_of_wireDepthsWith_eq_zero (liftPA n z ρ) (.gate k')
-            (Nat.le_zero.1 hk')
-    · rw [zero_add]
-      exact card_le_card fun k hk => by simp only [mem_filter, mem_univ, true_and] at hk ⊢; grind
-  | succ i ih =>
-    have ih := ih (by omega) (Nat.le_div_pow_of_mul_pow_le (by omega) (by omega) hn)
-    set ℓ := (2 * (n / 4)) / 17 / (16 * s + 1) ^ i
-    set ℓ' := (2 * (n / 4)) / 17 / (16 * s + 1) ^ (i + 1)
-    have hℓ : (16 * s + 1) * ℓ' ≤ ℓ := Nat.mul_div_pow_succ_le ((2 * (n / 4)) / 17) _ i
-    have hℓn : ℓ ≤ 2 * (n / 4) := (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
-    have hℓ'ℓ : ℓ' ≤ ℓ := le_trans (Nat.le_mul_of_pos_left _ (by omega)) hℓ
-    have hG : #{k | (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ i + 1} +
-        #{k | (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k = i + 1 + 1} ≤
-        #{k | (p.lines k).op ≠ .not ∧ p.depthsWith Unbounded.andOrCost k ≤ i + 1 + 1} := by
-      rw [← card_union_of_disjoint (disjoint_filter.2 fun k _ h₁ h₂ => by omega)]
-      refine card_le_card fun k hk => ?_
-      simp only [mem_union, mem_filter, mem_univ, true_and] at hk ⊢; grind
-    refine PartialAssignment.mul_card_filter_withFree_le hℓ'ℓ hℓn ih (fun ρ hρ hb => ?_) hG
-    refine two_pow_mul_card_filter_extensions_liftPA_le z (k := s - 1) (j := i + 1) (by omega)
-      (by omega) hsm ?_ fun k' hk' => ?_
-    · exact PartialAssignment.mem_withFree.1 hρ ▸ (Nat.mul_le_mul_right _ (by omega)).trans hℓ
-    · rw [Nat.sub_add_cancel (by omega)]
-      exact not_not.1 fun hdeep => hb ⟨k', hk', hdeep⟩
+          ((2 * (n / 4)) / 17 / (16 * s + 1) ^ i)) :=
+  Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map (liftPA n z)
+    (fun h => liftPA_extends h) (card_free_liftPA n z) (card_filter_extensions_liftPA n z)
+    hs hn i hi
 
 /-! ### Event 2: Free-coordinate geometry of `mergePA ρ₁ ρ₂` -/
 
@@ -808,34 +716,6 @@ private theorem joint_prob_abs_card_inter_ge_le {M N : ℕ} (hM : 1 ≤ M) (hN :
   have hμ2 : 0 < (μ / 5) ^ 2 := by positivity
   nlinarith
 
-/-- Elementary Stirling-free binomial upper bound: `(a.choose k : ℝ) ≤ (3 * a / k) ^ k`. -/
-private theorem choose_le_three_mul_div_pow (a : ℕ) {k : ℕ} (hk : 1 ≤ k) :
-    (a.choose k : ℝ) ≤ (3 * (a : ℝ) / (k : ℝ)) ^ k := by
-  have hfac : (k : ℝ) ^ k ≤ (k.factorial : ℝ) * (3 : ℝ) ^ k := by
-    have h := Real.pow_div_factorial_le_exp (k : ℝ) (Nat.cast_nonneg k) k
-    have hexp : Real.exp (k : ℝ) ≤ (3 : ℝ) ^ k := by
-      calc Real.exp (k : ℝ) = Real.exp ((k : ℕ) * (1 : ℝ)) := by ring_nf
-        _ = (Real.exp 1) ^ k := Real.exp_natCast_mul k 1
-        _ ≤ (3 : ℝ) ^ k := pow_le_pow_left₀ (by positivity) (by linarith [Real.exp_one_lt_d9]) k
-    have hfac_pos : (0 : ℝ) < (k.factorial : ℝ) := Nat.cast_pos.2 (Nat.factorial_pos k)
-    exact ((div_le_iff₀ hfac_pos).1 (h.trans hexp)).trans_eq (mul_comm _ _)
-  have hdesc : (a.choose k : ℝ) * (k.factorial : ℝ) ≤ (a : ℝ) ^ k := by
-    have hnat : a.choose k * k.factorial ≤ a ^ k := by
-      rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
-      exact Nat.descFactorial_le_pow a k
-    exact_mod_cast hnat
-  have hbound : (a.choose k : ℝ) * (k : ℝ) ^ k ≤ (3 * (a : ℝ)) ^ k := by
-    calc (a.choose k : ℝ) * (k : ℝ) ^ k
-        ≤ (a.choose k : ℝ) * ((k.factorial : ℝ) * (3 : ℝ) ^ k) :=
-          mul_le_mul_of_nonneg_left hfac (Nat.cast_nonneg _)
-      _ = ((a.choose k : ℝ) * (k.factorial : ℝ)) * (3 : ℝ) ^ k := by ring
-      _ ≤ (a : ℝ) ^ k * (3 : ℝ) ^ k := mul_le_mul_of_nonneg_right hdesc (by positivity)
-      _ = (3 * (a : ℝ)) ^ k := by rw [mul_pow]; ring
-  have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.2 (by omega)
-  calc (a.choose k : ℝ)
-      ≤ (3 * (a : ℝ)) ^ k / (k : ℝ) ^ k := (le_div_iff₀ (by positivity)).2 hbound
-    _ = (3 * (a : ℝ) / (k : ℝ)) ^ k := (div_pow _ _ k).symm
-
 /-- Parity-class disjoint pair extraction for `diffMult (freeY ρ) Δ`: pairs `{a + j, a + j + Δ}`
 within a fixed parity class of `⌊j / Δ⌋` are pairwise disjoint of size `2`, and if
 `2 * D₀ ≤ diffMult (freeY ρ) Δ` then one of the two parity classes contains a `D₀`-subset `T`
@@ -985,7 +865,7 @@ private theorem joint_prob_diffMult_ge_le {a N D₀ : ℕ} (ha : 1 ≤ a) (hN : 
         have hch : ((#(P b)).choose D₀ : ℝ) ≤ (3 * (a : ℝ) / (D₀ : ℝ)) ^ D₀ := by
           have hPa : #(P b) ≤ a := (card_le_univ (P b)).trans (by rw [Fintype.card_fin])
           exact (Nat.cast_le.2 (Nat.choose_le_choose D₀ hPa)).trans
-            (choose_le_three_mul_div_pow a hD₀)
+            (Nat.choose_le_three_mul_div_pow a D₀)
         calc ((#(P b)).choose D₀ : ℝ) * (p * (N : ℝ) / (2 * (a : ℝ))) ^ (2 * D₀)
             ≤ (3 * (a : ℝ) / (D₀ : ℝ)) ^ D₀ * ((p * (N : ℝ) / (2 * (a : ℝ))) ^ 2) ^ D₀ := by
               rw [← pow_mul]
@@ -1653,7 +1533,7 @@ private theorem exists_projCNF_of_wire_depth_le {n d s : ℕ} {C : Circuit Unbou
           ((H.restrictBy ρ₂).eval w != pol) := by
   obtain ⟨Hn, pol, hHn, hev⟩ := exists_cnf_of_wire_depth_le (j := d - 2) hs hshallow u (by omega)
   exact ⟨projCNF n Hn, pol, fun c hc => length_le_of_mem_projCNF hHn hc, fun ρ₂ w => by
-    rw [fill_liftPA_mergePA, hev (liftBit n (ρ₂.fill w)), eval_restrictBy_fill, eval_projCNF]⟩
+    rw [fill_liftPA_mergePA, hev (liftBit n (ρ₂.fill w)), CNF.eval_restrictBy_fill, eval_projCNF]⟩
 
 /-- **Finite parametric lower bound** for depth-`d` circuits computing `goldreichTal n`
 ([Li and Zhong][LiZhong2026]): under explicit parameter inequalities coupling

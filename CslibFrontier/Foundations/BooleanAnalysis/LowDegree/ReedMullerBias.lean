@@ -116,10 +116,6 @@ theorem signBias_eq_sum {ι : Type*} [Fintype ι] [Fintype (ι → Bool)]
   exact congrArg (fun _ : Fintype (ι → Bool) => ∑ y : ι → Bool, signVal (bitEquiv (f y)))
     (Subsingleton.elim _ _)
 
-private theorem signVal_bitEquiv_add (a b : ZMod 2) :
-    signVal (bitEquiv (a + b)) = signVal (bitEquiv a) * signVal (bitEquiv b) := by
-  rw [map_add, Bool.add_eq_xor, signVal_xor]
-
 private theorem signBias_add_one {ι : Type*} [Fintype ι]
     (h : (ι → Bool) → ZMod 2) :
     signBias (fun y => h y + 1) = -signBias h := by

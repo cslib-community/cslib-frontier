@@ -13,8 +13,9 @@ public import CslibFrontier.Init
 # Reverse-heap indexing for complete binary trees (`revHeapNode`)
 
 Complete binary tree with `2 ^ r` leaves indexed bottom-up (`0, …, 2 ^ r - 1` at level `0`,
-internal nodes `2 ^ r, …, 2 * 2 ^ r - 2` at levels `1, …, r`), used for logspace-uniform OR-tree
-construction in `CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL`.
+internal nodes `2 ^ r, …, 2 * 2 ^ r - 2` at levels `1, …, r`), used for logspace-uniform binary
+reduction trees across `CslibFrontier.Computability.Circuit.Boolean.UniformNC` (`MatrixSquaring`,
+`IntegerMatrixPowering`, and `LogCFL`).
 
 ## Main definitions
 
