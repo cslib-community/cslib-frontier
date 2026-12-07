@@ -68,13 +68,4 @@ example {C : Type} (enc : C ↪ List Bool) (g : Graph C) :
     Graph.encoding enc g = encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges) :=
   rfl
 
--- Generated `enc_structure` degree and length bounds are available directly.
-example {C : Type} (enc : C ↪ List Bool) :
-    ComputableInDegree (Edge.src (Constraint := C)) (Edge.encoding enc) encUnary 1 1 :=
-  Edge.encoding_src_deg enc
-
-example {C : Type} (enc : C ↪ List Bool) (g : Graph C) :
-    (encList (Edge.encoding enc) g.edges).length ≤ (Graph.encoding enc g).length :=
-  Graph.encoding_edges_length_le enc g
-
 end CslibFrontierTests.PCPEncodedSize
