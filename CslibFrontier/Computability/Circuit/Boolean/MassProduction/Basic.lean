@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Circuit.Boolean.NonconstantCost
 public import Cslib.Computability.Circuit.Boolean.Complexity
+import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
 # Boolean circuit mass production
@@ -41,6 +42,8 @@ versions; the exponential-range theorem requires further constructions.
 * `Cslib.Circuits.Boolean.MassProduction.massComplexity_mono`: monotonicity in the copy count.
 * `Cslib.Circuits.Boolean.MassProduction.massComplexity_le_complexity`: comparison with size.
 * `Cslib.Circuits.Boolean.MassProduction.massComplexity_le_replicate`: the naive upper bound.
+* `Cslib.Circuits.Boolean.MassProduction.ecomplexityFrom_table_le`: prepare a batch and retained
+  state together, evaluate the table once, and decode while preserving the shared preparation.
 
 ## References
 
@@ -100,6 +103,45 @@ theorem massComplexity_le_replicate (k : ℕ) :
 theorem massComplexity_comp_wiring_le {p : ℕ} (select : Fin n → Fin p) (k : ℕ) :
     massComplexity (fun x => f (x ∘ select)) k ≤ massComplexity f k :=
   ecomplexityFrom_directProduct_comp_wiring_le select k
+
+/-- Prepare retained state and a batch of addresses with one shared circuit, evaluate the fixed
+table on all addresses, then decode from the retained state and the answers. The preparation
+outputs its `r` retained bits first, followed by `k` consecutive `L`-bit address blocks.
+The table cost ignores constant gates; the preparation and decoder are charged their full size. -/
+theorem ecomplexityFrom_table_le {L r p : ℕ} (F : BooleanFunction L)
+    (prepare : BitString n → BitString (r + k * L))
+    (decode : BitString (r + k) → BitString p) :
+    ecomplexityFrom interpretation nonconstantCost
+        (fun x => decode (Fin.append (prepare x ∘ Fin.castAdd (k * L))
+          (directProduct F k (prepare x ∘ Fin.natAdd r)))) id ≤
+      massComplexity F k +
+        (complexity interpretation prepare + complexity interpretation decode : ℕ) := by
+  obtain ⟨ca, ha, hsa⟩ :=
+    exists_computes_size_eq_complexity (I := interpretation) (f := prepare)
+  obtain ⟨cf, hf, hsf⟩ := exists_computes_cost_eq_massComplexity (f := F) (k := k)
+  obtain ⟨cd, hd, hsd⟩ :=
+    exists_computes_size_eq_complexity (I := interpretation) (f := decode)
+  let c := cd.comp (((Circuit.id signature r).parallel cf).comp ca)
+  have hc : c.ComputesFrom interpretation
+      (fun x => decode (Fin.append (prepare x ∘ Fin.castAdd (k * L))
+        (directProduct F k (prepare x ∘ Fin.natAdd r)))) id := by
+    intro x
+    simp only [c, id_eq, Circuit.eval_comp, Circuit.eval_parallel,
+      Circuit.id, Circuit.eval_wiring, Function.comp_id]
+    rw [ha x, hf _, hd _]
+  have hcost : c.program.cost nonconstantCost ≤
+      ca.size + cf.program.cost nonconstantCost + cd.size := by
+    have haCost := Program.cost_nonconstantCost_le ca.program
+    have hdCost := Program.cost_nonconstantCost_le cd.program
+    simp only [c, Circuit.cost_program_comp, Circuit.cost_program_parallel,
+      Circuit.id, Circuit.cost_program_wiring, zero_add]
+    omega
+  calc
+    _ ≤ (c.program.cost nonconstantCost : ℕ∞) := ecomplexityFrom_le_of_computesFrom c hc
+    _ ≤ (ca.size + cf.program.cost nonconstantCost + cd.size : ℕ) := by exact_mod_cast hcost
+    _ = _ := by
+      rw [hsa, hsd, Nat.cast_add, Nat.cast_add, hsf, Nat.cast_add]
+      ac_rfl
 
 /-- The copy budget at rational exponent `numerator / denominator`, rounding down. -/
 def rationalCopyBudget (numerator denominator inputs : ℕ) : ℕ :=

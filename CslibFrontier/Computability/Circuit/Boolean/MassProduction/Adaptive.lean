@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Computability.DecisionTree.Circuit
-import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
 # Mass production for adaptive table queries
@@ -42,40 +41,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.MassProduction
 
-variable {n L p k : ℕ} {ι β : Type*}
-
-private theorem ecomplexityFrom_table_le (F : BooleanFunction L)
-    (addr : BitString n → BitString (k * L))
-    (decode : BitString (n + k) → BitString p) :
-    ecomplexityFrom interpretation nonconstantCost
-        (fun x => decode (Fin.append x (directProduct F k (addr x)))) id ≤
-      massComplexity F k +
-        (complexity interpretation addr + complexity interpretation decode : ℕ) := by
-  obtain ⟨ca, ha, hsa⟩ :=
-    exists_computes_size_eq_complexity (I := interpretation) (f := addr)
-  obtain ⟨cf, hf, hsf⟩ := exists_computes_cost_eq_massComplexity (f := F) (k := k)
-  obtain ⟨cd, hd, hsd⟩ :=
-    exists_computes_size_eq_complexity (I := interpretation) (f := decode)
-  let c := cd.comp ((Circuit.id signature n).append (cf.comp ca))
-  have hc : c.ComputesFrom interpretation
-      (fun x => decode (Fin.append x (directProduct F k (addr x)))) id := by
-    intro x
-    simp only [c, id_eq, Circuit.eval_comp, Circuit.eval_append,
-      Circuit.id, Circuit.eval_wiring, Function.comp_id]
-    rw [ha x, hf _, hd _]
-  have hcost : c.program.cost nonconstantCost ≤
-      ca.size + cf.program.cost nonconstantCost + cd.size := by
-    have haCost := Program.cost_nonconstantCost_le ca.program
-    have hdCost := Program.cost_nonconstantCost_le cd.program
-    simp only [c, Circuit.cost_program_comp, Circuit.cost_program_append,
-      Circuit.id, Circuit.cost_program_wiring, zero_add]
-    omega
-  calc
-    _ ≤ (c.program.cost nonconstantCost : ℕ∞) := ecomplexityFrom_le_of_computesFrom c hc
-    _ ≤ (ca.size + cf.program.cost nonconstantCost + cd.size : ℕ) := by exact_mod_cast hcost
-    _ = _ := by
-      rw [hsa, hsd, Nat.cast_add, Nat.cast_add, hsf, Nat.cast_add]
-      ac_rfl
+variable {n L p : ℕ} {ι β : Type*}
 
 /-- Compile a decision tree whose answers come from a fixed Boolean table. All distinct
 query labels are evaluated in one batch; repeated labels share the table answer. The address
@@ -92,10 +58,14 @@ theorem ecomplexityFrom_eval_table_le [DecidableEq ι] (t : DecisionTree ι β)
         (t.allQueries.card * A + p * (B * t.leafCount + 4 * t.nodeCount) : ℕ) := by
   obtain ⟨batch, decode, hbatch, hdecode, heval⟩ :=
     t.exists_tableFactorization addr out haddr hout
-  have h := ecomplexityFrom_table_le F batch decode
+  have hprepare := complexity_append_le (I := interpretation)
+    (fun x : BitString n => x ∘ id) batch
+  rw [complexity_wiring, zero_add] at hprepare
+  have h := ecomplexityFrom_table_le F (fun x => Fin.append x (batch x)) decode
+  simp only [Function.comp_def, Fin.append_left, Fin.append_right] at h
   simp only [heval] at h
   refine h.trans (add_le_add le_rfl ?_)
-  exact_mod_cast Nat.add_le_add hbatch hdecode
+  exact_mod_cast Nat.add_le_add (hprepare.trans hbatch) hdecode
 
 /-- A rank-`r`, depth-`d` tree needs at most `(∑ j ≤ r, choose d j) - 1` batched table
 evaluations. In particular the rank, rather than the full depth, controls the branching
