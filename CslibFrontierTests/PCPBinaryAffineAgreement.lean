@@ -7,9 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.BinaryAffineVerifier
+import CslibFrontier.Computability.PCP.BinaryAffineAgreement
 
-/-! A public client of the decoded affine verifier law over GF(4). -/
+/-! Public clients of the decoded and semantic affine verifier laws over GF(4). -/
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false
@@ -34,6 +34,18 @@ local instance : Fact (Irreducible modulus) := ⟨by
   rw [polyOfBits_lowBits (by decide : 7 < 2 ^ 3)]
   exact (isIrreducibleCode_iff 7).mp (by decide)⟩
 
+private theorem roots_nodup : (input.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).Nodup := by
+  change ([AdjoinRoot.mk modulus (polyOfBits []),
+    AdjoinRoot.mk modulus (polyOfBits [true])]).Nodup
+  simp [polyOfBits_nil]
+
+private theorem oneResidue : AdjoinRoot.mk modulus (polyOfBits [true]) = 1 := by
+  simp
+
+private theorem oneCoordinate : fieldOfBits (modulusBasis input.modulusTail) [true] = 1 := by
+  rw [fieldOfBits_modulusBasis]
+  exact oneResidue
+
 private theorem nodalAt (x : AdjoinRoot modulus) :
     (Lagrange.nodal (input.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).toFinset id).eval x =
       x * (x - 1) := by
@@ -43,15 +55,11 @@ private theorem nodalAt (x : AdjoinRoot modulus) :
 private theorem affineAt (x : AdjoinRoot modulus) :
     MvPolynomial.eval (fun i => ([x] : List (AdjoinRoot modulus)).getD i 0)
       (polynomialOfTerms (modulusBasis input.modulusTail) input.terms) = x := by
-  have hOne : fieldOfBits (modulusBasis input.modulusTail) [true] = 1 := by
-    rw [fieldOfBits_modulusBasis]
-    change AdjoinRoot.mk modulus (polyOfBits [true]) = 1
-    simp
   rw [polynomialOfTerms_eq_sum]
   change MvPolynomial.eval (fun i => [x].getD i 0)
     ([(MvPolynomial.C (fieldOfBits (modulusBasis input.modulusTail) [true])) *
       ([(MvPolynomial.X (0 : ℕ))].prod)].sum) = x
-  simp [hOne]
+  simp [oneCoordinate]
 
 private def reply (_ : Bool × List Bool) : List Bool := [false, true]
 
@@ -64,12 +72,8 @@ example :
       let x : AdjoinRoot modulus := decodeBinaryEvaluationPoint modulus 2 tape
       let value := fieldOfBits (modulusBasis input.modulusTail) [false, true]
       return decide (value = x * (x - 1) * value) && decide (value = x) := by
-  have hroots : (input.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).Nodup := by
-    change ([AdjoinRoot.mk modulus (polyOfBits []),
-      AdjoinRoot.mk modulus (polyOfBits [true])]).Nodup
-    simp [polyOfBits_nil]
   rw [run_binaryAffineRandomCheck false false true (fun _ : Unit => input)
-    (fun _ => pure true) (fun _ => pure true) () reply hroots]
+    (fun _ => pure true) (fun _ => pure true) () reply roots_nodup]
   simp only [input, ProbOracleComp.run_pure, pure_bind, ite_true, Bool.true_and, reply,
     List.map_nil]
   congr 1
@@ -82,6 +86,41 @@ example :
     decide (_ = MvPolynomial.eval (fun i => [x].getD i 0)
       (polynomialOfTerms (modulusBasis input.modulusTail) input.terms))) = _
   rw [nodalAt, affineAt]
+  rfl
+
+private abbrev shiftedInput : BinaryAffineVerifierInput :=
+  { input with slots := [⟨[true], [true]⟩], terms := [⟨[true], [0]⟩, ⟨[true], [1]⟩] }
+
+private noncomputable def typedConstraint : MvPolynomial (Fin 2) (AdjoinRoot modulus) :=
+  MvPolynomial.X 0 + MvPolynomial.X 1
+
+private theorem shiftedTerms : polynomialOfTerms (modulusBasis input.modulusTail)
+    shiftedInput.terms = MvPolynomial.rename Fin.val typedConstraint := by
+  rw [polynomialOfTerms_eq_sum]
+  simp [typedConstraint, oneCoordinate]
+
+private def shiftedReply (q : Bool × List Bool) : List Bool :=
+  if q.1 then [true] else q.2
+
+-- The label oracle is the identity on the field, and the constraint uses the label at x + 1
+-- and the evaluation point x in different slots.
+example :
+    ProbComp.eval ((binaryAffineRandomCheck false true true (fun _ : Unit => shiftedInput)
+      (fun _ => pure true) (fun _ => pure true) ()).run (fun q => pure (shiftedReply q))) =
+      (BitString.uniformList 2).map
+        (affineProximityCheck typedConstraint (fun _ => 1) (fun _ => 1)
+          (input.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).toFinset
+          (fun tape => (decodeBinaryEvaluationPoint modulus 2 tape : AdjoinRoot modulus))
+          (fun _ (_ : Unit) _ => true) (fun _ (_ : Unit) _ => true)
+          id (fun _ => 1) (fun _ => 1) () ()) := by
+  rw [eval_run_binaryAffineRandomCheck_of_subcheck_agreement false true true
+    (fun _ : Unit => shiftedInput) (fun _ => pure true) (fun _ => pure true) ()
+    typedConstraint shiftedTerms roots_nodup shiftedReply (fun _ => true) (fun _ => true)
+    (fun _ _ => by simp only [ProbOracleComp.run_pure, ProbComp.eval_pure])
+    (fun _ _ => by simp only [ProbOracleComp.run_pure, ProbComp.eval_pure])]
+  dsimp only [shiftedReply, Prod.fst, Prod.snd]
+  simp only [Bool.false_eq_true, ite_false, ite_true, fieldOfBits_fieldBits]
+  simp only [List.getElem_singleton, oneResidue, oneCoordinate]
   rfl
 
 end CslibFrontierTests.PCPBinaryAffineAgreement

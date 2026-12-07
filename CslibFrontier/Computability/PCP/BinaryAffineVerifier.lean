@@ -75,6 +75,13 @@ private def comparisonInput (p : BinaryAffineVerifierInput) (tape : List Bool) :
 
 end BinaryAffineVerifierInput
 
+/-- The fixed-width request address decodes to the point selected by the tape prefix. -/
+theorem BinaryEvaluationInput.fieldOfBits_address (e : BinaryEvaluationInput) :
+    let g := polyOfBits (e.modulusTail ++ [true])
+    fieldOfBits (modulusBasis e.modulusTail) e.address =
+      (decodeBinaryEvaluationPoint g e.width e.tape : AdjoinRoot g) :=
+  (fieldOfBits_modulusBasis_of_length_le _ _ e.length_address.le).trans e.mk_polyOfBits_address
+
 section
 
 variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)
@@ -174,11 +181,7 @@ theorem run_binaryAffineRandomCheck (a : α) (reply : Op × List Bool → List B
           ⟨(prepare a).modulusTail, (prepare a).pointWidth, (prepare a).roots, tape⟩
         have hpoint : fieldOfBits (modulusBasis (prepare a).modulusTail) e.address =
             (decodeBinaryEvaluationPoint (polyOfBits ((prepare a).modulusTail ++ [true]))
-              (prepare a).pointWidth tape : AdjoinRoot _) := by
-          rw [fieldOfBits_modulusBasis]
-          have hlen : e.address.length = (prepare a).modulusTail.length := e.length_address
-          rw [← hlen, List.take_length]
-          exact e.mk_polyOfBits_address
+              (prepare a).pointWidth tape : AdjoinRoot _) := e.fieldOfBits_address
         simp only [e] at hpoint
         simp only [hpoint]
         apply congrArg pure
