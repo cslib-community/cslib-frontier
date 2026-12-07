@@ -8,7 +8,7 @@ import CslibFrontier.Foundations.Geometry.Polygonal.Join
 import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-!
 Scoped standard-three-axiom and environment-linter audit of all stored declarations in the
@@ -17,7 +17,7 @@ This does not replace independent mathematical review or claim the full
 geometric/numerical equivalence.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=

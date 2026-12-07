@@ -703,7 +703,7 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
       (by simpa only [sq_abs, gap] using sq))
   have prob := pow_le_pow_left₀ (Real.sqrt_nonneg _) root 2
   rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at prob
-  rw [← coe_nndist, ← Game.advantage_eq_nndist] at collide
+  rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at collide
   exact (Game.coe_succProbability_le_add_of_advantage_le collide).trans
     (add_le_add ((Game.coe_succProbability_le_add_of_advantage_le setup).trans
       (add_le_add prob le_rfl)) le_rfl)

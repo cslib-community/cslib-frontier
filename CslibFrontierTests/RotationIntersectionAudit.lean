@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntersectionParity
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-!
 Scoped stored-declaration axiom and environment-linter audits for cycle exactness and finite
@@ -14,7 +14,7 @@ intersection parity. Private helpers and generated declarations are included. Th
 axioms are the usual three; no named result claims a smaller axiom basis.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=

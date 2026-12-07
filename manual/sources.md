@@ -757,6 +757,15 @@ Richard Bellman.
 “Dynamic Programming Treatment of the Travelling Salesman Problem.”
 *Journal of the ACM* 9(1), 61–63, 1962. https://doi.org/10.1145/321105.321111 . Bibliographic metadata checked on 2026-11-07; the article body was not inspected in this pass, so the manual cites it for the subset dynamic program and not for a numbered statement.
 
+<a id="benes64"></a>
+## benes64
+
+Václav E. Beneš.
+*Optimal Rearrangeable Multistage Connecting Networks*.
+*The Bell System Technical Journal* 43(4), 1641–1656, 1964.
+DOI: [10.1002/j.1538-7305.1964.tb04103.x](https://doi.org/10.1002/j.1538-7305.1964.tb04103.x).
+Bibliographic metadata verified; no complete literature proof audit is asserted.
+
 <a id="bennett89"></a>
 ## bennett89
 
@@ -1314,9 +1323,9 @@ Samuel R. Buss and Toniann Pitassi.
 DOI: [10.1006/jcss.1998.1585](https://doi.org/10.1006/jcss.1998.1585) (CCC 1996: [10.1109/ccc.1996.507685](https://doi.org/10.1109/ccc.1996.507685)); author-hosted PDF: [modusponens/paper.pdf](https://mathweb.ucsd.edu/~sbuss/ResearchWeb/modusponens/paper.pdf).
 Crossref metadata and the author-hosted PDF (§2, pp. 3–4; §3 Example 1, p. 4; §4.1 Theorem 1, pp. 5–6; §4.2 Theorem 4, p. 7) were checked directly on 2026-12-06.
 In [Induction.lean](../CslibFrontier/Logics/Propositional/Algebraic/Induction.lean), `CNF.inductionCNF n` builds the `n`-step induction principle `IND_{n+1}` on `n + 1` variables directly from `CNF.implicationChain`, whose Boolean polynomial translation `(CNF.inductionCNF n).toBoolPolys R` matches §2 equations (1)–(3) (and `++ boolAxioms (Fin (n + 1)) R` adds equation (4)).
-Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` formalizes Theorem 1 directly on `(CNF.inductionCNF n).toBoolPolys R` (without Boolean axioms) over every commutative ring `R` as `NS.degree ≤ Nat.clog 2 n + 1` for `n ≥ 2` (`n = 1` / `IND₂` requires `NS.degree = 2` and multiplier degree `1`, whereas `⌈log₂(2 - 1)⌉ = 0`).
-For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 n)` for `n ≥ 1`, proved via Bennett's reversible path-pebbling lower bound (`CslibFrontier/Computability/Pebbling/ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); this matches or strengthens Theorem 4's `⌊log₂(n + 1)⌋ - 1` multiplier-degree bound whenever `n + 1` is not a power of `2`, and is weaker by `1` whenever `n = 2 ^ k - 1` (`k ≥ 2`), where `Nat.log 2 n = k - 1 < k = Nat.log 2 (n + 1)`.
-At powers of two `n = 2 ^ k` (`k ≥ 1`), `NS.refutableInDegree_inductionCNF_pow_two_iff` pins static NS refutability to `k + 1 ≤ d`, contrasting with the exact dynamic PC degree threshold `2 ≤ d` (`PC.refutableInDegree_inductionCNF_iff`, backed by Boolean-axiom-free `PC.refutableInDegree_inductionCNF`) for all `n ≥ 1`.
+Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` strengthens Theorem 1 directly on `(CNF.inductionCNF n).toBoolPolys R` (without Boolean axioms) over every commutative ring `R` to `NS.degree ≤ Nat.log 2 (n + 1) + 1` for every `n : ℕ` by telescoping Bennett's reversible path-pebbling strategy (`CslibFrontier/Computability/Pebbling/ReversiblePath.lean`).
+For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 (n + 1))` for every `n : ℕ`, proved via Bennett's reversible path-pebbling lower bound (`ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); since `NS.degree ≤ m + 2`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1` for every `n : ℕ`, matching or strengthening Theorem 4 everywhere.
+Combining both directions, `NS.refutableInDegree_inductionCNF_iff` pins static NS refutability in degree `d` to `n + 1 < 2 ^ d` for every `n, d : ℕ`, contrasting with width-`2` / `(2 * n + 3)`-line resolution refutations (`CNF.refutableInWidth_inductionCNF`, `CNF.refutableInSize_inductionCNF`), degree-`2` / `4 * (n + 1)`-size Boolean-axiom-free PC refutations (`PC.refutableInDegree_inductionCNF`, `PC.refutableInSize_inductionCNF`, exact threshold `2 ≤ d` for `n ≥ 1` in `PC.refutableInDegree_inductionCNF_iff`), degree-`3` PCR refutations (`PC.refutableInDegree_inductionCNF_toPCRPolys`), and the unconditional unbounded separation (`exists_inductionCNF_degree_separation`).
 
 <a id="cai89"></a>
 ## cai89
@@ -7228,6 +7237,15 @@ Section 3, properties (P1) and (P2), pp. 169–170, and Theorem 1, p. 171, ident
 The Lean theorem `isLeast_editDist_unit` specializes this equality to one per insertion, deletion or change of letter, with free matches, and `isLeast_editDist_editSeq` in [TraceEquivalence.lean](../CslibFrontier/Algorithms/Lean/EditDistance/TraceEquivalence.lean) proves the general-cost Theorem 1 under `Costs.IsMetric` (for `ℕ`-valued costs).
 Section 4, Theorem 2, p. 171, gives the dynamic programming recurrence.
 
+<a id="waksman68"></a>
+## waksman68
+
+Abraham Waksman.
+*A Permutation Network*.
+*Journal of the ACM* 15(1), 159–163, 1968.
+DOI: [10.1145/321439.321449](https://doi.org/10.1145/321439.321449).
+Bibliographic metadata verified; no complete literature proof audit is asserted.
+
 <a id="wang81"></a>
 ## wang81
 
@@ -7369,6 +7387,14 @@ Chee K. Yap.
 "Some Consequences of Non-Uniform Conditions on Uniform Classes."
 *Theoretical Computer Science* 26(3), 287–300, 1983. https://doi.org/10.1016/0304-3975(83)90020-8 . Bibliographic data from the library bibliography (`Yap1983`); the full text is paywalled and was not inspected, so no theorem number in Yap's paper is cited.
 The manual attributes to it the collapse `coNP ⊆ NP/poly → PH = Σ₃` (`NP ⊆ coNP/poly → PH = Σ₃`), as cited in [Bodlaender, Jansen and Kratsch](#bodlaenderjansenkratsch2014), Theorem 2 (p. 6 of arXiv v1).
+
+<a id="yates37"></a>
+## yates37
+
+Frank Yates.
+*The Design and Analysis of Factorial Experiments*.
+Imperial Bureau of Soil Science, Technical Communication No. 35, Harpenden, 1937.
+Bibliographic metadata verified; no complete literature proof audit is asserted.
 
 <a id="yekhanin12"></a>
 ## yekhanin12

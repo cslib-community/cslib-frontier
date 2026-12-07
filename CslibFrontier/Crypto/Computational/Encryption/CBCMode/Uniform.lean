@@ -25,6 +25,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import Mathlib.Data.List.Flatten
 
 /-!
 # Cipher block chaining with a random IV from a uniform block cipher

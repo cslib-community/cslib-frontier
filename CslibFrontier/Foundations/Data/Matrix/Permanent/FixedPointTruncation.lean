@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Perm
-public import Mathlib.GroupTheory.Perm.Support
+public import Mathlib.GroupTheory.Perm.Support.Finset.Basic
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 
 import Mathlib.Data.Nat.Choose.Sum

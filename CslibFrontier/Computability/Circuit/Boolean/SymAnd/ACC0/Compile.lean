@@ -881,7 +881,7 @@ private def evalOneSubParityAmpMod (k M y : ℕ) : ℕ :=
 private theorem sub_modEq_of_pos {M : ℕ} (hM : 0 < M) (b a : ℕ) :
     (((M + b - a % M) % M : ℕ) : ℤ) ≡ (b : ℤ) - (a : ℤ) [ZMOD (M : ℤ)] := by
   have hlt := Nat.mod_lt a hM
-  rw [Int.natCast_mod, Int.natCast_sub (by omega : a % M ≤ M + b), Nat.cast_add, Int.natCast_mod]
+  rw [Int.natCast_emod, Int.natCast_sub (by omega : a % M ≤ M + b), Nat.cast_add, Int.natCast_emod]
   have hzero : (M : ℤ) ≡ 0 [ZMOD (M : ℤ)] := Int.modEq_zero_iff_dvd.2 dvd_rfl
   simpa only [zero_add] using
     (Int.mod_modEq _ _).trans ((hzero.add_right (b : ℤ)).sub (Int.mod_modEq a M))
@@ -891,7 +891,7 @@ private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
       1 - (parityAmplifier k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
   have hsub := sub_modEq_of_pos hM 1
   have hpow : ∀ (a e : ℕ), ((powMod M a e : ℕ) : ℤ) ≡ (a : ℤ) ^ e [ZMOD (M : ℤ)] := fun a e => by
-    rw [powMod_of_ne_zero hM.ne', Int.natCast_mod, Int.natCast_pow]
+    rw [powMod_of_ne_zero hM.ne', Int.natCast_emod, Int.natCast_pow]
     exact Int.mod_modEq _ _
   have hfac : ((powMod M ((M + 1 - y % M) % M) k : ℕ) : ℤ) ≡
       (1 - (y : ℤ)) ^ k [ZMOD (M : ℤ)] :=
@@ -899,7 +899,7 @@ private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
   have hkern : ((((List.range k).map fun j =>
         ((k - 1 + j).choose j % M) * powMod M y j % M).sum % M : ℕ) : ℤ) ≡
       (parityKernel k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
-    rw [Int.natCast_mod]
+    rw [Int.natCast_emod]
     refine (Int.mod_modEq _ _).trans ?_
     rw [parityKernel, paritySeriesAux]
     rw [← Polynomial.coe_evalRingHom, map_sum]
@@ -913,7 +913,7 @@ private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
     rw [hsum]
     refine Int.ModEq.sum fun j _ => ?_
     simp only [Polynomial.coe_evalRingHom, eval_mul, eval_natCast, eval_pow, eval_X,
-      Int.natCast_mod, Nat.cast_mul]
+      Int.natCast_emod, Nat.cast_mul]
     refine (Int.mod_modEq _ _).trans ?_
     refine Int.ModEq.mul ?_ (hpow y j)
     exact Int.mod_modEq _ _
@@ -921,7 +921,7 @@ private theorem evalOneSubParityAmpMod_modEq {k M y : ℕ} (hM : 0 < M) :
       (((List.range k).map fun j =>
         ((k - 1 + j).choose j % M) * powMod M y j % M).sum % M) % M : ℕ) : ℤ) ≡
       (parityAmplifier k).eval (y : ℤ) [ZMOD (M : ℤ)] := by
-    rw [Int.natCast_mod, Nat.cast_mul, parityAmplifier, eval_mul, eval_pow, eval_sub, eval_one,
+    rw [Int.natCast_emod, Nat.cast_mul, parityAmplifier, eval_mul, eval_pow, eval_sub, eval_one,
       eval_X]
     exact (Int.mod_modEq _ _).trans (hfac.mul hkern)
   unfold evalOneSubParityAmpMod
@@ -1853,7 +1853,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
       ((if b then 1 % M else 0 : ℕ) : ℤ) ≡ bitVal ℤ b [ZMOD (M : ℤ)] := fun b => by
     cases b
     · simp [bitVal]
-    · simp only [↓reduceIte, bitVal, Int.natCast_mod, Nat.cast_one]
+    · simp only [↓reduceIte, bitVal, Int.natCast_emod, Nat.cast_one]
       exact Int.mod_modEq 1 M
   have hgate_getD : ∀ k : Fin c.2.size,
       ctx.gates.getD k.val (0, []) =
@@ -1943,7 +1943,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           cases (sp.getD wire.toNat []).getD j.val false <;>
             cases xor neg (decide (rIdx * nSlot + wire.toNat ∈ uSub)) <;> simp [bitVal]
         unfold orTestProdMod
-        simp only [posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_mod,
+        simp only [posMod_eq_of_pos hM, Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_emod,
           List.prod_map_range, Nat.cast_prod]
         refine (Int.mod_modEq _ _).trans (Int.ModEq.prod fun j _ => ?_)
         exact (hsub_mod _).trans (by rw [hcnt_eq j, Nat.cast_one])
@@ -1959,7 +1959,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           change ((if decide (slotToNat (r, Sum.inl (ws 0)) ∈ uSub) = true then 0 else 1 % M :
               ℕ) : ℤ) ≡ 1 - bitVal ℤ (decide (slotToNat (r, Sum.inl (ws 0)) ∈ uSub)) [ZMOD (M : ℤ)]
           cases decide (slotToNat (r, Sum.inl (ws 0)) ∈ uSub)
-          · simp only [Bool.false_eq_true, ↓reduceIte, bitVal, sub_zero, Int.natCast_mod,
+          · simp only [Bool.false_eq_true, ↓reduceIte, bitVal, sub_zero, Int.natCast_emod,
               Nat.cast_one]
             exact Int.mod_modEq 1 M
           · simp [bitVal]
@@ -2047,7 +2047,7 @@ private theorem evalLayerQMod_modEq {n g m ℓ M : ℕ} (hm : 0 < m) (hM : 0 < M
           rw [List.countP_ofFn, Finset.card_filter, Finset.card_filter]
           refine Finset.sum_congr rfl fun a _ => ?_
           simp only [hmem_iff, mem_decodeIdxSet, hwire_idx]
-        rw [hcnt_eq, Int.natCast_mod]
+        rw [hcnt_eq, Int.natCast_emod]
         exact Int.mod_modEq _ _
       · rw [ite_eq_right (fun h => hcond (hcond_iff.1 h)), ite_eq_right hcond]
         simp only [hmem_iff, mem_decodeIdxSet]
@@ -2086,7 +2086,7 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
     have hpow : ((powMod M (evalLayerQMod m layer (buildCtx m c) M uSub (slotToNat t))
           (layer.getD 2 - 1) : ℕ) : ℤ) ≡
         L.lift.q t v ^ (L.lift.p - 1) [ZMOD (M : ℤ)] := by
-      rw [powMod_of_ne_zero hM.ne', Int.natCast_mod, Int.natCast_pow, hL_p]
+      rw [powMod_of_ne_zero hM.ne', Int.natCast_emod, Int.natCast_pow, hL_p]
       exact (Int.mod_modEq _ _).trans (hq.pow _)
     have hamp := evalOneSubParityAmpMod_modEq (k := k) hM
       (y := powMod M (evalLayerQMod m layer (buildCtx m c) M uSub (slotToNat t))
@@ -2107,7 +2107,7 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
       ∏ t ∈ decodeIdxSet c.1 c.2.size m ℓ S,
         (1 - (parityAmplifier k).eval (L.lift.q t v ^ (L.lift.p - 1))) [ZMOD (M : ℤ)] := by
     intro S hnd hlt
-    simp only [Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_mod, Nat.cast_list_prod, List.map_map]
+    simp only [Nat.foldl_mul_mod, Nat.one_mul, Int.natCast_emod, Nat.cast_list_prod, List.map_map]
     refine (Int.mod_modEq _ _).trans ?_
     rw [← List.prod_toFinset _ hnd, ← image_slotToNat_decodeIdxSet hlt,
       Finset.prod_image slotToNat_injective.injOn]
@@ -2126,10 +2126,10 @@ private theorem amplifiedCountMod_modEq {m M k : ℕ} (hm : 0 < m) (hM : 0 < M)
   have hsum := Nat.foldl_add_mod weight M W 0
   simp only [Nat.zero_mod, Nat.zero_add] at hsum
   change ((W.foldl (fun acc e => (acc + weight e) % M) 0 : ℕ) : ℤ) ≡ _ [ZMOD (M : ℤ)]
-  rw [hsum, Int.natCast_mod, Nat.cast_list_sum, List.map_map]
+  rw [hsum, Int.natCast_emod, Nat.cast_list_sum, List.map_map]
   refine (Int.mod_modEq _ _).trans (Int.ModEq.listSum_map fun e he => ?_)
   dsimp only [weight, Function.comp_apply, ampGateProdMod]
-  rw [posMod_eq_of_pos hM, Int.natCast_mod, Nat.cast_mul, Int.natCast_mod]
+  rw [posMod_eq_of_pos hM, Int.natCast_emod, Nat.cast_mul, Int.natCast_emod]
   exact (Int.mod_modEq _ _).trans
     ((Int.mod_modEq _ _).mul (hprod_mod e.1 (hW.2 e he).1 (hW.2 e he).2.1))
 
@@ -2193,7 +2193,7 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
         dsimp only [term]
         set val := amplifiedCountMod m layer (buildCtx m c) (B + 1) M W uSub
         by_cases hpar : (S.length - uSub.length) % 2 = 0
-        · rw [ite_eq_left hpar, Int.natCast_mod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
+        · rw [ite_eq_left hpar, Int.natCast_emod, (Nat.even_iff.2 hpar).neg_one_pow, one_mul]
           exact Int.mod_modEq _ _
         · have hodd : Odd (S.length - uSub.length) := Nat.odd_iff.2 (by omega)
           rw [ite_eq_right hpar, hodd.neg_one_pow, neg_one_mul]
@@ -2237,7 +2237,7 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
               card_decodeIdxSet hsub.1 fun a ha => hSlt a (hsub.2 ha)]
     rw [hresidue]
     refine (Int.toNat_natCast _).symm.trans (congrArg Int.toNat ?_)
-    rw [Int.natCast_mod]
+    rw [Int.natCast_emod]
     exact hsum
   -- Now prove `WListRep`
   refine ⟨?_, ?_⟩

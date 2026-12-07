@@ -263,7 +263,7 @@ theorem securityAdvantage_revealingFuzzyExtractor :
     PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_bool, tsum_bool,
     Bool.true_eq_false, decide_false, PMF.pure_apply, Bool.false_eq_true, ↓reduceIte,
     mul_zero, mul_one, add_zero, zero_add]
-  norm_num [NNReal.nndist_eq]
+  norm_num [NNReal.nnDist_eq]
   rw [ENNReal.toNNReal_add] <;>
     norm_num [ENNReal.toNNReal_add, ENNReal.toNNReal_mul, ENNReal.toNNReal_inv,
       ENNReal.toNNReal_ofNat, ENNReal.mul_eq_top, ENNReal.inv_eq_top]
