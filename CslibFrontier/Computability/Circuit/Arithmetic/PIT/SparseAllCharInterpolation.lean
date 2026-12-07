@@ -1791,7 +1791,7 @@ theorem blackBoxSparseInterpolate_eq_self {K L : Type*} [Field K] [Field L] [Alg
       decide_eq_true_eq, Finset.filter_eq_empty_iff] at hvq
     set g := blackBoxCandidateAt (K := K) n d q v oracle
     have hg_deg : (g - f).totalDegree ≤ d :=
-      (MvPolynomial.totalDegree_sub g f).trans (max_le hvq.1.1 hdeg)
+      MvPolynomial.totalDegree_sub_le hvq.1.1 hdeg
     have hsub_supp : (g - f).support ⊆ g.support ∪ f.support := Finsupp.support_sub
     have hg_card : g.support.card ≤ s := hvq.1.2
     have hg_sp : (g - f).support.card ≤ 2 * s := by finset_card
