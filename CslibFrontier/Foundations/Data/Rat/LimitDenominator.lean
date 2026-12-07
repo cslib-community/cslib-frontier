@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Round
 public import Mathlib.Data.Rat.Floor
+import CslibFrontier.Foundations.Data.Rat.Approximation
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
@@ -32,7 +34,7 @@ semiconvergent `(p₀ + k * p₁) / (q₀ + k * q₁)` with the largest `k` keep
 `M`. The proofs use only that these two fractions bracket `x`, are unimodular, and have
 denominators summing to more than `M`: they are the neighbours of `x` in the Farey sequence of
 order `M`. The result is whichever of the two is closer, with the tie rule above. The definition
-is a structurally recursive function on integers, so `decide +kernel` evaluates it.
+recurses structurally on natural-number fuel, so `decide +kernel` evaluates it.
 
 ## Main definitions
 
@@ -42,22 +44,18 @@ is a structurally recursive function on integers, so `decide +kernel` evaluates 
 
 ## Main results
 
-* `Rat.add_le_den_of_lt_of_lt`: a rational strictly between unimodular fractions `a / b < c / d`
-  has denominator at least `b + d`.
+* `Rat.exists_isFareyBracket`: every rational has Farey neighbours of any positive order. The
+  spacing argument uses `Rat.add_le_den_of_lt_of_lt` from `Data.Rat.Approximation`.
 * `Rat.IsBestApprox.eq_or_eq_of_isFareyBracket`, `Rat.IsBestApprox.abs_sub_le_of_isFareyBracket`:
   if `a / b ≤ x ≤ c / d` are the neighbours of `x` in the Farey sequence of order `M`
   (`Rat.IsFareyBracket`), every best approximation is `a / b` or `c / d` and is within
   `1 / (2 * b * d)` of `x`.
-* `Rat.isBestApprox_limitDenominator`, `Rat.limitDenominator_eq_iff`: for `0 < M`,
-  `limitDenominator x M` is a best approximation, and it is the unique one that wins the tie rule
-  against every other best approximation.
+* `Rat.limitDenominator_eq_iff`: for `0 < M`, `limitDenominator x M` is the unique best
+  approximation that wins the tie rule against every other best approximation.
 * `Rat.IsBestApprox.abs_sub_le_one_div_two_mul`: a best approximation is within `1 / (2 * M)` of
   `x`. For `M ≥ 1` this implies the bound `1 / (M + 1)`.
-* `Rat.not_forall_abs_sub_limitDenominator_le_one_div_den_mul`: Dirichlet's bound
-  `1 / (q * (M + 1))` holds for Dirichlet's fraction `p / q` (Mathlib's
-  `Real.exists_rat_abs_sub_le_and_den_le`), and so bounds `|x - r|` for a best approximation `r`
-  through `IsBestApprox`; it fails with the best approximation's own denominator `r.den` in place
-  of `q`, at `x = 5501 / 10000`, `M = 5`.
+* `Rat.not_forall_abs_sub_limitDenominator_le_one_div_den_mul`: the bound
+  `1 / (r.den * (M + 1))` fails for the best approximation `r` of `5501 / 10000` at `M = 5`.
 
 ## Implementation notes
 
@@ -91,29 +89,6 @@ theorem IsBestApprox.eq_or_add_eq {x r s : ℚ} {M : ℕ} (hr : IsBestApprox x M
   rcases abs_eq_abs.1 h with h | h
   · exact Or.inl (by linarith)
   · exact Or.inr (by linarith)
-
-/-- The denominator of `a / b` divides `b`, so it is at most `b` when `b` is positive. -/
-private theorem den_intCast_div_natCast_le (a : ℤ) {b : ℕ} (hb : 0 < b) :
-    ((a : ℚ) / b).den ≤ b := by
-  have h := Rat.den_dvd a b
-  rw [Rat.divInt_eq_div, Int.cast_natCast] at h
-  exact Nat.le_of_dvd hb (Int.natCast_dvd_natCast.1 h)
-
-/-- **Farey spacing.** A rational strictly between fractions `a / b < c / d` with
-`c * b - a * d = 1` has denominator at least `b + d`. -/
-theorem add_le_den_of_lt_of_lt {a c : ℤ} {b d : ℕ} (hb : 0 < b) (hd : 0 < d)
-    (hdet : c * b - a * d = 1) {s : ℚ} (h₁ : (a : ℚ) / b < s) (h₂ : s < (c : ℚ) / d) :
-    b + d ≤ s.den := by
-  have hD : (0 : ℚ) < s.den := Nat.cast_pos.2 s.den_pos
-  rw [← Rat.num_div_den s] at h₁ h₂
-  rw [div_lt_div_iff₀ (Nat.cast_pos.2 hb) hD] at h₁
-  rw [div_lt_div_iff₀ hD (Nat.cast_pos.2 hd)] at h₂
-  have h₁' : a * s.den < s.num * b := by exact_mod_cast h₁
-  have h₂' : s.num * d < c * s.den := by exact_mod_cast h₂
-  have e : (s.den : ℤ) = b * (c * s.den - s.num * d) + d * (s.num * b - a * s.den) := by
-    linear_combination (-(s.den : ℤ)) * hdet
-  have : (b : ℤ) + d ≤ s.den := by nlinarith
-  exact_mod_cast this
 
 /-- `a / b ≤ x ≤ c / d` are the neighbours of `x` in the Farey sequence of order `M`, in the
 unimodular form: `c * b - a * d = 1` and `0 < b, d ≤ M < b + d`. By `Rat.add_le_den_of_lt_of_lt`
@@ -160,10 +135,14 @@ private theorem le_or_le (F : IsFareyBracket x M a b c d) {s : ℚ} (hs : s.den 
     linarith
 
 private theorem den_left_le (F : IsFareyBracket x M a b c d) : ((a : ℚ) / b).den ≤ M :=
-  (den_intCast_div_natCast_le a F.b_pos).trans F.b_le
+  (by simpa only [Int.cast_natCast, Int.natAbs_natCast] using
+    den_intCast_div_le a (n := b) (Int.natCast_ne_zero.2 F.b_pos.ne') :
+    ((a : ℚ) / b).den ≤ b).trans F.b_le
 
 private theorem den_right_le (F : IsFareyBracket x M a b c d) : ((c : ℚ) / d).den ≤ M :=
-  (den_intCast_div_natCast_le c F.d_pos).trans F.d_le
+  (by simpa only [Int.cast_natCast, Int.natAbs_natCast] using
+    den_intCast_div_le c (n := d) (Int.natCast_ne_zero.2 F.d_pos.ne') :
+    ((c : ℚ) / d).den ≤ d).trans F.d_le
 
 end IsFareyBracket
 
@@ -215,30 +194,41 @@ smaller denominator, or equally close with the same denominator and at most `s`.
   else if s.den < r.den then s
   else min r s
 
-/-- The Euclidean loop of `limitDenominator`, following CPython's. The state is two fractions
-`p₀ / q₀`, `p₁ / q₁` (consecutive convergents of `x`, which this file does not prove) and the
-remaining Euclidean pair `(n, d)`. While the next fraction `(p₀ + a * p₁) / (q₀ + a * q₁)`, with
-`a = n / d`, has denominator at most `M` the loop advances; otherwise it returns `(a, b, c, d)` for
-`a / b = (p₀ + k * p₁) / (q₀ + k * q₁)` with the largest `k` keeping `b ≤ M`, and
-`c / d = p₁ / q₁`. The fuel bounds the number of steps; `n` decreases at each step. -/
+/-- The two unreduced fractions returned by the bounded Euclidean loop. -/
+structure limitDenominator.Bracket where
+  /-- Numerator of the first fraction. -/
+  firstNum : ℤ
+  /-- Denominator of the first fraction. -/
+  firstDen : ℕ
+  /-- Numerator of the second fraction. -/
+  secondNum : ℤ
+  /-- Denominator of the second fraction. -/
+  secondDen : ℕ
+
+/-- The Euclidean loop of `limitDenominator`. Its state holds two fractions `p₀ / q₀`, `p₁ / q₁`
+and a Euclidean pair `(n, d)`. It advances when `d > 0` and the next denominator
+`q₀ + (n / d) * q₁` is at most `M`. Otherwise it returns `(p₀ + k * p₁) / (q₀ + k * q₁)` and
+`p₁ / q₁`, for the largest `k` keeping the first denominator at most `M`. The zero-remainder case
+therefore yields a bracket even when the second fraction equals the input. -/
 @[expose] def limitDenominator.loop (M : ℕ) :
-    ℕ → ℤ → ℕ → ℤ → ℕ → ℕ → ℕ → ℤ × ℕ × ℤ × ℕ
-  | 0, _, _, p₁, q₁, _, _ => (p₁, q₁, p₁, q₁)
+    ℕ → ℤ → ℕ → ℤ → ℕ → ℕ → ℕ → limitDenominator.Bracket
+  | 0, _, _, p₁, q₁, _, _ => ⟨p₁, q₁, p₁, q₁⟩
   | fuel + 1, p₀, q₀, p₁, q₁, n, d =>
-    if q₀ + n / d * q₁ ≤ M then
+    if 0 < d ∧ q₀ + n / d * q₁ ≤ M then
       loop M fuel p₁ q₁ (p₀ + (n / d : ℕ) * p₁) (q₀ + n / d * q₁) d (n % d)
-    else (p₀ + ((M - q₀) / q₁ : ℕ) * p₁, q₀ + (M - q₀) / q₁ * q₁, p₁, q₁)
+    else ⟨p₀ + ((M - q₀) / q₁ : ℕ) * p₁, q₀ + (M - q₀) / q₁ * q₁, p₁, q₁⟩
 
 /-- **Best rational approximation with denominator at most `M`**, by the method of CPython's
-`Fraction.limit_denominator` ([CPythonFractions]). If `x.den ≤ M` the result is `x`. Otherwise
-the Euclidean loop finds the neighbours `a / b ≤ x ≤ c / d` of `x` in the Farey sequence of order
-`M`, and the result is the nearer of the two, ties going to the smaller denominator and then the
-smaller value (`Rat.limitDenominator_eq_iff`). For `M = 0` the value is meaningless. -/
+`Fraction.limit_denominator` ([CPythonFractions]). When `x.den ≤ M` the result is `x`.
+Otherwise, for positive `M`, the Euclidean loop finds the neighbours of `x` in the Farey sequence
+of order `M`. It picks the nearer fraction, breaking ties by smaller denominator and then smaller
+value (`Rat.limitDenominator_eq_iff`). At `M = 0` there is no admissible approximation, and the
+function returns the input unchanged. -/
 @[expose] def limitDenominator (x : ℚ) (M : ℕ) : ℚ :=
-  if x.den ≤ M then x
+  if M = 0 ∨ x.den ≤ M then x
   else
-    match limitDenominator.loop M x.den 1 0 (x.num / x.den) 1 x.den (x.num % x.den).toNat with
-    | (a, b, c, d) => limitDenominator.pick x ((a : ℚ) / b) ((c : ℚ) / d)
+    let r := limitDenominator.loop M x.den 1 0 (x.num / x.den) 1 x.den (x.num % x.den).toNat
+    limitDenominator.pick x ((r.firstNum : ℚ) / r.firstDen) ((r.secondNum : ℚ) / r.secondDen)
 
 /-- The output of the loop: `a / b` and `c / d` are unimodular, bracket `x` (in some order), and
 have denominators at most `M` summing to more than `M`. -/
@@ -251,53 +241,50 @@ private structure IsBracket (x : ℚ) (M : ℕ) (a : ℤ) (b : ℕ) (c : ℤ) (d
   det : |c * b - a * d| = 1
   sign : (x * b - a) * (x * d - c) ≤ 0
 
-private theorem den_le_of_mul_eq {x : ℚ} {p : ℤ} {q : ℕ} (hq : 0 < q) (h : x * q = p) :
-    x.den ≤ q := by
-  have : x = (p : ℚ) / q := by
-    rw [eq_div_iff (Nat.cast_ne_zero.2 hq.ne')]; exact h
-  exact this ▸ den_intCast_div_natCast_le p hq
-
-private theorem loop_isBracket {x : ℚ} {M : ℕ} (hxM : M < x.den) :
+private theorem loop_isBracket {x : ℚ} {M : ℕ} :
     ∀ (fuel : ℕ) (p₀ : ℤ) (q₀ : ℕ) (p₁ : ℤ) (q₁ n d : ℕ),
       |p₁ * q₀ - p₀ * q₁| = 1 → x * (q₁ * n + q₀ * d) = p₁ * n + p₀ * d →
       0 < q₁ → q₀ ≤ M → q₁ ≤ M → 0 < n → d < n → n ≤ fuel →
       let r := limitDenominator.loop M fuel p₀ q₀ p₁ q₁ n d
-      IsBracket x M r.1 r.2.1 r.2.2.1 r.2.2.2 := by
+      IsBracket x M r.firstNum r.firstDen r.secondNum r.secondDen := by
   intro fuel
   induction fuel with
-  | zero => intro _ _ _ _ _ _ _ _ _ _ _ _ hn _ hfuel; omega
+  | zero =>
+    intro _ _ _ _ _ _ _ _ _ _ _ _ hn _ hfuel
+    omega
   | succ fuel ih =>
     intro p₀ q₀ p₁ q₁ n d hdet hx hq₁ hq₀M hq₁M hn hdn hfuel
-    have hd : 0 < d := by
-      rcases Nat.eq_zero_or_pos d with rfl | hd
-      · refine absurd (den_le_of_mul_eq hq₁ (x := x) (p := p₁) ?_) (by omega)
-        have hn' : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.2 hn.ne'
-        apply mul_right_cancel₀ hn'
-        simp only [Nat.cast_zero, mul_zero, add_zero] at hx
-        linear_combination hx
-      · exact hd
     have hdiv : (n : ℚ) = d * (n / d : ℕ) + (n % d : ℕ) := by
       exact_mod_cast (Nat.div_add_mod n d).symm
-    have ha : 1 ≤ n / d := (Nat.one_le_div_iff hd).2 hdn.le
+    have ha (hd : 0 < d) : 1 ≤ n / d := (Nat.one_le_div_iff hd).2 hdn.le
     have hkd₀ : n / d * d ≤ n := Nat.div_mul_le_self _ _
     simp only [limitDenominator.loop]
     generalize n / d = a at *
     split_ifs with hstep
-    · refine ih _ _ _ _ _ _ ?_ ?_ ?_ hq₁M hstep hd (Nat.mod_lt _ hd) (by omega)
-      · rw [← hdet, ← abs_neg]; congr 1; push_cast; ring
-      · push_cast; rw [hdiv] at hx; linear_combination hx
+    · obtain ⟨hd, hbound⟩ := hstep
+      have ha₁ := ha hd
+      refine ih _ _ _ _ _ _ ?_ ?_ ?_ hq₁M hbound hd (Nat.mod_lt _ hd) (by omega)
+      · rw [← hdet, ← abs_neg]
+        congr 1
+        push_cast
+        ring
+      · push_cast
+        rw [hdiv] at hx
+        linear_combination hx
       · nlinarith
-    · push Not at hstep
-      set k := (M - q₀) / q₁ with hk
+    · set k := (M - q₀) / q₁ with hk
       have hkq : k * q₁ ≤ M - q₀ := Nat.div_mul_le_self _ _
       have hkq' : M - q₀ < k * q₁ + q₁ := Nat.lt_div_mul_add hq₁
-      have hka : k < a := by
-        by_contra hka; push Not at hka
-        have : a * q₁ ≤ k * q₁ := Nat.mul_le_mul_right _ hka
-        omega
-      have hkd : (k + 1) * d ≤ n := by
-        calc (k + 1) * d ≤ a * d := Nat.mul_le_mul_right _ hka
-          _ ≤ n := hkd₀
+      have hkd : k * d ≤ n := by
+        by_cases hd : 0 < d
+        · have hbound : M < q₀ + a * q₁ := lt_of_not_ge fun h => hstep ⟨hd, h⟩
+          have hka : k < a := by
+            by_contra! hka
+            have := Nat.mul_le_mul_right q₁ hka
+            omega
+          exact (Nat.mul_le_mul_right d hka.le).trans hkd₀
+        · have : d = 0 := by omega
+          simp [this]
       have hb : 0 < q₀ + k * q₁ := by
         rcases Nat.eq_zero_or_pos q₀ with rfl | h
         · have : 1 ≤ k := (Nat.le_div_iff_mul_le hq₁).2 (by omega)
@@ -305,7 +292,10 @@ private theorem loop_isBracket {x : ℚ} {M : ℕ} (hxM : M < x.den) :
         · omega
       dsimp only
       refine ⟨hb, hq₁, by omega, hq₁M, by omega, ?_, ?_⟩
-      · rw [← hdet]; congr 1; push_cast; ring
+      · rw [← hdet]
+        congr 1
+        push_cast
+        ring
       · -- With `D = q₁ * n + q₀ * d` and `ε = p₁ * q₀ - p₀ * q₁`:
         -- `(x * b - a) * D = ε * (n - k * d)` and `(x * q₁ - p₁) * D = -ε * d`.
         set D : ℚ := q₁ * n + q₀ * d with hD
@@ -313,10 +303,12 @@ private theorem loop_isBracket {x : ℚ} {M : ℕ} (hxM : M < x.den) :
           have h₁ : (0 : ℚ) < q₁ := by exact_mod_cast hq₁
           have h₂ : (0 : ℚ) < n := by exact_mod_cast hn
           exact add_pos_of_pos_of_nonneg (mul_pos h₁ h₂) (by positivity)
-        have hkd' : ((k : ℚ) + 1) * d ≤ n := by exact_mod_cast hkd
+        have hkd' : (k : ℚ) * d ≤ n := by exact_mod_cast hkd
         set ε : ℚ := p₁ * q₀ - p₀ * q₁
         have e₁ : (x * ((q₀ + k * q₁ : ℕ) : ℚ) - ((p₀ + k * p₁ : ℤ) : ℚ)) * D =
-            ε * (n - k * d) := by push_cast; linear_combination ((q₀ : ℚ) + k * q₁) * hx
+            ε * (n - k * d) := by
+          push_cast
+          linear_combination ((q₀ : ℚ) + k * q₁) * hx
         have e₂ : (x * q₁ - p₁) * D = -ε * d := by linear_combination (q₁ : ℚ) * hx
         have hprod : (x * ((q₀ + k * q₁ : ℕ) : ℚ) - ((p₀ + k * p₁ : ℤ) : ℚ)) * (x * q₁ - p₁)
             * (D * D) = -(ε * ε) * (d * (n - k * d)) := by
@@ -325,7 +317,7 @@ private theorem loop_isBracket {x : ℚ} {M : ℕ} (hxM : M < x.den) :
           have : (0 : ℚ) ≤ n - k * d := by nlinarith
           exact mul_nonneg (mul_self_nonneg ε) (mul_nonneg (by positivity) this)
         have hDD : 0 < D * D := mul_pos hDpos hDpos
-        by_contra hneg; push Not at hneg
+        by_contra! hneg
         nlinarith
 
 /-- The sign condition with a positive determinant places `x` between the two fractions. -/
@@ -360,6 +352,31 @@ private theorem IsBracket.isFareyBracket {x : ℚ} {M : ℕ} {a c : ℤ} {b d : 
   · have hdet' : a * d - c * b = 1 := by linarith
     obtain ⟨hl, hu⟩ := between_of_sign h.d_pos h.b_pos hdet' (by rw [mul_comm]; exact h.sign)
     exact Or.inr ⟨h.d_pos, h.b_pos, h.d_le, h.b_le, by have := h.lt_add; omega, hdet', hl, hu⟩
+
+private theorem initial_loop_isBracket (x : ℚ) {M : ℕ} (hM : 0 < M) :
+    let r := limitDenominator.loop M x.den 1 0 (x.num / x.den) 1 x.den (x.num % x.den).toNat
+    IsBracket x M r.firstNum r.firstDen r.secondNum r.secondDen := by
+  have hden : (0 : ℤ) < x.den := Int.natCast_pos.2 x.den_pos
+  have hmod : 0 ≤ x.num % x.den := Int.emod_nonneg _ hden.ne'
+  have hmodlt : x.num % x.den < x.den := Int.emod_lt_of_pos _ hden
+  refine loop_isBracket x.den 1 0 (x.num / x.den) 1 x.den (x.num % x.den).toNat
+    (by simp) ?_ one_pos (Nat.zero_le _) hM x.den_pos (by omega) le_rfl
+  have e₁ : ((x.num % x.den).toNat : ℚ) = ((x.num % x.den : ℤ) : ℚ) := by
+    rw [← Int.cast_natCast, Int.toNat_of_nonneg hmod]
+  have e₂ : ((x.num / x.den : ℤ) : ℚ) * x.den + ((x.num % x.den : ℤ) : ℚ) = x.num := by
+    rw [← Int.cast_natCast (R := ℚ) x.den]
+    exact_mod_cast Int.ediv_mul_add_emod x.num x.den
+  rw [e₁]
+  push_cast
+  rw [one_mul, zero_mul, add_zero, one_mul, e₂, Rat.mul_den_eq_num]
+
+/-- Every rational has a unimodular Farey bracket of any positive order. If the rational
+itself has denominator at most `M`, it can be an endpoint. -/
+theorem exists_isFareyBracket (x : ℚ) {M : ℕ} (hM : 0 < M) :
+    ∃ a b c d, IsFareyBracket x M a b c d := by
+  rcases (initial_loop_isBracket x hM).isFareyBracket with h | h
+  · exact ⟨_, _, _, _, h⟩
+  · exact ⟨_, _, _, _, h⟩
 
 /-- `r` wins the tie rule against `s`: a smaller denominator, or the same denominator and a value
 at most `s`. -/
@@ -425,7 +442,7 @@ private theorem pick_spec_of_isFareyBracket {x : ℚ} {M : ℕ} {a c : ℤ} {b d
 private theorem limitDenominator_spec {x : ℚ} {M : ℕ} (hM : 0 < M) :
     IsBestApprox x M (limitDenominator x M) ∧
       ∀ s, IsBestApprox x M s → TieWins (limitDenominator x M) s := by
-  unfold limitDenominator
+  simp only [limitDenominator, hM.ne', false_or]
   split_ifs with hx
   · refine ⟨⟨hx, fun s _ => by simp⟩, fun s hs => ?_⟩
     have := hs.2 x hx
@@ -433,26 +450,9 @@ private theorem limitDenominator_spec {x : ℚ} {M : ℕ} (hM : 0 < M) :
     have h0 := abs_eq_zero.1 (le_antisymm this (abs_nonneg _))
     obtain rfl : s = x := by linarith
     exact Or.inr ⟨rfl, le_rfl⟩
-  · push Not at hx
-    have hden : (0 : ℤ) < x.den := Int.natCast_pos.2 x.den_pos
-    have hmod : 0 ≤ x.num % x.den := Int.emod_nonneg _ hden.ne'
-    have hmodlt : x.num % x.den < x.den := Int.emod_lt_of_pos _ hden
-    have hB := loop_isBracket hx x.den 1 0 (x.num / x.den) 1 x.den (x.num % x.den).toNat
-      (by simp) ?_ one_pos (Nat.zero_le _) hM x.den_pos (by omega) le_rfl
-    · generalize limitDenominator.loop M x.den 1 0 (x.num / x.den) 1 x.den
-        (x.num % x.den).toNat = r at hB ⊢
-      obtain ⟨a, b, c, d⟩ := r
-      rcases hB.isFareyBracket with F | F
-      · exact (pick_spec_of_isFareyBracket F).1
-      · exact (pick_spec_of_isFareyBracket F).2
-    · have e₁ : ((x.num % x.den).toNat : ℚ) = ((x.num % x.den : ℤ) : ℚ) := by
-        rw [← Int.cast_natCast, Int.toNat_of_nonneg hmod]
-      have e₂ : ((x.num / x.den : ℤ) : ℚ) * x.den + ((x.num % x.den : ℤ) : ℚ) = x.num := by
-        rw [← Int.cast_natCast (R := ℚ) x.den]
-        exact_mod_cast Int.ediv_mul_add_emod x.num x.den
-      rw [e₁]
-      push_cast
-      rw [one_mul, zero_mul, add_zero, one_mul, e₂, Rat.mul_den_eq_num]
+  · rcases (initial_loop_isBracket x hM).isFareyBracket with F | F
+    · exact (pick_spec_of_isFareyBracket F).1
+    · exact (pick_spec_of_isFareyBracket F).2
 
 /-- `limitDenominator x M` is a best approximation of `x` with denominator at most `M`. -/
 theorem isBestApprox_limitDenominator (x : ℚ) {M : ℕ} (hM : 0 < M) :
@@ -479,7 +479,10 @@ theorem limitDenominator_eq_iff {x r : ℚ} {M : ℕ} (hM : 0 < M) :
 theorem IsBestApprox.abs_sub_le_one_div_two_mul {x r : ℚ} {M : ℕ} (hr : IsBestApprox x M r)
     (hM : 0 < M) : |x - r| ≤ 1 / (2 * M) := by
   have hM' : (0 : ℚ) < M := Nat.cast_pos.2 hM
-  refine (hr.2 _ (den_intCast_div_natCast_le (round (x * M)) hM)).trans ?_
+  have hden : ((round (x * M) : ℚ) / M).den ≤ M := by
+    simpa only [Int.cast_natCast, Int.natAbs_natCast] using
+      den_intCast_div_le (round (x * M)) (n := M) (Int.natCast_ne_zero.2 hM.ne')
+  refine (hr.2 _ hden).trans ?_
   have e : x - (round (x * M) : ℚ) / M = (x * M - round (x * M)) / M := by field_simp
   rw [e, abs_div, abs_of_pos hM', div_le_iff₀ hM']
   have := abs_sub_round (x * M)

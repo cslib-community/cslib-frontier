@@ -54,6 +54,14 @@ example : limitDenominator (29 / 70) 7 = 2 / 5 := by decide +kernel
 example : limitDenominator (5 / 12) 3 = 1 / 2 := by decide +kernel
 example : limitDenominator (-5 / 12) 3 = -1 / 2 := by decide +kernel
 
+example : IsFareyBracket (5 / 12) 3 1 3 1 2 := by
+  constructor <;> decide +kernel
+
+example : ∃ a b c d, IsFareyBracket (-2 : ℚ) 4 a b c d :=
+  exists_isFareyBracket (-2) (by decide)
+
+example : limitDenominator (3 / 2) 0 = 3 / 2 := by decide +kernel
+
 /-! ### A semiconvergent answer
 
 The convergents of `x = 5501 / 10000 = [0; 1, 1, 4, 2, 24, 1, 1, 4, 2]` with denominator at most
