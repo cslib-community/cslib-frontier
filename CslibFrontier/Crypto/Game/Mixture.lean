@@ -15,8 +15,8 @@ public import CslibFrontier.Crypto.Game
 `Game.advantage_bind_le` and `Game.advantage_bind_le_of_support` bound the advantage between two
 games with a common first stage by a uniform bound on the advantages of the second stages. This
 module gives the bound by the expectation of these advantages over the first stage, as an extended
-non-negative real, and the resulting step of a hybrid argument for two-stage games whose first
-stages differ as well.
+non-negative real, the resulting step of a hybrid argument for two-stage games whose first
+stages differ as well, and a pointwise lower-bound transfer for bound games.
 
 ## Main results
 
@@ -24,6 +24,8 @@ stages differ as well.
   first stage is at most the expected advantage of the second stages.
 * `Cslib.Crypto.Game.coe_advantage_bind_bind_le`: replacing both stages costs at most the advantage
   of replacing the first stage plus the expected advantage of replacing the second.
+* `Cslib.Crypto.Game.le_succProbability_bind_of_support`: a pointwise lower bound on every
+  supported second-stage game transfers to the bound game.
 -/
 
 public section
@@ -79,5 +81,19 @@ theorem coe_advantage_bind_bind_le {α : Type*} (p q : PMF α) (game1 game2 : α
   refine (ENNReal.coe_le_coe.mpr (advantage_triangle _ (q.bind game1) _)).trans ?_
   rw [ENNReal.coe_add]
   exact add_le_add le_rfl (coe_advantage_bind_le_tsum q game1 game2)
+
+/-- A lower bound on the success probability of a game at every supported parameter gives a lower
+bound on the success probability of the bound game. -/
+theorem le_succProbability_bind_of_support {P : Type*} (setup : PMF P) (step : P → Game)
+    {c : ℝ≥0} (h : ∀ p ∈ setup.support, c ≤ succProbability (step p)) :
+    c ≤ succProbability (setup.bind step) := by
+  have hle := advantage_bind_le_of_support setup (fun _ => PMF.pure true) step (ε := 1 - c)
+    fun p hp => by
+      rw [advantage_pure_true_left, failProbability_eq]
+      exact tsub_le_tsub_left (h p hp) 1
+  obtain ⟨p₀, hp₀⟩ := setup.support_nonempty
+  have hc : c ≤ 1 := (h p₀ hp₀).trans (succProbability_le_one _)
+  rwa [PMF.bind_const, advantage_pure_true_left, failProbability_eq,
+    tsub_le_tsub_iff_left hc] at hle
 
 end Cslib.Crypto.Game

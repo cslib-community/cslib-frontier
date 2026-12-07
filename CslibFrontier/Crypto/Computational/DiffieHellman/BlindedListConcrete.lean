@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.BlindedFamily
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ListCDHFamily
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
@@ -43,17 +44,17 @@ the `2 / 2 ^ n` or `1 / 2 ^ n` fair-coin sampling losses of the reductions in `B
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.blindedZeroAdversary`: uniform-PPT Blinded-CDH attacker
-  outputting `⟨0, 0⟩`.
+  outputting `⟨0, 0⟩` (with `@[simp]` equation
+  `Cslib.Crypto.PrimeOrderGroupFamily.blindedZeroAdversary_apply`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.blindedPairZeroAdversary`: uniform-PPT two-point Blinded-CDH
-  attacker outputting `⟨0, 1, 0, 0, 0⟩`.
+  attacker outputting `⟨0, 1, 0, 0, 0⟩` (with `@[simp]` equation
+  `Cslib.Crypto.PrimeOrderGroupFamily.blindedPairZeroAdversary_apply`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.enumListAdversary`: List-CDH prefix-enumeration attacker
-  outputting `[0 • g, 1 • g, …, (L n - 1) • g]`.
+  outputting `[0 • g, 1 • g, …, (L n - 1) • g]` (with `@[simp]` equation
+  `Cslib.Crypto.PrimeOrderGroupFamily.enumListAdversary_apply`).
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.blindedZeroAdversary_apply`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.blindedPairZeroAdversary_apply`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.enumListAdversary_apply`: `@[simp]` evaluation equations.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_blindedZeroAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_blindedPairZeroAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_enumListAdversary`: uniform strict PPT certificates.
