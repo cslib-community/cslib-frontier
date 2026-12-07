@@ -425,6 +425,27 @@ def jointMux {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : 
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR :=
   fun κ C => mapNetMachine muxNetQuery (A κ C)
 
+/-- Library infrastructure (no cited result): `jointDemux A` preserves `A`'s pointwise-at-`κ`
+call budget `qA`. -/
+theorem jointDemux_isBounded_at {m n κ qA : ℕ}
+    {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out
+      (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR}
+    (hA : ∀ C, (A κ C).IsBounded qA) :
+    ∀ C, ((jointDemux A) κ C).IsBounded qA :=
+  fun C => isBounded_mapNetMachine demuxNetQuery (hA C)
+
+/-- Library infrastructure (no cited result): `jointMux A` preserves `A`'s pointwise-at-`κ` call
+budget `qA`. -/
+theorem jointMux_isBounded_at {m n κ qA : ℕ}
+    {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR}
+    (hA : ∀ C, (A κ C).IsBounded qA) :
+    ∀ C, ((jointMux A) κ C).IsBounded qA :=
+  fun C => isBounded_mapNetMachine muxNetQuery (hA C)
+
 /-- Library infrastructure (no cited result): `jointDemux A` preserves `A`'s polynomial call budget
 `pA`. -/
 theorem jointDemux_polyBounded {m n : ℕ}

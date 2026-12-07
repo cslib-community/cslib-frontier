@@ -360,27 +360,28 @@ theorem refl (G : GlobalSetup GSpec) (π : GlobalProtocol n In Out NetQ NetR GSp
   fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by simp⟩
 
 /-- Transitivity of concrete global-setup emulation. If `π₁` emulates `π₂` with overhead `g₁₂` and
-error `ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃` monotone in the adversary's
-budget, then `π₁` emulates `π₃` with the composed overhead and the summed error. -/
+error `ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃`, then `π₁` emulates `π₃`
+with the composed overhead and the summed error. -/
 theorem trans {G : GlobalSetup GSpec}
     {π₁ : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec}
     {π₂ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec}
     {π₃ : GlobalProtocol n In Out NetQ₃ NetR₃ GSpec}
     {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : GEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : GEmulatesWithin G π₂ π₃ g₂₃ ε₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₁₂ : GEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : GEmulatesWithin G π₂ π₃ g₂₃ ε₂₃) :
     GEmulatesWithin G π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
   intro AdvQ AdvR A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR A pA hA
-  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR S₂ pS₂ hS₂
-  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
-  calc gAdvantage G π₁ π₃ A S₃ C Z κ z
-      ≤ gAdvantage G π₁ π₂ A S₂ C Z κ z + gAdvantage G π₂ π₃ S₂ S₃ C Z κ z :=
-        gAdvantage_triangle G π₁ π₂ π₃ A S₂ S₃ C Z κ z
-    _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
-        add_le_add (hadv₁₂ C Z pZ hZ κ z)
-          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+  let pMid : Polynomial ℕ := g₁₂.comp (Polynomial.X + pA)
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR S₂ pMid (fun κ C => (hS₂ κ C).mono (hS₂g.le_eval_comp κ))
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  refine ⟨S₃, pS₃, hS₃, hbound, fun C Z pZ hZ κ z => ?_⟩
+  exact (gAdvantage_triangle G π₁ π₂ π₃ A S₂ S₃ C Z κ z).trans
+    (add_le_add (hadv₁₂ C Z pZ hZ κ z) (hadv₂₃ C Z pZ hZ κ z))
 
 end GEmulatesWithin
 
@@ -1408,27 +1409,33 @@ private theorem localCoinProto_handle_eq_indepCoin (κ : ℕ) (C : Finset (Fin 1
     erw [Machine.runFrom_pure]
     rfl
 
+/-- Pointwise execution equality: closing `coinSetup` locally makes `localCoinProto` have the
+exact same execution distribution as `indepCoinFunc.toProtocol` against any adversary `A` and
+environment `Z`. -/
+theorem eval_exec_localCoinProto
+    (A : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR)
+    (C : Finset (Fin 1)) (Z : Environment 1 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec localCoinProto A C Z κ z).eval = (exec indepCoinFunc.toProtocol A C Z κ z).eval := by
+  refine eval_run_map_state (execMachine localCoinProto A κ C)
+    (execMachine indepCoinFunc.toProtocol A κ C) (Prod.map _root_.id fun b => (PUnit.unit, b))
+    ?_ ?_ (Z κ z)
+  · dsimp only [execMachine, Machine.comp, corruptRouter, localCoinProto,
+      HybridFunctionality.close, HybridFunctionality.toMachine, coinSetup,
+      indepCoinFunc, IdealFunctionality.toProtocol]
+    simp only [map_bind, bind_map_left, bind_assoc, pure_bind]
+    rfl
+  · intro q s
+    exact Machine.comp_handle_map_state (liftAdversary (A κ C))
+      (corruptRouter C (localCoinProto κ C)) (corruptRouter C (indepCoinFunc.toProtocol κ C))
+      (fun b => (PUnit.unit, b)) (localCoinProto_handle_eq_indepCoin κ C) q s
+
 /-- With a **local** private `coinSetup`, `localCoinProto` UC-realizes `indepCoinFunc` with zero
 error (`advantage = 0`). -/
 theorem localCoinProto_realizesWithin_indepCoinFunc :
     RealizesWithin localCoinProto indepCoinFunc Polynomial.X (fun _ _ _ => 0) := by
   intro AdvQ AdvR A pA hA
   refine ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z pZ hZ κ z => ?_⟩
-  have hexec : (exec localCoinProto A C Z κ z).eval =
-      (exec indepCoinFunc.toProtocol A C Z κ z).eval := by
-    refine eval_run_map_state (execMachine localCoinProto A κ C)
-      (execMachine indepCoinFunc.toProtocol A κ C) (Prod.map _root_.id fun b => (PUnit.unit, b))
-      ?_ ?_ (Z κ z)
-    · dsimp only [execMachine, Machine.comp, corruptRouter, localCoinProto,
-        HybridFunctionality.close, HybridFunctionality.toMachine, coinSetup,
-        indepCoinFunc, IdealFunctionality.toProtocol]
-      simp only [map_bind, bind_map_left, bind_assoc, pure_bind]
-      rfl
-    · intro q s
-      exact Machine.comp_handle_map_state (liftAdversary (A κ C))
-        (corruptRouter C (localCoinProto κ C)) (corruptRouter C (indepCoinFunc.toProtocol κ C))
-        (fun b => (PUnit.unit, b)) (localCoinProto_handle_eq_indepCoin κ C) q s
-  rw [advantage, hexec, Game.advantage_self]
+  rw [advantage, eval_exec_localCoinProto, Game.advantage_self]
 
 /-- With a **local** private `coinSetup`, `localCoinProto` UC-realizes `indepCoinFunc`. -/
 theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoinFunc :=
