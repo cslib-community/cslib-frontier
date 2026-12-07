@@ -167,6 +167,23 @@ class GitHubTests(unittest.TestCase):
             freezes = queue_freeze.active_freezes("o", "r", NOW)
         self.assertEqual([(f.holder, f.owner) for f in freezes], [(7, "bump-1")])
 
+    def test_every_holder_is_judged_at_one_time_after_the_last_read(self) -> None:
+        # The lease of #7 ends at 18:00, and the clock passes it while another labelled holder
+        # is being read. Whichever is read first, #7's freeze is no longer in force.
+        for order in ([(7, True), (9, False)], [(9, False), (7, True)]):
+            clock = [NOW]
+
+            def comments(owner, name, number, clock=clock):
+                if number == 9:
+                    clock[0] = NOW.replace(hour=19)
+                return [post(FREEZE)] if number == 7 else []
+
+            with self.subTest(order=order), \
+                 patch.object(queue_freeze, "fetch_holders", return_value=order), \
+                 patch.object(queue_freeze, "fetch_comments", side_effect=comments), \
+                 patch.object(queue_pr, "utc_now", side_effect=lambda clock=clock: clock[0]):
+                self.assertEqual(queue_freeze.active_freezes("o", "r"), [])
+
     def test_nothing_labelled_costs_one_request(self) -> None:
         with patch.object(queue_pr, "gh_rest_items", return_value=[]) as rest:
             self.assertEqual(queue_freeze.active_freezes("o", "r", NOW), [])

@@ -206,16 +206,14 @@ def freeze_in_force(posts: list[ReviewPost], now: datetime.datetime
 def active_freezes(owner: str, name: str, now: datetime.datetime | None = None) -> list[Freeze]:
     """Every freeze in force on the repository. One list request when nothing is labelled.
 
-    Without `now`, each holder's lease is judged at the time its comments and their authors'
-    permissions have been read, so that a lease which runs out during those requests is not
-    reported as in force."""
-    found = []
-    for holder, is_pr in fetch_holders(owner, name):
-        posts = fetch_comments(owner, name, holder)
-        state = freeze_in_force(posts, now if now is not None else queue_pr.utc_now())
-        if state is not None:
-            found.append(Freeze(holder, is_pr, *state))
-    return found
+    Without `now`, every holder's lease is judged at one time, sampled after the last holder's
+    comments and their authors' permissions have been read. A lease that runs out during those
+    requests is then not reported as in force, whatever the order of the holders."""
+    read = [(holder, is_pr, fetch_comments(owner, name, holder))
+            for holder, is_pr in fetch_holders(owner, name)]
+    moment = now if now is not None else queue_pr.utc_now()
+    return [Freeze(holder, is_pr, *state) for holder, is_pr, posts in read
+            if (state := freeze_in_force(posts, moment)) is not None]
 
 
 def holds(freezes: list[Freeze], number: int) -> bool:
