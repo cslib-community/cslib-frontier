@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.GateStep
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Nat.Factorial.Basic
@@ -47,7 +49,6 @@ vertex-subsampling layers `U_d ⊆ ... ⊆ U_0 = Finset.univ`:
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.RossmanClique.bernExpect_comp`.
 * `Cslib.Circuits.Boolean.RossmanClique.layerExpect_unplanted`, `layerExpect_planted`,
   `layerExpect_vertexOnly`.
 * `Cslib.Circuits.Boolean.RossmanClique.multiStep_unplanted_le`, `multiStep_planted_le`.
@@ -66,27 +67,7 @@ open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset Cslib.Circ
 
 variable {n : ℕ}
 
-/-! ### Section 1: Nested Bernoulli composition and `layerExpect` -/
-
-/-- Composition of two nested Bernoulli subsamplings is a single Bernoulli(`q * q'`) sampling. -/
-theorem bernExpect_comp {U : Type*} (s : Finset U) (q q' : ℝ) (f : Finset U → ℝ) :
-    bernExpect s q (fun t => bernExpect t q' f) = bernExpect s (q * q') f := by
-  classical
-  induction s using Finset.induction generalizing f with
-  | empty => simp
-  | insert u s hu ih =>
-    rw [bernExpect_insert hu, bernExpect_insert hu, ih]
-    have h1 : bernExpect s q (fun t => bernExpect (insert u t) q' f) =
-        (1 - q') * bernExpect s (q * q') f +
-          q' * bernExpect s (q * q') (fun t => f (insert u t)) := by
-      have hcongr : ∀ t, t ⊆ s →
-          bernExpect (insert u t) q' f =
-            (1 - q') * bernExpect t q' f + q' * bernExpect t q' (fun G => f (insert u G)) :=
-        fun t ht => bernExpect_insert (fun hm => hu (ht hm)) q' f
-      rw [bernExpect_congr hcongr, bernExpect_add, bernExpect_mul_const,
-        bernExpect_mul_const, ih, ih]
-    rw [h1]
-    ring
+/-! ### Section 1: `layerExpect` -/
 
 /-- `d`-layer nested vertex-subsampling and exterior-edge expectation threading an arbitrary
 approximator state `a : α` through `step U U' G_ext G_step a`. -/
@@ -273,15 +254,6 @@ theorem layerExpect_vertexOnly {α : Type*}
       exact ih (fun G => φ (insert u G))
   | succ d ih =>
     simp only [layerExpect, ih, bernExpect_const, bernExpect_comp, pow_succ']
-
-/-- `bernExpect U q (fun U' => U'.card.choose k) = q ^ k * U.card.choose k`. -/
-theorem bernExpect_choose (U : Finset (Fin n)) (k : ℕ) (q : ℝ) :
-    bernExpect U q (fun U' => (U'.card.choose k : ℝ)) = q ^ k * (U.card.choose k : ℝ) := by
-  have h1 := layerExpect_planted (n := n) (α := Unit) (fun _ _ _ _ _ => ()) 1 k 0 q U ∅ ()
-    (fun _ _ => 1)
-  simp only [layerExpect, sum_const, card_powersetCard, nsmul_eq_mul, mul_one,
-    bernExpect_const, pow_one] at h1
-  exact h1
 
 /-! ### Section 2: Width schedule, `extendNot`, and program-level layer transition -/
 
@@ -992,11 +964,9 @@ private theorem step_allAgree_of_not_bad {g : ℕ}
           intro A' hA' hA'G ⟨B, hB, hBG⟩
           exact hnRestr ⟨k, hkd', hne, Or.inl ⟨A' ∪ B,
             mem_biUnion.mpr ⟨A', hA', mem_image.mpr ⟨B, hB, rfl⟩⟩, union_subset hA'G hBG⟩⟩
-        have heq := restrictRawPairDNF_eval_eq (s := P.s) hGinEX hdisj_step hfib_tr
+        rw [restrictRawSigned_eval_eq hGinEX hdisj_step hfib_tr
           (fun hz htr => hnRestr ⟨k, hkd', hne, Or.inr (Or.inl ⟨hz, htr⟩)⟩)
-          (fun hz htr => hnRestr ⟨k, hkd', hne, Or.inr (Or.inr ⟨hz, htr⟩)⟩)
-        dsimp only [restrictRawSigned, SignedPairDNF.eval]
-        rw [← Bool.xor_assoc, ← SignedPairDNF.eval, heq, union_assoc]
+          (fun hz htr => hnRestr ⟨k, hkd', hne, Or.inr (Or.inr ⟨hz, htr⟩)⟩), union_assoc]
       rw [hrestr, htot_eq]
       by_cases hle : prog.depthsWith Unbounded.andOrCost k ≤ st.level
       · have hReq : R = st.wireApprox (.gate k) := by simp [R, rawGateAt, hle]
@@ -1242,7 +1212,9 @@ private theorem card_le_sq_add_one_pow {U : Finset (Fin n)} {S : Finset (Finset 
   have hsub : S ⊆ (cliqueEdges U).powerset.filter fun A => A.card ≤ r := fun A hA =>
     mem_filter.mpr ⟨mem_powerset.mpr (hS A hA).2, (hS A hA).1⟩
   have h1 : (S.card : ℝ) ≤ ((cliqueEdges U).card + 1 : ℝ) ^ r := by
-    exact_mod_cast (card_le_card hsub).trans (card_filter_card_le_pow _ _)
+    exact_mod_cast (card_le_card hsub).trans
+      ((card_filter_powerset_card_le_eq_sum_choose _ _).trans_le
+        (Cslib.sum_range_choose_le_add_one_pow _ _))
   have h2 : ((cliqueEdges U).card : ℝ) ≤ (n ^ 2 : ℝ) := by exact_mod_cast card_cliqueEdges_le_sq U
   exact h1.trans (by gcongr)
 

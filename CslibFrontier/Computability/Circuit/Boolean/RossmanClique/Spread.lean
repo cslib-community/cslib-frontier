@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.RandomGraph
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -121,17 +122,13 @@ theorem extSum_nonneg {p : ℝ} (hp0 : 0 ≤ p) (D : PosDNF n) (T : Finset (Edge
     0 ≤ extSum p D T :=
   sum_nonneg fun _ _ => pow_nonneg hp0 _
 
-/-- Total weights are nonnegative when `0 ≤ p`. -/
-theorem weightSum_nonneg {p : ℝ} (hp0 : 0 ≤ p) (D : PosDNF n) : 0 ≤ weightSum p D :=
-  sum_nonneg fun _ _ => pow_nonneg hp0 _
-
 /-- `extSum` is monotone in the DNF family when `0 ≤ p`. -/
 theorem extSum_mono_left {p : ℝ} (hp0 : 0 ≤ p) {D₁ D₂ : PosDNF n} (h : D₁ ⊆ D₂)
     (T : Finset (Edge n)) : extSum p D₁ T ≤ extSum p D₂ T :=
   sum_le_sum_of_subset_of_nonneg (filter_subset_filter _ h) fun _ _ _ => pow_nonneg hp0 _
 
 /-- When every term of `D` is nonempty, `extSum p D ∅ = weightSum p D`. -/
-theorem extSum_empty_eq_weightSum {p : ℝ} {D : PosDNF n} (hD : ∀ A ∈ D, A.Nonempty) :
+private theorem extSum_empty_eq_weightSum {p : ℝ} {D : PosDNF n} (hD : ∀ A ∈ D, A.Nonempty) :
     extSum p D ∅ = weightSum p D := by
   rw [extSum, weightSum]
   have hf : D.filter ((∅ : Finset (Edge n)) ⊂ ·) = D := by
@@ -161,12 +158,6 @@ theorem IsSpread.mono_gamma {p γ₁ γ₂ : ℝ} (h : γ₁ ≤ γ₂) {D : Pos
 theorem isSpread_empty {p γ : ℝ} (hγ : 0 ≤ γ) : IsSpread p γ (∅ : PosDNF n) :=
   fun T => by simp [extSum, hγ]
 
-/-- Subadditivity of nonnegative finite sums over a binary union. -/
-private theorem sum_union_le_add {α : Type*} [DecidableEq α] {s t : Finset α} {f : α → ℝ}
-    (hf : ∀ x, 0 ≤ f x) : ∑ x ∈ s ∪ t, f x ≤ ∑ x ∈ s, f x + ∑ x ∈ t, f x := by
-  rw [← union_sdiff_self_eq_union, sum_union disjoint_sdiff]
-  exact add_le_add le_rfl (sum_le_sum_of_subset_of_nonneg sdiff_subset fun x _ _ => hf x)
-
 /-- Subadditivity of a finite sum under `insert` when the inserted term is nonnegative. -/
 private theorem sum_insert_le_add {α : Type*} [DecidableEq α] (a : α) (s : Finset α)
     {f : α → ℝ} (hf : 0 ≤ f a) : ∑ x ∈ insert a s, f x ≤ f a + ∑ x ∈ s, f x := by
@@ -174,22 +165,11 @@ private theorem sum_insert_le_add {α : Type*} [DecidableEq α] (a : α) (s : Fi
   · rw [insert_eq_of_mem ha]; linarith
   · rw [sum_insert ha]
 
-/-- Subadditivity of nonnegative finite sums over a `biUnion`. -/
-private theorem sum_biUnion_le_sum {α β : Type*} [DecidableEq β] {s : Finset α}
-    {t : α → Finset β} {f : β → ℝ} (hf : ∀ x, 0 ≤ f x) :
-    ∑ x ∈ s.biUnion t, f x ≤ ∑ a ∈ s, ∑ x ∈ t a, f x := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [biUnion_insert, sum_insert ha]
-    exact (sum_union_le_add hf).trans (add_le_add le_rfl ih)
-
 /-- Subadditivity of `weightSum` over a `biUnion` of DNF families. -/
 theorem weightSum_biUnion_le_sum {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
     (t : α → PosDNF n) :
     weightSum p (s.biUnion t) ≤ ∑ a ∈ s, weightSum p (t a) :=
-  sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
+  sum_biUnion_le_of_nonneg s t fun _ _ => pow_nonneg hp0 _
 
 /-- Subadditivity of relative `p ^ #(· \ E)` weights over `insert`. -/
 theorem sum_pow_sdiff_insert_le {p : ℝ} (hp0 : 0 ≤ p) (A E : Finset (Edge n)) (D : PosDNF n) :
@@ -200,7 +180,7 @@ theorem sum_pow_sdiff_insert_le {p : ℝ} (hp0 : 0 ≤ p) (A E : Finset (Edge n)
 theorem sum_pow_sdiff_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
     (t : α → PosDNF n) (E : Finset (Edge n)) :
     ∑ x ∈ s.biUnion t, p ^ (x \ E).card ≤ ∑ a ∈ s, ∑ x ∈ t a, p ^ (x \ E).card :=
-  sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
+  sum_biUnion_le_of_nonneg s t fun _ _ => pow_nonneg hp0 _
 
 /-- Subadditivity of `extSum` over a `biUnion` of DNFs. -/
 theorem extSum_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
@@ -213,7 +193,7 @@ theorem extSum_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
     exact ⟨fun ⟨⟨a, ha, hx⟩, hS⟩ => ⟨a, ha, hx, hS⟩,
       fun ⟨a, ha, hx, hS⟩ => ⟨⟨a, ha, hx⟩, hS⟩⟩
   rw [hflt]
-  exact sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
+  exact sum_biUnion_le_of_nonneg s _ fun _ _ => pow_nonneg hp0 _
 
 /-- Any singleton DNF `{A}` is `(p, γ)`-spread whenever `0 ≤ p ≤ 1` and `p ≤ γ`. -/
 theorem isSpread_singleton {p γ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hpγ : p ≤ γ)
@@ -231,7 +211,7 @@ theorem isSpread_singleton {p γ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hpγ : 
 theorem extSum_union_le {p : ℝ} (hp0 : 0 ≤ p) (D₁ D₂ : PosDNF n) (T : Finset (Edge n)) :
     extSum p (D₁ ∪ D₂) T ≤ extSum p D₁ T + extSum p D₂ T := by
   simp only [extSum, filter_union]
-  exact sum_union_le_add (fun _ => pow_nonneg hp0 _)
+  exact sum_union_le_of_nonneg fun _ _ => pow_nonneg hp0 _
 
 /-- If every term of `D` has size at most `r`, then `extSum p D T = 0` for `#T ≥ r`. -/
 theorem extSum_eq_zero_of_width {p : ℝ} {r : ℕ} {D : PosDNF n}
@@ -247,7 +227,7 @@ theorem extSum_eq_zero_of_width {p : ℝ} {r : ℕ} {D : PosDNF n}
 
 /-- Peeling lemma: for a `(p, γ)`-spread family `D`, summing `p ^ #(A \ E)` over `A ∈ D` not
 contained in `E` gives at most `2 ^ #E * γ`. -/
-theorem sum_sdiff_not_subset_le {p γ : ℝ} (hp0 : 0 ≤ p)
+private theorem sum_sdiff_not_subset_le {p γ : ℝ} (hp0 : 0 ≤ p)
     {D : PosDNF n} (hs : IsSpread p γ D) (E : Finset (Edge n)) :
     ∑ A ∈ D.filter (fun A => ¬A ⊆ E), p ^ (A \ E).card ≤ (2 : ℝ) ^ E.card * γ := by
   rw [← sum_fiberwise_of_maps_to (g := fun A => A ∩ E) (t := E.powerset)
@@ -1044,62 +1024,25 @@ theorem bernProb_heavy_witness_bad_le {s : Finset (Edge n)} {p M_lo τ : ℝ} {e
     bernProb s p (fun G => ∀ P ∈ B, B₀ ∈ D P → ¬P ⊆ G) ≤
       Real.exp (-(τ * ((B.card : ℝ) * p ^ e)) / (8 * (1 + (2 : ℝ) ^ e * M_lo))) := by
   set B' := B.filter fun P => B₀ ∈ D P
-  set μ' : ℝ := ∑ P ∈ B', p ^ P.card
-  have hμ'_eq : μ' = (B'.card : ℝ) * p ^ e := by
-    dsimp only [μ']
-    rw [sum_congr rfl fun P hP => by rw [he P (mem_filter.mp hP).1], sum_const, nsmul_eq_mul]
-  have hμ'_ge : τ * ((B.card : ℝ) * p ^ e) ≤ μ' := by
-    rw [hμ'_eq]
+  have hμ'_ge : τ * ((B.card : ℝ) * p ^ e) ≤ (B'.card : ℝ) * p ^ e := by
     have hmem := (mem_filter.mp hB₀).2
     have hpe : 0 ≤ p ^ e := pow_nonneg hp0 _
     nlinarith
   have hzero : bernProb s p (fun G => ∀ P ∈ B, B₀ ∈ D P → ¬P ⊆ G) ≤
-      bernProb s p (fun G => ((B'.filter (· ⊆ G)).card : ℝ) ≤ μ' / 2) := by
+      bernProb s p (fun G => ((B'.filter (· ⊆ G)).card : ℝ) ≤ ((B'.card : ℝ) * p ^ e) / 2) := by
     refine bernProb_mono hp0 hp1 fun G _ hG => ?_
     have hemp : B'.filter (· ⊆ G) = ∅ := by
       rw [filter_eq_empty_iff]
       intro P hP hPG
       exact hG P (mem_filter.mp hP).1 (mem_filter.mp hP).2 hPG
     rw [hemp, card_empty, Nat.cast_zero]
-    have : 0 ≤ μ' := sum_nonneg fun _ _ => pow_nonneg hp0 _
+    have : 0 ≤ (B'.card : ℝ) * p ^ e := mul_nonneg (Nat.cast_nonneg _) (pow_nonneg hp0 _)
     linarith
-  refine hzero.trans ?_
-  have hj := bernProb_card_filter_subset_le_half (s := s) (B := B') (D := (2 : ℝ) ^ e * M_lo)
-    hp0 hp1 (by positivity) (fun P hP => hBs P (mem_filter.mp hP).1) (fun P hP => by
-      have hPB : P ∈ B := (mem_filter.mp hP).1
-      rw [← sum_fiberwise_of_maps_to (g := fun Q => Q ∩ P) (t := P.powerset)
-        (fun Q _ => mem_powerset.mpr inter_subset_right)]
-      calc ∑ S ∈ P.powerset,
-              ∑ Q ∈ ((B'.erase P).filter (fun Q => ¬Disjoint P Q)).filter (fun Q => Q ∩ P = S),
-                p ^ (Q \ P).card
-          ≤ ∑ _S ∈ P.powerset, M_lo := by
-              refine sum_le_sum fun S _ => ?_
-              by_cases hSn : S.Nonempty
-              · have hsub : ((B'.erase P).filter (fun Q => ¬Disjoint P Q)).filter
-                    (fun Q => Q ∩ P = S) ⊆ B.filter (S ⊂ ·) := by
-                  intro Q hQ
-                  simp only [mem_filter, mem_erase, B'] at hQ ⊢
-                  refine ⟨hQ.1.1.2.1,
-                    Finset.ssubset_iff_subset_ne.mpr ⟨hQ.2 ▸ inter_subset_left, ?_⟩⟩
-                  intro heq
-                  have hQP : Q ⊆ P := heq ▸ (hQ.2 ▸ inter_subset_right)
-                  have hcard : Q.card = P.card := by rw [he Q hQ.1.1.2.1, he P hPB]
-                  exact hQ.1.1.1 (eq_of_subset_of_card_le hQP hcard.ge)
-                have hc : ∀ Q ∈ ((B'.erase P).filter (fun Q => ¬Disjoint P Q)).filter
-                    (fun Q => Q ∩ P = S), p ^ (Q \ P).card = p ^ (Q \ S).card := by
-                  intro Q hQ; rw [← (mem_filter.mp hQ).2, sdiff_inter_self_left]
-                rw [sum_congr rfl hc]
-                exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
-                  (hBlo S hSn)
-              · rw [filter_eq_empty_iff.mpr]
-                · simp [hM0]
-                · intro Q hQ heq
-                  simp only [mem_filter] at hQ
-                  exact hQ.2 (disjoint_iff_inter_eq_empty.mpr
-                    (by rw [inter_comm]; exact heq.trans (not_nonempty_iff_eq_empty.mp hSn)))
-        _ = (2 : ℝ) ^ e * M_lo := by
-              rw [sum_const, card_powerset, he P hPB, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat])
-  refine hj.trans (Real.exp_le_exp.mpr ?_)
+  have hj := bernProb_uniform_petal_le_half hp0 hp1 hM0
+    (fun P hP => hBs P (mem_filter.mp hP).1)
+    (fun P hP => he P (mem_filter.mp hP).1)
+    (fun S hS => (extSum_mono_left hp0 (filter_subset (fun P => B₀ ∈ D P) B) S).trans (hBlo S hS))
+  refine hzero.trans (hj.trans (Real.exp_le_exp.mpr ?_))
   have hden : (0 : ℝ) < 8 * (1 + (2 : ℝ) ^ e * M_lo) := by positivity
   rw [div_le_div_iff_of_pos_right hden]
   linarith
@@ -1724,7 +1667,7 @@ private theorem sum_sdiff_biUnion_le {p γ C M : ℝ} (hp0 : 0 ≤ p) (hM0 : 0 �
     (hsub : ∀ A ∈ D, ∀ F ∈ child A, E ∪ A ⊆ F)
     (hbound : ∀ A ∈ D, ∑ F ∈ child A, p ^ (F \ (E ∪ A)).card ≤ M) :
     ∑ F ∈ D.biUnion child, p ^ (F \ E).card ≤ C * M := by
-  refine (sum_biUnion_le_sum fun _ => pow_nonneg hp0 _).trans ?_
+  refine (sum_biUnion_le_of_nonneg D child fun _ _ => pow_nonneg hp0 _).trans ?_
   calc ∑ A ∈ D, ∑ F ∈ child A, p ^ (F \ E).card
       ≤ ∑ A ∈ D, p ^ (A \ E).card * M := by
           refine sum_le_sum fun A hA => ?_
@@ -1849,7 +1792,7 @@ private theorem weightSum_biUnion_le {p M : ℝ} (hp0 : 0 ≤ p) {D₀ : PosDNF 
     (hbound : ∀ B ∈ D₀, ∑ x ∈ child B, p ^ (x \ B).card ≤ M) :
     weightSum p (D₀.biUnion child) ≤ weightSum p D₀ * M := by
   rw [weightSum, weightSum]
-  refine (sum_biUnion_le_sum fun _ => pow_nonneg hp0 _).trans ?_
+  refine (sum_biUnion_le_of_nonneg D₀ child fun _ _ => pow_nonneg hp0 _).trans ?_
   calc ∑ B ∈ D₀, ∑ x ∈ child B, p ^ x.card
       ≤ ∑ B ∈ D₀, p ^ B.card * M := by
           refine sum_le_sum fun B hB => ?_

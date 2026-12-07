@@ -14,7 +14,7 @@ import Mathlib.Tactic.NormNum
 # Tests for Rossman (2008) greedy one-by-one paired-DNF cleanup
 
 Concrete instances on `Fin 4` exercising `greedyClean`, `greedyClean_inv`, `cleanSpreadBound`,
-`greedyClean_isSpread`, `greedyClean_eval_sound`, and `greedyClean_smallOn`.
+`greedyClean_isSpread`, `greedyClean_eval_sound`, and `greedyClean_smallOn_or_singleton`.
 -/
 
 public section
@@ -58,13 +58,14 @@ theorem cleanSingle_eval_sound {G E_X : Finset (Edge 4)}
   subst ht
   exact ((PairDNF.eval_singleton _ _ _).mp he).1 (mem_singleton_self e01)
 
-theorem cleanSingle_smallOn {k : ℕ} {G E_X : Finset (Edge 4)}
-    (hgood : ∀ b ∈ cleanSingle.batches, b.GoodOn G E_X)
-    (hsmall : (⟨{e01}, ∅⟩ : PairTerm 4).toPairDNF.SmallOn k G E_X) :
-    cleanSingle.toPairDNF.SmallOn k G E_X := by
-  refine greedyClean_smallOn cleanSingle_inv hgood fun t ht => ?_
+theorem cleanSingle_smallOn_or_singleton {k : ℕ} (hk : 1 ≤ k) {G E_X : Finset (Edge 4)}
+    (hgood : ∀ b ∈ cleanSingle.batches, b.GoodOn G E_X) :
+    ∀ T ∈ cleanSingle.blocked, T ⊆ G ∪ E_X →
+      (Small k (T ∩ E_X) ∨ ∃ e : Edge 4, T = {e}) ∧
+        ∀ B₀ ∈ cleanSingle.neg T, B₀ ⊆ G ∪ E_X → Small k (B₀ ∩ E_X) := by
+  refine greedyClean_smallOn_or_singleton hk cleanSingle_inv hgood fun t ht _ => ?_
   simp only [List.mem_singleton] at ht
   subst ht
-  exact hsmall
+  exact ⟨Or.inr ⟨e01, rfl⟩, fun B₀ hB₀ => by simp at hB₀⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.RossmanClique.GreedyClean

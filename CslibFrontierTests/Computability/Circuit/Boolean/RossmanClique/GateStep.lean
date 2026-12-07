@@ -29,11 +29,6 @@ open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset
 example : (cleanDiffAux (n := 4) ∅ (1 / 2) (1 / 2) 1 (fun _ => 2) [] 0 ∅).trunc = {∅} := by
   simp [cleanDiffAux_zero]
 
--- Polynomial subset counting bound on `Fin 4` edges.
-example (V : Finset (Edge 4)) :
-    (V.powerset.filter fun A => A.card ≤ 2).card ≤ (V.card + 1) ^ 2 :=
-  card_filter_card_le_pow V 2
-
 -- Concrete unplanted `PosDNF` union bound on empty `PosDNF` and singleton edge.
 example (U : Finset (Fin 4)) :
     bernProb (cliqueEdges U) (1 / 2 : ℝ) (fun G => (∅ : PosDNF 4).eval G) ≤

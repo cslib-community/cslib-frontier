@@ -69,7 +69,7 @@ def zeroNegs (E : Finset (Edge n)) (items : List (PairTerm n)) :
   (items.filter fun it => decide (it.pos ⊆ E ∧ ¬it.neg.eval E)).map fun it => reduceDNF E it.neg
 
 /-- Membership characterization for `zeroNegs`. -/
-theorem mem_zeroNegs {E : Finset (Edge n)} {items : List (PairTerm n)} {D : PosDNF n} :
+private theorem mem_zeroNegs {E : Finset (Edge n)} {items : List (PairTerm n)} {D : PosDNF n} :
     D ∈ zeroNegs E items ↔
       ∃ it ∈ items, it.pos ⊆ E ∧ ¬it.neg.eval E ∧ reduceDNF E it.neg = D := by
   simp only [zeroNegs, List.mem_map, List.mem_filter, decide_eq_true_eq]
@@ -83,16 +83,6 @@ def posItems (E : Finset (Edge n)) (items : List (PairTerm n)) :
     List (PairTerm n) :=
   (items.filter fun it => decide (¬it.pos ⊆ E ∧ ¬it.neg.eval E)).map fun it =>
     ⟨it.pos \ E, reduceDNF E it.neg⟩
-
-/-- Membership characterization for `posItems`. -/
-theorem mem_posItems {E : Finset (Edge n)} {items : List (PairTerm n)} {it' : PairTerm n} :
-    it' ∈ posItems E items ↔
-      ∃ it ∈ items, ¬it.pos ⊆ E ∧ ¬it.neg.eval E ∧
-        (⟨it.pos \ E, reduceDNF E it.neg⟩ : PairTerm n) = it' := by
-  simp only [posItems, List.mem_map, List.mem_filter, decide_eq_true_eq]
-  constructor
-  · rintro ⟨it, ⟨hit, hns, hneg⟩, rfl⟩; exact ⟨it, hit, hns, hneg, rfl⟩
-  · rintro ⟨it, hit, hns, hneg, rfl⟩; exact ⟨it, ⟨hit, hns, hneg⟩, rfl⟩
 
 /-- Deterministic `greedyClean` state on `posItems E items` inside `V \ E`. -/
 noncomputable def cleanAt (V : Finset (Edge n)) (p τ : ℝ) (rPos : ℕ) (thresh : ℕ → ℝ)

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -150,14 +151,9 @@ theorem fullBernProb_clique_le {k : ℕ} (hk : 2 ≤ k) (hn : 1 ≤ n) :
       neg_mul, cliqueAlpha_mul_choose_two k hk, Real.rpow_neg hn_pos.le, Real.rpow_natCast]
   rw [sum_congr rfl hterm, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
     nsmul_eq_mul]
-  have hch' : (n.choose k : ℝ) ≤ (n : ℝ) ^ k / (k.factorial : ℝ) := by
-    rw [le_div_iff₀ (by positivity)]
-    have hnat : n.choose k * k.factorial ≤ n ^ k := by
-      rw [mul_comm, ← Nat.descFactorial_eq_factorial_mul_choose]
-      exact Nat.descFactorial_le_pow n k
-    exact_mod_cast hnat
   calc (n.choose k : ℝ) * ((n : ℝ) ^ k)⁻¹
-      ≤ ((n : ℝ) ^ k / (k.factorial : ℝ)) * ((n : ℝ) ^ k)⁻¹ := by gcongr
+      ≤ ((n : ℝ) ^ k / (k.factorial : ℝ)) * ((n : ℝ) ^ k)⁻¹ :=
+        mul_le_mul_of_nonneg_right (Nat.choose_le_pow_div (α := ℝ) k n) (by positivity)
     _ = 1 / (k.factorial : ℝ) := by
         have hnk : (n : ℝ) ^ k ≠ 0 := by positivity
         field_simp [hnk]

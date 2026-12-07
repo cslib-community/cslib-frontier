@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.CleanDiff
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -21,8 +23,6 @@ This module builds the single-gate and single-step operations for the bottom-up 
 circuit approximation of `k`-clique ([Rossman2008]):
 
 1. **Probabilistic tail wrappers**:
-   * `card_filter_card_le_pow`: polynomial upper bound `(V.card + 1) ^ r` on the number of
-     subsets of `V` of size at most `r`.
    * `bernProb_cleanBatch_not_goodOn_le`: combines paired Janson, extended Janson, and heavy
      witness bounds into one bound on `Pr[¬b.GoodOn G E_X]`.
    * `bernExpect_not_isSpread_restrictPosDNF_le`: union bound of `shrink_extSum_bad_prob_le`
@@ -85,44 +85,6 @@ private theorem extSum_erase_empty (p : ℝ) (D : PosDNF n) (S : Finset (Edge n)
   (∀ A ∈ F.dom, A.card ≤ r ∧ A ⊆ V) ∧ IsSpread p M_dom F.dom ∧
     ∀ A ∈ F.dom, (F.neg A).BoundedIn V r ∧ IsSpread p M_neg (F.neg A) ∧
       ∀ B ∈ F.neg A, Disjoint B A
-
-/-- Every finite set `V` has at most `(V.card + 1) ^ r` subsets of size at most `r`. -/
-theorem card_filter_card_le_pow {α : Type*} (V : Finset α) (r : ℕ) :
-    (V.powerset.filter fun A => A.card ≤ r).card ≤ (V.card + 1) ^ r := by
-  classical
-  induction r with
-  | zero =>
-    have hsub : V.powerset.filter (fun A => A.card ≤ 0) ⊆ {∅} := by
-      intro A hA
-      simp only [mem_filter, mem_singleton, Nat.le_zero, card_eq_zero] at hA ⊢
-      exact hA.2
-    exact (card_le_card hsub).trans (by simp)
-  | succ r ih =>
-    set P := V.powerset.filter fun A => A.card ≤ r
-    have hsub : V.powerset.filter (fun A => A.card ≤ r + 1) ⊆
-        P ∪ P.biUnion (fun A => V.image (insert · A)) := by
-      intro A hA
-      simp only [mem_filter, mem_powerset] at hA
-      by_cases hle : A.card ≤ r
-      · exact mem_union_left _ (mem_filter.mpr ⟨mem_powerset.mpr hA.1, hle⟩)
-      · have hne : A.Nonempty := card_pos.mp (by omega)
-        obtain ⟨a, ha⟩ := hne
-        refine mem_union_right _ (mem_biUnion.mpr ⟨A.erase a, ?_, mem_image.mpr ⟨a, hA.1 ha, ?_⟩⟩)
-        · refine mem_filter.mpr ⟨mem_powerset.mpr ((erase_subset a A).trans hA.1), ?_⟩
-          rw [card_erase_of_mem ha]; omega
-        · exact insert_erase ha
-    have h1 : (V.powerset.filter fun A => A.card ≤ r + 1).card ≤
-        P.card + (P.biUnion (fun A => V.image (insert · A))).card :=
-      (card_le_card hsub).trans (card_union_le _ _)
-    have h2 : (P.biUnion (fun A => V.image (insert · A))).card ≤ P.card * V.card := by
-      calc _ ≤ ∑ A ∈ P, (V.image (insert · A)).card := card_biUnion_le
-        _ ≤ ∑ _A ∈ P, V.card := sum_le_sum fun _ _ => card_image_le
-        _ = P.card * V.card := by rw [sum_const, smul_eq_mul]
-    calc (V.powerset.filter fun A => A.card ≤ r + 1).card
-        ≤ P.card + P.card * V.card := by omega
-      _ = P.card * (V.card + 1) := by ring
-      _ ≤ (V.card + 1) ^ r * (V.card + 1) := Nat.mul_le_mul_right _ ih
-      _ = (V.card + 1) ^ (r + 1) := by rw [pow_succ]
 
 /-- Logical decomposition of `¬b.GoodOn G E_X` into paired-Janson, empty-petal, and
 heavy-witness failure events. -/
@@ -241,7 +203,9 @@ theorem bernProb_cleanBatch_not_goodOn_le {U : Finset (Fin n)} {V E_X : Finset (
               have hBv := (hpet P hP).2.2.2.2.1 B₀ hB₀P
               exact mem_filter.mpr ⟨mem_powerset.mpr hBv.2.2, hBv.2.1⟩
             have hcard : b.heavy.card ≤ (V.card + 1) ^ rNeg :=
-              (card_le_card hsub).trans (card_filter_card_le_pow V rNeg)
+              (card_le_card hsub).trans
+                ((card_filter_powerset_card_le_eq_sum_choose V rNeg).trans_le
+                  (Cslib.sum_range_choose_le_add_one_pow V.card rNeg))
             exact_mod_cast hcard
   linarith
 
@@ -299,7 +263,8 @@ theorem bernExpect_not_isSpread_restrictPosDNF_le {U : Finset (Fin n)} {p q M γ
     _ ≤ (((cliqueEdges U).card + 1 : ℝ) ^ r) *
           (shrinkConst m r * (q * M + p * (1 + M)) / γ') ^ m := by
           refine mul_le_mul_of_nonneg_right ?_ (by unfold shrinkConst; positivity)
-          exact_mod_cast card_filter_card_le_pow (cliqueEdges U) r
+          exact_mod_cast (card_filter_powerset_card_le_eq_sum_choose (cliqueEdges U) r).trans_le
+            (Cslib.sum_range_choose_le_add_one_pow _ r)
 
 /-- Unplanted union bound: `Pr[D.eval G] ≤ weightSum p D` for `D` inside `cliqueEdges U`. -/
 theorem bernProb_posDNF_eval_le {U : Finset (Fin n)} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)

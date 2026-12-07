@@ -53,9 +53,8 @@ the union bound over circuit gates).
   `(p, cleanSpreadBound rPos (thresh 0 + 1))`-spread.
 * `Cslib.Circuits.Boolean.RossmanClique.greedyClean_eval_sound`: soundness of `st.toPairDNF.eval`
   on `G ∪ E_X` whenever all batches are `GoodOn G E_X`.
-* `Cslib.Circuits.Boolean.RossmanClique.greedyClean_smallOn`,
-  `greedyClean_smallOn_or_singleton`: preservation of `PairDNF.SmallOn` (and its
-  singleton-tolerant variant for `k ∈ {3, 4}`) on `G ∪ E_X`.
+* `Cslib.Circuits.Boolean.RossmanClique.greedyClean_smallOn_or_singleton`: singleton-tolerant
+  preservation of `PairDNF.SmallOn` (for depth-0 edge literals when `k ∈ {3, 4}`) on `G ∪ E_X`.
 
 ## References
 
@@ -1362,17 +1361,20 @@ theorem greedyClean_eval_sound {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg 
   · have hv := hinv.batches_valid b hb
     exact hsuf st.batches List.suffix_rfl b hb (hbc ▸ hTG) (by rw [hv.2.2.2.1, hbc]; exact hnT)
 
-private theorem greedyClean_smallOn_aux {k : ℕ} {P : Finset (Edge n) → Prop}
-    (hP : ∀ A, P A → 1 ≤ k ∧ ∃ e : Edge n, A = {e})
+/-- Singleton-tolerant preservation of `SmallOn` (allowing positive input terms to be singletons
+`{e}`, needed for depth-0 edge literals when `k ∈ {3, 4}`): every `T ∈ st.blocked` with
+`T ⊆ G ∪ E_X` satisfies `Small k (T ∩ E_X) ∨ ∃ e, T = {e}`, and every negative term
+`B₀ ∈ st.neg T` satisfies `Small k (B₀ ∩ E_X)`. -/
+theorem greedyClean_smallOn_or_singleton {k : ℕ} (hk : 1 ≤ k)
     {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
     {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
     (hinv : CleanInv V p γ τ rPos rNeg thresh items 0 st)
     {G E_X : Finset (Edge n)} (hgood : ∀ b ∈ st.batches, b.GoodOn G E_X)
     (hitems_sm : ∀ item ∈ items, item.pos ⊆ G ∪ E_X →
-      (Small k (item.pos ∩ E_X) ∨ P item.pos) ∧
+      (Small k (item.pos ∩ E_X) ∨ ∃ e : Edge n, item.pos = {e}) ∧
         ∀ B₀ ∈ item.neg, B₀ ⊆ G ∪ E_X → Small k (B₀ ∩ E_X)) :
     ∀ T ∈ st.blocked, T ⊆ G ∪ E_X →
-      (Small k (T ∩ E_X) ∨ P T) ∧
+      (Small k (T ∩ E_X) ∨ ∃ e : Edge n, T = {e}) ∧
         ∀ B₀ ∈ st.neg T, B₀ ⊆ G ∪ E_X → Small k (B₀ ∩ E_X) := by
   have hsuf : ∀ (bs : List (CleanBatch n)), bs.IsSuffix st.batches →
       ∀ b ∈ bs, b.core ⊆ G ∪ E_X →
@@ -1387,7 +1389,7 @@ private theorem greedyClean_smallOn_aux {k : ℕ} {P : Finset (Edge n) → Prop}
       · have hb_mem : b ∈ st.batches := hs.subset List.mem_cons_self
         have hv := hinv.batches_valid b hb_mem
         have hstep : ∀ P' ∈ b.petals, P' ⊆ G →
-            (Small k ((b.core ∪ P') ∩ E_X) ∨ P (b.core ∪ P')) ∧
+            (Small k ((b.core ∪ P') ∩ E_X) ∨ ∃ e : Edge n, b.core ∪ P' = {e}) ∧
               ∀ B₀ ∈ b.petalNeg P', B₀ ⊆ G ∪ E_X → Small k (B₀ ∩ E_X) := by
           intro P' hP' hPG
           have hsub : b.core ∪ P' ⊆ G ∪ E_X := union_subset hcore (hPG.trans subset_union_left)
@@ -1401,10 +1403,9 @@ private theorem greedyClean_smallOn_aux {k : ℕ} {P : Finset (Edge n) → Prop}
             exact ⟨Or.inl (hbc ▸ hres.1), hheq ▸ hres.2⟩
         constructor
         · obtain ⟨P', hP', hPG⟩ := (hgood b hb_mem).2.1
-          rcases (hstep P' hP' hPG).1 with hsm | hPcore
+          rcases (hstep P' hP' hPG).1 with hsm | ⟨e, heq⟩
           · exact hsm.mono (inter_subset_inter subset_union_left Subset.rfl)
-          · obtain ⟨hk, e, heq⟩ := hP _ hPcore
-            have hlt : b.core.card < (b.core ∪ P').card :=
+          · have hlt : b.core.card < (b.core ∪ P').card :=
               card_lt_card
                 (hv.2.2.2.2.removed_props (b.core ∪ P') (hv.2.2.2.2.petals_props P' hP').2.2.2.1).1
             rw [heq, card_singleton] at hlt
@@ -1422,37 +1423,5 @@ private theorem greedyClean_smallOn_aux {k : ℕ} {P : Finset (Edge n) → Prop}
     have hres := hsuf st.batches List.suffix_rfl b hb (hbc ▸ hTG)
     rw [hv.2.2.2.1, hbc] at hres
     exact ⟨Or.inl (hbc ▸ hres.1), hres.2⟩
-
-/-- Variant of `greedyClean_smallOn` allowing positive input terms to be singletons `{e}` (needed
-for depth-0 edge literals when `k ∈ {3, 4}`): every `T ∈ st.blocked` with `T ⊆ G ∪ E_X` satisfies
-`Small k (T ∩ E_X) ∨ ∃ e, T = {e}`, and every negative term `B₀ ∈ st.neg T` satisfies
-`Small k (B₀ ∩ E_X)`. -/
-theorem greedyClean_smallOn_or_singleton {k : ℕ} (hk : 1 ≤ k)
-    {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
-    {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
-    (hinv : CleanInv V p γ τ rPos rNeg thresh items 0 st)
-    {G E_X : Finset (Edge n)} (hgood : ∀ b ∈ st.batches, b.GoodOn G E_X)
-    (hitems_sm : ∀ item ∈ items, item.pos ⊆ G ∪ E_X →
-      (Small k (item.pos ∩ E_X) ∨ ∃ e : Edge n, item.pos = {e}) ∧
-        ∀ B₀ ∈ item.neg, B₀ ⊆ G ∪ E_X → Small k (B₀ ∩ E_X)) :
-    ∀ T ∈ st.blocked, T ⊆ G ∪ E_X →
-      (Small k (T ∩ E_X) ∨ ∃ e : Edge n, T = {e}) ∧
-        ∀ B₀ ∈ st.neg T, B₀ ⊆ G ∪ E_X → Small k (B₀ ∩ E_X) :=
-  greedyClean_smallOn_aux (P := fun A => ∃ e : Edge n, A = {e}) (fun _ h => ⟨hk, h⟩) hinv hgood
-    hitems_sm
-
-/-- Preservation of `PairDNF.SmallOn` on `G ∪ E_X` from input `PairTerm`s to `st.toPairDNF`. -/
-theorem greedyClean_smallOn {k : ℕ} {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
-    {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
-    (hinv : CleanInv V p γ τ rPos rNeg thresh items 0 st)
-    {G E_X : Finset (Edge n)} (hgood : ∀ b ∈ st.batches, b.GoodOn G E_X)
-    (hitems_sm : ∀ t ∈ items, t.toPairDNF.SmallOn k G E_X) :
-    st.toPairDNF.SmallOn k G E_X := by
-  have hmain := greedyClean_smallOn_aux (P := fun _ => False) (fun _ h => h.elim) hinv hgood
-    fun t ht htG =>
-      ⟨Or.inl ((hitems_sm t ht).1 t.pos (mem_singleton_self t.pos) htG),
-        (hitems_sm t ht).2 t.pos (mem_singleton_self t.pos) htG⟩
-  exact ⟨fun T hT hTG => (hmain T hT hTG).1.resolve_right id,
-    fun T hT hTG => (hmain T hT hTG).2⟩
 
 end Cslib.Circuits.Boolean.RossmanClique
