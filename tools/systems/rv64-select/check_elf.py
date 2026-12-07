@@ -5,8 +5,10 @@ from pathlib import Path
 from struct import unpack_from
 
 
-def checked_image(elf_path: Path, text_path: Path) -> tuple[int, bytes]:
-    """Extract text only when the ELF entry maps it through an executable PT_LOAD."""
+def checked_image(
+    elf_path: Path, text_path: Path, *, image_address: int | None = None,
+) -> tuple[int, bytes]:
+    """Check exact bytes at an address in an executable PT_LOAD (default: ELF entry)."""
     elf = elf_path.read_bytes()
     text = text_path.read_bytes()
     if len(elf) < 64:
@@ -16,6 +18,10 @@ def checked_image(elf_path: Path, text_path: Path) -> tuple[int, bytes]:
     elf_type, machine, version, entry = unpack_from("<HHIQ", elf, 16)
     if (elf_type, machine, version) != (2, 243, 1):
         raise ValueError("Expected an ELF executable for RISC-V")
+    if image_address is None:
+        image_address = entry
+    if not 0 <= image_address < 2**64 or image_address + len(text) > 2**64:
+        raise ValueError("Instruction fixture is outside the 64-bit address space")
     if not text:
         raise ValueError("Empty instruction fixture")
     headers = unpack_from("<Q", elf, 32)[0]
@@ -26,15 +32,15 @@ def checked_image(elf_path: Path, text_path: Path) -> tuple[int, bytes]:
         kind, flags, offset, address, _, file_size, memory_size, _ = unpack_from(
             "<IIQQQQQQ", elf, headers + index * header_size,
         )
-        if kind != 1 or flags & 1 == 0 or entry < address:  # PT_LOAD and PF_X
+        if kind != 1 or flags & 1 == 0 or image_address < address:  # PT_LOAD and PF_X
             continue
-        relative = entry - address
+        relative = image_address - address
         start = offset + relative
         if (relative + len(text) <= file_size <= memory_size
                 and offset + file_size <= len(elf)
                 and elf[start:start + len(text)] == text):
-            return entry, text
-    raise ValueError("ELF entry does not map the fixture bytes through an executable segment")
+            return image_address, text
+    raise ValueError("ELF does not map the fixture bytes at the requested address through an executable segment")
 
 
 def main() -> None:
