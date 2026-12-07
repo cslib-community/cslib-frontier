@@ -55,7 +55,7 @@ example :
       (polarizingWalk (1 / (2 * (1 : ℝ))) (fun _ x => x))) (1 / 2)
       (fun x : BitString 1 => signVal (x 0)) := by
   apply fools_polarizingWalk_of_isSmallBias (n := 1) (m := 100) (σ := BitString 1) (B := 1)
-    (t := 1) (ε := 1 / 2) (γ := 0) (fun x => by simp) (by norm_num) le_rfl (by norm_num)
+    (t := 1) (ε := 1 / 2) (γ := 0) (fun x => by simp) le_rfl (by norm_num)
     (by norm_num)
   · norm_num
     have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
@@ -63,7 +63,6 @@ example :
       norm_num
     rw [hlog4]
     linarith [Real.log_two_lt_d9]
-  · norm_num
   · norm_num
   · norm_num
   · intro _ S hS

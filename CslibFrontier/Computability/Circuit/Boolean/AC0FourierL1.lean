@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Countin
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.DecisionTree.Fourier
+import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
@@ -81,69 +82,6 @@ namespace Cslib.DecisionTree
 
 open Finset BitString
 open scoped BigOperators
-
-section PruneVar
-
-variable {ι β : Type*} [DecidableEq ι]
-
-/-- Prune all queries to coordinate `i` inside `t` by substituting the fixed value `b`. -/
-private def pruneVar (i : ι) (b : Bool) : DecisionTree ι β → DecisionTree ι β
-  | leaf v => leaf v
-  | node j l r =>
-    if j = i then (if b then pruneVar i b r else pruneVar i b l)
-    else node j (pruneVar i b l) (pruneVar i b r)
-
-private theorem depth_pruneVar_le (i : ι) (b : Bool) (t : DecisionTree ι β) :
-    (pruneVar i b t).depth ≤ t.depth := by
-  induction t with
-  | leaf v => exact le_rfl
-  | node j l r ihl ihr =>
-    simp only [pruneVar, depth_node]
-    split_ifs with hji hb
-    · exact ihr.trans ((le_max_right _ _).trans (Nat.le_succ _))
-    · exact ihl.trans ((le_max_left _ _).trans (Nat.le_succ _))
-    · simp only [depth_node]
-      exact Nat.add_le_add_right (max_le_max ihl ihr) 1
-
-private theorem eval_pruneVar_of_eq (i : ι) (b : Bool) (t : DecisionTree ι β)
-    (x : ι → Bool) (hx : x i = b) : (pruneVar i b t).eval x = t.eval x := by
-  induction t with
-  | leaf v => rfl
-  | node j l r ihl ihr =>
-    by_cases hji : j = i
-    · subst hji
-      cases b with
-      | false =>
-        simp only [pruneVar, ↓reduceIte, Bool.false_eq_true, eval_node, hx, Bool.cond_false]
-        exact ihl
-      | true =>
-        simp only [pruneVar, ↓reduceIte, eval_node, hx, Bool.cond_true]
-        exact ihr
-    · simp only [pruneVar, hji, ↓reduceIte, eval_node, ihl, ihr]
-
-private theorem eval_pruneVar_update (i : ι) (b : Bool) (t : DecisionTree ι β)
-    (x : ι → Bool) (c : Bool) :
-    (pruneVar i b t).eval (Function.update x i c) = (pruneVar i b t).eval x := by
-  induction t with
-  | leaf v => rfl
-  | node j l r ihl ihr =>
-    simp only [pruneVar]
-    split_ifs with hji hb
-    · exact ihr
-    · exact ihl
-    · simp only [eval_node, Function.update_of_ne hji, ihl, ihr]
-
-private theorem eval_node_eq_pruneVar (i : ι) (t₀ t₁ : DecisionTree ι β) (x : ι → Bool) :
-    (node i t₀ t₁).eval x = (node i (pruneVar i false t₀) (pruneVar i true t₁)).eval x := by
-  cases hx : x i with
-  | false =>
-    simp only [eval_node, hx, Bool.cond_false]
-    exact (eval_pruneVar_of_eq i false t₀ x hx).symm
-  | true =>
-    simp only [eval_node, hx, Bool.cond_true]
-    exact (eval_pruneVar_of_eq i true t₁ x hx).symm
-
-end PruneVar
 
 section LevelL1
 
@@ -272,18 +210,26 @@ private theorem fourierLevelL1_le_choose_aux (g : β → ℝ) (hg : ∀ b, |g b|
       (by exact_mod_cast Nat.choose_le_choose k (Nat.zero_le (d + 1)))
   | d + 1, node i t₀ t₁, hdepth, k => by
     simp only [depth_node] at hdepth
-    set t₀' := pruneVar i false t₀
-    set t₁' := pruneVar i true t₁
-    have hd₀ : t₀'.depth ≤ d := (depth_pruneVar_le i false t₀).trans (by omega)
-    have hd₁ : t₁'.depth ≤ d := (depth_pruneVar_le i true t₁).trans (by omega)
+    let ρ : Bool → PartialAssignment ι := fun b => Function.update (fun _ => none) i (some b)
+    have hfill (b : Bool) (x : ι → Bool) : (ρ b).fill x = Function.update x i b := by
+      funext j
+      by_cases hj : j = i <;> simp [ρ, PartialAssignment.fill, hj]
+    set t₀' := t₀.restrict (ρ false)
+    set t₁' := t₁.restrict (ρ true)
+    have hd₀ : t₀'.depth ≤ d := (depth_restrict_le (ρ false) t₀).trans (by omega)
+    have hd₁ : t₁'.depth ≤ d := (depth_restrict_le (ρ true) t₁).trans (by omega)
     rw [show (fun x => g ((node i t₀ t₁).eval x)) = fun x => g ((node i t₀' t₁').eval x) from
-      funext fun x => congrArg g (eval_node_eq_pruneVar i t₀ t₁ x)]
+      funext fun x => congrArg g <| by
+        cases hx : x i <;>
+          simp only [eval_node, hx, Bool.cond_false, Bool.cond_true, t₀', t₁', eval_restrict,
+            hfill] <;>
+          rw [← hx, Function.update_eq_self]]
     have hign₀ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₀'.eval x)) S = 0 := fun S hS =>
       fourierCoeff_eq_zero_of_update_eq
-        (fun x c => congrArg g (eval_pruneVar_update i false t₀ x c)) hS
+        (fun x c => congrArg g (by simp [t₀', eval_restrict, hfill])) hS
     have hign₁ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₁'.eval x)) S = 0 := fun S hS =>
       fourierCoeff_eq_zero_of_update_eq
-        (fun x c => congrArg g (eval_pruneVar_update i true t₁ x c)) hS
+        (fun x c => congrArg g (by simp [t₁', eval_restrict, hfill])) hS
     rw [fourierLevelL1, ← sum_filter_add_sum_filter_not (univ.filter fun S : Finset ι => #S = k)
       (fun S => i ∈ S)]
     have hpart_not := sum_node_fourierCoeff_notMem_le g i t₀' t₁' hign₀ hign₁ k

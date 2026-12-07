@@ -32,7 +32,8 @@ import Mathlib.MeasureTheory.Constructions.Pi
 `R ⊆ {0, 1}*` (sampled by flipping an independent fair coin for each binary word), `P^R ⊂ NP^R`
 holds with probability `1`. **Scope note:** this module formalizes the almost-sure separation
 `P^R ⊂ NP^R` (`Cslib.Complexity.ae_PWithOracle_ssubset_NPWithOracle`); it does not formalize the
-second separation `NP^R ≠ co-NP^R` almost surely from [BennettGill1981].
+second separation `NP^R ≠ co-NP^R` almost surely from [BennettGill1981] (tracked in
+[#12063](https://github.com/cslib-community/cslib-frontier/issues/12063)).
 
 We work over the canonical infinite product space `OracleSpace := List Bool → Bool` equipped with
 the Kolmogorov product measure `randomOracleMeasure := Measure.infinitePi (fun _ =>
@@ -310,59 +311,6 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
 
 namespace BennettGillBound
 
-/-- Every query submitted along `fuel` steps of a deterministic machine run from initial storage has
-length at most `fuel`. -/
-private theorem length_query_of_mem_queriesWith_run {k st : ℕ}
-    (machine : MultiTapePTM k Bool (Fin st) Unit) (answer : Unit × List Bool → List Bool)
-    (fuel : ℕ) (inp : List Bool) :
-    ∀ q ∈ OracleComp.queriesWith answer
-      (machine.run (pure false) (fun op word => OracleComp.query (op, word)) fuel inp),
-      q.2.length ≤ fuel := by
-  suffices ∀ (f b : ℕ) (cfg : MultiTapeMachine.Config k Bool (Fin st) Unit inp),
-      (cfg.channels ()).queryBuffer.length ≤ b →
-      ∀ q ∈ OracleComp.queriesWith answer
-        (machine.runConfigFrom (pure false) (fun op word => OracleComp.query (op, word)) f cfg),
-        q.2.length ≤ b + f by
-    intro q hq
-    simp only [MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map] at hq
-    simpa only [Nat.zero_add] using this fuel 0 (machine.initialConfig inp) le_rfl q hq
-  intro f
-  induction f with
-  | zero =>
-    intro _ _ _ _ hq
-    simp only [MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
-      OracleComp.queriesWith_pure, List.not_mem_nil] at hq
-  | succ f ih =>
-    intro b cfg hbuf q hq
-    dsimp only [MultiTapePTM.runConfigFrom] at hq
-    rw [MultiTapeMachine.runConfigFrom] at hq
-    cases hs : cfg.tapes.state with
-    | none =>
-      simp only [hs, OracleComp.queriesWith_pure, List.not_mem_nil] at hq
-    | some s =>
-      simp only [hs, bind_map_left, pure_bind] at hq
-      cases htr : machine.tr s cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols false with
-      | step action symbol move =>
-        rw [htr] at hq
-        have hbuf' : ((cfg.step action symbol move).channels ()).queryBuffer.length ≤ b + 1 := by
-          simp only [MultiTapeMachine.Config.step, List.length_append]
-          have hl := (symbol ()).length_toList_le
-          omega
-        have hlen := ih (b + 1) _ hbuf' q hq
-        omega
-      | query op next =>
-        cases op
-        rw [htr, OracleComp.queriesWith_query_bind, List.mem_cons] at hq
-        rcases hq with rfl | hrest
-        · exact hbuf.trans (Nat.le_add_right _ _)
-        · have hbuf' : ((cfg.receive () next (answer ((), (cfg.channels ()).queryBuffer))).channels
-              ()).queryBuffer.length ≤ 0 := by
-            simp only [MultiTapeMachine.Config.receive, Function.update_self, List.length_nil,
-              le_refl]
-          have hlen := ih 0 _ hbuf' q hrest
-          omega
-
 /-- Uniform cylinder measure formula: for any finite word set `I` and `S : Finset (I → Bool)`,
 `randomOracleMeasure (I.restrict ⁻¹' S) = S.card * (2 ^ I.card)⁻¹`. -/
 private theorem randomOracleMeasure_preimage_restrict (I : Finset (List Bool))
@@ -426,8 +374,10 @@ private theorem FullCandidate.length_query_le (cand : FullCandidate) (z : List B
     ∀ q ∈ OracleComp.queriesWith (languageOracle A) (cand.acceptProg z),
       q.2.length ≤ cand.clock z.length := by
   intro q hq
-  simp only [acceptProg, OracleComp.queriesWith_map] at hq
-  exact length_query_of_mem_queriesWith_run cand.2.2.1 _ _ _ q hq
+  simp only [acceptProg, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map] at hq
+  simpa only [Nat.zero_add] using
+    MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom cand.2.2.1
+      (fun choices => choices false) _ _ _ 0 (fun _ => le_rfl) q hq
 
 /-- Finite partial oracle induced by `f : I → Bool` on a finite set of words `I`. -/
 private def oracleFin {I : Finset (List Bool)} (f : I → Bool) : Set (List Bool) :=

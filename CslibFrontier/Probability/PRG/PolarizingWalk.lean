@@ -850,14 +850,13 @@ theorem polarizingWalk_abs_expect_sub_le_add_pow {n m : ℕ} {f : BitString n �
 [ChattopadhyayHatamiHosseiniLovett2019] (not that paper's full seed-length-optimal fractional PRG
 theorem, tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): for
 any `f : BitString n → ℝ` with `|f| ≤ 1` whose restrictions satisfy
-`L_{1, k}(f ∘ ρ.fill) ≤ B * t ^ k` (`k ≥ 1`, `0 ≤ B`, `1 ≤ t`), setting `α = 1 / (2 * t)`,
+`L_{1, k}(f ∘ ρ.fill) ≤ B * t ^ k` (`k ≥ 1`, `1 ≤ t`), setting `α = 1 / (2 * t)`,
 `m ≥ (64 * t²) * log (2 * n / ε)` (with `1 ≤ m`), and independent `γ`-biased distributions `D`
-with `0 ≤ γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution `ε`-fools `f`. -/
+with `γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution `ε`-fools `f`. -/
 theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
-    {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (hB : 0 ≤ B) (ht : 1 ≤ t) (hε : 0 < ε)
+    {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (ht : 1 ≤ t) (hε : 0 < ε)
     (hm_pos : 1 ≤ m)
     (hm_ge : (64 * t ^ 2) * Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ))
-    (hγ0 : 0 ≤ γ)
     (hγ1 : γ ≤ (1 / (2 * t)) / 16)
     (hγ2 : γ ≤ ε / (2 * (m : ℝ) * (B + 1)))
     (D : Fin m → PMF (BitString n)) (hD : ∀ s, IsSmallBias γ (D s))
@@ -872,7 +871,16 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
       Fintype.expect_const]
     rw [sub_self, abs_zero]
     exact hε.le
-  · let α : ℝ := 1 / (2 * t)
+  · have hB : 0 ≤ B := by
+      have h1 := (fourierLevelL1_nonneg
+        (f ∘ (PartialAssignment.empty : PartialAssignment (Fin n)).fill) 1).trans
+        (hL1 PartialAssignment.empty 1 le_rfl)
+      simp only [pow_one] at h1
+      nlinarith
+    have hγ0 : 0 ≤ γ :=
+      (abs_nonneg _).trans
+        (hD ⟨0, hm_pos⟩ {⟨0, Nat.pos_of_ne_zero hn⟩} (singleton_nonempty _))
+    let α : ℝ := 1 / (2 * t)
     have hα0 : 0 ≤ α := by positivity
     have hα1 : α ≤ 1 := by
       dsimp only [α]
@@ -943,10 +951,10 @@ seed length `O(t² · log(n / ε) · log(n · t · (B + 1) / ε))`, weaker than 
 `O(t² · log(n / ε) · (log log n + log(B / ε)))` bound of [ChattopadhyayHatamiHosseiniLovett2019]
 tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049). -/
 theorem fools_polarizingWalk_of_isSmallBias {n m : ℕ} {σ : Type*} [Fintype σ] [Nonempty σ]
-    {f : BitString n → ℝ} {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (hB : 0 ≤ B) (ht : 1 ≤ t)
+    {f : BitString n → ℝ} {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (ht : 1 ≤ t)
     (hε : 0 < ε) (hm_pos : 1 ≤ m)
     (hm_ge : (64 * t ^ 2) * Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ))
-    (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ (1 / (2 * t)) / 16) (hγ2 : γ ≤ ε / (2 * (m : ℝ) * (B + 1)))
+    (hγ1 : γ ≤ (1 / (2 * t)) / 16) (hγ2 : γ ≤ ε / (2 * (m : ℝ) * (B + 1)))
     (stepGen : Fin m → σ → BitString n)
     (hgen : ∀ s, IsSmallBias γ ((PMF.uniformOfFintype σ).map (stepGen s)))
     (hL1 : ∀ ρ : PartialAssignment (Fin n), ∀ k, 1 ≤ k →
@@ -959,6 +967,6 @@ theorem fools_polarizingWalk_of_isSmallBias {n m : ℕ} {σ : Type*} [Fintype σ
     rw [Probability.PMF.pi_map, Probability.PMF.pi_uniformOfFintype, PMF.map_comp]
     rfl
   rw [hmap]
-  exact polarizingWalk_abs_expect_sub_le hf hB ht hε hm_pos hm_ge hγ0 hγ1 hγ2 _ hgen hL1
+  exact polarizingWalk_abs_expect_sub_le hf ht hε hm_pos hm_ge hγ1 hγ2 _ hgen hL1
 
 end Cslib.Probability.PolarizingWalk

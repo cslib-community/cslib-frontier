@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import Mathlib.Data.Sym.Card
 
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
@@ -637,33 +638,6 @@ open Algebraic
 
 variable {m : ℕ} {R : Type*} [CommRing R]
 
-/-- Finite sums of polynomials with degree-`≤ d` Nullstellensatz proofs from `F` again have a
-degree-`≤ d` Nullstellensatz proof from `F`. -/
-theorem NS.exists_isProof_finset_sum {V R κ : Type*} [CommSemiring R]
-    {F : List (MvPolynomial V R)} {s : Finset κ} {q : κ → MvPolynomial V R} {d : ℕ}
-    (h : ∀ t ∈ s, ∃ P, NS.IsProof F P (q t) ∧ NS.degree F P ≤ d) :
-    ∃ P, NS.IsProof F P (∑ t ∈ s, q t) ∧ NS.degree F P ≤ d := by
-  classical
-  choose P hP hdeg using fun t : s => h t.val t.property
-  obtain ⟨Q, hQ, hQd⟩ := NS.exists_isProof_of_sum (F := F)
-    (s.attach ×ˢ (Finset.univ : Finset (Fin F.length)))
-    (fun p => F.get p.2) (fun p => P p.1 p.2)
-    (fun p _ => List.get_mem F p.2)
-    (fun p _ hne => (NS.degree_le_iff.mp (hdeg p.1)) p.2 hne)
-  refine ⟨Q, ?_, hQd⟩
-  rw [Finset.sum_product] at hQ
-  exact hQ.trans <| (Finset.sum_congr rfl fun t _ => hP t).trans (Finset.sum_attach s q)
-
-private theorem totalDegree_prod_X_le {V : Type*} (S : Finset V) :
-    (∏ e ∈ S, (X e : MvPolynomial V R)).totalDegree ≤ S.card := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => simp
-  | insert e S he ih =>
-    rw [Finset.prod_insert he, Finset.card_insert_of_notMem he]
-    exact (MvPolynomial.totalDegree_mul _ _).trans
-      (Nat.add_le_add (MvPolynomial.totalDegree_X_le e) ih |>.trans (by omega))
-
 private theorem exists_ns_proof_matching_prod :
     ∀ (r : ℕ) (M : Finset (LonelyVar m)), IsMatching M → m - M.card = r →
       ∃ P, NS.IsProof (lonelyPolys m R) P (∏ e ∈ M, X e) ∧
@@ -684,13 +658,17 @@ private theorem exists_ns_proof_matching_prod :
         (s := ({()} : Finset Unit)) (f := fun _ => lonelyVertexPoly u) (g := fun _ => Mprod)
         (fun _ _ => lonelyVertexPoly_mem_lonelyPolys u) (d := m + 1) fun _ _ _ => by
           have hd1 := totalDegree_lonelyVertexPoly_le (m := m) (R := R) u
-          have hd2 : Mprod.totalDegree ≤ M.card := totalDegree_prod_X_le (R := R) M
+          have hd2 : Mprod.totalDegree ≤ M.card := by
+            simpa only [mul_one] using MvPolynomial.totalDegree_finsetProd_le_card_mul (s := M)
+              (f := fun e => (X e : MvPolynomial (LonelyVar m) R)) (d := 1)
+              fun e _ => MvPolynomial.totalDegree_X_le e
           have hle := card_le_of_isMatching hM
           omega
       exact ⟨P, by simpa using hP, hPd⟩
-    have h2 : ∃ P, NS.IsProof (lonelyPolys m R) P (∑ e ∈ incidentEdges m u, X e * Mprod) ∧
-        NS.degree (lonelyPolys m R) P ≤ m + 1 := by
-      refine NS.exists_isProof_finset_sum fun e he => ?_
+    have h2_each : ∀ e : incidentEdges m u,
+        ∃ P, NS.IsProof (lonelyPolys m R) P (X e.val * Mprod) ∧
+          NS.degree (lonelyPolys m R) P ≤ m + 1 := by
+      rintro ⟨e, he⟩
       have heu : u ∈ e.val := mem_incidentEdges.mp he
       have hnotmem : e ∉ M := fun hm => hu (mem_coveredVerts.mpr ⟨e, hm, heu⟩)
       by_cases hins : IsMatching (insert e M)
@@ -718,23 +696,24 @@ private theorem exists_ns_proof_matching_prod :
               (MvPolynomial.totalDegree_mul _ _).trans
                 (Nat.add_le_add (MvPolynomial.totalDegree_X_le e)
                   (MvPolynomial.totalDegree_X_le e₀))
-            have hd2 := totalDegree_prod_X_le (R := R) (M.erase e₀)
+            have hd2 : (∏ e' ∈ M.erase e₀, (X e' : MvPolynomial (LonelyVar m) R)).totalDegree ≤
+                (M.erase e₀).card := by
+              simpa only [mul_one] using MvPolynomial.totalDegree_finsetProd_le_card_mul
+                (s := M.erase e₀) (f := fun e' => (X e' : MvPolynomial (LonelyVar m) R)) (d := 1)
+                fun e' _ => MvPolynomial.totalDegree_X_le e'
             have hce : (M.erase e₀).card = M.card - 1 := Finset.card_erase_of_mem he₀
             have hpos : 1 ≤ M.card := Finset.card_pos.mpr ⟨e₀, he₀⟩
             have hle := card_le_of_isMatching hM
             omega
         exact ⟨P, by simpa [hfac] using hP, hPd⟩
+    choose P₂ hP₂ hPd₂ using h2_each
     obtain ⟨P₁, hP₁, hd₁⟩ := h1
-    obtain ⟨P₂, hP₂, hd₂⟩ := h2
-    obtain ⟨P, hP, hPd⟩ := NS.exists_isProof_finset_sum (s := ({false, true} : Finset Bool))
-      (q := fun b => if b then ∑ e ∈ incidentEdges m u, X e * Mprod
-        else lonelyVertexPoly u * Mprod) (d := m + 1) fun b _ => by
-      cases b
-      · exact ⟨P₁, hP₁, hd₁⟩
-      · exact ⟨P₂, hP₂, hd₂⟩
-    refine ⟨P, ?_, hPd⟩
+    refine ⟨fun i => P₁ i + ∑ e ∈ (incidentEdges m u).attach, P₂ e i, ?_,
+      (NS.degree_add_le _ _ _).trans (max_le hd₁
+        (NS.degree_sum_le (lonelyPolys m R) (incidentEdges m u).attach P₂ fun e _ => hPd₂ e))⟩
     rw [hid]
-    simpa [add_comm] using hP
+    exact hP₁.add <| (NS.IsProof.sum (incidentEdges m u).attach fun e _ => hP₂ e).trans
+      (Finset.sum_attach (incidentEdges m u) fun e => X e * Mprod)
 
 /-- **Degree `m + 1` Nullstellensatz upper bound for `Lonely`** over every commutative ring `R`:
 `lonelyPolys m R` has a Nullstellensatz refutation of degree at most `m + 1`. -/

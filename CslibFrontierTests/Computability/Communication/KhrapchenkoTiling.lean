@@ -7,16 +7,15 @@ Authors: Nissan Hajaj
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Communication.CompositionLowerBound
+import CslibFrontier.Computability.Communication.KhrapchenkoTiling
 import Mathlib.Data.Fin.VecNotation
 
 /-!
-# Tests: Search-Relation Rectangle Tiling, Khrapchenko Bounds, and Sequential Composition
+# Tests: Search-Relation Rectangle Tiling and Khrapchenko Bounds
 
 Concrete non-vacuous witnesses for
-`CslibFrontier.Computability.Communication.CompositionLowerBound`:
+`CslibFrontier.Computability.Communication.KhrapchenkoTiling`:
 
-- `relCompose`, `Protocol.relCompose`, and `ecomplexity_relCompose_le` on concrete search relations.
 - `RectanglePartition.Solves`, `relTilingNumber`, and `clog_le_ecomplexity_of_relTilingNumber`.
 - `khrapchenko_le_size_of_solves_differsAt` and `khrapchenko_mul_le_size_of_solves_differsAt`
   on the 2-bit parity partition (`U` odd weight, `V` even weight), plus an explicit size-4 solving
@@ -26,42 +25,9 @@ Concrete non-vacuous witnesses for
 set_option autoImplicit false
 set_option relaxedAutoImplicit false
 
-namespace CslibFrontierTests.Computability.Communication.CompositionLowerBound
+namespace CslibFrontierTests.Computability.Communication.KhrapchenkoTiling
 
 open Cslib Cslib.Communication Finset
-
-/-! ### Sequential protocol composition (`relCompose`) -/
-
-example :
-    let R : Bool → Bool → Fin 1 → Prop := fun x y _ => x = y
-    let S : Bool → Bool → Fin 1 → Prop := fun x y _ => x ≠ y
-    relCompose R S (true, fun _ => true) (true, fun _ => false) (0, 0) ∧
-      ¬ relCompose R S (true, fun _ => true) (false, fun _ => false) (0, 0) := by
-  intro R S
-  refine ⟨relCompose_iff.mpr ⟨rfl, by decide⟩, fun h => ?_⟩
-  exact absurd (relCompose_iff.mp h).1 (by decide)
-
-example :
-    let p : Protocol Bool Bool Unit := Protocol.output ()
-    let q : Protocol Bool Bool Unit := Protocol.alice id (Protocol.output ()) (Protocol.output ())
-    (p.relCompose q).run (true, fun _ => false) (true, fun _ => false) = ((), ()) ∧
-      (p.relCompose q).depth ≤ p.depth + q.depth ∧
-      (p.relCompose q).leafCount ≤ p.leafCount * q.leafCount := by
-  intro p q
-  refine ⟨by simp [p, q], p.depth_relCompose_le q, p.leafCount_relCompose_le q⟩
-
-example :
-    let R : Bool → Bool → Unit → Prop := fun x y _ => x = y
-    let S : Bool → Bool → Unit → Prop := fun x y _ => x = y
-    let p : Protocol Bool Bool Unit := Protocol.output ()
-    (p.relCompose p).Solves (relCompose R S)
-      ({true} ×ˢ Set.univ) ({true} ×ˢ Set.univ) →
-      Protocol.ecomplexity (relCompose R S)
-        ({true} ×ˢ {x : Unit → Bool | ∀ i, x i ∈ ({false} : Set Bool)})
-        ({true} ×ˢ {y : Unit → Bool | ∀ i, y i ∈ ({false} : Set Bool)}) ≤
-        Protocol.ecomplexity R {true} {true} + Protocol.ecomplexity S {false} {false} := by
-  intro R S p _
-  exact ecomplexity_relCompose_le R S {true} {true} {false} {false}
 
 /-! ### Rectangle tiling for search relations (`RectanglePartition.Solves`, `relTilingNumber`) -/
 
@@ -135,4 +101,4 @@ example :
         (by simp [parityU]) (by simp [parityV]) hU hV P hP
   exact ⟨hkhr, hmul, hsize, le_antisymm htiling_le htiling_ge⟩
 
-end CslibFrontierTests.Computability.Communication.CompositionLowerBound
+end CslibFrontierTests.Computability.Communication.KhrapchenkoTiling

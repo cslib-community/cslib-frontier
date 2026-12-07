@@ -44,8 +44,7 @@ behavior under coordinate restrictions (`PartialAssignment.fill`).
   `multilinearExt f z`.
 * `Cslib.BitString.multilinearExt_eq_eval_multilinearExtension`: affine coordinate bridge
   `z ↦ (1 - z) / 2` to `Cslib.BitString.multilinearExtension`.
-* `Cslib.BitString.abs_multilinearExt_le`, `Cslib.BitString.abs_multilinearExt_le_one`:
-  boundedness on `[-1, 1]^ι`.
+* `Cslib.BitString.abs_multilinearExt_le`: boundedness on `[-1, 1]^ι`.
 * `Cslib.BitString.abs_multilinearExt_update_sub_le`, `Cslib.BitString.abs_multilinearExt_sub_le`:
   single-coordinate and `ℓ₁` Lipschitz bounds on `[-1, 1]^ι`.
 * `Cslib.BitString.multilinearExt_comp_fill`: multilinear extension of a restricted function
@@ -179,11 +178,6 @@ theorem abs_multilinearExt_le {f : (ι → Bool) → ℝ} {M : ℝ}
           (prod_nonneg fun i _ => bitProb_nonneg (hz i) (x i))
     _ = M := by
         rw [← sum_mul, sum_prod_bitProb, one_mul]
-
-/-- If `|f x| ≤ 1` for all `x` and `|z i| ≤ 1` for all `i`, then `|multilinearExt f z| ≤ 1`. -/
-theorem abs_multilinearExt_le_one {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1)
-    {z : ι → ℝ} (hz : ∀ i, |z i| ≤ 1) : |multilinearExt f z| ≤ 1 :=
-  abs_multilinearExt_le hf hz
 
 /-- Changing a single coordinate `i₀` of `y ∈ [-1, 1]^ι` changes `multilinearExt f y` by at most
 `M * |t - y i₀|` whenever `|f| ≤ M`. -/
