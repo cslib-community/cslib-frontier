@@ -52,7 +52,7 @@ vector `p`, every index-one decoupling of the modified nodal equations of `c.ins
 `k` to probe `o` is `numer (s, p) / den (s, p)`. `den (s, p) ≠ 0` is the only hypothesis on `s`:
 it makes the pencil invertible (`Cslib.LinearAlgebra.adjCheck_inv`), hence `s` not an
 eigenvalue of the realization's state matrix
-(`DescriptorSystem.IndexOneDecoupling.isUnit_smul_one_sub_A`).
+(`DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`).
 `ParamCert.sparseRealization_transferFunction_eq` is the same for the checked realization
 `Netlist.sparseRealization` of accepted structured certificates, the one of the text pipeline
 (`Cslib.Electrical.Text.NetlistCert`). `ParamCert.transferFunction_pencil` states the inversion
