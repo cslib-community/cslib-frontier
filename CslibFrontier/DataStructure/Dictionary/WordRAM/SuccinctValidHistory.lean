@@ -486,18 +486,6 @@ theorem validProg_promoteLoop {U V w n_max h_space : ℕ} {d : ((ℕ × ℕ) × 
   exact validProg_iterate d.2 d.1.2 s
     (fun a' s' h => validProg_promoteStep (x := (d.1.1, a')) hw hnU hU hV hb_pos h.2.1) hsafe
 
-/-- The parameter bounds recorded by `DictEnvGen` for concrete parameters `mkDictParams`. -/
-private theorem dictEnvGen_mk_bounds {w' U V w n_max h_space base : ℕ}
-    (h : DictEnvGen w' (mkDictParams U V w n_max h_space) base) :
-    0 < w ∧ n_max ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w := by
-  obtain ⟨U', V', w₀, n', _, hw, hnU, hU, hV, heq⟩ := h.params
-  have hU' : U = U' := by simpa using congrArg dpU heq
-  have hV' : V = V' := by simpa using congrArg dpV heq
-  have hw' : w = w₀ := by simpa using congrArg dpW heq
-  have hn' : n_max = n' := by simpa using congrArg dpNMax heq
-  subst hU' hV' hw' hn'
-  exact ⟨hw, hnU, hU, hV⟩
-
 theorem validProg_promoteSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (hb_pos : 0 < bucketBits n_max)
     (hdenv : DictEnvGen w (mkDictParams U V w n_max h_space) d.1)
@@ -1051,112 +1039,61 @@ theorem validProg_deletePrep {U V w n_max h_space : ℕ}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
     ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (deletePrepProg U V w n_max h_space d) := by
-  obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
+  rcases d with ⟨⟨⟨base, b⟩, q_target⟩, m⟩
+  rcases hpre with ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩
   simp only [deletePrepProg, deletePrepGenProg, searchBucketGenProg_mk, lastSlotOfGenProg_mk,
     readQuotGenProg_mk, pure_bind]
-  refine validProg_bind (validProg_searchBucket (d := d) hpre) ?_
-  rw [(searchBucketProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).1]
+  refine validProg_bind (validProg_searchBucket ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩) ?_
+  rw [(searchBucketProg_spec hdenv hb hm hslot hchain hc_lt).1]
   refine validProg_ite (fun hf1 => ?_) (fun _ => validProg_pure _)
-  have hbc := searchBucketProg_found_imp_pos_bCount hpre hf1
-  refine validProg_bind (validProg_lastSlotOf (d := d.1.1) hw hpre.2.2.2.1 hpre.2.1 hbc) ?_
-  rw [clientState_lastSlotOfProg, clientResult_lastSlotOfProg d.1.1 s hpre.2.2.2.1 hpre.2.1 hbc]
-  have hlast_lt : slotOf n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) d.1.1.2
-      (bCount n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) d.1.1.2 - 1) < n_max :=
-    (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _ (Nat.sub_lt hbc Nat.one_pos)
+  have hbc := searchBucketProg_found_imp_pos_bCount ⟨hdenv, hb, hm, hslot, L, hchain, hc_lt⟩ hf1
+  refine validProg_bind (validProg_lastSlotOf (d := (base, b)) hw hslot hb hbc) ?_
+  rw [clientState_lastSlotOfProg, clientResult_lastSlotOfProg (base, b) s hslot hb hbc]
+  have hlast_lt : slotOf n_max (gmAt base U V w n_max h_space s.mem) b
+      (bCount n_max (gmAt base U V w n_max h_space s.mem) b - 1) < n_max :=
+    (slotOf_lt_and_injective hslot).1 b hb _ (Nat.sub_lt hbc Nat.one_pos)
   exact validProg_bind (validProg_readQuot hw hlast_lt) (validProg_pure _)
 
 theorem validProg_deleteSwap {U V w n_max h_space : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
-    {d : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    {d : DeleteSwapArgs} {s : Memory.State}
     (hpre : DeleteSwapPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
+    ValidProg w (dictFrontier U V w n_max h_space d.base) s
       (deleteSwapProg U V w n_max h_space d) := by
-  obtain ⟨L, hval, hmem_if⟩ := hpre.2.2.2.2.2.2.2
-  have eff_u := unlinkIfIndexedProg_allChainsValid (U := U) (V := V) (w := w) (n_max := n_max)
-    (h_space := h_space) (base := d.1.1.1.1) (b := d.1.1.1.2) (m := d.2.1) (j_del := d.2.2)
-    hw hpre.2.2.1 hpre.2.2.2.1 hpre.2.2.2.2.2.2.1 hval hmem_if
-  let s₁ := (Memory.spec 0).clientState s
-    (unlinkIfIndexedProg U V w n_max h_space ((d.1.1.1, d.2.1), d.2.2))
-  have hslot₁ : SlotStoreInv n_max (gmAt d.1.1.1.1 U V w n_max h_space s₁.mem) :=
-    eff_u.2.2.2.2.1 ▸ hpre.2.1
-  have hbc₁ : 1 ≤ bCount n_max (gmAt d.1.1.1.1 U V w n_max h_space s₁.mem) d.1.1.1.2 :=
-    eff_u.2.2.2.2.1 ▸ hpre.2.2.2.2.1
-  have eff_c := copyLastPayloadProg_effect (U := U) (V := V) (w := w) (n_max := n_max)
-    (h_space := h_space) (base := d.1.1.1.1) (b := d.1.1.1.2) (phys_del := d.1.2)
-    hw hslot₁ hpre.2.2.1 hbc₁ hpre.2.2.2.2.2.1
-  obtain ⟨L₁, hval₁, _⟩ := eff_u.2.2.2.2.2
+  obtain ⟨hw, hnU, hU, hV⟩ := dictEnvGen_mk_bounds hpre.1
+  obtain ⟨hu_pre, hc_pre, hp_pre⟩ := deleteSwapPre_steps hpre
   simp only [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
     copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk]
-  refine validProg_bind (validProg_unlinkIfIndexed (d := ((d.1.1.1, d.2.1), d.2.2))
-    hw hnU hU (unlinkIfIndexedPre_of_allChainsValid hpre.1 hpre.2.2.1 hpre.2.2.2.1 hval hmem_if)) ?_
-  refine validProg_bind (validProg_copyLastPayload (d := (d.1.1.1, d.1.2))
-    hw hU hV ⟨hpre.1, hslot₁, hpre.2.2.1, hbc₁, hpre.2.2.2.2.2.1⟩) ?_
-  exact validProg_prependIfIndexed (d := ((d.1.1.1, d.2.1), d.1.1.2)) hw hnU hU
-    ⟨hpre.1, hpre.2.2.1, hpre.2.2.2.1, eff_c.2.2.2.2.1 ▸
-      (hval₁.1 d.1.1.1.2 hpre.2.2.1 d.2.1 hpre.2.2.2.1).head_le_cap⟩
+  exact validProg_bind (validProg_unlinkIfIndexed hw hnU hU hu_pre) <|
+    validProg_bind (validProg_copyLastPayload hw hU hV hc_pre) <|
+      validProg_prependIfIndexed hw hnU hU hp_pre
 
 theorem validProg_deleteFound {U V w n_max h_space : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
-    {d : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    {d : DeleteFoundArgs} {s : Memory.State}
     (hpre : DeleteFoundPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
+    ValidProg w (dictFrontier U V w n_max h_space d.base) s
       (deleteFoundProg U V w n_max h_space d) := by
-  dsimp only [DeleteFoundPre, nestedCallBase, nestedCallBucket, deleteSlotIdx,
-    deleteSlotPhys, deleteFoundMicro, deleteFoundLastMicro] at hpre
-  obtain ⟨L, hval, hmem_del, hmem_last⟩ := hpre.2.2.2.2.2.2.2
-  have hj_n : d.1.1.2 < n_max :=
-    lt_of_lt_of_le hpre.2.2.2.2.2.1 (bCount_le_n_max hpre.2.1 d.1.1.1.2)
-  have eff_u := unlinkIfIndexedProg_allChainsValid (U := U) (V := V) (w := w) (n_max := n_max)
-    (h_space := h_space) (base := d.1.1.1.1) (b := d.1.1.1.2) (m := d.2.1) (j_del := d.1.1.2)
-    hw hpre.2.2.1 hpre.2.2.2.1 hj_n hval hmem_del
-  let s₁ := (Memory.spec 0).clientState s
-    (unlinkIfIndexedProg U V w n_max h_space ((d.1.1.1, d.2.1), d.1.1.2))
-  have hbc_pos : 1 ≤ bCount n_max (gmAt d.1.1.1.1 U V w n_max h_space s.mem) d.1.1.1.2 := by
-    have := hpre.2.2.2.2.2.1; omega
+  obtain ⟨hw, hnU, hU, hV⟩ := dictEnvGen_mk_bounds hpre.1
+  obtain ⟨hu_pre, hgm_u, hpop_no, hswap_branch⟩ := deleteFoundPre_steps hpre
+  have hb : d.bucket < numBuckets n_max := hpre.2.2.1
   simp only [deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
-    readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk,
-    nestedCallPair, deleteFoundMicro, deleteSlotIdx, deleteSlotTarget, deleteFoundLastMicro,
-    pure_bind]
-  refine validProg_bind (validProg_unlinkIfIndexed (d := ((d.1.1.1, d.2.1), d.1.1.2)) hw hnU hU
-    (unlinkIfIndexedPre_of_allChainsValid hpre.1 hpre.2.2.1 hpre.2.2.2.1 hval hmem_del)) ?_
-  refine validProg_bind (validProg_readBucketCount (d := d.1.1.1) hw hpre.2.2.1) ?_
-  rw [clientState_readBucketCountProg,
-    clientResult_readBucketCountProg d.1.1.1 s₁ hpre.2.2.1, eff_u.2.2.2.2.1]
-  refine validProg_ite (fun hc => ?_) (fun _ => ?_)
-  · obtain ⟨L₁, hval₁, hmem₁⟩ := eff_u.2.2.2.2.2
-    let j_last := bCount n_max (gmAt d.1.1.1.1 U V w n_max h_space s.mem) d.1.1.1.2 - 1
-    have hj_last_n : j_last < n_max := by
-      have := bCount_le_n_max hpre.2.1 d.1.1.1.2; omega
-    have hmem_last₁ : j_last < effBucketCap n_max → j_last ∈ L₁ d.1.1.1.2 d.2.2 :=
-      fun hj_cap => (hmem₁ d.1.1.1.2 hpre.2.2.1 d.2.2 hpre.2.2.2.2.1 j_last).mpr
-        ⟨hmem_last hj_cap, fun ⟨_, heq⟩ => by omega⟩
-    have hsw_eff := deleteSwapProg_effect (U := U) (V := V) (w₀ := w) (n_max := n_max)
-      (h_space := h_space) (base := d.1.1.1.1) (b := d.1.1.1.2) (j_del := d.1.1.2)
-      (phys_del := d.1.2) (m_last := d.2.2) (j_last := j_last) (s := s₁) hw
-      (by rw [eff_u.2.2.2.2.1]; exact hpre.2.1) hpre.2.2.1 hpre.2.2.2.2.1
-      (by rw [eff_u.2.2.2.2.1]; exact hbc_pos) hpre.2.2.2.2.2.2.1 hj_n hj_last_n hval₁ hmem_last₁
-      (fun m' hm' hin => ((hmem₁ d.1.1.1.2 hpre.2.2.1 m' hm' d.1.1.2).mp hin).2 ⟨rfl, rfl⟩)
-    refine validProg_bind (validProg_deleteSwap (d := (d.1, (d.2.2, j_last))) hw hnU hU hV
-      ⟨hpre.1, by rw [eff_u.2.2.2.2.1]; exact hpre.2.1, hpre.2.2.1, hpre.2.2.2.2.1,
-       by rw [eff_u.2.2.2.2.1]; exact hbc_pos, hpre.2.2.2.2.2.2.1, hj_last_n,
-       L₁, hval₁, hmem_last₁⟩) ?_
-    have hgm_sw := hsw_eff.2.2.1.trans eff_u.2.2.2.2.1
-    exact validProg_popBackSlot (d := d.1.1.1) hw hnU hU hV
-      ⟨hpre.1, by rw [hgm_sw]; exact hpre.2.1, hpre.2.2.1, by rw [hgm_sw]; exact hbc_pos⟩
-  · exact validProg_popBackSlot (d := d.1.1.1) hw hnU hU hV
-      ⟨hpre.1, by rw [eff_u.2.2.2.2.1]; exact hpre.2.1, hpre.2.2.1,
-       by rw [eff_u.2.2.2.2.1]; exact hbc_pos⟩
+    readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, pure_bind]
+  refine validProg_bind (validProg_unlinkIfIndexed hw hnU hU hu_pre) ?_
+  refine validProg_bind (validProg_readBucketCount (d := (d.base, d.bucket)) hw hb) ?_
+  rw [clientState_readBucketCountProg, clientResult_readBucketCountProg (d.base, d.bucket) _ hb,
+    hgm_u]
+  exact validProg_ite
+    (fun hc => validProg_bind (validProg_deleteSwap (hswap_branch hc).1)
+      (validProg_popBackSlot hw hnU hU hV (hswap_branch hc).2))
+    (fun _ => validProg_popBackSlot hw hnU hU hV hpop_no)
 
 theorem validProg_deleteFinish {U V w n_max h_space : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
-    {d : ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ} {s : Memory.State}
+    {d : DeleteFinishArgs} {s : Memory.State}
     (hpre : DeleteFinishPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space (deleteFinishBase d)) s
+    ValidProg w (dictFrontier U V w n_max h_space d.base) s
       (deleteFinishProg U V w n_max h_space d) := by
   simp only [deleteFinishProg, deleteFinishGenProg, deleteFoundGenProg_mk, pure_bind]
   exact validProg_ite
-    (fun hfound => validProg_deleteFound (d := (((d.1.1.1.1, d.1.1.1.2.2), d.1.1.2), (d.1.2, d.2)))
-      hw hnU hU hV (hpre.2 hfound))
+    (fun hfound => validProg_deleteFound (hpre.2 hfound))
     (fun _ => validProg_pure ())
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 
 /-! Codec instances and direct linear/degree clients, without higher tidy calculus.

@@ -211,15 +211,8 @@ def identityHSG : HittingSetGenerator where
   bit_inSpace := by
     have hid : ComputableInSpace (fun q : HSGBitQuery => q) encHSGBitQuery encHSGBitQuery
         fun q => (encHSGBitQuery q).length := budget_id (.refl _)
-    have hpair := budget_prod (encHSGBitQuery_seed_budget hid) (encHSGBitQuery_index_budget hid)
-    have hbit : ComputableInSpace (fun q : HSGBitQuery => q.seed.testBit q.index)
-        encHSGBitQuery encBool fun q => (encHSGBitQuery q).length :=
-      budget_comp (g := fun p : ℕ × ℕ => p.1.testBit p.2) natTestBit hpair ⟨32, fun q => by
-        have hlen : (encProd encNat encNat (q.seed, q.index)).length ≤
-            (encHSGBitQuery q).length := by
-          simp only [encHSGBitQuery_apply, encHSGBitQueryFields, length_encProd]; omega
-        dsimp only; omega⟩
-    exact hbit.mono_le fun q => Nat.le_add_right _ _
+    exact (budget_natTestBit (encHSGBitQuery_seed_budget hid)
+      (encHSGBitQuery_index_budget hid)).mono_le fun q => Nat.le_add_right _ _
   hits n P hprob := by
     obtain ⟨x, hx⟩ := P.acceptProb_pos_iff.mp hprob
     obtain ⟨hlt, hbit⟩ := packBits_spec n x

@@ -8,16 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressProg
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Fin.Prefix
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
 /-!
-# Functional specifications for the compression-leaf subroutines
+# Single-pass framed specifications for the compression-leaf subroutines
 
 This module certifies each step invoked inside `leafProg` (`buildWProg`, `unpackGuessProg`,
-`checkProperProg`, `buildTerminalsProg`, `countDelProg`, `commitLeafProg`). It does not depend on
-`MinSep` or `Validity`, so all three verification modules build in parallel.
+`checkProperProg`, `buildTerminalsProg`, `countDelProg`, `commitLeafProg`) as single-pass
+`Memory.FramedTriple` specifications bundling history admissibility, memory cost, region framing,
+and functional correctness.
 
 ## Main definitions
 
@@ -32,8 +33,8 @@ This module certifies each step invoked inside `leafProg` (`buildWProg`, `unpack
   `Cslib.Algorithms.WordRAM.OddCycleTransversal.checkProperProg_spec`,
   `Cslib.Algorithms.WordRAM.OddCycleTransversal.buildTerminalsProg_spec`,
   `Cslib.Algorithms.WordRAM.OddCycleTransversal.countDelProg_spec`,
-  `Cslib.Algorithms.WordRAM.OddCycleTransversal.commitLeafProg_spec`: functional specifications of
-  the compression-leaf subroutines.
+  `Cslib.Algorithms.WordRAM.OddCycleTransversal.commitLeafProg_spec`: single-pass framed
+  specifications of the compression-leaf subroutines.
 -/
 
 public section
@@ -43,14 +44,73 @@ namespace Cslib.Algorithms.WordRAM.OddCycleTransversal
 open SimpleGraph SimpleGraph.OddCycleTransversal
 open Cslib.Algorithms.Lean.IterativeCompression
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
-
-attribute [local client_simps] runClient_read runClient_write StateTransitionSpec.clientState_map
 
 attribute [local wram_arith] octWorkspace splitCount sepBase colBase wBase wListBase digitBase
   guessBase keepBase flipBase flowBase distBase parBase sepOutBase
 
-/-! ### Compression leaf, base-3 odometer, and iterative compression correctness -/
+/-! ### Frame-congruence and `MemReady` triple combinators -/
+
+/-- Transport `MatrixLoaded G` across `Memory.Modifies` disjoint from `[0, sepBase n)`. -/
+theorem MatrixLoaded.of_modifies {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {S : Set ℕ} {s₁ s₂ : Memory.State} (hG : MatrixLoaded G s₁)
+    (hfr : octWorkspace n ≤ s₁.frontier) (hmod : Memory.Modifies S s₁ s₂)
+    (hdisj : ∀ a < sepBase n, a ∉ S) : MatrixLoaded G s₂ :=
+  hG.congr fun a ha => hmod.2 a (by wram_omega) (hdisj a ha)
+
+/-- Any `FramedTriple` starting from a `MemReady` state preserves `MemReady`. -/
+private theorem MemReady.of_framedTriple {α : Type} {w n c : ℕ} {s : Memory.State}
+    {p : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop} (hs : MemReady w n s)
+    (h : Memory.FramedTriple w s p c S Q) :
+    Memory.FramedTriple w s p c S fun r t => MemReady w n t ∧ Q r t :=
+  Memory.Triple.mono (h.wellFormed hs.1) le_rfl fun _ _ ⟨hm, hq, hwf'⟩ =>
+    ⟨hm, ⟨hwf', hs.2.trans hm.1⟩, hq⟩
+
+/-- Sequence two `FramedTriple`s from a `MemReady` state, passing `MemReady` to the continuation. -/
+theorem oct_call {α β : Type} {w n c₁ c₂ : ℕ} {s : Memory.State} {p : Memory.Prog β}
+    {k : β → Memory.Prog α} {S S₁ : Set ℕ} {Q₁ : β → Memory.State → Prop}
+    {Q : α → Memory.State → Prop} (hs : MemReady w n s)
+    (hp : Memory.FramedTriple w s p c₁ S₁ Q₁) (hS : S₁ ⊆ S)
+    (hk : ∀ b t, MemReady w n t → Q₁ b t → Memory.Modifies S₁ s t →
+      Memory.FramedTriple w t (k b) c₂ S Q) :
+    Memory.FramedTriple w s (p >>= k) (c₁ + c₂) S Q :=
+  Memory.FramedTriple.call (hs.of_framedTriple hp) hS fun b t ⟨ht, hq⟩ hm => hk b t ht hq hm
+
+/-- Framed iteration from a `MemReady` state, threading `MemReady` and the cumulative frame. -/
+theorem oct_iterate_framed {δ σ : Type} {w n c count : ℕ} {s : Memory.State}
+    {body : δ × σ → Memory.Prog σ} {d : δ} {a₀ : σ} {S : Set ℕ}
+    {Q : σ → Memory.State → Prop} (inv : ℕ → σ → Memory.State → Prop)
+    (hs : MemReady w n s) (h₀ : inv 0 a₀ s)
+    (hstep : ∀ k < count, ∀ a t, MemReady w n t → inv k a t → Memory.Modifies S s t →
+      Memory.FramedTriple w t (body (d, a)) c S (inv (k + 1)))
+    (hpost : ∀ a t, MemReady w n t → inv count a t → Memory.Modifies S s t → Q a t) :
+    Memory.FramedTriple w s (iterate body d count a₀) (c * count) S Q :=
+  (Memory.FramedTriple.iterate (w := w) (s := s) (body := body) (d := d) (n := count) (a₀ := a₀)
+    (c := c) (S := S) (safe := fun _ _ _ => True) (Q := Q)
+    (fun k a t => MemReady w n t ∧ inv k a t) ⟨hs, h₀⟩
+    (fun k hk a t ⟨ht, hi⟩ hm => ⟨trivial, ht.of_framedTriple (hstep k hk a t ht hi hm)⟩)
+    fun a t ⟨ht, hi⟩ hm => hpost a t ht hi hm).2
+
+/-- Zero-fill a subrange of `octWorkspace n` from a `MemReady` state. -/
+theorem oct_fillZero {w n base count : ℕ} {s : Memory.State}
+    (hs : MemReady w n s) (hb : base + count ≤ octWorkspace n) :
+    Memory.FramedTriple w s (fillConstProg base 0 count) count (Set.Ico base (base + count))
+      fun _ t => ∀ j < count, t.mem (base + j) = 0 :=
+  (fillConstProg_spec hs.1 (fits_zero w)
+    (hs.1.frontier_fits.of_le (by have := hs.2; omega)) (hb.trans hs.2)).mono le_rfl
+    fun _ _ h => h.2.2
+
+private theorem oct_iterate_ro {δ σ : Type} {w c count : ℕ} {s : Memory.State}
+    {body : δ × σ → Memory.Prog σ} {d : δ} {a₀ : σ} (inv : ℕ → σ → Prop) (h₀ : inv 0 a₀)
+    (hstep : ∀ k < count, ∀ a, inv k a →
+      Memory.FramedTriple w s (body (d, a)) c ∅ fun r t => t = s ∧ inv (k + 1) r) :
+    Memory.FramedTriple w s (iterate body d count a₀) (c * count) ∅ fun r t =>
+      t = s ∧ inv count r :=
+  (Memory.FramedTriple.iterate (w := w) (s := s) (body := body) (d := d) (n := count) (a₀ := a₀)
+    (c := c) (S := ∅) (safe := fun _ _ _ => True) (Q := fun r t => t = s ∧ inv count r)
+    (fun k a t => t = s ∧ inv k a) ⟨rfl, h₀⟩
+    (fun k hk a _ ⟨ht, hi⟩ _ => ⟨trivial, ht ▸ hstep k hk a hi⟩) fun _ _ h _ => h).2
+
+/-! ### Compacted candidate-set invariant and `buildWProg` -/
 
 /-- Invariant relating indicator array `wBase` to the sorted compacted list `wListBase`. -/
 structure WListSpec {n : ℕ} (Wset : Finset (Fin n)) (L : ℕ) (s : Memory.State) : Prop where
@@ -78,13 +138,23 @@ theorem WListSpec.congr {n : ℕ} {Wset : Finset (Fin n)} {L : ℕ} {s₁ s₂ :
     fun j hj => heq _ (by wram_omega) (by wram_omega)
   refine ⟨hW.card_eq, fun v => (hw_eq v).trans (hW.w_mem v),
     fun j hj => (hwl_eq j hj).symm ▸ hW.entry_lt j hj,
-    fun j => by convert hW.entry_mem j using 1; exact Fin.ext (hwl_eq j.val j.isLt),
+    fun j => by
+      convert hW.entry_mem j using 1
+      exact Fin.ext (hwl_eq j.val j.isLt),
     fun i j hij hj => by
-      rw [hwl_eq i (hij.trans hj), hwl_eq j hj]; exact hW.entry_strictMono i j hij hj,
+      rw [hwl_eq i (hij.trans hj), hwl_eq j hj]
+      exact hW.entry_strictMono i j hij hj,
     fun w => ?_⟩
   rw [hW.mem_iff_exists]
   exact ⟨fun ⟨j, hj⟩ => ⟨j, (hwl_eq j.val j.isLt).trans hj⟩,
     fun ⟨j, hj⟩ => ⟨j, (hwl_eq j.val j.isLt).symm.trans hj⟩⟩
+
+/-- Transport `WListSpec` across `Memory.Modifies` disjoint from `[wBase n, digitBase n)`. -/
+theorem WListSpec.of_modifies {n : ℕ} {Wset : Finset (Fin n)} {L : ℕ} {S : Set ℕ}
+    {s₁ s₂ : Memory.State} (hW : WListSpec Wset L s₁) (hfr : octWorkspace n ≤ s₁.frontier)
+    (hmod : Memory.Modifies S s₁ s₂) (hdisj : ∀ a, wBase n ≤ a → a < digitBase n → a ∉ S) :
+    WListSpec Wset L s₂ :=
+  hW.congr fun a ha1 ha2 => hmod.2 a (by wram_omega) (hdisj a ha1 ha2)
 
 theorem WListSpec.card_le_n {n : ℕ} {Wset : Finset (Fin n)} {L : ℕ} {s : Memory.State}
     (hW : WListSpec Wset L s) : L ≤ n :=
@@ -98,98 +168,122 @@ private theorem WListSpec.entry_inj {n : ℕ} {Wset : Finset (Fin n)} {L : ℕ} 
   · exact Fin.ext heq
   · exact absurd h.symm (ne_of_lt (hW.entry_strictMono j.val i.val hgt i.isLt))
 
-private theorem preservesAt_buildWProg {a : ℕ} {d : ℕ × ℕ} (ha : a < wBase d.1) :
-    PreservesAt a (buildWProg d) := by
-  unfold buildWProg
-  refine preservesAt_bind (preservesAt_copyRange (Or.inl ha)) fun _ =>
-    preservesAt_bind (preservesAt_write _ (by omega)) fun _ =>
-    preservesAt_bind (preservesAt_iterate (fun vL => ?_) _ _) fun _ => preservesAt_pure _ _
-  unfold buildWListStep
-  refine preservesAt_bind (preservesAt_read _ _) fun _ =>
-    preservesAt_ite _ ?_ (preservesAt_pure _ _)
-  exact preservesAt_bind (preservesAt_write _ (by wram_omega)) fun _ => preservesAt_pure _ _
+private theorem copyRange_framed {w n srcB dstB len : ℕ} {s : Memory.State}
+    (hs : MemReady w n s) (hdisj : srcB + len ≤ dstB)
+    (hsrc : srcB + len ≤ octWorkspace n) (hdst : dstB + len ≤ octWorkspace n) :
+    Memory.FramedTriple w s (copyRange ((srcB, dstB), len)) (2 * len)
+      (Set.Ico dstB (dstB + len)) fun _ t =>
+      ∀ i < len, t.mem (dstB + i) = s.mem (srcB + i) :=
+  framedTriple_iff_realization.mpr
+    ⟨validHistory_copyRange hs hsrc hdst, memoryCost_copyRange_le _ s,
+      ⟨Memory.frontier_le_clientState (w := 0) s _, fun _ _ ha =>
+        preservesAt_copyRange ((not_and_or.mp ha).imp not_le.mp not_lt.mp) s⟩,
+      (copyRange_spec hdisj s).1⟩
 
-/-- `buildWProg` forms `W = S ∪ {m}` and compacts it into `wListBase` satisfying `WListSpec`. -/
-theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
+private theorem buildWList_spec {w n : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
+    (hs : MemReady w n s)
+    (hs_w : ∀ v : Fin n, s.mem (wBase n + v.val) = if v ∈ Wset then 1 else 0) :
+    Memory.FramedTriple w s (iterate buildWListStep n n (0, 0)) (2 * n)
+      (Set.Ico (wListBase n) (digitBase n)) fun res t => WListSpec Wset res.2 t := by
+  have hw := hs.1.frontier_fits.of_le hs.2
+  have hfr0 := hs.2
+  refine oct_iterate_framed (c := 2) (S := Set.Ico (wListBase n) (digitBase n))
+    (fun k vL st => vL.1 = k ∧
+      vL.2 = (Wset.filter fun w => w.val < k).card ∧
+      (∀ j < vL.2, st.mem (wListBase n + j) < k ∧ ∃ w ∈ Wset, st.mem (wListBase n + j) = w.val) ∧
+      (∀ i j, i < j → j < vL.2 → st.mem (wListBase n + i) < st.mem (wListBase n + j)) ∧
+      (∀ w : Fin n, w.val < k → w ∈ Wset → ∃ j < vL.2, st.mem (wListBase n + j) = w.val))
+    hs ⟨rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
+      fun _ _ _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    (fun k hk vL st hrt ⟨hv, hcard, hlt_mem, hmono, hex⟩ hm_loop => by
+      have hfr := hrt.2
+      let vFin : Fin n := ⟨k, hk⟩
+      have hlen_le : vL.2 ≤ k :=
+        hcard ▸ (Finset.card_le_card (Finset.filter_subset_filter _ (Finset.subset_univ _))).trans
+          (by rw [Fin.card_filter_val_lt]; omega)
+      have hwv : st.mem (wBase n + k) = if vFin ∈ Wset then 1 else 0 :=
+        (hm_loop.2 (wBase n + k) (by wram_omega) (by region_omega)).trans (hs_w vFin)
+      unfold buildWListStep
+      dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
+      rw [hv]
+      refine Memory.FramedTriple.read_bind (c := 1) (by wram_omega) ?_
+      rw [hwv]
+      by_cases hvW : vFin ∈ Wset
+      · rw [ite_eq_left hvW, ite_eq_left rfl]
+        refine Memory.FramedTriple.write_bind_of_mem (c := 0) (by wram_omega)
+          (hw.of_le (by wram_omega)) (by region_omega) (.pure ?_)
+        have hupd (j : ℕ) (hj : j < vL.2) :
+            Function.update st.mem (wListBase n + vL.2) k (wListBase n + j) =
+              st.mem (wListBase n + j) := Function.update_of_ne (by omega) _ _
+        refine ⟨rfl, by rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hvW, hcard],
+          fun j hj => ?_, fun i j hij hj => ?_,
+          (Fin.forall_val_lt_succ hk).mpr
+            ⟨fun w hw' hwW =>
+              let ⟨j, hj, hjw⟩ := hex w hw' hwW
+              ⟨j, by omega, (hupd j hj).trans hjw⟩,
+              fun _ => ⟨vL.2, Nat.lt_succ_self _, by simp⟩⟩⟩
+        · dsimp only at hj ⊢
+          rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hj' | rfl
+          · obtain ⟨hlt, w, hwW, hweq⟩ := hlt_mem j hj'
+            exact ⟨by rw [hupd j hj']; omega, w, hwW, (hupd j hj').trans hweq⟩
+          · exact ⟨by simp, vFin, hvW, by simp [vFin]⟩
+        · dsimp only at hj ⊢
+          rw [hupd i (by omega)]
+          rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hj' | rfl
+          · rw [hupd j hj']; exact hmono i j hij hj'
+          · rw [Function.update_self]; exact (hlt_mem i hij).1
+      · rw [ite_eq_right hvW, ite_eq_right Nat.zero_ne_one]
+        exact (Memory.FramedTriple.pure ⟨rfl,
+          by rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hvW, add_zero, hcard],
+          fun j hj => ⟨(hlt_mem j hj).1.trans (Nat.lt_succ_self k), (hlt_mem j hj).2⟩, hmono,
+          (Fin.forall_val_lt_succ hk).mpr ⟨hex, fun h => absurd h hvW⟩⟩).mono (Nat.zero_le 1)
+          fun _ _ => id)
+    fun vL t _ ⟨_, hcard_end, hlt_mem_end, hmono_end, hex_end⟩ hm_loop => by
+      rw [Finset.filter_eq_self.mpr fun w _ => w.isLt] at hcard_end
+      exact ⟨hcard_end,
+        fun v => (hm_loop.2 (wBase n + v.val) (by wram_omega) (by region_omega)).trans (hs_w v),
+        fun j hj => (hlt_mem_end j hj).1,
+        fun j => let ⟨w, hwW, hweq⟩ := (hlt_mem_end j.val j.isLt).2
+          (Fin.ext hweq : (⟨_, _⟩ : Fin n) = w).symm ▸ hwW,
+        hmono_end,
+        fun w => ⟨fun hw' => let ⟨j, hj, hjw⟩ := hex_end w w.isLt hw'; ⟨⟨j, hj⟩, hjw⟩,
+          fun ⟨j, hj⟩ => let ⟨w', hw'W, hw'eq⟩ := (hlt_mem_end j.val j.isLt).2
+            (Fin.ext (hj.symm.trans hw'eq) : w = w').symm ▸ hw'W⟩⟩
+
+/-- Single-pass framed specification for `buildWProg`: forms `W = S ∪ {m}` and compacts it into
+`wListBase`, at cost `5 * (n + 1)` within `[wBase n, digitBase n)`. -/
+theorem buildWProg_spec {w n m : ℕ} (hm : m < n) {s : Memory.State}
+    (hs : MemReady w n s)
     (hsep01 : ∀ v : Fin n, s.mem (sepBase n + v.val) ≤ 1) :
     let S : Finset (Fin n) := Finset.univ.filter fun v => s.mem (sepBase n + v.val) = 1
     let Wset : Finset (Fin n) := insert ⟨m, hm⟩ S
-    let L := (Memory.spec 0).clientResult s (buildWProg (n, m))
-    let t := (Memory.spec 0).clientState s (buildWProg (n, m))
-    (∀ a < wBase n, t.mem a = s.mem a) ∧ WListSpec Wset L t := by
-  intro S Wset L t
-  refine ⟨fun a ha => preservesAt_buildWProg ha s, ?_⟩
-  set s1 := (Memory.spec 0).clientState s (copyRange ((sepBase n, wBase n), n))
-  have hs1 := copyRange_spec (srcB := sepBase n) (dstB := wBase n) (len := n) (by wram_omega) s
-  set s2 : Memory.State := ⟨Function.update s1.mem (wBase n + m) 1, s1.frontier⟩
-  have hs2_w : ∀ v : Fin n, s2.mem (wBase n + v.val) = if v ∈ Wset then 1 else 0 := fun v => by
-    dsimp only [s2]
+    Memory.FramedTriple w s (buildWProg (n, m)) (5 * (n + 1)) (Set.Ico (wBase n) (digitBase n))
+      fun L t => WListSpec Wset L t := by
+  intro S Wset
+  have hw := hs.1.frontier_fits.of_le hs.2
+  unfold buildWProg
+  dsimp only
+  refine (oct_call hs (c₂ := 2 * n + 1)
+    (copyRange_framed hs (srcB := sepBase n) (dstB := wBase n) (len := n)
+      (by wram_omega) (by wram_omega) (by wram_omega)) (by region_omega)
+    fun _ s1 hs1 hcopy_eq _ => ?_).mono (by omega) fun _ _ => id
+  refine Memory.FramedTriple.write_bind_of_mem (c := 2 * n) (by have := hs1.2; wram_omega)
+    (hw.of_le (by wram_omega)) (by region_omega) ?_
+  have hs2_w : ∀ v : Fin n, Function.update s1.mem (wBase n + m) 1 (wBase n + v.val) =
+      if v ∈ Wset then 1 else 0 := fun v => by
     by_cases hvm : v.val = m
-    · have hvW : v ∈ Wset := (Fin.ext hvm : v = ⟨m, hm⟩) ▸ Finset.mem_insert_self _ _
-      rw [hvm, Function.update_self, ite_eq_left hvW]
+    · rw [hvm, Function.update_self,
+        ite_eq_left ((Fin.ext hvm : v = ⟨m, hm⟩) ▸ Finset.mem_insert_self _ _)]
     · have hne : v ≠ ⟨m, hm⟩ := fun h => hvm (congrArg Fin.val h)
-      rw [Function.update_of_ne (by omega), hs1.1 v.val v.isLt]
-      have hmemW : v ∈ Wset ↔ s.mem (sepBase n + v.val) = 1 := by simp [Wset, S, hne]
+      rw [Function.update_of_ne (by omega), hcopy_eq v.val v.isLt]
       have := hsep01 v
-      by_cases h1 : s.mem (sepBase n + v.val) = 1
-      · rw [h1, ite_eq_left (hmemW.mpr h1)]
-      · rw [ite_eq_right (fun h => h1 (hmemW.mp h))]; omega
-  obtain ⟨_, hlow_end, hcard_end, hlt_mem_end, hmono_end, hex_end⟩ :=
-    iterate_fst_inv buildWListStep n n
-      (fun k len st =>
-        (∀ a < wListBase n, st.mem a = s2.mem a) ∧
-        len = (Wset.filter fun w => w.val < k).card ∧
-        (∀ j < len, st.mem (wListBase n + j) < k ∧
-          ∃ w ∈ Wset, st.mem (wListBase n + j) = w.val) ∧
-        (∀ i j, i < j → j < len → st.mem (wListBase n + i) < st.mem (wListBase n + j)) ∧
-        (∀ w : Fin n, w.val < k → w ∈ Wset → ∃ j < len, st.mem (wListBase n + j) = w.val))
-      (fun k hk len st ⟨hlow, hcard, hlt_mem, hmono, hex⟩ => by
-        let vFin : Fin n := ⟨k, hk⟩
-        have hwv : st.mem (wBase n + k) = if vFin ∈ Wset then 1 else 0 :=
-          (hlow _ (by wram_omega)).trans (hs2_w vFin)
-        unfold buildWListStep
-        dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
-        rw [clientResult_bind_read, clientState_bind_read, hwv]
-        by_cases hvW : vFin ∈ Wset
-        · rw [ite_eq_left hvW, ite_eq_left rfl, clientResult_bind_write, clientState_bind_write,
-            clientResult_pure, clientState_pure]
-          dsimp only
-          refine ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hlow a ha),
-            by rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hvW, hcard],
-            fun j hj => ?_, fun i j hij hj => ?_,
-            (Fin.forall_val_lt_succ hk).mpr ⟨fun w hw hwW => ?_,
-              fun _ => ⟨len, Nat.lt_succ_self len, by simp⟩⟩⟩
-          · by_cases hjL : j = len
-            · subst hjL; exact ⟨by simp, vFin, hvW, by simp [vFin]⟩
-            · obtain ⟨hlt, w, hwW, hweq⟩ := hlt_mem j (by omega)
-              exact ⟨by rw [Function.update_of_ne (by omega)]; omega,
-                w, hwW, (Function.update_of_ne (by omega) _ _).trans hweq⟩
-          · rw [Function.update_of_ne (by omega)]
-            by_cases hjL : j = len
-            · subst hjL; rw [Function.update_self]; exact (hlt_mem i hij).1
-            · rw [Function.update_of_ne (by omega)]; exact hmono i j hij (by omega)
-          · obtain ⟨j, hj, hjw⟩ := hex w hw hwW
-            exact ⟨j, by omega, (Function.update_of_ne (by omega) _ _).trans hjw⟩
-        · rw [ite_eq_right hvW, ite_eq_right (by decide : ¬ (0 = 1)), clientResult_pure,
-            clientState_pure]
-          exact ⟨rfl, hlow,
-            by rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hvW, add_zero, hcard],
-            fun j hj => ⟨(hlt_mem j hj).1.trans (Nat.lt_succ_self k), (hlt_mem j hj).2⟩, hmono,
-            (Fin.forall_val_lt_succ hk).mpr ⟨hex, fun h => absurd h hvW⟩⟩)
-      0 s2 ⟨fun _ _ => rfl, by simp, fun _ h => absurd h (Nat.not_lt_zero _),
-        fun _ _ _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  dsimp only [L, t, buildWProg]
-  rw [clientResult_bind, clientResult_bind_write, clientResult_bind, clientResult_pure,
-    clientState_bind, clientState_bind_write, clientState_bind, clientState_pure]
-  rw [Finset.filter_eq_self.mpr fun w _ => w.isLt] at hcard_end
-  refine ⟨hcard_end, fun v => (hlow_end _ (by wram_omega)).trans (hs2_w v),
-    fun j hj => (hlt_mem_end j hj).1, fun j => ?_, hmono_end,
-    fun w => ⟨fun hw => ?_, fun ⟨j, hj⟩ => ?_⟩⟩
-  · obtain ⟨w, hwW, hweq⟩ := (hlt_mem_end j.val j.isLt).2
-    exact (Fin.ext hweq : (⟨_, _⟩ : Fin n) = w).symm ▸ hwW
-  · obtain ⟨j, hj, hjw⟩ := hex_end w w.isLt hw; exact ⟨⟨j, hj⟩, hjw⟩
-  · obtain ⟨w', hw'W, hw'eq⟩ := (hlt_mem_end j.val j.isLt).2
-    exact (Fin.ext (hj.symm.trans hw'eq) : w = w').symm ▸ hw'W
+      rcases (by omega : s.mem (sepBase n + v.val) = 0 ∨ s.mem (sepBase n + v.val) = 1) with
+        h | h <;> simp [Wset, S, hne, h]
+  exact Memory.FramedTriple.call (c₂ := 0)
+    (buildWList_spec (memReady_write hs1 _ 1 (hw.of_le (by wram_omega))) hs2_w)
+    (by region_omega) fun _ _ hW _ => .pure hW
+
+/-! ### Decoded guess predicates and `unpackGuessProg` -/
 
 /-- Deleted subset `D ⊆ W` encoded by the unpacked guess digits. -/
 @[expose] def delSet {n : ℕ} (Wset : Finset (Fin n)) (s : Memory.State) : Finset (Fin n) :=
@@ -203,13 +297,17 @@ theorem buildWProg_spec {n m : ℕ} (hm : m < n) {s : Memory.State}
 theorem delSet_congr {n : ℕ} {Wset : Finset (Fin n)} {s₁ s₂ : Memory.State}
     (h : ∀ w ∈ Wset, s₁.mem (guessBase n + w.val) = s₂.mem (guessBase n + w.val)) :
     delSet Wset s₁ = delSet Wset s₂ := by
-  ext w; simp only [delSet, Finset.mem_filter]; exact and_congr_right fun hw => by rw [h w hw]
+  ext w
+  simp only [delSet, Finset.mem_filter]
+  exact and_congr_right fun hw => by rw [h w hw]
 
 /-- `guessCol` depends only on `guessBase n + w.val`. -/
 theorem guessCol_congr {n : ℕ} {s₁ s₂ : Memory.State}
     (h : ∀ w : Fin n, s₁.mem (guessBase n + w.val) = s₂.mem (guessBase n + w.val)) :
     guessCol n s₁ = guessCol n s₂ :=
-  funext fun w => by unfold guessCol; rw [h w]
+  funext fun w => by
+    unfold guessCol
+    rw [h w]
 
 private theorem digit_pos_iff_notMem_delSet {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
     (hW : WListSpec Wset L s)
@@ -221,140 +319,172 @@ private theorem digit_pos_iff_notMem_delSet {n L : ℕ} {Wset : Finset (Fin n)} 
   simp only [delSet, Finset.mem_filter, hW.entry_mem j, true_and, hg_eq j]
   omega
 
-theorem unpackGuessProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
+/-- Single-pass framed specification for `unpackGuessProg`. -/
+theorem unpackGuessProg_spec {w n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
+    (hs : MemReady w n s)
     (hW : WListSpec Wset L s) (hdig : ∀ j < L, s.mem (digitBase n + j) ≤ 2) :
-    let t := (Memory.spec 0).clientState s (unpackGuessProg (n, L))
-    (∀ a < guessBase n, t.mem a = s.mem a) ∧
+    Memory.FramedTriple w s (unpackGuessProg (n, L)) (4 * (n + 1))
+      (Set.Ico (guessBase n) (keepBase n)) fun _ t =>
       (∀ j : Fin L, t.mem (guessBase n + s.mem (wListBase n + j.val)) =
-          s.mem (digitBase n + j.val)) ∧
+        s.mem (digitBase n + j.val)) ∧
       (∀ v : Fin n, v ∉ Wset → t.mem (guessBase n + v.val) = 0) ∧
       (∀ v : Fin n, t.mem (guessBase n + v.val) ≤ 2) := by
-  intro t
-  refine ⟨fun a ha => preservesAt_unpackGuessProg ha s, ?_⟩
-  set s1 := (Memory.spec 0).clientState s (fillConstProg (guessBase n) 0 n)
-  have hs1 := fillConstProg_state (guessBase n) 0 n s
-  obtain ⟨_, _, hset_end, hzero_end, hle2_end⟩ := iterate_nat_inv unpackStep n L
-    (fun j st =>
-      (∀ a < guessBase n, st.mem a = s.mem a) ∧
-      (∀ i : Fin L, i.val < j →
-        st.mem (guessBase n + s.mem (wListBase n + i.val)) = s.mem (digitBase n + i.val)) ∧
-      (∀ v : Fin n, (∀ i : Fin L, i.val < j → s.mem (wListBase n + i.val) ≠ v.val) →
-        st.mem (guessBase n + v.val) = 0) ∧
-      (∀ v : Fin n, st.mem (guessBase n + v.val) ≤ 2))
-    (fun j hj st ⟨hst_low, hset, hzero, hle2⟩ => by
-      have hL_le := hW.card_le_n
-      unfold unpackStep
-      rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-        clientState_bind_read, hst_low _ (by wram_omega), hst_low _ (by wram_omega),
-        ite_eq_left ⟨hW.entry_lt j hj, hdig j hj⟩, clientResult_bind_write, clientState_bind_write,
-        clientResult_pure, clientState_pure]
-      dsimp only
-      refine ⟨rfl, fun a ha => (Function.update_of_ne (by omega) _ _).trans (hst_low a ha),
-        (Fin.forall_val_lt_succ hj).mpr ⟨fun i hi => ?_, by simp⟩,
-        fun v hv => ?_, fun v => ?_⟩
-      · have hne : s.mem (wListBase n + i.val) ≠ s.mem (wListBase n + j) :=
-          fun h => hi.ne (congrArg Fin.val (hW.entry_inj (j := ⟨j, hj⟩) h))
-        exact (Function.update_of_ne (by omega) _ _).trans (hset i hi)
-      · have hne : s.mem (wListBase n + j) ≠ v.val := hv ⟨j, hj⟩ (Nat.lt_succ_self j)
-        exact (Function.update_of_ne (by omega) _ _).trans (hzero v fun i hi => hv i (by omega))
-      · by_cases hv_eq : v.val = s.mem (wListBase n + j)
-        · rw [hv_eq, Function.update_self]; exact hdig j hj
-        · rw [Function.update_of_ne (by omega)]; exact hle2 v)
-    s1 ⟨fun a ha => hs1.2 a (Or.inl ha), fun _ h => absurd h (Nat.not_lt_zero _),
-      fun v _ => hs1.1 v.val v.isLt, fun v => by rw [hs1.1 v.val v.isLt]; decide⟩
-  have ht_eq : t = (Memory.spec 0).clientState s1 (iterate unpackStep n L 0) := by
-    change (Memory.spec 0).clientState s (unpackGuessProg (n, L)) = _
-    unfold unpackGuessProg; dsimp only
-    rw [clientState_bind, clientState_bind, clientState_pure]
-  rw [ht_eq]
-  exact ⟨fun j => hset_end j j.isLt,
-    fun v hv => hzero_end v fun i _ h => hv ((hW.mem_iff_exists v).mpr ⟨i, h⟩), hle2_end⟩
+  have hw := hs.1.frontier_fits.of_le hs.2
+  have hL_le := hW.card_le_n
+  have hfr0 := hs.2
+  unfold unpackGuessProg
+  dsimp only
+  refine (oct_call hs (c₂ := 3 * L) (oct_fillZero hs (by wram_omega)) (by region_omega)
+    fun _ s1 hs1 hzero1 hm1 => ?_).mono (by omega) fun _ _ => id
+  have hfr1 := hs1.2
+  refine Memory.FramedTriple.call (c₂ := 0)
+    (oct_iterate_framed (c := 3) (S := Set.Ico (guessBase n) (keepBase n))
+      (fun j idx st => idx = j ∧
+        (∀ i : Fin L, i.val < j →
+          st.mem (guessBase n + s.mem (wListBase n + i.val)) = s.mem (digitBase n + i.val)) ∧
+        ∀ v : Fin n, (∀ i : Fin L, i.val < j → s.mem (wListBase n + i.val) ≠ v.val) →
+          st.mem (guessBase n + v.val) = 0)
+      hs1 ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun v _ => hzero1 v.val v.isLt⟩
+      (fun j hj idx st hrt ⟨hidx, hset, hzero⟩ hm_loop => by
+        subst idx
+        have hfrt := hrt.2
+        have hltj := hW.entry_lt j hj
+        have hdigj := hdig j hj
+        have hst_low : ∀ a < guessBase n, st.mem a = s.mem a := fun a ha =>
+          ((hm1.mono (by region_omega)).trans hm_loop).2 a (by wram_omega) (by region_omega)
+        unfold unpackStep
+        dsimp only
+        refine Memory.FramedTriple.read_bind (c := 2) (by wram_omega)
+          (Memory.FramedTriple.read_bind (c := 1) (by wram_omega) ?_)
+        rw [hst_low _ (by wram_omega), hst_low _ (by wram_omega), ite_eq_left ⟨hltj, hdigj⟩]
+        exact Memory.FramedTriple.write_bind_of_mem (c := 0) (by wram_omega)
+          (hw.of_le (by wram_omega)) (by region_omega)
+          (.pure ⟨rfl, (Fin.forall_val_lt_succ hj).mpr ⟨fun i hi => by
+              have hne : s.mem (wListBase n + i.val) ≠ s.mem (wListBase n + j) :=
+                fun h => hi.ne (congrArg Fin.val (hW.entry_inj (j := ⟨j, hj⟩) h))
+              exact (Function.update_of_ne (by omega) _ _).trans (hset i hi),
+              by simp⟩,
+            fun v hv => by
+              have hne : s.mem (wListBase n + j) ≠ v.val := hv ⟨j, hj⟩ (Nat.lt_succ_self j)
+              exact (Function.update_of_ne (by omega) _ _).trans
+                (hzero v fun i hi => hv i (by omega))⟩))
+      fun _ t _ ⟨_, hset_end, hzero_end⟩ _ => by
+        have hset' : ∀ j : Fin L,
+            t.mem (guessBase n + s.mem (wListBase n + j.val)) = s.mem (digitBase n + j.val) :=
+          fun j => hset_end j j.isLt
+        have hzero' : ∀ v : Fin n, v ∉ Wset → t.mem (guessBase n + v.val) = 0 :=
+          fun v hv => hzero_end v fun i _ h => hv ((hW.mem_iff_exists v).mpr ⟨i, h⟩)
+        refine ⟨hset', hzero', fun v => ?_⟩
+        by_cases hv : v ∈ Wset
+        · obtain ⟨i, hi⟩ := (hW.mem_iff_exists v).mp hv
+          rw [← hi, hset' i]
+          exact hdig i.val i.isLt
+        · rw [hzero' v hv]
+          decide)
+    subset_rfl fun _ _ h _ => .pure h
 
-theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
-    {Wset : Finset (Fin n)} {s : Memory.State} (hG : MatrixLoaded G s)
-    (hW : WListSpec Wset L s)
+/-! ### Proper-colouring check (`checkProperProg`) -/
+
+private abbrev BadGuessPair {n L : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ) {Wset : Finset (Fin n)}
+    {s : Memory.State} (hW : WListSpec Wset L s) (i j : Fin L) : Prop :=
+  let u : Fin n := ⟨s.mem (wListBase n + i.val), hW.entry_lt i.val i.isLt⟩
+  let v : Fin n := ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩
+  0 < s.mem (digitBase n + i.val) ∧ 0 < s.mem (digitBase n + j.val) ∧
+    s.mem (digitBase n + i.val) = s.mem (digitBase n + j.val) ∧ (prefixGraph G m).Adj u v
+
+private theorem properInner_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {Wset : Finset (Fin n)} {s : Memory.State} (hfr : octWorkspace n ≤ s.frontier)
+    (hG : MatrixLoaded G s) (hW : WListSpec Wset L s) {P : Prop} [Decidable P]
+    {iFin : Fin L} {ok : ℕ} (hdu : 0 < s.mem (digitBase n + iFin.val))
+    (hok : ok = if P then 1 else 0) :
+    Memory.FramedTriple w s
+      (iterate properInnerStep (((n, m), s.mem (wListBase n + iFin.val)),
+        s.mem (digitBase n + iFin.val)) L (0, ok))
+      (3 * L) ∅ fun jok t => t = s ∧
+        jok.2 = if P ∧ ∀ j : Fin L, ¬ BadGuessPair G m hW iFin j then 1 else 0 := by
+  have hL_le := hW.card_le_n
+  let uFin : Fin n := ⟨s.mem (wListBase n + iFin.val), hW.entry_lt iFin.val iFin.isLt⟩
+  refine (oct_iterate_ro (c := 3)
+    (fun l jok => jok.1 = l ∧
+      jok.2 = if P ∧ ∀ j : Fin L, j.val < l → ¬ BadGuessPair G m hW iFin j then 1 else 0)
+    ⟨rfl, by simp [hok]⟩ (fun l hl jok ⟨hj, hjok_eq⟩ => by
+      let jFin : Fin L := ⟨l, hl⟩
+      let vFin : Fin n := ⟨s.mem (wListBase n + l), hW.entry_lt l hl⟩
+      unfold properInnerStep
+      dsimp only [ProperInnerArgs.n, ProperInnerArgs.m, ProperInnerArgs.u,
+        ProperInnerArgs.du, ProperInnerArgs.j, ProperInnerArgs.ok]
+      rw [hj]
+      refine Memory.FramedTriple.read_bind (c := 2) (by wram_omega)
+        (Memory.FramedTriple.read_bind (c := 1) (by wram_omega) ?_)
+      have hpost (hb : BadGuessPair G m hW iFin jFin ↔ False) :
+          jok.2 =
+            if P ∧ ∀ j : Fin L, j.val < l + 1 → ¬ BadGuessPair G m hW iFin j then 1 else 0 := by
+        simp only [Fin.forall_val_lt_succ hl, hjok_eq, jFin, hb, not_false_eq_true, and_true]
+      by_cases hcond : s.mem (wListBase n + iFin.val) < n ∧ s.mem (wListBase n + l) < n ∧
+          s.mem (wListBase n + iFin.val) < m ∧ s.mem (wListBase n + l) < m ∧
+          0 < s.mem (digitBase n + l) ∧
+          s.mem (digitBase n + iFin.val) = s.mem (digitBase n + l)
+      · rw [ite_eq_left hcond]
+        refine Memory.FramedTriple.read_bind (c := 0)
+          (by have := Nat.mul_lt_mul_of_pos_right uFin.isLt (by omega : 0 < n); wram_omega) ?_
+        have hmat : s.mem (3 + s.mem (wListBase n + iFin.val) * n + s.mem (wListBase n + l)) =
+            if G.Adj uFin vFin then 1 else 0 := hG uFin vFin
+        rw [hmat]
+        by_cases hadj : G.Adj uFin vFin
+        · have hbad : BadGuessPair G m hW iFin jFin :=
+            ⟨hdu, hcond.2.2.2.2.1, hcond.2.2.2.2.2, hadj, hcond.2.2.1, hcond.2.2.2.1⟩
+          rw [ite_eq_left hadj, ite_eq_left rfl]
+          exact .pure ⟨rfl, rfl, (ite_eq_right fun h => h.2 jFin (Nat.lt_succ_self l) hbad).symm⟩
+        · rw [ite_eq_right hadj, ite_eq_right Nat.zero_ne_one]
+          exact .pure ⟨rfl, rfl, hpost ⟨fun hb => hadj hb.2.2.2.1, False.elim⟩⟩
+      · rw [ite_eq_right hcond]
+        exact (Memory.FramedTriple.pure ⟨rfl, rfl, hpost ⟨fun hb =>
+          hcond ⟨uFin.isLt, vFin.isLt, hb.2.2.2.2.1, hb.2.2.2.2.2, hb.2.1, hb.2.2.1⟩,
+          False.elim⟩⟩).mono (Nat.zero_le 1) fun _ _ => id)).mono le_rfl fun jok _ ⟨hst', _, h⟩ =>
+    ⟨hst', by simpa only [Fin.is_lt, true_implies] using h⟩
+
+/-- Single-pass framed specification for `checkProperProg` (read-only, empty frame). -/
+theorem checkProperProg_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {Wset : Finset (Fin n)} {s : Memory.State} (hfr : octWorkspace n ≤ s.frontier)
+    (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
     (hg_eq : ∀ j : Fin L,
       s.mem (guessBase n + s.mem (wListBase n + j.val)) = s.mem (digitBase n + j.val))
     (hg_le : ∀ v : Fin n, s.mem (guessBase n + v.val) ≤ 2) :
-    (Memory.spec 0).clientResult s (checkProperProg ((n, m), L)) =
-      if ∀ u ∈ Wset, ∀ v ∈ Wset, (prefixGraph G m).Adj u v →
-          u ∉ delSet Wset s → v ∉ delSet Wset s → guessCol n s u ≠ guessCol n s v
-      then 1 else 0 := by
-  let BadPair (i j : Fin L) : Prop :=
-    let u : Fin n := ⟨s.mem (wListBase n + i.val), hW.entry_lt i.val i.isLt⟩
-    let v : Fin n := ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩
-    0 < s.mem (digitBase n + i.val) ∧ 0 < s.mem (digitBase n + j.val) ∧
-      s.mem (digitBase n + i.val) = s.mem (digitBase n + j.val) ∧ (prefixGraph G m).Adj u v
+    Memory.FramedTriple w s (checkProperProg ((n, m), L)) (6 * (n + 1) ^ 2) ∅ fun res t =>
+      t = s ∧ res =
+        if ∀ u ∈ Wset, ∀ v ∈ Wset, (prefixGraph G m).Adj u v →
+            u ∉ delSet Wset s → v ∉ delSet Wset s → guessCol n s u ≠ guessCol n s v
+        then 1 else 0 := by
+  have hL_le := hW.card_le_n
   unfold checkProperProg
-  rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-  obtain ⟨_, _, hok_fin⟩ := iterate_fst_inv properOuterStep ((n, m), L) L
-    (fun k ok st => st = s ∧
-      ok = if ∀ i : Fin L, i.val < k → ∀ j : Fin L, ¬ BadPair i j then 1 else 0)
-    (fun k hk ok st ⟨hst, hok_eq⟩ => by
-      subst st
-      let iFin : Fin L := ⟨k, hk⟩
-      let uFin : Fin n := ⟨s.mem (wListBase n + k), hW.entry_lt k hk⟩
-      unfold properOuterStep
-      dsimp only [ProperOuterArgs.n, ProperOuterArgs.m, ProperOuterArgs.L,
-        ProperOuterArgs.i, ProperOuterArgs.ok]
-      rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-        clientState_bind_read]
-      by_cases hdu : 0 < s.mem (digitBase n + k)
-      · rw [ite_eq_left ⟨uFin.isLt, hdu⟩, clientResult_bind, clientResult_pure,
-          clientState_bind, clientState_pure]
-        obtain ⟨_, hst_in, hjok_end⟩ := iterate_fst_inv properInnerStep
-          (((n, m), s.mem (wListBase n + k)), s.mem (digitBase n + k)) L
-          (fun l ok' st' => st' = s ∧
-            ok' = if (∀ i : Fin L, i.val < k → ∀ j : Fin L, ¬ BadPair i j) ∧
-              (∀ j : Fin L, j.val < l → ¬ BadPair iFin j) then 1 else 0)
-          (fun l hl ok' st' ⟨hst', hjok_eq⟩ => by
-            subst st'
-            let jFin : Fin L := ⟨l, hl⟩
-            let vFin : Fin n := ⟨s.mem (wListBase n + l), hW.entry_lt l hl⟩
-            have hstep : (Memory.spec 0).clientResult s
-                  (properInnerStep ((((n, m), s.mem (wListBase n + k)),
-                    s.mem (digitBase n + k)), (l, ok'))) =
-                  (l + 1, if BadPair iFin jFin then 0 else ok') ∧
-                (Memory.spec 0).clientState s
-                  (properInnerStep ((((n, m), s.mem (wListBase n + k)),
-                    s.mem (digitBase n + k)), (l, ok'))) = s := by
-              unfold properInnerStep
-              dsimp only [ProperInnerArgs.n, ProperInnerArgs.m, ProperInnerArgs.u,
-                ProperInnerArgs.du, ProperInnerArgs.j, ProperInnerArgs.ok]
-              rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-                clientState_bind_read]
-              by_cases hcond : s.mem (wListBase n + k) < n ∧ s.mem (wListBase n + l) < n ∧
-                  s.mem (wListBase n + k) < m ∧ s.mem (wListBase n + l) < m ∧
-                  0 < s.mem (digitBase n + l) ∧
-                  s.mem (digitBase n + k) = s.mem (digitBase n + l)
-              · rw [ite_eq_left hcond, clientResult_bind_read, clientState_bind_read]
-                have hmat := hG uFin vFin; dsimp only [uFin, vFin] at hmat; rw [hmat]
-                by_cases hadj : G.Adj uFin vFin
-                · have hbad : BadPair iFin jFin :=
-                    ⟨hdu, hcond.2.2.2.2.1, hcond.2.2.2.2.2, hadj, hcond.2.2.1, hcond.2.2.2.1⟩
-                  simp only [uFin, vFin] at hadj
-                  simp [hadj, hbad, client_simps]
-                · have hnb : ¬ BadPair iFin jFin := fun hb => hadj hb.2.2.2.1
-                  simp only [uFin, vFin] at hadj
-                  simp [hadj, hnb, client_simps]
-              · have hnb : ¬ BadPair iFin jFin := fun hb =>
-                  hcond ⟨uFin.isLt, vFin.isLt, hb.2.2.2.2.1, hb.2.2.2.2.2, hb.2.1, hb.2.2.1⟩
-                simp [hcond, hnb, client_simps]
-            rw [hstep.1, hstep.2]
-            refine ⟨rfl, rfl, ?_⟩
-            simp only [Fin.forall_val_lt_succ hl, hjok_eq]
-            by_cases hbad : BadPair iFin jFin <;> simp [jFin, hbad])
-          ok s ⟨rfl, by simp [hok_eq]⟩
-        refine ⟨rfl, hst_in, ?_⟩
-        rw [hjok_end]
-        simp only [Fin.forall_val_lt_succ hk, iFin,
-          show (∀ j : Fin L, j.val < L → ¬ BadPair iFin j) ↔ ∀ j : Fin L, ¬ BadPair iFin j from
-            ⟨fun h j => h j j.isLt, fun h j _ => h j⟩]
-      · rw [ite_eq_right fun h => hdu h.2, clientResult_pure, clientState_pure]
-        refine ⟨rfl, rfl, ?_⟩
-        have hnb : ∀ j : Fin L, ¬ BadPair iFin j := fun _ hb => hdu hb.1
-        simp only [hok_eq, Fin.forall_val_lt_succ hk]; simp [iFin, hnb])
-    1 s ⟨rfl, by simp⟩
+  dsimp only
+  refine (Memory.FramedTriple.read_bind (c := (3 * L + 2) * L) (by wram_omega) ?_).mono
+    (by nlinarith) fun _ _ => id
+  refine Memory.FramedTriple.call (c₂ := 0)
+    (oct_iterate_ro (c := 3 * L + 2)
+      (fun k iok => iok.1 = k ∧
+        iok.2 = if ∀ i : Fin L, i.val < k → ∀ j : Fin L, ¬ BadGuessPair G m hW i j then 1 else 0)
+      ⟨rfl, by simp⟩ (fun k hk iok ⟨hi, hok_eq⟩ => by
+        let iFin : Fin L := ⟨k, hk⟩
+        unfold properOuterStep
+        dsimp only [ProperOuterArgs.n, ProperOuterArgs.m, ProperOuterArgs.L,
+          ProperOuterArgs.i, ProperOuterArgs.ok]
+        rw [hi]
+        refine Memory.FramedTriple.read_bind (c := 3 * L + 1) (by wram_omega)
+          (Memory.FramedTriple.read_bind (c := 3 * L) (by wram_omega) ?_)
+        by_cases hdu : 0 < s.mem (digitBase n + k)
+        · rw [ite_eq_left ⟨hW.entry_lt k hk, hdu⟩]
+          refine Memory.FramedTriple.call (c₂ := 0)
+            (properInner_spec (w := w) (m := m) hfr hG hW (iFin := iFin) hdu hok_eq)
+            subset_rfl fun jok _ ⟨hst', hjok_end⟩ _ => .pure ⟨hst', rfl, ?_⟩
+          rw [hjok_end]
+          simp only [Fin.forall_val_lt_succ hk, iFin]
+        · rw [ite_eq_right fun h => hdu h.2]
+          have hnb : ∀ j : Fin L, ¬ BadGuessPair G m hW iFin j := fun _ hb => hdu hb.1
+          exact (Memory.FramedTriple.pure ⟨rfl, rfl, by
+            simp only [hok_eq, Fin.forall_val_lt_succ hk]
+            simp [iFin, hnb]⟩).mono (Nat.zero_le _) fun _ _ => id))
+    subset_rfl fun iok t ⟨hst, _, hok_fin⟩ _ => .pure ⟨hst, ?_⟩
   rw [hok_fin]
   congr 1
   apply propext
@@ -366,33 +496,152 @@ theorem checkProperProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableR
     have hvj : (⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩ : Fin n) = v := Fin.ext hj
     have hdi := (digit_pos_iff_notMem_delSet hW hg_eq i).mpr (hui.symm ▸ huD)
     have hdj := (digit_pos_iff_notMem_delSet hW hg_eq j).mpr (hvj.symm ▸ hvD)
-    have hdu_le := hg_le u
-    have hdv_le := hg_le v
-    have hgu : s.mem (digitBase n + i.val) = s.mem (guessBase n + u.val) := by rw [← hg_eq i, hi]
-    have hgv : s.mem (digitBase n + j.val) = s.mem (guessBase n + v.val) := by rw [← hg_eq j, hj]
     have hdeq : s.mem (digitBase n + i.val) = s.mem (digitBase n + j.val) := by
       unfold guessCol at hcol_eq
-      rw [hgu, hgv]
-      rcases (by omega : s.mem (guessBase n + u.val) = 1 ∨ s.mem (guessBase n + u.val) = 2)
-          with h1 | h1 <;>
-        rcases (by omega : s.mem (guessBase n + v.val) = 1 ∨ s.mem (guessBase n + v.val) = 2)
-          with h2 | h2 <;> simp [h1, h2] at hcol_eq ⊢
+      rw [← hg_eq i, hi, ← hg_eq j, hj]
+      have := hg_le u
+      have := hg_le v
+      have hgu : 0 < s.mem (guessBase n + u.val) := by
+        rw [← hi, hg_eq i]
+        exact hdi
+      have hgv : 0 < s.mem (guessBase n + v.val) := by
+        rw [← hj, hg_eq j]
+        exact hdj
+      rcases (by omega : s.mem (guessBase n + u.val) = 1 ∨ s.mem (guessBase n + u.val) = 2) with
+          h1 | h1 <;>
+        rcases (by omega : s.mem (guessBase n + v.val) = 1 ∨ s.mem (guessBase n + v.val) = 2) with
+          h2 | h2 <;> simp only [h1, h2, Nat.reduceBEq, Bool.false_eq_true,
+            Bool.true_eq_false] at hcol_eq ⊢
     exact hno i i.isLt j ⟨hdi, hdj, hdeq, by rwa [hui, hvj]⟩
   · intro hprop i _ j ⟨hdi, hdj, hdeq, hadj⟩
     exact hprop _ (hW.entry_mem i) _ (hW.entry_mem j) hadj
       ((digit_pos_iff_notMem_delSet hW hg_eq i).mp hdi)
       ((digit_pos_iff_notMem_delSet hW hg_eq j).mp hdj)
-      (by unfold guessCol; rw [hg_eq i, hg_eq j, hdeq])
+      (by simp only [guessCol, hg_eq i, hg_eq j, hdeq])
 
-theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
-    {Wset : Finset (Fin n)} {s : Memory.State} (hG : MatrixLoaded G s)
-    (hW : WListSpec Wset L s) (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1)
+/-! ### Keep/flip terminal marking (`buildTerminalsProg`) -/
+
+private abbrev termBase (n : ℕ) : Bool → ℕ
+  | false => keepBase n
+  | true => flipBase n
+
+private theorem termBase_add_lt {n : ℕ} (b : Bool) (v : Fin n) :
+    termBase n b + v.val < octWorkspace n := by
+  cases b <;> dsimp only [termBase] <;> wram_omega
+
+private theorem termBase_add_ne {n : ℕ} {b₁ b₂ : Bool} (h : b₁ ≠ b₂) (v : Fin n) :
+    termBase n b₁ + v.val ≠ termBase n b₂ + v.val := by
+  have := v.isLt
+  cases b₁ <;> cases b₂ <;> first | exact absurd rfl h | (dsimp only [termBase]; wram_omega)
+
+private theorem termBase_notMem_pair {n : ℕ} (b : Bool) {x v : Fin n} (h : x.val ≠ v.val) :
+    termBase n b + x.val ∉ ({keepBase n + v.val, flipBase n + v.val} : Set ℕ) := by
+  cases b <;> dsimp only [termBase] <;>
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] <;>
+    exact ⟨by wram_omega, by wram_omega⟩
+
+private def HasTermNbr {n m L : ℕ} (G : SimpleGraph (Fin n)) {Wset : Finset (Fin n)}
+    {s : Memory.State} (hW : WListSpec Wset L s) (v : Fin n) (b : Bool) (j : ℕ) : Prop :=
+  ∃ idx : Fin L, idx.val < j ∧
+    let u : Fin n := ⟨s.mem (wListBase n + idx.val), hW.entry_lt idx.val idx.isLt⟩
+    0 < s.mem (digitBase n + idx.val) ∧ (prefixGraph G m).Adj u v ∧
+      (guessCol n s u == (s.mem (colBase n + v.val) == 1)) = b
+
+private theorem termInnerStep_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {Wset : Finset (Fin n)} {s st' : Memory.State} (vFin : Fin n) {j : ℕ} (hj : j < L)
+    (hrt' : MemReady w n st')
+    (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
+    (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1)
+    (hg_eq : ∀ idx : Fin L,
+      s.mem (guessBase n + s.mem (wListBase n + idx.val)) = s.mem (digitBase n + idx.val))
+    (hg_le : ∀ v : Fin n, s.mem (guessBase n + v.val) ≤ 2)
+    (hi_low : ∀ a < keepBase n, st'.mem a = s.mem a)
+    (hi_term : ∀ b : Bool, st'.mem (termBase n b + vFin.val) ≤ 1 ∧
+      (st'.mem (termBase n b + vFin.val) = 1 ↔ HasTermNbr (m := m) G hW vFin b j)) :
+    Memory.FramedTriple w st'
+      (termInnerStep (((n, m), (vFin.val, s.mem (colBase n + vFin.val))), j))
+      4 ({keepBase n + vFin.val, flipBase n + vFin.val} : Set ℕ) fun idx'' st'' =>
+      idx'' = j + 1 ∧
+        ∀ b : Bool, st''.mem (termBase n b + vFin.val) ≤ 1 ∧
+          (st''.mem (termBase n b + vFin.val) = 1 ↔ HasTermNbr (m := m) G hW vFin b (j + 1)) := by
+  have hw := hrt'.1.frontier_fits.of_le hrt'.2
+  have hL_le := hW.card_le_n
+  have hfr' := hrt'.2
+  let jFin : Fin L := ⟨j, hj⟩
+  let uFin : Fin n := ⟨s.mem (wListBase n + j), hW.entry_lt j hj⟩
+  have hstay (b : Bool)
+      (hno : ¬ (0 < s.mem (digitBase n + j) ∧ (prefixGraph G m).Adj uFin vFin ∧
+        (guessCol n s uFin == (s.mem (colBase n + vFin.val) == 1)) = b)) :
+      st'.mem (termBase n b + vFin.val) ≤ 1 ∧
+        (st'.mem (termBase n b + vFin.val) = 1 ↔ HasTermNbr (m := m) G hW vFin b (j + 1)) :=
+    ⟨(hi_term b).1, (hi_term b).2.trans (by
+      simp only [HasTermNbr, Fin.exists_val_lt_succ hj]
+      exact (or_iff_left fun h => hno ⟨h.1, h.2.1, h.2.2⟩).symm)⟩
+  unfold termInnerStep
+  dsimp only [TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv]
+  refine Memory.FramedTriple.read_bind (c := 3) (by wram_omega)
+    (Memory.FramedTriple.read_bind (c := 2) (by wram_omega) ?_)
+  rw [hi_low _ (by wram_omega), hi_low _ (by wram_omega)]
+  by_cases hicond : s.mem (wListBase n + j) < n ∧ vFin.val < n ∧
+      s.mem (wListBase n + j) < m ∧ vFin.val < m ∧ 0 < s.mem (digitBase n + j)
+  · rw [ite_eq_left hicond]
+    refine Memory.FramedTriple.read_bind (c := 1)
+      (by have := Nat.mul_lt_mul_of_pos_right uFin.isLt (by omega : 0 < n); wram_omega) ?_
+    rw [hi_low _ (by dsimp only [keepBase]; nlinarith [uFin.isLt, vFin.isLt]),
+      show s.mem (3 + s.mem (wListBase n + j) * n + vFin.val) = if G.Adj uFin vFin then 1 else 0
+        from hG uFin vFin]
+    by_cases hadj : G.Adj uFin vFin
+    · have hp_adj : (prefixGraph G m).Adj uFin vFin := ⟨hadj, hicond.2.2.1, hicond.2.2.2.1⟩
+      rw [ite_eq_left hadj, ite_eq_left rfl,
+        ← apply_ite (fun a => Memory.write a 1 >>= fun _ => pure (j + 1))]
+      generalize hb₀ : (guessCol n s uFin == (s.mem (colBase n + vFin.val) == 1)) = b₀
+      have hcol_iff : s.mem (digitBase n + j) - 1 = s.mem (colBase n + vFin.val) ↔ b₀ = true := by
+        rw [← hb₀]
+        unfold guessCol
+        rw [hg_eq jFin]
+        have hdu_le : s.mem (digitBase n + j) ≤ 2 := hg_eq jFin ▸ hg_le uFin
+        have hcv_le := hcol01 vFin
+        have hdpos := hicond.2.2.2.2
+        rcases (by omega : s.mem (digitBase n + j) = 1 ∨ s.mem (digitBase n + j) = 2) with
+            hd | hd <;>
+          rcases (by omega : s.mem (colBase n + vFin.val) = 0 ∨ s.mem (colBase n + vFin.val) = 1)
+            with hc | hc <;> simp only [jFin, hd, hc] <;> decide
+      have hdst : (if s.mem (digitBase n + j) - 1 = s.mem (colBase n + vFin.val) then
+          flipBase n + vFin.val else keepBase n + vFin.val) = termBase n b₀ + vFin.val := by
+        cases b₀ <;> simp only [termBase, hcol_iff, Bool.false_eq_true, ↓reduceIte]
+      rw [hdst]
+      refine Memory.FramedTriple.write_bind_of_mem (c := 0)
+        ((termBase_add_lt b₀ vFin).trans_le hfr') (hw.of_le (by wram_omega))
+        (by cases b₀ <;> simp only [termBase, Set.mem_insert_iff, Set.mem_singleton_iff, true_or,
+          or_true]) (.pure ⟨rfl, fun b => ?_⟩)
+      dsimp only
+      by_cases hb : b = b₀
+      · subst hb
+        rw [Function.update_self]
+        exact ⟨le_rfl, ⟨fun _ => ⟨jFin, Nat.lt_succ_self j, hicond.2.2.2.2, hp_adj, hb₀⟩,
+          fun _ => rfl⟩⟩
+      · rw [Function.update_of_ne (termBase_add_ne hb vFin)]
+        exact hstay b fun h => hb (hb₀.symm.trans h.2.2).symm
+    · rw [ite_eq_right hadj, ite_eq_right Nat.zero_ne_one]
+      exact (Memory.FramedTriple.pure ⟨rfl, fun b => hstay b fun h => hadj h.2.1.1⟩).mono
+        (Nat.zero_le 1) fun _ _ => id
+  · rw [ite_eq_right hicond]
+    exact (Memory.FramedTriple.pure ⟨rfl, fun b => hstay b fun ⟨hp, ha, _⟩ =>
+      hicond ⟨uFin.isLt, vFin.isLt, ha.2.1, ha.2.2, hp⟩⟩).mono (Nat.zero_le 2) fun _ _ => id
+
+/-- Single-pass framed specification for `buildTerminalsProg`. Using the 2-cell frame
+`{keepBase n + v, flipBase n + v}` on the inner loop preserves both `< keepBase n` and all other
+vertices `x ≠ v` automatically. -/
+theorem buildTerminalsProg_spec {w n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {Wset : Finset (Fin n)} {s : Memory.State} (hs : MemReady w n s)
+    (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
+    (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1)
     (hg_eq : ∀ j : Fin L,
       s.mem (guessBase n + s.mem (wListBase n + j.val)) = s.mem (digitBase n + j.val))
     (hg_le : ∀ v : Fin n, s.mem (guessBase n + v.val) ≤ 2) :
-    let t := (Memory.spec 0).clientState s (buildTerminalsProg ((n, m), L))
     let c₀ : Fin n → Bool := fun v => s.mem (colBase n + v.val) == 1
-    (∀ a < keepBase n, t.mem a = s.mem a) ∧
+    Memory.FramedTriple w s (buildTerminalsProg ((n, m), L)) (8 * (n + 1) ^ 2)
+      (Set.Ico (keepBase n) (flowBase n)) fun _ t =>
       (∀ v : Fin n, t.mem (keepBase n + v.val) ≤ 1 ∧
         (t.mem (keepBase n + v.val) = 1 ↔
           v ∈ keepTerminals (prefixGraph G m) (Wset : Set (Fin n))
@@ -401,30 +650,14 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         (t.mem (flipBase n + v.val) = 1 ↔
           v ∈ flipTerminals (prefixGraph G m) (Wset : Set (Fin n))
             (delSet Wset s : Set (Fin n)) (guessCol n s) c₀)) := by
-  intro t c₀
-  refine ⟨fun a ha => preservesAt_buildTerminalsProg ha s, ?_⟩
-  set s1 := (Memory.spec 0).clientState s (fillConstProg (keepBase n) 0 n)
-  have hs1 := fillConstProg_state (keepBase n) 0 n s
-  set s2 := (Memory.spec 0).clientState s1 (fillConstProg (flipBase n) 0 n)
-  have hs2 := fillConstProg_state (flipBase n) 0 n s1
-  let termBase (b : Bool) : ℕ := if b then flipBase n else keepBase n
-  have htb_ge (b : Bool) : keepBase n ≤ termBase b := by
-    cases b <;> simp only [termBase, ↓reduceIte, Bool.false_eq_true] <;> wram_omega
-  have htb_inj {b₁ b₂ : Bool} {u₁ u₂ : Fin n}
-      (h : termBase b₁ + u₁.val = termBase b₂ + u₂.val) : b₁ = b₂ ∧ u₁ = u₂ := by
-    have := u₁.isLt; have := u₂.isLt
-    cases b₁ <;> cases b₂ <;> simp only [termBase, ↓reduceIte, Bool.false_eq_true] at h <;>
-      first | exact ⟨rfl, Fin.ext (by omega)⟩ | exfalso; wram_omega
+  intro c₀
+  have hL_le := hW.card_le_n
+  have hfr0 := hs.2
   let TermPred (b : Bool) (v : Fin n) : Prop :=
     v ∉ Wset ∧ ∃ u ∈ Wset, u ∉ delSet Wset s ∧ (prefixGraph G m).Adj u v ∧
       (guessCol n s u == c₀ v) = b
-  let HasNbr (v : Fin n) (b : Bool) (j : ℕ) : Prop :=
-    ∃ idx : Fin L, idx.val < j ∧
-      let u : Fin n := ⟨s.mem (wListBase n + idx.val), hW.entry_lt idx.val idx.isLt⟩
-      0 < s.mem (digitBase n + idx.val) ∧ (prefixGraph G m).Adj u v ∧
-        (guessCol n s u == c₀ v) = b
   have hasNbr_L_iff (v : Fin n) (hvW : v ∉ Wset) (b : Bool) :
-      HasNbr v b L ↔ TermPred b v := by
+      HasTermNbr (m := m) G hW v b L ↔ TermPred b v := by
     refine ⟨fun ⟨idx, _, hpos, hadj, hcol⟩ =>
         ⟨hvW, _, hW.entry_mem idx, (digit_pos_iff_notMem_delSet hW hg_eq idx).mp hpos, hadj, hcol⟩,
       fun ⟨_, u, huW, huD, hadj, hcol⟩ => ?_⟩
@@ -433,247 +666,225 @@ theorem buildTerminalsProg_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
       Fin.ext hidx
     exact ⟨idx, idx.isLt, (digit_pos_iff_notMem_delSet hW hg_eq idx).mpr (hui.symm ▸ huD),
       hui.symm ▸ hadj, hui.symm ▸ hcol⟩
-  have hterm_zero : ∀ (x : Fin n) (b : Bool), s2.mem (termBase b + x.val) = 0 := fun x b => by
+  unfold buildTerminalsProg
+  dsimp only [GraphStepArgs.n]
+  refine (oct_call hs (c₂ := n + (4 * L + 2) * n) (oct_fillZero hs (by wram_omega))
+    (by region_omega) fun _ s1 hs1 hk0 hm1 => ?_).mono (by nlinarith) fun _ _ => id
+  have hfr1 := hs1.2
+  refine oct_call hs1 (c₂ := (4 * L + 2) * n) (oct_fillZero hs1 (by wram_omega))
+    (by region_omega) fun _ s2 hs2 hf0 hm2 => ?_
+  have hm12 : Memory.Modifies (Set.Ico (keepBase n) (flowBase n)) s s2 :=
+    (hm1.mono (by region_omega)).trans (hm2.mono (by region_omega))
+  have hterm_zero : ∀ (x : Fin n) (b : Bool), s2.mem (termBase n b + x.val) = 0 := fun x b => by
     cases b
-    · exact (hs2.2 (keepBase n + x.val) (Or.inl (by wram_omega))).trans (hs1.1 x.val x.isLt)
-    · exact hs2.1 x.val x.isLt
-  obtain ⟨_, _, hdone_end, _⟩ := iterate_nat_inv termOuterStep ((n, m), L) n
-    (fun v st =>
-      (∀ a < keepBase n, st.mem a = s.mem a) ∧
-      (∀ x : Fin n, x.val < v → ∀ b : Bool,
-        st.mem (termBase b + x.val) ≤ 1 ∧ (st.mem (termBase b + x.val) = 1 ↔ TermPred b x)) ∧
-      (∀ x : Fin n, v ≤ x.val → ∀ b : Bool, st.mem (termBase b + x.val) = 0))
-    (fun v hv st ⟨hst_low, hdone, hzero⟩ => by
-      let vFin : Fin n := ⟨v, hv⟩
-      have hzv_W : s.mem (wBase n + v) = 0 ↔ vFin ∉ Wset := by
-        rw [hW.w_mem vFin]; by_cases h : vFin ∈ Wset <;> simp [h]
-      unfold termOuterStep
-      dsimp only [TermOuterArgs.n, TermOuterArgs.m, TermOuterArgs.L]
-      rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-        clientState_bind_read, hst_low _ (by wram_omega), hst_low _ (by wram_omega)]
-      by_cases hcond : s.mem (wBase n + v) = 0 ∧ v < m
-      · rw [ite_eq_left hcond, clientResult_bind, clientResult_pure,
-          clientState_bind, clientState_pure]
-        obtain ⟨_, hi_low_end, hi_other_end, hi_term_end⟩ := iterate_nat_inv termInnerStep
-          ((n, m), (v, s.mem (colBase n + v))) L
-          (fun j st' =>
-            (∀ a < keepBase n, st'.mem a = s.mem a) ∧
-            (∀ x : Fin n, x ≠ vFin → ∀ b : Bool,
-              st'.mem (termBase b + x.val) = st.mem (termBase b + x.val)) ∧
-            (∀ b : Bool, st'.mem (termBase b + v) ≤ 1 ∧
-              (st'.mem (termBase b + v) = 1 ↔ HasNbr vFin b j)))
-          (fun j hj st' ⟨hi_low, hi_other, hi_term⟩ => by
-            let jFin : Fin L := ⟨j, hj⟩
-            let uFin : Fin n := ⟨s.mem (wListBase n + j), hW.entry_lt j hj⟩
-            have hL_le := hW.card_le_n
-            have hnoop (hno : ¬ (0 < s.mem (digitBase n + j) ∧ (prefixGraph G m).Adj uFin vFin)) :
-                ∀ b : Bool, st'.mem (termBase b + v) ≤ 1 ∧
-                  (st'.mem (termBase b + v) = 1 ↔ HasNbr vFin b (j + 1)) := fun b => by
-              have hiff : HasNbr vFin b (j + 1) ↔ HasNbr vFin b j := by
-                simp only [HasNbr, Fin.exists_val_lt_succ hj]
-                exact or_iff_left fun h => hno ⟨h.1, h.2.1⟩
-              exact ⟨(hi_term b).1, (hi_term b).2.trans hiff.symm⟩
-            unfold termInnerStep
-            dsimp only [TermInnerArgs.n, TermInnerArgs.m, TermInnerArgs.v, TermInnerArgs.cv]
-            rw [clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-              clientState_bind_read, hi_low _ (by wram_omega), hi_low _ (by wram_omega)]
-            by_cases hicond : s.mem (wListBase n + j) < n ∧ v < n ∧
-                s.mem (wListBase n + j) < m ∧ v < m ∧ 0 < s.mem (digitBase n + j)
-            · rw [ite_eq_left hicond, clientResult_bind_read, clientState_bind_read,
-                hi_low _ (by dsimp only [keepBase]; nlinarith [uFin.isLt, vFin.isLt])]
-              have hmat := hG uFin vFin; dsimp only [uFin, vFin] at hmat; rw [hmat]
-              by_cases hadj : G.Adj uFin vFin
-              · have hp_adj : (prefixGraph G m).Adj uFin vFin :=
-                  ⟨hadj, hicond.2.2.1, hicond.2.2.2.1⟩
-                rw [ite_eq_left hadj, ite_eq_left rfl]
-                have hdu_le : s.mem (digitBase n + j) ≤ 2 := hg_eq jFin ▸ hg_le uFin
-                have hcv_le : s.mem (colBase n + v) ≤ 1 := hcol01 vFin
-                have hcol_iff : s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) ↔
-                    (guessCol n s uFin == c₀ vFin) = true := by
-                  unfold guessCol c₀; dsimp only [vFin]; rw [hg_eq jFin]; dsimp only [jFin]
-                  have hdpos := hicond.2.2.2.2
-                  rcases (by omega : s.mem (digitBase n + j) = 1 ∨ s.mem (digitBase n + j) = 2)
-                      with hd | hd <;>
-                    rcases (by omega : s.mem (colBase n + v) = 0 ∨ s.mem (colBase n + v) = 1)
-                      with hc | hc <;> simp [hd, hc]
-                let same : Bool := guessCol n s uFin == c₀ vFin
-                set p : Memory.Prog ℕ :=
-                  if s.mem (digitBase n + j) - 1 = s.mem (colBase n + v) then
-                    (do Memory.write (flipBase n + v) 1; pure (j + 1))
-                  else (do Memory.write (keepBase n + v) 1; pure (j + 1))
-                have hstep : (Memory.spec 0).clientResult st' p = j + 1 ∧
-                    (Memory.spec 0).clientState st' p =
-                      ⟨Function.update st'.mem (termBase same + v) 1, st'.frontier⟩ := by
-                  rcases Bool.eq_false_or_eq_true same with hs | hs <;>
-                    simp only [p, hcol_iff, same, termBase, hs, ↓reduceIte, Bool.false_eq_true,
-                      client_simps, true_and] <;> rfl
-                rw [hstep.1, hstep.2]
-                dsimp only
-                refine ⟨rfl, fun a ha => (Function.update_of_ne (by
-                      have := htb_ge same; omega) _ _).trans (hi_low a ha),
-                  fun x hx b => (Function.update_of_ne
-                      (fun h => hx (htb_inj (u₁ := x) (u₂ := vFin) h).2) _ _).trans
-                    (hi_other x hx b),
-                  fun b => ?_⟩
-                by_cases hb : b = same
-                · subst hb
-                  rw [Function.update_self]
-                  exact ⟨le_rfl, ⟨fun _ => ⟨jFin, Nat.lt_succ_self j, hicond.2.2.2.2, hp_adj, rfl⟩,
-                    fun _ => rfl⟩⟩
-                · rw [Function.update_of_ne (fun h => hb (htb_inj (u₁ := vFin) (u₂ := vFin) h).1)]
-                  have hiff : HasNbr vFin b (j + 1) ↔ HasNbr vFin b j := by
-                    simp only [HasNbr, Fin.exists_val_lt_succ hj]
-                    exact or_iff_left fun h => hb h.2.2.symm
-                  exact ⟨(hi_term b).1, (hi_term b).2.trans hiff.symm⟩
-              · rw [ite_eq_right hadj, ite_eq_right (by decide : ¬ (0 = 1)),
-                  clientResult_pure, clientState_pure]
-                exact ⟨rfl, hi_low, hi_other, hnoop fun h => hadj h.2.1⟩
-            · rw [ite_eq_right hicond, clientResult_pure, clientState_pure]
-              exact ⟨rfl, hi_low, hi_other, hnoop fun ⟨hp, ha⟩ =>
-                hicond ⟨uFin.isLt, hv, ha.2.1, ha.2.2, hp⟩⟩)
-          st ⟨hst_low, fun _ _ _ => rfl, fun b => by
-            rw [hzero vFin le_rfl b]
-            exact ⟨Nat.zero_le 1, by simp [HasNbr]⟩⟩
-        refine ⟨rfl, hi_low_end, (Fin.forall_val_lt_succ hv).mpr ⟨fun x hx b => ?_, fun b => ?_⟩,
-          fun x hx b => (hi_other_end x (fun h => by subst h; dsimp only [vFin] at hx; omega)
-            b).trans (hzero x (by omega) b)⟩
-        · have hne : x ≠ vFin := fun h => by subst h; dsimp only [vFin] at hx; omega
-          rw [hi_other_end x hne b]; exact hdone x hx b
-        · exact ⟨(hi_term_end b).1,
-            (hi_term_end b).2.trans (hasNbr_L_iff vFin (hzv_W.mp hcond.1) b)⟩
-      · rw [ite_eq_right hcond, clientResult_pure, clientState_pure]
-        refine ⟨rfl, hst_low, (Fin.forall_val_lt_succ hv).mpr ⟨hdone, fun b => ?_⟩,
-          fun x hx => hzero x (by omega)⟩
-        rw [hzero vFin le_rfl b]
-        refine ⟨Nat.zero_le 1, ⟨fun h => absurd h (by decide),
-          fun ⟨hnW, _, _, _, hadj, _⟩ => absurd ⟨hzv_W.mpr hnW, hadj.2.2⟩ hcond⟩⟩)
-    s2 ⟨fun a ha => (hs2.2 a (Or.inl (by wram_omega))).trans (hs1.2 a (Or.inl ha)),
-      fun _ h => absurd h (Nat.not_lt_zero _), fun x _ => hterm_zero x⟩
-  have ht_eq : t = (Memory.spec 0).clientState s2 (iterate termOuterStep ((n, m), L) n 0) := by
-    change (Memory.spec 0).clientState s (buildTerminalsProg ((n, m), L)) = _
-    unfold buildTerminalsProg; dsimp only [GraphStepArgs.n]
-    rw [clientState_bind, clientState_bind, clientState_bind, clientState_pure]
-  rw [ht_eq]
-  refine ⟨fun v => ⟨(hdone_end v v.isLt false).1, ?_⟩,
-    fun v => ⟨(hdone_end v v.isLt true).1, ?_⟩⟩
-  · simpa only [termBase, TermPred, mem_keepTerminals, beq_eq_false_iff_ne, ne_eq,
-      Finset.mem_coe, Bool.false_eq_true, ↓reduceIte] using (hdone_end v v.isLt false).2
-  · simpa only [termBase, TermPred, mem_flipTerminals, beq_iff_eq,
-      Finset.mem_coe, ↓reduceIte] using (hdone_end v v.isLt true).2
+    · exact (hm2.2 (keepBase n + x.val) (by wram_omega) (by region_omega)).trans (hk0 x.val x.isLt)
+    · exact hf0 x.val x.isLt
+  refine Memory.FramedTriple.call (c₂ := 0)
+    (oct_iterate_framed (c := 4 * L + 2) (S := Set.Ico (keepBase n) (flowBase n))
+      (fun v idx st => idx = v ∧
+        (∀ x : Fin n, x.val < v → ∀ b : Bool,
+          st.mem (termBase n b + x.val) ≤ 1 ∧ (st.mem (termBase n b + x.val) = 1 ↔ TermPred b x)) ∧
+        (∀ x : Fin n, v ≤ x.val → ∀ b : Bool, st.mem (termBase n b + x.val) = 0))
+      hs2 ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun x _ => hterm_zero x⟩
+      (fun v hv idx st hrt ⟨hidx, hdone, hzero⟩ hm_out => by
+        subst idx
+        have hfrt := hrt.2
+        let vFin : Fin n := ⟨v, hv⟩
+        have hst_low : ∀ a < keepBase n, st.mem a = s.mem a :=
+          fun a ha => (hm12.trans hm_out).2 a (by wram_omega) (by region_omega)
+        have hzv_W : s.mem (wBase n + v) = 0 ↔ vFin ∉ Wset := by
+          rw [hW.w_mem vFin]
+          by_cases h : vFin ∈ Wset <;> simp [h]
+        unfold termOuterStep
+        dsimp only [TermOuterArgs.n, TermOuterArgs.m, TermOuterArgs.L]
+        refine Memory.FramedTriple.read_bind (c := 4 * L + 1) (by wram_omega)
+          (Memory.FramedTriple.read_bind (c := 4 * L) (by wram_omega) ?_)
+        rw [hst_low _ (by wram_omega), hst_low _ (by wram_omega)]
+        by_cases hcond : s.mem (wBase n + v) = 0 ∧ v < m
+        · rw [ite_eq_left hcond]
+          refine Memory.FramedTriple.call (c₂ := 0)
+            (oct_iterate_framed (c := 4) (S := ({keepBase n + v, flipBase n + v} : Set ℕ))
+              (fun j idx' st' => idx' = j ∧
+                ∀ b : Bool, st'.mem (termBase n b + v) ≤ 1 ∧
+                  (st'.mem (termBase n b + v) = 1 ↔ HasTermNbr (m := m) G hW vFin b j))
+              hrt ⟨rfl, fun b => by
+                rw [hzero vFin le_rfl b]
+                exact ⟨Nat.zero_le 1, by simp [HasTermNbr]⟩⟩
+              (fun j hj idx' st' hrt' ⟨hidx', hi_term⟩ hm_in => by
+                subst idx'
+                have hi_low : ∀ a < keepBase n, st'.mem a = s.mem a := fun a ha =>
+                  (hm_in.2 a (by wram_omega) (by region_omega)).trans (hst_low a ha)
+                exact termInnerStep_spec (m := m) vFin hj hrt' hG hW hcol01 hg_eq hg_le hi_low
+                  hi_term)
+              fun _ _ _ h _ => h.2)
+            (by region_omega) fun _ st' hi_term hm_in => .pure ?_
+          have hother (x : Fin n) (hx : x.val ≠ v) (b : Bool) :
+              st'.mem (termBase n b + x.val) = st.mem (termBase n b + x.val) :=
+            hm_in.2 _ ((termBase_add_lt b x).trans_le hfrt) (termBase_notMem_pair b (v := vFin) hx)
+          exact ⟨rfl, (Fin.forall_val_lt_succ hv).mpr
+            ⟨fun x hx b => hother x (by omega) b ▸ hdone x hx b,
+              fun b => ⟨(hi_term b).1,
+                (hi_term b).2.trans (hasNbr_L_iff vFin (hzv_W.mp hcond.1) b)⟩⟩,
+            fun x hx b => (hother x (by omega) b).trans (hzero x (by omega) b)⟩
+        · rw [ite_eq_right hcond]
+          refine (Memory.FramedTriple.pure ⟨rfl,
+            (Fin.forall_val_lt_succ hv).mpr ⟨hdone, fun b => ?_⟩,
+            fun x hx => hzero x (by omega)⟩).mono (Nat.zero_le _) fun _ _ => id
+          rw [hzero vFin le_rfl b]
+          exact ⟨Nat.zero_le 1, ⟨fun h => absurd h Nat.zero_ne_one,
+            fun ⟨hnW, _, _, _, hadj, _⟩ => absurd ⟨hzv_W.mpr hnW, hadj.2.2⟩ hcond⟩⟩)
+      fun _ t _ ⟨_, hdone_end, _⟩ _ =>
+        ⟨fun v => ⟨(hdone_end v v.isLt false).1, by
+            simpa only [termBase, TermPred, mem_keepTerminals, beq_eq_false_iff_ne, ne_eq,
+              Finset.mem_coe, Bool.false_eq_true, ↓reduceIte] using (hdone_end v v.isLt false).2⟩,
+          fun v => ⟨(hdone_end v v.isLt true).1, by
+            simpa only [termBase, TermPred, mem_flipTerminals, beq_iff_eq,
+              Finset.mem_coe, ↓reduceIte] using (hdone_end v v.isLt true).2⟩⟩)
+    subset_rfl fun _ _ h _ => .pure h
 
-theorem countDelProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
-    (hW : WListSpec Wset L s)
+/-! ### Deletion counter (`countDelProg`) and leaf commit (`commitLeafProg`) -/
+
+/-- Single-pass framed specification for `countDelProg` (read-only, empty frame). -/
+theorem countDelProg_spec {w n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
+    (hfr : octWorkspace n ≤ s.frontier) (hW : WListSpec Wset L s)
     (hg_eq : ∀ j : Fin L,
       s.mem (guessBase n + s.mem (wListBase n + j.val)) = s.mem (digitBase n + j.val)) :
-    (Memory.spec 0).clientResult s (countDelProg (n, L)) = (delSet Wset s).card := by
+    Memory.FramedTriple w s (countDelProg (n, L)) (2 * (n + 1)) ∅ fun res t =>
+      t = s ∧ res = (delSet Wset s).card := by
+  have hL_le := hW.card_le_n
   let D₀ : Finset (Fin L) := Finset.univ.filter fun j => s.mem (digitBase n + j.val) = 0
   unfold countDelProg
-  rw [clientResult_bind_read, clientResult_bind, clientResult_pure]
-  obtain ⟨_, _, hcnt_end⟩ := iterate_fst_inv countDelStep n L
-    (fun k cnt st => st = s ∧ cnt = (D₀.filter fun j => j.val < k).card)
-    (fun k hk cnt st ⟨hst, hcnt⟩ => by
-      subst st
-      unfold countDelStep; dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
-      rw [clientResult_bind_read, clientState_bind_read]
-      by_cases h0 : s.mem (digitBase n + k) = 0
-      · rw [ite_eq_left h0, clientResult_pure, clientState_pure]
-        refine ⟨rfl, rfl, ?_⟩
-        rw [Fin.card_filter_val_lt_succ hk, ite_eq_left (by simp [D₀, h0]), hcnt]
-      · rw [ite_eq_right h0, clientResult_pure, clientState_pure]
-        refine ⟨rfl, rfl, ?_⟩
-        rw [Fin.card_filter_val_lt_succ hk, ite_eq_right (by simp [D₀, h0]), add_zero, hcnt])
-    0 s ⟨rfl, by simp⟩
+  dsimp only
+  refine (Memory.FramedTriple.read_bind (c := 1 * L) (by wram_omega) ?_).mono
+    (by omega) fun _ _ => id
+  refine Memory.FramedTriple.call (c₂ := 0)
+    (oct_iterate_ro (c := 1)
+      (fun k jc => jc.1 = k ∧ jc.2 = (D₀.filter fun j => j.val < k).card)
+      ⟨rfl, by simp⟩ (fun k hk jc ⟨hk', hcnt⟩ => by
+        unfold countDelStep
+        dsimp only [LoopAccArgs.idx, LoopAccArgs.acc]
+        rw [hk']
+        refine Memory.FramedTriple.read_bind (c := 0) (by wram_omega) ?_
+        split_ifs with h0 <;>
+          exact .pure ⟨rfl, rfl, by
+            rw [Fin.card_filter_val_lt_succ hk, hcnt]
+            simp [D₀, h0]⟩))
+    subset_rfl fun jc t ⟨hst, _, hcnt_end⟩ _ => .pure ⟨hst, ?_⟩
   rw [hcnt_end, Finset.filter_eq_self.mpr fun j _ => j.isLt]
   let fEmb : Fin L → Fin n := fun j => ⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩
   have himg : D₀.image fEmb = delSet Wset s := by
     ext w
     simp only [D₀, Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, delSet]
-    refine ⟨fun ⟨j, hd0, hw⟩ => hw ▸ ⟨hW.entry_mem j, (hg_eq j).trans hd0⟩,
-      fun ⟨hwW, hg0⟩ => ?_⟩
+    refine ⟨fun ⟨j, hd0, hw'⟩ => hw' ▸ ⟨hW.entry_mem j, (hg_eq j).trans hd0⟩, fun ⟨hwW, hg0⟩ => ?_⟩
     obtain ⟨j, hj⟩ := (hW.mem_iff_exists w).mp hwW
     exact ⟨j, (hg_eq j).symm.trans (hj.symm ▸ hg0), Fin.ext hj⟩
   rw [← himg, Finset.card_image_of_injective _ fun i j h => hW.entry_inj (congrArg Fin.val h)]
 
-theorem commitLeafProg_spec {n L : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
-    (hW : WListSpec Wset L s)
-    (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1) :
-    let t := (Memory.spec 0).clientState s (commitLeafProg n)
+private def commitCol {n : ℕ} (Wset : Finset (Fin n)) (s : Memory.State) (v : Fin n) : ℕ :=
+  if v ∈ Wset then
+    if s.mem (guessBase n + v.val) = 2 then 1 else 0
+  else if s.mem (distBase n + (outIdx v).val) < splitCount n then
+    if s.mem (colBase n + v.val) = 1 then 1 else 0
+  else
+    if s.mem (colBase n + v.val) = 1 then 0 else 1
+
+/-- Single-pass framed specification for `commitLeafProg`. Lifting conditional writes via
+`apply_ite` collapses the 2 × 4 branch tree into two straight-line writes. -/
+theorem commitLeafProg_spec {w n : ℕ} {Wset : Finset (Fin n)} {s : Memory.State}
+    (hs : MemReady w n s)
+    (hw_mem : ∀ v : Fin n, s.mem (wBase n + v.val) = if v ∈ Wset then 1 else 0) :
     let X : Finset (Fin n) := Finset.univ.filter fun v => s.mem (sepOutBase n + v.val) = 1
-    (∀ a, (a < sepBase n ∨ wBase n ≤ a) → t.mem a = s.mem a) ∧
-      (∀ v : Fin n, t.mem (sepBase n + v.val) = if v ∈ delSet Wset s ∪ X then 1 else 0) ∧
-      (∀ v : Fin n, t.mem (colBase n + v.val) ≤ 1) ∧
-      (∀ v ∈ Wset, (t.mem (colBase n + v.val) == 1) = guessCol n s v) ∧
-      (∀ v : Fin n, v ∉ Wset →
-        (t.mem (colBase n + v.val) == 1) =
-          ((s.mem (colBase n + v.val) == 1) ==
-            decide (s.mem (distBase n + (outIdx v).val) < splitCount n))) := by
-  intro t X
-  refine ⟨fun a ha => preservesAt_commitLeafProg ha s, ?_⟩
-  let NewCol (v : Fin n) : ℕ :=
-    if v ∈ Wset then
-      if s.mem (guessBase n + v.val) = 2 then 1 else 0
-    else if s.mem (distBase n + (outIdx v).val) < splitCount n then
-      if s.mem (colBase n + v.val) = 1 then 1 else 0
-    else
-      if s.mem (colBase n + v.val) = 1 then 0 else 1
-  obtain ⟨_, _, _, hdone_end⟩ := iterate_nat_inv commitStep n n
-    (fun v st =>
-      (∀ a, (a < sepBase n ∨ wBase n ≤ a) → st.mem a = s.mem a) ∧
-      (∀ u : Fin n, v ≤ u.val → st.mem (colBase n + u.val) = s.mem (colBase n + u.val)) ∧
-      (∀ u : Fin n, u.val < v →
-        st.mem (sepBase n + u.val) = (if u ∈ delSet Wset s ∪ X then 1 else 0) ∧
-        st.mem (colBase n + u.val) = NewCol u))
-    (fun v hv st ⟨hst_out, hcol_ge, hdone⟩ => by
-      let vFin : Fin n := ⟨v, hv⟩
-      have hw_iff : s.mem (wBase n + v) = 1 ↔ vFin ∈ Wset := by
-        rw [hW.w_mem vFin]; by_cases h : vFin ∈ Wset <;> simp [h]
-      have hmem_UX : ((s.mem (wBase n + v) = 1 ∧ s.mem (guessBase n + v) = 0) ∨
-          s.mem (sepOutBase n + v) = 1) ↔ vFin ∈ delSet Wset s ∪ X := by
-        simp [Finset.mem_union, delSet, X, hw_iff, vFin]
-      have hstep1 :
-          (Memory.spec 0).clientState st (commitStep (n, v)) =
-            ⟨Function.update (Function.update st.mem (sepBase n + v)
-              (if vFin ∈ delSet Wset s ∪ X then 1 else 0))
-              (colBase n + v) (NewCol vFin), st.frontier⟩ ∧
-          (Memory.spec 0).clientResult st (commitStep (n, v)) = v + 1 := by
+    Memory.FramedTriple w s (commitLeafProg n) (8 * (n + 1)) (Set.Ico (sepBase n) (wBase n))
+      fun _ t =>
+        (∀ v : Fin n, t.mem (sepBase n + v.val) = if v ∈ delSet Wset s ∪ X then 1 else 0) ∧
+        (∀ v : Fin n, t.mem (colBase n + v.val) ≤ 1) ∧
+        (∀ v ∈ Wset, (t.mem (colBase n + v.val) == 1) = guessCol n s v) ∧
+        (∀ v : Fin n, v ∉ Wset →
+          (t.mem (colBase n + v.val) == 1) =
+            ((s.mem (colBase n + v.val) == 1) ==
+              decide (s.mem (distBase n + (outIdx v).val) < splitCount n))) := by
+  intro X
+  have hw := hs.1.frontier_fits.of_le hs.2
+  have hsq := splitCount_sq n
+  have hfr0 := hs.2
+  unfold commitLeafProg
+  refine (Memory.FramedTriple.read_bind (c := 7 * n) (by wram_omega) ?_).mono
+    (by omega) fun _ _ => id
+  refine Memory.FramedTriple.call (c₂ := 0)
+    (oct_iterate_framed (c := 7) (S := Set.Ico (sepBase n) (wBase n))
+      (fun v idx st => idx = v ∧
+        (∀ u : Fin n, v ≤ u.val → st.mem (colBase n + u.val) = s.mem (colBase n + u.val)) ∧
+        (∀ u : Fin n, u.val < v →
+          st.mem (sepBase n + u.val) = (if u ∈ delSet Wset s ∪ X then 1 else 0) ∧
+          st.mem (colBase n + u.val) = commitCol Wset s u))
+      hs ⟨rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+      (fun v hv idx st hrt ⟨hidx, hcol_ge, hdone⟩ hm_loop => by
+        subst idx
+        have hfrt := hrt.2
+        let vFin : Fin n := ⟨v, hv⟩
+        have hst_hi (a : ℕ) (h1 : wBase n ≤ a) (h2 : a < octWorkspace n) : st.mem a = s.mem a :=
+          hm_loop.2 a (by omega) (by region_omega)
+        have hw_iff : s.mem (wBase n + v) = 1 ↔ vFin ∈ Wset := by
+          rw [hw_mem vFin]
+          by_cases h : vFin ∈ Wset <;> simp [h]
+        have hsep_val : (if (s.mem (wBase n + v) = 1 ∧ s.mem (guessBase n + v) = 0) ∨
+            s.mem (sepOutBase n + v) = 1 then 1 else 0) =
+            if vFin ∈ delSet Wset s ∪ X then 1 else 0 := by
+          simp only [Finset.mem_union, delSet, Finset.mem_filter, Finset.mem_univ, true_and, X,
+            vFin, hw_iff]
         unfold commitStep
-        dsimp only [NewCol]
-        rw [clientState_bind_read, clientResult_bind_read, clientState_bind_read,
-          clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
-          clientState_bind_read, clientResult_bind_read, clientState_bind_read,
-          clientResult_bind_read,
-          hst_out _ (Or.inr (by wram_omega)), hst_out _ (Or.inr (by wram_omega)),
-          hst_out _ (Or.inr (by wram_omega)), hcol_ge vFin le_rfl,
-          hst_out _ (Or.inr (by wram_omega))]
-        simp only [hmem_UX]
-        simp only [hw_iff, outIdx, vFin]
-        split_ifs <;> exact ⟨rfl, rfl⟩
-      rw [hstep1.1, hstep1.2]
-      refine ⟨rfl,
-        fun a ha => (Function.update_of_ne (by wram_omega) _ _).trans
-          ((Function.update_of_ne (by wram_omega) _ _).trans (hst_out a ha)),
-        fun u hu => (Function.update_of_ne (by omega) _ _).trans
-          ((Function.update_of_ne (by wram_omega) _ _).trans (hcol_ge u (by omega))),
-        (Fin.forall_val_lt_succ hv).mpr ⟨fun u hu =>
-          ⟨(Function.update_of_ne (by have := u.isLt; wram_omega) _ _).trans
-              ((Function.update_of_ne (by omega) _ _).trans (hdone u hu).1),
-           (Function.update_of_ne (by omega) _ _).trans
-              ((Function.update_of_ne (by have := u.isLt; wram_omega) _ _).trans (hdone u hu).2)⟩,
-          ⟨by simp [vFin, Function.update_of_ne (show sepBase n + v ≠ colBase n + v by wram_omega)],
-           by simp [vFin]⟩⟩⟩)
-    s ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  have ht_eq : t = (Memory.spec 0).clientState s (iterate commitStep n n 0) := by
-    change (Memory.spec 0).clientState s (commitLeafProg n) = _
-    unfold commitLeafProg; rw [clientState_bind_read, clientState_bind, clientState_pure]
-  rw [ht_eq]
-  refine ⟨fun v => (hdone_end v v.isLt).1, fun v => ?_, fun v hvW => ?_, fun v hvW => ?_⟩
-  · rw [(hdone_end v v.isLt).2]; dsimp only [NewCol]; split_ifs <;> decide
-  · rw [(hdone_end v v.isLt).2]; dsimp only [NewCol]; rw [ite_eq_left hvW]
-    unfold guessCol; by_cases h : s.mem (guessBase n + v.val) = 2 <;> simp [h]
-  · rw [(hdone_end v v.isLt).2]; dsimp only [NewCol]; rw [ite_eq_right hvW]
-    have hc_le := hcol01 v
-    by_cases hd : s.mem (distBase n + (outIdx v).val) < splitCount n <;>
-      rcases (by omega : s.mem (colBase n + v.val) = 0 ∨ s.mem (colBase n + v.val) = 1)
-        with hc | hc <;> simp [hd, hc]
+        dsimp only
+        refine Memory.FramedTriple.read_bind (c := 6) (by wram_omega)
+          (Memory.FramedTriple.read_bind (c := 5) (by wram_omega)
+            (Memory.FramedTriple.read_bind (c := 4) (by wram_omega [hsq])
+              (Memory.FramedTriple.read_bind (c := 3) (by wram_omega)
+                (Memory.FramedTriple.read_bind (c := 2) (by wram_omega [hsq]) ?_))))
+        rw [hst_hi _ (by wram_omega) (by wram_omega), hst_hi _ (by wram_omega) (by wram_omega),
+          hst_hi _ (by wram_omega [hsq]) (by wram_omega [hsq]), hcol_ge vFin le_rfl,
+          hst_hi _ (by wram_omega [hsq]) (by wram_omega [hsq])]
+        rw [← apply_ite (fun val => Memory.write (sepBase n + v) val >>= _)]
+        simp only [← apply_ite (fun val => Memory.write (colBase n + v) val >>= fun _ =>
+          pure (v + 1))]
+        rw [hsep_val, show (if s.mem (wBase n + v) = 1 then
+            if s.mem (guessBase n + v) = 2 then 1 else 0
+            else if s.mem (distBase n + (v + n + 2)) < splitCount n then
+              if s.mem (colBase n + v) = 1 then 1 else 0
+            else if s.mem (colBase n + v) = 1 then 0 else 1) = commitCol Wset s vFin by
+          simp only [commitCol, outIdx, hw_iff, vFin]; rfl]
+        refine Memory.FramedTriple.write_bind_of_mem (c := 1) (by wram_omega)
+          (hw.of_le (by split_ifs <;> wram_omega)) (by region_omega)
+          (Memory.FramedTriple.write_bind_of_mem (c := 0) (by wram_omega)
+            (hw.of_le (by dsimp only [commitCol]; split_ifs <;> wram_omega)) (by region_omega)
+            (.pure ⟨rfl, fun u hu =>
+              (Function.update_of_ne (by omega) _ _).trans
+                ((Function.update_of_ne (by wram_omega) _ _).trans (hcol_ge u (by omega))),
+              (Fin.forall_val_lt_succ hv).mpr ⟨fun u hu =>
+                ⟨(Function.update_of_ne (by have := u.isLt; wram_omega) _ _).trans
+                    ((Function.update_of_ne (by omega) _ _).trans (hdone u hu).1),
+                  (Function.update_of_ne (by omega) _ _).trans
+                    ((Function.update_of_ne (by have := u.isLt; wram_omega) _ _).trans
+                      (hdone u hu).2)⟩,
+                ⟨by simp [vFin, X,
+                    Function.update_of_ne (show sepBase n + v ≠ colBase n + v by wram_omega)],
+                  by simp [vFin]⟩⟩⟩)))
+      fun _ t _ ⟨_, _, hdone_end⟩ _ => by
+        refine ⟨fun v => (hdone_end v v.isLt).1,
+          fun v => by
+            rw [(hdone_end v v.isLt).2]
+            dsimp only [commitCol]
+            split_ifs <;> decide,
+          fun v hvW => by
+            rw [(hdone_end v v.isLt).2]
+            dsimp only [commitCol]
+            rw [ite_eq_left hvW]
+            unfold guessCol
+            by_cases h : s.mem (guessBase n + v.val) = 2 <;> simp [h],
+          fun v hvW => by
+            rw [(hdone_end v v.isLt).2]
+            dsimp only [commitCol]
+            rw [ite_eq_right hvW]
+            by_cases hd : s.mem (distBase n + (outIdx v).val) < splitCount n <;>
+              by_cases hc : s.mem (colBase n + v.val) = 1 <;> simp [hd, hc]⟩)
+    subset_rfl fun _ _ h _ => .pure h
 
 end Cslib.Algorithms.WordRAM.OddCycleTransversal

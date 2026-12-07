@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 import CslibFrontier.Computability.GenericRAM.Native.Certificate
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -28,6 +30,8 @@ is independent of the callback.
 
 * `Turing.MultiTapeTM.ComputableInO.exists_map_queries_bound`: separate callback time,
   workspace and answer sizes on polynomial-time prepared queries.
+* `Turing.MultiTapeTM.ComputableInO.exists_mapRange`: map a `ComputableInO` callback with
+  `PolyBounded` workspace and uniform per-index time bound over `List.range (m x)`.
 * `Turing.MultiTapeTM.ComputableInO.polynomial_queries`: polynomially many queries preserve a
   common running-time factor and polynomial workspace.
 * `Turing.MultiTapeTM.ComputableInO.polynomial_postprocessing`: polynomial postprocessing has
@@ -117,6 +121,57 @@ theorem exists_map_queries_bound {queries : α → List β}
     have := hout x
     dsimp only [overhead, size, bytes, Function.comp_apply, id_eq] at *
     nlinarith
+
+/-- Mapping a `ComputableInO` function with `PolyBounded` workspace and uniform per-index time
+bound `R x` over `List.range (m x)` runs in `(m x + 1) * (R x + P x)` time and `P x` workspace
+for a `PolyBounded` overhead `P`. -/
+theorem exists_mapRange {ι γ δ : Type} {encIn : ι ↪ List Bool}
+    {encC : γ ↪ List Bool} {encB : δ ↪ List Bool} {m : ι → ℕ} {ctx : ι → γ} {f : γ × ℕ → δ}
+    (hm : ComputableInPolyTime m encIn encUnary) (hctx : ComputableInPolyTime ctx encIn encC)
+    {Tf Sf : γ × ℕ → ℕ} (hSf : PolyBounded (fun p => (encProd encC encUnary p).length) Sf)
+    (hcf : ComputableInO f (encProd encC encUnary) encB Tf Sf)
+    (R : ι → ℕ) (hR : ∀ x, ∀ i < m x, Tf (ctx x, i) ≤ R x) :
+    ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
+      ComputableInO (fun x => (List.range (m x)).map fun i => f (ctx x, i))
+        encIn (encList encB) (fun x => (m x + 1) * (R x + P x)) P := by
+  let queries (x : ι) : List (γ × ℕ) := (List.range (m x)).map fun i => (ctx x, i)
+  have hq : ComputableInPolyTime queries encIn (encList (encProd encC encUnary)) :=
+    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hm)
+      ((hctx.comp (ComputableInPolyTime.fst encIn encUnary)).prod
+        (ComputableInPolyTime.snd encIn encUnary))
+  obtain ⟨P₀, hP₀, hbound⟩ := exists_map_queries_bound hq
+  obtain ⟨cs, ds, hSf_le⟩ := hSf.exists_le
+  obtain ⟨ce, hce⟩ := hcf.length_le
+  let L_el (x : ι) : ℕ := 2 * (encC (ctx x)).length + 2 * m x + 1
+  let Q (x : ι) : ℕ := cs * (L_el x + 1) ^ ds
+  let L (x : ι) : ℕ := ce * (Q x + 1)
+  have hSf_mem (x : ι) (q : γ × ℕ) (hqm : q ∈ queries x) : Sf q ≤ Q x := by
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hqm
+    have hi_lt := List.mem_range.mp hi
+    have hlen : (encProd encC encUnary (ctx x, i)).length ≤ L_el x := by
+      simp only [length_encProd, encUnary_apply, List.length_replicate, L_el]; omega
+    exact (hSf_le (ctx x, i)).trans
+      (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) ds))
+  have hcomp := hbound f Tf Sf hcf R Q L
+    (fun x q hqm => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hqm
+      exact hR x i (List.mem_range.mp hi))
+    hSf_mem
+    (fun x q hqm =>
+      (hce q).trans (Nat.mul_le_mul_left ce (Nat.add_le_add_right (hSf_mem x q hqm) 1)))
+  have hP₀_pb : PolyBounded (fun x => (encIn x).length) (fun x => P₀ (encIn x).length) :=
+    PolyBounded.of_polynomiallyBounded _ hP₀
+  let P (x : ι) : ℕ := P₀ (encIn x).length + Q x + m x * (L x + 1)
+  have hP_pb : PolyBounded (fun x => (encIn x).length) P := by growth_poly
+  have hqlen (x : ι) : (queries x).length = m x := by
+    simp only [queries, List.length_map, List.length_range]
+  refine ⟨P, hP_pb, (hcomp.of_enc_eq fun x => congrArg (encList encB) (by
+    simp only [queries, List.map_map]; rfl)).mono_le (fun x => ?_) (fun x => ?_)⟩
+  · rw [hqlen]
+    have hpre := Nat.le_mul_of_pos_left (P₀ (encIn x).length) (Nat.succ_pos (m x))
+    dsimp only [P]
+    nlinarith
+  · rw [hqlen]
 
 /-- Compute a polynomial-size list of answers while preserving the common running-time factor.
 The constants `e`, `b`, and the resulting `d` are fixed before the input `x`. -/
