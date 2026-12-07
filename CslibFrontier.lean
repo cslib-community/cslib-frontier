@@ -10866,6 +10866,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Circuit.Boolean.Spira
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual
 public import CslibFrontier.Computability.Complexity.Classes.MIP.NEXP
+public import CslibFrontier.Foundations.Geometry.CAT0.MetricGraphConeCAT0
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Frame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Segments
