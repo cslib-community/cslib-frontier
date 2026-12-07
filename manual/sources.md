@@ -210,6 +210,22 @@ Susanne Albers, Bernhard von Stengel and Ralph Werchner.
 Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
 Cited by [ListUpdate/Comb.lean](../CslibFrontier/DataStructure/ListUpdate/Comb.lean) for the `COMB` (`4/5 * BIT + 1/5 * Timestamp(0)`) strategy and its `8/5`-competitiveness against oblivious adversaries.
 
+<a id="alekhnovichjohannsenpitassiurquhart2007"></a>
+## alekhnovichjohannsenpitassiurquhart2007
+
+Michael Alekhnovich, Jan Johannsen, Toniann Pitassi and Alasdair Urquhart.
+"An Exponential Separation between Regular and General Resolution."
+*Theory of Computing* 3(5), 81–102, 2007 (bibliography key `AlekhnovichJohannsenPitassiUrquhart2007`). https://doi.org/10.4086/toc.2007.v003a005 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal page locators are asserted here.
+Cited by [Regular.lean](../CslibFrontier/Logics/Propositional/Resolution/Regular.lean) for the stone-formula paradigm separating regular and general Resolution (`regular_ssubset_general`, formalized via the binary-stone variant `binaryStoneCNF` on `xorPreds`).
+
+<a id="alekhnovichrazborov2008"></a>
+## alekhnovichrazborov2008
+
+Michael Alekhnovich and Alexander A. Razborov.
+"Resolution Is Not Automatizable Unless W[P] Is Tractable."
+*SIAM Journal on Computing* 38(4), 1347–1363, 2008 (bibliography key `AlekhnovichRazborov2008`; preliminary version FOCS 2001, 210–219). https://doi.org/10.1137/06066850X . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are asserted here.
+Cited by [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/RegularUB.lean) for context on Resolution automatability and treewidth-parameterized upper bounds on Tseitin formulas.
+
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
 
@@ -3674,6 +3690,14 @@ Sandy Irani.
 *Information Processing Letters* 38(6), 301–306, 1991. https://doi.org/10.1016/0020-0190(91)90086-W . Crossref metadata checked on 2026-11-07; the full text was not inspected in this pass.
 The manual uses it only as the place where secondary sources say the deterministic `2n/(n+1)` list-update lower bound of Karp and Raghavan is reported.
 
+<a id="itsyksonsmirnov2026"></a>
+## itsyksonsmirnov2026
+
+Dmitry Itsykson and Petr Smirnov.
+"Resolution Is Automatable on Tseitin Formulas."
+Electronic Colloquium on Computational Complexity (ECCC), Report TR26-332, 2026 (bibliography key `ItsyksonSmirnov2026`). https://eccc.weizmann.ac.il/report/2026/332/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal page locators are asserted here.
+Cited by [Inseparable.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/Inseparable.lean), [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/RegularUB.lean), and [TreewidthLB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/TreewidthLB.lean) for treewidth inseparability, bridge-block reduction, multigraph cycle-space rank bounds, treewidth-parameterized regular Resolution upper bounds, and unconditional `2 ^ Ω(tw(G))` regular Resolution lower bounds on Tseitin formulas.
+
 <a id="jainmahdian07"></a>
 ## jainmahdian07
 
@@ -7115,6 +7139,14 @@ Section 3.1 (printed pp. 11–13) and Section 3.2.1–3.2.3 / Figure 2 (printed 
 For the Figure 2 bounded-retry signing loop (Section 3.2.1--3.2.3 / Figure 2, printed pp. 13--17), `CslibFrontier.Crypto.Protocols.UOV.VinegarRetry` formalizes the exact finite-field matrix singularity probability `1 - prod_{k < m} (1 - q^(-(k+1)))`, the `(q - 1)^(-1)` upper bound, Figure 2 `K = 256` retry bounds (`< 2^(-2046)` over `F256` and `< 2^(-1000)` over `F16`), exact conditional preimage uniformity over `nonsingularPreimages` via `Cslib.OracleComp.retrySome`, unconditional uniform-`mixedBlock` distribution and Markov bad-key bounds over `blockKeyGen` (`blockKeyTrapdoorSystem`), and unconditional `CloseTo` / `PS` retry-cap lifting composed with `UOV.HashAndSign.eufCmaGame_saltedScheme_succProbability_le`.
 As an idealization relative to Section 3.2.1--3.2.3 / Figure 2, `blockVinegarAttempt` models candidate vinegar draws as independent uniform samples rather than deterministic pseudorandom `Expand_v` expansion keyed on secret vinegar seed, message, salt, and retry counter `ctr` (modeled as a PRF in Section 3.2.2, p. 14), and `blockKeyGen` samples algebraic `BlockKeyMaterial` directly without key-seed XOF expansion or byte packing; replacing `Expand_v` with uniform sampling is not bridged here.
 Full seed-expanded XOF algorithms, byte encodings, pseudorandom-to-uniform vinegar/key-expansion bridges, and concrete end-to-end parameter security bounds remain open under [#4987](https://github.com/cslib-community/cslib-frontier/issues/4987).
+
+<a id="urquhart1995"></a>
+## urquhart1995
+
+Alasdair Urquhart.
+"The Complexity of Propositional Proofs."
+*The Bulletin of Symbolic Logic* 1(4), 425–467, 1995 (bibliography key `Urquhart1995`). https://doi.org/10.2307/421131 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are asserted here.
+Cited by [Regular.lean](../CslibFrontier/Logics/Propositional/Resolution/Regular.lean) for the read-once decision-DAG characterization of regular Resolution and the separation of tree-like and regular Resolution.
 
 <a id="valiant77"></a>
 ## valiant77
