@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Algebra.Ring.Parity
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.List.FinRange
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Ring
 
 /-!
@@ -66,8 +64,6 @@ that `u` is not matched to both `v` and `w`.
 public section
 
 namespace Cslib.Logic.PL
-
-open Finset
 
 /-- Canonical undirected edge variable on `m` vertices (`Fin m`): ordered pairs
 `{e : Fin m × Fin m // e.1 < e.2}`. -/
@@ -232,54 +228,6 @@ theorem eval_countTwo_eq_true_iff (σ : CountEdge m → Bool) :
         cases h : σ (countEdgeOfNe u w huw) <;> simp_all
       exact hvw.ne (hhi u v w huv huw hv hw)
 
-/-- Any fixed-point-free involution on `Fin m` forces `Even m` (the active matched edges partition
-`Fin m` into disjoint 2-element sets). -/
-private theorem even_of_fixedPointFree_involution {m : ℕ} (f : Fin m → Fin m)
-    (hne : ∀ u, f u ≠ u) (hinv : ∀ u, f (f u) = u) : Even m := by
-  let E : Finset (CountEdge m) := Finset.univ.filter fun e => f e.val.1 = e.val.2
-  have hunion : (Finset.univ : Finset (Fin m)) = E.biUnion fun e => {e.val.1, e.val.2} := by
-    ext u
-    simp only [Finset.mem_univ, Finset.mem_biUnion, Finset.mem_insert, Finset.mem_singleton,
-      true_iff]
-    rcases lt_or_gt_of_ne (hne u) with hlt | hgt
-    · refine ⟨⟨(f u, u), hlt⟩, ?_, Or.inr rfl⟩
-      simp only [E, Finset.mem_filter, Finset.mem_univ, true_and, hinv u]
-    · refine ⟨⟨(u, f u), hgt⟩, ?_, Or.inl rfl⟩
-      simp only [E, Finset.mem_filter, Finset.mem_univ, true_and]
-  have hdisj :
-      Set.PairwiseDisjoint (E : Set (CountEdge m)) fun e => ({e.val.1,
-          e.val.2} : Finset (Fin m)) := by
-    intro e₁ he₁ e₂ he₂ hneE
-    have hf1 : f e₁.val.1 = e₁.val.2 := (Finset.mem_filter.mp he₁).2
-    have hf2 : f e₂.val.1 = e₂.val.2 := (Finset.mem_filter.mp he₂).2
-    have hf1' : f e₁.val.2 = e₁.val.1 := by rw [← hf1, hinv]
-    have hf2' : f e₂.val.2 = e₂.val.1 := by rw [← hf2, hinv]
-    change Disjoint ({e₁.val.1, e₁.val.2} : Finset (Fin m)) {e₂.val.1, e₂.val.2}
-    rw [Finset.disjoint_left]
-    intro x hx1 hx2
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hx1 hx2
-    apply hneE
-    apply Subtype.ext
-    apply Prod.ext
-    · rcases hx1 with rfl | rfl <;> rcases hx2 with h | h
-      · exact h
-      · exact absurd (hf1 ▸ h ▸ hf2' ▸ e₂.property) (not_lt.mpr e₁.property.le)
-      · exact absurd (hf2 ▸ h.symm ▸ hf1' ▸ e₁.property) (not_lt.mpr e₂.property.le)
-      · exact hf1'.symm.trans (h ▸ hf2')
-    · rcases hx1 with rfl | rfl <;> rcases hx2 with h | h
-      · rw [← hf1, h, hf2]
-      · exact absurd (hf1 ▸ h ▸ hf2' ▸ e₂.property) (not_lt.mpr e₁.property.le)
-      · exact absurd (hf2 ▸ h.symm ▸ hf1' ▸ e₁.property) (not_lt.mpr e₂.property.le)
-      · exact h
-  have hcard : m = 2 * E.card := by
-    have h1 := congrArg Finset.card hunion
-    rw [Finset.card_univ, Fintype.card_fin, Finset.card_biUnion hdisj] at h1
-    have h2 : ∑ e ∈ E, ({e.val.1, e.val.2} : Finset (Fin m)).card = ∑ _e ∈ E, 2 :=
-      Finset.sum_congr rfl fun e _ => Finset.card_pair e.property.ne
-    rw [h2, Finset.sum_const_nat (fun _ _ => rfl), mul_comm] at h1
-    exact h1
-  exact ⟨E.card, by omega⟩
-
 /-- **Unsatisfiability of `Count₂(2n + 1)`**: no Boolean assignment satisfies
 `CNF.countTwo (2 * n + 1)`. -/
 theorem not_satisfiable_countTwo (n : ℕ) : ¬ (countTwo (2 * n + 1)).Satisfiable := by
@@ -291,7 +239,11 @@ theorem not_satisfiable_countTwo (n : ℕ) : ¬ (countTwo (2 * n + 1)).Satisfiab
     have h2 : σ (countEdgeOfNe (partner u) u (hne u).symm) = true := by
       rw [countEdgeOfNe_comm]; exact hmatch u
     exact hhi (partner u) (partner (partner u)) u (hne (partner u)) (hne u).symm h1 h2
-  obtain ⟨k, hk⟩ := even_of_fixedPointFree_involution partner (fun u => (hne u).symm) hinv
+  have heven : Even (Finset.univ : Finset (Fin (2 * n + 1))).card :=
+    Finset.even_card_of_involution partner (fun _ _ => Finset.mem_univ _)
+      (fun u _ => hinv u) (fun u _ => (hne u).symm)
+  rw [Finset.card_univ, Fintype.card_fin] at heven
+  obtain ⟨k, hk⟩ := heven
   omega
 
 /-- **Satisfiability witness for even `m = 2 * k`**: pairing consecutive vertices `2 * i` and

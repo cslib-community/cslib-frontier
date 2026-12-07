@@ -13,6 +13,8 @@ public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.AlgebraicIndependent.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
+import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -66,25 +68,14 @@ open Matrix Finset
     Matrix (Fin m) (Fin n) (MvPolynomial (Fin n) R) :=
   Matrix.of fun i j => pderiv j (f i)
 
-/-- A nonzero formal partial derivative over a field strictly decreases `totalDegree`. -/
-theorem totalDegree_pderiv_lt {σ F : Type*} [Field F]
-    {g : MvPolynomial σ F} {i : σ} (hp : pderiv i g ≠ 0) :
+/-- A nonzero formal partial derivative strictly decreases `totalDegree`. -/
+theorem totalDegree_pderiv_lt {σ R : Type*} [CommSemiring R]
+    {g : MvPolynomial σ R} {i : σ} (hp : pderiv i g ≠ 0) :
     (pderiv i g).totalDegree < g.totalDegree := by
-  classical
-  have hne : (pderiv i g).support.Nonempty := MvPolynomial.support_nonempty.2 hp
-  obtain ⟨s, hs, hseq⟩ := Finset.exists_mem_eq_sup _ hne (fun s : σ →₀ ℕ => s.sum fun _ e => e)
-  have hs_ne : (pderiv i g).coeff s ≠ 0 := Finsupp.mem_support_iff.1 hs
-  rw [coeff_pderiv] at hs_ne
-  have hg_ne : g.coeff (s + Finsupp.single i 1) ≠ 0 := left_ne_zero_of_mul hs_ne
-  have hmem_g : s + Finsupp.single i 1 ∈ g.support := Finsupp.mem_support_iff.2 hg_ne
-  have hsum_add : (s + Finsupp.single i 1).sum (fun _ e => e) = (s.sum fun _ e => e) + 1 := by
-    rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
-      Finsupp.sum_single_index rfl]
-  have hle : (s + Finsupp.single i 1).sum (fun _ e => e) ≤ g.totalDegree :=
-    Finset.le_sup (f := fun d : σ →₀ ℕ => d.sum fun _ e => e) hmem_g
-  change (pderiv i g).support.sup (fun d : σ →₀ ℕ => d.sum fun _ e => e) < g.totalDegree
-  rw [hseq]
-  omega
+  have hpos : 0 < g.totalDegree := Nat.pos_of_ne_zero fun h0 => by
+    rw [totalDegree_eq_zero_iff_eq_C] at h0
+    exact hp (by rw [h0, pderiv_C])
+  exact Nat.lt_of_le_of_lt (totalDegree_pderiv_le g i) (Nat.sub_lt hpos Nat.one_pos)
 
 /-- A polynomial in `Option τ` whose support has exponent `0` in `none` lies in the image of
 `rename some`. -/
@@ -126,24 +117,6 @@ private theorem pderiv_ne_zero_of_mem_support_of_pos {σ F : Type*} [Field F] [C
   have hdg : g.coeff d ≠ 0 := Finsupp.mem_support_iff.1 hd
   have hnat : ((s i + 1 : ℕ) : F) ≠ 0 := Nat.cast_ne_zero.2 (Nat.succ_ne_zero _)
   exact mul_ne_zero hdg hnat (by simpa only [Nat.cast_add, Nat.cast_one] using hcoeff)
-
-private theorem exists_pderiv_ne_zero_of_totalDegree_pos {σ F : Type*} [Field F] [CharZero F]
-    {g : MvPolynomial σ F} (hg : g ≠ 0) (hdeg : 0 < g.totalDegree) :
-    ∃ i : σ, pderiv i g ≠ 0 := by
-  classical
-  have hne : g.support.Nonempty := MvPolynomial.support_nonempty.2 hg
-  obtain ⟨d, hd, hdeq⟩ := Finset.exists_mem_eq_sup _ hne (fun d : σ →₀ ℕ => d.sum fun _ e => e)
-  have hd_pos : 0 < d.sum (fun _ e => e) := by
-    change 0 < g.support.sup (fun s : σ →₀ ℕ => s.sum fun _ e => e) at hdeg
-    omega
-  have hex : ∃ i ∈ d.support, 0 < d i := by
-    by_contra h
-    push Not at h
-    have h0 : d.sum (fun _ e => e) = 0 :=
-      Finset.sum_eq_zero fun i hi => Nat.eq_zero_of_le_zero (h i hi)
-    omega
-  obtain ⟨i, -, hi_pos⟩ := hex
-  exact ⟨i, pderiv_ne_zero_of_mem_support_of_pos hd hi_pos⟩
 
 private theorem eq_rename_some_of_pderiv_none_eq_zero {τ F : Type*} [Field F] [CharZero F]
     {g : MvPolynomial (Option τ) F} (h0 : pderiv none g = 0) :
@@ -434,15 +407,15 @@ theorem exists_jacobian_minor_ne_zero_of_separable_relations {F : Type*} [Field 
     simpa only [Fintype.card_fin] using J_K.rank_le_height
   exact exists_submatrix_det_ne_zero_of_rank_eq (jacobianMatrix f) (le_antisymm hrank_le hrank_ge)
 
-/-- If `jacobianMatrix f` has a nonvanishing `m × m` minor over a field `F` (arbitrary
+/-- If `jacobianMatrix f` has a nonvanishing `m × m` minor over an integral domain `R` (arbitrary
 characteristic) and `aeval f g = 0`, then `aeval f (pderiv i g) = 0` for every `i : Fin m`. -/
-theorem aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero {F : Type*} [Field F] {m n : ℕ}
-    {f : Fin m → MvPolynomial (Fin n) F} {ι : Fin m ↪ Fin n}
-    (hdet : ((jacobianMatrix f).submatrix id ι).det ≠ 0) {g : MvPolynomial (Fin m) F}
+theorem aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero {R : Type*} [CommRing R] [IsDomain R]
+    {m n : ℕ} {f : Fin m → MvPolynomial (Fin n) R} {ι : Fin m ↪ Fin n}
+    (hdet : ((jacobianMatrix f).submatrix id ι).det ≠ 0) {g : MvPolynomial (Fin m) R}
     (hga : aeval f g = 0) (i : Fin m) : aeval f (pderiv i g) = 0 := by
-  let M : Matrix (Fin m) (Fin m) (MvPolynomial (Fin n) F) :=
+  let M : Matrix (Fin m) (Fin m) (MvPolynomial (Fin n) R) :=
     (jacobianMatrix f).submatrix id ι
-  let v : Fin m → MvPolynomial (Fin n) F := fun j => aeval f (pderiv j g)
+  let v : Fin m → MvPolynomial (Fin n) R := fun j => aeval f (pderiv j g)
   have hvM : v ᵥ* M = 0 := by
     funext k
     have hcr := pderiv_aeval f g (ι k)
@@ -507,16 +480,15 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero {F : Type*} [Fiel
     obtain ⟨g, hg0, hga, hgdeg⟩ := Nat.find_spec hex_rel
     have hmin : ∀ g' : MvPolynomial (Fin m) F, g' ≠ 0 → aeval f g' = 0 → d₀ ≤ g'.totalDegree :=
       fun g' hg'0 hg'a => Nat.find_min' hex_rel ⟨g', hg'0, hg'a, rfl⟩
-    have hdeg_pos : 0 < g.totalDegree := by
-      by_contra h0
-      have hdg0 : g.totalDegree = 0 := Nat.eq_zero_of_not_pos h0
-      rw [totalDegree_eq_zero_iff_eq_C] at hdg0
-      rw [hdg0, aeval_C] at hga
-      have hc0 : g.coeff 0 = 0 :=
+    have hex_pderiv : ∃ i₀ : Fin m, pderiv i₀ g ≠ 0 := by
+      by_contra hall
+      push Not at hall
+      have hgC : g = C (constantCoeff g) := eq_C_of_pderiv_eq_zero hall
+      rw [hgC, aeval_C] at hga
+      have hc0 : constantCoeff g = 0 :=
         C_injective (Fin n) F (by simpa only [algebraMap_eq, map_zero] using hga)
-      rw [hdg0, hc0, map_zero] at hg0
-      exact hg0 rfl
-    obtain ⟨i₀, hp_ne⟩ := exists_pderiv_ne_zero_of_totalDegree_pos hg0 hdeg_pos
+      exact hg0 (by rw [hgC, hc0, map_zero])
+    obtain ⟨i₀, hp_ne⟩ := hex_pderiv
     have hvi₀ : aeval f (pderiv i₀ g) = 0 :=
       aeval_pderiv_eq_zero_of_jacobian_minor_ne_zero hdet hga i₀
     have hlt := totalDegree_pderiv_lt hp_ne

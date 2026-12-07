@@ -31,7 +31,8 @@ example : Nonempty (CFIVertexOn (pathGraph 3) 0) ∧
     Fintype.card (CFIVertexOn (pathGraph 3) 0) = 10 := by
   refine ⟨CFIVertexOn.nonempty_of_connected (connected_pathGraph_add_one 2) (by decide) 0, ?_⟩
   rw [card_cfiVertexOn_eq (pathGraph 3)
-    ((connected_pathGraph_add_one 2).exists_adj (by decide))]
+    fun v => (pathGraph 3).mem_support.1
+      ((connected_pathGraph_add_one 2).preconnected.support_eq_univ.symm ▸ Set.mem_univ v)]
   decide
 
 /-- On `pathGraph 3`, twisting at `0` and `2` is isomorphic to the untwisted CFI graph, whereas

@@ -117,23 +117,6 @@ instance {f : V → ZMod 2} : DecidableEq (CFIVertexOn B f)
   | .apex _ _, .gadget _ _ _ | .apex _ _, .edge _ _ _ =>
     isFalse (by intro h; cases h)
 
-/-- Explicit equivalence between `CFIVertexOn B f` and its disjoint union of gadget, edge, and apex
-fibers. -/
-private def cfiVertexOnEquivSum (f : V → ZMod 2) :
-    (((v : V) × {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) ⊕
-      (({e : Sym2 V // e ∈ B.edgeSet} × ZMod 2) ⊕ {e : Sym2 V // e ∈ B.edgeSet})) ≃
-      CFIVertexOn B f where
-  toFun
-    | .inl ⟨v, ⟨α, hα⟩⟩ => .gadget v α hα
-    | .inr (.inl ⟨⟨e, he⟩, b⟩) => .edge e he b
-    | .inr (.inr ⟨e, he⟩) => .apex e he
-  invFun
-    | .gadget v α hα => .inl ⟨v, ⟨α, hα⟩⟩
-    | .edge e he b => .inr (.inl ⟨⟨e, he⟩, b⟩)
-    | .apex e he => .inr (.inr ⟨e, he⟩)
-  left_inv y := by rcases y with ⟨_, ⟨_, _⟩⟩ | ⟨⟨_, _⟩, _⟩ | ⟨_, _⟩ <;> rfl
-  right_inv x := by cases x <;> rfl
-
 instance {f : V → ZMod 2} : Fintype (CFIVertexOn B f) :=
   Fintype.ofEquiv
     (((v : V) × {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) ⊕
@@ -183,7 +166,11 @@ each vertex `v` contributes `2 ^ (B.degree v - 1)` gadget vertices and each edge
 `3` vertices (two edge vertices and one apex). -/
 theorem card_cfiVertexOn_eq {f : V → ZMod 2} (hdeg : ∀ v : V, ∃ w : V, B.Adj v w) :
     Fintype.card (CFIVertexOn B f) = (∑ v : V, 2 ^ (B.degree v - 1)) + 3 * B.edgeFinset.card := by
-  rw [Fintype.card_congr (cfiVertexOnEquivSum B f).symm, Fintype.card_sum, Fintype.card_sigma,
+  have hcard : Fintype.card (CFIVertexOn B f) =
+      Fintype.card (((v : V) × {α : {w : V // B.Adj v w} → ZMod 2 // ∑ w, α w = f v}) ⊕
+        (({e : Sym2 V // e ∈ B.edgeSet} × ZMod 2) ⊕ {e : Sym2 V // e ∈ B.edgeSet})) :=
+    Finset.card_map _
+  rw [hcard, Fintype.card_sum, Fintype.card_sigma,
     Fintype.card_sum, Fintype.card_prod, ZMod.card]
   have hedge : Fintype.card {e : Sym2 V // e ∈ B.edgeSet} = B.edgeFinset.card := by
     rw [← Set.toFinset_card]
@@ -201,15 +188,10 @@ theorem card_cfiVertexOn_eq {f : V → ZMod 2} (hdeg : ∀ v : V, ∃ w : V, B.A
   omega
 
 omit [DecidableEq V] in
-/-- Whenever `B` is connected on at least `2` vertices, every vertex has a neighbor. -/
-theorem Connected.exists_adj {B : SimpleGraph V} (hB : B.Connected) (hV : 2 ≤ Fintype.card V)
-    (v : V) : ∃ w : V, B.Adj v w := by
+private theorem connected_exists_adj {B : SimpleGraph V} (hB : B.Connected)
+    (hV : 2 ≤ Fintype.card V) (v : V) : ∃ w : V, B.Adj v w := by
   have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1 (by omega)
-  obtain ⟨u, huv⟩ := exists_ne v
-  obtain ⟨p⟩ := hB v u
-  cases p with
-  | nil => exact absurd rfl huv.symm
-  | cons hadj _ => exact ⟨_, hadj⟩
+  exact B.mem_support.1 (hB.preconnected.support_eq_univ.symm ▸ Set.mem_univ v)
 
 /-- Whenever `B` is connected on at least `2` vertices, `CFIVertexOn B f` is nonempty. -/
 theorem CFIVertexOn.nonempty_of_connected {B : SimpleGraph V} [DecidableRel B.Adj]
@@ -217,7 +199,7 @@ theorem CFIVertexOn.nonempty_of_connected {B : SimpleGraph V} [DecidableRel B.Ad
     Nonempty (CFIVertexOn B f) := by
   have : Nonempty V := Fintype.card_pos_iff.1 (by omega)
   obtain ⟨v⟩ := ‹Nonempty V›
-  obtain ⟨w, hvw⟩ := hB.exists_adj hV v
+  obtain ⟨w, hvw⟩ := connected_exists_adj hB hV v
   exact ⟨.apex s(v, w) hvw⟩
 
 end FintypeAndCard
@@ -878,7 +860,8 @@ private theorem eq_of_forall_mem_edgeSet_iff (hB : B.Connected) (hV : 3 ≤ Fint
 
 private noncomputable def defaultDirOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V) (v : V) :
     {w : V // B.Adj v w} :=
-  ⟨(hB.exists_adj (by omega) v).choose, (hB.exists_adj (by omega) v).choose_spec⟩
+  ⟨(connected_exists_adj hB (by omega) v).choose,
+    (connected_exists_adj hB (by omega) v).choose_spec⟩
 
 private noncomputable def defaultGadgetOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     (f : V → ZMod 2) (v : V) : CFIVertexOn B f :=
@@ -975,19 +958,25 @@ private noncomputable def isoBaseEquivOn (hB : B.Connected) (hV : 3 ≤ Fintype.
   left_inv := gadgetBaseOn_symm_defaultGadgetOn hB hV φ
   right_inv := gadgetBaseOn_symm_defaultGadgetOn hB hV φ.symm
 
-private theorem map_mem_edgeSet_isoBaseEquivOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
+private theorem exists_iso_apexOn_eq (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) {e : Sym2 V} (he : e ∈ B.edgeSet) :
-    e.map (isoBaseEquivOn hB hV φ) ∈ B.edgeSet := by
+    ∃ he' : e.map (isoBaseEquivOn hB hV φ) ∈ B.edgeSet,
+      φ (.apex e he) = .apex (e.map (isoBaseEquivOn hB hV φ)) he' := by
   set π := isoBaseEquivOn hB hV φ
   obtain ⟨e', he', hφe⟩ := exists_apex_eq_of_isApexLikeOn hB hV
     (φ.isApexLikeOn (isApexLikeOn_apex e he))
-  have heq : e' = e.map π := by
+  obtain rfl : e' = e.map π := by
     ext z
     obtain ⟨u, rfl⟩ := π.surjective z
     obtain ⟨β, hβ, hv'⟩ := exists_iso_defaultGadgetOn_eq hB hV φ (v' := π u) rfl
     simp only [← nearApexOn_gadget_apex (π u) β hβ e' he', ← hv', ← hφe, φ.nearApexOn_iff,
       defaultGadgetOn, nearApexOn_gadget_apex, Sym2.mem_map, π.injective.eq_iff, exists_eq_right]
-  exact heq ▸ he'
+  exact ⟨he', hφe⟩
+
+private theorem map_mem_edgeSet_isoBaseEquivOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
+    {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) {e : Sym2 V} (he : e ∈ B.edgeSet) :
+    e.map (isoBaseEquivOn hB hV φ) ∈ B.edgeSet :=
+  (exists_iso_apexOn_eq hB hV φ he).1
 
 private theorem isoBaseEquivOn_adj_iff (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (v w : V) :
@@ -1005,17 +994,8 @@ private theorem isoBaseEquivOn_adj_iff (hB : B.Connected) (hV : 3 ≤ Fintype.ca
 private theorem iso_apply_apexOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) (e : Sym2 V) (he : e ∈ B.edgeSet) :
     φ (.apex e he) =
-      .apex (e.map (isoBaseEquivOn hB hV φ)) (map_mem_edgeSet_isoBaseEquivOn hB hV φ he) := by
-  set π := isoBaseEquivOn hB hV φ
-  obtain ⟨e', he', hφe⟩ := exists_apex_eq_of_isApexLikeOn hB hV
-    (φ.isApexLikeOn (isApexLikeOn_apex e he))
-  obtain rfl : e' = e.map π := by
-    ext z
-    obtain ⟨u, rfl⟩ := π.surjective z
-    obtain ⟨β, hβ, hv'⟩ := exists_iso_defaultGadgetOn_eq hB hV φ (v' := π u) rfl
-    simp only [← nearApexOn_gadget_apex (π u) β hβ e' he', ← hv', ← hφe, φ.nearApexOn_iff,
-      defaultGadgetOn, nearApexOn_gadget_apex, Sym2.mem_map, π.injective.eq_iff, exists_eq_right]
-  exact hφe
+      .apex (e.map (isoBaseEquivOn hB hV φ)) (map_mem_edgeSet_isoBaseEquivOn hB hV φ he) :=
+  (exists_iso_apexOn_eq hB hV φ he).2
 
 private theorem zmod_two_eq_add_of_ne_on {c₀ c₁ : ZMod 2} (hne : c₀ ≠ c₁) (b : ZMod 2) :
     (if b = 0 then c₀ else c₁) = b + c₀ := by

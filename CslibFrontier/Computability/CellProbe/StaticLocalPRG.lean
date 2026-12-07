@@ -941,7 +941,7 @@ private theorem descFactorial_succ_left {n t : ℕ} (hn : 1 ≤ n) :
 
 /-- Exact binomial–falling-factorial identity:
 `C(S, r) * r.descFactorial t = C(S - t, r - t) * S.descFactorial t` for `t ≤ r ≤ S`. -/
-theorem choose_mul_descFactorial {S r t : ℕ} (htr : t ≤ r) (hrS : r ≤ S) :
+private theorem choose_mul_descFactorial {S r t : ℕ} (htr : t ≤ r) (hrS : r ≤ S) :
     Nat.choose S r * r.descFactorial t = Nat.choose (S - t) (r - t) * S.descFactorial t := by
   induction t generalizing S r with
   | zero => simp
@@ -1001,13 +1001,6 @@ private theorem pow_le_descFactorial {r t : ℕ} (htr : t ≤ r) :
       exact ih (by omega)
     exact Nat.mul_le_mul h1 h2
 
-private theorem descFactorial_le_pow (S t : ℕ) : S.descFactorial t ≤ S ^ t := by
-  induction t with
-  | zero => simp
-  | succ t ih =>
-    rw [Nat.descFactorial_succ, pow_succ']
-    exact Nat.mul_le_mul (Nat.sub_le S t) ih
-
 /-- **Siegel cell-sampling power inequality:** under the hypotheses of `siegel_cell_sampling_lb`,
 `N * (r + 1 - t) ^ t < K * S ^ t` (yielding `S = Ω(N ^ (1 / t) * K ^ (1 - 1 / t) / w)`). -/
 theorem siegel_cell_sampling_pow_lb {D : Type} {N S w t K r : ℕ}
@@ -1019,7 +1012,7 @@ theorem siegel_cell_sampling_pow_lb {D : Type} {N S w t K r : ℕ}
   have h2 : N * (r + 1 - t) ^ t ≤ N * r.descFactorial t :=
     Nat.mul_le_mul_left N (pow_le_descFactorial htr)
   have h3 : K * S.descFactorial t ≤ K * S ^ t :=
-    Nat.mul_le_mul_left K (descFactorial_le_pow S t)
+    Nat.mul_le_mul_left K (Nat.descFactorial_le_pow S t)
   exact lt_of_le_of_lt h2 (lt_of_lt_of_le h1 h3)
 
 /-- **Adaptive Siegel cell-sampling lift:** every adaptive depth-`t` `StaticScheme` solving a
@@ -1086,12 +1079,11 @@ private def cellDeg {D : Type} {N S : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (E : Finset (Fin N)) (v : Fin S) : ℕ :=
   (E.filter fun q => v ∈ edgeEnds P q).card
 
-/-- Peeling lemma: any multigraph `(V, E)` of non-loop edges with `2 * |V| < |E|` contains a
-non-empty subgraph `(V', E')` of minimum degree at least `3`. -/
+/-- Peeling lemma: any multigraph `(V, E)` with `2 * |V| < |E|` contains a non-empty subgraph
+`(V', E')` of minimum degree at least `3`. -/
 private theorem exists_minDegree_ge_three
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
     (V : Finset (Fin S)) (E : Finset (Fin N))
-    (hnoLoop : ∀ q ∈ E, P.cells q ⟨0, by decide⟩ ≠ P.cells q ⟨1, by decide⟩)
     (hV : ∀ q ∈ E, edgeEnds P q ⊆ V)
     (hdense : 2 * V.card < E.card) :
     ∃ (V' : Finset (Fin S)) (E' : Finset (Fin N)),
@@ -1121,8 +1113,7 @@ private theorem exists_minDegree_ge_three
         rw [Finset.mem_erase]
         exact ⟨fun hxv => hq.2 (hxv ▸ hx), hV q hq.1 hx⟩
       obtain ⟨V', E', hV'sub, hE'sub, hV'ne, hV'ends, hmin⟩ :=
-        ih V₁.card hcardV₁ V₁ E₁ (fun q hq => hnoLoop q (Finset.mem_filter.mp hq).1)
-          hV₁ hdense₁ rfl
+        ih V₁.card hcardV₁ V₁ E₁ hV₁ hdense₁ rfl
       exact ⟨V', E', hV'sub.trans (Finset.erase_subset v V),
         hE'sub.trans (Finset.filter_subset _ E), hV'ne, hV'ends, hmin⟩
 
@@ -1674,8 +1665,7 @@ theorem static_cellProbe_twoProbe_quadratic_break_lb
     simp only [Finset.card_univ, Fintype.card_fin]
     omega
   obtain ⟨V', E', _, hE'sub, ⟨v₀, hv₀⟩, hV'ends, hminDeg⟩ :=
-    exists_minDegree_ge_three P Finset.univ E_2
-      (fun q hq => (Finset.mem_filter.mp hq).2) (fun _ _ => Finset.subset_univ _) hE2_dense
+    exists_minDegree_ge_three P Finset.univ E_2 (fun _ _ => Finset.subset_univ _) hE2_dense
   have hnoLoop' : ∀ q ∈ E', P.cells q ⟨0, by decide⟩ ≠ P.cells q ⟨1, by decide⟩ :=
     fun q hq => (Finset.mem_filter.mp (hE'sub hq)).2
   set L := Nat.log 2 S + 1

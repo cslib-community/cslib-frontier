@@ -12,12 +12,16 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArcsinSeries
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Block
+import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -41,7 +45,8 @@ engine behind Gil Cohen's expander-walk and polarizing-walk fooling theorems ([C
 2. **Disjoint-block signed level-`k` cancellation (`abs_sum_disjoint_fourierCoeff_polySign_le`):**
    Embedding `k` pairwise disjoint coordinate blocks `B₀, …, B_{k-1} ⊆ Fin n` into the `k` blocks
    of `xorMajority k (2 * m + 1)`, dividing by the singleton majority coefficient
-   `C(2 m, m) / 4 ^ m ≥ 1 / √(4 m + 1)` (`four_pow_sq_le_mul_choose_sq`), and sending `m → ∞`
+   `C(2 m, m) / 4 ^ m ≥ 1 / √(2 * (2 * m + 1))` (from
+   `Real.two_div_le_sq_centralBinom_div_four_pow`), and sending `m → ∞`
    (using `Cslib.BitString.abs_fourierCoeff_signVal_majority_le_of_card_le` to kill all blocks of
    size `≥ 3` at rate `O(1 / m)`) yields, for every `p ∈ lowDegree (ZMod 2) (Fin n) d` and every
    `v : Fin k → Fin n → ℝ` with `|v a i| ≤ 1`:
@@ -78,27 +83,12 @@ open scoped BigOperators
 
 /-! ### 1. Affine and additive invariance of `lowDegree (ZMod 2)` -/
 
-private theorem bitVal_zmod2_xor (a b : Bool) :
-    bitVal (ZMod 2) (xor a b) = bitVal (ZMod 2) a + bitVal (ZMod 2) b := by
-  cases a <;> cases b <;> decide
-
 private theorem bitVal_zmod2_parityOn {m : ℕ} (A : Finset (Fin m)) (w : BitString m) :
     bitVal (ZMod 2) (parityOn A w) = ∑ j ∈ A, bitVal (ZMod 2) (w j) := by
   induction A using Finset.induction_on with
   | empty => simp [parityOn, bitVal]
   | insert j s hj ih =>
-    rw [parityOn_insert hj, sum_insert hj, bitVal_zmod2_xor, ih]
-
-/-- Every degree-`0` `ZMod 2`-polynomial on `BitString n` is constant. -/
-theorem exists_const_of_mem_lowDegree_zero {n : ℕ} {p : BitString n → ZMod 2}
-    (hp : p ∈ lowDegree (ZMod 2) (Fin n) 0) : ∃ c : ZMod 2, p = fun _ => c := by
-  rw [lowDegree] at hp
-  refine Submodule.span_induction ?_ ⟨0, rfl⟩ ?_ ?_ hp
-  · rintro _ ⟨S, hS, rfl⟩
-    have hS0 : S = ∅ := card_eq_zero.1 (Nat.le_zero.1 hS)
-    exact ⟨1, by simp [hS0]; rfl⟩
-  · rintro _ _ _ _ ⟨c₁, rfl⟩ ⟨c₂, rfl⟩; exact ⟨c₁ + c₂, rfl⟩
-  · rintro a _ _ ⟨c, rfl⟩; exact ⟨a * c, rfl⟩
+    rw [parityOn_insert hj, sum_insert hj, bitVal_xor_of_char_two, ih]
 
 /-- Substituting any `ZMod 2`-affine map `w ↦ fun i => xor (c i) (parityOn (A i) w)` preserves
 `lowDegree (ZMod 2) · d`. -/
@@ -113,7 +103,7 @@ theorem comp_affine_mem_lowDegree {n m d : ℕ} (A : Fin n → Finset (Fin m)) (
         (fun _ => bitVal (ZMod 2) (c i)) +
           ∑ j ∈ A i, fun w : BitString m => bitVal (ZMod 2) (w j) := by
       funext w
-      simp only [L, Pi.add_apply, Finset.sum_apply, bitVal_zmod2_xor, bitVal_zmod2_parityOn]
+      simp only [L, Pi.add_apply, Finset.sum_apply, bitVal_xor_of_char_two, bitVal_zmod2_parityOn]
     rw [heq]
     exact Submodule.add_mem _ (const_mem_lowDegree 1 _)
       (Submodule.sum_mem _ fun j _ => bitVal_mem_lowDegree j)
@@ -161,70 +151,19 @@ theorem comp_addHom_mem_lowDegree {n m d : ℕ} (L : BitString m →+ BitString 
 
 /-! ### 2. Central binomial lower bound and majority Fourier decay -/
 
-/-- Elementary central binomial lower bound `4 ^ (2 * m) ≤ (4 * m + 1) * C(2 * m, m) ^ 2`. -/
-private theorem four_pow_sq_le_mul_choose_sq (m : ℕ) :
-    (4 : ℝ) ^ (2 * m) ≤ (4 * (m : ℝ) + 1) * ((2 * m).choose m : ℝ) ^ 2 := by
-  induction m with
-  | zero => norm_num
-  | succ m ih =>
-    have hstep : ((2 * (m + 1)).choose (m + 1) : ℝ) * ((m : ℝ) + 1) =
-        2 * (2 * (m : ℝ) + 1) * ((2 * m).choose m : ℝ) := by
-      have hnat : (2 * (m + 1)).choose (m + 1) * (m + 1) =
-          2 * (2 * m + 1) * (2 * m).choose m := by
-        have h1 := Nat.add_one_mul_choose_eq (2 * m + 1) m
-        have h2 := Nat.add_one_mul_choose_eq (2 * m) m
-        have hsym : (2 * m + 1).choose (m + 1) = (2 * m + 1).choose m := by
-          rw [← Nat.choose_symm (by omega : m ≤ 2 * m + 1)]
-          congr 1; omega
-        rw [show 2 * (m + 1) = 2 * m + 1 + 1 by omega]
-        rw [hsym] at h2
-        have hmul : (2 * m + 1 + 1).choose (m + 1) * (m + 1) * (m + 1) =
-            2 * (2 * m + 1) * (2 * m).choose m * (m + 1) := by
-          calc (2 * m + 1 + 1).choose (m + 1) * (m + 1) * (m + 1)
-              = (2 * m + 1 + 1) * (2 * m + 1).choose m * (m + 1) := by rw [← h1]
-            _ = 2 * (m + 1) * ((2 * m + 1).choose m * (m + 1)) := by ring
-            _ = 2 * (m + 1) * ((2 * m + 1) * (2 * m).choose m) := by rw [← h2]
-            _ = 2 * (2 * m + 1) * (2 * m).choose m * (m + 1) := by ring
-        exact Nat.eq_of_mul_eq_mul_right (Nat.succ_pos m) hmul
-      exact_mod_cast hnat
-    have hm1 : (0 : ℝ) < (m : ℝ) + 1 := by positivity
-    have hsq_eq : ((2 * (m + 1)).choose (m + 1) : ℝ) ^ 2 * ((m : ℝ) + 1) ^ 2 =
-        4 * (2 * (m : ℝ) + 1) ^ 2 * ((2 * m).choose m : ℝ) ^ 2 := by
-      calc ((2 * (m + 1)).choose (m + 1) : ℝ) ^ 2 * ((m : ℝ) + 1) ^ 2
-          = (((2 * (m + 1)).choose (m + 1) : ℝ) * ((m : ℝ) + 1)) ^ 2 := (mul_pow _ _ 2).symm
-        _ = (2 * (2 * (m : ℝ) + 1) * ((2 * m).choose m : ℝ)) ^ 2 := by rw [hstep]
-        _ = 4 * (2 * (m : ℝ) + 1) ^ 2 * ((2 * m).choose m : ℝ) ^ 2 := by ring
-    have hpoly : (4 * (m : ℝ) + 1) * (2 * (m : ℝ) + 2) ^ 2 ≤
-        (4 * ((m : ℝ) + 1) + 1) * (2 * (m : ℝ) + 1) ^ 2 := by nlinarith
-    have hmul : (4 : ℝ) ^ (2 * (m + 1)) * ((m : ℝ) + 1) ^ 2 ≤
-        (4 * ((m + 1 : ℕ) : ℝ) + 1) * ((2 * (m + 1)).choose (m + 1) : ℝ) ^ 2 *
-          ((m : ℝ) + 1) ^ 2 := by
-      rw [Nat.cast_add, Nat.cast_one, mul_assoc, hsq_eq,
-        show 2 * (m + 1) = 2 * m + 2 by omega, pow_add, show (4 : ℝ) ^ 2 = 16 by norm_num]
-      have h1 : (4 : ℝ) ^ (2 * m) * 16 * ((m : ℝ) + 1) ^ 2 =
-          4 * (2 * (m : ℝ) + 2) ^ 2 * (4 : ℝ) ^ (2 * m) := by ring
-      rw [h1]
-      calc 4 * (2 * (m : ℝ) + 2) ^ 2 * (4 : ℝ) ^ (2 * m)
-          ≤ 4 * (2 * (m : ℝ) + 2) ^ 2 * ((4 * (m : ℝ) + 1) * ((2 * m).choose m : ℝ) ^ 2) :=
-            mul_le_mul_of_nonneg_left ih (by positivity)
-        _ = 4 * ((4 * (m : ℝ) + 1) * (2 * (m : ℝ) + 2) ^ 2) * ((2 * m).choose m : ℝ) ^ 2 := by ring
-        _ ≤ 4 * ((4 * ((m : ℝ) + 1) + 1) * (2 * (m : ℝ) + 1) ^ 2) *
-              ((2 * m).choose m : ℝ) ^ 2 := by gcongr
-        _ = (4 * ((m : ℝ) + 1) + 1) * (4 * (2 * (m : ℝ) + 1) ^ 2 *
-              ((2 * m).choose m : ℝ) ^ 2) := by ring
-    exact le_of_mul_le_mul_right hmul (by positivity)
-
 private theorem inv_sqrt_two_le_sqrt_mul_choose_div (m : ℕ) :
     1 / Real.sqrt 2 ≤ Real.sqrt ((2 * m + 1 : ℕ) : ℝ) * (((2 * m).choose m : ℝ) / 4 ^ m) := by
-  have hsq := four_pow_sq_le_mul_choose_sq m
-  have h1 : (1 : ℝ) ≤ (4 * (m : ℝ) + 1) * (((2 * m).choose m : ℝ) / 4 ^ m) ^ 2 := by
-    rw [div_pow, mul_div_assoc', one_le_div (by positivity), ← pow_mul, mul_comm m 2]
-    exact hsq
-  have h2 : (4 * (m : ℝ) + 1) ≤ 2 * ((2 * m + 1 : ℕ) : ℝ) := by push_cast; linarith
+  have hwallis := Real.two_div_le_sq_centralBinom_div_four_pow m
+  rw [Nat.centralBinom_eq_two_mul_choose] at hwallis
+  have hpi : Real.pi < 4 := Real.pi_lt_four
+  have hpi_pos : 0 < Real.pi := Real.pi_pos
+  have hden : (0 : ℝ) < 2 * (m : ℝ) + 1 := by positivity
+  have h1 : (1 / 2 : ℝ) / (2 * (m : ℝ) + 1) ≤ 2 / (Real.pi * (2 * (m : ℝ) + 1)) := by
+    rw [div_div, div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith
   have h3 : (1 / 2 : ℝ) ≤ ((2 * m + 1 : ℕ) : ℝ) * (((2 * m).choose m : ℝ) / 4 ^ m) ^ 2 := by
-    have : (1 : ℝ) ≤ 2 * ((2 * m + 1 : ℕ) : ℝ) * (((2 * m).choose m : ℝ) / 4 ^ m) ^ 2 :=
-      h1.trans (mul_le_mul_of_nonneg_right h2 (sq_nonneg _))
-    linarith
+    have hle := (div_le_iff₀ hden).1 (h1.trans hwallis)
+    cast_linarith [hle]
   have h4 := Real.sqrt_le_sqrt h3
   rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_mul (Nat.cast_nonneg _),
     Real.sqrt_sq (by positivity)] at h4
@@ -733,63 +672,6 @@ private theorem abs_sum_disjoint_fourierCoeff_polySign_sign_le {n k d : ℕ} (hk
     linarith
   linarith [hbound m hm_ge]
 
-/-- Multiaffine corner principle: if `F : (ι → ℝ) → ℝ` is affine in every coordinate individually
-and bounded by `M` at every `±1` corner, then `|F v| ≤ M` on all of `[-1, 1] ^ ι`. -/
-private theorem abs_le_of_multiaffine {ι : Type*} [Finite ι] [DecidableEq ι]
-    (F : (ι → ℝ) → ℝ) (M : ℝ)
-    (haff : ∀ (v : ι → ℝ) (i : ι) (t : ℝ),
-      F (Function.update v i t) =
-        ((1 + t) / 2) * F (Function.update v i 1) +
-        ((1 - t) / 2) * F (Function.update v i (-1)))
-    (hcorner : ∀ s : ι → Bool, |F (fun i => signVal (s i))| ≤ M)
-    (v : ι → ℝ) (hv : ∀ i, |v i| ≤ 1) :
-    |F v| ≤ M := by
-  let : Fintype ι := Fintype.ofFinite ι
-  have haux : ∀ (S : Finset ι) (u : ι → ℝ),
-      (∀ i, |u i| ≤ 1) → (∀ i ∉ S, u i = 1 ∨ u i = -1) → |F u| ≤ M := by
-    intro S
-    induction S using Finset.induction_on with
-    | empty =>
-      intro u _ hpm
-      let s : ι → Bool := fun i => decide (u i = -1)
-      have hu : u = fun i => signVal (s i) := funext fun i => by
-        rcases hpm i (notMem_empty i) with h1 | hm1
-        · simp [s, h1, signVal]
-        · simp [s, hm1, signVal]
-      rw [hu]
-      exact hcorner s
-    | insert i S hi ih =>
-      intro u hu hpm
-      have hui : |u i| ≤ 1 := hu i
-      have h1 : 0 ≤ (1 + u i) / 2 := by linarith [(abs_le.1 hui).1]
-      have h2 : 0 ≤ (1 - u i) / 2 := by linarith [(abs_le.1 hui).2]
-      have hupd : u = Function.update u i (u i) := (Function.update_eq_self i u).symm
-      rw [hupd, haff u i (u i)]
-      have hstep (r : ℝ) (hr : r = 1 ∨ r = -1) : |F (Function.update u i r)| ≤ M := by
-        refine ih _ (fun j => ?_) (fun j hj => ?_)
-        · by_cases hji : j = i
-          · subst hji
-            rcases hr with rfl | rfl <;> simp
-          · rw [Function.update_of_ne hji]
-            exact hu j
-        · by_cases hji : j = i
-          · subst hji
-            simpa using hr
-          · rw [Function.update_of_ne hji]
-            exact hpm j (by simp [mem_insert, hji, hj])
-      have hle1 := hstep 1 (Or.inl rfl)
-      have hlem1 := hstep (-1) (Or.inr rfl)
-      calc |(1 + u i) / 2 * F (Function.update u i 1) +
-              (1 - u i) / 2 * F (Function.update u i (-1))|
-          ≤ |(1 + u i) / 2 * F (Function.update u i 1)| +
-              |(1 - u i) / 2 * F (Function.update u i (-1))| := abs_add_le _ _
-        _ = (1 + u i) / 2 * |F (Function.update u i 1)| +
-              (1 - u i) / 2 * |F (Function.update u i (-1))| := by
-            rw [abs_mul, abs_mul, abs_of_nonneg h1, abs_of_nonneg h2]
-        _ ≤ (1 + u i) / 2 * M + (1 - u i) / 2 * M := by gcongr
-        _ = M := by ring
-  exact haux univ v hv (fun i hi => absurd (mem_univ i) hi)
-
 /-- **Disjoint-block signed level-`k` Fourier cancellation bound** ([CHLLTV2026],
 [Cohen2026PolyPRG]): for every `p ∈ lowDegree (ZMod 2) (Fin n) d`, `k ≥ 1`, pairwise disjoint
 blocks `B : Fin k → Finset (Fin n)`, and vectors `v : Fin k → Fin n → ℝ` bounded in `[-1, 1]`,
@@ -804,7 +686,8 @@ theorem abs_sum_disjoint_fourierCoeff_polySign_le {n k d : ℕ} (hk : 1 ≤ k)
   -- Collapse `v` to a single vector `w : Fin n → ℝ` using pairwise disjointness of `B`.
   let w : Fin n → ℝ := fun i =>
     if h : ∃ a : Fin k, i ∈ B a then v h.choose i else 0
-  have hw_le (i : Fin n) : |w i| ≤ 1 := by
+  have hw_box (i : Fin n) : (-1 : ℝ) ≤ w i ∧ w i ≤ 1 := by
+    refine abs_le.1 ?_
     dsimp only [w]; split_ifs with h
     · exact hv h.choose i
     · simp
@@ -822,41 +705,52 @@ theorem abs_sum_disjoint_fourierCoeff_polySign_le {n k d : ℕ} (hk : 1 ≤ k)
       fourierCoeff (polySign p) (univ.image f) * ∏ a : Fin k, v a (f a)) = F w :=
     sum_congr rfl fun f hf => by
       congr 1; exact prod_congr rfl fun a _ => (hw_eq f hf a).symm
-  rw [hFw]
-  refine abs_le_of_multiaffine F ((2 * Real.sqrt 2 * (d : ℝ)) ^ k) (fun u i t => ?_)
-    (fun s => abs_sum_disjoint_fourierCoeff_polySign_sign_le hk hp B hB s) w hw_le
-  -- Verify `F` is affine in every coordinate `i : Fin n` (since `f` is injective on `piFinset B`).
-  have hterm (f : Fin k → Fin n) (hf : f ∈ Fintype.piFinset B) :
-      (∏ a : Fin k, Function.update u i t (f a)) =
-        ((1 + t) / 2) * (∏ a : Fin k, Function.update u i 1 (f a)) +
-        ((1 - t) / 2) * (∏ a : Fin k, Function.update u i (-1) (f a)) := by
-    have hinj : Function.Injective f := fun a b hab => by
-      by_contra hne
-      exact Finset.disjoint_left.1 (hB hne) (Fintype.mem_piFinset.1 hf a)
-        (hab ▸ Fintype.mem_piFinset.1 hf b)
-    by_cases him : ∃ a₀ : Fin k, f a₀ = i
-    · obtain ⟨a₀, ha₀⟩ := him
-      have herase (r : ℝ) :
-          (∏ a : Fin k, Function.update u i r (f a)) =
-            r * ∏ a ∈ univ.erase a₀, u (f a) := by
-        rw [← mul_prod_erase univ _ (mem_univ a₀), ha₀, Function.update_self]
-        congr 1
-        refine prod_congr rfl fun a ha => ?_
-        have hne : f a ≠ i := fun h => ne_of_mem_erase ha (hinj (h.trans ha₀.symm))
-        rw [Function.update_of_ne hne]
-      rw [herase t, herase 1, herase (-1)]
-      ring
-    · push Not at him
-      have hconst (r : ℝ) :
-          (∏ a : Fin k, Function.update u i r (f a)) = ∏ a : Fin k, u (f a) :=
-        prod_congr rfl fun a _ => Function.update_of_ne (him a) r u
-      rw [hconst t, hconst 1, hconst (-1)]
-      ring
-  dsimp only [F]
-  rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine sum_congr rfl fun f hf => ?_
-  rw [hterm f hf]
-  ring
+  -- Verify `F` is multiaffine (each `f ∈ piFinset B` is injective by disjointness of `B`).
+  have hF_aff : IsMultiaffine F := by
+    intro u i t
+    have hterm (f : Fin k → Fin n) (hf : f ∈ Fintype.piFinset B) :
+        (∏ a : Fin k, Function.update u i t (f a)) =
+          (1 - t) * (∏ a : Fin k, Function.update u i 0 (f a)) +
+          t * (∏ a : Fin k, Function.update u i 1 (f a)) := by
+      have hinj : Function.Injective f := fun a b hab => by
+        by_contra hne
+        exact Finset.disjoint_left.1 (hB hne) (Fintype.mem_piFinset.1 hf a)
+          (hab ▸ Fintype.mem_piFinset.1 hf b)
+      by_cases him : ∃ a₀ : Fin k, f a₀ = i
+      · obtain ⟨a₀, ha₀⟩ := him
+        have herase (r : ℝ) :
+            (∏ a : Fin k, Function.update u i r (f a)) =
+              r * ∏ a ∈ univ.erase a₀, u (f a) := by
+          rw [← mul_prod_erase univ _ (mem_univ a₀), ha₀, Function.update_self]
+          congr 1
+          refine prod_congr rfl fun a ha => ?_
+          have hne : f a ≠ i := fun h => ne_of_mem_erase ha (hinj (h.trans ha₀.symm))
+          rw [Function.update_of_ne hne]
+        rw [herase t, herase 0, herase 1]
+        ring
+      · push Not at him
+        have hconst (r : ℝ) :
+            (∏ a : Fin k, Function.update u i r (f a)) = ∏ a : Fin k, u (f a) :=
+          prod_congr rfl fun a _ => Function.update_of_ne (him a) r u
+        rw [hconst t, hconst 0, hconst 1]
+        ring
+    dsimp only [F]
+    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine sum_congr rfl fun f hf => ?_
+    rw [hterm f hf]
+    ring
+  have hcorner (e : Fin n → Bool) :
+      |F (boxCorner (fun _ => -1) (fun _ => 1) e)| ≤ (2 * Real.sqrt 2 * (d : ℝ)) ^ k := by
+    have he : boxCorner (fun _ => -1) (fun _ => 1) e = fun i => signVal (!e i) := by
+      funext i; cases h : e i <;> simp [boxCorner, signVal, h]
+    rw [he]
+    exact abs_sum_disjoint_fourierCoeff_polySign_sign_le hk hp B hB (fun i => !e i)
+  rw [hFw, abs_le]
+  refine ⟨?_, ?_⟩
+  · obtain ⟨e, he⟩ := hF_aff.neg.exists_corner_ge hw_box
+    exact neg_le.1 (he.trans (neg_le.1 (abs_le.1 (hcorner e)).1))
+  · obtain ⟨e, he⟩ := hF_aff.exists_corner_ge hw_box
+    exact he.trans (abs_le.1 (hcorner e)).2
 
 /-! ### 4. Unrestricted signed level-`k` Fourier bound via random `k`-coloring -/
 

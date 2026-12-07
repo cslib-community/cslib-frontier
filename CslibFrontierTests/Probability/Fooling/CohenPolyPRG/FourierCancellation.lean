@@ -14,9 +14,9 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `CslibFrontier.Probability.Fooling.CohenPolyPRG.FourierCancellation`
 
-Concrete checks on `polySign`, `abs_polySign`, `exists_const_of_mem_lowDegree_zero`,
-`comp_affine_mem_lowDegree`, `comp_addHom_mem_lowDegree`,
-`abs_sum_disjoint_fourierCoeff_polySign_le`, and `abs_sum_level_fourierCoeff_polySign_le`.
+Concrete checks on `polySign`, `abs_polySign`, `comp_affine_mem_lowDegree`,
+`comp_addHom_mem_lowDegree`, `abs_sum_disjoint_fourierCoeff_polySign_le`, and
+`abs_sum_level_fourierCoeff_polySign_le`.
 -/
 
 namespace CslibFrontierTests.Probability.Fooling.CohenPolyPRG.FourierCancellation
@@ -31,9 +31,6 @@ example : polySign (fun x : BitString 2 => bitVal (ZMod 2) (x 0)) ![true, false]
 
 example (p : BitString 2 → ZMod 2) (x : BitString 2) : |polySign p x| = 1 :=
   abs_polySign p x
-
-example : ∃ c : ZMod 2, (fun _ : BitString 3 => (1 : ZMod 2)) = fun _ => c :=
-  exists_const_of_mem_lowDegree_zero (const_mem_lowDegree 0 1)
 
 example :
     (fun w : BitString 2 => bitVal (ZMod 2) (xor true (parityOn {0, 1} w))) ∈

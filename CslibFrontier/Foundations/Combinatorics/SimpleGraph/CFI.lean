@@ -547,20 +547,13 @@ section NonIsomorphism
 
 variable {m : ℕ}
 
-private theorem top_connected_of_three_le (hm : 3 ≤ m) :
-    (⊤ : SimpleGraph (Fin m)).Connected := by
-  have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
-  refine ⟨fun u v => ?_⟩
-  rcases eq_or_ne u v with rfl | hne
-  · exact ⟨.nil⟩
-  · exact ⟨.cons hne .nil⟩
-
 /-- **Cai–Fürer–Immerman non-isomorphism** ([CaiFurerImmerman1992], Section 6): when `3 ≤ m` and
 `∑ v, f v ≠ ∑ v, g v`, `cfiGraph m f` and `cfiGraph m g` have no graph isomorphism. -/
 theorem isEmpty_iso_cfiGraph_of_sum_ne (hm : 3 ≤ m) {f g : Fin m → ZMod 2}
-    (hsum : ∑ v, f v ≠ ∑ v, g v) : IsEmpty (cfiGraph m f ≃g cfiGraph m g) :=
-  ⟨fun φ =>
-    (isEmpty_iso_cfiGraphOn_of_sum_ne (top_connected_of_three_le hm) (by simpa using hm) hsum).false
+    (hsum : ∑ v, f v ≠ ∑ v, g v) : IsEmpty (cfiGraph m f ≃g cfiGraph m g) := by
+  have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
+  exact ⟨fun φ =>
+    (isEmpty_iso_cfiGraphOn_of_sum_ne ⟨preconnected_top⟩ (by simpa using hm) hsum).false
       ((cfiGraphIsoCfiGraphOnTop f).symm.trans (φ.trans (cfiGraphIsoCfiGraphOnTop g)))⟩
 
 /-- `¬ Nonempty` form of `SimpleGraph.isEmpty_iso_cfiGraph_of_sum_ne`. -/
@@ -573,7 +566,9 @@ theorem not_nonempty_iso_cfiGraph_of_sum_ne (hm : 3 ≤ m) {f g : Fin m → ZMod
 the same `ZMod 2`-sum. -/
 theorem nonempty_iso_cfiGraph_iff_sum_eq (hm : 3 ≤ m) {f g : Fin m → ZMod 2} :
     Nonempty (cfiGraph m f ≃g cfiGraph m g) ↔ ∑ v, f v = ∑ v, g v := by
-  rw [← nonempty_iso_cfiGraphOn_iff_sum_eq (top_connected_of_three_le hm) (by simpa using hm)]
+  have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
+  rw [← nonempty_iso_cfiGraphOn_iff_sum_eq (B := (⊤ : SimpleGraph (Fin m))) ⟨preconnected_top⟩
+    (by simpa using hm)]
   exact ⟨fun ⟨φ⟩ => ⟨(cfiGraphIsoCfiGraphOnTop f).symm.trans
       (φ.trans (cfiGraphIsoCfiGraphOnTop g))⟩,
     fun ⟨ψ⟩ => ⟨(cfiGraphIsoCfiGraphOnTop f).trans
