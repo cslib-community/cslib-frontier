@@ -155,6 +155,7 @@ public import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Operations
 public import CslibFrontier.Computability.Circuit.Arithmetic.Dictionary
 public import CslibFrontier.Foundations.Data.Finset.Quotient
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.PageSlice
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
 public import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
 public import CslibFrontier.DataStructure.ListUpdate.LowerBound
@@ -277,6 +278,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.NativePPT
 public import CslibFrontier.Languages.Electrical.NonlinearCircuit
 public import CslibFrontier.Computability.WangTile.Robinson.Recognizability
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 public import CslibFrontier.Computability.DecisionTree.FreeM
 public import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
