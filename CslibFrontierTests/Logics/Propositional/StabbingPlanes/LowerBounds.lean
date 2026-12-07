@@ -100,21 +100,28 @@ example :
         cert_sound := by
           constructor
           · ext v
+            simp only [Fin.getElem_fin, one_smul, List.length_nil, Finset.univ_eq_empty,
+              Finset.sum_empty, add_zero, Finsupp.sum_zero_index, Ineq.coeff_sum,
+              Finsupp.coe_finsetSum, Finset.sum_apply, Finsupp.coe_zero, Pi.zero_apply]
+            change ∑ x : Fin 2, _ = (0 : ℤ)
+            rw [Fin.sum_univ_two]
             rcases v with i | (⟨⟩ | ⟨⟩)
             · fin_cases i
-              simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
-                Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
-            · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
-                Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
-            · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
-                Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
-          · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
-              Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two] }
+              simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Clause.toIneq, Literal.toIneq]
+            · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Clause.toIneq, Literal.toIneq]
+            · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Clause.toIneq, Literal.toIneq]
+          · simp only [Fin.getElem_fin, one_smul, List.length_nil, Finset.univ_eq_empty,
+              Finset.sum_empty, add_zero, Finsupp.sum_zero_index, Ineq.bound_sum]
+            change (1 : ℤ) ≤ ∑ x : Fin 2, _
+            rw [Fin.sum_univ_two]
+            simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Clause.toIneq, Literal.toIneq] }
   obtain ⟨P, hd, hl, hS⟩ := exists_realProtocol_exceedsAt_of_stabbingPlanes (m := 1) le_rfl ΓA ΓB
     (fun c hc i => by
       simp only [ΓA, List.mem_singleton] at hc
       subst hc; fin_cases i; simp [Clause.toIneq])
     (fun _ _ i₁ i₂ _ _ => Subsingleton.elim i₁ i₂) T
-  exact ⟨P, hd.trans (by simp [T, ΓA]), hl.trans (by simp [T, ΓA]), hS⟩
+  exact ⟨P,
+    hd.trans (by simp only [T, ΓA, Tree.depth, List.length_cons, List.length_nil]; decide),
+    hl.trans (by simp only [T, ΓA, Tree.size, List.length_cons, List.length_nil]; decide), hS⟩
 
 end CslibFrontierTests.Logics.Propositional.StabbingPlanes.LowerBounds

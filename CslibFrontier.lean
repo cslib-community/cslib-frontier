@@ -3679,7 +3679,6 @@ public import CslibFrontier.Foundations.Data.Hamming
 public import CslibFrontier.Foundations.Geometry.CAT0.HadamardClass
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.LeafIntro
-public import CslibFrontier.Logics.Propositional.Frege.CarrySave
 public import CslibFrontier.Computability.Pebbling.Search
 public import CslibFrontier.Foundations.Computability.RecursiveInUniform
 public import CslibFrontier.Foundations.Combinatorics.Partition.Andrews
