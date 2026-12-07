@@ -209,19 +209,6 @@ theorem depth_pow_le (P : SecondOrderPoly) (k : ℕ) : (P.pow k).depth ≤ P.dep
   | zero => exact Nat.zero_le _
   | succ k ih => exact max_le ih le_rfl
 
-/-- The standard depth-`0` polynomial bound `c * (n + 1) ^ d`. -/
-def polyBound (c d : ℕ) : SecondOrderPoly :=
-  .mul (.const c) (pow (.add .var (.const 1)) d)
-
-@[simp]
-theorem eval_polyBound (c d : ℕ) (F : ℕ → ℕ) (n : ℕ) :
-    (polyBound c d).eval F n = c * (n + 1) ^ d := by
-  simp only [polyBound, eval_mul, eval_const, eval_pow, eval_add, eval_var]
-
-@[simp]
-theorem depth_polyBound (c d : ℕ) : (polyBound c d).depth = 0 :=
-  Nat.eq_zero_of_le_zero <| max_le (Nat.zero_le _) ((depth_pow_le _ d).trans (by simp))
-
 private def ofPolyAux (p : Polynomial ℕ) : ℕ → SecondOrderPoly
   | 0 => .const (p.coeff 0)
   | d + 1 => .add (ofPolyAux p d) (.mul (.const (p.coeff (d + 1))) (pow .var (d + 1)))

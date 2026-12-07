@@ -62,7 +62,7 @@ example :
 example :
     ¬ IsApproxByDegree 1 (1 / 3 : ℝ)
         (fun z : BitString 4 => decide (∀ i : Fin 4, z i = false)) :=
-  not_isApproxByDegree_nor (by norm_num) (by norm_num)
+  not_isApproxByDegree_nor (by norm_num)
 
 /-- Concrete non-trivial `γ₂^3` lower bound for Set Disjointness at `N = 320` (strictly `> 1`):
 `2 ≤ γ₂^3(DISJ_320)`. -/

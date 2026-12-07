@@ -58,10 +58,13 @@ example {A L : Set (List Bool)} (hA : A ∈ P encBits) (hL : L ∈ A0PPWithOracl
     L ∈ PSPACE encBits :=
   A0PPWithOracle_subset_PSPACE (P_subset_PSPACE hA) encBits hL
 
-/-- Boundary check: on any nonmember, the strict half-threshold forces `0 < T w`. -/
-example (L : Set (List Bool)) {g T : List Bool → ℤ}
-    (h : ∀ w, (w ∈ L → T w < g w) ∧ (w ∉ L → 0 ≤ g w ∧ 2 * g w < T w))
-    {w : List Bool} (hw : w ∉ L) : 0 < T w := by
+/-- Boundary check on `A0PPWithOracle`: every `L ∈ A0PPWithOracle A encBits` has an `FP^A`
+threshold `T` that is strictly positive on every nonmember `w ∉ L`. -/
+example {A L : Set (List Bool)} (hL : L ∈ A0PPWithOracle A encBits) :
+    ∃ T : List Bool → ℤ, ComputableInPolyTimeWithOracle A T encBits encIntBin ∧
+      ∀ w, w ∉ L → 0 < T w := by
+  obtain ⟨g, -, T, hT, h⟩ := hL
+  refine ⟨T, hT, fun w hw => ?_⟩
   obtain ⟨hg, ht⟩ := (h w).2 hw
   omega
 

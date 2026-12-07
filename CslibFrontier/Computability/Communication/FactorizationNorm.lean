@@ -14,12 +14,10 @@ public import CslibFrontier.Computability.Communication.PatternMatrix
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
-import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
+import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.FieldSimp
@@ -82,9 +80,10 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
      (`2 ^ Ω(N^{1/3})`) for every `1 ≤ m` and `1 ≤ α`.
    - **Set Disjointness (`not_isApproxByDegree_nor`, `gamma2Approx_disjointness_ge`,
      `gamma2Approx_three_disjointness_ge`):**
-     Combining Minsky–Papert symmetrization (`Symmetrization.lean`) with the Nisan–Szegedy
-     Markov brothers' lemma (`MarkovBrothersInequality.lean`) proves `¬ IsApproxByDegree d ε NOR_n`
-     whenever `2 d² < (1 - ε) n`. Lifting via `patternFun n 4 NOR_n` and embedding as an exact
+     Rescaling `QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree`
+     (`NisanSzegedy.lean`) and `QueryComplexity.blockSensitivity_threshold_one_right`
+     (`Threshold.lean`) proves `¬ IsApproxByDegree d ε NOR_n` whenever `2 d² < (1 - ε) n`. Lifting
+     via `patternFun n 4 NOR_n` and embedding as an exact
      submatrix of `disjointness N` (`8 n ≤ N`) yields
      `(1 / 2) · 2 ^ (Nat.sqrt (N / 80)) ≤ γ₂^3(signMatrix ℝ (disjointness : BitString N → ...))`
      (and general `2 ^ Ω(√(N / (α + 1)))` for every `1 ≤ α`), ready to pair directly with any
@@ -907,84 +906,34 @@ theorem gamma2Approx_patternFun_tribes_ge {m : ℕ} (hm : 1 ≤ m) {α : ℝ} (h
   rwa [hcoef, hpow] at hlift
 
 /-- **Nisan–Szegedy `Ω(√n)` approximate-degree lower bound for `NOR_n`** [NisanSzegedy1994]:
-for any `ε < 1`, if `2 * d ^ 2 < (1 - ε) * n`, then `NOR_n` cannot be `ε`-approximated by any
-real polynomial of degree at most `d`. -/
-theorem not_isApproxByDegree_nor {n d : ℕ} {ε : ℝ} (hε1 : ε < 1)
+if `2 * d ^ 2 < (1 - ε) * n`, then `NOR_n` cannot be `ε`-approximated by any real polynomial of
+degree at most `d`. -/
+theorem not_isApproxByDegree_nor {n d : ℕ} {ε : ℝ}
     (hd : 2 * (d : ℝ) ^ 2 < (1 - ε) * n) :
     ¬ IsApproxByDegree d ε (fun z : BitString n => decide (∀ i : Fin n, z i = false)) := by
   intro ⟨p, hp_deg, hp_err⟩
-  have hn_pos : 0 < n := by
-    by_contra h0
-    have hn0 : n = 0 := by omega
-    rw [hn0, Nat.cast_zero, mul_zero] at hd
-    nlinarith [sq_nonneg (d : ℝ)]
-  obtain ⟨q, hq_deg, hq_eval⟩ := BitString.exists_natDegree_le_eval_eq_layerAverage hp_deg
-  have hlayer_bd (k : ℕ) (hk : k ≤ n) :
-      |q.eval (k : ℝ) - (if k = 0 then (-1 : ℝ) else 1)| ≤ ε := by
-    rw [hq_eval k (by simpa [Fintype.card_fin] using hk), BitString.layerAverage]
-    set S := ({z : BitString n | BitString.weight z = k} : Finset (BitString n))
-    have hcard : #S = n.choose k := by
-      simpa [S, Fintype.card_fin] using BitString.card_filter_weight_eq (ι := Fin n) k
-    have hcard_pos : 0 < #S := by rw [hcard]; exact Nat.choose_pos hk
-    have hcardR : (0 : ℝ) < (#S : ℝ) := Nat.cast_pos.mpr hcard_pos
-    rw [Finset.expect_eq_sum_div_card]
-    have hsub_eq :
-        (∑ z ∈ S, p z) / (#S : ℝ) - (if k = 0 then (-1 : ℝ) else 1) =
-          (∑ z ∈ S, (p z - (if k = 0 then (-1 : ℝ) else 1))) / (#S : ℝ) := by
-      rw [sum_sub_distrib, sum_const, nsmul_eq_mul, sub_div,
-        mul_div_cancel_left₀ _ hcardR.ne']
-    rw [hsub_eq, abs_div, abs_of_pos hcardR, div_le_iff₀ hcardR]
-    refine (abs_sum_le_sum_abs _ _).trans ?_
-    calc ∑ z ∈ S, |p z - (if k = 0 then (-1 : ℝ) else 1)|
-        ≤ ∑ _z ∈ S, ε := by
-            refine sum_le_sum fun z hz => ?_
-            have hw : BitString.weight z = k := (mem_filter.mp hz).2
-            have hsign : signVal (decide (∀ i : Fin n, z i = false)) =
-                if k = 0 then (-1 : ℝ) else 1 := by
-              have hiff : (∀ i : Fin n, z i = false) ↔ BitString.weight z = 0 := by
-                simp only [BitString.weight, card_eq_zero, filter_eq_empty_iff, mem_univ,
-                  true_implies, Bool.not_eq_true]
-              by_cases hk0 : k = 0
-              · have hall : ∀ i : Fin n, z i = false := hiff.mpr (hw.trans hk0)
-                simp [hk0, hall, signVal]
-              · have hnot : ¬∀ i : Fin n, z i = false := fun h => hk0 (hw.symm.trans (hiff.mp h))
-                simp [hk0, hnot, signVal]
-            rw [← hsign, abs_sub_comm]
-            exact hp_err z
-      _ = ε * (#S : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_comm]
-  have hb (k : ℕ) (hk : k ≤ n) : q.eval (k : ℝ) ∈ Set.Icc (-1 - ε) (1 + ε) := by
-    have h := hlayer_bd k hk
-    by_cases hk0 : k = 0
-    · have hite : (if k = 0 then (-1 : ℝ) else 1) = -1 := by simp [hk0]
-      rw [hite, abs_le] at h; exact ⟨by linarith, by linarith⟩
-    · have hite : (if k = 0 then (-1 : ℝ) else 1) = 1 := by simp [hk0]
-      rw [hite, abs_le] at h; exact ⟨by linarith, by linarith⟩
-  have h0 : q.eval 0 ≤ -1 + ε := by
-    have h := hlayer_bd 0 (Nat.zero_le n)
-    simp only [Nat.cast_zero, ↓reduceIte, abs_le] at h
+  let q : BitString n → ℝ := (1 / 2 : ℝ) • (p + fun _ => (1 : ℝ))
+  have hq_deg : q ∈ BitString.lowDegree ℝ (Fin n) d :=
+    Submodule.smul_mem _ _ (Submodule.add_mem _ hp_deg (BitString.const_mem_lowDegree d 1))
+  have hq_err (z : BitString n) :
+      |q z - BitString.bitVal ℝ (threshold n 1 z)| ≤ ε / 2 := by
+    have hnot : decide (∀ i : Fin n, z i = false) = !threshold n 1 z := by
+      rw [threshold_one_right, ← decide_not, decide_eq_decide]
+      simp
+    have hsign : signVal (decide (∀ i : Fin n, z i = false)) =
+        2 * BitString.bitVal ℝ (threshold n 1 z) - 1 := by
+      rw [hnot]
+      cases threshold n 1 z <;> norm_num [signVal]
+    have herr := hp_err z
+    rw [hsign, abs_sub_comm] at herr
+    have hsub : q z - BitString.bitVal ℝ (threshold n 1 z) =
+        (p z - (2 * BitString.bitVal ℝ (threshold n 1 z) - 1)) / 2 := by
+      simp only [q, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
+      ring
+    rw [hsub, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
     linarith
-  have h1 : 1 - ε ≤ q.eval 1 := by
-    have h := hlayer_bd 1 hn_pos
-    simp only [Nat.cast_one, one_ne_zero, ↓reduceIte, abs_le] at h
-    linarith
-  -- Apply Mean Value Theorem on `[0, 1]` to obtain `ξ ∈ [0, n]` with `|q'(ξ)| ≥ 2 (1 - ε)`.
-  have hderiv : ∀ x ∈ Set.Icc (0 : ℝ) 1,
-      HasDerivAt (fun t => q.eval t) ((Polynomial.derivative q).eval x) x :=
-    fun x _ => q.hasDerivAt x
-  have hcont : ContinuousOn (fun t => q.eval t) (Set.Icc (0 : ℝ) 1) :=
-    q.continuous.continuousOn
-  obtain ⟨ξ, hξ_mem, hξ_eq⟩ := exists_hasDerivAt_eq_slope (fun t => q.eval t)
-    (fun x => (Polynomial.derivative q).eval x) zero_lt_one hcont
-    (fun x hx => hderiv x (Set.Ioo_subset_Icc_self hx))
-  have hξ_icc : ξ ∈ Set.Icc (0 : ℝ) (n : ℝ) :=
-    ⟨hξ_mem.1.le, hξ_mem.2.le.trans (by exact_mod_cast hn_pos)⟩
-  have hc_ge : 2 * (1 - ε) ≤ |(Polynomial.derivative q).eval ξ| := by
-    rw [hξ_eq, sub_zero, div_one]
-    exact (by linarith : 2 * (1 - ε) ≤ q.eval 1 - q.eval 0).trans (le_abs_self _)
-  have hns := Polynomial.mul_le_sq_mul_of_le_abs_eval_derivative hq_deg hn_pos hb hξ_icc
-    (by linarith) hc_ge
-  have h4 : (2 * (1 - ε) + (1 + ε - (-1 - ε))) = 4 := by ring
-  rw [h4] at hns
+  have hns := QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree hq_deg hq_err
+  rw [QueryComplexity.blockSensitivity_threshold_one_right] at hns
   linarith
 
 /-- Exact embedding of `patternFun n 4 NOR_n` as a submatrix of `disjointness N` whenever
@@ -1072,12 +1021,11 @@ theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
   set γ : ℝ := 1 - 1 / (α + 1)
   have hα1 : 0 < α + 1 := by linarith
   have hγ_nn : 0 ≤ γ := by dsimp only [γ]; rw [sub_nonneg, div_le_one hα1]; linarith
-  have hγ_lt : γ < 1 := by dsimp only [γ]; linarith [div_pos one_pos hα1]
   have hd_nor : 2 * (d : ℝ) ^ 2 < (1 - γ) * n := by
     have h1g : 1 - γ = 1 / (α + 1) := by dsimp only [γ]; ring
     rw [h1g, one_div_mul_eq_div, lt_div_iff₀ hα1]
     linarith
-  have hnot := not_isApproxByDegree_nor hγ_lt hd_nor
+  have hnot := not_isApproxByDegree_nor hd_nor
   have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα hγ_nn hnot
   have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by dsimp only [γ]; field_simp; ring
   have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by

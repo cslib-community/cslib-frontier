@@ -28,7 +28,7 @@ calculus*. This is **not** the full [BussWilliams2015] optimality theorem over p
 class expressions `(Q₁ n^{a₁})^{b₁} ⋯ (Q_k n^{a_k})^{b_k} DTS(n^{a_{k+1}})`: neither an embedding
 of [BussWilliams2015] derivations into `AltTradingMacroDerives` nor semantic soundness of the macro
 rules in `TISP`/`NTIME`/`SigmaTwoTIME` is proved here (extending to the full annotated
-class-expression system remains open future work).
+class-expression system is tracked in #12077).
 
 1. **Exact cubic characterization (`two_cos_pi_div_seven_cubic`,
    `cubic_neg_iff_lt_two_cos_pi_div_seven`):** Proves
@@ -47,7 +47,7 @@ class-expression system remains open future work).
    * **Derivability below threshold (`altTradingMacro_refutes_of_lt_two_cos_pi_div_seven`):**
      every `c ∈ (1, 2 cos(π/7))` admits an explicit finite derivation of `.contradiction` in
      `AltTradingMacroDerives c` (syntactic derivability in the macro calculus, **not** a complexity
-     lower bound: no semantic soundness in `TISP`/`NTIME` is proved here).
+     lower bound: semantic soundness in `TISP`/`NTIME` is tracked in #12077).
    * **Macro-calculus barrier (`not_altTradingMacro_refutes_of_two_cos_pi_div_seven_le`):** for
      every `c ≥ 2 * Real.cos (Real.pi / 7)`, no finite derivation in `AltTradingMacroDerives c`
      derives `.contradiction` (proved via a closed semantic model on `[2 cos(π / 7), 2)` plus
@@ -72,8 +72,8 @@ class-expression system remains open future work).
 ## References
 
 * [S. R. Buss, R. Williams, *Limits on Alternation-Trading Proofs for Time-Space Lower
-  Bounds*][BussWilliams2015] (inspiration; full annotated class-expression barrier remains open
-  future work)
+  Bounds*][BussWilliams2015] (inspiration; full annotated class-expression barrier tracked in
+  #12077)
 * [R. Williams, *Inductive Time-Space Lower Bounds for SAT and Related Problems*][Williams2006]
 * [R. Williams, *Time-Space Tradeoffs for Counting NP Solutions Modulo Integers*][Williams2008]
 -/
@@ -234,8 +234,8 @@ inductive AltStmt where
 exponent `c : ℝ`, inspired by [Williams2006] and [BussWilliams2015]. This is an abstract
 one-scalar macro calculus, **not** the parametric annotated class-expression system of
 [BussWilliams2015]; no embedding of Buss–Williams derivations and no semantic soundness in
-`TISP`/`NTIME`/`SigmaTwoTIME` are proved here (future work). All constructor glosses below state
-intended readings only (not formalized). -/
+`TISP`/`NTIME`/`SigmaTwoTIME` are proved here (tracked in #12077). All constructor glosses below
+state intended readings only (not formalized). -/
 inductive AltTradingMacroDerives (c : ℝ) : AltStmt → Prop where
   /-- Intended reading (not formalized): Kannan base speedup
   `TISP(n^t, n^{o(1)}) ⊆ Σ₂TIME(n^{t/2})`. -/
@@ -344,16 +344,6 @@ private noncomputable def macroCost (c : ℝ) (u v : AltClass) : ℝ :=
   if u.level < v.level ∨ u = v then 1
   else if v.level ≤ 1 then c * (c * (c - 1)) ^ (macroSteps u v - 1)
   else (c * (c - 1)) ^ (macroSteps u v)
-
-private lemma macro_bernoulli {x : ℝ} (hx : 0 ≤ x) (n : ℕ) : 1 + (n : ℝ) * x ≤ (1 + x) ^ n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    push_cast
-    rw [pow_succ]
-    have h1 : (1 + (n : ℝ) * x) * (1 + x) ≤ (1 + x) ^ n * (1 + x) :=
-      mul_le_mul_of_nonneg_right ih (by linarith)
-    nlinarith [mul_nonneg (Nat.cast_nonneg n) (mul_nonneg hx hx)]
 
 private lemma macroSteps_dual (u v : AltClass) : macroSteps u.dual v.dual = macroSteps u v := by
   rcases u with ⟨p₁, k₁⟩
@@ -597,7 +587,7 @@ private theorem macroModel_slowdown_after_split {c : ℝ}
         simp
       rwa [hst] at hc_lb
     have hbern : 1 + ((k - l + 1 : ℕ) : ℝ) * β ≤ μ ^ (k - l + 1) :=
-      (macro_bernoulli hβ_pos.le (k - l + 1)).trans (pow_le_pow_left₀ (by linarith) hμ_ge _)
+      (one_add_mul_le_pow (by linarith) (k - l + 1)).trans (pow_le_pow_left₀ (by linarith) hμ_ge _)
     have hratio : macroTau c l ≤ (1 + ((k - l + 1 : ℕ) : ℝ) * β) * macroTau c (k + 1) := by
       unfold macroTau
       rw [ite_eq_right (by omega : ¬ l ≤ 1), ite_eq_right (by omega : ¬ k + 1 ≤ 1)]
@@ -703,7 +693,7 @@ private theorem macroModel_incl_tisp_higher {c : ℝ}
         split_ifs <;> omega
       exact pow_le_pow_right₀ hμ_ge1 hst
     have hbern : 1 + ((k - 2 : ℕ) : ℝ) * β ≤ μ ^ (k - 2) :=
-      (macro_bernoulli hβ_pos.le (k - 2)).trans (pow_le_pow_left₀ (by linarith) hμ_ge _)
+      (one_add_mul_le_pow (by linarith) (k - 2)).trans (pow_le_pow_left₀ (by linarith) hμ_ge _)
     have hpow_split : μ ^ (x.level - 1) = μ ^ (x.level - k + 1) * μ ^ (k - 2) := by
       rw [← pow_add]
       congr 1
@@ -804,6 +794,12 @@ private theorem macroModel_incl_prefix_opp {c : ℝ}
       · exact le_rfl
     exact (hcost_le.trans hg).trans (le_max_right 1 g)
 
+private lemma macroSteps_le_of_gap_lt {u₁ v₁ u₂ v₂ : AltClass}
+    (h : u₁.level + v₂.level < u₂.level + v₁.level) :
+    macroSteps u₁ v₁ ≤ macroSteps u₂ v₂ := by
+  unfold macroSteps
+  split_ifs <;> omega
+
 private theorem macroCost_le_of_left_trivial {c : ℝ}
     (hρ : 2 * Real.cos (Real.pi / 7) ≤ c) (hc2 : c < 2) {u w v : AltClass}
     (huv : ¬ (u.level < v.level ∨ u = v)) (huw : u.level < w.level ∨ u = w) :
@@ -819,12 +815,7 @@ private theorem macroCost_le_of_left_trivial {c : ℝ}
       have := congrArg AltClass.level h
       omega
     rw [ite_eq_right hnotwv]
-    have hst : macroSteps u v ≤ macroSteps w v := by
-      have h1 : ¬ u.level < v.level := fun h => huv (Or.inl h)
-      have h2 : ¬ w.level < v.level := fun h => hnotwv (Or.inl h)
-      unfold macroSteps
-      rw [ite_eq_right h1, ite_eq_right h2]
-      split_ifs <;> omega
+    have hst : macroSteps u v ≤ macroSteps w v := macroSteps_le_of_gap_lt (by omega)
     split_ifs with hv1
     · exact mul_le_mul_of_nonneg_left
         (pow_le_pow_right₀ hμ_ge1 (Nat.sub_le_sub_right hst 1)) hc0.le
@@ -841,12 +832,7 @@ private theorem macroCost_le_of_right_trivial {c : ℝ}
   rcases hwv with hlt | rfl
   · unfold macroCost
     rw [ite_eq_right huv, ite_eq_right huw]
-    have hst : macroSteps u v ≤ macroSteps u w := by
-      have h1 : ¬ u.level < v.level := fun h => huv (Or.inl h)
-      have h2 : ¬ u.level < w.level := fun h => huw (Or.inl h)
-      unfold macroSteps
-      rw [ite_eq_right h1, ite_eq_right h2]
-      split_ifs <;> omega
+    have hst : macroSteps u v ≤ macroSteps u w := macroSteps_le_of_gap_lt (by omega)
     rw [ite_eq_right (by omega : ¬ v.level ≤ 1)]
     split_ifs with hw1
     · have hpos := macroSteps_pos_of_not_lt_ne huw
@@ -935,7 +921,7 @@ private theorem macroModel_one_le_speedup_cost {c : ℝ}
         (c ^ 2 * β * μ ^ (k - 2)) / (1 + ((k - 2 : ℕ) : ℝ) * β) by ring,
       ← hμ_eq_c2β, ← pow_succ', le_div_iff₀ hden, one_mul]
     have hbern : 1 + ((k - 2 : ℕ) : ℝ) * β ≤ μ ^ (k - 2) :=
-      (macro_bernoulli hβ_pos.le (k - 2)).trans (pow_le_pow_left₀ (by linarith) hμ_ge _)
+      (one_add_mul_le_pow (by linarith) (k - 2)).trans (pow_le_pow_left₀ (by linarith) hμ_ge _)
     calc 1 + ((k - 2 : ℕ) : ℝ) * β ≤ μ ^ (k - 2) := hbern
       _ ≤ μ * μ ^ (k - 2) := le_mul_of_one_le_left (by positivity) hμ_ge1
       _ = μ ^ (k - 2 + 1) := (pow_succ' _ _).symm
@@ -1038,7 +1024,7 @@ private theorem not_altTradingMacro_refutes_of_two_cos_pi_div_seven_le_of_lt_two
 `c ≥ 2 * Real.cos (Real.pi / 7)`, no finite derivation in `AltTradingMacroDerives c` derives
 `.contradiction`. Inspired by [BussWilliams2015], but neither an embedding of [BussWilliams2015]
 annotated class-expression derivations nor semantic soundness in `TISP`/`NTIME`/`SigmaTwoTIME` is
-proved here (future work). -/
+proved here (tracked in #12077). -/
 theorem not_altTradingMacro_refutes_of_two_cos_pi_div_seven_le {c : ℝ}
     (hρ : 2 * Real.cos (Real.pi / 7) ≤ c) :
     ¬ AltTradingMacroDerives c .contradiction := by
@@ -1170,7 +1156,7 @@ private theorem altTradingMacro_refutes_of_contract {c τ₀ : ℝ} (hc0 : 0 < c
   exact hno (hcontra_if K hK_lt)
 
 /-- **Derivability in `AltTradingMacroDerives c` below `2 * Real.cos (Real.pi / 7)` (not a lower
-bound: no semantic soundness in `TISP`/`NTIME` is proved here):**
+bound: semantic soundness in `TISP`/`NTIME` is tracked in #12077):**
 for every `c ∈ (1, 2 * Real.cos (Real.pi / 7))`, combining golden-ratio speedup convergence to
 `(c - 1) / c` with Williams's `Σ₂ ↔ Π₂` slowdown-after-split recurrence
 `β_{k+1} = c² β_k² / (1 + β_k)` derives `.contradiction` in finitely many steps of the macro
@@ -1187,7 +1173,7 @@ theorem altTradingMacro_refutes_of_lt_two_cos_pi_div_seven {c : ℝ} (hc1 : 1 < 
 `AltTradingMacroDerives` (not the full [BussWilliams2015] annotated class-expression theorem):**
 for every `c > 1`, `AltTradingMacroDerives c .contradiction ↔ c < 2 * Real.cos (Real.pi / 7)`.
 Inspired by [BussWilliams2015]; no embedding of [BussWilliams2015] derivations or semantic
-soundness in `TISP`/`NTIME`/`SigmaTwoTIME` is proved here (future work). -/
+soundness in `TISP`/`NTIME`/`SigmaTwoTIME` is proved here (tracked in #12077). -/
 theorem altTradingMacro_refutes_iff_lt_two_cos_pi_div_seven {c : ℝ} (hc1 : 1 < c) :
     AltTradingMacroDerives c .contradiction ↔ c < 2 * Real.cos (Real.pi / 7) :=
   ⟨fun h => by
