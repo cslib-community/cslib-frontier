@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
 import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
--- `import all` only to apply private `exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM`
--- when connecting an accepting `bcsSoundnessProg` run to `BCSGoodState` failure.
-import all CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
+import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!

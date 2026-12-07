@@ -12,21 +12,13 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
--- `import all` only to reuse the private list-membership elimination
--- (`mem_bcsForbiddenDigests_not_elim`), `bcsChallengesProg` chain invariant
--- (`validFSChain_of_mem_support_bcsChallengesProg`), and `bcsVerifyROM` trace-consistency lemma
--- (`exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM`) without expanding the public
--- API of those internal modules.
-import all CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
-import all CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
+import CslibFrontier.Crypto.Protocols.BCS.ROM.StickyBad
+import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.OfFn
@@ -1477,16 +1469,10 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
     rw [bcsVerifyROM, OracleComp.run_interpret_bind, Probability.PMF.monad_bind_eq_bind,
       PMF.mem_support_bind_iff]
     exact ⟨(chals, s₂.1.1), hch_mem, hopen_mem⟩
-  obtain ⟨⟨hnodup_MT₁, hsupp_MT₁⟩, hnodup_FS₁, hsupp_FS₁⟩ :=
-    RandomOracle.mem_support_run_interpret_memoizeSum _ _
-      (fun tr => (tr.map Prod.fst).Nodup ∧ ∀ e ∈ tr, e.2 ∈ (BitString.uniformList σ).support)
-      (fun tr => (tr.map Prod.fst).Nodup ∧ ∀ e ∈ tr, e.2 ∈ (PMF.uniformOfFintype Chal).support)
-      (fun q _ _ _ h hm => (mem_support_memoize_nodup _ q h.1 h.2 hm).2.2)
-      (fun q _ _ _ h hm => (mem_support_memoize_nodup _ q h.1 h.2 hm).2.2) P
-      (st := ([], [])) (by simp) hP_mem
+  obtain ⟨hnodup_MT₁, hsupp_MT₁, hnodup_FS₁⟩ := mem_support_run_bcsMemoize_nodup σ hP_mem
   obtain ⟨chals', hchain', hiop_acc'⟩ :=
     exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ x prf
-      hnodup_MT₁ hsupp_MT₁ hnodup_FS₁ hsupp_FS₁ hV_mem hinv₃.1
+      hnodup_MT₁ hsupp_MT₁ hnodup_FS₁ hV_mem hinv₃.1
   have hch_mem' : (chals, s₂.1.1.2) ∈
       ((OracleComp.interpret (memoize (fun _ : BCSFSQuery Stmt Chal => PMF.uniformOfFintype Chal))
         (bcsChallengesProg x prf.roots)).run s₁.1.1.2).support := by
@@ -1498,7 +1484,7 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
     rw [← hst]
     exact hc
   have hchain₂ : ValidFSChain s₂.1.1.2 x (List.ofFn prf.roots) (List.ofFn chals) :=
-    validFSChain_of_mem_support_bcsChallengesProg x prf.roots hnodup_FS₁ hsupp_FS₁ hch_mem'
+    validFSChain_of_mem_support_bcsChallengesProg x prf.roots hch_mem'
   have htr₁₂ : s₂.1.1.1 = s₁.1.1.1 :=
     fst_eq_of_mem_support_bcsSRMem_liftRight decSym defaultSym σ (bcsChallengesProg x prf.roots) hch
   obtain ⟨_, hfs₂₃, hextract₂₃⟩ :=
