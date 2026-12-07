@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Measure.Real
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.RingTheory.Polynomial.Hermite.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.Probability.Gaussian.Hermite
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
@@ -51,7 +52,6 @@ Gaussian `gaussianReal μ v` fools the half-line `[μ, ∞)` (and `(μ, ∞)`) w
 
 ## Main results
 
-* `Polynomial.hermite_comp_neg`: parity `He_n(-X) = (-1)^n He_n(X)` in `ℤ[X]`.
 * `ProbabilityTheory.exists_strictMono_roots_hermite`,
   `ProbabilityTheory.exists_strictMono_posRoots_hermite_odd`: real simple splitting and
   symmetric odd-degree factorization of the probabilists' Hermite polynomials [Szego1975].
@@ -86,20 +86,6 @@ public section
 
 open scoped Polynomial
 open Polynomial MeasureTheory
-
-/-- Probabilists' Hermite polynomials have parity `He_n(-X) = (-1)^n He_n(X)` in `ℤ[X]`. -/
-theorem Polynomial.hermite_comp_neg (n : ℕ) :
-    (Polynomial.hermite n).comp (-X) = (-1 : ℤ[X]) ^ n * Polynomial.hermite n := by
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    match n with
-    | 0 => simp [Polynomial.hermite_zero]
-    | 1 => simp
-    | m + 2 =>
-      rw [Polynomial.hermite_succ_succ, Polynomial.sub_comp, Polynomial.mul_comp,
-        Polynomial.mul_comp, Polynomial.X_comp, Polynomial.add_comp, Polynomial.natCast_comp,
-        Polynomial.one_comp, ih (m + 1) (by omega), ih m (by omega)]
-      ring
 
 namespace ProbabilityTheory
 
@@ -141,75 +127,14 @@ private theorem hermiteR_eval_neg (n : ℕ) (x : ℝ) :
   simpa only [Polynomial.aeval_comp, map_neg, Polynomial.aeval_X, map_mul, map_pow, map_one,
     aeval_hermite_eq_eval_hermiteR] using h
 
-private theorem card_filter_le_val {n : ℕ} (m : ℕ) (hm : m ≤ n) :
-    (Finset.univ.filter (fun j : Fin n => m ≤ j.val)).card = n - m := by
-  have hbij :
-      (Finset.univ.filter (fun j : Fin n => m ≤ j.val)).card =
-        (Finset.univ : Finset (Fin (n - m))).card := by
-    refine Finset.card_bij (fun j hj => ⟨j.val - m, by
-        have hlt := j.isLt
-        have hge : m ≤ j.val := (Finset.mem_filter.mp hj).right
-        omega⟩) (fun _ _ => Finset.mem_univ _) ?_ ?_
-    · intro j₁ hj₁ j₂ hj₂ heq
-      have h1 : m ≤ j₁.val := (Finset.mem_filter.mp hj₁).right
-      have h2 : m ≤ j₂.val := (Finset.mem_filter.mp hj₂).right
-      have hv : j₁.val - m = j₂.val - m := congrArg Fin.val heq
-      exact Fin.ext (by omega)
-    · intro t _
-      exact ⟨⟨m + t.val, by have := t.isLt; omega⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.le_add_right m t.val⟩,
-        Fin.ext (by dsimp; omega)⟩
-  simpa only [Finset.card_univ, Fintype.card_fin] using hbij
-
-private theorem sign_prod_sub_of_partition {α : Type*} {s : Finset α}
-    (f : α → ℝ) (x : ℝ) {m : ℕ}
-    (hne : ∀ a ∈ s, f a ≠ x) (hcard : (s.filter fun a => x < f a).card = m) :
-    0 < (-1 : ℝ) ^ m * ∏ a ∈ s, (x - f a) := by
-  classical
-  let s₁ := s.filter fun a => f a < x
-  let s₂ := s.filter fun a => x < f a
-  have hdisj : Disjoint s₁ s₂ :=
-    Finset.disjoint_filter.mpr fun _ _ h1 h2 => lt_asymm h1 h2
-  have hunion : s₁ ∪ s₂ = s := by
-    ext a
-    simp only [s₁, s₂, Finset.mem_union, Finset.mem_filter]
-    constructor
-    · rintro (⟨ha, _⟩ | ⟨ha, _⟩) <;> exact ha
-    · intro ha
-      rcases lt_or_gt_of_ne (hne a ha) with h | h
-      · exact Or.inl ⟨ha, h⟩
-      · exact Or.inr ⟨ha, h⟩
-  have hp₁ : 0 < ∏ a ∈ s₁, (x - f a) :=
-    Finset.prod_pos fun a ha => sub_pos.mpr (Finset.mem_filter.mp ha).right
-  have hp₂ : 0 < ∏ a ∈ s₂, (f a - x) :=
-    Finset.prod_pos fun a ha => sub_pos.mpr (Finset.mem_filter.mp ha).right
-  have hneg : ∏ a ∈ s₂, (x - f a) = (-1 : ℝ) ^ m * ∏ a ∈ s₂, (f a - x) := by
-    rw [← hcard, ← Finset.prod_neg]
-    exact Finset.prod_congr rfl fun a _ => by ring
-  rw [← hunion, Finset.prod_union hdisj, hneg]
-  have hsq : (-1 : ℝ) ^ m * (-1 : ℝ) ^ m = 1 := by
-    rw [← mul_pow]
-    norm_num
-  have heq : (-1 : ℝ) ^ m * ((∏ a ∈ s₁, (x - f a)) * ((-1 : ℝ) ^ m * ∏ a ∈ s₂, (f a - x))) =
-      (∏ a ∈ s₁, (x - f a)) * (∏ a ∈ s₂, (f a - x)) := by
-    linear_combination (∏ a ∈ s₁, (x - f a)) * (∏ a ∈ s₂, (f a - x)) * hsq
-  rw [heq]
-  exact mul_pos hp₁ hp₂
-
-private theorem sign_prod_sub_of_cut {n : ℕ} (c : Fin n → ℝ) (x : ℝ) (m : ℕ) (hm : m ≤ n)
+private theorem sign_prod_sub_of_cut {n : ℕ} (c : Fin n → ℝ) (x : ℝ) (m : ℕ)
     (hlt : ∀ j : Fin n, j.val < m → c j < x)
     (hgt : ∀ j : Fin n, m ≤ j.val → x < c j) :
     0 < (-1 : ℝ) ^ (n - m) * ∏ j : Fin n, (x - c j) := by
-  refine sign_prod_sub_of_partition c x (fun j _ => ?_) ?_
-  · rcases lt_or_ge j.val m with h | h
-    · exact ne_of_lt (hlt j h)
-    · exact ne_of_gt (hgt j h)
-  · have hfilt : Finset.univ.filter (fun j : Fin n => x < c j) =
-        Finset.univ.filter (fun j : Fin n => m ≤ j.val) := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨fun hx => not_lt.mp fun h => lt_asymm hx (hlt j h), hgt j⟩
-    rw [hfilt, card_filter_le_val m hm]
+  rw [neg_one_pow_mul_prod_sub c x m]
+  exact mul_pos
+    (Finset.prod_pos fun j hj => sub_pos.mpr (hlt j (Finset.mem_filter.mp hj).2))
+    (Finset.prod_pos fun j hj => sub_pos.mpr (hgt j (Finset.mem_filter.mp hj).2))
 
 private theorem eval_derivative_prod_X_sub_C {n : ℕ} (r : Fin n → ℝ) (i : Fin n) :
     (derivative (∏ j : Fin n, (X - C (r j)))).eval (r i) =
@@ -220,46 +145,6 @@ private theorem eval_derivative_prod_X_sub_C {n : ℕ} (r : Fin n → ℝ) (i : 
   rw [hsplit, derivative_mul, derivative_sub, derivative_X, derivative_C, sub_zero]
   simp only [eval_add, eval_mul, eval_sub, eval_X, eval_C, sub_self, zero_mul,
     add_zero, one_mul, eval_prod]
-
-private theorem sign_prod_erase_of_strictMono {m : ℕ} {r : Fin (m + 1) → ℝ} (hr : StrictMono r)
-    (i : Fin (m + 1)) :
-    0 < (-1 : ℝ) ^ (m - i.val) * ∏ j ∈ Finset.univ.erase i, (r i - r j) := by
-  refine sign_prod_sub_of_partition r (r i)
-    (fun j hj => fun heq => (Finset.mem_erase.mp hj).left (hr.injective heq)) ?_
-  have hfilt : (Finset.univ.erase i).filter (fun j => r i < r j) =
-      Finset.univ.filter (fun j : Fin (m + 1) => i.val + 1 ≤ j.val) := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true, true_and,
-      hr.lt_iff_lt, Fin.lt_def, Nat.succ_le_iff]
-    exact ⟨fun h => h.right, fun h => ⟨Fin.ne_of_gt h, h⟩⟩
-  rw [hfilt, card_filter_le_val (i.val + 1) i.isLt]
-  omega
-
-private theorem exists_root_Ioo_of_mul_neg {p : ℝ[X]} {a b : ℝ} (hab : a < b)
-    (hsign : p.eval a * p.eval b < 0) :
-    ∃ x ∈ Set.Ioo a b, p.eval x = 0 := by
-  wlog ha_lt : p.eval a < 0 generalizing p
-  · have ha_ne : p.eval a ≠ 0 := by
-      intro h
-      rw [h, zero_mul] at hsign
-      exact lt_irrefl 0 hsign
-    have hneg : (-p).eval a * (-p).eval b < 0 := by
-      simpa only [eval_neg, neg_mul_neg] using hsign
-    have hneg_a : (-p).eval a < 0 := by
-      simp only [eval_neg]
-      linarith [lt_of_le_of_ne (not_lt.mp ha_lt) ha_ne.symm]
-    obtain ⟨x, hx, hrx⟩ := this hneg hneg_a
-    exact ⟨x, hx, by simpa only [eval_neg, neg_eq_zero] using hrx⟩
-  have hb_gt : 0 < p.eval b := by nlinarith
-  obtain ⟨x, hxIcc, hpx⟩ := intermediate_value_Icc hab.le p.continuous.continuousOn
-    ⟨ha_lt.le, hb_gt.le⟩
-  refine ⟨x, ⟨lt_of_le_of_ne hxIcc.left ?_, lt_of_le_of_ne hxIcc.right ?_⟩, hpx⟩
-  · intro h
-    rw [← h] at hpx
-    linarith
-  · intro h
-    rw [h] at hpx
-    linarith
 
 private theorem eq_C_mul_prod_X_sub_C_of_strictMono_roots {n : ℕ} {p : ℝ[X]} (hp : p ≠ 0)
     (hdeg : p.natDegree ≤ n) {t : Fin n → ℝ} (ht : StrictMono t)
@@ -339,7 +224,7 @@ private theorem hermiteR_step_sign {m : ℕ} {r : Fin (m + 1) → ℝ} (hr : Str
     rw [hsub, pow_succ]
     ring
   rw [hev, hpow, neg_mul_neg]
-  exact sign_prod_erase_of_strictMono hr i
+  exact prod_erase_sub_sign_pos hr i
 
 private theorem hermiteR_step_interlacing_roots {m : ℕ} {r : Fin (m + 1) → ℝ} (hr : StrictMono r)
     (hH : hermiteR (m + 1) = ∏ j : Fin (m + 1), (X - C (r j))) :
@@ -469,43 +354,12 @@ theorem exists_strictMono_roots_hermite (n : ℕ) :
 
 private theorem strictMono_eq_of_image_eq {n : ℕ} {f g : Fin n → ℝ} (hf : StrictMono f)
     (hg : StrictMono g) (him : Finset.univ.image f = Finset.univ.image g) : f = g := by
-  have hcard : ∀ (h : Fin n → ℝ), StrictMono h → ∀ k : Fin n,
-      ((Finset.univ.image h).filter (· < h k)).card = k.val := by
-    intro h hh k
-    have hfilt : (Finset.univ.image h).filter (· < h k) =
-        (Finset.univ.filter (· < k)).image h := by
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_image, Finset.mem_univ, true_and]
-      constructor
-      · rintro ⟨⟨j, rfl⟩, hlt⟩
-        exact ⟨j, hh.lt_iff_lt.mp hlt, rfl⟩
-      · rintro ⟨j, hlt, rfl⟩
-        exact ⟨⟨j, rfl⟩, hh hlt⟩
-    rw [hfilt, Finset.card_image_of_injective _ hh.injective]
-    have hlt_eq : (Finset.univ.filter (fun j : Fin n => j < k)).card =
-        (Finset.univ : Finset (Fin k.val)).card :=
-      Finset.card_bij (fun j hj => ⟨j.val, (Finset.mem_filter.mp hj).right⟩)
-        (fun _ _ => Finset.mem_univ _)
-        (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-        (fun t _ => ⟨⟨t.val, lt_trans t.isLt k.isLt⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, t.isLt⟩, Fin.ext rfl⟩)
-    simpa only [Finset.card_univ, Fintype.card_fin] using hlt_eq
-  funext i
-  by_contra hne
-  wlog hlt : f i < g i generalizing f g
-  · exact this hg hf him.symm (Ne.symm hne) (lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hne))
-  have hsub :
-      (Finset.univ.image f).filter (· < f i) ⊂ (Finset.univ.image g).filter (· < g i) := by
-    rw [him, Finset.ssubset_iff_of_subset]
-    · exact ⟨f i, Finset.mem_filter.mpr
-          ⟨him ▸ Finset.mem_image_of_mem f (Finset.mem_univ i), hlt⟩,
-        fun h => lt_irrefl _ (Finset.mem_filter.mp h).right⟩
-    · intro x hx
-      exact Finset.mem_filter.mpr
-        ⟨(Finset.mem_filter.mp hx).left, lt_trans (Finset.mem_filter.mp hx).right hlt⟩
-  have hlt_card := Finset.card_lt_card hsub
-  rw [hcard f hf i, hcard g hg i] at hlt_card
-  exact lt_irrefl _ hlt_card
+  have hcard : (Finset.univ.image f).card = n := by
+    rw [Finset.card_image_of_injective _ hf.injective, Finset.card_univ, Fintype.card_fin]
+  exact (Finset.orderEmbOfFin_unique hcard
+      (fun i => Finset.mem_image_of_mem f (Finset.mem_univ i)) hf).trans
+    (Finset.orderEmbOfFin_unique hcard
+      (fun i => him ▸ Finset.mem_image_of_mem g (Finset.mem_univ i)) hg).symm
 
 private theorem prod_X_sub_C_split_odd {k : ℕ} {r : Fin (2 * k + 1) → ℝ} {ρ : Fin k → ℝ}
     (hmid0 : r ⟨k, by omega⟩ = 0)
@@ -1277,7 +1131,7 @@ private theorem deriv_markovKreinUpper_factored {k : ℕ} (hk : 1 ≤ k)
     omega
   have hlead_pos : 0 < (derivative U).leadingCoeff := by
     have hξ_prod : 0 < ∏ j : Fin (4 * k - 1), (ξ - c j) := by
-      have hcut := sign_prod_sub_of_cut c ξ (2 * k - 1) (by omega)
+      have hcut := sign_prod_sub_of_cut c ξ (2 * k - 1)
         (fun j hj => lt_of_le_of_lt
           (hc_mono.monotone (Fin.le_def.mpr (show j.val ≤ 2 * k - 2 by omega))) hξ_mem.left)
         (fun j hj => lt_of_lt_of_le (lt_trans hξ_mem.right hc_gap_hi)
@@ -1307,7 +1161,7 @@ private theorem markovKreinUpper_outer_monotone {k : ℕ} (hk : 1 ≤ k) {U : �
       U.differentiable.differentiableOn fun x hx => ?_
     rw [interior_Iic] at hx
     rw [hderiv_eq]
-    have hcut := sign_prod_sub_of_cut c x 0 (Nat.zero_le _) (fun j hj => by omega)
+    have hcut := sign_prod_sub_of_cut c x 0 (fun j hj => by omega)
       (fun j _ => lt_of_lt_of_le hx (hc_mono.monotone (Fin.le_def.mpr (Nat.zero_le j.val))))
     have hodd : (-1 : ℝ) ^ (4 * k - 1 - 0) = -1 := Odd.neg_one_pow ⟨2 * k - 1, by omega⟩
     rw [hodd, neg_one_mul] at hcut
@@ -1316,7 +1170,7 @@ private theorem markovKreinUpper_outer_monotone {k : ℕ} (hk : 1 ≤ k) {U : �
       U.differentiable.differentiableOn fun x hx => ?_
     rw [interior_Ici] at hx
     rw [hderiv_eq]
-    have hcut := sign_prod_sub_of_cut c x (4 * k - 1) le_rfl
+    have hcut := sign_prod_sub_of_cut c x (4 * k - 1)
       (fun j _ => lt_of_le_of_lt (hc_mono.monotone (Fin.le_def.mpr (by dsimp; omega))) hx)
       (fun j hj => by omega)
     rw [Nat.sub_self, pow_zero, one_mul] at hcut
@@ -1329,7 +1183,7 @@ private theorem deriv_mid_sign {k : ℕ} (hk : 1 ≤ k) {U : ℝ[X]}
     (j : Fin (4 * k - 2)) {x : ℝ}
     (hx : x ∈ Set.Ioo (c ⟨j.val, by omega⟩) (c ⟨j.val + 1, by omega⟩)) :
     0 < (-1 : ℝ) ^ (4 * k - 1 - (j.val + 1)) * deriv (fun t => U.eval t) x := by
-  have hcut := sign_prod_sub_of_cut c x (j.val + 1) (by omega)
+  have hcut := sign_prod_sub_of_cut c x (j.val + 1)
     (fun i hi => lt_of_le_of_lt (hc_mono.monotone (Fin.le_def.mpr (by dsimp; omega))) hx.left)
     (fun i hi => lt_of_lt_of_le hx.right (hc_mono.monotone (Fin.le_def.mpr hi)))
   rw [hderiv_eq]

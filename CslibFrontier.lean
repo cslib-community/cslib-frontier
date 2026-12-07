@@ -8290,6 +8290,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.IndicatorComponent
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 public import CslibFrontier.Foundations.LinearAlgebra.FreeAlgebra
 public import CslibFrontier.MachineLearning.Rademacher.UniformMargin
+public import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteFaces
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.Coefficient
