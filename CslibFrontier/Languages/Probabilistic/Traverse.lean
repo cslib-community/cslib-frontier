@@ -74,28 +74,14 @@ theorem eval_foldlM {α β : Type} (xs : List α) (step : β → α → ProbComp
     eval (xs.foldlM step init) = xs.foldlM (fun acc a => eval (step acc a)) init := by
   exact isMonadHom_eval.map_listFoldlM step init xs
 
-private theorem eval_mapM_ofFn {α β : Type} {n : ℕ} (entries : Fin n → α)
-    (program : α → ProbComp β) :
-    eval ((List.ofFn entries).mapM program) =
-      (Cslib.Probability.PMF.piFin
-        fun i => eval (program (entries i))).map List.ofFn := by
-  rw [List.ofFn_eq_map, List.mapM_map, ← eval_pi_eq_piFin, eval_pi_map_ofFn]
-  rfl
-
-/-- Traversing an arbitrary list has the product law indexed by its positions. -/
-theorem eval_mapM_entries {α β : Type} (xs : List α) (program : α → ProbComp β) :
-    eval (xs.mapM program) =
-      (Cslib.Probability.PMF.piFin
-        fun i : Fin xs.length => eval (program xs[i.val])).map List.ofFn := by
-  simpa only [List.ofFn_getElem] using eval_mapM_ofFn (fun i : Fin xs.length => xs[i.val]) program
-
 /-- Traversing `List.range k` draws independent coordinates and returns them in order. -/
 theorem eval_mapM_range {β : Type} (k : ℕ) (f : ℕ → ProbComp β) :
     eval ((List.range k).mapM f) =
       (Cslib.Probability.PMF.piFin fun i : Fin k => eval (f i.val)).map List.ofFn := by
   have h : List.ofFn (Fin.val : Fin k → ℕ) = List.range k := by
     apply List.ext_getElem <;> simp
-  simpa only [h] using eval_mapM_ofFn (Fin.val : Fin k → ℕ) f
+  rw [← h, List.ofFn_eq_map, List.mapM_map, ← eval_pi_eq_piFin, eval_pi_map_ofFn]
+  rfl
 
 /-- Traversing `List.range k` where each step `h i` has law `(μ i).map (mapf i)` equals drawing
 from `PMF.pi μ` and collecting `List.ofFn fun i => mapf i (X i)`. -/

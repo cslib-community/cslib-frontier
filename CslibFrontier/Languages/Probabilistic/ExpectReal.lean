@@ -26,7 +26,7 @@ namespace Cslib.ProbComp
 open scoped ENNReal BigOperators
 
 /-- A closed probabilistic computation has finitely many possible outputs. -/
-theorem finite_support {α : Type} (p : ProbComp α) : p.support.Finite := by
+private theorem finite_support {α : Type} (p : ProbComp α) : p.support.Finite := by
   induction p using OracleComp.induction with
   | pure a => simp [OracleComp.support]
   | query_bind k cont ih =>
@@ -82,7 +82,7 @@ theorem expectReal_mono_on_support {α : Type} {p : ProbComp α} {f g : α → �
   have hs : ∀ a ∈ p.support, a ∈ s := fun a ha => by simpa [s] using ha
   rw [expectReal_eq_finset_sum p s hs, expectReal_eq_finset_sum p s hs]
   exact Probability.PMF.sum_toReal_mul_mono_support_on p.eval s
-    (fun a ha => h a (support_eval p ▸ ha))
+    (fun a _ ha => h a (support_eval p ▸ ha))
 
 /-- Real expectation depends on the scores at possible outputs. -/
 theorem expectReal_congr_on_support {α : Type} {p : ProbComp α} {f g : α → ℝ}
