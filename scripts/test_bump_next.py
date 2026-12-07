@@ -245,8 +245,9 @@ class RunTests(unittest.TestCase):
                 mock.patch.object(bump_next, "push", side_effect=pushed) as push, \
                 mock.patch.object(bump_next, "ci_state", return_value=ci), \
                 mock.patch.object(bump_next, "report", report):
-            log = bump_next.run("o/r", pathlib.Path("/nonexistent/tree"), dry_run=dry_run,
-                                pin=True, root=ROOT)
+            log, updated = bump_next.run("o/r", pathlib.Path("/nonexistent/tree"),
+                                         dry_run=dry_run, pin=True, root=ROOT)
+        reported["updated"] = updated
         dispatched = any(command[:3] == ["gh", "workflow", "run"] for command in commands)
         return log, reported, push.called, dispatched
 
@@ -254,6 +255,7 @@ class RunTests(unittest.TestCase):
         _, reported, pushed, dispatched = self.run_job()
         self.assertEqual((reported["problems"], reported["green"]), ([], True))
         self.assertFalse(pushed or dispatched)
+        self.assertTrue(reported["updated"])
 
     def test_moved_pin_is_pushed_and_built(self) -> None:
         _, reported, pushed, dispatched = self.run_job(pin=True)
@@ -287,6 +289,26 @@ class RunTests(unittest.TestCase):
         self.assertEqual(reported["problems"], ["push"])
         self.assertFalse(dispatched)
         self.assertEqual(reported["head"], OLD)
+        self.assertFalse(reported["updated"])
+
+    def test_other_problems_do_not_fail_the_run(self) -> None:
+        for kwargs in ({"merge": bump_next.Failure("conflict")}, {"ci": ("failure", "u")}):
+            self.assertTrue(self.run_job(**kwargs)[1]["updated"])
+
+    def test_actions_run_without_a_token_does_no_work_and_reports_it(self) -> None:
+        for environment, expected in (({"GITHUB_ACTIONS": "true", "PUSH_TOKEN": ""}, False),
+                                      ({"GITHUB_ACTIONS": "true", "PUSH_TOKEN": "t"}, True),
+                                      ({"GITHUB_ACTIONS": "", "PUSH_TOKEN": ""}, True)):
+            with mock.patch.dict("os.environ", {"GH_TOKEN": "workflow-token", **environment}):
+                log, reported, pushed, dispatched = self.run_job(pin=True)
+            self.assertEqual(reported["updated"], expected, environment)
+            if not expected:
+                self.assertEqual(reported["problems"], ["token"])
+                self.assertFalse(pushed or dispatched)
+                self.assertEqual(log[0], "no PUSH_TOKEN: nothing was merged, pinned or pushed")
+        # A dry run needs no token.
+        with mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "PUSH_TOKEN": ""}):
+            self.assertTrue(self.run_job(pin=True, dry_run=True)[1]["updated"])
 
     def test_dry_run_pushes_and_dispatches_nothing(self) -> None:
         log, _, pushed, dispatched = self.run_job(pin=True, dry_run=True)
@@ -306,6 +328,24 @@ class PushTests(unittest.TestCase):
         self.assertNotIn("--force", command)
         self.assertTrue(any("extraheader" in part for part in command))
 
+    def test_workflow_token_is_never_used_to_push(self) -> None:
+        done = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(bump_next, "sh", return_value=done) as sh, \
+                mock.patch.dict("os.environ", {"PUSH_TOKEN": "", "GH_TOKEN": "workflow-token",
+                                               "GITHUB_TOKEN": "workflow-token"}):
+            bump_next.push(ROOT, "o/r")
+        self.assertFalse(any("extraheader" in part for part in sh.call_args.args[0]))
+
+    def test_ruleset_rejection_names_the_role_the_token_needs(self) -> None:
+        failed = subprocess.CompletedProcess(
+            [], 1, "", "remote: error: GH013: Repository rule violations found for "
+                       "refs/heads/bump/next.\nremote: - Cannot update this protected ref.")
+        with mock.patch.object(bump_next, "sh", return_value=failed):
+            with self.assertRaises(bump_next.Failure) as raised:
+                bump_next.push(ROOT, "o/r")
+        self.assertIn("admin or maintain role", str(raised.exception))
+        self.assertIn("BUMP_NEXT_TOKEN", str(raised.exception))
+
     def test_workflow_rejection_names_the_secret(self) -> None:
         failed = subprocess.CompletedProcess(
             [], 1, "", "refusing to allow a GitHub App to create or update workflow "
@@ -314,6 +354,22 @@ class PushTests(unittest.TestCase):
             with self.assertRaises(bump_next.Failure) as raised:
                 bump_next.push(ROOT, "o/r")
         self.assertIn("BUMP_NEXT_TOKEN", str(raised.exception))
+
+
+
+class MainTests(unittest.TestCase):
+    def test_exit_status_says_whether_the_branch_could_be_updated(self) -> None:
+        for updated, status in ((True, 0), (False, bump_next.NOT_UPDATED)):
+            with mock.patch.object(bump_next, "run", return_value=(["log"], updated)), \
+                    mock.patch.object(bump_next, "sh"), mock.patch("builtins.print"):
+                self.assertEqual(bump_next.main(["--dry-run"]), status)
+
+    def test_workflow_gives_the_push_only_the_secret(self) -> None:
+        workflow = (ROOT / ".github/workflows/bump-next.yml").read_text()
+        self.assertIn("PUSH_TOKEN: ${{ secrets.BUMP_NEXT_TOKEN }}\n", workflow)
+        self.assertIn("contents: read ", workflow)
+        self.assertNotIn("contents: write", workflow.split("jobs:", 1)[1])
+        self.assertIn("persist-credentials: false", workflow)
 
 
 if __name__ == "__main__":

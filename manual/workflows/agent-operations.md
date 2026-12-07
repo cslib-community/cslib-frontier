@@ -118,9 +118,10 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
-Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin; repairs go
-in through pull requests into that branch
-([policy](../../policy/build-and-files.md#the-bumpnext-branch)).
+Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
+and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
+pull request into it that a maintainer merges. What needs a person is in the open issue
+"ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)).
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:

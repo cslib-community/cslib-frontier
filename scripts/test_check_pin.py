@@ -58,6 +58,21 @@ class CheckPinsTests(unittest.TestCase):
     def test_branch_name_is_not_a_pin(self) -> None:
         self.assertIn("full 40-character", check(LAKEFILE.replace(REV, "main"))[0])
 
+    def test_cslib_is_the_only_direct_requirement(self) -> None:
+        # A direct Mathlib requirement at the very revision cslib locks leaves the lockfile as
+        # expected, so the configuration itself is checked, before any upstream lookup.
+        extra = LAKEFILE + ('\n[[require]]\nname = "mathlib"\n'
+                            'git = "https://github.com/someone/mathlib4"\nrev = "' + "b" * 40
+                            + '"\n')
+        called = []
+        problems = check_pin.check_pins(extra, MANIFEST, TOOLCHAIN, on_main=called.append,
+                                        fetch=fetch)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("nothing else (it also requires mathlib)", problems[0])
+        self.assertEqual(called, [])
+        self.assertIn("nothing else", check(LAKEFILE + LAKEFILE.split("\n\n", 1)[1])[0])
+        self.assertIn("nothing else", check('name = "x"\n')[0])
+
     def test_extra_requirement_keys_are_refused(self) -> None:
         self.assertIn("alone", check(LAKEFILE + 'subDir = "x"\n')[0])
 
@@ -116,6 +131,18 @@ class BumpNextPullRequestTests(unittest.TestCase):
             ["CslibFrontier/A/B.lean", "CslibFrontierTests/A.lean", "CslibFrontier.lean",
              "guide/CslibFrontierGuide/Cryptography.lean"]), [])
 
+    def test_only_lean_files_under_the_repair_roots(self) -> None:
+        for path in ("CslibFrontier/notes.txt", "CslibFrontier/A.lean.orig",
+                     "CslibFrontierTests/run.sh", "CslibFrontierKiCadTests/Data/KiCad/rc2/rc2.cir",
+                     "guide/CslibFrontierGuide/figure.svg", "CslibFrontier/lakefile.toml",
+                     "CslibFrontier", "CslibFrontier.lean.bak", "guide/Main.lean"):
+            with self.subTest(path=path):
+                self.assertFalse(check_pin.repair_path(path))
+                self.assertIn(path, check_pin.check_bump_next_pr(["CslibFrontier/A.lean", path])[0])
+        for path in ("CslibFrontier/A.lean", "CslibFrontierKiCadTests/Netlist.lean",
+                     "CslibFrontierResults.lean"):
+            self.assertTrue(check_pin.repair_path(path), path)
+
     def test_pins_are_refused(self) -> None:
         problems = check_pin.check_bump_next_pr(["CslibFrontier/A.lean", "guide/lake-manifest.json"])
         self.assertEqual(len(problems), 1)
@@ -161,6 +188,18 @@ class BumpNextPullRequestTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_lean_lake_configuration_is_refused_and_triggers_the_check(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "lakefile.lean").write_text("-- configuration\n")
+            with mock.patch.object(check_pin, "ROOT", root), \
+                    mock.patch.object(check_pin, "changed_paths", return_value=["lakefile.lean"]), \
+                    mock.patch.object(check_pin, "check_pins", side_effect=AssertionError), \
+                    mock.patch("builtins.print") as printed:
+                self.assertEqual(check_pin.main(["--if-changed", "base"]), 1)
+            self.assertIn("lakefile.lean", printed.call_args.args[0])
+        self.assertFalse((check_pin.ROOT / "lakefile.lean").exists())
+
     def test_unreadable_upstream_is_not_a_verdict(self) -> None:
         with mock.patch.object(check_pin, "check_pins",
                                side_effect=check_pin.UpstreamError("rate limited")), \

@@ -224,13 +224,14 @@ jobs:
   # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
-  # `1` or `true` to skip the job. A pull request into another branch, such as `bump/next`, is
-  # on pins for which `main` saves no snapshot, so it is not held.
+  # `1` or `true` to skip the job. A pull request into `bump/next` is on pins for which `main`
+  # saves no snapshot, so it is not held; a stacked pull request into any other branch waits like
+  # one into `main`, because it follows `main`'s pins and can use the snapshot once it is saved.
   cold-cache-gate:
     needs: select-checks
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
-      (github.event_name == 'pull_request' && github.base_ref == 'main' ||
+      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
        github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'

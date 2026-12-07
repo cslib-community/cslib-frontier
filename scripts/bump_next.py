@@ -24,13 +24,23 @@ Each run, in a temporary worktree so that the invoking checkout is never touched
    on the open one, says nothing while the newest report there names the same kinds of problem,
    and closes it when the branch is current and its CI is green.
 
+The ruleset on `bump/**` lets only accounts with the admin or maintain role update the branch,
+and the workflow's own `GITHUB_TOKEN` acts as the Actions app, which has neither. The push
+therefore uses `PUSH_TOKEN`, which the workflow takes from the secret `BUMP_NEXT_TOKEN`: a token
+of an account with one of those roles, with `contents: write` and `workflows: write` (a merge of
+`main` can change workflow files). The script never pushes with `GH_TOKEN`. In GitHub Actions a
+missing `PUSH_TOKEN` stops the run before it does any work; outside it, a maintainer's own Git
+credentials push. A missing token and a rejected push are reported in the issue like everything
+else, and also fail the run, since the branch can then no longer follow `main`.
+
 `lake update` elaborates the dependencies' Lake configurations, so it runs without the GitHub
-tokens in its environment, and the push passes its token (`PUSH_TOKEN`, else `GH_TOKEN`) on the
-command line of that one `git push` instead of storing it in the repository's configuration.
+tokens in its environment, and the push passes its token on the command line of that one
+`git push` instead of storing it in the repository's configuration.
 
 `--dry-run` does everything locally and reports what it would push, dispatch and write to the
-issue. `--no-pin` only merges `main`. Exit status: 0 when the run completed, whatever it had to
-report; 1 on an error of its own (the run then reports nothing).
+issue. `--no-pin` only merges `main`. Exit status: 0 when the run completed and could update the
+branch, whatever else it had to report; 1 on an error of its own (the run then reports nothing);
+`NOT_UPDATED` (3) when it reported that it has no token or that its push was rejected.
 """
 
 from __future__ import annotations
@@ -60,6 +70,15 @@ GENERATORS = (("docbuild", "doc-gen4"), ("guide", "verso"))
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN", "PUSH_TOKEN", "ACTIONS_RUNTIME_TOKEN",
                    "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 FAILED = frozenset({"failure", "timed_out", "startup_failure", "action_required"})
+# Exit status of a run that could not update the branch, and the problems that mean so.
+NOT_UPDATED = 3
+BLOCKING = frozenset({"token", "push"})
+NO_TOKEN = (
+    "The scheduled job has no credential that may update `bump/next`, so it did nothing. The "
+    "`bump branches` ruleset lets only accounts with the admin or maintain role update the "
+    "branch, and the workflow's own token acts as the Actions app, which has neither. A "
+    "repository administrator sets the secret `BUMP_NEXT_TOKEN` to a token of such an account "
+    "with `contents: write` and `workflows: write` (.github/workflows/bump-next.yml).")
 
 
 class Failure(Exception):
@@ -167,18 +186,28 @@ def merge_main(tree: Path) -> None:
 
 
 def push(tree: Path, repo: str) -> None:
+    """Push the checkout's head to the branch, without force, with `PUSH_TOKEN` when it is set
+    and the caller's own Git credentials otherwise."""
     command = ["git"]
-    if token := os.environ.get("PUSH_TOKEN") or os.environ.get("GH_TOKEN"):
+    if token := os.environ.get("PUSH_TOKEN"):
         basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
         command += ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
     result = sh(command + ["push", f"https://github.com/{repo}.git",
                            f"HEAD:refs/heads/{BRANCH}"], cwd=tree, timeout=600)
     if result.returncode != 0:
         detail = (result.stderr.strip() or result.stdout.strip())[-1500:]
-        hint = (" The job's token may not push changes to `.github/workflows/`, which this merge "
-                "of `main` contains; a maintainer pushes the merge of `main`, or installs the "
-                "`BUMP_NEXT_TOKEN` secret (bump-next.yml)." if "workflow" in detail.lower()
-                else "")
+        lowered = detail.lower()
+        if "workflow" in lowered:
+            hint = (" The token may not push changes to `.github/workflows/`, which this merge of "
+                    "`main` contains: `BUMP_NEXT_TOKEN` needs `workflows: write` "
+                    "(bump-next.yml). Until then a maintainer pushes the merge of `main`.")
+        elif any(sign in lowered for sign in ("gh013", "rule violation", "protected", "403",
+                                              "permission", "denied")):
+            hint = (" The `bump branches` ruleset lets only accounts with the admin or maintain "
+                    "role update the branch: `BUMP_NEXT_TOKEN` must be a token of such an "
+                    "account with `contents: write` (bump-next.yml).")
+        else:
+            hint = ""
         raise Failure(f"The push to `{BRANCH}` was rejected.{hint}\n\n```\n{detail}\n```")
 
 
@@ -245,11 +274,20 @@ def report(repo: str, problems: list[tuple[str, str]], *, green: bool, head: str
     return f"commented on #{issue['number']}"
 
 
-def run(repo: str, tree: Path, *, dry_run: bool, pin: bool, root: Path = ROOT) -> list[str]:
-    """One run, in the detached worktree `tree` that this function creates; returns its log."""
+def run(repo: str, tree: Path, *, dry_run: bool, pin: bool,
+        root: Path = ROOT) -> tuple[list[str], bool]:
+    """One run, in the detached worktree `tree` that this function creates; returns its log and
+    whether it could update the branch (false after a `BLOCKING` problem)."""
     log: list[str] = []
     problems: list[tuple[str, str]] = []
     remote = f"https://github.com/{repo}.git"
+    if (not dry_run and os.environ.get("GITHUB_ACTIONS") == "true"
+            and not os.environ.get("PUSH_TOKEN")):
+        # Without a token the push below would fall back to nothing that the ruleset admits.
+        log.append("no PUSH_TOKEN: nothing was merged, pinned or pushed")
+        log.append(report(repo, [("token", NO_TOKEN)], green=False, head="", cwd=root,
+                          dry_run=dry_run))
+        return log, False
     out(["git", "fetch", "--no-tags", remote, "+refs/heads/main:refs/remotes/origin/main"],
         cwd=root, timeout=1200)
     exists = bool(out(["git", "ls-remote", "--heads", remote, BRANCH], cwd=root,
@@ -305,7 +343,7 @@ def run(repo: str, tree: Path, *, dry_run: bool, pin: bool, root: Path = ROOT) -
         log.append(f"Lean CI at {head}: {state} {url}".rstrip())
     log.append(report(repo, problems, green=state == "success", head=head, cwd=root,
                       dry_run=dry_run))
-    return log
+    return log, not any(kind in BLOCKING for kind, _ in problems)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -321,8 +359,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--repo must be OWNER/NAME")
     tree = Path(tempfile.mkdtemp(prefix="bump-next-")) / "tree"
     try:
-        for line in run(args.repo, tree, dry_run=args.dry_run, pin=not args.no_pin):
+        log, updated = run(args.repo, tree, dry_run=args.dry_run, pin=not args.no_pin)
+        for line in log:
             print(line)
+        if not updated:
+            print(f"bump_next: {BRANCH} could not be updated; see the issue \"{ISSUE_TITLE}\"",
+                  file=sys.stderr)
+            return NOT_UPDATED
     except (Failure, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f"bump_next: {error}", file=sys.stderr)
         return 1
