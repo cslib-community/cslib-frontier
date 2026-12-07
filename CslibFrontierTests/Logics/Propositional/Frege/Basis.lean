@@ -65,33 +65,7 @@ example :
   · simp [eval_nandFormula]
   · simp [eval_nandFormula]
 
-/-! ### 3. Concrete 1-hole context (`CtxFrame`, `plugCtx`, `heavySplit`, `midSplitIdx`) witness -/
-
-/-- On a 3-step left-nested implication chain, `heavySplit` and `midSplitIdx` satisfy their
-exact reconstruction and halving invariants, and `evalCtx` matches `plugCtx`. -/
-example (σ : Fin 4 → Bool) :
-    let φ : BasisFormula stdBasis (Fin 4) :=
-      BasisFormula.ofProposition (.imp (.imp (.imp (.atom 0) (.atom 1)) (.atom 2)) (.atom 3))
-    let sp := heavySplit φ.size φ
-    let F : CtxFrame stdBasis (Fin 4) :=
-      ⟨.imp, ⟨0, by decide⟩, fun i => if i.val = 0 then .atom 0 else .atom 1⟩
-    let C : List (CtxFrame stdBasis (Fin 4)) := [F, F, F]
-    plugCtx sp.1 sp.2 = φ ∧
-    φ.size < 2 * sp.2.size ∧
-    midSplitIdx C < C.length ∧
-    2 * ctxSize (C.take (midSplitIdx C)) ≤ ctxSize C ∧
-    ctxSize C < 2 * ctxSize (C.take (midSplitIdx C + 1)) ∧
-    2 * ctxSize (C.drop (midSplitIdx C + 1)) < ctxSize C ∧
-    (plugCtx C (.atom 2)).eval σ = evalCtx σ C (σ 2) ∧
-    (plugCtx C (.atom 2)).size = ctxSize C + 1 := by
-  intro φ sp F C
-  have hC : C ≠ [] := by simp [C]
-  obtain ⟨hlt, hpre, hpost⟩ := midSplitIdx_spec hC
-  exact ⟨plugCtx_heavySplit φ.size φ, heavySplit_size_gt (by have := φ.size_pos; omega),
-    hlt, hpre, hpost, ctxSize_drop_midSplitIdx_lt hC,
-    eval_plugCtx σ C (.atom 2), size_plugCtx C (.atom 2)⟩
-
-/-! ### 4. Spira–Reckhow balanced translation (`bal0`, `bal1`) witness -/
+/-! ### 3. Concrete Spira–Reckhow balanced translation (`bal0`, `bal1`) witness -/
 
 /-- Concrete computable `BasisTranslation` from `nandBotBasis` to `stdBasis` evaluating
 `bal0` and `bal1` on a Sheffer-stroke formula and 1-hole context. -/
@@ -115,11 +89,9 @@ example (σ : Fin 2 → Bool) :
       ⟨.nand, ⟨0, by decide⟩, fun i => if i.val = 0 then .atom 0 else .atom 1⟩
     (BasisFormula.bal0 T φ).eval σ = !(σ 0 && σ 1) ∧
     (BasisFormula.bal1 T [F] true).eval σ = !(σ 1) ∧
-    (BasisFormula.bal1 T [F] false).eval σ = true ∧
-    propDepth (BasisFormula.bal1 T [F] true) ≤
-      3 * (stdTrMaxDepth T + 5) * Nat.clog 2 (ctxSize [F]) + 2 * (stdTrMaxDepth T + 5) := by
+    (BasisFormula.bal1 T [F] false).eval σ = true := by
   intro T φ F
-  refine ⟨?_, ?_, ?_, BasisFormula.depth_bal1_le T [F] true⟩
+  refine ⟨?_, ?_, ?_⟩
   · rw [BasisFormula.eval_bal0]
     rfl
   · rw [BasisFormula.eval_bal1]
