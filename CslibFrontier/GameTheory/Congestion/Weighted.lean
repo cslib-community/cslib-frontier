@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Congestion.Basic
-public import CslibFrontier.GameTheory.Strategic.Stability
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.GameTheory.Strategic.Stability
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Basic.Finite.Prod

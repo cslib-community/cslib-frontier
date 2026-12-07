@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
-import all CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
 import CslibFrontier.Foundations.Data.BitString.ListParity
 
 /-!

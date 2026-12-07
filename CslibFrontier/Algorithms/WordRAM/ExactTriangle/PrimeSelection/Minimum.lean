@@ -14,27 +14,31 @@ public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 
 The invariant describes the actual result/flag words before candidate `k`. It distinguishes
 an empty eligible prefix from a genuine attained minimum; a zero score is never mistaken for
-an uninitialized result. The selector's loop proof imports these private proof helpers with
-`import all`. They introduce no alternative prime-selection problem or counting algorithm.
+an uninitialized result. The selector's step and loop proofs import these helpers directly.
+They introduce no alternative prime-selection problem or counting algorithm.
 -/
 
--- This proof-only companion is intentionally private; the native step proof imports all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.PrimeSelection
 
-private def BestBefore (D : ℕ) (score : ℕ → ℕ) (k best value found : ℕ) : Prop :=
+/-- Prefix-minimum invariant before candidate `k`: either no eligible prime below `k` has been
+seen (`found = 0`, `best = 0`), or `found = 1` and `best < k` is an eligible prime attaining the
+minimum `value = score best` over all eligible primes below `k`. -/
+@[expose] def BestBefore (D : ℕ) (score : ℕ → ℕ) (k best value found : ℕ) : Prop :=
   (found = 0 ∧ best = 0 ∧ ∀ p ∈ Nat.sqrtPrimeWindow D, p < k → False) ∨
     (found = 1 ∧ best ∈ Nat.sqrtPrimeWindow D ∧ best < k ∧ value = score best ∧
       ∀ p ∈ Nat.sqrtPrimeWindow D, p < k → value ≤ score p)
 
-private theorem bestBefore_initial (D : ℕ) (score : ℕ → ℕ) :
+/-- The uninitialized state satisfies `BestBefore` at candidate `2`. -/
+theorem bestBefore_initial (D : ℕ) (score : ℕ → ℕ) :
     BestBefore D score 2 0 0 0 := by
   refine Or.inl ⟨rfl, rfl, fun _ hp _ => ?_⟩
   have := (Nat.mem_sqrtPrimeWindow_iff_sq.1 hp).1.two_le
   omega
 
-private theorem bestBefore_skip {D k best value found : ℕ} {score : ℕ → ℕ}
+/-- Skipping an ineligible candidate `k` preserves `BestBefore`. -/
+theorem bestBefore_skip {D k best value found : ℕ} {score : ℕ → ℕ}
     (h : BestBefore D score k best value found) (hk : k ∉ Nat.sqrtPrimeWindow D) :
     BestBefore D score (k + 1) best value found := by
   obtain ⟨hf, hb, hnone⟩ | ⟨hf, hb, _, hv, hmin⟩ := h
@@ -43,7 +47,9 @@ private theorem bestBefore_skip {D k best value found : ℕ} {score : ℕ → �
   · exact Or.inr ⟨hf, hb, by omega, hv, fun p hp hpk => hmin p hp
       (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hpk) fun he => hk (he ▸ hp))⟩
 
-private theorem bestBefore_take {D k best value found : ℕ} {score : ℕ → ℕ}
+/-- Incorporating an eligible prime `k` with strict-improvement tie-breaking preserves
+`BestBefore`. -/
+theorem bestBefore_take {D k best value found : ℕ} {score : ℕ → ℕ}
     (h : BestBefore D score k best value found) (hk : k ∈ Nat.sqrtPrimeWindow D) :
     BestBefore D score (k + 1)
       (if found = 0 ∨ score k < value then k else best)
@@ -67,7 +73,8 @@ private theorem window_lt_of_exit {D k p : ℕ} (hp : p ∈ Nat.sqrtPrimeWindow 
     (show p * p < D by simpa only [pow_two] using (Nat.mem_sqrtPrimeWindow_iff_sq.1 hp).2.2)
     (hstop.trans (Nat.mul_self_le_mul_self hle))
 
-private theorem bestBefore_exit {D k best value found : ℕ} {score : ℕ → ℕ}
+/-- Once `D ≤ k * k` on a nonempty window, `BestBefore` yields an attained global minimum. -/
+theorem bestBefore_exit {D k best value found : ℕ} {score : ℕ → ℕ}
     (h : BestBefore D score k best value found) (hne : (Nat.sqrtPrimeWindow D).Nonempty)
     (hstop : D ≤ k * k) :
     found = 1 ∧ best ∈ Nat.sqrtPrimeWindow D ∧ value = score best ∧

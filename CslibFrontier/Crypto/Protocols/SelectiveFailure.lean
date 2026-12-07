@@ -182,7 +182,7 @@ theorem eval_failureRun (dev : Dev) (w : Secret) :
 /-- Two Boolean games have zero advantage iff they are equal as `PMF Bool` distributions. -/
 private theorem game_advantage_eq_zero_iff (g₁ g₂ : Game) :
     Game.advantage g₁ g₂ = 0 ↔ g₁ = g₂ := by
-  rw [Game.advantage, nndist_eq_zero]
+  rw [Game.advantage, nnDist_eq_zero]
   refine ⟨fun h => ?_, fun h => by rw [h]⟩
   have hfail : Game.failProbability g₁ = Game.failProbability g₂ := by
     rw [Game.failProbability_eq, Game.failProbability_eq, h]

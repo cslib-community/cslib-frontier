@@ -395,7 +395,7 @@ theorem multisetMidTrim_map_mem_Icc {P : Type*}
   have hlen : (S.val.map f).card = S.card := Multiset.card_map _ _
   generalize S.val.map f = s at hcnt hlen ⊢
   obtain ⟨xs, rfl⟩ := Quot.exists_rep s
-  simp only [Multiset.quot_mk_to_coe'', Multiset.coe_card, Multiset.coe_countP] at hcnt hlen
+  simp only [Multiset.quot_mk_to_coe', Multiset.coe_card, Multiset.coe_countP] at hcnt hlen
   exact midTrim_mem_Icc (by omega) hcnt
 
 /-- **Sender-multiset contraction:** suppose `F.card ≤ t`, two recipients collect values `f₁`, `f₂`
@@ -434,7 +434,7 @@ theorem abs_multisetMidTrim_map_sub_le {P : Type*} [Fintype P]
   generalize S₂.val.map f₂ = s₂ at hinter hcnt₂ ⊢
   obtain ⟨xs, rfl⟩ := Quot.exists_rep s₁
   obtain ⟨ys, rfl⟩ := Quot.exists_rep s₂
-  simp only [Multiset.quot_mk_to_coe'', Multiset.coe_card,
+  simp only [Multiset.quot_mk_to_coe', Multiset.coe_card,
     Multiset.coe_countP] at hinter hcnt₁ hcnt₂
   exact abs_midTrim_sub_le hinter hcnt₁ hcnt₂
 

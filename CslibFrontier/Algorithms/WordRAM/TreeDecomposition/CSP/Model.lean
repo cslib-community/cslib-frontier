@@ -712,7 +712,6 @@ theorem cspNiceStepBound_mono {q n₁ n₂ k₁ k₂ v₁ v₂ c₁ c₂ : ℕ} 
   unfold cspNiceStepBound
   dsimp only
   gcongr
-  omega
 
 /-- Serialized finite-domain extensional CSP instance with a pre-serialized nice tree decomposition
 for Word-RAM execution. -/
@@ -1049,7 +1048,6 @@ theorem stepBound_ofNice_le {Rel V : Type*} [DecidableEq V] {q m k : ℕ} (hq : 
   dsimp only at harity ⊢
   simp only [hsize, List.length_map]
   gcongr
-  omega
 
 /-- Post-normalization step bound for `ofToNiceTreePruned` (`≤ cspPrunedNiceStepBound`,
 independent of the rooted decomposition's node count `n`; #9170). -/

@@ -8,12 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Parity
+public import Mathlib.InformationTheory.Hamming
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Completing a word to a prescribed parity
 
 The final bit uniquely completes a word to a chosen parity. These declarations are extracted
 unchanged from the XOR sampling application for reuse by parity-constrained distributions.
+
+Two words get the same completing bit exactly when they are at even Hamming distance, so completion
+rounds every distance up to an even number (`Cslib.BitString.hammingDist_parityComplete`). Applied
+to a binary code, completion to even parity raises an odd minimum distance by one.
 
 ## Main definitions
 
@@ -23,6 +29,7 @@ unchanged from the XOR sampling application for reuse by parity-constrained dist
 ## Main results
 
 * `Cslib.BitString.parity_parityComplete`: the completed word has the chosen parity.
+* `Cslib.BitString.hammingDist_parityComplete`: completion rounds Hamming distances up to even.
 -/
 
 @[expose] public section
@@ -41,6 +48,26 @@ theorem parity_parityComplete (c : Bool) {j : ℕ} (r : BitString j) :
     parity (j + 1) (parityComplete c r) = c := by
   rw [parityComplete, parity_snoc]
   cases c <;> cases parity j r <;> rfl
+
+/-- Completing two words to the same parity rounds their Hamming distance up to an even number. -/
+theorem hammingDist_parityComplete (c : Bool) {j : ℕ} (x y : BitString j) :
+    hammingDist (parityComplete c x) (parityComplete c y) =
+      hammingDist x y + hammingDist x y % 2 := by
+  have hsnoc : hammingDist (parityComplete c x) (parityComplete c y) =
+      hammingDist x y + if (c ^^ parity j x) = (c ^^ parity j y) then 0 else 1 := by
+    change hammingDist (Fin.snoc x (c ^^ parity j x) : Fin (j + 1) → Bool)
+      (Fin.snoc y (c ^^ parity j y)) = _
+    simp only [hammingDist, card_filter, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
+      ne_eq, ite_not]
+  have hpar : (parity j x ^^ parity j y) = decide (hammingDist x y % 2 = 1) := by
+    change (parityOn univ x ^^ parityOn univ y) = _
+    rw [← parityOn_add, parityOn, hammingDist]
+    congr 3
+  rw [hsnoc]
+  congr 1
+  revert hpar
+  rcases Nat.mod_two_eq_zero_or_one (hammingDist x y) with h | h <;> rw [h] <;>
+    cases c <;> cases parity j x <;> cases parity j y <;> decide
 
 /-- Completion to parity `c` is an equivalence onto the bit strings of parity `c`; the inverse
 drops the last bit. -/

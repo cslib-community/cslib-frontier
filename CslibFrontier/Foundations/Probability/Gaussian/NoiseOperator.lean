@@ -246,8 +246,8 @@ theorem eLpNorm_gaussianNoiseOp_le {ρ : ℝ} (hρ : |ρ| ≤ 1) {p : ℝ≥0∞
 theorem _root_.MeasureTheory.MemLp.gaussianNoiseOp {ρ : ℝ} (hρ : |ρ| ≤ 1) {p : ℝ≥0∞} (hp : 1 ≤ p)
     {f : (ι → ℝ) → ℝ} (hf : MemLp f p (Measure.pi fun _ : ι => gaussianReal 0 1)) :
     MemLp (gaussianNoiseOp ρ f) p (Measure.pi fun _ : ι => gaussianReal 0 1) :=
-  memLp_iff.2 ((eLpNorm_gaussianNoiseOp_le hρ hp hf.aestronglyMeasurable).trans_lt
-    (memLp_iff.1 hf))
+  (memLp_iff_eLpNorm_of_ne_zero (zero_lt_one.trans_le hp).ne').2
+    ((eLpNorm_gaussianNoiseOp_le hρ hp hf.aestronglyMeasurable).trans_lt hf.eLpNorm_lt_top)
 
 /-- A noisy factor `c + √(1 - ρ²) t` of a monomial is integrable in the standard Gaussian `t`. -/
 private theorem integrable_noisyFactor (ρ c : ℝ) :

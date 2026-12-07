@@ -750,7 +750,7 @@ theorem deltaPlusOneColoring_isProperColoring {Δ C : ℕ} (hΔ : G.maxDegree �
   have hval := congrArg Fin.val heq
   rw [deltaPlusOneColoring_run_eq, deltaPlusOneColoring_run_eq,
     deltaPlusOneColoring_state_add G Δ C x t u, deltaPlusOneColoring_state_add G Δ C x t v,
-    Fin.coe_clamp, Fin.coe_clamp, Nat.min_eq_left (Nat.le_of_lt_succ (hlt u)),
+    Fin.val_clamp, Fin.val_clamp, Nat.min_eq_left (Nat.le_of_lt_succ (hlt u)),
     Nat.min_eq_left (Nat.le_of_lt_succ (hlt v))] at hval
   exact hprop u v ((partialGraph_eq_self G hΔ hx).2 huv) hval
 

@@ -406,8 +406,6 @@ structure ObliviousSequenceImpl {B : Basis} {r_ds k_init : ℕ}
   charge : S.Op → ℕ
   /-- Distributional invariant on the initial coupled distribution produced by `P.initCode`. -/
   initInv : PMF (LatentRState Latent r_ds) → Prop
-  /-- Predicate under which `arguments_fit` bounds encoded arguments (`fun _ _ => True` default). -/
-  validOp : Latent → S.Op → Prop := fun _ _ => True
   /-- Standalone register encoding for argument delivery. -/
   encode : S.Op → Fin r_ds → ℕ
   /-- Output decoder reading typed operation observations from final registers. -/
@@ -418,9 +416,6 @@ structure ObliviousSequenceImpl {B : Basis} {r_ds k_init : ℕ}
   frontier_le : ∀ {ν : PMF (LatentRState Latent r_ds)}, initInv ν →
     ∀ t ∈ ν.support,
       base ≤ t.data.frontier ∧ t.data.frontier ≤ base + spaceBound [] ∧ t.data.regs P.baseReg = base
-  /-- Standalone encoded arguments fit in `w`-bit words on operations satisfying `validOp`. -/
-  arguments_fit : ∀ {z : Latent} (o : S.Op),
-    validOp z o → ∀ i, P.input i = true → Fits w (encode o i)
   /-- Distributional initialization of `P.initCode` from `x₀.frontier = base`, preserving caller
   memory `[0, base)`. -/
   init_exec : ∀ {x₀ : RData r_ds},
@@ -487,12 +482,10 @@ def mapSimulates (φ : B.Simulates B')
   initPotential := C.initPotential
   charge := C.charge
   initInv := C.initInv
-  validOp := C.validOp
   encode := C.encode
   decode := C.decode
   bounded := C.bounded
   frontier_le := C.frontier_le
-  arguments_fit := C.arguments_fit
   init_exec hx₀ hfr hpar hfit := by
     obtain ⟨ν₀, he, hinv, hcaller⟩ := C.init_exec hx₀ hfr hpar hfit
     exact ⟨ν₀, he.mapSimulates φ, hinv, hcaller⟩
@@ -766,7 +759,6 @@ charge `opCharge : D.Op → ℕ`. -/
       t.latent.trace = [] ∧
       C.rep t.latent.seed s₀ t.data ∧
       C.potential t.latent.seed t.data ≤ C.initPotential)
-  validOp z o := D.valid z.state o
   encode := C.encode
   decode := C.decode
   bounded hinv t ht := by
@@ -775,7 +767,6 @@ charge `opCharge : D.Op → ℕ`. -/
     obtain ⟨_, _, hsupp⟩ := hinv; obtain ⟨_, _, hrep, _⟩ := hsupp t ht
     obtain ⟨hlo, hhi, hbase⟩ := C.frontier_le hrep
     exact ⟨hlo, hhi.trans (Nat.add_le_add_left (hspace [] s₀ (.nil s₀)) base), hbase⟩
-  arguments_fit o hv := C.arguments_fit o hv
   init_exec hx₀ hfr hpar hfit := by
     have hspace₀ : base + C.spaceBound s₀ ≤ base + seqSpaceBound [] :=
       Nat.add_le_add_left (hspace [] s₀ (.nil s₀)) base

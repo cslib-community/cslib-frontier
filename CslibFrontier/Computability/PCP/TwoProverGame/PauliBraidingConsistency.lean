@@ -135,7 +135,7 @@ theorem weighted_rejection_pauliBraidingMatchedGame_le [Finite Q]
 
 variable [Fintype A] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
   [Algebra ℂ 𝒜] [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
 
 /-- Rejection in the consistency branch bounds the mean squared distance of the
 two same-basis observables that decode the shared string. In the decoded measurements a malformed
@@ -231,7 +231,7 @@ private theorem oddExpect_expect_eq_dens_mul (f : (Fin n → Bool) → (Fin n �
   rw [oddExpect_eq_dens_mul_expect, Fintype.expect_prod_type]
 
 omit [Nonempty (Fin n)] [Fintype A] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜] in
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] in
 /-- On nonzero checked strings, both role assignments of the same-basis round control
 the distance between the two observables averaged over unrestricted dummies. The right
 side uses masked odd-pair averages. The left side is a uniform average with zero masked. -/

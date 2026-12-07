@@ -339,7 +339,7 @@ private theorem card_sym2_filter_not_isDiag [DecidableEq V] (S : Finset V) :
     refine ⟨fun ⟨he, hnd⟩ => ⟨he, fun ⟨u, _, hu⟩ => hnd (hu ▸ Sym2.diag_isDiag u)⟩,
       fun ⟨he, hnd⟩ => ⟨he, fun hd => ?_⟩⟩
     induction e using Sym2.ind with
-    | h x y =>
+    | mk x y =>
       obtain rfl := Sym2.mk_isDiag_iff.mp hd
       exact hnd ⟨x, he x (by simp), rfl⟩
   have hsub : S.image Sym2.diag ⊆ S.sym2 := fun e he => by

@@ -89,16 +89,13 @@ open Cslib.Algorithms.WordRAM.ExactTriangle.Instances
 
 private def input : List ℕ := [1, 1, 1, 2] ++ ([-1, 0, 1] : List ℤ).map Signed.encode
 
--- Unfolding all composed kernels, their nested loops and the outer visit exceeds the default
--- expression recursion depth. Kernel reduction checks the actual initialized interpreter.
-set_option maxRecDepth 4096 in
+attribute [local irreducible] Cslib.Program.Code.eval in
 example : (program.eval 10 4 (.init input)).map (fun (y, _) =>
     ([y.regs output, y.regs produced, y.regs heap],
       (List.range 8).map (fun i => y.mem (20 + i)), [y.mem 5, y.mem 17, y.mem 28])) =
     some ([20, 1, 28], [1, 0, 15, 1, 26, 27, 1, 1], [3, 1, 0]) := by decide +kernel
 
--- Even with no visits, unfolding the composed initialization exceeds the default recursion depth.
-set_option maxRecDepth 4096 in
+attribute [local irreducible] Cslib.Program.Code.eval in
 example : (program.eval 10 4 (.init [0, 1, 0, 2])).map (fun (y, _) =>
     [y.regs output, y.regs produced, y.regs heap,
       y.mem 0, y.mem 1, y.mem 2, y.mem 3, y.mem 4]) =
@@ -157,9 +154,17 @@ example : ∃ y t, t ≤ 431 ∧
 
 private def sourceValues : List ℤ := List.replicate 768 0
 
-set_option maxRecDepth 4096 in
--- This source-admissible client installs 768 concrete weights; type checking its actual
--- initialized state and flattened matrix readback exceeds the default expression depth.
+private theorem sourceValues_length : sourceValues.length = 3 * (16 * 16) := List.length_replicate
+
+private theorem sourceValues_bound : ∀ z ∈ sourceValues, z.natAbs ≤ 0 := fun _ hz => by
+  simp [(List.mem_replicate.mp hz).2]
+
+private theorem sourceValues_residue (q : ℕ) : (sourceValues.getD q 0 % (3 : ℤ)).toNat = 0 := by
+  change ((List.replicate 768 (0 : ℤ))[q]?.getD 0 % (3 : ℤ)).toNat = 0
+  rw [List.getElem?_getD_replicate_default_eq]
+  rfl
+
+attribute [local irreducible] sourceValues in
 /-- A source-admissible `n=D=16`, `p=3` instance checks the quantitative theorem, actual first
 record, active adjacency cells, padded cells and complete allocation end. No execution premise
 is supplied, and no interpreter reduction over the large composed run is needed. -/
@@ -176,13 +181,10 @@ example : ∃ y t, t ≤ 2826240 ∧
       ⟨by decide, by decide, by decide⟩
   obtain ⟨y, t, ht, hr, he, hout, -, -⟩ := PreparationBounds.runs_input
     (n := 16) (D := 16) (g := 1) (p := 3) (A := 0) sourceValues
-    (by simp only [sourceValues, List.length_replicate])
+    sourceValues_length
     (by decide) (by decide) (by decide) hprime
-    (by intro z hz; have : z = 0 := List.mem_replicate.mp hz |>.2; subst z; decide) le_rfl
-  have hR (q : ℕ) : (sourceValues.getD q 0 % (3 : ℤ)).toNat = 0 := by
-    change ((List.replicate 768 (0 : ℤ))[q]?.getD 0 % (3 : ℤ)).toNat = 0
-    rw [List.getElem?_getD_replicate_default_eq]
-    rfl
+    sourceValues_bound le_rfl
+  have hR := sourceValues_residue
   let C := fun rho => Nat.count (fun q => (sourceValues.getD q 0 % (3 : ℤ)).toNat = rho) 256
   have hc0 : C 0 = 256 := Nat.count_of_forall fun q _ => hR q
   have hc1 : C 1 = 0 := Nat.count_of_forall_not fun q _ => by rw [hR]; decide

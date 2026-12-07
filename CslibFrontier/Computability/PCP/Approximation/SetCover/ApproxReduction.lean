@@ -268,46 +268,56 @@ private theorem coverWeight_coverIndices_le_sum (W : WeightedSetSystem) (I : Lis
       exact_mod_cast hsum.trans hwt
 
 /-- Unweighted Set Cover gap problem with instance-dependent threshold ratio `r : SetSystem → ℝ`,
-restricted to coverable set systems: yes-instances satisfy `optCoverSize S ≤ k`, while
-no-instances satisfy `k < r S * k ≤ optCoverSize S`. -/
-@[expose] noncomputable def GapSetCoverFn (r : SetSystem → ℝ) : PromiseProblem (SetSystem × ℕ) :=
-  (PromiseProblem.gapMin (fun p => (p.1.optCoverSize : ℝ)) (fun p => (p.2 : ℝ))
-    (fun p => r p.1 * p.2)).restrict {p | p.1.Coverable}
+restricted to coverable set systems: yes-instances satisfy `optCoverSize x.system ≤ x.budget`,
+while no-instances satisfy `x.budget < r x.system * x.budget ≤ optCoverSize x.system`. -/
+@[expose] noncomputable def GapSetCoverFn (r : SetSystem → ℝ) : PromiseProblem SetCoverInstance :=
+  (PromiseProblem.gapMin (fun x : SetCoverInstance => (x.system.optCoverSize : ℝ))
+    (fun x => (x.budget : ℝ))
+    (fun x => r x.system * x.budget)).restrict {x | x.system.Coverable}
 
 /-- Unweighted Set Cover gap problem at constant ratio `r`. -/
-@[expose] noncomputable def GapSetCover (r : ℝ) : PromiseProblem (SetSystem × ℕ) :=
+@[expose] noncomputable def GapSetCover (r : ℝ) : PromiseProblem SetCoverInstance :=
   GapSetCoverFn (fun _ => r)
 
 /-- Weighted Set Cover gap problem with instance-dependent threshold ratio
 `r : WeightedSetSystem → ℝ`, restricted to coverable weighted set systems. -/
 @[expose] noncomputable def GapWeightedSetCoverFn (r : WeightedSetSystem → ℝ) :
-    PromiseProblem (WeightedSetSystem × ℕ) :=
-  (PromiseProblem.gapMin (fun p => (p.1.optCoverWeight : ℝ)) (fun p => (p.2 : ℝ))
-    (fun p => r p.1 * p.2)).restrict {p | p.1.Coverable}
+    PromiseProblem WeightedSetCoverInstance :=
+  (PromiseProblem.gapMin (fun x : WeightedSetCoverInstance => (x.system.optCoverWeight : ℝ))
+    (fun x => (x.budget : ℝ))
+    (fun x => r x.system * x.budget)).restrict {x | x.system.Coverable}
 
 /-- Weighted Set Cover gap problem at constant ratio `r`. -/
-@[expose] noncomputable def GapWeightedSetCover (r : ℝ) : PromiseProblem (WeightedSetSystem × ℕ) :=
+@[expose] noncomputable def GapWeightedSetCover (r : ℝ) :
+    PromiseProblem WeightedSetCoverInstance :=
   GapWeightedSetCoverFn (fun _ => r)
 
-theorem mem_yes_GapSetCoverFn {r : SetSystem → ℝ} {S : SetSystem} {k : ℕ} :
-    (S, k) ∈ (GapSetCoverFn r).yes ↔ S.Coverable ∧ S.optCoverSize ≤ k := by
-  simp [GapSetCoverFn, Nat.cast_le, and_comm]
+theorem mem_yes_GapSetCoverFn {r : SetSystem → ℝ} {x : SetCoverInstance} :
+    x ∈ (GapSetCoverFn r).yes ↔ x.system.Coverable ∧ x.system.optCoverSize ≤ x.budget := by
+  simp only [GapSetCoverFn, PromiseProblem.yes_restrict, Set.mem_inter_iff,
+    PromiseProblem.mem_yes_gapMin, Set.mem_ofPred_eq, Nat.cast_le, and_comm]
 
-theorem mem_no_GapSetCoverFn {r : SetSystem → ℝ} {S : SetSystem} {k : ℕ} :
-    (S, k) ∈ (GapSetCoverFn r).no ↔
-      S.Coverable ∧ r S * k ≤ S.optCoverSize ∧ (k : ℝ) < r S * k := by
-  simp [GapSetCoverFn, and_comm, and_left_comm]
+theorem mem_no_GapSetCoverFn {r : SetSystem → ℝ} {x : SetCoverInstance} :
+    x ∈ (GapSetCoverFn r).no ↔
+      x.system.Coverable ∧ r x.system * x.budget ≤ x.system.optCoverSize ∧
+        (x.budget : ℝ) < r x.system * x.budget := by
+  simp only [GapSetCoverFn, PromiseProblem.no_restrict, Set.mem_inter_iff,
+    PromiseProblem.mem_no_gapMin, Set.mem_ofPred_eq, and_comm, and_left_comm]
 
 theorem mem_yes_GapWeightedSetCoverFn {r : WeightedSetSystem → ℝ}
-    {W : WeightedSetSystem} {k : ℕ} :
-    (W, k) ∈ (GapWeightedSetCoverFn r).yes ↔ W.Coverable ∧ W.optCoverWeight ≤ k := by
-  simp [GapWeightedSetCoverFn, Nat.cast_le, and_comm]
+    {x : WeightedSetCoverInstance} :
+    x ∈ (GapWeightedSetCoverFn r).yes ↔
+      x.system.Coverable ∧ x.system.optCoverWeight ≤ x.budget := by
+  simp only [GapWeightedSetCoverFn, PromiseProblem.yes_restrict, Set.mem_inter_iff,
+    PromiseProblem.mem_yes_gapMin, Set.mem_ofPred_eq, Nat.cast_le, and_comm]
 
 theorem mem_no_GapWeightedSetCoverFn {r : WeightedSetSystem → ℝ}
-    {W : WeightedSetSystem} {k : ℕ} :
-    (W, k) ∈ (GapWeightedSetCoverFn r).no ↔
-      W.Coverable ∧ r W * k ≤ W.optCoverWeight ∧ (k : ℝ) < r W * k := by
-  simp [GapWeightedSetCoverFn, and_comm, and_left_comm]
+    {x : WeightedSetCoverInstance} :
+    x ∈ (GapWeightedSetCoverFn r).no ↔
+      x.system.Coverable ∧ r x.system * x.budget ≤ x.system.optCoverWeight ∧
+        (x.budget : ℝ) < r x.system * x.budget := by
+  simp only [GapWeightedSetCoverFn, PromiseProblem.no_restrict, Set.mem_inter_iff,
+    PromiseProblem.mem_no_gapMin, Set.mem_ofPred_eq, and_comm, and_left_comm]
 
 /-! ### Unweighted to Weighted Set Cover -/
 
@@ -393,50 +403,58 @@ same threshold ratio `r`. -/
 theorem polyTimeReducible_GapSetCover_GapWeightedSetCover (r : ℝ) :
     PromiseProblem.PolyTimeReducible encSetCover encWeightedSetCover
       (GapSetCover r) (GapWeightedSetCover r) := by
-  refine ⟨fun p => (p.1.toWeighted, p.2), by polytime, fun ⟨S, k⟩ hp => ?_, fun ⟨S, k⟩ hp => ?_⟩
+  refine ⟨fun x => ⟨x.system.toWeighted, x.budget⟩, by polytime, fun x hx => ?_, fun x hx => ?_⟩
   · simpa only [GapSetCover, GapWeightedSetCover, mem_yes_GapSetCoverFn,
-      mem_yes_GapWeightedSetCoverFn, coverable_toWeighted_iff, optCoverWeight_toWeighted] using hp
+      mem_yes_GapWeightedSetCoverFn, coverable_toWeighted_iff, optCoverWeight_toWeighted] using hx
   · simpa only [GapSetCover, GapWeightedSetCover, mem_no_GapSetCoverFn,
-      mem_no_GapWeightedSetCoverFn, coverable_toWeighted_iff, optCoverWeight_toWeighted] using hp
+      mem_no_GapWeightedSetCoverFn, coverable_toWeighted_iff, optCoverWeight_toWeighted] using hx
 
 /-! ### From Set Cover approximation algorithms to `P = NP` -/
 
-private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bool}
-    {Valid : α → Prop} {opt cost : α → ℕ} {ρ r : ℝ} (hρ0 : 0 ≤ ρ) (hρ : ρ < r)
+private theorem gapOpt_mem_PromiseP_of_approx {α σ Inst : Type} {enc : α ↪ List Bool}
+    {encInst : Inst ↪ List Bool} {sys : Inst → α} {budget : Inst → ℕ}
+    {P : MinOptProblem α σ} {A : α → σ} {opt cost : α → ℕ} {ρ r : ℝ} (hρ0 : 0 ≤ ρ) (hρ : ρ < r)
+    (hsys : ComputableInPolyTime sys encInst enc)
+    (hbudget : ComputableInPolyTime budget encInst encNat)
     (hcost : ComputableInPolyTime cost enc encNat)
-    (hlb : ∀ x, Valid x → (opt x : ℝ) ≤ cost x)
-    (hub : ∀ x, Valid x → (cost x : ℝ) ≤ ρ * opt x)
-    (G : PromiseProblem (α × ℕ))
-    (hyes : ∀ x k, (x, k) ∈ G.yes → Valid x ∧ opt x ≤ k)
-    (hno : ∀ x k, (x, k) ∈ G.no → Valid x ∧ r * k ≤ opt x ∧ (k : ℝ) < r * k) :
-    G ∈ PromiseP (encProd enc encNat) := by
+    (happrox : P.IsApprox (fun _ => ρ) A)
+    (hopt : ∀ x, P.opt x = (opt x : ℝ)) (hcost_eq : ∀ x, P.cost x (A x) = (cost x : ℝ))
+    (G : PromiseProblem Inst)
+    (hyes : ∀ x, x ∈ G.yes → P.IsValid (sys x) ∧ opt (sys x) ≤ budget x)
+    (hno : ∀ x, x ∈ G.no → P.IsValid (sys x) ∧ r * budget x ≤ opt (sys x) ∧
+      (budget x : ℝ) < r * budget x) :
+    G ∈ PromiseP encInst := by
   obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_div_nat_btwn hρ0 hρ
   have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hlow := (lt_div_iff₀ hqR).mp hlow
   have hhigh := (div_lt_iff₀ hqR).mp hhigh
-  refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost x.1 ≤ p * x.2), by polytime,
-    fun ⟨x, k⟩ hx => ?_, fun ⟨x, k⟩ hx => ?_⟩
-  · obtain ⟨hxV, hk⟩ := hyes x k hx
+  refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost (sys x) ≤ p * budget x), by polytime,
+    fun x hx => ?_, fun x hx => ?_⟩
+  · obtain ⟨hxV, hk⟩ := hyes x hx
+    have hub : (cost (sys x) : ℝ) ≤ ρ * opt (sys x) := by
+      simpa only [hcost_eq, hopt] using (happrox (sys x) hxV).2
     rw [decide_eq_true_eq]
-    have hreal : (q * cost x : ℝ) ≤ p * k :=
-      calc (q * cost x : ℝ)
-          ≤ q * (ρ * opt x) := mul_le_mul_of_nonneg_left (hub x hxV) (Nat.cast_nonneg _)
-        _ = (ρ * q) * opt x := by ring
-        _ ≤ (p : ℝ) * k :=
+    have hreal : (q * cost (sys x) : ℝ) ≤ p * budget x :=
+      calc (q * cost (sys x) : ℝ)
+          ≤ q * (ρ * opt (sys x)) := mul_le_mul_of_nonneg_left hub (Nat.cast_nonneg _)
+        _ = (ρ * q) * opt (sys x) := by ring
+        _ ≤ (p : ℝ) * budget x :=
             mul_le_mul hlow.le (by exact_mod_cast hk) (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     exact_mod_cast hreal
-  · obtain ⟨hxV, hopt, hlt⟩ := hno x k hx
+  · obtain ⟨hxV, hopt_ge, hlt⟩ := hno x hx
+    have hlb : (opt (sys x) : ℝ) ≤ cost (sys x) := by
+      simpa only [hcost_eq, hopt] using P.opt_le (sys x) (A (sys x)) hxV (happrox (sys x) hxV).1
     rw [decide_eq_false_iff_not, not_le]
-    have hk0 : (0 : ℝ) < k := by
-      rcases Nat.eq_zero_or_pos k with rfl | h
-      · simp at hlt
+    have hk0 : (0 : ℝ) < budget x := by
+      rcases Nat.eq_zero_or_pos (budget x) with h0 | h
+      · simp only [h0, Nat.cast_zero, mul_zero, lt_self_iff_false] at hlt
       · exact_mod_cast h
-    have hreal : (p : ℝ) * k < q * cost x :=
-      calc (p : ℝ) * k
-          < (r * q) * k := mul_lt_mul_of_pos_right hhigh hk0
-        _ = q * (r * k) := by ring
-        _ ≤ q * opt x := mul_le_mul_of_nonneg_left hopt (Nat.cast_nonneg _)
-        _ ≤ q * cost x := mul_le_mul_of_nonneg_left (hlb x hxV) (Nat.cast_nonneg _)
+    have hreal : (p : ℝ) * budget x < q * cost (sys x) :=
+      calc (p : ℝ) * budget x
+          < (r * q) * budget x := mul_lt_mul_of_pos_right hhigh hk0
+        _ = q * (r * budget x) := by ring
+        _ ≤ q * opt (sys x) := mul_le_mul_of_nonneg_left hopt_ge (Nat.cast_nonneg _)
+        _ ≤ q * cost (sys x) := mul_le_mul_of_nonneg_left hlb (Nat.cast_nonneg _)
     exact_mod_cast hreal
 
 /-- Any polynomial-time `ρ`-approximation algorithm (`0 ≤ ρ < r`) for unweighted Set Cover places
@@ -445,13 +463,11 @@ theorem gapSetCover_mem_PromiseP_of_approx {A : SetSystem → List ℕ} {ρ r : 
     (hρ0 : 0 ≤ ρ) (hρ : ρ < r)
     (hA : ComputableInPolyTime A encSetSystem (encList encNat))
     (happrox : minSetCover.IsApprox (fun _ => ρ) A) :
-    GapSetCover r ∈ PromiseP encSetCover := by
-  exact gapOpt_mem_PromiseP_of_approx (Valid := SetSystem.Coverable) hρ0 hρ
-    ((length_list_binary encNat).comp hA)
-    (fun S hS => minSetCover.opt_le S (A S) hS (happrox S hS).1)
-    (fun S hS => (happrox S hS).2) (GapSetCover r)
-    (fun S k hx => by rw [GapSetCover, mem_yes_GapSetCoverFn] at hx; exact hx)
-    (fun S k hx => by rw [GapSetCover, mem_no_GapSetCoverFn] at hx; exact hx)
+    GapSetCover r ∈ PromiseP encSetCover :=
+  gapOpt_mem_PromiseP_of_approx hρ0 hρ encSetCover_system_deg.computableInPolyTime
+    encSetCover_budget_deg.computableInPolyTime ((length_list_binary encNat).comp hA)
+    happrox (fun _ => rfl) (fun _ => rfl) (GapSetCover r)
+    (fun _ => mem_yes_GapSetCoverFn.1) (fun _ => mem_no_GapSetCoverFn.1)
 
 /-- If `GapSetCover r` is `NP`-hard, no polynomial-time `ρ`-approximation algorithm with `0 ≤ ρ < r`
 exists for unweighted Set Cover unless `P = NP`. -/
@@ -469,17 +485,13 @@ theorem gapWeightedSetCover_mem_PromiseP_of_approx {A : WeightedSetSystem → Li
     (hρ0 : 0 ≤ ρ) (hρ : ρ < r)
     (hA : ComputableInPolyTime A encWeightedSetSystem (encList encNat))
     (happrox : minWeightedSetCover.IsApprox (fun _ => ρ) A) :
-    GapWeightedSetCover r ∈ PromiseP encWeightedSetCover := by
-  have hcost : ComputableInPolyTime
-      (fun W : WeightedSetSystem => ((A W).map fun i => (W.sets.getD i ⟨[], 0⟩).weight).sum)
-      encWeightedSetSystem encNat :=
-    binary_sum.comp (mapWithInput hA (computableInPolyTime_weightedSetWeight.comp
-      (listGetD_binary (⟨[], 0⟩ : WeightedSet) (by polytime) (by polytime))))
-  exact gapOpt_mem_PromiseP_of_approx (Valid := WeightedSetSystem.Coverable) hρ0 hρ hcost
-    (fun W hW => minWeightedSetCover.opt_le W (A W) hW (happrox W hW).1)
-    (fun W hW => (happrox W hW).2) (GapWeightedSetCover r)
-    (fun _ _ hx => by rwa [GapWeightedSetCover, mem_yes_GapWeightedSetCoverFn] at hx)
-    (fun _ _ hx => by rwa [GapWeightedSetCover, mem_no_GapWeightedSetCoverFn] at hx)
+    GapWeightedSetCover r ∈ PromiseP encWeightedSetCover :=
+  gapOpt_mem_PromiseP_of_approx hρ0 hρ encWeightedSetCover_system_deg.computableInPolyTime
+    encWeightedSetCover_budget_deg.computableInPolyTime
+    (binary_sum.comp (mapWithInput hA (encWeightedSet_weight_polyTime
+      (listGetD_binary (⟨[], 0⟩ : WeightedSet) (by polytime) (by polytime)))))
+    happrox (fun _ => rfl) (fun _ => rfl) (GapWeightedSetCover r)
+    (fun _ => mem_yes_GapWeightedSetCoverFn.1) (fun _ => mem_no_GapWeightedSetCoverFn.1)
 
 /-- If `GapWeightedSetCover r` is `NP`-hard, no polynomial-time `ρ`-approximation algorithm with
 `0 ≤ ρ < r` exists for weighted Set Cover unless `P = NP`. -/

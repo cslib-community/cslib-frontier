@@ -30,17 +30,15 @@ namespace Cslib.Complexity.CSP.EdgeSolver.Program
 open Cslib.Logic.PL Cslib.Logic.PL.CSP
 
 private theorem iterate_stopped (F : CSP Table ℕ) (bits : List Bool) (n : ℕ) :
-    (optimizeStep F)^[n] (bits, true) = (bits, true) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply', ih]; rfl
+    (optimizeStep F)^[n] ⟨bits, true⟩ = ⟨bits, true⟩ :=
+  Function.iterate_fixed rfl n
 
 /-- The finite outer loop has exactly the mathematical solver's output at every round count.
 The stopped bit only avoids repeated fresh searches after an exhausted optimum. -/
 theorem iterate_eq (F : CSP Table ℕ) (f : OccurrenceLabeling F Bool)
     (hF : EdgeInstance F) (hf : ValidLabeling Table.sem f)
     (hM : EdgeInstance.EvenConstraints Table.sem F) (rounds : ℕ) :
-    ((optimizeStep F)^[rounds] (buffer f, false)).1 =
+    ((optimizeStep F)^[rounds] ⟨buffer f, false⟩).labels =
       buffer (Solver.optimizeAux F rounds f) := by
   induction rounds generalizing f with
   | zero => rfl

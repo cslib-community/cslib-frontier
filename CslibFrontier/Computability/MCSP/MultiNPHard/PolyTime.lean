@@ -85,11 +85,12 @@ private def nonInputCount (S : SetSystem) (r : List Bool) : ℕ :=
     (fun a b => decide (a = b)) |>.length
 
 /-- The fields `(n, m, s, table bits)` that `encInstance` writes for `reduce`. -/
-private def fields (x : (SetSystem × ℕ) × List Bool) : ℕ × ℕ × ℕ × List Bool :=
-  if x.1.1.ground.isEmpty then (1, 1, 1, [false, true])
-  else (arity x.1.1, Window.gateCount (arity x.1.1) x.1.1.sets.length + 1,
-    nonInputCount x.1.1 x.2 + min x.1.2 x.1.1.sets.length,
-    (List.range (Window.gateCount (arity x.1.1) x.1.1.sets.length + 1)).flatMap (row x.1.1 x.2))
+private def fields (x : SetCoverInstance × List Bool) : ℕ × ℕ × ℕ × List Bool :=
+  if x.1.system.ground.isEmpty then (1, 1, 1, [false, true])
+  else (arity x.1.system, Window.gateCount (arity x.1.system) x.1.system.sets.length + 1,
+    nonInputCount x.1.system x.2 + min x.1.budget x.1.system.sets.length,
+    (List.range (Window.gateCount (arity x.1.system) x.1.system.sets.length + 1)).flatMap
+      (row x.1.system x.2))
 
 /-! ### The closed form is the reduction -/
 
@@ -250,7 +251,7 @@ private theorem tableBits_ofTable (hS : S.ground ≠ []) (k : ℕ) :
     simp [Window.tableFun_apply]
 
 /-- **The encoding of the reduction**, field by field. -/
-private theorem encInstance_reduce (x : (SetSystem × ℕ) × List Bool) :
+private theorem encInstance_reduce (x : SetCoverInstance × List Bool) :
     encInstance (reduce x) = encUnaryFields (fields x) := by
   obtain ⟨⟨S, k⟩, r⟩ := x
   rw [encInstance_apply]
@@ -298,7 +299,7 @@ private theorem polyTime_gateCount (hsys : ComputableInPolyTime sys encIn encSet
   have hp := polyTime_arity hsys
   have hq := polyTime_twoPowArity hsys
   exact unary_add' hp (unary_add' (const 1) (unary_add' (unary_mul' hq hp)
-    (unary_mul' ((length_list _).comp (computableInPolyTime_setSystemSets.comp hsys)) hq)))
+    (unary_mul' ((length_list _).comp (encSetSystem_sets_polyTime hsys)) hq)))
 
 private theorem polyTime_entry {j z : γ → ℕ} (hsys : ComputableInPolyTime sys encIn encSetSystem)
     (hbits : ComputableInPolyTime bits encIn encBits)
@@ -307,8 +308,8 @@ private theorem polyTime_entry {j z : γ → ℕ} (hsys : ComputableInPolyTime s
   have hp := polyTime_arity hsys
   have hq := polyTime_twoPowArity hsys
   have hG := polyTime_gateCount hsys
-  have hground := computableInPolyTime_setSystemGround.comp hsys
-  have hsets := computableInPolyTime_setSystemSets.comp hsys
+  have hground := encSetSystem_ground_polyTime hsys
+  have hsets := encSetSystem_sets_polyTime hsys
   have hzb := unary_to_binary.comp hz
   have hr := bitsGetDWithInput hbits hz false
   unfold entry
@@ -375,21 +376,21 @@ private theorem polyTime_nonInputCount (hsys : ComputableInPolyTime sys encIn en
 
 private theorem polyTime_fields :
     ComputableInPolyTime fields (encProd encSetCover encBits) encUnaryFields := by
-  have hsys : ComputableInPolyTime (fun x : (SetSystem × ℕ) × List Bool => x.1.1)
-      (encProd encSetCover encBits) encSetSystem := (fst _ _).comp (fst _ _)
-  have hk : ComputableInPolyTime (fun x : (SetSystem × ℕ) × List Bool => x.1.2)
-      (encProd encSetCover encBits) encNat := (snd _ _).comp (fst _ _)
-  have hbits : ComputableInPolyTime (fun x : (SetSystem × ℕ) × List Bool => x.2)
+  have hsys : ComputableInPolyTime (fun x : SetCoverInstance × List Bool => x.1.system)
+      (encProd encSetCover encBits) encSetSystem := by fun_prop
+  have hk : ComputableInPolyTime (fun x : SetCoverInstance × List Bool => x.1.budget)
+      (encProd encSetCover encBits) encNat := by fun_prop
+  have hbits : ComputableInPolyTime (fun x : SetCoverInstance × List Bool => x.2)
       (encProd encSetCover encBits) encBits := snd _ _
   have hG := polyTime_gateCount hsys
   have hmin : ComputableInPolyTime
-      (fun x : (SetSystem × ℕ) × List Bool => min x.1.2 x.1.1.sets.length)
+      (fun x : SetCoverInstance × List Bool => min x.1.budget x.1.system.sets.length)
       (encProd encSetCover encBits) encUnary :=
-    (binary_min_unary' ((length_list _).comp (computableInPolyTime_setSystemSets.comp hsys))
+    (binary_min_unary' ((length_list _).comp (encSetSystem_sets_polyTime hsys))
       hk).of_enc_eq fun x => congrArg encUnary (min_comm _ _)
   unfold fields
   refine ite' ((listIsEmpty (encA := encNat) (encL := encList encNat)).comp
-    (computableInPolyTime_setSystemGround.comp hsys)) (const _) ?_
+    (encSetSystem_ground_polyTime hsys)) (const _) ?_
   exact (polyTime_arity hsys).prod ((unary_add' hG (const 1)).prod
     ((unary_add' (polyTime_nonInputCount hsys hbits) hmin).prod
       (flatMapToBitsWithInput (unary_range' (unary_add' hG (const 1)))

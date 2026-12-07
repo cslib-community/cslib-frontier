@@ -348,19 +348,10 @@ lemma step_ofTM0Cfg_of_some {c c' : _root_.Turing.TM0.Cfg (Option Symbol) Λ} (h
   rcases hstep with ⟨⟨q', stmt⟩, hM, rfl⟩
   have hq' : q' ∈ S := hs.2 hM hq
   rw [step_ofTM0Cfg]
-  cases stmt with
-  | move d =>
-    have htr : (ofTM0 M S hs).tr ⟨q, hq⟩ T.head =
-        (⟨T.head, some d⟩, some ⟨q', hq'⟩) := by
-      simp [ofTM0, hM, hq']
-    rw [htr]
-    simp [ofTM0Cfg, BiTape.optionMove, ← BiTape.head_equivTape_symm]
-  | write a' =>
-    have htr : (ofTM0 M S hs).tr ⟨q, hq⟩ T.head =
-        (⟨a', none⟩, some ⟨q', hq'⟩) := by
-      simp [ofTM0, hM, hq']
-    rw [htr]
-    simp [ofTM0Cfg, BiTape.optionMove]
+  cases stmt <;>
+    simp only [ofTM0, hM, dite_eq_left hq'] <;>
+    simp only [ofTM0Cfg, BiTape.optionMove, ← BiTape.head_equivTape_symm, BiTape.write_head_self,
+      BiTape.equivTape_symm_move, BiTape.equivTape_symm_write] <;> rfl
 
 lemma step_ofTM0Cfg_of_none {c : _root_.Turing.TM0.Cfg (Option Symbol) Λ} (hq : c.q ∈ S)
     (hstep : _root_.Turing.TM0.step M c = none) :
@@ -369,10 +360,7 @@ lemma step_ofTM0Cfg_of_none {c : _root_.Turing.TM0.Cfg (Option Symbol) Λ} (hq :
   rcases c with ⟨q, T⟩
   simp only [_root_.Turing.TM0.step, Option.map_eq_none_iff] at hstep
   rw [step_ofTM0Cfg]
-  have htr : (ofTM0 M S hs).tr ⟨q, hq⟩ T.head =
-      (⟨T.head, none⟩, none) := by
-    simp [ofTM0, hstep]
-  rw [htr]
+  simp only [ofTM0, hstep]
   simp [BiTape.optionMove, ← BiTape.head_equivTape_symm]
 
 private lemma ofTM0Cfg_inj {c c' : _root_.Turing.TM0.Cfg (Option Symbol) Λ} {hq : c.q ∈ S}
@@ -383,42 +371,53 @@ private lemma ofTM0Cfg_inj {c c' : _root_.Turing.TM0.Cfg (Option Symbol) Λ} {hq
   obtain rfl : T = T' := BiTape.equivTape.symm.injective (congrArg Cfg.BiTape h)
   rfl
 
-private lemma mk_some_eq_ofTM0Cfg {q : Λ} (hq : q ∈ S) (t : BiTape Symbol) :
-    (⟨some ⟨q, hq⟩, t⟩ : (ofTM0 M S hs).Cfg) = ofTM0Cfg M S hs ⟨q, BiTape.equivTape t⟩ hq := by
-  simp [ofTM0Cfg]
+-- Every compiled transition comes from a supported TM0 configuration. Its target
+-- is either a translated TM0 successor or the explicit halt with the same tape.
+private lemma step_ofTM0_cases {a b : (ofTM0 M S hs).Cfg}
+    (h : (ofTM0 M S hs).TransitionRelation a b) :
+    ∃ c, ∃ hq : c.q ∈ S, a = ofTM0Cfg M S hs c hq ∧
+      ((∃ c', ∃ hq' : c'.q ∈ S,
+          _root_.Turing.TM0.step M c = some c' ∧ b = ofTM0Cfg M S hs c' hq') ∨
+        (_root_.Turing.TM0.step M c = none ∧ b = ⟨none, BiTape.equivTape.symm c.Tape⟩)) := by
+  rcases a with ⟨_ | ⟨q, hq⟩, t⟩
+  · cases h
+  · let c : _root_.Turing.TM0.Cfg (Option Symbol) Λ := ⟨q, BiTape.equivTape t⟩
+    have ha : (⟨some ⟨q, hq⟩, t⟩ : (ofTM0 M S hs).Cfg) = ofTM0Cfg M S hs c hq := by
+      simp [ofTM0Cfg, c]
+    rw [ha, TransitionRelation] at h
+    refine ⟨c, hq, ha, ?_⟩
+    cases hstep : _root_.Turing.TM0.step M c with
+    | none =>
+      exact .inr ⟨rfl, Option.some.inj (h.symm.trans (step_ofTM0Cfg_of_none M S hs hq hstep))⟩
+    | some c' =>
+      exact .inl ⟨c', _, rfl,
+        Option.some.inj (h.symm.trans (step_ofTM0Cfg_of_some M S hs hq hstep))⟩
 
 theorem relatesInSteps_ofTM0Cfg {c₁ c₂ : _root_.Turing.TM0.Cfg (Option Symbol) Λ}
     (hq₁ : c₁.q ∈ S) (n : ℕ) :
     RelatesInSteps (fun a b => b ∈ _root_.Turing.TM0.step M a) c₁ c₂ n ↔
       ∃ hq₂ : c₂.q ∈ S, RelatesInSteps (ofTM0 M S hs).TransitionRelation
         (ofTM0Cfg M S hs c₁ hq₁) (ofTM0Cfg M S hs c₂ hq₂) n := by
-  induction n generalizing c₂ with
-  | zero =>
-    constructor
-    · rintro ⟨⟩
-      exact ⟨hq₁, .refl _⟩
-    · rintro ⟨hq₂, h⟩
-      obtain rfl := ofTM0Cfg_inj M S hs (RelatesInSteps.zero h)
+  constructor
+  · intro h
+    induction h with
+    | refl => exact ⟨hq₁, .refl _⟩
+    | tail _ _ n _ hstep ih =>
+      obtain ⟨hq', hrel⟩ := ih
+      exact ⟨_, .tail _ _ _ n hrel (step_ofTM0Cfg_of_some M S hs hq' hstep)⟩
+  · induction n generalizing c₂ with
+    | zero =>
+      rintro ⟨hq₂, h⟩
+      obtain rfl := ofTM0Cfg_inj M S hs h.zero
       exact .refl _
-  | succ n ih =>
-    rw [RelatesInSteps.succ_iff]
-    constructor
-    · rintro ⟨c', hrel, hstep⟩
-      rcases (ih (c₂ := c')).mp hrel with ⟨hq', hrel'⟩
-      have hq₂ : c₂.q ∈ S := _root_.Turing.TM0.step_supports M hs hstep hq'
-      exact ⟨hq₂, .tail _ _ _ n hrel' (step_ofTM0Cfg_of_some M S hs hq' hstep)⟩
-    · rintro ⟨hq₂, hrel⟩
-      rcases RelatesInSteps.succ hrel with ⟨cfg', hrel', hstep'⟩
-      rcases cfg' with ⟨_ | ⟨q', hq'⟩, t'⟩
-      · cases hstep'
-      · rw [mk_some_eq_ofTM0Cfg M S hs hq'] at hrel' hstep'
-        have hrel₁ := (ih (c₂ := ⟨q', BiTape.equivTape t'⟩)).mpr ⟨hq', hrel'⟩
-        rcases hM : _root_.Turing.TM0.step M ⟨q', BiTape.equivTape t'⟩ with _ | c''
-        · rw [TransitionRelation, step_ofTM0Cfg_of_none M S hs hq' hM] at hstep'
-          cases hstep'
-        · rw [TransitionRelation, step_ofTM0Cfg_of_some M S hs hq' hM, Option.some.injEq] at hstep'
-          obtain rfl := ofTM0Cfg_inj M S hs hstep'
-          exact ⟨_, hrel₁, hM⟩
+    | succ n ih =>
+      rintro ⟨hq₂, h⟩
+      obtain ⟨_, hrel, hstep⟩ := h.succ
+      rcases step_ofTM0_cases M S hs hstep with
+        ⟨c, hq, rfl, ⟨c', _, hstep, heq⟩ | ⟨_, heq⟩⟩
+      · obtain rfl := ofTM0Cfg_inj M S hs heq
+        exact .tail _ _ _ n (ih ⟨hq, hrel⟩) hstep
+      · cases heq
 
 theorem relatesInSteps_ofTM0Cfg_none {c₁ : _root_.Turing.TM0.Cfg (Option Symbol) Λ}
     (hq₁ : c₁.q ∈ S) (t_f : BiTape Symbol) (m : ℕ) :
@@ -433,18 +432,14 @@ theorem relatesInSteps_ofTM0Cfg_none {c₁ : _root_.Turing.TM0.Cfg (Option Symbo
   | succ n =>
     rw [RelatesInSteps.succ_iff]
     constructor
-    · rintro ⟨cfg', hrel', hstep'⟩
-      rcases cfg' with ⟨_ | ⟨q_f, hq_f⟩, t'⟩
-      · cases hstep'
-      · rw [mk_some_eq_ofTM0Cfg M S hs hq_f] at hrel' hstep'
-        have hrel₁ := (relatesInSteps_ofTM0Cfg M S hs hq₁ n).mpr ⟨hq_f, hrel'⟩
-        rcases hM : _root_.Turing.TM0.step M ⟨q_f, BiTape.equivTape t'⟩ with _ | c''
-        · rw [TransitionRelation, step_ofTM0Cfg_of_none M S hs hq_f hM, Option.some.injEq,
-            Cfg.mk.injEq] at hstep'
-          obtain rfl : t' = t_f := by simpa using hstep'.2
-          exact ⟨n, q_f, rfl, hrel₁, hM⟩
-        · rw [TransitionRelation, step_ofTM0Cfg_of_some M S hs hq_f hM] at hstep'
-          cases hstep'
+    · rintro ⟨_, hrel, hstep⟩
+      rcases step_ofTM0_cases M S hs hstep with
+        ⟨c, hq, rfl, ⟨_, _, _, heq⟩ | ⟨hhalt, heq⟩⟩
+      · cases heq
+      · obtain ⟨q, T⟩ := c
+        obtain rfl : t_f = BiTape.equivTape.symm T := congrArg Cfg.BiTape heq
+        have hrel' := (relatesInSteps_ofTM0Cfg M S hs hq₁ n).mpr ⟨hq, hrel⟩
+        exact ⟨n, q, rfl, by simpa using hrel', by simpa using hhalt⟩
     · rintro ⟨n', q_f, hm, hrel₁, hM⟩
       cases Nat.succ.inj hm
       rcases (relatesInSteps_ofTM0Cfg M S hs hq₁ n).mp hrel₁ with ⟨hq_f, hrel'⟩
