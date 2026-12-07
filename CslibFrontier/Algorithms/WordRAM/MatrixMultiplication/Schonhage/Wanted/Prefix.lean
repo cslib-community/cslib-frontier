@@ -7,9 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.PrefixStep
-public import CslibFrontier.Computability.WordRAM.Sequence
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
 
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.PrefixStep
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
