@@ -70,8 +70,6 @@ proof in `HonestGames.lean` and `HonestIdealGame.lean`).
   whenever `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
 * `Cslib.Crypto.Protocols.UC.realizes_roCommit`: asymptotic UC realization of `fcom` whenever
   `κ ≤ saltBits κ` and `κ ≤ outBits κ` eventually.
-* `Cslib.Crypto.Protocols.UC.roCommitError_mono`: `roCommitError` is monotone in the adversary
-  budget, as `RealizesWithin.compose_trans` asks of the error of an outer realization.
 
 ## References
 
@@ -109,18 +107,6 @@ the adversary itself. -/
 @[expose] noncomputable def roCommitError (saltBits outBits : ℕ → ℕ)
     (pA pZ : Polynomial ℕ) (κ : ℕ) : ℝ≥0 :=
   roCommitDummyError saltBits outBits (absorbPoly pZ pA) κ
-
-/-- `roCommitError` is monotone in the adversary budget. This is the hypothesis `hmono` of
-`RealizesWithin.compose_trans` when `realizesWithin_roCommit` is the outer realization, that is,
-when a protocol that realizes the random oracle replaces it inside `roCommitProtocol`. -/
-theorem roCommitError_mono (saltBits outBits : ℕ → ℕ)
-    (p p' pZ : Polynomial ℕ) (κ : ℕ) (h : ∀ κ', p.eval κ' ≤ p'.eval κ') :
-    roCommitError saltBits outBits p pZ κ ≤ roCommitError saltBits outBits p' pZ κ := by
-  have hab : (absorbPoly pZ p).eval κ ≤ (absorbPoly pZ p').eval κ :=
-    eval_absorbPoly_mono le_rfl (h κ)
-  refine max_le_max ?_ ?_
-  · exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le_sub_right hab 1)) (by positivity)
-  · exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.choose_le_choose 2 hab)) (by positivity)
 
 /-! ### Realization theorems -/
 

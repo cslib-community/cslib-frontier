@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
@@ -46,8 +47,7 @@ honest committer, the ideal execution with the simulator, and the realization th
   probability `1 / 2`, and a fresh digest equals the committed one with probability `1 / 4`) and
   with probability `1 / 4` in the ideal execution.
 * **Realization theorems in use**: every protocol that realizes the random oracle may replace it
-  inside the commitment protocol (`RealizesWithin.compose_trans` with `realizesWithin_roCommit`
-  and `roCommitError_mono`).
+  inside the commitment protocol (`RealizesWithin.compose_trans` with `realizesWithin_roCommit`).
 -/
 
 public section
@@ -536,7 +536,9 @@ private theorem idealRun_party {C : Finset (Fin 2)} {κ : ℕ} {α : Type} {i : 
   have hF' : ((fcom.onInput i x).run sF).eval = PMF.pure (r, sF') :=
     (congrArg ProbComp.eval hF).trans (ProbComp.eval_pure ..)
   refine (runOut_query (step := idealStep C κ) (q := .inl (i, x))
-    (closeEval_ideal_inl id (2 * ·) κ C hi x s sF)).trans ?_
+    (closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim id (2 * ·)) κ hi x
+      (s, sF))).trans ?_
+  dsimp only
   rw [hF']
   erw [PMF.pure_map, PMF.pure_bind]
   rfl
@@ -1066,8 +1068,7 @@ private theorem eval_exec_ideal_saltGuessEnv_true (z : List Bool) :
 /-- The random oracle inside the commitment protocol may be replaced by any protocol that
 realizes it. If `π` realizes `froDyadic 2 ROCommitQuery outBits` with overhead `g` and error `ε`,
 then `roCommitHybrid saltBits` over `π` realizes `fcom`, with the overhead and the error that
-`RealizesWithin.compose_trans` computes from `realizesWithin_roCommit`. The monotonicity that the
-composition theorem asks of the outer error is `roCommitError_mono`. -/
+`RealizesWithin.compose_trans` computes from `realizesWithin_roCommit`. -/
 private theorem realizesWithin_roCommitHybrid_compose (saltBits outBits : ℕ → ℕ) {NQ NR : Type}
     {π : Protocol 2 ROCommitQuery ℕ NQ NR} {g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
@@ -1079,6 +1080,5 @@ private theorem realizesWithin_roCommitHybrid_compose (saltBits outBits : ℕ �
           roCommitError saltBits outBits
             ((compSimPoly (g.comp (Polynomial.X + 1) + 1)).comp (Polynomial.X + pA)) pZ κ) :=
   hπ.compose_trans (roCommitHybrid_polyBounded saltBits) (realizesWithin_roCommit saltBits outBits)
-    (roCommitError_mono saltBits outBits)
 
 end CslibFrontierTests.Crypto.UCROCommitment

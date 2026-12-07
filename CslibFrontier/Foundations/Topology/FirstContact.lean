@@ -23,6 +23,10 @@ higher ending value.
 
 A path starting in a closed ball and ending outside it can stop at the
 sphere while staying inside the closed ball.
+
+A continuous real function on `[0, ∞)` that starts at or below a level, and is strictly below it
+at every time `T` up to which it has stayed at or below it, stays strictly below it
+(`ContinuousOn.lt_of_firstExit`, the first-exit-time argument).
 -/
 
 public section
@@ -154,3 +158,20 @@ theorem Continuous.exists_joinedIn_near_end {X : Type*} [TopologicalSpace X]
     ((convex_Ico a b).isPathConnected ⟨a, le_rfl, hab⟩).image hf
   have hj := hp.joinedIn (f a) ⟨a, ⟨le_rfl, hab⟩, rfl⟩ (f t) ⟨t, htab, rfl⟩
   exact ⟨f t, ht, hj.mono (by rintro _ ⟨u, hu, rfl⟩; exact hprefix u hu)⟩
+
+open Set Filter Topology in
+/-- **The first-exit-time argument.** Let `f` be continuous on `[0, ∞)` with `f 0 ≤ δ`. If, for
+every `T ≥ 0`, `f ≤ δ` on `[0, T]` implies `f T < δ`, then `f t < δ` for every `t ≥ 0`.
+
+By continuous induction (`IsClosed.Icc_subset_of_forall_mem_nhdsGT_of_Icc_subset`) on the closed
+sublevel set `f ≤ δ`: where `f ≤ δ` on `[0, T]`, the step makes `f T < δ`, so by continuity
+`f ≤ δ` just to the right of `T`. -/
+theorem ContinuousOn.lt_of_firstExit {f : ℝ → ℝ} {δ : ℝ} (hf : ContinuousOn f (Ici 0))
+    (h0 : f 0 ≤ δ) (hstep : ∀ T, 0 ≤ T → (∀ s ∈ Icc 0 T, f s ≤ δ) → f T < δ) {t : ℝ}
+    (ht : 0 ≤ t) : f t < δ := by
+  refine hstep t ht (IsClosed.Icc_subset_of_forall_mem_nhdsGT_of_Icc_subset (s := f ⁻¹' Iic δ)
+    ?_ h0 fun u hu hle => ?_)
+  · rw [inter_comm]
+    exact (hf.mono Icc_subset_Ici_self).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Iic
+  · exact nhdsWithin_mono u (Ioi_subset_Ici hu.1) (mem_of_superset
+      ((hf u hu.1).preimage_mem_nhdsWithin (Iio_mem_nhds (hstep u hu.1 hle))) fun _ h => le_of_lt h)

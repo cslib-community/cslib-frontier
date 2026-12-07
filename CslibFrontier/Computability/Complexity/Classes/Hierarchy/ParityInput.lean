@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityPre
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.AppendOutput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
@@ -38,15 +38,6 @@ variable {input : List Bool}
 private noncomputable abbrev markAt {K : ℕ} (i : Fin K) :=
   (MultiTapeTM.markWork Bool (some true)).extendTapes (tapeEmb i)
 
-private theorem runFrom_markAt {K : ℕ} {S : Type} (i : Fin K) (c : Cfg K Bool S input) :
-    (markAt i).runFrom (c.withState (some (markAt i).q₀)) 2 =
-      { c.withState (none : Option MarkWorkState) with
-        workTapes := Function.update c.workTapes i
-          (Function.update (c.workTapes i) (c.workTapePos i - 1) (some true)) } := by
-  simp only [markAt, runFrom_tapeEmb, oneTapeCfg, Cfg.withState, extendTapes_q₀,
-    MultiTapeTM.runFrom_markWork, embed_tapeEmb]
-  simp
-
 /-- The state of the certificate scanner, including its initial left marker write. -/
 private abbrev ParityCertificateState := MarkWorkState ⊕ (Unit ⊕ Bool)
 
@@ -68,7 +59,7 @@ private theorem certificateScanner_runs (p : Fin (input.length + 2)) (n : ℕ) :
   let start := Config.emptyOracleEquiv.symm cfg
   let mid := (guessReadCfg p n none 0 []).withState (none : Option MarkWorkState)
   have hfirst : source.runFrom cfg 2 = mid := by
-    rw [show cfg = cfg.withState (some source.q₀) from rfl, runFrom_markAt]
+    rw [runFrom_markWork_tapeEmb _ _ _ rfl]
     refine Cfg.ext rfl rfl (funext fun j => ?_) (funext fun j => ?_) rfl
     · fin_cases j <;> simp [cfg, mid, wordsCfgAt, guessReadCfg, Cfg.withState]
     · fin_cases j <;> rfl
@@ -173,9 +164,10 @@ private theorem parityAttachCertificate_run {K : ℕ} (ports : Fin 3 ↪ Fin K)
           (some true)) }
   have ha := happend.runsBetween_update ports c hword hhead
   have hm : RunsBetween (markAt (ports 1)) packed marked 2 (K * (2 + 1)) :=
-    RunsBetween.of_runFrom (runFrom_markAt (ports 1) packed)
+    RunsBetween.of_runFrom (runFrom_markWork_tapeEmb (some true) (ports 1) _ rfl)
   have hr : RunsBetween (markAt readMarker) marked (parityAttachedCfg ports readMarker c v)
-      2 (K * (2 + 1)) := RunsBetween.of_runFrom (runFrom_markAt readMarker marked)
+      2 (K * (2 + 1)) :=
+    RunsBetween.of_runFrom (runFrom_markWork_tapeEmb (some true) readMarker _ rfl)
   have h := ((ha.seq hm).seq hr).1
   have ht : 5 * v.length + 2 * (delimit input).length + 15 + 2 + 2 =
       5 * v.length + 2 * (delimit input).length + 19 := by omega
