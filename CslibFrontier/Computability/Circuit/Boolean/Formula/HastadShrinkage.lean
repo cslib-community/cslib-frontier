@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Cast
 
 /-!
@@ -225,12 +226,8 @@ private theorem sqrt_log_step_bound {L₁ L₂ : ℕ} (h1 : 1 ≤ L₁) (h2 : 2 
     Real.logb_nonneg one_lt_two (by exact_mod_cast h1)
   have hL1_pos : (0 : ℝ) < (L₁ : ℝ) := by positivity
   have hL2_pos : (0 : ℝ) < (L₂ : ℝ) := by positivity
-  have h2L1_le : 2 * (L₁ : ℝ) ≤ (L₁ : ℝ) + (L₂ : ℝ) := by
-    have : (L₁ : ℝ) ≤ (L₂ : ℝ) := by exact_mod_cast h12
-    linarith
-  have hsum_le_2L2 : (L₁ : ℝ) + (L₂ : ℝ) ≤ 2 * (L₂ : ℝ) := by
-    have : (L₁ : ℝ) ≤ (L₂ : ℝ) := by exact_mod_cast h12
-    linarith
+  have h2L1_le : 2 * (L₁ : ℝ) ≤ (L₁ : ℝ) + (L₂ : ℝ) := by cast_linarith only [h12]
+  have hsum_le_2L2 : (L₁ : ℝ) + (L₂ : ℝ) ≤ 2 * (L₂ : ℝ) := by cast_linarith only [h12]
   have hlog_lower : Real.logb 2 (L₁ : ℝ) + 1 ≤ Real.logb 2 ((L₁ : ℝ) + (L₂ : ℝ)) := calc
     Real.logb 2 (L₁ : ℝ) + 1
         = Real.logb 2 (2 * (L₁ : ℝ)) := by
@@ -294,9 +291,9 @@ private theorem cond_threshold_mono {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) {M N
   have hM1 : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast h1
   have hMNr : (M : ℝ) ≤ (N : ℝ) := by exact_mod_cast hMN
   have hlog : Real.logb 2 (M : ℝ) ≤ Real.logb 2 (N : ℝ) :=
-    Real.logb_le_logb_of_le one_lt_two (by linarith) hMNr
+    Real.logb_le_logb_of_le one_lt_two (by positivity) hMNr
   have hprod : (M : ℝ) * Real.logb 2 (M : ℝ) ≤ (N : ℝ) * Real.logb 2 (N : ℝ) :=
-    mul_le_mul hMNr hlog (Real.logb_nonneg one_lt_two hM1) (by linarith)
+    mul_le_mul hMNr hlog (Real.logb_nonneg one_lt_two hM1) (Nat.cast_nonneg N)
   have hle : 2 * qParam p * Real.sqrt ((M : ℝ) * Real.logb 2 (M : ℝ)) ≤
       2 * qParam p * Real.sqrt ((N : ℝ) * Real.logb 2 (N : ℝ)) :=
     mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hprod)
@@ -702,25 +699,7 @@ private theorem excessSize_and_le_add_two (φ₁ φ₂ : DMFormula n)
     excessSize (φ₁.and φ₂) ρ ≤ excessSize φ₁ ρ + excessSize φ₂ ρ + 2 := by
   have hle := leafSize_simplifyRestrict_and_le ρ φ₁ φ₂
   unfold excessSize
-  split_ifs with h12 h1 h2
-  · exact_mod_cast hle.trans (by simp)
-  · have : (simplifyRestrict ρ φ₂).leafSize ≤ 1 := by omega
-    have h' : ((simplifyRestrict ρ (φ₁.and φ₂)).leafSize : ℝ) ≤
-        ((simplifyRestrict ρ φ₁).leafSize : ℝ) + 1 :=
-      by exact_mod_cast hle.trans (Nat.add_le_add_left this _)
-    linarith
-  · have : (simplifyRestrict ρ φ₁).leafSize ≤ 1 := by omega
-    have h' : ((simplifyRestrict ρ (φ₁.and φ₂)).leafSize : ℝ) ≤
-        1 + ((simplifyRestrict ρ φ₂).leafSize : ℝ) :=
-      by exact_mod_cast hle.trans (Nat.add_le_add_right this _)
-    linarith
-  · have : (simplifyRestrict ρ φ₁).leafSize ≤ 1 := by omega
-    have : (simplifyRestrict ρ φ₂).leafSize ≤ 1 := by omega
-    have h' : ((simplifyRestrict ρ (φ₁.and φ₂)).leafSize : ℝ) ≤ 2 := by
-      exact_mod_cast hle.trans (by omega)
-    linarith
-  all_goals linarith [Nat.cast_nonneg (α := ℝ) (simplifyRestrict ρ φ₁).leafSize,
-    Nat.cast_nonneg (α := ℝ) (simplifyRestrict ρ φ₂).leafSize]
+  split_ifs <;> first | positivity | cast_linarith
 
 private theorem E2_and_le_add_two {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (φ₁ φ₂ : DMFormula n) : E2 p (φ₁.and φ₂) ≤ E2 p φ₁ + E2 p φ₂ + 2 := by
@@ -776,8 +755,7 @@ private theorem excessSize_and_le_const_left {φ₁ φ₂ : DMFormula n}
     · have h6 : ρ ∈ case6 φ₁ φ₂ := by simp [case6, h1, hs2]
       have he2 : excessSize φ₂ ρ = ((simplifyRestrict ρ φ₂).leafSize : ℝ) := by
         simp [excessSize, hs2]
-      have hs2r : (2 : ℝ) ≤ (simplifyRestrict ρ φ₂).leafSize := by exact_mod_cast hs2
-      simp only [h6, ↓reduceIte, he2]; linarith
+      simp only [h6, ↓reduceIte, he2]; cast_linarith only [hs2]
     · have h6n : ρ ∉ case6 φ₁ φ₂ := by simp [case6, h1, hs2]
       have he2 : excessSize φ₂ ρ = 0 := by simp [excessSize, hs2]
       simp only [h6n, ↓reduceIte, he2, sub_zero]; linarith
@@ -847,9 +825,7 @@ private theorem excessSize_and_le_lit_left {φ₁ φ₂ : DMFormula n}
           (simplifyRestrict ρ φ₂).leafSize + 1 := by
         have := hle_and; rw [h1, DMFormula.leafSize] at this; omega
       have hex_le : excessSize (φ₁.and φ₂) ρ ≤ excessSize φ₂ ρ + 1 := by
-        rw [he2]; unfold excessSize; split_ifs
-        · exact_mod_cast hle_s
-        · linarith [Nat.cast_nonneg (α := ℝ) (simplifyRestrict ρ φ₂).leafSize]
+        rw [he2]; unfold excessSize; split_ifs <;> first | positivity | cast_linarith only [hle_s]
       simp only [h4, ↓reduceIte]
       linarith [show (0 : ℝ) ≤ if ρ ∈ case3 φ₁ φ₂ then 2 else 0 by split_ifs <;> norm_num]
 
@@ -1947,8 +1923,8 @@ private theorem E2_and_le_large_q_both_small {p : ℝ} (hp0 : 0 < p) (hp15 : p �
         Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ)) := by
       have hL_ge1_nat : 1 ≤ (ψ₁.and ψ₂).leafSize := by
         have := hψ₁.one_le_leafSize; have := hψ₂.one_le_leafSize; simp [DMFormula.leafSize]; omega
-      have hL_ge1 : (1 : ℝ) ≤ ((ψ₁.and ψ₂).leafSize : ℝ) := by exact_mod_cast hL_ge1_nat
-      have hm := mul_lt_mul' (le_refl (1 : ℝ)) hq' zero_le_one (by linarith)
+      have hL_ge1 : (1 : ℝ) ≤ ((ψ₁.and ψ₂).leafSize : ℝ) := Nat.one_le_cast.mpr hL_ge1_nat
+      have hm := mul_lt_mul' (le_refl (1 : ℝ)) hq' zero_le_one zero_lt_one
       have hsq_eq : (2 * qParam p * Real.sqrt (((ψ₁.and ψ₂).leafSize : ℝ) *
           Real.logb 2 ((ψ₁.and ψ₂).leafSize : ℝ))) ^ 2 =
           4 * (qParam p) ^ 2 * (((ψ₁.and ψ₂).leafSize : ℝ) *

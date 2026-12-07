@@ -271,14 +271,10 @@ private theorem fauthDuplex_init_mem_support {dom : ℕ → List Bool → Bool} 
     {s : (execMachine ((fauthDuplex dom).toProtocol) A κ C).State}
     (hs : s ∈ (execMachine ((fauthDuplex dom).toProtocol) A κ C).init.eval.support) :
     s.2 = { secParam := κ } := by
-  simp only [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
-    fauthDuplex, IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind] at hs
-  erw [PMF.mem_support_bind_iff] at hs
-  obtain ⟨sA, _, hs'⟩ := hs
-  erw [PMF.mem_support_pure_iff] at hs'
-  subst hs'
-  rfl
+  have hP := (mem_support_execMachine_init hs).2
+  dsimp only [IdealFunctionality.toProtocol, fauthDuplex] at hP
+  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+  exact hP
 
 private theorem fauthDuplex_body_recv_eq_pure_false (dom : ℕ → List Bool → Bool) (i : Fin 2)
     (C : Finset (Fin 2)) (κ : ℕ) (w? : Option (List Bool)) {AdvQ AdvR : Type}

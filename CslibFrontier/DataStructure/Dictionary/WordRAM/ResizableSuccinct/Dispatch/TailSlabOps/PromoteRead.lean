@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Slab Promotion Step Definitions and Read Specification (`compPromoteStepGenProg`)
@@ -30,13 +29,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
+attribute [local simp] Realization.memoryCost_bind' Realization.memoryCost_map
 
 /-- Read tail-pointer pair `(t_u, t_top)` from compacted `GlobalMeta` for promotion step `k`. -/
 @[expose] def compPromoteReadPtrsProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
@@ -228,77 +221,55 @@ theorem compPromoteStep_read_spec {metaBase itemBase U V w N m_cap b k : ℕ}
       (compPromoteReadDenseProg
         ((mkCompParams U V w N, metaBase), ((b_win, n'), (t_u, t_top)))) := by
   intro gm td u r_top b_win n' t_u t_top d_u d_top d_last
-  dsimp only [gm, td, u, r_top, b_win, n', t_u, t_top, d_u, d_top, d_last] at *
-  rcases hstep with ⟨hb, hk_lt, htail_fix, _, hrb_fix, htot_fix⟩
-  have htail : TailBijection N (compGmAt metaBase U w N s.mem)
-      (fun b' => compGmAt metaBase U w N s.mem (gmRIdx b'))
-      (compGmAt metaBase U w N s.mem 1) :=
+  rcases hstep with ⟨hb, hk_lt, htail_fix, _, hrb_fix, _⟩
+  have htail : TailBijection N gm (fun b' => gm (gmRIdx b')) (gm 1) :=
     tailBijection_of_gm_eq hcpl.gm_eq htail_fix
-  have hrb : compGmAt metaBase U w N s.mem (gmRIdx b) = 2 * slabSize N - k :=
-    (congrFun hcpl.gm_eq (gmRIdx b)).trans hrb_fix
-  have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
+  have hrb : gm (gmRIdx b) = 2 * slabSize N - k := (congrFun hcpl.gm_eq (gmRIdx b)).trans hrb_fix
   have hK_pos : 0 < slabSize N := slabSize_pos N
-  have hTcap : tailCapPerBucket N = 2 * slabSize N := by
-    unfold tailCapPerBucket; rw [ite_eq_right hb0]
+  have hTcap : tailCapPerBucket N = 2 * slabSize N := ite_eq_right hb_pos.ne'
   have hr_le_nt := r_le_ntails_of_tailBijection htail hb
-  have hu_lt_r : (slabSize N - 1) - k < compGmAt metaBase U w N s.mem (gmRIdx b) := by omega
-  have hr_top_lt_r : slabSize N + ((slabSize N - 1) - k) <
-      compGmAt metaBase U w N s.mem (gmRIdx b) := by omega
-  have hptr_u_lt : gmTailPtrBase N + (b * tailCapPerBucket N + ((slabSize N - 1) - k)) <
-      globalMetaLen N := gmTailPtrIdx_lt hb_pos hb (by omega)
-  have hptr_top_lt : gmTailPtrBase N +
-      (b * tailCapPerBucket N + (slabSize N + ((slabSize N - 1) - k))) <
-      globalMetaLen N := gmTailPtrIdx_lt hb_pos hb (by omega)
+  have hptr_u_lt : gmTailPtrIdx N b u < globalMetaLen N :=
+    gmTailPtrIdx_lt hb_pos hb (by dsimp only [u]; omega)
+  have hptr_top_lt : gmTailPtrIdx N b r_top < globalMetaLen N :=
+    gmTailPtrIdx_lt hb_pos hb (by dsimp only [r_top, u]; omega)
   have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
   have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
-  have htu_lt := htail.ptr_lt b hb _ hu_lt_r
-  have httop_lt := htail.ptr_lt b hb _ hr_top_lt_r
-  have hn'_lt : compGmAt metaBase U w N s.mem 1 - 1 < compGmAt metaBase U w N s.mem 1 := by omega
-  have htu_max := lt_of_lt_of_le htu_lt htail.ntails_le
-  have httop_max := lt_of_lt_of_le httop_lt htail.ntails_le
-  have hn'_max := lt_of_lt_of_le hn'_lt htail.ntails_le
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold StateTransitionSpec.clientState
-    simp [compPromoteReadGMProg, compPromoteReadPtrsProg, compPromoteReadCountsProg]
-  · dsimp only [compPromoteReadGMProg, compPromoteReadPtrsProg, compPromoteReadCountsProg]
-    simp only [bind_assoc, pure_bind, succinct_param_simps]
-    simp only [client_simps, StateTransitionSpec.clientState,
-      clientResult_readCompGMGenProg hptr_u_lt, runClient_state_readCompGMGenProg,
-      clientResult_readCompGMGenProg hptr_top_lt, clientResult_readCompGMGenProg h0_lt,
-      clientResult_readCompGMGenProg h1_lt]
-    rfl
-  · unfold StateTransitionSpec.clientState
-    simp [compPromoteReadDenseProg, compPromoteReadTDProg, compPromoteCalcDenseProg]
-  · dsimp only [compPromoteReadDenseProg, compPromoteReadTDProg, compPromoteCalcDenseProg]
-    simp only [bind_assoc, pure_bind]
-    simp only [client_simps, StateTransitionSpec.clientState,
-      clientResult_readCompTDGenProg htu_max, runClient_state_readCompTDGenProg,
-      clientResult_readCompTDGenProg httop_max, clientResult_readCompTDGenProg hn'_max,
-      clientResult_denseOfCircGenProg (fun _ => hcpl.win_inv.td_lt _ htu_lt),
-      runClient_state_denseOfCircGenProg,
-      clientResult_denseOfCircGenProg (fun _ => hcpl.win_inv.td_lt _ httop_lt),
-      clientResult_denseOfCircGenProg (fun _ => hcpl.win_inv.td_lt _ hn'_lt)]
-  · dsimp only [compPromoteReadGMProg, compPromoteReadPtrsProg, compPromoteReadCountsProg]
-    simp only [bind_assoc, pure_bind, succinct_param_simps]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, hptr_u_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, hptr_top_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    exact validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h1_lt⟩) (validProg_pure _)
-  · dsimp only [compPromoteReadDenseProg, compPromoteReadTDProg, compPromoteCalcDenseProg]
-    simp only [bind_assoc, pure_bind]
-    refine validProg_bind (validProg_readCompTDGen ⟨henv.compMetaEnv, htu_max⟩) ?_
-    rw [clientState_readCompTDGenProg]
-    refine validProg_bind (validProg_readCompTDGen ⟨henv.compMetaEnv, httop_max⟩) ?_
-    rw [clientState_readCompTDGenProg]
-    refine validProg_bind (validProg_readCompTDGen ⟨henv.compMetaEnv, hn'_max⟩) ?_
-    rw [clientState_readCompTDGenProg]
-    refine validProg_bind (validProg_denseOfCircGen _ _) ?_
-    rw [clientState_denseOfCircGenProg]
-    refine validProg_bind (validProg_denseOfCircGen _ _) ?_
-    rw [clientState_denseOfCircGenProg]
-    exact validProg_bind (validProg_denseOfCircGen _ _) (validProg_pure _)
+  have htu_lt : t_u < gm 1 := htail.ptr_lt b hb u (by dsimp only [u]; omega)
+  have httop_lt : t_top < gm 1 := htail.ptr_lt b hb r_top (by dsimp only [r_top, u]; omega)
+  have hn'_lt : n' < gm 1 := by dsimp only [n']; omega
+  have hptrs : StepSpec w 0 s
+      (compPromoteReadPtrsProg (((mkCompParams U V w N, metaBase), b), k)) s (t_u, t_top) := by
+    dsimp only [compPromoteReadPtrsProg, cpSlabSizeSubOne_mk, cpSlabSize_mk, cpGmTailPtrBase_mk,
+      cpTailCap_mk, t_u, t_top, u, r_top, gm, gmTailPtrIdx]
+    exact (stepSpec_readCompGM henv.compMetaEnv hptr_u_lt).bind <|
+      (stepSpec_readCompGM henv.compMetaEnv hptr_top_lt).bind (.pure _ _)
+  have hcnts : StepSpec w 0 s
+      (compPromoteReadCountsProg ((mkCompParams U V w N, metaBase), k)) s (b_win, n') := by
+    dsimp only [compPromoteReadCountsProg, cpSlabSize_mk, b_win, n', gm]
+    exact (stepSpec_readCompGM henv.compMetaEnv h0_lt).bind <|
+      (stepSpec_readCompGM henv.compMetaEnv h1_lt).bind (.pure _ _)
+  have hgm : StepSpec w 0 s
+      (compPromoteReadGMProg (((mkCompParams U V w N, metaBase), b), k))
+      s ((b_win, n'), (t_u, t_top)) := by
+    dsimp only [compPromoteReadGMProg]
+    exact hptrs.bind (hcnts.bind (.pure _ _))
+  have htd : StepSpec w 0 s
+      (compPromoteReadTDProg ((mkCompParams U V w N, metaBase), (n', (t_u, t_top))))
+      s (td t_u, (td t_top, td n')) := by
+    dsimp only [compPromoteReadTDProg, td]
+    exact (stepSpec_readCompTD henv.compMetaEnv (lt_of_lt_of_le htu_lt htail.ntails_le)).bind <|
+      (stepSpec_readCompTD henv.compMetaEnv (lt_of_lt_of_le httop_lt htail.ntails_le)).bind <|
+      (stepSpec_readCompTD henv.compMetaEnv (lt_of_lt_of_le hn'_lt htail.ntails_le)).bind
+        (.pure _ _)
+  have hds : StepSpec w 0 s
+      (compPromoteReadDenseProg ((mkCompParams U V w N, metaBase), ((b_win, n'), (t_u, t_top))))
+      s (d_u, (d_top, d_last)) := by
+    dsimp only [compPromoteReadDenseProg]
+    refine htd.bind ?_
+    dsimp only [compPromoteCalcDenseProg, d_u, d_top, d_last]
+    exact (stepSpec_denseOfCirc fun _ => hcpl.win_inv.td_lt _ htu_lt).bind <|
+      (stepSpec_denseOfCirc fun _ => hcpl.win_inv.td_lt _ httop_lt).bind <|
+      (stepSpec_denseOfCirc fun _ => hcpl.win_inv.td_lt _ hn'_lt).bind (.pure _ _)
+  exact ⟨hgm.state_eq, hgm.result_eq, hds.state_eq, hds.result_eq, hgm.valid, hds.valid⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

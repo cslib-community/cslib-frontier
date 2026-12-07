@@ -359,27 +359,28 @@ theorem refl (G : GlobalSetup GSpec) (π : GlobalProtocol n In Out NetQ NetR GSp
   fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by simp⟩
 
 /-- Transitivity of concrete global-setup emulation. If `π₁` emulates `π₂` with overhead `g₁₂` and
-error `ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃` monotone in the adversary's
-budget, then `π₁` emulates `π₃` with the composed overhead and the summed error. -/
+error `ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃`, then `π₁` emulates `π₃`
+with the composed overhead and the summed error. -/
 theorem trans {G : GlobalSetup GSpec}
     {π₁ : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec}
     {π₂ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec}
     {π₃ : GlobalProtocol n In Out NetQ₃ NetR₃ GSpec}
     {g₁₂ g₂₃ : Polynomial ℕ} {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : GEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : GEmulatesWithin G π₂ π₃ g₂₃ ε₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₁₂ : GEmulatesWithin G π₁ π₂ g₁₂ ε₁₂) (h₂₃ : GEmulatesWithin G π₂ π₃ g₂₃ ε₂₃) :
     GEmulatesWithin G π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
   intro AdvQ AdvR A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR A pA hA
-  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR S₂ pS₂ hS₂
-  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
-  calc gAdvantage G π₁ π₃ A S₃ C Z κ z
-      ≤ gAdvantage G π₁ π₂ A S₂ C Z κ z + gAdvantage G π₂ π₃ S₂ S₃ C Z κ z :=
-        gAdvantage_triangle G π₁ π₂ π₃ A S₂ S₃ C Z κ z
-    _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
-        add_le_add (hadv₁₂ C Z pZ hZ κ z)
-          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+  let pMid : Polynomial ℕ := g₁₂.comp (Polynomial.X + pA)
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR S₂ pMid (fun κ C => (hS₂ κ C).mono (hS₂g.le_eval_comp κ))
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  refine ⟨S₃, pS₃, hS₃, hbound, fun C Z pZ hZ κ z => ?_⟩
+  exact (gAdvantage_triangle G π₁ π₂ π₃ A S₂ S₃ C Z κ z).trans
+    (add_le_add (hadv₁₂ C Z pZ hZ κ z) (hadv₂₃ C Z pZ hZ κ z))
 
 end GEmulatesWithin
 
@@ -655,6 +656,16 @@ theorem gDummyAdversary_polyBounded (n : ℕ) (NetQ NetR : Type) {ιG : Type} (G
   exact ⟨OracleComp.IsCostBounded.pure _ 1, fun q s =>
     ProbOracleComp.isQueryBounded_run_lift_query (Sum.inl q) s⟩
 
+/-- Pointwise-at-`κ` call budget of `gCompSim S_D A`: if `S_D κ C` and `A κ C` have budgets `qD`
+and `qA` for every `C`, then `gCompSim S_D A κ C` has budget `qA * (qD + 2) + (qD + 1)`. -/
+theorem gCompSim_isBounded_at
+    {S_D : GlobalAdversary n NetQ₁ NetR₁ NetQ₂ NetR₂ GSpec}
+    {A : GlobalAdversary n AdvQ AdvR NetQ₁ NetR₁ GSpec}
+    {κ qD qA : ℕ} (hS : ∀ C, (S_D κ C).IsBounded qD) (hA : ∀ C, (A κ C).IsBounded qA) :
+    ∀ C, ((gCompSim S_D A) κ C).IsBounded (qA * (qD + 2) + (qD + 1)) := fun C => by
+  have h := (hA C).comp (isBounded_passRight ((hS C).mono (Nat.le_succ _)))
+  exact h.mono (by ring_nf; omega)
+
 /-- The black-box simulator `gCompSim S_D A` has budget `pA * (pD + 2) + (pD + 1)` when `S_D` and
 `A` have budgets `pD` and `pA`. -/
 theorem gCompSim_polyBounded
@@ -662,9 +673,8 @@ theorem gCompSim_polyBounded
     {A : GlobalAdversary n AdvQ AdvR NetQ₁ NetR₁ GSpec}
     {pD pA : Polynomial ℕ} (hS : S_D.PolyBounded pD) (hA : A.PolyBounded pA) :
     (gCompSim S_D A).PolyBounded (pA * (pD + 2) + (pD + 1)) := fun κ C => by
-  have h := (hA κ C).comp (isBounded_passRight ((hS κ C).mono (Nat.le_succ _)))
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one, Polynomial.eval_ofNat]
-  exact h.mono (by ring_nf; omega)
+  exact gCompSim_isBounded_at (hS κ) (hA κ) C
 
 /-- The budget of `gCompSim` is bounded by the simulator overhead `X * (pD + 2) + (pD + 1)` applied
 to the adversary's budget. -/
@@ -676,16 +686,26 @@ theorem simPolyBound_gCompSim (pD pA : Polynomial ℕ) :
   exact Nat.add_le_add (Nat.mul_le_mul (Nat.le_add_left _ _) (Nat.add_le_add_right hD 2))
     (Nat.add_le_add_right hD 1)
 
+/-- Pointwise-at-`(κ, z)` call budget of `gAbsorbAdversary C A Z`: if `A κ C` has budget `qA`
+and `Z κ z` has query bound `qZ`, then `gAbsorbAdversary C A Z κ z` has query bound
+`qA + 1 + qZ * (qA + 2)`. -/
+theorem gAbsorbAdversary_isBounded_at (C : Finset (Fin n))
+    {A : GlobalAdversary n AdvQ AdvR NetQ NetR GSpec}
+    {Z : GlobalEnvironment n In Out AdvQ AdvR GSpec}
+    {κ qA qZ : ℕ} {z : List Bool}
+    (hA : (A κ C).IsBounded qA) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (gAbsorbAdversary C A Z κ z) (qA + 1 + qZ * (qA + 2)) := by
+  have h := Machine.isQueryBounded_link
+    (isBounded_gLiftAdversary (n := n) (In := In) (Out := Out) hA) hZ
+  exact h.mono (le_of_eq (by ring))
+
 /-- The absorbed environment `gAbsorbAdversary C A Z` has budget `absorbPoly pZ pA`. -/
 theorem gAbsorbAdversary_polyBounded (C : Finset (Fin n))
     {A : GlobalAdversary n AdvQ AdvR NetQ NetR GSpec}
     {Z : GlobalEnvironment n In Out AdvQ AdvR GSpec}
     {pA pZ : Polynomial ℕ} (hA : A.PolyBounded pA) (hZ : Z.PolyBounded pZ) :
     (gAbsorbAdversary C A Z).PolyBounded (absorbPoly pZ pA) := fun κ z => by
-  have h := Machine.isQueryBounded_link (isBounded_gLiftAdversary (n := n) (In := In) (Out := Out)
-    (hA κ C)) (hZ κ z)
-  refine h.mono (le_of_eq ?_)
-  rw [eval_absorbPoly]
+  simpa only [eval_absorbPoly] using gAbsorbAdversary_isBounded_at C (hA κ C) (hZ κ z)
 
 /-! #### Dummy-adversary and black-box emulation equivalences -/
 
@@ -1117,6 +1137,23 @@ private theorem isBounded_gHybridWrap
   isBounded_hybridWrapWith (lift := liftPartyWithG (NetQ := NQ) (NetR := NR))
     (splitNet := fun x => x) h (fun hp => isQueryBounded_liftPartyWithG hp) (fun _ => .query _)
 
+/-- Pointwise-at-`(κ, z)` call budget of `gAbsorbHybrid C ρ Z`: if `ρ κ C` has budget `qρ` and
+`Z κ z` has query bound `qZ`, then `gAbsorbHybrid C ρ Z κ z` has query bound
+`qρ + 1 + qZ * (qρ + 2)`. -/
+theorem gAbsorbHybrid_isBounded_at (C : Finset (Fin n))
+    {ρ : GlobalHybridProtocol n In Out NetQ NetR SubIn SubOut GSpec}
+    {Z : GlobalEnvironment n In Out
+      (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
+      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)) GSpec}
+    {κ qρ qZ : ℕ} {z : List Bool}
+    (hρ : (ρ κ C).IsBounded qρ) (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (gAbsorbHybrid C ρ Z κ z) (qρ + 1 + qZ * (qρ + 2)) := by
+  have hrc : (routeCorrupt C (gHybridWrap
+      (NQ := RoutedNetQ n SubIn NQ) (NR := RoutedNetR SubOut NR) (ρ κ C))).IsBounded
+      (qρ + 1) :=
+    isBounded_routeCorrupt C (isBounded_gHybridWrap hρ)
+  exact (Machine.isQueryBounded_link (isBounded_passRight hrc) hZ).mono (le_of_eq (by ring))
+
 /-- The absorbed environment `gAbsorbHybrid C ρ Z` has budget `absorbPoly pZ pρ`. -/
 theorem gAbsorbHybrid_polyBounded (C : Finset (Fin n))
     {ρ : GlobalHybridProtocol n In Out NetQ NetR SubIn SubOut GSpec}
@@ -1125,22 +1162,17 @@ theorem gAbsorbHybrid_polyBounded (C : Finset (Fin n))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)) GSpec}
     {pρ pZ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (hZ : Z.PolyBounded pZ) :
     (gAbsorbHybrid C ρ Z).PolyBounded (absorbPoly pZ pρ) := fun κ z => by
-  have hrc : (routeCorrupt C (gHybridWrap
-      (NQ := RoutedNetQ n SubIn NQ) (NR := RoutedNetR SubOut NR) (ρ κ C))).IsBounded
-      (pρ.eval κ + 1) :=
-    isBounded_routeCorrupt C (isBounded_gHybridWrap (hρ κ C))
-  refine (Machine.isQueryBounded_link (isBounded_passRight hrc) (hZ κ z)).mono (le_of_eq ?_)
-  rw [eval_absorbPoly]
+  simpa only [eval_absorbPoly] using gAbsorbHybrid_isBounded_at C (hρ κ C) (hZ κ z)
 
-/-- The composed simulator `gHybridSim S` has budget `pS + 1` when `S` has budget `pS`. -/
-theorem gHybridSim_polyBounded
+/-- Pointwise-at-`κ` call budget of `gHybridSim S`: if `S κ C` has budget `qS` for every `C`,
+then `gHybridSim S κ C` has budget `qS + 1`. -/
+theorem gHybridSim_isBounded_at
     {S : GlobalAdversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
       (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) GSpec}
-    {pS : Polynomial ℕ} (hS : S.PolyBounded pS) :
-    (gHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S).PolyBounded
-      (pS + 1) := fun κ C => by
-  rw [Polynomial.eval_add, Polynomial.eval_one]
-  refine ⟨(hS κ C).1.mono (by omega), fun q s => ?_⟩
+    {κ qS : ℕ} (hS : ∀ C, (S κ C).IsBounded qS) :
+    ∀ C, ((gHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S) κ C).IsBounded
+      (qS + 1) := fun C => by
+  refine ⟨(hS C).1.mono (by omega), fun q s => ?_⟩
   dsimp only [gHybridSim] at s ⊢
   rcases q with p | q | q
   · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
@@ -1153,7 +1185,17 @@ theorem gHybridSim_polyBounded
         (Sum.inl (Sum.inr (Sum.inl q))) outerReply s).mono (by omega)
   · erw [gHybridSimMachine_handle_inr_inr]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isQueryBounded_gLiftSubNet ((hS κ C).2 q s)).mono (by omega))
+      ((isQueryBounded_gLiftSubNet ((hS C).2 q s)).mono (by omega))
+
+/-- The composed simulator `gHybridSim S` has budget `pS + 1` when `S` has budget `pS`. -/
+theorem gHybridSim_polyBounded
+    {S : GlobalAdversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) GSpec}
+    {pS : Polynomial ℕ} (hS : S.PolyBounded pS) :
+    (gHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S).PolyBounded
+      (pS + 1) := fun κ C => by
+  rw [Polynomial.eval_add, Polynomial.eval_one]
+  exact gHybridSim_isBounded_at (hS κ) C
 
 /-- The shared-setup composition `gCompose ρ σ` has budget `(pρ + 1) * (pσ + 2) + (pσ + 1)` when `ρ`
 and `σ` have budgets `pρ` and `pσ`. -/
@@ -1324,27 +1366,33 @@ private theorem localCoinProto_handle_eq_indepCoin (κ : ℕ) (C : Finset (Fin 1
     erw [Machine.runFrom_pure]
     rfl
 
+/-- Pointwise execution equality: closing `coinSetup` locally makes `localCoinProto` have the
+exact same execution distribution as `indepCoinFunc.toProtocol` against any adversary `A` and
+environment `Z`. -/
+private theorem eval_exec_localCoinProto
+    (A : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR)
+    (C : Finset (Fin 1)) (Z : Environment 1 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec localCoinProto A C Z κ z).eval = (exec indepCoinFunc.toProtocol A C Z κ z).eval := by
+  refine eval_run_map_state (execMachine localCoinProto A κ C)
+    (execMachine indepCoinFunc.toProtocol A κ C) (Prod.map _root_.id fun b => (PUnit.unit, b))
+    ?_ ?_ (Z κ z)
+  · dsimp only [execMachine, Machine.comp, corruptRouter, localCoinProto,
+      HybridFunctionality.close, HybridFunctionality.toMachine, coinSetup,
+      indepCoinFunc, IdealFunctionality.toProtocol]
+    simp only [map_bind, bind_map_left, bind_assoc, pure_bind]
+    rfl
+  · intro q s
+    exact Machine.comp_handle_map_state (liftAdversary (A κ C))
+      (corruptRouter C (localCoinProto κ C)) (corruptRouter C (indepCoinFunc.toProtocol κ C))
+      (fun b => (PUnit.unit, b)) (localCoinProto_handle_eq_indepCoin κ C) q s
+
 /-- With a **local** private `coinSetup`, `localCoinProto` UC-realizes `indepCoinFunc` with zero
 error (`advantage = 0`). -/
 theorem localCoinProto_realizesWithin_indepCoinFunc :
     RealizesWithin localCoinProto indepCoinFunc Polynomial.X (fun _ _ _ => 0) := by
   intro AdvQ AdvR A pA hA
   refine ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z pZ hZ κ z => ?_⟩
-  have hexec : (exec localCoinProto A C Z κ z).eval =
-      (exec indepCoinFunc.toProtocol A C Z κ z).eval := by
-    refine eval_run_map_state (execMachine localCoinProto A κ C)
-      (execMachine indepCoinFunc.toProtocol A κ C) (Prod.map _root_.id fun b => (PUnit.unit, b))
-      ?_ ?_ (Z κ z)
-    · dsimp only [execMachine, Machine.comp, corruptRouter, localCoinProto,
-        HybridFunctionality.close, HybridFunctionality.toMachine, coinSetup,
-        indepCoinFunc, IdealFunctionality.toProtocol]
-      simp only [map_bind, bind_map_left, bind_assoc, pure_bind]
-      rfl
-    · intro q s
-      exact Machine.comp_handle_map_state (liftAdversary (A κ C))
-        (corruptRouter C (localCoinProto κ C)) (corruptRouter C (indepCoinFunc.toProtocol κ C))
-        (fun b => (PUnit.unit, b)) (localCoinProto_handle_eq_indepCoin κ C) q s
-  rw [advantage, hexec, Game.advantage_self]
+  rw [advantage, eval_exec_localCoinProto, Game.advantage_self]
 
 /-- With a **local** private `coinSetup`, `localCoinProto` UC-realizes `indepCoinFunc`. -/
 theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoinFunc :=
