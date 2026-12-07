@@ -10,7 +10,9 @@ public import CslibFrontier.Probability.AlmostEntropicCone
 public import Mathlib.GroupTheory.Index
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Data.Fintype.Perm
+import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.GroupTheory.SpecificGroups.Alternating
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -82,18 +84,6 @@ section SubspaceRank
     [AddCommGroup V] [Module F V] (W : Fin n → Submodule F V) : Finset (Fin n) → ℝ :=
   fun S => (Module.finrank F ↥(⨆ i ∈ S, W i) : ℝ)
 
-/-- Union distributes over indexed subspace suprema `⨆ i ∈ S, W i`. -/
-theorem iSup_union_submod {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V] [Module F V]
-    (W : Fin n → Submodule F V) (S T : Finset (Fin n)) :
-    (⨆ i ∈ S ∪ T, W i) = (⨆ i ∈ S, W i) ⊔ (⨆ i ∈ T, W i) := by
-  apply le_antisymm
-  · refine iSup₂_le fun i hi => ?_
-    rcases Finset.mem_union.mp hi with hS | hT
-    · exact le_sup_of_le_left (le_biSup W hS)
-    · exact le_sup_of_le_right (le_biSup W hT)
-  · exact sup_le (iSup₂_le fun i hi => le_biSup W (Finset.mem_union_left T hi))
-      (iSup₂_le fun i hi => le_biSup W (Finset.mem_union_right S hi))
-
 /-- Every subspace-rank vector over a finite-dimensional vector space is a Shannon polymatroid. -/
 theorem subspaceRankVec_isPolymatroid {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
     [Module F V] [FiniteDimensional F V] (W : Fin n → Submodule F V) :
@@ -108,7 +98,7 @@ theorem subspaceRankVec_isPolymatroid {n : ℕ} {F V : Type*} [DivisionRing F] [
     exact Nat.cast_le.mpr (Submodule.finrank_mono (iSup₂_le fun i hi => le_biSup W (hST hi)))
   submod S T := by
     unfold subspaceRankVec
-    rw [iSup_union_submod]
+    rw [Finset.iSup_union]
     have hle : (⨆ i ∈ S ∩ T, W i) ≤ (⨆ i ∈ S, W i) ⊓ (⨆ i ∈ T, W i) :=
       iSup₂_le fun i hi =>
         le_inf (le_biSup W (Finset.mem_inter.mp hi).1) (le_biSup W (Finset.mem_inter.mp hi).2)
@@ -175,10 +165,8 @@ theorem ingleton_ineq_subspaceRankVec {n : ℕ} {F V : Type*} [DivisionRing F] [
         (Module.finrank F ↥(V₁ ⊔ V₄) : ℝ) + (Module.finrank F ↥(V₂ ⊔ V₃) : ℝ) +
         (Module.finrank F ↥(V₂ ⊔ V₄) : ℝ) := by
     exact_mod_cast ingleton_ineq_of_subspace_rank V₁ V₂ V₃ V₄
-  unfold ingletonExpr vecCondMutualInfo vecMutualInfo subspaceRankVec
-  rw [iSup_union_submod W C A, iSup_union_submod W D A, iSup_union_submod W (C ∪ D) A,
-    iSup_union_submod W C B, iSup_union_submod W D B, iSup_union_submod W (C ∪ D) B,
-    iSup_union_submod W A B, iSup_union_submod W C D]
+  dsimp only [ingletonExpr, vecCondMutualInfo, vecMutualInfo, subspaceRankVec]
+  repeat rw [Finset.iSup_union]
   change 0 ≤
     ((Module.finrank F ↥(V₁ ⊔ V₃) : ℝ) + (Module.finrank F ↥(V₂ ⊔ V₃) : ℝ) -
       (Module.finrank F ↥V₃ : ℝ) - (Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₃) : ℝ)) +
@@ -503,250 +491,174 @@ end SubspaceAndGroupCones
 
 section S5IngletonViolation
 
-private structure Perm5 where
-  p0 : Fin 5
-  p1 : Fin 5
-  p2 : Fin 5
-  p3 : Fin 5
-  p4 : Fin 5
-  deriving DecidableEq
-
-private def Perm5.apply (p : Perm5) : Fin 5 → Fin 5
-  | ⟨0, _⟩ => p.p0
-  | ⟨1, _⟩ => p.p1
-  | ⟨2, _⟩ => p.p2
-  | ⟨3, _⟩ => p.p3
-  | ⟨4, _⟩ => p.p4
-
-private def Perm5.comp (p q : Perm5) : Perm5 :=
-  ⟨p.apply q.p0, p.apply q.p1, p.apply q.p2, p.apply q.p3, p.apply q.p4⟩
-
-private def Perm5.id : Perm5 := ⟨0, 1, 2, 3, 4⟩
-
-private def Perm5.isEven (p : Perm5) : Bool :=
-  let inv :=
-    (if p.p0.val > p.p1.val then 1 else 0) + (if p.p0.val > p.p2.val then 1 else 0) +
-    (if p.p0.val > p.p3.val then 1 else 0) + (if p.p0.val > p.p4.val then 1 else 0) +
-    (if p.p1.val > p.p2.val then 1 else 0) + (if p.p1.val > p.p3.val then 1 else 0) +
-    (if p.p1.val > p.p4.val then 1 else 0) + (if p.p2.val > p.p3.val then 1 else 0) +
-    (if p.p2.val > p.p4.val then 1 else 0) + (if p.p3.val > p.p4.val then 1 else 0)
-  inv % 2 == 0
-
-private def perm5Insert (x : Fin 5) : List (List (Fin 5)) → List (List (Fin 5))
-  | [] => []
-  | l :: ls =>
-      let rec ins : List (Fin 5) → List (List (Fin 5))
-        | [] => [[x]]
-        | y :: ys => (x :: y :: ys) :: (ins ys).map (y :: ·)
-      ins l ++ perm5Insert x ls
-
-private def s5AllPerms : List Perm5 :=
-  (perm5Insert 0 (perm5Insert 1 (perm5Insert 2 (perm5Insert 3 [[4]])))).filterMap fun
-    | [a, b, c, d, e] => some ⟨a, b, c, d, e⟩
-    | _ => none
-
-private def pairEq (a b c d : Fin 5) : Bool :=
-  (a == c && b == d) || (a == d && b == c)
-
-private def s5MemA (p : Perm5) : Bool :=
-  p.p3 == 3 && (pairEq p.p0 p.p1 0 1 || pairEq p.p0 p.p1 2 4)
-
-private def s5MemB (p : Perm5) : Bool :=
-  p.p4 == 4 && (pairEq p.p0 p.p3 0 3 || pairEq p.p0 p.p3 1 2)
-
-private def s5MemC (p : Perm5) : Bool :=
-  let b := p.p0.val
-  let a := (p.p1.val + 5 - b) % 5
-  a != 0 && p.p2.val == (2 * a + b) % 5 &&
-    p.p3.val == (3 * a + b) % 5 && p.p4.val == (4 * a + b) % 5
-
-private def s5MemD (p : Perm5) : Bool :=
-  p.isEven && pairEq p.p0 p.p2 0 2
-
-private def s5SubgroupClosed (mem : Perm5 → Bool) : Bool :=
-  let elems := s5AllPerms.filter mem
-  mem Perm5.id && elems.all fun x => elems.all fun y => mem (x.comp y)
-
-private def s5MaskPred (mask : ℕ) (p : Perm5) : Bool :=
-  (if mask % 2 == 1 then s5MemA p else true) &&
-  (if (mask / 2) % 2 == 1 then s5MemB p else true) &&
-  (if (mask / 4) % 2 == 1 then s5MemC p else true) &&
-  (if (mask / 8) % 2 == 1 then s5MemD p else true)
-
-private def s5InterOrder (mask : ℕ) : ℕ :=
-  (s5AllPerms.filter (s5MaskPred mask)).length
-
-private theorem s5_card_nodup : s5AllPerms.length = 120 ∧ s5AllPerms.Nodup := by decide
-private theorem s5_closedA : s5SubgroupClosed s5MemA = true := by decide
-private theorem s5_closedB : s5SubgroupClosed s5MemB = true := by decide
-private theorem s5_closedC : s5SubgroupClosed s5MemC = true := by decide
-private theorem s5_closedD : s5SubgroupClosed s5MemD = true := by decide
-
-private def toPerm5 (p : Equiv.Perm (Fin 5)) : Perm5 :=
-  ⟨p 0, p 1, p 2, p 3, p 4⟩
-
-private theorem toPerm5_apply (p : Equiv.Perm (Fin 5)) (i : Fin 5) :
-    (toPerm5 p).apply i = p i := by
-  fin_cases i <;> rfl
-
-private theorem toPerm5_comp (p q : Equiv.Perm (Fin 5)) :
-    toPerm5 (p * q) = (toPerm5 p).comp (toPerm5 q) := by
-  unfold toPerm5 Perm5.comp
-  simp only [Equiv.Perm.mul_apply]
-  congr 1 <;> exact (toPerm5_apply p _).symm
-
-private theorem toPerm5_injective : Function.Injective toPerm5 := by
-  intro p q h
-  ext i
-  have h1 := congrArg (fun r => r.apply i) h
-  rw [toPerm5_apply p i, toPerm5_apply q i] at h1
-  exact congrArg Fin.val h1
-
-private theorem s5AllPerms_toFinset_eq :
-    s5AllPerms.toFinset = Finset.univ.image toPerm5 := by
-  have hbij : s5AllPerms.all (fun r =>
-      decide (r.p0 ≠ r.p1 ∧ r.p0 ≠ r.p2 ∧ r.p0 ≠ r.p3 ∧ r.p0 ≠ r.p4 ∧
-        r.p1 ≠ r.p2 ∧ r.p1 ≠ r.p3 ∧ r.p1 ≠ r.p4 ∧
-        r.p2 ≠ r.p3 ∧ r.p2 ≠ r.p4 ∧ r.p3 ≠ r.p4)) = true := by decide
-  have hcard_img : (Finset.univ.image toPerm5).card = 120 := by
-    rw [Finset.card_image_of_injective _ toPerm5_injective, Finset.card_univ, Fintype.card_perm,
-      Fintype.card_fin]
-    decide
-  have hsub : s5AllPerms.toFinset ⊆ Finset.univ.image toPerm5 := by
-    intro r hr
-    rw [List.mem_toFinset] at hr
-    rw [List.all_eq_true] at hbij
-    rcases decide_eq_true_eq.mp (hbij r hr) with
-      ⟨h01, h02, h03, h04, h12, h13, h14, h23, h24, h34⟩
-    have hinj : Function.Injective r.apply := by
-      intro i j hij
-      fin_cases i <;> fin_cases j <;> simp only [Perm5.apply] at hij <;>
-        first | rfl | exact absurd hij (by assumption) | exact absurd hij.symm (by assumption)
-    let e : Equiv.Perm (Fin 5) := Equiv.ofBijective r.apply (Finite.injective_iff_bijective.mp hinj)
-    refine Finset.mem_image.mpr ⟨e, Finset.mem_univ e, ?_⟩
-    cases r
-    rfl
-  refine Finset.eq_of_subset_of_card_le hsub ?_
-  rw [List.toFinset_card_of_nodup s5_card_nodup.2, s5_card_nodup.1, hcard_img]
-
-private theorem toPerm5_mem_s5AllPerms (p : Equiv.Perm (Fin 5)) : toPerm5 p ∈ s5AllPerms := by
-  rw [← List.mem_toFinset, s5AllPerms_toFinset_eq]
-  exact Finset.mem_image_of_mem toPerm5 (Finset.mem_univ p)
-
-private theorem s5SubgroupClosed_one {mem : Perm5 → Bool} (hclosed : s5SubgroupClosed mem = true) :
-    mem (toPerm5 (1 : Equiv.Perm (Fin 5))) = true := by
-  unfold s5SubgroupClosed at hclosed
-  exact (Bool.and_eq_true _ _ |>.mp hclosed).1
-
-private theorem s5SubgroupClosed_mul {mem : Perm5 → Bool} (hclosed : s5SubgroupClosed mem = true)
-    {p q : Equiv.Perm (Fin 5)} (hp : mem (toPerm5 p) = true) (hq : mem (toPerm5 q) = true) :
-    mem (toPerm5 (p * q)) = true := by
-  unfold s5SubgroupClosed at hclosed
-  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_filter] at hclosed
-  rw [toPerm5_comp]
-  exact hclosed.2 _ ⟨toPerm5_mem_s5AllPerms p, hp⟩ _ ⟨toPerm5_mem_s5AllPerms q, hq⟩
-
-private theorem s5SubgroupClosed_inv {mem : Perm5 → Bool} (hclosed : s5SubgroupClosed mem = true)
-    {p : Equiv.Perm (Fin 5)} (hp : mem (toPerm5 p) = true) :
-    mem (toPerm5 p⁻¹) = true := by
-  have hpow : ∀ k : ℕ, mem (toPerm5 (p ^ k)) = true := fun k => by
-    induction k with
-    | zero => exact s5SubgroupClosed_one hclosed
-    | succ k ih => rw [pow_succ]; exact s5SubgroupClosed_mul hclosed ih hp
-  have hpeq : p⁻¹ = p ^ (Fintype.card (Equiv.Perm (Fin 5)) - 1) := by
-    apply mul_left_cancel (a := p)
-    rw [mul_inv_cancel, ← pow_succ', Nat.sub_add_cancel Fintype.card_pos, pow_card_eq_one]
-  rw [hpeq]
-  exact hpow _
-
-private def subgroupOfPerm5Pred (mem : Perm5 → Bool) (hclosed : s5SubgroupClosed mem = true) :
+private def s5PartitionSubgroup (fix : Fin 5) (P Q : Finset (Fin 5)) :
     Subgroup (Equiv.Perm (Fin 5)) where
-  carrier := {p | mem (toPerm5 p) = true}
-  one_mem' := s5SubgroupClosed_one hclosed
-  mul_mem' := s5SubgroupClosed_mul hclosed
-  inv_mem' := s5SubgroupClosed_inv hclosed
+  carrier := {p | p fix = fix ∧
+    ((∀ x, (p x ∈ P ↔ x ∈ P) ∧ (p x ∈ Q ↔ x ∈ Q)) ∨
+     (∀ x, (p x ∈ P ↔ x ∈ Q) ∧ (p x ∈ Q ↔ x ∈ P)))}
+  one_mem' := ⟨rfl, Or.inl fun _ => ⟨Iff.rfl, Iff.rfl⟩⟩
+  mul_mem' := by
+    rintro p q ⟨hpfix, hp⟩ ⟨hqfix, hq⟩
+    refine ⟨by simp [hpfix, hqfix], ?_⟩
+    rcases hp with hp | hp <;> rcases hq with hq | hq
+    · exact Or.inl fun x => ⟨(hp (q x)).1.trans (hq x).1, (hp (q x)).2.trans (hq x).2⟩
+    · exact Or.inr fun x => ⟨(hp (q x)).1.trans (hq x).1, (hp (q x)).2.trans (hq x).2⟩
+    · exact Or.inr fun x => ⟨(hp (q x)).1.trans (hq x).2, (hp (q x)).2.trans (hq x).1⟩
+    · exact Or.inl fun x => ⟨(hp (q x)).1.trans (hq x).2, (hp (q x)).2.trans (hq x).1⟩
+  inv_mem' := by
+    rintro p ⟨hpfix, hp⟩
+    refine ⟨p.injective (by simp [hpfix]), ?_⟩
+    rcases hp with hp | hp
+    · exact Or.inl fun x =>
+        ⟨by simpa using (hp (p⁻¹ x)).1.symm, by simpa using (hp (p⁻¹ x)).2.symm⟩
+    · exact Or.inr fun x =>
+        ⟨by simpa using (hp (p⁻¹ x)).2.symm, by simpa using (hp (p⁻¹ x)).1.symm⟩
+
+private def s5AffineSubgroup : Subgroup (Equiv.Perm (Fin 5)) :=
+  ({ carrier := {p : Equiv.Perm (ZMod 5) |
+       ∃ a b : ZMod 5, a ≠ 0 ∧ ∀ x : ZMod 5, p x = a * x + b}
+     one_mem' := ⟨1, 0, by decide, fun x => by simp⟩
+     mul_mem' := by
+       rintro p q ⟨a₁, b₁, ha₁, hp⟩ ⟨a₂, b₂, ha₂, hq⟩
+       have hmul : ∀ u v : ZMod 5, u ≠ 0 → v ≠ 0 → u * v ≠ 0 := by decide
+       refine ⟨a₁ * a₂, a₁ * b₂ + b₁, hmul a₁ a₂ ha₁ ha₂, fun x => ?_⟩
+       change p (q x) = (a₁ * a₂) * x + (a₁ * b₂ + b₁)
+       rw [hp (q x), hq x]
+       ring
+     inv_mem' := by
+       rintro p ⟨a, b, ha, hp⟩
+       have hinv : ∀ u : ZMod 5, u ≠ 0 → ∃ v : ZMod 5, u * v = 1 ∧ v ≠ 0 := by decide
+       rcases hinv a ha with ⟨c, hac, hc⟩
+       refine ⟨c, -(c * b), hc, fun x => ?_⟩
+       apply p.injective
+       have hpp : p (p⁻¹ x) = x := by
+         simp only [← Equiv.Perm.mul_apply, mul_inv_cancel, Equiv.Perm.one_apply]
+       rw [hpp, hp]
+       linear_combination -x * hac + b * hac } : Subgroup (Equiv.Perm (ZMod 5)))
+
+private def s5AltPairSubgroup : Subgroup (Equiv.Perm (Fin 5)) where
+  carrier := {p | (∀ x : Fin 5, p x ∈ ({0, 2} : Finset (Fin 5)) ↔ x ∈ ({0, 2} : Finset (Fin 5))) ∧
+    p ∈ alternatingGroup (Fin 5)}
+  one_mem' := ⟨fun _ => Iff.rfl, (alternatingGroup (Fin 5)).one_mem⟩
+  mul_mem' := by
+    rintro p q ⟨hp, hpe⟩ ⟨hq, hqe⟩
+    exact ⟨fun x => (hp (q x)).trans (hq x), (alternatingGroup (Fin 5)).mul_mem hpe hqe⟩
+  inv_mem' := by
+    rintro p ⟨hp, hpe⟩
+    exact ⟨fun x => by simpa using (hp (p⁻¹ x)).symm, (alternatingGroup (Fin 5)).inv_mem hpe⟩
 
 /-- Explicit four-subgroup witness `(G_A, G_B, G_C, G_D)` in `Equiv.Perm (Fin 5)` of orders
 `8, 8, 20, 6` violating Ingleton's inequality ([MaoHassibi2009], `arXiv:0910.1335v1`, §IV, p. 8).
 -/
 def s5Subgroups : Fin 4 → Subgroup (Equiv.Perm (Fin 5))
-  | ⟨0, _⟩ => subgroupOfPerm5Pred s5MemA s5_closedA
-  | ⟨1, _⟩ => subgroupOfPerm5Pred s5MemB s5_closedB
-  | ⟨2, _⟩ => subgroupOfPerm5Pred s5MemC s5_closedC
-  | ⟨3, _⟩ => subgroupOfPerm5Pred s5MemD s5_closedD
+  | ⟨0, _⟩ => s5PartitionSubgroup 3 {0, 1} {2, 4}
+  | ⟨1, _⟩ => s5PartitionSubgroup 4 {0, 3} {1, 2}
+  | ⟨2, _⟩ => s5AffineSubgroup
+  | ⟨3, _⟩ => s5AltPairSubgroup
 
 /-- Group-characterizable entropy vector of `s5Subgroups` in `S_5`. -/
 @[expose] noncomputable def s5GroupEntVec : Finset (Fin 4) → ℝ :=
   groupEntVec (Equiv.Perm (Fin 5)) s5Subgroups
 
-private def fin4Mask (S : Finset (Fin 4)) : ℕ :=
-  (if (0 : Fin 4) ∈ S then 1 else 0) + (if (1 : Fin 4) ∈ S then 2 else 0) +
-  (if (2 : Fin 4) ∈ S then 4 else 0) + (if (3 : Fin 4) ∈ S then 8 else 0)
+private def s5PairEq (a b c d : Fin 5) : Bool :=
+  (a == c && b == d) || (a == d && b == c)
 
-private theorem s5_mem_inter_iff (S : Finset (Fin 4)) (p : Equiv.Perm (Fin 5)) :
-    p ∈ (⨅ i ∈ S, s5Subgroups i : Subgroup (Equiv.Perm (Fin 5))) ↔
-      s5MaskPred (fin4Mask S) (toPerm5 p) = true := by
-  simp only [Subgroup.mem_iInf, s5MaskPred, Bool.and_eq_true]
-  have hbits : (fin4Mask S % 2 == 1) = decide ((0 : Fin 4) ∈ S) ∧
-      ((fin4Mask S / 2) % 2 == 1) = decide ((1 : Fin 4) ∈ S) ∧
-      ((fin4Mask S / 4) % 2 == 1) = decide ((2 : Fin 4) ∈ S) ∧
-      ((fin4Mask S / 8) % 2 == 1) = decide ((3 : Fin 4) ∈ S) := by
-    unfold fin4Mask
-    by_cases h0 : (0 : Fin 4) ∈ S <;> by_cases h1 : (1 : Fin 4) ∈ S <;>
-      by_cases h2 : (2 : Fin 4) ∈ S <;> by_cases h3 : (3 : Fin 4) ∈ S <;>
-      simp [h0, h1, h2, h3]
-  rw [hbits.1, hbits.2.1, hbits.2.2.1, hbits.2.2.2]
+private def s5AffinePred (p : Equiv.Perm (ZMod 5)) : Bool :=
+  let b : ZMod 5 := p 0
+  let a : ZMod 5 := p 1 - b
+  a != 0 && p 2 == 2 * a + b && p 3 == 3 * a + b && p 4 == 4 * a + b
+
+private def s5Pred : Fin 4 → Equiv.Perm (Fin 5) → Bool
+  | ⟨0, _⟩, p => p 3 == 3 && (s5PairEq (p 0) (p 1) 0 1 || s5PairEq (p 0) (p 1) 2 4)
+  | ⟨1, _⟩, p => p 4 == 4 && (s5PairEq (p 0) (p 3) 0 3 || s5PairEq (p 0) (p 3) 1 2)
+  | ⟨2, _⟩, p => s5AffinePred p
+  | ⟨3, _⟩, p => s5PairEq (p 0) (p 2) 0 2 && decide (Equiv.Perm.sign p = 1)
+
+private theorem perm_maps_pair_iff {α : Type*} [DecidableEq α] (p : Equiv.Perm α)
+    {u v u' v' : α} (huv : u ≠ v) :
+    (∀ x, p x ∈ ({u', v'} : Finset α) ↔ x ∈ ({u, v} : Finset α)) ↔
+      (p u = u' ∧ p v = v') ∨ (p u = v' ∧ p v = u') := by
+  simp only [Finset.mem_insert, Finset.mem_singleton]
   constructor
   · intro h
+    have hu := (h u).mpr (Or.inl rfl)
+    have hv := (h v).mpr (Or.inr rfl)
+    have hne : p u ≠ p v := fun heq => huv (p.injective heq)
+    rcases hu with hu | hu <;> rcases hv with hv | hv <;> simp_all
+  · intro h x
+    constructor
+    · rintro (hx | hx) <;> rcases h with ⟨hu, hv⟩ | ⟨hu, hv⟩
+      · exact Or.inl (p.injective (hx.trans hu.symm))
+      · exact Or.inr (p.injective (hx.trans hv.symm))
+      · exact Or.inr (p.injective (hx.trans hv.symm))
+      · exact Or.inl (p.injective (hx.trans hu.symm))
+    · rintro (rfl | rfl) <;> rcases h with ⟨hu, hv⟩ | ⟨hu, hv⟩ <;> simp [hu, hv]
+
+private theorem mem_s5PartitionSubgroup_iff (fix : Fin 5) (a b c d : Fin 5)
+    (p : Equiv.Perm (Fin 5)) (hab : a ≠ b)
+    (hpart : ∀ x : Fin 5,
+      (x ∈ ({c, d} : Finset (Fin 5)) ↔ x ≠ fix ∧ x ∉ ({a, b} : Finset (Fin 5))) ∧
+      (x ∈ ({a, b} : Finset (Fin 5)) ↔ x ≠ fix ∧ x ∉ ({c, d} : Finset (Fin 5)))) :
+    p ∈ s5PartitionSubgroup fix {a, b} {c, d} ↔
+      (p fix == fix && (s5PairEq (p a) (p b) a b || s5PairEq (p a) (p b) c d)) = true := by
+  simp only [s5PartitionSubgroup, Subgroup.mem_mk, Bool.and_eq_true, Bool.or_eq_true,
+    s5PairEq, beq_iff_eq]
+  constructor
+  · rintro ⟨hpfix, hp | hp⟩
+    · exact ⟨hpfix, Or.inl ((perm_maps_pair_iff p hab).mp fun x => (hp x).1)⟩
+    · exact ⟨hpfix, Or.inr ((perm_maps_pair_iff p hab).mp fun x => (hp x).2)⟩
+  · rintro ⟨hpfix, h | h⟩
+    · have hne : ∀ x, p x ≠ fix ↔ x ≠ fix := fun x =>
+        ⟨fun h' hx => h' (hx ▸ hpfix), fun h' hx => h' (p.injective (hx.trans hpfix.symm))⟩
+      have hP := (perm_maps_pair_iff p hab).mpr h
+      exact ⟨hpfix, Or.inl fun x =>
+        ⟨hP x, by rw [(hpart (p x)).1, (hpart x).1, hne x, hP x]⟩⟩
+    · have hne : ∀ x, p x ≠ fix ↔ x ≠ fix := fun x =>
+        ⟨fun h' hx => h' (hx ▸ hpfix), fun h' hx => h' (p.injective (hx.trans hpfix.symm))⟩
+      have hQ := (perm_maps_pair_iff p hab).mpr h
+      exact ⟨hpfix, Or.inr fun x =>
+        ⟨by rw [(hpart (p x)).2, (hpart x).1, hne x, hQ x], hQ x⟩⟩
+
+private theorem mem_s5AffineSubgroup_iff (p : Equiv.Perm (ZMod 5)) :
+    p ∈ s5AffineSubgroup ↔ s5AffinePred p = true := by
+  change (∃ a b : ZMod 5, a ≠ 0 ∧ ∀ x : ZMod 5, p x = a * x + b) ↔ _
+  simp only [s5AffinePred, Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
+  constructor
+  · rintro ⟨a, b, ha, hp⟩
+    have h0 : p 0 = b := by simpa using hp 0
+    have h1 : p 1 - p 0 = a := by rw [h0, hp 1]; ring
     refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
-    · by_cases h0 : (0 : Fin 4) ∈ S
-      · simp only [h0, decide_true, ↓reduceIte]; exact h 0 h0
-      · simp [h0]
-    · by_cases h1 : (1 : Fin 4) ∈ S
-      · simp only [h1, decide_true, ↓reduceIte]; exact h 1 h1
-      · simp [h1]
-    · by_cases h2 : (2 : Fin 4) ∈ S
-      · simp only [h2, decide_true, ↓reduceIte]; exact h 2 h2
-      · simp [h2]
-    · by_cases h3 : (3 : Fin 4) ∈ S
-      · simp only [h3, decide_true, ↓reduceIte]; exact h 3 h3
-      · simp [h3]
-  · rintro ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ i hi
-    fin_cases i
-    · change (0 : Fin 4) ∈ S at hi; simp only [hi, decide_true, ↓reduceIte] at h0; exact h0
-    · change (1 : Fin 4) ∈ S at hi; simp only [hi, decide_true, ↓reduceIte] at h1; exact h1
-    · change (2 : Fin 4) ∈ S at hi; simp only [hi, decide_true, ↓reduceIte] at h2; exact h2
-    · change (3 : Fin 4) ∈ S at hi; simp only [hi, decide_true, ↓reduceIte] at h3; exact h3
+    · rw [h1]; exact ha
+    · rw [h1, h0, hp 2]; ring
+    · rw [h1, h0, hp 3]; ring
+    · rw [h1, h0, hp 4]; ring
+  · rintro ⟨⟨⟨ha, h2⟩, h3⟩, h4⟩
+    refine ⟨p 1 - p 0, p 0, ha, fun x => ?_⟩
+    fin_cases x
+    · change p 0 = (p 1 - p 0) * 0 + p 0; ring
+    · change p 1 = (p 1 - p 0) * 1 + p 0; ring
+    · change p 2 = (p 1 - p 0) * 2 + p 0; rw [h2]; ring
+    · change p 3 = (p 1 - p 0) * 3 + p 0; rw [h3]; ring
+    · change p 4 = (p 1 - p 0) * 4 + p 0; rw [h4]; ring
+
+private theorem mem_s5Subgroups_iff (i : Fin 4) (p : Equiv.Perm (Fin 5)) :
+    p ∈ s5Subgroups i ↔ s5Pred i p = true := by
+  fin_cases i
+  · exact mem_s5PartitionSubgroup_iff 3 0 1 2 4 p (by decide) (by decide)
+  · exact mem_s5PartitionSubgroup_iff 4 0 3 1 2 p (by decide) (by decide)
+  · exact mem_s5AffineSubgroup_iff p
+  · simp only [s5Subgroups, s5AltPairSubgroup, Subgroup.mem_mk, Equiv.Perm.mem_alternatingGroup,
+      s5Pred, s5PairEq, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
+    exact and_congr_left fun _ => perm_maps_pair_iff p (by decide)
 
 private theorem s5_inter_card_eq (S : Finset (Fin 4)) :
     Nat.card ↥(⨅ i ∈ S, s5Subgroups i : Subgroup (Equiv.Perm (Fin 5))) =
-      s5InterOrder (fin4Mask S) := by
+      (Finset.univ.filter fun p : Equiv.Perm (Fin 5) => ∀ i ∈ S, s5Pred i p = true).card := by
   classical
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-  have hflt : (Finset.univ.filter fun p : Equiv.Perm (Fin 5) =>
-      p ∈ (⨅ i ∈ S, s5Subgroups i : Subgroup (Equiv.Perm (Fin 5)))) =
-      Finset.univ.filter fun p => s5MaskPred (fin4Mask S) (toPerm5 p) = true := by
-    ext p
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact s5_mem_inter_iff S p
-  rw [hflt]
-  have heq_set : (Finset.univ.filter fun p =>
-      s5MaskPred (fin4Mask S) (toPerm5 p) = true).image toPerm5 =
-      (s5AllPerms.filter (s5MaskPred (fin4Mask S))).toFinset := by
-    ext r
-    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset,
-      List.mem_filter]
-    constructor
-    · rintro ⟨p, hp, rfl⟩
-      exact ⟨toPerm5_mem_s5AllPerms p, hp⟩
-    · rintro ⟨hr, hpr⟩
-      have hrm : r ∈ Finset.univ.image toPerm5 :=
-        s5AllPerms_toFinset_eq ▸ List.mem_toFinset.mpr hr
-      rcases Finset.mem_image.mp hrm with ⟨p, _, rfl⟩
-      exact ⟨p, hpr, rfl⟩
-  rw [← Finset.card_image_of_injective _ toPerm5_injective, heq_set,
-    List.toFinset_card_of_nodup (s5_card_nodup.2.filter _)]
-  rfl
+  congr 1
+  ext p
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Subgroup.mem_iInf, mem_s5Subgroups_iff]
 
 /-- `s5GroupEntVec` lies in `GroupCharacterizableRegion 4`. -/
 theorem s5GroupEntVec_mem_groupCharacterizable :
@@ -761,7 +673,8 @@ theorem ingletonExpr_s5GroupEntVec :
   have hcardG : (Fintype.card (Equiv.Perm (Fin 5)) : ℝ) = 120 := by
     rw [Fintype.card_perm, Fintype.card_fin]
     norm_num
-  have hval : ∀ (S : Finset (Fin 4)) (k : ℕ), s5InterOrder (fin4Mask S) = k →
+  have hval : ∀ (S : Finset (Fin 4)) (k : ℕ),
+      (Finset.univ.filter fun p : Equiv.Perm (Fin 5) => ∀ i ∈ S, s5Pred i p = true).card = k →
       s5GroupEntVec S = Real.logb 2 (120 / (k : ℝ)) := fun S k hk => by
     rw [s5GroupEntVec, groupEntVec_eq_logb_card_div, hcardG, s5_inter_card_eq S, hk]
   have hA := hval {0} 8 (by decide)
