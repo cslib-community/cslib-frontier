@@ -12750,6 +12750,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Cert
 public import CslibFrontier.Computability.Complexity.Classes.EXP.SelfSim
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 public import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Insert
 public import CslibFrontier.Crypto.Computational.MLDSA.SplitMatrix
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.PolySchedule
