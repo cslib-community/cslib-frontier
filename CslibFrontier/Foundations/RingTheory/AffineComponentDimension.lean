@@ -61,7 +61,7 @@ theorem exists_component_separators {J : Type*} [Finite J] (p : J → Ideal A)
     rw [(hp i).inf_le']
     rintro ⟨j, hj, hle⟩
     exact hinc j i (Finset.ne_of_mem_erase hj) hle
-  choose s hs hs' using fun i => IsConcreteLE.not_le_iff_exists.mp (h i)
+  choose s hs hs' using fun i => not_le_iff_exists_mem_notMem.mp (h i)
   exact ⟨s, hs', fun i j hij => Submodule.mem_finsetInf.mp (hs i) j
     (Finset.mem_erase.mpr ⟨Ne.symm hij, Finset.mem_univ j⟩)⟩
 
