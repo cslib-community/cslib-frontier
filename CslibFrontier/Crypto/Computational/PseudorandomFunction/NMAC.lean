@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.UHF.Cascade
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Security of nested MAC as a pseudorandom function
@@ -66,23 +62,15 @@ private theorem computableInPolyTime_nmacDigest {width : ℕ → ℕ}
     (hF : ComputableInPolyTime (fun p => F p.1 p.2) (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun p => PRF.nmacDigest width F p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) encBits := by
-  have hparam := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hinput := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-  exact ComputableInPolyTime.bitsAppend
-    ((computableInPolyTime_cascadeFamily hWidth hlen hF).comp hinput)
-    ((ComputableInPolyTime.bitsReplicate false).comp
-      ((hWidth.comp hparam).unary_sub' (ComputableInPolyTime.length_bits.comp hinput.fst')))
+  have hCascade := computableInPolyTime_cascadeFamily hWidth hlen hF
+  polytime [PRF.nmacDigest]
 
 private theorem computableInPolyTime_nmacValid {width ℓ : ℕ → ℕ}
     (hWidth : ComputableInPolyTime width encUnary encUnary)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     ComputableInPolyTime (fun p => PRF.boundedBlockWordValid width ℓ p.1 p.2)
       (encProd encUnary encBits) encBool := by
-  have hn := ComputableInPolyTime.fst encUnary encBits
-  have hLength := ComputableInPolyTime.length_bits.comp (.snd encUnary encBits)
-  have hBlock := hWidth.comp hn
-  exact ((hLength.unary_mod' hBlock).unary_beq (.const 0)).bool_and'
-    (hLength.unary_le' ((hℓ.comp hn).unary_mul' hBlock))
+  polytime [PRF.boundedBlockWordValid]
 
 private theorem nmacValid_spec {width ℓ : ℕ → ℕ} {n : ℕ} {msg : List Bool}
     (h : PRF.boundedBlockWordValid width ℓ n msg = true) :
