@@ -173,12 +173,12 @@ theorem succProbability_bind_eq_one_of_forall {α : Type*} {β : α → Type*}
 
 /-- **Two-branch union bound**: if a first-stage check `hit` causes immediate acceptance and
 otherwise execution falls back to `tail`, the combined success probability is at most the hitting
-probability bound `c₁` plus the uniform support tail bound `c₂`. -/
+probability plus the uniform support tail bound `c₂` over missed samples. -/
 theorem succProbability_bind_ite_pure_true_le {α : Type*} (p : PMF α) (hit : α → Bool)
-    (tail : α → Game) {c₁ c₂ : ℝ≥0}
-    (h1 : succProbability (p.bind fun x => PMF.pure (hit x)) ≤ c₁)
-    (h2 : ∀ x ∈ p.support, succProbability (tail x) ≤ c₂) :
-    succProbability (p.bind fun x => if hit x then PMF.pure true else tail x) ≤ c₁ + c₂ := by
+    (tail : α → Game) {c₂ : ℝ≥0}
+    (h2 : ∀ x ∈ p.support, hit x = false → succProbability (tail x) ≤ c₂) :
+    succProbability (p.bind fun x => if hit x then PMF.pure true else tail x) ≤
+      succProbability (p.bind fun x => PMF.pure (hit x)) + c₂ := by
   have hle :
       (p.bind fun x => if hit x then PMF.pure true else tail x) true ≤
         (p.bind fun x => PMF.pure (hit x)) true + (c₂ : ℝ≥0∞) := by
@@ -186,14 +186,11 @@ theorem succProbability_bind_ite_pure_true_le {α : Type*} (p : PMF α) (hit : �
     cases hhit : hit x
     · have ht : (tail x) true ≤ (c₂ : ℝ≥0∞) := by
         simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using
-          (ENNReal.coe_le_coe.mpr (h2 x hx))
+          (ENNReal.coe_le_coe.mpr (h2 x hx hhit))
       simp [PMF.pure_apply, ht]
     · simp
-  have hle₁ : (p.bind fun x => PMF.pure (hit x)) true ≤ (c₁ : ℝ≥0∞) := by
-    simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using
-      (ENNReal.coe_le_coe.mpr h1)
   exact ENNReal.coe_le_coe.mp <| by
     simpa only [succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_add]
-      using hle.trans (add_le_add hle₁ le_rfl)
+      using hle
 
 end Cslib.Crypto.Game

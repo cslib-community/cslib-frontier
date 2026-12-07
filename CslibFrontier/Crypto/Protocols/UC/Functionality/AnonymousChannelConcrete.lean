@@ -42,9 +42,9 @@ library characterizations of `fanon` and `leakyAnon`, not cited theorems from [C
 
 * `Cslib.Crypto.Protocols.UC.AnonExecInstance`: named record bundling an adversary `adv`,
   environment `env`, and auxiliary input `aux`.
-* `Cslib.Crypto.Protocols.UC.anonExecGame`, `Cslib.Crypto.Protocols.UC.anonPermuteEnv`,
+* `Cslib.Crypto.Protocols.UC.anonExecGame`,
   `Cslib.Crypto.Protocols.UC.anonPermutedExecGame`: concrete UC execution games under client
-  permutations.
+  permutations via `Cslib.Crypto.Protocols.UC.permuteEnv`.
 * `Cslib.Crypto.Protocols.UC.AnonNoSendReply`, `Cslib.Crypto.Protocols.UC.anonUnauthReplyGame`:
   unauthorized-reply game for honest issuers.
 * `Cslib.Crypto.Protocols.UC.AnonOnlyReplyAt`, `Cslib.Crypto.Protocols.UC.anonReplyIntegrityGame`:
@@ -129,26 +129,31 @@ parameter `κ`. -/
     (C : Finset (Fin (n + 1))) (cfg : AnonExecInstance n AdvQ AdvR Bool) (κ : ℕ) : Game :=
   (exec F.toProtocol cfg.adv C cfg.env κ cfg.aux).eval
 
-/-- Transform an environment `Z` by permuting all party-port indices through `σ` while forwarding
-adversary-port queries unchanged. -/
-@[expose] def anonPermuteEnv (σ : Equiv.Perm (Fin (n + 1)))
-    (Z : Environment (n + 1) AnonInput AnonOutput AdvQ AdvR) :
-    Environment (n + 1) AnonInput AnonOutput AdvQ AdvR :=
-  fun κ z =>
-    OracleComp.interpret
-      (sumHandler (fun k => OracleComp.query (spec := probOracleSpec _) (.inl k))
-        (fun
-          | Sum.inl (i, x) => ProbOracleComp.query (Sum.inl (σ i, x))
-          | Sum.inr q => ProbOracleComp.query (Sum.inr q)))
-      (Z κ z)
-
-/-- Concrete `Game` obtained by running `F` against `(cfg.adv, anonPermuteEnv σ cfg.env, cfg.aux)`.
--/
+/-- Concrete `Game` obtained by running `F` against `(cfg.adv, permuteEnv σ cfg.env, cfg.aux)`. -/
 @[expose] noncomputable def anonPermutedExecGame
     (F : IdealFunctionality (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR)
     (σ : Equiv.Perm (Fin (n + 1))) (C : Finset (Fin (n + 1)))
     (cfg : AnonExecInstance n AdvQ AdvR Bool) (κ : ℕ) : Game :=
-  (exec F.toProtocol cfg.adv C (anonPermuteEnv σ cfg.env) κ cfg.aux).eval
+  (exec F.toProtocol cfg.adv C (permuteEnv σ cfg.env) κ cfg.aux).eval
+
+/-- Executing `fanon` against a client-permuted environment `permuteEnv σ Z` produces the
+exact same output distribution as executing against `Z`, whenever `σ` fixes the issuer `0` and all
+corrupted parties `C`. -/
+theorem exec_fanon_anonPermuteEnv_eq
+    (reqDom repDom : ℕ → List Bool → Bool)
+    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
+    (C : Finset (Fin (n + 1))) (σ : Equiv.Perm (Fin (n + 1)))
+    (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
+    (Z : Environment (n + 1) AnonInput AnonOutput AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    exec (fanon n reqDom repDom).toProtocol A C (permuteEnv σ Z) κ z =
+      exec (fanon n reqDom repDom).toProtocol A C Z κ z := by
+  refine exec_ideal_permuteEnv_eq (fanon n reqDom repDom) A C σ hfix
+    (AnonState.mapClients σ) κ (by simp [fanon, AnonState.mapClients])
+    (fun i x s => ?_) (fun q s => ?_) Z z
+  · dsimp only [fanon, StateT.run]
+    rw [fanonOnInput_client_mapClients reqDom repDom σ h0 i x s, map_pure]
+  · dsimp only [fanon, StateT.run]
+    rw [fanonOnBackdoor_mapClients σ q s, map_pure]
 
 private theorem fanon_toProtocol_handle_inl
     {reqDom repDom : ℕ → List Bool → Bool} (κ : ℕ) (C : Finset (Fin (n + 1)))
@@ -172,165 +177,6 @@ private theorem execMachine_fanon_init
       (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init := by
   simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
     IdealFunctionality.toProtocol, fanon, bind_pure_comp]
-
-private theorem anonPermute_mem_corrupt_iff {σ : Equiv.Perm (Fin (n + 1))}
-    {C : Finset (Fin (n + 1))} (hfix : ∀ i ∈ C, σ i = i) (i : Fin (n + 1)) :
-    σ i ∈ C ↔ i ∈ C := by
-  constructor
-  · intro hσ
-    have hsi : σ i = i := σ.injective (hfix (σ i) hσ)
-    simpa [hsi] using hσ
-  · intro hi
-    simpa [hfix i hi] using hi
-
-private theorem runFrom_corruptRouter_fanon_mapClients
-    {reqDom repDom : ℕ → List Bool → Bool} {α : Type} (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (σ : Equiv.Perm (Fin (n + 1))) (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
-    (prog : ProbOracleComp
-      (netSpec (RoutedNetQ (n + 1) AnonInput AnonBackQ) (RoutedNetR AnonOutput AnonBackR)) α)
-    (s : AnonState n) :
-    (corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).runFrom
-        (liftNet prog) (s.mapClients σ) =
-      Prod.map _root_.id (AnonState.mapClients σ) <$>
-        (corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).runFrom (liftNet prog) s := by
-  let P := corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)
-  let N := anonNetMachine (reqDom := reqDom) (repDom := repDom) κ C
-  have hmap : ∀ q s', (P.handle (.inr q)).run (s'.mapClients σ) =
-      Prod.map _root_.id (AnonState.mapClients σ) <$> (N.handle q).run s' := by
-    intro q s'
-    rcases q with ⟨j, y⟩ | bq
-    · by_cases hj : j ∈ C
-      · dsimp only [N, anonNetMachine, P]
-        rw [corruptRouter_handle_inr_inl_of_mem C _ hj]
-        erw [StateT.run_map, StateT.run_map]
-        erw [fanon_toProtocol_handle_inl, fanon_toProtocol_handle_inl]
-        have hstep := fanonOnInput_client_mapClients reqDom repDom σ h0 j y s'
-        rw [hfix j hj] at hstep
-        erw [map_pure, map_pure, hstep]
-        rfl
-      · dsimp only [N, anonNetMachine, P]
-        rw [corruptRouter_handle_inr_inl_of_notMem C _ hj]
-        erw [StateT.run_pure, StateT.run_pure, map_pure]
-        rfl
-    · dsimp only [N, anonNetMachine, P]
-      rw [corruptRouter_handle_inr_inr]
-      erw [StateT.run_map, StateT.run_map]
-      erw [fanon_toProtocol_handle_inr, fanon_toProtocol_handle_inr]
-      erw [map_pure, map_pure, fanonOnBackdoor_mapClients σ bq s']
-      rfl
-  have h1 := runFrom_liftNet_map_state P N (AnonState.mapClients σ) hmap prog s
-  have h2 := corruptRouter_fanon_runFrom_liftNet (reqDom := reqDom) (repDom := repDom) κ C prog s
-  erw [h1, h2]
-  rfl
-
-private theorem execMachine_fanon_handle_inl_mapClients
-    {reqDom repDom : ℕ → List Bool → Bool}
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (σ : Equiv.Perm (Fin (n + 1)))
-    (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
-    (i : Fin (n + 1)) (x : AnonInput) (sA : (A κ C).State) (sF : AnonState n) :
-    ((execMachine (fanon n reqDom repDom).toProtocol A κ C).handle
-        (.inl (σ i, x))).run (sA, sF.mapClients σ) =
-      Prod.map _root_.id (fun st => (st.1, st.2.mapClients σ)) <$>
-        ((execMachine (fanon n reqDom repDom).toProtocol A κ C).handle
-          (.inl (i, x))).run (sA, sF) := by
-  by_cases hi : i ∈ C
-  · have hσi : σ i ∈ C := (anonPermute_mem_corrupt_iff hfix i).mpr hi
-    simp only [execMachine_handle_inl_of_mem _ A κ C hi,
-      execMachine_handle_inl_of_mem _ A κ C hσi]
-    erw [StateT.run_pure, StateT.run_pure, map_pure]
-    rfl
-  · have hσi : σ i ∉ C := fun h => hi ((anonPermute_mem_corrupt_iff hfix i).mp h)
-    have hfun : (((fanon n reqDom repDom).toProtocol κ C).handle
-          (.inl (σ i, x))).run (sF.mapClients σ) =
-        Prod.map _root_.id (AnonState.mapClients σ) <$>
-          (((fanon n reqDom repDom).toProtocol κ C).handle (.inl (i, x))).run sF := by
-      rw [fanon_toProtocol_handle_inl, fanon_toProtocol_handle_inl,
-        fanonOnInput_client_mapClients reqDom repDom σ h0 i x sF]
-      erw [map_pure]
-      rfl
-    erw [execMachine_handle_inl_of_notMem _ A κ C hσi,
-      execMachine_handle_inl_of_notMem _ A κ C hi, hfun]
-    erw [Functor.map_map]
-
-private theorem execMachine_fanon_handle_inr_mapClients
-    {reqDom repDom : ℕ → List Bool → Bool}
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (σ : Equiv.Perm (Fin (n + 1)))
-    (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
-    (a : AdvQ) (sA : (A κ C).State) (sF : AnonState n) :
-    ((execMachine (fanon n reqDom repDom).toProtocol A κ C).handle (.inr a)).run
-        (sA, sF.mapClients σ) =
-      Prod.map _root_.id (fun st => (st.1, st.2.mapClients σ)) <$>
-        ((execMachine (fanon n reqDom repDom).toProtocol A κ C).handle (.inr a)).run
-          (sA, sF) := by
-  erw [execMachine_handle_inr, execMachine_handle_inr]
-  erw [runFrom_corruptRouter_fanon_mapClients κ C σ h0 hfix _ sF]
-  erw [Functor.map_map, Functor.map_map]
-  rfl
-
-/-- Executing `fanon` against a client-permuted environment `anonPermuteEnv σ Z` produces the
-exact same output distribution as executing against `Z`, whenever `σ` fixes the issuer `0` and all
-corrupted parties `C`. -/
-theorem exec_fanon_anonPermuteEnv_eq
-    (reqDom repDom : ℕ → List Bool → Bool)
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (C : Finset (Fin (n + 1))) (σ : Equiv.Perm (Fin (n + 1)))
-    (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
-    (Z : Environment (n + 1) AnonInput AnonOutput AdvQ AdvR) (κ : ℕ) (z : List Bool) :
-    exec (fanon n reqDom repDom).toProtocol A C (anonPermuteEnv σ Z) κ z =
-      exec (fanon n reqDom repDom).toProtocol A C Z κ z := by
-  let M := execMachine (fanon n reqDom repDom).toProtocol A κ C
-  have hlink : ∀ (sA : (A κ C).State) (sF : AnonState n),
-      Prod.fst <$> M.runFrom (anonPermuteEnv σ Z κ z) (sA, sF.mapClients σ) =
-        Prod.fst <$> M.runFrom (Z κ z) (sA, sF) := by
-    intro sA sF
-    have hinter := Machine.runFrom_interpret_intertwine M M
-      (fun
-        | Sum.inl (i, x) => ProbOracleComp.query (Sum.inl (σ i, x))
-        | Sum.inr q => ProbOracleComp.query (Sum.inr q))
-      (fun q => ProbOracleComp.query q)
-      (fun _ => True) (fun st₁ st₂ => st₁ = (st₂.1, st₂.2.mapClients σ))
-      (Z κ z) (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
-      (sA, sF.mapClients σ) (sA, sF) rfl
-      (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl)
-      fun q st₁ st₂ k₁ k₂ _ hR hcont => by
-        subst hR
-        rcases st₂ with ⟨sA', sF'⟩
-        erw [Machine.runFrom_query]
-        rcases q with ⟨i, x⟩ | a
-        · change (M.runFrom (ProbOracleComp.query (.inl (σ i, x))) _ >>= k₁) = _
-          erw [Machine.runFrom_query, execMachine_fanon_handle_inl_mapClients A κ C σ h0 hfix,
-            bind_map_left]
-          exact bind_congr fun ⟨r, st⟩ => hcont r (st.1, st.2.mapClients σ) st rfl
-        · change (M.runFrom (ProbOracleComp.query (.inr a)) _ >>= k₁) = _
-          erw [Machine.runFrom_query, execMachine_fanon_handle_inr_mapClients A κ C σ h0 hfix,
-            bind_map_left]
-          exact bind_congr fun ⟨r, st⟩ => hcont r (st.1, st.2.mapClients σ) st rfl
-    have hself : OracleComp.interpret
-        (sumHandler (fun k => OracleComp.query (spec := probOracleSpec _) (.inl k))
-          (fun q => ProbOracleComp.query q)) (Z κ z) = Z κ z := by
-      have hfn : sumHandler (fun k => OracleComp.query (spec := probOracleSpec _) (.inl k))
-          (fun q => ProbOracleComp.query (spec := execSpec (n + 1) AnonInput AnonOutput AdvQ AdvR)
-            q) = OracleComp.query :=
-        funext fun q => by cases q <;> rfl
-      rw [hfn, OracleComp.interpret_query_eq_self]
-    simpa [anonPermuteEnv, hself, bind_pure_comp] using hinter
-  simp only [exec, Machine.run, Machine.link]
-  change Machine.closeProgram (ProbOracleComp.sample M.init >>= fun st =>
-      Prod.fst <$> M.runFrom (anonPermuteEnv σ Z κ z) st) =
-    Machine.closeProgram (ProbOracleComp.sample M.init >>= fun st =>
-      Prod.fst <$> M.runFrom (Z κ z) st)
-  erw [show M.init = (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init from
-    execMachine_fanon_init reqDom repDom A κ C]
-  erw [ProbOracleComp.sample_map, bind_map_left, bind_map_left]
-  congr 1
-  refine bind_congr fun sA => ?_
-  have hinit : ({ secParam := κ } : AnonState n).mapClients σ = { secParam := κ } := by
-    simp [AnonState.mapClients]
-  have hs := hlink sA { secParam := κ }
-  rw [hinit] at hs
-  exact hs
 
 /-- Concrete UC sender-anonymity bound for `fanon`: for any client permutation `σ` fixing the
 issuer `0` and all corrupted parties `C`, permuting client queries has distinguishing advantage `0`
@@ -908,18 +754,18 @@ private theorem eval_leakyAnon_real (reqDom repDom : ℕ → List Bool → Bool)
 private theorem eval_leakyAnon_swapped (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (z : List Bool) (hdom : reqDom κ [] = true) :
     (exec (leakyAnon 2 reqDom repDom).toProtocol leakyAnonAdv ∅
-        (anonPermuteEnv (Equiv.swap 1 2) leakyAnonEnv) κ z).eval =
+        (permuteEnv (Equiv.swap 1 2) leakyAnonEnv) κ z).eval =
       PMF.pure false := by
   have hswap : (Equiv.swap (1 : Fin 3) 2) 1 = 2 := by decide
-  have hperm : anonPermuteEnv (Equiv.swap 1 2) leakyAnonEnv κ z =
+  have hperm : permuteEnv (Equiv.swap 1 2) leakyAnonEnv κ z =
       (do
         let _ ← queryParty (2 : Fin 3) (.sendReq [])
         queryAdv ()) := by
-    simp only [anonPermuteEnv, leakyAnonEnv, queryParty, queryAdv,
+    simp only [permuteEnv, leakyAnonEnv, queryParty, queryAdv,
       ProbOracleComp.query, OracleComp.interpret_bind, OracleComp.interpret_query, sumHandler]
     rw [hswap]
   change (exec (leakyAnon 2 reqDom repDom).toProtocol leakyAnonAdv ∅
-      (fun _ _ => anonPermuteEnv (Equiv.swap 1 2) leakyAnonEnv κ z) κ z).eval = PMF.pure false
+      (fun _ _ => permuteEnv (Equiv.swap 1 2) leakyAnonEnv κ z) κ z).eval = PMF.pure false
   rw [hperm]
   simpa using eval_leakyAnon_exec reqDom repDom κ z hdom 2 (by decide)
 

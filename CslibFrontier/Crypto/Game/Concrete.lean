@@ -58,8 +58,9 @@ This module provides:
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
 * `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`,
-  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability
-  from a single explicit adversary exceeding the budget at some `(n, r)`.
+  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or
+  success-probability bounds from a single explicit adversary exceeding the budget at some
+  `(n, r)`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable`: general concrete-to-asymptotic
   bridge along polynomial resource schedules.
 * `Cslib.Crypto.Game.Indistinguishable.of_queryBounded`, `.of_queryBounded_real`,

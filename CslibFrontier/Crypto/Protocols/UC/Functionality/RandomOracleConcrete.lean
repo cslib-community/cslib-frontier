@@ -122,6 +122,23 @@ private theorem eval_dyadicSample_zero_apply (bits : ℕ → ℕ) (κ : ℕ) :
     rw [ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
   rw [hinv, ENNReal.toNNReal_coe]
 
+private theorem fro_protocol_step_secParam {n : ℕ} {Query Value : Type} [BEq Query]
+    [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value) (C : Finset (Fin n)) (κ : ℕ)
+    {q₀ s r}
+    (hr : r ∈ (Machine.closeEval ((((fro n sample).toProtocol κ C).handle q₀).run s)).support) :
+    s.secParam = κ → r.2.secParam = κ := by
+  rcases q₀ with ⟨_, inp₀⟩ | q₀
+  · dsimp only [IdealFunctionality.toProtocol, fro, StateT.run] at hr
+    rw [Machine.closeEval_sample] at hr
+    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
+    rcases hr with ⟨⟨_, _⟩, hv, heq⟩
+    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
+    cases heq
+    exact fun h => (evalRandomOracle_secParam_eq sample inp₀ s hv).trans h
+  · dsimp only [IdealFunctionality.toProtocol, fro, StateT.run] at hr
+    erw [Machine.closeEval_sample] at hr
+    exact fun h => (evalRandomOracle_secParam_eq sample q₀ s hr).trans h
+
 private theorem mem_support_corruptRouter_fro_secParam {n : ℕ} {Query Value α : Type}
     [BEq Query] [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value) (C : Finset (Fin n))
     (κ : ℕ)
@@ -131,23 +148,10 @@ private theorem mem_support_corruptRouter_fro_secParam {n : ℕ} {Query Value α
     {x : α × (corruptRouter C ((fro n sample).toProtocol κ C)).State}
     (hx : x ∈ (Machine.closeEval
       ((corruptRouter C ((fro n sample).toProtocol κ C)).runFrom prog s₀)).support) :
-    x.2.secParam = κ := by
-  let P := (fro n sample).toProtocol κ C
-  refine corruptRouter_invariant_of_mem_support_runFrom C P
+    x.2.secParam = κ :=
+  corruptRouter_invariant_of_mem_support_runFrom C ((fro n sample).toProtocol κ C)
     (fun a b => a.secParam = κ → b.secParam = κ) (fun _ h => h) (fun h12 h23 h => h23 (h12 h))
-    (fun q₀ s r hr => by
-      rcases q₀ with ⟨_, inp₀⟩ | q₀
-      · dsimp only [P, IdealFunctionality.toProtocol, fro, StateT.run] at hr
-        rw [Machine.closeEval_sample] at hr
-        erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
-        rcases hr with ⟨⟨_, _⟩, hv, heq⟩
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-        cases heq
-        exact fun h => (evalRandomOracle_secParam_eq sample inp₀ s hv).trans h
-      · dsimp only [P, IdealFunctionality.toProtocol, fro, StateT.run] at hr
-        erw [Machine.closeEval_sample] at hr
-        exact fun h => (evalRandomOracle_secParam_eq sample q₀ s hr).trans h)
-    prog s₀ hx hsec
+    (fun _ _ _ hr => fro_protocol_step_secParam sample C κ hr) prog s₀ hx hsec
 
 private theorem mem_support_execMachine_fro_secParam {n : ℕ} {Query Value AdvQ AdvR α : Type}
     [BEq Query] [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value)
@@ -157,22 +161,10 @@ private theorem mem_support_execMachine_fro_secParam {n : ℕ} {Query Value AdvQ
     {x : α × (execMachine (fro n sample).toProtocol A κ C).State}
     (hx : x ∈ (Machine.closeEval
       ((execMachine (fro n sample).toProtocol A κ C).runFrom prog st₀)).support) :
-    x.2.2.secParam = κ := by
-  let F := fro n sample
-  rcases x with ⟨a, st₁⟩
-  refine execMachine_invariant_of_mem_support_runFrom F.toProtocol A κ C
+    x.2.2.secParam = κ :=
+  execMachine_invariant_of_mem_support_runFrom (fro n sample).toProtocol A κ C
     (fun a b => a.secParam = κ → b.secParam = κ) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
-    (fun q₀ s₀ r₀ hr₀ => ?_) prog st₀ hx hsec
-  rcases q₀ with ⟨_, inp₀⟩ | q₀
-  · dsimp only [F, IdealFunctionality.toProtocol, fro] at hr₀
-    erw [Machine.closeEval_sample, StateT.run_bind, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hr₀
-    rcases hr₀ with ⟨⟨_, _⟩, hv, heq⟩
-    erw [StateT.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-    cases heq
-    exact fun h => (evalRandomOracle_secParam_eq sample inp₀ s₀ hv).trans h
-  · erw [Machine.closeEval_sample] at hr₀
-    exact fun h => (evalRandomOracle_secParam_eq sample q₀ s₀ hr₀).trans h
+    (fun _ _ _ hr => fro_protocol_step_secParam sample C κ hr) prog st₀ hx hsec
 
 private theorem froDyadic_init_secParam {n : ℕ} {Query AdvQ AdvR : Type} [BEq Query]
     [LawfulBEq Query] (bits : ℕ → ℕ) (A : ExecAdversary n Query ℕ Query ℕ AdvQ AdvR)
@@ -433,7 +425,8 @@ private theorem fro_cache_lookup_none_of_queriesAvoid {n : ℕ} {Query Value α 
     exact evalRandomOracle_lookup_none_of_ne sample hq hm hr
 
 /-- Unguarded domain-separated challenge game: `adv` predicts a value `y : ℕ`, party `i₀`
-queries `froDyadic` at `qStar`, and the game succeeds iff the response equals `y`. -/
+queries `froDyadic` at `qStar`, and the game succeeds iff the response equals `y` (when `i₀ ∈ C`,
+`corruptRouter` blocks `queryParty i₀` with `none`, so the experiment outputs `false`). -/
 @[expose] noncomputable def roDomainSepGame {n : ℕ} (Query : Type) [BEq Query] [LawfulBEq Query]
     (bits : ℕ → ℕ) (C : Finset (Fin n)) (i₀ : Fin n) (qStar : Query) (z : List Bool)
     (adv : ℕ → List Bool → ProbOracleComp
@@ -464,31 +457,35 @@ theorem froDyadic_domainSep_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
   let initS : R.State := ({ secParam := κ, cache := [] } : RandomOracleState Query ℕ)
   have hinit : R.init = pure initS := rfl
   let stage1 : ProbComp (ℕ × R.State) := Machine.closeProgram (R.runFrom (adv κ z) initS)
+  have hexp :
+      roDomainSepGame Query bits C i₀ qStar z adv κ =
+        ProbComp.eval (stage1 >>= fun ⟨y, s⟩ =>
+          Machine.closeProgram (Prod.fst <$> R.runFrom
+            (queryParty i₀ qStar >>= fun v? => pure (decide (v? = some y))) s)) := by
+    rw [roDomainSepGame, exec_dummyAdversary, Machine.run, Machine.link,
+      Machine.closeProgram_bind, Machine.closeProgram_sample]
+    change ProbComp.eval (R.init >>= _) = _
+    rw [hinit, pure_bind, Machine.runFrom_bind, map_bind, Machine.closeProgram_bind]
   by_cases hi₀ : i₀ ∈ C
   · have hzero : roDomainSepGame Query bits C i₀ qStar z adv κ = PMF.pure false := by
-      rw [roDomainSepGame, exec_dummyAdversary, Machine.run, Machine.link,
-        Machine.closeProgram_bind, Machine.closeProgram_sample]
-      change ProbComp.eval (R.init >>= _) = _
-      rw [hinit, pure_bind, Machine.runFrom_bind, map_bind, Machine.closeProgram_bind]
+      rw [hexp]
       dsimp only [R, F, froDyadic]
       simp_rw [closeProgram_corruptRouter_fro_queryParty_of_mem
         (fun κ' _ => dyadicSample bits κ') C hi₀ κ qStar]
       simp only [Machine.runFrom_pure, map_pure, Machine.closeProgram_pure, reduceCtorEq,
-        decide_false, ProbComp.eval_bind, ProbComp.eval_pure]
+        decide_false]
+      erw [ProbComp.eval_bind, ProbComp.eval_pure]
       exact PMF.bind_const _ _
     simp [hzero, Game.succProbability]
   · let stage2 : (ℕ × R.State) → Game := fun ⟨y, s⟩ =>
       ProbComp.eval (((evalRandomOracle (fun κ' _ => dyadicSample bits κ') qStar).run s) >>=
         fun v => pure (decide (some v.1 = some y)))
     have hgame : roDomainSepGame Query bits C i₀ qStar z adv κ = stage1.eval.bind stage2 := by
-      rw [roDomainSepGame, exec_dummyAdversary, Machine.run, Machine.link,
-        Machine.closeProgram_bind, Machine.closeProgram_sample]
-      change ProbComp.eval (R.init >>= _) = _
-      rw [hinit, pure_bind, Machine.runFrom_bind, map_bind, Machine.closeProgram_bind]
+      rw [hexp]
       dsimp only [R, F, froDyadic]
       simp_rw [closeProgram_corruptRouter_fro_queryParty_of_notMem
         (fun κ' _ => dyadicSample bits κ') C hi₀ κ qStar]
-      rw [ProbComp.eval_bind]
+      erw [ProbComp.eval_bind]
       dsimp only [stage1, R, F, froDyadic, stage2]
       congr 1
     rw [hgame, ← Game.advantage_pure_false, ← PMF.bind_const stage1.eval (PMF.pure false)]
@@ -588,17 +585,18 @@ private theorem succProbability_roAdaptiveLoop_le {n : ℕ} (Query : Type) [BEq 
             PFunctor.FreeM.bind_eq_bind] using hraw
         have hstep2 : ∀ p ∈ ((evalRandomOracle (fun κ' _ => dyadicSample bits κ') q).run
               stM₁.2).eval.support,
+            decide (p.1 ∈ keys.take L) = false →
             Game.succProbability
               (roAdaptiveLoop Query bits A C z L κ adv k stAdv' (stM₁.1, p.2)) ≤
-              ((k * L : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ bits κ := fun p hp =>
+              ((k * L : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ bits κ := fun p hp _ =>
           succProbability_roAdaptiveLoop_le Query bits A C z L κ adv k stAdv' (stM₁.1, p.2)
             ((evalRandomOracle_secParam_eq (fun κ' _ => dyadicSample bits κ') q stM₁.2 hp).trans
               hsec₁)
-        have hsum := Game.succProbability_bind_ite_pure_true_le
+        have hsum := (Game.succProbability_bind_ite_pure_true_le
           (((evalRandomOracle (fun κ' _ => dyadicSample bits κ') q).run stM₁.2).eval)
           (fun p => decide (p.1 ∈ keys.take L))
           (fun p => roAdaptiveLoop Query bits A C z L κ adv k stAdv' (stM₁.1, p.2))
-          hstep1 hstep2
+          hstep2).trans (add_le_add hstep1 le_rfl)
         simpa only [decide_eq_true_eq, Nat.add_mul, one_mul, Nat.cast_add, add_div, add_comm]
           using hsum
 
@@ -626,17 +624,18 @@ once and passing `(v, v)` to `cont`. -/
 theorem exec_fro_repeat_eq {n : ℕ} {Query Value AdvQ AdvR : Type} [BEq Query] [LawfulBEq Query]
     (sample : ℕ → Query → ProbComp Value)
     (A : ExecAdversary n Query Value Query Value AdvQ AdvR)
-    (C : Finset (Fin n)) (i₀ : Fin n)
-    (q : Query) (cont : Option Value × Option Value → ProbComp Bool) (κ : ℕ) (z : List Bool) :
+    (C : Finset (Fin n)) (i₀ : Fin n) (q : Query)
+    (cont : Option Value × Option Value → ProbOracleComp (execSpec n Query Value AdvQ AdvR) Bool)
+    (κ : ℕ) (z : List Bool) :
     exec (fro n sample).toProtocol A C
         (fun _ _ => do
           let v₁ ← queryParty i₀ q
           let v₂ ← queryParty i₀ q
-          ProbOracleComp.sample (cont (v₁, v₂))) κ z =
+          cont (v₁, v₂)) κ z =
       exec (fro n sample).toProtocol A C
         (fun _ _ => do
           let v ← queryParty i₀ q
-          ProbOracleComp.sample (cont (v, v))) κ z := by
+          cont (v, v)) κ z := by
   rw [exec, Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample]
   rw [exec, Machine.run, Machine.link, Machine.closeProgram_bind, Machine.closeProgram_sample]
   congr 1
@@ -650,33 +649,22 @@ theorem exec_fro_repeat_eq {n : ℕ} {Query Value AdvQ AdvR : Type} [BEq Query] 
         ((evalRandomOracle sample q).run st.2 >>= fun x =>
           Machine.closeProgram (Prod.fst <$>
             (execMachine (fro n sample).toProtocol A κ C).runFrom
-              (queryParty i₀ q >>= fun v₂ =>
-                ProbOracleComp.sample (cont (some x.1, v₂))) (st.1, x.2))) =
+              (queryParty i₀ q >>= fun v₂ => cont (some x.1, v₂)) (st.1, x.2))) =
           ((evalRandomOracle sample q).run st.2 >>= fun x =>
             (evalRandomOracle sample q).run x.2 >>= fun y =>
-              cont (some x.1, some y.1)) := by
-      refine bind_congr fun x => ?_
-      erw [closeProgram_execMachine_fro_queryParty_of_notMem sample A C hi₀ κ q]
-      refine bind_congr fun y => ?_
-      erw [Machine.runFrom_sample, Functor.map_map]
-      dsimp only [Function.comp_def]
-      erw [id_map, Machine.closeProgram_sample]
-    have hrhs :
-        ((evalRandomOracle sample q).run st.2 >>= fun x =>
-          Machine.closeProgram (Prod.fst <$>
-            (execMachine (fro n sample).toProtocol A κ C).runFrom
-              (ProbOracleComp.sample (cont (some x.1, some x.1))) (st.1, x.2))) =
-          ((evalRandomOracle sample q).run st.2 >>= fun x => cont (some x.1, some x.1)) := by
-      refine bind_congr fun x => ?_
-      erw [Machine.runFrom_sample, Functor.map_map]
-      dsimp only [Function.comp_def]
-      erw [id_map, Machine.closeProgram_sample]
+              Machine.closeProgram (Prod.fst <$>
+                (execMachine (fro n sample).toProtocol A κ C).runFrom
+                  (cont (some x.1, some y.1)) (st.1, y.2))) :=
+      bind_congr fun x => by
+        erw [closeProgram_execMachine_fro_queryParty_of_notMem sample A C hi₀ κ q]
     rw [hlhs]
     erw [closeProgram_execMachine_fro_queryParty_of_notMem sample A C hi₀ κ q]
-    rw [hrhs]
-    have hrep := evalRandomOracle_repeat sample q st.2
-    have hrepBind := congrArg (fun prog => prog >>= fun x =>
-      cont (some x.1.1, some x.1.2)) hrep
+    have hrepBind := congrArg
+      (fun prog => prog >>= fun p =>
+        Machine.closeProgram (Prod.fst <$>
+          (execMachine (fro n sample).toProtocol A κ C).runFrom
+            (cont (some p.1.1, some p.1.2)) (st.1, p.2)))
+      (evalRandomOracle_repeat sample q st.2)
     simpa only [bind_assoc, pure_bind] using hrepBind
 
 /-! ### Matching sharpness witnesses (`(2 ^ bits κ)⁻¹` fresh, `1` unguarded repeat) -/
@@ -756,7 +744,6 @@ theorem succProbability_roRepeatCheatAdv_eq_one {n : ℕ} (Query : Type) [BEq Qu
             pure (decide (v = some (v.getD 0)))) κ z).eval := by
     have heq := exec_fro_repeat_eq (fun κ' _ => dyadicSample bits κ') (dummyAdversary n _ _)
       C i₀ q₀ (fun p => pure (decide (p.2 = some (p.1.getD 0)))) κ z
-    simp only [ProbOracleComp.sample_pure] at heq
     dsimp only [roDomainSepGame, roRepeatCheatAdv, froDyadic]
     simp only [bind_assoc, pure_bind]
     exact congrArg ProbComp.eval heq
