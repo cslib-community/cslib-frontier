@@ -5,6 +5,7 @@ Authors: Matthew Doty
 -/
 
 module
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LeftKernelWitness
