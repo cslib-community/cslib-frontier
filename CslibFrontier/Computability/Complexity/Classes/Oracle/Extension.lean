@@ -99,6 +99,13 @@ instance (c : FiniteFieldCode) : Fact (Irreducible c.f) := ⟨c.irreducible⟩
 
 instance (c : FiniteFieldCode) : NeZero c.f.natDegree := ⟨c.irreducible.natDegree_pos.ne'⟩
 
+/-- The field named by a code has `p ^ deg f` elements. -/
+theorem FiniteFieldCode.natCard_adjoinRoot (c : FiniteFieldCode) :
+    Nat.card (AdjoinRoot c.f) = c.p ^ c.f.natDegree := by
+  have := c.monic.finite_adjoinRoot
+  rw [Module.natCard_eq_pow_finrank (K := ZMod c.p), Nat.card_zmod,
+    (AdjoinRoot.powerBasis' c.monic).finrank, AdjoinRoot.powerBasis'_dim]
+
 /-- A **naming** of the finite fields: for every code, an isomorphism of the field it names with
 the field `GaloisField p (deg f)` of the same order. -/
 abbrev FieldNaming : Type :=
@@ -107,9 +114,7 @@ abbrev FieldNaming : Type :=
 instance : Nonempty FieldNaming :=
   ⟨fun c =>
     have := c.monic.finite_adjoinRoot
-    (GaloisField.algEquivGaloisField c.p c.f.natDegree <| by
-      rw [Module.natCard_eq_pow_finrank (K := ZMod c.p), Nat.card_zmod,
-        (AdjoinRoot.powerBasis' c.monic).finrank, AdjoinRoot.powerBasis'_dim]).toRingEquiv⟩
+    (GaloisField.algEquivGaloisField c.p c.f.natDegree c.natCard_adjoinRoot).toRingEquiv⟩
 
 open Classical in
 /-- An **extension oracle** of an oracle language `A` ([AaronsonWigderson2009], Definition 2.2)
@@ -253,6 +258,17 @@ requested bit, of the requested coefficient in the power basis of the value, is 
   encExtensionQuery '' {q | ((AdjoinRoot.modByMonicHom q.code.monic
     (E.value ν q.code q.point)).coeff q.coefficient).val.testBit q.bit = true}
 
+/-- Whether a word is in the language of an extension oracle depends only on the values of the
+oracle at the query that the word codes. -/
+theorem mem_language_congr {A' : Set (List Bool)} {d' : ℕ} {E : ExtensionOracle A d}
+    {E' : ExtensionOracle A' d'} {ν : FieldNaming} {w : List Bool}
+    (h : ∀ q : ExtensionQuery, encExtensionQuery q = w →
+      E.value ν q.code q.point = E'.value ν q.code q.point) :
+    w ∈ E.language ν ↔ w ∈ E'.language ν := by
+  refine exists_congr fun q => and_congr_left fun hq => ?_
+  change _ = true ↔ _ = true
+  rw [h q hq]
+
 open Classical in
 /-- **The value of the multilinear extension at a point of a named field** is the value there of
 the multilinear extension, over that field, of the indicator of the oracle. In particular it does
@@ -272,6 +288,14 @@ theorem value_multilinear (A : Set (List Bool)) (ν : FieldNaming) (c : FiniteFi
   · cases decide (List.ofFn a ∈ A) <;> simp
   · refine Finset.prod_congr rfl fun i _ => ?_
     split_ifs <;> simp
+
+/-- The language of the multilinear extension does not depend on the naming of the finite fields. -/
+theorem language_multilinear_eq (A : Set (List Bool)) (ν ν' : FieldNaming) :
+    (multilinear A).language ν = (multilinear A).language ν' := by
+  have h : (multilinear A).value ν = (multilinear A).value ν' := by
+    funext c y
+    rw [value_multilinear, value_multilinear]
+  simp only [language, h]
 
 /-- **The language of an extension oracle answers the oracle itself** at the points of the cube:
 over every named field and under every naming, bit `0` of coefficient `0` of the value at the
