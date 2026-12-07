@@ -25,7 +25,7 @@ import Mathlib.Tactic.Ring
 
 Verifies the explicit integer parameter schedule from
 `CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs` for the `k`-dependent
-Harnik and Raz (2000) polynomial-graph family: the spread-lemma threshold `(P1)`, column-count
+Harnik–Raz [HarnikRaz2000] polynomial-graph family: the spread-lemma threshold `(P1)`, column-count
 injectivity `m_k(ℓ) < q_k(ℓ)`, product Bernoulli NO-soundness `(P2)`, and strict doubling step
 bounds `n_k(ℓ) < n_k(ℓ + 1) < 4 n_k(ℓ)` (`prop_hr_parameters_sound`).
 
@@ -45,6 +45,10 @@ of `padToN`, and wire/prefix evaluation helpers derived from
   `Cslib.Circuits.Monotone.RealWPluck.padToN_nonempty`: coordinate embedding lemmas for `padToN`.
 * `Cslib.Circuits.Monotone.RealWPluck.evalWire_gate_eq_evalPrefix`,
   `Cslib.Circuits.Monotone.RealWPluck.evalPrefix_succ_last`: circuit prefix evaluation helpers.
+
+## References
+
+* [D. Harnik and R. Raz, *Higher lower bounds on monotone size*][HarnikRaz2000]
 -/
 
 public section
@@ -89,10 +93,9 @@ private theorem hrR_lt_pow {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ
     rw [← pow_add]; congr 1; omega
   unfold hrR; linarith
 
-/-- Lower bound `2 ≤ hrR k ℓ` for `ℓ ≥ max 10 k`. -/
-theorem hrR_ge_two {k ℓ : ℕ} (hℓ : max 10 k ≤ ℓ) : 2 ≤ hrR k ℓ := by
-  have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
-  unfold hrR hrM; nlinarith only [h10]
+/-- Lower bound `2 ≤ hrR k ℓ` for `ℓ ≥ 1`. -/
+theorem hrR_ge_two {k ℓ : ℕ} (hℓ : 1 ≤ ℓ) : 2 ≤ hrR k ℓ := by
+  unfold hrR hrM; nlinarith only [hℓ]
 
 /-- Upper bound on the field extension degree `hrBits k ℓ`. -/
 theorem hrBits_le_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
@@ -167,7 +170,7 @@ theorem hrP1 {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
   have hlog :
       Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) <
         ℓ * (hrM k ℓ + hrB k ℓ) :=
-    Nat.log_lt_of_lt_pow (by have := hrR_ge_two hℓ; positivity) hprod_lt
+    Nat.log_lt_of_lt_pow (by have := hrR_ge_two (k := k) (by omega : 1 ≤ ℓ); positivity) hprod_lt
   unfold hrR
   calc 24 * (Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) + 1)
       ≤ 24 * (ℓ * (hrM k ℓ + hrB k ℓ)) := Nat.mul_le_mul_left 24 hlog
@@ -218,14 +221,14 @@ theorem hrGraph_card (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) :
     exact (Prod.mk.inj hij).left
 
 /-- NO-soundness `(P2)`: a `Ber(1/4)` grid contains some polynomial graph with probability
-at most `q_k^{-d_k} ≤ 2^{-20}`. -/
-theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
+at most `q_k^{-d_k} ≤ 2^{-20}` for `k ≥ 2` and `ℓ ≥ 10`. -/
+theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 10 ≤ ℓ) :
     bernoulliProb ((1 : ℝ) / 4)
       (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) =>
         ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y) ≤
       ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ∧
     ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ≤ (2 : ℝ) ^ (-(20 : ℤ)) := by
-  have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
+  have h10 : 10 ≤ ℓ := hℓ
   constructor
   · calc bernoulliProb ((1 : ℝ) / 4)
           (fun Y => ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y)
@@ -346,8 +349,8 @@ theorem prop_hr_parameters_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
     ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ≤ (2 : ℝ) ^ (-(20 : ℤ)) ∧
     hrN k ℓ < hrN k (ℓ + 1) ∧
     hrN k (ℓ + 1) < 4 * hrN k ℓ :=
-  ⟨hrP1 hk hℓ, hrCol_lt_hrQ hk hℓ, (hrP2_no_sound hk hℓ).left,
-   (hrP2_no_sound hk hℓ).right, (hrN_step_bounds hk hℓ).left,
+  ⟨hrP1 hk hℓ, hrCol_lt_hrQ hk hℓ, (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ)).left,
+   (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ)).right, (hrN_step_bounds hk hℓ).left,
    (hrN_step_bounds hk hℓ).right⟩
 
 /-! ### `hrEll`, `padToN`, and Circuit Wire Evaluation Helpers -/

@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
+public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -23,14 +22,12 @@ import Mathlib.Tactic.Ring
 
 Defines column-injective ("valid") subsets `IsValid` of `Fin m × Fin q` and proves exact
 `d`-wise independence of uniform degree-`< d_k` finite-field polynomial graphs `hrGraph k ℓ P`
-via Lagrange interpolation over `GaloisField 2 (hrBits k ℓ)` (Harnik and Raz (2000)).
+via Lagrange interpolation over `GaloisField 2 (hrBits k ℓ)` [HarnikRaz2000].
 
 ## Main definitions
 
 * `Cslib.Circuits.Monotone.RealWPluck.IsValid`: subset `T ⊆ Fin m × Fin q` with at most one entry
   per column.
-* `Cslib.Circuits.Monotone.RealWPluck.hrQEquiv`: canonical bijection
-  `Fin (hrQ k ℓ) ≃ GaloisField 2 (hrBits k ℓ)`.
 
 ## Main results
 
@@ -42,6 +39,10 @@ via Lagrange interpolation over `GaloisField 2 (hrBits k ℓ)` (Harnik and Raz (
   `T ⊆ hrGraph k ℓ P`.
 * `Cslib.Circuits.Monotone.RealWPluck.hrPolyProb_subset_hrGraph`: exact `d_k`-wise independence
   `Pr_P[T ⊆ Γ(P)] = q_k^{-|T|}` for valid `T` with `|T| ≤ d_k`.
+
+## References
+
+* [D. Harnik and R. Raz, *Higher lower bounds on monotone size*][HarnikRaz2000]
 -/
 
 public section
@@ -96,29 +97,24 @@ theorem subset_hrGraph_iff (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ
     unfold hrGraph
     exact Finset.mem_image.mpr ⟨a.fst, Finset.mem_univ _, Prod.ext rfl (hall a ha)⟩
 
-/-- Defining identity `hrQ k ℓ = 2 ^ hrBits k ℓ`. -/
-theorem hrQ_eq_pow (k ℓ : ℕ) : hrQ k ℓ = 2 ^ hrBits k ℓ := rfl
-
-/-- Canonical bijection `Fin (hrQ k ℓ) ≃ GaloisField 2 (hrBits k ℓ)`. -/
-@[expose] noncomputable def hrQEquiv (k ℓ : ℕ) : Fin (hrQ k ℓ) ≃ GaloisField 2 (hrBits k ℓ) :=
-  (finCongr (hrQ_eq_pow k ℓ)).trans (gf2Equiv (hrBits k ℓ) (by unfold hrBits; omega))
+private noncomputable def hrQEquiv (k ℓ : ℕ) : Fin (hrQ k ℓ) ≃ GaloisField 2 (hrBits k ℓ) :=
+  gf2Equiv (hrBits k ℓ) (by unfold hrBits; omega)
 
 private theorem hrQEquiv_eq_gf2 (k ℓ : ℕ) (a : Fin (hrQ k ℓ)) (hb : hrBits k ℓ ≠ 0) :
-    hrQEquiv k ℓ a = gf2Equiv (hrBits k ℓ) hb a := by
-  unfold hrQEquiv
-  dsimp only [Equiv.trans_apply, finCongr_apply]
-  congr 1
+    hrQEquiv k ℓ a = gf2Equiv (hrBits k ℓ) hb a :=
+  rfl
 
 private theorem hrPolyEval_apply_equiv (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ))
     (x : Fin (hrQ k ℓ)) (hb : hrBits k ℓ ≠ 0) :
     gf2Equiv (hrBits k ℓ) hb (hrPolyEval k ℓ P x) =
       ∑ j : Fin (hrD k ℓ),
         gf2Equiv (hrBits k ℓ) hb (P j) * (gf2Equiv (hrBits k ℓ) hb x) ^ j.val := by
-  unfold hrPolyEval; dsimp only; rw [Equiv.apply_symm_apply]
+  unfold hrPolyEval
+  dsimp only
+  rw [Equiv.apply_symm_apply]
 
-/-- `hrQEquiv` conjugates `hrPolyEval` to polynomial evaluation over
-`GaloisField 2 (hrBits k ℓ)`. -/
-theorem hrQEquiv_hrPolyEval (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) (x : Fin (hrQ k ℓ)) :
+private theorem hrQEquiv_hrPolyEval (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ))
+    (x : Fin (hrQ k ℓ)) :
     hrQEquiv k ℓ (hrPolyEval k ℓ P x) =
       ∑ j : Fin (hrD k ℓ), hrQEquiv k ℓ (P j) * (hrQEquiv k ℓ x) ^ j.val := by
   have hb : hrBits k ℓ ≠ 0 := by unfold hrBits; omega
@@ -135,12 +131,14 @@ private theorem eval_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableEq F
           (fun p : ι => ∑ j : Fin d, c j * (x p) ^ j.val) = target)).card := by
   classical
   let ev : (Fin d → F) → (ι → F) := fun c p => ∑ j : Fin d, c j * (x p) ^ j.val
-  have ev_add : ∀ c₁ c₂ : Fin d → F, ev (c₁ + c₂) = ev c₁ + ev c₂ := by
-    intro c₁ c₂; ext p; dsimp only [ev, Pi.add_apply]
+  have ev_add (c₁ c₂ : Fin d → F) : ev (c₁ + c₂) = ev c₁ + ev c₂ := by
+    ext p
+    dsimp only [ev, Pi.add_apply]
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun j _ => add_mul _ _ _
-  have ev_sub : ∀ c₁ c₂ : Fin d → F, ev (c₁ - c₂) = ev c₁ - ev c₂ := by
-    intro c₁ c₂; ext p; dsimp only [ev, Pi.sub_apply]
+  have ev_sub (c₁ c₂ : Fin d → F) : ev (c₁ - c₂) = ev c₁ - ev c₂ := by
+    ext p
+    dsimp only [ev, Pi.sub_apply]
     rw [← Finset.sum_sub_distrib]
     exact Finset.sum_congr rfl fun j _ => sub_mul _ _ _
   have ev_surj : Function.Surjective ev := by
@@ -148,84 +146,33 @@ private theorem eval_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableEq F
     by_cases hι : IsEmpty ι
     · exact ⟨fun _ => 0, funext fun p => (hι.false p).elim⟩
     · rw [not_isEmpty_iff] at hι
-      have hdpos : 0 < d := lt_of_lt_of_le Fintype.card_pos hcard
-      let L : ι → Polynomial F := fun p =>
-        ∏ q ∈ Finset.univ.erase p,
-          (Polynomial.C ((x p - x q)⁻¹) * (Polynomial.X - Polynomial.C (x q)))
-      let poly : Polynomial F := ∑ p : ι, Polynomial.C (y p) * L p
-      have hdegL : ∀ p : ι, (L p).degree ≤ ((Fintype.card ι - 1 : ℕ) : WithBot ℕ) := by
-        intro p
-        calc (L p).degree
-            ≤ ∑ q ∈ Finset.univ.erase p,
-                (Polynomial.C ((x p - x q)⁻¹) * (Polynomial.X - Polynomial.C (x q))).degree :=
-              Polynomial.degree_prod_le _ _
-          _ ≤ ∑ _q ∈ Finset.univ.erase p, (1 : WithBot ℕ) := by
-              refine Finset.sum_le_sum fun q _ => ?_
-              calc (Polynomial.C ((x p - x q)⁻¹) * (Polynomial.X - Polynomial.C (x q))).degree
-                  ≤ (Polynomial.C ((x p - x q)⁻¹)).degree +
-                      (Polynomial.X - Polynomial.C (x q)).degree := Polynomial.degree_mul_le _ _
-                _ ≤ 0 + 1 := add_le_add Polynomial.degree_C_le
-                    (le_trans (Polynomial.degree_sub_le _ _)
-                      (max_le (le_of_eq Polynomial.degree_X)
-                        (le_trans Polynomial.degree_C_le (by norm_num))))
-                _ = 1 := zero_add 1
-          _ = ((Finset.univ.erase p).card : WithBot ℕ) := by
-              simp only [Finset.sum_const, nsmul_eq_mul, mul_one]
-          _ = ((Fintype.card ι - 1 : ℕ) : WithBot ℕ) := by
-              rw [Finset.card_erase_of_mem (Finset.mem_univ p), Finset.card_univ]
+      have hvs : Set.InjOn x (Finset.univ : Finset ι) := fun _ _ _ _ h => hx_inj h
+      let poly : Polynomial F := Lagrange.interpolate Finset.univ x y
       have hdegPoly : poly.degree < (d : WithBot ℕ) :=
-        calc poly.degree
-            ≤ Finset.univ.sup (fun p : ι => (Polynomial.C (y p) * L p).degree) :=
-              Polynomial.degree_sum_le _ _
-          _ ≤ ((Fintype.card ι - 1 : ℕ) : WithBot ℕ) :=
-              Finset.sup_le fun p _ =>
-                calc (Polynomial.C (y p) * L p).degree
-                    ≤ (Polynomial.C (y p)).degree + (L p).degree := Polynomial.degree_mul_le _ _
-                  _ ≤ 0 + ((Fintype.card ι - 1 : ℕ) : WithBot ℕ) :=
-                      add_le_add Polynomial.degree_C_le (hdegL p)
-                  _ = ((Fintype.card ι - 1 : ℕ) : WithBot ℕ) := zero_add _
-          _ < (d : WithBot ℕ) := by exact_mod_cast (by omega : Fintype.card ι - 1 < d)
+        lt_of_lt_of_le (Lagrange.degree_interpolate_lt y hvs) (by
+          rw [Finset.card_univ]
+          exact_mod_cast hcard)
       have hnatDeg : poly.natDegree < d := by
         by_cases h0 : poly = 0
-        · rw [h0, Polynomial.natDegree_zero]; exact hdpos
+        · rw [h0, Polynomial.natDegree_zero]
+          exact lt_of_lt_of_le Fintype.card_pos hcard
         · exact (Polynomial.natDegree_lt_iff_degree_lt h0).mpr hdegPoly
       refine ⟨fun j => poly.coeff j.val, funext fun p => ?_⟩
       change ∑ j : Fin d, poly.coeff j.val * (x p) ^ j.val = y p
       rw [Fin.sum_univ_eq_sum_range (fun i => poly.coeff i * (x p) ^ i) d,
         ← Polynomial.eval_eq_sum_range' hnatDeg (x p)]
-      change (Polynomial.evalRingHom (x p)) (∑ p' : ι, Polynomial.C (y p') * L p') = y p
-      rw [map_sum, Finset.sum_eq_single p]
-      · simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C]
-        have hLp : (L p).eval (x p) = 1 := by
-          change (∏ q ∈ Finset.univ.erase p,
-            (Polynomial.C ((x p - x q)⁻¹) * (Polynomial.X - Polynomial.C (x q)))).eval (x p) = 1
-          rw [Polynomial.eval_prod]
-          refine Finset.prod_eq_one fun q hq => ?_
-          have hsub_ne : x p - x q ≠ 0 :=
-            sub_ne_zero.mpr (fun h => (Finset.mem_erase.mp hq).left (hx_inj h.symm))
-          simp only [Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C,
-            inv_mul_cancel₀ hsub_ne]
-        rw [hLp, mul_one]
-      · intro p' _ hp'
-        simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C]
-        have hLp' : (L p').eval (x p) = 0 := by
-          change (∏ q ∈ Finset.univ.erase p',
-            (Polynomial.C ((x p' - x q)⁻¹) * (Polynomial.X - Polynomial.C (x q)))).eval (x p) = 0
-          rw [Polynomial.eval_prod]
-          refine Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨Ne.symm hp', Finset.mem_univ p⟩) ?_
-          simp only [Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C,
-            sub_self, mul_zero]
-        rw [hLp', mul_zero]
-      · intro hp; exact absurd (Finset.mem_univ p) hp
+      exact Lagrange.eval_interpolate_at_node y hvs (Finset.mem_univ p)
   have hfiber_eq : ∀ y : ι → F,
       (Finset.univ.filter (fun c : Fin d → F => ev c = y)).card =
       (Finset.univ.filter (fun c : Fin d → F => ev c = target)).card := by
     intro y
     rcases ev_surj y with ⟨c_y, hcy⟩
     rcases ev_surj target with ⟨c_t, hct⟩
-    have hshift : ∀ a b c : Fin d → F, ev c = ev a → ev (c + (b - a)) = ev b := by
-      intro a b c hc
-      rw [ev_add, ev_sub, hc]; ext p; simp only [Pi.add_apply, Pi.sub_apply]; ring
+    have hshift (a b c : Fin d → F) (hc : ev c = ev a) : ev (c + (b - a)) = ev b := by
+      rw [ev_add, ev_sub, hc]
+      ext p
+      simp only [Pi.add_apply, Pi.sub_apply]
+      ring
     refine Finset.card_nbij' (fun c => c + (c_t - c_y)) (fun c => c + (c_y - c_t)) ?_ ?_ ?_ ?_
     · intro c hc
       rw [Finset.mem_coe, Finset.mem_filter] at hc ⊢
@@ -233,8 +180,14 @@ private theorem eval_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableEq F
     · intro c hc
       rw [Finset.mem_coe, Finset.mem_filter] at hc ⊢
       exact ⟨Finset.mem_univ _, hcy ▸ hshift c_t c_y c (hct.symm ▸ hc.right)⟩
-    · intro c _; ext j; simp only [Pi.add_apply, Pi.sub_apply]; ring
-    · intro c _; ext j; simp only [Pi.add_apply, Pi.sub_apply]; ring
+    · intro c _
+      ext j
+      simp only [Pi.add_apply, Pi.sub_apply]
+      ring
+    · intro c _
+      ext j
+      simp only [Pi.add_apply, Pi.sub_apply]
+      ring
   have hpart := Finset.card_eq_sum_card_fiberwise
     (f := ev) (s := (Finset.univ : Finset (Fin d → F))) (t := (Finset.univ : Finset (ι → F)))
     (fun _ _ => Finset.mem_univ _)
@@ -286,8 +239,8 @@ private theorem poly_eval_subset_card
   rwa [hcard_match]
 
 /-- Exact `d_k`-wise independence of polynomial graphs: for any valid `T` with `|T| ≤ hrD k ℓ`
-and `hrCol k ℓ < hrQ k ℓ`, `hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) = (hrQ k ℓ ^ |T|)⁻¹`. -/
-theorem hrPolyProb_subset_hrGraph {k ℓ : ℕ} (hmq : hrCol k ℓ < hrQ k ℓ)
+and `hrCol k ℓ ≤ hrQ k ℓ`, `hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) = (hrQ k ℓ ^ |T|)⁻¹`. -/
+theorem hrPolyProb_subset_hrGraph {k ℓ : ℕ} (hmq : hrCol k ℓ ≤ hrQ k ℓ)
     (T : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)))
     (hT : IsValid T) (hcard : T.card ≤ hrD k ℓ) :
     hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) = ((hrQ k ℓ : ℝ) ^ T.card)⁻¹ := by
@@ -296,8 +249,10 @@ theorem hrPolyProb_subset_hrGraph {k ℓ : ℕ} (hmq : hrCol k ℓ < hrQ k ℓ)
     intro i j hij
     apply Fin.ext
     have hval := congrArg Fin.val hij
-    unfold hrColElem at hval; dsimp only at hval
-    rwa [Nat.mod_eq_of_lt (lt_trans i.isLt hmq), Nat.mod_eq_of_lt (lt_trans j.isLt hmq)] at hval
+    unfold hrColElem at hval
+    dsimp only at hval
+    rwa [Nat.mod_eq_of_lt (lt_of_lt_of_le i.isLt hmq),
+      Nat.mod_eq_of_lt (lt_of_lt_of_le j.isLt hmq)] at hval
   have htotal := poly_eval_subset_card (hrQEquiv k ℓ) (hrPolyEval k ℓ)
     (hrQEquiv_hrPolyEval k ℓ) (hrColElem k ℓ) hcol_inj T hT hcard
   have hfilt_eq :

@@ -25,15 +25,15 @@ namespace CslibFrontierTests.RealWPluckHarnikRazParams
 open Cslib.Circuits.Monotone.RealWPluck
 
 /-- Parameter lower bounds, `prop_hr_parameters_sound`, strict monotonicity, and `hrEll_hrN`
-at `k = 2, ℓ = 10`. -/
+at `k = 2, ℓ = 10` (plus `hrR_ge_two` at the sharp boundary `ℓ = 1`). -/
 example :
-    2 ≤ hrR 2 10 ∧
+    2 ≤ hrR 2 1 ∧
       8 * hrR 2 10 ≤ hrQ 2 10 ∧
       10 ≤ hrN 2 10 ∧
       hrN 2 10 < hrN 2 11 ∧
       hrEll 2 (hrN 2 10) = 10 := by
   have _ := prop_hr_parameters_sound (k := 2) (ℓ := 10) (by decide) (le_refl _)
-  exact ⟨hrR_ge_two (le_refl _),
+  exact ⟨hrR_ge_two (by decide),
     hrQ_ge_eight_mul_hrR (by decide),
     hrN_ge_self (by decide) (by decide),
     hrN_strictMono_from (by decide) (le_refl _) (by decide),

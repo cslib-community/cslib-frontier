@@ -14,9 +14,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -38,8 +36,9 @@ together with an exact equivalence bridge `bernoulliProb_eq_productProb` to
 * `Cslib.Circuits.Monotone.RealWPluck.sum_bernoulliWeight`,
   `Cslib.Circuits.Monotone.RealWPluck.bernoulliWeight_eq_prod`: normalization and coordinate
   product form of `bernoulliWeight`.
-* `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_eq_productProb`: exact equivalence with
-  `Cslib.Probability.Spread.productProb`.
+* `Cslib.Circuits.Monotone.RealWPluck.bernoulliExpect_eq_bernoulliAverage`,
+  `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_eq_productProb`: exact bridges to
+  `Cslib.BitString.bernoulliAverage` and `Cslib.Probability.Spread.productProb`.
 * `Cslib.Circuits.Monotone.RealWPluck.sum_prodWeight_biUnion`: exact law of the union of `k`
   independent `Ber(q)^U` subsets.
 * `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_mono_param`,
@@ -54,18 +53,6 @@ public section
 namespace Cslib.Circuits.Monotone.RealWPluck
 
 open scoped BigOperators
-
-/-- Binomial powerset identity `∑_{T ⊆ S} a^{|T|} b^{|S \ T|} = (a + b)^{|S|}`. -/
-theorem sum_powerset_pow_mul_pow {U : Type*}
-    (S : Finset U) (a b : ℝ) :
-    ∑ T ∈ S.powerset, a ^ T.card * b ^ (S.card - T.card) = (a + b) ^ S.card := by
-  classical
-  have h := Finset.prod_add (fun _ : U => a) (fun _ : U => b) S
-  rw [Finset.prod_const] at h
-  rw [h]
-  refine Finset.sum_congr rfl fun T hT => ?_
-  have hsub : T ⊆ S := Finset.mem_powerset.mp hT
-  rw [Finset.prod_const, Finset.prod_const, Finset.card_sdiff, Finset.inter_eq_left.mpr hsub]
 
 /-- Product Bernoulli weights are nonnegative for `p ∈ [0, 1]`. -/
 theorem bernoulliWeight_nonneg {U : Type*} [Fintype U]
@@ -89,17 +76,6 @@ theorem bernoulliWeight_eq_prod {U : Type*} [Fintype U] [DecidableEq U]
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff]
     rw [hEq, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
   rw [h1, h2]
-
-/-- Total product Bernoulli weight sums to `1`. -/
-theorem sum_bernoulliWeight {U : Type*} [Fintype U] (p : ℝ) :
-    ∑ Y : Finset U, bernoulliWeight p Y = 1 := by
-  classical
-  have h := sum_powerset_pow_mul_pow (Finset.univ : Finset U) p (1 - p)
-  have hpow : (Finset.univ : Finset U).powerset = Finset.univ := by
-    ext Y
-    simp only [Finset.mem_powerset, Finset.subset_univ, Finset.mem_univ]
-  rw [hpow, Finset.card_univ, add_sub_cancel, one_pow] at h
-  exact h
 
 private def boolFinsetEquiv (U : Type*) [Fintype U] [DecidableEq U] : (U → Bool) ≃ Finset U where
   toFun x := Finset.univ.filter fun u => x u = true
@@ -140,27 +116,43 @@ theorem bernoulliExpect_eq_bernoulliAverage {U : Type*} [Fintype U] [DecidableEq
     (boolFinsetEquiv U).apply_symm_apply Y
   rw [hset]
 
+/-- Total product Bernoulli weight sums to `1`, transported from
+`Cslib.BitString.bernoulliAverage_const`. -/
+theorem sum_bernoulliWeight {U : Type*} [Fintype U] (p : ℝ) :
+    ∑ Y : Finset U, bernoulliWeight p Y = 1 := by
+  classical
+  have h := bernoulliExpect_eq_bernoulliAverage (U := U) p (fun _ => 1)
+  rw [Cslib.BitString.bernoulliAverage_const] at h
+  simpa only [bernoulliExpect, mul_one] using h
+
+private theorem bernoulliProb_eq_bernoulliAverage {U : Type*} [Fintype U] [DecidableEq U]
+    (p : ℝ) (E : Finset U → Prop) [DecidablePred E] :
+    bernoulliProb p E =
+      Cslib.BitString.bernoulliAverage p
+        (fun x => if E (Finset.univ.filter fun u => x u = true) then (1 : ℝ) else 0) := by
+  have hprob : bernoulliProb p E =
+      bernoulliExpect p (fun Y => if E Y then (1 : ℝ) else 0) := by
+    unfold bernoulliProb bernoulliExpect
+    refine Finset.sum_congr rfl fun Y _ => ?_
+    by_cases hE : E Y <;> simp only [hE, ↓reduceIte, mul_one, mul_zero]
+  rw [hprob, bernoulliExpect_eq_bernoulliAverage]
+
 /-- Bridge to `Cslib.Probability.Spread.productProb`: `bernoulliProb p E` equals
 `Cslib.Probability.Spread.productProb p {Y | E Y}` on every finite universe `U`. -/
 theorem bernoulliProb_eq_productProb {U : Type*} [Fintype U] [DecidableEq U]
     (p : ℝ) (E : Finset U → Prop) :
     bernoulliProb p E = Cslib.Probability.Spread.productProb p {Y : Finset U | E Y} := by
   classical
-  have hprob : bernoulliProb p E =
-      bernoulliExpect p (fun Y => ({Y' : Finset U | E Y'}).indicator 1 Y) := by
-    unfold bernoulliProb bernoulliExpect
-    refine Finset.sum_congr rfl fun Y _ => ?_
-    by_cases hE : E Y
-    · simp only [hE, ↓reduceIte, Set.indicator_of_mem (show Y ∈ {Y' | E Y'} from hE),
-        Pi.one_apply, mul_one]
-    · simp only [hE, ↓reduceIte, Set.indicator_of_notMem (show Y ∉ {Y' | E Y'} from hE),
-        mul_zero]
-  rw [hprob, bernoulliExpect_eq_bernoulliAverage]
-  rfl
+  rw [bernoulliProb_eq_bernoulliAverage]
+  unfold Cslib.Probability.Spread.productProb
+  refine congrArg (Cslib.BitString.bernoulliAverage p) (funext fun x => ?_)
+  by_cases hE : E (Finset.univ.filter fun u => x u = true)
+  · simp only [hE, ↓reduceIte, Set.indicator_of_mem (show _ ∈ {Y' | E Y'} from hE), Pi.one_apply]
+  · simp only [hE, ↓reduceIte, Set.indicator_of_notMem (show _ ∉ {Y' | E Y'} from hE)]
 
 /-- Expectation over the union of two independent `Ber(q₁)^U` and `Ber(q₂)^U` subsets, transported
 from `Cslib.BitString.bernoulliAverage_union`. -/
-theorem sum_bernoulliWeight_union {U : Type*} [Fintype U] [DecidableEq U]
+private theorem sum_bernoulliWeight_union {U : Type*} [Fintype U] [DecidableEq U]
     (q₁ q₂ : ℝ) (f : Finset U → ℝ) :
     ∑ W₁ : Finset U, ∑ W₂ : Finset U,
       bernoulliWeight q₁ W₁ * bernoulliWeight q₂ W₂ * f (W₁ ∪ W₂) =
@@ -316,172 +308,75 @@ theorem bernoulliProb_mono_param {U : Type*} [Fintype U]
   exact Cslib.Probability.Spread.theta_mono hp₁0 hp₁₂ hp₂1
     (fun _ _ hAB hA => hE hAB hA) Finset.univ
 
-/-- Splitting a sum over `Finset U` into disjoint subsets of `K` and `univ \ K`. -/
-theorem bernoulliProb_split {U : Type*} [Fintype U] [DecidableEq U]
-    (K : Finset U) (f : Finset U → ℝ) :
-    ∑ Y : Finset U, f Y =
-      ∑ Y₁ ∈ K.powerset, ∑ Y₂ ∈ ((Finset.univ : Finset U) \ K).powerset, f (Y₁ ∪ Y₂) := by
-  let Kc := (Finset.univ : Finset U) \ K
-  rw [← Finset.sum_product']
-  symm
-  refine Finset.sum_bij (fun (q : Finset U × Finset U) _ => q.1 ∪ q.2)
-    (fun _ _ => Finset.mem_univ _) ?_ ?_ (fun _ _ => rfl)
-  · intro q₁ hq₁ q₂ hq₂ heq
-    obtain ⟨h1K, h1Kc⟩ := Finset.mem_product.mp hq₁
-    obtain ⟨h2K, h2Kc⟩ := Finset.mem_product.mp hq₂
-    have h1K' : q₁.1 ⊆ K := Finset.mem_powerset.mp h1K
-    have h1Kc' : q₁.2 ⊆ Kc := Finset.mem_powerset.mp h1Kc
-    have h2K' : q₂.1 ⊆ K := Finset.mem_powerset.mp h2K
-    have h2Kc' : q₂.2 ⊆ Kc := Finset.mem_powerset.mp h2Kc
-    have hdisj : Disjoint K Kc := Finset.disjoint_sdiff
-    have hfst : q₁.1 = q₂.1 := by
-      ext x
-      have hx1 : x ∈ q₁.1 ↔ x ∈ (q₁.1 ∪ q₁.2) ∩ K := by
-        simp only [Finset.mem_inter, Finset.mem_union]
-        constructor
-        · intro hx; exact ⟨Or.inl hx, h1K' hx⟩
-        · rintro ⟨hx | hx, hxK⟩
-          · exact hx
-          · exact absurd hxK (Finset.disjoint_right.mp hdisj (h1Kc' hx))
-      have hx2 : x ∈ q₂.1 ↔ x ∈ (q₂.1 ∪ q₂.2) ∩ K := by
-        simp only [Finset.mem_inter, Finset.mem_union]
-        constructor
-        · intro hx; exact ⟨Or.inl hx, h2K' hx⟩
-        · rintro ⟨hx | hx, hxK⟩
-          · exact hx
-          · exact absurd hxK (Finset.disjoint_right.mp hdisj (h2Kc' hx))
-      rw [hx1, hx2, heq]
-    have hsnd : q₁.2 = q₂.2 := by
-      ext x
-      have hx1 : x ∈ q₁.2 ↔ x ∈ (q₁.1 ∪ q₁.2) ∩ Kc := by
-        simp only [Finset.mem_inter, Finset.mem_union]
-        constructor
-        · intro hx; exact ⟨Or.inr hx, h1Kc' hx⟩
-        · rintro ⟨hx | hx, hxKc⟩
-          · exact absurd hxKc (Finset.disjoint_left.mp hdisj (h1K' hx))
-          · exact hx
-      have hx2 : x ∈ q₂.2 ↔ x ∈ (q₂.1 ∪ q₂.2) ∩ Kc := by
-        simp only [Finset.mem_inter, Finset.mem_union]
-        constructor
-        · intro hx; exact ⟨Or.inr hx, h2Kc' hx⟩
-        · rintro ⟨hx | hx, hxKc⟩
-          · exact absurd hxKc (Finset.disjoint_left.mp hdisj (h2K' hx))
-          · exact hx
-      rw [hx1, hx2, heq]
-    exact Prod.ext hfst hsnd
-  · intro Y _
-    refine ⟨(Y ∩ K, Y ∩ Kc), Finset.mem_product.mpr
-      ⟨Finset.mem_powerset.mpr Finset.inter_subset_right,
-       Finset.mem_powerset.mpr Finset.inter_subset_right⟩, ?_⟩
-    ext x
-    simp only [Finset.mem_union, Finset.mem_inter, Kc, Finset.mem_sdiff, Finset.mem_univ, true_and]
-    by_cases hxK : x ∈ K
-    · simp only [hxK, and_true, not_true_eq_false, and_false, or_false]
-    · simp only [hxK, and_false, not_false_eq_true, and_true, false_or]
-
-/-- Factorization of `bernoulliWeight` across a partition `(K, univ \ K)`. -/
-theorem bernoulliWeight_union_split {U : Type*} [Fintype U] [DecidableEq U]
-    (p : ℝ) (K Y₁ Y₂ : Finset U) (h1 : Y₁ ⊆ K) (h2 : Y₂ ⊆ (Finset.univ : Finset U) \ K) :
-    bernoulliWeight p (Y₁ ∪ Y₂) =
-      (p ^ Y₁.card * (1 - p) ^ (K.card - Y₁.card)) *
-        (p ^ Y₂.card * (1 - p) ^ (((Finset.univ : Finset U) \ K).card - Y₂.card)) := by
-  let Kc := (Finset.univ : Finset U) \ K
-  have hdisjK : Disjoint K Kc := Finset.disjoint_sdiff
-  have hdisjY : Disjoint Y₁ Y₂ := Disjoint.mono h1 h2 hdisjK
-  have hcardY : (Y₁ ∪ Y₂).card = Y₁.card + Y₂.card := Finset.card_union_of_disjoint hdisjY
-  have hcardU : K.card + Kc.card = Fintype.card U := by
-    rw [← Finset.card_union_of_disjoint hdisjK]
-    have hEq : K ∪ Kc = Finset.univ := Finset.union_sdiff_of_subset (Finset.subset_univ K)
-    rw [hEq, Finset.card_univ]
-  have h1c : Y₁.card ≤ K.card := Finset.card_le_card h1
-  have h2c : Y₂.card ≤ Kc.card := Finset.card_le_card h2
-  have hsub : Fintype.card U - (Y₁ ∪ Y₂).card = (K.card - Y₁.card) + (Kc.card - Y₂.card) := by
-    omega
-  unfold bernoulliWeight
-  rw [hsub, hcardY, pow_add, pow_add]
-  ring
-
 /-- Independence factorization for `K ⊆ Y ∧ ∀ A ∈ H, ¬ A ⊆ Y` when every `A ∈ H` is disjoint from
-`K`. -/
+`K`, proved via `Cslib.BitString.bernoulliAverage_sumElim`. -/
 theorem bernoulliProb_factor_disjoint {U : Type*} [Fintype U]
     (p : ℝ) (K : Finset U) (H : Finset (Finset U))
     (hdisj : ∀ A ∈ H, Disjoint A K) :
     bernoulliProb p (fun Y => K ⊆ Y ∧ ∀ A ∈ H, ¬ A ⊆ Y) =
       p ^ K.card * bernoulliProb p (fun Y => ∀ A ∈ H, ¬ A ⊆ Y) := by
   classical
-  let Kc := (Finset.univ : Finset U) \ K
-  have hE_indep : ∀ Y₁ ∈ K.powerset, ∀ Y₂ ∈ Kc.powerset,
-      (∀ A ∈ H, ¬ A ⊆ Y₁ ∪ Y₂) ↔ (∀ A ∈ H, ¬ A ⊆ Y₂) := by
-    intro Y₁ hY₁ Y₂ _
-    have hY₁K : Y₁ ⊆ K := Finset.mem_powerset.mp hY₁
-    refine forall₂_congr fun A hA => not_congr ?_
-    constructor
-    · intro hsub x hx
-      rcases Finset.mem_union.mp (hsub hx) with hx1 | hx2
-      · exact absurd (hY₁K hx1) (Finset.disjoint_left.mp (hdisj A hA) hx)
-      · exact hx2
-    · intro hsub
-      exact Finset.Subset.trans hsub Finset.subset_union_right
-  have hK_iff : ∀ Y₁ ∈ K.powerset, ∀ Y₂ ∈ Kc.powerset,
-      K ⊆ Y₁ ∪ Y₂ ↔ Y₁ = K := by
-    intro Y₁ hY₁ Y₂ hY₂
-    have hY₁K : Y₁ ⊆ K := Finset.mem_powerset.mp hY₁
-    have hY₂Kc : Y₂ ⊆ Kc := Finset.mem_powerset.mp hY₂
-    constructor
-    · intro hsub
-      refine Finset.Subset.antisymm hY₁K fun x hxK => ?_
-      rcases Finset.mem_union.mp (hsub hxK) with hx1 | hx2
-      · exact hx1
-      · exact absurd hxK (Finset.disjoint_right.mp Finset.disjoint_sdiff (hY₂Kc hx2))
-    · rintro rfl
-      exact Finset.subset_union_left
-  let S : ℝ := ∑ Y₂ ∈ Kc.powerset,
-    if (∀ A ∈ H, ¬ A ⊆ Y₂) then
-      p ^ Y₂.card * (1 - p) ^ (Kc.card - Y₂.card)
-    else 0
-  have hLHS : bernoulliProb p (fun Y => K ⊆ Y ∧ ∀ A ∈ H, ¬ A ⊆ Y) = p ^ K.card * S := by
-    unfold bernoulliProb
-    rw [bernoulliProb_split K]
-    dsimp only
-    trans (∑ Y₁ ∈ K.powerset, if Y₁ = K then p ^ K.card * S else 0)
-    · refine Finset.sum_congr rfl fun Y₁ hY₁ => ?_
-      by_cases hYK : Y₁ = K
-      · subst Y₁
-        simp only [↓reduceIte, S, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun Y₂ hY₂ => ?_
-        have hKsub : K ⊆ K ∪ Y₂ := Finset.subset_union_left
-        have hw := bernoulliWeight_union_split p K K Y₂
-          (Finset.Subset.refl K) (Finset.mem_powerset.mp hY₂)
-        by_cases hE : ∀ A ∈ H, ¬ A ⊆ Y₂
-        · have hE12 : ∀ A ∈ H, ¬ A ⊆ K ∪ Y₂ := (hE_indep K hY₁ Y₂ hY₂).mpr hE
-          simp only [eq_true (And.intro hKsub hE12), eq_true hE, ↓reduceIte, hw, Nat.sub_self,
-            pow_zero, mul_one, Kc]
-        · have hE12 : ¬ (∀ A ∈ H, ¬ A ⊆ K ∪ Y₂) := fun h => hE ((hE_indep K hY₁ Y₂ hY₂).mp h)
-          simp only [hE12, and_false, hE, ↓reduceIte, mul_zero]
-      · simp only [hYK, ↓reduceIte]
-        refine Finset.sum_eq_zero fun Y₂ hY₂ => ?_
-        have hnotK : ¬ (K ⊆ Y₁ ∪ Y₂) := by rw [hK_iff Y₁ hY₁ Y₂ hY₂]; exact hYK
-        simp only [hnotK, false_and, ↓reduceIte]
-    · rw [Finset.sum_ite_eq' K.powerset K]
-      simp only [Finset.mem_powerset, Finset.Subset.refl, ↓reduceIte]
-  have hRHS : bernoulliProb p (fun Y => ∀ A ∈ H, ¬ A ⊆ Y) = S := by
-    unfold bernoulliProb
-    rw [bernoulliProb_split K]
-    dsimp only
-    trans ((∑ Y₁ ∈ K.powerset, p ^ Y₁.card * (1 - p) ^ (K.card - Y₁.card)) * S)
-    · rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun Y₁ hY₁ => ?_
-      dsimp only [S]
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun Y₂ hY₂ => ?_
-      have hw := bernoulliWeight_union_split p K Y₁ Y₂
-        (Finset.mem_powerset.mp hY₁) (Finset.mem_powerset.mp hY₂)
-      by_cases hE : ∀ A ∈ H, ¬ A ⊆ Y₂
-      · have hE12 : ∀ A ∈ H, ¬ A ⊆ Y₁ ∪ Y₂ := (hE_indep Y₁ hY₁ Y₂ hY₂).mpr hE
-        simp only [eq_true hE12, eq_true hE, ↓reduceIte, hw, Kc]
-      · have hE12 : ¬ (∀ A ∈ H, ¬ A ⊆ Y₁ ∪ Y₂) := fun h => hE ((hE_indep Y₁ hY₁ Y₂ hY₂).mp h)
-        simp only [hE12, hE, ↓reduceIte, mul_zero]
-    · rw [sum_powerset_pow_mul_pow K p (1 - p), add_sub_cancel, one_pow, one_mul]
+  let e : {u : U // u ∈ K} ⊕ {u : U // u ∉ K} ≃ U := Equiv.sumCompl (· ∈ K)
+  let toSet (P₁ : {u : U // u ∈ K} → Bool) (P₂ : {u : U // u ∉ K} → Bool) : Finset U :=
+    Finset.univ.filter fun u => Sum.elim P₁ P₂ (e.symm u) = true
+  have hK_iff (P₁ : {u : U // u ∈ K} → Bool) (P₂ : {u : U // u ∉ K} → Bool) :
+      K ⊆ toSet P₁ P₂ ↔ P₁ = fun _ => true := by
+    simp only [Finset.subset_iff, toSet, Finset.mem_filter, Finset.mem_univ, true_and, funext_iff]
+    refine ⟨fun h ⟨u, hu⟩ => ?_, fun h u hu => ?_⟩
+    · have hu' := h hu
+      rwa [Equiv.sumCompl_symm_apply_of_pos hu, Sum.elim_inl] at hu'
+    · rw [Equiv.sumCompl_symm_apply_of_pos hu, Sum.elim_inl]
+      exact h ⟨u, hu⟩
+  have hH_indep (P₁ : {u : U // u ∈ K} → Bool) (P₂ : {u : U // u ∉ K} → Bool) :
+      (∀ A ∈ H, ¬ A ⊆ toSet P₁ P₂) ↔ ∀ A ∈ H, ¬ A ⊆ toSet (fun _ => false) P₂ := by
+    refine forall₂_congr fun A hA => not_congr (forall₂_congr fun u hu => ?_)
+    have huK : u ∉ K := Finset.disjoint_left.mp (hdisj A hA) hu
+    simp only [toSet, Finset.mem_filter, Finset.mem_univ, true_and, e,
+      Equiv.sumCompl_symm_apply_of_neg huK, Sum.elim_inr]
+  let c : ℝ := Cslib.BitString.bernoulliAverage p fun P₂ : {u : U // u ∉ K} → Bool =>
+    if ∀ A ∈ H, ¬ A ⊆ toSet (fun _ => false) P₂ then (1 : ℝ) else 0
+  have hRHS : bernoulliProb p (fun Y => ∀ A ∈ H, ¬ A ⊆ Y) = c := by
+    rw [bernoulliProb_eq_bernoulliAverage, ← Cslib.BitString.bernoulliAverage_reindex e,
+      Cslib.BitString.bernoulliAverage_sumElim]
+    have hinner : (fun P₁ => Cslib.BitString.bernoulliAverage p fun P₂ =>
+        if ∀ A ∈ H, ¬ A ⊆ toSet P₁ P₂ then (1 : ℝ) else 0) = fun _ => c := by
+      funext P₁
+      exact congrArg (Cslib.BitString.bernoulliAverage p)
+        (funext fun P₂ => if_congr (hH_indep P₁ P₂) rfl rfl)
+    rw [show (fun P₁ : {u : U // u ∈ K} → Bool =>
+        Cslib.BitString.bernoulliAverage p fun P₂ : {u : U // u ∉ K} → Bool =>
+          if ∀ A ∈ H, ¬ A ⊆ Finset.univ.filter fun u => Sum.elim P₁ P₂ (e.symm u) = true
+          then (1 : ℝ) else 0) = fun _ => c from hinner,
+      Cslib.BitString.bernoulliAverage_const]
+  have hLHS : bernoulliProb p (fun Y => K ⊆ Y ∧ ∀ A ∈ H, ¬ A ⊆ Y) = p ^ K.card * c := by
+    rw [bernoulliProb_eq_bernoulliAverage, ← Cslib.BitString.bernoulliAverage_reindex e,
+      Cslib.BitString.bernoulliAverage_sumElim]
+    have hinner : (fun P₁ : {u : U // u ∈ K} → Bool => Cslib.BitString.bernoulliAverage p fun P₂ =>
+        if K ⊆ toSet P₁ P₂ ∧ ∀ A ∈ H, ¬ A ⊆ toSet P₁ P₂ then (1 : ℝ) else 0) =
+        fun P₁ => if P₁ = fun _ => true then c else 0 := by
+      funext P₁
+      by_cases hP₁ : P₁ = fun _ => true
+      · simp only [hP₁, ↓reduceIte, c]
+        refine congrArg (Cslib.BitString.bernoulliAverage p) (funext fun P₂ => ?_)
+        exact (if_congr (and_congr (hK_iff _ P₂) (hH_indep _ P₂)) rfl rfl).trans
+          (by simp only [true_and])
+      · simp only [hP₁, ↓reduceIte]
+        have hzero : (fun P₂ : {u : U // u ∉ K} → Bool =>
+            if K ⊆ toSet P₁ P₂ ∧ ∀ A ∈ H, ¬ A ⊆ toSet P₁ P₂ then (1 : ℝ) else 0) = fun _ => 0 := by
+          funext P₂
+          have hnot : ¬ K ⊆ toSet P₁ P₂ := by rwa [hK_iff]
+          simp only [hnot, false_and, ↓reduceIte]
+        rw [hzero, Cslib.BitString.bernoulliAverage_const]
+    rw [show (fun P₁ : {u : U // u ∈ K} → Bool =>
+        Cslib.BitString.bernoulliAverage p fun P₂ : {u : U // u ∉ K} → Bool =>
+          if K ⊆ (Finset.univ.filter fun u => Sum.elim P₁ P₂ (e.symm u) = true) ∧
+            ∀ A ∈ H, ¬ A ⊆ Finset.univ.filter fun u => Sum.elim P₁ P₂ (e.symm u) = true
+          then (1 : ℝ) else 0) = fun P₁ => if P₁ = fun _ => true then c else 0 from hinner]
+    unfold Cslib.BitString.bernoulliAverage
+    rw [Fintype.sum_eq_single (fun _ : {u : U // u ∈ K} => true)
+      (fun P₁ hne => by simp only [hne, ↓reduceIte, mul_zero])]
+    simp only [↓reduceIte, Cslib.BitString.bernoulliWeight, Finset.prod_const, Finset.card_univ,
+      Fintype.card_coe]
   rw [hLHS, hRHS]
 
 /-- Cylinder probability `Pr_{Y ~ Ber(p)^U}[T ⊆ Y] = p^{|T|}`. -/

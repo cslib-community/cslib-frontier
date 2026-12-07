@@ -81,4 +81,32 @@ example :
   rw [heval, heval]
   simp
 
+/-- `triangleDAG_to_circuit` converts a size-`0` Triangle-DAG into a separating circuit on
+nonempty `U × V`, and also works without nonemptiness hypotheses when `U = ∅`. -/
+example :
+    let U : Finset (Finset (Fin 1)) := {{0}}
+    let V : Finset (Finset (Fin 1)) := {∅}
+    (∃ C : MonotoneRealCircuit 2 1 0, Separates C U V) ∧
+      (∃ C : MonotoneRealCircuit 2 1 0, Separates C ∅ {∅}) := by
+  intro U V
+  let T : TriangleDAG 1 0 U V :=
+    { left := fun g => Fin.elim0 g
+      right := fun g => Fin.elim0 g
+      upper := fun g => Fin.elim0 g
+      lower := fun g => Fin.elim0 g
+      out := Sum.inl 0
+      cover_step := fun g => Fin.elim0 g
+      cover_root := fun x hx y hy => by
+        rw [Finset.mem_singleton.mp hx, Finset.mem_singleton.mp hy]
+        simp }
+  let Tempty : TriangleDAG 1 0 (∅ : Finset (Finset (Fin 1))) {∅} :=
+    { left := fun g => Fin.elim0 g
+      right := fun g => Fin.elim0 g
+      upper := fun g => Fin.elim0 g
+      lower := fun g => Fin.elim0 g
+      out := Sum.inl 0
+      cover_step := fun g => Fin.elim0 g
+      cover_root := fun _ hx => absurd hx (Finset.notMem_empty _) }
+  exact ⟨triangleDAG_to_circuit T, triangleDAG_to_circuit Tempty⟩
+
 end CslibFrontierTests.RealWPluckTriangleDAG

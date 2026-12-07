@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -195,20 +196,14 @@ private lemma card_sizeLayer_pairUnion_step {U : Type*} [DecidableEq U]
     obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hp_prod
     have hu_le_W : T₁.card ≤ W := hA_width T₁ hp1
     have h2_le_l : T₂.card ≤ ℓ := hD.left T₂ hp2
-    have hu_le_t : T₁.card ≤ t := by
-      rw [← hcard_union]
-      exact Finset.card_le_card Finset.subset_union_left
-    have ht_sub_le_u : t - ℓ ≤ T₁.card := by
-      have hcu : (T₁ ∪ T₂).card ≤ T₁.card + T₂.card := Finset.card_union_le T₁ T₂
-      omega
+    have hu_le_t : T₁.card ≤ t := by finset_card
+    have ht_sub_le_u : t - ℓ ≤ T₁.card := by finset_card
     refine Finset.mem_biUnion.mpr
       ⟨T₁.card, Finset.mem_Icc.mpr ⟨ht_sub_le_u, le_min hu_le_t hu_le_W⟩, ?_⟩
     refine Finset.mem_biUnion.mpr ⟨T₁, Finset.mem_filter.mpr ⟨hp1, rfl⟩, ?_⟩
     refine Finset.mem_biUnion.mpr ⟨T₁ ∩ T₂, Finset.mem_powerset.mpr Finset.inter_subset_left, ?_⟩
     refine Finset.mem_image.mpr
-      ⟨T₂, Finset.mem_filter.mpr ⟨hp2, ?_, Finset.inter_subset_right⟩, rfl⟩
-    have hie := Finset.card_union_add_card_inter T₁ T₂
-    omega
+      ⟨T₂, Finset.mem_filter.mpr ⟨hp2, by finset_card, Finset.inter_subset_right⟩, rfl⟩
   have hP_nat : P.card ≤ ∑ u ∈ Finset.Icc (t - ℓ) (min t W),
       ∑ T₁ ∈ sizeLayer A u, ∑ K ∈ T₁.powerset, (F u K).card := by
     calc P.card

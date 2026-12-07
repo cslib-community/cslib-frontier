@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -117,10 +117,7 @@ private lemma sum_choose_tail_le_real (n : ℕ) :
     (∑ s ∈ Finset.Icc (n / 2 + 1) n, (Nat.choose n s : ℝ)) ≤
       (1 / 4 : ℝ) * (4 : ℝ) ^ (n / 2 + 1) := by
   have h := four_mul_sum_choose_tail_le (n := n)
-  have hR : ((4 * (∑ s ∈ Finset.Icc (n / 2 + 1) n, Nat.choose n s) : ℕ) : ℝ) ≤
-      ((4 ^ (n / 2 + 1) : ℕ) : ℝ) := Nat.cast_le.mpr h
-  push_cast at hR
-  linarith
+  cast_linarith [h]
 
 /-! ### Single-round residual encoding and halving step -/
 

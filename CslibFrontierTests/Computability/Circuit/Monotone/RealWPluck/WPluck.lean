@@ -7,20 +7,47 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
+import Mathlib.Tactic.NormNum
 
 /-!
-# Tests for WPluck
+# Tests for `RealWPluck.WPluck`
+
+Concrete non-vacuous checks for `exists_wpluck_trace` and `lemma2_wpluck` on a width-`1` weighted
+family on `Fin 2`.
 -/
 
-namespace Cslib.Circuits.Monotone.RealWPluck.Tests
+public section
+
+namespace CslibFrontierTests.RealWPluckWPluck
 
 open Cslib.Circuits.Monotone.RealWPluck
 
-/-- Test concrete arithmetic bound used in WPluck analysis. -/
-example (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) : 0 ≤ a + b := by
-  linarith
+/-- `exists_wpluck_trace` and `lemma2_wpluck` produce a bounded-step trace (`steps ≤ 2`) into a
+`2`-unspread family with zero downward error and the factored `Ber(1/2)` upward-error bound. -/
+example :
+    let F : WeightedFamily (Fin 2) :=
+      { dom := {∅, {0}, {1}}
+        empty_mem := by simp
+        weight := fun T => if T = ∅ then 0 else 1 }
+    ∃ tr : WPluckTrace 1 (2 : ℝ) F,
+      tr.steps ≤ 2 ∧
+      (∀ x : Finset (Fin 2), F.eval x ≤ (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval x) ∧
+      bernoulliProb (1 / 2 : ℝ)
+          (fun Y => F.eval Y < (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval Y) ≤
+        ∑ j : Fin tr.steps,
+          (1 / 2 : ℝ) ^ (tr.core j).card *
+            bernoulliProb (1 / 2 : ℝ) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) := by
+  intro F
+  have hwidth : ∀ T ∈ F.dom, T.card ≤ 1 := by
+    intro T hT
+    rcases Finset.mem_insert.mp hT with rfl | hT'
+    · simp
+    · rcases Finset.mem_insert.mp hT' with rfl | hT''
+      · simp
+      · rw [Finset.mem_singleton.mp hT'']; simp
+  obtain ⟨tr, hmono, hprob⟩ := lemma2_wpluck (by norm_num : (0 : ℝ) < 2) F hwidth
+  have hpot : familyPotential F.dom = 2 := by decide
+  exact ⟨tr, tr.steps_le.trans_eq hpot, hmono, hprob (1 / 2) (by norm_num) (by norm_num)⟩
 
-end Cslib.Circuits.Monotone.RealWPluck.Tests
+end CslibFrontierTests.RealWPluckWPluck

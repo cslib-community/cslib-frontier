@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Find
@@ -42,7 +43,7 @@ to real-valued tropical weighted-max families in the monotone real circuit frame
   `Cslib.Circuits.Monotone.RealWPluck.pruneFamily_potential_le`: correctness and non-increasing
   potential of `pruneFamily`.
 * `Cslib.Circuits.Monotone.RealWPluck.exists_wpluck_step`: every pruned weighted family of width
-  `≤ ℓ` that is not `r`-unspread (`r ≥ 2`) admits an elementary `WPluck` step strictly decreasing
+  `≤ ℓ` that is not `r`-unspread (`r > 0`) admits an elementary `WPluck` step strictly decreasing
   `familyPotential`.
 
 ## References
@@ -398,10 +399,7 @@ private theorem exists_max_violating_core {U : Type*} [DecidableEq U]
       rcases Finset.mem_insert.mp hTP with rfl | hTprev
       · exact absurd hT hnotin
       · exact Finset.mem_filter.mpr ⟨hTprev, hTs, hKT⟩
-    have hle : ((P.filter (fun T => T.card = s ∧ K ⊆ T)).card : ℝ) ≤
-        ((Pprev.filter (fun T => T.card = s ∧ K ⊆ T)).card : ℝ) := by
-      exact_mod_cast Finset.card_le_card hGsub
-    linarith [hprev.right K s hKs hsℓ]
+    cast_linarith [Finset.card_le_card hGsub, hprev.right K s hKs hsℓ]
   exact ⟨K, s, hKs, hsℓ, hviol, hK_max, hTstar_G⟩
 
 private noncomputable def pluckedFamily {U : Type*} [DecidableEq U]
@@ -666,17 +664,16 @@ private theorem linkFamily_isSpread {U : Type*} [DecidableEq U]
     rw [hempty, Finset.card_empty, Nat.cast_zero]
     exact mul_nonneg (inv_nonneg.mpr (pow_nonneg (le_of_lt hrpos) _)) (Nat.cast_nonneg _)
 
-/-- Every pruned weighted family `F` of width `≤ ℓ` that fails `IsUnspread r ℓ` (`r ≥ 2`) admits
+/-- Every pruned weighted family `F` of width `≤ ℓ` that fails `IsUnspread r ℓ` (`r > 0`) admits
 an elementary `WPluck` step certifying strict potential decrease, zero downward error, an
 `r`-spread upward-error link family, and threshold invariants. -/
 theorem exists_wpluck_step {U : Type*} [DecidableEq U]
-    {ℓ : ℕ} {r : ℝ} (hr : 2 ≤ r)
+    {ℓ : ℕ} {r : ℝ} (hrpos : 0 < r)
     (F : WeightedFamily U) (hpruned : F.IsPruned)
     (hwidth : ∀ T ∈ F.dom, T.card ≤ ℓ)
     (hnot : ¬ IsUnspread r ℓ F.dom) :
     ∃ st : StepData U ℓ r, st.famBefore = F := by
   classical
-  have hrpos : 0 < r := by linarith
   obtain ⟨P, Pprev, Tstar, hP_eq, hP_sub_dom, hTstar_dom, hmstar_not, hprev_unspread,
       hP_ge_theta, hstrict_gt_unspread, htheta_le_of_unspread⟩ :=
     exists_min_unspread_prefix hrpos F hnot

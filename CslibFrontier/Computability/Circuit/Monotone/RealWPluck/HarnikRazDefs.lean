@@ -21,9 +21,9 @@ import Mathlib.Tactic.Positivity
 
 Defines the explicit, transcendental-free integer parameter schedule (`hrL`, `hrM`, `hrB`, `hrR`,
 `hrBits`, `hrQ`, `hrD`, `hrCol`, `hrN`, `hrEll`) and the explicit `k`-dependent Harnik–Raz
-monotone Boolean function family `harnikRazFn k N` (`f_{HR, N}^{(k)}`) on `Fin N`, together with
-uniform polynomial-graph probabilities (`hrPolyProb`), expectations (`hrPolyExpect`), and the
-fan-in-2 YES/NO sets (`hrYesSet`, `hrNoSet`) for Triangle-DAG lower bounds.
+[HarnikRaz2000] monotone Boolean function family `harnikRazFn k N` (`f_{HR, N}^{(k)}`) on `Fin N`,
+together with uniform polynomial-graph probabilities (`hrPolyProb`), expectations (`hrPolyExpect`),
+and the fan-in-2 YES/NO sets (`hrYesSet`, `hrNoSet`) for Triangle-DAG lower bounds.
 
 ## Main definitions
 
@@ -53,6 +53,10 @@ fan-in-2 YES/NO sets (`hrYesSet`, `hrNoSet`) for Triangle-DAG lower bounds.
   `Cslib.Circuits.Monotone.RealWPluck.hrPolyProb_or_le`,
   `Cslib.Circuits.Monotone.RealWPluck.hrPolyProb_exists_finset_le`: basic probability and union
   bounds for uniform polynomial graphs.
+
+## References
+
+* [D. Harnik and R. Raz, *Higher lower bounds on monotone size*][HarnikRaz2000]
 -/
 
 public section
@@ -145,12 +149,14 @@ coordinates `≥ m * q` with `0` (exact injection whenever `m * q ≤ N`). -/
     (f : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → ℝ) : ℝ :=
   (∑ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), f P) / ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))
 
-/-- YES-set `U_{HR}(ℓ) = {Γ(P) : P ∈ P_2}` embedded in `Fin (hrN 2 ℓ)` for Corollary 1a. -/
+/-- YES-set `U_{HR}(ℓ) = {Γ(P) : P ∈ P_2}` embedded in `Fin (hrN 2 ℓ)` for Triangle-DAG lower
+bounds. -/
 @[expose] noncomputable def hrYesSet (ℓ : ℕ) : Finset (Finset (Fin (hrN 2 ℓ))) :=
   Finset.univ.image (fun P : Fin (hrD 2 ℓ) → Fin (hrQ 2 ℓ) =>
     padToN (hrN 2 ℓ) (hrGraph 2 ℓ P))
 
-/-- NO-set `V_{HR}(ℓ) = {y ⊆ Fin (hrN 2 ℓ) : f_{HR, n_2}(y) = 0}` for Corollary 1a. -/
+/-- NO-set `V_{HR}(ℓ) = {y ⊆ Fin (hrN 2 ℓ) : f_{HR, n_2}(y) = 0}` for Triangle-DAG lower
+bounds. -/
 @[expose] noncomputable def hrNoSet (ℓ : ℕ) : Finset (Finset (Fin (hrN 2 ℓ))) :=
   Finset.univ.filter (fun y : Finset (Fin (hrN 2 ℓ)) =>
     ∀ P : Fin (hrD 2 ℓ) → Fin (hrQ 2 ℓ), ¬ padToN (hrN 2 ℓ) (hrGraph 2 ℓ P) ⊆ y)

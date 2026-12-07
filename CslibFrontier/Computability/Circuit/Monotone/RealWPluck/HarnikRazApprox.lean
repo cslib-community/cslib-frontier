@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.GateAndIntersection
+import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -28,7 +30,7 @@ import Mathlib.Tactic.Ring
 # Gate-by-Gate `WPluck` Approximation for Harnik–Raz Polynomial Graphs
 
 Builds wire-level and prefix-level weighted-max spread-plucking (`WPluck`) approximators for
-fan-in-`k` monotone real circuits on the padded Harnik and Raz (2000) polynomial-graph inputs,
+fan-in-`k` monotone real circuits on the padded Harnik–Raz [HarnikRaz2000] polynomial-graph inputs,
 combining `lemma1_kary_gate_identity`, `lemma3_fanink_intersection`, `lemma2_wpluck`,
 `lemma0_spread_eps`, and `hrPolyProb_subset_hrGraph` [AlweissLovettWuZhang2021],
 [CavalarKumarRossman2022], [Pudlak1997], [Razborov1985].
@@ -47,8 +49,6 @@ combining `lemma1_kary_gate_identity`, `lemma3_fanink_intersection`, `lemma2_wpl
   `Cslib.Circuits.Monotone.RealWPluck.approxWire_eval_gate`,
   `Cslib.Circuits.Monotone.RealWPluck.approxWire_rel_evalWire`: structural invariants and
   pointwise evaluation laws for `approxWire`.
-* `Cslib.Circuits.Monotone.RealWPluck.geom_sum_eighth_le`: elementary geometric tail bound
-  `∑_{j < n} (1/8)^j ≤ 8/7`.
 * `Cslib.Circuits.Monotone.RealWPluck.circuit_pref_approx`: inductive prefix approximation for
   every fan-in-`k` monotone real circuit with per-gate YES and NO error at most `(1/2) · 4^{-ℓ}`.
 
@@ -58,6 +58,7 @@ combining `lemma1_kary_gate_identity`, `lemma3_fanink_intersection`, `lemma2_wpl
   lemma*][AlweissLovettWuZhang2021]
 * [B. P. Cavalar, M. Kumar, and B. Rossman, *Monotone circuit lower bounds from robust
   sunflowers*][CavalarKumarRossman2022]
+* [D. Harnik and R. Raz, *Higher lower bounds on monotone size*][HarnikRaz2000]
 * [P. Pudlák, *Lower bounds for resolution and cutting plane proofs and monotone
   computations*][Pudlak1997]
 * [A. A. Razborov, *Lower bounds for the monotone complexity of some Boolean
@@ -130,7 +131,7 @@ private theorem varFamily_eval {U : Type*} [DecidableEq U] (e : U) (x : Finset U
         Finset.le_sup' (fun T : Finset U => if T = ∅ then (0 : ℝ) else 1) hmem
 
 private theorem varFamily_unspread {U : Type*} [DecidableEq U] (e : U) {ℓ : ℕ} {r : ℝ}
-    (hℓ : 1 ≤ ℓ) (hr : 2 ≤ r) : IsUnspread r ℓ (varFamily e).dom := by
+    (hℓ : 1 ≤ ℓ) (hr : 1 < r) : IsUnspread r ℓ (varFamily e).dom := by
   refine ⟨fun T hT => ?_, fun K s hKs _ => ?_⟩
   · rw [varFamily, Finset.mem_insert, Finset.mem_singleton] at hT
     rcases hT with rfl | rfl
@@ -146,11 +147,7 @@ private theorem varFamily_unspread {U : Type*} [DecidableEq U] (e : U) {ℓ : �
           omega
         · exact Finset.mem_singleton_self _
       exact le_trans (Finset.card_le_card hsub) (by rw [Finset.card_singleton])
-    have h1 : (1 : ℝ) < r ^ (s - K.card) :=
-      calc (1 : ℝ) < 2 := by norm_num
-        _ = (2 : ℝ) ^ 1 := by norm_num
-        _ ≤ (2 : ℝ) ^ (s - K.card) := pow_le_pow_right₀ (by norm_num) (by omega)
-        _ ≤ r ^ (s - K.card) := pow_le_pow_left₀ (by norm_num) hr _
+    have h1 : (1 : ℝ) < r ^ (s - K.card) := one_lt_pow₀ hr (by omega)
     exact lt_of_le_of_lt (by exact_mod_cast hcard_le) h1
 
 private theorem varFamily_valid {m q : ℕ} (e : Fin m × Fin q) :
@@ -176,8 +173,8 @@ def approxWire {k ℓ N g : ℕ}
       constFamily 0
   | Wire.gate prev => F prev
 
-/-- `approxWire` preserves `r`-unspreadness whenever `1 ≤ ℓ` and `2 ≤ r`. -/
-theorem approxWire_unspread {k ℓ N g : ℕ} {r : ℝ} (hℓ : 1 ≤ ℓ) (hr : 2 ≤ r)
+/-- `approxWire` preserves `r`-unspreadness whenever `1 ≤ ℓ` and `1 < r`. -/
+theorem approxWire_unspread {k ℓ N g : ℕ} {r : ℝ} (hℓ : 1 ≤ ℓ) (hr : 1 < r)
     {F : Fin g → WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ))}
     (hF : ∀ i, IsUnspread r ℓ (F i).dom) (w : Wire N g) :
     IsUnspread r ℓ (approxWire F w).dom := by
@@ -230,7 +227,7 @@ theorem approxWire_eval_gate {k ℓ N g : ℕ}
     (F : Fin g → WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)))
     (prev : Fin g) (z : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ))) :
     (approxWire F (Wire.gate prev : Wire N g)).eval z = (F prev).eval z := by
-  unfold approxWire; rfl
+  rfl
 
 /-- Lift any reflexive real relation from gate-prefix values to arbitrary circuit wires evaluated
 through `approxWire`. -/
@@ -247,13 +244,13 @@ theorem approxWire_rel_evalWire {k ℓ N S m : ℕ} {R : ℝ → ℝ → Prop} (
 
 /-! ### Per-Gate YES/NO Error Bounds and Inductive Prefix Approximation -/
 
-/-- Elementary geometric series bound `∑_{j < n} (1/8)^j ≤ 8/7`. -/
-theorem geom_sum_eighth_le (n : ℕ) :
+private theorem geom_sum_eighth_le (n : ℕ) :
     ∑ j ∈ Finset.range n, ((1 : ℝ) / 8) ^ j ≤ (8 : ℝ) / 7 := by
   rw [geom_sum_eq (by norm_num : ((1 : ℝ) / 8) ≠ 1) n]
   have hnonneg : (0 : ℝ) ≤ ((1 : ℝ) / 8) ^ n := by positivity
   have hden : ((1 : ℝ) / 8) - 1 = -(7 : ℝ) / 8 := by norm_num
-  rw [hden]; linarith
+  rw [hden]
+  linarith
 
 private noncomputable def truncValidFamily {m q : ℕ} (ℓ : ℕ)
     (F : WeightedFamily (Fin m × Fin q)) : WeightedFamily (Fin m × Fin q) where
@@ -262,6 +259,79 @@ private noncomputable def truncValidFamily {m q : ℕ} (ℓ : ℕ)
     classical
     exact Finset.mem_filter.mpr ⟨F.empty_mem, isValid_empty, Nat.zero_le ℓ⟩
   weight := F.weight
+
+open Classical in
+private theorem hrPolyProb_truncValid_lt_le {k ℓ : ℕ}
+    (F_raw : WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)))
+    (hraw_card_le : ∀ T ∈ F_raw.dom, T.card ≤ k * ℓ) :
+    hrPolyProb k ℓ
+        (fun P => (truncValidFamily ℓ F_raw).eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P)) ≤
+      ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
+        ∑ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
+          hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) := by
+  classical
+  have himp : ∀ P, (truncValidFamily ℓ F_raw).eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P) →
+      ∃ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
+        ∃ T ∈ (sizeLayer F_raw.dom t).filter IsValid, T ⊆ hrGraph k ℓ P := by
+    intro P hlt
+    unfold WeightedFamily.eval at hlt
+    obtain ⟨T, hTmem, hTeq⟩ := Finset.exists_mem_eq_sup'
+      (s := F_raw.dom.filter (fun T => T ⊆ hrGraph k ℓ P))
+      ⟨∅, Finset.mem_filter.mpr ⟨F_raw.empty_mem, Finset.empty_subset _⟩⟩ F_raw.weight
+    rw [Finset.mem_filter] at hTmem
+    have hTv : IsValid T := isValid_subset hTmem.right (isValid_hrGraph k ℓ P)
+    have hTgt : ℓ < T.card := by
+      by_contra hle
+      have hTtr : T ∈ (truncValidFamily ℓ F_raw).dom.filter (fun T => T ⊆ hrGraph k ℓ P) :=
+        Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hTmem.left, hTv, Nat.le_of_not_lt hle⟩,
+          hTmem.right⟩
+      have hle_sup : F_raw.weight T ≤
+          ((truncValidFamily ℓ F_raw).dom.filter (fun T => T ⊆ hrGraph k ℓ P)).sup' _
+            (truncValidFamily ℓ F_raw).weight :=
+        Finset.le_sup' (truncValidFamily ℓ F_raw).weight hTtr
+      linarith
+    exact ⟨T.card, Finset.mem_Icc.mpr ⟨hTgt, hraw_card_le T hTmem.left⟩, T,
+      Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hTmem.left, rfl⟩, hTv⟩, hTmem.right⟩
+  calc hrPolyProb k ℓ
+        (fun P => (truncValidFamily ℓ F_raw).eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P))
+      ≤ hrPolyProb k ℓ (fun P => ∃ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
+          ∃ T ∈ (sizeLayer F_raw.dom t).filter IsValid, T ⊆ hrGraph k ℓ P) :=
+        hrPolyProb_mono k ℓ himp
+    _ ≤ ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
+          hrPolyProb k ℓ (fun P => ∃ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
+            T ⊆ hrGraph k ℓ P) := hrPolyProb_exists_finset_le k ℓ _ _
+    _ ≤ ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
+          ∑ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
+            hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) :=
+        Finset.sum_le_sum fun _ _ => hrPolyProb_exists_finset_le k ℓ _ _
+
+private theorem sum_Icc_hrR_div_hrQ_le {k ℓ : ℕ} (hk : 2 ≤ k) :
+    ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ), ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t ≤
+      ((4 * (2 : ℝ) ^ (k * (k - 1) / 2))⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) := by
+  set c := k * (k - 1) / 2
+  have hq_pos : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
+  have hrq_c : (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (4 * (2 : ℝ) ^ c)⁻¹ := by
+    rw [div_le_iff₀ hq_pos, inv_mul_eq_div, le_div_iff₀ (by positivity)]
+    have hR : (hrR k ℓ : ℝ) * (4 * (2 : ℝ) ^ c) = 4 * (2 : ℝ) ^ c * (hrR k ℓ : ℝ) := by ring
+    rw [hR]
+    exact_mod_cast hrQ_ge_four_mul (k := k) (ℓ := ℓ)
+  have hrq_8 : (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (1 : ℝ) / 8 := by
+    rw [div_le_iff₀ hq_pos]
+    cast_linarith [hrQ_ge_eight_mul_hrR (ℓ := ℓ) hk]
+  rw [← Finset.Ico_succ_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Order.succ_eq_add_one]
+  calc ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
+          ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ (ℓ + 1 + j)
+      ≤ ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
+          ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((1 : ℝ) / 8) ^ j := by
+        refine Finset.sum_le_sum fun j _ => ?_
+        rw [pow_add]
+        exact mul_le_mul (pow_le_pow_left₀ (by positivity) hrq_c _)
+          (pow_le_pow_left₀ (by positivity) hrq_8 _) (by positivity) (by positivity)
+    _ = ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) *
+          ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)), ((1 : ℝ) / 8) ^ j :=
+        (Finset.mul_sum _ _ _).symm
+    _ ≤ ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) :=
+        mul_le_mul_of_nonneg_left (geom_sum_eighth_le _) (by positivity)
 
 private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ)
     (φ : (Fin k → ℝ) → ℝ)
@@ -275,13 +345,13 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
   intro F_raw F_trunc
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hℓ1 : 1 ≤ ℓ := by omega
-  have hr2 : (2 : ℝ) ≤ (hrR k ℓ : ℝ) := by exact_mod_cast hrR_ge_two hℓ
-  have hq_pos : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
-  have hmq : hrCol k ℓ < hrQ k ℓ := hrCol_lt_hrQ hk hℓ
+  have hr2 : (2 : ℝ) ≤ (hrR k ℓ : ℝ) := by exact_mod_cast hrR_ge_two (k := k) hℓ1
+  have hmq : hrCol k ℓ ≤ hrQ k ℓ := le_of_lt (hrCol_lt_hrQ hk hℓ)
   have hraw_dom : F_raw.dom = kUnionFamily k (fun i => (F i).dom) := rfl
   have hraw_card_le : ∀ T ∈ F_raw.dom, T.card ≤ k * ℓ := by
     intro T hT
-    rw [hraw_dom] at hT; unfold kUnionFamily at hT
+    rw [hraw_dom] at hT
+    unfold kUnionFamily at hT
     rcases Finset.mem_image.mp hT with ⟨ts, hts, rfl⟩
     calc (Finset.univ.biUnion ts).card
         ≤ ∑ i : Fin k, (ts i).card := Finset.card_biUnion_le
@@ -290,43 +360,7 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
       _ = k * ℓ := by
           simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   have hinter := lemma3_fanink_intersection hk hℓ1 hr2 (fun i => (F i).dom) hU
-  have himp : ∀ P, F_trunc.eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P) →
-      ∃ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
-        ∃ T ∈ (sizeLayer F_raw.dom t).filter IsValid, T ⊆ hrGraph k ℓ P := by
-    intro P hlt
-    unfold WeightedFamily.eval at hlt
-    obtain ⟨T, hTmem, hTeq⟩ := Finset.exists_mem_eq_sup'
-      (s := F_raw.dom.filter (fun T => T ⊆ hrGraph k ℓ P))
-      ⟨∅, Finset.mem_filter.mpr ⟨F_raw.empty_mem, Finset.empty_subset _⟩⟩ F_raw.weight
-    rw [Finset.mem_filter] at hTmem
-    have hTv : IsValid T := isValid_subset hTmem.right (isValid_hrGraph k ℓ P)
-    have hTgt : ℓ < T.card := by
-      by_contra hle
-      have hTtr : T ∈ F_trunc.dom.filter (fun T => T ⊆ hrGraph k ℓ P) :=
-        Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hTmem.left, hTv, Nat.le_of_not_lt hle⟩,
-          hTmem.right⟩
-      have hle_sup : F_raw.weight T ≤
-          (F_trunc.dom.filter (fun T => T ⊆ hrGraph k ℓ P)).sup' _ F_trunc.weight :=
-        Finset.le_sup' F_trunc.weight hTtr
-      linarith
-    exact ⟨T.card, Finset.mem_Icc.mpr ⟨hTgt, hraw_card_le T hTmem.left⟩, T,
-      Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨hTmem.left, rfl⟩, hTv⟩, hTmem.right⟩
-  have hprob1 :
-      hrPolyProb k ℓ (fun P => F_trunc.eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P)) ≤
-      ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
-        ∑ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
-          hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) :=
-    calc hrPolyProb k ℓ (fun P => F_trunc.eval (hrGraph k ℓ P) < F_raw.eval (hrGraph k ℓ P))
-        ≤ hrPolyProb k ℓ (fun P => ∃ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
-            ∃ T ∈ (sizeLayer F_raw.dom t).filter IsValid, T ⊆ hrGraph k ℓ P) :=
-          hrPolyProb_mono k ℓ himp
-      _ ≤ ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
-            hrPolyProb k ℓ (fun P => ∃ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
-              T ⊆ hrGraph k ℓ P) := hrPolyProb_exists_finset_le k ℓ _ _
-      _ ≤ ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
-            ∑ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
-              hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) :=
-          Finset.sum_le_sum fun _ _ => hrPolyProb_exists_finset_le k ℓ _ _
+  have hprob1 := hrPolyProb_truncValid_lt_le F_raw hraw_card_le
   set c := k * (k - 1) / 2
   have hinner : ∀ t ∈ Finset.Icc (ℓ + 1) (k * ℓ),
       (∑ T ∈ (sizeLayer F_raw.dom t).filter IsValid,
@@ -355,32 +389,6 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
             (by positivity)
       _ = (2 : ℝ) ^ (c * ℓ + k - 1) * ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t := by
           rw [div_pow, div_eq_mul_inv, mul_assoc]
-  have hrq_c : (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (4 * (2 : ℝ) ^ c)⁻¹ := by
-    rw [div_le_iff₀ hq_pos, inv_mul_eq_div, le_div_iff₀ (by positivity)]
-    have hR : (hrR k ℓ : ℝ) * (4 * (2 : ℝ) ^ c) = 4 * (2 : ℝ) ^ c * (hrR k ℓ : ℝ) := by ring
-    rw [hR]; exact_mod_cast hrQ_ge_four_mul (k := k) (ℓ := ℓ)
-  have hrq_8 : (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (1 : ℝ) / 8 := by
-    rw [div_le_iff₀ hq_pos]
-    have hR : (8 : ℝ) * (hrR k ℓ : ℝ) ≤ (hrQ k ℓ : ℝ) := by
-      exact_mod_cast hrQ_ge_eight_mul_hrR (ℓ := ℓ) hk
-    linarith
-  have hsum_rq :
-      ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ), ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t ≤
-      ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) := by
-    rw [← Finset.Ico_succ_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Order.succ_eq_add_one]
-    calc ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
-            ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ (ℓ + 1 + j)
-        ≤ ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)),
-            ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((1 : ℝ) / 8) ^ j := by
-          refine Finset.sum_le_sum fun j _ => ?_
-          rw [pow_add]
-          exact mul_le_mul (pow_le_pow_left₀ (by positivity) hrq_c _)
-            (pow_le_pow_left₀ (by positivity) hrq_8 _) (by positivity) (by positivity)
-      _ = ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) *
-            ∑ j ∈ Finset.range (k * ℓ + 1 - (ℓ + 1)), ((1 : ℝ) / 8) ^ j :=
-          (Finset.mul_sum _ _ _).symm
-      _ ≤ ((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7) :=
-          mul_le_mul_of_nonneg_left (geom_sum_eighth_le _) (by positivity)
   have hkc : k - 1 ≤ c :=
     (Nat.le_div_iff_mul_le (by norm_num)).mpr
       (by have := Nat.mul_le_mul_right (k - 1) hk; linarith)
@@ -396,16 +404,47 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
           ∑ t ∈ Finset.Icc (ℓ + 1) (k * ℓ), ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ t :=
         (Finset.mul_sum _ _ _).symm
     _ ≤ (2 : ℝ) ^ (c * (ℓ + 1)) * (((4 * (2 : ℝ) ^ c)⁻¹) ^ (ℓ + 1) * ((8 : ℝ) / 7)) :=
-        mul_le_mul hpow_le hsum_rq (Finset.sum_nonneg fun _ _ => by positivity) (by positivity)
+        mul_le_mul hpow_le (sum_Icc_hrR_div_hrQ_le hk)
+          (Finset.sum_nonneg fun _ _ => by positivity) (by positivity)
     _ = (2 / 7 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
         rw [inv_pow, mul_pow, ← pow_mul, pow_succ (4 : ℝ) ℓ]
         have h2ne : (2 : ℝ) ^ (c * (ℓ + 1)) ≠ 0 := by positivity
         have h4ne : (4 : ℝ) ^ ℓ ≠ 0 := by positivity
-        field_simp [h2ne, h4ne]; ring
+        field_simp [h2ne, h4ne]
+        ring
     _ ≤ (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ :=
         mul_le_mul_of_nonneg_right (by norm_num) (by positivity)
 
 private def hrEpsDenom (k ℓ : ℕ) : ℕ := 2 ^ (k + 1) * ℓ * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ
+
+private theorem hrEpsDenom_ratio {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 1 ≤ ℓ) :
+    ((2 ^ k : ℝ) * (ℓ : ℝ) * ((2 ^ (k - 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ) *
+      ((hrEpsDenom k ℓ : ℝ))⁻¹ = (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
+  have hcast : (hrEpsDenom k ℓ : ℝ) =
+      (2 ^ (k + 1) : ℝ) * (ℓ : ℝ) * ((2 ^ (k + 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ := by
+    unfold hrEpsDenom
+    push_cast
+    rfl
+  rw [hcast]
+  have hpow1 : (2 : ℝ) ^ (k + 1) = 2 * (2 : ℝ) ^ k := by
+    rw [pow_succ]
+    ring
+  have hpow2 : (2 : ℝ) ^ (k + 1) = 4 * (2 : ℝ) ^ (k - 1) := by
+    rw [show k + 1 = (k - 1) + 2 by omega, pow_add]
+    norm_num
+    ring
+  have hr_pos : (0 : ℝ) < (hrR k ℓ : ℝ) := by
+    have := hrR_ge_two (k := k) hℓ
+    exact_mod_cast (by omega : 0 < hrR k ℓ)
+  have h2k_ne : (2 : ℝ) ^ k ≠ 0 := by positivity
+  have hℓ_ne : (ℓ : ℝ) ≠ 0 := by positivity
+  have hbase_ne : ((2 : ℝ) ^ (k - 1) * (hrR k ℓ : ℝ)) ^ ℓ ≠ 0 := by positivity
+  have h4_ne : (4 : ℝ) ^ ℓ ≠ 0 := by positivity
+  have hbase_eq : ((2 : ℝ) ^ (k + 1) * (hrR k ℓ : ℝ)) ^ ℓ =
+      (4 : ℝ) ^ ℓ * ((2 : ℝ) ^ (k - 1) * (hrR k ℓ : ℝ)) ^ ℓ := by
+    rw [hpow2, mul_assoc 4, mul_pow]
+  rw [hbase_eq, hpow1]
+  field_simp [h2k_ne, hℓ_ne, hbase_ne, h4_ne]
 
 private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
     {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ)
@@ -417,17 +456,14 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
       bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y)) ≤
     (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
-  have hM_ge2 : 2 ≤ hrEpsDenom k ℓ := by
+  have hℓ1 : 1 ≤ ℓ := by omega
+  have hM_pos : 0 < hrEpsDenom k ℓ := by
     unfold hrEpsDenom
-    have h2k : 2 ≤ 2 ^ (k + 1) :=
-      le_trans (by norm_num : 2 ≤ 2 ^ 1) (Nat.pow_le_pow_right (by norm_num) (by omega))
-    have hpow : 1 ≤ (2 ^ (k + 1) * hrR k ℓ) ^ ℓ :=
-      Nat.one_le_pow _ _ (Nat.mul_pos (by positivity) (by have := hrR_ge_two hℓ; omega))
-    exact le_trans (by norm_num : 2 ≤ 2 * 1 * 1)
-      (Nat.mul_le_mul (Nat.mul_le_mul h2k (by omega : 1 ≤ ℓ)) hpow)
+    have hR : 0 < hrR k ℓ := by
+      have := hrR_ge_two (k := k) hℓ1
+      omega
+    positivity
   have hε0 : (0 : ℝ) < ((hrEpsDenom k ℓ : ℝ))⁻¹ := by positivity
-  have hε1 : ((hrEpsDenom k ℓ : ℝ))⁻¹ ≤ 1 / 2 := by
-    rw [one_div]; exact inv_anti₀ (by norm_num) (by exact_mod_cast hM_ge2)
   have hceil : Nat.ceil (1 / ((hrEpsDenom k ℓ : ℝ))⁻¹) = hrEpsDenom k ℓ := by
     rw [one_div, inv_inv, Nat.ceil_natCast]
   have hterm_le : ∀ j : Fin tr.steps,
@@ -439,7 +475,8 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
         Nat.log 2 (Nat.ceil (1 / ((hrEpsDenom k ℓ : ℝ))⁻¹) * tr.linkSize j) ≤
         Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) := by
       apply Nat.log_mono_right
-      rw [hceil]; unfold hrEpsDenom
+      rw [hceil]
+      unfold hrEpsDenom
       calc 2 ^ (k + 1) * ℓ * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ * tr.linkSize j
           ≤ 2 ^ (k + 1) * ℓ * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ * ℓ :=
             Nat.mul_le_mul_left _ (le_trans (tr.linkSize_le j) (Nat.sub_le _ _))
@@ -447,15 +484,9 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
     have hcond :
         6 * ((Nat.log 2 (Nat.ceil (1 / ((hrEpsDenom k ℓ : ℝ))⁻¹) * tr.linkSize j) + 1 : ℕ) : ℝ) /
             ((1 : ℝ) / 4) ≤ (hrR k ℓ : ℝ) := by
-      have hreal :
-          (24 : ℝ) *
-            ((Nat.log 2 (Nat.ceil (1 / ((hrEpsDenom k ℓ : ℝ))⁻¹) * tr.linkSize j) + 1 : ℕ) : ℝ) ≤
-            (hrR k ℓ : ℝ) := by
-        exact_mod_cast le_trans (Nat.mul_le_mul_left 24 (Nat.add_le_add_right hlog_le 1))
-          (hrP1 hk hℓ)
-      linarith
-    have hspread := lemma0_spread_eps (tr.linkSize_ge j) (by norm_num) (by norm_num)
-      hε0 hε1 (tr.link_spread j) hcond
+      have hnat := le_trans (Nat.mul_le_mul_left 24 (Nat.add_le_add_right hlog_le 1)) (hrP1 hk hℓ)
+      cast_linarith [hnat]
+    have hspread := lemma0_spread_eps (by norm_num) (by norm_num) hε0 (tr.link_spread j) hcond
     have hcompl :
         bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y) =
         1 - bernoulliProb ((1 : ℝ) / 4) (fun Y => ∃ A ∈ tr.link j, A ⊆ Y) := by
@@ -468,25 +499,6 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
           mul_le_mul (pow_le_one₀ (by norm_num) (by norm_num)) (by rw [hcompl]; linarith)
             (bernoulliProb_nonneg (by norm_num) (by norm_num) _) (by norm_num)
       _ = ((hrEpsDenom k ℓ : ℝ))⁻¹ := one_mul _
-  have hratio :
-      ((2 ^ k : ℝ) * (ℓ : ℝ) * ((2 ^ (k - 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ) *
-        ((hrEpsDenom k ℓ : ℝ))⁻¹ = (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
-    rw [show (hrEpsDenom k ℓ : ℝ) =
-        (2 ^ (k + 1) : ℝ) * (ℓ : ℝ) * ((2 ^ (k + 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ by
-          unfold hrEpsDenom; push_cast; rfl]
-    have hpow1 : (2 : ℝ) ^ (k + 1) = 2 * (2 : ℝ) ^ k := by rw [pow_succ]; ring
-    have hpow2 : (2 : ℝ) ^ (k + 1) = 4 * (2 : ℝ) ^ (k - 1) := by
-      rw [show k + 1 = (k - 1) + 2 by omega, pow_add]; norm_num; ring
-    have hr_pos : (0 : ℝ) < (hrR k ℓ : ℝ) := by
-      have := hrR_ge_two hℓ; exact_mod_cast (by omega : 0 < hrR k ℓ)
-    have h2k_ne : (2 : ℝ) ^ k ≠ 0 := by positivity
-    have hℓ_ne : (ℓ : ℝ) ≠ 0 := by positivity
-    have hbase_ne : ((2 : ℝ) ^ (k - 1) * (hrR k ℓ : ℝ)) ^ ℓ ≠ 0 := by positivity
-    have h4_ne : (4 : ℝ) ^ ℓ ≠ 0 := by positivity
-    rw [show ((2 : ℝ) ^ (k + 1) * (hrR k ℓ : ℝ)) ^ ℓ =
-        (4 : ℝ) ^ ℓ * ((2 : ℝ) ^ (k - 1) * (hrR k ℓ : ℝ)) ^ ℓ by
-          rw [hpow2, mul_assoc 4, mul_pow], hpow1]
-    field_simp [h2k_ne, hℓ_ne, hbase_ne, h4_ne]
   calc (∑ j : Fin tr.steps, ((1 : ℝ) / 4) ^ (tr.core j).card *
           bernoulliProb ((1 : ℝ) / 4) (fun Y => ∀ A ∈ tr.link j, ¬ A ⊆ Y))
       ≤ ∑ _j : Fin tr.steps, ((hrEpsDenom k ℓ : ℝ))⁻¹ := Finset.sum_le_sum fun j _ => hterm_le j
@@ -495,7 +507,7 @@ private theorem step_gate_no_bound {U : Type*} [Fintype U] [DecidableEq U]
     _ ≤ ((2 ^ k : ℝ) * (ℓ : ℝ) * ((2 ^ (k - 1) : ℝ) * (hrR k ℓ : ℝ)) ^ ℓ) *
           ((hrEpsDenom k ℓ : ℝ))⁻¹ :=
         mul_le_mul_of_nonneg_right (le_of_lt hsteps_lt) (le_of_lt hε0)
-    _ = (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := hratio
+    _ = (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := hrEpsDenom_ratio hk hℓ1
 
 private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ)
     (φ : (Fin k → ℝ) → ℝ) (hφ : IsMonotoneGate k φ)
@@ -511,7 +523,7 @@ private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
   classical
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hℓ1 : 1 ≤ ℓ := by omega
-  have hr2 : (2 : ℝ) ≤ (hrR k ℓ : ℝ) := by exact_mod_cast hrR_ge_two hℓ
+  have hr2 : (2 : ℝ) ≤ (hrR k ℓ : ℝ) := by exact_mod_cast hrR_ge_two (k := k) hℓ1
   let U := Fin (hrCol k ℓ) × Fin (hrQ k ℓ)
   let F_raw : WeightedFamily U := WeightedFamily.combine k φ F
   have hraw_eval : ∀ z : Finset U, F_raw.eval z = φ (fun i => (F i).eval z) :=
@@ -527,7 +539,8 @@ private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
     rw [Finset.mem_filter] at hT ⊢
     exact ⟨(Finset.mem_filter.mp hT.left).left, hT.right⟩
   have hinter := lemma3_fanink_intersection hk hℓ1 hr2 (fun i => (F i).dom) hU
-  obtain ⟨tr, htr_mono, htr_prob⟩ := lemma2_wpluck hr2 F_trunc htrunc_width
+  obtain ⟨tr, htr_mono, htr_prob⟩ := lemma2_wpluck (by linarith : (0 : ℝ) < (hrR k ℓ : ℝ))
+    F_trunc htrunc_width
   let F_out := tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩
   refine ⟨F_out, tr.out_unspread, ?_, ?_, ?_⟩
   · intro T hT
@@ -540,7 +553,8 @@ private theorem step_gate_approx {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
         bernoulliProb ((1 : ℝ) / 4) (fun Y => φ (fun i => (F i).eval Y) < F_out.eval Y) ≤
         bernoulliProb ((1 : ℝ) / 4) (fun Y => F_trunc.eval Y < F_out.eval Y) :=
       bernoulliProb_mono_event (by norm_num) (by norm_num) fun Y hlt => by
-        rw [← hraw_eval] at hlt; exact lt_of_le_of_lt (htrunc_le_raw Y) hlt
+        rw [← hraw_eval] at hlt
+        exact lt_of_le_of_lt (htrunc_le_raw Y) hlt
     have hpot_sub : familyPotential F_trunc.dom ≤
         familyPotential (F_raw.dom.filter (fun T => T.card ≤ ℓ)) := by
       unfold familyPotential
@@ -601,7 +615,9 @@ theorem circuit_pref_approx {k N S : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) 
   intro ℓ m
   have hℓ : max 10 k ≤ ℓ := (hrEll_spec hk hN).left
   have hℓ1 : 1 ≤ ℓ := by omega
-  have hr2 : (2 : ℝ) ≤ (hrR k ℓ : ℝ) := by exact_mod_cast hrR_ge_two hℓ
+  have hr1 : (1 : ℝ) < (hrR k ℓ : ℝ) := by
+    have := hrR_ge_two (k := k) hℓ1
+    cast_linarith
   induction m with
   | zero =>
     intro _
@@ -619,28 +635,32 @@ theorem circuit_pref_approx {k N S : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) 
       fun j => approxWire F (C.gateIn g_cur j)
     obtain ⟨F_new, hU_new, hV_new, hYes_new, hNo_new⟩ :=
       step_gate_approx hk hℓ (C.gateFn g_cur) (C.gateMono g_cur) G
-        (fun j => approxWire_unspread hℓ1 hr2 hU (C.gateIn g_cur j))
+        (fun j => approxWire_unspread hℓ1 hr1 hU (C.gateIn g_cur j))
     let F' : Fin (m + 1) → WeightedFamily (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) :=
       fun i => if hi : i.val < m then F ⟨i.val, hi⟩ else F_new
     let E_yes_new : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop :=
       fun P => F_new.eval (hrGraph k ℓ P) < C.gateFn g_cur (fun j => (G j).eval (hrGraph k ℓ P))
     let E_no_new : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) → Prop :=
       fun Y => C.gateFn g_cur (fun j => (G j).eval Y) < F_new.eval Y
+    have hstep_sum : (m : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) + (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ =
+        ((m + 1 : ℕ) : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by
+      rw [Nat.cast_add, Nat.cast_one]
+      ring
     refine ⟨F', fun P => E_yes P ∨ E_yes_new P, fun Y => E_no Y ∨ E_no_new Y,
       ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · intro g; dsimp only [F']; split_ifs with hg; exacts [hU ⟨g.val, hg⟩, hU_new]
-    · intro g; dsimp only [F']; split_ifs with hg; exacts [hV ⟨g.val, hg⟩, hV_new]
-    · calc hrPolyProb k ℓ (fun P => E_yes P ∨ E_yes_new P)
-          ≤ hrPolyProb k ℓ E_yes + hrPolyProb k ℓ E_yes_new := hrPolyProb_or_le k ℓ _ _
-        _ ≤ (m : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) + (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ :=
-            add_le_add hPyes hYes_new
-        _ = ((m + 1 : ℕ) : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by push_cast; ring
-    · calc bernoulliProb ((1 : ℝ) / 4) (fun Y => E_no Y ∨ E_no_new Y)
-          ≤ bernoulliProb ((1 : ℝ) / 4) E_no + bernoulliProb ((1 : ℝ) / 4) E_no_new :=
-            bernoulliProb_or_le (by norm_num) (by norm_num) _ _
-        _ ≤ (m : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) + (1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ :=
-            add_le_add hPno hNo_new
-        _ = ((m + 1 : ℕ) : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by push_cast; ring
+    · intro g
+      dsimp only [F']
+      split_ifs with hg
+      · exact hU ⟨g.val, hg⟩
+      · exact hU_new
+    · intro g
+      dsimp only [F']
+      split_ifs with hg
+      · exact hV ⟨g.val, hg⟩
+      · exact hV_new
+    · exact (hrPolyProb_or_le k ℓ _ _).trans ((add_le_add hPyes hYes_new).trans_eq hstep_sum)
+    · exact (bernoulliProb_or_le (by norm_num) (by norm_num) _ _).trans
+        ((add_le_add hPno hNo_new).trans_eq hstep_sum)
     · intro P hnot g
       rcases not_or.mp hnot with ⟨hnot1, hnot2⟩
       exact evalPrefix_succ_rel (R := (· ≤ ·)) (fun _ => le_rfl) (fun _ _ _ => le_trans) C hm

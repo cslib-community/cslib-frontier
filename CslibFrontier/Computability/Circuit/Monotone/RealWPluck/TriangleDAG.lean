@@ -16,7 +16,7 @@ import Mathlib.Tactic.Linarith
 # Monotone Real Circuits, Triangle-DAGs, and the `MonRealDAG` Bridge
 
 Establishes the exact size equivalence between fan-in-2 monotone real circuits separating `U × V`
-and Triangle-DAGs covering `U × V` (Proposition 4 of [HrubesPudlak2017], [HrubesPudlak2018]),
+and Triangle-DAGs covering `U × V` (after [HrubesPudlak2017], [HrubesPudlak2018]),
 together with a canonical zero-loss embedding from Pudlák's polymorphic
 `Cslib.Logic.PL.CuttingPlanes.MonRealDAG` [Pudlak1997] into `MonotoneRealCircuit 2`.
 
@@ -50,9 +50,9 @@ together with a canonical zero-loss embedding from Pudlák's polymorphic
 * `Cslib.Circuits.Monotone.RealWPluck.circuit_to_triangleDAG`,
   `Cslib.Circuits.Monotone.RealWPluck.triangleDAG_to_circuit`: bidirectional conversions between
   separating fan-in-2 monotone real circuits and covering Triangle-DAGs.
-* `Cslib.Circuits.Monotone.RealWPluck.prop4_triangle_dag_equiv`: Proposition 4 exact equivalence
-  `minMonotoneRealCircuitSize U V = minTriangleDAGSize U V` [HrubesPudlak2017],
-  [HrubesPudlak2018].
+* `Cslib.Circuits.Monotone.RealWPluck.prop4_triangle_dag_equiv`: exact size equivalence
+  `minMonotoneRealCircuitSize U V = minTriangleDAGSize U V` (after [HrubesPudlak2017],
+  [HrubesPudlak2018]).
 * `Cslib.Circuits.Monotone.RealWPluck.eval_circuitOfMonRealDAG`: evaluation agreement between
   `circuitOfMonRealDAG D` and `D.eval`.
 
@@ -527,67 +527,77 @@ private noncomputable def circuitOfTriangleDAG {n S : ℕ} {U V : Finset (Finset
   gateIn := fun g j => if j = 0 then triToWire (T.left g) else triToWire (T.right g)
   out := triToWire T.out
 
-/-- Every Triangle-DAG of size `S` covering nonempty `U × V` yields a fan-in-2 monotone real
-circuit of size `S` separating `U × V` [HrubesPudlak2017], [HrubesPudlak2018]. -/
+private def zeroCircuit (n S : ℕ) : MonotoneRealCircuit 2 n S where
+  gateFn _ _ := 0
+  gateMono _ _ _ _ := le_rfl
+  gateIn _ _ := Wire.const 0
+  out := Wire.const 0
+
+/-- Every Triangle-DAG of size `S` covering `U × V` yields a fan-in-2 monotone real
+circuit of size `S` separating `U × V` (after [HrubesPudlak2017], [HrubesPudlak2018]). -/
 theorem triangleDAG_to_circuit {n S : ℕ} {U V : Finset (Finset (Fin n))}
-    (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V) :
+    (T : TriangleDAG n S U V) :
     ∃ C : MonotoneRealCircuit 2 n S, Separates C U V := by
-  let C := circuitOfTriangleDAG hU hV T
-  have hbounds : ∀ (g : Fin S),
-      (∀ x ∈ U, T.upper g x ≤ evalGate C x g) ∧
-      (∀ y ∈ V, evalGate C y g ≤ T.lower g y) := by
-    intro g
-    induction hg : g.val using Nat.strong_induction_on generalizing g with
-    | _ idx ih =>
-      have hsrc_u : ∀ (s : TriSource n g.val) (x : Finset (Fin n)), x ∈ U →
-          triAVal T (Nat.le_of_lt g.isLt) s x ≤
-            C.evalWire x (Nat.le_of_lt g.isLt) (triToWire s) := by
-        intro s x hx
-        cases s with
+  by_cases hU : U.Nonempty
+  · by_cases hV : V.Nonempty
+    · let C := circuitOfTriangleDAG hU hV T
+      have hbounds : ∀ (g : Fin S),
+          (∀ x ∈ U, T.upper g x ≤ evalGate C x g) ∧
+          (∀ y ∈ V, evalGate C y g ≤ T.lower g y) := by
+        intro g
+        induction hg : g.val using Nat.strong_induction_on generalizing g with
+        | _ idx ih =>
+          have hsrc_u : ∀ (s : TriSource n g.val) (x : Finset (Fin n)), x ∈ U →
+              triAVal T (Nat.le_of_lt g.isLt) s x ≤
+                C.evalWire x (Nat.le_of_lt g.isLt) (triToWire s) := by
+            intro s x hx
+            cases s with
+            | inl i => exact le_rfl
+            | inr j => exact (ih j.val (by omega) ⟨j.val, lt_trans j.isLt g.isLt⟩ rfl).left x hx
+          have hsrc_v : ∀ (s : TriSource n g.val) (y : Finset (Fin n)), y ∈ V →
+              C.evalWire y (Nat.le_of_lt g.isLt) (triToWire s) ≤
+                triBVal T (Nat.le_of_lt g.isLt) s y := by
+            intro s y hy
+            cases s with
+            | inl i => exact le_rfl
+            | inr j => exact (ih j.val (by omega) ⟨j.val, lt_trans j.isLt g.isLt⟩ rfl).right y hy
+          constructor
+          · intro x hx
+            rw [evalGate_eq]
+            refine le_trans (triGateFn_upper hU hV T g x hx) ?_
+            apply triGateFn_mono hU hV T g
+            intro j
+            fin_cases j
+            · exact hsrc_u (T.left g) x hx
+            · exact hsrc_u (T.right g) x hx
+          · intro y hy
+            rw [evalGate_eq]
+            refine le_trans ?_ (triGateFn_lower hU hV T g y hy)
+            apply triGateFn_mono hU hV T g
+            intro j
+            fin_cases j
+            · exact hsrc_v (T.left g) y hy
+            · exact hsrc_v (T.right g) y hy
+      refine ⟨C, ?_⟩
+      intro x hx y hy
+      have hroot : triBVal T le_rfl T.out y < triAVal T le_rfl T.out x := by
+        rw [tri_lt_iff]
+        exact T.cover_root x hx y hy
+      have hx_ge : triAVal T le_rfl T.out x ≤ C.eval x := by
+        unfold MonotoneRealCircuit.eval
+        change triAVal T le_rfl T.out x ≤ C.evalWire x le_rfl (triToWire T.out)
+        cases T.out with
         | inl i => exact le_rfl
-        | inr j => exact (ih j.val (by omega) ⟨j.val, lt_trans j.isLt g.isLt⟩ rfl).left x hx
-      have hsrc_v : ∀ (s : TriSource n g.val) (y : Finset (Fin n)), y ∈ V →
-          C.evalWire y (Nat.le_of_lt g.isLt) (triToWire s) ≤
-            triBVal T (Nat.le_of_lt g.isLt) s y := by
-        intro s y hy
-        cases s with
+        | inr j => exact (hbounds j).left x hx
+      have hy_le : C.eval y ≤ triBVal T le_rfl T.out y := by
+        unfold MonotoneRealCircuit.eval
+        change C.evalWire y le_rfl (triToWire T.out) ≤ triBVal T le_rfl T.out y
+        cases T.out with
         | inl i => exact le_rfl
-        | inr j => exact (ih j.val (by omega) ⟨j.val, lt_trans j.isLt g.isLt⟩ rfl).right y hy
-      constructor
-      · intro x hx
-        rw [evalGate_eq]
-        refine le_trans (triGateFn_upper hU hV T g x hx) ?_
-        apply triGateFn_mono hU hV T g
-        intro j
-        fin_cases j
-        · exact hsrc_u (T.left g) x hx
-        · exact hsrc_u (T.right g) x hx
-      · intro y hy
-        rw [evalGate_eq]
-        refine le_trans ?_ (triGateFn_lower hU hV T g y hy)
-        apply triGateFn_mono hU hV T g
-        intro j
-        fin_cases j
-        · exact hsrc_v (T.left g) y hy
-        · exact hsrc_v (T.right g) y hy
-  refine ⟨C, ?_⟩
-  intro x hx y hy
-  have hroot : triBVal T le_rfl T.out y < triAVal T le_rfl T.out x := by
-    rw [tri_lt_iff]
-    exact T.cover_root x hx y hy
-  have hx_ge : triAVal T le_rfl T.out x ≤ C.eval x := by
-    unfold MonotoneRealCircuit.eval
-    change triAVal T le_rfl T.out x ≤ C.evalWire x le_rfl (triToWire T.out)
-    cases T.out with
-    | inl i => exact le_rfl
-    | inr j => exact (hbounds j).left x hx
-  have hy_le : C.eval y ≤ triBVal T le_rfl T.out y := by
-    unfold MonotoneRealCircuit.eval
-    change C.evalWire y le_rfl (triToWire T.out) ≤ triBVal T le_rfl T.out y
-    cases T.out with
-    | inl i => exact le_rfl
-    | inr j => exact (hbounds j).right y hy
-  linarith
+        | inr j => exact (hbounds j).right y hy
+      linarith
+    · exact ⟨zeroCircuit n S, fun _ _ y hy => absurd ⟨y, hy⟩ hV⟩
+  · exact ⟨zeroCircuit n S, fun x hx _ _ => absurd ⟨x, hx⟩ hU⟩
 
 /-! ### Monotone DNF Existence and Proposition 4 Equivalence -/
 
@@ -775,39 +785,43 @@ private theorem exists_dnfCircuit {n : ℕ} (U : Finset (Finset (Fin n))) (hU : 
     · simp [hux, hU'x]
     · simp [hux, hU'x]
 
-/-- Every pair of nonempty finite families `U, V ⊆ 2^{[n]}` satisfying the monotonicity promise
+/-- Every pair of finite families `U, V ⊆ 2^{[n]}` satisfying the monotonicity promise
 `∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y` is separated by a finite fan-in-2 monotone real circuit (built as a
 monotone DNF over `U`), witnessing nonemptiness of the size sets in `minMonotoneRealCircuitSize`
 and `minTriangleDAGSize`. -/
 theorem exists_separating_circuit_of_sep {n : ℕ} {U V : Finset (Finset (Fin n))}
-    (hU : U.Nonempty) (hV : V.Nonempty) (hsep : ∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y) :
+    (hsep : ∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y) :
     ∃ S : ℕ, ∃ C : MonotoneRealCircuit 2 n S, Separates C U V := by
-  have hne : ∀ u ∈ U, u.Nonempty := by
-    intro u hu
-    obtain ⟨y, hy⟩ := hV
-    by_contra hempty
-    rw [Finset.not_nonempty_iff_eq_empty] at hempty
-    exact hsep u hu y hy (hempty ▸ Finset.empty_subset y)
-  obtain ⟨S, C, hC⟩ := exists_dnfCircuit U hU hne
-  refine ⟨S, C, fun x hx y hy => ?_⟩
-  rw [hC y, hC x]
-  have hx_yes : ∃ u ∈ U, u ⊆ x := ⟨x, hx, Finset.Subset.refl x⟩
-  have hy_no : ¬ ∃ u ∈ U, u ⊆ y := by
-    rintro ⟨u, hu, huy⟩
-    exact hsep u hu y hy huy
-  simp only [hx_yes, hy_no, ↓reduceIte, zero_lt_one]
+  by_cases hU : U.Nonempty
+  · by_cases hV : V.Nonempty
+    · have hne : ∀ u ∈ U, u.Nonempty := by
+        intro u hu
+        obtain ⟨y, hy⟩ := hV
+        by_contra hempty
+        rw [Finset.not_nonempty_iff_eq_empty] at hempty
+        exact hsep u hu y hy (hempty ▸ Finset.empty_subset y)
+      obtain ⟨S, C, hC⟩ := exists_dnfCircuit U hU hne
+      refine ⟨S, C, fun x hx y hy => ?_⟩
+      rw [hC y, hC x]
+      have hx_yes : ∃ u ∈ U, u ⊆ x := ⟨x, hx, Finset.Subset.refl x⟩
+      have hy_no : ¬ ∃ u ∈ U, u ⊆ y := by
+        rintro ⟨u, hu, huy⟩
+        exact hsep u hu y hy huy
+      simp only [hx_yes, hy_no, ↓reduceIte, zero_lt_one]
+    · exact ⟨0, zeroCircuit n 0, fun _ _ y hy => absurd ⟨y, hy⟩ hV⟩
+  · exact ⟨0, zeroCircuit n 0, fun x hx _ _ => absurd ⟨x, hx⟩ hU⟩
 
 /-- Every pair of nonempty finite families `U, V ⊆ 2^{[n]}` satisfying `∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y`
 admits a finite Triangle-DAG covering `U × V`. -/
 theorem exists_triangleDAG_of_sep {n : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (hsep : ∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y) :
     ∃ S : ℕ, Nonempty (TriangleDAG n S U V) := by
-  obtain ⟨S, C, hC⟩ := exists_separating_circuit_of_sep hU hV hsep
+  obtain ⟨S, C, hC⟩ := exists_separating_circuit_of_sep hsep
   obtain ⟨S', _, hT⟩ := circuit_to_triangleDAG hU hV S ⟨C, hC⟩
   exact ⟨S', hT⟩
 
-/-- **Proposition 4 (Monotone Real Circuits ↔ Triangle-DAGs; [HrubesPudlak2017],
-[HrubesPudlak2018]).** For nonempty finite `U, V ⊆ 2^{[n]}` with `x ⊈ y` for all
+/-- **Monotone Real Circuits ↔ Triangle-DAGs Equivalence** (after [HrubesPudlak2017],
+[HrubesPudlak2018]). For nonempty finite `U, V ⊆ 2^{[n]}` with `x ⊈ y` for all
 `(x, y) ∈ U × V`, the minimum size of a fan-in-2 monotone real circuit separating `U × V`
 equals the minimum size of a Triangle-DAG covering `U × V`. -/
 theorem prop4_triangle_dag_equiv {n : ℕ}
@@ -824,13 +838,13 @@ theorem prop4_triangle_dag_equiv {n : ℕ}
     circuit_to_triangleDAG hU hV
   have hdir2 : ∀ S : ℕ, Nonempty (TriangleDAG n S U V) →
       ∃ C : MonotoneRealCircuit 2 n S, Separates C U V := fun S ⟨T⟩ =>
-    triangleDAG_to_circuit hU hV T
+    triangleDAG_to_circuit T
   refine ⟨hdir1, hdir2, ?_⟩
   unfold minMonotoneRealCircuitSize minTriangleDAGSize
   let A : Set ℕ := { S : ℕ | ∃ C : MonotoneRealCircuit 2 n S, Separates C U V }
   let B : Set ℕ := { S : ℕ | Nonempty (TriangleDAG n S U V) }
   change sInf A = sInf B
-  have hA : A.Nonempty := exists_separating_circuit_of_sep hU hV hsep
+  have hA : A.Nonempty := exists_separating_circuit_of_sep hsep
   have hB : B.Nonempty := exists_triangleDAG_of_sep hU hV hsep
   apply le_antisymm
   · exact Nat.sInf_le (hdir2 (sInf B) (Nat.sInf_mem hB))

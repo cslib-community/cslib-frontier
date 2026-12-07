@@ -14,12 +14,12 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Push
 
 /-!
-# Deterministic Locally-Pruned Weighted-Max Spread Plucking (`WPluck`, Lemma 2)
+# Deterministic Locally-Pruned Weighted-Max Spread Plucking (`WPluck`)
 
 Iterates the elementary spread-plucking step from
 `CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluckCore` by strong induction on
 `familyPotential` to assemble a complete `WPluckTrace` (`exists_wpluck_trace`) and proves the
-headline upward-error probability bound (`lemma2_wpluck`) under product Bernoulli distributions
+upward-error probability bound (`lemma2_wpluck`) under product Bernoulli distributions
 `Ber(p)^U`, extending set-system spread plucking [CavalarKumarRossman2022] to real-valued
 weighted-max monotone approximators [Razborov1985], [Pudlak1997].
 
@@ -27,10 +27,9 @@ weighted-max monotone approximators [Razborov1985], [Pudlak1997].
 
 * `Cslib.Circuits.Monotone.RealWPluck.exists_wpluck_trace`: every weighted family of width `≤ ℓ`
   admits a deterministic `WPluckTrace` of at most `familyPotential F_init.dom` steps into a pruned
-  `r`-unspread family (`r ≥ 2`).
-* `Cslib.Circuits.Monotone.RealWPluck.lemma2_wpluck`: full Lemma 2 statement pairing a
-  `WPluckTrace` with zero downward error and the factored `Ber(p)^U` upward-error union bound over
-  the `r`-spread link families.
+  `r`-unspread family (`r > 0`).
+* `Cslib.Circuits.Monotone.RealWPluck.lemma2_wpluck`: pairs a `WPluckTrace` with zero downward
+  error and the factored `Ber(p)^U` upward-error union bound over the `r`-spread link families.
 
 ## References
 
@@ -54,7 +53,7 @@ private def chainSeq {U : Type*} [DecidableEq U] {ℓ : ℕ} {r : ℝ}
   fun i => if h : i.val < steps.length then (steps[i.val]'h).famBefore else F_end
 
 private theorem build_wpluck_chain {U : Type*} [DecidableEq U]
-    {ℓ : ℕ} {r : ℝ} (hr : 2 ≤ r) :
+    {ℓ : ℕ} {r : ℝ} (hr : 0 < r) :
     ∀ (F : WeightedFamily U), F.IsPruned → (∀ T ∈ F.dom, T.card ≤ ℓ) →
       ∃ (steps : List (StepData U ℓ r)) (F_end : WeightedFamily U),
         steps.length ≤ familyPotential F.dom ∧
@@ -214,9 +213,9 @@ private theorem chain_core_injective {U : Type*} [DecidableEq U] {ℓ : ℕ} {r 
 
 /-- Every weighted family `F_init` of width `≤ ℓ` admits a complete deterministic `WPluckTrace`
 of at most `familyPotential F_init.dom` elementary steps into a pruned `r`-unspread family
-(`r ≥ 2`). -/
+(`r > 0`). -/
 theorem exists_wpluck_trace {U : Type*} [DecidableEq U]
-    {ℓ : ℕ} {r : ℝ} (hr : 2 ≤ r)
+    {ℓ : ℕ} {r : ℝ} (hr : 0 < r)
     (F_init : WeightedFamily U) (hwidth : ∀ T ∈ F_init.dom, T.card ≤ ℓ) :
     Nonempty (WPluckTrace ℓ r F_init) := by
   let F₀ := pruneFamily F_init
@@ -329,7 +328,7 @@ elementary steps into a pruned `r`-unspread weighted family `F_out` with zero do
 `r`-spread upward-error links, monotone thresholds, pairwise distinct cores, and the `Ber(p)^U`
 upward-error probability bound. -/
 theorem lemma2_wpluck {U : Type*} [Fintype U] [DecidableEq U]
-    {ℓ : ℕ} {r : ℝ} (hr : 2 ≤ r)
+    {ℓ : ℕ} {r : ℝ} (hr : 0 < r)
     (F_init : WeightedFamily U) (hwidth : ∀ T ∈ F_init.dom, T.card ≤ ℓ) :
     ∃ tr : WPluckTrace ℓ r F_init,
       (∀ x : Finset U, F_init.eval x ≤ (tr.seq ⟨tr.steps, Nat.lt_succ_self _⟩).eval x) ∧

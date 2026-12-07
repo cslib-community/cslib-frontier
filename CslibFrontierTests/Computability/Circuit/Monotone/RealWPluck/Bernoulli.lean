@@ -79,4 +79,13 @@ example :
   have hrate : (1 : ℝ) - (1 - 1 / 2) ^ 2 = 3 / 4 := by norm_num
   rwa [hrate] at h
 
+/-- Bridge to `Cslib.BitString.bernoulliAverage` and constant-event probabilities on `Fin 2`. -/
+example :
+    bernoulliExpect (1 / 3 : ℝ) (fun Y : Finset (Fin 2) => (Y.card : ℝ)) =
+        Cslib.BitString.bernoulliAverage (1 / 3 : ℝ)
+          (fun x : Fin 2 → Bool => ((Finset.univ.filter fun u => x u = true).card : ℝ)) ∧
+      bernoulliProb (1 / 3 : ℝ) (fun _ : Finset (Fin 2) => True) = 1 ∧
+      bernoulliProb (1 / 3 : ℝ) (fun _ : Finset (Fin 2) => False) = 0 :=
+  ⟨bernoulliExpect_eq_bernoulliAverage _ _, bernoulliProb_true _, bernoulliProb_false _⟩
+
 end CslibFrontierTests.RealWPluckBernoulli
