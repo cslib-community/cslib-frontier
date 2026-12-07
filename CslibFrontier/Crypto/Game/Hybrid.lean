@@ -126,7 +126,7 @@ theorem advantage_hybrid_le_sum (games : ℕ → Game) (hops : ℕ) :
     advantage (games 0) (games hops) ≤
       ∑ i ∈ Finset.range hops, advantage (games i) (games (i + 1)) := by
   rw [← NNReal.coe_le_coe, NNReal.coe_sum]
-  simpa only [advantage, coe_nndist] using
+  simpa only [advantage, coe_nnDist] using
     dist_le_range_sum_dist (fun i => succProbability (games i)) hops
 
 /-- A common bound on each hop gives the usual linear loss in the number of hops. -/

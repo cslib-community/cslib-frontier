@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG
 import CslibFrontier.Foundations.Data.BitString.DeltaMatroid.Operations
 import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Operations
+import Mathlib.Data.List.Flatten
 
 /-!
 # Surgery on timestamped edge-CSP DAGs

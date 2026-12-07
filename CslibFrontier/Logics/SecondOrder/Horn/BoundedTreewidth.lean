@@ -115,12 +115,6 @@ private def orbitComp {C : Type} [L.Structure C] {m₁ m₂ : ℕ} (f : Fin m₁
     OrbitSpace L C m₂ → OrbitSpace L C m₁ :=
   Quotient.map (fun c => c ∘ f) fun c₁ c₂ ⟨g, hg⟩ => ⟨g, by rw [← hg]; rfl⟩
 
-omit [L.IsRelational] [Finite (Σ n, L.Relations n)] in
-private lemma orbitComp_mk {C : Type} [L.Structure C] {m₁ m₂ : ℕ} (f : Fin m₁ → Fin m₂)
-    (c : Fin m₂ → C) :
-    orbitComp f (Quotient.mk (sameOrbitSetoid L C m₂) c) =
-      Quotient.mk (sameOrbitSetoid L C m₁) (c ∘ f) := rfl
-
 private def orbitEq {C : Type} [L.Structure C] {m : ℕ} (i j : Fin m) :
     OrbitSpace L C m → Prop :=
   Quotient.lift (fun c : Fin m → C => c i = c j) fun c₁ c₂ ⟨g, hg⟩ => propext <| by

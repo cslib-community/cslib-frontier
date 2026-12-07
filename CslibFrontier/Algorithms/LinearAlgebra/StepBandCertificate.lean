@@ -54,6 +54,12 @@ Every check is exact rational arithmetic that the kernel evaluates (`decide +ker
 soundness theorem `Cslib.LinearAlgebra.StepBandCert.encloses` states the band for the step
 response of `G.toSystem`, and `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse` that the
 response tends to the rational final value `C x∞`. A rejected certificate proves nothing.
+The checks are stated once, as lists of named checks (`StepBandCert.headChecks`,
+`StepBandCert.rowChecks`, `StepBandCert.stepChecks`, `StepBandCert.tailChecks`) and checks of
+one row (`StepBand.settlesRow`, `StepBand.maxLeRow`). The checker runs them in order and stops
+at the first failure; each comparison is computed only when its check runs, under kernel and
+compiled evaluation alike. The tactic `decide_step_band` walks the same lists, with the names
+stored in them, to say which check rejects a claim.
 
 **Integer steps.** Exact rational Taylor sums normalize every intermediate rational. The integer
 check `Cslib.LinearAlgebra.StepBandCert.rowsOkZ` takes `A = Â / a` and `P = P̂ / p`
@@ -66,8 +72,12 @@ integer rows into accepted rational rows, so `StepBandCert.encloses` applies unc
 ## Main definitions
 
 * `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.spans`,
-  `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`, `StepBand.settles`.
-* `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`.
+  `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`, `StepBand.settles`, and
+  their checks of one row, `StepBand.maxLeRow` and `StepBand.settlesRow`.
+* `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`, with its checks
+  before the rows (`StepBandCert.headChecks`), of the rows (`StepBandCert.RowCheck`,
+  `StepBandCert.rowChecks`), and of a step and of the last row (`StepBandCert.Comparison`,
+  `StepBandCert.Check`, `StepBandCert.stepChecks`, `StepBandCert.tailChecks`).
 * `Cslib.LinearAlgebra.taylorZ`, `Cslib.LinearAlgebra.tayOkZ`: the integer Taylor recurrence
   and check over shared denominators, built on the integer row computations of `RowMatrix.lean`
   (`rowsMulVec`, `quadForm` and `zLin` at `ℤ`); `Cslib.LinearAlgebra.StepBandCert.stepOkZ`,
@@ -84,6 +94,8 @@ integer rows into accepted rational rows, so `StepBandCert.encloses` applies unc
   `Cslib.LinearAlgebra.StepBand.Encloses.mem_rows`.
 * `Cslib.LinearAlgebra.StepBandCert.encloses`,
   `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse`.
+* `Cslib.LinearAlgebra.StepBandCert.rowsOk_eq_all`: the rows are checked as the diagnostics
+  list them.
 * `Cslib.LinearAlgebra.taylorZ_spec`, `Cslib.LinearAlgebra.tayOkZ_sound`,
   `Cslib.LinearAlgebra.StepBandCert.stepOk_of_stepOkZ`,
   `Cslib.LinearAlgebra.StepBandCert.rowsOk_of_rowsOkZ`: soundness of the integer steps.
@@ -149,14 +161,22 @@ without rows encloses nothing. -/
 def Encloses (b : StepBand) (y : ℝ → ℝ) : Prop :=
   (b.rows.head?.map BandRow.t = some 0) ∧ EnclosesRows y b.rows
 
+/-- The check of one row for `StepBand.maxLe`: its upper bound is at most `M`. -/
+@[expose] def maxLeRow (M : ℚ) (r : BandRow) : Bool := decide (r.hi ≤ M)
+
 /-- Whether every upper bound of the band is at most `M`. -/
-@[expose] def maxLe (b : StepBand) (M : ℚ) : Bool := b.rows.all (·.hi ≤ M)
+@[expose] def maxLe (b : StepBand) (M : ℚ) : Bool := b.rows.all (maxLeRow M)
+
+/-- The check of one row, with the time at which its interval ends (`StepBand.spans`), for
+`StepBand.settles`: the interval ends before `Ts`, or `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
+@[expose] def settlesRow (yf ε Ts : ℚ) (p : BandRow × Option ℚ) : Bool :=
+  p.2.any (· < Ts) || (decide (yf - ε ≤ p.1.lo) && decide (p.1.hi ≤ yf + ε))
 
 /-- Whether the band settles within `ε` of `yf` from time `Ts ≥ 0` on: the band has a row, and
-every row whose interval reaches `Ts` (`StepBand.spans`) has `yf - ε ≤ lo` and `hi ≤ yf + ε`. -/
+every row whose interval reaches `Ts` (`StepBand.spans`) has `yf - ε ≤ lo` and `hi ≤ yf + ε`
+(`StepBand.settlesRow`). -/
 @[expose] def settles (b : StepBand) (yf ε Ts : ℚ) : Bool :=
-  decide (0 ≤ Ts) && !b.rows.isEmpty && (spans b.rows).all fun p =>
-    p.2.any (· < Ts) || (decide (yf - ε ≤ p.1.lo) && decide (p.1.hi ≤ yf + ε))
+  decide (0 ≤ Ts) && !b.rows.isEmpty && (spans b.rows).all (settlesRow yf ε Ts)
 
 private theorem map_fst_spans : ∀ rows : List BandRow, (spans rows).map Prod.fst = rows
   | [] => rfl
@@ -277,7 +297,7 @@ theorem Encloses.abs_sub_le_of_settles {b : StepBand} (h : b.Encloses y) {yf ε 
   have hT : (0 : ℝ) ≤ Ts := by exact_mod_cast hs.1.1
   obtain ⟨⟨e, hm, hu⟩, hy⟩ := h.rowOf (hT.trans ht)
   have hr := hs.2 _ hm
-  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hr
+  simp only [settlesRow, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hr
   rcases hr with hlt | ⟨h1, h2⟩
   · cases e with
     | none => simp at hlt
@@ -498,6 +518,35 @@ end Taylor
 
 /-! ### Certificates -/
 
+/-- A comparison of two rationals made by the step-band checker: `lhs ≤ rhs`, or `lhs < rhs` when
+`strict`. -/
+structure StepBandCert.Comparison where
+  /-- The left side. -/
+  lhs : ℚ
+  /-- The right side. -/
+  rhs : ℚ
+  /-- Whether the comparison is strict. -/
+  strict : Bool
+
+/-- Whether a comparison holds. -/
+@[expose] def StepBandCert.Comparison.holds (x : StepBandCert.Comparison) : Bool :=
+  bif x.strict then decide (x.lhs < x.rhs) else decide (x.lhs ≤ x.rhs)
+
+/-- A check of the step-band checker: a comparison, computed only when the check runs, with what
+the check requires and the names of the two sides, for messages. -/
+structure StepBandCert.Check where
+  /-- What the check requires. -/
+  what : String
+  /-- The name of the left side. -/
+  lhsName : String
+  /-- The name of the right side. -/
+  rhsName : String
+  /-- The comparison, computed when the check runs. -/
+  cmp : Unit → StepBandCert.Comparison
+
+/-- Whether a check holds: its comparison, computed now, holds. -/
+@[expose] def StepBandCert.Check.holds (x : StepBandCert.Check) : Bool := (x.cmp ()).holds
+
 /-- The data of a step-response certificate at one grid time `tₖ`. -/
 structure GridPoint where
   /-- The center `cₖ` of the deviation `x tₖ - x∞` of the state from its final value. -/
@@ -535,49 +584,152 @@ variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o :
 /-- The slope energy `γ (B v)ᵀ P (B v)`. -/
 @[expose] def slopeEnergy : ℚ := c.decay.γ * quadForm n c.decay.P (rowsMulVec n m G.B v)
 
-/-- The check of one step from row `b` (with grid data `q`) to row `b'` (with `q'`). -/
-@[expose] def stepOk (b b' : BandRow) (q q' : GridPoint) : Bool :=
+/-- The checks of one step from row `b` (with grid data `q`) to row `b'` (with `q'`), in the
+order in which `StepBandCert.stepOk` runs them: `0 < h`, `0 ≤ δ`, the Taylor step, `0 ≤ s`, the
+slope bound, and the two lower and two upper row bounds. Each comparison is computed only when
+its check runs, so a failed check skips the arithmetic of the later ones. -/
+@[expose] def stepChecks (b b' : BandRow) (q q' : GridPoint) : List Check :=
   let h := b'.t - b.t
-  let tay := taylor n G.A h c.order q.c
-  let d := vecLin n 1 (-1) tay.1 q'.c
-  let δ := q'.r - q.r
-  let y₁ := c.yinf G o + outDev G o q.c
-  let y₂ := c.yinf G o + outDev G o q'.c
-  let w := q.s * h / 2
-  decide (0 < h) && decide (0 ≤ δ) &&
-    decide (2 * (quadForm n c.decay.P d + quadForm n c.decay.P tay.2) ≤ δ ^ 2) &&
-    decide (0 ≤ q.s) &&
-    decide (c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t)) &&
-    decide (b.lo + w ≤ y₁ - c.g * q.r) && decide (b.lo + w ≤ y₂ - c.g * q'.r) &&
-    decide (y₁ + c.g * q.r ≤ b.hi - w) && decide (y₂ + c.g * q'.r ≤ b.hi - w)
+  let w := fun (_ : Unit) => q.s * h / 2
+  let y₁ := fun (_ : Unit) => c.yinf G o + outDev G o q.c
+  let y₂ := fun (_ : Unit) => c.yinf G o + outDev G o q'.c
+  [⟨"the step must have positive length", "0", "h", fun _ => ⟨0, h, true⟩⟩,
+    ⟨"the radius must not decrease", "0", "r' - r", fun _ => ⟨0, q'.r - q.r, false⟩⟩,
+    ⟨"the Taylor remainder and the rounding error must fit the growth of the radius",
+      "2 (dᵀ P d + qᵀ P q)", "(r' - r)²", fun _ =>
+        let tay := taylor n G.A h c.order q.c
+        let d := vecLin n 1 (-1) tay.1 q'.c
+        ⟨2 * (quadForm n c.decay.P d + quadForm n c.decay.P tay.2), (q'.r - q.r) ^ 2, false⟩⟩,
+    ⟨"the slope bound must be nonnegative", "0", "s", fun _ => ⟨0, q.s, false⟩⟩,
+    ⟨"the slope bound must cover the slope bound of the decay certificate",
+      "γ (B v)ᵀ P (B v)", "s² expLower (2 α t)", fun _ =>
+        ⟨c.slopeEnergy G v, q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t), false⟩⟩,
+    ⟨"the row's lower bound must fit the enclosure at the start of the step",
+      "lo + s h / 2", "y(t) - g r", fun _ => ⟨b.lo + w (), y₁ () - c.g * q.r, false⟩⟩,
+    ⟨"the row's lower bound must fit the enclosure at the end of the step",
+      "lo + s h / 2", "y(t') - g r'", fun _ => ⟨b.lo + w (), y₂ () - c.g * q'.r, false⟩⟩,
+    ⟨"the row's upper bound must fit the enclosure at the start of the step",
+      "y(t) + g r", "hi - s h / 2", fun _ => ⟨y₁ () + c.g * q.r, b.hi - w (), false⟩⟩,
+    ⟨"the row's upper bound must fit the enclosure at the end of the step",
+      "y(t') + g r'", "hi - s h / 2", fun _ => ⟨y₂ () + c.g * q'.r, b.hi - w (), false⟩⟩]
 
-/-- The check of the last row `b` (with grid data `q`), on `[t_N, ∞)`. -/
+/-- The check of one step from row `b` (with grid data `q`) to row `b'` (with `q'`): the checks
+of `StepBandCert.stepChecks` hold, run in order until one fails. -/
+@[expose] def stepOk (b b' : BandRow) (q q' : GridPoint) : Bool :=
+  (c.stepChecks G v o b b' q q').all Check.holds
+
+/-- **The specification of a step**: `StepBandCert.stepOk` holds exactly when its nine
+comparisons do. The soundness proofs read a step through this statement only, so a change of the
+diagnostic representation (`StepBandCert.stepChecks`) changes only its proof. -/
+theorem stepOk_iff (b b' : BandRow) (q q' : GridPoint) : c.stepOk G v o b b' q q' = true ↔
+    0 < b'.t - b.t ∧ 0 ≤ q'.r - q.r ∧
+    2 * (quadForm n c.decay.P (vecLin n 1 (-1) (taylor n G.A (b'.t - b.t) c.order q.c).1 q'.c) +
+        quadForm n c.decay.P (taylor n G.A (b'.t - b.t) c.order q.c).2) ≤ (q'.r - q.r) ^ 2 ∧
+    0 ≤ q.s ∧ c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t) ∧
+    b.lo + q.s * (b'.t - b.t) / 2 ≤ c.yinf G o + outDev G o q.c - c.g * q.r ∧
+    b.lo + q.s * (b'.t - b.t) / 2 ≤ c.yinf G o + outDev G o q'.c - c.g * q'.r ∧
+    c.yinf G o + outDev G o q.c + c.g * q.r ≤ b.hi - q.s * (b'.t - b.t) / 2 ∧
+    c.yinf G o + outDev G o q'.c + c.g * q'.r ≤ b.hi - q.s * (b'.t - b.t) / 2 := by
+  simp only [stepOk, stepChecks, List.all_cons, List.all_nil, Check.holds, Comparison.holds,
+    Bool.cond_true, Bool.cond_false, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq]
+
+/-- The checks of the last row `b` (with grid data `q`), on `[t_N, ∞)`, in the order in which
+`StepBandCert.tailOk` runs them, each computed only when it runs. -/
+@[expose] def tailChecks (b : BandRow) (q : GridPoint) : List Check :=
+  let e₁ := fun (_ : Unit) => c.yinf G o - b.lo - c.g * q.r
+  let e₂ := fun (_ : Unit) => b.hi - c.yinf G o - c.g * q.r
+  let Q := fun (_ : Unit) => quadForm n c.decay.P q.c
+  [⟨"the lower bound must be below the final value", "0", "y∞ - lo - g r",
+      fun _ => ⟨0, e₁ (), false⟩⟩,
+    ⟨"the upper bound must be above the final value", "0", "hi - y∞ - g r",
+      fun _ => ⟨0, e₂ (), false⟩⟩,
+    ⟨"the lower bound must hold from then on", "g² cᵀ P c", "(y∞ - lo - g r)²",
+      fun _ => ⟨c.g ^ 2 * Q (), e₁ () ^ 2, false⟩⟩,
+    ⟨"the upper bound must hold from then on", "g² cᵀ P c", "(hi - y∞ - g r)²",
+      fun _ => ⟨c.g ^ 2 * Q (), e₂ () ^ 2, false⟩⟩]
+
+/-- The check of the last row `b` (with grid data `q`), on `[t_N, ∞)`: the checks of
+`StepBandCert.tailChecks` hold, run in order until one fails. -/
 @[expose] def tailOk (b : BandRow) (q : GridPoint) : Bool :=
-  let e₁ := c.yinf G o - b.lo - c.g * q.r
-  let e₂ := b.hi - c.yinf G o - c.g * q.r
-  let Q := quadForm n c.decay.P q.c
-  decide (0 ≤ e₁) && decide (0 ≤ e₂) && decide (c.g ^ 2 * Q ≤ e₁ ^ 2) &&
-    decide (c.g ^ 2 * Q ≤ e₂ ^ 2)
+  (c.tailChecks G o b q).all Check.holds
 
-/-- The checks of consecutive rows and of the last row. -/
+/-- A check of `StepBandCert.rowsOk`: the step from row `b` (with grid data `q`) to the next row
+`b'` (with `q'`), the last row `b` (with `q`), or a band and a grid of different lengths. -/
+inductive RowCheck where
+  /-- The step from row `b` (with grid data `q`) to the next row `b'` (with `q'`). -/
+  | step (b b' : BandRow) (q q' : GridPoint)
+  /-- The last row `b` (with grid data `q`). -/
+  | tail (b : BandRow) (q : GridPoint)
+  /-- The band and the grid have different lengths, or both are empty. -/
+  | mismatch
+
+/-- The checks of `StepBandCert.rowsOk`, in order: the steps between consecutive rows and then
+the last row, or `RowCheck.mismatch` where the band and the grid stop matching, also for an
+empty band and grid (`rowChecks [] [] = [.mismatch]`; `StepBandCert.check` rejects that case
+earlier, in `StepBandCert.headOk`). -/
+@[expose] def rowChecks : List BandRow → List GridPoint → List RowCheck
+  | [b], [q] => [.tail b q]
+  | b :: b' :: bs, q :: q' :: qs => .step b b' q q' :: rowChecks (b' :: bs) (q' :: qs)
+  | _, _ => [.mismatch]
+
+/-- Whether a check of the rows holds: `StepBandCert.stepOk` for a step, `StepBandCert.tailOk`
+for the last row, and never for `RowCheck.mismatch`. -/
+@[expose] def RowCheck.holds : RowCheck → Bool
+  | .step b b' q q' => c.stepOk G v o b b' q q'
+  | .tail b q => c.tailOk G o b q
+  | .mismatch => false
+
+/-- The checks of consecutive rows and of the last row, run in order until one fails: the checks
+of `StepBandCert.rowChecks` hold (`StepBandCert.rowsOk_eq_all`). The recursion checks a step
+before it reads the later rows, so compiled code rejects a failed step without traversing the
+rest of the band. -/
 @[expose] def rowsOk : List BandRow → List GridPoint → Bool
   | [b], [q] => c.tailOk G o b q
   | b :: b' :: bs, q :: q' :: qs => c.stepOk G v o b b' q q' && rowsOk (b' :: bs) (q' :: qs)
   | _, _ => false
+
+/-- **The rows are checked as the diagnostics list them**: `StepBandCert.rowsOk` holds exactly
+when every check of `StepBandCert.rowChecks` holds. -/
+theorem rowsOk_eq_all :
+    ∀ (rows : List BandRow) (pts : List GridPoint),
+      c.rowsOk G v o rows pts = (rowChecks rows pts).all (RowCheck.holds c G v o)
+  | [b], [q] => by simp [rowsOk, rowChecks, RowCheck.holds]
+  | b :: b' :: bs, q :: q' :: qs => by
+    simp [rowsOk, rowChecks, RowCheck.holds, rowsOk_eq_all (b' :: bs) (q' :: qs)]
+  | [], [] | [], [_] | [], _ :: _ :: _ | [_], [] | [_], _ :: _ :: _ | _ :: _ :: _, []
+  | _ :: _ :: _, [_] => rfl
 
 /-- The checks of the first row: time `0`, center `-x∞` and radius `r₀ ≥ 0`. -/
 @[expose] def headOk (k : ℕ) : List BandRow → List GridPoint → Bool
   | b :: _, q :: _ => b.t == 0 && sumIsZero k q.c c.xinf && decide (0 ≤ q.r)
   | _, _ => false
 
+/-- The checks of `StepBandCert.check` before the rows, in order, each with how it fails and
+computed only when it runs: the decay certificate is accepted, `A x∞ + B v = 0`, `g ≥ 0`,
+`γ ≤ g²`, and the first row (`StepBandCert.headOk`). -/
+@[expose] def headChecks (band : StepBand) : List (String × (Unit → Bool)) :=
+  [("the decay certificate is rejected for the model", fun _ => c.decay.check G),
+    ("the final state is not an equilibrium (A x∞ + B v ≠ 0)",
+      fun _ => sumIsZero n (rowsMulVec n n G.A c.xinf) (rowsMulVec n m G.B v)),
+    ("the gain is negative (g < 0)", fun _ => decide (0 ≤ c.g)),
+    ("the gain does not bound the output (γ > g²)", fun _ => decide (c.decay.γ ≤ c.g ^ 2)),
+    ("the first row does not have time 0, center -x∞ and a nonnegative radius",
+      fun _ => c.headOk n band.rows c.points)]
+
 /-- Whether `c` certifies the band `band` for the step response of `G` to the constant input
 `v` at output `o`: the decay certificate is accepted (so `G` has no direct feedthrough),
-`A x∞ + B v = 0`, `g ≥ 0` with `γ ≤ g²`, and the first row, the steps and the last row are
-accepted. -/
+`A x∞ + B v = 0`, `g ≥ 0` with `γ ≤ g²`, and the first row (`StepBandCert.headChecks`), the
+steps and the last row (`StepBandCert.rowsOk`) are accepted, checked in this order until one
+fails. -/
 @[expose] def check (band : StepBand) : Bool :=
-  c.decay.check G && sumIsZero n (rowsMulVec n n G.A c.xinf) (rowsMulVec n m G.B v) &&
-    decide (0 ≤ c.g) && decide (c.decay.γ ≤ c.g ^ 2) && c.headOk n band.rows c.points &&
-    c.rowsOk G v o band.rows c.points
+  (c.headChecks G v band).all (·.2 ()) && c.rowsOk G v o band.rows c.points
+
+/-- `StepBandCert.check` as one conjunction of its checks. -/
+theorem check_eq (band : StepBand) : c.check G v o band =
+    (c.decay.check G && sumIsZero n (rowsMulVec n n G.A c.xinf) (rowsMulVec n m G.B v) &&
+      decide (0 ≤ c.g) && decide (c.decay.γ ≤ c.g ^ 2) && c.headOk n band.rows c.points &&
+      c.rowsOk G v o band.rows c.points) := by
+  simp only [check, headChecks, List.all_cons, List.all_nil, Bool.and_true, Bool.and_assoc]
 
 /-! ### Soundness -/
 
@@ -684,8 +836,7 @@ private theorem row_encl {b b' : BandRow} {q q' : GridPoint} (hb : 0 ≤ (b.t : 
     (hz : energyNorm F (zc c G b.t - realOfList n q.c) ≤ q.r) :
     (b.t : ℝ) ≤ b'.t ∧ (∀ t ∈ Icc (b.t : ℝ) b'.t, (b.lo : ℝ) ≤ Yc c G o t ∧ Yc c G o t ≤ b.hi) ∧
       energyNorm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
-  simp only [stepOk, Bool.and_eq_true, decide_eq_true_eq] at hstep
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hchk⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := hstep
+  obtain ⟨hh, hδ, hchk, hs, hsl, hl₁, hl₂, hu₁, hu₂⟩ := (stepOk_iff c G v o b b' q q').1 hstep
   have htt : (b.t : ℝ) + ((b'.t - b.t : ℚ) : ℝ) = b'.t := by push_cast; ring
   have hz' : energyNorm F (zc c G b'.t - realOfList n q'.c) ≤ q'.r := by
     have := taylorStep_nrm_le hF hI c.order hh.le hz hδ hchk
@@ -736,8 +887,9 @@ private theorem tail_encl {b : BandRow} {q : GridPoint}
     (htail : c.tailOk G o b q = true) (hz : energyNorm F (zc c G b.t - realOfList n q.c) ≤ q.r) :
     ∀ t : ℝ, (b.t : ℝ) ≤ t → (b.lo : ℝ) ≤ Yc c G o t ∧ Yc c G o t ≤ b.hi := by
   intro t ht
-  simp only [tailOk, Bool.and_eq_true, decide_eq_true_eq] at htail
-  obtain ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩ := htail
+  simp only [tailOk, tailChecks, List.all_cons, List.all_nil, Check.holds, Comparison.holds,
+    Bool.cond_false, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at htail
+  obtain ⟨h₁, h₂, h₃, h₄⟩ := htail
   set C₁ := realOfList n q.c
   have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
   have hgc : ∀ e : ℚ, 0 ≤ e → c.g ^ 2 * quadForm n c.decay.P q.c ≤ e ^ 2 →
@@ -814,7 +966,7 @@ model `G`, the step input `v` and the output `o`, then `band` encloses the step 
 interval, and after the last row's time. -/
 theorem encloses {band : StepBand} (h : c.check G v o band = true) :
     band.Encloses fun t => G.toSystem.stepResponse (realOfList m v) t o := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hX⟩, hg⟩, hγ⟩, hhead⟩, hrows⟩ := h
   have hI := DecayCert.decayInequalities hd
   have hG := DecayCert.check_model_of_check hd
@@ -843,7 +995,7 @@ tends to the rational final value `c.yinf G o = (C x∞)_o`. -/
 theorem tendsto_stepResponse {band : StepBand} (h : c.check G v o band = true) :
     Tendsto (fun t => G.toSystem.stepResponse (realOfList m v) t o) atTop
       (𝓝 (c.yinf G o : ℝ)) := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hX⟩, -⟩, -⟩, -⟩, -⟩ := h
   have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
@@ -1138,10 +1290,10 @@ theorem stepOk_of_stepOkZ {z : IntData} (hz : z.ok c G = true) {b b' : BandRow}
   obtain ⟨ha, hp, hA, hP⟩ := IntData.scales_spec hz
   simp only [stepOkZ, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hD⟩, hD'⟩, ht⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := h
-  simp only [stepOk, GridPointZ.toGridPoint, Bool.and_eq_true, decide_eq_true_eq, hA, hP]
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨by simpa using hh, by simpa using hδ⟩,
-    by simpa using tayOkZ_sound ha hp hD hD' ht⟩, decide_eq_true hs⟩, decide_eq_true hsl⟩,
-    decide_eq_true hl₁⟩, decide_eq_true hl₂⟩, decide_eq_true hu₁⟩, decide_eq_true hu₂⟩
+  rw [stepOk_iff]
+  simp only [GridPointZ.toGridPoint, hA, hP]
+  exact ⟨by simpa using hh, by simpa using hδ, by simpa using tayOkZ_sound ha hp hD hD' ht, hs,
+    hsl, hl₁, hl₂, hu₁, hu₂⟩
 
 /-- **Accepted integer rows are accepted rows**, for the rational grid data. -/
 theorem rowsOk_of_rowsOkZ {z : IntData} (hz : z.ok c G = true) :

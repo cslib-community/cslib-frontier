@@ -136,9 +136,9 @@ theorem uniformPublicGame_advantage_le :
     (uniformPublicGame choose guess true)
   rw [dist_comm (idealGame choose guess)] at htriangle
   have heq := congrArg (fun x : ℝ≥0 => (x : ℝ))
-    (Game.advantage_eq_nndist (uniformPublicGame choose guess false)
+    (Game.advantage_eq_nnDist (uniformPublicGame choose guess false)
       (uniformPublicGame choose guess true))
-  simp only [Game.succProbability, coe_nndist, NNReal.dist_eq,
+  simp only [Game.succProbability, coe_nnDist, NNReal.dist_eq,
     ENNReal.coe_toNNReal_eq_toReal] at heq
   rw [heq]
   linarith

@@ -884,7 +884,7 @@ theorem tightRoundGame_advantage_eq (L j : ℕ) (hj : j < 2 ^ L - 1) :
         (roundGame fun _ J q => tightSub.realJoint noOracleWorld J q)) = (2 ^ L : ℝ≥0)⁻¹ := by
   rw [← composeRoundEnv_succ_bind_roundGame,
     composeRoundEnv_tightOuter_eq L j (Nat.le_of_lt hj),
-    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nndist_eq,
+    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nnDist_eq,
     bind_decide_le_succ_succProbability L j (by omega)]
   have hzero :
       Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
