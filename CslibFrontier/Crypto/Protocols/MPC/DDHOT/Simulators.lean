@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Family
+public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -347,7 +347,7 @@ theorem isPPT_ddhOTReceiverSimProb : F.ddhOTReceiverSimProb.IsPPT F.ddhOTEncodin
 
 /-- When no party is corrupted, `SimulatorFamily.empty` reproduces `ddhOTProbProtocol`'s real joint
 law exactly. -/
-private theorem idealJoint_ddhOTProb_empty (n : ℕ) (d : F.Desc)
+theorem idealJoint_ddhOTProb_empty (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i) :
     ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) ∅
         (SimulatorFamily.empty F.ddhOTProbFamily n d) x) =
@@ -369,7 +369,7 @@ private abbrev receiverUniv : (Finset.univ : Finset (Fin 2)) := ⟨1, Finset.mem
 
 /-- Simulator for `I = Finset.univ` (both parties corrupted): receives both parties' inputs and
 runs the honest fair-coin protocol `ddhOTProbProtocol` directly on raw bit-string coins. -/
-private noncomputable def ddhOTFullSimProb :
+@[expose] noncomputable def ddhOTFullSimProb :
     SimulatorFamily F.ddhOTProbFamily Finset.univ :=
   fun n d xI _ => do
     let c₀ ← F.sampleDDHOTSenderBitCoins n d
@@ -408,7 +408,7 @@ private def ddhOTFullSimWords (d : F.Desc) (m : F.Carrier d × F.Carrier d) (σ 
     i.val
 
 /-- `ddhOTFullSimProb` is uniform strict PPT for `ddhOTEncoding`. -/
-private theorem isPPT_ddhOTFullSimProb : F.ddhOTFullSimProb.IsPPT F.ddhOTEncoding := by
+theorem isPPT_ddhOTFullSimProb : F.ddhOTFullSimProb.IsPPT F.ddhOTEncoding := by
   let E := F.ddhOTEncoding
   refine F.isPPTOn_sampleExpBits_six
     (W := fun x aBits r₀Bits s₀Bits r₁Bits s₁Bits bBits =>
@@ -459,7 +459,7 @@ private theorem isPPT_ddhOTFullSimProb : F.ddhOTFullSimProb.IsPPT F.ddhOTEncodin
 
 /-- When both parties are corrupted, `ddhOTFullSimProb` reproduces `ddhOTProbProtocol`'s real joint
 law exactly. -/
-private theorem idealJoint_ddhOTProb_univ (n : ℕ) (d : F.Desc)
+theorem idealJoint_ddhOTProb_univ (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i) :
     ProbComp.eval (idealJoint (otFunctionality (F.Carrier d)) Finset.univ
         (F.ddhOTFullSimProb n d) x) =
