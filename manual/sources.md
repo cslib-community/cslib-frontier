@@ -4284,12 +4284,12 @@ Nenad Kos and Matthias Messner.
 IGIER Working Paper 359, version of February 2011. https://repec.unibocconi.it/igier/igi/wp/2010/359.pdf . The abstract and Introduction were read for the arbitrary-domain characterization of extremal implementing transfers and the connection to participation constraints.
 Cited as background for `CslibFrontier/GameTheory/Mechanism/PaymentRepair.lean`, whose bounded-path and compositional repair statements are derived directly rather than presented as transcriptions of a particular source theorem.
 
-<a id="kostreva1979"></a>
-## kostreva1979
+<a id="kostreva1978"></a>
+## kostreva1978
 
 Michael M. Kostreva.
-"Cycling in Linear Complementarity Problems."
-*Mathematical Programming* 16, 127–130, 1979 (bibliography key `Kostreva1979`). https://doi.org/10.1007/BF01582098 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+"Block pivot methods for solving the complementarity problem."
+*Linear Algebra and its Applications* 21(3), 207–215, 1978 (bibliography key `Kostreva1978`). https://doi.org/10.1016/0024-3795(78)90045-9 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the block principal pivoting rule (`upperKostrevaBlockRun`), which solves Murty's upper-triangular P-matrix LCP family in exactly `n` iterations (`kostrevaBlockRun_exact`).
 
 <a id="koumarkowskyberman1981"></a>

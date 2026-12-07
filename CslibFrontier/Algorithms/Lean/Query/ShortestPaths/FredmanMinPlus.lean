@@ -12,6 +12,7 @@ public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Data.Nat.Sqrt
@@ -556,10 +557,8 @@ theorem eval_fredmanMinPlus (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι �
     dsimp only [Matrix.of_apply, blockSorted]
     split_ifs <;> rfl
   have hcover : n ≤ q * d := by
-    have hdm : d * q + (n + d - 1) % d = n + d - 1 := Nat.div_add_mod _ _
-    have hmod : (n + d - 1) % d < d := Nat.mod_lt _ (by omega)
-    rw [mul_comm]
-    omega
+    simpa only [q, fredmanNumBlocks, Nat.ceilDiv_eq_add_pred_div] using
+      Nat.le_ceilDiv_mul (a := n) hd_pos
   rw [fredmanMinPlus, FreeM.eval_bind, hfinA_eq, FreeM.eval_bind, hfinB_eq, FreeM.eval_bind,
     htab_sorted, FreeM.eval_tabulateMatrix]
   ext i j
@@ -693,10 +692,7 @@ private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
       exact_mod_cast (Nat.mul_le_mul_right L hd_sq_le).trans (Nat.div_mul_le_self n L)
     have hn_le_4d2L : n ≤ 4 * d ^ 2 * L := by
       have h1 : n < (n / L + 1) * L := by
-        have hdm := Nat.div_add_mod n L
-        have hmod := Nat.mod_lt n (by omega : 0 < L)
-        have hexp : (n / L + 1) * L = L * (n / L) + L := by ring
-        omega
+        rw [Nat.add_one_mul]; exact Nat.lt_div_mul_add (by omega : 0 < L)
       have h2 : n / L + 1 ≤ (d + 1) ^ 2 := hdiv_lt
       have h3 : (d + 1) ^ 2 ≤ 4 * d ^ 2 := by nlinarith
       have := Nat.mul_le_mul_right L (h2.trans h3)

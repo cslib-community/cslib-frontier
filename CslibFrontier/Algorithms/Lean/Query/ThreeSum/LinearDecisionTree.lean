@@ -2732,12 +2732,6 @@ private noncomputable def gpThreeWaySearch {n_vars r N M : ℕ} (hr : 1 ≤ r) (
     pureMergeSort (blockSumCmp sortedEntries p q) (blockPairList N s p q)
   gpSearchLoop s hr hN hg U V W sortedBlock strictMode good 0
 
-private lemma lt_succ_div_mul {a s : ℕ} (hs : 0 < s) : a < (a / s + 1) * s := by
-  have h1 : s * (a / s) + a % s = a := Nat.div_add_mod a s
-  have h2 : a % s < s := Nat.mod_lt a hs
-  have h3 : (a / s + 1) * s = s * (a / s) + s := by ring
-  omega
-
 private lemma fredmanSort_diffForms_spec {n_vars r N : ℕ} (g s : ℕ) (hN : 0 < N)
     (U V : Fin N → LinearQuery n_vars r) (S_UV : Finset (Fin n_vars))
     (hU_supp : ∀ i j, j ∉ S_UV → (U i).weights j = 0)
@@ -2918,47 +2912,25 @@ private lemma five_le_logParam {n : ℕ} (hn : 16 ≤ n) : 5 ≤ logParam n := b
     (Nat.le_log_iff_pow_le (by decide : 1 < 2) (by omega)).mpr (by omega)
   omega
 
-private lemma pow_two_gt_mul_three (k : ℕ) (hk : 5 ≤ k) : 3 * k + 2 < 2 ^ k := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    by_cases hk5 : 5 ≤ k
-    · have := ih hk5
-      rw [pow_succ]; omega
-    · have hk4 : k = 4 := by omega
-      subst hk4; decide
-
 private lemma three_mul_logParam_le {n : ℕ} (hn : 16 ≤ n) : 3 * logParam n ≤ n := by
   have h5 : 5 ≤ logParam n := five_le_logParam hn
   by_contra hlt
   push Not at hlt
   have hpow_le : 2 ^ Nat.log 2 (n + 2) ≤ n + 2 := Nat.pow_log_le_self 2 (by omega)
   have hlog_ge : 4 ≤ Nat.log 2 (n + 2) := by unfold logParam at h5; omega
-  have hlt_pow : 3 * (Nat.log 2 (n + 2) + 1) + 2 < 2 ^ (Nat.log 2 (n + 2) + 1) :=
-    pow_two_gt_mul_three (Nat.log 2 (n + 2) + 1) (by omega)
-  -- Actually `n < 3 * logParam n = 3 * (Nat.log 2 (n + 2) + 1)` vs `2 ^ Nat.log 2 (n + 2) ≤ n + 2`:
-  -- Wait: for `k = Nat.log 2 (n + 2) ≥ 4`, check `k = 4`: `n + 2 ≥ 16`, `3 * 5 = 15 ≤ 16 ≤ n`!
-  -- For `k ≥ 5`: `3 * (k + 1) + 2 ≤ 2 ^ k` for `k ≥ 5`!
   by_cases hk5 : 5 ≤ Nat.log 2 (n + 2)
-  · have h5' : 3 * Nat.log 2 (n + 2) + 2 < 2 ^ Nat.log 2 (n + 2) :=
-      pow_two_gt_mul_three (Nat.log 2 (n + 2)) hk5
-    by_cases hk6 : 6 ≤ Nat.log 2 (n + 2)
-    · have h6 : ∀ m, 6 ≤ m → 3 * (m + 1) + 2 < 2 ^ m := by
-        intro m hm
-        induction m with
-        | zero => omega
-        | succ m ihm =>
-          by_cases hm6 : 6 ≤ m
-          · have := ihm hm6; rw [pow_succ]; omega
-          · have hm5 : m = 5 := by omega
-            subst hm5; decide
-      have := h6 (Nat.log 2 (n + 2)) hk6
-      unfold logParam at hlt
-      omega
-    · have hk_eq : Nat.log 2 (n + 2) = 5 := by omega
-      unfold logParam at hlt
-      rw [hk_eq] at hpow_le hlt
-      omega
+  · have h5_pow : ∀ m, 5 ≤ m → 3 * (m + 1) + 2 < 2 ^ m := by
+      intro m hm
+      induction m with
+      | zero => omega
+      | succ m ihm =>
+        by_cases hm5 : 5 ≤ m
+        · have := ihm hm5; rw [pow_succ]; omega
+        · have hm4 : m = 4 := by omega
+          subst hm4; decide
+    have := h5_pow (Nat.log 2 (n + 2)) hk5
+    unfold logParam at hlt
+    omega
   · have hk_eq : Nat.log 2 (n + 2) = 4 := by omega
     unfold logParam at hlt
     rw [hk_eq] at hlt
@@ -4795,8 +4767,10 @@ private lemma mem_antiDiagPairs_of_div {n g s k : ℕ} (hs : 1 ≤ s) (pF qF : F
     {i j : Fin n} (hadd : i.val + j.val = k) (hi : i.val / s = pF.val) (hj : j.val / s = qF.val) :
     BlockPair.mk i j ∈ antiDiagPairs n s pF qF k :=
   mem_antiDiagPairs.mpr ⟨mem_blockPairList.mpr
-    ⟨⟨hi ▸ Nat.div_mul_le_self i.val s, hi ▸ lt_succ_div_mul hs⟩,
-     ⟨hj ▸ Nat.div_mul_le_self j.val s, hj ▸ lt_succ_div_mul hs⟩⟩, hadd⟩
+    ⟨⟨hi ▸ Nat.div_mul_le_self i.val s,
+      hi ▸ by rw [Nat.add_one_mul]; exact Nat.lt_div_mul_add hs⟩,
+     ⟨hj ▸ Nat.div_mul_le_self j.val s,
+      hj ▸ by rw [Nat.add_one_mul]; exact Nat.lt_div_mul_add hs⟩⟩, hadd⟩
 
 private lemma convBlockLoop_spec {n_vars n g s : ℕ} (hs : 1 ≤ s)
     (U V : Fin n → LinearQuery n_vars 1) (w : LinearQuery n_vars 1) (x : Fin n_vars → ℝ)
@@ -5406,24 +5380,9 @@ theorem countQueries_realEvenKSum_le {r n : ℕ} (hr : 2 ≤ r)
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [Nat.zero_pow (by omega : 0 < r), mul_zero] at hq_sort hq_scan ⊢
     omega
-  have hclog_n : Nat.clog 2 (n + 1) ≤ n := by
-    refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
-    have hpow_le : ∀ m : ℕ, 1 ≤ m → m + 1 ≤ 2 ^ m := by
-      intro m
-      induction m with
-      | zero => omega
-      | succ k ihk =>
-        intro _
-        by_cases hk : 1 ≤ k
-        · have := ihk hk; rw [pow_succ]; omega
-        · have hk0 : k = 0 := by omega
-          subst hk0; decide
-    exact hpow_le n hn
   have hclog_m : Nat.clog 2 (n ^ r + n ^ r + 1) ≤ r * n + 2 := by
     refine (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr ?_
-    have h1 : n + 1 ≤ 2 ^ n := by
-      have := Nat.le_pow_clog (by decide : 1 < 2) (n + 1)
-      exact this.trans (Nat.pow_le_pow_right (by omega) hclog_n)
+    have h1 : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
     have hnr : n ^ r ≤ (n + 1) ^ r := Nat.pow_le_pow_left (by omega) r
     have hnr2 : (n + 1) ^ r ≤ 2 ^ (r * n) := by
       calc (n + 1) ^ r

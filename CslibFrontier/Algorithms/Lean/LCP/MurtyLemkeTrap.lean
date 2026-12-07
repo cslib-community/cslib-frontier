@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
@@ -82,7 +83,7 @@ the P-matrix uniqueness property of Samelson, Thrall, and Wesler (1958) directly
   (`α > 0`) and the most-negative pivoting rule (`1 ≤ α`, including Murty's original unscaled
   `α = 1` instance) execute **exact** `2 ^ n - 1` pivots.
 * `kostrevaBlockRun_exact`: Kostreva's simultaneous all-switches block principal pivoting rule
-  (Kostreva, 1979) terminates in **exact** `n` steps on the same instances.
+  (Kostreva, 1978) terminates in **exact** `n` steps on the same instances.
 * `lemkeConeVal_eq`, `lemkeCone_nonneg_iff`, `lemkeRun_murty_exact`,
   `exists_lemkeRun_murty_eq_outOfFuel_iff`: at `α = 2` with covering vector `d = 1`, the ray
   `q + t • 1` traverses all `2 ^ n` complementary cones on the exact intervals
@@ -104,7 +105,7 @@ certified.
 * [C. E. Lemke, *Bimatrix equilibrium points and mathematical programming*][Lemke1965]
 * [H. Samelson, R. M. Thrall, and O. Wesler,
   *A partition theorem for Euclidean n-space*][SamelsonThrallWesler1958]
-* [M. M. Kostreva, *Cycling in linear complementarity problems*][Kostreva1979]
+* [M. M. Kostreva, *Block pivot methods for solving the complementarity problem*][Kostreva1978]
 * [A. Stickney and L. Watson, *Digraph models of Bard-type algorithms for the linear
   complementarity problem*][StickneyWatson1978]
 * [T. Szabó and E. Welzl, *Unique sink orientations of cubes*][SzaboWelzl2001]
@@ -603,50 +604,6 @@ private theorem grayBasis_flip_eq_toggle (n N : ℕ) (j : Fin n) :
     simp only [Function.update_of_ne hij, grayBasis, Simplex.AvisChvatal.flipped_toggle, hne,
       ↓reduceIte]
 
-private theorem nat_add_eq_or_of_and_eq_zero {a b : ℕ} (h : a &&& b = 0) : a + b = a ||| b := by
-  have hmain : ∀ s, ∀ a b, a + b = s → a &&& b = 0 → a + b = a ||| b := by
-    intro s
-    induction s using Nat.strong_induction_on with
-    | ind s ih =>
-      intro a b hab hand
-      by_cases hs : s = 0
-      · have ha : a = 0 := by omega
-        have hb : b = 0 := by omega
-        subst ha; subst hb; rfl
-      · have hbit0 := congrArg (fun m => m.testBit 0) hand
-        rw [Nat.testBit_and, Nat.zero_testBit, Nat.testBit_zero, Nat.testBit_zero] at hbit0
-        have hand_div : (a / 2) &&& (b / 2) = 0 := by
-          refine Nat.eq_of_testBit_eq fun k => ?_
-          rw [Nat.testBit_and, Nat.zero_testBit, ← Nat.testBit_succ, ← Nat.testBit_succ,
-            ← Nat.testBit_and, hand, Nat.zero_testBit]
-        have hlt : a / 2 + b / 2 < s := by omega
-        have hih := ih (a / 2 + b / 2) hlt (a / 2) (b / 2) rfl hand_div
-        have hmod : a % 2 + b % 2 ≤ 1 := by
-          by_contra h2
-          have ha1 : a % 2 = 1 := by omega
-          have hb1 : b % 2 = 1 := by omega
-          simp only [ha1, hb1, decide_true, Bool.and_self] at hbit0
-          exact Bool.false_ne_true.symm hbit0
-        refine Nat.eq_of_testBit_eq fun k => ?_
-        cases k with
-        | zero =>
-          rw [Nat.testBit_or, Nat.testBit_zero, Nat.testBit_zero, Nat.testBit_zero]
-          have : (a + b) % 2 = a % 2 + b % 2 := by omega
-          rw [this]
-          rcases (show a % 2 = 0 ∨ a % 2 = 1 by omega) with ha | ha <;>
-            rcases (show b % 2 = 0 ∨ b % 2 = 1 by omega) with hb | hb <;>
-            simp only [ha, hb]
-          · rfl
-          · rfl
-          · rfl
-          · omega
-        | succ k =>
-          rw [Nat.testBit_or, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ,
-            ← Nat.testBit_or, ← hih]
-          have hdiv : (a + b) / 2 = a / 2 + b / 2 := by omega
-          rw [hdiv]
-  exact hmain (a + b) a b rfl h
-
 private theorem mod_two_pow_lt_of_testBit_false {N i : ℕ} (hi : N.testBit i = false) :
     N % 2 ^ (i + 1) < 2 ^ i := by
   have hbit : (N % 2 ^ (i + 1)).testBit i = false := by
@@ -928,7 +885,7 @@ theorem murtyMostNegativeRun_exact {K : Type*} [Field K] [LinearOrder K] [IsStri
 /-! ### 3. Kostreva Block Principal Pivoting Contrast (`n` Steps) -/
 
 /-- Kostreva's simultaneous all-switches block principal pivoting runner for a unit upper-triangular
-matrix `M` (Kostreva, 1979): evaluates basic values via backward substitution (`upperBasicVal`) and
+matrix `M` (Kostreva, 1978): evaluates basic values via backward substitution (`upperBasicVal`) and
 flips every coordinate `i` with `upperBasicVal M q B i < 0` simultaneously in a single block
 step. -/
 @[expose] def upperKostrevaBlockRun {n : ℕ} {K : Type*} [Ring K] [LinearOrder K]
@@ -1030,59 +987,20 @@ private def kostrevaNext (n N : ℕ) : ℕ :=
 private theorem testBit_sum_pow_filter {n : ℕ} (P : Fin n → Bool) (k : ℕ) :
     (∑ i ∈ Finset.univ.filter (fun i : Fin n => P i = true), 2 ^ i.val).testBit k =
       if hk : k < n then P ⟨k, hk⟩ else false := by
-  have hsum : ∀ (S : Finset (Fin n)), ∀ l,
-      (∑ i ∈ S, 2 ^ i.val).testBit l = if hl : l < n then decide (⟨l, hl⟩ ∈ S) else false := by
-    intro S
-    induction S using Finset.induction with
-    | empty =>
-      intro l
-      simp only [Finset.sum_empty, Nat.zero_testBit, Finset.notMem_empty, decide_false]
-      split_ifs <;> rfl
-    | @insert a s ha ih =>
-      intro l
-      rw [Finset.sum_insert ha]
-      have hand : (2 ^ a.val) &&& (∑ i ∈ s, 2 ^ i.val) = 0 := by
-        refine Nat.eq_of_testBit_eq fun m => ?_
-        rw [Nat.testBit_and, Nat.testBit_two_pow, Nat.zero_testBit]
-        by_cases hma : a.val = m
-        · subst hma
-          rw [decide_eq_true rfl, Bool.true_and, ih a.val, dite_eq_left a.isLt, decide_eq_false ha]
-        · rw [decide_eq_false hma, Bool.false_and]
-      rw [nat_add_eq_or_of_and_eq_zero hand, Nat.testBit_or, Nat.testBit_two_pow, ih l]
-      by_cases hl : l < n
-      · rw [dite_eq_left hl, dite_eq_left hl]
-        by_cases hla : a.val = l
-        · have heq : (⟨l, hl⟩ : Fin n) = a := Fin.ext hla.symm
-          rw [decide_eq_true hla, Bool.true_or, heq, decide_eq_true (Finset.mem_insert_self a s)]
-        · have hne : (⟨l, hl⟩ : Fin n) ≠ a := fun h => hla (congrArg Fin.val h).symm
-          rw [decide_eq_false hla, Bool.false_or]
-          simp only [Finset.mem_insert, hne, false_or]
-      · have hne : a.val ≠ l := fun h => hl (h ▸ a.isLt)
-        rw [dite_eq_right hl, dite_eq_right hl, decide_eq_false hne, Bool.false_or]
-  rw [hsum _ k]
+  rw [← Finset.sum_image (f := fun j => 2 ^ j) (g := Fin.val) Fin.val_injective.injOn]
+  apply Bool.eq_iff_iff.mpr
+  rw [Nat.testBit_sum_two_pow]
+  simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
   split_ifs with hk
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    cases P ⟨k, hk⟩ <;> rfl
-  · rfl
+  · exact ⟨fun ⟨i, hi, hval⟩ => by rwa [show (⟨k, hk⟩ : Fin n) = i from Fin.ext hval.symm],
+      fun hP => ⟨⟨k, hk⟩, hP, rfl⟩⟩
+  · exact ⟨fun ⟨i, _, hval⟩ => absurd (hval ▸ i.isLt) hk, False.elim⟩
 
 private theorem sum_pow_filter_lt {n : ℕ} (P : Fin n → Bool) :
     (∑ i ∈ Finset.univ.filter (fun i : Fin n => P i = true), 2 ^ i.val) < 2 ^ n := by
-  have hle : (∑ i ∈ Finset.univ.filter (fun i : Fin n => P i = true), 2 ^ i.val) ≤
-      ∑ i : Fin n, 2 ^ i.val :=
-    Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) (fun _ _ _ => Nat.zero_le _)
-  have htot : (∑ i : Fin n, 2 ^ i.val) = 2 ^ n - 1 := by
-    rw [Fin.sum_univ_eq_sum_range (fun k => 2 ^ k) n]
-    have hrange : ∀ m, (∑ k ∈ Finset.range m, 2 ^ k) = 2 ^ m - 1 := by
-      intro m
-      induction m with
-      | zero => simp only [Finset.range_zero, Finset.sum_empty, pow_zero, Nat.sub_self]
-      | succ m ih =>
-        rw [Finset.sum_range_succ, ih, Nat.pow_succ]
-        have := Nat.one_le_two_pow (n := m)
-        omega
-    exact hrange n
-  have := Nat.one_le_two_pow (n := n)
-  omega
+  simpa only [Bool.toNat_true, one_mul] using
+    Nat.sum_injective_lt_two_pow (Finset.univ.filter fun i : Fin n => P i = true) Fin.val
+      Fin.val_injective.injOn (fun _ => true) (fun i _ => i.isLt)
 
 private theorem kostrevaNext_lt (n N : ℕ) : kostrevaNext n N < 2 ^ n :=
   invGray_lt_two_pow (sum_pow_filter_lt _) n
