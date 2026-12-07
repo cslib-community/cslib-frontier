@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 
 /-!
 # Flat Bitonic Sorting Network and Memory-Checked `NTIME(2^m)` Trace Equivalence
@@ -148,41 +150,24 @@ theorem bitonicPartner_lt {m h i : ℕ} (hh : h < m) (hi : i < 2 ^ m) :
   bitonicPartner_eq_partner h i ▸ partner_lt hh hi
 
 theorem bitonicPartner_eq_xor (h i : ℕ) : bitonicPartner h i = i ^^^ 2 ^ h := by
-  have hadd : ∀ j : ℕ, j.testBit h = false → j + 2 ^ h = j ^^^ 2 ^ h := by
-    intro j hj
-    have hdm := Nat.div_add_mod j (2 ^ h)
-    have hR := Nat.mod_lt j (Nat.two_pow_pos h)
-    have hq_even : j / 2 ^ h % 2 = 0 := by
-      have := Nat.testBit_eq_decide_div_mod_eq (x := j) (i := h)
-      rw [this] at hj; simp only [decide_eq_false_iff_not] at hj; omega
-    obtain ⟨q, hq⟩ : ∃ q, j / 2 ^ h = 2 * q := ⟨j / 2 ^ h / 2, by omega⟩
-    generalize j % 2 ^ h = r at hdm hR
-    have hj_eq : j = 2 ^ h * (2 * q) + r := by rw [← hq, hdm]
-    have hj_add : j + 2 ^ h = 2 ^ h * (2 * q + 1) + r := by
-      rw [Nat.mul_add, Nat.mul_one, Nat.add_right_comm, ← hj_eq]
-    apply Nat.eq_of_testBit_eq; intro b
-    rw [hj_add, Nat.testBit_xor, Nat.testBit_two_pow, hj_eq,
-      Nat.testBit_two_pow_mul_add _ hR, Nat.testBit_two_pow_mul_add _ hR]
-    by_cases hbh : b < h
-    · simp only [hbh, ↓reduceIte, show h ≠ b by omega, decide_false, Bool.xor_false]
-    · simp only [hbh, ↓reduceIte]
+  have hsub : ∀ j : ℕ, j.testBit h = true → j - 2 ^ h = j ^^^ 2 ^ h := fun j hj =>
+    Nat.eq_of_testBit_eq fun b => by
+      rw [Nat.testBit_sub_two_pow hj, Nat.testBit_xor, Nat.testBit_two_pow]
       rcases eq_or_ne b h with rfl | hne
-      · simp only [Nat.sub_self, Nat.testBit_zero, decide_true, Bool.xor_true]
-        have : (2 * q + 1) % 2 = 1 := by omega
-        have : (2 * q) % 2 = 0 := by omega
-        simp_all
-      · obtain ⟨k, hk⟩ : ∃ k, b - h = k + 1 := ⟨b - h - 1, by omega⟩
-        rw [hk, Nat.testBit_succ, Nat.testBit_succ, decide_eq_false (Ne.symm hne), Bool.xor_false]
-        congr 1; omega
+      · simp [hj]
+      · simp [hne, hne.symm]
   rw [bitonicPartner_eq_partner, partner]
   cases hb : i.testBit h
-  · simp only [Bool.false_eq_true, ↓reduceIte]; exact hadd i hb
-  · simp only [↓reduceIte]
-    have hjb : (i ^^^ 2 ^ h).testBit h = false := by
-      rw [Nat.testBit_xor, hb, Nat.testBit_two_pow_self]; rfl
-    have heq : (i ^^^ 2 ^ h) + 2 ^ h = i := by
-      rw [hadd _ hjb, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    have hjb : (i ^^^ 2 ^ h).testBit h = true := by
+      rw [Nat.testBit_xor, hb, Nat.testBit_two_pow_self]
+      rfl
+    have heq : (i ^^^ 2 ^ h) - 2 ^ h = i := by
+      rw [hsub _ hjb, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    have hge : 2 ^ h ≤ i ^^^ 2 ^ h := Nat.ge_two_pow_of_testBit hjb
     omega
+  · simp only [↓reduceIte]
+    exact hsub i hb
 
 /-- Single flat Bitonic comparison layer at `(stage, h)` with global direction flag `globalAsc`
 (when `stage + 1 = m`, all pairs use `globalAsc`; when `stage + 1 < m`, direction alternates by
@@ -251,9 +236,7 @@ private theorem flatBitonicRun_eq_sort {α κ : Type*} [LinearOrder κ] (key : �
     have hlow_tb : (low h j.val).testBit (stage + 1) = j.val.testBit (stage + 1) := by
       dsimp only [low]
       split_ifs with hb
-      · have hsub : j.val - 2 ^ h = j.val ^^^ 2 ^ h := by
-          rw [← bitonicPartner_eq_xor, bitonicPartner_eq_partner, partner, ite_eq_left hb]
-        rw [hsub, Nat.testBit_xor, Nat.testBit_two_pow, decide_eq_false (by omega), Bool.xor_false]
+      · rw [Nat.testBit_sub_two_pow hb, decide_eq_true (by omega), Bool.and_true]
       · rfl
     have hdir :
         (if stage + 1 = m then asc else decide (j.val / 2 ^ (stage + 1) % 2 = 0)) =
@@ -554,19 +537,12 @@ private theorem apply_workTapes_eq_ite {k : ℕ} {State : Type*} {ntm : MultiTap
     (hwk : tr.workSyms j = cfg.workTapeSymbols j) :
     (tr.action.apply cfg).workTapes j z =
       if cfg.workTapePos j = z then tr.writtenSym j else cfg.workTapes j z := by
-  rw [Action.apply_workTapes]
-  dsimp only [ValidTrans.writtenSym]
-  cases (tr.action.workTapes j).1 with
-  | none =>
-    simp only [Option.getD_none, hwk]
-    split_ifs with h
-    · rw [← h]; rfl
-    · rfl
-  | some s =>
-    simp only [Option.getD_some]
-    split_ifs with h
-    · rw [h, Function.update_self]
-    · rw [Function.update_of_ne (Ne.symm h)]
+  rw [Action.apply_workTapes_eq_ite]
+  by_cases hz : cfg.workTapePos j = z
+  · subst hz
+    rw [ite_eq_left rfl, ite_eq_left rfl, ValidTrans.writtenSym, hwk]
+    rfl
+  · rw [ite_eq_right (Ne.symm hz), ite_eq_right hz]
 
 private theorem ValidTrans.apply_of_halted {k : ℕ} {State : Type*}
     {ntm : MultiTapeNTM k Bool State} {x : List Bool} (tr : ValidTrans ntm)
@@ -691,21 +667,14 @@ theorem acceptsAtTime_iff_exists_bitonicTraceWitness {k : ℕ} {State : Type*}
       intro j ⟨t, ht⟩
       induction t with
       | zero =>
-        rw [hcfg0]; simp only [MultiTapeNTM.initCfg, Cfg.init, abs_zero, Nat.cast_zero, le_refl]
+        rw [hcfg0]
+        simp only [MultiTapeNTM.initCfg, Cfg.init, abs_zero, Nat.cast_zero, le_refl]
       | succ t ih =>
         have hstep : ntm.Step (hcfg ⟨t, by omega⟩) (hcfg ⟨t + 1, ht⟩) := p.step ⟨t, by omega⟩
-        have hih := ih (by omega)
+        have hmv := abs_le.mp (Step.workTapePos_le hstep j)
+        have hih := abs_le.mp (ih (by omega))
         dsimp only at hih ⊢
-        rcases hq : (hcfg ⟨t, by omega⟩).state with _ | q
-        · rw [(step_of_halt hq).mp hstep]; push_cast; omega
-        · simp only [MultiTapeNTM.Step, hq] at hstep
-          obtain ⟨act, _, happly⟩ := hstep
-          have hmv := workTapePos_apply_le act (hcfg ⟨t, by omega⟩) j
-          have htri := abs_add_le ((act.apply (hcfg ⟨t, by omega⟩)).workTapePos j -
-            (hcfg ⟨t, by omega⟩).workTapePos j) ((hcfg ⟨t, by omega⟩).workTapePos j)
-          rw [sub_add_cancel, ← happly] at htri
-          rw [← happly] at hmv
-          push_cast; omega
+        exact abs_le.mpr (by constructor <;> push_cast <;> omega)
     let haltAct : Action k Bool State := ⟨0, fun _ => (none, 0), none, none⟩
     have htrans_ex : ∀ t : Fin (2 ^ m), ∃ tr : ValidTrans ntm,
         tr.curState = (hcfg t).state ∧
