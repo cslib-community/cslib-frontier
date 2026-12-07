@@ -438,6 +438,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
 public import CslibFrontier.Foundations.Data.Nat.BigOperators
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve
+public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible
 public import CslibFrontier.Crypto.Game.SecondPreimage
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
@@ -991,6 +992,7 @@ public import CslibFrontier.Computability.Complexity.Problems.StatisticalDiffere
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Gather
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.TwoSourceExtractor
 public import CslibFrontier.Computability.Complexity.Problems.CliqueCover
+public import CslibFrontier.DataStructure.SplayTree.Geometry.MultiscaleSchedule
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision
 public import CslibFrontier.Probability.BitString.SubsetSum
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Reindex
@@ -3693,6 +3695,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Padded
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzLowerBound
+public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGrid
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalSort
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
@@ -7661,6 +7664,7 @@ public import CslibFrontier.Foundations.Data.Matrix.Permanent.FixedPointTruncati
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
+public import CslibFrontier.DataStructure.SplayTree.Geometry.OrderedChunks
 public import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
 public import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
@@ -9490,6 +9494,7 @@ public import CslibFrontier.Logics.Propositional.Pigeonhole.Bit
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Residue
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
+public import CslibFrontier.DataStructure.SplayTree.Geometry.RepresentativeSnapshot
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Clamp
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 public import CslibFrontier.Computability.Complexity.Classes.US
