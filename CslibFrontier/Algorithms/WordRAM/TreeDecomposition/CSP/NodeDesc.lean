@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -34,7 +35,8 @@ handler modules (`LeafIntro`, `Forget`, and `Join`) as well as `NodeStep`/`Pass`
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_spec`,
+* `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_framed`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_spec`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.writeDescProg_realizes`: correctness and
   realization of `writeDescProg`.
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.NodeDescAt.frame`,
@@ -80,6 +82,23 @@ def writeDescProg (a : DescWriteArgs) : Memory.Prog Unit := do
   Memory.write (a.dCur + 2) a.tblPtr
   Memory.write (a.dCur + 3) a.tblLen
 
+/-- Framed-triple specification for `writeDescProg`: writes `[bagPtr, bagLen, tblPtr, tblLen]`
+into `[a.dCur, a.dCur + 4)` in 4 memory operations without changing the frontier. -/
+theorem writeDescProg_framed {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
+    (hd : a.dCur + 4 ≤ s.frontier)
+    (hbp : Fits w a.bagPtr) (hbl : Fits w a.bagLen)
+    (htp : Fits w a.tblPtr) (htl : Fits w a.tblLen) :
+    Memory.FramedTriple w s (writeDescProg a) 4 (Set.Ico a.dCur (a.dCur + 4)) fun _ s₁ =>
+      s₁.frontier = s.frontier ∧
+      s₁.mem a.dCur = a.bagPtr ∧
+      s₁.mem (a.dCur + 1) = a.bagLen ∧
+      s₁.mem (a.dCur + 2) = a.tblPtr ∧
+      s₁.mem (a.dCur + 3) = a.tblLen := by
+  unfold writeDescProg
+  framed_triple
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩ <;>
+    simp (disch := omega) only [Function.update_of_ne, Function.update_self]
+
 /-- Memory validity, descriptor storage, and range-framing spec for `writeDescProg`. -/
 theorem writeDescProg_spec {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
     (hd : a.dCur + 4 ≤ s.frontier)
@@ -94,26 +113,9 @@ theorem writeDescProg_spec {w : ℕ} (a : DescWriteArgs) {s : Memory.State}
     s₁.mem (a.dCur + 2) = a.tblPtr ∧
     s₁.mem (a.dCur + 3) = a.tblLen ∧
     memoryCost (writeDescProg a) s ≤ 4 := by
-  unfold writeDescProg
-  let t₁ : Memory.State := ⟨Function.update s.mem a.dCur a.bagPtr, s.frontier⟩
-  let t₂ : Memory.State := ⟨Function.update t₁.mem (a.dCur + 1) a.bagLen, s.frontier⟩
-  let t₃ : Memory.State := ⟨Function.update t₂.mem (a.dCur + 2) a.tblPtr, s.frontier⟩
-  let t₄ : Memory.State := ⟨Function.update t₃.mem (a.dCur + 3) a.tblLen, s.frontier⟩
-  have hst : (Memory.spec 0).clientState s
-      (Memory.write a.dCur a.bagPtr >>= fun _ =>
-        Memory.write (a.dCur + 1) a.bagLen >>= fun _ =>
-        Memory.write (a.dCur + 2) a.tblPtr >>= fun _ =>
-        Memory.write (a.dCur + 3) a.tblLen) = t₄ := rfl
-  refine ⟨validHistory_write_bind (by omega) hbp
-      (validHistory_write_bind (by dsimp only; omega) hbl
-        (validHistory_write_bind (by dsimp only; omega) htp
-          (validHistory_write (by dsimp only; omega) htl))), by rw [hst], ?_, ?_, ?_, ?_, ?_,
-    by simp only [memoryCost_bind', memoryCost_write]; omega⟩
-  · rw [hst]
-    exact ⟨le_rfl, fun x _ hout => by
-      simp (disch := omega) only [t₄, t₃, t₂, t₁, Function.update_of_ne]⟩
-  all_goals rw [hst]; simp (disch := omega) only [t₄, t₃, t₂, t₁, Function.update_of_ne,
-    Function.update_self]
+  obtain ⟨hv, hc, hm, hfr, h0, h1, h2, h3⟩ :=
+    framedTriple_iff_realization.mp (writeDescProg_framed a hd hbp hbl htp htl)
+  exact ⟨hv, hfr, ⟨hm.1, fun x hx hout => hm.2 x hx (by simp; omega)⟩, h0, h1, h2, h3, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `writeDescProg`. -/
 theorem writeDescProg_realizes :
@@ -204,27 +206,33 @@ theorem tableFillProg_spec {α : Type} {w : ℕ} (step : α × ℕ → Memory.Pr
     PreservesBelow tblPtr s s₁ ∧
     HoldsIn tblPtr targetTbl s₁ ∧
     memoryCost prog s ≤ tblLen * stepCost := by
-  have hloop := iterate_spec step (fun _ _ _ => True) w a stepCost tblLen
-    (fun k c t => k = c ∧ Inv t ∧ t.frontier = s.frontier ∧ PreservesBelow tblPtr s t ∧
-      HoldsIn tblPtr (targetTbl.take k) t) (fun _ => True) ?_ 0 s
-    ⟨rfl, hinv, rfl, PreservesBelow.refl (by omega),
-      by rw [List.take_zero]; exact HoldsIn.nil (by omega)⟩
-  · obtain ⟨-, hv, hc, -, -, -, -, hfr, hp, hh⟩ := hloop
-    rw [List.take_of_length_le htarget_len.le] at hh
-    refine ⟨validHistory_bind_step hv (validHistory_pure w _ ()), ?_⟩
-    rw [StateTransitionSpec.clientState_bind, memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    exact ⟨hfr, hp, hh, hc.trans_eq (Nat.mul_comm _ _)⟩
-  rintro k hk _ t ⟨rfl, hI, hfr, hp, hh⟩
-  have hm : tblLen - (tblLen - (k + 1) + 1) = k := by omega
-  obtain ⟨hv, hst, hres, hI₁, hc⟩ := hstep (tblLen - (k + 1)) t (by omega) hI hfr hp (by rwa [hm])
-  simp only [hm] at hv hst hres hI₁ hc
-  have hk' : k < targetTbl.length := htarget_len ▸ hk
-  have htake_len : (targetTbl.take k).length = k := List.length_take_of_le (by omega)
-  have hh₁ := holdsIn_append_one (v := targetTbl[k]'hk') hh (by rw [htake_len, hfr]; omega)
-  rw [htake_len, ← List.take_succ_eq_append_getElem hk'] at hh₁
-  refine ⟨trivial, hv, hc, ?_⟩
-  rw [hst, hres]
-  exact ⟨rfl, fun _ h => absurd trivial h, rfl, hI₁, hfr,
-    hp.trans (preservesBelow_write (Nat.le_add_right _ _) (by omega)), hh₁⟩
+  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s)
+    (S := Set.Ico tblPtr (tblPtr + tblLen)) (body := step) (safe := fun _ _ _ => True)
+    (d := a) (n := tblLen) (a₀ := 0) (c := stepCost)
+    (Q := fun _ t => t.frontier = s.frontier ∧ HoldsIn tblPtr targetTbl t)
+    (fun k c t => c = k ∧ Inv t ∧ t.frontier = s.frontier ∧ HoldsIn tblPtr (targetTbl.take k) t)
+    ⟨rfl, hinv, rfl, by rw [List.take_zero]; exact HoldsIn.nil (by omega)⟩
+    (fun k hk c t ⟨hc, hI, hfr, hh⟩ hmod => ⟨trivial, by
+      subst c
+      have hm : tblLen - (tblLen - (k + 1) + 1) = k := by omega
+      have hp : PreservesBelow tblPtr s t :=
+        ⟨by omega, hmod.1, fun x hx => hmod.2 x (by omega) (by region_omega)⟩
+      obtain ⟨hv, hst, hres, hI₁, hcost⟩ :=
+        hstep (tblLen - (k + 1)) t (by omega) hI hfr hp (by rwa [hm])
+      simp only [hm] at hv hst hres hI₁ hcost
+      have hk' : k < targetTbl.length := htarget_len ▸ hk
+      have htake_len : (targetTbl.take k).length = k := List.length_take_of_le (by omega)
+      have hh₁ := holdsIn_append_one (v := targetTbl[k]'hk') hh (by rw [htake_len, hfr]; omega)
+      rw [htake_len, ← List.take_succ_eq_append_getElem hk'] at hh₁
+      exact framedTriple_iff_realization.mpr ⟨hv, hcost,
+        hst ▸ (Memory.Modifies.write t (tblPtr + k) _).mono (by region_omega),
+        hres, hst ▸ hI₁, hst ▸ hfr, hst ▸ hh₁⟩⟩)
+    fun _ t ⟨_, _, hfr, hh⟩ _ => ⟨hfr, by rwa [List.take_of_length_le htarget_len.le] at hh⟩
+  obtain ⟨hv, hc, hm, hfr, hh⟩ := framedTriple_iff_realization.mp
+    (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
+      fun _ _ h _ => Memory.FramedTriple.pure (a := ())
+        (Q := fun _ t => t.frontier = s.frontier ∧ HoldsIn tblPtr targetTbl t) h)
+  exact ⟨hv, hfr, ⟨by omega, hm.1, fun x hx => hm.2 x (by omega) (by region_omega)⟩, hh,
+    (hc.trans (Nat.add_zero _).le).trans_eq (Nat.mul_comm _ _)⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition
