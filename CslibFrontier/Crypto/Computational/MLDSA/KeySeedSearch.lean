@@ -13,7 +13,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbanc
 import all CslibFrontier.Crypto.Computational.MLDSA.MaskSeedQuery
 -- Reads private `PrivateKey.encode`, `Xofs.secretPoly`, `tabulate`, and `Xofs.keyGen`.
 import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Private signing-seed prediction and the key-generation query
@@ -96,16 +98,11 @@ private theorem uniform_plant (base : Xofs) (s : Level) (seed : FixedBytes 32) {
       next h => exact (Function.extend_apply' _ _ _ fun ⟨_, eq⟩ =>
         same (word_inj (hx := hx) (hy := h.1) (congrArg Prod.fst eq)).symm).symm
       next => rfl
-  simp only [independent_tables, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Table a b)),
-    PMF.bind_comm (PMF.uniformOfFintype (Table a b)) (PMF.uniformOfFintype (Table a b))
-      (fun t u => f ⟨install base.h128 u, install base.h256 t⟩)]
-  refine congrArg (PMF.bind _) (funext fun u => ?_)
-  change ((PMF.uniformOfFintype (Table a b)).bind fun t =>
-    (PMF.uniformOfFintype (FixedBytes 128)).bind fun out =>
-      f ((streams base u t).withKeySeedExpansion s seed out)) = _
-  simp only [install_eq]
-  exact PMF.uniformOfFintype_bind_bind_extend e (fun t => f (streams base u t))
+  simp only [independent_tables, pmf_norm]
+  refine Eq.trans ?_ (PMF.uniformOfFintype_bind_bind_extend e
+    fun t => (PMF.uniformOfFintype (Table a b)).bind fun u => f (streams base u t))
+  simp only [← install_eq]
+  pmf_swap
 
 private structure RowSigner where
   /-- The encoded key passed to the forger. -/
@@ -299,8 +296,7 @@ experiment exactly, including the encoded public key, signing replies and failed
 theorem keySeedDeviceGame_true (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b : ℕ} (ha : 272 ≤ a) (hb : 128 ≤ b) (n j : ℕ) :
     C.keySeedDeviceGame s base a b n j true = C.signingSeedPredictionGame s base a b n j := by
-  simp only [keySeedDeviceGame, signingSeedPredictionGame, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, ↓reduceIte, fixedPrediction_eq]
+  simp only [keySeedDeviceGame, signingSeedPredictionGame, pmf_norm, ↓reduceIte, fixedPrediction_eq]
   refine congrArg (PMF.bind _) (funext fun seed => congrArg (PMF.bind _) (funext fun rows => ?_))
   let run (H : Xofs) :=
     (C.observations H s (rowSigner H s seed) rows j).map fun guesses =>
@@ -345,10 +341,9 @@ theorem keySeedDeviceGame_false_le (C : QuantumSigningForger) (s : Level) (base 
     (a b n j : ℕ) :
     (Game.succProbability (C.keySeedDeviceGame s base a b n j false) : ℝ) ≤ 2 / 2 ^ 256 := by
   have bound : C.keySeedDeviceGame s base a b n j false true ≤ 2 * (2 ^ 256 : ℝ≥0∞)⁻¹ := by
-    simp only [keySeedDeviceGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
+    simp only [keySeedDeviceGame, pmf_norm, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
     iterate 3 refine PMF.bind_apply_le_on_support _ fun _ _ => ?_
-    simp only [observations, PMF.bind_map, Function.comp_def]
+    simp only [observations, pmf_norm]
     rw [PMF.bind_comm]
     exact PMF.bind_apply_le_on_support _ fun addr _ => two_guesses _ addr
   simpa only [Game.coe_succProbability, ENNReal.toReal_mul, ENNReal.toReal_inv,
@@ -396,7 +391,7 @@ theorem keySeedQueryHit_le (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (a b n j : ℕ) :
     (Game.succProbability (C.keySeedQueryHit s base a b n j) : ℝ) ≤ 1 / 2 ^ 256 := by
   have bound : C.keySeedQueryHit s base a b n j true ≤ (2 ^ 256 : ℝ≥0∞)⁻¹ := by
-    simp only [keySeedQueryHit, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    simp only [keySeedQueryHit, pmf_norm]
     iterate 4 refine PMF.bind_apply_le_on_support _ fun _ _ => ?_
     exact PMF.bind_apply_le_on_support _ fun K _ => changed_keySeed_le C s _ (Fin.append _ K) _
   simpa only [Game.coe_succProbability, ENNReal.toReal_inv, ENNReal.toReal_pow,

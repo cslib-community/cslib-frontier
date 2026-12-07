@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
@@ -796,26 +795,24 @@ private theorem uniform_split_publicKey {m n w : ℕ} :
     simp [pow_succ]
 
 private theorem uniform_split_lweMatrix {m n w : ℕ} :
-    (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))).map
-      (fun M => ((⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ : PublicKey n m w),
-        (⟨fun i => M i.succ 0, M 0 0⟩ : Ciphertext m w))) =
-      (PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
-        (PMF.uniformOfFintype (Ciphertext m w)).map fun c => (pk, c) := by
-  relabel_uniform (fun (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) =>
-    ((⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩ : PublicKey n m w),
-      (⟨fun i => M i.succ 0, M 0 0⟩ : Ciphertext m w)))
-  · intro M₁ M₂ h
-    obtain ⟨hpk, hc⟩ := Prod.mk.inj h
-    ext i j
-    refine Fin.cases
-      (Fin.cases (congrArg Ciphertext.scalar hc)
-        (fun c => congrFun (congrArg PublicKey.syndrome hpk) c) j)
-      (fun r => Fin.cases (congrFun (congrArg Ciphertext.vector hc) r)
-        (fun c => congrFun (congrFun (congrArg PublicKey.matrix hpk) r) c) j) i
-  · simp only [Fintype.card_prod, Fintype.ofEquiv_card]
-    rw [Fintype.card_congr Matrix.of.symm, Fintype.card_congr Matrix.of.symm]
-    simp
-    ring
+    ((PMF.uniformOfFintype (PublicKey n m w)).bind fun pk =>
+      (PMF.uniformOfFintype (Ciphertext m w)).map fun c =>
+        (_root_.Matrix.of (Fin.cons (Fin.cons c.scalar pk.syndrome)
+          (fun i => Fin.cons (c.vector i) (pk.matrix i))) :
+            _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) =
+      PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) := by
+  relabel_uniform
+    (Equiv.mk
+      (fun p : PublicKey n m w × Ciphertext m w =>
+        _root_.Matrix.of (Fin.cons (Fin.cons p.2.scalar p.1.syndrome)
+          (fun i => Fin.cons (p.2.vector i) (p.1.matrix i))))
+      (fun M => (⟨fun i j => M i.succ j.succ, fun j => M 0 j.succ⟩,
+        ⟨fun i => M i.succ 0, M 0 0⟩))
+      (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => by ext <;> simp)
+      (fun M => by
+        ext i j
+        refine Fin.cases (Fin.cases rfl (fun _ => rfl) j)
+          (fun _ => Fin.cases rfl (fun _ => rfl) j) i))
 
 private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
     (adversary : Encryption.Adversary) (security : ℕ) :
@@ -835,10 +832,8 @@ private theorem distinguishingGame_realEnsemble (n m w η : ℕ → ℕ)
     LWE.eval_sampleVector, ProbComp.eval_uniform]
   rw [PMF.pi_fin_succ (m security) (LWE.noiseLaw (w security) (η security)),
     ← LWE.eval_errorVector_mod (m security) (w security) (η security)]
-  simp only [LWE.noiseLaw, PMF.bind_map, PMF.bind_bind, Function.comp_def,
-    Fin.cons_zero, Fin.cons_succ]
+  simp only [LWE.noiseLaw, pmf_norm, Fin.cons_zero, Fin.cons_succ]
   rw [← uniform_split_publicKey (m := m security) (n := n security) (w := w security)]
-  simp only [PMF.bind_map, Function.comp_def]
   pmf_swap
 
 private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
@@ -850,31 +845,18 @@ private theorem distinguishingGame_uniformEnsemble (n m w : ℕ → ℕ)
           fun guess => guess ^^ bit) := by
   simp only [distinguishingGame_eq_bind, lweDistinguisher, LWE.uniformEnsemble, idealCipherGame,
     pmf_norm, lweExtractPublicKey_toBinary, lweExtractChallenge_toBinary, ProbComp.eval_uniform]
-  calc
-    _ = ((PMF.uniformOfFintype (PublicKey (n security) (m security) (w security))).bind fun pk =>
-          (PMF.uniformOfFintype (Ciphertext (m security) (w security))).map fun c => (pk, c)).bind
-        (fun p =>
-          (ProbComp.eval (adversary.choose security (serializePublicKey p.1))).bind fun choice =>
-            (PMF.uniformOfFintype Bool).bind fun bit =>
-              (ProbComp.eval (adversary.guess security (Encryption.ChoiceOut.state choice)
-                (serializeCiphertext ⟨p.2.vector, p.2.scalar + LWE.encodeBit (w security)
-                  (if bit then Encryption.ChoiceOut.msg₁ choice
-                    else Encryption.ChoiceOut.msg₀ choice)⟩))).bind fun guess =>
-                PMF.pure (guess ^^ bit)) := by
-      rw [← uniform_split_lweMatrix, PMF.bind_map]
-      rfl
-    _ = _ := by
-      simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def]
-      pmf_swap with bit pk choice
-      let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
-      let pad := LWE.encodeBit (w security) msg
-      let shiftEquiv :
-          Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=
-        { toFun := fun c => ⟨c.vector, c.scalar + pad⟩
-          invFun := fun c => ⟨c.vector, c.scalar - pad⟩
-          left_inv := fun _ => by ext <;> simp
-          right_inv := fun _ => by ext <;> simp }
-      relabel_uniform shiftEquiv
+  rw [← uniform_split_lweMatrix]
+  simp only [pmf_norm, _root_.Matrix.of_apply, Fin.cons_zero, Fin.cons_succ]
+  pmf_swap with bit pk choice
+  let msg := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+  let pad := LWE.encodeBit (w security) msg
+  let shiftEquiv :
+      Ciphertext (m security) (w security) ≃ Ciphertext (m security) (w security) :=
+    { toFun := fun c => ⟨c.vector, c.scalar + pad⟩
+      invFun := fun c => ⟨c.vector, c.scalar - pad⟩
+      left_inv := fun _ => by ext <;> simp
+      right_inv := fun _ => by ext <;> simp }
+  relabel_uniform shiftEquiv
 
 /-- The statistical hiding error `sqrt(2 ^ (w * n) / 2 ^ m)` from replacing `(A, eᵀ A)` by uniform
 `(A, u)`. -/

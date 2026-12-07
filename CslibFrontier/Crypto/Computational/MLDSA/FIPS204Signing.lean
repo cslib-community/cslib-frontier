@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Definitions of FIPS 204 signing and the strong chosen-message forgery experiment
@@ -873,7 +874,7 @@ private theorem first_request {State : Type} (K : Xofs) (s : Level)
   simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun ⟨q, st⟩ => ?_)
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, Xofs.signingOracle,
-    PMF.bind_map, PMF.map_bind, Xofs.continueFirstSigning, Xofs.signAndLog, Function.comp_def]
+    pmf_norm, Xofs.continueFirstSigning, Xofs.signAndLog]
 
 /-- Refresh the Algorithm 29 row in the first signing request of a chosen-message run.
 The adversary chooses the query from the generated public key and earlier raw SHAKE256
@@ -902,19 +903,16 @@ theorem refreshFirstRequest_sufCmaGame {State : Type} (H : Xofs) (s : Level) (se
     funext fun _ => H.h256.read_fill_of_le seen t le_rfl
   have expand (t : digestRows s → FixedBytes 221) :=
     first_request (H.withExpansionRows s seen t) s (choose prior) next
-  simp only [same, expand, Xofs.keyExperiment, setup_off_rows, PMF.monad_bind_eq_bind]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (digestRows s → FixedBytes 221))
-    (PMF.uniformOfFintype (FixedBytes 32))]
-  refine congrArg (PMF.bind _) (funext fun seed => ?_)
+  simp only [same, expand, Xofs.keyExperiment, setup_off_rows, pmf_norm]
+  symm
+  pmf_swap with seed
   cases hg : H.keyGen s seed with
   | none => simp
   | some keys =>
-    rw [PMF.bind_comm (PMF.uniformOfFintype (digestRows s → FixedBytes 221))
-      (choose prior keys.publicKey).eval]
-    refine congrArg (PMF.bind _) (funext fun ⟨q, st⟩ => ?_)
-    rw [PMF.bind_comm (PMF.uniformOfFintype (digestRows s → FixedBytes 221))
-      (PMF.uniformOfFintype (FixedBytes 32))]
-    exact congrArg (PMF.bind _) (funext fun rnd => refreshFirstSign_bind hg seen q rnd
-      fun t ans => (H.withExpansionRows s seen t).continueFirstSigning s keys q ans (next st))
+    dsimp only
+    pmf_swap with qs rnd
+    rcases qs with ⟨q, st⟩
+    exact (refreshFirstSign_bind hg seen q rnd fun t ans =>
+      (H.withExpansionRows s seen t).continueFirstSigning s keys q ans (next st)).symm
 
 end Cslib.Crypto.MLDSA.FIPS204

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Bind
@@ -170,7 +171,7 @@ theorem uniformPrefixes_publicKeyHash (base : Xofs) (s : Level) (seed : FixedByt
     rw [independent_tables]
     exact PMF.bind_comm U U _
   rw [tables]
-  simp only [PMF.map_bind, PMF.bind_bind, PMF.map_comp, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
   congr 1
   funext t
   simpa only [pub, Option.map_map, Function.comp_def] using
@@ -207,7 +208,7 @@ theorem uniformPrefixes_publicKeyPrefix_le (base : Xofs) (s : Level) {a b : ℕ}
   let test (result : Option (List Byte × List Byte)) :=
     result.any fun p => decide (p.2 = p.1.take 64)
   have eq := congrArg (PMF.map test) (uniformPrefixes_publicKeyHash base s seed ha hb)
-  simp only [PMF.map_comp, PMF.map_bind, Function.comp_def] at eq
+  simp only [pmf_norm] at eq
   have realize (H : Xofs) :
       PMF.pure (test ((H.keyGen s seed).map fun k =>
         (k.publicKey, H.h256.readBytes k.publicKey 64))) =

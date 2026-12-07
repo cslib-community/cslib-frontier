@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.ProgrammedContinuation
 -- Reads private `simulated`, `simulated_eq_run`, `simulated_gap`, and `prefixRun` internals.
 import all CslibFrontier.Crypto.Computational.MLDSA.ProgrammedContinuation
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Adaptive ML-DSA signing simulation
@@ -52,9 +53,9 @@ private theorem mixed_all_native (C : QuantumSigningForger) (s : Level) (H : Xof
     C.mixed s H A keys sk prog n D d log rows =
       C.expansionContinuation s (H.withDigestRegister s D) A keys prog d log rows := by
   simp only [mixed, prefixRun, prefixInteraction, cut_at_budget prog n calls,
-    OracleComp.run_interpret_map, PMF.monad_map_eq_map, PMF.bind_map, Prod.map_fst,
-    Prod.map_snd, id_eq, Function.comp_def, resumeProgram,
-    simulated, expansionContinuation, scored, POVM.measureDensity_const, PMF.monad_pure_eq_pure]
+    OracleComp.run_interpret_map, pmf_norm, Prod.map_fst,
+    Prod.map_snd, id_eq, resumeProgram,
+    simulated, expansionContinuation, scored, POVM.measureDensity_const]
 
 private theorem mixed_all_simulated (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (sk : PrivateKey s) (prog : C.Program Forgery)
@@ -73,16 +74,15 @@ private theorem mixed_all_simulated (C : QuantumSigningForger) (s : Level) (H : 
             C.simulated s H A sk keys.publicKey (k r) D st l := by
       rw [mixed, prefixRun_step C s G keys k 0 0 push]
       simp only [OracleComp.withSampleListWhen, skip, Bool.false_eq_true, ↓reduceIte, StateT.run,
-        PMF.bind_map, Function.comp_def]
+        pmf_norm]
       exact congrArg (PMF.bind _ ·) (funext fun ⟨r, dev, l⟩ => ih r dev l rows)
     rcases cmd with coin | op | q
     · rw [step rfl rfl]
       simp [signingCommand, OracleComp.sumHandler, StateT.lift, simulated, pmf_norm]
     · rw [step rfl rfl]
-      simp only [signingCommand, deviceCommand, OracleComp.sumHandler, PMF.bind_map,
-        Function.comp_def, simulated, G]
+      simp only [signingCommand, deviceCommand, OracleComp.sumHandler, pmf_norm, simulated, G]
     · simp only [mixed, prefixRun, prefixInteraction, cut, PFunctor.FreeM.pure_eq_pure,
-        OracleComp.run_interpret_pure, PMF.monad_pure_eq_pure, PMF.pure_bind, resumeProgram]
+        OracleComp.run_interpret_pure, pmf_norm, resumeProgram]
 
 -- Cutting one signing request later executes the stopped request and cuts its continuation
 -- at the next one. If the forger already returned, both cuts retain the same forgery.
@@ -117,7 +117,7 @@ private theorem mixed_succ (C : QuantumSigningForger) (s : Level) (H : Xofs)
       C.prefixRun s (H.withDigestRegister s D) keys prog i d log rows
         (C.nativeThenSimulated s H A keys sk D) := by
   rw [mixed, prefixRun, prefixInteraction, cut_succ]
-  simp only [OracleComp.run_interpret_bind, PMF.monad_bind_eq_bind, PMF.bind_bind]
+  simp only [OracleComp.run_interpret_bind, pmf_norm]
   apply congrArg (PMF.bind _ ·)
   funext ⟨x, ⟨dev, l⟩, t⟩
   cases x with
@@ -219,9 +219,9 @@ private theorem hybrid_adjacent (C : QuantumSigningForger) (s : Level) (H : Xofs
   let start (rs : Fin n → Row s) := (maskList s 814).bind fun ys => U.bind (trial rs ys 0)
   have read : S.bind start = law (i.val + 1) := by
     dsimp only [start, law, fixedHybrid]
-    rw [PMF.bind_comm S U]
-    simp_rw [PMF.bind_comm (maskList s 814) U, PMF.bind_comm S U]
-    exact congrArg (PMF.bind U ·) (funext fun D => C.mixed_read_window s H keys sk A key mat i D)
+    pmf_hoist U
+    pmf_swap with D
+    exact C.mixed_read_window s H keys sk A key mat i D
   have erase : |prob (law i) - prob middle| ≤ 814 * (4 * qH * √δ + (n + 2) * δ) := by
     rw [abs_sub_comm]
     exact abs_common_bind S _ _ fun rs =>
@@ -262,7 +262,7 @@ private theorem seeded_all_native (C : QuantumSigningForger) (s : Level) (base :
       (PMF.uniformOfFintype (FixedBytes 32)).bind (C.seededHybrid s n n H)) =
       C.freshExpansionGame s base a b := by
   rw [C.freshExpansionGame_eq_expansionContinuation s base a b calls]
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp only [pmf_norm]
   apply average_register s base ha hb
   intro H seed
   simp only [seededHybrid, Xofs.keyGen_withDigestRegister]
@@ -274,7 +274,7 @@ private theorem seeded_all_native (C : QuantumSigningForger) (s : Level) (base :
       rw [pk, take_encodePublic, mat]
     simp only [sk, pub, Xofs.expandA_congr (K := H.withDigestRegister s _) (H := H) rfl s,
       fixedHybrid, C.mixed_all_native s H pair.A keys _ _ n (calls keys.publicKey)]
-    rw [PMF.bind_comm]
+    pmf_swap
 
 private theorem seeded_all_simulated (C : QuantumSigningForger) (s : Level) (base : Xofs)
     {a b : ℕ} (ha : s.commitmentInputBits ≤ a) (hb : digestBytes s ≤ b) (n : ℕ) :
@@ -297,8 +297,7 @@ private theorem seeded_all_simulated (C : QuantumSigningForger) (s : Level) (bas
     refine congrArg (PMF.bind (PMF.uniformOfFintype (Register s)) ·) (funext fun D => ?_)
     have expand : (H.withDigestRegister s D).expandA s rho.toList = some pair.A :=
       (Xofs.expandA_congr (H := H) rfl s _).trans mat
-    simp only [freshMaskSigning, key, expand, runProgrammed, runSigningProgram,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+    simp only [freshMaskSigning, key, expand, runProgrammed, runSigningProgram, pmf_norm]
     exact C.simulated_eq_run s H (H.withDigestRegister s D) pair.A _ keys.publicKey
       (C.program keys.publicKey) D C.initialDevice ⟨_, [], [], .initial, by simp, by simp⟩ rfl
 

@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Computational.TwoStage
-public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
+import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Regev public-key encryption
@@ -224,11 +226,8 @@ private theorem lorRun_map_eq {γ : Type} [Finite γ] (D : PMF γ) (answer : Boo
     simp [lorRun, lorRunRows, hpi]
   | succ q ih =>
     rw [pi_fin_succ]
-    simp only [lorRun, lorRunRows, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def, ih,
-      PMF.bind_bind, Fin.tail_cons, Fin.cons_zero]
-    rw [PMF.bind_comm]
-    congr 1 with first : 1
-    rw [PMF.bind_comm]
+    simp only [lorRun, lorRunRows, pmf_norm, ih, Fin.tail_cons, Fin.cons_zero]
+    pmf_swap
 
 /-- Rows can be transformed before or inside the interaction. -/
 private theorem lorRunRows_comp {γ δ : Type} (answer : Bool → δ → Ciphertext n w) (f : γ → δ)
@@ -276,10 +275,8 @@ private theorem lorGame_uniform_eq_bind (Q : ℕ) (adversary : LoRAdversary n m 
         (PMF.uniformOfFintype (Matrix (Fin Q) (Fin m) Bool)).bind fun X =>
           maskedGuess Q adversary bit
             (A, X.map (fun bit => (bit.toNat : ZMod (2 ^ w))) * A) := by
-  simp only [lorGame, maskedGuess, eval_encrypt, PMF.monad_bind_eq_bind]
-  congr 1 with A : 1
-  rw [PMF.bind_comm]
-  congr 1 with state : 1
+  simp only [lorGame, maskedGuess, eval_encrypt, pmf_norm]
+  pmf_swap with A state
   rw [show PMF.uniformOfFintype (Matrix (Fin Q) (Fin m) Bool) =
       pi fun _ : Fin Q => PMF.uniformOfFintype (Fin m → Bool) from PMF.pi_uniformOfFintype.symm,
     lorRun_map_eq, PMF.bind_bind]
@@ -301,10 +298,8 @@ private theorem idealLorGame_eq_bind (Q : ℕ) (adversary : LoRAdversary n m w S
       (PMF.uniformOfFintype (PublicKey n m w)).bind fun A =>
         (PMF.uniformOfFintype (Matrix (Fin Q) (Fin (n + 1)) (ZMod (2 ^ w)))).bind fun U =>
           maskedGuess Q adversary bit (A, U) := by
-  simp only [idealLorGame, maskedGuess, PMF.monad_bind_eq_bind]
-  congr 1 with A : 1
-  rw [PMF.bind_comm]
-  congr 1 with state : 1
+  simp only [idealLorGame, maskedGuess, pmf_norm]
+  pmf_swap with A state
   rw [show PMF.uniformOfFintype (Matrix (Fin Q) (Fin (n + 1)) (ZMod (2 ^ w))) =
       pi fun _ : Fin Q => PMF.uniformOfFintype (Ciphertext n w) from PMF.pi_uniformOfFintype.symm]
   have hmap := lorRun_map_eq (PMF.uniformOfFintype (Ciphertext n w))
@@ -376,8 +371,7 @@ theorem lorGame_ofChallenge (keys : PMF (PublicKey n m w))
     lorGame keys 1 (LoRAdversary.ofChallenge adversary) bit =
       challengeGame keys adversary bit := by
   simp only [lorGame, challengeGame, Game.withSetup, lrExperiment, LoRAdversary.ofChallenge,
-    lorRun, ↓reduceIte, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.pure_bind, PMF.bind_bind,
-    Function.comp_def, ProbComp.eval_bind]
+    lorRun, ↓reduceIte, pmf_norm]
 
 /-- Single-challenge security under a uniform public matrix: advantage at most
 `sqrt(2 ^ ((n + 1) * w) / 2 ^ m)`. -/
@@ -400,7 +394,7 @@ theorem lorGame_eq_bind_lorDistinguisher (keys : PMF (PublicKey n m w)) (Q : ℕ
     (adversary : LoRAdversary n m w State) (bit : Bool) :
     lorGame keys Q adversary bit = keys.bind (lorDistinguisher Q adversary bit) := by
   refine congrArg keys.bind (funext fun A => ?_)
-  simp only [lorDistinguisher, lorGame, PMF.monad_bind_eq_bind, PMF.pure_bind]
+  simp only [lorDistinguisher, lorGame, pmf_norm]
 
 /-- Concrete adaptive `Q`-query left-or-right security under the actual public-key law: the
 advantage is at most the decision-LWE advantages of `lorDistinguisher Q adversary false` and

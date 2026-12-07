@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.AdaptiveKeySeed
 -- Reads private `Test`, `hit`, `changed`, `gap`, and `gap_bind_le`.
 import all CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Tactic.PMFSwap
 
@@ -91,9 +92,9 @@ private theorem maskStreams_off_length {a b n : ℕ} (base : Xofs) (ha : 528 ≤
   fun x len => maskStreams_off base ha t T₁ T₂ rows x fun p h => len (h ▸ maskWord_length t p)
 
 -- A fixed raw word can intersect the reserved rows at only one 64-byte seed.
-private noncomputable def prefixSeed (x : List Bool) : FixedBytes 64 := by
-  classical
-  exact if h : ∃ r : FixedBytes 64, ∃ y, Keccak.bytesToBitsLE r.toList ++ y = x
+private noncomputable def prefixSeed (x : List Bool) : FixedBytes 64 :=
+  open Classical in
+  if h : ∃ r : FixedBytes 64, ∃ y, Keccak.bytesToBitsLE r.toList ++ y = x
   then h.choose else 0
 
 private theorem prefixSeed_append (r : FixedBytes 64) (y : List Bool) :
@@ -524,10 +525,9 @@ private theorem privateMaskSeedGame_eq_tape (C : QuantumSigningForger) (s : Leve
     C.privateMaskSeedGame s base a b =
       (PMF.uniformOfFintype (Fin n → FixedBytes 64)).bind fun t =>
         (base.uniformPrefixes a b).bind fun H => C.maskTapeScore H s (List.ofFn t) := by
-  simp only [privateMaskSeedGame, maskTapeScore, PMF.monad_bind_eq_bind]
+  simp only [privateMaskSeedGame, maskTapeScore, pmf_norm]
   symm
-  pmf_swap with H
-  pmf_swap with seed
+  pmf_swap with H seed
   simp only [scoreTranscript, withTrialSetup]
   cases hg : H.keyGen s seed with
   | none => simp
@@ -566,7 +566,7 @@ private theorem dist_privateMaskSeedGame_maskExpansionGame (C : QuantumSigningFo
     C.maskTapeScore H s (List.ofFn t)
   have eq : C.maskExpansionGame s base (b := b) ha hsize =
       ((PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)).map DFunLike.coe).bind run := by
-    simp only [maskExpansionGame, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+    simp only [maskExpansionGame, pmf_norm]
     exact congrArg (PMF.bind _ ·) (funext fun t =>
       uniform_maskStreams base ha t fun H => C.maskTapeScore H s (List.ofFn t))
   rw [C.privateMaskSeedGame_eq_tape s base a b hn, eq, dist_comm]
@@ -606,9 +606,9 @@ private theorem uniform_expansionTranscript (C : QuantumSigningForger) (s : Leve
   have project (r : MaskInput n × Fin b → Byte) :
       slotRows (fun v => r (restrict v)) = slotRow hb r := rfl
   rw [← PMF.uniformOfFintype_map_equiv (slotRows (n := n) (b := maskPolyBytes s)),
-    ← PMF.uniformOfFintype_pi_map_comp_embedding (α := Byte) restrict,
-    PMF.map_comp, PMF.bind_map] at law
-  simpa only [expansionTranscript, freshExpansionTranscript, Function.comp_def, project] using law
+    ← PMF.uniformOfFintype_pi_map_comp_embedding (α := Byte) restrict] at law
+  simp only [pmf_norm] at law
+  simpa only [expansionTranscript, freshExpansionTranscript, project] using law
 
 private noncomputable def expansionSetup {α : Type} {a b n : ℕ}
     (run : Table a b → Table a b → (MaskInput n × Fin b → Byte) → FixedBytes 32 → PMF α) :
@@ -625,12 +625,9 @@ private theorem freshExpansionGame_eq_setup (C : QuantumSigningForger) (s : Leve
       expansionSetup (a := a) (b := b) (n := n) fun T₁ T₂ rows seed =>
         let H := streams base T₁ T₂
         C.expansionScore H H s seed (List.ofFn (slotRow hb rows)) := by
-  simp only [freshExpansionGame, expansionSetup, PMF.monad_bind_eq_bind, ← sample_streams,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Table a b)) ·) (funext fun T₁ =>
-    congrArg (PMF.bind (PMF.uniformOfFintype (Table a b)) ·) (funext fun T₂ => ?_))
+  simp only [freshExpansionGame, expansionSetup, ← sample_streams, pmf_norm]
   symm
-  pmf_swap with seed
+  pmf_swap with T₁ T₂ seed
   simp only [expansionScore, scoreTranscript, withTrialSetup]
   let H := streams base T₁ T₂
   cases hkey : (streams base T₁ T₂).keyGen s seed with
@@ -677,7 +674,7 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
           let G := maskStreams base ha t T₁ T₂ rows
           scoreTranscript G s SignedMatrixTrial.newDigestWin (G.keyGen s seed)
             (fun keys => C.seedTapeTranscript G s keys (List.ofFn t)) := by
-      simp only [shared, maskExpansionGame, maskTapeScore, expansionSetup, PMF.monad_bind_eq_bind]
+      simp only [shared, maskExpansionGame, maskTapeScore, expansionSetup]
       pmf_swap
     rw [reord]
     simp only [middle, expansionSetup, PMF.monad_bind_eq_bind]
