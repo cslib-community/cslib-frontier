@@ -677,10 +677,6 @@ end Shapes
 
 section Counting
 
-private theorem mem_nbrRel_self (R : ι → ι → Prop) [DecidableRel R] [Fintype ι]
-    (hRr : ∀ i, R i i) (B : ι) : B ∈ nbrRel R {B} :=
-  mem_filter.2 ⟨mem_univ _, B, mem_singleton_self B, hRr B⟩
-
 private theorem nbrRel_insert (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι] [Fintype ι]
     (C : ι) (I : Finset ι) :
     nbrRel R (insert C I) = nbrRel R {C} ∪ nbrRel R I := by

@@ -641,7 +641,8 @@ theorem accepts_iff_exists_realizable_of_emptyStackHalt {M : AuxPDA k Bool Stack
 
 /-- Normalize an `AuxPDA` so every halted computation path ends with an empty stack: add one
 stack-draining state (`none : Option State`) entered whenever the original machine would halt,
-popping until the stack is empty without moving any tape heads or emitting output. -/
+popping until the stack is empty, then taking one final step to halt. All drain steps leave the
+tapes, head positions, and output unchanged. -/
 def withEmptyStackHalt {Symbol : Type*} (M : AuxPDA k Symbol StackSym State) :
     AuxPDA k Symbol StackSym (Option State) where
   q₀ := some M.q₀
@@ -657,12 +658,24 @@ def withEmptyStackHalt {Symbol : Type*} (M : AuxPDA k Symbol StackSym State) :
             output := orig.tape.output
             state := some orig.tape.state }
     | none =>
-      act.tape =
-        { inputTape := 0
-          workTapes := fun _ => (none, 0)
-          output := none
-          state := if top.isSome then some none else none } ∧
+      act.tape = Turing.Action.idle (if top.isSome then some none else none) ∧
       act.stackOp = if top.isSome then .pop else .stay
+
+private lemma withEmptyStackHalt_drain_step_iff {Symbol : Type*} {input : List Symbol}
+    {M : AuxPDA k Symbol StackSym State} {c c' : Cfg k Symbol StackSym (Option State) input}
+    (hc : c.tapes.state = some none) :
+    M.withEmptyStackHalt.Step c c' ↔
+      c' = ⟨c.tapes.withState (if c.stack.isEmpty then none else some none), c.stack.tail⟩ := by
+  simp only [Step, withEmptyStackHalt, hc, Action.apply?_eq_some_iff]
+  constructor
+  · rintro ⟨act, ⟨htape, hop⟩, stack', hstack, rfl⟩
+    cases hs : c.stack <;>
+      simp_all [Cfg.topSym, Turing.Action.apply_idle]
+  · rintro rfl
+    refine ⟨⟨Turing.Action.idle (if c.topSym.isSome then some none else none),
+      if c.topSym.isSome then .pop else .stay⟩, ⟨rfl, rfl⟩, c.stack.tail, ?_, ?_⟩
+    · cases hs : c.stack <;> simp [Cfg.topSym, hs]
+    · cases hs : c.stack <;> simp [Cfg.topSym, hs, Turing.Action.apply_idle]
 
 private def liftCfgToDrain {Symbol : Type*} {input : List Symbol}
     (c : Cfg k Symbol StackSym State input) :
@@ -680,9 +693,7 @@ private lemma withEmptyStackHalt_step_cases {Symbol : Type*} {input : List Symbo
     (h : M.withEmptyStackHalt.Step c₁ c₂) :
     (c₁.tapes.state = none ∧ c₂ = c₁) ∨
     (c₁.tapes.state = some none ∧
-      c₂.tapes.workTapes = c₁.tapes.workTapes ∧
       c₂.tapes.workTapePos = c₁.tapes.workTapePos ∧
-      c₂.tapes.inputPos = c₁.tapes.inputPos ∧
       c₂.tapes.output = c₁.tapes.output ∧
       ((c₁.stack = [] ∧ c₂.tapes.state = none ∧ c₂.stack = []) ∨
        (∃ γ rest, c₁.stack = γ :: rest ∧ c₂.tapes.state = some none ∧ c₂.stack = rest))) ∨
@@ -694,24 +705,12 @@ private lemma withEmptyStackHalt_step_cases {Symbol : Type*} {input : List Symbo
     cases qs with
     | none =>
       right; left
-      simp only [Step, withEmptyStackHalt, hs] at h
-      obtain ⟨act, ⟨htape, hop⟩, hact⟩ := h
-      obtain ⟨stack', hstack, rfl⟩ := Action.apply?_eq_some_iff.mp hact
-      refine ⟨rfl, funext fun i => by simp [Turing.Action.apply, htape],
-        funext fun i => by simp [Turing.Action.apply, htape],
-        by simp [Turing.Action.apply, htape], by simp [Turing.Action.apply, htape], ?_⟩
-      · cases hst : c₁.stack with
-        | nil =>
-          left
-          simp only [Cfg.topSym, hst, List.head?_nil, Option.isSome_none, Bool.false_eq_true,
-            ↓reduceIte] at htape hop
-          rw [hop, hst, StackOp.apply?_stay, Option.some.injEq] at hstack
-          exact ⟨rfl, by simp [Turing.Action.apply, htape], hstack.symm⟩
-        | cons γ rest =>
-          right
-          simp only [Cfg.topSym, hst, List.head?_cons, Option.isSome_some, ↓reduceIte] at htape hop
-          rw [hop, hst, StackOp.apply?_pop_cons, Option.some.injEq] at hstack
-          exact ⟨γ, rest, rfl, by simp [Turing.Action.apply, htape], hstack.symm⟩
+      rw [(withEmptyStackHalt_drain_step_iff hs).mp h]
+      refine ⟨rfl, rfl, rfl, ?_⟩
+      cases hst : c₁.stack with
+      | nil => exact .inl ⟨rfl, by simp [Turing.Cfg.withState], by simp⟩
+      | cons γ rest =>
+        exact .inr ⟨γ, rest, rfl, by simp [Turing.Cfg.withState], by simp⟩
     | some q =>
       right; right
       simp only [Step, withEmptyStackHalt, hs] at h
@@ -736,7 +735,7 @@ theorem withEmptyStackHalt_halted_stack_nil {Symbol : Type*} {input : List Symbo
   | snoc q c hc ih =>
     intro h0 hlast
     rcases withEmptyStackHalt_step_cases hc with
-      ⟨hq, rfl⟩ | ⟨-, -, -, -, -, ⟨-, -, hcStack⟩ | ⟨_, _, -, hstate, -⟩⟩ | ⟨-, -, -, q', hq'⟩
+      ⟨hq, rfl⟩ | ⟨-, -, -, ⟨-, -, hcStack⟩ | ⟨_, _, -, hstate, -⟩⟩ | ⟨-, -, -, q', hq'⟩
     · simpa using ih (by simpa using h0) hq
     · simpa using hcStack
     · simp [Cfg.Halted, Turing.Cfg.Halted, hstate] at hlast
@@ -753,29 +752,19 @@ private theorem withEmptyStackHalt_drain_from {Symbol : Type*} {input : List Sym
   | h c ih =>
     cases hst : c.stack with
     | nil =>
-      let act : AuxPDA.Action k Symbol StackSym (Option State) :=
-        ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }, .stay⟩
-      let c' : Cfg k Symbol StackSym (Option State) input := ⟨act.tape.apply c.tapes, []⟩
-      have hstep : M.withEmptyStackHalt.Step c c' := by
-        simp only [Step, withEmptyStackHalt, hc]
-        refine ⟨act, ⟨by simp [act, Cfg.topSym, hst], by simp [act, Cfg.topSym, hst]⟩, ?_⟩
-        exact Action.apply?_eq_some_iff.mpr ⟨[], by simp [act, hst], rfl⟩
-      exact ⟨runPathOfStep hstep, rfl, rfl, rfl, rfl, List.append_nil c.tapes.output⟩
+      have hstep : M.withEmptyStackHalt.Step c ⟨c.tapes.withState none, []⟩ :=
+        (withEmptyStackHalt_drain_step_iff hc).mpr (by rw [hst]; rfl)
+      exact ⟨runPathOfStep hstep, rfl, rfl, rfl, rfl, rfl⟩
     | cons γ rest =>
-      let act : AuxPDA.Action k Symbol StackSym (Option State) :=
-        ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := some none },
-          .pop⟩
-      let c₁ : Cfg k Symbol StackSym (Option State) input := ⟨act.tape.apply c.tapes, rest⟩
-      have hstep : M.withEmptyStackHalt.Step c c₁ := by
-        simp only [Step, withEmptyStackHalt, hc]
-        refine ⟨act, ⟨by simp [act, Cfg.topSym, hst], by simp [act, Cfg.topSym, hst]⟩, ?_⟩
-        exact Action.apply?_eq_some_iff.mpr ⟨rest, by simp [act, hst], rfl⟩
+      let c₁ : Cfg k Symbol StackSym (Option State) input := ⟨c.tapes.withState (some none), rest⟩
+      have hstep : M.withEmptyStackHalt.Step c c₁ :=
+        (withEmptyStackHalt_drain_step_iff hc).mpr (by rw [hst]; rfl)
       have hlt : c₁.stack.length < c.stack.length := by
         rw [hst]
         exact Nat.lt_succ_self rest.length
       obtain ⟨q, hqHead, hqLen, hqHalt, hqStack, hqOut⟩ := ih c₁ hlt rfl
-      refine ⟨q.cons c (hqHead.symm ▸ hstep), rfl, by simp [hqLen, c₁], by simpa using hqHalt,
-        by simpa using hqStack, by simpa [c₁, act] using hqOut⟩
+      exact ⟨q.cons c (hqHead.symm ▸ hstep), rfl, by simp [hqLen, c₁],
+        by simpa using hqHalt, by simpa using hqStack, by simpa [c₁] using hqOut⟩
 
 private theorem withEmptyStackHalt_lift_running {Symbol : Type*} {input : List Symbol}
     (M : AuxPDA k Symbol StackSym State) (q : RelSeries (M.runningStepRel input)) :
@@ -842,7 +831,7 @@ private theorem withEmptyStackHalt_project {Symbol : Type*} {input : List Symbol
   | snoc r c hc ih =>
     obtain ⟨q, d, hnoPost, hvis, hnone, hdrain, hrun⟩ := ih (by simpa using hr)
     rcases withEmptyStackHalt_step_cases hc with
-      ⟨hrNone, rfl⟩ | ⟨hrDrain, _, hwp, _, hout, hcase⟩ | ⟨st, hrRun, hstep, q', hq'⟩
+      ⟨hrNone, rfl⟩ | ⟨hrDrain, hwp, hout, hcase⟩ | ⟨st, hrRun, hstep, q', hq'⟩
     · exact ⟨q, d, hnoPost,
         fun i => (hvis i).trans (visitedByTapeHead_snoc_of_pos_eq hc rfl i).symm,
         fun _ => by simpa using hnone hrNone,

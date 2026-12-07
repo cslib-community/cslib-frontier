@@ -148,7 +148,7 @@ theorem corner_arg_mem_reqCorner {p : Program signature n g} {root : Wire n g} {
     (ha : a ∈ selectedPins (p.lines k).op (fun s => cornerValue p b ((p.lines k).wires s))) :
     ((p.lines k).wires a, cornerValue p b ((p.lines k).wires a)) ∈ reqCorner p root b k := by
   classical
-  simp only [reqCorner, hk, ite_true, cornerArguments, argumentStates]
+  simp only [reqCorner, hk, ite_true, cornerArguments]
   exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
 /-! ### Cut gates and segment endpoints -/
 /-- Wire–value states requested at two or more distinct gates. -/
@@ -202,7 +202,7 @@ private theorem card_repeatStates_le_shared (p : Program signature n g) (root : 
   have hRep : 2 * (repeatStates p root).card ≤ ∑ key ∈ repeatStates p root, count key := by
     calc
       2 * (repeatStates p root).card = ∑ _key ∈ repeatStates p root, 2 := by
-        simp [Finset.sum_const, smul_eq_mul, mul_comm]
+        simp [Finset.sum_const, mul_comm]
       _ ≤ _ := Finset.sum_le_sum hTwo
   have hAllCard : (repeatStates p root).card + (allArgs p root \ repeatStates p root).card =
       (allArgs p root).card := by

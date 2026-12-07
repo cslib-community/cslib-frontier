@@ -1522,7 +1522,7 @@ theorem seq_whp {c U V w n_max base : ℕ}
           {tr | tr.maxSteps ≤ worstCaseTimeWhp c ∧
             tr.transcript = ((Dynamic.spec U V n_max).run (Dictionary.empty U) ops).2} := by
   intro C
-  obtain ⟨ν₀, τ_final, hhalts, heval₀, hsupp₀, hex, hsupp_fin, hfail, hsucc⟩ :=
+  obtain ⟨ν₀, τ_final, ⟨hhalts, heval₀, hsupp₀⟩, hex, hsupp_fin, hfail, hsucc⟩ :=
     C.seq_whp_ofFn outReg ops hx hfr (fun j => Fin.elim0 j) hz hv
   have hmod_fin := execWhpSteps_modifies hex (m₀ := x.mem) fun tr htr => by
     obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htr
@@ -1647,7 +1647,7 @@ theorem reachable_step_whp {c U V w n_max base : ℕ}
   intro C
   have hv_rel : (Dynamic.spec U V n_max).ValidOpSeq (Dictionary.empty U) ops :=
     ((Dynamic.spec U V n_max).validOpSeq_iff_validHistory (Dictionary.empty U) ops).mpr hv
-  obtain ⟨ν₀, τ_pref, hhalts₀, heval₀, hsupp₀, hex, hrep_pref, hseed_pref, _, _⟩ :=
+  obtain ⟨ν₀, τ_pref, ⟨hhalts₀, heval₀, hsupp₀⟩, hex, hrep_pref, hseed_pref, _, _⟩ :=
     C.seq_whp outReg ops hx hfr (fun j => Fin.elim0 j) hz hv_rel
   have htr_eq := hex.transcript_eq_ofFn (s := Dictionary.empty U) (acc := []) fun tr htr => by
     obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htr

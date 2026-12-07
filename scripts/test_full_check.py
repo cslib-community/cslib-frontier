@@ -49,6 +49,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Projection chain ratchet (changed modules)",
     "Projection chain report",
     "Dead code (changed files)",
+    "Hardness assumptions locator ratchet",
     "Documentation pins",
     "Playground Lean declaration links",
 })

@@ -162,6 +162,19 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_dead_code.py --base "$BASE"
+      # New named assumptions must verify their source locators before landing rather than adding
+      # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
+      # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
+      - name: "Hardness assumptions locator ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates

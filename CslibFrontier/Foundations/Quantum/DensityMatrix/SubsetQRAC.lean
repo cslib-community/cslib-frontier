@@ -481,7 +481,7 @@ theorem card_subset_le_of_qrac_avg {ι P : Type*} [Fintype ι] [Fintype P] [Deci
 
 /-- Pinsker's quadratic lower bound on the binary entropy gap in nats (`CoverThomas2006`),
 derived from `Cslib.Probability.two_mul_sq_le_binaryKL`. -/
-private theorem two_mul_sub_half_sq_le_log_two_sub_binEntropy {p : ℝ}
+theorem two_mul_sub_half_sq_le_log_two_sub_binEntropy {p : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     2 * (p - 1 / 2) ^ 2 ≤ Real.log 2 - Real.binEntropy p := by
   have h := two_mul_sq_le_binaryKL ⟨hp0, hp1⟩ (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num)

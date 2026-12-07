@@ -75,7 +75,7 @@ private theorem det_subsetZeta [CommRing R] (D : Finset (Finset κ)) :
   suffices (subsetZeta R D).toSquareBlock (fun S => OrderDual.toDual S.val.card) b = 1 by
     rw [this, det_one]
   ext ⟨S, hS⟩ ⟨U, hU⟩
-  simp only [toSquareBlock_def, Matrix.of_apply, subsetZeta, Matrix.one_apply, Subtype.mk.injEq]
+  simp only [toSquareBlock_def, Matrix.one_apply, Subtype.mk.injEq]
   refine if_congr ⟨fun h => ?_, fun h => by cases h; exact fun _ hx => hx⟩ rfl rfl
   have hcard : S.val.card = U.val.card := congrArg OrderDual.ofDual (hS.trans hU.symm)
   exact Subtype.ext (eq_of_subset_of_card_le h hcard.le).symm

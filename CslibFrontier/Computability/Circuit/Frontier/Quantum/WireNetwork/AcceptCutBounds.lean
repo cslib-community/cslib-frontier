@@ -8,27 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private `ActiveGate`, `evalAct` from `ActiveSplit` and private
--- `amplitude_cut_factorization`, `exists_lift_domRestrict_glue`, `realCutLeft`, `realCutRight`,
--- `run_ofLp_eq_matrix_apply`, `sum_prod_subtype_compl_one` from `Observables`.
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
-import all CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
-import CslibFrontier.Computability.Circuit.Quantum.Input
-import CslibFrontier.Computability.Communication.QuadFormSignRank
-import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
+public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
 import Mathlib.Data.Fintype.Sum
 
 /-!
 # Single-cut acceptance-probability, correlation, and sign-rank bounds
 
-Internal bilinear real factorization of single-qubit acceptance probabilities across any vertex cut
-`P` (`exists_quantumAcceptProb_affine_mul`), yielding single-cut `BQP` quadratic correlation
+Bilinear real factorization of single-qubit acceptance probabilities across any vertex cut `P`
+(`exists_quantumAcceptProb_affine_mul`), yielding single-cut `BQP` quadratic correlation
 (`sq_quantumCorrelation_mul_le_of_capped`) and `UQP` sign-rank (`signRank_uqp_le_of_capped`) bounds.
 -/
 
--- This proof-only companion is intentionally private; sibling WireNetwork modules use import all.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.Circuits.Frontier
 
@@ -77,7 +69,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
           ‖(C.matrix : Matrix _ _ ℂ) y (Quantum.glue e x x₀)‖ ^ 2 := by
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun y _ => ?_
-      rw [run_ofLp_eq_matrix_apply C _ y]
+      rw [Quantum.Circuit.run, Quantum.Circuit.eval_ket_apply]
       split_ifs <;> ring
     rw [quantumAcceptProb, Quantum.measureProb, hfilt_sum]
     simp_rw [hsplit _ (Quantum.glue e x x₀), norm_mul, mul_pow]
@@ -223,7 +215,7 @@ open Classical in
 inducing `X = {i | inVert ⟨e i, _⟩ ∈ P}`,
 `quantumCorrelation {x | BitString.quadForm Q x} prob ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
   4 * 4 ^ |G.edgeCut P|`. -/
-private theorem sq_quantumCorrelation_mul_le_of_capped {n N : ℕ}
+theorem sq_quantumCorrelation_mul_le_of_capped {n N : ℕ}
     {C : Quantum.Circuit N} {q_out : Fin N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A) (hqA : q_out ∈ A)
     {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}
@@ -290,7 +282,7 @@ private theorem sq_quantumCorrelation_mul_le_of_capped {n N : ℕ}
 open Classical in
 /-- Single-cut `UQP` sign-rank bound: if `quantumAcceptProb C q_out e x₀ x > θ ↔ f x = true`, then
 across any cut `P`, `signRank` across `(X, Xᶜ)` is at most `3 * 4 ^ |G.edgeCut P|`. -/
-private theorem signRank_uqp_le_of_capped {n N : ℕ}
+theorem signRank_uqp_le_of_capped {n N : ℕ}
     {C : Quantum.Circuit N} {q_out : Fin N} {e : Fin n ↪ Fin N} {x₀ : Fin N → Bool}
     {A : Set (Fin N)} (heA : Set.range e ⊆ A) (hqA : q_out ∈ A)
     {L : List (ActiveGate ↥A)} {inactU : {q : Fin N // q ∉ A} → unitaryGroup Bool ℂ}

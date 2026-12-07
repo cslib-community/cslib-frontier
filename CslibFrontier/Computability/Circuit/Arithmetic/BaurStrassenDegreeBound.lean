@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
+import CslibFrontier.Foundations.Data.Nat.Factorial
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.Sym.Card
 import Mathlib.FieldTheory.Fixed
@@ -4267,22 +4268,6 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} 
   (c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc).trans
     (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left 3 c.nonscalarMulCost_le_mulCost))
 
-private theorem half_pow_half_le_factorial (m : ℕ) : (m / 2) ^ (m / 2) ≤ Nat.factorial m := by
-  have hfact (t : ℕ) : Nat.factorial t = ∏ i ∈ Finset.range t, (i + 1) := by
-    induction t with
-    | zero => simp
-    | succ t iht => rw [Finset.prod_range_succ, ← iht, Nat.factorial_succ, mul_comm]
-  rw [hfact]
-  have hsplit : m = (m - m / 2) + m / 2 := by omega
-  conv_rhs => rw [hsplit, Finset.prod_range_add]
-  have hpos : 1 ≤ ∏ i ∈ Finset.range (m - m / 2), (i + 1) :=
-    Finset.one_le_prod fun i _ => Nat.succ_pos i
-  calc (m / 2) ^ (m / 2)
-      = 1 * ∏ _i ∈ Finset.range (m / 2), (m / 2) := by simp [Finset.prod_const]
-    _ ≤ (∏ i ∈ Finset.range (m - m / 2), (i + 1)) *
-          ∏ i ∈ Finset.range (m / 2), (m - m / 2 + i + 1) := by
-        refine Nat.mul_le_mul hpos (Finset.prod_le_prod fun i _ => by omega)
-
 /-- Asymptotic `Ω(m log m)` nonscalar multiplication lower bound for `esymm (Fin n) K k`:
 `(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where `m = min k (n - k)`. -/
 theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Type*} [CommRing K]
@@ -4297,7 +4282,7 @@ theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Typ
       calc 2 ^ (q * Nat.log 2 q)
           = (2 ^ Nat.log 2 q) ^ q := by rw [mul_comm, pow_mul]
         _ ≤ q ^ q := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 hq) q
-        _ ≤ Nat.factorial (min k (n - k)) := half_pow_half_le_factorial (min k (n - k))
+        _ ≤ Nat.factorial (min k (n - k)) := Nat.half_pow_half_le_factorial (min k (n - k))
         _ ≤ 2 ^ (3 * c.nonscalarMulCost) :=
             c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc
     exact (Nat.le_log_of_pow_le Nat.one_lt_two hpow).trans_eq (Nat.log_pow Nat.one_lt_two _)

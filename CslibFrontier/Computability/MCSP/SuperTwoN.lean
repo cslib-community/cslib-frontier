@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Computability.MCSP.MonotoneForest
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Computability.Circuit.Boolean.LinearHash
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
@@ -56,50 +57,16 @@ open Cslib.MCSP.TwoCornerStructure Cslib.MCSP.MonotoneForest
     (z : BitString m) : Bool :=
   b0 ^^ (a ⬝ᵥ z) ^^ ((c ⬝ᵥ z) && (d ⬝ᵥ z))
 
-private theorem complexity_affine_le {m : ℕ} (a : BitString m) (b0 : Bool) :
-    complexity interpretation (single fun z : BitString m => b0 ^^ (a ⬝ᵥ z)) ≤ 4 * m + 1 := by
-  classical
-  have : Std.Commutative Bool.xor := ⟨Bool.xor_comm⟩
-  have : Std.Associative Bool.xor := ⟨Bool.xor_assoc⟩
-  let indices : Finset (Fin m) := Finset.univ.filter fun i => a i = true
-  have hFold : ∀ (s : Finset (Fin m)) (z : BitString m),
-      s.fold Bool.xor b0 (fun i => z i) = (b0 ^^ ∑ i ∈ s, z i) := by
-    intro s z
-    induction s using Finset.induction_on with
-    | empty => simp only [Finset.fold_empty, Finset.sum_empty]; cases b0 <;> rfl
-    | @insert i s hi ih =>
-      rw [Finset.fold_insert hi, Finset.sum_insert hi, ih]
-      change (z i ^^ (b0 ^^ ∑ j ∈ s, z j)) = (b0 ^^ (z i + ∑ j ∈ s, z j))
-      rw [Bool.add_eq_xor]
-      exact Bool.xor_left_comm (z i) b0 (∑ j ∈ s, z j)
-  have hEq : (fun z : BitString m => b0 ^^ (a ⬝ᵥ z)) =
-      fun z => indices.fold Bool.xor b0 (fun i => z i) := by
-    funext z
-    rw [hFold, dotProduct, Finset.sum_filter]
-    congr 1
-    exact Finset.sum_congr rfl fun i _ => by cases a i <;> rfl
-  have hSyn : Synthesis interpretation (inputs m)
-      {fun z : BitString m => indices.fold Bool.xor b0 (fun i => z i)}
-      ((∑ _i ∈ indices, (0 + 4)) + 1) :=
-    Synthesis.finset_fold Bool.xor 4
-      (fun _ _ => (Synthesis.of_mem (by simp)).xor (Synthesis.of_mem (by simp)))
-      indices (.const b0) (fun i _ => Synthesis.of_mem ⟨i, rfl⟩)
-  rw [hEq]
-  refine hSyn.complexity_le.trans ?_
-  rw [Finset.sum_const, smul_eq_mul]
-  have hCard : indices.card ≤ m := (Finset.card_filter_le _ _).trans (by simp)
-  omega
-
 /-- Every `m`-variable rank-1 quadratic probe has De Morgan circuit complexity at most `12m + 8`. -/
 private theorem complexity_rankOneQuad_le {m : ℕ} (a : BitString m) (b0 : Bool)
     (c d : BitString m) :
     complexity interpretation (single (rankOneQuad a b0 c d)) ≤ 12 * m + 8 := by
   have hDot (v : BitString m) : complexity interpretation (single fun z => v ⬝ᵥ z) ≤ 4 * m + 1 := by
-    simpa only [Bool.false_xor] using complexity_affine_le v false
+    simpa only [Bool.false_xor] using complexity_affine_dot_le v false
   have hAnd : complexity interpretation (single fun z => c ⬝ᵥ z && d ⬝ᵥ z) ≤ 8 * m + 3 :=
     (complexity_and_le (fun z => c ⬝ᵥ z) (fun z => d ⬝ᵥ z)).trans
       (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add (hDot c) (hDot d)) 1) (by omega))
-  have hAff := complexity_affine_le a b0
+  have hAff := complexity_affine_dot_le a b0
   have hXor := complexity_xor_le (fun z => b0 ^^ (a ⬝ᵥ z)) (fun z => c ⬝ᵥ z && d ⬝ᵥ z)
   exact hXor.trans
     (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add hAff hAnd) 4) (by omega))

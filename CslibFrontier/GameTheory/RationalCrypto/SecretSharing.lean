@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 public import CslibFrontier.GameTheory.Strategic.Payoff
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Powerset
@@ -855,19 +856,16 @@ theorem hasBackwardInductionDominance_gradualReleaseGame (R : ReconstructionGame
           if r.val + 1 < T then R.prefs.uMinus else R.prefs.uAll := by
         rw [rampPayoffFrom_zero_eq_at R q _ i hall_r']
         split_ifs with hr1T
-        · have hsub : roundActive (Function.update s i r') (r.val + 1) ⊆ {i} := fun j hj => by
-            rcases eq_or_ne j i with rfl | hne
-            · exact Finset.mem_singleton_self j
-            · simp only [roundActive, Finset.mem_filter, Finset.mem_univ, true_and,
-                Function.update_of_ne hne, s, pivotalCutoffProfile] at hj
-              split_ifs at hj <;> dsimp [rSucc] at hj <;> omega
-          have hle1 := (Finset.card_le_card (Finset.insert_subset (Finset.mem_singleton_self i)
-            hsub)).trans (Finset.card_singleton i).le
-          have hle0 := Finset.card_le_card (Finset.subset_insert i
-            (roundActive (Function.update s i r') (r.val + 1)))
+        · have hsub : insert i (roundActive (Function.update s i r') (r.val + 1)) ⊆ {i} :=
+            Finset.insert_subset (Finset.mem_singleton_self i) fun j hj => by
+              rcases eq_or_ne j i with rfl | hne
+              · exact Finset.mem_singleton_self j
+              · simp only [roundActive, Finset.mem_filter, Finset.mem_univ, true_and,
+                  Function.update_of_ne hne, s, pivotalCutoffProfile] at hj
+                split_ifs at hj <;> dsimp [rSucc] at hj <;> omega
           have h2 := R.two_le_threshold
-          rw [rampPayoffFrom_lt_neg R q _ i hr1T (by omega),
-            R.prefs.outcomeUtility_of_not_mem (by rw [mem_learnedSet_iff]; omega)]
+          rw [rampPayoffFrom_lt_neg R q _ i hr1T (by finset_card),
+            R.prefs.outcomeUtility_of_not_mem (by rw [mem_learnedSet_iff]; finset_card)]
           linarith
         · rw [rampPayoffFrom_ge R q _ i hr1T]
       linarith [hpiv r.val hrT]
@@ -1040,9 +1038,8 @@ theorem honest_isPureNash_geometricStageGame_iff {p : ℝ} (hp0 : 0 ≤ p)
   have hnot_all : ¬ ∀ j, Function.update (fun _ : ι => true) i false j = true :=
     fun hall => Bool.false_ne_true (by simpa using hall i)
   have hcard : (Finset.univ.erase i).card + 1 = R.threshold := by
-    rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, hfull]
     have := R.two_le_threshold
-    omega
+    finset_card
   obtain ⟨_, heq, _⟩ := R.outcomeUtility_withhold_vs_broadcast (Finset.notMem_erase i Finset.univ)
   simpa only [geometricStageGame_payoff, implies_true, hnot_all, ↓reduceIte,
     broadcastSet_update_false, broadcastSet_const_true, (heq hcard).1,
@@ -1074,11 +1071,9 @@ theorem broadcast_weaklyDominates_withhold_geometricStageGame {p : ℝ} (hp0 : 0
           simpa [Function.update_of_ne hji, hj_false] using h j
         have hsub : insert i (broadcastSet (Function.update s i b)) ⊆ Finset.univ.erase j :=
           Finset.subset_erase.mpr ⟨Finset.subset_univ _, by simp [hji, hj_false]⟩
-        have hle := Finset.card_le_card hsub
-        rw [Finset.card_erase_of_mem (Finset.mem_univ j), Finset.card_univ] at hle
         have := R.two_le_threshold
         rw [geometricStageGame_payoff, ite_eq_right hnot_b,
-          R.prefs.outcomeUtility_of_not_mem (by rw [mem_learnedSet_iff]; omega)]
+          R.prefs.outcomeUtility_of_not_mem (by rw [mem_learnedSet_iff]; finset_card)]
       rw [hpay true, hpay false]
   · simpa only [Function.update_eq_self] using
       R.honest_isStrictPureNash_geometricStageGame hp0 hp i false Bool.false_ne_true

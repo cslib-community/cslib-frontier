@@ -32,7 +32,7 @@ This module connects the two interfaces in both directions:
 
 Unlike `CslibFrontier.Crypto.Game.Statistical`, which identifies `Game.advantage` with the
 finite-PMF
-metric `nndist`, these bridges require no `Fintype` instance on `α` and apply directly to word
+metric `nnDist`, these bridges require no `Fintype` instance on `α` and apply directly to word
 ensembles `PMF (List Bool)` and protocol transcripts.
 
 ## Main results
@@ -80,7 +80,7 @@ theorem closeTo_iff_coe_advantage_le {game1 game2 : Game} {ε : ℝ≥0∞} :
     CloseTo game1 game2 ε ↔ (advantage game1 game2 : ℝ≥0∞) ≤ ε := by
   have hadv : (advantage game1 game2 : ℝ≥0∞) =
       max (game1 true - game2 true) (game2 true - game1 true) := by
-    rw [advantage, NNReal.nndist_eq, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
+    rw [advantage, NNReal.nnDist_eq, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
       coe_succProbability_ennreal, coe_succProbability_ennreal]
   constructor
   · intro h

@@ -109,7 +109,7 @@ reports only a term it could not reduce.
 ## Implementation notes
 
 The lines, words and names, and the framing (title, comment lines, `.end`), are those of
-`CslibFrontier.Languages.Electrical.NetlistLines`, which imports no circuit model;
+`CslibFrontier.Languages.Electrical.NetlistLines`, which the digital netlist reader shares;
 `Cslib.Electrical.Text.cardOf` reads the other lines.
 
 ## References
@@ -185,6 +185,11 @@ def value? (w : List Char) : Option ℚ :=
     | some s =>
       some ((if neg then -1 else 1) *
         (((digitsVal ip : ℚ) + (digitsVal fp : ℚ) / 10 ^ fp.length) * (10 : ℚ) ^ (e + s)))
+
+/-- Whether `c` may occur in a number: a digit, a sign, `.` or an exponent letter. The readers
+of Touchstone and IBIS values take the longest prefix of such characters as the number. -/
+def isNumChar (c : Char) : Bool :=
+  c.isDigit || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E'
 
 /-! ### Cards -/
 

@@ -1190,7 +1190,7 @@ private theorem trace_eq_of_forest_rules {p : Program signature n g} {root : Wir
   cases hRoot : root with
   | input i =>
     have hVal := hRoot ▸ h0
-    simp [cornerValue_input] at hVal
+    simp at hVal
   | gate k => exact hMain k.val k le_rfl (root_outside_interiors hRoot)
 
 private theorem forest_trace_eq_of_input_agreement {p : Program signature n g} {root : Wire n g}

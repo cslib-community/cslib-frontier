@@ -283,7 +283,8 @@ theorem resDist_lt_resDist_augmentLevel (f : N.Flow) (g : (f.levelNet f.resDist)
       have hp_ne : p ≠ [] := fun h => by simp [h] at hs
       have hw_notin : w ∉ p := fun hmem => by have := hle w hmem; omega
       refine ⟨p ++ [w],
-        by simpa [List.nodup_append, hnd] using fun a ha (h : a = w) => hw_notin (h ▸ ha),
+        List.nodup_append.mpr ⟨hnd, List.nodup_singleton w,
+          fun a ha b hb h => hw_notin (List.mem_singleton.mp hb ▸ h ▸ ha)⟩,
         by rwa [List.head?_append_of_ne_nil p hp_ne], by simp,
         List.forall_mem_append.mpr ⟨fun x hx => (hle x hx).trans (Nat.le_succ _), by simp [hw]⟩,
         ?_⟩

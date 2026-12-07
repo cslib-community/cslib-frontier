@@ -93,3 +93,51 @@ register_result "non-shannon-infinite-families" where
     infinite family (arXiv:1104.3602v1 §XI p. 36, under the same variable map) on both \
     EntropicRegion n and AlmostEntropicCone n for all s : ℕ. Matúš's second infinite list \
     (eq. (81), p. 21) and non-polyhedrality of AlmostEntropicCone 4 are not covered."
+
+open Cslib.Probability.PMF in
+register_result "matus-second-infinite-family" where
+  title := "Matúš's five-variable infinite non-Shannon family and second four-variable infinite \
+    non-Shannon family"
+  topic := "probability"
+  sources := [
+    { paper := DoughertyFreilingZeger2011,
+      theorem := "Section IX eq. (81) (Matúš's second infinite list); Section V Theorem 5 \
+        eq. (38) and Section VI Theorem 6 eq. (48)",
+      locator := "arXiv:1104.3602v1 (SHA-256 0e46a170), §V Theorem 5 eq. (38) p. 9, §VI \
+        Theorem 6 eq. (48) p. 10, §IX eq. (81) p. 21" },
+    { paper := CsirmazCsirmaz2025,
+      theorem := "Section 9, Theorem 22, eq. (29)",
+      locator := "arXiv:2512.23316v2 (SHA-256 9dda45a1), §9 Theorem 22 eq. (29), p. 34" },
+    { paper := Matus2007, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    matusFive_ineq_entropic,
+    matusFiveAlt_ineq_entropic,
+    matusFive_ineq_almostEntropic,
+    matusFiveAlt_ineq_almostEntropic,
+    matusSecond_ineq_entropic,
+    matusSecond_ineq_almostEntropic
+  ]
+  corollaries := [
+    matusSecondExpr_eq_classic,
+    matusSecondExpr_zero,
+    matusSecondExpr_one_eq_zhangYeung,
+    matusFiveExpr_eq_matusFirst,
+    matusFiveExpr_eq_matusSecond,
+    matusSecondExpr_vamos4Vec
+  ]
+  review := .recorded
+  reviewNote := "Checked against open arXiv PDFs DoughertyFreilingZeger2011 arXiv:1104.3602v1 \
+    (SHA-256 0e46a170, §IX eq. (81) p. 21, §V eq. (38) p. 9, §VI eq. (48) p. 10) and \
+    CsirmazCsirmaz2025 arXiv:2512.23316v2 (SHA-256 9dda45a1, §9 Theorem 22 eq. (29) p. 34); \
+    Matus2007 IEEE ISIT proceedings remain paywalled and stay marked unverified."
+  scope := "Finite-alphabet random variables over Cslib.Probability.PMF. Proves Matúš's \
+    five-variable infinite non-Shannon family (CsirmazCsirmaz2025 §9 Theorem 22 eq. (29), p. 34) \
+    for both □(A, B; C, D) (matusFiveExpr) and □(A, C; B, D) (matusFiveAltExpr) on \
+    EntropicRegion n and AlmostEntropicCone n for all s : ℕ via induction on s using tuple-level \
+    copyTuple and three polymatroid identities. Specializing Z = B under \
+    (A, B, C, D)_DFZ = (C, D, A, B) yields Matúš's second four-variable infinite non-Shannon \
+    family (DoughertyFreilingZeger2011 §IX eq. (81), p. 21; matusSecondExpr_eq_classic verifies \
+    exact coefficient equality for all s : ℕ), and specializing Z = A recovers matusFirstExpr \
+    (eq. (80), p. 20). The five-variable downward-closed lattice families of \
+    CsirmazCsirmaz2025 Theorems 11 and 16 are not covered."
