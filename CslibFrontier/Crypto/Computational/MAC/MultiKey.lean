@@ -21,13 +21,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
--- The bridge reuses `recordFirstWinningSlot`, `projectSlotLog` and `eval_replicateFin_insertNth`.
+-- The bridge unfolds the finite win recorder and slot-log projection.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
@@ -505,7 +506,8 @@ theorem MACScheme.eval_sufCmaVqGame_runMultiKeyVqWordForger (M : MACScheme)
   simp only [MACScheme.sufCmaVqGame, multiKeyVqFirstWinExperiment, pmf_norm,
     ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_runState,
     ProbOracleComp.runWith_sample_bind, ← OracleComp.map_ofFn_replicateFin count,
-    ProbComp.eval_map, PMF.bind_map, eval_replicateFin_insertNth slot, PMF.map_bind, PMF.bind_bind]
+    ProbComp.eval_map, PMF.bind_map, ProbComp.eval_replicateFin_insertNth slot, PMF.map_bind,
+    PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   have hkey (i : Fin (count + 1)) :

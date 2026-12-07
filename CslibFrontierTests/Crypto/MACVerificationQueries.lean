@@ -11,7 +11,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import all CslibFrontier.Crypto.Computational.MAC.MultiKey
 import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 -- The finite fixtures unfold the internal win recorders and the bodies of
--- `multiKeyVqFirstWinExperiment`, `multiKeyVqSlotExperiment`, and
+-- `multiKeyVqFirstWinExperiment` and
 -- `multiKeyVqForgeExperimentWithSetup` to compute concrete outcomes.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -401,15 +401,14 @@ example (slot : Fin 2) :
     (vqForgeExperiment (((), ·) <$> (pure () : ProbComp Unit))
       (Signer.ofSign fun _ _ => pure true) (fun () _ _ tag => tag) (fun () => do
         let localKeys ← ProbOracleComp.sample (OracleComp.replicateFin 1 (pure ()))
-        multiKeyVqToSingleForgerAt slot localKeys (fun _ _ => pure true) (fun _ _ tag => tag)
+        firstWinSlotForger slot localKeys (fun _ _ => pure true) (fun _ _ tag => tag)
           (do
             let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
-            replayAtKey 1))).eval = PMF.pure (decide (slot = 1)) := by
-  rw [eval_vqForgeExperiment_multiKeyVqToSingleForgerAt]
-  simp only [multiKeyVqSlotExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracleWithFreshness,
-    Signer.ofSign,
-    freshPair, runWith_norm, pmf_norm]
+            replayAtKey 1))).eval = PMF.pure (decide (1 = slot)) := by
+  rw [eval_vqForgeExperiment_firstWinSlotForger]
+  simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordFirstWinningSlot, recordWinningSlots,
+    vqOracleWithFreshness, Signer.ofSign, freshPair, runWith_norm, pmf_norm]
 
 private theorem replayAtKey_weightedBudget {count : ℕ} (slot : Fin (count + 1)) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
