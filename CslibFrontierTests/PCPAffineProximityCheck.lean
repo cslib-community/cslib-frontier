@@ -7,10 +7,13 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.AffineProximityCheck
+import CslibFrontier.Computability.PCP.AffineProximityWordCheck
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Computability.PCP.AffineLabelReads
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 
 /-! Checked accepting and rejecting examples for the shared-seed affine proximity check. -/
 
@@ -21,11 +24,25 @@ namespace CslibFrontierTests.PCPAffineProximityCheck
 
 open Cslib Code PCP
 
+-- The public equation identifies the word polynomial with a specified two-variable constraint.
+example {K : Type} [Field K] [Algebra (ZMod 2) K] {n : ℕ}
+    (B : Module.Basis (Fin n) (ZMod 2) K) (coefficient : List Bool) :
+    BinaryField.polynomialOfTerms B [⟨coefficient, [0, 1, 1]⟩] =
+      MvPolynomial.rename Fin.val (MvPolynomial.C (BinaryField.fieldOfBits B coefficient) *
+        (MvPolynomial.X (0 : Fin 2) * MvPolynomial.X (1 : Fin 2) ^ 2)) := by
+  rw [BinaryField.polynomialOfTerms_eq_sum]
+  simp [pow_two]
+
 private local instance : Fact (Nat.Prime 127) := ⟨by norm_num⟩
 
 private abbrev F := ZMod 127
 
 private def domain : Finset F := {0, 1}
+
+-- The fixed-width address contract is available to an ordinary import.
+example (slot : AffineLabelSlot) (point : List Bool) :
+    (slot.address [true, true] point).length = 2 :=
+  slot.length_address [true, true] point
 
 -- Both subchecks and the consistency check accept the honest zero words.
 example (x : F) :
@@ -92,5 +109,44 @@ example :
   have hlen := BitString.length_of_mem_support_uniformList htape
   simp [affineProximityCheck, affineConstraintEval, vanishingReedSolomonCheck,
     Lagrange.nodal, hlen]
+
+private def proofBit {w : ℕ} (i : Fin w) :
+    List Bool → OracleComp ((fun _ : ZMod 2 => ZMod 2) ⊕ₒ
+      (fun _ : BitString 0 => BitString w)) Bool :=
+  fun _ => OracleComp.liftRight do
+    let word ← OracleComp.query (spec := fun _ : BitString 0 => BitString w) Fin.elim0
+    return word i
+
+-- The labeling test reads the sole bit of its proof reply. The quotient test needs
+-- the second bit of a different proof reply, with its first bit set to false.
+example (B : Module.Basis (Fin 1) (ZMod 2) (ZMod 2)) (bit : Bool) :
+    let labelCodec := OracleCodec.bitStrings 0 1
+    let quotientCodec := OracleCodec.bitStrings 0 2
+    let oracle := fun q => pure
+      (OracleComp.sumPure (OracleComp.sumPure (fun _ : ZMod 2 => (0 : ZMod 2))
+        (fun _ : BitString 0 => fun _ : Fin 1 => true))
+        (OracleComp.sumPure (fun _ : ZMod 2 => (1 : ZMod 2)) (OracleComp.sumPure
+          (fun _ : ZMod 2 => (1 : ZMod 2))
+          (fun _ : BitString 0 => fun i : Fin 2 => if i = 0 then false else bit))) q)
+    ProbComp.eval ((affineProximityWordCheck B labelCodec quotientCodec
+        (fun _ => 1) (fun _ => 2) (fun _ => BitString.ofList 1) (fun _ => BitString.ofList 2)
+        (k := 0) 1 Fin.elim0 Fin.elim0 {0} 0 0 0 (fun _ => 1)
+        (proofBit (0 : Fin 1)) (proofBit (1 : Fin 2))).run
+      ((affineProximityOracleCodec B labelCodec quotientCodec).wordOracle oracle)) =
+      PMF.pure bit := by
+  dsimp only
+  rw [eval_run_affineProximityWordCheck, ProbOracleComp.eval_run_eq_evalWith]
+  · simp only [ProbComp.eval_pure]
+    rw [evalWith_affineProximityRandomCheck]
+    simp [affineProximityCheck, affineConstraintEval, vanishingReedSolomonCheck, proofBit,
+      Lagrange.nodal, BitString.uniformList_zero]
+  · intro q r
+    exact List.length_ofFn.le
+  · intro q r
+    exact List.length_ofFn.le
+  · intro q r
+    exact BitString.ofList_ofFn r
+  · intro q r
+    exact BitString.ofList_ofFn r
 
 end CslibFrontierTests.PCPAffineProximityCheck

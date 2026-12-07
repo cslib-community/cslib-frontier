@@ -21,8 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -73,14 +73,14 @@ with **zero `log T` factor** via three linear-time streaming checks:
    `ComputableInO.streamFold_pair_final` pass over `τ` verifying initial state, canonical
    first-match transition lookup `d.table.find?`, binary symbol range `{none, some 0, some 1}`,
    tape-count arity, `OutputSummary` acceptance `[eBit true]`, and halting.
-2. **Input-tape check (`checkInTape`):** `computableInO_streamFold` extracts the flat 4-bit stream
+2. **Input-tape check (`checkInTape`):** `ComputableInO.streamFold` extracts the flat 4-bit stream
    of `(expectedRead, inputMove)` operations, stripped of framing by a 2-state transducer and
    verified by a native 1-work-tape machine (`OneWorkTape.Seg`) that copies the input word onto
    cells `1 .. |raw|` and tracks the left sentinel with a 1-bit control flag in `O(|raw| + |τ|)`
    time.
 3. **Work-tape checks (`checkAllWorkTapes`):** `ComputableInO.iterate` loops over
    `j = 0 .. d.tapes - 1`; each round extracts the flat 6-bit stream of
-   `(expectedRead, writeAct, headMove)` ops via `computableInO_streamFold` and replays it directly
+   `(expectedRead, writeAct, headMove)` ops via `ComputableInO.streamFold` and replays it directly
    on a native 1-work-tape machine in `O(|τ|)` time.
 
 With fourth-root scaling `f m = ⌊(g (m - 1)) ^ (1/4)⌋ + 1` (computed in unary via filtering
@@ -2451,21 +2451,20 @@ private lemma checkInTape_inO :
         ((computableInPolyTime_optNatToBit.comp hki).prod hai)
     exact (ComputableInPolyTime.cons encInOp).comp (hop.prod (ComputableInPolyTime.const []))
   let lMax (q : Desc × List (List Bool)) : ℕ := (eDesc q.1).length + maxWordLen q.2 + 9
-  obtain ⟨d, hextr⟩ := Turing.MultiTapeTM.computableInO_streamFold
+  obtain ⟨d, hextr⟩ := ComputableInO.streamFold
     (encA := encBits) (encS := eDesc) (encB := encInOp) (encIn := encProd eDesc (encList encBits))
     Prod.fst Prod.snd (fun _ => rfl)
     (next := Prod.fst) (emit := fun q => [inOpOfFrame q.1 q.2])
     (g := fun q => q.2.map (inOpOfFrame q.1))
     (ComputableInPolyTime.fst eDesc encBits) hemit
     (fun q => streamEmit_const_singleton encInOp (fun r => inOpOfFrame r.1 r.2) q.1 q.2)
-    (lMax := lMax) (B := fun q => q.2.length)
-    (fun q j _ => by
-      have hst : streamState q.1 Prod.fst q.2 j = q.1 := streamState_const _ _ _
-      rw [hst]; dsimp only [lMax]; omega)
+    (lMax := lMax) (B := fun q => q.2.length) 1
+    (fun q j _ => by simp only [streamState, List.foldl_fixed, lMax]; omega)
     (fun q j hj => by
       have h1 : q.2[j].length ≤ maxWordLen q.2 := length_le_maxWordLen (List.getElem_mem hj)
       simp only [encBits_apply, lMax]; omega)
     ⟨9, fun q => by
+      dsimp only
       rw [length_encList_encInOp, List.length_map]
       omega⟩
   let eIn := encProd (encProd eDesc encBits) (encList encBits)
@@ -2572,7 +2571,7 @@ private lemma checkWorkTapeAt_inO :
         (p.2.length + 1) * ((eDesc p.1.1).length + p.1.2 + maxWordLen p.2 + 1) ^ d₃) := by
   let lMax (q : (Desc × ℕ) × List (List Bool)) : ℕ :=
     2 * (eDesc q.1.1).length + q.1.2 + maxWordLen q.2 + 14
-  obtain ⟨d, hextr⟩ := Turing.MultiTapeTM.computableInO_streamFold
+  obtain ⟨d, hextr⟩ := ComputableInO.streamFold
     (encA := encBits) (encS := encProd eDesc encUnary) (encB := encWorkOp)
     (encIn := encProd (encProd eDesc encUnary) (encList encBits))
     Prod.fst Prod.snd (fun _ => rfl)
@@ -2580,14 +2579,15 @@ private lemma checkWorkTapeAt_inO :
     (g := fun q => q.2.map (workOpOfFrame q.1.1 q.1.2))
     (ComputableInPolyTime.fst (encProd eDesc encUnary) encBits) computableInPolyTime_workOpOfFrame
     (fun q => streamEmit_const_singleton encWorkOp (fun r => workOpOfFrame r.1.1 r.1.2 r.2) q.1 q.2)
-    (lMax := lMax) (B := fun q => q.2.length)
+    (lMax := lMax) (B := fun q => q.2.length) 1
     (fun q j _ => by
-      have hst : streamState q.1 Prod.fst q.2 j = q.1 := streamState_const _ _ _
-      rw [hst]; simp only [lMax, length_encProd, encUnary_apply, List.length_replicate]; omega)
+      simp only [streamState, List.foldl_fixed, lMax, length_encProd, encUnary_apply,
+        List.length_replicate]; omega)
     (fun q j hj => by
       have h1 : q.2[j].length ≤ maxWordLen q.2 := length_le_maxWordLen (List.getElem_mem hj)
       simp only [encBits_apply, lMax]; omega)
     ⟨13, fun q => by
+      dsimp only
       rw [length_encList_encWorkOp, List.length_map]
       omega⟩
   have hfull := simWorkTape_inO.comp_linear hextr

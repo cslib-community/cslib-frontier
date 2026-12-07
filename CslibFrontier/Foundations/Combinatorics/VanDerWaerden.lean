@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Basic
+public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.Convex.DoublyStochasticMatrix
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.MvPolynomial.PDeriv
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Polynomial.Splits
@@ -149,7 +149,8 @@ theorem le_capacity_of_forall {σ : Type*} [Fintype σ] {p : MvPolynomial σ ℝ
   rintro y ⟨x, hx, rfl⟩
   exact (le_div_iff₀ (Finset.prod_pos fun i _ => hx i)).2 (h x hx)
 
-private theorem capacity_nonneg {σ : Type*} [Fintype σ] {p : MvPolynomial σ ℝ}
+/-- Capacity of a polynomial with nonnegative coefficients is nonnegative. -/
+theorem capacity_nonneg {σ : Type*} [Fintype σ] {p : MvPolynomial σ ℝ}
     (hp : ∀ m, 0 ≤ p.coeff m) : 0 ≤ p.capacity :=
   le_capacity_of_forall fun x hx => by
     rw [zero_mul]
@@ -644,7 +645,7 @@ private theorem isRealStable_pderiv_zero {n : ℕ} {p : MvPolynomial (Fin (n + 1
 
 /-- The operator `p ↦ (finSuccEquiv ℝ n p).coeff 1` (i.e. `(∂p / ∂X_0)|_{X_0 = 0}`) preserves real
 stability for polynomials with nonnegative coefficients. -/
-private theorem isRealStable_coeff_one {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
+theorem isRealStable_coeff_one_finSuccEquiv {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) :
     ((finSuccEquiv ℝ n p).coeff 1).IsRealStable := by
   have heq : (finSuccEquiv ℝ n p).coeff 1 = (finSuccEquiv ℝ n (pderiv 0 p)).coeff 0 := by
@@ -880,12 +881,13 @@ private theorem univariate_gurvits {g : Polynomial ℝ} {m : ℕ} {c : ℝ}
 
 /-! ### Gurvits's theorem for homogeneous real-stable polynomials -/
 
-/-- One-step capacity reduction: for a homogeneous degree-`(n + 1)` real-stable polynomial `p` in
-`n + 1` variables with nonnegative coefficients, differentiating in `X 0` and setting `X 0 = 0`
-multiplies the capacity by at least `(n / (n + 1)) ^ n`. -/
-private theorem capacity_step {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hhom : p.IsHomogeneous (n + 1)) :
-    ((n : ℝ) / ((n + 1 : ℕ) : ℝ)) ^ n * p.capacity ≤
+/-- One-step degree-refined capacity reduction [Gurvits2008]: for a real-stable polynomial `p` in
+`n + 1` variables with nonnegative coefficients and `X 0`-degree at most `D ≥ 1`, differentiating in
+`X 0` and setting `X 0 = 0` multiplies the capacity by at least `((D - 1) / D) ^ (D - 1)`. -/
+theorem capacity_step_of_degree_le {n D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
+    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hD1 : 1 ≤ D)
+    (hD : ∀ d, p.coeff d ≠ 0 → d 0 ≤ D) :
+    (((D - 1 : ℕ) : ℝ) / (D : ℝ)) ^ (D - 1) * p.capacity ≤
       ((finSuccEquiv ℝ n p).coeff 1).capacity := by
   by_cases hp0 : p = 0
   · subst hp0
@@ -897,11 +899,17 @@ private theorem capacity_step {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     rw [Polynomial.coeff_map]
     exact eval_nonneg_of_coeff_nonneg (fun m => by rw [finSuccEquiv_coeff_coeff]; exact hnn _)
       fun j => (hx j).le
-  have hdeg : g.natDegree ≤ n + 1 := by
-    calc g.natDegree ≤ (finSuccEquiv ℝ n p).natDegree := Polynomial.natDegree_map_le
-      _ = degreeOf 0 p := natDegree_finSuccEquiv p
-      _ ≤ p.totalDegree := degreeOf_le_totalDegree p 0
-      _ = n + 1 := hhom.totalDegree hp0
+  have hdeg : g.natDegree ≤ D := by
+    refine Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun k hk => ?_
+    rw [Polynomial.coeff_map]
+    have hk0 : (finSuccEquiv ℝ n p).coeff k = 0 := by
+      ext m
+      rw [AddMonoidAlgebra.coeff_zero, finSuccEquiv_coeff_coeff]
+      by_contra hne
+      have := hD (m.cons k) hne
+      simp only [Finsupp.cons_zero] at this
+      omega
+    rw [hk0, map_zero]
   have hbound : ∀ t : ℝ, 0 < t → (p.capacity * ∏ j, x j) * t ≤ g.eval t := by
     intro t ht
     have hcap := capacity_le_div_prod hnn (x := Fin.cons t x) fun i => by
@@ -913,13 +921,28 @@ private theorem capacity_step {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
     have hprod_pos : 0 < t * ∏ j, x j := mul_pos ht (Finset.prod_pos fun j _ => hx j)
     have := (le_div_iff₀ hprod_pos).1 hcap
     linarith
-  have hgurv := univariate_gurvits (m := n + 1) (c := p.capacity * ∏ j, x j)
-    (Nat.succ_pos n) hg0 hgnn hdeg hsplits hroots
+  have hgurv := univariate_gurvits (m := D) (c := p.capacity * ∏ j, x j)
+    hD1 hg0 hgnn hdeg hsplits hroots
     (mul_nonneg (capacity_nonneg hnn) (Finset.prod_nonneg fun j _ => (hx j).le)) hbound
   have hcoeff1 : g.coeff 1 = MvPolynomial.eval x ((finSuccEquiv ℝ n p).coeff 1) := by
     simp [g, Polynomial.coeff_map]
   rw [hcoeff1] at hgurv
-  simpa only [Nat.add_sub_cancel, mul_assoc] using hgurv
+  simpa only [mul_assoc] using hgurv
+
+/-- One-step capacity reduction: for a homogeneous degree-`(n + 1)` real-stable polynomial `p` in
+`n + 1` variables with nonnegative coefficients, differentiating in `X 0` and setting `X 0 = 0`
+multiplies the capacity by at least `(n / (n + 1)) ^ n`. -/
+private theorem capacity_step {n : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
+    (hs : p.IsRealStable) (hnn : ∀ m, 0 ≤ p.coeff m) (hhom : p.IsHomogeneous (n + 1)) :
+    ((n : ℝ) / ((n + 1 : ℕ) : ℝ)) ^ n * p.capacity ≤
+      ((finSuccEquiv ℝ n p).coeff 1).capacity := by
+  simpa only [Nat.add_sub_cancel] using
+    capacity_step_of_degree_le (D := n + 1) hs hnn (Nat.succ_pos n) fun d hd => by
+      have hdeg := hhom hd
+      rw [Finsupp.weight_apply, Finsupp.sum_fintype _ _ (fun _ => by simp)] at hdeg
+      calc d 0 ≤ ∑ i : Fin (n + 1), d i :=
+            Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ 0)
+        _ = n + 1 := by simpa using hdeg
 
 /-- **Gurvits's capacity lower bound** [Gurvits2008], [LaurentSchrijver2010]: for any homogeneous
 degree-`n` real-stable polynomial `p` in `n` variables with nonnegative coefficients,
@@ -949,7 +972,7 @@ theorem factorial_div_pow_mul_capacity_le_coeff :
     simpa [h0eq] using hcap
   | n + 1, p, hs, hnn, hhom => by
     set q : MvPolynomial (Fin n) ℝ := (finSuccEquiv ℝ n p).coeff 1
-    have hq_rs : q.IsRealStable := isRealStable_coeff_one hs hnn
+    have hq_rs : q.IsRealStable := isRealStable_coeff_one_finSuccEquiv hs hnn
     have hq_nn : ∀ m, 0 ≤ q.coeff m := fun m => by
       rw [finSuccEquiv_coeff_coeff]; exact hnn _
     have hq_hom : q.IsHomogeneous n := by
@@ -990,11 +1013,13 @@ end MvPolynomial
 namespace Matrix
 
 /-- The product of linear forms associated with a square matrix `A : Matrix (Fin n) (Fin n) ℝ`. -/
-private noncomputable def rowLinearProd {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
+@[expose]
+noncomputable def rowLinearProd {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     MvPolynomial (Fin n) ℝ :=
   ∏ i : Fin n, ∑ j : Fin n, MvPolynomial.C (A i j) * MvPolynomial.X j
 
-private theorem rowLinearProd_coeff_nonneg {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
+/-- Every coefficient of `rowLinearProd A` is nonnegative when `A` is entrywise nonnegative. -/
+theorem rowLinearProd_coeff_nonneg {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
     (hA : ∀ i j, 0 ≤ A i j) : ∀ m, 0 ≤ (rowLinearProd A).coeff m := by
   have hmul : ∀ {p q : MvPolynomial (Fin n) ℝ},
       (∀ m, 0 ≤ p.coeff m) → (∀ m, 0 ≤ q.coeff m) → ∀ m, 0 ≤ (p * q).coeff m := by
@@ -1023,7 +1048,8 @@ private theorem rowLinearProd_coeff_nonneg {n : ℕ} {A : Matrix (Fin n) (Fin n)
   · exact mul_nonneg (hA i j) zero_le_one
   · rw [mul_zero]
 
-private theorem rowLinearProd_isHomogeneous {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
+/-- `rowLinearProd A` is homogeneous of degree `n`. -/
+theorem rowLinearProd_isHomogeneous {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     (rowLinearProd A).IsHomogeneous n := by
   have hlin : ∀ i : Fin n,
       (∑ j : Fin n, MvPolynomial.C (A i j) * MvPolynomial.X j).IsHomogeneous 1 := by
@@ -1039,7 +1065,8 @@ private theorem rowLinearProd_isHomogeneous {n : ℕ} (A : Matrix (Fin n) (Fin n
     (fun _ => 1) (fun i _ => hlin i)
   simpa [rowLinearProd, Finset.sum_const, Finset.card_fin] using hprod
 
-private theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
+/-- The multilinear coefficient of `rowLinearProd A` equals `A.permanent`. -/
+theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     (rowLinearProd A).coeff (Finsupp.equivFunOnFinite.symm fun _ => 1) = A.permanent := by
   classical
   have hexp : rowLinearProd A =
@@ -1145,7 +1172,8 @@ private theorem rowLinearProd_isRealStable {n : ℕ} {A : Matrix (Fin n) (Fin n)
   rw [hzero, Complex.zero_im] at him_pos
   exact lt_irrefl 0 him_pos
 
-private theorem one_le_capacity_rowLinearProd {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
+/-- Weighted AM-GM lower bound: `1 ≤ (rowLinearProd A).capacity` for doubly stochastic `A`. -/
+theorem one_le_capacity_rowLinearProd {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
     (hA : A ∈ doublyStochastic ℝ (Fin n)) : 1 ≤ (rowLinearProd A).capacity := by
   refine MvPolynomial.le_capacity_of_forall fun x hx => ?_
   rw [one_mul, rowLinearProd, map_prod]

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Vhalan Anandarajah, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Vhalan Anandarajah, Olivia Daniels
 -/
 
 module
@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Lo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
@@ -53,6 +54,8 @@ simulation and gets `√(t (n + s))` up to a logarithm, the textbook `√(t s)` 
 
 * `Cslib.Complexity.mem_SigmaTwoTIME_of_virtualRun`: the speedup for a machine on an input
   described by an oracle, with an explicit cost bound.
+* `Cslib.Complexity.mem_SigmaTwoTIME_succ_pow_of_virtualRun`: the same with polynomial bounds on
+  the input length, the time, the space and the cost of a symbol.
 
 ## References
 
@@ -434,5 +437,114 @@ theorem mem_SigmaTwoTIME_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ L
         exact hcfg _
       rw [List.length_map, List.length_range] at hl
       exact cert_arith hz hl
+
+/-! ### Polynomial bounds -/
+
+/-- `(size n + 1)² ≤ 8 * (n + 1)`. -/
+theorem size_succ_sq_le_linear (n : ℕ) : (n.size + 1) ^ 2 ≤ 8 * (n + 1) := by
+  have h1 : (n.size + 1) ^ 2 ≤ 4 * 2 ^ n.size := by
+    induction n.size with
+    | zero => decide
+    | succ k ih =>
+      rcases k with _ | k
+      · decide
+      · have := Nat.lt_two_pow_self (n := k + 1)
+        have : (k + 1 + 1 + 1) ^ 2 = (k + 1 + 1) ^ 2 + 2 * k + 5 := by ring
+        rw [pow_succ 2 (k + 1)]; omega
+  have h2 : 2 ^ n.size ≤ 2 * (n + 1) := by
+    simpa only [length_encNat_eq_size] using two_pow_length_encNat_le n
+  omega
+
+/-- Squaring `a ≤ D * (size n + 1)` yields `a² ≤ 8 * D² * (n + 1)`. -/
+theorem sq_le_eight_mul_of_le_mul_size_succ {a D n : ℕ}
+    (h : a ≤ D * (n.size + 1)) : a ^ 2 ≤ 8 * D ^ 2 * (n + 1) := by
+  calc a ^ 2 ≤ (D * (n.size + 1)) ^ 2 := Nat.pow_le_pow_left h 2
+    _ = D ^ 2 * (n.size + 1) ^ 2 := mul_pow _ _ _
+    _ ≤ D ^ 2 * (8 * (n + 1)) := Nat.mul_le_mul_left _ (size_succ_sq_le_linear n)
+    _ = 8 * D ^ 2 * (n + 1) := by ring
+
+/-- Binary length of `A * (n + 1) ^ d + A` is linear in `n.size + 1`. -/
+theorem size_mul_pow_add_le (A d n : ℕ) :
+    (A * (n + 1) ^ d + A).size + 1 ≤ (2 * A + d + 2) * (n.size + 1) := by
+  have h1 : (n + 1).size ≤ n.size + 1 :=
+    Nat.size_le.mpr (by rw [pow_succ]; have := Nat.lt_size_self n; omega)
+  have h2 : ((n + 1) ^ d).size ≤ d * (n + 1).size + 1 := by
+    rcases Nat.eq_zero_or_pos d with rfl | hd
+    · simp
+    · exact (Nat.size_le.mpr (by
+        rw [pow_mul']; exact Nat.pow_lt_pow_left (Nat.lt_size_self _) hd.ne')).trans
+        (Nat.le_succ _)
+  have h3 : (A * (n + 1) ^ d + A).size ≤ ((n + 1) ^ d).size + A + A := by
+    have ha : A * (n + 1) ^ d + 1 ≤ 2 ^ ((n + 1) ^ d).size * 2 ^ A := by
+      rw [mul_comm (2 ^ _)]
+      exact Nat.mul_lt_mul'' Nat.lt_two_pow_self (Nat.lt_size_self _)
+    have hb := Nat.mul_le_mul ha (show A + 1 ≤ 2 ^ A from Nat.lt_two_pow_self)
+    have hc : (A * (n + 1) ^ d + 1) * (A + 1) =
+        A * (n + 1) ^ d * A + A * (n + 1) ^ d + A + 1 := by ring
+    rw [Nat.size_le, pow_add, pow_add]; omega
+  have hd1 := Nat.mul_le_mul_left d h1
+  have hA1 := Nat.le_mul_of_pos_right (2 * A + 2) (by omega : 0 < n.size + 1)
+  have hr : (2 * A + d + 2) * (n.size + 1) = d * (n.size + 1) + (2 * A + 2) * (n.size + 1) := by
+    ring
+  omega
+
+/-- **The speedup by a virtual run, with polynomial bounds.** Let `M` compute the bit `g x` from an
+input `ι x` of length `O(n ^ a)`, where `n` is the length of `x`, within time `O(n ^ (2 u))` and
+work space `O(n ^ v)`, and let a symbol of `ι x` be computable from `x` and its position within time
+and space `O(n ^ D)`. Then `{x | g x}` is in `Σ₂TIME(n ^ (u + v + D))`: the square root of the
+time, times the space and the cost of a symbol. -/
+theorem mem_SigmaTwoTIME_succ_pow_of_virtualRun {k : ℕ} {State : Type} [Finite State]
+    {M : MultiTapeTM k Bool State} {ι : List Bool → List Bool} {g : List Bool → Bool}
+    {T S : List Bool → ℕ} (hM : ∀ x, M.ComputesInTimeAndSpace (ι x) [g x] (T x) (S x))
+    {look : List Bool × ℕ → Option ℕ} {TL SL : List Bool × ℕ → ℕ}
+    (hlook : ComputableInO look (encProd encBits encNat) eSym TL SL)
+    (hlookEq : ∀ x j, j ≤ (ι x).length + 1 → look (x, j) = inputSymbol ((ι x).map eBit) j)
+    {G N Kt Ks a u v D : ℕ} (hD : 0 < D)
+    (hL : ∀ x j, j ≤ (ι x).length + 1 → TL (x, j) + SL (x, j) ≤ G * (x.length + 1) ^ D)
+    (hN : ∀ x, (ι x).length ≤ N * (x.length + 1) ^ a)
+    (hT : ∀ x, T x ≤ Kt * (x.length + 1) ^ (2 * u))
+    (hS : ∀ x, S x ≤ Ks * (x.length + 1) ^ v) :
+    {x | g x = true} ∈ SigmaTwoTIME encBits (fun n => (n + 1) ^ (u + v + D)) := by
+  have hsq (K b n m : ℕ) (hm : m ≤ K * (n + 1) ^ b) :
+      (m.size + 1) ^ 2 ≤ 8 * (2 * K + b + 2) ^ 2 * (n + 1) :=
+    sq_le_eight_mul_of_le_mul_size_succ <|
+      (Nat.add_le_add_right (Nat.size_le_size (hm.trans (Nat.le_add_right _ _))) 1).trans
+        (size_mul_pow_add_le K b n)
+  let DN := 8 * (2 * N + a + 2) ^ 2
+  let DT := 8 * (2 * Kt + 2 * u + 2) ^ 2
+  refine mem_SigmaTwoTIME_of_virtualRun (ι := ι) (T := T) (S := S)
+    hM (ComputableInO.of_eq (f := id) (encMid := encBits) fun _ => rfl)
+    hlook hlookEq (L := fun x => G * (x.length + 1) ^ D) hL ?_
+  let K := Ks + 1 + G + DN + DT
+  refine ⟨(Kt + 1) * K, fun x => ?_⟩
+  let n := x.length + 1
+  let U := n ^ u
+  let W := n ^ (v + D)
+  have hflat : 1 ≤ U := Nat.one_le_pow _ _ (Nat.succ_pos x.length)
+  have hroot : (T x).sqrt + 1 ≤ (Kt + 1) * U := by
+    have ht' : T x ≤ (Kt * U) ^ 2 := by
+      rw [mul_pow, ← pow_mul, Nat.mul_comm u 2]
+      exact (hT x).trans (Nat.mul_le_mul_right _ (Nat.le_self_pow two_ne_zero Kt))
+    have hsqrt := Nat.sqrt_le_sqrt ht'
+    rw [Nat.sqrt_eq'] at hsqrt
+    nlinarith
+  have hW (d : ℕ) (hd : d ≤ v + D) : n ^ d ≤ W := Nat.pow_le_pow_right (Nat.succ_pos x.length) hd
+  have hw1 : n ≤ W := (pow_one n).symm ▸ hW 1 (by omega)
+  have hspace := (hS x).trans (Nat.mul_le_mul_left Ks (hW v (by omega)))
+  have hlen := (hsq N a x.length (ι x).length (hN x)).trans (Nat.mul_le_mul_left DN hw1)
+  have htlen := (hsq Kt (2 * u) x.length (T x) (hT x)).trans (Nat.mul_le_mul_left DT hw1)
+  have hlook' := Nat.mul_le_mul_left G (hW D (by omega))
+  have hsum : S x + x.length + G * n ^ D + ((ι x).length.size + 1) ^ 2 +
+      ((T x).size + 1) ^ 2 ≤ K * W := by
+    dsimp [K]
+    nlinarith [show x.length ≤ W from (Nat.le_succ x.length).trans hw1]
+  simp only [encBits_apply]
+  calc
+    _ ≤ ((Kt + 1) * U) * (K * W) := Nat.mul_le_mul hroot hsum
+    _ = ((Kt + 1) * K) * n ^ (u + v + D) := by
+      dsimp [U, W]
+      rw [Nat.add_assoc, pow_add]
+      ring
+    _ ≤ _ := Nat.le_add_right _ _
 
 end Cslib.Complexity

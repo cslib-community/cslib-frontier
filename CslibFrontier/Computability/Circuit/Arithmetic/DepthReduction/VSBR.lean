@@ -799,14 +799,6 @@ theorem partialPoly_eq_zero_of_deg_lt (H : HomogCircuit K n) {u v : Wire n H.cir
     exact lt_irrefl _ hlt
   simp only [hne, hlt, ↓reduceIte]
 
-private theorem partialPoly_input_of_ne (H : HomogCircuit K n) (i : Fin n)
-    {v : Wire n H.circuit.size} (hne : (Wire.input i : Wire n H.circuit.size) ≠ v) :
-    H.partialPoly (.input i) v = 0 := by
-  rw [partialPoly.eq_def]
-  by_cases hlt : H.deg (.input i) < H.deg v
-  · simp only [hne, hlt, ↓reduceIte]
-  · simp only [hne, hlt, ↓reduceIte]
-
 private theorem partialPoly_const_of_ne (H : HomogCircuit K n) {k : Fin H.circuit.size}
     {a : K} {ws : Fin 0 → Wire n H.circuit.size}
     (hline : H.circuit.program.lines k = ⟨.const a, ws⟩)
@@ -880,48 +872,42 @@ degree `H.deg u - H.deg v`. -/
 theorem isHomogeneous_partialPoly (H : HomogCircuit K n) {u v : Wire n H.circuit.size}
     (hdeg : H.deg v ≤ H.deg u) :
     (H.partialPoly u v).IsHomogeneous (H.deg u - H.deg v) := by
-  induction hd : wireIdx u using Nat.strong_induction_on generalizing u with
-  | ind m ih =>
-    by_cases heq : u = v
-    · subst heq
-      rw [H.partialPoly_self, Nat.sub_self]
-      exact isHomogeneous_one (Fin n) K
-    · cases u with
-      | input i =>
-        rw [H.partialPoly_input_of_ne i heq]
-        exact isHomogeneous_zero (Fin n) K _
-      | gate k =>
-        have hdg := H.deg_gate k
-        have hlt := wireIdx_lines_lt H.circuit.program k
-        cases hline : H.circuit.program.lines k with
-        | mk op w =>
-          rw [hline] at hdg hlt
-          dsimp only [LineDegOk] at hdg
-          cases op with
-          | const a =>
-            rw [H.partialPoly_const_of_ne hline heq]
-            exact isHomogeneous_zero (Fin n) K _
-          | add =>
-            rw [H.partialPoly_add_of_ne hline heq hdeg]
-            have h0 := ih (wireIdx (w 0)) (by rw [← hd]; exact hlt 0) (by omega) rfl
-            have h1 := ih (wireIdx (w 1)) (by rw [← hd]; exact hlt 1) (by omega) rfl
-            rw [hdg.1] at h0
-            rw [hdg.2] at h1
-            exact h0.add h1
-          | mul =>
-            have hmul : H.isMulGate k = true := by simp only [isMulGate, hline]
-            rw [H.partialPoly_mul_of_ne hmul heq hdeg]
-            have hadd := H.deg_heavyChild_add_lightChild hmul
-            by_cases hhv : H.deg v ≤ H.deg (H.heavyChild k)
-            · have hp := ih (wireIdx (H.heavyChild k))
-                (by rw [← hd]; exact H.wireIdx_heavyChild_lt hmul) hhv rfl
-              have hq := H.isHomogeneous_wirePoly (H.lightChild k)
-              have hsum : (H.deg (H.heavyChild k) - H.deg v) + H.deg (H.lightChild k) =
-                  H.deg (.gate k) - H.deg v := by omega
-              rw [← hsum]
-              exact hp.mul hq
-            · rw [H.partialPoly_eq_zero_of_deg_lt (by omega), zero_mul]
-              exact isHomogeneous_zero (Fin n) K _
+  have hmul {d : ℕ} (u₁ u₂ : Wire n H.circuit.size) (hd : d = H.deg u₁ + H.deg u₂)
+      (ih : H.deg v ≤ H.deg u₁ → (H.partialPoly u₁ v).IsHomogeneous (H.deg u₁ - H.deg v)) :
+      (H.partialPoly u₁ v * H.wirePoly u₂).IsHomogeneous (d - H.deg v) := by
+    by_cases hhv : H.deg v ≤ H.deg u₁
+    · have hsum : (H.deg u₁ - H.deg v) + H.deg u₂ = d - H.deg v := by omega
+      rw [← hsum]
+      exact (ih hhv).mul (H.isHomogeneous_wirePoly u₂)
+    · rw [H.partialPoly_eq_zero_of_deg_lt (by omega), zero_mul]
+      exact isHomogeneous_zero (Fin n) K _
+  fun_induction H.partialPoly u v with
+  | case1 =>
+    rw [Nat.sub_self]
+    exact isHomogeneous_one (Fin n) K
+  | case2 => omega
+  | case3 => exact isHomogeneous_zero (Fin n) K _
+  | case4 => exact isHomogeneous_zero (Fin n) K _
+  | case5 k w hline _ _ _ _ ih0 ih1 =>
+    have hdg := H.deg_gate k
+    rw [hline] at hdg
+    dsimp only [LineDegOk] at hdg
+    have h0 := ih0 (by omega)
+    have h1 := ih1 (by omega)
+    rw [hdg.1] at h0
+    rw [hdg.2] at h1
+    exact h0.add h1
+  | case6 k w hline hle _ _ _ _ ih0 =>
+    simp only [hle, ↓reduceIte]
+    have hdg := H.deg_gate k
+    rw [hline] at hdg
+    dsimp only [LineDegOk] at hdg
+    exact hmul (w 0) (w 1) hdg.symm ih0
+  | case7 k w hline hle _ _ _ _ ih1 =>
+    simp only [hle, ↓reduceIte]
+    have hdg := H.deg_gate k
+    rw [hline] at hdg
+    exact hmul (w 1) (w 0) (by dsimp only [LineDegOk] at hdg; omega) ih1
 
 /-- Helper for frontier decompositions at a gate `j` lying directly on `H.frontier m`. -/
 private theorem sum_frontier_of_mem (H : HomogCircuit K n) {m : ℕ}
