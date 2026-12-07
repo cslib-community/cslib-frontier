@@ -41,19 +41,21 @@ on `x` and `y` from *every* start state `q : σ` (`ForallSeparates`). Following 
 * **Existential and universal-start DFA word separation** (`ExistsSeparates`, `ForallSeparates`,
   `forallSepDist`, `maxForallSepDist`; [Tran2023], Definition 2).
 * **Binary-word polynomials and Horner automata** (`binaryPoly`, `hornerDFA`, `evalFrom_hornerDFA`,
-  `hornerDist`, `hornerSepDist`; [Tran2023], Section 3.1, Lemma 1 and Definition 3): `hornerDFA b m`
-  acts on `Fin m` via `(i, a) ↦ (i * b + a) mod m`, evaluating to `(i * b ^ n + s(b)) mod m` so that
-  existential and universal-start separation coincide on equal-length words
-  (`hornerDFA_forallSeparates_iff_existsSeparates`).
+  `hornerDist`, `hornerSepDist`; [Tran2023], §3.1, Lemma 1, p. 247 and Definition 3):
+  `hornerDFA b m` acts on `Fin m` via `(i, a) ↦ (i * b + a) mod m`, evaluating to
+  `(i * b ^ n + s(b)) mod m` so that existential and universal-start separation coincide on
+  equal-length words (`hornerDFA_forallSeparates_iff_existsSeparates`).
 * **Linear upper bound and Horner characterization** (`horner_separation_tfae`,
-  `hornerDist_le_two_mul`, `hornerSepDist_le_two_mul`; [Tran2023], Section 3.1): two equal-length
-  binary words are distinct iff they are existentially (equivalently, universally) separated by some
-  `hornerDFA b m` with `0 ≤ b < m ≤ 2 * n`.
+  `hornerDist_le_two_mul`, `hornerSepDist_le_two_mul`; [Tran2023], §3.1, Lemma 2, p. 248): two
+  equal-length binary words are distinct iff they are existentially (equivalently, universally)
+  separated by some `hornerDFA b m` with `0 ≤ b < m ≤ 2 * n`.
 * **Alphabet-size independence** (`maxForallSepDist_le_hornerSepDist`, `maxForallSepDist_eq_bool`;
-  [DemaineEisenstatShallitWilson2011; Tran2023]): for every nontrivial alphabet `α` (finite or
-  infinite), `maxForallSepDist α n = maxForallSepDist Bool n ≤ hornerSepDist n`.
+  [Tran2023], Introduction, p. 243; cf. precedent [DemaineEisenstatShallitWilson2011], §2,
+  Proposition 2 for acceptance from a designated start state): under universal-start end-state
+  separation, for every nontrivial alphabet `α` (finite or infinite),
+  `maxForallSepDist α n = maxForallSepDist Bool n ≤ hornerSepDist n`.
 * **Information-theoretic counting lower bound** (`hornerSepDist_lower_bound`,
-  `hornerSepDist_isBigOmega`; [Tran2023], Section 3.2):
+  `hornerSepDist_isBigOmega`; [Tran2023], §3.2, Theorem 1, p. 249):
   `hornerSepDist n ∈ Ω(√(n / log₂ n))` as `n → ∞` (with explicit constant `√(4 ln 2 / 27)` against
   `√(n / ln n)` for all `n ≥ 2`).
 
@@ -70,24 +72,28 @@ on `x` and `y` from *every* start state `q : σ` (`ForallSeparates`). Following 
 
 ## Main results
 
-* `Cslib.Automata.evalFrom_hornerDFA`: Horner evaluation identity ([Tran2023], Lemma 1).
+* `Cslib.Automata.evalFrom_hornerDFA`: Horner evaluation identity ([Tran2023], §3.1, Lemma 1,
+  p. 247).
 * `Cslib.Automata.horner_separation_tfae`: equivalence of distinctness, existential Horner
-  separation, and universal-start Horner separation with `m ≤ 2 * n` ([Tran2023], Section 3.1).
+  separation, and universal-start Horner separation with `m ≤ 2 * n` ([Tran2023], §3.1, Lemma 2,
+  p. 248).
 * `Cslib.Automata.hornerDist_le_two_mul`, `Cslib.Automata.hornerSepDist_le_two_mul`: linear `2 * n`
-  upper bound on Horner separation distance ([Tran2023], Section 3.1).
+  upper bound on Horner separation distance ([Tran2023], §3.1, Lemma 2, p. 248).
 * `Cslib.Automata.maxForallSepDist_le_hornerSepDist`, `Cslib.Automata.maxForallSepDist_eq_bool`:
-  reduction to `hornerSepDist` and alphabet-size independence for nontrivial alphabets
-  ([DemaineEisenstatShallitWilson2011; Tran2023]).
+  reduction to `hornerSepDist` and alphabet-size independence for universal-start end-state
+  separation over arbitrary nontrivial alphabets ([Tran2023], p. 243; cf. precedent
+  [DemaineEisenstatShallitWilson2011], §2, Proposition 2 for designated-start acceptance).
 * `Cslib.Automata.hornerSepDist_lower_bound`, `Cslib.Automata.hornerSepDist_isBigOmega`: counting
-  lower bound `hornerSepDist n ∈ Ω(√(n / log₂ n))` ([Tran2023], Section 3.2).
+  lower bound `hornerSepDist n ∈ Ω(√(n / log₂ n))` ([Tran2023], §3.2, Theorem 1, p. 249).
 
 ## References
 
 * [E. D. Demaine, S. Eisenstat, J. Shallit, D. A. Wilson, *Remarks on Separating
-  Words*][DemaineEisenstatShallitWilson2011].
+  Words*][DemaineEisenstatShallitWilson2011], §2, Proposition 2.
 * [J. M. Robson, *Separating strings with small automata*][Robson1989].
 * [N. Q. Tran, *Separating Words from Every Start State with Horner Automata*][Tran2023],
-  Sections 3.1–3.2 (Definitions 2–3, Lemma 1).
+  Introduction (p. 243), §3.1 (Definitions 2–3, Lemmas 1–2, pp. 247–248), and §3.2 (Theorem 1,
+  p. 249).
 -/
 
 public section
@@ -317,7 +323,8 @@ theorem hornerDFA_step (b m : ℕ) (hm : 0 < m) (i : Fin m) (a : Bool) :
   rfl
 
 /-- Starting from state `i : Fin m`, the Horner automaton `hornerDFA b m hm` ends in state
-$(ib^n + s(b)) \bmod m$ after reading a binary word `s` of length `n` ([Tran2023], Lemma 1). -/
+$(ib^n + s(b)) \bmod m$ after reading a binary word `s` of length `n` ([Tran2023], §3.1, Lemma 1,
+p. 247). -/
 theorem evalFrom_hornerDFA (b m : ℕ) (hm : 0 < m) (i : Fin m) (s : List Bool) :
     (((hornerDFA b m hm).evalFrom i s).val : ℤ) =
       ((i.val : ℤ) * (b : ℤ) ^ s.length + (binaryPoly s).eval (b : ℤ)) % (m : ℤ) := by
@@ -517,7 +524,7 @@ private theorem exists_hornerDFA_existsSeparates_of_length_ne {s t : List Bool}
     rw [pow_succ] at hpow; omega
 
 /-- Characterization of distinct equal-length binary words via Horner automaton separation of
-size at most `2n` ([Tran2023], Section 3.1). -/
+size at most `2n` ([Tran2023], §3.1, Lemma 2, p. 248). -/
 theorem horner_separation_tfae {s t : List Bool} (hlen : s.length = t.length) :
     List.TFAE [
       s ≠ t,
@@ -729,8 +736,13 @@ theorem forallSepDist_le_maxForallSepDist {α : Type*} {x y : List α}
   · subst hne; simp
   · exact le_csSup (sepDist_set_bddAbove α x.length) ⟨x, y, rfl, hlen.symm, hne, rfl⟩
 
-/-- Independence of alphabet size ([DemaineEisenstatShallitWilson2011; Tran2023]): for
-any nontrivial alphabet `α`, `maxForallSepDist α n = maxForallSepDist Bool n`. -/
+/-- Independence of alphabet size under universal-start end-state separation ([Tran2023],
+Introduction, p. 243): for any nontrivial alphabet `α` (finite or infinite),
+`maxForallSepDist α n = maxForallSepDist Bool n`.
+
+This formalizes universal-start end-state inequality from every common start state and generalizes
+the alphabet parameter to arbitrary `[Nontrivial α]`, as distinct from the designated-start
+acceptance precedent in [DemaineEisenstatShallitWilson2011], §2, Proposition 2. -/
 theorem maxForallSepDist_eq_bool (α : Type*) [Nontrivial α] (n : ℕ) :
     maxForallSepDist α n = maxForallSepDist Bool n := by
   obtain ⟨a₀, a₁, ha⟩ := exists_pair_ne α
@@ -789,7 +801,7 @@ private theorem two_pow_le_hornerSepDist_succ_pow (n : ℕ) :
     Fintype.card_le_of_injective sig hsig_inj
 
 /-- Quantitative lower bound `hornerSepDist n ≥ c * √(n / ln n)` for `2 ≤ n` (with explicit constant
-`c = √(4 ln 2 / 27)`; [Tran2023], Section 3.2). -/
+`c = √(4 ln 2 / 27)`; [Tran2023], §3.2, Theorem 1, p. 249). -/
 theorem hornerSepDist_lower_bound :
     ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, 2 ≤ n →
       c * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) ≤ (hornerSepDist n : ℝ) := by
@@ -830,7 +842,7 @@ theorem hornerSepDist_lower_bound :
     _ = (M : ℝ) := Real.sqrt_sq (Nat.cast_nonneg M)
 
 /-- Counting lower bound `hornerSepDist n ∈ Ω(√(n / log₂ n))` as `n → ∞`
-([Tran2023], Section 3.2). -/
+([Tran2023], §3.2, Theorem 1, p. 249). -/
 theorem hornerSepDist_isBigOmega :
     (fun n : ℕ ↦ Real.sqrt ((n : ℝ) / Real.logb 2 (n : ℝ))) =O[atTop]
       (fun n : ℕ ↦ (hornerSepDist n : ℝ)) := by
