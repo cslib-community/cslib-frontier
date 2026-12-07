@@ -133,18 +133,17 @@ theorem size_pos (t : RTree A) : 1 ≤ t.size := by
 
 /-- Counting with the constantly true predicate yields the tree size. -/
 @[simp] theorem countSym_true (t : RTree A) : t.countSym (fun _ => true) = t.size := by
-  induction t with
-  | node _ _ ih => simp [ih]
+  fun_induction RTree.size t; simp_all
 
 /-- The number of nodes satisfying `p` is at most the total tree size. -/
 theorem countSym_le_size (p : A.Symbol → Bool) (t : RTree A) :
     t.countSym p ≤ t.size := by
-  induction t with
-  | node f children ih =>
-    simp only [countSym_node, size_node]
+  fun_induction t.countSym p with
+  | case1 f children ih =>
     have hroot : (if p f then 1 else 0) ≤ 1 := by cases p f <;> simp
     have hsum : ∑ i, (children i).countSym p ≤ ∑ i, (children i).size :=
       Finset.sum_le_sum fun i _ => ih i
+    simp only [size_node]
     omega
 
 end RTree
@@ -213,29 +212,19 @@ variable {A : RankedAlphabet.{u}}
 /-- Context composition is associative. -/
 theorem comp_assoc (c₁ c₂ c₃ : Context A) :
     (c₁.comp c₂).comp c₃ = c₁.comp (c₂.comp c₃) := by
-  induction c₁ with
-  | hole => rfl
-  | node _ _ _ _ ih => simp [comp, ih]
+  fun_induction c₁.comp c₂ <;> simp_all [comp]
 
 /-- Substituting into a composed context equals nested substitution: `(c₁[c₂])[t] = c₁[c₂[t]]`. -/
 theorem comp_subst (c₁ c₂ : Context A) (t : RTree A) :
     (c₁.comp c₂).subst t = c₁.subst (c₂.subst t) := by
-  induction c₁ with
-  | hole => rfl
-  | node _ _ _ _ ih =>
-    simp only [comp, subst_node]
-    congr 1
-    ext i
-    split_ifs
-    · exact ih
-    · rfl
+  fun_induction c₁.comp c₂ <;> simp_all [subst_node]
 
 /-- Counting with the constantly true predicate yields the context size. -/
 @[simp] theorem countSym_true (c : Context A) : c.countSym (fun _ => true) = c.size := by
-  induction c with
-  | hole => rfl
-  | node _ _ _ oc ih =>
-    simp only [countSym, size, ↓reduceIte, ih]
+  fun_induction c.countSym (fun _ => true) with
+  | case1 => rfl
+  | case2 _ _ _ oc ih =>
+    simp only [size, ↓reduceIte, ih]
     congr 1
     refine Finset.sum_congr rfl fun i _ => ?_
     split_ifs with h
@@ -245,10 +234,10 @@ theorem comp_subst (c₁ c₂ : Context A) (t : RTree A) :
 /-- The number of non-hole nodes satisfying `p` in a context is at most its size. -/
 theorem countSym_le_size (p : A.Symbol → Bool) (c : Context A) :
     c.countSym p ≤ c.size := by
-  induction c with
-  | hole => exact le_rfl
-  | node f idx hc oc ih =>
-    simp only [countSym, size]
+  fun_induction c.countSym p with
+  | case1 => exact le_rfl
+  | case2 f idx hc oc ih =>
+    simp only [size]
     have hroot : (if p f then 1 else 0) ≤ 1 := by cases p f <;> simp
     have hsum :
         (∑ i : Fin (A.rank f), if h : i = idx then 0 else (oc i h).countSym p) ≤
@@ -262,10 +251,10 @@ theorem countSym_le_size (p : A.Symbol → Bool) (c : Context A) :
 /-- Symbol-predicate counts are additive under context substitution. -/
 theorem countSym_subst (p : A.Symbol → Bool) (c : Context A) (t : RTree A) :
     (c.subst t).countSym p = c.countSym p + t.countSym p := by
-  induction c with
-  | hole => simp
-  | node f idx hc oc ih =>
-    simp only [subst_node, RTree.countSym_node, countSym]
+  fun_induction c.subst t with
+  | case1 => simp
+  | case2 f idx hc oc t ih =>
+    simp only [RTree.countSym_node, countSym]
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ idx),
       ← Finset.add_sum_erase (f := fun i => if h : i = idx then 0 else (oc i h).countSym p)
         Finset.univ (Finset.mem_univ idx)]
@@ -280,20 +269,14 @@ theorem countSym_subst (p : A.Symbol → Bool) (c : Context A) (t : RTree A) :
 /-- Symbol-predicate counts are additive under context composition. -/
 theorem countSym_comp (p : A.Symbol → Bool) (c₁ c₂ : Context A) :
     (c₁.comp c₂).countSym p = c₁.countSym p + c₂.countSym p := by
-  induction c₁ with
-  | hole => simp
-  | node _ _ _ _ ih =>
-    simp only [comp, countSym, ih]
-    omega
+  fun_induction c₁.comp c₂ <;> simp_all [countSym]
+  omega
 
 /-- Symbol-predicate counts scale linearly under iterated context substitution. -/
 theorem countSym_iter (p : A.Symbol → Bool) (c : Context A) (n : ℕ) (t : RTree A) :
     (c.iter n t).countSym p = n * c.countSym p + t.countSym p := by
-  induction n with
-  | zero => simp [iter]
-  | succ _ ih =>
-    simp only [iter, countSym_subst, ih]
-    ring
+  fun_induction c.iter n t <;> simp_all [countSym_subst]
+  ring
 
 /-- Tree sizes are additive under context substitution. -/
 theorem size_subst (c : Context A) (t : RTree A) :
@@ -372,36 +355,20 @@ state. -/
 (M.eval t)`. -/
 theorem eval_subst (M : TreeAutomaton A) (c : Context A) (t : RTree A) :
     M.eval (c.subst t) = M.evalCtx c (M.eval t) := by
-  induction c with
-  | hole => rfl
-  | node _ _ _ _ ih =>
-    simp only [Context.subst_node, eval_node, evalCtx]
-    congr 1
-    ext i
-    split_ifs
-    · exact ih
-    · rfl
+  fun_induction c.subst t with
+  | case1 => rfl
+  | case2 _ _ _ _ _ ih => simp only [eval_node, evalCtx, apply_dite M.eval, ih]
 
 /-- Evaluating a composed context equals composing state transformers. -/
 theorem evalCtx_comp (M : TreeAutomaton A) (c₁ c₂ : Context A) (q : M.State) :
     M.evalCtx (c₁.comp c₂) q = M.evalCtx c₁ (M.evalCtx c₂ q) := by
-  induction c₁ with
-  | hole => rfl
-  | node _ _ _ _ ih =>
-    simp only [Context.comp, evalCtx]
-    congr 1
-    ext i
-    split_ifs
-    · exact ih
-    · rfl
+  fun_induction c₁.comp c₂ <;> simp_all [evalCtx]
 
 /-- Iterating a context that fixes `M.eval t` preserves the evaluated state of `t`. -/
 theorem eval_iter_eq (M : TreeAutomaton A) (c : Context A) (t : RTree A)
     (hfix : M.evalCtx c (M.eval t) = M.eval t) (n : ℕ) :
     M.eval (c.iter n t) = M.eval t := by
-  induction n with
-  | zero => rfl
-  | succ _ ih => simp only [Context.iter_succ, eval_subst, ih, hfix]
+  fun_induction c.iter n t <;> simp_all [eval_subst]
 
 /-- Trees evaluating to the same state are indistinguishable in every context. -/
 theorem eval_eq_imp_mem_language_subst_iff (M : TreeAutomaton A) {t₁ t₂ : RTree A}
@@ -417,10 +384,7 @@ theorem eval_eq_imp_mem_language_subst_iff (M : TreeAutomaton A) {t₁ t₂ : RT
 
 @[simp] theorem eval_compl (M : TreeAutomaton A) (t : RTree A) :
     M.compl.eval t = M.eval t := by
-  induction t with
-  | node _ _ ih =>
-    simp only [eval_node, ih]
-    rfl
+  fun_induction M.eval t; simp_all [eval, compl]
 
 /-- The complement automaton recognizes `M.languageᶜ`. -/
 @[simp] theorem language_compl (M : TreeAutomaton A) : M.compl.language = M.languageᶜ := by
@@ -438,10 +402,7 @@ theorem eval_eq_imp_mem_language_subst_iff (M : TreeAutomaton A) {t₁ t₂ : RT
 @[simp] theorem eval_prod (M₁ M₂ : TreeAutomaton A) (acc : Finset (M₁.State × M₂.State))
     (t : RTree A) :
     (M₁.prod M₂ acc).eval t = (M₁.eval t, M₂.eval t) := by
-  induction t with
-  | node _ _ ih =>
-    simp only [eval_node, ih]
-    rfl
+  fun_induction M₁.eval t; simp_all [eval, prod]
 
 /-- Product automaton recognizing the intersection `M₁.language ∩ M₂.language`. -/
 @[expose] def inter (M₁ M₂ : TreeAutomaton A) : TreeAutomaton A :=
@@ -563,9 +524,9 @@ inductive Reaches (N : NFTA A) : RTree A → N.State → Prop
 /-- `N.reachSet t` is the exact set of states reachable by `N` on `t`. -/
 @[simp] theorem mem_reachSet_iff (N : NFTA A) (t : RTree A) (q : N.State) :
     q ∈ N.reachSet t ↔ N.Reaches t q := by
-  induction t generalizing q with
-  | node f children ih =>
-    simp only [reachSet, Finset.mem_biUnion, Fintype.mem_piFinset, ih]
+  fun_induction N.reachSet t generalizing q with
+  | case1 f children ih =>
+    simp only [Finset.mem_biUnion, Fintype.mem_piFinset, ih]
     exact ⟨fun ⟨qs, hqs, hq⟩ => .node f children qs q hqs hq,
       fun h => by cases h with | node _ _ qs _ hqs hq => exact ⟨qs, hqs, hq⟩⟩
 
@@ -577,10 +538,7 @@ inductive Reaches (N : NFTA A) : RTree A → N.State → Prop
   accept := Finset.univ.filter fun Q => (Q ∩ N.accept).Nonempty
 
 @[simp] theorem eval_toDFTA (N : NFTA A) (t : RTree A) : N.toDFTA.eval t = N.reachSet t := by
-  induction t with
-  | node _ _ ih =>
-    simp only [TreeAutomaton.eval_node, reachSet, ← ih]
-    rfl
+  fun_induction N.reachSet t; simp_all [TreeAutomaton.eval, toDFTA]
 
 /-- **Powerset determinization for bottom-up tree automata** [ThatcherWright1968, ComonEtAl2008]:
 `N.toDFTA` recognizes the exact same tree language as `N`. -/
@@ -605,8 +563,8 @@ transition sets. -/
 @[simp] theorem TreeAutomaton.reaches_toNFTA_iff {A : RankedAlphabet.{u}} (M : TreeAutomaton A)
     (t : RTree A) (q : M.State) :
     M.toNFTA.Reaches t q ↔ q = M.eval t := by
-  induction t generalizing q with
-  | node f children ih =>
+  fun_induction M.eval t generalizing q with
+  | case1 f children ih =>
     constructor
     · rintro ⟨_, _, qs, _, hqs, hq⟩
       have hfun : qs = fun i => M.eval (children i) := funext fun i => (ih i (qs i)).mp (hqs i)

@@ -121,46 +121,35 @@ theorem subtreeAt_node_of_gt {x a : α} (h : a < x) (l r : BinaryTree α) :
 /-- Every key in `subtreeAt x t` belongs to `elements t`. -/
 theorem elements_subtreeAt_subset (x : α) (t : BinaryTree α) :
     elements (subtreeAt x t) ⊆ elements t := by
-  induction t with
-  | nil => simp [subtreeAt]
-  | node a l r ihl ihr =>
-    simp only [subtreeAt]
-    split_ifs
-    · exact ihl.trans fun y hy => mem_elements_node.mpr (.inr (.inl hy))
-    · exact ihr.trans fun y hy => mem_elements_node.mpr (.inr (.inr hy))
-    · exact Finset.Subset.rfl
+  fun_induction subtreeAt x t with
+  | case1 => exact Finset.empty_subset _
+  | case2 _ _ _ _ ih => exact ih.trans fun _ hy => mem_elements_node.mpr (.inr (.inl hy))
+  | case3 _ _ _ _ _ ih => exact ih.trans fun _ hy => mem_elements_node.mpr (.inr (.inr hy))
+  | case4 => exact Finset.Subset.rfl
 
 /-- `subtreeAt x t` preserves the strict BST invariant `Ordered`. -/
 theorem ordered_subtreeAt {t : BinaryTree α} (ht : Ordered t) (x : α) :
     Ordered (subtreeAt x t) := by
-  induction t with
-  | nil => trivial
-  | node a l r ihl ihr =>
-    simp only [subtreeAt]
-    split_ifs
-    · exact ihl ht.1
-    · exact ihr ht.2.1
-    · exact ht
+  fun_induction subtreeAt x t with
+  | case1 => trivial
+  | case2 _ _ _ _ ih => exact ih ht.1
+  | case3 _ _ _ _ _ ih => exact ih ht.2.1
+  | case4 => exact ht
 
 /-- In an `Ordered` tree, `subtreeAt x t` is nonempty at root `x` iff `x ∈ elements t`. -/
 theorem exists_subtreeAt_node {t : BinaryTree α} (ht : Ordered t) {x : α} (hx : x ∈ elements t) :
     ∃ l r, subtreeAt x t = .node x l r := by
-  induction t with
-  | nil => simp [elements] at hx
-  | node a l r ihl ihr =>
-    obtain ⟨hl, hr, hla, har⟩ := ht
-    rcases lt_trichotomy x a with hxa | rfl | hax
-    · rw [subtreeAt_node_of_lt hxa]
-      rcases mem_elements_node.mp hx with rfl | hxl | hxr
-      · exact (lt_irrefl _ hxa).elim
-      · exact ihl hl hxl
-      · exact (lt_asymm hxa (har x hxr)).elim
-    · exact ⟨l, r, subtreeAt_node_self x l r⟩
-    · rw [subtreeAt_node_of_gt hax]
-      rcases mem_elements_node.mp hx with rfl | hxl | hxr
-      · exact (lt_irrefl _ hax).elim
-      · exact (lt_asymm hax (hla x hxl)).elim
-      · exact ihr hr hxr
+  fun_induction subtreeAt x t with
+  | case1 => simp [elements] at hx
+  | case2 a l r hxa ih =>
+    rcases mem_elements_node.mp hx with rfl | hxl | hxr
+    exacts [(lt_irrefl _ hxa).elim, ih ht.1 hxl, (lt_asymm hxa (ht.2.2.2 x hxr)).elim]
+  | case3 a l r _ hax ih =>
+    rcases mem_elements_node.mp hx with rfl | hxl | hxr
+    exacts [(lt_irrefl _ hax).elim, (lt_asymm hax (ht.2.2.1 x hxl)).elim, ih ht.2.1 hxr]
+  | case4 a l r hxa hax =>
+    obtain rfl : x = a := le_antisymm (le_of_not_gt hax) (le_of_not_gt hxa)
+    exact ⟨l, r, rfl⟩
 
 /-- In an `Ordered` tree, `subtreeAt x t = .nil` iff `x ∉ elements t`. -/
 theorem subtreeAt_eq_nil_iff {t : BinaryTree α} (ht : Ordered t) (x : α) :
@@ -170,15 +159,13 @@ theorem subtreeAt_eq_nil_iff {t : BinaryTree α} (ht : Ordered t) (x : α) :
     obtain ⟨l, r, hnode⟩ := exists_subtreeAt_node ht hx
     simp [hnode] at hnil
   · intro hnot
-    induction t with
-    | nil => rfl
-    | node a l r ihl ihr =>
-      simp only [subtreeAt]
-      split_ifs with hxa hax
-      · exact ihl ht.1 fun h => hnot (mem_elements_node.mpr (.inr (.inl h)))
-      · exact ihr ht.2.1 fun h => hnot (mem_elements_node.mpr (.inr (.inr h)))
-      · have heq : x = a := le_antisymm (le_of_not_gt hax) (le_of_not_gt hxa)
-        exact (hnot (heq ▸ mem_elements_node.mpr (.inl rfl))).elim
+    fun_induction subtreeAt x t with
+    | case1 => rfl
+    | case2 _ _ _ _ ih => exact ih ht.1 fun h => hnot (mem_elements_node.mpr (.inr (.inl h)))
+    | case3 _ _ _ _ _ ih => exact ih ht.2.1 fun h => hnot (mem_elements_node.mpr (.inr (.inr h)))
+    | case4 a _ _ hxa hax =>
+      have heq : x = a := le_antisymm (le_of_not_gt hax) (le_of_not_gt hxa)
+      exact (hnot (heq ▸ mem_elements_node.mpr (.inl rfl))).elim
 
 /-- In an `Ordered` tree, `x` is the root of `subtreeAt x t` whenever `x ∈ elements t`. -/
 theorem mem_elements_subtreeAt_self {t : BinaryTree α} (ht : Ordered t) {x : α}
@@ -209,22 +196,16 @@ theorem Ancestor.refl {t : BinaryTree α} (ht : Ordered t) {u : α} (hu : u ∈ 
 subtree as searching in `t`. -/
 theorem subtreeAt_subtreeAt {t : BinaryTree α} (ht : Ordered t) {u v : α}
     (h : Ancestor t u v) : subtreeAt v (subtreeAt u t) = subtreeAt v t := by
-  induction t with
-  | nil => simp [Ancestor, elements] at h
-  | node a l r ihl ihr =>
-    obtain ⟨hl, hr, hla, har⟩ := ht
-    rcases lt_trichotomy u a with hua | rfl | hau
-    · rw [Ancestor, subtreeAt_node_of_lt hua] at h
-      rw [subtreeAt_node_of_lt hua]
-      have hva : v < a := hla v (elements_subtreeAt_subset u l h)
-      rw [subtreeAt_node_of_lt hva]
-      exact ihl hl h
-    · rw [subtreeAt_node_self]
-    · rw [Ancestor, subtreeAt_node_of_gt hau] at h
-      rw [subtreeAt_node_of_gt hau]
-      have hav : a < v := har v (elements_subtreeAt_subset u r h)
-      rw [subtreeAt_node_of_gt hav]
-      exact ihr hr h
+  unfold Ancestor at h
+  fun_induction subtreeAt u t with
+  | case1 => simp [elements] at h
+  | case2 _ l _ _ ih =>
+    rw [subtreeAt_node_of_lt (ht.2.2.1 v (elements_subtreeAt_subset u l h))]
+    exact ih ht.1 h
+  | case3 _ _ r _ _ ih =>
+    rw [subtreeAt_node_of_gt (ht.2.2.2 v (elements_subtreeAt_subset u r h))]
+    exact ih ht.2.1 h
+  | case4 => rfl
 
 theorem Ancestor.trans {t : BinaryTree α} (ht : Ordered t) {u v w : α}
     (huv : Ancestor t u v) (hvw : Ancestor t v w) : Ancestor t u w := by
@@ -263,39 +244,26 @@ theorem Ancestor.antisymm {t : BinaryTree α} (ht : Ordered t) {u v : α}
 theorem ancestor_total_of_common_desc {t : BinaryTree α} (ht : Ordered t) {u v z : α}
     (hu : Ancestor t u z) (hv : Ancestor t v z) :
     Ancestor t u v ∨ Ancestor t v u := by
-  induction t with
-  | nil => simp [Ancestor, elements] at hu
-  | node a l r ihl ihr =>
-    obtain ⟨hl, hr, hla, har⟩ := ht
-    have ht_node : Ordered (.node a l r) := ⟨hl, hr, hla, har⟩
-    rcases lt_trichotomy u a with hua | rfl | hau
-    · have hul : Ancestor l u z := by rwa [Ancestor, subtreeAt_node_of_lt hua] at hu
-      have hza : z < a := hla z hul.mem_right
-      rcases lt_trichotomy v a with hva | rfl | hav
-      · have hvl : Ancestor l v z := by rwa [Ancestor, subtreeAt_node_of_lt hva] at hv
-        rcases ihl hl hul hvl with huv | hvu
-        · exact .inl (by rw [Ancestor, subtreeAt_node_of_lt hua]; exact huv)
-        · exact .inr (by rw [Ancestor, subtreeAt_node_of_lt hva]; exact hvu)
-      · exact .inr (by
-          rw [Ancestor, subtreeAt_node_self]
-          exact mem_elements_node.mpr (.inr (.inl (hul.mem_left hl))))
-      · have hvr : Ancestor r v z := by rwa [Ancestor, subtreeAt_node_of_gt hav] at hv
-        exact (lt_asymm hza (har z hvr.mem_right)).elim
-    · exact .inl (by
-        rw [Ancestor, subtreeAt_node_self]
-        exact hv.mem_left ht_node)
-    · have hur : Ancestor r u z := by rwa [Ancestor, subtreeAt_node_of_gt hau] at hu
-      have haz : a < z := har z hur.mem_right
-      rcases lt_trichotomy v a with hva | rfl | hav
-      · have hvl : Ancestor l v z := by rwa [Ancestor, subtreeAt_node_of_lt hva] at hv
-        exact (lt_asymm haz (hla z hvl.mem_right)).elim
-      · exact .inr (by
-          rw [Ancestor, subtreeAt_node_self]
-          exact mem_elements_node.mpr (.inr (.inr (hur.mem_left hr))))
-      · have hvr : Ancestor r v z := by rwa [Ancestor, subtreeAt_node_of_gt hav] at hv
-        rcases ihr hr hur hvr with huv | hvu
-        · exact .inl (by rw [Ancestor, subtreeAt_node_of_gt hau]; exact huv)
-        · exact .inr (by rw [Ancestor, subtreeAt_node_of_gt hav]; exact hvu)
+  unfold Ancestor at hu hv ⊢
+  fun_induction subtreeAt u t with
+  | case1 => simp [elements] at hu
+  | case2 a l r _ ih =>
+    have hza : z < a := ht.2.2.1 z (elements_subtreeAt_subset u l hu)
+    rcases lt_trichotomy v a with hva | rfl | hav
+    · rw [subtreeAt_node_of_lt hva] at hv ⊢; exact ih ht.1 hu hv
+    · rw [subtreeAt_node_self]
+      exact .inr (mem_elements_node.mpr (.inr (.inl (Ancestor.mem_left ht.1 hu))))
+    · rw [subtreeAt_node_of_gt hav] at hv
+      exact (lt_asymm hza (ht.2.2.2 z (elements_subtreeAt_subset v r hv))).elim
+  | case3 a l r _ _ ih =>
+    have haz : a < z := ht.2.2.2 z (elements_subtreeAt_subset u r hu)
+    rcases lt_trichotomy v a with hva | rfl | hav
+    · rw [subtreeAt_node_of_lt hva] at hv
+      exact (lt_asymm haz (ht.2.2.1 z (elements_subtreeAt_subset v l hv))).elim
+    · rw [subtreeAt_node_self]
+      exact .inr (mem_elements_node.mpr (.inr (.inr (Ancestor.mem_left ht.2.1 hu))))
+    · rw [subtreeAt_node_of_gt hav] at hv ⊢; exact ih ht.2.1 hu hv
+  | case4 => exact .inl (Ancestor.mem_left ht hv)
 
 /-- A subset `τ` of keys is upward-closed in `t` if every ancestor of a key in `τ` is also in
 `τ`. -/
@@ -310,31 +278,23 @@ keys of `A` also belongs to `A`. -/
 /-- Every subtree of an `Ordered` BST has an order-convex element set inside `elements t`. -/
 theorem orderConvex_elements_subtreeAt {t : BinaryTree α} (ht : Ordered t) (x : α) :
     OrderConvex (elements t) (elements (subtreeAt x t)) := by
-  induction t with
-  | nil => intro a ha; simp [elements] at ha
-  | node d l r ihl ihr =>
-    obtain ⟨hl, hr, hld, hdr⟩ := ht
+  fun_induction subtreeAt x t with
+  | case1 => intro a ha; simp [elements] at ha
+  | case2 d l r _ ih =>
     intro a ha c hc b hb hab hbc
-    rcases lt_trichotomy x d with hxd | rfl | hdx
-    · rw [subtreeAt_node_of_lt hxd] at ha hc ⊢
-      have hcd : c < d := hld c (elements_subtreeAt_subset x l hc)
-      have hbd : b < d := lt_trans hbc hcd
-      have hbl : b ∈ elements l := by
-        rcases mem_elements_node.mp hb with rfl | hbl | hbr
-        · exact (lt_irrefl _ hbd).elim
-        · exact hbl
-        · exact (lt_asymm hbd (hdr b hbr)).elim
-      exact ihl hl a ha c hc b hbl hab hbc
-    · rw [subtreeAt_node_self]; exact hb
-    · rw [subtreeAt_node_of_gt hdx] at ha hc ⊢
-      have hda : d < a := hdr a (elements_subtreeAt_subset x r ha)
-      have hdb : d < b := lt_trans hda hab
-      have hbr : b ∈ elements r := by
-        rcases mem_elements_node.mp hb with rfl | hbl | hbr
-        · exact (lt_irrefl _ hdb).elim
-        · exact (lt_asymm hdb (hld b hbl)).elim
-        · exact hbr
-      exact ihr hr a ha c hc b hbr hab hbc
+    have hbd : b < d := lt_trans hbc (ht.2.2.1 c (elements_subtreeAt_subset x l hc))
+    have hbl : b ∈ elements l := by
+      rcases mem_elements_node.mp hb with rfl | hbl | hbr
+      exacts [(lt_irrefl _ hbd).elim, hbl, (lt_asymm hbd (ht.2.2.2 b hbr)).elim]
+    exact ih ht.1 a ha c hc b hbl hab hbc
+  | case3 d l r _ _ ih =>
+    intro a ha c hc b hb hab hbc
+    have hdb : d < b := lt_trans (ht.2.2.2 a (elements_subtreeAt_subset x r ha)) hab
+    have hbr : b ∈ elements r := by
+      rcases mem_elements_node.mp hb with rfl | hbl | hbr
+      exacts [(lt_irrefl _ hdb).elim, (lt_asymm hdb (ht.2.2.1 b hbl)).elim, hbr]
+    exact ih ht.2.1 a ha c hc b hbr hab hbc
+  | case4 => exact fun _ _ _ _ _ hb _ _ => hb
 
 /-- Highest (closest-to-root) node of `t` whose key lies in `A`. On an `Ordered` tree and an
 order-convex nonempty subset `A ⊆ elements t`, this is the unique lowest common ancestor of `A`. -/
@@ -345,101 +305,87 @@ order-convex nonempty subset `A ⊆ elements t`, this is the unique lowest commo
 /-- If `A` is disjoint from `elements t`, `topNode A t = none`. -/
 private theorem topNode_eq_none_of_disjoint {A : Finset α} {t : BinaryTree α}
     (hdisj : Disjoint A (elements t)) : topNode A t = none := by
-  induction t with
-  | nil => rfl
-  | node a l r ihl ihr =>
-    have ha : a ∉ A := fun h =>
-      Finset.disjoint_left.mp hdisj h (mem_elements_node.mpr (.inl rfl))
-    have hl : Disjoint A (elements l) :=
-      Finset.disjoint_left.mpr fun y hy hyl =>
-        Finset.disjoint_left.mp hdisj hy (mem_elements_node.mpr (.inr (.inl hyl)))
-    have hr : Disjoint A (elements r) :=
-      Finset.disjoint_left.mpr fun y hy hyr =>
-        Finset.disjoint_left.mp hdisj hy (mem_elements_node.mpr (.inr (.inr hyr)))
-    simp [topNode, ha, ihl hl, ihr hr]
+  fun_induction topNode A t with
+  | case1 => rfl
+  | case2 a _ _ ha =>
+    exact (Finset.disjoint_left.mp hdisj ha (mem_elements_node.mpr (.inl rfl))).elim
+  | case3 _ _ _ _ ihl ihr =>
+    rw [ihl (hdisj.mono_right fun _ h => mem_elements_node.mpr (.inr (.inl h))),
+      ihr (hdisj.mono_right fun _ h => mem_elements_node.mpr (.inr (.inr h)))]
+    rfl
 
 /-- In an `Ordered` BST, any nonempty order-convex subset `A ⊆ elements t` has a unique highest
 node `v ∈ A` (`topNode A t = some v`), which is an ancestor of every key in `A`. -/
 theorem topNode_eq_some_of_orderConvex {t : BinaryTree α} (ht : Ordered t) {A : Finset α}
     (hsub : A ⊆ elements t) (hne : A.Nonempty) (hconv : OrderConvex (elements t) A) :
     ∃ v ∈ A, topNode A t = some v ∧ ∀ y ∈ A, Ancestor t v y := by
-  induction t with
-  | nil =>
+  fun_induction topNode A t with
+  | case1 =>
     obtain ⟨x, hx⟩ := hne
     exact absurd (hsub hx) (by simp [elements])
-  | node a l r ihl ihr =>
+  | case2 a l r ha =>
+    exact ⟨a, ha, rfl, fun y hy => by rw [Ancestor, subtreeAt_node_self]; exact hsub hy⟩
+  | case3 a l r ha ihl ihr =>
     obtain ⟨hl, hr, hla, har⟩ := ht
-    by_cases ha : a ∈ A
-    · refine ⟨a, ha, by simp [topNode, ha], fun y hy => ?_⟩
-      rw [Ancestor, subtreeAt_node_self]
-      exact hsub hy
-    · have hnotboth : ¬ ((∃ x ∈ A, x ∈ elements l) ∧ (∃ z ∈ A, z ∈ elements r)) := by
-        rintro ⟨⟨x, hxA, hxl⟩, ⟨z, hzA, hzr⟩⟩
-        exact ha (hconv x hxA z hzA a (mem_elements_node.mpr (.inl rfl)) (hla x hxl) (har z hzr))
-      obtain ⟨w, hwA⟩ := hne
-      rcases mem_elements_node.mp (hsub hwA) with rfl | hwl | hwr
-      · exact (ha hwA).elim
-      · have hsub_l : A ⊆ elements l := fun y hy => by
-          rcases mem_elements_node.mp (hsub hy) with rfl | hyl | hyr
-          · exact (ha hy).elim
-          · exact hyl
-          · exact (hnotboth ⟨⟨w, hwA, hwl⟩, ⟨y, hy, hyr⟩⟩).elim
-        have hconv_l : OrderConvex (elements l) A := fun u hu v hv b hb =>
-          hconv u hu v hv b (mem_elements_node.mpr (.inr (.inl hb)))
-        obtain ⟨v, hvA, hvtop, hvanc⟩ := ihl hl hsub_l hconv_l
-        have hva : v < a := hla v (hsub_l hvA)
-        refine ⟨v, hvA, by simp [topNode, ha, hvtop], fun y hy => ?_⟩
-        rw [Ancestor, subtreeAt_node_of_lt hva]
-        exact hvanc y hy
-      · have hsub_r : A ⊆ elements r := fun y hy => by
-          rcases mem_elements_node.mp (hsub hy) with rfl | hyl | hyr
-          · exact (ha hy).elim
-          · exact (hnotboth ⟨⟨y, hy, hyl⟩, ⟨w, hwA, hwr⟩⟩).elim
-          · exact hyr
-        have hdisj_l : Disjoint A (elements l) :=
-          Finset.disjoint_left.mpr fun y hy hyl => hnotboth ⟨⟨y, hy, hyl⟩, ⟨w, hwA, hwr⟩⟩
-        have hconv_r : OrderConvex (elements r) A := fun u hu v hv b hb =>
-          hconv u hu v hv b (mem_elements_node.mpr (.inr (.inr hb)))
-        obtain ⟨v, hvA, hvtop, hvanc⟩ := ihr hr hsub_r hconv_r
-        have hav : a < v := har v (hsub_r hvA)
-        refine ⟨v, hvA, by simp [topNode, ha, topNode_eq_none_of_disjoint hdisj_l, hvtop],
-          fun y hy => ?_⟩
-        rw [Ancestor, subtreeAt_node_of_gt hav]
-        exact hvanc y hy
+    have hnotboth : ¬ ((∃ x ∈ A, x ∈ elements l) ∧ (∃ z ∈ A, z ∈ elements r)) := by
+      rintro ⟨⟨x, hxA, hxl⟩, ⟨z, hzA, hzr⟩⟩
+      exact ha (hconv x hxA z hzA a (mem_elements_node.mpr (.inl rfl)) (hla x hxl) (har z hzr))
+    obtain ⟨w, hwA⟩ := hne
+    rcases mem_elements_node.mp (hsub hwA) with rfl | hwl | hwr
+    · exact (ha hwA).elim
+    · have hsub_l : A ⊆ elements l := fun y hy => by
+        rcases mem_elements_node.mp (hsub hy) with rfl | hyl | hyr
+        exacts [(ha hy).elim, hyl, (hnotboth ⟨⟨w, hwA, hwl⟩, ⟨y, hy, hyr⟩⟩).elim]
+      have hconv_l : OrderConvex (elements l) A := fun u hu v hv b hb =>
+        hconv u hu v hv b (mem_elements_node.mpr (.inr (.inl hb)))
+      obtain ⟨v, hvA, hvtop, hvanc⟩ := ihl hl hsub_l hconv_l
+      refine ⟨v, hvA, by simp [hvtop], fun y hy => ?_⟩
+      rw [Ancestor, subtreeAt_node_of_lt (hla v (hsub_l hvA))]
+      exact hvanc y hy
+    · have hsub_r : A ⊆ elements r := fun y hy => by
+        rcases mem_elements_node.mp (hsub hy) with rfl | hyl | hyr
+        exacts [(ha hy).elim, (hnotboth ⟨⟨y, hy, hyl⟩, ⟨w, hwA, hwr⟩⟩).elim, hyr]
+      have hdisj_l : Disjoint A (elements l) :=
+        Finset.disjoint_left.mpr fun y hy hyl => hnotboth ⟨⟨y, hy, hyl⟩, ⟨w, hwA, hwr⟩⟩
+      have hconv_r : OrderConvex (elements r) A := fun u hu v hv b hb =>
+        hconv u hu v hv b (mem_elements_node.mpr (.inr (.inr hb)))
+      obtain ⟨v, hvA, hvtop, hvanc⟩ := ihr hr hsub_r hconv_r
+      refine ⟨v, hvA, by simp [topNode_eq_none_of_disjoint hdisj_l, hvtop], fun y hy => ?_⟩
+      rw [Ancestor, subtreeAt_node_of_gt (har v (hsub_r hvA))]
+      exact hvanc y hy
 
 /-- Uniqueness characterization of `topNode`: if `v ∈ A` is an ancestor of every key of `A` in an
 `Ordered` BST `t`, then `topNode A t = some v`. -/
 theorem topNode_eq_some_of_ancestor {t : BinaryTree α} (ht : Ordered t) {A : Finset α}
     {v : α} (hvA : v ∈ A) (hanc : ∀ y ∈ A, Ancestor t v y) :
     topNode A t = some v := by
-  induction t with
-  | nil =>
+  fun_induction topNode A t with
+  | case1 =>
     have hmem := (hanc v hvA).mem_right
     simp [elements] at hmem
-  | node a l r ihl ihr =>
+  | case2 a l r ha =>
+    have hav : Ancestor (.node a l r) a v := by
+      rw [Ancestor, subtreeAt_node_self]
+      exact (hanc v hvA).mem_right
+    exact congrArg some (Ancestor.antisymm ht hav (hanc a ha))
+  | case3 a l r ha ihl ihr =>
     obtain ⟨hl, hr, hla, har⟩ := ht
     rcases lt_trichotomy v a with hva | rfl | hav
-    · have hsub_l : A ⊆ elements l := fun y hy => by
-        have h := hanc y hy
-        rw [Ancestor, subtreeAt_node_of_lt hva] at h
-        exact elements_subtreeAt_subset v l h
-      have ha_not : a ∉ A := fun ha => lt_irrefl a (hla a (hsub_l ha))
-      have htop_l : topNode A l = some v := ihl hl fun y hy => by
+    · have htop_l : topNode A l = some v := ihl hl fun y hy => by
         have h := hanc y hy
         rwa [Ancestor, subtreeAt_node_of_lt hva] at h
-      simp [topNode, ha_not, htop_l]
-    · simp [topNode, hvA]
+      simp [htop_l]
+    · exact (ha hvA).elim
     · have hsub_r : A ⊆ elements r := fun y hy => by
         have h := hanc y hy
         rw [Ancestor, subtreeAt_node_of_gt hav] at h
         exact elements_subtreeAt_subset v r h
-      have ha_not : a ∉ A := fun ha => lt_irrefl a (har a (hsub_r ha))
       have hdisj_l : Disjoint A (elements l) :=
         Finset.disjoint_left.mpr fun y hy hyl => lt_asymm (hla y hyl) (har y (hsub_r hy))
       have htop_r : topNode A r = some v := ihr hr fun y hy => by
         have h := hanc y hy
         rwa [Ancestor, subtreeAt_node_of_gt hav] at h
-      simp [topNode, ha_not, topNode_eq_none_of_disjoint hdisj_l, htop_r]
+      simp [topNode_eq_none_of_disjoint hdisj_l, htop_r]
 
 end TreeStructure
 
@@ -675,38 +621,25 @@ theorem runSteps_append [DecidableEq α] {f f₁ f₂ : Focus α} {τ τ₁ τ�
     {s₁ s₂ : List BSTStep}
     (h₁ : runSteps f τ s₁ = some (f₁, τ₁)) (h₂ : runSteps f₁ τ₁ s₂ = some (f₂, τ₂)) :
     runSteps f τ (s₁ ++ s₂) = some (f₂, τ₂) := by
-  induction s₁ generalizing f τ with
-  | nil =>
-    simp only [runSteps_nil, Option.some.injEq, Prod.mk.injEq] at h₁
-    obtain ⟨rfl, rfl⟩ := h₁
-    exact h₂
-  | cons s ss ih =>
-    simp only [runSteps, List.cons_append] at h₁ ⊢
-    cases hstep : f.applyStep? s with
-    | none => simp [hstep] at h₁
-    | some f' =>
-      simp only [hstep] at h₁
-      exact ih h₁
+  fun_induction runSteps f τ s₁ with
+  | case1 => simp_all
+  | case2 => simp at h₁
+  | case3 _ _ _ _ _ hstep ih => simp only [List.cons_append, runSteps, hstep]; exact ih h₁
 
 /-- The touched set only grows during `runSteps`, by at most one node per atomic step. -/
 theorem runSteps_subset_and_card [DecidableEq α] {f f' : Focus α} {τ τ' : Finset α}
     {steps : List BSTStep} (h : runSteps f τ steps = some (f', τ')) :
     τ ⊆ τ' ∧ τ'.card ≤ τ.card + steps.length := by
-  induction steps generalizing f τ with
-  | nil =>
-    simp only [runSteps_nil, Option.some.injEq, Prod.mk.injEq] at h
+  fun_induction runSteps f τ steps with
+  | case1 =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨Finset.Subset.rfl, by simp⟩
-  | cons s ss ih =>
-    simp only [runSteps] at h
-    cases hstep : f.applyStep? s with
-    | none => simp [hstep] at h
-    | some f₁ =>
-      simp only [hstep] at h
-      obtain ⟨hsub, hcard⟩ := ih h
-      have hsub' : τ ⊆ τ' := (Finset.subset_insert f₁.key τ).trans hsub
-      have hcard_ins : (Insert.insert f₁.key τ).card ≤ τ.card + 1 := Finset.card_insert_le _ _
-      exact ⟨hsub', by simp only [List.length_cons]; omega⟩
+  | case2 => simp at h
+  | case3 _ τ _ _ f₁ _ ih =>
+    obtain ⟨hsub, hcard⟩ := ih h
+    have hcard_ins := Finset.card_insert_le f₁.key τ
+    exact ⟨(Finset.subset_insert f₁.key τ).trans hsub, by simp only [List.length_cons]; omega⟩
 
 variable [LinearOrder α]
 
@@ -871,20 +804,16 @@ private theorem runSteps_preserves_ordered_and_untouched {t : BinaryTree α} (ht
     (hord : Ordered f.toTree) (hinv : UntouchedPreserved t f.toTree τ)
     (hfkey : f.key ∈ τ) (hfctx : ctxKeys f.ctx ⊆ τ) :
     Ordered f'.toTree ∧ UntouchedPreserved t f'.toTree τ' := by
-  induction steps generalizing f τ with
-  | nil =>
-    simp only [runSteps_nil, Option.some.injEq, Prod.mk.injEq] at hrun
+  fun_induction runSteps f τ steps with
+  | case1 =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at hrun
     obtain ⟨rfl, rfl⟩ := hrun
     exact ⟨hord, hinv⟩
-  | cons s ss ih =>
-    simp only [runSteps] at hrun
-    cases hstep : f.applyStep? s with
-    | none => simp [hstep] at hrun
-    | some f₁ =>
-      simp only [hstep] at hrun
-      obtain ⟨hord₁, hinv₁, hfkey₁, hfctx₁⟩ :=
-        applyStep?_preserves_ordered_and_untouched ht hstep hord hinv hfkey hfctx
-      exact ih hrun hord₁ hinv₁ hfkey₁ hfctx₁
+  | case2 => simp at hrun
+  | case3 _ _ _ _ _ hstep ih =>
+    obtain ⟨hord₁, hinv₁, hfkey₁, hfctx₁⟩ :=
+      applyStep?_preserves_ordered_and_untouched ht hstep hord hinv hfkey hfctx
+    exact ih hrun hord₁ hinv₁ hfkey₁ hfctx₁
 
 /-- Every sequence of atomic `BSTStep`s starting from the root of an `Ordered` tree `t` preserves
 `Ordered` and satisfies `UntouchedPreserved t f'.toTree τ`. -/
@@ -1194,11 +1123,7 @@ private def splayUpFocus (x : α) (l r : BinaryTree α) : List (Frame α) → Fo
 omit [LinearOrder α] in
 private theorem length_splayUpSteps_le (ctx : List (Frame α)) :
     (splayUpSteps ctx).length ≤ 2 * ctx.length := by
-  induction ctx using splayUpSteps.induct with
-  | case1 => simp [splayUpSteps]
-  | case2 => simp [splayUpSteps]
-  | case3 _ _ _ _ ctx ih | case4 _ _ _ _ ctx ih | case5 _ _ _ _ ctx ih | case6 _ _ _ _ ctx ih =>
-    simp only [splayUpSteps, List.length_cons] at ih ⊢; omega
+  fun_induction splayUpSteps ctx <;> simp_all <;> omega
 
 private theorem disjoint_elements_ctxKeys {t : BinaryTree α} {ctx : List (Frame α)}
     (ho : Ordered (plug t ctx)) : Disjoint (elements t) (ctxKeys ctx) := by
@@ -1230,72 +1155,61 @@ private theorem runSteps_searchSteps_aux {x : α} {t : BinaryTree α} {ctx : Lis
     runSteps ⟨a, l, r, ctx⟩ (Insert.insert a (ctxKeys ctx)) (searchSteps x t) =
       some (f, Insert.insert f.key (ctxKeys f.ctx)) ∧
     (searchSteps x t).length + ctx.length = f.ctx.length := by
-  induction t generalizing ctx a l r with
-  | nil => simp at ht
-  | node k L R ihl ihr =>
+  fun_induction searchSteps x t generalizing ctx a l r with
+  | case1 => simp at ht
+  | case2 k R hxk =>
     obtain ⟨rfl, rfl, rfl⟩ := BinaryTree.node.inj ht
-    simp only [searchSteps, focusSearch] at hf ⊢
-    split_ifs at hf ⊢ with hxk hkx
-    · cases hL : L with
-      | nil =>
-        simp only [hL, focusSearch, Option.none_or, Option.some.injEq] at hf
-        subst hf
-        simp
-      | node a' l' r' =>
-        have hne : focusSearch x (.node a' l' r') (.left k R :: ctx) ≠ none := by
-          simp [focusSearch_eq_none_iff]
-        cases hf' : focusSearch x (.node a' l' r') (.left k R :: ctx) with
-        | none => exact (hne hf').elim
-        | some f' =>
-          simp only [hL, hf', Option.some_or, Option.some.injEq] at hf
-          subst hf
-          obtain ⟨hrun, hlen⟩ := ihl (ctx := .left k R :: ctx) hL (hL.symm ▸ hf')
-          refine ⟨?_, ?_⟩
-          · simpa only [runSteps, Focus.applyStep?, hL, ctxKeys_cons, Frame.parent_left] using hrun
-          · simp only [List.length_cons, hL] at hlen ⊢
-            omega
-    · cases hR : R with
-      | nil =>
-        simp only [hR, focusSearch, Option.none_or, Option.some.injEq] at hf
-        subst hf
-        simp
-      | node a' l' r' =>
-        have hne : focusSearch x (.node a' l' r') (.right L k :: ctx) ≠ none := by
-          simp [focusSearch_eq_none_iff]
-        cases hf' : focusSearch x (.node a' l' r') (.right L k :: ctx) with
-        | none => exact (hne hf').elim
-        | some f' =>
-          simp only [hR, hf', Option.some_or, Option.some.injEq] at hf
-          subst hf
-          obtain ⟨hrun, hlen⟩ := ihr (ctx := .right L k :: ctx) hR (hR.symm ▸ hf')
-          refine ⟨?_, ?_⟩
-          · simpa only [runSteps, Focus.applyStep?, hR, ctxKeys_cons, Frame.parent_right] using hrun
-          · simp only [List.length_cons, hR] at hlen ⊢
-            omega
-    · simp only [Option.some.injEq] at hf
+    simp only [focusSearch, hxk, ↓reduceIte, Option.none_or, Option.some.injEq] at hf
+    subst hf; simp
+  | case3 k R hxk a' l' r' ih =>
+    obtain ⟨rfl, rfl, rfl⟩ := BinaryTree.node.inj ht
+    rw [focusSearch, ite_eq_left hxk] at hf
+    cases hf' : focusSearch x (.node a' l' r') (.left k R :: ctx) with
+    | none => exact absurd ((focusSearch_eq_none_iff x _ _).mp hf') (by simp)
+    | some f' =>
+      simp only [hf', Option.some_or, Option.some.injEq] at hf
       subst hf
-      simp
+      obtain ⟨hrun, hlen⟩ := ih (ctx := .left k R :: ctx) rfl hf'
+      refine ⟨?_, by simp only [List.length_cons] at hlen ⊢; omega⟩
+      simpa only [runSteps, Focus.applyStep?, ctxKeys_cons, Frame.parent_left] using hrun
+  | case4 k L hxk hkx =>
+    obtain ⟨rfl, rfl, rfl⟩ := BinaryTree.node.inj ht
+    simp only [focusSearch, hxk, hkx, ↓reduceIte, Option.none_or, Option.some.injEq] at hf
+    subst hf; simp
+  | case5 k L hxk hkx a' l' r' ih =>
+    obtain ⟨rfl, rfl, rfl⟩ := BinaryTree.node.inj ht
+    rw [focusSearch, ite_eq_right hxk, ite_eq_left hkx] at hf
+    cases hf' : focusSearch x (.node a' l' r') (.right L k :: ctx) with
+    | none => exact absurd ((focusSearch_eq_none_iff x _ _).mp hf') (by simp)
+    | some f' =>
+      simp only [hf', Option.some_or, Option.some.injEq] at hf
+      subst hf
+      obtain ⟨hrun, hlen⟩ := ih (ctx := .right L k :: ctx) rfl hf'
+      refine ⟨?_, by simp only [List.length_cons] at hlen ⊢; omega⟩
+      simpa only [runSteps, Focus.applyStep?, ctxKeys_cons, Frame.parent_right] using hrun
+  | case6 k L R hxk hkx =>
+    obtain ⟨rfl, rfl, rfl⟩ := BinaryTree.node.inj ht
+    simp only [focusSearch, hxk, hkx, ↓reduceIte, Option.some.injEq] at hf
+    subst hf; simp
 
 private theorem runSteps_splayUpSteps (x : α) (l r : BinaryTree α) (ctx : List (Frame α))
     {τ : Finset α} (hx : x ∈ τ) (hctx : ctxKeys ctx ⊆ τ) :
     runSteps ⟨x, l, r, ctx⟩ τ (splayUpSteps ctx) = some (splayUpFocus x l r ctx, τ) ∧
       (splayUpFocus x l r ctx).toTree = (splayUp x l r ctx).tree := by
-  induction l, r, ctx using splayUp.induct x with
-  | case1 l r => exact ⟨rfl, rfl⟩
-  | case2 l r p c | case3 l r c p =>
-    refine ⟨?_, rfl⟩
-    simp [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Finset.insert_eq_of_mem hx]
-  | case4 l r p c g d ctx ih | case5 l r c p d g ctx ih =>
+  fun_induction splayUp x l r ctx with
+  | case1 => exact ⟨rfl, rfl⟩
+  | case2 | case3 =>
+    exact ⟨by simp [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?,
+      Finset.insert_eq_of_mem hx], rfl⟩
+  | case4 _ _ p _ _ _ _ _ ih | case5 _ _ _ p _ _ _ _ ih =>
     have hp : p ∈ τ := hctx (by simp)
-    have hctx' : ctxKeys ctx ⊆ τ := fun k hk => hctx (by simp [hk])
-    obtain ⟨hrun, htree⟩ := ih hctx'
+    obtain ⟨hrun, htree⟩ := ih (fun k hk => hctx (by simp [hk]))
     refine ⟨?_, htree⟩
     simp only [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Focus.sub,
       Finset.insert_eq_of_mem hp, Finset.insert_eq_of_mem hx]
     exact hrun
-  | case6 l r a p g d ctx ih | case7 l r p c d g ctx ih =>
-    have hctx' : ctxKeys ctx ⊆ τ := fun k hk => hctx (by simp [hk])
-    obtain ⟨hrun, htree⟩ := ih hctx'
+  | case6 _ _ _ _ _ _ _ _ ih | case7 _ _ _ _ _ _ _ _ ih =>
+    obtain ⟨hrun, htree⟩ := ih (fun k hk => hctx (by simp [hk]))
     refine ⟨?_, htree⟩
     simp only [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Finset.insert_eq_of_mem hx]
     exact hrun
@@ -1406,10 +1320,10 @@ private theorem splayStrategy_execute_cons {t₀ : BinaryTree α} (ht₀ : Order
 theorem splayStrategy_finalTree {t₀ : BinaryTree α} (ht₀ : Ordered t₀) {xs : List α}
     (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     (splayStrategy.execute ht₀ hxs).finalTree = (splaySeq xs t₀).1 := by
-  induction xs generalizing t₀ with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [splayStrategy_execute_cons, BSTExecution.finalTree, splaySeq]
+  fun_induction splaySeq xs t₀ with
+  | case1 => rfl
+  | case2 x xs t₀ _ _ ih =>
+    rw [splayStrategy_execute_cons, BSTExecution.finalTree]
     exact ih (ordered_splay ht₀ x) _
 
 /-- `splayStrategy`'s touched-node cost is lower-bounded by Sleator–Tarjan's rotation-plus-one
@@ -1417,30 +1331,32 @@ access cost `splaySeqCost`. -/
 theorem splaySeqCost_le_splayStrategy_touchedCost {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     splaySeqCost xs t₀ ≤ (splayStrategy.execute ht₀ hxs).touchedCost := by
-  induction xs generalizing t₀ with
-  | nil => exact le_rfl
-  | cons x xs ih =>
+  fun_induction splaySeq xs t₀ with
+  | case1 => exact le_rfl
+  | case2 x xs t₀ res _ ih =>
     rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqCost_cons]
     have hhead := splayAccess_touchedCost ht₀ (hxs x List.mem_cons_self)
     have hst : splayCost (splay x t₀) ≤ (splay x t₀).rotations + 1 := by
       simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
+    dsimp only [res] at htail
     omega
 
 /-- `splayStrategy`'s touched-node cost is at most `2 * splaySeqCost`. -/
 theorem splayStrategy_touchedCost_le {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     (splayStrategy.execute ht₀ hxs).touchedCost ≤ 2 * splaySeqCost xs t₀ := by
-  induction xs generalizing t₀ with
-  | nil => exact le_rfl
-  | cons x xs ih =>
+  fun_induction splaySeq xs t₀ with
+  | case1 => exact le_rfl
+  | case2 x xs t₀ res _ ih =>
     rw [splayStrategy_execute_cons, BSTExecution.touchedCost, splaySeqCost_cons]
     have hhead := splayAccess_touchedCost ht₀ (hxs x List.mem_cons_self)
     have hst : (splay x t₀).rotations + 1 ≤ 2 * splayCost (splay x t₀) := by
       simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
+    dsimp only [res] at htail
     omega
 
 /-- `splayStrategy`'s atomic step cost is lower-bounded by `splaySeqCost`. -/
@@ -1454,15 +1370,16 @@ theorem splaySeqCost_le_splayStrategy_stepCost {t₀ : BinaryTree α} (ht₀ : O
 theorem splayStrategy_stepCost_le {t₀ : BinaryTree α} (ht₀ : Ordered t₀)
     {xs : List α} (hxs : ∀ x ∈ xs, x ∈ elements t₀) :
     (splayStrategy.execute ht₀ hxs).stepCost ≤ 4 * splaySeqCost xs t₀ := by
-  induction xs generalizing t₀ with
-  | nil => exact le_rfl
-  | cons x xs ih =>
+  fun_induction splaySeq xs t₀ with
+  | case1 => exact le_rfl
+  | case2 x xs t₀ res _ ih =>
     rw [splayStrategy_execute_cons, BSTExecution.stepCost, splaySeqCost_cons]
     have hhead := (splayAccess_stepCost_bounds ht₀ (hxs x List.mem_cons_self)).2
     have hst : 3 * (splay x t₀).rotations + 1 ≤ 4 * splayCost (splay x t₀) := by
       simp only [splayCost]; omega
     have htail := ih (ordered_splay ht₀ x)
       (fun y hy => (elements_splay x t₀).symm ▸ hxs y (List.mem_cons_of_mem x hy))
+    dsimp only [res] at htail
     omega
 
 end OnlineAndSplay
