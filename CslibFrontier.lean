@@ -12966,6 +12966,7 @@ public import CslibFrontier.Probability.PlantedClique.RandomMatrix
 public import CslibFrontier.DataStructure.BTree.WordRAM.SplitChild
 public import CslibFrontier.Foundations.Combinatorics.PartialLabelScores
 public import CslibFrontier.DataStructure.StateTransition.CostHoare
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ElemTab
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorForest
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoSupersingular
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
