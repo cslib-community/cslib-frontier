@@ -206,9 +206,8 @@ structure VqOracleState (M Sig : Type) where
     StateT (VqOracleState M Sig) ProbComp (forgeVqSpec M Sig q) :=
   match q with
   | .inl m => fun st =>
-    match signer sk st.log m with
-    | some reply => (fun σ => (σ, ⟨st.log ++ [(m, σ)], st.won⟩)) <$> reply
-    | none => pure (default, st)
+    (fun (σ, log) => (σ, ⟨log, st.won⟩)) <$>
+      (ProbOracleComp.logOracle (signer sk) m).run st.log
   | .inr (m, σ) => fun st =>
     let ok := verify pk sk m σ
     pure (ok, ⟨st.log, st.won || (ok && fresh m σ st.log)⟩)
@@ -242,8 +241,9 @@ abbrev vqForgeExperiment {PK SK M Sig : Type} [Inhabited Sig] [DecidableEq M]
   vqForgeExperimentWithFreshness keyGen signer verify freshPair A
 
 /-- Broadening the freshness criterion leaves the oracle replies unchanged and can only increase
-the probability of a win, even when the adversary adapts to the replies. In particular,
-`freshPair_of_freshMessage` compares the two verification games of Exercise 6.7. -/
+the probability of a win, even when the adversary adapts to the replies. With
+`freshPair_of_freshMessage`, this compares the fresh-message version of Attack Game 6.2
+from Exercise 6.7 with the original pair-fresh version. -/
 theorem succProbability_vqForgeExperimentWithFreshness_mono
     {PK SK M Sig : Type} [Inhabited Sig] {keyGen : ProbComp (PK × SK)}
     {signer : Signer SK M Sig} {verify : PK → SK → M → Sig → Bool}
@@ -269,18 +269,14 @@ theorem succProbability_vqForgeExperimentWithFreshness_mono
   have narrow := ProbOracleComp.runWith_map_state oracle
     (fun q st => (vqOracleWithFreshness signer verify fresh pk sk q st).eval)
     Prod.fst (fun q st => by
-      have identity : id = (fun x : forgeVqSpec M Sig q × VqOracleState M Sig => x) :=
-        funext fun _ => rfl
-      simpa [oracle, PMF.map_comp, Function.comp_def, identity] using
-        PMF.map_id (vqOracleWithFreshness signer verify fresh pk sk q st.1).eval)
+      simp only [oracle, PMF.map_comp, Function.comp_def, Prod.mk.eta]
+      exact PMF.map_id _)
     (A pk) initial
   have broad := ProbOracleComp.runWith_map_state oracle
     (fun q st => (vqOracleWithFreshness signer verify fresh' pk sk q st).eval)
     broader (fun q st => by
       rcases q with m | ⟨m, σ⟩
-      · cases hs : signer sk st.1.log m <;>
-          simp [oracle, broader, vqOracleWithFreshness, hs, pmf_norm, PMF.map_comp,
-            Function.comp_def]
+      · simp [oracle, broader, vqOracleWithFreshness, pmf_norm, PMF.map_comp, Function.comp_def]
       · cases hf : fresh m σ st.1.log
         · simp [oracle, broader, vqOracleWithFreshness, hf, pmf_norm, Bool.or_assoc]
         · simp [oracle, broader, vqOracleWithFreshness, hf, h m σ st.1.log hf, pmf_norm,
@@ -328,9 +324,8 @@ private theorem runWith_vqOracleWithFreshness_liftSigning {PK SK M Sig α : Type
         (ProbOracleComp.query (spec := forgeVqSpec M Sig) (Sum.inl q)) st)
     (represent := fun l => (⟨l, false⟩ : VqOracleState M Sig))
     (step := fun m l => by
-      rw [ProbOracleComp.runWith_query]
-      dsimp only [vqOracleWithFreshness, ProbOracleComp.logOracle, StateT.run]
-      cases signer sk l m <;> simp [ProbComp.eval_map, PMF.map_comp, Function.comp_def])
+      simp only [ProbOracleComp.runWith_query, vqOracleWithFreshness, ProbComp.eval_map]
+      rfl)
     prog log).symm
 
 /-- An ordinary forger has the same win distribution when its final candidate is submitted as its
@@ -391,13 +386,10 @@ private theorem eval_vqForgeExperiment_zero {PK SK M Sig : Type} [Inhabited Sig]
     (fun q s z hz => by
       cases q with
       | inl m =>
-        dsimp only [vqOracle, vqOracleWithFreshness, StateT.run] at hz
-        cases hsig : signer sk s.log m with
-        | none => simp_all [ProbComp.eval_pure]
-        | some reply =>
-          rw [hsig, ProbComp.eval_map, PMF.mem_support_map_iff] at hz
-          obtain ⟨_, -, rfl⟩ := hz
-          simp
+        simp only [vqOracle, vqOracleWithFreshness, StateT.run, ProbComp.eval_map,
+          PMF.mem_support_map_iff] at hz
+        obtain ⟨⟨_, _⟩, -, rfl⟩ := hz
+        simp
       | inr p =>
         cases z.2.won <;> simp)
     ⟨[], false⟩ ((), st) hmem
@@ -506,17 +498,17 @@ private def validVqLogPush {PK SK M Sig : Type} (verify : PK → SK → M → Si
   else
     s
 
-/-- Honest signing and at most one valid tag per message make pair freshness and message freshness
-equivalent on accepted verification queries. The two experiments have the same Boolean law. -/
+/-- If every supported signing answer agrees with every valid tag for its message, pair freshness
+and message freshness agree on accepted verification queries. The two games have the same
+Boolean law. -/
 theorem eval_vqForgeExperiment_eq_freshMessage_of_unique
     {PK SK M Sig : Type} [Inhabited Sig] [DecidableEq M] [DecidableEq Sig]
     {keyGen : ProbComp (PK × SK)} {signer : Signer SK M Sig}
     {verify : PK → SK → M → Sig → Bool}
-    (hsign : ∀ keys ∈ keyGen.eval.support, ∀ log m program,
-      signer keys.2 log m = some program →
-      ∀ σ ∈ program.eval.support, verify keys.1 keys.2 m σ = true)
-    (hunique : ∀ keys ∈ keyGen.eval.support, ∀ m σ τ,
-      verify keys.1 keys.2 m σ = true → verify keys.1 keys.2 m τ = true → σ = τ)
+    (hunique : ∀ keys ∈ keyGen.eval.support, ∀ m σ,
+      verify keys.1 keys.2 m σ = true →
+      ∀ log program, signer keys.2 log m = some program →
+      ∀ σ' ∈ program.eval.support, σ' = σ)
     (A : PK → ProbOracleComp (forgeVqSpec M Sig) Unit) :
     (vqForgeExperiment keyGen signer verify A).eval =
       (vqForgeExperimentWithFreshness keyGen signer verify freshMessage A).eval := by
@@ -525,42 +517,36 @@ theorem eval_vqForgeExperiment_eq_freshMessage_of_unique
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
   let oracle (fresh : M → Sig → List (M × Sig) → Bool) (q : M ⊕ (M × Sig))
       (st : VqOracleState M Sig) := (vqOracleWithFreshness signer verify fresh pk sk q st).eval
-  let valid (st : VqOracleState M Sig) := ∀ p ∈ st.log, verify pk sk p.1 p.2 = true
-  have identity (α : Type) : (fun pair : α × VqOracleState M Sig => (pair.1, pair.2)) = id := by
-    funext pair
-    cases pair
-    rfl
+  let agrees (st : VqOracleState M Sig) :=
+    ∀ p ∈ st.log, ∀ τ, verify pk sk p.1 τ = true → p.2 = τ
   have hrun := ProbOracleComp.runWith_map_state_of_invariant (oracle freshPair)
-    (oracle freshMessage) id valid
+    (oracle freshMessage) id agrees
     (fun q st hs a next hnext => by
       rcases q with m | ⟨m, σ⟩
-      · cases hsig : signer sk st.log m with
-        | none =>
-          simp only [oracle, vqOracleWithFreshness, hsig, ProbComp.eval_pure,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
-          exact hnext.2.symm ▸ hs
-        | some program =>
-          simp only [oracle, vqOracleWithFreshness, hsig, ProbComp.eval_map,
-            PMF.mem_support_map_iff] at hnext
-          obtain ⟨τ, hτ, heq⟩ := hnext
-          have hvalid := hsign (pk, sk) hkeys st.log m program hsig τ hτ
-          have hlog := (validVqLogPush verify pk sk ⟨st.log, hs⟩ m τ).property
-          rw [← (Prod.mk.inj heq).2]
-          simpa only [valid, validVqLogPush, hvalid, dite_true] using hlog
+      · simp only [oracle, vqOracleWithFreshness, ProbComp.eval_map,
+          PMF.mem_support_map_iff] at hnext
+        obtain ⟨⟨r, log⟩, hlog, heq⟩ := hnext
+        rw [← (Prod.mk.inj heq).2]
+        exact ProbOracleComp.forall_mem_logOracle hs
+          (fun program hprog r' hr' τ hv =>
+            hunique (pk, sk) hkeys m τ hv st.log program hprog r' hr') hlog
       · simp only [oracle, vqOracleWithFreshness, ProbComp.eval_pure,
           PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
         exact hnext.2.symm ▸ hs)
     (fun q st hs => by
-      simp only [identity, PMF.map_id, id_eq]
+      simp only [Prod.mk.eta, id_eq]
+      change PMF.map id _ = _
+      rw [PMF.map_id]
       rcases q with m | ⟨m, σ⟩
       · rfl
       · cases hv : verify pk sk m σ
         · simp [oracle, vqOracleWithFreshness, hv]
-        · have hf := freshPair_eq_freshMessage_of_log fun τ hp =>
-            hunique (pk, sk) hkeys m τ σ (hs (m, τ) hp) hv
+        · have hf := freshPair_eq_freshMessage_of_log fun τ hp => hs (m, τ) hp σ hv
           simp [oracle, vqOracleWithFreshness, hf, hv])
-    (A pk) ⟨[], false⟩ (by simp [valid])
-  simp only [identity, PMF.map_id, id_eq] at hrun
+    (A pk) ⟨[], false⟩ (by simp [agrees])
+  simp only [Prod.mk.eta, id_eq] at hrun
+  change PMF.map id _ = _ at hrun
+  rw [PMF.map_id] at hrun
   exact congrArg (fun p : PMF (Unit × VqOracleState M Sig) =>
     p.bind fun x => PMF.pure x.2.won) hrun
 
@@ -598,12 +584,13 @@ private theorem eval_vqOracle_good_eq_sim {PK SK M Sig : Type} [Inhabited Sig] [
       (vqPlantedSim signer verify pk sk q s).map (fun x => (x.1, ⟨x.2.val, false⟩)) := by
   cases q with
   | inl m =>
-    dsimp only [vqOracle, vqOracleWithFreshness, vqPlantedSim, StateT.run]
+    dsimp only [vqOracle, vqOracleWithFreshness, vqPlantedSim, ProbOracleComp.logOracle,
+      StateT.run]
     cases hprog : signer sk s.val m with
     | none =>
       simp [ProbComp.eval_pure]
     | some program =>
-      rw [ProbComp.eval_map, PMF.map_comp]
+      simp only [ProbComp.eval_map, PMF.map_comp]
       refine PMF.map_congr_on_support (ProbComp.eval program) _ _ fun σ hσ => ?_
       have hv := hsign s.val m program hprog σ hσ
       simp [validVqLogPush, hv]

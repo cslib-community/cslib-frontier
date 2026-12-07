@@ -295,8 +295,8 @@ theorem eval_vqForgeExperiment_multiKeyVqToSingleForgerAt {K M Tag : Type} [Inha
       funext (Fin.insertNth_self_removeNth slot)
     simpa only [PMF.map_comp, Function.comp_def, PMF.map_bind, ← OracleComp.replicateFin_eq_pi,
       hinsert, PMF.map_id] using h
-  simp only [vqForgeExperiment, multiKeyVqSlotExperiment, pmf_norm, ProbOracleComp.eval_runState,
-    ProbOracleComp.runWith_sample_bind, hkeys]
+  simp only [vqForgeExperimentWithFreshness, multiKeyVqSlotExperiment, pmf_norm,
+    ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind, hkeys]
   refine congrArg (PMF.bind keyGen.eval) (funext fun k => ?_)
   refine congrArg (PMF.bind (ProbComp.eval (OracleComp.replicateFin count keyGen)))
     (funext fun localKeys => ?_)
@@ -316,18 +316,20 @@ theorem eval_vqForgeExperiment_multiKeyVqToSingleForgerAt {K M Tag : Type} [Inha
   | inl im =>
     obtain ⟨i, m⟩ := im
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
-    · simp [singleSlotHandler, slotVqOracle, vqOracle, Signer.ofSign, project, projectSlotLog,
+    · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, Signer.ofSign,
+        project, projectSlotLog,
         ProbOracleComp.runWith_query, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
         List.filterMap_append]
-    · simp [singleSlotHandler, slotVqOracle, vqOracle, Signer.ofSign, project, projectSlotLog,
+    · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, Signer.ofSign,
+        project, projectSlotLog,
         ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
         List.filterMap_append, Fin.succAbove_ne]
   | inr p =>
     obtain ⟨⟨i, m⟩, tag⟩ := p
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
-    · simp [singleSlotHandler, slotVqOracle, vqOracle, project, ProbOracleComp.runWith_query,
-        ProbComp.eval_pure, freshPair_projectSlotLog]
-    · simp [singleSlotHandler, slotVqOracle, vqOracle, project, ProbOracleComp.runWith_pure,
-        ProbComp.eval_pure, Fin.succAbove_ne]
+    · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, project,
+        ProbOracleComp.runWith_query, ProbComp.eval_pure, freshPair_projectSlotLog]
+    · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, project,
+        ProbOracleComp.runWith_pure, ProbComp.eval_pure, Fin.succAbove_ne]
 
 end Cslib.Crypto

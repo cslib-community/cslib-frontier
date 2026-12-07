@@ -396,8 +396,8 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (M : MACScheme) (adversary : VqForger)
     (step := fun ⟨b, raw⟩ st => by
       dsimp only [sufCmaVqOracle, vqOracle, vqOracleWithFreshness, represent, StateT.run]
       cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query, Signer.restrict,
-          Signer.ofSign]
+      · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query,
+          ProbOracleComp.logOracle, Signer.restrict, Signer.ofSign]
         by_cases hlen : raw.length = M.msgLen n
         · simp [hlen, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
         · simp [beq_eq_false_iff_ne.mpr hlen, hdef]

@@ -72,10 +72,21 @@ theorem uniqueTagWinLawsAgree (A : Unit → ProbOracleComp (forgeVqSpec Bool Boo
     (vqForgeExperimentWithFreshness (pure ((), ())) (Signer.ofSign fun () m => pure m)
       (fun () () m tag => m == tag) freshMessage A).eval := by
   apply eval_vqForgeExperiment_eq_freshMessage_of_unique
-  · intro keys _ log msg program hprogram tag htag
-    simp only [Signer.ofSign, Option.some.injEq] at hprogram
-    subst program
-    simp_all [pmf_norm]
-  · simp_all
+  intro keys _ msg tag hvalid log program hprogram reply hreply
+  simp only [Signer.ofSign, Option.some.injEq] at hprogram
+  subst program
+  simp_all [pmf_norm]
+
+/-- There can be several valid tags on refused messages and invalid replies on other messages.
+Neither affects agreement between the freshness policies. -/
+theorem refusedValidMessageWinLawsAgree
+    (A : Unit → ProbOracleComp (forgeVqSpec Bool Bool) Unit) :
+    let policy : Signer Unit Bool Bool := fun () _ msg => if msg then none else some (pure false)
+    let verifier : Unit → Unit → Bool → Bool → Bool := fun () () msg _ => msg
+    (vqForgeExperiment (pure ((), ())) policy verifier A).eval =
+      (vqForgeExperimentWithFreshness (pure ((), ())) policy verifier freshMessage A).eval := by
+  apply eval_vqForgeExperiment_eq_freshMessage_of_unique
+  intro keys _ msg tag hvalid log program hprogram reply hreply
+  cases msg <;> simp_all
 
 end CslibFrontierTests.Crypto.MACFreshMessage
