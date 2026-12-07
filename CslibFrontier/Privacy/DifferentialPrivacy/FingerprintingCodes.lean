@@ -393,11 +393,8 @@ private theorem fingerprintingColPMF_snoc_sum (m : ℕ) (u : BitString m) :
   field_simp [h2]
   ring
 
-private def snocEquiv (m : ℕ) : BitString m × Bool ≃ BitString (m + 1) where
-  toFun p := Fin.snoc (α := fun _ => Bool) p.1 p.2
-  invFun v := (Fin.init v, v (Fin.last m))
-  left_inv := fun ⟨u, b⟩ => Prod.ext (by simp) (by simp)
-  right_inv v := Fin.snoc_init_self v
+private def snocEquiv (m : ℕ) : BitString m × Bool ≃ BitString (m + 1) :=
+  (Equiv.prodComm (BitString m) Bool).trans (Fin.snocEquiv fun _ => Bool)
 
 /-- Marginalizing the last coordinate of `fingerprintingColPMF (m + 1)` gives
 `fingerprintingColPMF m`. -/
@@ -411,12 +408,14 @@ theorem fingerprintingColPMF_map_init (m : ℕ) :
         fingerprintingColPMF (m + 1) (Fin.snoc (α := fun _ => Bool) u true) := by
     rw [← Fintype.sum_equiv (snocEquiv m)
       (fun p => if u = p.1 then fingerprintingColPMF (m + 1) (snocEquiv m p) else 0) _
-      (fun ⟨x, b⟩ => by simp only [snocEquiv, Equiv.coe_fn_mk, Fin.init_snoc])]
+      (fun ⟨x, b⟩ => by
+        simp only [snocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
+          Prod.fst_swap, Prod.snd_swap, Fin.init_snoc])]
     rw [Fintype.sum_prod_type]
     simp only [Fintype.sum_bool, Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.mem_univ,
-      ↓reduceIte]
+      ↓reduceIte, snocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
+      Prod.fst_swap, Prod.snd_swap]
     rw [add_comm]
-    rfl
   convert heq.trans (fingerprintingColPMF_snoc_sum m u)
 
 /-- **Exact single-column fingerprinting correlation identity** [SteinkeUllman2017]:
@@ -431,12 +430,14 @@ theorem fingerprintingColPMF_sum_correlation_eq (n : ℕ) (g : BitString n → �
   rw [← Fintype.sum_equiv (snocEquiv n)
     (fun p => (fingerprintingColPMF (n + 1) (snocEquiv n p)).toReal *
       ((∑ i : Fin n, (((p.1 i).toNat : ℝ) - ((p.2).toNat : ℝ))) * g p.1)) _
-    (fun p => by simp only [snocEquiv, Equiv.coe_fn_mk, Fin.snoc_castSucc, Fin.snoc_last,
-      Fin.init_snoc])]
+    (fun p => by
+      simp only [snocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
+        Prod.fst_swap, Prod.snd_swap, Fin.snoc_castSucc, Fin.snoc_last, Fin.init_snoc])]
   rw [Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun x _ => ?_
   rw [Fintype.sum_bool]
-  simp only [snocEquiv, Equiv.coe_fn_mk, Bool.toNat_true, Bool.toNat_false, Nat.cast_one,
+  simp only [snocEquiv, Equiv.trans_apply, Equiv.prodComm_apply, Fin.snocEquiv_apply,
+    Prod.fst_swap, Prod.snd_swap, Bool.toNat_true, Bool.toNat_false, Nat.cast_one,
     Nat.cast_zero, sub_zero, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
     Fintype.card_fin, nsmul_eq_mul, mul_one]
   have hwt : ∑ i : Fin n, ((x i).toNat : ℝ) = (BitString.weight x : ℝ) := by

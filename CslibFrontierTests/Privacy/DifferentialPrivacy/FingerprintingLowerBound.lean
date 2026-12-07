@@ -5,6 +5,7 @@ Authors: Karn Seth
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import Mathlib.Tactic.FieldSimp
@@ -32,12 +33,18 @@ example (v : BitString 1) : (fingerprintingColPMF 1 v).toReal = 1 / 2 := by
   have hw : BitString.weight v ≤ 1 := BitString.weight_le_length v
   interval_cases BitString.weight v <;> norm_num
 
-/-- For `n = 1`, the exact fingerprinting benchmark equals `1 / 6`. -/
+/-- Direct evaluation of the `n = 1` fingerprinting benchmark from
+`fingerprintingColPMF_apply_toReal` yields `1 / 6`. -/
 example :
     ∑ x : BitString 1, (fingerprintingColPMF 1 x).toReal *
         (((2 * (BitString.weight x : ℝ) - (1 : ℝ)) / ((1 : ℝ) + 2)) *
           ((BitString.weight x : ℝ) / (1 : ℝ))) = 1 / 6 := by
-  simpa using fingerprintingColPMF_sum_true_marginal (n := 1) le_rfl
+  rw [← Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool).symm _ _ fun _ => rfl,
+    Fintype.sum_bool]
+  have hwt : ∀ b : Bool, BitString.weight ((Equiv.funUnique (Fin 1) Bool).symm b) = b.toNat :=
+    fun b => by cases b <;> decide
+  simp only [fingerprintingColPMF_apply_toReal, hwt]
+  norm_num
 
 /-! ### Concrete approximate `(ε, δ)`-DP lower bound instantiations -/
 
@@ -74,13 +81,13 @@ example (M : (Fin 1 → Fin 1369 → Bool) → PMF (Fin 1369 → ℝ))
 
 /-- Concrete `Ω(√k / (α ε))` simultaneous `ℓ∞` small-error witness: for `ε = 1 / 2`, `α = 1 / 24`,
 `β = 1 / 12`, `k = 1296 = 36 ^ 2`, and `δ = 1 / (48 n)`, any `(ε, δ)`-DP mechanism simultaneously
-accurate on all `k` one-way marginals requires at least `2` rows. -/
+accurate on all `k` one-way marginals requires at least `4` rows. -/
 example {n : ℕ} [NeZero n] (M : (Fin n → Fin 1296 → Bool) → PMF (Fin 1296 → ℝ))
     (hM : DifferentiallyPrivate HammingAdjacent M (1 / 2) (ENNReal.ofReal (1 / (48 * (n : ℝ)))))
     (hp : ∀ x, ENNReal.ofReal (1 - 1 / 12) ≤
       (M x).toOuterMeasure
         {a | ∀ j, |a j - oneWayMarginals x j| ≤ (1 / 24 : ℝ) * (Fintype.card (Fin n) : ℝ)}) :
-    2 ≤ n := by
+    4 ≤ n := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero (NeZero.ne n))
   have hsq : Real.sqrt (1296 : ℝ) = 36 := by
     rw [show (1296 : ℝ) = 36 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
@@ -91,11 +98,11 @@ example {n : ℕ} [NeZero n] (M : (Fin n → Fin 1296 → Bool) → PMF (Fin 129
       rw [Fintype.card_fin, ENNReal.toReal_ofReal (by positivity)]
       have : (n : ℝ) * (1 / (48 * (n : ℝ))) = 1 / 48 := by field_simp [hn_pos.ne']
       linarith)
-    (by rw [Fintype.card_fin, Nat.cast_ofNat, hsq]; norm_num)
     (fun x j => (hp x).trans ((M x).toOuterMeasure.mono fun _ ha => ha j))
   rw [Fintype.card_fin, Fintype.card_fin, Nat.cast_ofNat, hsq] at hbound
-  have hn_real : (2 : ℝ) ≤ (n : ℝ) := by linarith
-  exact_mod_cast hn_real
+  have hn_real : (3 : ℝ) < (n : ℝ) := by linarith
+  have hn_gt : 3 < n := by exact_mod_cast hn_real
+  omega
 
 /-- Concrete unnormalized-error witness: for `n = 12` rows, `ε = 1 / 2`, `E = 1`, `β = 1 / 12`,
 and `δ = 1 / 576`, every `(ε, δ)`-DP mechanism answering `k` one-way marginals within additive

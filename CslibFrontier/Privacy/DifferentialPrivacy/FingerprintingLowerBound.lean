@@ -47,8 +47,9 @@ prove the optimal `n = Ω(√|κ| / (α ε))` tradeoff:
    `DifferentiallyPrivate.exists_error_gt_of_oneWayMarginals`):
    embedding an `m`-row dataset into `n` rows by padding with `n - m` all-`false` rows preserves
    `HammingAdjacent` and leaves `oneWayMarginals` unchanged. Choosing `m = max 1 ⌈12 E⌉₊` upgrades
-   unnormalized error `E ≤ n / 12` to `√|κ| ≤ 36 · (12 E + 1) · ε`, giving
-   `√|κ| ≤ 864 · α · n · ε` (`n = Ω(√|κ| / (α ε))`) for `α ≤ 1 / 12` and `72 ε ≤ √|κ|`.
+   unnormalized error `E ≤ n / 12` to `√|κ| ≤ 36 · (12 E + 1) · ε`; combining with the single-row
+   differential-privacy lower bound `1 / 2 ≤ α · n` gives `√|κ| ≤ 504 · α · n · ε`
+   (`n = Ω(√|κ| / (α ε))`) for `α ≤ 1 / 12`.
 
 ## Main results
 
@@ -63,7 +64,7 @@ prove the optimal `n = Ω(√|κ| / (α ε))` tradeoff:
 * `Cslib.Privacy.DifferentiallyPrivate.sqrt_card_le_of_oneWayMarginals_unnormalized`: unnormalized
   error lower bound `√|κ| ≤ 36 · (12 E + 1) · ε` for `E ≤ |ι| / 12`.
 * `Cslib.Privacy.DifferentiallyPrivate.sqrt_card_le_of_oneWayMarginals_small_error`: small-error
-  sample-complexity lower bound `√|κ| ≤ 864 · α · |ι| · ε` under per-query accuracy.
+  sample-complexity lower bound `√|κ| ≤ 504 · α · |ι| · ε` under per-query accuracy.
 * `Cslib.Privacy.DifferentiallyPrivate.exists_error_gt_of_oneWayMarginals`: existential inaccuracy
   witness when `36 · (12 α |ι| + 1) · ε < √|κ|`.
 
@@ -140,58 +141,16 @@ private theorem oneWayMarginals_div_card_le_one {ι κ : Type*} [Fintype ι]
   · rw [div_le_one (Nat.cast_pos.mpr hpos), oneWayMarginals_apply]
     exact_mod_cast (Finset.card_filter_le _ _).trans_eq Finset.card_univ
 
-private theorem nonneg_of_ofReal_one_sub_le {α : Type*} (μ : PMF α) {S : Set α} {β : ℝ}
-    (h : ENNReal.ofReal (1 - β) ≤ μ.toOuterMeasure S) : 0 ≤ β := by
-  have h1 : ENNReal.ofReal (1 - β) ≤ ENNReal.ofReal 1 := by
-    rw [ENNReal.ofReal_one]
-    exact h.trans ((μ.toOuterMeasure.mono (Set.subset_univ S)).trans_eq
-      (by simp [PMF.toOuterMeasure_apply]))
-  linarith [(ENNReal.ofReal_le_ofReal_iff zero_le_one).mp h1]
-
-private theorem tsum_toReal_indicator_eq_toOuterMeasure {α : Type*} (μ : PMF α) (T : Set α) :
-    ∑' a, (μ a).toReal * T.indicator (fun _ => (1 : ℝ)) a = (μ.toOuterMeasure T).toReal := by
-  rw [PMF.toOuterMeasure_apply,
-    ENNReal.tsum_toReal_eq (fun a => by
-      by_cases ha : a ∈ T
-      · simpa [ha] using μ.apply_ne_top a
-      · simp [ha])]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ T <;> simp [ha]
-
-private theorem toOuterMeasure_compl_le_of_ofReal_sub_le {α : Type*} (μ : PMF α) {S : Set α}
-    {β : ℝ} (hβ0 : 0 ≤ β) (hβ1 : β ≤ 1) (hp : ENNReal.ofReal (1 - β) ≤ μ.toOuterMeasure S) :
-    (μ.toOuterMeasure Sᶜ).toReal ≤ β := by
-  have hadd : ENNReal.ofReal (1 - β) + μ.toOuterMeasure Sᶜ ≤
-      ENNReal.ofReal (1 - β) + ENNReal.ofReal β := by
-    rw [← ENNReal.ofReal_add (by linarith) hβ0, sub_add_cancel, ENNReal.ofReal_one,
-      ← Probability.PMF.toOuterMeasure_add_compl_ennreal μ S]
-    exact add_le_add hp le_rfl
-  have hle_enn : μ.toOuterMeasure Sᶜ ≤ ENNReal.ofReal β :=
-    (ENNReal.add_le_add_iff_left ENNReal.ofReal_ne_top).mp hadd
-  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle_enn).trans_eq (ENNReal.toReal_ofReal hβ0)
-
-private theorem ofReal_sub_le_toOuterMeasure_compl {α : Type*} (μ : PMF α) {S : Set α}
-    {β : ℝ} (hβ0 : 0 ≤ β) (hβ1 : β ≤ 1) (hS : μ.toOuterMeasure S ≤ ENNReal.ofReal β) :
-    ENNReal.ofReal (1 - β) ≤ μ.toOuterMeasure Sᶜ := by
-  have hadd : ENNReal.ofReal β + ENNReal.ofReal (1 - β) ≤
-      ENNReal.ofReal β + μ.toOuterMeasure Sᶜ := by
-    rw [← ENNReal.ofReal_add hβ0 (by linarith), add_sub_cancel, ENNReal.ofReal_one,
-      ← Probability.PMF.toOuterMeasure_add_compl_ennreal μ S]
-    exact add_le_add hS le_rfl
-  exact (ENNReal.add_le_add_iff_left ENNReal.ofReal_ne_top).mp hadd
-
 private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintype ι] [Nonempty ι]
-    (μ : PMF (κ → ℝ)) (x : ι → κ → Bool) (j : κ) {α β : ℝ} (hα : 0 ≤ α) (hβ : 0 ≤ β)
+    (μ : PMF (κ → ℝ)) (x : ι → κ → Bool) (j : κ) {α β : ℝ} (hα : 0 ≤ α)
     (hp : ENNReal.ofReal (1 - β) ≤
       μ.toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}) :
     ∑' a, (μ a).toReal *
         |clipUnit (a j / (Fintype.card ι : ℝ)) - oneWayMarginals x j / (Fintype.card ι : ℝ)| ≤
       α + β := by
   have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hu0 : 0 ≤ oneWayMarginals x j / (Fintype.card ι : ℝ) :=
-    oneWayMarginals_div_card_nonneg x j
-  have hu1 : oneWayMarginals x j / (Fintype.card ι : ℝ) ≤ 1 :=
-    oneWayMarginals_div_card_le_one x j
+  have hu0 := oneWayMarginals_div_card_nonneg x j
+  have hu1 := oneWayMarginals_div_card_le_one x j
   set f : (κ → ℝ) → ℝ := fun a =>
     |clipUnit (a j / (Fintype.card ι : ℝ)) - oneWayMarginals x j / (Fintype.card ι : ℝ)|
   have hf_le_one : ∀ a, f a ≤ 1 := fun a => abs_clipUnit_sub_le_one hu0 hu1
@@ -220,20 +179,26 @@ private theorem tsum_clipUnit_error_le_of_toOuterMeasure {ι κ : Type*} [Fintyp
     have hsum_ind : Summable fun a => (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a :=
       Probability.PMF.summable_toReal_mul_of_abs_le μ _ (C := 1) fun a _ => by
         by_cases ha : a ∈ Sᶜ <;> simp [ha]
-    have hcompl_le : (μ.toOuterMeasure Sᶜ).toReal ≤ β :=
-      toOuterMeasure_compl_le_of_ofReal_sub_le μ hβ hβ1.le hp
+    have hind_eq : ∑' a, (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a =
+        (μ.toOuterMeasure Sᶜ).toReal := by
+      rw [Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator,
+        ENNReal.tsum_toReal_eq fun a => ENNReal.mul_ne_top (μ.apply_ne_top a)
+          (by by_cases ha : a ∈ Sᶜ <;> simp [ha])]
+      exact tsum_congr fun a => by by_cases ha : a ∈ Sᶜ <;> simp [ha]
+    have hcompl_le : (μ.toOuterMeasure Sᶜ).toReal ≤ β := by
+      have hS : 1 - β ≤ (μ.toOuterMeasure S).toReal := by
+        simpa only [ENNReal.toReal_ofReal (by linarith : 0 ≤ 1 - β)] using
+          ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top μ S) hp
+      linarith [Probability.PMF.toOuterMeasure_toReal_add_compl μ S]
     calc ∑' a, (μ a).toReal * f a
-        ≤ ∑' a, ((μ a).toReal * α + (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a) := by
-          refine Summable.tsum_le_tsum (fun a => ?_) hsum_f
+        ≤ ∑' a, ((μ a).toReal * α + (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a) :=
+          Summable.tsum_le_tsum (fun a => by
+            rw [← mul_add]
+            exact mul_le_mul_of_nonneg_left (hpt a) ENNReal.toReal_nonneg) hsum_f
             (((Probability.PMF.summable_toReal μ).mul_right α).add hsum_ind)
-          rw [← mul_add]
-          exact mul_le_mul_of_nonneg_left (hpt a) ENNReal.toReal_nonneg
-      _ = (∑' a, (μ a).toReal * α) +
-            ∑' a, (μ a).toReal * Sᶜ.indicator (fun _ => (1 : ℝ)) a :=
-          ((Probability.PMF.summable_toReal μ).mul_right α).tsum_add hsum_ind
       _ = α + (μ.toOuterMeasure Sᶜ).toReal := by
-          rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul,
-            tsum_toReal_indicator_eq_toOuterMeasure]
+          rw [((Probability.PMF.summable_toReal μ).mul_right α).tsum_add hsum_ind,
+            tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, hind_eq]
       _ ≤ α + β := by linarith
 
 private theorem fingerprinting_pos_add_neg_eq_abs {n : ℕ} {κ R : Type*} [Fintype κ]
@@ -373,6 +338,65 @@ private theorem oneWayMarginals_padDataset {ι κ : Type*} [Fintype ι]
   have hlt : ((e (e.symm (Fin.castLE hmn r)) : Fin (Fintype.card ι)) : ℕ) < m := by simp [r.isLt]
   simpa [padDataset, hlt] using (Finset.mem_filter.mp hr).2
 
+private theorem one_half_le_of_oneWayMarginals_dp {ι κ : Type*} [Fintype ι] [Nonempty ι]
+    {M : (ι → κ → Bool) → PMF (κ → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
+    (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hδ : δ ≠ ⊤)
+    {α β : ℝ} (hβ : β ≤ 1 / 12) (hδ_small : (Fintype.card ι : ℝ) * δ.toReal ≤ 1 / 48)
+    (hp : ∀ x j, ENNReal.ofReal (1 - β) ≤
+      (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)})
+    (j₀ : κ) :
+    1 / 2 ≤ α * (Fintype.card ι : ℝ) := by
+  classical
+  by_contra! hlt
+  obtain ⟨i₀⟩ := ‹Nonempty ι›
+  let x₀ : ι → κ → Bool := fun _ _ => false
+  let x₁ : ι → κ → Bool := Function.update x₀ i₀ (fun _ => true)
+  have hm0 : oneWayMarginals x₀ j₀ = 0 := by simp [oneWayMarginals_apply, x₀]
+  have hm1 : oneWayMarginals x₁ j₀ = 1 := by
+    rw [oneWayMarginals_apply]
+    have hfilt : Finset.univ.filter (fun i => x₁ i j₀ = true) = {i₀} := by
+      ext i
+      by_cases hi : i = i₀ <;> simp [x₁, x₀, hi]
+    rw [hfilt, Finset.card_singleton, Nat.cast_one]
+  set S₀ : Set (κ → ℝ) := {a | |a j₀ - oneWayMarginals x₀ j₀| ≤ α * (Fintype.card ι : ℝ)}
+  set S₁ : Set (κ → ℝ) := {a | |a j₀ - oneWayMarginals x₁ j₀| ≤ α * (Fintype.card ι : ℝ)}
+  have hsub : S₁ ⊆ S₀ᶜ := fun a ha1 ha0 => by
+    have h0 : |a j₀ - 0| ≤ α * (Fintype.card ι : ℝ) := by simpa [S₀, hm0] using ha0
+    have h1 : |a j₀ - 1| ≤ α * (Fintype.card ι : ℝ) := by simpa [S₁, hm1] using ha1
+    rw [abs_le] at h0 h1
+    linarith
+  have h11 : ENNReal.ofReal (11 / 12) ≤ ENNReal.ofReal (1 - β) :=
+    ENNReal.ofReal_le_ofReal (by linarith)
+  have hS0 : 11 / 12 ≤ ((M x₀).toOuterMeasure S₀).toReal := by
+    simpa only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 11 / 12)] using
+      ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) (h11.trans (hp x₀ j₀))
+  have hS1_x0 : ((M x₀).toOuterMeasure S₁).toReal ≤ 1 / 12 := by
+    have hle : ((M x₀).toOuterMeasure S₁).toReal ≤ ((M x₀).toOuterMeasure S₀ᶜ).toReal :=
+      ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
+        ((M x₀).toOuterMeasure.mono hsub)
+    linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x₀) S₀]
+  have hS1_x1 : 11 / 12 ≤ ((M x₁).toOuterMeasure S₁).toReal := by
+    simpa only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 11 / 12)] using
+      ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) (h11.trans (hp x₁ j₀))
+  have hdp := hM (hammingAdjacent_update x₀ i₀ (fun _ => true)).symm S₁
+  have hrhs_ne : ENNReal.ofReal (Real.exp ε) * (M x₀).toOuterMeasure S₁ + δ ≠ ⊤ :=
+    ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top ENNReal.ofReal_ne_top
+      (Probability.PMF.toOuterMeasure_ne_top _ _), hδ⟩
+  have hdp_real := ENNReal.toReal_mono hrhs_ne hdp
+  rw [ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top
+      (Probability.PMF.toOuterMeasure_ne_top _ _)) hδ,
+    ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos ε).le] at hdp_real
+  have hexp4 : Real.exp ε ≤ 4 := by
+    have h1 := exp_sub_exp_neg_div_two_le hε0 hε1
+    have h2 : Real.exp (-ε) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+    linarith
+  have hδ1 : δ.toReal ≤ 1 / 48 := by
+    have hn1 : (1 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.one_le_cast.mpr Fintype.card_pos
+    have hδnn : 0 ≤ δ.toReal := ENNReal.toReal_nonneg
+    nlinarith
+  have h0nn : 0 ≤ ((M x₀).toOuterMeasure S₁).toReal := ENNReal.toReal_nonneg
+  nlinarith
+
 end Helpers
 
 namespace DifferentiallyPrivate
@@ -472,18 +496,11 @@ theorem sqrt_card_mul_le_of_oneWayMarginals_prob
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}) :
     Real.sqrt (Fintype.card κ : ℝ) *
         (1 / 6 - (α + β) / 2 - (1 + Real.exp (-ε)) * (Fintype.card ι : ℝ) * δ.toReal) ≤
-      (Fintype.card ι : ℝ) * ((Real.exp ε - Real.exp (-ε)) / 2) := by
-  rcases isEmpty_or_nonempty κ with _ | ⟨⟨j₀⟩⟩
-  · simp only [Fintype.card_eq_zero, Nat.cast_zero, Real.sqrt_zero, zero_mul]
-    have hsinh : 0 ≤ (Real.exp ε - Real.exp (-ε)) / 2 := by
-      have : Real.exp (-ε) ≤ Real.exp ε := Real.exp_le_exp.mpr (by linarith)
-      linarith
-    positivity
-  · have hβ : 0 ≤ β := nonneg_of_ofReal_one_sub_le (M (fun _ _ => false)) (hp _ j₀)
-    exact hM.sqrt_card_mul_le_of_expected_error hε hδ
-      (fun a j => clipUnit (a j / (Fintype.card ι : ℝ)))
-      (fun _ _ => abs_clipUnit_le_one _)
-      (fun x j => tsum_clipUnit_error_le_of_toOuterMeasure (M x) x j hα hβ (hp x j))
+      (Fintype.card ι : ℝ) * ((Real.exp ε - Real.exp (-ε)) / 2) :=
+  hM.sqrt_card_mul_le_of_expected_error hε hδ
+    (fun a j => clipUnit (a j / (Fintype.card ι : ℝ)))
+    (fun _ _ => abs_clipUnit_le_one _)
+    (fun x j => tsum_clipUnit_error_le_of_toOuterMeasure (M x) x j hα (hp x j))
 
 /-- **Constant-error `(ε, δ)`-DP one-way marginals lower bound (`n = Ω(√|κ| / ε)`)**
 [BunUllmanVadhan2018] [SteinkeUllman2017]: for `0 ≤ ε ≤ 1`, `0 ≤ α`, `α + β ≤ 1 / 6`, and
@@ -587,24 +604,27 @@ theorem sqrt_card_le_of_oneWayMarginals_unnormalized [Nonempty ι]
 
 /-- **Small-error `(ε, δ)`-DP one-way marginals sample-complexity lower bound
 (`n = Ω(√|κ| / (α ε))`)** [BunUllmanVadhan2018] [SteinkeUllman2017]: for `1 ≤ |ι|`, `0 ≤ ε ≤ 1`,
-`0 ≤ α ≤ 1 / 12`, `β ≤ 1 / 12`, `|ι| · δ ≤ 1 / 48`, and `72 ε ≤ √|κ|`, any
-`(ε, δ)`-differentially private mechanism answering every one-way marginal within additive error
-`α · |ι|` with probability at least `1 - β` satisfies `√|κ| ≤ 864 · α · |ι| · ε`. -/
+`0 ≤ α ≤ 1 / 12`, `β ≤ 1 / 12`, and `|ι| · δ ≤ 1 / 48`, any `(ε, δ)`-differentially private
+mechanism answering every one-way marginal within additive error `α · |ι|` with probability at
+least `1 - β` satisfies `√|κ| ≤ 504 · α · |ι| · ε`. -/
 theorem sqrt_card_le_of_oneWayMarginals_small_error [Nonempty ι]
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ)
     (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hδ : δ ≠ ⊤)
     {α β : ℝ} (hα0 : 0 ≤ α) (hα : α ≤ 1 / 12) (hβ : β ≤ 1 / 12)
     (hδ_small : (Fintype.card ι : ℝ) * δ.toReal ≤ 1 / 48)
-    (hk : 72 * ε ≤ Real.sqrt (Fintype.card κ : ℝ))
     (hp : ∀ x j, ENNReal.ofReal (1 - β) ≤
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)}) :
-    Real.sqrt (Fintype.card κ : ℝ) ≤ 864 * α * (Fintype.card ι : ℝ) * ε := by
-  have hEn : 12 * (α * (Fintype.card ι : ℝ)) ≤ (Fintype.card ι : ℝ) := by
-    have hn : (0 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
+    Real.sqrt (Fintype.card κ : ℝ) ≤ 504 * α * (Fintype.card ι : ℝ) * ε := by
+  rcases isEmpty_or_nonempty κ with _ | ⟨⟨j₀⟩⟩
+  · simp only [Fintype.card_eq_zero, Nat.cast_zero, Real.sqrt_zero]
+    positivity
+  · have hlow := one_half_le_of_oneWayMarginals_dp hM hε0 hε1 hδ hβ hδ_small hp j₀
+    have hEn : 12 * (α * (Fintype.card ι : ℝ)) ≤ (Fintype.card ι : ℝ) := by
+      have hn : (0 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
+      nlinarith
+    have h := hM.sqrt_card_le_of_oneWayMarginals_unnormalized hε0 hε1 hδ
+      (mul_nonneg hα0 (Nat.cast_nonneg _)) hEn hβ hδ_small hp
     nlinarith
-  have h := hM.sqrt_card_le_of_oneWayMarginals_unnormalized hε0 hε1 hδ
-    (mul_nonneg hα0 (Nat.cast_nonneg _)) hEn hβ hδ_small hp
-  linarith
 
 /-- **Existential inaccuracy witness for `(ε, δ)`-DP one-way marginals** [BunUllmanVadhan2018]
 [SteinkeUllman2017]: whenever `36 · (12 α |ι| + 1) · ε < √|κ|` (with `0 ≤ ε ≤ 1`,
@@ -622,9 +642,16 @@ theorem exists_error_gt_of_oneWayMarginals [Nonempty ι]
   have hacc : ∀ x j, ENNReal.ofReal (1 - 1 / 12) ≤
       (M x).toOuterMeasure {a | |a j - oneWayMarginals x j| ≤ α * (Fintype.card ι : ℝ)} := by
     intro x j
-    have hcompl := ofReal_sub_le_toOuterMeasure_compl (M x) (by norm_num) (by norm_num) (hcon x)
+    set S : Set (κ → ℝ) := {a | ∃ j', α * (Fintype.card ι : ℝ) < |a j' - oneWayMarginals x j'|}
+    have hS : ((M x).toOuterMeasure S).toReal ≤ 1 / 12 := by
+      simpa only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 1 / 12)] using
+        ENNReal.toReal_mono ENNReal.ofReal_ne_top (hcon x)
+    have hcompl : ENNReal.ofReal (1 - 1 / 12) ≤ (M x).toOuterMeasure Sᶜ := by
+      rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top (M x) Sᶜ)]
+      exact ENNReal.ofReal_le_ofReal
+        (by linarith [Probability.PMF.toOuterMeasure_toReal_add_compl (M x) S])
     refine hcompl.trans ((M x).toOuterMeasure.mono fun a ha => ?_)
-    simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_lt] at ha
+    simp only [S, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_lt] at ha
     exact ha j
   have hEn : 12 * (α * (Fintype.card ι : ℝ)) ≤ (Fintype.card ι : ℝ) := by
     have hn : (0 : ℝ) ≤ (Fintype.card ι : ℝ) := Nat.cast_nonneg _
