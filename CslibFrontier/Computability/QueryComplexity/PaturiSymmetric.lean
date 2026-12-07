@@ -229,7 +229,7 @@ public theorem paturi_approxDegree_lower_bound {n : ℕ} {f : BooleanFunction n}
     have h2 : j + Γ ≤ n := by omega
     exact ⟨by cast_linarith only [h1, hξ.left], by cast_linarith only [h2, hξ.right]⟩
   have hcore := Polynomial.mul_mul_sq_le_of_deriv_at_interior hq_deg
-    (two_mul_transitionParam_le n a) (by linarith : 0 ≤ 1 - 2 * (ε : ℝ))
+    (by linarith : 0 ≤ 1 - 2 * (ε : ℝ))
     (by linarith [ε.coe_nonneg] : 1 - 2 * (ε : ℝ) ≤ 1 + (ε : ℝ)) hB hξ_mem
     (by rw [hderiv_eq]; exact hjump)
   linarith only [hcore]

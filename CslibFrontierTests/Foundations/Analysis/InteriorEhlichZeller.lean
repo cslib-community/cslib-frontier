@@ -99,26 +99,28 @@ example : |(Polynomial.X : Polynomial ℝ).eval 100| ≤ Real.exp (120 * (1 : �
     (x := 100) ⟨by norm_num, by norm_num⟩
   simpa only [Nat.cast_one] using h
 
-/-- Generalized interior Ehlich–Zeller bound for constant and linear polynomials. -/
-example : |(Polynomial.C (1 : ℝ)).eval 2_000_000| ≤ (8 / 3 : ℝ) * 1 :=
-  Polynomial.abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 2_000)
+/-- Generalized interior Ehlich–Zeller bound at the `k = n` boundary (beyond `2 * k ≤ n + 1`) and
+for a linear polynomial. -/
+example : |(Polynomial.C (1 : ℝ)).eval 1_000_000| ≤ (8 / 3 : ℝ) * 1 :=
+  Polynomial.abs_eval_le_eight_thirds_of_interior (n := 2_000_000) (k := 2_000_000) (d := 2_000)
     (p := Polynomial.C 1) (by simp only [Polynomial.natDegree_C]; norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (B := 1) (fun _ _ => by simp only [Polynomial.eval_C]; norm_num)
-    (x₀ := 2_000_000) ⟨by norm_num, by norm_num⟩
+    (by norm_num) (B := 1) (fun _ _ => by simp only [Polynomial.eval_C]; norm_num)
+    (x₀ := 1_000_000) ⟨by norm_num, by norm_num⟩
 
 example : |(Polynomial.X : Polynomial ℝ).eval 2_000_000| ≤ (8 / 3 : ℝ) * 4_000_000 :=
   Polynomial.abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 1_000)
     (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num)) (by norm_num)
-    (by norm_num) (by norm_num) (B := 4_000_000) (fun j hj => by
+    (by norm_num) (B := 4_000_000) (fun j hj => by
       rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
       exact_mod_cast hj)
     (x₀ := 2_000_000) ⟨by norm_num, by norm_num⟩
 
-/-- Interior derivative-degree inequality at `δ = 1` and boundary `δ = 0`. -/
-example : (4 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (4 : ℝ) ^ 2 * (1 : ℝ) ^ 2 := by
-  have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 4) (k := 2) (d := 1)
-    (p := Polynomial.X) Polynomial.natDegree_X_le (by norm_num)
-    (B := 4) (δ := 1) (ξ := 2) (by norm_num) (by norm_num)
+/-- Interior derivative-degree inequality at `2 * k = n + 2` (`n = 2, k = 2`), boundary `n = 0`,
+and boundary `δ = 0`. -/
+example : (2 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (2 : ℝ) ^ 2 * (1 : ℝ) ^ 2 := by
+  have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 2) (k := 2) (d := 1)
+    (p := Polynomial.X) Polynomial.natDegree_X_le
+    (B := 2) (δ := 1) (ξ := 1) (by norm_num) (by norm_num)
     (fun j hj => by
       rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
       exact_mod_cast hj)
@@ -126,11 +128,22 @@ example : (4 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (4 : ℝ) ^ 2 * 
     (by simp only [Polynomial.derivative_X, Polynomial.eval_one, abs_one, le_refl])
   simpa only [Nat.cast_ofNat, Nat.cast_one] using h
 
-example : (4 : ℝ) * (2 : ℝ) * (0 : ℝ) ^ 2 ≤ 6_000_000 * (1 : ℝ) ^ 2 * (0 : ℝ) ^ 2 := by
-  have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 4) (k := 2) (d := 0)
-    (p := Polynomial.C 1) (by simp) (by norm_num)
-    (B := 1) (δ := 0) (ξ := 2) le_rfl (by norm_num)
-    (fun _ _ => by simp) ⟨by norm_num, by norm_num⟩ (by simp)
-  simpa only [Nat.cast_ofNat, Nat.cast_zero] using h
+example : (0 : ℝ) * (1 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (1 : ℝ) ^ 2 * (1 : ℝ) ^ 2 ∧
+    (4 : ℝ) * (2 : ℝ) * (0 : ℝ) ^ 2 ≤ 6_000_000 * (1 : ℝ) ^ 2 * (0 : ℝ) ^ 2 := by
+  refine ⟨?_, ?_⟩
+  · have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 0) (k := 1) (d := 1)
+      (p := Polynomial.X) Polynomial.natDegree_X_le
+      (B := 1) (δ := 1) (ξ := 0) (by norm_num) (by norm_num)
+      (fun j hj => by
+        rw [Nat.le_zero.mp hj, Nat.cast_zero, Polynomial.eval_X, abs_zero]
+        norm_num)
+      ⟨by norm_num, by norm_num⟩
+      (by simp only [Polynomial.derivative_X, Polynomial.eval_one, abs_one, le_refl])
+    simpa only [Nat.cast_zero, Nat.cast_one] using h
+  · have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 4) (k := 2) (d := 0)
+      (p := Polynomial.C 1) (by simp)
+      (B := 1) (δ := 0) (ξ := 2) le_rfl (by norm_num)
+      (fun _ _ => by simp) ⟨by norm_num, by norm_num⟩ (by simp)
+    simpa only [Nat.cast_ofNat, Nat.cast_zero] using h
 
 end CslibFrontierTests.Foundations.Analysis.InteriorEhlichZeller

@@ -46,7 +46,7 @@ at the integer grid `{0, …, n}`:
 3. **Generalized interior Ehlich–Zeller bound** (`Polynomial.abs_eval_le_eight_thirds_of_interior`)
    [EhlichZeller1964], [CoppersmithRivlin1992]: Fejér-power damping combined with the
    Coppersmith–Rivlin global bound yields `|p(x₀)| ≤ (8 / 3) * B` on `[k / 2, n - k / 2]` whenever
-   `2_000_000 ≤ k`, `2 * k ≤ n + 1`, and `1_000_000 * d ^ 2 ≤ n * k`.
+   `2_000_000 ≤ k` and `1_000_000 * d ^ 2 ≤ n * k`.
 4. **Interior derivative-degree bound** (`Polynomial.mul_mul_sq_le_of_deriv_at_interior`)
    [Paturi1992]: combining `Polynomial.abs_eval_le_eight_thirds_of_interior` with Bernstein's
    inequality on `[k / 2, n - k / 2]` (`Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`) and the
@@ -1338,7 +1338,7 @@ private theorem affine_mem_Icc_neg_one_one {n : ℕ} (hn : 0 < n) {x : ℝ}
     by linarith [div_nonneg (by linarith [hx.left] : (0 : ℝ) ≤ 2 * x) (le_of_lt hnpos)]⟩
 
 private theorem fejer_boundary_cos_floor {n k : ℕ} {x₀ x : ℝ}
-    (hk : 1 ≤ k) (hkn : 2 * k ≤ n + 1)
+    (hk : 1 ≤ k) (hkn : k ≤ n)
     (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2))
     (hx : x ∈ Set.Icc (0 : ℝ) (n : ℝ))
     (hbdy : x ≤ (k : ℝ) / 32 ∨ (n : ℝ) - (k : ℝ) / 32 ≤ x) :
@@ -1379,10 +1379,10 @@ private theorem fejer_boundary_cos_floor {n k : ℕ} {x₀ x : ℝ}
     one_sub_cos_ge_half_of_left ⟨Real.arccos_nonneg _, Real.arccos_le_pi _⟩
       ⟨Real.arccos_nonneg _, Real.arccos_le_pi _⟩
       (div_pos (by exact_mod_cast (by omega : 0 < k)) hnpos)
-      ((div_le_one hnpos).mpr (Nat.cast_le.mpr (by omega))) hu hu₀
+      ((div_le_one hnpos).mpr (Nat.cast_le.mpr hkn)) hu hu₀
 
 private theorem fejerPowPoly_boundary_le {n k r p : ℕ} {x₀ x : ℝ}
-    (hk : 1 ≤ k) (hkn : 2 * k ≤ n + 1) (hr : 1 ≤ r)
+    (hk : 1 ≤ k) (hkn : k ≤ n) (hr : 1 ≤ r)
     (hr_lb : 100 * (n : ℝ) ≤ (r : ℝ) ^ 2 * (k : ℝ))
     (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2))
     (hx : x ∈ Set.Icc (0 : ℝ) (n : ℝ))
@@ -1426,7 +1426,7 @@ private theorem exp_mul_inv_25_pow_le_one {q p : ℕ} (h : 40 * q ≤ p) :
     (by rw [← mul_pow]; norm_num)
 
 private theorem interior_ez_rq_bounds {n k d : ℕ}
-    (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1) (hd2_lo : n < 2 * d ^ 2)
+    (hk : 2_000_000 ≤ k) (hkn : k ≤ n) (hd2_lo : n < 2 * d ^ 2)
     (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) :
     let r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
     let q : ℕ := (d ^ 2 + n - 1) / n
@@ -1435,12 +1435,12 @@ private theorem interior_ez_rq_bounds {n k d : ℕ}
     100 * (n : ℝ) ≤ (r : ℝ) ^ 2 * (k : ℝ) ∧ pPow * (r - 1) ≤ d ∧
     1 ≤ q ∧ 15 * q ≤ d ∧ d ^ 2 ≤ q * n ∧ (q : ℝ) ≤ (d : ℝ) ^ 2 / (n : ℝ) + 1 := by
   intro r q pPow
-  have hn_ge : 3_999_999 ≤ n := by omega
+  have hn_ge : 2_000_000 ≤ n := by omega
   have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
   have hkpos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast (by omega : 0 < k)
   have hsqrt_ge1 : 1 ≤ Real.sqrt ((n : ℝ) / (k : ℝ)) := by
     rw [Real.le_sqrt (by norm_num) (by positivity), one_pow, one_le_div hkpos]
-    exact_mod_cast (by omega : k ≤ n)
+    exact_mod_cast hkn
   have hr_ge : 10 * Real.sqrt ((n : ℝ) / (k : ℝ)) ≤ (r : ℝ) := Nat.le_ceil _
   have hr_sq : 100 * (n : ℝ) ≤ (r : ℝ) ^ 2 * (k : ℝ) := by
     have hsq := pow_le_pow_left₀ (by positivity) hr_ge 2
@@ -1448,7 +1448,7 @@ private theorem interior_ez_rq_bounds {n k d : ℕ}
     have hmul := mul_le_mul_of_nonneg_right hsq (le_of_lt hkpos)
     rw [mul_assoc, div_mul_cancel₀ _ (ne_of_gt hkpos)] at hmul
     linarith only [hmul]
-  have hd_ge : 1400 ≤ d := by nlinarith only [hn_ge, hd2_lo]
+  have hd_ge : 1000 ≤ d := by nlinarith only [hn_ge, hd2_lo]
   have hd_le_div : 1000 * d ≤ n := by
     have : (1000 * d) ^ 2 ≤ n ^ 2 := by nlinarith only [hkn, hd2_hi]
     nlinarith only [this]
@@ -1483,7 +1483,7 @@ private theorem interior_ez_rq_bounds {n k d : ℕ}
     omega
 
 private theorem interior_ez_forty_q_le {n k d : ℕ}
-    (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1) (hd2_lo : n < 2 * d ^ 2)
+    (hk : 2_000_000 ≤ k) (hkn : k ≤ n) (hd2_lo : n < 2 * d ^ 2)
     (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) :
     let r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
     let q : ℕ := (d ^ 2 + n - 1) / n
@@ -1554,7 +1554,7 @@ private theorem fejer_damped_deg_and_bound {n d r pPow : ℕ} {p : ℝ[X]} {B θ
       (eval_fejerPowPoly_nonneg hr pPow θ₀ ht) hB0) (by linarith)
 
 private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1)
+    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : k ≤ n)
     (hd2_lo : n < 2 * d ^ 2) (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     {x₀ xStar : ℝ} (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2))
@@ -1580,12 +1580,11 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
     cast_linarith only [hk, ha64]
   by_cases hint : xStar ∈ Set.Icc (a + 1 / 2) ((n : ℝ) - (a + 1 / 2))
   · have hda : 4 * ((2 * d : ℕ) : ℝ) ^ 2 ≤ a * ((n : ℝ) - a) := by
-      have hkn' : k ≤ n := by omega
       have hmul : a * ((n : ℝ) / 2) = 16 * (d : ℝ) ^ 2 := by
         dsimp only [a]
         field_simp [ne_of_gt hnpos]
         ring
-      cast_nlinarith only [ha_le, hkn', hmul, show (0 : ℝ) ≤ a by positivity]
+      cast_nlinarith only [ha_le, hkn, hmul, show (0 : ℝ) ≤ a by positivity]
     exact abs_eval_le_four_thirds_mul_of_interior_max hQ_deg (by omega) hQ_B
       (by positivity) hda hint hmax
   · have hbdy : xStar ≤ (k : ℝ) / 32 ∨ (n : ℝ) - (k : ℝ) / 32 ≤ xStar := by
@@ -1606,14 +1605,15 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
     nlinarith only [hprod, hcancel, hB0]
 
 /-- **Generalized interior Ehlich–Zeller boundedness** [EhlichZeller1964], [CoppersmithRivlin1992]:
-if `p` has degree at most `d`, `2_000_000 ≤ k`, `2 * k ≤ n + 1`, `1_000_000 * d ^ 2 ≤ n * k`, and
+if `p` has degree at most `d`, `2_000_000 ≤ k`, `1_000_000 * d ^ 2 ≤ n * k`, and
 `|p(j)| ≤ B` on `{0, …, n}`, then `|p(x₀)| ≤ (8 / 3) * B` for every `x₀ ∈ [k / 2, n - k / 2]`. -/
 theorem abs_eval_le_eight_thirds_of_interior {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1)
+    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k)
     (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     {x₀ : ℝ} (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2)) :
     |p.eval x₀| ≤ (8 / 3 : ℝ) * B := by
+  have hkn : k ≤ n := Nat.cast_le.mp (by linarith only [hx₀.left, hx₀.right] : (k : ℝ) ≤ (n : ℝ))
   have hn : 0 < n := by omega
   have hx₀Icc : x₀ ∈ Set.Icc (0 : ℝ) (n : ℝ) :=
     ⟨by linarith [hx₀.left, Nat.cast_nonneg (α := ℝ) k],
@@ -1643,7 +1643,7 @@ theorem abs_eval_le_eight_thirds_of_interior {n k d : ℕ} {p : ℝ[X]}
     linarith only [hQ_x₀, hhalf]
 
 private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1)
+    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k)
     {B δ ξ : ℝ} (hδ0 : 0 < δ) (hδB : δ ≤ B)
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     (hξ : ξ ∈ Set.Icc ((k : ℝ) - 1) ((n : ℝ) - (k : ℝ) + 1))
@@ -1651,13 +1651,14 @@ private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
     (n : ℝ) * (k : ℝ) * δ ^ 2 ≤ 6_000_000 * B ^ 2 * (d : ℝ) ^ 2 := by
   by_cases hdeg_hi : 1_000_000 * d ^ 2 ≤ n * k
   · have hbern := sqrt_mul_abs_eval_derivative_le_Icc hp
-      (fun x hx => abs_eval_le_eight_thirds_of_interior hp hk hkn hdeg_hi hB hx)
+      (fun x hx => abs_eval_le_eight_thirds_of_interior hp hk hdeg_hi hB hx)
       (x := ξ) ⟨by cast_linarith only [hk, hξ.left], by cast_linarith only [hk, hξ.right]⟩
     have hprod : (n : ℝ) * (k : ℝ) / 32 ≤
         (ξ - (k : ℝ) / 2) * (((n : ℝ) - (k : ℝ) / 2) - ξ) := by
       rcases le_total (ξ - (k : ℝ) / 2) ((n : ℝ) / 8) with hle | hge
       · have h1 : (k : ℝ) / 4 ≤ ξ - (k : ℝ) / 2 := by cast_linarith only [hk, hξ.left]
-        have h2 : (n : ℝ) / 4 ≤ ((n : ℝ) - (k : ℝ) / 2) - ξ := by cast_linarith only [hk, hkn, hle]
+        have h2 : (n : ℝ) / 4 ≤ ((n : ℝ) - (k : ℝ) / 2) - ξ := by
+          cast_linarith only [hk, hξ.left, hξ.right, hle]
         nlinarith only [h1, h2, Nat.cast_nonneg (α := ℝ) n, Nat.cast_nonneg (α := ℝ) k]
       · have h1 : (k : ℝ) / 4 ≤ ((n : ℝ) - (k : ℝ) / 2) - ξ := by cast_linarith only [hk, hξ.right]
         nlinarith only [h1, hge, Nat.cast_nonneg (α := ℝ) n, Nat.cast_nonneg (α := ℝ) k]
@@ -1672,15 +1673,17 @@ private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
 
 /-- **Univariate Paturi interior derivative-degree inequality** [Paturi1992]: if `p` has degree at
 most `d`, `|p(j)| ≤ B` on `{0, …, n}`, and `|p'(ξ)| ≥ δ` at some `ξ ∈ [k - 1, n - k + 1]` with
-`2 * k ≤ n + 1` and `0 ≤ δ ≤ B`, then
-`n * k * δ ^ 2 ≤ 6_000_000 * B ^ 2 * d ^ 2`. -/
+`0 ≤ δ ≤ B`, then `n * k * δ ^ 2 ≤ 6_000_000 * B ^ 2 * d ^ 2`. -/
 theorem mul_mul_sq_le_of_deriv_at_interior {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hkn : 2 * k ≤ n + 1)
+    (hp : p.natDegree ≤ d)
     {B δ ξ : ℝ} (hδ0 : 0 ≤ δ) (hδB : δ ≤ B)
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     (hξ : ξ ∈ Set.Icc ((k : ℝ) - 1) ((n : ℝ) - (k : ℝ) + 1))
     (hderiv : δ ≤ |p.derivative.eval ξ|) :
     (n : ℝ) * (k : ℝ) * δ ^ 2 ≤ 6_000_000 * B ^ 2 * (d : ℝ) ^ 2 := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [Nat.cast_zero, zero_mul]
+    positivity
   rcases Nat.eq_zero_or_pos k with rfl | (hk : 1 ≤ k)
   · simp only [Nat.cast_zero, mul_zero, zero_mul]
     positivity
@@ -1688,11 +1691,10 @@ theorem mul_mul_sq_le_of_deriv_at_interior {n k d : ℕ} {p : ℝ[X]}
   · simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero]
     positivity
   by_cases hk_small : k < 2_000_000
-  · have hnpos : 0 < n := by omega
-    have hξ0n : ξ ∈ Set.Icc (0 : ℝ) (n : ℝ) :=
+  · have hξ0n : ξ ∈ Set.Icc (0 : ℝ) (n : ℝ) :=
       ⟨by cast_linarith only [hk, hξ.left], by cast_linarith only [hk, hξ.right]⟩
     have hIcc : ∀ j ≤ n, p.eval (j : ℝ) ∈ Set.Icc (-B) B := fun j hj => abs_le.mp (hB j hj)
-    have hmk := mul_le_sq_mul_of_le_abs_eval_derivative hp hnpos hIcc hξ0n hδ0 hderiv
+    have hmk := mul_le_sq_mul_of_le_abs_eval_derivative hp hn hIcc hξ0n hδ0 hderiv
     have h1 : δ * (n : ℝ) ≤ 3 * B * (d : ℝ) ^ 2 := by
       nlinarith only [hmk, hδB, sq_nonneg (d : ℝ)]
     have hB0 : 0 ≤ B := le_trans hδ0 hδB
@@ -1703,6 +1705,6 @@ theorem mul_mul_sq_le_of_deriv_at_interior {n k d : ℕ} {p : ℝ[X]}
     have hstep2 : (k : ℝ) * δ ≤ 2_000_000 * B := by nlinarith only [hkr, hδ0, hδB]
     have hstep3 := mul_le_mul_of_nonneg_right hstep2 (by positivity : (0 : ℝ) ≤ 3 * B * (d : ℝ) ^ 2)
     linarith only [hstep1, hstep3]
-  · exact mul_mul_sq_le_of_deriv_large_k hp (Nat.le_of_not_lt hk_small) hkn hδpos hδB hB hξ hderiv
+  · exact mul_mul_sq_le_of_deriv_large_k hp (Nat.le_of_not_lt hk_small) hδpos hδB hB hξ hderiv
 
 end Polynomial

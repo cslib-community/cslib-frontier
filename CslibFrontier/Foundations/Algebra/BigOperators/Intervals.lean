@@ -5,7 +5,7 @@ Authors: Davide Paglieri, Samuel Schlesinger
 -/
 
 module
--- upstream: candidate (Mathlib, `Mathlib/Algebra/BigOperators/Intervals.lean`)
+-- upstream: candidate
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
