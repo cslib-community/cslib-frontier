@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 
 /-!
 # Replaying nondeterministic choices with fair coins
@@ -26,7 +27,7 @@ none; there the table rejects: it halts without output.
 
 The table emits nothing while it simulates. It records in its finite control whether the
 simulated output is empty, exactly `[true]` or something else
-(`Turing.MultiTapeNTM.ChoiceTable.OutputTrack`), and when the simulated machine halts it emits
+(`Turing.OutputSummary`), and when the simulated machine halts it emits
 `true` exactly when the simulated output is `[true]`.
 So a running prefix of output `[true]` is never mistaken for acceptance. A halted table ignores
 the remaining coins, which allows padding.
@@ -36,7 +37,7 @@ the remaining coins, which allows padding.
 * `Turing.MultiTapeNTM.actions`: the permitted actions, in a fixed order.
 * `Turing.MultiTapeNTM.choiceTable`: the fair-coin table replaying choices. Its states
   `Turing.MultiTapeNTM.ChoiceTable.ScanState` record the simulated state, the candidate index
-  and the track `Turing.MultiTapeNTM.ChoiceTable.OutputTrack` of the simulated output.
+  and the track `Turing.OutputSummary` of the simulated output.
 
 ## Main results
 
@@ -75,84 +76,21 @@ theorem length_actions_le (state : State) (symbol : Option Bool) (work : Fin k �
 
 namespace ChoiceTable
 
-/-- Whether an emitted word is empty, exactly `[true]`, or something else. -/
-inductive OutputTrack
-  /-- Nothing has been emitted. -/
-  | empty
-  /-- Exactly `[true]` has been emitted. -/
-  | accept
-  /-- Something else has been emitted. -/
-  | other
-  deriving DecidableEq
-
-namespace OutputTrack
-
-instance : Fintype OutputTrack :=
-  ⟨{empty, accept, other}, fun t => by cases t <;> simp⟩
-
-/-- The track of a word. -/
-def ofWord (word : List Bool) : OutputTrack :=
-  if word = [] then empty else if word = [true] then accept else other
-
-/-- The track after emitting one more symbol, if any. -/
-def emit : OutputTrack → Option Bool → OutputTrack
-  | track, none => track
-  | empty, some true => accept
-  | _, some _ => other
-
-@[simp] theorem ofWord_nil : ofWord [] = empty := rfl
-
-/-- Emitting a symbol updates the track of the word. -/
-theorem ofWord_append (word : List Bool) (symbol : Option Bool) :
-    ofWord (word ++ symbol.toList) = (ofWord word).emit symbol := by
-  rcases symbol with _ | b
-  · simp [emit]
-  · rcases word with _ | ⟨x, word⟩
-    · cases b <;> simp [ofWord, emit]
-    · by_cases h : x :: word = [true]
-      · simp [ofWord, emit, h]
-      · simp [ofWord, emit, h]
-
-/-- A word is `[true]` exactly when its track is `accept`. -/
-theorem ofWord_eq_accept_iff (word : List Bool) : ofWord word = accept ↔ word = [true] := by
-  unfold ofWord
-  split_ifs with h₁ h₂ <;> simp_all
-
-/-- Emitting the same word after words with the same track gives words with the same track. -/
-theorem ofWord_append_eq_of_eq {word word' : List Bool} (h : ofWord word = ofWord word')
-    (more : List Bool) : ofWord (word ++ more) = ofWord (word' ++ more) := by
-  induction more using List.reverseRecOn with
-  | nil => simpa using h
-  | append_singleton more symbol ih =>
-    have hsym : [symbol] = (some symbol).toList := rfl
-    rw [← List.append_assoc, ← List.append_assoc, hsym, ofWord_append, ofWord_append, ih]
-
-/-- A word with a given track: `[]`, `[true]` or `[false]`. -/
-def toWord : OutputTrack → List Bool
-  | empty => []
-  | accept => [true]
-  | other => [false]
-
-@[simp] theorem ofWord_toWord (track : OutputTrack) : ofWord track.toWord = track := by
-  cases track <;> rfl
-
-end OutputTrack
-
 /-- The states of the choice table: the simulated state, the index of the candidate action, and
 the track of the simulated output. -/
 abbrev ScanState (k : ℕ) (State : Type) :=
-  State × Fin (Nat.card (Turing.Action k Bool State) + 1) × OutputTrack
+  State × Fin (Nat.card (Turing.Action k Bool State) + 1) × OutputSummary
 
 /-- Take a simulated action. Its output is recorded in the track instead of being emitted; when
 it halts, `true` is emitted exactly when the simulated output is `[true]`. -/
-noncomputable def perform (track : OutputTrack) (action : Turing.Action k Bool State) :
+noncomputable def perform (track : OutputSummary) (action : Turing.Action k Bool State) :
     Turing.Action k Bool (ScanState k State) :=
   match action.state with
   | some next =>
-    ⟨action.inputTape, action.workTapes, none, some (next, 0, track.emit action.output)⟩
+    ⟨action.inputTape, action.workTapes, none, some (next, 0, track.append action.output)⟩
   | none =>
     ⟨action.inputTape, action.workTapes,
-      if track.emit action.output = .accept then some true else none, none⟩
+      if track.append action.output = .accept then some true else none, none⟩
 
 /-- One instruction of the choice table: take or skip the candidate `j`, or reject if there is
 no such candidate. -/
@@ -187,7 +125,7 @@ theorem step_choiceTable {cfg : Cfg k Bool (ScanState k State) input} {s : ScanS
 /-- The table simulating the running configuration `c` in state `state`, before candidate `j`. -/
 def scanCfg (c : Cfg k Bool State input) (state : State)
     (j : Fin (Nat.card (Turing.Action k Bool State) + 1)) : Cfg k Bool (ScanState k State) input :=
-  ⟨some (state, j, OutputTrack.ofWord c.output), c.inputPos, c.workTapes, c.workTapePos, []⟩
+  ⟨some (state, j, OutputSummary.ofList c.output), c.inputPos, c.workTapes, c.workTapePos, []⟩
 
 /-- The halted table after simulating the halted configuration `c`. -/
 def haltCfg (c : Cfg k Bool State input) : Cfg k Bool (ScanState k State) input :=
@@ -207,25 +145,25 @@ omit [Finite State] in
 /-- Taking a candidate simulates its step. -/
 theorem apply_perform (c : Cfg k Bool State input) (state : State)
     (j : Fin (Nat.card (Turing.Action k Bool State) + 1)) (action : Turing.Action k Bool State) :
-    (perform (OutputTrack.ofWord c.output) action).apply (scanCfg c state j) =
+    (perform (OutputSummary.ofList c.output) action).apply (scanCfg c state j) =
       simCfg (action.apply c) := by
   rcases hs : action.state with _ | next
-  · have hacc : (OutputTrack.ofWord c.output).emit action.output = .accept ↔
+  · have hacc : (OutputSummary.ofList c.output).append action.output = .accept ↔
         c.output ++ action.output.toList = [true] := by
-      rw [← OutputTrack.ofWord_append, OutputTrack.ofWord_eq_accept_iff]
+      rw [← OutputSummary.ofList_append, OutputSummary.ofList_eq_accept_iff]
     simp only [perform, hs, simCfg, haltCfg, Action.apply, scanCfg, Cfg.mk.injEq, true_and,
       List.nil_append, hacc]
     split_ifs <;> rfl
   · simp only [perform, hs, simCfg, scanCfg, Action.apply, Cfg.mk.injEq, Option.toList_none,
       List.append_nil, and_true]
-    rw [OutputTrack.ofWord_append]
+    rw [OutputSummary.ofList_append]
 
 variable {ntm}
 
 section scan
 
 variable {state : State} {symbol : Option Bool} {work : Fin k → Option Bool}
-  {j : Fin (Nat.card (Turing.Action k Bool State) + 1)} {track : OutputTrack}
+  {j : Fin (Nat.card (Turing.Action k Bool State) + 1)} {track : OutputSummary}
   {action : Turing.Action k Bool State}
 
 theorem scan_of_getElem?_eq_none (hj : (ntm.actions state symbol work)[j.val]? = none)

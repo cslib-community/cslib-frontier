@@ -84,23 +84,9 @@ public section
 
 namespace Turing
 
-namespace MultiTapeNTM.ChoiceTable.OutputTrack
-
-/-- The output tracks numbered `empty ↦ 0`, `accept ↦ 1`, `other ↦ 2`. -/
-@[expose] def equivFin : OutputTrack ≃ Fin 3 where
-  toFun
-    | .empty => 0
-    | .accept => 1
-    | .other => 2
-  invFun i := if i = 0 then .empty else if i = 1 then .accept else .other
-  left_inv t := by cases t <;> rfl
-  right_inv i := by fin_cases i <;> rfl
-
-end MultiTapeNTM.ChoiceTable.OutputTrack
-
 namespace MultiTapePTM
 
-open Cslib.Circuits.Frontier MultiTapeNTM.ChoiceTable Function
+open Cslib.Circuits.Frontier Function
 
 variable {k q s : ℕ} {State : Type} {b : ℕ}
 
@@ -130,7 +116,7 @@ then the head offsets as `k + 1` digits in base `b`, then the output track. -/
   (Equiv.prodCongr ((Equiv.optionCongr e).trans (finSuccEquiv s).symm)
     ((Equiv.prodCongr
       ((Equiv.arrowCongr (finSuccEquiv k).symm (zmodEquiv b)).trans finFunctionFinEquiv)
-      OutputTrack.equivFin).trans finProdFinEquiv)).trans finProdFinEquiv
+      OutputSummary.equivFin).trans finProdFinEquiv)).trans finProdFinEquiv
 
 /-- The block contents numbered as `b` digits in base `3`. -/
 @[expose] def contentsEquiv (b : ℕ) [NeZero b] : (ZMod b → Option Bool) ≃ Fin (3 ^ b) :=

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests of functional HPV block computation)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 
 /-!
 # Functional HPV schedule validation

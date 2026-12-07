@@ -27,7 +27,6 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.RootDecision
 
 open Cslib Cslib.BitString MultiTapeTM MultiTapeTM.ComputableInSpace
-open MultiTapeNTM.ChoiceTable
 
 variable {k s b : ℕ} {Q : Type}
 
@@ -41,7 +40,7 @@ abbrev encArgs : Args ↪ List Bool := Encoding.NativeDecode.encArgs
 @[expose] def decision : Option (View k Q b) → Option Bool
   | none => none
   | some ((control, _, track), _) =>
-    if control.isNone then some (decide (track = OutputTrack.accept)) else none
+    if control.isNone then some (decide (track = OutputSummary.accept)) else none
 
 /-- Classify the stored root using its control header and two output-summary bits only. -/
 @[expose] def classify (k : ℕ) (e : Q ≃ Fin s) : Args → Option Bool := fun (b, word) =>

@@ -107,7 +107,7 @@ example : ComputableInSpace (machine reader).next
 
 example : (encConfig (state 1)).length ≤ 1024 * (1 + 1) *
     (1 + Nat.log2 1 + Nat.card (Option Unit) +
-      Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) := by
+      Nat.card OutputSummary + 1) := by
   apply length_encConfig_le <;> decide
 
 end CslibFrontierTests.QueryReplay

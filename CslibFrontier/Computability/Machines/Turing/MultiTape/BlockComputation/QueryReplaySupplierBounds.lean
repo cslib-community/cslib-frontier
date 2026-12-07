@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Supplier
 
-open MultiTapeTM MultiTapeNTM.ChoiceTable
+open MultiTapeTM
 
 variable {k s : ℕ} {Q : Type} [Finite Q]
 
@@ -49,7 +49,7 @@ theorem length_runFrom_prepareWords_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin
         (2 * (Gate.encContext
           (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-            Nat.card OutputTrack + 1)) := by
+            Nat.card OutputSummary + 1)) := by
   let ports := ScheduleRead.providerMap k (σ, i)
   rcases horigin : ScheduleRead.origin k 0 (σ, i) with ⟨positive, negative⟩
   dsimp only
@@ -81,7 +81,7 @@ theorem length_runFrom_prepare_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
         (2 * (Gate.encContext
           (positive, negative, ScheduleRead.fullrow k (σ, i))).length + 2 +
           1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-            Nat.card OutputTrack + 1)) := by
+            Nat.card OutputSummary + 1)) := by
   have h := length_runFrom_prepareWords_le M e w b σ i t
     (Assignments.labels k ⟨limit, counter, stride, Encoding.width k s b⟩)
   have hw := length_previous_label_le (k := k) (s := s) limit counter stride b

@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
 import CslibFrontier.Computability.Circuit.Formula.Split
+import CslibFrontier.Computability.Circuit.Unfolding
+import Mathlib.Data.Nat.Log
 
 /-!
 # Balancing monotone formulas
@@ -31,6 +34,11 @@ and balance the pieces. The pieces are recombined without negation, as
 * `Cslib.Circuits.Monotone.exists_formula_depthWith_le_four_mul_clog`: balancing monotone formulas.
 * `Cslib.Circuits.Monotone.eformulaDepth_le_four_mul_clog`: monotone formula depth is at most
   four times the logarithm of monotone formula leaf size.
+* `Cslib.Circuits.Monotone.eformulaDepth_le_circuit_depthWith`,
+  `Cslib.Circuits.Monotone.eformulaDepth_le_circuit_depth`: circuit unfolding bounds on monotone
+  formula depth.
+* `Cslib.Circuits.Monotone.two_pow_lt_leafSize_of_eformulaDepth`: exponential monotone formula
+  leaf-size lift from linear `eformulaDepth` lower bounds.
 
 ## References
 
@@ -103,5 +111,46 @@ theorem eformulaDepth_le_four_mul_clog {f : BooleanFunction n} {F : Formula sign
     (hF : F.Computes interpretation f) : eformulaDepth f ≤ 4 * Nat.clog 2 F.leafSize := by
   obtain ⟨G, hG, hd⟩ := exists_formula_depthWith_le_four_mul_clog F
   exact (Formula.minDepthWith_le fun x => (hG x).trans (hF x)).trans (by exact_mod_cast hd)
+
+/-- Unfolding a monotone circuit `C` gives a monotone formula of at most `C.depthWith binaryCost`
+levels. -/
+theorem eformulaDepth_le_circuit_depthWith {f : BooleanFunction n}
+    (C : Circuit signature n 1) (hC : C.Computes interpretation (single f)) :
+    eformulaDepth f ≤ (C.depthWith binaryCost : ℕ∞) :=
+  (Formula.minDepthWith_le (hC.toFormula 0)).trans
+    (by exact_mod_cast C.depthWith_toFormula_le 0 binaryCost)
+
+/-- Unfolding a monotone circuit `C` gives a monotone formula of at most `C.depth` levels. -/
+theorem eformulaDepth_le_circuit_depth {f : BooleanFunction n}
+    (C : Circuit signature n 1) (hC : C.Computes interpretation (single f)) :
+    eformulaDepth f ≤ (C.depth : ℕ∞) := by
+  refine (eformulaDepth_le_circuit_depthWith C hC).trans ?_
+  have hcost : ∀ op : Op, binaryCost op ≤ 1 := fun op => by cases op <;> simp [binaryCost]
+  exact_mod_cast Circuit.depthWith_le_depth hcost C
+
+/-- Turning a linear monotone depth bound `(m : ℕ∞) ≤ a * eformulaDepth f + b` (with `b < m`) into
+an exponential monotone formula leaf-size lower bound via monotone Spira balancing [Spira1971],
+[Wegener1983] (`eformulaDepth_le_four_mul_clog`). -/
+theorem two_pow_lt_leafSize_of_eformulaDepth {N m a b : ℕ} {f : BooleanFunction N}
+    (hdepth : (m : ℕ∞) ≤ a * eformulaDepth f + b) (hm : b < m)
+    {F : Formula signature N} (hF : F.Computes interpretation f) :
+    2 ^ ((m - b - 1) / (4 * a)) < F.leafSize := by
+  have h1 : (m : ℕ∞) ≤ a * ((4 * Nat.clog 2 F.leafSize : ℕ) : ℕ∞) + b :=
+    hdepth.trans (add_le_add (mul_le_mul_right (eformulaDepth_le_four_mul_clog hF) a) le_rfl)
+  have hnat : m ≤ a * (4 * Nat.clog 2 F.leafSize) + b := by
+    exact_mod_cast h1
+  set t := (m - b - 1) / (4 * a)
+  have hmul : 4 * a * t ≤ m - b - 1 := Nat.mul_div_le (m - b - 1) (4 * a)
+  have ht : t < Nat.clog 2 F.leafSize := by
+    by_contra hge
+    have hle : Nat.clog 2 F.leafSize ≤ t := Nat.not_lt.mp hge
+    have h4 : 4 * a * Nat.clog 2 F.leafSize ≤ 4 * a * t := Nat.mul_le_mul_left (4 * a) hle
+    have hrew : a * (4 * Nat.clog 2 F.leafSize) = 4 * a * Nat.clog 2 F.leafSize := by
+      rw [← mul_assoc, mul_comm a 4]
+    omega
+  by_contra hle
+  have hc : Nat.clog 2 F.leafSize ≤ t :=
+    (Nat.clog_mono_right 2 (Nat.not_lt.mp hle)).trans_eq (Nat.clog_pow 2 t (by decide))
+  omega
 
 end Cslib.Circuits.Monotone

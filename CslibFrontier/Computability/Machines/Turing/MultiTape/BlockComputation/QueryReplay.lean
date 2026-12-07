@@ -41,7 +41,6 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeNTM.ChoiceTable
 open MultiTapeNTM.ConfigurationGraph
 
 variable {k : ℕ} {Q : Type}
@@ -71,7 +70,7 @@ whole windows. Every runtime work cell and every head position is explicitly enc
   /-- Explicit local windows using ternary symbol codes. -/
   cells : Fin k → List ℕ
   /-- Finite summary of emitted output. -/
-  track : OutputTrack
+  track : OutputSummary
 
 /-- Signed movement on the natural coordinates of a finite window. Valid replay heads do not
 attempt a left move at zero before their remaining-step counter reaches zero. -/
@@ -94,7 +93,7 @@ not allocate a long gap. -/
     cells := fun h => match (a.workTapes h).1 with
       | none => s.cells h
       | some b => (s.cells h).set (s.heads h) (symbolCode b)
-    track := s.track.emit a.output }
+    track := s.track.append a.output }
 
 /-- One replay tick. Even after the simulated machine halts, the duration counter decreases. -/
 @[expose] noncomputable def tick (M : MultiTapeTM k Bool Q) (s : Config k Q)
@@ -140,7 +139,7 @@ structure Represents (s : Config k Q) (c : Cfg k Bool Q w) (base : Fin k → ℤ
   inputLength : s.inputLength = w.length
   inputPos : s.inputPos = c.inputPos.val
   control : s.control = c.state
-  track : s.track = OutputTrack.ofWord c.output
+  track : s.track = OutputSummary.ofList c.output
   heads : ∀ h, c.workTapePos h = base h + (s.heads h : ℤ)
   cells : ∀ h i, i < (s.cells h).length →
     cellOfCode ((s.cells h).getD i 0) = c.workTapes h (base h + i)
@@ -175,7 +174,7 @@ theorem Represents.applyAction {s : Config k Q} {c : Cfg k Bool Q w} {base : Fin
   refine ⟨hs.inputLength, ?_, rfl, ?_, fun h => ?_, fun h i hi => ?_⟩
   · simpa only [QueryReplay.applyAction, Action.apply_inputPos, hs.inputLength, hs.inputPos] using
       inputMove_native c a.inputTape
-  · simp only [QueryReplay.applyAction, Action.apply_output, hs.track, OutputTrack.ofWord_append]
+  · simp only [QueryReplay.applyAction, Action.apply_output, hs.track, OutputSummary.ofList_append]
   · simp only [QueryReplay.applyAction, Action.apply_workTapePos, hs.heads h,
       move_cast _ _ (hpos h)]
     ring
@@ -315,7 +314,7 @@ theorem loadView_represents (width : ℕ) (J : Option (Fin k) → ℤ)
     Represents (loadView w.length width J v) (embedCfg (input := w) width J v.1 v.2)
       (fun h => width * (J (some h) - 1)) := by
   refine ⟨rfl, ?_, rfl,
-    by simp only [loadView, embedCfg, OutputTrack.ofWord_toWord], fun h => ?_, fun h i hi => ?_⟩
+    by simp only [loadView, embedCfg, OutputSummary.ofList_toList], fun h => ?_, fun h i hi => ?_⟩
   · simp only [loadView, embedCfg, inputPosOfCoord]
     split_ifs <;> rfl
   · simp only [loadView, embedCfg]

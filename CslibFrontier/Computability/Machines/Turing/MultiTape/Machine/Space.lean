@@ -75,87 +75,6 @@ theorem visitedByTapeHead_singleton (c : Cfg k Symbol State input) (i : Fin k) :
   · rintro rfl
     exact ⟨c, ⟨0, rfl⟩, rfl⟩
 
-/-- The invariant of a run path from blank tapes with the heads at `0`: the visited positions
-form an interval around `0` containing every non-blank cell. -/
-structure VisitedInterval (p : ntm.RunPath input) (i : Fin k) : Prop where
-  /-- The starting position is visited. -/
-  zero_mem : 0 ∈ p.visitedByTapeHead i
-  /-- The visited positions form an interval. -/
-  convex : ∀ a ∈ p.visitedByTapeHead i, ∀ b ∈ p.visitedByTapeHead i, ∀ z, a ≤ z → z ≤ b →
-    z ∈ p.visitedByTapeHead i
-  /-- Every non-blank cell of the last configuration has been visited. -/
-  written : ∀ z, p.last.workTapes i z ≠ none → z ∈ p.visitedByTapeHead i
-
-/-- The invariant holds along every run path from blank tapes with the heads at `0`. -/
-theorem visitedInterval (p : ntm.RunPath input) (hblank : ∀ i z, p.head.workTapes i z = none)
-    (hpos : ∀ i, p.head.workTapePos i = 0) (i : Fin k) : p.VisitedInterval i := by
-  induction p using RelSeries.inductionOn' with
-  | singleton c =>
-    have hvis := visitedByTapeHead_singleton (ntm := ntm) c i
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hvis, Finset.mem_singleton, ← hpos i]
-      rfl
-    · intro a ha b hb z h₁ h₂
-      rw [hvis, Finset.mem_singleton] at ha hb ⊢
-      omega
-    · intro z hz
-      exact absurd (hblank i z) hz
-  | snoc p c hc ih =>
-    obtain ⟨h₀, hconv, hwritten⟩ := ih (by simpa using hblank) (by simpa using hpos)
-    have hsnoc := visitedByTapeHead_snoc p c hc i
-    have hlast : p.last.workTapePos i ∈ visitedByTapeHead p i :=
-      (mem_visitedByTapeHead _).mpr ⟨p.last, p.last_mem, rfl⟩
-    -- the new head is next to the old one, and only the old head's cell is written
-    have hmove : |c.workTapePos i - p.last.workTapePos i| ≤ 1 ∧
-        ∀ z, c.workTapes i z ≠ none → p.last.workTapes i z ≠ none ∨
-          z = p.last.workTapePos i := by
-      change ntm.Step p.last c at hc
-      rcases hs : p.last.state with _ | q
-      · rw [(step_of_halt hs).mp hc]
-        exact ⟨by simp, fun z hz => .inl hz⟩
-      · simp only [Step, hs] at hc
-        obtain ⟨action, -, rfl⟩ := hc
-        refine ⟨workTapePos_apply_le action p.last i, fun z hz => ?_⟩
-        rcases hw : (action.workTapes i).1 with _ | symbol
-        · simp only [Action.apply, hw] at hz
-          exact .inl hz
-        · simp only [Action.apply, hw] at hz
-          by_cases hz' : z = p.last.workTapePos i
-          · exact .inr hz'
-          · exact .inl (by rwa [Function.update_of_ne hz'] at hz)
-    obtain ⟨hdist, hwrite⟩ := hmove
-    have habs := abs_le.mp hdist
-    refine ⟨?_, fun a ha b hb z h₁ h₂ => ?_, fun z hz => ?_⟩
-    · rw [hsnoc]
-      exact Finset.mem_insert_of_mem h₀
-    · rw [hsnoc, Finset.mem_insert] at ha hb ⊢
-      by_cases hz : z = c.workTapePos i
-      · exact .inl hz
-      refine .inr ?_
-      rcases ha with rfl | ha <;> rcases hb with rfl | hb
-      · omega
-      · exact hconv _ hlast _ hb _ (by omega) h₂
-      · exact hconv _ ha _ hlast _ h₁ (by omega)
-      · exact hconv _ ha _ hb _ h₁ h₂
-    · rw [hsnoc]
-      rw [RelSeries.last_snoc] at hz
-      rcases hwrite z hz with h | h
-      · exact Finset.mem_insert_of_mem (hwritten z h)
-      · exact Finset.mem_insert_of_mem (h ▸ hlast)
-
-/-- Positions of an interval around `0` are smaller than its size. -/
-theorem VisitedInterval.natAbs_lt {p : ntm.RunPath input} {i : Fin k} (h : p.VisitedInterval i)
-    {z : ℤ} (hz : z ∈ p.visitedByTapeHead i) : z.natAbs < p.spaceUsedByTape i := by
-  have hsub : Finset.Icc (min 0 z) (max 0 z) ⊆ p.visitedByTapeHead i := fun y hy => by
-    obtain ⟨h₁, h₂⟩ := Finset.mem_Icc.mp hy
-    rcases le_total 0 z with h₀ | h₀
-    · exact h.convex 0 h.zero_mem z hz y (by simpa [h₀] using h₁) (by simpa [h₀] using h₂)
-    · exact h.convex z hz 0 h.zero_mem y (by simpa [h₀] using h₁) (by simpa [h₀] using h₂)
-  have hcard := Finset.card_le_card hsub
-  rw [Int.card_Icc] at hcard
-  unfold spaceUsedByTape
-  omega
-
 /-- **Heads and written cells lie within the space used.** On a run path from blank tapes with
 the heads at `0`, the last head position and every non-blank cell of a tape are smaller in absolute
 value than the number of cells the tape's head has visited. -/
@@ -164,9 +83,18 @@ theorem natAbs_lt_spaceUsedByTape (p : ntm.RunPath input)
     (i : Fin k) :
     (p.last.workTapePos i).natAbs < p.spaceUsedByTape i ∧
       ∀ z, p.last.workTapes i z ≠ none → z.natAbs < p.spaceUsedByTape i := by
-  have h := p.visitedInterval hblank hpos i
-  exact ⟨h.natAbs_lt ((mem_visitedByTapeHead _).mpr ⟨p.last, p.last_mem, rfl⟩),
-    fun z hz => h.natAbs_lt (h.written z hz)⟩
+  have boundOfVisit {z : ℤ} (hz : z ∈ p.visitedByTapeHead i) :
+      z.natAbs < p.spaceUsedByTape i := by
+    obtain ⟨n, -, rfl⟩ := Finset.mem_image.mp hz
+    -- The interval through the visit at time n includes both endpoints.
+    have hcard := Finset.card_le_card
+      ((uIcc_workTapePos_subset_visitedByTapeHead (p.take n) i).trans
+        (p.visitedByTapeHead_take_subset n i))
+    rw [RelSeries.head_take, RelSeries.last_take, hpos, Int.card_uIcc, sub_zero] at hcard
+    exact Nat.lt_of_succ_le hcard
+  refine ⟨boundOfVisit (p.mem_visitedByTapeHead.mpr ⟨p.last, p.last_mem, rfl⟩), fun z hz => ?_⟩
+  apply boundOfVisit (p.mem_visitedByTapeHead_of_workTapes_ne ?_)
+  simpa only [hblank] using hz
 
 end RunPath
 

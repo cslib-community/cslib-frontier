@@ -22,7 +22,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Gate
 
-open MultiTapeTM MultiTapeNTM.ChoiceTable
+open MultiTapeTM
 
 variable {k s : ℕ} {Q : Type}
 
@@ -120,7 +120,7 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w :
         Load.load (w.length, b, (positive, negative), raw)) t)).length ≤
       2 * (encContext (positive, negative, expected)).length + 1 +
         1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-          Nat.card OutputTrack + 1) := by
+          Nat.card OutputSummary + 1) := by
   have h := Load.length_runFrom_load_le M w b positive negative raw hcanonical J hinput t
   rw [runFrom_eq, encState, length_encProd]
   dsimp only [Prod.fst, Prod.snd]

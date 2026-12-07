@@ -73,7 +73,6 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapePTM.BlockComputation
 
-open MultiTapeNTM.ChoiceTable
 
 variable {k q b : ℕ} {State : Type}
 
@@ -162,6 +161,14 @@ theorem value_succ_eq_none {n : ℕ} (h : value machine input b σ n = none) :
       (boundary machine input b (q := q) (n + 1)).windowContents b (scheduleBlock σ n))
 
 omit [NeZero b] in
+/-- The true view carries the boundary's control record, including at the initial boundary. -/
+theorem trueView_control (n : ℕ) :
+    (trueView machine input b σ n).1 = (boundary machine input b (q := q) n).blockControl b := by
+  cases n with
+  | zero => simp only [trueView, initialView, boundary, intervalStart_zero, Cfg.blockControl_init]
+  | succ n => rfl
+
+omit [NeZero b] in
 private theorem boundary_succ {n : ℕ} (hn : n < q) :
     boundary machine input b (q := q) (n + 1) =
       machine.stepCoins (List.replicate b false) (boundary machine input b (q := q) n) := by
@@ -169,19 +176,6 @@ private theorem boundary_succ {n : ℕ} (hn : n < q) :
   simp only [Nat.succ_mul] at hmul
   have hlen : min b (q * b - n * b) = b := by omega
   simp only [boundary, intervalStart_succ, List.drop_replicate, List.take_replicate, hlen]
-
-omit [NeZero b] in
-private theorem control_trueView (n : ℕ) :
-    (trueView machine input b σ n).1 = (boundary machine input b (q := q) n).blockControl b := by
-  cases n with
-  | zero =>
-    have h : ∀ head : Option (Fin k),
-        ((Cfg.init machine.initial input).headPos head : ZMod b) = 0 :=
-      fun head => by rw [Cfg.headPos_init, Int.cast_zero]
-    simp only [trueView, initialView, boundary, intervalStart_zero, Cfg.blockControl,
-      funext h]
-    rfl
-  | succ n => rfl
 
 private theorem boundary_index {n : ℕ} (hn : n ≤ q) (hσ : Prefix machine input b σ n) :
     (boundary machine input b (q := q) n).blockIndex b = scheduleBlock σ n :=
@@ -265,7 +259,7 @@ private theorem gate_true (i : Fin q) (hσ : Prefix machine input b σ i)
     gate machine input b σ i (some (trueView machine input b σ i)) providers = some v ↔
       actualSchedule machine input b (q := q) i = σ i ∧
         v = trueView machine input b σ (i + 1) := by
-  rw [gate_eq_some_iff, and_iff_right hproviders, control_trueView,
+  rw [gate_eq_some_iff, and_iff_right hproviders, trueView_control,
     enteringWindow_true machine input b σ i hσ providers hp]
   have hindex := boundary_index machine input b σ i.isLt.le hσ
   rw [← hindex, machine.intervalStep_view_iff b _ (by simp),

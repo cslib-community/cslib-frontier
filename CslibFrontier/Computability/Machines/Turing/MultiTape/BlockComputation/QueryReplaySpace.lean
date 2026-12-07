@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
@@ -32,14 +33,14 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace MultiTapeNTM.ChoiceTable
+open MultiTapeTM MultiTapeTM.ComputableInSpace
 open MultiTapeNTM.ConfigurationGraph
 
 variable {k : ℕ} {Q : Type}
 
 /-- The replay storage as a tuple of runtime fields. -/
 @[expose] def Config.equivProd : Config k Q ≃
-    ℕ × ℕ × ℕ × ℕ × Option Q × (Fin k → ℕ) × (Fin k → List ℕ) × OutputTrack where
+    ℕ × ℕ × ℕ × ℕ × Option Q × (Fin k → ℕ) × (Fin k → List ℕ) × OutputSummary where
   toFun s := (s.inputLength, s.width, s.remaining, s.inputPos, s.control, s.heads, s.cells, s.track)
   invFun := fun (inputLength, width, remaining, inputPos, control, heads, cells, track) =>
     ⟨inputLength, width, remaining, inputPos, control, heads, cells, track⟩
@@ -52,13 +53,13 @@ variable [Finite Q]
 @[expose] noncomputable def encConfig : Config k Q ↪ List Bool :=
   encOfEquiv Config.equivProd (encProd encNat (encProd encNat (encProd encNat
     (encProd encNat (encProd (encFinite (Option Q)) (encProd (encPi encNat)
-      (encProd (encPi (encList encNat)) (encFinite OutputTrack))))))))
+      (encProd (encPi (encList encNat)) (encFinite OutputSummary))))))))
 
 /-- Read all named replay fields through their defining product encoding in native space. -/
 theorem equivProd_inSpace : ComputableInSpace (Config.equivProd (k := k) (Q := Q))
     encConfig (encProd encNat (encProd encNat (encProd encNat
       (encProd encNat (encProd (encFinite (Option Q)) (encProd (encPi encNat)
-        (encProd (encPi (encList encNat)) (encFinite OutputTrack))))))))
+        (encProd (encPi (encList encNat)) (encFinite OutputSummary))))))))
     (fun s => (encConfig s).length) :=
   of_inO (ComputableInO.of_eq fun _ => rfl)
 
@@ -119,7 +120,7 @@ theorem length_encConfig_le (s : Config k Q)
     (hcells : ∀ h, (s.cells h).length ≤ 3 * s.width)
     (hcodes : ∀ h n, n ∈ s.cells h → n ≤ 2) :
     (encConfig s).length ≤ 1024 * (k + 1) *
-      (s.width + Nat.log2 s.inputLength + Nat.card (Option Q) + Nat.card OutputTrack + 1) := by
+      (s.width + Nat.log2 s.inputLength + Nat.card (Option Q) + Nat.card OutputSummary + 1) := by
   have hN := length_encNat_le_log2 (j := s.inputLength) le_rfl
   have hb := length_encNat_le_self s.width
   have hr := (length_encNat_le_self s.remaining).trans hremaining
@@ -132,7 +133,7 @@ theorem length_encConfig_le (s : Config k Q)
   have hw := length_encCells_le s.cells hcells hcodes
   change (encProd encNat (encProd encNat (encProd encNat
     (encProd encNat (encProd (encFinite (Option Q)) (encProd (encPi encNat)
-      (encProd (encPi (encList encNat)) (encFinite OutputTrack)))))))
+      (encProd (encPi (encList encNat)) (encFinite OutputSummary)))))))
       (Config.equivProd s)).length ≤ _
   simp only [length_encProd, Config.equivProd, Equiv.coe_fn_mk]
   nlinarith
@@ -156,7 +157,7 @@ private theorem cells_inSpace : ComputableInSpace (Config.cells (k := k) (Q := Q
   equivProd_inSpace.snd'.snd'.snd'.snd'.snd'.snd'.fst'
 
 private theorem track_inSpace : ComputableInSpace (Config.track (k := k) (Q := Q))
-    encConfig (encFinite OutputTrack) (fun s => (encConfig s).length) :=
+    encConfig (encFinite OutputSummary) (fun s => (encConfig s).length) :=
   equivProd_inSpace.snd'.snd'.snd'.snd'.snd'.snd'.snd'
 
 private theorem cellOfCode_inSpace : ComputableInSpace cellOfCode encNat
@@ -182,7 +183,7 @@ theorem symbols_inSpace : ComputableInSpace (symbols (k := k) (Q := Q)) encConfi
 
 private theorem configMk {α : Type} {input : α ↪ List Bool} {S : α → ℕ}
     {N b r p : α → ℕ} {q : α → Option Q} {heads : α → Fin k → ℕ}
-    {cells : α → Fin k → List ℕ} {track : α → OutputTrack}
+    {cells : α → Fin k → List ℕ} {track : α → OutputSummary}
     (hN : ComputableInSpace N input encNat S)
     (hb : ComputableInSpace b input encNat S)
     (hr : ComputableInSpace r input encNat S)
@@ -190,7 +191,7 @@ private theorem configMk {α : Type} {input : α ↪ List Bool} {S : α → ℕ}
     (hq : ComputableInSpace q input (encFinite (Option Q)) S)
     (hh : ComputableInSpace heads input (encPi encNat) S)
     (hc : ComputableInSpace cells input (encPi (encList encNat)) S)
-    (ht : ComputableInSpace track input (encFinite OutputTrack) S) :
+    (ht : ComputableInSpace track input (encFinite OutputSummary) S) :
     ComputableInSpace (fun a => (⟨N a, b a, r a, p a, q a, heads a, cells a, track a⟩ :
       Config k Q)) input encConfig S :=
   (budget_prod hN (budget_prod hb (budget_prod hr (budget_prod hp
@@ -239,8 +240,8 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
       | none => exact hcell
       | some b =>
         exact budget_set hcell hhead (budget_const (symbolCode b))
-    have ht := budget_finite (encC := encFinite OutputTrack) (fun t : OutputTrack =>
-      t.emit a.output) (track_inSpace (k := k) (Q := Q))
+    have ht := budget_finite (encC := encFinite OutputSummary) (fun t : OutputSummary =>
+      t.append a.output) (track_inSpace (k := k) (Q := Q))
     exact configMk inputLength_inSpace width_inSpace (budget_natPred remaining_inSpace)
       hp (budget_const a.state) hh hc ht
 

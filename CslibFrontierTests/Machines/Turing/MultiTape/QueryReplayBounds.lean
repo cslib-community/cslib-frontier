@@ -34,14 +34,14 @@ example (w : List Bool) (clock : ℕ) :
     (encConfig ((machine QueryReplay.reader).runFrom w
       (loadView w.length 2 origin view) clock)).length ≤
         1024 * (1 + 1) * (2 + Nat.log2 w.length + Nat.card (Option Unit) +
-          Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) :=
+          Nat.card OutputSummary + 1) :=
   length_runFrom_loadView_le _ _ _ _ _ _
 
 example (w : List Bool) (clock : ℕ) :
     (encRawResult (rawResult ((machine QueryReplay.reader).runFrom w
       (loadView w.length 2 origin view) clock))).length ≤
         128 * (1 + 1) * (2 + Nat.card (Option Unit) +
-          Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) :=
+          Nat.card OutputSummary + 1) :=
   length_rawResult_runFrom_loadView_le _ _ _ _ _ _
 
 example : (loadView 3 2 origin view).inputPos = 0 := by decide

@@ -11,7 +11,7 @@ storage of an embedded window is evaluated, and the semantic interval step follo
 
 namespace CslibFrontierTests.HPVIntervalSimulation
 
-open Turing MultiTapeMachine MultiTapePTM MultiTapeNTM.ChoiceTable Cslib.Turing
+open Turing MultiTapeMachine MultiTapePTM Cslib.Turing
 
 /-- On one work tape, write every coin and move right; the input head moves right too. The first
 step emits its coin; then the machine keeps walking without output. -/

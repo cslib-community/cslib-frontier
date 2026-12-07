@@ -23,7 +23,6 @@ acceptance theorem. Source padding and invalid paths are checked independently o
 namespace CslibFrontierTests.EncodedBlockTree
 
 open Turing MultiTapePTM.BlockComputation Cslib.TreeEval
-open MultiTapeNTM.ChoiceTable
 
 noncomputable def controlEquiv : Unit ≃ Fin 1 := Fintype.equivFin Unit
 

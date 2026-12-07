@@ -22,7 +22,7 @@ first step towards computing the block-counting networks of #1833 in polynomial 
 **Finite storage** (`Turing.MultiTapePTM.LocalCfg`) keeps the control, the input position as a
 natural number, every work tape as a `Cslib.Turing.BiTape` around its head together with the
 head's absolute position, and only the track of the output
-(`Turing.MultiTapeNTM.ChoiceTable.OutputTrack`), which is all a control record keeps. One coin
+(`Turing.OutputSummary`), which is all a control record keeps. One coin
 step (`Turing.MultiTapePTM.localCoinStep`) applies the table's action; on halted storage it changes
 nothing. Finite storage *represents* a configuration (`Turing.MultiTapePTM.LocalCfg.Represents`)
 when it has its control, input position, head positions, output track and the contents of every
@@ -58,7 +58,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeNTM.ChoiceTable Cslib.Turing
+open Cslib.Turing
 
 variable {k : ℕ} {State : Type}
 
@@ -77,7 +77,7 @@ structure LocalCfg (k : ℕ) (State : Type) where
   /-- The absolute position of every work head. -/
   workTapePos : Fin k → ℤ
   /-- The track of the output. -/
-  track : OutputTrack
+  track : OutputSummary
 
 variable (machine : MultiTapePTM k Bool State)
 
@@ -97,7 +97,7 @@ changes nothing when halted. -/
     inputPos := moveInputPosNat input.length l.inputPos a.inputTape
     workTapes := fun h => (l.workTapes h).step (a.workTapes h)
     workTapePos := fun h => l.workTapePos h + (a.workTapes h).2
-    track := l.track.emit a.output }
+    track := l.track.append a.output }
 
 /-- Replaying coins on finite storage. -/
 @[expose] def localRun (input : List Bool) (coins : List Bool) (l : LocalCfg k State) :
@@ -118,7 +118,7 @@ structure LocalCfg.Represents {input : List Bool} (l : LocalCfg k State)
   /-- The work head positions agree. -/
   workTapePos : l.workTapePos = c.workTapePos
   /-- The output track is the track of the configuration's output. -/
-  track : l.track = OutputTrack.ofWord c.output
+  track : l.track = OutputSummary.ofList c.output
 
 /-- A coin step of a fair-coin table applies `coinAction`. -/
 theorem withCoin_step_eq (bit : Bool) {input : List Bool} (c : Cfg k Bool State input) :
@@ -153,7 +153,7 @@ theorem LocalCfg.Represents.localCoinStep {input : List Bool} {l : LocalCfg k St
     cases w <;> simpa [Action.apply, hw] using hstep
   · funext i
     simp [Action.apply, h.workTapePos]
-  · simp [Action.apply, h.track, OutputTrack.ofWord_append]
+  · simp [Action.apply, h.track, OutputSummary.ofList_append]
 
 /-- **A replay preserves the representation.** -/
 theorem LocalCfg.Represents.localRun {input : List Bool} {l : LocalCfg k State}
@@ -279,7 +279,7 @@ theorem windowCell_eq (J : Option (Fin k) → ℤ) (w : Fin k → Fin 3 → ZMod
 theorem represents_localStart (input : List Bool) (J : Option (Fin k) → ℤ)
     (cIn : BlockControl k State b) (wIn : Fin k → Fin 3 → ZMod b → Option Bool) :
     (localStart b input J cIn wIn).Represents (embedCfg (input := input) b J cIn wIn) := by
-  refine ⟨rfl, rfl, fun h z => ?_, rfl, (OutputTrack.ofWord_toWord _).symm⟩
+  refine ⟨rfl, rfl, fun h z => ?_, rfl, (OutputSummary.ofList_toList _).symm⟩
   rw [localStart, BiTape.read_ofCells]
   change _ = windowCell b J wIn h (b * J (some h) + (cIn.2.1 (some h)).val + z)
   rw [show (b : ℤ) * J (some h) + (cIn.2.1 (some h)).val + z =

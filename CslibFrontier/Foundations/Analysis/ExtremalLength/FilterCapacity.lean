@@ -51,6 +51,7 @@ the kernel, so one `decide` call can rule out degrees at most `d` for a concrete
 * `Complex.twoSlitCap_le_mul_of_eval_div`: a real-rational function of degree at most `d` mapping
   the plates of one two-slit ring into those of another compares their capacities.
 * `Complex.twoSlitCap_le_mul_of_meetsGainSpec`: the reduction of a filter to two-slit rings.
+* `Complex.MeetsGainSpec.natDegree_le`: a filter meeting the specification has `deg P ≤ deg Q`.
 * `Complex.lt_max_natDegree_of_filterCertOk`: the certified lower bound on the filter degree.
 
 ## Implementation notes
@@ -372,6 +373,40 @@ theorem twoSlitCap_le_mul_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d
     simp only [eval_sub, eval_mul, eval_C, mul_eq_zero, hM1.ne', false_or] at hD h0
     rw [hD, sub_zero] at h0
     exact (mul_pos hc (hstop y hy).1).ne' h0
+
+open Bornology in
+/-- **A filter meeting the gain specification is proper**: `deg P ≤ deg Q`. The stopband bound
+`G ω ≤ c / M` holds for all large `ω`, while `G ω → ∞` if `deg P > deg Q`. -/
+theorem MeetsGainSpec.natDegree_le {P Q : ℝ[X]} {wp ws L M c : ℝ}
+    (h : MeetsGainSpec P Q wp ws L M c) : P.natDegree ≤ Q.natDegree := by
+  by_contra hlt
+  rw [not_le] at hlt
+  have hev (R : ℝ[X]) (z : ℂ) :
+      ((R.map (algebraMap ℝ ℂ)).comp (C I * X)).eval z = aeval ((z : ℂ) * I) R := by
+    rw [eval_comp, eval_mul, eval_C, eval_X, eval_map_algebraMap, mul_comm]
+  have hdeg (R : ℝ[X]) : ((R.map (algebraMap ℝ ℂ)).comp (C I * X)).natDegree = R.natDegree := by
+    rw [natDegree_comp, natDegree_map, natDegree_C_mul_X _ I_ne_zero, mul_one]
+  have hp : (P.map (algebraMap ℝ ℂ)).comp (C I * X) ≠ 0 := fun h0 => by
+    have := hdeg P
+    rw [h0, natDegree_zero] at this
+    omega
+  set p := (P.map (algebraMap ℝ ℂ)).comp (C I * X) with hpd
+  set q := (Q.map (algebraMap ℝ ℂ)).comp (C I * X) with hqd
+  have hreal : Tendsto (fun x : ℝ => (x : ℂ)) atTop (cobounded ℂ) := by
+    rw [← tendsto_norm_atTop_iff_cobounded]
+    simpa [Complex.norm_real] using tendsto_abs_atTop_atTop
+  have hlim := (((isLittleO_cobounded_of_degree_lt (P := q) (Q := p)
+    (degree_lt_degree (by rw [hdeg, hdeg]; exact hlt))).tendsto_div_nhds_zero.comp
+      hreal).norm.pow 2).const_mul (c / M)
+  rw [norm_zero, zero_pow two_ne_zero, mul_zero] at hlim
+  have hp' := (eventually_eval_ne_zero_cofinite hp).filter_mono (le_cofinite (α := ℂ))
+  obtain ⟨x, hx1, hx2, hx3⟩ := ((hlim.eventually (gt_mem_nhds one_pos)).and
+    ((eventually_ge_atTop ws).and (hreal.eventually hp'))).exists
+  obtain ⟨hQx, hG⟩ := h.stop x hx2
+  simp only [Function.comp_apply, hpd, hqd, hev, norm_div, div_pow] at hx1 hx3
+  rw [gainSq, div_le_iff₀ (pow_pos (norm_pos_iff.mpr hQx) 2)] at hG
+  rw [← mul_div_assoc, div_lt_one (pow_pos (norm_pos_iff.mpr hx3) 2)] at hx1
+  linarith
 
 /-- **The filter certificate check.** For rational band edges `wp`, `ws`, a rational upper bound
 `e2` on the passband ratio minus one and a rational lower bound `a2` on the stopband ratio, it

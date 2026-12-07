@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+import CslibFrontier.Logics.Propositional.Algebraic.Induction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 import Mathlib.Algebra.BigOperators.Fin
@@ -365,5 +366,31 @@ example :
   exact ⟨(PC.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp),
     NS.not_refutableInDegree_subsetSumPoly_one 5 (by decide) (by simp),
     (NS.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp)⟩
+
+/-! ### Induction principle: concrete clause-level and polynomial-encoding boundary checks -/
+
+/-- The `0`-step induction principle `IND₁` consists of the two unit clauses `x₀` and `¬x₀`,
+translating to `[1 - X 0, X 0]`. -/
+example :
+    CNF.inductionCNF 0 = [[(0, true)], [(0, false)]] ∧
+    (CNF.inductionCNF 0).toBoolPolys ℤ = [1 - X (0 : Fin 1), X (0 : Fin 1)] := by
+  have h : CNF.inductionCNF 0 = [[(0, true)], [(0, false)]] := by decide
+  refine ⟨h, ?_⟩
+  rw [h]
+  simp [CNF.toBoolPolys, Clause.toBoolPoly, Literal.truthPoly, Std.Sat.Literal.negate]
+
+/-- The `2`-step induction principle `IND₃` (Buss–Pitassi 1998, §3 Example 1, p. 4) has the four
+clauses `x₀`, `¬x₀ ∨ x₁`, `¬x₁ ∨ x₂`, and `¬x₂`, translating to `1 - X 0`, `X 0 * (1 - X 1)`,
+`X 1 * (1 - X 2)`, and `X 2`. -/
+example :
+    CNF.inductionCNF 2 =
+      [[(0, true)], [(0, false), (1, true)], [(1, false), (2, true)], [(2, false)]] ∧
+    (CNF.inductionCNF 2).toBoolPolys ℤ =
+      [1 - X (0 : Fin 3), X 0 * (1 - X 1), X 1 * (1 - X 2), X 2] := by
+  have h : CNF.inductionCNF 2 =
+      [[(0, true)], [(0, false), (1, true)], [(1, false), (2, true)], [(2, false)]] := by decide
+  refine ⟨h, ?_⟩
+  rw [h]
+  simp [CNF.toBoolPolys, Clause.toBoolPoly, Literal.truthPoly, Std.Sat.Literal.negate]
 
 end CslibFrontierTests.ProofComplexity.Algebraic

@@ -56,7 +56,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open Cslib.Circuits.Frontier MultiTapeNTM.ChoiceTable
+open Cslib.Circuits.Frontier
 
 variable {k q s : ℕ} {State : Type}
 
@@ -69,8 +69,8 @@ private theorem mod_pow_div_pow_mod (x : ℕ) {r b : ℕ} (hr : r < b) :
   rw [pow_add, Nat.mod_mul_right_div_self, Nat.mod_mod_of_dvd _ (dvd_pow_self 3 (by omega))]
 
 private theorem equivFin_symm_eq_accept_iff {t : ℕ} (ht : t < 3) :
-    OutputTrack.equivFin.symm ⟨t, ht⟩ = .accept ↔ t = 1 := by
-  interval_cases t <;> simp [OutputTrack.equivFin]
+    OutputSummary.equivFin.symm ⟨t, ht⟩ = .accept ↔ t = 1 := by
+  interval_cases t <;> simp [OutputSummary.equivFin]
 
 /-! ### Decoding letters -/
 
@@ -94,7 +94,7 @@ remainder. -/
 @[expose] def decodeControlData (n : ℕ) : ControlData k State :=
   (stateOfFin e ⟨min s (n / (b ^ (k + 1) * 3)) % (s + 1), Nat.mod_lt _ (by omega)⟩,
     fun head => n % (b ^ (k + 1) * 3) / 3 / b ^ ((finSuccEquiv k).symm head : ℕ) % b,
-    OutputTrack.equivFin.symm ⟨n % (b ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by omega)⟩)
+    OutputSummary.equivFin.symm ⟨n % (b ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by omega)⟩)
 
 /-- **Decoding control records inverts their numbering.** -/
 theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
@@ -103,16 +103,16 @@ theorem decodeControlData_controlEquiv [NeZero b] (c : BlockControl k State b) :
   set x := controlEquiv e (st, off, tr)
   have hx : (x : ℕ) = (finProdFinEquiv (((Equiv.optionCongr e).trans (finSuccEquiv s).symm) st,
       finProdFinEquiv (finFunctionFinEquiv fun c => zmodEquiv b (off (finSuccEquiv k c)),
-        OutputTrack.equivFin tr)) : ℕ) := rfl
+        OutputSummary.equivFin tr)) : ℕ) := rfl
   have hmod : (x : ℕ) % (b ^ (k + 1) * 3) = (finProdFinEquiv (finFunctionFinEquiv fun c =>
-      zmodEquiv b (off (finSuccEquiv k c)), OutputTrack.equivFin tr) : ℕ) := by
+      zmodEquiv b (off (finSuccEquiv k c)), OutputSummary.equivFin tr) : ℕ) := by
     rw [hx, finProdFinEquiv_val_mod]
   have hlt := (((Equiv.optionCongr e).trans (finSuccEquiv s).symm) st).isLt
   have hst : stateOfFin e ⟨min s ((x : ℕ) / (b ^ (k + 1) * 3)) % (s + 1),
       Nat.mod_lt _ (by omega)⟩ = st := by
     rw [stateOfFin, Equiv.symm_apply_eq, Fin.ext_iff, Fin.val_mk, hx, finProdFinEquiv_val_div,
       Nat.min_eq_right (Nat.le_of_lt_succ hlt), Nat.mod_eq_of_lt hlt]
-  have htr : OutputTrack.equivFin.symm ⟨(x : ℕ) % (b ^ (k + 1) * 3) % 3,
+  have htr : OutputSummary.equivFin.symm ⟨(x : ℕ) % (b ^ (k + 1) * 3) % 3,
       Nat.mod_lt _ (by omega)⟩ = tr := by
     rw [Equiv.symm_apply_eq, Fin.ext_iff, Fin.val_mk, hmod, finProdFinEquiv_val_mod]
   have hoff : ∀ head,

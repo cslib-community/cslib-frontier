@@ -35,7 +35,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation
 
-open Cslib.TreeEval MultiTapeNTM.ChoiceTable
+open Cslib.TreeEval
 
 variable {k q s b : ℕ} {State : Type} [NeZero b]
 
@@ -70,21 +70,7 @@ theorem decode_eval_encodedTree_eq_none_iff (machine : MultiTapePTM k Bool State
 
 /-- Only a halted view with exactly the accepting output is accepting. -/
 @[expose] def acceptingView (v : View k State b) : Bool :=
-  v.1.1.isNone && decide (v.1.2.2 = OutputTrack.accept)
-
-omit [NeZero b] in
-private theorem trueView_control (machine : MultiTapePTM k Bool State) (input : List Bool)
-    (σ : Schedule k q) (n : ℕ) :
-    (trueView machine input b σ n).1 =
-      (boundary machine input b (q := q) n).blockControl b := by
-  cases n with
-  | zero =>
-    have hh : ∀ head : Option (Fin k),
-        ((Cfg.init machine.initial input).headPos head : ZMod b) = 0 :=
-      fun head => by rw [Cfg.headPos_init, Int.cast_zero]
-    simp only [trueView, initialView, boundary, intervalStart_zero, Cfg.blockControl, funext hh]
-    rfl
-  | succ n => rfl
+  v.1.1.isNone && decide (v.1.2.2 = OutputSummary.accept)
 
 /-- The Boolean root test agrees with native halting/output semantics and validates all labels. -/
 theorem accepting_eval_encodedTree_iff (machine : MultiTapePTM k Bool State)
@@ -103,7 +89,7 @@ theorem accepting_eval_encodedTree_iff (machine : MultiTapePTM k Bool State)
     obtain ⟨hschedule, rfl⟩ := hgood
     simp only [Option.elim_some, acceptingView, trueView_control, Cfg.blockControl,
       Bool.and_eq_true, Option.isNone_iff_eq_none, decide_eq_true_eq,
-      OutputTrack.ofWord_eq_accept_iff, hschedule, true_and]
+      OutputSummary.ofList_eq_accept_iff, hschedule, true_and]
 
 /-- Specializing the decoded accepting root to the original deterministic machine. -/
 theorem accepting_eval_encodedTree_ofDeterministic_iff (M : MultiTapeTM k Bool State)

@@ -19,12 +19,13 @@ This module defines the candidate unified dummy-adversary simulator `oprfSim` fo
 `C : Finset (Fin 2)` and certifies its constant-polynomial call budget `Polynomial.C 6`
 (`oprfSim_polyBounded`).
 
-Exact black-box execution equality for the fixed both-corrupted set `C = {0, 1}` in the typed pull
+Exact black-box execution equality whenever the server is corrupted (`0 ∈ C`) in the typed pull
 and programmable-RO model is proved in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/CorruptBoth.lean`
-(`eval_exec_oprf_corruptBoth`). Follow-up UC security proofs against `foprf`—corrupted-server
-`C = {0}` simulation, Gap-CDH / One-More Gap-DH honest-server reductions (`C = ∅`, `C = {1}`),
-and strict machine PPT—remain tracked in `#8377`, `#5293`, and `#6043`.
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`
+(`eval_exec_oprf_of_serverCorrupt`, covering both `C = {0}` and `C = {0, 1}`), along
+with the universal until-bad advantage bound `advantage_oprf_le_bad`. Honest-server Gap-CDH /
+One-More Gap-DH reductions (`C = ∅`, `C = {1}`) and strict machine PPT remain tracked in
+`#8377`, `#5293`, and `#6043`.
 
 ## Main definitions
 

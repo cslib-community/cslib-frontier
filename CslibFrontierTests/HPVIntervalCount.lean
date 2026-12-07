@@ -11,7 +11,7 @@ interval tensor follows, and the polynomial-time certificate applies with a sati
 
 namespace CslibFrontierTests.HPVIntervalCount
 
-open Turing MultiTapeMachine MultiTapePTM MultiTapeNTM.ChoiceTable Cslib.Turing
+open Turing MultiTapeMachine MultiTapePTM Cslib.Turing
 
 /-- On one work tape, write every coin and move right; the input head moves right too. The first
 step emits its coin; then the machine keeps walking without output. -/

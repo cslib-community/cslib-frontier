@@ -26,7 +26,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleSearch
 
 open MultiTapeTM Cslib.TreeEval.Ary.Packed
-open QueryReplay MultiTapeNTM.ChoiceTable
+open QueryReplay
 
 /-- A fixed-machine linear bound on the complete encoded block-value width. -/
 @[expose] def widthConstant (k s : ℕ) : ℕ := 7 * k + (s + 1).size + 4
@@ -172,7 +172,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
   obtain ⟨row, hrow_eq⟩ :
       ∃ row, Fintype.card (Option (Fin k)) * (2 * Nat.card SignType + 1) = row := ⟨_, rfl⟩
   obtain ⟨cards, hcards_eq⟩ :
-      ∃ cards, Nat.card (Option Q) + Nat.card OutputTrack = cards := ⟨_, rfl⟩
+      ∃ cards, Nat.card (Option Q) + Nat.card OutputSummary = cards := ⟨_, rfl⟩
   let replay := 4 * M + 3 * A + 8 + 2 * row + 10 + 1024 * (k + 1) * (cards + 3)
   let reply := 48 * (H + 2 * P + 1) + 16 * A + 3 * P + replay + 14
   obtain ⟨ci, hci⟩ := prepared_metadata_le k s

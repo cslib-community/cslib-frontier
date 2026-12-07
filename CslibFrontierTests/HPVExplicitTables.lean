@@ -11,7 +11,7 @@ of a concrete machine read off the explicit network, and the polynomial-time cer
 
 namespace CslibFrontierTests.HPVExplicitTables
 
-open Turing MultiTapeMachine MultiTapePTM MultiTapeNTM.ChoiceTable Cslib.Circuits.Frontier
+open Turing MultiTapeMachine MultiTapePTM Cslib.Circuits.Frontier
 
 /-- Emit the first coin and halt. No work tapes; the input head stays. -/
 private def emitCoin : MultiTapePTM 0 Bool Unit where
@@ -26,7 +26,7 @@ private def emitCoin : MultiTapePTM 0 Bool Unit where
 -- control records. Letter `34` is the record of state `true`, both offsets `1` and output track
 -- `accept` (compare `HPVExplicitBlockNetwork`), and letter `44` is the block holding `true` twice.
 example : decodeControlData (k := 1) finTwoEquiv.symm 2 34 =
-    controlData (some true, (fun _ => 1 : Option (Fin 1) → ZMod 2), OutputTrack.accept) := by
+    controlData (some true, (fun _ => 1 : Option (Fin 1) → ZMod 2), OutputSummary.accept) := by
   rw [show (34 : ℕ) = letterEquiv (k := 1) (b := 2) finTwoEquiv.symm
     (.inl (some true, fun _ => 1, .accept)) by decide]
   simp only [letterEquiv, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inl,

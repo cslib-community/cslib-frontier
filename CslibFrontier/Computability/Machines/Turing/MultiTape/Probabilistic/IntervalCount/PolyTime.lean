@@ -71,7 +71,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeNTM.ChoiceTable Cslib.Turing MultiTapeTM ComputableInPolyTime
+open Cslib.Turing MultiTapeTM ComputableInPolyTime
 
 variable {k : ℕ} {State : Type}
 
@@ -79,7 +79,7 @@ variable {k : ℕ} {State : Type}
 
 /-- Finite storage as the tuple of its fields. -/
 @[expose] def LocalCfg.equivProd :
-    LocalCfg k State ≃ Option State × ℕ × (Fin k → BiTape Bool) × (Fin k → ℤ) × OutputTrack where
+    LocalCfg k State ≃ Option State × ℕ × (Fin k → BiTape Bool) × (Fin k → ℤ) × OutputSummary where
   toFun l := (l.state, l.inputPos, l.workTapes, l.workTapePos, l.track)
   invFun := fun (state, inputPos, workTapes, workTapePos, track) =>
     ⟨state, inputPos, workTapes, workTapePos, track⟩
@@ -93,7 +93,7 @@ position in unary, the work tapes with all their stored cells, and the head posi
 binary. -/
 noncomputable def encLocalCfg : LocalCfg k State ↪ List Bool :=
   encOfEquiv LocalCfg.equivProd (encProd (encFinite (Option State)) (encProd encUnary
-    (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin) (encFinite OutputTrack)))))
+    (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin) (encFinite OutputSummary)))))
 
 /-! ### Rules for finite storage -/
 
@@ -103,19 +103,20 @@ variable {α : Type} {input : α ↪ List Bool}
 
 /-- Assemble finite storage from its certified fields. -/
 private theorem localCfg_mk {state : α → Option State} {pos : α → ℕ}
-    {tapes : α → Fin k → BiTape Bool} {coords : α → Fin k → ℤ} {track : α → OutputTrack}
+    {tapes : α → Fin k → BiTape Bool} {coords : α → Fin k → ℤ} {track : α → OutputSummary}
     (hstate : ComputableInPolyTime state input (encFinite (Option State)))
     (hpos : ComputableInPolyTime pos input encUnary)
     (htapes : ComputableInPolyTime tapes input (encPi (encBiTape encBool)))
     (hcoords : ComputableInPolyTime coords input (encPi encIntBin))
-    (htrack : ComputableInPolyTime track input (encFinite OutputTrack)) :
+    (htrack : ComputableInPolyTime track input (encFinite OutputSummary)) :
     ComputableInPolyTime (fun a => (⟨state a, pos a, tapes a, coords a, track a⟩ :
       LocalCfg k State)) input encLocalCfg :=
   (hstate.prod (hpos.prod (htapes.prod (hcoords.prod htrack)))).of_enc_eq fun _ => rfl
 
 private theorem localCfg_parts : ComputableInPolyTime (LocalCfg.equivProd (k := k) (State := State))
     encLocalCfg (encProd (encFinite (Option State)) (encProd encUnary
-      (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin) (encFinite OutputTrack))))) :=
+      (encProd (encPi (encBiTape encBool)) (encProd (encPi encIntBin)
+        (encFinite OutputSummary))))) :=
   of_eq fun _ => rfl
 
 private theorem localCfg_state :
@@ -139,7 +140,7 @@ private theorem localCfg_workTapePos :
 
 private theorem localCfg_track :
     ComputableInPolyTime (LocalCfg.track (k := k) (State := State)) encLocalCfg
-      (encFinite OutputTrack) :=
+      (encFinite OutputSummary) :=
   localCfg_parts.snd'.snd'.snd'.snd'
 
 /-- The input symbol at a stored input position. -/
@@ -180,7 +181,7 @@ private def applyAction (a : Action k Bool State) (p : (List Bool × LocalCfg k 
   inputPos := moveInputPosNat p.1.1.length p.1.2.inputPos a.inputTape
   workTapes h := (p.1.2.workTapes h).step (a.workTapes h)
   workTapePos h := p.1.2.workTapePos h + (a.workTapes h).2
-  track := p.1.2.track.emit a.output
+  track := p.1.2.track.append a.output
 
 /-- Applying a fixed action is polynomial-time. -/
 private theorem computableInPolyTime_applyAction (a : Action k Bool State) :
@@ -204,9 +205,9 @@ private theorem computableInPolyTime_applyAction (a : Action k Bool State) :
         (encPi encIntBin) :=
     pi fun h => intBin_add' ((pi_apply _ h).comp (localCfg_workTapePos.comp hcfg)) (const _)
   have h6 : ComputableInPolyTime
-      (fun p : (List Bool × LocalCfg k State) × Bool => p.1.2.track.emit a.output)
-      (encProd (encProd encBits encLocalCfg) encBool) (encFinite OutputTrack) :=
-    (of_finite fun t : OutputTrack => t.emit a.output).comp (localCfg_track.comp hcfg)
+      (fun p : (List Bool × LocalCfg k State) × Bool => p.1.2.track.append a.output)
+      (encProd (encProd encBits encLocalCfg) encBool) (encFinite OutputSummary) :=
+    (of_finite fun t : OutputSummary => t.append a.output).comp (localCfg_track.comp hcfg)
   exact localCfg_mk (const a.state) h3 h4 h5 h6
 
 /-- The key of a coin step is polynomial-time. -/
@@ -333,7 +334,7 @@ private theorem length_encLocalCfg_localCoinStep_le (input : List Bool) (l : Loc
     bit
   have hstate := length_encFinite_lt (machine.localCoinStep input l bit).state
   have htrack := length_encFinite_lt (machine.localCoinStep input l bit).track
-  have hcard : Nat.card OutputTrack = 3 := by
+  have hcard : Nat.card OutputSummary = 3 := by
     rw [Nat.card_eq_fintype_card]
     rfl
   have hpos : (machine.localCoinStep input l bit).inputPos ≤ l.inputPos + 1 := by
@@ -558,7 +559,7 @@ structure IntervalData (k : ℕ) (State : Type) where
 /-- The encoding of a control record on plain data: the state and the track by their ranks, and
 the offsets in unary. -/
 noncomputable def encControlData : ControlData k State ↪ List Bool :=
-  encProd (encFinite (Option State)) (encProd (encPi encUnary) (encFinite OutputTrack))
+  encProd (encFinite (Option State)) (encProd (encPi encUnary) (encFinite OutputSummary))
 
 /-- **The encoding of the arguments of an interval count**: the input, the block length in unary,
 the block indices in binary, the movements by their ranks, and the records and window cells. -/
@@ -577,10 +578,10 @@ variable {α : Type} {input : α ↪ List Bool}
 
 /-- Assemble a control record on plain data from its certified components. -/
 theorem ControlData.computableInPolyTime_mk {state : α → Option State}
-    {off : α → Option (Fin k) → ℕ} {track : α → OutputTrack}
+    {off : α → Option (Fin k) → ℕ} {track : α → OutputSummary}
     (hstate : ComputableInPolyTime state input (encFinite (Option State)))
     (hoff : ComputableInPolyTime off input (encPi encUnary))
-    (htrack : ComputableInPolyTime track input (encFinite OutputTrack)) :
+    (htrack : ComputableInPolyTime track input (encFinite OutputSummary)) :
     ComputableInPolyTime (fun a => ((state a, off a, track a) : ControlData k State)) input
       encControlData :=
   (hstate.prod (hoff.prod htrack)).of_enc_eq fun _ => rfl
@@ -611,7 +612,7 @@ private theorem intervalData_parts : ComputableInPolyTime
 
 private theorem controlData_parts : ComputableInPolyTime (fun c : ControlData k State => c)
     encControlData (encProd (encFinite (Option State)) (encProd (encPi encUnary)
-      (encFinite OutputTrack))) :=
+      (encFinite OutputSummary))) :=
   of_eq fun _ => rfl
 
 /-- The finite storage of the embedded window of computed arguments. -/

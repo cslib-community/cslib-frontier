@@ -52,7 +52,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeNTM.ChoiceTable Cslib.Turing
+open Cslib.Turing
 
 variable {k : ℕ} {State : Type}
 
@@ -60,7 +60,7 @@ variable {k : ℕ} {State : Type}
 
 /-- A control record on plain data: the state, the offset of every head as a natural number, and
 the output track. -/
-abbrev ControlData (k : ℕ) (State : Type) := Option State × (Option (Fin k) → ℕ) × OutputTrack
+abbrev ControlData (k : ℕ) (State : Type) := Option State × (Option (Fin k) → ℕ) × OutputSummary
 
 /-- A control record as plain data: its offsets by their values. -/
 @[expose] def controlData {b : ℕ} (c : BlockControl k State b) : ControlData k State :=

@@ -54,7 +54,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeTM ComputableInPolyTime MultiTapeNTM.ChoiceTable
+open MultiTapeTM ComputableInPolyTime
 
 variable {k s : ℕ} {State : Type} {α : Type} {inp : α ↪ List Bool}
 
@@ -122,11 +122,11 @@ theorem computableInPolyTime_decodeControlData (e : State ≃ Fin s) {b n : α �
     refine pi fun head => binary_to_unary_bounded ?_ hb fun a => (Nat.mod_lt _ (hb0 a)).le
     exact binary_mod.comp ((binary_div.comp ((binary_div.comp (hrem.prod (const 3))).prod
       (binary_pow' hbB (const _)))).prod hbB)
-  have htrack : ComputableInPolyTime (fun a => OutputTrack.equivFin.symm
+  have htrack : ComputableInPolyTime (fun a => OutputSummary.equivFin.symm
       ⟨n a % (b a ^ (k + 1) * 3) % 3, Nat.mod_lt _ (by norm_num)⟩) inp
-      (encFinite OutputTrack) :=
-    (of_finite (encIn := encFinite (Fin 3)) (encOut := encFinite OutputTrack)
-      OutputTrack.equivFin.symm).comp (fin3 hrem)
+      (encFinite OutputSummary) :=
+    (of_finite (encIn := encFinite (Fin 3)) (encOut := encFinite OutputSummary)
+      OutputSummary.equivFin.symm).comp (fin3 hrem)
   exact ControlData.computableInPolyTime_mk hstate hoff htrack
 
 /-- Entering control records from letter numbers are polynomial-time. -/
