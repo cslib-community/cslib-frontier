@@ -274,7 +274,7 @@ theorem CNF.nodup_vars_of_mem_mod3TseitinFormula {V E : Type*} [Fintype V] [Deci
     exact nodup_vars_exclude _ _
 
 private theorem edgePair_ne {E : Type*} (e : E) : ((e, 0) : E × Fin 2) ≠ (e, 1) :=
-  fun h => absurd (congrArg Prod.snd h) (by decide)
+  fun h => absurd (congrArg Prod.snd h) (by simp)
 
 /-- If every vertex has at most `k` non-loop incident edges (`k ≥ 1`), every clause of
 `CNF.mod3TseitinFormula ends χ` has length at most `2 * k`. -/
@@ -1069,10 +1069,10 @@ private theorem mod3CutWeight_zero [Fintype V] [DecidableEq V] [Finite E]
 private theorem small_add_single_of_coboundary_lt [Fintype V] [DecidableEq V] [Fintype E]
     {ends : E → Sym2 V} (hV2 : 2 ≤ Fintype.card V) {u : V → ZMod 3} (v : V) (c : ZMod 3)
     (hu : 3 * #(univ.filter fun w => u w ≠ 0) < Fintype.card V)
-    (hcut : #(univ.filter fun e => coboundary ends (u + Pi.single v c) e ≠ 0) <
+    (hcut : #(univ.filter fun e => coboundary ends (u + (Pi.single v c : V → ZMod 3)) e ≠ 0) <
       Multigraph.minBalancedCut ends) :
-    3 * #(univ.filter fun w => (u + Pi.single v c) w ≠ 0) < Fintype.card V := by
-  have hsupp_sub : (univ.filter fun w => (u + Pi.single v c) w ≠ 0) ⊆
+    3 * #(univ.filter fun w => (u + (Pi.single v c : V → ZMod 3)) w ≠ 0) < Fintype.card V := by
+  have hsupp_sub : (univ.filter fun w => (u + (Pi.single v c : V → ZMod 3)) w ≠ 0) ⊆
       insert v (univ.filter fun w => u w ≠ 0) := by
     intro w hw
     simp only [mem_filter, mem_univ, true_and, Pi.add_apply, mem_insert] at hw ⊢
@@ -1080,7 +1080,7 @@ private theorem small_add_single_of_coboundary_lt [Fintype V] [DecidableEq V] [F
     · exact Or.inl hwv
     · rw [Pi.single_eq_of_ne hwv, add_zero] at hw
       exact Or.inr hw
-  have hcard_le : #(univ.filter fun w => (u + Pi.single v c) w ≠ 0) ≤
+  have hcard_le : #(univ.filter fun w => (u + (Pi.single v c : V → ZMod 3)) w ≠ 0) ≤
       #(univ.filter fun w => u w ≠ 0) + 1 :=
     (card_le_card hsupp_sub).trans (card_insert_le _ _)
   exact Multigraph.three_mul_card_lt_of_card_edgeCut_lt
@@ -1267,7 +1267,8 @@ private theorem mod3LinForm_vertexClause_mul_eq_zero
     {p : MvPolynomial (E × Fin 2) L} {d : ℕ} (hd_lt : d < Multigraph.minBalancedCut ends)
     (hdi : (Clause.toBoolPoly L (Clause.exclude
         (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
-        (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0))).totalDegree +
+        (mod3Assign fun e =>
+          if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0))).totalDegree +
       p.totalDegree ≤ d) :
     mod3LinForm ends χ ω (mod3AlgHom ω
       (Clause.toBoolPoly L (Clause.exclude
@@ -1499,8 +1500,8 @@ private theorem ns_refutableInDegree_rename {α β K : Type*} [Field K] [Fintype
         rw [aeval_toBoolPoly_map_vars e _ (fun a => by simp) c]
         exact Or.inl (List.mem_map.2 ⟨c, hc0, rfl⟩)
       · obtain ⟨b, rfl⟩ := mem_boolAxioms.1 hb
-        have : MvPolynomial.aeval (fun b => X (e.symm b)) (boolAxiom b : MvPolynomial β K) =
-            boolAxiom (e.symm b) := by simp [boolAxiom]
+        have : MvPolynomial.aeval (fun b => (X (e.symm b) : MvPolynomial α K))
+            (boolAxiom b : MvPolynomial β K) = boolAxiom (e.symm b) := by simp [boolAxiom]
         rw [this]
         exact Or.inr (boolAxiom_mem_boolAxioms _)) h
 
@@ -1519,8 +1520,8 @@ private theorem ns_refutableInDegree_selector_side {α β γ K : Type*} [Field K
       let q := MvPolynomial.aeval g (Clause.toBoolPoly K
         ((Sum.inr (), false) :: c.map fun l => (Sum.inl (Sum.inr l.1), l.2)))
       q = 0 ∨ q ∈ φ.toBoolPolys K)
-    (hbool : ∀ u, MvPolynomial.aeval g (boolAxiom u) = 0 ∨
-      MvPolynomial.aeval g (boolAxiom u) ∈ boolAxioms γ K)
+    (hbool : ∀ u, MvPolynomial.aeval g (boolAxiom u : MvPolynomial ((α ⊕ β) ⊕ Unit) K) = 0 ∨
+      MvPolynomial.aeval g (boolAxiom u : MvPolynomial ((α ⊕ β) ⊕ Unit) K) ∈ boolAxioms γ K)
     (h : NS.RefutableInDegree
       ((selectorCNF φ₁ φ₂).toBoolPolys K ++ boolAxioms ((α ⊕ β) ⊕ Unit) K) d) :
     NS.RefutableInDegree (φ.toBoolPolys K ++ boolAxioms γ K) d :=
@@ -1555,13 +1556,17 @@ private theorem ns_refutableInDegree_selector_left {α β K : Type*} [Field K]
   let g : (α ⊕ β) ⊕ Unit → MvPolynomial α K :=
     Sum.elim (Sum.elim X (fun _ => 0)) (fun _ => 0)
   refine ns_refutableInDegree_selector_side g
-    (fun u => by rcases u with (a | b) | ⟨⟩; exact MvPolynomial.totalDegree_X_le a; simp [g]; simp [g])
+    (fun u => by
+      rcases u with (a | b) | ⟨⟩
+      · exact MvPolynomial.totalDegree_X_le a
+      · simp [g]
+      · simp [g])
     (fun c hc => Or.inr (aeval_toBoolPoly_selector_active (fun a => Sum.inl (Sum.inl a)) g
       (Sum.inr ()) true (fun _ => rfl) (by simp [Literal.truthPoly, g]) hc))
     (fun c _ => Or.inl (by rw [Clause.toBoolPoly_cons, map_mul]; simp [Literal.truthPoly, g]))
     (fun u => ?_) h
   rcases u with (a | b) | ⟨⟩
-  · exact Or.inr (by simpa [boolAxiom, g] using boolAxiom_mem_boolAxioms (K := K) a)
+  · exact Or.inr (by simpa [boolAxiom, g] using boolAxiom_mem_boolAxioms (R := K) a)
   · exact Or.inl (by simp [boolAxiom, g])
   · exact Or.inl (by simp [boolAxiom, g])
 
@@ -1573,14 +1578,18 @@ private theorem ns_refutableInDegree_selector_right {α β K : Type*} [Field K]
   let g : (α ⊕ β) ⊕ Unit → MvPolynomial β K :=
     Sum.elim (Sum.elim (fun _ => 0) X) (fun _ => 1)
   refine ns_refutableInDegree_selector_side g
-    (fun u => by rcases u with (a | b) | ⟨⟩; simp [g]; exact MvPolynomial.totalDegree_X_le b; simp [g])
+    (fun u => by
+      rcases u with (a | b) | ⟨⟩
+      · simp [g]
+      · exact MvPolynomial.totalDegree_X_le b
+      · simp [g])
     (fun c _ => Or.inl (by rw [Clause.toBoolPoly_cons, map_mul]; simp [Literal.truthPoly, g]))
     (fun c hc => Or.inr (aeval_toBoolPoly_selector_active (fun b => Sum.inl (Sum.inr b)) g
       (Sum.inr ()) false (fun _ => rfl) (by simp [Literal.truthPoly, g]) hc))
     (fun u => ?_) h
   rcases u with (a | b) | ⟨⟩
   · exact Or.inl (by simp [boolAxiom, g])
-  · exact Or.inr (by simpa [boolAxiom, g] using boolAxiom_mem_boolAxioms (K := K) b)
+  · exact Or.inr (by simpa [boolAxiom, g] using boolAxiom_mem_boolAxioms (R := K) b)
   · exact Or.inl (by simp [boolAxiom, g])
 
 private theorem nodup_vars_selector_clause {α γ : Type*} {inj : α → γ}
@@ -1683,7 +1692,10 @@ theorem CNF.exists_forall_univ_ns_refutableInDegree_le :
           List.mem_map.2 ⟨_, List.mem_append_left _ (List.mem_map.2 ⟨c₁, hc₁, rfl⟩), rfl⟩)
     | true =>
       exact CNF.not_satisfiable_mod3TseitinFormula (ends := ends) (χ := χ₂)
-        (by have : ∑ v : Fin n, χ₂ v = 1 := by simp [χ₂]; rw [this]; decide)
+        (by
+          have hsum : ∑ v : Fin n, χ₂ v = 1 := by simp [χ₂]
+          rw [hsum]
+          decide)
         (satisfiable_of_selector_eval (e := e) (inj := fun i => Sum.inl (Sum.inr i))
           (s := Sum.inr ()) (pol := false) hσ hsel fun c₂ hc₂ =>
           List.mem_map.2 ⟨_, List.mem_append_right _ (List.mem_map.2 ⟨c₂, hc₂, rfl⟩), rfl⟩)

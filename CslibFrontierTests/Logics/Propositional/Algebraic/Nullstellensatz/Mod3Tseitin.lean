@@ -55,9 +55,6 @@ example :
       (∀ e j pol, ((e, j), pol) ∈ c → e ∈ Multigraph.incidence sampleEnds 0) ∧
         c.eval (fun _ => false) = false := by
   refine CNF.exists_local_falsified_clause_mod3TseitinFormula (fun _ => false) (0 : Fin 2) ?_
-  have hne : CNF.mod3IncSign sampleEnds 0 0 ≠ 0 :=
-    (CNF.mod3IncSign_ne_zero_iff sampleEnds 0 0).2
-      (Multigraph.mem_incidence.2 ⟨by simp [sampleEnds], by simp [sampleEnds]⟩)
   simp [sampleCharge]
 
 example :

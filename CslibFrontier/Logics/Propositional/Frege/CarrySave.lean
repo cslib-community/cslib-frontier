@@ -553,8 +553,9 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
     simp only [hΔlen, Proposition.size, one_mul, evalMult] at hΔmul ⊢
     nlinarith
   | and ψ₁ ψ₂ ih₁ ih₂ =>
-    refine dEvalBin hΔlen hΔsz (size_subst_le_succ hA ψ₁) (size_subst_le_succ hA ψ₂) ?_
-      false false false ?_ ?_ ?_ ?_ ih₁ ih₂
+    have hsz₁ := size_subst_le_succ hA ψ₁
+    have hsz₂ := size_subst_le_succ hA ψ₂
+    refine dEvalBin hΔlen hΔsz hsz₁ hsz₂ ?_ false false false ?_ ?_ ?_ ?_ ih₁ ih₂
     · simp only [subst_and, Proposition.size]
       nlinarith
     · rw [Proposition.eval_and_bool]
@@ -569,8 +570,9 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
         simp only [litForm, Bool.not_false, ↓reduceIte, Proposition.size]
         nlinarith)
   | or ψ₁ ψ₂ ih₁ ih₂ =>
-    refine dEvalBin hΔlen hΔsz (size_subst_le_succ hA ψ₁) (size_subst_le_succ hA ψ₂) ?_
-      true true true ?_ ?_ ?_ ?_ ih₁ ih₂
+    have hsz₁ := size_subst_le_succ hA ψ₁
+    have hsz₂ := size_subst_le_succ hA ψ₂
+    refine dEvalBin hΔlen hΔsz hsz₁ hsz₂ ?_ true true true ?_ ?_ ?_ ?_ ih₁ ih₂
     · simp only [subst_or, Proposition.size]
       nlinarith
     · rw [Proposition.eval_or_bool]
@@ -586,10 +588,11 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
         nlinarith)
   | imp ψ₁ ψ₂ ih₁ ih₂ =>
     let q := Proposition.subst A ψ₂
+    have hsz₁ := size_subst_le_succ hA ψ₁
+    have hsz₂ : q.size ≤ ψ₂.size * (M + 1) := size_subst_le_succ hA ψ₂
     have hax₁₂ := dTrans (dFlip (dId (Γ := Γ) (imp (Proposition.subst A ψ₁) q)))
       (dFlip (dCompRScheme (Γ := Γ) (imp (Proposition.subst A ψ₁) q) q ⊥))
-    refine dEvalBin hΔlen hΔsz (size_subst_le_succ hA ψ₁) (size_subst_le_succ hA ψ₂) ?_
-      false true true ?_ ?_ ?_ ?_ ih₁ ih₂
+    refine dEvalBin hΔlen hΔsz hsz₁ hsz₂ ?_ false true true ?_ ?_ ?_ ?_ ih₁ ih₂
     · simp only [subst_imp, Proposition.size]
       nlinarith
     · rw [Proposition.eval_imp_bool]

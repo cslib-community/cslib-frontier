@@ -134,7 +134,10 @@ mutual
     | _ :: _, [] => isFalse (by intro h; cases h)
 end
 
-private instance [DecidableEq V] : DecidableEq (DMFormula V) := dmDecEq
+/-- Decidable equality on De Morgan formulas. -/
+def decEq [DecidableEq V] : DecidableEq (DMFormula V) := dmDecEq
+
+instance [DecidableEq V] : DecidableEq (DMFormula V) := decEq
 
 mutual
   private def evalAux (σ : V → Bool) : DMFormula V → Bool
@@ -319,10 +322,14 @@ def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
   rfl
 
 theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
-    (DMFormula.or (f :: fs)).depth = 1 + listDepth (f :: fs) := rfl
+    (DMFormula.or (f :: fs)).depth = 1 + listDepth (f :: fs) := by
+  unfold depth depthAux listDepth
+  rfl
 
 theorem depth_and_cons (f : DMFormula V) (fs : List (DMFormula V)) :
-    (DMFormula.and (f :: fs)).depth = 1 + listDepth (f :: fs) := rfl
+    (DMFormula.and (f :: fs)).depth = 1 + listDepth (f :: fs) := by
+  unfold depth depthAux listDepth
+  rfl
 
 theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
     f.depth ≤ listDepth fs := by

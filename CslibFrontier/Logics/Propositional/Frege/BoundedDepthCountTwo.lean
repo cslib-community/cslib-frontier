@@ -2148,7 +2148,8 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
       (fun _ _ _ => by
         rw [replayStage, replayVertex_matched haτ]
         dsimp only
-        rw [replayVertex_matched hbτ]) rest
+        rw [replayVertex_matched hbτ]
+        rfl) rest
       (fun hne' => ih hρℓ hne' (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
   | @sndOnly e ps ρ ρ' h hu hv v' hne_v hv' rest ih =>
     have hExt₁ := PartialGraphMatching.extends_insertEdge hne_v hv hv'
@@ -2164,7 +2165,8 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
       (fun _ _ _ => by
         rw [replayStage, replayVertex_matched haτ]
         dsimp only
-        rw [replayVertex_free hvτ hrk2 hne_v hv'τ, ← hcomm]) rest
+        rw [replayVertex_free hvτ hrk2 hne_v hv'τ, ← hcomm]
+        rfl) rest
       (fun hne' => ih (hExt₁.freePairs_le.trans hρℓ) hne'
         (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
   | @fstOnly e ps ρ ρ' h hu u' hne_u hu' hv rest ih =>
@@ -2183,7 +2185,8 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
       (fun _ _ _ => by
         rw [replayStage, replayVertex_free huτ hrk1 hne_u hu'τ]
         dsimp only
-        rw [replayVertex_matched hbτ, ← hcomm]) rest
+        rw [replayVertex_matched hbτ, ← hcomm]
+        rfl) rest
       (fun hne' => ih (hExt₁.freePairs_le.trans hρℓ) hne'
         (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
   | @both e ps ρ ρ' h hu u' hne1 hu' hv v' hne2 hv' rest ih =>
@@ -2206,7 +2209,8 @@ private theorem encodeStageChunk {r ℓ : ℕ} {π ρ ρ' : PartialGraphMatching
         dsimp only
         rw [← hcomm₁, replayVertex_free hvτ hrk2 hne2 hv'τ]
         dsimp only
-        rw [← hcomm₂]) rest
+        rw [← hcomm₂]
+        rfl) rest
       (fun hne' => ih ((hExt₂.trans hExt₁).freePairs_le.trans hρℓ) hne'
         (fun x hx => hsub x (List.mem_cons_of_mem _ hx)) hfut)
 
@@ -2538,7 +2542,7 @@ private theorem extendFromLeaf {V R T : Type*} {S : GraphMatchingTree.TreeSystem
   obtain ⟨hπExt, hπfreeSub⟩ := S.extends_and_free_sub_le hleaf
   have hht := E.heightLt f hfS hfdep
   obtain ⟨τ, hτρ, hτfree, hdec⟩ :=
-    E.extendByList hfs ((Nat.mul_le_mul_right (2 * s) (by omega)).trans (by omega))
+    E.extendByList (π := π) hfs ((Nat.mul_le_mul_right (2 * s) (by omega)).trans (by omega))
   exact ⟨τ, hτρ, S.extends_trans hτρ hπExt, by rw [Nat.sub_mul]; omega,
     S.leaves_of_extends_mem_leaves hleaf hτρ, hdec⟩
 
@@ -2856,7 +2860,7 @@ private theorem baseTree_neg (n : ℕ) (f : DMFormula (CountEdge (2 * n + 1))) :
   | lit e pos =>
     cases pos
     · rw [DMFormula.neg_lit, Bool.not_false, baseTree, baseTree, GraphMatchingTree.neg_neg]
-    · rfl
+    · rw [DMFormula.neg_lit]; rfl
   | or fs => rw [DMFormula.neg_or]; rfl
   | and fs => rw [DMFormula.neg_and]; rfl
 
@@ -3013,7 +3017,8 @@ private theorem stepCountTwoKEval {n s j k : ℕ}
     | and fs => simp [nextTree, show (DMFormula.and fs).depth ≠ j + 1 by omega]
   have hnextNeg : ∀ f, nextTree f.neg = (nextTree f).neg := fun f => by
     cases f with
-    | lit _ _ => exact E.treeNeg _
+    | lit _ _ =>
+      simpa [DMFormula.neg_lit, nextTree, GraphMatchingTree.countTwoTreeSystem] using E.treeNeg _
     | or fs =>
       have hdep : (DMFormula.and (fs.map DMFormula.neg)).depth = (DMFormula.or fs).depth := by
         rw [← DMFormula.neg_or, DMFormula.depth_neg]
@@ -3115,7 +3120,7 @@ private theorem leaves_lit_false_eq_true {n s d : ℕ}
     {τ : PartialGraphMatching (2 * n + 1)} {e : CountEdge (2 * n + 1)} {w : Fin (2 * n + 1)}
     (h : τ.toFun e.val.1 = some w) (hne : w ≠ e.val.2) :
     GraphMatchingTree.leaves τ (E.tree (.lit e false)) = [(τ, true)] := by
-  have hlit : DMFormula.lit e false = (DMFormula.lit e true).neg := rfl
+  have hlit : DMFormula.lit e false = (DMFormula.lit e true).neg := (DMFormula.neg_lit e true).symm
   rw [hlit, E.treeNeg]
   change GraphMatchingTree.leaves τ (E.tree (.lit e true)).neg = [(τ, true)]
   rw [GraphMatchingTree.leaves_neg, E.treeLitTrue,
@@ -3368,7 +3373,7 @@ private theorem eval_toDM_subst_tree {α V R T : Type*} [DecidableEq V]
         (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ
   | imp x y ihx ihy =>
     rw [Proposition.eval_imp_bool]
-    exact binStep hsub ihx ihy (hdec (.imp x y) (List.mem_cons_self ..))
+    exact binStep (op := fun a b => !a || b) hsub ihx ihy (hdec (.imp x y) (List.mem_cons_self ..))
       (fun U hU => hdec U (List.mem_cons_of_mem _ hU)) fun hX hY hZ hx hy hvZ =>
       E.eval_mkImp (Formula.isNormal_toDM _) (Formula.isNormal_toDM _) hneg hX hY hZ
         (hdepS _ hX) (hdepS _ hY) (hdepS _ hZ) hτρ hx hy hvZ
@@ -3386,7 +3391,8 @@ private theorem isValid_toDM_of_schema_tree {V R T : Type*} [DecidableEq V]
   have hS := hsub (Formula.toDM_mem_dmClosure _)
   have hlist : ∀ x ∈ (subList P).map fun U => Formula.toDM (U.subst (env3 A B C)),
       x ∈ 𝒮 ∧ x.depth ≤ d := by
-    rintro _ ⟨U, hU, rfl⟩
+    intro x hx
+    obtain ⟨U, hU, rfl⟩ := List.mem_map.mp hx
     have hUS := hsub (dmClosure_subst_subset_of_mem_subList hU (Formula.toDM_mem_dmClosure _))
     exact ⟨hUS, hdepS _ hUS⟩
   obtain ⟨τ, -, hτρ, -, htop, hdec⟩ := E.extendFromLeaf hfree hS (hdepS _ hS) hleaf
@@ -3394,8 +3400,11 @@ private theorem isValid_toDM_of_schema_tree {V R T : Type*} [DecidableEq V]
   let val (i : Fin 3) : Bool :=
     if h : ∃ v, S.leaves τ (E.tree (Formula.toDM (env3 A B C i))) = [(τ, v)] then h.choose
     else false
-  have hev := eval_toDM_subst_tree E hneg hdepS hτρ
-    (fun i h => by simpa only [val, dif_pos h] using h.choose_spec)
+  have hev := eval_toDM_subst_tree E hneg hdepS hτρ (val := val)
+    (fun i h => by
+      dsimp only [val]
+      rw [dite_eq_left h]
+      exact h.choose_spec)
     hsub (fun U hU => hdec _ (List.mem_map.mpr ⟨U, hU, rfl⟩))
   have hvalEq : val = env3 (val 0) (val 1) (val 2) := funext fun | 0 | 1 | 2 => rfl
   rw [hvalEq, htaut, htop] at hev
@@ -3440,7 +3449,7 @@ private theorem isValid_toDM_of_isAxiom_tree {V R T : Type*} [DecidableEq V]
   obtain ⟨P, A, B, C, rfl, hlen, htaut⟩ := isAxiom_exists_schema hax
   exact isValid_toDM_of_schema_tree E hfree hneg hdepS P hlen htaut A B C hsub
 
-private theorem isValid_toDM_mp_tree {V R T : Type*} [DecidableEq V]
+private theorem isValid_toDM_mp_tree {V R T : Type*}
     {S : GraphMatchingTree.TreeSystem R T} {s d : ℕ} {𝒮 : Finset (DMFormula V)}
     (E : TreeKEval S s 𝒮 d) (hEfree : 32 * s ≤ S.freeCount E.ρ)
     (hnegS : ∀ f ∈ 𝒮, f.neg ∈ 𝒮) (hdepS : ∀ f ∈ 𝒮, f.depth ≤ d) {A B : Formula V}

@@ -34,12 +34,12 @@ example :
       leOneMul := 0
       cert_sound := by
         constructor
-        · ext v
-          cases v
+        · ext
           simp [φ, Clause.toIneq, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
         · simp [φ, Clause.toIneq, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two] }
   refine ⟨T, rfl, rfl, ?_, T.not_satisfiable⟩
-  simp [T, Tree.maxLeafMul, FarkasCert.maxClauseMul]
+  simp only [T, Tree.maxLeafMul, FarkasCert.maxClauseMul]
+  decide
 
 /-- Concrete Resolution-to-Stabbing-Planes compilation on `[x₀] ∧ [¬x₀]`. -/
 example :

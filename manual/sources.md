@@ -757,6 +757,15 @@ Robert Beals, Tetsuro Nishino and Keisuke Tanaka.
 Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published journal PDF in this pass.
 Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for `O(log² n)`-depth, `O(n log² n)`-size negation-limited inverters built via sorting networks (`windowedInverter_spec`, `markovFischer_inverter`, `fischerCompile_spec`).
 
+<a id="beameetal2018stabbingplanes"></a>
+## beameetal2018stabbingplanes
+
+Paul Beame, Noah Fleming, Russell Impagliazzo, Antonina Kolokolova, Denis Pankratov, Toniann Pitassi and Robert Robere.
+"Stabbing Planes."
+*9th Innovations in Theoretical Computer Science Conference (ITCS 2018)*, LIPIcs 94, 10:1–10:20, Schloss Dagstuhl, 2018 (bibliography key `BeameEtAl2018StabbingPlanes`). https://doi.org/10.4230/LIPIcs.ITCS.2018.10 ; preprint arXiv:1710.03219.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
+Cited by [StabbingPlanes.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes.lean) and [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) for the Stabbing Planes proof system, quasipolynomial Tseitin refutations, and depth/size lower bounds via real communication protocols.
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -841,6 +850,14 @@ Michael Ben-Or.
 "Another Advantage of Free Choice (Extended Abstract): Completely Asynchronous Agreement Protocols."
 *Proceedings of the Second Annual ACM Symposium on Principles of Distributed Computing (PODC '83)*, 27–30, 1983. https://doi.org/10.1145/800221.806707 ; open copy https://cs.nyu.edu/~apanda/classes/sp26/papers/benor83.pdf . Checked against that PDF (SHA-256 `d094451eea8ce287ab4b4625eb50604e32e247dbf724a88d35b57e6fa2a778c4`) on 2026-11-22 UTC: Section 2 ("The Consensus Problem", printed pp. 27–28: binary inputs `x_P`, write-once `0`/`1` output register, unanimous validity `(C1)`, asynchronous message buffer `M`, history- and configuration-dependent adversary step/delivery schedule, and `t`-correctness) and Section 3 ("A Consensus Protocol", printed pp. 28–29: Protocol A on p. 28 with `N - t` Stage-1/Stage-2 waits, `> N / 2` majority for `(2, r, v, D)` vs `(2, r, ?)`, Stage-2 adoption on at least one `D`-message, decision on `> t` `D`-messages, and independent `1 / 2` local coin flip fallback; Theorem 1 and the `N ≤ 2t` partition remark on p. 29).
 [BenOr/Basic.lean](../CslibFrontier/Computability/Distributed/BenOr/Basic.lean) formalizes quorum-phase execution (`PhaseSchedule.Valid`) and phased mid-stage crash safety (`CrashSchedule.Valid`, `crashRun_agreement`) for Protocol A's thresholds under arbitrary coin sequences; [BenOr/Liveness.lean](../CslibFrontier/Computability/Distributed/BenOr/Liveness.lean) proves a **pre-coin phase-scheduler termination step** (`probRun`, selecting each phase's complete `PhaseSchedule` from the phase boundary state before sampling `localCoinLaw`), alongside a separate common-coin variant (`commonCoinLaw`, not in `[BenOr1983]`), while termination in Section 2's arbitrary step/delivery-interleaving scheduler model remains open in `#7120`.
+
+<a id="bensasson2002"></a>
+## bensasson2002
+
+Eli Ben-Sasson.
+"Hard Examples for the Bounded Depth Frege Proof System."
+*Computational Complexity* 11(3–4), 109–136, 2002 (bibliography key `BenSasson2002`). https://doi.org/10.1007/s00037-002-0172-5 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
+Cited by [BoundedDepthTseitin.lean](../CslibFrontier/Logics/Propositional/Frege/BoundedDepthTseitin.lean) and [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for bounded-depth Frege exponential lower bounds for Tseitin tautologies on odd grids via depth-1 reduction from the mod-2 counting principle.
 
 <a id="bensassonkopparty12"></a>
 ## bensassonkopparty12
@@ -3943,6 +3960,14 @@ Sandy Irani.
 *Information Processing Letters* 38(6), 301–306, 1991. https://doi.org/10.1016/0020-0190(91)90086-W . Crossref metadata checked on 2026-11-07; the full text was not inspected in this pass.
 The manual uses it only as the place where secondary sources say the deterministic `2n/(n+1)` list-update lower bound of Karp and Raghavan is reported.
 
+<a id="itsyksonsokolov2020"></a>
+## itsyksonsokolov2020
+
+Dmitry Itsykson and Dmitry Sokolov.
+"Resolution over Linear Equations Modulo Two."
+*Annals of Pure and Applied Logic* 171(1), 102722, 2020 (bibliography key `ItsyksonSokolov2020`). https://doi.org/10.1016/j.apal.2019.102722 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for `Res(⊕)` refutation of Tseitin formulas and `Res(lin)` over `𝔽₂`.
+
 <a id="jainmahdian07"></a>
 ## jainmahdian07
 
@@ -6476,6 +6501,15 @@ The library's key is `Parkes2007`.
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (printed pp. 411–439 = PDF pp. 432–460): Section 16.3.3 (pp. 424–427: random-ordering adversarial model matching a set of `N` values with `N` arrival–departure intervals, offline Vickrey revenue benchmark `R*(θ)`, Example 16.20 naive `⌊6/e⌋ = 2` cutoff delayed-arrival manipulation on p. 426, adaptive limited-supply `Auction 3` and Theorem 16.21 strong truthfulness under no early-arrival and arbitrary departure misreports on p. 426, Example 16.22 six-agent trace on p. 427, and Theorem 16.23 `(e + o(1))`-efficiency and `(e² + o(1))`-revenue competitive bounds as `N → ∞` on p. 427).
 Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean).
 
+<a id="parttzameret2020"></a>
+## parttzameret2020
+
+Fedor Part and Iddo Tzameret.
+"Resolution with Counting: Dag-Like Lower Bounds and Different Moduli."
+*11th Innovations in Theoretical Computer Science Conference (ITCS 2020)*, LIPIcs 151, 19:1–19:37, Schloss Dagstuhl, 2020 (bibliography key `PartTzameret2020`). https://doi.org/10.4230/LIPIcs.ITCS.2020.19 ; preprint arXiv:1806.09383.
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for tree-like `Res(lin)` over `𝔽ₚ` and exponential tree-like lower bounds for the Binary Value Principle.
+
 <a id="paulsen2002"></a>
 ## paulsen2002
 
@@ -6682,6 +6716,14 @@ Alexander A. Razborov and Steven Rudich.
 Journal of Computer and System Sciences 55(1), 24–35, 1997. https://doi.org/10.1006/jcss.1997.1494 . Bibliographic data comes from the repository bibliography.
 The [journal text](https://www.cs.toronto.edu/tss/files/papers/1-s2.0-S002200009791494X-main.pdf) gives the generator conjecture on p. 26, defines hardness before Theorem 4.1 on p. 30, and uses a truth-table test on the constructed function family in equation (3) on p. 31.
 Section 3.2 (p. 27), which states Razborov's GF(2) rank property against AC⁰[2] abstractly and leaves its largeness as an exercise, was inspected for [#4451](https://github.com/cslib-community/cslib-frontier/issues/4451).
+
+<a id="raztzameret2008"></a>
+## raztzameret2008
+
+Ran Raz and Iddo Tzameret.
+"Resolution over Linear Equations and Multilinear Proofs."
+*Annals of Pure and Applied Logic* 155(3), 194–224, 2008 (bibliography key `RazTzameret2008`). https://doi.org/10.1016/j.apal.2008.04.001 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for the `Res(lin)` proof system over `ℤ` and `𝔽ₚ`, simulation of Resolution, and short refutations of Tseitin and counting principles.
 
 <a id="reedsmithvetta2004"></a>
 ## reedsmithvetta2004

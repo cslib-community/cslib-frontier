@@ -185,16 +185,16 @@ private theorem RealProtocol.leafCount_comap {X Y X' Y' Z : Type*} (fa : X' → 
     rw [ihl, ihr]
 
 /-- Alice's local partial sum of the linear form `a` under bipartition `e : V → X ⊕ Y`. -/
-@[expose] def aliceSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (x : X → Bool) : ℤ :=
+private def aliceSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (x : X → Bool) : ℤ :=
   a.sum fun v c => match e v with | .inl u => c * (x u).toInt | .inr _ => 0
 
 /-- Bob's local partial sum of the linear form `a` under bipartition `e : V → X ⊕ Y`. -/
-@[expose] def bobSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (y : Y → Bool) : ℤ :=
+private def bobSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (y : Y → Bool) : ℤ :=
   a.sum fun v c => match e v with | .inl _ => 0 | .inr w => c * (y w).toInt
 
 /-- Decomposition of `(Ineq.mk a b).lhs (Sum.elim x y ∘ e)` into Alice's and Bob's local partial
 sums. -/
-theorem lhs_comp_eq_aliceSumOn_add_bobSumOn {V X Y : Type*} (e : V → X ⊕ Y)
+private theorem lhs_comp_eq_aliceSumOn_add_bobSumOn {V X Y : Type*} (e : V → X ⊕ Y)
     (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) (y : Y → Bool) :
     (Ineq.mk a b).lhs (Sum.elim x y ∘ e) = aliceSumOn e a x + bobSumOn e a y := by
   rw [Ineq.lhs_eq_finsuppSum, aliceSumOn, bobSumOn, Finsupp.sum, Finsupp.sum, Finsupp.sum,
@@ -244,7 +244,7 @@ private theorem aliceSumOn_eq_sum {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y
     simp [inlV]
 
 /-- Magnitude bound `|aliceSumOn e a x| ≤ |X| * (Ineq.mk a b).maxCoeff` over finite `X`. -/
-theorem abs_aliceSumOn_le {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
+private theorem abs_aliceSumOn_le {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
     (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) :
     |aliceSumOn e a x| ≤ (Fintype.card X : ℤ) * ((Ineq.mk a b).maxCoeff : ℤ) := by
   rw [aliceSumOn_eq_sum e]
@@ -262,7 +262,7 @@ theorem abs_aliceSumOn_le {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
 
 /-- If an integer linear form violates `a · σ ≥ b`, then it satisfies the complementary slab
 inequality `-a · σ ≥ 1 - b`. -/
-theorem holds_neg_of_lt {V : Type*} (a : V →₀ ℤ) (b : ℤ)
+private theorem holds_neg_of_lt {V : Type*} (a : V →₀ ℤ) (b : ℤ)
     (σ : V → Bool) (hlt : (Ineq.mk a b).lhs σ < b) :
     (Ineq.mk (-a) (1 - b)).Holds σ := by
   have hneg : (Ineq.mk (-a) (1 - b)).lhs σ = (-1 : ℤ) * (Ineq.mk a b).lhs σ :=
@@ -273,7 +273,7 @@ theorem holds_neg_of_lt {V : Type*} (a : V →₀ ℤ) (b : ℤ)
 
 /-- Halving step for base-`2` ceiling logarithm: `Nat.clog 2 t + 1 ≤ Nat.clog 2 len` whenever
 `2 ≤ len` and `t ≤ (len + 1) / 2`. -/
-theorem clog_two_add_one_le_of_le_half {len t : ℕ} (hlen : 2 ≤ len)
+private theorem clog_two_add_one_le_of_le_half {len t : ℕ} (hlen : 2 ≤ len)
     (ht : t ≤ (len + 1) / 2) : Nat.clog 2 t + 1 ≤ Nat.clog 2 len := by
   rw [Nat.clog_of_one_lt (by norm_num) (show 1 < len by omega),
     show len + 2 - 1 = len + 1 by omega]
@@ -284,12 +284,12 @@ private def clauseSlice (n lo len : ℕ) : Finset (Fin n) :=
 
 /-- Partial weighted sum `∑_{lo ≤ i < lo + len} cert.clauseMul i • φ[i].toIneq` over a contiguous
 slice of clauses in a Stabbing Planes leaf certificate. -/
-def clauseSliceSum {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List (Ineq V)}
+private def clauseSliceSum {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List (Ineq V)}
     (cert : FarkasCert V φ ctx) (lo len : ℕ) : Ineq V :=
   ∑ i ∈ clauseSlice φ.length lo len, cert.clauseMul i • φ[i].toIneq
 
 /-- The full-range clause slice sum equals the weighted sum over all clauses of `φ`. -/
-theorem clauseSliceSum_univ {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List (Ineq V)}
+private theorem clauseSliceSum_univ {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List (Ineq V)}
     (cert : FarkasCert V φ ctx) :
     clauseSliceSum cert 0 φ.length = ∑ i : Fin φ.length, cert.clauseMul i • φ[i].toIneq := by
   have hs : clauseSlice φ.length 0 φ.length = Finset.univ := by
@@ -297,7 +297,7 @@ theorem clauseSliceSum_univ {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List
   rw [clauseSliceSum, hs]
 
 /-- A length-`1` clause slice sum equals the single weighted clause inequality at `lo`. -/
-theorem clauseSliceSum_singleton {V : Type*} [DecidableEq V] {φ : CNF V}
+private theorem clauseSliceSum_singleton {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} (cert : FarkasCert V φ ctx) {lo : ℕ} (hlo : lo < φ.length) :
     clauseSliceSum cert lo 1 = cert.clauseMul ⟨lo, hlo⟩ • φ[lo].toIneq := by
   have hs : clauseSlice φ.length lo 1 = {⟨lo, hlo⟩} := by
@@ -307,7 +307,7 @@ theorem clauseSliceSum_singleton {V : Type*} [DecidableEq V] {φ : CNF V}
   rfl
 
 /-- Splitting a clause slice sum into two adjacent sub-slices. -/
-theorem clauseSliceSum_split {V : Type*} [DecidableEq V] {φ : CNF V}
+private theorem clauseSliceSum_split {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} (cert : FarkasCert V φ ctx) (lo len₁ len₂ : ℕ) :
     clauseSliceSum cert lo (len₁ + len₂) =
       clauseSliceSum cert lo len₁ + clauseSliceSum cert (lo + len₁) len₂ := by
@@ -323,7 +323,7 @@ theorem clauseSliceSum_split {V : Type*} [DecidableEq V] {φ : CNF V}
   rw [clauseSliceSum, hu, Finset.sum_union hd, ← clauseSliceSum, ← clauseSliceSum]
 
 /-- Violating a length-`1` clause slice sum certifies that `φ[lo]` is falsified by `σ`. -/
-theorem eval_false_of_not_holds_clauseSliceSum_one {V : Type*} [DecidableEq V]
+private theorem eval_false_of_not_holds_clauseSliceSum_one {V : Type*} [DecidableEq V]
     {φ : CNF V} {ctx : List (Ineq V)} (cert : FarkasCert V φ ctx) {lo : ℕ} (hlo : lo < φ.length)
     {σ : V → Bool} (hnot : ¬ (clauseSliceSum cert lo 1).Holds σ) :
     φ[lo].eval σ = false := by
@@ -333,7 +333,7 @@ theorem eval_false_of_not_holds_clauseSliceSum_one {V : Type*} [DecidableEq V]
   exact hnot (((Clause.holds_toIneq_iff σ φ[lo]).2 htrue).nsmul _)
 
 /-- Every variable coefficient of a clause inequality `c.toIneq` has absolute value at most `1`. -/
-theorem natAbs_coeff_toIneq_le_one {V : Type*} [DecidableEq V] (c : Clause V) (v : V) :
+private theorem natAbs_coeff_toIneq_le_one {V : Type*} [DecidableEq V] (c : Clause V) (v : V) :
     (c.toIneq.coeff v).natAbs ≤ 1 := by
   have hc : c.toIneq.coeff v = ∑ l ∈ c.toFinset, l.toIneq.coeff v := by
     simp [Clause.toIneq, Ineq.coeff_sum, Finsupp.coe_finsetSum, Finset.sum_apply]
@@ -354,7 +354,7 @@ theorem natAbs_coeff_toIneq_le_one {V : Type*} [DecidableEq V] (c : Clause V) (v
 
 /-- Maximum coefficient magnitude of a clause slice sum is bounded by `φ.length * M` when
 `cert.maxClauseMul ≤ M`. -/
-theorem maxCoeff_clauseSliceSum_le {V : Type*} [DecidableEq V] {φ : CNF V}
+private theorem maxCoeff_clauseSliceSum_le {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} (cert : FarkasCert V φ ctx) {M : ℕ}
     (hM : cert.maxClauseMul ≤ M) (lo len : ℕ) :
     (clauseSliceSum cert lo len).maxCoeff ≤ φ.length * M := by
@@ -388,7 +388,7 @@ theorem maxCoeff_clauseSliceSum_le {V : Type*} [DecidableEq V] {φ : CNF V}
 
 /-- One-round bounded-integer comparison protocol: Alice sends `fa x ∈ [-B, B]` in
 `Nat.clog 2 (2 * B + 1)` bits and Bob replies with `1` bit testing `fa x < fb y`. -/
-@[expose] def aliceSendCompareInt {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ) (B : ℕ)
+private def aliceSendCompareInt {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ) (B : ℕ)
     (hB : ∀ x, |fa x| ≤ (B : ℤ)) (ltP geP : Protocol X Y Z) : Protocol X Y Z :=
   let k : ℕ := Nat.clog 2 (2 * B + 1)
   have hpow : 2 * B + 1 ≤ 2 ^ k := Nat.le_pow_clog (by norm_num) _
@@ -400,7 +400,7 @@ theorem maxCoeff_clauseSliceSum_le {V : Type*} [DecidableEq V] {φ : CNF V}
     Protocol.bob (fun y => decide (fb y ≤ dec m)) ltP geP
 
 /-- Execution semantics of `aliceSendCompareInt`: branches on `fa x < fb y`. -/
-theorem run_aliceSendCompareInt {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ) (B : ℕ)
+private theorem run_aliceSendCompareInt {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ) (B : ℕ)
     (hB : ∀ x, |fa x| ≤ (B : ℤ)) (ltP geP : Protocol X Y Z) (x : X) (y : Y) :
     (aliceSendCompareInt fa fb B hB ltP geP).run x y =
       if fa x < fb y then ltP.run x y else geP.run x y := by
@@ -414,7 +414,7 @@ theorem run_aliceSendCompareInt {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ
     simp [hlt, hge]
 
 /-- Communication-depth upper bound for `aliceSendCompareInt`. -/
-theorem depth_aliceSendCompareInt_le {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ) (B : ℕ)
+private theorem depth_aliceSendCompareInt_le {X Y Z : Type*} (fa : X → ℤ) (fb : Y → ℤ) (B : ℕ)
     (hB : ∀ x, |fa x| ≤ (B : ℤ)) (ltP geP : Protocol X Y Z) :
     (aliceSendCompareInt fa fb B hB ltP geP).depth ≤
       (Nat.clog 2 (2 * B + 1) + 1) + max ltP.depth geP.depth := by
@@ -425,7 +425,7 @@ theorem depth_aliceSendCompareInt_le {X Y Z : Type*} (fa : X → ℤ) (fb : Y �
 
 /-- Tracks simultaneous deterministic `Protocol` bit-depth simulation of a `RealProtocol`,
 distinguishing 1-bit local Alice/Bob checks from bounded-integer cross-party comparisons. -/
-inductive RealProtocol.BitSimulable {X Y Z : Type*} : RealProtocol X Y Z → ℕ → Prop
+private inductive RealProtocol.BitSimulable {X Y Z : Type*} : RealProtocol X Y Z → ℕ → Prop
   /-- Output leaf simulated in `0` bits. -/
   | output (z : Z) : BitSimulable (.output z) 0
   /-- Local 1-bit Alice check. -/
@@ -448,7 +448,7 @@ inductive RealProtocol.BitSimulable {X Y Z : Type*} : RealProtocol X Y Z → ℕ
 
 /-- Every `RealProtocol` satisfying `P.BitSimulable d` compiles to an observationally identical
 deterministic `Protocol` of depth at most `d`. -/
-theorem RealProtocol.BitSimulable.exists_protocol {X Y Z : Type*}
+private theorem RealProtocol.BitSimulable.exists_protocol {X Y Z : Type*}
     {P : RealProtocol X Y Z} {d : ℕ} (h : P.BitSimulable d) :
     ∃ Q : Protocol X Y Z, (∀ x y, Q.run x y = P.run x y) ∧ Q.depth ≤ d := by
   induction h with
@@ -485,7 +485,7 @@ theorem RealProtocol.BitSimulable.exists_protocol {X Y Z : Type*}
 
 /-- Binary-search `RealProtocol` extraction over a contiguous slice `[lo, lo + len)` of leaf
 Farkas clause multipliers, simultaneously tracking `RealProtocol.BitSimulable` bit depth. -/
-theorem exists_realProtocol_of_cert_slice {V X Y Z : Type*} [DecidableEq V]
+private theorem exists_realProtocol_of_cert_slice {V X Y Z : Type*} [DecidableEq V]
     (e : V ≃ X ⊕ Y) {φ : CNF V} {L : ℕ} (hL : L ≤ φ.length) (outFn : Fin L → Z)
     {ctx : List (Ineq V)} (cert : FarkasCert V φ ctx) :
     ∀ (len lo : ℕ), 1 ≤ len → lo + len ≤ L →
