@@ -15,14 +15,12 @@ import CslibFrontier.Probability.PMF.Uniform
 
 Exercises `CslibFrontier/Crypto/Protocols/PIR/Preprocessing/Concrete.lean` with non-vacuous finite
 witnesses:
-* non-zero `1/4` seed-replacement statistical closeness (`indistinguishableWithin_ofSeed_closeTo`)
-  over arbitrary `Within` predicates;
 * non-zero `1/4` per-query closeness (`indistinguishableWithin_adaptiveRealGame_of_closeTo` under
   `AdaptivePrivacyAdversary.WithinQueries`) together with a `Game.IndistinguishableWithin.not_of_lt`
   refutation at `q = 1` showing `ε₁ = 1/4` cannot be lowered to `1/5`;
-* `n`-dependent `pianoWithTables` table-distribution transfer at distance `1/4`
-  (`indistinguishableWithin_pianoWithTables_of_closeTo`) alongside
-  `isPerfectlyPrivateWith_pianoWithTables_uniform` and `privacyAdvantage_pianoWithTables_eq`.
+* finite `pianoWithTables` table-distribution transfer at distance `1/4`
+  (`indistinguishableWithin_pianoWithTables_of_closeTo`) alongside a non-zero `1/4`
+  `privacyAdvantage_pianoWithTables_eq` witness at `k = 1`.
 -/
 
 set_option linter.privateModule false
@@ -109,22 +107,6 @@ private theorem toyBoolScheme_uniform_private :
   · exact congrArg (PMF.bind (ProbComp.eval (ProbComp.uniform Bool))) (funext fun h => hfrom h st₀)
   · simp [PMF.bind_const]
 
-/-- Biased preprocessing seed transfer (`ε₀ = 1/4 > 0`) over arbitrary `Within`. -/
-private theorem toyBiasedPre_indistinguishable {Resource : Type*}
-    {Within : ℕ → Resource →
-      AdaptivePrivacyAdversary (fun _ => Unit) (fun _ => Bool) (fun _ => Bool) → Prop} :
-    Game.IndistinguishableWithin
-      (adaptiveRealGame fun _ =>
-        (toyBoolScheme (ProbComp.uniform Bool) (ProbComp.uniform Bool)).ofSeed quarterTrueBool
-          (fun _ b => b))
-      (adaptiveIdealGame fun _ => ProbComp.uniform Bool) Within (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  indistinguishableWithin_ofSeed_closeTo
-    (fun _ => toyBoolScheme (ProbComp.uniform Bool) (ProbComp.uniform Bool))
-    (fun _ => quarterTrueBool) (fun _ => ProbComp.uniform Bool) (fun _ _ b => b)
-    (fun _ => ProbComp.uniform Bool) (fun _ => 1 / 4)
-    (fun _ => toyBoolScheme_uniform_private)
-    (fun _ => by simpa only [ProbComp.eval_uniform] using closeTo_quarterTrueBool)
-
 /-- Biased online query transfer (`ε₀ = 0`, `ε₁ = 1/4 > 0`) under `WithinQueries`. -/
 private theorem toyBiasedQuery_indistinguishable :
     Game.IndistinguishableWithin
@@ -159,6 +141,15 @@ private noncomputable def firstQueryTrueAdv :
   k _ := 1
   st₀ _ := false
 
+private theorem advantage_quarterTrueBool_uniform :
+    Game.advantage (ProbComp.eval quarterTrueBool) (PMF.uniformOfFintype Bool) = 1 / 4 := by
+  rw [← NNReal.coe_inj, Game.coe_advantage, Game.succProbability, Game.succProbability,
+    quarterTrueBool_true]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_coe]
+  rw [show (2 : ℝ≥0∞)⁻¹ = ((1 / 2 : ℝ≥0) : ℝ≥0∞) by norm_num, ENNReal.toNNReal_coe]
+  push_cast
+  norm_num
+
 /-- Sharpness witness for `ε₁ = 1/4`: `firstQueryTrueAdv` breaks `< 1/4` at `q = 1`. -/
 private theorem toyBiasedQuery_not_indistinguishable_lt_quarter :
     ¬ Game.IndistinguishableWithin
@@ -182,70 +173,50 @@ private theorem toyBiasedQuery_not_indistinguishable_lt_quarter :
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
       PMF.map_bind, PMF.pure_map]
     exact PMF.bind_pure _
-  rw [hreal, hideal]
-  have hadv :
-      Game.advantage (ProbComp.eval quarterTrueBool) (PMF.uniformOfFintype Bool) = 1 / 4 := by
-    rw [Game.advantage, Game.succProbability, Game.succProbability, NNReal.nndist_eq,
-      ← ENNReal.coe_inj, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-      quarterTrueBool_true]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    have hle : (1 / 4 : ℝ≥0) ≤ 1 / 2 := by
-      rw [← NNReal.coe_le_coe]
-      push_cast
-      norm_num
-    rw [show (2 : ℝ≥0∞)⁻¹ = ((1 / 2 : ℝ≥0) : ℝ≥0∞) by norm_num, ← ENNReal.coe_sub,
-      ← ENNReal.coe_sub, ← ENNReal.coe_max, ENNReal.coe_inj, tsub_eq_zero_of_le hle,
-      max_eq_right zero_le, ← NNReal.coe_inj, NNReal.coe_sub hle]
-    push_cast
-    norm_num
-  rw [hadv]
+  rw [hreal, hideal, advantage_quarterTrueBool_uniform]
   norm_num
 
-/-- Biased `PianoTable` sampler (`1/4` away from `uniformPianoTable 1 1 (Fin 1) (Fin 2)`). -/
+/-- Biased `PianoTable` sampler (`1/4` away from `uniformPianoTable 1 1 (Fin 1) (Fin 2)` on
+`replOffsets`). -/
 private noncomputable def biasedPianoTable : ProbComp (PianoTable 1 1 (Fin 1) (Fin 2)) := do
+  let primarySets ← ProbComp.uniform (Fin 1 → Fin 1 → Fin 2)
   let b ← quarterTrueBool
-  let replOffsets ← ProbComp.uniform (Fin 1 → Fin 1 → Fin 2)
   let backupSets ← ProbComp.uniform (Fin 1 → Fin 1 → Fin 1 → Fin 2)
-  pure ⟨fun _ _ => if b then (0 : Fin 2) else 1, replOffsets, backupSets⟩
+  pure ⟨primarySets, fun _ _ => if b then (0 : Fin 2) else 1, backupSets⟩
+
+private noncomputable def pianoReplEquiv : (Fin 1 → Fin 1 → Fin 2) ≃ Bool where
+  toFun f := f 0 0 == 0
+  invFun b _ _ := if b then (0 : Fin 2) else 1
+  left_inv f := funext fun i => funext fun j => by
+    fin_cases i
+    fin_cases j
+    by_cases h0 : f 0 0 = 0
+    · simp [h0]
+    · have h1 : f 0 0 = 1 := Fin.ext (by
+        have hlt := (f 0 0).isLt
+        have hne := Fin.val_ne_of_ne h0
+        omega)
+      simp [h1]
+  right_inv b := by cases b <;> decide
 
 private theorem closeTo_biasedPianoTable :
     CloseTo (ProbComp.eval biasedPianoTable)
       (ProbComp.eval (uniformPianoTable 1 1 (Fin 1) (Fin 2))) ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
-  let e : (Fin 1 → Fin 1 → Fin 2) ≃ Bool :=
-    { toFun := fun f => decide ((f 0 0).val = 0)
-      invFun := fun b _ _ => if b then (0 : Fin 2) else 1
-      left_inv := fun f => funext fun i => funext fun j => by
-        have hlt : (f 0 0).val < 2 := (f 0 0).isLt
-        have h : (if decide ((f 0 0).val = 0) then (0 : Fin 2) else 1) = f 0 0 := by
-          by_cases h0 : (f 0 0).val = 0
-          · simp [Fin.ext_iff, h0]
-          · simp [Fin.ext_iff, h0]
-            omega
-        fin_cases i
-        fin_cases j
-        exact h
-      right_inv := fun b => by cases b <;> decide }
   have hunif :
       ProbComp.eval (uniformPianoTable 1 1 (Fin 1) (Fin 2)) =
-        (PMF.uniformOfFintype Bool).bind fun b =>
-          ProbComp.eval (do
-            let replOffsets ← ProbComp.uniform (Fin 1 → Fin 1 → Fin 2)
-            let backupSets ← ProbComp.uniform (Fin 1 → Fin 1 → Fin 1 → Fin 2)
-            pure ⟨fun _ _ => if b then (0 : Fin 2) else 1, replOffsets, backupSets⟩) := by
+        (ProbComp.eval (ProbComp.uniform (Fin 1 → Fin 1 → Fin 2))).bind fun primarySets =>
+          (PMF.uniformOfFintype Bool).bind fun b =>
+            ProbComp.eval (do
+              let backupSets ← ProbComp.uniform (Fin 1 → Fin 1 → Fin 1 → Fin 2)
+              pure ⟨primarySets, fun _ _ => if b then (0 : Fin 2) else 1, backupSets⟩) := by
     simp only [uniformPianoTable, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    exact (Cslib.Probability.PMF.uniformOfFintype_bind_bijective e.symm.bijective
+    congr 1 with primarySets : 1
+    exact (Cslib.Probability.PMF.uniformOfFintype_bind_bijective pianoReplEquiv.symm.bijective
       fun _ => rfl).symm
   rw [hunif]
   simp only [biasedPianoTable, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine CloseTo.bind_right _ fun _ _ => ?_
   exact CloseTo.bind_left closeTo_quarterTrueBool _
-
-/-- Uniform `PianoTable` sampling preserves perfect adaptive privacy via `uniformPianoTable`. -/
-private theorem uniformPiano_isPerfectlyPrivate :
-    (pianoWithTables 1 1 (Fin 1) (Fin 2)
-      (uniformPianoTable 1 1 (Fin 1) (Fin 2))).IsPerfectlyPrivateWith
-      (ProbComp.uniform (Fin 1 → Fin 2)) :=
-  isPerfectlyPrivateWith_pianoWithTables_uniform 1 1 (Fin 1) (Fin 2)
 
 /-- `pianoWithTables` concrete `1/4` adaptive privacy over arbitrary `Within`. -/
 private theorem biasedPiano_indistinguishable {Resource : Type*}
@@ -259,21 +230,56 @@ private theorem biasedPiano_indistinguishable {Resource : Type*}
   indistinguishableWithin_pianoWithTables_of_closeTo (fun _ => biasedPianoTable) (fun _ => 1 / 4)
     (fun _ => closeTo_biasedPianoTable)
 
-/-- Exact single-parameter table advantage witness exercising
+/-- Non-zero (`1/4`) single-parameter table advantage witness at `k = 1` exercising
 `privacyAdvantage_pianoWithTables_eq`. -/
-private theorem biasedPiano_privacyAdvantage_zero_queries {St : Type}
-    (adv : AdaptiveServer (Fin 1 × Fin 2) (Fin 1 → Fin 2) Bool St)
-    (finalize : St → Bool) (db : Fin 1 × Fin 2 → Bool) (st₀ : St) :
+private theorem biasedPiano_privacyAdvantage_eq_quarter :
+    let adv : AdaptiveServer (Fin 1 × Fin 2) (Fin 1 → Fin 2) Bool Bool :=
+      { chooseQuery := fun st => pure (st, ((0 : Fin 1), (0 : Fin 2)))
+        onQuery := fun _ q => pure (q 0 == 0, false) }
     (pianoWithTables 1 1 (Fin 1) (Fin 2) biasedPianoTable).privacyAdvantage
-        (ProbComp.uniform (Fin 1 → Fin 2)) adv finalize db 0 st₀ = 0 := by
+        (ProbComp.uniform (Fin 1 → Fin 2)) adv id (fun _ => false) 1 false = 1 / 4 := by
+  intro adv
   rw [privacyAdvantage_pianoWithTables_eq]
-  have hconst :
+  have hdist :
       adaptiveServerToSeedDistinguisher (Piano.pianoIdealScheme 1 1 (Fin 1) (Fin 2))
           (fun db (tbl : PianoTable 1 1 (Fin 1) (Fin 2)) =>
             Piano.streamPreprocess db tbl.primarySets tbl.replOffsets tbl.backupSets)
-          adv finalize db 0 st₀ =
-        fun _ => PMF.pure (finalize st₀) := funext fun _ => by
-    simp [adaptiveServerToSeedDistinguisher, Scheme.realAdaptiveFrom]
-  rw [hconst, PMF.bind_const, PMF.bind_const, Game.advantage_self]
+          adv id (fun _ => false) 1 false =
+        fun tbl => PMF.pure (tbl.replOffsets 0 0 == 0) := funext fun tbl => by
+    simp only [adaptiveServerToSeedDistinguisher, Scheme.realAdaptiveFrom, Scheme.realAdaptiveStep,
+      Piano.pianoIdealScheme, Piano.streamPreprocess, Piano.streamUpTo, adv,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
+      PMF.pure_map, Nat.zero_lt_succ, ↓reduceDIte]
+    cases Piano.findHint tbl.primarySets (0, 0) <;>
+      simp [Piano.replaceInChunk, PMF.pure_bind]
+  rw [hdist]
+  have hreal :
+      ((ProbComp.eval biasedPianoTable).bind fun tbl =>
+          PMF.pure (tbl.replOffsets 0 0 == 0)) =
+        ProbComp.eval quarterTrueBool := by
+    simp only [biasedPianoTable, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind]
+    rw [PMF.bind_const]
+    have hdec : ∀ b : Bool, ((if b then (0 : Fin 2) else 1) == 0) = b := fun b => by
+      cases b <;> decide
+    trans (ProbComp.eval quarterTrueBool).bind fun b => PMF.pure b
+    · congr 1 with b : 1
+      rw [PMF.bind_const, hdec b]
+    · exact PMF.bind_pure _
+  have hideal :
+      ((ProbComp.eval (uniformPianoTable 1 1 (Fin 1) (Fin 2))).bind fun tbl =>
+          PMF.pure (tbl.replOffsets 0 0 == 0)) =
+        PMF.uniformOfFintype Bool := by
+    simp only [uniformPianoTable, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind]
+    rw [PMF.bind_const]
+    trans (PMF.uniformOfFintype (Fin 1 → Fin 1 → Fin 2)).bind fun repl =>
+        PMF.pure (pianoReplEquiv repl)
+    · congr 1 with repl : 1
+      rw [PMF.bind_const]
+      rfl
+    · exact (Cslib.Probability.PMF.uniformOfFintype_bind_bijective pianoReplEquiv.bijective
+        fun _ => rfl).trans (PMF.bind_pure _)
+  rw [hreal, hideal, advantage_quarterTrueBool_uniform]
 
 end CslibFrontierTests.Crypto.ConcretePirPreprocessing

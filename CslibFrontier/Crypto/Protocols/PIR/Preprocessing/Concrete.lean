@@ -152,16 +152,17 @@ theorem closeTo_realAdaptiveFrom_of_closeTo {ι H R Q A St : Type}
 /-- Pointwise query closeness and shared reconstruction/refresh imply one-step adaptive view
 closeness. -/
 theorem closeTo_realAdaptiveStep_of_query {ι H R Q A St : Type}
-    (P₁ P₂ : Scheme ι H R Q A) (adv : AdaptiveServer ι Q A St) {ε₁ : ℝ≥0∞}
-    (hquery : ∀ h i, CloseTo (ProbComp.eval (P₁.query h i)) (ProbComp.eval (P₂.query h i)) ε₁)
-    (hrec : P₁.reconstruct = P₂.reconstruct) (href : P₁.refresh = P₂.refresh)
-    (h : H) (st : St) :
+    (P₁ P₂ : Scheme ι H R Q A) (adv : AdaptiveServer ι Q A St) {ε₁ : ℝ≥0∞} (h : H)
+    (hquery : ∀ i, CloseTo (ProbComp.eval (P₁.query h i)) (ProbComp.eval (P₂.query h i)) ε₁)
+    (hrec : P₁.reconstruct = P₂.reconstruct)
+    (href : ∀ i r b, ProbComp.eval (P₁.refresh h i r b) = ProbComp.eval (P₂.refresh h i r b))
+    (st : St) :
     CloseTo (ProbComp.eval (P₁.realAdaptiveStep adv h st))
       (ProbComp.eval (P₂.realAdaptiveStep adv h st)) ε₁ := by
   simp only [Scheme.realAdaptiveStep, ProbComp.eval_bind, ProbComp.eval_pure]
   refine CloseTo.bind_right _ fun p _ => ?_
-  rw [hrec, href]
-  exact CloseTo.bind_left (hquery h p.2) _
+  simp_rw [hrec, href]
+  exact CloseTo.bind_left (hquery p.2) _
 
 /-- Combining preprocessing statistical closeness `ε₀` and per-step adaptive closeness `ε₁` gives
 overall `(ε₀ + k * ε₁)` closeness of `realAdaptiveView`. -/
@@ -198,8 +199,8 @@ theorem indistinguishableWithin_adaptiveRealGame_of_closeTo {ι H R Q A : ℕ �
     (advBundle.db n) (advBundle.k n) (advBundle.st₀ n)]
   have hclose := closeTo_realAdaptiveView_of_closeTo (P₁ n) (P₂ n) (advBundle.adv n)
     (advBundle.db n) (advBundle.k n) (advBundle.st₀ n) (hpre n (advBundle.db n))
-    (closeTo_realAdaptiveStep_of_query (P₁ n) (P₂ n) (advBundle.adv n) (hquery n) (hrec n)
-      (href n))
+    (fun h => closeTo_realAdaptiveStep_of_query (P₁ n) (P₂ n) (advBundle.adv n) h (hquery n h)
+      (hrec n) (fun _ _ _ => congrArg ProbComp.eval (by rw [href n])))
   have hadv :
       Game.advantage
         ((ProbComp.eval ((P₁ n).realAdaptiveView (advBundle.adv n) (advBundle.db n)
@@ -263,7 +264,8 @@ theorem eval_adaptiveServerToSeedDistinguisher {ι S H R Q A St : Type}
     Function.comp_def]
   rfl
 
-/-- Exact single-parameter seed-distinguishing identity (#6041, Theorems 3.2 and C.1): when
+/-- Exact single-parameter seed-distinguishing algebraic reduction step toward
+[ZhouParkZhengShi2024], Theorems 3.2 and C.1 (not computational PRF privacy, #6041): when
 `base.ofSeed idealSeed build` is perfectly private with simulator `sim`, the adaptive privacy
 advantage of `base.ofSeed realSeed build` equals the distinguishing advantage of
 `adaptiveServerToSeedDistinguisher` between `realSeed` and `idealSeed`. -/
@@ -394,10 +396,11 @@ theorem indistinguishableWithin_pianoWithTables_of_closeTo {Resource : Type*}
     (fun _n => isPerfectlyPrivateWith_pianoWithTables_uniform (M₁ _) (M₂ _) (Chunk _) (Offset _))
     hclose
 
-/-- Exact single-parameter table-distinguishing identity for `pianoWithTables` (#6041, Theorems 3.2
-and C.1): the adaptive privacy advantage of `pianoWithTables M₁ M₂ Chunk Offset tableDist` equals
-the seed-table distinguishing advantage of `adaptiveServerToSeedDistinguisher` between `tableDist`
-and `uniformPianoTable`. -/
+/-- Exact single-parameter table-distinguishing algebraic reduction step for `pianoWithTables`
+toward [ZhouParkZhengShi2024], Theorems 3.2 and C.1 (not computational PRF privacy, #6041): the
+adaptive privacy advantage of `pianoWithTables M₁ M₂ Chunk Offset tableDist` equals the
+seed-table distinguishing advantage of `adaptiveServerToSeedDistinguisher` between `tableDist` and
+`uniformPianoTable`. -/
 theorem privacyAdvantage_pianoWithTables_eq {M₁ M₂ : ℕ} {Chunk Offset St : Type}
     [Fintype Chunk] [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
     (tableDist : ProbComp (PianoTable M₁ M₂ Chunk Offset))
