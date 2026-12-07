@@ -374,8 +374,7 @@ theorem isBounded_dynHybridWrap {SID : Type} {n : ℕ} {In Out NetQ NetR SubIn S
     {M : Machine (dynPartySpec SID n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
     {t : ℕ} (h : M.IsBounded t) :
     (dynHybridWrap (NQ := NQ) (NR := NR) M).IsBounded (t + 1) :=
-  isBounded_hybridWrapWith h (fun hp => isQueryBounded_liftDynParty hp)
-    (fun _ _ => OracleComp.interpret_map _ _ _) (fun _ => .query _)
+  isBounded_hybridWrapWith h isQueryBounded_liftDynParty (fun _ => .query _)
 
 /-- Absorbing a `pρ`-bounded dynamic-SID hybrid protocol into a `pZ`-bounded environment gives
 query bound `(absorbPoly pZ pρ).eval κ`. -/
@@ -587,39 +586,41 @@ private theorem dyn_handle_swap {SID : Type} [DecidableEq SID] {n : ℕ}
         (dynParLiftAdversary S).runFrom
           (((routeCorrupt C (dynHybridWrap (NQ := RoutedNetQ n SubIn NQ₁)
             (NR := RoutedNetR SubOut NR₁) M)).handle q).run sρ) sS) := by
-  dsimp only [dynHybridWrap]
-  let S_h := dynHybridSimMachine (SID := SID) (In := In) (Out := Out) (NetQ := NetQ)
-    (NetR := NetR) S
-  let R₂ := routeCorrupt C (hybridWrapWith liftDynParty DynNetQ.split
-    (fun p => ProbOracleComp.query
-      (spec := SSP.dynSessionSpec SID (protocolSpec n SubIn SubOut
-        (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))) (p.1, Sum.inr p.2)) M)
-  refine routeCorrupt_hybridWrapWith_handle_swap (lift₁ := liftDynParty) (lift₂ := liftDynParty)
-    (fun _ _ => OracleComp.interpret_map _ _ _) (fun _ _ => OracleComp.interpret_map _ _ _)
-    DynNetQ.outer (fun _ => rfl)
-    (fun q => R₂.runFrom (((liftAdversary S_h).handle q).run sS) sρ)
-    (fun p => runFrom_dynParLiftAdversary_liftDynParty S p sS)
-    (fun p => runFrom_liftAdversary_handle_inl R₂ S_h p sS sρ)
-    (fun p => runFrom_liftRight_lift_map_query R₂ (.inl p) outerReply sS sρ) ?_ ?_ q
-  · intro q oq hq
-    rcases q with _ | ⟨_, _⟩
-    · cases hq
-      exact runFrom_liftRight_lift_map_query R₂ (.inr (.outer oq)) outerReply sS sρ
-    · cases hq
-  · intro q sq hq
-    rcases q with _ | ⟨sid, sq'⟩
-    · cases hq
-    · cases hq
-      exact (congrArg (fun p => R₂.runFrom (liftNet p) sρ)
-          (dynHybridSimMachine_handle_sub S sid sq' sS)).trans <|
-        (congrArg (R₂.runFrom · sρ) (Machine.liftRightProgram_map _ _ _)).trans <|
-        (Machine.runFrom_map R₂ _ _ sρ).trans <|
-        (congrArg _ (runFrom_routeCorrupt_hybridWrapWith_liftNet_sub C (DynNetQ.sub sid)
-          (fun q => (sid, q)) (fun _ => rfl) (((lazyInit S).handle sq').run (sS sid)) sρ)).trans <|
-        (Functor.map_map _ _ _).trans
-          ((Functor.map_map (Prod.map _root_.id (Function.update sS sid))
-            (fun x => ((Sum.inr (Sum.inr x.1), x.2), sρ)) _).symm.trans
-            (congrArg _ (Machine.runFrom_query (dynParLiftAdversary S) (sid, .inr sq') sS)).symm)
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | ⟨sid, q⟩
+  · erw [liftAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inl, routeCorrupt_handle_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · rfl
+    · erw [runFrom_dynParLiftAdversary_liftDynParty, Functor.map_map, Functor.map_map,
+        Functor.map_map]
+      rfl
+  · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · erw [Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty, Functor.map_map,
+        Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
+      rfl
+    · rfl
+  · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inr_inr, routeCorrupt_handle_inr_inr,
+      hybridWrapWith_handle_inr_inl (splitNet := DynNetQ.split) rfl sρ
+        (OracleComp.interpret_map _ _ _),
+      hybridWrapWith_handle_inr_inl (splitNet := DynNetQ.split) rfl sρ
+        (OracleComp.interpret_map _ _ _),
+      Machine.runFrom_map, Machine.runFrom_map, runFrom_dynParLiftAdversary_liftDynParty,
+      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
+      Functor.map_map, Functor.map_map]
+    rfl
+  · erw [liftAdversary_handle_inr, dynHybridSimMachine_handle_sub, Machine.liftRightProgram_map,
+      Machine.runFrom_map,
+      runFrom_routeCorrupt_hybridWrapWith_liftNet_sub C (DynNetQ.sub sid) (fun q => (sid, q))
+        (fun _ => rfl),
+      routeCorrupt_handle_inr_inr, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
+      Machine.runFrom_query, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
+      Functor.map_map, Functor.map_map]
+    rfl
 
 private theorem eval_exec_composeDyn_dynHybridSim_swapped {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}

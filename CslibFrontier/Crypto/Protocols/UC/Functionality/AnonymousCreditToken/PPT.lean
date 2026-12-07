@@ -594,15 +594,15 @@ private theorem actBackQ_decode_len (n : ℕ) (w : List Bool) :
     | .poll => 0
     | .deliverIssue rid => (encNat rid).length
     | .deliverSpend sid => (encNat sid).length) ≤ w.length
-  cases h0 : w.headD false
-  · simp only [Decoder.sum, h0, Bool.false_eq_true, ↓reduceIte, actBackQEquiv, Equiv.coe_fn_symm_mk]
-    exact Nat.zero_le _
-  · cases h1 : w.tail.headD false <;>
-    · simp only [Decoder.sum, h0, h1, Bool.false_eq_true, ↓reduceIte, actBackQEquiv,
-        Equiv.coe_fn_symm_mk]
+  dsimp only [Decoder.sum]
+  cases w.headD false
+  · exact Nat.zero_le _
+  · cases w.tail.headD false <;>
+    · change (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.length
       have ho : (encNat (Decoder.nat.decode w.tail.tail)).length ≤ w.tail.tail.length :=
         length_encNat_ofBits_le w.tail.tail
-      simp only [List.length_tail] at ho; omega
+      simp only [List.length_tail] at ho
+      omega
 
 private theorem fact_preserve_onInput_issuer (n : ℕ) (maxCredit ctxBound : ℕ → ℕ)
     (x : ACTInput) (s : ACTState n) (B : ℕ)

@@ -207,6 +207,11 @@ private theorem gLiftAdversary_handle_inl_inl
         (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (Sum.inl (Sum.inl p)) :=
   (StateT.run_lift _ s).trans (bind_pure_comp _ _)
 
+private theorem gLiftAdversary_handle_inl_inr
+    (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (q : AdvQ) (s : A.State) :
+    ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inl (Sum.inr q))).run s =
+      liftNetWithG ((A.handle q).run s) := rfl
+
 private theorem gLiftAdversary_handle_inr
     (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) (g : ιG) (s : A.State) :
     ((gLiftAdversary (n := n) (In := In) (Out := Out) A).handle (Sum.inr g)).run s =
@@ -983,21 +988,6 @@ private theorem gHybridSimMachine_handle_inr_inr
       (fun p => (Sum.inr (Sum.inr p.1), p.2)) <$> gLiftSubNet ((S.handle q).run s) :=
   (congrArg gLiftSubNet (StateT.run_map _ _ _)).trans (OracleComp.interpret_map _ _ _)
 
-private theorem runFrom_passRight_liftNetWithG_lift_map_query {σ : Type}
-    (M : Machine (protocolSpec n SubIn SubOut NQ NR ⊕ₒ GSpec)
-      (protocolSpec n In Out NetQ NetR))
-    (q : NetQ) (f : NetR → α) (sS : σ) (sM : M.State) :
-    (passRight M).runFrom
-        (liftNetWithG (n := n) (In := In) (Out := Out)
-          ((StateT.lift (f <$> ProbOracleComp.query (spec := netSpec NetQ NetR ⊕ₒ GSpec)
-            (.inl q))).run sS)) sM =
-      (fun x => ((f x.1, sS), x.2)) <$> (M.handle (.inr q)).run sM := by
-  rw [StateT.run_lift_map, liftNetWithG, OracleComp.interpret_map,
-    ProbOracleComp.interpret_query]
-  dsimp only
-  refine (Machine.runFrom_map (passRight M) _ _ sM).trans ?_
-  exact congrArg _ (Machine.runFrom_query (passRight M) (.inl (.inr q)) sM)
-
 private theorem handle_swap_g
     (C : Finset (Fin n))
     (M : Machine (partySpec n SubIn SubOut ⊕ₒ GSpec) (protocolSpec n In Out NetQ NetR))
@@ -1014,38 +1004,40 @@ private theorem handle_swap_g
           (((passRight (routeCorrupt C (gHybridWrap
             (NQ := RoutedNetQ n SubIn NQ₁) (NR := RoutedNetR SubOut NR₁) M))).handle q).run sρ)
           sS) := by
-  let S_h := gHybridSimMachine (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S
-  cases q with
-  | inl q₀ =>
-    dsimp only [gHybridWrap]
-    let R₂ := routeCorrupt C (hybridWrapWith liftPartyWithG (fun x => x)
-      (fun q => ProbOracleComp.query
-        (spec := protocolSpec n SubIn SubOut (RoutedNetQ n SubIn NQ₂)
-          (RoutedNetR SubOut NR₂) ⊕ₒ GSpec) (Sum.inl (Sum.inr q))) M)
-    refine routeCorrupt_hybridWrapWith_handle_swap (lift₁ := liftPartyWithG)
-      (lift₂ := liftPartyWithG) (fun _ _ => OracleComp.interpret_map _ _ _)
-      (fun _ _ => OracleComp.interpret_map _ _ _) Sum.inl (fun _ => rfl)
-      (fun q => (passRight R₂).runFrom (((gLiftAdversary S_h).handle (.inl q)).run sS) sρ)
-      (fun p => runFrom_gLiftAdversary_liftPartyWithG S p sS)
-      (fun p => (congrArg (fun prog => (passRight R₂).runFrom (α := Option Out × S.State) prog sρ)
-          (gLiftAdversary_handle_inl_inl S_h p sS)).trans
-        ((Machine.runFrom_map (passRight R₂) _ _ sρ).trans
-          (congrArg _ (Machine.runFrom_query (passRight R₂) (.inl (.inl p)) sρ))))
-      (fun p => runFrom_passRight_liftNetWithG_lift_map_query R₂ (.inl p) outerReply sS sρ)
-      ?_ ?_ q₀
-    · rintro _ oq rfl
-      exact runFrom_passRight_liftNetWithG_lift_map_query R₂ (.inr (.inl oq)) outerReply sS sρ
-    · rintro _ sq rfl
-      exact (congrArg (fun p => (passRight R₂).runFrom (liftNetWithG p) sρ)
-          (gHybridSimMachine_handle_inr_inr S sq sS)).trans <|
-        (congrArg ((passRight R₂).runFrom · sρ) (OracleComp.interpret_map _ _ _)).trans <|
-        (Machine.runFrom_map (passRight R₂) _ _ sρ).trans <|
-        (congrArg _ (runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C M
-          ((S.handle sq).run sS) sρ)).trans <|
-        (Functor.map_map _ _ _).trans
-          (congrArg _ (Machine.runFrom_query (gLiftAdversary S) (.inl (.inr sq)) sS)).symm
-  | inr g =>
-    dsimp only [S_h, gLiftAdversary, passRight, StateT.run, StateT.lift, MonadLift.monadLift]
+  -- The outer wrapper types differ syntactically between LHS and RHS, so `erw` unfolds them.
+  rcases q with (⟨i, x⟩ | ⟨i, x⟩ | q | q) | g
+  · erw [gLiftAdversary_handle_inl_inl, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inl, routeCorrupt_handle_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · rfl
+    · erw [runFrom_gLiftAdversary_liftPartyWithG S, Functor.map_map, Functor.map_map,
+        Functor.map_map]
+      rfl
+  · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
+      Machine.runFrom_query, routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S, Functor.map_map,
+        Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
+      rfl
+    · rfl
+  · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
+      Machine.runFrom_query, routeCorrupt_handle_inr_inr C, routeCorrupt_handle_inr_inr C,
+      hybridWrapWith_handle_inr_inl (lift := liftPartyWithG) (splitNet := fun x => x) rfl sρ
+        (OracleComp.interpret_map _ _ _),
+      hybridWrapWith_handle_inr_inl (lift := liftPartyWithG) (splitNet := fun x => x) rfl sρ
+        (OracleComp.interpret_map _ _ _),
+      Machine.runFrom_map, Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S,
+      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map,
+      Functor.map_map, Functor.map_map]
+    rfl
+  · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inr, liftNetWithG_map,
+      Machine.runFrom_map, runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C,
+      routeCorrupt_handle_inr_inr C, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
+      Machine.runFrom_query, gLiftAdversary_handle_inl_inr, Functor.map_map, Functor.map_map,
+      Functor.map_map, Functor.map_map, Functor.map_map]
+    rfl
+  · dsimp only [gLiftAdversary, gHybridSimMachine, passRight, StateT.run, StateT.lift,
+      MonadLift.monadLift]
     simp only [bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query, StateT.run,
       StateT.lift, Functor.map_map]
     rfl
@@ -1122,8 +1114,8 @@ private theorem isQueryBounded_gLiftSubNet
 private theorem isBounded_gHybridWrap
     {M : Machine (partySpec n SubIn SubOut ⊕ₒ GSpec) (protocolSpec n In Out NetQ NetR)} {t : ℕ}
     (h : M.IsBounded t) : (gHybridWrap (NQ := NQ) (NR := NR) M).IsBounded (t + 1) :=
-  isBounded_hybridWrapWith h (fun hp => isQueryBounded_liftPartyWithG hp)
-    (fun _ _ => OracleComp.interpret_map _ _ _) (fun _ => .query _)
+  isBounded_hybridWrapWith (lift := liftPartyWithG (NetQ := NQ) (NetR := NR))
+    (splitNet := fun x => x) h (fun hp => isQueryBounded_liftPartyWithG hp) (fun _ => .query _)
 
 /-- The absorbed environment `gAbsorbHybrid C ρ Z` has budget `absorbPoly pZ pρ`. -/
 theorem gAbsorbHybrid_polyBounded (C : Finset (Fin n))

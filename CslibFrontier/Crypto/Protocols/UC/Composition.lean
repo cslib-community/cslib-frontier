@@ -95,12 +95,12 @@ operation that replaces many sessions in one step.
   `Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftParty`,
   `Cslib.Crypto.Protocols.UC.closeEval_runFrom_liftParty_sample_bind`: `liftParty` commutes with
   program constructors and closed machine runs.
-* `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inl`,
+* `Cslib.Crypto.Protocols.UC.hybridWrapWith_handle_inr_inl`,
+  `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inl`,
   `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inr_inl`,
   `Cslib.Crypto.Protocols.UC.hybridWrap_handle_inr_inr`,
-  `Cslib.Crypto.Protocols.UC.isBounded_hybridWrapWith`,
-  `Cslib.Crypto.Protocols.UC.routeCorrupt_hybridWrapWith_handle_swap`: handler equations, budget
-  bounds, and shared activation-swap lemma for `hybridWrapWith` / `hybridWrap`.
+  `Cslib.Crypto.Protocols.UC.isBounded_hybridWrapWith`: handler equations and budget bounds for
+  `hybridWrapWith` / `hybridWrap`.
 * `Cslib.Crypto.Protocols.UC.exec_compose_dummy`,
   `Cslib.Crypto.Protocols.UC.eval_exec_compose_hybridSim`,
   `Cslib.Crypto.Protocols.UC.advantage_compose`: absorbing the hybrid protocol into the environment.
@@ -479,18 +479,20 @@ variable {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type} {CompNetQ SubQ N
   {splitNet : CompNetQ → NetQ ⊕ SubQ} {subQuery : SubQ → ProbOracleComp O NR}
   {M : Machine I (protocolSpec n In Out NetQ NetR)}
 
-private theorem hybridWrapWith_handle_inl (p : Fin n × In) (s : M.State) :
-    ((hybridWrapWith lift splitNet subQuery M).handle (.inl p)).run s =
-      lift ((M.handle (.inl p)).run s) := rfl
-
-private theorem hybridWrapWith_handle_inr_inl
-    (hlift_map : ∀ {α β : Type} (f : α → β) (p : ProbOracleComp I α), lift (f <$> p) = f <$> lift p)
-    {q : CompNetQ} {oq : NetQ} (hq : splitNet q = .inl oq) (s : M.State) :
+/-- Outer-network handler equation for `hybridWrapWith` when `lift` commutes with `Functor.map`
+on the outer-network activation. -/
+theorem hybridWrapWith_handle_inr_inl
+    {q : CompNetQ} {oq : NetQ} (hq : splitNet q = .inl oq) (s : M.State)
+    (hlift_map :
+      lift ((fun p : NetR × M.State => (Sum.inl (β := NR) p.1, p.2)) <$>
+          (M.handle (.inr oq)).run s) =
+        (fun p : NetR × M.State => (Sum.inl (β := NR) p.1, p.2)) <$>
+          lift ((M.handle (.inr oq)).run s)) :
     ((hybridWrapWith lift splitNet subQuery M).handle (.inr q)).run s =
       (fun p => (Sum.inl p.1, p.2)) <$> lift ((M.handle (.inr oq)).run s) := by
   dsimp only [hybridWrapWith]
   rw [hq]
-  exact (congrArg lift (StateT.run_map _ _ _)).trans (hlift_map _ _)
+  exact (congrArg lift (StateT.run_map _ _ _)).trans hlift_map
 
 private theorem hybridWrapWith_handle_inr_inr
     {q : CompNetQ} {sq : SubQ} (hq : splitNet q = .inr sq) (s : M.State) :
@@ -539,12 +541,11 @@ theorem runFrom_routeCorrupt_hybridWrapWith_liftNet_sub {ιK : Type}
   exact map_subReply_routeCorrupt_hybridWrapWith_handle_inr_inr C (hsplit q) s
 
 /-- Wrapping a `t`-bounded hybrid machine via `hybridWrapWith` gives a `(t + 1)`-bounded machine
-whenever `lift` preserves query bounds and maps, and each forwarded subroutine network query makes
-at most one call. -/
+whenever `lift` preserves `t`-query bounds and each forwarded subroutine network query makes at
+most one call. -/
 theorem isBounded_hybridWrapWith {t : ℕ} (hM : M.IsBounded t)
-    (hlift : ∀ {α : Type} {p : ProbOracleComp I α} {m : ℕ},
-      p.IsQueryBounded m → (lift p).IsQueryBounded m)
-    (hlift_map : ∀ {α β : Type} (f : α → β) (p : ProbOracleComp I α), lift (f <$> p) = f <$> lift p)
+    (hlift : ∀ {α : Type} {p : ProbOracleComp I α},
+      p.IsQueryBounded t → (lift p).IsQueryBounded t)
     (hsub : ∀ sq, (subQuery sq).IsQueryBounded 1) :
     (hybridWrapWith lift splitNet subQuery M).IsBounded (t + 1) := by
   refine ⟨hM.1.mono (Nat.le_succ t), fun q s => ?_⟩
@@ -552,9 +553,12 @@ theorem isBounded_hybridWrapWith {t : ℕ} (hM : M.IsBounded t)
   · exact (hlift (hM.2 (.inl p) s)).mono (Nat.le_succ t)
   · cases hq : splitNet q with
     | inl oq =>
-      rw [hybridWrapWith_handle_inr_inl hlift_map hq s]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((hlift (hM.2 (.inr oq) s)).mono (Nat.le_succ t))
+      dsimp only [hybridWrapWith]
+      rw [hq]
+      change (lift ((Sum.inl <$> M.handle (.inr oq)).run s)).IsQueryBounded (t + 1)
+      rw [StateT.run_map]
+      exact (hlift ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hM.2 (.inr oq) s))).mono
+        (Nat.le_succ t)
     | inr sq =>
       rw [hybridWrapWith_handle_inr_inr hq s]
       exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hsub sq)).mono (Nat.le_add_left 1 t)
@@ -574,7 +578,8 @@ theorem hybridWrap_handle_inr_inl
     (s : M.State) :
     ((hybridWrap (NQ := NQ) (NR := NR) M).handle (.inr (.inl q))).run s =
       (fun p => (Sum.inl p.1, p.2)) <$> liftParty ((M.handle (.inr q)).run s) :=
-  hybridWrapWith_handle_inr_inl (splitNet := fun x => x) (subQuery := queryAdv) liftParty_map rfl s
+  hybridWrapWith_handle_inr_inl (splitNet := fun x => x) (subQuery := queryAdv) rfl s
+    (liftParty_map _ _)
 
 /-- Subroutine network handler equation for `hybridWrap`. -/
 theorem hybridWrap_handle_inr_inr
@@ -593,108 +598,6 @@ private theorem hybridSimMachine_handle_inr_inr
         (.inr (.inr q))).run s =
       (fun p => (Sum.inr (Sum.inr p.1), p.2)) <$> liftSubNet ((S.handle q).run s) :=
   (congrArg liftSubNet (StateT.run_map _ _ _)).trans (OracleComp.interpret_map _ _ _)
-
-/-- Running a party query through `liftAdversary A` and `M` evaluates `M.handle (.inl p)` without
-changing `A`'s state. -/
-theorem runFrom_liftAdversary_handle_inl {AdvQ AdvR ιO : Type} {O : ιO → Type}
-    (M : Machine O (protocolSpec n In Out NetQ NetR))
-    (A : Machine (netSpec NetQ NetR) (netSpec AdvQ AdvR)) (p : Fin n × In) (sS : A.State)
-    (sM : M.State) :
-    M.runFrom (((liftAdversary (n := n) (In := In) (Out := Out) A).handle (.inl p)).run sS) sM =
-      (fun x => ((x.1, sS), x.2)) <$> (M.handle (.inl p)).run sM := by
-  refine (congrArg (fun prog => M.runFrom (α := Option Out × A.State) prog sM)
-    (liftAdversary_handle_inl A p sS)).trans ?_
-  rw [Machine.runFrom_map, Machine.runFrom_query]
-  rfl
-
-/-- Running a single right-port query lifted by `StateT.lift (f <$> query q)` through
-`Machine.liftRightProgram L` against `M` invokes `M.handle (.inr q)` and maps the reply by `f`. -/
-theorem runFrom_liftRight_lift_map_query {ιE ιL ιR σ : Type} {E : ιE → Type}
-    {L : ιL → Type} {R : ιR → Type} (M : Machine E (L ⊕ₒ R)) (q : ιR) (f : R q → α)
-    (sS : σ) (sM : M.State) :
-    M.runFrom (Machine.liftRightProgram L ((StateT.lift (f <$> ProbOracleComp.query q)).run sS))
-        sM =
-      (fun x => ((f x.1, sS), x.2)) <$> (M.handle (.inr q)).run sM := by
-  rw [StateT.run_lift_map, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
-    Machine.runFrom_map, Machine.runFrom_query]
-  rfl
-
-/-- Shared four-case activation swap for a routed `hybridWrapWith` machine against a composed
-simulator activation `lhs` and subroutine simulator `B`. Covers single-session, global-setup
-(`passRight`), and multi-session hybrid composition. -/
-theorem routeCorrupt_hybridWrapWith_handle_swap
-    {ιI ιO₁ ιO₂ : Type} {I : ιI → Type} {O₁ : ιO₁ → Type} {O₂ : ιO₂ → Type}
-    {CompNetQ₁ CompNetQ₂ SubQ₁ SubQ₂ SubR₁ SubR₂ : Type}
-    {lift₁ : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O₁ α}
-    {lift₂ : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O₂ α}
-    (hlift₁_map : ∀ {α β : Type} (f : α → β) (p : ProbOracleComp I α),
-      lift₁ (f <$> p) = f <$> lift₁ p)
-    (hlift₂_map : ∀ {α β : Type} (f : α → β) (p : ProbOracleComp I α),
-      lift₂ (f <$> p) = f <$> lift₂ p)
-    {split₁ : CompNetQ₁ → NetQ ⊕ SubQ₁} {split₂ : CompNetQ₂ → NetQ ⊕ SubQ₂}
-    {subQ₁ : SubQ₁ → ProbOracleComp O₁ SubR₁} {subQ₂ : SubQ₂ → ProbOracleComp O₂ SubR₂}
-    (embedOuter : NetQ → CompNetQ₂) (hsplit_outer : ∀ oq, split₂ (embedOuter oq) = .inl oq)
-    {C : Finset (Fin n)} {M : Machine I (protocolSpec n In Out NetQ NetR)}
-    {B : Machine O₂ O₁} {sρ : M.State} {sS : B.State}
-    (lhs : (q : (Fin n × In) ⊕ RoutedNetQ n In CompNetQ₁) →
-      ProbOracleComp O₂
-        ((protocolSpec n In Out (RoutedNetQ n In CompNetQ₁)
-          (RoutedNetR Out (NetR ⊕ SubR₁)) q × B.State) × M.State))
-    (hB_lift : ∀ {α : Type} (p : ProbOracleComp I α),
-      B.runFrom (lift₁ p) sS = (fun a => (a, sS)) <$> lift₂ p)
-    (hA_party : ∀ p : Fin n × In,
-      lhs (.inl p) = (fun x : Option Out × M.State => ((x.1, sS), x.2)) <$>
-        ((routeCorrupt C (hybridWrapWith lift₂ split₂ subQ₂ M)).handle (.inl p)).run sρ)
-    (hA_corrupt : ∀ p : Fin n × In,
-      lhs (.inr (.inl p)) =
-        (fun x : RoutedNetR Out (NetR ⊕ SubR₂) × M.State => ((outerReply x.1, sS), x.2)) <$>
-          ((routeCorrupt C (hybridWrapWith lift₂ split₂ subQ₂ M)).handle (.inr (.inl p))).run sρ)
-    (hA_outer : ∀ (q : CompNetQ₁) (oq : NetQ), split₁ q = .inl oq →
-      lhs (.inr (.inr q)) =
-        (fun x : RoutedNetR Out (NetR ⊕ SubR₂) × M.State => ((outerReply x.1, sS), x.2)) <$>
-          ((routeCorrupt C (hybridWrapWith lift₂ split₂ subQ₂ M)).handle
-            (.inr (.inr (embedOuter oq)))).run sρ)
-    (hA_sub : ∀ (q : CompNetQ₁) (sq : SubQ₁), split₁ q = .inr sq →
-      lhs (.inr (.inr q)) =
-        (fun x => ((Sum.inr (Sum.inr x.1), x.2), sρ)) <$> B.runFrom (subQ₁ sq) sS)
-    (q : (Fin n × In) ⊕ RoutedNetQ n In CompNetQ₁) :
-    Equiv.prodAssoc _ B.State M.State <$> lhs q =
-      Prod.map _root_.id Prod.swap <$> (Equiv.prodAssoc _ M.State B.State <$>
-        B.runFrom (α := _ × M.State)
-          (((routeCorrupt C (hybridWrapWith lift₁ split₁ subQ₁ M)).handle q).run sρ) sS) := by
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
-  · rw [hA_party, routeCorrupt_handle_inl, routeCorrupt_handle_inl]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · simp only [map_pure, Machine.runFrom_pure]
-      rfl
-    · rw [hybridWrapWith_handle_inl (splitNet := split₁) (subQuery := subQ₁),
-        hybridWrapWith_handle_inl (splitNet := split₂) (subQuery := subQ₂), hB_lift]
-      simp only [Functor.map_map]
-      rfl
-  · rw [hA_corrupt, routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · rw [hybridWrapWith_handle_inl (splitNet := split₁) (subQuery := subQ₁),
-        hybridWrapWith_handle_inl (splitNet := split₂) (subQuery := subQ₂),
-        Machine.runFrom_map, hB_lift]
-      simp only [Functor.map_map]
-      rfl
-    · simp only [map_pure, Machine.runFrom_pure]
-      rfl
-  · cases hq : split₁ q with
-    | inl oq =>
-      rw [hA_outer q oq hq, routeCorrupt_handle_inr_inr, routeCorrupt_handle_inr_inr,
-        hybridWrapWith_handle_inr_inl hlift₁_map hq sρ,
-        hybridWrapWith_handle_inr_inl hlift₂_map (hsplit_outer oq) sρ]
-      dsimp only [protocolSpec, netSpec, OracleSpec.sum, Sum.elim]
-      rw [Machine.runFrom_map, Machine.runFrom_map, hB_lift]
-      simp only [Functor.map_map]
-      rfl
-    | inr sq =>
-      rw [hA_sub q sq hq, routeCorrupt_handle_inr_inr, hybridWrapWith_handle_inr_inr hq sρ]
-      dsimp only [protocolSpec, netSpec, OracleSpec.sum, Sum.elim]
-      rw [Machine.runFrom_map, Machine.runFrom_map]
-      simp only [Functor.map_map]
-      rfl
 
 /-- Behind a closed machine, the order in which two independent initial states are sampled does
 not change the output distribution. -/
@@ -735,26 +638,39 @@ private theorem handle_swap
         (liftAdversary (n := n) (In := SubIn) (Out := SubOut) S).runFrom
           (((routeCorrupt C (hybridWrap (NQ := RoutedNetQ n SubIn NQ₁)
             (NR := RoutedNetR SubOut NR₁) M)).handle q).run sρ) sS) := by
-  dsimp only [hybridWrap]
-  let R₂ := routeCorrupt C (hybridWrapWith (NR := RoutedNetR SubOut NR₂)
-    liftParty (fun x => x) (queryAdv (AdvQ := RoutedNetQ n SubIn NQ₂)) M)
-  refine routeCorrupt_hybridWrapWith_handle_swap
-    liftParty_map liftParty_map Sum.inl (fun _ => rfl)
-    (fun q => R₂.runFrom (((liftAdversary (hybridSimMachine S)).handle q).run sS) sρ)
-    (fun p => runFrom_liftAdversary_liftParty S p sS)
-    (fun p => runFrom_liftAdversary_handle_inl R₂ (hybridSimMachine S) p sS sρ)
-    (fun p => runFrom_liftRight_lift_map_query R₂ (.inl p) outerReply sS sρ) ?_ ?_ q
-  · rintro _ oq rfl
-    exact runFrom_liftRight_lift_map_query R₂ (.inr (.inl oq)) outerReply sS sρ
-  · rintro _ sq rfl
-    exact (congrArg (fun p => R₂.runFrom (liftNet p) sρ)
-        (hybridSimMachine_handle_inr_inr S sq sS)).trans <|
-      (congrArg (R₂.runFrom · sρ) (Machine.liftRightProgram_map _ _ _)).trans <|
-      (Machine.runFrom_map R₂ _ _ sρ).trans <|
-      (congrArg _ (runFrom_routeCorrupt_hybridWrapWith_liftNet_sub C Sum.inr _root_.id
-        (fun _ => rfl) ((S.handle sq).run sS) sρ)).trans <|
-      (Functor.map_map _ _ _).trans
-        (congrArg _ (Machine.runFrom_query (liftAdversary S) (.inr sq) sS)).symm
+  -- The states of the two sides live in differently wrapped machines, so `erw` bridges the
+  -- definitionally equal `.State` projections.
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q | q
+  · erw [liftAdversary_handle_inl, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inl, routeCorrupt_handle_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · rfl
+    · erw [hybridWrap_handle_inl, hybridWrap_handle_inl, runFrom_liftAdversary_liftParty,
+        Functor.map_map, Functor.map_map, Functor.map_map]
+      rfl
+  · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · erw [hybridWrap_handle_inl, hybridWrap_handle_inl, Machine.runFrom_map,
+        runFrom_liftAdversary_liftParty, Functor.map_map, Functor.map_map, Functor.map_map,
+        Functor.map_map, Functor.map_map]
+      rfl
+    · rfl
+  · erw [liftAdversary_handle_inr, StateT.run_lift_map, Machine.liftRightProgram_map,
+      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
+      routeCorrupt_handle_inr_inr, routeCorrupt_handle_inr_inr, hybridWrap_handle_inr_inl,
+      hybridWrap_handle_inr_inl, Machine.runFrom_map, Machine.runFrom_map,
+      runFrom_liftAdversary_liftParty, Functor.map_map, Functor.map_map, Functor.map_map,
+      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
+    rfl
+  · erw [liftAdversary_handle_inr, hybridSimMachine_handle_inr_inr, Machine.liftRightProgram_map,
+      Machine.runFrom_map,
+      runFrom_routeCorrupt_hybridWrapWith_liftNet_sub C Sum.inr _root_.id (fun _ => rfl),
+      routeCorrupt_handle_inr_inr, hybridWrap_handle_inr_inr, Machine.runFrom_map,
+      Machine.runFrom_map, Machine.runFrom_query, liftAdversary_handle_inr, Functor.map_map,
+      Functor.map_map, Functor.map_map, Functor.map_map, Functor.map_map]
+    rfl
 
 /-- Linking a program against `X₁.comp Y₁`, or against `Y₂.comp X₂` with the component state
 spaces reversed via `fX` and `fY`, gives the same closed behaviour behind any closed machine `R`,
@@ -850,8 +766,7 @@ activation: a query for the subroutine's network port is one call. -/
 theorem isBounded_hybridWrap
     {M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)} {t : ℕ}
     (h : M.IsBounded t) : (hybridWrap (NQ := NQ) (NR := NR) M).IsBounded (t + 1) :=
-  isBounded_hybridWrapWith h (fun hp => isQueryBounded_liftParty hp)
-    (fun f p => liftParty_map f p) (fun _ => .query _)
+  isBounded_hybridWrapWith h isQueryBounded_liftParty (fun _ => .query _)
 
 /-- Corruption routing adds no call. -/
 theorem isBounded_routeCorrupt {ιI : Type} {I : ιI → Type} (C : Finset (Fin n))
