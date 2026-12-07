@@ -12,22 +12,28 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
 import CslibFrontier.Crypto.Protocols.BCS.ROM.VerifyBounds
 
 /-!
-# Concrete `(t_FS, Q_MT)` `Game.SuccWithin` Security for the BCS Transform in the ROM
+# Concrete `Game.SuccWithin` Security for the BCS Transform in the ROM
 
 This module packages the adaptive two-channel random-oracle BCS soundness bounds of
 `CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness` into `Cslib.Crypto.Game.SuccWithin` concrete
-security statements over `ℝ≥0`, together with explicit Fiat–Shamir and Merkle-tree query cost
-predicates:
+security statements over `ℝ≥0`, together with named-field Fiat–Shamir and Merkle-tree query
+budget structures and predicates:
 
-* `Cslib.Crypto.Protocols.BCS.BCSWithinCost`: combined Fiat–Shamir / soundness-verifier Merkle
-  budget `(t_FS, Q_MT)` on `bcsSoundnessProg`.
-* `Cslib.Crypto.Protocols.BCS.BCSWithinProverVerifierCost`: separate prover Merkle budget `t_MT`,
-  Fiat–Shamir budget `t_FS`, and Merkle opening path-length cap `L_path` (`(t_MT, t_FS, L_path)`).
+* `Cslib.Crypto.Protocols.BCS.BCSBudget`: combined Fiat–Shamir / soundness-verifier Merkle budget
+  `{ tFS, qMT }`.
+* `Cslib.Crypto.Protocols.BCS.BCSProverVerifierBudget`: separate prover Fiat–Shamir budget `tFS`,
+  prover Merkle budget `tMT`, and Merkle opening path-length cap `pathLen` `{ tFS, tMT, pathLen }`.
+* `Cslib.Crypto.Protocols.BCS.BCSWithinCost`: combined `BCSBudget` cost predicate on
+  `bcsSoundnessProg`.
+* `Cslib.Crypto.Protocols.BCS.BCSWithinProverVerifierCost`: split prover/verifier cost predicate
+  on `BCSProverVerifierBudget`.
 * `Cslib.Crypto.Protocols.BCS.bcsROMErrorNN`: closed-form `ℝ≥0` two-channel BCS ROM soundness
   error expression (`0 < cardChal` expected, as guaranteed by `[Nonempty Chal]`).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.BCS.BCSBudget`
+* `Cslib.Crypto.Protocols.BCS.BCSProverVerifierBudget`
 * `Cslib.Crypto.Protocols.BCS.BCSWithinCost`
 * `Cslib.Crypto.Protocols.BCS.BCSWithinProverVerifierCost`
 * `Cslib.Crypto.Protocols.BCS.bcsROMErrorNN`
@@ -36,9 +42,9 @@ predicates:
 
 * `Cslib.Crypto.Protocols.BCS.bcsROMErrorNN_coe`: exact coercion to `ℝ≥0∞` when `0 < cardChal`.
 * `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_succWithin`: generic concrete `Game.SuccWithin`
-  bound for any round-by-round sound `PublicCoinIOP` under combined budgets `(t_FS, Q_MT)`.
+  bound for any round-by-round sound `PublicCoinIOP` under combined `BCSBudget`.
 * `Cslib.Crypto.Protocols.BCS.bcsROMSoundness_prover_verifier_succWithin`: generic concrete
-  `Game.SuccWithin` bound under split prover/verifier budgets `(t_MT, t_FS, L_path)`.
+  `Game.SuccWithin` bound under split `BCSProverVerifierBudget`.
 
 ## References
 
@@ -54,24 +60,41 @@ namespace Cslib.Crypto.Protocols.BCS
 open scoped ENNReal NNReal
 open Cslib.Crypto Cslib.OracleComp Cslib.Probability
 
-/-- Combined Fiat–Shamir query budget `t_FS` and soundness-verifier Merkle budget `Q_MT` for
-compiled BCS ROM provers against a public-coin IOP `iop`. -/
+/-- Combined Fiat–Shamir random-oracle query budget `tFS` and soundness-verifier Merkle query
+budget `qMT` for `BCSWithinCost`. -/
+structure BCSBudget where
+  /-- Prover Fiat–Shamir random-oracle query budget. -/
+  tFS : ℕ
+  /-- Whole-game soundness-verifier Merkle random-oracle query budget. -/
+  qMT : ℕ
+
+/-- Split prover Fiat–Shamir query budget `tFS`, prover Merkle query budget `tMT`, and Merkle
+opening path-length cap `pathLen` for `BCSWithinProverVerifierCost`. -/
+structure BCSProverVerifierBudget where
+  /-- Prover Fiat–Shamir random-oracle query budget. -/
+  tFS : ℕ
+  /-- Prover Merkle random-oracle query budget. -/
+  tMT : ℕ
+  /-- Maximum Merkle opening path length across proof openings. -/
+  pathLen : ℕ
+
+/-- Combined Fiat–Shamir query budget `budget.tFS` and soundness-verifier Merkle budget
+`budget.qMT` for compiled BCS ROM provers against a public-coin IOP `iop`. -/
 @[expose] def BCSWithinCost {r d : ℕ} {Stmt Wit Sym Chal : Type}
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (lang : Set Stmt) (_σ : ℕ) (budget : ℕ × ℕ)
+    (lang : Set Stmt) (_σ : ℕ) (budget : BCSBudget)
     (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) : Prop :=
-  IsCostBounded bcsFSCost P budget.1 ∧
-    IsCostBounded bcsMTCost (bcsSoundnessProg iop encSym lang P) budget.2
+  IsCostBounded bcsFSCost P budget.tFS ∧
+    IsCostBounded bcsMTCost (bcsSoundnessProg iop encSym lang P) budget.qMT
 
-/-- Split prover Merkle budget `t_MT`, Fiat–Shamir query budget `t_FS`, and Merkle opening path
-length cap `L_path` for `BCSROMSpec` provers. -/
+/-- Split prover Fiat–Shamir query budget `budget.tFS`, prover Merkle query budget `budget.tMT`,
+and Merkle opening path-length cap `budget.pathLen` for `BCSROMSpec` provers. -/
 @[expose] def BCSWithinProverVerifierCost {Stmt Chal Sym : Type} {r : ℕ}
-    (_σ : ℕ) (budget : ℕ × ℕ × ℕ)
+    (_σ : ℕ) (budget : BCSProverVerifierBudget)
     (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) : Prop :=
-  let (t_MT, t_FS, L_path) := budget
-  IsCostBounded bcsMTCost P t_MT ∧
-    IsCostBounded bcsFSCost P t_FS ∧
-    ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path
+  IsCostBounded bcsFSCost P budget.tFS ∧
+    IsCostBounded bcsMTCost P budget.tMT ∧
+    ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ budget.pathLen
 
 /-- Closed-form `ℝ≥0` adaptive two-channel BCS-ROM soundness error for an `r`-round public-coin
 IOP with per-round uniform RBR error `errRBR : ℝ≥0`, challenge cardinality `cardChal`,
@@ -96,7 +119,7 @@ theorem bcsROMErrorNN_coe {r cardChal t_FS Q_MT σ : ℕ} (hcard : 0 < cardChal)
     ENNReal.coe_div hc0, ENNReal.coe_div h20, ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat]
 
 /-- Concrete `Game.SuccWithin` adaptive two-channel BCS ROM soundness for any round-by-round sound
-public-coin IOP under combined Fiat–Shamir / verifier Merkle budgets `(t_FS, Q_MT)`. -/
+public-coin IOP under combined `BCSBudget`. -/
 theorem bcsROMSoundness_succWithin {r d : ℕ} {Stmt Wit Sym Chal : Type}
     [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {lang : Set Stmt}
@@ -112,7 +135,8 @@ theorem bcsROMSoundness_succWithin {r d : ℕ} {Stmt Wit Sym Chal : Type}
       (fun (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) σ =>
         bcsSoundnessGame iop encSym lang P σ)
       (BCSWithinCost iop encSym lang)
-      (fun σ bud => bcsROMErrorNN r ε_rbr.toNNReal (Fintype.card Chal) bud.1 bud.2 σ) := by
+      (fun σ bud =>
+        bcsROMErrorNN r ε_rbr.toNNReal (Fintype.card Chal) bud.tFS bud.qMT σ) := by
   rintro σ ⟨t_FS, Q_MT⟩ P ⟨hFS, hMT⟩
   have hcoe : bcsSoundnessGame iop encSym lang P σ true ≤
       (bcsROMErrorNN r ε_rbr.toNNReal (Fintype.card Chal) t_FS Q_MT σ : ℝ≥0∞) := by
@@ -122,8 +146,8 @@ theorem bcsROMSoundness_succWithin {r d : ℕ} {Stmt Wit Sym Chal : Type}
     using ENNReal.toNNReal_mono ENNReal.coe_ne_top hcoe
 
 /-- Concrete `Game.SuccWithin` adaptive two-channel BCS ROM soundness for any round-by-round sound
-public-coin IOP with verifier query count at most `q_iop`, under separate prover/verifier Merkle
-budgets `(t_MT, t_FS, L_path)`. -/
+public-coin IOP with verifier query count at most `q_iop`, under separate prover/verifier budgets
+`BCSProverVerifierBudget`. -/
 theorem bcsROMSoundness_prover_verifier_succWithin {r d : ℕ} {Stmt Wit Sym Chal : Type}
     [DecidableEq Stmt] [DecidableEq Chal] [Fintype Chal] [Nonempty Chal]
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {lang : Set Stmt}
@@ -140,10 +164,10 @@ theorem bcsROMSoundness_prover_verifier_succWithin {r d : ℕ} {Stmt Wit Sym Cha
       (fun (P : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)) σ =>
         bcsSoundnessGame iop encSym lang P σ)
       BCSWithinProverVerifierCost
-      (fun σ (t_MT, t_FS, L_path) =>
-        bcsROMErrorNN r ε_rbr.toNNReal (Fintype.card Chal) t_FS
-          (t_MT + q_iop * (L_path + 1)) σ) := by
-  rintro σ ⟨t_MT, t_FS, L_path⟩ P ⟨hMT, hFS, hops⟩
+      (fun σ bud =>
+        bcsROMErrorNN r ε_rbr.toNNReal (Fintype.card Chal) bud.tFS
+          (bud.tMT + q_iop * (bud.pathLen + 1)) σ) := by
+  rintro σ ⟨t_FS, t_MT, L_path⟩ P ⟨hFS, hMT, hops⟩
   have hcoe : bcsSoundnessGame iop encSym lang P σ true ≤
       (bcsROMErrorNN r ε_rbr.toNNReal (Fintype.card Chal)
         t_FS (t_MT + q_iop * (L_path + 1)) σ : ℝ≥0∞) := by
