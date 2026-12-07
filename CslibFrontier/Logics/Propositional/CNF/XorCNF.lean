@@ -18,7 +18,7 @@ import Mathlib.Tactic.Tauto
 Defines the canonical `CNF` expansion `Cslib.Logic.PL.xorCNF H b` of a parity system
 `(H : Fin m → Finset (Fin n), b : Fin m → Bool)` via `Cslib.Logic.PL.CNF.parityOnEq`, together
 with its exact clause-length and clause-count lemmas (`length_of_mem_xorCNF`,
-`CNF.length_parityOnEq_three`, `length_xorCNF_eq_four_mul`).
+`CNF.length_parityOnEq`, `length_xorCNF_eq_four_mul`).
 
 Kept strictly zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`)
 so it can be shared between algebraic proof-complexity (`ThreeXORSeparation`) and pure-`ℕ`
@@ -31,7 +31,8 @@ combinatorial clients.
 ## Main results
 
 * `Cslib.Logic.PL.length_of_mem_xorCNF`: every clause of `xorCNF H b` has length `#(H e)`.
-* `Cslib.Logic.PL.CNF.length_parityOnEq_three`: a 3-variable parity equation expands to 4 clauses.
+* `Cslib.Logic.PL.CNF.length_parityOnEq`: a nonempty parity equation on `B` expands to
+  `2 ^ (#B - 1)` clauses.
 * `Cslib.Logic.PL.length_xorCNF_eq_four_mul`: a 3-uniform `xorCNF H b` has `4 * m` clauses.
 -/
 
@@ -119,13 +120,14 @@ private lemma card_parityOn_ne_eq_half {ι : Type*} [DecidableEq ι] {B : Finset
   dsimp only [S₁, S₂] at hcard_eq hsum
   omega
 
-/-- A `3`-variable parity constraint `CNF.parityOnEq B c` expands to exactly `4` clauses. -/
-theorem CNF.length_parityOnEq_three {ι : Type*} [DecidableEq ι] {B : Finset ι}
-    (hB : #B = 3) (c : Bool) : (CNF.parityOnEq B c).length = 4 := by
+/-- Any nonempty parity constraint `CNF.parityOnEq B c` expands to `2 ^ (#B - 1)` clauses. -/
+theorem CNF.length_parityOnEq {ι : Type*} [DecidableEq ι] {B : Finset ι}
+    (hB : B.Nonempty) (c : Bool) : (CNF.parityOnEq B c).length = 2 ^ (#B - 1) := by
   rw [CNF.parityOnEq, List.length_map, Finset.length_toList]
-  have hne : B.Nonempty := Finset.card_pos.1 (by rw [hB]; decide)
-  have h := card_parityOn_ne_eq_half hne c
-  rw [hB] at h
+  have h := card_parityOn_ne_eq_half hB c
+  have hpos : 1 ≤ #B := Finset.card_pos.2 hB
+  have hpow : 2 ^ #B = 2 * 2 ^ (#B - 1) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hpos, Nat.pow_succ, Nat.mul_comm]
   omega
 
 /-- For a 3-uniform hypergraph `H`, `xorCNF H b` has exact length `4 * m`. -/
@@ -138,7 +140,8 @@ theorem length_xorCNF_eq_four_mul {m n : ℕ} {H : Fin m → Finset (Fin n)} (hk
     refine List.ext_getElem (by simp only [List.length_map, List.length_finRange,
       List.length_replicate]) fun i hi _ => ?_
     simp only [List.getElem_map, List.getElem_finRange, List.getElem_replicate]
-    exact CNF.length_parityOnEq_three (hk _) (b _)
+    rw [CNF.length_parityOnEq (Finset.card_pos.1 (by rw [hk _]; decide)) (b _), hk _]
+    rfl
   rw [hmap, List.sum_replicate, nsmul_eq_mul, Nat.cast_id, Nat.mul_comm]
 
 end Cslib.Logic.PL

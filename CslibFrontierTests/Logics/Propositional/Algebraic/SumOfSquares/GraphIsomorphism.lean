@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.GraphIsomorphism
 import Mathlib.Data.Rat.Defs
+import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -16,7 +17,7 @@ import Mathlib.Tactic.FinCases
 
 Exercises:
 * Small isomorphic graphs (`K₃` vs `K₃` on `Fin 3`): soundness (`exists_eval_isoEqs_iff`,
-  `exists_bool_eval_isoEqs_iff`) and non-refutability at every degree over `ℤ` and `ℚ`.
+  `exists_eval_isoQuadEqs_iff` over `ZMod 2`) and non-refutability at every degree over `ℤ` and `ℚ`.
 * Concrete degree-`1` Sherali–Adams refutation of `K₃` vs `P₃` over `ℚ` via
   `refutableInDegree_one_iso_of_edgeCount_ne`, and of `K₂` vs `K₃` via
   `refutableInDegree_one_iso_of_card_ne`.
@@ -37,17 +38,20 @@ open Finset SimpleGraph Cslib.Logic.PL Cslib.Logic.PL.SheraliAdams Cslib.Logic.F
 
 /-! ### 1. Small concrete graphs: `K₃`, `P₃`, `K₂` -/
 
-/-- `K₃` is isomorphic to itself, so `(isoIneqs K3 K3, isoEqs K3 K3)` has a `{0, 1}` solution and
-no Sherali–Adams refutation at any degree over `ℤ` or `ℚ`. -/
+/-- `K₃` is isomorphic to itself, so `(SOS.Psatz.boxIneqs _ R, isoEqs K3 K3)` has a `{0, 1}`
+solution and no Sherali–Adams refutation at any degree over `ℤ` or `ℚ`. -/
 example (d : ℕ) :
     let K3 : SimpleGraph (Fin 3) := ⊤
     (∃ x : Fin 3 × Fin 3 → ℚ,
-      (∀ f ∈ isoIneqs (R := ℚ) K3 K3, 0 ≤ MvPolynomial.eval x f) ∧
+      (∀ f ∈ SOS.Psatz.boxIneqs (Fin 3 × Fin 3) ℚ, 0 ≤ MvPolynomial.eval x f) ∧
       (∀ g ∈ isoEqs (R := ℚ) K3 K3, MvPolynomial.eval x g = 0)) ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℤ) K3 K3) (isoEqs (R := ℤ) K3 K3) d ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℚ) K3 K3) (isoEqs (R := ℚ) K3 K3) d := by
+    (∃ x : Fin 3 × Fin 3 → ZMod 2,
+      ∀ g ∈ isoQuadEqs (R := ZMod 2) K3 K3, MvPolynomial.eval x g = 0) ∧
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (Fin 3 × Fin 3) ℤ) (isoEqs (R := ℤ) K3 K3) d ∧
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (Fin 3 × Fin 3) ℚ) (isoEqs (R := ℚ) K3 K3) d := by
   intro K3
   refine ⟨exists_eval_isoEqs_iff.2 ⟨SimpleGraph.Iso.refl⟩,
+    exists_eval_isoQuadEqs_iff.2 ⟨SimpleGraph.Iso.refl⟩,
     (Iso.isoPseudoExpectation (R := ℤ) SimpleGraph.Iso.refl d).not_refutableInDegree,
     (Iso.isoPseudoExpectation (R := ℚ) SimpleGraph.Iso.refl d).not_refutableInDegree⟩
 
@@ -75,7 +79,7 @@ example :
           (u = 0 ∧ v = 1) ∨ (u = 1 ∧ v = 0) ∨ (u = 1 ∧ v = 2) ∨ (u = 2 ∧ v = 1)
         symm := ⟨fun _ _ h => by rcases h with h | h | h | h <;> tauto⟩
         loopless := ⟨fun v h => by fin_cases v <;> simp at h⟩ }
-    RefutableInDegree (isoIneqs (R := ℚ) K3 P3) (isoEqs (R := ℚ) K3 P3) 1 ∧
+    RefutableInDegree (SOS.Psatz.boxIneqs (Fin 3 × Fin 3) ℚ) (isoEqs (R := ℚ) K3 P3) 1 ∧
     IsEmpty (K3 ≃g P3) := by
   intro K3 P3
   have hcard_eq : ∀ (P : Fin 3 → Prop) [DecidablePred P] (S : Finset (Fin 3)),
@@ -102,7 +106,7 @@ example :
 /-- Concrete degree-`1` static Sherali–Adams refutation of `K₂` vs `K₃` over `ℚ` via vertex-count
 mismatch. -/
 example :
-    RefutableInDegree (isoIneqs (R := ℚ) (⊤ : SimpleGraph (Fin 2)) (⊤ : SimpleGraph (Fin 3)))
+    RefutableInDegree (SOS.Psatz.boxIneqs (Fin 2 × Fin 3) ℚ)
       (isoEqs (R := ℚ) (⊤ : SimpleGraph (Fin 2)) (⊤ : SimpleGraph (Fin 3))) 1 :=
   refutableInDegree_one_iso_of_card_ne (R := ℚ) (⊤ : SimpleGraph (Fin 2)) (⊤ : SimpleGraph (Fin 3))
     (by decide)
@@ -220,9 +224,9 @@ from `∅`, ruling out degree-`1` Sherali–Adams refutations for `isoEqs` and d
 for `isoQuadEqs` over both `ℤ` and `ℚ`. -/
 example :
     IsEmpty (C6 ≃g TwoK3) ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℤ) C6 TwoK3) (isoEqs (R := ℤ) C6 TwoK3) 1 ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℚ) C6 TwoK3) (isoEqs (R := ℚ) C6 TwoK3) 1 ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℤ) C6 TwoK3) (isoQuadEqs (R := ℤ) C6 TwoK3) 2 := by
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ ℤ) (isoEqs (R := ℤ) C6 TwoK3) 1 ∧
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ ℚ) (isoEqs (R := ℚ) C6 TwoK3) 1 ∧
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ ℤ) (isoQuadEqs (R := ℤ) C6 TwoK3) 2 := by
   have hnoiso : IsEmpty (C6 ≃g TwoK3) := ⟨fun e => by
     have h01 : TwoK3.Adj (0, 0) (0, 1) := by dsimp [TwoK3]; decide
     have h12 : TwoK3.Adj (0, 1) (0, 2) := by dsimp [TwoK3]; decide
@@ -244,16 +248,17 @@ together with `exists_nonisomorphic_not_refutableInDegree_iso 3` and
 `exists_nonisomorphic_linear_degree_not_refutableInDegree_iso`. -/
 example :
     IsEmpty (cfiEven 2 ≃g cfiOdd 2) ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℤ) (cfiEven 2) (cfiOdd 2))
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ ℤ)
         (isoEqs (R := ℤ) (cfiEven 2) (cfiOdd 2)) 2 ∧
-    ¬ RefutableInDegree (isoIneqs (R := ℚ) (cfiEven 2) (cfiOdd 2))
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ ℚ)
         (isoEqs (R := ℚ) (cfiEven 2) (cfiOdd 2)) 2 ∧
     (∃ (G H : SimpleGraph (Fin (14 * (2 * 3 + 3) ^ 2))),
       IsEmpty (G ≃g H) ∧
-      ¬ RefutableInDegree (isoIneqs (R := ℤ) G H) (isoEqs (R := ℤ) G H) 3) ∧
+      ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ ℤ) (isoEqs (R := ℤ) G H) 3) ∧
     (∃ c : ℝ, 0 < c ∧ ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
       100 ≤ N ∧ IsEmpty (G ≃g H) ∧
-      ¬ RefutableInDegree (isoIneqs (R := ℤ) G H) (isoEqs (R := ℤ) G H) ⌊c * (N : ℝ)⌋₊) := by
+      ¬ RefutableInDegree (SOS.Psatz.boxIneqs (Fin N × Fin N) ℤ)
+          (isoEqs (R := ℤ) G H) ⌊c * (N : ℝ)⌋₊) := by
   obtain ⟨G, H, hne, _, hnr⟩ := exists_nonisomorphic_not_refutableInDegree_iso 3
   obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_degree_not_refutableInDegree_iso
   obtain ⟨N, G', H', hN, hne', _, hnr'⟩ := hlin 100

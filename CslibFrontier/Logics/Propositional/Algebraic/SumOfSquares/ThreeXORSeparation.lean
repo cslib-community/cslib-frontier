@@ -1116,16 +1116,16 @@ private noncomputable def psatzPseudoExpectationOfSOS {m n d : ℕ} {H : Fin m �
 
 /-- **Schoenebeck's `0/1` `CNF` `SOS.Psatz` degree lower bound for 3-uniform boundary expanders**:
 over every strictly ordered field `R`, if `H` is a 3-uniform `(r, 1/2)` unique-boundary expander
-with `1 ≤ r` and `4 * (2 * d + 2) ≤ r`, then `xorCNF H b` has no `SOS.Psatz` refutation of degree
-at most `d`. -/
+with `4 * (2 * d + 2) ≤ r`, then `xorCNF H b` has no `SOS.Psatz` refutation of degree at most `d`.
+-/
 theorem not_psatz_refutableInDegree_xorCNF {m n r d : ℕ} {H : Fin m → Finset (Fin n)}
-    (hk : ∀ e, #(H e) = 3) (hExp : IsBoundaryExpander H r) (hr : 1 ≤ r)
+    (hk : ∀ e, #(H e) = 3) (hExp : IsBoundaryExpander H r)
     (hd : 4 * (2 * d + 2) ≤ r) (b : Fin m → Bool) :
     ¬ SOS.Psatz.RefutableInDegree
         (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R))
         (SOS.Psatz.booleanAxioms (Fin n) R) d := by
   have hE : SOS.PseudoExpectation ((xorParitySystem H b).toPolys R) (2 * d + 2) :=
-    ParitySystem.pseudoExpectation (not_derives_xorParitySystem_empty_true hExp hr hd b)
+    ParitySystem.pseudoExpectation (not_derives_xorParitySystem_empty_true hExp (by omega) hd b)
   exact (psatzPseudoExpectationOfSOS hk b hE).not_refutableInDegree
 
 end PsatzLift
@@ -1275,8 +1275,7 @@ theorem exists_threeXOR_ns_pc_vs_sos_separation (n : ℕ) (hn : 2 ^ 48 ≤ n) :
     have hd1 : 4 * (n / 2 ^ 46) ≤ n / 2 ^ 44 := by omega
     exact not_sos_refutableInDegree_xorParitySystem hExp hr1 hd1 b
   · intro R _ _ _
-    have hr1 : 1 ≤ n / 2 ^ 44 := by omega
     have hd2 : 4 * (2 * (n / 2 ^ 48) + 2) ≤ n / 2 ^ 44 := by omega
-    exact not_psatz_refutableInDegree_xorCNF hk hExp hr1 hd2 b
+    exact not_psatz_refutableInDegree_xorCNF hk hExp hd2 b
 
 end Cslib.Logic.PL

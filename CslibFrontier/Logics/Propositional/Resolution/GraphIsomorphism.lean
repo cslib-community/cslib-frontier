@@ -13,10 +13,13 @@ public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
-public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
-public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
-public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
+public import CslibFrontier.Logics.Propositional.Resolution.Proof
+public import CslibFrontier.Logics.Propositional.Resolution.Space
+public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Combinatorics.SimpleGraph.Maps
+import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
+import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
+import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Finset.Card
@@ -762,37 +765,33 @@ theorem exp_le_size_coloredIsoCNF_of_bijPebbleWinsForever {w cMax s : ℕ}
 
 end PebbleBridge
 
-end CNF
-
-end Cslib.Logic.PL
-
 /-! ### Fiber-preserving haven game and CFI resolution lower bounds -/
 
-namespace Cslib.Logic.FO
-
-section ColoredComap
+section CFIBounds
 
 /-- Transporting a color-preserving bijective pebble-game win backwards along vertex equivalences
 and an injective color relabelling. -/
-theorem bijPebbleWinsForever_coloredGraph_comap {V W V' W' : Type*} {C C' : Type u}
+private theorem bijPebbleWinsForever_coloredGraph_comap {V W V' W' : Type*} {C C' : Type u}
     {G : SimpleGraph V} {H : SimpleGraph W} {colG : V → C} {colH : W → C}
     (e₀ : V' ≃ V) (e₁ : W' ≃ W) (enc : C ↪ C') {k : ℕ}
     {a : Fin k → V'} {b : Fin k → W'}
-    (hwin : @BijPebbleWinsForever (coloredGraphLanguage C) V W
-      (coloredGraphStructure G colG) (coloredGraphStructure H colH) k ∅ (e₀ ∘ a) (e₁ ∘ b)) :
-    @BijPebbleWinsForever (coloredGraphLanguage C') V' W'
-      (coloredGraphStructure (G.comap e₀) (enc ∘ colG ∘ e₀))
-      (coloredGraphStructure (H.comap e₁) (enc ∘ colH ∘ e₁)) k ∅ a b := by
-  let := coloredGraphStructure G colG
-  let := coloredGraphStructure H colH
-  let := coloredGraphStructure (G.comap e₀) (enc ∘ colG ∘ e₀)
-  let := coloredGraphStructure (H.comap e₁) (enc ∘ colH ∘ e₁)
-  obtain ⟨I, hI, hI₀⟩ := genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.1 hwin
-  refine IsGenPebbleBackAndForth.genPebbleWinsForever
+    (hwin : @Cslib.Logic.FO.BijPebbleWinsForever (Cslib.Logic.FO.coloredGraphLanguage C) V W
+      (Cslib.Logic.FO.coloredGraphStructure G colG)
+      (Cslib.Logic.FO.coloredGraphStructure H colH) k ∅ (e₀ ∘ a) (e₁ ∘ b)) :
+    @Cslib.Logic.FO.BijPebbleWinsForever (Cslib.Logic.FO.coloredGraphLanguage C') V' W'
+      (Cslib.Logic.FO.coloredGraphStructure (G.comap e₀) (enc ∘ colG ∘ e₀))
+      (Cslib.Logic.FO.coloredGraphStructure (H.comap e₁) (enc ∘ colH ∘ e₁)) k ∅ a b := by
+  let := Cslib.Logic.FO.coloredGraphStructure G colG
+  let := Cslib.Logic.FO.coloredGraphStructure H colH
+  let := Cslib.Logic.FO.coloredGraphStructure (G.comap e₀) (enc ∘ colG ∘ e₀)
+  let := Cslib.Logic.FO.coloredGraphStructure (H.comap e₁) (enc ∘ colH ∘ e₁)
+  obtain ⟨I, hI, hI₀⟩ :=
+    Cslib.Logic.FO.genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.1 hwin
+  refine Cslib.Logic.FO.IsGenPebbleBackAndForth.genPebbleWinsForever
     (I := fun S a' b' => I S (e₀ ∘ a') (e₁ ∘ b')) ⟨?_, ?_⟩ hI₀
   · intro S a' b' hS
-    have hp := partialIsoOn_coloredGraph_iff.1 (hI.partialIsoOn hS)
-    refine partialIsoOn_coloredGraph_iff.2 ⟨fun i hi => congrArg enc (hp.1 i hi),
+    have hp := Cslib.Logic.FO.partialIsoOn_coloredGraph_iff.1 (hI.partialIsoOn hS)
+    refine Cslib.Logic.FO.partialIsoOn_coloredGraph_iff.2 ⟨fun i hi => congrArg enc (hp.1 i hi),
       fun i hi j hj => ?_⟩
     obtain ⟨heq, hadj⟩ := hp.2 i hi j hj
     exact ⟨by simpa only [Function.comp_apply, e₀.injective.eq_iff, e₁.injective.eq_iff] using heq,
@@ -808,25 +807,11 @@ theorem bijPebbleWinsForever_coloredGraph_comap {V W V' W' : Type*} {C C' : Type
       rw [Function.comp_update e₁ b' j (e₁.symm (f (e₀ c))), e₁.apply_symm_apply]
     simpa only [Equiv.trans_apply, ha', hb'] using hstep
 
-end ColoredComap
-
-end Cslib.Logic.FO
-
-namespace Cslib.Logic.PL
-
-open scoped Finset
-
-namespace CNF
-
-/-! ### CFI fiber sizes, torus `Ω(√N)` width, and expander `Ω(N)` width / `2 ^ Ω(N)` size -/
-
-section CFIBounds
-
 variable {V : Type*} [Fintype V] [DecidableEq V] {B : SimpleGraph V} [DecidableRel B.Adj]
 
 /-- Every fiber of `CFIVertexOn B f` has size at most `max 2 (2 ^ (Δ - 1))` whenever every base
 vertex has positive degree at most `Δ`. -/
-theorem card_fiber_cfiVertexOn_le {Δ : ℕ}
+private theorem card_fiber_cfiVertexOn_le {Δ : ℕ}
     (hpos : ∀ v : V, ∃ w : V, B.Adj v w) (hdeg : ∀ v : V, B.degree v ≤ Δ)
     (f : V → ZMod 2)
     (c : V ⊕ ({e : Sym2 V // e ∈ B.edgeSet} ⊕ {e : Sym2 V // e ∈ B.edgeSet})) :
@@ -1159,7 +1144,7 @@ theorem exists_nonisomorphic_coloredIsoCNF_linear_width :
       (Cslib.Logic.FO.coloredGraphStructure G colG)
       (Cslib.Logic.FO.coloredGraphStructure H colH) (d + 1) ∅
       (fun _ : Fin (d + 1) => e₀.symm x₀) (fun _ : Fin (d + 1) => e₁.symm x₁) :=
-    Cslib.Logic.FO.bijPebbleWinsForever_coloredGraph_comap e₀ e₁ enc
+    bijPebbleWinsForever_coloredGraph_comap e₀ e₁ enc
       (Cslib.Logic.FO.bijPebbleWinsForever_coloredGraph_cfiGraphOn_zero_single H_haven hd_le hu₀
         (e₀ ∘ fun _ : Fin (d + 1) => e₀.symm x₀) (e₁ ∘ fun _ : Fin (d + 1) => e₁.symm x₁))
   have hnowidth : ¬ (coloredIsoCNF G H colG colH).RefutableInWidth d :=

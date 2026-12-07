@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
+public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
+import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -204,7 +205,6 @@ theorem torusGraph_connected {n : ℕ} [NeZero n] (hn : 2 ≤ n) : (torusGraph n
 theorem torusGraph_isRegularOfDegree {n : ℕ} [NeZero n] (hn : 3 ≤ n) :
     (torusGraph n).IsRegularOfDegree 4 := by
   intro ⟨r, c⟩
-  have h1 : (1 : ZMod n) ≠ 0 := zmod_one_ne_zero (by omega)
   have hnf : (torusGraph n).neighborFinset (r, c) =
       {(r, c + 1), (r, c - 1), (r + 1, c), (r - 1, c)} := by
     ext ⟨r', c'⟩
@@ -539,8 +539,8 @@ noncomputable def havenOfMinBalancedCut [DecidableEq V] {m Δ t : ℕ} (ends : F
 
 /-- Every vertex degree in `Multigraph.toSimpleGraph ends` is bounded by its multigraph non-loop
 incidence count. -/
-theorem degree_toSimpleGraph_le_card_incidence [DecidableEq V] {m : ℕ} (ends : Fin m → Sym2 V)
-    [DecidableRel (Multigraph.toSimpleGraph ends).Adj] (v : V) :
+private theorem degree_toSimpleGraph_le_card_incidence [DecidableEq V] {m : ℕ}
+    (ends : Fin m → Sym2 V) [DecidableRel (Multigraph.toSimpleGraph ends).Adj] (v : V) :
     (Multigraph.toSimpleGraph ends).degree v ≤ (Multigraph.incidence ends v).card := by
   classical
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -580,7 +580,7 @@ theorem degree_toSimpleGraph_le_card_incidence [DecidableEq V] {m : ℕ} (ends :
 
 /-- The number of edges of `Multigraph.toSimpleGraph ends` is at most the number of multigraph
 edges `m`. -/
-theorem card_edgeFinset_toSimpleGraph_le {m : ℕ} (ends : Fin m → Sym2 V)
+private theorem card_edgeFinset_toSimpleGraph_le {m : ℕ} (ends : Fin m → Sym2 V)
     [DecidableRel (Multigraph.toSimpleGraph ends).Adj] :
     (Multigraph.toSimpleGraph ends).edgeFinset.card ≤ m := by
   classical

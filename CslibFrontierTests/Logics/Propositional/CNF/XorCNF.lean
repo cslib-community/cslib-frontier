@@ -61,4 +61,11 @@ example :
   have h1 := (CNF.eval_parityOnEq_eq_true_iff (H 1) (b 1) a).1 (hmem 1)
   exact Bool.false_ne_true (h0.symm.trans h1)
 
+/-- General `CNF.length_parityOnEq`: a 1-variable parity constraint expands to `1` clause and a
+4-variable parity constraint expands to `8` clauses. -/
+example :
+    (CNF.parityOnEq ({0} : Finset (Fin 4)) false).length = 1 ∧
+      (CNF.parityOnEq ({0, 1, 2, 3} : Finset (Fin 4)) true).length = 8 :=
+  ⟨CNF.length_parityOnEq (by decide) false, CNF.length_parityOnEq (by decide) true⟩
+
 end CslibFrontierTests.Logics.Propositional.CNF.XorCNF

@@ -8,12 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLeman
+public import CslibFrontier.Foundations.ModelTheory.Graph
+public import CslibFrontier.Logics.FirstOrder.FiniteVariable.BijectiveGame
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
-public import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
-public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
-public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Variables
@@ -36,8 +40,9 @@ Isomorphism ([AtseriasManeva2013]; [GroheOtto2015]).
 * **One direction only.** We prove the soundness/lower-bound direction: `k`-WL equivalence (or
   equivalently `C^{k+1}` sentence equivalence or a Duplicator win in the infinite `(k + 1)`-pebble
   bijective game from `∅`) implies degree-`k` static Sherali–Adams feasibility for the augmented
-  graph-isomorphism polynomial system `(isoIneqs G H, isoEqs G H)`, and degree-`(k + 1)`
-  feasibility for the quadratic subsystem `(isoIneqs G H, isoQuadEqs G H)`. We do **not**
+  graph-isomorphism polynomial system `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)`, and
+  degree-`(k + 1)` feasibility for the quadratic subsystem
+  `(SOS.Psatz.boxIneqs (V × W) R, isoQuadEqs G H)`. We do **not**
   formalize the converse implication (`SA_k ⇒ C^k` / `(k - 1)`-WL) of [AtseriasManeva2013] and
   [GroheOtto2015].
 * **Polynomial formulation.** Rather than the lifted-variable LP hierarchy with explicit `y_S`
@@ -50,7 +55,8 @@ Isomorphism ([AtseriasManeva2013]; [GroheOtto2015]).
 
 For finite simple graphs `G : SimpleGraph V` and `H : SimpleGraph W` over a commutative ring `R`,
 we introduce variables `X (v, w)` indexed by `V × W` with:
-* **Box inequalities** `SheraliAdams.isoIneqs G H`: `X e ≥ 0` and `1 - X e ≥ 0` for all `e : V × W`.
+* **Box inequalities** `SOS.Psatz.boxIneqs (V × W) R`: `X e ≥ 0` and `1 - X e ≥ 0` for all
+  `e : V × W`.
 * **Quadratic isomorphism equations** `SheraliAdams.isoQuadEqs G H`:
   - Boolean axioms `X e ^ 2 - X e = 0` (`SOS.Psatz.booleanAxioms`),
   - row sums `∑ w : W, X (v, w) - 1 = 0` (`SheraliAdams.isoRowPoly`),
@@ -62,8 +68,8 @@ we introduce variables `X (v, w)` indexed by `V × W` with:
   (`SheraliAdams.isoAdjPoly`), which make degree-`1` Sherali–Adams capture Tinhofer's fractional
   isomorphism relaxation.
 
-Over any strictly ordered commutative ring `R`, `(isoIneqs G H, isoEqs G H)` has a common solution
-(necessarily `{0, 1}`-valued) if and only if `Nonempty (G ≃g H)`
+Over any strictly ordered commutative ring `R`, `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)` has a
+common solution (necessarily `{0, 1}`-valued) if and only if `Nonempty (G ≃g H)`
 (`SheraliAdams.exists_eval_isoEqs_iff`), so any Sherali–Adams refutation certifies non-isomorphism
 (`SheraliAdams.isEmpty_iso_of_refutableInDegree_iso`). Graphs with different vertex counts or
 different edge counts are refuted in degree `1` over any strictly ordered field
@@ -75,7 +81,8 @@ different edge counts are refuted in degree `1` over any strictly ordered field
 **Source & convention mapping ([AtseriasManeva2013]; [GroheOtto2015]):** This module formalizes the
 one-directional implication from `k`-dimensional Weisfeiler–Leman (`k`-WL, equivalent to `C^{k+1}`
 and the `(k + 1)`-pebble bijective game) to feasibility of static Sherali–Adams at **total
-polynomial degree `k`** in `SheraliAdams.RefutableInDegree (isoIneqs G H) (isoEqs G H) k` (for the
+polynomial degree `k`** in `SheraliAdams.RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R)
+(isoEqs G H) k` (for the
 augmented system `isoEqs` including degree-`1` `A_G X = X A_H`, where degree `1` captures
 Tinhofer's fractional isomorphism, and total degree `k + 1` for `isoQuadEqs`). The converse
 algorithmic direction (`SA_k ⇒ C^k`) is not formalized here.
@@ -87,14 +94,14 @@ round, or satisfy the same `C^{k+1}` sentences). For every `m ≤ k + 1` and `m`
 `(k + 1)`-pebble bijective game with the first `m` pebbles placed on `u` and `w`. Because `~` is an
 equivalence relation on `(Fin m → V) ⊕ (Fin m → W)` whose classes in `G` and `H` have equal
 positive cardinality, weighting each winning pair `(u, w)` by `1 / |[u]_G|` produces:
-1. A degree-`k` Sherali–Adams `PseudoExpectation` for `(isoIneqs G H, isoEqs G H)`
+1. A degree-`k` Sherali–Adams `PseudoExpectation` for `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)`
    (`SheraliAdams.wlPseudoExpectation`), and a degree-`(k + 1)` `PseudoExpectation` for
-   `(isoIneqs G H, isoQuadEqs G H)` (`SheraliAdams.wlQuadPseudoExpectation`) over any strictly
-   ordered field `R`.
+   `(SOS.Psatz.boxIneqs (V × W) R, isoQuadEqs G H)` (`SheraliAdams.wlQuadPseudoExpectation`) over
+   any strictly ordered field `R`.
 2. Clearing the common denominator `(|V| ^ (k + 1))!`, unconditional non-refutability over every
    strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`): `k`-WL equivalence, `C^{k+1}` sentence
    equivalence, or a Duplicator win in the infinite `(k + 1)`-pebble bijective game implies
-   `¬ SheraliAdams.RefutableInDegree (isoIneqs G H) (isoEqs G H) k`
+   `¬ SheraliAdams.RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs G H) k`
    (`SheraliAdams.not_refutableInDegree_iso_of_wlHistogram_eq`,
    `SheraliAdams.not_refutableInDegree_iso_of_bijPebbleWinsForever`,
    `SheraliAdams.not_refutableInDegree_iso_of_countingFormula_equiv`).
@@ -108,8 +115,9 @@ positive cardinality, weighting each winning pair `(u, w)` by `1 / |[u]_G|` prod
 
 ## Main definitions
 
-* `Cslib.Logic.PL.SheraliAdams.isoIneqs`, `Cslib.Logic.PL.SheraliAdams.isoQuadEqs`,
-  `Cslib.Logic.PL.SheraliAdams.isoEqs`: the graph isomorphism polynomial constraint system.
+* `Cslib.Logic.PL.SheraliAdams.isoQuadEqs`,
+  `Cslib.Logic.PL.SheraliAdams.isoEqs`: the graph isomorphism polynomial constraint system (paired
+  with `Cslib.Logic.PL.SOS.Psatz.boxIneqs`).
 * `Cslib.Logic.PL.SheraliAdams.wlPseudoExpectation`,
   `Cslib.Logic.PL.SheraliAdams.wlQuadPseudoExpectation`: Atserias–Maneva / Grohe–Otto
   pseudo-expectations from `k`-WL equivalence.
@@ -151,21 +159,6 @@ section IsoSystem
 
 variable {V W R : Type*} [CommRing R]
 
-/-- The box inequality constraints `X e ≥ 0` and `1 - X e ≥ 0` for graph isomorphism variables
-`e : V × W`. -/
-noncomputable def isoIneqs (_G : SimpleGraph V) (_H : SimpleGraph W) :
-    Set (MvPolynomial (V × W) R) :=
-  (Set.range fun e : V × W => (X e : MvPolynomial (V × W) R)) ∪
-    (Set.range fun e : V × W => (1 - X e : MvPolynomial (V × W) R))
-
-theorem X_mem_isoIneqs (G : SimpleGraph V) (H : SimpleGraph W) (e : V × W) :
-    (X e : MvPolynomial (V × W) R) ∈ isoIneqs G H :=
-  Or.inl ⟨e, rfl⟩
-
-theorem one_sub_X_mem_isoIneqs (G : SimpleGraph V) (H : SimpleGraph W) (e : V × W) :
-    (1 - X e : MvPolynomial (V × W) R) ∈ isoIneqs G H :=
-  Or.inr ⟨e, rfl⟩
-
 /-- The row-sum equation `∑ w : W, X (v, w) - 1 = 0` for `v : V`. -/
 @[expose] noncomputable def isoRowPoly [Fintype W] (v : V) : MvPolynomial (V × W) R :=
   (∑ w : W, X (v, w)) - 1
@@ -191,10 +184,10 @@ theorem not_isoIncompatible_iff {G : SimpleGraph V} {H : SimpleGraph W} {p q : V
 
 /-- A finite set `S ⊆ V × W` is a **partial isomorphism** between `G` and `H` if no two pairs in
 `S` are incompatible. -/
-def IsPartialIso (G : SimpleGraph V) (H : SimpleGraph W) (S : Finset (V × W)) : Prop :=
+private def IsPartialIso (G : SimpleGraph V) (H : SimpleGraph W) (S : Finset (V × W)) : Prop :=
   ∀ p ∈ S, ∀ q ∈ S, ¬ isoIncompatible G H p q
 
-theorem isPartialIso_iff {G : SimpleGraph V} {H : SimpleGraph W} {S : Finset (V × W)} :
+private theorem isPartialIso_iff {G : SimpleGraph V} {H : SimpleGraph W} {S : Finset (V × W)} :
     IsPartialIso G H S ↔
       ∀ p ∈ S, ∀ q ∈ S, (p.1 = q.1 ↔ p.2 = q.2) ∧ (G.Adj p.1 q.1 ↔ H.Adj p.2 q.2) := by
   simp only [IsPartialIso, not_isoIncompatible_iff]
@@ -259,11 +252,11 @@ open Classical in
   rfl
 
 open Classical in
-theorem eval_isoEval_mem_isoIneqs [LinearOrder R] [IsOrderedRing R]
+theorem eval_isoEval_mem_boxIneqs [LinearOrder R] [IsOrderedRing R]
     {G : SimpleGraph V} {H : SimpleGraph W} (e : G ≃g H)
-    {f : MvPolynomial (V × W) R} (hf : f ∈ isoIneqs G H) :
+    {f : MvPolynomial (V × W) R} (hf : f ∈ SOS.Psatz.boxIneqs (V × W) R) :
     0 ≤ eval (isoEval (R := R) e) f := by
-  rcases hf with ⟨p, rfl⟩ | ⟨p, rfl⟩
+  rcases SOS.Psatz.mem_boxIneqs.1 hf with ⟨p, rfl⟩ | ⟨p, rfl⟩
   · simp only [eval_X, isoEval]
     split_ifs <;> simp
   · simp only [map_sub, map_one, eval_X, isoEval]
@@ -324,10 +317,10 @@ private theorem exists_eq_one_of_eval_sum_X_sub_one {ι σ R : Type*} [Fintype �
     neg_eq_zero] at hsum
   exact one_ne_zero hsum
 
-/-- **Soundness of the graph isomorphism polynomial system**: over any strictly ordered commutative
-ring, a common solution of `isoQuadEqs G H` exists if and only if `G` and `H` are isomorphic.
-Because `booleanAxioms ⊆ isoQuadEqs`, every solution is automatically `{0, 1}`-valued. -/
-theorem exists_eval_isoQuadEqs_iff [Fintype V] [Fintype W] [LinearOrder R] [IsStrictOrderedRing R]
+/-- **Soundness of the graph isomorphism polynomial system**: over any integral domain `R`, a
+common solution of `isoQuadEqs G H` exists if and only if `G` and `H` are isomorphic. Because
+`booleanAxioms ⊆ isoQuadEqs`, every solution is automatically `{0, 1}`-valued. -/
+theorem exists_eval_isoQuadEqs_iff [Fintype V] [Fintype W] [IsDomain R]
     {G : SimpleGraph V} {H : SimpleGraph W} :
     (∃ x : V × W → R, ∀ g ∈ isoQuadEqs G H, eval x g = 0) ↔ Nonempty (G ≃g H) := by
   classical
@@ -367,62 +360,43 @@ theorem exists_eval_isoQuadEqs_iff [Fintype V] [Fintype W] [LinearOrder R] [IsSt
   · rintro ⟨e⟩
     exact ⟨isoEval e, fun g hg => eval_isoEval_mem_isoEqs e (isoQuadEqs_subset_isoEqs G H hg)⟩
 
-/-- Full soundness of `(isoIneqs G H, isoEqs G H)` over any strictly ordered commutative ring. -/
+/-- Full soundness of `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)` over any strictly ordered
+commutative ring. -/
 theorem exists_eval_isoEqs_iff [Fintype V] [Fintype W] [LinearOrder R] [IsStrictOrderedRing R]
     {G : SimpleGraph V} {H : SimpleGraph W} :
-    (∃ x : V × W → R, (∀ f ∈ isoIneqs G H, 0 ≤ eval x f) ∧ (∀ g ∈ isoEqs G H, eval x g = 0)) ↔
+    (∃ x : V × W → R,
+        (∀ f ∈ SOS.Psatz.boxIneqs (V × W) R, 0 ≤ eval x f) ∧
+        (∀ g ∈ isoEqs G H, eval x g = 0)) ↔
       Nonempty (G ≃g H) := by
   constructor
   · rintro ⟨x, _, hE⟩
     exact (exists_eval_isoQuadEqs_iff (R := R)).1
       ⟨x, fun g hg => hE g (isoQuadEqs_subset_isoEqs G H hg)⟩
   · rintro ⟨e⟩
-    exact ⟨isoEval e, fun f hf => eval_isoEval_mem_isoIneqs e hf,
+    exact ⟨isoEval e, fun f hf => eval_isoEval_mem_boxIneqs e hf,
       fun g hg => eval_isoEval_mem_isoEqs e hg⟩
 
-/-- Soundness for `{0, 1}`-valued Boolean assignments `x : V × W → Bool`. -/
-theorem exists_bool_eval_isoEqs_iff [Fintype V] [Fintype W] [LinearOrder R] [IsStrictOrderedRing R]
-    {G : SimpleGraph V} {H : SimpleGraph W} :
-    (∃ x : V × W → Bool,
-      (∀ f ∈ isoIneqs G H, 0 ≤ eval (fun p => ((x p).toInt : R)) f) ∧
-      (∀ g ∈ isoEqs G H, eval (fun p => ((x p).toInt : R)) g = 0)) ↔ Nonempty (G ≃g H) := by
-  classical
-  constructor
-  · rintro ⟨x, hI, hE⟩
-    exact (exists_eval_isoEqs_iff (R := R)).1 ⟨fun p => ((x p).toInt : R), hI, hE⟩
-  · rintro ⟨e⟩
-    have heq : (fun p : V × W => ((decide (e p.1 = p.2)).toInt : R)) = isoEval e := by
-      funext p
-      by_cases h : e p.1 = p.2 <;> simp [isoEval, h]
-    refine ⟨fun p => decide (e p.1 = p.2), ?_, ?_⟩
-    · intro f hf
-      rw [heq]
-      exact eval_isoEval_mem_isoIneqs e hf
-    · intro g hg
-      rw [heq]
-      exact eval_isoEval_mem_isoEqs e hg
-
-/-- Any static Sherali–Adams refutation of `(isoIneqs G H, isoEqs G H)` certifies that `G` and `H`
-are non-isomorphic. -/
+/-- Any static Sherali–Adams refutation of `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)` certifies
+that `G` and `H` are non-isomorphic. -/
 theorem isEmpty_iso_of_refutableInDegree_iso [Fintype V] [Fintype W] [LinearOrder R]
     [IsStrictOrderedRing R] {G : SimpleGraph V} {H : SimpleGraph W} {d : ℕ}
-    (h : RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) d) :
+    (h : RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) d) :
     IsEmpty (G ≃g H) :=
   ⟨fun e => h.not_exists_eval ⟨isoEval e,
-    fun f hf => eval_isoEval_mem_isoIneqs e hf,
+    fun f hf => eval_isoEval_mem_boxIneqs e hf,
     fun g hg => eval_isoEval_mem_isoEqs e hg,
-    fun p => ⟨by simpa using eval_isoEval_mem_isoIneqs (R := R) e (X_mem_isoIneqs G H p),
-      by simpa using eval_isoEval_mem_isoIneqs (R := R) e (one_sub_X_mem_isoIneqs G H p)⟩⟩⟩
+    fun p => ⟨by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.X_mem_boxIneqs p),
+      by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.one_sub_X_mem_boxIneqs p)⟩⟩⟩
 
 /-- Isomorphic graphs admit a Sherali–Adams `PseudoExpectation` of every degree `d`. -/
 noncomputable def Iso.isoPseudoExpectation [Fintype V] [Fintype W] [LinearOrder R]
     [IsOrderedRing R] {G : SimpleGraph V} {H : SimpleGraph W} (e : G ≃g H) (d : ℕ) :
-    PseudoExpectation (isoIneqs (R := R) G H) (isoEqs (R := R) G H) d :=
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) d :=
   PseudoExpectation.ofEval (isoEval e)
-    (fun _ hf => eval_isoEval_mem_isoIneqs e hf)
+    (fun _ hf => eval_isoEval_mem_boxIneqs e hf)
     (fun g hg q _ => by rw [map_mul, eval_isoEval_mem_isoEqs e hg, mul_zero])
-    (fun p => ⟨by simpa using eval_isoEval_mem_isoIneqs (R := R) e (X_mem_isoIneqs G H p),
-      by simpa using eval_isoEval_mem_isoIneqs (R := R) e (one_sub_X_mem_isoIneqs G H p)⟩)
+    (fun p => ⟨by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.X_mem_boxIneqs p),
+      by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.one_sub_X_mem_boxIneqs p)⟩)
 
 /-- `Iso.isoPseudoExpectation` evaluates every polynomial at the permutation indicator
 `isoEval e`. -/
@@ -457,7 +431,7 @@ strictly ordered field. -/
 theorem refutableInDegree_one_iso_of_card_ne {R : Type*} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] [Fintype V] [Fintype W] (G : SimpleGraph V) (H : SimpleGraph W)
     (hcard : Fintype.card V ≠ Fintype.card W) :
-    RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) 1 := by
+    RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) 1 := by
   let c : R := (Fintype.card W : R) - (Fintype.card V : R)
   have hc : c ≠ 0 := sub_ne_zero.2 fun h => hcard (Nat.cast_injective h.symm)
   let eqTerms : List (MvPolynomial (V × W) R × MvPolynomial (V × W) R) :=
@@ -519,7 +493,7 @@ theorem refutableInDegree_one_iso_of_edgeCount_ne {R : Type*} [Field R] [LinearO
     [IsStrictOrderedRing R] [Fintype V] [Fintype W] (G : SimpleGraph V) (H : SimpleGraph W)
     (hedge : (∑ v : V, #(Finset.univ.filter (G.Adj v))) ≠
       (∑ w : W, #(Finset.univ.filter (H.Adj w)))) :
-    RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) 1 := by
+    RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) 1 := by
   let degG : V → ℕ := fun v => #(Finset.univ.filter (G.Adj v))
   let degH : W → ℕ := fun w => #(Finset.univ.filter (H.Adj w))
   let c : R := (∑ v : V, (degG v : R)) - (∑ w : W, (degH w : R))
@@ -1512,13 +1486,13 @@ private theorem card_support_le_totalDegree {σ R : Type*} [CommSemiring R]
         Finset.sum_le_sum fun e he => Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 he)
     _ ≤ q.totalDegree := MvPolynomial.le_totalDegree hα
 
-/-- `wlScaledMap` is nonnegative on every Sherali–Adams term for `isoIneqs G H` of formal degree at
-most `k + 1`. -/
+/-- `wlScaledMap` is nonnegative on every Sherali–Adams term for `SOS.Psatz.boxIneqs (V × W) R` of
+formal degree at most `k + 1`. -/
 private theorem wlScaledMap_term_nonneg [Fintype V] [Finite W] {R : Type*} [CommRing R]
     [LinearOrder R] [IsStrictOrderedRing R] [Nonempty V] [Nonempty W] {G : SimpleGraph V}
     {H : SimpleGraph W} {k : ℕ} (pos neg : Finset (V × W))
     (factor : Option (MvPolynomial (V × W) R))
-    (hf : ∀ f ∈ factor, f ∈ isoIneqs G H)
+    (hf : ∀ f ∈ factor, f ∈ SOS.Psatz.boxIneqs (V × W) R)
     (hdeg : #pos + #neg + factor.elim 0 MvPolynomial.totalDegree ≤ k + 1) :
     0 ≤ wlScaledMap (R := R) G H k (juntaPoly pos neg * factor.elim 1 id) := by
   classical
@@ -1564,33 +1538,25 @@ private theorem wlScaledMap_term_nonneg [Fintype V] [Finite W] {R : Type*} [Comm
     intro e he
     simp [vars_one] at he
   | some f =>
-    have hfmem : f ∈ isoIneqs G H := hf f rfl
-    rcases hfmem with ⟨e₀, rfl⟩ | ⟨e₀, rfl⟩
-    · have h1deg : (X e₀ : MvPolynomial (V × W) R).totalDegree = 1 := totalDegree_X e₀
+    have hbox (e₀ : V × W) (h1deg : f.totalDegree = 1) (hfv : f.vars ⊆ {e₀})
+        (hfev : ∀ (A : Finset V) (φ : ↥A → W),
+          0 ≤ eval (fun e => if assignOfMap A φ e then (1 : R) else 0) f) :
+        0 ≤ wlScaledMap (R := R) G H k (juntaPoly pos neg * f) := by
       simp only [Option.elim_some, h1deg] at hdeg
-      let A := insert e₀.1 A₀
-      have hA : #A ≤ k + 1 := (Finset.card_insert_le _ _).trans (by omega)
-      refine hfrom A hA (Finset.subset_insert _ _) ?_ (fun φ => ?_)
-      · intro e he
-        simp only [Option.elim_some, id_eq, vars_X, Finset.mem_singleton] at he
-        rw [he]
-        exact Finset.mem_insert_self e₀.1 A₀
-      · simp only [Option.elim_some, id_eq, eval_X]
-        split_ifs <;> norm_num
-    · have h1deg : (1 - X e₀ : MvPolynomial (V × W) R).totalDegree = 1 := totalDegree_one_sub_X e₀
-      simp only [Option.elim_some, h1deg] at hdeg
-      let A := insert e₀.1 A₀
-      have hA : #A ≤ k + 1 := (Finset.card_insert_le _ _).trans (by omega)
-      refine hfrom A hA (Finset.subset_insert _ _) ?_ (fun φ => ?_)
-      · intro e he
-        simp only [Option.elim_some, id_eq] at he
-        rcases Finset.mem_union.1 (vars_sub_subset _ he) with h1 | h2
-        · simp [vars_one] at h1
-        · rw [vars_X, Finset.mem_singleton] at h2
-          rw [h2]
-          exact Finset.mem_insert_self e₀.1 A₀
-      · simp only [Option.elim_some, id_eq, map_sub, map_one, eval_X]
-        split_ifs <;> norm_num
+      refine hfrom (insert e₀.1 A₀) ((Finset.card_insert_le _ _).trans (by omega))
+        (Finset.subset_insert _ _) ?_ (hfev _)
+      intro e he
+      rw [Finset.mem_singleton.1 (hfv he)]
+      exact Finset.mem_insert_self e₀.1 A₀
+    rcases SOS.Psatz.mem_boxIneqs.1 (hf f rfl) with ⟨e₀, rfl⟩ | ⟨e₀, rfl⟩
+    · refine hbox e₀ (totalDegree_X e₀) (by simp [vars_X]) fun _ _ => ?_
+      simp only [eval_X]
+      split_ifs <;> norm_num
+    · refine hbox e₀ (totalDegree_one_sub_X e₀)
+        ((vars_sub_subset _).trans (Finset.union_subset (by simp [vars_one]) (by simp [vars_X])))
+        fun _ _ => ?_
+      simp only [map_sub, map_one, eval_X]
+      split_ifs <;> norm_num
 
 open Classical in
 private theorem wlScaledMap_mul_X [Fintype V] {R : Type*} [CommRing R] (G : SimpleGraph V)
@@ -1782,7 +1748,7 @@ private noncomputable def wlPseudoExpectationOfMap [Nonempty V] [Nonempty W]
     {eqs : Set (MvPolynomial (V × W) R)}
     (hzero : ∀ g ∈ eqs, ∀ q : MvPolynomial (V × W) R, (q * g).totalDegree ≤ d →
       wlScaledMap (R := R) G H k (q * g) = 0) :
-    PseudoExpectation (isoIneqs (R := R) G H) eqs d where
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) eqs d where
   toLinearMap := ((wlDenom V k : R)⁻¹) • wlScaledMap (R := R) G H k
   map_one := by
     simp only [LinearMap.smul_apply, smul_eq_mul]
@@ -1800,26 +1766,26 @@ private noncomputable def wlPseudoExpectationOfMap [Nonempty V] [Nonempty W]
 private noncomputable def wlPseudoExpectationOfTupleWin [Nonempty V] [Nonempty W]
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
-    PseudoExpectation (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k :=
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
   wlPseudoExpectationOfMap h0 (Nat.le_succ k) fun _ hg q hd =>
     wlScaledMap_mul_isoEqs_eq_zero h0 hg q hd
 
 private noncomputable def wlQuadPseudoExpectationOfTupleWin [Nonempty V] [Nonempty W]
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
-    PseudoExpectation (isoIneqs (R := R) G H) (isoQuadEqs (R := R) G H) (k + 1) :=
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
   wlPseudoExpectationOfMap h0 le_rfl fun _ hg q hd =>
     wlScaledMap_mul_isoQuadEqs_eq_zero h0 hg q hd
 
 open Classical in
-/-- **Degree-`k` Sherali–Adams `PseudoExpectation` for `(isoIneqs G H, isoEqs G H)`** over any
-strictly ordered field `R` (after [AtseriasManeva2013] and [GroheOtto2015]; maps `k`-WL / `C^{k+1}`
-equivalence to static SA total degree `k` on augmented `isoEqs`), constructed from `k`-WL histogram
-equivalence in every round. -/
+/-- **Degree-`k` Sherali–Adams `PseudoExpectation` for
+`(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)`** over any strictly ordered field `R` (after
+[AtseriasManeva2013] and [GroheOtto2015]; maps `k`-WL / `C^{k+1}` equivalence to static SA total
+degree `k` on augmented `isoEqs`), constructed from `k`-WL histogram equivalence in every round. -/
 noncomputable def wlPseudoExpectation
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
-    PseudoExpectation (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k :=
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
   if hV : Nonempty V then
     have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
     haveI : Nonempty W := Fintype.card_pos_iff.1 (hcard ▸ Fintype.card_pos)
@@ -1833,13 +1799,14 @@ noncomputable def wlPseudoExpectation
         map_rel_iff' := fun {a} => isEmptyElim a } k
 
 open Classical in
-/-- **Degree-`(k + 1)` Sherali–Adams `PseudoExpectation` for `(isoIneqs G H, isoQuadEqs G H)`**
-over any strictly ordered field `R` (the quadratic system without the degree-`1` adjacency
-commutation equations), constructed from `k`-WL histogram equivalence in every round. -/
+/-- **Degree-`(k + 1)` Sherali–Adams `PseudoExpectation` for
+`(SOS.Psatz.boxIneqs (V × W) R, isoQuadEqs G H)`** over any strictly ordered field `R` (the
+quadratic system without the degree-`1` adjacency commutation equations), constructed from `k`-WL
+histogram equivalence in every round. -/
 noncomputable def wlQuadPseudoExpectation
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
-    PseudoExpectation (isoIneqs (R := R) G H) (isoQuadEqs (R := R) G H) (k + 1) :=
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
   if hV : Nonempty V then
     have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
     haveI : Nonempty W := Fintype.card_pos_iff.1 (hcard ▸ Fintype.card_pos)
@@ -1852,11 +1819,11 @@ noncomputable def wlQuadPseudoExpectation
       { toEquiv := Equiv.equivOfIsEmpty V W
         map_rel_iff' := fun {a} => isEmptyElim a }
     PseudoExpectation.ofEval (isoEval e)
-      (fun _ hf => eval_isoEval_mem_isoIneqs e hf)
+      (fun _ hf => eval_isoEval_mem_boxIneqs e hf)
       (fun g hg q _ => by
         rw [map_mul, eval_isoEval_mem_isoEqs e (isoQuadEqs_subset_isoEqs G H hg), mul_zero])
-      (fun p => ⟨by simpa using eval_isoEval_mem_isoIneqs (R := R) e (X_mem_isoIneqs G H p),
-        by simpa using eval_isoEval_mem_isoIneqs (R := R) e (one_sub_X_mem_isoIneqs G H p)⟩)
+      (fun p => ⟨by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.X_mem_boxIneqs p),
+        by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.one_sub_X_mem_boxIneqs p)⟩)
 
 /-- The degree-`(k + 1)` quadratic and degree-`k` augmented WL pseudo-expectations agree as
 linear functionals on every polynomial. -/
@@ -1884,7 +1851,7 @@ private theorem not_refutableInDegree_of_wlScaledMap {V W R : Type*} [Fintype V]
     {eqs : Set (MvPolynomial (V × W) R)}
     (hzero : ∀ g ∈ eqs, ∀ q : MvPolynomial (V × W) R, (q * g).totalDegree ≤ d →
       wlScaledMap (R := R) G H k (q * g) = 0) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) eqs d := by
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) eqs d := by
   rw [refutableInDegree_iff]
   rintro ⟨r⟩
   let φ := wlScaledMap (R := R) G H k
@@ -1915,26 +1882,26 @@ variable {V W R : Type*} [Fintype V] [Fintype W] [CommRing R] [LinearOrder R]
 private theorem not_refutableInDegree_iso_of_tupleWin [Nonempty V] [Nonempty W]
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
   not_refutableInDegree_of_wlScaledMap h0 (Nat.le_succ k) fun _ hg q hd =>
     wlScaledMap_mul_isoEqs_eq_zero h0 hg q hd
 
 private theorem not_refutableInDegree_isoQuad_of_tupleWin [Nonempty V] [Nonempty W]
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoQuadEqs (R := R) G H) (k + 1) :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
   not_refutableInDegree_of_wlScaledMap h0 le_rfl fun _ hg q hd =>
     wlScaledMap_mul_isoQuadEqs_eq_zero h0 hg q hd
 
 /-- **Bijective `(k + 1)`-pebble game ⇒ degree-`k` Sherali–Adams feasibility** (one direction
 only, after [AtseriasManeva2013] and [GroheOtto2015]; maps `(k + 1)` pebbles to static SA total
 degree `k` on augmented `isoEqs`): if Duplicator wins the infinite `(k + 1)`-pebble bijective game
-from `∅` between finite graphs `G` and `H`, then `(isoIneqs G H, isoEqs G H)` has no static
-Sherali–Adams refutation of degree `k` over any strictly ordered commutative ring. -/
+from `∅` between finite graphs `G` and `H`, then `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)` has
+no static Sherali–Adams refutation of degree `k` over any strictly ordered commutative ring. -/
 theorem not_refutableInDegree_iso_of_bijPebbleWinsForever
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ} {a : Fin (k + 1) → V} {b : Fin (k + 1) → W}
     (h : (letI := G.structure; letI := H.structure; BijPebbleWinsForever Language.graph ∅ a b)) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
   letI : Nonempty V := ⟨a 0⟩
   letI : Nonempty W := ⟨b 0⟩
   not_refutableInDegree_iso_of_tupleWin (tupleWin_zero_of_bijPebbleWinsForever h)
@@ -1945,7 +1912,7 @@ degree `k + 1`. -/
 theorem not_refutableInDegree_isoQuad_of_bijPebbleWinsForever
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ} {a : Fin (k + 1) → V} {b : Fin (k + 1) → W}
     (h : (letI := G.structure; letI := H.structure; BijPebbleWinsForever Language.graph ∅ a b)) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoQuadEqs (R := R) G H) (k + 1) :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
   letI : Nonempty V := ⟨a 0⟩
   letI : Nonempty W := ⟨b 0⟩
   not_refutableInDegree_isoQuad_of_tupleWin (tupleWin_zero_of_bijPebbleWinsForever h)
@@ -1954,9 +1921,9 @@ private theorem not_refutableInDegree_of_wlHistogram_eq_aux
     {G : SimpleGraph V} {H : SimpleGraph W} {k d : ℕ}
     {eqs : Set (MvPolynomial (V × W) R)} (hsub : eqs ⊆ isoEqs (R := R) G H)
     (hnonempty : [Nonempty V] → [Nonempty W] → TupleWin G H k Fin.elim0 Fin.elim0 →
-      ¬ RefutableInDegree (isoIneqs (R := R) G H) eqs d)
+      ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) eqs d)
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) eqs d := by
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) eqs d := by
   have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
   rcases isEmpty_or_nonempty V with hV | hV
   · have : IsEmpty W := Fintype.card_eq_zero_iff.1 (hcard.symm.trans Fintype.card_eq_zero)
@@ -1971,21 +1938,21 @@ private theorem not_refutableInDegree_of_wlHistogram_eq_aux
 /-- **Atserias–Maneva / Grohe–Otto `k`-WL → Sherali–Adams implication** (one direction only, after
 [AtseriasManeva2013] and [GroheOtto2015]; maps `k`-WL / `C^{k+1}` level to static SA total degree
 `k` on augmented `isoEqs`): if `G` and `H` have identical `k`-WL color histograms in every round,
-then `(isoIneqs G H, isoEqs G H)` admits no static Sherali–Adams refutation of degree `k` over any
-strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`). -/
+then `(SOS.Psatz.boxIneqs (V × W) R, isoEqs G H)` admits no static Sherali–Adams refutation of
+degree `k` over any strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`). -/
 theorem not_refutableInDegree_iso_of_wlHistogram_eq
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
   not_refutableInDegree_of_wlHistogram_eq_aux Set.Subset.rfl
     (fun h0 => not_refutableInDegree_iso_of_tupleWin h0) h
 
 /-- Quadratic-system form: `k`-WL equivalence rules out degree-`(k + 1)` Sherali–Adams refutations
-of `(isoIneqs G H, isoQuadEqs G H)`. -/
+of `(SOS.Psatz.boxIneqs (V × W) R, isoQuadEqs G H)`. -/
 theorem not_refutableInDegree_isoQuad_of_wlHistogram_eq
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoQuadEqs (R := R) G H) (k + 1) :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
   not_refutableInDegree_of_wlHistogram_eq_aux (isoQuadEqs_subset_isoEqs G H)
     (fun h0 => not_refutableInDegree_isoQuad_of_tupleWin h0) h
 
@@ -2000,7 +1967,7 @@ theorem not_refutableInDegree_iso_of_countingFormula_equiv [Nonempty V] [Nonempt
       φ.freeVars = ∅ →
         ∀ (a : Fin (k + 1) → V) (b : Fin (k + 1) → W),
           ((letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b))) :
-    ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k :=
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
   not_refutableInDegree_iso_of_wlHistogram_eq
     (forall_realize_countingFormula_empty_iff_wlHistogram_eq.1 h)
 
@@ -2018,7 +1985,7 @@ variable {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R]
 `cfiEven k` and `cfiOdd k` admit no static Sherali–Adams refutation of degree `k` over any
 strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`). -/
 theorem not_refutableInDegree_iso_cfiEven_cfiOdd (k : ℕ) :
-    ¬ RefutableInDegree (isoIneqs (R := R) (cfiEven k) (cfiOdd k))
+    ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ R)
       (isoEqs (R := R) (cfiEven k) (cfiOdd k)) k :=
   not_refutableInDegree_iso_of_wlHistogram_eq (wlHistogram_cfiEven_eq_cfiOdd k)
 
@@ -2027,13 +1994,14 @@ graphs (combining `not_refutableInDegree_iso_of_wlHistogram_eq` with `exists_non
 after [CaiFurerImmerman1992], Section 6, and [AtseriasManeva2013] / [GroheOtto2015]): for every
 `k : ℕ`, there exist two non-isomorphic simple graphs `G, H` on `Fin (14 * (2 * k + 3) ^ 2)` that
 are `k`-WL-indistinguishable and admit no degree-`k` static Sherali–Adams refutation of
-`(isoIneqs G H, isoEqs G H)` over any strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`). -/
+`(SOS.Psatz.boxIneqs _ R, isoEqs G H)` over any strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`).
+-/
 theorem exists_nonisomorphic_not_refutableInDegree_iso.{u} (k : ℕ) :
     ∃ (G H : SimpleGraph (Fin (14 * (2 * k + 3) ^ 2))),
       IsEmpty (G ≃g H) ∧
       (∀ n, G.wlHistogram k n = H.wlHistogram k n) ∧
       (∀ (R : Type u) [CommRing R] [LinearOrder R] [IsStrictOrderedRing R],
-        ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) k) := by
+        ¬ RefutableInDegree (SOS.Psatz.boxIneqs _ R) (isoEqs (R := R) G H) k) := by
   obtain ⟨G, H, hne, _, hwl, _⟩ := exists_nonisomorphic_torus (n := 2 * k + 3) (d := k) le_rfl
   exact ⟨G, H, hne, hwl, fun R _ _ _ => not_refutableInDegree_iso_of_wlHistogram_eq hwl⟩
 
@@ -2043,14 +2011,15 @@ after [CaiFurerImmerman1992], Section 6, and [AtseriasManeva2013] / [GroheOtto20
 total degree equals `⌊c * N⌋₊` with no shift): there exists a universal constant `c > 0` such that
 for every `n : ℕ`, there exist `N ≥ n` and non-isomorphic simple graphs
 `G, H : SimpleGraph (Fin N)` that are `⌊c * N⌋₊`-WL-indistinguishable and admit no static
-Sherali–Adams refutation of `(isoIneqs G H, isoEqs G H)` of degree `⌊c * N⌋₊` over any strictly
-ordered commutative ring (`ℤ`, `ℚ`, `ℝ`). -/
+Sherali–Adams refutation of `(SOS.Psatz.boxIneqs (Fin N × Fin N) R, isoEqs G H)` of degree
+`⌊c * N⌋₊` over any strictly ordered commutative ring (`ℤ`, `ℚ`, `ℝ`). -/
 theorem exists_nonisomorphic_linear_degree_not_refutableInDegree_iso.{u} :
     ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
       n ≤ N ∧ IsEmpty (G ≃g H) ∧
       (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) ∧
       (∀ (R : Type u) [CommRing R] [LinearOrder R] [IsStrictOrderedRing R],
-        ¬ RefutableInDegree (isoIneqs (R := R) G H) (isoEqs (R := R) G H) ⌊c * (N : ℝ)⌋₊) := by
+        ¬ RefutableInDegree (SOS.Psatz.boxIneqs (Fin N × Fin N) R)
+          (isoEqs (R := R) G H) ⌊c * (N : ℝ)⌋₊) := by
   obtain ⟨c, hc, h⟩ := exists_nonisomorphic_linear_width
   refine ⟨c, hc, fun n => ?_⟩
   obtain ⟨N, G, H, hN, hne, _, hwl, _⟩ := h n
