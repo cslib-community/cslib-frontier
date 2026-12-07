@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Lon
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -115,23 +116,6 @@ private theorem computableInPolyTime_bitsLen {α : Type} {encIn : α ↪ List Bo
   ComputableInPolyTime.length_bits.comp
     ((ComputableInPolyTime.of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits)
       fun _ => rfl).comp hf)
-
-private theorem computableInPolyTime_binaryWord {α : Type} {encIn : α ↪ List Bool}
-    {w : α → ℕ} {val : α → ℕ}
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (hval : ComputableInPolyTime val encIn encNat) :
-    ComputableInPolyTime (fun a => binaryWord (w a) (val a)) encIn encBits := by
-  have hbits : ComputableInPolyTime (fun a => (val a).bits) encIn encBits :=
-    (ComputableInPolyTime.of_eq (f := Nat.bits) (encIn := encNat) (encOut := encBits)
-      fun _ => rfl).comp hval
-  have hpad : ComputableInPolyTime (fun a => w a - (val a).bits.length) encIn encUnary :=
-    ComputableInPolyTime.unary_sub.comp (hw.prod (ComputableInPolyTime.length_bits.comp hbits))
-  simpa only [binaryWord, Function.comp_def] using
-    ComputableInPolyTime.bitsAppend ((ComputableInPolyTime.bitsReplicate false).comp hpad)
-      (ComputableInPolyTime.bitsReverse.comp hbits)
-
-private theorem binaryValue_zeroVertex (k : ℕ) : binaryValue (zeroVertex k) = 0 := by
-  simpa [zeroVertex, binaryValue] using binaryValue_replicate_false_append k []
 
 /-! ### Modular square congruences and integer factoring -/
 
@@ -346,10 +330,6 @@ solution if `w = encNat d` for a proper factor `1 < d < N`, `d ∣ N`. -/
   ∃ x y : ℕ, w = encProd encNat encNat (x, y) ∧ x < N ∧ y < N ∧
     x ^ 2 % N = y ^ 2 % N ∧ x ≠ y ∧ (x + y) % N ≠ 0
 
-private theorem length_encNat_le_of_lt {a b : ℕ} (h : a < b) :
-    (encNat a).length ≤ (encNat b).length := by
-  exact length_encNat_mono h.le
-
 /-- `NontrivialFactorRel` belongs to `FNP encNat`. -/
 theorem NontrivialFactorRel_mem_FNP : NontrivialFactorRel ∈ FNP encNat := by
   refine mem_FNP.mpr ⟨⟨Polynomial.X, fun N w h => ?_⟩,
@@ -358,7 +338,7 @@ theorem NontrivialFactorRel_mem_FNP : NontrivialFactorRel ∈ FNP encNat := by
       decide (encNat d = p.2) && decide (1 < d) && decide (d < p.1) && decide (p.1 % d = 0),
     ?_, fun N w => ?_⟩
   · rcases h with ⟨d, rfl, -, hlt, -⟩
-    simpa only [Polynomial.eval_X] using length_encNat_le_of_lt hlt
+    simpa only [Polynomial.eval_X] using length_encNat_mono hlt.le
   · have hN := fst encNat encBits
     have hd := Decoder.nat.computableInPolyTime.comp (snd encNat encBits)
     have h1 := decide_eq' ((computableInPolyTime_enc encNat).comp hd) (snd encNat encBits)
@@ -387,8 +367,8 @@ theorem SqCongruenceRel_mem_FNP : SqCongruenceRel ∈ FNP encNat := by
         decide ((xy.1 + xy.2) % p.1 ≠ 0),
     ?_, fun N w => ?_⟩
   · rcases h with ⟨x, y, rfl, hx, hy, -, -, -⟩
-    have hx' := length_encNat_le_of_lt hx
-    have hy' := length_encNat_le_of_lt hy
+    have hx' := length_encNat_mono hx.le
+    have hy' := length_encNat_mono hy.le
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
     enc_len
   · have hN := fst encNat encBits
@@ -726,10 +706,11 @@ private theorem sqrtNegOneOrFactor_of_lonelyRel {N : ℕ} {u : List Bool}
         sqrtNegOneInvMap (N, w) =
           binaryWord (sqrtNegOneWidth N) (sqrtNegOneInvVal N (binaryValue w)) := by
       simp [sqrtNegOneInvMap, hN]
+    have hzv : binaryValue (zeroVertex (sqrtNegOneWidth N)) = 0 := by
+      simpa [zeroVertex, binaryValue] using binaryValue_replicate_false_append _ []
     have hmap_zero : sqrtNegOneInvMap (N, zeroVertex (sqrtNegOneWidth N)) =
         zeroVertex (sqrtNegOneWidth N) := by
       rw [hmap_eq _ (length_zeroVertex _)]
-      have hzv := binaryValue_zeroVertex (sqrtNegOneWidth N)
       rw [hzv, sqrtNegOneInvVal_zero hN.1 hN.2]
       exact binaryValue_injective_of_length_eq
         ((length_binaryWord (Nat.two_pow_pos _)).trans (length_zeroVertex _).symm)
@@ -739,7 +720,7 @@ private theorem sqrtNegOneOrFactor_of_lonelyRel {N : ℕ} {u : List Bool}
       simp [isLonelyPartner, hmap_zero] at hlon
     have hv_ne_zero : v ≠ 0 := fun hv0 => hu_ne_zero <|
       binaryValue_injective_of_length_eq (hulen.trans (length_zeroVertex _).symm)
-        (by rw [binaryValue_zeroVertex]; exact hv0)
+        (by rw [hzv]; exact hv0)
     have hmap_invol : sqrtNegOneInvMap (N, sqrtNegOneInvMap (N, u)) = u := by
       rw [hmap_eq _ (length_sqrtNegOneInvMap hulen), hmap_eq _ hulen, binaryValue_binaryWord,
         sqrtNegOneInvVal_invol hN.1 hN.2]
@@ -828,7 +809,7 @@ theorem SqrtNegOneOrFactor_mem_FNP : SqrtNegOneOrFactor ∈ FNP encNat := by
   · unfold SqrtNegOneOrFactor at h
     split_ifs at h with hN
     · rcases h with ⟨x, rfl, ⟨-, hlt, -⟩ | ⟨hlt, -⟩⟩ <;>
-        simpa only [Polynomial.eval_X] using length_encNat_le_of_lt hlt
+        simpa only [Polynomial.eval_X] using length_encNat_mono hlt.le
     · simp [h]
   · have hN := fst encNat encBits
     have hw := snd encNat encBits
@@ -897,7 +878,7 @@ theorem SqrtNegOneOrFactor_mem_PPA : SqrtNegOneOrFactor ∈ PPA encNat := by
   have hmap_pt : ComputableInPolyTime sqrtNegOneInvMap (encProd encNat encBits) encBits := by
     unfold sqrtNegOneInvMap
     exact hcond.ite_decide
-      (computableInPolyTime_binaryWord (hw_pt.comp hfst) hval_pt) hsnd
+      (binaryWord_polyTime (hw_pt.comp hfst) hval_pt) hsnd
   have hrec_pt : ComputableInPolyTime sqrtNegOneRecover (encProd encNat encBits) encBits := by
     unfold sqrtNegOneRecover
     have hx := binary_add' hv (const 1)

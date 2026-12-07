@@ -73,14 +73,6 @@ namespace Cslib.Complexity
 open Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem cond_pt {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {c : α → Bool} {yes no : α → β}
-    (hc : ComputableInPolyTime c encA encBool)
-    (hyes : ComputableInPolyTime yes encA encB)
-    (hno : ComputableInPolyTime no encA encB) :
-    ComputableInPolyTime (fun a => if c a then yes a else no a) encA encB :=
-  hc.ite hyes hno
-
 section Lonely
 
 variable {α : Type}
@@ -117,7 +109,7 @@ theorem computableInPolyTime_flipHead {encIn : α ↪ List Bool} {u : α → Lis
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun a => flipHead (u a)) encIn encBits := by
   simp_rw [flipHead_eq_ite]
-  exact cond_pt (by fun_prop) (.const []) (by fun_prop)
+  exact ComputableInPolyTime.ite (by fun_prop) (.const []) (by fun_prop)
 
 /-- Whether `u` is paired by `I (a, ·)` with a distinct involutive partner `I (a, u)`. -/
 @[expose] def isLonelyPartner (I : α × List Bool → List Bool) (a : α) (u : List Bool) : Bool :=
@@ -313,7 +305,7 @@ theorem lonelyRel_mem_PPA {enc : α ↪ List Bool} {n : α → ℕ} {I : α × L
         (encProd enc encBits) encBits := by fun_prop
     have hno : ComputableInPolyTime (fun p : α × List Bool => true :: flipHead p.2.tail)
         (encProd enc encBits) encBits := by fun_prop
-    exact cond_pt hc hyes hno
+    exact hc.ite hyes hno
   have hN₂ : ComputableInPolyTime (lonelyToLeafN₂ (α := α)) (encProd enc encBits) encBits := by
     unfold lonelyToLeafN₂
     fun_prop
@@ -720,7 +712,7 @@ private theorem computableInPolyTime_uniqueNeighbor {enc : α ↪ List Bool}
   have hc : ComputableInPolyTime
       (fun a => undirectedEdge N₁ N₂ a (u a) (N₁ (a, u a))) enc encBool :=
     (computableInPolyTime_undirectedEdge hN₁ hN₂ (snd enc encBits) hN₁).comp (id'.prod hu)
-  exact cond_pt hc h1 h2
+  exact hc.ite h1 h2
 
 private theorem computableInPolyTime_undirectedEdge_comp {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool} {u v : α → List Bool}
@@ -774,8 +766,8 @@ private theorem computableInPolyTime_leafDartInv {enc : α ↪ List Bool}
       generalize v a = va
       by_cases h : wa = va <;> simp [h]
   exact (decide_eq' hu hv).ite_decide (hflip.prod hflip)
-    (cond_pt (bool_not.comp hedge_uv) (hv.prod hu)
-      (cond_pt (bool_and' hedge_uw hwv_ne) (hu.prod hw) (hu.prod hv)))
+    ((bool_not.comp hedge_uv).ite (hv.prod hu)
+      ((bool_and' hedge_uw hwv_ne).ite (hu.prod hw) (hu.prod hv)))
 
 /-- Every uniform polynomial-time `leafRel` family search-reduces to a uniform polynomial-time
 positive-dimensional `lonelyRel` family. -/
@@ -845,12 +837,12 @@ theorem leafRel_searchReducible_lonelyRel {enc : α ↪ List Bool} {n : α → �
     (hlift hN₁) (hlift hN₂) htake hdrop).of_enc_eq fun _ => rfl
   have hmap_pt : ComputableInPolyTime (leafToLonelyMap n N₁ N₂) (encProd enc encBits) encBits := by
     unfold leafToLonelyMap
-    exact cond_pt hcond hsnd
+    exact hcond.ite hsnd
       (computableInPolyTime_swapBits hp₀ hp₁ (bitsAppend hdart.fst' hdart.snd'))
   have hrec_pt : ComputableInPolyTime (leafFromLonelyWitness n N₁ N₂)
       (encProd enc encBits) encBits := by
     unfold leafFromLonelyWitness
-    exact cond_pt hcond hz htake
+    exact hcond.ite hz htake
   exact ⟨leafToLonelyWidth n, leafToLonelyMap n N₁ N₂, hwidth_pt, hmap_pt, hpos, hlen,
     .of_isTotalSearch (isTotalSearch_lonelyRel hpos hlen) id' hrec_pt
       fun a _ hw => leafRel_of_lonelyRel (hN₁_len a) (hN₂_len a) hw⟩

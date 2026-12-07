@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -1333,17 +1334,6 @@ theorem length_vertexCoverMatrixCode (x : VertexCoverInstance) :
   simp only [List.length_append, List.length_replicate, List.length_singleton, hflat, sq]
   omega
 
-private theorem replicate_true_append_false_inj : ∀ {a b : ℕ} {r₁ r₂ : List Bool},
-    List.replicate a true ++ false :: r₁ = List.replicate b true ++ false :: r₂ →
-      a = b ∧ r₁ = r₂
-  | 0, 0, _, _, h => ⟨rfl, by simpa using h⟩
-  | 0, b + 1, _, _, h => by simp [List.replicate_succ] at h
-  | a + 1, 0, _, _, h => by simp [List.replicate_succ] at h
-  | a + 1, b + 1, _, _, h => by
-    simp only [List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
-    obtain ⟨hab, hr⟩ := replicate_true_append_false_inj h
-    exact ⟨hab ▸ rfl, hr⟩
-
 private theorem matrixCode_decode_eq {x y : VertexCoverInstance}
     (heq : vertexCoverMatrixCode x = vertexCoverMatrixCode y) :
     let n := x.graph.distinctVertices.length
@@ -1371,8 +1361,8 @@ private theorem matrixCode_decode_eq {x y : VertexCoverInstance}
     dsimp only [vertexCoverMatrixCode] at heq
     simpa only [n₁, n₂, q₁, q₂, List.append_assoc, List.singleton_append, List.cons_append,
       List.nil_append] using heq
-  obtain ⟨hq_eq, hrest₁⟩ := replicate_true_append_false_inj h1
-  obtain ⟨hr_eq, hadj_eq⟩ := replicate_true_append_false_inj hrest₁
+  obtain ⟨hq_eq, hrest₁⟩ := List.replicate_true_append_false_inj h1
+  obtain ⟨hr_eq, hadj_eq⟩ := List.replicate_true_append_false_inj hrest₁
   have hn_eq : n₁ = n₂ := by omega
   refine ⟨hq_eq, hn_eq, fun u v hu hv => ?_⟩
   have hidx (G : Graph) :

@@ -18,9 +18,6 @@ open FirstOrder Language
 
 namespace Cslib.Logic.FO.Unordered.Pullback.Tests
 
-/-- Smoke test verifying `blockOf` extracts the requested tuple block. -/
-example : blockOf (r := 2) (k := 2) (fun i => i.val) 0 0 = 0 := rfl
-
 /-- Concrete pullback witness on `Fin 2`: verifies `RankSpec`, `realize_eqvF`, `realize_bitF`,
 `realize_onLFPSentence`, and `realize_onPFPSentence` on a nontrivial ordered sentence
 (`∃ x y, x ≠ y`). -/

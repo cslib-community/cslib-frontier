@@ -945,9 +945,6 @@ def quotRelF {L : Language.{0, 0}} (v : Vocabulary L) {k : ℕ}
     ⟨(Pullback.eqvF ltF).val.relabel (Sum.elim (fun j => (0, σ j)) (fun j => (1, j))), by
       simp only [Operator.Formula.wellFormed_relabel, (Pullback.eqvF ltF).property]⟩
 
-private theorem vec1_eq {β : Type*} (f : Fin 1 → β) : f = ![f 0] :=
-  funext fun i => Fin.cases rfl (fun l => l.elim0) i
-
 private theorem vec2_eq {β : Type*} (f : Fin 2 → β) : f = ![f 0, f 1] :=
   funext fun i => Fin.cases rfl (fun l => Fin.cases rfl (fun z => z.elim0) l) i
 
@@ -962,7 +959,9 @@ theorem realize_quotRelF {L : Language.{0, 0}} {v : Vocabulary L} {k q : ℕ} {M
       (quotStructure v rank).RelMap R (fun i => rank (fun j => env (i, j))) := by
   cases R with
   | atom a =>
-    rw [vec1_eq (fun i : Fin 1 => rank (fun j => env (i, j))), quotRel_atom_iff heqv]
+    rw [(funext fun i => Fin.cases rfl (fun l => l.elim0) i :
+      (fun i : Fin 1 => rank (fun j => env (i, j))) = ![rank (fun j => env (0, j))]),
+      quotRel_atom_iff heqv]
     cases a with
     | eq i j =>
       simp only [quotRelF, LFP.Formula.Realize, Operator.Formula.realize_ofFO, Atom.holds,
@@ -1068,7 +1067,8 @@ private theorem realize_qRel₁ {L : Language.{0, 0}} {N α : Type} [L.Structure
   simp only [Relations.formula₁, Relations.formula, Relations.boundedFormula,
     FirstOrder.Language.Formula.Realize, BoundedFormula.Realize, Term.realize_relabel,
     Sum.elim_comp_inl]
-  exact iff_of_eq (congrArg (Structure.RelMap R) (vec1_eq _))
+  exact iff_of_eq (congrArg (Structure.RelMap R)
+    (funext fun i => Fin.cases rfl (fun l => l.elim0) i))
 
 private theorem realize_qRel₂ {L : Language.{0, 0}} {N α : Type} [L.Structure N]
     (R : L.Relations 2) (t₁ t₂ : L.Term α) (env : α → N) :
@@ -1377,7 +1377,7 @@ private theorem pfpVal_iff_of_stage_correspondence {M : Type} {k q m r : ℕ} (h
         ← (hiter t).2 u' (fun _ => spliceTuple_lt u xs), hQ]
     · intro hM
       ext ys
-      rw [vec1_eq ys]
+      rw [(funext fun i => Fin.cases rfl (fun l => l.elim0) i : ys = ![ys 0])]
       constructor
       · intro h1
         obtain ⟨u', hu', hru'⟩ := (hiter (t + 1)).1 (ys 0) h1
@@ -1392,7 +1392,7 @@ private theorem pfpVal_iff_of_stage_correspondence {M : Type} {k q m r : ℕ} (h
 
 /-- Existential-quantifier step of `realize_transPFP`: evaluates a single-pebble existential move
 at slot `m` on the quotient structure `quotStructure v rank`. -/
-private theorem realize_transPFP_ex_step {L : Language.{0, 0}} [L.IsRelational] {v : Vocabulary L}
+private theorem realize_transPFP_ex_step {L : Language.{0, 0}} {v : Vocabulary L}
     {k q m : ℕ} {M : Type} [L.Structure M] [Finite M] {rank : (Fin k → M) → Fin q}
     (heqv : ∀ u w, eqvInf v k u w ↔ rank u = rank w)
     {Γ : List ℕ} {α : Type} (hm : m < k) (env : α → Fin k) (henv : ∀ a, (env a).val < m)
@@ -1435,7 +1435,7 @@ private theorem realize_transPFP_ex_step {L : Language.{0, 0}} [L.IsRelational] 
     fun ⟨a, h⟩ => ⟨rank (Function.update u slot a), (hmv _).mpr ⟨a, rfl⟩, (hbody a).mpr h⟩⟩
 
 /-- Prefix-reachability realization for the PFP-operator body guard `reachFrom`. -/
-private theorem realize_pfpReach {L : Language.{0, 0}} [L.IsRelational] {v : Vocabulary L}
+private theorem realize_pfpReach {L : Language.{0, 0}} {v : Vocabulary L}
     {k q m : ℕ} {M : Type} [L.Structure M] [Finite M] {rank : (Fin k → M) → Fin q}
     (heqv : ∀ u w, eqvInf v k u w ↔ rank u = rank w) (hmk : m ≤ k)
     {Γ : List ℕ} (Q : Set (Fin 1 → Fin q)) (ρQ : Operator.RelEnv Γ (Fin q))
@@ -1479,7 +1479,7 @@ private theorem realize_transPFP {L : Language.{0, 0}} [L.IsRelational] {v : Voc
     simp only [Operator.Formula.realize_rel]
     have hv : (fun j : Fin 1 => ((![Term.var none] : Fin 1 → (quotLang v k).Term (Option Unit))
         j).realize (Option.elim · (rank (u ∘ σ)) fun _ => rank u)) = ![rank (u ∘ σ)] :=
-      vec1_eq _
+      funext fun i => Fin.cases rfl (fun l => l.elim0) i
     rw [hv, hρ b (u ∘ σ) (fun i hi => congrArg u (spliceTuple_lt id _ hi))]
     apply iff_of_eq
     congr 1
@@ -1536,12 +1536,12 @@ private theorem realize_transPFP {L : Language.{0, 0}} [L.IsRelational] {v : Voc
     have hhop : Operator.Formula.op r body ts = PFP.pfp (body 0) ts :=
       congrArg (Operator.Formula.op r · ts) (funext fun i => by cases Subsingleton.elim i 0; rfl)
     rw [transPFP, realize_exSub heqv, hhop, PFP.realize_pfp, PFP.realize_pfp, hfpBody_eq,
-      vec1_eq (fun j : Fin 1 => ((![Term.var none] : Fin 1 → (quotLang v k).Term (Option Unit))
-        j).realize (Option.elim · (rank (u ∘ σ)) fun _ => rank u)),
+      (funext fun i => Fin.cases rfl (fun l => l.elim0) i :
+        (fun j : Fin 1 => ((![Term.var none] : Fin 1 → (quotLang v k).Term (Option Unit))
+          j).realize (Option.elim · (rank (u ∘ σ)) fun _ => rank u)) = ![rank (u ∘ σ)]),
       (show (fun j : Fin r => (ts j).realize (fun a => u (env a))) =
         (fun j : Fin r => (u ∘ σ) ⟨m + j.val, by omega⟩) from funext fun j => by
           simp only [realize_relTermVar, Function.comp_apply, σ, spliceTuple_arg hmr])]
-    simp only [Matrix.cons_val_zero, Term.realize_var, Option.elim_none]
     refine pfpVal_iff_of_stage_correspondence (stepM := stepM) (stepQ := stepQ) hmr
       (fun t iht => ⟨fun c hc =>
         (realize_pfpReach heqv (by omega) _ ρQ u ![c]).mp (And.left hc), fun u' hu' => ?_⟩)

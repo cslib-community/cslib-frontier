@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
@@ -35,7 +36,6 @@ on `k`-tuples up to `rank`, this module:
 ## Main definitions
 
 * `Cslib.Logic.FO.Unordered.Pullback.RankSpec`: surjection compatibility for a strict weak order.
-* `Cslib.Logic.FO.Unordered.Pullback.blockOf`: extract the `i`-th `k`-tuple block.
 * `Cslib.Logic.FO.Unordered.Pullback.eqvF`, `bitF`: checked `FO(LFP)` equality and `BIT` predicates
   defined from `ltF` (via private `≤`, `0`, `1`, `max`, successor, and doubling helpers).
 * `Cslib.Logic.FO.Unordered.Pullback.onFormula`, `onLFPSentence`, `onPFPSentence`: quotient-tuple
@@ -61,10 +61,6 @@ open FirstOrder Language
 namespace Cslib.Logic.FO.Unordered.Pullback
 
 /-! ### Generic helpers for `Fin (k + k)` packing and closed formulas -/
-
-/-- Extract the `i`-th `k`-tuple block from a flattened `(r * k)`-tuple. -/
-@[expose] def blockOf {β : Type*} {r k : ℕ} (xs : Fin (r * k) → β) (i : Fin r) : Fin k → β :=
-  fun j => xs (finProdFinEquiv (i, j))
 
 /-- Pack two `k`-tuples into a `(k + k)`-tuple via `Fin.addCases`. -/
 @[expose] def pairTuple {β : Type*} {k : ℕ} (x y : Fin k → β) : Fin (k + k) → β :=
@@ -621,7 +617,8 @@ private theorem wellFormed_termEq {β : Type} (t : (Ordered.language L').Term β
       cases c <;> simp only [termEq, Operator.Formula.wellFormed_relabel,
         (isZeroF ltF).property, (isOneF ltF).property, (isMaxF ltF).property]
 
-/-- Conjunction over `i : Fin r` asserting `rank (blockOf xs i) = (ts i).realize vt`. -/
+/-- Conjunction over `i : Fin r` asserting
+`rank (Cslib.BitString.block xs i) = (ts i).realize vt`. -/
 private def termsEq {β : Type} :
     {r : ℕ} → (Fin r → (Ordered.language L').Term β) →
       LFP.RawFormula L [] ((β × Fin k) ⊕ Fin (r * k))
@@ -728,16 +725,6 @@ def onFormula :
       (((onFormula (body 0)).relabel Operator.Tuple.scopeMap).relabel (Sum.map Sum.inl id))
       (fun i => .var (.inr i)))
 
-private theorem scale_outer {Γ : List ℕ} {r : ℕ} (mark : Operator.Marking (Γ.map (· * k))) :
-    (fun {j} (v : Operator.RelVar (r :: Γ) j) => mark.outer [r * k] (v.scale k)) =
-      @Operator.Marking.outer Γ [r] (fun {j} (v : Operator.RelVar Γ j) => mark (v.scale k)) := by
-  funext _ v; cases v <;> rfl
-
-private theorem scale_head {Γ : List ℕ} {r : ℕ} :
-    (fun {j} (v : Operator.RelVar (r :: Γ) j) => LFP.headMark (v.scale k)) =
-      (LFP.headMark : Operator.Marking (r :: Γ)) := by
-  funext _ v; cases v <;> rfl
-
 /-- Quotient-tuple pullback preserves syntactic polarity for `LFP.policy`. -/
 theorem checkPolarity_onFormula {Γ : List ℕ} {α : Type}
     (φ : LFP.RawFormula (Ordered.language L') Γ α) (s : Bool)
@@ -761,7 +748,9 @@ theorem checkPolarity_onFormula {Γ : List ℕ} {α : Type}
     simp only [Operator.Formula.checkPolarity_relabel, ih, Fin.forall_fin_one]
     have hc := congrArg
       (fun m : Operator.Marking (r :: Γ') => (body 0).checkPolarity LFP.policy.variance s m)
-      (scale_outer (k := k) (r := r) mark)
+      (show (fun {j} (v : Operator.RelVar (r :: Γ') j) => mark.outer [r * k] (v.scale k)) =
+          @Operator.Marking.outer Γ' [r] (fun {j} (v : Operator.RelVar Γ' j) => mark (v.scale k)) by
+        funext _ v; cases v <;> rfl)
     exact congrArg (fun b : Bool => decide (b = true)) hc
 
 /-- Quotient-tuple pullback preserves `LFP.policy` well-formedness at every nested binder. -/
@@ -785,7 +774,8 @@ theorem wellFormed_onFormula {Γ : List ℕ} {α : Type}
       Fin.forall_fin_one, LFP.inner_positive_eq_headMark]
     have hc := congrArg
       (fun m : Operator.Marking (r :: Γ') => (body 0).checkPolarity LFP.policy.variance true m)
-      (scale_head (Γ := Γ') (k := k) (r := r))
+      (show (fun {j} (v : Operator.RelVar (r :: Γ') j) => LFP.headMark (v.scale k)) =
+          (LFP.headMark : Operator.Marking (r :: Γ')) by funext _ v; cases v <;> rfl)
     exact and_congr Iff.rfl (iff_of_eq (congrArg (fun b : Bool => b = true) hc))
 
 /-! #### Semantic preservation under both `LFP.interpretation` and `PFP.interpretation` -/
@@ -827,7 +817,7 @@ private theorem realize_termsEq {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure
       (v : β × Fin k → M) (xs : Fin (r * k) → M),
       letI : Fact (2 ≤ q) := ⟨hq⟩
       (termsEq ltF ts).Realize LFP.interpretation ScopedEnv.empty (Sum.elim v xs) ↔
-        ∀ i, rank (blockOf xs i) = (ts i).realize (fun b => rank (fun j => v (b, j)))
+        ∀ i, rank (Cslib.BitString.block xs i) = (ts i).realize (fun b => rank (fun j => v (b, j)))
   | 0, _, _, _ => by
     simp only [termsEq, Operator.Formula.realize_ofFO, FirstOrder.Language.Formula.realize_top,
       true_iff]
@@ -837,19 +827,19 @@ private theorem realize_termsEq {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure
     simp only [termsEq, Operator.Formula.realize_conj, Operator.Formula.realize_relabel]
     have h0 : (termEq ltF (ts 0)).Realize LFP.interpretation ScopedEnv.empty
         (Sum.elim v xs ∘ Sum.map id (fun j => finProdFinEquiv (0, j))) ↔
-        rank (blockOf xs 0) = (ts 0).realize (fun b => rank (fun j => v (b, j))) := by
-      have h := realize_termEq ltF hq hr (ts 0) v (blockOf xs 0)
+        rank (Cslib.BitString.block xs 0) = (ts 0).realize (fun b => rank (fun j => v (b, j))) := by
+      have h := realize_termEq ltF hq hr (ts 0) v (Cslib.BitString.block xs 0)
       convert h using 2; funext x; cases x <;> rfl
     let xs' : Fin (r * k) → M := fun p =>
       xs (finProdFinEquiv ((finProdFinEquiv.symm p).1.succ, (finProdFinEquiv.symm p).2))
     have ht : (termsEq ltF (fun i => ts i.succ)).Realize LFP.interpretation ScopedEnv.empty
         (Sum.elim v xs ∘ Sum.map id (fun p => finProdFinEquiv
           ((finProdFinEquiv.symm p).1.succ, (finProdFinEquiv.symm p).2))) ↔
-        ∀ i : Fin r, rank (blockOf xs i.succ) =
+        ∀ i : Fin r, rank (Cslib.BitString.block xs i.succ) =
           (ts i.succ).realize (fun b => rank (fun j => v (b, j))) := by
       have h := realize_termsEq hq hr (fun i => ts i.succ) v xs'
-      have hblk (i : Fin r) : blockOf xs' i = blockOf xs i.succ := by
-        funext j; simp only [blockOf, xs', Equiv.symm_apply_apply]
+      have hblk (i : Fin r) : Cslib.BitString.block xs' i = Cslib.BitString.block xs i.succ := by
+        funext j; simp only [Cslib.BitString.block, xs', Equiv.symm_apply_apply]
       simp only [hblk] at h
       convert h using 2; funext x; cases x <;> rfl
     rw [h0, ht]
@@ -857,13 +847,14 @@ private theorem realize_termsEq {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure
 
 private theorem blockMap_surjective {α β : Type*} {r : ℕ} {f : (Fin k → α) → β}
     (hf : Function.Surjective f) :
-    Function.Surjective (fun xs : Fin (r * k) → α => fun i : Fin r => f (blockOf xs i)) := by
+    Function.Surjective
+      (fun xs : Fin (r * k) → α => fun i : Fin r => f (Cslib.BitString.block xs i)) := by
   intro ys
   choose g hg using fun i => hf (ys i)
   refine ⟨fun p => g (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2, funext fun i => ?_⟩
-  have hblk : blockOf (fun p => g (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2) i =
-      g i := by
-    funext j; simp only [blockOf, Equiv.symm_apply_apply]
+  have hblk : Cslib.BitString.block
+      (fun p => g (finProdFinEquiv.symm p).1 (finProdFinEquiv.symm p).2) i = g i := by
+    funext j; simp only [Cslib.BitString.block, Equiv.symm_apply_apply]
   dsimp only
   rw [hblk, hg]
 
@@ -879,7 +870,7 @@ private theorem realize_withTerms {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structu
     (ρ : Operator.RelEnv Γ M) (v : β × Fin k → M)
     (P : (Fin r → Fin q) → Prop)
     (hbody : ∀ xs : Fin (r * k) → M,
-      body.Realize I ρ (Sum.elim v xs) ↔ P (fun i => rank (blockOf xs i))) :
+      body.Realize I ρ (Sum.elim v xs) ↔ P (fun i => rank (Cslib.BitString.block xs i))) :
     letI : Fact (2 ≤ q) := ⟨hq⟩
     (withTerms ltF ts body).Realize I ρ v ↔
       P (fun i => (ts i).realize (fun b => rank (fun j => v (b, j)))) := by
@@ -918,7 +909,7 @@ private theorem realize_withTerms₂ {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Stru
     (app2 ψ.val (fun j => .inr (finProdFinEquiv (0, j))) (fun j => .inr (finProdFinEquiv (1, j))))
     ScopedEnv.empty v (fun ys => Q (ys 0) (ys 1)) fun xs =>
       (realize_app2 LFP.interpretation ψ.val _ _ ScopedEnv.empty _).trans
-        (hψ (blockOf xs 0) (blockOf xs 1))
+        (hψ (Cslib.BitString.block xs 0) (Cslib.BitString.block xs 1))
   rw [withTerms₂, h, rank_sumElim]
 
 private theorem realize_onBoundedFormula {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M]
@@ -1035,7 +1026,7 @@ theorem realize_onFormula_lfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
     (hwf : φ.wellFormed LFP.policy = true) :
     ∀ (ρs : Operator.RelEnv (Γ.map (· * k)) M) (ρt : Operator.RelEnv Γ (Fin q)),
       (∀ {r} (b : Operator.RelVar Γ r) xs,
-        xs ∈ ρs (b.scale k) ↔ (fun i => rank (blockOf xs i)) ∈ ρt b) →
+        xs ∈ ρs (b.scale k) ↔ (fun i => rank (Cslib.BitString.block xs i)) ∈ ρt b) →
       ∀ v : α × Fin k → M,
         letI : Fact (2 ≤ q) := ⟨hq⟩
         (onFormula ltF relF φ).Realize LFP.interpretation ρs v ↔
@@ -1075,8 +1066,9 @@ theorem realize_onFormula_lfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
         checkPolarity_onFormula]
       exact (congrArg
         (fun m : Operator.Marking (r :: Γ') => (body 0).checkPolarity LFP.policy.variance true m)
-        (scale_head (Γ := Γ') (k := k) (r := r))).trans hbpos
-    let p : (Fin (r * k) → M) → (Fin r → Fin q) := fun xs i => rank (blockOf xs i)
+        (show (fun {j} (v : Operator.RelVar (r :: Γ') j) => LFP.headMark (v.scale k)) =
+            (LFP.headMark : Operator.Marking (r :: Γ')) by funext _ v; cases v <;> rfl)).trans hbpos
+    let p : (Fin (r * k) → M) → (Fin r → Fin q) := fun xs i => rank (Cslib.BitString.block xs i)
     let vt : α' → Fin q := fun a => rank (fun j => v (a, j))
     rw [hop, LFP.realize_lfp (body 0) hbpos ts ρt vt]
     exact realize_withTerms ltF hq hr (fun _ _ _ => Iff.rfl) ts
@@ -1104,7 +1096,7 @@ theorem realize_onFormula_pfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
     {Γ : List ℕ} {α : Type} (φ : PFP.Formula (Ordered.language L') Γ α) :
     ∀ (ρs : Operator.RelEnv (Γ.map (· * k)) M) (ρt : Operator.RelEnv Γ (Fin q)),
       (∀ {r} (b : Operator.RelVar Γ r) xs,
-        xs ∈ ρs (b.scale k) ↔ (fun i => rank (blockOf xs i)) ∈ ρt b) →
+        xs ∈ ρs (b.scale k) ↔ (fun i => rank (Cslib.BitString.block xs i)) ∈ ρt b) →
       ∀ v : α × Fin k → M,
         letI : Fact (2 ≤ q) := ⟨hq⟩
         (onFormula ltF relF φ).Realize PFP.interpretation ρs v ↔
@@ -1134,7 +1126,7 @@ theorem realize_onFormula_pfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
     exact realize_exBlock_surj hr.surj PFP.interpretation _ ρs v _ (ih ρs ρt hρ)
   | @op Γ' α' r body ts ih =>
     intro ρs ρt hρ v
-    let p : (Fin (r * k) → M) → (Fin r → Fin q) := fun xs i => rank (blockOf xs i)
+    let p : (Fin (r * k) → M) → (Fin r → Fin q) := fun xs i => rank (Cslib.BitString.block xs i)
     let vt : α' → Fin q := fun a => rank (fun j => v (a, j))
     let b : PFP.Formula L ((r * k) :: Γ'.map (· * k))
         (((α' × Fin k) ⊕ Fin (r * k)) ⊕ Fin (r * k)) :=
