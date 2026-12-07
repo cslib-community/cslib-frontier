@@ -11049,6 +11049,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Commutation
 public import CslibFrontier.Crypto.Computational.BGN
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Game
+public import CslibFrontier.Foundations.Combinatorics.ImprovedSunflower
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.SemanticLowerBound
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Amplification
 public import CslibFrontier.GameTheory.Cooperative.Basic
