@@ -342,9 +342,9 @@ theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
 
 /-- Word-level scalar multiplication of an encoded group element stays within `elemLenBound`. -/
 theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ elemLenBound F desc := by
+    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ F.elemLenBound desc := by
   rw [F.smul_encode]
-  exact length_encode_le_elemLenBound F desc _
+  exact F.length_encode_le_elemLenBound desc _
 
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
 
@@ -357,11 +357,11 @@ theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : �
     (computableInPolyTime_clampWord hb (encCRSTriple_u_polyTime hcrs))
     (computableInPolyTime_clampWord hb (encCRSTriple_v_polyTime hcrs))
 
-/-- The length bound `elemLenBound F desc` of a computed group description is computable in
+/-- The length bound `F.elemLenBound desc` of a computed group description is computable in
 polynomial time, in unary. -/
 @[fun_prop] theorem computableInPolyTime_elemLenBound (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => elemLenBound F (d a)) enc encUnary := by
+    ComputableInPolyTime (fun a => F.elemLenBound (d a)) enc encUnary := by
   have hlen : ComputableInPolyTime (fun a => (F.encDesc (d a)).length) enc encUnary :=
     (ComputableInPolyTime.encoding_length F.encDesc).comp hd
   exact (ComputableInPolyTime.const F.exists_length_encode_le.choose).unary_mul'

@@ -17,7 +17,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 
 Defines the network and state types, the ideal-sampling local $\mathcal{F}_{\mathrm{crs}}$-hybrid
 protocol `pvwOTHybridIdeal` / `pvwOTProtocolIdeal`, the fair-coin (`sampleExp`) sanitized protocol
-`pvwOTHybrid` / `pvwOTProtocol` sharing the single-activation handler `pvwStepWith`, the unified
+`pvwOTHybrid` / `pvwOTProtocol` sharing the single-activation handler `pvwStep`, the unified
 straight-line dummy-adversary simulator `pvwOTSimIdeal`, and the fixed-CRS closed execution machines
 `pvwFixedCRSMachine` and `pvwFixedCRSMachineSampled` for a shifted-key variant of the dual-mode DDH
 cryptosystem of [PeikertVaikuntanathanWaters2008] (Sections 3–5) in the single-session local
@@ -27,8 +27,8 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 
 * **Exact uniform exponents (`*Ideal`) and fair-coin (`sampleExp`) sanitized protocol**: The
   `*Ideal` definitions draw exponents via `pvwUnifExp` (`Fin.val <$> ProbComp.unifFin (q - 1)`).
-  Alongside them, `pvwStepWith`, `pvwOTHybridWith` / `pvwOTHybrid` / `pvwOTProtocol`, and
-  `pvwFixedMachineWith` / `pvwFixedCRSMachineSampled` implement the sanitized fair-coin protocol
+  Alongside them, `pvwStep`, `pvwOTHybridAt` / `pvwOTHybrid` / `pvwOTProtocol`, and
+  `pvwFixedCRSMachineSampled` implement the sanitized fair-coin protocol
   drawing exponents via `PrimeOrderGroupFamily.sampleExp` and clamping stored words via
   `sanitizePVWState` so that strict-PPT (`IsPPT`) certificates can be proved; no `IsPPT` statement
   about them is proved in this module or in this slice (#8377 / #5293). Upgrading `pvwOTSimIdeal`
@@ -54,10 +54,9 @@ $\mathcal{F}_{\mathrm{crs}}$-hybrid UC port model (#8377 / #5293).
 * `Cslib.Crypto.Protocols.UC.pvwOTHybridAtIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTHybridIdeal`,
   `Cslib.Crypto.Protocols.UC.pvwOTProtocolIdeal`, `Cslib.Crypto.Protocols.UC.pvwOTSimAtIdeal`,
   `Cslib.Crypto.Protocols.UC.pvwOTSimIdeal`, `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachine`.
-* `Cslib.Crypto.Protocols.UC.sanitizePVWState`, `Cslib.Crypto.Protocols.UC.pvwStepWith`,
-  `Cslib.Crypto.Protocols.UC.pvwOTHybridWith`, `Cslib.Crypto.Protocols.UC.pvwOTHybridAt`,
-  `Cslib.Crypto.Protocols.UC.pvwOTHybrid`, `Cslib.Crypto.Protocols.UC.pvwOTProtocol`,
-  `Cslib.Crypto.Protocols.UC.pvwFixedMachineWith`,
+* `Cslib.Crypto.Protocols.UC.sanitizePVWState`, `Cslib.Crypto.Protocols.UC.pvwStep`,
+  `Cslib.Crypto.Protocols.UC.pvwOTHybridAt`, `Cslib.Crypto.Protocols.UC.pvwOTHybrid`,
+  `Cslib.Crypto.Protocols.UC.pvwOTProtocol`,
   `Cslib.Crypto.Protocols.UC.pvwFixedCRSMachineSampled`.
 
 ## Main results
@@ -437,12 +436,11 @@ theorem sanitizePVWState_idem (B q : ℕ) (st : PVWState) :
     cases ct <;> cases rc <;>
       simp [sanitizePVWState, pvwClampSendMsg_idem, pvwClampRecvMsg_idem]
 
-/-- Shared sanitized single-activation step for both the `fcrs`-hybrid protocol `pvwOTHybridWith`
-and the fixed-CRS closed machine `pvwFixedMachineWith`, parameterized by optional CRS `ocrs`,
-receiver exponent sampler `sR`, and sender encryption 4-tuple sampler `sE`. -/
-@[expose] noncomputable def pvwStepWith (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (C : Finset (Fin 2)) (sR : ProbComp ℕ) (sE : ProbComp (ℕ × ℕ × ℕ × ℕ))
-    (ocrs : Option PVWCRS) (q : (Fin 2 × OTInput Bool) ⊕ PVWNetQ) (stRaw : PVWState) :
+/-- Shared fair-coin (`F.sampleExp`) sanitized single-activation step for both the `fcrs`-hybrid
+protocol `pvwOTHybridAt` and the fixed-CRS closed machine `pvwFixedCRSMachineSampled`. -/
+@[expose] noncomputable def pvwStep (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) (ocrs : Option PVWCRS)
+    (q : (Fin 2 × OTInput Bool) ⊕ PVWNetQ) (stRaw : PVWState) :
     ProbComp (protocolSpec 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR q × PVWState) :=
   let Fp := F.toPrimeOrderGroupFamily
   let B := Fp.elemLenBound desc
@@ -460,7 +458,7 @@ receiver exponent sampler `sR`, and sender encryption 4-tuple sampler `sE`. -/
     else match x with
       | .choose b => match st.recvChoice, ocrs with
         | none, some crs => do
-          let r ← sR
+          let r ← Fp.sampleExp κ desc
           let r' := r % qOrd
           let pk := pvwChoosePK Fp desc (pvwClampCRS B crs) b r'
           ret none { st with recvChoice := some ⟨b, r', pk⟩ }
@@ -477,7 +475,12 @@ receiver exponent sampler `sR`, and sender encryption 4-tuple sampler `sE`. -/
         let ok : Bool := if (1 : Fin 2) ∈ C then F.isElem (desc, pk.a) && F.isElem (desc, pk.b)
           else st.recvChoice.map (·.pk) == some pk
         if ok then do
-          let ct ← pvwSampleEncPairWith Fp desc (pvwClampCRS B crs) (pvwClampRecvMsg B pk) msgs sE
+          let s₀ ← Fp.sampleExp κ desc
+          let t₀ ← Fp.sampleExp κ desc
+          let s₁ ← Fp.sampleExp κ desc
+          let t₁ ← Fp.sampleExp κ desc
+          let ct := pvwEncryptPair Fp desc (pvwClampCRS B crs) (pvwClampRecvMsg B pk)
+            s₀ t₀ s₁ t₁ msgs
           ret .ack { st with senderCT := some ct }
         else ret .ack st
       | _, _, _ => ret .ack st
@@ -497,10 +500,10 @@ receiver exponent sampler `sR`, and sender encryption 4-tuple sampler `sE`. -/
       | none => ret .ack { st with recvOut := some .aborted }
       | some _ => ret .ack st
 
-/-- Parameterized sanitized dual-mode DDH 1-out-of-2 OT hybrid protocol at fixed `desc`, using
-receiver sampler `sR` and sender-encryption 4-tuple sampler `sE`. -/
-@[expose] noncomputable def pvwOTHybridWith (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (C : Finset (Fin 2)) (sR : ProbComp ℕ) (sE : ProbComp (ℕ × ℕ × ℕ × ℕ)) :
+/-- Fair-coin (`F.sampleExp`) sanitized dual-mode DDH 1-out-of-2 OT hybrid protocol at
+`(desc, κ)`. -/
+@[expose] noncomputable def pvwOTHybridAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
+    (κ : ℕ) (C : Finset (Fin 2)) :
     Machine (partySpec 2 Unit PVWCRS)
       (protocolSpec 2 (OTInput Bool) (OTOutput Bool) PVWNetQ PVWNetR) where
   State := PVWState
@@ -512,27 +515,20 @@ receiver sampler `sR` and sender-encryption 4-tuple sampler `sE`. -/
       match x with
       | .choose b =>
         if decide (i ∈ C) || decide (i = 0) || st.recvChoice.isSome then
-          ProbOracleComp.sample (pvwStepWith F desc C sR sE none (.inl (i, .choose b)) stRaw)
+          ProbOracleComp.sample (pvwStep F desc κ C none (.inl (i, .choose b)) stRaw)
         else do
           let ocrs ← ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (1, ())
-          ProbOracleComp.sample (pvwStepWith F desc C sR sE ocrs (.inl (i, .choose b)) stRaw)
-      | x => ProbOracleComp.sample (pvwStepWith F desc C sR sE none (.inl (i, x)) stRaw)
+          ProbOracleComp.sample (pvwStep F desc κ C ocrs (.inl (i, .choose b)) stRaw)
+      | x => ProbOracleComp.sample (pvwStep F desc κ C none (.inl (i, x)) stRaw)
     | .inr nq =>
       match nq with
       | .deliverPK pk =>
         if decide ((0 : Fin 2) ∈ C) || st.senderMsgs.isNone || st.senderCT.isSome then
-          ProbOracleComp.sample (pvwStepWith F desc C sR sE none (.inr (.deliverPK pk)) stRaw)
+          ProbOracleComp.sample (pvwStep F desc κ C none (.inr (.deliverPK pk)) stRaw)
         else do
           let ocrs ← ProbOracleComp.query (spec := partySpec 2 Unit PVWCRS) (0, ())
-          ProbOracleComp.sample (pvwStepWith F desc C sR sE ocrs (.inr (.deliverPK pk)) stRaw)
-      | nq => ProbOracleComp.sample (pvwStepWith F desc C sR sE none (.inr nq) stRaw)
-
-/-- Fair-coin (`F.sampleExp`) sanitized dual-mode DDH 1-out-of-2 OT hybrid protocol at
-`(desc, κ)`. -/
-noncomputable abbrev pvwOTHybridAt (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (κ : ℕ) (C : Finset (Fin 2)) :=
-  pvwOTHybridWith F desc C (F.toPrimeOrderGroupFamily.sampleExp κ desc)
-    (pvwQuadSample (F.toPrimeOrderGroupFamily.sampleExp κ desc))
+          ProbOracleComp.sample (pvwStep F desc κ C ocrs (.inr (.deliverPK pk)) stRaw)
+      | nq => ProbOracleComp.sample (pvwStep F desc κ C none (.inr nq) stRaw)
 
 /-- Fair-coin (`F.sampleExp`) sanitized `fcrs`-hybrid PVW08 OT hybrid protocol over parameter
 family `d : ℕ → F.Desc`. -/
@@ -545,11 +541,11 @@ family `d : ℕ → F.Desc`. -/
     Protocol 2 (OTInput Bool) (OTOutput Bool) PVWFullNetQ PVWFullNetR :=
   compose (pvwOTHybrid F d) (fcrs 2 (pvwCRS F.toPrimeOrderGroupFamily d)).toProtocol
 
-/-- Parameterized sanitized closed execution machine with fixed `crs`, receiver sampler `sR`, and
-encryption 4-tuple sampler `sE`. -/
-@[expose] noncomputable def pvwFixedMachineWith (F : DecodablePrimeOrderGroupFamily)
-    (desc : F.Desc) (crs : PVWCRS) (C : Finset (Fin 2)) (sR : ProbComp ℕ)
-    (sE : ProbComp (ℕ × ℕ × ℕ × ℕ)) : Machine OracleSpec.empty PVWExecSpec where
+/-- Fair-coin (`F.sampleExp`) sanitized closed execution machine for `pvwOTProtocol` with fixed
+`crs`. -/
+@[expose] noncomputable def pvwFixedCRSMachineSampled (F : DecodablePrimeOrderGroupFamily)
+    (desc : F.Desc) (crs : PVWCRS) (κ : ℕ) (C : Finset (Fin 2)) :
+    Machine OracleSpec.empty PVWExecSpec where
   State := PVWState
   init := pure {}
   handle q stRaw :=
@@ -557,21 +553,14 @@ encryption 4-tuple sampler `sE`. -/
     let st := sanitizePVWState B (F.order desc) stRaw
     match q with
     | .inl (i, x) =>
-      ProbOracleComp.sample (pvwStepWith F desc C sR sE (some crs) (.inl (i, x)) stRaw)
+      ProbOracleComp.sample (pvwStep F desc κ C (some crs) (.inl (i, x)) stRaw)
     | .inr (.inl _) => pure (.inl none, st)
     | .inr (.inr (.inl nq)) =>
       ProbOracleComp.sample
         ((fun p => (.inr (.inl p.1), p.2)) <$>
-          pvwStepWith F desc C sR sE (some crs) (.inr nq) stRaw)
+          pvwStep F desc κ C (some crs) (.inr nq) stRaw)
     | .inr (.inr (.inr (.inl (i, ())))) =>
       pure (.inr (.inr (.inl (if i ∈ C then some (pvwClampCRS B crs) else none))), st)
     | .inr (.inr (.inr (.inr ()))) => pure (.inr (.inr (.inr (pvwClampCRS B crs))), st)
-
-/-- Fair-coin (`F.sampleExp`) sanitized closed execution machine for `pvwOTProtocol` with fixed
-`crs`. -/
-noncomputable abbrev pvwFixedCRSMachineSampled (F : DecodablePrimeOrderGroupFamily)
-    (desc : F.Desc) (crs : PVWCRS) (κ : ℕ) (C : Finset (Fin 2)) :=
-  pvwFixedMachineWith F desc crs C (F.toPrimeOrderGroupFamily.sampleExp κ desc)
-    (pvwQuadSample (F.toPrimeOrderGroupFamily.sampleExp κ desc))
 
 end Cslib.Crypto.Protocols.UC

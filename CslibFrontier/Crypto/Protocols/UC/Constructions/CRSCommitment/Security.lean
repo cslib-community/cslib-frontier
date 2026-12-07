@@ -130,13 +130,13 @@ private structure HonestInv (F : PrimeOrderGroupFamily) (desc : F.Desc)
 private theorem HonestInv.sanitize_eq {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : CRSSimState} {fSt : CommitmentState}
     (h : HonestInv F desc x s C stS fSt) :
-    sanitizeSimState (elemLenBound F desc) (F.order desc) stS = stS := by
+    sanitizeSimState (F.elemLenBound desc) (F.order desc) stS = stS := by
   rcases stS with ⟨sx, ss, swh, swu, swv, swD, ssc, srec, sext⟩
   rcases h with ⟨hx, hs, hwh, hwu, hwv, hwD, _, hsc, hrec⟩
   dsimp only at hx hs hwh hwu hwv hwD hsc hrec
   subst hx hs hwh hwu hwv hwD
-  have hcl : ∀ y : F.Carrier desc, clampWord (elemLenBound F desc) (F.encode desc y) =
-      F.encode desc y := fun y => clampWord_of_le (length_encode_le_elemLenBound F desc y)
+  have hcl : ∀ y : F.Carrier desc, clampWord (F.elemLenBound desc) (F.encode desc y) =
+      F.encode desc y := fun y => clampWord_of_le (F.length_encode_le_elemLenBound desc y)
   have hrec_cases : srec = .waiting ∨ srec = .committed none ∨ srec = .opened := by
     cases fSt with
     | idle => exact Or.inl hrec
@@ -144,8 +144,8 @@ private theorem HonestInv.sanitize_eq {F : PrimeOrderGroupFamily} {desc : F.Desc
       rw [hrec.2.2]
       cases ph.openDelivered <;> cases ph.recDelivered <;> simp
   have hsc' : (ssc.map fun sc =>
-      ({ msg := { c₁ := clampWord (elemLenBound F desc) sc.msg.c₁,
-                  c₂ := clampWord (elemLenBound F desc) sc.msg.c₂ },
+      ({ msg := { c₁ := clampWord (F.elemLenBound desc) sc.msg.c₁,
+                  c₂ := clampWord (F.elemLenBound desc) sc.msg.c₂ },
          rand := sc.rand % F.order desc } : CRSSimCommit)) = ssc := by
     cases ssc with
     | none => rfl
@@ -157,7 +157,7 @@ private theorem HonestInv.sanitize_eq {F : PrimeOrderGroupFamily} {desc : F.Desc
   rcases hrec_cases with rfl | rfl | rfl <;>
     simp only [sanitizeSimState, crsOfExponents, Nat.mod_eq_of_lt x.val_lt,
       Nat.mod_eq_of_lt s.val_lt, hcl,
-      clampWord_of_le (w := []) (Nat.zero_le (elemLenBound F desc)), hsc']
+      clampWord_of_le (w := []) (Nat.zero_le (F.elemLenBound desc)), hsc']
 
 private theorem HonestInv.withSimCommit {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : CRSSimState} {b : Bool}
@@ -299,7 +299,7 @@ private theorem honestStep_lazyDraw {F : PrimeOrderGroupFamily} {desc : F.Desc}
       g (realStateOf F desc x s b ph r₀) = PMF.pure (reply r₀, realStateOf F desc x s b ph r₀)) :
     let out := (PMF.uniformOfFintype (ZMod (F.order desc))).map fun r₀ =>
       (reply r₀,
-        (sanitizeSimState (elemLenBound F desc) (F.order desc)
+        (sanitizeSimState (F.elemLenBound desc) (F.order desc)
           { stS with simCommit := some { msg := simCommitPair F desc stS.x r₀, rand := r₀.val } },
           (.active b ph : CommitmentState)))
     (∀ a' s', (a', s') ∈ out.support → HonestInv F desc x s C s'.1 s'.2) ∧
@@ -810,7 +810,7 @@ private theorem advantage_idealSim_uniform_sampleExp_le (F : PrimeOrderGroupFami
       1 / (2 : ℝ≥0) ^ κ := by
   let sExp := (F.sampleExp κ (d κ)).eval
   let uQ := PMF.uniformOfFintype (ZMod (F.order (d κ)))
-  have hsan0 : (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ))
+  have hsan0 : (sanitizeSimState (F.elemLenBound (d κ)) (F.order (d κ))
       (simInitHonest F (d κ) x s)).simCommit = none := by
     simp only [sanitizeSimState, simInitHonest, Option.map_none]
   have hfun : (fun (q : CRSExecQ) (st : CRSSimState × CommitmentState) =>

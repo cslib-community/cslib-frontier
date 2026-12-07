@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UnifFinZMod
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -85,9 +84,7 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
 * `Cslib.Crypto.Protocols.UC.pvwClampCRS`, `Cslib.Crypto.Protocols.UC.pvwClampRecvMsg`,
   `Cslib.Crypto.Protocols.UC.pvwClampCiphertext`, `Cslib.Crypto.Protocols.UC.pvwClampSendMsg`:
   record-level word clamping built on `Cslib.Crypto.Protocols.UC.clampWord`.
-* `Cslib.Crypto.Protocols.UC.pvwQuadSample`, `Cslib.Crypto.Protocols.UC.pvwSampleEncPairWith`,
-  `Cslib.Crypto.Protocols.UC.pvwCRS`: fair-coin (`PrimeOrderGroupFamily.sampleExp`) CRS and
-  parameterized encryption samplers.
+* `Cslib.Crypto.Protocols.UC.pvwCRS`: fair-coin (`PrimeOrderGroupFamily.sampleExp`) CRS sampler.
 
 ## Main results
 
@@ -99,10 +96,9 @@ Compared with the DDH instantiation of [PeikertVaikuntanathanWaters2008] (Sectio
   `Cslib.Crypto.Protocols.UC.pvwClampRecvMsg_encode`,
   `Cslib.Crypto.Protocols.UC.pvwClampRecvMsg_choosePK`,
   `Cslib.Crypto.Protocols.UC.pvwClampSendMsg_encryptPair`: clamping invariants on canonical words.
-* `Cslib.Crypto.Protocols.UC.advantage_bind_sampleExp_pvwUnifExp_le`,
-  `Cslib.Crypto.Protocols.UC.advantage_bind_pvwQuadSample_le`,
-  `Cslib.Crypto.Protocols.UC.advantage_bind_pvwCRS_pvwRealCRS_le`: concrete statistical
-  switching bounds from `PrimeOrderGroupFamily.sampleExp` to exact uniform `pvwUnifExp`.
+* `Cslib.Crypto.Protocols.UC.advantage_bind_pvwCRS_pvwRealCRS_le`: concrete statistical switching
+  bound from `pvwCRS` (`PrimeOrderGroupFamily.sampleExp`) to exact uniform `pvwRealCRS`
+  (`pvwUnifExp`).
 * `Cslib.Crypto.Protocols.UC.exists_exponents_of_mem_support_pvwCRS`: one-directional support
   characterization for `pvwCRS`.
 
@@ -459,21 +455,6 @@ theorem pvwClampSendMsg_encryptPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
   simp only [pvwClampSendMsg, pvwClampCiphertext, pvwEncryptPair, pvwEncryptBranch_encode,
     clampWord_of_le (F.length_encode_le_elemLenBound desc _)]
 
-/-- Draw four independent samples from `s` as a nested 4-tuple. -/
-@[expose] def pvwQuadSample (s : ProbComp ℕ) : ProbComp (ℕ × ℕ × ℕ × ℕ) := do
-  let a ← s
-  let b ← s
-  let c ← s
-  let d ← s
-  return (a, b, c, d)
-
-/-- Parameterized randomized encryption of `msgs` drawing four exponents from `sE`. -/
-@[expose] def pvwSampleEncPairWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    (crs : PVWCRS) (pk : PVWRecvMsg) (msgs : OTMessages Bool)
-    (sE : ProbComp (ℕ × ℕ × ℕ × ℕ)) : ProbComp PVWSendMsg := do
-  let (s₀, t₀, s₁, t₁) ← sE
-  return pvwEncryptPair F desc crs pk s₀ t₀ s₁ t₁ msgs
-
 /-- Fair-coin (`F.sampleExp`) Decryption-Mode CRS sampler drawing `α, y ← F.sampleExp κ (d κ)`. -/
 @[expose] noncomputable def pvwCRS (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
     ProbComp PVWCRS := do
@@ -483,50 +464,6 @@ theorem pvwClampSendMsg_encryptPair (F : PrimeOrderGroupFamily) (desc : F.Desc)
   let wg := F.encode desc (F.generator desc)
   let wh := F.smul (desc, α, wg)
   return { h := wh, u := F.smul (desc, y, wg), v := F.smul (desc, y, wh) }
-
-/-- Replacing one `F.sampleExp κ desc` draw by `pvwUnifExp (F.order desc)` changes `Game.advantage`
-by at most `1 / 2 ^ κ`. -/
-theorem advantage_bind_sampleExp_pvwUnifExp_le (F : PrimeOrderGroupFamily) (κ : ℕ)
-    (desc : F.Desc) (k : ℕ → Game) :
-    Game.advantage ((F.sampleExp κ desc).eval.bind k)
-      ((pvwUnifExp (F.order desc)).eval.bind k) ≤ 1 / 2 ^ κ := by
-  have heq : (F.sampleExp κ desc).eval.bind k =
-      (F.sampleExp κ desc).eval.bind fun r => k ((r : ZMod (F.order desc)).val) :=
-    Probability.PMF.bind_congr_on_support _ _ _ fun r hr =>
-      congrArg k (ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp κ desc hr)).symm
-  rw [heq, bind_eval_pvwUnifExp]
-  exact F.advantage_bind_sampleExp_le κ desc fun z => k z.val
-
-/-- Replacing four independent `F.sampleExp` draws in `pvwQuadSample` by `pvwUnifExp` changes
-`Game.advantage` by at most `4 / 2 ^ κ`. -/
-theorem advantage_bind_pvwQuadSample_le (F : PrimeOrderGroupFamily) (κ : ℕ) (desc : F.Desc)
-    (k : ℕ × ℕ × ℕ × ℕ → Game) :
-    Game.advantage ((pvwQuadSample (F.sampleExp κ desc)).eval.bind k)
-      ((pvwQuadSample (pvwUnifExp (F.order desc))).eval.bind k) ≤ 4 / 2 ^ κ := by
-  let k' : (Fin 4 → ZMod (F.order desc)) → Game :=
-    fun v => k ((v 0).val, (v 1).val, (v 2).val, (v 3).val)
-  have hL₀ : (pvwQuadSample (F.sampleExp κ desc)).eval.bind k =
-      (Probability.PMF.iid (ProbComp.eval (F.sampleExp κ desc)) 4).bind fun a =>
-        k (a 0, a 1, a 2, a 3) := by
-    simp only [pvwQuadSample, Probability.PMF.iid, pmf_norm]
-    rfl
-  have hL₁ : (Probability.PMF.iid (ProbComp.eval (F.sampleExp κ desc)) 4).bind
-        (fun a => k (a 0, a 1, a 2, a 3)) =
-      (Probability.PMF.iid (ProbComp.eval (F.sampleExp κ desc)) 4).bind fun a =>
-        k' fun i => (a i : ZMod (F.order desc)) :=
-    Probability.PMF.bind_congr_on_support _ _ _ fun a ha => by
-      have hc := (Probability.PMF.mem_support_iid_iff _ a).mp ha
-      simp only [k',
-        ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp κ desc (hc 0)),
-        ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp κ desc (hc 1)),
-        ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp κ desc (hc 2)),
-        ZMod.val_natCast_of_lt (F.lt_order_of_mem_support_sampleExp κ desc (hc 3))]
-  have hR : (pvwQuadSample (pvwUnifExp (F.order desc))).eval.bind k =
-      (Probability.PMF.iid (PMF.uniformOfFintype (ZMod (F.order desc))) 4).bind k' := by
-    simp only [pvwQuadSample, Probability.PMF.iid, bind_eval_pvwUnifExp, k', pmf_norm]
-    rfl
-  rw [hL₀.trans hL₁, hR]
-  exact F.advantage_bind_iid_sampleExp_le κ desc 4 k'
 
 /-- Switching `pvwCRS` (`F.sampleExp`) to `pvwRealCRS` (`pvwUnifExp`) changes `Game.advantage` by
 at most `2 / 2 ^ κ`. -/
