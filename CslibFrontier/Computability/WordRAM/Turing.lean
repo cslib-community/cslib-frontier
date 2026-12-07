@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
@@ -72,6 +73,7 @@ schedule chosen by the caller. Outputs are single words.
 * `Cslib.WordRAM.denote_initState`, `Cslib.WordRAM.initMemory_polyTime`: initialization is
   faithful and polynomial-time.
 * `Cslib.WordRAM.wordBounded_initState`, `Cslib.WordRAM.WordBounded.run`,
+  `Cslib.WordRAM.WordBounded.length_encoding_le`,
   `Cslib.WordRAM.WordBounded.length_resultEncoding_run_le`: from a fitting input, simulation states
   hold words and their encodings grow polynomially along a run.
 * `Cslib.WordRAM.inputFits_of_length_encList_le`: a word list fits its own encoded length.
@@ -292,6 +294,28 @@ theorem run {p : GenericRAM.Program B.genericModel r} (h : WordBounded w s)
       | inr v =>
         simp +contextual [h.step_halt hs]
 
+/-- A word-bounded finite state with `t.pc ≤ L` and at most `E` sparse-memory entries has encoded
+length at most `stateBound r L w E` (with `2` wrapper bits of headroom for `resultEncoding`). -/
+theorem length_encoding_le {L E : ℕ} (h : WordBounded w t) (htpc : t.pc ≤ L)
+    (hE : (SparseMemory.entries t.memory).length ≤ E) :
+    (FiniteState.encoding B.encoding t).length + 2 ≤ stateBound r L w E := by
+  have hlen := FiniteState.length_encoding_le B.encoding t
+    (bound := w) fun i => length_encNat_le_of_lt_two_pow (h.regs_lt i)
+  have hpcl := length_encNat_mono htpc
+  have hdef : (B.encoding.value t.default).length ≤ w :=
+    length_encNat_le_of_lt_two_pow h.default_lt
+  have hkey : SparseMemory.maxKeyLength B.encoding.address t.memory ≤ w :=
+    listMax_le fun e he => length_encNat_le_of_lt_two_pow (h.entries_lt e he).1
+  have hval : SparseMemory.maxValueLength B.encoding.value t.memory ≤ w :=
+    listMax_le fun e he => length_encNat_le_of_lt_two_pow (h.entries_lt e he).2
+  have hmul : (SparseMemory.entries t.memory).length *
+        (4 * SparseMemory.maxKeyLength B.encoding.address t.memory +
+          2 * SparseMemory.maxValueLength B.encoding.value t.memory + 3) ≤
+      E * (6 * w + 3) :=
+    Nat.mul_le_mul hE (by omega)
+  simp only [stateBound, Basis.encoding] at *
+  omega
+
 /-- Encoded outcomes along a clocked run from a word-bounded state are bounded by `stateBound`,
 with at most one new stored cell per step. -/
 theorem length_resultEncoding_run_le {p : GenericRAM.Program B.genericModel r}
@@ -310,24 +334,8 @@ theorem length_resultEncoding_run_le {p : GenericRAM.Program B.genericModel r}
       omega
     | inl t =>
       obtain ⟨ht, htpc⟩ := hinl t hrun
-      have hE := length_entries_run_le hrun
-      have hlen := FiniteState.length_encoding_le B.encoding t
-        (bound := w) fun i => length_encNat_le_of_lt_two_pow (ht.regs_lt i)
-      have hpcl : (encNat t.pc).length ≤ (encNat (labelBound p)).length := by
-        simp only [encNat_apply, Nat.size_eq_bits_len]
-        exact Nat.size_le_size htpc
-      have hdef : (B.encoding.value t.default).length ≤ w :=
-        length_encNat_le_of_lt_two_pow ht.default_lt
-      have hkey : SparseMemory.maxKeyLength B.encoding.address t.memory ≤ w :=
-        listMax_le fun e he => length_encNat_le_of_lt_two_pow (ht.entries_lt e he).1
-      have hval : SparseMemory.maxValueLength B.encoding.value t.memory ≤ w :=
-        listMax_le fun e he => length_encNat_le_of_lt_two_pow (ht.entries_lt e he).2
-      have hmul : (SparseMemory.entries t.memory).length *
-            (4 * SparseMemory.maxKeyLength B.encoding.address t.memory +
-              2 * SparseMemory.maxValueLength B.encoding.value t.memory + 3) ≤
-          ((SparseMemory.entries s.memory).length + n) * (6 * w + 3) :=
-        Nat.mul_le_mul hE (by omega)
-      simp only [resultEncoding, encSilentOption_some, encSum_inl, List.length_cons, stateBound]
+      have hlen := ht.length_encoding_le htpc (length_entries_run_le hrun)
+      simp only [resultEncoding, encSilentOption_some, encSum_inl, List.length_cons]
       omega
 
 end WordBounded

@@ -548,7 +548,7 @@ theorem packLimbs_update_pair {c n i v : ℕ} (f : ℕ → ℕ)
   rw [hupd, packLimbs_update_xor f (Nat.lt_of_succ_lt hi) hv_lo, Nat.xor_assoc]
   congr 1
   rw [Nat.succ_mul, Nat.add_comm (i * c) c, Nat.shiftLeft_add, ← Nat.shiftLeft_xor_distrib,
-    and_xor_shiftRight_shiftLeft]
+    Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft]
 
 /-- Low-half limb formula (`m < L₀`) for `reduceTrinomialCode t P`. -/
 theorem getLimb_reduceTrinomialCode_low (t P : ℕ) {m : ℕ} (hm : m < reducedHalfLimbs t) :
