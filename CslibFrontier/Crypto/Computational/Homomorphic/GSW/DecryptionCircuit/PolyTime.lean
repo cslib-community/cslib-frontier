@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
-public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Tactic.PolyTime
 

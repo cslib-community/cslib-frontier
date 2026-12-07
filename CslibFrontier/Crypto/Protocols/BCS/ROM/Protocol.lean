@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.Basic
 public import CslibFrontier.Crypto.Computational.MerkleTree.Prog
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!

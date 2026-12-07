@@ -41,10 +41,9 @@ the sticky-bad handler wrapper `bcsStickyMemoize` analyzed via
 ## Main results
 
 * `Cslib.Crypto.Protocols.BCS.length_bcsForbiddenDigests_le`,
-  `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_not_elim`,
   `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_of_not_bcsGoodState_cons`,
-  `Cslib.Crypto.Protocols.BCS.length_fsOutOfOrderTargets_le`: cardinality, elimination, and
-  bad-transition containment bounds for `bcsForbiddenDigests` and `fsOutOfOrderTargets`.
+  `Cslib.Crypto.Protocols.BCS.length_fsOutOfOrderTargets_le`: cardinality and bad-transition
+  containment bounds for `bcsForbiddenDigests` and `fsOutOfOrderTargets`.
 * `Cslib.Crypto.Protocols.BCS.run_interpret_bcsStickyMemoize_map`,
   `Cslib.Crypto.Protocols.BCS.fst_eq_of_mem_support_bcsStickyMemoize_liftRight`,
   `Cslib.Crypto.Protocols.BCS.extractTable_eq_of_mem_support_bcsStickyMemoize_liftLeft`,
@@ -352,17 +351,14 @@ theorem fst_eq_of_mem_support_bcsStickyMemoize_liftRight {γ : Type}
         (OracleComp.liftRight (spec₁ := MerkleHashSpec) prog)).run
           ((tr_MT, tr_FS), flag)).support) :
     tr_MT' = tr_MT := by
-  induction prog using OracleComp.induction generalizing tr_MT tr_FS flag with
-  | pure a =>
-    supp_cases hmem [liftRight_pure, run_interpret_pure]
-    rfl
-  | query_bind q cont ih =>
-    rw [← OracleComp.runWith_eq_run_interpret] at hmem
-    supp_cases hmem [liftRight_freeMBind, liftRight_query, OracleComp.runWith_freeMBind,
-      OracleComp.runWith_query, bcsStickyMemoize_inr] with
-      ⟨_, ⟨⟨c₂, tr_FS₁⟩, -, rfl⟩, hcont⟩
-    rw [OracleComp.runWith_eq_run_interpret] at hcont
-    exact ih c₂ hcont
+  have hproj : (res, (tr_MT', tr_FS')) ∈
+      ((OracleComp.interpret (bcsMemoize σ)
+        (OracleComp.liftRight (spec₁ := MerkleHashSpec) prog)).run (tr_MT, tr_FS)).support :=
+    run_interpret_bcsStickyMemoize_map S doomed decSym defaultSym σ _ (tr_MT, tr_FS) flag ▸
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hmem, rfl⟩
+  supp_cases hproj [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftRight] with
+    ⟨⟨_, _⟩, -, rfl, rfl, rfl⟩
+  rfl
 
 /-- Along a `liftLeft` program run under `bcsStickyMemoize`, if the final sticky flag is `false`,
 then the initial sticky flag was `false`, `tr_FS' = tr_FS`, and `bcsExtractTable` is unchanged on

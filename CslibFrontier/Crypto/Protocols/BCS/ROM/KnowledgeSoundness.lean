@@ -181,10 +181,10 @@ theorem bcsROMKnowledgeSoundness_trace_bound [DecidableEq Stmt] [DecidableEq Cha
       (isCostBounded_bcsFSCost_bcsExecROM iop encSym hFS))
   subst hok
   supp_cases hmem [run, bcsExecROM, run_interpret_bind, run_interpret_pure] with
-    ⟨⟨⟨x, prf⟩, st₁⟩, hP, ⟨_, _⟩, hV, ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
+    ⟨⟨⟨x, prf⟩, st₁⟩, -, ⟨_, _⟩, hV, ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
   intro hgood
   obtain ⟨chals, -, hdoomed, hiop_acc⟩ :=
-    exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ hP hV
+    exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ hV
       hgood (Set.mem_univ x)
   exact hnot_rel (hks.extract_of_doomed x _ chals hdoomed hiop_acc)
 
@@ -263,12 +263,6 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
       ((OracleComp.interpret handler (bcsExecROM iop encSym P)).run (([], []), false)).map
         Prod.snd := by
     simp only [combined, bcsExecROM, run_interpret_bind, run_interpret_pure, pmf_norm, PMF.map]
-  have hmem_proj {γ : Type} (prog : OracleComp (BCSROMSpec Stmt Chal) γ) {res : γ}
-      {p p' : BCSTraceState Stmt Chal × Bool}
-      (h : (res, p') ∈ ((OracleComp.interpret handler prog).run p).support) :
-      (res, p'.1) ∈ ((OracleComp.interpret (bcsMemoize σ) prog).run p.1).support :=
-    run_interpret_bcsStickyMemoize_map Set.univ doomed decSym defaultSym σ prog p.1 p.2 ▸
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨(res, p'), h, rfl⟩
   rw [hgame_eq, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
   refine (PMF.toOuterMeasure_mono combined
       (t := Prod.snd ⁻¹' {p | BCSStickyBad r d Set.univ doomed decSym defaultSym p})
@@ -280,7 +274,7 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
       (isCostBounded_bcsFSCost_bcsExecROM iop encSym hFS)
   obtain rfl : win = true := by simpa using hwin
   supp_cases hmem [combined, eq_comm (a := true), Bool.and_eq_true, decide_eq_true_eq] with
-    ⟨⟨⟨x, prf⟩, ⟨⟨tr_P, tr_FS₁⟩, flag₁⟩⟩, hP_sticky, ⟨_, ⟨⟨tr_MT₃, tr_FS₃⟩, flag₃⟩⟩, hV_sticky,
+    ⟨⟨⟨x, prf⟩, ⟨⟨tr_P, tr_FS₁⟩, flag₁⟩⟩, -, ⟨_, ⟨⟨tr_MT₃, tr_FS₃⟩, flag₃⟩⟩, hV_sticky,
       ⟨rfl, hnot_rel_P⟩, rfl⟩
   by_contra hnot_bad
   obtain ⟨rfl, hgood₃⟩ :
@@ -294,10 +288,15 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
   obtain ⟨_, hfs₂_eq, hextract_eq⟩ := extractTable_eq_of_mem_support_bcsStickyMemoize_liftLeft
     Set.univ doomed decSym defaultSym σ (bcsVerifyOpeningsProg iop encSym x prf chals_mid)
     hopen_sticky
+  have hV_mem : (true, (tr_MT₃, tr_FS₃)) ∈
+      ((OracleComp.interpret (bcsMemoize σ) (bcsVerifyROM iop encSym x prf)).run
+        (tr_P, tr_FS₁)).support :=
+    run_interpret_bcsStickyMemoize_map Set.univ doomed decSym defaultSym σ
+      (bcsVerifyROM iop encSym x prf) (tr_P, tr_FS₁) flag₁ ▸
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hV_sticky, rfl⟩
   obtain ⟨chals, ⟨hlen_ch, hsteps_ch⟩, hdoomed, hiop_acc⟩ :=
     exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ
-      (hmem_proj P hP_sticky) (hmem_proj (bcsVerifyROM iop encSym x prf) hV_sticky)
-      hgood₃ (Set.mem_univ x)
+      hV_mem hgood₃ (Set.mem_univ x)
   have horacles_eq :
       bcsExtractOracles decSym defaultSym tr_P d prf.roots =
         bcsExtractOracles decSym defaultSym tr_MT₃ d prf.roots := funext fun j => by

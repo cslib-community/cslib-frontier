@@ -1459,7 +1459,6 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
       (res, p'.1.1) ∈ ((OracleComp.interpret (bcsMemoize σ) prog).run p.1.1).support :=
     run_interpret_bcsSRMemHandler_map_proj decSym defaultSym σ prog p.1.1 p.1.2 p.2 ▸
       (PMF.mem_support_map_iff _ _ _).mpr ⟨(res, p'), h, rfl⟩
-  have hP_mem := hproj P hP
   have hch_mem := hproj _ hch
   have hopen_mem := hproj _ hopen
   have hV_mem :
@@ -1469,10 +1468,9 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
     rw [bcsVerifyROM, OracleComp.run_interpret_bind, Probability.PMF.monad_bind_eq_bind,
       PMF.mem_support_bind_iff]
     exact ⟨(chals, s₂.1.1), hch_mem, hopen_mem⟩
-  obtain ⟨hnodup_MT₁, hsupp_MT₁, hnodup_FS₁⟩ := mem_support_run_bcsMemoize_nodup σ hP_mem
   obtain ⟨chals', hchain', hiop_acc'⟩ :=
     exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ x prf
-      hnodup_MT₁ hsupp_MT₁ hnodup_FS₁ hV_mem hinv₃.1
+      hV_mem hinv₃.1
   have hch_mem' : (chals, s₂.1.1.2) ∈
       ((OracleComp.interpret (memoize (fun _ : BCSFSQuery Stmt Chal => PMF.uniformOfFintype Chal))
         (bcsChallengesProg x prf.roots)).run s₁.1.1.2).support := by
