@@ -141,6 +141,12 @@ private theorem famGatesAt_eq_const (n inst : ℕ) :
   unfold famGatesAt famDefsAt famConsAt Family.all
   rcases n with _ | _ | _ | _ | _ | _ | _ | _ | n <;> rfl
 
+/-- Only the family with number `4`, that of the input symbols, reads the input. -/
+private theorem famGatesAt_eq_of_ne_four (Y : ℕ → Option Bool) {n : ℕ} (hn : n ≠ 4) (inst : ℕ) :
+    Λ.famGatesAt D X n inst = Λ.famGatesAt D Y n inst := by
+  unfold famGatesAt famDefsAt famConsAt Family.all
+  rcases n with _ | _ | _ | _ | _ | _ | _ | _ | n <;> first | rfl | exact absurd rfl hn
+
 /-- **A clause depends on one input symbol**, the one at time `inputIndex D i`. -/
 theorem clauseAt_eq_const (i : ℕ) :
     Λ.clauseAt D X i = Λ.clauseAt D (fun _ => X (Λ.inputIndex D i)) i := by
@@ -167,22 +173,38 @@ theorem inSymStart_add_le (R : ℕ) :
   unfold inSymStart
   nlinarith
 
-/-- Clause `j` of constraint `t` of the input symbols can depend on the input at time `t` only. -/
-theorem clauseAt_inSymStart_add {t j : ℕ} (ht : t < Λ.MAXI) (hj : j < 4 * Λ.G D.pairs.length) :
+/-- Clause `j` of the `t`-th block of `4 · G` clauses from `inSymStart` on can depend on the input
+at time `t` only. For `t < MAXI` the block is that of constraint `t` of the input symbols; the later
+blocks belong to later families or to none, which do not read the input. -/
+theorem clauseAt_inSymStart_add {t j : ℕ} (hj : j < 4 * Λ.G D.pairs.length) :
     Λ.clauseAt D X (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j)) =
       Λ.clauseAt D (fun _ => X t)
         (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j)) := by
   have hG : 0 < 4 * Λ.G D.pairs.length := by unfold G; omega
-  have e : Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j) -
-      4 * Λ.countAt Family.switch.index = 4 * Λ.G D.pairs.length * (4 * Λ.MAXI + t) + j := by
-    rw [countAt_index, inSymStart, Nat.mul_add]
+  have hsw : ¬ Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j) <
+      4 * Λ.countAt Family.switch.index := by
+    rw [countAt_index, inSymStart]
     omega
-  have h : Λ.inputIndex D
-      (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j)) = t := by
-    unfold inputIndex
-    rw [e, Nat.div_div_eq_div_mul, Nat.mul_add_div hG, Nat.div_eq_of_lt hj, Nat.add_zero,
-      Nat.add_comm, Nat.mul_comm 4 Λ.MAXI, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt ht]
-  exact (Λ.clauseAt_eq_const D X _).trans (by rw [h])
+  have hq : (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j) -
+      4 * Λ.countAt Family.switch.index) / 4 / Λ.G D.pairs.length = 4 * Λ.MAXI + t := by
+    have e : Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j) -
+        4 * Λ.countAt Family.switch.index = 4 * Λ.G D.pairs.length * (4 * Λ.MAXI + t) + j := by
+      rw [countAt_index, inSymStart, Nat.mul_add]
+      omega
+    rw [e, Nat.div_div_eq_div_mul, Nat.mul_add_div hG, Nat.div_eq_of_lt hj, Nat.add_zero]
+  have hgates : Λ.famGatesAt D X ((4 * Λ.MAXI + t) / Λ.MAXI) ((4 * Λ.MAXI + t) % Λ.MAXI) =
+      Λ.famGatesAt D (fun _ => X t) ((4 * Λ.MAXI + t) / Λ.MAXI) ((4 * Λ.MAXI + t) % Λ.MAXI) := by
+    by_cases h4 : (4 * Λ.MAXI + t) / Λ.MAXI = 4
+    · have hmod : (4 * Λ.MAXI + t) % Λ.MAXI = t := by
+        have := Nat.div_add_mod (4 * Λ.MAXI + t) Λ.MAXI
+        rw [h4] at this
+        omega
+      rw [hmod, famGatesAt_eq_const]
+    · exact Λ.famGatesAt_eq_of_ne_four D X _ h4 _
+  unfold clauseAt
+  rw [ite_eq_right hsw, ite_eq_right hsw]
+  unfold blockClause
+  rw [hq, hgates]
 
 /-- **Outside the constraints of the symbols of the word `x`, a clause does not read it**: for the
 clauses before the constraints of the input symbols, and from constraint `x.length` of these on. -/
@@ -218,9 +240,7 @@ theorem clauseAt_getElem?_eq_none {x : List Bool} {i : ℕ}
             omega
           omega
       rw [famGatesAt_eq_const, hx]
-    · generalize q / Λ.MAXI = n at h4 ⊢
-      unfold famGatesAt famDefsAt famConsAt Family.all
-      rcases n with _ | _ | _ | _ | _ | _ | _ | _ | n <;> first | rfl | exact absurd rfl h4
+    · exact Λ.famGatesAt_eq_of_ne_four D _ _ h4 _
   unfold clauseAt
   rw [ite_eq_right hsw, ite_eq_right hsw]
   unfold blockClause

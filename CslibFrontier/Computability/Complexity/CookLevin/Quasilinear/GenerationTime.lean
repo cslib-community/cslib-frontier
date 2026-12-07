@@ -32,8 +32,8 @@ Its second sentence, that a bit of the formula is computable in time polylogarit
 space `O(log n)`, is not proved either. Both remain open under #4225.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
-let `T = t n + n + 2`, and let `t n` be computable in binary from the instance within time and
-space `O(T log ^ e T)`. Then `H` reduces to `ThreeSAT` by a map computable within time and space
+let `T = t n + n + 2`, and let `t n` be computable in binary from the instance within time
+`O(T log ^ e T)`. Then `H` reduces to `ThreeSAT` by a map computable within time and space
 `O(T log ^ d T)`, for some `d`, whose formulas have `O(T log³ T)` clauses and variables
 (`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME`). In particular a
 problem in nondeterministic linear time on these machines reduces to `ThreeSAT` in time
@@ -103,7 +103,6 @@ private theorem stretch_one (F : ℕ → Option Bool → Clause ℕ) (i m : ℕ)
 them do not read the word `x`, and block `t` of the clauses of the input symbols reads symbol `t`
 only. -/
 private theorem formula_eq_stretch (Λ : Layout) (D : MachineData) {x : List Bool}
-    (hx : x.length ≤ Λ.MAXI)
     (hle : Λ.inSymStart D.pairs.length + 4 * Λ.G D.pairs.length * x.length ≤
       2 ^ Λ.addressBits D.pairs.length) :
     Λ.formula D (x[·]?) =
@@ -129,11 +128,11 @@ private theorem formula_eq_stretch (Λ : Layout) (D : MachineData) {x : List Boo
   · refine List.map_congr_left fun i hi => ?_
     rw [Nat.zero_add]
     exact Λ.clauseAt_getElem?_eq_none D (Or.inl (List.mem_range.1 hi))
-  · refine List.flatMap_congr fun t ht => ?_
+  · refine List.flatMap_congr fun t _ => ?_
     rw [List.map_map]
     refine List.map_congr_left fun j hj => ?_
     simp only [Function.comp_apply, Option.bind_fun_some, Nat.add_assoc]
-    exact Λ.clauseAt_inSymStart_add D _ ((List.mem_range.1 ht).trans_le hx) (List.mem_range.1 hj)
+    exact Λ.clauseAt_inSymStart_add D _ (List.mem_range.1 hj)
   · refine List.map_congr_left fun i _ => ?_
     exact Λ.clauseAt_getElem?_eq_none D (Or.inr (Nat.le_add_right _ _))
 
@@ -292,6 +291,19 @@ private theorem Quasi.of_le {f : α → β} {U V : α → ℕ} (h : ComputableIn
     (hV : ∀ a, V a ≤ C * (T a * Nat.log 2 (T a) ^ d)) : Quasi T f encIn encMid :=
   ⟨d, h.mono C (fun a => (hU a).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))
     fun a => (hV a).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
+
+/-- A time bound alone gives a quasi-linear bound: a machine uses no more workspace, and writes no
+longer a value, than its time allows. -/
+private theorem Quasi.of_time {f : α → β} {S : α → ℕ} {d : ℕ}
+    (h : ComputableInO f encIn encMid (fun a => T a * Nat.log 2 (T a) ^ d) S) :
+    Quasi T f encIn encMid := by
+  obtain ⟨c, h, -⟩ := h
+  obtain ⟨k, hk⟩ := h.exists_space_linear
+  refine ⟨d, .of_bounds hk (k * c + c + k) (fun a => ?_) (fun a => ?_) fun a => ?_⟩
+  · exact Nat.mul_le_mul_right _ (by omega)
+  · rw [Nat.add_mul, Nat.add_mul, Nat.mul_assoc]
+    exact Nat.add_le_add (Nat.le_add_right _ _) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  · exact (h.length_le a).trans (Nat.mul_le_mul_right _ (by omega))
 
 private theorem le_quasi (hT : ∀ a, 2 ≤ T a) {d e : ℕ} (h : d ≤ e) (a : α) :
     T a * Nat.log 2 (T a) ^ d ≤ T a * Nat.log 2 (T a) ^ e :=
@@ -555,7 +567,7 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
   refine .of_le ((ComputableInO.listAppend' (ComputableInO.listAppend' hA hB) hC).of_enc_eq
     (g := fun a => (Layout.mk k S (timeBits K (numbers enc t a))).formula D ((enc a)[·]?))
     (encC := encCNF) fun a => ?_) 3 (max dA (max dB dC)) (fun a => ?_) fun a => ?_
-  · exact congrArg _ (formula_eq_stretch _ D (hMAXI a) (hQL a))
+  · exact congrArg _ (formula_eq_stretch _ D (hQL a))
   all_goals
     have h1 := le_quasi hT (show dA ≤ max dA (max dB dC) by omega) a
     have h2 := le_quasi hT (show dB ≤ max dA (max dB dC) by omega) a
@@ -568,16 +580,14 @@ end
 [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma, whose machines have random
 access (see the module docstring). Let `H` be in nondeterministic time `O(t n)` on the multi-tape
 machines of this library, let `T = t n + n + 2`, and let `t n` be computable in binary from an
-instance whose encoding has length `n` within time and space `O(T log ^ e T)`. Then `H` reduces to
+instance whose encoding has length `n` within time `O(T log ^ e T)`. Then `H` reduces to
 `ThreeSAT` by a map computable within time and space `O(T log ^ d T)` for some `d`, whose formulas
 have clauses of three literals, `O(T log³ T)` clauses and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
-    {H : Set α} (hH : H ∈ Complexity.NTIME enc t) {e : ℕ}
+    {H : Set α} (hH : H ∈ Complexity.NTIME enc t) {e : ℕ} {S : α → ℕ}
     (ht : ComputableInO (fun a => t (enc a).length) enc encNat
       (fun a => (t (enc a).length + (enc a).length + 2) *
-        Nat.log 2 (t (enc a).length + (enc a).length + 2) ^ e)
-      fun a => (t (enc a).length + (enc a).length + 2) *
-        Nat.log 2 (t (enc a).length + (enc a).length + 2) ^ e) :
+        Nat.log 2 (t (enc a).length + (enc a).length + 2) ^ e) S) :
     ∃ (c d : ℕ) (f : α → CNF ℕ),
       ComputableInO f enc encCNF
         (fun a => (t (enc a).length + (enc a).length + 2) *
@@ -588,15 +598,15 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ Lis
         let T := t (enc a).length + (enc a).length + 2
         (a ∈ H ↔ f a ∈ ThreeSAT) ∧ (f a).length ≤ c * T * Nat.log 2 T ^ 3 ∧
           (∀ d ∈ f a, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3) ∧ ∀ d ∈ f a, d.length = 3 := by
-  obtain ⟨k, S, D, K, c, h⟩ := exists_formula_of_mem_NTIME hH
-  have hMAXI (a : α) : (enc a).length ≤ (Layout.mk k S (timeBits K (numbers enc t a))).MAXI :=
+  obtain ⟨k, w, D, K, c, h⟩ := exists_formula_of_mem_NTIME hH
+  have hMAXI (a : α) : (enc a).length ≤ (Layout.mk k w (timeBits K (numbers enc t a))).MAXI :=
     (h a).2.1.le.trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
   have hlen (a : α) :
-      2 ^ (Layout.mk k S (timeBits K (numbers enc t a))).addressBits D.pairs.length ≤
+      2 ^ (Layout.mk k w (timeBits K (numbers enc t a))).addressBits D.pairs.length ≤
         c * (scale enc t a * Nat.log 2 (scale enc t a) ^ 3) :=
     (Layout.length_formula _ D ((enc a)[·]?)).symm.trans_le
       ((h a).2.2.1.trans_eq (Nat.mul_assoc _ _ _))
-  obtain ⟨d, hd⟩ := quasi_formula enc t k S D K c hMAXI hlen ⟨e, ht⟩
+  obtain ⟨d, hd⟩ := quasi_formula enc t k w D K c hMAXI hlen (.of_time ht)
   refine ⟨c, d, _, hd, fun a => ?_⟩
   obtain ⟨hsat, -, hl, hv⟩ := h a
   exact ⟨hsat.trans ⟨fun hs => ⟨fun d hd => (Layout.length_of_mem_formula _ _ _ hd).le, hs⟩,
@@ -622,11 +632,8 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ 
       fun a => (enc a).length := ComputableInO.of_eq fun _ => rfl
   have ht : ComputableInO (fun a => (enc a).length) enc encNat
       (fun a => ((enc a).length + (enc a).length + 2) *
-        Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 0)
-      fun a => ((enc a).length + (enc a).length + 2) *
-        Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 0 :=
-    (ComputableInO.lengthNat.comp henc).mono 2 (fun a => by simp only [pow_zero]; omega)
-      fun a => by simp only [pow_zero]; omega
+        Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 0) _ :=
+    (ComputableInO.lengthNat.comp henc).mono_time 2 fun a => by simp only [pow_zero]; omega
   obtain ⟨c, d, f, hf, h⟩ := exists_cnf_quasilinear_of_mem_NTIME (t := fun n => n) hH ht
   -- `log (2 n + 2) ≤ 2 log (n + 2)`
   have key (n e : ℕ) : (n + n + 2) * Nat.log 2 (n + n + 2) ^ e ≤

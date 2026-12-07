@@ -119,7 +119,7 @@ and constants `K` and `c` as follows. For an instance `a` whose encoding `x` has
 `max (size (t n)) (size (n + 2)) + K + 1` bits. The formula of `Λ` on `x` is satisfiable exactly
 when `a ∈ H`, has at most `c T log³ T` clauses and variables below `c T log³ T`, and `x` is shorter
 than the number of times. -/
-public theorem exists_formula_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
+public theorem exists_formula_of_mem_NTIME {α : Type*} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc t) :
     ∃ (k S : ℕ) (D : MachineData) (K c : ℕ), ∀ a : α,
       let n := (enc a).length
