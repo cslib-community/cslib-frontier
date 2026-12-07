@@ -421,7 +421,7 @@ line (or `Supersedes: <reason>` when unlabelled). Check the thread for these bef
 check.
 
 Coordinators sweep these records as part of tending
-([Backpressure and tending](workflow.md#backpressure-and-tending)):
+([Tending](workflow.md#tending)):
 
 - an expired hold: post `HOLD-RELEASED by=<id> reason=expired` after checking that its condition
   no longer applies or notifying its owner;

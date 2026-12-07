@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
--- Reads private `prob`, `meanGap_of_agree`, `mean_query_sqrt_le`, and `expansionContinuation`.
-import all CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 
@@ -32,26 +30,31 @@ open Cslib.Probability Cslib.Quantum
 open scoped ENNReal
 
 private abbrev Word (s : Level) := BitString s.commitmentInputBits
-private abbrev Digest (s : Level) := BitString (8 * digestBytes s)
-private abbrev Register (s : Level) := Word s → Digest s
-private abbrev Mask (s : Level) := Fin s.params.ℓ → Poly
+/-- Bit-string encoding of an ML-DSA commitment digest at level `s`. -/
+abbrev CommitmentDigest (s : Level) := BitString (8 * digestBytes s)
+/-- Table of commitment digests indexed by all raw commitment-length SHAKE256 inputs. -/
+abbrev DigestMap (s : Level) := BitString s.commitmentInputBits → CommitmentDigest s
+/-- Vector of `ℓ` signing mask polynomials in Algorithm 7 at level `s`. -/
+abbrev SigningMask (s : Level) := Fin s.params.ℓ → Poly
 
 -- Clear the representative, retaining the complete packed commitment in its original position.
 private def suffixKey (s : Level) (i : Word s) : Word s :=
   BitString.ofList _ (List.ofFn (0 : BitString 512) ++ (List.ofFn i).drop 512)
 
-private theorem suffixKey_addr (s : Level) (A : PublicMatrix s) (m : BitString 512) (y : Mask s) :
+private theorem suffixKey_addr (s : Level) (A : PublicMatrix s) (m : BitString 512)
+    (y : SigningMask s) :
     suffixKey s (maskCommitmentAddress s A m y) = maskCommitmentAddress s A 0 y := by
   unfold suffixKey maskCommitmentAddress
   rw [BitString.ofFn_ofList (commitmentInput_length s _ List.length_ofFn)]
-  simp only [commitmentInput, List.drop_left' List.length_ofFn]
+  simpa only [List.length_ofFn] using congrArg (BitString.ofList s.commitmentInputBits)
+    (append_drop_commitmentInput s _ (List.ofFn m) (List.ofFn 0))
 
-private def replaceSuffix (s : Level) (A : PublicMatrix s) (y : Mask s)
-    (D E : Register s) (i : Word s) : Digest s :=
+private def replaceSuffix (s : Level) (A : PublicMatrix s) (y : SigningMask s)
+    (D E : DigestMap s) (i : Word s) : CommitmentDigest s :=
   if suffixKey s i = maskCommitmentAddress s A 0 y then E i else D i
 
-private theorem prob_read_diff {R : Type} (s : Level) (A : PublicMatrix s) (D E : Register s)
-    (run : DigestReads s R) {K : ℕ} (bounded : run.IsQueryBounded K) :
+private theorem prob_read_diff {R : Type} (s : Level) (A : PublicMatrix s)
+    (D E : DigestMap s) (run : DigestReads s R) {K : ℕ} (bounded : run.IsQueryBounded K) :
     (signingMaskLaw s.params (by cases s <;> decide)).toOuterMeasure
       {y | OracleComp.evalPure (replaceSuffix s A y D E) run ≠ OracleComp.evalPure D run} ≤
         K * commitmentGuessProbability s.params (by cases s <;> decide) A := by
@@ -61,7 +64,7 @@ private theorem prob_read_diff {R : Type} (s : Level) (A : PublicMatrix s) (D E 
   exact μ.toOuterMeasure.mono (fun _ different => ⟨E, different⟩)
 
 private theorem suffix_query_event (s : Level) (H : Xofs) (A : PublicMatrix s)
-    (D E : Register s) (a b : ℕ) (x : BitString (a + 2)) :
+    (D E : DigestMap s) (a b : ℕ) (x : BitString (a + 2)) :
     (signingMaskLaw s.params (by cases s <;> decide)).toOuterMeasure
       {y | (H.withDigestRegister s (replaceSuffix s A y D E)).queryTable a b x ≠
         (H.withDigestRegister s D).queryTable a b x} ≤
@@ -72,17 +75,17 @@ private theorem suffix_query_event (s : Level) (H : Xofs) (A : PublicMatrix s)
   intro y different
   by_contra miss
   apply different
-  rw [queryTable_register, queryTable_register]
+  rw [Xofs.queryTable_withDigestRegister, Xofs.queryTable_withDigestRegister]
   simp [replaceSuffix, Ne.symm miss]
 
 -- On independent uniform input tables, exchanging the selected suffix in both directions
 -- is an involution. Its first projection therefore has the original uniform law.
-private theorem uniform_replaceSuffix {α : Type} (s : Level) (A : PublicMatrix s) (y : Mask s)
-    (score : Register s → PMF α) :
-    ((PMF.uniformOfFintype (Register s)).bind fun D =>
-      (PMF.uniformOfFintype (Register s)).bind fun E => score (replaceSuffix s A y D E)) =
-        (PMF.uniformOfFintype (Register s)).bind score := by
-  let swap (p : Register s × Register s) :=
+private theorem uniform_replaceSuffix {α : Type} (s : Level) (A : PublicMatrix s)
+    (y : SigningMask s) (score : DigestMap s → PMF α) :
+    ((PMF.uniformOfFintype (DigestMap s)).bind fun D =>
+      (PMF.uniformOfFintype (DigestMap s)).bind fun E => score (replaceSuffix s A y D E)) =
+        (PMF.uniformOfFintype (DigestMap s)).bind score := by
+  let swap (p : DigestMap s × DigestMap s) :=
     (replaceSuffix s A y p.1 p.2, replaceSuffix s A y p.2 p.1)
   have inv : Function.Involutive swap := by
     rintro ⟨D, E⟩
@@ -90,51 +93,69 @@ private theorem uniform_replaceSuffix {α : Type} (s : Level) (A : PublicMatrix 
       simp [swap, replaceSuffix, h]
   exact PMF.uniformOfFintype_bind_bind_fst_equiv inv.toPerm score
 
-private theorem uniform_write_selected {α : Type} (s : Level) (A : PublicMatrix s) (y : Mask s)
-    (m : BitString 512) (D : Register s) (score : Register s → PMF α) :
-    ((PMF.uniformOfFintype (Register s)).bind fun E =>
-      (PMF.uniformOfFintype (Digest s)).bind fun v =>
+private theorem uniform_write_selected {α : Type} (s : Level) (A : PublicMatrix s)
+    (y : SigningMask s) (m : BitString 512) (D : DigestMap s)
+    (score : DigestMap s → PMF α) :
+    ((PMF.uniformOfFintype (DigestMap s)).bind fun E =>
+      (PMF.uniformOfFintype (CommitmentDigest s)).bind fun v =>
         score (Function.update (replaceSuffix s A y D E) (maskCommitmentAddress s A m y) v)) =
-      (PMF.uniformOfFintype (Register s)).bind fun E => score (replaceSuffix s A y D E) := by
+      (PMF.uniformOfFintype (DigestMap s)).bind fun E => score (replaceSuffix s A y D E) := by
   let i := maskCommitmentAddress s A m y
   have commute E v : Function.update (replaceSuffix s A y D E) i v =
       replaceSuffix s A y D (Function.update E i v) := by
     funext x
     by_cases hx : x = i <;> simp [replaceSuffix, i, suffixKey_addr, hx]
-  simpa only [← commute] using PMF.uniformOfFintype_bind_bind_adaptiveUpdate (κ := Digest s)
+  simpa only [← commute] using
+    PMF.uniformOfFintype_bind_bind_adaptiveUpdate (κ := CommitmentDigest s)
     (fun _ => i) (fun _ _ => rfl) (fun E => score (replaceSuffix s A y D E))
 
 namespace QuantumSigningForger
 
-private abbrev Row (s : Level) := FixedBytes 2 → FixedBytes (maskPolyBytes s)
-private inductive Preparation where
+private abbrev prob (p : PMF Bool) := (p true).toReal
+
+/-- Outcome of probing earlier attempts of a signing request before a selected attempt: either a
+terminal reply was already produced, or the 512-bit message representative is ready for the next
+attempt. -/
+inductive Preparation where
+  /-- An earlier attempt or invalid context already determined the signing reply. -/
   | answered (reply : Option (List Byte))
+  /-- Earlier attempts rejected; `representative` is the 512-bit message representative `μ`. -/
   | ready (representative : BitString 512)
 
-private def Preparation.point : Preparation → BitString 512
+/-- Extract the 512-bit representative from a `Preparation`, returning `0` if already answered. -/
+@[expose] def Preparation.point : Preparation → BitString 512
   | .answered _ => 0
   | .ready m => m
 
-private def Preparation.isReady : Preparation → Bool
+/-- Return `true` when `Preparation` reached the selected attempt without an earlier reply. -/
+@[expose] def Preparation.isReady : Preparation → Bool
   | .answered _ => false
   | .ready _ => true
 
-private abbrev Probe (s : Level) (α : Type) := α → List (Row s) → DigestReads s Preparation
-private abbrev After (s : Level) (C : QuantumSigningForger) (α : Type) :=
-  α → List Forgery → List (Row s) → Preparation → Test C
+/-- Digest-register probe computing a `Preparation` from a prefix outcome and remaining rows. -/
+abbrev Probe (s : Level) (α : Type) :=
+  α → List (ExpansionRow (maskPolyBytes s)) → DigestReads s Preparation
 
-private noncomputable def before {C : QuantumSigningForger} {α : Type} (s : Level) (H : Xofs)
-    (D : Register s) (keys : KeyPair) (prog : C.Program α)
+/-- Terminal readout POVM parameterized by prefix outcome, signing log, remaining rows, and
+`Preparation`. -/
+abbrev After (s : Level) (C : QuantumSigningForger) (α : Type) :=
+  α → List Forgery → List (ExpansionRow (maskPolyBytes s)) → Preparation → ReadoutTest C
+
+/-- Execute a prefix program `prog` on `H.withDigestRegister s D`, evaluate `probe` on `D`, and
+measure the terminal device state with `after`. -/
+@[expose] noncomputable def before {C : QuantumSigningForger} {α : Type} (s : Level) (H : Xofs)
+    (D : DigestMap s) (keys : KeyPair) (prog : C.Program α)
     (probe : Probe s α) (after : After s C α) (dev : C.Device) (log : List Forgery)
-    (rows : List (Row s)) : Game :=
+    (rows : List (ExpansionRow (maskPolyBytes s))) : Game :=
   let G := H.withDigestRegister s D
   scored prog G (fun row q => G.signWithExpansionRow s keys.secretKey q row)
     (fun x l t => after x l t (OracleComp.evalPure D (probe x t))) dev log rows
 
 private theorem before_gap {C : QuantumSigningForger} {α : Type} (s : Level) (H : Xofs)
-    (D E : Register s) (A : PublicMatrix s) (keys : KeyPair) (prog : C.Program α)
-    (probe : Probe s α) (after : Mask s → After s C α)
-    (dev : C.Device) (log : List Forgery) (rows : List (Row s)) {qH qS : ℕ}
+    (D E : DigestMap s) (A : PublicMatrix s) (keys : KeyPair) (prog : C.Program α)
+    (probe : Probe s α) (after : SigningMask s → After s C α)
+    (dev : C.Device) (log : List Forgery) (rows : List (ExpansionRow (maskPolyBytes s)))
+    {qH qS : ℕ}
     (hash : OracleComp.IsCostBounded (fun x => (isXofQuery x).toNat) prog qH)
     (calls : OracleComp.IsCostBounded (fun x => (isSigningCall x).toNat) prog qS)
     {K : ℕ} (pre : ∀ x t, (probe x t).IsQueryBounded K) :
@@ -168,42 +189,48 @@ private theorem before_gap {C : QuantumSigningForger} {α : Type} (s : Level) (H
     simpa only [run, Xofs.evalPure_signDigestQueriesWithMask, Xofs.signWithExpansionRow,
       ENNReal.toReal_mul, Nat.cast_ofNat, ENNReal.toReal_ofNat] using hb
   · intro x l t d
-    refine (meanGap_of_agree μ _ _
+    refine (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _
       {y | OracleComp.evalPure (replaceSuffix s A y D E) (probe x t) ≠
         OracleComp.evalPure D (probe x t)}
       (fun y hy => by rw [not_ne_iff.mp hy])).trans ?_
     simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using ENNReal.toReal_mono
       (ENNReal.mul_ne_top (by simp) finite) (prob_read_diff s A D E (probe x t) (pre x t))
 
-private abbrev ReplyTest (s : Level) (C : QuantumSigningForger) (α : Type) :=
-  Mask s → Register s → After s C α
+/-- Continuation readout POVM parameterized by the fresh signing mask and post-attempt digest
+register. -/
+abbrev ReplyTest (s : Level) (C : QuantumSigningForger) (α : Type) :=
+  SigningMask s → DigestMap s → After s C α
 
-private noncomputable def stage {C : QuantumSigningForger} {α : Type} (s : Level) (H : Xofs)
-    (P D : Register s) (A : PublicMatrix s) (keys : KeyPair) (prog : C.Program α)
+/-- Run the prefix execution on register `P`, then optionally install digest `v` at the commitment
+address of mask `y` into register `D` when `write` and `m.isReady` hold, and apply `score`. -/
+@[expose] noncomputable def stage {C : QuantumSigningForger} {α : Type} (s : Level) (H : Xofs)
+    (P D : DigestMap s) (A : PublicMatrix s) (keys : KeyPair) (prog : C.Program α)
     (probe : Probe s α) (score : ReplyTest s C α)
-    (dev : C.Device) (log : List Forgery) (rows : List (Row s)) (write : Bool)
-    (y : Mask s) (v : Digest s) :=
+    (dev : C.Device) (log : List Forgery) (rows : List (ExpansionRow (maskPolyBytes s)))
+    (write : Bool) (y : SigningMask s) (v : CommitmentDigest s) :=
   before s H P keys prog probe (fun x l t m =>
     let table := if write && m.isReady then
       Function.update D (maskCommitmentAddress s A m.point y) v else D
     score y table x l t m) dev log rows
 
 private theorem detached_eq {C : QuantumSigningForger} {α : Type} (s : Level) (H : Xofs)
-    (D : Register s) (A : PublicMatrix s) (keys : KeyPair) (prog : C.Program α)
+    (D : DigestMap s) (A : PublicMatrix s) (keys : KeyPair) (prog : C.Program α)
     (probe : Probe s α) (score : ReplyTest s C α)
-    (dev : C.Device) (log : List Forgery) (rows : List (Row s)) (y : Mask s) :
+    (dev : C.Device) (log : List Forgery) (rows : List (ExpansionRow (maskPolyBytes s)))
+    (y : SigningMask s) :
     let run w E := stage s H D (replaceSuffix s A y D E) A keys prog probe score
       dev log rows w y
-    ((PMF.uniformOfFintype (Register s)).bind fun E =>
-      (PMF.uniformOfFintype (Digest s)).bind (run true E)) =
-      (PMF.uniformOfFintype (Register s)).bind fun E => run false E 0 := by
+    ((PMF.uniformOfFintype (DigestMap s)).bind fun E =>
+      (PMF.uniformOfFintype (CommitmentDigest s)).bind (run true E)) =
+      (PMF.uniformOfFintype (DigestMap s)).bind fun E => run false E 0 := by
   intro run
-  change ((PMF.uniformOfFintype (Register s)).bind fun E =>
-    (PMF.uniformOfFintype (Digest s)).bind fun v => run true E v) = _
+  change ((PMF.uniformOfFintype (DigestMap s)).bind fun E =>
+    (PMF.uniformOfFintype (CommitmentDigest s)).bind fun v => run true E v) = _
   dsimp only [run, stage, before, scored, Bool.false_and, Bool.true_and, Bool.false_eq_true,
     ↓reduceIte]
   generalize (OracleComp.interpret
-    (m := StateT ((C.Device × List Forgery) × List (Row s)) PMF) _ prog).run _ = execution
+    (m := StateT ((C.Device × List Forgery) × List (ExpansionRow (maskPolyBytes s))) PMF)
+      _ prog).run _ = execution
   pmf_hoist execution
   apply congrArg (PMF.bind execution ·)
   funext ⟨x, ⟨d, l⟩, t⟩
@@ -215,26 +242,25 @@ private theorem detached_eq {C : QuantumSigningForger} {α : Type} (s : Level) (
     simpa [enabled] using
       uniform_write_selected s A y prep.point D (fun T => observe (score y T x l t prep) d)
 
-private theorem abs_common_bind {ι : Type} [Finite ι] (p : PMF ι) (a b : ι → Game)
-    {L : ℝ} (bounds : ∀ i, |prob (a i) - prob (b i)| ≤ L) :
-    |prob (p.bind a) - prob (p.bind b)| ≤ L := by
-  let _ := Fintype.ofFinite ι
-  exact (PMF.abs_bind_sub_le_meanAbsDiffAt p true a b).trans (PMF.sum_mul_le p _ _ bounds)
-
-private theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
+/-- Refreshing the commitment digest at a fresh mask after a bounded adaptive prefix execution and
+`K`-query probe changes acceptance probability by at most
+`2 * (4 * qH * √δ + (815 * qS + K) * δ)`. -/
+theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
     (s : Level) (H : Xofs) (A : PublicMatrix s) (keys : KeyPair)
     (prog : C.Program α) (probe : Probe s α) (score : ReplyTest s C α)
-    (dev : C.Device) (log : List Forgery) (rows : List (Row s)) {qH qS : ℕ}
+    (dev : C.Device) (log : List Forgery) (rows : List (ExpansionRow (maskPolyBytes s)))
+    {qH qS : ℕ}
     (hash : OracleComp.IsCostBounded (fun x => (isXofQuery x).toNat) prog qH)
     (calls : OracleComp.IsCostBounded (fun x => (isSigningCall x).toNat) prog qS)
     {K : ℕ} (pre : ∀ x t, (probe x t).IsQueryBounded K) :
     let μ := signingMaskLaw s.params (by cases s <;> decide)
-    let U := PMF.uniformOfFintype (Register s)
-    let V := PMF.uniformOfFintype (Digest s)
+    let U := PMF.uniformOfFintype (DigestMap s)
+    let V := PMF.uniformOfFintype (CommitmentDigest s)
     let go P T w := stage s H P T A keys prog probe score dev log rows w
     let original w := μ.bind fun y => U.bind fun T => V.bind (go T T w y)
     let δ := (commitmentGuessProbability s.params (by cases s <;> decide) A).toReal
-    |prob (original true) - prob (original false)| ≤ 2 * (4 * qH * √δ + (815 * qS + K) * δ) := by
+    |((original true) true).toReal - ((original false) true).toReal| ≤
+      2 * (4 * qH * √δ + (815 * qS + K) * δ) := by
   classical
   intro μ U V go original δ
   let expanded (detached write : Bool) := U.bind fun B => U.bind fun E => V.bind fun v =>
@@ -254,8 +280,11 @@ private theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
   have bound (write) :
       |prob (expanded false write) - prob (expanded true write)| ≤
         4 * qH * √δ + (815 * qS + K) * δ := by
-    refine abs_common_bind U _ _ fun B => abs_common_bind U _ _ fun E =>
-      abs_common_bind V _ _ fun v => (PMF.abs_bind_sub_le_meanAbsDiffAt μ true _ _).trans ?_
+    rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
+    refine Game.advantage_bind_le U _ _ fun B => Game.advantage_bind_le U _ _ fun E =>
+      Game.advantage_bind_le V _ _ fun v => ?_
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+    refine (PMF.abs_bind_sub_le_meanAbsDiffAt μ true _ _).trans ?_
     exact before_gap s H B E A keys prog probe (fun y x l t m =>
       let T := replaceSuffix s A y B E
       let final := if write && m.isReady then
@@ -268,17 +297,21 @@ private theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
   rw [← off, abs_sub_comm] at right
   simpa only [two_mul] using h.trans (add_le_add (bound true) right)
 
-private inductive Boundary (C : QuantumSigningForger) where
+/-- Execution state when pausing a forger program immediately before a selected signing call. -/
+inductive Boundary (C : QuantumSigningForger) where
+  /-- The program terminated with forgery `f` before reaching the selected signing call. -/
   | finished (f : Forgery)
+  /-- The program paused at signing query `q` with continuation `next`. -/
   | signing (q : SigningQuery) (next : Option (List Byte) → C.Program Forgery)
 
-private def resumeProgram {C : QuantumSigningForger} : Boundary C → C.Program Forgery
+/-- Resume a paused `Boundary` back into a `C.Program Forgery`. -/
+@[expose] def resumeProgram {C : QuantumSigningForger} : Boundary C → C.Program Forgery
   | .finished f => .pure f
   | .signing q k => .liftBind (.inr (.inr q)) k
 
--- Stop immediately before the indexed signing call. Private coins, measurements, coherent
--- queries and earlier complete signing requests are still executed by the native controller.
-private def cut {C : QuantumSigningForger} : C.Program Forgery → ℕ → C.Program (Boundary C)
+/-- Stop immediately before signing call `j` (zero-based), executing private coins, measurements,
+coherent queries, and all earlier signing calls normally. -/
+@[expose] def cut {C : QuantumSigningForger} : C.Program Forgery → ℕ → C.Program (Boundary C)
   | .pure f, _ => .pure (.finished f)
   | .liftBind (.inl n) k, j => .liftBind (.inl n) fun r => cut (C := C) (k r) j
   | .liftBind (.inr (.inl cmd)) k, j =>
@@ -287,7 +320,8 @@ private def cut {C : QuantumSigningForger} : C.Program Forgery → ℕ → C.Pro
   | .liftBind (.inr (.inr q)) k, j + 1 =>
     .liftBind (.inr (.inr q)) fun r => cut (C := C) (k r) j
 
-private theorem cut_cost {C : QuantumSigningForger} {prog : C.Program Forgery} {cost} {n : ℕ}
+/-- Stopping a program early with `cut` preserves any `OracleComp.IsCostBounded` budget. -/
+theorem cut_cost {C : QuantumSigningForger} {prog : C.Program Forgery} {cost} {n : ℕ}
     (h : OracleComp.IsCostBounded cost prog n) (j : ℕ) :
     OracleComp.IsCostBounded cost (cut (C := C) prog j) n := by
   induction h generalizing j with
@@ -300,7 +334,8 @@ private theorem cut_cost {C : QuantumSigningForger} {prog : C.Program Forgery} {
       | zero => exact .pure _ _
       | succ j => exact .liftBind _ _ n fun r => ih r j
 
-private theorem cut_signing {C : QuantumSigningForger} (prog : C.Program Forgery) (j : ℕ) :
+/-- `cut prog j` makes at most `j` classical signing calls. -/
+theorem cut_signing {C : QuantumSigningForger} (prog : C.Program Forgery) (j : ℕ) :
     OracleComp.IsCostBounded (fun x => (isSigningCall x).toNat) (cut (C := C) prog j) j := by
   induction prog generalizing j with
   | pure f => exact .pure _ _
@@ -312,7 +347,9 @@ private theorem cut_signing {C : QuantumSigningForger} (prog : C.Program Forgery
       | zero => exact .pure _ _
       | succ j => exact .liftBind _ _ j fun r => ih r j
 
-private def probePrefix {C : QuantumSigningForger} (s : Level) (H : Xofs) (tr : List Byte)
+/-- Digest-register probe for a `Boundary`: check context length, read the message representative,
+and run `scan`. -/
+@[expose] def probePrefix {C : QuantumSigningForger} (s : Level) (H : Xofs) (tr : List Byte)
     (scan : List.Vector Bool 512 → DigestReads s (Option (Option (List Byte)))) :
     Boundary C → DigestReads s Preparation
   | .finished _ => pure (.answered none)
@@ -324,7 +361,8 @@ private def probePrefix {C : QuantumSigningForger} (s : Level) (H : Xofs) (tr : 
       | some reply => .answered reply
       | none => .ready (BitString.ofList 512 m.toList)
 
-private theorem probePrefix_bounded {C : QuantumSigningForger} (s : Level) (H : Xofs) (tr)
+/-- `probePrefix` makes at most `1 + n` digest-register queries when `scan` makes at most `n`. -/
+theorem probePrefix_bounded {C : QuantumSigningForger} (s : Level) (H : Xofs) (tr)
     {scan} {n : ℕ} (bound : ∀ m, (scan m).IsQueryBounded n) (x : Boundary C) :
     (probePrefix s H tr scan x).IsQueryBounded (1 + n) := by
   cases x with
@@ -336,7 +374,8 @@ private theorem probePrefix_bounded {C : QuantumSigningForger} (s : Level) (H : 
     · exact OracleComp.IsCostBounded.bind (n := 1) (m := n) (rep_bounded ..) (fun m =>
         OracleComp.IsCostBounded.bind (n := n) (m := 0) (bound m) (fun _ => .pure _ _))
 
-private def preparedPrefix {C : QuantumSigningForger} (G : Xofs) (tr : List Byte)
+/-- Pure `Xofs` counterpart of `probePrefix` using a native scan function. -/
+@[expose] def preparedPrefix {C : QuantumSigningForger} (G : Xofs) (tr : List Byte)
     (scan : List Bool → Option (Option (List Byte))) : Boundary C → Preparation
   | .finished _ => .answered none
   | .signing q _ =>
@@ -346,8 +385,10 @@ private def preparedPrefix {C : QuantumSigningForger} (G : Xofs) (tr : List Byte
       | some reply => .answered reply
       | none => .ready (BitString.ofList 512 m)
 
-private theorem eval_probePrefix {C : QuantumSigningForger} (s : Level) (H : Xofs)
-    (tr : List Byte) (D : Register s) (scan native)
+/-- Pure evaluation of `probePrefix` under `D` agrees with `preparedPrefix` on
+`H.withDigestRegister s D`. -/
+theorem eval_probePrefix {C : QuantumSigningForger} (s : Level) (H : Xofs)
+    (tr : List Byte) (D : DigestMap s) (scan native)
     (eq : ∀ m, OracleComp.evalPure D (scan m) = native m.toList) (x : Boundary C) :
     OracleComp.evalPure D (probePrefix s H tr scan x) =
       preparedPrefix (H.withDigestRegister s D) tr native x := by
@@ -368,18 +409,20 @@ private theorem probeTrials_bounded {C : QuantumSigningForger} (s : Level) (H : 
     (probeTrials s H A sk j x rows).IsQueryBounded (1 + j.val) :=
   probePrefix_bounded s H sk.tr (fun _ => terminalDigestQueries_bounded ..) x
 
--- Decode the nonce row into a vector once before the signing attempt looks up its coefficients.
-private def rowAttempt (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
-    (m : List Bool) (row : Row s) (nonce : ℕ) : Option (Option (List Byte)) :=
+/-- Execute one signing attempt on `G` using the mask decoded from `row` at `nonce`. -/
+@[expose] def rowAttempt (s : Level) (G : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
+    (m : List Bool) (row : ExpansionRow (maskPolyBytes s)) (nonce : ℕ) :
+    Option (Option (List Byte)) :=
   G.attemptWithMask s sk A m (ringVectorCoeffs (maskFromRow s row nonce))
 
--- On the public game side the earlier attempts read their digests through the actual XOF.
-private def nativePreparation {C : QuantumSigningForger} (s : Level) (G : Xofs) (A : PublicMatrix s)
-    (sk : PrivateKey s) (j : Fin 814) : Boundary C → List (Row s) → Preparation := fun x rows =>
+/-- Evaluate the first `j` attempts of the paused signing call natively on `G`. -/
+@[expose] def nativePreparation {C : QuantumSigningForger} (s : Level) (G : Xofs)
+    (A : PublicMatrix s) (sk : PrivateKey s) (j : Fin 814) :
+    Boundary C → List (ExpansionRow (maskPolyBytes s)) → Preparation := fun x rows =>
   preparedPrefix G sk.tr (fun m => (List.finRange j.val).findSome? fun i => terminalReply
     (rowAttempt s G A sk m (rows.headD 0) (i.val * s.params.ℓ))) x
 
-private theorem eval_probe {C : QuantumSigningForger} (s : Level) (H : Xofs) (D : Register s)
+private theorem eval_probe {C : QuantumSigningForger} (s : Level) (H : Xofs) (D : DigestMap s)
     (A sk j) (x : Boundary C) (rows) :
     OracleComp.evalPure D (probeTrials s H A sk j x rows) =
       nativePreparation s (H.withDigestRegister s D) A sk j x rows :=
@@ -387,11 +430,12 @@ private theorem eval_probe {C : QuantumSigningForger} (s : Level) (H : Xofs) (D 
     simpa only [rowAttempt, Nat.zero_add] using
       eval_terminalDigestQueries H s D sk A m (maskFromRow s (rows.headD 0)) j 0) x
 
--- Everything after the cut, including all remaining retries, sees the table selected at the
--- distinguished attempt. The FIPS error and successful signing log are handled before resuming.
-private def afterTrial {C : QuantumSigningForger} (s : Level) (G : Xofs) (A : PublicMatrix s)
-    (sk : PrivateKey s) (j : Fin 814) (y : Mask s) (x : Boundary C) (prep : Preparation)
-    (log : List Forgery) (rows : List (Row s)) : C.Program Forgery × List Forgery × List (Row s) :=
+/-- Complete the paused signing call from attempt `j` using mask `y` on `G`, returning the
+resumed program, updated signing log, and remaining mask rows. -/
+@[expose] def afterTrial {C : QuantumSigningForger} (s : Level) (G : Xofs) (A : PublicMatrix s)
+    (sk : PrivateKey s) (j : Fin 814) (y : SigningMask s) (x : Boundary C) (prep : Preparation)
+    (log : List Forgery) (rows : List (ExpansionRow (maskPolyBytes s))) :
+    C.Program Forgery × List Forgery × List (ExpansionRow (maskPolyBytes s)) :=
   match x with
   | .finished f => (.pure f, log, rows)
   | .signing q k =>
@@ -406,13 +450,16 @@ private def afterTrial {C : QuantumSigningForger} (s : Level) (G : Xofs) (A : Pu
             (813 - j.val) ((j.val + 1) * s.params.ℓ)
     (k reply, q.logReply reply log, rows.tail)
 
-private noncomputable def nativeStage (C : QuantumSigningForger) (s : Level) (H : Xofs)
-    (D : Register s) (A : PublicMatrix s) (sk : PrivateKey s) (keys : KeyPair) (index : ℕ)
-    (j : Fin 814) (rows : List (Row s)) (write : Bool) (y : Mask s) (v : Digest s) : Game := do
+/-- Run the prefix up to signing call `index`, optionally write digest `v` at attempt `j` for mask
+`y`, and resume the fresh-digest forgery continuation. -/
+@[expose] noncomputable def nativeStage (C : QuantumSigningForger) (s : Level) (H : Xofs)
+    (D : DigestMap s) (A : PublicMatrix s) (sk : PrivateKey s) (keys : KeyPair) (index : ℕ)
+    (j : Fin 814) (rows : List (ExpansionRow (maskPolyBytes s))) (write : Bool)
+    (y : SigningMask s) (v : CommitmentDigest s) : Game := do
   let G := H.withDigestRegister s D
   let prog := cut (C := C) (C.program keys.publicKey) index
   let (x, (dev, log), rest) ← (OracleComp.interpret (OracleComp.withSampleListWhen isSigningCall
-    (0 : Row s) (fun row => C.signingCommand G
+    (0 : ExpansionRow (maskPolyBytes s)) (fun row => C.signingCommand G
       (fun q => G.signWithExpansionRow s keys.secretKey q row)))
     prog).run ((C.initialDevice, []), rows)
   let prep := nativePreparation s G A sk j x rest
@@ -432,8 +479,9 @@ private noncomputable def trialTest (C : QuantumSigningForger) (s : Level) (H : 
     signed remaining).choose
 
 private theorem stage_eq_nativeStage (C : QuantumSigningForger) (s : Level) (H : Xofs)
-    (D : Register s) (A : PublicMatrix s) (sk : PrivateKey s) (keys : KeyPair) (index : ℕ)
-    (j : Fin 814) (rows : List (Row s)) (write : Bool) (y : Mask s) (v : Digest s) :
+    (D : DigestMap s) (A : PublicMatrix s) (sk : PrivateKey s) (keys : KeyPair) (index : ℕ)
+    (j : Fin 814) (rows : List (ExpansionRow (maskPolyBytes s))) (write : Bool)
+    (y : SigningMask s) (v : CommitmentDigest s) :
     stage s H D D A keys (cut (C := C) (C.program keys.publicKey) index) (probeTrials s H A sk j)
       (C.trialTest s H A keys sk j) C.initialDevice [] rows write y v =
       C.nativeStage s H D A sk keys index j rows write y v := by
@@ -450,14 +498,14 @@ and an attempt within its minimum Appendix C cap. Earlier native calls and retri
 before the selected attempt. If it is reached, read the shared commitment digest, or install
 a fresh digest and keep it on rejection. The continuing signer and verifier see that same stream.
 The supplied row tape uses the convention of `expansionContinuation`. -/
-noncomputable def commitmentTrialGame (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def commitmentTrialGame (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (keys : KeyPair) (index : ℕ) (j : Fin 814) (rows : List (FixedBytes 2 →
       FixedBytes (maskPolyBytes s))) (write : Bool) : Game := do
   let some sk := decodePrivate s keys.secretKey | return false
   let some A := H.expandA s sk.rho | return false
   let y ← signingMaskLaw s.params (by cases s <;> decide)
-  let D ← PMF.uniformOfFintype (Register s)
-  let v ← PMF.uniformOfFintype (Digest s)
+  let D ← PMF.uniformOfFintype (DigestMap s)
+  let v ← PMF.uniformOfFintype (CommitmentDigest s)
   C.nativeStage s H D A sk keys index j rows write y v
 
 /-- Replacing the shared commitment digest by a fresh uniform digest in a selected native

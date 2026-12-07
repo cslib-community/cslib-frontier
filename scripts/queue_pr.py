@@ -49,8 +49,9 @@ separators also accepted, or `Supersedes: <reason>` when the `**REQUEST_CHANGES*
 ` by <id>`).
 `--reviewer ID` exempts your own claim.
 A record or verdict counts only when the GitHub account that posted it has write access to the
-repository (one permission lookup for each account in the discussion; a lookup that cannot be
-read, a 404 included, stops the run). An id in a record is a label that anyone can type, so other
+repository (one permission lookup for each non-bot account in the discussion; GitHub Bot accounts
+with `type == "Bot"` are marked without write access directly, and any lookup that cannot be read,
+a 404 included, stops the run). An id in a record is a label that anyone can type, so other
 accounts' lines hold, release, claim, approve and block nothing; they are printed as an advisory.
 While the only `**APPROVE**` at the head is one of them, it refuses, since whoever is queueing
 may be relying on it.
@@ -591,7 +592,10 @@ def has_write_access(owner: str, name: str, login: str) -> bool:
 def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
     """The PR's comments and submitted reviews, oldest first, read over REST.
 
-    Each is marked with whether its account has write access, looked up once per account.
+    Each is marked with whether its account has write access, looked up once per non-bot account.
+    GitHub Bot accounts (`user["type"] == "Bot"`) are marked without write access directly, since
+    bots are not repository collaborators and some (such as `Copilot`) answer 404 on the permission
+    endpoint.
     """
     found = []
     for kind, endpoint, time_key in (
@@ -610,12 +614,14 @@ def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
                 raise GhError(f"GitHub returned a {kind} without its time or text")
             user = item.get("user")
             login = user.get("login") if isinstance(user, dict) else None
+            is_bot = isinstance(user, dict) and user.get("type") == "Bot"
             found.append((str(item.get("html_url") or f"{kind} {item.get('id')}"), posted, body,
-                          login if isinstance(login, str) else ""))
+                          login if isinstance(login, str) else "", is_bot))
     writers = {login: has_write_access(owner, name, login)
-               for login in sorted({login for *_, login in found if login})}
-    return sorted((ReviewPost(url, posted, body, login, writers.get(login, False))
-                   for url, posted, body, login in found), key=lambda post: post.posted)
+               for login in sorted({login for *_, login, is_bot in found if login and not is_bot})}
+    return sorted((ReviewPost(url, posted, body, login,
+                              False if is_bot else writers.get(login, False))
+                   for url, posted, body, login, is_bot in found), key=lambda post: post.posted)
 
 
 def utc_now() -> datetime.datetime:

@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailRemove
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Amortized `O(1)` Compacted Slot Pop (`compPopBackSlotGenProg`)
@@ -48,12 +47,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
 
 private def compPopBackSingleGenProg : CompParams × ℕ → Memory.Prog Unit
   | (cp, metaBase) => do
@@ -133,52 +126,27 @@ theorem compPopBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b : ℕ}
     have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
     have hc_pow : gm₀ 0 - 1 < 2 ^ globalPtrBits N :=
       lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-    set s₁ := (Memory.spec 0).clientState s
-      (writeCompGMGenProg (((mkCompParams U V w N, metaBase), 0), gm₀ 0 - 1))
-    have hs'_eq : s' = s₁ := by
+    have hs'_eq : s' = (Memory.spec 0).clientState s
+        (writeCompGMGenProg (((mkCompParams U V w N, metaBase), 0), gm₀ 0 - 1)) := by
       dsimp only [s', d, compPopBackSlotGenProg, compPopBackSingleGenProg]
       simp only [cpBucketBits_mk, hb0, ↓reduceIte]
       rw [StateTransitionSpec.clientState_bind, clientResult_readCompGMGenProg h0_lt,
         clientState_readCompGMGenProg]
-    obtain ⟨hfr1, hgm1⟩ := compGmFrame_writeCompGMGenProg (metaBase := metaBase)
-      (itemBase := itemBase) (U := U) (V := V) (w := w) (N := N) (m_items := gm₀ 0)
-      (idx := 0) (val := gm₀ 0 - 1) henv.pos_w henv.meta_le_item h0_lt hc_pow s
-    obtain ⟨_, _, hq_f1, hv_f1, hl_f1, hg_f1⟩ :=
-      writeGMProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) hwg h0_lt hc_pow s_fix
-    have hgm_fix0 : gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem 0 =
-        gm₀ 0 := congrFun hcpl.gm_eq.symm 0
     have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState s_fix
         (writeGMProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, 0), gm₀ 0 - 1)) := by
       dsimp only [s_fix', popBackSlotProg, popBackSlotGenProg]
       simp only [p_bucketBits_mk, hb0, ↓reduceIte, readGMGenProg_mk, writeGMGenProg_mk]
       rw [StateTransitionSpec.clientState_bind, clientState_readGMProg,
-        clientResult_readGMProg s_fix h0_lt, hgm_fix0]
-    refine ⟨by rw [hs'_eq]; exact CompOpFrame.of_gmFrame hfr1, ?_, ?_⟩
-    · rw [hs'_eq, hs_fix'_eq]
-      unfold FixedCoupled
-      have htot1 : epochTotalSlots N (compGmAt metaBase U w N s₁.mem) = gm₀ 0 - 1 := by
-        rw [epochTotalSlots, ite_eq_left hb0, hgm1, Function.update_self]
-      refine ⟨hgm1.trans (by rw [hg_f1, ← hcpl.gm_eq]),
-        hfr1.lm_eq.trans (by rw [hl_f1, ← hcpl.lm_eq]),
-        by simp only [hb0, ↓reduceIte]; exact windowInv_zero _ _ _ _,
-        fun i => by rw [hfr1.td_eq]; exact hcpl.td_lt i,
-        fun i => by rw [hfr1.dt_eq]; exact hcpl.dt_lt i,
-        fun idx hidx => ?_,
-        fun idx hidx => ?_⟩
-      · rw [htot1] at hidx ⊢
-        rw [compQuotAt_of_lt s₁.mem hidx (Nat.lt_of_lt_of_le hidx (Nat.sub_le _ _)),
-          congrFun hfr1.quot_eq idx, hq_f1]
-        simpa only [epochTotalSlots, physByBase, hb0, ↓reduceIte] using
-          hcpl.quot_eq idx (by simpa only [epochTotalSlots, hb0, ↓reduceIte] using
-              Nat.lt_of_lt_of_le hidx (Nat.sub_le _ _))
-      · rw [htot1] at hidx ⊢
-        rw [compValAt_of_lt s₁.mem hidx (Nat.lt_of_lt_of_le hidx (Nat.sub_le _ _)),
-          congrFun hfr1.val_eq idx, hv_f1]
-        simpa only [epochTotalSlots, physByBase, hb0, ↓reduceIte] using
-          hcpl.val_eq idx (by simpa only [epochTotalSlots, hb0, ↓reduceIte] using
-              Nat.lt_of_lt_of_le hidx (Nat.sub_le _ _))
-    · simp [d, compPopBackSlotGenProg, compPopBackSingleGenProg, hb0, slotPotential]
+        clientResult_readGMProg s_fix h0_lt, congrFun hcpl.gm_eq.symm 0]
+    have het0 : epochTotalSlots N (compGmAt metaBase U w N s.mem) = gm₀ 0 := ite_eq_left hb0
+    obtain ⟨hfr1, hcpl'⟩ := fixedCoupled_singleBucket_writeGM (m_cap := m_cap) henv.pos_w
+      henv.meta_le_item hb0 hc_pow hcpl.gm_eq hcpl.lm_eq hcpl.td_lt hcpl.dt_lt
+      (fun idx hidx => (compQuotAt_of_lt (n₂ := gm₀ 0) s.mem hidx (by omega)).trans <| by
+        simpa only [het0, physByBase, hb0, ↓reduceIte] using hcpl.quot_eq idx (by rw [het0]; omega))
+      (fun idx hidx => (compValAt_of_lt (n₂ := gm₀ 0) s.mem hidx (by omega)).trans <| by
+        simpa only [het0, physByBase, hb0, ↓reduceIte] using hcpl.val_eq idx (by rw [het0]; omega))
+    exact ⟨hs'_eq.symm ▸ hfr1, hs'_eq.symm ▸ hs_fix'_eq.symm ▸ hcpl', by
+      simp [d, compPopBackSlotGenProg, compPopBackSingleGenProg, hb0, slotPotential]⟩
   · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
     have hr_pos : 1 ≤ gm₀ (gmRIdx b) := pos_gmRIdx_of_pos_bCount hb_pos hslot hb hbc
     obtain ⟨hfr1, hcpl1, hgm1_eq⟩ :=
@@ -370,11 +338,13 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
   dsimp only [compPopBackSlotGenProg, compPopBackSingleGenProg, compPopBackMultiGenProg,
     compPopBackFinishProg]
   simp only [cpBucketBits_mk]
-  refine validProg_ite (fun _ => ?_) (fun hb0 => ?_)
-  · refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩) ?_
+  apply validProg_ite
+  · intro _
+    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩) ?_
     rw [clientState_readCompGMGenProg]
     exact validProg_writeCompGMGen ⟨henv.compMetaEnv, h0_lt⟩
-  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
+  · intro hb0
+    have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
     have hr_pos := pos_gmRIdx_of_pos_bCount hb_pos hslot hb hbc
     obtain ⟨hfr1, hcpl1, hgm1⟩ :=
       compRemoveLastTailItem_effect henv hb_pos hcpl hslot hb hr_pos hm_cap
@@ -394,12 +364,16 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
     rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_lt]
     refine validProg_bind (validProg_readCompGMGen ⟨henv1.compMetaEnv, hq_lt⟩) ?_
     rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
-    refine validProg_ite (fun hr0_eq => ?_) (fun _ => validProg_pure ())
-    refine validProg_ite (fun hq_pos_eq => ?_) (fun _ => validProg_pure ())
-    obtain ⟨_, _, hcount, hdemote⟩ := removeTail_slab_spec hb_pos hslot hb hr_pos hgm1 hcpl1.gm_eq
-    have hcap := Nat.le_of_succ_le (hcount.le.trans hm_cap)
-    have hpre := hdemote hr0_eq hq_pos_eq
-    exact validProg_compDemoteSlabGen ⟨U, V, N, m_cap, _, rfl, henv1, hb_pos, hpre, hcpl1, hcap⟩
+    apply validProg_ite
+    · intro hr0_eq
+      apply validProg_ite
+      · intro hq_pos_eq
+        obtain ⟨_, _, hcount, hdemote⟩ :=
+          removeTail_slab_spec hb_pos hslot hb hr_pos hgm1 hcpl1.gm_eq
+        exact validProg_compDemoteSlabGen ⟨U, V, N, m_cap, _, rfl, henv1, hb_pos,
+          hdemote hr0_eq hq_pos_eq, hcpl1, Nat.le_of_succ_le (hcount.le.trans hm_cap)⟩
+      · intro _; exact validProg_pure ()
+    · intro _; exact validProg_pure ()
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
