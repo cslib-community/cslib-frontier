@@ -30,9 +30,8 @@ machinery ([AjtaiChvatalNewbornSzemeredi1982]; [Leighton1983]; [Szekely1997];
 
 ## Main definitions
 
-* `Cslib.Incidence.openSeg`: open straight-line segment between two points in `ℝ × ℝ`.
 * `Cslib.Incidence.StraightLineDrawing`: injective vertex placement `V → ℝ × ℝ` with no vertex
-  lying in any open edge segment.
+  lying in any Mathlib `openSegment ℝ` edge segment.
 * `Cslib.Incidence.StraightLineDrawing.Crosses`,
   `Cslib.Incidence.StraightLineDrawing.crossingPairs`,
   `Cslib.Incidence.StraightLineDrawing.crossingCount`: proper crossings between distinct edges.
@@ -42,7 +41,6 @@ machinery ([AjtaiChvatalNewbornSzemeredi1982]; [Leighton1983]; [Szekely1997];
 
 ## Main results
 
-* `Cslib.Incidence.openSeg_eq_openSegment`: `openSeg a b = openSegment ℝ a b`.
 * `Cslib.Incidence.StraightLineDrawing.disjoint_of_crosses`: distinct crossing edges share no
   endpoints.
 * `Cslib.Incidence.StraightLineDrawing.crossingCount_eq_zero_iff`: `D.crossingCount = 0` iff no
@@ -100,47 +98,18 @@ private def sub2 (a b : ℝ × ℝ) : ℝ × ℝ := (a.1 - b.1, a.2 - b.2)
 
 private def distSq2 (a b : ℝ × ℝ) : ℝ := (a.1 - b.1) ^ 2 + (a.2 - b.2) ^ 2
 
-/-- The open straight-line segment strictly between `a` and `b` in `ℝ × ℝ`. -/
-public def openSeg (a b : ℝ × ℝ) : Set (ℝ × ℝ) :=
-  { q | ∃ t : ℝ, 0 < t ∧ t < 1 ∧ q = ((1 - t) * a.1 + t * b.1, (1 - t) * a.2 + t * b.2) }
-
-@[simp]
-public theorem mem_openSeg_iff {a b q : ℝ × ℝ} :
-    q ∈ openSeg a b ↔
-      ∃ t : ℝ, 0 < t ∧ t < 1 ∧ q = ((1 - t) * a.1 + t * b.1, (1 - t) * a.2 + t * b.2) :=
-  Iff.rfl
-
-/-- `openSeg` coincides with Mathlib's `openSegment ℝ` on `ℝ × ℝ`. -/
-public theorem openSeg_eq_openSegment (a b : ℝ × ℝ) : openSeg a b = openSegment ℝ a b := by
-  ext q
-  simp only [mem_openSeg_iff, openSegment]
+private theorem mem_openSegment_prod_iff {a b q : ℝ × ℝ} :
+    q ∈ openSegment ℝ a b ↔
+      ∃ t : ℝ, 0 < t ∧ t < 1 ∧ q = ((1 - t) * a.1 + t * b.1, (1 - t) * a.2 + t * b.2) := by
+  simp only [openSegment, Set.mem_ofPred_eq]
   constructor
-  · rintro ⟨t, ht0, ht1, rfl⟩
-    refine ⟨1 - t, t, sub_pos.mpr ht1, ht0, by ring, ?_⟩
-    ext <;> simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul]
   · rintro ⟨u, v, hu, hv, huv, rfl⟩
     refine ⟨v, hv, by linarith only [hu, huv], ?_⟩
     have hu_eq : u = 1 - v := by linarith only [huv]
     ext <;> simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul, hu_eq]
-
-private theorem openSeg_symm (a b : ℝ × ℝ) : openSeg a b = openSeg b a := by
-  ext q
-  simp only [mem_openSeg_iff]
-  constructor <;>
   · rintro ⟨t, ht0, ht1, rfl⟩
-    refine ⟨1 - t, by linarith only [ht1], by linarith only [ht0], ?_⟩
-    ext <;> ring
-
-private theorem left_notMem_openSeg {a b : ℝ × ℝ} (hab : a ≠ b) : a ∉ openSeg a b := by
-  rintro ⟨t, ht0, _, heq⟩
-  have h1 := congrArg Prod.fst heq
-  have h2 := congrArg Prod.snd heq
-  apply hab
-  ext <;> nlinarith only [ht0, h1, h2]
-
-private theorem right_notMem_openSeg {a b : ℝ × ℝ} (hab : a ≠ b) : b ∉ openSeg a b := by
-  rw [openSeg_symm]
-  exact left_notMem_openSeg hab.symm
+    refine ⟨1 - t, t, sub_pos.mpr ht1, ht0, by ring, ?_⟩
+    ext <;> simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul]
 
 private theorem distSq2_pos {a b : ℝ × ℝ} (hab : a ≠ b) : 0 < distSq2 b a := by
   by_contra hle
@@ -166,19 +135,21 @@ private theorem line_coord_repr {a b p : ℝ × ℝ} (hab : a ≠ b)
   · field_simp
     linear_combination (b.1 - a.1) * hcol
 
-private theorem mem_openSeg_or_of_collinear_inter {a b c d : ℝ × ℝ}
+private theorem mem_openSegment_or_of_collinear_inter {a b c d : ℝ × ℝ}
     (hab : a ≠ b) (hcd : c ≠ d)
     (hne : ¬ ((a = c ∧ b = d) ∨ (a = d ∧ b = c)))
     (hc : cross2 (sub2 b a) (sub2 c a) = 0)
     (hd : cross2 (sub2 b a) (sub2 d a) = 0)
-    (hq : (openSeg a b ∩ openSeg c d).Nonempty) :
-    a ∈ openSeg c d ∨ b ∈ openSeg c d ∨ c ∈ openSeg a b ∨ d ∈ openSeg a b := by
-  rcases hq with ⟨q, ⟨s, hs0, hs1, hqs⟩, ⟨t, ht0, ht1, hqt⟩⟩
+    (hq : (openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty) :
+    a ∈ openSegment ℝ c d ∨ b ∈ openSegment ℝ c d ∨
+      c ∈ openSegment ℝ a b ∨ d ∈ openSegment ℝ a b := by
+  rcases hq with ⟨q, hq1, hq2⟩
+  rcases mem_openSegment_prod_iff.mp hq1 with ⟨s, hs0, hs1, hqs⟩
+  rcases mem_openSegment_prod_iff.mp hq2 with ⟨t, ht0, ht1, hqt⟩
   let u := sub2 b a
   let coord : ℝ × ℝ → ℝ := lineCoord a b
   have hdpos : 0 < distSq2 b a := distSq2_pos hab
-  have hca : coord a = 0 := by
-    simp only [coord, lineCoord, sub_self, zero_mul, add_zero, zero_div]
+  have hca : coord a = 0 := by simp only [coord, lineCoord, sub_self, zero_mul, add_zero, zero_div]
   have hcb : coord b = 1 := by
     simp only [coord, lineCoord]
     rw [show (b.1 - a.1) * (b.1 - a.1) + (b.2 - a.2) * (b.2 - a.2) =
@@ -187,7 +158,7 @@ private theorem mem_openSeg_or_of_collinear_inter {a b c d : ℝ × ℝ}
       (hy : cross2 u (sub2 y a) = 0) (hz : cross2 u (sub2 z a) = 0)
       (hxy : coord x ≠ coord y)
       (hbt : (coord x < coord z ∧ coord z < coord y) ∨
-        (coord y < coord z ∧ coord z < coord x)) : z ∈ openSeg x y := by
+        (coord y < coord z ∧ coord z < coord x)) : z ∈ openSegment ℝ x y := by
     have hden : coord y - coord x ≠ 0 := sub_ne_zero.mpr hxy.symm
     let r := (coord z - coord x) / (coord y - coord x)
     have hr01 : 0 < r ∧ r < 1 := by
@@ -197,10 +168,8 @@ private theorem mem_openSeg_or_of_collinear_inter {a b c d : ℝ × ℝ}
       · exact ⟨div_pos_of_neg_of_neg (sub_neg.mpr h2) (sub_neg.mpr (h1.trans h2)),
           (div_lt_one_of_neg (sub_neg.mpr (h1.trans h2))).mpr (by linarith only [h1])⟩
     have hr_lin : coord z = (1 - r) * coord x + r * coord y := by
-      dsimp only [r]
-      field_simp [hden]
-      ring
-    refine ⟨r, hr01.1, hr01.2, ?_⟩
+      dsimp only [r]; field_simp [hden]; ring
+    refine mem_openSegment_prod_iff.mpr ⟨r, hr01.1, hr01.2, ?_⟩
     conv_lhs => rw [line_coord_repr hab hz]
     rw [line_coord_repr hab hx, line_coord_repr hab hy]
     ext <;> dsimp only <;> simp only [coord] at hr_lin <;> rw [hr_lin] <;> ring
@@ -276,21 +245,21 @@ public structure StraightLineDrawing (V : Type*) (G : SimpleGraph V) where
   /-- Distinct vertices occupy distinct points in `ℝ²`. -/
   inj : Function.Injective pos
   /-- No vertex lies on the open straight-line segment of any edge. -/
-  no_vertex_on_edge : ∀ u v w : V, G.Adj u v → pos w ∉ openSeg (pos u) (pos v)
+  no_vertex_on_edge : ∀ u v w : V, G.Adj u v → pos w ∉ openSegment ℝ (pos u) (pos v)
 
 /-- Two edges `e₁, e₂ : Sym2 V` cross under `D` when their open segments intersect. -/
 public def StraightLineDrawing.Crosses {V : Type*} {G : SimpleGraph V}
     (D : StraightLineDrawing V G) (e₁ e₂ : Sym2 V) : Prop :=
   Sym2.lift ⟨fun u₁ v₁ => Sym2.lift ⟨fun u₂ v₂ =>
-    (openSeg (D.pos u₁) (D.pos v₁) ∩ openSeg (D.pos u₂) (D.pos v₂)).Nonempty,
-    fun a b => by simp only [openSeg_symm]⟩ e₂,
-    fun a b => by induction e₂ using Sym2.ind; simp only [openSeg_symm]⟩ e₁
+    (openSegment ℝ (D.pos u₁) (D.pos v₁) ∩ openSegment ℝ (D.pos u₂) (D.pos v₂)).Nonempty,
+    fun a b => by simp only [openSegment_symm ℝ]⟩ e₂,
+    fun a b => by induction e₂ using Sym2.ind; simp only [openSegment_symm ℝ]⟩ e₁
 
 @[simp]
 public theorem StraightLineDrawing.crosses_mk {V : Type*} {G : SimpleGraph V}
     (D : StraightLineDrawing V G) (u₁ v₁ u₂ v₂ : V) :
     D.Crosses s(u₁, v₁) s(u₂, v₂) ↔
-      (openSeg (D.pos u₁) (D.pos v₁) ∩ openSeg (D.pos u₂) (D.pos v₂)).Nonempty :=
+      (openSegment ℝ (D.pos u₁) (D.pos v₁) ∩ openSegment ℝ (D.pos u₂) (D.pos v₂)).Nonempty :=
   Iff.rfl
 
 public theorem StraightLineDrawing.crosses_symm {V : Type*} {G : SimpleGraph V}
@@ -315,7 +284,7 @@ private theorem crosses_noncollinear_of_mem {V : Type*} {G : SimpleGraph V}
     rintro (⟨ha, hb⟩ | ⟨ha, hb⟩)
     · apply hne; rw [D.inj ha, D.inj hb]
     · apply hne; rw [D.inj ha, D.inj hb, Sym2.eq_swap]
-  rcases mem_openSeg_or_of_collinear_inter h1' h2' hne' hc hd
+  rcases mem_openSegment_or_of_collinear_inter h1' h2' hne' hc hd
       ((D.crosses_mk _ _ _ _).mp hx) with hm | hm | hm | hm
   · exact D.no_vertex_on_edge u₂ v₂ u₁ h2 hm
   · exact D.no_vertex_on_edge u₂ v₂ v₁ h2 hm
@@ -342,7 +311,9 @@ public theorem StraightLineDrawing.disjoint_of_crosses {V : Type*} {G : SimpleGr
   have check_common : ∀ {a b c : V}, G.Adj a b → G.Adj a c → b ≠ c →
       ¬ D.Crosses s(a, b) s(a, c) := by
     intro a b c hab hac hbc hx'
-    rcases (D.crosses_mk a b a c).mp hx' with ⟨q, ⟨s, hs0, hs1, hqs⟩, ⟨t, _, _, hqt⟩⟩
+    rcases (D.crosses_mk a b a c).mp hx' with ⟨q, hqb, hqc⟩
+    rcases mem_openSegment_prod_iff.mp hqb with ⟨s, hs0, hs1, hqs⟩
+    rcases mem_openSegment_prod_iff.mp hqc with ⟨t, _, _, hqt⟩
     have hcross : cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0 := by
       rcases Prod.ext_iff.mp (hqs.symm.trans hqt) with ⟨h1, h2⟩
       have hfst : s * ((D.pos b).1 - (D.pos a).1) = t * ((D.pos c).1 - (D.pos a).1) := by
@@ -760,10 +731,10 @@ private theorem edgeCount_le_three_mul_sub_six_of_collinear {V : Type*} [Fintype
       (not_lt.mp fun h =>
         hxu (Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)))
       (fun heq => hxu (Finset.mem_insert.mpr (Or.inl (hcoord_inj heq.symm))))
-    have hseg : D.pos x ∈ openSeg (D.pos u) (D.pos v) := by
+    have hseg : D.pos x ∈ openSegment ℝ (D.pos u) (D.pos v) := by
       let t : ℝ := (coord x - coord u) / (coord v - coord u)
       have hden : 0 < coord v - coord u := sub_pos.mpr hlt_coord
-      refine ⟨t, div_pos (sub_pos.mpr hux) hden,
+      refine mem_openSegment_prod_iff.mpr ⟨t, div_pos (sub_pos.mpr hux) hden,
         (div_lt_one hden).mpr (sub_lt_sub_right hxv' _), ?_⟩
       rw [hrepr u, hrepr v, hrepr x]; dsimp only [t]
       ext <;> dsimp only <;> field_simp [hden.ne'] <;> ring
@@ -801,7 +772,7 @@ private theorem crossingCount_eq_zero_iff_disjoint {V : Type*} [Fintype V]
     {G : SimpleGraph V} [DecidableRel G.Adj] (D : StraightLineDrawing V G) :
     D.crossingCount = 0 ↔
       ∀ u₁ v₁ u₂ v₂ : V, G.Adj u₁ v₁ → G.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-        Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)) := by
+        Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)) := by
   rw [StraightLineDrawing.crossingCount_eq_card, Finset.card_eq_zero,
     Finset.eq_empty_iff_forall_notMem]
   constructor
@@ -828,30 +799,32 @@ private theorem exists_max_crossingFree {V : Type*} [Fintype V]
     ∃ (H : SimpleGraph V) (DH : StraightLineDrawing V H),
       G ≤ H ∧ DH.pos = D.pos ∧
         (∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-          Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂))) ∧
+          Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂))) ∧
         ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-          (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+          (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
           (∃ a b : V, H.Adj a b ∧
-            ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))) := by
+            ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v))
+                (openSegment ℝ (D.pos a) (D.pos b))) := by
   classical
   let nonAdjCount : SimpleGraph V → ℕ := fun H =>
     (@Finset.filter (V × V) (fun p => ¬ H.Adj p.1 p.2)
       (fun _ => Classical.propDecidable _) Finset.univ).card
   have step : ∀ k : ℕ, ∀ (H : SimpleGraph V),
       G ≤ H →
-      (∀ u v w : V, H.Adj u v → D.pos w ∉ openSeg (D.pos u) (D.pos v)) →
+      (∀ u v w : V, H.Adj u v → D.pos w ∉ openSegment ℝ (D.pos u) (D.pos v)) →
       (∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-        Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂))) →
+        Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂))) →
       nonAdjCount H ≤ k →
       ∃ H' : SimpleGraph V,
         G ≤ H' ∧
-        (∀ u v w : V, H'.Adj u v → D.pos w ∉ openSeg (D.pos u) (D.pos v)) ∧
+        (∀ u v w : V, H'.Adj u v → D.pos w ∉ openSegment ℝ (D.pos u) (D.pos v)) ∧
         (∀ u₁ v₁ u₂ v₂ : V, H'.Adj u₁ v₁ → H'.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-          Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂))) ∧
+          Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂))) ∧
         ∀ u v : V, u ≠ v → ¬ H'.Adj u v →
-          (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+          (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
           (∃ a b : V, H'.Adj a b ∧
-            ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))) := by
+            ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v))
+                (openSegment ℝ (D.pos a) (D.pos b))) := by
     intro k
     induction k with
     | zero =>
@@ -864,9 +837,9 @@ private theorem exists_max_crossingFree {V : Type*} [Fintype V]
     | succ k ih =>
       intro H hGH hnov hdisj hrem
       by_cases hex : ∃ u v : V, u ≠ v ∧ ¬ H.Adj u v ∧
-          (¬ ∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∧
+          (¬ ∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∧
           (¬ ∃ a b : V, H.Adj a b ∧
-            ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b)))
+            ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b)))
       · rcases hex with ⟨u, v, hne, hnadj, hnov_uv, hnod_uv⟩
         let H1 : SimpleGraph V := H ⊔ SimpleGraph.fromEdgeSet {s(u, v)}
         have hH1_adj (x y : V) : H1.Adj x y ↔ H.Adj x y ∨ s(x, y) = s(u, v) := by
@@ -878,26 +851,27 @@ private theorem exists_max_crossingFree {V : Type*} [Fintype V]
           exact (Sym2.eq_iff.mp h').elim (fun ⟨h1, h2⟩ => h1.symm.trans h2)
             (fun ⟨h1, h2⟩ => h2.symm.trans h1)
         have hHH1 : H ≤ H1 := le_sup_left
-        have hnov1 : ∀ x y w : V, H1.Adj x y → D.pos w ∉ openSeg (D.pos x) (D.pos y) := by
+        have hnov1 : ∀ x y w : V, H1.Adj x y → D.pos w ∉ openSegment ℝ (D.pos x) (D.pos y) := by
           intro x y w hxy hwseg
           rcases (hH1_adj x y).mp hxy with hadj | heq
           · exact hnov x y w hadj hwseg
-          · have hw_uv : D.pos w ∈ openSeg (D.pos u) (D.pos v) :=
+          · have hw_uv : D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v) :=
               (Sym2.eq_iff.mp heq).elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hwseg)
-                (fun ⟨h1, h2⟩ => openSeg_symm (D.pos v) (D.pos u) ▸ h1 ▸ h2 ▸ hwseg)
+                (fun ⟨h1, h2⟩ => openSegment_symm ℝ (D.pos v) (D.pos u) ▸ h1 ▸ h2 ▸ hwseg)
             by_cases hwu : w = u
-            · exact left_notMem_openSeg (fun h => hne (D.inj h)) (hwu ▸ hw_uv)
+            · exact hne (D.inj (left_mem_openSegment_iff.mp (hwu ▸ hw_uv)))
             · by_cases hwv : w = v
-              · exact right_notMem_openSeg (fun h => hne (D.inj h)) (hwv ▸ hw_uv)
+              · exact hne (D.inj (right_mem_openSegment_iff.mp (hwv ▸ hw_uv)))
               · exact hnov_uv ⟨w, hwu, hwv, hw_uv⟩
         have hdisj_new : ∀ {a b x y : V}, H.Adj a b → s(x, y) = s(u, v) →
-            Disjoint (openSeg (D.pos a) (D.pos b)) (openSeg (D.pos x) (D.pos y)) :=
+            Disjoint (openSegment ℝ (D.pos a) (D.pos b)) (openSegment ℝ (D.pos x) (D.pos y)) :=
           fun hab heq => by_contra fun hnd => hnod_uv ⟨_, _, hab, fun hd => hnd <|
             (Sym2.eq_iff.mp heq).elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hd.symm)
-              (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ (openSeg_symm (D.pos u) (D.pos v) ▸ hd).symm)⟩
+              (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ (openSegment_symm ℝ (D.pos u) (D.pos v) ▸ hd).symm)⟩
         have hdisj1 : ∀ x₁ y₁ x₂ y₂ : V, H1.Adj x₁ y₁ → H1.Adj x₂ y₂ →
             s(x₁, y₁) ≠ s(x₂, y₂) →
-            Disjoint (openSeg (D.pos x₁) (D.pos y₁)) (openSeg (D.pos x₂) (D.pos y₂)) := by
+            Disjoint (openSegment ℝ (D.pos x₁) (D.pos y₁))
+              (openSegment ℝ (D.pos x₂) (D.pos y₂)) := by
           intro x₁ y₁ x₂ y₂ h1 h2 hne12
           rcases (hH1_adj x₁ y₁).mp h1 with h1' | heq1 <;>
             rcases (hH1_adj x₂ y₂).mp h2 with h2' | heq2
@@ -915,7 +889,7 @@ private theorem exists_max_crossingFree {V : Type*} [Fintype V]
         exact ih H1 (hGH.trans hHH1) hnov1 hdisj1 (by omega)
       · push Not at hex
         refine ⟨H, hGH, hnov, hdisj, fun u v hne hnadj => ?_⟩
-        by_cases hw : ∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)
+        by_cases hw : ∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)
         · exact Or.inl hw
         · exact Or.inr (hex u v hne hnadj (by push Not at hw; exact hw))
   rcases step (nonAdjCount G) G le_rfl D.no_vertex_on_edge
@@ -939,9 +913,9 @@ private theorem openSegC_symm (a b : ℂ) : openSegC a b = openSegC b a := by
     refine ⟨1 - t, by linarith only [ht1], by linarith only [ht0], ?_⟩
     push_cast; ring
 
-private theorem mem_openSegC_iff_openSeg (a b q : ℂ) :
-    q ∈ openSegC a b ↔ (q.re, q.im) ∈ openSeg (a.re, a.im) (b.re, b.im) := by
-  simp only [mem_openSegC_iff, mem_openSeg_iff]
+private theorem mem_openSegC_iff_openSegment (a b q : ℂ) :
+    q ∈ openSegC a b ↔ (q.re, q.im) ∈ openSegment ℝ (a.re, a.im) (b.re, b.im) := by
+  simp only [mem_openSegC_iff, mem_openSegment_prod_iff]
   constructor <;> rintro ⟨t, ht0, ht1, hq⟩ <;> refine ⟨t, ht0, ht1, ?_⟩
   · ext <;> simp only [hq, Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
       Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, add_zero]
@@ -952,12 +926,13 @@ private theorem mem_openSegC_iff_openSeg (a b q : ℂ) :
         zero_mul, add_zero] using congrArg Prod.snd hq
 
 private theorem zpos_mem_openSegC_iff {V : Type*} (pos : V → ℝ × ℝ) (a b q : V) :
-    zpos pos q ∈ openSegC (zpos pos a) (zpos pos b) ↔ pos q ∈ openSeg (pos a) (pos b) :=
-  mem_openSegC_iff_openSeg (zpos pos a) (zpos pos b) (zpos pos q)
+    zpos pos q ∈ openSegC (zpos pos a) (zpos pos b) ↔ pos q ∈ openSegment ℝ (pos a) (pos b) :=
+  mem_openSegC_iff_openSegment (zpos pos a) (zpos pos b) (zpos pos q)
 
-private theorem left_notMem_openSegC {a b : ℂ} (hab : a ≠ b) : a ∉ openSegC a b := by
-  rw [mem_openSegC_iff_openSeg]
-  exact left_notMem_openSeg fun h => hab (Complex.ext (congrArg Prod.fst h) (congrArg Prod.snd h))
+private theorem left_notMem_openSegC {a b : ℂ} (hab : a ≠ b) : a ∉ openSegC a b := fun h =>
+  hab <| by
+    have h' := left_mem_openSegment_iff.mp ((mem_openSegC_iff_openSegment a b a).mp h)
+    exact Complex.ext (congrArg Prod.fst h') (congrArg Prod.snd h')
 
 private theorem right_notMem_openSegC {a b : ℂ} (hab : a ≠ b) : b ∉ openSegC a b := by
   rw [openSegC_symm]
@@ -1017,12 +992,12 @@ private theorem zcross_mid_zero (u v : ℂ) :
 
 private theorem exists_mem_openSegC_of_not_disjoint {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H) {a b c d : V}
-    (hnd : ¬ Disjoint (openSeg (D.pos a) (D.pos b)) (openSeg (D.pos c) (D.pos d))) :
+    (hnd : ¬ Disjoint (openSegment ℝ (D.pos a) (D.pos b)) (openSegment ℝ (D.pos c) (D.pos d))) :
     ∃ q : ℂ, q ∈ openSegC (zpos D.pos a) (zpos D.pos b) ∧
       q ∈ openSegC (zpos D.pos c) (zpos D.pos d) := by
   rcases Set.not_disjoint_iff.mp hnd with ⟨q_raw, hq1, hq2⟩
-  exact ⟨⟨q_raw.1, q_raw.2⟩, (mem_openSegC_iff_openSeg _ _ _).mpr hq1,
-    (mem_openSegC_iff_openSeg _ _ _).mpr hq2⟩
+  exact ⟨⟨q_raw.1, q_raw.2⟩, (mem_openSegC_iff_openSegment _ _ _).mpr hq1,
+    (mem_openSegC_iff_openSegment _ _ _).mpr hq2⟩
 
 private theorem exists_oriented_edge_of_or {V : Type*} {H : SimpleGraph V} {p : V → ℂ}
     {P : V → Prop} {x y : V} {r : ℂ} (hor : P x ∨ P y) (hxy : H.Adj x y)
@@ -1052,16 +1027,17 @@ private theorem mem_openSegC_or_of_collinear_inter {a b c d : ℂ}
     simpa [cross2, sub2, zcross] using hcol.1
   have hc2 : cross2 (sub2 (b.re, b.im) (a.re, a.im)) (sub2 (d.re, d.im) (a.re, a.im)) = 0 := by
     simpa [cross2, sub2, zcross] using hcol.2
-  have hq2 : (openSeg (a.re, a.im) (b.re, b.im) ∩ openSeg (c.re, c.im) (d.re, d.im)).Nonempty :=
-    by
+  have hq2 :
+      (openSegment ℝ (a.re, a.im) (b.re, b.im) ∩
+        openSegment ℝ (c.re, c.im) (d.re, d.im)).Nonempty := by
     rcases hq with ⟨q, hqa, hqc⟩
-    exact ⟨(q.re, q.im), (mem_openSegC_iff_openSeg a b q).mp hqa,
-      (mem_openSegC_iff_openSeg c d q).mp hqc⟩
-  rcases mem_openSeg_or_of_collinear_inter h1 h2 h3 hc1 hc2 hq2 with h | h | h | h
-  · exact Or.inr (Or.inr (Or.inl ((mem_openSegC_iff_openSeg c d a).mpr h)))
-  · exact Or.inr (Or.inr (Or.inr ((mem_openSegC_iff_openSeg c d b).mpr h)))
-  · exact Or.inl ((mem_openSegC_iff_openSeg a b c).mpr h)
-  · exact Or.inr (Or.inl ((mem_openSegC_iff_openSeg a b d).mpr h))
+    exact ⟨(q.re, q.im), (mem_openSegC_iff_openSegment a b q).mp hqa,
+      (mem_openSegC_iff_openSegment c d q).mp hqc⟩
+  rcases mem_openSegment_or_of_collinear_inter h1 h2 h3 hc1 hc2 hq2 with h | h | h | h
+  · exact Or.inr (Or.inr (Or.inl ((mem_openSegC_iff_openSegment c d a).mpr h)))
+  · exact Or.inr (Or.inr (Or.inr ((mem_openSegC_iff_openSegment c d b).mpr h)))
+  · exact Or.inl ((mem_openSegC_iff_openSegment a b c).mpr h)
+  · exact Or.inr (Or.inl ((mem_openSegC_iff_openSegment a b d).mpr h))
 
 private theorem zcross_combo (u x y : ℂ) (t : ℝ) :
     zcross u (((1 - t : ℝ) : ℂ) * x + (t : ℂ) * y) =
@@ -1962,19 +1938,19 @@ private theorem zcross_seg_collinear {m a b q : ℂ}
 private theorem openSegC_disjoint_of_adj {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {c₁ d₁ c₂ d₂ : V} (h1 : H.Adj c₁ d₁) (h2 : H.Adj c₂ d₂) (hne : s(c₁, d₁) ≠ s(c₂, d₂)) :
     Disjoint (openSegC (zpos D.pos c₁) (zpos D.pos d₁))
       (openSegC (zpos D.pos c₂) (zpos D.pos d₂)) := by
   rw [Set.disjoint_iff_inter_eq_empty, Set.eq_empty_iff_forall_notMem]
   rintro q ⟨hq1, hq2⟩
-  rw [mem_openSegC_iff_openSeg] at hq1 hq2
+  rw [mem_openSegC_iff_openSegment] at hq1 hq2
   exact Set.disjoint_left.mp (hdisj c₁ d₁ c₂ d₂ h1 h2 hne) hq1 hq2
 
 private theorem openSegC_disjoint_mid_side {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v a' c d : V} (huv : H.Adj u v) (ha' : a' = u ∨ a' = v)
     (hcd : H.Adj c d) (hsne : s(c, d) ≠ s(u, v)) :
     Disjoint (openSegC (zpos D.pos c) (zpos D.pos d))
@@ -1991,7 +1967,7 @@ private theorem openSegC_disjoint_mid_side {V : Type*} {H : SimpleGraph V}
 private theorem notMem_openSegC_of_mid_ray {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v c d : V} {m b : ℂ} (huv : H.Adj u v)
     (hm_seg : m ∈ openSegC (zpos D.pos u) (zpos D.pos v))
     (hm0 : zcross (zpos D.pos v - zpos D.pos u) (m - zpos D.pos u) = 0)
@@ -2146,7 +2122,7 @@ private theorem openSegC_sub_of_endpoint {r a x y : ℂ} (ha : a = x ∨ a = y)
 private theorem triSet_crossing_edge_hits_a {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v a xa ya w c d : V} {r q : ℂ} (huv : H.Adj u v) (hxa : H.Adj xa ya)
     (hra : a = xa ∨ a = ya) (hr_seg : r ∈ openSegC (zpos D.pos xa) (zpos D.pos ya))
     (hnoncol : zcross (r - (((1 / 2 : ℝ) : ℂ) * zpos D.pos u + ((1 / 2 : ℝ) : ℂ) * zpos D.pos v))
@@ -2195,7 +2171,7 @@ private theorem triSet_crossing_edge_hits_a {V : Type*} {H : SimpleGraph V}
 private theorem unblocked_ray_of_empty_tri {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v a xa ya : V} {r : ℂ} (huv : H.Adj u v) (hxa : H.Adj xa ya) (hra : a = xa ∨ a = ya)
     (hr_seg : r ∈ openSegC (zpos D.pos xa) (zpos D.pos ya))
     (ha_lh : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos a - zpos D.pos u))
@@ -2242,7 +2218,7 @@ private theorem unblocked_ray_of_empty_tri {V : Type*} {H : SimpleGraph V}
 private theorem first_edge_crossing_leftHalf {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v z : V} {m : ℂ} (huv : H.Adj u v)
     (hm : m = ((1 / 2 : ℝ) : ℂ) * zpos D.pos u + ((1 / 2 : ℝ) : ℂ) * zpos D.pos v)
     (hz_lh : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos z - zpos D.pos u))
@@ -2275,7 +2251,7 @@ open Classical in
 private theorem exists_unblocked_ray_in_tri {V : Type*} [Fintype V]
     {H : SimpleGraph V} (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v : V} (huv : H.Adj u v)
     (k : ℕ) : ∀ (r : ℂ) (a xa ya : V),
     H.Adj xa ya → (a = xa ∨ a = ya) →
@@ -2397,7 +2373,7 @@ private theorem exists_unblocked_ray_in_tri {V : Type*} [Fintype V]
 private theorem exists_unblocked_ray_from_mid {V : Type*} [Finite V]
     {H : SimpleGraph V} (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v w₀ : V} (huv : H.Adj u v)
     (hw₀ : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u)) :
     ∃ w : V,
@@ -2617,11 +2593,11 @@ private def IsLeftEmptyTri {V : Type*} (p : V → ℂ) (H : SimpleGraph V) (u v 
 
 private theorem leftTri_adj_side {V : Type*} {H : SimpleGraph V} (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u v w a₀ : V} {m a₁ c₁ : ℂ} (huv : H.Adj u v) (hwu : w ≠ u) (hwv : w ≠ v)
     (hm : m = ((1 / 2 : ℝ) : ℂ) * zpos D.pos u + ((1 / 2 : ℝ) : ℂ) * zpos D.pos v)
     (hw_lh : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w - zpos D.pos u))
@@ -2711,7 +2687,7 @@ private theorem leftTri_adj_side {V : Type*} {H : SimpleGraph V} (D : StraightLi
 private theorem leftTri_half_ray_cross_has_vertex {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v w a₀ z₀ x₂ y₂ : V} {m a₁ c₁ r₂ : ℂ}
     (huv : H.Adj u v) (hm : m = ((1 / 2 : ℝ) : ℂ) * zpos D.pos u + ((1 / 2 : ℝ) : ℂ) * zpos D.pos v)
     (hw_disj : ∀ c d : V, H.Adj c d → Disjoint (openSegC m (zpos D.pos w))
@@ -2781,7 +2757,7 @@ private theorem leftTri_half_ray_cross_has_vertex {V : Type*} {H : SimpleGraph V
 private theorem leftTri_half_empty {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v w a₀ z : V} {m a₁ c₁ : ℂ} (huv : H.Adj u v)
     (hm : m = ((1 / 2 : ℝ) : ℂ) * zpos D.pos u + ((1 / 2 : ℝ) : ℂ) * zpos D.pos v)
     (hw_lh : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w - zpos D.pos u))
@@ -2898,11 +2874,11 @@ private theorem leftTri_half_empty {V : Type*} [Finite V] {H : SimpleGraph V}
 private theorem exists_adj_in_leftHalf {V : Type*} [Finite V]
     {H : SimpleGraph V} (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u v w₀ : V} (huv : H.Adj u v)
     (hw₀ : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u)) :
     ∃ w : V, IsLeftEmptyTri (zpos D.pos) H u v w := by
@@ -3005,7 +2981,7 @@ private theorem exists_adj_in_leftHalf {V : Type*} [Finite V]
 private theorem exists_adj_in_leftHalf_unique {V : Type*}
     {H : SimpleGraph V} (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v w₁ w₂ : V} (huv : H.Adj u v)
     (hw₁ : IsLeftEmptyTri (zpos D.pos) H u v w₁)
     (hw₂ : IsLeftEmptyTri (zpos D.pos) H u v w₂) :
@@ -3049,7 +3025,7 @@ private theorem exists_adj_in_leftHalf_unique {V : Type*}
       have hsne : s(u, a) ≠ s(v, b) := by
         simp only [ne_eq, Sym2.eq_iff, not_or, not_and]
         exact ⟨fun h1 _ => huv.ne h1, fun h1 _ => hb.2.1.ne h1⟩
-      rw [mem_openSegC_iff_openSeg] at hqu hqv
+      rw [mem_openSegC_iff_openSegment] at hqu hqv
       exact Set.disjoint_left.mp (hdisj u a v b ha.2.1 hb.2.2.1 hsne) hqu hqv
   rcases lt_trichotomy (zcross (p w₁ - p u) (p w₂ - p u)) 0 with hlt | heq | hgt
   · exact hlt_contra hw₂ hw₁ (Ne.symm hne) (by rw [zcross_antisymm]; linarith only [hlt])
@@ -3088,7 +3064,7 @@ private theorem exists_adj_in_leftHalf_unique {V : Type*}
 private theorem no_neighbor_between_of_leftTri {V : Type*}
     {H : SimpleGraph V} (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     {u v w v' : V} (hw : IsLeftEmptyTri (zpos D.pos) H u v w) (hadj : H.Adj u v')
     (h1 : 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos v' - zpos D.pos u))
     (h2 : 0 < zcross (zpos D.pos v' - zpos D.pos u) (zpos D.pos w - zpos D.pos u)) :
@@ -3136,7 +3112,7 @@ private theorem no_neighbor_between_of_leftTri {V : Type*}
   have hsne : s(u, v') ≠ s(v, w) := by
     simp only [ne_eq, Sym2.eq_iff, not_or, not_and]
     exact ⟨fun h _ => huv_ne h, fun h _ => hw.2.1.ne h⟩
-  rw [mem_openSegC_iff_openSeg] at hqu hqv
+  rw [mem_openSegC_iff_openSegment] at hqu hqv
   exact Set.disjoint_left.mp (hdisj u v' v w hadj hw.2.2.1 hsne) hqu hqv
 
 private theorem dirAngle_self {d₀ : ℂ} (hd : d₀ ≠ 0) : dirAngle d₀ d₀ = 0 := by
@@ -3336,9 +3312,9 @@ private theorem zcross_noncollinear_left {V : Type*} {H : SimpleGraph V}
 private theorem adj_of_hull_seg_empty {V : Type*} {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u w : V} (huw : u ≠ w)
     (hleft : ∀ z : V, 0 ≤ zcross (zpos D.pos w - zpos D.pos u) (zpos D.pos z - zpos D.pos u))
     (hnobet : ∀ z : V, zpos D.pos z ∉ openSegC (zpos D.pos u) (zpos D.pos w)) :
@@ -3378,9 +3354,9 @@ private def IsHullEdge {V : Type*} (p : V → ℂ) (u v : V) : Prop :=
 private theorem exists_hullStep_from_ray {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (v : V) (d₀ : ℂ) (hd₀ : d₀ ≠ 0)
     (hdir_le_pi : ∀ z : V, z ≠ v → dirAngle d₀ (zpos D.pos z - zpos D.pos v) ≤ Real.pi)
     (z₀ : V) (hz₀_v : z₀ ≠ v)
@@ -3442,9 +3418,9 @@ private theorem exists_hullStep_from_ray {V : Type*} [Finite V] {H : SimpleGraph
 private theorem exists_hullStart {V : Type*} [Fintype V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hn : 3 ≤ Fintype.card V) :
     ∃ v₀ v₁ : V, IsHullEdge (zpos D.pos) v₀ v₁ ∧ H.Adj v₀ v₁ ∧
       (∀ z : V, z ≠ v₀ → dirAngle (zpos D.pos v₁ - zpos D.pos v₀)
@@ -3534,9 +3510,9 @@ private theorem exists_hullStart {V : Type*} [Fintype V] {H : SimpleGraph V}
 private theorem exists_hullNext {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hnoncol : ¬ ∀ a b c : V,
       cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0)
     {u v : V} (hhull : IsHullEdge (zpos D.pos) u v) :
@@ -3732,9 +3708,9 @@ private theorem fin_mk_sub_one {r m : ℕ} (hm : m + 1 < r + 3) :
 private theorem exists_hullCycle {V : Type*} [Fintype V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hnoncol : ¬ ∀ a b c : V,
       cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0)
     (hn : 3 ≤ Fintype.card V) :
@@ -5188,11 +5164,11 @@ open Classical in
 private noncomputable def leftTriVertex {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (u v : V) : V :=
   if h : H.Adj u v ∧
       ∃ w₀ : V, 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u)
@@ -5202,11 +5178,11 @@ private noncomputable def leftTriVertex {V : Type*} [Finite V] {H : SimpleGraph 
 private theorem leftTriVertex_spec {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u v : V} (huv : H.Adj u v)
     (hex : ∃ w₀ : V, 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u)) :
     IsLeftEmptyTri (zpos D.pos) H u v (leftTriVertex D hdisj hmax u v) := by
@@ -5220,11 +5196,11 @@ private theorem leftTriVertex_spec {V : Type*} [Finite V] {H : SimpleGraph V}
 private theorem leftTriVertex_rot {V : Type*} [Finite V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u v : V} (huv : H.Adj u v)
     (hex : ∃ w₀ : V, 0 < zcross (zpos D.pos v - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u)) :
     let w := leftTriVertex D hdisj hmax u v
@@ -5247,11 +5223,11 @@ private theorem leftTriVertex_rot {V : Type*} [Finite V] {H : SimpleGraph V}
 private theorem leftTriVertex_eq_sorted_next_inner {V : Type*} [Fintype V]
     {H : SimpleGraph V} [DecidableRel H.Adj] (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u : V} {d₀ : ℂ} (hd0 : d₀ ≠ 0)
     (hall : ∀ x : V, H.Adj u x →
       ∃ w₀ : V, 0 < zcross (zpos D.pos x - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u))
@@ -5361,11 +5337,11 @@ private theorem leftTriVertex_eq_sorted_next_inner {V : Type*} [Fintype V]
 private theorem inner_vertex_angle_sum_le {V : Type*} [Fintype V]
     {H : SimpleGraph V} [DecidableRel H.Adj] (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (u : V)
     (hall : ∀ x : V, H.Adj u x →
       ∃ w₀ : V, 0 < zcross (zpos D.pos x - zpos D.pos u) (zpos D.pos w₀ - zpos D.pos u)) :
@@ -5523,11 +5499,11 @@ private theorem hull_vertex_exists_left_of_neighbor {V : Type*} [Fintype V] [Dec
 private theorem hull_vertex_leftTri_eq_next {V : Type*} [Fintype V] [DecidableEq V]
     {H : SimpleGraph V} [DecidableRel H.Adj] (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hnoncol : ¬ ∀ a b c : V,
       cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0)
     {r : ℕ} {v : Fin (r + 3) → V} (hv_inj : Function.Injective v)
@@ -5620,11 +5596,11 @@ private theorem hull_vertex_leftTri_eq_next {V : Type*} [Fintype V] [DecidableEq
 private theorem hull_vertex_angle_sum_eq {V : Type*} [Fintype V] [DecidableEq V]
     {H : SimpleGraph V} [DecidableRel H.Adj] (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hnoncol : ¬ ∀ a b c : V,
       cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0)
     {r : ℕ} {v : Fin (r + 3) → V}
@@ -5768,11 +5744,11 @@ open Classical in
 private theorem leftTri_fiber_eq {V : Type*} [Fintype V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     {u x : V}
     (hux : (u, x) ∈ ((Finset.univ : Finset (V × V)).filter fun e => H.Adj e.1 e.2).filter
       (fun e => ∃ w : V, 0 < zcross (zpos D.pos e.2 - zpos D.pos e.1)
@@ -5863,11 +5839,11 @@ open Classical in
 private theorem inner_dirEdges_card_and_angle_sum {V : Type*} [Fintype V] {H : SimpleGraph V}
     (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b)))) :
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b)))) :
     let triNext := leftTriVertex D hdisj hmax
     let E_in := ((Finset.univ : Finset (V × V)).filter fun e => H.Adj e.1 e.2).filter
       (fun e => ∃ w : V, 0 < zcross (zpos D.pos e.2 - zpos D.pos e.1)
@@ -5942,11 +5918,11 @@ private theorem inner_dirEdges_card_and_angle_sum {V : Type*} [Fintype V] {H : S
 private theorem max_crossingFree_edgeCount_le_aux {V : Type*} [Fintype V]
     {H : SimpleGraph V} [DecidableRel H.Adj] (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hnoncol : ¬ ∀ a b c : V,
       cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0)
     {r : ℕ} {v : Fin (r + 3) → V}
@@ -6059,11 +6035,11 @@ private theorem max_crossingFree_edgeCount_le_aux {V : Type*} [Fintype V]
 private theorem max_crossingFree_edgeCount_le {V : Type*} [Fintype V]
     {H : SimpleGraph V} [DecidableRel H.Adj] (D : StraightLineDrawing V H)
     (hdisj : ∀ u₁ v₁ u₂ v₂ : V, H.Adj u₁ v₁ → H.Adj u₂ v₂ → s(u₁, v₁) ≠ s(u₂, v₂) →
-      Disjoint (openSeg (D.pos u₁) (D.pos v₁)) (openSeg (D.pos u₂) (D.pos v₂)))
+      Disjoint (openSegment ℝ (D.pos u₁) (D.pos v₁)) (openSegment ℝ (D.pos u₂) (D.pos v₂)))
     (hmax : ∀ u v : V, u ≠ v → ¬ H.Adj u v →
-      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSeg (D.pos u) (D.pos v)) ∨
+      (∃ w : V, w ≠ u ∧ w ≠ v ∧ D.pos w ∈ openSegment ℝ (D.pos u) (D.pos v)) ∨
       (∃ a b : V, H.Adj a b ∧
-        ¬ Disjoint (openSeg (D.pos u) (D.pos v)) (openSeg (D.pos a) (D.pos b))))
+        ¬ Disjoint (openSegment ℝ (D.pos u) (D.pos v)) (openSegment ℝ (D.pos a) (D.pos b))))
     (hnoncol : ¬ ∀ a b c : V,
       cross2 (sub2 (D.pos b) (D.pos a)) (sub2 (D.pos c) (D.pos a)) = 0)
     (hn : 3 ≤ Fintype.card V) :
@@ -6667,10 +6643,10 @@ private theorem affineLine_eq_of_contains_two {ℓ₁ ℓ₂ : AffineLineR2} {a 
 
 private theorem openSeg_affineLineCoord_between {ℓ : AffineLineR2} {a b q : ℝ × ℝ}
     (ha : ℓ.Contains a) (hb : ℓ.Contains b)
-    (hlt : affineLineCoord ℓ a < affineLineCoord ℓ b) (hq : q ∈ openSeg a b) :
+    (hlt : affineLineCoord ℓ a < affineLineCoord ℓ b) (hq : q ∈ openSegment ℝ a b) :
     ℓ.Contains q ∧ affineLineCoord ℓ a < affineLineCoord ℓ q ∧
       affineLineCoord ℓ q < affineLineCoord ℓ b := by
-  rcases mem_openSeg_iff.mp hq with ⟨t, ht0, ht1, rfl⟩
+  rcases mem_openSegment_prod_iff.mp hq with ⟨t, ht0, ht1, rfl⟩
   refine ⟨contains_convex_of_contains ha hb t, ?_, ?_⟩
   · rw [affineLineCoord_convex]
     nlinarith
@@ -6758,12 +6734,12 @@ private theorem lineEdges_card_and_disjoint (P : Finset (ℝ × ℝ)) :
 
 private theorem lineSeg_openSeg_spec (P : Finset (ℝ × ℝ)) (ℓ : AffineLineR2) :
     (∀ (i : Fin ((lineVerts P ℓ).card - 1)) (q : ℝ × ℝ),
-      q ∈ openSeg (lineSorted P ℓ ⟨i.val, by omega⟩).val
+      q ∈ openSegment ℝ (lineSorted P ℓ ⟨i.val, by omega⟩).val
           (lineSorted P ℓ ⟨i.val + 1, by omega⟩).val →
       ℓ.Contains q ∧
         affineLineCoord ℓ (lineSorted P ℓ ⟨i.val, by omega⟩).val < affineLineCoord ℓ q ∧
         affineLineCoord ℓ q < affineLineCoord ℓ (lineSorted P ℓ ⟨i.val + 1, by omega⟩).val) ∧
-    (∀ (u v w : ↥P), s(u, v) ∈ lineEdges P ℓ → w.val ∉ openSeg u.val v.val) ∧
+    (∀ (u v w : ↥P), s(u, v) ∈ lineEdges P ℓ → w.val ∉ openSegment ℝ u.val v.val) ∧
     (∀ {q : ℝ × ℝ} (a b : Fin ((lineVerts P ℓ).card - 1)),
       affineLineCoord ℓ (lineSorted P ℓ ⟨a.val, by omega⟩).val < affineLineCoord ℓ q →
       affineLineCoord ℓ q < affineLineCoord ℓ (lineSorted P ℓ ⟨a.val + 1, by omega⟩).val →
@@ -6776,17 +6752,17 @@ private theorem lineSeg_openSeg_spec (P : Finset (ℝ × ℝ)) (ℓ : AffineLine
       affineLineCoord ℓ (lineSorted P ℓ i).val ≤ affineLineCoord ℓ (lineSorted P ℓ j).val :=
     (eq_or_lt_of_le hij).elim (fun h => h ▸ le_rfl) (fun h => (hsp.2.2.1 i j h).le)
   have hopen (i : Fin ((lineVerts P ℓ).card - 1)) (q : ℝ × ℝ)
-      (hq : q ∈ openSeg (lineSorted P ℓ ⟨i.val, by omega⟩).val
+      (hq : q ∈ openSegment ℝ (lineSorted P ℓ ⟨i.val, by omega⟩).val
         (lineSorted P ℓ ⟨i.val + 1, by omega⟩).val) :=
     openSeg_affineLineCoord_between (Finset.mem_filter.mp (hsp.1 _)).2
       (Finset.mem_filter.mp (hsp.1 _)).2
       (hsp.2.2.1 ⟨i.val, by omega⟩ ⟨i.val + 1, by omega⟩ (Fin.mk_lt_mk.mpr (by omega))) hq
   refine ⟨hopen, fun u v w he hw => ?_, fun {q} a b halo hahi hblo hbhi => ?_⟩
   · rcases Finset.mem_image.mp he with ⟨i, _, hi⟩
-    have hq : w.val ∈ openSeg (lineSorted P ℓ ⟨i.val, by omega⟩).val
+    have hq : w.val ∈ openSegment ℝ (lineSorted P ℓ ⟨i.val, by omega⟩).val
         (lineSorted P ℓ ⟨i.val + 1, by omega⟩).val :=
       (Sym2.eq_iff.mp hi).elim (fun ⟨h1, h2⟩ => h1 ▸ h2 ▸ hw)
-        (fun ⟨h1, h2⟩ => openSeg_symm _ _ ▸ h1 ▸ h2 ▸ hw)
+        (fun ⟨h1, h2⟩ => by rwa [openSegment_symm, h1, h2])
     rcases hopen i w.val hq with ⟨hw_c, hw_lo, hw_hi⟩
     rcases hsp.2.2.2 w (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hw_c⟩) with ⟨j, rfl⟩
     have hj_gt : i.val < j.val := not_le.mp fun h =>

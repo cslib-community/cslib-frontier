@@ -132,13 +132,6 @@ theorem gurvitsFactor_pos (d : ℕ) : 0 < gurvitsFactor d := by
   · have hd : (1 : ℝ) < d := Nat.one_lt_cast.2 (by omega)
     positivity
 
-theorem gurvitsFactor_le_one (d : ℕ) : gurvitsFactor d ≤ 1 := by
-  unfold gurvitsFactor
-  split_ifs with h
-  · exact le_refl 1
-  · have hd : (1 : ℝ) < d := Nat.one_lt_cast.2 (by omega)
-    exact pow_le_one₀ (by positivity) ((div_le_one (by positivity)).2 (sub_le_self _ zero_le_one))
-
 /-- For `k ≥ 2`, `k * gurvitsFactor k = (k - 1) ^ (k - 1) / k ^ (k - 2)`. -/
 theorem mul_gurvitsFactor_eq {k : ℕ} (hk : 2 ≤ k) :
     (k : ℝ) * gurvitsFactor k = ((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2) := by
@@ -307,18 +300,18 @@ theorem sliceDeriv_isHStable {n d : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
       ((isHStable_iff_isRealStable_of_isHomogeneous hdeg).1 hp).2 hp_nn⟩
 
 /-- **Gurvits's single-variable capacity drop inequality:**
-For a homogeneous degree-`(n + 1)` H-stable polynomial `p` with nonnegative coefficients and
+For a homogeneous degree-`d` H-stable polynomial `p` with nonnegative coefficients and
 `x₀`-degree at most `D`, differentiating in `x₀` and evaluating at `x₀ = 0` drops capacity by at
 most the factor `gurvitsFactor D`. -/
-theorem gurvits_step {n D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
-    (hdeg : p.IsHomogeneous (n + 1)) (hp_nn : IsNonnegPoly p) (hp : IsHStable p)
-    (hD : ∀ d, p.coeff d ≠ 0 → d 0 ≤ D) :
+theorem gurvits_step {n d D : ℕ} {p : MvPolynomial (Fin (n + 1)) ℝ}
+    (hdeg : p.IsHomogeneous d) (hp_nn : IsNonnegPoly p) (hp : IsHStable p)
+    (hD : ∀ m, p.coeff m ≠ 0 → m 0 ≤ D) :
     gurvitsFactor D * p.capacity ≤
       ((MvPolynomial.finSuccEquiv ℝ n p).coeff 1).capacity := by
   have hrs : p.IsRealStable := ((isHStable_iff_isRealStable_of_isHomogeneous hdeg).1 hp).2
   rcases Nat.eq_zero_or_pos D with rfl | hD_pos
   · have hstep := MvPolynomial.capacity_step_of_degree_le hrs hp_nn (D := 1) le_rfl
-      (fun d hd => (hD d hd).trans (Nat.zero_le 1))
+      (fun m hm => (hD m hm).trans (Nat.zero_le 1))
     simpa only [gurvitsFactor_zero, Nat.sub_self, pow_zero] using hstep
   · have hstep := MvPolynomial.capacity_step_of_degree_le hrs hp_nn hD_pos hD
     have hfac : (((D - 1 : ℕ) : ℝ) / (D : ℝ)) ^ (D - 1) = gurvitsFactor D := by
@@ -417,16 +410,8 @@ private theorem rowLinearProd_expand {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) 
   refine Finset.sum_congr rfl fun f _ => ?_
   rw [Finset.prod_mul_distrib, ← map_prod]
   have hX : ∏ i : Fin n, (MvPolynomial.X (f i) : MvPolynomial (Fin n) ℝ) =
-      MvPolynomial.monomial (∑ i : Fin n, Finsupp.single (f i) 1) 1 := by
-    have hgen : ∀ s : Finset (Fin n),
-        ∏ i ∈ s, (MvPolynomial.X (f i) : MvPolynomial (Fin n) ℝ) =
-          MvPolynomial.monomial (∑ i ∈ s, Finsupp.single (f i) 1) 1 := fun s => by
-      induction s using Finset.cons_induction with
-      | empty => simp
-      | cons a s has ih =>
-        rw [Finset.prod_cons, Finset.sum_cons, ih, MvPolynomial.X,
-          MvPolynomial.monomial_mul_monomial, one_mul]
-    exact hgen Finset.univ
+      MvPolynomial.monomial (∑ i : Fin n, Finsupp.single (f i) 1) 1 :=
+    (MvPolynomial.monomial_sum_one Finset.univ (fun i => Finsupp.single (f i) 1)).symm
   rw [hX, MvPolynomial.C_mul_monomial, mul_one]
 
 /-- `Matrix.rowLinearProd A` is Hurwitz-stable when `A` is entrywise nonnegative with strictly
@@ -455,14 +440,6 @@ theorem rowLinearProd_isHStable {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ}
       ⟨j₀, Finset.mem_univ j₀, mul_pos hj₀_pos (hz j₀)⟩
   linarith
 
-/-- Coordinate evaluation of a sum of unit `Finsupp.single`s counts preimage cardinality. -/
-theorem sum_single_apply_eq_card {α β : Type*} [Fintype α] [DecidableEq β]
-    (f : α → β) (j : β) :
-    (∑ i : α, Finsupp.single (f i) (1 : ℕ)) j =
-      (Finset.univ.filter fun i : α => f i = j).card := by
-  rw [Finset.sum_apply', Finset.card_filter]
-  exact Finset.sum_congr rfl fun i _ => by simp only [Finsupp.single_apply]
-
 /-- Column-support degree bound for `Matrix.rowLinearProd A`. -/
 theorem rowLinearProd_degree_le_card_col_support {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ)
     (j : Fin n) {d : Fin n →₀ ℕ} (hd : (Matrix.rowLinearProd A).coeff d ≠ 0) :
@@ -475,8 +452,10 @@ theorem rowLinearProd_degree_le_card_col_support {n : ℕ} (A : Matrix (Fin n) (
   · have hprod_ne : ∀ i : Fin n, A i (f i) ≠ 0 := fun i hi =>
       hf (Finset.prod_eq_zero (Finset.mem_univ i) hi)
     have hdj : d j = (Finset.univ.filter fun i : Fin n => f i = j).card := by
-      have := congrArg (fun g : Fin n →₀ ℕ => g j) hfd.symm
-      rwa [sum_single_apply_eq_card] at this
+      have h := congrArg (fun g : Fin n →₀ ℕ => g j) hfd.symm
+      rw [Finset.sum_apply'] at h
+      rw [Finset.card_filter]
+      exact h.trans (Finset.sum_congr rfl fun i _ => by simp only [Finsupp.single_apply])
     rw [hdj]
     refine Finset.card_le_card fun i hi => ?_
     exact Finset.mem_filter.2 ⟨Finset.mem_univ i, (Finset.mem_filter.1 hi).2 ▸ hprod_ne i⟩
@@ -547,13 +526,13 @@ theorem gurvits_regular_permanent_lower_bound {n k : ℕ} (hk : 1 ≤ k)
     rw [one_div, inv_pow, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero n hk_pos.ne'), one_mul]
   rwa [hcancel] at hmul
 
-/-- **Schrijver's permanent lower bound [Schrijver1998], universal `k ≥ 1` form:**
-For any `n × n` nonnegative integer matrix with all row and column sums equal to `k ≥ 1`,
-`((k : ℝ) * gurvitsFactor k) ^ n ≤ A.permanent`. -/
-theorem schrijver_permanent_lower_bound_ge_one {n k : ℕ} (hk : 1 ≤ k)
+/-- **Schrijver's permanent lower bound [Schrijver1998]:**
+For any `n × n` nonnegative integer matrix with all row and column sums equal to `k ≥ 2`,
+`(((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n ≤ (A.permanent : ℝ)`. -/
+theorem schrijver_permanent_lower_bound {n k : ℕ} (hk : 2 ≤ k)
     {A : Matrix (Fin n) (Fin n) ℕ} (hrow : ∀ i, ∑ j, A i j = k) (hcol : ∀ j, ∑ i, A i j = k) :
-    ((k : ℝ) * gurvitsFactor k) ^ n ≤ (A.permanent : ℝ) := by
-  have hgurv := gurvits_regular_permanent_lower_bound hk hrow hcol
+    (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n ≤ (A.permanent : ℝ) := by
+  have hgurv := gurvits_regular_permanent_lower_bound (show 1 ≤ k by omega) hrow hcol
   have hprod : (gurvitsFactor k) ^ n ≤ ∏ i : Fin n, gurvitsFactor (min k (n - i.val)) := by
     calc (gurvitsFactor k) ^ n
         = ∏ _i : Fin n, gurvitsFactor k := by
@@ -561,17 +540,8 @@ theorem schrijver_permanent_lower_bound_ge_one {n k : ℕ} (hk : 1 ≤ k)
       _ ≤ ∏ i : Fin n, gurvitsFactor (min k (n - i.val)) :=
           Finset.prod_le_prod₀ (fun _ _ => (gurvitsFactor_pos k).le)
             fun i _ => gurvitsFactor_anti (min_le_left k _)
-  rw [mul_pow]
+  rw [← mul_gurvitsFactor_eq hk, mul_pow]
   exact (mul_le_mul_of_nonneg_left hprod (by positivity)).trans hgurv
-
-/-- **Schrijver's permanent lower bound [Schrijver1998]:**
-For any `n × n` nonnegative integer matrix with all row and column sums equal to `k ≥ 2`,
-`(((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n ≤ (A.permanent : ℝ)`. -/
-theorem schrijver_permanent_lower_bound {n k : ℕ} (hk : 2 ≤ k)
-    {A : Matrix (Fin n) (Fin n) ℕ} (hrow : ∀ i, ∑ j, A i j = k) (hcol : ∀ j, ∑ i, A i j = k) :
-    (((k - 1 : ℝ) ^ (k - 1)) / (k : ℝ) ^ (k - 2)) ^ n ≤ (A.permanent : ℝ) := by
-  have h1 := schrijver_permanent_lower_bound_ge_one (show 1 ≤ k by omega) hrow hcol
-  rwa [mul_gurvitsFactor_eq hk] at h1
 
 end Matrix
 

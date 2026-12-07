@@ -252,6 +252,15 @@ Michael Alekhnovich and Alexander A. Razborov.
 *SIAM Journal on Computing* 38(4), 1347–1363, 2008 (bibliography key `AlekhnovichRazborov2008`; preliminary version FOCS 2001, 210–219). https://doi.org/10.1137/06066850X . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are asserted here.
 Cited by [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/RegularUB.lean) for context on Resolution automatability and treewidth-parameterized upper bounds on Tseitin formulas.
 
+<a id="alexandrov1938"></a>
+## alexandrov1938
+
+A. D. Alexandrov.
+"To the Theory of Mixed Volumes of Convex Bodies IV: Mixed Discriminants and Mixed Volumes" (in Russian).
+*Matematicheskii Sbornik* 3(2) [old series 45(2)], 227–251, 1938 (bibliography key `Alexandrov1938`).
+The 1938 Russian original was not inspected directly; the mixed discriminant Alexandrov–Fenchel inequality `D(Q, A, A) · D(Q, B, B) ≤ D(Q, A, B)²` and its hyperbolic/H-stable bivariate reduction are verified in [gurvits2006](#gurvits2006) (Section 4, p. 10) and [gurvits2008](#gurvits2008) (Section 6, Comment 2, p. 22).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.mixedDiscriminant_alexandrov_fenchel`.
+
 <a id="allenderogihara1996"></a>
 ## allenderogihara1996
 
@@ -649,6 +658,14 @@ Wojciech Banaszczyk.
 "New Bounds in Some Transference Theorems in the Geometry of Numbers."
 *Mathematische Annalen* 296(4), 625–635, 1993. https://doi.org/10.1007/BF01445125 . Verified locator for the shifted Gaussian tail bound: Lemma 1.5(ii), printed p. 630 (with the centered case in Lemma 1.5(i) and mass-scaling in Lemma 1.4).
 The formalized statements in `Gaussian.OffCenterTail` also cross-reference [micciancioregev2007](#micciancioregev2007) Lemma 2.10 and Regev (JACM 2009, `Regev2009` in `references.bib`) Lemmas 2.4–2.5.
+
+<a id="bapat1989"></a>
+## bapat1989
+
+R. B. Bapat.
+"Mixed Discriminants of Positive Semidefinite Matrices."
+*Linear Algebra and its Applications* 126, 107–124, 1989 (bibliography key `Bapat1989`). https://doi.org/10.1016/0024-3795(89)90009-8 . The publisher journal copy was not inspected directly; the definition of doubly stochastic positive semidefinite `n`-tuples `D_n`, Bapat's conjecture `min_{A ∈ D_n} D(A) = n! / n^n`, and the mixed discriminant positivity criterion are verified via [gurvits2006](#gurvits2006) (Sections 1–2, pp. 2–4) and [gurvits2008](#gurvits2008) (Section 1, pp. 2–4).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean).
 
 <a id="barak-steurer16"></a>
 ## barak-steurer16
@@ -1259,6 +1276,23 @@ Hans L. Bodlaender, Bart M. P. Jansen and Stefan Kratsch.
 "Kernelization Lower Bounds by Cross-Composition."
 *SIAM Journal on Discrete Mathematics* 28(1), 277–305, 2014. https://doi.org/10.1137/120880240 . Inspected the arXiv version [1206.5941v1](https://arxiv.org/abs/1206.5941v1) on 2026-11-08: Definition 1 (kernelization, generalized kernelization, p. 4), Definition 2 (compression, p. 5), Proposition 1 (p. 5), Definition 4 (weak OR-distillation, p. 5), Theorem 2 (Fortnow–Santhanam, p. 6), Lemma 1 (complementary witness lemma, attributed to Dell and van Melkebeek, p. 7), Definition 8 (polynomial equivalence relation, p. 8), Definition 9 (and/or-cross-composition, p. 8), Theorem 5 and Corollary 2 (p. 9), Theorem 6 with its proof (pp. 10–11), the attribution of the k-Path kernel lower bound in Section 1 (p. 2) and the equivalence relation in the proof of Theorem 7 (p. 13).
 Locators follow that arXiv numbering; the journal numbering was not checked.
+
+<a id="borceabranden2008"></a>
+## borceabranden2008
+
+Julius Borcea and Petter Brändén.
+"Applications of Stable Polynomials to Mixed Determinants: Johnson's Conjectures, Unimodality, and Symmetrized Fischer Products."
+*Duke Mathematical Journal* 143(2), 205–223, 2008 (bibliography key `BorceaBranden2008`); arXiv:math/0607755, https://arxiv.org/abs/math/0607755 . Checked firsthand on 2026-12-07 UTC against `arXiv:math/0607755v5` (13 pp., SHA-256 `f88062770f32f79f4d2c41b6a7d7b9c1d2eee1d4b9f301fbc963a8fd46c6971f`): Section 2, Proposition 2.4 (p. 4, display (2.1): for positive semidefinite matrices `A₁, …, A_n` and Hermitian `B`, `det(∑ z_j A_j + B)` is real stable or identically zero).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.detLinearForm_isHStable`.
+
+<a id="borceabranden2009"></a>
+## borceabranden2009
+
+Julius Borcea and Petter Brändén.
+"The Lee–Yang and Pólya–Schur Programs.
+I. Linear Operators Preserving Stability."
+*Inventiones Mathematicae* 177(3), 541–569, 2009 (bibliography key `BorceaBranden2009`). https://doi.org/10.1007/s00222-009-0189-3 ; arXiv:0809.0401, https://arxiv.org/abs/0809.0401 . Checked firsthand on 2026-12-07 UTC against `arXiv:0809.0401` (27 pp., SHA-256 `68fabaa5d6ca58be9091bbba281b78b28788b3de8f952ab43d75351c41bf9672`): Section 1.1 Theorems 1.1–1.4 (pp. 4–6, characterization of linear operators preserving multivariate stability) and Section 1.2 Lemmas 1.5–1.8 (pp. 6–7, fundamental properties of real and complex stable polynomials).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) alongside [borceabranden2008](#borceabranden2008) and [gurvits2008](#gurvits2008).
 
 <a id="borodin72"></a>
 ## borodin72
@@ -2252,6 +2286,7 @@ Reinhard Diestel.
 *Graph Theory*, sixth edition.
 Graduate Texts in Mathematics 173, Springer, 2025.
 The author's free preview chapters (https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch3.pdf and Ch1.pdf) were consulted on 2026-11-08 and 2026-11-11 UTC for Section 1.4 (`k`-connectedness `|G| > k`, separating sets, Proposition 1.4.2 `κ(G) ≤ λ(G)`), Section 3.3, Theorem 3.3.1 (`A`–`B` Menger), Corollary 3.3.5 (i) (vertex form, `ab ∉ E`) and (ii) (edge form), and Theorem 3.3.6 (i)–(ii) (global `k`-connectivity Menger).
+The free preview of Chapter 12 (https://www.math.uni-hamburg.de/home/diestel/books/graph.theory/preview/Ch12.pdf , SHA-256 `725aa7f4bce8e859596d62e7a4baf07ea6a8bdd5e4ef575dfb12540d757900fb`) was also consulted on 2026-12-07 UTC for Section 12.3, Lemma 12.3.1 (p. 368: every edge `t₁t₂` of a tree decomposition induces a separation with separator `V_{t₁} ∩ V_{t₂}`), cited in [TreeCentroid.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeCentroid.lean) and [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean).
 
 <a id="dijkstra1973"></a>
 ## dijkstra1973
@@ -2439,6 +2474,14 @@ Jeff Edmonds, Russell Impagliazzo, Steven Rudich and Jiří Sgall.
 *Computational Complexity* 10(3), 210–246, 2001 (bibliography key `EdmondsImpagliazzoRudichSgall2001`). https://doi.org/10.1007/s00037-001-8195-x . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for `KW_f ⋄_{KRW} U_n` and the unconditional `m + n - O(log m)` lower bound on composed universal relations `U_m ⋄_{KRW} U_n`.
 
+<a id="egorychev1981"></a>
+## egorychev1981
+
+Georgy P. Egorychev.
+"The Solution of van der Waerden's Problem for Permanents."
+*Advances in Mathematics* 42(3), 299–305, 1981 (bibliography key `Egorychev1981`). https://doi.org/10.1016/0001-8708(81)90044-X . The paywalled journal article was not inspected directly; the permanent Alexandrov–Fenchel inequality and its role in the van der Waerden conjecture are verified via [gurvits2006](#gurvits2006) (Section 1, p. 1, and Section 4, p. 10) and [gurvits2008](#gurvits2008) (Section 1, p. 3, and Section 6, Comment 2, p. 22).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.permanent_alexandrov_fenchel`.
+
 <a id="ehsanihajiaghayikesselheimsingla2018"></a>
 ## ehsanihajiaghayikesselheimsingla2018
 
@@ -2470,8 +2513,8 @@ Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean).
 
 György Elekes.
 "On the number of sums and products."
-*Acta Arithmetica* 81(4), 365–367, 1997. https://doi.org/10.4064/AA-81-4-365-367 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the `max(|A + A|, |A · A|) = Ω(|A|^(5/4))` sum-product bound.
+*Acta Arithmetica* 81(4), 365–367, 1997 (bibliography key `Elekes1997`). https://doi.org/10.4064/AA-81-4-365-367 ; open EuDML/ICM scan http://matwbn.icm.edu.pl/ksiazki/aa/aa81/aa8145.pdf . Checked firsthand on 2026-12-07 UTC against the 3-page open scan `aa8145.pdf` (SHA-256 `f217314fce5ca286a44d98ca0f8154dfa2a13749610ecad73f41798028c39a44`): Theorem 1 (p. 365: `c · n^(5/4) ≤ max{|A + A|, |A · A|}` for finite `A ⊂ ℝ \ {0}`), Section 1 Proposition 1 (p. 366: Szemerédi–Trotter `t`-rich lines bound `M ≤ C · N² / t³` for `t² ≤ N`, citing [szemereditrotter1983](#szemereditrotter1983) and [szekely1997](#szekely1997)), and Section 2 Lemma 2 (p. 366: `n²` `n`-rich affine lines `f_{j,k}(x) = a_j (x - a_k)` on `(A + A) × (A · A)`).
+Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean), where `elekes_sum_product_ge` proves the unconditional bound `(3 / 8) · |A|^(5/4) ≤ max(|A + A|, |A · A|)` for every finite `A : Finset ℝ` (including `0 ∈ A`), and `richLines_card_le` and `szemerediTrotter_incidences_le` give explicit-constant forms of Proposition 1.
 
 <a id="epsteinfeldmanmansour09"></a>
 ## epsteinfeldmanmansour09
@@ -2882,6 +2925,14 @@ Rūsiņš Freivalds.
 *Mathematical Foundations of Computer Science 1979*, Lecture Notes in Computer Science 74, 57–69. https://doi.org/10.1007/3-540-09526-8_5 . Bibliographic data from the DOI record, checked 2026-11-07; the full text was not inspected.
 The manual attributes only the random-vector matrix-product check to this paper.
 
+<a id="friedland1979"></a>
+## friedland1979
+
+Shmuel Friedland.
+"A Lower Bound for the Permanent of a Doubly Stochastic Matrix."
+*Annals of Mathematics* 110(1), 167–176, 1979 (bibliography key `Friedland1979`). https://doi.org/10.2307/1971250 . The paywalled journal article was not inspected directly; Friedland's lower bound `min_{A ∈ Ω_n} per(A) ≥ e^(-n)` is stated in [gurvits2006](#gurvits2006) (Section 1, p. 1), and the strict forms `exp (-n) < mixedDiscriminant Q` and `exp (-n) < A.permanent` (`1 ≤ n`) follow directly in Lean from `n! / n^n > e^(-n)`.
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.exp_neg_lt_mixedDiscriminant` and `Matrix.exp_neg_lt_permanent`.
+
 <a id="friedmanresnick01"></a>
 ## friedmanresnick01
 
@@ -3110,8 +3161,8 @@ Registered in [VeriPBClique](../CslibFrontierResults/Entries/VeriPBClique.lean),
 
 Chris D. Godsil and Ivan Gutman.
 "On the Theory of the Matching Polynomial."
-*Journal of Graph Theory* 5(2), 137–144, 1981. https://doi.org/10.1002/jgt.3190050203 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean) for the average characteristic polynomial over random signings equaling the matching polynomial.
+*Journal of Graph Theory* 5(2), 137–144, 1981 (bibliography key `GodsilGutman1981`). https://doi.org/10.1002/jgt.3190050203 . The paywalled journal article was not inspected directly; the identity `𝔼_s det(x I - A_s) = μ_G(x)` is stated and verified in [marcusspielmansrivastava2015](#marcusspielmansrivastava2015) (Section 3, Theorem 3.6, p. 6, citing Godsil and Gutman Corollary 2.2).
+Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean) for `expected_charpoly_signedAdj_eq_matchingPoly`.
 
 <a id="goemansmirroknivetta05"></a>
 ## goemansmirroknivetta05
@@ -3353,6 +3404,22 @@ Venkatesan Guruswami and Madhu Sudan.
 Bibliographic metadata checked against `references.bib`; the paywalled IEEE article body was not inspected directly, so no journal theorem or page locator is claimed.
 The formalized exposition follows [Essential Coding Theory](#guruswamirudrasudan25), §§12.2.3–12.2.4, Definitions 12.2.8–9, Algorithm 12.2.3, Lemmas 12.2.10–11, and Theorem 12.2.12 (pp. 253–259), with characteristic-independent bivariate polynomial algebra (`Polynomial.Bivariate.VanishesToOrder`, `Polynomial.Bivariate.weightedDegree`) in [Bivariate.lean](../CslibFrontier/Foundations/Algebra/Polynomial/Bivariate.lean) and Reed–Solomon multiplicity interpolation and Johnson-radius decoding (`Cslib.Code.GuruswamiSudan.IsWeightedInterpolant`, `Cslib.Code.GuruswamiSudan.IsInterpolant`, `Cslib.Code.guruswamiSudan`, `Cslib.Code.mem_guruswamiSudan_johnson_iff`, `Cslib.Code.exists_guruswamiSudan_of_eps`) in [GuruswamiSudan.lean](../CslibFrontier/Foundations/Data/Code/GuruswamiSudan.lean).
 
+<a id="gurvits2006"></a>
+## gurvits2006
+
+Leonid Gurvits.
+"The van der Waerden Conjecture for Mixed Discriminants."
+*Advances in Mathematics* 200(2), 435–454, 2006 (bibliography key `Gurvits2006`). https://doi.org/10.1016/j.aim.2004.12.002 ; arXiv:math/0406420, https://arxiv.org/abs/math/0406420 . Checked firsthand on 2026-12-07 UTC against `arXiv:math/0406420v1` (18 pp., SHA-256 `583042ded6bfb01b48bc870a771759da1e540169d8581fad421e5b6456665f48`): Section 1 equations (2)–(3) and diagonal permanent specialization (p. 2), Section 2 Facts 1–5 (pp. 3–4: congruence covariance, nonnegativity, and the Panov–Bapat rank positivity criterion), Section 4 Theorem 4.1 (p. 9: `min_{A ∈ D_n} D(A) = n! / n^n` attained at `(n⁻¹ I, …, n⁻¹ I)`), and Section 4 p. 10 (Alexandrov–Fenchel inequality for mixed discriminants).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean).
+
+<a id="gurvits2008"></a>
+## gurvits2008
+
+Leonid Gurvits.
+"Van der Waerden/Schrijver–Valiant Like Conjectures and Stable (aka Hyperbolic) Homogeneous Polynomials: One Theorem for All."
+*Electronic Journal of Combinatorics* 15(1), Research Paper R66, 26 pp., 2008 (bibliography key `Gurvits2008`). https://doi.org/10.37236/790 ; open-access publisher PDF https://www.combinatorics.org/ojs/index.php/eljc/article/download/v15i1r66/pdf ; preprint arXiv:0711.3496, https://arxiv.org/abs/0711.3496 . Checked firsthand on 2026-12-07 UTC against the 26-page open-access EJC PDF (SHA-256 `67d3cd1893e89ed6aaeb1cab3bd20296fa58e30f1f3bde72da602e7eb78b39ee`; also checked against `arXiv:0711.3496`, 31 pp., SHA-256 `2c9d5e38424e2387800f90d692c8956559a7a6748cc58329ebb2e4489d12db6b`): Section 1 Remark 1.1 display (5) (p. 3: Voorhoeve's bound `6 · (4/3)^(n-3)`), Section 2 Definition 2.1, Fact 2.2, and Example 2.3 (1)–(3) (pp. 5–6: capacity, `H`-stability, `G(i) = ((i-1)/i)^(i-1)`, `Cap(Det_A) = 1`, `Det_A` `H`-stability and display (12) `Rank_{Det_A}(S) = Rank(∑_{i ∈ S} A_i)`), Theorem 2.4 display (13), Corollary 2.5 display (14), and Example 2.6 (1)–(2) (p. 7: master capacity lower bound, generalized van der Waerden, and Bapat bound `n! / n^n`), Section 2.1 Corollary 2.7 (a)–(b) and displays (15)–(18) (p. 8: real-weighted sparse permanent bound, sharp `K_{k,k}`-exact tail bound, Schrijver bound, and recovery of Voorhoeve's bound for `k = 3`), Section 2.2 Theorem 2.8 (p. 10), Section 4 Theorem 4.10 (p. 16: single-step capacity drop), and Section 6 Comment 2 (p. 22: iterated partial-derivative reduction to bivariate `q_2` `H`-stability yielding Alexandrov's mixed discriminant inequality).
+Cited in [VanDerWaerdenSchrijver.lean](../CslibFrontier/Foundations/Combinatorics/VanDerWaerdenSchrijver.lean) and [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean).
+
 <a id="gusfield90"></a>
 ## gusfield90
 
@@ -3560,8 +3627,8 @@ David Heath.
 
 Ole J. Heilmann and Elliott H. Lieb.
 "Theory of Monomer-Dimer Systems."
-*Communications in Mathematical Physics* 25(3), 190–232, 1972. https://doi.org/10.1007/BF01877590 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean) for real-rootedness and the `2√(d - 1)` root bound of the matching polynomial.
+*Communications in Mathematical Physics* 25(3), 190–232, 1972 (bibliography key `HeilmannLieb1972`). https://doi.org/10.1007/BF01877590 . The journal PDF was not inspected directly in this pass; the real-rootedness and `2√(d - 1)` root bound of the matching polynomial are stated and verified in [marcusspielmansrivastava2015](#marcusspielmansrivastava2015) (Section 3, Theorems 3.1 and 3.2, p. 5, citing Heilmann and Lieb Theorems 4.2 and 4.3).
+Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean) for `matchingPoly_pos_of_two_mul_sqrt_le`.
 
 <a id="heldkarp62"></a>
 ## heldkarp62
@@ -4851,6 +4918,14 @@ Leslie Lamport, Robert Shostak and Marshall Pease.
 "The Byzantine Generals Problem."
 *ACM Transactions on Programming Languages and Systems* 4(3), 382–401, July 1982. https://doi.org/10.1145/357172.357176 ; author-hosted copy of the typeset article: https://lamport.azurewebsites.net/pubs/byz.pdf . Checked against that copy on 2026-11-08 UTC by worker w169-omt: §1, pp. 383–384 (conditions 1′ and 2 on the values `v(i)`, the interactive consistency conditions IC1 and IC2, and the reduction in which each general sends its value by a solution to the commander problem); §3, pp. 387–388 (the oral-message assumptions A1–A3, the default order RETREAT, the definition of `OM(m)` and of `majority`, and the remark that values are prefixed by the sequence of relaying lieutenants); p. 390 (Lemma 1: `OM(m)` satisfies IC2 with more than `2k + m` generals and at most `k` traitors; Theorem 1: `OM(m)` satisfies IC1 and IC2 with more than `3m` generals and at most `m` traitors); §7, pp. 400–401 (message paths of length up to `m + 1`, and up to `(n − 1)(n − 2)⋯(n − m − 1)` messages).
 
+<a id="laurentschrijver2010"></a>
+## laurentschrijver2010
+
+Monique Laurent and Alexander Schrijver.
+"On Leonid Gurvits's Proof for Permanents."
+*The American Mathematical Monthly* 117(10), 903–911, 2010 (bibliography key `LaurentSchrijver2010`). https://doi.org/10.4169/000298910X523380 ; author-hosted CWI PDF https://homepages.cwi.nl/~lex/files/perma5.pdf . Checked firsthand on 2026-12-07 UTC against the 10-page author-hosted CWI PDF `perma5.pdf` (SHA-256 `1b28b1c33af71d449fd83957cecedc08a4b656227135d247e58de0bac7995c99`; journal pagination taken from the bibliographic record): Section 2 Proposition 1 and Theorem 1 display (16) (p. 4: `cap(p_A) = 1` for doubly stochastic `A`, `H`-stability of `p'`, and single-variable capacity drop `cap(p') ≥ cap(p) g(k)`), Section 3 Lemma 1 (p. 5), and Section 4 Corollaries 1a, 1b, and 1c (pp. 7–8: Gurvits's degree-refined permanent bound, van der Waerden's bound, and Schrijver's `k`-regular permanent bound).
+Cited in [VanDerWaerdenSchrijver.lean](../CslibFrontier/Foundations/Combinatorics/VanDerWaerdenSchrijver.lean) and [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean).
+
 <a id="lavi07"></a>
 ## lavi07
 
@@ -5040,6 +5115,14 @@ Statement-level coverage audit: [results/libkin-2004.md](../results/libkin-2004.
 Tianxiao Li, Jingxun Liang, Huacheng Yu, and Renfei Zhou.
 *Tight Cell-Probe Lower Bounds for Dynamic Succinct Dictionaries*.
 FOCS 2023, 1842–1862. https://doi.org/10.1109/FOCS57990.2023.00112 . Section, theorem, lemma, claim, equation, and page locators follow https://arxiv.org/abs/2306.02253v3 (where printed page `p` is PDF page `p + 1`).
+
+<a id="limayesrinivasantavenas2021"></a>
+## limayesrinivasantavenas2021
+
+Nutan Limaye, Srikanth Srinivasan and Sébastien Tavenas.
+"Superpolynomial Lower Bounds Against Low-Depth Algebraic Circuits."
+*Journal of the ACM* 72(4), Article 26, 2025; preliminary version FOCS 2021 and ECCC TR21-081 (bibliography key `LimayeSrinivasanTavenas2021`); open-access HAL copy https://hal.science/hal-03367796v2/document . Checked firsthand on 2026-12-07 UTC against HAL `hal-03367796v2` (36 pp., SHA-256 `c42069ddc9b205bdf31321b60cc59c5b05f5267b26d6467a53a68cf09aa32f89`): Section 3 Lemma 10 (p. 26:10: homogenizing any `ΣΠΣ` circuit over a field of characteristic `0` or `> d` into a homogeneous `ΣΠΣΠΣ` circuit of size `poly(s) · exp(O(√d))`, citing [shpilkawigderson2001](#shpilkawigderson2001) Theorem 5.3 via Newton's identities and Gupta–Kamath–Kayal–Saptharishi 2016 Lemma 5.6) and Section 7 Lemma 19 (`Δ = 1`, pp. 26:16–26:17).
+Cited in [NewtonHomogenize.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DepthThree/NewtonHomogenize.lean) alongside [shpilkawigderson2001](#shpilkawigderson2001).
 
 <a id="lindell17"></a>
 ## lindell17
@@ -5300,6 +5383,14 @@ Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEnt
 
 Cassandra Marcussen, Edward Pyne and Ronitt Rubinfeld.
 "Graph Spectral Sparsification is in Catalytic Logspace." arXiv:2608.21594v1, 2026. https://arxiv.org/abs/2608.21594v1 . Cited by [PrefixSemimeasureCoding.lean](../CslibFrontier/Computability/Catalytic/PrefixSemimeasureCoding.lean) for §5 (Lemma 5.3 length sandwich, Claim 5.5 prefix extension dichotomy, Lemma 5.8 termination, Definition 5.9 final compression record, and Proposition 5.10 four-bit suffix slack) and by [InPlaceArithmeticCoding.lean](../CslibFrontier/Computability/Catalytic/InPlaceArithmeticCoding.lean) for Algorithms 1–2 (reverse loops), §5.2 Algorithms 3–4 (first prefix crossing `(C + 3) log₂ t` and header/code/raw-suffix/padding layout), and the functional correctness and payload-length part of Theorem 1.7; Lean fixes rounded widths (`w = Nat.clog 2 t`, `headerWidth t = 2 * w`, `freedBits C t = C * Nat.log 2 t`), little-endian fields, and the `0`-based header index `t' - 1`, while leaving the catalytic machine implementation and space bound open.
+
+<a id="marcusspielmansrivastava2015"></a>
+## marcusspielmansrivastava2015
+
+Adam W. Marcus, Daniel A. Spielman and Nikhil Srivastava.
+"Interlacing Families I: Bipartite Ramanujan Graphs of All Degrees."
+*Annals of Mathematics* 182(1), 307–325, 2015 (bibliography key `MarcusSpielmanSrivastava2015`). https://doi.org/10.4007/annals.2015.182.1.7 ; preprint arXiv:1304.4132, https://arxiv.org/abs/1304.4132 . Checked firsthand on 2026-12-07 UTC against `arXiv:1304.4132v2` (16 pp., SHA-256 `4da468fe22413c0c8a9f77651711db4edadda7d34986e34673db2cd8192bddfb`; journal pagination taken from the bibliographic record): Section 3 Theorems 3.1 and 3.2 (p. 5, citing [heilmannlieb1972](#heilmannlieb1972) Theorems 4.2 and 4.3 for real-rootedness and the `2√(d - 1)` root bound of the matching polynomial) and Theorem 3.6 (p. 6, citing [godsilgutman1981](#godsilgutman1981) Corollary 2.2), Section 4 Lemma 4.2, Theorem 4.4, and Lemma 4.5 (pp. 7–8, interlacing families and convex-combination real-rootedness), Section 5 Theorems 5.1–5.3 (p. 8: real-rootedness of product-weighted signed adjacency characteristic polynomials, interlacing family property, and existence of a signing with all eigenvalues `≤ 2√(d - 1)`), Section 5 Lemma 5.4 and Theorem 5.5 (p. 9: `K_{d,d}` base case and infinite families of `d`-regular bipartite Ramanujan graphs for every `d ≥ 3`), and Section 6 Lemma 6.2 and Corollary 6.4 (p. 10, citing [borceabranden2008](#borceabranden2008) Proposition 2.4 and [borceabranden2009](#borceabranden2009) Theorem 1.3).
+Cited in [MarcusSpielmanSrivastava.lean](../CslibFrontier/Foundations/Combinatorics/Expander/MarcusSpielmanSrivastava.lean).
 
 <a id="markov1958"></a>
 ## markov1958
@@ -6514,6 +6605,22 @@ Ian Orzel, Srikanth Srinivasan, Sébastien Tavenas and Amir Yehudayoff.
 *45th IARCS Annual Conference on Foundations of Software Technology and Theoretical Computer Science (FSTTCS 2025)*, LIPIcs 360, 47:1–47:13, Schloss Dagstuhl, 2025 (bibliography key `OrzelSrinivasanTavenasYehudayoff2025`). https://doi.org/10.4230/LIPIcs.FSTTCS.2025.47 ; open HTML https://drops.dagstuhl.de/storage/00lipics/lipics-vol360-fsttcs2025/html/LIPIcs.FSTTCS.2025.47/LIPIcs.FSTTCS.2025.47.html . Checked against the open Dagstuhl edition on 2026-11-22: §1.2 Definition 1 (p. 47:3, when a polynomial sequence simulates formulas via polynomial-size projections), Lemma 4 (p. 47:4, attributing to [Valiant 1979](#valiant79algebra) that both `perm` and `det` simulate formulas), Lemma 5 (p. 47:4, two variable instances suffice for Boolean sums), and §2 (pp. 47:5–47:6, field of characteristic not two, scalar-permitting projection conventions, projection-based determinantal complexity `dc(f)` as the minimum `k` such that `f` is a projection of `det_k`, and the statement that `dc(f) < ∞` for all `f`).
 [Permanent/Formula.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Permanent/Formula.lean), [Determinant/Projection.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Projection.lean), and [Determinant/Formula.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Formula.lean) prove the explicit `(F.size + 1) × (F.size + 1)` plain-projection (`IsProjection`, without outer scalar multiplier) formula-simulation bounds and projection universality over arbitrary commutative semirings (for `permanent`) and commutative rings (for `det`, using `-1` along the subdiagonal of `N - 1` via `IsSubstABP`), which in turn upper-bounds the affine-linear `determinantalComplexity` of [DeterminantalComplexity.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DeterminantalComplexity.lean).
 
+<a id="oum2005"></a>
+## oum2005
+
+Sang-il Oum.
+"Rank-width and Vertex-minors."
+*Journal of Combinatorial Theory, Series B* 95(1), 79–100, 2005 (bibliography key `Oum2005`). https://doi.org/10.1016/j.jctb.2005.03.003 . The paywalled journal article was not inspected directly; the cut-rank function and its generalization to arbitrary fields `F` are verified against [oumsurvey2016](#oumsurvey2016) (Sections 2.1 and 2.3).
+Cited in [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean) and [CutRankSubmodularity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CutRankSubmodularity.lean).
+
+<a id="oumsurvey2016"></a>
+## oumsurvey2016
+
+Sang-il Oum.
+"Rank-width: Algorithmic and Structural Results."
+*Discrete Applied Mathematics* 231, 15–24, 2017 (bibliography key `OumSurvey2016`); preprint arXiv:1601.03800, https://arxiv.org/abs/1601.03800 . Checked firsthand on 2026-12-07 UTC against `arXiv:1601.03800v2` (14 pp., SHA-256 `c08d60a472e92f133f247342cc93dff29615689099056613f009771b2afb8a72`): Section 2.1 displays (1)–(2) (p. 2: cut-rank function `ρ_G` and its submodularity) and Section 2.3 (p. 4: `F`-rank-width over an arbitrary field `F`).
+Cited in [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean) and [CutRankSubmodularity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CutRankSubmodularity.lean).
+
 <a id="ozdaglar2008"></a>
 ## ozdaglar2008
 
@@ -6540,6 +6647,15 @@ Andy Ozment and Stuart E. Schechter.
 *Proceedings of the Fifth Workshop on the Economics of Information Security (WEIS 2006)*, June 2006.
 Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 649); the workshop paper was not directly inspected.
 Cited as background motivation by [Security/ProtocolAdoption.lean](../CslibFrontier/GameTheory/Security/ProtocolAdoption.lean), following the security-protocol deployment exposition verified in [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §25.2.2, p. 636.
+
+<a id="panov1985"></a>
+## panov1985
+
+A. A. Panov.
+"On Mixed Discriminants Connected with Positive Semidefinite Quadratic Forms."
+*Doklady Akademii Nauk SSSR* 282(2), 273–276, 1985 (English translation in *Soviet Mathematics Doklady* 31, 465–467, 1985; bibliography key `Panov1985`).
+The 1985 original was not inspected directly; the mixed discriminant positivity criterion for positive semidefinite tuples is verified in [gurvits2006](#gurvits2006) (Section 2, Fact 5, pp. 3–4, citing Panov and [bapat1989](#bapat1989)).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.mixedDiscriminant_pos_iff_exists_linearIndependent`.
 
 <a id="papadimitriou07"></a>
 ## papadimitriou07
@@ -6890,6 +7006,15 @@ Kathleen Moriarty, Burt Kaliski, Jakob Jonsson and Andreas Rusch.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` evaluates both functions on both sides of the digest-length boundary against values computed outside Lean; the RFC has no MGF1 test vectors.
 The module does not claim pseudorandomness, constant-time execution, RSA functionality or validation.
 
+<a id="robertsonseymour1986"></a>
+## robertsonseymour1986
+
+Neil Robertson and Paul D. Seymour.
+"Graph Minors. II.
+Algorithmic Aspects of Tree-Width."
+*Journal of Algorithms* 7(3), 309–322, 1986 (bibliography key `RobertsonSeymour1986`). https://doi.org/10.1016/0196-6774(86)90023-4 . The paywalled journal article was not inspected directly, so internal statement numbers (such as `(2.5)`) are not attributed here; tree-decomposition edge-induced separation is verified in [diestel25](#diestel25) (Section 12.3, Lemma 12.3.1, p. 368).
+Cited in [HypergraphMultiCut.lean](../CslibFrontier/Foundations/Combinatorics/HypergraphMultiCut.lean) and [Inseparable.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/Inseparable.lean).
+
 <a id="rompel90"></a>
 ## rompel90
 
@@ -7186,8 +7311,8 @@ The corresponding chapter of Schrijver's 2003 monograph (Chapter 41) is cited in
 
 Alexander Schrijver.
 "Counting 1-Factors in Regular Bipartite Graphs."
-*Journal of Combinatorial Theory, Series B* 72(1), 122–135, 1998. https://doi.org/10.1006/jctb.1997.1798 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [VanDerWaerdenSchrijver.lean](../CslibFrontier/Foundations/Combinatorics/VanDerWaerdenSchrijver.lean) for the lower bound on the permanent of `k`-regular bipartite adjacency matrices.
+*Journal of Combinatorial Theory, Series B* 72(1), 122–135, 1998 (bibliography key `Schrijver1998`). https://doi.org/10.1006/jctb.1997.1798 ; author-hosted CWI copy https://homepages.cwi.nl/~lex/files/countpms2.ps . Checked firsthand on 2026-12-07 UTC against the 11-page author-hosted PostScript copy `countpms2.ps` (SHA-256 `df6b52af1275bfb5386095312bd8e76dd17839c82223355234498b33973528b5`; journal pagination taken from the bibliographic record): Section 1 display (1) (preprint p. 1), Section 2 Theorem 1 (preprint p. 3), Section 3 Corollary 1a display (38) (preprint p. 7: every `k`-regular bipartite graph on `2n` vertices has at least `((k - 1)^(k - 1) / k^(k - 2))^n` perfect matchings), and Section 4 Corollary 1b (preprint p. 8: equivalent permanent lower bound for nonnegative integer `n × n` matrices with all row and column sums equal to `k`).
+Cited in [VanDerWaerdenSchrijver.lean](../CslibFrontier/Foundations/Combinatorics/VanDerWaerdenSchrijver.lean) and [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean).
 
 <a id="schrijver78"></a>
 ## schrijver78
@@ -7422,6 +7547,14 @@ Amir Shpilka and Ilya Volkovich.
 "Read-once polynomial identity testing."
 *Computational Complexity* 24(3), 477–532, 2015 (bibliography key `ShpilkaVolkovich2015`). https://doi.org/10.1007/s00037-015-0105-8 . Bibliographic metadata from `references.bib`; the journal PDF was not inspected firsthand in this pass, so no internal theorem, lemma, or page locators are attributed in [ReadOnceFormula.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ReadOnceFormula.lean).
 Cited there for the deterministic Lagrange generator, bounded-rank and general black-box hitting sets, `0`-justified `1`-sparse hitting set, and `(n = 3, k = 2)` hardness-of-representation base case.
+
+<a id="shpilkawigderson2001"></a>
+## shpilkawigderson2001
+
+Amir Shpilka and Avi Wigderson.
+"Depth-3 Arithmetic Circuits over Fields of Characteristic Zero."
+*Computational Complexity* 10(1), 1–27, 2001 (bibliography key `ShpilkaWigderson2001`). https://doi.org/10.1007/PL00001609 . The paywalled journal article was not inspected directly; the Newton-identity construction of homogeneous `ΣΠΣΠ` formulas for elementary symmetric polynomials and its application to homogenizing depth-3 `ΣΠΣ` circuits into homogeneous depth-5 `ΣΠΣΠΣ` circuits over characteristic-zero fields are verified in [limayesrinivasantavenas2021](#limayesrinivasantavenas2021) (Section 3, Lemma 10, p. 26:10, citing Shpilka and Wigderson Theorem 5.3).
+Cited in [NewtonHomogenize.lean](../CslibFrontier/Computability/Circuit/Arithmetic/DepthThree/NewtonHomogenize.lean).
 
 <a id="siegenthaler84"></a>
 ## siegenthaler84
@@ -8012,6 +8145,14 @@ Statement and equation numbers follow that preprint; its page numbers differ fro
 In the printed 2007 book chapter (`ch03.txt`, pp. 53–78), Sections 3.7–3.11 (pp. 66–74) were also checked (same-fleet review on 2026-11-24; outside-authoring-fleet source check remains open for `CslibFrontierResults/Entries/ExtensiveGames.lean` and `CslibFrontierResults/Entries/ExtensiveSequenceLP.lean`): extensive-form game trees and singleton information sets in perfect-information games (§3.7, pp. 66–68), subgame-perfect equilibrium and Algorithm 3.9 for perfect-information games via Figure 3.3 (§3.8, pp. 68–69; distinct-payoff uniqueness and entry deterrence are not in §3.8), reduced strategic form (§3.9, pp. 69–70), perfect recall (p. 70), realized-sequence count `|S_i| = 1 + ∑_{h ∈ H_i} |C_h|` (p. 70), realization plans and Proposition 3.10 (pp. 70–71), Proposition 3.11 on realization equivalence under node-reach probabilities (p. 71), Corollary 3.12 / Kuhn's theorem (p. 71), unnumbered realization-plan polytope vertex prose (p. 72), constraint and payoff matrices `(3.25)`–`(3.26)` (p. 72), best-response primal-dual LPs `(3.27)`–`(3.28)` and zero-sum minmax/maxmin LPs `(3.29)`–`(3.30)` with Theorem 3.13 (§3.11, p. 73), and general two-player complementary slackness `(3.31)`–`(3.33)` with Theorem 3.14 (§3.11, p. 74); Exercise 3.12 (p. 78) concerns a depth-`L` binary alternating game with forgotten opponent last move, not a 1-player counterexample to Kuhn's theorem.
 The published chapter text (pp. 53–78) was also checked firsthand on 2026-11-24 for Algorithm 3.4 and the uniqueness claim following it (pp. 56–57), Section 3.6 and Proposition 3.8 (pp. 65–66), and Exercises 3.1 and 3.2 (p. 77: uniqueness of support-equation solutions in nondegenerate games and positive probability on all pure best responses in a nondegenerate equilibrium), cited by `CslibFrontier/GameTheory/Bimatrix/CorrelatedPolytope.lean`.
 Checked firsthand on 2026-11-29 against the 2007 Cambridge University Press book PDF (SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, pp. 53–78) for Section 3.4 Algorithm 3.6 (pp. 61–62), Section 3.5 integer pivoting eqs. `(3.8)`–`(3.17)` (pp. 63–65), Section 3.6 degenerate game `(3.18)` and lexicographic perturbation `(3.19)` (pp. 65–66), and Exercises 3.7–3.10 (p. 78), cited by [IntegerTableau.lean](../CslibFrontier/Algorithms/Lean/Simplex/IntegerTableau.lean) and [LexicoLemkeHowson.lean](../CslibFrontier/GameTheory/Bimatrix/LexicoLemkeHowson.lean).
+
+<a id="voorhoeve1979"></a>
+## voorhoeve1979
+
+Marc Voorhoeve.
+"A Lower Bound for the Permanents of Certain (0,1)-Matrices."
+*Indagationes Mathematicae* 41(1), 83–86, 1979 (bibliography key `Voorhoeve1979`). https://doi.org/10.1016/1385-7258(79)90012-X . The publisher journal copy was not inspected directly; Voorhoeve's cubic permanent bound `min_{A ∈ Λ(3, n)} per(A) ≥ 6 · (4/3)^(n-3)` and its recovery from Gurvits's theorem are verified in [gurvits2008](#gurvits2008) (Section 1, Remark 1.1 display (5), p. 3, and Section 2.1, Corollary 2.7(b) display (18), p. 8) and [schrijver1998](#schrijver1998) (Section 1, p. 1).
+Cited in [GurvitsMixedDiscriminant.lean](../CslibFrontier/Foundations/Combinatorics/GurvitsMixedDiscriminant.lean) for `Matrix.voorhoeve_gurvits_permanent_lower_bound_nat`.
 
 <a id="vww18"></a>
 ## vww18

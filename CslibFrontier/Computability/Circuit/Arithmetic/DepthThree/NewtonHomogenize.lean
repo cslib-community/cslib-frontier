@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.Enumerative.Partition.Basic
 public import Mathlib.RingTheory.MvPolynomial.Symmetric.NewtonIdentities
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.OfFintype
 import CslibFrontier.Foundations.Combinatorics.PartitionCount.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.Ring
@@ -79,6 +80,8 @@ syntactically homogeneous `DepthFive.Circuit` built via `DepthFive.Circuit.ofFin
 * [A. Shpilka, A. Wigderson, *Depth-3 arithmetic circuits over fields of characteristic
   zero*][ShpilkaWigderson2001], Computational Complexity 10 (2001), 1–27 (homogenization via
   Newton identities).
+* [N. Limaye, S. Srinivasan, S. Tavenas, *Superpolynomial Lower Bounds Against Low-Depth
+  Algebraic Circuits*][LimayeSrinivasanTavenas2021] (Section 3, Lemma 10 and Section 7, Lemma 19).
 -/
 
 public section
@@ -263,102 +266,9 @@ theorem multiset_esymm_eq_sum_partition {K R ι : Type*} [Field K] [CharZero K]
 
 end NewtonGirard
 
-/-! ### Homogeneous components of products of affine forms -/
-
-section HomogeneousHelpers
-
-variable {K σ : Type*} [CommSemiring K]
-
-/-- If `P` is homogeneous of degree `r` and `d < r`, then `homogeneousComponent d (P * Q) = 0`. -/
-theorem homogeneousComponent_mul_of_isHomogeneous_lt {P Q : MvPolynomial σ K} {r d : ℕ}
-    (hP : P.IsHomogeneous r) (hdr : d < r) :
-    homogeneousComponent d (P * Q) = 0 := by
-  rw [← sum_homogeneousComponent Q, Finset.mul_sum, map_sum]
-  refine Finset.sum_eq_zero fun i _ => ?_
-  rw [homogeneousComponent_of_mem (hP.mul (homogeneousComponent_isHomogeneous i Q))]
-  exact ite_eq_right (by omega)
-
-/-- If `P` is homogeneous of degree `r` and `r ≤ d`, then
-`homogeneousComponent d (P * Q) = P * homogeneousComponent (d - r) Q`. -/
-theorem homogeneousComponent_mul_of_isHomogeneous_ge {P Q : MvPolynomial σ K} {r d : ℕ}
-    (hP : P.IsHomogeneous r) (hrd : r ≤ d) :
-    homogeneousComponent d (P * Q) = P * homogeneousComponent (d - r) Q := by
-  nth_rw 1 [← sum_homogeneousComponent Q]
-  rw [Finset.mul_sum, map_sum]
-  have hterm : ∀ i ∈ Finset.range (Q.totalDegree + 1),
-      homogeneousComponent d (P * homogeneousComponent i Q) =
-        if d - r = i then P * homogeneousComponent i Q else 0 := by
-    intro i _
-    rw [homogeneousComponent_of_mem (hP.mul (homogeneousComponent_isHomogeneous i Q))]
-    have hiff : d = r + i ↔ d - r = i := by omega
-    simp only [hiff]
-  rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq]
-  split_ifs with hmem
-  · rfl
-  · rw [Finset.mem_range] at hmem
-    rw [homogeneousComponent_eq_zero (d - r) Q (by omega), mul_zero]
-
-/-- The degree-`k` homogeneous component of `∏ j : ι, (1 + g j)`, where each `g j` is
-homogeneous of degree `1`, is the `k`-th elementary symmetric polynomial in the `g j`. -/
-theorem homogeneousComponent_prod_one_add {ι : Type*} [Fintype ι]
-    {g : ι → MvPolynomial σ K} (hg : ∀ j, (g j).IsHomogeneous 1) (k : ℕ) :
-    homogeneousComponent k (∏ j : ι, (1 + g j)) = (Finset.univ.val.map g).esymm k := by
-  classical
-  have hexp : (∏ j : ι, (1 + g j)) = ∑ s ∈ Finset.univ.powerset, ∏ j ∈ s, g j := by
-    have h1 : (∏ j : ι, (1 + g j)) = ∏ j : ι, (g j + 1) :=
-      Finset.prod_congr rfl fun j _ => add_comm _ _
-    rw [h1, Finset.prod_add]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    simp
-  rw [hexp, map_sum, Finset.esymm_map_val]
-  have hterm : ∀ s ∈ Finset.univ.powerset,
-      homogeneousComponent k (∏ j ∈ s, g j) = if s.card = k then ∏ j ∈ s, g j else 0 := by
-    intro s _
-    have hs : (∏ j ∈ s, g j).IsHomogeneous s.card := by
-      simpa using IsHomogeneous.prod s g (fun _ => 1) fun j _ => hg j
-    rw [homogeneousComponent_of_mem hs]
-    simp only [eq_comm]
-  rw [Finset.sum_congr rfl hterm, ← Finset.sum_filter, Finset.powersetCard_eq_filter]
-
-end HomogeneousHelpers
-
-/-! ### Internal list and depth-five circuit helpers -/
+/-! ### Internal depth-five circuit helpers -/
 
 section InternalHelpers
-
-private theorem list_map_prod_eq_fin_prod {α M : Type*} [CommMonoid M] (g : α → M) (l : List α) :
-    (l.map g).prod = ∏ i : Fin l.length, g l[i] := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.map_cons, List.prod_cons, List.length_cons, Fin.prod_univ_succ, ih]
-    rfl
-
-private theorem list_sum_eq_fin_sum {M : Type*} [AddCommMonoid M] (l : List M) :
-    l.sum = ∑ i : Fin l.length, l[i] := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.sum_cons, List.length_cons, Fin.sum_univ_succ, ih]
-    rfl
-
-private theorem list_sum_map_flatten {α M : Type*} [AddCommMonoid M] (g : α → M)
-    (ls : List (List α)) :
-    (ls.flatten.map g).sum = (ls.map fun l => (l.map g).sum).sum := by
-  induction ls with
-  | nil => simp
-  | cons l t ih =>
-    simp only [List.flatten_cons, List.map_append, List.sum_append, List.map_cons,
-      List.sum_cons, ih]
-
-private theorem list_sum_ofFn {M : Type*} [AddCommMonoid M] {m : ℕ} (f : Fin m → M) :
-    (List.ofFn f).sum = ∑ j : Fin m, f j := by
-  rw [list_sum_eq_fin_sum]
-  refine Finset.sum_bij (fun i _ => i.cast List.length_ofFn) ?_ ?_ ?_ ?_
-  · intro _ _; exact Finset.mem_univ _
-  · intro a _ b _ h; exact Fin.ext (by simpa using congrArg Fin.val h)
-  · intro b _; exact ⟨b.cast List.length_ofFn.symm, Finset.mem_univ _, Fin.ext rfl⟩
-  · intro i _; simp [Fin.cast]
 
 /-- The zero homogeneous depth-five circuit of formal degree `d`. -/
 private noncomputable def depthFiveZero (K σ : Type*) [Zero K] (d : ℕ) : DepthFive.Circuit K σ :=
@@ -592,7 +502,7 @@ private theorem polynomial_toDepthThreeCircuit {K : Type*} [CommRing K] {N : ℕ
       have hargs : ∀ j, SPFormula.productDepth (args j) ≤ 1 := fun j =>
         (Finset.le_sup (f := fun j => SPFormula.productDepth (args j)) (Finset.mem_univ j)).trans hF
       simp only [toDepthThreeCircuit, DepthThreeCircuit.polynomial, SPFormula.polynomial_add]
-      rw [list_sum_map_flatten, List.map_ofFn, list_sum_ofFn]
+      rw [List.map_flatten, List.sum_flatten, List.map_map, List.map_ofFn, List.sum_ofFn]
       refine Finset.sum_congr rfl fun j _ => ?_
       dsimp only [Function.comp_def]
       rw [List.map_map]
@@ -639,7 +549,7 @@ private theorem topFanIn_toDepthThreeCircuit_le {K : Type*} [CommRing K] {N : �
         (Finset.le_sup (f := fun j => SPFormula.productDepth (args j)) (Finset.mem_univ j)).trans hF
       simp only [toDepthThreeCircuit, DepthThreeCircuit.topFanIn, Formula.nodeCount_gate,
         List.length_flatten, List.map_ofFn, Function.comp_def, List.length_map]
-      rw [list_sum_ofFn]
+      rw [List.sum_ofFn]
       exact (Finset.sum_le_sum fun j _ => ih j (hargs j)).trans (Nat.le_succ _)
 
 private theorem sum_max_one_fanIn_toDepthThreeCircuit_le {K : Type*} [CommRing K] {N : ℕ}
@@ -664,7 +574,7 @@ private theorem sum_max_one_fanIn_toDepthThreeCircuit_le {K : Type*} [CommRing K
       have hargs : ∀ j, SPFormula.productDepth (args j) ≤ 1 := fun j =>
         (Finset.le_sup (f := fun j => SPFormula.productDepth (args j)) (Finset.mem_univ j)).trans hF
       simp only [toDepthThreeCircuit, Formula.nodeCount_gate]
-      rw [list_sum_map_flatten, List.map_ofFn, list_sum_ofFn]
+      rw [List.map_flatten, List.sum_flatten, List.map_map, List.map_ofFn, List.sum_ofFn]
       refine (Finset.sum_le_sum fun j _ => ?_).trans (Nat.le_succ _)
       dsimp only [Function.comp_def]
       rw [List.map_map]
@@ -768,7 +678,8 @@ private theorem partList_get_le {k : ℕ} (μ : Nat.Partition k) (a : Fin (partL
 private theorem prod_partList {R : Type*} [CommMonoid R] {k : ℕ} (μ : Nat.Partition k)
     (f : ℕ → R) :
     (∏ a : Fin (partList μ).length, f ((partList μ)[a])) = (μ.parts.map f).prod := by
-  rw [← partList_coe, Multiset.map_coe, Multiset.prod_coe, list_map_prod_eq_fin_prod]
+  rw [← partList_coe, Multiset.map_coe, Multiset.prod_coe, ← Fin.prod_univ_fun_getElem]
+  rfl
 
 private theorem partList_pred_lt {k : ℕ} (μ : Nat.Partition k) (b : Fin (partList μ).length) :
     (partList μ)[b] - 1 < k := by
@@ -831,7 +742,8 @@ private noncomputable def homogenizeTermAux {K σ : Type*} [Field K] [DecidableE
         have hpos := partList_get_pos μ b
         dsimp only
         omega
-      rw [hrest, ← list_sum_eq_fin_sum, partList_sum μ]
+      rw [hrest]
+      simp only [Fin.getElem_fin, Fin.sum_univ_getElem, partList_sum μ]
       have hcard : Fintype.card Z ≤ d := by
         rw [Fintype.card_coe]
         exact hrd
@@ -1077,15 +989,6 @@ theorem polynomial_homogenizeSPFormula {K σ : Type*} [Field K] [CharZero K] [Fi
       homogeneousComponent d (MvPolynomial.rename e F.polynomial) := by
   rw [homogenizeSPFormula, polynomial_homogenizeDepthThreeCircuit, polynomial_circuitRename,
     polynomial_toDepthThreeCircuit F hF]
-
-/-- When `rename e F.polynomial` is already homogeneous of degree `d`, the homogenized depth-five
-circuit computes `rename e F.polynomial` exactly. -/
-theorem polynomial_homogenizeSPFormula_of_isHomogeneous {K σ : Type*} [Field K] [CharZero K]
-    [Fintype σ] [DecidableEq σ] {N : ℕ} (e : Fin N → σ) (F : SPFormula K N)
-    (hF : F.productDepth ≤ 1) {d : ℕ}
-    (hhom : (MvPolynomial.rename e F.polynomial).IsHomogeneous d) :
-    (homogenizeSPFormula e F hF d).polynomial = MvPolynomial.rename e F.polynomial := by
-  rw [polynomial_homogenizeSPFormula, homogeneousComponent_eq_self hhom]
 
 /-- **Linear-in-`nodeCount` gate-count bound for Newton–Girard homogenization:**
 `(homogenizeSPFormula e F hF d).size ≤ (2 * d + 2 + p(d)) * F.nodeCount`. -/

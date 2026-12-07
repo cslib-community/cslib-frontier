@@ -8,10 +8,12 @@ import CslibFrontierResults.Entries.WeightedLeastSquares
 import CslibFrontierResults.Entries.DecisionTreeRevealment
 import CslibFrontierResults.Entries.RossmanClique
 import CslibFrontierResults.Entries.ExtensiveGames
+import CslibFrontierResults.Entries.GurvitsSchrijverMixedDiscriminant
 import CslibFrontierResults.Entries.MarkovBrothersHigher
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
 import CslibFrontierResults.Entries.ApproximateCaratheodory
+import CslibFrontierResults.Entries.NewtonHomogenize
 import CslibFrontierResults.Entries.HastadFormula
 import CslibFrontierResults.Entries
 import CslibFrontierResults.Entries.PointerChasing
@@ -83,6 +85,7 @@ import CslibFrontierResults.Entries.PCRProjection
 import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
 import CslibFrontierResults.Entries.SignedHypercontractivity
 import CslibFrontierResults.Entries.SponsoredSearch
+import CslibFrontierResults.Entries.HypergraphMultiCut
 import CslibFrontierResults.Entries.RazMultilinearLowerBound
 import CslibFrontierResults.Entries.AdWords
 import CslibFrontierResults.Entries.NoFreeLunch
@@ -179,6 +182,7 @@ import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
 import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.NCLBandwidth
+import CslibFrontierResults.Entries.MarcusSpielmanSrivastava
 import CslibFrontierResults.Entries.OracleParallelPSPACE
 import CslibFrontierResults.Entries.LocalConnection
 import CslibFrontierResults.Entries.LovaszTheta
@@ -229,6 +233,7 @@ import CslibFrontierResults.Entries.HadamardPowerSeries
 import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.BanditRegret
 import CslibFrontierResults.Entries.NetworkUtilityMax
+import CslibFrontierResults.Entries.SzemerediTrotter
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM

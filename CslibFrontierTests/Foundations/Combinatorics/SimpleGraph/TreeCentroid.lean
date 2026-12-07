@@ -17,8 +17,8 @@ set_option linter.privateModule false
 # Tests for `CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeCentroid`
 
 Concrete finite-tree witnesses for `SimpleGraph.exists_subtree_centroid`,
-`SimpleGraph.subtreeSide`, `SimpleGraph.disjoint_subtreeSide`,
-`SimpleGraph.mem_bag_of_mem_treeSide_and_notMem`, and `SimpleGraph.exists_treeDecomp_card_le`.
+`SimpleGraph.subtreeSide`, `SimpleGraph.disjoint_subtreeSide`, and
+`SimpleGraph.mem_bag_of_mem_treeSide_and_notMem`.
 -/
 
 open Finset SimpleGraph
@@ -37,17 +37,49 @@ private theorem star4_adj_zero_one : (parentTree star4Parent).Adj 0 1 :=
 private theorem star4_adj_zero_two : (parentTree star4Parent).Adj 0 2 :=
   (parentTree_adj_self (p := star4Parent) (i := 2) (by decide) (by decide)).symm
 
-/-- `exists_subtree_centroid` on the 4-vertex star yields a centroid whose `subtreeSide`s have
-size at most `2`. -/
+/-- `exists_subtree_centroid` on the 4-vertex star yields a centroid whose `subtreeSide`s at
+every neighbor `u : Fin 4` have size at most `2`. -/
 example :
     ∃ c ∈ (Finset.univ : Finset (Fin 4)),
-      ∀ u ∈ (Finset.univ : Finset (Fin 4)),
-        (parentTree star4Parent).Adj c u →
-          (subtreeSide star4_isTree Finset.univ u c).card ≤ 2 :=
-  exists_subtree_centroid star4_isTree Finset.univ_nonempty
+      ∀ u : Fin 4, (parentTree star4Parent).Adj c u →
+        (subtreeSide star4_isTree Finset.univ u c).card ≤ 2 := by
+  have : Nonempty ↥((Finset.univ : Finset (Fin 4)) : Set (Fin 4)) := ⟨⟨0, Finset.mem_univ _⟩⟩
+  have hconn :
+      ((parentTree star4Parent).induce
+        ((Finset.univ : Finset (Fin 4)) : Set (Fin 4))).Connected := by
+    refine ⟨fun a b => ?_⟩
+    obtain ⟨w⟩ := star4_isTree.connected a.val b.val
+    exact ⟨w.induce _ fun _ _ => Finset.mem_univ _⟩
+  exact exists_subtree_centroid star4_isTree hconn
 
-/-- Distinct neighbors `1 ≠ 2` of the star center `0` determine disjoint nonempty `subtreeSide`s
-not containing `0`. -/
+/-- Proper connected subtree `{0, 1, 2}` of the 4-vertex star: `exists_subtree_centroid` quantifies
+over ALL tree neighbors `u` (including the outside leaf `3`), bounding every branch by `1`. -/
+example :
+    ∃ c ∈ ({0, 1, 2} : Finset (Fin 4)),
+      ∀ u : Fin 4, (parentTree star4Parent).Adj c u →
+        (subtreeSide star4_isTree {0, 1, 2} u c).card ≤ 1 := by
+  have : Nonempty ↥(({0, 1, 2} : Finset (Fin 4)) : Set (Fin 4)) := ⟨⟨0, by decide⟩⟩
+  have hconn :
+      ((parentTree star4Parent).induce (({0, 1, 2} : Finset (Fin 4)) : Set (Fin 4))).Connected := by
+    refine ⟨fun ⟨a, ha⟩ ⟨b, hb⟩ => ?_⟩
+    have h01 : ((parentTree star4Parent).induce (({0, 1, 2} : Finset (Fin 4)) : Set (Fin 4))).Adj
+        ⟨0, by decide⟩ ⟨1, by decide⟩ := star4_adj_zero_one
+    have h02 : ((parentTree star4Parent).induce (({0, 1, 2} : Finset (Fin 4)) : Set (Fin 4))).Adj
+        ⟨0, by decide⟩ ⟨2, by decide⟩ := star4_adj_zero_two
+    have to0 : ∀ x : ↥(({0, 1, 2} : Finset (Fin 4)) : Set (Fin 4)),
+        ((parentTree star4Parent).induce (({0, 1, 2} : Finset (Fin 4)) : Set (Fin 4))).Reachable
+          x ⟨0, by decide⟩ := by
+      rintro ⟨x, hx⟩
+      fin_cases x
+      · exact Reachable.refl _
+      · exact h01.symm.reachable
+      · exact h02.symm.reachable
+      · exact absurd hx (by decide)
+    exact (to0 ⟨a, ha⟩).trans (to0 ⟨b, hb⟩).symm
+  exact exists_subtree_centroid star4_isTree hconn
+
+/-- Distinct neighbors `1 ≠ 2` of the star center `0` determine disjoint `subtreeSide`s not
+containing `0`. -/
 example :
     Disjoint (subtreeSide star4_isTree Finset.univ 1 0)
       (subtreeSide star4_isTree Finset.univ 2 0) ∧
@@ -57,10 +89,10 @@ example :
     self_mem_subtreeSide star4_isTree (Finset.mem_univ _) star4_adj_zero_one,
     notMem_subtreeSide_self star4_isTree star4_adj_zero_one⟩
 
-/-- A redundant 4-bag tree decomposition of the 2-vertex complete graph `⊤ : SimpleGraph (Fin 2)`
-on `star4Parent` (all bags `Finset.univ`, width `1`) contracts via `exists_treeDecomp_card_le`
-to at most `2 + 1 = 3` bags of width at most `1`. -/
-private def redundantK2Decomp : (⊤ : SimpleGraph (Fin 2)).TreeDecomposition (Fin 4) where
+/-- Running-intersection separator witness on a 4-bag tree decomposition of `K₂` over `star4Parent`:
+a vertex present in leaf bags `1` and `2` lies in the separator bags `0` and `1` along edge `0 - 1`.
+-/
+private def k2StarDecomp : (⊤ : SimpleGraph (Fin 2)).TreeDecomposition (Fin 4) where
   tree := parentTree star4Parent
   isTree := star4_isTree
   bag _ := Finset.univ
@@ -70,21 +102,14 @@ private def redundantK2Decomp : (⊤ : SimpleGraph (Fin 2)).TreeDecomposition (F
     obtain ⟨w⟩ := star4_isTree.connected a b
     exact ⟨w.induce {t | v ∈ (Finset.univ : Finset (Fin 2))} fun _ _ => Finset.mem_univ v⟩
 
-example :
-    ∃ (m : ℕ) (D' : (⊤ : SimpleGraph (Fin 2)).TreeDecomposition (Fin m)),
-      1 ≤ m ∧ m ≤ 3 ∧ D'.width ≤ redundantK2Decomp.width :=
-  exists_treeDecomp_card_le redundantK2Decomp
-
-/-- Running-intersection separator witness on `redundantK2Decomp`: a vertex present in leaf bags
-`1` and `2` lies in the separator bags `0` and `1` along edge `0 - 1`. -/
-example : (0 : Fin 2) ∈ redundantK2Decomp.bag 0 ∧ (0 : Fin 2) ∈ redundantK2Decomp.bag 1 := by
+example : (0 : Fin 2) ∈ k2StarDecomp.bag 0 ∧ (0 : Fin 2) ∈ k2StarDecomp.bag 1 := by
   have h1 : (1 : Fin 4) ∈ star4_isTree.treeSide 1 0 :=
     star4_isTree.self_mem_treeSide_of_adj star4_adj_zero_one.symm
   have h2 : (2 : Fin 4) ∉ star4_isTree.treeSide 1 0 :=
     Set.disjoint_left.mp
       (star4_isTree.disjoint_treeSide_of_adj star4_adj_zero_one star4_adj_zero_two (by decide)).symm
       (star4_isTree.self_mem_treeSide_of_adj star4_adj_zero_two.symm)
-  exact mem_bag_of_mem_treeSide_and_notMem redundantK2Decomp star4_adj_zero_one h1 h2
+  exact mem_bag_of_mem_treeSide_and_notMem k2StarDecomp star4_adj_zero_one h1 h2
     (Finset.mem_univ _) (Finset.mem_univ _)
 
 end CslibFrontierTests.Foundations.Combinatorics.TreeCentroid

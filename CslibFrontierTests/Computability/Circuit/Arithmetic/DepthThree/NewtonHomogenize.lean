@@ -18,8 +18,7 @@ Concrete instances over `ℚ` exercising:
 * `homogenizeDepthThreeTerm` on both an affine product `(x₀ + 1) * (x₁ + 1)` and the boundary case
   `d < |Z|` (`x₀ * x₁` at degree `1`);
 * `homogenizeDepthThreeCircuit` (including the empty circuit boundary case);
-* `homogenizeSPFormula`, `polynomial_homogenizeSPFormula`,
-  `polynomial_homogenizeSPFormula_of_isHomogeneous`, and `size_homogenizeSPFormula_le`.
+* `homogenizeSPFormula`, `polynomial_homogenizeSPFormula`, and `size_homogenizeSPFormula_le`.
 -/
 
 public section
@@ -106,7 +105,6 @@ theorem homogenize_prodFormula :
     rw [hpoly]
     exact (isHomogeneous_X ℚ (0 : Fin 2)).mul (isHomogeneous_X ℚ (1 : Fin 2))
   refine ⟨?_, size_homogenizeSPFormula_le id prodFormula productDepth_prodFormula_le 2⟩
-  rw [polynomial_homogenizeSPFormula_of_isHomogeneous id prodFormula productDepth_prodFormula_le
-    hhom, hpoly]
+  rw [polynomial_homogenizeSPFormula, homogeneousComponent_eq_self hhom, hpoly]
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.DepthThree.NewtonHomogenize

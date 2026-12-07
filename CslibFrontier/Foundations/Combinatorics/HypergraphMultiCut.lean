@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
-public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeCentroid
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Data.Finset.SDiff
 import Mathlib.Data.Fintype.BigOperators
@@ -34,11 +34,10 @@ partitions, hypergraph cut-rank over arbitrary fields, and treewidth bag decompo
 2. **Hypergraph `k`-way cuts and `k`-way cut-rank:** crossing hyperedges `Crosses H π e`,
    cut size `kWayCutSize H π`, splitting cost `kWaySplitCost H π = ∑ e, (|π(e)| - 1)`,
    crossing incidence rank `crossIncRank H K π`, part-boundary incidence rank
-   `partBoundaryIncRank H K π c`, and matrix `k`-way cut-rank `kWayMatrixCutRankSum` /
-   `kWayMatrixCutRankMax`. Includes coarsening monotonicity, linear-algebraic rank factorization
-   bounds `(H.cooccurrenceMatrix K).cutRank ≤ partBoundaryIncRank ≤ crossIncRank ≤ kWayCutSize`,
-   union subadditivity of `Matrix.cutRank`, and the vertex-separator rank ceiling
-   `blockRank_le_of_separator`.
+   `partBoundaryIncRank H K π c`, and matrix `k`-way cut-rank `kWayMatrixCutRankMax`. Includes
+   linear-algebraic rank factorization bounds
+   `(H.cooccurrenceMatrix K).cutRank ≤ partBoundaryIncRank ≤ crossIncRank ≤ kWayCutSize`,
+   and the vertex-separator rank ceiling `blockRank_le_of_separator`.
 3. **Hypergraph treewidth bag decompositions and balanced/multi-way separators:**
    `Hypergraph.BagDecomposition H ι` (bags covering every vertex and every hyperedge with connected
    vertex fibers), two-way equivalence with `SimpleGraph.TreeDecomposition` of `H.primalGraph` on
@@ -59,8 +58,8 @@ partitions, hypergraph cut-rank over arbitrary fields, and treewidth bag decompo
 * `Cslib.HypergraphMultiCut.Crosses`, `Cslib.HypergraphMultiCut.kWayCutSize`,
   `Cslib.HypergraphMultiCut.kWaySplitCost`: `k`-way hypergraph cut and splitting cost.
 * `Cslib.HypergraphMultiCut.crossIncRank`, `Cslib.HypergraphMultiCut.partBoundaryIncRank`,
-  `Cslib.HypergraphMultiCut.kWayMatrixCutRankSum`, `Cslib.HypergraphMultiCut.kWayMatrixCutRankMax`,
-  `Cslib.HypergraphMultiCut.crossBlockRank`: `k`-way cut-rank functionals over arbitrary fields `K`.
+  `Cslib.HypergraphMultiCut.kWayMatrixCutRankMax`: `k`-way cut-rank functionals over arbitrary
+  fields `K`.
 * `Cslib.HypergraphMultiCut.Hypergraph.BagDecomposition`,
   `Cslib.HypergraphMultiCut.Hypergraph.treewidth`: hypergraph tree decompositions and primal
   treewidth.
@@ -73,13 +72,12 @@ partitions, hypergraph cut-rank over arbitrary fields, and treewidth bag decompo
 * `Cslib.HypergraphMultiCut.cooccurrenceMatrix_cutRank_le_partBoundaryIncRank`,
   `Cslib.HypergraphMultiCut.partBoundaryIncRank_le_crossIncRank`,
   `Cslib.HypergraphMultiCut.crossIncRank_le_kWayCutSize`: `k`-way cut-rank hierarchy over any field.
-* `Cslib.HypergraphMultiCut.kWayMatrixCutRankSum_comp_le`,
-  `Cslib.HypergraphMultiCut.sumPartBoundaryIncRank_comp_le`: coarsening subadditivity.
 * `Cslib.HypergraphMultiCut.blockRank_le_of_separator`,
   `Cslib.HypergraphMultiCut.cutRank_le_card_of_separator`: separator cut-rank bounds.
 * `Cslib.HypergraphMultiCut.Hypergraph.exists_width_eq_treewidth`,
   `Cslib.HypergraphMultiCut.Hypergraph.rank_sub_one_le_treewidth`: attainment and edge-arity bound.
-* `Cslib.HypergraphMultiCut.exists_balanced_treewidth_separator`:
+* `Cslib.HypergraphMultiCut.exists_balanced_bag_separator`,
+  `Cslib.HypergraphMultiCut.exists_balanced_treewidth_separator`:
   weighted `1/3`–`2/3` bag separator.
 * `Cslib.HypergraphMultiCut.bagUnion_kWay_cutRank_le`,
   `Cslib.HypergraphMultiCut.exists_dyadic_balanced_treewidth_partition`: `k`-way cut-rank bounds
@@ -88,9 +86,11 @@ partitions, hypergraph cut-rank over arbitrary fields, and treewidth bag decompo
 ## References
 
 * [S. Oum, *Rank-width and vertex-minors*][Oum2005]
+* [S. Oum, *Rank-width: Algorithmic and structural results*][OumSurvey2016]
 * [N. Robertson and P. D. Seymour, *Graph Minors. II. Algorithmic Aspects of
   Tree-Width*][RobertsonSeymour1986]
-* [M. Cygan et al., *Parameterized Algorithms*, Section 7.2][CyganEtAl2015]
+* [M. Cygan et al., *Parameterized Algorithms*][CyganEtAl2015]
+* [R. Diestel, *Graph Theory*][Diestel2025]
 -/
 
 public section
@@ -112,28 +112,7 @@ structure Hypergraph (V : Type uV) (E : Type uE) where
 
 namespace Hypergraph
 
-variable {V : Type uV} {E : Type uE} {E' : Type*}
-
-/-- Hypergraph formed from a finite collection of hyperedges. -/
-@[expose] def ofFinset (S : Finset (Finset V)) : Hypergraph V S where
-  edge e := e.val
-
-@[simp] theorem ofFinset_edge (S : Finset (Finset V)) (e : S) :
-    (ofFinset S).edge e = e.val := rfl
-
-/-- Restrict a hypergraph to a finite vertex subset `U` by intersecting every hyperedge with `U`. -/
-@[expose] def induce [DecidableEq V] (H : Hypergraph V E) (U : Finset V) : Hypergraph V E where
-  edge e := H.edge e ∩ U
-
-@[simp] theorem induce_edge [DecidableEq V] (H : Hypergraph V E) (U : Finset V) (e : E) :
-    (H.induce U).edge e = H.edge e ∩ U := rfl
-
-/-- Reindex or restrict hyperedges along `f : E' → E`. -/
-@[expose] def restrictEdges (H : Hypergraph V E) (f : E' → E) : Hypergraph V E' where
-  edge e' := H.edge (f e')
-
-@[simp] theorem restrictEdges_edge (H : Hypergraph V E) (f : E' → E) (e' : E') :
-    (H.restrictEdges f).edge e' = H.edge (f e') := rfl
+variable {V : Type uV} {E : Type uE}
 
 /-- The primal (Gaifman) simple graph of `H`: two distinct vertices are adjacent iff they share a
 hyperedge. -/
@@ -142,41 +121,19 @@ hyperedge. -/
   symm := ⟨fun _ _ h => ⟨h.1.symm, let ⟨e, hu, hv⟩ := h.2; ⟨e, hv, hu⟩⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
-@[simp] theorem primalGraph_adj (H : Hypergraph V E) {u v : V} :
-    H.primalGraph.Adj u v ↔ u ≠ v ∧ ∃ e : E, u ∈ H.edge e ∧ v ∈ H.edge e := Iff.rfl
-
 /-- Every hyperedge induces a clique in `H.primalGraph`. -/
 theorem isClique_edge (H : Hypergraph V E) (e : E) :
     H.primalGraph.IsClique (H.edge e : Set V) := by
   intro u hu v hv hne
   exact ⟨hne, e, hu, hv⟩
 
-/-- Restricting hyperedges yields a subgraph of `primalGraph`. -/
-theorem primalGraph_restrictEdges_le (H : Hypergraph V E) (f : E' → E) :
-    (H.restrictEdges f).primalGraph ≤ H.primalGraph := by
-  intro u v ⟨hne, e', hu, hv⟩
-  exact ⟨hne, f e', hu, hv⟩
-
 /-- Maximum hyperedge size (rank / uniformity bound) of a hypergraph with finitely many edges. -/
 @[expose] def rank (H : Hypergraph V E) [Fintype E] : ℕ :=
   Finset.univ.sup fun e => (H.edge e).card
 
-theorem card_edge_le_rank (H : Hypergraph V E) [Fintype E] (e : E) :
-    (H.edge e).card ≤ H.rank :=
-  Finset.le_sup (f := fun e => (H.edge e).card) (Finset.mem_univ e)
-
-theorem rank_induce_le [DecidableEq V] (H : Hypergraph V E) [Fintype E] (U : Finset V) :
-    (H.induce U).rank ≤ H.rank :=
-  Finset.sup_le fun e _ =>
-    (Finset.card_le_card Finset.inter_subset_left).trans (H.card_edge_le_rank e)
-
 /-- Vertex degree in `H`: number of hyperedges containing `v`. -/
 @[expose] def degree (H : Hypergraph V E) [Fintype E] [DecidableEq V] (v : V) : ℕ :=
   (Finset.univ.filter fun e : E => v ∈ H.edge e).card
-
-theorem degree_eq_sum (H : Hypergraph V E) [Fintype E] [DecidableEq V] (v : V) :
-    H.degree v = ∑ e : E, if v ∈ H.edge e then 1 else 0 := by
-  simp only [degree, Finset.sum_boole, Nat.cast_id]
 
 /-- Vertex-hyperedge incidence matrix over `K`: `1` if `v ∈ H.edge e` and `0` otherwise. -/
 @[expose] def incidenceMatrix (H : Hypergraph V E) (K : Type*) [Zero K] [One K]
@@ -191,11 +148,6 @@ theorem degree_eq_sum (H : Hypergraph V E) [Fintype E] [DecidableEq V] (v : V) :
 @[expose] def cooccurrenceMatrix (H : Hypergraph V E) (K : Type*) [Fintype E] [CommSemiring K]
     [DecidableEq V] : Matrix V V K :=
   (H.incidenceMatrix K)ᵀ * H.incidenceMatrix K
-
-theorem cooccurrenceMatrix_isSymm (H : Hypergraph V E) (K : Type*) [Fintype E] [CommSemiring K]
-    [DecidableEq V] : (H.cooccurrenceMatrix K).IsSymm := by
-  ext u v
-  simp only [cooccurrenceMatrix, Matrix.transpose_apply, Matrix.mul_apply, mul_comm]
 
 theorem cooccurrenceMatrix_apply (H : Hypergraph V E) (K : Type*) [Fintype E] [CommSemiring K]
     [DecidableEq V] (u v : V) :
@@ -213,16 +165,6 @@ theorem cooccurrenceMatrix_apply (H : Hypergraph V E) (K : Type*) [Fintype E] [C
 hyperedge of `H`. -/
 @[expose] def SupportedOn (H : Hypergraph V E) {K : Type*} [Zero K] (M : Matrix V V K) : Prop :=
   ∀ ⦃u v : V⦄, u ≠ v → M u v ≠ 0 → ∃ e : E, u ∈ H.edge e ∧ v ∈ H.edge e
-
-theorem primalAdjMatrix_supportedOn (H : Hypergraph V E) (K : Type*) [Semiring K]
-    [DecidableRel H.primalGraph.Adj] :
-    H.SupportedOn (H.primalGraph.adjMatrix K) := by
-  intro u v hne hnz
-  by_cases hadj : H.primalGraph.Adj u v
-  · exact hadj.2
-  · exfalso
-    apply hnz
-    simp only [SimpleGraph.adjMatrix_apply, hadj, ↓reduceIte]
 
 theorem cooccurrenceMatrix_supportedOn (H : Hypergraph V E) (K : Type*) [Fintype E]
     [CommSemiring K] [DecidableEq V] :
@@ -243,16 +185,11 @@ end Hypergraph
 
 section KWayCuts
 
-variable {V : Type uV} {E : Type uE} {k k' : ℕ}
+variable {V : Type uV} {E : Type uE} {k : ℕ}
 
 /-- Two-way partition indicator induced by a vertex subset `S`. -/
 @[expose] def twoWayCut [DecidableEq V] (S : Finset V) (v : V) : Fin 2 :=
   if v ∈ S then 0 else 1
-
-@[simp] theorem twoWayCut_eq_zero_iff [DecidableEq V] (S : Finset V) (v : V) :
-    twoWayCut S v = 0 ↔ v ∈ S := by
-  unfold twoWayCut
-  split_ifs with hv <;> simp [hv]
 
 /-- The `c`-th part of a `k`-way vertex partition `π : V → Fin k`. -/
 @[expose] def part [Fintype V] (π : V → Fin k) (c : Fin k) : Finset V :=
@@ -290,7 +227,7 @@ instance (H : Hypergraph V E) (π : V → Fin k) (e : E) : Decidable (Crosses H 
 @[expose] def kWaySplitCost (H : Hypergraph V E) [Fintype E] (π : V → Fin k) : ℕ :=
   ∑ e : E, edgeSplitCount H π e
 
-theorem crosses_iff_two_le_card_image (H : Hypergraph V E) (π : V → Fin k) (e : E) :
+private theorem crosses_iff_two_le_card_image (H : Hypergraph V E) (π : V → Fin k) (e : E) :
     Crosses H π e ↔ 2 ≤ ((H.edge e).image π).card := by
   constructor
   · rintro ⟨u, hu, v, hv, hne⟩
@@ -302,7 +239,7 @@ theorem crosses_iff_two_le_card_image (H : Hypergraph V E) (π : V → Fin k) (e
     obtain ⟨v, hv, rfl⟩ := Finset.mem_image.mp hc₂
     exact ⟨u, hu, v, hv, hne⟩
 
-theorem crosses_iff_one_le_edgeSplitCount (H : Hypergraph V E) (π : V → Fin k) (e : E) :
+private theorem crosses_iff_one_le_edgeSplitCount (H : Hypergraph V E) (π : V → Fin k) (e : E) :
     Crosses H π e ↔ 1 ≤ edgeSplitCount H π e := by
   rw [crosses_iff_two_le_card_image, edgeSplitCount]
   omega
@@ -322,7 +259,7 @@ theorem crosses_twoWayCut_iff [Fintype V] [DecidableEq V] (H : Hypergraph V E)
     refine ⟨u, hu, v, hv, ?_⟩
     simp [twoWayCut, huS, hvS]
 
-theorem edgeSplitCount_le_pred (H : Hypergraph V E) (π : V → Fin k) (e : E) :
+private theorem edgeSplitCount_le_pred (H : Hypergraph V E) (π : V → Fin k) (e : E) :
     edgeSplitCount H π e ≤ k - 1 := by
   unfold edgeSplitCount
   have hle : ((H.edge e).image π).card ≤ k := by
@@ -359,40 +296,13 @@ theorem kWaySplitCost_le_mul_kWayCutSize (H : Hypergraph V E) [Fintype E] (π : 
     _ = (k - 1) * kWayCutSize H π := by
         simp only [Finset.sum_const, smul_eq_mul, kWayCutSize, mul_comm]
 
-theorem kWaySplitCost_eq_kWayCutSize_two (H : Hypergraph V E) [Fintype E] (π : V → Fin 2) :
-    kWaySplitCost H π = kWayCutSize H π := by
-  have h1 := kWayCutSize_le_kWaySplitCost H π
-  have h2 := kWaySplitCost_le_mul_kWayCutSize H π
-  omega
-
-/-- Coarsening a partition along `f : Fin k → Fin k'` preserves non-crossing hyperedges. -/
-theorem Crosses.of_comp {H : Hypergraph V E} {π : V → Fin k} (f : Fin k → Fin k') {e : E}
-    (h : Crosses H (f ∘ π) e) : Crosses H π e := by
-  obtain ⟨u, hu, v, hv, hne⟩ := h
-  exact ⟨u, hu, v, hv, fun heq => hne (congrArg f heq)⟩
-
-theorem kWayCutSize_comp_le (H : Hypergraph V E) [Fintype E] (π : V → Fin k) (f : Fin k → Fin k') :
-    kWayCutSize H (f ∘ π) ≤ kWayCutSize H π :=
-  Finset.card_le_card fun _ he =>
-    (mem_crossEdges H π _).mpr ((mem_crossEdges H (f ∘ π) _).mp he).of_comp
-
-theorem kWaySplitCost_comp_le (H : Hypergraph V E) [Fintype E] (π : V → Fin k)
-    (f : Fin k → Fin k') :
-    kWaySplitCost H (f ∘ π) ≤ kWaySplitCost H π := by
-  refine Finset.sum_le_sum fun e _ => ?_
-  unfold edgeSplitCount
-  have him : ((H.edge e).image (f ∘ π)) = ((H.edge e).image π).image f := by
-    rw [Finset.image_image]
-  rw [him]
-  exact Nat.sub_le_sub_right Finset.card_image_le 1
-
 end KWayCuts
 
 /-! ### Section 3: Hypergraph `k`-way cut-rank and separator rank bounds -/
 
 section CutRankAPI
 
-variable {V : Type uV} {E : Type uE} {K : Type*} [Field K] {k k' : ℕ}
+variable {V : Type uV} {E : Type uE} {K : Type*} [Field K] {k : ℕ}
 
 /-- Crossing-edge incidence rank of `H` under `k`-way partition `π` over field `K`: the rank of
 the incidence matrix restricted to hyperedges crossing `π`. -/
@@ -406,51 +316,9 @@ between hyperedges meeting part `c` and vertices outside part `c`. -/
     [Field K] (π : V → Fin k) (c : Fin k) : ℕ :=
   (H.incidenceMatrix K).blockRank {e | ∃ v ∈ H.edge e, π v = c} {v | π v ≠ c}
 
-/-- Sum of part-boundary incidence cut-ranks across all `k` parts. -/
-@[expose] noncomputable def sumPartBoundaryIncRank [DecidableEq V] (H : Hypergraph V E)
-    (K : Type*) [Field K] (π : V → Fin k) : ℕ :=
-  ∑ c : Fin k, partBoundaryIncRank H K π c
-
-/-- Maximum of part-boundary incidence cut-ranks across all `k` parts. -/
-@[expose] noncomputable def maxPartBoundaryIncRank [DecidableEq V] (H : Hypergraph V E)
-    (K : Type*) [Field K] (π : V → Fin k) : ℕ :=
-  Finset.univ.sup fun c : Fin k => partBoundaryIncRank H K π c
-
-/-- Sum of matrix cut-ranks `∑ c, M.cutRank {v | π v = c}` across a `k`-way partition `π`. -/
-@[expose] noncomputable def kWayMatrixCutRankSum (M : Matrix V V K) (π : V → Fin k) : ℕ :=
-  ∑ c : Fin k, M.cutRank {v | π v = c}
-
 /-- Maximum matrix cut-rank `sup c, M.cutRank {v | π v = c}` across a `k`-way partition `π`. -/
 @[expose] noncomputable def kWayMatrixCutRankMax (M : Matrix V V K) (π : V → Fin k) : ℕ :=
   Finset.univ.sup fun c : Fin k => M.cutRank {v | π v = c}
-
-/-- Rank of the off-diagonal block of `M` between parts `c₁` and `c₂` of `π`. -/
-@[expose] noncomputable def crossBlockRank (M : Matrix V V K) (π : V → Fin k) (c₁ c₂ : Fin k) :
-    ℕ :=
-  M.blockRank {v | π v = c₁} {v | π v = c₂}
-
-theorem partBoundaryIncRank_le_maxPartBoundaryIncRank [DecidableEq V] (H : Hypergraph V E)
-    (K : Type*) [Field K] (π : V → Fin k) (c : Fin k) :
-    partBoundaryIncRank H K π c ≤ maxPartBoundaryIncRank H K π :=
-  Finset.le_sup (f := fun c => partBoundaryIncRank H K π c) (Finset.mem_univ c)
-
-theorem maxPartBoundaryIncRank_le_sumPartBoundaryIncRank [DecidableEq V] (H : Hypergraph V E)
-    (K : Type*) [Field K] (π : V → Fin k) :
-    maxPartBoundaryIncRank H K π ≤ sumPartBoundaryIncRank H K π :=
-  Finset.sup_le fun c _ =>
-    Finset.single_le_sum (f := fun c => partBoundaryIncRank H K π c)
-      (fun _ _ => Nat.zero_le _) (Finset.mem_univ c)
-
-theorem kWayMatrixCutRankMax_le_sum (M : Matrix V V K) (π : V → Fin k) :
-    kWayMatrixCutRankMax M π ≤ kWayMatrixCutRankSum M π :=
-  Finset.sup_le fun c _ =>
-    Finset.single_le_sum (f := fun c => M.cutRank {v | π v = c})
-      (fun _ _ => Nat.zero_le _) (Finset.mem_univ c)
-
-theorem crossBlockRank_le_cutRank [Finite V] (M : Matrix V V K) (π : V → Fin k) {c₁ c₂ : Fin k}
-    (hne : c₁ ≠ c₂) :
-    crossBlockRank M π c₁ c₂ ≤ M.cutRank {v | π v = c₁} :=
-  M.blockRank_mono_right {v | π v = c₁} fun _ hv h => hne (h.symm.trans hv)
 
 /-- Dropping rows that vanish identically on columns `T` preserves `blockRank`. -/
 private theorem blockRank_eq_of_zero_rows {m n : Type*} [Finite n] (M : Matrix m n K)
@@ -469,47 +337,8 @@ private theorem blockRank_eq_of_zero_rows {m n : Type*} [Finite n] (M : Matrix m
   · rintro _ ⟨⟨i, hi⟩, rfl⟩
     exact ⟨⟨i, hS hi⟩, rfl⟩
 
-/-- `blockRank` is subadditive across finite unions of row sets. -/
-private theorem blockRank_biUnion_left_le {m n ι : Type*} [Finite n] (M : Matrix m n K)
-    (s : Finset ι) (S : ι → Set m) (T : Set n) :
-    M.blockRank (⋃ i ∈ s, S i) T ≤ ∑ i ∈ s, M.blockRank (S i) T := by
-  classical
-  induction s using Finset.induction with
-  | empty =>
-    simp only [Finset.notMem_empty, Set.iUnion_of_empty, Set.iUnion_empty, Finset.sum_empty]
-    have hbot : Submodule.span K
-        (Set.range (M.submatrix ((↑) : (∅ : Set m) → m) ((↑) : T → n)).row) = ⊥ := by
-      rw [Submodule.span_eq_bot]
-      rintro _ ⟨⟨_, hi⟩, _⟩
-      exact False.elim hi
-    rw [Matrix.blockRank, hbot, finrank_bot]
-  | @insert i s' his ih =>
-    rw [Finset.sum_insert his]
-    have hun : (⋃ j ∈ insert i s', S j) = S i ∪ ⋃ j ∈ s', S j := by
-      ext x; simp only [Set.mem_iUnion, Finset.mem_insert, Set.mem_union, exists_prop]
-      exact ⟨fun ⟨j, hj, hxj⟩ => hj.elim (fun h => Or.inl (h ▸ hxj)) fun h => Or.inr ⟨j, h, hxj⟩,
-        fun h => h.elim (fun h => ⟨i, Or.inl rfl, h⟩) fun ⟨j, hj, hxj⟩ => ⟨j, Or.inr hj, hxj⟩⟩
-    have hspan :
-        Submodule.span K (Set.range (M.submatrix ((↑) : ↥(S i ∪ ⋃ j ∈ s', S j) → m)
-          ((↑) : T → n)).row) ≤
-        Submodule.span K (Set.range (M.submatrix ((↑) : S i → m) ((↑) : T → n)).row) ⊔
-          Submodule.span K
-            (Set.range (M.submatrix ((↑) : ↥(⋃ j ∈ s', S j) → m) ((↑) : T → n)).row) := by
-      rw [Submodule.span_le]
-      rintro _ ⟨⟨x, hx⟩, rfl⟩
-      rcases hx with hx1 | hx2
-      · exact Submodule.mem_sup_left (Submodule.subset_span ⟨⟨x, hx1⟩, rfl⟩)
-      · exact Submodule.mem_sup_right (Submodule.subset_span ⟨⟨x, hx2⟩, rfl⟩)
-    have hsub := Submodule.finrank_mono hspan
-    have hadd := Submodule.finrank_add_le_finrank_add_finrank
-      (Submodule.span K (Set.range (M.submatrix ((↑) : S i → m) ((↑) : T → n)).row))
-      (Submodule.span K (Set.range (M.submatrix ((↑) : ↥(⋃ j ∈ s', S j) → m) ((↑) : T → n)).row))
-    rw [← Matrix.blockRank, ← Matrix.blockRank] at hadd
-    rw [hun, Matrix.blockRank]
-    exact (hsub.trans hadd).trans (Nat.add_le_add_left ih _)
-
 /-- Only crossing hyperedges contribute nonzero rows to `partBoundaryIncRank`. -/
-theorem partBoundaryIncRank_eq_crossEdges [Finite V] [DecidableEq V] (H : Hypergraph V E)
+private theorem partBoundaryIncRank_eq_crossEdges [Finite V] [DecidableEq V] (H : Hypergraph V E)
     (K : Type*) [Field K] (π : V → Fin k) (c : Fin k) :
     partBoundaryIncRank H K π c =
       (H.incidenceMatrix K).blockRank {e | Crosses H π e ∧ ∃ v ∈ H.edge e, π v = c}
@@ -536,81 +365,6 @@ theorem crossIncRank_le_kWayCutSize [Fintype E] [DecidableEq V] (H : Hypergraph 
         congr 1
         ext e
         simp only [Set.mem_ofPred_eq, Finset.coe_filter, Finset.mem_univ, true_and]
-
-theorem crossIncRank_comp_le [Finite V] [DecidableEq V] (H : Hypergraph V E) (K : Type*)
-    [Field K] (π : V → Fin k) (f : Fin k → Fin k') :
-    crossIncRank H K (f ∘ π) ≤ crossIncRank H K π :=
-  (H.incidenceMatrix K).blockRank_mono_left _ fun _ h => h.of_comp
-
-/-- Coarsening subadditivity of `partBoundaryIncRank` across merged parts. -/
-theorem partBoundaryIncRank_comp_le_sum [Finite V] [DecidableEq V] (H : Hypergraph V E)
-    (K : Type*) [Field K] (π : V → Fin k) (f : Fin k → Fin k') (c' : Fin k') :
-    partBoundaryIncRank H K (f ∘ π) c' ≤
-      ∑ c ∈ Finset.univ.filter (fun c => f c = c'), partBoundaryIncRank H K π c := by
-  let S : Fin k → Set E := fun c => {e | ∃ v ∈ H.edge e, π v = c}
-  have hrow : {e | ∃ v ∈ H.edge e, (f ∘ π) v = c'} ⊆
-      ⋃ c ∈ Finset.univ.filter (fun c => f c = c'), S c := by
-    rintro e ⟨v, hv, hfv⟩
-    exact Set.mem_iUnion₂.mpr ⟨π v, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfv⟩, v, hv, rfl⟩
-  have h1 : partBoundaryIncRank H K (f ∘ π) c' ≤
-      (H.incidenceMatrix K).blockRank (⋃ c ∈ Finset.univ.filter (fun c => f c = c'), S c)
-        {v | (f ∘ π) v ≠ c'} :=
-    (H.incidenceMatrix K).blockRank_mono_left _ hrow
-  have h2 := blockRank_biUnion_left_le (H.incidenceMatrix K)
-    (Finset.univ.filter (fun c => f c = c')) S {v | (f ∘ π) v ≠ c'}
-  have h3 : (∑ c ∈ Finset.univ.filter (fun c => f c = c'),
-        (H.incidenceMatrix K).blockRank (S c) {v | (f ∘ π) v ≠ c'}) ≤
-      ∑ c ∈ Finset.univ.filter (fun c => f c = c'), partBoundaryIncRank H K π c := by
-    refine Finset.sum_le_sum fun c hc => ?_
-    refine (H.incidenceMatrix K).blockRank_mono_right _ fun v hv hvc => ?_
-    exact hv ((Finset.mem_filter.mp hc).2 ▸ congrArg f hvc)
-  exact h1.trans (h2.trans h3)
-
-theorem sumPartBoundaryIncRank_comp_le [Finite V] [DecidableEq V] (H : Hypergraph V E)
-    (K : Type*) [Field K] (π : V → Fin k) (f : Fin k → Fin k') :
-    sumPartBoundaryIncRank H K (f ∘ π) ≤ sumPartBoundaryIncRank H K π := by
-  calc sumPartBoundaryIncRank H K (f ∘ π)
-      ≤ ∑ c' : Fin k', ∑ c ∈ Finset.univ.filter (fun c => f c = c'),
-          partBoundaryIncRank H K π c :=
-        Finset.sum_le_sum fun c' _ => partBoundaryIncRank_comp_le_sum H K π f c'
-    _ = sumPartBoundaryIncRank H K π := by
-        rw [Finset.sum_fiberwise (Finset.univ : Finset (Fin k)) f
-          (fun c => partBoundaryIncRank H K π c)]
-        rfl
-
-/-- Union subadditivity of `Matrix.cutRank` over finite families of vertex sets. -/
-theorem cutRank_biUnion_le_sum [Finite V] {ι : Type*} (M : Matrix V V K)
-    (s : Finset ι) (S : ι → Set V) :
-    M.cutRank (⋃ i ∈ s, S i) ≤ ∑ i ∈ s, M.cutRank (S i) := by
-  have h1 := blockRank_biUnion_left_le M s S (⋃ i ∈ s, S i)ᶜ
-  have h2 : (∑ i ∈ s, M.blockRank (S i) (⋃ j ∈ s, S j)ᶜ) ≤ ∑ i ∈ s, M.cutRank (S i) :=
-    Finset.sum_le_sum fun i hi => M.blockRank_mono_right _ <|
-      Set.compl_subset_compl.mpr fun _ hx => Set.mem_iUnion.mpr ⟨i, Set.mem_iUnion.mpr ⟨hi, hx⟩⟩
-  exact h1.trans h2
-
-/-- Coarsening a `k`-way partition never increases `kWayMatrixCutRankSum`. -/
-theorem kWayMatrixCutRankSum_comp_le [Finite V] (M : Matrix V V K) (π : V → Fin k)
-    (f : Fin k → Fin k') :
-    kWayMatrixCutRankSum M (f ∘ π) ≤ kWayMatrixCutRankSum M π := by
-  classical
-  have heq : ∀ c' : Fin k',
-      ({v | (f ∘ π) v = c'} : Set V) =
-        ⋃ c ∈ Finset.univ.filter (fun c => f c = c'), {v | π v = c} := by
-    intro c'
-    ext v
-    simp only [Function.comp_apply, Set.mem_ofPred_eq, Set.mem_iUnion, Finset.mem_filter,
-      Finset.mem_univ, true_and]
-    exact ⟨fun h => ⟨π v, h, rfl⟩, fun ⟨c, hc, hvc⟩ => hvc ▸ hc⟩
-  calc kWayMatrixCutRankSum M (f ∘ π)
-      = ∑ c' : Fin k', M.cutRank (⋃ c ∈ Finset.univ.filter (fun c => f c = c'),
-          {v | π v = c}) := Finset.sum_congr rfl fun c' _ => by rw [heq c']
-    _ ≤ ∑ c' : Fin k', ∑ c ∈ Finset.univ.filter (fun c => f c = c'),
-          M.cutRank {v | π v = c} :=
-        Finset.sum_le_sum fun c' _ => cutRank_biUnion_le_sum M _ _
-    _ = kWayMatrixCutRankSum M π := by
-        rw [Finset.sum_fiberwise (Finset.univ : Finset (Fin k)) f
-          (fun c => M.cutRank {v | π v = c})]
-        rfl
 
 /-- Co-occurrence cut-rank of any part is bounded above by its part-boundary incidence rank. -/
 theorem cooccurrenceMatrix_cutRank_le_partBoundaryIncRank [Finite V] [Fintype E] [DecidableEq V]
@@ -696,7 +450,7 @@ end CutRankAPI
 
 namespace Hypergraph
 
-variable {V : Type uV} {E : Type uE} {ι : Type uι} {κ : Type uκ}
+variable {V : Type uV} {E : Type uE} {ι : Type uι}
 
 /-- A treewidth bag decomposition of a hypergraph `H` indexed by a tree on `ι`: every vertex
 lies in some bag, every hyperedge is contained in some bag, and the bags containing each vertex
@@ -773,70 +527,11 @@ bag decomposition using `exists_subset_bag_of_isClique`. -/
   · rw [SimpleGraph.TreeDecomposition.width_le_iff]
     exact fun t => (ofSimpleGraph D).card_bag_le t
 
-/-- Reindex the tree nodes of a bag decomposition along an equivalence `ι ≃ κ`. -/
-@[expose] def reindex (D : H.BagDecomposition ι) (e : ι ≃ κ) : H.BagDecomposition κ :=
-  let D' := D.toSimpleGraph.reindex e
-  { tree := D'.tree
-    isTree := D'.isTree
-    bag := D'.bag
-    exists_mem_bag := D'.exists_mem_bag
-    exists_edge_subset_bag := fun ed =>
-      let ⟨t, ht⟩ := D.exists_edge_subset_bag ed
-      ⟨e t, fun _ hv => by
-        simp only [D', SimpleGraph.TreeDecomposition.reindex_bag, Equiv.symm_apply_apply]
-        exact ht hv⟩
-    preconnected_bag := D'.preconnected_bag }
-
-@[simp] theorem width_reindex [Fintype ι] [Fintype κ] (D : H.BagDecomposition ι) (e : ι ≃ κ) :
-    (D.reindex e).width = D.width := by
-  apply le_antisymm
-  · rw [width_le_iff]
-    intro k
-    simpa [reindex, toSimpleGraph] using D.card_bag_le (e.symm k)
-  · rw [width_le_iff]
-    intro i
-    simpa [reindex, toSimpleGraph] using (D.reindex e).card_bag_le (e i)
-
-/-- Single-bag decomposition of a hypergraph on a finite vertex type. -/
-@[expose] def singleBag [Fintype V] (H : Hypergraph V E) : H.BagDecomposition (Fin 1) where
-  tree := ⊥
-  isTree := SimpleGraph.IsTree.of_subsingleton
-  bag _ := Finset.univ
-  exists_mem_bag _ := ⟨0, Finset.mem_univ _⟩
-  exists_edge_subset_bag _ := ⟨0, Finset.subset_univ _⟩
-  preconnected_bag _ a b := by rw [Subsingleton.elim a b]
-
-@[simp] theorem width_singleBag [Fintype V] (H : Hypergraph V E) :
-    (singleBag H).width = Fintype.card V - 1 := by
-  simp only [width, singleBag, Finset.univ_unique, Fin.default_eq_zero, Finset.sup_singleton,
-    Finset.card_univ]
-
-/-- Restrict a bag decomposition to a reindexed subfamily of hyperedges. -/
-@[expose] def restrictEdges {E' : Type*} (D : H.BagDecomposition ι) (f : E' → E) :
-    (H.restrictEdges f).BagDecomposition ι where
-  tree := D.tree
-  isTree := D.isTree
-  bag := D.bag
-  exists_mem_bag := D.exists_mem_bag
-  exists_edge_subset_bag e' := D.exists_edge_subset_bag (f e')
-  preconnected_bag := D.preconnected_bag
-
-@[simp] theorem width_restrictEdges {E' : Type*} [Fintype ι] (D : H.BagDecomposition ι)
-    (f : E' → E) :
-    (D.restrictEdges f).width = D.width := rfl
-
 end BagDecomposition
-
-/-- Extended treewidth of a hypergraph `H` (defined as `H.primalGraph.etreewidth`). -/
-@[expose] noncomputable def etreewidth (H : Hypergraph V E) : ℕ∞ :=
-  H.primalGraph.etreewidth
 
 /-- Treewidth of a finite hypergraph `H` (defined as `H.primalGraph.treewidth`). -/
 @[expose] noncomputable def treewidth (H : Hypergraph V E) : ℕ :=
   H.primalGraph.treewidth
-
-theorem etreewidth_eq_top_iff (H : Hypergraph V E) : H.etreewidth = ⊤ ↔ Infinite V :=
-  H.primalGraph.etreewidth_eq_top_iff
 
 theorem treewidth_le_width [Finite V] [Fintype ι] {H : Hypergraph V E}
     (D : H.BagDecomposition ι) : H.treewidth ≤ D.width := by
@@ -849,17 +544,6 @@ theorem exists_width_eq_treewidth [Finite V] (H : Hypergraph V E) :
   exact ⟨n, BagDecomposition.ofSimpleGraph D,
     by rw [BagDecomposition.width_ofSimpleGraph, hD]; rfl⟩
 
-theorem treewidth_le_iff [Finite V] (H : Hypergraph V E) {w : ℕ} :
-    H.treewidth ≤ w ↔ ∃ n, ∃ D : H.BagDecomposition (Fin n), D.width ≤ w := by
-  refine ⟨fun h => ?_, fun ⟨_, D, hD⟩ => (treewidth_le_width D).trans hD⟩
-  obtain ⟨n, D, hD⟩ := H.exists_width_eq_treewidth
-  exact ⟨n, D, hD.trans_le h⟩
-
-theorem treewidth_le_card [Fintype V] (H : Hypergraph V E) :
-    H.treewidth ≤ Fintype.card V - 1 :=
-  (treewidth_le_width (BagDecomposition.singleBag H)).trans_eq
-    (BagDecomposition.width_singleBag H)
-
 /-- Every hyperedge has size at most `H.treewidth + 1`. -/
 theorem rank_sub_one_le_treewidth [Finite V] [Fintype E] (H : Hypergraph V E) :
     H.rank - 1 ≤ H.treewidth := by
@@ -868,10 +552,6 @@ theorem rank_sub_one_le_treewidth [Finite V] [Fintype E] (H : Hypergraph V E) :
     obtain ⟨t, ht⟩ := D.exists_edge_subset_bag e
     exact (Finset.card_le_card ht).trans (D.card_bag_le t)
   omega
-
-theorem treewidth_restrictEdges_le [Finite V] (H : Hypergraph V E) {E' : Type*} (f : E' → E) :
-    (H.restrictEdges f).treewidth ≤ H.treewidth :=
-  SimpleGraph.treewidth_mono (H.primalGraph_restrictEdges_le f)
 
 end Hypergraph
 
@@ -883,21 +563,21 @@ variable {V : Type uV} {E : Type uE} {ι : Type uι}
 
 open scoped Classical in
 /-- Vertices appearing strictly on the `u`-side of tree node `c` in bag decomposition `D`. -/
-@[expose] noncomputable def sideVerts [Fintype V] {H : Hypergraph V E}
+private noncomputable def sideVerts [Fintype V] {H : Hypergraph V E}
     (D : H.BagDecomposition ι) (u c : ι) : Finset V :=
   Finset.univ.filter fun v => v ∉ D.bag c ∧ ∃ t ∈ D.isTree.treeSide u c, v ∈ D.bag t
 
-theorem mem_sideVerts_iff [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposition ι)
+private theorem mem_sideVerts_iff [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposition ι)
     {u c : ι} {v : V} :
     v ∈ sideVerts D u c ↔ v ∉ D.bag c ∧ ∃ t ∈ D.isTree.treeSide u c, v ∈ D.bag t := by
   classical
   simp only [sideVerts, Finset.mem_filter, Finset.mem_univ, true_and]
 
-theorem disjoint_sideVerts_bag [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposition ι)
+private theorem disjoint_sideVerts_bag [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposition ι)
     (u c : ι) : Disjoint (sideVerts D u c) (D.bag c) :=
   Finset.disjoint_left.mpr fun _ hv => ((mem_sideVerts_iff D).mp hv).1
 
-theorem disjoint_sideVerts [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposition ι)
+private theorem disjoint_sideVerts [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposition ι)
     {c u u' : ι} (hu : D.tree.Adj c u) (hu' : D.tree.Adj c u') (hne : u ≠ u') :
     Disjoint (sideVerts D u c) (sideVerts D u' c) := by
   refine Finset.disjoint_left.mpr fun v hv hv' => ?_
@@ -907,7 +587,7 @@ theorem disjoint_sideVerts [Fintype V] {H : Hypergraph V E} (D : H.BagDecomposit
     Set.disjoint_left.mp (D.isTree.disjoint_treeSide_of_adj hu hu' hne).symm ht'
   exact hc (SimpleGraph.mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hu ht ht'_not hvt hvt').1
 
-theorem sdiff_bag_eq_biUnion_sideVerts [Fintype V] [Fintype ι] [DecidableEq V]
+private theorem sdiff_bag_eq_biUnion_sideVerts [Fintype V] [Fintype ι] [DecidableEq V]
     {H : Hypergraph V E} (D : H.BagDecomposition ι) [DecidableRel D.tree.Adj] (c : ι) :
     Finset.univ \ D.bag c =
       (D.tree.neighborFinset c).biUnion (fun u => sideVerts D u c) := by
@@ -928,7 +608,7 @@ theorem sdiff_bag_eq_biUnion_sideVerts [Fintype V] [Fintype ι] [DecidableEq V]
   · rintro ⟨_, _, hv, _⟩
     exact hv
 
-theorem edge_subset_of_mem_bag_or_treeSide [Fintype V] [DecidableEq V] {H : Hypergraph V E}
+private theorem edge_subset_of_mem_bag_or_treeSide [Fintype V] [DecidableEq V] {H : Hypergraph V E}
     (D : H.BagDecomposition ι) {c u : ι} (e : E)
     {t : ι} (ht_sub : H.edge e ⊆ D.bag t) (ht_side : t ∈ D.isTree.treeSide u c) :
     H.edge e ⊆ sideVerts D u c ∪ D.bag c := by
@@ -936,67 +616,6 @@ theorem edge_subset_of_mem_bag_or_treeSide [Fintype V] [DecidableEq V] {H : Hype
   by_cases hvc : v ∈ D.bag c
   · exact Finset.mem_union_right _ hvc
   · exact Finset.mem_union_left _ ((mem_sideVerts_iff D).mpr ⟨hvc, t, ht_side, ht_sub hv⟩)
-
-private noncomputable def weightedDistPot [Fintype V] {H : Hypergraph V E}
-    (D : H.BagDecomposition ι) (w : V → ℕ) (home : V → ι) (t : ι) : ℕ :=
-  ∑ v : V, w v * (D.isTree.pathTo (home v) t).length
-
-open scoped Classical in
-private theorem weightedDistPot_edge_identity [Fintype V] {H : Hypergraph V E}
-    (D : H.BagDecomposition ι) (w : V → ℕ) (home : V → ι) {c u : ι} (hcu : D.tree.Adj c u) :
-    weightedDistPot D w home u +
-        (∑ v : V, if home v ∈ D.isTree.treeSide u c then w v else 0) =
-      weightedDistPot D w home c +
-        (∑ v : V, if home v ∈ D.isTree.treeSide u c then 0 else w v) := by
-  classical
-  have hstep : ∀ v : V,
-      w v * (D.isTree.pathTo (home v) u).length +
-          (if home v ∈ D.isTree.treeSide u c then w v else 0) =
-        w v * (D.isTree.pathTo (home v) c).length +
-          (if home v ∈ D.isTree.treeSide u c then 0 else w v) := by
-    intro v
-    rcases (D.isTree.adj_iff_parent (home v)).mp hcu with ⟨hcw, rfl⟩ | ⟨huw, rfl⟩
-    · have hlen := D.isTree.length_pathTo_parent (home v) hcw
-      have hmem : home v ∈ D.isTree.treeSide (D.isTree.parent (home v) c) c := by
-        rw [SimpleGraph.IsTree.mem_treeSide]; omega
-      simp only [hmem, ↓reduceIte]
-      rw [← hlen, Nat.mul_add, Nat.mul_one, add_zero]
-    · have hlen := D.isTree.length_pathTo_parent (home v) huw
-      have hnot : home v ∉ D.isTree.treeSide u (D.isTree.parent (home v) u) := by
-        rw [SimpleGraph.IsTree.mem_treeSide]; omega
-      simp only [hnot, ↓reduceIte]
-      rw [← hlen, Nat.mul_add, Nat.mul_one, add_zero]
-  have hsum := Finset.sum_congr rfl fun v (_ : v ∈ (Finset.univ : Finset V)) => hstep v
-  rwa [Finset.sum_add_distrib, Finset.sum_add_distrib] at hsum
-
-private theorem two_mul_sum_sideVerts_le_of_min [Fintype V] {H : Hypergraph V E}
-    (D : H.BagDecomposition ι) (w : V → ℕ) (home : V → ι)
-    (hhome : ∀ v, v ∈ D.bag (home v)) {c : ι}
-    (hcmin : ∀ t : ι, weightedDistPot D w home c ≤ weightedDistPot D w home t)
-    {u : ι} (hcu : D.tree.Adj c u) :
-    2 * (∑ v ∈ sideVerts D u c, w v) ≤ ∑ v : V, w v := by
-  classical
-  have hid := weightedDistPot_edge_identity D w home hcu
-  have hle : weightedDistPot D w home c ≤ weightedDistPot D w home u := hcmin u
-  have hpart : (∑ v : V, if home v ∈ D.isTree.treeSide u c then w v else 0) +
-      (∑ v : V, if home v ∈ D.isTree.treeSide u c then 0 else w v) = ∑ v : V, w v := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    by_cases hv : home v ∈ D.isTree.treeSide u c <;> simp [hv]
-  have hsub : ∀ v ∈ sideVerts D u c, home v ∈ D.isTree.treeSide u c := by
-    intro v hv
-    obtain ⟨hvc, t, ht, hvt⟩ := (mem_sideVerts_iff D).mp hv
-    by_contra hnot
-    exact hvc (SimpleGraph.mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hcu ht hnot hvt
-      (hhome v)).1
-  have hsum_le : ∑ v ∈ sideVerts D u c, w v ≤
-      ∑ v : V, if home v ∈ D.isTree.treeSide u c then w v else 0 := by
-    calc ∑ v ∈ sideVerts D u c, w v
-        = ∑ v ∈ sideVerts D u c, if home v ∈ D.isTree.treeSide u c then w v else 0 :=
-          Finset.sum_congr rfl fun v hv => (ite_eq_left (hsub v hv)).symm
-      _ ≤ ∑ v : V, if home v ∈ D.isTree.treeSide u c then w v else 0 :=
-          Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  omega
 
 /-- Partition a finite set of weighted pieces (each `≤ W / 2`, total `≤ W`) into two disjoint
 parts each of weight at most `2 W / 3`. -/
@@ -1073,16 +692,48 @@ theorem exists_balanced_bag_separator [Fintype V] [Finite ι] [DecidableEq V]
   have := Fintype.ofFinite ι
   have := Classical.decEq ι
   have := Classical.decRel D.tree.Adj
-  have : Nonempty ι := D.isTree.connected.nonempty
   let home : V → ι := fun v => Classical.choose (D.exists_mem_bag v)
   have hhome : ∀ v, v ∈ D.bag (home v) := fun v => Classical.choose_spec (D.exists_mem_bag v)
-  obtain ⟨c, -, hcmin⟩ := Finset.exists_min_image (Finset.univ : Finset ι)
-    (weightedDistPot D w home) Finset.univ_nonempty
+  let wTree : ι → ℕ := fun t => ∑ v ∈ Finset.univ.filter (fun v => home v = t), w v
+  obtain ⟨c, hc⟩ := SimpleGraph.exists_weighted_tree_centroid D.isTree wTree
+  have htot : ∑ t : ι, wTree t = ∑ v : V, w v :=
+    Finset.sum_fiberwise (Finset.univ : Finset V) home w
   let N := D.tree.neighborFinset c
   let f : ι → ℕ := fun u => ∑ v ∈ sideVerts D u c, w v
-  have hf_half : ∀ u ∈ N, 2 * f u ≤ ∑ v : V, w v := fun u hu =>
-    two_mul_sum_sideVerts_le_of_min D w home hhome (fun t => hcmin t (Finset.mem_univ t))
-      ((SimpleGraph.mem_neighborFinset D.tree c u).mp hu)
+  have hf_half : ∀ u ∈ N, 2 * f u ≤ ∑ v : V, w v := fun u hu => by
+    have hcu : D.tree.Adj c u := (SimpleGraph.mem_neighborFinset D.tree c u).mp hu
+    have hsub : ∀ v ∈ sideVerts D u c, home v ∈ D.isTree.treeSide u c := by
+      intro v hv
+      obtain ⟨hvc, t, ht, hvt⟩ := (mem_sideVerts_iff D).mp hv
+      by_contra hnot
+      exact hvc (SimpleGraph.mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hcu ht hnot hvt
+        (hhome v)).1
+    have hle : f u ≤ ∑ t ∈ Finset.univ.filter (fun t => t ∈ D.isTree.treeSide u c), wTree t := by
+      calc f u ≤ ∑ v ∈ Finset.univ.filter (fun v => home v ∈ D.isTree.treeSide u c), w v :=
+            Finset.sum_le_sum_of_subset fun v hv =>
+              Finset.mem_filter.mpr ⟨Finset.mem_univ v, hsub v hv⟩
+        _ = ∑ t ∈ Finset.univ.filter (fun t => t ∈ D.isTree.treeSide u c),
+              ∑ v ∈ (Finset.univ.filter (fun v => home v ∈ D.isTree.treeSide u c)).filter
+                (fun v => home v = t), w v :=
+            (Finset.sum_fiberwise_of_maps_to (g := home)
+              (fun v hv => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hv).2⟩)
+              w).symm
+        _ = ∑ t ∈ Finset.univ.filter (fun t => t ∈ D.isTree.treeSide u c), wTree t :=
+            Finset.sum_congr rfl fun t ht => Finset.sum_congr (by
+              ext v
+              simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+              exact ⟨fun h => h.2, fun h => ⟨h.symm ▸ (Finset.mem_filter.mp ht).2, h⟩⟩)
+              fun _ _ => rfl
+    have hcent := hc u hcu
+    rw [htot] at hcent
+    have hle' : f u ≤ ∑ t ∈ @Finset.filter ι (fun t => t ∈ D.isTree.treeSide u c)
+        (Classical.decPred _) Finset.univ, wTree t := by
+      convert hle
+    have hcent' : 2 * f u ≤ ∑ v : V, w v := by
+      calc 2 * f u ≤ 2 * ∑ t ∈ @Finset.filter ι (fun t => t ∈ D.isTree.treeSide u c)
+              (Classical.decPred _) Finset.univ, wTree t := Nat.mul_le_mul_left 2 hle'
+        _ ≤ ∑ v : V, w v := by convert hcent
+    exact hcent'
   have hdisj_N : (N : Set ι).PairwiseDisjoint (fun u => sideVerts D u c) := fun u hu u' hu' hne =>
     disjoint_sideVerts D ((SimpleGraph.mem_neighborFinset D.tree c u).mp hu)
       ((SimpleGraph.mem_neighborFinset D.tree c u').mp hu') hne
@@ -1147,33 +798,7 @@ theorem mem_compVerts_iff [Fintype V] [DecidableEq V] {H : Hypergraph V E}
   classical
   simp only [compVerts, Finset.mem_filter, Finset.mem_univ, true_and]
 
-theorem disjoint_compVerts [Fintype V] [DecidableEq V] {H : Hypergraph V E}
-    (D : H.BagDecomposition ι) (Q : Finset ι)
-    {C₁ C₂ : (D.tree.induce (Q : Set ι)ᶜ).ConnectedComponent} (hne : C₁ ≠ C₂) :
-    Disjoint (compVerts D Q C₁) (compVerts D Q C₂) := by
-  classical
-  refine Finset.disjoint_left.mpr fun v hv₁ hv₂ => ?_
-  simp only [compVerts, Finset.mem_filter, Finset.mem_univ, true_and] at hv₁ hv₂
-  obtain ⟨hvB, t₁, ht₁, hvt₁⟩ := hv₁
-  obtain ⟨_, t₂, ht₂, hvt₂⟩ := hv₂
-  obtain ⟨p⟩ := D.preconnected_bag v ⟨t₁.val, hvt₁⟩ ⟨t₂.val, hvt₂⟩
-  have hnotQ : ∀ x ∈ p.support, x.val ∉ Q := by
-    intro x _ hxQ
-    exact hvB (Finset.mem_biUnion.mpr ⟨x.val, hxQ, x.property⟩)
-  let q : (D.tree.induce (Q : Set ι)ᶜ).Walk t₁ t₂ :=
-    (p.map (SimpleGraph.Embedding.induce {t | v ∈ D.bag t}).toHom).induce (Q : Set ι)ᶜ
-      fun x hx => by
-        rw [SimpleGraph.Walk.support_map, List.mem_map] at hx
-        obtain ⟨x', hx', rfl⟩ := hx
-        exact hnotQ x' hx'
-  have hreach : (D.tree.induce (Q : Set ι)ᶜ).Reachable t₁ t₂ := ⟨q⟩
-  have hmk₁ : (D.tree.induce (Q : Set ι)ᶜ).connectedComponentMk t₁ = C₁ :=
-    (SimpleGraph.ConnectedComponent.mem_supp_iff _ _).mp ht₁
-  have hmk₂ : (D.tree.induce (Q : Set ι)ᶜ).connectedComponentMk t₂ = C₂ :=
-    (SimpleGraph.ConnectedComponent.mem_supp_iff _ _).mp ht₂
-  exact hne (hmk₁.symm.trans ((SimpleGraph.ConnectedComponent.sound hreach).trans hmk₂))
-
-theorem bagUnion_separates_edge [Fintype V] [DecidableEq V] {H : Hypergraph V E}
+private theorem bagUnion_separates_edge [Fintype V] [DecidableEq V] {H : Hypergraph V E}
     (D : H.BagDecomposition ι) (Q : Finset ι) (e : E) :
     H.edge e ⊆ Q.biUnion D.bag ∨
       ∃ C : (D.tree.induce (Q : Set ι)ᶜ).ConnectedComponent,

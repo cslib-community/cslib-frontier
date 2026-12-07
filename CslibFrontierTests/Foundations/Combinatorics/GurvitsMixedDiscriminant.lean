@@ -202,12 +202,12 @@ example : crown4.permanent = 9 ∧
 private def indefA : Matrix (Fin 3) (Fin 3) ℝ := Matrix.diagonal ![1, -1, 0]
 
 example : indefA.IsSymm ∧ ¬indefA.PosSemidef ∧
-    Matrix.mixedDiscriminant (Matrix.appendPair (fun _ : Fin 1 => (1 : Matrix (Fin 3) (Fin 3) ℝ))
-        indefA indefA) *
-      Matrix.mixedDiscriminant (Matrix.appendPair (fun _ : Fin 1 => (1 : Matrix (Fin 3) (Fin 3) ℝ))
-        (1 : Matrix (Fin 3) (Fin 3) ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ)) ≤
-      (Matrix.mixedDiscriminant (Matrix.appendPair
-        (fun _ : Fin 1 => (1 : Matrix (Fin 3) (Fin 3) ℝ)) indefA 1)) ^ 2 := by
+    Matrix.mixedDiscriminant (Fin.snoc (Fin.snoc
+        (fun _ : Fin 1 => (1 : Matrix (Fin 3) (Fin 3) ℝ)) indefA) indefA) *
+      Matrix.mixedDiscriminant (Fin.snoc (Fin.snoc
+        (fun _ : Fin 1 => (1 : Matrix (Fin 3) (Fin 3) ℝ)) 1) 1) ≤
+      (Matrix.mixedDiscriminant (Fin.snoc (Fin.snoc
+        (fun _ : Fin 1 => (1 : Matrix (Fin 3) (Fin 3) ℝ)) indefA) 1)) ^ 2 := by
   refine ⟨Matrix.isSymm_diagonal _, ?_, ?_⟩
   · intro hpsd
     have hdiag := Matrix.posSemidef_diagonal_iff.mp hpsd 1
@@ -221,14 +221,14 @@ example : indefA.IsSymm ∧ ¬indefA.PosSemidef ∧
 
 example :
     (Matrix.of fun i j : Fin 3 =>
-        Matrix.appendPair (fun _ : Fin 1 => (![1, 1, 1] : Fin 3 → ℝ))
-          ![1, -1, 0] ![1, -1, 0] j i).permanent *
+        (Fin.snoc (Fin.snoc (fun _ : Fin 1 => (![1, 1, 1] : Fin 3 → ℝ))
+          ![1, -1, 0]) ![1, -1, 0] : Fin 3 → Fin 3 → ℝ) j i).permanent *
       (Matrix.of fun i j : Fin 3 =>
-        Matrix.appendPair (fun _ : Fin 1 => (![1, 1, 1] : Fin 3 → ℝ))
-          ![1, 1, 1] ![1, 1, 1] j i).permanent ≤
+        (Fin.snoc (Fin.snoc (fun _ : Fin 1 => (![1, 1, 1] : Fin 3 → ℝ))
+          ![1, 1, 1]) ![1, 1, 1] : Fin 3 → Fin 3 → ℝ) j i).permanent ≤
       (Matrix.of fun i j : Fin 3 =>
-        Matrix.appendPair (fun _ : Fin 1 => (![1, 1, 1] : Fin 3 → ℝ))
-          ![1, -1, 0] ![1, 1, 1] j i).permanent ^ 2 :=
+        (Fin.snoc (Fin.snoc (fun _ : Fin 1 => (![1, 1, 1] : Fin 3 → ℝ))
+          ![1, -1, 0]) ![1, 1, 1] : Fin 3 → Fin 3 → ℝ) j i).permanent ^ 2 :=
   Matrix.permanent_alexandrov_fenchel
     (fun _ => ![1, 1, 1])
     (fun _ i => by fin_cases i <;> norm_num)

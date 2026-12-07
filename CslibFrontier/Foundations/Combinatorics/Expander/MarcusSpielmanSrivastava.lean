@@ -48,16 +48,16 @@ three algebraic pillars:
    `≤ B`.
 2. **Godsil–Gutman expected characteristic polynomial
    (`expected_charpoly_signedAdj_eq_matchingPoly`)** [GodsilGutman1981] and
-   **Heilmann–Lieb matching-polynomial bound (`matchingPoly_pos_of_two_mul_sqrt_lt`)**
+   **Heilmann–Lieb matching-polynomial bound (`matchingPoly_pos_of_two_mul_sqrt_le`)**
    [HeilmannLieb1972]: the uniform average of `det(x I - A_s)` over all edge signings
    `s : E(G) → Bool` equals the matching polynomial `matchingPoly G`, and for any graph of maximum
-   degree `≤ d` (`2 ≤ d`), `matchingPoly G` has no real roots strictly above `2 √(d - 1)`.
+   degree `≤ d` (`2 ≤ d`), `matchingPoly G` is strictly positive for all `x ≥ 2 √(d - 1)`.
 3. **Real-stable mixed characteristic polynomials and Ramanujan 2-lifts
    (`exists_signing_charpoly_roots_le`, `exists_bipartite_ramanujan_family`)**
    [MarcusSpielmanSrivastava2015]: using determinantal real stability,
    preservation under `(1 + c ∂/∂u)`, and the rank-1 mixed-characteristic identity, every
-   `d`-regular simple graph (`2 ≤ d`) admits a signing `s` with all eigenvalues of `A_s` in
-   `(-∞, 2 √(d - 1)]` (and in `[-2 √(d - 1), 2 √(d - 1)]` when `G` is bipartite). Iterating
+   simple graph of maximum degree `≤ d` (`2 ≤ d`) admits a signing `s` with all eigenvalues of
+   `A_s` in `(-∞, 2 √(d - 1)]` (and in `[-2 √(d - 1), 2 √(d - 1)]` when `G` is bipartite). Iterating
    2-lifts starting from `K_{d, d}` produces, for every `d ≥ 3` and every `k : ℕ`, a `d`-regular
    bipartite Ramanujan simple graph on `2 ^ (k + 1) * d` vertices.
 
@@ -86,21 +86,21 @@ algorithms for finding the signing `s` are outside the scope of this file.
 
 * `Cslib.Ramanujan.exists_roots_le_of_convex_splits`: convex real-rooted max-root principle.
 * `Cslib.Ramanujan.expected_charpoly_signedAdj_eq_matchingPoly`: Godsil–Gutman theorem.
-* `Cslib.Ramanujan.matchingPoly_pos_of_two_mul_sqrt_le` and `matchingPoly_pos_of_two_mul_sqrt_lt`:
-  strict (`x ≥ 2 √(d - 1)`) and open (`x > 2 √(d - 1)`) Heilmann–Lieb matching-polynomial bounds.
+* `Cslib.Ramanujan.matchingPoly_pos_of_two_mul_sqrt_le`:
+  Heilmann–Lieb matching-polynomial bound (`0 < (matchingPoly G).eval x` for `x ≥ 2 √(d - 1)`).
 * `Cslib.Ramanujan.weighted_signedAdj_charpoly_roots_card`: regularity-free real-rootedness of
   product-weighted signed adjacency characteristic polynomials.
 * `Cslib.Ramanujan.exists_signing_charpoly_roots_le`: existence of an edge signing with all
-  characteristic roots `≤ 2 √(d - 1)`.
+  characteristic roots `≤ 2 √(d - 1)` for every graph of maximum degree `≤ d`.
 * `Cslib.Ramanujan.isRamanujanBipartite_twoLift`, `connected_of_isRamanujanBipartite`, and
-  `exists_bipartite_ramanujan_family`: Marcus–Spielman–Srivastava Theorem 1.1.
+  `exists_bipartite_ramanujan_family`: Marcus–Spielman–Srivastava Theorem 5.5.
 
 ## Shared matching-polynomial and 2-lift spectral helpers
 
-* `Cslib.Ramanujan.matchingsFinset`, `mem_matchingsFinset`, `image_map_mem_matchingsFinset`,
+* `Cslib.Ramanujan.matchingsFinset`, `mem_matchingsFinset`,
   `matchingPoly_congr_iso`, `matchingPoly_eq_sub_sum`
 * `Cslib.Ramanujan.signedAdjMatrix_isSymm`, `neg_mem_roots_signedAdj_of_coloring`,
-  `exists_strict_quad_bound_of_charpoly_roots_lt`, `twoLift_bipartite_rayleigh_bound`
+  `twoLift_bipartite_rayleigh_bound`
 
 ## References
 
@@ -926,12 +926,11 @@ private theorem sum_edgeMat_eq_degDiag_sub_signedAdj {V : Type*} [Fintype V] [De
     simp_rw [hterm]
     rw [Finset.sum_coe_sort G.edgeFinset (fun e => if x ∈ e then (1 : ℝ) else 0),
       Finset.sum_boole]
-    have hcard : (G.edgeFinset.filter fun e => x ∈ e).card = G.degree x := by
-      rw [← G.card_incidenceFinset_eq_degree x]
-      congr 1; ext e
+    have hfilt : G.edgeFinset.filter (fun e => x ∈ e) = G.incidenceFinset x := by
+      ext e
       simp only [Finset.mem_filter, SimpleGraph.mem_incidenceFinset, G.mem_edgeFinset]
       exact Iff.rfl
-    rw [hcard]
+    rw [hfilt, G.card_incidenceFinset_eq_degree x]
   · simp only [hxy, ↓reduceIte, zero_sub]
     have hterm : ∀ e : {e : Sym2 V // e ∈ G.edgeFinset},
         edgeVec e.val (s e.val) x * edgeVec e.val (s e.val) y =
@@ -940,49 +939,29 @@ private theorem sum_edgeMat_eq_degDiag_sub_signedAdj {V : Type*} [Fintype V] [De
       obtain ⟨hmk, hne⟩ := hout e
       have heq_iff : e.val = s(x, y) ↔
           (x = e.val.out.fst ∧ y = e.val.out.snd) ∨ (x = e.val.out.snd ∧ y = e.val.out.fst) := by
-        conv_lhs => rw [← hmk]
-        rw [Sym2.eq_iff]
-        constructor
-        · rintro (⟨h1, h2⟩ | ⟨h1, h2⟩)
-          · exact Or.inl ⟨h1.symm, h2.symm⟩
-          · exact Or.inr ⟨h2.symm, h1.symm⟩
-        · rintro (⟨h1, h2⟩ | ⟨h1, h2⟩)
-          · exact Or.inl ⟨h1.symm, h2.symm⟩
-          · exact Or.inr ⟨h2.symm, h1.symm⟩
+        conv_lhs => rw [← hmk, eq_comm]
+        exact Sym2.eq_iff
       by_cases heq : e.val = s(x, y)
       · simp only [heq, ↓reduceIte]
-        rcases heq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · rw [← heq]
-          cases s e.val <;> simp [edgeVec, Pi.add_apply, Pi.sub_apply, hxy, Ne.symm hxy]
-        · rw [← heq]
+        rw [← heq]
+        rcases heq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
           cases s e.val <;> simp [edgeVec, Pi.add_apply, Pi.sub_apply, hxy, Ne.symm hxy]
       · simp only [heq, ↓reduceIte]
-        have hnot := mt heq_iff.mpr heq
-        push Not at hnot
-        have h1 : x ≠ e.val.out.fst ∨ y ≠ e.val.out.snd := by
-          by_contra hc; push Not at hc; exact hnot.left hc.left hc.right
-        have h2 : x ≠ e.val.out.snd ∨ y ≠ e.val.out.fst := by
-          by_contra hc; push Not at hc; exact hnot.right hc.left hc.right
         by_cases hx1 : x = e.val.out.fst
-        · subst hx1
-          have hy2 : y ≠ e.val.out.snd := h1.resolve_left (not_not.mpr rfl)
+        · have hy2 : y ≠ e.val.out.snd := fun hy => heq (heq_iff.mpr (Or.inl ⟨hx1, hy⟩))
+          subst hx1
           cases s e.val <;> simp [edgeVec, Pi.add_apply, Pi.sub_apply, hne, hy2, Ne.symm hxy]
         · by_cases hx2 : x = e.val.out.snd
-          · subst hx2
-            have hy1 : y ≠ e.val.out.fst := h2.resolve_left (not_not.mpr rfl)
+          · have hy1 : y ≠ e.val.out.fst := fun hy => heq (heq_iff.mpr (Or.inr ⟨hx2, hy⟩))
+            subst hx2
             cases s e.val <;>
               simp [edgeVec, Pi.add_apply, Pi.sub_apply, Ne.symm hne, hy1, Ne.symm hxy]
           · cases s e.val <;> simp [edgeVec, Pi.add_apply, Pi.sub_apply, hx1, hx2]
     simp_rw [hterm]
     rw [Finset.sum_coe_sort G.edgeFinset
-      (fun e => if e = s(x, y) then -(if s s(x, y) then (-1 : ℝ) else 1) else 0)]
-    by_cases hadj : G.Adj x y
-    · have hmem : s(x, y) ∈ G.edgeFinset := G.mem_edgeFinset.mpr hadj
-      rw [Finset.sum_ite_eq' G.edgeFinset s(x, y)]
-      simp only [hmem, hadj, ↓reduceIte]
-    · have hmem : s(x, y) ∉ G.edgeFinset := fun h => hadj (G.mem_edgeFinset.mp h)
-      rw [Finset.sum_ite_eq' G.edgeFinset s(x, y)]
-      simp only [hmem, hadj, ↓reduceIte, neg_zero]
+      (fun e => if e = s(x, y) then -(if s s(x, y) then (-1 : ℝ) else 1) else 0),
+      Finset.sum_ite_eq' G.edgeFinset s(x, y)]
+    by_cases hadj : G.Adj x y <;> simp [G.mem_edgeFinset, hadj]
 
 /-- Convex combination of the two rank-one edge matrices for a single edge. -/
 private noncomputable def mixedCmat {V E : Type*} [DecidableEq V]
@@ -1613,7 +1592,7 @@ private lemma isMatching_image_map {V₁ V₂ : Type*} [Fintype V₁] [Fintype V
 
 /-- Pushing a matching in `matchingsFinset G₁` forward along an injective adjacency-preserving
 vertex map lands in `matchingsFinset G₂`. -/
-public theorem image_map_mem_matchingsFinset {V₁ V₂ : Type*} [Fintype V₁] [DecidableEq V₁]
+private theorem image_map_mem_matchingsFinset {V₁ V₂ : Type*} [Fintype V₁] [DecidableEq V₁]
     [Fintype V₂] [DecidableEq V₂] {G₁ : SimpleGraph V₁} {G₂ : SimpleGraph V₂}
     [DecidableRel G₁.Adj] [DecidableRel G₂.Adj]
     (f : V₁ → V₂) (hf_inj : Function.Injective f)
@@ -2315,15 +2294,6 @@ public theorem matchingPoly_pos_of_two_mul_sqrt_le {V : Type*} [Fintype V] [Deci
     0 < (matchingPoly G).eval x :=
   (heilmannLieb_ind hd2 hx (Fintype.card V) G rfl hdeg).1
 
-/-- **Heilmann–Lieb matching-polynomial root bound**
-[Heilmann and Lieb][HeilmannLieb1972]: for every `2 ≤ d`, every finite simple graph
-`G` of maximum degree at most `d`, and every `x > 2 √(d - 1)`, `(matchingPoly G).eval x > 0`. -/
-public theorem matchingPoly_pos_of_two_mul_sqrt_lt {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] {d : ℕ} (hd2 : 2 ≤ d)
-    (hdeg : ∀ v : V, G.degree v ≤ d) {x : ℝ} (hx : 2 * Real.sqrt ((d : ℝ) - 1) < x) :
-    0 < (matchingPoly G).eval x :=
-  matchingPoly_pos_of_two_mul_sqrt_le G hd2 hdeg hx.le
-
 /-- Every real root of the matching polynomial of a graph of maximum degree at most `d` (`2 ≤ d`)
 is at most `2 √(d - 1)`. -/
 private theorem matchingPoly_roots_le {V : Type*} [Fintype V] [DecidableEq V]
@@ -2333,7 +2303,7 @@ private theorem matchingPoly_roots_le {V : Type*} [Fintype V] [DecidableEq V]
   intro r hr
   by_contra hgt
   push Not at hgt
-  have hpos := matchingPoly_pos_of_two_mul_sqrt_lt G hd2 hdeg hgt
+  have hpos := matchingPoly_pos_of_two_mul_sqrt_le G hd2 hdeg hgt.le
   have hzero : (matchingPoly G).eval r = 0 := Polynomial.isRoot_of_mem_roots hr
   linarith
 
@@ -2345,11 +2315,12 @@ section RamanujanFamilies
 
 /-- **Marcus–Spielman–Srivastava signing theorem**
 [Marcus, Spielman, and Srivastava][MarcusSpielmanSrivastava2015]:
-every `d`-regular simple graph (`2 ≤ d`) admits an edge signing `s : Sym2 V → Bool` such that
-every real root of `(signedAdjMatrix G s).charpoly` is at most `2 √(d - 1)`. -/
+every finite simple graph of maximum degree at most `d` (`2 ≤ d`) admits an edge signing
+`s : Sym2 V → Bool` such that every real root of `(signedAdjMatrix G s).charpoly` is at most
+`2 √(d - 1)`. -/
 public theorem exists_signing_charpoly_roots_le {V : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {d : ℕ} (hd2 : 2 ≤ d)
-    (hd : G.IsRegularOfDegree d) :
+    (hdeg : ∀ v : V, G.degree v ≤ d) :
     ∃ s : Sym2 V → Bool,
       ∀ r ∈ (signedAdjMatrix G s).charpoly.roots, r ≤ 2 * Real.sqrt ((d : ℝ) - 1) := by
   classical
@@ -2393,7 +2364,7 @@ public theorem exists_signing_charpoly_roots_le {V : Type*} [Fintype V] [Decidab
         rw [Finset.prod_const, Finset.card_univ, Fintype.card_coe]
       rw [show W (fun _ => 1 / 2) = matchingPoly G by
         simpa only [W, hprod, ← Finset.mul_sum] using expected_charpoly_signedAdj_eq_matchingPoly G]
-      exact matchingPoly_roots_le G hd2 fun v => (hd v).le
+      exact matchingPoly_roots_le G hd2 hdeg
     | succ j ih =>
       intro hj
       obtain ⟨t, ht, ht_B⟩ := ih (Nat.le_of_lt hj)
@@ -2605,26 +2576,6 @@ private theorem abs_dotProduct_mulVec_le_of_charpoly_roots {V : Type*} [Fintype 
   abs_dotProduct_mulVec_le_of_eigenvalues hA
     (fun i => hroots (hA.eigenvalues i) (eigenvalue_mem_charpoly_roots hA i)) f
 
-/-- On nonempty `V`, if every root of the characteristic polynomial of a real symmetric matrix `A`
-satisfies `|r| < B`, then there exists `0 ≤ γ < B` bounding `|f ⬝ᵥ (A *ᵥ f)| ≤ γ * (f ⬝ᵥ f)` for
-every `f : V → ℝ`. -/
-public theorem exists_strict_quad_bound_of_charpoly_roots_lt {V : Type*} [Fintype V]
-    [DecidableEq V] [Nonempty V] {A : Matrix V V ℝ} (hA : A.IsSymm) {B : ℝ}
-    (hroots : ∀ r ∈ A.charpoly.roots, |r| < B) :
-    ∃ γ : ℝ, 0 ≤ γ ∧ γ < B ∧ ∀ f : V → ℝ, |f ⬝ᵥ (A *ᵥ f)| ≤ γ * (f ⬝ᵥ f) := by
-  have hH : A.IsHermitian := by
-    simpa [Matrix.IsHermitian, Matrix.conjTranspose_eq_transpose_of_trivial] using hA.eq
-  let γ : ℝ := Finset.univ.sup' Finset.univ_nonempty fun i : V => |hH.eigenvalues i|
-  obtain ⟨v₀⟩ := ‹Nonempty V›
-  have hγ_nn : 0 ≤ γ :=
-    (abs_nonneg (hH.eigenvalues v₀)).trans
-      (Finset.le_sup' (fun i : V => |hH.eigenvalues i|) (Finset.mem_univ v₀))
-  have hγ_lt : γ < B :=
-    (Finset.sup'_lt_iff Finset.univ_nonempty).mpr fun i _ =>
-      hroots (hH.eigenvalues i) (eigenvalue_mem_charpoly_roots hH i)
-  exact ⟨γ, hγ_nn, hγ_lt, abs_dotProduct_mulVec_le_of_eigenvalues hH
-    fun i => Finset.le_sup' (fun j : V => |hH.eigenvalues j|) (Finset.mem_univ i)⟩
-
 /-- Parameterized 2-lift bipartite Rayleigh-bound transfer: if `G` is `d`-regular with 2-coloring
 `c` and nontrivial Rayleigh bound `B`, and `s : Sym2 V → Bool` is an edge signing whose signed
 adjacency quadratic form is bounded by `B` everywhere, then `twoLift G s` is `d`-regular with a
@@ -2731,7 +2682,7 @@ public theorem isRamanujanBipartite_twoLift {V : Type*} [Fintype V]
       IsRamanujanBipartite (twoLift G s) d := by
   classical
   obtain ⟨hreg, c, hquad⟩ := hR
-  obtain ⟨s, hs⟩ := exists_signing_charpoly_roots_le G hd2 hreg
+  obtain ⟨s, hs⟩ := exists_signing_charpoly_roots_le G hd2 fun v => (hreg v).le
   refine ⟨s, fun {_} => ?_⟩
   have habs_roots : ∀ r ∈ (signedAdjMatrix G s).charpoly.roots,
       |r| ≤ 2 * Real.sqrt ((d : ℝ) - 1) := fun r hr =>

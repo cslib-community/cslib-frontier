@@ -97,19 +97,24 @@ example :
     signedAdjMatrix (⊤ : SimpleGraph (Fin 2)) (fun _ => true) 0 1 = -1 := by
   refine ⟨signedAdjMatrix_isSymm _ _, ?_, ?_⟩ <;> simp [signedAdjMatrix]
 
--- Signing theorem on 2-regular `K₃` and Ramanujan family at `d = 3, k = 0` (`6` vertices)
--- and `d = 3, k = 1` (`12` vertices).
+-- Signing theorem on irregular max-degree-`≤ 2` path `P₃` and Ramanujan family at
+-- `d = 3, k = 0` (`6` vertices) and `d = 3, k = 1` (`12` vertices).
+private def path3 : SimpleGraph (Fin 3) :=
+  SimpleGraph.fromRel fun i j => (i = 0 ∧ j = 1) ∨ (i = 1 ∧ j = 2)
+
+private instance : DecidableRel path3.Adj := fun _ _ => by unfold path3; infer_instance
+
 example :
     (∃ s : Sym2 (Fin 3) → Bool,
-      ∀ r ∈ (signedAdjMatrix (⊤ : SimpleGraph (Fin 3)) s).charpoly.roots, r ≤ 2) ∧
+      ∀ r ∈ (signedAdjMatrix path3 s).charpoly.roots, r ≤ 2) ∧
     (∃ (G : SimpleGraph (Fin 6)) (_ : DecidableRel G.Adj),
       G.Connected ∧ IsRamanujanBipartite G 3) ∧
     (∃ (G : SimpleGraph (Fin 12)) (_ : DecidableRel G.Adj),
       G.Connected ∧ IsRamanujanBipartite G 3) := by
   refine ⟨?_, exists_bipartite_ramanujan_family (d := 3) (by decide) 0,
     exists_bipartite_ramanujan_family (d := 3) (by decide) 1⟩
-  have hreg : (⊤ : SimpleGraph (Fin 3)).IsRegularOfDegree 2 := fun v => by decide +revert
-  obtain ⟨s, hs⟩ := exists_signing_charpoly_roots_le (⊤ : SimpleGraph (Fin 3)) (by decide) hreg
+  have hdeg : ∀ v : Fin 3, path3.degree v ≤ 2 := by decide
+  obtain ⟨s, hs⟩ := exists_signing_charpoly_roots_le path3 (by decide) hdeg
   exact ⟨s, fun r hr => (hs r hr).trans (by norm_num)⟩
 
 end ConcreteWitnesses

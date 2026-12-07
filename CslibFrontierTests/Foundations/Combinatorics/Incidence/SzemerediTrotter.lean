@@ -38,11 +38,11 @@ private theorem k4Pos_inj : Function.Injective k4Pos := by
 
 private theorem k4_no_vertex_on_edge :
     ∀ u v w : Fin 4, (⊤ : SimpleGraph (Fin 4)).Adj u v →
-      k4Pos w ∉ openSeg (k4Pos u) (k4Pos v) := by
+      k4Pos w ∉ openSegment ℝ (k4Pos u) (k4Pos v) := by
   intro u v w huv hw
-  rw [mem_openSeg_iff] at hw
-  rcases hw with ⟨t, ht0, ht1, hq⟩
+  rcases hw with ⟨a, b, ha, hb, hab, hq⟩
   rcases Prod.ext_iff.mp hq with ⟨hx, hy⟩
+  simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul] at hx hy
   have hne : u ≠ v := huv
   fin_cases u <;> fin_cases v <;> fin_cases w <;>
     simp only [k4Pos] at hne hx hy <;>
@@ -65,14 +65,10 @@ private theorem k4_no_cross :
   have hbc : b ≠ c := fun h => hdisj b (Sym2.mem_mk_right _ _) (h ▸ Sym2.mem_mk_left _ _)
   have hbd : b ≠ d := fun h => hdisj b (Sym2.mem_mk_right _ _) (h ▸ Sym2.mem_mk_right _ _)
   rw [k4Drawing.crosses_mk] at hcr
-  rcases hcr with ⟨q, hq1, hq2⟩
-  rw [mem_openSeg_iff] at hq1 hq2
-  rcases hq1 with ⟨t₁, ht10, ht11, hq1_eq⟩
-  rcases hq2 with ⟨t₂, ht20, ht21, hq2_eq⟩
-  have hq_eq := hq1_eq.symm.trans hq2_eq
+  rcases hcr with ⟨q, ⟨a₁, b₁, ha1, hb1, hab1, hq1_eq⟩, ⟨a₂, b₂, ha2, hb2, hab2, hq2_eq⟩⟩
+  have hq_eq := hq1_eq.trans hq2_eq.symm
   rcases Prod.ext_iff.mp hq_eq with ⟨hx, hy⟩
-  change _ = _ at hx
-  change _ = _ at hy
+  simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul] at hx hy
   fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;>
     dsimp only [k4Drawing, k4Pos] at hx hy <;>
     first
@@ -80,13 +76,6 @@ private theorem k4_no_cross :
       | exact absurd rfl hac | exact absurd rfl had
       | exact absurd rfl hbc | exact absurd rfl hbd
       | linarith
-
--- `openSeg` agrees with Mathlib's `openSegment ℝ` on `ℝ × ℝ`.
-example : openSeg ((0 : ℝ), (0 : ℝ)) (2, 2) = openSegment ℝ ((0 : ℝ), (0 : ℝ)) (2, 2) ∧
-    ((1 : ℝ), (1 : ℝ)) ∈ openSegment ℝ ((0 : ℝ), (0 : ℝ)) (2, 2) := by
-  refine ⟨openSeg_eq_openSegment _ _, ?_⟩
-  rw [← openSeg_eq_openSegment, mem_openSeg_iff]
-  exact ⟨1 / 2, by norm_num, by norm_num, by norm_num⟩
 
 -- Tight `e = 3n - 6 = 6` planar straight-line drawing witness on `K_4`.
 example : k4Drawing.crossingCount = 0 ∧
@@ -122,11 +111,11 @@ private theorem k5Pos_inj : Function.Injective k5Pos := by
 
 private theorem k5_no_vertex_on_edge :
     ∀ u v w : Fin 5, (⊤ : SimpleGraph (Fin 5)).Adj u v →
-      k5Pos w ∉ openSeg (k5Pos u) (k5Pos v) := by
+      k5Pos w ∉ openSegment ℝ (k5Pos u) (k5Pos v) := by
   intro u v w huv hw
-  rw [mem_openSeg_iff] at hw
-  rcases hw with ⟨t, ht0, ht1, hq⟩
+  rcases hw with ⟨a, b, ha, hb, hab, hq⟩
   rcases Prod.ext_iff.mp hq with ⟨hx, hy⟩
+  simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul] at hx hy
   have hne : u ≠ v := huv
   fin_cases u <;> fin_cases v <;> fin_cases w <;>
     simp only [k5Pos] at hne hx hy <;>
@@ -141,11 +130,12 @@ private def k5Drawing : StraightLineDrawing (Fin 5) (⊤ : SimpleGraph (Fin 5)) 
 example : 1 ≤ k5Drawing.crossingCount ∧
     1 ≤ (k5Drawing.induce ({0, 1, 2, 3} : Finset (Fin 5))).crossingCount ∧
     (k5Drawing.ofLE (le_refl _)).crossingCount = k5Drawing.crossingCount := by
-  have hmid : (1, 1) ∈ openSeg (k5Drawing.pos 0) (k5Drawing.pos 2) ∩
-      openSeg (k5Drawing.pos 1) (k5Drawing.pos 3) := by
-    refine ⟨mem_openSeg_iff.mpr ⟨1 / 2, by norm_num, by norm_num, ?_⟩,
-      mem_openSeg_iff.mpr ⟨1 / 2, by norm_num, by norm_num, ?_⟩⟩ <;>
-      simp only [k5Drawing, k5Pos] <;> norm_num
+  have hmid : (1, 1) ∈ openSegment ℝ (k5Drawing.pos 0) (k5Drawing.pos 2) ∩
+      openSegment ℝ (k5Drawing.pos 1) (k5Drawing.pos 3) := by
+    refine ⟨⟨1 / 2, 1 / 2, by norm_num, by norm_num, by norm_num, ?_⟩,
+      ⟨1 / 2, 1 / 2, by norm_num, by norm_num, by norm_num, ?_⟩⟩ <;>
+      ext <;> simp only [k5Drawing, k5Pos, Prod.smul_fst, Prod.smul_snd, Prod.fst_add,
+        Prod.snd_add, smul_eq_mul] <;> norm_num
   have hpair : s(s(0, 2), s(1, 3)) ∈ k5Drawing.crossingPairs :=
     (k5Drawing.mem_crossingPairs_mk _ _).mpr ⟨by decide, by decide, by decide,
       (k5Drawing.crosses_mk _ _ _ _).mpr ⟨(1, 1), hmid⟩⟩
@@ -177,17 +167,18 @@ private def momentCurveDrawing {V : Type*} {G : SimpleGraph V} (f : V → ℝ)
   pos v := (f v, (f v) ^ 2)
   inj _ _ h := hf (Prod.ext_iff.mp h).1
   no_vertex_on_edge u v w huv hw := by
-    rw [mem_openSeg_iff] at hw
-    rcases hw with ⟨t, ht0, ht1, hq⟩
+    rcases hw with ⟨a, t, ha, ht0, hat, hq⟩
     rcases Prod.ext_iff.mp hq with ⟨hx, hy⟩
-    dsimp only at hx hy
+    simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_add, Prod.snd_add, smul_eq_mul] at hx hy
+    have ha_eq : a = 1 - t := by linarith
+    rw [ha_eq] at hx hy
     have hne : f u ≠ f v := hf.ne huv.ne
     have hid : ((1 - t) * f u + t * f v) ^ 2 - ((1 - t) * (f u) ^ 2 + t * (f v) ^ 2) =
         -t * (1 - t) * (f u - f v) ^ 2 := by ring
     have hsq : 0 < (f u - f v) ^ 2 := sq_pos_of_ne_zero (sub_ne_zero.mpr hne)
     have hprod : 0 < t * (1 - t) * (f u - f v) ^ 2 :=
-      mul_pos (mul_pos ht0 (sub_pos.mpr ht1)) hsq
-    rw [hx] at hy
+      mul_pos (mul_pos ht0 (by linarith)) hsq
+    rw [← hx] at hy
     linarith
 
 private noncomputable def k10Drawing : StraightLineDrawing (Fin 10) (⊤ : SimpleGraph (Fin 10)) :=
@@ -215,13 +206,7 @@ example : 15 ≤ k10Drawing.crossingCount ∧ 45 ^ 3 ≤ 64 * 10 ^ 2 * k10Drawin
   rw [hn, he] at hmul
   exact ⟨by omega, hmul⟩
 
--- Rectilinear complete bipartite `K_{m, m}` crossing lower bound (`8 ≤ m`) and `K_{8, 8}` witness.
-example (m : ℕ) (hm : 8 ≤ m)
-    [DecidableRel (completeBipartiteGraph (Fin m) (Fin m)).Adj]
-    (D : StraightLineDrawing (Fin m ⊕ Fin m) (completeBipartiteGraph (Fin m) (Fin m))) :
-    (m : ℝ) ^ 4 / 256 ≤ D.crossingCount :=
-  crossingCount_completeBipartite_ge m hm D
-
+-- Concrete `K_{8, 8}` rectilinear crossing lower bound witness.
 example [DecidableRel (completeBipartiteGraph (Fin 8) (Fin 8)).Adj] :
     16 ≤ k88Drawing.crossingCount := by
   have h := crossingCount_completeBipartite_ge 8 (by decide) k88Drawing
@@ -289,15 +274,6 @@ example :
     norm_num
   exact ⟨P, L, hP_card, hL_card, hinc,
     szemerediTrotter_incidences_le_cube P L, richLines_card_le P L (by decide)⟩
-
--- Incidence bound `szemerediTrotter_incidences_le` and `mem_richLines_iff` sanity check.
-example (P : Finset (ℝ × ℝ)) (L : Finset AffineLineR2) (ℓ : AffineLineR2)
-    [DecidablePred ℓ.Contains] :
-    (ℓ ∈ richLines P L 3 ↔ ℓ ∈ L ∧ 3 ≤ (P.filter fun p => ℓ.Contains p).card) ∧
-    (incidenceCount P L : ℝ) ≤
-      (32 : ℝ) ^ (1 / 3 : ℝ) * (L.card : ℝ) ^ (2 / 3 : ℝ) * (P.card : ℝ) ^ (2 / 3 : ℝ) +
-        4 * P.card + L.card :=
-  ⟨mem_richLines_iff P L 3 ℓ, szemerediTrotter_incidences_le P L⟩
 
 -- Elekes sum-product witness containing `0`: `A = {-1, 0, 1}` gives `|A+A| = 5`, `|A*A| = 3`.
 example :
