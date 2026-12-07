@@ -278,8 +278,8 @@ private theorem exists_block (ν : FieldNaming) (n ℓ : ℕ) (Q : Finset (List 
         (hcube (⟨p, Fact.out⟩, ⟨k, NeZero.pos k⟩) x).trans <| congrArg (bitVal _) <|
           decide_eq_decide.mpr <| by simp [List.ofFn_inj]
       map_poly := fun p _ k _ g => hfix (⟨p, Fact.out⟩, ⟨k, NeZero.pos k⟩)
-        (AlgEquiv.ofRingEquiv (R := ZMod p) (A₁ := GaloisField p k) (A₂ := GaloisField p k)
-          (f := g) fun a => RingHom.congr_fun
+        (AlgEquiv.ofCommutes (R := ZMod p) (A₁ := GaloisField p k) (A₂ := GaloisField p k)
+          (e := g) fun a => RingHom.congr_fun
             (Subsingleton.elim (g.toRingHom.comp (algebraMap _ _)) (algebraMap _ _)) a) },
     ⟨_, rfl, List.length_ofFn⟩, fun e he h => hvanish (order e) _ (hmem e he h)⟩
 

@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Derive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.BinaryIntUnaryFin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveParser
 
 /-!
 # Encoding selection for complete arithmetic syntax

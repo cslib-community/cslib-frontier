@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Contraction
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Visits
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom.Paths
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import Mathlib.Data.List.Flatten
 
 /-!
 # Internal ports of a closed edge-instance trail

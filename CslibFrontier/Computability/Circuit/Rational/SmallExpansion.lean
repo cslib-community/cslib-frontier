@@ -146,7 +146,7 @@ private lemma map_reverseTaylor_lowSupported (M : ℕ) (a : K) (A : ℕ)
   ext f
   constructor
   · rintro ⟨y, ⟨⟨x, hxV, rfl⟩, hy⟩, rfl⟩
-    simp only [LinearMap.comp_apply, LinearEquiv.coe_coe, LinearEquiv.symm_apply_apply]
+    simp only [LinearMap.comp_apply, LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply]
     refine ⟨⟨x, hxV, rfl⟩, fun j hj => ?_⟩
     have hjM : j < M := by omega
     have hh := hy (Fin.rev ⟨j, hjM⟩) (by simp only [Fin.val_rev]; omega)

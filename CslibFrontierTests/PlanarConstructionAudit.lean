@@ -7,13 +7,13 @@ Authors: OpenAI
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-! Stored-declaration axiom, public-init and environment audits of the static closure delta.
 Private and generated declarations are included; only the standard three axioms are allowed.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=

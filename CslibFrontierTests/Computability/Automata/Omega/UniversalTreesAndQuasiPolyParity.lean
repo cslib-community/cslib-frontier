@@ -1,0 +1,252 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Computability.Automata.Omega.UniversalTreesAndQuasiPolyParity
+public import Mathlib.Data.Fin.VecNotation
+import Mathlib.Tactic.FinCases
+
+/-!
+# Concrete witnesses for `UniversalTreesAndQuasiPolyParity`
+
+Exercises the headline definitions and theorems of
+`CslibFrontier.Computability.Automata.Omega.UniversalTreesAndQuasiPolyParity` under strict
+`0 ℝ / 0 ℂ`:
+
+1. Concrete ordered tree (`jlTree 4 2`, `leafCount = 8`), unordered minimal universal tree
+   (`unorderedUnivTree 4 2`, `leafCount = 8 = universalTreeLB 4 2`), `(0, 0)` boundary values,
+   and explicit proof that `unorderedUnivTree 4 2` is NOT ordered-universal
+   (`¬ IsUniversalTree 4 2 (unorderedUnivTree 4 2)`).
+2. Concrete 4-vertex parity game (`sampleGame`, `winEven = {0, 1}`, `winOdd = {2, 3}`) solved
+   deterministically by `treeValueIter (jlTree 4 2) (List.finRange 4)` with explicit winning-region
+   classification, concrete `treeValueIter` output checks, and combinatorial lift-trace bounds
+   (`treeValueIter_correct_and_edgeWork`, `quasiPoly_solver_bound`).
+3. Concrete two-sided universal-tree binomial pincer and nontrivial `d = 1, n = 64`
+   superpolynomial barrier instantiation (`universalTree_tight_quasipoly_pincer`).
+-/
+
+assert_not_exists Real
+assert_not_exists Complex
+
+public section
+
+namespace CslibFrontierTests.Computability.Automata.Omega.UniversalTreesAndQuasiPolyParity
+
+open Finset Cslib.Automata.Omega
+
+/-! ### 1. Concrete universal-tree evaluations (`jlTree`, `unorderedUnivTree`, separation) -/
+
+private theorem jlTree_zero_succ_leafCount (k : ℕ) : (jlTree 0 (k + 1)).leafCount = 0 := by
+  rw [jlTree.eq_2]
+  rfl
+
+private theorem jlTree_zero_leafCount (n : ℕ) : (jlTree n 0).leafCount = 1 := by
+  rw [jlTree.eq_1]
+  rfl
+
+private theorem jlTree_succ_succ_leafCount (n h : ℕ) :
+    (jlTree (n + 1) (h + 1)).leafCount =
+      (jlTree ((n + 1) / 2) (h + 1)).leafCount +
+      (jlTree (n + 1) h).leafCount +
+      (jlTree (n - (n + 1) / 2) (h + 1)).leafCount := by
+  rw [jlTree.eq_3]
+  let csL : List (OrdTree h) := jlTree ((n + 1) / 2) (h + 1)
+  let csR : List (OrdTree h) := jlTree (n - (n + 1) / 2) (h + 1)
+  change ((csL ++ [jlTree (n + 1) h] ++ csR).map OrdTree.leafCount).sum =
+    (csL.map OrdTree.leafCount).sum + (jlTree (n + 1) h).leafCount +
+    (csR.map OrdTree.leafCount).sum
+  simp only [List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
+
+private theorem jlTree_4_2_leafCount : (jlTree 4 2).leafCount = 8 := by
+  simp only [jlTree_succ_succ_leafCount, jlTree_zero_succ_leafCount, jlTree_zero_leafCount,
+    Nat.reduceAdd, Nat.reduceDiv, Nat.reduceSub]
+
+/-- Concrete `(4, 2)` evaluations for `jlTree`, `unorderedUnivTree`, and `universalTreeLB`. -/
+theorem witness_concrete_trees :
+    (jlTree 4 2).leafCount = 8 ∧
+    (unorderedUnivTree 4 2).leafCount = 8 ∧
+    universalTreeLB 4 2 = 8 ∧
+    (jlTree 4 2).leaves.length = 8 ∧
+    (jlTree 4 2).WellTrimmed ∧
+    IsUniversalTree 4 2 (jlTree 4 2) ∧
+    IsUnorderedUniversalTree 4 2 (unorderedUnivTree 4 2) ∧
+    universalTreeLB 4 2 ≤ (unorderedUnivTree 4 2).leafCount ∧
+    Nat.choose (Nat.log 2 4 + 2) 2 ≤ (unorderedUnivTree 4 2).leafCount ∧
+    (jlTree 4 2).leafCount ≤ 4 * Nat.choose (Nat.log 2 4 + 2) 2 ∧
+    (jlTree 4 2).leafCount ≤ 4 ^ (Nat.log 2 2 + 2) ∧
+    (jlTree 4 2).leafCount ≤ 4 ^ 3 := by
+  obtain ⟨hjl_wt, hjl_univ⟩ := jlTree_isUniversalTree 4 2
+  obtain ⟨hunord_univ, _⟩ := unorderedUnivTree_isUniversal_and_exact 4 2
+  obtain ⟨hpincer_lb, _, _, _⟩ := universalTree_tight_quasipoly_pincer
+  obtain ⟨hqp, hlogp⟩ := jlTree_leafCount_quasipoly_and_logPoly 4 2
+  exact ⟨jlTree_4_2_leafCount, by decide, by decide,
+    by rw [(jlTree 4 2).leaves_length_and_sorted.1, jlTree_4_2_leafCount],
+    hjl_wt, hjl_univ, hunord_univ, universalTreeLB_le_leafCount hunord_univ,
+    hpincer_lb (by decide) hunord_univ, jlTree_leafCount_le_choose (by decide) 2,
+    hqp (by decide), hlogp (by decide) (by decide)⟩
+
+/-- Boundary values at `n = 0`, `n = 1`, and `h = 0` for `jlTree`, `unorderedUnivTree`, and
+`universalTreeLB`. -/
+theorem witness_boundary_trees :
+    (jlTree 0 0).leafCount = 1 ∧
+    (unorderedUnivTree 0 0).leafCount = 1 ∧
+    universalTreeLB 0 0 = 0 ∧
+    (jlTree 0 3).leafCount = 0 ∧
+    (jlTree 5 0).leafCount = 1 ∧
+    (unorderedUnivTree 0 3).leafCount = 0 ∧
+    (unorderedUnivTree 1 4).leafCount = 1 ∧
+    universalTreeLB 1 4 = 1 :=
+  ⟨by decide, by decide, by decide, jlTree_zero_succ_leafCount 2,
+   by decide, by decide, by decide, by decide⟩
+
+/-- Explicit counterexample separating ordered from unordered universality:
+`unorderedUnivTree 4 2` (children leaf counts `[4, 2, 1, 1]`) is unordered `(4, 2)`-universal
+but fails ordered universality on `.node [.node [.leaf], .node [.leaf, .leaf, .leaf]]`. -/
+theorem witness_unorderedUnivTree_not_ordered_universal :
+    ¬ IsUniversalTree 4 2 (unorderedUnivTree 4 2) := by
+  intro hOrd
+  have hS_wt :
+      (OrdTree.node [.node [.leaf], .node [.leaf, .leaf, .leaf]] : OrdTree 2).WellTrimmed := by
+    intro c hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl | rfl
+    · refine ⟨by decide, fun d hd => ?_⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      subst hd
+      exact ⟨by decide, trivial⟩
+    · refine ⟨by decide, fun d hd => ?_⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      rcases hd with rfl | rfl | rfl <;> exact ⟨by decide, trivial⟩
+  have hEmb :
+      (OrdTree.node [.node [.leaf], .node [.leaf, .leaf, .leaf]] : OrdTree 2).Embeds
+        (unorderedUnivTree 4 2) :=
+    hOrd _ hS_wt (by decide)
+  rw [unorderedUnivTree] at hEmb
+  cases hEmb with
+  | node f hmono hsub =>
+    have hlt : (f ⟨0, by decide⟩).val < (f ⟨1, by decide⟩).val :=
+      hmono (show (⟨0, by decide⟩ : Fin 2) < ⟨1, by decide⟩ by decide)
+    have hle : 3 ≤ (((List.range 4).map fun k => unorderedUnivTree (4 / (k + 1)) 1)[
+        f ⟨1, by decide⟩]).leafCount :=
+      leafCount_le_of_unorderedEmbeds (hsub ⟨1, by decide⟩).toUnordered
+    generalize hidx : f ⟨1, by decide⟩ = idx at hlt hle
+    fin_cases idx
+    · simp only [Fin.zero_eta] at hlt
+      omega
+    · exact absurd hle (by decide)
+    · exact absurd hle (by decide)
+    · exact absurd hle (by decide)
+
+/-! ### 2. Concrete 4-vertex parity game solved by `treeValueIter` on `jlTree 4 2` -/
+
+/-- Decidable adjacency matrix for `sampleGame`. -/
+@[expose] def sampleAdjBool (u v : Fin 4) : Bool :=
+  match u.val, v.val with
+  | 0, 1 => true
+  | 0, 2 => true
+  | 1, 0 => true
+  | 2, 3 => true
+  | 3, 2 => true
+  | 3, 0 => true
+  | _, _ => false
+
+/-- Concrete 4-vertex parity game (`winEven = {0, 1}`, `winOdd = {2, 3}`). -/
+@[expose] def sampleGame : ParityGame (Fin 4) where
+  adj u v := sampleAdjBool u v = true
+  sinkFree u := by
+    fin_cases u
+    · exact ⟨1, rfl⟩
+    · exact ⟨0, rfl⟩
+    · exact ⟨3, rfl⟩
+    · exact ⟨2, rfl⟩
+  owner := ![true, false, true, false]
+  prio := ![2, 1, 3, 0]
+
+instance instDecidableRelSampleGameAdj : DecidableRel sampleGame.adj := fun u v =>
+  inferInstanceAs (Decidable (sampleAdjBool u v = true))
+
+/-- Concrete Even small-progress-measure certificate for `sampleGame`. -/
+@[expose] def sampleEvenCert : SmallMeasure (Fin 4) 2
+  | 0 => some ![0, 0]
+  | 1 => some ![1, 0]
+  | 2 => none
+  | 3 => none
+
+/-- Concrete dual Odd small-progress-measure certificate for `sampleGame`. -/
+@[expose] def sampleOddCert : SmallMeasure (Fin 4) 3
+  | 0 => none
+  | 1 => none
+  | 2 => some ![0, 0, 0]
+  | 3 => some ![1, 0, 0]
+
+/-- Concrete 4-vertex parity game solved by `treeValueIter` on `jlTree 4 2` with exact winning
+partition and lift-trace out-degree sum bound. -/
+theorem witness_sampleGame_treeValueIter :
+    let T := jlTree 4 2
+    let res := sampleGame.treeValueIter T (List.finRange 4)
+    sampleGame.IsTreeProgressMeasure T res.1 ∧
+    ((res.1 0).val < 8 ∧ (res.1 1).val < 8 ∧ (res.1 2).val = 8 ∧ (res.1 3).val = 8) ∧
+    (0 ∈ sampleGame.winEven ∧ 1 ∈ sampleGame.winEven ∧
+      2 ∉ sampleGame.winEven ∧ 3 ∉ sampleGame.winEven) ∧
+    (res.2.map sampleGame.outDeg).sum ≤
+      sampleGame.edgeCount * 4 ^ (Nat.log 2 2 + 2) ∧
+    sampleGame.edgeCount = 6 := by
+  have hPrio : ∀ u : Fin 4, sampleGame.prio u < 2 * 2 := fun u => by fin_cases u <;> decide
+  have hUniv : IsUniversalTree (Fintype.card (Fin 4)) 2 (jlTree 4 2) :=
+    (jlTree_isUniversalTree 4 2).2
+  obtain ⟨hpm, hwin_iff, _, _⟩ :=
+    sampleGame.treeValueIter_correct_and_edgeWork hPrio hUniv (List.finRange 4) List.mem_finRange
+  obtain ⟨_, _, hqp_bound⟩ :=
+    sampleGame.quasiPoly_solver_bound (h := 2) hPrio (List.finRange 4) List.mem_finRange
+  have hlen : (jlTree 4 2).leaves.length = 8 := by
+    rw [(jlTree 4 2).leaves_length_and_sorted.1, jlTree_4_2_leafCount]
+  obtain ⟨hd0E, _, _, _⟩ := sampleGame.witness_certificate_dichotomy hPrio 0
+  obtain ⟨hd1E, _, _, _⟩ := sampleGame.witness_certificate_dichotomy hPrio 1
+  obtain ⟨hd2E, _, hd2D, _⟩ := sampleGame.witness_certificate_dichotomy hPrio 2
+  obtain ⟨hd3E, _, hd3D, _⟩ := sampleGame.witness_certificate_dichotomy hPrio 3
+  have h0E : (0 : Fin 4) ∈ sampleGame.winEven := hd0E.mpr ⟨sampleEvenCert, by decide⟩
+  have h1E : (1 : Fin 4) ∈ sampleGame.winEven := hd1E.mpr ⟨sampleEvenCert, by decide⟩
+  have h2nE : (2 : Fin 4) ∉ sampleGame.winEven :=
+    fun h2 => (hd2D.mp (hd2E.mp h2)) ⟨sampleOddCert, by decide⟩
+  have h3nE : (3 : Fin 4) ∉ sampleGame.winEven :=
+    fun h3 => (hd3D.mp (hd3E.mp h3)) ⟨sampleOddCert, by decide⟩
+  have h0 : ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 0).val < 8 := by
+    have := (hwin_iff 0).mpr h0E
+    omega
+  have h1 : ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 1).val < 8 := by
+    have := (hwin_iff 1).mpr h1E
+    omega
+  have h2 : ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 2).val = 8 := by
+    have hlt := ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 2).isLt
+    have hnot : ¬ ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 2).val <
+        (jlTree 4 2).leaves.length := fun h => h2nE ((hwin_iff 2).mp h)
+    omega
+  have h3 : ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 3).val = 8 := by
+    have hlt := ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 3).isLt
+    have hnot : ¬ ((sampleGame.treeValueIter (jlTree 4 2) (List.finRange 4)).1 3).val <
+        (jlTree 4 2).leaves.length := fun h => h3nE ((hwin_iff 3).mp h)
+    omega
+  exact ⟨hpm, ⟨h0, h1, h2, h3⟩, ⟨h0E, h1E, h2nE, h3nE⟩, hqp_bound, by decide⟩
+
+/-! ### 3. Two-sided pincer & nontrivial `d = 1, n = 64` superpolynomial lower-bound witness -/
+
+/-- Nontrivial `d = 1, n = 64` instantiation of the two-sided universal-tree binomial pincer and
+superpolynomial lower bound. -/
+theorem witness_superpoly_pincer :
+    64 ^ 1 < (jlTree 64 64).leafCount ∧
+    64 ^ 1 < (unorderedUnivTree 64 64).leafCount ∧
+    ((Nat.log 2 64 + 64) / Nat.log 2 64) ^ Nat.log 2 64 ≤ (unorderedUnivTree 64 64).leafCount ∧
+    (jlTree 64 64).leafCount ≤ 64 * Nat.choose (Nat.log 2 64 + 64) 64 := by
+  obtain ⟨_, hjl_ub, hqp_lb, hsuper⟩ := universalTree_tight_quasipoly_pincer
+  exact ⟨hsuper 1 64 (jlTree 64 64) (by decide) (jlTree_isUniversalTree 64 64).2.toUnordered,
+    hsuper 1 64 (unorderedUnivTree 64 64) (by decide)
+      (unorderedUnivTree_isUniversal_and_exact 64 64).1,
+    hqp_lb (by decide) (unorderedUnivTree_isUniversal_and_exact 64 64).1,
+    (hjl_ub (by decide)).2⟩
+
+end CslibFrontierTests.Computability.Automata.Omega.UniversalTreesAndQuasiPolyParity

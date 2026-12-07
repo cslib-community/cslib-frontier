@@ -91,7 +91,7 @@ theorem semiHonestAdvantage_eq_zero_iff (proto : Protocol m spec sc In Coins Out
     ext a
     classical
     have ha := h fun r => pure (decide (r = a))
-    rw [semiHonestAdvantage, Game.advantage, nndist_eq_zero, ProbComp.eval_bind,
+    rw [semiHonestAdvantage, Game.advantage, nnDist_eq_zero, ProbComp.eval_bind,
       Game.succProbability, Game.succProbability, bind_eval_decide_eq, bind_eval_decide_eq] at ha
     exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
       (PMF.apply_ne_top _ _)).mp ha

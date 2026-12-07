@@ -1,0 +1,102 @@
+/-
+Copyright (c) 2026 Karn Seth. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth
+-/
+
+module
+-- upstream: local-only (tests)
+
+public import CslibFrontier.Init
+import CslibFrontier.Logics.Propositional.Frege.Basis
+
+/-!
+# Tests for Finite Propositional Connective Bases and Spira–Reckhow Balanced Translation
+
+Strict `module`, ordinary-`import` checks and concrete positive/negative boundary witnesses for
+`CslibFrontier.Logics.Propositional.Frege.Basis`.
+-/
+
+namespace CslibFrontierTests.Logics.Propositional.Frege.Basis
+
+open Cslib.Logic.PL Cslib.Logic.PL.Frege
+
+/-! ### 1. Positive and negative boundary witnesses for `IsFunctionallyComplete` -/
+
+/-- `stdBasis` and `nandBotBasis` are functionally complete at all arities `k ≥ 0`, whereas
+variable-only `nandBasis` fails `IsFunctionallyComplete` at `k = 0` (no closed formulas exist)
+while still expressing every positive-arity Boolean function such as 2-input XOR. -/
+example :
+    stdBasis.IsFunctionallyComplete ∧
+    nandBotBasis.IsFunctionallyComplete ∧
+    ¬ nandBasis.IsFunctionallyComplete ∧
+    (∃ φ : BasisFormula nandBasis (Fin 2), ∀ σ, φ.eval σ = xor (σ 0) (σ 1)) := by
+  have hno0 : ∀ φ : BasisFormula nandBasis (Fin 0), False := fun φ => by
+    induction φ with
+    | atom v => exact v.elim0
+    | app c _ ih =>
+      cases c
+      exact ih ⟨0, by decide⟩
+  have hnot : ¬ nandBasis.IsFunctionallyComplete := fun hcomp => by
+    obtain ⟨φ, _⟩ := hcomp 0 (fun _ => false)
+    exact hno0 φ
+  exact ⟨stdBasis_isFunctionallyComplete, nandBotBasis_isFunctionallyComplete, hnot,
+    nandBasis_expresses_pos (by decide : 0 < 2) (fun σ => xor (σ 0) (σ 1))⟩
+
+/-! ### 2. Concrete `stdBasis` ↔ `Proposition` round-trip, size, and `nandFormula` checks -/
+
+/-- Round-trip, size, semantic evaluation, and `nandFormula` checks on concrete formulas. -/
+example :
+    let φ : Proposition (Fin 3) :=
+      .or (.and (.imp (.atom 0) (.atom 1)) (Proposition.neg (.atom 2))) (.atom 0)
+    (BasisFormula.ofProposition φ).toProposition = φ ∧
+    (BasisFormula.ofProposition φ).size = 9 ∧
+    (BasisFormula.ofProposition φ).eval (fun i : Fin 3 => i.val ≠ 1) = true ∧
+    (nandFormula (.atom (0 : Fin 2)) (nandFormula (.atom 0) (.atom 0))).eval
+      (fun i : Fin 2 => i.val = 0) = true ∧
+    (nandFormula (.atom (0 : Fin 2)) (nandFormula (.atom 0) (.atom 0))).eval
+      (fun i : Fin 2 => i.val = 1) = true := by
+  intro φ
+  refine ⟨BasisFormula.toProposition_ofProposition φ, ?_, ?_, ?_, ?_⟩
+  · rw [BasisFormula.size_ofProposition]
+    rfl
+  · rw [BasisFormula.eval_ofProposition]
+    rfl
+  · simp [eval_nandFormula]
+  · simp [eval_nandFormula]
+
+/-! ### 3. Concrete Spira–Reckhow balanced translation (`bal0`, `bal1`) witness -/
+
+/-- Concrete computable `BasisTranslation` from `nandBotBasis` to `stdBasis` evaluating
+`bal0` and `bal1` on a Sheffer-stroke formula and 1-hole context. -/
+example (σ : Fin 2 → Bool) :
+    let T : BasisTranslation nandBotBasis stdBasis :=
+      { tr
+          | .bot => BasisFormula.ofProposition .falsum
+          | .nand =>
+            BasisFormula.ofProposition
+              (Proposition.neg (.and (.atom ⟨0, by decide⟩) (.atom ⟨1, by decide⟩)))
+        eval_tr := fun c v => by
+          cases c with
+          | bot => rfl
+          | nand =>
+            rw [BasisFormula.eval_ofProposition]
+            simp only [Proposition.neg, nandBotBasis]
+            rfl }
+    let φ : BasisFormula nandBotBasis (Fin 2) :=
+      .app .nand (fun i => if i.val = 0 then .atom 0 else .atom 1)
+    let F : CtxFrame nandBotBasis (Fin 2) :=
+      ⟨.nand, ⟨0, by decide⟩, fun i => if i.val = 0 then .atom 0 else .atom 1⟩
+    (BasisFormula.bal0 T φ).eval σ = !(σ 0 && σ 1) ∧
+    (BasisFormula.bal1 T [F] true).eval σ = !(σ 1) ∧
+    (BasisFormula.bal1 T [F] false).eval σ = true := by
+  intro T φ F
+  refine ⟨?_, ?_, ?_⟩
+  · rw [BasisFormula.eval_bal0]
+    rfl
+  · rw [BasisFormula.eval_bal1]
+    simp [evalCtx, evalFrame, nandBotBasis, F, Function.update]
+  · rw [BasisFormula.eval_bal1]
+    simp [evalCtx, evalFrame, nandBotBasis, F, Function.update]
+
+end CslibFrontierTests.Logics.Propositional.Frege.Basis

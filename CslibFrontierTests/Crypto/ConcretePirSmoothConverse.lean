@@ -123,7 +123,7 @@ private theorem indistinguishableWithin_threeIndexCoinPIR_ref :
   intro s i n _ adv _
   rcases s with ⟨⟩
   refine advantage_serverPrivacyGame_le_of_closeTo ?_ adv n
-  rw [Game.closeTo_iff_advantage_le, Game.advantage, ← NNReal.coe_le_coe, coe_nndist]
+  rw [Game.closeTo_iff_advantage_le, Game.advantage, ← NNReal.coe_le_coe, coe_nnDist]
   change dist (Game.succProbability (ProbComp.eval (threeIndexCoinPIR.serverQuery () i)) : ℝ)
     (Game.succProbability (ProbComp.eval (threeIndexCoinPIR.serverQuery () 0)) : ℝ) ≤ 1 / 4
   simp only [Game.succProbability, Real.dist_eq]

@@ -207,6 +207,20 @@ namespace Ranking
 @[expose] def Adjacent (r : Ranking A) (a b : A) : Prop :=
   r.Prefers a b ∧ ∀ c, r.Prefers a c → ¬ r.Prefers c b
 
+private theorem Adjacent.unique_right {r : Ranking A} {a b c : A}
+    (hab : r.Adjacent a b) (hac : r.Adjacent a c) : b = c := by
+  by_contra hbc
+  rcases r.total b c hbc with h | h
+  · exact hac.2 b hab.1 h
+  · exact hab.2 c hac.1 h
+
+private theorem Adjacent.unique_left {r : Ranking A} {a b c : A}
+    (hac : r.Adjacent a c) (hbc : r.Adjacent b c) : a = b := by
+  by_contra hab
+  rcases r.total a b hab with h | h
+  · exact hac.2 b h hbc.1
+  · exact hbc.2 a h hac.1
+
 private theorem adjacent_relabel_swap_prefers [DecidableEq A] {r : Ranking A} {a b : A}
     (hadj : r.Adjacent a b) {x y : A} :
     (r.relabel (Equiv.swap a b)).Prefers x y ↔
@@ -219,38 +233,24 @@ private theorem adjacent_relabel_swap_prefers [DecidableEq A] {r : Ranking A} {a
       r.prefers_of_not_prefers hza.symm fun haz => hadj.2 z haz hzb'⟩
   have hstep' : ∀ z, z ≠ a → z ≠ b → (r.Prefers a z ↔ r.Prefers b z) := fun z hza hzb => by
     rw [← r.not_prefers_iff hza, ← r.not_prefers_iff hzb, hstep z hza hzb]
-  rw [Ranking.relabel_prefers, Equiv.symm_swap]
+  rw [Ranking.relabel_prefers, Equiv.symm_swap, Equiv.swap_apply_def, Equiv.swap_apply_def]
   rcases eq_or_ne x a with rfl | hxa
-  · rcases eq_or_ne y b with rfl | hyb
-    · simp only [Equiv.swap_apply_left, Equiv.swap_apply_right, true_and, ite_true, iff_false]
-      exact r.asymm hadj.1
-    · rcases eq_or_ne y x with rfl | hya
-      · simp only [Equiv.swap_apply_left, hab, false_and, ite_false]
-        exact iff_of_false (r.irrefl b) (r.irrefl y)
-      · simp only [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hya hyb,
-          hyb, and_false, hab, false_and, ite_false]
-        exact (hstep' y hya hyb).symm
+  · rcases eq_or_ne y x with rfl | hya
+    · simp [hab, r.irrefl]
+    · rcases eq_or_ne y b with rfl | hyb
+      · simp [hya, r.asymm hadj.1]
+      · simpa [hab, hya, hyb] using (hstep' y hya hyb).symm
   · rcases eq_or_ne x b with rfl | hxb
     · rcases eq_or_ne y a with rfl | hya
-      · simp only [Equiv.swap_apply_right, Equiv.swap_apply_left, hab.symm, false_and,
-          true_and, ite_false, ite_true, iff_true]
-        exact hadj.1
+      · simp [hab.symm, hadj.1]
       · rcases eq_or_ne y x with rfl | hyb
-        · simp only [Equiv.swap_apply_right, hxa, false_and, ite_false]
-          exact iff_of_false (r.irrefl a) (r.irrefl y)
-        · simp only [Equiv.swap_apply_right, Equiv.swap_apply_of_ne_of_ne hya hyb,
-            hxa, false_and, hya, and_false, ite_false]
-          exact hstep' y hya hyb
+        · simp [hxa, r.irrefl]
+        · simpa [hxa, hya, hyb] using hstep' y hya hyb
     · rcases eq_or_ne y a with rfl | hya
-      · simp only [Equiv.swap_apply_of_ne_of_ne hxa hxb, Equiv.swap_apply_left,
-          hxa, hxb, false_and, ite_false]
-        exact (hstep x hxa hxb).symm
+      · simpa [hxa, hxb] using (hstep x hxa hxb).symm
       · rcases eq_or_ne y b with rfl | hyb
-        · simp only [Equiv.swap_apply_of_ne_of_ne hxa hxb, Equiv.swap_apply_right,
-            hxa, hxb, false_and, ite_false]
-          exact hstep x hxa hxb
-        · simp only [Equiv.swap_apply_of_ne_of_ne hxa hxb, Equiv.swap_apply_of_ne_of_ne hya hyb,
-            hxa, hxb, false_and, ite_false]
+        · simpa [hxa, hxb, hya] using hstep x hxa hxb
+        · simp [hxa, hxb, hya, hyb]
 
 private theorem adjacent_relabel_swap_symm [DecidableEq A] {r : Ranking A} {a b : A}
     (hadj : r.Adjacent a b) : (r.relabel (Equiv.swap a b)).Adjacent b a := by
@@ -273,23 +273,10 @@ private theorem relabel_swap_comm_disjoint [DecidableEq A] (r : Ranking A) {a b 
       (r.relabel (Equiv.swap c d)).relabel (Equiv.swap a b) := by
   have hsw : ∀ z : A, Equiv.swap a b (Equiv.swap c d z) = Equiv.swap c d (Equiv.swap a b z) := by
     intro z
-    rcases eq_or_ne z a with rfl | hza
-    · rw [Equiv.swap_apply_of_ne_of_ne hdisj.1 hdisj.2.1, Equiv.swap_apply_left,
-        Equiv.swap_apply_of_ne_of_ne hdisj.2.2.1 hdisj.2.2.2]
-    · rcases eq_or_ne z b with rfl | hzb
-      · rw [Equiv.swap_apply_of_ne_of_ne hdisj.2.2.1 hdisj.2.2.2, Equiv.swap_apply_right,
-          Equiv.swap_apply_of_ne_of_ne hdisj.1 hdisj.2.1]
-      · rcases eq_or_ne z c with rfl | hzc
-        · rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hdisj.2.1.symm hdisj.2.2.2.symm,
-            Equiv.swap_apply_of_ne_of_ne hdisj.1.symm hdisj.2.2.1.symm, Equiv.swap_apply_left]
-        · rcases eq_or_ne z d with rfl | hzd
-          · rw [Equiv.swap_apply_right,
-              Equiv.swap_apply_of_ne_of_ne hdisj.1.symm hdisj.2.2.1.symm,
-              Equiv.swap_apply_of_ne_of_ne hdisj.2.1.symm hdisj.2.2.2.symm, Equiv.swap_apply_right]
-          · rw [Equiv.swap_apply_of_ne_of_ne hzc hzd, Equiv.swap_apply_of_ne_of_ne hza hzb,
-              Equiv.swap_apply_of_ne_of_ne hzc hzd]
+    simp only [Equiv.swap_apply_def]
+    grind
   ext x y
-  simp only [Ranking.relabel_prefers, Equiv.symm_swap, hsw x, hsw y]
+  simp only [Ranking.relabel_prefers, Equiv.symm_swap, hsw]
 
 private theorem adjacent_relabel_swap_of_disjoint [DecidableEq A] {r : Ranking A} {a b c d : A}
     (hadj_ab : r.Adjacent a b) (hadj_cd : r.Adjacent c d)
@@ -302,74 +289,29 @@ private theorem adjacent_relabel_swap_of_disjoint [DecidableEq A] {r : Ranking A
   simp only [hdisj.2.2.2, hdisj.2.2.1, and_false, ite_false] at hxb
   exact hadj_ab.2 x hax hxb
 
+private theorem toTop_prefers_iff (r : Ranking A) (a x y : A) :
+    (r.toTop a).Prefers x y ↔ (x = a ∧ y ≠ a) ∨ (x ≠ a ∧ y ≠ a ∧ r.Prefers x y) := by
+  rcases eq_or_ne x a with rfl | hxa
+  · rcases eq_or_ne y x with rfl | hyx
+    · simp [(r.toTop y).irrefl]
+    · simp [hyx, r.isTop_toTop x y hyx]
+  · rcases eq_or_ne y a with rfl | hya
+    · simp [hxa, (r.toTop y).asymm (r.isTop_toTop y x hxa)]
+    · simp [hxa, hya, r.toTop_prefers_of_ne hxa hya]
+
 private theorem relabel_swap_toTop_of_ne [DecidableEq A] (r : Ranking A) {a b c : A}
     (hab : a ≠ b) (hac : a ≠ c) :
     (r.toTop a).relabel (Equiv.swap b c) = (r.relabel (Equiv.swap b c)).toTop a := by
+  have hfix : ∀ w, Equiv.swap b c w = a ↔ w = a := fun w => by
+    rw [Equiv.swap_apply_eq_iff, Equiv.swap_apply_of_ne_of_ne hab hac]
   ext x y
-  rw [Ranking.relabel_prefers, Equiv.symm_swap]
-  have hfix : Equiv.swap b c a = a := Equiv.swap_apply_of_ne_of_ne hab hac
-  rcases eq_or_ne x a with rfl | hxa
-  · rw [hfix]
-    rcases eq_or_ne y x with rfl | hya
-    · rw [hfix]
-      exact iff_of_false ((r.toTop y).irrefl y) (((r.relabel (Equiv.swap b c)).toTop y).irrefl y)
-    · have hsy : Equiv.swap b c y ≠ x :=
-        fun h => hya ((Equiv.swap b c).injective (h.trans hfix.symm))
-      exact iff_of_true (r.isTop_toTop x _ hsy) ((r.relabel (Equiv.swap b c)).isTop_toTop x y hya)
-  · rcases eq_or_ne y a with rfl | hya
-    · rw [hfix]
-      have hsx : Equiv.swap b c x ≠ y :=
-        fun h => hxa ((Equiv.swap b c).injective (h.trans hfix.symm))
-      exact iff_of_false ((r.toTop y).asymm (r.isTop_toTop y _ hsx))
-        (((r.relabel (Equiv.swap b c)).toTop y).asymm
-          ((r.relabel (Equiv.swap b c)).isTop_toTop y x hxa))
-    · have hsx : Equiv.swap b c x ≠ a :=
-        fun h => hxa ((Equiv.swap b c).injective (h.trans hfix.symm))
-      have hsy : Equiv.swap b c y ≠ a :=
-        fun h => hya ((Equiv.swap b c).injective (h.trans hfix.symm))
-      rw [r.toTop_prefers_of_ne hsx hsy, (r.relabel (Equiv.swap b c)).toTop_prefers_of_ne hxa hya,
-        Ranking.relabel_prefers, Equiv.symm_swap]
+  simp only [Ranking.relabel_prefers, Equiv.symm_swap, toTop_prefers_iff, ne_eq, hfix]
 
 private theorem relabel_swap_toTop_toTop [DecidableEq A] (r : Ranking A) {a b : A} (hab : a ≠ b) :
     ((r.toTop b).toTop a).relabel (Equiv.swap a b) = (r.toTop a).toTop b := by
   ext x y
-  rw [Ranking.relabel_prefers, Equiv.symm_swap]
-  rcases eq_or_ne x a with rfl | hxa
-  · rw [Equiv.swap_apply_left]
-    rcases eq_or_ne y b with rfl | hyb
-    · rw [Equiv.swap_apply_right]
-      exact iff_of_false (((r.toTop y).toTop x).asymm ((r.toTop y).isTop_toTop x y hab.symm))
-        (((r.toTop x).toTop y).asymm ((r.toTop x).isTop_toTop y x hab))
-    · rcases eq_or_ne y x with rfl | hya
-      · rw [Equiv.swap_apply_left]
-        exact iff_of_false (((r.toTop b).toTop y).irrefl b) (((r.toTop y).toTop b).irrefl y)
-      · rw [Equiv.swap_apply_of_ne_of_ne hya hyb,
-          (r.toTop b).toTop_prefers_of_ne hab.symm hya, (r.toTop x).toTop_prefers_of_ne hab hyb]
-        exact iff_of_true (r.isTop_toTop b y hyb) (r.isTop_toTop x y hya)
-  · rcases eq_or_ne x b with rfl | hxb
-    · rw [Equiv.swap_apply_right]
-      rcases eq_or_ne y a with rfl | hya
-      · rw [Equiv.swap_apply_left]
-        exact iff_of_true ((r.toTop x).isTop_toTop y x hab.symm)
-          ((r.toTop y).isTop_toTop x y hab)
-      · rcases eq_or_ne y x with rfl | hyb
-        · rw [Equiv.swap_apply_right]
-          exact iff_of_false (((r.toTop y).toTop a).irrefl a) (((r.toTop a).toTop y).irrefl y)
-        · rw [Equiv.swap_apply_of_ne_of_ne hya hyb]
-          exact iff_of_true ((r.toTop x).isTop_toTop a y hya) ((r.toTop a).isTop_toTop x y hyb)
-    · rw [Equiv.swap_apply_of_ne_of_ne hxa hxb]
-      rcases eq_or_ne y a with rfl | hya
-      · rw [Equiv.swap_apply_left, (r.toTop b).toTop_prefers_of_ne hxa hab.symm,
-          (r.toTop y).toTop_prefers_of_ne hxb hab]
-        exact iff_of_false ((r.toTop b).asymm (r.isTop_toTop b x hxb))
-          ((r.toTop y).asymm (r.isTop_toTop y x hxa))
-      · rcases eq_or_ne y b with rfl | hyb
-        · rw [Equiv.swap_apply_right]
-          exact iff_of_false (((r.toTop y).toTop a).asymm ((r.toTop y).isTop_toTop a x hxa))
-            (((r.toTop a).toTop y).asymm ((r.toTop a).isTop_toTop y x hxb))
-        · rw [Equiv.swap_apply_of_ne_of_ne hya hyb, (r.toTop b).toTop_prefers_of_ne hxa hya,
-            r.toTop_prefers_of_ne hxb hyb, (r.toTop a).toTop_prefers_of_ne hxb hyb,
-            r.toTop_prefers_of_ne hxa hya]
+  simp only [Ranking.relabel_prefers, Equiv.symm_swap, toTop_prefers_iff, Equiv.swap_apply_def]
+  grind
 
 private theorem relabel_swap_toTopSet [DecidableEq A] (r : Ranking A) (S : Set A) {a b : A}
     (haS : a ∉ S) (hbS : b ∉ S) :
@@ -382,6 +324,36 @@ private theorem relabel_swap_toTopSet [DecidableEq A] (r : Ranking A) (S : Set A
       · simp [Equiv.swap_apply_of_ne_of_ne hwa hwb]
   ext x y
   simp only [Ranking.relabel_prefers, Equiv.symm_swap, Ranking.toTopSet_prefers_iff, hmem]
+
+private theorem adjacent_toTop_of_isTop {r : Ranking A} {x y : A}
+    (hxy : x ≠ y) (hy : r.IsTop y) : (r.toTop x).Adjacent x y := by
+  refine ⟨r.isTop_toTop x y hxy.symm, fun w hxw hwy => ?_⟩
+  have hwx : w ≠ x := ((r.toTop x).ne_of_prefers hxw).symm
+  have hwy' : r.Prefers w y := (r.toTop_prefers_of_ne hwx hxy.symm).1 hwy
+  exact r.asymm (hy w (r.ne_of_prefers hwy')) hwy'
+
+private theorem adjacent_toTop_of_adjacent {r : Ranking A} {x y z : A}
+    (hyz : r.Adjacent y z) (hxy : x ≠ y) (hxz : x ≠ z) :
+    (r.toTop x).Adjacent y z := by
+  refine ⟨(r.toTop_prefers_of_ne hxy.symm hxz.symm).2 hyz.1, fun w hyw hwz => ?_⟩
+  have ⟨hwx, hyw'⟩ : w ≠ x ∧ r.Prefers y w := by
+    simpa [hxy.symm] using (r.toTop_prefers_iff x y w).1 hyw
+  exact hyz.2 w hyw' ((r.toTop_prefers_of_ne hwx hxz.symm).1 hwz)
+
+private theorem adjacent_toTopSet_of_notMem {r : Ranking A} {S : Set A} {a b : A}
+    (hab : r.Adjacent a b) (haS : a ∉ S) (hbS : b ∉ S) :
+    (r.toTopSet S).Adjacent a b := by
+  refine ⟨(r.toTopSet_prefers_of_notMem haS).2 ⟨hbS, hab.1⟩, fun w haw hwb => ?_⟩
+  have ⟨hwS, haw'⟩ := (r.toTopSet_prefers_of_notMem haS).1 haw
+  exact hab.2 w haw' ((r.toTopSet_prefers_of_notMem hwS).1 hwb).2
+
+private theorem toTopSet_prefers_of_isTop_of_notMem {r : Ranking A} {S : Set A} {a : A}
+    (ha : r.IsTop a) (haS : a ∉ S) (x : A) :
+    (r.toTopSet S).Prefers x a ↔ x ∈ S := by
+  by_cases hxS : x ∈ S
+  · exact iff_of_true (r.toTopSet_prefers_of_mem_of_notMem hxS haS) hxS
+  · simp only [r.toTopSet_prefers_of_notMem hxS, hxS, iff_false, not_and]
+    exact fun _ hxa => r.asymm (ha x (r.ne_of_prefers hxa)) hxa
 
 section FiniteRank
 
@@ -397,6 +369,28 @@ private theorem mem_aboveSet (r : Ranking A) {a x : A} :
   classical
   unfold aboveSet
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+
+private theorem notMem_aboveSet_self (r : Ranking A) (a : A) : a ∉ r.aboveSet a :=
+  fun h => r.irrefl a (r.mem_aboveSet.1 h)
+
+private theorem notMem_aboveSet_of_prefers {r : Ranking A} {a b : A} (h : r.Prefers a b) :
+    b ∉ r.aboveSet a :=
+  fun hb => r.asymm h (r.mem_aboveSet.1 hb)
+
+private theorem aboveSet_toTopSet_of_isTop {r : Ranking A} {U : Finset A} {a : A}
+    (ha : r.IsTop a) (haU : a ∉ U) :
+    (r.toTopSet (U : Set A)).aboveSet a = U := by
+  ext x
+  exact (mem_aboveSet _).trans (toTopSet_prefers_of_isTop_of_notMem ha haU x)
+
+private theorem aboveSet_of_adjacent {r : Ranking A} {a b : A} [DecidableEq A]
+    (hadj : r.Adjacent a b) : r.aboveSet b = insert a (r.aboveSet a) := by
+  ext x
+  simp only [mem_aboveSet, Finset.mem_insert]
+  rcases eq_or_ne x a with rfl | hxa
+  · exact iff_of_true hadj.1 (Or.inl rfl)
+  · exact ⟨fun hxb => Or.inr (r.prefers_of_not_prefers hxa.symm fun hax => hadj.2 x hax hxb),
+      fun h => h.elim (absurd · hxa) fun hxa' => r.trans x a b hxa' hadj.1⟩
 
 /-- The 0-based position (rank) of `a` in `r`: the number of alternatives strictly above `a`. -/
 private noncomputable def rankNat (r : Ranking A) (a : A) : ℕ :=
@@ -504,6 +498,21 @@ private theorem invCount_relabel_swap_lt [DecidableEq A] {r s : Ranking A} {a b 
 
 end FiniteRank
 
+private theorem isTop_or_exists_adjacent [Finite A] (r : Ranking A) (c : A) :
+    r.IsTop c ∨ ∃ p : A, r.Adjacent p c := by
+  have := Fintype.ofFinite A
+  cases h : r.rankNat c with
+  | zero =>
+    left
+    have hempty : r.aboveSet c = ∅ := Finset.card_eq_zero.1 h
+    exact fun x hxc => r.prefers_of_not_prefers hxc fun hxc' => by
+      simpa [hempty] using (r.mem_aboveSet).2 hxc'
+  | succ k =>
+    right
+    have hk : k < Fintype.card A := by have := r.rankNat_lt_card c; omega
+    refine ⟨r.rankEquiv ⟨k, hk⟩, r.adjacent_iff_rankNat.2 ?_⟩
+    rw [h, ← r.rankEquiv_symm_val, Equiv.symm_apply_apply]
+
 /-- If two rankings `r ≠ s` on a finite type differ, there is an adjacent pair `(a, b)` in `r`
 that `s` inverts. -/
 private theorem exists_adjacent_inversion [Finite A] {r s : Ranking A} (hne : r ≠ s) :
@@ -596,23 +605,32 @@ private theorem upperMass_rankEquiv (r : Ranking A) (p : Lottery A)
     · exact Or.inr (r.rankEquiv_prefers_iff.2 hlt)
     · exact Or.inl rfl
 
-private theorem prefix_sum_zero {n : ℕ} (f : Fin (n + 1) → ℝ) :
-    ∑ j ∈ Finset.Iic (0 : Fin (n + 1)), f j = f 0 := by
-  have h : Finset.Iic (0 : Fin (n + 1)) = {0} := by
-    ext j
-    simp only [Finset.mem_Iic, Finset.mem_singleton, Fin.le_zero_iff]
-  rw [h, Finset.sum_singleton]
+private theorem upperMass_of_isTop (r : Ranking A) (L : Lottery A) {c : A} (hc : r.IsTop c) :
+    Lottery.upperMass r L c = L c := by
+  classical
+  unfold Lottery.upperMass
+  have hset : (Finset.univ.filter fun x => x = c ∨ r.Prefers x c) = {c} := by
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+    exact ⟨fun h => h.elim id fun hxc => absurd hxc (r.asymm (hc x (r.ne_of_prefers hxc))), Or.inl⟩
+  rw [hset, Finset.sum_singleton]
 
-private theorem prefix_sum_succ {n : ℕ} (f : Fin (n + 1) → ℝ) (k : Fin n) :
-    ∑ j ∈ Finset.Iic k.succ, f j = (∑ j ∈ Finset.Iic k.castSucc, f j) + f k.succ := by
-  have h : Finset.Iic k.succ = insert k.succ (Finset.Iic k.castSucc) := by
-    ext j
-    simp only [Finset.mem_Iic, Finset.mem_insert, Fin.le_def, Fin.val_succ, Fin.val_castSucc,
-      Fin.ext_iff]
-    omega
-  rw [h, Finset.sum_insert, add_comm]
-  simp only [Finset.mem_Iic, Fin.le_def, Fin.val_succ, Fin.val_castSucc]
-  omega
+private theorem upperMass_of_adjacent (r : Ranking A) (L : Lottery A) {p c : A}
+    (hadj : r.Adjacent p c) :
+    Lottery.upperMass r L c = Lottery.upperMass r L p + L c := by
+  classical
+  unfold Lottery.upperMass
+  have hset : (Finset.univ.filter fun x => x = c ∨ r.Prefers x c) =
+      insert c (Finset.univ.filter fun x => x = p ∨ r.Prefers x p) := by
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
+    have h := Finset.ext_iff.1 (r.aboveSet_of_adjacent hadj) x
+    simp only [Ranking.mem_aboveSet, Finset.mem_insert] at h
+    rw [h]
+  have hnot : c ∉ Finset.univ.filter fun x => x = p ∨ r.Prefers x p := by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_or]
+    exact ⟨(r.ne_of_prefers hadj.1).symm, r.asymm hadj.1⟩
+  rw [hset, Finset.sum_insert hnot, add_comm]
 
 private theorem upperMass_finCongr_rankEquiv (r : Ranking A) {m : ℕ}
     (hm : Fintype.card A = m + 1) (L : Lottery A) (k : Fin (m + 1)) :
@@ -686,47 +704,45 @@ theorem sdDominates_iff_forall_expectedUtility (r : Ranking A) (p q : Lottery A)
       have hlt' : e.symm x < e.symm y := by
         rw [← he_pref, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
         exact hxy
-      have hval : ((e.symm x).val : ℝ) < ((e.symm y).val : ℝ) := by
-        exact_mod_cast (Fin.lt_def.1 hlt')
+      have hmul : ε * ((e.symm x).val : ℝ) < ε * ((e.symm y).val : ℝ) :=
+        mul_lt_mul_of_pos_left (Nat.cast_lt.2 hlt') hε
+      have hind : (if e.symm y ≤ k then (1 : ℝ) else 0) ≤
+          if e.symm x ≤ k then 1 else 0 := by
+        split_ifs with hy hx
+        · exact le_rfl
+        · exact absurd (hlt'.le.trans hy) hx
+        · norm_num
+        · exact le_rfl
       dsimp only [u]
-      by_cases hx : e.symm x ≤ k <;> by_cases hy : e.symm y ≤ k
-      · simp only [hx, hy, ite_true]; nlinarith
-      · simp only [hx, hy, ite_true, ite_false]; nlinarith
-      · exact absurd ((le_of_lt hlt').trans hy) hx
-      · simp only [hx, hy, ite_false]; nlinarith
+      linarith
     have hge := hutil u hu
     have hcalc : p.expectedUtility u - q.expectedUtility u =
         -δ - ε * ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ) := by
       unfold Lottery.expectedUtility
-      rw [← Finset.sum_sub_distrib, ← Equiv.sum_comp e]
+      rw [← Finset.sum_sub_distrib, ← Equiv.sum_comp e, Finset.mul_sum]
       have hsplit : ∑ j : Fin (m + 1), (p (e j) * u (e j) - q (e j) * u (e j)) =
-          (∑ j : Fin (m + 1), (p (e j) - q (e j)) * (if j ≤ k then (1 : ℝ) else 0)) -
-          ε * ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ) := by
-        rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
+          (∑ j : Fin (m + 1), if j ≤ k then p (e j) - q (e j) else 0) -
+          ∑ j : Fin (m + 1), ε * ((p (e j) - q (e j)) * (j.val : ℝ)) := by
+        rw [← Finset.sum_sub_distrib]
         refine Finset.sum_congr rfl fun j _ => ?_
         simp only [u, Equiv.symm_apply_apply]
-        ring
-      rw [hsplit]
-      congr 1
-      have h1 : ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (if j ≤ k then (1 : ℝ) else 0) =
-          ∑ j ∈ Finset.Iic k, (p (e j) - q (e j)) := by
-        rw [show Finset.Iic k = Finset.univ.filter (fun j : Fin (m + 1) => j ≤ k) from by
-            ext j; simp,
-          Finset.sum_filter]
-        refine Finset.sum_congr rfl fun j _ => by split_ifs <;> ring
-      rw [h1, Finset.sum_sub_distrib, ← hupper p k, ← hupper q k]
+        split_ifs <;> ring
+      rw [hsplit, ← Finset.sum_filter,
+        show Finset.univ.filter (fun j : Fin (m + 1) => j ≤ k) = Finset.Iic k from by ext; simp,
+        Finset.sum_sub_distrib, ← hupper p k, ← hupper q k]
       ring
     have habs : |∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ)| ≤ S := by
       refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
       rw [abs_mul, abs_of_nonneg (a := (j.val : ℝ)) (Nat.cast_nonneg j.val)]
     have hneg : -ε * ∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ) ≤ ε * S := by
-      have h1 := neg_le_abs (∑ j : Fin (m + 1), (p (e j) - q (e j)) * (j.val : ℝ))
-      nlinarith
+      have h1 := (neg_le_abs _).trans habs
+      have h2 := mul_le_mul_of_nonneg_left h1 hε.le
+      linarith
     have hεS : ε * S < δ := by
       have hdenom : 0 < 2 * (S + 1) := by linarith
-      rw [show ε * S = δ * S / (2 * (S + 1)) by simp only [ε]; ring]
-      rw [div_lt_iff₀ hdenom]
-      nlinarith
+      rw [show ε * S = δ * S / (2 * (S + 1)) by simp only [ε]; ring, div_lt_iff₀ hdenom]
+      have hmul : δ * S < δ * (2 * (S + 1)) := mul_lt_mul_of_pos_left (by linarith) hδ
+      linarith
     linarith
 
 end ExpectedUtility
@@ -823,6 +839,14 @@ private theorem isDuple_constPure [DecidableEq A] (a : A) :
 
 /-! ### Localization and adjacent-swap characterization -/
 
+private theorem add_eq_add_of_sum_eq_of_eq_outside {f g : A → ℝ} {a b : A}
+    (hab : a ≠ b) (hsum : ∑ x, f x = ∑ x, g x) (hloc : ∀ x, x ≠ a → x ≠ b → f x = g x) :
+    f a + f b = g a + g b := by
+  classical
+  have htot : ∑ x : A, (f x - g x) = 0 := by rw [Finset.sum_sub_distrib, hsum, sub_self]
+  rw [Fintype.sum_eq_add a b hab fun x hx => by rw [hloc x hx.1 hx.2, sub_self]] at htot
+  linarith
+
 /-- **Localization and non-perversity** ([Gibbard1977]): if `φ` is SD-strategy-proof and voter `i`
 swaps adjacent alternatives `(a, b)` in `P i`, then probabilities outside `{a, b}` do not change
 and probability mass moves only from `a` to `b`. -/
@@ -840,89 +864,37 @@ theorem IsSDStrategyProof.adjacentSwap [DecidableEq A] (hφ : φ.IsSDStrategyPro
   have hupper_eq_of_ne_a : ∀ c, c ≠ a →
       Lottery.upperMass r (φ P) c = Lottery.upperMass r (φ Q) c := by
     intro c hca
-    by_cases hcb : c = b
-    · subst hcb
-      have hsame : ∀ L : Lottery A, Lottery.upperMass r L c = Lottery.upperMass r' L a := by
-        intro L
-        unfold Lottery.upperMass
-        refine Finset.sum_congr ?_ fun _ _ => rfl
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, r', hswap,
-          Ranking.adjacent_relabel_swap_prefers hadj]
-        rcases eq_or_ne x a with rfl | hxa
-        · simp [hadj.1]
-        · rcases eq_or_ne x c with rfl | hxc
-          · simp [hab.symm]
-          · simp only [hxa, hxc, false_and, false_or, ite_false]
-            exact ⟨fun h => r.prefers_of_not_prefers hxa.symm fun h' => hadj.2 x h' h,
-              fun h => r.trans x a c h hadj.1⟩
-      exact le_antisymm (by rw [hsame, hsame]; exact h2 a) (h1 c)
-    · have hsame : ∀ L : Lottery A, Lottery.upperMass r L c = Lottery.upperMass r' L c := by
-        intro L
-        unfold Lottery.upperMass
-        refine Finset.sum_congr ?_ fun _ _ => rfl
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, r', hswap,
-          Ranking.adjacent_relabel_swap_prefers hadj]
+    have hsame : ∀ L : Lottery A,
+        Lottery.upperMass r L c = Lottery.upperMass r' L (Equiv.swap a b c) := fun L => by
+      unfold Lottery.upperMass
+      refine Finset.sum_congr ?_ fun _ _ => rfl
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, r', hswap]
+      by_cases hcb : c = b
+      · subst hcb
+        have h := Finset.ext_iff.1 (r.aboveSet_of_adjacent hadj) x
+        simp only [Ranking.mem_aboveSet, Finset.mem_insert] at h
+        rw [Equiv.swap_apply_right, Ranking.adjacent_relabel_swap_prefers hadj, h]
+        by_cases hxa : x = a <;> by_cases hxc : x = c <;> simp [hxa, hxc, hab, hab.symm]
+      · rw [Equiv.swap_apply_of_ne_of_ne hca hcb, Ranking.adjacent_relabel_swap_prefers hadj]
         simp [hca, hcb]
-      exact le_antisymm (by rw [hsame, hsame]; exact h2 c) (h1 c)
-  have hcard : 0 < Fintype.card A := Fintype.card_pos_iff.2 ⟨a⟩
-  obtain ⟨m, hm⟩ : ∃ m, Fintype.card A = m + 1 := Nat.exists_eq_succ_of_ne_zero hcard.ne'
-  let e : Fin (m + 1) ≃ A := (finCongr hm.symm).trans r.rankEquiv
-  have hupper := upperMass_finCongr_rankEquiv r hm
-  have hka_kb : (e.symm b).val = (e.symm a).val + 1 := by
-    have := (r.adjacent_iff_rankNat).1 hadj
-    change (finCongr hm (r.rankEquiv.symm b)).val = (finCongr hm (r.rankEquiv.symm a)).val + 1
-    simpa only [finCongr_apply, Fin.val_cast, r.rankEquiv_symm_val] using this
-  have hstep_eq (k : Fin (m + 1)) (hka : e k ≠ a) (hkb : e k ≠ b) : φ P (e k) = φ Q (e k) := by
-    by_cases hk0 : k.val = 0
-    · have hk : k = 0 := Fin.ext hk0
-      subst hk
-      have heq := hupper_eq_of_ne_a (e 0) hka
-      rw [hupper (φ P) 0, hupper (φ Q) 0, prefix_sum_zero, prefix_sum_zero] at heq
-      exact heq
-    · obtain ⟨j, hj⟩ : ∃ j : Fin m, k = j.succ :=
-        ⟨⟨k.val - 1, by omega⟩, Fin.ext (by simp; omega)⟩
-      subst hj
-      have hjne : e j.castSucc ≠ a := by
-        intro hja
-        have : (e.symm a).val = j.val := by
-          rw [← hja, Equiv.symm_apply_apply]; rfl
-        have : e.symm b = j.succ := Fin.ext (by simp; omega)
-        exact hkb (by rw [← this, Equiv.apply_symm_apply])
-      have h1' := hupper_eq_of_ne_a (e j.succ) hka
-      have h2' := hupper_eq_of_ne_a (e j.castSucc) hjne
-      rw [hupper (φ P) j.succ, hupper (φ Q) j.succ, prefix_sum_succ, prefix_sum_succ] at h1'
-      rw [hupper (φ P) j.castSucc, hupper (φ Q) j.castSucc] at h2'
-      linarith
+    exact le_antisymm (by rw [hsame, hsame]; exact h2 (Equiv.swap a b c)) (h1 c)
   have hloc : ∀ x, x ≠ a → x ≠ b → φ P x = φ Q x := fun x hxa hxb => by
-    simpa only [Equiv.apply_symm_apply] using
-      hstep_eq (e.symm x) (by simpa using hxa) (by simpa using hxb)
-  have hsum : φ P a + φ P b = φ Q a + φ Q b := by
-    have htot : ∑ x : A, (φ P x - φ Q x) = 0 := by
-      rw [Finset.sum_sub_distrib, (φ P).sum_eq_one, (φ Q).sum_eq_one, sub_self]
-    have hsupp : ∑ x : A, (φ P x - φ Q x) = (φ P a - φ Q a) + (φ P b - φ Q b) :=
-      Fintype.sum_eq_add a b hab fun x hx => by rw [hloc x hx.1 hx.2, sub_self]
-    linarith
+    rcases r.isTop_or_exists_adjacent x with htop | ⟨p, hp⟩
+    · simpa only [upperMass_of_isTop r _ htop] using hupper_eq_of_ne_a x hxa
+    · have hpa : p ≠ a := fun h => hxb (hadj.unique_right (h ▸ hp)).symm
+      have hx := hupper_eq_of_ne_a x hxa
+      have hp' := hupper_eq_of_ne_a p hpa
+      rw [upperMass_of_adjacent r _ hp, upperMass_of_adjacent r _ hp] at hx
+      linarith
+  have hsum : φ P a + φ P b = φ Q a + φ Q b :=
+    add_eq_add_of_sum_eq_of_eq_outside hab ((φ P).sum_eq_one.trans (φ Q).sum_eq_one.symm) hloc
   have hle : φ Q a ≤ φ P a := by
-    set ka := e.symm a
-    have hka : e ka = a := Equiv.apply_symm_apply e a
-    have hdom_a := h1 a
-    rw [← hka, hupper (φ P) ka, hupper (φ Q) ka] at hdom_a
-    by_cases hk0 : ka.val = 0
-    · have hk : ka = 0 := Fin.ext hk0
-      rw [hk, prefix_sum_zero, prefix_sum_zero, ← hk, hka] at hdom_a
-      exact hdom_a
-    · obtain ⟨j, hj⟩ : ∃ j : Fin m, ka = j.succ :=
-        ⟨⟨ka.val - 1, by omega⟩, Fin.ext (by simp; omega)⟩
-      have hjne : e j.castSucc ≠ a := by
-        intro hja
-        have heq : ka = j.castSucc := e.injective (hka.trans hja.symm)
-        have hval := congrArg Fin.val (hj.symm.trans heq)
-        simp at hval
-      have hprev := hupper_eq_of_ne_a (e j.castSucc) hjne
-      rw [hupper (φ P) j.castSucc, hupper (φ Q) j.castSucc] at hprev
-      rw [hj, prefix_sum_succ, prefix_sum_succ, ← hj, hka] at hdom_a
+    rcases r.isTop_or_exists_adjacent a with htop | ⟨p, hp⟩
+    · simpa only [upperMass_of_isTop r _ htop] using h1 a
+    · have hdom := h1 a
+      have hprev := hupper_eq_of_ne_a p (r.ne_of_prefers hp.1)
+      rw [upperMass_of_adjacent r _ hp, upperMass_of_adjacent r _ hp] at hdom
       linarith
   exact ⟨hloc, hle, hsum⟩
 
@@ -952,14 +924,8 @@ theorem isSDStrategyProof_iff_adjacentSwap [DecidableEq A] :
       (by simpa only [Function.update_self] using hswap₁)
     have hab : b ≠ a := (P i).ne_of_prefers hba
     have hsum : φ (Function.update P i r₁) b + φ (Function.update P i r₁) a =
-        φ (Function.update P i r) b + φ (Function.update P i r) a := by
-      have htot : ∑ x : A, (φ (Function.update P i r₁) x - φ (Function.update P i r) x) = 0 := by
-        rw [Finset.sum_sub_distrib, (φ _).sum_eq_one, (φ _).sum_eq_one, sub_self]
-      have hsupp : ∑ x : A, (φ (Function.update P i r₁) x - φ (Function.update P i r) x) =
-          (φ (Function.update P i r₁) b - φ (Function.update P i r) b) +
-          (φ (Function.update P i r₁) a - φ (Function.update P i r) a) :=
-        Fintype.sum_eq_add b a hab fun x hx => by rw [hl x hx.1 hx.2, sub_self]
-      linarith
+        φ (Function.update P i r) b + φ (Function.update P i r) a :=
+      add_eq_add_of_sum_eq_of_eq_outside hab ((φ _).sum_eq_one.trans (φ _).sum_eq_one.symm) hl
     intro c
     let inU : A → Prop := fun x => x = c ∨ (P i).Prefers x c
     have hupper (L : Lottery A) :
@@ -972,20 +938,8 @@ theorem isSDStrategyProof_iff_adjacentSwap [DecidableEq A] :
           (if inU x then φ (Function.update P i r) x else 0)) =
         (if inU b then φ (Function.update P i r₁) b - φ (Function.update P i r) b else 0) +
         (if inU a then φ (Function.update P i r₁) a - φ (Function.update P i r) a else 0) := by
-      have h1 : ∑ x : A, ((if inU x then φ (Function.update P i r₁) x else 0) -
-            (if inU x then φ (Function.update P i r) x else 0)) =
-          ∑ x : A, ((if x = b then if inU x then
-            φ (Function.update P i r₁) x - φ (Function.update P i r) x else 0 else 0) +
-            (if x = a then if inU x then
-            φ (Function.update P i r₁) x - φ (Function.update P i r) x else 0 else 0)) :=
-        Finset.sum_congr rfl fun x _ => by
-          rcases eq_or_ne x b with rfl | hxb
-          · by_cases h : inU x <;> simp [h, hab]
-          · rcases eq_or_ne x a with rfl | hxa
-            · by_cases h : inU x <;> simp [h, hab.symm]
-            · by_cases h : inU x <;> simp [h, hxb, hxa, hl x hxb hxa]
-      rw [h1, Finset.sum_add_distrib]
-      simp
+      rw [Fintype.sum_eq_add b a hab fun x hx => by simp [hl x hx.1 hx.2]]
+      split_ifs <;> ring
     rw [hdiff]
     have ha_imp_b : inU a → inU b := fun ha =>
       ha.elim (fun h => Or.inr (h ▸ hba)) fun hac => Or.inr ((P i).trans b a c hba hac)
@@ -1017,13 +971,8 @@ private theorem swap_transfer_comm_voter (hφ : φ.IsSDStrategyProof) {P : Profi
     let P_ij := Function.update P_i j ((P j).relabel (Equiv.swap c d))
     φ P a - φ P_i a = φ P_j a - φ P_ij a := by
   intro P_i P_j P_ij
-  have hcomm : P_ij = Function.update P_j i ((P i).relabel (Equiv.swap a b)) := by
-    funext k
-    by_cases hkj : k = j
-    · subst hkj; simp [P_ij, P_j, hij.symm]
-    · by_cases hki : k = i
-      · subst hki; simp [P_ij, P_i, P_j, hkj]
-      · simp [P_ij, P_i, P_j, hkj, hki]
+  have hcomm : P_ij = Function.update P_j i ((P i).relabel (Equiv.swap a b)) :=
+    Function.update_comm hij _ _ P
   have ⟨hloc_i1, _, _⟩ := hφ.adjacentSwap (P := P) (Q := P_i) (i := i) (a := a) (b := b)
     (fun k hk => (Function.update_of_ne hk _ P).symm) hadj_i (by simp [P_i])
   have ⟨hloc_i2, _, _⟩ := hφ.adjacentSwap (P := P_j) (Q := P_ij) (i := i) (a := a) (b := b)
@@ -1043,53 +992,25 @@ private theorem swap_transfer_comm_voter (hφ : φ.IsSDStrategyProof) {P : Profi
     simp only [v, hloc_j1 x hxc hxd, hloc_j2 x hxc hxd]; ring
   have hv_sum : ∑ x : A, v x = 0 := by
     simp only [v, Finset.sum_add_distrib, Finset.sum_sub_distrib, (φ _).sum_eq_one]; ring
-  have hv_zero : ∀ x : A, v x = 0 := by
-    have hab : a ≠ b := (P i).ne_of_prefers hadj_i.1
-    have hcase : (a ≠ c ∧ a ≠ d) ∨ (b ≠ c ∧ b ≠ d) := by
-      by_contra h
-      push Not at h
-      apply hne_pair
-      ext x
-      simp only [Set.mem_insert_iff, Set.mem_singleton_iff]
-      constructor
-      · rintro (rfl | rfl)
-        · exact Classical.byCases Or.inl fun hac => Or.inr (h.1 hac)
-        · exact Classical.byCases Or.inl fun hbc => Or.inr (h.2 hbc)
-      · rintro (rfl | rfl)
-        · by_cases hac : a = x
-          · exact Or.inl hac.symm
-          · by_cases hbc : b = x
-            · exact Or.inr hbc.symm
-            · exact absurd ((h.1 hac).trans (h.2 hbc).symm) hab
-        · by_cases had : a = x
-          · exact Or.inl had.symm
-          · by_cases hbd : b = x
-            · exact Or.inr hbd.symm
-            · exfalso
-              have hac : a = c := by by_contra h'; exact had (h.1 h')
-              have hbc : b = c := by by_contra h'; exact hbd (h.2 h')
-              exact hab (hac.trans hbc.symm)
-    have hsum_ab : ∑ x : A, v x = v a + v b :=
-      Fintype.sum_eq_add a b hab fun x hx => hv_ab x hx.1 hx.2
+  have hab : a ≠ b := (P i).ne_of_prefers hadj_i.1
+  have hsum_ab : ∑ x : A, v x = v a + v b :=
+    Fintype.sum_eq_add a b hab fun x hx => hv_ab x hx.1 hx.2
+  have hcase : (a ≠ c ∧ a ≠ d) ∨ (b ≠ c ∧ b ≠ d) := by
+    by_contra h
+    push Not at h
+    have ha : a = c ∨ a = d := or_iff_not_imp_left.2 h.1
+    have hb : b = c ∨ b = d := or_iff_not_imp_left.2 h.2
+    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
+    · exact hab rfl
+    · exact hne_pair rfl
+    · exact hne_pair (Set.pair_comm a b)
+    · exact hab rfl
+  have hva : v a = 0 := by
     rcases hcase with ⟨hac, had⟩ | ⟨hbc, hbd⟩
-    · have hva : v a = 0 := hv_cd a hac had
-      have hvb : v b = 0 := by linarith
-      intro x
-      by_cases hxa : x = a
-      · exact hxa ▸ hva
-      · by_cases hxb : x = b
-        · exact hxb ▸ hvb
-        · exact hv_ab x hxa hxb
+    · exact hv_cd a hac had
     · have hvb : v b = 0 := hv_cd b hbc hbd
-      have hva : v a = 0 := by linarith
-      intro x
-      by_cases hxa : x = a
-      · exact hxa ▸ hva
-      · by_cases hxb : x = b
-        · exact hxb ▸ hvb
-        · exact hv_ab x hxa hxb
-  have := hv_zero a
-  simp only [v] at this
+      linarith
+  simp only [v] at hva
   linarith
 
 /-- Same-voter disjoint-swaps square lemma: if `{a, b}` and `{c, d}` are disjoint adjacent pairs in
@@ -1150,17 +1071,7 @@ private theorem swap_transfer_congr_other (hφ : φ.IsSDStrategyProof) {P : Prof
     have hsq := swap_transfer_comm_voter hφ (P := Function.update P j r) hij
       (by simpa [hij] using hadj) (by simpa using hadj_cd) hne_pair
     simp only [Function.update_of_ne hij, Function.update_self, Function.update_idem] at hsq
-    have hcomm : Function.update (Function.update (Function.update P j r) i
-        ((P i).relabel (Equiv.swap a b))) j (r.relabel (Equiv.swap c d)) =
-      Function.update (Function.update P j (r.relabel (Equiv.swap c d))) i
-        ((P i).relabel (Equiv.swap a b)) := by
-      funext k
-      by_cases hkj : k = j
-      · subst hkj; simp [hij.symm]
-      · by_cases hki : k = i
-        · subst hki; simp [hkj]
-        · simp [hkj, hki]
-    rw [hcomm] at hsq
+    rw [Function.update_comm hij _ _ (Function.update P j r), Function.update_idem] at hsq
     exact hsq.trans (ih hr')
   simpa only [Function.update_eq_self] using hmain (P j) hagree
 
@@ -1181,30 +1092,17 @@ private theorem swap_transfer_congr_self (hφ : φ.IsSDStrategyProof) {P : Profi
     have hdisj : a ≠ c ∧ a ≠ d ∧ b ≠ c ∧ b ≠ d := by
       refine ⟨?_, ?_, ?_, ?_⟩
       · intro h; subst h
-        have hdb : d = b := by
-          by_contra hdb
-          rcases r.total d b hdb with h1 | h2
-          · exact hadjr.2 d hadj_cd.1 h1
-          · exact hadj_cd.2 b hadjr.1 h2
-        subst hdb
-        exact s.asymm hadjs.1 hinv
+        exact s.asymm hadjs.1 (hadj_cd.unique_right hadjr ▸ hinv)
       · intro h; subst h
         exact s.asymm hinv ((hUr c).1 hadj_cd.1)
       · intro h; subst h
         have hda : d ≠ a := fun h' => r.asymm hadjr.1 (h' ▸ hadj_cd.1)
         have hna : ¬ r.Prefers d a := fun h' =>
           r.asymm (r.trans a b d hadjr.1 hadj_cd.1) h'
-        have hnsa : ¬ s.Prefers d a := fun h' => hna ((hUr d).2 h')
-        have hsad : s.Prefers a d := s.prefers_of_not_prefers hda hnsa
+        have hsad : s.Prefers a d := s.prefers_of_not_prefers hda fun h' => hna ((hUr d).2 h')
         exact hadjs.2 d hsad hinv
       · intro h; subst h
-        have hca : c = a := by
-          by_contra hca
-          rcases r.total c a hca with h1 | h2
-          · exact hadj_cd.2 a h1 hadjr.1
-          · exact hadjr.2 c h2 hadj_cd.1
-        subst hca
-        exact s.asymm hadjs.1 hinv
+        exact s.asymm hadjs.1 (hadj_cd.unique_left hadjr ▸ hinv)
     have hsq := swap_transfer_comm_same hφ (P := Function.update P i r) (i := i)
       (by simpa using hadjr) (by simpa using hadj_cd) hdisj
     simp only [Function.update_self, Function.update_idem] at hsq
@@ -1227,31 +1125,15 @@ private def canonRank (r₀ : Ranking A) (a b : A) (U : Finset A) : Ranking A :=
 omit [Fintype A] [DecidableEq A] in
 private theorem canonRank_adjacent (r₀ : Ranking A) {a b : A} (hab : a ≠ b)
     {U : Finset A} (haU : a ∉ U) (hbU : b ∉ U) :
-    (canonRank r₀ a b U).Adjacent a b := by
-  have haS : a ∉ (U : Set A) := haU
-  have hbS : b ∉ (U : Set A) := hbU
-  refine ⟨(Ranking.toTopSet_prefers_of_notMem _ haS).2
-    ⟨hbS, (r₀.toTop b).isTop_toTop a b hab.symm⟩, fun c hac hcb => ?_⟩
-  have ⟨hcS, hac'⟩ := (Ranking.toTopSet_prefers_of_notMem _ haS).1 hac
-  have ⟨_, hcb'⟩ := (Ranking.toTopSet_prefers_of_notMem _ hcS).1 hcb
-  have hca : c ≠ a := (((r₀.toTop b).toTop a).ne_of_prefers hac').symm
-  have hcbne : c ≠ b := ((r₀.toTop b).toTop a).ne_of_prefers hcb'
-  have hbc : ((r₀.toTop b).toTop a).Prefers b c :=
-    ((r₀.toTop b).toTop_prefers_of_ne hab.symm hca).2 (r₀.isTop_toTop b c hcbne)
-  exact ((r₀.toTop b).toTop a).asymm hbc hcb'
+    (canonRank r₀ a b U).Adjacent a b :=
+  Ranking.adjacent_toTopSet_of_notMem
+    (Ranking.adjacent_toTop_of_isTop hab (r₀.isTop_toTop b)) haU hbU
 
 omit [Fintype A] [DecidableEq A] in
 private theorem canonRank_prefers_left_iff (r₀ : Ranking A) {a b : A}
     {U : Finset A} (haU : a ∉ U) (x : A) :
-    (canonRank r₀ a b U).Prefers x a ↔ x ∈ U := by
-  have haS : a ∉ (U : Set A) := haU
-  by_cases hxU : x ∈ U
-  · exact iff_of_true (Ranking.toTopSet_prefers_of_mem_of_notMem _ hxU haS) hxU
-  · rw [iff_false_intro hxU, iff_false]
-    intro h
-    have ⟨_, hxa⟩ := (Ranking.toTopSet_prefers_of_notMem _ hxU).1 h
-    have hne : x ≠ a := ((r₀.toTop b).toTop a).ne_of_prefers hxa
-    exact ((r₀.toTop b).toTop a).asymm ((r₀.toTop b).isTop_toTop a x hne) hxa
+    (canonRank r₀ a b U).Prefers x a ↔ x ∈ U :=
+  Ranking.toTopSet_prefers_of_isTop_of_notMem ((r₀.toTop b).isTop_toTop a) haU x
 
 /-- Canonical profile with voter `i` holding `canonRank r₀ a b U`, voters `j ∈ S` preferring
 `a ≻ b`, and voters `j ∉ S` preferring `b ≻ a`. -/
@@ -1296,6 +1178,37 @@ private theorem mem_prefSet (P : Profile V A) {a b : A} {k : V} :
   unfold prefSet
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
+omit [Fintype A] [DecidableEq A] in
+private theorem prefSet_update_erase (P : Profile V A) (i : V) (r : Ranking A) (x y : A) :
+    (prefSet (Function.update P i r) x y).erase i = (prefSet P x y).erase i := by
+  ext j
+  by_cases hji : j = i <;> simp [hji, mem_prefSet]
+
+omit [Fintype A] [DecidableEq V] in
+private theorem prefSet_adjacentSwap_eq {P Q : Profile V A} {i : V} {a b x y : A}
+    (hPQ : ∀ j, j ≠ i → P j = Q j) (hadj : (P i).Adjacent a b)
+    (hswap : Q i = (P i).relabel (Equiv.swap a b))
+    (hnot : ¬ (x = a ∧ y = b) ∧ ¬ (x = b ∧ y = a)) :
+    prefSet P x y = prefSet Q x y := by
+  ext k
+  simp only [mem_prefSet]
+  by_cases hki : k = i
+  · subst hki; rw [hswap, Ranking.adjacent_relabel_swap_prefers hadj]; simp [hnot.1, hnot.2]
+  · rw [hPQ k hki]
+
+omit [Fintype A] in
+private theorem prefSet_adjacentSwap_self {P Q : Profile V A} {i : V} {a b : A}
+    (hPQ : ∀ j, j ≠ i → P j = Q j) (hadj : (P i).Adjacent a b)
+    (hswap : Q i = (P i).relabel (Equiv.swap a b)) :
+    prefSet P a b = insert i ((prefSet P a b).erase i) ∧
+      prefSet Q a b = (prefSet P a b).erase i := by
+  refine ⟨(Finset.insert_erase ((mem_prefSet P).2 hadj.1)).symm, ?_⟩
+  ext k
+  by_cases hki : k = i
+  · subst hki
+    simp [mem_prefSet, hswap, (P k).asymm hadj.1]
+  · simp [mem_prefSet, hki, hPQ k hki]
+
 omit [Fintype A] [DecidableEq A] [Fintype V] in
 private theorem ite_mem_insert_eq_update {α : Type*} (f g : V → α) (j : V) (s : Finset V) :
     (fun k => if k ∈ insert j s then f k else g k) =
@@ -1313,8 +1226,8 @@ private theorem swap_eq_transfer (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
   set U := (P i).aboveSet a
   set S := (prefSet P a b).erase i
   have hab : a ≠ b := (P i).ne_of_prefers hadj.1
-  have haU : a ∉ U := fun h => (P i).irrefl a ((P i).mem_aboveSet.1 h)
-  have hbU : b ∉ U := fun h => (P i).asymm hadj.1 ((P i).mem_aboveSet.1 h)
+  have haU : a ∉ U := (P i).notMem_aboveSet_self a
+  have hbU : b ∉ U := Ranking.notMem_aboveSet_of_prefers hadj.1
   have h1 : φ P a - φ (Function.update P i ((P i).relabel (Equiv.swap a b))) a =
       φ (Function.update P i (canonRank r₀ a b U)) a -
         φ (Function.update P i ((canonRank r₀ a b U).relabel (Equiv.swap a b))) a :=
@@ -1341,17 +1254,10 @@ private theorem swap_eq_transfer (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
       have hRsi : Rs i = canonRank r₀ a b U := by simp [Rs, his, Q₀]
       have hRsj : Rs j = P j := by simp [Rs, hj, Q₀, hij.symm]
       have hagree : (Rs j).Prefers a b ↔ (Qtarget j).Prefers a b := by
-        rw [hRsj]
-        simp only [Qtarget, canonProf, hij.symm, ite_false]
-        by_cases hjS : j ∈ S
-        · simp only [hjS, ite_true]
-          have hjP : (P j).Prefers a b := (mem_prefSet P).1 (Finset.mem_erase.1 hjS).2
-          exact iff_of_true hjP ((r₀.toTop b).isTop_toTop a b hab.symm)
-        · simp only [hjS, ite_false]
-          have hjP : ¬ (P j).Prefers a b := fun h =>
-            hjS (Finset.mem_erase.2 ⟨hij.symm, (mem_prefSet P).2 h⟩)
-          exact iff_of_false hjP (((r₀.toTop a).toTop b).asymm
-            ((r₀.toTop a).isTop_toTop b a hab))
+        have hj_iff : j ∈ S ↔ (P j).Prefers a b := by simp [S, hij.symm, mem_prefSet]
+        rw [hRsj, ← hj_iff]
+        by_cases hjS : j ∈ S <;>
+          simp [Qtarget, canonProf, hij.symm, hjS, Ranking.toTop_prefers_iff, hab, hab.symm]
       have hcongr := swap_transfer_congr_other hφ (P := Rs) hij
         (hRsi ▸ canonRank_adjacent r₀ hab haU hbU) hagree
       have hRi_eq : (if i ∈ insert j s then Qtarget i else Q₀ i) = Rs i := by
@@ -1402,30 +1308,24 @@ private theorem transfer_symm (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
   rw [hswapQ] at hQ_eq
   have hUeq : (Q i).aboveSet b = U := by
     ext x
-    rw [Ranking.mem_aboveSet]
-    simp only [Q, Function.update_self, Ranking.adjacent_relabel_swap_prefers hadjP]
+    have h := Finset.ext_iff.1 ((P i).aboveSet_of_adjacent hadjP) x
+    simp only [Ranking.mem_aboveSet, Finset.mem_insert] at h
+    simp only [Q, Function.update_self, Ranking.mem_aboveSet,
+      Ranking.adjacent_relabel_swap_prefers hadjP]
     rcases eq_or_ne x a with rfl | hxa
     · simp [haU]
     · rcases eq_or_ne x b with rfl | hxb
       · simp [hxa, hbU, (P i).irrefl x]
-      · simp only [hxa, hxb, false_and, ite_false]
-        have hstep : (P i).Prefers x b ↔ (P i).Prefers x a :=
-          ⟨fun hxb' => (P i).prefers_of_not_prefers hxa.symm fun hax => hadjP.2 x hax hxb',
-            fun hxa' => (P i).trans x a b hxa' hadjP.1⟩
-        rw [hstep]
+      · simp only [hxa, hxb, false_and, ite_false, h, false_or]
         simpa [P, canonProf] using canonRank_prefers_left_iff r₀ haU x
   have hSeq : (prefSet Q b a).erase i = (Finset.univ.erase i) \ S := by
     ext j
-    simp only [Finset.mem_erase, mem_prefSet, Finset.mem_sdiff, Finset.mem_univ, and_true]
     by_cases hji : j = i
     · simp [hji]
-    · simp only [ne_eq, hji, not_false_eq_true, true_and, Q, Function.update_of_ne hji, P,
-        canonProf, ite_false]
-      by_cases hjS : j ∈ S
-      · simp only [hjS, ite_true, not_true_eq_false, iff_false]
-        exact ((r₀.toTop b).toTop a).asymm ((r₀.toTop b).isTop_toTop a b hab.symm)
-      · simp only [hjS, ite_false, not_false_eq_true, iff_true]
-        exact (r₀.toTop a).isTop_toTop b a hab
+    · simp only [Finset.mem_erase, ne_eq, hji, not_false_eq_true, true_and, mem_prefSet,
+        Finset.mem_sdiff, Finset.mem_univ, and_true, Q, Function.update_of_ne hji, P, canonProf,
+        ite_false]
+      by_cases hjS : j ∈ S <;> simp [hjS, Ranking.toTop_prefers_iff, hab, hab.symm]
   rw [hUeq, hSeq] at hQ_eq
   linarith [show transfer φ r₀ i a b U S = φ P a - φ Q a from rfl]
 
@@ -1439,7 +1339,7 @@ private theorem transfer_insert_diff_eq [Finite V] (hφ : φ.IsSDStrategyProof) 
     transfer φ r₀ i a b U S₁ - transfer φ r₀ i a b (insert c U) S₁ =
       transfer φ r₀ i b c U S₂ - transfer φ r₀ i b c (insert a U) S₂ := by
   have := Fintype.ofFinite V
-  let r_abc : Ranking A := (((r₀.toTop c).toTop b).toTop a).toTopSet (U : Set A)
+  let mk (x y z : A) : Ranking A := (((r₀.toTop z).toTop y).toTop x).toTopSet (U : Set A)
   let r_j : V → Ranking A := fun j =>
     if j ∈ S₁ then
       if j ∈ S₂ then ((r₀.toTop c).toTop b).toTop a
@@ -1447,167 +1347,80 @@ private theorem transfer_insert_diff_eq [Finite V] (hφ : φ.IsSDStrategyProof) 
     else
       if j ∈ S₂ then ((r₀.toTop c).toTop a).toTop b
       else ((r₀.toTop a).toTop b).toTop c
-  let P₀ : Profile V A := fun j => if j = i then r_abc else r_j j
+  let P₀ : Profile V A := fun j => if j = i then mk a b c else r_j j
   have hS₁ : (prefSet P₀ a b).erase i = S₁ := by
     ext j
-    simp only [Finset.mem_erase, mem_prefSet]
     by_cases hji : j = i
-    · subst hji; simp [hi₁]
-    · simp only [ne_eq, hji, not_false_eq_true, true_and, P₀, ite_false, r_j]
-      by_cases h1 : j ∈ S₁ <;> by_cases h2 : j ∈ S₂
-      · simp only [h1, h2, ite_true, iff_true]
-        exact ((r₀.toTop c).toTop b).isTop_toTop a b hab.symm
-      · simp only [h1, h2, ite_true, ite_false, iff_true]
-        exact ((r₀.toTop b).toTop c).isTop_toTop a b hab.symm
-      · simp only [h1, h2, ite_false, ite_true, iff_false]
-        exact ((r₀.toTop c).toTop a).toTop b |>.asymm (((r₀.toTop c).toTop a).isTop_toTop b a hab)
-      · simp only [h1, h2, ite_false, iff_false]
-        have hba : (((r₀.toTop a).toTop b).toTop c).Prefers b a :=
-          (((r₀.toTop a).toTop b).toTop_prefers_of_ne hbc hac).2
-            ((r₀.toTop a).isTop_toTop b a hab)
-        exact (((r₀.toTop a).toTop b).toTop c).asymm hba
+    · simp [hji, hi₁]
+    · simp only [Finset.mem_erase, ne_eq, hji, not_false_eq_true, true_and, mem_prefSet, P₀,
+        ite_false, r_j]
+      by_cases h1 : j ∈ S₁ <;> by_cases h2 : j ∈ S₂ <;>
+        simp [h1, h2, Ranking.toTop_prefers_iff, hab, hab.symm, hac, hbc]
   have hS₂ : (prefSet P₀ b c).erase i = S₂ := by
     ext j
-    simp only [Finset.mem_erase, mem_prefSet]
     by_cases hji : j = i
-    · subst hji; simp [hi₂]
-    · simp only [ne_eq, hji, not_false_eq_true, true_and, P₀, ite_false, r_j]
-      by_cases h1 : j ∈ S₁ <;> by_cases h2 : j ∈ S₂
-      · simp only [h1, h2, ite_true, iff_true]
-        exact (((r₀.toTop c).toTop b).toTop_prefers_of_ne hab.symm hac.symm).2
-          ((r₀.toTop c).isTop_toTop b c hbc.symm)
-      · simp only [h1, h2, ite_true, ite_false, iff_false]
-        have hcb : (((r₀.toTop b).toTop c).toTop a).Prefers c b :=
-          (((r₀.toTop b).toTop c).toTop_prefers_of_ne hac.symm hab.symm).2
-            ((r₀.toTop b).isTop_toTop c b hbc)
-        exact (((r₀.toTop b).toTop c).toTop a).asymm hcb
-      · simp only [h1, h2, ite_false, ite_true, iff_true]
-        exact ((r₀.toTop c).toTop a).isTop_toTop b c hbc.symm
-      · simp only [h1, h2, ite_false, iff_false]
-        exact (((r₀.toTop a).toTop b).toTop c).asymm (((r₀.toTop a).toTop b).isTop_toTop c b hbc)
-  have htriple_adj (x y z : A) (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z)
-      (hxU : x ∉ U) (hyU : y ∉ U) (hzU : z ∉ U) :
-      let r := (((r₀.toTop z).toTop y).toTop x).toTopSet (U : Set A)
-      r.Adjacent x y ∧ r.Adjacent y z ∧
-        r.aboveSet x = U ∧ r.aboveSet y = insert x U ∧
-        r.relabel (Equiv.swap x y) = (((r₀.toTop z).toTop x).toTop y).toTopSet (U : Set A) ∧
-        r.relabel (Equiv.swap y z) = (((r₀.toTop y).toTop z).toTop x).toTopSet (U : Set A) := by
-    intro r
-    have htop1 : ∀ w, w ≠ x → (((r₀.toTop z).toTop y).toTop x).Prefers x w :=
-      ((r₀.toTop z).toTop y).isTop_toTop x
-    have htop2 : ∀ w, w ≠ x → w ≠ y → (((r₀.toTop z).toTop y).toTop x).Prefers y w :=
-      fun w hwx hwy => (((r₀.toTop z).toTop y).toTop_prefers_of_ne hxy.symm hwx).2
-        ((r₀.toTop z).isTop_toTop y w hwy)
-    have htop3 : ∀ w, w ≠ x → w ≠ y → w ≠ z → (((r₀.toTop z).toTop y).toTop x).Prefers z w :=
-      fun w hwx hwy hwz =>
-        (((r₀.toTop z).toTop y).toTop_prefers_of_ne hxz.symm hwx).2
-          (((r₀.toTop z).toTop_prefers_of_ne hyz.symm hwy).2 (r₀.isTop_toTop z w hwz))
-    have hadj_xy : r.Adjacent x y := by
-      refine ⟨(Ranking.toTopSet_prefers_of_notMem _ hxU).2 ⟨hyU, htop1 y hxy.symm⟩,
-        fun w hxw hwy => ?_⟩
-      have ⟨hwU, hxw'⟩ := (Ranking.toTopSet_prefers_of_notMem _ hxU).1 hxw
-      have ⟨_, hwy'⟩ := (Ranking.toTopSet_prefers_of_notMem _ hwU).1 hwy
-      have hwx : w ≠ x := ((((r₀.toTop z).toTop y).toTop x).ne_of_prefers hxw').symm
-      have hwyne : w ≠ y := (((r₀.toTop z).toTop y).toTop x).ne_of_prefers hwy'
-      exact (((r₀.toTop z).toTop y).toTop x).asymm (htop2 w hwx hwyne) hwy'
-    have hadj_yz : r.Adjacent y z := by
-      refine ⟨(Ranking.toTopSet_prefers_of_notMem _ hyU).2 ⟨hzU, htop2 z hxz.symm hyz.symm⟩,
-        fun w hyw hwz => ?_⟩
-      have ⟨hwU, hyw'⟩ := (Ranking.toTopSet_prefers_of_notMem _ hyU).1 hyw
-      have ⟨_, hwz'⟩ := (Ranking.toTopSet_prefers_of_notMem _ hwU).1 hwz
-      have hwx : w ≠ x := fun h =>
-        (((r₀.toTop z).toTop y).toTop x).asymm (htop1 y hxy.symm) (h ▸ hyw')
-      have hwy : w ≠ y := ((((r₀.toTop z).toTop y).toTop x).ne_of_prefers hyw').symm
-      have hwzne : w ≠ z := (((r₀.toTop z).toTop y).toTop x).ne_of_prefers hwz'
-      exact (((r₀.toTop z).toTop y).toTop x).asymm (htop3 w hwx hwy hwzne) hwz'
-    have hUx : r.aboveSet x = U := by
-      ext w
-      rw [Ranking.mem_aboveSet]
-      by_cases hwU : w ∈ U
-      · exact iff_of_true (Ranking.toTopSet_prefers_of_mem_of_notMem _ hwU hxU) hwU
-      · rw [iff_false_intro hwU, iff_false]
-        intro h
-        have ⟨_, hwx⟩ := (Ranking.toTopSet_prefers_of_notMem _ hwU).1 h
-        have hne := (((r₀.toTop z).toTop y).toTop x).ne_of_prefers hwx
-        exact (((r₀.toTop z).toTop y).toTop x).asymm (htop1 w hne) hwx
-    have hUy : r.aboveSet y = insert x U := by
-      ext w
-      rw [Ranking.mem_aboveSet, Finset.mem_insert]
-      rcases eq_or_ne w x with rfl | hwx
-      · exact iff_of_true hadj_xy.1 (Or.inl rfl)
-      · by_cases hwU : w ∈ U
-        · exact iff_of_true (Ranking.toTopSet_prefers_of_mem_of_notMem _ hwU hyU) (Or.inr hwU)
-        · simp only [hwx, hwU, or_self, iff_false]
-          intro h
-          have ⟨_, hwy⟩ := (Ranking.toTopSet_prefers_of_notMem _ hwU).1 h
-          have hne := (((r₀.toTop z).toTop y).toTop x).ne_of_prefers hwy
-          exact (((r₀.toTop z).toTop y).toTop x).asymm (htop2 w hwx hne) hwy
-    have hsw_xy : r.relabel (Equiv.swap x y) =
-        (((r₀.toTop z).toTop x).toTop y).toTopSet (U : Set A) := by
-      rw [Ranking.relabel_swap_toTopSet _ _ hxU hyU, Ranking.relabel_swap_toTop_toTop _ hxy]
-    have hsw_yz : r.relabel (Equiv.swap y z) =
-        (((r₀.toTop y).toTop z).toTop x).toTopSet (U : Set A) := by
-      rw [Ranking.relabel_swap_toTopSet _ _ hyU hzU,
-        Ranking.relabel_swap_toTop_of_ne _ hxy hxz, Ranking.relabel_swap_toTop_toTop _ hyz]
-    exact ⟨hadj_xy, hadj_yz, hUx, hUy, hsw_xy, hsw_yz⟩
-  let r_bac := (((r₀.toTop c).toTop a).toTop b).toTopSet (U : Set A)
-  let r_bca := (((r₀.toTop a).toTop c).toTop b).toTopSet (U : Set A)
-  let r_cba := (((r₀.toTop a).toTop b).toTop c).toTopSet (U : Set A)
-  let r_acb := (((r₀.toTop b).toTop c).toTop a).toTopSet (U : Set A)
-  let r_cab := (((r₀.toTop b).toTop a).toTop c).toTopSet (U : Set A)
-  have hT_abc := htriple_adj a b c hab hac hbc haU hbU hcU
-  have hT_bac := htriple_adj b a c hab.symm hbc hac hbU haU hcU
-  have hT_bca := htriple_adj b c a hbc hab.symm hac.symm hbU hcU haU
-  have hT_acb := htriple_adj a c b hac hab hbc.symm haU hcU hbU
-  have hT_cab := htriple_adj c a b hac.symm hbc.symm hab hcU haU hbU
+    · simp [hji, hi₂]
+    · simp only [Finset.mem_erase, ne_eq, hji, not_false_eq_true, true_and, mem_prefSet, P₀,
+        ite_false, r_j]
+      by_cases h1 : j ∈ S₁ <;> by_cases h2 : j ∈ S₂ <;>
+        simp [h1, h2, Ranking.toTop_prefers_iff, hab.symm, hac.symm, hbc, hbc.symm]
+  have hadj1 {x y z : A} (hxy : x ≠ y) (hxU : x ∉ U) (hyU : y ∉ U) : (mk x y z).Adjacent x y :=
+    Ranking.adjacent_toTopSet_of_notMem
+      (Ranking.adjacent_toTop_of_isTop hxy ((r₀.toTop z).isTop_toTop y)) hxU hyU
+  have hadj2 {x y z : A} (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z) (hyU : y ∉ U) (hzU : z ∉ U) :
+      (mk x y z).Adjacent y z :=
+    Ranking.adjacent_toTopSet_of_notMem
+      (Ranking.adjacent_toTop_of_adjacent (Ranking.adjacent_toTop_of_isTop hyz (r₀.isTop_toTop z))
+        hxy hxz) hyU hzU
+  have habove1 {x y z : A} (hxU : x ∉ U) : (mk x y z).aboveSet x = U :=
+    Ranking.aboveSet_toTopSet_of_isTop (((r₀.toTop z).toTop y).isTop_toTop x) hxU
+  have habove2 {x y z : A} (hxy : x ≠ y) (hxU : x ∉ U) (hyU : y ∉ U) :
+      (mk x y z).aboveSet y = insert x U := by
+    rw [Ranking.aboveSet_of_adjacent (hadj1 hxy hxU hyU), habove1 hxU]
+  have hsw1 {x y z : A} (hxy : x ≠ y) (hxU : x ∉ U) (hyU : y ∉ U) :
+      (mk x y z).relabel (Equiv.swap x y) = mk y x z := by
+    simp only [mk, Ranking.relabel_swap_toTopSet _ _ hxU hyU,
+      Ranking.relabel_swap_toTop_toTop _ hxy]
+  have hsw2 {x y z : A} (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z) (hyU : y ∉ U) (hzU : z ∉ U) :
+      (mk x y z).relabel (Equiv.swap y z) = mk x z y := by
+    simp only [mk, Ranking.relabel_swap_toTopSet _ _ hyU hzU,
+      Ranking.relabel_swap_toTop_of_ne _ hxy hxz, Ranking.relabel_swap_toTop_toTop _ hyz]
   let Q (r : Ranking A) : Profile V A := Function.update P₀ i r
-  have hQ_S₁ (r : Ranking A) : (prefSet (Q r) a b).erase i = S₁ := by
-    rw [← hS₁]
-    ext j
-    simp only [Finset.mem_erase, mem_prefSet]
-    by_cases hji : j = i <;> simp [Q, hji]
-  have hQ_S₂ (r : Ranking A) : (prefSet (Q r) b c).erase i = S₂ := by
-    rw [← hS₂]
-    ext j
-    simp only [Finset.mem_erase, mem_prefSet]
-    by_cases hji : j = i <;> simp [Q, hji]
-  have hstep_Q (r r' : Ranking A) (x y : A) (hadj : r.Adjacent x y)
-      (hsw : r.relabel (Equiv.swap x y) = r') :
-      φ (Q r) x - φ (Q r') x =
-        transfer φ r₀ i x y (r.aboveSet x) ((prefSet (Q r) x y).erase i) := by
+  have hstep_bc (r r' : Ranking A) (hadj : r.Adjacent b c)
+      (hsw : r.relabel (Equiv.swap b c) = r') :
+      φ (Q r) b - φ (Q r') b = transfer φ r₀ i b c (r.aboveSet b) S₂ := by
     have ht := swap_eq_transfer hφ r₀ (P := Q r) (i := i) (by simpa [Q] using hadj)
-    simpa only [Q, Function.update_self, Function.update_idem, hsw] using ht
-  have hstep_Qb (r r' : Ranking A) (hadj : r.Adjacent a b)
+    simpa only [Q, Function.update_self, Function.update_idem, hsw, prefSet_update_erase, hS₂]
+      using ht
+  have hstep_ab (r r' : Ranking A) (hadj : r.Adjacent a b)
       (hsw : r.relabel (Equiv.swap a b) = r') :
       φ (Q r') b - φ (Q r) b = transfer φ r₀ i a b (r.aboveSet a) S₁ := by
     have ⟨_, _, hsum⟩ := hφ.adjacentSwap (P := Q r) (Q := Q r') (i := i) (a := a) (b := b)
       (fun j hj => by simp [Q, hj]) (by simpa [Q] using hadj)
       (by simp only [Q, Function.update_self]; exact hsw.symm)
-    have ht := hstep_Q r r' a b hadj hsw
-    rw [hQ_S₁ r] at ht
+    have ht := swap_eq_transfer hφ r₀ (P := Q r) (i := i) (by simpa [Q] using hadj)
+    simp only [Q, Function.update_self, Function.update_idem, hsw, prefSet_update_erase, hS₁] at ht
     linarith
-  have hp1_1 : φ (Q r_bac) b - φ (Q r_abc) b = transfer φ r₀ i a b U S₁ := by
-    rw [← hT_abc.2.2.1]
-    exact hstep_Qb r_abc r_bac hT_abc.1 hT_abc.2.2.2.2.1
-  have hp1_2 : φ (Q r_bac) b = φ (Q r_bca) b := by
-    have ⟨hl, _, _⟩ := hφ.adjacentSwap (P := Q r_bac) (Q := Q r_bca) (i := i) (a := a) (b := c)
-      (fun j hj => by simp [Q, hj]) (by simpa [Q] using hT_bac.2.1)
-      (by simp only [Q, Function.update_self]; exact hT_bac.2.2.2.2.2.symm)
-    exact hl b hab.symm hbc
-  have hp1_3 : φ (Q r_bca) b - φ (Q r_cba) b = transfer φ r₀ i b c U S₂ := by
-    have ht := hstep_Q r_bca r_cba b c hT_bca.1 hT_bca.2.2.2.2.1
-    rwa [hT_bca.2.2.1, hQ_S₂ r_bca] at ht
-  have hp2_1 : φ (Q r_abc) b - φ (Q r_acb) b = transfer φ r₀ i b c (insert a U) S₂ := by
-    have ht := hstep_Q r_abc r_acb b c hT_abc.2.1 hT_abc.2.2.2.2.2
-    rwa [hT_abc.2.2.2.1, hQ_S₂ r_abc] at ht
-  have hp2_2 : φ (Q r_acb) b = φ (Q r_cab) b := by
-    have ⟨hl, _, _⟩ := hφ.adjacentSwap (P := Q r_acb) (Q := Q r_cab) (i := i) (a := a) (b := c)
-      (fun j hj => by simp [Q, hj]) (by simpa [Q] using hT_acb.1)
-      (by simp only [Q, Function.update_self]; exact hT_acb.2.2.2.2.1.symm)
-    exact hl b hab.symm hbc
-  have hp2_3 : φ (Q r_cba) b - φ (Q r_cab) b = transfer φ r₀ i a b (insert c U) S₁ := by
-    rw [← hT_cab.2.2.2.1]
-    exact hstep_Qb r_cab r_cba hT_cab.2.1 hT_cab.2.2.2.2.2
+  have hloc_ac (r r' : Ranking A) (hadj : r.Adjacent a c)
+      (hsw : r.relabel (Equiv.swap a c) = r') : φ (Q r) b = φ (Q r') b :=
+    (hφ.adjacentSwap (P := Q r) (Q := Q r') (i := i) (a := a) (b := c)
+      (fun j hj => by simp [Q, hj]) (by simpa [Q] using hadj)
+      (by simp only [Q, Function.update_self]; exact hsw.symm)).1 b hab.symm hbc
+  have hp1_1 : φ (Q (mk b a c)) b - φ (Q (mk a b c)) b = transfer φ r₀ i a b U S₁ :=
+    habove1 haU ▸ hstep_ab (mk a b c) (mk b a c) (hadj1 hab haU hbU) (hsw1 hab haU hbU)
+  have hp1_2 : φ (Q (mk b a c)) b = φ (Q (mk b c a)) b :=
+    hloc_ac (mk b a c) (mk b c a) (hadj2 hab.symm hbc hac haU hcU) (hsw2 hab.symm hbc hac haU hcU)
+  have hp1_3 : φ (Q (mk b c a)) b - φ (Q (mk c b a)) b = transfer φ r₀ i b c U S₂ :=
+    habove1 hbU ▸ hstep_bc (mk b c a) (mk c b a) (hadj1 hbc hbU hcU) (hsw1 hbc hbU hcU)
+  have hp2_1 : φ (Q (mk a b c)) b - φ (Q (mk a c b)) b = transfer φ r₀ i b c (insert a U) S₂ :=
+    habove2 hab haU hbU ▸
+      hstep_bc (mk a b c) (mk a c b) (hadj2 hab hac hbc hbU hcU) (hsw2 hab hac hbc hbU hcU)
+  have hp2_2 : φ (Q (mk a c b)) b = φ (Q (mk c a b)) b :=
+    hloc_ac (mk a c b) (mk c a b) (hadj1 hac haU hcU) (hsw1 hac haU hcU)
+  have hp2_3 : φ (Q (mk c b a)) b - φ (Q (mk c a b)) b = transfer φ r₀ i a b (insert c U) S₁ :=
+    habove2 hac.symm hcU haU ▸
+      hstep_ab (mk c a b) (mk c b a) (hadj2 hac.symm hbc.symm hab haU hbU)
+        (hsw2 hac.symm hbc.symm hab haU hbU)
   linarith
 
 omit [Fintype V] in
@@ -1825,6 +1638,16 @@ private theorem isDuple_dupleComp (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A
   dsimp only
   split_ifs <;> simp [hxa, hxb]
 
+private theorem pairMass_adjacentSwap_le (r₀ : Ranking A) {P Q : Profile V A} {i : V} {a b : A}
+    (hPQ : ∀ j, j ≠ i → P j = Q j) (hadj : (P i).Adjacent a b)
+    (hswap : Q i = (P i).relabel (Equiv.swap a b)) :
+    pairMass φ r₀ a b (prefSet Q a b) ≤ pairMass φ r₀ a b (prefSet P a b) := by
+  have ⟨hP, hQ⟩ := prefSet_adjacentSwap_self hPQ hadj hswap
+  have hle := pairMass_insert_nonneg (φ := φ) r₀ ((P i).ne_of_prefers hadj.1)
+    (T := (prefSet P a b).erase i) (Finset.notMem_erase i _)
+  rw [hP, hQ]
+  linarith
+
 private theorem isSDStrategyProof_dupleComp (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
     {a b : A} (hab : a ≠ b) :
     (dupleComp φ r₀ hφ a b hab).IsSDStrategyProof := by
@@ -1836,78 +1659,17 @@ private theorem isSDStrategyProof_dupleComp (hφ : φ.IsSDStrategyProof) (r₀ :
   · exact ⟨fun _ _ _ => rfl, le_rfl⟩
   · have hMpos : 0 < pairMass φ r₀ a b Finset.univ :=
       lt_of_le_of_ne (pairMass_nonneg r₀ hab Finset.univ) (Ne.symm hM)
-    by_cases hcd : ({c, d} : Set A) = {a, b}
-    · have hcd_ne : c ≠ d := (P i).ne_of_prefers hadj.1
-      have hc_mem : c ∈ ({a, b} : Set A) := hcd ▸ Set.mem_insert c _
-      have hd_mem : d ∈ ({a, b} : Set A) := hcd ▸ Set.mem_insert_of_mem c rfl
-      have hloc : ∀ x, x ≠ c → x ≠ d →
-          (if x = a then pairMass φ r₀ a b (prefSet P a b) / pairMass φ r₀ a b Finset.univ
-            else if x = b then pairMass φ r₀ b a (prefSet P b a) / pairMass φ r₀ a b Finset.univ
-            else 0) =
-          (if x = a then pairMass φ r₀ a b (prefSet Q a b) / pairMass φ r₀ a b Finset.univ
-            else if x = b then pairMass φ r₀ b a (prefSet Q b a) / pairMass φ r₀ a b Finset.univ
-            else 0) := fun x hxc hxd => by
-        have hxa : x ≠ a := fun h => by
-          subst h
-          exact (hcd.symm ▸ Set.mem_insert x _ : x ∈ ({c, d} : Set A)).elim hxc hxd
-        have hxb : x ≠ b := fun h => by
-          subst h
-          exact (hcd.symm ▸ Set.mem_insert_of_mem a rfl : x ∈ ({c, d} : Set A)).elim hxc hxd
-        simp [hxa, hxb]
-      refine ⟨hloc, ?_⟩
-      have hPQ_cd : prefSet P c d = insert i ((prefSet P c d).erase i) ∧
-          prefSet Q c d = (prefSet P c d).erase i := by
-        refine ⟨?_, ?_⟩
-        · ext k
-          simp only [mem_prefSet, Finset.mem_insert, Finset.mem_erase]
-          by_cases hki : k = i
-          · subst hki; exact iff_of_true hadj.1 (Or.inl rfl)
-          · simp [hki]
-        · ext k
-          simp only [mem_prefSet, Finset.mem_erase]
-          by_cases hki : k = i
-          · subst hki
-            simp only [ne_eq, not_true_eq_false, false_and, hswap,
-              Ranking.adjacent_relabel_swap_prefers hadj, true_and, ite_true]
-          · simp [hki, hPQ k hki]
-      rcases hc_mem with rfl | rfl <;> rcases hd_mem with rfl | rfl
-      · exact (hcd_ne rfl).elim
-      · change (if c = c then _ else _) ≤ (if c = c then _ else _)
-        simp only [ite_true]
-        rw [hPQ_cd.1, hPQ_cd.2]
-        have hle := pairMass_insert_nonneg (φ := φ) r₀ hab (T := (prefSet P c d).erase i)
-          (Finset.notMem_erase i _)
-        exact div_le_div_of_nonneg_right (by linarith) hMpos.le
-      · change (if c = d then _ else if c = c then _ else _) ≤
-            (if c = d then _ else if c = c then _ else _)
-        simp only [hab.symm, ite_false, ite_true]
-        rw [hPQ_cd.1, hPQ_cd.2]
-        have hle := pairMass_insert_nonneg (φ := φ) r₀ hab.symm (T := (prefSet P c d).erase i)
-          (Finset.notMem_erase i _)
-        exact div_le_div_of_nonneg_right (by linarith) hMpos.le
-      · exact (hcd_ne rfl).elim
-    · have hnot_ab : ¬ (a = c ∧ b = d) ∧ ¬ (a = d ∧ b = c) := by
-        constructor <;> rintro ⟨rfl, rfl⟩
-        · exact hcd rfl
-        · exact hcd (Set.pair_comm b a)
-      have hfa : prefSet P a b = prefSet Q a b := by
-        ext k
-        simp only [mem_prefSet]
-        by_cases hki : k = i
-        · subst hki
-          rw [hswap, Ranking.adjacent_relabel_swap_prefers hadj]
-          simp [hnot_ab.1, hnot_ab.2]
-        · rw [hPQ k hki]
-      have hfb : prefSet P b a = prefSet Q b a := by
-        ext k
-        simp only [mem_prefSet]
-        by_cases hki : k = i
-        · subst hki
-          rw [hswap, Ranking.adjacent_relabel_swap_prefers hadj]
-          have h1 : ¬ (b = c ∧ a = d) := fun ⟨h1, h2⟩ => hnot_ab.2 ⟨h2, h1⟩
-          have h2 : ¬ (b = d ∧ a = c) := fun ⟨h1, h2⟩ => hnot_ab.1 ⟨h2, h1⟩
-          simp [h1, h2]
-        · rw [hPQ k hki]
+    by_cases hcd : (c = a ∧ d = b) ∨ (c = b ∧ d = a)
+    · have hle := div_le_div_of_nonneg_right (pairMass_adjacentSwap_le (φ := φ) r₀ hPQ hadj hswap)
+        hMpos.le
+      rcases hcd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact ⟨fun x hxa hxb => by simp [hxa, hxb], by simpa using hle⟩
+      · exact ⟨fun x hxb hxa => by simp [hxa, hxb], by simpa [hab.symm] using hle⟩
+    · push Not at hcd
+      have hfa := prefSet_adjacentSwap_eq hPQ hadj hswap
+        ⟨fun ⟨h1, h2⟩ => hcd.1 h1.symm h2.symm, fun ⟨h1, h2⟩ => hcd.2 h2.symm h1.symm⟩
+      have hfb := prefSet_adjacentSwap_eq hPQ hadj hswap
+        ⟨fun ⟨h1, h2⟩ => hcd.2 h1.symm h2.symm, fun ⟨h1, h2⟩ => hcd.1 h2.symm h1.symm⟩
       refine ⟨fun x _ _ => ?_, ?_⟩
       · change (if x = a then _ else if x = b then _ else _) =
             (if x = a then _ else if x = b then _ else _)
@@ -2002,17 +1764,8 @@ private theorem dupleSum_adjacentSwap (r₀ : Ranking A) {P Q : Profile V A} {i 
       dupleSum φ r₀ P a - dupleSum φ r₀ Q a =
         transfer φ r₀ i a b ∅ ((prefSet P a b).erase i) - minTransfer φ r₀ i a b := by
   have hab : a ≠ b := (P i).ne_of_prefers hadj.1
-  have hterm_eq (x y : A) (hnot : ¬ (x = a ∧ y = b) ∧ ¬ (x = b ∧ y = a)) :
-      prefSet P x y = prefSet Q x y := by
-    ext k
-    simp only [mem_prefSet]
-    by_cases hki : k = i
-    · subst hki
-      rw [hswap, Ranking.adjacent_relabel_swap_prefers hadj]
-      simp [hnot.1, hnot.2]
-    · rw [hPQ k hki]
   refine ⟨fun x hxa hxb => Finset.sum_congr rfl fun y _ => by
-      rw [hterm_eq x y ⟨fun h => hxa h.1, fun h => hxb h.1⟩], ?_⟩
+      rw [prefSet_adjacentSwap_eq hPQ hadj hswap ⟨fun h => hxa h.1, fun h => hxb h.1⟩], ?_⟩
   unfold dupleSum
   rw [← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩),
     ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hab.symm, Finset.mem_univ b⟩)]
@@ -2020,25 +1773,11 @@ private theorem dupleSum_adjacentSwap (r₀ : Ranking A) {P Q : Profile V A} {i 
       ∑ y ∈ (Finset.univ.erase a).erase b, pairMass φ r₀ a y (prefSet Q a y) :=
     Finset.sum_congr rfl fun y hy => by
       have hyb : y ≠ b := (Finset.mem_erase.1 hy).1
-      rw [hterm_eq a y ⟨fun h => hyb h.2, fun h => hab h.1⟩]
-  rw [hrest]
-  set S := (prefSet P a b).erase i
-  have hP_f : prefSet P a b = insert i S := by
-    ext k
-    simp only [mem_prefSet, Finset.mem_insert, S, Finset.mem_erase]
-    by_cases hki : k = i
-    · subst hki; exact iff_of_true hadj.1 (Or.inl rfl)
-    · simp [hki]
-  have hQ_f : prefSet Q a b = S := by
-    ext k
-    simp only [mem_prefSet, S, Finset.mem_erase]
-    by_cases hki : k = i
-    · subst hki
-      simp only [ne_eq, not_true_eq_false, false_and, hswap,
-        Ranking.adjacent_relabel_swap_prefers hadj, true_and, ite_true]
-    · simp [hki, hPQ k hki]
-  rw [hP_f, hQ_f]
-  linarith [pairMass_insert (φ := φ) r₀ hab (T := S) (Finset.notMem_erase i _)]
+      rw [prefSet_adjacentSwap_eq hPQ hadj hswap ⟨fun h => hyb h.2, fun h => hab h.1⟩]
+  have ⟨hP_f, hQ_f⟩ := prefSet_adjacentSwap_self hPQ hadj hswap
+  rw [hrest, hP_f, hQ_f, Finset.erase_insert (Finset.notMem_erase i _)]
+  linarith [pairMass_insert (φ := φ) r₀ hab (T := (prefSet P a b).erase i)
+    (Finset.notMem_erase i _)]
 
 private theorem dupleSum_of_isBottom (r₀ : Ranking A) {P : Profile V A} {x : A}
     (hx : ∀ k, (P k).IsBottom x) : dupleSum φ r₀ P x = 0 := by
@@ -2093,8 +1832,8 @@ private theorem rem_adjacentSwap (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
   rw [← hQeq] at hφ_diff
   set U := (P i).aboveSet a
   set S := (prefSet P a b).erase i
-  have haU : a ∉ U := fun h => (P i).irrefl a ((P i).mem_aboveSet.1 h)
-  have hbU : b ∉ U := fun h => (P i).asymm hadj.1 ((P i).mem_aboveSet.1 h)
+  have haU : a ∉ U := (P i).notMem_aboveSet_self a
+  have hbU : b ∉ U := Ranking.notMem_aboveSet_of_prefers hadj.1
   have hiS : i ∉ S := Finset.notMem_erase i _
   have hsep := transfer_sub_empty_indep hφ r₀ hab haU hbU hiS (Finset.notMem_empty i)
   have hrem_loc : ∀ x, x ≠ a → x ≠ b → rem φ r₀ P x = rem φ r₀ Q x := fun x hxa hxb => by
@@ -2104,11 +1843,8 @@ private theorem rem_adjacentSwap (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A)
     linarith
   have hsum_rem : ∑ x : A, rem φ r₀ P x = ∑ x : A, rem φ r₀ Q x := by
     simp only [rem, Finset.sum_sub_distrib, (φ _).sum_eq_one, sum_dupleSum hφ r₀]
-  have hrem_ab : rem φ r₀ P a + rem φ r₀ P b = rem φ r₀ Q a + rem φ r₀ Q b := by
-    have htot : ∑ x : A, (rem φ r₀ P x - rem φ r₀ Q x) = 0 := by
-      rw [Finset.sum_sub_distrib, hsum_rem, sub_self]
-    rw [Fintype.sum_eq_add a b hab fun x hx => by rw [hrem_loc x hx.1 hx.2, sub_self]] at htot
-    linarith
+  have hrem_ab : rem φ r₀ P a + rem φ r₀ P b = rem φ r₀ Q a + rem φ r₀ Q b :=
+    add_eq_add_of_sum_eq_of_eq_outside hab hsum_rem hrem_loc
   exact ⟨hrem_loc, hrem_a, by linarith⟩
 
 /-- Any single-voter change in `rem` does not depend on the other voters' rankings. -/
@@ -2154,14 +1890,9 @@ private theorem rem_eq_sum_unilat (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A
       let Rs : Profile V A := fun k => if k ∈ s then P k else P₀ k
       have hupd : (fun k => if k ∈ insert i s then P k else P₀ k) =
           Function.update Rs i (P i) := ite_mem_insert_eq_update P P₀ i s
-      have hRs_eq : Function.update Rs i r₀ = Rs := funext fun k => by
-        by_cases hki : k = i
-        · subst hki; simp [Rs, hi, P₀]
-        · simp [hki]
-      have hP₀_eq : Function.update P₀ i r₀ = P₀ := funext fun k => by
-        by_cases hki : k = i
-        · subst hki; simp [P₀]
-        · simp [hki]
+      have hRs_eq : Function.update Rs i r₀ = Rs :=
+        Function.update_eq_self_iff.2 (by simp [Rs, hi, P₀])
+      have hP₀_eq : Function.update P₀ i r₀ = P₀ := Function.update_eq_self i P₀
       have hdiff := rem_single_diff_indep hφ r₀ Rs P₀ i (P i) r₀ x
       rw [hRs_eq, hP₀_eq] at hdiff
       rw [hupd, Finset.sum_insert hi]
@@ -2225,8 +1956,7 @@ private theorem unilatMass_nonneg (hφ : φ.IsSDStrategyProof) (r₀ : Ranking A
       (a := a) (b := b) (fun j hj => by simp [hj]) (by simpa using hadj) (by simp)
     simp only [Function.update_self] at hstep
     have hnn := unilatTransfer_nonneg hφ r₀ i (r'.ne_of_prefers hadj.1)
-      (U := r'.aboveSet a) (fun h => r'.irrefl a (r'.mem_aboveSet.1 h))
-      (fun h => r'.asymm hadj.1 (r'.mem_aboveSet.1 h))
+      (r'.notMem_aboveSet_self a) (Ranking.notMem_aboveSet_of_prefers hadj.1)
     have hagree' : ∀ y z, y ≠ a → z ≠ a →
         ((r'.relabel (Equiv.swap a b)).Prefers y z ↔ (r.toBottom a).Prefers y z) := by
       intro y z hya hza
@@ -2301,8 +2031,7 @@ private theorem isSDStrategyProof_unilatComp (hφ : φ.IsSDStrategyProof) (r₀ 
         (fun k hk => by simp [hk]) (by simpa using hadj) (by simpa using hswap)
       simp only [Function.update_self] at hstep
       have hnn := unilatTransfer_nonneg hφ r₀ j ((P j).ne_of_prefers hadj.1)
-        (U := (P j).aboveSet a) (fun h => (P j).irrefl a ((P j).mem_aboveSet.1 h))
-        (fun h => (P j).asymm hadj.1 ((P j).mem_aboveSet.1 h))
+        ((P j).notMem_aboveSet_self a) (Ranking.notMem_aboveSet_of_prefers hadj.1)
       refine ⟨fun x hxa hxb => ?_, ?_⟩
       · change unilatMass φ r₀ j (P j) x / _ = unilatMass φ r₀ j (Q j) x / _
         simp only [unilatMass, hstep.1 x hxa hxb]

@@ -129,8 +129,7 @@ theorem exists_ppDefEq_of_polymorphisms {D Rel : Type*} [Finite D]
       simp only [Constraint.eval, List.map_ofFn]
       exact hf (witRel fb) (fun t i ↦ witScope fb i t) (hwitGood fb)
   let eC := Fintype.equivFin C
-  let port : C → Fin n ⊕ Fin (Fintype.card C) := fun c ↦
-    if h : ∃ i : Fin n, col i = c then Sum.inl h.choose else Sum.inr (eC c)
+  let port : C → Fin n ⊕ Fin (Fintype.card C) := Function.extend col Sum.inl (Sum.inr ∘ eC)
   refine ⟨⟨eqPairs, Fintype.card C, bodyC.relabel port, ?_, ?_⟩⟩
   · intro c hc
     obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
@@ -144,10 +143,11 @@ theorem exists_ppDefEq_of_polymorphisms {D Rel : Type*} [Finite D]
       have heq : (Sum.elim a fun j ↦ (eC.symm j) ⟨a, ha⟩) ∘ port =
           fun c : C ↦ c ⟨a, ha⟩ := by
         funext c
-        simp only [Function.comp_apply, port]
-        split_ifs with h
-        · exact congrFun h.choose_spec ⟨a, ha⟩
-        · simp
+        rw [Function.comp_apply, Function.apply_extend (Sum.elim a fun j ↦ (eC.symm j) ⟨a, ha⟩)]
+        by_cases h : ∃ i : Fin n, col i = c
+        · obtain ⟨i, rfl⟩ := h
+          exact Function.FactorsThrough.extend_apply (fun _ _ hcol ↦ congrFun hcol ⟨a, ha⟩) _ i
+        · simp [Function.extend_apply' _ _ _ h]
       rw [heq, hevalC]
       intro r
       exact isPolymorphism_projection (⟨a, ha⟩ : R) _
@@ -166,9 +166,9 @@ theorem exists_ppDefEq_of_polymorphisms {D Rel : Type*} [Finite D]
         have hcol : (fun j ↦ (eR.symm j).val i) ∘ eR = col i := funext fun t ↦ by simp [col]
         change f ((fun j ↦ (eR.symm j).val i) ∘ eR) = a i
         rw [hcol]
-        have hex : ∃ k : Fin n, col k = col i := ⟨i, rfl⟩
-        simp only [f, Function.comp_apply, port, hex, ↓reduceDIte, Sum.elim_inl]
-        exact heq (hex.choose, i) ((hmemEq _).mpr hex.choose_spec)
+        exact (Function.apply_extend (Sum.elim a b) col (Sum.inr ∘ eC) (col i)).trans
+          (Function.FactorsThrough.extend_apply
+            (fun i₁ i₂ hcol ↦ heq (i₁, i₂) ((hmemEq _).mpr hcol)) _ i)
       rwa [hres] at hmem
 
 end Cslib.Complexity.FinCSP

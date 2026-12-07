@@ -140,7 +140,7 @@ private theorem powers_exec {w : ℕ} (x : Data 13) {N L₀ R : ℕ} (hn : x.reg
     with y ⟨⟨_, _, _, _, _, hyok, hyiff⟩, _⟩
   · wram_simp; exact ⟨by omega, hyok, hyiff⟩
   · wram_simp [J, hL, hr, h1]
-    exact ⟨by rw [pow_zero, Nat.mod_eq_of_lt (by omega : 1 < R)], by simp; omega⟩
+    exact ⟨by rw [pow_zero, Nat.mod_eq_of_lt (by omega : 1 < R)], by simp⟩
 
 /-- **The search for `r`.** If some `r₀ ≥ 2` satisfies `Good n L r₀`, and the word size holds
 `n`, `r₀²` and `L + 1`, the search stops within `time L r₀` instructions at some `2 ≤ r ≤ r₀`

@@ -47,37 +47,42 @@ def Gate.map (f : N → N') : Gate ι N → Gate ι N'
   | .and l r => .and (f l) (f r)
   | .or l r => .or (f l) (f r)
 
+/-- Copies produce the same bottom-up fold values. -/
+private theorem fold_eq_of_gate_map {α : Type*} {C : NNF ι N} {C' : NNF ι N'} (f : N → N')
+    (hf : ∀ v, C'.gate (f v) = (C.gate v).map f) (lit : ι → Bool → α) (const : Bool → α)
+    (and or : α → α → α) (v : N) :
+    C'.fold lit const and or (f v) = C.fold lit const and or v := by
+  induction v using C.induction_on with
+  | h v ih =>
+    rw [fold_eq, fold_eq, hf]
+    cases hg : C.gate v with
+    | lit i b | const b => rfl
+    | and l r =>
+      dsimp only [Gate.map]
+      rw [ih l (C.and_lt v l r hg).1, ih r (C.and_lt v l r hg).2]
+    | or l r =>
+      dsimp only [Gate.map]
+      rw [ih l (C.or_lt v l r hg).1, ih r (C.or_lt v l r hg).2]
+
 /-- **Copies compute the same values.** If `f` maps each node of `C` to a node of `C'` whose gate
 is that of the node with its children mapped by `f`, then `f` preserves values. -/
 theorem eval_eq_of_gate_map {C : NNF ι N} {C' : NNF ι N'} (f : N → N')
     (hf : ∀ v, C'.gate (f v) = (C.gate v).map f) (x : ι → Bool) (v : N) :
-    C'.eval x (f v) = C.eval x v := by
-  induction v using C.induction_on with
-  | h v ih =>
-    cases hg : C.gate v with
-    | lit i b => rw [eval_lit (C := C') (by rw [hf, hg]; rfl), eval_lit hg]
-    | const b => rw [eval_const (C := C') (by rw [hf, hg]; rfl), eval_const hg]
-    | and l r =>
-      rw [eval_and (C := C') (by rw [hf, hg]; rfl), eval_and hg, ih l (C.and_lt v l r hg).1,
-        ih r (C.and_lt v l r hg).2]
-    | or l r =>
-      rw [eval_or (C := C') (by rw [hf, hg]; rfl), eval_or hg, ih l (C.or_lt v l r hg).1,
-        ih r (C.or_lt v l r hg).2]
+    C'.eval x (f v) = C.eval x v :=
+  fold_eq_of_gate_map f hf _ _ _ _ v
 
 /-- Copies mention the same variables. -/
 theorem vars_eq_of_gate_map [DecidableEq ι] {C : NNF ι N} {C' : NNF ι N'} (f : N → N')
-    (hf : ∀ v, C'.gate (f v) = (C.gate v).map f) (v : N) : C'.vars (f v) = C.vars v := by
-  induction v using C.induction_on with
-  | h v ih =>
-    cases hg : C.gate v with
-    | lit i b => rw [vars_lit (C := C') (by rw [hf, hg]; rfl), vars_lit hg]
-    | const b => rw [vars_const (C := C') (by rw [hf, hg]; rfl), vars_const hg]
-    | and l r =>
-      rw [vars_and (C := C') (by rw [hf, hg]; rfl), vars_and hg, ih l (C.and_lt v l r hg).1,
-        ih r (C.and_lt v l r hg).2]
-    | or l r =>
-      rw [vars_or (C := C') (by rw [hf, hg]; rfl), vars_or hg, ih l (C.or_lt v l r hg).1,
-        ih r (C.or_lt v l r hg).2]
+    (hf : ∀ v, C'.gate (f v) = (C.gate v).map f) (v : N) : C'.vars (f v) = C.vars v :=
+  fold_eq_of_gate_map f hf _ _ _ _ v
+
+private theorem Gate.map_eq_and_iff {f : N → N'} {g : Gate ι N} {l r : N'} :
+    g.map f = .and l r ↔ ∃ l₀ r₀, g = .and l₀ r₀ ∧ f l₀ = l ∧ f r₀ = r := by
+  cases g <;> simp [Gate.map]
+
+private theorem Gate.map_eq_or_iff {f : N → N'} {g : Gate ι N} {l r : N'} :
+    g.map f = .or l r ↔ ∃ l₀ r₀, g = .or l₀ r₀ ∧ f l₀ = l ∧ f r₀ = r := by
+  cases g <;> simp [Gate.map]
 
 /-- The gate at a node of the disjunction of two circuits. -/
 def disjGate (C₁ : NNF ι N₁) (C₂ : NNF ι N₂) : Option (N₁ ⊕ N₂) → Gate ι (Option (N₁ ⊕ N₂))
@@ -98,28 +103,19 @@ def disj (C₁ : NNF ι N₁) (C₂ : NNF ι N₂) : NNF ι (Option (N₁ ⊕ N�
   and_lt v l r h := by
     rcases v with _ | v | v
     · cases h
-    · cases hv : C₁.gate v <;> simp only [disjGate, hv, Gate.map, reduceCtorEq,
-        Gate.and.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact C₁.and_lt v _ _ hv
-    · cases hv : C₂.gate v <;> simp only [disjGate, hv, Gate.map, reduceCtorEq,
-        Gate.and.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact C₂.and_lt v _ _ hv
+    · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_and_iff.mp h
+      exact C₁.and_lt v l₀ r₀ hv
+    · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_and_iff.mp h
+      exact C₂.and_lt v l₀ r₀ hv
   or_lt v l r h := by
     rcases v with _ | v | v
-    · simp only [disjGate, Gate.or.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
+    · obtain ⟨rfl, rfl⟩ := Gate.or.inj h
       simp only [disjRank]
       omega
-    · cases hv : C₁.gate v <;> simp only [disjGate, hv, Gate.map, reduceCtorEq,
-        Gate.or.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact C₁.or_lt v _ _ hv
-    · cases hv : C₂.gate v <;> simp only [disjGate, hv, Gate.map, reduceCtorEq,
-        Gate.or.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact C₂.or_lt v _ _ hv
+    · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_or_iff.mp h
+      exact C₁.or_lt v l₀ r₀ hv
+    · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_or_iff.mp h
+      exact C₂.or_lt v l₀ r₀ hv
   root := none
 
 variable (C₁ : NNF ι N₁) (C₂ : NNF ι N₂)
@@ -148,36 +144,22 @@ theorem isDecomposable_disj [DecidableEq ι] (h₁ : C₁.IsDecomposable) (h₂ 
     (disj C₁ C₂).IsDecomposable := by
   rintro (_ | v | v) l r hg
   · cases hg
-  · cases hv : C₁.gate v <;> simp only [disj, disjGate, hv, Gate.map, reduceCtorEq,
-      Gate.and.injEq] at hg
-    obtain ⟨rfl, rfl⟩ := hg
-    rw [Function.comp_apply, Function.comp_apply, vars_disj_inl, vars_disj_inl]
-    exact h₁ v _ _ hv
-  · cases hv : C₂.gate v <;> simp only [disj, disjGate, hv, Gate.map, reduceCtorEq,
-      Gate.and.injEq] at hg
-    obtain ⟨rfl, rfl⟩ := hg
-    rw [Function.comp_apply, Function.comp_apply, vars_disj_inr, vars_disj_inr]
-    exact h₂ v _ _ hv
+  · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_and_iff.mp hg
+    simpa only [Function.comp_apply, vars_disj_inl] using h₁ v l₀ r₀ hv
+  · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_and_iff.mp hg
+    simpa only [Function.comp_apply, vars_disj_inr] using h₂ v l₀ r₀ hv
 
 /-- The disjunction of two d-DNNFs computing functions that are never true together is a
 d-DNNF. -/
 theorem isDeterministic_disj (h₁ : C₁.IsDeterministic) (h₂ : C₂.IsDeterministic)
     (hex : ∀ x, ¬(C₁.toFun x = true ∧ C₂.toFun x = true)) : (disj C₁ C₂).IsDeterministic := by
   rintro (_ | v | v) l r hg x
-  · simp only [disj, disjGate, Gate.or.injEq] at hg
-    obtain ⟨rfl, rfl⟩ := hg
-    rw [eval_disj_inl, eval_disj_inr]
-    exact hex x
-  · cases hv : C₁.gate v <;> simp only [disj, disjGate, hv, Gate.map, reduceCtorEq,
-      Gate.or.injEq] at hg
-    obtain ⟨rfl, rfl⟩ := hg
-    simp only [Function.comp_apply, eval_disj_inl]
-    exact h₁ v _ _ hv x
-  · cases hv : C₂.gate v <;> simp only [disj, disjGate, hv, Gate.map, reduceCtorEq,
-      Gate.or.injEq] at hg
-    obtain ⟨rfl, rfl⟩ := hg
-    simp only [Function.comp_apply, eval_disj_inr]
-    exact h₂ v _ _ hv x
+  · obtain ⟨rfl, rfl⟩ := Gate.or.inj hg
+    simpa only [eval_disj_inl, eval_disj_inr, toFun] using hex x
+  · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_or_iff.mp hg
+    simpa only [Function.comp_apply, eval_disj_inl] using h₁ v l₀ r₀ hv x
+  · obtain ⟨l₀, r₀, hv, rfl, rfl⟩ := Gate.map_eq_or_iff.mp hg
+    simpa only [Function.comp_apply, eval_disj_inr] using h₂ v l₀ r₀ hv x
 
 /-- The size of a disjunction. -/
 theorem size_disj [Fintype N₁] [Fintype N₂] :

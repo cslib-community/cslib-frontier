@@ -90,7 +90,7 @@ theorem contains_iff_isClique {x : Fin (edgeCount n) → Bool} {s : Finset (Fin 
       exact ⟨hu, hv⟩)⟩, huv⟩
   · rintro h ⟨z, hz⟩ hzs
     induction z using Sym2.ind with
-    | h u v =>
+    | mk u v =>
       have huv : u ≠ v := by simpa using hz
       have hadj := h (hzs (by simp)) (hzs (by simp)) huv
       rw [graph, SimpleGraph.fromEdgeSet_adj] at hadj

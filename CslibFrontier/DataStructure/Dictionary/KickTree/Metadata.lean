@@ -82,10 +82,13 @@ Section 5.1, pp. 27–28):
 
 * `FourRussians.popcount_eq_length_bitIndices`, `FourRussians.popcount_eq_sum_testBit`,
   `FourRussians.popcount_eq_spec`: population count characterizations.
-* `FourRussians.rank0_add_rank1`, `FourRussians.rank1_le`, `FourRussians.rank0_le`: rank
-  complementation and bounds.
+* `FourRussians.rank0_add_rank1`, `FourRussians.rank1_le`, `FourRussians.rank0_le`,
+  `FourRussians.rank1_zero`, `FourRussians.rank1_succ_of_testBit`,
+  `FourRussians.rank1_eq_sum_testBit`, `FourRussians.rank1_lt_popcount_of_testBit`: rank
+  complementation, prefix recurrence, sum characterization, and bounds.
 * `FourRussians.select1_sound`, `FourRussians.select0_sound`: selection soundness.
-* `FourRussians.rank1_select1`, `FourRussians.rank0_select0`: rank-select inversion theorems.
+* `FourRussians.rank1_select1`, `FourRussians.rank0_select0`,
+  `FourRussians.select1_rank1_of_testBit`: rank-select inversion theorems.
 * `FourRussians.select1_isSome_iff`, `FourRussians.select0_isSome_iff`: domain completeness.
 * `MiniArray.delimiters_length_eq_totalBits`, `MiniArray.delimiters_count_delimiters`:
   exact bit length and delimiter count for mini-array packed representations.
@@ -164,6 +167,45 @@ theorem rank0_le (B : ℕ) (w : Fin (2 ^ B)) (k : Fin (B + 1)) :
 /-- Full-prefix rank matches the total population count. -/
 theorem rank1_eq_popcount (B : ℕ) (w : Fin (2 ^ B)) :
     rank1 B w ⟨B, Nat.le_refl _⟩ = popcount B w := rfl
+
+/-- Empty-prefix rank is zero. -/
+theorem rank1_zero (B : ℕ) (w : Fin (2 ^ B)) :
+    rank1 B w ⟨0, Nat.zero_lt_succ B⟩ = 0 := rfl
+
+/-- One-step prefix recurrence for `rank1` in terms of `testBit`. -/
+theorem rank1_succ_of_testBit (B : ℕ) (w : Fin (2 ^ B)) {k : ℕ} (hk : k < B) :
+    rank1 B w ⟨k + 1, Nat.succ_lt_succ hk⟩ =
+      rank1 B w ⟨k, hk.trans (Nat.lt_succ_self B)⟩ + if w.val.testBit k then 1 else 0 := by
+  simp only [rank1, List.range_succ, List.filter_append, List.length_append,
+    List.filter_cons, List.filter_nil]
+  cases w.val.testBit k <;> simp
+
+/-- Prefix rank matches the sum of indicator bits over `0, …, k - 1`. -/
+theorem rank1_eq_sum_testBit (B : ℕ) (w : Fin (2 ^ B)) (k : Fin (B + 1)) :
+    rank1 B w k = ∑ i ∈ Finset.range k.val, (w.val.testBit i).toNat := by
+  rcases k with ⟨k, hk⟩
+  induction k with
+  | zero => simp [rank1]
+  | succ k ih =>
+    have hkB : k < B := Nat.lt_of_succ_lt_succ hk
+    rw [rank1_succ_of_testBit B w hkB, ih (hkB.trans (Nat.lt_succ_self B)), Finset.sum_range_succ]
+    cases w.val.testBit k <;> simp
+
+private theorem rank1_lt_rank1_of_lt {B : ℕ} (w : Fin (2 ^ B)) {a b : ℕ}
+    (ha : a < b) (hb : b ≤ B) (ht : w.val.testBit a = true) :
+    rank1 B w ⟨a, Nat.lt_succ_of_lt (ha.trans_le hb)⟩ < rank1 B w ⟨b, Nat.lt_succ_of_le hb⟩ := by
+  rw [rank1_eq_sum_testBit, rank1_eq_sum_testBit]
+  have hle : ∑ i ∈ Finset.range (a + 1), (w.val.testBit i).toNat ≤
+      ∑ i ∈ Finset.range b, (w.val.testBit i).toNat :=
+    Finset.sum_le_sum_of_subset (Finset.range_mono ha)
+  rw [Finset.sum_range_succ, ht] at hle
+  exact hle
+
+/-- Rank before any set bit is strictly smaller than `popcount`. -/
+theorem rank1_lt_popcount_of_testBit (B : ℕ) (w : Fin (2 ^ B)) {k : ℕ} (hk : k < B)
+    (ht : w.val.testBit k = true) :
+    rank1 B w ⟨k, hk.trans (Nat.lt_succ_self B)⟩ < popcount B w :=
+  rank1_lt_rank1_of_lt w hk le_rfl ht
 
 /-- Selection: find the 0-indexed position of the `k`-th 1-bit (`0`-based index in `Fin B`). -/
 @[expose] def select1 (B : ℕ) (w : Fin (2 ^ B)) (k : ℕ) : Option (Fin B) :=
@@ -255,6 +297,26 @@ theorem popcount_eq_length_positions (B : ℕ) (w : Fin (2 ^ B)) :
     popcount B w = (BitString.positions ((BitString.equivFin B).symm w)).length := by
   simpa only [popcount, beq_true, Fin.is_lt, decide_true, List.filter_true] using
     filter_range_length_eq_filter_positions_length w true le_rfl
+
+/-- Select-rank inversion: selecting at the rank of a set bit recovers that bit position. -/
+theorem select1_rank1_of_testBit (B : ℕ) (w : Fin (2 ^ B)) {k : ℕ} (hk : k < B)
+    (ht : w.val.testBit k = true) :
+    select1 B w (rank1 B w ⟨k, hk.trans (Nat.lt_succ_self B)⟩) = some ⟨k, hk⟩ := by
+  have hlt : rank1 B w ⟨k, hk.trans (Nat.lt_succ_self B)⟩ <
+      (BitString.positions ((BitString.equivFin B).symm w)).length := by
+    rw [← popcount_eq_length_positions]
+    exact rank1_lt_popcount_of_testBit B w hk ht
+  obtain ⟨idx, hidx⟩ : ∃ idx, select1 B w (rank1 B w ⟨k, hk.trans (Nat.lt_succ_self B)⟩) =
+      some idx := by
+    simp only [select1, List.getElem?_eq_getElem hlt]
+    exact ⟨_, rfl⟩
+  have hr := rank1_select1 B w _ idx hidx
+  have hti := select1_sound B w _ idx hidx
+  rcases Nat.lt_trichotomy idx.val k with h1 | h1 | h1
+  · exact absurd hr (rank1_lt_rank1_of_lt w h1 hk.le hti).ne
+  · obtain rfl : idx = ⟨k, hk⟩ := Fin.ext h1
+    exact hidx
+  · exact absurd hr.symm (rank1_lt_rank1_of_lt w h1 idx.isLt.le ht).ne
 
 /-- Population count matches the `BitString.weight` semantic specification. -/
 theorem popcount_eq_spec (B : ℕ) (w : Fin (2 ^ B)) :

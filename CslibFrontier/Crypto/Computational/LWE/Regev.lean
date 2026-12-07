@@ -332,7 +332,7 @@ theorem lorGame_uniform_advantage_le (Q : ℕ) (adversary : LoRAdversary n m w S
     (Game.advantage (lorGame (PMF.uniformOfFintype (PublicKey n m w)) Q adversary false)
         (lorGame (PMF.uniformOfFintype (PublicKey n m w)) Q adversary true) : ℝ) ≤
       Q * Real.sqrt ((2 : ℝ) ^ ((n + 1) * w) / (2 : ℝ) ^ m) := by
-  rw [Game.advantage_eq_nndist, coe_nndist]
+  rw [Game.advantage_eq_nnDist, coe_nnDist]
   linarith [dist_lorGame_uniform_ideal_le Q adversary false,
     dist_lorGame_uniform_ideal_le Q adversary true,
     dist_triangle_right (lorGame (PMF.uniformOfFintype (PublicKey n m w)) Q adversary false)
@@ -418,7 +418,7 @@ theorem lorGame_advantage_le (errorLaw : PMF (ZMod (2 ^ w))) (Q : ℕ)
           ((PMF.uniformOfFintype (PublicKey n m w)).bind (lorDistinguisher Q adversary true)) +
         Q * Real.sqrt ((2 : ℝ) ^ ((n + 1) * w) / (2 : ℝ) ^ m) := by
   have huniform := lorGame_uniform_advantage_le Q adversary
-  simp only [Game.advantage_eq_nndist, coe_nndist, lorGame_eq_bind_lorDistinguisher] at huniform ⊢
+  simp only [Game.advantage_eq_nnDist, coe_nnDist, lorGame_eq_bind_lorDistinguisher] at huniform ⊢
   linarith [dist_triangle4
       ((LWE.publicMatrixLaw n m errorLaw).bind (lorDistinguisher Q adversary false))
       ((PMF.uniformOfFintype (PublicKey n m w)).bind (lorDistinguisher Q adversary false))
