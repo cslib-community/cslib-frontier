@@ -239,13 +239,14 @@ theorem postselected_half_circuit_compiled_normalized :
         have hz0 : z₀ 0 = y 0 := glue_apply_emb measWires _ _ (Sum.inl 0)
         simp [hz0, padAncilla_apply]
     rw [if_congr hagree rfl rfl]
-    split_ifs with hyx
+    by_cases hyx : y = x
     · have hz1 : z₀ 1 = true := glue_apply_emb measWires _ _ (Sum.inr 0)
       have hx1 : padAncilla 1 1 x 1 = false := by simp [padAncilla_apply]
-      simp only [Gate.hadamard_apply, Function.comp_apply, hz1, hx1, Bool.and_false,
-        Bool.false_eq_true, ↓reduceIte, one_mul, Complex.star_def, Complex.conj_ofReal,
-        ← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2),
-        Complex.ofReal_inv, Complex.ofReal_ofNat, α, hyx, mul_one]
+      simp only [hyx, id_eq, ↓reduceIte, Gate.hadamard_apply, Function.comp_apply, hwire1, hz1,
+        hx1, Bool.and_false, Bool.false_eq_true, one_mul, Complex.star_def, α, mul_one]
+      rw [Complex.conj_ofReal, ← Complex.ofReal_mul, ← mul_inv,
+        Real.mul_self_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+      norm_num
     · simp [hyx]
   · intro z _ hz
     refine ite_eq_right fun h => hz (funext fun q => ?_)

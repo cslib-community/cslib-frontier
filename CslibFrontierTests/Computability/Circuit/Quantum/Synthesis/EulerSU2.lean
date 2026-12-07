@@ -39,7 +39,7 @@ example (θ : ℝ) : det (rotZ θ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ
   exact det_rotAxis ![0, 0, 1] (by norm_num) θ
 
 example : rotX (Real.pi / 2) * rotX (Real.pi / 2) = rotX Real.pi := by
-  rw [rotX_eq_rotAxis, rotX_eq_rotAxis, rotX_eq_rotAxis, ← rotAxis_add]
+  rw [rotX_eq_rotAxis, rotX_eq_rotAxis, ← rotAxis_add]
   ring_nf
 
 example : ‖(rotZ (2 * Real.pi) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - 1‖ = 2 := by

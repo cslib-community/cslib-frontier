@@ -825,7 +825,7 @@ theorem su2_eq_rotAxis_Icc {U : Gate 1}
         Complex.I_re, Complex.I_im, Complex.star_def, Complex.conj_re, Complex.conj_im, mul_zero,
         zero_mul, sub_zero, add_zero, zero_add, one_mul, neg_zero,
         show Real.sin (θ / 2) = s from rfl] <;>
-      first | rfl | (field_simp [hs]; ring) | field_simp [hs]
+      first | (field_simp [hs]; ring) | field_simp [hs]
 
 /-! #### Conjugation action of `rotZ` and `rotY` on Pauli vectors -/
 
