@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
@@ -328,28 +329,14 @@ private theorem polyTime_symbolAt {clause : (ℕ × ℕ) × Option Bool → Clau
         (encSilentOption encBool)) eSym := by
   let E := encProd (encProd (encProd encUnary encNat) (encProd encNat encBool))
     (encSilentOption encBool)
-  have hdata : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1) E
-      (encProd (encProd encUnary encNat) (encProd encNat encBool)) := .fst _ _
-  have hki : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1.1) E
-      (encProd encUnary encNat) := (ComputableInPolyTime.fst _ _).comp hdata
-  have hrv : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1.2) E
-      (encProd encNat encBool) := (ComputableInPolyTime.snd _ _).comp hdata
-  have ho : ComputableInPolyTime (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.2) E
-      (encSilentOption encBool) := .snd _ _
-  have hcl := hclause.comp (hki.prod ho)
+  have hargs : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => (q.1.1, q.2)) E
+      (encProd (encProd encUnary encNat) (encSilentOption encBool)) := by polytime
+  have hcl := hclause.comp hargs
   have hshift : ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) × (ℕ × Bool) =>
         (2 ^ B p.1.1.1.1 + p.2.1, p.2.2))
-      (encProd E (encProd encNat encBool)) (encProd encNat encBool) := by
-    have hl : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) × (ℕ × Bool) => p.2)
-        (encProd E (encProd encNat encBool)) (encProd encNat encBool) := .snd _ _
-    have hk : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) × (ℕ × Bool) => p.1.1.1.1)
-        (encProd E (encProd encNat encBool)) encUnary :=
-      ((ComputableInPolyTime.fst _ _).comp hki).comp (.fst _ _)
-    exact (ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_two_pow.comp (hB.comp hk))
-      ((ComputableInPolyTime.fst _ _).comp hl)).prod ((ComputableInPolyTime.snd _ _).comp hl)
+      (encProd E (encProd encNat encBool)) (encProd encNat encBool) := by polytime
   have hmoved := ComputableInPolyTime.mapWithInput
     (f := fun (q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool) (l : ℕ × Bool) =>
       (2 ^ B q.1.1.1 + l.1, l.2)) hcl hshift
@@ -358,14 +345,16 @@ private theorem polyTime_symbolAt {clause : (ℕ × ℕ) × Option Bool → Clau
     hmoved.of_enc_eq fun _ => rfl
   have hframed : ComputableInPolyTime (fun w : List Bool => delimit w) encBits encBits := by
     fun_prop
+  have hindex : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1.2.1) E encNat := by polytime
+  have hside : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × (ℕ × Bool)) × Option Bool => q.1.2.2) E encBool := by polytime
   have hsym := ComputableInPolyTime.listGetElem?_binary_with
-    (ComputableInPolyTime.bitsToList.comp (hframed.comp hword))
-    ((ComputableInPolyTime.fst _ _).comp hrv)
+    (ComputableInPolyTime.bitsToList.comp (hframed.comp hword)) hindex
   have hmap : ComputableInPolyTime (Option.map eBit) (encSilentOption encBool) eSym :=
     ComputableInPolyTime.of_finite _
-  exact (((ComputableInPolyTime.snd _ _).comp hrv).ite (hmap.comp hsym) (.const none)).of_enc_eq
-    fun q => by
-      simp only [symbolAt, Function.comp_apply]
+  exact (hside.ite (hmap.comp hsym) (.const none)).of_enc_eq fun q => by
+    simp only [symbolAt, Function.comp_apply]
 
 /-- Reading the symbol of a word at a position in binary takes polynomial time. -/
 private theorem polyTime_read : ComputableInPolyTime (fun y : List Bool × ℕ => y.1[y.2]?)
