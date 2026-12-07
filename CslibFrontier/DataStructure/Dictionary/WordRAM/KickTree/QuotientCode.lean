@@ -20,8 +20,8 @@ import Mathlib.Tactic.Ring
 # Pure Injective Key Quotienting for Large-Capacity `k`-Kick Trees
 
 Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionary tracked in
-#5186 (not the full dictionary endpoint, and no Word-RAM `Memory.Prog` compilation or auxiliary
-hash evaluation is performed here). This module defines deterministic injective, left-invertible
+#5186 (not the full dictionary endpoint, and no Word-RAM `Memory.Prog` compilation is performed
+here). This module defines deterministic injective, left-invertible
 key quotienting (`encodeKey`, `decodeKey`) with modular cubby-index shifting and a 7-block
 intra-cubby Naor–Reingold permutation over `KickSeedPrefix c U n_max 32`, supporting Sections 5.1
 and 5.3 of [BenderFarachColtonKuszmaulKuszmaulLiu2022] (`arXiv:2111.00602v2`).

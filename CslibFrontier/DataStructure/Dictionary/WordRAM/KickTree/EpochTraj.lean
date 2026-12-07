@@ -17,13 +17,11 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelper
 
 Pure combinatorial trajectory semantics for a two-tier sharded dynamic dictionary (bounded-capacity
 primary tier `cap` per shard `i : ι` backed by a LIFO overflow queue per shard) driven by
-`Cslib.DataStructure.Dictionary.Dynamic.Op U` and `Dynamic.step`, together with the KickTree
+`Cslib.DataStructure.Dictionary.Dynamic.Op U` and `Dynamic.spec`, together with the KickTree
 `(Seed 0, Seed 1)` coordinate bridge `cubbyPairOfSeeds01`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.DynamicOp.key`, `applyDynamicOps`,
-  `updateOpsKeys`: target key extraction, sequential `Dynamic.step` fold, and mutated-key set.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.ShardedTrajState`, `stepShardedTraj`,
   `runShardedTrajAux`, `runShardedTraj`, `ShardedInitSpec`: generic per-shard primary-tier
   `BallsToSlots.Op` log, LIFO overflow queue, step/fold transitions, and epoch-initial partition
@@ -33,8 +31,6 @@ primary tier `cap` per shard `i : ι` backed by a LIFO overflow queue per shard)
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.card_updateOpsKeys_le`,
-  `dom_applyDynamicOps_subset`: mutated-key cardinality bound and active-domain containment.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.shardedInitSpec_empty`,
   `runShardedTraj_props`: empty initialization and full pointwise trajectory invariant across all
   `Dynamic.Op U` sequences (`query`, primary `insert`, overwrite, overflow spill, primary `delete`
@@ -44,10 +40,9 @@ primary tier `cap` per shard `i : ι` backed by a LIFO overflow queue per shard)
 
 ## Interface lemmas
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.applyDynamicOps_nil`,
-  `applyDynamicOps_cons`, `applyDynamicOps_append`, `updateOpsKeys_nil`,
-  `updateOpsKeys_append_singleton`, `runShardedTraj_nil`, `runShardedTrajAux_append`,
-  `runShardedTraj_append_singleton`: fold, key-set, and trajectory composition `simp` lemmas.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.runShardedTraj_nil`,
+  `runShardedTrajAux_append`, `runShardedTraj_append_singleton`:
+  trajectory composition `simp` lemmas.
 -/
 
 public section
@@ -58,102 +53,7 @@ open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
 
-/-! ### Section 1: Dynamic dictionary operation folds and mutated-key sets -/
-
-/-- Key targeted by a dynamic dictionary operation. -/
-@[expose] def DynamicOp.key {U : ℕ} : Dynamic.Op U → Fin U
-  | .query u => u
-  | .insert u _ => u
-  | .delete u => u
-
-/-- Fold `Dynamic.step` across a list of operations, returning the resulting dictionary state. -/
-@[expose] def applyDynamicOps {U : ℕ} (M₀ : Dictionary.State U) :
-    List (Dynamic.Op U) → Dictionary.State U
-  | [] => M₀
-  | op :: ops => applyDynamicOps (Dynamic.step M₀ op).1 ops
-
-@[simp] theorem applyDynamicOps_nil {U : ℕ} (M₀ : Dictionary.State U) :
-    applyDynamicOps M₀ [] = M₀ := rfl
-
-@[simp] theorem applyDynamicOps_cons {U : ℕ} (M₀ : Dictionary.State U) (op : Dynamic.Op U)
-    (ops : List (Dynamic.Op U)) :
-    applyDynamicOps M₀ (op :: ops) = applyDynamicOps (Dynamic.step M₀ op).1 ops := rfl
-
-/-- Composition law for `applyDynamicOps` over list concatenation. -/
-theorem applyDynamicOps_append {U : ℕ} (M₀ : Dictionary.State U)
-    (ops₁ ops₂ : List (Dynamic.Op U)) :
-    applyDynamicOps M₀ (ops₁ ++ ops₂) = applyDynamicOps (applyDynamicOps M₀ ops₁) ops₂ := by
-  induction ops₁ generalizing M₀ with
-  | nil => rfl
-  | cons op _ ih => exact ih (Dynamic.step M₀ op).1
-
-/-- Finite set of keys targeted by mutating (`insert`/`delete`) operations in `ops`. -/
-@[expose] def updateOpsKeys {U : ℕ} (ops : List (Dynamic.Op U)) : Finset (Fin U) :=
-  (ops.filterMap fun op => match op with
-    | .query _ => none
-    | .insert u _ => some u
-    | .delete u => some u).toFinset
-
-@[simp] theorem updateOpsKeys_nil {U : ℕ} : updateOpsKeys ([] : List (Dynamic.Op U)) = ∅ := rfl
-
-private theorem updateOpsKeys_cons {U : ℕ} (op : Dynamic.Op U) (ops : List (Dynamic.Op U)) :
-    updateOpsKeys (op :: ops) =
-      if op.isUpdate then insert (DynamicOp.key op) (updateOpsKeys ops) else updateOpsKeys ops := by
-  cases op <;> simp [updateOpsKeys, Dynamic.Op.isUpdate, DynamicOp.key]
-
-/-- Appending a single `op` inserts `DynamicOp.key op` iff `op.isUpdate`. -/
-@[simp] theorem updateOpsKeys_append_singleton {U : ℕ} (ops : List (Dynamic.Op U))
-    (op : Dynamic.Op U) :
-    updateOpsKeys (ops ++ [op]) =
-      if op.isUpdate then insert (DynamicOp.key op) (updateOpsKeys ops)
-      else updateOpsKeys ops := by
-  induction ops with
-  | nil => cases op <;> simp [updateOpsKeys, Dynamic.Op.isUpdate, DynamicOp.key]
-  | cons a tl ih =>
-    rw [List.cons_append, updateOpsKeys_cons, updateOpsKeys_cons, ih]
-    cases a <;> cases op <;> simp [Dynamic.Op.isUpdate, insert_comm]
-
-/-- Cardinality of `updateOpsKeys ops` never exceeds `ops.length`. -/
-theorem card_updateOpsKeys_le {U : ℕ} (ops : List (Dynamic.Op U)) :
-    #(updateOpsKeys ops) ≤ ops.length :=
-  (List.toFinset_card_le _).trans (List.length_filterMap_le _ ops)
-
-private theorem dom_step_subset {U : ℕ} (M : Dictionary.State U) (op : Dynamic.Op U) :
-    Dictionary.dom (Dynamic.step M op).1 ⊆
-      if op.isUpdate then insert (DynamicOp.key op) (Dictionary.dom M) else Dictionary.dom M := by
-  cases op with
-  | query _ => exact Subset.rfl
-  | insert u _ =>
-    simp only [Dynamic.Op.isUpdate, DynamicOp.key, ↓reduceIte, dom_insert]
-    exact Subset.rfl
-  | delete u =>
-    simp only [Dynamic.Op.isUpdate, ↓reduceIte, Dynamic.dom_delete]
-    exact (erase_subset _ _).trans (subset_insert _ _)
-
-/-- Every active key in `applyDynamicOps M₀ ops` belongs to `dom M₀ ∪ updateOpsKeys ops`. -/
-theorem dom_applyDynamicOps_subset {U : ℕ} (M₀ : Dictionary.State U)
-    (ops : List (Dynamic.Op U)) :
-    Dictionary.dom (applyDynamicOps M₀ ops) ⊆ Dictionary.dom M₀ ∪ updateOpsKeys ops := by
-  induction ops generalizing M₀ with
-  | nil => simp
-  | cons op tl ih =>
-    intro x hx
-    have hx' := ih (Dynamic.step M₀ op).1 hx
-    rw [updateOpsKeys_cons]
-    have hs := dom_step_subset M₀ op
-    rcases mem_union.mp hx' with hm | hk
-    · have hm' := hs hm
-      cases op with
-      | query _ => exact mem_union_left _ hm'
-      | insert _ _ | delete _ =>
-        rcases mem_insert.mp hm' with rfl | hm0
-        · exact mem_union_right _ (mem_insert_self _ _)
-        · exact mem_union_left _ hm0
-    · cases op with
-      | query _ => exact mem_union_right _ hk
-      | insert _ _ | delete _ => exact mem_union_right _ (mem_insert_of_mem hk)
-
-/-! ### Section 2: Generic two-tier sharded trajectory and invariant -/
+/-! ### Section 1: Generic two-tier sharded trajectory and invariant -/
 
 /-- Per-shard primary operation log and LIFO overflow queue for a two-tier sharded dictionary. -/
 structure ShardedTrajState (ι : Type*) (U : ℕ) : Type _ where
@@ -224,11 +124,11 @@ initial primary sets `initPrimary : ι → Finset (Fin U)`. -/
   rfl
 
 /-- Composition law for `runShardedTrajAux` over list concatenation. -/
-theorem runShardedTrajAux_append {ι : Type*} [DecidableEq ι] {U : ℕ}
+theorem runShardedTrajAux_append {ι : Type*} [DecidableEq ι] {U : ℕ} (V n_max : ℕ)
     (cap : ℕ) (shardOf : Fin U → ι) (initPrimary : ι → Finset (Fin U))
     (M : Dictionary.State U) (st : ShardedTrajState ι U) (ops₁ ops₂ : List (Dynamic.Op U)) :
     runShardedTrajAux cap shardOf initPrimary M st (ops₁ ++ ops₂) =
-      runShardedTrajAux cap shardOf initPrimary (applyDynamicOps M ops₁)
+      runShardedTrajAux cap shardOf initPrimary ((Dynamic.spec U V n_max).run M ops₁).1
         (runShardedTrajAux cap shardOf initPrimary M st ops₁) ops₂ := by
   induction ops₁ generalizing M st with
   | nil => rfl
@@ -236,14 +136,14 @@ theorem runShardedTrajAux_append {ι : Type*} [DecidableEq ι] {U : ℕ}
     exact ih (Dynamic.step M op).1 (stepShardedTraj cap shardOf initPrimary M st op)
 
 /-- Single-step append unfolding for `runShardedTraj`. -/
-theorem runShardedTraj_append_singleton {ι : Type*} [DecidableEq ι] {U : ℕ}
+theorem runShardedTraj_append_singleton {ι : Type*} [DecidableEq ι] {U : ℕ} (V n_max : ℕ)
     (cap : ℕ) (shardOf : Fin U → ι) (initPrimary : ι → Finset (Fin U))
     (initOverflow : ι → List (Fin U)) (M₀ : Dictionary.State U)
     (ops : List (Dynamic.Op U)) (op : Dynamic.Op U) :
     runShardedTraj cap shardOf initPrimary initOverflow M₀ (ops ++ [op]) =
-      stepShardedTraj cap shardOf initPrimary (applyDynamicOps M₀ ops)
+      stepShardedTraj cap shardOf initPrimary ((Dynamic.spec U V n_max).run M₀ ops).1
         (runShardedTraj cap shardOf initPrimary initOverflow M₀ ops) op :=
-  runShardedTrajAux_append cap shardOf initPrimary M₀ ⟨fun _ => [], initOverflow⟩ ops [op]
+  runShardedTrajAux_append V n_max cap shardOf initPrimary M₀ ⟨fun _ => [], initOverflow⟩ ops [op]
 
 /-- Pointwise epoch-initial primary/overflow partition invariant on a shard domain `P : ι → Prop`.
 -/
@@ -273,11 +173,17 @@ theorem shardedInitSpec_empty {ι : Type*} [DecidableEq ι] {U : ℕ} (cap : ℕ
   union_init _ _ := by simp
   full_of_initOverflow _ _ h := absurd rfl h
 
-private def ShardInv {ι : Type*} [DecidableEq ι] {U : ℕ} (cap : ℕ)
+private theorem fst_run_append_singleton {U V n_max : ℕ} (M₀ : Dictionary.State U)
+    (ops : List (Dynamic.Op U)) (op : Dynamic.Op U) :
+    ((Dynamic.spec U V n_max).run M₀ (ops ++ [op])).1 =
+      (Dynamic.step ((Dynamic.spec U V n_max).run M₀ ops).1 op).1 := by
+  rw [StateTransitionSpec.run_append, StateTransitionSpec.run_cons, StateTransitionSpec.run_nil]
+
+private def ShardInv {ι : Type*} [DecidableEq ι] {U : ℕ} (V n_max cap : ℕ)
     (shardOf : Fin U → ι) (M₀ : Dictionary.State U) (initPrimary : ι → Finset (Fin U))
     (ops : List (Dynamic.Op U)) (st : ShardedTrajState ι U) (i : ι) : Prop :=
   let pres := BallsToSlots.activeSetFrom (initPrimary i) (st.primaryOps i)
-  let M := applyDynamicOps M₀ ops
+  let M := ((Dynamic.spec U V n_max).run M₀ ops).1
   BallsToSlots.ValidOpSeqFrom cap (initPrimary i) (st.primaryOps i) ∧
     #pres ≤ cap ∧
     (st.overflowQueue i).Nodup ∧
@@ -285,54 +191,56 @@ private def ShardInv {ι : Type*} [DecidableEq ι] {U : ℕ} (cap : ℕ)
     pres ∪ (st.overflowQueue i).toFinset = (Dictionary.dom M).filter (fun y => shardOf y = i) ∧
     (st.overflowQueue i ≠ [] → #pres = cap) ∧
     BallsToSlots.opsBalls (st.primaryOps i) ⊆
-      (Dictionary.dom M₀ ∪ updateOpsKeys ops).filter (fun y => shardOf y = i)
+      (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys ops).filter (fun y => shardOf y = i)
 
 private theorem balls_widen {ι : Type*} [DecidableEq ι] {U : ℕ} {shardOf : Fin U → ι}
     {M₀ : Dictionary.State U} {ops : List (Dynamic.Op U)} {op : Dynamic.Op U} {i : ι}
     {S : Finset (Fin U)}
-    (hS : S ⊆ (Dictionary.dom M₀ ∪ updateOpsKeys ops).filter (fun y => shardOf y = i)) :
-    S ⊆ (Dictionary.dom M₀ ∪ updateOpsKeys (ops ++ [op])).filter (fun y => shardOf y = i) := by
+    (hS : S ⊆ (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys ops).filter (fun y => shardOf y = i)) :
+    S ⊆ (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys (ops ++ [op])).filter
+      (fun y => shardOf y = i) := by
   refine hS.trans (filter_subset_filter _ (Finset.union_subset_union Subset.rfl ?_))
-  rw [updateOpsKeys_append_singleton]
+  rw [Dynamic.updateOpsKeys_append_singleton]
   split_ifs
   · exact subset_insert _ _
   · exact Subset.rfl
 
 private theorem shardInv_unchanged_of_dom {ι : Type*} [DecidableEq ι] {U : ℕ}
-    {cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
+    {V n_max cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {ops : List (Dynamic.Op U)} {op : Dynamic.Op U}
     {st st' : ShardedTrajState ι U} {i : ι}
-    (hinv : ShardInv cap shardOf M₀ initPrimary ops st i)
+    (hinv : ShardInv V n_max cap shardOf M₀ initPrimary ops st i)
     (hp : st'.primaryOps i = st.primaryOps i)
     (hq : st'.overflowQueue i = st.overflowQueue i)
-    (hdom : (Dictionary.dom (Dynamic.step (applyDynamicOps M₀ ops) op).1).filter
+    (hdom : (Dictionary.dom (Dynamic.step ((Dynamic.spec U V n_max).run M₀ ops).1 op).1).filter
         (fun y => shardOf y = i) =
-      (Dictionary.dom (applyDynamicOps M₀ ops)).filter (fun y => shardOf y = i)) :
-    ShardInv cap shardOf M₀ initPrimary (ops ++ [op]) st' i := by
+      (Dictionary.dom ((Dynamic.spec U V n_max).run M₀ ops).1).filter
+        (fun y => shardOf y = i)) :
+    ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [op]) st' i := by
   obtain ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩ := hinv
   refine ⟨hp ▸ hval, hp ▸ hcard, hq ▸ hnd, hp ▸ hq ▸ hdisj, ?_, hp ▸ hq ▸ hfull, ?_⟩
-  · simp only [applyDynamicOps_append, applyDynamicOps_cons, applyDynamicOps_nil]
-    rw [hp, hq, hdom, hunion]
+  · rw [fst_run_append_singleton, hp, hq, hdom, hunion]
   · rw [hp]
     exact balls_widen hballs
 
 private theorem shardInv_ne_shard {ι : Type*} [DecidableEq ι] {U : ℕ}
-    {cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
+    {V n_max cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {ops : List (Dynamic.Op U)}
     {st : ShardedTrajState ι U} {op : Dynamic.Op U} {i : ι}
-    (hinv : ShardInv cap shardOf M₀ initPrimary ops st i)
-    (hne : shardOf (DynamicOp.key op) ≠ i) :
-    ShardInv cap shardOf M₀ initPrimary (ops ++ [op])
-      (stepShardedTraj cap shardOf initPrimary (applyDynamicOps M₀ ops) st op) i := by
+    (hinv : ShardInv V n_max cap shardOf M₀ initPrimary ops st i)
+    (hne : shardOf (Dynamic.Op.key op) ≠ i) :
+    ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [op])
+      (stepShardedTraj cap shardOf initPrimary ((Dynamic.spec U V n_max).run M₀ ops).1 st op)
+      i := by
   refine shardInv_unchanged_of_dom hinv ?_ ?_ ?_
   · cases op with
     | query _ => rfl
     | insert u _ =>
-      dsimp only [DynamicOp.key] at hne
+      dsimp only [Dynamic.Op.key] at hne
       dsimp only [stepShardedTraj]
       split_ifs <;> simp [Function.update_of_ne hne.symm]
     | delete u =>
-      dsimp only [DynamicOp.key] at hne
+      dsimp only [Dynamic.Op.key] at hne
       dsimp only [stepShardedTraj]
       split_ifs
       · rfl
@@ -341,11 +249,11 @@ private theorem shardInv_ne_shard {ι : Type*} [DecidableEq ι] {U : ℕ}
   · cases op with
     | query _ => rfl
     | insert u _ =>
-      dsimp only [DynamicOp.key] at hne
+      dsimp only [Dynamic.Op.key] at hne
       dsimp only [stepShardedTraj]
       split_ifs <;> simp [Function.update_of_ne hne.symm]
     | delete u =>
-      dsimp only [DynamicOp.key] at hne
+      dsimp only [Dynamic.Op.key] at hne
       dsimp only [stepShardedTraj]
       split_ifs
       · rfl
@@ -365,14 +273,15 @@ private theorem shardInv_ne_shard {ι : Type*} [DecidableEq ι] {U : ℕ}
         fun ⟨h, hy⟩ => ⟨⟨fun he => hne (he ▸ hy), h⟩, hy⟩⟩
 
 private theorem shardInv_insert_same {ι : Type*} [DecidableEq ι] {U : ℕ}
-    {cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
+    {V n_max cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {ops : List (Dynamic.Op U)}
     {st : ShardedTrajState ι U} {u : Fin U} {v : ℕ}
-    (hinv : ShardInv cap shardOf M₀ initPrimary ops st (shardOf u)) :
-    ShardInv cap shardOf M₀ initPrimary (ops ++ [.insert u v])
-      (stepShardedTraj cap shardOf initPrimary (applyDynamicOps M₀ ops) st (.insert u v))
+    (hinv : ShardInv V n_max cap shardOf M₀ initPrimary ops st (shardOf u)) :
+    ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [.insert u v])
+      (stepShardedTraj cap shardOf initPrimary ((Dynamic.spec U V n_max).run M₀ ops).1 st
+        (.insert u v))
       (shardOf u) := by
-  set M := applyDynamicOps M₀ ops
+  set M := ((Dynamic.spec U V n_max).run M₀ ops).1
   obtain ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩ := hinv
   by_cases hMu : (M u).isSome
   · refine shardInv_unchanged_of_dom ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩ ?_ ?_ ?_
@@ -390,10 +299,10 @@ private theorem shardInv_insert_same {ι : Type*} [DecidableEq ι] {U : ℕ}
         (fun y => shardOf y = shardOf u) =
         insert u ((Dictionary.dom M).filter (fun y => shardOf y = shardOf u)) := by
       simp only [dom_insert, filter_insert, ↓reduceIte]
-    have hu_pot : u ∈ (Dictionary.dom M₀ ∪ updateOpsKeys (ops ++ [.insert u v])).filter
+    have hu_pot : u ∈ (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys (ops ++ [.insert u v])).filter
         (fun y => shardOf y = shardOf u) :=
       mem_filter.mpr ⟨mem_union_right _ (by
-        rw [updateOpsKeys_append_singleton]
+        rw [Dynamic.updateOpsKeys_append_singleton]
         exact mem_insert_self _ _), rfl⟩
     by_cases hlt : #(BallsToSlots.activeSetFrom (initPrimary (shardOf u))
         (st.primaryOps (shardOf u))) < cap
@@ -403,7 +312,7 @@ private theorem shardInv_insert_same {ι : Type*} [DecidableEq ι] {U : ℕ}
       simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hlt,
         Function.update_self, hq_nil, BallsToSlots.validOpSeqFrom_append,
         BallsToSlots.activeSetFrom_append, BallsToSlots.opsBalls_append,
-        applyDynamicOps_append, applyDynamicOps_cons, applyDynamicOps_nil]
+        fst_run_append_singleton]
       have hv1 : BallsToSlots.ValidOpSeqFrom cap
           (BallsToSlots.activeSetFrom (initPrimary (shardOf u)) (st.primaryOps (shardOf u)))
           [BallsToSlots.Op.insert u] := ⟨Or.inl hlt, trivial⟩
@@ -416,8 +325,7 @@ private theorem shardInv_insert_same {ι : Type*} [DecidableEq ι] {U : ℕ}
     · have hfull_eq : #(BallsToSlots.activeSetFrom (initPrimary (shardOf u))
           (st.primaryOps (shardOf u))) = cap := le_antisymm hcard (not_lt.mp hlt)
       simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hlt,
-        Function.update_self, List.nodup_cons, List.toFinset_cons,
-        applyDynamicOps_append, applyDynamicOps_cons, applyDynamicOps_nil]
+        Function.update_self, List.nodup_cons, List.toFinset_cons, fst_run_append_singleton]
       refine ⟨hval, hcard, ⟨hu_not_q, hnd⟩, disjoint_insert_right.mpr ⟨hu_not_pres, hdisj⟩, ?_,
         fun _ => hfull_eq, balls_widen hballs⟩
       rw [hdom_ins, union_insert, hunion]
@@ -452,25 +360,26 @@ private theorem stepShardedTraj_delete_cons {ι : Type*} [DecidableEq ι] {U : �
 
 private theorem mem_shard_pot_delete {ι : Type*} [DecidableEq ι] {U : ℕ} (shardOf : Fin U → ι)
     (M₀ : Dictionary.State U) (ops : List (Dynamic.Op U)) (u : Fin U) :
-    u ∈ (Dictionary.dom M₀ ∪ updateOpsKeys (ops ++ [.delete u])).filter
+    u ∈ (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys (ops ++ [.delete u])).filter
       (fun y => shardOf y = shardOf u) := by
   refine mem_filter.mpr ⟨mem_union_right _ ?_, rfl⟩
-  rw [updateOpsKeys_append_singleton]
+  rw [Dynamic.updateOpsKeys_append_singleton]
   exact mem_insert_self _ _
 
 private theorem shardInv_delete_primary_cons {ι : Type*} [DecidableEq ι] {U : ℕ}
-    {cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
+    {V n_max cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {ops : List (Dynamic.Op U)}
     {st : ShardedTrajState ι U} {u u₂ : Fin U} {qRest : List (Fin U)}
-    (hinv : ShardInv cap shardOf M₀ initPrimary ops st (shardOf u))
-    (hMu : ¬ (applyDynamicOps M₀ ops u).isNone)
+    (hinv : ShardInv V n_max cap shardOf M₀ initPrimary ops st (shardOf u))
+    (hMu : ¬ (((Dynamic.spec U V n_max).run M₀ ops).1 u).isNone)
     (hu_pres : u ∈ BallsToSlots.activeSetFrom (initPrimary (shardOf u))
       (st.primaryOps (shardOf u)))
     (hq : st.overflowQueue (shardOf u) = u₂ :: qRest) :
-    ShardInv cap shardOf M₀ initPrimary (ops ++ [.delete u])
-      (stepShardedTraj cap shardOf initPrimary (applyDynamicOps M₀ ops) st (.delete u))
+    ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [.delete u])
+      (stepShardedTraj cap shardOf initPrimary ((Dynamic.spec U V n_max).run M₀ ops).1 st
+        (.delete u))
       (shardOf u) := by
-  set M := applyDynamicOps M₀ ops
+  set M := ((Dynamic.spec U V n_max).run M₀ ops).1
   obtain ⟨hval, _, hnd, hdisj, hunion, hfull, hballs⟩ := hinv
   set pres := BallsToSlots.activeSetFrom (initPrimary (shardOf u)) (st.primaryOps (shardOf u))
   have hu_not_q : u ∉ (st.overflowQueue (shardOf u)).toFinset := disjoint_left.mp hdisj hu_pres
@@ -484,15 +393,15 @@ private theorem shardInv_delete_primary_cons {ι : Type*} [DecidableEq ι] {U : 
   have hcard' : #(insert u₂ (pres.erase u)) = cap := by
     rw [card_insert_of_notMem hu₂_not_er, card_erase_add_one hu_pres]
     exact hfull_eq
-  have hu₂_pot : u₂ ∈ (Dictionary.dom M₀ ∪ updateOpsKeys (ops ++ [.delete u])).filter
+  have hu₂_pot : u₂ ∈ (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys (ops ++ [.delete u])).filter
       (fun y => shardOf y = shardOf u) := by
     obtain ⟨hu₂_M, hfc₂⟩ := mem_filter.mp
       (hunion ▸ mem_union_right _ (hq ▸ List.mem_toFinset.mpr List.mem_cons_self))
     exact singleton_subset_iff.mp (balls_widen (singleton_subset_iff.mpr
-      (mem_filter.mpr ⟨dom_applyDynamicOps_subset M₀ ops hu₂_M, hfc₂⟩)))
+      (mem_filter.mpr ⟨Dynamic.dom_run_subset M₀ ops hu₂_M, hfc₂⟩)))
   simp only [ShardInv, stepShardedTraj_delete_cons cap shardOf initPrimary M st hMu hu_pres hq,
     Function.update_self, BallsToSlots.validOpSeqFrom_append, BallsToSlots.activeSetFrom_append,
-    BallsToSlots.opsBalls_append, applyDynamicOps_append, applyDynamicOps_cons, applyDynamicOps_nil]
+    BallsToSlots.opsBalls_append, fst_run_append_singleton]
   have hv2 : BallsToSlots.ValidOpSeqFrom cap pres
       [BallsToSlots.Op.delete u, BallsToSlots.Op.insert u₂] := ⟨trivial, Or.inl her_lt, trivial⟩
   have hpres' : BallsToSlots.activeSetFrom pres
@@ -513,14 +422,15 @@ private theorem shardInv_delete_primary_cons {ι : Type*} [DecidableEq ι] {U : 
       singleton_subset_iff.mpr hu₂_pot⟩
 
 private theorem shardInv_delete_same {ι : Type*} [DecidableEq ι] {U : ℕ}
-    {cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
+    {V n_max cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {ops : List (Dynamic.Op U)}
     {st : ShardedTrajState ι U} {u : Fin U}
-    (hinv : ShardInv cap shardOf M₀ initPrimary ops st (shardOf u)) :
-    ShardInv cap shardOf M₀ initPrimary (ops ++ [.delete u])
-      (stepShardedTraj cap shardOf initPrimary (applyDynamicOps M₀ ops) st (.delete u))
+    (hinv : ShardInv V n_max cap shardOf M₀ initPrimary ops st (shardOf u)) :
+    ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [.delete u])
+      (stepShardedTraj cap shardOf initPrimary ((Dynamic.spec U V n_max).run M₀ ops).1 st
+        (.delete u))
       (shardOf u) := by
-  set M := applyDynamicOps M₀ ops
+  set M := ((Dynamic.spec U V n_max).run M₀ ops).1
   obtain ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩ := hinv
   by_cases hMu : (M u).isNone
   · refine shardInv_unchanged_of_dom ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩ ?_ ?_ ?_
@@ -538,21 +448,16 @@ private theorem shardInv_delete_same {ι : Type*} [DecidableEq ι] {U : ℕ}
         exact shardInv_delete_primary_cons ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩
           hMu hu_pres hq
       | nil =>
-        have hu_pot : u ∈ (Dictionary.dom M₀ ∪ updateOpsKeys (ops ++ [.delete u])).filter
-            (fun y => shardOf y = shardOf u) :=
-          mem_filter.mpr ⟨mem_union_right _ (by
-            rw [updateOpsKeys_append_singleton]
-            exact mem_insert_self _ _), rfl⟩
         simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hu_pres,
           hq, Function.update_self, BallsToSlots.validOpSeqFrom_append,
           BallsToSlots.activeSetFrom_append, BallsToSlots.opsBalls_append,
-          applyDynamicOps_append, applyDynamicOps_cons, applyDynamicOps_nil]
+          fst_run_append_singleton]
         refine ⟨⟨hval, ⟨trivial, trivial⟩⟩, card_erase_le.trans hcard, List.nodup_nil, by simp, ?_,
           fun h => absurd rfl h, union_subset (balls_widen hballs) ?_⟩
         · rw [Dynamic.dom_delete, filter_erase, ← hunion, hq]
           simp [BallsToSlots.activeSetFrom]
         · simp only [BallsToSlots.opsBalls, insert_empty]
-          exact singleton_subset_iff.mpr hu_pot
+          exact singleton_subset_iff.mpr (mem_shard_pot_delete shardOf M₀ ops u)
     · have hu_in_q : u ∈ (st.overflowQueue (shardOf u)).toFinset :=
         (mem_union.mp (hunion.symm ▸ hu_D)).resolve_left hu_pres
       have hfull_eq := hfull (List.ne_nil_of_mem (List.mem_toFinset.mp hu_in_q))
@@ -561,7 +466,7 @@ private theorem shardInv_delete_same {ι : Type*} [DecidableEq ι] {U : ℕ}
         ext y
         rw [List.mem_toFinset, hnd.mem_erase_iff, mem_erase, List.mem_toFinset]
       simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hu_pres,
-        Function.update_self, applyDynamicOps_append, applyDynamicOps_cons, applyDynamicOps_nil]
+        Function.update_self, fst_run_append_singleton]
       refine ⟨hval, hcard, hnd.erase u, ?_, ?_, fun _ => hfull_eq, balls_widen hballs⟩
       · rw [her_set]
         exact Disjoint.mono_right (erase_subset _ _) hdisj
@@ -573,13 +478,14 @@ private theorem shardInv_delete_same {ι : Type*} [DecidableEq ι] {U : ℕ}
           fun ⟨hyu, h'⟩ => h'.elim Or.inl (fun hq' => Or.inr ⟨hyu, hq'⟩)⟩
 
 private theorem shardInv_step {ι : Type*} [DecidableEq ι] {U : ℕ}
-    {cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
+    {V n_max cap : ℕ} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {ops : List (Dynamic.Op U)}
     {st : ShardedTrajState ι U} {op : Dynamic.Op U} {i : ι}
-    (hinv : ShardInv cap shardOf M₀ initPrimary ops st i) :
-    ShardInv cap shardOf M₀ initPrimary (ops ++ [op])
-      (stepShardedTraj cap shardOf initPrimary (applyDynamicOps M₀ ops) st op) i := by
-  by_cases heq : shardOf (DynamicOp.key op) = i
+    (hinv : ShardInv V n_max cap shardOf M₀ initPrimary ops st i) :
+    ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [op])
+      (stepShardedTraj cap shardOf initPrimary ((Dynamic.spec U V n_max).run M₀ ops).1 st op)
+      i := by
+  by_cases heq : shardOf (Dynamic.Op.key op) = i
   · subst heq
     cases op with
     | query _ => exact shardInv_unchanged_of_dom hinv rfl rfl rfl
@@ -590,16 +496,16 @@ private theorem shardInv_step {ι : Type*} [DecidableEq ι] {U : ℕ}
 /-- **Pure combinatorial trajectory invariant for `runShardedTraj`**: from any `ShardedInitSpec`,
 for every shard `i` satisfying `P i` and every `ops : List (Dynamic.Op U)`, `runShardedTraj`
 maintains `ValidOpSeqFrom cap`, `#pres ≤ cap`, `Nodup` on `overflowQueue i`, disjointness and exact
-partition of `{y ∈ dom (applyDynamicOps M₀ ops) | shardOf y = i}`, full primary occupancy whenever
-`overflowQueue i ≠ []`, and `opsBalls (st.primaryOps i) ⊆ {y ∈ dom M₀ ∪ updateOpsKeys ops |
-shardOf y = i}`. -/
-theorem runShardedTraj_props {ι : Type*} [DecidableEq ι] {U : ℕ}
+partition of `{y ∈ dom ((Dynamic.spec U V n_max).run M₀ ops).1 | shardOf y = i}`, full primary
+occupancy whenever `overflowQueue i ≠ []`, and
+`opsBalls (st.primaryOps i) ⊆ {y ∈ dom M₀ ∪ Dynamic.updateOpsKeys ops | shardOf y = i}`. -/
+theorem runShardedTraj_props {ι : Type*} [DecidableEq ι] {U V n_max : ℕ}
     {cap : ℕ} {P : ι → Prop} {shardOf : Fin U → ι} {M₀ : Dictionary.State U}
     {initPrimary : ι → Finset (Fin U)} {initOverflow : ι → List (Fin U)}
     (hinit : ShardedInitSpec cap P shardOf M₀ initPrimary initOverflow)
     (ops : List (Dynamic.Op U)) {i : ι} (hi : P i) :
     let st := runShardedTraj cap shardOf initPrimary initOverflow M₀ ops
-    let M := applyDynamicOps M₀ ops
+    let M := ((Dynamic.spec U V n_max).run M₀ ops).1
     let pres := BallsToSlots.activeSetFrom (initPrimary i) (st.primaryOps i)
     BallsToSlots.ValidOpSeqFrom cap (initPrimary i) (st.primaryOps i) ∧
       #pres ≤ cap ∧
@@ -608,16 +514,16 @@ theorem runShardedTraj_props {ι : Type*} [DecidableEq ι] {U : ℕ}
       pres ∪ (st.overflowQueue i).toFinset = (Dictionary.dom M).filter (fun y => shardOf y = i) ∧
       (st.overflowQueue i ≠ [] → #pres = cap) ∧
       BallsToSlots.opsBalls (st.primaryOps i) ⊆
-        (Dictionary.dom M₀ ∪ updateOpsKeys ops).filter (fun y => shardOf y = i) := by
+        (Dictionary.dom M₀ ∪ Dynamic.updateOpsKeys ops).filter (fun y => shardOf y = i) := by
   induction ops using List.reverseRecOn with
   | nil =>
     exact ⟨trivial, hinit.card_initPrimary_le i hi, hinit.nodup_initOverflow i hi,
       hinit.disj_init i hi, hinit.union_init i hi, hinit.full_of_initOverflow i hi,
       Finset.empty_subset _⟩
   | append_singleton init op ih =>
-    change ShardInv cap shardOf M₀ initPrimary (init ++ [op])
+    change ShardInv V n_max cap shardOf M₀ initPrimary (init ++ [op])
       (runShardedTraj cap shardOf initPrimary initOverflow M₀ (init ++ [op])) i
-    rw [runShardedTraj_append_singleton]
+    rw [runShardedTraj_append_singleton V n_max]
     exact shardInv_step ih
 
 /-! ### Section 3: KickTree `(Seed 0, Seed 1)` coordinate bridge -/

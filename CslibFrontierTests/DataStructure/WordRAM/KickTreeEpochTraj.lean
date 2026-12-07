@@ -120,7 +120,7 @@ absent `delete`. -/
 theorem test_runShardedTraj_all_cases :
     let st := runShardedTraj 2 testShardOf (fun _ => ∅) (fun _ => [])
       (Dictionary.empty 5) testTrajOps
-    let M := applyDynamicOps (Dictionary.empty 5) testTrajOps
+    let M := ((Dynamic.spec 5 0 0).run (Dictionary.empty 5) testTrajOps).1
     st.primaryOps 0 = [.insert 0, .insert 1, .delete 0, .insert 3] ∧
     st.overflowQueue 0 = [] ∧
     st.primaryOps 1 = [.insert 4] ∧
@@ -128,7 +128,7 @@ theorem test_runShardedTraj_all_cases :
     ValidOpSeqFrom 2 ∅ (st.primaryOps 0) ∧
     (activeSetFrom ∅ (st.primaryOps 0) ∪ (st.overflowQueue 0).toFinset =
       (Dictionary.dom M).filter fun y => testShardOf y = 0) := by
-  have hprops := runShardedTraj_props
+  have hprops := runShardedTraj_props (V := 0) (n_max := 0)
     (shardedInitSpec_empty (ι := Fin 2) (U := 5) 2 (fun _ => True) testShardOf)
     testTrajOps (i := 0) trivial
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hprops.1, hprops.2.2.2.2.1⟩
