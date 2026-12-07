@@ -208,7 +208,7 @@ variable [Fintype α] [Nonempty α]
 
 /-- Overwriting the `i`-th block of a uniform seed by independent uniform values leaves it
 uniform, inside an experiment: `(w, x) ↦ (D.extend i x w, D.restrict i w)` is a permutation. -/
-private theorem Design.uniformOfFintype_bind_eq {β : Type*} (D : Design ℓ n a m) (i : Fin m)
+theorem Design.uniformOfFintype_bind_eq {β : Type*} (D : Design ℓ n a m) (i : Fin m)
     (F : (Fin ℓ → α) → PMF β) :
     (uniformOfFintype (Fin ℓ → α)).bind F = (uniformOfFintype (Fin ℓ → α)).bind fun w =>
       (uniformOfFintype (Fin n → α)).bind fun x => F (D.extend i x w) :=
