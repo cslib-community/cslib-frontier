@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Order.Interval.Set.Basic
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Interval.Finset.Nat
 
@@ -41,8 +41,7 @@ and contiguous `k`-element chunking (`Finset.orderedChunkIndex`, `Finset.ordered
 * `Finset.mem_orderedChunk`, `Finset.mem_orderedChunk_self`,
   `Finset.mem_orderedChunk_of_between`, `Finset.orderedChunk_lt_of_index_lt`,
   `Finset.card_orderedChunk_le`: contiguous ordered-chunk properties and size bound.
-* `Finset.sum_nat_div_le_div_sum`, `Finset.sum_card_image_orderedChunkIndex_le`: integer-quotient
-  sum inequality and virtual-row chunk count bound across pieces.
+* `Finset.sum_card_image_orderedChunkIndex_le`: virtual-row chunk count bound across pieces.
 -/
 
 public section
@@ -177,15 +176,6 @@ private theorem card_image_orderedChunkIndex_le (W : Finset α) (k : ℕ) (M : F
     omega
   simpa only [card_range, Nat.add_comm] using card_le_card hsub
 
-/-- Summing integer quotients by `k` is at most the quotient of the sum by `k`. -/
-theorem sum_nat_div_le_div_sum {ι : Type*} (s : Finset ι) (f : ι → ℕ) (k : ℕ) :
-    (∑ i ∈ s, f i / k) ≤ (∑ i ∈ s, f i) / k := by
-  by_cases hk : k = 0
-  · subst hk; simp
-  · apply (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero hk)).mpr
-    rw [sum_mul]
-    exact sum_le_sum fun i _ => Nat.div_mul_le_self _ _
-
 /-- Across a finite collection of pieces, chunk indices cost at most one per piece plus total
 reference set sizes divided by the chunk size. -/
 theorem sum_card_image_orderedChunkIndex_le {ι : Type*}
@@ -197,6 +187,6 @@ theorem sum_card_image_orderedChunkIndex_le {ι : Type*}
       sum_le_sum fun v _ => card_image_orderedChunkIndex_le (W v) k (M v)
     _ = V.card + ∑ v ∈ V, (W v).card / k := by
       rw [sum_add_distrib, sum_const, Nat.nsmul_eq_mul, mul_one]
-    _ ≤ _ := Nat.add_le_add_left (sum_nat_div_le_div_sum V (fun v => (W v).card) k) _
+    _ ≤ _ := Nat.add_le_add_left (Nat.sum_div_le_sum_div V (fun v => (W v).card) k) _
 
 end Finset

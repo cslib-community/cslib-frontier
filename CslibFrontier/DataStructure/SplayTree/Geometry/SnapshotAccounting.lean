@@ -308,8 +308,8 @@ private theorem card_representatives_le_length_add_nonoriginalSourceRepresentati
     · intro p hp q hq heq
       have hp' := (Finset.mem_filter.mp hp).1
       have hq' := (Finset.mem_filter.mp hq).1
-      exact colPred_injOn G ⟨(mem_strictlyVisible.mp hp').1, strictlyVisible_row_pos hp'⟩
-        ⟨(mem_strictlyVisible.mp hq').1, strictlyVisible_row_pos hq'⟩ heq
+      exact colPred_injOn G ⟨strictlyVisible_subset X G hp', strictlyVisible_row_pos hp'⟩
+        ⟨strictlyVisible_subset X G hq', strictlyVisible_row_pos hq'⟩ heq
   have hsplit : O.card + (nonoriginalSourceRepresentatives X G).card =
       (strictlyVisible X G).card :=
     Finset.card_filter_add_card_filter_not _

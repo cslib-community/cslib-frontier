@@ -136,7 +136,7 @@ private theorem exists_thin_lateEmpty_bound {n s : ℕ}
         k * E'.card + 4 * ((G.card : ℝ) / k) +
           (16 * (1 + (permutationLinearConstant s : ℝ))) *
             (((X.length ⌈/⌉ D : ℕ) : ℝ) * d / k) := by
-  have hd : 0 < d := Nat.pos_of_ne_zero (NeZero.ne d)
+  have hd : 0 < d := NeZero.pos d
   let L := lateEmptyParentRepresentatives X G D d E
   have hLsub : L ⊆ E := Finset.filter_subset _ _
   have hL := hE.mono hLsub

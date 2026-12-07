@@ -303,11 +303,14 @@ theorem strictlyVisible_subset {n : ℕ} (X : List (Fin n)) (G : History n) :
     strictlyVisible X G ⊆ G :=
   fun _ hp => (mem_strictlyVisible.mp hp).1
 
+/-- Every point in `strictlyVisible X G` lies on a positive row. -/
 theorem strictlyVisible_row_pos {n : ℕ} {X : List (Fin n)} {G : History n}
     {p : Point n} (hp : p ∈ strictlyVisible X G) : 0 < p.2 := by
   obtain ⟨_, _, _, hrow, _⟩ := mem_strictlyVisible.mp hp
   omega
 
+/-- Every point in `strictlyVisible X G` is a strict outward previous-date record from its row's
+accessed column `accessColAt X p`. -/
 theorem strictlyVisible_strictRecord {n : ℕ} {X : List (Fin n)} {G : History n}
     {p : Point n} (hp : p ∈ strictlyVisible X G) :
     StrictPreviousRecord G (accessColAt X p) p.1 p.2 := by

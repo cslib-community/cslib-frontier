@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -462,7 +463,7 @@ theorem sum_card_coarseMarkerPieces_le {n s : ℕ} {ι : Type*}
         I.card * (k * k * d * Multiscale.logFactor (s * 7 - 1) d)) := by
   have hW := sum_markerPieceTouchedCount_le X G (d := d) hD I K E hunique
   have hquot : (∑ i ∈ I, markerPieceTouchedCount X G D d (K i) (E i) / k) ≤ G.card / k :=
-    (Finset.sum_nat_div_le_div_sum I (fun i => markerPieceTouchedCount X G D d (K i) (E i)) k).trans
+    (Nat.sum_div_le_sum_div I (fun i => markerPieceTouchedCount X G D d (K i) (E i)) k).trans
       (Nat.div_le_div_right hW)
   let C := markerPieceConstant s
   let R := fun i => ((E i).image (sourceVertex X D G)).card

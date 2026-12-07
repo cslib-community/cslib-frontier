@@ -73,10 +73,9 @@ private theorem raw_between_of_dated_barriers {n : ℕ} {G : History n}
     omega
   · by_contra h
     have her : e < raw := lt_of_not_ge h
-    have hkey : keyBetween raw x e := by
-      simp only [keyBetween, min_eq_right (le_of_lt (lt_trans hxe her)),
-        max_eq_left (le_of_lt (lt_trans hxe her))]
-      exact ⟨le_of_lt hxe, le_of_lt her⟩
+    have hkey : keyBetween raw x e :=
+      (keyBetween_comm raw x e).mpr
+        ((keyBetween_iff_of_le (le_of_lt (lt_trans hxe her))).mpr ⟨le_of_lt hxe, le_of_lt her⟩)
     have hle := (le_colHeightBelow_of_mem he het).trans (hvisible e hkey)
     omega
 
