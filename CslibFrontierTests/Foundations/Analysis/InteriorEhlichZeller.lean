@@ -89,27 +89,51 @@ example :
   simp only [Polynomial.eval_pow, Polynomial.eval_X, abs_of_nonneg (sq_nonneg y)]
   nlinarith [hy.1, hy.2]
 
-/-- Coppersmith–Rivlin global bound on `[0, 225]` for `X`. -/
-example : |(Polynomial.X : Polynomial ℝ).eval 100| ≤ Real.exp (120 * (1 : ℝ)) * 225 := by
-  have h := Polynomial.abs_eval_le_exp_coppersmith_rivlin (q := 1) (d := 15) (n := 225)
-    (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num))
-    (by norm_num) (by norm_num) (B := 225) (fun j hj => by
+/-- Coppersmith–Rivlin global bound on `[0, 225]` (`15 * q ≤ d`) and at the `d = n < 15 * q`
+boundary (`d = 1, n = 1, q = 1, x = 1 / 2`) for `X`. -/
+example :
+    |(Polynomial.X : Polynomial ℝ).eval 100| ≤ Real.exp (120 * (1 : ℝ)) * 225 ∧
+    |(Polynomial.X : Polynomial ℝ).eval (1 / 2 : ℝ)| ≤ Real.exp (120 * (1 : ℝ)) * 1 := by
+  refine ⟨?_, ?_⟩
+  · have h := Polynomial.abs_eval_le_exp_coppersmith_rivlin (q := 1) (d := 15) (n := 225)
+      (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num))
+      (by norm_num) (by norm_num) (B := 225) (fun j hj => by
+        rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
+        exact_mod_cast hj)
+      (x := 100) ⟨by norm_num, by norm_num⟩
+    simpa only [Nat.cast_one] using h
+  · have h := Polynomial.abs_eval_le_exp_coppersmith_rivlin (q := 1) (d := 1) (n := 1)
+      (p := Polynomial.X) Polynomial.natDegree_X_le
+      (by norm_num) (by norm_num) (B := 1) (fun j hj => by
+        rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
+        exact_mod_cast hj)
+      (x := 1 / 2) ⟨by norm_num, by norm_num⟩
+    simpa only [Nat.cast_one] using h
+
+/-- Generalized interior Ehlich–Zeller bound at the `k = 0` boundary, small `k = 1`, and the
+`k = n` boundary. -/
+example :
+    |(Polynomial.C (1 : ℝ)).eval 0| ≤ (8 / 3 : ℝ) * 1 ∧
+    |(Polynomial.X : Polynomial ℝ).eval (1 / 2 : ℝ)| ≤ (8 / 3 : ℝ) * 1_000_000 ∧
+    |(Polynomial.C (1 : ℝ)).eval 1_000_000| ≤ (8 / 3 : ℝ) * 1 :=
+  ⟨Polynomial.abs_eval_le_eight_thirds_of_interior (n := 0) (k := 0) (d := 0)
+    (p := Polynomial.C 1) (by simp only [Polynomial.natDegree_C, le_refl])
+    (by norm_num) (B := 1) (fun _ _ => by simp only [Polynomial.eval_C]; norm_num)
+    (x₀ := 0) ⟨by norm_num, by norm_num⟩,
+  Polynomial.abs_eval_le_eight_thirds_of_interior (n := 1_000_000) (k := 1) (d := 1)
+    (p := Polynomial.X) Polynomial.natDegree_X_le
+    (by norm_num) (B := 1_000_000) (fun j hj => by
       rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
       exact_mod_cast hj)
-    (x := 100) ⟨by norm_num, by norm_num⟩
-  simpa only [Nat.cast_one] using h
-
-/-- Generalized interior Ehlich–Zeller bound at the `k = n` boundary (beyond `2 * k ≤ n + 1`) and
-for a linear polynomial. -/
-example : |(Polynomial.C (1 : ℝ)).eval 1_000_000| ≤ (8 / 3 : ℝ) * 1 :=
+    (x₀ := 1 / 2) ⟨by norm_num, by norm_num⟩,
   Polynomial.abs_eval_le_eight_thirds_of_interior (n := 2_000_000) (k := 2_000_000) (d := 2_000)
-    (p := Polynomial.C 1) (by simp only [Polynomial.natDegree_C]; norm_num) (by norm_num)
+    (p := Polynomial.C 1) (by simp only [Polynomial.natDegree_C]; norm_num)
     (by norm_num) (B := 1) (fun _ _ => by simp only [Polynomial.eval_C]; norm_num)
-    (x₀ := 1_000_000) ⟨by norm_num, by norm_num⟩
+    (x₀ := 1_000_000) ⟨by norm_num, by norm_num⟩⟩
 
 example : |(Polynomial.X : Polynomial ℝ).eval 2_000_000| ≤ (8 / 3 : ℝ) * 4_000_000 :=
   Polynomial.abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 1_000)
-    (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num)) (by norm_num)
+    (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num))
     (by norm_num) (B := 4_000_000) (fun j hj => by
       rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
       exact_mod_cast hj)

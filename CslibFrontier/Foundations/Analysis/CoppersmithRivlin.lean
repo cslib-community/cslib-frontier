@@ -36,17 +36,18 @@ This module develops classical `ℝ[X]` approximation bounds for univariate real
 at the integer grid `{0, …, n}`:
 
 1. **Coppersmith–Rivlin global bound** (`Polynomial.abs_eval_le_exp_coppersmith_rivlin`)
-   [CoppersmithRivlin1992]: interpolating at the explicit quadratic integer nodes
-   `j` (`j < q`) and `⌊j² / q⌋` (`j ≥ q`) yields `|p(x)| ≤ exp (120 * q) * B` on `[0, n]`
-   whenever `15 * q ≤ d` and `d ^ 2 ≤ q * n`.
+   [CoppersmithRivlin1992]: combining shifted consecutive-integer Lagrange interpolation (for
+   `d < 15 * q`) with interpolation at the explicit quadratic integer nodes `j` (`j < q`) and
+   `⌊j² / q⌋` (`j ≥ q`) yields `|p(x)| ≤ exp (120 * q) * B` on `[0, n]` whenever `d ≤ n` and
+   `d ^ 2 ≤ q * n`.
 2. **Normalized Fejér kernel and cosine polynomial** (`Polynomial.fejerKernel`,
    `Polynomial.fejerCosPoly`): the nonnegative degree-`(r - 1)` Chebyshev cosine kernel with
    `fejerKernel r 0 = 1`, `0 ≤ fejerKernel r t ≤ 1`, and `O(1 / (r² (1 - cos t)))` tail decay,
    together with its Chebyshev power recursion used for boundary damping.
 3. **Generalized interior Ehlich–Zeller bound** (`Polynomial.abs_eval_le_eight_thirds_of_interior`)
-   [EhlichZeller1964], [CoppersmithRivlin1992]: Fejér-power damping combined with the
-   Coppersmith–Rivlin global bound yields `|p(x₀)| ≤ (8 / 3) * B` on `[k / 2, n - k / 2]` whenever
-   `2_000_000 ≤ k` and `1_000_000 * d ^ 2 ≤ n * k`.
+   [EhlichZeller1964], [CoppersmithRivlin1992]: Ehlich–Zeller (for `8 * d ^ 2 ≤ 5 * n`) and
+   Fejér-power damping combined with the Coppersmith–Rivlin global bound (for `5 * n < 8 * d ^ 2`)
+   yield `|p(x₀)| ≤ (8 / 3) * B` on `[k / 2, n - k / 2]` whenever `1_000_000 * d ^ 2 ≤ n * k`.
 4. **Interior derivative-degree bound** (`Polynomial.mul_mul_sq_le_of_deriv_at_interior`)
    [Paturi1992]: combining `Polynomial.abs_eval_le_eight_thirds_of_interior` with Bernstein's
    inequality on `[k / 2, n - k / 2]` (`Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`) and the
@@ -858,75 +859,132 @@ private theorem cr_lebesgue_sum_le {q d : ℕ} {x : ℝ} (hq : 1 ≤ q) (hdq : 1
       _ = Real.exp (120 * (q : ℝ)) := by rw [← Real.exp_add]; ring_nf
   linarith only [h1, h2, h4]
 
-private theorem coppersmith_rivlin_Icc_small {q d n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ d)
-    (hq : 1 ≤ q) (hdq : 15 * q ≤ d) (hdn : d ≤ n) (hd2 : d ^ 2 ≤ q * n) {B : ℝ}
-    (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B) {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 16 * (q : ℝ)) :
-    |p.eval x| ≤ Real.exp (120 * (q : ℝ)) * B := by
-  have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (Nat.zero_le n))
-  have hinj : Set.InjOn (fun j : ℕ => (crNode q j : ℝ)) (range (d + 1) : Set ℕ) :=
-    fun _ _ _ _ hij => (crNode_strictMono hq).injective (Nat.cast_injective hij)
+private theorem abs_eval_le_of_lagrange_sum {d : ℕ} {v : ℕ → ℝ} {p : ℝ[X]} {B C x : ℝ}
+    (hp : p.natDegree ≤ d) (hinj : Set.InjOn v (range (d + 1) : Set ℕ))
+    (hB : ∀ r ∈ range (d + 1), |p.eval (v r)| ≤ B)
+    (hsum : ∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x| ≤ C) :
+    |p.eval x| ≤ C * B := by
+  have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (mem_range.mpr (Nat.succ_pos d)))
   have hdeg : p.degree < #(range (d + 1)) := by
     rw [card_range]
     exact lt_of_le_of_lt degree_le_natDegree (by exact_mod_cast Nat.lt_succ_of_le hp)
   rw [Lagrange.eval_eq_sum_eval_basis_mul_eval hinj hdeg x]
-  calc |∑ r ∈ range (d + 1),
-          (Lagrange.basis (range (d + 1)) (fun j => (crNode q j : ℝ)) r).eval x *
-            p.eval (crNode q r : ℝ)|
-      ≤ ∑ r ∈ range (d + 1),
-          |(Lagrange.basis (range (d + 1)) (fun j => (crNode q j : ℝ)) r).eval x| * B :=
-        le_trans (abs_sum_le_sum_abs _ _) <| sum_le_sum fun r hr => by
+  calc |∑ r ∈ range (d + 1), (Lagrange.basis (range (d + 1)) v r).eval x * p.eval (v r)|
+      ≤ (∑ r ∈ range (d + 1), |(Lagrange.basis (range (d + 1)) v r).eval x|) * B := by
+        rw [sum_mul]
+        exact le_trans (abs_sum_le_sum_abs _ _) <| sum_le_sum fun r hr => by
           rw [abs_mul]
-          exact mul_le_mul_of_nonneg_left
-            (hB (crNode q r) (crNode_le_n hq hdn hd2 (Nat.lt_succ_iff.mp (mem_range.mp hr))))
-            (abs_nonneg _)
-    _ = (∑ r ∈ range (d + 1),
-          |(Lagrange.basis (range (d + 1)) (fun j => (crNode q j : ℝ)) r).eval x|) * B :=
-        (sum_mul _ _ _).symm
-    _ ≤ Real.exp (120 * (q : ℝ)) * B :=
-        mul_le_mul_of_nonneg_right (cr_lebesgue_sum_le hq hdq hx0 hx1) hB0
+          exact mul_le_mul_of_nonneg_left (hB r hr) (abs_nonneg _)
+    _ ≤ C * B := mul_le_mul_of_nonneg_right hsum hB0
+
+private theorem coppersmith_rivlin_Icc_small {q d n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ d)
+    (hq : 1 ≤ q) (hdq : 15 * q ≤ d) (hdn : d ≤ n) (hd2 : d ^ 2 ≤ q * n) {B : ℝ}
+    (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B) {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 16 * (q : ℝ)) :
+    |p.eval x| ≤ Real.exp (120 * (q : ℝ)) * B :=
+  abs_eval_le_of_lagrange_sum hp
+    (fun _ _ _ _ hij => (crNode_strictMono hq).injective (Nat.cast_injective hij))
+    (fun r hr => hB (crNode q r) (crNode_le_n hq hdn hd2 (Nat.lt_succ_iff.mp (mem_range.mp hr))))
+    (cr_lebesgue_sum_le hq hdq hx0 hx1)
+
+private theorem abs_eval_le_exp_of_le_nat {d n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ d)
+    (hd : 1 ≤ d) (hdn : d ≤ n) {B : ℝ} (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
+    {x : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) (n : ℝ)) :
+    |p.eval x| ≤ Real.exp (8 * ((d + 1 : ℕ) : ℝ)) * B := by
+  set s : ℕ := min ⌊x⌋₊ (n - d)
+  have hy0 : 0 ≤ x - (s : ℝ) :=
+    sub_nonneg.mpr <| le_trans (Nat.cast_le.mpr (min_le_left _ _)) (Nat.floor_le hx.1)
+  have hyd : x - (s : ℝ) ≤ (d : ℝ) := by
+    rcases le_total ⌊x⌋₊ (n - d) with hle | hge
+    · rw [show s = ⌊x⌋₊ from min_eq_left hle]
+      have hlt : x < (⌊x⌋₊ : ℝ) + 1 := Nat.lt_floor_add_one x
+      cast_linarith only [hd, hlt]
+    · rw [show s = n - d from min_eq_right hge, Nat.cast_sub hdn]
+      linarith only [hx.2]
+  have hterm : ∀ r ∈ range (d + 1),
+      |(Lagrange.basis (range (d + 1)) (fun j : ℕ => (s : ℝ) + (j : ℝ)) r).eval x| ≤
+        ((d + 1 : ℕ) : ℝ) * Real.exp (6 * ((d + 1 : ℕ) : ℝ)) := by
+    intro r hr
+    have hrm : r < d + 1 := mem_range.mp hr
+    rw [Lagrange.eval_basis, abs_prod, prod_congr rfl fun j _ => by
+        rw [add_sub_add_left_eq_sub, ← sub_sub, abs_div],
+      prod_div_distrib, prod_abs_sub_range_eq_factorial hrm]
+    have hnum : ∏ j ∈ (range (d + 1)).erase r, |(x - (s : ℝ)) - (j : ℝ)| ≤
+        (15 * ((d + 1 : ℕ) : ℝ)) ^ (d + 1) := by
+      refine le_trans (Finset.prod_le_prod₀ (g := fun _ => 15 * ((d + 1 : ℕ) : ℝ))
+          (fun _ _ => abs_nonneg _) fun j hj => ?_) ?_
+      · have hjd : j ≤ d := Nat.lt_succ_iff.mp (mem_range.mp (mem_of_mem_erase hj))
+        exact abs_le.mpr ⟨by cast_linarith only [hy0, hjd], by cast_linarith only [hyd]⟩
+      · rw [prod_const, card_erase_of_mem hr, card_range]
+        exact pow_le_pow_right₀ (by cast_linarith only [hd]) (Nat.sub_le (d + 1) 1)
+    exact le_trans (div_le_div_of_nonneg_right hnum (by positivity)) (cr_case1_head_comb hrm)
+  have hm_exp : ((d + 1 : ℕ) : ℝ) ^ 2 ≤ Real.exp (2 * ((d + 1 : ℕ) : ℝ)) := by
+    simpa only [← Real.exp_natCast_mul, Nat.cast_ofNat] using
+      pow_le_pow_left₀ (Nat.cast_nonneg _)
+        (show ((d + 1 : ℕ) : ℝ) ≤ Real.exp ((d + 1 : ℕ) : ℝ) by
+          linarith [Real.add_one_le_exp ((d + 1 : ℕ) : ℝ)]) 2
+  have hsum : ∑ r ∈ range (d + 1),
+      |(Lagrange.basis (range (d + 1)) (fun j : ℕ => (s : ℝ) + (j : ℝ)) r).eval x| ≤
+      Real.exp (8 * ((d + 1 : ℕ) : ℝ)) := by
+    calc _ ≤ ((d + 1 : ℕ) : ℝ) ^ 2 * Real.exp (6 * ((d + 1 : ℕ) : ℝ)) := by
+          simpa only [sum_const, card_range, nsmul_eq_mul, ← mul_assoc, sq] using sum_le_sum hterm
+      _ ≤ Real.exp (2 * ((d + 1 : ℕ) : ℝ)) * Real.exp (6 * ((d + 1 : ℕ) : ℝ)) :=
+          mul_le_mul_of_nonneg_right hm_exp (Real.exp_pos _).le
+      _ = Real.exp (8 * ((d + 1 : ℕ) : ℝ)) := by
+          rw [← Real.exp_add]
+          ring_nf
+  exact abs_eval_le_of_lagrange_sum hp (fun _ _ _ _ hij => Nat.cast_injective (add_left_cancel hij))
+    (fun r hr => by
+      have hrd : r ≤ d := Nat.lt_succ_iff.mp (mem_range.mp hr)
+      have hsr : s + r ≤ n := by have := min_le_right ⌊x⌋₊ (n - d); omega
+      rw [← Nat.cast_add]
+      exact hB (s + r) hsr) hsum
 
 /-- **Coppersmith–Rivlin global bound on `[0, n]`** [CoppersmithRivlin1992]: if `p` has degree at
-most `d`, `15 * q ≤ d`, `d ^ 2 ≤ q * n`, and `|p(j)| ≤ B` for all integers `j ≤ n`, then
+most `d` with `d ≤ n` and `d ^ 2 ≤ q * n`, and `|p(j)| ≤ B` for all integers `j ≤ n`, then
 `|p(x)| ≤ exp (120 * q) * B` for every `x ∈ [0, n]`. -/
 theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ d)
-    (hdq : 15 * q ≤ d) (hd2 : d ^ 2 ≤ q * n) {B : ℝ}
+    (hdn : d ≤ n) (hd2 : d ^ 2 ≤ q * n) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B) {x : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) (n : ℝ)) :
     |p.eval x| ≤ Real.exp (120 * (q : ℝ)) * B := by
-  rcases Nat.eq_zero_or_pos q with rfl | (hq : 1 ≤ q)
-  · have hd0 : d = 0 := by nlinarith only [hd2]
-    have hpC := eq_C_of_natDegree_eq_zero (Nat.le_zero.mp (hd0 ▸ hp))
-    have h0 := hB 0 (Nat.zero_le n)
-    rw [hpC] at h0 ⊢
-    simpa only [eval_C, Nat.cast_zero, mul_zero, Real.exp_zero, one_mul] using h0
-  have hdn : d ≤ n := by nlinarith only [hq, hdq, hd2]
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (Nat.zero_le n))
-  obtain ⟨x₀, hx₀, hmax⟩ := exists_max_abs_eval_Icc p (Nat.cast_nonneg n)
-  refine le_trans (hmax x hx) ?_
-  by_cases hlo : x₀ ≤ 16 * (q : ℝ)
-  · exact coppersmith_rivlin_Icc_small hp hq hdq hdn hd2 hB hx₀.left hlo
-  · by_cases hhi : (n : ℝ) - 16 * (q : ℝ) ≤ x₀
-    · set pRev : ℝ[X] := p.comp (C (n : ℝ) - X)
-      have hlin : (C (n : ℝ) - X).natDegree ≤ 1 :=
-        (natDegree_sub_le _ _).trans (max_le (by simp) natDegree_X_le)
-      have hpRev_deg : pRev.natDegree ≤ d := by
-        simpa only [mul_one] using le_trans natDegree_comp_le (Nat.mul_le_mul hp hlin)
-      have hpRev_B : ∀ j ≤ n, |pRev.eval (j : ℝ)| ≤ B := fun j hj => by
-        rw [eval_comp, eval_sub, eval_C, eval_X, ← Nat.cast_sub hj]
-        exact hB (n - j) (Nat.sub_le n j)
-      have hres := coppersmith_rivlin_Icc_small hpRev_deg hq hdq hdn hd2 hpRev_B
-        (x := (n : ℝ) - x₀) (by linarith [hx₀.right]) (by linarith)
-      simpa only [pRev, eval_comp, eval_sub, eval_C, eval_X, sub_sub_cancel] using hres
-    · have hlo' : 16 * (q : ℝ) < x₀ := lt_of_not_ge hlo
-      have hhi' : x₀ < (n : ℝ) - 16 * (q : ℝ) := lt_of_not_ge hhi
-      have hda : 4 * (d : ℝ) ^ 2 ≤ (15 * (q : ℝ)) * ((n : ℝ) - 15 * (q : ℝ)) := by
-        cast_nlinarith only [hq, hdq, hd2]
-      have hmid := abs_eval_le_four_thirds_mul_of_interior_max hp (by omega) hB
-        (a := 15 * (q : ℝ)) (by positivity) hda
-        ⟨by cast_linarith only [hq, hlo'], by cast_linarith only [hq, hhi']⟩ hmax
-      have hexp : (4 / 3 : ℝ) ≤ Real.exp (120 * (q : ℝ)) :=
-        le_trans (show (4 / 3 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)])
-          (Real.exp_le_exp.mpr (by cast_linarith only [hq]))
-      exact le_trans hmid (mul_le_mul_of_nonneg_right hexp hB0)
+  rcases Nat.eq_zero_or_pos d with rfl | (hd : 1 ≤ d)
+  · have hpC := eq_C_of_natDegree_eq_zero (Nat.le_zero.mp hp)
+    have h0 := hB 0 (Nat.zero_le n)
+    rw [hpC, eval_C] at h0 ⊢
+    exact le_trans h0 (le_mul_of_one_le_left hB0 (Real.one_le_exp (by positivity)))
+  have hq : 1 ≤ q := by nlinarith only [hd, hd2]
+  by_cases hdq : 15 * q ≤ d
+  · obtain ⟨x₀, hx₀, hmax⟩ := exists_max_abs_eval_Icc p (Nat.cast_nonneg n)
+    refine le_trans (hmax x hx) ?_
+    by_cases hlo : x₀ ≤ 16 * (q : ℝ)
+    · exact coppersmith_rivlin_Icc_small hp hq hdq hdn hd2 hB hx₀.left hlo
+    · by_cases hhi : (n : ℝ) - 16 * (q : ℝ) ≤ x₀
+      · set pRev : ℝ[X] := p.comp (C (n : ℝ) - X)
+        have hlin : (C (n : ℝ) - X).natDegree ≤ 1 :=
+          (natDegree_sub_le _ _).trans (max_le (by simp) natDegree_X_le)
+        have hpRev_deg : pRev.natDegree ≤ d := by
+          simpa only [mul_one] using le_trans natDegree_comp_le (Nat.mul_le_mul hp hlin)
+        have hpRev_B : ∀ j ≤ n, |pRev.eval (j : ℝ)| ≤ B := fun j hj => by
+          rw [eval_comp, eval_sub, eval_C, eval_X, ← Nat.cast_sub hj]
+          exact hB (n - j) (Nat.sub_le n j)
+        have hres := coppersmith_rivlin_Icc_small hpRev_deg hq hdq hdn hd2 hpRev_B
+          (x := (n : ℝ) - x₀) (by linarith [hx₀.right]) (by linarith)
+        simpa only [pRev, eval_comp, eval_sub, eval_C, eval_X, sub_sub_cancel] using hres
+      · have hlo' : 16 * (q : ℝ) < x₀ := lt_of_not_ge hlo
+        have hhi' : x₀ < (n : ℝ) - 16 * (q : ℝ) := lt_of_not_ge hhi
+        have hda : 4 * (d : ℝ) ^ 2 ≤ (15 * (q : ℝ)) * ((n : ℝ) - 15 * (q : ℝ)) := by
+          cast_nlinarith only [hq, hdq, hd2]
+        have hmid := abs_eval_le_four_thirds_mul_of_interior_max hp (by omega) hB
+          (a := 15 * (q : ℝ)) (by positivity) hda
+          ⟨by cast_linarith only [hq, hlo'], by cast_linarith only [hq, hhi']⟩ hmax
+        have hexp : (4 / 3 : ℝ) ≤ Real.exp (120 * (q : ℝ)) :=
+          le_trans (show (4 / 3 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)])
+            (Real.exp_le_exp.mpr (by cast_linarith only [hq]))
+        exact le_trans hmid (mul_le_mul_of_nonneg_right hexp hB0)
+  · have hdq' : d + 1 ≤ 15 * q := by omega
+    exact le_trans (abs_eval_le_exp_of_le_nat hp hd hdn hB hx)
+      (mul_le_mul_of_nonneg_right
+        (Real.exp_le_exp.mpr (by cast_linarith only [hdq'])) hB0)
 
 /-! ### Section 3: Normalized Fejér Kernel and Chebyshev Cosine Realization -/
 
@@ -1426,17 +1484,19 @@ private theorem exp_mul_inv_25_pow_le_one {q p : ℕ} (h : 40 * q ≤ p) :
     (by rw [← mul_pow]; norm_num)
 
 private theorem interior_ez_rq_bounds {n k d : ℕ}
-    (hk : 2_000_000 ≤ k) (hkn : k ≤ n) (hd2_lo : n < 2 * d ^ 2)
+    (hkn : k ≤ n) (hd2_lo : 5 * n < 8 * d ^ 2)
     (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) :
     let r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
     let q : ℕ := (d ^ 2 + n - 1) / n
     let pPow : ℕ := d / r
     1 ≤ r ∧ (r : ℝ) ≤ 11 * Real.sqrt ((n : ℝ) / (k : ℝ)) ∧
     100 * (n : ℝ) ≤ (r : ℝ) ^ 2 * (k : ℝ) ∧ pPow * (r - 1) ≤ d ∧
-    1 ≤ q ∧ 15 * q ≤ d ∧ d ^ 2 ≤ q * n ∧ (q : ℝ) ≤ (d : ℝ) ^ 2 / (n : ℝ) + 1 := by
+    d ≤ n ∧ d ^ 2 ≤ q * n ∧ 625_001 ≤ k := by
   intro r q pPow
-  have hn_ge : 2_000_000 ≤ n := by omega
-  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+  have hd_pos : 0 < d := by nlinarith only [hd2_lo]
+  have hn_pos : 0 < n := by nlinarith only [hd_pos, hd2_hi]
+  have hk_ge : 625_001 ≤ k := by nlinarith only [hd2_lo, hd2_hi, hn_pos]
+  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn_pos
   have hkpos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast (by omega : 0 < k)
   have hsqrt_ge1 : 1 ≤ Real.sqrt ((n : ℝ) / (k : ℝ)) := by
     rw [Real.le_sqrt (by norm_num) (by positivity), one_pow, one_le_div hkpos]
@@ -1448,83 +1508,57 @@ private theorem interior_ez_rq_bounds {n k d : ℕ}
     have hmul := mul_le_mul_of_nonneg_right hsq (le_of_lt hkpos)
     rw [mul_assoc, div_mul_cancel₀ _ (ne_of_gt hkpos)] at hmul
     linarith only [hmul]
-  have hd_ge : 1000 ≤ d := by nlinarith only [hn_ge, hd2_lo]
-  have hd_le_div : 1000 * d ≤ n := by
-    have : (1000 * d) ^ 2 ≤ n ^ 2 := by nlinarith only [hkn, hd2_hi]
+  have hdn : d ≤ n := by
+    have : d ^ 2 ≤ n ^ 2 := by nlinarith only [hkn, hd2_hi]
     nlinarith only [this]
-  have hq_ub : (q : ℝ) ≤ (d : ℝ) ^ 2 / (n : ℝ) + 1 := by
-    have hnat : q * n ≤ d ^ 2 + n - 1 := by
-      dsimp only [q]
-      rw [mul_comm]
-      exact Nat.mul_div_le (d ^ 2 + n - 1) n
-    have hcast : (q : ℝ) * (n : ℝ) ≤ (d : ℝ) ^ 2 + (n : ℝ) := by
-      exact_mod_cast (by omega : q * n ≤ d ^ 2 + n)
-    rw [← le_div_iff₀ hnpos, show ((d : ℝ) ^ 2 + (n : ℝ)) / (n : ℝ) = (d : ℝ) ^ 2 / (n : ℝ) + 1 by
-      field_simp [ne_of_gt hnpos]] at hcast
-    exact hcast
-  have h15q : 15 * q ≤ d := by
-    have h1 : (d : ℝ) ^ 2 / (n : ℝ) ≤ (d : ℝ) / 1000 := by
-      rw [div_le_div_iff₀ hnpos (by norm_num)]
-      cast_nlinarith only [hd_le_div]
-    exact_mod_cast (by cast_linarith only [hq_ub, h1, hd_ge] : (15 : ℝ) * (q : ℝ) ≤ (d : ℝ))
   refine ⟨by exact_mod_cast le_of_lt (by linarith only [hsqrt_ge1, hr_ge] : (1 : ℝ) < (r : ℝ)),
     by linarith only [hsqrt_ge1,
       Nat.ceil_lt_add_one (show (0 : ℝ) ≤ 10 * Real.sqrt ((n : ℝ) / (k : ℝ)) by positivity)],
     hr_sq, le_trans (Nat.mul_le_mul_left pPow (Nat.sub_le r 1)) (Nat.div_mul_le_self d r),
-    ?_, h15q, ?_, hq_ub⟩
-  · dsimp only [q]
-    rw [Nat.le_div_iff_mul_le (by omega : 0 < n)]
-    have : 1 ≤ d ^ 2 := by nlinarith only [hd_ge]
-    omega
-  · dsimp only [q]
-    have := Nat.div_add_mod (d ^ 2 + n - 1) n
-    have := Nat.mod_lt (d ^ 2 + n - 1) (by omega : 0 < n)
-    have := mul_comm ((d ^ 2 + n - 1) / n) n
-    omega
+    hdn, ?_, hk_ge⟩
+  dsimp only [q]
+  have := Nat.div_add_mod (d ^ 2 + n - 1) n
+  have := Nat.mod_lt (d ^ 2 + n - 1) hn_pos
+  have := mul_comm ((d ^ 2 + n - 1) / n) n
+  omega
 
 private theorem interior_ez_forty_q_le {n k d : ℕ}
-    (hk : 2_000_000 ≤ k) (hkn : k ≤ n) (hd2_lo : n < 2 * d ^ 2)
+    (hkn : k ≤ n) (hd2_lo : 5 * n < 8 * d ^ 2)
     (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) :
     let r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
     let q : ℕ := (d ^ 2 + n - 1) / n
     40 * q ≤ d / r := by
   intro r q
-  obtain ⟨hr1, hr_ub, _, _, _, _, _, hq_ub⟩ := interior_ez_rq_bounds hk hkn hd2_lo hd2_hi
-  have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+  obtain ⟨hr1, hr_ub, _, _, _, _, hk_ge⟩ := interior_ez_rq_bounds hkn hd2_lo hd2_hi
+  have hn_pos : 0 < n := by omega
   have hkpos : (0 : ℝ) < (k : ℝ) := by exact_mod_cast (by omega : 0 < k)
-  have hrpos : (0 : ℝ) < (r : ℝ) := by exact_mod_cast Nat.lt_of_lt_of_le Nat.zero_lt_one hr1
+  have hnat : 193_600 * q ^ 2 * n ≤ d ^ 2 * k := by
+    by_cases hnd : n ≤ d ^ 2
+    · have hqn : q * n ≤ 2 * d ^ 2 := by
+        dsimp only [q]
+        have := Nat.div_mul_le_self (d ^ 2 + n - 1) n
+        omega
+      have hsq : q ^ 2 * n ^ 2 ≤ 4 * d ^ 2 * d ^ 2 := by nlinarith only [Nat.mul_le_mul hqn hqn]
+      nlinarith only [hsq, hd2_hi, hn_pos]
+    · have hq1 : q ≤ 1 := by
+        dsimp only [q]
+        exact Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by omega))
+      have hq2 : q ^ 2 ≤ 1 := by nlinarith only [hq1]
+      nlinarith only [hq2, hd2_lo, hk_ge]
   set S : ℝ := Real.sqrt ((n : ℝ) / (k : ℝ))
-  have hS_pos : 0 < S := by dsimp only [S]; positivity
-  have hratio : (d : ℝ) / (11 * S) ≤ (d : ℝ) / (r : ℝ) :=
-    div_le_div_of_nonneg_left (by positivity) hrpos hr_ub
-  have h1 : 40 * ((d : ℝ) ^ 2 / (n : ℝ)) ≤ (d : ℝ) / (22 * S) := by
-    rw [show 40 * ((d : ℝ) ^ 2 / (n : ℝ)) = (40 * (d : ℝ) ^ 2) / (n : ℝ) by ring,
-      div_le_div_iff₀ hnpos (by positivity)]
-    have hdk : 1000 * (d : ℝ) ≤ Real.sqrt ((n : ℝ) * (k : ℝ)) := by
-      rw [Real.le_sqrt (by positivity) (by positivity)]
-      cast_linarith only [hd2_hi]
-    have hsq_eq : S * Real.sqrt ((n : ℝ) * (k : ℝ)) = (n : ℝ) := by
-      dsimp only [S]
-      rw [← Real.sqrt_mul (by positivity), show (n : ℝ) / (k : ℝ) *
-        ((n : ℝ) * (k : ℝ)) = (n : ℝ) ^ 2 by field_simp [ne_of_gt hkpos],
-        Real.sqrt_sq (le_of_lt hnpos)]
-    have hmul : 1000 * (d : ℝ) * S ≤ (n : ℝ) := by
-      rw [← hsq_eq, mul_comm S]
-      exact mul_le_mul_of_nonneg_right hdk (le_of_lt hS_pos)
-    nlinarith only [hmul, Nat.cast_nonneg (α := ℝ) d, hS_pos]
-  have h2 : (41 : ℝ) ≤ (d : ℝ) / (22 * S) := by
-    rw [le_div_iff₀ (by positivity)]
-    have hk2m : (2_000_000 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    have hnd : (n : ℝ) < 2 * (d : ℝ) ^ 2 := by exact_mod_cast hd2_lo
-    have hdiv := div_le_div_of_nonneg_left (le_of_lt hnpos) (by norm_num : (0 : ℝ) < 2_000_000) hk2m
-    have hSsq : S ^ 2 = (n : ℝ) / (k : ℝ) := Real.sq_sqrt (by positivity)
-    have hsq : (41 * (22 * S)) ^ 2 ≤ (d : ℝ) ^ 2 := by
-      nlinarith only [hSsq, hdiv, hnd]
-    nlinarith only [hsq, hS_pos, Nat.cast_nonneg (α := ℝ) d]
+  have hSsq : S ^ 2 * (k : ℝ) = (n : ℝ) := by
+    rw [show S ^ 2 = (n : ℝ) / (k : ℝ) from Real.sq_sqrt (by positivity),
+      div_mul_cancel₀ _ hkpos.ne']
+  have h440 : 440 * (q : ℝ) * S ≤ (d : ℝ) := by
+    have hmul : (440 * (q : ℝ) * S) ^ 2 * (k : ℝ) = 193_600 * (q : ℝ) ^ 2 * (n : ℝ) := by
+      rw [mul_pow, mul_pow, mul_assoc, hSsq]
+      ring
+    have hsq : (440 * (q : ℝ) * S) ^ 2 ≤ (d : ℝ) ^ 2 := by cast_nlinarith only [hmul, hnat, hkpos]
+    nlinarith only [hsq, Nat.cast_nonneg (α := ℝ) q, Nat.cast_nonneg (α := ℝ) d,
+      show 0 ≤ S by positivity]
   have h40 : (40 * q : ℝ) * (r : ℝ) ≤ (d : ℝ) := by
-    rw [← le_div_iff₀ hrpos]
-    linarith only [hq_ub, h1, h2, hratio,
-      show (d : ℝ) / (11 * S) = (d : ℝ) / (22 * S) + (d : ℝ) / (22 * S) by ring]
+    change (40 * (q : ℝ)) * (Nat.ceil (10 * S) : ℝ) ≤ (d : ℝ)
+    nlinarith only [h440, hr_ub, Nat.cast_nonneg (α := ℝ) q]
   exact (Nat.le_div_iff_mul_le (Nat.lt_of_lt_of_le Nat.zero_lt_one hr1)).mpr (by exact_mod_cast h40)
 
 private theorem fejer_damped_deg_and_bound {n d r pPow : ℕ} {p : ℝ[X]} {B θ₀ : ℝ}
@@ -1554,8 +1588,8 @@ private theorem fejer_damped_deg_and_bound {n d r pPow : ℕ} {p : ℝ[X]} {B θ
       (eval_fejerPowPoly_nonneg hr pPow θ₀ ht) hB0) (by linarith)
 
 private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : k ≤ n)
-    (hd2_lo : n < 2 * d ^ 2) (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
+    (hp : p.natDegree ≤ d) (hkn : k ≤ n)
+    (hd2_lo : 5 * n < 8 * d ^ 2) (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     {x₀ xStar : ℝ} (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2))
     (hxStar : xStar ∈ Set.Icc (0 : ℝ) (n : ℝ)) :
@@ -1565,11 +1599,11 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
     (∀ x ∈ Set.Icc (0 : ℝ) (n : ℝ), |(p * P).eval x| ≤ |(p * P).eval xStar|) →
     |(p * P).eval xStar| ≤ (4 / 3 : ℝ) * B := by
   intro r P hmax
+  obtain ⟨hr1, _, hr_sq, hp_deg, hdn, hqd2, hk_ge⟩ :=
+    interior_ez_rq_bounds hkn hd2_lo hd2_hi
   have hn : 0 < n := by omega
   have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (Nat.zero_le n))
-  obtain ⟨hr1, _, hr_sq, hp_deg, _, h15q, hqd2, _⟩ :=
-    interior_ez_rq_bounds hk hkn hd2_lo hd2_hi
   obtain ⟨hQ_deg, hQ_B⟩ := fejer_damped_deg_and_bound hn hp hr1 hp_deg hB
   set a : ℝ := 32 * (d : ℝ) ^ 2 / (n : ℝ)
   have ha_le : a + 1 / 2 ≤ (k : ℝ) / 32 := by
@@ -1577,7 +1611,7 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
       dsimp only [a]
       rw [div_le_div_iff₀ hnpos (by norm_num)]
       cast_nlinarith only [hd2_hi]
-    cast_linarith only [hk, ha64]
+    cast_linarith only [hk_ge, ha64]
   by_cases hint : xStar ∈ Set.Icc (a + 1 / 2) ((n : ℝ) - (a + 1 / 2))
   · have hda : 4 * ((2 * d : ℕ) : ℝ) ^ 2 ≤ a * ((n : ℝ) - a) := by
       have hmul : a * ((n : ℝ) / 2) = 16 * (d : ℝ) ^ 2 := by
@@ -1597,38 +1631,44 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
       ring
     rw [eval_mul, eval_comp, haff, abs_mul,
       abs_of_nonneg (eval_fejerPowPoly_nonneg hr1 (d / r) _ ht)]
-    have hprod := mul_le_mul (abs_eval_le_exp_coppersmith_rivlin hp h15q hqd2 hB hxStar)
+    have hprod := mul_le_mul (abs_eval_le_exp_coppersmith_rivlin hp hdn hqd2 hB hxStar)
       (fejerPowPoly_boundary_le (p := d / r) (by omega) hkn hr1 hr_sq hx₀ hxStar hbdy)
       (eval_fejerPowPoly_nonneg hr1 (d / r) _ ht) (by positivity)
     have hcancel := mul_le_mul_of_nonneg_right
-      (exp_mul_inv_25_pow_le_one (interior_ez_forty_q_le hk hkn hd2_lo hd2_hi)) hB0
+      (exp_mul_inv_25_pow_le_one (interior_ez_forty_q_le hkn hd2_lo hd2_hi)) hB0
     nlinarith only [hprod, hcancel, hB0]
 
 /-- **Generalized interior Ehlich–Zeller boundedness** [EhlichZeller1964], [CoppersmithRivlin1992]:
-if `p` has degree at most `d`, `2_000_000 ≤ k`, `1_000_000 * d ^ 2 ≤ n * k`, and
-`|p(j)| ≤ B` on `{0, …, n}`, then `|p(x₀)| ≤ (8 / 3) * B` for every `x₀ ∈ [k / 2, n - k / 2]`. -/
+if `p` has degree at most `d`, `1_000_000 * d ^ 2 ≤ n * k`, and `|p(j)| ≤ B` on `{0, …, n}`, then
+`|p(x₀)| ≤ (8 / 3) * B` for every `x₀ ∈ [k / 2, n - k / 2]`. -/
 theorem abs_eval_le_eight_thirds_of_interior {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k)
+    (hp : p.natDegree ≤ d)
     (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     {x₀ : ℝ} (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2)) :
     |p.eval x₀| ≤ (8 / 3 : ℝ) * B := by
   have hkn : k ≤ n := Nat.cast_le.mp (by linarith only [hx₀.left, hx₀.right] : (k : ℝ) ≤ (n : ℝ))
+  rcases Nat.eq_zero_or_pos k with rfl | (hk1 : 1 ≤ k)
+  · have hd0 : d = 0 := by nlinarith only [hd2_hi]
+    have hpC := eq_C_of_natDegree_eq_zero (Nat.le_zero.mp (hd0 ▸ hp))
+    have h0 := hB 0 (Nat.zero_le n)
+    rw [hpC, eval_C] at h0 ⊢
+    linarith only [h0, abs_nonneg (p.coeff 0)]
   have hn : 0 < n := by omega
   have hx₀Icc : x₀ ∈ Set.Icc (0 : ℝ) (n : ℝ) :=
     ⟨by linarith [hx₀.left, Nat.cast_nonneg (α := ℝ) k],
       by linarith [hx₀.right, Nat.cast_nonneg (α := ℝ) k]⟩
-  by_cases hd2_lo : 2 * d ^ 2 ≤ n
+  by_cases hd2_lo : 8 * d ^ 2 ≤ 5 * n
   · have hEZ := sub_mul_abs_eval_le_of_forall_nat hp hn hB hx₀Icc
     cast_nlinarith only [hEZ, hd2_lo, hn, abs_nonneg (p.eval x₀)]
   · push Not at hd2_lo
-    obtain ⟨hr1, _, _, _, _, _, _, _⟩ := interior_ez_rq_bounds hk hkn hd2_lo hd2_hi
+    obtain ⟨hr1, _, _, _, _, _, _⟩ := interior_ez_rq_bounds hkn hd2_lo hd2_hi
     set r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
     set θ₀ : ℝ := Real.arccos (1 - 2 * x₀ / (n : ℝ))
     set aff : ℝ[X] := C (1 : ℝ) - C (2 / (n : ℝ)) * X
     set P : ℝ[X] := (fejerPowPoly r (d / r) θ₀).comp aff
     obtain ⟨xStar, hxStar, hmax⟩ := exists_max_abs_eval_Icc (p * P) (Nat.cast_nonneg n)
-    have hQ_max := abs_eval_fejer_damped_max_le hp hk hkn hd2_lo hd2_hi hB hx₀ hxStar hmax
+    have hQ_max := abs_eval_fejer_damped_max_le hp hkn hd2_lo hd2_hi hB hx₀ hxStar hmax
     have ht₀ := affine_mem_Icc_neg_one_one hn hx₀Icc
     have haff_x₀ : aff.eval x₀ = 1 - 2 * x₀ / (n : ℝ) := by
       simp only [aff, eval_sub, eval_mul, eval_C, eval_X]
@@ -1651,7 +1691,7 @@ private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
     (n : ℝ) * (k : ℝ) * δ ^ 2 ≤ 6_000_000 * B ^ 2 * (d : ℝ) ^ 2 := by
   by_cases hdeg_hi : 1_000_000 * d ^ 2 ≤ n * k
   · have hbern := sqrt_mul_abs_eval_derivative_le_Icc hp
-      (fun x hx => abs_eval_le_eight_thirds_of_interior hp hk hdeg_hi hB hx)
+      (fun x hx => abs_eval_le_eight_thirds_of_interior hp hdeg_hi hB hx)
       (x := ξ) ⟨by cast_linarith only [hk, hξ.left], by cast_linarith only [hk, hξ.right]⟩
     have hprod : (n : ℝ) * (k : ℝ) / 32 ≤
         (ξ - (k : ℝ) / 2) * (((n : ℝ) - (k : ℝ) / 2) - ξ) := by
