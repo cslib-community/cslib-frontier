@@ -185,7 +185,9 @@ def bhWriteOnceSepEnv (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) 
     let bitFin ← ProbOracleComp.sample (ProbComp.unifFin 1)
     bhSepBitProg F (d κ) (decide (bitFin.val = 1))
 
-private theorem isQueryBounded_query_bind {ι : Type} {spec : ι → Type} {α : Type}
+/-- Binding one external query `q` with continuations each bounded by `m` queries makes at most
+`m + 1` queries. -/
+theorem isQueryBounded_query_bind {ι : Type} {spec : ι → Type} {α : Type}
     (q : ι) (k : spec q → ProbOracleComp spec α) (m : ℕ)
     (hk : ∀ r, (k r).IsQueryBounded m) :
     (ProbOracleComp.query q >>= k).IsQueryBounded (m + 1) :=
