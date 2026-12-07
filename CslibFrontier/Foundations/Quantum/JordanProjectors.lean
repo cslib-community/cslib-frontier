@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
-public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import Mathlib.Analysis.InnerProductSpace.Spectrum
 
@@ -17,7 +16,7 @@ import Mathlib.Analysis.InnerProductSpace.Spectrum
 # Two-Projector Jordan Decomposition and Marriott–Watrous Alternating Measurements
 
 This module formalizes the linear-algebraic engine behind **Marriott–Watrous witness-preserving
-strong error reduction for `QMA`** ([MarriottWatrous2005], Lemma 3.3 and Theorem 3.3;
+strong error reduction for `QMA`** ([MarriottWatrous2005], Section 3.2;
 [Watrous2008], Section V.3).
 
 Given two orthogonal projections `P0, P1 : H →L[ℂ] H` on a finite-dimensional complex inner
@@ -199,12 +198,6 @@ private theorem inner_P1_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
   rw [hQ, inner_smul_right]
 
 omit [CompleteSpace H] in
-private theorem re_inner_self_eq_norm_sq (x : H) : (⟪x, x⟫_ℂ).re = ‖x‖ ^ 2 := by
-  rw [inner_self_eq_norm_sq_to_K]
-  change ((‖x‖ : ℂ) ^ 2).re = ‖x‖ ^ 2
-  rw [← Complex.ofReal_pow, Complex.ofReal_re]
-
-omit [CompleteSpace H] in
 private theorem re_ofReal_mul_inner_self (c : ℝ) (x : H) :
     ((c : ℂ) * ⟪x, x⟫_ℂ).re = c * ‖x‖ ^ 2 := by
   rw [inner_self_eq_norm_sq_to_K]
@@ -218,7 +211,8 @@ theorem norm_sq_P1_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
   have hinner : ⟪π.P1 ψ, π.P1 ψ⟫_ℂ = (p : ℂ) * ⟪ψ, ψ⟫_ℂ := by
     rw [π.inner_P1_left, π.P1_P1, π.inner_P1_eigen hP0 hQ]
   have hre := congrArg Complex.re hinner
-  rwa [re_inner_self_eq_norm_sq, re_ofReal_mul_inner_self] at hre
+  rw [← re_ofReal_mul_inner_self _ ψ, ← hre]
+  exact (inner_self_eq_norm_sq (𝕜 := ℂ) _).symm
 
 /-- On an eigenstate `ψ ∈ Im(P0)` of `Q` with eigenvalue `p`, `‖(I - P1) ψ‖² = (1 - p) * ‖ψ‖²`. -/
 theorem norm_sq_one_sub_P1_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
@@ -232,7 +226,8 @@ theorem norm_sq_one_sub_P1_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
       Complex.ofReal_sub, Complex.ofReal_one]
     ring
   have hre := congrArg Complex.re hinner
-  rwa [re_inner_self_eq_norm_sq, re_ofReal_mul_inner_self] at hre
+  rw [← re_ofReal_mul_inner_self _ ψ, ← hre]
+  exact (inner_self_eq_norm_sq (𝕜 := ℂ) _).symm
 
 /-- On an eigenstate `ψ ∈ Im(P0)` of `Q` with eigenvalue `p`,
 `‖(I - P0) (P1 ψ)‖² = p * (1 - p) * ‖ψ‖²`. -/
@@ -248,7 +243,8 @@ private theorem norm_sq_v0_of_eigen (π : ProjectorPair H) {ψ : H} {p : ℝ}
       Complex.conj_ofReal, h1, h2, h3, Complex.ofReal_mul, Complex.ofReal_sub, Complex.ofReal_one]
     ring
   have hre := congrArg Complex.re hinner
-  rwa [re_inner_self_eq_norm_sq, re_ofReal_mul_inner_self] at hre
+  rw [← re_ofReal_mul_inner_self _ ψ, ← hre]
+  exact (inner_self_eq_norm_sq (𝕜 := ℂ) _).symm
 
 /-- Every eigenvalue `p` of `Q = P0 * P1 * P0` on a nonzero eigenvector in `Im(P0)` lies in
 `[0, 1]`. -/
@@ -544,7 +540,8 @@ theorem exists_spectral_altChain_mixture [FiniteDimensional ℂ H] (π : Project
         rw [hξ0, ← π.inner_P0_left, hξ0]
         conv_lhs => rw [← π.P1_P1 ξ]
         rw [← π.inner_P1_left]
-      rw [heq, re_inner_self_eq_norm_sq]
+      rw [heq]
+      exact inner_self_eq_norm_sq (𝕜 := ℂ) (π.P1 ξ)
     have hre := congrArg Complex.re hinner
     rw [hlhs, Complex.re_sum] at hre
     have hrhs :
@@ -575,8 +572,11 @@ theorem exists_spectral_altChain_mixture [FiniteDimensional ℂ H] (π : Project
           mul_zero, mul_zero]
       · intro hj; exact absurd (mem_univ j) hj
     have hre := congrArg Complex.re hinner
-    rw [re_inner_self_eq_norm_sq, Complex.re_sum] at hre
-    simpa only [re_inner_self_eq_norm_sq] using hre
+    rw [show (⟪∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k),
+        ∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)⟫_ℂ).re =
+        ‖∑ k : Fin d, ⟪ψ k, ξ⟫_ℂ • π.altChain a (ψ k)‖ ^ 2 from
+      inner_self_eq_norm_sq (𝕜 := ℂ) _, Complex.re_sum] at hre
+    exact hre.trans (Finset.sum_congr rfl fun k _ => inner_self_eq_norm_sq (𝕜 := ℂ) _)
   rw [hpyth]
   refine Finset.sum_congr rfl fun k _ => ?_
   rw [norm_smul, mul_pow, π.norm_sq_altChain_eigenvec (hnorm k) (hP0 k) (hQ k) a]

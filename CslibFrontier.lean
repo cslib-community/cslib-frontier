@@ -8281,7 +8281,6 @@ public import CslibFrontier.Foundations.Analysis.Normed.FiniteNet
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Gadget
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DoubleCount
 public import CslibFrontier.Computability.Complexity.Classes.WPP.TwoSided
-public import CslibFrontier.Logics.Propositional.CNF.XorCNF
 public import CslibFrontier.Probability.BitString.Massart
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Crypto.Computational.Commitment.Basic

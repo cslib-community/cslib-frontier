@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import Mathlib.Algebra.MonoidAlgebra.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Matrix.Block
@@ -28,7 +27,7 @@ import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 Zero-`Real`, zero-`Complex` foundation for finite-group non-Abelian Fourier analysis over
 arbitrary commutative semirings, rings, and fields, covering Mathlib `Representation`,
 `MonoidAlgebra`, bilinear/Hermitian matrix duality, inhomogeneous list convolution, base-change
-functoriality, and `MonoidProgram` product-input convolution.
+functoriality, and pushforward product-domain weight convolution.
 
 ## Main definitions
 
@@ -45,8 +44,6 @@ functoriality, and `MonoidProgram` product-input convolution.
   `ρ : Representation K G V` and a finite basis `b`.
 * `Cslib.MatrixFourier.evalWeightDist`: pushforward weight distribution of `eval : X → G` on a
   finite domain `X`.
-* `Cslib.BranchingPrograms.MonoidProgram.evalRev`: reversed left-fold evaluation matching
-  width-5 permutation branching programs (`evalState`).
 
 ## Main results
 
@@ -80,10 +77,8 @@ functoriality, and `MonoidProgram` product-input convolution.
   `Module.End` Fourier transform, basis bridge, and `finrank End_G(ρ) = 1` Schur scalar collapse
   without algebraic closure.
 * `Cslib.MatrixFourier.fourierMat_evalWeightDist`, `Cslib.MatrixFourier.evalWeightDist_mul_prod`,
-  `Cslib.MatrixFourier.fourierMat_evalWeightDist_mul_prod`,
-  `Cslib.BranchingPrograms.MonoidProgram.fourierMat_evalWeightDist_rename_mul`,
-  `Cslib.BranchingPrograms.MonoidProgram.fourierMat_evalWeightDist_evalRev_rename_mul`:
-  product-input `MonoidProgram` and reversed left-fold permutation convolution factorizations.
+  `Cslib.MatrixFourier.fourierMat_evalWeightDist_mul_prod`: pushforward weight distribution and
+  product-domain matrix Fourier factorization.
 -/
 
 public section
@@ -690,7 +685,7 @@ theorem fourierEnd_classFunction_eq_smul_id {K G V : Type*} [Field K] [Group G] 
     rw [← htr_sum, htr, mul_comm c, ← mul_assoc, inv_mul_cancel₀ hDim, one_mul]
   rw [hlin, hc_val]
 
-/-! ### Section 4: `MonoidProgram` and reversed left-fold (`Perm5`) product-input convolution -/
+/-! ### Section 4: Pushforward weight distributions and product-domain convolution -/
 
 /-- Pushforward weight distribution of `eval : X → G` on a finite domain `X`. -/
 @[expose] def evalWeightDist {X G K : Type*} [Fintype X] [DecidableEq G] [Semiring K]
@@ -791,92 +786,5 @@ theorem fourierMat_evalWeightDist_mul_prod {X₁ X₂ G : Type*} [Fintype X₁] 
   rw [evalWeightDist_mul_prod, fourierMat_groupConv]
 
 end MatrixFourier
-
-namespace BranchingPrograms.MonoidProgram
-
-open MatrixFourier
-
-/-- Reversed left-fold evaluation `(P.toList.reverse.map (·.eval x)).prod` matching left-to-right
-state transition composition (`Perm5ProgramInstance.evalState`). -/
-@[expose] def evalRev {ι α M : Type*} [Monoid M] (P : MonoidProgram ι α M) (x : ι → α) : M :=
-  (P.toList.reverse.map (·.eval x)).prod
-
-/-- Reversed evaluation of the empty program is `1`. -/
-@[simp] theorem evalRev_one {ι α M : Type*} [Monoid M] (x : ι → α) :
-    evalRev (1 : MonoidProgram ι α M) x = 1 := rfl
-
-/-- Reversed evaluation is an anti-homomorphism with respect to program concatenation. -/
-@[simp] theorem evalRev_mul {ι α M : Type*} [Monoid M]
-    (P Q : MonoidProgram ι α M) (x : ι → α) :
-    evalRev (P * Q) x = evalRev Q x * evalRev P x := by
-  simp only [evalRev, FreeMonoid.toList_mul, List.reverse_append, List.map_append, List.prod_append]
-
-/-- Reversed evaluation commutes with renaming variable indices. -/
-@[simp] theorem evalRev_rename {ι κ α M : Type*} [Monoid M]
-    (f : ι → κ) (P : MonoidProgram ι α M) (x : κ → α) :
-    evalRev (P.rename f) x = evalRev P (x ∘ f) := by
-  simp only [evalRev, rename, FreeMonoid.toList_map, List.map_reverse, List.map_map]
-  rfl
-
-/-- Product-input `MonoidProgram` Fourier factorization across disjoint blocks `ι₁ ⊕ ι₂`. -/
-theorem fourierMat_evalWeightDist_rename_mul {ι₁ ι₂ α G : Type*}
-    [Fintype ι₁] [Fintype ι₂] [Fintype α] [DecidableEq ι₁] [DecidableEq ι₂]
-    [Group G] [Fintype G] [DecidableEq G] {d : ℕ} {K : Type*} [CommSemiring K]
-    (ρ : G →* Matrix (Fin d) (Fin d) K)
-    (P₁ : MonoidProgram ι₁ α G) (P₂ : MonoidProgram ι₂ α G)
-    (w₁ : (ι₁ → α) → K) (w₂ : (ι₂ → α) → K) :
-    fourierMat ρ (evalWeightDist
-        (fun x : (ι₁ ⊕ ι₂) → α => w₁ (x ∘ Sum.inl) * w₂ (x ∘ Sum.inr))
-        (P₁.rename Sum.inl * P₂.rename Sum.inr).eval) =
-      fourierMat ρ (evalWeightDist w₁ P₁.eval) *
-        fourierMat ρ (evalWeightDist w₂ P₂.eval) := by
-  let e : ((ι₁ ⊕ ι₂) → α) ≃ (ι₁ → α) × (ι₂ → α) := Equiv.sumArrowEquivProdArrow ι₁ ι₂ α
-  have hdist :
-      evalWeightDist
-        (fun x : (ι₁ ⊕ ι₂) → α => w₁ (x ∘ Sum.inl) * w₂ (x ∘ Sum.inr))
-        (P₁.rename Sum.inl * P₂.rename Sum.inr).eval =
-      evalWeightDist
-        (fun p : (ι₁ → α) × (ι₂ → α) => w₁ p.1 * w₂ p.2)
-        (fun p : (ι₁ → α) × (ι₂ → α) => P₁.eval p.1 * P₂.eval p.2) := by
-    funext g
-    simp only [evalWeightDist]
-    refine Fintype.sum_equiv e _ _ fun x => ?_
-    simp only [eval_mul, eval_rename]
-    rfl
-  rw [hdist, fourierMat_evalWeightDist_mul_prod]
-
-/-- Reversed left-fold (`Perm5`-style) product-input Fourier factorization across `ι₁ ⊕ ι₂`,
-multiplying block Fourier matrices in reversed evaluation order `P₂` then `P₁`. -/
-theorem fourierMat_evalWeightDist_evalRev_rename_mul {ι₁ ι₂ α G : Type*}
-    [Fintype ι₁] [Fintype ι₂] [Fintype α] [DecidableEq ι₁] [DecidableEq ι₂]
-    [Group G] [Fintype G] [DecidableEq G] {d : ℕ} {K : Type*} [CommSemiring K]
-    (ρ : G →* Matrix (Fin d) (Fin d) K)
-    (P₁ : MonoidProgram ι₁ α G) (P₂ : MonoidProgram ι₂ α G)
-    (w₁ : (ι₁ → α) → K) (w₂ : (ι₂ → α) → K) :
-    fourierMat ρ (evalWeightDist
-        (fun x : (ι₁ ⊕ ι₂) → α => w₁ (x ∘ Sum.inl) * w₂ (x ∘ Sum.inr))
-        (evalRev (P₁.rename Sum.inl * P₂.rename Sum.inr))) =
-      fourierMat ρ (evalWeightDist w₂ (evalRev P₂)) *
-        fourierMat ρ (evalWeightDist w₁ (evalRev P₁)) := by
-  let e : ((ι₁ ⊕ ι₂) → α) ≃ (ι₁ → α) × (ι₂ → α) := Equiv.sumArrowEquivProdArrow ι₁ ι₂ α
-  have hdist :
-      evalWeightDist
-        (fun x : (ι₁ ⊕ ι₂) → α => w₁ (x ∘ Sum.inl) * w₂ (x ∘ Sum.inr))
-        (evalRev (P₁.rename Sum.inl * P₂.rename Sum.inr)) =
-      evalWeightDist
-        (fun p : (ι₂ → α) × (ι₁ → α) => w₂ p.1 * w₁ p.2)
-        (fun p : (ι₂ → α) × (ι₁ → α) => evalRev P₂ p.1 * evalRev P₁ p.2) := by
-    funext g
-    simp only [evalWeightDist]
-    refine Fintype.sum_equiv (e.trans (Equiv.prodComm _ _)) _ _ fun x => ?_
-    simp only [evalRev_mul, evalRev_rename, Equiv.trans_apply, Equiv.prodComm_apply]
-    change (if P₂.evalRev (x ∘ Sum.inr) * P₁.evalRev (x ∘ Sum.inl) = g then
-      w₁ (x ∘ Sum.inl) * w₂ (x ∘ Sum.inr) else 0) =
-      if P₂.evalRev (x ∘ Sum.inr) * P₁.evalRev (x ∘ Sum.inl) = g then
-        w₂ (x ∘ Sum.inr) * w₁ (x ∘ Sum.inl) else 0
-    rw [mul_comm (w₁ _)]
-  rw [hdist, fourierMat_evalWeightDist_mul_prod]
-
-end BranchingPrograms.MonoidProgram
 
 end Cslib

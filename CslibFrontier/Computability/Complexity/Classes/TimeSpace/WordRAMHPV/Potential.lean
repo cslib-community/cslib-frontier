@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Time
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Log
@@ -48,12 +49,10 @@ namespace Cslib.WordRAM.HPV
 
 /-- Piecewise increasing envelope (`x / 8` on `(-∞, 256]`, `x / log₂ x` on `[256, ∞)`). -/
 noncomputable def hpvGTilde (x : ℝ) : ℝ := if x ≤ 256 then x / 8 else x / Real.logb 2 x
-private lemma logb_two_pow_nat (k : ℕ) : Real.logb 2 ((2 : ℝ) ^ k) = k := by
-  rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
 private lemma logb_two_256 : Real.logb 2 256 = 8 := by
-  simpa [show (256 : ℝ) = (2 : ℝ) ^ (8 : ℕ) by norm_num] using logb_two_pow_nat 8
+  simpa [show (256 : ℝ) = (2 : ℝ) ^ (8 : ℕ) by norm_num] using Real.logb_two_pow 8
 private lemma logb_two_512 : Real.logb 2 512 = 9 := by
-  simpa [show (512 : ℝ) = (2 : ℝ) ^ (9 : ℕ) by norm_num] using logb_two_pow_nat 9
+  simpa [show (512 : ℝ) = (2 : ℝ) ^ (9 : ℕ) by norm_num] using Real.logb_two_pow 9
 private lemma hpvGTilde_of_le {x : ℝ} (hx : x ≤ 256) : hpvGTilde x = x / 8 := by
   simp only [hpvGTilde, hx, ↓reduceIte]
 private lemma hpvGTilde_of_ge {x : ℝ} (hx : 256 ≤ x) : hpvGTilde x = x / Real.logb 2 x := by
@@ -125,7 +124,7 @@ private lemma hpvGTilde_half_gap {E : ℕ} (hE512 : 512 ≤ E) :
 noncomputable def hpvPhi : ℕ → ℕ
   | 0 => 2
   | E + 1 => Nat.floor (96 * hpvGTilde (E + 1 : ℕ)) - 3
-theorem hpvPhi_zero : hpvPhi 0 = 2 := rfl
+private theorem hpvPhi_zero : hpvPhi 0 = 2 := rfl
 theorem hpvPhi_pos {E : ℕ} (hE : 1 ≤ E) : hpvPhi E = Nat.floor (96 * hpvGTilde E) - 3 := by
   rcases E with _ | E <;> [omega; rfl]
 private lemma hpvPhi_one : hpvPhi 1 = 9 := by
@@ -204,13 +203,13 @@ private lemma hpvGTilde_add_le_of_large {E E₁ E₂ : ℕ} (hE512 : 512 ≤ E) 
   have hx9 : 9 ≤ x := logb_two_512 ▸ Real.logb_le_logb_of_le one_lt_two (by norm_num) hEr
   have hlog8 : Real.logb 2 ((E : ℝ) / 8) = x - 3 := by
     have h8 : Real.logb 2 8 = 3 := by
-      simpa [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num] using logb_two_pow_nat 3
+      simpa [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num] using Real.logb_two_pow 3
     rw [Real.logb_div (by positivity) (by norm_num), h8]
   have hgt_div : ∀ {y : ℝ}, (E : ℝ) / 8 ≤ y → hpvGTilde y ≤ y / (x - 3) := fun {y} hy => by
     rcases le_or_gt y 256 with h256 | h256
     · rw [hpvGTilde_of_le h256]
       have h2048 : Real.logb 2 2048 = 11 := by
-        simpa [show (2048 : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num] using logb_two_pow_nat 11
+        simpa [show (2048 : ℝ) = (2 : ℝ) ^ (11 : ℕ) by norm_num] using Real.logb_two_pow 11
       have hx11 : x ≤ 11 := h2048 ▸ Real.logb_le_logb_of_le one_lt_two (by positivity)
         (by linarith : (E : ℝ) ≤ 2048)
       exact div_le_div_of_nonneg_left (by linarith) (by linarith) (by linarith)

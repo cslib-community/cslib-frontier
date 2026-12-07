@@ -213,18 +213,6 @@ private theorem widthClosure_eq_of_hits {m b : ℕ} {S A : Finset (BitString m)}
 
 /-! ### Counting partial assignments by support size -/
 
-private theorem choose_le_pow_self (m j : ℕ) : m.choose j ≤ m ^ j := by
-  induction j with
-  | zero => simp
-  | succ j ih =>
-    have h1 := Nat.choose_succ_right_eq m j
-    have h2 : (m - j) * m.choose j ≤ m * m ^ j :=
-      Nat.mul_le_mul (Nat.sub_le m j) ih
-    have h3 : m.choose (j + 1) * (j + 1) ≤ m ^ (j + 1) := by
-      rw [h1, pow_succ', mul_comm]
-      exact h2
-    exact (Nat.le_mul_of_pos_right _ (Nat.succ_pos j)).trans h3
-
 private theorem card_partialAssignment_support_eq {m : ℕ} (j : ℕ) :
     #(univ.filter fun ρ : PartialAssignment (Fin m) => #ρ.support = j) = m.choose j * 2 ^ j := by
   by_cases hj : j ≤ m
@@ -257,22 +245,6 @@ private theorem card_partialAssignment_support_le {m : ℕ} (k : ℕ) :
     rintro rfl
     exact Nat.lt_succ_iff.1 (mem_range.1 hj)
   rw [hfilt, card_partialAssignment_support_eq j]
-
-private theorem card_partialAssignment_support_le_pow {m b : ℕ} :
-    #(univ.filter fun ρ : PartialAssignment (Fin m) => #ρ.support ≤ b) ≤ (2 * m + 1) ^ b := by
-  rw [card_partialAssignment_support_le b]
-  calc ∑ j ∈ range (b + 1), m.choose j * 2 ^ j
-      ≤ ∑ j ∈ range (b + 1), (2 * m) ^ j * 1 ^ (b - j) * b.choose j := by
-        refine sum_le_sum fun j hj => ?_
-        have hjb : j ≤ b := Nat.lt_succ_iff.1 (mem_range.1 hj)
-        have hch : m.choose j ≤ m ^ j := choose_le_pow_self m j
-        have hbc : 1 ≤ b.choose j := Nat.choose_pos hjb
-        rw [one_pow, mul_one, mul_pow]
-        calc m.choose j * 2 ^ j
-            ≤ m ^ j * 2 ^ j := Nat.mul_le_mul_right _ hch
-          _ = 2 ^ j * m ^ j := mul_comm _ _
-          _ ≤ 2 ^ j * m ^ j * b.choose j := Nat.le_mul_of_pos_right _ hbc
-    _ = (2 * m + 1) ^ b := (add_pow (2 * m) 1 b).symm
 
 /-! ### Probabilistic existence of a short point list at a leaf -/
 
@@ -378,7 +350,8 @@ private theorem exists_short_pointList_of_dense {m b M : ℕ} (hM : 1 ≤ M)
     univ.filter fun ρ => #ρ.support ≤ b ∧ (S.filter fun x => ρ.Agrees x).Nonempty
   have hP_card : #P ≤ (2 * m + 1) ^ b :=
     (card_le_card fun ρ hρ => mem_filter.2 ⟨mem_univ _, (mem_filter.1 hρ).2.1⟩).trans
-      card_partialAssignment_support_le_pow
+      (by simpa only [Fintype.card_fin] using
+        PartialAssignment.card_filter_card_support_le (ι := Fin m) b)
   let bad (ρ : PartialAssignment (Fin m)) : Finset (Fin t → S) :=
     univ.filter fun f => ∀ r : Fin t, ¬ ρ.Agrees (f r).val
   have hbad_card (ρ : PartialAssignment (Fin m)) (hρ : ρ ∈ P) :
@@ -470,17 +443,6 @@ private theorem support_mergePA_subset {m : ℕ} (τ ρ : PartialAssignment (Fin
     exact Or.inr hi
   | some w => exact Or.inl (by simp)
 
-private theorem agrees_of_extends {m : ℕ} {τ' τ : PartialAssignment (Fin m)} {x : BitString m}
-    (hext : τ'.Extends τ) (hag : τ'.Agrees x) : τ.Agrees x :=
-  fun i v hv => hag i v (hext i v hv)
-
-private theorem extends_trans {m : ℕ} {τ₂ τ₁ τ₀ : PartialAssignment (Fin m)}
-    (h21 : τ₂.Extends τ₁) (h10 : τ₁.Extends τ₀) : τ₂.Extends τ₀ :=
-  fun i v hv => h21 i v (h10 i v hv)
-
-private theorem extends_refl {m : ℕ} (τ : PartialAssignment (Fin m)) : τ.Extends τ :=
-  fun _ _ hv => hv
-
 private theorem merge_dense_leaves {m b C : ℕ} {S : Finset (BitString m)}
     {τ ρ : PartialAssignment (Fin m)} (hτ_ag : ∀ x ∈ S, τ.Agrees x)
     {x0 : BitString m} (hx0 : x0 ∈ S.filter fun x => ρ.Agrees x)
@@ -513,19 +475,19 @@ private theorem merge_dense_leaves {m b C : ℕ} {S : Finset (BitString m)}
   · intro p hp
     rcases List.mem_append.1 hp with hpT | hpF
     · obtain ⟨hne, hcnf, hag, hext, hsupp, hden⟩ := hLT_inv p hpT
-      exact ⟨hne, hcnf, hag, extends_trans hext (mergePA_extends_left τ ρ), hsupp, hden⟩
+      exact ⟨hne, hcnf, hag, hext.trans (mergePA_extends_left τ ρ), hsupp, hden⟩
     · exact hLF_inv p hpF
   · rw [List.map_append, List.nodup_append]
     refine ⟨hLT_nodup, hLF_nodup, fun τ₁ hτ₁ τ₂ hτ₂ hEq => ?_⟩
     obtain ⟨p, hpT, rfl⟩ := List.mem_map.1 hτ₁
     obtain ⟨q, hqF, rfl⟩ := List.mem_map.1 hτ₂
     have hp_ext_ρ : p.2.Extends ρ :=
-      extends_trans (hLT_inv p hpT).2.2.2.1
+      (hLT_inv p hpT).2.2.2.1.trans
         (mergePA_extends_right (hτ_ag x0 (mem_filter.1 hx0).1) (mem_filter.1 hx0).2)
     obtain ⟨y, hyq⟩ := (hLF_inv q hqF).1
     have hySF : y ∈ S.filter (fun x => ¬ ρ.Agrees x) := (hLF_cov y).2 ⟨q, hqF, hyq⟩
     have hy_p2 : p.2.Agrees y := hEq.symm ▸ (hLF_inv q hqF).2.2.1 y hyq
-    exact (mem_filter.1 hySF).2 (agrees_of_extends hp_ext_ρ hy_p2)
+    exact (mem_filter.1 hySF).2 (hp_ext_ρ.agrees hy_p2)
   · rw [List.pairwise_append]
     refine ⟨hLT_disj, hLF_disj, fun p hpT q hqF => Finset.disjoint_left.2 fun x hxP hxQ => ?_⟩
     have hxST := (hLT_cov x).2 ⟨p, hpT, hxP⟩
@@ -621,7 +583,8 @@ private theorem exists_dense_leaves {m b C : ℕ} (hb : 1 ≤ b) (hC : 1 ≤ C) 
         · intro p hp
           rw [List.mem_singleton] at hp
           subst hp
-          refine ⟨hSne, hS, hτ_ag, extends_refl τ, hτ_card.trans hkb_le, fun ρ hρb hρne => ?_⟩
+          refine ⟨hSne, hS, hτ_ag, PartialAssignment.Extends.refl τ, hτ_card.trans hkb_le,
+            fun ρ hρb hρne => ?_⟩
           exact hsplit ρ hρb hρne.card_pos
         · intro x
           simp only [List.mem_singleton, exists_eq_left]

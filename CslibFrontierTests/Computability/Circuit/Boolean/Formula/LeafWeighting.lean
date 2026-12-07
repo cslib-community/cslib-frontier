@@ -13,7 +13,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.LeafWeighting
 # Client tests for `CslibFrontier.Computability.Circuit.Boolean.Formula.LeafWeighting`
 
 Concrete instances exercising weighted leaf size, variable-block AND/OR composition,
-disjoint-variable direct sums, single-variable duplication, and monotone formula leaf weighting.
+disjoint-variable direct sums, single-variable duplication, and extended-valued (`ℕ∞`) monotone
+formula leaf weighting (including `⊤` on non-monotone inputs).
 -/
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Formula.LeafWeighting
@@ -31,36 +32,36 @@ example :
   rw [Formula.weightedLeafSize_bind, Fin.sum_univ_two]
   simp [F, s, Formula.leafSizeIn_and, Formula.leafSizeIn_input]
 
-/-- Exact leaf-weighting composition identity and uniform `andFn`/`orFn` block composition
-for `x₀` (`formulaSize = 1`). -/
+/-- Exact leaf-weighting composition identity and uniform `threshold k k`/`threshold k 1` block
+composition for `x₀` (`formulaSize = 1`). -/
 example :
     let id1 : BooleanFunction 1 := fun x => x 0
     formulaSize (compAnd ![3] id1) = weightedFormulaSize ![3] id1 ∧
       formulaSize (compOr ![3] id1) = weightedFormulaSize ![3] id1 ∧
-      formulaSize (id1 ⋄ CompositionDirectSum.andFn 3) = 3 * formulaSize id1 ∧
-      formulaSize (id1 ⋄ CompositionDirectSum.orFn 3) = 3 * formulaSize id1 := by
+      formulaSize (id1 ⋄ Cslib.threshold 3 3) = 3 * formulaSize id1 ∧
+      formulaSize (id1 ⋄ Cslib.threshold 3 1) = 3 * formulaSize id1 := by
   intro id1
   have hw : ∀ i : Fin 1, 1 ≤ (![3] : Fin 1 → ℕ) i := fun i => by rw [Fin.eq_zero i]; decide
   refine ⟨formulaSize_compAnd_eq_weightedFormulaSize hw id1,
     formulaSize_compOr_eq_weightedFormulaSize hw id1,
-    formulaSize_blockCompose_andFn (by decide) id1,
-    formulaSize_blockCompose_orFn (by decide) id1⟩
+    formulaSize_blockCompose_threshold_self (by decide) id1,
+    formulaSize_blockCompose_threshold_one (by decide) id1⟩
 
-/-- Exact disjoint-variable direct-sum identities for De Morgan and monotone formulas. -/
+/-- Exact disjoint-variable direct-sum identities for De Morgan and `ℕ∞`-valued monotone
+formulas. -/
 example :
     let f : BooleanFunction 1 := fun x => x 0
     formulaSize (disjointOr f f) = formulaSize f + formulaSize f ∧
       formulaSize (disjointAnd f f) = formulaSize f + formulaSize f ∧
-      Monotone.formulaSize (disjointOr f f) = Monotone.formulaSize f + Monotone.formulaSize f ∧
-      Monotone.formulaSize (disjointAnd f f) =
-        Monotone.formulaSize f + Monotone.formulaSize f := by
+      Monotone.eformulaSize (disjointOr f f) = Monotone.eformulaSize f + Monotone.eformulaSize f ∧
+      Monotone.eformulaSize (disjointAnd f f) =
+        Monotone.eformulaSize f + Monotone.eformulaSize f := by
   intro f
-  have hmono : Monotone f := fun _ _ h => h 0
   have hf0 : ∃ a₀ : BitString 1, f a₀ = false := ⟨![false], rfl⟩
   have hf1 : ∃ a₁ : BitString 1, f a₁ = true := ⟨![true], rfl⟩
   exact ⟨formulaSize_disjointOr_eq_add hf0 hf0, formulaSize_disjointAnd_eq_add hf1 hf1,
-    Monotone.formulaSize_disjointOr_eq_add hmono hmono hf0 hf0,
-    Monotone.formulaSize_disjointAnd_eq_add hmono hmono hf1 hf1⟩
+    Monotone.eformulaSize_disjointOr_eq_add hf0 hf0,
+    Monotone.eformulaSize_disjointAnd_eq_add hf1 hf1⟩
 
 /-- Duplicating an inessential coordinate leaves formula size unchanged; duplicating an essential
 coordinate with one optimal leaf adds `1`. -/
@@ -73,7 +74,10 @@ example :
     rintro ⟨x, y, hxy, hne⟩
     exact hne (hxy 0 (by decide))
   have hess : EssentialAt proj0 0 :=
-    ⟨![false, false], ![true, false], fun k hk => by fin_cases k <;> simp_all, by decide⟩
+    ⟨![false, false], ![true, false], fun k hk => by
+      match k with
+      | ⟨0, _⟩ => exact absurd rfl hk
+      | ⟨1, _⟩ => rfl, by decide⟩
   refine ⟨(formulaSize_dupAnd_eq_self_iff 1 proj0).2 hnot, ?_⟩
   rw [formulaSize_dupAnd_eq_add_one_iff_of_essentialAt hess]
   refine ⟨Formula.input 0, fun _ => rfl, le_antisymm ?_ (formulaSize_le (fun _ => rfl)), rfl⟩
@@ -81,11 +85,21 @@ example :
   rw [← hFL]
   exact (one_le_leafSizeIn_of_essentialAt hess hF).trans (Formula.leafSizeIn_le_leafSize {0} F)
 
-/-- Monotone leaf-weighting composition identity on a concrete monotone function. -/
+/-- Monotone leaf-weighting composition identity on a concrete monotone function, and `⊤` boundary
+check confirming non-monotone negation does not collapse to `0`. -/
 example :
     let f : BooleanFunction 1 := fun x => x 0
-    Monotone.formulaSize (compAnd ![2] f) = Monotone.weightedFormulaSize ![2] f :=
-  Monotone.formulaSize_compAnd_eq_weightedFormulaSize
-    (fun i => by rw [Fin.eq_zero i]; decide) fun _ _ h => h 0
+    let neg : BooleanFunction 1 := fun x => !(x 0)
+    Monotone.eformulaSize (compAnd ![2] f) = Monotone.eweightedFormulaSize ![2] f ∧
+      Monotone.eformulaSize neg = ⊤ := by
+  intro f neg
+  refine ⟨Monotone.eformulaSize_compAnd_eq_eweightedFormulaSize
+    (fun i => by rw [Fin.eq_zero i]; decide) f, ?_⟩
+  refine not_ne_iff.mp (mt Monotone.eformulaSize_ne_top_iff.mp ?_)
+  intro hmono
+  have hle : (fun _ : Fin 1 => false) ≤ (fun _ : Fin 1 => true) := fun _ => Bool.false_le _
+  have := hmono hle
+  simp only [neg, Bool.not_false, Bool.not_true] at this
+  exact absurd this (by decide)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Formula.LeafWeighting

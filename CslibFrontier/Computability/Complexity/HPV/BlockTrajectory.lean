@@ -168,10 +168,6 @@ theorem abs_epochBlock_succ_sub_le_one {b : ℕ} (hb : 0 < b) {h : ℕ → ℤ} 
     |epochBlock b h (e + 1) - epochBlock b h e| ≤ 1 :=
   abs_div_sub_epochBlock_le_one hb hlip (Nat.mul_le_mul_right b (Nat.le_succ e)) le_rfl
 
-private theorem coe_sign_of_abs_le_one {d : ℤ} (hd : |d| ≤ 1) :
-    ((SignType.sign d : SignType) : ℤ) = d := by
-  rcases (by rw [abs_le] at hd; omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
-
 /-- Movement schedule of `k + 1` head trajectories across `m` epochs. -/
 @[expose] def trajectoryOfHeads {k : ℕ} (b m : ℕ) (heads : Option (Fin k) → ℕ → ℤ) :
     Schedule k m :=
@@ -182,8 +178,11 @@ private theorem coe_sign_of_abs_le_one {d : ℤ} (hd : |d| ≤ 1) :
 theorem coe_trajectoryOfHeads {k b m : ℕ} (hb : 0 < b) {heads : Option (Fin k) → ℕ → ℤ}
     {head : Option (Fin k)} (hlip : IsOneLipschitz (heads head)) (e : Fin m) :
     ((trajectoryOfHeads b m heads e head : SignType) : ℤ) =
-      epochBlock b (heads head) (e.val + 1) - epochBlock b (heads head) e.val :=
-  coe_sign_of_abs_le_one (abs_epochBlock_succ_sub_le_one hb hlip e.val)
+      epochBlock b (heads head) (e.val + 1) - epochBlock b (heads head) e.val := by
+  have hd := abs_epochBlock_succ_sub_le_one hb hlip e.val
+  unfold trajectoryOfHeads
+  generalize epochBlock b (heads head) (e.val + 1) - epochBlock b (heads head) e.val = d at hd ⊢
+  rcases (by rw [abs_le] at hd; omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
 
 /-- `scheduleBlock` of `trajectoryOfHeads` recovers `epochBlock` when starting in block `0`. -/
 theorem scheduleBlock_trajectoryOfHeads {k b m : ℕ} (hb : 0 < b) {heads : Option (Fin k) → ℕ → ℤ}
@@ -227,8 +226,13 @@ theorem gridBlock_mem_gridWindow {d ℓ : ℕ} (hℓ : 0 < ℓ) {h : ℕ → Fin
   rw [gridWindow, mem_image]
   refine ⟨fun coord => SignType.sign (h s coord / ℓ - gridEpochBlock ℓ h e coord), mem_univ _,
     funext fun coord => ?_⟩
-  have hsign := coe_sign_of_abs_le_one (abs_div_sub_epochBlock_le_one hℓ (hlip coord) hlo hhi)
-  dsimp only [gridEpochBlock] at hsign ⊢
+  have hd := abs_div_sub_epochBlock_le_one hℓ (hlip coord) hlo hhi
+  dsimp only [gridEpochBlock]
+  have hsign :
+      ((SignType.sign (h s coord / ℓ - epochBlock ℓ (fun s => h s coord) e) : SignType) : ℤ) =
+        h s coord / ℓ - epochBlock ℓ (fun s => h s coord) e := by
+    generalize h s coord / ℓ - epochBlock ℓ (fun s => h s coord) e = d at hd ⊢
+    rcases (by rw [abs_le] at hd; omega : d = -1 ∨ d = 0 ∨ d = 1) with rfl | rfl | rfl <;> rfl
   linarith [hsign]
 
 /-- `m`-epoch movement schedule for `k` `d`-dimensional work tapes plus a `1`-D input tape. -/

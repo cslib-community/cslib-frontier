@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm
-public import CslibFrontier.Computability.Circuit.CompositionDirectSum.UniversalFloors
 public import CslibFrontier.Computability.Circuit.Formula.Composition
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Computability.Circuit.Support
+public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -25,7 +25,7 @@ import Mathlib.Data.Finset.Max
 
 This module establishes self-contained elementary pigeonhole-restriction identities for De Morgan
 and monotone Boolean formula leaf size (`Cslib.Circuits.Boolean.formulaSize` and
-`Cslib.Circuits.Monotone.formulaSize`) under variable-block AND/OR composition, disjoint-variable
+`Cslib.Circuits.Monotone.eformulaSize`) under variable-block AND/OR composition, disjoint-variable
 direct sums, and variable-weight perturbations.
 
 1. **Exact Substitution Leaf-Size Laws (`Formula.leafSize_bind`, `Formula.weightedLeafSize_bind`)**:
@@ -41,12 +41,13 @@ direct sums, and variable-weight perturbations.
    `formulaSize (compOr w f) = weightedFormulaSize w f`, and identically for partial De Morgan
    formulas (`partialFormulaSize_partialCompAnd_eq_partialWeightedFormulaSize`,
    `partialFormulaSize_partialCompOr_eq_partialWeightedFormulaSize`) and monotone formulas
-   (`Monotone.formulaSize_compAnd_eq_weightedFormulaSize`,
-   `Monotone.formulaSize_compOr_eq_weightedFormulaSize`).
+   (`Monotone.eformulaSize_compAnd_eq_eweightedFormulaSize`,
+   `Monotone.eformulaSize_compOr_eq_eweightedFormulaSize`, extended-valued in `ℕ∞` like
+   `Monotone.eformulaDepth` so non-monotone functions have value `⊤`).
    As an immediate uniform specialization for block composition (`f ⋄ g`) using
-   `CompositionDirectSum.andFn` and `CompositionDirectSum.orFn`,
-   `formulaSize (f ⋄ CompositionDirectSum.andFn k) = k * formulaSize f` and
-   `formulaSize (f ⋄ CompositionDirectSum.orFn k) = k * formulaSize f` for every `k ≥ 1`.
+   `Cslib.threshold k k` (`AND_k`) and `Cslib.threshold k 1` (`OR_k`),
+   `formulaSize (f ⋄ Cslib.threshold k k) = k * formulaSize f` and
+   `formulaSize (f ⋄ Cslib.threshold k 1) = k * formulaSize f` for every `k ≥ 1`.
 3. **Exact Disjoint-Variable Direct-Sum Identities**:
    For any two total (or partial) Boolean functions `f`, `g` on disjoint variable sets, whenever
    both take the value `false` (resp. `true`), the weighted and unweighted De Morgan and monotone
@@ -78,8 +79,8 @@ direct sums, and variable-weight perturbations.
 * `Cslib.Circuits.Boolean.bumpWeight`, `Cslib.Circuits.Boolean.lexWeight`,
   `Cslib.Circuits.Boolean.dupAnd`, `Cslib.Circuits.Boolean.minOptimalLeafOcc`: leaf-weight
   perturbations and minimum optimal leaf multiplicity.
-* `Cslib.Circuits.Monotone.weightedFormulaSize`, `Cslib.Circuits.Monotone.formulaSize`: least
-  (weighted) leaf size of a monotone formula.
+* `Cslib.Circuits.Monotone.eweightedFormulaSize`, `Cslib.Circuits.Monotone.eformulaSize`: least
+  (weighted) leaf size of a monotone formula in `ℕ∞`, or `⊤` when no monotone formula computes `f`.
 
 ## Main results
 
@@ -91,9 +92,9 @@ direct sums, and variable-weight perturbations.
 * `Cslib.Circuits.Boolean.partialFormulaSize_partialCompAnd_eq_partialWeightedFormulaSize`,
   `Cslib.Circuits.Boolean.partialFormulaSize_partialCompOr_eq_partialWeightedFormulaSize`: exact
   leaf-weighting identities for partial De Morgan formulas.
-* `Cslib.Circuits.Boolean.formulaSize_blockCompose_andFn`,
-  `Cslib.Circuits.Boolean.formulaSize_blockCompose_orFn`: exact multiplicativity of De Morgan
-  formula size under `f ⋄ CompositionDirectSum.andFn k` and `f ⋄ CompositionDirectSum.orFn k`.
+* `Cslib.Circuits.Boolean.formulaSize_blockCompose_threshold_self`,
+  `Cslib.Circuits.Boolean.formulaSize_blockCompose_threshold_one`: exact multiplicativity of De
+  Morgan formula size under `f ⋄ Cslib.threshold k k` and `f ⋄ Cslib.threshold k 1`.
 * `Cslib.Circuits.Boolean.weightedFormulaSize_disjointOr_eq_add`,
   `Cslib.Circuits.Boolean.formulaSize_disjointOr_eq_add`,
   `Cslib.Circuits.Boolean.weightedFormulaSize_disjointAnd_eq_add`,
@@ -106,11 +107,12 @@ direct sums, and variable-weight perturbations.
   `Cslib.Circuits.Boolean.formulaSize_dupAnd_eq_add_one_iff_of_essentialAt`,
   `Cslib.Circuits.Boolean.weightedFormulaSize_lexWeight_eq`: exact leaf-multiplicity and
   read-once-variable recovery via leaf weighting.
-* `Cslib.Circuits.Monotone.formulaSize_compAnd_eq_weightedFormulaSize`,
-  `Cslib.Circuits.Monotone.formulaSize_compOr_eq_weightedFormulaSize`,
-  `Cslib.Circuits.Monotone.formulaSize_disjointOr_eq_add`,
-  `Cslib.Circuits.Monotone.formulaSize_disjointAnd_eq_add`: exact leaf-weighting and direct-sum
-  identities for monotone formulas.
+* `Cslib.Circuits.Monotone.eformulaSize_ne_top_iff`,
+  `Cslib.Circuits.Monotone.eformulaSize_compAnd_eq_eweightedFormulaSize`,
+  `Cslib.Circuits.Monotone.eformulaSize_compOr_eq_eweightedFormulaSize`,
+  `Cslib.Circuits.Monotone.eformulaSize_disjointOr_eq_add`,
+  `Cslib.Circuits.Monotone.eformulaSize_disjointAnd_eq_add`: finiteness characterization and exact
+  leaf-weighting and direct-sum identities for monotone formulas in `ℕ∞`.
 
 ## References
 
@@ -766,35 +768,61 @@ private theorem uniformBlockEquiv_symm_finSigmaFinEquiv (n k : ℕ) (i : Fin n) 
   rw [finSigmaFinEquiv.symm_apply_apply]
   rfl
 
-/-- **Exact Multiplicativity of De Morgan Formula Size under `f ⋄ CompositionDirectSum.andFn k`.**
-For every Boolean function `f : BooleanFunction n` and every `k ≥ 1`,
-`formulaSize (f ⋄ CompositionDirectSum.andFn k) = k * formulaSize f`. -/
-theorem formulaSize_blockCompose_andFn {k : ℕ} (hk : 1 ≤ k) (f : BooleanFunction n) :
-    formulaSize (f ⋄ CompositionDirectSum.andFn k) = k * formulaSize f := by
-  have heq : (f ⋄ CompositionDirectSum.andFn k) =
-      fun x : BitString (n * k) => compAnd (fun _ : Fin n => k) f
-        (fun u => x ((uniformBlockEquiv n k).symm u)) := by
-    funext x
-    simp only [BooleanFunction.blockCompose_apply, compAnd, CompositionDirectSum.andFn,
-      BitString.block_apply, uniformBlockEquiv_symm_finSigmaFinEquiv]
-    rfl
-  rw [heq, formulaSize_comp_equiv (uniformBlockEquiv n k),
-    formulaSize_compAnd_eq_weightedFormulaSize (fun _ => hk), weightedFormulaSize_const_weight]
+private theorem formulaSize_blockCompose_of_reindex {k : ℕ} {f : BooleanFunction n}
+    {g : BooleanFunction k} {h : BooleanFunction (∑ _ : Fin n, k)}
+    (heq : ∀ x : BitString (n * k),
+      (f ⋄ g) x = h (fun u => x ((uniformBlockEquiv n k).symm u)))
+    (hsize : formulaSize h = k * formulaSize f) :
+    formulaSize (f ⋄ g) = k * formulaSize f := by
+  have hf : (f ⋄ g) = fun x : BitString (n * k) =>
+      h (fun u => x ((uniformBlockEquiv n k).symm u)) := funext heq
+  rw [hf, formulaSize_comp_equiv (uniformBlockEquiv n k), hsize]
 
-/-- **Exact Multiplicativity of De Morgan Formula Size under `f ⋄ CompositionDirectSum.orFn k`.**
+/-- **Exact Multiplicativity of De Morgan Formula Size under `f ⋄ Cslib.threshold k k` (`AND_k`).**
 For every Boolean function `f : BooleanFunction n` and every `k ≥ 1`,
-`formulaSize (f ⋄ CompositionDirectSum.orFn k) = k * formulaSize f`. -/
-theorem formulaSize_blockCompose_orFn {k : ℕ} (hk : 1 ≤ k) (f : BooleanFunction n) :
-    formulaSize (f ⋄ CompositionDirectSum.orFn k) = k * formulaSize f := by
-  have heq : (f ⋄ CompositionDirectSum.orFn k) =
-      fun x : BitString (n * k) => compOr (fun _ : Fin n => k) f
-        (fun u => x ((uniformBlockEquiv n k).symm u)) := by
-    funext x
-    simp only [BooleanFunction.blockCompose_apply, compOr, CompositionDirectSum.orFn,
-      BitString.block_apply, uniformBlockEquiv_symm_finSigmaFinEquiv]
-    rfl
-  rw [heq, formulaSize_comp_equiv (uniformBlockEquiv n k),
-    formulaSize_compOr_eq_weightedFormulaSize (fun _ => hk), weightedFormulaSize_const_weight]
+`formulaSize (f ⋄ Cslib.threshold k k) = k * formulaSize f`. -/
+theorem formulaSize_blockCompose_threshold_self {k : ℕ} (hk : 1 ≤ k) (f : BooleanFunction n) :
+    formulaSize (f ⋄ Cslib.threshold k k) = k * formulaSize f := by
+  refine formulaSize_blockCompose_of_reindex (h := compAnd (fun _ : Fin n => k) f) (fun x => ?_) ?_
+  · simp only [BooleanFunction.blockCompose_apply, compAnd, uniformBlockEquiv_symm_finSigmaFinEquiv]
+    congr 1
+    funext i
+    rw [Bool.eq_iff_iff, Cslib.threshold_eq_true_iff, decide_eq_true_eq]
+    have hcard : BitString.weight (BitString.block x i) =
+        (Finset.univ.filter fun j : Fin k => x (finProdFinEquiv (i, j)) = true).card := rfl
+    rw [hcard]
+    constructor
+    · intro hle j
+      have heq : (Finset.univ.filter fun j : Fin k => x (finProdFinEquiv (i, j)) = true) =
+          Finset.univ := Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _)
+        (by simpa [Finset.card_univ] using hle)
+      have hmem : j ∈ Finset.univ.filter fun j : Fin k => x (finProdFinEquiv (i, j)) = true := by
+        rw [heq]
+        exact Finset.mem_univ j
+      exact (Finset.mem_filter.mp hmem).2
+    · intro hall
+      have heq : (Finset.univ.filter fun j : Fin k => x (finProdFinEquiv (i, j)) = true) =
+          Finset.univ := Finset.filter_true_of_mem fun j _ => hall j
+      simp [heq]
+  · rw [formulaSize_compAnd_eq_weightedFormulaSize (fun _ => hk), weightedFormulaSize_const_weight]
+
+/-- **Exact Multiplicativity of De Morgan Formula Size under `f ⋄ Cslib.threshold k 1` (`OR_k`).**
+For every Boolean function `f : BooleanFunction n` and every `k ≥ 1`,
+`formulaSize (f ⋄ Cslib.threshold k 1) = k * formulaSize f`. -/
+theorem formulaSize_blockCompose_threshold_one {k : ℕ} (hk : 1 ≤ k) (f : BooleanFunction n) :
+    formulaSize (f ⋄ Cslib.threshold k 1) = k * formulaSize f := by
+  refine formulaSize_blockCompose_of_reindex (h := compOr (fun _ : Fin n => k) f) (fun x => ?_) ?_
+  · simp only [BooleanFunction.blockCompose_apply, compOr, uniformBlockEquiv_symm_finSigmaFinEquiv]
+    congr 1
+    funext i
+    rw [Bool.eq_iff_iff, Cslib.threshold_eq_true_iff, decide_eq_true_eq]
+    constructor
+    · intro hpos
+      obtain ⟨j, hj⟩ := Finset.card_pos.mp hpos
+      exact ⟨j, (Finset.mem_filter.mp hj).2⟩
+    · rintro ⟨j, hj⟩
+      exact Finset.card_pos.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj⟩⟩
+  · rw [formulaSize_compOr_eq_weightedFormulaSize (fun _ => hk), weightedFormulaSize_const_weight]
 
 /-! ### Exact Direct-Sum Identities (Total and Partial De Morgan Formulas) -/
 
@@ -1036,16 +1064,13 @@ theorem weightedFormulaSize_disjointAnd_eq_add
     (hg : ∃ b₁ : BitString m, g b₁ = true) :
     weightedFormulaSize (Fin.addCases (motive := fun _ => ℕ) w₁ w₂) (disjointAnd f g) =
       weightedFormulaSize w₁ f + weightedFormulaSize w₂ g := by
-  rw [← partialWeightedFormulaSize_some, ← partialWeightedFormulaSize_some,
-    ← partialWeightedFormulaSize_some]
-  have heq : (fun z => some (disjointAnd f g z)) =
-      partialDisjointAnd (fun x => some (f x)) (fun y => some (g y)) := by
+  have hdual : disjointAnd f g = fun z => !(disjointOr (fun x => !f x) (fun y => !g y) z) := by
     funext z
-    dsimp only [disjointAnd, partialDisjointAnd]
-    cases f (fun i => z (Fin.castAdd m i)) <;> cases g (fun j => z (Fin.natAdd n j)) <;> rfl
-  rw [heq]
-  exact partialWeightedFormulaSize_partialDisjointAnd_eq_add
-    (hf.imp fun a ha => congrArg some ha) (hg.imp fun b hb => congrArg some hb)
+    simp [disjointAnd, disjointOr, Bool.not_or]
+  rw [hdual, weightedFormulaSize_not,
+    weightedFormulaSize_disjointOr_eq_add
+      (hf.imp fun a ha => by simp [ha]) (hg.imp fun b hb => by simp [hb]),
+    weightedFormulaSize_not, weightedFormulaSize_not]
 
 /-- **Exact Direct-Sum Identity (Total De Morgan, `AND`).** -/
 theorem formulaSize_disjointAnd_eq_add
@@ -1329,51 +1354,71 @@ open Formula Boolean
 
 variable {n m : ℕ}
 
-/-- The least weighted leaf size of a monotone formula computing a Boolean function `f`
-(taking the natural-number infimum; meaningful when `Monotone f`, where
-`exists_computes_of_monotone` ensures nonemptiness). -/
-noncomputable def weightedFormulaSize (w : Fin n → ℕ) (f : BooleanFunction n) : ℕ :=
-  sInf {L | ∃ F : Formula Monotone.signature n,
-    F.Computes Monotone.interpretation f ∧ F.weightedLeafSize w = L}
+/-- The least weighted leaf size of a monotone formula computing `f`, or `⊤` if no monotone
+formula computes `f` (matching `Monotone.eformulaDepth` in `ℕ∞` so non-monotone functions do not
+collapse to `0`). -/
+noncomputable def eweightedFormulaSize (w : Fin n → ℕ) (f : BooleanFunction n) : ℕ∞ :=
+  ⨅ F : {F : Formula Monotone.signature n // F.Computes Monotone.interpretation f},
+    (F.val.weightedLeafSize w : ℕ∞)
 
-/-- The least unweighted leaf size of a monotone formula computing `f`. -/
-noncomputable def formulaSize (f : BooleanFunction n) : ℕ :=
-  weightedFormulaSize (fun _ => 1) f
+/-- The least unweighted leaf size of a monotone formula computing `f`, or `⊤` if no monotone
+formula computes `f`. -/
+noncomputable abbrev eformulaSize (f : BooleanFunction n) : ℕ∞ :=
+  eweightedFormulaSize (fun _ => 1) f
 
-theorem weightedFormulaSize_le {w : Fin n → ℕ} {f : BooleanFunction n}
+theorem eweightedFormulaSize_le {w : Fin n → ℕ} {f : BooleanFunction n}
     {F : Formula Monotone.signature n} (hF : F.Computes Monotone.interpretation f) :
-    weightedFormulaSize w f ≤ F.weightedLeafSize w :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
+    eweightedFormulaSize w f ≤ F.weightedLeafSize w :=
+  iInf_le_of_le ⟨F, hF⟩ le_rfl
+
+/-- Monotone weighted formula size is finite exactly when the function is monotone. -/
+theorem eweightedFormulaSize_ne_top_iff {w : Fin n → ℕ} {f : BooleanFunction n} :
+    eweightedFormulaSize w f ≠ ⊤ ↔ Monotone f := by
+  rw [eweightedFormulaSize, ENat.iInf_natCast_ne_top, nonempty_subtype,
+    exists_computes_iff_monotone]
+
+/-- Monotone formula size is finite exactly when the function is monotone. -/
+theorem eformulaSize_ne_top_iff {f : BooleanFunction n} :
+    eformulaSize f ≠ ⊤ ↔ Monotone f :=
+  eweightedFormulaSize_ne_top_iff
 
 theorem exists_computes_weightedLeafSize_eq (w : Fin n → ℕ) {f : BooleanFunction n}
     (hf : Monotone f) :
     ∃ F : Formula Monotone.signature n,
-      F.Computes Monotone.interpretation f ∧ F.weightedLeafSize w = weightedFormulaSize w f := by
-  obtain ⟨F, hF⟩ := exists_computes_of_monotone hf
-  exact Nat.sInf_mem
-    (s := {L | ∃ F : Formula Monotone.signature n,
-      F.Computes Monotone.interpretation f ∧ F.weightedLeafSize w = L})
-    ⟨_, F, hF, rfl⟩
+      F.Computes Monotone.interpretation f ∧
+        (F.weightedLeafSize w : ℕ∞) = eweightedFormulaSize w f := by
+  have : Nonempty {F : Formula Monotone.signature n // F.Computes Monotone.interpretation f} :=
+    nonempty_subtype.2 (exists_computes_of_monotone hf)
+  obtain ⟨⟨F, hF⟩, hmin⟩ := ENat.exists_eq_iInf
+    fun F : {F : Formula Monotone.signature n // F.Computes Monotone.interpretation f} =>
+      (F.val.weightedLeafSize w : ℕ∞)
+  exact ⟨F, hF, hmin⟩
 
-theorem formulaSize_le {f : BooleanFunction n} {F : Formula Monotone.signature n}
+theorem eformulaSize_le {f : BooleanFunction n} {F : Formula Monotone.signature n}
     (hF : F.Computes Monotone.interpretation f) :
-    formulaSize f ≤ F.leafSize := by
-  simpa only [formulaSize, weightedLeafSize_one] using weightedFormulaSize_le (w := fun _ => 1) hF
+    eformulaSize f ≤ F.leafSize := by
+  simpa only [eformulaSize, weightedLeafSize_one] using eweightedFormulaSize_le (w := fun _ => 1) hF
 
 theorem exists_computes_leafSize_eq {f : BooleanFunction n} (hf : Monotone f) :
     ∃ F : Formula Monotone.signature n,
-      F.Computes Monotone.interpretation f ∧ F.leafSize = formulaSize f := by
+      F.Computes Monotone.interpretation f ∧ (F.leafSize : ℕ∞) = eformulaSize f := by
   obtain ⟨F, hF, hL⟩ := exists_computes_weightedLeafSize_eq (fun _ => 1) hf
-  exact ⟨F, hF, by simpa only [formulaSize, weightedLeafSize_one] using hL⟩
+  exact ⟨F, hF, by simpa only [eformulaSize, weightedLeafSize_one] using hL⟩
 
-@[simp] theorem weightedFormulaSize_const_weight (k : ℕ) {f : BooleanFunction n} (hf : Monotone f) :
-    weightedFormulaSize (fun _ => k) f = k * formulaSize f := by
+@[simp] theorem eweightedFormulaSize_const_weight (k : ℕ) {f : BooleanFunction n}
+    (hf : Monotone f) :
+    eweightedFormulaSize (fun _ => k) f = (k : ℕ∞) * eformulaSize f := by
   apply le_antisymm
   · obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq hf
-    exact (weightedFormulaSize_le hF).trans_eq (by rw [weightedLeafSize_const_weight, hL])
+    calc eweightedFormulaSize (fun _ => k) f
+        ≤ (F.weightedLeafSize (fun _ => k) : ℕ∞) := eweightedFormulaSize_le hF
+      _ = (k : ℕ∞) * (F.leafSize : ℕ∞) := by
+          rw [weightedLeafSize_const_weight, Nat.cast_mul]
+      _ = (k : ℕ∞) * eformulaSize f := by rw [hL]
   · obtain ⟨F, hF, hL⟩ := exists_computes_weightedLeafSize_eq (fun _ => k) hf
-    rw [← hL, weightedLeafSize_const_weight]
-    exact Nat.mul_le_mul_left k (formulaSize_le hF)
+    rw [← hL, weightedLeafSize_const_weight, Nat.cast_mul]
+    gcongr
+    exact eformulaSize_le hF
 
 private def dual : Formula Monotone.signature n → Formula Monotone.signature n
   | .input i => .input i
@@ -1401,29 +1446,24 @@ private theorem weightedLeafSize_dual (w : Fin n → ℕ) (F : Formula Monotone.
     | and => simp [dual, Monotone.or, Fin.sum_univ_two, ih 0, ih 1]
     | or => simp [dual, Monotone.and, Fin.sum_univ_two, ih 0, ih 1]
 
-private theorem monotone_boolDual {f : BooleanFunction n} (hf : Monotone f) :
-    Monotone (fun x : BitString n => !(f fun i => !x i)) := by
-  intro x y hxy
-  have hle : f (fun i => !y i) ≤ f (fun i => !x i) := hf fun i => by
-    have := hxy i; cases hx : x i <;> cases hy : y i <;> simp_all
-  cases hfx : f (fun i => !x i) <;> cases hfy : f (fun i => !y i) <;> simp_all
-
-private theorem weightedFormulaSize_boolDual (w : Fin n → ℕ) {f : BooleanFunction n}
-    (hf : Monotone f) :
-    weightedFormulaSize w (fun x => !(f fun i => !x i)) = weightedFormulaSize w f := by
-  have hle {g : BooleanFunction n} (hg : Monotone g) :
-      weightedFormulaSize w (fun x => !(g fun i => !x i)) ≤ weightedFormulaSize w g := by
-    obtain ⟨F, hF, hL⟩ := exists_computes_weightedLeafSize_eq w hg
-    exact (weightedFormulaSize_le (F := dual F) fun x => by rw [eval_dual, hF]).trans_eq
-      (by rw [weightedLeafSize_dual, hL])
-  refine le_antisymm (hle hf) ?_
+private theorem eweightedFormulaSize_boolDual (w : Fin n → ℕ) (f : BooleanFunction n) :
+    eweightedFormulaSize w (fun x => !(f fun i => !x i)) = eweightedFormulaSize w f := by
+  have hle (g : BooleanFunction n) :
+      eweightedFormulaSize w (fun x => !(g fun i => !x i)) ≤ eweightedFormulaSize w g := by
+    by_cases hg : Monotone g
+    · obtain ⟨F, hF, hL⟩ := exists_computes_weightedLeafSize_eq w hg
+      exact (eweightedFormulaSize_le (F := dual F) fun x => by rw [eval_dual, hF]).trans_eq
+        (by rw [weightedLeafSize_dual, hL])
+    · rw [not_ne_iff.mp (mt eweightedFormulaSize_ne_top_iff.mp hg)]
+      exact le_top
+  refine le_antisymm (hle f) ?_
   have hinv : (fun x : BitString n => !(!(f fun i => !(!x i)))) = f := by
     funext x; simp [Bool.not_not]
-  simpa only [hinv] using hle (monotone_boolDual hf)
+  simpa only [hinv] using hle (fun x => !(f fun i => !x i))
 
-private theorem formulaSize_boolDual {f : BooleanFunction n} (hf : Monotone f) :
-    formulaSize (fun x => !(f fun i => !x i)) = formulaSize f :=
-  weightedFormulaSize_boolDual (fun _ => 1) hf
+private theorem eformulaSize_boolDual (f : BooleanFunction n) :
+    eformulaSize (fun x => !(f fun i => !x i)) = eformulaSize f :=
+  eweightedFormulaSize_boolDual (fun _ => 1) f
 
 private def andListM (l : List (Formula Monotone.signature n)) : Formula Monotone.signature n :=
   balanced .and rfl (Monotone.const true) l
@@ -1442,138 +1482,174 @@ private theorem leafSize_andListM (l : List (Formula Monotone.signature n)) :
   · subst h; simp [andListM, Monotone.const]
   · exact leafSize_balanced _ h
 
-private theorem monotone_compAnd {w : Fin n → ℕ} {f : BooleanFunction n} (hf : Monotone f) :
-    Monotone (compAnd w f) := by
-  intro x y hxy
-  refine hf fun i => ?_
-  rw [Bool.le_iff_imp]
-  simp only [decide_eq_true_eq]
-  intro hx j
-  exact Bool.eq_true_of_true_le (hx j ▸ hxy _)
+private theorem monotone_compAnd_iff {w : Fin n → ℕ} (hw : ∀ i, 1 ≤ w i) (f : BooleanFunction n) :
+    Monotone (compAnd w f) ↔ Monotone f := by
+  constructor
+  · intro hc x y hxy
+    let lift (z : BitString n) : BitString (∑ k, w k) := fun u => z (finSigmaFinEquiv.symm u).1
+    have hl : lift x ≤ lift y := fun u => hxy _
+    have hev (z : BitString n) : compAnd w f (lift z) = f z := by
+      simp only [compAnd, lift]
+      congr 1
+      funext i
+      rw [Bool.eq_iff_iff, decide_eq_true_eq]
+      exact ⟨fun hall => by simpa [finSigmaFinEquiv.symm_apply_apply] using hall ⟨0, hw i⟩,
+        fun hz j => by simpa [finSigmaFinEquiv.symm_apply_apply] using hz⟩
+    simpa only [hev] using hc hl
+  · intro hf x y hxy
+    refine hf fun i => ?_
+    rw [Bool.le_iff_imp]
+    simp only [decide_eq_true_eq]
+    intro hx j
+    exact Bool.eq_true_of_true_le (hx j ▸ hxy _)
 
-/-- **Exact Leaf-Weighting Composition Identity (Monotone Formulas, `AND` gadget).** -/
-theorem formulaSize_compAnd_eq_weightedFormulaSize {w : Fin n → ℕ} (hw : ∀ i, 1 ≤ w i)
-    {f : BooleanFunction n} (hf : Monotone f) :
-    formulaSize (compAnd w f) = weightedFormulaSize w f := by
-  apply le_antisymm
-  · obtain ⟨F, hF, hFw⟩ := exists_computes_weightedLeafSize_eq w hf
-    let s : Fin n → Formula Monotone.signature (∑ k, w k) := fun i =>
-      andListM ((List.finRange (w i)).map fun j => input (finSigmaFinEquiv ⟨i, j⟩))
-    have hs_eval (i : Fin n) (y : BitString (∑ k, w k)) :
-        (s i).eval Monotone.interpretation y =
-          decide (∀ j : Fin (w i), y (finSigmaFinEquiv ⟨i, j⟩) = true) := by
-      apply Bool.eq_iff_iff.mpr
-      simp [s, eval_andListM, List.all_eq_true]
-    have hs_leaf (i : Fin n) : (s i).leafSize = w i := by
-      simp [s, leafSize_andListM, List.map_map, Function.comp_def]
-    refine (formulaSize_le (F := F.bind s) fun y => ?_).trans_eq ?_
-    · simp only [eval_bind, hs_eval]; exact hF _
-    · rw [leafSize_bind, ← hFw, weightedLeafSize_eq_sum_leafSizeIn]
-      exact Finset.sum_congr rfl fun i _ => by rw [hs_leaf, mul_comm]
-  · obtain ⟨G, hG, hGL⟩ := exists_computes_leafSize_eq (monotone_compAnd (w := w) hf)
-    obtain ⟨p, hp⟩ := Formula.exists_min_block_pivot hw G
-    let F : Formula Monotone.signature n := G.bind (Formula.blockSelect p (Monotone.const true))
-    have hF : F.Computes Monotone.interpretation f := fun x => by
-      have harg :
-          (fun i => decide (∀ j : Fin (w i),
-            (Formula.blockSelect p (Monotone.const true) (finSigmaFinEquiv ⟨i, j⟩)).eval
-              Monotone.interpretation x = true)) = x := by
-        funext i
+/-- **Exact Leaf-Weighting Composition Identity (Monotone Formulas, `AND` gadget).**
+Holds in `ℕ∞` for all `f : BooleanFunction n` (both sides equal `⊤` when `¬ Monotone f`). -/
+theorem eformulaSize_compAnd_eq_eweightedFormulaSize {w : Fin n → ℕ} (hw : ∀ i, 1 ≤ w i)
+    (f : BooleanFunction n) :
+    eformulaSize (compAnd w f) = eweightedFormulaSize w f := by
+  by_cases hf : Monotone f
+  · apply le_antisymm
+    · obtain ⟨F, hF, hFw⟩ := exists_computes_weightedLeafSize_eq w hf
+      let s : Fin n → Formula Monotone.signature (∑ k, w k) := fun i =>
+        andListM ((List.finRange (w i)).map fun j => input (finSigmaFinEquiv ⟨i, j⟩))
+      have hs_eval (i : Fin n) (y : BitString (∑ k, w k)) :
+          (s i).eval Monotone.interpretation y =
+            decide (∀ j : Fin (w i), y (finSigmaFinEquiv ⟨i, j⟩) = true) := by
         apply Bool.eq_iff_iff.mpr
-        simp only [decide_eq_true_eq, Formula.blockSelect_apply]
-        constructor
-        · intro hall; simpa using hall (p i)
-        · intro hxi j; split_ifs <;> simp [hxi]
-      simpa [F, eval_bind, compAnd, harg] using
-        hG (fun u => (Formula.blockSelect p (Monotone.const true) u).eval
-          Monotone.interpretation x)
-    have hFw : F.weightedLeafSize w ≤ G.leafSize :=
-      Formula.weightedLeafSize_bind_blockSelect_le rfl G hp
-    exact (weightedFormulaSize_le hF).trans (hFw.trans_eq hGL)
+        simp [s, eval_andListM, List.all_eq_true]
+      have hs_leaf (i : Fin n) : (s i).leafSize = w i := by
+        simp [s, leafSize_andListM, List.map_map, Function.comp_def]
+      refine (eformulaSize_le (F := F.bind s) fun y => ?_).trans_eq ?_
+      · simp only [eval_bind, hs_eval]; exact hF _
+      · rw [← hFw, leafSize_bind, weightedLeafSize_eq_sum_leafSizeIn]
+        congr 1
+        exact Finset.sum_congr rfl fun i _ => by rw [hs_leaf, mul_comm]
+    · obtain ⟨G, hG, hGL⟩ := exists_computes_leafSize_eq ((monotone_compAnd_iff hw f).2 hf)
+      obtain ⟨p, hp⟩ := Formula.exists_min_block_pivot hw G
+      let F : Formula Monotone.signature n := G.bind (Formula.blockSelect p (Monotone.const true))
+      have hF : F.Computes Monotone.interpretation f := fun x => by
+        have harg :
+            (fun i => decide (∀ j : Fin (w i),
+              (Formula.blockSelect p (Monotone.const true) (finSigmaFinEquiv ⟨i, j⟩)).eval
+                Monotone.interpretation x = true)) = x := by
+          funext i
+          apply Bool.eq_iff_iff.mpr
+          simp only [decide_eq_true_eq, Formula.blockSelect_apply]
+          constructor
+          · intro hall; simpa using hall (p i)
+          · intro hxi j; split_ifs <;> simp [hxi]
+        simpa [F, eval_bind, compAnd, harg] using
+          hG (fun u => (Formula.blockSelect p (Monotone.const true) u).eval
+            Monotone.interpretation x)
+      have hFw : (F.weightedLeafSize w : ℕ∞) ≤ (G.leafSize : ℕ∞) := by
+        exact_mod_cast Formula.weightedLeafSize_bind_blockSelect_le rfl G hp
+      exact (eweightedFormulaSize_le hF).trans (hFw.trans_eq hGL)
+  · have hc : ¬ Monotone (compAnd w f) := fun h => hf ((monotone_compAnd_iff hw f).1 h)
+    rw [not_ne_iff.mp (mt eformulaSize_ne_top_iff.mp hc),
+      not_ne_iff.mp (mt eweightedFormulaSize_ne_top_iff.mp hf)]
 
-/-- **Exact Leaf-Weighting Composition Identity (Monotone Formulas, `OR` gadget).** -/
-theorem formulaSize_compOr_eq_weightedFormulaSize {w : Fin n → ℕ} (hw : ∀ i, 1 ≤ w i)
-    {f : BooleanFunction n} (hf : Monotone f) :
-    formulaSize (compOr w f) = weightedFormulaSize w f := by
+/-- **Exact Leaf-Weighting Composition Identity (Monotone Formulas, `OR` gadget).**
+Holds in `ℕ∞` for all `f : BooleanFunction n` (both sides equal `⊤` when `¬ Monotone f`). -/
+theorem eformulaSize_compOr_eq_eweightedFormulaSize {w : Fin n → ℕ} (hw : ∀ i, 1 ≤ w i)
+    (f : BooleanFunction n) :
+    eformulaSize (compOr w f) = eweightedFormulaSize w f := by
   have heq : compOr w f =
       fun y => !(compAnd w (fun x => !(f fun i => !x i)) fun u => !y u) := by
     funext y
     simp only [compOr, compAnd, Bool.not_not]
     congr 1; funext i; apply Bool.eq_iff_iff.mpr; simp
-  have hfm : Monotone (fun x : BitString n => !(f fun i => !x i)) := monotone_boolDual hf
-  rw [heq, formulaSize_boolDual (monotone_compAnd hfm),
-    formulaSize_compAnd_eq_weightedFormulaSize hw hfm, weightedFormulaSize_boolDual w hf]
+  rw [heq, eformulaSize_boolDual, eformulaSize_compAnd_eq_eweightedFormulaSize hw,
+    eweightedFormulaSize_boolDual]
 
-private theorem monotone_disjointOr {f : BooleanFunction n} {g : BooleanFunction m}
-    (hf : Monotone f) (hg : Monotone g) : Monotone (disjointOr f g) := by
-  intro x y hxy
-  unfold disjointOr
-  have h1 := hf fun i => hxy (Fin.castAdd m i)
-  have h2 := hg fun j => hxy (Fin.natAdd n j)
-  exact Bool.or_le (fun h => Bool.left_le_or _ _ (h1 h)) (fun h => Bool.right_le_or _ _ (h2 h))
+private theorem monotone_disjointOr_iff {f : BooleanFunction n} {g : BooleanFunction m}
+    (hf : ∃ a₀ : BitString n, f a₀ = false) (hg : ∃ b₀ : BitString m, g b₀ = false) :
+    Monotone (disjointOr f g) ↔ Monotone f ∧ Monotone g := by
+  constructor
+  · intro hfg
+    obtain ⟨a₀, ha₀⟩ := hf
+    obtain ⟨b₀, hb₀⟩ := hg
+    refine ⟨fun x y hxy => ?_, fun x y hxy => ?_⟩
+    · have hle : Fin.addCases (motive := fun _ => Bool) x b₀ ≤
+          Fin.addCases (motive := fun _ => Bool) y b₀ := fun u =>
+        Fin.addCases (fun i => by simpa using hxy i) (fun j => by simp) u
+      simpa [disjointOr, hb₀] using hfg hle
+    · have hle : Fin.addCases (motive := fun _ => Bool) a₀ x ≤
+          Fin.addCases (motive := fun _ => Bool) a₀ y := fun u =>
+        Fin.addCases (fun i => by simp) (fun j => by simpa using hxy j) u
+      simpa [disjointOr, ha₀] using hfg hle
+  · rintro ⟨hfm, hgm⟩ x y hxy
+    unfold disjointOr
+    have h1 := hfm fun i => hxy (Fin.castAdd m i)
+    have h2 := hgm fun j => hxy (Fin.natAdd n j)
+    exact Bool.or_le (fun h => Bool.left_le_or _ _ (h1 h)) (fun h => Bool.right_le_or _ _ (h2 h))
 
-/-- **Exact Direct-Sum Identity (Monotone Formulas, `OR`).** -/
-theorem formulaSize_disjointOr_eq_add
+/-- **Exact Direct-Sum Identity (Monotone Formulas, `OR`).**
+Holds in `ℕ∞` for all `f`, `g` having `false` witnesses (both sides equal `⊤` if either function
+is non-monotone). -/
+theorem eformulaSize_disjointOr_eq_add
     {f : BooleanFunction n} {g : BooleanFunction m}
-    (hfm : Monotone f) (hgm : Monotone g)
     (hf : ∃ a₀ : BitString n, f a₀ = false)
     (hg : ∃ b₀ : BitString m, g b₀ = false) :
-    formulaSize (disjointOr f g) = formulaSize f + formulaSize g := by
-  apply le_antisymm
-  · obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq hfm
-    obtain ⟨G, hG, hGL⟩ := exists_computes_leafSize_eq hgm
-    let H : Formula Monotone.signature (n + m) :=
-      Monotone.or (F.rename (Fin.castAdd m)) (G.rename (Fin.natAdd n))
-    refine (formulaSize_le (F := H) fun z => ?_).trans_eq ?_
-    · simp only [H, Monotone.eval_or, eval_rename, disjointOr]; rw [hF, hG]; rfl
-    · have : H.leafSize = F.leafSize + G.leafSize := by
-        simp [H, Monotone.or, Fin.sum_univ_two]
-      rw [this, hFL, hGL]
-  · obtain ⟨a₀, ha₀⟩ := hf
-    obtain ⟨b₀, hb₀⟩ := hg
-    obtain ⟨H, hH, hHleaf⟩ := exists_computes_leafSize_eq (monotone_disjointOr hfm hgm)
-    let HL : Formula Monotone.signature n :=
-      H.bind (Fin.addCases (motive := fun _ => Formula Monotone.signature n)
-        input (fun j => Monotone.const (b₀ j)))
-    let HR : Formula Monotone.signature m :=
-      H.bind (Fin.addCases (motive := fun _ => Formula Monotone.signature m)
-        (fun i => Monotone.const (a₀ i)) input)
-    have hHL : HL.Computes Monotone.interpretation f := fun x => by
-      have h := hH (fun u => (Fin.addCases (motive := fun _ => Formula Monotone.signature n)
-        input (fun j => Monotone.const (b₀ j)) u).eval Monotone.interpretation x)
-      simpa [HL, eval_bind, disjointOr, hb₀] using h
-    have hHR : HR.Computes Monotone.interpretation g := fun y => by
-      have h := hH (fun u => (Fin.addCases (motive := fun _ => Formula Monotone.signature m)
-        (fun i => Monotone.const (a₀ i)) input u).eval Monotone.interpretation y)
-      simpa [HR, eval_bind, disjointOr, ha₀] using h
-    have hsum := Formula.weightedLeafSize_left_add_right
-      (fun i => Monotone.const (a₀ i)) (fun j => Monotone.const (b₀ j))
-      (fun _ => rfl) (fun _ => rfl) (fun _ => 1) (fun _ => 1) H
-    simp only [weightedLeafSize_one, Boolean.fin_addCases_const_one] at hsum
-    calc formulaSize f + formulaSize g
-        ≤ HL.leafSize + HR.leafSize := Nat.add_le_add (formulaSize_le hHL) (formulaSize_le hHR)
-      _ = H.leafSize := hsum
-      _ = formulaSize (disjointOr f g) := hHleaf
+    eformulaSize (disjointOr f g) = eformulaSize f + eformulaSize g := by
+  by_cases hmono : Monotone f ∧ Monotone g
+  · obtain ⟨hfm, hgm⟩ := hmono
+    apply le_antisymm
+    · obtain ⟨F, hF, hFL⟩ := exists_computes_leafSize_eq hfm
+      obtain ⟨G, hG, hGL⟩ := exists_computes_leafSize_eq hgm
+      let H : Formula Monotone.signature (n + m) :=
+        Monotone.or (F.rename (Fin.castAdd m)) (G.rename (Fin.natAdd n))
+      refine (eformulaSize_le (F := H) fun z => ?_).trans_eq ?_
+      · simp only [H, Monotone.eval_or, eval_rename, disjointOr]; rw [hF, hG]; rfl
+      · have hleaf : H.leafSize = F.leafSize + G.leafSize := by
+          simp [H, Monotone.or, Fin.sum_univ_two]
+        rw [hleaf, Nat.cast_add, hFL, hGL]
+    · obtain ⟨a₀, ha₀⟩ := hf
+      obtain ⟨b₀, hb₀⟩ := hg
+      obtain ⟨H, hH, hHleaf⟩ := exists_computes_leafSize_eq
+        ((monotone_disjointOr_iff ⟨a₀, ha₀⟩ ⟨b₀, hb₀⟩).2 ⟨hfm, hgm⟩)
+      have hHL : (H.bind (Fin.addCases (motive := fun _ => Formula Monotone.signature n)
+          input (fun j => Monotone.const (b₀ j)))).Computes Monotone.interpretation f := fun x => by
+        simpa [eval_bind, disjointOr, hb₀] using hH (fun u =>
+          (Fin.addCases (motive := fun _ => Formula Monotone.signature n)
+            input (fun j => Monotone.const (b₀ j)) u).eval Monotone.interpretation x)
+      have hHR : (H.bind (Fin.addCases (motive := fun _ => Formula Monotone.signature m)
+          (fun i => Monotone.const (a₀ i)) input)).Computes Monotone.interpretation g := fun y => by
+        simpa [eval_bind, disjointOr, ha₀] using hH (fun u =>
+          (Fin.addCases (motive := fun _ => Formula Monotone.signature m)
+            (fun i => Monotone.const (a₀ i)) input u).eval Monotone.interpretation y)
+      have hsum := Formula.weightedLeafSize_left_add_right
+        (fun i => Monotone.const (a₀ i)) (fun j => Monotone.const (b₀ j))
+        (fun _ => rfl) (fun _ => rfl) (fun _ => 1) (fun _ => 1) H
+      simp only [weightedLeafSize_one, Boolean.fin_addCases_const_one] at hsum
+      calc eformulaSize f + eformulaSize g
+          ≤ _ := add_le_add (eformulaSize_le hHL) (eformulaSize_le hHR)
+        _ = (H.leafSize : ℕ∞) := by rw [← Nat.cast_add, hsum]
+        _ = eformulaSize (disjointOr f g) := hHleaf
+  · have hnot : ¬ Monotone (disjointOr f g) := mt (monotone_disjointOr_iff hf hg).1 hmono
+    rw [not_ne_iff.mp (mt eformulaSize_ne_top_iff.mp hnot)]
+    rcases not_and_or.mp hmono with hnf | hng
+    · rw [not_ne_iff.mp (mt eformulaSize_ne_top_iff.mp hnf), top_add]
+    · rw [not_ne_iff.mp (mt eformulaSize_ne_top_iff.mp hng), add_top]
 
-/-- **Exact Direct-Sum Identity (Monotone Formulas, `AND`).** -/
-theorem formulaSize_disjointAnd_eq_add
+/-- **Exact Direct-Sum Identity (Monotone Formulas, `AND`).**
+Holds in `ℕ∞` for all `f`, `g` having `true` witnesses (both sides equal `⊤` if either function
+is non-monotone). -/
+theorem eformulaSize_disjointAnd_eq_add
     {f : BooleanFunction n} {g : BooleanFunction m}
-    (hfm : Monotone f) (hgm : Monotone g)
     (hf : ∃ a₁ : BitString n, f a₁ = true)
     (hg : ∃ b₁ : BitString m, g b₁ = true) :
-    formulaSize (disjointAnd f g) = formulaSize f + formulaSize g := by
+    eformulaSize (disjointAnd f g) = eformulaSize f + eformulaSize g := by
   let fd : BooleanFunction n := fun x => !(f fun i => !x i)
   let gd : BooleanFunction m := fun y => !(g fun j => !y j)
-  have hfd : Monotone fd := monotone_boolDual hfm
-  have hgd : Monotone gd := monotone_boolDual hgm
   have heq : disjointAnd f g = fun z => !(disjointOr fd gd fun u => !z u) := by
     funext z; simp [disjointAnd, disjointOr, fd, gd, Bool.not_or]
   obtain ⟨a₁, ha₁⟩ := hf
   obtain ⟨b₁, hb₁⟩ := hg
-  rw [heq, formulaSize_boolDual (monotone_disjointOr hfd hgd),
-    formulaSize_disjointOr_eq_add hfd hgd
+  rw [heq, eformulaSize_boolDual,
+    eformulaSize_disjointOr_eq_add
       ⟨fun i => !a₁ i, by simp [fd, ha₁]⟩ ⟨fun j => !b₁ j, by simp [gd, hb₁]⟩,
-    formulaSize_boolDual hfm, formulaSize_boolDual hgm]
+    eformulaSize_boolDual, eformulaSize_boolDual]
 
 end Monotone
 

@@ -571,12 +571,6 @@ variable {W : ℕ}
 @[expose] noncomputable def unifMat (B : PermBlock W) (u v : Fin W) : ℝ :=
   𝔼 x : BitString B.len, if B.evalPerm x u = v then 1 else 0
 
-theorem genMat_eq_expect_permMat (B : PermBlock W) (u v : Fin W) :
-    B.genMat u v = 𝔼 s : B.Seed, permMat (B.evalPerm (B.sample s)) u v := rfl
-
-theorem unifMat_eq_expect_permMat (B : PermBlock W) (u v : Fin W) :
-    B.unifMat u v = 𝔼 x : BitString B.len, permMat (B.evalPerm x) u v := rfl
-
 /-- Cumulative all-zeros base permutation `τ_j = σ_{j-1} * ... * σ_0`. -/
 @[expose] def cumBase {m : ℕ} (B : Fin m → PermBlock W) : (j : ℕ) → j ≤ m → Equiv.Perm (Fin W)
   | 0, _ => 1

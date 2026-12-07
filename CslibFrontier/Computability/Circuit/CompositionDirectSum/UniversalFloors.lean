@@ -35,16 +35,16 @@ Original combinatorial and Boolean-analysis lemmas supporting negation-limited l
 pipelines (no circuit or oracle-hybrid model is assumed in this file; cited context is labeled
 explicitly below):
 
-* **Exponential–logarithmic endpoint bounds:** `rho_mul_logb_inv_le`, the real constant check
-  `1 / (exp 1 * log 2) ≤ 5327 / 10000 < 1` (`inv_exp_one_mul_log_two_le`), and the endpoint
+* **Exponential–logarithmic endpoint bounds:** `rho_mul_logb_inv_le` and the endpoint
   monotonicity bound `ρ₁ log₂(A / ρ₁) ≤ (1 / 2) log₂(2 A)` on `(0, 1 / 2]` when `exp 1 ≤ 2 A`
   (`endpoint_rho_log_bound`).
 * **Combinatorial small-cover split:** packages a cardinality-bounded `p₀`-small cover via the
-  canonical `Cslib.Threshold.IsCover` / `Cslib.Threshold.coverCost` / `Cslib.Threshold.IsSmall`
-  definitions (`BoundedSmallCover`, bridging to `Cslib.Threshold.IsSmall` via
-  `BoundedSmallCover.isSmall`; see `CslibFrontier.Foundations.Combinatorics.Threshold.ParkPham` for
-  the Kahn–Kalai / Park–Pham threshold theorem [ParkPham2024, Theorem 1.1] establishing cover
-  existence). Given such a cover hypothesis, proves the unconditional cover-split union bound
+  canonical `Cslib.Threshold.IsCover` / `Cslib.Threshold.coverCost` and
+  `Cslib.Probability.Spread.IsSmall` definitions (`BoundedSmallCover`, bridging to
+  `Cslib.Probability.Spread.IsSmall` via `BoundedSmallCover.isSmall`; see
+  `CslibFrontier.Foundations.Combinatorics.Threshold.ParkPham` for the Kahn–Kalai / Park–Pham
+  threshold theorem [ParkPham2024, Theorem 1.1] establishing cover existence). Given such a
+  cover hypothesis, proves the unconditional cover-split union bound
   `(5 / 4) * Q^(2 w) ≤ (1 / p₀)^s₀` under `(2 w)`-wise `Q`-spreadness
   (`cover_split_bound_of_smallCover`), its base-2 logarithmic corollary
   (`cover_split_logb_of_smallCover`), and the ratio bound `2 w log₂ Q / log₂(2 A) ≤ mEff` assuming
@@ -63,9 +63,7 @@ explicitly below):
 * `Cslib.Circuits.CompositionDirectSum.BoundedSmallCover`: hypothesis bundle witnessing a
   cardinality-bounded `p₀`-small cover in terms of canonical `Cslib.Threshold.IsCover` and
   `Cslib.Threshold.coverCost`.
-* `Cslib.Circuits.CompositionDirectSum.orFn`, `Cslib.Circuits.CompositionDirectSum.andFn`,
-  `Cslib.Circuits.CompositionDirectSum.norFn`, `Cslib.Circuits.CompositionDirectSum.nandFn`:
-  canonical Boolean outer combiners.
+* `Cslib.Circuits.CompositionDirectSum.orFn`: canonical `m`-bit Boolean disjunction `OR_m`.
 * `Cslib.Circuits.CompositionDirectSum.pivotalCount`,
   `Cslib.Circuits.CompositionDirectSum.singleWitnessAdv`,
   `Cslib.Circuits.CompositionDirectSum.thresholdPeak`: single-witness pivotal count, product-law
@@ -73,17 +71,15 @@ explicitly below):
 
 ## Main results
 
-* `Cslib.Circuits.CompositionDirectSum.rho_mul_logb_inv_le`,
-  `Cslib.Circuits.CompositionDirectSum.inv_exp_one_mul_log_two_le`: `ρ * log₂(1 / ρ) ≤ 1 / (e ln 2)`
-  and certified real bound `1 / (exp 1 * log 2) ≤ 5327 / 10000 < 1`.
+* `Cslib.Circuits.CompositionDirectSum.rho_mul_logb_inv_le`: `ρ * log₂(1 / ρ) ≤ 1 / (e ln 2)`.
 * `Cslib.Circuits.CompositionDirectSum.endpoint_rho_log_bound`: tight endpoint bound
   `ρ₁ log₂(A / ρ₁) ≤ (1 / 2) log₂(2 A)` on `(0, 1 / 2]`.
 * `Cslib.Circuits.CompositionDirectSum.BoundedSmallCover.isSmall`,
   `Cslib.Circuits.CompositionDirectSum.cover_split_bound_of_smallCover`,
   `Cslib.Circuits.CompositionDirectSum.cover_split_logb_of_smallCover`,
   `Cslib.Circuits.CompositionDirectSum.cover_ratio_of_smallCover`: bridge to canonical
-  `Cslib.Threshold.IsSmall`, combinatorial cover split at `2 w` under `(2 w)`-wise `Q`-spreadness,
-  and size-bound ratio consequence.
+  `Cslib.Probability.Spread.IsSmall`, combinatorial cover split at `2 w` under `(2 w)`-wise
+  `Q`-spreadness, and size-bound ratio consequence.
 * `Cslib.Circuits.CompositionDirectSum.singleWitnessAdv_eq_one_iff`: `OR_m` is the unique monotone
   combiner (with `g 0^m = false`) attaining the trivial cap `Δ_g(p) = 1`, which forces `p = 0`.
 * `Cslib.Circuits.CompositionDirectSum.singleWitnessAdv_or3_lt_threshold3_2`: counterexample at
@@ -169,35 +165,6 @@ theorem endpoint_rho_log_bound {A ρ₁ : ℝ} (hA : Real.exp 1 ≤ 2 * A)
         div_le_div_of_nonneg_right hscaled (le_of_lt hlog2)
     _ = (1 / 2 : ℝ) * (Real.log (2 * A) / Real.log 2) := by ring
 
-/-- Certified real bound via rational proxies: `(65 / 24 : ℝ) ≤ exp 1`, the 4-term `atanh(1 / 3)`
-partial sum is at most `log 2`, and `1 / (exp 1 * log 2) ≤ 5327 / 10000 < 1`. -/
-theorem inv_exp_one_mul_log_two_le :
-    (65 / 24 : ℝ) ≤ Real.exp 1 ∧
-      (∑ k ∈ range 4, (2 : ℝ) / ((2 * k + 1 : ℝ) * (3 : ℝ) ^ (2 * k + 1))) ≤ Real.log 2 ∧
-      1 / (Real.exp 1 * Real.log 2) ≤ 5327 / 10000 ∧
-      1 / (Real.exp 1 * Real.log 2) < 1 := by
-  have he : (65 / 24 : ℝ) ≤ Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-  have hln : (∑ k ∈ range 4, (2 : ℝ) / ((2 * k + 1 : ℝ) * (3 : ℝ) ^ (2 * k + 1))) ≤
-      Real.log 2 := by
-    have hsum :
-        (∑ k ∈ range 4, (2 : ℝ) / ((2 * k + 1 : ℝ) * (3 : ℝ) ^ (2 * k + 1))) <
-          6931471803 / 10000000000 := by
-      norm_num [Finset.sum_range_succ]
-    linarith [Real.log_two_gt_d9]
-  have hrat : (1 : ℝ) / ((65 / 24 : ℝ) *
-      (∑ k ∈ range 4, (2 : ℝ) / ((2 * k + 1 : ℝ) * (3 : ℝ) ^ (2 * k + 1)))) ≤ 5327 / 10000 := by
-    norm_num [Finset.sum_range_succ]
-  have hden_pos : (0 : ℝ) < (65 / 24 : ℝ) *
-      (∑ k ∈ range 4, (2 : ℝ) / ((2 * k + 1 : ℝ) * (3 : ℝ) ^ (2 * k + 1))) := by
-    norm_num [Finset.sum_range_succ]
-  have hprod : (65 / 24 : ℝ) *
-      (∑ k ∈ range 4, (2 : ℝ) / ((2 * k + 1 : ℝ) * (3 : ℝ) ^ (2 * k + 1))) ≤
-      Real.exp 1 * Real.log 2 :=
-    mul_le_mul he hln (by norm_num [Finset.sum_range_succ]) (le_of_lt (Real.exp_pos 1))
-  have hle : 1 / (Real.exp 1 * Real.log 2) ≤ 5327 / 10000 :=
-    le_trans (one_div_le_one_div_of_le hden_pos hprod) hrat
-  exact ⟨he, hln, hle, by linarith⟩
-
 /-! ### Small-cover split lemma (via canonical `Cslib.Threshold.IsCover` / `coverCost`) -/
 
 /-- Hypothesis bundle witnessing a cardinality-bounded `p₀`-small cover of `family` in terms of
@@ -216,9 +183,10 @@ structure BoundedSmallCover (N s₀ : ℕ) (family : Finset (Finset (Fin N))) (p
   /-- The `p₀`-cover cost of `cover` is at most `1 / 2` (`Cslib.Threshold.coverCost`). -/
   hWeight : Cslib.Threshold.coverCost p₀ cover ≤ (1 / 2 : ℝ)
 
-/-- Every `BoundedSmallCover` witnesses canonical `Cslib.Threshold.IsSmall p₀ family`. -/
+/-- Every `BoundedSmallCover` witnesses canonical `Cslib.Probability.Spread.IsSmall p₀ family`. -/
 theorem BoundedSmallCover.isSmall {N s₀ : ℕ} {family : Finset (Finset (Fin N))} {p₀ : ℝ}
-    (C : BoundedSmallCover N s₀ family p₀) : Cslib.Threshold.IsSmall p₀ family :=
+    (C : BoundedSmallCover N s₀ family p₀) :
+    Cslib.Probability.Spread.IsSmall p₀ (family : Set (Finset (Fin N))) :=
   ⟨C.cover, C.hCovers, C.hWeight⟩
 
 /-- Concrete non-vacuous proper-cover inhabitant of `BoundedSmallCover` (`N = 4, s₀ = 1`,
@@ -455,18 +423,6 @@ theorem cover_ratio_of_smallCover {N s₀ w : ℕ} {family : Finset (Finset (Fin
 /-- `m`-bit Boolean disjunction `OR_m`. -/
 @[expose] def orFn (m : ℕ) : BooleanFunction m :=
   fun u => decide (∃ j : Fin m, u j = true)
-
-/-- `m`-bit Boolean conjunction `AND_m`. -/
-@[expose] def andFn (m : ℕ) : BooleanFunction m :=
-  fun u => decide (∀ j : Fin m, u j = true)
-
-/-- `m`-bit Boolean joint denial `NOR_m = ¬OR_m`. -/
-@[expose] def norFn (m : ℕ) : BooleanFunction m :=
-  fun u => !(orFn m u)
-
-/-- `m`-bit Boolean Sheffer stroke `NAND_m = ¬AND_m`. -/
-@[expose] def nandFn (m : ℕ) : BooleanFunction m :=
-  fun u => !(andFn m u)
 
 /-- `orFn m` is monotone. -/
 theorem monotone_orFn (m : ℕ) : Monotone (orFn m) := by

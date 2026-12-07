@@ -37,12 +37,13 @@ example (P : FpRestrict 3 3 → Prop) [DecidablePred P] :
       3 * #((withFree 3 3 1).filter P) := by
   simpa using sum_card_filter_outside (p := 3) (n := 3) 1 P
 
-/-- Concrete `fill` / `outside` boundary check on `𝔽_3^2`: free coordinates take `x`, fixed ones
-take `z`. -/
+/-- Concrete `fill` / `outside` boundary check on `𝔽_3^2`: free coordinate `0` takes `x`, fixed
+coordinate `1` takes `z`. -/
 example :
     fill (outside ({(0 : Fin 2)} : Finset (Fin 2)) (fun _ => (2 : ZMod 3)))
-      (fun _ => (1 : ZMod 3)) =
-      ({(0 : Fin 2)} : Finset (Fin 2)).piecewise (fun _ => (1 : ZMod 3)) (fun _ => (2 : ZMod 3)) :=
-  fill_outside _ _ _
+        (fun _ => (1 : ZMod 3)) 0 = (1 : ZMod 3) ∧
+      fill (outside ({(0 : Fin 2)} : Finset (Fin 2)) (fun _ => (2 : ZMod 3)))
+        (fun _ => (1 : ZMod 3)) 1 = (2 : ZMod 3) := by
+  decide
 
 end Cslib.Circuits.Boolean.FpFourierSwitching.Tests

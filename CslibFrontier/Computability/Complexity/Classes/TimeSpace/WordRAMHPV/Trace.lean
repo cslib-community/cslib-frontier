@@ -93,8 +93,6 @@ def execTrace {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ) (σ₀ : CPUStat
     let lv := match stepQuery p σ with | some a => m a | none => 0
     let (σ', wr) := stepAdvance p w σ lv
     (σ', if wr.hasWrite then Function.update m wr.addr wr.val else m)
-theorem execTrace_zero {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ) (σ₀ : CPUState r)
-    (mem₀ : ℕ → ℕ) : execTrace p w σ₀ mem₀ 0 = (σ₀, mem₀) := rfl
 theorem execTrace_add {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ) (σ₀ : CPUState r)
     (mem₀ : ℕ → ℕ) (a b : ℕ) :
     execTrace p w σ₀ mem₀ (a + b) =

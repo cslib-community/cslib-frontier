@@ -21,19 +21,18 @@ namespace CslibFrontierTests.Computability.Circuit.CompositionDirectSum.Universa
 
 open Cslib Cslib.Circuits.CompositionDirectSum
 
--- Concrete checks for `orFn`, `andFn`, `norFn`, `nandFn`, and `orFn_eq_threshold_one`.
+-- Concrete checks for `orFn` and `orFn_eq_threshold_one`.
 example :
     orFn 3 ![false, true, false] = true ∧
-      andFn 3 ![true, true, false] = false ∧
-      norFn 2 ![false, false] = true ∧
-      nandFn 2 ![true, false] = true ∧
+      orFn 3 ![false, false, false] = false ∧
       orFn 3 = Cslib.threshold 3 1 :=
-  ⟨by decide, by decide, by decide, by decide, orFn_eq_threshold_one 3⟩
+  ⟨by decide, by decide, orFn_eq_threshold_one 3⟩
 
--- Witnessing `Cslib.Threshold.IsSmall` from the non-vacuous `exampleBoundedSmallCover`.
+-- Witnessing `Cslib.Probability.Spread.IsSmall` from the non-vacuous `exampleBoundedSmallCover`.
 example :
-    Cslib.Threshold.IsSmall (1 / 4 : ℝ)
-      ({{(0 : Fin 4), 1}, {(2 : Fin 4), 3}} : Finset (Finset (Fin 4))) :=
+    Cslib.Probability.Spread.IsSmall (1 / 4 : ℝ)
+      (↑({{(0 : Fin 4), 1}, {(2 : Fin 4), 3}} : Finset (Finset (Fin 4))) :
+        Set (Finset (Fin 4))) :=
   exampleBoundedSmallCover.isSmall
 
 -- Boundary `Δ_g(p) = 1` characterization, counterexample at `p = 1 / 2`, and `< 1 / e` bound.
@@ -57,12 +56,10 @@ example (v : BitString (5 - 3 + 1)) :
   threshold_preplant_restrict_eq_or (by decide) (by decide) v
 
 example :
-    1 / (Real.exp 1 * Real.log 2) < 1 ∧
-      (1 / 4 : ℝ) * Real.logb 2 (Real.exp 1 / (1 / 4 : ℝ)) ≤
+    (1 / 4 : ℝ) * Real.logb 2 (Real.exp 1 / (1 / 4 : ℝ)) ≤
         (1 / 2 : ℝ) * Real.logb 2 (2 * Real.exp 1) ∧
       (1 / 4 : ℝ) * Real.logb 2 (1 / (1 / 4 : ℝ)) ≤ 1 / (Real.exp 1 * Real.log 2) :=
-  ⟨inv_exp_one_mul_log_two_le.2.2.2,
-    endpoint_rho_log_bound (by linarith [Real.exp_pos 1]) (by norm_num) (by norm_num),
+  ⟨endpoint_rho_log_bound (by linarith [Real.exp_pos 1]) (by norm_num) (by norm_num),
     rho_mul_logb_inv_le (by norm_num)⟩
 
 end CslibFrontierTests.Computability.Circuit.CompositionDirectSum.UniversalFloors
