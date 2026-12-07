@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Data.Fintype.Perm
-import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Data.Finset.Max
-import Mathlib.Data.ZMod.Basic
 import Mathlib.GroupTheory.Perm.Option
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -199,7 +199,7 @@ private theorem IsAltSeq.injective_natAbs {k : ℕ} {b : Bool} {g : Fin k → �
   exact e.symm.injective (hstrict.injective (by simpa using hij))
 
 /-- Negating every entry of a sequence flips the starting sign of `IsAltSeq`. -/
-private theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
+theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
     IsAltSeq (!startPos) (fun i => -g i) ↔ IsAltSeq startPos g := by
   have hmp : ∀ (b : Bool) (h : Fin k → ℤ), IsAltSeq b h → IsAltSeq (!b) (fun i => -h i) := by
     rintro b h ⟨hne, e, hmono, halt⟩
@@ -255,7 +255,7 @@ private theorem succAbove_succAboveCompEquiv {m : ℕ} (σ₀ : Fin (m + 1) ≃ 
 /-- **Flag alternating-ridge parity law.** For any `f : Fin (m + 1) → ℤ` with no complementary
 pair (`f i + f j ≠ 0`, which implies `f i ≠ 0`), the number of `(+)`-alternating `m`-element
 sub-sequences equals `1[f is (+)-alternating] + 1[f is (-)-alternating]` in `ZMod 2`. -/
-private theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
+theorem sum_succAbove_IsAltSeq {m : ℕ} (f : Fin (m + 1) → ℤ)
     (hnocomp : ∀ i j, f i + f j ≠ 0) :
     letI := Classical.decPred fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
     letI := Classical.dec (IsAltSeq true f)

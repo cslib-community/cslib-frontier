@@ -180,17 +180,6 @@ private theorem hammingWeight_eq_card_filter {n : ℕ} (x : Fin n → Bool) :
 private theorem hammingWeight_le {n : ℕ} (x : Fin n → Bool) : hammingWeight x ≤ n := by
   simpa [hammingWeight] using hammingDist_le_card_fintype (x := x) (y := fun _ ↦ false)
 
-private theorem hammingWeight_perm {n : ℕ} (π : Equiv.Perm (Fin n)) (x : Fin n → Bool) :
-    hammingWeight (x ∘ π) = hammingWeight x := by
-  rw [hammingWeight_eq_card_filter, hammingWeight_eq_card_filter]
-  refine Finset.card_bij (fun i _ ↦ π i) (fun i hi ↦ ?_) (fun _ _ _ _ h ↦ π.injective h) ?_
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply] at hi ⊢
-    exact hi
-  · intro j hj
-    refine ⟨π.symm j, ?_, π.apply_symm_apply j⟩
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply] at hj ⊢
-    simpa using hj
-
 private theorem hammingWeight_splitFinBool {n₁ n₂ : ℕ} (x : Fin (n₁ + n₂) → Bool) :
     hammingWeight x =
       hammingWeight (splitFinBool n₁ n₂ x).1 + hammingWeight (splitFinBool n₁ n₂ x).2 := by
