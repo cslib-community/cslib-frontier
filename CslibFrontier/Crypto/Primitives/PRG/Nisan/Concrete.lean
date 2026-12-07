@@ -182,9 +182,9 @@ distinguishing advantage `1 / 4`. -/
 theorem advantage_bitGenerator_one_firstFourParity {k : ℕ} (hk : 2 ≤ k) :
     (bitGenerator 1 k).advantage (firstFourParityAdv (2 ^ k * 1)) = 1 / 4 := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le' hk
-  have hL : 4 ≤ 2 ^ (r + 2) * 1 := by
-    have := Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega)
-    simpa using this
+  have hL : 4 ≤ 2 ^ (r + 2) * 1 :=
+    (by norm_num : 4 ≤ 2 ^ 2).trans (by
+      simpa using Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega))
   let S : Finset (Fin (2 ^ (r + 2) * 1)) := Finset.univ.filter fun i => (i : ℕ) < 4
   let S4 : Finset (Fin (2 ^ 2 * 1)) := Finset.univ.filter fun i => (i : ℕ) < 4
   unfold firstFourParityAdv
@@ -200,44 +200,35 @@ theorem advantage_bitGenerator_one_firstFourParity {k : ℕ} (hk : 2 ≤ k) :
     have hbij : Finset.image (Fin.castLE hL) S4 = S := by
       ext i
       simp only [S, S4, Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-      constructor
-      · rintro ⟨j, hj, rfl⟩
-        exact hj
-      · intro hi
-        exact ⟨⟨i, hi⟩, hi, rfl⟩
+      exact ⟨fun ⟨j, hj, hj_eq⟩ => hj_eq ▸ hj, fun hi => ⟨⟨i, hi⟩, hi, rfl⟩⟩
     rw [← hbij, parityOn_eq_sum, Finset.sum_image (fun _ _ _ _ h => Fin.castLE_injective _ h),
       parityOn_eq_sum]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have hj4 : (j : ℕ) < 4 := by have hj := j.isLt; omega
-    have hsnd : (bitSeedSplitEquiv r z).2 = (z.1, fun t => z.2 (Fin.natAdd r t)) := by
-      simp [bitSeedSplitEquiv, Fin.appendEquiv]
-    rw [hsnd]
+    have hj4 : (j : ℕ) < 4 := by
+      have hj := j.isLt
+      omega
+    rw [show (bitSeedSplitEquiv r z).2 = (z.1, fun t => z.2 (Fin.natAdd r t)) by
+      simp [bitSeedSplitEquiv, Fin.appendEquiv]]
     exact bitGenerator_one_lt_four r z hj4
   have hreal_card : #{z : BitSeed 1 (r + 2) | parityOn S (bitGenerator 1 (r + 2) z) = true} =
       2 ^ (2 * r) * 8 := by
-    have hfilt : #{z : BitSeed 1 (r + 2) | parityOn S (bitGenerator 1 (r + 2) z) = true} =
-        #{p : (Fin r → (Fin 1 → Bool) × BitString 1) × BitSeed 1 2 |
-          parityOn S4 (bitGenerator 1 2 p.2) = true} :=
-      Finset.card_equiv (bitSeedSplitEquiv r) fun z => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hreal_pred]
-    have hprod :
-        (Finset.univ.filter fun p : (Fin r → (Fin 1 → Bool) × BitString 1) × BitSeed 1 2 =>
-          parityOn S4 (bitGenerator 1 2 p.2) = true) =
-          (Finset.univ : Finset (Fin r → (Fin 1 → Bool) × BitString 1)) ×ˢ
-            Finset.univ.filter fun z : BitSeed 1 2 => parityOn S4 (bitGenerator 1 2 z) = true := by
-      ext p; simp
-    have h2 : #{z : BitSeed 1 2 | parityOn S4 (bitGenerator 1 2 z) = true} = 8 :=
-      card_bitSeed_two_parity
-    rw [hfilt, hprod, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_prod,
-      Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Fintype.card_bool, h2]
-    rw [show (2 ^ 1 * 2 ^ 1 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-  have hseed_card : Fintype.card (BitSeed 1 (r + 2)) = 2 ^ (2 * r) * 32 := by
-    rw [card_bitSeed]; ring
+    rw [Finset.card_equiv (bitSeedSplitEquiv r)
+        (t := (Finset.univ : Finset (Fin r → (Fin 1 → Bool) × BitString 1)) ×ˢ
+          Finset.univ.filter fun z : BitSeed 1 2 => parityOn S4 (bitGenerator 1 2 z) = true)
+        fun z => by
+          simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_univ, true_and,
+            hreal_pred],
+      Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_prod,
+      Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Fintype.card_bool,
+      show #{z : BitSeed 1 2 | parityOn S4 (bitGenerator 1 2 z) = true} = 8 from
+        card_bitSeed_two_parity,
+      show (2 ^ 1 * 2 ^ 1 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
   have hreal : (Finset.dens {z : BitSeed 1 (r + 2) |
       parityOn S (bitGenerator 1 (r + 2) z) = true} : ℝ) = 1 / 4 := by
     rw [Finset.dens_eq_card_div_card]
-    simp only [NNRat.cast_div, NNRat.cast_natCast, hreal_card, hseed_card]
+    simp only [NNRat.cast_div, NNRat.cast_natCast, hreal_card, card_bitSeed]
     push_cast
+    rw [show (1 + (r + 2) * (3 * 1 - 1) : ℕ) = 2 * r + 5 by omega, pow_add]
     have hp : (2 : ℝ) ^ (2 * r) ≠ 0 := by positivity
     field_simp
     norm_num
