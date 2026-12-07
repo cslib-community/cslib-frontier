@@ -76,6 +76,8 @@ dependent query type and lives in `Cslib.Crypto.Garbling.MixedModulus`.
   `Cslib.Crypto.Garbling.CCR.Arithmetic.idealGame_eq_runWith_memoize_of_isTweakUnique`:
   fresh-uniform ideal games equal random-function (`PRF` / `memoize`) ideal games on tweak-unique
   adversaries.
+* `Cslib.Crypto.Garbling.CCR.IsTweakUnique.isQueryBounded`: every tweak-unique CCR adversary over
+  `T` makes at most `Fintype.card T` oracle queries.
 * `Cslib.Crypto.Garbling.CCR.advantage_keyOnly`: key-only CCR advantage transfers to full-label
   CCR advantage.
 
@@ -236,6 +238,33 @@ theorem IsTweakUnique.transcript_tweak_le_one [DecidableEq T] {A : Adversary L T
     (t : T) :
     (transcript.map fun entry => if entry.1.tweak = t then 1 else 0).sum ≤ 1 :=
   ProbOracleComp.transcript_cost_le (h t) oracle hmem
+
+omit [AddCommGroup L] [AddCommGroup M] in
+/-- Every tweak-unique CCR adversary over `T` makes at most `Fintype.card T` oracle queries. -/
+theorem IsTweakUnique.isQueryBounded {L T M : Type} [Fintype T] [DecidableEq T]
+    {A : Adversary L T M} (h : IsTweakUnique A) :
+    A.IsQueryBounded (Fintype.card T) := by
+  have hlist : ∀ ts : List T, ts.Nodup → OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun q : Query L T => if q.tweak ∈ ts then 1 else 0)
+      A ts.length := by
+    intro ts hnd
+    induction ts with
+    | nil =>
+      exact OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) A
+    | cons t ts ih =>
+      rw [List.nodup_cons] at hnd
+      rw [List.length_cons, Nat.add_comm]
+      refine ((h t).add (ih hnd.2)).of_le fun q => ?_
+      cases q with
+      | inl _ => simp
+      | inr q =>
+        simp only [Sum.elim_inr, List.mem_cons]
+        by_cases hqt : q.tweak = t
+        · subst hqt; simp [hnd.1]
+        · simp [hqt]
+  rw [← Finset.card_univ, ← Finset.length_toList]
+  refine (hlist (Finset.univ : Finset T).toList (Finset.nodup_toList _)).of_le fun q => ?_
+  cases q <;> simp
 
 omit [AddCommGroup L] [AddCommGroup M] in
 /-- The fresh-uniform ideal experiment: answer every query with an independent uniform draw from

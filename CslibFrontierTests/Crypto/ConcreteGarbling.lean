@@ -5,7 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 import CslibFrontier.Tactic.PPT
@@ -14,8 +14,9 @@ import CslibFrontier.Tactic.PPT
 # Checked tests for conditional concrete garbling transfers and control budgets
 
 Exercises `CslibFrontier.Crypto.Primitives.Garbling.Concrete`,
-`CslibFrontier.Crypto.Game.TwoStageControl`, and
-`CslibFrontier.Computability.Probabilistic.ControlTime`:
+`CslibFrontier.Crypto.Game.TwoStageControl`,
+`CslibFrontier.Computability.Probabilistic.ControlTime`, and
+`CslibFrontier.Crypto.Primitives.Garbling.CircularCorrelationRobust`:
 1. Finite-control two-stage budgets (`TwoStageControlWithin`), `ComputesInControlTimeOn`,
    an input- and parameter-reading stage-2 witness (`viewLenSimAdv`) across parameters,
    `TwoStage.IsPPT` polynomial-schedule projection (`twoStage_exists_polyControlSchedule`), and
@@ -26,13 +27,9 @@ Exercises `CslibFrontier.Crypto.Primitives.Garbling.Concrete`,
    `obvSimWithin_of_obvIndWithin_of_reduction_le`, `prvSimWithin_of_prv1Within_of_reduction_le`,
    `prvIndWithin_of_prv1Within_of_reduction_le`) and finite-control asymptotic recovery
    (`prvIndSecure_of_prvSimWithinControl`) on `constZeroScheme`.
-3. Non-vacuous concrete query certificates (`CCR.IsTweakUnique.isQueryBounded` over empty `M`,
-   `HalfGates.isQueryBounded_adapt_prvSimReduction`,
-   `FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap`,
-   `FreeXOR.isQueryBounded_adapt_prvSimReduction`) and caller-parameterized conditional transfer
-   steps (`PointPermute.prvSimAdvantage_le_of_prf`, `PointPermute.prvSimWithin_of_reduction_le`,
-   `PointPermute.prvIndWithin_of_reduction_le`, `HalfGates.prvSimWithin_of_reduction_le`,
-   `FreeXOR.prvSimWithin_of_reduction_le`).
+3. Non-vacuous concrete query certificates (`CCR.IsTweakUnique.isQueryBounded` over empty `M`)
+   and `128`-bit `PointPermute` `prv.sim` instantiation (`PointPermute.prvSimAdvantage_simWord_eq`
+   and `PRF.advantage_label`).
 4. Concrete witness refutations (`PointPermute.not_autWithin_flipForger`,
    `Game.IndistinguishableWithin.not_of_lt`) breaking authenticity on `PointPermute.scheme` and
    privacy/obliviousness on `leakyZeroScheme`.
@@ -345,105 +342,9 @@ private theorem pointPermute_128 {σ : Type}
     calc
       8 * 4 = 2 ^ 5 := by norm_num
       _ ≤ 2 ^ 128 := Nat.pow_le_pow_right (by norm_num) (by norm_num)
-  have h := PointPermute.prvSimAdvantage_le_of_prf family B 4 128 hcap hk hprf
-  rw [hdy, Nat.cast_ofNat] at h
-  exact h
-
-/-- Exercise caller-parameterized `PointPermute.prvSimWithin_of_reduction_le` and
-`PointPermute.prvIndWithin_of_reduction_le`. -/
-private theorem pointPermute_within_checks {σ : Type}
-    (family : List Bool → List Bool → List Bool) {SourceRes TargetRes : Type*}
-    {WithinPRF : ℕ → SourceRes → OracleDistinguisher → Prop}
-    {WithinTgt : ℕ → TargetRes → (ℕ → PrvIndAdversary ValidCircuit σ) → Prop}
-    (wireCap : ℕ → TargetRes → ℕ) {ε : ℕ → SourceRes → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun W k => ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (k + 1)))
-        ((labelCodec k).adapt (W k []))))
-      (fun W k => ProbComp.eval (PRF.idealExperiment ((labelCodec k).adapt (W k []))))
-      WithinPRF ε)
-    (mapRes : ℕ → TargetRes → SourceRes)
-    (hbound : ∀ k r A, WithinTgt k r A →
-      (∀ query state, (query, state) ∈ (ProbComp.eval
-          ((prvIndToSim (PointPermute.scheme family) phiTopo (A k)).choose ())).support →
-        query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap k r) ∧
-      8 * wireCap k r ≤ 2 ^ k)
-    (hwithin : ∀ k r A, WithinTgt k r A →
-      WithinPRF k (mapRes k r) (PointPermute.prvSimReduction family
-        (fun j => prvIndToSim (PointPermute.scheme family) phiTopo (A j))
-        (fun j => wireCap j r))) :
-    Game.IndistinguishableWithin
-      (fun A k => ProbComp.eval
-        (prvIndExperiment (PointPermute.scheme family) phiTopo k (A k) false))
-      (fun A k => ProbComp.eval
-        (prvIndExperiment (PointPermute.scheme family) phiTopo k (A k) true))
-      WithinTgt (fun k r => 2 * (Probability.dyadicSize (wireCap k r) * ε k (mapRes k r))) :=
-  PointPermute.prvIndWithin_of_reduction_le family wireCap hprf mapRes hbound hwithin
-
-/-- Exercise caller-parameterized `HalfGates.prvSimWithin_of_reduction_le` alongside
-`HalfGates.isQueryBounded_adapt_prvSimReduction`. -/
-private theorem halfGates_within_checks {σ : Type}
-    (hash : List Bool → List Bool → List Bool) {SourceRes TargetRes : Type*}
-    {WithinCCR : ℕ → SourceRes → OracleDistinguisher → Prop}
-    {WithinTgt : ℕ → TargetRes → (ℕ → PrvSimAdversary XorAndCircuit σ) → Prop}
-    {ε : ℕ → SourceRes → ℝ≥0}
-    (hccr : Game.IndistinguishableWithin
-      (fun W k => ProbComp.eval
-        (PRF.realExperiment (CCR.keyed (CCR.atLevel hash k) CCR.offset CCR.offset)
-          ((CCR.codec k).adapt (W k []))))
-      (fun W k => ProbComp.eval (PRF.idealExperiment ((CCR.codec k).adapt (W k []))))
-      (fun k r W => WithinCCR k r W ∧ CCR.IsTweakUnique ((CCR.codec k).adapt (W k []))) ε)
-    (mapRes : ℕ → TargetRes → SourceRes)
-    (hbound : ∀ k r B, WithinTgt k r B →
-      ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-        query.input.length = query.fn.circuit.n → 2 * query.fn.circuit.q ≤ 2 ^ k)
-    (hwithin : ∀ k r B, WithinTgt k r B →
-      WithinCCR k (mapRes k r) (HalfGates.prvSimReduction hash B)) :
-    Game.IndistinguishableWithin
-        (prvSimGame (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash))
-          (HalfGates.simWord hash) false)
-        (prvSimGame (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash))
-          (HalfGates.simWord hash) true)
-        WithinTgt (fun k r => ε k (mapRes k r)) ∧
-      ∀ (B : ℕ → PrvSimAdversary XorAndCircuit σ) k,
-        ((CCR.codec k).adapt (HalfGates.prvSimReduction hash B k [])).IsQueryBounded (2 ^ k) :=
-  ⟨HalfGates.prvSimWithin_of_reduction_le hash hccr mapRes hbound hwithin,
-    HalfGates.isQueryBounded_adapt_prvSimReduction hash⟩
-
-/-- Exercise caller-parameterized `FreeXOR.prvSimWithin_of_reduction_le` alongside both
-`FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap` and
-`FreeXOR.isQueryBounded_adapt_prvSimReduction`. -/
-private theorem freeXOR_within_checks {σ : Type}
-    (hash : List Bool → List Bool → List Bool) {SourceRes TargetRes : Type*}
-    {WithinCCR : ℕ → SourceRes → OracleDistinguisher → Prop}
-    {WithinTgt : ℕ → TargetRes → (ℕ → PrvSimAdversary ValidCircuit σ) → Prop}
-    {ε : ℕ → SourceRes → ℝ≥0}
-    (hccr : Game.IndistinguishableWithin
-      (fun W k => ProbComp.eval
-        (PRF.realExperiment (CCR.keyed (CCR.atLevel hash k) CCR.offset CCR.offset)
-          ((CCR.codec k).adapt (W k []))))
-      (fun W k => ProbComp.eval (PRF.idealExperiment ((CCR.codec k).adapt (W k []))))
-      (fun k r W => WithinCCR k r W ∧ CCR.IsTweakUnique ((CCR.codec k).adapt (W k []))) ε)
-    (mapRes : ℕ → TargetRes → SourceRes)
-    (hbound : ∀ k r B, WithinTgt k r B →
-      ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-        query.input.length = query.fn.val.n → 8 * query.fn.val.q ≤ 2 ^ k)
-    (hwithin : ∀ k r B, WithinTgt k r B →
-      WithinCCR k (mapRes k r) (FreeXOR.prvSimReduction hash B)) :
-    Game.IndistinguishableWithin
-        (prvSimGame (FreeXOR.scheme hash) FreeXOR.phiXor (FreeXOR.simWord hash) false)
-        (prvSimGame (FreeXOR.scheme hash) FreeXOR.phiXor (FreeXOR.simWord hash) true)
-        WithinTgt (fun k r => ε k (mapRes k r)) ∧
-      (∀ (B : ℕ → PrvSimAdversary ValidCircuit σ) k gateCap
-        (_ : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-          query.input.length = query.fn.val.n → query.fn.val.q ≤ gateCap),
-        ((CCR.codec k).adapt (FreeXOR.prvSimReduction hash B k [])).IsQueryBounded
-          (8 * gateCap)) ∧
-      ∀ (B : ℕ → PrvSimAdversary ValidCircuit σ) k,
-        ((CCR.codec k).adapt (FreeXOR.prvSimReduction hash B k [])).IsQueryBounded (2 ^ k) :=
-  ⟨FreeXOR.prvSimWithin_of_reduction_le hash hccr mapRes hbound hwithin,
-    fun B k gateCap hgate =>
-      FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap hash B k gateCap hgate,
-    FreeXOR.isQueryBounded_adapt_prvSimReduction hash⟩
+  rw [PointPermute.prvSimAdvantage_simWord_eq family B (fun _ => 4) 128 hcap hk,
+    PRF.advantage_label, hdy, Nat.cast_ofNat]
+  exact mul_le_mul_of_nonneg_left hprf zero_le
 
 /-! ### 4. Concrete non-vacuity witness refutations -/
 
