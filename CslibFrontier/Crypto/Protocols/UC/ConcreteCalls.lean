@@ -7,14 +7,17 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.Composition
 
 /-!
-# Shared concrete-security adapters and call budgets for UC protocols
+# Shared concrete-security adapters, call budgets, and plain-UC transfers
 
 Shared distinguisher bundle (`UCTest`), `Game` execution adapters (`ucGame`, `ucDummyGame`),
-environment call-budget predicate (`ucWithinCalls`), and absorbed-environment budget bound
-(`ucAbsorbBound`) reused across `CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete` and
+environment call-budget predicate (`ucWithinCalls`), absorbed/simulator concrete call budgets
+(`ucAbsorbBound`, `ucCompSimBound`), and plain-UC concrete `Game.IndistinguishableWithin`
+transfers (`compSim_indistinguishableWithin`, `compose_dummy_indistinguishableWithin`) reused across
+`CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete` and
 `CslibFrontier.Crypto.Protocols.UC.JointStateConcrete`.
 
 Both `ucWithinCalls` (`OracleComp.IsQueryBounded`) and `Machine.IsBounded` count **external oracle
@@ -31,6 +34,15 @@ static-corruption, pull-only UC port model (#6043, #11047).
   standard UC execution.
 * `Cslib.Crypto.Protocols.UC.ucAbsorbBound`: explicit non-polynomial absorbed-environment call
   overhead `qA + 1 + qZ * (qA + 2)` matching `eval_absorbPoly`.
+* `Cslib.Crypto.Protocols.UC.ucCompSimBound`: explicit non-polynomial black-box simulator call
+  overhead `qA * (qD + 1) + qD` matching `compSim_polyBounded`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.compSim_indistinguishableWithin`: concrete black-box
+  dummy-to-general compiler for plain UC under `ucWithinCalls`.
+* `Cslib.Crypto.Protocols.UC.compose_dummy_indistinguishableWithin`: concrete single-session
+  dummy-adversary UC composition under `ucWithinCalls`.
 -/
 
 public section
@@ -38,6 +50,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto
+open scoped NNReal
 
 /-- A concrete UC distinguisher bundle fixing the static corruption set `C`, interactive
 environment `env`, and auxiliary input `aux`. -/
@@ -73,5 +86,90 @@ oracle query and `1` per private random sample (unlike `ProbOracleComp.IsQueryBo
 `(absorbPoly pZ pA).eval κ` (`eval_absorbPoly`). -/
 @[expose] def ucAbsorbBound (qZ qA : ℕ) : ℕ :=
   qA + 1 + qZ * (qA + 2)
+
+/-- Explicit black-box simulator call overhead `qA * (qD + 1) + qD` matching
+`compSim_polyBounded`. -/
+@[expose] def ucCompSimBound (qD qA : ℕ) : ℕ :=
+  qA * (qD + 1) + qD
+
+private def ucAbsorbTest {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (test : UCTest n In Out AdvQ AdvR) :
+    UCTest n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) :=
+  ⟨test.corrupted, absorbAdversary test.corrupted A test.env, test.aux⟩
+
+private def ucAbsorbHybridTest {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    (ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut)
+    (test : UCTest n In Out
+      (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
+      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))) :
+    UCTest n SubIn SubOut (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR) :=
+  ⟨test.corrupted, absorbHybrid test.corrupted ρ test.env, test.aux⟩
+
+private theorem ucAbsorbAdversary_withinCalls_at {n κ qA qZ : ℕ}
+    {In Out NetQ NetR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    {test : UCTest n In Out AdvQ AdvR}
+    (hA : ∀ C, (A κ C).IsBounded qA) (hZ : ucWithinCalls κ qZ test) :
+    ucWithinCalls κ (ucAbsorbBound qZ qA) (ucAbsorbTest A test) :=
+  Machine.isQueryBounded_link
+    (Machine.isBounded_liftRight (partySpec n In Out) (hA test.corrupted)) hZ
+
+private theorem ucAbsorbHybrid_withinCalls_at {n κ qρ qZ : ℕ}
+    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}
+    {test : UCTest n In Out
+      (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
+      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))}
+    (hρ : ∀ C, (ρ κ C).IsBounded qρ) (hZ : ucWithinCalls κ qZ test) :
+    ucWithinCalls κ (ucAbsorbBound qZ qρ) (ucAbsorbHybridTest ρ test) :=
+  Machine.isQueryBounded_link
+    (isBounded_routeCorrupt test.corrupted (isBounded_hybridWrap (hρ test.corrupted))) hZ
+
+/-- Concrete black-box dummy-to-general plain-UC compiler: in the statistical, call-bounded
+port model (#6043, #11047), any concrete dummy-adversary simulator `S_D` of call budget `qD κ`
+compiles via `compSim S_D A` to a simulator of call budget `ucCompSimBound (qD κ) (qA κ)` for
+every adversary `A` of call budget `qA κ`, with absorbed call budget `ucAbsorbBound qZ (qA κ)`.
+-/
+theorem compSim_indistinguishableWithin {n : ℕ}
+    {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
+    {π : Protocol n In Out NetQ₁ NetR₁}
+    {φ : Protocol n In Out NetQ₂ NetR₂}
+    {S_D : Adversary n (RoutedNetQ n In NetQ₁) (RoutedNetR Out NetR₁)
+      (RoutedNetQ n In NetQ₂) (RoutedNetR Out NetR₂)}
+    {qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    (hSD : ∀ κ C, (S_D κ C).IsBounded (qD κ))
+    (hReal : Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε)
+    (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
+    (hA : ∀ κ C, (A κ C).IsBounded (qA κ)) :
+    (∀ κ C, ((compSim S_D A) κ C).IsBounded (ucCompSimBound (qD κ) (qA κ))) ∧
+      Game.IndistinguishableWithin (ucGame π A) (ucGame φ (compSim S_D A))
+        ucWithinCalls (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) :=
+  ⟨fun κ C => (hA κ C).comp (hSD κ C), fun κ qZ test hZ =>
+    (le_of_eq (advantage_compSim π φ S_D A test.corrupted test.env κ test.aux)).trans
+      (hReal κ (ucAbsorbBound qZ (qA κ)) (ucAbsorbTest A test)
+        (ucAbsorbAdversary_withinCalls_at (hA κ) hZ))⟩
+
+/-- Concrete single-session plain-UC composition for dummy-adversary realizations: in the
+statistical, call-bounded port model (#6043, #11047), replacing subroutine `π` by `φ` inside a
+concrete hybrid protocol `ρ` (per-activation call budget `qρ κ`) yields `hybridSim S_D` with
+absorbed error `fun κ qZ => ε κ (ucAbsorbBound qZ (qρ κ))`. -/
+theorem compose_dummy_indistinguishableWithin {n : ℕ}
+    {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut}
+    {π : Protocol n SubIn SubOut NQ₁ NR₁}
+    {φ : Protocol n SubIn SubOut NQ₂ NR₂}
+    {S_D : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    {qρ : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    (hρ : ∀ κ C, (ρ κ C).IsBounded (qρ κ))
+    (hReal : Game.IndistinguishableWithin (ucDummyGame π) (ucGame φ S_D) ucWithinCalls ε) :
+    Game.IndistinguishableWithin
+      (ucDummyGame (UC.compose ρ π))
+      (ucGame (UC.compose ρ φ) (hybridSim S_D))
+      ucWithinCalls (fun κ qZ => ε κ (ucAbsorbBound qZ (qρ κ))) := fun κ qZ test hZ =>
+  (le_of_eq (advantage_compose ρ π φ S_D test.corrupted test.env κ test.aux)).trans
+    (hReal κ (ucAbsorbBound qZ (qρ κ)) (ucAbsorbHybridTest ρ test)
+      (ucAbsorbHybrid_withinCalls_at (hρ κ) hZ))
 
 end Cslib.Crypto.Protocols.UC

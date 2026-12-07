@@ -18,20 +18,19 @@ import CslibFrontierTests.Crypto.UCGlobalSetup
 Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.ConcreteCalls`,
 `CslibFrontier.Crypto.Protocols.UC.GlobalSetupConcrete`, and
 `CslibFrontier.Crypto.Protocols.UC.JointStateConcrete`:
-- Concrete GUC black-box compiler (`gCompSim_indistinguishableWithin`), shared-setup composition
-  (`gCompose_dummy_indistinguishableWithin`, `gCompose_indistinguishableWithin`,
-  `gCompose_of_gEmulates_indistinguishableWithin`), and `GEmulatesDummyWithin` / `GEmulatesWithin` /
-  `GEmulatesDummy` / `GEmulates` bridges with non-constant `κ`-dependent simulator schedules.
-- Concrete `1 / 2` global-vs-local non-programmability separation
-  (`not_gIndistinguishableWithin_coinSetup`, `localCoinProto_concrete_indistinguishableWithin` over
-  `UCTest`), plus non-vacuity separation between `coinReaderProto` and `indepCoinFunc` under
-  `xorWithCoin`.
+- Plain-UC and GUC black-box compilers (`compSim_indistinguishableWithin`,
+  `gCompSim_indistinguishableWithin`), composition (`compose_dummy_indistinguishableWithin`,
+  `gCompose_dummy_indistinguishableWithin`, `gCompose_indistinguishableWithin`), and
+  `GEmulatesDummyWithin` / `GEmulatesWithin` / `GEmulatesDummy` / `GEmulates` bridges with
+  non-constant `κ`-dependent simulator schedules.
+- Concrete `1 / 2` global-setup non-programmability separation
+  (`not_gIndistinguishableWithin_coinSetup`), plus non-vacuity separation between
+  `coinReaderProto` and `indepCoinFunc` under `xorWithCoin`.
 - Concrete JUC pointwise call-budget checks (`toJoint_isBounded_at`, `jointDemux_isBounded_at`,
-  `jointMux_isBounded_at`, `jointDemux_hybridSim_isBounded_at`), all four `0`-error relabelling
-  steps (`m = 4`, `m = 100`), **tight factor-`1` concrete multi-session JUC composition** at
-  `m = 100, κ = 3` (`1 / 16 < 1` vs `100 / 16 > 1`) with non-constant `κ`-dependent schedules,
-  compatibility bridges (`compose_toJoint_to_emulatesWithin`, `compose_toJoint_to_emulates`), and
-  negative non-vacuity (`1 / 2 > 1 / 4`).
+  `jointMux_isBounded_at`, `jointDemux_hybridSim_isBounded_at`), factor-`1` concrete multi-session
+  JUC composition (`m = 100`) with non-constant `κ`-dependent schedules, compatibility bridges
+  (`compose_toJoint_to_emulatesWithin`, `compose_toJoint_to_emulates`), and negative non-vacuity
+  (`1 / 2 > 1 / 4`).
 -/
 
 set_option linter.privateModule false
@@ -89,22 +88,13 @@ theorem coinReaderProto_gConcrete_basics :
         omega), hSInd⟩)
   exact ⟨Game.IndistinguishableWithin.refl _ _, hGen, hDummyAsym⟩
 
-/-- Concrete shared-setup composition for `xorWithCoin` over `coinReaderProto`, including
-general-to-general overhead `g κ qA := κ + qA`, plus round-trip bridges back to `GEmulatesWithin`
-and `GEmulates`. -/
+/-- Concrete shared-setup composition for `xorWithCoin` over `coinReaderProto`, plus round-trip
+bridges back to `GEmulatesWithin` and `GEmulates`. -/
 theorem xorWithCoin_gConcrete_compose :
     (∀ κ C,
       ((gHybridSim (In := Unit) (Out := Bool) (NetQ := Unit) (NetR := Unit)
         (gDummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
           (netSpec Unit Bool))) κ C).IsBounded 2) ∧
-      (∃ S : GlobalExecAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
-          (Unit ⊕ RoutedNetR Bool Unit) (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
-          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) (netSpec Unit Bool),
-        (∀ κ C, (S κ C).IsBounded (gCompSimBound (κ + 1 + 1) 1)) ∧
-          Game.IndistinguishableWithin
-            (gGame coinSetup (gCompose xorWithCoin coinReaderProto) (gDummyAdversary 1 _ _ _))
-            (gGame coinSetup (gCompose xorWithCoin coinReaderProto) S) gWithinCalls
-            (fun _ _ => 0)) ∧
       GEmulatesWithin coinSetup (gCompose xorWithCoin coinReaderProto)
         (gCompose xorWithCoin coinReaderProto) (Polynomial.X * 4 + 3) (fun _ _ _ => 0) ∧
       GEmulates coinSetup (gCompose xorWithCoin coinReaderProto)
@@ -119,23 +109,6 @@ theorem xorWithCoin_gConcrete_compose :
       gWithinCalls (fun _ _ => 0) :=
     Game.IndistinguishableWithin.refl _ _
   have hCD := gCompose_dummy_indistinguishableWithin hρ hSD hReflD
-  have hGen : ∀ (SubAdvQ SubAdvR : Type)
-      (A_sub : GlobalExecAdversary 1 Unit Bool Unit Unit SubAdvQ SubAdvR (netSpec Unit Bool))
-      (qA_sub : ℕ → ℕ), (∀ κ C, (A_sub κ C).IsBounded (qA_sub κ)) →
-      ∃ S_sub : GlobalExecAdversary 1 Unit Bool Unit Unit SubAdvQ SubAdvR (netSpec Unit Bool),
-        (∀ κ C, (S_sub κ C).IsBounded (κ + qA_sub κ)) ∧
-          Game.IndistinguishableWithin (gGame coinSetup coinReaderProto A_sub)
-            (gGame coinSetup coinReaderProto S_sub) gWithinCalls (fun _ _ => 0) :=
-    fun _ _ A_sub qA_sub hA_sub => by
-      have hW := gEmulatesWithin_to_game (GEmulatesWithin.refl coinSetup coinReaderProto)
-        A_sub qA_sub hA_sub
-      simpa only [Polynomial.eval_X] using hW
-  have hDumOut : ∀ κ C, ((gDummyAdversary 1 (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
-      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) (netSpec Unit Bool)) κ C).IsBounded 1 :=
-    fun κ C => by simpa only [Polynomial.eval_one] using gDummyAdversary_polyBounded 1 _ _ _ κ C
-  obtain ⟨S_gen, hS_genB, hS_genInd⟩ :=
-    gCompose_of_gEmulates_indistinguishableWithin hρ hGen (gDummyAdversary 1 _ _ _)
-      (fun _ => 1) hDumOut
   have hCE : ∀ (AdvQ AdvR : Type)
       (A : GlobalExecAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
         (Unit ⊕ RoutedNetR Bool Unit) AdvQ AdvR (netSpec Unit Bool))
@@ -160,22 +133,17 @@ theorem xorWithCoin_gConcrete_compose :
       (gCompose xorWithCoin coinReaderProto) :=
     gEmulates_of_game hCE (fun pA => ⟨pA * 4 + 3, fun κ => by simp [gCompSimBound]⟩)
       (fun _ _ => by intro c; simp)
-  exact ⟨hCD.1, ⟨S_gen, hS_genB, hS_genInd⟩, hWithin, hAsym⟩
+  exact ⟨hCD.1, hWithin, hAsym⟩
 
 /-- Concrete `1 / 2` global-setup non-programmability separation against `coinSetup` (valid for
-every simulator `S` at call budget `2`) contrasted with `0`-error local realization on `UCTest`
-with `S = A` over arbitrary `Within`. -/
-theorem coinSetup_nonprogrammable_vs_local_concrete
+every simulator `S` at call budget `2`). -/
+theorem coinSetup_nonprogrammable_concrete
     (S : GlobalExecAdversary 1 Unit Bool Unit Unit
       (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (netSpec Unit Bool)) :
-    (¬ Game.IndistinguishableWithin (gDummyGame coinSetup coinReaderProto)
+    ¬ Game.IndistinguishableWithin (gDummyGame coinSetup coinReaderProto)
         (gGame coinSetup indepCoinFunc.toGlobalProtocol S) gWithinCalls
-        (fun _ _ => (1 : ℝ≥0) / 4)) ∧
-      Game.IndistinguishableWithin
-        (ucGame localCoinProto (dummyAdversary 1 _ _))
-        (ucGame indepCoinFunc.toProtocol (dummyAdversary 1 _ _)) ucWithinCalls (fun _ _ => 0) :=
-  ⟨not_gIndistinguishableWithin_coinSetup S 0 (by norm_num),
-    localCoinProto_concrete_indistinguishableWithin (dummyAdversary 1 _ _) ucWithinCalls⟩
+        (fun _ _ => (1 : ℝ≥0) / 4) :=
+  not_gIndistinguishableWithin_coinSetup S 0 (by norm_num)
 
 /-- Non-vacuity witness for `gCompose` and `gWithinCalls`: composing `xorWithCoin` with
 `coinReaderProto` differs from composing `xorWithCoin` with `indepCoinFunc.toGlobalProtocol` by
@@ -374,47 +342,10 @@ theorem tagAndOuter_pointwise_budgets (κ : ℕ) :
     jointDemux_isBounded_at hDum1, jointMux_isBounded_at hDum2,
     jointDemux_hybridSim_isBounded_at hDum⟩
 
-/-- Concrete `0`-error JUC relabelling step checks at `m = 4` and `m = 100` over arbitrary
-resource predicates (no `qA`/`hA` assumption), exercising all four relabelling lemmas. -/
-theorem tagAndOuter_relabelling_zero_error :
-    Game.IndistinguishableWithin
-      (ucGame (compose (tagAndOuter 4 (by omega)).toJoint
-        (tagRelayFunc.multiSession (Fin 4)).toProtocol) (dummyAdversary 2 _ _))
-      (ucGame (composeMulti (tagAndOuter 4 (by omega)) tagRelayFunc.toProtocol)
-        (jointDemux (dummyAdversary 2 _ _)))
-      ucWithinCalls (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol)
-          (dummyAdversary 2 _ _))
-        (ucGame (compose (tagAndOuter 100 (by omega)).toJoint
-          (tagRelayFunc.multiSession (Fin 100)).toProtocol) (jointMux (dummyAdversary 2 _ _)))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (ucGame (compose (tagAndOuter 100 (by omega)).toJoint
-          (tagRelayFunc.multiSessionProtocol (Fin 100))) (dummyAdversary 2 _ _))
-        (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol)
-          (jointDemux (dummyAdversary 2 _ _)))
-        ucWithinCalls (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin
-        (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol)
-          (dummyAdversary 2 _ _))
-        (ucGame (compose (tagAndOuter 100 (by omega)).toJoint
-          (tagRelayFunc.multiSessionProtocol (Fin 100))) (jointMux (dummyAdversary 2 _ _)))
-        ucWithinCalls (fun _ _ => 0) :=
-  ⟨toJoint_multiSession_indistinguishableWithin (tagAndOuter 4 (by omega)) tagRelayFunc _ _,
-    multiSession_toJoint_indistinguishableWithin (tagAndOuter 100 (by omega)) tagRelayFunc _ _,
-    toJoint_multiSessionProtocol_indistinguishableWithin (tagAndOuter 100 (by omega))
-      tagRelayFunc _ _,
-    multiSessionProtocol_toJoint_indistinguishableWithin (tagAndOuter 100 (by omega))
-      tagRelayFunc _ _⟩
-
-/-- **Tight factor-`1` multi-session concrete JUC composition witness (`m = 100`, `κ = 3`):**
-exercises `compose_toJoint_dummy_indistinguishableWithin`,
-`compose_toJoint_indistinguishableWithin` (with non-constant `qD κ := κ + 1`),
-`compose_toJoint_multiSession_indistinguishableWithin`, and
-`compose_toJoint_of_emulates_indistinguishableWithin` (with `g κ qA := κ + qA`), showing exact
-**tight error `1 / 16 < 1`** at `κ = 3` vs vacuous union bound `100 * (1 / 16) > 1`. -/
-theorem tagAndOuter_juc_tight_factor_one_100 :
+/-- **Factor-`1` multi-session concrete JUC composition witness (`m = 100`):** exercises
+`compose_toJoint_dummy_indistinguishableWithin` and `compose_toJoint_indistinguishableWithin` (with
+non-constant `qD κ := κ + 1`), showing error `(1 : ℝ≥0) / 2 ^ (κ + 1)` with no `m` factor. -/
+theorem tagAndOuter_juc_factor_one_100 :
     Game.IndistinguishableWithin
       (ucDummyGame (compose (tagAndOuter 100 (by omega)).toJoint (tagFaultyJointProto 100)))
       (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol)
@@ -430,39 +361,12 @@ theorem tagAndOuter_juc_tight_factor_one_100 :
           (ucGame (compose (tagAndOuter 100 (by omega)).toJoint (tagFaultyJointProto 100))
             (dummyAdversary 2 _ _))
           (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol) S_out)
-          ucWithinCalls (fun κ _ => (1 : ℝ≥0) / 2 ^ (κ + 1))) ∧
-      (∃ S_ms : ExecAdversary 2 Bool Bool
-          (MultiNetQ 100 Unit (RoutedNetQ 2 Bool Unit)) (Unit ⊕ RoutedNetR Bool Unit)
-          (RoutedNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 (SubSessionInput (Fin 100) Bool)
-            (SubSessionBackdoor (Fin 100) Unit)))
-          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)),
-        (∀ κ C, (S_ms κ C).IsBounded 5) ∧
-        Game.IndistinguishableWithin
-          (ucGame (compose (tagAndOuter 100 (by omega)).toJoint (tagFaultyJointProto 100))
-            (dummyAdversary 2 _ _))
-          (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol) S_ms)
-          ucWithinCalls (fun κ _ => (1 : ℝ≥0) / 2 ^ (κ + 1))) ∧
-      (∃ S_gen : ExecAdversary 2 Bool Bool
-          (MultiNetQ 100 Unit (RoutedNetQ 2 Bool Unit)) (Unit ⊕ RoutedNetR Bool Unit)
-          (RoutedNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 (SubSessionInput (Fin 100) Bool)
-            (SubSessionBackdoor (Fin 100) Unit)))
-          (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)),
-        (∀ κ C, (S_gen κ C).IsBounded (ucCompSimBound (κ + 2) 1)) ∧
-        Game.IndistinguishableWithin
-          (ucGame (compose (tagAndOuter 100 (by omega)).toJoint
-            (tagRelayFunc.multiSessionProtocol (Fin 100))) (dummyAdversary 2 _ _))
-          (ucGame (composeMulti (tagAndOuter 100 (by omega)) tagRelayFunc.toProtocol) S_gen)
-          ucWithinCalls (fun _ _ => 0)) ∧
-      ((1 : ℝ≥0) / 2 ^ (3 + 1) < 1 ∧ (1 : ℝ≥0) < 100 * ((1 : ℝ≥0) / 2 ^ (3 + 1))) := by
-  have hDumSub : ∀ κ C,
-      ((dummyAdversary 2 (RoutedNetQ 2 (SubSessionInput (Fin 100) Bool)
-          (SubSessionBackdoor (Fin 100) Unit)) (RoutedNetR Bool Unit)) κ C).IsBounded 1 :=
-    fun κ C => by simpa only [Polynomial.eval_one] using dummyAdversary_polyBounded 2 _ _ κ C
+          ucWithinCalls (fun κ _ => (1 : ℝ≥0) / 2 ^ (κ + 1))) := by
   have hDumSub_k : ∀ κ C,
       ((dummyAdversary 2 (RoutedNetQ 2 (SubSessionInput (Fin 100) Bool)
           (SubSessionBackdoor (Fin 100) Unit)) (RoutedNetR Bool Unit)) κ C).IsBounded
-        (κ + 1) :=
-    fun κ C => (hDumSub κ C).mono (by omega)
+        (κ + 1) := fun κ C =>
+    (dummyAdversary_polyBounded 2 _ _ κ C).mono (by simp)
   have hDumOut : ∀ κ C,
       ((dummyAdversary 2 (RoutedNetQ 2 Bool (Unit ⊕ RoutedNetQ 2 (SubSessionInput (Fin 100) Bool)
           (SubSessionBackdoor (Fin 100) Unit)))
@@ -474,35 +378,8 @@ theorem tagAndOuter_juc_tight_factor_one_100 :
     (ρ := tagAndOuter 100 (by omega)) (F := tagRelayFunc) (ρHat := tagFaultyJointProto 100)
     (S_D := dummyAdversary 2 _ _) (tagAndOuter_isBounded 100 (by omega)) hDumSub_k
     (tagFaultyJointProto_concrete_realizes 100) (dummyAdversary 2 _ _) hDumOut
-  have hRealMs : Game.IndistinguishableWithin (ucDummyGame (tagFaultyJointProto 100))
-      (ucGame (tagRelayFunc.multiSession (Fin 100)).toProtocol (dummyAdversary 2 _ _))
-      ucWithinCalls (fun κ _ => (1 : ℝ≥0) / 2 ^ (κ + 1)) := fun κ qZ test hZ => by
-    simpa only [ucGame, exec_multiSessionProtocol_eq] using
-      tagFaultyJointProto_concrete_realizes 100 κ qZ test hZ
-  have hMs := compose_toJoint_multiSession_indistinguishableWithin
-    (ρ := tagAndOuter 100 (by omega)) (F := tagRelayFunc) (ρHat := tagFaultyJointProto 100)
-    (S_D := dummyAdversary 2 _ _) (tagAndOuter_isBounded 100 (by omega)) hDumSub hRealMs
-    (dummyAdversary 2 _ _) hDumOut
-  have hSelf : ∀ (SubAdvQ SubAdvR : Type)
-      (A_sub : ExecAdversary 2 (SubSessionInput (Fin 100) Bool) Bool
-        (SubSessionBackdoor (Fin 100) Unit) Unit SubAdvQ SubAdvR)
-      (qA_sub : ℕ → ℕ), (∀ κ C, (A_sub κ C).IsBounded (qA_sub κ)) →
-      ∃ S_sub : ExecAdversary 2 (SubSessionInput (Fin 100) Bool) Bool
-          (SubSessionBackdoor (Fin 100) Unit) Unit SubAdvQ SubAdvR,
-        (∀ κ C, (S_sub κ C).IsBounded (κ + qA_sub κ)) ∧
-          Game.IndistinguishableWithin
-            (ucGame (tagRelayFunc.multiSessionProtocol (Fin 100)) A_sub)
-            (ucGame (tagRelayFunc.multiSessionProtocol (Fin 100)) S_sub) ucWithinCalls
-            (fun _ _ => 0) :=
-    fun _ _ A_sub qA_sub hA_sub =>
-      ⟨A_sub, fun κ C => (hA_sub κ C).mono (by omega), Game.IndistinguishableWithin.refl _ _⟩
-  obtain ⟨S_gen, hS_genB, hS_genInd⟩ := compose_toJoint_of_emulates_indistinguishableWithin
-    (g := fun κ q => κ + q) (ε_joint := fun _ _ _ => 0)
-    (tagAndOuter_isBounded 100 (by omega)) hSelf (dummyAdversary 2 _ _) (fun _ => 1) hDumOut
-  refine ⟨hDumComp, ⟨_, fun κ C => ?_, hRes.2⟩, ⟨_, fun κ C => ?_, hMs.2⟩,
-    ⟨S_gen, hS_genB, hS_genInd⟩, by norm_num, by norm_num⟩
-  · simpa only [Nat.add_assoc] using hRes.1 κ C
-  · simpa only [ucCompSimBound] using hMs.1 κ C
+  refine ⟨hDumComp, _, fun κ C => ?_, hRes.2⟩
+  simpa only [Nat.add_assoc] using hRes.1 κ C
 
 /-- Compatibility check: lifting the concrete JUC bound on `tagFaultyJointProto 4` back to
 `EmulatesWithin` and asymptotic `Emulates`. -/

@@ -347,12 +347,18 @@ single-subroutine `HybridProtocol` targeting `F.multiSession (Fin m)` ([CanettiR
                 (c.party, ⟨c.session, c.input⟩))
           (((ρ κ C).handle q).run s) }
 
-/-- Library infrastructure (no cited result): relabelling `ρ` via `toJoint` preserves its polynomial
-call budget `pρ` unchanged. -/
+/-- Pointwise-at-`κ` call-budget preservation for `ρ.toJoint`. -/
+theorem toJoint_isBounded_at {m n : ℕ} {In Out NetQ NetR SubIn SubOut : Type}
+    {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut} {κ qρ : ℕ}
+    (hρ : ∀ C, (ρ κ C).IsBounded qρ) : ∀ C, (ρ.toJoint κ C).IsBounded qρ := fun C =>
+  ⟨(hρ C).1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) ((hρ C).2 q s)⟩
+
+/-- Library infrastructure (no cited result): relabelling `ρ` via `toJoint` preserves its
+polynomial call budget `pρ` unchanged. -/
 theorem toJoint_polyBounded {m n : ℕ} {In Out NetQ NetR SubIn SubOut : Type}
     {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut} {pρ : Polynomial ℕ}
-    (hρ : ρ.PolyBounded pρ) : (ρ.toJoint).PolyBounded pρ := fun κ C =>
-  ⟨(hρ κ C).1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) ((hρ κ C).2 q s)⟩
+    (hρ : ρ.PolyBounded pρ) : (ρ.toJoint).PolyBounded pρ := fun κ =>
+  toJoint_isBounded_at (hρ κ)
 
 /-- Library construction (no cited definition): translate a network query of the `F̂`-hybrid
 execution (`compose ρ.toJoint F̂`) to the corresponding network query of the `m`-session execution
