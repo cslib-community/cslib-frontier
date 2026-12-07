@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Circuit.Quantum.Synthesis.EulerSU2
+import CslibFrontier.Computability.Circuit.Quantum.Approximation
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -17,8 +18,8 @@ import Mathlib.Tactic.Ring
 Strict-`module` client tests exercising single-qubit axis-angle rotations (`rotX`, `rotY`, `rotZ`),
 determinants, group laws (`rotAxis_add`), Clifford conjugations (`hadamard_conj_rotZ`,
 `phaseS_conj_rotX`), non-trivial operator norms (`norm_rotAxis_sub_one`), global-phase invariance
-(`projProb_smul_unit`), Euler decomposition (`su2_euler_zyz`), and exact `SU(2)` commutator
-factorization (`su2_commutator_factor`).
+(`Circuit.measureProb_run_smul_unit` via `phaseT_eq_globalPhase_rotZ`), and exact `SU(2)`
+commutator factorization (`su2_commutator_factor`).
 -/
 
 public section
@@ -48,7 +49,7 @@ example : ‖(rotZ (2 * Real.pi) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
   norm_num
 
 example (θ : ℝ) :
-    FiniteField.phaseS * (Gate.hadamard * rotZ θ * Gate.hadamard) * star FiniteField.phaseS =
+    Gate.phaseS * (Gate.hadamard * rotZ θ * Gate.hadamard) * star Gate.phaseS =
       rotY θ := by
   rw [hadamard_conj_rotZ, phaseS_conj_rotX]
 
@@ -63,27 +64,20 @@ example :
           Real.sqrt ‖(rotX (Real.pi / 2) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - 1‖ :=
   su2_commutator_factor (by rw [rotX_eq_rotAxis]; exact det_rotAxis ![1, 0, 0] (by norm_num) _)
 
-example :
-    ∃ φ α β γ : ℝ,
-      (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
-        Complex.exp (Complex.I * φ) •
-          ((rotZ α * rotY β * rotZ γ : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) :=
-  su2_euler_zyz Gate.hadamard
-
-example (x target : Fin 1 → Bool) (O : Finset (Fin 1)) :
-    FiniteField.projProb ([⟨1, Gate.phaseT, Function.Embedding.refl _⟩] : Circuit 1) x O target =
-      FiniteField.projProb
-        ([⟨1, rotZ (Real.pi / 4), Function.Embedding.refl _⟩] : Circuit 1) x O target := by
-  refine projProb_smul_unit (z := Complex.exp (Complex.I * (Real.pi / 8))) ?_ ?_ x O target
+example (x : Fin 1 → Bool) (S : Finset (Fin 1 → Bool)) :
+    measureProb
+        (Circuit.run ([⟨1, Gate.phaseT, Function.Embedding.refl _⟩] : Circuit 1) x) S =
+      measureProb
+        (Circuit.run ([⟨1, rotZ (Real.pi / 4), Function.Embedding.refl _⟩] : Circuit 1) x) S := by
+  refine Circuit.measureProb_run_smul_unit
+    (z := Complex.exp (Complex.I * (Real.pi / 8))) ?_ ?_ x S
   · rw [show Complex.I * ((Real.pi : ℂ) / 8) = ((Real.pi / 8 : ℝ) : ℂ) * Complex.I by
       push_cast; ring]
     exact Complex.norm_exp_ofReal_mul_I _
   · ext y x'
     simp only [Circuit.matrix_cons, Circuit.matrix_nil, one_mul, PlacedGate.matrix, place_apply,
       Function.Embedding.refl_apply, Matrix.smul_apply, smul_eq_mul, phaseT_eq_globalPhase_rotZ]
-    have hall : ∀ j : Fin 1, (¬∃ i : Fin 1, i = j) → y j = x' j := fun j hj =>
-      absurd ⟨j, rfl⟩ hj
     have hcomp : ∀ z : Fin 1 → Bool, z ∘ ⇑(Function.Embedding.refl (Fin 1)) = z := fun _ => rfl
-    simp [hall, hcomp]
+    simp [hcomp]
 
 end CslibFrontierTests.Computability.Circuit.Quantum.Synthesis.EulerSU2

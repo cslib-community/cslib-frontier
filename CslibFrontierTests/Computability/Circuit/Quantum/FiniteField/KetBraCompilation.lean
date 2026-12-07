@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.KetBraCompilation
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -20,7 +21,8 @@ Strict-`module` client tests (no `import all`, no `sorry`, no `native_decide`) e
 * `compiledKetBraNetwork` looplessness and `MaxDegreeLE` over
   `cliffordToF17 : cliffordRing →+* ZMod 17`;
 * `compileExactQuantumCircuit` on a 3-qubit (`1 + 2`) Clifford+T circuit with an inactive ancilla
-  gate.
+  gate, `compileExactQuantumCircuit_normalized` on a `p = 1, α = 1/2` postselected circuit, the
+  `r = 0` degree boundary, and global-phase invariance (`projProb_smul_unit`).
 -/
 
 public section
@@ -155,15 +157,15 @@ theorem exact_ancilla_circuit_compiled :
           star_one, mul_one]
         have hiff : (∀ q ∈ O, padAncilla 1 2 x q =
             glue measWires (Sum.elim y Fin.elim0) (fun _ => false) q) ↔ y = x := by
-          rw [forall_mem_image_glue_iff, funext_iff]
+          simp only [O, Finset.mem_image, Finset.mem_univ, true_and, forall_exists_index,
+            forall_apply_eq_imp_iff, glue_apply_emb, funext_iff]
           constructor
-          · intro h
-            ext i
+          · intro h i
             rw [Fin.eq_zero i]
             simpa [measWires, padAncilla_apply] using (h (Sum.inl 0)).symm
-          · rintro rfl (i | i)
+          · rintro h (i | i)
             · rw [Fin.eq_zero i]
-              simp [measWires, padAncilla_apply]
+              simp [measWires, padAncilla_apply, h 0]
             · exact Fin.elim0 i
         exact if_congr hiff rfl rfl
       · intro z _ hz
@@ -190,8 +192,8 @@ theorem postselected_half_circuit_compiled_normalized :
       ⟨Sum.elim (fun _ => 0) (fun _ => 1), by
         rintro (a | a) (b | b) h
         · exact congrArg Sum.inl (Subsingleton.elim a b)
-        · exact absurd h (by decide)
-        · exact absurd h (by decide)
+        · simp at h
+        · simp at h
         · exact congrArg Sum.inr (Subsingleton.elim a b)⟩
     let hQ : ∀ g ∈ Q,
         HasEntriesIn cliffordRing (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ) :=
@@ -208,15 +210,17 @@ theorem postselected_half_circuit_compiled_normalized :
   have hα : cliffordToF17 α ≠ 0 := by
     rw [show cliffordToF17 α = 9 from cliffordToF17_half]
     decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
   refine compileExactQuantumCircuit_normalized Q measWires (fun _ => true)
     star_mem_cliffordRing hQ cliffordToF17 hα id fun x y => ?_
   rw [projProb_eq]
   let z₀ : Fin (1 + 1) → Bool := glue measWires (Sum.elim y (fun _ => true)) (fun _ => false)
   rw [Finset.sum_eq_single z₀]
   · have hcond : ∀ q ∈ Finset.univ.image measWires, z₀ q = z₀ q := fun _ _ => rfl
-    rw [if_pos hcond]
+    rw [ite_eq_left hcond]
+    have hwire1 : ∀ i : Fin 1, wire1 i = 1 := fun _ => rfl
     simp only [Q, Circuit.matrix_cons, Circuit.matrix_nil, one_mul, PlacedGate.matrix, place_apply,
-      wire1, Function.Embedding.coeFn_mk]
+      hwire1]
     have hagree : (∀ j : Fin (1 + 1), (¬∃ i : Fin 1, (1 : Fin (1 + 1)) = j) →
         z₀ j = padAncilla 1 1 x j) ↔ y = x := by
       constructor
@@ -244,7 +248,7 @@ theorem postselected_half_circuit_compiled_normalized :
         Complex.ofReal_inv, Complex.ofReal_ofNat, α, hyx, mul_one]
     · simp [hyx]
   · intro z _ hz
-    refine if_neg fun h => hz (funext fun q => ?_)
+    refine ite_eq_right fun h => hz (funext fun q => ?_)
     have hmem : q ∈ Finset.univ.image measWires := by
       fin_cases q
       · exact Finset.mem_image.mpr ⟨Sum.inl 0, Finset.mem_univ _, rfl⟩
@@ -252,5 +256,23 @@ theorem postselected_half_circuit_compiled_normalized :
     exact h q hmem
   · intro h
     exact absurd (Finset.mem_univ z₀) h
+
+/-- Global-phase invariance witness for `projProb_smul_unit` under the unit scalar `i`
+(`‖Complex.I‖ = 1`) on `Gate.hadamard`. -/
+example (x target : Fin 1 → Bool) (O : Finset (Fin 1)) :
+    let iH : Gate 1 :=
+      ⟨Complex.I • (Gate.hadamard : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ), by
+        rw [Matrix.mem_unitaryGroup_iff, star_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
+          Complex.star_def, Complex.conj_I, mul_neg, Complex.I_mul_I, neg_neg, one_smul]
+        exact Matrix.mem_unitaryGroup_iff.mp Gate.hadamard.property⟩
+    projProb ([⟨1, iH, Function.Embedding.refl _⟩] : Circuit 1) x O target =
+      projProb ([⟨1, Gate.hadamard, Function.Embedding.refl _⟩] : Circuit 1) x O target := by
+  intro iH
+  refine projProb_smul_unit (z := Complex.I) Complex.norm_I ?_ x O target
+  ext y x'
+  simp only [Circuit.matrix_cons, Circuit.matrix_nil, one_mul, PlacedGate.matrix, place_apply,
+    Function.Embedding.refl_apply, Matrix.smul_apply, smul_eq_mul]
+  have hcomp : ∀ z : Fin 1 → Bool, z ∘ ⇑(Function.Embedding.refl (Fin 1)) = z := fun _ => rfl
+  simp [hcomp, iH]
 
 end CslibFrontierTests.Computability.Circuit.Quantum.FiniteField.KetBraCompilation

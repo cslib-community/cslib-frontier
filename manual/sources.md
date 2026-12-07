@@ -2108,6 +2108,14 @@ MFCS 2025, LIPIcs 345, Article 40.
 [Definition 19 in the published text](https://drops.dagstuhl.de/storage/00lipics/lipics-vol345-mfcs2025/html/LIPIcs.MFCS.2025.40/LIPIcs.MFCS.2025.40.html) gives linear pigeon equations, column collisions and Boolean axioms.
 The Lean encoding reverses the sign of the linear equations and interprets each row sum in its coefficient ring.
 
+<a id="dawsonnielsen2006"></a>
+## dawsonnielsen2006
+
+Christopher M. Dawson and Michael A. Nielsen.
+"The Solovay–Kitaev Algorithm."
+*Quantum Information and Computation* 6(1), 81–95, 2006 (bibliography key `DawsonNielsen2006`). https://doi.org/10.26421/QIC6.1-6 . Preprint source `arXiv:quant-ph/0505030` v2 (2005-08-23, `submit-qic-v2.tex`) at https://arxiv.org/abs/quant-ph/0505030 was inspected directly on 2026-12-07 for Section 4.1 ("Balanced commutators in $SU(2)$"): writing $V = R_{\hat x}(\phi)$ and $W = R_{\hat y}(\phi)$ gives a commutator $V W V^\dagger W^\dagger$ rotating by $\theta$ satisfying $\sin(\theta/2) = 2\sin^2(\phi/2)\sqrt{1 - \sin^4(\phi/2)}$, conjugating by $S \in SU(2)$ realizes any $U \in SU(2)$ as $\tilde V \tilde W \tilde V^\dagger \tilde W^\dagger$, and $d(I, T) = 2\sin(\tau/4)$ gives balanced commutators.
+In [EulerSU2.lean](../CslibFrontier/Computability/Circuit/Quantum/Synthesis/EulerSU2.lean), `norm_rotAxis_sub_one` proves the exact operator-norm identity `‖rotAxis n hn θ - 1‖ = 2 |sin(θ / 4)|` and `su2_commutator_factor` establishes the global bound `‖V - 1‖, ‖W - 1‖ ≤ √‖U - 1‖` (`c_gc = 1` for all `U ∈ SU(2)`, whereas Section 4.1 gives the local asymptotic `c_gc ≈ 1 / √2` near the identity and leaves an explicit global constant to the reader).
+
 <a id="debreuscarf1963"></a>
 ## debreuscarf1963
 
@@ -5603,7 +5611,7 @@ Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcompl
 
 Michael A. Nielsen and Isaac L. Chuang.
 *Quantum Computation and Quantum Information: 10th Anniversary Edition*.
-Cambridge University Press, 2010 (bibliography key `NielsenChuang2010`). https://doi.org/10.1017/CBO9780511976667 . Bibliographic data and the Section 12.1.1, Theorem 12.1 locator for Holevo's bound were taken from secondary textbook metadata (locator not verified directly against the printed book in this pass); the formalized statements in [Holevo.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/Holevo.lean) were checked directly against [watrous2018](#watrous2018), Chapter 5, Theorem 5.49 and Corollary 5.50.
+Cambridge University Press, 2010 (bibliography key `NielsenChuang2010`). https://doi.org/10.1017/CBO9780511976667 . Bibliographic data, the Section 12.1.1, Theorem 12.1 locator for Holevo's bound, and the Section 4.2, Theorem 4.1 locator for the `Z–Y–Z` decomposition in [EulerSU2.lean](../CslibFrontier/Computability/Circuit/Quantum/Synthesis/EulerSU2.lean) (`su2_euler_zyz`) were taken from secondary textbook metadata (locators not verified directly against the printed book); the formalized statements in [Holevo.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/Holevo.lean) were checked directly against [watrous2018](#watrous2018), Chapter 5, Theorem 5.49 and Corollary 5.50.
 
 <a id="nisan07"></a>
 ## nisan07

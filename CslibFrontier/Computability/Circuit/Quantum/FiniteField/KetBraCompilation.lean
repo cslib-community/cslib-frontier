@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Parallel
 public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.Specializations
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
+import CslibFrontier.Computability.Circuit.Quantum.SingleQubitLayer
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Sort
@@ -37,9 +38,10 @@ homomorphism `π : R →+* K`:
    count `m`.
 2. **1-qubit gate fusion (`fuseOneQubit`, `fuseOneQubit_matrix`, `fuseOneQubit_length`):**
    Walking the active circuit with a 1-qubit unitary buffer absorbs arbitrarily long runs of
-   1-qubit gates directly into downstream multi-qubit gates plus one final 1-qubit layer,
-   preserving `Q.matrix` and ring membership `HasEntriesIn R` while cutting the gate count to
-   `s₂ + k ≤ (r + 1) * s₂ + |O|`, completely independent of the number of 1-qubit gates.
+   1-qubit gates directly into downstream multi-qubit gates plus one final 1-qubit layer
+   (`Cslib.Quantum.singleLayerCircuit`), preserving `Q.matrix` and ring membership `HasEntriesIn R`
+   while cutting the gate count to `s₂ + k ≤ (r + 1) * s₂ + |O|`, completely independent of the
+   number of 1-qubit gates.
 3. **Sparse doubled ket–bra tensor network (`ketBraNetwork`, `compiledKetBraNetwork`,
    `compileExactQuantumCircuit`):**
    Compiling the fused active circuit and its conjugate copy into a loopless Boolean
@@ -62,10 +64,8 @@ homomorphism `π : R →+* K`:
   `Cslib.Quantum.FiniteField.isActiveGate`,
   `Cslib.Quantum.FiniteField.restrictCircuit`: active-qubit identification, gate predicate, and
   restriction.
-* `Cslib.Quantum.FiniteField.tensorOneQubit`,
-  `Cslib.Quantum.FiniteField.fuseOneQubit`,
-  `Cslib.Quantum.FiniteField.activeFusedCircuit`: 1-qubit tensor product and active-qubit 1-qubit
-  gate fusion.
+* `Cslib.Quantum.FiniteField.fuseOneQubit`,
+  `Cslib.Quantum.FiniteField.activeFusedCircuit`: active-qubit 1-qubit gate fusion.
 * `Cslib.Quantum.FiniteField.KetBraVertex`,
   `Cslib.Quantum.FiniteField.KetEdge`,
   `Cslib.Quantum.FiniteField.KetBraEdge`,
@@ -76,13 +76,13 @@ homomorphism `π : R →+* K`:
 ## Main results
 
 * `Cslib.Quantum.FiniteField.projProb_eq_sum_norm_sq`,
-  `Cslib.Quantum.FiniteField.projProb_mem`: equality with `‖Π_{O, target} Q |x⟩‖₂²` and
-  membership in any conjugate-closed subring `R`.
+  `Cslib.Quantum.FiniteField.projProb_mem`,
+  `Cslib.Quantum.FiniteField.projProb_smul_unit`: equality with `‖Π_{O, target} Q |x⟩‖₂²`,
+  membership in any conjugate-closed subring `R`, and global-phase invariance.
 * `Cslib.Quantum.FiniteField.card_activeWires_le`,
   `Cslib.Quantum.FiniteField.projProb_filter_active`,
   `Cslib.Quantum.FiniteField.projProb_restrictCircuit`: inactive-ancilla elimination.
-* `Cslib.Quantum.FiniteField.tensorOneQubit_mul`,
-  `Cslib.Quantum.FiniteField.fuseOneQubit_matrix`,
+* `Cslib.Quantum.FiniteField.fuseOneQubit_matrix`,
   `Cslib.Quantum.FiniteField.fuseOneQubit_length`,
   `Cslib.Quantum.FiniteField.fuseOneQubit_hasEntriesIn`: exact 1-qubit gate fusion.
 * `Cslib.Quantum.FiniteField.contraction_ketBraNetwork`,
@@ -158,19 +158,27 @@ theorem projProb_mem {N : ℕ} {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → s
   · exact mul_mem (hstar (hM z x)) (hM z x)
   · exact zero_mem R
 
+/-- Global-phase invariance of `projProb`: multiplying the circuit unitary by any unit scalar `z`
+(`‖z‖ = 1`) preserves `projProb` identically. -/
+theorem projProb_smul_unit {N : ℕ} {C₁ C₂ : Circuit N} {z : ℂ} (hz : ‖z‖ = 1)
+    (h : (C₁.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) =
+      z • (C₂.matrix : Matrix (Fin N → Bool) (Fin N → Bool) ℂ))
+    (x : Fin N → Bool) (O : Finset (Fin N)) (target : Fin N → Bool) :
+    projProb C₁ x O target = projProb C₂ x O target := by
+  rw [projProb_eq_sum_norm_sq, projProb_eq_sum_norm_sq]
+  congr 1
+  refine Finset.sum_congr rfl fun y _ => ?_
+  split_ifs
+  · rw [Circuit.run, Circuit.run, Circuit.eval_ket_apply, Circuit.eval_ket_apply, h,
+      Matrix.smul_apply, smul_eq_mul, norm_mul, hz, one_mul]
+  · rfl
+
 /-- Padding an `n`-bit input `x` with `m` zero-initialized ancilla qubits `|x, 0^m⟩`. -/
 def padAncilla (n m : ℕ) (x : Fin n → Bool) : Fin (n + m) → Bool :=
   fun i => if h : (i : ℕ) < n then x ⟨i, h⟩ else false
 
 theorem padAncilla_apply (n m : ℕ) (x : Fin n → Bool) (i : Fin (n + m)) :
     padAncilla n m x i = if h : (i : ℕ) < n then x ⟨i, h⟩ else false := by rfl
-
-/-- Matching `Cslib.Quantum.glue e b d` on `Finset.univ.image e` is equivalent to `z ∘ e = b`. -/
-theorem forall_mem_image_glue_iff {ι : Type*} [Fintype ι] {N : ℕ}
-    (e : ι ↪ Fin N) (b : ι → Bool) (d z : Fin N → Bool) :
-    (∀ q ∈ Finset.univ.image e, z q = glue e b d q) ↔ z ∘ e = b := by
-  simp only [Finset.mem_image, Finset.mem_univ, true_and, forall_exists_index,
-    forall_apply_eq_imp_iff, glue_apply_emb, funext_iff, Function.comp_apply]
 
 /-! ### Inactive-ancilla elimination -/
 
@@ -180,11 +188,6 @@ def multiQubitCount {N : ℕ} (Q : Circuit N) : ℕ :=
 
 theorem multiQubitCount_eq {N : ℕ} (Q : Circuit N) :
     multiQubitCount Q = Q.countP (fun g => decide (2 ≤ g.arity)) := by rfl
-
-/-- Multi-qubit gate count is additive under circuit concatenation. -/
-theorem multiQubitCount_append {N : ℕ} (C₁ C₂ : Circuit N) :
-    multiQubitCount (C₁ ++ C₂) = multiQubitCount C₁ + multiQubitCount C₂ := by
-  rw [multiQubitCount_eq, multiQubitCount_eq, multiQubitCount_eq, List.countP_append]
 
 /-- Mapping circuit wires through an embedding preserves the number of multi-qubit gates. -/
 theorem multiQubitCount_mapWires {p N : ℕ} (e : Fin p ↪ Fin N)
@@ -468,11 +471,8 @@ theorem restrictCircuit_arity_le {N r : ℕ} (A : Finset (Fin N)) {Q : Circuit N
 theorem restrictCircuit_multiQubitCount {N : ℕ} (A : Finset (Fin N)) {Q : Circuit N}
     (hmulti : multiQubitWires Q ⊆ A) :
     multiQubitCount (restrictCircuit A Q) = multiQubitCount Q := by
-  have hmap : multiQubitCount (restrictCircuit A Q) =
-      multiQubitCount (Circuit.mapWires (activeEmb A) (restrictCircuit A Q)) := by
-    rw [multiQubitCount, multiQubitCount, Circuit.mapWires, List.countP_map]
-    rfl
-  rw [hmap, mapWires_restrictCircuit, multiQubitCount, multiQubitCount, List.countP_filter]
+  rw [← multiQubitCount_mapWires (activeEmb A), mapWires_restrictCircuit,
+    multiQubitCount, multiQubitCount, List.countP_filter]
   refine List.countP_congr fun g hg => ?_
   simp only [Bool.and_eq_true, decide_eq_true_iff]
   constructor
@@ -586,170 +586,24 @@ theorem projProb_restrictCircuit {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
 
 /-! ### 1-qubit gate fusion -/
 
-/-- The `d`-qubit tensor product `⨂_{i : Fin d} V i` of 1-qubit unitary gates. -/
-noncomputable def tensorOneQubit {d : ℕ} (V : Fin d → Gate 1) : Gate d :=
-  ⟨Matrix.of fun y x =>
-      ∏ i : Fin d, (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => x i), by
-    rw [Matrix.mem_unitaryGroup_iff]
-    ext y x
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    simp only [Matrix.star_apply, Matrix.of_apply]
-    have hterm : ∀ z : Fin d → Bool,
-        (∏ i : Fin d, (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-            (fun _ => y i) (fun _ => z i)) *
-          star (∏ i : Fin d, (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-            (fun _ => x i) (fun _ => z i)) =
-        ∏ i : Fin d,
-          (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => z i) *
-            star ((V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-              (fun _ => x i) (fun _ => z i)) := fun z => by
-      rw [star_prod, Finset.prod_mul_distrib]
-    simp_rw [hterm]
-    rw [← Fintype.prod_sum (fun i b =>
-      (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => b) *
-        star ((V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => x i) (fun _ => b)))]
-    have hcoord : ∀ i : Fin d,
-        (∑ b : Bool,
-          (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => b) *
-            star ((V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-              (fun _ => x i) (fun _ => b))) =
-        if y i = x i then 1 else 0 := fun i => by
-      have hVi : (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
-          star (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 :=
-        Matrix.mem_unitaryGroup_iff.mp (V i).property
-      have h1 := congrFun (congrFun hVi (fun _ => y i)) (fun _ => x i)
-      rw [Matrix.mul_apply, Matrix.one_apply] at h1
-      simp only [Matrix.star_apply] at h1
-      have hsum : (∑ z : Fin 1 → Bool,
-          (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) z *
-            star ((V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => x i) z)) =
-          ∑ b : Bool,
-            (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => b) *
-              star ((V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => x i) (fun _ => b)) :=
-        Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ _ fun z => by
-          have hz : (fun _ : Fin 1 => z 0) = z := funext fun j => by rw [Fin.eq_zero j]
-          simp only [Equiv.funUnique_apply, Fin.default_eq_zero, hz]
-      rw [← hsum, h1]
-      refine if_congr ⟨fun h => congrFun h 0, fun h => funext fun _ => h⟩ rfl rfl
-    simp_rw [hcoord]
-    by_cases hyx : y = x
-    · subst hyx; simp
-    · rw [ite_eq_right hyx]
-      have hne : ∃ i : Fin d, y i ≠ x i := by
-        by_contra hall
-        push Not at hall
-        exact hyx (funext hall)
-      obtain ⟨i, hi⟩ := hne
-      exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)⟩
-
-@[simp] theorem tensorOneQubit_apply {d : ℕ} (V : Fin d → Gate 1) (y x : Fin d → Bool) :
-    (tensorOneQubit V : Matrix (Fin d → Bool) (Fin d → Bool) ℂ) y x =
-      ∏ i : Fin d,
-        (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => x i) := by
-  rfl
-
-private lemma gate1_one_apply (a b : Bool) :
-    ((1 : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => a) (fun _ => b) =
-      if a = b then 1 else 0 := by
-  change (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => a) (fun _ => b) = _
-  rw [Matrix.one_apply]
-  exact if_congr ⟨fun h => congrFun h 0, fun h => funext fun _ => h⟩ rfl rfl
-
-theorem tensorOneQubit_one {d : ℕ} :
-    tensorOneQubit (fun _ : Fin d => (1 : Gate 1)) = 1 := by
-  apply Subtype.ext
-  ext y x
-  change (tensorOneQubit (fun _ : Fin d => (1 : Gate 1)) :
-      Matrix (Fin d → Bool) (Fin d → Bool) ℂ) y x =
-    (1 : Matrix (Fin d → Bool) (Fin d → Bool) ℂ) y x
-  rw [tensorOneQubit_apply, Matrix.one_apply]
-  simp_rw [gate1_one_apply]
-  by_cases hyx : y = x
-  · subst hyx; simp
-  · rw [ite_eq_right hyx]
-    have hne : ∃ i : Fin d, y i ≠ x i := by
-      by_contra hall; push Not at hall; exact hyx (funext hall)
-    obtain ⟨i, hi⟩ := hne
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)
-
-theorem hasEntriesIn_tensorOneQubit {d : ℕ} {R : Subring ℂ} {V : Fin d → Gate 1}
+private lemma hasEntriesIn_singleLayer {d : ℕ} {R : Subring ℂ} {V : Fin d → Gate 1}
     (hV : ∀ i, HasEntriesIn R (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) :
-    HasEntriesIn R (tensorOneQubit V : Matrix (Fin d → Bool) (Fin d → Bool) ℂ) := fun y x => by
-  rw [tensorOneQubit_apply]
+    HasEntriesIn R (singleLayer V : Matrix (Fin d → Bool) (Fin d → Bool) ℂ) := fun y x => by
+  rw [singleLayer_apply]
   exact prod_mem fun i _ => hV i _ _
 
-/-- Multiplying two 1-qubit tensor layers multiplies them coordinatewise. -/
-theorem tensorOneQubit_mul {d : ℕ} (A B : Fin d → Gate 1) :
-    tensorOneQubit A * tensorOneQubit B = tensorOneQubit (fun i => A i * B i) := by
-  apply Subtype.ext
-  ext y x
-  change ((tensorOneQubit A : Matrix (Fin d → Bool) (Fin d → Bool) ℂ) *
-      (tensorOneQubit B : Matrix (Fin d → Bool) (Fin d → Bool) ℂ)) y x = _
-  rw [Matrix.mul_apply, tensorOneQubit_apply]
-  simp_rw [tensorOneQubit_apply, ← Finset.prod_mul_distrib]
-  rw [← Fintype.prod_sum (fun i b =>
-    (A i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y i) (fun _ => b) *
-      (B i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => b) (fun _ => x i))]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  change _ = ((A i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
-    (B i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) (fun _ => y i) (fun _ => x i)
-  rw [Matrix.mul_apply]
-  symm
-  exact Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) _ _ fun z => by
-    have hz : (fun _ : Fin 1 => z 0) = z := funext fun j => by rw [Fin.eq_zero j]
-    simp only [Equiv.funUnique_apply, Fin.default_eq_zero, hz]
-
-private lemma place_tensorOneQubit {k d : ℕ} (w : Fin d ↪ Fin k) (V : Fin d → Gate 1) :
-    place w (tensorOneQubit V) = tensorOneQubit (Function.extend w V (fun _ => 1)) := by
-  apply Subtype.ext
-  ext y x
-  rw [place_apply, tensorOneQubit_apply, tensorOneQubit_apply]
-  by_cases hagree : ∀ q, (¬∃ i, w i = q) → y q = x q
-  · rw [ite_eq_left hagree]
-    rw [← Finset.prod_mul_prod_compl (Finset.univ.image w)
-      (fun q => ((Function.extend w V (fun _ => 1) q : Gate 1) :
-        Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (fun _ => y q) (fun _ => x q))]
-    have hon :
-        (∏ q ∈ Finset.univ.image w,
-          ((Function.extend w V (fun _ => 1) q : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-            (fun _ => y q) (fun _ => x q)) =
-        ∏ i : Fin d,
-          (V i : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-            (fun _ => (y ∘ w) i) (fun _ => (x ∘ w) i) := by
-      rw [Finset.prod_image (fun i _ j _ h => w.injective h)]
-      refine Finset.prod_congr rfl fun i _ => ?_
-      rw [w.injective.extend_apply]; rfl
-    have hoff :
-        (∏ q ∈ (Finset.univ.image w)ᶜ,
-          ((Function.extend w V (fun _ => 1) q : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
-            (fun _ => y q) (fun _ => x q)) = 1 := by
-      refine Finset.prod_eq_one fun q hq => ?_
-      have hq' : ¬∃ i, w i = q := by simpa using hq
-      rw [Function.extend_apply' _ _ _ hq', gate1_one_apply, ite_eq_left (hagree q hq')]
-    rw [hon, hoff, mul_one]
-  · rw [ite_eq_right hagree]
-    push Not at hagree
-    obtain ⟨q, hq, hne⟩ := hagree
-    have hq' : ¬∃ i, w i = q := fun ⟨i, hi⟩ => hq i hi
-    symm
-    refine Finset.prod_eq_zero (Finset.mem_univ q) ?_
-    rw [Function.extend_apply' _ _ _ hq', gate1_one_apply, ite_eq_right hne]
-
-private def singleWireEmb {k : ℕ} (q : Fin k) : Fin 1 ↪ Fin k :=
-  ⟨fun _ => q, fun i j _ => Subsingleton.elim i j⟩
-
-private lemma placed_oneQubit_mul_tensorOneQubit {k : ℕ} (q : Fin k) (U : Gate 1)
+private lemma placed_oneQubit_mul_singleLayer {k : ℕ} (q : Fin k) (U : Gate 1)
     (w : Fin 1 ↪ Fin k) (hw : w 0 = q) (buf : Fin k → Gate 1) :
-    place w U * tensorOneQubit buf = tensorOneQubit (Function.update buf q (U * buf q)) := by
-  have hU : U = tensorOneQubit (fun _ : Fin 1 => U) := by
+    place w U * singleLayer buf = singleLayer (Function.update buf q (U * buf q)) := by
+  have hU : U = singleLayer (fun _ : Fin 1 => U) := by
     apply Subtype.ext
     ext y x
-    rw [tensorOneQubit_apply, Fin.prod_univ_one]
+    rw [singleLayer_apply, Fin.prod_univ_one]
     have hy : (fun _ : Fin 1 => y 0) = y := funext fun i => by rw [Fin.eq_zero i]
     have hx : (fun _ : Fin 1 => x 0) = x := funext fun i => by rw [Fin.eq_zero i]
     rw [hy, hx]
   conv_lhs => rw [hU]
-  rw [place_tensorOneQubit, tensorOneQubit_mul]
+  rw [place_singleLayer, singleLayer_mul]
   congr 1
   funext j
   by_cases hj : j = q
@@ -758,56 +612,15 @@ private lemma placed_oneQubit_mul_tensorOneQubit {k : ℕ} (q : Fin k) (U : Gate
   · rw [Function.update_of_ne hj,
       Function.extend_apply' _ _ _ (fun ⟨i, hi⟩ => hj (by rw [← hi, Fin.eq_zero i, hw])), one_mul]
 
-private def placeLayer {k : ℕ} (buf : Fin k → Gate 1) : Circuit k :=
-  (List.finRange k).map fun q => ⟨1, buf q, singleWireEmb q⟩
-
-private lemma placeLayer_length {k : ℕ} (buf : Fin k → Gate 1) : (placeLayer buf).length = k := by
-  simp [placeLayer]
-
-private lemma placeLayer_matrix_aux {k : ℕ} (L : List (Fin k)) (hnd : L.Nodup)
+private lemma placed_multiQubit_mul_singleLayer {k d : ℕ} (U : Gate d) (w : Fin d ↪ Fin k)
     (buf : Fin k → Gate 1) :
-    (Circuit.matrix (L.map fun q => ⟨1, buf q, singleWireEmb q⟩)) =
-      tensorOneQubit (fun q => if q ∈ L then buf q else 1) := by
-  induction L with
-  | nil =>
-    simp only [List.map_nil, Circuit.matrix_nil, List.not_mem_nil, ↓reduceIte]
-    exact tensorOneQubit_one.symm
-  | cons q L ih =>
-    rw [List.nodup_cons] at hnd
-    rw [List.map_cons, Circuit.matrix_cons, ih hnd.2]
-    have hcomm :
-        tensorOneQubit (fun j => if j ∈ L then buf j else 1) *
-          (⟨1, buf q, singleWireEmb q⟩ : PlacedGate k).matrix =
-        (⟨1, buf q, singleWireEmb q⟩ : PlacedGate k).matrix *
-          tensorOneQubit (fun j => if j ∈ L then buf j else 1) := by
-      rw [← ih hnd.2]
-      simpa [Circuit.matrix_cons, Circuit.matrix_nil] using
-        circuit_matrix_comm_of_disjoint
-          (C₁ := L.map fun j => (⟨1, buf j, singleWireEmb j⟩ : PlacedGate k))
-          (C₂ := [⟨1, buf q, singleWireEmb q⟩])
-          fun g' hg' g₂ hg₂ i j heq => by
-            simp only [List.mem_singleton] at hg₂; subst hg₂
-            obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hg'
-            have hqq : q' = q := heq
-            exact hnd.1 (hqq ▸ hq')
-    rw [hcomm, PlacedGate.matrix,
-      placed_oneQubit_mul_tensorOneQubit q (buf q) (singleWireEmb q) rfl]
-    congr 1
-    funext j
-    by_cases hj : j = q
-    · subst hj
-      simp [hnd.1]
-    · simp [hj]
-
-private lemma placed_multiQubit_mul_tensorOneQubit {k d : ℕ} (U : Gate d) (w : Fin d ↪ Fin k)
-    (buf : Fin k → Gate 1) :
-    place w U * tensorOneQubit buf =
-      tensorOneQubit (fun q => if ∃ i, w i = q then 1 else buf q) *
-        place w (U * tensorOneQubit (fun i => buf (w i))) := by
+    place w U * singleLayer buf =
+      singleLayer (fun q => if ∃ i, w i = q then 1 else buf q) *
+        place w (U * singleLayer (fun i => buf (w i))) := by
   let buf_off : Fin k → Gate 1 := fun q => if ∃ i, w i = q then 1 else buf q
-  have hsplit : tensorOneQubit buf =
-      tensorOneQubit buf_off * place w (tensorOneQubit (fun i => buf (w i))) := by
-    rw [place_tensorOneQubit, tensorOneQubit_mul]
+  have hsplit : singleLayer buf =
+      singleLayer buf_off * place w (singleLayer (fun i => buf (w i))) := by
+    rw [place_singleLayer, singleLayer_mul]
     congr 1
     funext q
     by_cases hq : ∃ i, w i = q
@@ -815,11 +628,11 @@ private lemma placed_multiQubit_mul_tensorOneQubit {k d : ℕ} (U : Gate d) (w :
       have hex : ∃ j, w j = w i := ⟨i, rfl⟩
       simp only [buf_off, ite_eq_left hex, w.injective.extend_apply, one_mul]
     · simp only [buf_off, ite_eq_right hq, Function.extend_apply' _ _ _ hq, mul_one]
-  have hcomm : place w U * tensorOneQubit buf_off = tensorOneQubit buf_off * place w U := by
+  have hcomm : place w U * singleLayer buf_off = singleLayer buf_off * place w U := by
     let L : List (Fin k) := (List.finRange k).filter fun q => decide (¬∃ i, w i = q)
-    have hL : tensorOneQubit buf_off =
+    have hL : singleLayer buf_off =
         Circuit.matrix (L.map fun q => ⟨1, buf q, singleWireEmb q⟩) := by
-      rw [placeLayer_matrix_aux L ((List.nodup_finRange k).filter _) buf]
+      rw [singleLayer_map_eq buf L ((List.nodup_finRange k).filter _)]
       congr 1
       funext q
       by_cases hq : ∃ i, w i = q <;> simp [buf_off, L, hq]
@@ -827,22 +640,15 @@ private lemma placed_multiQubit_mul_tensorOneQubit {k d : ℕ} (U : Gate d) (w :
     exact (circuit_matrix_comm_gate_of_disjoint (g := ⟨d, U, w⟩) fun g₁ hg₁ i j => by
       obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hg₁
       have hnq : ¬∃ a, w a = q := by simpa [L] using hq
-      exact fun h => hnq ⟨j, h.symm⟩).symm
+      exact fun h => hnq ⟨j, by simpa using h.symm⟩).symm
   rw [hsplit, ← mul_assoc, hcomm, mul_assoc, ← map_mul]
 
-private lemma placeLayer_matrix {k : ℕ} (buf : Fin k → Gate 1) :
-    (placeLayer buf).matrix = tensorOneQubit buf := by
-  rw [placeLayer, placeLayer_matrix_aux (List.finRange k) (List.nodup_finRange k) buf]
-  congr 1
-  funext q
-  simp
-
 private noncomputable def fuseLoop {k : ℕ} (buf : Fin k → Gate 1) : Circuit k → Circuit k
-  | [] => placeLayer buf
+  | [] => singleLayerCircuit buf
   | ⟨1, U, w⟩ :: tail =>
       fuseLoop (Function.update buf (w 0) (U * buf (w 0))) tail
   | ⟨arity, U, w⟩ :: tail =>
-      ⟨arity, U * tensorOneQubit (fun i => buf (w i)), w⟩ ::
+      ⟨arity, U * singleLayer (fun i => buf (w i)), w⟩ ::
         fuseLoop (fun q => if ∃ i, w i = q then 1 else buf q) tail
 
 /-- **1-qubit gate fusion:** absorbs arbitrarily many 1-qubit gates into adjacent multi-qubit
@@ -851,33 +657,33 @@ noncomputable def fuseOneQubit {k : ℕ} (C : Circuit k) : Circuit k :=
   fuseLoop (fun _ => 1) C
 
 private lemma fuseLoop_matrix {k : ℕ} (buf : Fin k → Gate 1) (C : Circuit k) :
-    (fuseLoop buf C).matrix = Circuit.matrix C * tensorOneQubit buf := by
+    (fuseLoop buf C).matrix = Circuit.matrix C * singleLayer buf := by
   induction C generalizing buf with
   | nil =>
-    rw [fuseLoop, placeLayer_matrix, Circuit.matrix_nil, one_mul]
+    rw [fuseLoop, ← singleLayer_eq_matrix, Circuit.matrix_nil, one_mul]
   | cons g tail ih =>
     rcases g with ⟨arity, U, w⟩
     match arity with
     | 0 =>
       simp only [fuseLoop, Circuit.matrix_cons, PlacedGate.matrix]
-      rw [ih, mul_assoc, ← placed_multiQubit_mul_tensorOneQubit, ← mul_assoc]
+      rw [ih, mul_assoc, ← placed_multiQubit_mul_singleLayer, ← mul_assoc]
     | 1 =>
       simp only [fuseLoop, Circuit.matrix_cons, PlacedGate.matrix]
-      rw [ih, ← placed_oneQubit_mul_tensorOneQubit (w 0) U w rfl, mul_assoc]
+      rw [ih, ← placed_oneQubit_mul_singleLayer (w 0) U w rfl, mul_assoc]
     | d + 2 =>
       simp only [fuseLoop, Circuit.matrix_cons, PlacedGate.matrix]
-      rw [ih, mul_assoc, ← placed_multiQubit_mul_tensorOneQubit, ← mul_assoc]
+      rw [ih, mul_assoc, ← placed_multiQubit_mul_singleLayer, ← mul_assoc]
 
 /-- 1-qubit gate fusion preserves the circuit unitary exactly. -/
 theorem fuseOneQubit_matrix {k : ℕ} (C : Circuit k) :
     (fuseOneQubit C).matrix = C.matrix := by
-  rw [fuseOneQubit, fuseLoop_matrix, tensorOneQubit_one, mul_one]
+  rw [fuseOneQubit, fuseLoop_matrix, singleLayer_one, mul_one]
 
 private lemma fuseLoop_length {k : ℕ} (buf : Fin k → Gate 1) {C : Circuit k}
     (hpos : ∀ g ∈ C, 1 ≤ g.arity) :
     (fuseLoop buf C).length = multiQubitCount C + k := by
   induction C generalizing buf with
-  | nil => simp [fuseLoop, placeLayer_length, multiQubitCount]
+  | nil => simp [fuseLoop, multiQubitCount]
   | cons g tail ih =>
     have htail : ∀ g' ∈ tail, 1 ≤ g'.arity := fun g' hg' => hpos g' (List.mem_cons_of_mem _ hg')
     have hg : 1 ≤ g.arity := hpos g (List.mem_cons_self ..)
@@ -907,7 +713,7 @@ private lemma fuseLoop_arity_le {k r : ℕ} (hr1 : 1 ≤ r) (buf : Fin k → Gat
   induction C generalizing buf with
   | nil =>
     intro g hg
-    simp only [fuseLoop, placeLayer, List.mem_map] at hg
+    simp only [fuseLoop, singleLayerCircuit_eq, List.mem_map] at hg
     obtain ⟨_, _, rfl⟩ := hg
     exact hr1
   | cons g tail ih =>
@@ -940,7 +746,7 @@ private lemma fuseLoop_sum_arity_le {k r : ℕ} (buf : Fin k → Gate 1) {C : Ci
     ((fuseLoop buf C).map PlacedGate.arity).sum ≤ r * multiQubitCount C + k := by
   induction C generalizing buf with
   | nil =>
-    simp [fuseLoop, placeLayer, multiQubitCount, Function.comp_def]
+    simp [fuseLoop, singleLayerCircuit_eq, multiQubitCount, Function.comp_def]
   | cons g tail ih =>
     have htail_pos := fun g' hg' => hpos g' (List.mem_cons_of_mem _ hg')
     have htail_r := fun g' hg' => hr g' (List.mem_cons_of_mem _ hg')
@@ -977,7 +783,7 @@ private lemma fuseLoop_hasEntriesIn {k : ℕ} {R : Subring ℂ} (buf : Fin k →
   induction C generalizing buf with
   | nil =>
     intro g hg
-    simp only [fuseLoop, placeLayer, List.mem_map] at hg
+    simp only [fuseLoop, singleLayerCircuit_eq, List.mem_map] at hg
     obtain ⟨q, _, rfl⟩ := hg
     exact hbuf q
   | cons g tail ih =>
@@ -989,7 +795,7 @@ private lemma fuseLoop_hasEntriesIn {k : ℕ} {R : Subring ℂ} (buf : Fin k →
       intro g' hg'
       simp only [fuseLoop, List.mem_cons] at hg'
       rcases hg' with rfl | hmem
-      · exact hg.mul (hasEntriesIn_tensorOneQubit fun i => hbuf (w i))
+      · exact hg.mul (hasEntriesIn_singleLayer fun i => hbuf (w i))
       · refine ih _ (fun q => ?_) htail g' hmem
         split_ifs
         · exact HasEntriesIn.one R
@@ -1006,7 +812,7 @@ private lemma fuseLoop_hasEntriesIn {k : ℕ} {R : Subring ℂ} (buf : Fin k →
       intro g' hg'
       simp only [fuseLoop, List.mem_cons] at hg'
       rcases hg' with rfl | hmem
-      · exact hg.mul (hasEntriesIn_tensorOneQubit fun i => hbuf (w i))
+      · exact hg.mul (hasEntriesIn_singleLayer fun i => hbuf (w i))
       · refine ih _ (fun q => ?_) htail g' hmem
         split_ifs
         · exact HasEntriesIn.one R
@@ -1028,7 +834,8 @@ inductive KetBraVertex (L k : ℕ) where
   | glue (q : Fin k)
   deriving DecidableEq
 
-private def ketBraVertexEquiv (L k : ℕ) : KetBraVertex L k ≃ (Fin L ⊕ Fin L) ⊕ Fin k where
+/-- Equivalence between `KetBraVertex L k` and `(Fin L ⊕ Fin L) ⊕ Fin k`. -/
+def ketBraVertexEquiv (L k : ℕ) : KetBraVertex L k ≃ (Fin L ⊕ Fin L) ⊕ Fin k where
   toFun
     | .ket t => .inl (.inl t)
     | .bra t => .inl (.inr t)
@@ -1041,17 +848,7 @@ private def ketBraVertexEquiv (L k : ℕ) : KetBraVertex L k ≃ (Fin L ⊕ Fin 
   right_inv v := by rcases v with (t | t) | q <;> rfl
 
 instance instFintypeKetBraVertex (L k : ℕ) : Fintype (KetBraVertex L k) :=
-  Fintype.ofEquiv ((Fin L ⊕ Fin L) ⊕ Fin k)
-    { toFun := fun
-        | .inl (.inl t) => .ket t
-        | .inl (.inr t) => .bra t
-        | .inr q => .glue q
-      invFun := fun
-        | .ket t => .inl (.inl t)
-        | .bra t => .inl (.inr t)
-        | .glue q => .inr q
-      left_inv := fun v => by rcases v with (t | t) | q <;> rfl
-      right_inv := fun v => by cases v <;> rfl }
+  Fintype.ofEquiv _ (ketBraVertexEquiv L k).symm
 
 theorem card_ketBraVertex (L k : ℕ) :
     Fintype.card (KetBraVertex L k) = 2 * L + k := by
@@ -1549,49 +1346,47 @@ private def ketBraTgt {k : ℕ} {C : Circuit k} :
       | none => .glue ((C.get e.1).wires e.2)
 
 private lemma ketInBits_congr_of_incident {k : ℕ} (C : Circuit k)
-    (x₁ x₂ : Fin k → Bool) (w₁ w₂ : KetBraEdge C → Bool) (t : Fin C.length)
+    (x : Fin k → Bool) (w₁ w₂ : KetBraEdge C → Bool) (t : Fin C.length)
     (mkE : KetEdge C → KetBraEdge C) (mkV : Fin C.length → KetBraVertex C.length k)
     (htgt : ∀ e : KetEdge C, nextGate C ((C.get e.1).wires e.2) e.1 = some t →
       ketBraTgt (mkE e) = mkV t)
-    (hx : ∀ i : Fin (C.get t).arity, x₁ ((C.get t).wires i) = x₂ ((C.get t).wires i))
     (hw : ∀ e, ketBraTgt e = mkV t → w₁ e = w₂ e) :
-    ketInBits C x₁ (fun e => w₁ (mkE e)) t = ketInBits C x₂ (fun e => w₂ (mkE e)) t := by
+    ketInBits C x (fun e => w₁ (mkE e)) t = ketInBits C x (fun e => w₂ (mkE e)) t := by
   funext i
   simp only [ketInBits, readWire]
   cases hocc : prevOcc C ((C.get t).wires i) t with
-  | none => exact hx i
+  | none => rfl
   | some e =>
     obtain ⟨hpg, hwe⟩ := (prevOcc_eq_some_iff C ((C.get t).wires i) t e).mp hocc
     have hnext := ((prevGate_nextGate_duality C ((C.get t).wires i) t e.1 ⟨i, rfl⟩).mp hpg).2
     exact hw (mkE e) (htgt e (hwe.symm ▸ hnext))
 
 private lemma ketFinalBits_congr_of_glue {k : ℕ} (C : Circuit k)
-    (x₁ x₂ : Fin k → Bool) (w₁ w₂ : KetBraEdge C → Bool) (q : Fin k)
+    (x : Fin k → Bool) (w₁ w₂ : KetBraEdge C → Bool) (q : Fin k)
     (mkE : KetEdge C → KetBraEdge C)
     (htgt : ∀ e : KetEdge C, (C.get e.1).wires e.2 = q →
       nextGate C q e.1 = none → ketBraTgt (mkE e) = .glue q)
-    (hx : x₁ q = x₂ q) (hw : ∀ e, ketBraTgt e = .glue q → w₁ e = w₂ e) :
-    ketFinalBits C x₁ (fun e => w₁ (mkE e)) q = ketFinalBits C x₂ (fun e => w₂ (mkE e)) q := by
+    (hw : ∀ e, ketBraTgt e = .glue q → w₁ e = w₂ e) :
+    ketFinalBits C x (fun e => w₁ (mkE e)) q = ketFinalBits C x (fun e => w₂ (mkE e)) q := by
   simp only [ketFinalBits, readWire]
   cases hocc : prevOcc C q C.length with
-  | none => exact hx
+  | none => rfl
   | some e =>
     obtain ⟨hpg, hwe⟩ := (prevOcc_eq_some_iff C q C.length e).mp hocc
     have hnext := ((lastGate_nextGate_none_duality C q e.1).mp hpg).2
     exact hw (mkE e) (htgt e hwe hnext)
 
 private lemma ketBra_gate_bits_congr {k : ℕ} (C : Circuit k)
-    (x₁ x₂ : Fin k → Bool) (w₁ w₂ : KetBraEdge C → Bool) (t : Fin C.length)
+    (x : Fin k → Bool) (w₁ w₂ : KetBraEdge C → Bool) (t : Fin C.length)
     (mkE : KetEdge C → KetBraEdge C) (mkV : Fin C.length → KetBraVertex C.length k)
     (hsrc : ∀ i : Fin (C.get t).arity, ketBraSrc (mkE ⟨t, i⟩) = mkV t)
     (htgt : ∀ e : KetEdge C, nextGate C ((C.get e.1).wires e.2) e.1 = some t →
       ketBraTgt (mkE e) = mkV t)
-    (hx : ∀ i : Fin (C.get t).arity, x₁ ((C.get t).wires i) = x₂ ((C.get t).wires i))
     (hw : ∀ e, ketBraSrc e = mkV t ∨ ketBraTgt e = mkV t → w₁ e = w₂ e) :
     ketOutBits (fun e => w₁ (mkE e)) t = ketOutBits (fun e => w₂ (mkE e)) t ∧
-      ketInBits C x₁ (fun e => w₁ (mkE e)) t = ketInBits C x₂ (fun e => w₂ (mkE e)) t :=
+      ketInBits C x (fun e => w₁ (mkE e)) t = ketInBits C x (fun e => w₂ (mkE e)) t :=
   ⟨funext fun i => hw (mkE ⟨t, i⟩) (Or.inl (hsrc i)),
-    ketInBits_congr_of_incident C x₁ x₂ w₁ w₂ t mkE mkV htgt hx fun e he => hw e (Or.inr he)⟩
+    ketInBits_congr_of_incident C x w₁ w₂ t mkE mkV htgt fun e he => hw e (Or.inr he)⟩
 
 /-- The sparse doubled ket–bra Boolean tensor network over `K` for a circuit `C : Circuit k`
 with entries in a conjugate-closed subring `R ⊆ ℂ` specialized via `π : R →+* K`. -/
@@ -1624,52 +1419,19 @@ noncomputable def ketBraNetwork {k : ℕ} (C : Circuit k) (x : Fin k → Bool)
     intro v w₁ w₂ h
     cases v with
     | ket t =>
-      obtain ⟨hout, hin⟩ := ketBra_gate_bits_congr C x x w₁ w₂ t .inl .ket
-        (fun _ => rfl) (fun e hn => by simp only [ketBraTgt, hn]) (fun _ => rfl) h
+      obtain ⟨hout, hin⟩ := ketBra_gate_bits_congr C x w₁ w₂ t .inl .ket
+        (fun _ => rfl) (fun e hn => by simp only [ketBraTgt, hn]) h
       simp only [hout, hin]
     | bra t =>
-      obtain ⟨hout, hin⟩ := ketBra_gate_bits_congr C x x w₁ w₂ t .inr .bra
-        (fun _ => rfl) (fun e hn => by simp only [ketBraTgt, hn]) (fun _ => rfl) h
+      obtain ⟨hout, hin⟩ := ketBra_gate_bits_congr C x w₁ w₂ t .inr .bra
+        (fun _ => rfl) (fun e hn => by simp only [ketBraTgt, hn]) h
       simp only [hout, hin]
     | glue q =>
-      have hK := ketFinalBits_congr_of_glue C x x w₁ w₂ q .inl
-        (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) rfl fun e he => h e (Or.inr he)
-      have hB := ketFinalBits_congr_of_glue C x x w₁ w₂ q .inr
-        (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) rfl fun e he => h e (Or.inr he)
+      have hK := ketFinalBits_congr_of_glue C x w₁ w₂ q .inl
+        (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) fun e he => h e (Or.inr he)
+      have hB := ketFinalBits_congr_of_glue C x w₁ w₂ q .inr
+        (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) fun e he => h e (Or.inr he)
       simp only [hK, hB]
-
-/-- Joint input-and-edge locality of `ketBraNetwork`: the tensor at vertex `v` depends only on
-incident edges and on the inputs at `v`'s wires (`(C.get t).wires i` for `.ket t`/`.bra t`, and
-`q` for `.glue q`). -/
-theorem ketBraNetwork_tensor_congr_input_edge {k : ℕ} (C : Circuit k)
-    (x₁ x₂ : Fin k → Bool) (O : Finset (Fin k)) (target : Fin k → Bool)
-    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
-    (hC : ∀ g ∈ C, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
-    {K : Type*} [CommRing K] (π : R →+* K)
-    (v : KetBraVertex C.length k) (w₁ w₂ : KetBraEdge C → Bool)
-    (hx : match v with
-      | .ket t | .bra t =>
-          ∀ i : Fin (C.get t).arity, x₁ ((C.get t).wires i) = x₂ ((C.get t).wires i)
-      | .glue q => x₁ q = x₂ q)
-    (hw : ∀ e, (ketBraNetwork C x₁ O target hstar hC π).src e = v ∨
-        (ketBraNetwork C x₁ O target hstar hC π).tgt e = v → w₁ e = w₂ e) :
-    (ketBraNetwork C x₁ O target hstar hC π).tensor v w₁ =
-      (ketBraNetwork C x₂ O target hstar hC π).tensor v w₂ := by
-  cases v with
-  | ket t =>
-    obtain ⟨hout, hin⟩ := ketBra_gate_bits_congr C x₁ x₂ w₁ w₂ t .inl .ket
-      (fun _ => rfl) (fun e hn => by simp only [ketBraTgt, hn]) hx hw
-    simp only [ketBraNetwork, hout, hin]
-  | bra t =>
-    obtain ⟨hout, hin⟩ := ketBra_gate_bits_congr C x₁ x₂ w₁ w₂ t .inr .bra
-      (fun _ => rfl) (fun e hn => by simp only [ketBraTgt, hn]) hx hw
-    simp only [ketBraNetwork, hout, hin]
-  | glue q =>
-    have hK := ketFinalBits_congr_of_glue C x₁ x₂ w₁ w₂ q .inl
-      (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) hx fun e he => hw e (Or.inr he)
-    have hB := ketFinalBits_congr_of_glue C x₁ x₂ w₁ w₂ q .inr
-      (fun e hwe hn => by simp only [ketBraTgt, hwe, hn]) hx fun e he => hw e (Or.inr he)
-    simp only [ketBraNetwork, hK, hB]
 
 /-- The underlying multigraph of `ketBraNetwork` depends only on `C`, and is completely
 independent of the input `x`, projection `(O, target)`, and specialization `π`. -/
@@ -2003,21 +1765,6 @@ noncomputable def compiledKetBraNetwork {N : ℕ} (Q : Circuit N) (x : Fin N →
     (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
     (target ∘ activeEmb (activeWires Q O))
     hstar (activeFusedCircuit_hasEntriesIn O hQ) π
-
-theorem compiledKetBraNetwork_def {N : ℕ} (Q : Circuit N) (x : Fin N → Bool)
-    (O : Finset (Fin N)) (target : Fin N → Bool)
-    {R : Subring ℂ} (hstar : ∀ {z}, z ∈ R → star z ∈ R)
-    (hQ : ∀ g ∈ Q, HasEntriesIn R (g.gate : Matrix (Fin g.arity → Bool) (Fin g.arity → Bool) ℂ))
-    {K : Type*} [CommRing K] (π : R →+* K) :
-    compiledKetBraNetwork Q x O target hstar hQ π =
-      ketBraNetwork (activeFusedCircuit Q O) (x ∘ activeEmb (activeWires Q O))
-        (Finset.univ.filter fun i => activeEmb (activeWires Q O) i ∈ O)
-        (target ∘ activeEmb (activeWires Q O))
-        hstar
-        (fun g hg => fuseOneQubit_hasEntriesIn (restrictCircuit_hasEntriesIn (activeWires Q O) hQ)
-          g (activeFusedCircuit_def Q O ▸ hg))
-        π := by
-  rfl
 
 /-- The underlying multigraph of `compiledKetBraNetwork` depends only on `Q` and `O`, and is
 completely independent of the input `x`, target `target`, and specialization `π`. -/

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseGates
-public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.KetBraCompilation
-public import CslibFrontier.Computability.Circuit.Quantum.FiniteField.Specializations
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Computability.Circuit.Quantum.GateMatrix
@@ -40,24 +38,21 @@ register gate type `Cslib.Quantum.Gate 1 = Matrix.unitaryGroup (Fin 1 → Bool) 
 2. **Exact Clifford+T rotation bridges (`phaseT_eq_globalPhase_rotZ`,
    `phaseS_eq_globalPhase_rotZ`, `hadamard_conj_rotZ`, `phaseS_conj_rotX`,
    `phaseS_conj_rotAxis`, `star_phaseS_eq`):**
-   Identifies `Gate.phaseT` and `FiniteField.phaseS` with `rotZ` up to global phase, and proves the
+   Identifies `Gate.phaseT` and `Gate.phaseS` with `rotZ` up to global phase, and proves the
    exact Clifford conjugations `H R_z(θ) H = R_x(θ)`, `S R_x(θ) S† = R_y(θ)`, and 90-degree axis
    rotation by `S`.
-3. **Global-phase invariance (`measureProb_eval_smul_unit`, `measureProb_run_smul_unit`,
-   `projProb_smul_unit`):**
-   Multiplying a circuit unitary by any unit scalar `z` (`‖z‖ = 1`) preserves `measureProb` and
-   `FiniteField.projProb` identically.
-4. **Euler decompositions and axis conjugation (`su2_factor_globalPhase`, `su2_euler_zyz`,
+3. **Euler decompositions and axis conjugation (`su2_factor_globalPhase`, `su2_euler_zyz`,
    `su2_eq_rotAxis_Icc`, `su2_exists_conj_axes`, `su2_euler_orthAxes`):**
    Every `U : Gate 1` factors as a global phase times an `SU(2)` matrix (`det = 1`), admits a
-   `Z–Y–Z` Euler decomposition and an axis-angle representation with `θ ∈ [0, 2π]`, and any
-   orthonormal pair of axes `(n, m)` in `ℝ³` is `SU(2)`-conjugate to `(e_z, e_y)`, giving Euler
-   decompositions along arbitrary orthogonal axes.
-5. **Operator norm and Dawson–Nielsen commutator factorization (`norm_rotAxis_sub_one`,
+   `Z–Y–Z` Euler decomposition ([Nielsen & Chuang][NielsenChuang2010], Section 4.2, Theorem 4.1)
+   and an axis-angle representation with `θ ∈ [0, 2π]`, and any orthonormal pair of axes `(n, m)`
+   in `ℝ³` is `SU(2)`-conjugate to `(e_z, e_y)`, giving Euler decompositions along arbitrary
+   orthogonal axes.
+4. **Operator norm and Dawson–Nielsen commutator factorization (`norm_rotAxis_sub_one`,
    `su2_commutator_factor`):**
    Under `Matrix.Norms.L2Operator`, `‖rotAxis n hn θ - 1‖ = 2 |sin(θ / 4)|`, and every `U ∈ SU(2)`
-   factors as a group commutator `U = V W V† W†` with `V, W ∈ SU(2)` and
-   `‖V - 1‖, ‖W - 1‖ ≤ √‖U - 1‖`.
+   factors as a balanced group commutator `U = V W V† W†` with `V, W ∈ SU(2)` and
+   `‖V - 1‖, ‖W - 1‖ ≤ √‖U - 1‖` ([Dawson & Nielsen][DawsonNielsen2006], Section 4.1).
 
 ## Main definitions
 
@@ -75,9 +70,6 @@ register gate type `Cslib.Quantum.Gate 1 = Matrix.unitaryGroup (Fin 1 → Bool) 
   `Cslib.Quantum.Synthesis.hadamard_conj_rotZ`, `Cslib.Quantum.Synthesis.phaseS_conj_rotX`,
   `Cslib.Quantum.Synthesis.phaseS_conj_rotAxis`, `Cslib.Quantum.Synthesis.star_phaseS_eq`:
   exact Clifford+T rotation bridges.
-* `Cslib.Quantum.Synthesis.measureProb_eval_smul_unit`,
-  `Cslib.Quantum.Synthesis.measureProb_run_smul_unit`,
-  `Cslib.Quantum.Synthesis.projProb_smul_unit`: global-phase invariance of measurements.
 * `Cslib.Quantum.Synthesis.su2_factor_globalPhase`,
   `Cslib.Quantum.Synthesis.su2_euler_zyz_of_det_one`, `Cslib.Quantum.Synthesis.su2_euler_zyz`,
   `Cslib.Quantum.Synthesis.su2_eq_rotAxis_Icc`, `Cslib.Quantum.Synthesis.su2_exists_conj_axes`,
@@ -88,8 +80,10 @@ register gate type `Cslib.Quantum.Gate 1 = Matrix.unitaryGroup (Fin 1 → Bool) 
 
 ## References
 
+* [C. M. Dawson, M. A. Nielsen, *The Solovay–Kitaev algorithm*][DawsonNielsen2006], Section 4.1
+  ("Balanced commutators in `SU(2)`", `arXiv:quant-ph/0505030v2`).
 * [M. A. Nielsen, I. L. Chuang, *Quantum Computation and Quantum Information*][NielsenChuang2010],
-  Section 4.2 and Appendix 3.
+  Section 4.2, Theorem 4.1.
 -/
 
 public section
@@ -111,17 +105,11 @@ private lemma bit1_eq_self (x : Fin 1 → Bool) : bit1 (x 0) = x := by
 private lemma fin1_eq_iff (y x : Fin 1 → Bool) : y = x ↔ y 0 = x 0 :=
   ⟨fun h => congrFun h 0, fun h => funext fun i => by rw [Fin.eq_zero i, h]⟩
 
-private lemma gate_mul_star (U : Gate 1) : U * star U = 1 :=
-  Subtype.ext (Matrix.mem_unitaryGroup_iff.mp U.property)
-
-private lemma gate_star_mul (U : Gate 1) : star U * U = 1 :=
-  Subtype.ext (Matrix.mem_unitaryGroup_iff'.mp U.property)
-
 private lemma conj_mul_gate (S A B : Gate 1) :
     S * (A * B) * star S = (S * A * star S) * (S * B * star S) := by
   calc
     S * (A * B) * star S = S * A * (1 * B) * star S := by simp only [one_mul, mul_assoc]
-    _ = S * A * (star S * S * B) * star S := by rw [gate_star_mul S]
+    _ = S * A * (star S * S * B) * star S := by rw [Unitary.star_mul_self S]
     _ = (S * A * star S) * (S * B * star S) := by simp only [mul_assoc]
 
 private lemma conj_star_gate (S A : Gate 1) :
@@ -189,7 +177,7 @@ private lemma norm_det_gate (U : Gate 1) :
     ‖Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)‖ = 1 := by
   have hmul : Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
       star (Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) = 1 := by
-    rw [← det_gate_star, ← det_gate_mul, gate_mul_star U]
+    rw [← det_gate_star, ← det_gate_mul, Unitary.mul_star_self U]
     exact Matrix.det_one
   have hsq : ‖Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)‖ ^ 2 = 1 := by
     have hnorm : ((‖Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)‖ ^ 2 : ℝ) : ℂ) = 1 := by
@@ -303,6 +291,12 @@ private lemma cos_eq_cos_sq_sub_sin_sq_half (φ : ℝ) :
   have h := Real.cos_two_mul (φ / 2)
   rw [mul_div_cancel₀ φ two_ne_zero] at h
   linarith [Real.cos_sq_add_sin_sq (φ / 2)]
+
+private lemma cos_half_eq_one_sub_two_sin_sq (θ : ℝ) :
+    Real.cos (θ / 2) = 1 - 2 * Real.sin (θ / 4) ^ 2 := by
+  have h := cos_eq_cos_sq_sub_sin_sq_half (θ / 2)
+  rw [show θ / 2 / 2 = θ / 4 by ring] at h
+  linarith [Real.cos_sq_add_sin_sq (θ / 4)]
 
 private lemma sin_eq_two_sin_cos_half (φ : ℝ) :
     Real.sin φ = 2 * Real.sin (φ / 2) * Real.cos (φ / 2) := by
@@ -560,7 +554,7 @@ theorem rotAxis_add (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (
 theorem rotAxis_neg (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (θ : ℝ) :
     rotAxis n hn (-θ) = (rotAxis n hn θ)⁻¹ := by
   rw [← star_rotAxis n hn θ]
-  exact eq_inv_of_mul_eq_one_left (gate_star_mul _)
+  exact eq_inv_of_mul_eq_one_left (Unitary.star_mul_self _)
 
 theorem det_rotAxis (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (θ : ℝ) :
     Matrix.det (rotAxis n hn θ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 := by
@@ -594,21 +588,21 @@ theorem phaseT_eq_globalPhase_rotZ :
     congr 1
     push_cast; ring
 
-/-- `FiniteField.phaseS` equals `R_z(π / 2)` up to the global phase `exp(i π / 4)`. -/
+/-- `Gate.phaseS` equals `R_z(π / 2)` up to the global phase `exp(i π / 4)`. -/
 theorem phaseS_eq_globalPhase_rotZ :
-    (FiniteField.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
+    (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
       Complex.exp (Complex.I * (Real.pi / 4)) •
         (rotZ (Real.pi / 2) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
   apply ext_fin1_bool
-  · simp only [FiniteField.phaseS_apply, Matrix.smul_apply, smul_eq_mul, rotZ_apply, bit1,
+  · simp only [Gate.phaseS_apply, Matrix.smul_apply, smul_eq_mul, rotZ_apply, bit1,
       Bool.false_eq_true, ↓reduceIte, ← Complex.exp_add]
     have h0 : Complex.I * ((Real.pi : ℂ) / 4) + -(Complex.I * (((Real.pi / 2 : ℝ) : ℂ) / 2)) =
         0 := by
       push_cast; ring
     rw [h0, Complex.exp_zero]
-  · simp [FiniteField.phaseS_apply, bit1]
-  · simp [FiniteField.phaseS_apply, bit1]
-  · simp only [FiniteField.phaseS_apply, Matrix.smul_apply, smul_eq_mul, rotZ_apply, bit1,
+  · simp [Gate.phaseS_apply, bit1]
+  · simp [Gate.phaseS_apply, bit1]
+  · simp only [Gate.phaseS_apply, Matrix.smul_apply, smul_eq_mul, rotZ_apply, bit1,
       ↓reduceIte, ← Complex.exp_add]
     have hpi : Complex.I * ((Real.pi : ℂ) / 4) + Complex.I * (((Real.pi / 2 : ℝ) : ℂ) / 2) =
         Complex.I * ((Real.pi / 2 : ℝ) : ℂ) := by
@@ -636,17 +630,17 @@ theorem hadamard_conj_rotZ (θ : ℝ) :
 /-- Conjugating `R_n(θ)` by `S = diag(1, i)` rotates the axis by 90 degrees about `Z`:
 `S R_(n₀, n₁, n₂)(θ) S† = R_(-n₁, n₀, n₂)(θ)`. -/
 theorem phaseS_conj_rotAxis (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1) (θ : ℝ) :
-    FiniteField.phaseS * rotAxis n hn θ * star FiniteField.phaseS =
+    Gate.phaseS * rotAxis n hn θ * star Gate.phaseS =
       rotAxis ![-(n 1), n 0, n 2] (by
         simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
         linarith) θ := by
   apply Subtype.ext
   rw [Submonoid.coe_mul, Submonoid.coe_mul]
-  change ((FiniteField.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
+  change ((Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
       (rotAxis n hn θ : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) *
-      star (FiniteField.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) = _
+      star (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)) = _
   apply ext_fin1_bool <;>
-    simp only [matrix_mul_apply_fin1, Matrix.star_apply, FiniteField.phaseS_apply, rotAxis_apply,
+    simp only [matrix_mul_apply_fin1, Matrix.star_apply, Gate.phaseS_apply, rotAxis_apply,
       bit1, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, Matrix.cons_val_zero,
       Matrix.cons_val_one, Matrix.cons_val, mul_zero, zero_mul, add_zero, zero_add, star_one,
       star_zero, Complex.star_def, Complex.conj_I, Complex.ofReal_neg]
@@ -658,7 +652,7 @@ theorem phaseS_conj_rotAxis (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 
 
 /-- `S R_x(θ) S† = R_y(θ)`. -/
 theorem phaseS_conj_rotX (θ : ℝ) :
-    FiniteField.phaseS * rotX θ * star FiniteField.phaseS = rotY θ := by
+    Gate.phaseS * rotX θ * star Gate.phaseS = rotY θ := by
   rw [rotX_eq_rotAxis, phaseS_conj_rotAxis, rotY_eq_rotAxis]
   congr 1
   funext i
@@ -666,55 +660,14 @@ theorem phaseS_conj_rotX (θ : ℝ) :
 
 /-- `S† = S Z` (so `S†` is a length-2 product in Clifford+T). -/
 theorem star_phaseS_eq :
-    star FiniteField.phaseS = FiniteField.phaseS * Gate.pauliZ := by
+    star Gate.phaseS = Gate.phaseS * Gate.pauliZ := by
   apply Subtype.ext
   rw [Submonoid.coe_mul]
-  change star (FiniteField.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = _
+  change star (Gate.phaseS : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = _
   apply ext_fin1_bool <;>
-    simp [matrix_mul_apply_fin1, Matrix.star_apply, FiniteField.phaseS_apply, bit1]
+    simp [matrix_mul_apply_fin1, Matrix.star_apply, Gate.phaseS_apply, bit1]
 
-/-! ### 3. Global-phase invariance for `measureProb` and `projProb` -/
-
-private lemma eval_eq_smul_of_matrix_eq_smul {n : ℕ} {C₁ C₂ : Circuit n} {z : ℂ}
-    (h : (C₁.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
-      z • (C₂.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
-    (ψ : Qubits n) :
-    C₁.eval ψ = z • C₂.eval ψ := by
-  ext y
-  simp only [Circuit.eval, unitaryEquiv_apply, WithLp.ofLp_smul, Pi.smul_apply, h,
-    Matrix.smul_mulVec]
-
-/-- Global-phase invariance of `measureProb` under `Circuit.eval`. -/
-theorem measureProb_eval_smul_unit {n : ℕ} {C₁ C₂ : Circuit n} {z : ℂ} (hz : ‖z‖ = 1)
-    (h : (C₁.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
-      z • (C₂.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
-    (ψ : Qubits n) (S : Finset (Fin n → Bool)) :
-    measureProb (C₁.eval ψ) S = measureProb (C₂.eval ψ) S := by
-  rw [eval_eq_smul_of_matrix_eq_smul h ψ, measureProb_smul, hz, one_pow, one_mul]
-
-/-- Global-phase invariance of `measureProb` under `Circuit.run`. -/
-theorem measureProb_run_smul_unit {n : ℕ} {C₁ C₂ : Circuit n} {z : ℂ} (hz : ‖z‖ = 1)
-    (h : (C₁.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
-      z • (C₂.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
-    (x : Fin n → Bool) (S : Finset (Fin n → Bool)) :
-    measureProb (C₁.run x) S = measureProb (C₂.run x) S :=
-  measureProb_eval_smul_unit hz h (ket x) S
-
-/-- Global-phase invariance of `FiniteField.projProb`. -/
-theorem projProb_smul_unit {n : ℕ} {C₁ C₂ : Circuit n} {z : ℂ} (hz : ‖z‖ = 1)
-    (h : (C₁.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
-      z • (C₂.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
-    (x : Fin n → Bool) (O : Finset (Fin n)) (target : Fin n → Bool) :
-    FiniteField.projProb C₁ x O target = FiniteField.projProb C₂ x O target := by
-  rw [FiniteField.projProb_eq_sum_norm_sq, FiniteField.projProb_eq_sum_norm_sq]
-  congr 1
-  refine Finset.sum_congr rfl fun y _ => ?_
-  split_ifs
-  · rw [Circuit.run, Circuit.run, eval_eq_smul_of_matrix_eq_smul h (ket x), WithLp.ofLp_smul,
-      Pi.smul_apply, norm_smul, hz, one_mul]
-  · rfl
-
-/-! ### 4. `SU(2)` Euler decompositions and axis-angle conjugation -/
+/-! ### 3. `SU(2)` Euler decompositions and axis-angle conjugation -/
 
 /-- Every single-qubit gate `U : Gate 1` factors as a global phase times an `SU(2)` gate
 (`det V = 1`). -/
@@ -769,75 +722,48 @@ theorem su2_euler_zyz_of_det_one {U : Gate 1}
     rw [← Complex.normSq_eq_norm_sq, ← Complex.normSq_eq_norm_sq, Complex.normSq_apply,
       Complex.normSq_apply]
     linarith
-  have ha_le : ‖a‖ ≤ 1 := by nlinarith [norm_nonneg a, norm_nonneg b]
-  have ha_mem : ‖a‖ ∈ Set.Icc (-1 : ℝ) 1 := ⟨by linarith [norm_nonneg a], ha_le⟩
+  have ha_mem : ‖a‖ ∈ Set.Icc (-1 : ℝ) 1 :=
+    ⟨by linarith [norm_nonneg a], by nlinarith [norm_nonneg a, norm_nonneg b]⟩
   set β : ℝ := 2 * Real.arccos ‖a‖
   set α : ℝ := -(a.arg + (-b).arg)
   set γ : ℝ := -(a.arg - (-b).arg)
   have hcosβ : Real.cos (β / 2) = ‖a‖ := by
-    have h : β / 2 = Real.arccos ‖a‖ := by ring
-    rw [h, Real.cos_arccos ha_mem.1 ha_mem.2]
+    rw [mul_div_cancel_left₀ _ two_ne_zero, Real.cos_arccos ha_mem.1 ha_mem.2]
   have hsinβ : Real.sin (β / 2) = ‖b‖ := by
-    have h : β / 2 = Real.arccos ‖a‖ := by ring
-    rw [h, Real.sin_arccos]
-    have hsub : 1 - ‖a‖ ^ 2 = ‖b‖ ^ 2 := by linarith
-    rw [hsub, Real.sqrt_sq (norm_nonneg b)]
-  have harg_a : (‖a‖ : ℂ) * Complex.exp (Complex.I * (a.arg : ℂ)) = a := by
-    rw [mul_comm Complex.I]
-    exact Complex.norm_mul_exp_arg_mul_I a
-  have harg_b : (‖b‖ : ℂ) * Complex.exp (Complex.I * ((-b).arg : ℂ)) = -b := by
-    rw [← norm_neg b, mul_comm Complex.I]
-    exact Complex.norm_mul_exp_arg_mul_I (-b)
-  have harg_a_star : (‖a‖ : ℂ) * Complex.exp (-(Complex.I * (a.arg : ℂ))) = star a := by
-    have h := congrArg (starRingEnd ℂ) harg_a
+    rw [mul_div_cancel_left₀ _ two_ne_zero, Real.sin_arccos,
+      show 1 - ‖a‖ ^ 2 = ‖b‖ ^ 2 by linarith, Real.sqrt_sq (norm_nonneg b)]
+  have harg (z : ℂ) : (‖z‖ : ℂ) * Complex.exp (Complex.I * (z.arg : ℂ)) = z := by
+    rw [mul_comm Complex.I]; exact Complex.norm_mul_exp_arg_mul_I z
+  have harg_star (z : ℂ) : (‖z‖ : ℂ) * Complex.exp (-(Complex.I * (z.arg : ℂ))) = star z := by
+    have h := congrArg (starRingEnd ℂ) (harg z)
     simp only [map_mul, Complex.conj_ofReal, ← Complex.exp_conj, Complex.conj_I, neg_mul] at h
     simpa only [Complex.star_def] using h
-  have harg_b_star : (‖b‖ : ℂ) * Complex.exp (-(Complex.I * ((-b).arg : ℂ))) = -star b := by
-    have h := congrArg (starRingEnd ℂ) harg_b
-    simp only [map_mul, map_neg, Complex.conj_ofReal, ← Complex.exp_conj, Complex.conj_I,
-      neg_mul] at h
-    simpa only [Complex.star_def] using h
-  refine ⟨α, β, γ, ?_⟩
-  apply Subtype.ext
+  refine ⟨α, β, γ, Subtype.ext ?_⟩
   rw [Submonoid.coe_mul, Submonoid.coe_mul]
-  apply ext_fin1_bool
-  · simp only [matrix_mul_apply_fin1, rotZ_apply, rotY_apply, bit1, Bool.false_eq_true,
-      Bool.true_eq_false, ↓reduceIte, mul_zero, zero_mul, zero_add, hcosβ]
-    rw [mul_right_comm, ← Complex.exp_add]
-    have hexp : -(Complex.I * ((α : ℂ) / 2)) + -(Complex.I * ((γ : ℂ) / 2)) =
-        Complex.I * (a.arg : ℂ) := by
-      simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]
-      ring
-    rw [hexp, mul_comm (Complex.exp _) (‖a‖ : ℂ)]
-    exact harg_a.symm
-  · simp only [matrix_mul_apply_fin1, rotZ_apply, rotY_apply, bit1, Bool.false_eq_true,
-      Bool.true_eq_false, ↓reduceIte, mul_zero, zero_mul, add_zero, zero_add, hsinβ]
-    rw [mul_neg, neg_mul, mul_right_comm, ← Complex.exp_add]
-    have hexp : -(Complex.I * ((α : ℂ) / 2)) + Complex.I * ((γ : ℂ) / 2) =
-        Complex.I * ((-b).arg : ℂ) := by
-      simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]
-      ring
-    rw [hexp, mul_comm (Complex.exp _) (‖b‖ : ℂ), harg_b, neg_neg]
-  · simp only [matrix_mul_apply_fin1, rotZ_apply, rotY_apply, bit1, Bool.false_eq_true,
-      Bool.true_eq_false, ↓reduceIte, mul_zero, zero_mul, add_zero, zero_add, hsinβ, hc]
-    rw [mul_right_comm, ← Complex.exp_add]
-    have hexp : Complex.I * ((α : ℂ) / 2) + -(Complex.I * ((γ : ℂ) / 2)) =
-        -(Complex.I * ((-b).arg : ℂ)) := by
-      simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]
-      ring
-    rw [hexp, mul_comm (Complex.exp _) (‖b‖ : ℂ)]
-    exact harg_b_star.symm
-  · simp only [matrix_mul_apply_fin1, rotZ_apply, rotY_apply, bit1, Bool.false_eq_true,
-      Bool.true_eq_false, ↓reduceIte, mul_zero, zero_mul, add_zero, hcosβ, hd]
-    rw [mul_right_comm, ← Complex.exp_add]
-    have hexp : Complex.I * ((α : ℂ) / 2) + Complex.I * ((γ : ℂ) / 2) =
-        -(Complex.I * (a.arg : ℂ)) := by
-      simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]
-      ring
-    rw [hexp, mul_comm (Complex.exp _) (‖a‖ : ℂ)]
-    exact harg_a_star.symm
+  apply ext_fin1_bool <;>
+    simp only [matrix_mul_apply_fin1, rotZ_apply, rotY_apply, bit1, Bool.false_eq_true,
+      Bool.true_eq_false, ↓reduceIte, mul_zero, zero_mul, add_zero, zero_add, hcosβ, hsinβ, hc, hd]
+  · rw [mul_right_comm, ← Complex.exp_add, show -(Complex.I * ((α : ℂ) / 2)) +
+      -(Complex.I * ((γ : ℂ) / 2)) = Complex.I * (a.arg : ℂ) by
+        simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]; ring,
+      mul_comm (Complex.exp _) (‖a‖ : ℂ)]
+    exact (harg a).symm
+  · rw [mul_neg, neg_mul, mul_right_comm, ← Complex.exp_add, show -(Complex.I * ((α : ℂ) / 2)) +
+      Complex.I * ((γ : ℂ) / 2) = Complex.I * ((-b).arg : ℂ) by
+        simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]; ring,
+      mul_comm (Complex.exp _) (‖b‖ : ℂ), ← norm_neg b, harg (-b), neg_neg]
+  · rw [mul_right_comm, ← Complex.exp_add, show Complex.I * ((α : ℂ) / 2) +
+      -(Complex.I * ((γ : ℂ) / 2)) = -(Complex.I * ((-b).arg : ℂ)) by
+        simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]; ring,
+      mul_comm (Complex.exp _) (‖b‖ : ℂ), ← norm_neg b, harg_star (-b), star_neg]
+  · rw [mul_right_comm, ← Complex.exp_add, show Complex.I * ((α : ℂ) / 2) +
+      Complex.I * ((γ : ℂ) / 2) = -(Complex.I * (a.arg : ℂ)) by
+        simp only [α, γ, Complex.ofReal_neg, Complex.ofReal_add, Complex.ofReal_sub]; ring,
+      mul_comm (Complex.exp _) (‖a‖ : ℂ)]
+    exact (harg_star a).symm
 
-/-- **`Z–Y–Z` Euler decomposition of `U(2)`:** every single-qubit gate `U : Gate 1` factors as
+/-- **`Z–Y–Z` Euler decomposition of `U(2)`** ([Nielsen & Chuang][NielsenChuang2010],
+Section 4.2, Theorem 4.1): every single-qubit gate `U : Gate 1` factors as
 `e^{i φ} R_z(α) R_y(β) R_z(γ)`. -/
 theorem su2_euler_zyz (U : Gate 1) :
     ∃ φ α β γ : ℝ,
@@ -855,6 +781,8 @@ theorem su2_eq_rotAxis_Icc {U : Gate 1}
       0 ≤ θ ∧ θ ≤ 2 * Real.pi ∧ U = rotAxis n hn θ := by
   set a := (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (bit1 false) (bit1 false)
   set b := (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (bit1 false) (bit1 true)
+  have hff : (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (bit1 false) (bit1 false) = a := rfl
+  have hft : (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (bit1 false) (bit1 true) = b := rfl
   obtain ⟨hd, hc, hnorm⟩ := su2_entries hU
   change (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (bit1 true) (bit1 true) = star a at hd
   change (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (bit1 true) (bit1 false) = -star b at hc
@@ -873,69 +801,31 @@ theorem su2_eq_rotAxis_Icc {U : Gate 1}
   · have hzero : a.im = 0 ∧ b.re = 0 ∧ b.im = 0 := by
       rw [hs, zero_pow two_ne_zero] at hsin_sq
       refine ⟨by nlinarith, by nlinarith, by nlinarith⟩
-    refine ⟨![0, 0, 1], by norm_num, θ, hθ0, hθpi, ?_⟩
-    apply Subtype.ext
-    apply ext_fin1_bool
-    · change a = _
-      simp only [rotAxis_apply, bit1, ↓reduceIte, hs, Complex.ofReal_zero, mul_zero, zero_mul,
-        sub_zero, hcos]
-      apply Complex.ext <;> simp [hzero.1]
-    · change b = _
-      simp only [rotAxis_apply, bit1, Bool.false_eq_true, ↓reduceIte, hs, Complex.ofReal_zero,
-        mul_zero, zero_mul]
-      apply Complex.ext <;> simp [hzero.2.1, hzero.2.2]
-    · rw [hc]
-      simp only [rotAxis_apply, bit1, Bool.true_eq_false, ↓reduceIte, hs, Complex.ofReal_zero,
-        mul_zero, zero_mul]
-      apply Complex.ext <;> simp [hzero.2.1, hzero.2.2]
-    · rw [hd]
-      simp only [rotAxis_apply, bit1, ↓reduceIte, hs, Complex.ofReal_zero, mul_zero, zero_mul,
-        sub_zero, hcos]
-      apply Complex.ext <;> simp [hzero.1]
+    refine ⟨![0, 0, 1], by norm_num, θ, hθ0, hθpi, Subtype.ext ?_⟩
+    rw [rotAxis_coe, hs, Complex.ofReal_zero, mul_zero, zero_smul, sub_zero, hcos]
+    apply ext_fin1_bool <;>
+      simp only [hff, hft, hc, hd, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, ↓reduceIte,
+        mul_one, mul_zero,
+        show bit1 false ≠ bit1 true by decide,
+        show bit1 true ≠ bit1 false by decide] <;>
+      exact Complex.ext (by simp [hzero.2.1]) (by simp [hzero.1, hzero.2.2])
   · set s := Real.sin (θ / 2)
     set n : Fin 3 → ℝ := ![-b.im / s, -b.re / s, -a.im / s]
     have hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^ 2 = 1 := by
       simp only [n, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
       field_simp [hs]
       linarith [hsin_sq]
-    refine ⟨n, hn, θ, hθ0, hθpi, ?_⟩
-    apply Subtype.ext
-    apply ext_fin1_bool
-    · change a = _
-      simp only [rotAxis_apply, bit1, Bool.false_eq_true, ↓reduceIte, hcos, n, Matrix.cons_val]
+    refine ⟨n, hn, θ, hθ0, hθpi, Subtype.ext ?_⟩
+    apply ext_fin1_bool <;>
+      simp only [hff, hft, hc, hd, rotAxis_apply, bit1, Bool.false_eq_true, Bool.true_eq_false,
+        ↓reduceIte, hcos, n, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] <;>
       apply Complex.ext <;>
-        simp only [Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im,
-          Complex.ofReal_re, Complex.ofReal_im, Complex.I_re, Complex.I_im, mul_zero, zero_mul,
-          sub_zero, zero_add, one_mul, show Real.sin (θ / 2) = s from rfl]
-      field_simp [hs]; ring
-    · change b = _
-      simp only [rotAxis_apply, bit1, Bool.false_eq_true, ↓reduceIte, n, Matrix.cons_val_zero,
-        Matrix.cons_val_one]
-      apply Complex.ext <;>
-        simp only [Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
-          Complex.neg_re, Complex.neg_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-          Complex.I_im, mul_zero, zero_mul, sub_zero, add_zero, zero_add, neg_zero,
-          show Real.sin (θ / 2) = s from rfl]
-      · field_simp [hs]; ring
-      · field_simp [hs]
-    · rw [hc]
-      simp only [rotAxis_apply, bit1, Bool.true_eq_false, ↓reduceIte, n, Matrix.cons_val_zero,
-        Matrix.cons_val_one]
-      apply Complex.ext <;>
-        simp only [Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im,
-          Complex.neg_re, Complex.neg_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-          Complex.I_im, Complex.star_def, Complex.conj_re, Complex.conj_im, mul_zero, zero_mul,
-          sub_zero, add_zero, zero_add, one_mul, neg_zero, show Real.sin (θ / 2) = s from rfl]
-      · field_simp [hs]; ring
-      · field_simp [hs]
-    · rw [hd]
-      simp only [rotAxis_apply, bit1, ↓reduceIte, hcos, n, Matrix.cons_val]
-      apply Complex.ext <;>
-        simp only [Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im,
-          Complex.neg_re, Complex.neg_im, Complex.ofReal_re, Complex.ofReal_im, Complex.I_re,
-          Complex.I_im, Complex.star_def, Complex.conj_re, Complex.conj_im, mul_zero, zero_mul,
-          sub_zero, zero_add, one_mul, neg_zero, show Real.sin (θ / 2) = s from rfl]
-      field_simp [hs]; ring
+      simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+        Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.ofReal_re, Complex.ofReal_im,
+        Complex.I_re, Complex.I_im, Complex.star_def, Complex.conj_re, Complex.conj_im, mul_zero,
+        zero_mul, sub_zero, add_zero, zero_add, one_mul, neg_zero,
+        show Real.sin (θ / 2) = s from rfl] <;>
+      first | rfl | (field_simp [hs]; ring) | field_simp [hs]
 
 /-! #### Conjugation action of `rotZ` and `rotY` on Pauli vectors -/
 
@@ -1055,15 +945,6 @@ theorem su2_exists_conj_axes {n m : Fin 3 → ℝ}
     dsimp only [V]
     rw [det_gate_mul, det_gate_mul, rotZ_eq_rotAxis, rotY_eq_rotAxis, rotZ_eq_rotAxis,
       det_rotAxis, det_rotAxis, det_rotAxis, mul_one, mul_one]
-  have hV_coe : (V : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
-      (rotZ α : Matrix _ _ ℂ) * (rotY β : Matrix _ _ ℂ) * (rotZ γ : Matrix _ _ ℂ) := by
-    dsimp only [V]
-    simp only [Submonoid.coe_mul]
-  have hV_star : star (V : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
-      star (rotZ γ : Matrix _ _ ℂ) * star (rotY β : Matrix _ _ ℂ) *
-        star (rotZ α : Matrix _ _ ℂ) := by
-    rw [hV_coe]
-    simp only [star_mul, Matrix.mul_assoc]
   have hconj_zyz : ∀ v : Fin 3 → ℝ,
       (V : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) * pauliDot v *
           star (V : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) =
@@ -1072,8 +953,7 @@ theorem su2_exists_conj_axes {n m : Fin 3 → ℝ}
             ((rotZ γ : Matrix _ _ ℂ) * pauliDot v * star (rotZ γ : Matrix _ _ ℂ)) *
             star (rotY β : Matrix _ _ ℂ)) *
           star (rotZ α : Matrix _ _ ℂ) := fun v => by
-    rw [hV_coe, hV_star]
-    simp only [Matrix.mul_assoc]
+    simp only [V, Submonoid.coe_mul, star_mul, Matrix.mul_assoc]
   refine ⟨V, hdetV, fun θ => ?_, fun θ => ?_⟩
   · rw [rotZ_eq_rotAxis]
     refine conj_rotAxis_of_conj_pauliDot (by norm_num) hn ?_ θ
@@ -1088,8 +968,10 @@ theorem su2_exists_conj_axes {n m : Fin 3 → ℝ}
     have hα := Real.cos_sq_add_sin_sq α
     congr 1
     funext i
-    fin_cases i <;> simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
-      zero_mul, one_mul, add_zero, zero_add, hγ_sin, hγ_cos]
+    have hi : i = 0 ∨ i = 1 ∨ i = 2 := by fin_cases i <;> decide
+    rcases hi with rfl | rfl | rfl <;>
+      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val,
+        zero_mul, one_mul, add_zero, zero_add, hγ_sin, hγ_cos]
     · linear_combination (m 0) * hα + Real.cos α * p₀ * hβ - Real.cos α * Real.sin β * hu₂
     · linear_combination (m 1) * hα + Real.sin α * p₀ * hβ - Real.sin α * Real.sin β * hu₂
     · linear_combination p₂ * hβ - Real.cos β * hu₂
@@ -1114,10 +996,10 @@ theorem su2_euler_orthAxes {n m : Fin 3 → ℝ}
     calc
       V * (star V * U * V) * star V
           = (V * star V) * U * (V * star V) := by simp only [mul_assoc]
-      _ = U := by rw [gate_mul_star V, one_mul, mul_one]
+      _ = U := by rw [Unitary.mul_star_self V, one_mul, mul_one]
   rw [← hVU, hU', conj_mul_gate, conj_mul_gate, hVZ α, hVY β, hVZ γ]
 
-/-! ### 5. Operator norm and Dawson–Nielsen exact `SU(2)` commutator factorization -/
+/-! ### 4. Operator norm and Dawson–Nielsen exact `SU(2)` commutator factorization -/
 
 /-- Exact `ℓ²` operator-norm distance from `rotAxis n hn θ` to the identity:
 `‖rotAxis n hn θ - 1‖ = 2 |sin(θ / 4)|`. -/
@@ -1139,12 +1021,7 @@ theorem norm_rotAxis_sub_one (n : Fin 3 → ℝ) (hn : n 0 ^ 2 + n 1 ^ 2 + n 2 ^
     congr 1
     ring
   have htrig : (2 : ℝ) - 2 * Real.cos (θ / 2) = (2 * |Real.sin (θ / 4)|) ^ 2 := by
-    have hcos := Real.cos_two_mul (θ / 4)
-    have h2 : 2 * (θ / 4) = θ / 2 := by ring
-    rw [h2] at hcos
-    have hsq : Real.cos (θ / 2) = 1 - 2 * Real.sin (θ / 4) ^ 2 := by
-      linarith [Real.cos_sq_add_sin_sq (θ / 4)]
-    rw [hsq, mul_pow, sq_abs]
+    rw [cos_half_eq_one_sub_two_sin_sq θ, mul_pow, sq_abs]
     ring
   have hgram : star (U - 1) * (U - 1) =
       (((2 * |Real.sin (θ / 4)|) ^ 2 : ℝ) : ℂ) • (1 : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) := by
@@ -1201,7 +1078,7 @@ private lemma exists_conj_rotAxis {a b : Fin 3 → ℝ}
               rw [hS₁Z θ, star_mul, star_star]
               simp only [mul_assoc]
       _ = S₂ * rotZ θ * star S₂ := by
-              have h1 : star S₁ * S₁ = 1 := gate_star_mul S₁
+              have h1 : star S₁ * S₁ = 1 := Unitary.star_mul_self S₁
               simp only [← mul_assoc]
               rw [show S₂ * star S₁ * S₁ = S₂ * (star S₁ * S₁) by rw [mul_assoc], h1, mul_one,
                 show S₂ * rotZ θ * star S₁ * S₁ = S₂ * rotZ θ * (star S₁ * S₁) by
@@ -1242,9 +1119,12 @@ private lemma norm_conj_sub_one (S U : Gate 1) :
   rw [hrewrite, CStarRing.norm_mul_mem_unitary _ (Unitary.star_mem S.property),
     CStarRing.norm_mem_unitary_mul _ S.property]
 
-/-- **Exact `SU(2)` commutator factorization** ([Nielsen & Chuang][NielsenChuang2010],
-Appendix 3): every `U ∈ SU(2)` factors as a group commutator `U = V * W * star V * star W` with
-`V, W ∈ SU(2)` and `‖V - 1‖ ≤ √‖U - 1‖`, `‖W - 1‖ ≤ √‖U - 1‖`. -/
+/-- **Exact `SU(2)` balanced group-commutator factorization**
+([Dawson & Nielsen][DawsonNielsen2006], Section 4.1, "Balanced commutators in `SU(2)`"): every
+`U ∈ SU(2)` factors as a group commutator `U = V * W * star V * star W` with `V, W ∈ SU(2)` and
+global balanced bounds `‖V - 1‖ ≤ √‖U - 1‖`, `‖W - 1‖ ≤ √‖U - 1‖` (achieving the constant
+`c_gc = 1` globally for all `U ∈ SU(2)`, sharpening the local `c_gc ≈ 1/√2` asymptotic discussion
+in Section 4.1). -/
 theorem su2_commutator_factor {U : Gate 1}
     (hU : Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1) :
     ∃ V W : Gate 1,
@@ -1284,10 +1164,7 @@ theorem su2_commutator_factor {U : Gate 1}
       simp only [rotAxis_apply, bit1, Bool.false_eq_true, ↓reduceIte, Complex.sub_re,
         Complex.mul_re, Complex.I_re, Complex.I_im, Complex.ofReal_re, Complex.ofReal_im,
         zero_mul, mul_zero, sub_zero]
-    have hcosψ : Real.cos (ψ / 2) = 1 - 2 * Real.sin (ψ / 4) ^ 2 := by
-      have h := cos_eq_cos_sq_sub_sin_sq_half (ψ / 2)
-      rw [show ψ / 2 / 2 = ψ / 4 by ring] at h
-      linarith [Real.cos_sq_add_sin_sq (ψ / 4)]
+    have hcosψ := cos_half_eq_one_sub_two_sin_sq ψ
     have hpow4 : Real.sin (φ / 2) ^ 4 = Real.sin (ψ / 4) ^ 2 := by
       rw [show Real.sin (φ / 2) ^ 4 = (Real.sin (φ / 2) ^ 2) ^ 2 by ring, hsinφ2_sq]
     linarith
