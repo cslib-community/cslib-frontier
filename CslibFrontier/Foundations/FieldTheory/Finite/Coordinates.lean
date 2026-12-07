@@ -101,6 +101,14 @@ theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) (u : Fin
 theorem fieldOfBits_nil (B : Basis (Fin n) (ZMod 2) M) : fieldOfBits B [] = 0 := by
   simp [fieldOfBits, ofBits]
 
+/-- Two words of the basis width are equal exactly when they decode to the same element. -/
+theorem fieldOfBits_eq_iff_of_length (B : Basis (Fin n) (ZMod 2) M)
+    {a b : List Bool} (ha : a.length = n) (hb : b.length = n) :
+    fieldOfBits B a = fieldOfBits B b ↔ a = b := by
+  rw [← BitString.ofFn_ofList ha, ← BitString.ofFn_ofList hb,
+    fieldOfBits_ofFn_eq_basisEquivBits_symm, fieldOfBits_ofFn_eq_basisEquivBits_symm,
+    (basisEquivBits B).symm.injective.eq_iff, List.ofFn_injective.eq_iff]
+
 /-- The coordinates of a sum: `listXor` adds coordinate words. -/
 theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List Bool)) :
     fieldOfBits B (listXor n words) = (words.map (fieldOfBits B)).sum := by

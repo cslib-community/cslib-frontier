@@ -2070,6 +2070,14 @@ Marek Chrobak, Howard J. Karloff, Thomas H. Payne, Sundar Vishwanathan.
 *SIAM Journal on Discrete Mathematics* 4(2), 172–181, 1991. https://doi.org/10.1137/0404017 . Bibliographic metadata only; the full text was not inspected in this pass, so no theorem number is cited.
 The manual credits this paper with the `k`-competitiveness of Double Coverage on the line, which secondary sources attribute to it; the local proof uses the standard potential `k·M_min + Σ_{i<j}|s_i - s_j|`.
 
+<a id="chukhin2026"></a>
+## chukhin2026
+
+Nikolai Chukhin, Xin Li, Ivan Mihajlin and Yan Zhong.
+"Breaking the Parity Barrier for Constant-Depth Circuits."
+Electronic Colloquium on Computational Complexity (ECCC), Report TR26-248, Revision 1, December 2026 (initial version by Nikolai Chukhin, October 2026; bibliography key `Chukhin2026`). https://eccc.weizmann.ac.il/report/2026/248/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [MassTransfer.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/MassTransfer.lean), [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean), and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the mass-transfer switching inequality for CNFs and super-parity `AC⁰` lower bounds against trilinear forms.
+
 <a id="chuliu65"></a>
 ## chuliu65
 
@@ -3392,6 +3400,14 @@ The author's page https://www.wisdom.weizmann.ac.il/~oded/foc-drafts.html posts 
 Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
+
+<a id="goldreichtal2018"></a>
+## goldreichtal2018
+
+Oded Goldreich and Avishay Tal.
+"Matrix Rigidity of Random Toeplitz Matrices."
+*Computational Complexity* 27(2), 305–350, 2018 (bibliography key `GoldreichTal2018`). https://doi.org/10.1007/s00037-016-0144-9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean) and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the explicit trilinear form over `𝔽₂` evaluated on Toeplitz/Hankel triples (`goldreichTal`).
 
 <a id="golumbic04"></a>
 ## golumbic04
@@ -5391,6 +5407,14 @@ Xin Li and Yan Zhong.
 *Explicit Directional Affine Extractors and Improved Hardness for Linear Branching Programs*.
 CCC 2024, LIPIcs 300, 10:1–10:14. https://doi.org/10.4230/LIPIcs.CCC.2024.10 ; preprint arXiv:2304.11495.
 Bibliographic metadata checked on 2026-11-11 UTC; secondary search summaries confirm Definition 21 (affine somewhere condenser), Theorem 18, and Lemma 20 in Section 3, while the full primary PDF was not read line by line, so the remaining numbered locators cited in `AffineSource.lean` and `SomewhereCondenser.lean` remain unverified against the typeset CCC version.
+
+<a id="lizhong2026"></a>
+## lizhong2026
+
+Xin Li and Yan Zhong.
+"Short Point Lists for CNFs and Stronger Constant-Depth Circuit Hardness."
+Electronic Colloquium on Computational Complexity (ECCC), Report TR26-261, and preprint arXiv:2610.27127, 2026 (bibliography key `LiZhong2026`). https://eccc.weizmann.ac.il/report/2026/261/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [Decomposition.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/Decomposition.lean), [MassTransfer.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/MassTransfer.lean), [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean), and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the short point-list decomposition for CNFs and the resulting `2^{Ω((n log n)^{1 / (d - 1)})}` depth-`d` `AC⁰` lower bound against the Goldreich–Tal trilinear form.
 
 <a id="ll24"></a>
 ## ll24
@@ -7474,6 +7498,14 @@ Library bibliography key `Ruszinko1994`.
 Inspected the REAL MTA published PDF on 2026-12-01 UTC: §2 (p. 303) defines `r`-cover-free families (without a `|F| ≥ r + 1` requirement) and `T(r, n)`, and eq. (2) (p. 304) quotes D'yachkov–Rykov's upper bound as `log T(r, n) / n ≤ c₃ · log r / r²` for some absolute constant `c₃` and any `n`; §3, Lemma 3.3 (p. 307) gives the set-compression peeling step; and §3, Theorem 3.1, eq. (6) (p. 307; proof pp. 307–308; "for `n` sufficiently large" in Abstract, p. 302 and §2, p. 303) proves `log₂ T(r, n) / n ≤ 8 log₂ r / r²`.
 [SetFamily/CoverFree.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/CoverFree.lean) proves a library-original non-asymptotic explicit-constant bound `(1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S|` (`log₂ |F| / |S| ≤ 64 log₂ r / r²`) for all finite `S`, `2 ≤ r`, and `r ^ 2 ≤ |F|` (`coverFree_groundSet_lower`, where `IsRCoverFree` includes an added `r + 1 ≤ |F|` non-degeneracy guard), together with the singleton boundary counterexample showing `r + 1 ≤ |F|` does not suffice (`coverFree_boundary_counterexample`); it does not formalize Theorem 3.1's `8×` tighter asymptotic constant `8 log₂ r / r²`.
 
+<a id="ruzzo1980"></a>
+## ruzzo1980
+
+Walter L. Ruzzo.
+"Tree-Size Bounded Alternation."
+*Journal of Computer and System Sciences* 21(2), 218–235, 1980 (bibliography key `Ruzzo1980`). https://doi.org/10.1016/0022-0000(80)90036-7 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) for the balanced tree-contraction characterization of `LogCFL` and the inclusion `LogCFL ⊆ AC¹ ⊆ NC²`.
+
 <a id="saglam27"></a>
 ## saglam27
 
@@ -8040,6 +8072,14 @@ Journal of Computer and System Sciences 62(2), 236–266, 2001.
 DOI: [10.1006/jcss.2000.1730](https://doi.org/10.1006/jcss.2000.1730).
 Publisher metadata and abstract checked by the coordinated source pass on 2026-11-02; the proof-route attribution comes from the pinned Lean module.
 
+<a id="sudborough1978"></a>
+## sudborough1978
+
+Ivan Hal Sudborough.
+"On the Tape Complexity of Deterministic Context-Free Languages."
+*Journal of the ACM* 25(3), 405–414, 1978 (bibliography key `Sudborough1978`). https://doi.org/10.1145/322077.322083 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) and [VenkateswaranSAC1.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/VenkateswaranSAC1.lean) for the `AuxPDA(O(log n), poly)` characterization of `LogCFL`.
+
 <a id="suri07"></a>
 ## suri07
 
@@ -8406,6 +8446,14 @@ Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (`nrtv-2007.pd
 
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 133–134 = PDF pp. 154–155): Exercises 5.3–5.5 (spending-constraint utilities for Fisher's model, greedy optimal bundle algorithm, max-flow equilibrium price test and allocation, uniqueness of spending-constraint equilibrium prices, and fixed-point characterization `p = p'` of separable piecewise-linear concave Fisher market equilibria; noting the printed typo `p_{ij}` for `p_j` in Exercise 5.5 on p. 133).
 Formalized in [SpendingConstraint.lean](../CslibFrontier/GameTheory/Market/SpendingConstraint.lean).
+
+<a id="venkateswaran1991"></a>
+## venkateswaran1991
+
+H. Venkateswaran.
+"Properties that Characterize LOGCFL."
+*Journal of Computer and System Sciences* 43(2), 380–404, 1991 (bibliography key `Venkateswaran1991`). https://doi.org/10.1016/0022-0000(91)90020-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) and [VenkateswaranSAC1.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/VenkateswaranSAC1.lean) for the exact characterization `LogCFL = L`-uniform `SAC¹`.
 
 <a id="vetta02"></a>
 ## vetta02
