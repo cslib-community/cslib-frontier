@@ -660,16 +660,11 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
   obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
   have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
   have hf2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h16
-  have hbl₁ := Bool.toNat_le pr.fstBias
-  have hbl₂ := Bool.toNat_le pr.sndBias
-  have d₁ : (2 * pr.fst + pr.fstBias.toNat) >>> 1 = pr.fst := by
-    rw [Nat.shiftRight_eq_div_pow]; omega
-  have d₂ : (2 * pr.snd + pr.sndBias.toNat) >>> 1 = pr.snd := by
-    rw [Nat.shiftRight_eq_div_pow]; omega
-  have d₃ : (2 * pr.fst + pr.fstBias.toNat) &&& 1 = pr.fstBias.toNat := by
-    rw [Nat.and_one_is_mod]; omega
-  have d₄ : (2 * pr.snd + pr.sndBias.toNat) &&& 1 = pr.sndBias.toNat := by
-    rw [Nat.and_one_is_mod]; omega
+  have hshr (v : ℕ) (b : Bool) : (2 * v + b.toNat) >>> 1 = v := by
+    have := Bool.toNat_le b; rw [Nat.shiftRight_eq_div_pow]; omega
+  have hand (v : ℕ) (b : Bool) : (2 * v + b.toNat) &&& 1 = b.toNat := by
+    have := Bool.toNat_le b; rw [Nat.and_one_is_mod]; omega
+  have hbfit (b : Bool) : Fits w b.toNat := hf1.of_le (Bool.toNat_le b)
   have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
     rw [Nat.one_shiftLeft]
     exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
@@ -678,27 +673,36 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
     (toNat_shiftLeft_lt N c).trans_le hNw1
   have g₁ : Fits w pr.fst := Nat.lt_of_lt_of_le hfs.1 (Nat.lt_two_pow_self.le.trans hNw)
   have g₂ : Fits w pr.snd := Nat.lt_of_lt_of_le hfs.2 (Nat.lt_two_pow_self.le.trans hNw)
-  have g₃ := hshl pr.snd hfs.2
-  have g₄ := hshl pr.fst hfs.1
   have g₅ : Fits w (F ^^^ (F &&& 1 <<< pr.snd)) := (andNot_lt _ hFN).trans_le hNw
-  have g₆ := hshl p hpN
   have g₇ : Fits w (p + 2) := Nat.lt_of_lt_of_le (by omega : p + 2 < N + 2)
     (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) hw))
   have g₁₁ : ∀ k : ℕ, Fits w (((r.tt ^^^ r.tt >>> k) &&& 1) <<< N) := fun k => by
     rw [xor_shift_and_one]
     exact hbitN _
-  have hfree : F ^^^ (F &&& 1 <<< pr.snd) = andNot F (2 ^ pr.snd) := by
-    rw [Nat.one_shiftLeft]
-    rfl
   refine WP.exists_execWithin ?_
-  by_cases hrp : r.right = p + 2 <;> by_cases hfp : pr.fst = p <;>
-    simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte] <;>
-    wram_exec [andPins, andMid, andFin, kfst, ksnd, d₁, d₂, d₃, d₄, kF, ktt, kr, kN, ku, hrp,
-      hfp, hf1, hf2, g₁, g₂, g₃, g₄, g₅, g₆, g₇, g₁₁, hbitN] <;>
-    exact ⟨rfl, by wram_simp; exact hfree, by wram_simp; exact Nat.one_shiftLeft p,
-      by wram_simp; rw [xor_shift_and_one, toNat_shiftLeft_eq_affRow]; congr 1
-         first | rw [rowFixArg, ite_eq_left hrp]; rfl | rw [rowFixArg, ite_eq_right hrp]; rfl,
-      by wram_simp; exact Nat.one_shiftLeft _, by wram_simp; exact toNat_shiftLeft_eq_affRow N _⟩
+  unfold andPins
+  refine WP.seq (WP.of_spec_havoc (T := 15)
+    (P := fun y => y.mem = z.mem ∧ y.regs SReg.free = andNot F (2 ^ pr.snd) ∧
+      y.regs SReg.pin₁ = 2 ^ p ∧ y.regs SReg.row₁ = affRow N 0 (rowFixArg r p).1 ∧
+      y.regs q5 = 1 ∧ y.regs q0 = pr.fst ∧ y.regs q1 = pr.snd) ?_ ?_)
+  · refine WP.exists_execWithin ?_
+    by_cases hrp : r.right = p + 2 <;>
+    · wram_exec [andMid, kfst, ksnd, hshr, kF, ktt, kr, kN, ku, hrp,
+        hf1, hf2, g₁, g₂, hshl pr.snd hfs.2, hshl p hpN, g₅, g₇, g₁₁, hbitN]
+      exact ⟨rfl, by wram_simp; rw [Nat.one_shiftLeft]; rfl,
+        by wram_simp; exact Nat.one_shiftLeft p,
+        by wram_simp; rw [xor_shift_and_one, toNat_shiftLeft_eq_affRow]; congr 1
+           simp [rowFixArg, hrp, idx],
+        by wram_simp, by wram_simp, by wram_simp⟩
+  · rintro v m ⟨hm, hF', hp₁, hr₁, hq5, hq0, hq1⟩
+    wram_simp at hm hF' hp₁ hr₁ hq5 hq0 hq1
+    subst hm
+    by_cases hfp : pr.fst = p <;>
+    · simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte]
+      wram_exec [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp, hf1, hbfit,
+        hshl pr.snd hfs.2, hshl pr.fst hfs.1, hbitN]
+      exact ⟨by wram_simp, by wram_simp [hF'], by wram_simp [hp₁], by wram_simp [hr₁],
+        by wram_simp; exact Nat.one_shiftLeft _, by wram_simp; exact toNat_shiftLeft_eq_affRow N _⟩
 
 /-- The family of the Case 5a gate (`exec_andTail`). -/
 private def andTail : Code .standard 48 :=
@@ -883,20 +887,13 @@ private theorem exec_minTail {w N F : ℕ} {r : GateRow} (x : Data 48)
         affRow N 0 (r.tt.testBit (idx true false) == r.tt.testBit (idx true true)) ∧
       y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 := by
     refine WP.exists_execWithin ?_
-    by_cases h2 : 2 ≤ r.left
-    · have hlt : ¬ r.left < 2 := not_lt.2 h2
-      have hv : r.left - 2 < N := by omega
-      have g₇ : Fits w (r.left - 2) := Nat.lt_of_lt_of_le hv (Nat.lt_two_pow_self.le.trans hNw)
-      have g₈ := hshl _ hv
-      rw [ite_eq_left h2]
-      wram_exec [minTail, hN, hF, htt, hl, h1, hlt, hf0, hf2, hf3, g₁, g₂, g₃, g₄, g₅, g₆, g₇, g₈,
-        hand, hxor]
-      exact ⟨rfl, by wram_simp; exact hfree _, by wram_simp; exact Nat.one_shiftLeft _,
-        by wram_simp; rw [hbit, toNat_shiftLeft_eq_affRow], by wram_simp, by wram_simp⟩
-    · have hlt : r.left < 2 := not_le.1 h2
-      have g₈ := hshl 0 hN0
-      rw [ite_eq_right h2]
-      wram_exec [minTail, hN, hF, htt, hl, h1, hlt, hf0, hf2, hf3, g₁, g₂, g₃, g₄, g₅, g₆, g₈,
+    have hv : (if 2 ≤ r.left then r.left - 2 else 0) < N := by split_ifs <;> omega
+    have g₇ : Fits w (r.left - 2) :=
+      Nat.lt_of_lt_of_le (by omega : r.left - 2 < N) (Nat.lt_two_pow_self.le.trans hNw)
+    by_cases h2 : 2 ≤ r.left <;>
+    · have g₈ := hshl _ hv
+      simp only [h2, ↓reduceIte] at g₈ ⊢
+      wram_exec [minTail, hN, hF, htt, hl, h1, h2, hf0, hf2, hf3, g₁, g₂, g₃, g₄, g₅, g₆, g₇, g₈,
         hand, hxor]
       exact ⟨rfl, by wram_simp; exact hfree _, by wram_simp; exact Nat.one_shiftLeft _,
         by wram_simp; rw [hbit, toNat_shiftLeft_eq_affRow], by wram_simp, by wram_simp⟩
@@ -1220,13 +1217,13 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
     omega
   -- a name exists, so the scratch window ends at `12` or later: `4 ≤ w`, and `8 N + 1` fits
   have h4 : 4 ≤ w := haddr.lt_of_pow_le (k := 3) (by omega)
-  have hf8 : Fits w (8 * N + 1) := by
-    rcases Nat.lt_or_ge N 3 with hN3 | hN3
-    · exact haddr.of_le (by omega)
-    · have e₁ : N - 3 < 2 ^ (N - 3) := Nat.lt_two_pow_self
-      have e₂ : 2 ^ (N + 2) = 2 ^ (N - 3) * 32 := by
-        rw [show N + 2 = N - 3 + 5 by omega, Nat.pow_add]
-      exact Fits.mono (show 8 * N + 1 < 2 ^ (N + 2) by rw [e₂]; omega) hw
+  have hf8 : Fits w (8 * N + 1) :=
+    if hN3 : N < 3 then haddr.of_le (by omega)
+    else Fits.mono (by
+      unfold Fits
+      have := Nat.lt_two_pow_self (n := N - 3)
+      rw [show N + 2 = (N - 3) + 5 by omega, Nat.pow_add, show (2 : ℕ) ^ 5 = 32 by decide]
+      omega) hw
   obtain ⟨hNw, -, h16⟩ := widths hw h4
   have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
   -- the name of the output
@@ -1295,23 +1292,20 @@ most `N` pair records, at most one affine representation, one pivot scan and one
 private theorem pFamilyWords_free_lt {N E : ℕ} {P : PackedState}
     (h : andNot P.params (pFstMasks P).1 < 2 ^ N) : (pFamilyWords N E P).free < 2 ^ N := by
   unfold pFamilyWords
-  simp only
+  dsimp only
   by_cases hc : P.out / 2 < 2
-  · simpa only [hc, ↓reduceIte] using h
+  · simp only [hc, ↓reduceIte]; exact h
   simp only [hc, ↓reduceIte]
   by_cases hB : (P.params.testBit (P.out / 2 - 2) || P.gates == 0) = true
-  · simp only [hB, ↓reduceIte]
-    exact andNot_lt _ h
+  · simp only [hB, ↓reduceIte]; exact andNot_lt _ h
   simp only [hB, Bool.false_eq_true, ↓reduceIte]
   by_cases hrow : (P.gates.testBit (P.out / 2 - 2) && rowAndOnPair P (pPairMasks N E P).1
       (P.gateRows.getD (P.out / 2 - 2) ⟨0, 0, 0⟩)) = true
   · simp only [hrow, ↓reduceIte]
-    generalize pFindPair N _ P = o
-    rcases o with _ | pr
+    cases pFindPair N _ P
     · exact h
     · exact andNot_lt _ h
-  · simp only [hrow, Bool.false_eq_true, ↓reduceIte]
-    exact andNot_lt _ h
+  · simp only [hrow, Bool.false_eq_true, ↓reduceIte]; exact andNot_lt _ h
 
 /-- **The family on the Word-RAM.** With the base address, the name bound and the numbers of
 equation words and parameter rows in `SReg.base`, `SReg.argN`, `SReg.numE`, `SReg.numIn`, on the
@@ -1365,8 +1359,10 @@ theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
   have hfree : y.regs SReg.free = (pFamilyWords N E P).free := congrArg FamilyWords.free W
   -- the bias mask of every family is `(pFstMasks P).2`
   have hX : y.regs SReg.fixed = (pFstMasks P).2 := (congrArg FamilyWords.fixed W).trans (by
-    simp only [pFamilyWords]
-    split_ifs <;> (try split) <;> rfl)
+    unfold pFamilyWords
+    dsimp only
+    simp only [apply_ite FamilyWords.fixed]
+    repeat' first | rfl | split)
   refine ⟨y, (e₁.seq (e₂.seq e)).mono ?_, I, fun c hc => by rw [fy c hc, m₂, m₁], W,
     hfree ▸ pFamilyWords_free_lt (andNot_lt (pFstMasks P).1 hP.params_lt), hX ▸ lX, l₁, l₂, kb,
     kN, kE, kn⟩
