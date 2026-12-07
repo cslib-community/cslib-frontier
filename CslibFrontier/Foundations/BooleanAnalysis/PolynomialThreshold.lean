@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import CslibFrontier.Foundations.LinearAlgebra.ThresholdMoments
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -91,11 +92,6 @@ open Finset
 open scoped BigOperators
 
 variable {ι : Type*}
-
-/-- Where `f`, read as signs, times `p` is nonnegative, it is `|p|`. -/
-theorem signVal_mul_eq_abs {f : (ι → Bool) → Bool} {p : (ι → Bool) → ℝ}
-    (hp : ∀ x, 0 ≤ signVal (f x) * p x) (x : ι → Bool) : signVal (f x) * p x = |p x| := by
-  rw [← abs_of_nonneg (hp x), abs_mul, abs_signVal, one_mul]
 
 variable [Fintype ι] [DecidableEq ι]
 
@@ -220,16 +216,12 @@ theorem IsPTFOn.eq_of_fourierCoeff_eq {T : Finset (Finset ι)} {f g : (ι → Bo
       fourierCoeff (fun x => signVal (f x)) S) :
     g = f := by
   obtain ⟨p, hpT, hp⟩ := hf
-  have hle (x : ι → Bool) : signVal (g x) * p x ≤ signVal (f x) * p x := by
-    simpa only [signVal_mul_eq_abs (fun x => (hp x).le) x, abs_mul, abs_signVal, one_mul] using
-      le_abs_self (signVal (g x) * p x)
+  apply eq_of_sum_signVal_mul_eq hp
   have heq : 𝔼 x, signVal (g x) * p x = 𝔼 x, signVal (f x) * p x := by
     simp only [expect_mul_eq_sum_of_fourierCoeff_eq_zero hpT]
     exact sum_congr rfl fun S hS => by rw [hfg S hS]
-  funext x
-  by_contra hx
-  refine (expect_lt_expect (fun y _ => hle y) ⟨x, mem_univ x, ?_⟩).ne heq
-  simpa only [Bool.eq_not_of_ne hx, signVal_not, neg_mul] using neg_lt_self (hp x)
+  simpa only [Fintype.card_mul_expect] using
+    congrArg (fun z : ℝ => (Fintype.card (ι → Bool) : ℝ) * z) heq
 
 /-- **Chow's theorem for polynomial threshold functions of degree at most `k`**: such a function
 is determined, among all Boolean functions, by its Fourier coefficients of degree at most `k`; at

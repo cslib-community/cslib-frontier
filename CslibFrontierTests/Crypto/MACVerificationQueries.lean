@@ -44,6 +44,8 @@ witnesses:
 * **Key-indexed freshness:** a signing reply replayed under its original key is old, and the same
   accepted reply under a different key is fresh, even when the sampled key values coincide.
   The first-win observer skips the replay and retains the first of two winning slots.
+  The fixed-slot reduction rejects a fresh invalid tag and credits the cross-slot replay only
+  when the challenger serves the winning slot.
 * **PRF MAC instantiation:** `PseudorandomFunction.sufCmaVq_prfMAC`,
   `succProbability_sufCmaVqGame_prfMAC_le`, and `MACScheme.sufCmaVq_iff_sufCma`.
 -/
@@ -320,6 +322,19 @@ example :
   simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
   simp [OracleComp.replicateFin_eq_pi, replayAtKey, firstWinVqOracle, vqOracle,
     vqOracleWithFreshness, Signer.ofSign, freshPair, runWith_norm, pmf_norm]
+
+example (slot : Fin 2) :
+    (vqForgeExperiment (((), ·) <$> (pure () : ProbComp Unit))
+      (Signer.ofSign fun _ _ => pure true) (fun () _ _ tag => tag) (fun () => do
+        let localKeys ← ProbOracleComp.sample (OracleComp.replicateFin 1 (pure ()))
+        multiKeyVqToSingleForgerAt slot localKeys (fun _ _ => pure true) (fun _ _ tag => tag)
+          (do
+            let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
+            replayAtKey 1))).eval = PMF.pure (decide (slot = 1)) := by
+  rw [eval_vqForgeExperiment_multiKeyVqToSingleForgerAt]
+  simp only [multiKeyVqSlotExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, slotVqOracle, vqOracle, Signer.ofSign,
+    freshPair, runWith_norm, pmf_norm, eq_comm (a := (1 : Fin 2))]
 
 /-! ### Asymptotic client instantiations -/
 
