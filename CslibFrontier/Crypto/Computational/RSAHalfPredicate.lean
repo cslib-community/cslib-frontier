@@ -48,8 +48,6 @@ a query bound.
 
 ## Main results
 
-* `Cslib.Crypto.rsaHalfGame_eq`: `rsaHalfGame` expanded over `gen n` and uniform `Fin desc.modulus`.
-
 * `Cslib.Crypto.lsbRecover_map_decide_lt_two_mul`: part (a), for odd `N ≤ 2 ^ m`, the half
   predicate at `2 ^ 0, …, 2 ^ (m - 1)` determines `x < N` through `lsbRecover`.
 * `Cslib.Crypto.lsbInverter_halfToLSBPredictor`: for odd `N`, the inverter built from `H` calls `H`

@@ -8,22 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.RSAHalfPredicate
-public import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
-public import CslibFrontier.Crypto.Computational.RSATrapdoor.Concrete
-public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.ZMod.Basic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
-# Concrete `(t, ε)` security of RSA least-significant-bit and half-predicate prediction
+# Quantitative average-case RSA least-significant-bit and half-predicate bounds
 
-This module lifts the certified doubling reductions `Cslib.Crypto.lsbInverter`
+This module lifts the doubling reductions `Cslib.Crypto.lsbInverter`
 (`CslibFrontier/Crypto/Computational/RSALeastSignificantBit.lean`) and
 `Cslib.Crypto.halfToLSBPredictor` (`CslibFrontier/Crypto/Computational/RSAHalfPredicate.lean`) into
-quantitative average-case bounds for `Cslib.Crypto.rsaLSBGame` and `Cslib.Crypto.rsaHalfGame`.
+quantitative average-case union bounds relating `Cslib.Crypto.rsaInversionGame` to
+`Cslib.Crypto.rsaLSBGame` and `Cslib.Crypto.rsaHalfGame`.
 
 Resource model and source conventions:
 * **Original full-residue bound vs. Katz–Lindell Theorem 12.31 and Boneh–Shoup Exercise 12.21:**
@@ -33,18 +29,12 @@ Resource model and source conventions:
   doubling queries on full residues `Fin N`:
   `1 ≤ succProbability (rsaInversionGame gen A n) + maxBits * (1 - succProbability predGame)`,
   yielding `succProbability predGame ≤ 1 - (1 - ε_rsa) / maxBits` in the high-accuracy regime
-  (`ε_rsa < 1`).
-* **No asymptotic recovery from halting steps alone (`#5285`):** `WithinRSAPredictorTimeUpTo`
-  (`Game.WithinTimeOnUpTo`) bounds transitions of a finite-control machine without bounding its
-  installed control-table size. The concrete transfers below are therefore conditional steps
-  (`…_of_reduction_le`), while uniform strict-PPT impossibility remains
+  (`ε_rsa < 1`). Uniform strict-PPT impossibility for always-correct predictors remains
   `RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor` and
   `RSAOneWay.not_frequently_alwaysCorrect_halfPredictor`.
 
 ## Main definitions
 
-* `Cslib.Crypto.RSABitConcrete.WithinRSAPredictorTimeUpTo`: scalar halting-step predicate on
-  `RSAPredictor` up to encoded input bit length `maxLen n`.
 * `Cslib.Crypto.RSABitConcrete.halfInverter`: composed half-predicate inverter
   `lsbInverter (halfToLSBPredictor H)`.
 
@@ -58,9 +48,6 @@ Resource model and source conventions:
 * `Cslib.Crypto.RSABitConcrete.one_le_succProbability_halfInverter_add_mul_halfError`,
   `Cslib.Crypto.RSABitConcrete.succProbability_rsaHalfGame_le_of_halfInverter`: quantitative
   average-case union bound for `halfInverter`.
-* `Cslib.Crypto.RSABitConcrete.succWithin_rsaLSBGame_of_rsa_of_reduction_le`,
-  `Cslib.Crypto.RSABitConcrete.succWithin_rsaHalfGame_of_rsa_of_reduction_le`: conditional
-  concrete `Game.SuccWithin` bounds for RSA LSB and half-predicate prediction.
 
 ## References
 
@@ -74,16 +61,10 @@ public section
 
 namespace Cslib.Crypto.RSABitConcrete
 
-open Probability Turing.MultiTapeTM Cslib.Crypto.RSAConcrete
+open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Resource predicate and composed half-predicate inverter -/
-
-/-- Scalar halting-step predicate on an `RSAPredictor` up to encoded input bit length `maxLen n`.
-Bounds transitions only, without bounding finite-control code size (`#5285`). -/
-abbrev WithinRSAPredictorTimeUpTo (maxLen : ℕ → ℕ) (n t : ℕ) (P : RSAPredictor) : Prop :=
-  Game.WithinTimeOnUpTo encRSAInput encBool maxLen n t
-    (fun x => P x.secParam x.publicKey x.challenge)
+/-! ### Composed half-predicate inverter -/
 
 /-- The RSA inverter built from a half-predicate predictor `H` via `halfToLSBPredictor` and
 `lsbInverter`. -/
@@ -430,52 +411,5 @@ theorem succProbability_rsaHalfGame_le_of_halfInverter
   have hpos : 0 < maxBits := (Nat.size_pos.mpr desc.modulus_pos).trans_le (hodd desc hdesc).2
   exact succProbability_le_of_one_le_add_mul (Game.succProbability_le_one _) hpos
     (one_le_succProbability_halfInverter_add_mul_halfError gen H hodd)
-
-/-! ### Conditional `Game.SuccWithin` bounds for RSA LSB and half-predicate prediction -/
-
-private theorem one_sub_div_mono_right {a b m : ℝ≥0} (hab : a ≤ b) :
-    1 - (1 - a) / m ≤ 1 - (1 - b) / m :=
-  tsub_le_tsub_left (div_le_div_of_nonneg_right (tsub_le_tsub_left hab 1) zero_le) 1
-
-/-- **Conditional concrete bound for RSA LSB prediction:** under RSA inversion security
-`Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa` and odd moduli of bit length at most
-`maxBits n`, any target predicate `WithinTarget` certifying
-`WithinRSA n (rRSA n r) (lsbInverter P)` bounds `rsaLSBGame` success by
-`1 - (1 - ε_rsa n (rRSA n r)) / maxBits n` (original full-residue high-accuracy bound, distinct from
-unit-LSB `1/2 + negl` in Katz–Lindell Theorem 12.31). -/
-theorem succWithin_rsaLSBGame_of_rsa_of_reduction_le
-    {Res ResRSA : Type*} (gen : RSAGen) (maxBits : ℕ → ℕ)
-    (WithinRSA : ℕ → ResRSA → RSAInverter → Prop)
-    {ε_rsa : ℕ → ResRSA → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa)
-    (hodd : ∀ n, ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits n)
-    (rRSA : ℕ → Res → ResRSA)
-    (WithinTarget : ℕ → Res → RSAPredictor → Prop)
-    (hred : ∀ n r P, WithinTarget n r P → WithinRSA n (rRSA n r) (lsbInverter P)) :
-    Game.SuccWithin (rsaLSBGame gen) WithinTarget
-      (fun n r => 1 - (1 - ε_rsa n (rRSA n r)) / (maxBits n : ℝ≥0)) :=
-  fun n r P hw =>
-    (succProbability_rsaLSBGame_le_of_lsbInverter gen P (hodd n)).trans
-      (one_sub_div_mono_right (hrsa n (rRSA n r) (lsbInverter P) (hred n r P hw)))
-
-/-- **Conditional concrete bound for RSA half-predicate prediction:** under RSA inversion security
-`Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa` and odd moduli of bit length at most
-`maxBits n`, any target predicate `WithinTarget` certifying
-`WithinRSA n (rRSA n r) (halfInverter H)` bounds `rsaHalfGame` success by
-`1 - (1 - ε_rsa n (rRSA n r)) / maxBits n`. -/
-theorem succWithin_rsaHalfGame_of_rsa_of_reduction_le
-    {Res ResRSA : Type*} (gen : RSAGen) (maxBits : ℕ → ℕ)
-    (WithinRSA : ℕ → ResRSA → RSAInverter → Prop)
-    {ε_rsa : ℕ → ResRSA → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSA ε_rsa)
-    (hodd : ∀ n, ∀ desc ∈ (gen n).support, Odd desc.modulus ∧ desc.modulus.size ≤ maxBits n)
-    (rRSA : ℕ → Res → ResRSA)
-    (WithinTarget : ℕ → Res → RSAPredictor → Prop)
-    (hred : ∀ n r H, WithinTarget n r H → WithinRSA n (rRSA n r) (halfInverter H)) :
-    Game.SuccWithin (rsaHalfGame gen) WithinTarget
-      (fun n r => 1 - (1 - ε_rsa n (rRSA n r)) / (maxBits n : ℝ≥0)) :=
-  fun n r H hw =>
-    (succProbability_rsaHalfGame_le_of_halfInverter gen H (hodd n)).trans
-      (one_sub_div_mono_right (hrsa n (rRSA n r) (halfInverter H) (hred n r H hw)))
 
 end Cslib.Crypto.RSABitConcrete
