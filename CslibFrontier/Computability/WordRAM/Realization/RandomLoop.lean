@@ -449,15 +449,16 @@ theorem iterateMax {ε : Type} (input : δ ↪ (Fin k → ℕ)) (output : σ ↪
     (hbody : ∀ d a, body (d, a) = step (D d, a))
     {safe : ℕ → δ × σ → Memory.State → Prop} {time calls : δ × σ → Memory.State → ℕ}
     (h : RealizesRand .exact body (appendWords input output) output safe time calls) :
-    RealizesRand .exact (fun x : (δ × σ) × ℕ => randIterate step (D x.1.1) x.2 x.1.2)
+    RealizesRand .exact (fun (⟨⟨d, a⟩, fuel⟩ : (δ × σ) × ℕ) => randIterate step (D d) fuel a)
       (((appendWords input output).prodMap (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding).trans
         (Fin.appendEquiv (k + l) 1).toEmbedding) output
-      (fun w x s => ∀ j < x.2, ∀ b s', (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
-          (randIterate step (D x.1.1) j x.1.2) s).support → safe w (x.1.1, b) s')
-      (fun x s => x.2 * (iterationMax (randIterate step (D x.1.1)) (fun b => time (x.1.1, b))
-        x.2 x.1.2 s + 1))
-      (fun x s => x.2 *
-        iterationMax (randIterate step (D x.1.1)) (fun b => calls (x.1.1, b)) x.2 x.1.2 s) := by
+      (fun w ⟨⟨d, a⟩, fuel⟩ s => ∀ j < fuel, ∀ b s',
+        (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
+          (randIterate step (D d) j a) s).support → safe w (d, b) s')
+      (fun ⟨⟨d, a⟩, fuel⟩ s => fuel * (iterationMax (randIterate step (D d)) (fun b => time (d, b))
+        fuel a s + 1))
+      (fun ⟨⟨d, a⟩, fuel⟩ s => fuel *
+        iterationMax (randIterate step (D d)) (fun b => calls (d, b)) fuel a s) := by
   have hl : ∀ d n a, randIterate body d n a = randIterate step (D d) n a :=
     fun d => randIterate_congr body step d (D d) (hbody d)
   refine ((iterate input output (loop := randIterate body) (fun _ _ => rfl) (fun _ _ _ => rfl)
@@ -485,16 +486,18 @@ theorem iteratePotentialAt {ε : Type} (input : δ ↪ (Fin k → ℕ)) (output 
     {safe : ℕ → δ × σ → Memory.State → Prop} {time calls : δ × σ → Memory.State → ℕ}
     (Φ Ψ : δ × σ → Memory.State → ℕ) (T R : (δ × σ) × ℕ → Memory.State → ℕ)
     (h : RealizesRand .exact body (appendWords input output) output safe time calls) :
-    RealizesRand .exact (fun x : (δ × σ) × ℕ => randIterate step (D x.1.1) x.2 x.1.2)
+    RealizesRand .exact (fun (⟨⟨d, a⟩, fuel⟩ : (δ × σ) × ℕ) => randIterate step (D d) fuel a)
       (((appendWords input output).prodMap (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding).trans
         (Fin.appendEquiv (k + l) 1).toEmbedding) output
-      (fun w x s => ∀ j < x.2, ∀ b s', (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
-          (randIterate step (D x.1.1) j x.1.2) s).support → safe w (x.1.1, b) s' ∧
+      (fun w ⟨⟨d, a⟩, fuel⟩ s => ∀ j < fuel, ∀ b s',
+        (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
+          (randIterate step (D d) j a) s).support → safe w (d, b) s' ∧
         ∀ b' s'', (b', s'') ∈ ((Memory.spec w).toRandomized.withCoins.run
-            (step (D x.1.1, b)) s').support →
-          time (x.1.1, b) s' + Φ (x.1.1, b') s'' ≤ T x s + Φ (x.1.1, b) s' ∧
-            calls (x.1.1, b) s' + Ψ (x.1.1, b') s'' ≤ R x s + Ψ (x.1.1, b) s')
-      (fun x s => x.2 * (T x s + 1) + Φ x.1 s) (fun x s => x.2 * R x s + Ψ x.1 s) := by
+            (step (D d, b)) s').support →
+          time (d, b) s' + Φ (d, b') s'' ≤ T ((d, a), fuel) s + Φ (d, b) s' ∧
+            calls (d, b) s' + Ψ (d, b') s'' ≤ R ((d, a), fuel) s + Ψ (d, b) s')
+      (fun ⟨initial, fuel⟩ s => fuel * (T (initial, fuel) s + 1) + Φ initial s)
+      (fun ⟨initial, fuel⟩ s => fuel * R (initial, fuel) s + Ψ initial s) := by
   have hl : ∀ d n a, randIterate body d n a = randIterate step (D d) n a :=
     fun d => randIterate_congr body step d (D d) (hbody d)
   refine ((iteratePotential input output (loop := randIterate body) (fun _ _ => rfl)
