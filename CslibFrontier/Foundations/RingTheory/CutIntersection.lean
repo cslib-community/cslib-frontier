@@ -44,12 +44,17 @@ namespace Ideal
 
 variable {R α : Type*} [CommRing R]
 
+/-- A prime ideal containing a maximal ideal is maximal. -/
+private theorem isMaximal_of_isMaximal_le {p q : Ideal R} [p.IsPrime] (hq : q.IsMaximal)
+    (h : q ≤ p) : p.IsMaximal :=
+  hq.eq_of_le IsPrime.ne_top' h ▸ hq
+
 /-- A prime ideal containing `I` is maximal when `R ⧸ I` has Krull dimension zero. -/
 theorem isMaximal_of_le_of_krullDimLE_zero {I p : Ideal R} [p.IsPrime]
     [Ring.KrullDimLE 0 (R ⧸ I)] (h : I ≤ p) : p.IsMaximal := by
   obtain ⟨q, hq, hqp⟩ := exists_minimalPrimes_le h
-  have hq' := krullDimLE_zero_quotient_iff_forall_minimalPrimes_isMaximal.mp ‹_› q hq
-  exact hq'.eq_of_le IsPrime.ne_top' hqp ▸ hq'
+  exact isMaximal_of_isMaximal_le
+    (krullDimLE_zero_quotient_iff_forall_minimalPrimes_isMaximal.mp ‹_› q hq) hqp
 
 /-- In a ring of Krull dimension at most `n`, if after any `m < n` cuts some further cut avoids
 every nonmaximal minimal prime of the ideal they generate, then some `n` cuts generate an ideal
@@ -68,24 +73,24 @@ theorem exists_zero_dimensional_cuts (cut : α → R) {n : ℕ} [Ring.KrullDimLE
       obtain ⟨b, hb⟩ := avoid m (by omega) a
       refine ⟨Fin.cons b a, fun p hp hpm => ?_⟩
       have := hp.isPrime
-      have hle : span (Set.range (cut ∘ a)) ≤ p := span_le.mpr <|
-        Set.range_subset_iff.mpr fun j => hp.1.2 (subset_span ⟨j.succ, rfl⟩)
-      obtain ⟨q, hq, hqp⟩ := exists_minimalPrimes_le hle
+      obtain ⟨q, hq, hqp⟩ := exists_minimalPrimes_le <|
+        (span_mono (Set.range_comp_subset_range Fin.succ (cut ∘ Fin.cons b a))).trans hp.1.2
       have := hq.isPrime
-      have hqm : ¬ q.IsMaximal := fun h => hpm (h.eq_of_le IsPrime.ne_top' hqp ▸ h)
-      have hb0 : cut b ∈ p := hp.1.2 (subset_span ⟨0, rfl⟩)
-      have hlt : q < p := hqp.lt_of_ne fun e => hb q hq hqm (e ▸ hb0)
+      have hqm : ¬ q.IsMaximal := fun h => hpm (isMaximal_of_isMaximal_le h hqp)
+      have hlt : q < p := hqp.lt_of_ne fun e => hb q hq hqm (e ▸ hp.1.2 (subset_span ⟨0, rfl⟩))
       simpa only [Nat.cast_succ] using
         (add_le_add_left (ha q hq hqm) 1).trans (height_add_one_le_of_lt_of_isPrime hlt)
+  -- After `n` cuts, a nonmaximal minimal prime would have height `dim R`, so it is maximal.
   obtain ⟨a, ha⟩ := step n le_rfl
   refine ⟨a, krullDimLE_zero_quotient_iff_forall_minimalPrimes_isMaximal.mpr fun p hp => ?_⟩
   have := hp.isPrime
   by_contra hpm
-  obtain ⟨m, hm, hpm'⟩ := exists_le_maximal p IsPrime.ne_top'
-  have h1 := (add_le_add_left (ha p hp hpm) 1).trans
-    (height_add_one_le_of_lt_of_isPrime (hpm'.lt_of_ne fun e => hpm (e ▸ hm)))
-  have h2 : m.height ≤ n := by
-    exact_mod_cast m.height_le_ringKrullDim_of_isPrime.trans (Ring.krullDimLE_iff.mp ‹_›)
-  exact absurd (h1.trans h2) (by norm_cast; omega)
+  have hn : ringKrullDim R ≤ n := Ring.krullDimLE_iff.mp ‹_›
+  have hp' : (p.height : WithBot ℕ∞) = ringKrullDim R :=
+    p.height_le_ringKrullDim_of_isPrime.antisymm (hn.trans (by exact_mod_cast ha p hp hpm))
+  have : FiniteRingKrullDim R := finiteRingKrullDim_iff_ne_bot_and_top.mpr
+    ⟨hp' ▸ WithBot.coe_ne_bot, ne_top_of_le_ne_top 
+      (WithBot.coe_inj.not.mpr (ENat.natCast_ne_top n)) hn⟩
+  exact hpm (isMaximal_of_height_eq_ringKrullDim hp')
 
 end Ideal
