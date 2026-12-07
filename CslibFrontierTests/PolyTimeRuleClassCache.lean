@@ -16,9 +16,8 @@ cache the filtered `fun_prop` theorem and property tables once per invocation ac
 leaves, fast-path fallback, and Aesop search nodes (#5976). These controls check that shared
 classification gives the answers a fresh one gives, that local attribute changes keep each call's
 outcome, that per-invocation filtered tables survive backtracking and invalidate on mid-tactic
-environment changes, that the per-call cost stays below its old floor, that
-`CslibFrontier.Tactic.PolyTime` exports `Nat.Binary` rules without unary-vs-binary ambiguity,
-and that `ppt` failures name the subterm they could not certify.
+environment changes, that the per-call cost stays below its old floor, and that `ppt` failures
+name the subterm they could not certify.
 -/
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.PolyTime
@@ -191,6 +190,9 @@ private meta def checkFunPropTableCache : TacticM Unit :=
     if (← cacheRef.get).isSome then
       throwError "fun_prop table cache should start empty before first use"
     let baseKey := plainFunPropKey env
+    -- Snapshot before first population so backtracking genuinely tests that `saved.restore`
+    -- does not discard the cached tables populated inside the branch.
+    let saved ← saveState
     let (mor, decls?) ← getPlainFunPropTables
     let some cached ← cacheRef.get | throwError "fun_prop table cache was not populated"
     unless cached.key == baseKey do
@@ -200,11 +202,13 @@ private meta def checkFunPropTableCache : TacticM Unit :=
     unless mor.theorems.tries.size == freshMor.theorems.tries.size &&
         decls?.isSome == freshDecls?.isSome do
       throwError "cached filtered fun_prop tables disagree with fresh filtering"
-    -- Backtracking restores the environment but retains the populated per-invocation cache.
-    let saved ← saveState
-    let _ ← getPlainFunPropTables
+    -- Backtracking restores the pre-population state while retaining the populated cache.
     saved.restore
-    let some afterBacktrack ← cacheRef.get
+    let some memoAfter := rawPremiseCache.getState (← getEnv)
+      | throwError "classification memo missing after backtracking"
+    let some cacheRefAfter := memoAfter.funPropTables
+      | throwError "per-invocation fun_prop table cache missing after backtracking"
+    let some afterBacktrack ← cacheRefAfter.get
       | throwError "fun_prop table cache was cleared across backtracking"
     unless afterBacktrack.key == baseKey do
       throwError "fun_prop table cache key changed across backtracking"
@@ -229,28 +233,5 @@ local allow_unused_tactic checkFunPropTableCacheTactic
 example : True := by
   check_fun_prop_table_cache
   trivial
-
--- `CslibFrontier.Tactic.PolyTime` exports `Nat.Binary` composition rules out of the box without
--- introducing unary-vs-binary ambiguity on comparisons.
-example (f g : α → ℕ) (k u v : α → ℕ)
-    (hf : ComputableInPolyTime f input encNat)
-    (hg : ComputableInPolyTime g input encNat)
-    (hk : ComputableInPolyTime k input encUnary)
-    (hu : ComputableInPolyTime u input encUnary)
-    (hv : ComputableInPolyTime v input encUnary) :
-    ComputableInPolyTime (fun a => f a + g a) input encNat ∧
-    ComputableInPolyTime (fun a => f a - g a) input encNat ∧
-    ComputableInPolyTime (fun a => f a * g a) input encNat ∧
-    ComputableInPolyTime (fun a => decide (f a < g a)) input encBool ∧
-    ComputableInPolyTime (fun a => f a ^ k a) input encNat ∧
-    ComputableInPolyTime (fun a => decide (u a < v a)) input encBool := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · fail_if_success (clear hg; polytime)
-    polytime
-  · polytime
-  · polytime
-  · polytime
-  · polytime
-  · polytime
 
 end CslibFrontierTests.PolyTimeRuleClassCache

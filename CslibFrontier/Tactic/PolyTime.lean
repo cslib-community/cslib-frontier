@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -14,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
@@ -272,7 +272,9 @@ private meta structure ImportedRuleCache where
 
 open Lean Mathlib.Meta.FunProp in
 /-- Snapshot of environment declaration and `fun_prop` extension metadata used to detect
-mid-tactic changes that invalidate cached filtered `fun_prop` tables. -/
+mid-tactic changes that invalidate cached filtered `fun_prop` tables. `funPropDeclsExt` entry
+counts are omitted because `Mathlib.Meta.FunProp.addFunPropDecl` always uses global `addEntry`
+(bumping `declsNewEntries`) and `DiscrTree`'s `PersistentHashMap` has no `O(1)` size. -/
 private meta structure PlainFunPropKey where
   isExporting : Bool
   constGen : Nat
@@ -492,10 +494,7 @@ per-invocation cache inside `PlainRuleCache` while declarations and `fun_prop` t
 unchanged. -/
 private meta def getPlainFunPropTables : MetaM (GeneralTheorems × Option FunPropDecls) := do
   let env ← getEnv
-  let some state := rawPremiseCache.getState env |
-    return (← plainGeneralTheorems (morTheoremsExt.getState env),
-      ← plainFunPropDecls? (funPropDeclsExt.getState env))
-  let some cacheRef := state.funPropTables |
+  let some cacheRef := (rawPremiseCache.getState env).bind (·.funPropTables) |
     return (← plainGeneralTheorems (morTheoremsExt.getState env),
       ← plainFunPropDecls? (funPropDeclsExt.getState env))
   let key := plainFunPropKey env
