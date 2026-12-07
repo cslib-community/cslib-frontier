@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 -- `import all`: the runner equivalence proofs unfold the private word-level runners and
 -- encoders of `Runner` and `Encoding` (e.g. `realGateStep`, `simGateStep`, `Step2Acc`,
 -- `encOTSubCoins`, `otMulCompose`).
-import CslibFrontier.Probability.PMF.Bind
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Encoding
 import all CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
