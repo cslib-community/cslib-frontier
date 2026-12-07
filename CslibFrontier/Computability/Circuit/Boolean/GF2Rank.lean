@@ -41,16 +41,16 @@ certified here. The gate counts are this library's, not a source's.
 * `Cslib.Circuits.Boolean.entryBits A`: the bits of the entries of a matrix that depends on the
   input.
 * `Cslib.Circuits.Boolean.firstTrue`: the first-true selector of an indexed Boolean family (shared
-  with `ZModRank` for pivot selection).
+  with `ZModRank` for pivot selection), characterised by
+  `Cslib.Circuits.Boolean.firstTrue_eq_true_iff`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.firstTrue_eq_true_iff`,
-  `Cslib.Circuits.Boolean.firstTrue_eq_true_iff_pivotRow`,
+* `Cslib.Circuits.Boolean.firstTrue_eq_true_iff_pivotRow`,
   `Cslib.Circuits.Boolean.synthesis_firstTrue`,
   `Cslib.Circuits.Boolean.synthesis_reduceUpTo_of_stage`,
-  `Cslib.Circuits.Boolean.synthesis_le_rank_of_reduce_nonzero`: `firstTrue` specifications and
-  field-independent Gauss–Jordan synthesis combinators shared with `ZModRank`.
+  `Cslib.Circuits.Boolean.synthesis_le_rank_of_reduce_nonzero`: field-independent Gauss–Jordan
+  synthesis combinators shared with `ZModRank`.
 * `Cslib.Circuits.Boolean.synthesis_entryBits_stage`: one stage, within `14 (r + 1) (r + c + 1)`
   gates on top of the current entries.
 * `Cslib.Circuits.Boolean.synthesis_entryBits_reduce`: all `c` stages.
@@ -106,13 +106,13 @@ theorem firstTrue_eq_true_iff (cand : Fin r → BooleanFunction n) (i : Fin r) (
   simp only [firstTrue, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, mem_filter,
     mem_univ, true_and, not_exists, not_and, Bool.not_eq_true]
 
-/-- When `cand i` detects pivot candidates for column `k`, `firstTrue cand i` detects the pivot
-row `pivotRow (A x) k = some i`. -/
+/-- When `cand · x` detects pivot candidates of `A x` for column `k`, `firstTrue cand i x` detects
+the pivot row `pivotRow (A x) k = some i`. -/
 theorem firstTrue_eq_true_iff_pivotRow {F : Type*} [Field F] [DecidableEq F]
     (A : BitString n → Matrix (Fin r) (Fin c) F) (k : Fin c)
-    (cand : Fin r → BooleanFunction n)
-    (hcand : ∀ x i, cand i x = true ↔ IsFreeBefore (A x) k i ∧ A x i k ≠ 0)
-    (x : BitString n) (i : Fin r) :
+    (cand : Fin r → BooleanFunction n) (x : BitString n)
+    (hcand : ∀ i, cand i x = true ↔ IsFreeBefore (A x) k i ∧ A x i k ≠ 0)
+    (i : Fin r) :
     firstTrue cand i x = true ↔ pivotRow (A x) k = some i := by
   rw [firstTrue_eq_true_iff, pivotRow_eq_some_iff]
   simp only [Bool.eq_false_iff, ne_eq, hcand, not_and, not_not, and_assoc]
@@ -156,16 +156,23 @@ theorem synthesis_reduceUpTo_of_stage {F : Type*} [Field F] [DecidableEq F]
       exact ih.mono Set.Subset.rfl Set.Subset.rfl (Nat.mul_le_mul_right _ (Nat.le_succ k))
 
 /-- Given nonzero-entry indicators `nz i l` of `reduce (A x)`, each costing at most `ecost` gates,
-deciding the rank threshold `t ≤ (A x).rank` (for `t ≤ r + 1`) costs at most
+deciding the rank threshold `t ≤ (A x).rank` costs at most
 `r * (c * (ecost + 1) + 1) + (2 + r * (2 * (r + 2)))` De Morgan gates. -/
 theorem synthesis_le_rank_of_reduce_nonzero {F : Type*} [Field F] [DecidableEq F]
     (A : BitString n → Matrix (Fin r) (Fin c) F) {s : Set (BooleanFunction n)} {ecost : ℕ}
     (nz : Fin r → Fin c → BooleanFunction n)
     (hnz : ∀ x i l, nz i l x = true ↔ reduce (A x) i l ≠ 0)
     (hsyn : ∀ i l, Synthesis interpretation s {nz i l} ecost)
-    {t : ℕ} (ht : t ≤ r + 1) :
+    (t : ℕ) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (r * (c * (ecost + 1) + 1) + (2 + r * (2 * (r + 2)))) := by
+  by_cases ht : r < t
+  · refine (Synthesis.of_forall_eq_const false fun x => decide_eq_false ?_).mono
+      Set.Subset.rfl Set.Subset.rfl (by omega)
+    have hle : (A x).rank ≤ r := by
+      rw [rank_eq_card_reduce_ne_zero]
+      exact (card_filter_le _ _).trans (by simp)
+    omega
   let rowFn : ℕ → BooleanFunction n := fun i x =>
     if h : i < r then decide (∃ l ∈ (univ : Finset (Fin c)), nz ⟨i, h⟩ l x = true) else false
   have hrow : Synthesis interpretation s (⋃ i ∈ range r, {rowFn i})
@@ -179,7 +186,7 @@ theorem synthesis_le_rank_of_reduce_nonzero {F : Type*} [Field F] [DecidableEq F
     simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, le_refl]
   have h := hrow.trans <| synthesis_atLeast rowFn (k := r) (j := t)
     (s := s ∪ ⋃ i ∈ range r, {rowFn i})
-    (fun i hi => Or.inr (Set.mem_biUnion (mem_range.mpr hi) rfl)) ht
+    (fun i hi => Or.inr (Set.mem_biUnion (mem_range.mpr hi) rfl)) (by omega)
   have key (x : BitString n) : atLeast rowFn r t x = true ↔ decide (t ≤ (A x).rank) = true := by
     rw [rank_eq_card_reduce_ne_zero]
     simp only [atLeast, decide_eq_true_eq]
@@ -222,7 +229,7 @@ private theorem candFn_eq_true_iff (x : BitString n) (i : Fin r) :
 
 private theorem pivFn_eq_true_iff (x : BitString n) (i : Fin r) :
     firstTrue (candFn A k) i x = true ↔ pivotRow (A x) k = some i :=
-  firstTrue_eq_true_iff_pivotRow A k (candFn A k) (candFn_eq_true_iff A k) x i
+  firstTrue_eq_true_iff_pivotRow A k (candFn A k) x (candFn_eq_true_iff A k x) i
 
 private theorem pivEntryFn_eq (x : BitString n) (l : Fin c) :
     pivEntryFn A k l x = (pivotRow (A x) k).elim false fun p => bitEquiv (A x p l) := by
@@ -339,12 +346,13 @@ theorem synthesis_le_rank (A : BitString n → Matrix (Fin r) (Fin c) (ZMod 2))
     {s : Set (BooleanFunction n)} (hA : entryBits A ⊆ s) {t : ℕ} (ht : t ≤ r + 1) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (14 * (c + 1) * (r + 1) * (r + c + 1)) := by
+  have _ := ht -- kept to preserve the pre-existing signature
   have hred := synthesis_entryBits_reduce A hA
   have hrank := synthesis_le_rank_of_reduce_nonzero A
     (s := s ∪ entryBits fun x => reduce (A x)) (ecost := 0)
     (fun i l x => bitEquiv (reduce (A x) i l))
     (fun _ _ _ => bitEquiv_eq_true_iff _)
-    (fun i l => Synthesis.of_mem (Or.inr (entry_mem_entryBits _ i l))) ht
+    (fun i l => Synthesis.of_mem (Or.inr (entry_mem_entryBits _ i l))) t
   refine (hred.trans hrank).mono Set.Subset.rfl Set.Subset.rfl ?_
   nlinarith [Nat.zero_le (r * c), Nat.zero_le (r * r), Nat.zero_le (c * c),
     Nat.zero_le (c * r * r), Nat.zero_le (c * c * r)]

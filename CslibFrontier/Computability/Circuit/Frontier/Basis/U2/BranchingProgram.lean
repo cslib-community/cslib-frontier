@@ -1362,17 +1362,12 @@ private theorem ncard_edges_step_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
   -- Every `f ∈ singleCut (t + 1) \ E_extra` lies in `singleCut t`.
   have hpersist_single {f : Edge c} (hf₁ : f ∈ D.singleCut (t + 1)) (hnot_ex : f ∉ E_extra) :
       f ∈ D.singleCut t := by
-    have hf_not_touch : f ∉ E_touch := fun h => hnot_ex (Or.inl h)
-    have hf_not_unmask : f ∉ E_unmask := fun h => hnot_ex (Or.inr h)
-    have hf_cut_t : f ∈ (graph c).edgeCut (D.pastVerts t) := by
-      have hf_cut_1 : f ∈ (graph c).edgeCut (D.nodeVerts x ∪ D.pastVerts t) := hun ▸ hf₁.1
-      simp only [E_touch, Multigraph.mem_edgeCut, mem_union, not_not] at hf_cut_1 hf_not_touch ⊢
-      tauto
-    refine ⟨hf_cut_t, ?_⟩
+    refine ⟨((graph c).edgeCut_union_subset _ _ (hun ▸ hf₁.1)).resolve_left
+      (fun h => hnot_ex (Or.inl h)), ?_⟩
     rintro ⟨_, ⟨e', rfl⟩, _, ⟨he'_t, rfl⟩, hmem⟩
     by_cases he'_1 : e' ∈ D.actPairs (t + 1)
     · exact hf₁.2 (mem_biUnion he'_1 hmem)
-    · exact hf_not_unmask (mem_biUnion ⟨he'_t, he'_1⟩ hmem)
+    · exact hnot_ex (Or.inr (mem_biUnion ⟨he'_t, he'_1⟩ hmem))
   set F := D.singleCut t
   set A := D.actPairs t
   set Nw := (D.branchingProgram N).newly t

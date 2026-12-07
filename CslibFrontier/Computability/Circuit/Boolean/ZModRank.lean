@@ -168,7 +168,7 @@ private theorem zmodCandFn_eq_true_iff (x : BitString N) (i : Fin r) :
 
 private theorem zmodPivFn_eq_true_iff (x : BitString N) (i : Fin r) :
     firstTrue (zmodCandFn A k) i x = true ↔ pivotRow (A x) k = some i :=
-  firstTrue_eq_true_iff_pivotRow A k (zmodCandFn A k) (zmodCandFn_eq_true_iff A k) x i
+  firstTrue_eq_true_iff_pivotRow A k (zmodCandFn A k) x (zmodCandFn_eq_true_iff A k x) i
 
 private theorem zmodHasPivFn_eq_true_iff (x : BitString N) :
     zmodHasPivFn A k x = true ↔ (pivotRow (A x) k).isSome := by
@@ -394,13 +394,14 @@ theorem synthesis_le_rank_zmod {p N r c : ℕ} [Fact p.Prime]
     (hA : entryOneHot A ⊆ s) {t : ℕ} (ht : t ≤ r + 1) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (14 * p ^ 3 * (c + 1) * (r + 1) * (r + c + 1)) := by
+  have _ := ht -- kept to preserve the pre-existing signature
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   have hred := synthesis_entryOneHot_reduce A hA
   have hrank := synthesis_le_rank_of_reduce_nonzero A
     (s := s ∪ entryOneHot fun x => reduce (A x)) (ecost := 1)
     (fun i l x => !decide (reduce (A x) i l = 0))
     (fun _ _ _ => by simp)
-    (fun i l => (Synthesis.of_mem (Or.inr (entry_mem_entryOneHot _ i l 0))).not) ht
+    (fun i l => (Synthesis.of_mem (Or.inr (entry_mem_entryOneHot _ i l 0))).not) t
   refine (hred.trans hrank).mono Set.Subset.rfl Set.Subset.rfl ?_
   have hp3 : 8 ≤ p ^ 3 := Nat.pow_le_pow_left hp2 3
   have hrow_le : r * (c * (1 + 1) + 1) + (2 + r * (2 * (r + 2))) ≤
