@@ -10,11 +10,10 @@ module
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.ParamsInit
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.Tactic.WramOmega.Init
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.ValidProg
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Runtime-Parameterized `ReducedKWise` Hashing on the Resizable Word RAM
@@ -123,87 +122,64 @@ private theorem packOutLoop_spec {w w₀ b b' k scratchBase evalVal : ℕ} {s₀
     (hacc₀ : ∀ m < rLimbs w₀ b b',
       s₀.mem (scratchBase + m) = getLimb (rChunk w₀ b b') evalVal m) :
     let hp := mkHashParams w w₀ b b' k
-    let prog := iterate packOutStepGenProg (hp, scratchBase) (rLimbs w₀ b b') (0, 0, b', 0)
     iterationSafe packOutStepGenProg PackOutStepPre w (hp, scratchBase) (rLimbs w₀ b b')
       (0, 0, b', 0) s₀ ∧
-    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ prog) ∧
-    memoryCost prog s₀ ≤ rLimbs w₀ b b' ∧ (Memory.spec 0).clientState s₀ prog = s₀ ∧
-    ((Memory.spec 0).clientResult s₀ prog).2.1 = evalVal &&& (2 ^ b' - 1) := by
-  intro hp prog
+      Memory.FramedTriple w s₀
+        (iterate packOutStepGenProg (hp, scratchBase) (rLimbs w₀ b b') (0, 0, b', 0))
+        (rLimbs w₀ b b') ∅
+        fun r s' => s' = s₀ ∧ r.2.1 = evalVal &&& (2 ^ b' - 1) := by
+  intro hp
   have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
   have hc_pos : 0 < rChunk w₀ b b' := reducedChunkBits_pos _
   dsimp only [accWords, prodWords, scratchWords] at *
-  let inv (m : ℕ) (st : ℕ × ℕ × ℕ × ℕ) (s : Memory.State) : Prop :=
-    s₀ = s ∧ (m, packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1),
-      b' - m * rChunk w₀ b b', min b' (m * rChunk w₀ b b')) = st
-  obtain ⟨hsafe, hv, hcost, _, _, hs'_eq, hres_eq⟩ :=
-    iterate_spec packOutStepGenProg PackOutStepPre w (hp, scratchBase) 1 (rLimbs w₀ b b') inv
-      (fun _ => False)
-      (fun m hm st s ⟨hs_eq, hst⟩ => by
-        subst hs_eq
-        subst hst
-        have hout_lt :
-            (packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1)) <
-              2 ^ w :=
-          (Nat.and_two_pow_sub_one_lt _ b').trans_le (Nat.pow_le_pow_right two_pos hb'_le)
-        have hst_step : (Memory.spec 0).clientState s₀ (packOutStepGenProg ((hp, scratchBase),
-            (m, packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1),
-              b' - m * rChunk w₀ b b', min b' (m * rChunk w₀ b b')))) = s₀ := by
-          dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
-          simp only [pure_bind]
-          rw [StateTransitionSpec.clientState_bind,
-            show (Memory.spec 0).clientState s₀ (Memory.read (scratchBase + m)) = s₀ from rfl,
-            StateTransitionSpec.clientState_bind, MaskedLimbInsert.clientState_insertMaskedLimbProg]
-          split_ifs <;> rfl
-        refine ⟨⟨w₀, b, b', k, hb'_le, hc_lt, rfl, hfr_s, hm, hout_lt, Nat.sub_le _ _, by omega⟩,
-          ?_, ?_, by rw [hst_step], fun _ _ => by rw [hst_step], hst_step.symm, ?_⟩
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
-          simp only [pure_bind]
-          rw [validHistory_bind']
-          refine ⟨⟨show scratchBase + m < s₀.frontier by omega, trivial⟩, ?_⟩
-          rw [show (Memory.spec 0).clientState s₀ (Memory.read (scratchBase + m)) = s₀ from rfl,
-            validHistory_bind']
-          refine ⟨MaskedLimbInsert.validHistory_insertMaskedLimbProg _ _ _, ?_⟩
-          split_ifs <;> trivial
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
-          simp only [pure_bind, memoryCost_bind', MaskedLimbInsert.memoryCost_insertMaskedLimbProg]
-          change 1 + (0 + _) ≤ 1
-          split_ifs <;> simp only [memoryCost_pure, Nat.add_zero, le_rfl]
-        · dsimp only [packOutStepGenProg, hp, hpC_mk, hpMaskC_mk]
-          simp only [pure_bind]
-          rw [StateTransitionSpec.clientResult_bind,
-            show (Memory.spec 0).clientState s₀ (Memory.read (scratchBase + m)) = s₀ from rfl,
-            StateTransitionSpec.clientResult_bind,
-            MaskedLimbInsert.clientState_insertMaskedLimbProg,
-            MaskedLimbInsert.clientResult_insertMaskedLimbProg]
-          change _ = (Memory.spec 0).clientResult s₀
-            (if b' - m * rChunk w₀ b b' < rChunk w₀ b b' then _ else _)
-          have hread : (Memory.spec 0).clientResult s₀ (Memory.read (scratchBase + m)) =
-              getLimb (rChunk w₀ b b') evalVal m := hacc₀ m hm
-          have hins := MaskedLimbInsert.insertMaskedLimb_packLimbs_and_mask
-            (c := rChunk w₀ b b') (b' := b') (m := m) (sh := min b' (m * rChunk w₀ b b'))
-            (f := getLimb (rChunk w₀ b b') evalVal) (fun hpos => Nat.min_eq_right (by omega))
-          split_ifs with hlt
-          · change _ = (m + 1, _, 0, min b' (m * rChunk w₀ b b') + (b' - m * rChunk w₀ b b'))
-            rw [hread, hins, Nat.succ_mul]
-            refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
-            · dsimp only
-              omega
-            · dsimp only
-              rw [Nat.min_eq_left (by omega)]
-              omega
-          · change _ = (m + 1, _, b' - m * rChunk w₀ b b' - rChunk w₀ b b',
-              min b' (m * rChunk w₀ b b') + rChunk w₀ b b')
-            rw [hread, hins, Nat.succ_mul]
-            refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
-            · dsimp only
-              omega
-            · dsimp only
-              rw [Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)])
-      (0, 0, b', 0) s₀ ⟨rfl, by simp only [packLimbs, Nat.zero_and, Nat.zero_mul, Nat.sub_zero,
-        Nat.min_eq_right (Nat.zero_le b')]⟩
-  refine ⟨hsafe, hv, by simpa only [one_mul] using hcost, hs'_eq.symm, ?_⟩
-  rw [← hres_eq, packLimbs_getLimb (reducedChunkBits_pos _) (rLimbs w₀ b b') heval_lt]
+  obtain ⟨hsafe, hft⟩ := Memory.FramedTriple.iterate
+    (body := packOutStepGenProg) (safe := PackOutStepPre)
+    (d := (hp, scratchBase)) (n := rLimbs w₀ b b') (a₀ := (0, 0, b', 0))
+    (c := 1) (S := ∅)
+    (Q := fun r s' => s' = s₀ ∧ r.2.1 = evalVal &&& (2 ^ b' - 1))
+    (fun m st s => s = s₀ ∧
+      st = (m, packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1),
+        b' - m * rChunk w₀ b b', min b' (m * rChunk w₀ b b')))
+    ⟨rfl, by simp only [packLimbs, Nat.zero_and, Nat.zero_mul, Nat.sub_zero,
+      Nat.min_eq_right (Nat.zero_le b')]⟩
+    (fun m hm st s ⟨hs_eq, hst⟩ _ => by
+      subst s; subst st
+      have hout_lt :
+          (packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1)) <
+            2 ^ w :=
+        (Nat.and_two_pow_sub_one_lt _ b').trans_le (Nat.pow_le_pow_right two_pos hb'_le)
+      refine ⟨⟨w₀, b, b', k, hb'_le, hc_lt, rfl, hfr_s, hm, hout_lt, Nat.sub_le _ _, by omega⟩, ?_⟩
+      let d_in : MaskedLimbInsert.MaskedLimbInput :=
+        ⟨rChunk w₀ b b', 2 ^ rChunk w₀ b b' - 1, b' - m * rChunk w₀ b b',
+          min b' (m * rChunk w₀ b b'),
+          packLimbs (rChunk w₀ b b') m (getLimb (rChunk w₀ b b') evalVal) &&& (2 ^ b' - 1),
+          s₀.mem (scratchBase + m)⟩
+      have hft_ins := Memory.FramedTriple.of_readOnly
+        (MaskedLimbInsert.validHistory_insertMaskedLimbProg w d_in s₀)
+        (MaskedLimbInsert.clientState_insertMaskedLimbProg d_in s₀)
+        (MaskedLimbInsert.clientResult_insertMaskedLimbProg d_in s₀)
+        (MaskedLimbInsert.memoryCost_insertMaskedLimbProg d_in s₀).le
+      have hins : MaskedLimbInsert.insertMaskedLimb d_in.limbBits d_in.limbMask d_in.remBits
+          d_in.shift d_in.acc d_in.limb =
+          packLimbs (rChunk w₀ b b') (m + 1) (getLimb (rChunk w₀ b b') evalVal) &&&
+            (2 ^ b' - 1) := by
+        dsimp only [d_in]
+        rw [hacc₀ m hm]
+        exact MaskedLimbInsert.insertMaskedLimb_packLimbs_and_mask fun _ =>
+          Nat.min_eq_right (by omega)
+      unfold packOutStepGenProg
+      dsimp only [hp, hpC_mk, hpMaskC_mk]
+      simp only [pure_bind]
+      framed_triple
+      all_goals
+        refine ⟨rfl, ?_⟩
+        rw [Nat.succ_mul]
+        generalize m * reducedChunkBits (rStep w₀ b b') = mc at *
+        simp only [Prod.mk.injEq]
+        exact ⟨trivial, hins, by omega, by omega⟩)
+    fun st s' ⟨hs', hst'⟩ _ => ⟨hs', by
+      rw [hst', packLimbs_getLimb (reducedChunkBits_pos _) (rLimbs w₀ b b') heval_lt]⟩
+  exact ⟨hsafe, hft.mono (by omega) fun _ _ => id⟩
 
 /-- Complete runtime polynomial hash evaluation `Memory.Prog`. -/
 def evalHashGenProg : HashParams × ℕ × ℕ × ℕ → Memory.Prog ℕ
@@ -249,85 +225,70 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
       (rLimbs w₀ b b') 0)
     let s₂ := (Memory.spec 0).clientState s₁
       (iterate hornerStepGenProg (hp, hashBase, scratchBase, r.val) k 0)
-    let s' := (Memory.spec 0).clientState s₀ prog
     EvalHashGenPre w (hp, hashBase, scratchBase, u.val) s₀ ∧
     ReduceKeyGenPre w (hp, hashBase, u.val) s₀ ∧
     iterationSafe zeroWordsStepProg ZeroWordsStepPre w scratchBase (rLimbs w₀ b b') 0 s₀ ∧
     iterationSafe hornerStepGenProg HornerStepPre w (hp, hashBase, scratchBase, r.val) k 0 s₁ ∧
     iterationSafe packOutStepGenProg PackOutStepPre w (hp, scratchBase) (rLimbs w₀ b b')
       (0, 0, b', 0) s₂ ∧
-    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ prog) ∧
-    memoryCost prog s₀ ≤ evalMemBound k ∧
-    (Memory.spec 0).clientResult s₀ prog = (reducedPolyHash U w₀ b b' k θ u).val ∧
-    s'.frontier = s₀.frontier ∧
-    (∀ a, (a < scratchBase ∨ scratchBase + scratchWords ≤ a) → s'.mem a = s₀.mem a) := by
-  have haccW : accWords = 54 := rfl
+    Memory.FramedTriple w s₀ prog (evalMemBound k)
+      (Set.Ico scratchBase (scratchBase + scratchWords))
+      fun out s' => s'.frontier = s₀.frontier ∧
+        out = (reducedPolyHash U w₀ b b' k θ u).val := by
   have hscrW : scratchWords = 162 := rfl
-  intro hp r prog s₁ s₂ s'
+  intro hp r prog s₁ s₂
   have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
   have hu_lt_w0 : u.val < 2 ^ w₀ := lt_of_lt_of_le u.isLt hU
   have hα_eq : s₀.mem hashBase = θ.1.val := hrep.2.1
+  have hhb_lt : hashBase < s₀.frontier := by
+    unfold ReducedKWise.space ReducedKWise.seedWords at hfr_h; omega
   have hr_eq : (Memory.spec 0).clientResult s₀ (reduceKeyGenProg (hp, hashBase, u.val)) =
-    r.val := by
+      r.val := by
     change oddMulModWord w₀ (s₀.mem hashBase) u.val >>> (w₀ - min w₀ (3 * b)) = r.val
     rw [hα_eq, show w₀ - min w₀ (3 * b) = w₀ - 3 * b by omega]
     exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.1 u
+  have hft_rk := Memory.FramedTriple.of_readOnly (w := w) (s := s₀) (c := 1)
+    (p := reduceKeyGenProg (hp, hashBase, u.val)) ⟨hhb_lt, trivial⟩ rfl hr_eq le_rfl
   obtain ⟨hsafe_z, hv_z, hcost_z, hfr_z, hz_mem, hout_z⟩ :=
     zeroWordsLoop_spec (w := w) (baseAddr := scratchBase) (n := rLimbs w₀ b b') (s₀ := s₀)
       (by omega)
+  have hft_z := (Memory.FramedTriple.of_realization
+    (S := Set.Ico scratchBase (scratchBase + rLimbs w₀ b b')) hv_z hfr_z fun a ha =>
+    by_contra fun h => ha (hout_z a (by simp only [Set.mem_Ico] at h; omega))).mono
+    hcost_z fun _ _ => id
   have htab₁ : ReducedKWise.TableRep hashBase w w₀ b b' k s₁.mem :=
     tableRep_congr hrep.1 fun a h1 h2 => (hout_z a (by omega)).symm
   have hseed₁ : ReducedKWise.SeedRep hashBase w₀ b b' k θ s₁.mem :=
     seedRep_congr (w := w) hrep.2 fun a h1 h2 => (hout_z a (by omega)).symm
   obtain ⟨hsafe_h, hv_h, hcost_h, hfr_h2, hacc_h, hout_h⟩ :=
-    hornerLoop_spec hw₀ hc_lt (hfr_z.symm ▸ hfr_h) (hfr_z.symm ▸ hfr_s) hdisj htab₁ hseed₁ hz_mem
+    hornerLoop_spec (r := r) hw₀ hc_lt (hfr_z.symm ▸ hfr_h) (hfr_z.symm ▸ hfr_s)
+      hdisj htab₁ hseed₁ hz_mem
+  have hft_h := (Memory.FramedTriple.of_realization
+    (S := Set.Ico scratchBase (scratchBase + scratchWords)) hv_h hfr_h2 fun a ha =>
+    by_contra fun h => ha (hout_h a (by simp only [Set.mem_Ico] at h; omega))).mono
+    (hcost_h.trans (Nat.mul_le_mul_right k (show _ ≤ 15014 by nlinarith))) fun _ _ => id
   let evalVal := (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.2 r).val
   have heval_lt : evalVal < 2 ^ (rLimbs w₀ b b' * rChunk w₀ b b') := by
     rw [reducedLimbCount_mul_chunkBits]
     exact (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.2 r).isLt
-  obtain ⟨hsafe_p, hv_p, hcost_p, hs_p, hres_p⟩ :=
+  obtain ⟨hsafe_p, hft_p₀⟩ :=
     packOutLoop_spec (w₀ := w₀) (b := b) (k := k) hb' hc_lt
       (by rw [hfr_h2, hfr_z]; exact hfr_s) heval_lt hacc_h
-  have hprog_eq : prog = (do
-      let rVal ← reduceKeyGenProg (hp, hashBase, u.val)
-      let _ ← iterate zeroWordsStepProg scratchBase (rLimbs w₀ b b') 0
-      let _ ← iterate hornerStepGenProg (hp, hashBase, scratchBase, rVal) k 0
-      let (_, out, _, _) ← iterate packOutStepGenProg (hp, scratchBase) (rLimbs w₀ b b')
-        (0, 0, b', 0)
-      pure out) := rfl
-  have hrk_state : (Memory.spec 0).clientState s₀ (reduceKeyGenProg (hp, hashBase, u.val)) =
-    s₀ := rfl
-  have hs'_eq : s' = s₂ := by
-    dsimp only [s']; rw [hprog_eq, StateTransitionSpec.clientState_bind, hr_eq, hrk_state,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
-      StateTransitionSpec.clientState_bind, hs_p]; rfl
+  obtain ⟨res_p, _, _, _, hft_p, _, ht_p, hres_p⟩ := hft_p₀.exists_eq
   refine ⟨⟨U, w₀, b, b', k, θ, u, hw₀_pos, hw₀, hU, hb', hk_pos, hc_lt, rfl, rfl,
       hfr_h, hfit_h, hfr_s, hfit_s, hdisj, hrep⟩,
-    ⟨w₀, b, b', k, hw₀_pos, hw₀, hc_lt, rfl,
-      by unfold ReducedKWise.space ReducedKWise.seedWords at hfr_h; omega,
-      hα_eq ▸ θ.1.isLt, hu_lt_w0⟩,
-    hsafe_z, hsafe_h, hsafe_p, ?_, ?_, ?_, by rw [hs'_eq, hfr_h2, hfr_z], fun a ha => ?_⟩
-  · have hv_rk : (Memory.spec w).ValidHistory s₀
-        ((Memory.spec w).clientHistory s₀ (reduceKeyGenProg (hp, hashBase, u.val))) := by
-      change hashBase < s₀.frontier ∧ True
-      exact ⟨by unfold ReducedKWise.space ReducedKWise.seedWords at hfr_h; omega, trivial⟩
-    rw [hprog_eq]
-    valid_prog [hv_rk, hv_z, hv_h, hv_p] with [hr_eq, hrk_state, hs_p]
-  · have hstep_bound :
-        1 + 2 * rLimbs w₀ b b' + (1 + 5 * rLimbs w₀ b b') * rLimbs w₀ b b' +
-          5 * rLimbs w₀ b b' ≤ 15014 := by nlinarith
-    have hmul_bound := Nat.mul_le_mul_right k hstep_bound
-    have hrk_cost : memoryCost (reduceKeyGenProg (hp, hashBase, u.val)) s₀ = 1 := rfl
-    rw [hprog_eq]
-    prog_cost [hr_eq, hrk_state, hrk_cost, hs_p]
-    wram_omega [hcost_h, hcost_p]
-  · rw [hprog_eq, StateTransitionSpec.clientResult_bind, hr_eq, hrk_state,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
-      StateTransitionSpec.clientResult_bind, hs_p]
-    change ((Memory.spec 0).clientResult s₂
-      (iterate packOutStepGenProg (hp, scratchBase) (rLimbs w₀ b b') (0, 0, b', 0))).2.1 = _
-    rw [hres_p]; exact (val_trinomialPolyHash (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) b' θ.2 r).symm
-  · rw [hs'_eq]; exact (hout_h a ha).trans (hout_z a (by omega))
+    ⟨w₀, b, b', k, hw₀_pos, hw₀, hc_lt, rfl, hhb_lt, hα_eq ▸ θ.1.isLt, hu_lt_w0⟩,
+    hsafe_z, hsafe_h, hsafe_p, ?_⟩
+  change Memory.FramedTriple w s₀
+    (reduceKeyGenProg (hp, hashBase, u.val) >>= fun rVal =>
+      iterate zeroWordsStepProg scratchBase (rLimbs w₀ b b') 0 >>= fun _ =>
+        iterate hornerStepGenProg (hp, hashBase, scratchBase, rVal) k 0 >>= fun _ =>
+          iterate packOutStepGenProg (hp, scratchBase) (rLimbs w₀ b b') (0, 0, b', 0) >>=
+            fun (_, out, _, _) => pure out) (15014 * k + 109) _ _
+  framed_triple
+  refine ⟨by rw [ht_p, hfr_h2, hfr_z], ?_⟩
+  rw [hres_p]
+  exact (val_trinomialPolyHash (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) b' θ.2 r).symm
 
 /-- **Full specification of `evalHashGenProg`**. -/
 theorem evalHashGenProg_spec {w U w₀ b b' k hashBase scratchBase : ℕ}
@@ -350,9 +311,11 @@ theorem evalHashGenProg_spec {w U w₀ b b' k hashBase scratchBase : ℕ}
     (Memory.spec 0).clientResult s₀ prog = (reducedPolyHash U w₀ b b' k θ u).val ∧
     s'.frontier = s₀.frontier ∧
     (∀ a, (a < scratchBase ∨ scratchBase + scratchWords ≤ a) → s'.mem a = s₀.mem a) := by
-  obtain ⟨hpre, _, _, _, _, hv, hcost, hres, hfr', hout⟩ :=
+  obtain ⟨hpre, _, _, _, _, hft⟩ :=
     evalHashGenProg_aux hw₀_pos hw₀ hU hb' hk_pos hc_lt hfr_h hfit_h hfr_s hfit_s hdisj hrep
-  exact ⟨hpre, hv, hcost, hres, hfr', hout⟩
+  obtain ⟨hv, hcost, hfr', hmod, hres⟩ := hft.realization_of_frontier_eq
+  exact ⟨hpre, hv, hcost, hres, hfr',
+    fun a ha => by_contra fun hne => by have := hmod a hne; simp only [Set.mem_Ico] at this; omega⟩
 
 /-- **Parameter-free `RealizesBounded .exact` certificate for `evalHashGenProg`** (
   `¬ReadsWidth`). -/

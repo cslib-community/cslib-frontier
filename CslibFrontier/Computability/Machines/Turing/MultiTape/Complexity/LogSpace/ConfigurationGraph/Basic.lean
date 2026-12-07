@@ -58,12 +58,18 @@ variable {k : ℕ} {State : Type} [Fintype State]
 
 /-- Empty output is zero; the singleton true is one; everything else is rejecting. -/
 def outputCode (w : List Bool) : ℕ :=
-  if w = [] then 0 else if w = [true] then 1 else 2
+  (OutputSummary.equivFin (OutputSummary.ofList w)).val
 
 /-- Update the acceptance summary on an optional emission. -/
 def outputStep (o : ℕ) : Option Bool → ℕ
   | none => o
   | some b => if o = 0 then (if b then 1 else 2) else 2
+
+/-- The numeric output update agrees with appending an emission to a valid summary. -/
+theorem outputStep_equivFin (o : OutputSummary) (b : Option Bool) :
+    outputStep (OutputSummary.equivFin o).val b =
+      (OutputSummary.equivFin (o.append b)).val := by
+  cases o <;> rcases b with _ | (_ | _) <;> rfl
 
 /-- The fixed tuple of input-free registers of a view. -/
 noncomputable def registers (v : FiniteCfg k Bool State) : Register k → ℕ
