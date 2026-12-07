@@ -8161,6 +8161,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Low
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 public import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.Predecessor
+public import CslibFrontier.Computability.Circuit.Quantum.IQP.RobustSelfReduction
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.LengthPadding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.Preorder
 public import CslibFrontier.Logics.Propositional.CSP.UnsatVal
