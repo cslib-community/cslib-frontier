@@ -69,7 +69,7 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
           ‖(C.matrix : Matrix _ _ ℂ) y (Quantum.glue e x x₀)‖ ^ 2 := by
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun y _ => ?_
-      rw [run_ofLp_eq_matrix_apply C _ y]
+      rw [Quantum.Circuit.run, Quantum.Circuit.eval_ket_apply]
       split_ifs <;> ring
     rw [quantumAcceptProb, Quantum.measureProb, hfilt_sum]
     simp_rw [hsplit _ (Quantum.glue e x x₀), norm_mul, mul_pow]

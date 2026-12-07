@@ -338,7 +338,7 @@ private theorem exists_theta_radius_starCone {r k K₀ : ℕ} (hr : 2 ≤ r) (hk
   rw [Finset.sum_congr rfl fun pq _ => InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
     (norm_hyperUnitRow c K₀ r θ S pq.1) (norm_hyperUnitRow c K₀ r θ S pq.2), ← hcard]
   refine Real.sum_arccos_le_card_mul_arccos _ (fun pq _ => ⟨?_, ?_⟩) ?_
-  · exact inner_hyperUnitRow_nonneg c K₀ r hθ0.le S pq.1 pq.2
+  · exact inner_hyperUnitRow_nonneg c K₀ r θ S pq.1 pq.2
   · exact (real_inner_le_norm _ _).trans_eq
       (by rw [norm_hyperUnitRow, norm_hyperUnitRow, one_mul])
   · rw [hcard]

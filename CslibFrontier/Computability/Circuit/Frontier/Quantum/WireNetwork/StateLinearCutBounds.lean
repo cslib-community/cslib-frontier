@@ -29,6 +29,30 @@ namespace Cslib.Circuits.Frontier
 open Set Matrix
 open scoped Finset Kronecker
 
+private theorem card_cut_prod_bool {E_fin : Type} (Ecut : Set E_fin) [Fintype Ecut]
+    [DecidableEq Ecut] :
+    (Fintype.card ((Ecut → Bool) × Bool) : ℝ) = 2 * (2 : ℝ) ^ Ecut.ncard := by
+  have hE : Fintype.card Ecut = Ecut.ncard := by
+    rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
+  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, hE, mul_comm]
+  push_cast; rfl
+
+private theorem sign_dotProduct_eq_prod {α : Type*} (s : Finset α)
+    (y : α → Bool) (v : α → ZMod 2) :
+    (if decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) then (-1 : ℂ) else 1) =
+      ∏ j ∈ s, if y j && decide (v j = 1) then (-1 : ℂ) else 1 := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | @insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.prod_insert ha, ← ih]
+    have hbool : ∀ (b : Bool) (va u : ZMod 2),
+        decide (BitString.bitVal (ZMod 2) b * va + u = 1) =
+          bne (b && decide (va = 1)) (decide (u = 1)) := by decide
+    rw [hbool]
+    cases (y a && decide (v a = 1)) <;>
+      cases decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) <;> norm_num
+
 open Classical in
 /-- Across any vertex cut `P` of a `CappedWireNet` `G`, the transition amplitude
 `(C.run (Quantum.glue e x x₀)).ofLp (Quantum.glue e y x₀)` factors across `(X, Xᶜ)` and `(Y, Yᶜ)`
@@ -90,7 +114,7 @@ private theorem exists_run_glue_cut_factorization {n N : ℕ}
     hamp (A.domRestrict (Quantum.glue e (glueX (xP, xPc)) x₀))
       (A.domRestrict (Quantum.glue e (glueY (yP, yPc)) x₀))
   rw [hdom_XP xP xPc, hdom_XPc xP xPc, hdom_YP yP yPc, hdom_YPc yP yPc] at hamp1
-  rw [run_ofLp_eq_matrix_apply, hsplit, hamp1]
+  rw [Quantum.Circuit.run, Quantum.Circuit.eval_ket_apply, hsplit, hamp1]
   have hcin : (∏ q : {q : Fin N // q ∉ A},
       (inactU q : Matrix Bool Bool ℂ) (Quantum.glue e (glueY (yP, yPc)) x₀ q.val)
         (Quantum.glue e (glueX (xP, xPc)) x₀ q.val)) = c_inact :=
@@ -164,7 +188,8 @@ theorem sq_fidelity_phaseState_mul_le_of_capped {n N : ℕ}
         ∑ z : Fin n → Bool, ‖(C.run x₀).ofLp (Quantum.glue e z x₀)‖ ^ 2 :=
       Fintype.sum_equiv glueY _ _ fun p => by simp only [Prod.mk.eta, amp]
     rw [← Fintype.sum_prod_type', hbij, ← Finset.sum_image (f := fun y => ‖(C.run x₀).ofLp y‖ ^ 2)
-      (fun _ _ _ _ h => glue_left_injective e x₀ h)]
+      (fun _ _ _ _ h => Function.LeftInverse.injective (g := (· ∘ e))
+        (Quantum.glue_comp e · x₀) h)]
     calc ∑ y ∈ Finset.univ.image (fun z => Quantum.glue e z x₀), ‖(C.run x₀).ofLp y‖ ^ 2
         ≤ Quantum.measureProb (C.run x₀) Finset.univ :=
           Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => by positivity
@@ -293,7 +318,7 @@ theorem cutRank_linBlockMatrix_le_of_capped {n N : ℕ}
     have hinj : (Quantum.glue e (glueY (wP, wPc)) x₀ =
         Quantum.glue e (boolMulVec R (glueX (xP, xPc))) x₀) ↔
         glueY (wP, wPc) = boolMulVec R (glueX (xP, xPc)) :=
-      ⟨fun h => glue_left_injective e x₀ h, fun h => congrArg (Quantum.glue e · x₀) h⟩
+      (Function.LeftInverse.injective (g := (· ∘ e)) (Quantum.glue_comp e · x₀)).eq_iff
     refine (if_congr hinj.symm rfl rfl).trans ?_
     simpa only [hlin, Quantum.ket_apply] using hrun_cut xP xPc wP wPc
   have hglue_emb (emb : Fin n → Fin (2 * n)) (S : Set (Fin n)) (hemb : ∀ i, emb i ∈ U ↔ i ∈ S)

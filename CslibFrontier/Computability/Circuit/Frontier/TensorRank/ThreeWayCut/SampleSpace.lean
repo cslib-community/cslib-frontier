@@ -40,12 +40,18 @@ namespace Cslib.Circuits.Frontier.TensorRank
 tie-breakers. -/
 abbrev BlockSample := (ℝ × ℝ) × (Fin 3 → ℝ)
 
+/-- First `2`D Gaussian coordinate of a `BlockSample`. -/
+abbrev BlockSample.coord1 (s : BlockSample) : ℝ := s.1.1
+
+/-- Second `2`D Gaussian coordinate of a `BlockSample`. -/
+abbrev BlockSample.coord2 (s : BlockSample) : ℝ := s.1.2
+
 /-- Standard `2`D Gaussian product measure on `ℝ × ℝ`. -/
 @[expose] noncomputable def gauss2 : Measure (ℝ × ℝ) :=
   (gaussianReal 0 1).prod (gaussianReal 0 1)
 
 /-- Standard `3`-coordinate Gaussian tie-breaker product measure on `Fin 3 → ℝ`. -/
-@[expose] noncomputable def gaussTie : Measure (Fin 3 → ℝ) :=
+noncomputable def gaussTie : Measure (Fin 3 → ℝ) :=
   Measure.pi fun _ : Fin 3 => gaussianReal 0 1
 
 /-- Joint per-block product measure `gauss2.prod gaussTie` on `BlockSample`. -/

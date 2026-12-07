@@ -44,8 +44,7 @@ variable {W F : Type*} [Fintype W] [Finite F]
 /-- The `2`D Gaussian edge vector `(edgeScore Q q R g₁ e, edgeScore Q q R g₂ e)` of an edge `e`. -/
 @[expose] noncomputable def edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (e : F) : ℝ × ℝ :=
-  let coords (B : W) : ℝ × ℝ := (ω B).1
-  (edgeScore Q q R (fun B => (coords B).1) e, edgeScore Q q R (fun B => (coords B).2) e)
+  (edgeScore Q q R (fun B => (ω B).coord1) e, edgeScore Q q R (fun B => (ω B).coord2) e)
 
 omit [Finite F] in
 theorem measurable_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (e : F) :
@@ -59,8 +58,8 @@ private theorem edgeVec2_congr {Q : Multigraph W F} {q : ℝ} {R : ℕ} {B : W} 
     (h : ∀ z ∈ closedBall Q.toSimpleGraph B (R + 1), ω z = ω' z) :
     edgeVec2 Q q R ω e = edgeVec2 Q q R ω' e := by
   ext
-  · exact edgeScore_congr he fun z hz => congrArg (fun s => s.1.1) (h z hz)
-  · exact edgeScore_congr he fun z hz => congrArg (fun s => s.1.2) (h z hz)
+  · exact edgeScore_congr he fun z hz => congrArg BlockSample.coord1 (h z hz)
+  · exact edgeScore_congr he fun z hz => congrArg BlockSample.coord2 (h z hz)
 
 omit [Finite F] in
 theorem dot2_edgeVec2 (Q : Multigraph W F) (q : ℝ) (R : ℕ) (u : ℝ × ℝ)
@@ -90,16 +89,11 @@ theorem edgeVec2_negSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     at h1 h2 ⊢
   exact Prod.ext h1.symm h2.symm
 
-theorem toFinset_eq_of_fintype {α : Type*} (S : Set α) (i₁ : Fintype S) [i₂ : Fintype S] :
-    @Set.toFinset α S i₁ = @Set.toFinset α S i₂ := by
-  ext x
-  rw [@Set.mem_toFinset _ _ i₁, @Set.mem_toFinset _ _ i₂]
-
 open Classical in
 /-- Number of incident edges at `B` falling into open sector `c`. -/
 @[expose] noncomputable def secCount (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (B : W) (c : Fin 3) : ℕ :=
-  ((@Set.toFinset F (Q.incidenceSet B) (Fintype.ofFinite _)).filter fun e =>
+  ((Q.incidenceSet B).toFinite.toFinset.filter fun e =>
     inOpenSector c (edgeVec2 Q q R ω e)).card
 
 private theorem secCount_rotSample (Q : Multigraph W F) (q : ℝ) (R : ℕ)
@@ -229,7 +223,7 @@ private theorem measurable_secCount (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B 
         if inOpenSector c (edgeVec2 Q q R ω e) then 1 else 0 := by
     funext ω
     unfold secCount
-    rw [toFinset_eq_of_fintype (Q.incidenceSet B) _]
+    rw [Set.toFinite_toFinset]
     exact Finset.card_filter (fun e => inOpenSector c (edgeVec2 Q q R ω e))
       (Q.incidenceSet B).toFinset
   rw [hfn]
@@ -260,7 +254,7 @@ theorem dependsOn_blockColor (Q : Multigraph W F) (q : ℝ) (R : ℕ) (B : W) :
   have hsec (c : Fin 3) : secCount Q q R ω₁ B c = secCount Q q R ω₂ B c := by
     classical
     refine congrArg Finset.card (Finset.filter_congr fun e he => ?_)
-    rw [edgeVec2_congr ((@Set.mem_toFinset _ _ (Fintype.ofFinite _)).mp he) h12]
+    rw [edgeVec2_congr ((Q.incidenceSet B).toFinite.mem_toFinset.mp he) h12]
   have hbeats (c c' : Fin 3) : beats Q q R ω₁ B c c' ↔ beats Q q R ω₂ B c c' := by
     rw [beats, beats, hsec, hsec, h12 B (by simp [closedBall])]
   dsimp only [blockColor]

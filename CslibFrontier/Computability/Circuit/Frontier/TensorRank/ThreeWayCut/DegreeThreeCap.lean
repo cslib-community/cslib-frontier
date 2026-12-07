@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexCap
 import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
-import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -138,7 +137,7 @@ theorem integral_badCount_le_capAt {Q : Multigraph W F} (hloop : Q.Loopless)
       (hunit p.1) (hunit p.2) (sqrt_nonneg _) (hcap_vec _ h1) (hcap_vec _ h2)
     rw [sq_sqrt (by linarith)] at h; linarith
   let proj2 (ω : W → BlockSample) : (W → ℝ) × (W → ℝ) :=
-    (fun B' => (ω B').1.1, fun B' => (ω B').1.2)
+    (fun B' => (ω B').coord1, fun B' => (ω B').coord2)
   have hmp_proj2 : MeasurePreserving proj2 P
       ((Measure.pi fun _ : W => gaussianReal 0 1).prod
         (Measure.pi fun _ : W => gaussianReal 0 1)) :=

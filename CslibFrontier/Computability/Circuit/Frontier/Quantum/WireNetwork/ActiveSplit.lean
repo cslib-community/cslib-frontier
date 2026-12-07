@@ -113,7 +113,7 @@ theorem controlled_hasBondRankTwo (V : Quantum.Gate 1) :
 section ActiveSplit
 
 /-- Every gate of arity at least `2` in `C` acts only on qubits in `A`. -/
-@[expose] def TouchingIn {N : ℕ} (A : Set (Fin N)) (C : Quantum.Circuit N) : Prop :=
+def TouchingIn {N : ℕ} (A : Set (Fin N)) (C : Quantum.Circuit N) : Prop :=
   ∀ g ∈ C, 2 ≤ g.arity → ∀ i, g.wires i ∈ A
 
 /-- Active gate of arity `0`, `1`, or `2` on a finite wire type `W`. -/

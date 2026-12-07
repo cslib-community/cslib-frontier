@@ -19,8 +19,9 @@ import Mathlib.MeasureTheory.Integral.Bochner.Basic
 /-!
 # Pure Euclidean and Combinatorial Helpers for Hypergraph Sheppard Bounds
 
-Euclidean normalization, star-cone inner-product lower bounds, and `Measure.pi` straddling
-probability bounds used by the bipartite Gaussian kernel and parameter-selection proofs.
+Star-cone inner-product lower bounds (`starCone_sum_offDiag_inner_le`) and `Measure.pi` straddling
+probability bounds (`measureReal_straddlesOn_le_of_sum_angle`) used by the bipartite Gaussian
+kernel and parameter-selection proofs.
 -/
 
 public section
@@ -33,83 +34,6 @@ open scoped RealInnerProductSpace Interval
 /-! ### Pure Euclidean and combinatorial helpers for Sheppard straddling bounds -/
 
 section Helpers
-
-/-- Normalizing two vectors of norm at least `1` is `2`-Lipschitz. -/
-theorem norm_inv_smul_sub_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    {x y : E} (hx : 1 ≤ ‖x‖) (hy : 1 ≤ ‖y‖) :
-    ‖‖x‖⁻¹ • x - ‖y‖⁻¹ • y‖ ≤ 2 * ‖x - y‖ := by
-  have hx0 : 0 < ‖x‖ := zero_lt_one.trans_le hx
-  have hy0 : 0 < ‖y‖ := zero_lt_one.trans_le hy
-  have hdecomp : ‖x‖⁻¹ • x - ‖y‖⁻¹ • y =
-      ‖x‖⁻¹ • (x - y) + ((‖y‖ - ‖x‖) / (‖x‖ * ‖y‖)) • y := by
-    rw [smul_sub]
-    have hscal : (‖y‖ - ‖x‖) / (‖x‖ * ‖y‖) = ‖x‖⁻¹ - ‖y‖⁻¹ := by
-      field_simp
-    rw [hscal, sub_smul]
-    abel
-  rw [hdecomp]
-  calc ‖‖x‖⁻¹ • (x - y) + ((‖y‖ - ‖x‖) / (‖x‖ * ‖y‖)) • y‖
-      ≤ ‖‖x‖⁻¹ • (x - y)‖ + ‖((‖y‖ - ‖x‖) / (‖x‖ * ‖y‖)) • y‖ := norm_add_le _ _
-    _ = ‖x‖⁻¹ * ‖x - y‖ + |‖y‖ - ‖x‖| / ‖x‖ := by
-        rw [norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs,
-          abs_of_pos (inv_pos.mpr hx0), abs_div, abs_of_pos (mul_pos hx0 hy0),
-          div_mul_eq_mul_div, mul_div_mul_right _ _ hy0.ne']
-    _ ≤ 1 * ‖x - y‖ + ‖x - y‖ / 1 := by
-        gcongr
-        · exact inv_le_one_of_one_le₀ hx
-        · rw [abs_sub_comm]
-          exact abs_norm_sub_norm_le x y
-    _ = 2 * ‖x - y‖ := by ring
-
-/-- Inner-product perturbation bound for unit vectors `u₂` and `v₁`. -/
-theorem abs_inner_sub_inner_of_norm_eq_one {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] {u₁ u₂ v₁ v₂ : E} (hu₂ : ‖u₂‖ = 1) (hv₁ : ‖v₁‖ = 1) :
-    |⟪u₁, v₁⟫ - ⟪u₂, v₂⟫| ≤ ‖u₁ - u₂‖ + ‖v₁ - v₂‖ := by
-  have hdecomp : ⟪u₁, v₁⟫ - ⟪u₂, v₂⟫ = ⟪u₁ - u₂, v₁⟫ + ⟪u₂, v₁ - v₂⟫ := by
-    rw [inner_sub_left, inner_sub_right]
-    ring
-  rw [hdecomp]
-  calc |⟪u₁ - u₂, v₁⟫ + ⟪u₂, v₁ - v₂⟫|
-      ≤ |⟪u₁ - u₂, v₁⟫| + |⟪u₂, v₁ - v₂⟫| := abs_add_le _ _
-    _ ≤ ‖u₁ - u₂‖ * ‖v₁‖ + ‖u₂‖ * ‖v₁ - v₂‖ :=
-        add_le_add (abs_real_inner_le_norm _ _) (abs_real_inner_le_norm _ _)
-    _ = ‖u₁ - u₂‖ + ‖v₁ - v₂‖ := by rw [hv₁, hu₂, mul_one, one_mul]
-
-/-- Pointwise step-defect inequality shared by the 1-step and 2-step kernel inner-product bounds. -/
-theorem two_mul_div_step_defect_le {q a b a₀ b₀ : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
-    (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : q * b₀ ≤ a) (hba : q * a₀ ≤ b) :
-    2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 - a * b ≤
-      (if a₀ < a then a ^ 2 else 0) + (if b₀ < b then b ^ 2 else 0) := by
-  wlog horder : a ≤ b generalizing a b a₀ b₀
-  · simpa only [add_comm, mul_comm] using this hb ha hba hab (le_of_not_ge horder)
-  have havg : 2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 - a * b ≤
-      (a ^ 2 + b ^ 2) / 2 :=
-    (sub_le_self _ (mul_nonneg ha hb)).trans <| div_le_div_of_nonneg_right
-      (mul_le_of_le_one_left (by positivity) (Gaussian.two_mul_div_one_add_sq_le_one q))
-      (by norm_num)
-  have hleft : 0 ≤ if a₀ < a then a ^ 2 else 0 := by split <;> positivity
-  have hright : 0 ≤ if b₀ < b then b ^ 2 else 0 := by split <;> positivity
-  by_cases hqb : q * b ≤ a
-  · have hqa : q * a ≤ b := (mul_le_of_le_one_left ha hq1).trans horder
-    have hden : 0 < 1 + q ^ 2 := by positivity
-    have hprod := mul_nonneg (sub_nonneg.mpr hqb) (sub_nonneg.mpr hqa)
-    calc 2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 - a * b
-        = -((a - q * b) * (b - q * a)) / (1 + q ^ 2) := by field_simp; ring
-      _ ≤ 0 := div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hprod) hden.le
-      _ ≤ _ := add_nonneg hleft hright
-  · have hlt : b₀ < b :=
-      lt_of_not_ge fun h => hqb ((mul_le_mul_of_nonneg_left h hq0).trans hab)
-    rw [ite_eq_left hlt]
-    exact havg.trans ((by linarith only [pow_le_pow_left₀ ha horder 2] : _ ≤ b ^ 2).trans
-      (le_add_of_nonneg_left hleft))
-
-/-- Subadditivity of nonnegative `Finset` sums over unions. -/
-theorem sum_union_le_of_nonneg {α : Type*} [DecidableEq α] {A B : Finset α} {f : α → ℝ}
-    (hf : ∀ x, 0 ≤ f x) :
-    ∑ x ∈ A ∪ B, f x ≤ (∑ x ∈ A, f x) + ∑ x ∈ B, f x := by
-  have h1 := Finset.sum_union_inter (s₁ := A) (s₂ := B) (f := f)
-  have h2 : 0 ≤ ∑ x ∈ A ∩ B, f x := Finset.sum_nonneg fun x _ => hf x
-  linarith
 
 /-- Tangent lower bound for `x + q / x` on `(0, 1]` at `x₀` when `q ≤ x₀²` and
 `x₀² - q ≤ 2 q x₀`. -/

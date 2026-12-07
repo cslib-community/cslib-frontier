@@ -156,13 +156,6 @@ theorem amplitude_cut_factorization {V_fin E_fin W : Type}
             (fun ht h => hvPc (ht ▸ h.2))
           simp only [glueE, hnot_in, ↓reduceDIte]
 
-
-theorem glue_left_injective {n N : ℕ} (e : Fin n ↪ Fin N) (x₀ : Fin N → Bool) :
-    Function.Injective (fun x : Fin n → Bool => Quantum.glue e x x₀) := fun x₁ x₂ h =>
-  funext fun i => by
-    have hi : Quantum.glue e x₁ x₀ (e i) = Quantum.glue e x₂ x₀ (e i) := congrFun h (e i)
-    rwa [Quantum.glue_apply_emb, Quantum.glue_apply_emb] at hi
-
 /-- Acceptance probability of measuring qubit `q_out` in `|1⟩` (`true`) after running `C` on
 `|Quantum.glue e x x₀⟩`. -/
 @[expose]
@@ -299,27 +292,12 @@ theorem realCutLeft_neg_I_mul_realCutRight_apply {α β ι : Type*} [Fintype ι]
     Complex.mul_im]
   ring
 
-theorem card_cut_prod_bool {E_fin : Type} (Ecut : Set E_fin) [Fintype Ecut]
-    [DecidableEq Ecut] :
-    (Fintype.card ((Ecut → Bool) × Bool) : ℝ) = 2 * (2 : ℝ) ^ Ecut.ncard := by
-  have hE : Fintype.card Ecut = Ecut.ncard := by
-    rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
-  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, hE, mul_comm]
-  push_cast; rfl
-
 theorem sum_prod_subtype_compl_one {m : ℕ} (S : Set (Fin m)) [Fintype S] [Fintype ↥Sᶜ] :
     (∑ _a : S → Bool, ∑ _b : ↥Sᶜ → Bool, (1 : ℝ)) = (2 : ℝ) ^ m := by
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, Fintype.card_fun,
     Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
   rw [← pow_add, ← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, Nat.card_coe_set_eq,
     Nat.card_coe_set_eq, ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
-
-theorem run_ofLp_eq_matrix_apply {N : ℕ} (C : Quantum.Circuit N)
-    (x y : Fin N → Bool) :
-    (C.run x).ofLp y = (C.matrix : Matrix _ _ ℂ) y x := by
-  simp only [Quantum.Circuit.run, Quantum.Circuit.eval, Quantum.unitaryEquiv_apply,
-    Matrix.mulVec, dotProduct, Quantum.ket_apply, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 /-- Boolean matrix-vector multiplication `(x ↦ M *ᵥ x)` viewed on `Fin n → Bool`. -/
 @[expose]
@@ -368,22 +346,5 @@ theorem half_le_cutRank_linBlockMatrix (n : ℕ) {t : ℕ}
     (Matrix.submatrix_extendBlock (inr2n_injective n) (inl2n_injective n) R)
     (fun _ _ h => Matrix.extendBlock_eq_zero R h)
     (by rw [Nat.card_eq_fintype_card, Fintype.card_fin]; omega) hU
-
-theorem sign_dotProduct_eq_prod {α : Type*} (s : Finset α)
-    (y : α → Bool) (v : α → ZMod 2) :
-    (if decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) then (-1 : ℂ) else 1) =
-      ∏ j ∈ s, if y j && decide (v j = 1) then (-1 : ℂ) else 1 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.prod_insert ha, ← ih]
-    have hbool : ∀ (b : Bool) (va u : ZMod 2),
-        decide (BitString.bitVal (ZMod 2) b * va + u = 1) =
-          bne (b && decide (va = 1)) (decide (u = 1)) := by decide
-    rw [hbool]
-    cases (y a && decide (v a = 1)) <;>
-      cases decide (∑ j ∈ s, BitString.bitVal (ZMod 2) (y j) * v j = 1) <;> norm_num
-
 
 end Cslib.Circuits.Frontier

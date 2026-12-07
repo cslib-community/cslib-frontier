@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
 
 /-!
 # Adaptive Bipartite Walk-Maximum Kernel and Non-Backtracking Boundary-Mass Bounds
@@ -24,8 +23,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.Hypergraph
 
-open MeasureTheory ProbabilityTheory Real Set Filter Cslib.Circuits
-open scoped RealInnerProductSpace Interval
+open Real Set Cslib.Circuits
+open scoped RealInnerProductSpace
 
 /-! ### Pruned bipartite incidence graph and `walkMax` kernel -/
 
@@ -116,7 +115,7 @@ theorem walkMax_mono (r : ℕ) (θ : ℝ) {m₁ m₂ : ℕ} (hm : m₁ ≤ m₂)
   | refl => exact le_rfl
   | step _ ih => exact ih.trans (walkMax_mono_step c K₀ r θ _ x z)
 
-theorem walkMax_nonneg (r : ℕ) {θ : ℝ} (_hθ : 0 ≤ θ) (m : ℕ) (x : BipNode c K₀)
+theorem walkMax_nonneg (r : ℕ) (θ : ℝ) (m : ℕ) (x : BipNode c K₀)
     (z : HyperNode c) : 0 ≤ walkMax c K₀ r θ m x z := by
   refine le_trans ?_ (walkMax_mono c K₀ r θ (Nat.zero_le m) x z)
   cases x with
@@ -276,6 +275,14 @@ private noncomputable def edgeBoundaryMass (r : ℕ) (θ : ℝ) (m : ℕ) (prev 
       walkMax c K₀ r θ (m + 1) prev z = stepWeight c K₀ r θ prev x * walkMax c K₀ r θ m x z),
     walkMax c K₀ r θ m x z ^ 2 / √(bipBranch c K₀ r x : ℝ)
 
+/-- Subadditivity of nonnegative `Finset` sums over unions. -/
+private theorem sum_union_le_of_nonneg {α : Type*} [DecidableEq α] {A B : Finset α} {f : α → ℝ}
+    (hf : ∀ x, 0 ≤ f x) :
+    ∑ x ∈ A ∪ B, f x ≤ (∑ x ∈ A, f x) + ∑ x ∈ B, f x := by
+  have h1 := Finset.sum_union_inter (s₁ := A) (s₂ := B) (f := f)
+  have h2 : 0 ≤ ∑ x ∈ A ∩ B, f x := Finset.sum_nonneg fun x _ => hf x
+  linarith
+
 private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) {θ : ℝ}
     (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) :
     ∀ (m : ℕ) (prev x : BipNode c K₀), edgeBoundaryMass c K₀ r θ m prev x ≤ θ ^ (2 * m)
@@ -322,7 +329,7 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
         have hy_ne : y ≠ prev := by
           -- A backtracking step `prev → x → prev` cannot improve `walkMax` at `prev`.
           rintro rfl
-          have h0 := walkMax_nonneg c K₀ r hθ0.le m y z
+          have h0 := walkMax_nonneg c K₀ r θ m y z
           have hxy := mul_le_of_le_one_left h0 ((stepWeight_le c K₀ hr hθ0.le x y).trans hθ1)
           have hyx := mul_le_of_le_one_left (mul_nonneg (stepWeight_nonneg c K₀ r hθ0.le x y) h0)
             ((stepWeight_le c K₀ hr hθ0.le y x).trans hθ1)

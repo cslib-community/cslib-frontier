@@ -44,7 +44,7 @@ namespace Cslib.Circuits.Frontier.TensorRank
   (-z.1, -z.2)
 
 /-- Outward normals of the three `120°` boundary rays (`60°`, `180°`, `300°`). -/
-@[expose] noncomputable def normVec : Fin 3 → ℝ × ℝ
+noncomputable def normVec : Fin 3 → ℝ × ℝ
   | 0 => (-√3 / 2, 1 / 2)
   | 1 => (0, -1)
   | 2 => (√3 / 2, 1 / 2)

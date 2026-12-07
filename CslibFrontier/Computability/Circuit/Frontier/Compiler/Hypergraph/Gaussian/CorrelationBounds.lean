@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.EuclideanSheppard
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 
 /-!
@@ -25,6 +26,75 @@ namespace Cslib.Circuits.Frontier.Hypergraph
 
 open MeasureTheory ProbabilityTheory Real Set Filter Cslib.Circuits
 open scoped RealInnerProductSpace Interval
+
+/-- Normalizing two vectors of norm at least `1` is `2`-Lipschitz. -/
+private theorem norm_inv_smul_sub_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {x y : E} (hx : 1 ≤ ‖x‖) (hy : 1 ≤ ‖y‖) :
+    ‖‖x‖⁻¹ • x - ‖y‖⁻¹ • y‖ ≤ 2 * ‖x - y‖ := by
+  have hx0 : 0 < ‖x‖ := zero_lt_one.trans_le hx
+  have hy0 : 0 < ‖y‖ := zero_lt_one.trans_le hy
+  have hdecomp : ‖x‖⁻¹ • x - ‖y‖⁻¹ • y =
+      ‖x‖⁻¹ • (x - y) + ((‖y‖ - ‖x‖) / (‖x‖ * ‖y‖)) • y := by
+    rw [smul_sub]
+    have hscal : (‖y‖ - ‖x‖) / (‖x‖ * ‖y‖) = ‖x‖⁻¹ - ‖y‖⁻¹ := by
+      field_simp
+    rw [hscal, sub_smul]
+    abel
+  rw [hdecomp]
+  calc ‖‖x‖⁻¹ • (x - y) + ((‖y‖ - ‖x‖) / (‖x‖ * ‖y‖)) • y‖
+      ≤ ‖‖x‖⁻¹ • (x - y)‖ + ‖((‖y‖ - ‖x‖) / (‖x‖ * ‖y‖)) • y‖ := norm_add_le _ _
+    _ = ‖x‖⁻¹ * ‖x - y‖ + |‖y‖ - ‖x‖| / ‖x‖ := by
+        rw [norm_smul, norm_smul, Real.norm_eq_abs, Real.norm_eq_abs,
+          abs_of_pos (inv_pos.mpr hx0), abs_div, abs_of_pos (mul_pos hx0 hy0),
+          div_mul_eq_mul_div, mul_div_mul_right _ _ hy0.ne']
+    _ ≤ 1 * ‖x - y‖ + ‖x - y‖ / 1 := by
+        gcongr
+        · exact inv_le_one_of_one_le₀ hx
+        · rw [abs_sub_comm]
+          exact abs_norm_sub_norm_le x y
+    _ = 2 * ‖x - y‖ := by ring
+
+/-- Inner-product perturbation bound for unit vectors `u₂` and `v₁`. -/
+private theorem abs_inner_sub_inner_of_norm_eq_one {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {u₁ u₂ v₁ v₂ : E} (hu₂ : ‖u₂‖ = 1) (hv₁ : ‖v₁‖ = 1) :
+    |⟪u₁, v₁⟫ - ⟪u₂, v₂⟫| ≤ ‖u₁ - u₂‖ + ‖v₁ - v₂‖ := by
+  have hdecomp : ⟪u₁, v₁⟫ - ⟪u₂, v₂⟫ = ⟪u₁ - u₂, v₁⟫ + ⟪u₂, v₁ - v₂⟫ := by
+    rw [inner_sub_left, inner_sub_right]
+    ring
+  rw [hdecomp]
+  calc |⟪u₁ - u₂, v₁⟫ + ⟪u₂, v₁ - v₂⟫|
+      ≤ |⟪u₁ - u₂, v₁⟫| + |⟪u₂, v₁ - v₂⟫| := abs_add_le _ _
+    _ ≤ ‖u₁ - u₂‖ * ‖v₁‖ + ‖u₂‖ * ‖v₁ - v₂‖ :=
+        add_le_add (abs_real_inner_le_norm _ _) (abs_real_inner_le_norm _ _)
+    _ = ‖u₁ - u₂‖ + ‖v₁ - v₂‖ := by rw [hv₁, hu₂, mul_one, one_mul]
+
+/-- Pointwise step-defect inequality shared by the 1-step and 2-step kernel inner-product bounds. -/
+private theorem two_mul_div_step_defect_le {q a b a₀ b₀ : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : q * b₀ ≤ a) (hba : q * a₀ ≤ b) :
+    2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 - a * b ≤
+      (if a₀ < a then a ^ 2 else 0) + (if b₀ < b then b ^ 2 else 0) := by
+  wlog horder : a ≤ b generalizing a b a₀ b₀
+  · simpa only [add_comm, mul_comm] using this hb ha hba hab (le_of_not_ge horder)
+  have havg : 2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 - a * b ≤
+      (a ^ 2 + b ^ 2) / 2 :=
+    (sub_le_self _ (mul_nonneg ha hb)).trans <| div_le_div_of_nonneg_right
+      (mul_le_of_le_one_left (by positivity) (Gaussian.two_mul_div_one_add_sq_le_one q))
+      (by norm_num)
+  have hleft : 0 ≤ if a₀ < a then a ^ 2 else 0 := by split <;> positivity
+  have hright : 0 ≤ if b₀ < b then b ^ 2 else 0 := by split <;> positivity
+  by_cases hqb : q * b ≤ a
+  · have hqa : q * a ≤ b := (mul_le_of_le_one_left ha hq1).trans horder
+    have hden : 0 < 1 + q ^ 2 := by positivity
+    have hprod := mul_nonneg (sub_nonneg.mpr hqb) (sub_nonneg.mpr hqa)
+    calc 2 * q / (1 + q ^ 2) * (a ^ 2 + b ^ 2) / 2 - a * b
+        = -((a - q * b) * (b - q * a)) / (1 + q ^ 2) := by field_simp; ring
+      _ ≤ 0 := div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hprod) hden.le
+      _ ≤ _ := add_nonneg hleft hright
+  · have hlt : b₀ < b :=
+      lt_of_not_ge fun h => hqb ((mul_le_mul_of_nonneg_left h hq0).trans hab)
+    rw [ite_eq_left hlt]
+    exact havg.trans ((by linarith only [pow_le_pow_left₀ ha horder 2] : _ ≤ b ^ 2).trans
+      (le_add_of_nonneg_left hleft))
 
 section BipartiteKernel
 
@@ -49,16 +119,16 @@ theorem norm_hyperUnitRow (r : ℕ) (θ : ℝ) (S : ℕ) (v : HyperNode c) :
   dsimp only [hyperUnitRow]
   rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ (by linarith)]
 
-private theorem hyperUnitRow_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (S : ℕ) (v z : HyperNode c) :
+private theorem hyperUnitRow_nonneg (r : ℕ) (θ : ℝ) (S : ℕ) (v z : HyperNode c) :
     0 ≤ hyperUnitRow c K₀ r θ S v z :=
-  mul_nonneg (inv_nonneg.mpr (norm_nonneg _)) (walkMax_nonneg c K₀ r hθ (2 * S) (.inl v) z)
+  mul_nonneg (inv_nonneg.mpr (norm_nonneg _)) (walkMax_nonneg c K₀ r θ (2 * S) (.inl v) z)
 
-theorem inner_hyperUnitRow_nonneg (r : ℕ) {θ : ℝ} (hθ : 0 ≤ θ) (S : ℕ)
+theorem inner_hyperUnitRow_nonneg (r : ℕ) (θ : ℝ) (S : ℕ)
     (u v : HyperNode c) : 0 ≤ ⟪hyperUnitRow c K₀ r θ S u, hyperUnitRow c K₀ r θ S v⟫ := by
   rw [PiLp.inner_apply]
   simp only [RCLike.inner_apply, conj_trivial]
   exact Finset.sum_nonneg fun z _ =>
-    mul_nonneg (hyperUnitRow_nonneg c K₀ r hθ S v z) (hyperUnitRow_nonneg c K₀ r hθ S u z)
+    mul_nonneg (hyperUnitRow_nonneg c K₀ r θ S v z) (hyperUnitRow_nonneg c K₀ r θ S u z)
 
 /-- Step-weight product `v → e → w` equals `θ² / √(r (k - 1))`. -/
 private theorem stepWeight_mul_stepWeight {r : ℕ} (hr : 2 ≤ r) (θ : ℝ) (e : PrunedEdge c K₀)
@@ -146,8 +216,8 @@ theorem twoStep_le_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAt
   have hexp : 2 * m + 2 = 4 * S - 2 := by omega
   rw [hm2, hexp] at hbu hbv
   have h := two_mul_div_sub_le_inner_normalize (E := 4 * (max (r + 1) K₀ : ℝ) * θ ^ (4 * S - 2))
-    hq₂'_nn hq₂'_le (walkMax_nonneg c K₀ r hθ0.le (2 * S) (.inl u))
-    (walkMax_nonneg c K₀ r hθ0.le (2 * S) (.inl v)) (hstep hu hv) (hstep hv hu) (by linarith)
+    hq₂'_nn hq₂'_le (walkMax_nonneg c K₀ r θ (2 * S) (.inl u))
+    (walkMax_nonneg c K₀ r θ (2 * S) (.inl v)) (hstep hu hv) (hstep hv hu) (by linarith)
     one_pos (one_mul (1 : ℝ) ▸ mul_le_mul (one_le_norm_walkMax c K₀ r θ (2 * S) u)
       (one_le_norm_walkMax c K₀ r θ (2 * S) v) zero_le_one (norm_nonneg _))
   rw [div_one] at h
@@ -211,8 +281,8 @@ theorem oneStep_le_inner_hyperUnitRow_center {r : ℕ} (hr : 2 ≤ r) (hfan : c.
   have hexp : 2 * (m + 1) = 4 * S := by omega
   rw [hexp, hm1] at hbv hbe
   exact two_mul_div_sub_le_inner_normalize (E := 2 * (max (r + 1) K₀ : ℝ) * θ ^ (4 * S))
-    hq₁'_pos.le hq₁'_le (walkMax_nonneg c K₀ r hθ0.le (2 * S) (.inl v))
-    (walkMax_nonneg c K₀ r hθ0.le (2 * S) (.inr e)) hstep_ve hstep_ev (by linarith) hq₁'_pos
+    hq₁'_pos.le hq₁'_le (walkMax_nonneg c K₀ r θ (2 * S) (.inl v))
+    (walkMax_nonneg c K₀ r θ (2 * S) (.inr e)) hstep_ve hstep_ev (by linarith) hq₁'_pos
     (one_mul q₁' ▸ mul_le_mul (one_le_norm_walkMax c K₀ r θ (2 * S) v) hb_ge hq₁'_pos.le
       (norm_nonneg _))
 
@@ -264,7 +334,7 @@ theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r)
       (walkMax c K₀ r θ m (.inl v) z) (Finset.mem_image.mpr ⟨v, hv, rfl⟩)
   have ⟨v₀, hv₀⟩ := hs_ne
   have hM_nn (z : HyperNode c) : 0 ≤ M z :=
-    (walkMax_nonneg c K₀ r hθ0.le m (.inl v₀) z).trans (hle_M_of_mem v₀ hv₀ z)
+    (walkMax_nonneg c K₀ r θ m (.inl v₀) z).trans (hle_M_of_mem v₀ hv₀ z)
   have hone (n : ℕ) (v : HyperNode c) : 1 ≤ walkMax c K₀ r θ n (.inl v) v :=
     one_le_walkMax_self c K₀ r θ n v
   have one_le_norm (x : EuclideanSpace ℝ (HyperNode c)) (v : HyperNode c) (h : 1 ≤ x v) :
@@ -318,7 +388,7 @@ theorem starCone_le_sum_offDiag_inner_hyperUnitRow {r : ℕ} (hr : 2 ≤ r)
             · rw [ite_eq_left hz]
               have hle1 : 0 ≤ a v z - b v z := sub_nonneg.mpr (min_le_left _ _)
               have hle2 : a v z - b v z ≤ a v z := sub_le_self _
-                (le_min (walkMax_nonneg c K₀ r hθ0.le (2 * S) (.inl v) z) (hM_nn z))
+                (le_min (walkMax_nonneg c K₀ r θ (2 * S) (.inl v) z) (hM_nn z))
               have hsq := pow_le_pow_left₀ hle1 hle2 2
               simpa only [a, hm2] using hsq
             · rw [ite_eq_right hz]
