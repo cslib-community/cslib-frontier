@@ -715,45 +715,6 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("cannot parse module header for umbrella import check", errors[0])
 
-    def test_legacy_mathlib_tactic_allowlist_and_stale_detection(self) -> None:
-        for rel in (
-            "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Basic.lean",
-            "CslibFrontierTests/SequentialSupport.lean",
-        ):
-            header = "module\n-- upstream: candidate\n" if rel.startswith("CslibFrontier/") else ""
-            with self.subTest(rel=rel, state="legacy"):
-                p = self.write(rel, f"{header}import Mathlib.Tactic\ntheorem ok : True := trivial\n")
-                self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
-                self.assertEqual(
-                    check_hygiene.check_mathlib_tactic_allowlist_stale(
-                        frozenset({rel}), root=self.root,
-                    ),
-                    [],
-                )
-            with self.subTest(rel=rel, state="cleaned_reports_stale"):
-                p = self.write(rel, f"{header}import Mathlib.Tactic.Ring\ntheorem ok : True := trivial\n")
-                # Subset/single-file check still passes; stale-entry check rejects on full scans.
-                self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
-                stale = check_hygiene.check_mathlib_tactic_allowlist_stale(
-                    frozenset({rel}), root=self.root,
-                )
-                self.assertEqual(len(stale), 1, stale)
-                self.assertIn(f"`{rel}` no longer imports bare `Mathlib.Tactic`", stale[0])
-            with self.subTest(rel=rel, state="bare_mathlib_rejected"):
-                p = self.write(rel, f"{header}import Mathlib\ntheorem bad : True := trivial\n")
-                errors = check_hygiene.check_file(p, root=self.root)
-                self.assertEqual(len(errors), 1, errors)
-                self.assertIn("forbidden umbrella import `Mathlib`", errors[0])
-
-        missing_errors = check_hygiene.check_mathlib_tactic_allowlist_stale(
-            frozenset({"CslibFrontier/DeletedLegacy.lean"}), root=self.root,
-        )
-        self.assertEqual(len(missing_errors), 1, missing_errors)
-        self.assertIn("`CslibFrontier/DeletedLegacy.lean` does not exist", missing_errors[0])
-
-        # Exercise the stale checker on the real repository's legacy allowlist.
-        self.assertEqual(check_hygiene.check_mathlib_tactic_allowlist_stale(), [])
-
 
 class BibliographyTests(unittest.TestCase):
     def test_sorted_unique_keys_pass(self) -> None:
@@ -980,13 +941,31 @@ class CheckHygieneCLITests(unittest.TestCase):
         self.assertNotIn("Sipser2013", result.stderr)
 
     def test_cli_from_outside_repo_cwd_rejects_umbrella_mathlib_import(self) -> None:
-        umbrella = self.root / "Umbrella.lean"
-        umbrella.write_text("import Mathlib\ntheorem t : True := trivial\n", encoding="utf-8")
-        result = self.run_checker(umbrella)
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        self.assertIn(f"ERROR: {umbrella}:1: forbidden umbrella import `Mathlib`", result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
+        for name, imp, mod in (
+            ("Umbrella.lean", "import Mathlib\n", "Mathlib"),
+            ("UmbrellaTactic.lean", "import Mathlib.Tactic\n", "Mathlib.Tactic"),
+        ):
+            with self.subTest(imp=mod):
+                umbrella = self.root / name
+                umbrella.write_text(f"{imp}theorem t : True := trivial\n", encoding="utf-8")
+                result = self.run_checker(umbrella)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(
+                    f"ERROR: {umbrella}:1: forbidden umbrella import `{mod}`",
+                    result.stderr,
+                )
+                self.assertNotIn("Traceback", result.stderr)
+
+        specific = self.root / "SpecificTactic.lean"
+        specific.write_text(
+            "import Mathlib.Tactic.Ring\ntheorem t : True := trivial\n",
+            encoding="utf-8",
+        )
+        result = self.run_checker(specific)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "All hygiene checks passed.\n")
+        self.assertEqual(result.stderr, "")
 
     def _make_minimal_repo(self) -> pathlib.Path:
         repo = self.root / "repo"
@@ -998,7 +977,9 @@ class CheckHygieneCLITests(unittest.TestCase):
              "module\n-- upstream: candidate\n\n"
              "import Mathlib.Tactic.Ring\n"
              "theorem ok : True := trivial\n"),
-            ("CslibFrontierTests/Control.lean", "theorem ok : True := trivial\n"),
+            ("CslibFrontierTests/Control.lean",
+             "import Mathlib.Tactic.Linarith\n"
+             "theorem ok : True := trivial\n"),
             ("CslibFrontierKiCadTests/Control.lean", "theorem ok : True := trivial\n"),
             ("CslibFrontierResults/Entries/Ok.lean", "import CslibFrontier.Control\n"),
             ("guide/CslibFrontierGuide/Ok.lean", "import CslibFrontier.Control\n"),
@@ -1013,11 +994,10 @@ class CheckHygieneCLITests(unittest.TestCase):
         self,
         repo: pathlib.Path,
         argv: list[str],
-        allowlist: frozenset[str] = frozenset(),
     ) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = check_hygiene.main(argv, root=repo, mathlib_tactic_allowlist=allowlist)
+            code = check_hygiene.main(argv, root=repo)
         return code, out.getvalue(), err.getvalue()
 
     def test_default_ci_entrypoint_covers_all_maintained_lean_source_sets(self) -> None:
@@ -1040,17 +1020,25 @@ class CheckHygieneCLITests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn("All hygiene checks passed.", out)
 
-        # Bare `import Mathlib` / `import Mathlib.Tactic` in Results, Guide, scripts, tools, and
-        # root aggregates must all be caught by the default `--check-simp` CI entry point.
+        # Bare `import Mathlib` / `import Mathlib.Tactic` in CslibFrontier, tests, Results, Guide,
+        # scripts, tools, and root aggregates must all be caught by the default `--check-simp` CI
+        # entry point.
         bad_cases = (
-            ("CslibFrontierResults/Entries/Bad.lean", "import Mathlib\n", "Mathlib"),
-            ("guide/CslibFrontierGuide/Bad.lean", "import Mathlib\n", "Mathlib"),
-            ("guide/CslibFrontierGuide.lean", "import Mathlib.Tactic\n", "Mathlib.Tactic"),
-            ("scripts/Tool.lean", "import Mathlib\n", "Mathlib"),
-            ("tools/viz/Tool.lean", "import Mathlib.Tactic\n", "Mathlib.Tactic"),
-            ("CslibFrontierResults.lean", "import Mathlib\n", "Mathlib"),
+            (
+                "CslibFrontier/BadTactic.lean",
+                "module\n-- upstream: candidate\nimport Mathlib.Tactic\n",
+                3,
+                "Mathlib.Tactic",
+            ),
+            ("CslibFrontierTests/BadTactic.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
+            ("CslibFrontierResults/Entries/Bad.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("guide/CslibFrontierGuide/Bad.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("guide/CslibFrontierGuide.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
+            ("scripts/Tool.lean", "import Mathlib\n", 1, "Mathlib"),
+            ("tools/viz/Tool.lean", "import Mathlib.Tactic\n", 1, "Mathlib.Tactic"),
+            ("CslibFrontierResults.lean", "import Mathlib\n", 1, "Mathlib"),
         )
-        for rel, content, mod in bad_cases:
+        for rel, content, _, _ in bad_cases:
             p = repo / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(content, encoding="utf-8")
@@ -1058,44 +1046,8 @@ class CheckHygieneCLITests(unittest.TestCase):
         code, out, err = self._run_main(repo, ["--check-simp"])
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
-        for rel, _, mod in bad_cases:
-            self.assertIn(f"ERROR: {rel}:1: forbidden umbrella import `{mod}`", err)
-
-    def test_stale_mathlib_tactic_allowlist_checked_only_on_full_repo_scan(self) -> None:
-        repo = self._make_minimal_repo()
-        legacy_rel = "CslibFrontier/Legacy.lean"
-        legacy = repo / legacy_rel
-        legacy.write_text(
-            "module\n-- upstream: candidate\n\nimport Mathlib.Tactic\n",
-            encoding="utf-8",
-        )
-        allow = frozenset({legacy_rel})
-
-        # While the legacy file still imports `Mathlib.Tactic`, full scan passes.
-        code, _, err = self._run_main(repo, ["--check-simp"], allowlist=allow)
-        self.assertEqual(code, 0, err)
-
-        # Once cleaned up, full-repo scan must fail until the allowlist shrinks.
-        legacy.write_text(
-            "module\n-- upstream: candidate\n\nimport Mathlib.Tactic.Ring\n",
-            encoding="utf-8",
-        )
-        code, _, err = self._run_main(repo, ["--check-simp"], allowlist=allow)
-        self.assertEqual(code, 1)
-        self.assertIn(f"`{legacy_rel}` no longer imports bare `Mathlib.Tactic`", err)
-
-        # Subset-file invocations (e.g. `quick_check.py`) must NOT fail on stale allowlist entries.
-        for subset in (repo / "CslibFrontier/Control.lean", legacy):
-            with self.subTest(subset=subset.name):
-                code, out, err = self._run_main(
-                    repo, ["--check-simp", str(subset)], allowlist=allow,
-                )
-                self.assertEqual(code, 0, err)
-                self.assertIn("All hygiene checks passed.", out)
-
-        # Metadata-only mode also skips stale allowlist checks.
-        code, _, err = self._run_main(repo, ["--check-metadata"], allowlist=allow)
-        self.assertEqual(code, 0, err)
+        for rel, _, line_no, mod in bad_cases:
+            self.assertIn(f"ERROR: {rel}:{line_no}: forbidden umbrella import `{mod}`", err)
 
     def test_parallel_and_sequential_jobs_produce_identical_errors(self) -> None:
         files = []
@@ -1116,22 +1068,25 @@ class CheckHygieneCLITests(unittest.TestCase):
             elif idx == 200:
                 p.write_text("module\n-- upstream: candidate\n/-! [bad](Missing.html) -/\n",
                              encoding="utf-8")
-            elif idx in (220, 240):
+            elif idx == 220:
                 p.write_text("module\n-- upstream: candidate\nimport Mathlib.Tactic\n",
+                             encoding="utf-8")
+            elif idx == 240:
+                p.write_text("module\n-- upstream: candidate\nimport Mathlib\n",
+                             encoding="utf-8")
+            elif idx == 241:
+                p.write_text("module\n-- upstream: candidate\nimport Mathlib.Tactic.Ring\n",
                              encoding="utf-8")
             else:
                 p.write_text("module\n-- upstream: candidate\ntheorem ok : True := trivial\n",
                              encoding="utf-8")
             files.append(p)
-        allow = frozenset({"CslibFrontier/M240.lean"})
         seq = check_hygiene.check_paths(files, check_simp=True, root=self.root,
-                                        heartbeat_caps={}, rec_depth_caps={},
-                                        mathlib_tactic_allowlist=allow, jobs=1)
+                                        heartbeat_caps={}, rec_depth_caps={}, jobs=1)
         par = check_hygiene.check_paths(files, check_simp=True, root=self.root,
-                                        heartbeat_caps={}, rec_depth_caps={},
-                                        mathlib_tactic_allowlist=allow, jobs=2)
+                                        heartbeat_caps={}, rec_depth_caps={}, jobs=2)
         self.assertEqual(par, seq)
-        self.assertEqual(len(seq), 5)
+        self.assertEqual(len(seq), 6)
 
 
 class AgentsSizeTests(unittest.TestCase):

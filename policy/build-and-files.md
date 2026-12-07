@@ -133,9 +133,8 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    or axiom tests per `CONTRIBUTING.md` — and `-- upstream: local-only (<reason>)`, checked by
    `scripts/check_changed_files.py`). After edits,
    prune unused imports and demote proof-only `public import`s to plain `import` (for imports,
-   `scripts/check_hygiene.py` rejects bare `import Mathlib` and non-allowlisted bare
-   `import Mathlib.Tactic` umbrella imports across all maintained Lean source sets and requires
-   removing entries from `LEGACY_MATHLIB_TACTIC_IMPORTS` once cleaned up, and
+   `scripts/check_hygiene.py` unconditionally rejects bare `import Mathlib` and bare
+   `import Mathlib.Tactic` umbrella imports across all maintained Lean source sets, and
    `scripts/check_dead_code.py` checks only its tracked table of plain private tactic modules, so
    other unused or over-broad imports need manual review; add `-- shake: keep` only when an
    implicitly used import would otherwise be flagged by a dead-import check). Add a
