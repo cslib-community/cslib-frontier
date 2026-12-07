@@ -1,0 +1,299 @@
+/-
+Copyright (c) 2026 Matthew Doty. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Matthew Doty
+-/
+
+module
+-- upstream: local-only (tests: delta-sigma modulators)
+
+public import CslibFrontier.Languages.Electrical.DeltaSigma
+import Mathlib.Tactic.IntervalCases
+import Mathlib.Tactic.Linarith
+
+/-! # Delta-sigma modulators: Banerjee's sequences, periods, ranges and divider rows
+
+Kernel-checked clients of `CslibFrontier.Languages.Electrical.DeltaSigma`.
+
+* **Sequences** (D. Banerjee, *PLL Performance, Simulation, and Design*, 5th ed., TI SNAA106C,
+  May 2017): the first-order modulator for `N = 900.2` (Table 10.3, p. 75), the four sequences
+  for the fraction `1/10` (Table 10.4, p. 76), the third-order sequence for `3/10` (p. 170), and
+  the fourth-order example for `3/10` (Appendix B, p. 182), with its accumulator residues (the
+  negated `Q` columns) as well as its output. The accumulators count up from zero, as in the
+  book (p. 171).
+* **Periods**: the state periods `10, 20, 20, 40` for `1/10` and `20` for `3/10` at third order
+  (pp. 76 and 170), from `MASH.minimalPeriod_reset`; the outputs have no smaller period. Orders
+  5, 6 and 8, where the general theorem goes beyond Banerjee's table. For Hosseini and Kennedy's
+  Fig. 3 (p. 2629), the state period from zero seeds and the accumulator return period from an
+  odd first seed, which equal its output sequence lengths (the output periods themselves are
+  not proved), and a seed that lengthens the period of a zero numerator (Banerjee, p. 171).
+* **Odd seeds** at orders 2, 4 and 5, accumulator return periods against the rows of Hosseini
+  and Kennedy's Table I (p. 2629), and at order 1, which is not a row of the table.
+* **Ranges**: the bound `[1 − 2^k, 2^k]` of `MASH.output_mem_Icc` is attained at orders 2 to 4
+  from seeded states (`M = 10`); from the reset state with `M = 10` the outputs of orders 3 and 4
+  stay in `[−2, 3]` and `[−5, 5]` for every numerator.
+* **Divider rows** for the MAX2871 (datasheet 19-7106 Rev 4, pp. 14–15: "In frac-N mode, the
+  minimum N value is 19 and maximum N value is 4091"): with a declared MASH of order at most 4,
+  every programmed `N ∈ [26, 4083]` keeps the instantaneous ratio in `[19, 4091]`; a programmed
+  `N = 19` with a third-order MASH reaches `16` (witness `F / M = 1/12`, cycle `18`). The
+  datasheet does not say whether its limits apply to the programmed or the instantaneous ratio,
+  nor which modulator the part uses; both rows take the instantaneous reading and a declared
+  modulator.
+-/
+
+public section
+
+namespace CslibFrontierTests.DeltaSigma
+
+open Cslib.Electrical.DeltaSigma
+
+/-- The outputs of cycles `0, …, n − 1` of the MASH modulator of order `k` from reset, with
+constant input `F` and modulus `M`. -/
+def mashOut (M F k n : ℕ) : List ℤ :=
+  (List.range n).map (runOutput (MASH.step M) (fun _ => F) (MASH.reset k))
+
+/-- The accumulator residues after cycles `0, …, n − 1`. -/
+def mashAcc (M F k n : ℕ) : List (List ℕ) :=
+  (List.range n).map fun m =>
+    (runState (MASH.step M) (fun _ => F) (MASH.reset k) (m + 1)).map MASH.Stage.acc
+
+theorem getD_mashOut {M F k n i : ℕ} (hi : i < n) :
+    (mashOut M F k n).getD i 0 = runOutput (MASH.step M) (fun _ => F) (MASH.reset k) i := by
+  simp [mashOut, List.getD_eq_getElem?_getD, hi]
+
+/-! ### Banerjee's sequences -/
+
+/-- Table 10.3 (p. 75): `N = 900.2`, first order. The residues are `−10 e[n]`. -/
+example : mashOut 10 2 1 10 = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1] ∧
+    mashAcc 10 2 1 10 = [[2], [4], [6], [8], [0], [2], [4], [6], [8], [0]] := by
+  decide +kernel
+
+/-- Table 10.4 (p. 76), fraction `1/10`, orders 1 to 4. -/
+example : mashOut 10 1 1 10 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] ∧
+    mashOut 10 1 2 20 = [0, 0, 0, 1, -1, 1, -1, 1, 0, 0, 0, 0, 1, -1, 1, -1, 1, 0, 0, 0] ∧
+    mashOut 10 1 3 20 = [0, 0, 1, -1, 0, 1, 0, 0, -1, 2, -2, 2, -1, 1, -1, 0, 1, 1, -2, 1] ∧
+    mashOut 10 1 4 40 = [0, 0, 1, -1, 1, -2, 4, -4, 2, 1, -1, -1, 3, -3, 2, -1, 2, -2, 1, 0,
+      0, 1, -2, 2, -1, 2, -3, 3, -1, -1, 1, 2, -4, 4, -2, 1, -1, 1, 0, 0] := by
+  decide +kernel
+
+/-- p. 170: fraction `3/10`, third order. -/
+example : mashOut 10 3 3 20 =
+    [0, 1, 0, 0, 0, 1, 1, -1, 0, 2, -2, 3, -2, 2, -1, 0, 2, 0, -1, 1] := by
+  decide +kernel
+
+/-- Appendix B (p. 182): fraction `3/10`, fourth order, the output (`SEQUENCE` column) and the
+residues of the four accumulators (the negated `Q1`–`Q4` columns), for the 24 printed rows. -/
+example : mashOut 10 3 4 24 =
+      [0, 1, 0, 0, 1, -2, 5, -5, 3, 1, -1, 0, 2, -2, 2, -1, 3, -3, 2, 0, 0, 2, -3, 3] ∧
+    mashAcc 10 3 4 24 =
+      [[3, 3, 3, 3], [6, 9, 2, 5], [9, 8, 0, 5], [2, 0, 0, 5], [5, 5, 5, 0], [8, 3, 8, 8],
+        [1, 4, 2, 0], [4, 8, 0, 0], [7, 5, 5, 5], [0, 5, 0, 5], [3, 8, 8, 3], [6, 4, 2, 5],
+        [9, 3, 5, 0], [2, 5, 0, 0], [5, 0, 0, 0], [8, 8, 8, 8], [1, 9, 7, 5], [4, 3, 0, 5],
+        [7, 0, 0, 5], [0, 0, 0, 5], [3, 3, 3, 8], [6, 9, 2, 0], [9, 8, 0, 0], [2, 0, 0, 0]] := by
+  decide +kernel
+
+/-! ### Periods -/
+
+/-- The state periods of p. 76 for `1/10` ("every 10 times for the first order modulator, every
+20 times for the second and third order modulators, and every 40 times for the fourth order"),
+and of p. 170 for `3/10` at third order (a repeat length of 20). -/
+example : (List.range' 1 4).map
+      (fun k => Function.minimalPeriod (fun s => (MASH.step 10 1 s).2) (MASH.reset k)) =
+      [10, 20, 20, 40] ∧
+    Function.minimalPeriod (fun s => (MASH.step 10 3 s).2) (MASH.reset 3) = 20 := by
+  simp only [List.range', List.map_cons, List.map_nil]
+  rw [MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 1 (by norm_num),
+    MASH.minimalPeriod_reset (by norm_num) 3 (by norm_num)]
+  decide +kernel
+
+/-- The periods of #10441's untrusted simulation for `M = 12`, now from the theorem. -/
+example : (List.range' 1 4).map (fun k => MASH.period k 12) = [12, 24, 72, 144] := by
+  decide +kernel
+
+/-- Beyond Banerjee's four orders: for `1/10` the theorem gives the state periods `200` at orders
+5 and 6 and `400` at order 8 (`lcm(1, …, 8) = 840`, and `gcd(840, 10^8) = 40`), and a direct
+run of the order-5 machine is back at the reset state after 200 cycles. -/
+example : (List.range' 5 4).map (fun k => MASH.period k 10) = [200, 200, 200, 400] ∧
+    (runState (MASH.step 10) (fun _ => 1) (MASH.reset 5) 200).map MASH.Stage.acc =
+      [0, 0, 0, 0, 0] ∧
+    (runState (MASH.step 10) (fun _ => 1) (MASH.reset 5) 200).map MASH.Stage.reg =
+      [0, 0, 0, 0, 0] := by
+  decide +kernel
+
+/-- Hosseini and Kennedy, Fig. 3 (p. 2629): a 14-bit MASH 1-1-1 (`M = 2^14`) with input `8` has
+output sequence length 4096 from zero seeds and 32768 with the first seed at `1`. Here the
+minimal period of the state from zero seeds is 4096 (`MASH.minimalPeriod_reset`), and with the
+first seed at `1` the accumulators return exactly at the multiples of `2^15 = 32768`
+(`MASH.map_acc_runState_eq_iff_of_odd`). These are the state and accumulator periods; the
+minimal periods of the outputs are not proved. -/
+example : Function.minimalPeriod (fun s => (MASH.step (2 ^ 14) 8 s).2) (MASH.reset 3) = 4096 ∧
+    ∀ t, (runState (MASH.step (2 ^ 14)) (fun _ => 8) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map
+        MASH.Stage.acc = [1, 0, 0] ↔ 2 ^ 15 ∣ t := by
+  refine ⟨?_, fun t => MASH.map_acc_runState_eq_iff_of_odd 8 (by norm_num) (by norm_num)
+    (by norm_num) (by decide) t⟩
+  rw [MASH.minimalPeriod_reset (by norm_num) 8 (by norm_num)]
+  decide +kernel
+
+/-- A seed can lengthen the period beyond that of the reset state: with numerator `0` the reset
+state is fixed, but the seed `1` in the first stage of a third-order MASH with `M = 10` gives
+accumulators that first return after 20 cycles, the bound `MASH.period 3 10` (Banerjee, p. 171:
+"A fraction with numerator zero can have fractional spurs if the seed is non-zero"). -/
+example : Function.minimalPeriod (fun s => (MASH.step 10 0 s).2) (MASH.reset 3) = 1 ∧
+    (runState (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 20).map MASH.Stage.acc =
+      [1, 0, 0] ∧
+    ∀ t < 20, 0 < t →
+      (runState (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc ≠
+        [1, 0, 0] := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [MASH.minimalPeriod_reset (by norm_num) 0 (by norm_num)]
+    decide +kernel
+  · have h := MASH.map_acc_runState_period (M := 10) (by norm_num) 0
+      (s := [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩]) (by decide) 1
+    rwa [one_mul, show MASH.period [⟨1, 0⟩, ⟨0, 0⟩, (⟨0, 0⟩ : MASH.Stage)].length 10 = 20 by
+      decide +kernel] at h
+  · decide +kernel
+
+/-- For the fourth-order `1/10` sequence of Table 10.4 the output, not only the state, has
+minimal period 40. -/
+example : Function.Periodic (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) 40 ∧
+    ∀ q, 0 < q → q < 40 →
+      ¬ Function.Periodic (runOutput (MASH.step 10) (fun _ => 1) (MASH.reset 4)) q := by
+  refine ⟨?_, fun q hq hq' hper => ?_⟩
+  · have := MASH.output_add_period (M := 10) (by norm_num) 1 (k := 4) (by norm_num)
+    rwa [show MASH.period 4 (10 / Nat.gcd 1 10) = 40 by decide +kernel] at this
+  · have h : ∀ q < 40, 0 < q → ∃ n < 40,
+        (mashOut 10 1 4 80).getD (n + q) 0 ≠ (mashOut 10 1 4 80).getD n 0 := by
+      decide +kernel
+    obtain ⟨n, hn, hne⟩ := h q hq' hq
+    rw [getD_mashOut (by omega), getD_mashOut (by omega)] at hne
+    exact hne (hper n)
+
+/-! ### The quantization error -/
+
+/-- `MASH.lastAcc` unfolds in a client module: it is the residue of the last stage. -/
+example : MASH.lastAcc [⟨1, 0⟩, ⟨3, 0⟩] = 3 := rfl
+
+/-- The bound that a client of `MASH.noise_transfer` needs: for `0 < M`, the quantization error
+`−e n / M` of the reset run lies in `(−1, 0]`. -/
+example {M : ℕ} (hM : 0 < M) (x : ℕ → ℕ) (k n : ℕ) :
+    -1 < -(MASH.lastAcc (runState (MASH.step M) x (MASH.reset (k + 1)) (n + 1)) : ℚ) / M ∧
+      -(MASH.lastAcc (runState (MASH.step M) x (MASH.reset (k + 1)) (n + 1)) : ℚ) / M ≤ 0 := by
+  have h := MASH.lastAcc_runState_reset_lt hM x (k + 1) (n + 1)
+  have hM' : (0 : ℚ) < M := by exact_mod_cast hM
+  have h' : (MASH.lastAcc (runState (MASH.step M) x (MASH.reset (k + 1)) (n + 1)) : ℚ) < M := by
+    exact_mod_cast h
+  constructor
+  · rw [lt_div_iff₀ hM']; linarith
+  · exact div_nonpos_of_nonpos_of_nonneg (by simp) hM'.le
+
+/-! ### Ranges -/
+
+/-- The bound of `MASH.output_mem_Icc` is attained at orders 2, 3 and 4 (`M = 10`, seeded
+accumulators, cleared registers); the entries are `(F, seeds, cycle, output)`. -/
+example : runOutput (MASH.step 10) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩] 10 = -1 ∧
+    runOutput (MASH.step 10) (fun _ => 2) [⟨1, 0⟩, ⟨0, 0⟩] 9 = 2 ∧
+    runOutput (MASH.step 10) (fun _ => 0) [⟨2, 0⟩, ⟨1, 0⟩, ⟨0, 0⟩] 10 = -3 ∧
+    runOutput (MASH.step 10) (fun _ => 4) [⟨0, 0⟩, ⟨7, 0⟩, ⟨4, 0⟩] 7 = 4 ∧
+    runOutput (MASH.step 10) (fun _ => 0) [⟨4, 0⟩, ⟨0, 0⟩, ⟨7, 0⟩, ⟨4, 0⟩] 8 = -7 ∧
+    runOutput (MASH.step 10) (fun _ => 8) [⟨0, 0⟩, ⟨4, 0⟩, ⟨9, 0⟩, ⟨4, 0⟩] 7 = 8 := by
+  decide +kernel
+
+/-- From the reset state with `M = 10`, the outputs of orders 3 and 4 stay in `[−2, 3]` and
+`[−5, 5]` for every numerator `F < 10` and every cycle: narrower than the bounds `[−3, 4]` and
+`[−7, 8]` over all seeds. -/
+example (F : ℕ) (hF : F < 10) (n : ℕ) :
+    runOutput (MASH.step 10) (fun _ => F) (MASH.reset 3) n ∈ Set.Icc (-2 : ℤ) 3 ∧
+      runOutput (MASH.step 10) (fun _ => F) (MASH.reset 4) n ∈ Set.Icc (-5 : ℤ) 5 := by
+  have hP : ∀ k ∈ [3, 4], ∀ F < 10, MASH.period k (10 / Nat.gcd F 10) ≤ 40 := by
+    decide +kernel
+  have h : ∀ F < 10, ∀ m < 40,
+      runOutput (MASH.step 10) (fun _ => F) (MASH.reset 3) m ∈ Set.Icc (-2 : ℤ) 3 ∧
+        runOutput (MASH.step 10) (fun _ => F) (MASH.reset 4) m ∈ Set.Icc (-5 : ℤ) 5 := by
+    decide +kernel
+  rw [← (MASH.output_add_period (M := 10) (by norm_num) F (k := 3) (by norm_num)).map_mod_nat n,
+    ← (MASH.output_add_period (M := 10) (by norm_num) F (k := 4) (by norm_num)).map_mod_nat n]
+  have hpos : ∀ k, 0 < MASH.period k (10 / Nat.gcd F 10) := by
+    intro k
+    exact Nat.mul_pos (Nat.div_pos (Nat.gcd_le_right _ (by norm_num))
+      (Nat.gcd_pos_of_pos_right _ (by norm_num)))
+      (Nat.gcd_pos_of_pos_right _ (pow_pos (Nat.div_pos (Nat.gcd_le_right _ (by norm_num))
+        (Nat.gcd_pos_of_pos_right _ (by norm_num))) _))
+  exact ⟨(h F hF _ (lt_of_lt_of_le (Nat.mod_lt _ (hpos 3)) (hP 3 (by simp) F hF))).1,
+    (h F hF _ (lt_of_lt_of_le (Nat.mod_lt _ (hpos 4)) (hP 4 (by simp) F hF))).2⟩
+
+/-! ### Divider rows (MAX2871, frac-N limits `19 ≤ N ≤ 4091`, pp. 14–15) -/
+
+/-- With a declared MASH 1-1-…-1 of order at most 4, any modulus `M ≤ 4095` (p. 14), inputs
+`x n ≤ M` (a fraction `F < M`, p. 14, possibly dithered by one), seeds below `M` and cleared
+registers, every programmed `N ∈ [26, 4083]` keeps the instantaneous divide ratio `N + y n`
+within the frac-N limits `[19, 4091]`. -/
+example {M k : ℕ} (hk : k ≤ 3) {x : ℕ → ℕ} (hx : ∀ n, x n ≤ M) {s : List MASH.Stage}
+    (hs : s.length = k + 1) (hacc : ∀ t ∈ s, t.acc < M) (hreg : ∀ t ∈ s, t.reg = 0)
+    {N : ℤ} (hN : 26 ≤ N ∧ N ≤ 4083) (n : ℕ) :
+    N + runOutput (MASH.step M) x s n ∈ Set.Icc (19 : ℤ) 4091 := by
+  have h := MASH.output_mem_Icc hx hs hacc hreg n
+  have h8 : (2 : ℤ) ^ k ≤ 8 := by interval_cases k <;> norm_num
+  simp only [Set.mem_Icc] at h ⊢
+  constructor <;> linarith [h.1, h.2, hN.1, hN.2]
+
+/-- The negative row: a programmed `N = 19` with a third-order MASH from reset and the fraction
+`1/12` reaches the ratio `16` in cycle 18, below the frac-N minimum of 19 under the
+instantaneous reading. -/
+example : 19 + runOutput (MASH.step 12) (fun _ => 1) (MASH.reset 3) 18 = 16 := by
+  decide +kernel
+
+/-! ### Error-feedback modulators -/
+
+/-- The second-order error-feedback modulator for `1/10` from the zero state: its first twenty
+outputs (the same as the second-order MASH of Table 10.4) and the return of its state to zero
+after 20 cycles. -/
+example : (List.range 20).map (runOutput (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩) =
+      [0, 0, 0, 1, -1, 1, -1, 1, 0, 0, 0, 0, 1, -1, 1, -1, 1, 0, 0, 0] ∧
+    (runState (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩ 20).e1 = 0 ∧
+    (runState (EFM2.step 10) (fun _ => 1) ⟨0, 0⟩ 20).e2 = 0 := by
+  decide +kernel
+
+/-! ### Odd seeds: accumulator return periods against Hosseini and Kennedy's Table I (p. 2629) -/
+
+/-- Order 1 (not a row of the table): the period is `M / gcd F M` whatever the seed; with
+`M = 8` and input `2` the odd seed 1 first returns after 4 cycles. -/
+example : (runState (MASH.step 8) (fun _ => 2) [⟨1, 0⟩] 4).map MASH.Stage.acc = [1] ∧
+    ∀ t < 4, 0 < t → (runState (MASH.step 8) (fun _ => 2) [⟨1, 0⟩] t).map MASH.Stage.acc ≠ [1] := by
+  decide +kernel
+
+/-- Order 2 with `M = 2^4`: the minimum `2^(n-1) = 8` (input 2, seeds `(1, 0)`) and the maximum
+`2^(n+1) = 32` (input 1) of the table's row. -/
+example : (runState (MASH.step 16) (fun _ => 2) [⟨1, 0⟩, ⟨0, 0⟩] 8).map MASH.Stage.acc =
+      [1, 0] ∧
+    (∀ t < 8, 0 < t → (runState (MASH.step 16) (fun _ => 2) [⟨1, 0⟩, ⟨0, 0⟩] t).map
+      MASH.Stage.acc ≠ [1, 0]) ∧
+    (runState (MASH.step 16) (fun _ => 1) [⟨1, 0⟩, ⟨0, 0⟩] 32).map MASH.Stage.acc = [1, 0] ∧
+    (∀ t < 32, 0 < t → (runState (MASH.step 16) (fun _ => 1) [⟨1, 0⟩, ⟨0, 0⟩] t).map
+      MASH.Stage.acc ≠ [1, 0]) := by
+  decide +kernel
+
+/-- Order 4 with `M = 2^3`: the table's minimum `2^(n+1) = 16` (input 0) and maximum
+`2^(n+2) = 32` (input 1), from the odd seed `(1, 0, 0, 0)`; `MASH.two_pow_succ_dvd_of_odd` and
+`MASH.map_acc_runState_period` show that no other period is possible. -/
+example : (runState (MASH.step 8) (fun _ => 0) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 16).map
+      MASH.Stage.acc = [1, 0, 0, 0] ∧
+    (∀ t < 16, 0 < t → (runState (MASH.step 8) (fun _ => 0)
+      [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc ≠ [1, 0, 0, 0]) ∧
+    (runState (MASH.step 8) (fun _ => 1) [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] 32).map
+      MASH.Stage.acc = [1, 0, 0, 0] ∧
+    (∀ t < 32, 0 < t → (runState (MASH.step 8) (fun _ => 1)
+      [⟨1, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩] t).map MASH.Stage.acc ≠ [1, 0, 0, 0]) := by
+  decide +kernel
+
+/-- Order 5 with `M = 2^3`, input 3 and seeds `(1, 2, 3, 4, 5)`: a direct run first returns
+after `2^(n+2) = 32` cycles, the row's value. -/
+example : (runState (MASH.step 8) (fun _ => 3) [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩, ⟨4, 0⟩, ⟨5, 0⟩] 32).map
+      MASH.Stage.acc = [1, 2, 3, 4, 5] ∧
+    ∀ t < 32, 0 < t → (runState (MASH.step 8) (fun _ => 3)
+      [⟨1, 0⟩, ⟨2, 0⟩, ⟨3, 0⟩, ⟨4, 0⟩, ⟨5, 0⟩] t).map MASH.Stage.acc ≠ [1, 2, 3, 4, 5] := by
+  decide +kernel
+
+end CslibFrontierTests.DeltaSigma

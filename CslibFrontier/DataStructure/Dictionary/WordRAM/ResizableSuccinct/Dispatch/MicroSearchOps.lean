@@ -8,16 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps
--- Unfolds `Memory.Prog` bodies in `ResizableSuccinct` and `Succinct*` for `FixedCoupled` proofs.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
+-- Unfolds `writeCompLMGenProg` and `denseOfPhysGenProg` from `WindowOps` for frontier/cost proofs.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -166,13 +161,12 @@ private theorem clientState_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMHeadGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMHeadGenProg]; simp only [pure_bind]
-  exact clientState_readCompLMGenProg ⟨0, by decide⟩ _ s
+  simpa only [compReadLMHeadGenProg, pure_bind] using
+    clientState_readCompLMGenProg ⟨0, by decide⟩ ((cp, metaBase), b * cpNumMicro cp + m) s
 
 @[simp] private theorem runClient_state_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMHeadGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadLMHeadGenProg d)) = s :=
   clientState_compReadLMHeadGenProg d s
 
 @[simp] private theorem memoryCost_compReadLMHeadGenProg
@@ -237,13 +231,13 @@ private theorem frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMHeadGenProg d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, val⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg]
-  simp [writePackedCompGenProg, writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg]
+  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg, writePackedGenProg]
+  simp only [pure_bind]
+  rfl
 
 @[simp] private theorem runClient_frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compWriteLMHeadGenProg d)))).frontier =
+    (runClientState ((Memory.spec 0).runClient s (compWriteLMHeadGenProg d))).frontier =
       s.frontier :=
   frontier_compWriteLMHeadGenProg d s
 
@@ -291,42 +285,102 @@ private theorem fixedCoupled_compWriteLMHead
     FixedCoupled metaBase itemBase U V w N s_fix' s' :=
   fixedCoupled_writeCompLM ⟨0, by decide⟩ hw hitem hcpl (lmHeadIdx_lt hb hm) hval
 
-/-- Read `compLmAt (c_base + j % 4, b * numMicroPerBucket N + j / 4)` in `Memory.Prog`. -/
-private def compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9) :
-    (CompParams × ℕ) × (ℕ × ℕ) → Memory.Prog ℕ
-  | ((cp, metaBase), (b, j)) => do
+/-- Generic 4-way `j % 4` dispatcher into `LocalMeta` sub-arrays `c_base .. c_base + 3`. -/
+private def compLMMod4GenProg
+    (op : Fin 9 → ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ)
+    (c_base : ℕ) (hc : c_base + 3 < 9) :
+    ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog ℕ
+  | (((cp, metaBase), (b, j)), extra) => do
     let idx ← pure (b * cpNumMicro cp + j / 4)
     let r ← pure (j % 4)
     let c0 ← pure 0
     let c1 ← pure 1
     let c2 ← pure 2
     if r = c0 then
-      readCompLMGenProg ⟨c_base, by omega⟩ ((cp, metaBase), idx)
+      op ⟨c_base, by omega⟩ (((cp, metaBase), idx), extra)
     else if r = c1 then
-      readCompLMGenProg ⟨c_base + 1, by omega⟩ ((cp, metaBase), idx)
+      op ⟨c_base + 1, by omega⟩ (((cp, metaBase), idx), extra)
     else if r = c2 then
-      readCompLMGenProg ⟨c_base + 2, by omega⟩ ((cp, metaBase), idx)
+      op ⟨c_base + 2, by omega⟩ (((cp, metaBase), idx), extra)
     else
-      readCompLMGenProg ⟨c_base + 3, by omega⟩ ((cp, metaBase), idx)
+      op ⟨c_base + 3, by omega⟩ (((cp, metaBase), idx), extra)
+
+/-- Precondition for `compLMMod4GenProg`. -/
+private def CompLMMod4Pre (w : ℕ) :
+    ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
+  | (((cp, metaBase), (b, j)), _), s =>
+    CompMetaEnv w cp metaBase s ∧ b < numBuckets (cpN cp) ∧ j < effBucketCap (cpN cp)
+
+private theorem realizesBounded_compLMMod4Gen
+    {op : Fin 9 → ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ}
+    {c_base : ℕ} (hc : c_base + 3 < 9)
+    (hop : ∀ c : Fin 9, RealizesBounded .exact (op c)
+      WordEncoding.encode WordEncoding.encode
+      (fun w d s => CompLMPre w d.1 s) (fun _ _ => 0)) :
+    RealizesBounded .exact (compLMMod4GenProg op c_base hc)
+      WordEncoding.encode WordEncoding.encode
+      CompLMMod4Pre (fun _ _ => 0) := by
+  have hop0 := hop ⟨c_base, by omega⟩
+  have hop1 := hop ⟨c_base + 1, by omega⟩
+  have hop2 := hop ⟨c_base + 2, by omega⟩
+  have hop3 := hop ⟨c_base + 3, by omega⟩
+  realize
+  all_goals (
+    rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, extra⟩
+    obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj⟩ := h
+    have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
+    simp only [cpNumMicro_mk, cpN_mk] at *)
+  all_goals try decide
+  all_goals try exact fits_const_of_offCompItems hfit_meta (by decide)
+  all_goals try exact fits_of_lt_totalMicroBuckets_comp hN hnU hU (lmSlotIdx_lt hb hj)
+  all_goals exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, lmSlotIdx_lt hb hj⟩
+
+private theorem validProg_compLMMod4Gen
+    {op : Fin 9 → ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ}
+    {c_base : ℕ} (hc : c_base + 3 < 9)
+    {w : ℕ} {d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ} {s : Memory.State}
+    (hop : ∀ c : Fin 9,
+      CompLMPre w (d.1.1, d.1.2.1 * cpNumMicro d.1.1.1 + d.1.2.2 / 4) s →
+      ValidProg w 0 s (op c ((d.1.1, d.1.2.1 * cpNumMicro d.1.1.1 + d.1.2.2 / 4), d.2)))
+    (h : CompLMMod4Pre w d s) : ValidProg w 0 s (compLMMod4GenProg op c_base hc d) := by
+  rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, extra⟩
+  rcases h with ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj⟩
+  simp only [cpN_mk] at hb hj
+  have hpre : CompLMPre w ((mkCompParams U V w N, metaBase),
+      b * cpNumMicro (mkCompParams U V w N) + j / 4) s := by
+    rw [cpNumMicro_mk]
+    exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, lmSlotIdx_lt hb hj⟩
+  dsimp only [compLMMod4GenProg]
+  simp only [pure_bind]
+  refine validProg_ite (fun _ => hop ⟨c_base, by omega⟩ hpre) (fun _ => ?_)
+  refine validProg_ite (fun _ => hop ⟨c_base + 1, by omega⟩ hpre) (fun _ => ?_)
+  exact validProg_ite (fun _ => hop ⟨c_base + 2, by omega⟩ hpre)
+    (fun _ => hop ⟨c_base + 3, by omega⟩ hpre)
+
+/-- Read `compLmAt (c_base + j % 4, b * numMicroPerBucket N + j / 4)` in `Memory.Prog`. -/
+private def compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : (CompParams × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ := do
+  let z ← pure 0
+  compLMMod4GenProg (fun c x => readCompLMGenProg c x.1) c_base hc (d, z)
 
 private theorem clientState_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMMod4GenProg c_base hc d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;> exact clientState_readCompLMGenProg _ _ s
+  simp only [compReadLMMod4GenProg, compLMMod4GenProg, pure_bind]
+  split_ifs <;> apply clientState_readCompLMGenProg
 
 @[simp] private theorem runClient_state_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMMod4GenProg c_base hc d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadLMMod4GenProg c_base hc d)) = s :=
   clientState_compReadLMMod4GenProg c_base hc d s
 
 @[simp] private theorem memoryCost_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (compReadLMMod4GenProg c_base hc d) s = 2 := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-  dsimp only [compReadLMMod4GenProg]; simp only [pure_bind]
+  dsimp only [compReadLMMod4GenProg, compLMMod4GenProg]
+  simp only [pure_bind]
   split_ifs <;> simp only [memoryCost_readCompLMGenProg]
 
 private theorem clientResult_compReadLMMod4GenProg {c_base : ℕ} (hc : c_base + 3 < 9)
@@ -337,7 +391,7 @@ private theorem clientResult_compReadLMMod4GenProg {c_base : ℕ} (hc : c_base +
       compLmAt metaBase U w N s.mem (c_base + j % 4, b * numMicroPerBucket N + j / 4) := by
   have hidx := lmSlotIdx_lt hb hj
   have hmod : j % 4 < 4 := Nat.mod_lt j (by decide)
-  dsimp only [compReadLMMod4GenProg, cpNumMicro_mk]
+  dsimp only [compReadLMMod4GenProg, compLMMod4GenProg, cpNumMicro_mk]
   simp only [pure_bind]
   split_ifs with h0 h1 h2
   · rw [h0, Nat.add_zero]
@@ -360,110 +414,92 @@ private theorem realizesBounded_compReadLMMod4Gen {c_base : ℕ} (hc : c_base + 
       (WordEncoding.encode (α := (CompParams × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ))
       CompReadLMSlotPre (fun _ _ => 0) := by
-  have hrl0 := realizesBounded_readCompLMGen ⟨c_base, by omega⟩
-  have hrl1 := realizesBounded_readCompLMGen ⟨c_base + 1, by omega⟩
-  have hrl2 := realizesBounded_readCompLMGen ⟨c_base + 2, by omega⟩
-  have hrl3 := realizesBounded_readCompLMGen ⟨c_base + 3, by omega⟩
+  have hread : ∀ c : Fin 9,
+      RealizesBounded .exact (fun x : ((CompParams × ℕ) × ℕ) × ℕ => readCompLMGenProg c x.1)
+        WordEncoding.encode WordEncoding.encode
+        (fun w x s => CompLMPre w x.1 s) (fun _ _ => 0) := by
+    intro c
+    have hr := realizesBounded_readCompLMGen c
+    realize
+    exact h
+  have hmod := realizesBounded_compLMMod4Gen hc hread
   realize
-  all_goals (
-    rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-    obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj⟩ := h
-    have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
-    simp only [cpNumMicro_mk, cpN_mk] at *)
-  all_goals try decide
-  all_goals try exact fits_const_of_offCompItems hfit_meta (by decide)
-  all_goals try exact fits_of_lt_totalMicroBuckets_comp hN hnU hU (lmSlotIdx_lt hb hj)
-  all_goals exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, lmSlotIdx_lt hb hj⟩
+  exact h
 
 private theorem validProg_compReadLMMod4Gen {c_base : ℕ} (hc : c_base + 3 < 9) {w : ℕ}
     {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State} (h : CompReadLMSlotPre w d s) :
     ValidProg w 0 s (compReadLMMod4GenProg c_base hc d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-  rcases h with ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj⟩
-  simp only [cpN_mk] at hb hj
-  have hpre : CompLMPre w ((mkCompParams U V w N, metaBase), b * numMicroPerBucket N + j / 4) s :=
-    ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, lmSlotIdx_lt hb hj⟩
-  dsimp only [compReadLMMod4GenProg, cpNumMicro_mk]; simp only [pure_bind]
-  refine validProg_ite (fun _ => validProg_readCompLMGen ⟨c_base, by omega⟩ hpre) (fun _ => ?_)
-  refine validProg_ite (fun _ => validProg_readCompLMGen ⟨c_base + 1, by omega⟩ hpre) (fun _ => ?_)
-  exact validProg_ite (fun _ => validProg_readCompLMGen ⟨c_base + 2, by omega⟩ hpre)
-    (fun _ => validProg_readCompLMGen ⟨c_base + 3, by omega⟩ hpre)
+  dsimp only [compReadLMMod4GenProg]
+  simp only [pure_bind]
+  exact validProg_compLMMod4Gen hc (d := (d, 0)) (fun c hpre => validProg_readCompLMGen c hpre) h
 
 /-- Write `val` to `compLmAt (c_base + j % 4, b * numMicroPerBucket N + j / 4)`. -/
-private def compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9) :
-    ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
-  | (((cp, metaBase), (b, j)), val) => do
-    let idx ← pure (b * cpNumMicro cp + j / 4)
-    let r ← pure (j % 4)
-    let c0 ← pure 0
-    let c1 ← pure 1
-    let c2 ← pure 2
-    if r = c0 then
-      writeCompLMGenProg ⟨c_base, by omega⟩ (((cp, metaBase), idx), val)
-    else if r = c1 then
-      writeCompLMGenProg ⟨c_base + 1, by omega⟩ (((cp, metaBase), idx), val)
-    else if r = c2 then
-      writeCompLMGenProg ⟨c_base + 2, by omega⟩ (((cp, metaBase), idx), val)
-    else
-      writeCompLMGenProg ⟨c_base + 3, by omega⟩ (((cp, metaBase), idx), val)
+private def compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog Unit := do
+  let _ ← compLMMod4GenProg
+    (fun c x => do
+      writeCompLMGenProg c x
+      pure 0)
+    c_base hc d
+  pure ()
 
 @[simp] private theorem memoryCost_compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     memoryCost (compWriteLMMod4GenProg c_base hc d) s = 4 := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, val⟩
-  dsimp only [compWriteLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;> simp only [memoryCost_writeCompLMGenProg]
+  dsimp only [compWriteLMMod4GenProg, compLMMod4GenProg]
+  simp only [pure_bind, Realization.memoryCost_bind', memoryCost_pure, add_zero]
+  split_ifs <;> simp only [Realization.memoryCost_bind', memoryCost_writeCompLMGenProg,
+    memoryCost_pure, add_zero]
 
 private theorem frontier_compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMMod4GenProg c_base hc d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, val⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compWriteLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;>
-    simp [writeCompLMGenProg, writePackedCompGenProg, writeBitSliceGenProg,
-      writeBitSliceLowProg, writeBitSliceHighProg]
+  dsimp only [compWriteLMMod4GenProg, compLMMod4GenProg]
+  simp only [pure_bind]
+  split_ifs
+  all_goals
+    dsimp only [writeCompLMGenProg, writePackedGenProg]
+    simp only [pure_bind]
+    rfl
 
-/-- Precondition for `compWriteLMMod4GenProg`. -/
-private def CompWriteLMSlotPre (w : ℕ) :
-    ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
-  | (((cp, metaBase), (b, j)), _val), s =>
-    CompMetaEnv w cp metaBase s ∧ b < numBuckets (cpN cp) ∧ j < effBucketCap (cpN cp)
+@[simp] private theorem runClient_frontier_compWriteLMMod4GenProg
+    (c_base : ℕ) (hc : c_base + 3 < 9)
+    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    (runClientState ((Memory.spec 0).runClient s (compWriteLMMod4GenProg c_base hc d))).frontier =
+      s.frontier :=
+  frontier_compWriteLMMod4GenProg c_base hc d s
 
 private theorem realizesBounded_compWriteLMMod4Gen {c_base : ℕ} (hc : c_base + 3 < 9) :
     RealizesBounded .exact (compWriteLMMod4GenProg c_base hc)
       (WordEncoding.encode (α := ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := Unit))
-      CompWriteLMSlotPre (fun _ _ => 0) := by
-  have hwl0 := realizesBounded_writeCompLMGen ⟨c_base, by omega⟩
-  have hwl1 := realizesBounded_writeCompLMGen ⟨c_base + 1, by omega⟩
-  have hwl2 := realizesBounded_writeCompLMGen ⟨c_base + 2, by omega⟩
-  have hwl3 := realizesBounded_writeCompLMGen ⟨c_base + 3, by omega⟩
+      CompLMMod4Pre (fun _ _ => 0) := by
+  have hwrite : ∀ c : Fin 9,
+      RealizesBounded .exact
+        (fun x : ((CompParams × ℕ) × ℕ) × ℕ => do
+          writeCompLMGenProg c x
+          pure 0)
+        WordEncoding.encode WordEncoding.encode
+        (fun w x s => CompLMPre w x.1 s) (fun _ _ => 0) := by
+    intro c
+    have hwl := realizesBounded_writeCompLMGen c
+    realize
+    exact h
+  have hmod := realizesBounded_compLMMod4Gen hc hwrite
   realize
-  all_goals (
-    rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, val⟩
-    obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj⟩ := h
-    have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
-    simp only [cpNumMicro_mk, cpN_mk] at *)
-  all_goals try decide
-  all_goals try exact fits_const_of_offCompItems hfit_meta (by decide)
-  all_goals try exact fits_of_lt_totalMicroBuckets_comp hN hnU hU (lmSlotIdx_lt hb hj)
-  all_goals exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, lmSlotIdx_lt hb hj⟩
+  exact h
 
 private theorem validProg_compWriteLMMod4Gen {c_base : ℕ} (hc : c_base + 3 < 9) {w : ℕ}
-    {d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ} {s : Memory.State} (h : CompWriteLMSlotPre w d s) :
+    {d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ} {s : Memory.State} (h : CompLMMod4Pre w d s) :
     ValidProg w 0 s (compWriteLMMod4GenProg c_base hc d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, val⟩
-  rcases h with ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj⟩
-  simp only [cpN_mk] at hb hj
-  have hpre : WriteCompLMPre w
-      (((mkCompParams U V w N, metaBase), b * numMicroPerBucket N + j / 4), val) s :=
-    ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, lmSlotIdx_lt hb hj⟩
-  dsimp only [compWriteLMMod4GenProg, cpNumMicro_mk]; simp only [pure_bind]
-  refine validProg_ite (fun _ => validProg_writeCompLMGen ⟨c_base, by omega⟩ hpre) (fun _ => ?_)
-  refine validProg_ite (fun _ => validProg_writeCompLMGen ⟨c_base + 1, by omega⟩ hpre) (fun _ => ?_)
-  exact validProg_ite (fun _ => validProg_writeCompLMGen ⟨c_base + 2, by omega⟩ hpre)
-    (fun _ => validProg_writeCompLMGen ⟨c_base + 3, by omega⟩ hpre)
+  dsimp only [compWriteLMMod4GenProg]
+  refine validProg_bind
+    (validProg_compLMMod4Gen hc
+      (fun c hpre => validProg_bind (validProg_writeCompLMGen c hpre) (validProg_pure 0))
+      h)
+    (validProg_pure ())
 
 private theorem fixedCoupled_compWriteLMMod4 {c_base : ℕ} (hc : c_base + 3 < 9)
     {metaBase itemBase U V w N m_cap b j val : ℕ} {s_fix s : Memory.State}
@@ -479,7 +515,7 @@ private theorem fixedCoupled_compWriteLMMod4 {c_base : ℕ} (hc : c_base + 3 < 9
     FixedCoupled metaBase itemBase U V w N s_fix' s' := by
   have hidx := lmSlotIdx_lt hb hj
   change CompOpFrame _ _ _ _ _ _ _ _ _ ∧ FixedCoupled _ _ _ _ _ _ _ _
-  dsimp only [compWriteLMMod4GenProg, writeLMMod4Prog, cpNumMicro_mk]
+  dsimp only [compWriteLMMod4GenProg, compLMMod4GenProg, writeLMMod4Prog, cpNumMicro_mk]
   simp only [pure_bind]
   split_ifs
   · exact fixedCoupled_writeCompLM ⟨c_base, by omega⟩ hw hitem hcpl hidx hval
@@ -488,82 +524,20 @@ private theorem fixedCoupled_compWriteLMMod4 {c_base : ℕ} (hc : c_base + 3 < 9
   · exact fixedCoupled_writeCompLM ⟨c_base + 3, by omega⟩ hw hitem hcpl hidx hval
 
 /-- Read `lmPrev N (compLmAt metaBase U w N s.mem) b j` in `Memory.Prog` (`¬ReadsWidth`). -/
-private def compReadLMPrevGenProg (d : (CompParams × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
+private abbrev compReadLMPrevGenProg (d : (CompParams × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
   compReadLMMod4GenProg 1 (by decide) d
 
 /-- Write `val` to `lmPrev N` at `(b, j)` in `Memory.Prog` (`¬ReadsWidth`). -/
-private def compWriteLMPrevGenProg (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog Unit :=
+private abbrev compWriteLMPrevGenProg (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog Unit :=
   compWriteLMMod4GenProg 1 (by decide) d
 
 /-- Read `lmNext N (compLmAt metaBase U w N s.mem) b j` in `Memory.Prog` (`¬ReadsWidth`). -/
-private def compReadLMNextGenProg (d : (CompParams × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
+private abbrev compReadLMNextGenProg (d : (CompParams × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
   compReadLMMod4GenProg 5 (by decide) d
 
 /-- Write `val` to `lmNext N` at `(b, j)` in `Memory.Prog` (`¬ReadsWidth`). -/
-private def compWriteLMNextGenProg (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog Unit :=
+private abbrev compWriteLMNextGenProg (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) : Memory.Prog Unit :=
   compWriteLMMod4GenProg 5 (by decide) d
-
-private theorem clientState_compReadLMPrevGenProg
-    (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    (Memory.spec 0).clientState s (compReadLMPrevGenProg d) = s :=
-  clientState_compReadLMMod4GenProg 1 (by decide) d s
-
-private theorem clientState_compReadLMNextGenProg
-    (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    (Memory.spec 0).clientState s (compReadLMNextGenProg d) = s :=
-  clientState_compReadLMMod4GenProg 5 (by decide) d s
-
-@[simp] private theorem runClient_state_compReadLMPrevGenProg
-    (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMPrevGenProg d))) = s :=
-  clientState_compReadLMPrevGenProg d s
-
-@[simp] private theorem runClient_state_compReadLMNextGenProg
-    (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadLMNextGenProg d))) = s :=
-  clientState_compReadLMNextGenProg d s
-
-@[simp] private theorem memoryCost_compReadLMPrevGenProg
-    (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (compReadLMPrevGenProg d) s = 2 :=
-  memoryCost_compReadLMMod4GenProg 1 (by decide) d s
-
-@[simp] private theorem memoryCost_compReadLMNextGenProg
-    (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (compReadLMNextGenProg d) s = 2 :=
-  memoryCost_compReadLMMod4GenProg 5 (by decide) d s
-
-@[simp] private theorem memoryCost_compWriteLMPrevGenProg
-    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    memoryCost (compWriteLMPrevGenProg d) s = 4 :=
-  memoryCost_compWriteLMMod4GenProg 1 (by decide) d s
-
-@[simp] private theorem memoryCost_compWriteLMNextGenProg
-    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    memoryCost (compWriteLMNextGenProg d) s = 4 :=
-  memoryCost_compWriteLMMod4GenProg 5 (by decide) d s
-
-@[simp] private theorem runClient_frontier_compWriteLMPrevGenProg
-    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compWriteLMPrevGenProg d)))).frontier =
-      s.frontier :=
-  frontier_compWriteLMMod4GenProg 1 (by decide) d s
-
-@[simp] private theorem runClient_frontier_compWriteLMNextGenProg
-    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compWriteLMNextGenProg d)))).frontier =
-      s.frontier :=
-  frontier_compWriteLMMod4GenProg 5 (by decide) d s
-
-private theorem clientState_frontier_compWriteLMPrevGenProg
-    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    ((Memory.spec 0).clientState s (compWriteLMPrevGenProg d)).frontier = s.frontier :=
-  frontier_compWriteLMMod4GenProg 1 (by decide) d s
-
-private theorem clientState_frontier_compWriteLMNextGenProg
-    (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    ((Memory.spec 0).clientState s (compWriteLMNextGenProg d)).frontier = s.frontier :=
-  frontier_compWriteLMMod4GenProg 5 (by decide) d s
 
 private theorem clientResult_compReadLMPrevGenProg {U V w N metaBase b j : ℕ}
     (hb : b < numBuckets N) (hj : j < effBucketCap N) (s : Memory.State) :
@@ -578,54 +552,6 @@ private theorem clientResult_compReadLMNextGenProg {U V w N metaBase b j : ℕ}
         (compReadLMNextGenProg ((mkCompParams U V w N, metaBase), (b, j))) =
       lmNext N (compLmAt metaBase U w N s.mem) b j :=
   clientResult_compReadLMMod4GenProg (by decide) hb hj s
-
-private theorem realizesBounded_compReadLMPrevGen :
-    RealizesBounded .exact compReadLMPrevGenProg
-      (WordEncoding.encode (α := (CompParams × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ))
-      CompReadLMSlotPre (fun _ _ => 0) :=
-  realizesBounded_compReadLMMod4Gen (by decide)
-
-private theorem realizesBounded_compWriteLMPrevGen :
-    RealizesBounded .exact compWriteLMPrevGenProg
-      (WordEncoding.encode (α := ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      CompWriteLMSlotPre (fun _ _ => 0) :=
-  realizesBounded_compWriteLMMod4Gen (by decide)
-
-private theorem realizesBounded_compReadLMNextGen :
-    RealizesBounded .exact compReadLMNextGenProg
-      (WordEncoding.encode (α := (CompParams × ℕ) × (ℕ × ℕ)))
-      (WordEncoding.encode (α := ℕ))
-      CompReadLMSlotPre (fun _ _ => 0) :=
-  realizesBounded_compReadLMMod4Gen (by decide)
-
-private theorem realizesBounded_compWriteLMNextGen :
-    RealizesBounded .exact compWriteLMNextGenProg
-      (WordEncoding.encode (α := ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ))
-      (WordEncoding.encode (α := Unit))
-      CompWriteLMSlotPre (fun _ _ => 0) :=
-  realizesBounded_compWriteLMMod4Gen (by decide)
-
-private theorem validProg_compReadLMPrevGen
-    {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : CompReadLMSlotPre w d s) : ValidProg w 0 s (compReadLMPrevGenProg d) :=
-  validProg_compReadLMMod4Gen (by decide) h
-
-private theorem validProg_compWriteLMPrevGen {w : ℕ} {d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ}
-    {s : Memory.State} (h : CompWriteLMSlotPre w d s) :
-    ValidProg w 0 s (compWriteLMPrevGenProg d) :=
-  validProg_compWriteLMMod4Gen (by decide) h
-
-private theorem validProg_compReadLMNextGen
-    {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : CompReadLMSlotPre w d s) : ValidProg w 0 s (compReadLMNextGenProg d) :=
-  validProg_compReadLMMod4Gen (by decide) h
-
-private theorem validProg_compWriteLMNextGen {w : ℕ} {d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ}
-    {s : Memory.State} (h : CompWriteLMSlotPre w d s) :
-    ValidProg w 0 s (compWriteLMNextGenProg d) :=
-  validProg_compWriteLMMod4Gen (by decide) h
 
 private def compLmPrependFinishProg :
     (((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog Unit
@@ -651,7 +577,7 @@ private theorem realizesBounded_compLmPrependFinish :
       (WordEncoding.encode (α := (((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))
       CompLmPrependFinishPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_compWriteLMPrevGen
+  have hwp := realizesBounded_compWriteLMMod4Gen (c_base := 1) (by decide)
   have hwh := realizesBounded_compWriteLMHeadGen
   realize
   all_goals (
@@ -662,7 +588,7 @@ private theorem realizesBounded_compLmPrependFinish :
   all_goals try omega
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, by simp only [cpN_mk]; omega⟩
   refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, ?_⟩
-  · rw [clientState_frontier_compWriteLMPrevGenProg]; exact hfr
+  · rw [frontier_compWriteLMMod4GenProg]; exact hfr
   · simp only [cpN_mk]; exact ⟨hb, hm⟩
 
 private def compLmWriteNodeLinksProg : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
@@ -677,8 +603,8 @@ private theorem clientState_frontier_compLmWriteNodeLinksProg
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j_new⟩⟩, old_h⟩
   dsimp only [compLmWriteNodeLinksProg]
   simp only [pure_bind]
-  rw [StateTransitionSpec.clientState_bind, clientState_frontier_compWriteLMNextGenProg,
-    clientState_frontier_compWriteLMPrevGenProg]
+  rw [StateTransitionSpec.clientState_bind, frontier_compWriteLMMod4GenProg,
+    frontier_compWriteLMMod4GenProg]
 
 private def CompLmWriteNodeLinksPre (w : ℕ) :
     ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
@@ -692,15 +618,15 @@ private theorem realizesBounded_compLmWriteNodeLinks :
       (WordEncoding.encode (α := ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := Unit))
       CompLmWriteNodeLinksPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_compWriteLMPrevGen
-  have hwn := realizesBounded_compWriteLMNextGen
+  have hwp := realizesBounded_compWriteLMMod4Gen (c_base := 1) (by decide)
+  have hwn := realizesBounded_compWriteLMMod4Gen (c_base := 5) (by decide)
   realize
   all_goals (
     rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j_new⟩⟩, old_h⟩
     obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩ := h)
   · exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩
   · refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, hb, hj_cap⟩
-    rw [clientState_frontier_compWriteLMPrevGenProg]; exact hfr
+    rw [frontier_compWriteLMMod4GenProg]; exact hfr
 
 /-- Prepend local slot `j_new` to micro-bucket chain `(b, m)` in compacted `LocalMeta`
 (`¬ReadsWidth`). -/
@@ -717,7 +643,7 @@ private theorem memoryCost_compLmPrependGenProg_le
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_new⟩
   dsimp only [compLmPrependGenProg, compLmWriteNodeLinksProg, compLmPrependFinishProg]
   simp only [pure_bind, Realization.memoryCost_bind', memoryCost_compReadLMHeadGenProg,
-    memoryCost_compWriteLMPrevGenProg, memoryCost_compWriteLMNextGenProg]
+    memoryCost_compWriteLMMod4GenProg]
   split_ifs <;> simp
 
 /-- Precondition for `compLmPrependGenProg`. -/
@@ -842,11 +768,11 @@ private theorem validProg_compLmPrependGen {w : ℕ} {d : ((CompParams × ℕ) �
   simp only [pure_bind, bind_assoc]
   refine validProg_bind (validProg_compReadLMHeadGen ⟨mkEnv s rfl, hb, hm⟩) ?_
   rw [clientState_compReadLMHeadGenProg, clientResult_compReadLMHeadGenProg hb hm s]
-  refine validProg_bind (validProg_compWriteLMPrevGen ⟨mkEnv s rfl, hb, hj_cap⟩) ?_
+  refine validProg_bind (validProg_compWriteLMMod4Gen (by decide) ⟨mkEnv s rfl, hb, hj_cap⟩) ?_
   set s₁ := (Memory.spec 0).clientState s
     (compWriteLMPrevGenProg (((mkCompParams U V w N, metaBase), (b, j_new)), 0))
   have hs₁ : s₁.frontier = s.frontier := frontier_compWriteLMMod4GenProg 1 (by decide) _ s
-  refine validProg_bind (validProg_compWriteLMNextGen ⟨mkEnv s₁ hs₁, hb, hj_cap⟩) ?_
+  refine validProg_bind (validProg_compWriteLMMod4Gen (by decide) ⟨mkEnv s₁ hs₁, hb, hj_cap⟩) ?_
   set s₂ := (Memory.spec 0).clientState s₁
     (compWriteLMNextGenProg (((mkCompParams U V w N, metaBase), (b, j_new)),
       lmHead N (compLmAt metaBase U w N s.mem) b m))
@@ -855,7 +781,7 @@ private theorem validProg_compLmPrependGen {w : ℕ} {d : ((CompParams × ℕ) �
   refine validProg_ite (fun hpos => ?_)
     (fun _ => validProg_compWriteLMHeadGen ⟨mkEnv s₂ hs₂, hb, hm⟩)
   have hold_idx : lmHead N (compLmAt metaBase U w N s.mem) b m - 1 < effBucketCap N := by omega
-  refine validProg_bind (validProg_compWriteLMPrevGen ⟨mkEnv s₂ hs₂, hb, hold_idx⟩) ?_
+  refine validProg_bind (validProg_compWriteLMMod4Gen (by decide) ⟨mkEnv s₂ hs₂, hb, hold_idx⟩) ?_
   set s₃ := (Memory.spec 0).clientState s₂
     (compWriteLMPrevGenProg (((mkCompParams U V w N, metaBase),
       (b, lmHead N (compLmAt metaBase U w N s.mem) b m - 1)), j_new + 1))
@@ -885,7 +811,7 @@ private theorem realizesBounded_compLmUnlinkFirst :
       (WordEncoding.encode (α := (((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))
       CompLmUnlinkFirstPre (fun _ _ => 0) := by
-  have hwn := realizesBounded_compWriteLMNextGen
+  have hwn := realizesBounded_compWriteLMMod4Gen (c_base := 5) (by decide)
   have hwh := realizesBounded_compWriteLMHeadGen
   realize
   all_goals (
@@ -917,7 +843,7 @@ private theorem realizesBounded_compLmUnlinkSecond :
       (WordEncoding.encode (α := (((CompParams × ℕ) × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))
       CompLmUnlinkSecondPre (fun _ _ => 0) := by
-  have hwp := realizesBounded_compWriteLMPrevGen
+  have hwp := realizesBounded_compWriteLMMod4Gen (c_base := 1) (by decide)
   realize
   · omega
   · rcases d with ⟨⟨⟨⟨cp, metaBase⟩, b⟩, p⟩, n⟩
@@ -939,8 +865,7 @@ private theorem memoryCost_compLmUnlinkGenProg_le
     memoryCost (compLmUnlinkGenProg d) s ≤ 12 := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_del⟩
   dsimp only [compLmUnlinkGenProg, compLmUnlinkFirstProg, compLmUnlinkSecondProg]
-  simp only [pure_bind, Realization.memoryCost_bind', memoryCost_compReadLMPrevGenProg,
-    memoryCost_compReadLMNextGenProg]
+  simp only [pure_bind, Realization.memoryCost_bind', memoryCost_compReadLMMod4GenProg]
   split_ifs <;> simp
 
 /-- Precondition for `compLmUnlinkGenProg`. -/
@@ -994,9 +919,9 @@ private theorem compLmUnlinkGenProg_effect {metaBase itemBase U V w N m_cap b m 
       else pure ()) := by
     dsimp only [s', s₁, p, n, compLmUnlinkGenProg, compLmUnlinkSecondProg]
     simp only [pure_bind]
-    rw [StateTransitionSpec.clientState_bind, clientState_compReadLMPrevGenProg,
+    rw [StateTransitionSpec.clientState_bind, clientState_compReadLMMod4GenProg,
       clientResult_compReadLMPrevGenProg hb hj_cap s,
-      StateTransitionSpec.clientState_bind, clientState_compReadLMNextGenProg,
+      StateTransitionSpec.clientState_bind, clientState_compReadLMMod4GenProg,
       clientResult_compReadLMNextGenProg hb hj_cap s,
       StateTransitionSpec.clientState_bind]
   have hs_fix'_eq : s_fix' = if 0 < n then
@@ -1033,36 +958,34 @@ private theorem realizesBounded_compLmUnlinkGen :
       (WordEncoding.encode (α := ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := Unit))
       CompLmUnlinkPre (fun _ _ => 0) := by
-  have hrp := realizesBounded_compReadLMPrevGen
-  have hrn := realizesBounded_compReadLMNextGen
+  have hrp := realizesBounded_compReadLMMod4Gen (c_base := 1) (by decide)
+  have hrn := realizesBounded_compReadLMMod4Gen (c_base := 5) (by decide)
   have hfst := realizesBounded_compLmUnlinkFirst
   have hsnd := realizesBounded_compLmUnlinkSecond
   realize
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_del⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb, hm, hj_cap, _, _⟩ := h
+  all_goals (
+    rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_del⟩
+    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb, hm, hj_cap, hp_le, hn_le⟩ := h)
+  · exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩
+  · rw [clientState_compReadLMMod4GenProg]
     exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_del⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb, hm, hj_cap, _, _⟩ := h
-    rw [clientState_compReadLMPrevGenProg]
-    exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_del⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb, hm, hj_cap, hp_le, _⟩ := h
-    dsimp only
-    rw [clientState_compReadLMPrevGenProg, clientResult_compReadLMPrevGenProg hb hj_cap s,
-      clientState_compReadLMNextGenProg]
+  · dsimp only
+    rw [clientState_compReadLMMod4GenProg, clientResult_compReadLMPrevGenProg hb hj_cap s,
+      clientState_compReadLMMod4GenProg]
     exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; exact ⟨hb, hm, hp_le⟩⟩
-  · rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, j_del⟩
-    obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb, hm, hj_cap, _, hn_le⟩ := h
-    dsimp only
-    rw [clientState_compReadLMPrevGenProg, clientResult_compReadLMNextGenProg hb hj_cap s,
-      clientState_compReadLMNextGenProg]
+  · dsimp only
+    rw [clientState_compReadLMMod4GenProg, clientResult_compReadLMNextGenProg hb hj_cap s,
+      clientState_compReadLMMod4GenProg]
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, ?_⟩
-    · dsimp only [compLmUnlinkFirstProg]; simp only [pure_bind]
+    · dsimp only [compLmUnlinkFirstProg]
+      simp only [pure_bind]
       split_ifs
-      · rw [clientState_frontier_compWriteLMNextGenProg]; exact hfr
+      · rw [frontier_compWriteLMMod4GenProg]
+        exact hfr
       · rw [StateTransitionSpec.clientState, runClient_frontier_compWriteLMHeadGenProg]
         exact hfr
-    · simp only [cpN_mk]; exact ⟨hb, hn_le⟩
+    · simp only [cpN_mk]
+      exact ⟨hb, hn_le⟩
 
 private theorem validProg_compLmUnlinkGen {w : ℕ} {d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ}
     {s : Memory.State} (h : CompLmUnlinkPre w d s) :
@@ -1074,13 +997,13 @@ private theorem validProg_compLmUnlinkGen {w : ℕ} {d : ((CompParams × ℕ) ×
     fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
   dsimp only [compLmUnlinkGenProg, compLmUnlinkFirstProg, compLmUnlinkSecondProg]
   simp only [pure_bind]
-  refine validProg_bind (validProg_compReadLMPrevGen ⟨mkEnv s rfl, hb, hj_cap⟩) ?_
-  rw [clientState_compReadLMPrevGenProg, clientResult_compReadLMPrevGenProg hb hj_cap s]
-  refine validProg_bind (validProg_compReadLMNextGen ⟨mkEnv s rfl, hb, hj_cap⟩) ?_
-  rw [clientState_compReadLMNextGenProg, clientResult_compReadLMNextGenProg hb hj_cap s]
+  refine validProg_bind (validProg_compReadLMMod4Gen (by decide) ⟨mkEnv s rfl, hb, hj_cap⟩) ?_
+  rw [clientState_compReadLMMod4GenProg, clientResult_compReadLMPrevGenProg hb hj_cap s]
+  refine validProg_bind (validProg_compReadLMMod4Gen (by decide) ⟨mkEnv s rfl, hb, hj_cap⟩) ?_
+  rw [clientState_compReadLMMod4GenProg, clientResult_compReadLMNextGenProg hb hj_cap s]
   refine validProg_bind
     (validProg_ite
-      (fun hp_pos => validProg_compWriteLMNextGen
+      (fun hp_pos => validProg_compWriteLMMod4Gen (by decide)
         ⟨mkEnv s rfl, by simp only [cpN_mk]; exact ⟨hb, by omega⟩⟩)
       (fun _ => validProg_compWriteLMHeadGen ⟨mkEnv s rfl, hb, hm⟩)) ?_
   set s₁ := (Memory.spec 0).clientState s
@@ -1094,10 +1017,10 @@ private theorem validProg_compLmUnlinkGen {w : ℕ} {d : ((CompParams × ℕ) ×
   have hs₁ : s₁.frontier = s.frontier := by
     dsimp only [s₁, StateTransitionSpec.clientState]
     split_ifs
-    · exact runClient_frontier_compWriteLMNextGenProg _ s
-    · exact runClient_frontier_compWriteLMHeadGenProg _ s
+    · exact runClient_frontier_compWriteLMMod4GenProg 5 (by decide) _ s
+    · simp only [runClient_frontier_compWriteLMHeadGenProg]
   exact validProg_ite
-    (fun hn_pos => validProg_compWriteLMPrevGen
+    (fun hn_pos => validProg_compWriteLMMod4Gen (by decide)
       ⟨mkEnv s₁ hs₁, by simp only [cpN_mk]; exact ⟨hb, by omega⟩⟩)
     (fun _ => validProg_pure ())
 
@@ -1306,7 +1229,7 @@ theorem clientState_compReadPhysQuotGenProg
 
 @[simp] theorem runClient_state_compReadPhysQuotGenProg
     (d : (CompParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadPhysQuotGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadPhysQuotGenProg d)) = s :=
   clientState_compReadPhysQuotGenProg d s
 
 theorem memoryCost_compReadPhysQuotGenProg_le
@@ -1419,7 +1342,7 @@ private theorem clientState_compReadPhysValGenProg
 
 @[simp] private theorem runClient_state_compReadPhysValGenProg
     (d : (CompParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compReadPhysValGenProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compReadPhysValGenProg d)) = s :=
   clientState_compReadPhysValGenProg d s
 
 private theorem memoryCost_compReadPhysValGenProg_le
@@ -1475,12 +1398,12 @@ private theorem clientState_compMicroFetchProg
   unfold StateTransitionSpec.clientState
   dsimp only [compMicroFetchProg]
   simp only [prog_runClient_state_bind, StateTransitionSpec.clientState,
-    runClient_state_compReadLMNextGenProg, runClient_state_compResolveIndexedSlotGenProg,
+    runClient_state_compReadLMMod4GenProg, runClient_state_compResolveIndexedSlotGenProg,
     prog_runClient_state_pure]
 
 @[simp] private theorem runClient_state_compMicroFetchProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compMicroFetchProg d))) = s :=
+    runClientState ((Memory.spec 0).runClient s (compMicroFetchProg d)) = s :=
   clientState_compMicroFetchProg d s
 
 private theorem clientResult_compMicroFetchProg {U V w N metaBase b j : ℕ} {s : Memory.State}
@@ -1494,7 +1417,7 @@ private theorem clientResult_compMicroFetchProg {U V w N metaBase b j : ℕ} {s 
        slotOf N (compGmAt metaBase U w N s.mem) b j) := by
   dsimp only [compMicroFetchProg]
   rw [prog_clientResult_bind, clientResult_compReadLMNextGenProg hb hj_cap s,
-    clientState_compReadLMNextGenProg,
+    clientState_compReadLMMod4GenProg,
     prog_clientResult_bind, clientResult_compResolveIndexedSlotGenProg hslot hb hj_bc hj_cap,
     clientState_compResolveIndexedSlotGenProg, prog_clientResult_pure]
 
@@ -1503,14 +1426,14 @@ private theorem realizesBounded_compMicroFetch :
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ))
       CompResolveIndexedSlotPre (fun _ _ => 0) := by
-  have hrn := realizesBounded_compReadLMNextGen
+  have hrn := realizesBounded_compReadLMMod4Gen (c_base := 5) (by decide)
   have hrs := realizesBounded_compResolveIndexedSlotGen
   realize
   all_goals (
     rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, j⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb, hj_bc, hj_cap⟩ := h
     simp only [StateTransitionSpec.clientState,
-      runClient_state_compReadLMNextGenProg] at *)
+      runClient_state_compReadLMMod4GenProg] at *)
   · exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩
   · exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb, hj_bc, hj_cap⟩
 
@@ -1521,8 +1444,9 @@ private theorem validProg_compMicroFetch {w : ℕ} {d : ((CompParams × ℕ) × 
   obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb, hj_bc, hj_cap⟩ := h
   dsimp only [compMicroFetchProg]
   refine validProg_bind
-    (validProg_compReadLMNextGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩) ?_
-  rw [clientState_compReadLMNextGenProg]
+    (validProg_compReadLMMod4Gen (by decide)
+      ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hb, hj_cap⟩) ?_
+  rw [clientState_compReadLMMod4GenProg]
   refine validProg_bind
     (validProg_compResolveIndexedSlotGen
       ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hslot, hb, hj_bc, hj_cap⟩) ?_
@@ -1567,7 +1491,7 @@ private theorem memoryCost_compMicroStepGenProg_pos
   rcases x with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, q_target⟩⟩, z0⟩,
     ⟨⟨⟨ptr, found⟩, j_found⟩, phys_found⟩⟩
   dsimp only [compMicroStepGenProg, compMicroFetchProg]
-  simp only [pure_bind, Realization.memoryCost_bind', memoryCost_compReadLMNextGenProg]
+  simp only [pure_bind, Realization.memoryCost_bind', memoryCost_compReadLMMod4GenProg]
   omega
 
 private theorem memoryCost_compMicroStepGenProg_le
@@ -1580,8 +1504,8 @@ private theorem memoryCost_compMicroStepGenProg_le
     runClient_state_compReadPhysQuotGenProg]
   have h1 : memoryCost (compMicroFetchProg (((cp, metaBase), b), ptr - 1)) s ≤ 6 := by
     dsimp only [compMicroFetchProg]
-    simp only [Realization.memoryCost_bind', memoryCost_compReadLMNextGenProg,
-      runClient_state_compReadLMNextGenProg, runClient_state_compResolveIndexedSlotGenProg,
+    simp only [Realization.memoryCost_bind', memoryCost_compReadLMMod4GenProg,
+      runClient_state_compReadLMMod4GenProg, runClient_state_compResolveIndexedSlotGenProg,
       memoryCost_pure]
     have := memoryCost_compResolveIndexedSlotGenProg_le (((cp, metaBase), b), ptr - 1) s
     omega
@@ -2488,31 +2412,51 @@ def compSearchBucketGenProg :
     else
       compSearchOverflowGenProg (((cp, (metaBase, itemBase)), (b, q_target)))
 
-private theorem fixedCoupled_bucketSearch_inv
-    {metaBase itemBase U V w N b m : ℕ} {L : List ℕ} {s_fix s : Memory.State}
+open Classical in
+private theorem fixedCoupled_search_fix_specs
+    {metaBase itemBase U V w N b q_target m : ℕ} {L : List ℕ} {s_fix s : Memory.State}
+    (hw : 0 < w) (hnU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
     (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hb : b < numBuckets N) (hm : m < numMicroPerBucket N)
     (hchain : IsDLChain N (lmHead N (compLmAt metaBase U w N s.mem) b m)
       (lmPrev N (compLmAt metaBase U w N s.mem) b)
       (lmNext N (compLmAt metaBase U w N s.mem) b) L)
     (hc_lt : ∀ j ∈ L, j < bCount N (compGmAt metaBase U w N s.mem) b) :
-    SlotStoreInv N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) ∧
-    IsDLChain N
-      (lmHead N (lmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b m)
-      (lmPrev N (lmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b)
-      (lmNext N (lmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b) L ∧
-    (∀ j ∈ L, j < bCount N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b) := by
-  refine ⟨?_, ?_, ?_⟩
-  · change SlotStoreInv N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-    rw [← hcpl.gm_eq]; exact hslot
-  · change IsDLChain N
-      (lmHead N (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b m)
-      (lmPrev N (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b)
-      (lmNext N (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b) L
-    rw [← hcpl.lm_eq]; exact hchain
-  · change ∀ j ∈ L,
-      j < bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-    rw [← hcpl.gm_eq]; exact hc_lt
+    (Memory.spec 0).clientState s_fix
+        (searchMicroChainProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+          (((0, b), q_target), m)) = s_fix ∧
+    (Memory.spec 0).clientState s_fix
+        (searchBucketProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+          (((0, b), q_target), m)) = s_fix ∧
+    (match (Memory.spec 0).clientResult s_fix
+      (searchBucketProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+        (((0, b), q_target), m))
+    with
+    | ((found, j_found), phys_found) =>
+      found = 1 →
+        j_found < bCount N (compGmAt metaBase U w N s.mem) b ∧
+        phys_found = slotOf N (compGmAt metaBase U w N s.mem) b j_found) := by
+  have hslot_fix := hcpl.gm_eq ▸ hslot
+  have hchain_fix := hcpl.lm_eq ▸ hchain
+  have hc_lt_fix := hcpl.gm_eq ▸ hc_lt
+  have hghost := ghostDictEnvGen hw hnU hU hV
+  have hsb := searchBucketProg_spec (h_space := epochHashSpace U (ghostW w) N)
+    (d := (((0, b), q_target), m)) hghost hb hm hslot_fix hchain_fix hc_lt_fix
+  refine ⟨(searchMicroChainProg_spec (d := (((0, b), q_target), m))
+      hghost hb hm hslot_fix hchain_fix hc_lt_fix).1, hsb.1, ?_⟩
+  have hres_spec := hsb.2.2
+  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot] at hres_spec
+  rcases hres_eq : (Memory.spec 0).clientResult s_fix
+      (searchBucketProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+        (((0, b), q_target), m)) with ⟨⟨found, j_found⟩, phys_found⟩
+  rw [hres_eq] at hres_spec
+  dsimp only [ovfSearchFound, ovfSearchIdx] at hres_spec ⊢
+  intro hf1
+  split_ifs at hres_spec with hex
+  · obtain ⟨_, hj_bc_fix, _, _, hphys_eq⟩ := hres_spec
+    exact ⟨hcpl.gm_eq.symm ▸ hj_bc_fix, hcpl.gm_eq.symm ▸ hphys_eq⟩
+  · omega
 
 theorem compSearchBucketGenProg_spec
     {metaBase itemBase U V w N m_items b q_target m : ℕ} {L : List ℕ} {s_fix s : Memory.State}
@@ -2538,16 +2482,9 @@ theorem compSearchBucketGenProg_spec
     (q_target := q_target) henv hcpl hslot hm_items hb hm hchain hc_lt
   obtain ⟨hst2, hres2, hcost2, _⟩ := compSearchOverflowGenProg_spec
     (q_target := q_target) henv hcpl hslot hm_items hb
-  obtain ⟨hslot_fix, hchain_fix, hc_lt_fix⟩ :=
-    fixedCoupled_bucketSearch_inv hcpl hslot hchain hc_lt
-  have hst1_fix :
-      (Memory.spec 0).clientState s_fix
-        (searchMicroChainProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-          (((0, b), q_target), m)) = s_fix :=
-    (searchMicroChainProg_spec
-      (d := (((0, b), q_target), m))
-      (ghostDictEnvGen henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V)
-      hb hm hslot_fix hchain_fix hc_lt_fix).1
+  have hst1_fix :=
+    (fixedCoupled_search_fix_specs (q_target := q_target)
+      henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V hcpl hslot hb hm hchain hc_lt).1
   rcases hres_fix : (Memory.spec 0).clientResult s_fix
       (searchMicroChainProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
         (((0, b), q_target), m)) with ⟨⟨⟨ptr1, found1⟩, j1⟩, phys1⟩
@@ -2690,48 +2627,11 @@ theorem searchBucket_found_slotOf
       found = 1 →
         j_found < bCount N (compGmAt metaBase U w N s.mem) b ∧
         phys_found = slotOf N (compGmAt metaBase U w N s.mem) b j_found := by
-  have hres_sb :
-      (Memory.spec 0).clientResult s
-        (compSearchBucketGenProg
-          ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))) =
-      (Memory.spec 0).clientResult s_fix
-        (searchBucketProg U V (ghostW w) N (hashSpace U (ghostW w) N)
-          (((0, b), q_target), m)) :=
-    (compSearchBucketGenProg_spec (q_target := q_target)
-      henv hcpl hslot hm_items hb hm hchain hc_lt).2.1
-  obtain ⟨hslot_fix, hchain_fix, hc_lt_fix⟩ :=
-    fixedCoupled_bucketSearch_inv hcpl hslot hchain hc_lt
-  have hres_spec := (searchBucketProg_spec
-    (d := (((0, b), q_target), m))
-    (ghostDictEnvGen henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V)
-    hb hm hslot_fix hchain_fix hc_lt_fix).2.2
-  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot] at hres_spec
+  have hres_sb := (compSearchBucketGenProg_spec (q_target := q_target)
+    henv hcpl hslot hm_items hb hm hchain hc_lt).2.1
   rw [hres_sb]
-  rcases hres_eq : (Memory.spec 0).clientResult s_fix
-      (searchBucketProg U V (ghostW w) N (hashSpace U (ghostW w) N)
-        (((0, b), q_target), m)) with ⟨⟨found, j_found⟩, phys_found⟩
-  rw [hres_eq] at hres_spec
-  dsimp only [ovfSearchFound, ovfSearchIdx] at hres_spec ⊢
-  intro hf1
-  by_cases hex :
-      (∃ j ∈ L, quotAt 0 U (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem
-        (slotOf N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b j) =
-        q_target) ∨
-      (∃ j, effBucketCap N ≤ j ∧
-        j < bCount N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b ∧
-        quotAt 0 U (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem
-          (slotOf N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b j) =
-          q_target)
-  · rw [ite_eq_left hex] at hres_spec
-    obtain ⟨_, hj_bc_fix, _, _, hphys_eq⟩ := hres_spec
-    change j_found < bCount N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) b
-      at hj_bc_fix
-    change phys_found = slotOf N (gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-      b j_found at hphys_eq
-    rw [← hcpl.gm_eq] at hj_bc_fix hphys_eq
-    exact ⟨hj_bc_fix, hphys_eq⟩
-  · rw [ite_eq_right hex] at hres_spec
-    omega
+  exact (fixedCoupled_search_fix_specs (q_target := q_target)
+    henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V hcpl hslot hb hm hchain hc_lt).2.2
 
 open Classical in
 theorem compQueryBodyGenProg_spec
@@ -2756,18 +2656,8 @@ theorem compQueryBodyGenProg_spec
   intro gm prog prog_fix
   obtain ⟨hst_sb, hres_sb, hcost_sb⟩ := compSearchBucketGenProg_spec
     (q_target := q_target) henv hcpl hslot hm_items hb hm hchain hc_lt
-  have hfnd := searchBucket_found_slotOf (q_target := q_target)
-    henv hcpl hslot hm_items hb hm hchain hc_lt
-  obtain ⟨hslot_fix, hchain_fix, hc_lt_fix⟩ :=
-    fixedCoupled_bucketSearch_inv hcpl hslot hchain hc_lt
-  have hst_sb_fix :
-      (Memory.spec 0).clientState s_fix
-        (searchBucketProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
-          (((0, b), q_target), m)) = s_fix :=
-    (searchBucketProg_spec
-      (d := (((0, b), q_target), m))
-      (ghostDictEnvGen henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V)
-      hb hm hslot_fix hchain_fix hc_lt_fix).1
+  obtain ⟨_, hst_sb_fix, hfnd⟩ := fixedCoupled_search_fix_specs (q_target := q_target)
+    henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V hcpl hslot hb hm hchain hc_lt
   dsimp only [prog, prog_fix, compQueryBodyGenProg]
   simp only [queryBodyProg, queryBodyGenProg, searchBucketGenProg_mk, readValGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
@@ -2777,8 +2667,8 @@ theorem compQueryBodyGenProg_spec
       (compSearchBucketGenProg
         ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q_target)), m))) with
     ⟨⟨found, j_found⟩, phys_found⟩
-  rw [hres_eq] at hres_sb hfnd
-  rw [← hres_sb]
+  rw [hres_eq] at hres_sb
+  rw [← hres_sb] at hfnd ⊢
   dsimp only [ovfSearchFound, ovfQueryBase] at hfnd ⊢
   dsimp only [gm]
   split_ifs with hf1
