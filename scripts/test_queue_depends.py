@@ -44,6 +44,22 @@ class ParseTests(unittest.TestCase):
         for text in (body, "", None):
             self.assertEqual(qd.parse(text), qd.Declared((), ()))
 
+    def test_a_longer_fence_is_not_closed_by_a_shorter_one_inside_it(self) -> None:
+        body = ("Example:\n````markdown\nDepends-on: #4\n```\nDepends-on: #5\n```\n"
+                "Depends-on: #6\n````\nDepends-on: #7\n")
+        self.assertEqual(qd.parse(body), qd.Declared((7,), ()))
+
+    def test_references_need_a_separator_and_a_pull_request_number(self) -> None:
+        lines = ["Depends-on: #4#5", "Depends-on: #4and#5", "Depends-on: #4; #5",
+                 "Depends-on: #0", "Depends-on: #04", f"Depends-on: #{2**31}",
+                 "Depends-on: #" + "9" * 5000, "Depends-on: #4, #" + "9" * 5000]
+        declared = qd.parse("\n".join(lines) + f"\nDepends-on: #{2**31 - 1},#8\n")
+        self.assertEqual(declared, qd.Declared((2**31 - 1, 8), tuple(lines)))
+        # Each malformed line gives its own reason, shortened, and needs no lookup.
+        reasons = qd.waiting(20, qd.Declared((), declared.malformed), {})
+        self.assertEqual(len(reasons), len(lines))
+        self.assertTrue(all(len(reason) < 300 for reason in reasons), reasons)
+
     def test_a_line_that_is_not_a_list_of_numbers_is_malformed(self) -> None:
         body = ("Depends-on: the lower PR\nDepends-on: #4 once CI passes\nDepends-on:\n"
                 "Depends-on: https://github.com/o/r/pull/5\nDepends-on: #6\n")
@@ -70,7 +86,8 @@ class WaitingTests(unittest.TestCase):
             d6=qd.Dependency(6, "CLOSED", "main"), d7=None,
             d8=qd.Dependency(8, "MERGED", "feat/lower"))
         self.assertEqual(len(reasons), 7)
-        self.assertIn("`Depends-on: later` is not a list of `#N`", reasons[0])
+        self.assertIn("`Depends-on: later` is not a list of `#N` pull request numbers "
+                      "separated by commas, spaces or `and`", reasons[0])
         self.assertIn("#4 is still open; land it first", reasons[1])
         self.assertIn("#5 is in the merge queue and has not landed", reasons[2])
         self.assertIn("#6 was closed without merging", reasons[3])
@@ -115,6 +132,12 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(api.call_count, 3)
         self.assertEqual(found, {4: qd.Dependency(4, "MERGED", "main"), 5: None})
 
+    def test_a_malformed_line_alone_costs_one_call(self) -> None:
+        with patch.object(queue_pr, "gh_graphql",
+                          return_value=body_response("Depends-on: #4#5")) as api:
+            self.assertIn("`Depends-on: #4#5` is not a list", qd.refusal("o", "r", 20))
+        self.assertEqual(api.call_count, 1)
+
     def test_other_errors_and_malformed_answers_stop_the_run(self) -> None:
         for response in (queue_pr.GhError("HTTP 502"), states(d4={"__typename": "PullRequest"}),
                          {"repository": None}):
@@ -155,41 +178,93 @@ class CommandTests(unittest.TestCase):
 
 
 class QueueHookTests(unittest.TestCase):
-    """`queue_pr.main` asks before it replays the queue, and never enqueues a waiting PR."""
+    """`queue_pr.main` asks at its last gate before the mutation, and never enqueues a waiting
+    PR."""
 
-    def run_main(self, refusal):
-        out = io.StringIO()
+    def run_main(self, refusal, *args: str, prs=None):
+        out, self.events = io.StringIO(), []
+
+        def note(event, value=None):
+            def effect(*_args, **_kwargs):
+                self.events.append(event)
+                if isinstance(value, BaseException):
+                    raise value
+                return value
+            return effect
+
         enqueued = {"enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}
-        with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
-             patch.object(queue_pr, "fetch_review_posts", return_value=[]), \
+        fetch = ({"side_effect": prs} if prs else {"return_value": pr(check_run())})
+        with patch.object(queue_pr, "fetch_pr", **fetch), \
+             patch.object(queue_pr, "fetch_discussion", side_effect=note("snapshot", ("same",))), \
+             patch.object(queue_pr, "fetch_review_posts", side_effect=note("records", [])), \
              patch.object(queue_pr, "changes_library", return_value=False), \
-             patch.object(queue_pr, "dependency_refusal", side_effect=[refusal]) as asked, \
-             patch.object(queue_pr, "check_queue_prefix", return_value=None) as prefix, \
-             patch.object(queue_pr, "gh_graphql", return_value=enqueued) as api, \
+             patch.object(queue_pr, "dependency_refusal",
+                          side_effect=note("depends", refusal)) as asked, \
+             patch.object(queue_pr, "check_queue_prefix", side_effect=note("prefix")), \
+             patch.object(queue_pr, "gh_graphql", side_effect=note("enqueue", enqueued)), \
+             patch.object(queue_pr.time, "sleep"), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            status = queue_pr.main(["12", SHA, "--repo", "o/r"])
+            status = queue_pr.main(["12", SHA, "--repo", "o/r", *args])
         asked.assert_called_once_with("o", "r", 12)
-        return status, out.getvalue(), prefix, api
+        return status, out.getvalue()
 
-    def test_a_waiting_dependency_refuses_before_the_prefix_replay(self) -> None:
-        status, text, prefix, api = self.run_main("`Depends-on:` #4 is still open; land it first, "
-                                                  "then rerun")
+    def test_a_waiting_dependency_refuses_at_the_last_gate(self) -> None:
+        status, text = self.run_main("`Depends-on:` #4 is still open; land it first, then rerun")
         self.assertEqual(status, 1)
         self.assertEqual(text, "#12 not queued: `Depends-on:` #4 is still open; land it first, "
                                "then rerun.\n")
-        prefix.assert_not_called()
-        api.assert_not_called()
+        self.assertEqual(self.events, ["prefix", "records", "depends"])
 
     def test_merged_dependencies_queue_as_before(self) -> None:
-        status, text, prefix, api = self.run_main(None)
+        status, text = self.run_main(None)
         self.assertEqual(status, 0, text)
-        prefix.assert_called_once()
-        api.assert_called_once()
+        self.assertEqual(self.events, ["prefix", "records", "depends", "enqueue"])
+
+    def test_the_description_is_read_after_the_wait_and_its_last_snapshot(self) -> None:
+        pending = pr(check_run(status="IN_PROGRESS", conclusion=None))
+        status, text = self.run_main("`Depends-on:` #4 is still open", "--wait", "1",
+                                     prs=[pending, pr(check_run())])
+        self.assertEqual(status, 1, text)
+        self.assertEqual(self.events, ["snapshot", "prefix", "snapshot", "records", "depends"])
+
+    def test_a_line_added_before_the_first_snapshot_is_seen_without_a_wait(self) -> None:
+        # The reviewer's case: no wait, so the only discussion snapshots are taken at the queue
+        # replay, and both already contain the new line. The description is empty when the run
+        # starts and gains `Depends-on: #4` (open) before that first snapshot.
+        edited = []
+        enqueue_calls = []
+
+        def graphql(query, **variables):
+            if query == qd.BODY_QUERY:
+                return body_response("Depends-on: #4" if edited else "")
+            if "issueOrPullRequest" in query:
+                return states(d4=node("OPEN"))
+            enqueue_calls.append(variables)
+            return {"enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}
+
+        def replay(*_args, before_replay=None, **_kwargs):
+            edited.append(True)
+            before_replay()
+            return None
+
+        out = io.StringIO()
+        with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
+             patch.object(queue_pr, "fetch_discussion", return_value=("with the line",)), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=[]), \
+             patch.object(queue_pr, "changes_library", return_value=False), \
+             patch.object(queue_pr, "dependency_refusal", REAL_DEPENDENCY_REFUSAL), \
+             patch.object(queue_pr, "check_queue_prefix", side_effect=replay), \
+             patch.object(queue_pr, "gh_graphql", side_effect=graphql), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            status = queue_pr.main(["12", SHA, "--repo", "o/r"])
+        self.assertEqual(status, 1, out.getvalue())
+        self.assertIn("#12 not queued: `Depends-on:` #4 is still open", out.getvalue())
+        self.assertEqual(enqueue_calls, [])
 
     def test_a_read_failure_is_a_gh_error(self) -> None:
-        status, text, _, api = self.run_main(queue_pr.GhError("HTTP 502"))
+        status, text = self.run_main(queue_pr.GhError("HTTP 502"))
         self.assertEqual((status, text), (2, "queue_pr: HTTP 502\n"))
-        api.assert_not_called()
+        self.assertNotIn("enqueue", self.events)
 
     def test_a_separately_loaded_queue_pr_catches_the_read_failure(self) -> None:
         spec = importlib.util.spec_from_file_location("cli_queue_pr", queue_pr.__file__)
@@ -200,6 +275,9 @@ class QueueHookTests(unittest.TestCase):
         err = io.StringIO()
         # No pull request in the answer: `queue_depends` raises the `GhError` of its own import.
         with patch.object(cli_mod, "fetch_pr", return_value=pr(check_run())), \
+             patch.object(cli_mod, "check_queue_prefix", return_value=None), \
+             patch.object(cli_mod, "fetch_review_posts", return_value=[]), \
+             patch.object(cli_mod, "changes_library", return_value=False), \
              patch.object(cli_mod, "gh_graphql", return_value={"repository": {}}) as api, \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             status = cli_mod.main(["12", SHA, "--repo", "o/r"])

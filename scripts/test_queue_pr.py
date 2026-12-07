@@ -32,13 +32,15 @@ REAL_CHANGES_LIBRARY = queue_pr.changes_library
 def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
     # PR without any, and never reach the network. ReviewRecordTests patch their own.
-    # Likewise for the changed files, which `main` reads once review records are required, and
-    # for the `Depends-on:` lines of the description (DependsOnTests patch their own).
-    for target, value in (("fetch_review_posts", []), ("changes_library", False),
-                          ("dependency_refusal", None)):
+    # Likewise for the changed files, which `main` reads once review records are required.
+    for target, value in (("fetch_review_posts", []), ("changes_library", False)):
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
+    # Nor do they see `Depends-on:` lines in the description (scripts/test_queue_depends.py).
+    depends = patch.object(queue_pr, "dependency_refusal", return_value=None)
+    depends.start()
+    unittest.addModuleCleanup(depends.stop)
 
 
 def check_run(name: str = "ci-checks", status: str = "COMPLETED",
@@ -1591,7 +1593,6 @@ class QueuePrefixTests(unittest.TestCase):
         out = io.StringIO()
         err = io.StringIO()
         with patch.object(cli_mod, "fetch_pr", return_value=ready_pr), \
-             patch.object(cli_mod, "dependency_refusal", return_value=None), \
              patch.object(queue_status, "prefix",
                           side_effect=queue_pr.GhError("prefix API failed")), \
              patch.object(cli_mod, "gh_graphql") as api, \

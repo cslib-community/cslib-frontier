@@ -58,9 +58,10 @@ without these lines. The `Proofs:` answers along that way must also name every p
 verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
 Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
 
-It refuses, before replaying the queue, while a pull request named on a `Depends-on: #N` line of
-the PR description has not merged into the same base, or when such a line is not a list of `#N`
-numbers (`scripts/queue_depends.py`; policy/review.md, "Declared dependencies").
+It refuses while a pull request named on a `Depends-on: #N` line of the PR description has not
+merged into the same base, or when such a line is not a list of `#N` numbers
+(`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"). The description is read
+for this with the review records, just before enqueueing, after any wait and queue replay.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
 running it. The discussion read is not atomic with enqueue and does not inspect linked issues. Its
@@ -1006,6 +1007,24 @@ query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
 }"""
 
 
+def dependency_refusal(owner: str, name: str, number: int) -> str | None:
+    """Why the PR's `Depends-on:` lines keep it out of the queue, or `None`
+    (`scripts/queue_depends.py`, imported here because that module imports this one)."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import queue_depends
+    # When this file runs under another module name, `queue_depends` raises the `GhError` of the
+    # `queue_pr` it imported, which `main` would not catch.
+    imported_gh_error = getattr(getattr(queue_depends, "queue_pr", None), "GhError", GhError)
+    try:
+        return queue_depends.refusal(owner, name, number, graphql=gh_graphql)
+    except GhError:
+        raise
+    except imported_gh_error as error:
+        raise GhError(str(error)) from error
+
+
 def _oid(value: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", value):
         raise ValueError("expected a full lowercase commit SHA")
@@ -1318,24 +1337,6 @@ def check_queue_prefix(
             "then rerun.")
 
 
-def dependency_refusal(owner: str, name: str, number: int) -> str | None:
-    """Why the PR's `Depends-on:` lines keep it out of the queue, or `None`
-    (`scripts/queue_depends.py`, imported here because that module imports this one)."""
-    scripts_dir = str(Path(__file__).resolve().parent)
-    if scripts_dir not in sys.path:
-        sys.path.insert(0, scripts_dir)
-    import queue_depends
-    # When this file runs under another module name, `queue_depends` raises the `GhError` of the
-    # `queue_pr` it imported, which `main` would not catch.
-    imported_gh_error = getattr(getattr(queue_depends, "queue_pr", None), "GhError", GhError)
-    try:
-        return queue_depends.refusal(owner, name, number, graphql=gh_graphql)
-    except GhError:
-        raise
-    except imported_gh_error as error:
-        raise GhError(str(error)) from error
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("pr", type=int, help="pull request number")
@@ -1390,9 +1391,6 @@ def main(argv: list[str] | None = None) -> int:
             verb = "not queued yet" if status == "pending" else "not queued"
             print(f"#{args.pr} {verb}: " + "; ".join(reasons) + ".")
             return 1
-        if (waiting := dependency_refusal(owner, name, args.pr)) is not None:
-            print(f"#{args.pr} not queued: {waiting}.")
-            return 1
 
         def snapshot_before_replay() -> None:
             nonlocal discussion
@@ -1424,6 +1422,10 @@ def main(argv: list[str] | None = None) -> int:
                     refusals.append(missing)
             elif missing is not None and changes_library(owner, name, args.pr):
                 refusals.append(missing)
+        # Read here, at the last gate before the mutation, so that a line added to the
+        # description at any earlier point of this run is seen.
+        if (waiting := dependency_refusal(owner, name, args.pr)) is not None:
+            refusals.append(waiting)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "
                   "that is not a HOLD line; check that none is still in force:")

@@ -10,16 +10,19 @@ outside fenced code blocks:
     Depends-on: #124, #125
 
 Each line names one or more pull requests of the same repository as `#N`, separated by commas,
-spaces or `and`. A leading list marker and bold markup are tolerated, and `Depends-on` is matched
-without regard to case. Only the description counts, not comments: its author removes a dependency
+spaces or the word `and`. A leading list marker and bold markup are tolerated, and `Depends-on` is
+matched without regard to case. Fenced code blocks are found as `gh_records.unfenced_lines` finds
+them for review records. Only the description counts, not comments: its author removes a dependency
 that no longer applies by editing the line out, which the description's edit history shows.
 
-`scripts/queue_pr.py` calls `refusal` and does not enqueue until every named pull request has
+`scripts/queue_pr.py` calls `refusal` at its last gate before the enqueue mutation, after any wait
+and queue replay, and does not enqueue until every named pull request has
 merged into the same base (policy/review.md, "Declared dependencies"). An open dependency refuses,
 whether or not it is in the merge queue: a queued entry can still be ejected, and the dependent
 pull request could then land without it. A dependency closed without merging refuses until the
-line is edited. A `Depends-on:` line that names anything other than `#N` references also refuses,
-so that a dependency written in prose is not silently ignored.
+line is edited. A `Depends-on:` line that is anything other than separated `#N` references (prose,
+a link, `#4#5`, `#0` or a number too large to be a pull request) also refuses, so that a dependency
+written some other way is not silently ignored.
 
 `scripts/tender_report.py` uses `parse` and `waiting` to list open pull requests whose
 dependencies have all merged and those still waiting.
@@ -37,13 +40,16 @@ import sys
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gh_records  # noqa: E402
 import queue_pr  # noqa: E402
 
 DEPENDS_LINE = re.compile(
     r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Depends-on(?::\*\*|\*\*:|:)(.*)", re.IGNORECASE)
-REFERENCE = re.compile(r"#(\d+)")
-# What may stand between the `#N` references of one line.
-SEPARATORS = re.compile(r"(?:[\s,;]|\band\b)*", re.IGNORECASE)
+# What stands between the `#N` references of one line: commas, spaces or the word `and`.
+SEPARATOR = re.compile(r"(?:[\s,]|(?<![\w#])and(?![\w#]))+", re.IGNORECASE)
+# One reference. Ten digits bound the conversion; `MAX_NUMBER` then bounds the value.
+REFERENCE = re.compile(r"#([1-9]\d{0,9})")
+MAX_NUMBER = 2**31 - 1  # GraphQL `Int`, the type of a pull request number
 
 BODY_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
@@ -72,16 +78,20 @@ def parse(body: str | None) -> Declared:
     """The dependencies that the `Depends-on:` lines of a pull request description declare."""
     numbers: list[int] = []
     malformed: list[str] = []
-    for raw in queue_pr._unfenced_lines(body or ""):
+    for _, raw in gh_records.unfenced_lines(body or ""):
         match = DEPENDS_LINE.fullmatch(raw)
         if not match:
             continue
-        value = match[1].strip().rstrip(".")
-        found = [int(number) for number in REFERENCE.findall(value)]
-        if not found or SEPARATORS.fullmatch(REFERENCE.sub("", value)) is None:
+        value = match[1].strip()
+        tokens = [token for token in SEPARATOR.split(value[:-1] if value.endswith(".") else value)
+                  if token]
+        references = [REFERENCE.fullmatch(token) for token in tokens]
+        # The pattern admits at most ten digits, so `int` is safe before the range check.
+        if not tokens or not all(found and int(found[1]) <= MAX_NUMBER for found in references):
             malformed.append(raw.strip())
             continue
-        numbers += [number for number in found if number not in numbers]
+        found = [int(reference[1]) for reference in references]
+        numbers += [number for number in dict.fromkeys(found) if number not in numbers]
     return Declared(tuple(numbers), tuple(malformed))
 
 
@@ -91,7 +101,8 @@ def waiting(number: int, declared: Declared, dependencies: dict[int, Dependency 
     dependency that has not merged into `base`. `dependencies` maps each declared number to its
     state, or to `None` when it is not a pull request of the repository."""
     reasons = [f"its `Depends-on:` line `{queue_pr._excerpt(line)}` is not a list of `#N` pull "
-               "request numbers; correct the line in the PR description"
+               "request numbers separated by commas, spaces or `and`; correct the line in the PR "
+               "description"
                for line in declared.malformed]
     for dependency in declared.numbers:
         found = dependencies.get(dependency)
@@ -171,7 +182,11 @@ def fetch_dependencies(owner: str, name: str, numbers: tuple[int, ...],
 
 def refusal(owner: str, name: str, number: int, graphql=None) -> str | None:
     """Why pull request `number` may not be queued yet on account of its `Depends-on:` lines, or
-    `None` when it declares none or all have merged into its base. Two GraphQL calls at most."""
+    `None` when it declares none or all have merged into its base.
+
+    One GraphQL call when the description has no such line and two when every named number is an
+    issue or pull request. When a number names nothing GitHub fails the batch, and each number is
+    then asked for separately: `2 + n` calls for `n` distinct numbers."""
     declared, base = fetch_declared(owner, name, number, graphql)
     if not declared.numbers and not declared.malformed:
         return None
