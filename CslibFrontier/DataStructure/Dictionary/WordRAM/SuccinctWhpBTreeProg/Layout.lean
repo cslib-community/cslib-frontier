@@ -113,6 +113,12 @@ structure BTreeSliceGeom where
   nodeBase : ℕ
   deriving DecidableEq
 
+/-- 3-word register encoding `[metaWord, keysWord, valsWord]` of `BTreeNode`. -/
+word_enc_structure encBTreeNode : BTreeNode where
+  metaWord : wordWords, keysWord : wordWords, valsWord : wordWords
+
+instance : WordEncoding BTreeNode := ⟨3, encBTreeNode⟩
+
 /-- 5-word register encoding of `BTreeArrayOffsets`. -/
 word_enc_structure encBTreeArrayOffsets : BTreeArrayOffsets where
   base : wordWords, offHdr : wordWords, offMeta : wordWords,
@@ -1244,7 +1250,7 @@ theorem whpBTreeSliceRefProg_eq_pure (cp : WhpCoreParams) (base sIdx : ℕ) :
   simp only [whpBTreeSliceRefProg, pure_bind]
   rfl
 
-theorem btree_slice_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+private theorem whp_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     (3 ≤ tMinWhp n_max ∧
       4 * tMinWhp n_max ≤ 2 ^ nodeMetaBitsWhp n_max ∧
       2 * tMinWhp n_max < 2 ^ keyLaneBitsWhp n_max ∧
@@ -1296,7 +1302,7 @@ theorem valid_whpBTreeSliceRef {c U V w n_max base sIdx : ℕ}
   have htot_le := totalBTreeNodesWhp_le_n_max hth
   have hns_lt := (large_bounds_lt_n_max hth).2.1
   have hconv := (swarConvBits_lt_log hth).trans hlog
-  obtain ⟨⟨_, hmeta_cap, hkey_cap, hns_val⟩, ht8⟩ := btree_slice_param_bounds hth
+  obtain ⟨⟨_, hmeta_cap, hkey_cap, hns_val⟩, ht8⟩ := whp_param_bounds hth
   have htot_eq : totalBTreeNodesWhp n_max = 3 * numBucketsWhp n_max * nSliceWhp n_max := by
     unfold totalBTreeNodesWhp
     ring
@@ -1406,6 +1412,31 @@ theorem whp_endAddr_le {c U V w n_max base sIdx : ℕ} (hth : whpThreshold c ≤
   rw [wp_large_offBtVals hth, wp_large_valsWordBits hth, wp_large_w hth]
   omega
 
+theorem whpBTreeSlice_gen_setup {c U V w n_max base sIdx insCount q : ℕ}
+    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {m : ℕ → ℕ}
+    (henv : WhpLargeEnv c U V w n_max w base) (hsIdx : sIdx < 3 * numBucketsWhp n_max)
+    (hins : insCount ≤ 8 * (slabScale n_max) ^ 12)
+    (hv : ValidWhpSlice n_max insCount sl mapFn)
+    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl m)
+    (hq : q < 2 ^ fpBitsWhp n_max) :
+    let r := whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx
+    r.Valid (whpBTreePoolBounds n_max) w ∧
+    r.MemRep (whpBTreePoolBounds n_max).nSlice sl m ∧
+    BTreeSliceValid r.fpBits r.wValLane r.tMin sl mapFn ∧
+    q < 2 ^ r.fpBits ∧
+    r.endAddr (whpBTreePoolBounds n_max) ≤ base + largeSpaceWhp c U V w n_max := by
+  have hth := henv.2.2.2.1
+  let r := whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx
+  have hr_val := valid_whpBTreeSliceRef henv hsIdx
+  have hr_rep := (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
+    (sIdx := sIdx) (sl := sl) (m := m) hth).mp hrep
+  have hr_sl : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mapFn := by
+    simpa only [r, whpBTreeSliceRef, wp_large_fpBits hth, wp_large_wVal hth,
+      wp_large_tMin hth] using (toBTreeSliceValid hth hins hv).2
+  have hq' : q < 2 ^ r.fpBits := by
+    simpa only [r, whpBTreeSliceRef, wp_large_fpBits hth] using hq
+  exact ⟨hr_val, hr_rep, hr_sl, hq', whp_endAddr_le hth⟩
+
 theorem whp_nodeOwned_outside {c U V w n_max base sIdx a : ℕ} (hth : whpThreshold c ≤ n_max)
     (ha : a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a) :
     a ∉ (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).nodeOwnedSet
@@ -1487,30 +1518,6 @@ theorem whp_nodeOut_hdrFrame {c U V w n_max base sIdx : ℕ} {m₁ m₂ : ℕ �
   refine readPacked_congr hr_val.w_pos (hidx := hi) fun a ha => hout a ?_
   simp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg, Set.mem_union, Set.mem_Ico] at ha ⊢
   omega
-
-theorem whpBTreeSlice_gen_setup {c U V w n_max base sIdx insCount q : ℕ}
-    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {m : ℕ → ℕ}
-    (henv : WhpLargeEnv c U V w n_max w base) (hsIdx : sIdx < 3 * numBucketsWhp n_max)
-    (hins : insCount ≤ 8 * (slabScale n_max) ^ 12)
-    (hv : ValidWhpSlice n_max insCount sl mapFn)
-    (hrep : BTreeSliceMemRep base c U V w n_max sIdx sl m)
-    (hq : q < 2 ^ fpBitsWhp n_max) :
-    let r := whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx
-    r.Valid (whpBTreePoolBounds n_max) w ∧
-    r.MemRep (whpBTreePoolBounds n_max).nSlice sl m ∧
-    BTreeSliceValid r.fpBits r.wValLane r.tMin sl mapFn ∧
-    q < 2 ^ r.fpBits := by
-  have hth := henv.2.2.2.1
-  let r := whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx
-  have hr_val := valid_whpBTreeSliceRef henv hsIdx
-  have hr_rep := (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
-    (sIdx := sIdx) (sl := sl) (m := m) hth).mp hrep
-  have hr_sl : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mapFn := by
-    simpa only [r, whpBTreeSliceRef, wp_large_fpBits hth, wp_large_wVal hth,
-      wp_large_tMin hth] using (toBTreeSliceValid hth hins hv).2
-  have hq' : q < 2 ^ r.fpBits := by
-    simpa only [r, whpBTreeSliceRef, wp_large_fpBits hth] using hq
-  exact ⟨hr_val, hr_rep, hr_sl, hq'⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

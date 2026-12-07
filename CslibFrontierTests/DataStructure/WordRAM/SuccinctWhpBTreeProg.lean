@@ -9,24 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
 /-!
-# Client Tests for `SuccinctWhpBTreeProg` Layout Generalization
+# Client Tests for `SuccinctWhpBTreeProg.Layout`
 
-Exercises all tracks of the layout-parameterized B+-tree library:
+Exercises Layer (a) layout primitives and slice framing:
 0. Unconditional concrete ground-term `BTreeSliceRef.Valid` witness at tight `w = 36`
    (`groundRef_valid_and_fits`, `groundRef_empty_memRep`).
-1. SOSA track (`hdrIdx = 16 * b + 10 + 2 * role`, `nodeBase = (3 * b + role) * nS`): framing
-   slice `2` across `btreeInsertLayoutProg` on slice `0`, plus `MemRep.extract_eq` with
-   `btreeInsert_nodes_eq_of_ge_alloc`.
-2. SODA track (`hdrIdx = 2 * u₁`, `hdrCap = 2 * N₁`, `nodeBase = u₁ * nS`, `totalNodes = N₁ * nS`,
-   `hdrBits = wValLane`): `Memory.FramedTriple` and `Memory.RWConfined` across two slices,
-   preserving slice `1` via `other_slice_memRep`.
-3. `RealizesBounded.exact` client composition via `realize` over all four
-   `realizesBounded_btree{Lookup,Update,Delete,Insert}Layout` primitives.
+1. Two-slice `Memory.FramedTriple` composition over node write, header write, and node read
+   (`two_slice_node_header_rw_framedTriple`) preserving a sibling slice via `other_slice_memRep`.
+2. Two-slice `resetBTreeSliceLayoutProg` (`Memory.RWConfined` + `Memory.FramedTriple`) resetting
+   slice `0` to `zeroBTreeSlice` while preserving sibling slice `1` via `other_slice_memRep`.
 -/
 
 public section
@@ -36,12 +30,8 @@ namespace CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 /-! ## 0. Unconditional concrete `BTreeSliceRef.Valid` ground-term witness -/
@@ -90,311 +80,127 @@ theorem groundRef_empty_memRep :
   · dsimp only [BTreeSliceRef.rdHdr, readPacked, groundRef, emptyBTreeSlice]
     decide
 
-theorem groundRef_reset_framedTriple {s : Memory.State}
-    (hwf : Memory.WellFormed 36 s) (hfr : groundRef.inFrontier groundBounds s.frontier) :
-    Memory.FramedTriple 36 s (resetBTreeSliceLayoutProg groundRef) 8
-      (groundRef.hdrOwnedSet groundBounds)
-      fun _ t =>
-        groundRef.MemRep groundBounds.nSlice emptyBTreeSlice t.mem ∧
-        groundRef.HdrEntryFrame groundBounds true s.mem t.mem ∧
-        Memory.WellFormed 36 t := by
-  refine Triple.mono (framedTriple_resetBTreeSliceLayout groundRef_valid_and_fits.1 hwf hfr)
-    le_rfl ?_
-  rintro _ t ⟨hmod, hrep, hhef, hwf'⟩
-  exact ⟨hmod, ⟨hrep.1, hrep.2.1, hrep.2.2.1, fun _ hu => absurd hu (Nat.not_lt_zero _)⟩,
-    hhef, hwf'⟩
-
-private def resetGroundProg : Unit → Memory.Prog Unit
-  | () => resetBTreeSliceLayoutProg groundRef
-
-private theorem groundRef_reset_realizesBounded :
-    RealizesBounded .exact resetGroundProg
-      (encode (α := Unit)) (encode (α := Unit)) (fun w _ _ => w = 36) (fun _ _ => 0) := by
-  unfold resetGroundProg
-  realize [realizesBounded_resetBTreeSliceLayout]
-  all_goals
-    rcases h with rfl
-    first | exact ⟨groundBounds, groundRef_valid_and_fits.1⟩ | decide
-
 end GroundWitness
 
-/-! ## 1. SOSA slice framing and `extractBTreeSlice` preservation -/
+/-! ## 1. Two-slice `FramedTriple` and `other_slice_memRep` layout clients -/
 
-private theorem sosa_insert_slice0_other_slice
-    {c U V w n_max base q val : ℕ} {sl₀ sl₂ : BTreeSlice} {s : Memory.State}
-    (hth : whpThreshold c ≤ n_max)
-    (hr0_nb : (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).nodeBase = 0)
-    (hr2_nb : (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 2).nodeBase =
-      2 * (whpBTreePoolBounds n_max).nSlice)
-    (hrep0' : (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).MemRep
-      (whpBTreePoolBounds n_max).nSlice
-      (btreeInsert (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).fpBits
-        (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).wValLane
-        (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).tMin sl₀ q val)
-      ((Memory.spec 0).clientState s
-        (btreeInsertLayoutProg
-          ((whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0, q), val))).mem)
-    (hnef0 : (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).NodeEntryFrame
-      (whpBTreePoolBounds n_max)
-      (btreeInsert (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).fpBits
-        (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).wValLane
-        (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).tMin sl₀ q val).alloc
-      s.mem
-      ((Memory.spec 0).clientState s
-        (btreeInsertLayoutProg
-          ((whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0, q), val))).mem)
-    (hhef0 : (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0).HdrEntryFrame
-      (whpBTreePoolBounds n_max) true s.mem
-      ((Memory.spec 0).clientState s
-        (btreeInsertLayoutProg
-          ((whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0, q), val))).mem)
-    (hrep₂ : BTreeSliceMemRep base c U V w n_max 2 sl₂ s.mem) :
-    BTreeSliceMemRep base c U V w n_max 2 sl₂
-      ((Memory.spec 0).clientState s
-        (btreeInsertLayoutProg
-          ((whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0, q), val))).mem := by
-  have hM : 1 ≤ numBucketsWhp n_max := by
-    have := (large_bounds_lt_n_max hth).1
-    omega
-  let cp := mkWhpCoreParams c U V w n_max
-  let r0 := whpBTreeSliceRef cp base 0
-  let r2 := whpBTreeSliceRef cp base 2
-  let B := whpBTreePoolBounds n_max
-  have hr2_rep := (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
-    (sIdx := 2) (sl := sl₂) (m := s.mem) hth).mp hrep₂
-  have hoth2 := other_slice_memRep (r := r0) (r' := r2) (B := B) (tR := true)
-    (bd := (btreeInsert r0.fpBits r0.wValLane r0.tMin sl₀ q val).alloc)
-    rfl rfl
-    (by
-      dsimp [r2, B, whpBTreeSliceRef, whpBTreePoolBounds]
+private theorem hdrFrame_of_nodeMod {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
+    {s t : Memory.State} (hv : r.Valid B w) (hfr : r.inFrontier B s.frontier)
+    (hmod : Memory.Modifies (r.nodeOwnedSet B) s t) :
+    r.HdrEntryFrame B true s.mem t.mem := by
+  intro i hi _ _
+  have hdisj0 := hv.hdisj0
+  have hdisj1 := hv.hdisj1
+  have hdisj2 := hv.hdisj2
+  have hhdr_end := hv.hdr_end_le.trans hfr
+  refine readPacked_congr hv.w_pos (hidx := hi) fun a ⟨ha1, ha2⟩ =>
+    hmod.2 a (lt_of_lt_of_le ha2 hhdr_end) (by
+      simp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg, Set.mem_union, Set.mem_Ico]
       omega)
-    (by
-      dsimp [r0, r2, whpBTreeSliceRef]
-      omega)
-    (fun _ => by
-      dsimp [r0, r2, whpBTreeSliceRef]
-      omega)
-    (by
-      have htot_eq : totalBTreeNodesWhp n_max = 3 * numBucketsWhp n_max * nSliceWhp n_max := by
-        unfold totalBTreeNodesWhp
-        ring
-      change r2.nodeBase + B.nSlice ≤ totalBTreeNodesWhp n_max
-      rw [hr2_nb, htot_eq]
-      change 2 * nSliceWhp n_max + nSliceWhp n_max ≤ 3 * numBucketsWhp n_max * nSliceWhp n_max
-      rw [show 2 * nSliceWhp n_max + nSliceWhp n_max = 3 * nSliceWhp n_max by ring]
-      calc 3 * nSliceWhp n_max = (3 * 1) * nSliceWhp n_max := by ring
-        _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 3 hM))
-    (Or.inr (by
-      rw [hr0_nb, hr2_nb]
-      have hbd : (btreeInsert r0.fpBits r0.wValLane r0.tMin sl₀ q val).alloc ≤
-          (whpBTreePoolBounds n_max).nSlice := hrep0'.1
-      omega))
-    hhef0 hnef0 hr2_rep
-  exact (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
-    (sIdx := 2) hth).mpr hoth2
 
-theorem sosa_insert_slice0_frames_slice2_and_extracts
-    {c U V w n_max base ins₀ q val : ℕ} {sl₂ : BTreeSlice} {mf₀ : ℕ → Option ℕ}
-    {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hins₀ : ins₀ ≤ 8 * (slabScale n_max) ^ 12)
-    (ha_ext : (extractBTreeSlice (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0)
-      (nSliceWhp n_max) s.mem).alloc + hMaxBTree + 2 ≤ nSliceWhp n_max)
-    (hv₀ : ValidWhpSlice n_max ins₀
-      (extractBTreeSlice (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base 0)
-        (nSliceWhp n_max) s.mem) mf₀)
-    (hrep₂ : BTreeSliceMemRep base c U V w n_max 2 sl₂ s.mem)
-    (hq : q < 2 ^ fpBitsWhp n_max) (hval : val < 2 ^ valLaneBitsWhp n_max) :
-    let cp := mkWhpCoreParams c U V w n_max
-    let r0 := whpBTreeSliceRef cp base 0
-    let r2 := whpBTreeSliceRef cp base 2
-    let B := whpBTreePoolBounds n_max
-    let sl0 := extractBTreeSlice r0 B.nSlice s.mem
-    let s' := (Memory.spec 0).clientState s (btreeInsertLayoutProg ((r0, q), val))
-    r0.hdrIdx = 16 * 0 + 10 + 2 * 0 ∧
-    r2.hdrIdx = 16 * 0 + 10 + 2 * 2 ∧
-    r0.nodeBase = (3 * 0 + 0) * B.nSlice ∧
-    r2.nodeBase = (3 * 0 + 2) * B.nSlice ∧
-    BTreeSliceMemRep base c U V w n_max 2 sl₂ s'.mem ∧
-    extractBTreeSlice r0 B.nSlice s'.mem =
-      btreeInsert r0.fpBits r0.wValLane r0.tMin sl0 q val := by
-  have hth := henv.2.2.2.1
-  let cp := mkWhpCoreParams c U V w n_max
-  let r0 := whpBTreeSliceRef cp base 0
-  let r2 := whpBTreeSliceRef cp base 2
-  let B := whpBTreePoolBounds n_max
-  let sl0 := extractBTreeSlice r0 B.nSlice s.mem
-  have hr0_val := valid_whpBTreeSliceRef henv (by
-    have := (large_bounds_lt_n_max hth).1
-    omega : 0 < 3 * numBucketsWhp n_max)
-  have ha0 : r0.rdHdr s.mem r0.hdrIdx ≤ B.nSlice := by
-    have hlt := (hv₀.alloc_and_height_lt hth hins₀).1
-    change sl0.alloc + hMaxBTree + 4 < B.nSlice at hlt
-    change sl0.alloc ≤ B.nSlice
+private theorem nodeFrame_of_hdrMod {r : BTreeSliceRef} {B : BTreePoolBounds} {w bd : ℕ}
+    {s t : Memory.State} (hv : r.Valid B w) (hfr : r.inFrontier B s.frontier)
+    (hmod : Memory.Modifies (r.hdrOwnedSet B) s t) :
+    r.NodeEntryFrame B bd s.mem t.mem := by
+  intro i hi _
+  have hw := hv.w_pos
+  have hdisj0 := hv.hdisj0
+  have hdisj1 := hv.hdisj1
+  have hdisj2 := hv.hdisj2
+  have hfr_m : r.base + r.offMeta + packedWords B.totalNodes r.wMeta r.w ≤ s.frontier := by
+    unfold BTreeSliceRef.inFrontier BTreeSliceRef.endAddr at hfr
     omega
-  have hr0_fp : r0.fpBits = fpBitsWhp n_max := by
-    dsimp only [r0, whpBTreeSliceRef]
-    exact wp_large_fpBits hth
-  have hr0_wv : r0.wValLane = valLaneBitsWhp n_max := by
-    dsimp only [r0, whpBTreeSliceRef]
-    exact wp_large_wVal hth
-  have hr0_t : r0.tMin = tMinWhp n_max := by
-    dsimp only [r0, whpBTreeSliceRef]
-    exact wp_large_tMin hth
-  have hr0_nb : r0.nodeBase = 0 := Nat.zero_mul _
-  have hr2_nb : r2.nodeBase = 2 * B.nSlice := by
-    dsimp only [r2, B, whpBTreeSliceRef, whpBTreePoolBounds]
-    rw [wp_large_nSlice hth]
-  have hr0_rep : r0.MemRep B.nSlice sl0 s.mem := extractBTreeSlice_memRep ha0
-  have hr0_sl : BTreeSliceValid r0.fpBits r0.wValLane r0.tMin sl0 mf₀ := by
-    rw [hr0_fp, hr0_wv, hr0_t]
-    exact (toBTreeSliceValid hth hins₀ hv₀).2
-  have hq' : q < 2 ^ r0.fpBits := hr0_fp ▸ hq
-  have hv' : val < 2 ^ r0.wValLane := hr0_wv ▸ hval
-  obtain ⟨_, _, _, hrep0', hnef0, hhef0, _⟩ :=
-    btreeInsertLayoutProg_spec hr0_val hr0_rep hr0_sl ha_ext hq' hv' (s := s)
-  refine ⟨rfl, rfl, ?_, by rw [hr2_nb],
-    sosa_insert_slice0_other_slice hth hr0_nb hr2_nb hrep0' hnef0 hhef0 hrep₂, ?_⟩
-  · rw [hr0_nb]
-    simp
-  refine hrep0'.extract_eq hr0_val.hnodeRange hnef0 fun u hu => ?_
-  have halloc_val : sl0.alloc + 1 < 2 ^ r0.wValLane := by
-    have h1 : sl0.alloc + hMaxBTree + 2 ≤ B.nSlice := ha_ext
-    have h2 : B.nSlice < 2 ^ r0.wValLane := hr0_val.hnSliceVal
+  have hfr_k : r.base + r.offKeys + packedWords B.totalNodes r.wKeys r.w ≤ s.frontier := by
+    unfold BTreeSliceRef.inFrontier BTreeSliceRef.endAddr at hfr
     omega
-  rw [btreeInsert_nodes_eq_of_ge_alloc (Nat.le_trans (by decide) hr0_val.htMin) hr0_val.hkeyCap
-    halloc_val hq' hr0_sl hu]
-  rfl
+  dsimp only [BTreeSliceRef.rdNode]
+  have hm : r.rdMeta t.mem i = r.rdMeta s.mem i := readPacked_congr hw (hidx := hi)
+    fun a ⟨ha1, ha2⟩ => hmod.2 a (lt_of_lt_of_le ha2 hfr_m) (by
+      simp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, Set.mem_Ico]
+      omega)
+  have hk : r.rdKeys t.mem i = r.rdKeys s.mem i := readPacked_congr hw (hidx := hi)
+    fun a ⟨ha1, ha2⟩ => hmod.2 a (lt_of_lt_of_le ha2 hfr_k) (by
+      simp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, Set.mem_Ico]
+      omega)
+  have hv_eq : r.rdVals t.mem i = r.rdVals s.mem i := readPacked_congr hw (hidx := hi)
+    fun a ⟨ha1, ha2⟩ => hmod.2 a (lt_of_lt_of_le ha2 hfr) (by
+      simp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, Set.mem_Ico]
+      omega)
+  rw [hm, hk, hv_eq]
 
-/-! ## 2. SODA 2-slice `FramedTriple` + `RWConfined` framing -/
+/-- Write `nd` to node `0`, set header `(1, 0)`, and read node `0` back. -/
+@[expose] def nodeHeaderReadWriteProg (r : BTreeSliceRef) (nd : BTreeNode) :
+    Memory.Prog BTreeNode := do
+  writeBTreeNodeLayoutProg ((r, 0), nd)
+  writeSliceHeaderLayoutProg (r, (1, 0))
+  readBTreeNodeLayoutProg (r, 0)
 
-theorem soda_two_slice_update_framedTriple
-    {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds} {w N1 q newVal : ℕ}
-    {sl0 sl1 : BTreeSlice} {mf0 : ℕ → Option ℕ} {s : Memory.State}
+theorem two_slice_node_header_rw_framedTriple
+    {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds} {w N1 : ℕ}
+    {sl1 : BTreeSlice} {nd : BTreeNode} {s : Memory.State}
     (hoff : r1.toBTreeArrayOffsets = r0.toBTreeArrayOffsets)
     (hwid : r1.toBTreeWordWidths = r0.toBTreeWordWidths)
     (hhdr0 : r0.hdrIdx = 2 * 0) (hhdr1 : r1.hdrIdx = 2 * 1)
     (hnb0 : r0.nodeBase = 0 * B.nSlice) (hnb1 : r1.nodeBase = 1 * B.nSlice)
     (hcap : B.hdrCap = 2 * N1) (htot : B.totalNodes = N1 * B.nSlice) (hN1 : 2 ≤ N1)
-    (hhb : r0.hdrBits = r0.wValLane)
-    (hv0 : r0.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r0.inFrontier B s.frontier)
-    (hrep0 : r0.MemRep B.nSlice sl0 s.mem) (hrep1 : r1.MemRep B.nSlice sl1 s.mem)
-    (hval0 : BTreeSliceValid r0.fpBits r0.wValLane r0.tMin sl0 mf0)
-    (hq : q < 2 ^ r0.fpBits) (hval : newVal < 2 ^ r0.wValLane) :
-    Memory.RWConfined (r0.ownedSet B) (r0.nodeOwnedSet B) s
-      (btreeUpdateLayoutProg ((r0, q), newVal)) ∧
-    Memory.FramedTriple w s (btreeUpdateLayoutProg ((r0, q), newVal)) 274 (r0.nodeOwnedSet B)
-      fun _ t =>
-        r0.MemRep B.nSlice (btreeUpdate r0.fpBits r0.wValLane r0.tMin sl0 q newVal) t.mem ∧
+    (hns : 1 ≤ B.nSlice) (hv0 : r0.Valid B w) (hwf : Memory.WellFormed w s)
+    (hfr : r0.inFrontier B s.frontier) (hrep1 : r1.MemRep B.nSlice sl1 s.mem)
+    (hm : nd.metaWord < 2 ^ r0.wMeta) (hk : nd.keysWord < 2 ^ r0.wKeys)
+    (hv_nd : nd.valsWord < 2 ^ r0.wVals) :
+    Memory.FramedTriple w s (nodeHeaderReadWriteProg r0 nd) 26 (r0.ownedSet B)
+      fun res t =>
+        res = nd ∧
+        r0.MemRep B.nSlice ⟨1, 0, fun _ => nd⟩ t.mem ∧
         r1.MemRep B.nSlice sl1 t.mem ∧
         Memory.WellFormed w t := by
-  have _ := hhb
-  obtain ⟨_, _, hrw, _, _, _⟩ := btreeUpdateLayoutProg_spec hv0 hrep0 hval0 hq hval (s := s)
-  have hft := framedTriple_btreeUpdateLayout hv0 hwf hfr hrep0 hval0 hq hval
-  refine ⟨hrw, Triple.mono hft le_rfl ?_⟩
-  rintro _ t ⟨hmod, hrep0', hnef0, hwf'⟩
-  refine ⟨hmod, hrep0', ?_, hwf'⟩
-  have hhef0 : r0.HdrEntryFrame B true s.mem t.mem := by
-    intro i hi _ _
-    have hdisj0 := hv0.hdisj0
-    have hdisj1 := hv0.hdisj1
-    have hdisj2 := hv0.hdisj2
-    have hhdr_end := hv0.hdr_end_le.trans hfr
-    have hmem_t : ∀ a ∈ r0.seg r0.offHdr B.hdrCap r0.hdrBits, t.mem a = s.mem a := by
-      intro a ha
-      simp only [BTreeSliceRef.seg, Set.mem_Ico] at ha
-      have ha_fr : a < s.frontier := by omega
-      have ha_no : a ∉ r0.nodeOwnedSet B := by
-        simp only [BTreeSliceRef.nodeOwnedSet, BTreeSliceRef.seg, Set.mem_union, Set.mem_Ico]
-        omega
-      exact hmod.2 a ha_fr ha_no
-    exact readPacked_congr hv0.w_pos (hidx := hi) hmem_t
-  have hrep1' := other_slice_memRep (r := r0) (r' := r1) (B := B) (tR := true) (bd := sl0.alloc)
+  have ft1 := framedTriple_writeBTreeNodeLayout (u := 0) hv0 hwf hfr hns hm hk hv_nd
+  unfold nodeHeaderReadWriteProg
+  rw [show (26 : ℕ) = 12 + (8 + 6) from rfl]
+  refine Memory.FramedTriple.call ft1 Set.subset_union_right ?_
+  rintro _ t1 ⟨hself1, hoth1, hwf1⟩ hmod1
+  have hfr1 : r0.inFrontier B t1.frontier := hfr.trans hmod1.1
+  have hhef1 := hdrFrame_of_nodeMod hv0 hfr hmod1
+  have hnef1 : r0.NodeEntryFrame B 1 s.mem t1.mem := fun i hi _ => hoth1 i hi (by omega)
+  have hrep1_1 := other_slice_memRep (r := r0) (r' := r1) (B := B) (tR := true) (bd := 1)
     hoff hwid (by omega) (by omega) (fun _ => by omega) (by nlinarith)
-    (Or.inr (by
-      have := hrep0.1
-      omega)) hhef0 hnef0 hrep1
-  exact hrep1'
+    (Or.inr (by omega)) hhef1 hnef1 hrep1
+  have ft2 := framedTriple_writeSliceHeaderLayout hv0 hwf1 hfr1 hns (Nat.zero_le _)
+    (nodes := fun _ => nd) fun u hu => by
+      have hu0 : u = 0 := by omega
+      subst hu0
+      exact hself1
+  refine Memory.FramedTriple.call ft2 Set.subset_union_left ?_
+  rintro _ t2 ⟨hrep0_2, hhef2, hwf2⟩ hmod2
+  have hfr2 : r0.inFrontier B t2.frontier := hfr1.trans hmod2.1
+  have hrep1_2 := other_slice_memRep (r := r0) (r' := r1) (B := B) (tR := true) (bd := 1)
+    hoff hwid (by omega) (by omega) (fun _ => by omega) (by nlinarith)
+    (Or.inr (by omega)) hhef2 (nodeFrame_of_hdrMod hv0 hfr1 hmod2) hrep1_1
+  have ft3 := framedTriple_readBTreeNodeLayout hv0 hfr2 (by decide : 0 < 1) hrep0_2
+  exact Memory.FramedTriple.call_eq_tail ft3 (Set.empty_subset _) ⟨rfl, hrep0_2, hrep1_2, hwf2⟩
 
-/-! ## 3. `RealizesBounded.exact` composition over all four layout primitives -/
-
-private def layoutFourOpsProg : (BTreeSliceRef × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
-  | ((r, (q, val)), newVal) => do
-    btreeUpdateLayoutProg ((r, q), newVal)
-    let hit ← btreeLookupLayoutProg (r, q)
-    btreeDeleteLayoutProg (r, q)
-    btreeInsertLayoutProg ((r, q), val)
-    pure hit
-
-private def LayoutFourOpsPre (w : ℕ) :
-    (BTreeSliceRef × (ℕ × ℕ)) × ℕ → Memory.State → Prop
-  | ((r, (q, val)), newVal), s =>
-    ∃ B sl mf,
-      r.Valid B w ∧
-      r.MemRep B.nSlice sl s.mem ∧
-      BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf ∧
-      sl.alloc + hMaxBTree + 2 ≤ B.nSlice ∧
-      q < 2 ^ r.fpBits ∧
-      val < 2 ^ r.wValLane ∧
-      newVal < 2 ^ r.wValLane
-
-private theorem btreeSliceValid_update {r : BTreeSliceRef} {B : BTreePoolBounds} {w q newVal : ℕ}
-    {sl : BTreeSlice} {mf : ℕ → Option ℕ} (hv : r.Valid B w)
-    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (hq : q < 2 ^ r.fpBits) (hval : newVal < 2 ^ r.wValLane) :
-    let sl' := btreeUpdate r.fpBits r.wValLane r.tMin sl q newVal
-    let mf' := if (mf q).isSome then Function.update mf q (some newVal) else mf
-    BTreeSliceValid r.fpBits r.wValLane r.tMin sl' mf' ∧ sl'.alloc = sl.alloc := by
-  have ht3 := hv.htMin
-  rcases hvalid with ⟨ha0, rfl⟩ | ⟨ha1, T, hrt, hht, hT⟩
-  · refine ⟨Or.inl ⟨by simp [btreeUpdate, ha0], ?_⟩, by simp [btreeUpdate, ha0]⟩
-    simp
-  · obtain ⟨hal, T', hrt', hht', _, hT'⟩ := btreeUpdate_subtree_spec (by omega) hv.hkeyCap
-      ha1 hrt hT hht.le hq hval
-    exact ⟨Or.inr ⟨hal ▸ ha1, T', hrt', hht' ▸ hht, hT'⟩, hal⟩
-
-private theorem btreeSliceValid_delete {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
-    {sl : BTreeSlice} {mf : ℕ → Option ℕ} (hv : r.Valid B w)
-    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf) (hq : q < 2 ^ r.fpBits) :
-    let sl' := btreeDelete r.fpBits r.wValLane r.tMin sl q
-    BTreeSliceValid r.fpBits r.wValLane r.tMin sl' (Function.update mf q none) ∧
-    sl'.alloc = sl.alloc := by
-  have ht3 := hv.htMin
-  rcases hvalid with ⟨ha0, rfl⟩ | ⟨ha1, T, hrt, hht, hT⟩
-  · refine ⟨Or.inl ⟨by simp [btreeDelete, ha0], ?_⟩, by simp [btreeDelete, ha0]⟩
-    funext k
-    by_cases hk : k = q
-    · simp [hk]
-    · simp [hk]
-  · obtain ⟨hal, T', hrt', hht', _, hT'⟩ := btreeDelete_subtree_spec (by omega) hv.hkeyCap
-      ha1 hrt hT hht.le hq
-    exact ⟨Or.inr ⟨hal ▸ ha1, T', hrt', hht' ▸ hht, hT'⟩, hal⟩
-
-private theorem realizesBounded_layoutFourOps :
-    RealizesBounded .exact layoutFourOpsProg
-      (encode (α := (BTreeSliceRef × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ × ℕ))
-      LayoutFourOpsPre (fun _ _ => 0) := by
-  unfold layoutFourOpsProg
-  realize [realizesBounded_btreeUpdateLayout, realizesBounded_btreeLookupLayout,
-    realizesBounded_btreeDeleteLayout, realizesBounded_btreeInsertLayout]
-  all_goals
-    rcases d with ⟨⟨r, ⟨q, val⟩⟩, newVal⟩
-    obtain ⟨B, sl, mf, hv, hrep, hvalid, halloc, hq, hval, hnewVal⟩ := h
-    obtain ⟨_, _, _, hrep1, _, _⟩ :=
-      btreeUpdateLayoutProg_spec hv hrep hvalid hq hnewVal (s := s)
-    obtain ⟨hvalid1, hal1⟩ := btreeSliceValid_update hv hvalid hq hnewVal
-    set s1 := (Memory.spec 0).clientState s (btreeUpdateLayoutProg ((r, q), newVal))
-    set sl1 := btreeUpdate r.fpBits r.wValLane r.tMin sl q newVal
-    obtain ⟨hst2, _, _, _⟩ := btreeLookupLayoutProg_spec hv hrep1 hvalid1 hq (s := s1)
-    set s2 := (Memory.spec 0).clientState s1 (btreeLookupLayoutProg (r, q))
-    have hrep2 : r.MemRep B.nSlice sl1 s2.mem := by rwa [hst2]
-    obtain ⟨_, _, _, hrep3, _, _⟩ := btreeDeleteLayoutProg_spec hv hrep2 hvalid1 hq (s := s2)
-    obtain ⟨hvalid3, hal3⟩ := btreeSliceValid_delete hv hvalid1 hq
-    first
-    | exact ⟨B, sl, mf, hv, hrep, hvalid, hq, hnewVal⟩
-    | exact ⟨B, sl1, _, hv, hrep1, hvalid1, hq⟩
-    | exact ⟨B, sl1, _, hv, hrep2, hvalid1, hq⟩
-    | exact ⟨B, _, _, hv, hrep3, hvalid3, by omega, hq, hval⟩
+theorem two_slice_reset_framedTriple
+    {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds} {w N1 : ℕ}
+    {sl1 : BTreeSlice} {s : Memory.State}
+    (hoff : r1.toBTreeArrayOffsets = r0.toBTreeArrayOffsets)
+    (hwid : r1.toBTreeWordWidths = r0.toBTreeWordWidths)
+    (hhdr0 : r0.hdrIdx = 2 * 0) (hhdr1 : r1.hdrIdx = 2 * 1)
+    (hnb0 : r0.nodeBase = 0 * B.nSlice) (hnb1 : r1.nodeBase = 1 * B.nSlice)
+    (hcap : B.hdrCap = 2 * N1) (htot : B.totalNodes = N1 * B.nSlice) (hN1 : 2 ≤ N1)
+    (hv0 : r0.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r0.inFrontier B s.frontier)
+    (hrep1 : r1.MemRep B.nSlice sl1 s.mem) :
+    Memory.RWConfined (r0.hdrOwnedSet B) (r0.hdrOwnedSet B) s
+      (resetBTreeSliceLayoutProg r0) ∧
+    Memory.FramedTriple w s (resetBTreeSliceLayoutProg r0) 8 (r0.hdrOwnedSet B)
+      fun _ t =>
+        r0.MemRep B.nSlice zeroBTreeSlice t.mem ∧
+        r1.MemRep B.nSlice sl1 t.mem ∧
+        Memory.WellFormed w t := by
+  refine ⟨rwConfined_resetBTreeSliceLayout hv0.w_pos hv0.hhdrIdx,
+    Triple.mono (framedTriple_resetBTreeSliceLayout hv0 hwf hfr) le_rfl ?_⟩
+  rintro _ t ⟨hmod, hrep0, hhef, hwf'⟩
+  refine ⟨hmod, hrep0, ?_, hwf'⟩
+  exact other_slice_memRep (r := r0) (r' := r1) (B := B) (tR := true) (bd := 0)
+    hoff hwid (by omega) (by omega) (fun _ => by omega) (by nlinarith)
+    (Or.inr (by omega)) hhef (nodeFrame_of_hdrMod hv0 hfr hmod) hrep1
 
 end CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg

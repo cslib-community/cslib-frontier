@@ -9,33 +9,27 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
 
 /-!
-# Certified SWAR B+-Tree In-Place Leaf Value Update (`btreeUpdateLayoutProg`, `btreeUpdateGenProg`)
+# Certified SWAR B+-Tree In-Place Leaf Value Update (`btreeUpdateGenProg`)
 
-Layout-parameterized and static-`SuccinctWhp` `Memory.Prog` implementations, `O(1)`
-specifications, `Memory.RWConfined`/`Memory.FramedTriple` frames, and `RealizesBounded .exact`
-certificates for `btreeUpdate`.
+Parameter-free `Memory.Prog` implementation, `O(1)` specification, and `Realizes .exact`
+certificate for `btreeUpdate`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateLayoutProg`:
-  layout-parameterized `Memory.Prog` implementation of `btreeUpdate`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg`:
-  parameter-free `SuccinctWhp` `Memory.Prog` wrapper for `btreeUpdate`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg`: parameter-free
+  `Memory.Prog` implementation of `btreeUpdate`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateLayoutProg_spec`,
-  `framedTriple_btreeUpdateLayout`, `realizesBounded_btreeUpdateLayout`: layout-level exact
-  refinement, `memoryCost ≤ 274`, confinement, and `RealizesBounded .exact`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg_spec`,
-  `realizesBounded_btreeUpdateGen`, `realizes_btreeUpdateGen`: backward-compatible static
-  `SuccinctWhp` specification and realization certificates.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg_spec`: exact refinement,
+  `memoryCost ≤ 274`, `ValidProg`, and slice/segment frame laws.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_btreeUpdateGen`: `Realizes .exact`
+  certificate with zero local work.
 -/
 
 public section
@@ -45,227 +39,31 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
+open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
+open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-/-- Layout-parameterized `btreeUpdate` (`d = ((r, q), newVal)`). -/
-@[irreducible] def btreeUpdateLayoutProg : (BTreeSliceRef × ℕ) × ℕ → Memory.Prog Unit
-  | ((r, q), newVal) => do
-    let loc ← btreeLocateHitLayoutProg (r, q)
-    let (hitFlag, rest) := loc
-    let ((leafIdx, rank), nd) := rest
-    let z0 ← pure 0
-    if hitFlag = z0 then
-      pure ()
-    else do
-      let v' ← wordUpdateAtGenProg (((r.wValLane, rank), newVal), nd.valsWord)
-      writeBTreeNodeLayoutProg ((r, leafIdx), ⟨nd.metaWord, nd.keysWord, v'⟩)
-
-private theorem btreeUpdate_nd_vals_lt {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w rank newVal cnt : ℕ} {nd : BTreeNode} (hv : r.Valid B w) (hrc : rank < cnt)
-    (hcnt_le : cnt ≤ 2 * r.tMin - 1) (hval : newVal < 2 ^ r.wValLane)
-    (hvw_cnt : nd.valsWord < 2 ^ (cnt * r.wValLane)) :
-    wordUpdateAt r.wValLane rank newVal nd.valsWord < 2 ^ r.wVals := by
-  rw [hv.hwVals]
-  exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
-    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
-
-private theorem btreeUpdateLayout_hit_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w q newVal leafIdx rank : ℕ} {sl : BTreeSlice} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (hmc : memoryCost (btreeLocateHitLayoutProg (r, q)) s ≤ 262)
-    (hrw : Memory.RWConfined (r.ownedSet B) ∅ s (btreeLocateHitLayoutProg (r, q)))
-    (hst : (Memory.spec 0).clientState s (btreeLocateHitLayoutProg (r, q)) = s)
-    (hleaf_lt : leafIdx < sl.alloc)
-    (hres1 : (Memory.spec 0).clientResult s (btreeLocateHitLayoutProg (r, q)) =
-      (1, ((leafIdx, rank), sl.nodes leafIdx))) :
-    let nd := sl.nodes leafIdx
-    let nd' : BTreeNode := ⟨nd.metaWord, nd.keysWord,
-      wordUpdateAt r.wValLane rank newVal nd.valsWord⟩
-    Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s
-      (btreeUpdateLayoutProg ((r, q), newVal)) ∧
-    (Memory.spec 0).clientState s (btreeUpdateLayoutProg ((r, q), newVal)) =
-      (Memory.spec 0).clientState s (writeBTreeNodeLayoutProg ((r, leafIdx), nd')) ∧
-    memoryCost (btreeUpdateLayoutProg ((r, q), newVal)) s ≤ 274 := by
-  set nd := sl.nodes leafIdx
-  let nd' : BTreeNode := ⟨nd.metaWord, nd.keysWord,
-    wordUpdateAt r.wValLane rank newVal nd.valsWord⟩
-  have hrw_w := rwConfined_writeBTreeNodeLayout (nd := nd') (s := s) hv.w_pos
-    (hleaf_lt.trans_le hrep.1) hv.hnodeRange
-  refine ⟨?_, ?_, ?_⟩
-  · unfold btreeUpdateLayoutProg
-    refine Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _)) ?_
-    rw [hst, hres1]
-    simp only [pure_bind]
-    rw [ite_eq_right Nat.one_ne_zero]
-    refine Memory.RWConfined.bind_same (rwConfined_wordUpdateAtGenProg _ _ _ _) ?_
-    rw [clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg]
-    exact hrw_w.mono Set.subset_union_right Set.Subset.rfl
-  · unfold btreeUpdateLayoutProg
-    rw [clientState_bind, hst, hres1]
-    simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte]
-    rw [clientState_bind, clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg]
-  · unfold btreeUpdateLayoutProg
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1]
-    simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte]
-    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, clientState_wordUpdateAtGenProg,
-      clientResult_wordUpdateAtGenProg, memoryCost_wordUpdateAtGenProg,
-      memoryCost_writeBTreeNodeLayout]
-    omega
-
-theorem btreeUpdateLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w q newVal : ℕ}
-    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (hq : q < 2 ^ r.fpBits) (hval : newVal < 2 ^ r.wValLane) :
-    let prog := btreeUpdateLayoutProg ((r, q), newVal)
-    let s' := (Memory.spec 0).clientState s prog
-    let sl' := btreeUpdate r.fpBits r.wValLane r.tMin sl q newVal
-    s'.frontier = s.frontier ∧
-    memoryCost prog s ≤ 274 ∧
-    Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s prog ∧
-    r.MemRep B.nSlice sl' s'.mem ∧
-    r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
-    ∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a := by
-  obtain ⟨hst, hmc, hrw, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
-  rcases hres with ⟨hres0, _, _, hupd0⟩ |
-      ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, hm_lt, hk_lt, _, hvw_cnt, _, _, hupd1⟩
-  · have hrw' : Memory.RWConfined (r.ownedSet B) (r.nodeOwnedSet B) s
-        (btreeUpdateLayoutProg ((r, q), newVal)) := by
-      unfold btreeUpdateLayoutProg
-      refine (Memory.RWConfined.bind_same (hrw.mono Set.Subset.rfl (Set.empty_subset _)) ?_)
-      rw [hst, hres0]
-      exact Memory.RWConfined.pure _
-    have hs'_eq : (Memory.spec 0).clientState s (btreeUpdateLayoutProg ((r, q), newVal)) = s := by
-      unfold btreeUpdateLayoutProg
-      rw [clientState_bind, hst, hres0]
-      rfl
-    have hmc' : memoryCost (btreeUpdateLayoutProg ((r, q), newVal)) s ≤ 274 := by
-      unfold btreeUpdateLayoutProg
-      rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
-      simpa [memoryCost_pure] using hmc.trans (by decide)
-    refine ⟨by rw [hs'_eq], hmc', hrw', ?_, ?_, fun _ _ => by rw [hs'_eq]⟩
-    · rw [hs'_eq, hupd0 newVal]
-      exact hrep
-    · rw [hs'_eq]
-      exact BTreeSliceRef.NodeEntryFrame.refl r B sl.alloc s.mem
-  · set nd := sl.nodes leafIdx
-    let nd' : BTreeNode := ⟨nd.metaWord, nd.keysWord,
-      wordUpdateAt r.wValLane rank newVal nd.valsWord⟩
-    have hv'_lt : nd'.valsWord < 2 ^ r.wVals :=
-      btreeUpdate_nd_vals_lt hv hrc hcnt_le hval hvw_cnt
-    obtain ⟨hfr, hrep', hnef, hout⟩ :=
-      writeBTreeNodeLayout_inPlace_memRep (nd := nd') hv hrep hleaf_lt hm_lt hk_lt hv'_lt (s := s)
-    obtain ⟨hrw', h_cs, h_mc⟩ :=
-      btreeUpdateLayout_hit_eval hv hrep hmc hrw hst hleaf_lt hres1
-    refine ⟨?_, h_mc, hrw', ?_, ?_, ?_⟩
-    · rw [h_cs]
-      exact hfr
-    · rw [h_cs, hupd1 newVal]
-      exact hrep'
-    · rw [h_cs]
-      exact hnef
-    · intro a ha
-      rw [h_cs]
-      exact hout a ha
-
-private theorem btreeUpdateLayout_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w q newVal : ℕ} {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hrep : r.MemRep B.nSlice sl s.mem)
-    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (hq : q < 2 ^ r.fpBits) (hval : newVal < 2 ^ r.wValLane) :
-    let prog := btreeUpdateLayoutProg ((r, q), newVal)
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
-    Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
-  obtain ⟨hst, _, hrw_loc, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
-  have hvh_loc := Memory.rwConfined_readOnly_validHistory (w := w) hrw_loc
-    (hv.ownedSet_lt_frontier hfr)
-  unfold btreeUpdateLayoutProg
-  rcases hres with ⟨hres0, _⟩ |
-      ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, hm_lt, hk_lt, _, hvw_cnt, _⟩
-  · refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh_loc, ?_⟩, ?_⟩
-    · rw [hst, hres0]
-      exact trivial
-    · rw [clientState_bind, hst, hres0]
-      exact hwf
-  · have hv'_lt : wordUpdateAt r.wValLane rank newVal (sl.nodes leafIdx).valsWord < 2 ^ r.wVals :=
-      btreeUpdate_nd_vals_lt hv hrc hcnt_le hval hvw_cnt
-    obtain ⟨_, _, hvh_w, hwf_w, _, _, _⟩ :=
-      writeBTreeNodeLayoutProg_spec
-        (nd := ⟨(sl.nodes leafIdx).metaWord, (sl.nodes leafIdx).keysWord,
-          wordUpdateAt r.wValLane rank newVal (sl.nodes leafIdx).valsWord⟩)
-        hv hwf hfr (hleaf_lt.trans_le hrep.1) hm_lt hk_lt hv'_lt (s := s)
-    refine ⟨(validHistory_bind' w _ _ _).mpr ⟨hvh_loc, ?_⟩, ?_⟩
-    · rw [hst, hres1]
-      simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte]
-      rw [wordUpdateAtGenProg_eq_pure, pure_bind]
-      exact hvh_w
-    · rw [clientState_bind, hst, hres1]
-      simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte]
-      rw [clientState_bind, clientState_wordUpdateAtGenProg, clientResult_wordUpdateAtGenProg]
-      exact hwf_w
-
-theorem framedTriple_btreeUpdateLayout {r : BTreeSliceRef} {B : BTreePoolBounds} {w q newVal : ℕ}
-    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
-    (hrep : r.MemRep B.nSlice sl s.mem)
-    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (hq : q < 2 ^ r.fpBits) (hval : newVal < 2 ^ r.wValLane) :
-    Memory.FramedTriple w s (btreeUpdateLayoutProg ((r, q), newVal)) 274 (r.nodeOwnedSet B)
-      fun _ t =>
-        r.MemRep B.nSlice (btreeUpdate r.fpBits r.wValLane r.tMin sl q newVal) t.mem ∧
-        r.NodeEntryFrame B sl.alloc s.mem t.mem ∧
-        Memory.WellFormed w t := by
-  obtain ⟨_, hmc, hrw, hrep', hnef, _⟩ :=
-    btreeUpdateLayoutProg_spec hv hrep hvalid hq hval (s := s)
-  obtain ⟨hvh, hwf'⟩ := btreeUpdateLayout_validHistory hv hwf hfr hrep hvalid hq hval
-  exact framedTriple_iff_realization.mpr ⟨hvh, hmc, hrw.modifies, hrep', hnef, hwf'⟩
-
-theorem realizesBounded_btreeUpdateLayout :
-    RealizesBounded .exact btreeUpdateLayoutProg
-      (encode (α := (BTreeSliceRef × ℕ) × ℕ)) (encode (α := Unit))
-      BTreeLayoutUpdatePre (fun _ _ => 0) := by
-  unfold btreeUpdateLayoutProg
-  realize [realizesBounded_btreeLocateHitLayout, realizesBounded_wordUpdateAtGen,
-    realizesBounded_writeBTreeNodeLayout]
-  all_goals
-    rcases d with ⟨⟨r, q⟩, newVal⟩
-    dsimp only [BTreeLayoutUpdatePre] at h
-    obtain ⟨B, sl, mf, hv, hrep, hvalid, hq, hval⟩ := h
-    rcases hv.hwEq with rfl
-    have hw := hv.w_pos
-    try first
-      | exact ⟨B, sl, mf, hv, hrep, hvalid, hq⟩
-  all_goals
-    obtain ⟨hst, _, _, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
-    rcases hres with ⟨hres0, _⟩ |
-        ⟨leafIdx, rank, hres1, hleaf_lt, hrc, hcnt_le, _, _, _, hvw_cnt, _⟩
-    · simp_all
-    simp only [hst, hres1] at *
-    have hv_pos : 0 < r.wValLane := by
-      have hns : 1 ≤ B.nSlice := by
-        have := hrep.1
-        omega
-      exact hv.wValLane_pos_of_nSlice_pos hns
-    have ht := hv.htMin
-    first
-    | refine ⟨metaCount (sl.nodes leafIdx).metaWord, hv_pos, hrc,
-        (Nat.mul_le_mul_right _ (by omega : metaCount _ ≤ 2 * r.tMin)).trans_lt hv.h2val,
-        hval, hvw_cnt⟩
-    | exact ⟨B, hv, hleaf_lt.trans_le hrep.1⟩
 
 /-- Parameter-free `btreeUpdate` (`d = ((((cp, base), sIdx), q), newVal)`). -/
 @[irreducible] def btreeUpdateGenProg :
     (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | ((((cp, base), sIdx), q), newVal) => do
-    let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
-    btreeUpdateLayoutProg ((r, q), newVal)
+    let loc ← btreeLocateHitGenProg (((cp, base), sIdx), q)
+    let (hitFlag, rest) := loc
+    let (lr, nd) := rest
+    let (leafIdx, r) := lr
+    let (mW, kv) := nd
+    let (kW, vW) := kv
+    let z0 ← pure 0
+    if hitFlag = z0 then
+      pure ()
+    else do
+      let v' ← wordUpdateAtGenProg (((wpWVal cp, r), newVal), vW)
+      writeBTreeNodeGenProg ((((cp, base), sIdx), leafIdx), (mW, (kW, v')))
 
 theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
@@ -288,57 +86,71 @@ theorem btreeUpdateGenProg_spec {c U V w n_max base sIdx insCount q newVal : ℕ
     (∀ a, a < base + offBtMeta c U V w n_max ∨ base + offTrieChild0 c U V w n_max ≤ a →
       s'.mem a = s.mem a) := by
   have hth := henv.2.2.2.1
-  let r := whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx
-  obtain ⟨hr_val, hr_rep, hr_sl, hq'⟩ := whpBTreeSlice_gen_setup henv hsIdx hins hv hrep hq
-  have hv' : newVal < 2 ^ r.wValLane := by
-    simpa only [r, whpBTreeSliceRef, wp_large_wVal hth] using hval
-  obtain ⟨hfr, hmc, _, hrep', hnef, hout⟩ :=
-    btreeUpdateLayoutProg_spec hr_val hr_rep hr_sl hq' hv' (s := s)
-  have hhef := whp_nodeOut_hdrFrame henv hsIdx hout
+  obtain ⟨hst, hmc, hvp, hres⟩ :=
+    btreeLocateHitGenProg_spec henv hsIdx hins hrep hv hq (s := s)
+  dsimp only at hst hmc hvp hres ⊢
   unfold btreeUpdateGenProg
-  dsimp only
-  rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
-  refine ⟨hfr, hmc, fun ⟨hwf, hf⟩ => (btreeUpdateLayout_validHistory hr_val hwf
-    ((whp_endAddr_le hth).trans hf) hr_rep hr_sl hq' hv').1, ?_,
-    fun _ hsIdx' hne _ hr₂ => whp_other_slice_memRep henv hsIdx' hne hr_rep.1 hhef hnef hr₂,
-    fun _ ha => hout _ (whp_nodeOwned_outside hth ha)⟩
-  refine (whpBTreeSliceRef_memRep_iff (base := base) (U := U) (V := V) (w := w)
-    (sIdx := sIdx) hth).mpr ?_
-  simpa only [r, whpBTreeSliceRef, whpBTreePoolBounds, wp_large_fpBits hth, wp_large_wVal hth,
-    wp_large_tMin hth, wp_large_nSlice hth] using hrep'
-
-private theorem BTreeModGenPre.toGenAndUpdateLayout {w base sIdx q val : ℕ} {cp : WhpCoreParams}
-    {s : Memory.State} (h : BTreeModGenPre w ((((cp, base), sIdx), q), val) s) :
-    (WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp) ∧
-    BTreeLayoutUpdatePre w
-      (((Memory.spec 0).clientResult s (whpBTreeSliceRefProg ((cp, base), sIdx)), q), val)
-      ((Memory.spec 0).clientState s (whpBTreeSliceRefProg ((cp, base), sIdx))) := by
-  rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-    StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-  obtain ⟨h1, h2, h3⟩ := h.toLayoutUpdate
-  exact ⟨⟨h1, h2⟩, h3⟩
-
-private theorem realizesBounded_btreeUpdateGen :
-    RealizesBounded .exact btreeUpdateGenProg
-      (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
-      (encode (α := Unit))
-      BTreeModGenPre
-      (fun _ _ => 0) := by
-  unfold btreeUpdateGenProg
-  realize [realizesBounded_whpBTreeSliceRef, realizesBounded_btreeUpdateLayout]
-  all_goals
-    rcases d with ⟨⟨⟨⟨cp, base⟩, sIdx⟩, q⟩, newVal⟩
-    dsimp only
-    have hu := BTreeModGenPre.toGenAndUpdateLayout h
-    first | exact hu.1.1 | exact hu.1.2 | exact hu.2
+  simp only [wp_large_wVal hth, pure_bind]
+  rcases hres with ⟨hres0, _, _, hupd0⟩ |
+      ⟨leafIdx, r, hres1, hleaf_lt, hrc, hcnt_le, hm_lt, hk_lt, _, hvw_cnt, _, _, hupd1⟩
+  · have hloc := bind_of_readOnly hst hres0 hvp
+    rw [hupd0 newVal, (hloc _ _).1, (hloc _ _).2.2.1, (hloc _ _).2.2.2]
+    simp only [↓reduceIte, memoryCost_pure, Nat.add_zero]
+    exact ⟨rfl, hmc.trans (by decide), validProg_pure _, hrep, fun _ _ _ _ hr => hr, fun _ _ => rfl⟩
+  · set nd := sl.nodes leafIdx
+    set cnt := metaCount nd.metaWord
+    let nd' : BTreeNode :=
+      ⟨nd.metaWord, nd.keysWord, wordUpdateAt (valLaneBitsWhp n_max) r newVal nd.valsWord⟩
+    have hv'_lt : nd'.valsWord < 2 ^ valsWordBitsWhp n_max := by
+      unfold valsWordBitsWhp
+      exact (wordUpdateAt_lt hrc hval hvw_cnt).trans_le
+        (Nat.pow_le_pow_right (by decide)
+          (Nat.mul_le_mul_right _ (hcnt_le.trans (Nat.sub_le _ _))))
+    obtain ⟨hwn_fr, _, hwn_vp, hwn_rep, hwn_other, hwn_out⟩ :=
+      writeBTreeNodeGenProg_inPlace_sliceRep (nd' := nd') henv hsIdx hrep hleaf_lt
+        hm_lt hk_lt hv'_lt (s := s)
+    have hloc := bind_of_readOnly hst hres1 hvp
+    rw [hupd1 newVal, (hloc _ _).1, (hloc _ _).2.2.1, (hloc _ _).2.2.2]
+    simp only [Nat.one_ne_zero, ↓reduceIte, wordUpdateAtGenProg_eq_pure, pure_bind,
+      memoryCost_writeBTreeNodeGenProg]
+    exact ⟨hwn_fr, Nat.add_le_add_right hmc 12, hwn_vp, hwn_rep, hwn_other, hwn_out⟩
 
 theorem realizes_btreeUpdateGen :
     Realizes .exact btreeUpdateGenProg
-      (encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
-      (encode (α := Unit))
+      (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := Unit))
       BTreeModGenPre
-      (fun _ _ => 0) :=
-  realizesBounded_btreeUpdateGen.toRealizes
+      (fun _ _ => 0) := by
+  unfold btreeUpdateGenProg
+  have hloc := realizes_btreeLocateHitGen
+  have hwu := realizes_wordUpdateAtGen
+  have hwn := realizes_writeBTreeNodeGen
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨⟨cp, base⟩, sIdx⟩, q⟩, newVal⟩
+    dsimp only [BTreeModGenPre] at *
+    obtain ⟨c, U, V, w₀, n_max, insCount, sl, mapFn,
+      henv, rfl, hsIdx, hins, hrep, hv, hq, hval⟩ := h
+    have hth := henv.2.2.2.1
+    have hw_eq := henv.2.2.1
+    subst hw_eq
+  · exact ⟨c, U, V, w, n_max, insCount, sl, mapFn, henv, rfl, hsIdx, hins, hrep, hv, hq⟩
+  all_goals
+    obtain ⟨_, _, _, hres⟩ := btreeLocateHitGenProg_spec henv hsIdx hins hrep hv hq (s := s)
+    dsimp only at hres
+    rcases hres with ⟨hres0, _⟩ |
+        ⟨leafIdx, r, hres1, hleaf_lt, hrc, hcnt_le, _, _, _, hvw_cnt, _⟩
+    · simp_all
+    simp only [hres1] at *
+    have hvw_lt : 2 * tMinWhp n_max * valLaneBitsWhp n_max < w := henv.valsWordBits_lt_w
+    have ht8 := eight_le_tMinWhp hth
+  · simp only [wp_large_wVal hth]
+    exact ⟨metaCount (sl.nodes leafIdx).metaWord,
+      by unfold valLaneBitsWhp; positivity, hrc,
+      (Nat.mul_le_mul_right _ (by omega)).trans_lt hvw_lt, hval, hvw_cnt⟩
+  · exact ⟨c, U, V, w, n_max, henv, rfl⟩
+  · simp only [wp_large_M hth]; exact hsIdx
+  · simp only [wp_large_nSlice hth]; exact hleaf_lt.trans_le hrep.1
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
