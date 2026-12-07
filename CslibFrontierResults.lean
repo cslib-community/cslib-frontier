@@ -173,6 +173,7 @@ import CslibFrontierResults.Entries.ODonnellNearlyConstantNoise
 import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
+import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
@@ -215,6 +216,7 @@ import CslibFrontierResults.Entries.NoncommutativeABP
 import CslibFrontierResults.Entries.WrapperMechanisms
 import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
+import CslibFrontierResults.Entries.Pfaffian
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.LoadBalancing
 import CslibFrontierResults.Entries.BCSStateRestoration
@@ -278,6 +280,7 @@ import CslibFrontierResults.Entries.UtilityGame
 import CslibFrontierResults.Entries.BlackWhitePebbling
 import CslibFrontierResults.Entries.GoldenThompson
 import CslibFrontierResults.Entries.FiniteSampleEstimation
+import CslibFrontierResults.Entries.ThresholdFrege
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
 import CslibFrontierResults.Entries.BalancedFlow
@@ -295,6 +298,7 @@ import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
 import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.DDNNFNegation
+import CslibFrontierResults.Entries.CDCLSymmetryAndExactWidth
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.BoppanaPippengerFischer

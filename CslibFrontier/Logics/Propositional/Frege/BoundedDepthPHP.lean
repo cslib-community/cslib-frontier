@@ -321,6 +321,30 @@ private theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
 private theorem depth_and_cons (f : DMFormula V) (fs : List (DMFormula V)) :
     (DMFormula.and (f :: fs)).depth = 1 + listDepth (f :: fs) := rfl
 
+private theorem listDepth_eq_foldr (fs : List (DMFormula V)) :
+    listDepth fs = fs.foldr (fun g acc => max g.depth acc) 0 := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih => simp only [listDepth, List.foldr_cons, depth, ih]
+
+/-- Alternation depth of a disjunction in terms of the depths of its disjuncts. -/
+theorem depth_or (fs : List (DMFormula V)) :
+    (DMFormula.or fs).depth = match fs with
+      | [] => 0
+      | _ :: _ => 1 + fs.foldr (fun g acc => max g.depth acc) 0 := by
+  cases fs with
+  | nil => exact depth_or_nil
+  | cons f fs => rw [depth_or_cons, listDepth_eq_foldr]
+
+/-- Alternation depth of a conjunction in terms of the depths of its conjuncts. -/
+theorem depth_and (fs : List (DMFormula V)) :
+    (DMFormula.and fs).depth = match fs with
+      | [] => 0
+      | _ :: _ => 1 + fs.foldr (fun g acc => max g.depth acc) 0 := by
+  cases fs with
+  | nil => exact depth_and_nil
+  | cons f fs => rw [depth_and_cons, listDepth_eq_foldr]
+
 private theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
     f.depth ≤ listDepth fs := by
   induction fs with

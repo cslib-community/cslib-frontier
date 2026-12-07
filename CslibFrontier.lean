@@ -287,6 +287,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 public import CslibFrontier.Computability.DecisionTree.FreeM
 public import CslibFrontier.Foundations.BooleanAnalysis.CharacterProjection
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
 public import CslibFrontier.Computability.Circuit.Boolean.Convolution
@@ -1359,6 +1360,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.ThresholdSea
 public import CslibFrontier.MachineLearning.UniformLearning.DecisionTreeClass
 public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Computability.Complexity.Classes.Advice.OneBit
+public import CslibFrontier.Logics.Propositional.Frege.ProofState
 public import CslibFrontier.Probability.SmallBias.ViolaLowDegree
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.Quantitative
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.AnyOrderBoundedDegree
@@ -1368,6 +1370,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Tree
 public import CslibFrontier.Foundations.Probability.SpectralPayment
 public import CslibFrontier.Crypto.Primitives.SDitH.ExpandSeed
+public import CslibFrontier.Logics.SecondOrder.WordMSO.Schutzenberger
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeOracleProgram.Static
 public import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Queries
@@ -3685,6 +3688,7 @@ public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally.Runtime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Size
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Pfaffian
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 public import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Size
@@ -6412,6 +6416,7 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.RemoveNoneExtension
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Basic
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Tracks
+public import CslibFrontier.Logics.Propositional.Resolution.CDCLSymmetryAndExactWidth
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Slices
 public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
