@@ -314,7 +314,7 @@ theorem committedSecret_eq_eval_zero [DecidableEq Party] (params : Params F Part
   reconstruct_eq_eval_zero_of_matchesPolyOn params hcard hp
 
 /-- An honest Shamir sharing `(s, r)` matches its sharing polynomial on every subset `S`. -/
-private theorem matchesPolyOn_share (params : Params F Party) (S : Finset Party)
+theorem matchesPolyOn_share (params : Params F Party) (S : Finset Party)
     (r : Randomness params) (s : F) :
     MatchesPolyOn params S (share params r s)
       (Polynomial.sharingPolynomial s (Polynomial.tailPolynomial params.threshold r)) := by

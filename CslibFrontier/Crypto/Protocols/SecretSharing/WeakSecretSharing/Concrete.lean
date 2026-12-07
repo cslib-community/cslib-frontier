@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete Security Bounds and Threshold-Violation Attacks for Weak Secret Sharing (`n > 3t`)
@@ -20,7 +19,25 @@ This module lifts the conditional honest-dealer validity, conditional committed-
 binding, and `t`-threshold Shamir-share privacy of
 `CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean` into resource-indexed
 concrete security theorems (`Game.IndistinguishableWithin` and `Game.SuccWithin`) together with
-exact threshold-violation attacks (`corrupt.card ≥ t + 1` or `n = 3t`):
+exact threshold-violation attacks (`t + 1 ≤ corrupt.card` or `honestCore.card ≤ t`):
+
+## Scope
+
+* **Conditional deterministic `n > 3t` reconstruction layer:** Following
+  `CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean`, `wssValidity_succWithin`
+  and `wssWeakBinding_succWithin_of_consistentCore` model only deterministic `n > 3t`
+  reconstruction under a supplied dispute set `disputed`, common broadcast `w`, accusation matrix
+  `accuse`, and assumed sharing/reconstruction hypotheses (`HasConsistentCore`, `hw`, `hquiet`,
+  `hcatch`). Full Rabin–Ben-Or (STOC 1989) honest-majority WSS (`n ≥ 2t + 1` with interactive IC
+  vectors) remains open.
+* **No interactive verification transcript in privacy:** `sharingPrivacyGame` and
+  `wss_privacy_indistinguishableWithin` cover `corrupt`'s Shamir shares paired with a
+  deterministic `corruptDispute : (corrupt → F) → Finset Party` map, omitting interactive
+  verification subprotocols.
+* **Arbitrary `{Within}` predicates and computability:** theorems parameterized by
+  `{Resource : Type*}` and `Within` carry no machine-cost certificates, and reconstruction /
+  interpolation operators (`wssReconstruct`, `committedSecret`, `interpCoeffs`) are
+  `noncomputable`.
 
 ## Main definitions
 
@@ -33,8 +50,8 @@ exact threshold-violation attacks (`corrupt.card ≥ t + 1` or `n = 3t`):
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.WSSValidityAdversary`,
   `Cslib.Crypto.Protocols.SecretSharing.WSS.wssValidityFailureGame`,
   `Cslib.Crypto.Protocols.SecretSharing.WSS.falseAccusationValidityAttack`: randomized honest-share
-  validity-failure experiment (`r ← uniformOfFintype`) and `t + 1`-corruption false-accusation
-  attack.
+  validity-failure experiment (`r ← uniformOfFintype`) and universal `t + 1`-corruption
+  false-accusation attack.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.WSSBindingAdversary`,
   `Cslib.Crypto.Protocols.SecretSharing.WSS.wssBindingBreakGame`,
   `Cslib.Crypto.Protocols.SecretSharing.WSS.coreEquivocationBindingAttack`: randomized
@@ -43,23 +60,22 @@ exact threshold-violation attacks (`corrupt.card ≥ t + 1` or `n = 3t`):
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_privacy_indistinguishableWithin`: unconditional
-  `0`-error `Game.IndistinguishableWithin` privacy against `≤ t` corruptions over arbitrary
-  `{Within}` predicates.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.not_wss_privacy_indistinguishableWithin_of_corrupt_gt`:
-  exact advantage-`1` recovery attack for `t + 1 ≤ corrupt.card` refuting
-  `Game.IndistinguishableWithin` below `1`.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wssValidity_succWithin` and
-  `Cslib.Crypto.Protocols.SecretSharing.WSS.not_wssValidity_succWithin_of_t_plus_one_corrupt`:
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_privacy_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.SecretSharing.WSS.advantage_sharingPrivacyGame_shareRecoveryAttack`:
+  unconditional `0`-error `Game.IndistinguishableWithin` privacy against `≤ t` corruptions vs
+  exact advantage-`1` recovery attack for `t + 1 ≤ corrupt.card`.
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wssValidity_succWithin`,
+  `Cslib.Crypto.Protocols.SecretSharing.WSS.succProbability_wssValidityFailureGame_falseAccusation`:
   `0`-error conditional validity (`3t < n`, `corrupt.card ≤ t`) vs probability-`1` validity break
-  under `t + 1` corruptions.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wssWeakBinding_succWithin` and
-  `Cslib.Crypto.Protocols.SecretSharing.WSS.not_wssWeakBinding_succWithin_of_coreEquivocation`:
-  `0`-error weak binding (`3t < n`, `corrupt.card ≤ t`, `HasConsistentCore`) vs probability-`1`
-  equivocation break when `honestCore.card ≤ t` and `2t + 1 ≤ n`.
+  whenever `t + 1 ≤ corrupt.card` (for every `t ≥ 0`).
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wssWeakBinding_succWithin_of_consistentCore`,
+  `Cslib.Crypto.Protocols.SecretSharing.WSS.coreEquivocationBindingAttack_props`,
+  `Cslib.Crypto.Protocols.SecretSharing.WSS.succProbability_wssBindingBreakGame_coreEquivocation`:
+  `0`-error conditional weak binding (`3t < n`, `corrupt.card ≤ t`, `HasConsistentCore`) vs
+  probability-`1` equivocation break when `honestCore.card ≤ t` and `2t + 1 ≤ n`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.SecretSharing.WSS
 
@@ -72,9 +88,7 @@ section ConcretePrivacy
 
 /-- Concrete privacy adversary against Shamir-share dealing and deterministic dispute set
 selection. -/
-structure SharingPrivacyAdversary (F Party : ℕ → Type*)
-    [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)]
-    (params : ∀ κ, Params (F κ) (Party κ)) where
+structure SharingPrivacyAdversary (F Party : ℕ → Type*) where
   /-- Corrupt coalition `corrupt`. -/
   corrupt : ∀ κ, Finset (Party κ)
   /-- Deterministic dispute set function of corrupt shares. -/
@@ -91,7 +105,7 @@ Shamir randomness. -/
 noncomputable def sharingPrivacyGame {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)]
     (params : ∀ κ, Params (F κ) (Party κ))
-    (b : Bool) (adv : SharingPrivacyAdversary F Party params) (κ : ℕ) : Game :=
+    (b : Bool) (adv : SharingPrivacyAdversary F Party) (κ : ℕ) : Game :=
   ((Probability.PMF.uniformOfFintype (Randomness (params κ))).map fun r =>
       ((fun c : adv.corrupt κ =>
           share (params κ) r (if b then adv.s₀ κ else adv.s₁ κ) c.val),
@@ -99,12 +113,26 @@ noncomputable def sharingPrivacyGame {F Party : ℕ → Type*}
           share (params κ) r (if b then adv.s₀ κ else adv.s₁ κ) c.val)).bind
     (adv.distinguish κ)
 
+/-- Equation lemma unfolding `sharingPrivacyGame`. -/
+@[simp] theorem sharingPrivacyGame_eq {F Party : ℕ → Type*}
+    [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)]
+    (params : ∀ κ, Params (F κ) (Party κ))
+    (b : Bool) (adv : SharingPrivacyAdversary F Party) (κ : ℕ) :
+    sharingPrivacyGame params b adv κ =
+      ((Probability.PMF.uniformOfFintype (Randomness (params κ))).map fun r =>
+          ((fun c : adv.corrupt κ =>
+              share (params κ) r (if b then adv.s₀ κ else adv.s₁ κ) c.val),
+            adv.corruptDispute κ fun c : adv.corrupt κ =>
+              share (params κ) r (if b then adv.s₀ κ else adv.s₁ κ) c.val)).bind
+        (adv.distinguish κ) := by
+  rfl
+
 /-- Unconditional `0`-error concrete privacy over any `Within` predicate bounding corrupt coalition
 size by `(params κ).threshold`. -/
 theorem wss_privacy_indistinguishableWithin {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)]
     {Resource : Type*} (params : ∀ κ, Params (F κ) (Party κ))
-    (Within : ℕ → Resource → SharingPrivacyAdversary F Party params → Prop)
+    (Within : ℕ → Resource → SharingPrivacyAdversary F Party → Prop)
     (hc : ∀ κ r adv, Within κ r adv → (adv.corrupt κ).card ≤ (params κ).threshold) :
     Game.IndistinguishableWithin
       (sharingPrivacyGame params true) (sharingPrivacyGame params false) Within (fun _ _ => 0) := by
@@ -116,12 +144,12 @@ theorem wss_privacy_indistinguishableWithin {F Party : ℕ → Type*}
 
 /-- Explicit threshold-violation recovery distinguisher using `Shamir.reconstruct` whenever
 `(params κ).threshold + 1 ≤ (corrupt κ).card`. -/
-noncomputable def shareRecoveryAttack {F Party : ℕ → Type*}
+@[expose] noncomputable def shareRecoveryAttack {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)]
     (params : ∀ κ, Params (F κ) (Party κ))
     (corrupt : ∀ κ, Finset (Party κ))
     (corruptDispute : ∀ κ, (corrupt κ → F κ) → Finset (Party κ))
-    (s₀ s₁ : ∀ κ, F κ) : SharingPrivacyAdversary F Party params where
+    (s₀ s₁ : ∀ κ, F κ) : SharingPrivacyAdversary F Party where
   corrupt := corrupt
   corruptDispute := corruptDispute
   s₀ := s₀
@@ -145,45 +173,40 @@ theorem sharingPrivacyGame_shareRecoveryAttack_eq
         (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) κ = PMF.pure true ∧
       sharingPrivacyGame params false
         (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) κ = PMF.pure false := by
-  have hrec (s : F κ) (r : Randomness (params κ)) :
-      reconstruct (params κ) (corrupt κ) (fun c : corrupt κ => share (params κ) r s c.val) = s :=
-    reconstruct_share_eq_secret (params κ) r s hauth
-  constructor
-  · rw [sharingPrivacyGame, shareRecoveryAttack]
-    simp only [PMF.map, Function.comp_def, ↓reduceIte, PMF.bind_bind, PMF.pure_bind]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun r _ =>
-      ?_).trans (PMF.bind_const _ _)
-    exact congrArg PMF.pure (by simp [hrec (s₀ κ) r])
-  · rw [sharingPrivacyGame, shareRecoveryAttack]
+  have heval (b : Bool) :
+      sharingPrivacyGame params b
+          (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) κ =
+        PMF.pure (decide (b = true)) := by
+    rw [sharingPrivacyGame, shareRecoveryAttack]
     simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun r _ =>
-      ?_).trans (PMF.bind_const _ _)
-    exact congrArg PMF.pure (by simp [hrec (s₁ κ) r, hne])
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => ?_
+    congr 1
+    cases b
+    · exact @decide_eq_false _ (Classical.propDecidable _)
+        (by simpa [reconstruct_share_eq_secret _ _ _ hauth] using hne)
+    · exact @decide_eq_true _ (Classical.propDecidable _)
+        (reconstruct_share_eq_secret _ _ _ hauth)
+  exact ⟨by simpa using heval true, by simpa using heval false⟩
 
-/-- Sharp threshold-violation privacy refutation: if `(params κ).threshold + 1 ≤ (corrupt κ).card`
-and `s₁ κ ≠ s₀ κ`, `shareRecoveryAttack` achieves exact advantage `1`, refuting
-`Game.IndistinguishableWithin` below `1` over arbitrary `{Within}` predicates. -/
-theorem not_wss_privacy_indistinguishableWithin_of_corrupt_gt
+/-- Exact advantage-`1` privacy attack whenever `(params κ).threshold + 1 ≤ (corrupt κ).card` and
+`s₁ κ ≠ s₀ κ`. -/
+theorem advantage_sharingPrivacyGame_shareRecoveryAttack
     {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)]
-    {Resource : Type*} (params : ∀ κ, Params (F κ) (Party κ))
+    (params : ∀ κ, Params (F κ) (Party κ))
     (corrupt : ∀ κ, Finset (Party κ))
     (corruptDispute : ∀ κ, (corrupt κ → F κ) → Finset (Party κ))
-    (s₀ s₁ : ∀ κ, F κ)
-    (Within : ℕ → Resource → SharingPrivacyAdversary F Party params → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (hauth : (params κ).threshold + 1 ≤ (corrupt κ).card) (hne : s₁ κ ≠ s₀ κ)
-    (hA : Within κ r (shareRecoveryAttack params corrupt corruptDispute s₀ s₁))
-    (hlt : ε κ r < 1) :
-    ¬ Game.IndistinguishableWithin
-      (sharingPrivacyGame params true) (sharingPrivacyGame params false) Within ε := by
-  intro h
-  have hbound := h κ r (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) hA
+    (s₀ s₁ : ∀ κ, F κ) {κ : ℕ}
+    (hauth : (params κ).threshold + 1 ≤ (corrupt κ).card) (hne : s₁ κ ≠ s₀ κ) :
+    Game.advantage
+      (sharingPrivacyGame params true
+        (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) κ)
+      (sharingPrivacyGame params false
+        (shareRecoveryAttack params corrupt corruptDispute s₀ s₁) κ) = 1 := by
   obtain ⟨ht, hf⟩ :=
     sharingPrivacyGame_shareRecoveryAttack_eq params corrupt corruptDispute s₀ s₁ hauth hne
-  rw [ht, hf, Game.advantage_pure_false] at hbound
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hbound
-  exact absurd (hbound.trans_lt hlt) (lt_irrefl 1)
+  rw [ht, hf, Game.advantage_pure_false]
+  simp [Game.succProbability]
 
 end ConcretePrivacy
 
@@ -218,6 +241,18 @@ noncomputable def wssValidityFailureGame {F Party : ℕ → Type*}
     !decide (acceptsSharing (params κ) (adv.disputed κ) ∧
       wssReconstruct (params κ) (adv.accuse κ r) (adv.w κ r) = some (adv.s κ))
 
+/-- Equation lemma unfolding `wssValidityFailureGame`. -/
+@[simp] theorem wssValidityFailureGame_eq {F Party : ℕ → Type*}
+    [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)]
+    (params : ∀ κ, Params (F κ) (Party κ))
+    (adv : WSSValidityAdversary F Party params) (κ : ℕ) :
+    wssValidityFailureGame params adv κ =
+      let _ := Classical.propDecidable
+      (Probability.PMF.uniformOfFintype (Randomness (params κ))).map fun r =>
+        !decide (acceptsSharing (params κ) (adv.disputed κ) ∧
+          wssReconstruct (params κ) (adv.accuse κ r) (adv.w κ r) = some (adv.s κ)) := by
+  rfl
+
 /-- Conditional `0`-error validity bound (`3t < n`) over arbitrary `Within` predicates enforcing
 `corrupt.card ≤ t`, `disputed ⊆ corrupt`, and the honest-core broadcast/accusation interface. -/
 theorem wssValidity_succWithin {F Party : ℕ → Type*}
@@ -236,18 +271,19 @@ theorem wssValidity_succWithin {F Party : ℕ → Type*}
   intro κ res adv hW
   obtain ⟨hc, hdisp, hspec⟩ := hAdmit κ res adv hW
   have hgame : wssValidityFailureGame params adv κ = PMF.pure false := by
-    rw [wssValidityFailureGame]
-    refine (Probability.PMF.map_congr_on_support _ _ (fun _ => false) fun rnd _ => ?_).trans
-      (PMF.map_const _ _)
+    rw [wssValidityFailureGame, Probability.PMF.map_eq_pure_iff]
+    intro rnd _
     obtain ⟨hw, hquiet, hcatch⟩ := hspec rnd
     have hval := wss_valid (params κ) (hn κ) hc hdisp rnd (adv.s κ) hw hquiet hcatch
     simp [hval]
   rw [hgame]
   simp [Game.succProbability]
 
-/-- Explicit `t + 1`-corruption attack where corrupt parties broadcast honest shares and accuse all
-honest parties while honest parties issue zero accusations. -/
-noncomputable def falseAccusationValidityAttack {F Party : ℕ → Type*}
+/-- Explicit threshold-violation false-accusation attack where corrupt parties broadcast honest
+shares and every corrupt party accuses every party (`accuse κ _ j _ := decide (j ∈ corrupt κ)`),
+keeping honest parties silent while shrinking `acceptedParties` to `∅` for any `t ≥ 0` and
+`t + 1 ≤ corrupt.card`. -/
+@[expose] noncomputable def falseAccusationValidityAttack {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
     (params : ∀ κ, Params (F κ) (Party κ))
     (corrupt : ∀ κ, Finset (Party κ)) (s : ∀ κ, F κ) :
@@ -256,62 +292,53 @@ noncomputable def falseAccusationValidityAttack {F Party : ℕ → Type*}
   disputed _ := ∅
   s := s
   w κ rnd := share (params κ) rnd (s κ)
-  accuse κ _ j i := decide (j ∈ corrupt κ ∧ i ∉ corrupt κ)
+  accuse κ _ j _ := decide (j ∈ corrupt κ)
 
 private theorem wssReconstruct_falseAccuse_eq_none {F Party : Type*}
     [Field F] [Fintype Party] [DecidableEq Party]
-    (params : Params F Party) (ht : 1 ≤ params.threshold) {corrupt : Finset Party}
-    (hc : corrupt.card = params.threshold + 1) (w : Party → F) :
-    wssReconstruct params (fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt)) w = none := by
-  cases hrec : wssReconstruct params (fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt)) w with
+    (params : Params F Party) {corrupt : Finset Party}
+    (hc : params.threshold + 1 ≤ corrupt.card) (w : Party → F) :
+    wssReconstruct params (fun j _ => decide (j ∈ corrupt)) w = none := by
+  have hacc : acceptedParties params (fun j _ => decide (j ∈ corrupt)) = ∅ := by
+    ext i
+    simp only [acceptedParties, accuserCount, Finset.mem_filter, Finset.mem_univ, true_and,
+      Finset.notMem_empty, iff_false, not_le, decide_eq_true_eq, Finset.filter_mem_eq_inter,
+      Finset.univ_inter]
+    omega
+  cases hrec : wssReconstruct params (fun j _ => decide (j ∈ corrupt)) w with
   | none => rfl
   | some s =>
-    exfalso
-    rcases (reconstructFiltered_eq_some_iff params _ w s).mp hrec with ⟨hcard, _⟩
-    have hsub : acceptedParties params (fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt)) ⊆
-        corrupt := by
-      intro i hi
-      by_contra hiC
-      have hcnt : accuserCount (fun j i => decide (j ∈ corrupt ∧ i ∉ corrupt)) i =
-          corrupt.card := by
-        rw [accuserCount]
-        congr 1
-        ext j
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, hiC, not_false_eq_true,
-          and_true, decide_eq_true_eq]
-      have hle := (Finset.mem_filter.mp hi).right
-      omega
-    have hle := (Finset.card_le_card hsub).trans (le_of_eq hc)
+    rw [wssReconstruct, hacc, reconstructFiltered_eq_some_iff, Finset.card_empty] at hrec
     omega
 
-/-- Under `1 ≤ t` and `(corrupt κ).card = t + 1`, `falseAccusationValidityAttack` forces
-`wssValidityFailureGame = PMF.pure true` (`= 1`) and refutes `Game.SuccWithin` below `1`. -/
-theorem not_wssValidity_succWithin_of_t_plus_one_corrupt {F Party : ℕ → Type*}
+/-- Whenever `(params κ).threshold + 1 ≤ (corrupt κ).card` (for any `t ≥ 0`),
+`falseAccusationValidityAttack` forces `wssValidityFailureGame` to `PMF.pure true`. -/
+theorem wssValidityFailureGame_falseAccusation_eq_pure_true {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
-    {Resource : Type*} (params : ∀ κ, Params (F κ) (Party κ))
-    (corrupt : ∀ κ, Finset (Party κ)) (s : ∀ κ, F κ)
-    (Within : ℕ → Resource → WSSValidityAdversary F Party params → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (ht : 1 ≤ (params κ).threshold) (hc : (corrupt κ).card = (params κ).threshold + 1)
-    (hA : Within κ r (falseAccusationValidityAttack params corrupt s)) (hlt : ε κ r < 1) :
-    ¬ Game.SuccWithin (wssValidityFailureGame params) Within ε := by
-  intro h
-  have hbound := h κ r (falseAccusationValidityAttack params corrupt s) hA
-  have hgame :
-      wssValidityFailureGame params (falseAccusationValidityAttack params corrupt s) κ =
-        PMF.pure true := by
-    rw [wssValidityFailureGame]
-    refine (Probability.PMF.map_congr_on_support _ _ (fun _ => true) fun rnd _ => ?_).trans
-      (PMF.map_const _ _)
-    have hnone := wssReconstruct_falseAccuse_eq_none (params κ) ht hc
-      (share (params κ) rnd (s κ))
-    rw [Bool.not_eq_true', decide_eq_false_iff_not]
-    dsimp only [falseAccusationValidityAttack]
-    rw [hnone]
-    simp
-  rw [hgame] at hbound
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hbound
-  exact absurd (hbound.trans_lt hlt) (lt_irrefl 1)
+    (params : ∀ κ, Params (F κ) (Party κ))
+    (corrupt : ∀ κ, Finset (Party κ)) (s : ∀ κ, F κ) {κ : ℕ}
+    (hc : (params κ).threshold + 1 ≤ (corrupt κ).card) :
+    wssValidityFailureGame params (falseAccusationValidityAttack params corrupt s) κ =
+      PMF.pure true := by
+  rw [wssValidityFailureGame, Probability.PMF.map_eq_pure_iff]
+  intro rnd _
+  have hnone := wssReconstruct_falseAccuse_eq_none (params κ) hc (share (params κ) rnd (s κ))
+  rw [Bool.not_eq_true', decide_eq_false_iff_not]
+  dsimp only [falseAccusationValidityAttack]
+  rw [hnone]
+  simp
+
+/-- Exact probability-`1` validity failure under `falseAccusationValidityAttack` whenever
+`(params κ).threshold + 1 ≤ (corrupt κ).card` (for any `t ≥ 0`). -/
+theorem succProbability_wssValidityFailureGame_falseAccusation {F Party : ℕ → Type*}
+    [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
+    (params : ∀ κ, Params (F κ) (Party κ))
+    (corrupt : ∀ κ, Finset (Party κ)) (s : ∀ κ, F κ) {κ : ℕ}
+    (hc : (params κ).threshold + 1 ≤ (corrupt κ).card) :
+    Game.succProbability
+      (wssValidityFailureGame params (falseAccusationValidityAttack params corrupt s) κ) = 1 := by
+  rw [wssValidityFailureGame_falseAccusation_eq_pure_true params corrupt s hc]
+  simp [Game.succProbability]
 
 end ConcreteValidity
 
@@ -342,9 +369,22 @@ noncomputable def wssBindingBreakGame {F Party : ℕ → Type*}
         some (committedSecret (params κ) (adv.corrupt κ) (adv.v κ) (adv.disputed κ)) ∧
       wssReconstruct (params κ) wa.2 wa.1 ≠ none) (Classical.propDecidable _)
 
-/-- Concrete `0`-error weak binding (`3t < n`) over arbitrary `Within` enforcing `corrupt.card ≤ t`,
-`acceptsSharing`, `HasConsistentCore`, and broadcast/accusation admissibility on support. -/
-theorem wssWeakBinding_succWithin {F Party : ℕ → Type*}
+/-- Equation lemma unfolding `wssBindingBreakGame`. -/
+@[simp] theorem wssBindingBreakGame_eq {F Party : ℕ → Type*}
+    [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
+    (params : ∀ κ, Params (F κ) (Party κ))
+    (adv : WSSBindingAdversary F Party) (κ : ℕ) :
+    wssBindingBreakGame params adv κ =
+      (adv.strategy κ).map fun wa =>
+        @decide (wssReconstruct (params κ) wa.2 wa.1 ≠
+            some (committedSecret (params κ) (adv.corrupt κ) (adv.v κ) (adv.disputed κ)) ∧
+          wssReconstruct (params κ) wa.2 wa.1 ≠ none) (Classical.propDecidable _) := by
+  rfl
+
+/-- Conditional `0`-error weak binding (`3t < n`) over arbitrary `Within` enforcing
+`corrupt.card ≤ t`, `acceptsSharing`, `HasConsistentCore`, and honest-core broadcast/silence on
+support. -/
+theorem wssWeakBinding_succWithin_of_consistentCore {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
     {Resource : Type*} (params : ∀ κ, Params (F κ) (Party κ))
     (Within : ℕ → Resource → WSSBindingAdversary F Party → Prop)
@@ -361,9 +401,8 @@ theorem wssWeakBinding_succWithin {F Party : ℕ → Type*}
   intro κ res adv hW
   obtain ⟨hc, hd, hcore, hsupp⟩ := hAdmit κ res adv hW
   have hgame : wssBindingBreakGame params adv κ = PMF.pure false := by
-    rw [wssBindingBreakGame]
-    refine (Probability.PMF.map_congr_on_support _ _ (fun _ => false) fun wa hwa => ?_).trans
-      (PMF.map_const _ _)
+    rw [wssBindingBreakGame, Probability.PMF.map_eq_pure_iff]
+    intro wa hwa
     obtain ⟨hw, hquiet⟩ := hsupp wa hwa
     rcases wss_weak_binding_of_consistentCore (params κ) (hn κ) hc hd hcore hw hquiet with
       hrec | hrec <;> simp [hrec]
@@ -375,7 +414,7 @@ theorem wssWeakBinding_succWithin {F Party : ℕ → Type*}
 with `corrupt.card = disputed.card = t` and at `corrupt.card = t + 1` with `n = 3t + 1,
 disputed.card = t`). Satisfies `HasConsistentCore`, `hw`, and `hquiet` everywhere yet reconstructs
 to `s* ≠ committedSecret`. -/
-noncomputable def coreEquivocationBindingAttack {F Party : ℕ → Type*}
+@[expose] noncomputable def coreEquivocationBindingAttack {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
     (params : ∀ κ, Params (F κ) (Party κ))
     (corrupt disputed : ∀ κ, Finset (Party κ))
@@ -415,73 +454,44 @@ theorem coreEquivocationBindingAttack_props {F Party : ℕ → Type*}
   set r₀ := interpCoeffs (params κ) core (hcoreLe κ) 0 0
   set r₁ := interpCoeffs (params κ) core (hcoreLe κ) 1 0
   set c := committedSecret (params κ) (corrupt κ) (share (params κ) r₀ 0) (disputed κ)
-  set p₀ := Polynomial.sharingPolynomial (0 : F κ)
-    (Polynomial.tailPolynomial (params κ).threshold r₀)
-  have hp₀ : MatchesPolyOn (params κ) core (share (params κ) r₀ 0) p₀ := by
-    refine ⟨?_, fun _ _ => rfl⟩
-    exact_mod_cast Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ (0 : F κ)
-      (params κ).threshold r₀
   have hacc : acceptedParties (params κ) (fun _ _ => false) = Finset.univ := by
     ext i
     simp [acceptedParties, accuserCount]
-  have hr₀_eq : ∀ i ∈ core, share (params κ) r₀ 0 i = 0 := fun i hi =>
-    share_interpCoeffs (params κ) core (hcoreLe κ) 0 0 ⟨i, hi⟩
-  have hr₁_eq : ∀ i ∈ core, share (params κ) r₁ 1 i = 0 := fun i hi =>
-    share_interpCoeffs (params κ) core (hcoreLe κ) 1 0 ⟨i, hi⟩
-  have hrec0 : wssReconstruct (params κ) (fun _ _ => false) (share (params κ) r₀ 0) = some 0 := by
+  have hrec (s : F κ) (r : Randomness (params κ)) :
+      wssReconstruct (params κ) (fun _ _ => false) (share (params κ) r s) = some s := by
     rw [wssReconstruct, reconstructFiltered_eq_some_iff, hacc, Finset.card_univ]
-    exact ⟨hn2, p₀, ⟨hp₀.1, fun _ _ => rfl⟩, by simp [p₀, Polynomial.sharingPolynomial_eval]⟩
-  have hrec1 : wssReconstruct (params κ) (fun _ _ => false) (share (params κ) r₁ 1) = some 1 := by
-    let p₁ := Polynomial.sharingPolynomial (1 : F κ)
-      (Polynomial.tailPolynomial (params κ).threshold r₁)
-    rw [wssReconstruct, reconstructFiltered_eq_some_iff, hacc, Finset.card_univ]
-    refine ⟨hn2, p₁, ⟨?_, fun _ _ => rfl⟩, by simp [p₁, Polynomial.sharingPolynomial_eval]⟩
-    exact_mod_cast Polynomial.degree_sharingPolynomial_tailPolynomial_lt_succ (1 : F κ)
-      (params κ).threshold r₁
-  refine ⟨⟨p₀, hp₀⟩, ?_, ?_⟩
+    exact ⟨hn2, _, matchesPolyOn_share (params κ) Finset.univ r s,
+      by simp [Polynomial.sharingPolynomial_eval]⟩
+  refine ⟨⟨_, matchesPolyOn_share (params κ) core r₀ 0⟩, ?_, ?_⟩
   · intro wa hwa
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hwa
     subst hwa
     refine ⟨fun i hi => ?_, fun _ _ _ _ => rfl⟩
-    by_cases hc0 : c = 0
-    · simp only [hc0, ↓reduceIte]
-      exact (hr₁_eq i hi).trans (hr₀_eq i hi).symm
-    · simp only [hc0, ↓reduceIte]
+    split_ifs
+    · exact (share_interpCoeffs (params κ) core (hcoreLe κ) 1 0 ⟨i, hi⟩).trans
+        (share_interpCoeffs (params κ) core (hcoreLe κ) 0 0 ⟨i, hi⟩).symm
+    · rfl
   · simp only [wssBindingBreakGame, PMF.map, Function.comp_def, PMF.pure_bind]
     congr 1
     rw [@decide_eq_true_iff _ (Classical.propDecidable _)]
-    let w := @ite _ (c = 0) (Classical.propDecidable _) (share (params κ) r₁ 1)
-      (share (params κ) r₀ 0)
-    change wssReconstruct (params κ) (fun _ _ => false) w ≠ some c ∧
-      wssReconstruct (params κ) (fun _ _ => false) w ≠ none
-    by_cases hc0 : c = 0
-    · have hw : w = share (params κ) r₁ 1 := by simp only [w, hc0, ↓reduceIte]
-      rw [hw, hrec1]
-      exact ⟨by simp [hc0], Option.some_ne_none _⟩
-    · have hw : w = share (params κ) r₀ 0 := by simp only [w, hc0, ↓reduceIte]
-      rw [hw, hrec0]
-      exact ⟨fun h => hc0 (Option.some_injective _ h).symm, Option.some_ne_none _⟩
+    split_ifs with hc0
+    · rw [hrec 1 r₁]
+      exact ⟨by simp [hc0], by simp⟩
+    · rw [hrec 0 r₀]
+      exact ⟨fun h => hc0 (Option.some_injective _ h).symm, by simp⟩
 
-/-- Sharp weak-binding refutation: whenever `(honestCore (corrupt κ) (disputed κ)).card ≤ t` and
-`2 * t + 1 ≤ n`, `coreEquivocationBindingAttack` satisfies `HasConsistentCore`, `hw`, and
-`hquiet` yet breaks weak binding with exact probability `1`, refuting `Game.SuccWithin` below `1`.
--/
-theorem not_wssWeakBinding_succWithin_of_coreEquivocation {F Party : ℕ → Type*}
+/-- Exact probability-`1` weak-binding break under `coreEquivocationBindingAttack` whenever
+`(honestCore (corrupt κ) (disputed κ)).card ≤ t` and `2 * t + 1 ≤ n`. -/
+theorem succProbability_wssBindingBreakGame_coreEquivocation {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
-    {Resource : Type*} (params : ∀ κ, Params (F κ) (Party κ))
+    (params : ∀ κ, Params (F κ) (Party κ))
     (corrupt disputed : ∀ κ, Finset (Party κ))
     (hcoreLe : ∀ κ, (honestCore (corrupt κ) (disputed κ)).card ≤ (params κ).threshold)
-    (Within : ℕ → Resource → WSSBindingAdversary F Party → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (hn2 : 2 * (params κ).threshold + 1 ≤ Fintype.card (Party κ))
-    (hA : Within κ r (coreEquivocationBindingAttack params corrupt disputed hcoreLe))
-    (hlt : ε κ r < 1) :
-    ¬ Game.SuccWithin (wssBindingBreakGame params) Within ε := by
-  intro h
-  have hbound := h κ r (coreEquivocationBindingAttack params corrupt disputed hcoreLe) hA
-  rw [(coreEquivocationBindingAttack_props params corrupt disputed hcoreLe hn2).2.2] at hbound
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hbound
-  exact absurd (hbound.trans_lt hlt) (lt_irrefl 1)
+    {κ : ℕ} (hn2 : 2 * (params κ).threshold + 1 ≤ Fintype.card (Party κ)) :
+    Game.succProbability (wssBindingBreakGame params
+      (coreEquivocationBindingAttack params corrupt disputed hcoreLe) κ) = 1 := by
+  rw [(coreEquivocationBindingAttack_props params corrupt disputed hcoreLe hn2).2.2]
+  simp [Game.succProbability]
 
 end ConcreteWeakBinding
 
