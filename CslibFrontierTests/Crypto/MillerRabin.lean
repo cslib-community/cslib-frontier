@@ -16,8 +16,8 @@ Concrete instances of the guarantees in `CslibFrontier/Crypto/Computational/Mill
 `CslibFrontier/Crypto/Computational/ModulusGeneration.lean`:
 
 * the Carmichael numbers `561 = 3 · 11 · 17` and `1105 = 5 · 13 · 17`, which fool the Fermat test
-  for every base coprime to them, pass `t` Miller–Rabin rounds with probability at most `2⁻ᵗ`
-  and `(4 ^ t)⁻¹`, and two rounds on `561` pass with probability at most `1 / 4`;
+  for every base coprime to them, pass `t` Miller–Rabin rounds with probability at most `2⁻ᵗ`,
+  and two rounds on `561` pass with probability at most `1 / 4`;
 * `0` and `1` fail deterministically (`= 0` for `t ≥ 1`), `t = 0` rounds accept with probability
   `1`, `n = 9` attains `4⁻¹` in one round and `(4 ^ 2)⁻¹` in two rounds (refuting `≤ 32⁻¹`), and
   odd composite `n = 15` satisfies `(2 / 15) ^ 2 ≤ Pr ≤ (4 ^ 2)⁻¹` (refuting `≤ 100⁻¹`);

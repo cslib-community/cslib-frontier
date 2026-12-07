@@ -35,14 +35,14 @@ register_result "miller-rabin-rabin-monier-quarter-soundness" where
     Cslib.Crypto.isPPTOn_millerRabinTest
   ]
   review := .agentReviewed
-  reviewNote := "Non-author reviews codex-2e20eb33-rev-11242 \
-    (https://github.com/cslib-community/cslib-frontier/pull/11242#issuecomment-7475745292) and \
-    rev-6d07-11242-r2 \
-    (https://github.com/cslib-community/cslib-frontier/pull/11242#issuecomment-7485800373) \
+  reviewNote := "Non-author review codex-2e20eb33-rev-11242 \
+    (https://github.com/cslib-community/cslib-frontier/pull/11242#issuecomment-7475745292) \
     checked Rabin (1980, Theorems 1–2, Note added in proof) and Monier (1980, §3, Algorithm 1, \
     Theorems 4–5, Proposition 1) against millerRabinRound, millerRabinTest, \
     Complexity.MillerRabin.verifier, passes, ZMod.IsStrongLiar, and \
-    ZMod.four_mul_card_isStrongLiar_le."
+    ZMod.four_mul_card_isStrongLiar_le; follow-up review rev-6d07-11242-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/11242#issuecomment-7485800373) \
+    re-opened the Lean definitions and relied on that source check."
   scope := "Holds unconditionally for every non-prime n : ℕ (including 0, 1, even composites, \
     odd prime powers, and n = 9) and round count t : ℕ. Rather than drawing a uniform base \
     1 ≤ a < n and checking Rabin's gcd witness, each round of millerRabinRound draws 2 * n.size \
