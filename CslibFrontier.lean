@@ -12456,6 +12456,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Cloc
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Prepare
 public import CslibFrontier.Computability.Probabilistic.Sampling.F4
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveReadCopy
+public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Width
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Lipton
