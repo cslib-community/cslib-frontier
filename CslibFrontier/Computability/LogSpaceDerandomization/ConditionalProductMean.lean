@@ -144,13 +144,13 @@ theorem conditionalTableMean_eq_expect_product {ι κ υ : Type*}
     [Fintype ι] [Fintype κ] [Fintype υ] (X : ι → V → Prop) (Y : υ → V → Prop)
     [∀ t x, Decidable (X t x)] [∀ t y, Decidable (Y t y)]
     (H : ((ι × κ) × υ) → V → V → ℝ) (x y : V) :
-    conditionalTableMean (fun d v => X d.1.1 v) (fun d v => Y d.2 v) H x y =
+    conditionalTableMean (fun ((a, _), _) v => X a v) (fun d v => Y d.2 v) H x y =
       𝔼 d ∈ (({t | X t x} : Finset ι) ×ˢ (univ : Finset κ)) ×ˢ ({t | Y t y} : Finset υ),
         H d x y := by
   unfold conditionalTableMean
   congr 1
-  ext d
-  simp
+  ext ⟨⟨a, b⟩, c⟩
+  simp only [mem_filter, mem_univ, mem_product, true_and, and_true]
 
 variable {s : ℕ} {N u : ℝ} {X Y : Ω → V → Prop}
   [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
