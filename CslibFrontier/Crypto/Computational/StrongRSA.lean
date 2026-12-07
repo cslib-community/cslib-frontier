@@ -8,12 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Computability.Probabilistic.PPT
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
-import Mathlib.GroupTheory.OrderOfElement
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # The strong RSA assumption
@@ -42,6 +45,8 @@ RSA modulus `n` from `RSAGen(ℓ, e)` and a uniform `g ∈ ℤₙ*`.
   p. 421 and the adversary that outputs it with the exponent `v`.
 * `Cslib.Crypto.orderMultipleAdversary`: the adversary of p. 421 for a multiple `u` of the order,
   with `v = u + 1`.
+* `Cslib.Crypto.factoringToStrongRSA`: explicit PPT reduction from Strong RSA on `rsaGUOSetup` to
+  integer factoring of RSA moduli.
 
 ## Main results
 
@@ -55,6 +60,10 @@ RSA modulus `n` from `RSAGen(ℓ, e)` and a uniform `g ∈ ℤₙ*`.
   supported `(N, g)`.
 * `Cslib.Crypto.exists_of_mem_support_rsaGUOSetup`: every `(N, g)` drawn by `rsaGUOSetup` has the
   modulus of a supported key and a base `g` coprime to `N`.
+* `Cslib.Crypto.isPPT_factoringToStrongRSA`,
+  `Cslib.Crypto.succProbability_modulusFactoringGame_le_strongRSAGame`,
+  `Cslib.Crypto.StrongRSA.modulusFactoringHard`: strong RSA hardness for `rsaGUOSetup gen`
+  implies integer factoring hardness for RSA moduli.
 * `Cslib.Crypto.powMod_knownOrderRoot`: for `0 < u`, `g ^ u ≡ 1 [MOD N]` and `v` coprime to `u`,
   `knownOrderRoot N u v g` is a `v`-th root of `g` modulo `N`.
 * `Cslib.Crypto.isPPT_knownOrderAdversary`: the known-order adversary is PPT when its exponents are
@@ -158,7 +167,7 @@ assumption implies this one. -/
 `gen`: draw `desc ← gen n` and a uniform unit `g` modulo `N = desc.modulus`, and return `(N, g)`
 with `g` read in `[0, N)`. The book draws `n` from `RSAGen(ℓ, e)`; here `gen` is any law on
 `RSADesc`. Every base it draws is a unit (`exists_of_mem_support_rsaGUOSetup`). -/
-noncomputable def rsaGUOSetup (gen : RSAGen) (n : ℕ) : PMF GUOParams := do
+@[expose] noncomputable def rsaGUOSetup (gen : RSAGen) (n : ℕ) : PMF GUOParams := do
   let desc ← gen n
   let g ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
   return ⟨desc.modulus, (g : ZMod desc.modulus).val⟩
@@ -283,5 +292,82 @@ theorem not_strongRSA_of_orderMultiple {setup : ℕ → PMF GUOParams} {u : ℕ 
     ¬ StrongRSA setup := by
   exact not_strongRSA_of_knownOrder hu (v := fun n p => u n p + 1) (by fun_prop) fun n p hp =>
     ⟨(h n p hp).2, by simp, Nat.ne_of_gt (Nat.succ_lt_succ (h n p hp).1)⟩
+
+/-- Explicit PPT reduction from Strong RSA on `rsaGUOSetup` to integer factoring of RSA moduli:
+given `(n, (N, g))`, run `F n N` to obtain candidate factors `(a, b)`, compute the totient
+`u = (a - 1) * (b - 1)`, and output `(g ^ ((u + 1)⁻¹ mod u) mod N, u + 1)`. -/
+def factoringToStrongRSA (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) : StrongRSAAdversary :=
+  fun n p => do
+    let ab ← F n p.modulus
+    let u := (ab.1 - 1) * (ab.2 - 1)
+    return (knownOrderRoot p.modulus u (u + 1) p.base, u + 1)
+
+/-- `factoringToStrongRSA F` is uniformly PPT whenever `F` is uniformly PPT. -/
+theorem isPPT_factoringToStrongRSA {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
+    (hF : IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
+      (fun input => F input.1 input.2)) :
+    (factoringToStrongRSA F).IsPPT := by
+  unfold factoringToStrongRSA
+  refine IsPPTOn.bind_with
+    (IsPPTOn.preprocess hF
+      (prepare := fun input : ℕ × GUOParams => (input.1, input.2.modulus)) (by fun_prop)) ?_
+  have hu : ComputableInPolyTime
+      (fun inp : (ℕ × GUOParams) × (ℕ × ℕ) => (inp.2.1 - 1) * (inp.2.2 - 1))
+      (encProd (encProd encUnary encGUOParams) (encProd encNat encNat)) encNat := by fun_prop
+  have hv : ComputableInPolyTime
+      (fun inp : (ℕ × GUOParams) × (ℕ × ℕ) => (inp.2.1 - 1) * (inp.2.2 - 1) + 1)
+      (encProd (encProd encUnary encGUOParams) (encProd encNat encNat)) encNat := by fun_prop
+  have hroot : ComputableInPolyTime
+      (fun inp : (ℕ × GUOParams) × (ℕ × ℕ) => knownOrderRoot inp.1.2.modulus
+        ((inp.2.1 - 1) * (inp.2.2 - 1)) ((inp.2.1 - 1) * (inp.2.2 - 1) + 1) inp.1.2.base)
+      (encProd (encProd encUnary encGUOParams) (encProd encNat encNat)) encNat := by
+    unfold knownOrderRoot
+    exact computableInPolyTime_powMod (by fun_prop) (by fun_prop)
+      (ComputableInPolyTime.binary_modInv' hv hu)
+  exact (hroot.prod hv).isPPTOn
+
+/-- The factoring success probability of `F` against RSA moduli `(gen n).map RSADesc.modulus` is
+at most the Strong-RSA success probability of `factoringToStrongRSA F` against `rsaGUOSetup gen`.
+-/
+theorem succProbability_modulusFactoringGame_le_strongRSAGame (gen : RSAGen)
+    (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) :
+    Game.succProbability (modulusFactoringGame (fun k => (gen k).map RSADesc.modulus) F n) ≤
+      Game.succProbability (strongRSAGame (rsaGUOSetup gen) (factoringToStrongRSA F) n) := by
+  refine ENNReal.toNNReal_mono (_root_.PMF.apply_ne_top _ _) ?_
+  unfold modulusFactoringGame strongRSAGame Game.withSetup factoringToStrongRSA rsaGUOSetup
+  simp only [pmf_norm]
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun desc _ => ?_
+  refine Probability.PMF.le_bind_apply_on_support _ fun g _ => ?_
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun ab _ => ?_
+  by_cases hwin : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = desc.modulus
+  · obtain ⟨ha, hb, hab⟩ := hwin
+    have htot : (ab.1 - 1) * (ab.2 - 1) = desc.modulus.totient := by
+      rw [RSADesc.modulus, Nat.totient_mul ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq),
+        Nat.totient_prime desc.hp, Nat.totient_prime desc.hq]
+      rcases mul_eq_mul_primes_cases desc.hp desc.hq ha hb hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
+      · rw [h1, h2]
+      · rw [h1, h2, mul_comm]
+    have hu : 0 < (ab.1 - 1) * (ab.2 - 1) :=
+      htot ▸ Nat.totient_pos.mpr desc.modulus_pos
+    have hg : ((g : ZMod desc.modulus).val) ^ ((ab.1 - 1) * (ab.2 - 1)) ≡ 1 [MOD desc.modulus] :=
+      htot ▸ Nat.ModEq.pow_totient (ZMod.val_coe_unit_coprime g)
+    have hsol : isStrongRSASolution ⟨desc.modulus, (g : ZMod desc.modulus).val⟩
+        (knownOrderRoot desc.modulus ((ab.1 - 1) * (ab.2 - 1))
+          ((ab.1 - 1) * (ab.2 - 1) + 1) (g : ZMod desc.modulus).val,
+          (ab.1 - 1) * (ab.2 - 1) + 1) = true := by
+      rw [isStrongRSASolution, powMod_knownOrderRoot hu hg (by simp),
+        Nat.mod_eq_of_lt (ZMod.val_lt (g : ZMod desc.modulus)),
+        beq_self_eq_true, Bool.true_and, bne_iff_ne]
+      exact Nat.ne_of_gt (Nat.succ_lt_succ hu)
+    simp [ha, hb, hab, hsol]
+  · simp [hwin]
+
+/-- **Strong RSA hardness for `rsaGUOSetup gen` implies integer factoring hardness** on
+`(gen n).map RSADesc.modulus`. -/
+theorem StrongRSA.modulusFactoringHard {gen : RSAGen} (h : StrongRSA (rsaGUOSetup gen)) :
+    ModulusFactoringHard (fun n => (gen n).map RSADesc.modulus) := by
+  intro F hF
+  exact negligible_of_le (h (factoringToStrongRSA F) (isPPT_factoringToStrongRSA hF))
+    (succProbability_modulusFactoringGame_le_strongRSAGame gen F)
 
 end Cslib.Crypto

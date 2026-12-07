@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Statistical homomorphism of word-encoded Paillier encryption
@@ -83,9 +84,7 @@ theorem closeTo_encrypt_paillierEncrypt (d : Desc) (n m : ℕ)
   have h := Game.advantage_sampleModNat_units_le d.property.prime_fst d.property.prime_snd
     d.property.fst_ne_snd hsize.1 hsize.2
     (fun r => test (encNat (ciphertext d.modulus m (unitOrOne d.modulus r))))
-  simp only [encrypt, ofBits_encNat, paillierEncrypt, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map,
-    Function.comp_apply]
+  simp only [encrypt, ofBits_encNat, paillierEncrypt, ProbComp.eval_uniform, pmf_norm]
   convert h using 1
   congr 2
   funext u

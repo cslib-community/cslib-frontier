@@ -68,8 +68,9 @@ monochromatic labelled rectangle partitions of the Karchmer–Wigderson game tra
   `Cslib.Circuits.Formula.leafCount_monotoneKWProtocol_eq_of_noNullary`: formula-to-protocol leaf
   identities.
 * `Cslib.Circuits.Boolean.max_one_formulaSize_eq_minLeafCount`,
-  `Cslib.Circuits.Boolean.formulaSize_eq_minLeafCount`: exact Karchmer–Wigderson protocol-leaf
-  formula-size equivalence.
+  `Cslib.Circuits.Boolean.formulaSize_eq_minLeafCount`,
+  `Cslib.Circuits.Boolean.formulaSize_eq_zero_of_not_surjective`: exact Karchmer–Wigderson
+  protocol-leaf formula-size equivalence and constant-function formula-size characterization.
 * `Cslib.Circuits.Boolean.le_formulaSize_of_forall_rectanglePartition`: constant-`1`
   rectangle-partition lower-bound transfer to `formulaSize`.
 
@@ -289,6 +290,20 @@ theorem formulaSize_eq_minLeafCount {n : ℕ} [NeZero n] {f : BooleanFunction n}
     exact Bool.noConfusion hxy
   have h1' : (1 : ℕ∞) ≤ formulaSize f := by exact_mod_cast h1
   simpa only [max_eq_right h1'] using max_one_formulaSize_eq_minLeafCount f
+
+/-- Every non-surjective (constant) Boolean function has De Morgan formula leaf size `0`. -/
+theorem formulaSize_eq_zero_of_not_surjective {n : ℕ} {f : BooleanFunction n}
+    (hf : ¬ Function.Surjective f) : formulaSize f = 0 := by
+  rw [Function.Surjective] at hf
+  push Not at hf
+  obtain ⟨b, hb⟩ := hf
+  have hconst : (Formula.gate (Op.const (!b)) Fin.elim0 : Formula signature n).Computes
+      interpretation f := fun x => by
+    simp only [Formula.eval_gate, interpretation]
+    cases hfx : f x <;> cases b <;> simp_all
+  exact Nat.eq_zero_of_le_zero <| by
+    simpa only [Formula.leafSize_gate, Finset.univ_eq_empty, Finset.sum_empty] using
+      formulaSize_le hconst
 
 /-- **Constant-`1` rectangle-partition lower-bound transfer to `formulaSize`:**
 For any non-constant (`Function.Surjective`) Boolean function `f : BooleanFunction n`
