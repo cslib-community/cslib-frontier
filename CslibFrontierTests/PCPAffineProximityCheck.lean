@@ -58,4 +58,19 @@ example :
       norm_num at h)
   simpa only [min_eq_right (show (1 : ℝ) / 200 ≤ 1 by norm_num)] using h
 
+/-- At address one the selected labeling slot queries three. The comparison and quotient
+agree with one another, so the outcome depends on the selected slot. -/
+example (value : F) :
+    OracleComp.evalPure
+      (OracleComp.sumPure (OracleComp.sumPure id (fun _ : Unit => ()))
+        (OracleComp.sumPure (fun _ => value)
+          (OracleComp.sumPure (fun _ => value) (fun _ : Unit => ()))))
+      (affineProximityOracleCheck (k := 2) (MvPolynomial.X ((1 : Fin 2).castSucc))
+        (fun i => if i = 0 then 1 else 2) (fun i => if i = 0 then 0 else 1)
+        {0} id (fun _ => pure true) (fun _ => pure true) (1 : F)) =
+      decide (value = 3) := by
+  rw [evalPure_affineProximityOracleCheck]
+  norm_num [affineProximityCheck, affineConstraintEval, vanishingReedSolomonCheck, Lagrange.nodal,
+    Fin.snoc, Fin.lastCases]
+
 end CslibFrontierTests.PCPAffineProximityCheck

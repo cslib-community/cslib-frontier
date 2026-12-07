@@ -12,10 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Finite random-oracle coverage of the Appendix C capped ML-DSA strong-forgery game
@@ -108,7 +105,7 @@ private theorem commitment (h : Agreement H G a b) (ha : honestAddressBits s m �
     (hb : 894 ≤ b) {μ : List Bool} (hm : μ.length = 512) (w : Fin s.params.k → Fin 256 → ℤ) :
     H.commitmentDigest s w μ = G.commitmentDigest s w μ :=
   h.shake256 _ (by
-    rw [commitmentInput, List.length_append, hm, Keccak.length_bytesToBitsLE, length_packCoeffs]
+    rw [commitmentInput_length s w hm]
     exact le_trans (by cases s <;> decide) (fixedInputs ha)) _
     (le_trans (by cases s <;> decide) hb)
 
@@ -165,8 +162,7 @@ private theorem signInternal (h : Agreement H G a b) (ha : honestAddressBits s m
     {ctx : List Byte} (hc : ctx.length ≤ 255) (rnd : FixedBytes 32) :
     H.signInternal s key (formatMessage msg ctx) rnd =
       G.signInternal s key (formatMessage msg ctx) rnd := by
-  simp only [Xofs.signInternal, Xofs.runSigning, Xofs.startSigning, Xofs.startSigningWithSeed,
-    Xofs.startDecodedSigning, bind_assoc, pure_bind]
+  simp only [Xofs.signInternal_eq, Xofs.signingRetries]
   refine Option.bind_congr fun sk hsk => ?_
   obtain ⟨hr, hk, ht⟩ := lengths_of_decodePrivate hsk
   rw [h.matrix ha hb hr]
@@ -206,23 +202,11 @@ namespace QuantumSigningForger
     (fun q : SigningQuery => q.message.length ≤ m)) (C.program pk) ∧
     ∀ f ∈ OracleComp.support (C.program pk), f.message.length ≤ m
 
-private theorem unpad_length {x : List Bool} : ∀ w : List Bool,
-    Xofs.unpad w = some x → x.length < w.length
-  | [], h => by simp [Xofs.unpad] at h
-  | true :: w, h => Option.some.inj h ▸ Nat.lt_succ_self _
-  | false :: w, h => (unpad_length w h).trans (Nat.lt_succ_self _)
-
 private theorem queryTable_eq (C : QuantumSigningForger) {H G : Xofs} {a b : ℕ}
     (h : Agreement H G a b) (ha : C.addressBits ≤ a) (hb : C.responseBytes ≤ b) :
-    H.queryTable C.addressBits C.responseBytes = G.queryTable C.addressBits C.responseBytes := by
-  funext q
-  unfold Xofs.queryTable
-  cases hx : Xofs.unpad (List.ofFn (fun i : Fin (C.addressBits + 1) => q i.succ)) with
-  | none => rfl
-  | some x =>
-    have hxa : x.length ≤ a := Nat.le_of_lt_succ
-      ((List.length_ofFn .. ▸ unpad_length _ hx).trans_le (Nat.succ_le_succ ha))
-    cases q 0 <;> simp [h.shake128 x hxa _ hb, h.shake256 x hxa _ hb]
+    H.queryTable C.addressBits C.responseBytes = G.queryTable C.addressBits C.responseBytes :=
+  Xofs.queryTable_congr (fun x hx => h.shake128 x (hx.trans ha) _ hb)
+    (fun x hx => h.shake256 x (hx.trans ha) _ hb)
 
 private theorem forgeryGame_eq (C : QuantumSigningForger) {m a b : ℕ} {s : Level}
     (fit : C.MessagesFit m) {H G : Xofs} (h : Agreement H G a b)
@@ -240,12 +224,9 @@ private theorem forgeryGame_eq (C : QuantumSigningForger) {m a b : ℕ} {s : Lev
     · funext st
       simp only [OracleComp.sumHandler, commands, deviceCommand, C.queryTable_eq h hc hd]
     · funext st
-      have eq : H.signAndLog s keys.secretKey req st.2 =
-          G.signAndLog s keys.secretKey req st.2 :=
-        funext fun rnd => by simp only [Xofs.signAndLog, h.sign ha hb keys.secretKey hq]
       change ((H.signingOracle s keys.secretKey req st.2).map _) =
         ((G.signingOracle s keys.secretKey req st.2).map _)
-      simp only [Xofs.signingOracle, eq]
+      simp only [Xofs.signingOracle_eq, h.sign ha hb keys.secretKey hq]
   unfold forgeryGame Xofs.keyExperiment
   congr 1
   funext seed
@@ -260,20 +241,21 @@ private theorem forgeryGame_eq (C : QuantumSigningForger) {m a b : ℕ} {s : Lev
       h.verify ha hb _ ((fit keys.publicKey).2 f (ProbOracleComp.mem_support_of_mem _ hr))]
 
 private def cellEmbedding {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B) :
-    RawWord a × Fin b ↪ RawWord A × Fin B :=
+    Xofs.RawWord a × Fin b ↪ Xofs.RawWord A × Fin B :=
   (Function.Embedding.sigmaMap (β := fun i : Fin (a + 1) => BitString i.val)
     (β' := fun i : Fin (A + 1) => BitString i.val) (Fin.castLEEmb (Nat.succ_le_succ ha))
     (fun _ => Function.Embedding.refl _)).prodMap (Fin.castLEEmb hb)
 
 private theorem read_restrict {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B)
-    (t : Table A B) (lo hi : ExtendableOutput) (x : List Bool) (hx : x.length ≤ a)
+    (t : Xofs.PrefixTable A B) (lo hi : ExtendableOutput) (x : List Bool) (hx : x.length ≤ a)
     (n : ℕ) (hn : n ≤ b) :
-    (install lo (fun i => t (cellEmbedding ha hb i))).read x n = (install hi t).read x n := by
+    (Xofs.installPrefixTable lo (fun i => t (cellEmbedding ha hb i))).read x n =
+      (Xofs.installPrefixTable hi t).read x n := by
   refine List.ext_getElem (by simp only [ExtendableOutput.length_read]) fun i hlen _ => ?_
   have hin : i < n := by simpa only [ExtendableOutput.length_read] using hlen
   rw [ExtendableOutput.getElem_read _ _ hin, ExtendableOutput.getElem_read _ _ hin]
-  simp only [byteAt_install, hx, hx.trans ha, hin.trans_le hn, (hin.trans_le hn).trans_le hb,
-    and_self, ↓reduceDIte]
+  simp only [Xofs.byteAt_installPrefixTable, hx, hx.trans ha, hin.trans_le hn,
+    (hin.trans_le hn).trans_le hb, and_self, ↓reduceDIte]
   rfl
 
 private theorem restrict_game {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B)
@@ -281,10 +263,11 @@ private theorem restrict_game {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B)
     (congr : ∀ H G, Agreement H G a b → play H = play G) :
     (lo.uniformPrefixes a b).bind play = (hi.uniformPrefixes A B).bind play := by
   classical
-  have unif : (PMF.uniformOfFintype (Table A B)).map (fun t i => t (cellEmbedding ha hb i)) =
-      PMF.uniformOfFintype (Table a b) :=
+  have unif : (PMF.uniformOfFintype (Xofs.PrefixTable A B)).map
+      (fun t i => t (cellEmbedding ha hb i)) =
+      PMF.uniformOfFintype (Xofs.PrefixTable a b) :=
     PMF.uniformOfFintype_pi_map_comp_embedding (cellEmbedding ha hb)
-  rw [independent_tables, independent_tables]
+  rw [Xofs.uniformPrefixes_eq_independentTables, Xofs.uniformPrefixes_eq_independentTables]
   simp only [pmf_norm, ← unif]
   refine congrArg _ (funext fun t₂ => congrArg _ (funext fun t₁ => congr _ _
     ⟨read_restrict ha hb t₁ lo.h128 hi.h128, read_restrict ha hb t₂ lo.h256 hi.h256⟩))
