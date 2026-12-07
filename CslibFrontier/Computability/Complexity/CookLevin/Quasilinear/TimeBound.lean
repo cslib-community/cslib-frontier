@@ -29,8 +29,8 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 The theorems here are steps towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
 not the lemma: its reduction runs in time `n log^O(1) n`, and here the formula has quasi-linear
-size but the map that writes it is only shown to be polynomial-time. The quasi-linear time bound is
-proved in `GenerationTime.lean`, for nondeterministic linear time in
+size but the map that writes it is only shown to be polynomial-time. A quasi-linear time bound on
+these multi-tape machines is proved in `GenerationTime.lean`, for nondeterministic linear time in
 `Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME_id`.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
@@ -206,8 +206,8 @@ public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool
 reduction runs in time `n log^O(1) n`: if `t n` is computable in unary in polynomial time from an
 instance whose encoding has length `n`, a problem in nondeterministic time `O(t n)` reduces to
 `ThreeSAT` by a polynomial-time map whose formulas have `O(T log³ T)` clauses and variables, where
-`T = t n + n + 2`. The time of the reduction is bounded in
-`GenerationTime.lean`. -/
+`T = t n + n + 2`. A quasi-linear time bound on these multi-tape machines
+is in `GenerationTime.lean`. -/
 public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ} {H : Set α}
     (hH : H ∈ Complexity.NTIME enc t)
     (ht : ComputableInPolyTime (fun a => t (enc a).length) enc encUnary) :

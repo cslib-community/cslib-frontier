@@ -18,23 +18,26 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
 # Writing the quasi-linear Cook–Levin formula in quasi-linear time
 
+The theorems here are a step after [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not
+the lemma: its time bound, adapted to the sequential multi-tape machines of this library. The
+lemma's machines have random access, and its class of problems is not shown here to be covered.
+Its second sentence, that a bit of the formula is computable in time polylogarithmic in `n` and
+space `O(log n)`, is not proved either. Both remain open under #4225.
+
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
-let `T = t n + n + 2`, and let `t n` be computable in unary from the instance within time and space
-`O(T log ^ e T)`. Then `H` reduces to `ThreeSAT` by a map computable within time and space
+let `T = t n + n + 2`, and let `t n` be computable in binary from the instance within time and
+space `O(T log ^ e T)`. Then `H` reduces to `ThreeSAT` by a map computable within time and space
 `O(T log ^ d T)`, for some `d`, whose formulas have `O(T log³ T)` clauses and variables
 (`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME`). In particular a
-problem in nondeterministic linear time reduces to `ThreeSAT` in time `O(n log ^ d n)`
-(`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME_id`): this is the time
-bound of [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, on the multi-tape machines of
-this library, where the lemma's machines have random access. The lemma's second sentence, that a
-bit of the formula is computable in time polylogarithmic in `n` and space `O(log n)`, is not
-proved here.
+problem in nondeterministic linear time on these machines reduces to `ThreeSAT` in time
+`O(n log ^ d n)` (`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME_id`).
 
 The formula is that of `Cslib.Complexity.CookLevin.Quasilinear.exists_formula_of_mem_NTIME`.
 Looking up the input symbol of each clause separately would cost a multi-tape machine time linear
@@ -96,14 +99,6 @@ private theorem stretch_one (F : ℕ → Option Bool → Clause ℕ) (i m : ℕ)
     congr 1
     omega
 
-private theorem range_mul (w n : ℕ) :
-    List.range (w * n) = (List.range n).flatMap fun t => (List.range w).map (w * t + ·) := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Nat.mul_add_one, List.range_add, ih, List.range_succ, List.flatMap_append,
-      List.flatMap_singleton]
-
 /-- **The formula in three stretches**: the clauses before those of the input symbols and after
 them do not read the word `x`, and block `t` of the clauses of the input symbols reads symbol `t`
 only. -/
@@ -124,8 +119,11 @@ private theorem formula_eq_stretch (Λ : Layout) (D : MachineData) {x : List Boo
   set w := 4 * Λ.G D.pairs.length with hw
   set m := 2 ^ Λ.addressBits D.pairs.length - (P + w * x.length) with hm
   have hsplit : 2 ^ Λ.addressBits D.pairs.length = P + w * x.length + m := by omega
+  have hrange : List.range (w * x.length) =
+      (List.range x.length).flatMap fun t => (List.range w).map (w * t + ·) := by
+    simpa only [Nat.mul_comm] using (List.flatMap_range_mul x.length w).symm
   rw [stretch_one, stretch_one, stretch_eq_flatMap, Layout.formula, hsplit, List.range_add,
-    List.range_add, List.map_append, List.map_append, List.map_map, List.map_map, range_mul,
+    List.range_add, List.map_append, List.map_append, List.map_map, List.map_map, hrange,
     List.map_flatMap]
   refine congrArg₂ _ (congrArg₂ _ ?_ ?_) ?_
   · refine List.map_congr_left fun i hi => ?_
@@ -416,18 +414,14 @@ private theorem quasi_enc : Quasi (scale enc t) (fun a => enc a) enc encBits := 
   all_goals simp only [scale, pow_zero]; omega
 
 private theorem quasi_numbers
-    (ht : Quasi (scale enc t) (fun a => t (enc a).length) enc encUnary) :
+    (ht : Quasi (scale enc t) (fun a => t (enc a).length) enc encNat) :
     Quasi (scale enc t) (numbers enc t) enc (encProd encNat encNat) := by
   have hT := two_le_scale enc t
   have hn : Quasi (scale enc t) (fun a => (enc a).length) enc encNat := by
     refine (quasi_enc enc t).comp hT ComputableInO.lengthNat 1 0 fun a => ?_
     simp only [scale, pow_zero]
     omega
-  have htn : Quasi (scale enc t) (fun a => t (enc a).length) enc encNat := by
-    refine ht.comp hT ComputableInO.unaryToNat 1 0 fun a => ?_
-    simp only [scale, pow_zero]
-    omega
-  exact htn.prod hT hn
+  exact ht.prod hT hn
 
 private theorem length_numbers_le (a : α) :
     (encProd encNat encNat (numbers enc t a)).length + 1 ≤ 8 * Nat.log 2 (scale enc t a) ^ 1 := by
@@ -446,7 +440,7 @@ clause numbers `O(T log³ T)`. -/
 private theorem timeBits_add_size_le (K c : ℕ) (a : α) {i : ℕ}
     (hi : i ≤ c * (scale enc t a * Nat.log 2 (scale enc t a) ^ 3)) :
     timeBits K (numbers enc t a) + i.size + 1 ≤
-      (K + c.size + 11) * Nat.log 2 (scale enc t a) := by
+      (K + c.size + 12) * Nat.log 2 (scale enc t a) := by
   have hlog := one_le_log (two_le_scale enc t) a
   have hsize := size_scale_le enc t a
   have h1 : max (t (enc a).length).size ((enc a).length + 2).size ≤ (scale enc t a).size :=
@@ -455,15 +449,13 @@ private theorem timeBits_add_size_le (K c : ℕ) (a : α) {i : ℕ}
     refine hi.trans (Nat.mul_le_mul_left c ?_)
     rw [pow_succ' (scale enc t a) 3]
     exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.log_le_self _ _) 3)
-  have h3 : c * scale enc t a ^ 4 < 2 ^ (c.size + (scale enc t a).size * 4) := by
-    rw [pow_add, pow_mul]
-    exact Nat.mul_lt_mul_of_lt_of_le (Nat.lt_size_self c)
-      (Nat.pow_le_pow_left (Nat.lt_size_self _).le 4) (Nat.pow_pos (Nat.two_pow_pos _))
-  have h4 : i.size ≤ c.size + (scale enc t a).size * 4 := Nat.size_le.2 (h2.trans_lt h3)
+  have h3 : i.size ≤ c.size + (4 * (scale enc t a).size + 1) :=
+    (Nat.size_le_size h2).trans
+      ((Nat.size_mul_le _ _).trans (Nat.add_le_add_left (Nat.size_pow_le _ _) _))
   have := Nat.le_mul_of_pos_right K hlog
   have := Nat.le_mul_of_pos_right c.size hlog
-  have e : (K + c.size + 11) * Nat.log 2 (scale enc t a) = K * Nat.log 2 (scale enc t a) +
-      c.size * Nat.log 2 (scale enc t a) + 11 * Nat.log 2 (scale enc t a) := by ring
+  have e : (K + c.size + 12) * Nat.log 2 (scale enc t a) = K * Nat.log 2 (scale enc t a) +
+      c.size * Nat.log 2 (scale enc t a) + 12 * Nat.log 2 (scale enc t a) := by ring
   unfold timeBits numbers
   dsimp only
   omega
@@ -476,7 +468,7 @@ from number `i v`, for `i` and `m` computed in polynomial time from `v = (t n, n
 private theorem quasi_counter (K c : ℕ) {F : (ℕ × ℕ) × Option Bool → Clause ℕ}
     (hF : ComputableInPolyTime F (encProd (encProd encUnary encNat) (encSilentOption encBool))
       (encClause encNat))
-    (ht : Quasi (scale enc t) (fun a => t (enc a).length) enc encUnary)
+    (ht : Quasi (scale enc t) (fun a => t (enc a).length) enc encNat)
     {i m : ℕ × ℕ → ℕ} (hi : ComputableInPolyTime i (encProd encNat encNat) encNat)
     (hm : ComputableInPolyTime m (encProd encNat encNat) encNat)
     (hle : ∀ a, i (numbers enc t a) + m (numbers enc t a) ≤
@@ -494,7 +486,7 @@ private theorem quasi_counter (K c : ℕ) {F : (ℕ × ℕ) × Option Bool → C
   have hone : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := const 1
   have hnone : ComputableInPolyTime (fun _ : Bool => (none : Option Bool)) encBool
       (encSilentOption encBool) := const none
-  refine (h0.replicate hT c 3 hm').of_stretch hT hF hone hnone (c + 1) (K + c.size + 11)
+  refine (h0.replicate hT c 3 hm').of_stretch hT hF hone hnone (c + 1) (K + c.size + 12)
     (fun a => ?_) fun a => ?_
   · have := hm' a
     have : 0 < scale enc t a * Nat.log 2 (scale enc t a) ^ 3 :=
@@ -510,7 +502,7 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
     (hMAXI : ∀ a, (enc a).length ≤ (Layout.mk k S (timeBits K (numbers enc t a))).MAXI)
     (hlen : ∀ a, 2 ^ (Layout.mk k S (timeBits K (numbers enc t a))).addressBits D.pairs.length ≤
       c * (scale enc t a * Nat.log 2 (scale enc t a) ^ 3))
-    (ht : Quasi (scale enc t) (fun a => t (enc a).length) enc encUnary) :
+    (ht : Quasi (scale enc t) (fun a => t (enc a).length) enc encNat) :
     Quasi (scale enc t)
       (fun a => (Layout.mk k S (timeBits K (numbers enc t a))).formula D ((enc a)[·]?))
       enc encCNF := by
@@ -551,7 +543,7 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
     ((quasi_numbers enc t ht).comp_polyTime hT ((polyTime_timeBits K).prod hP) 8 1
       (length_numbers_le enc t)).prod hT
       ((quasi_enc enc t).comp_linear ComputableInDegree.bitsToList.inO_one)
-  have hB := h0.of_stretch hT hF hw hsome 1 (K + c.size + 11)
+  have hB := h0.of_stretch hT hF hw hsome 1 (K + c.size + 12)
     (fun a => by
       have h1 : (enc a).length + 1 ≤ scale enc t a := by unfold scale; omega
       rw [Nat.one_mul]
@@ -572,15 +564,16 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
 
 end
 
-/-- **Quasi-linear Cook–Levin in quasi-linear time** ([van Melkebeek, Lemma 2.2][VanMelkebeek2007]
-for `k = 1`; see the module docstring for the differences). Let `H` be in nondeterministic time
-`O(t n)`, let `T = t n + n + 2`, and let `t n` be computable in unary from an instance whose
-encoding has length `n` within time and space `O(T log ^ e T)`. Then `H` reduces to `ThreeSAT` by a
-map computable within time and space `O(T log ^ d T)` for some `d`, whose formulas have clauses of
-three literals, `O(T log³ T)` clauses and variables. -/
+/-- **The quasi-linear Cook–Levin formula is written in quasi-linear time.** A step after
+[van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma, whose machines have random
+access (see the module docstring). Let `H` be in nondeterministic time `O(t n)` on the multi-tape
+machines of this library, let `T = t n + n + 2`, and let `t n` be computable in binary from an
+instance whose encoding has length `n` within time and space `O(T log ^ e T)`. Then `H` reduces to
+`ThreeSAT` by a map computable within time and space `O(T log ^ d T)` for some `d`, whose formulas
+have clauses of three literals, `O(T log³ T)` clauses and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc t) {e : ℕ}
-    (ht : ComputableInO (fun a => t (enc a).length) enc encUnary
+    (ht : ComputableInO (fun a => t (enc a).length) enc encNat
       (fun a => (t (enc a).length + (enc a).length + 2) *
         Nat.log 2 (t (enc a).length + (enc a).length + 2) ^ e)
       fun a => (t (enc a).length + (enc a).length + 2) *
@@ -609,9 +602,10 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ Lis
   exact ⟨hsat.trans ⟨fun hs => ⟨fun d hd => (Layout.length_of_mem_formula _ _ _ hd).le, hs⟩,
     And.right⟩, hl, hv, fun d hd => Layout.length_of_mem_formula _ _ _ hd⟩
 
-/-- **Nondeterministic linear time reduces to 3SAT in quasi-linear time**
-([van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, on multi-tape machines): a problem in
-nondeterministic time `O(n)` reduces to `ThreeSAT` by a map computable within time and space
+/-- **Multi-tape nondeterministic linear time reduces to 3SAT in quasi-linear time.** A step after
+[van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma, whose machines have random
+access (see the module docstring): a problem in nondeterministic time `O(n)` on the multi-tape
+machines of this library reduces to `ThreeSAT` by a map computable within time and space
 `O(n log ^ d n)` for some `d`, whose formulas have clauses of three literals, `O(n log³ n)` clauses
 and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ List Bool}
@@ -626,12 +620,12 @@ public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ 
           (∀ d ∈ f a, ∀ l ∈ d, l.1 < c * n * Nat.log 2 n ^ 3) ∧ ∀ d ∈ f a, d.length = 3 := by
   have henc : ComputableInO (fun a => enc a) enc encBits (fun a => (enc a).length)
       fun a => (enc a).length := ComputableInO.of_eq fun _ => rfl
-  have ht : ComputableInO (fun a => (enc a).length) enc encUnary
+  have ht : ComputableInO (fun a => (enc a).length) enc encNat
       (fun a => ((enc a).length + (enc a).length + 2) *
         Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 0)
       fun a => ((enc a).length + (enc a).length + 2) *
         Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 0 :=
-    (ComputableInO.lengthUnary.comp henc).mono 2 (fun a => by simp only [pow_zero]; omega)
+    (ComputableInO.lengthNat.comp henc).mono 2 (fun a => by simp only [pow_zero]; omega)
       fun a => by simp only [pow_zero]; omega
   obtain ⟨c, d, f, hf, h⟩ := exists_cnf_quasilinear_of_mem_NTIME (t := fun n => n) hH ht
   -- `log (2 n + 2) ≤ 2 log (n + 2)`

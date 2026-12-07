@@ -199,6 +199,8 @@ The original source's formula-size measure is not automatically encoded bit leng
   `O(T log³ T)` clauses and variables. For a time bound computable in quasi-linear time the formula
   is also written in quasi-linear time, `exists_cnf_quasilinear_of_mem_NTIME` in
   [GenerationTime.lean](../CslibFrontier/Computability/Complexity/CookLevin/Quasilinear/GenerationTime.lean).
+  This is on the library's multi-tape machines, and does not cover the random-access machines of
+  van Melkebeek's Lemma 2.2.
   [#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)
   records what fine-grained consumers still need; none of these theorems settles the SAT
   time–space claim in Chapter 5.

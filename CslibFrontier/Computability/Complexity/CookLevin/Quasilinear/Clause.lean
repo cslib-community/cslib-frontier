@@ -211,9 +211,6 @@ theorem clauseAt_getElem?_eq_none {x : List Bool} {i : ℕ}
             refine Nat.div_lt_of_lt_mul ?_
             rw [inSymStart, ← countAt_index] at hi
             omega
-          have := Nat.mod_le q Λ.MAXI
-          have h0 : 0 < Λ.MAXI := by omega
-          have := Nat.mod_lt q h0
           omega
         · have : 4 * Λ.MAXI + x.length ≤ q := by
             rw [hq, Nat.le_div_iff_mul_le hG, Nat.mul_comm, Nat.mul_add]
