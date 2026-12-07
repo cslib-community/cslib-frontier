@@ -433,7 +433,7 @@ private theorem IsProof.append {V R : Type*} [DecidableEq V] [CommRing R] [Decid
   | weaken _ hmem hsub ih => exact ih.weaken (List.mem_append_left _ hmem) hsub
   | scaleContract hγ _ hmem ih => exact ih.scaleContract hγ (List.mem_append_left _ hmem)
 
-private theorem LinEq.lit_injective {V R : Type*} [DecidableEq V] [CommRing R] [Nontrivial R]
+private theorem LinEq.lit_injective {V R : Type*} [CommRing R] [Nontrivial R]
     {w v : V} {b b' : Bool} (h : (LinEq.lit w b : LinEq V R) = LinEq.lit v b') :
     w = v ∧ b = b' := by
   have hcoeff := congrArg LinEq.coeff h
@@ -523,8 +523,6 @@ theorem toResLin_of_resolution {V R : Type*} [DecidableEq V] [CommRing R] [Decid
 /-! ### Part 2: Polynomial-size `Res(⊕)` refutations of Tseitin formulas -/
 
 section ResXorTseitin
-
-local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
 
 /-- Linear equation `∑_{e ∈ S} x_e + (if b then 1 else 0) = 0` over `ZMod 2`. -/
 private noncomputable def parityLinEq {E : Type*} (S : Finset E) (b : Bool) :
@@ -656,7 +654,6 @@ private theorem resXor_parityOnEq_step {E : Type*} [DecidableEq E]
     simpa [hSumLit] using h
   refine ⟨_, hStep2.simplify zmod2_one_ne_zero List.mem_cons_self, List.mem_cons_self, ?_⟩
   simp only [lsBase, List.length_cons, List.length_append]
-  omega
 
 /-- From any context `K` and a `Res(⊕)` derivation where every wrong assignment `τ` on `S`
 yields `K ∪ (Clause.exclude S τ).toLinClause ∈ Γ`, derive `insert (parityLinEq S b) K` in at most
@@ -695,7 +692,8 @@ private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
         simp [haA, hpar]
       have hmem := hK A (hAS.trans (Finset.subset_insert a S)) hpar'
       have heq := insert_lit_union_exclude (a := a) (S := S) (fun i => decide (i ∈ A)) K
-      simpa [haA] using heq.symm ▸ hmem
+      rw [← heq] at hmem
+      simpa [haA] using hmem
     have hK₁ : ∀ A ⊆ S, parityOn S (fun i => decide (i ∈ A)) ≠ !b →
         insert (LinEq.lit a false) K ∪
           clauseToLinClause (Clause.exclude S fun i => decide (i ∈ A)) ∈ Γ := by
@@ -710,8 +708,8 @@ private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
       have hmem := hK (insert a A) (Finset.insert_subset_insert a hAS) hpar'
       have hcongr := clauseToLinClause_exclude_congr (R := ZMod 2) S hfg
       have heq := insert_lit_union_exclude (a := a) (S := S) (fun i => decide (i ∈ insert a A)) K
-      rw [← hcongr]
-      simpa using heq.symm ▸ hmem
+      rw [← heq, hcongr] at hmem
+      simpa using hmem
     obtain ⟨ls₀, hls₀, hm₀, hlen₀⟩ := ih b (insert (LinEq.lit a true) K) hK₀
     obtain ⟨ls₁, hls₁, hm₁, hlen₁⟩ := ih (!b) (insert (LinEq.lit a false) K) hK₁
     obtain ⟨ls, hls, hm, hlen⟩ := resXor_parityOnEq_step ha b K hls₀ hls₁ hm₀ hm₁
@@ -1183,7 +1181,7 @@ private theorem evalIntModP_eq_zero_of_scale {n p : ℕ} [Fact p.Prime] {c₁ c�
     {u v : Option (Fin n) → ℤ} {σ : Fin n → Bool}
     (hint : ∀ k, c₁ * v k = c₂ * u k) (hnd : ¬ (p ∣ c₁.natAbs))
     (hu : evalIntModP p σ u = 0) : evalIntModP p σ v = 0 :=
-  evalIntModP_eq_zero_of_linComb (c₂ := 0) (u₂ := u)
+  evalIntModP_eq_zero_of_linComb (Δ := c₁) (c₁ := c₂) (c₂ := 0) (u₁ := u) (u₂ := u)
     (fun k => by rw [hint k, zero_mul, add_zero]) hnd hu hu
 
 /-- **Exact Cramer `2 × 2` integer-combination lemma:** if `e = α • e₁ + β • e₂` over `ℚ`, then
@@ -1223,8 +1221,11 @@ private theorem exists_cramer_pivot {n : ℕ} {e₁ e₂ : LinEq (Fin n) ℚ} (�
     refine ⟨Δ.natAbs, Int.natAbs_pos.mpr hΔ, ?_,
       fun p _ hnd σ h1 h2 => evalIntModP_eq_zero_of_linComb hint_id hnd h1 h2⟩
     have htri : Δ.natAbs ≤ (u₁ i).natAbs * (u₂ j).natAbs + (u₁ j).natAbs * (u₂ i).natAbs := by
-      simpa only [Δ, Int.natAbs_mul, Int.natAbs_neg] using
-        (sub_eq_add_neg (u₁ i * u₂ j) (u₁ j * u₂ i) ▸ Int.natAbs_add_le _ _)
+      have hsub : Δ = u₁ i * u₂ j + -(u₁ j * u₂ i) := sub_eq_add_neg _ _
+      rw [hsub]
+      simpa only [Int.natAbs_mul, Int.natAbs_neg] using
+        Int.natAbs_add_le (u₁ i * u₂ j) (-(u₁ j * u₂ i))
+    dsimp only [u₁, u₂] at htri
     have ha := Nat.mul_lt_mul'' (clearVec_natAbs_lt e₁ i) (clearVec_natAbs_lt e₂ j)
     have hb := Nat.mul_lt_mul'' (clearVec_natAbs_lt e₁ j) (clearVec_natAbs_lt e₂ i)
     have hpow : 2 * (2 ^ linEqBitSize e₁ * 2 ^ linEqBitSize e₂) =
@@ -1361,7 +1362,7 @@ private theorem badProd_mul_lt {B d k S : ℕ}
     (hB : B < 2 ^ (k * (1 + 2 * S) + 1)) (hd : d < 2 ^ (1 + 2 * S)) :
     B * d < 2 ^ ((k + 1) * (1 + 2 * S) + 1) := by
   have hmul : B * d < 2 ^ (k * (1 + 2 * S) + 1) * 2 ^ (1 + 2 * S) :=
-    Nat.mul_lt_mul_of_lt_of_le' hB hd.le (by positivity)
+    Nat.mul_lt_mul'' hB hd
   rw [← pow_add] at hmul
   rwa [show k * (1 + 2 * S) + 1 + (1 + 2 * S) = (k + 1) * (1 + 2 * S) + 1 by ring] at hmul
 
@@ -1494,7 +1495,7 @@ private theorem exists_badProd_unannotated {n : ℕ} {ls : List (LinClause (Fin 
     intro hS
     have hS₀ : proofBitSize ls₀ ≤ S := proofBitSize_tail_le hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih hS₀
-    obtain ⟨d, hdpos, hdlt, hd⟩ := exists_scale_pivot (e := e)
+    obtain ⟨d, hdpos, hdlt, hd⟩ := exists_scale_pivot (e := e) (γ := γ)
       (fun h0 => one_ne_zero (hγ 1 (by simp [h0])))
     have hge_le := (linEqBitSize_le_proofBitSize hmem (Finset.mem_insert_self (γ • e) C)).trans hS₀
     refine badProd_cons_mul hBpos hBlt hB hdpos

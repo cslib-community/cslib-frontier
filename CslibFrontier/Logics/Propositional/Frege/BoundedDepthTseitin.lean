@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Logics.Propositional.Frege.CarrySave
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.VecNotation
@@ -773,7 +774,10 @@ private theorem not_both_countEdge_vEdges {n : ℕ} {σ : CountEdge (2 * n + 1) 
     ¬ (σ (countEdgeOfNe r c (Fin.ne_of_lt hrc)) = true ∧
       evalList σ (if 0 < r.val then vEdges n (r.val - 1) c else []) = true) :=
   not_both_edge_evalList hatMost (countEdgeOfNe_incident_right _)
-    (fun _ he => by split_ifs at he; exact vEdges_incident he; cases he)
+    (fun _ he => by
+      split_ifs at he
+      · exact vEdges_incident he
+      · cases he)
     (not_mem_vEdges_self hrc)
 
 private theorem exists_countEdgeOfNe_of_incident {n : ℕ} {u : Fin (2 * n + 1)}
@@ -894,7 +898,8 @@ private theorem parityOn_gridEnds_evalList {n : ℕ} {σ : CountEdge (2 * n + 1)
       (fun e => evalList σ (gridEdgeList n e)) = gridCharge n v := by
   rcases v with ⟨r, c⟩
   rw [parityOn_gridEnds_eq]
-  simp only [gridEdgeList, ite_evalList_hEdges, ite_evalList_vEdges, evalList_ite_nil]
+  simp only [gridEdgeList, dite_eq_ite, ite_evalList_hEdges, ite_evalList_vEdges]
+  simp only [evalList_ite_nil]
   rcases lt_trichotomy r.val c.val with hrc | hrc | hrc
   · have hc0 : 0 < c.val := by omega
     have hne : r ≠ c := Fin.ne_of_lt hrc
@@ -904,7 +909,7 @@ private theorem parityOn_gridEnds_evalList {n : ℕ} {σ : CountEdge (2 * n + 1)
     have hnotB := not_both_countEdge_vEdges hatMost hrc
     cases hx : σ (countEdgeOfNe r c hne) <;> cases hA : evalList σ (hEdges n r c.val) <;>
       cases hB : evalList σ (if 0 < r.val then vEdges n (r.val - 1) c else []) <;>
-      simp [hx, hA, hB] at hnotA hnotB ⊢
+      (rw [hA] at hnotA; rw [hB] at hnotB; simp [hx] at hnotA hnotB ⊢)
   · obtain rfl : r = c := Fin.ext hrc
     rw [evalList_hEdges_pred_eq_false σ le_rfl, vEdges_of_ge le_rfl, evalList_nil]
     simp only [Bool.false_xor, Bool.xor_false, gridCharge, decide_true]
@@ -986,7 +991,8 @@ private theorem parityOn_grid3Ends_evalList {n : ℕ} {σ : CountEdge (2 * n + 1
   rw [parityOn_grid3Ends_eq]
   cases b
   · -- Horizontal node `(r, c, false)`
-    simp only [grid3EdgeList, gridEdgeList, ite_evalList_hEdges, evalList_ite_nil]
+    simp only [grid3EdgeList, gridEdgeList, dite_eq_ite, ite_evalList_hEdges]
+    simp only [evalList_ite_nil]
     rcases lt_trichotomy r.val c.val with hrc | hrc | hrc
     · have hc0 : 0 < c.val := by omega
       have hne : r ≠ c := Fin.ne_of_lt hrc
@@ -998,27 +1004,29 @@ private theorem parityOn_grid3Ends_evalList {n : ℕ} {σ : CountEdge (2 * n + 1
     · obtain rfl : r = c := Fin.ext hrc
       rw [evalList_hEdges_pred_eq_false σ le_rfl]
       simp only [Bool.false_xor, grid3Charge, and_self, decide_true, lt_irrefl, ↓reduceDIte,
-        true_and, dite_eq_ite]
+        true_and]
       exact diag_xor_evalList_eq_true hatMost r (hdiag ⟨rfl, rfl⟩)
     · have hne : r ≠ c := Fin.ne_of_gt hrc
       rw [evalList_hEdges_pred_eq_false σ hrc.le, hEdges_of_gt hrc, evalList_nil]
-      simp [grid3Charge, hne, show ¬ r.val < c.val by omega, show r.val ≠ c.val by omega]
+      simp [grid3Charge, hne, show ¬ r.val < c.val by omega, show r.val ≠ c.val by omega,
+        evalList_nil]
   · -- Vertical node `(r, c, true)`
     dsimp only
     rw [show grid3Charge n (r, c, true) = false by simp [grid3Charge]]
-    simp only [grid3EdgeList, gridEdgeList, ite_evalList_vEdges, evalList_ite_nil]
+    simp only [grid3EdgeList, gridEdgeList, dite_eq_ite, ite_evalList_vEdges]
+    simp only [evalList_ite_nil]
     rcases lt_trichotomy r.val c.val with hrc | hrc | hrc
     · have hne : r ≠ c := Fin.ne_of_lt hrc
       simp only [vEdges_step hrc, hrc, ↓reduceDIte, evalList_cons, evalList_nil, Bool.or_false]
       have hnotB := not_both_countEdge_vEdges hatMost hrc
       cases hx : σ (countEdgeOfNe r c hne) <;>
         cases hB : evalList σ (if 0 < r.val then vEdges n (r.val - 1) c else []) <;>
-        simp [hx, hB] at hnotB ⊢
+        (rw [hB] at hnotB; simp [hx] at hnotB ⊢)
     · obtain rfl : r = c := Fin.ext hrc
       rw [vEdges_of_ge le_rfl, evalList_nil, Bool.xor_false]
-      simp only [lt_irrefl, ↓reduceDIte, true_and, dite_eq_ite, Bool.xor_self]
+      simp only [lt_irrefl, ↓reduceDIte, true_and, Bool.xor_self]
     · rw [evalList_vEdges_pred_eq_false σ hrc, vEdges_of_ge hrc.le, evalList_nil]
-      simp [show ¬ r.val < c.val by omega, show r.val ≠ c.val by omega]
+      simp [show ¬ r.val < c.val by omega, show r.val ≠ c.val by omega, evalList_nil]
 
 /-! ### Part 4: Unbounded-fan-in `DMFrege` substitution and exact `d + 2` lower bounds -/
 
@@ -1063,13 +1071,19 @@ private theorem depth_dmSubst_le {α β : Type*} (g : α → DMFormula β) (k : 
     (hg : ∀ a, (g a).depth ≤ k) : ∀ f : DMFormula α, (dmSubst g f).depth ≤ f.depth + k
   | .lit v b => by cases b <;> simp [dmSubst, hg v]
   | .or [] => by simp [dmSubst]
-  | .or (a :: fs) =>
-    (DMFormula.depth_or_le (listDepth_map_dmSubst_le g k (a :: fs)
-      fun x hx => depth_dmSubst_le g k hg x)).trans (by rw [DMFormula.depth_or_cons]; omega)
+  | .or (a :: fs) => by
+    rw [dmSubst]
+    refine (DMFormula.depth_or_le (listDepth_map_dmSubst_le g k (a :: fs)
+      fun x hx => depth_dmSubst_le g k hg x)).trans ?_
+    rw [DMFormula.depth_or_cons]
+    omega
   | .and [] => by simp [dmSubst]
-  | .and (a :: fs) =>
-    (DMFormula.depth_and_le (listDepth_map_dmSubst_le g k (a :: fs)
-      fun x hx => depth_dmSubst_le g k hg x)).trans (by rw [DMFormula.depth_and_cons]; omega)
+  | .and (a :: fs) => by
+    rw [dmSubst]
+    refine (DMFormula.depth_and_le (listDepth_map_dmSubst_le g k (a :: fs)
+      fun x hx => depth_dmSubst_le g k hg x)).trans ?_
+    rw [DMFormula.depth_and_cons]
+    omega
 
 private theorem dmSubst_neg {α β : Type*} (g : α → DMFormula β) :
     ∀ f : DMFormula α, dmSubst g f.neg = (dmSubst g f).neg
@@ -1104,7 +1118,8 @@ private theorem dmProof_append {V : Type*} {Γ L₁ L₂ : List (DMFormula V)}
 private theorem dm_depth_and_map_lit_le_one {V : Type*} (ls : List V) (b : Bool) :
     (DMFormula.and (ls.map fun e => DMFormula.lit e b)).depth ≤ 1 :=
   DMFormula.depth_and_le fun x hx => by
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact le_rfl
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+    simp
 
 private theorem dm_depth_or_le_succ {V : Type*} {d : ℕ} (l : List (DMFormula V))
     (hl : ∀ x ∈ l, x.depth ≤ d) : (DMFormula.or l).depth ≤ d + 1 :=
@@ -1264,10 +1279,11 @@ private theorem dm_derives_base_clause {n : ℕ} (P negs : List (CountEdge (2 * 
   rcases hcase with ⟨a, haN, haP⟩ | ⟨a, haN, b, hbN, hab, u, hau, hbu⟩ | ⟨u, huP⟩
   · -- Case A: complementary literal `a ∈ P ∩ negs`
     refine dm_weaken_single (.excludedMiddle (.lit a true) .nil) (fun x hx => ?_) htarget_dep
-      (hdep_pair _ _ rfl rfl) (by
-        have h3 : (DMFormula.or [.lit a true, .lit a false]).subSize = 3 := by simp
+      (hdep_pair _ _ (by simp) (by simp)) (by
+        have h3 : (DMFormula.or [.lit a true, (DMFormula.lit a true).neg]).subSize = 3 := by simp
+        change target.subSize + _ ≤ _
         omega)
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false, DMFormula.neg_lit, Bool.not_true] at hx
     rcases hx with rfl | rfl
     · exact List.mem_append_left _ (List.mem_map_of_mem haP)
     · exact List.mem_append_right _ (List.mem_map_of_mem haN)
@@ -1283,9 +1299,10 @@ private theorem dm_derives_base_clause {n : ℕ} (P negs : List (CountEdge (2 * 
           .lit (countEdgeOfNe u v₂ h₂) false] ∈ Γ :=
         CountTwo.DMFrege.mem_countTwoHypotheses.mpr (Or.inr ⟨u, v₁, v₂, hlt, h₁, h₂, rfl⟩)
       refine dm_weaken_single (.hyp .nil hhyp) (fun x hx => ?_) htarget_dep
-        (hdep_pair _ _ rfl rfl) (by
+        (hdep_pair _ _ (by simp) (by simp)) (by
           have h3 : (DMFormula.or [.lit (countEdgeOfNe u v₁ h₁) false,
               .lit (countEdgeOfNe u v₂ h₂) false]).subSize = 3 := by simp
+          change target.subSize + _ ≤ _
           omega)
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
       rcases hx with rfl | rfl
@@ -1315,11 +1332,12 @@ private theorem dm_derives_base_clause {n : ℕ} (P negs : List (CountEdge (2 * 
           List.eq_replicate_iff.mpr ⟨List.length_map .., fun y hy => by
             obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hy
             obtain ⟨_, _, rfl⟩ := hal_mem x hx
-            rfl⟩
+            simp⟩
         rw [hmap, List.sum_replicate, smul_eq_mul, mul_one]
       have hlen : al.length ≤ 2 * n + 1 := (List.length_filterMap_le _ _).trans (by simp)
       omega
-    refine dm_weaken_single (.hyp .nil hhyp) (fun x hx => ?_) htarget_dep hal_dep (by omega)
+    refine dm_weaken_single (.hyp .nil hhyp) (fun x hx => ?_) htarget_dep hal_dep
+      (by change target.subSize + _ ≤ _; omega)
     obtain ⟨v, h, rfl⟩ := hal_mem x hx
     exact List.mem_append_left _ (List.mem_map_of_mem (huP v h))
 
@@ -1416,7 +1434,7 @@ private theorem dm_derives_and_or {n : ℕ} (P : List (CountEdge (2 * n + 1))) :
         tauto
     refine ⟨target :: conjLine :: Lall, hfinal, List.mem_cons_self .., fun f hf => ?_, ?_⟩
     · rcases List.mem_cons.mp hf with rfl | hf1
-      · exact dm_depth_or_le_succ _ (dm_depth_clause_side_le_one P negs (ns :: rest))
+      · exact dm_depth_or_le_succ _ fun _ hx => dm_depth_clause_side_le_one P negs (ns :: rest) hx
       · refine (List.mem_cons.mp hf1).elim (fun h => h ▸ dm_depth_or_le_succ _ fun x hx =>
           (List.mem_cons.mp hx).elim (fun h' => h' ▸ dm_depth_and_map_lit_le_one ns false)
             (dm_depth_clause_side_le_one P negs rest)) (hdepAll f)
@@ -1425,28 +1443,25 @@ private theorem dm_derives_and_or {n : ℕ} (P : List (CountEdge (2 * n + 1))) :
       set K' := 4 * (P.length + negs.length + (rest.length + 1) * (M + 1) + (2 * n + 1) + 4) + 16
       set S0 := 2 + P.length + negs.length + (rest.length + 1) * (M + 1)
       set R := (2 * M + 2) ^ rest.length * K'
-      have hsub_c : conjLine.subSize ≤ S0 := by
-        simp only [conjLine, S0, DMFormula.subSize_or, List.map_cons, List.sum_cons,
-          subSize_and_map_lit, Nat.add_mul, one_mul]
+      have hsub_ct : conjLine.subSize ≤ S0 ∧ target.subSize ≤ S0 := by
+        simp only [conjLine, target, S0, DMFormula.subSize_or, List.map_append, List.sum_append,
+          List.map_map, List.map_cons, List.sum_cons, subSize_and_map_lit, sum_map_subSize_lit,
+          Nat.add_mul, one_mul]
         omega
-      have hsub_t : target.subSize ≤ S0 := by
-        simp only [target, S0, DMFormula.subSize_or, List.map_append, List.sum_append, List.map_map,
-          List.map_cons, List.sum_cons, subSize_and_map_lit, sum_map_subSize_lit, Nat.add_mul,
-          one_mul]
-        omega
-      have hK_le : K ≤ K' := by
-        simp only [K, K', Nat.add_mul, one_mul]
-        omega
-      have hS0_le : 2 + P.length + negs.length + (rest.length * (M + 1) + 1) ≤ S0 := by
-        simp only [S0, Nat.add_mul, one_mul]
+      have hKS : K ≤ K' ∧ 2 + P.length + negs.length + (rest.length * (M + 1) + 1) ≤ S0 := by
+        simp only [K, K', S0, Nat.add_mul, one_mul]
         omega
       have hS0_R : S0 ≤ R :=
         (by dsimp only [S0, K']; omega : S0 ≤ K').trans
           (Nat.le_mul_of_pos_left K' (Nat.one_le_pow _ _ (by omega)))
       have hLall_le : (Lall.map DMFormula.subSize).sum ≤ M * (R + S0) :=
-        hszAll.trans (Nat.mul_le_mul hns_len (Nat.add_le_add (Nat.mul_le_mul_left _ hK_le) hS0_le))
+        hszAll.trans (Nat.mul_le_mul hns_len (Nat.add_le_add (Nat.mul_le_mul_left _ hKS.1) hKS.2))
       rw [pow_succ', Nat.mul_assoc]
-      nlinarith [hsub_t, hsub_c, hLall_le, hS0_R]
+      calc target.subSize + (conjLine.subSize + (Lall.map DMFormula.subSize).sum)
+          ≤ S0 + (S0 + M * (R + S0)) := by omega
+        _ = M * R + (M + 2) * S0 := by ring
+        _ ≤ M * R + (M + 2) * R := Nat.add_le_add_left (Nat.mul_le_mul_left (M + 2) hS0_R) _
+        _ = (2 * M + 2) * R := by ring
 
 private theorem dm_depth_or_le_one {V : Type*} (l : List (DMFormula V))
     (hl : ∀ x ∈ l, x.depth = 0) : (DMFormula.or l).depth ≤ 1 :=
@@ -1584,9 +1599,9 @@ private theorem depth_dmSubst_ofClause_le_two {E : Type*} {n : ℕ}
   obtain ⟨⟨e, b⟩, _, rfl⟩ := List.mem_map.mp hy
   cases b
   · rw [dmSubst, DMFormula.depth_neg]
-    exact dm_depth_or_le_one _ fun z hz => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hz; rfl
+    exact dm_depth_or_le_one _ fun z hz => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hz; simp
   · rw [dmSubst]
-    exact dm_depth_or_le_one _ fun z hz => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hz; rfl
+    exact dm_depth_or_le_one _ fun z hz => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hz; simp
 
 private theorem sum_map_subSize_and_neg {E : Type*} {n : ℕ}
     (edgeList : E → List (CountEdge (2 * n + 1)))
@@ -1698,9 +1713,9 @@ private theorem dm_derives_clause_of_choice {E : Type*} {n k : ℕ}
   let P : List (CountEdge (2 * n + 1)) := (posE.map edgeList).flatten
   let Ns : List (List (CountEdge (2 * n + 1))) := negE.map edgeList
   have hneg_k : negE.length ≤ k :=
-    (List.length_map _ ▸ List.length_filter_le _ _).trans hc0_len
+    (List.length_map _).trans_le ((List.length_filter_le _ _).trans hc0_len)
   have hpos_k : posE.length ≤ k :=
-    (List.length_map _ ▸ List.length_filter_le _ _).trans hc0_len
+    (List.length_map _).trans_le ((List.length_filter_le _ _).trans hc0_len)
   have hNs_len : Ns.length ≤ k := (List.length_map _).trans_le hneg_k
   have hBs_len : Bs.length ≤ k := (List.length_map _).trans_le hpos_k
   have hP_len : P.length ≤ k * (2 * n + 1) := by
@@ -1724,9 +1739,7 @@ private theorem dm_derives_clause_of_choice {E : Type*} {n k : ℕ}
       obtain ⟨e, _, rfl⟩ := List.mem_map.mp hls
       exact hlen e) hchoice
   have hP_flat : Bs.flatten = P.map (fun x => DMFormula.lit x true) := by
-    dsimp only [Bs, P]
-    rw [List.map_flatten, List.map_map]
-    rfl
+    simp only [Bs, P, List.map_flatten, List.map_map, Function.comp_def]
   let side := Ns.map (fun ls => DMFormula.and (ls.map fun x => DMFormula.lit x false))
   have hside_dep : ∀ x ∈ side, x.depth ≤ 1 := fun x hx => by
     obtain ⟨ls, _, rfl⟩ := List.mem_map.mp hx
@@ -1738,7 +1751,7 @@ private theorem dm_derives_clause_of_choice {E : Type*} {n k : ℕ}
     (fun B hB x hx => by
       obtain ⟨e, _, rfl⟩ := List.mem_map.mp hB
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-      rfl)
+      simp)
     L0 hL0 hmem0' hdep0
   let goal := dmSubst g (DMFormula.ofClause c0)
   have hfinal : PHP.DMFrege.IsProof (CountTwo.DMFrege.countTwoHypotheses n) (goal :: L1) := by
@@ -1925,7 +1938,7 @@ private theorem dm_tseitin_lb_of_routing {E V : ℕ → Type}
   have hg_dep : ∀ e, (g e).depth ≤ 1 := fun e =>
     dm_depth_or_le_one _ fun y hy => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
-      rfl
+      simp
   have hg_sub : ∀ e, (g e).subSize ≤ 2 * n + 2 := fun e => by
     simp only [g, DMFormula.subSize_or, List.map_map, sum_map_subSize_lit]
     have := hlen n e
@@ -1993,7 +2006,7 @@ private theorem dm_tseitin_lb_of_routing {E V : ℕ → Type}
         have h9 : 900 * (C_V * 16 ^ k * (k + 1)) ≤ 1000 * (C_V * 16 ^ k * (k + 1)) :=
           Nat.mul_le_mul_right _ (by decide)
         linarith only [h9]
-      omega
+      exact Nat.add_le_add this (by decide)
     have hsum_le : PHP.DMFrege.proofSize Lpre + (2 * n + 2) ≤ n ^ (degP + 2) :=
       calc PHP.DMFrege.proofSize Lpre + (2 * n + 2)
           ≤ (C_V * 16 ^ k * 900 * (k + 1) + 3) * n ^ (k + 3) := by
@@ -2255,7 +2268,7 @@ private theorem depth_mkOr_le {V : Type*} {fs : List (DMFormula V)} {k : ℕ}
 private theorem depth_substNorm_le {α β : Type*} (g : α → DMFormula β)
     (hg : ∀ a, (g a).depth ≤ 1) : ∀ f : DMFormula α, (substNorm g f).depth ≤ f.depth + 1
   | .lit v true => by rw [substNorm]; exact (hg v).trans (Nat.le_add_left ..)
-  | .lit v false => by rw [substNorm, DMFormula.depth_neg]; exact hg v
+  | .lit v false => by simp [substNorm, hg v]
   | .or [] => by simp [substNorm, DMFormula.mkOr, DMFormula.flattenOr]
   | .or (a :: fs) => by
     rw [substNorm]
@@ -2471,22 +2484,19 @@ private theorem exists_derivesInDepth_taut3 (k : ℕ) :
 
 private theorem eval_var {V : Type*} (σ : V → Bool) (v : V) : (var v).eval σ = σ v := rfl
 
-private theorem subst_var {α β : Type*} (f : α → Formula β) (a : α) :
-    Proposition.subst f (var a) = f a := rfl
+@[local simp] private theorem altDepth_var {V : Type*} (v : V) : Formula.altDepth (var v) = 0 := by
+  simp [Formula.altDepth, Formula.toDM]
 
-private theorem subst_bot {α β : Type*} (f : α → Formula β) :
-    Proposition.subst f (⊥ : Formula α) = ⊥ := rfl
-
-private theorem one_le_size {V : Type*} : ∀ φ : Formula V, 1 ≤ φ.size
-  | .atom _ | .falsum => le_rfl
-  | .and _ _ | .or _ _ | .imp _ _ => by simp [Proposition.size]
+@[local simp] private theorem altDepth_bot {V : Type*} : Formula.altDepth (⊥ : Formula V) = 0 := by
+  simp [Formula.altDepth, Formula.toDM]
 
 private theorem altDepth_eq_zero_of_size_eq_one {V : Type*} {φ : Formula V} (h : φ.size = 1) :
     Formula.altDepth φ = 0 := by
   cases φ with
-  | atom _ | falsum => rfl
+  | atom _ | falsum => simp [Formula.altDepth, Formula.toDM]
   | and a b | or a b | imp a b =>
-    have := one_le_size a; have := one_le_size b
+    have ha : 1 ≤ a.size := by cases a <;> simp [Proposition.size]
+    have hb : 1 ≤ b.size := by cases b <;> simp [Proposition.size]
     simp [Proposition.size] at h; omega
 
 private theorem altDepth_var_le_one {V : Type*} (v : V) : Formula.altDepth (var v) ≤ 1 := by
@@ -2563,7 +2573,7 @@ private theorem disjuncts_toDM_bigOr_depth_zero {V : Type*} (l : List V) :
     simp only [DMFormula.flattenOr, DMFormula.disjuncts, List.append_nil, List.singleton_append,
       List.mem_cons] at hx
     rcases hx with rfl | ht
-    · rfl
+    · simp
     · exact ih x ht
 
 private theorem altDepth_bigOr_le_one {V : Type*} (ls : List V) :
@@ -2604,8 +2614,7 @@ private theorem altDepth_or_le {V : Type*} (A B : Formula V) :
 private theorem altDepth_neg_le {V : Type*} (A : Formula V) :
     Formula.altDepth (Proposition.neg A) ≤ Formula.altDepth A + 1 := by
   have := altDepth_imp_le A ⊥
-  have hbot : Formula.altDepth (⊥ : Formula V) = 0 := rfl
-  rw [hbot, Nat.max_zero] at this
+  rw [altDepth_bot, Nat.max_zero] at this
   exact this
 
 private theorem derives_taut3_subst {V : Type*} {Γ : List (Formula V)} {D S M : ℕ}
@@ -2666,8 +2675,7 @@ private theorem derivesInDepth_edge_imp_not_edge {n D S : ℕ} (hD : 4 ≤ D)
       Formula.altDepth (imp (var a) (Proposition.neg (var b))) ≤ 2 := fun a b => by
     have h1' := altDepth_imp_le (var a) (Proposition.neg (var b))
     have h2' := altDepth_neg_le (var b)
-    have ha : Formula.altDepth (var a) = 0 := rfl
-    have hb : Formula.altDepth (var b) = 0 := rfl
+    simp only [altDepth_var] at h1' h2'
     omega
   rcases lt_or_gt_of_ne hvne with hlt | hgt
   · have hmem : imp (var (countEdgeOfNe u v₁ hv1))
@@ -2699,7 +2707,7 @@ private theorem derivesInDepth_edge_imp_not_edge {n D S : ℕ} (hD : 4 ≤ D)
 private theorem altDepth_imp_var_le_two {V : Type*} (a : V) {φ : Formula V}
     (hφ : Formula.altDepth φ ≤ 1) : Formula.altDepth (imp (var a) φ) ≤ 2 := by
   have := altDepth_imp_le (var a) φ
-  have h0 : Formula.altDepth (var a) = 0 := rfl
+  rw [altDepth_var] at this
   omega
 
 private theorem taut_imp_neg_or_right (σ : Fin 3 → Bool) :
@@ -2717,6 +2725,17 @@ private theorem taut_imp_neg_or_left (σ : Fin 3 → Bool) :
   simp only [Proposition.neg, Proposition.eval_imp_bool, Proposition.eval_or_bool,
     Proposition.eval_bot_bool, eval_var]
   cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl
+
+private theorem derives_taut3_var_var_bigOr {V : Type*} {Γ : List (Formula V)} {D S : ℕ}
+    (hT : ∀ θ : Formula (Fin 3), θ.size ≤ 80 → (∀ σ, θ.eval σ = true) → DerivesInDepth [] θ D S)
+    (θ : Formula (Fin 3)) (hsz : θ.size ≤ 80) (htaut : ∀ σ, θ.eval σ = true)
+    (e a : V) (t : List V) (target : Formula V)
+    (htgt : Proposition.subst ![var e, var a, bigOr t] θ = target := by rfl) :
+    DerivesInDepth Γ target (D + 1) (S * max 1 (2 * t.length + 1)) :=
+  derives_taut3_inst_triple hT θ hsz htaut (var e) (var a) (bigOr t)
+    (altDepth_var_le_one _) (altDepth_var_le_one _) (altDepth_bigOr_le_one t)
+    (M := 2 * t.length + 1) (by simp only [size_atom]; omega) (by simp only [size_atom]; omega)
+    (by rw [size_bigOr]) target htgt
 
 /-- Depth-bounded `Frege` derivation of `e₁ → ¬(bigOr ls)` from `CNF.countTwo (2 * n + 1)`. -/
 private theorem derivesInDepth_edge_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) (hS : 100 ≤ S)
@@ -2748,10 +2767,8 @@ private theorem derivesInDepth_edge_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) (
       imp (imp (var 0) (Proposition.neg (var 1)))
         (imp (imp (var 0) (Proposition.neg (var 2)))
           (imp (var 0) (Proposition.neg (.or (var 1) (var 2)))))
-    have hstep := derives_taut3_inst_triple (Γ := Γ) hT θ (by decide) taut_imp_neg_or_right
-      (var e₁) (var a) (bigOr t)
-      (altDepth_var_le_one _) (altDepth_var_le_one _) (altDepth_bigOr_le_one t)
-      (M := 2 * t.length + 1) (by simp) (by simp) (by rw [size_bigOr])
+    have hstep := derives_taut3_var_var_bigOr (Γ := Γ) hT θ (by decide) taut_imp_neg_or_right
+      e₁ a t
       (imp (imp (var e₁) (Proposition.neg (var a)))
         (imp (imp (var e₁) (Proposition.neg (bigOr t)))
           (imp (var e₁) (Proposition.neg (bigOr (a :: t))))))
@@ -2760,14 +2777,14 @@ private theorem derivesInDepth_edge_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) (
       have ha4 := altDepth_imp_le (var e₁) (Proposition.neg (bigOr (a :: t)))
       have ha5 := altDepth_neg_le (bigOr (a :: t))
       have ha6 := altDepth_bigOr_le_one (a :: t)
-      have ha0 : Formula.altDepth (var e₁) = 0 := rfl
+      rw [altDepth_var] at ha4
       omega
     have hdep_mid : Formula.altDepth (imp (imp (var e₁) (Proposition.neg (bigOr t)))
         (imp (var e₁) (Proposition.neg (bigOr (a :: t))))) ≤ 4 := by
       have ha1 := altDepth_imp_le (var e₁) (Proposition.neg (bigOr t))
       have ha2 := altDepth_neg_le (bigOr t)
       have ha3 := altDepth_bigOr_le_one t
-      have ha0 : Formula.altDepth (var e₁) = 0 := rfl
+      rw [altDepth_var] at ha1
       have htot := altDepth_imp_le (imp (var e₁) (Proposition.neg (bigOr t)))
         (imp (var e₁) (Proposition.neg (bigOr (a :: t))))
       omega
@@ -2809,7 +2826,8 @@ private theorem derivesInDepth_bigOr_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) 
     have h := derives_taut3_inst_triple (Γ := Γ) hT θ (by decide)
       (fun σ => by simp [θ, Proposition.eval_imp_bool, Proposition.eval_bot_bool])
       (bigOr ls₂) ⊥ ⊥ (altDepth_bigOr_le_one ls₂) altDepth_bot_le_one altDepth_bot_le_one
-      (M := 2 * ls₂.length + 1) (by rw [size_bigOr]) (by simp) (by simp)
+      (M := 2 * ls₂.length + 1) (by rw [size_bigOr])
+      (by simp only [size_falsum]; omega) (by simp only [size_falsum]; omega)
       (imp (bigOr []) (Proposition.neg (bigOr ls₂)))
     refine h.mono (by omega) ?_
     rw [show max 1 (2 * ls₂.length + 1) = 2 * ls₂.length + 1 by omega]
@@ -2830,7 +2848,7 @@ private theorem derivesInDepth_bigOr_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) 
     have hstep := derives_taut3_inst_triple (Γ := Γ) hT θ (by decide) taut_imp_neg_or_left
       (var a) (bigOr t) (bigOr ls₂)
       (altDepth_var_le_one _) (altDepth_bigOr_le_one t) (altDepth_bigOr_le_one ls₂)
-      (M := M) (by dsimp only [M]; simp)
+      (M := M) (by simp only [M, size_atom]; omega)
       (by dsimp only [M]; rw [size_bigOr]; exact le_max_left ..)
       (by dsimp only [M]; rw [size_bigOr]; exact le_max_right ..)
       (imp (imp (var a) (Proposition.neg (bigOr ls₂)))
@@ -2895,14 +2913,12 @@ private theorem derivesInDepth_var_imp_bigOr {V : Type*} {Γ : List (Formula V)}
   | cons a t ih =>
     intro hm
     rcases List.mem_cons.mp hm with rfl | ht
-    · let θ : Formula (Fin 3) := imp (var 0) (.or (var 0) (var 1))
-      have h := derives_taut3_inst_triple (Γ := Γ) hT θ (by decide)
+    · let θ : Formula (Fin 3) := imp (var 0) (.or (var 0) (var 2))
+      have h := derives_taut3_var_var_bigOr (Γ := Γ) hT θ (by decide)
         (fun σ => by
           simp only [θ, Proposition.eval_imp_bool, Proposition.eval_or_bool, eval_var]
-          cases σ 0 <;> cases σ 1 <;> rfl)
-        (var e) (bigOr t) ⊥ (altDepth_var_le_one _) (altDepth_bigOr_le_one t) altDepth_bot_le_one
-        (M := 2 * t.length + 1) (by simp) (by rw [size_bigOr]) (by simp)
-        (imp (var e) (bigOr (e :: t)))
+          cases σ 0 <;> cases σ 2 <;> rfl)
+        e e t (imp (var e) (bigOr (e :: t)))
       refine h.mono (by omega) ?_
       rw [show max 1 (2 * t.length + 1) = 2 * t.length + 1 by omega]
       simp only [List.length_cons]
@@ -2910,14 +2926,11 @@ private theorem derivesInDepth_var_imp_bigOr {V : Type*} {Γ : List (Formula V)}
       exact h1.trans (Nat.le_mul_of_pos_left _ (by omega))
     · have hih := ih ht
       let θ : Formula (Fin 3) := imp (imp (var 0) (var 2)) (imp (var 0) (.or (var 1) (var 2)))
-      have hstep := derives_taut3_inst_triple (Γ := Γ) hT θ (by decide)
+      have hstep := derives_taut3_var_var_bigOr (Γ := Γ) hT θ (by decide)
         (fun σ => by
           simp only [θ, Proposition.eval_imp_bool, Proposition.eval_or_bool, eval_var]
           cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
-        (var e) (var a) (bigOr t)
-        (altDepth_var_le_one _) (altDepth_var_le_one _) (altDepth_bigOr_le_one t)
-        (M := 2 * t.length + 1) (by simp) (by simp) (by rw [size_bigOr])
-        (imp (imp (var e) (bigOr t)) (imp (var e) (bigOr (a :: t))))
+        e a t (imp (imp (var e) (bigOr t)) (imp (var e) (bigOr (a :: t))))
       have hmp := hstep.dMp hih
       have hdep_end := altDepth_imp_var_le_two e (altDepth_bigOr_le_one (a :: t))
       refine hmp.mono (by omega) ?_
@@ -2977,7 +2990,7 @@ private theorem altDepth_imps_neg_vars_le_one {V : Type*} (l : List V) :
       rw [hnn] at hneg
       simp only [DMFormula.disjuncts, List.mem_singleton] at hneg
       subst hneg
-      rfl
+      simp
     · exact ihl x htl
 
 /-- Depth-bounded `Frege` derivation of `imps (ls.map negFormula) ⊥ → target` when every
@@ -3022,7 +3035,7 @@ private theorem derivesInDepth_imps_neg_imp_target {V : Type*} {Γ : List (Formu
           Proposition.eval_bot_bool, eval_var]
         cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
       (var a) rest target (altDepth_var_le_one _) hrest_dep ht_dep
-      (M := M') (by dsimp only [M']; simp)
+      (M := M') (by simp only [M', size_atom]; omega)
       (hrest_sz.trans (le_max_left ..)) (ht_sz.trans (le_max_right ..))
       (imp (imp (var a) target)
         (imp (imp rest target)
@@ -3031,7 +3044,7 @@ private theorem derivesInDepth_imps_neg_imp_target {V : Type*} {Γ : List (Formu
     have hdep_neg_rest : Formula.altDepth (imp (Proposition.neg (var a)) rest) ≤ 2 := by
       have := altDepth_imp_le (Proposition.neg (var a)) rest
       have := altDepth_neg_le (var a)
-      have h0 : Formula.altDepth (var a) = 0 := rfl
+      rw [altDepth_var] at this
       omega
     have hdep_end : Formula.altDepth
         (imp (imps ((a :: t).map fun b => Proposition.neg (var b)) ⊥) target) ≤ 3 := by
@@ -3129,8 +3142,8 @@ private theorem derivesInDepth_diag_or {n D S : ℕ} (hD : 4 ≤ D) (hS : 100 �
   have ht_sz : target.size ≤ 8 * n + 7 := by simp only [target, Proposition.size]; omega
   let alEdges : List (CountEdge (2 * n + 1)) := ((CNF.atLeastOneClause u).dedup).map Prod.fst
   have hal_len : alEdges.length ≤ 2 * n + 1 :=
-    (List.length_map _ ▸ List.Sublist.length_le (List.dedup_sublist _)).trans
-      ((List.length_filterMap_le _ _).trans (by simp))
+    (List.length_map _).trans_le ((List.Sublist.length_le (List.dedup_sublist _)).trans
+      ((List.length_filterMap_le _ _).trans (by simp [List.length_finRange])))
   have hal_mem : ∀ l ∈ (CNF.atLeastOneClause u).dedup,
       ∃ (v : Fin (2 * n + 1)) (huv : u ≠ v), l = (countEdgeOfNe u v huv, true) := fun l hl => by
     have hmem := List.mem_dedup.mp hl
@@ -3160,7 +3173,7 @@ private theorem derivesInDepth_diag_or {n D S : ℕ} (hD : 4 ≤ D) (hS : 100 �
       (var a) H V (altDepth_var_le_one _) (altDepth_bigOr_le_one _) (altDepth_bigOr_le_one _)
       (M := 4 * n + 3) (by simp) hH_sz hV_sz
       (imp (imp (var a) (bigOr ls)) (imp (var a) target))
-      (by simp only [θ, subst_imp, subst_or, subst_var, hi, target]; rfl)).dMp
+      (by simp only [θ, subst_imp, subst_or, subst_atom, hi, target]; rfl)).dMp
       (derivesInDepth_var_imp_bigOr (Γ := Γ) hD hS hT ls ha)
     have hdep_e := altDepth_imp_var_le_two a ht_dep
     refine hmp.mono (by omega) ?_
@@ -3193,7 +3206,14 @@ private theorem derivesInDepth_diag_or {n D S : ℕ} (hD : 4 ≤ D) (hS : 100 �
         S * (28 * n + 26) + 48 * n + 56) :=
     Nat.mul_le_mul (by omega) (by nlinarith)
   have h2 : (2 * n + 2) * (S * (8 * n + 20) + 40) + S * (28 * n + 26) + 48 * n + 56 +
-      (8 * n + 5) + (8 * n + 7) ≤ (2 * n + 2) * (S * (32 * n + 100) + 200) := by nlinarith
+      (8 * n + 5) + (8 * n + 7) ≤ (2 * n + 2) * (S * (32 * n + 100) + 200) := by
+    have ha : S * (28 * n + 26) + 48 * n + 56 + (8 * n + 5) + (8 * n + 7) ≤
+        (2 * n + 2) * (S * 14 + 34) := by nlinarith
+    have hb : (2 * n + 2) * (S * (8 * n + 20) + 40) + (2 * n + 2) * (S * 14 + 34) ≤
+        (2 * n + 2) * (S * (32 * n + 100) + 200) := by
+      rw [← Nat.mul_add]
+      exact Nat.mul_le_mul_left _ (by nlinarith)
+    linarith only [ha, hb]
   have h3 := Nat.mul_le_mul_left (2 * n + 2) h2
   have hpos : (8 * n + 5) + (8 * n + 7) ≤ (2 * n + 2) * ((8 * n + 5) + (8 * n + 7)) :=
     Nat.le_mul_of_pos_left _ (by omega)
@@ -3267,16 +3287,16 @@ private theorem size_clauseToFormula_le {V : Type*} [DecidableEq V] (c : Clause 
 
 private theorem altDepth_le_one_of_size_le_three {V : Type*} (φ : Formula V) (h3 : φ.size ≤ 3) :
     Formula.altDepth φ ≤ 1 := by
-  have hzero (a b : Formula V) (h : 1 + a.size + b.size ≤ 3) :
+  have hzero (a b : Formula V) (h : a.size + b.size < 3) :
       Formula.altDepth a = 0 ∧ Formula.altDepth b = 0 := by
-    have ha := one_le_size a
-    have hb := one_le_size b
+    have ha : 1 ≤ a.size := by cases a <;> simp [Proposition.size]
+    have hb : 1 ≤ b.size := by cases b <;> simp [Proposition.size]
     exact ⟨altDepth_eq_zero_of_size_eq_one (by omega), altDepth_eq_zero_of_size_eq_one (by omega)⟩
   cases φ with
   | atom _ => exact altDepth_var_le_one _
   | falsum => exact altDepth_bot_le_one
   | and a b =>
-    obtain ⟨ha0, hb0⟩ := hzero a b h3
+    obtain ⟨ha0, hb0⟩ := hzero a b (by simpa [Proposition.size] using h3)
     change (DMFormula.mkAnd [Formula.toDM a, Formula.toDM b]).depth ≤ 1
     rw [DMFormula.mkAnd, DMFormula.depth_neg]
     refine depth_mkOr_le (k := 0) fun x hx => ?_
@@ -3287,10 +3307,10 @@ private theorem altDepth_le_one_of_size_le_three {V : Type*} (φ : Formula V) (h
     · rw [DMFormula.depth_neg]
       exact hb0.le
   | or a b =>
-    obtain ⟨ha0, hb0⟩ := hzero a b h3
+    obtain ⟨ha0, hb0⟩ := hzero a b (by simpa [Proposition.size] using h3)
     exact (altDepth_or_le a b).trans (by omega)
   | imp a b =>
-    obtain ⟨ha0, hb0⟩ := hzero a b h3
+    obtain ⟨ha0, hb0⟩ := hzero a b (by simpa [Proposition.size] using h3)
     exact (altDepth_imp_le a b).trans (by omega)
 
 /-- Generic Hilbert–Frege derivation of a substituted Tseitin clause at vertex `v` from two
@@ -3357,7 +3377,7 @@ private theorem derivesInDepth_tseitin_clause_of_template {E V : Type*} [Decidab
       altDepth_le_one_of_disjuncts_depth_zero _ fun x hx => by
         rw [Formula.disjuncts_toDM_clause] at hx
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-        rfl
+        simp
     have hraw_dep : ∀ e, Formula.altDepth (rawSubst e) ≤ 1 := fun e =>
       altDepth_le_one_of_size_le_three _ (hraw_sz e)
     exact (altDepth_subst_le env henv_dep ψ).trans
@@ -3475,7 +3495,7 @@ private theorem subst_rawH_eq {n : ℕ} (env : Fin 3 → Formula (CountEdge (2 *
       bigOr (hEdges n r c.val) := by
   split_ifs with hR
   · simp [hi]
-  · rw [subst_bot, hEdges_of_ge (by omega)]; rfl
+  · rw [subst_falsum, hEdges_of_ge (by omega)]; rfl
 
 private theorem subst_rawV_eq {n : ℕ} (env : Fin 3 → Formula (CountEdge (2 * n + 1)))
     (r c : Fin (2 * n + 1)) (i : Fin 3) (hi : env i = bigOr (vEdgesUp n r c)) :
@@ -3569,7 +3589,7 @@ private theorem derivesInDepth_tseitin_trivial_bot {E V : Type*} [DecidableEq E]
   have htop := derivesInDepth_subst_top hT env hdep hsz
   refine (derivesInDepth_tseitin_clause_of_template hD hS (by omega : 1 ≤ 4 * n + 3) hT ends χ f v
     hdeg (fun _ => ⊥) (fun _ => by decide) env hdep hsz
-    (fun e he => by rw [hzero e he, subst_bot]) ⊤ ⊤ (by decide) (by decide) htop htop
+    (fun e he => by rw [hzero e he, subst_falsum]) ⊤ ⊤ (by decide) (by decide) htop htop
     (fun τ _ _ => by rw [hχ]; simp [parityOn]) hcv).mono le_rfl (gridTseitin_size_bound_trivial n S)
 
 private theorem size_ite_var_bot {V : Type*} (p : Prop) [Decidable p] (v : V) :
@@ -3602,8 +3622,9 @@ private theorem derivesInDepth_tseitin_diag_case {E V : Type*} [DecidableEq E] [
     subst_rawV_eq env r r 1 rfl
   have henv_dep := altDepth_vec3_le_one (altDepth_bigOr_le_one (hEdges n r r.val))
     (altDepth_bigOr_le_one (vEdgesUp n r r)) altDepth_bot_le_one
-  have henv_sz := size_vec3_le (size_bigOr_le_of_length_le (length_hEdges_le n r r.val))
-    (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r)) (by simp [Proposition.size])
+  have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
+    size_vec3_le (size_bigOr_le_of_length_le (length_hEdges_le n r r.val))
+      (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r)) (by simp only [size_falsum]; omega)
   have hprem₁ := derivesInDepth_diag_or hD hS hT r
   have hprem₂ := derivesInDepth_bigOr_imp_not_bigOr hD hS hT (vEdgesUp n r r)
     (fun _ he => vEdgesUp_incident he) (hEdges n r r.val)
@@ -3655,8 +3676,9 @@ private theorem derivesInDepth_tseitin_single_imp_case {E V : Type*} [DecidableE
   set env : Fin 3 → Formula (CountEdge (2 * n + 1)) := ![var x, bigOr ls, ⊥]
   have henv_dep := altDepth_vec3_le_one (altDepth_var_le_one x) (altDepth_bigOr_le_one ls)
     altDepth_bot_le_one
-  have henv_sz := size_vec3_le (by simp [Proposition.size]) (size_bigOr_le_of_length_le hls_len)
-    (by simp [Proposition.size])
+  have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
+    size_vec3_le (by simp only [size_atom]; omega) (size_bigOr_le_of_length_le hls_len)
+      (by simp only [size_falsum]; omega)
   have hprem₁ := derivesInDepth_edge_imp_not_bigOr hD hS hT hx ls hls_inc
   refine (derivesInDepth_tseitin_clause_of_template hD hS (by omega : 1 ≤ 4 * n + 3) hT ends χ f v
     hdeg rawSubst hraw_sz env henv_dep henv_sz hagree
@@ -3665,7 +3687,7 @@ private theorem derivesInDepth_tseitin_single_imp_case {E V : Type*} [DecidableE
       simp only [Proposition.size]
       omega) (by decide)
     (by
-      rw [subst_imp, subst_var, subst_neg, hsubE]
+      rw [subst_imp, subst_atom, subst_neg, hsubE]
       exact hprem₁)
     (derivesInDepth_subst_top hT env henv_dep henv_sz)
     (fun τ h1 _ => by
@@ -3705,16 +3727,17 @@ private theorem derivesInDepth_tseitin_double_imp_case {E V : Type*} [DecidableE
   set env : Fin 3 → Formula (CountEdge (2 * n + 1)) := ![var x, bigOr ls₁, bigOr ls₂]
   have henv_dep := altDepth_vec3_le_one (altDepth_var_le_one x) (altDepth_bigOr_le_one ls₁)
     (altDepth_bigOr_le_one ls₂)
-  have henv_sz := size_vec3_le (by simp [Proposition.size])
-    (size_bigOr_le_of_length_le hls₁_len) (size_bigOr_le_of_length_le hls₂_len)
+  have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
+    size_vec3_le (by simp only [size_atom]; omega)
+      (size_bigOr_le_of_length_le hls₁_len) (size_bigOr_le_of_length_le hls₂_len)
   have hprem₁ := derivesInDepth_edge_imp_not_bigOr hD hS hT hx₁ ls₁ hls₁_inc
   have hprem₂ := derivesInDepth_edge_imp_not_bigOr hD hS hT hx₂ ls₂ hls₂_inc
   refine (derivesInDepth_tseitin_clause_of_template hD hS (by omega : 1 ≤ 4 * n + 3) hT ends χ f v
     hdeg rawSubst hraw_sz env henv_dep henv_sz hagree
     (imp (var 0) (Proposition.neg rawA)) (imp (var 0) (Proposition.neg rawB))
     (by simp only [Proposition.size]; omega) (by simp only [Proposition.size]; omega)
-    (by rw [subst_imp, subst_var, subst_neg, hsubA]; exact hprem₁)
-    (by rw [subst_imp, subst_var, subst_neg, hsubB]; exact hprem₂)
+    (by rw [subst_imp, subst_atom, subst_neg, hsubA]; exact hprem₁)
+    (by rw [subst_imp, subst_atom, subst_neg, hsubB]; exact hprem₂)
     (fun τ h1 h2 => by
       obtain ⟨hp, hχ⟩ := hpar τ
       rw [hp, hχ]
@@ -3746,40 +3769,41 @@ private theorem derivesInDepth_gridTseitin_clause {n D S : ℕ} (hD : 4 ≤ D) (
     let rawSubst : GridEdge (2 * n + 1) → Formula (Fin 3) := fun
       | .inl (_, c') => if c'.val = c_col.val - 1 then .or (var 0) rawA else rawA
       | .inr (r', _) => if r'.val = r.val then .or (var 0) rawB else rawB
-    have hsubA := subst_rawH_eq ![var x, bigOr (hEdges n r c_col.val), bigOr (vEdgesUp n r c_col)]
-      r c_col 1 rfl
-    have hsubB := subst_rawV_eq ![var x, bigOr (hEdges n r c_col.val), bigOr (vEdgesUp n r c_col)]
-      r c_col 2 rfl
+    have hsubA : Proposition.subst
+        ![var x, bigOr (hEdges n r c_col.val), bigOr (vEdgesUp n r c_col)] rawA =
+        bigOr (hEdges n r c_col.val) := subst_rawH_eq _ r c_col 1 rfl
+    have hsubB : Proposition.subst
+        ![var x, bigOr (hEdges n r c_col.val), bigOr (vEdgesUp n r c_col)] rawB =
+        bigOr (vEdgesUp n r c_col) := subst_rawV_eq _ r c_col 2 rfl
     refine derivesInDepth_tseitin_double_imp_case hD hS hT (gridEnds (2 * n + 1)) (gridCharge n) f
       (r, c_col) (card_incidence_gridEnds_le _ _) r c_col x
       (countEdgeOfNe_incident_left hne) (countEdgeOfNe_incident_right hne)
       (hEdges n r c_col.val) (vEdgesUp n r c_col)
       (length_hEdges_le n r c_col.val) (length_vEdgesUp_le n r c_col)
-      (fun e he => ⟨hEdges_incident he, fun hEq => not_mem_hEdges_self hrc (hEq ▸ he)⟩)
-      (fun e he => ⟨vEdgesUp_incident he, fun hEq => not_mem_vEdgesUp_self hrc (hEq ▸ he)⟩)
+      (fun e he => ⟨hEdges_incident he,
+        fun hEq => not_mem_hEdges_self hrc (by rw [hEq] at he; exact he)⟩)
+      (fun e he => ⟨vEdgesUp_incident he,
+        fun hEq => not_mem_vEdgesUp_self hrc (by rw [hEq] at he; exact he)⟩)
       rawA rawB (size_ite_var_bot _ _) (size_ite_var_bot _ _) hsubA hsubB rawSubst
       (fun e => by
-        rcases e with ⟨_, _⟩ | ⟨_, _⟩
-        · dsimp only [rawSubst, rawA]
-          split_ifs <;> decide
-        · dsimp only [rawSubst, rawB]
+        rcases e with ⟨_, _⟩ | ⟨_, _⟩ <;> dsimp only [rawSubst, rawA, rawB] <;>
           split_ifs <;> decide)
       (fun e he => by
         rcases mem_incidence_gridEnds_cases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨hU, rfl⟩ | ⟨_, rfl⟩
         · simp only [f, gridEdgeList, rawSubst, ↓reduceIte, hEdges_step hrc, bigOr, subst_or,
-            subst_var, hsubA]
+            subst_atom, hsubA]
           rfl
         · simp [f, gridEdgeList, rawSubst, show c_col.val ≠ c_col.val - 1 by omega, hsubA]
-        · simp [f, gridEdgeList, rawSubst, show r.val - 1 ≠ r.val by omega, hsubB, vEdgesUp, hU]
+        · simp only [f, gridEdgeList, rawSubst, show r.val - 1 ≠ r.val by omega, ↓reduceIte, hsubB]
+          simp [vEdgesUp, hU]
         · simp only [f, gridEdgeList, rawSubst, ↓reduceIte, vEdges_step hrc, bigOr, subst_or,
-            subst_var, hsubB, vEdgesUp]
+            subst_atom, hsubB]
           rfl)
       (fun τ => ⟨by
         rw [parityOn_gridEnds_eq]
         simp only [rawSubst, rawA, rawB, show 0 < c_col.val by omega,
           show r.val + 1 < 2 * n + 1 by omega, ↓reduceDIte, ↓reduceIte]
-        split_ifs <;> first | omega | simp [Proposition.eval_or_bool, eval_var,
-          Proposition.eval_bot_bool],
+        split_ifs <;> first | omega | simp [Proposition.eval_or_bool, Proposition.eval_bot_bool],
         by simp [gridCharge, hne]⟩) hcv
   · -- Diagonal `r = c_col`
     obtain rfl : r = c_col := Fin.ext hrc
@@ -3791,19 +3815,20 @@ private theorem derivesInDepth_gridTseitin_clause {n D S : ℕ} (hD : 4 ≤ D) (
     refine derivesInDepth_tseitin_diag_case hD hS hT (gridEnds (2 * n + 1)) (gridCharge n) f
       (r, r) r (card_incidence_gridEnds_le _ _) rawSubst
       (fun e => by
-        rcases e with ⟨_, _⟩ | ⟨_, _⟩
-        · dsimp only [rawSubst, rawH, Sum.elim]
-          split_ifs <;> decide
-        · dsimp only [rawSubst, rawV, Sum.elim]
+        rcases e with ⟨_, _⟩ | ⟨_, _⟩ <;> dsimp only [rawSubst, rawH, rawV, Sum.elim] <;>
           split_ifs <;> decide)
       (fun e he => by
-        have hsubH := subst_rawH_eq ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥] r r 0 rfl
-        have hsubV := subst_rawV_eq ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥] r r 1 rfl
+        have hsubH : Proposition.subst ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥] rawH =
+            bigOr (hEdges n r r.val) := subst_rawH_eq _ r r 0 rfl
+        have hsubV : Proposition.subst ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥] rawV =
+            bigOr (vEdgesUp n r r) := subst_rawV_eq _ r r 1 rfl
         rcases mem_incidence_gridEnds_cases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨hU, rfl⟩ | ⟨_, rfl⟩
         · simp [f, gridEdgeList, hEdges_of_gt (by omega : r.val - 1 < r.val), bigOr, rawSubst,
             show r.val - 1 ≠ r.val by omega]
         · simp [f, gridEdgeList, rawSubst, hsubH]
-        · simp [f, gridEdgeList, rawSubst, show r.val - 1 ≠ r.val by omega, hsubV, vEdgesUp, hU]
+        · simp only [f, gridEdgeList, rawSubst, Sum.elim, show r.val - 1 ≠ r.val by omega,
+            ↓reduceIte, hsubV]
+          simp [vEdgesUp, hU]
         · simp [f, gridEdgeList, vEdges_of_ge (le_rfl : r.val ≤ r.val), bigOr, rawSubst])
       (fun τ => ⟨by
         rw [parityOn_gridEnds_eq]
@@ -3853,12 +3878,16 @@ private theorem derivesInDepth_grid3Tseitin_upper {n D S : ℕ} (hD : 4 ≤ D) (
   refine derivesInDepth_tseitin_single_imp_case hD hS hT (grid3Ends (2 * n + 1))
     (grid3Charge n) f (r, c_col, b) hdeg3 u x
     (by cases b <;> (dsimp only [u, x, countEdgeOfNe]; split_ifs <;> simp))
-    ls (by cases b; exact length_hEdges_le n r c_col.val; exact length_vEdgesUp_le n r c_col)
+    ls (by
+      cases b
+      · exact length_hEdges_le n r c_col.val
+      · exact length_vEdgesUp_le n r c_col)
     (fun e he => by
       cases b
-      · exact ⟨hEdges_incident he, fun hEq => not_mem_hEdges_self hrc (hEq ▸ he)⟩
-      · exact ⟨vEdgesUp_incident he, fun hEq => not_mem_vEdgesUp_self hrc (hEq ▸ he)⟩)
-    rawE (by dsimp only [rawE]; split_ifs <;> decide)
+      · exact ⟨hEdges_incident he, fun hEq => not_mem_hEdges_self hrc (by rw [hEq] at he; exact he)⟩
+      · exact ⟨vEdgesUp_incident he,
+          fun hEq => not_mem_vEdgesUp_self hrc (by rw [hEq] at he; exact he)⟩)
+    rawE (size_ite_var_bot _ _)
     (by
       cases b
       · exact subst_rawH_eq _ r c_col 1 rfl
@@ -3869,39 +3898,41 @@ private theorem derivesInDepth_grid3Tseitin_upper {n D S : ℕ} (hD : 4 ≤ D) (
         subst_rawH_eq _ r c_col 1 rfl
       rcases mem_incidence_grid3Ends_cases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl
       · simp only [f, grid3EdgeList, gridEdgeList, rawSubst, Bool.not_false, ↓reduceIte,
-          hEdges_step hrc, bigOr, subst_or, subst_var, hsubA, ls]
+          hEdges_step hrc, bigOr, subst_or, subst_atom, hsubA]
         rfl
-      · simp [f, grid3EdgeList, gridEdgeList, rawSubst,
-          show c_col.val ≠ c_col.val - 1 by omega, hsubA, ls]
-      · simp only [f, grid3EdgeList, hrc, ↓reduceDIte, bigOr, rawSubst, subst_or, subst_var,
-          subst_bot]
+      · simp only [f, grid3EdgeList, gridEdgeList, rawSubst, Bool.not_false, ↓reduceIte,
+          show c_col.val ≠ c_col.val - 1 by omega, hsubA]
+        rfl
+      · simp only [f, grid3EdgeList, hrc, ↓reduceDIte, bigOr, rawSubst, subst_or, subst_atom,
+          subst_falsum]
         rfl
     · have hsubB : Proposition.subst ![var x, bigOr ls, ⊥] rawE = bigOr ls :=
         subst_rawV_eq _ r c_col 1 rfl
       rcases mem_incidence_grid3Ends_cases he with ⟨hU, rfl⟩ | ⟨_, rfl⟩ | rfl
-      · simp [f, grid3EdgeList, gridEdgeList, rawSubst,
-          show r.val - 1 ≠ r.val by omega, hsubB, ls, vEdgesUp, hU]
+      · simp only [f, grid3EdgeList, gridEdgeList, rawSubst, ↓reduceIte,
+          show r.val - 1 ≠ r.val by omega, hsubB]
+        simp [ls, vEdgesUp, hU]
       · simp only [f, grid3EdgeList, gridEdgeList, rawSubst, ↓reduceIte, vEdges_step hrc,
-          bigOr, subst_or, subst_var, hsubB, ls]
+          bigOr, subst_or, subst_atom, hsubB]
         rfl
-      · simp only [f, grid3EdgeList, hrc, ↓reduceDIte, bigOr, rawSubst, subst_or, subst_var,
-          subst_bot]
+      · simp only [f, grid3EdgeList, hrc, ↓reduceDIte, bigOr, rawSubst, subst_or, subst_atom,
+          subst_falsum]
         rfl
   · rw [parityOn_grid3Ends_eq]
     cases b
     · dsimp only
       have hR_eq : (if hR : c_col.val + 1 < 2 * n + 1 then
           (rawSubst (.inl (.inl (r, ⟨c_col.val, by omega⟩)))).eval τ else false) = rawE.eval τ := by
-        dsimp only [rawSubst, rawE]
-        split_ifs with hR hne' <;> [omega; rfl; simp]
+        simp only [rawSubst, rawE, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+        split_ifs <;> first | omega | rfl
       rw [hR_eq]
       simp [show 0 < c_col.val by omega, rawSubst]
     · dsimp only
       have hU_eq : (if hU : 0 < r.val then
           (rawSubst (.inl (.inr (⟨r.val - 1, by omega⟩, c_col)))).eval τ else false) =
           rawE.eval τ := by
-        dsimp only [rawSubst, rawE]
-        split_ifs with hU hne' <;> [omega; rfl; simp]
+        simp only [rawSubst, rawE, ↓reduceIte]
+        split_ifs <;> first | omega | rfl
       rw [hU_eq]
       simp only [show r.val + 1 < 2 * n + 1 by omega, ↓reduceDIte, rawSubst, ↓reduceIte,
         Proposition.eval_or_bool, eval_var, Proposition.eval_bot_bool, Bool.or_false]
@@ -3937,19 +3968,21 @@ private theorem derivesInDepth_grid3Tseitin_clause {n D S : ℕ} (hD : 4 ≤ D) 
           rcases e with (⟨_, _⟩ | ⟨_, _⟩) | ⟨_, _⟩ <;>
             (dsimp only [rawSubst, rawH, rawV]; try split_ifs) <;> decide)
         (fun e he => by
-          have hsubH := subst_rawH_eq ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥]
-            r r 0 rfl
-          have hsubV := subst_rawV_eq ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥]
-            r r 1 rfl
+          have hsubH : Proposition.subst ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥]
+              rawH = bigOr (hEdges n r r.val) := subst_rawH_eq _ r r 0 rfl
+          have hsubV : Proposition.subst ![bigOr (hEdges n r r.val), bigOr (vEdgesUp n r r), ⊥]
+              rawV = bigOr (vEdgesUp n r r) := subst_rawV_eq _ r r 1 rfl
           rcases mem_incidence_grid3Ends_cases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl
           · simp [f, grid3EdgeList, gridEdgeList, hEdges_of_gt (by omega : r.val - 1 < r.val),
               bigOr, rawSubst, show r.val - 1 ≠ r.val by omega]
           · simp [f, grid3EdgeList, gridEdgeList, rawSubst, hsubH]
-          · simp [f, grid3EdgeList, rawSubst, hsubV, vEdgesUp])
+          · simp only [f, grid3EdgeList, rawSubst, lt_irrefl, ↓reduceDIte, true_and, hsubV]
+            rfl)
         (fun τ => ⟨by
           rw [parityOn_grid3Ends_eq]
-          dsimp only [rawSubst, rawH]
-          split_ifs <;> simp_all [show r.val - 1 ≠ r.val by omega], by simp [grid3Charge]⟩) hcv
+          simp only [rawSubst, rawH, rawV, ↓reduceIte]
+          split_ifs <;> first | omega | simp [Proposition.eval_bot_bool],
+          by simp [grid3Charge]⟩) hcv
     · set env : Fin 3 → Formula (CountEdge (2 * n + 1)) := ![⊥, ⊥, bigOr (vEdgesUp n r r)]
       let rawV : Formula (Fin 3) := if 0 < r.val then var 2 else ⊥
       let rawSubst : Grid3Edge (2 * n + 1) → Formula (Fin 3) := fun
@@ -3958,9 +3991,11 @@ private theorem derivesInDepth_grid3Tseitin_clause {n D S : ℕ} (hD : 4 ≤ D) 
         | .inr _ => rawV
       have henv_dep := altDepth_vec3_le_one altDepth_bot_le_one altDepth_bot_le_one
         (altDepth_bigOr_le_one (vEdgesUp n r r))
-      have henv_sz := size_vec3_le (by simp [Proposition.size]) (by simp [Proposition.size])
-        (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r))
-      have hsubV := subst_rawV_eq env r r 2 rfl
+      have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
+        size_vec3_le (by simp only [size_falsum]; omega) (by simp only [size_falsum]; omega)
+          (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r))
+      have hsubV : Proposition.subst env rawV = bigOr (vEdgesUp n r r) :=
+        subst_rawV_eq env r r 2 rfl
       have htop := derivesInDepth_subst_top hT env henv_dep henv_sz
       refine (derivesInDepth_tseitin_clause_of_template hD hS (by omega : 1 ≤ 4 * n + 3) hT
         (grid3Ends (2 * n + 1)) (grid3Charge n) f (r, r, true) hdeg3 rawSubst
@@ -3970,16 +4005,18 @@ private theorem derivesInDepth_grid3Tseitin_clause {n D S : ℕ} (hD : 4 ≤ D) 
         env henv_dep henv_sz
         (fun e he => by
           rcases mem_incidence_grid3Ends_cases he with ⟨hU, rfl⟩ | ⟨_, rfl⟩ | rfl
-          · simp [f, grid3EdgeList, gridEdgeList, rawSubst,
-              show r.val - 1 ≠ r.val by omega, hsubV, vEdgesUp, hU]
+          · simp only [f, grid3EdgeList, gridEdgeList, rawSubst,
+              show r.val - 1 ≠ r.val by omega, ↓reduceIte, hsubV]
+            simp [vEdgesUp, hU]
           · simp [f, grid3EdgeList, gridEdgeList, vEdges_of_ge (le_rfl : r.val ≤ r.val), bigOr,
               rawSubst]
-          · simp [f, grid3EdgeList, rawSubst, hsubV, vEdgesUp])
+          · simp only [f, grid3EdgeList, rawSubst, lt_irrefl, ↓reduceDIte, true_and, hsubV]
+            rfl)
         ⊤ ⊤ (by decide) (by decide) htop htop
         (fun τ _ _ => by
           rw [parityOn_grid3Ends_eq]
-          dsimp only [rawSubst, rawV]
-          split_ifs <;> simp_all [grid3Charge] <;> omega) hcv).mono le_rfl
+          simp only [rawSubst, rawV, ↓reduceIte, grid3Charge]
+          split_ifs <;> first | omega | simp [Proposition.eval_bot_bool]) hcv).mono le_rfl
         (gridTseitin_size_bound_trivial n S)
   · -- Lower triangle `c_col < r`
     have hne : r ≠ c_col := fun h => by subst h; omega
@@ -4035,7 +4072,7 @@ private theorem frege_tseitin_lb_of_derives {E : ℕ → Type} [∀ n, Decidable
   obtain ⟨M', hcomb, hM'_sub, hM'_cov, hM'_sz⟩ := isProof_cut_sublist hsubst hLpre hpre_mem
   have hbot' : (⊥ : Formula (CountEdge (2 * n + 1))) ∈ M' ++ Lpre := by
     have hm := List.mem_map_of_mem (f := Proposition.subst (f n)) hbot
-    rw [subst_bot] at hm
+    rw [subst_falsum] at hm
     exact hM'_cov ⊥ hm
   have hdep' : ∀ φ ∈ M' ++ Lpre, Formula.altDepth φ ≤ d + (D + 3) := by
     intro φ hφ

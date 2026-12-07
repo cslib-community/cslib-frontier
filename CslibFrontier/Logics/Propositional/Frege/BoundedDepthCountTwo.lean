@@ -3017,8 +3017,9 @@ private theorem stepCountTwoKEval {n s j k : ℕ}
     | and fs => simp [nextTree, show (DMFormula.and fs).depth ≠ j + 1 by omega]
   have hnextNeg : ∀ f, nextTree f.neg = (nextTree f).neg := fun f => by
     cases f with
-    | lit _ _ =>
-      simpa [DMFormula.neg_lit, nextTree, GraphMatchingTree.countTwoTreeSystem] using E.treeNeg _
+    | lit v pos =>
+      simpa [DMFormula.neg_lit, nextTree, GraphMatchingTree.countTwoTreeSystem] using
+        E.treeNeg (.lit v pos)
     | or fs =>
       have hdep : (DMFormula.and (fs.map DMFormula.neg)).depth = (DMFormula.or fs).depth := by
         rw [← DMFormula.neg_or, DMFormula.depth_neg]
@@ -3581,8 +3582,6 @@ private def countTautC : ℕ := 10 ^ 12
 
 private theorem hundred_le_countTautC : 100 ≤ countTautC := by decide
 
-@[simp] private theorem size_bot' {V : Type*} : (⊥ : Formula V).size = 1 := rfl
-@[simp] private theorem size_var' {V : Type*} (v : V) : (var v).size = 1 := rfl
 @[simp] private theorem size_neg' {V : Type*} (φ : Formula V) :
     (Proposition.neg φ).size = φ.size + 2 := rfl
 
@@ -4080,7 +4079,7 @@ private theorem derives_strip_atLeastOneClause {n : ℕ} (u : Fin (2 * n + 1))
         (by decide) (by decide)
         (Proposition.neg (maskedOr (vertexMask u) es)) (Proposition.neg (var l.1)) Rest ⊥ (M := M)
         (by simp only [size_neg', M]; omega)
-        (by simp only [size_neg', size_var', M]; omega)
+        (by simp only [size_neg', size_atom, M]; omega)
         (by dsimp only [M]; omega) (by simp [M]) hder hng_ne
     refine ih (fun x hx => hms x (List.mem_cons_of_mem _ hx)) (by simp at hlen; omega)
       (hnext.mono ?_)

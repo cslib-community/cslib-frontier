@@ -288,14 +288,6 @@ private def clauseSliceSum {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List 
     (cert : FarkasCert V φ ctx) (lo len : ℕ) : Ineq V :=
   ∑ i ∈ clauseSlice φ.length lo len, cert.clauseMul i • φ[i].toIneq
 
-/-- The full-range clause slice sum equals the weighted sum over all clauses of `φ`. -/
-private theorem clauseSliceSum_univ {V : Type*} [DecidableEq V] {φ : CNF V} {ctx : List (Ineq V)}
-    (cert : FarkasCert V φ ctx) :
-    clauseSliceSum cert 0 φ.length = ∑ i : Fin φ.length, cert.clauseMul i • φ[i].toIneq := by
-  have hs : clauseSlice φ.length 0 φ.length = Finset.univ := by
-    ext i; simp [clauseSlice]
-  rw [clauseSliceSum, hs]
-
 /-- A length-`1` clause slice sum equals the single weighted clause inequality at `lo`. -/
 private theorem clauseSliceSum_singleton {V : Type*} [DecidableEq V] {φ : CNF V}
     {ctx : List (Ineq V)} (cert : FarkasCert V φ ctx) {lo : ℕ} (hlo : lo < φ.length) :
@@ -1263,17 +1255,6 @@ theorem not_satisfiable_liftCNF {m b : ℕ} {ψ : CNF (Fin m)} (hunsat : ¬ ψ.S
     funext v; rcases v with ⟨i, j⟩ | ⟨i, j⟩ <;> rfl
   exact hunsat ⟨fun i => x i ⬝ᵥ y i, (eval_liftCNF_eq_true_iff ψ x y).1 (hσeq ▸ hσ)⟩
 
-private theorem discrepancy_dotProduct_le_rpow (b : ℕ) :
-    discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
-      (fun x y : BitString b => x ⬝ᵥ y) ≤ ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
-  have hsq : discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
-      (fun x y : BitString b => x ⬝ᵥ y) ^ 2 ≤ ((2 : ℝ) ^ b)⁻¹ := by
-    rw [← one_div, le_div_iff₀ (by positivity)]
-    exact discrepancy_dotProduct_sq_mul_two_pow_le b
-  calc _ ≤ Real.sqrt ((2 : ℝ) ^ b)⁻¹ := Real.le_sqrt_of_sq_le hsq
-    _ = ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
-      rw [Real.sqrt_eq_rpow, Real.inv_rpow (by positivity), ← Real.rpow_neg (by positivity)]
-
 /-- **Inner-product gadget lifting lower bound on deterministic protocol depth**: if every
 `DecisionTree` solving the clause-search problem of `ψ : CNF (Fin m)` (`2 ≤ m`) has depth at least
 `q`, then for `b := 2048 * Nat.clog 2 m`, every deterministic `Protocol` `P` solving
@@ -1317,10 +1298,18 @@ theorem mul_le_protocol_depth_liftCNF_of_decisionTree_search {m q : ℕ} (hm : 2
       rw [one_pow, mul_one, mul_comm e, pow_mul]
       exact Nat.pow_le_pow_left h1 e
     exact hgen 2048
+  have hdisc : discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
+      (fun x y : BitString b => x ⬝ᵥ y) ≤ ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
+    have hsq : discrepancy (Cslib.Probability.PMF.uniformOfFintype (BitString b × BitString b))
+        (fun x y : BitString b => x ⬝ᵥ y) ^ 2 ≤ ((2 : ℝ) ^ b)⁻¹ := by
+      rw [← one_div, le_div_iff₀ (by positivity)]
+      exact discrepancy_dotProduct_sq_mul_two_pow_le b
+    calc _ ≤ Real.sqrt ((2 : ℝ) ^ b)⁻¹ := Real.le_sqrt_of_sq_le hsq
+      _ = ((2 : ℝ) ^ b) ^ (-(1 / 2 : ℝ)) := by
+        rw [Real.sqrt_eq_rpow, Real.inv_rpow (by positivity), ← Real.rpow_neg (by positivity)]
   obtain ⟨dt, hdt_solves, hdt_cost⟩ :=
     Lifting.exists_decisionTree_bitString (k := 1) (η := 1 / 2)
-      le_rfl (by norm_num) hm hb_pow (fun x y => x ⬝ᵥ y)
-      (discrepancy_dotProduct_le_rpow b)
+      le_rfl (by norm_num) hm hb_pow (fun x y => x ⬝ᵥ y) hdisc
       (fun z c => c ∈ ψ ∧ c.eval z = false) P' hP'_solves
   have hq_le : q ≤ dt.depth := hquery dt hdt_solves
   have hP'_depth : P'.depth = P.depth := by

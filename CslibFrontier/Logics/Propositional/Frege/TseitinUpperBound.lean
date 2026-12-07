@@ -126,7 +126,9 @@ theorem size_boolConst_le (b : Bool) : (boolConst b : Formula V).size ≤ 3 := b
   rw [size_boolConst]
   cases b <;> decide
 
-private theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
+/-- Symbol size of a substituted formula: if every substituted atom has size at most `M`, then
+`(φ.subst f).size ≤ φ.size * (M + 1)`. -/
+theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
     (hf : ∀ a, (f a).size ≤ M) (φ : Formula α) :
     (φ.subst f).size ≤ φ.size * (M + 1) := by
   induction φ with

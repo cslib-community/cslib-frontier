@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.FinCases
@@ -101,30 +102,9 @@ theorem subst_neg (f : U → Formula V) (A : Formula U) :
     Proposition.subst f (Formula.iff A B) =
       Formula.iff (Proposition.subst f A) (Proposition.subst f B) := rfl
 
-/-- Symbol size of a substituted formula: if every substituted atom has size at most `M`, then
-`(Proposition.subst f ψ).size ≤ ψ.size * (M + 1)`. -/
-private theorem size_subst_le_succ {f : U → Formula V} {M : ℕ} (hf : ∀ u, (f u).size ≤ M) :
-    ∀ ψ : Formula U, (Proposition.subst f ψ).size ≤ ψ.size * (M + 1)
-  | .atom u => by
-    have := hf u
-    simp only [Proposition.subst, Proposition.size]
-    omega
-  | .falsum => by simp [Proposition.subst, Proposition.size]
-  | .and A B => by
-    have hA := size_subst_le_succ hf A
-    have hB := size_subst_le_succ hf B
-    rw [subst_and]; simp only [Proposition.size]
-    nlinarith
-  | .or A B => by
-    have hA := size_subst_le_succ hf A
-    have hB := size_subst_le_succ hf B
-    rw [subst_or]; simp only [Proposition.size]
-    nlinarith
-  | .imp A B => by
-    have hA := size_subst_le_succ hf A
-    have hB := size_subst_le_succ hf B
-    rw [subst_imp]; simp only [Proposition.size]
-    nlinarith
+@[simp] theorem size_atom (v : V) : (var v).size = 1 := rfl
+
+@[simp] theorem size_falsum : (⊥ : Formula V).size = 1 := rfl
 
 end Subst
 
@@ -553,8 +533,8 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
     simp only [hΔlen, Proposition.size, one_mul, evalMult] at hΔmul ⊢
     nlinarith
   | and ψ₁ ψ₂ ih₁ ih₂ =>
-    have hsz₁ := size_subst_le_succ hA ψ₁
-    have hsz₂ := size_subst_le_succ hA ψ₂
+    have hsz₁ := size_subst_le hA ψ₁
+    have hsz₂ := size_subst_le hA ψ₂
     refine dEvalBin hΔlen hΔsz hsz₁ hsz₂ ?_ false false false ?_ ?_ ?_ ?_ ih₁ ih₂
     · simp only [subst_and, Proposition.size]
       nlinarith
@@ -570,8 +550,8 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
         simp only [litForm, Bool.not_false, ↓reduceIte, Proposition.size]
         nlinarith)
   | or ψ₁ ψ₂ ih₁ ih₂ =>
-    have hsz₁ := size_subst_le_succ hA ψ₁
-    have hsz₂ := size_subst_le_succ hA ψ₂
+    have hsz₁ := size_subst_le hA ψ₁
+    have hsz₂ := size_subst_le hA ψ₂
     refine dEvalBin hΔlen hΔsz hsz₁ hsz₂ ?_ true true true ?_ ?_ ?_ ?_ ih₁ ih₂
     · simp only [subst_or, Proposition.size]
       nlinarith
@@ -588,8 +568,8 @@ private theorem dEval {Γ : List (Formula V)} {k : ℕ} (A : Fin k → Formula V
         nlinarith)
   | imp ψ₁ ψ₂ ih₁ ih₂ =>
     let q := Proposition.subst A ψ₂
-    have hsz₁ := size_subst_le_succ hA ψ₁
-    have hsz₂ : q.size ≤ ψ₂.size * (M + 1) := size_subst_le_succ hA ψ₂
+    have hsz₁ := size_subst_le hA ψ₁
+    have hsz₂ : q.size ≤ ψ₂.size * (M + 1) := size_subst_le hA ψ₂
     have hax₁₂ := dTrans (dFlip (dId (Γ := Γ) (imp (Proposition.subst A ψ₁) q)))
       (dFlip (dCompRScheme (Γ := Γ) (imp (Proposition.subst A ψ₁) q) q ⊥))
     refine dEvalBin hΔlen hΔsz hsz₁ hsz₂ ?_ false true true ?_ ?_ ?_ ?_ ih₁ ih₂
@@ -679,7 +659,7 @@ theorem derivesIn_tautSubst {Γ : List (Formula V)} {k : ℕ} (ψ : Formula (Fin
     intro a ha
     obtain ⟨i, -, rfl⟩ := List.mem_map.1 ha
     exact hA i
-  have hG : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) := size_subst_le_succ hA ψ
+  have hG : (Proposition.subst A ψ).size ≤ ψ.size * (M + 1) := size_subst_le hA ψ
   have hall : ∀ σ : Fin As.length → Bool,
       DerivesIn Γ (imps ((List.finRange As.length).map fun i => litForm As[i] (σ i))
         (Proposition.subst A ψ)) ((ψ.size * evalMult k ψ.size) * (M + 1)) := by
@@ -741,7 +721,7 @@ theorem GrowsSize.addTaut {Γ L : List (Formula V)} (hL : Frege.IsProof Γ L)
       have hsz_head : (imps (ps.map (Proposition.subst A)) (Proposition.subst A concl)).size ≤
           (imps prems concl).size * (M + 1) := by
         rw [← hsubst_imps]
-        exact (size_subst_le_succ hA (imps ps concl)).trans
+        exact (size_subst_le hA (imps ps concl)).trans
           (Nat.mul_le_mul_right _ hsz_tail)
       refine ⟨L₂, (gstep.trans g₂).mono ?_, h₂⟩
       simp only [List.length_cons]
