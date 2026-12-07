@@ -272,6 +272,7 @@ class QueueHookTests(unittest.TestCase):
              patch.object(queue_pr, "check_queue_prefix", return_value=prefix) as replay, \
              patch.object(queue_pr, "fetch_review_posts", return_value=[]), \
              patch.object(queue_pr, "changes_library", return_value=False), \
+             patch.object(queue_pr, "dependency_refusal", return_value=None, create=True), \
              patch.object(queue_pr, "freeze_check", side_effect=checks), \
              patch.object(queue_pr, "gh_graphql", return_value={
                  "enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}) as graphql, \
