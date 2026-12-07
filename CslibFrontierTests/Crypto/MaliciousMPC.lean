@@ -38,6 +38,10 @@ Concrete finite witnesses exercising `Cslib.Crypto.Protocols.MPC.Malicious`:
 6. **Detectable abort and passive BGW bridge**: checked `PerfectDetectableFairSecure 1` protocol
    and passive `PerfectMaliciousSecure .delivery 1` instantiation on `BGW.bgwSumProtocol` over
    `ZMod 5`.
+7. **Honest-execution (`C = ∅`) delivery boundary**: a trivial `alwaysAbortModel` that never
+   evaluates `xorFunc` and unconditionally aborts (including when `C = ∅`) fails
+   `StatisticallyMaliciousSecure g k ε` (for every `g`, `k`, `ε < 1`), `PerfectMaliciousSecure g k`,
+   and `ComputationallyMaliciousSecure g k`.
 -/
 
 public section
@@ -72,13 +76,14 @@ theorem perfectMaliciousSecure_idealXorRealModel :
 
 /-! ### 2. Strict separation: `fair` does not imply `delivery` -/
 
-/-- A 2-party protocol where an adversary may choose to abort before evaluation (no party learns
-anything). -/
+/-- A 2-party protocol where a nonempty corrupted coalition `C` may choose to abort before
+evaluation (no party learns anything); when `C = ∅`, honest parties always receive `xorFunc`'s
+outputs. -/
 noncomputable abbrev fairAbortModel : RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := Bool
   AdvOut _ := PUnit
-  exec A t :=
-    if A then
+  exec {C} A t :=
+    if C.Nonempty ∧ A then
       PMF.pure ⟨fun _ _ => none, PUnit.unit⟩
     else
       (xorFunc fun i => some (t i)).map fun y => ⟨fun i _ => some (y i), PUnit.unit⟩
@@ -86,14 +91,25 @@ noncomputable abbrev fairAbortModel : RealModel (Fin 2) (fun _ => Bool) (fun _ =
 theorem perfectMaliciousSecure_fair_fairAbortModel :
     PerfectMaliciousSecure .fair 1 fairAbortModel xorFunc := by
   intro C _ A
-  refine ⟨⟨PUnit, PUnit,
-    fun tC => PMF.pure (if A then .inl PUnit.unit else .inr (fun i => some (tC i), PUnit.unit)),
-    fun _ => PMF.pure PUnit.unit, fun _ _ => PMF.pure PUnit.unit⟩, fun t => ?_⟩
-  cases A
-  · simp only [fairAbortModel, Bool.false_eq_true, ↓reduceIte, idealExec, idealFair, PMF.pure_bind,
+  let S : FairSimulator (Fin 2) (fun _ => Bool) (fun _ => Bool) C PUnit :=
+    { AbortState := PUnit
+      DeliverState := PUnit
+      chooseAction := fun tC =>
+        PMF.pure (if C.Nonempty ∧ A then .inl PUnit.unit
+          else .inr (fun i => some (tC i), PUnit.unit))
+      abort_nonempty := fun _ _ h => by
+        simp only [PMF.mem_support_pure_iff] at h
+        split_ifs at h with hCA
+        exact hCA.1
+      finishAbort := fun _ => PMF.pure PUnit.unit
+      finishDeliver := fun _ _ => PMF.pure PUnit.unit }
+  refine ⟨S, fun t => ?_⟩
+  by_cases hCA : C.Nonempty ∧ A
+  · simp only [fairAbortModel, hCA.1, hCA.2, and_self, ↓reduceIte, idealExec, idealFair, S,
+      PMF.pure_bind, PMF.pure_map]
+  · simp only [fairAbortModel, hCA, ↓reduceIte, idealExec, idealFair, S, PMF.pure_bind,
       patchOptInput_some_self, PMF.pure_map]
     rfl
-  · simp only [fairAbortModel, ↓reduceIte, idealExec, idealFair, PMF.pure_bind, PMF.pure_map]
 
 theorem not_statisticallyMaliciousSecure_delivery_fairAbortModel {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ StatisticallyMaliciousSecure .delivery 1 ε fairAbortModel xorFunc := by
@@ -101,7 +117,8 @@ theorem not_statisticallyMaliciousSecure_delivery_fairAbortModel {ε : ℝ≥0�
   have hprob := hsec.prob_not_delivered_le (C := {0}) (by simp) true (fun _ => false)
   have h1 : (fairAbortModel.exec (C := {0}) true (fun _ => false)).toOuterMeasure
       {o | ¬ o.Delivered} = 1 := by
-    simp only [fairAbortModel, ↓reduceIte, PMF.toOuterMeasure_pure_apply]
+    have hne : ({0} : Finset (Fin 2)).Nonempty := Finset.singleton_nonempty 0
+    simp only [fairAbortModel, hne, and_self, ↓reduceIte, PMF.toOuterMeasure_pure_apply]
     have hnot : ¬ (ExecutionOutcome.mk (Out := fun _ => Bool) (C := ({0} : Finset (Fin 2)))
         (fun _ _ => none) PUnit.unit).Delivered := by
       intro hd
@@ -446,5 +463,70 @@ theorem perfectMaliciousSecure_bgwSum_passive :
     (BGW.perfectSemiHonestPrivateLe_bgwSum bgw3Params) (fun _ => 0)
 
 end BGWBridge
+
+/-! ### 7. Boundary regression: honest-execution (`C = ∅`) abort is rejected -/
+
+/-- Trivial do-nothing protocol that never evaluates any functionality and unconditionally aborts
+for every coalition `C`, including the empty coalition `C = ∅`. -/
+noncomputable abbrev alwaysAbortModel : RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
+  Adv _ := PUnit
+  AdvOut _ := PUnit
+  exec _ _ := PMF.pure ⟨fun _ _ => none, PUnit.unit⟩
+
+/-- Boundary witness: `alwaysAbortModel` fails `StatisticallyMaliciousSecure g k ε` for every
+output guarantee `g` (including `.fair` and `.withAbort`), every threshold `k`, and every `ε < 1`,
+because an all-honest execution (`C = ∅`) must deliver `f`'s outputs. -/
+theorem not_statisticallyMaliciousSecure_alwaysAbort (g : OutputGuarantee) (k : ℕ)
+    {ε : ℝ≥0∞} (hε : ε < 1) :
+    ¬ StatisticallyMaliciousSecure g k ε alwaysAbortModel xorFunc := by
+  intro hsec
+  have hprob := hsec.prob_not_delivered_empty_le PUnit.unit (fun _ => false)
+  have h1 : (alwaysAbortModel.exec (C := ∅) PUnit.unit (fun _ => false)).toOuterMeasure
+      {o | ¬ o.Delivered} = 1 := by
+    simp only [alwaysAbortModel, PMF.toOuterMeasure_pure_apply]
+    have hnot : ¬ (ExecutionOutcome.mk (Out := fun _ => Bool) (C := (∅ : Finset (Fin 2)))
+        (fun _ _ => none) PUnit.unit).Delivered := fun hd => by
+      simpa using hd 0 (Finset.notMem_empty 0)
+    simp [hnot]
+  rw [h1] at hprob
+  exact hε.not_ge hprob
+
+/-- `alwaysAbortModel` fails `PerfectMaliciousSecure g k` for every output guarantee `g` (including
+`.fair` and `.withAbort`) and every threshold `k`. -/
+theorem not_perfectMaliciousSecure_alwaysAbort (g : OutputGuarantee) (k : ℕ) :
+    ¬ PerfectMaliciousSecure g k alwaysAbortModel xorFunc :=
+  fun h => not_statisticallyMaliciousSecure_alwaysAbort g k zero_lt_one h.statisticallySecure
+
+/-- `alwaysAbortModel` fails `ComputationallyMaliciousSecure g k` for every output guarantee `g`
+and threshold `k` against a single distinguisher checking whether honest party `0` received an
+output under `C = ∅`. -/
+theorem not_computationallyMaliciousSecure_alwaysAbort (g : OutputGuarantee) (k : ℕ) :
+    ¬ ComputationallyMaliciousSecure g k (fun _ => alwaysAbortModel) xorFunc
+      (fun _ _ => True) (fun _ _ _ => True) (fun _ _ _ => True) := by
+  intro hsec
+  obtain ⟨S, _, hInd⟩ := hsec ∅ (Nat.zero_le k) (fun _ => PUnit.unit) trivial
+  let D : (lam : ℕ) → ExecutionOutcome (Fin 2) (fun _ => Bool) ∅ PUnit → Game :=
+    fun _ o => PMF.pure (o.honestOut 0 (Finset.notMem_empty 0)).isSome
+  have hneg := hInd (fun _ => false) D trivial
+  have hone : ∀ lam, (1 : ℝ≥0) ≤
+      Game.advantage
+        ((alwaysAbortModel.exec (C := ∅) PUnit.unit (fun _ => false)).bind (D lam))
+        ((idealExec g xorFunc ∅ (S lam) (fun _ => false)).bind (D lam)) := by
+    intro lam
+    have hreal : (alwaysAbortModel.exec (C := ∅) PUnit.unit (fun _ => false)).bind (D lam) =
+        PMF.pure false := by
+      simp [alwaysAbortModel, D]
+    have hideal : (idealExec g xorFunc ∅ (S lam) (fun _ => false)).bind (D lam) =
+        PMF.pure true := by
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun o ho => ?_).trans
+        (PMF.bind_const _ _)
+      have hd := delivered_of_mem_support_idealExec_empty ho 0 (Finset.notMem_empty 0)
+      simp [D, hd]
+    rw [hreal, hideal]
+    simp [Game.advantage, Game.succProbability]
+  have hconst_neg : Negligible (fun _ : ℕ => (1 : ℝ≥0)) := negligible_of_le hneg hone
+  have h0 := hconst_neg 0
+  simp only [pow_zero, one_mul] at h0
+  exact one_ne_zero (tendsto_nhds_unique tendsto_const_nhds h0)
 
 end CslibFrontierTests.Crypto.MaliciousMPC

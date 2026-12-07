@@ -73,6 +73,9 @@ Carter–Wegman MAC theorems with four Δ-universal hash families:
   `Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomMAC`: computational
   linear-hash Carter–Wegman certificates, quantitative bounds, and asymptotic security instances of
   Boneh–Shoup Theorems 7.10 and 7.9.
+* `Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash`: asymptotic
+  one-time SUF-CMA security for Boolean-matrix linear hashing in the fixed-nonce (all-zero nonce),
+  one-query variant *after* [BonehShoup2023], Section 7.4.
 * `Cslib.Crypto.Protocols.CarterWegman.oneTimeGame_subsetSum_le`,
   `Cslib.Crypto.Protocols.CarterWegman.counterGame_subsetSum_le`,
   `Cslib.Crypto.Protocols.CarterWegman.nonceStrongGame_subsetSum_le`: subset-sum Carter–Wegman
@@ -493,6 +496,40 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.oneTimeEUFCMA_linearHashRandomM
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
     (linearHashRandomMAC msgLen family hmsgLen hprf.polyTime).OneTimeEUFCMA :=
   (hprf.sufCma_linearHashRandomMAC hmsgLen).oneTimeEUFCMA
+
+/-- **Asymptotic one-time SUF-CMA security for Boolean-matrix linear hashing
+(`BitString.LinearHash.wordHash`) in the fixed-nonce (all-zero nonce), one-query PRF-masked
+Carter–Wegman variant *after* [BonehShoup2023], Section 7.4.** Unlike Section 7.4's randomized-nonce
+MAC game (which draws a fresh random nonce per signing query and includes that nonce in the tag;
+see `PseudorandomFunction.sufCma_linearHashRandomMAC`), `prfOneTimeStrongGame` evaluates `family`
+at the fixed all-zero nonce `List.replicate n false` for a single signing query. List-valued hash
+outputs and forgery tags are interpreted through `BitString.ofList n` (normalizing noncanonical or
+mismatched-length tag words by truncation or zero-padding rather than rejecting them via a length
+check), while query and forgery message widths (`msgLen n`) are enforced as premises `hq` and `hf`.
+For any `PseudorandomFunction` family `family` and uniform strict PPT single-query forger
+`(query, forge)` satisfying `hq` and `hf`, `prfOneTimeStrongGame` succeeds with negligible
+probability. -/
+theorem _root_.Cslib.Crypto.PseudorandomFunction.negligible_prfOneTimeStrongGame_linearHash
+    {msgLen : ℕ → ℕ} {query : ℕ → ProbComp (List Bool)}
+    {forge : ℕ → List Bool → List Bool → ProbComp (List Bool × List Bool)}
+    {family : List Bool → List Bool → List Bool}
+    (hprf : PseudorandomFunction family)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hquery : IsPPTOn encUnary encBits query)
+    (hforge : IsPPTOn encForgeInput (encProd encBits encBits) (fun (n, m, t) => forge n m t))
+    (hq : ∀ n, ∀ m ∈ (ProbComp.eval (query n)).support, m.length = msgLen n)
+    (hf : ∀ n m, m.length = msgLen n → ∀ t : BitString n,
+      ∀ p ∈ (ProbComp.eval (forge n m (List.ofFn t))).support, p.1.length = msgLen n) :
+    Negligible fun n =>
+      Game.succProbability
+        (prfOneTimeStrongGame (ProbComp.eval (BitString.sampleList (n * msgLen n))) family n
+          (fun k m => BitString.ofList n (BitString.LinearHash.wordHash n k m))
+          (OneTimeForger.ofProbComp (query n) (fun m t => do
+            let p ← forge n m (List.ofFn t)
+            return (p.1, BitString.ofList n p.2)))) :=
+  hprf.negligible_prfOneTimeStrongGame (isPPTOn_linearHashSeed hmsgLen)
+    computableInPolyTime_linearHashWordHash hquery hforge
+    (isDeltaUniversalHash_linearHashWordHash_nnreal msgLen) negligible_inv_two_pow hq hf
 
 end Instantiations
 

@@ -30,9 +30,8 @@ variable {k : ℕ} {Symbol State : Type} {input outer : List Symbol}
 theorem Nonblocking.inputFromTape {machine : MultiTapeCTM k Symbol State}
     (h : machine.Nonblocking) : Nonblocking machine.inputFromTape := by
   intro state symbol work
-  rw [MultiTapeMachine.inputFromTape_tr, List.map_eq_map]
-  intro empty
-  exact h state _ (fun i => work (i.castAdd 2)) (List.map_eq_nil_iff.mp empty)
+  simpa [MultiTapeMachine.inputFromTape, adapt] using
+    h state (work (Fin.natAdd k 0)) (fun i => work (i.castAdd 2))
 
 /-- The redirected run is the List of source endpoints with the virtual input retained. -/
 theorem runList_inputFromTape (machine : MultiTapeCTM k Symbol State) (mark : Symbol)

@@ -15,10 +15,14 @@ public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 
 /-!
-# Finiteness of multi-tape Turing machine actions
+# Multi-tape Turing machine actions
 
-With finitely many symbols and control states, there are finitely many one-step multi-tape
-Turing machine actions (`Turing.Action.instFinite`).
+A stationary action changes only the control state. With finitely many symbols and control
+states, there are finitely many one-step multi-tape Turing machine actions.
+
+## Main definitions
+
+* `Turing.Action.idle`: the stationary action with a specified successor state.
 
 ## Main results
 
@@ -29,6 +33,19 @@ Turing machine actions (`Turing.Action.instFinite`).
 @[expose] public section
 
 namespace Turing
+
+universe u v
+
+/-- A stationary tape action with no writes or output and the specified successor state. -/
+def Action.idle {k : ℕ} {Symbol : Type u} {State : Type v} (next : Option State) :
+    Action k Symbol State :=
+  ⟨0, fun _ => (none, 0), none, next⟩
+
+/-- A stationary action changes only the control state of the configuration. -/
+theorem Action.apply_idle {k : ℕ} {Symbol : Type u} {State : Type v} {input : List Symbol}
+    (next : Option State) (cfg : Cfg k Symbol State input) :
+    (Action.idle next).apply cfg = cfg.withState next := by
+  simp [Action.idle, Action.apply, Cfg.withState]
 
 /-- With finitely many states and symbols, there are finitely many actions. -/
 instance Action.instFinite {k : ℕ} {Symbol State : Type*} [Finite Symbol] [Finite State] :
