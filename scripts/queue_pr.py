@@ -27,6 +27,11 @@ and rereads it on the mutation side just before enqueueing. A changed body, comm
 review or inline thread stops the enqueue so the reviewer can reread and rerun. Check events and
 reactions are not discussion changes.
 
+It refuses while a pull request named on a `Depends-on: #N` line of the PR description has not
+merged into the same base, or when such a line is not a list of `#N` numbers
+(`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"). The description is read
+for this with the review records, just before enqueueing, after any wait and queue replay.
+
 On every run, just before enqueueing, it reads the PR's comments and submitted reviews for review
 records, each a whole line outside fenced code blocks:
 - `HOLD owner=ID until=YYYY-MM-DDTHH:MMZ reason=TEXT`, in force until `until` passes or its owner
@@ -57,11 +62,6 @@ without these lines. The `Proofs:` answers along that way must also name every p
 `proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
 verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
 Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
-
-It refuses while a pull request named on a `Depends-on: #N` line of the PR description has not
-merged into the same base, or when such a line is not a list of `#N` numbers
-(`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"). The description is read
-for this with the review records, just before enqueueing, after any wait and queue replay.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
 running it. The discussion read is not atomic with enqueue and does not inspect linked issues. Its
