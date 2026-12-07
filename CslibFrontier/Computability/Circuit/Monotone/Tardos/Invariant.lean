@@ -134,8 +134,6 @@ open Matrix Finset
 /-- Triangular cumulative weight `S_t = (t + 1) * (t + 2) / 2` for Frank–Wolfe iterates. -/
 @[expose] def triWeight (t : ℕ) : ℕ := (t + 1) * (t + 2) / 2
 
-theorem triWeight_zero : triWeight 0 = 1 := rfl
-
 theorem triWeight_succ (t : ℕ) : triWeight (t + 1) = triWeight t + (t + 2) := by
   unfold triWeight
   obtain ⟨q, hq⟩ := (Nat.even_mul_succ_self (t + 1)).two_dvd
@@ -154,25 +152,8 @@ private theorem two_mul_triWeight (t : ℕ) : 2 * triWeight t = (t + 1) * (t + 2
   unfold triWeight
   exact Nat.mul_div_cancel' (Nat.even_mul_succ_self (t + 1)).two_dvd
 
-private theorem powerSteps_pos {n : ℕ} (hn : 1 ≤ n) : 1 ≤ powerSteps n := by
-  unfold powerSteps
-  have h1 : 1 < 192 * n ^ 7 := by
-    have : 1 ≤ n ^ 7 := one_le_pow₀ hn
-    omega
-  exact (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).2 (by simpa using h1)
-
 private theorem le_two_pow_powerSteps (n : ℕ) : 192 * n ^ 7 ≤ 2 ^ powerSteps n :=
   Nat.le_pow_clog (by decide : 1 < 2) (192 * n ^ 7)
-
-theorem two_pow_powerSteps_lt {n : ℕ} (hn : 1 ≤ n) :
-    2 ^ powerSteps n < 384 * n ^ 7 := by
-  have hr : 1 ≤ powerSteps n := powerSteps_pos hn
-  have hlt : 2 ^ (powerSteps n - 1) < 192 * n ^ 7 := by
-    unfold powerSteps
-    exact (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).1 (by unfold powerSteps at hr; omega)
-  have hpow : 2 ^ powerSteps n = 2 * 2 ^ (powerSteps n - 1) := by
-    conv_lhs => rw [show powerSteps n = (powerSteps n - 1) + 1 by omega, pow_succ']
-  omega
 
 private theorem roundScale_pos {n : ℕ} (hn : 1 ≤ n) : 0 < roundScale n := by
   unfold roundScale
@@ -181,10 +162,6 @@ private theorem roundScale_pos {n : ℕ} (hn : 1 ≤ n) : 0 < roundScale n := by
 theorem roundDenom_pos {n : ℕ} (hn : 1 ≤ n) : 0 < roundDenom n := by
   unfold roundDenom roundScale
   positivity
-
-theorem roundDenom_eq_mul (n : ℕ) : roundDenom n = n * (384 * n ^ 8 + n) := by
-  unfold roundDenom roundScale
-  ring
 
 /-! ### Spectraplex, inner product, and penalized Lovász objective -/
 
@@ -1306,6 +1283,50 @@ private theorem roundIntMatrix_err_psd {n : ℕ} (hn : 1 ≤ n) {P : Matrix (Fin
           Fintype.card_fin, nsmul_eq_mul, mul_one_div]
     _ ≤ Δ i i := hΔ_diag
 
+private theorem roundIntMatrix_err_diag_le {n : ℕ} (hn : 1 ≤ n) {P : Matrix (Fin n) (Fin n) ℤ}
+    (hW_pos : 0 < P.trace)
+    (hslack_nonneg : 0 ≤ (roundDenom n : ℤ) - (roundBaseInt P).trace)
+    (hslack_lt : (roundDenom n : ℤ) - (roundBaseInt P).trace < (n : ℤ))
+    (i : Fin n) :
+    |((1 / (roundScale n : ℝ)) • (roundIntMatrix hn P).map (Int.cast : ℤ → ℝ) -
+        (1 / (P.trace : ℝ)) • P.map (Int.cast : ℤ → ℝ)) i i| ≤
+      2 * (n : ℝ) / (roundScale n : ℝ) := by
+  have hD_posR : (0 : ℝ) < roundScale n := by exact_mod_cast roundScale_pos hn
+  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
+  set Q := roundIntMatrix hn P
+  set Y : Matrix (Fin n) (Fin n) ℝ := (1 / (P.trace : ℝ)) • P.map Int.cast
+  have hQlo : (roundScale n : ℤ) * P i i / P.trace + (n : ℤ) ≤ Q i i := by
+    rw [show Q i i = roundIntMatrix hn P i i from rfl, roundIntMatrix_apply]
+    simp only [↓reduceIte]
+    split_ifs <;> omega
+  have hQhi : Q i i ≤ (roundScale n : ℤ) * P i i / P.trace + 2 * (n : ℤ) := by
+    rw [show Q i i = roundIntMatrix hn P i i from rfl, roundIntMatrix_apply]
+    simp only [↓reduceIte]
+    split_ifs <;> omega
+  have hQloR : (((roundScale n : ℤ) * P i i / P.trace : ℤ) : ℝ) + (n : ℝ) ≤ (Q i i : ℝ) := by
+    exact_mod_cast hQlo
+  have hQhiR :
+      (Q i i : ℝ) ≤ (((roundScale n : ℤ) * P i i / P.trace : ℤ) : ℝ) + 2 * (n : ℝ) := by
+    exact_mod_cast hQhi
+  have hΔii : ((1 / (roundScale n : ℝ)) • Q.map (Int.cast : ℤ → ℝ) - Y) i i =
+      (Q i i : ℝ) / (roundScale n : ℝ) - Y i i := by
+    simp [one_div, inv_mul_eq_div]
+  rw [show ((1 / (roundScale n : ℝ)) • (roundIntMatrix hn P).map (Int.cast : ℤ → ℝ) -
+      (1 / (P.trace : ℝ)) • P.map (Int.cast : ℤ → ℝ)) i i =
+      (Q i i : ℝ) / (roundScale n : ℝ) - Y i i from hΔii, abs_le]
+  have hed := roundIntMatrix_ediv_bounds (n := n) hW_pos i i
+  constructor
+  · rw [← neg_div, le_sub_iff_add_le]
+    have h4 := div_le_div_of_nonneg_right
+      (show -(2 * (n : ℝ)) + (roundScale n : ℝ) * Y i i ≤ (Q i i : ℝ) by linarith [hed.2])
+      hD_posR.le
+    rwa [add_div, mul_div_cancel_left₀ _ hD_posR.ne'] at h4
+  · rw [sub_le_iff_le_add]
+    have h4 := div_le_div_of_nonneg_right
+      (show (Q i i : ℝ) ≤ 2 * (n : ℝ) + (roundScale n : ℝ) * Y i i by linarith [hed.1])
+      hD_posR.le
+    rwa [add_div, mul_div_cancel_left₀ _ hD_posR.ne'] at h4
+
 private theorem roundIntMatrix_entry_err {n : ℕ} (hn : 1 ≤ n) {P : Matrix (Fin n) (Fin n) ℤ}
     (hW_pos : 0 < P.trace)
     (hslack_nonneg : 0 ≤ (roundDenom n : ℤ) - (roundBaseInt P).trace)
@@ -1326,34 +1347,7 @@ private theorem roundIntMatrix_entry_err {n : ℕ} (hn : 1 ≤ n) {P : Matrix (F
   have hΔ_bound : |Δ i j| ≤ 2 * (n : ℝ) / (roundScale n : ℝ) := by
     by_cases hij : i = j
     · subst hij
-      have hQlo : (roundScale n : ℤ) * P i i / P.trace + (n : ℤ) ≤ Q i i := by
-        rw [show Q i i = roundIntMatrix hn P i i from rfl, roundIntMatrix_apply]
-        simp only [↓reduceIte]
-        split_ifs <;> omega
-      have hQhi : Q i i ≤ (roundScale n : ℤ) * P i i / P.trace + 2 * (n : ℤ) := by
-        rw [show Q i i = roundIntMatrix hn P i i from rfl, roundIntMatrix_apply]
-        simp only [↓reduceIte]
-        split_ifs <;> omega
-      have hQloR : (((roundScale n : ℤ) * P i i / P.trace : ℤ) : ℝ) + (n : ℝ) ≤ (Q i i : ℝ) := by
-        exact_mod_cast hQlo
-      have hQhiR :
-          (Q i i : ℝ) ≤ (((roundScale n : ℤ) * P i i / P.trace : ℤ) : ℝ) + 2 * (n : ℝ) := by
-        exact_mod_cast hQhi
-      have hΔii : Δ i i = (Q i i : ℝ) / (roundScale n : ℝ) - Y i i := by
-        simp [Δ, one_div, inv_mul_eq_div]
-      rw [hΔii, abs_le]
-      have hed := roundIntMatrix_ediv_bounds (n := n) hW_pos i i
-      constructor
-      · rw [← neg_div, le_sub_iff_add_le]
-        have h4 := div_le_div_of_nonneg_right
-          (show -(2 * (n : ℝ)) + (roundScale n : ℝ) * Y i i ≤ (Q i i : ℝ) by linarith [hed.2])
-          hD_posR.le
-        rwa [add_div, mul_div_cancel_left₀ _ hD_posR.ne'] at h4
-      · rw [sub_le_iff_le_add]
-        have h4 := div_le_div_of_nonneg_right
-          (show (Q i i : ℝ) ≤ 2 * (n : ℝ) + (roundScale n : ℝ) * Y i i by linarith [hed.1])
-          hD_posR.le
-        rwa [add_div, mul_div_cancel_left₀ _ hD_posR.ne'] at h4
+      exact roundIntMatrix_err_diag_le hn hW_pos hslack_nonneg hslack_lt i
     · exact (roundIntMatrix_err_off_le hn hW_pos hij).trans
         (div_le_div_of_nonneg_right (by linarith) hD_posR.le)
   have hY'abs : |Y' i j| ≤ 1 := isSpectraplex_abs_entry_le_one hY'_spec i j
@@ -1694,7 +1688,7 @@ theorem frankWolfe_gap_lt {n : ℕ} (hn : 1 ≤ n) (G : SimpleGraph (Fin n))
     | zero =>
       intro _
       refine ⟨hX0 ▸ isSpectraplex_inv_smul_one hn, ?_⟩
-      simp [triWeight_zero]
+      simp [triWeight]
     | succ t ih =>
       intro ht
       obtain ⟨hXt, hprev⟩ := ih (Nat.le_of_succ_le ht)
