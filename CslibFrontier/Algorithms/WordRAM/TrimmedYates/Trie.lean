@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
--- `import all` bridges unexposed `HoldsTrie` to `TrieRep` via `HoldsTrie.iff_exists_trieRep`.
-import all CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -40,11 +38,6 @@ public section
 namespace Cslib.Algorithms.WordRAM.TrimmedYates
 
 open Cslib.WordRAM
-
-/-- Unfold `HoldsTrie` into an owned cell footprint `S ⊆ Set.Ico 1 bound` with `TrieRep`. -/
-theorem HoldsTrie.iff_exists_trieRep {mem : ℕ → ℕ} {bound d root : ℕ} {fn : ℕ → ℕ} :
-    HoldsTrie mem bound d root fn ↔ ∃ S ⊆ Set.Ico 1 bound, TrieRep mem d root S fn := by
-  rfl
 
 /-- Allocate a fresh 2-word zeroed trie root at `Reg.free`. -/
 def trieInit : Code .standard numRegs := ram[
@@ -162,7 +155,7 @@ theorem exec_trieGet {w bound d root key : ℕ} {fn : ℕ → ℕ} (x : Data num
   have hinit : ExecWithin (B := .standard) w
       (ram[ rTrieCur ← rTrieRoot; rTrieRem ← rTrieKey; rTrieBit ← #0 ]) x x₀ 3 := by
     wram_exec [hr, hk]
-  obtain ⟨S_init, hS_init, hrep_init⟩ := htrie
+  obtain ⟨S_init, hS_init, hrep_init⟩ := HoldsTrie.iff_exists_trieRep.mp htrie
   have hx₀ : P (x₀.regs rTrieBit) x₀ :=
     ⟨by simp [x₀, hz], by simp [x₀, ho], by simp [x₀, hd], rfl,
       by simpa [x₀] using hfit_key, S_init, hS_init, fn,

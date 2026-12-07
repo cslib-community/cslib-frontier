@@ -246,8 +246,7 @@ private theorem fySwapDet_framedTriple {w totalBits permBitOff i : ℕ} {senv : 
     set s₁ : Memory.State := ⟨writeBitsAt senv.streamBase aI.bitPos senv.elemBits w s₀.mem oldVal,
       s₀.frontier⟩
     have hw2 := writeBitsAtGenProg_framedTriple (totalBits := totalBits) (a := aJ) (val := i)
-      (s := s₁) rfl hebw hoffJ_lt
-      ⟨hwf₀.frontier_fits, writeBitsAt_lt_two_pow hebw hwf₀.mem_fits oldVal⟩ hfr₀
+      (s := s₁) rfl hebw hoffJ_lt (hwf₀.writeBitsAt hebw oldVal) hfr₀
     rw [show (10 : ℕ) = 2 + (4 + (4 + 0)) from rfl]
     refine FramedTriple.bind_same (FramedTriple.mono
       (FramedTriple.frame_mono hr (Set.empty_subset _)) le_rfl fun _ _ ⟨hr₁, ht₁⟩ => ?_)
