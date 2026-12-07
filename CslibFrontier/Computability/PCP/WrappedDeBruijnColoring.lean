@@ -9,7 +9,13 @@ module
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
 public import Mathlib.Algebra.MvPolynomial.Degrees
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.PCP.ColoringPolynomial
+import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.Enumeration
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.Lagrange
@@ -24,10 +30,27 @@ The translated copy of the vertex set checks membership in the color alphabet. T
 copies fill the evaluation subspace. Eighteen fixed affine maps suffice for all these
 queries: the identity, translation back to the vertex image, and sixteen successor shifts.
 
+The executable tabulation builds a layer-major table from a callback on raw vertices.
+The constraint lookup reads that table using a packed vertex.
+
 ## Main results
 
+* `Cslib.PCP.wrappedDeBruijnConstraint?_vertexWord`: the lookup selects the prescribed entry
+  for each packed vertex, with payloads numbered least significant bit first.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnConstraint`: lookup runs in polynomial time.
+* `Cslib.PCP.wrappedDeBruijnConstraint?_constraintTable`: looking up a tabulated constraint
+  returns the callback's value on the original vertex.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnConstraintTable`: tabulation takes polynomial
+  time with a polynomial-time callback, a unary layer count, and polynomially many payloads.
 * `Cslib.PCP.exists_wrappedDeBruijnColoringPolynomial`: vanishing on the evaluation
   subspace characterizes colorings satisfying the given local constraints.
+
+## Main definitions
+
+* `Cslib.PCP.WrappedDeBruijnColoringInstance`: a width, a layer count and a local predicate
+  ([BenSassonSudan2008], Definition 5.7).
+* `Cslib.PCP.WrappedDeBruijnColoringInstance.Satisfiable`: some coloring meets every local
+  predicate.
 
 ## References
 
@@ -39,7 +62,134 @@ public section
 
 namespace Cslib.PCP
 
+/-- A wrapped de Bruijn coloring instance ([BenSassonSudan2008], Definition 5.7): words of width
+`width + 1`, `depth + 1` cyclic layers, and at each vertex a predicate on the vertex's color
+followed by the colors of its zero and one successors. -/
+structure WrappedDeBruijnColoringInstance (A : Type*) where
+  /-- Words have `width + 1` bits. -/
+  width : ℕ
+  /-- There are `depth + 1` cyclic layers. -/
+  depth : ℕ
+  /-- The local predicate at a vertex. -/
+  accepts : WrappedDeBruijnVertex width depth → (Fin 3 → A) → Prop
+
+namespace WrappedDeBruijnColoringInstance
+
+variable {A : Type*} (I : WrappedDeBruijnColoringInstance A)
+
+/-- The local predicate at `v` holds for `color`. -/
+@[expose]
+def Valid (color : WrappedDeBruijnVertex I.width I.depth → A)
+    (v : WrappedDeBruijnVertex I.width I.depth) : Prop :=
+  I.accepts v ![color v, color (wrappedDeBruijnSuccessor 0 v),
+    color (wrappedDeBruijnSuccessor 1 v)]
+
+/-- Some coloring satisfies the local predicate at every vertex. -/
+@[expose]
+def Satisfiable : Prop :=
+  ∃ color : WrappedDeBruijnVertex I.width I.depth → A, ∀ v, I.Valid color v
+
+end WrappedDeBruijnColoringInstance
+
 open Polynomial MvPolynomial
+
+/-- Look up the constraint for a packed vertex. Rows are in clock layer order and entries
+within a row are in little-endian payload order. Return `none` for a missing layer or entry. -/
+def wrappedDeBruijnConstraint? {A : Type} (table : List (List A)) (modulusTail : List Bool)
+    (order : ℕ) (packed : List Bool) : Option A := do
+  let layer ← wrappedDeBruijnLayerIndex? modulusTail order packed
+  let row ← table[layer]?
+  row[BitString.lsbValue (packed.drop modulusTail.length)]?
+
+/-- A table tabulated in clock layer and payload order returns the constraint of the packed
+vertex. The lookup uses the multiplicative order of the unit root as its search bound. -/
+theorem wrappedDeBruijnConstraint?_vertexWord {A : Type} {l : List Bool}
+    [Fact (Irreducible (polyOfBits (l ++ [true])))] (g : (AdjoinRoot (polyOfBits (l ++ [true])))ˣ)
+    (hg : (g : AdjoinRoot (polyOfBits (l ++ [true]))) = AdjoinRoot.root (polyOfBits (l ++ [true])))
+    {k : ℕ} (constraint : Fin (orderOf g + 1) → BitString k → A)
+    (i : Fin (orderOf g + 1)) (w : BitString k) :
+    wrappedDeBruijnConstraint?
+      (List.ofFn fun j => List.ofFn fun v => constraint j ((BitString.equivFin k).symm v))
+      l (orderOf g) (wrappedDeBruijnVertexWord l i.val (List.ofFn w)) = some (constraint i w) := by
+  simp only [wrappedDeBruijnConstraint?, wrappedDeBruijnLayerIndex?_vertexWord g hg,
+    Option.bind_eq_bind, Option.bind_some, drop_wrappedDeBruijnVertexWord, BitString.lsbValue_ofFn,
+    List.getElem?_ofFn, i.isLt, (BitString.equivFin k w).isLt, ↓reduceDIte, Fin.eta,
+    Equiv.symm_apply_apply]
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Lookup is polynomial-time in the framed table, raw words, and unary order bound.
+The payload index stays binary until it is clamped by the row length. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnConstraint {I A : Type}
+    {enc : I ↪ List Bool} {encA : A ↪ List Bool} {table : I → List (List A)}
+    {modulusTail packed : I → List Bool} {order : I → ℕ}
+    (htable : ComputableInPolyTime table enc (encList (encList encA)))
+    (hmod : ComputableInPolyTime modulusTail enc encBits)
+    (horder : ComputableInPolyTime order enc encUnary)
+    (hpacked : ComputableInPolyTime packed enc encBits) :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnConstraint? (table x) (modulusTail x) (order x) (packed x))
+      enc (encSilentOption encA) := by
+  have hlayer := computableInPolyTime_wrappedDeBruijnLayerIndex hmod horder hpacked
+  have hrow := ComputableInPolyTime.getElem? (encA := encList encA)
+    (htable.comp (fst enc encUnary)) (snd enc encUnary)
+  have hp := bitsDropWithInput hpacked (length_bits_comp hmod)
+  let payloadIndex (x : I) := BitString.lsbValue ((packed x).drop (modulusTail x).length)
+  have hindex : ComputableInPolyTime payloadIndex enc encNat :=
+    (ComputableInDegree.binaryValue.computableInPolyTime.comp (bitsReverse.comp hp)).of_enc_eq
+      fun x => by simp [payloadIndex, BitString.lsbValue_eq_binaryValue_reverse]
+  let encLayer := encProd enc encUnary
+  have hentry := listGetElem?_binary_with (snd encLayer (encList encA))
+    (hindex.comp (fst encLayer (encList encA)).fst')
+  have hread := hrow.optionElimWithInput (const (none : Option A))
+    (body := fun p row => row[payloadIndex p.1]?) hentry
+  refine (hlayer.optionElimWithInput (const (none : Option A))
+    (body := fun x i => (table x)[i]?.elim none fun row => row[payloadIndex x]?) hread).of_enc_eq
+    fun x => ?_
+  unfold wrappedDeBruijnConstraint?
+  cases wrappedDeBruijnLayerIndex? (modulusTail x) (order x) (packed x) with
+  | none => rfl
+  | some i =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.elim_some]
+    cases (table x)[i]? <;> rfl
+
+/-- Tabulate a callback on layer indices and fixed-width payloads. Rows are in increasing
+layer order and each row enumerates payloads in little-endian order. -/
+def wrappedDeBruijnConstraintTable {A : Type} (layers width : ℕ)
+    (constraint : ℕ → List Bool → A) : List (List A) :=
+  (List.range layers).map fun layer => (BitString.enumList width).map (constraint layer)
+
+/-- Lookup in the executable table agrees with the original callback on a packed vertex. -/
+theorem wrappedDeBruijnConstraint?_constraintTable {A : Type} {l : List Bool}
+    [Fact (Irreducible (polyOfBits (l ++ [true])))] (g : (AdjoinRoot (polyOfBits (l ++ [true])))ˣ)
+    (hg : (g : AdjoinRoot (polyOfBits (l ++ [true]))) = AdjoinRoot.root (polyOfBits (l ++ [true])))
+    {k : ℕ} (constraint : ℕ → List Bool → A) (i : Fin (orderOf g + 1)) (w : BitString k) :
+    wrappedDeBruijnConstraint? (wrappedDeBruijnConstraintTable (orderOf g + 1) k constraint)
+      l (orderOf g) (wrappedDeBruijnVertexWord l i.val (List.ofFn w)) =
+        some (constraint i.val (List.ofFn w)) := by
+  simpa only [wrappedDeBruijnConstraintTable, List.map_range_eq_ofFn, BitString.enumList_eq_ofFn,
+    List.map_ofFn, Function.comp_def] using
+    wrappedDeBruijnConstraint?_vertexWord g hg (fun j v => constraint j.val (List.ofFn v)) i w
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Tabulation is polynomial-time under a unary layer count, a unary payload width with a
+polynomially bounded number of words, and a uniform polynomial-time constraint callback. -/
+theorem computableInPolyTime_wrappedDeBruijnConstraintTable {I A : Type}
+    {enc : I ↪ List Bool} {encA : A ↪ List Bool} {layers width : I → ℕ}
+    {constraint : I → ℕ → List Bool → A}
+    (hlayers : ComputableInPolyTime layers enc encUnary)
+    (hwidth : ComputableInPolyTime width enc encUnary)
+    (hbudget : PolyBounded (fun x => (enc x).length) (fun x => 2 ^ width x))
+    (hconstraint : ComputableInPolyTime
+      (fun p : (I × ℕ) × List Bool => constraint p.1.1 p.1.2 p.2)
+      (encProd (encProd enc encUnary) encBits) encA) :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnConstraintTable (layers x) (width x) (constraint x))
+      enc (encList (encList encA)) := by
+  unfold wrappedDeBruijnConstraintTable
+  exact mapWithInput (unary_range' hlayers)
+    (mapWithInput ((bitsEnumList_of_polyBounded hwidth hbudget).comp (fst enc encUnary))
+      hconstraint)
 
 /-- A semantic arithmetization step in [BenSassonSudan2008], §5.2. The first entry of each
 local predicate is the vertex's color, followed by its zero and one successors. The
@@ -48,6 +198,7 @@ is at most the size of the evaluation subspace minus one. Its query degrees depe
 only on the alphabet size. The affine query maps have nonzero slopes, so each is
 a permutation of the field. An accepted coloring exists exactly when there is a univariate
 labeling polynomial of degree below the vertex count satisfying the constraints.
+The predicates form the coloring instance `I` with `orderOf g + 1` layers.
 An encoded construction and a proximity bound remain part of #8457. -/
 theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     [Fact (Irreducible p)] [Fact (Irreducible q)] {A : Type*} [Fintype A]
@@ -55,14 +206,12 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     (hg : (g : AdjoinRoot p) = AdjoinRoot.root p) {k : ℕ}
     (horder : orderOf g + 1 = 2 ^ p.natDegree)
     (hdeg : p.natDegree + k + 1 < q.natDegree)
-    (accepts : ((Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) → (Fin 3 → A) → Prop) :
-    let V := (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)
+    (accepts : WrappedDeBruijnVertex k (orderOf g) → (Fin 3 → A) → Prop) :
+    let V := WrappedDeBruijnVertex k (orderOf g)
+    let I : WrappedDeBruijnColoringInstance A := ⟨k, orderOf g, accepts⟩
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     let H : Set (AdjoinRoot q) :=
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap)
-    let valid (color : V → A) (v : V) :=
-      accepts v ![color v, color (wrappedDeBruijnWordStep 0 v.1, v.2 + 1),
-        color (wrappedDeBruijnWordStep 1 v.1, v.2 + 1)]
     ∃ scale offset : Fin 18 → AdjoinRoot q, ∃ constraint : MvPolynomial (Fin 19) (AdjoinRoot q),
       (∀ i, scale i ≠ 0) ∧
       constraint.degreeOf (Fin.last 18) ≤ Fintype.card (V ⊕ V) - 1 ∧
@@ -72,13 +221,12 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
         ∀ x ∈ H, MvPolynomial.eval
           (Fin.snoc (fun i => f (scale i * x + offset i)) x) constraint = 0
       (∀ f, vanishes f ↔ ∃ color : V → A, ∀ v,
-        f (embed v) = alphabet (color v) ∧ valid color v) ∧
+        f (embed v) = alphabet (color v) ∧ I.Valid color v) ∧
       ((∃ witness : (AdjoinRoot q)[X],
-        witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
-        ∃ color : V → A, ∀ v, valid color v) := by
+        witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔ I.Satisfiable) := by
   classical
   dsimp only
-  let V := (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)
+  let V := WrappedDeBruijnVertex k (orderOf g)
   let e := wrappedDeBruijnEmbedding q g (k := k)
   let shift := AdjoinRoot.root q ^ (p.natDegree + k + 1)
   obtain ⟨hdisjoint, hdomain⟩ := wrappedDeBruijnEmbedding_evaluationDomain g horder hdeg
@@ -106,8 +254,8 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     · exact hroot
   let offset : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 0) (Sum.elim (fun _ => -shift) (wrappedDeBruijnShift p q k)) (index.symm i)
-  let successor (v : V) (b : ZMod 2) : V := (wrappedDeBruijnWordStep b v.1, v.2 + 1)
-  let neighbor (v : V) : Fin 3 → V := ![v, successor v 0, successor v 1]
+  let neighbor (v : V) : Fin 3 → V :=
+    ![v, wrappedDeBruijnSuccessor 0 v, wrappedDeBruijnSuccessor 1 v]
   let select (v : V) : Fin 3 → Fin 18 :=
     ![index (.inl ()), index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 0))),
       index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 1)))]
@@ -119,9 +267,9 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       address (.inl (neighbor v i)) := by
     fin_cases i
     · simp [query, select, neighbor, scale, offset]
-    · simpa [query, hinl, select, neighbor, successor, scale, offset] using
+    · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
         (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 0).symm
-    · simpa [query, hinl, select, neighbor, successor, scale, offset] using
+    · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
         (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 1).symm
   have hcheck (v : V) : query (address (.inr v)) check = address (.inl v) := by
     simp [query, hinl, hinr, check, scale, offset]
@@ -136,11 +284,12 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   rw [← hrange]
   simp only [Set.forall_mem_range]
   have htuple (color : V → A) (v : V) :
-      color ∘ neighbor v = ![color v, color (successor v 0), color (successor v 1)] := by
+      color ∘ neighbor v = ![color v, color (wrappedDeBruijnSuccessor 0 v),
+        color (wrappedDeBruijnSuccessor 1 v)] := by
     funext i
     fin_cases i <;> rfl
   simp only [hinl, htuple] at hvanish
-  simp only [Function.comp_def, query, e, successor] at hvanish
+  simp only [Function.comp_def, query, e, wrappedDeBruijnSuccessor] at hvanish
   refine ⟨hvanish, ?_⟩
   constructor
   · rintro ⟨witness, -, hwitness⟩

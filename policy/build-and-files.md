@@ -61,19 +61,27 @@ module-docstring entries) and unused plain private imports of tracked single-tac
 `Mathlib.Tactic.*` and leaf pure-tactic `CslibFrontier.Tactic.*` modules (`TACTIC_IMPORTS`,
 excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shake: keep` and
 `-- shake: keep-all`; pre-existing findings in modified files are noted without blocking;
-`--report` and `--list PREFIX` audit the tree). Also on `pull_request` runs,
+`--report` and `--list PREFIX` audit the tree). On `pull_request` runs, `source-checks` (and local
+`scripts/check.sh`) also runs
+`scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
+`locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
+`manual/programs-crypto-and-probability/assumptions.md`. Also on `pull_request` runs,
 `lean-checks` runs declaration linting scoped to affected library modules (`scripts/quick_check.py
 --lint-only`, falling back to whole-library `lake lint` when changes are unsupported or exceed
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
-`scripts/proof_lengths.py`, `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py`,
+`scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
+`;`-packing crossing review thresholds at `>= 3` packed semicolons,
+`scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
+`>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
+modules (`>= 100` incremental transitive public library dependencies),
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
 descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
 author-review requirement still applies to every accepted format, and
-`scripts/check_dead_code.py --pure-imports --base REF` for unused private imports of
-pure-lemma leaf modules when import-all coverage can be established), including
-when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
+`scripts/check_dead_code.py --pure-imports --base REF` for unused private imports and unused or
+proof-only `public import`s of pure-lemma leaf modules in library `module` files when import-all
+coverage can be established), and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
@@ -95,12 +103,16 @@ runs the source-only lints. It compares with the merge base of local `origin/mai
 fetch. It is not full validation. Exit status 3 means the change is outside what quick mode
 supports: run focused checks for the changed files and representative clients, and leave the full
 run to hosted CI. `scripts/check.sh --focused` applies the same guard and can defer the unchanged
-global smoke and axiom test leaves to full CI. It lists the deferred tests. Both modes can plan
-a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
+global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferred targets. Both
+modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
 `lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
 `CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+Newly added test files under `CslibFrontierTests/` and `CslibFrontierKiCadTests/` must use
+`module` (unless opting out with `-- module: exempt (<reason>)` for intentional internal,
+metaprogramming or axiom tests per `CONTRIBUTING.md`) and `-- upstream: local-only (<reason>)`
+(such as `-- upstream: local-only (tests)`), checked by `scripts/check_changed_files.py`.
 A test that reads a committed file with `include_str` goes in a dedicated small test library
 instead (as `CslibFrontierKiCadTests/` does for KiCad exports), with the file declared as an
 `[[input_file]]` (not a `.lean` file) in that library's `needs` in `lakefile.toml`, since Lake
@@ -115,7 +127,11 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    for `Cslib/Foundations/Data/Encoding.lean`; multi-tape machine files use the upstream root
    namespace `Turing`, everything else `Cslib.*` as upstream does.
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
-   `public import` for API dependencies and plain `import` for proof-only dependencies. After edits,
+   `public import` for API dependencies and plain `import` for proof-only dependencies (newly added
+   test files under `CslibFrontierTests/` and `CslibFrontierKiCadTests/` likewise use `module` —
+   unless opting out with `-- module: exempt (<reason>)` for intentional internal, metaprogramming
+   or axiom tests per `CONTRIBUTING.md` — and `-- upstream: local-only (<reason>)`, checked by
+   `scripts/check_changed_files.py`). After edits,
    prune unused imports and demote proof-only `public import`s to plain `import` (for imports,
    `scripts/check_dead_code.py` checks only its tracked table of plain private tactic modules, so
    other unused or over-broad imports need manual review; add `-- shake: keep` only when an
@@ -168,8 +184,8 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    request at its head `SHA`), `vendored <owner>:<branch> @SHA (unsubmitted)` (a copy of a branch
    of a contributor's cslib fork that has no pull request yet), `merged @SHA` (a deprecated shim
    for a module that cslib provides from its commit `SHA`; see below), `local-only (reason)`.
-   Nothing is `local-only` without a reason; valid reasons are project scaffolding and tests of
-   local-only files.
+   Nothing is `local-only` without a reason; valid reasons are project scaffolding and test files
+   (including tests of local-only files).
    When the pin adopts a module, whether it was upstreamed from here or copied from upstream
    work, the commit that bumps the pin replaces the file with a deprecated shim instead of
    deleting it, so that downstream `import CslibFrontier.X` keeps working with a warning. The shim

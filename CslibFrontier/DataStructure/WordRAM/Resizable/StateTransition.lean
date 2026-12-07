@@ -39,6 +39,10 @@ tracks two state/operation-indexed word bounds:
    `seq_amortized_ofFn`) require `Fits w (base + peakSpaceBound s_t o_t)` **only** along states
    actually reached by valid `ops`, never globally across all `s : D.State`.
 
+The multi-operation theorems charge initialization and subroutine bodies for a fixed operation
+list. `prepare` delivers each operation's arguments by a semantic register replacement; its
+encoding and delivery, caller dispatch and a whole-client driver are not charged.
+
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.Resizable.SubroutineCode`: relocatable Resizable Word RAM subroutine
@@ -148,7 +152,8 @@ variable {B B' : Basis} {r_ds k_init : ℕ}
   fun i => if P.input i then encode o i else regs i
 
 /-- Deliver encoded operation arguments into `P.input` registers while preserving persistent
-registers, memory, and `x.frontier`. -/
+registers, memory, and `x.frontier`. This mathematical register replacement is not a charged
+native instruction sequence. -/
 @[expose] def prepare (P : SubroutineCode B r_ds k_init) {Op : Type v}
     (encode : Op → Fin r_ds → ℕ) (o : Op) (x : RData r_ds) : RData r_ds :=
   ⟨P.prepareRegs encode o x.regs, x.mem, x.frontier⟩

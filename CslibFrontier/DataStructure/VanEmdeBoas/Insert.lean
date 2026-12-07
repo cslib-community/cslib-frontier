@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.VanEmdeBoas.Basic
-import Mathlib.Data.Nat.Basic
-import Mathlib.Tactic.Tauto
 
 /-!
 # Correctness of van Emde Boas insertion

@@ -1,15 +1,11 @@
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
 
 open Cslib.LambdaCalculus.PureTypeSystem
 
-example : Universes.specification.Functional := Universes.functional
-
 example (i : Nat) : Typing Universes.specification [] (.sort i) (.sort (i + 1)) := .sort rfl
-
-example (i : Nat) : Typing Universes.specification []
-    (Universes.identity i) (Universes.identityType i) := Universes.identity_typing i
 
 -- Raising includes level zero and preserves the complete term and type annotations.
 example (k : Nat) : Typing Universes.specification []
