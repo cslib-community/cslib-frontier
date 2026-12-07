@@ -14,11 +14,11 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 /-!
 # Euclidean cones and the symmetrization of suppliers
 
-The *pairing* of two points `x, z` at a base point `o` of a metric space is
+The *pairing* of two points `x, z` at a base point `o` of a pseudometric space is
 `⟨x, z⟩_o = ½ (|ox|² + |oz|² - |xz|²)` (`Cslib.CAT0.pairing`); it satisfies the Cauchy–Schwarz
-inequality `|⟨x, z⟩_o| ≤ |ox| |oz|` in every metric space (`Cslib.CAT0.abs_pairing_le`).
+inequality `|⟨x, z⟩_o| ≤ |ox| |oz|` (`Cslib.CAT0.abs_pairing_le`).
 
-A *Euclidean cone* (`Cslib.CAT0.EuclideanCone`) is a metric space with a tip `0` and dilations
+A *Euclidean cone* (`Cslib.CAT0.EuclideanCone`) is a pseudometric space with a tip `0` and dilations
 `z ↦ τ z`, `τ ≥ 0`, satisfying the cone law
 `|x, τ z|² = |x|² - 2 τ ⟨x, z⟩ + τ² |z|²` [Anonymous, Section 4.2][Anonymous2026MonotoneCNF],
 where `|x| = |0 x|` and the pairing is at the tip. The pairing is then homogeneous under dilations
@@ -82,7 +82,7 @@ theorem pairing_comm (o x z : Y) : pairing o x z = pairing o z x := by
 @[simp] theorem pairing_base_left (o z : Y) : pairing o o z = 0 := by
   simp [pairing]
 
-/-- **Cauchy–Schwarz** for the pairing, in every metric space. -/
+/-- **Cauchy–Schwarz** for the pairing in a pseudometric space. -/
 theorem abs_pairing_le (o x z : Y) : |pairing o x z| ≤ dist o x * dist o z := by
   have t1 := dist_triangle o z x
   have t2 := dist_triangle o x z
@@ -100,10 +100,11 @@ end Pairing
 
 /-! ### Euclidean cones -/
 
-/-- A *Euclidean cone*: a tip and dilations `z ↦ τ z` for `τ ≥ 0` with the cone law
+/-- A *Euclidean cone* on a pseudometric space consists of a tip and dilations `z ↦ τ z`
+for `τ ≥ 0`, with the cone law
 `|x, τ z|² = |x|² - 2 τ ⟨x, z⟩ + τ² |z|²`, where `|x|` is the distance to the tip and the pairing
 is at the tip. -/
-structure EuclideanCone (Y : Type*) [MetricSpace Y] where
+structure EuclideanCone (Y : Type*) [PseudoMetricSpace Y] where
   /-- The tip. -/
   tip : Y
   /-- The dilation by `τ`. -/
@@ -114,7 +115,9 @@ structure EuclideanCone (Y : Type*) [MetricSpace Y] where
 
 namespace EuclideanCone
 
-variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
+section PseudoMetric
+
+variable {Y : Type*} [PseudoMetricSpace Y] (C : EuclideanCone Y)
 
 /-- A dilation by `τ` multiplies the distance to the tip by `τ`. -/
 theorem dist_tip_dilate {τ : ℝ} (hτ : 0 ≤ τ) (z : Y) :
@@ -149,6 +152,10 @@ theorem dist_dilate_dilate {τ : ℝ} (hτ : 0 ≤ τ) (x z : Y) :
   refine (pow_left_inj₀ dist_nonneg (mul_nonneg hτ dist_nonneg) two_ne_zero).1 ?_
   rw [h, mul_pow, mul_pow, hp]
   ring
+
+end PseudoMetric
+
+variable {Y : Type*} [MetricSpace Y] (C : EuclideanCone Y)
 
 /-- Points are *centered* if their pairings with every point have a nonpositive sum. -/
 @[expose] def Centered {ι : Type*} [Fintype ι] (u : ι → Y) : Prop :=
