@@ -6999,6 +6999,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ca
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle
 public import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation
+public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Preprocessing
 public import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.SaltedPrograms
@@ -7157,6 +7158,7 @@ public import CslibFrontier.Languages.Electrical.DCCertificate
 public import CslibFrontier.Foundations.Data.Code.PuncturedBallFourier
 public import CslibFrontier.Probability.PairwiseIndependentHash.SetHitting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.Pieces
+public import CslibFrontier.Probability.KinserSubspaceInequality
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Computability.PCP.Encoded.Constraints
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance

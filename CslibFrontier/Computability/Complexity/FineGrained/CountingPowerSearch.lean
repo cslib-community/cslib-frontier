@@ -678,34 +678,52 @@ private theorem seededSearch_powerBudget {γ : Type} {encOut : γ ↪ List Bool}
   refine ⟨3 + A, E, (ComputableInTimeO.of_computableInO hverify hbound).mono
     (6 * (c + 2)) (fun _ => le_add_of_nonneg_right (Nat.cast_nonneg _)) (fun _ => by positivity)⟩
 
-private theorem seededSearch_error_le_powerBudget {k d A e : ℕ} {p q : ℝ}
-    (hpq : p ≤ q) {a : DeclaredCNF} {n : ℕ} {admissible : CNF ℕ → Prop}
-    {width : DeclaredCNF → ℕ} {V W : DeclaredCNF × List Bool → Bool}
-    (hv : validDeclaredInput k a.numVars a.formula = true)
-    (hn : (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ q) * ((encDeclaredCNF a).length + 1) ^ e ≤ n)
-    (herror : ∀ (ε : ℝ), 0 ≤ ε →
-      (∀ ψ : CNF ℕ, CountingNormalized k ψ → admissible ψ →
+private theorem nat_le_ceil_of_cast_le_and {a b : ℕ} {r : ℝ}
+    (h : (a : ℝ) ≤ r ∧ (b : ℝ) ≤ r) : a ≤ ⌈r⌉₊ ∧ b ≤ ⌈r⌉₊ :=
+  ⟨Nat.cast_le.mp (h.1.trans (Nat.le_ceil _)), Nat.cast_le.mp (h.2.trans (Nat.le_ceil _))⟩
+
+private theorem seededPowerBudget_assemble {γ : Type} {encOut : γ ↪ List Bool}
+    {k d A e : ℕ} (hd : 1 ≤ d) {p : ℝ} (hp : p < 1)
+    {width : DeclaredCNF → ℕ} {admissible : DeclaredCNF → CNF ℕ → Prop}
+    {V W : DeclaredCNF × List Bool → Bool}
+    {verify : DeclaredCNF × List Bool → γ} {T S : DeclaredCNF × List Bool → ℕ} {c f : ℕ}
+    (hverify : ComputableInO verify (encProd encDeclaredCNF encBits) encOut T S)
+    (hT : ∀ x, let L : ℝ := (encProd encDeclaredCNF encBits x).length + 1
+      (T x : ℝ) ≤ 6 * 2 ^ (3 * (x.1.numVars + 1 : ℝ) ^ (1 - (d : ℝ)⁻¹)) *
+        (c * L ^ f + (⌈(2 : ℝ) ^ (A * (x.1.numVars + 1 : ℝ) ^ p) * L ^ e⌉₊ : ℕ)))
+    (herror : ∀ (a : DeclaredCNF) (n : ℕ) (ε : ℝ), 0 ≤ ε →
+      validDeclaredInput k a.numVars a.formula = true →
+      (∀ ψ : CNF ℕ, CountingNormalized k ψ → admissible a ψ →
         let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
         width leaf ≤ n ∧ (acceptCount V leaf (width leaf) : ℝ) ≤ ε * (2 : ℝ) ^ width leaf) →
       (acceptCount W a n : ℝ) ≤
         (2 : ℝ) ^ (a.formula.numVars / countingPowerBudget d a.numVars + 1) * (ε * (2 : ℝ) ^ n))
-    (hleaf : ∀ ψ : CNF ℕ, CountingNormalized k ψ → admissible ψ →
+    (hleaf : ∀ (a : DeclaredCNF) (ψ : CNF ℕ), CountingNormalized k ψ → admissible a ψ →
       let leaf : DeclaredCNF := ⟨a.numVars, ψ⟩
       (width leaf : ℝ) ≤ (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ p) *
           ((encDeclaredCNF a).length + 1) ^ e ∧
         (acceptCount V leaf (width leaf) : ℝ) ≤
           ((1 / 3 : ℝ) / 2 ^ (a.numVars / countingPowerBudget d a.numVars + 1)) *
             (2 : ℝ) ^ width leaf) :
-    (acceptCount W a n : ℝ) ≤ (1 / 3 : ℝ) * 2 ^ n := by
+    let q : ℝ := max (1 - (d : ℝ)⁻¹) p
+    q < 1 ∧
+      ComputableInPowerExpTime verify (encProd encDeclaredCNF encBits) encOut
+        (DeclaredCNF.numVars ∘ Prod.fst) q ∧
+      ∀ (a : DeclaredCNF) (n : ℕ), validDeclaredInput k a.numVars a.formula = true →
+        (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ q) * ((encDeclaredCNF a).length + 1) ^ e ≤ n →
+        (acceptCount W a n : ℝ) ≤ (1 / 3 : ℝ) * 2 ^ n := by
+  have hd₀ : (0 : ℝ) < d := by exact_mod_cast (show 0 < d by omega)
+  refine ⟨max_lt_iff.mpr ⟨sub_lt_self _ (inv_pos.mpr hd₀), hp⟩,
+    seededSearch_powerBudget (d := d) (A := A) (e := e) (p := p) hverify hT, ?_⟩
+  intro a n hv hn
   let N := a.numVars / countingPowerBudget d a.numVars + 1
-  let ε := (1 / 3 : ℝ) / 2 ^ N
-  have he := herror ε (by positivity) (by
+  have he := herror a n ((1 / 3 : ℝ) / 2 ^ N) (by positivity) hv (by
     intro ψ hnorm hψ
-    obtain ⟨hseed, hcount⟩ := hleaf ψ hnorm hψ
+    obtain ⟨hseed, hcount⟩ := hleaf a ψ hnorm hψ
     refine ⟨Nat.cast_le.mp (hseed.trans ?_), hcount⟩
     have hx : 1 ≤ (a.numVars + 1 : ℝ) := le_add_of_nonneg_left (Nat.cast_nonneg _)
     exact (two_rpow_mul_pow_le_two_rpow_mul_pow
-      (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hx hpq)
+      (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le hx (le_max_right _ _))
         (Nat.cast_nonneg A)) le_rfl).trans hn)
   have hvars : a.formula.numVars ≤ a.numVars := by
     simpa only [CNF.numVars, Finset.card_range] using
@@ -755,34 +773,19 @@ theorem solvesWithErrorInPowerExpTime_of_powerBudgetLeaves {k d : ℕ} (hk : 2 �
         validDeclaredInput k a.numVars a.formula = true ∧ a.formula.Satisfiable})
       encDeclaredCNF ErrorModel.bounded DeclaredCNF.numVars q := by
   intro encInput rate admissible hresources hleaf
-  let L (x : DeclaredCNF × List Bool) : ℝ := (encInput x).length + 1
-  let R (x : DeclaredCNF × List Bool) := ⌈rate x.1 * L x ^ e⌉₊
+  let R (x : DeclaredCNF × List Bool) := ⌈rate x.1 * ((encInput x).length + 1 : ℝ) ^ e⌉₊
   obtain ⟨verify, T, S, c, f, hverify, hT, hreject, herror⟩ :=
     exists_computableInO_seededSearch_powerBudget hk hd hwidth hV (R := R) (Q := R)
-      (fun seed a ψ hw hs hv hl hlen => by
-        obtain ⟨ht, hs'⟩ := hresources a ψ seed ⟨hw, hs, hv, hl, hlen⟩
-        exact ⟨Nat.cast_le.mp (ht.trans (Nat.le_ceil _)),
-          Nat.cast_le.mp (hs'.trans (Nat.le_ceil _))⟩)
-  let q : ℝ := max (1 - (d : ℝ)⁻¹) p
-  have hd₀ : (0 : ℝ) < d := by exact_mod_cast (show 0 < d by omega)
-  have hq₁ : q < 1 := max_lt_iff.mpr ⟨sub_lt_self _ (inv_pos.mpr hd₀), hp⟩
-  have hpq : p ≤ q := le_max_right _ _
-  have hverify' := seededSearch_powerBudget (d := d) (A := A) (e := e) (p := p) hverify hT
-  have hμ : ComputableInPolyTime DeclaredCNF.numVars encDeclaredCNF encUnary :=
-    encDeclaredCNF_numVars_polyTime ComputableInPolyTime.id'
+      (fun seed a ψ hw hs hv hl hlen =>
+        nat_le_ceil_of_cast_le_and (hresources a ψ seed ⟨hw, hs, hv, hl, hlen⟩))
+  obtain ⟨hq₁, hverify', herr⟩ := seededPowerBudget_assemble hd hp hverify hT
+    (fun a n ε hε hv herr => herror a n ε hε hv
+      (fun ψ hnorm hw hs hsub hl hlen => herr ψ hnorm ⟨hw, hs, hsub, hl, hlen⟩)) hleaf
   let Q := PromiseProblem.ofSet {a : DeclaredCNF |
     validDeclaredInput k a.numVars a.formula = true ∧ a.formula.Satisfiable}
-  have herr (a : DeclaredCNF) (n : ℕ)
-      (hv : validDeclaredInput k a.numVars a.formula = true)
-      (hn : (2 : ℝ) ^ (A * (a.numVars + 1 : ℝ) ^ q) * ((encDeclaredCNF a).length + 1) ^ e ≤ n) :
-      (acceptCount (fun x => verify x != decide (0 < x.1.formula.modelCount)) a n : ℝ) ≤
-        (1 / 3 : ℝ) * 2 ^ n :=
-    seededSearch_error_le_powerBudget hpq hv hn
-      (fun ε hε herr => herror a n ε hε hv
-        (fun ψ hnorm hw hs hsub hl hlen => herr ψ hnorm ⟨hw, hs, hsub, hl, hlen⟩))
-      (hleaf a)
   obtain ⟨q', _, hq'₀, hq'₁, h⟩ := SolvesWithErrorInPowerExpTime.of_seededVerifier
-    (Q := Q) (E := ErrorModel.bounded) hμ hq₁ hverify' A e (by
+    (Q := Q) (E := ErrorModel.bounded) (encDeclaredCNF_numVars_polyTime ComputableInPolyTime.id')
+    hq₁ hverify' A e (by
       intro a ha n hn
       have ha' : validDeclaredInput k a.numVars a.formula = true ∧ a.formula.Satisfiable := ha
       have htruth : decide (0 < a.formula.modelCount) = true :=
@@ -843,19 +846,14 @@ theorem computesWithErrorInPowerExpTime_of_powerBudgetLeaves {k d : ℕ} (hk : 2
         a.formula.modelCountOn (Finset.range a.numVars) else 0)
       encDeclaredCNF encNat (1 / 3) DeclaredCNF.numVars q := by
   intro encInput rate admissible hresources hleaf
-  let L (x : DeclaredCNF × List Bool) : ℝ := (encInput x).length + 1
-  let R (x : DeclaredCNF × List Bool) := ⌈rate x.1 * L x ^ e⌉₊
+  let R (x : DeclaredCNF × List Bool) := ⌈rate x.1 * ((encInput x).length + 1 : ℝ) ^ e⌉₊
   obtain ⟨verify, T, S, c, f, hverify, hT, hreject, herror⟩ :=
     exists_computableInO_seededCount_powerBudget hk hd hwidth hV hcap (R := R) (Q := R)
-      (fun seed a ψ hw hs hv hl hlen => by
-        obtain ⟨ht, hs'⟩ := hresources a ψ seed ⟨hw, hs, hv, hl, hlen⟩
-        exact ⟨Nat.cast_le.mp (ht.trans (Nat.le_ceil _)),
-          Nat.cast_le.mp (hs'.trans (Nat.le_ceil _))⟩)
-  let q : ℝ := max (1 - (d : ℝ)⁻¹) p
-  have hd₀ : (0 : ℝ) < d := by exact_mod_cast (show 0 < d by omega)
-  have hq₁ : q < 1 := max_lt_iff.mpr ⟨sub_lt_self _ (inv_pos.mpr hd₀), hp⟩
-  have hpq : p ≤ q := le_max_right _ _
-  have hverify' := seededSearch_powerBudget (d := d) (A := A) (e := e) (p := p) hverify hT
+      (fun seed a ψ hw hs hv hl hlen =>
+        nat_le_ceil_of_cast_le_and (hresources a ψ seed ⟨hw, hs, hv, hl, hlen⟩))
+  obtain ⟨hq₁, hverify', herr⟩ := seededPowerBudget_assemble hd hp hverify hT
+    (fun a n ε hε hv herr => herror a n ε hε hv
+      (fun ψ hnorm hw hs hsub hl hlen => herr ψ hnorm ⟨hw, hs, hsub, hl, hlen⟩)) hleaf
   let answer (a : DeclaredCNF) := if validDeclaredInput k a.numVars a.formula then
     a.formula.modelCountOn (Finset.range a.numVars) else 0
   obtain ⟨q', _, hq'₀, hq'₁, h⟩ := ComputesWithErrorInPowerExpTime.of_seededVerifier
@@ -868,14 +866,10 @@ theorem computesWithErrorInPowerExpTime_of_powerBudgetLeaves {k d : ℕ} (hk : 2
             bne_self_eq_false]), Nat.cast_zero]
         positivity
       | true =>
-        have he := seededSearch_error_le_powerBudget hpq hv hn
-          (fun ε hε herr => herror a n ε hε hv
-            (fun ψ hnorm hw hs hsub hl hlen => herr ψ hnorm ⟨hw, hs, hsub, hl, hlen⟩))
-          (hleaf a)
         rw [acceptCount_congr (W := fun x => verify x !=
           x.1.formula.modelCountOn (Finset.range x.1.numVars))
           (fun _ => by simp only [answer, hv, ↓reduceIte]) n]
-        exact he)
+        exact herr a n hv hn)
   exact ⟨q', hq'₀, hq'₁, h⟩
 
 private theorem exists_budget_power_lt_one {p : ℝ} (hp1 : p < 1) (k : ℕ) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Card
@@ -101,9 +102,7 @@ theorem card_symArcs_le_two_mul_posArcs [DecidableEq V] :
     · exact Finset.mem_union_left _ (by simp [posArcs, he.1, huv])
     · exact Finset.mem_union_right _
         (Finset.mem_image.mpr ⟨(v, u), by simp [posArcs, he.1.symm]; omega, rfl⟩)
-  have := (Finset.card_le_card hsub).trans
-    ((Finset.card_union_le _ _).trans (Nat.add_le_add_left Finset.card_image_le _))
-  omega
+  finset_card
 
 private theorem card_symArcs_mul_half_le [DecidableEq V] (m : ℕ) :
     N.symArcs.card * (m / 2) ≤ m * N.posArcs.card :=

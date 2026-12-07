@@ -1069,32 +1069,22 @@ private theorem exists_pipageStep_pair {M : Matroid ι} {x : ι → β}
       · rw [mem_fracCoords] at hk ⊢
         simpa [Function.update_of_ne hki] using hk
     have hdown_lt : pipageMeasure M x_down < pipageMeasure M x := by
-      change (fracCoords x_down).card + (Fintype.card (Finset ι) - (tightSets M x_down).card) <
-        (fracCoords x).card + (Fintype.card (Finset ι) - (tightSets M x).card)
       have hi_not : i ∉ fracCoords x_down := by rw [mem_fracCoords]; simp [x_down]
-      have hssub : fracCoords x_down ⊂ fracCoords x :=
-        (Finset.ssubset_iff_of_subset (hfrac_sub_upd 0)).mpr ⟨i, hifrac, hi_not⟩
-      have h1 := Finset.card_lt_card hssub
-      have h2 : (tightSets M x).card ≤ (tightSets M x_down).card :=
-        Finset.card_le_card (htight_sub_upd 0)
-      have h3 : (tightSets M x_down).card ≤ Fintype.card (Finset ι) := Finset.card_le_univ _
-      omega
+      exact Nat.add_lt_add_of_lt_of_le
+        (Finset.card_lt_card
+          ((Finset.ssubset_iff_of_subset (hfrac_sub_upd 0)).mpr ⟨i, hifrac, hi_not⟩))
+        (Nat.sub_le_sub_left (Finset.card_le_card (htight_sub_upd 0)) _)
     have hup_lt : pipageMeasure M x_up < pipageMeasure M x := by
-      change (fracCoords x_up).card + (Fintype.card (Finset ι) - (tightSets M x_up).card) <
-        (fracCoords x).card + (Fintype.card (Finset ι) - (tightSets M x).card)
       have hiS : i ∈ Sstar := (Finset.mem_filter.mp hSstar_mem).2
       have hSstar_in : Sstar ∈ tightSets M x_up := by
         rw [mem_tightSets, hsum_upd (x i + b) Sstar]
         simp only [hiS, ↓reduceIte, hb_eq_slack, slack]
         ring
-      have hssub : tightSets M x ⊂ tightSets M x_up :=
-        (Finset.ssubset_iff_of_subset (htight_sub_upd (x i + b))).mpr
-          ⟨Sstar, hSstar_in, hnot_tight Sstar hiS⟩
-      have h1 : (fracCoords x_up).card ≤ (fracCoords x).card :=
-        Finset.card_le_card (hfrac_sub_upd (x i + b))
-      have h2 := Finset.card_lt_card hssub
-      have h3 : (tightSets M x_up).card ≤ Fintype.card (Finset ι) := Finset.card_le_univ _
-      omega
+      have hlt : (tightSets M x).card < (tightSets M x_up).card :=
+        Finset.card_lt_card ((Finset.ssubset_iff_of_subset (htight_sub_upd (x i + b))).mpr
+          ⟨Sstar, hSstar_in, hnot_tight Sstar hiS⟩)
+      exact Nat.add_lt_add_of_le_of_lt (Finset.card_le_card (hfrac_sub_upd (x i + b)))
+        (Nat.sub_lt_sub_left (hlt.trans_le (Finset.card_le_univ _)) hlt)
     refine ⟨x_down, x_up, hdown_mem, hup_mem, hdown_lt, hup_lt, fun f _ => ?_⟩
     have hd : multilinearExt f x_down = multilinearExt f x + (0 - x i) * multilinearPartial f x i :=
       multilinearExt_update_eq_add f x i 0

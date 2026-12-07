@@ -84,6 +84,42 @@ section SubspaceRank
     [AddCommGroup V] [Module F V] (W : Fin n → Submodule F V) : Finset (Fin n) → ℝ :=
   fun S => (Module.finrank F ↥(⨆ i ∈ S, W i) : ℝ)
 
+/-- Evaluation of `subspaceRankVec` on a singleton `{a}`. -/
+@[simp] theorem subspaceRankVec_singleton {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
+    [Module F V] (W : Fin n → Submodule F V) (a : Fin n) :
+    subspaceRankVec W {a} = (Module.finrank F ↥(W a) : ℝ) := by
+  unfold subspaceRankVec
+  have h : (⨆ i ∈ ({a} : Finset (Fin n)), W i) = W a := by simp
+  rw [h]
+
+/-- Evaluation of `subspaceRankVec` on a pair `{a, b}`. -/
+@[simp] theorem subspaceRankVec_pair {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
+    [Module F V] (W : Fin n → Submodule F V) (a b : Fin n) :
+    subspaceRankVec W {a, b} = (Module.finrank F ↥(W a ⊔ W b) : ℝ) := by
+  unfold subspaceRankVec
+  have h : (⨆ i ∈ ({a, b} : Finset (Fin n)), W i) = W a ⊔ W b := by
+    rw [Finset.iSup_insert, Finset.iSup_singleton]
+  rw [h]
+
+/-- Evaluation of `subspaceRankVec` on a triple `{a, b, c}`. -/
+@[simp] theorem subspaceRankVec_triple {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
+    [Module F V] (W : Fin n → Submodule F V) (a b c : Fin n) :
+    subspaceRankVec W {a, b, c} = (Module.finrank F ↥(W a ⊔ W b ⊔ W c) : ℝ) := by
+  unfold subspaceRankVec
+  have h : (⨆ i ∈ ({a, b, c} : Finset (Fin n)), W i) = W a ⊔ W b ⊔ W c := by
+    rw [Finset.iSup_insert, Finset.iSup_insert, Finset.iSup_singleton, sup_assoc]
+  rw [h]
+
+/-- Submodularity bound for any subspace `U ≤ A ⊓ B` of a finite-dimensional vector space:
+`finrank F U + finrank F (A ⊔ B) ≤ finrank F A + finrank F B`. -/
+theorem finrank_le_of_le_inf {F V : Type*} [DivisionRing F] [AddCommGroup V] [Module F V]
+    [FiniteDimensional F V] {U A B : Submodule F V} (hU : U ≤ A ⊓ B) :
+    Module.finrank F ↥U + Module.finrank F ↥(A ⊔ B) ≤
+      Module.finrank F ↥A + Module.finrank F ↥B := by
+  have h1 := Submodule.finrank_mono hU
+  have h2 := Submodule.finrank_sup_add_finrank_inf_eq A B
+  omega
+
 /-- Every subspace-rank vector over a finite-dimensional vector space is a Shannon polymatroid. -/
 theorem subspaceRankVec_isPolymatroid {n : ℕ} {F V : Type*} [DivisionRing F] [AddCommGroup V]
     [Module F V] [FiniteDimensional F V] (W : Fin n → Submodule F V) :
@@ -102,12 +138,8 @@ theorem subspaceRankVec_isPolymatroid {n : ℕ} {F V : Type*} [DivisionRing F] [
     have hle : (⨆ i ∈ S ∩ T, W i) ≤ (⨆ i ∈ S, W i) ⊓ (⨆ i ∈ T, W i) :=
       iSup₂_le fun i hi =>
         le_inf (le_biSup W (Finset.mem_inter.mp hi).1) (le_biSup W (Finset.mem_inter.mp hi).2)
-    have h1 := Submodule.finrank_sup_add_finrank_inf_eq (⨆ i ∈ S, W i) (⨆ i ∈ T, W i)
-    have h2 := Submodule.finrank_mono hle
-    have hnat : Module.finrank F ↥((⨆ i ∈ S, W i) ⊔ (⨆ i ∈ T, W i)) +
-        Module.finrank F ↥(⨆ i ∈ S ∩ T, W i) ≤
-        Module.finrank F ↥(⨆ i ∈ S, W i) + Module.finrank F ↥(⨆ i ∈ T, W i) := by
-      omega
+    have hnat := finrank_le_of_le_inf hle
+    rw [add_comm] at hnat
     exact_mod_cast hnat
 
 /-- **Ingleton's inequality for four subspaces over any division ring** ([Ingleton1971]; consulted
@@ -130,20 +162,14 @@ theorem ingleton_ineq_of_subspace_rank {F V : Type*} [DivisionRing F] [AddCommGr
     le_inf (inf_le_left.trans le_sup_left) (inf_le_right.trans le_sup_left)
   have h34_le : Module.finrank F ↥(V₃ ⊔ V₄) ≤ Module.finrank F ↥(A ⊔ B) :=
     Submodule.finrank_mono (sup_le (h3_le.trans le_sup_left) (h4_le.trans le_sup_right))
-  have h12_le : Module.finrank F ↥(V₁ ⊓ V₂) ≤ Module.finrank F ↥(A ⊓ B) :=
-    Submodule.finrank_mono (le_inf h12_le_A h12_le_B)
-  have hAB := Submodule.finrank_sup_add_finrank_inf_eq A B
-  have hA := Submodule.finrank_sup_add_finrank_inf_eq (V₁ ⊔ V₃) (V₂ ⊔ V₃)
-  have hB := Submodule.finrank_sup_add_finrank_inf_eq (V₁ ⊔ V₄) (V₂ ⊔ V₄)
+  have hAB := finrank_le_of_le_inf (le_inf h12_le_A h12_le_B)
+  have hA := finrank_le_of_le_inf (le_rfl : A ≤ (V₁ ⊔ V₃) ⊓ (V₂ ⊔ V₃))
+  have hB := finrank_le_of_le_inf (le_rfl : B ≤ (V₁ ⊔ V₄) ⊓ (V₂ ⊔ V₄))
   have h12 := Submodule.finrank_sup_add_finrank_inf_eq V₁ V₂
   have hsup3 : (V₁ ⊔ V₃) ⊔ (V₂ ⊔ V₃) = V₁ ⊔ V₂ ⊔ V₃ := by ac_nf
   have hsup4 : (V₁ ⊔ V₄) ⊔ (V₂ ⊔ V₄) = V₁ ⊔ V₂ ⊔ V₄ := by ac_nf
   rw [hsup3] at hA
   rw [hsup4] at hB
-  change Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₃) + Module.finrank F ↥A =
-    Module.finrank F ↥(V₁ ⊔ V₃) + Module.finrank F ↥(V₂ ⊔ V₃) at hA
-  change Module.finrank F ↥(V₁ ⊔ V₂ ⊔ V₄) + Module.finrank F ↥B =
-    Module.finrank F ↥(V₁ ⊔ V₄) + Module.finrank F ↥(V₂ ⊔ V₄) at hB
   omega
 
 /-- Every `subspaceRankVec W` over a finite-dimensional vector space over a division ring `F`
@@ -250,6 +276,41 @@ theorem ingleton_ineq_subspaceRankCone {n : ℕ} {h : Finset (Fin n) → ℝ}
         ring
       rw [had]
       linarith
+
+/-- The `n`-variable Ingleton cone: all Shannon polymatroids on `Fin n` satisfying Ingleton's
+inequality on every four subsets `A, B, C, D : Finset (Fin n)`. -/
+@[expose] def IngletonCone (n : ℕ) : Set (Finset (Fin n) → ℝ) :=
+  {h | IsPolymatroid h ∧ ∀ A B C D : Finset (Fin n), 0 ≤ ingletonExpr h C D A B}
+
+/-- Every vector in `SubspaceRankCone n` lies in `IngletonCone n`. -/
+theorem subspaceRankCone_subset_ingletonCone (n : ℕ) :
+    SubspaceRankCone n ⊆ IngletonCone n := by
+  intro h hh
+  refine ⟨?_, fun A B C D => ingleton_ineq_subspaceRankCone hh A B C D⟩
+  have hpm : ∀ {g : Finset (Fin n) → ℝ}, IsSubspaceRankCone n g → IsPolymatroid g := by
+    intro g hg
+    induction hg with
+    | zero => exact ⟨rfl, fun _ => le_rfl, fun _ _ => by simp⟩
+    | of_subspace hsub =>
+        rcases hsub with ⟨F, _, _, m, W, rfl⟩
+        exact subspaceRankVec_isPolymatroid W
+    | @smul c g' hc _ ih =>
+        exact
+          { empty_eq := by simp [ih.empty_eq]
+            mono := fun hST => mul_le_mul_of_nonneg_left (ih.mono hST) hc
+            submod := fun S T => by
+              simp only [Pi.smul_apply, smul_eq_mul, ← mul_add]
+              exact mul_le_mul_of_nonneg_left (ih.submod S T) hc }
+    | @add g₁ g₂ _ _ ih₁ ih₂ =>
+        exact
+          { empty_eq := by simp [ih₁.empty_eq, ih₂.empty_eq]
+            mono := fun hST => add_le_add (ih₁.mono hST) (ih₂.mono hST)
+            submod := fun S T => by
+              have h1 := ih₁.submod S T
+              have h2 := ih₂.submod S T
+              simp only [Pi.add_apply]
+              linarith }
+  exact hpm hh
 
 /-- `SubspaceRankCone n` is closed under union-preserving subset-block pullbacks
 `S ↦ h (S.biUnion f)` (finite-field closure part of [Kinser2011], `arXiv:0905.1519v3`,
