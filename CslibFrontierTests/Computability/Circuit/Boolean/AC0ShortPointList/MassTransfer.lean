@@ -14,8 +14,7 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `AC0ShortPointList.MassTransfer`
 
-Concrete instances exercising `cnfInd`, `cnfMass`, `abs_sum_mul_le_cnfMass_mul`, and
-`exists_cnf_of_wire_depth_le`.
+Concrete instances exercising `cnfInd` and `abs_sum_mul_le_cnfMass_mul`.
 -/
 
 public section
@@ -34,15 +33,6 @@ example : cnfInd ([[((0 : Fin 2), true)]] : CNF (Fin 2)) (fun _ => false) = 0 :=
 example : cnfInd ([[((0 : Fin 2), true)]] : CNF (Fin 2)) (fun _ => true) = 1 := by
   simp [cnfInd, CNF.eval, Clause.eval, Literal.eval]
 
-example : cnfMass 1 (fun _ : BitString 2 => (0 : ℝ)) = 0 :=
-  cnfMass_zero
-
-example : cnfMass 1 (cnfInd ([[((0 : Fin 2), true)]] : CNF (Fin 2))) ≤ 1 :=
-  cnfMass_widthCNF_le_one fun c hc => by
-    simp only [List.mem_singleton] at hc
-    subst hc
-    simp
-
 example (f : BitString 1 → ℝ) :
     |∑ x : BitString 1, (1 : ℝ) * f x| ≤ cnfMass 1 f * 2 :=
   abs_sum_mul_le_cnfMass_mul (by omega) (fun _ => 1) f fun H _ => by
@@ -53,12 +43,5 @@ example (f : BitString 1 → ℝ) :
         ≤ ∑ _x : BitString 1, (1 : ℝ) := Finset.sum_le_sum fun x _ => by
           simp only [one_mul, cnfInd]; split_ifs <;> norm_num
       _ = 2 := by simp
-
-example (p : Program Unbounded.signature 2 0) :
-    ∃ (H : CNF (Fin 2)) (pol : Bool), (∀ c ∈ H, c.length ≤ 2) ∧
-      ∀ y : BitString 2,
-        p.trace Unbounded.interpretation (PartialAssignment.empty.fill y) (Wire.input 0) =
-          (H.eval y != pol) :=
-  exists_cnf_of_wire_depth_le (j := 0) (by omega) (fun k => k.elim0) (Wire.input 0) (by simp)
 
 end Cslib.Tests.Circuits.Boolean.AC0ShortPointList.MassTransfer

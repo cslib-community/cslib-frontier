@@ -38,6 +38,7 @@ import CslibFrontierResults.Entries.MarkovInversion
 import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.ReadOnceMCSP
 import CslibFrontierResults.Entries.PolynomialCalculusSizeDegree
+import CslibFrontierResults.Entries.VenkateswaranLogCFL
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.MCSPAC0LowerBound
 import CslibFrontierResults.Entries.RangeAvoidance
@@ -195,6 +196,7 @@ import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.SelfReducibilityAmplification
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
+import CslibFrontierResults.Entries.AC0ShortPointList
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CAT0Quadrilateral

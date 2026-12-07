@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.MassTransfer
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field

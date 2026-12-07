@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AC0
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.TrilinearHardness
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.Decomposition
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
 import CslibFrontier.Computability.Languages.Slice
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
@@ -391,8 +392,7 @@ private theorem two_pow_mul_card_filter_exists_not_shallow_liftPA {n g s e : ℕ
         #(PartialAssignment.withFree (Fin (2 * (n / 4)))
           ((2 * (n / 4)) / 17 / (16 * s + 1) ^ i)) :=
   Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map (liftPA n z)
-    (fun h => liftPA_extends h) (card_free_liftPA n z) (card_filter_extensions_liftPA n z)
-    hs hn i hi
+    (card_filter_extensions_liftPA n z) hs hn i hi
 
 /-! ### Event 2: Free-coordinate geometry of `mergePA ρ₁ ρ₂` -/
 

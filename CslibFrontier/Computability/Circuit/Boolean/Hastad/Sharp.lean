@@ -188,12 +188,10 @@ private theorem two_pow_mul_card_filter_extensions_le_depthWith_map {m : ℕ}
 
 /-- **Multi-stage switching through a lifting map.** Generalizes
 `two_pow_mul_card_filter_exists_not_shallow_le_depthWith` to restrictions on `Fin m` lifted to
-`Fin n` via any map `f` preserving extension order, free-bit count, and filtered extension counts.
--/
+`Fin n` via any map `f` preserving filtered extension counts (from which preservation of free-bit
+counts and extension order follow). -/
 theorem two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map {m : ℕ}
     {p : Program signature n g} (f : PartialAssignment (Fin m) → PartialAssignment (Fin n))
-    (hf_ext : ∀ {ρ₁ ρ₂ : PartialAssignment (Fin m)}, ρ₂.Extends ρ₁ → (f ρ₂).Extends (f ρ₁))
-    (hf_free : ∀ ρ : PartialAssignment (Fin m), #(f ρ).free = #ρ.free)
     (hf_filt : ∀ (ρ : PartialAssignment (Fin m)) (ℓ' : ℕ) (P : PartialAssignment (Fin n) → Prop)
       [DecidablePred P], #{ρ' ∈ ρ.extensions ℓ' | P (f ρ')} = #{θ ∈ (f ρ).extensions ℓ' | P θ})
     (hs : 2 ≤ s) {e : ℕ} (hm : s * (16 * s + 1) ^ e ≤ m / 17) (i : ℕ) (hi : i ≤ e) :
@@ -202,6 +200,27 @@ theorem two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map {m : ℕ}
           ¬ Shallow s (f ρ) fun x => p.eval interpretation x k} ≤
       #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1} *
         #(PartialAssignment.withFree (Fin m) (m / 17 / (16 * s + 1) ^ i)) := by
+  have hf_free (ρ : PartialAssignment (Fin m)) : #(f ρ).free = #ρ.free := by
+    have h1 := hf_filt ρ (#ρ.free) (fun _ => True)
+    simp only [filter_true, PartialAssignment.card_extensions, Nat.choose_self, Nat.sub_self,
+      pow_zero, mul_one] at h1
+    have hle : #ρ.free ≤ #(f ρ).free := by
+      by_contra! hlt
+      simp [Nat.choose_eq_zero_of_lt hlt] at h1
+    have hsub : #(f ρ).free - #ρ.free = 0 := by
+      by_contra hne
+      have := Nat.mul_le_mul (Nat.choose_pos hle) (Nat.le_self_pow hne 2)
+      omega
+    omega
+  have hf_ext {ρ₁ ρ₂ : PartialAssignment (Fin m)} (h₁₂ : ρ₂.Extends ρ₁) :
+      (f ρ₂).Extends (f ρ₁) := by
+    classical
+    have h0 := hf_filt ρ₁ (#ρ₂.free) (fun θ => ¬ θ.Extends (f ρ₁))
+    have hrhs : #{θ ∈ (f ρ₁).extensions (#ρ₂.free) | ¬ θ.Extends (f ρ₁)} = 0 :=
+      card_eq_zero.2 (filter_eq_empty_iff.2 fun θ hθ =>
+        not_not.2 (PartialAssignment.mem_extensions.1 hθ).1)
+    rw [hrhs, card_eq_zero, filter_eq_empty_iff] at h0
+    exact not_not.1 (h0 (PartialAssignment.mem_extensions.2 ⟨h₁₂, rfl⟩))
   have hsm : s ≤ m / 17 / (16 * s + 1) ^ i := Nat.le_div_pow_of_mul_pow_le (by omega) hi hm
   induction i with
   | zero =>
@@ -247,8 +266,7 @@ theorem two_pow_mul_card_filter_exists_not_shallow_le_depthWith {p : Program sig
           ¬ Shallow s ρ fun x => p.eval interpretation x k} ≤
       #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1} *
         #(PartialAssignment.withFree (Fin n) (n / 17 / (16 * s + 1) ^ i)) :=
-  two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map id (fun h => h) (fun _ => rfl)
-    (fun _ _ _ => rfl) hs hn i hi
+  two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map id (fun _ _ _ => rfl) hs hn i hi
 
 /-- Under a restriction leaving at least `s ≥ 2` bits free and making every gate of AND/OR depth at
 most `j` `s`-shallow, no wire of AND/OR depth at most `j + 1` computes restricted parity, up to

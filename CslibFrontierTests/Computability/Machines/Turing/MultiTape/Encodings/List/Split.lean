@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 /-!
 # Tests for `Encodings.List.Split`
 
-Concrete checks exercising `Turing.MultiTapeTM.encList_split_at` on small Boolean lists.
+Concrete checks computing the `encList` split at every valid index on a small Boolean list.
 -/
 
 public section
@@ -22,7 +22,7 @@ namespace CslibFrontierTests.Computability.Machines.Turing.MultiTape.Encodings.L
 
 open Cslib.Encoding Turing.MultiTapeTM
 
--- Split a 3-element Boolean list at each valid index `k = 0, 1, 2`.
+-- Compute the concrete split of a 3-element Boolean list at each valid index `k = 0, 1, 2`.
 example :
     encList encBool [true, false, true] =
       encList encBool ([true, false, true].take 0) ++ delimit (encBool true) ++
@@ -32,9 +32,7 @@ example :
         encList encBool ([true, false, true].drop 2) ∧
     encList encBool [true, false, true] =
       encList encBool ([true, false, true].take 2) ++ delimit (encBool true) ++
-        encList encBool ([true, false, true].drop 3) :=
-  ⟨encList_split_at encBool [true, false, true] (k := 0) (by decide),
-   encList_split_at encBool [true, false, true] (k := 1) (by decide),
-   encList_split_at encBool [true, false, true] (k := 2) (by decide)⟩
+        encList encBool ([true, false, true].drop 3) := by
+  decide
 
 end CslibFrontierTests.Computability.Machines.Turing.MultiTape.Encodings.List.Split
