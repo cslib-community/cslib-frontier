@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedLift
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildEntries
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildNumbering
 public import CslibFrontier.Computability.PolyTime.PacketPacking
 public import CslibFrontier.Foundations.Combinatorics.BudgetTuples
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildEntries
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 

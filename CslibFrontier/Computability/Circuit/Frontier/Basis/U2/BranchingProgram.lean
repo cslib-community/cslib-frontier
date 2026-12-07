@@ -566,6 +566,36 @@ private theorem pairwiseDisjoint_actPairs (t : ℕ) :
   exact disjoint_left.mpr fun g hg₁ hg₂ => D.notMem_edgeCut_of_ends hne he₁.1 he₂.1
     (D.pinBD_end e₁ hg₁) (D.pinBD_end e₂ hg₂) (D.mem_edgeCut_of_mem_pinBD he₁ hg₁)
 
+/-- If `S` is a set of pairs whose `{pinB, pinD}` wires are pairwise disjoint, each crosses `A`,
+and no pair keeps both wires in `edgeCut (A ∪ B)` (with `Disjoint A B`), then
+`S.ncard ≤ ((graph c).edgeCut B).ncard`. -/
+private theorem ncard_le_edgeCut_of_lost_pinBD {A B : Set (Vertex c)} (hdisj : Disjoint A B)
+    {S : Set D.eqPairs}
+    (hpd : S.PairwiseDisjoint fun e => ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c)))
+    (hB : ∀ e ∈ S, (D.pinB e).val ∈ (graph c).edgeCut A)
+    (hD : ∀ e ∈ S, (D.pinD e).val ∈ (graph c).edgeCut A)
+    (hlost : ∀ e ∈ S,
+      ¬ ((D.pinB e).val ∈ (graph c).edgeCut (A ∪ B) ∧
+        (D.pinD e).val ∈ (graph c).edgeCut (A ∪ B))) :
+    S.ncard ≤ ((graph c).edgeCut B).ncard := by
+  classical
+  have := Fintype.ofFinite (Edge c)
+  have hwit : ∀ e : S, ∃ g ∈ (graph c).edgeCut B,
+      g ∈ ({(D.pinB e.val).val, (D.pinD e.val).val} : Set (Edge c)) := fun e =>
+    (not_and_or.mp (hlost e.val e.property)).elim
+      (fun h => ⟨(D.pinB e.val).val, mem_edgeCut_of_sdiff_union hdisj (hB e.val e.property) h,
+        Or.inl rfl⟩)
+      (fun h => ⟨(D.pinD e.val).val, mem_edgeCut_of_sdiff_union hdisj (hD e.val e.property) h,
+        Or.inr rfl⟩)
+  choose g_of hg_cut hg_pin using hwit
+  have hinj : Function.Injective fun e : S => (⟨g_of e, hg_cut e⟩ : (graph c).edgeCut B) := by
+    intro e₁ e₂ heq
+    have hg_eq : g_of e₁ = g_of e₂ := congrArg Subtype.val heq
+    by_contra hne
+    exact disjoint_left.mp (hpd e₁.property e₂.property (fun h => hne (Subtype.ext h)))
+      (hg_pin e₁) (hg_eq.symm ▸ hg_pin e₂)
+  simpa only [Nat.card_coe_set_eq] using Nat.card_le_card_of_injective _ hinj
+
 private theorem ncard_singleCut_add_actPairs (t : ℕ) :
     (D.singleCut t).ncard + 2 * (D.actPairs t).ncard =
       ((graph c).edgeCut (D.pastVerts t)).ncard := by
@@ -776,63 +806,33 @@ private theorem effective_cut_le {lam B_sup : ℝ} (hlam0 : 0 ≤ lam) (hlam1 : 
         (D.Q.quotient.edgeCut P_s).ncard + ((graph c).edgeCut T_part).ncard := by
       rw [hpast_eq, ← D.Q.ncard_edgeCut_preimage P_s]
       exact (graph c).ncard_edgeCut_union_le _ _
-    let Lost : Set D.Q.external :=
-      {e₀ | ∃ he : e₀ ∈ D.Q.quotient.activeCleanPairs D.M D.M D.score P_s,
-        (⟨e₀, ⟨he.1, he.2.1⟩⟩ : D.eqPairs) ∉ D.actPairs t}
+    let Lost : Set D.eqPairs :=
+      {e | e.val ∈ D.Q.quotient.activeCleanPairs D.M D.M D.score P_s ∧ e ∉ D.actPairs t}
     have hact_split : (D.Q.quotient.activeCleanPairs D.M D.M D.score P_s).ncard ≤
         (D.actPairs t).ncard + Lost.ncard := by
       have hsub : D.Q.quotient.activeCleanPairs D.M D.M D.score P_s ⊆
-          (Subtype.val '' D.actPairs t) ∪ Lost := by
-        intro e₀ he₀
-        by_cases hm : (⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩ : D.eqPairs) ∈ D.actPairs t
-        · exact Or.inl ⟨_, hm, rfl⟩
-        · exact Or.inr ⟨he₀, hm⟩
-      refine (ncard_le_ncard hsub).trans ((ncard_union_le _ _).trans ?_)
+          Subtype.val '' (D.actPairs t ∪ Lost) := fun e₀ he₀ =>
+        ⟨⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩,
+          (em ((⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩ : D.eqPairs) ∈ D.actPairs t)).imp_right (⟨he₀, ·⟩), rfl⟩
+      refine (ncard_le_ncard hsub).trans ?_
       rw [ncard_image_of_injective _ Subtype.val_injective]
-    have hLost_le : Lost.ncard ≤ ((graph c).edgeCut T_part).ncard := by
-      have h_wit : ∀ e₀ ∈ Lost, ∃ g ∈ (graph c).edgeCut T_part,
-          g ∈ ({(D.Q.quotient.outerHigh D.score (D.Q.quotient.src e₀) e₀).val,
-            (D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt e₀) e₀).val} : Set (Edge c)) := by
-        rintro e₀ ⟨he₀, hnot⟩
-        let e : D.eqPairs := ⟨e₀, ⟨he₀.1, he₀.2.1⟩⟩
-        have hinr_s : .inr e ∈ D.pairLay.initial s :=
-          (Multigraph.mem_pairNodeVerts_of_mem D.hM (Subset.refl _) e (Or.inl rfl)).mp he₀.2.2.1
-        have hinr_t : .inr e ∈ D.stepLayout.initial t := by
-          simp only [Layout.initial_eq_of_lt_iff D.stepLayout_lt_iff ht, mem_ofPred_eq, stepKey,
-            Prod.Lex.toLex_lt_toLex]
-          exact Or.inl hinr_s
-        have hB_pre : (D.pinB e).val ∈ (graph c).edgeCut (D.Q.blockOf ⁻¹' P_s) := he₀.2.2.2.2.1
-        have hD_pre : (D.pinD e).val ∈ (graph c).edgeCut (D.Q.blockOf ⁻¹' P_s) := he₀.2.2.2.2.2
-        have sdiff_cut {g : Edge c} (hg₁ : g ∈ (graph c).edgeCut (D.Q.blockOf ⁻¹' P_s))
-            (hg₂ : g ∉ (graph c).edgeCut (D.pastVerts t)) : g ∈ (graph c).edgeCut T_part :=
-          mem_edgeCut_of_sdiff_union hT_disj hg₁ (hpast_eq ▸ hg₂)
-        by_cases hB_t : (D.pinB e).val ∈ (graph c).edgeCut (D.pastVerts t)
-        · have hD_not : (D.pinD e).val ∉ (graph c).edgeCut (D.pastVerts t) :=
-            fun hD_t => hnot ⟨hinr_t, hB_t, hD_t⟩
-          exact ⟨(D.pinD e).val, sdiff_cut hD_pre hD_not, Or.inr rfl⟩
-        · exact ⟨(D.pinB e).val, sdiff_cut hB_pre hB_t, Or.inl rfl⟩
-      choose g_of hg_cut hg_pair using fun e₀ : Lost => h_wit e₀.val e₀.property
-      have hinj_g : Function.Injective fun e₀ : Lost =>
-          (⟨g_of e₀, hg_cut e₀⟩ : (graph c).edgeCut T_part) := by
-        intro x₁ x₂ heq
-        have hg_eq : g_of x₁ = g_of x₂ := congrArg Subtype.val heq
-        by_contra hne
-        have hne_val : x₁.val ≠ x₂.val := fun h => hne (Subtype.ext h)
-        have hdisj := Multigraph.pairwiseDisjoint_activeCleanPairs D.hM (Subset.refl _)
-          (D.h3 ⟨x₁.val, x₁.property.1.1⟩) D.score P_s x₁.property.1 x₂.property.1 hne_val
-        have hg_ext : g_of x₁ ∈ D.Q.external := by
-          rcases hg_pair x₁ with h | h <;> rw [h] <;> exact Subtype.prop _
-        let gx : D.Q.external := ⟨g_of x₁, hg_ext⟩
-        have hm₁ : gx ∈ ({D.Q.quotient.outerHigh D.score (D.Q.quotient.src x₁.val) x₁.val,
-            D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt x₁.val) x₁.val} : Set D.Q.external) :=
-          Or.imp Subtype.ext Subtype.ext (hg_pair x₁)
-        have hm₂ : gx ∈ ({D.Q.quotient.outerHigh D.score (D.Q.quotient.src x₂.val) x₂.val,
-            D.Q.quotient.outerHigh D.score (D.Q.quotient.tgt x₂.val) x₂.val} : Set D.Q.external) :=
-          Or.imp (fun h => Subtype.ext (hg_eq.trans h)) (fun h => Subtype.ext (hg_eq.trans h))
-            (hg_pair x₂)
-        exact disjoint_left.mp hdisj hm₁ hm₂
-      have h1 := Nat.card_le_card_of_injective _ hinj_g
-      rwa [Nat.card_coe_set_eq, Nat.card_coe_set_eq] at h1
+      exact ncard_union_le _ _
+    have hLost_le : Lost.ncard ≤ ((graph c).edgeCut T_part).ncard :=
+      D.ncard_le_edgeCut_of_lost_pinBD hT_disj
+        (fun e₁ he₁ e₂ he₂ hne => by
+          have h := Multigraph.pairwiseDisjoint_activeCleanPairs D.hM (Subset.refl _)
+            (D.h3 ⟨e₁.val, he₁.1.1⟩) D.score P_s he₁.1 he₂.1 (fun h => hne (Subtype.ext h))
+          simpa [pinB, pinD, image_pair] using
+            h.image Subtype.val_injective.injOn (subset_univ _) (subset_univ _))
+        (fun _ he => he.1.2.2.2.2.1) (fun _ he => he.1.2.2.2.2.2)
+        (fun e he ⟨hB_t, hD_t⟩ => by
+          have hinr_s : .inr e ∈ D.pairLay.initial s :=
+            (Multigraph.mem_pairNodeVerts_of_mem D.hM (Subset.refl _) e (Or.inl rfl)).mp he.1.2.2.1
+          have hinr_t : .inr e ∈ D.stepLayout.initial t := by
+            simp only [Layout.initial_eq_of_lt_iff D.stepLayout_lt_iff ht, mem_ofPred_eq, stepKey,
+              Prod.Lex.toLex_lt_toLex]
+            exact Or.inl hinr_s
+          exact he.2 ⟨hinr_t, hpast_eq ▸ hB_t, hpast_eq ▸ hD_t⟩)
     have hsup_s := hsup s
     dsimp only at hsup_s
     have hcut_R : (((graph c).edgeCut (D.pastVerts t)).ncard : ℝ) ≤
@@ -1331,45 +1331,22 @@ private theorem ncard_edges_step_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
       refine (ncard_insert_le _ _).trans (Nat.add_le_add_right ?_ 1)
       simp
   set A_lost : Set D.eqPairs := D.actPairs t \ D.actPairs (t + 1)
-  have hAlost_le : A_lost.ncard ≤ 4 := by
-    have sdiff_cut {g : Edge c} (hg₀ : g ∈ (graph c).edgeCut (D.pastVerts t))
-        (hg₁ : g ∉ (graph c).edgeCut (D.pastVerts (t + 1))) : g ∈ E_touch :=
-      mem_edgeCut_of_sdiff_union hdisj.symm hg₀ (by rwa [union_comm, ← hun])
-    have hwit : ∀ e ∈ A_lost, ∃ g ∈ E_touch,
-        g ∈ ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c)) := by
-      rintro e ⟨he_t, he_not⟩
-      have hinr_1 : .inr e ∈ D.stepLayout.initial (t + 1) :=
-        lt_of_lt_of_le he_t.1 (Nat.le_succ t)
-      by_cases hB₁ : (D.pinB e).val ∈ (graph c).edgeCut (D.pastVerts (t + 1))
-      · have hD₁ : (D.pinD e).val ∉ (graph c).edgeCut (D.pastVerts (t + 1)) :=
-          fun h => he_not ⟨hinr_1, hB₁, h⟩
-        exact ⟨(D.pinD e).val, sdiff_cut he_t.2.2 hD₁, Or.inr rfl⟩
-      · exact ⟨(D.pinB e).val, sdiff_cut he_t.2.1 hB₁, Or.inl rfl⟩
-    choose g_of hg_mem hg_pin using fun e : A_lost => hwit e.val e.property
-    have hinj : Function.Injective fun e : A_lost => (⟨g_of e, hg_mem e⟩ : E_touch) := by
-      intro e₁ e₂ heq
-      have hg_eq : g_of e₁ = g_of e₂ := congrArg Subtype.val heq
-      by_contra hne
-      have hne_val : e₁.val ≠ e₂.val := fun h => hne (Subtype.ext h)
-      exact disjoint_left.mp (D.pairwiseDisjoint_actPairs t e₁.property.1 e₂.property.1 hne_val)
-        (hg_pin e₁) (hg_eq.symm ▸ hg_pin e₂)
-    have h1 := Nat.card_le_card_of_injective _ hinj
-    rw [Nat.card_coe_set_eq, Nat.card_coe_set_eq] at h1
-    exact h1.trans htouch_le
+  have hAlost_le : A_lost.ncard ≤ 4 :=
+    (D.ncard_le_edgeCut_of_lost_pinBD hdisj.symm
+      ((D.pairwiseDisjoint_actPairs t).subset sdiff_subset)
+      (fun _ he => he.1.2.1) (fun _ he => he.1.2.2)
+      (fun _ ⟨he_t, he_not⟩ ⟨hB₁, hD₁⟩ =>
+        he_not ⟨lt_of_lt_of_le he_t.1 (Nat.le_succ t),
+          by rwa [hun, union_comm], by rwa [hun, union_comm]⟩)).trans htouch_le
   set E_unmask : Set (Edge c) := ⋃ e ∈ A_lost, ({(D.pinB e).val, (D.pinD e).val} : Set (Edge c))
   have hEunmask_le : E_unmask.ncard ≤ 8 := by
-    let Lfin : Finset D.eqPairs := A_lost.toFinset
-    have hU_eq : E_unmask =
-        ((Lfin.biUnion fun e => {(D.pinB e).val, (D.pinD e).val}) : Set (Edge c)) := by
-      ext g; simp [E_unmask, Lfin]
-    rw [hU_eq, ncard_coe_finset]
-    calc (Lfin.biUnion fun e => {(D.pinB e).val, (D.pinD e).val}).card
-        ≤ ∑ e ∈ Lfin, ({(D.pinB e).val, (D.pinD e).val} : Finset (Edge c)).card :=
-          Finset.card_biUnion_le
-      _ ≤ ∑ _e ∈ Lfin, 2 := Finset.sum_le_sum fun _ _ => Finset.card_insert_le _ _
-      _ = 2 * A_lost.ncard := by
-          rw [Finset.sum_const, smul_eq_mul, mul_comm, ← ncard_eq_toFinset_card']
-      _ ≤ 8 := by omega
+    have hsub : E_unmask ⊆ ((fun e => (D.pinB e).val) '' A_lost) ∪
+        ((fun e => (D.pinD e).val) '' A_lost) := by
+      rintro g ⟨_, ⟨e, rfl⟩, _, ⟨he, rfl⟩, rfl | rfl⟩
+      exacts [Or.inl ⟨e, he, rfl⟩, Or.inr ⟨e, he, rfl⟩]
+    exact (ncard_le_ncard hsub).trans ((ncard_union_le _ _).trans
+      ((Nat.add_le_add (ncard_image_le (toFinite _)) (ncard_image_le (toFinite _))).trans
+        (by omega)))
   set E_extra : Set (Edge c) := E_touch ∪ E_unmask
   have hEextra_le : E_extra.ncard ≤ 12 := (ncard_union_le _ _).trans (by omega)
   set A_gain : Set D.eqPairs := D.actPairs (t + 1) \ D.actPairs t
@@ -1388,11 +1365,8 @@ private theorem ncard_edges_step_le [Finite ι] (hdeg : (graph c).MaxDegreeLE 3)
     have hf_not_touch : f ∉ E_touch := fun h => hnot_ex (Or.inl h)
     have hf_not_unmask : f ∉ E_unmask := fun h => hnot_ex (Or.inr h)
     have hf_cut_t : f ∈ (graph c).edgeCut (D.pastVerts t) := by
-      have hf_cut_1 := hf₁.1
-      rw [hun] at hf_cut_1
-      simp only [Multigraph.mem_edgeCut, mem_union] at hf_cut_1
-      simp only [E_touch, Multigraph.mem_edgeCut, not_not] at hf_not_touch
-      simp only [Multigraph.mem_edgeCut]
+      have hf_cut_1 : f ∈ (graph c).edgeCut (D.nodeVerts x ∪ D.pastVerts t) := hun ▸ hf₁.1
+      simp only [E_touch, Multigraph.mem_edgeCut, mem_union, not_not] at hf_cut_1 hf_not_touch ⊢
       tauto
     refine ⟨hf_cut_t, ?_⟩
     rintro ⟨_, ⟨e', rfl⟩, _, ⟨he'_t, rfl⟩, hmem⟩

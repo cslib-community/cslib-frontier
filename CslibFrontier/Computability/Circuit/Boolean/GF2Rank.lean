@@ -45,10 +45,12 @@ certified here. The gate counts are this library's, not a source's.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.synthesis_firstTrue`,
+* `Cslib.Circuits.Boolean.firstTrue_eq_true_iff`,
+  `Cslib.Circuits.Boolean.firstTrue_eq_true_iff_pivotRow`,
+  `Cslib.Circuits.Boolean.synthesis_firstTrue`,
   `Cslib.Circuits.Boolean.synthesis_reduceUpTo_of_stage`,
-  `Cslib.Circuits.Boolean.synthesis_le_rank_of_reduce_nonzero`: field-independent Gauss–Jordan
-  synthesis combinators shared with `ZModRank`.
+  `Cslib.Circuits.Boolean.synthesis_le_rank_of_reduce_nonzero`: `firstTrue` specifications and
+  field-independent Gauss–Jordan synthesis combinators shared with `ZModRank`.
 * `Cslib.Circuits.Boolean.synthesis_entryBits_stage`: one stage, within `14 (r + 1) (r + c + 1)`
   gates on top of the current entries.
 * `Cslib.Circuits.Boolean.synthesis_entryBits_reduce`: all `c` stages.
@@ -97,6 +99,13 @@ and `cand i'` is false for every `i' < i`. -/
 def firstTrue (cand : Fin r → BooleanFunction n) (i : Fin r) : BooleanFunction n := fun x =>
   cand i x && !decide (∃ i' ∈ univ.filter fun i' : Fin r => i' < i, cand i' x = true)
 
+/-- `firstTrue cand i x = true` iff `cand i x = true` and `cand i' x = false` for every
+`i' < i`. -/
+theorem firstTrue_eq_true_iff (cand : Fin r → BooleanFunction n) (i : Fin r) (x : BitString n) :
+    firstTrue cand i x = true ↔ cand i x = true ∧ ∀ i' < i, cand i' x = false := by
+  simp only [firstTrue, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, mem_filter,
+    mem_univ, true_and, not_exists, not_and, Bool.not_eq_true]
+
 /-- When `cand i` detects pivot candidates for column `k`, `firstTrue cand i` detects the pivot
 row `pivotRow (A x) k = some i`. -/
 theorem firstTrue_eq_true_iff_pivotRow {F : Type*} [Field F] [DecidableEq F]
@@ -105,12 +114,8 @@ theorem firstTrue_eq_true_iff_pivotRow {F : Type*} [Field F] [DecidableEq F]
     (hcand : ∀ x i, cand i x = true ↔ IsFreeBefore (A x) k i ∧ A x i k ≠ 0)
     (x : BitString n) (i : Fin r) :
     firstTrue cand i x = true ↔ pivotRow (A x) k = some i := by
-  rw [pivotRow_eq_some_iff]
-  simp only [firstTrue, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, mem_filter,
-    mem_univ, true_and, not_exists, hcand]
-  exact ⟨fun ⟨⟨hfree, hne⟩, hmin⟩ =>
-    ⟨hfree, hne, fun i' hi' hfree' => by_contra fun h => hmin i' ⟨hi', hfree', h⟩⟩,
-    fun ⟨hfree, hne, hmin⟩ => ⟨⟨hfree, hne⟩, fun i' ⟨hi', hfree', h⟩ => h (hmin i' hi' hfree')⟩⟩
+  rw [firstTrue_eq_true_iff, pivotRow_eq_some_iff]
+  simp only [Bool.eq_false_iff, ne_eq, hcand, not_and, not_not, and_assoc]
 
 /-- Synthesising `firstTrue cand` from `Set.range cand` costs at most `r * (r + 3)` De Morgan
 gates. -/
