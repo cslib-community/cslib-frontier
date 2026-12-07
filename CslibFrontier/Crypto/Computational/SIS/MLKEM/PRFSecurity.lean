@@ -138,7 +138,7 @@ open scoped NNReal
 
 /-- One step of `queryNoise`: ask the oracle for the word of counter `N`, keep the first `width N`
 bits of the reply and append them to the bits read so far. -/
-private def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
+@[expose] def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
     WordOracleComp Unit (ℕ × List Bool) :=
   (fun reply => (state.1 + 1, state.2 ++ reply)) <$>
     (List.take (width state.1) <$> ProbOracleComp.query ((), nonceWord P state.1))
@@ -146,7 +146,8 @@ private def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × Li
 /-- Read the noise of the counters `0, …, count − 1` from the oracle: the first `width N` bits of
 the reply to the word of each counter `N`, concatenated. Against `F` under a key this is
 `expandNoise` (`run_queryNoise_prfOracle`). -/
-def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) : WordOracleComp Unit (List Bool) :=
+@[expose] def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) :
+    WordOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate count (queryNoiseStep P width) (0, [])
 
 /-- Against a word oracle answering each request word `x` by `oracle x`, `queryNoise` reads the
@@ -177,7 +178,7 @@ theorem run_queryNoise_prfOracle (P : Params) (F : List Bool → List Bool → L
 /-- A uniform random function on the counter words gives fair coins: reading the first
 `width N ≤ w` bits of a uniform function from `nonceLen P`-bit to `w`-bit strings at the words of
 the counters `N < count ≤ 2k + 1` gives a uniform word of `∑ width N` bits. -/
-private theorem uniformOfFintype_map_counterWords (P : Params) {w count : ℕ}
+theorem uniformOfFintype_map_counterWords (P : Params) {w count : ℕ}
     (hcount : count ≤ 2 * P.k + 1) (width : ℕ → ℕ) (hwidth : ∀ N < count, width N ≤ w) :
     (PMF.uniformOfFintype (BitString (nonceLen P) → BitString w)).map (fun table =>
         (List.range count).flatMap fun N =>
@@ -250,7 +251,7 @@ variable (P : ℕ → Params) (F : List Bool → List Bool → List Bool)
 /-- The IND-CPA game of `kpkePRF P F` against `A` with challenge bit `b`, from the public key `pk`
 on: run `A.choose` on `pk`; if the pair is admissible, encrypt the selected message with a uniform
 `κ`-bit seed expanded by `encNoise` and return `A.guess`, and otherwise return `false`. -/
-private noncomputable def afterKeyPRF (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
+@[expose] noncomputable def afterKeyPRF (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
     (pk : List Bool) : ProbComp Bool := do
   let choice ← A.choose κ pk
   if (kpke P).IsMessagePair κ pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
@@ -264,7 +265,7 @@ private noncomputable def afterKeyPRF (A : Encryption.WordAdversary) (b : Bool) 
 against `A` with challenge bit `b`, reading the noise of key generation from its oracle: it draws
 the matrix as `keyGenWord` does, reads `n · 2η₁` bits at each counter `0, …, 2k − 1`
 (`queryNoise`), decodes `s` and `e` from them, and runs `afterKeyPRF` on the public key. -/
-noncomputable def keyPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
+@[expose] noncomputable def keyPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
     OracleDistinguisher := fun κ _ => do
   let matrix ← ProbOracleComp.sample (sampleMatrixResidues (P κ) κ)
   let bits ← queryNoise (P κ) (2 * (P κ).k) fun _ => (P κ).n * (2 * (P κ).η₁)
@@ -276,7 +277,7 @@ noncomputable def keyPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
 with challenge bit `b`, reading the encryption coins from its oracle: it generates keys with
 `keyGenWord`, runs `A.choose`, and if the pair is admissible reads the coins of the counters
 `0, …, 2k` (`queryNoise` with `encWidth`), encrypts with `encDetWord` and returns `A.guess`. -/
-noncomputable def encPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
+@[expose] noncomputable def encPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
     OracleDistinguisher := fun κ _ => do
   let keys ← ProbOracleComp.sample (keyGenWord (P κ) κ)
   let choice ← ProbOracleComp.sample (A.choose κ keys.1)

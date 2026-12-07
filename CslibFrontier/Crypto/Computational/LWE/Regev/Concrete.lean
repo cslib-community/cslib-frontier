@@ -10,36 +10,33 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Concrete
 public import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete security bounds for Regev encryption
+# Concrete step-only transfer bounds for Regev encryption
 
-Provides explicit `(t, ε)` single-challenge IND-CPA and `(t, q, ε)` adaptive left-or-right
-IND-CPA security bounds (`Game.IndistinguishableWithin`) for serialized Regev encryption from
-concrete decision LWE, together with explicit polynomial-time overhead bounds for
-`Regev.lweDistinguisher` and `Regev.lorLweDistinguisher`.
-
-Note on `#11120`: `Game.WithinTimeUpTo` and `Encryption.AdversaryWithinTime` /
-`Encryption.LoRAdversaryWithinTime` bound step count per `κ` without bounding finite control
+**Warning (`#5285`, `#11120`)**: `Game.WithinTimeUpTo`, `Encryption.AdversaryWithinTime`, and
+`Encryption.LoRAdversaryWithinTime` bound step schedules per `κ` without bounding finite control
 (`states` / `tapes`), so per-parameter `Negligible` schedules cannot recover uniform `IsPPT`
-hardness. All concrete reductions remain valid finite conditional transfers; for asymptotic
-uniform `INDCPA` and `LoRINDCPA` security, see `Regev.indCPA_of_decisionLWE` and
-`Regev.lorIndCPA_of_decisionLWE` in `CslibFrontier.Crypto.Computational.LWE.Regev.Security`.
+hardness. Accordingly, `indCPAWithin_of_withinTimeUpTo_step` and
+`lorIndCPAWithin_of_withinTimeUpTo_step` below are **control-unbounded step-only transfer helpers**
+and are **not concrete computational security theorems**. For uniform asymptotic `INDCPA` and
+`LoRINDCPA` security, see `Regev.indCPA_of_decisionLWE` and `Regev.lorIndCPA_of_decisionLWE` in
+`CslibFrontier.Crypto.Computational.LWE.Regev.Security`.
 
 ## Main results
 
 * `Regev.exists_computesInTimeOn_encryptSerialized`: explicit halting time bound for
   `encryptSerialized`.
 * `Regev.withinTimeUpTo_lweDistinguisher`: explicit runtime bound for `lweDistinguisher`.
-* `Regev.indCPAWithin_of_decisionLWEWithin`: concrete `(t, ε)` IND-CPA bound via
-  `Game.IndistinguishableWithin`.
+* `Regev.indCPAWithin_of_withinTimeUpTo_step`: control-unbounded `(t, ε)` step-only transfer
+  helper for single-challenge IND-CPA.
 * `Regev.withinTimeUpTo_lorLweDistinguisher`: explicit runtime bound for `lorLweDistinguisher`
   with fixed query budget `q`.
-* `Regev.lorIndCPAWithin_of_decisionLWEWithin`: concrete `(t, q, ε)` adaptive LoR-CPA bound on
-  `lorGameSerialized` via `Game.IndistinguishableWithin`.
+* `Regev.lorIndCPAWithin_of_withinTimeUpTo_step`: control-unbounded `(t, q, ε)` step-only
+  transfer helper for adaptive left-or-right IND-CPA on `lorGameSerialized`.
 
 ## References
 
@@ -47,11 +44,11 @@ uniform `INDCPA` and `LoRINDCPA` security, see `Regev.indCPA_of_decisionLWE` and
   Section 5][Regev2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Regev
 
-open Probability BitString Turing.MultiTapeTM
+open Cslib Probability BitString Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
 /-- **Concrete halting time bound for `Regev.encryptSerialized`** on keyed inputs
@@ -140,15 +137,15 @@ private theorem computesInTimeOn_keyDistTail_plumbing :
     have hm := hbit.ite' h1 h0
     dsimp only [encKeyedInput]
     fun_prop
-  obtain ⟨cEP, dEP, hEP⟩ := Encryption.computableInPolyTime_exists_timeAndSpace hEPrepFn
-  obtain ⟨cGP, dGP, hGP⟩ := Encryption.computableInPolyTime_exists_timeAndSpace
+  obtain ⟨cEP, dEP, hEP⟩ := computableInPolyTime_exists_timeAndSpace hEPrepFn
+  obtain ⟨cGP, dGP, hGP⟩ := computableInPolyTime_exists_timeAndSpace
     (show ComputableInPolyTime
         (fun q : (((ℕ × List Bool) × Encryption.ChoiceOut Bool) × Bool) × List Bool =>
           (q.1.1.1.1, Encryption.ChoiceOut.state q.1.1.2, q.2))
         (encProd IB encBits) Encryption.encGuessInput by
       dsimp only [Encryption.encGuessInput]
       fun_prop)
-  obtain ⟨cX, dX, hX⟩ := Encryption.computableInPolyTime_exists_timeAndSpace
+  obtain ⟨cX, dX, hX⟩ := computableInPolyTime_exists_timeAndSpace
     (show ComputableInPolyTime
         (fun qb : ((((ℕ × List Bool) × Encryption.ChoiceOut Bool) × Bool) × List Bool) × Bool =>
           qb.2 ^^ qb.1.1.2)
@@ -180,60 +177,36 @@ private theorem keyDistTail_arith (cE dE cEP dEP cGP dGP cX dX κ lpk chL ctM t2
   set S := κ + lpk + chL + ctM + t2M + 1
   set D := max dEP (max dE (max dGP dX))
   have hS : 1 ≤ S := by dsimp only [S]; omega
-  have hSD : 1 ≤ S ^ D := Nat.one_le_pow _ _ hS
-  have hS2D : S ^ D ≤ S * S * S ^ D := by
-    calc S ^ D = 1 * S ^ D := (Nat.one_mul _).symm
-      _ ≤ (S * S) * S ^ D := Nat.mul_le_mul_right _ (Nat.mul_pos hS hS)
-  have hS_pow : S ≤ S * S * S ^ D := by
-    calc S = S * 1 := (Nat.mul_one S).symm
-      _ ≤ S * (S * S ^ D) := Nat.mul_le_mul_left S (Nat.mul_pos hS hSD)
-      _ = S * S * S ^ D := (Nat.mul_assoc S S (S ^ D)).symm
-  have hdE : dE ≤ D := le_trans (le_max_left _ _) (le_max_right _ _)
-  have hdGP : dGP ≤ D :=
-    le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _))
-  have hdX : dX ≤ D :=
-    le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _))
-  have hLB1 : LB + 1 ≤ 18 * S := by dsimp only [LB, L, S]; omega
-  have hE1 : κ + lpk + 2 ≤ 2 * S := by dsimp only [S]; omega
-  have hLG1 : LG + 1 ≤ 37 * S := by dsimp only [LG, LB, L, S]; omega
-  have hX1 : 4 * LB + 2 * ctM + 5 ≤ 37 * S := by dsimp only [LB, L, S]; omega
-  have hcEP : cEP * (LB + 1) ^ dEP ≤ cEP * 18 ^ dEP * (S * S * S ^ D) :=
-    (Nat.mul_le_mul_left cEP (Nat.pow_le_pow_left (by dsimp only [LB, L, S]; omega) dEP)).trans
-      (by rw [Nat.mul_pow, mul_assoc]
-          exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-            ((Nat.pow_le_pow_right hS (le_max_left _ _)).trans hS2D)))
-  have hcE : cE * (κ + lpk + 2) ^ dE ≤ cE * 2 ^ dE * (S * S * S ^ D) :=
-    (Nat.mul_le_mul_left cE (Nat.pow_le_pow_left hE1 dE)).trans
-      (by rw [Nat.mul_pow, mul_assoc]
-          exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-            ((Nat.pow_le_pow_right hS hdE).trans hS2D)))
-  have hcGP : cGP * (LG + 1) ^ dGP ≤ cGP * 37 ^ dGP * (S * S * S ^ D) :=
-    (Nat.mul_le_mul_left cGP (Nat.pow_le_pow_left hLG1 dGP)).trans
-      (by rw [Nat.mul_pow, mul_assoc]
-          exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-            ((Nat.pow_le_pow_right hS hdGP).trans hS2D)))
-  have hcX : cX * (4 * LB + 2 * ctM + 5) ^ dX ≤ cX * 37 ^ dX * (S * S * S ^ D) :=
-    (Nat.mul_le_mul_left cX (Nat.pow_le_pow_left hX1 dX)).trans
-      (by rw [Nat.mul_pow, mul_assoc]
-          exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-            ((Nat.pow_le_pow_right hS hdX).trans hS2D)))
+  have hS_pow : S ≤ S ^ (2 + D) := Nat.le_self_pow (by omega) S
+  have hdEP : dEP ≤ 2 + D := le_trans (le_max_left _ _) (Nat.le_add_left _ _)
+  have hdE : dE ≤ 2 + D :=
+    le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) (Nat.le_add_left _ _)
+  have hdGP : dGP ≤ 2 + D :=
+    le_trans (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _)))
+      (Nat.le_add_left _ _)
+  have hdX : dX ≤ 2 + D :=
+    le_trans (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _)))
+      (Nat.le_add_left _ _)
+  have hcEP : cEP * (LB + 1) ^ dEP ≤ cEP * 18 ^ dEP * S ^ (2 + D) :=
+    mul_pow_le_lin hS hdEP (by dsimp only [LB, L, S]; omega)
+  have hcE : cE * (κ + lpk + 2) ^ dE ≤ cE * 2 ^ dE * S ^ (2 + D) :=
+    mul_pow_le_lin hS hdE (by dsimp only [S]; omega)
+  have hcGP : cGP * (LG + 1) ^ dGP ≤ cGP * 37 ^ dGP * S ^ (2 + D) :=
+    mul_pow_le_lin hS hdGP (by dsimp only [LG, LB, L, S]; omega)
+  have hcX : cX * (4 * LB + 2 * ctM + 5) ^ dX ≤ cX * 37 ^ dX * S ^ (2 + D) :=
+    mul_pow_le_lin hS hdX (by dsimp only [LB, L, S]; omega)
   have hlin : 6 * L + 2 * 1 + bT + 8 ≤
       460 * S + 4 * (cEP * (LB + 1) ^ dEP) + 2 * (cE * (κ + lpk + 2) ^ dE) +
         4 * (cGP * (LG + 1) ^ dGP) + cX * (4 * LB + 2 * ctM + 5) ^ dX := by
     dsimp only [bT, eT, gT, xT, LG, LB, L, S]
     omega
   have hS460 := Nat.mul_le_mul_left 460 hS_pow
-  have hcEP4 := Nat.mul_le_mul_left 4 hcEP
-  have hcE2 := Nat.mul_le_mul_left 2 hcE
-  have hcGP4 := Nat.mul_le_mul_left 4 hcGP
-  have hSD2 : S ^ (2 + D) = S * S * S ^ D := by rw [Nat.pow_add, Nat.pow_two]
   calc 6 * L + 2 * 1 + bT + 8
-      ≤ 460 * (S * S * S ^ D) + 4 * (cEP * 18 ^ dEP * (S * S * S ^ D)) +
-          2 * (cE * 2 ^ dE * (S * S * S ^ D)) +
-          4 * (cGP * 37 ^ dGP * (S * S * S ^ D)) +
-          cX * 37 ^ dX * (S * S * S ^ D) := by omega
+      ≤ 460 * S ^ (2 + D) + 4 * (cEP * 18 ^ dEP * S ^ (2 + D)) +
+          2 * (cE * 2 ^ dE * S ^ (2 + D)) + 4 * (cGP * 37 ^ dGP * S ^ (2 + D)) +
+          cX * 37 ^ dX * S ^ (2 + D) := by omega
     _ = (460 + 4 * cEP * 18 ^ dEP + 2 * cE * 2 ^ dE + 4 * cGP * 37 ^ dGP +
-          cX * 37 ^ dX) * S ^ (2 + D) := by rw [hSD2]; ring
+          cX * 37 ^ dX) * S ^ (2 + D) := by ring
 
 private theorem computesInTimeOn_keyDistTail_body {cE dE cEP dEP cGP dGP cX dX : ℕ}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
@@ -285,7 +258,7 @@ private theorem computesInTimeOn_keyDistTail_body {cE dE cEP dEP cGP dGP cX dX :
     let t2M (p : (ℕ × List Bool) × Encryption.ChoiceOut Bool) : ℕ :=
       if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ ∧ (Encryption.encChoiceOut encBool p.2).length ≤ r.1
       then r.2
-      else Encryption.mono2D (T₂ p.1.1) (Encryption.encChoiceOut encBool p.2).length (ctM p)
+      else mono2D (T₂ p.1.1) (Encryption.encChoiceOut encBool p.2).length (ctM p)
     ComputesInTimeOn IB encBool
       (fun q =>
         let LB := (IB q).length
@@ -300,14 +273,14 @@ private theorem computesInTimeOn_keyDistTail_body {cE dE cEP dEP cGP dGP cX dX :
         return g ^^ q.2) := by
   intro IB ctM t2M
   have hEnc := (hencrypt.preprocess hEP).mono (fun _ => le_rfl)
-  have hGX := Encryption.computesInTimeOn_map_with
+  have hGX := ComputesInTimeOn.map_with
     (f := fun (q : (((ℕ × List Bool) × Encryption.ChoiceOut Bool) × Bool) × List Bool)
         (g : Bool) => g ^^ q.1.2)
     (hguess.preprocess hGP) hX fun q b _ => by
       have hlen : (encProd (encProd IB encBits) encBool (q, b)).length + 1 ≤
           4 * (IB q.1).length + 2 * q.2.length + 5 := by enc_len
       exact Nat.mul_le_mul_left cX (Nat.pow_le_pow_left hlen dX)
-  refine (Encryption.computesInTimeOn_bind_with
+  refine (ComputesInTimeOn.bind_with
     (second := fun (q : ((ℕ × List Bool) × Encryption.ChoiceOut Bool) × Bool)
         (c : List Bool) => (fun g => g ^^ q.2) <$>
       adversary.guess q.1.1.1 (Encryption.ChoiceOut.state q.1.2) c)
@@ -333,8 +306,8 @@ private theorem computesInTimeOn_keyDistTail_body {cE dE cEP dEP cGP dGP cX dX :
     split_ifs with hκ
     · rcases hκ with ⟨rfl, hpk, hch⟩
       exact hT₂ _ (hst_le.trans hch) _ (hct _ _ c hpk hc)
-    · exact (Encryption.le_mono2D (T₂ q.1.1.1) _ _).trans
-        (Encryption.mono2D_mono (T₂ q.1.1.1) hst_le hc_le)
+    · exact (le_mono2D (T₂ q.1.1.1) _ _).trans
+        (mono2D_mono (T₂ q.1.1.1) hst_le hc_le)
   have hLG : (encProd IB encBits (q, c)).length ≤ 2 * (IB q).length + 1 + ctM q.1 := by enc_len
   dsimp only; gcongr
 
@@ -359,7 +332,7 @@ private theorem computesInTimeOn_keyDistTail {cE dE : ℕ}
             let ctM := if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ then ctLen κ
               else cE * (p.1.1 + p.1.2.length + 2) ^ dE
             let t2M := if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ ∧ chL ≤ r.1 then r.2
-              else Encryption.mono2D (T₂ p.1.1) chL ctM
+              else mono2D (T₂ p.1.1) chL ctM
             cT * (p.1.1 + p.1.2.length + chL + ctM + t2M + 1) ^ dT)
           (keyDistTail encrypt adversary) := by
   let I := encProd (encProd encUnary encBits) (Encryption.encChoiceOut encBool)
@@ -373,10 +346,10 @@ private theorem computesInTimeOn_keyDistTail {cE dE : ℕ}
   let t2M (p : (ℕ × List Bool) × Encryption.ChoiceOut Bool) : ℕ :=
     if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ ∧ (Encryption.encChoiceOut encBool p.2).length ≤ r.1
     then r.2
-    else Encryption.mono2D (T₂ p.1.1) (Encryption.encChoiceOut encBool p.2).length (ctM p)
+    else mono2D (T₂ p.1.1) (Encryption.encChoiceOut encBool p.2).length (ctM p)
   have hBody := computesInTimeOn_keyDistTail_body hencrypt hEP hGP hX pkLen ctLen κ r adversary T₂
     hT₂ hguess hct
-  refine ((Encryption.computesInTimeOn_bind_with
+  refine ((ComputesInTimeOn.bind_with
     (t₁ := fun _ => 1)
     (second := fun (p : (ℕ × List Bool) × Encryption.ChoiceOut Bool) (bit : Bool) => do
       let c ← encrypt p.1.1 p.1.2
@@ -397,59 +370,36 @@ private theorem computesInTimeOn_keyDistTail {cE dE : ℕ}
       6 * LB + 2 * (2 * (cEP * (LB + 1) ^ dEP) + cE * (p.1.1 + p.1.2.length + 2) ^ dE + 4) +
         (6 * LG + 2 * (2 * (cGP * (LG + 1) ^ dGP) + t2M p + 4) +
           cX * (4 * LB + 2 * ctM p + 5) ^ dX + 8) + 8)
-    fun p bit _ => ?_).mono fun p => ?_).congr fun p => rfl
-  · have hIB : (IB (p, bit)).length = 2 * (I p).length + 2 := by dsimp only [IB]; enc_len
-    rw [hIB]
-  · have hI : (I p).length = 4 * p.1.1 + 2 * p.1.2.length +
+    fun p bit _ => by
+      have hLen : (IB (p, bit)).length = 2 * (I p).length + 2 := by dsimp only [IB]; enc_len
+      rw [hLen]).mono fun p => by
+    have hLen : (I p).length = 4 * p.1.1 + 2 * p.1.2.length +
         (Encryption.encChoiceOut encBool p.2).length + 3 := by dsimp only [I]; enc_len
-    rw [hI]
+    rw [hLen]
     exact keyDistTail_arith cE dE cEP dEP cGP dGP cX dX p.1.1 p.1.2.length
-      (Encryption.encChoiceOut encBool p.2).length (ctM p) (t2M p)
+      (Encryption.encChoiceOut encBool p.2).length (ctM p) (t2M p)).congr fun _ => rfl
 
-private theorem lweDist_arith (cE dE cT dT cP dP κ lpk pkLen ctLen r1 r2 t1 t2M : ℕ)
+private theorem lwePrep_arith (cE dE cT dT cP dP κ lpk pkLen ctLen r1 r2 t1 t2M : ℕ)
     (hlpk : lpk ≤ pkLen) (ht1 : t1 ≤ r1) (ht2 : t2M = r2) :
     6 * (2 * κ + 1 + lpk) + 2 * (2 * (cP * (2 * κ + 1 + lpk + 1) ^ dP) + t1 + 4) +
       cT * (κ + lpk + t1 + ctLen + t2M + 1) ^ dT + 8 ≤
       (26 + 4 * cP * 3 ^ dP + cT * (3 + cE * 2 ^ dE) ^ dT) *
         (κ + pkLen + ctLen + r1 + r2 + 1) ^ (1 + max dP (dT * max dE 1)) := by
   let S := κ + pkLen + ctLen + r1 + r2 + 1
-  let D := 1 + max dP (dT * max dE 1)
   have hS : 1 ≤ S := by dsimp only [S]; omega
-  have hP_le : cP * (2 * κ + 1 + lpk + 1) ^ dP ≤ cP * 3 ^ dP * S ^ D := by
-    calc cP * (2 * κ + 1 + lpk + 1) ^ dP
-        ≤ cP * (3 * S) ^ dP :=
-          Nat.mul_le_mul_left cP (Nat.pow_le_pow_left (by dsimp only [S]; omega) dP)
-      _ = cP * 3 ^ dP * S ^ dP := by rw [Nat.mul_pow, mul_assoc]
-      _ ≤ cP * 3 ^ dP * S ^ D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS
-            (le_trans (le_max_left _ _) (Nat.le_add_left _ _)))
-  have hdT : dT ≤ D :=
-    le_trans (Nat.le_mul_of_pos_right dT
-      (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right dE 1)))
-      (le_trans (le_max_right _ _) (Nat.le_add_left _ _))
-  have hT_le : cT * (κ + lpk + t1 + ctLen + t2M + 1) ^ dT ≤
-      cT * (3 + cE * 2 ^ dE) ^ dT * S ^ D := by
-    have h3S : κ + lpk + t1 + ctLen + t2M + 1 ≤ 3 * S := by
-      rw [ht2]; dsimp only [S]; omega
-    have harg : κ + lpk + t1 + ctLen + t2M + 1 ≤ (3 + cE * 2 ^ dE) * S := by
-      rw [Nat.add_mul]; exact h3S.trans (Nat.le_add_right _ _)
-    calc cT * (κ + lpk + t1 + ctLen + t2M + 1) ^ dT
-        ≤ cT * ((3 + cE * 2 ^ dE) * S) ^ dT := Nat.mul_le_mul_left cT (Nat.pow_le_pow_left harg dT)
-      _ = cT * (3 + cE * 2 ^ dE) ^ dT * S ^ dT := by rw [Nat.mul_pow, mul_assoc]
-      _ ≤ cT * (3 + cE * 2 ^ dE) ^ dT * S ^ D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS hdT)
-  have hS_D : S ≤ S ^ D := Nat.le_self_pow (by dsimp only [D]; omega) S
-  have h26 : 6 * (2 * κ + 1 + lpk) + 2 * (2 * (cP * (2 * κ + 1 + lpk + 1) ^ dP) + t1 + 4) +
-      cT * (κ + lpk + t1 + ctLen + t2M + 1) ^ dT + 8 ≤
-      26 * S + 4 * (cP * (2 * κ + 1 + lpk + 1) ^ dP) +
-        cT * (κ + lpk + t1 + ctLen + t2M + 1) ^ dT := by
+  have hedT : max dE 1 * dT ≤ 1 + max dP (dT * max dE 1) := by
+    rw [mul_comm (max dE 1) dT]
+    exact le_trans (le_max_right _ _) (Nat.le_add_left _ _)
+  have hT : κ + lpk + t1 + ctLen + t2M + 1 ≤ (3 + cE * 2 ^ dE) * S ^ (max dE 1) := by
+    have h1 : κ + lpk + t1 + ctLen + t2M + 1 ≤ 3 * S := by rw [ht2]; dsimp only [S]; omega
+    have hS1 : S ≤ S ^ (max dE 1) := Nat.le_self_pow (by omega) S
+    exact (h1.trans (Nat.mul_le_mul_left 3 hS1)).trans
+      (by rw [Nat.add_mul]; exact Nat.le_add_right _ _)
+  have h26 : 6 * (2 * κ + 1 + lpk) + 2 * (t1 + 4) + 8 ≤ 26 * S := by
     dsimp only [S]; omega
-  have hS26 := Nat.mul_le_mul_left 26 hS_D
-  have hP4 := Nat.mul_le_mul_left 4 hP_le
-  calc 6 * (2 * κ + 1 + lpk) + 2 * (2 * (cP * (2 * κ + 1 + lpk + 1) ^ dP) + t1 + 4) +
-        cT * (κ + lpk + t1 + ctLen + t2M + 1) ^ dT + 8
-      ≤ 26 * S ^ D + 4 * (cP * 3 ^ dP * S ^ D) + cT * (3 + cE * 2 ^ dE) ^ dT * S ^ D := by omega
-    _ = (26 + 4 * cP * 3 ^ dP + cT * (3 + cE * 2 ^ dE) ^ dT) * S ^ D := by ring
+  have hP' : 2 * κ + 1 + lpk + 1 ≤ 3 * S := by dsimp only [S]; omega
+  exact Encryption.lwePrepStep_arith hS
+    (le_trans (le_max_left _ _) (Nat.le_add_left _ _)) hedT (by omega) h26 hP' hT
 
 /-- **Concrete runtime bound for `Regev.lweDistinguisher`**: uniform polynomial overhead over
 the adversary's concrete bounds `(r.1, r.2)` and parameter sizes. -/
@@ -469,7 +419,7 @@ private theorem lweDistinguisher_hBind {n m w : ℕ → ℕ} {cE dE cT dT cP dP 
         let ctM := if p.1.1 = κ ∧ p.1.2.length ≤ m κ * (n κ + 1) * w κ then (n κ + 1) * w κ
           else cE * (p.1.1 + p.1.2.length + 2) ^ dE
         let t2M := if p.1.1 = κ ∧ p.1.2.length ≤ m κ * (n κ + 1) * w κ ∧ chL ≤ r.1 then r.2
-          else Encryption.mono2D (T₂ p.1.1) chL ctM
+          else mono2D (T₂ p.1.1) chL ctM
         cT * (p.1.1 + p.1.2.length + chL + ctM + t2M + 1) ^ dT)
       (keyDistTail (fun k => encryptSerialized (n k) (m k) (w k)) adversary)) :
     let pkLen (k : ℕ) := m k * (n k + 1) * w k
@@ -477,7 +427,7 @@ private theorem lweDistinguisher_hBind {n m w : ℕ → ℕ} {cE dE cT dT cP dP 
     let ctM₀ (κ' lpk : ℕ) : ℕ :=
       if κ' = κ ∧ lpk ≤ pkLen κ then ctLen κ else cE * (κ' + lpk + 2) ^ dE
     let t2M₀ (κ' lpk : ℕ) : ℕ :=
-      if κ' = κ ∧ lpk ≤ pkLen κ then r.2 else Encryption.mono2D (T₂ κ') (T₁ κ' lpk) (ctM₀ κ' lpk)
+      if κ' = κ ∧ lpk ≤ pkLen κ then r.2 else mono2D (T₂ κ') (T₁ κ' lpk) (ctM₀ κ' lpk)
     ComputesInTimeOn (encProd encUnary encBits) encBool
       (fun p =>
         6 * (encProd encUnary encBits p).length +
@@ -489,7 +439,7 @@ private theorem lweDistinguisher_hBind {n m w : ℕ → ℕ} {cE dE cT dT cP dP 
         let choice ← adversary.choose p.1 p.2
         keyDistTail (fun k => encryptSerialized (n k) (m k) (w k)) adversary (p, choice)) := by
   intro pkLen ctLen ctM₀ t2M₀
-  refine Encryption.computesInTimeOn_bind_with
+  refine ComputesInTimeOn.bind_with
     (second := fun (p : ℕ × List Bool) (c : Encryption.ChoiceOut Bool) =>
       keyDistTail (fun k => encryptSerialized (n k) (m k) (w k)) adversary (p, c))
     (t₂ := fun p : (ℕ × List Bool) × Encryption.ChoiceOut Bool =>
@@ -497,7 +447,7 @@ private theorem lweDistinguisher_hBind {n m w : ℕ → ℕ} {cE dE cT dT cP dP 
       let ctM := if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ then ctLen κ
         else cE * (p.1.1 + p.1.2.length + 2) ^ dE
       let t2M := if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ ∧ chL ≤ r.1 then r.2
-        else Encryption.mono2D (T₂ p.1.1) chL ctM
+        else mono2D (T₂ p.1.1) chL ctM
       cT * (p.1.1 + p.1.2.length + chL + ctM + t2M + 1) ^ dT)
     (hChoose.preprocess hP) hTail
     (t₂' := fun p =>
@@ -518,7 +468,7 @@ private theorem lweDistinguisher_hBind {n m w : ℕ → ℕ} {cE dE cT dT cP dP 
             (Encryption.encChoiceOut encBool choice).length ≤ r.1) :=
           fun ⟨a, b, _⟩ => hκ ⟨a, b⟩
         simp only [hκ, hfalse, ite_false]
-        have hm := Encryption.mono2D_mono (T₂ p.1) hchLen (le_rfl : ctM₀ p.1 p.2.length ≤ _)
+        have hm := mono2D_mono (T₂ p.1) hchLen (le_rfl : ctM₀ p.1 p.2.length ≤ _)
         dsimp only [ctM₀] at hm
         simp only [hκ, ite_false] at hm
         exact Nat.add_le_add_right (Nat.add_le_add
@@ -539,7 +489,7 @@ theorem withinTimeUpTo_lweDistinguisher {n m w : ℕ → ℕ}
   obtain ⟨cE, dE, hEnc⟩ := exists_computesInTimeOn_encryptSerialized hn hm hw
   obtain ⟨cT, dT, hTailFn⟩ := computesInTimeOn_keyDistTail
     (encrypt := fun k => encryptSerialized (n k) (m k) (w k)) hEnc
-  obtain ⟨cP, dP, hP⟩ := Encryption.computableInPolyTime_exists_timeAndSpace
+  obtain ⟨cP, dP, hP⟩ := computableInPolyTime_exists_timeAndSpace
     (show ComputableInPolyTime (fun p : ℕ × List Bool => p)
         (encProd encUnary encBits) (encProd encUnary encBits) by fun_prop)
   refine ⟨26 + 4 * cP * 3 ^ dP + cT * (3 + cE * 2 ^ dE) ^ dT, 1 + max dP (dT * max dE 1),
@@ -555,7 +505,7 @@ theorem withinTimeUpTo_lweDistinguisher {n m w : ℕ → ℕ}
   let ctM₀ (κ' lpk : ℕ) : ℕ :=
     if κ' = κ ∧ lpk ≤ pkLen κ then ctLen κ else cE * (κ' + lpk + 2) ^ dE
   let t2M₀ (κ' lpk : ℕ) : ℕ :=
-    if κ' = κ ∧ lpk ≤ pkLen κ then r.2 else Encryption.mono2D (T₂ κ') (T₁ κ' lpk) (ctM₀ κ' lpk)
+    if κ' = κ ∧ lpk ≤ pkLen κ then r.2 else mono2D (T₂ κ') (T₁ κ' lpk) (ctM₀ κ' lpk)
   let T_out (κ' lpk : ℕ) : ℕ :=
     6 * (2 * κ' + 1 + lpk) + 2 * (2 * (cP * (2 * κ' + 1 + lpk + 1) ^ dP) + T₁ κ' lpk + 4) +
       cT * (κ' + lpk + T₁ κ' lpk + ctM₀ κ' lpk + t2M₀ κ' lpk + 1) ^ dT + 8
@@ -566,7 +516,7 @@ theorem withinTimeUpTo_lweDistinguisher {n m w : ℕ → ℕ}
     have hct_eq : ctM₀ κ lpk = ctLen κ := by simp only [ctM₀, hlpk, and_self, ite_true]
     have ht2_eq : t2M₀ κ lpk = r.2 := by simp only [t2M₀, hlpk, and_self, ite_true]
     dsimp only [T_out]; rw [hct_eq]
-    exact lweDist_arith cE dE cT dT cP dP κ lpk (pkLen κ) (ctLen κ) r.1 r.2
+    exact lwePrep_arith cE dE cT dT cP dP κ lpk (pkLen κ) (ctLen κ) r.1 r.2
       (T₁ κ lpk) (t2M₀ κ lpk) hlpk (hT₁ lpk hlpk) ht2_eq
   have hCongr : ∀ p : ℕ × List Bool,
       ProbComp.eval (do let choice ← adversary.choose p.1 p.2
@@ -580,9 +530,12 @@ theorem withinTimeUpTo_lweDistinguisher {n m w : ℕ → ℕ}
   have hlen : (encProd encUnary encBits p).length = 2 * p.1 + 1 + p.2.length := by enc_len
   dsimp only [T_out]; rw [hlen]
 
-/-- **Concrete `(t, ε)` IND-CPA security of Regev encryption** via
-`Game.IndistinguishableWithin`, bounded in terms of concrete `(t', ε_lwe)` decision LWE. -/
-theorem indCPAWithin_of_decisionLWEWithin {n m w η : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
+/-- **Control-unbounded step-only transfer helper (not a concrete computational security
+theorem)**: single-challenge IND-CPA advantage bound of Regev encryption via
+`Game.IndistinguishableWithin`, parameterized by concrete `(t', ε_lwe)` decision LWE. Because
+`Game.WithinTimeUpTo` and `Encryption.AdversaryWithinTime` do not bound finite control (`#5285`,
+`#11120`), this establishes a conditional step-schedule transfer only. -/
+theorem indCPAWithin_of_withinTimeUpTo_step {n m w η : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
@@ -641,40 +594,34 @@ theorem withinTimeUpTo_lorLweDistinguisher {n m w : ℕ → ℕ}
   refine ⟨T, fun lpk hlpk => (hT lpk hlpk).trans ?_, hcomp⟩
   set S := κ + pkLen κ + r.start + r.query + r.guess + q * (r.stateGrowth + ctLen κ + 1) + 1
   have hS : 1 ≤ S := by dsimp only [S]; omega
-  have hm2d : Encryption.mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query ≤
+  have hm2d : mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query ≤
       cE * 2 ^ dE * S ^ (max dE 1) := by
-    have hsup : ∀ i ∈ Finset.range (pkLen κ + 1),
-        (Finset.range (r.query + 1)).sup (fun _ => cE * (κ + i + 2) ^ dE) ≤
-          cE * 2 ^ dE * S ^ (max dE 1) := by
-      intro i hi
-      have hi' : i ≤ pkLen κ := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-      refine Finset.sup_le fun j _ => ?_
-      calc cE * (κ + i + 2) ^ dE ≤ cE * (2 * S) ^ dE :=
-            Nat.mul_le_mul_left cE (Nat.pow_le_pow_left (by dsimp only [S]; omega) dE)
-        _ = cE * 2 ^ dE * S ^ dE := by rw [Nat.mul_pow, mul_assoc]
-        _ ≤ cE * 2 ^ dE * S ^ (max dE 1) :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hS (le_max_left _ _))
-    exact Finset.sup_le hsup
+    refine Finset.sup_le fun i hi => Finset.sup_le fun _ _ => ?_
+    have hi' : i ≤ pkLen κ := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+    exact mul_pow_le_lin hS (le_max_left _ _) (by dsimp only [S]; omega)
   have hS1 : S ≤ S ^ (max dE 1) := Nat.le_self_pow (by omega) S
   have harg : κ + pkLen κ + r.start + r.query + r.guess + q * (r.stateGrowth + ctLen κ + 1) +
-      Encryption.mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query + 1 ≤
+      mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query + 1 ≤
       (1 + cE * 2 ^ dE) * S ^ (max dE 1) := by
     calc κ + pkLen κ + r.start + r.query + r.guess + q * (r.stateGrowth + ctLen κ + 1) +
-          Encryption.mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query + 1
-        = S + Encryption.mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query := by
+          mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query + 1
+        = S + mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query := by
           dsimp only [S]; omega
       _ ≤ S ^ (max dE 1) + cE * 2 ^ dE * S ^ (max dE 1) := Nat.add_le_add hS1 hm2d
       _ = (1 + cE * 2 ^ dE) * S ^ (max dE 1) := by ring
   calc C₀ * (κ + pkLen κ + r.start + r.query + r.guess + q * (r.stateGrowth + ctLen κ + 1) +
-          Encryption.mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query + 1) ^ D₀
+          mono2D (fun lpk _ => cE * (κ + lpk + 2) ^ dE) (pkLen κ) r.query + 1) ^ D₀
       ≤ C₀ * ((1 + cE * 2 ^ dE) * S ^ (max dE 1)) ^ D₀ :=
         Nat.mul_le_mul_left C₀ (Nat.pow_le_pow_left harg D₀)
     _ = C₀ * (1 + cE * 2 ^ dE) ^ D₀ * S ^ (D₀ * max dE 1) := by
         rw [Nat.mul_pow, ← Nat.pow_mul, mul_comm (max dE 1) D₀, mul_assoc]
 
-/-- **Concrete `(t, q, ε)` adaptive left-or-right IND-CPA security of Regev encryption** on
-`lorGameSerialized` via `Game.IndistinguishableWithin`. -/
-theorem lorIndCPAWithin_of_decisionLWEWithin {n m w η Q : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
+/-- **Control-unbounded step-only transfer helper (not a concrete computational security
+theorem)**: adaptive `(t, q, ε)` left-or-right IND-CPA advantage bound on `lorGameSerialized` via
+`Game.IndistinguishableWithin`. Because `Game.WithinTimeUpTo` and
+`Encryption.LoRAdversaryWithinTime` do not bound finite control (`#5285`, `#11120`),
+this establishes a conditional step-schedule transfer only. -/
+theorem lorIndCPAWithin_of_withinTimeUpTo_step {n m w η Q : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)

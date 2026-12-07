@@ -7,72 +7,38 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.LWE.Regev.Concrete
-public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
-public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Concrete
+import CslibFrontier.Crypto.Computational.LWE.Regev.Concrete
+import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
+import CslibFrontier.Crypto.Computational.SIS.MLKEM.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+
+set_option linter.privateModule false
 
 /-!
-# Concrete `(t, q, ε)` LWE, dual-Regev, and ML-KEM checks
+# Tests for finite step- and query-budget LWE, dual-Regev, and ML-KEM transfers
 
-Validates the concrete reductions in:
+Exercises:
 
 * `CslibFrontier.Crypto.Computational.LWE.Regev.Concrete`
 * `CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete`
 * `CslibFrontier.Crypto.Computational.SIS.MLKEM.Concrete`
 
-Includes conditional concrete instantiations for Regev, dual-Regev, and all three FIPS 203
-parameter sets (`mlkem512`, `mlkem768`, `mlkem1024`), `q = 0` and `m = 0` boundary checks,
-unconditional `m = 0` insecure positive-advantage break witness (`advantage = 1`), explicit
-schedule witnesses via `AdversaryWithinTime.of_isPPT` / `LoRAdversaryWithinTime.of_isPPT`, and
-non-vacuous finite-premise evaluations with `ε = 1`.
-
-**Instantiated vs assumed premises**: The conditional instantiation theorems accept explicit
-concrete `(t, ε)` decision-LWE / decision-Module-LWE / PRF assumptions `(hLWE, hPRF, hkey, hct)`
-as parameters (no unproved hardness axioms). The boundary, break, runtime-witness, and `ε = 1`
-non-vacuity theorems establish all hypotheses unconditionally.
+Includes boundary (`q = 0`, `m = 0`) checks, an unconditional `m = 0` positive-advantage break
+witness (`advantage = 1`), input-reading adversary runtime and schedule certificates via
+`AdversaryWithinTime.of_isPPT` and `LoRAdversaryWithinTime.of_isPPT`,
+`MLKEM.length_encodeSample_le`, FIPS 203 (`mlkem512`, `mlkem768`, `mlkem1024`) transfer
+instantiations, and non-vacuous `< 1` arithmetic sanity checks on the error formulas.
 -/
-
-@[expose] public section
 
 namespace CslibFrontierTests.Crypto.ConcreteLweMlkem
 
 open Cslib Cslib.Crypto Cslib.Probability BitString Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
-/-! ### Regev concrete instantiations & boundaries -/
-
-/-- Conditional concrete `(t, ε)` Regev IND-CPA instantiation for arbitrary polynomial parameter
-families `(n, m, w)`. -/
-theorem regev_indCPAWithin_concrete {n m w η : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (hLWE : Game.IndistinguishableWithin
-      (fun (W : Distinguisher) κ =>
-        distinguishingGame
-          (LWE.realEnsemble n m w (fun k => LWE.noiseLaw (w k) (η k)) κ) (W κ))
-      (fun (W : Distinguisher) κ =>
-        distinguishingGame (LWE.uniformEnsemble n m w κ) (W κ))
-      (Game.WithinTimeUpTo encBool (fun k => m k * (n k + 1) * w k)) ε_lwe) :
-    ∃ C D : ℕ,
-      Game.IndistinguishableWithin
-        (fun (adversary : Encryption.Adversary) κ =>
-          ProbComp.eval (Encryption.game
-            (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k))
-            (fun k => Regev.encryptSerialized (n k) (m k) (w k)) adversary false κ))
-        (fun (adversary : Encryption.Adversary) κ =>
-          ProbComp.eval (Encryption.game
-            (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k))
-            (fun k => Regev.encryptSerialized (n k) (m k) (w k)) adversary true κ))
-        (Encryption.AdversaryWithinTime encBool (fun k => m k * (n k + 1) * w k)
-          (fun k => (n k + 1) * w k))
-        (fun κ r =>
-          2 * ε_lwe κ (C * (κ + m κ * (n κ + 1) * w κ + (n κ + 1) * w κ + r.1 + r.2 + 1) ^ D) +
-            Regev.hidingError (n κ) (m κ) (w κ)) :=
-  Regev.indCPAWithin_of_decisionLWEWithin hn hm hw hLWE
+/-! ### Regev step-only transfer checks & boundaries -/
 
 /-- Boundary check (`q = 0`): zero-query adaptive Regev LoR-CPA eliminates the `q * hidingError`
-statistical term completely. Assumes concrete decision-LWE `hLWE`. -/
+statistical term completely. Assumes `WithinTimeUpTo` decision-LWE `hLWE`. -/
 theorem regev_lorIndCPAWithin_zeroQueries {n m w η : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
@@ -96,7 +62,7 @@ theorem regev_lorIndCPAWithin_zeroQueries {n m w η : ℕ → ℕ} {ε_lwe : ℕ
         (fun κ r =>
           2 * ε_lwe κ
             (C * (κ + m κ * (n κ + 1) * w κ + r.start + r.query + r.guess + 1) ^ D)) := by
-  obtain ⟨C, D, h⟩ := Regev.lorIndCPAWithin_of_decisionLWEWithin (Q := fun _ => 0) hn hm hw hLWE
+  obtain ⟨C, D, h⟩ := Regev.lorIndCPAWithin_of_withinTimeUpTo_step (Q := fun _ => 0) hn hm hw hLWE
   refine ⟨C, D, fun κ r adv hadv => ?_⟩
   simpa using h κ r adv hadv
 
@@ -119,6 +85,14 @@ of the ciphertext. -/
 def regevMZeroBreaker : Encryption.Adversary where
   choose := fun _ _ => pure ((false, true), [])
   guess := fun _ _ ct => pure (ct.headD false)
+
+theorem regevMZeroBreaker_isPPT : Encryption.AdversaryOf.IsPPT encBool regevMZeroBreaker := by
+  refine ⟨?_, ?_⟩
+  · exact (ComputableInPolyTime.const (encIn := encBits)
+      (encOut := Encryption.encChoiceOut encBool) ((false, true), [])).isPPT
+  · have hhead : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.headD false)
+        Encryption.encGuessInput encBool := by fun_prop
+    exact hhead.isPPTOn
 
 /-- Unconditional positive-advantage witness: when `m = 0`, `n = 0`, `w = 1`, serialized Regev
 encryption is deterministic (`[b]`) so `regevMZeroBreaker` achieves advantage `1`. -/
@@ -144,37 +118,42 @@ theorem regev_insecure_mZero_advantage_one (κ : ℕ) :
   rw [hgame false, hgame true]
   simp [Game.advantage, Game.succProbability]
 
-/-! ### Dual-Regev concrete instantiations & boundaries -/
-
-/-- Conditional concrete `(t, ε)` dual-Regev IND-CPA instantiation for arbitrary polynomial
-parameter families `(n, m, w)`. -/
-theorem dualRegev_indCPAWithin_concrete {n m w η : ℕ → ℕ} {ε_lwe : ℕ → ℕ → ℝ≥0}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
+/-- Non-vacuous `< 1` arithmetic check on Regev's step-transfer bound at `(n, m, w) = (1, 4, 1)`:
+if `hLWE` holds with hypothetical constant error `1 / 8`, the output advantage bound equals
+`2 * (1 / 8) + 1 / 2 = 3 / 4 < 1`. -/
+theorem regev_nonvacuous_bound_lt_one (η : ℕ → ℕ)
     (hLWE : Game.IndistinguishableWithin
       (fun (W : Distinguisher) κ =>
-        distinguishingGame (LWE.realEnsemble n (fun k => m k + 1) w
-          (fun k => LWE.noiseLaw (w k) (η k)) κ) (W κ))
+        distinguishingGame (LWE.realEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 1)
+          (fun k => LWE.noiseLaw 1 (η k)) κ) (W κ))
       (fun (W : Distinguisher) κ =>
-        distinguishingGame (LWE.uniformEnsemble n (fun k => m k + 1) w κ) (W κ))
-      (Game.WithinTimeUpTo encBool (fun k => (m k + 1) * (n k + 1) * w k)) ε_lwe) :
-    ∃ C D : ℕ,
-      Game.IndistinguishableWithin
-        (fun (adversary : Encryption.Adversary) κ =>
-          ProbComp.eval (Encryption.game
-            (fun k => DualRegev.keyGenSerialized (n k) (m k) (w k))
-            (fun k => DualRegev.encryptSerialized (n k) (m k) (w k) (η k)) adversary false κ))
-        (fun (adversary : Encryption.Adversary) κ =>
-          ProbComp.eval (Encryption.game
-            (fun k => DualRegev.keyGenSerialized (n k) (m k) (w k))
-            (fun k => DualRegev.encryptSerialized (n k) (m k) (w k) (η k)) adversary true κ))
-        (Encryption.AdversaryWithinTime encBool (fun k => (m k + 1) * n k * w k)
-          (fun k => (m k + 1) * w k))
-        (fun κ r =>
-          2 * ε_lwe κ (C * (κ + (m κ + 1) * (n κ + 1) * w κ + r.1 + r.2 + 1) ^ D) +
-            DualRegev.hidingError (n κ) (m κ) (w κ)) :=
-  DualRegev.indCPAWithin_of_decisionLWEWithin hn hm hw hLWE
+        distinguishingGame (LWE.uniformEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 1) κ) (W κ))
+      (Game.WithinTimeUpTo encBool (fun _ => 8)) (fun _ _ => (1 / 8 : ℝ≥0))) :
+    Game.IndistinguishableWithin
+      (fun (adversary : Encryption.Adversary) κ =>
+        ProbComp.eval (Encryption.game
+          (fun k => LWE.keyGenSerialized 1 4 1 (η k))
+          (fun _ => Regev.encryptSerialized 1 4 1) adversary false κ))
+      (fun (adversary : Encryption.Adversary) κ =>
+        ProbComp.eval (Encryption.game
+          (fun k => LWE.keyGenSerialized 1 4 1 (η k))
+          (fun _ => Regev.encryptSerialized 1 4 1) adversary true κ))
+      (Encryption.AdversaryWithinTime encBool (fun _ => 8) (fun _ => 2))
+      (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  obtain ⟨_, _, h⟩ := Regev.indCPAWithin_of_withinTimeUpTo_step
+    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 4)
+    (ComputableInPolyTime.const 1) hLWE
+  intro κ r adv hadv
+  have hb := h κ r adv hadv
+  have hh : Regev.hidingError 1 4 1 = 1 / 2 := regev_hidingError_mZero_and_slack.2
+  have hnum : 2 * (1 / 8 : ℝ≥0) + Regev.hidingError 1 4 1 = 3 / 4 := by
+    rw [hh]
+    norm_num
+  change Game.advantage _ _ ≤ ↑(3 / 4 : ℝ≥0)
+  rw [← hnum]
+  exact hb
+
+/-! ### Dual-Regev step-only transfer checks & boundaries -/
 
 /-- Boundary & positive-slack numerical comparison for `DualRegev.hidingError`: at `m = 0` (`n = 1,
 w = 1`), `hidingError 1 0 1 = √2 > 1` (vacuous regime), whereas at `(n, m, w) = (1, 4, 2)` it is
@@ -190,14 +169,55 @@ theorem dualRegev_hidingError_mZero_and_slack :
   · have hsq : ((2 : ℝ≥0) ^ (2 * 1) / 2 ^ 4) = (1 / 2 : ℝ≥0) ^ 2 := by norm_num
     rw [DualRegev.hidingError, hsq, NNReal.sqrt_sq]
 
-/-! ### FIPS 203 ML-KEM concrete instantiations (`mlkem512`, `mlkem768`, `mlkem1024`) -/
+/-- Non-vacuous `< 1` arithmetic check on dual-Regev's step-transfer bound at `(n, m, w) =
+(1, 4, 2)`: if `hLWE` holds with hypothetical constant error `1 / 8`, the output advantage bound
+equals `2 * (1 / 8) + 1 / 2 = 3 / 4 < 1`. -/
+theorem dualRegev_nonvacuous_bound_lt_one (η : ℕ → ℕ)
+    (hLWE : Game.IndistinguishableWithin
+      (fun (W : Distinguisher) κ =>
+        distinguishingGame (LWE.realEnsemble (fun _ => 1) (fun _ => 5) (fun _ => 2)
+          (fun k => LWE.noiseLaw 2 (η k)) κ) (W κ))
+      (fun (W : Distinguisher) κ =>
+        distinguishingGame (LWE.uniformEnsemble (fun _ => 1) (fun _ => 5) (fun _ => 2) κ) (W κ))
+      (Game.WithinTimeUpTo encBool (fun _ => 20)) (fun _ _ => (1 / 8 : ℝ≥0))) :
+    Game.IndistinguishableWithin
+      (fun (adversary : Encryption.Adversary) κ =>
+        ProbComp.eval (Encryption.game
+          (fun _ => DualRegev.keyGenSerialized 1 4 2)
+          (fun k => DualRegev.encryptSerialized 1 4 2 (η k)) adversary false κ))
+      (fun (adversary : Encryption.Adversary) κ =>
+        ProbComp.eval (Encryption.game
+          (fun _ => DualRegev.keyGenSerialized 1 4 2)
+          (fun k => DualRegev.encryptSerialized 1 4 2 (η k)) adversary true κ))
+      (Encryption.AdversaryWithinTime encBool (fun _ => 10) (fun _ => 10))
+      (fun _ _ => (3 / 4 : ℝ≥0)) := by
+  obtain ⟨_, _, h⟩ := DualRegev.indCPAWithin_of_withinTimeUpTo_step
+    (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 4)
+    (ComputableInPolyTime.const 2) hLWE
+  intro κ r adv hadv
+  have hb := h κ r adv hadv
+  have hh : DualRegev.hidingError 1 4 2 = 1 / 2 := dualRegev_hidingError_mZero_and_slack.2
+  have hnum : 2 * (1 / 8 : ℝ≥0) + DualRegev.hidingError 1 4 2 = 3 / 4 := by
+    rw [hh]
+    norm_num
+  change Game.advantage _ _ ≤ ↑(3 / 4 : ℝ≥0)
+  rw [← hnum]
+  exact hb
+
+/-! ### FIPS 203 ML-KEM step-transfer instantiations & length bound -/
+
+theorem mlkem512_length_encodeSample_le
+    (A : Matrix (Fin 2) (Fin 2) (Fin 256 → ZMod 3329))
+    (b : Fin 2 → Fin 256 → ZMod 3329) :
+    (ModuleLWE.encodeSample (A, b)).length ≤ MLKEM.mlweSampleLen 2 2 256 3329 :=
+  MLKEM.length_encodeSample_le A b
 
 private theorem computableInPolyTime_const_params (p : MLKEM.Params) :
     ComputableInPolyTime (fun _ : ℕ => p) encUnary MLKEM.encParams :=
   ComputableInPolyTime.const (encIn := encUnary) (encOut := MLKEM.encParams) p
 
-/-- Conditional concrete `(t, ε)` ideal-coin `mlkem512` (`k = 2, n = 256, q = 3329`) IND-CPA
-instantiation from concrete `2 × 2` and `3 × 2` decision Module-LWE (`hkey`, `hct`). -/
+/-- Conditional step-only ideal-coin `mlkem512` (`k = 2, n = 256, q = 3329`) transfer from
+`WithinTimeUpTo` `2 × 2` and `3 × 2` decision Module-LWE premises (`hkey`, `hct`). -/
 theorem mlkem512_idealCoins_indCPAWithin {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
     (hkey : Game.IndistinguishableWithin
       (fun (W : Distinguisher) κ =>
@@ -237,13 +257,13 @@ theorem mlkem512_idealCoins_indCPAWithin {ε_key ε_ct : ℕ → ℕ → ℝ≥0
           let t_ct := C_ct * (κ + MLKEM.mlweSampleLen 3 2 256 3329 +
             MLKEM.kpkePkLen MLKEM.mlkem512 + r.1 + r.2 + 1) ^ D_ct
           (1024 : ℝ≥0) / 2 ^ κ + (2 * ε_key κ t_key + 2 * ε_ct κ t_ct) + (1024 : ℝ≥0) / 2 ^ κ) := by
-  have h := @MLKEM.indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin
+  have h := @MLKEM.indCPAWithin_kpkeIdealCoins_of_withinTimeUpTo_step
     (fun _ => MLKEM.mlkem512) (fun _ => ⟨by decide⟩) ε_key ε_ct
     (computableInPolyTime_const_params MLKEM.mlkem512) hkey hct
   simpa [MLKEM.mlkem512, show (2 : ℝ≥0) * 2 * 256 = 1024 by norm_num] using h
 
-/-- Conditional concrete `(t, ε)` ideal-coin `mlkem768` (`k = 3, n = 256, q = 3329`) IND-CPA
-instantiation from concrete `3 × 3` and `4 × 3` decision Module-LWE (`hkey`, `hct`). -/
+/-- Conditional step-only ideal-coin `mlkem768` (`k = 3, n = 256, q = 3329`) transfer from
+`WithinTimeUpTo` `3 × 3` and `4 × 3` decision Module-LWE premises (`hkey`, `hct`). -/
 theorem mlkem768_idealCoins_indCPAWithin {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
     (hkey : Game.IndistinguishableWithin
       (fun (W : Distinguisher) κ =>
@@ -283,13 +303,13 @@ theorem mlkem768_idealCoins_indCPAWithin {ε_key ε_ct : ℕ → ℕ → ℝ≥0
           let t_ct := C_ct * (κ + MLKEM.mlweSampleLen 4 3 256 3329 +
             MLKEM.kpkePkLen MLKEM.mlkem768 + r.1 + r.2 + 1) ^ D_ct
           (2304 : ℝ≥0) / 2 ^ κ + (2 * ε_key κ t_key + 2 * ε_ct κ t_ct) + (2304 : ℝ≥0) / 2 ^ κ) := by
-  have h := @MLKEM.indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin
+  have h := @MLKEM.indCPAWithin_kpkeIdealCoins_of_withinTimeUpTo_step
     (fun _ => MLKEM.mlkem768) (fun _ => ⟨by decide⟩) ε_key ε_ct
     (computableInPolyTime_const_params MLKEM.mlkem768) hkey hct
   simpa [MLKEM.mlkem768, show (3 : ℝ≥0) * 3 * 256 = 2304 by norm_num] using h
 
-/-- Conditional concrete `(t, ε)` ideal-coin `mlkem1024` (`k = 4, n = 256, q = 3329`) IND-CPA
-instantiation from concrete `4 × 4` and `5 × 4` decision Module-LWE (`hkey`, `hct`). -/
+/-- Conditional step-only ideal-coin `mlkem1024` (`k = 4, n = 256, q = 3329`) transfer from
+`WithinTimeUpTo` `4 × 4` and `5 × 4` decision Module-LWE premises (`hkey`, `hct`). -/
 theorem mlkem1024_idealCoins_indCPAWithin {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
     (hkey : Game.IndistinguishableWithin
       (fun (W : Distinguisher) κ =>
@@ -329,14 +349,13 @@ theorem mlkem1024_idealCoins_indCPAWithin {ε_key ε_ct : ℕ → ℕ → ℝ≥
           let t_ct := C_ct * (κ + MLKEM.mlweSampleLen 5 4 256 3329 +
             MLKEM.kpkePkLen MLKEM.mlkem1024 + r.1 + r.2 + 1) ^ D_ct
           (4096 : ℝ≥0) / 2 ^ κ + (2 * ε_key κ t_key + 2 * ε_ct κ t_ct) + (4096 : ℝ≥0) / 2 ^ κ) := by
-  have h := @MLKEM.indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin
+  have h := @MLKEM.indCPAWithin_kpkeIdealCoins_of_withinTimeUpTo_step
     (fun _ => MLKEM.mlkem1024) (fun _ => ⟨by decide⟩) ε_key ε_ct
     (computableInPolyTime_const_params MLKEM.mlkem1024) hkey hct
   simpa [MLKEM.mlkem1024, show (4 : ℝ≥0) * 4 * 256 = 4096 by norm_num] using h
 
-/-- Conditional joint concrete `(t, q, ε)` PRF-expanded `mlkem512` instantiation (`2 * k = 4`
-key-generation PRF queries and `2 * k + 1 = 5` encryption PRF queries). Assumes concrete PRF and
-Module-LWE security (`hPRF`, `hkey`, `hct`). -/
+/-- Conditional joint step- and query-budget PRF-expanded `mlkem512` transfer (`2 * k = 4`
+key-generation PRF queries and `2 * k + 1 = 5` encryption PRF queries). -/
 theorem mlkem512_prf_indCPAWithin {F : List Bool → List Bool → List Bool}
     {ε_prf : ℕ → ℕ × ℕ → ℝ≥0} {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
@@ -388,12 +407,12 @@ theorem mlkem512_prf_indCPAWithin {F : List Bool → List Bool → List Bool}
           2 * ε_prf κ (C_kprf * B ^ D_kprf, 4) + 2 * ε_prf κ (C_eprf * B ^ D_eprf, 5) +
             ((1024 : ℝ≥0) / 2 ^ κ + (2 * ε_key κ t_key + 2 * ε_ct κ t_ct) +
               (1024 : ℝ≥0) / 2 ^ κ)) := by
-  have h := @MLKEM.indCPAWithin_kpkePRF_of_concrete
+  have h := @MLKEM.indCPAWithin_kpkePRF_of_withinTimeUpTo_step
     (fun _ => MLKEM.mlkem512) (fun _ => ⟨by decide⟩) F ε_prf ε_key ε_ct
     (computableInPolyTime_const_params MLKEM.mlkem512) hF hPRF hkey hct
   simpa [MLKEM.mlkem512, show (2 : ℝ≥0) * 2 * 256 = 1024 by norm_num] using h
 
-/-- Conditional joint concrete `(t, q, ε)` PRF-expanded `mlkem768` instantiation (`2 * k = 6`
+/-- Conditional joint step- and query-budget PRF-expanded `mlkem768` transfer (`2 * k = 6`
 key-generation PRF queries and `2 * k + 1 = 7` encryption PRF queries). -/
 theorem mlkem768_prf_indCPAWithin {F : List Bool → List Bool → List Bool}
     {ε_prf : ℕ → ℕ × ℕ → ℝ≥0} {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
@@ -446,57 +465,97 @@ theorem mlkem768_prf_indCPAWithin {F : List Bool → List Bool → List Bool}
           2 * ε_prf κ (C_kprf * B ^ D_kprf, 6) + 2 * ε_prf κ (C_eprf * B ^ D_eprf, 7) +
             ((2304 : ℝ≥0) / 2 ^ κ + (2 * ε_key κ t_key + 2 * ε_ct κ t_ct) +
               (2304 : ℝ≥0) / 2 ^ κ)) := by
-  have h := @MLKEM.indCPAWithin_kpkePRF_of_concrete
+  have h := @MLKEM.indCPAWithin_kpkePRF_of_withinTimeUpTo_step
     (fun _ => MLKEM.mlkem768) (fun _ => ⟨by decide⟩) F ε_prf ε_key ε_ct
     (computableInPolyTime_const_params MLKEM.mlkem768) hF hPRF hkey hct
   simpa [MLKEM.mlkem768, show (3 : ℝ≥0) * 3 * 256 = 2304 by norm_num] using h
 
-/-! ### Adversary schedule witnesses & non-vacuous concrete transfers -/
+/-! ### Input-reading adversary schedule witnesses & non-vacuous ML-KEM check -/
 
-/-- Constant two-stage boolean adversary used to witness concrete schedule inhabitation. -/
-def dummyBoolAdv : Encryption.Adversary where
-  choose := fun _ _ => pure ((false, true), [])
-  guess := fun _ _ _ => pure false
+/-- Input-reading two-stage boolean adversary: passes `pk.take 1` into `choose` state and
+compares the saved state bit against `ct.headD false` in `guess`. -/
+def headBoolAdv : Encryption.Adversary where
+  choose := fun _ pk => pure ((false, true), pk.take 1)
+  guess := fun _ st ct => pure (st.headD false != ct.headD false)
 
-theorem dummyBoolAdv_isPPT : Encryption.AdversaryOf.IsPPT encBool dummyBoolAdv := by
+theorem headBoolAdv_isPPT : Encryption.AdversaryOf.IsPPT encBool headBoolAdv := by
   refine ⟨?_, ?_⟩
-  · exact (ComputableInPolyTime.const (encIn := encBits)
-      (encOut := Encryption.encChoiceOut encBool) ((false, true), [])).isPPT
-  · exact (ComputableInPolyTime.const (encIn := Encryption.encGuessInput)
-      (encOut := encBool) false).isPPTOn
+  · have hch : ComputableInPolyTime
+        (fun pk : List Bool => ((false, true), pk.take 1))
+        encBits (Encryption.encChoiceOut encBool) := by fun_prop
+    exact hch.isPPT
+  · have hg : ComputableInPolyTime
+        (fun p : ℕ × List Bool × List Bool => p.2.1.headD false != p.2.2.headD false)
+        Encryption.encGuessInput encBool := by fun_prop
+    exact hg.isPPTOn
 
-/-- Constant adaptive LoR adversary used to witness `LoRAdversaryWithinTime.of_isPPT`. -/
-def dummyLoRAdv : Encryption.LoRAdversary where
-  start := fun _ _ => pure []
-  query := fun _ _ _ => pure ((false, true), [])
-  guess := fun _ _ _ => pure false
+/-- Input-reading word adversary for ML-KEM: stores `pk.take 1` in `state` and XORs it with
+`ct.headD false`. -/
+def headWordAdv : Encryption.WordAdversary where
+  choose := fun _ pk => pure (([], []), pk.take 1)
+  guess := fun _ st ct => pure (st.headD false != ct.headD false)
 
-theorem dummyLoRAdv_isPPT : Encryption.LoRAdversaryOf.IsPPT encBool dummyLoRAdv := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · exact (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) []).isPPT
-  · exact (ComputableInPolyTime.const (encIn := Encryption.encLoRStageInput)
-      (encOut := Encryption.encChoiceOut encBool) ((false, true), [])).isPPTOn
-  · exact (ComputableInPolyTime.const (encIn := Encryption.encLoRStageInput)
-      (encOut := encBool) false).isPPTOn
-  · refine ⟨0, PolynomiallyBounded.const 0, fun _ _ _ _ h => ?_⟩
-    simp only [dummyLoRAdv, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h
+theorem headWordAdv_isPPT : Encryption.AdversaryOf.IsPPT encBits headWordAdv := by
+  refine ⟨?_, ?_⟩
+  · have hch : ComputableInPolyTime
+        (fun pk : List Bool => (([], []), pk.take 1))
+        encBits (Encryption.encChoiceOut encBits) := by fun_prop
+    exact hch.isPPT
+  · have hg : ComputableInPolyTime
+        (fun p : ℕ × List Bool × List Bool => p.2.1.headD false != p.2.2.headD false)
+        Encryption.encGuessInput encBool := by fun_prop
+    exact hg.isPPTOn
+
+/-- Input-reading adaptive LoR adversary: saves `pk.take 1` in `start`, updates its bit state in
+`query` from `st.headD false != (tr.getD 0 []).headD false`, and compares
+`st.headD false != (tr.getD 0 []).headD false` in `guess`. -/
+def headLoRAdv : Encryption.LoRAdversary where
+  start := fun _ pk => pure (pk.take 1)
+  query := fun _ st tr =>
+    pure ((false, true), if st.headD false != (tr.getD 0 []).headD false then [true] else [false])
+  guess := fun _ st tr => pure (st.headD false != (tr.getD 0 []).headD false)
+
+theorem headLoRAdv_isPPT : Encryption.LoRAdversaryOf.IsPPT encBool headLoRAdv := by
+  have htr0 : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List (List Bool) => p.2.2.getD 0 [])
+      Encryption.encLoRStageInput encBits :=
+    ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) []
+  have hbit : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List (List Bool) =>
+        p.2.1.headD false != (p.2.2.getD 0 []).headD false)
+      Encryption.encLoRStageInput encBool :=
+    ComputableInPolyTime.bne (by fun_prop)
+      ((by fun_prop :
+          ComputableInPolyTime (fun l : List Bool => l.headD false) encBits encBool).comp
+        htr0)
+  have hst : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List (List Bool) =>
+        if p.2.1.headD false != (p.2.2.getD 0 []).headD false then [true] else [false])
+      Encryption.encLoRStageInput encBits := by fun_prop
+  refine ⟨?_, ?_, hbit.isPPTOn, ?_, ?_⟩
+  · exact (by fun_prop : ComputableInPolyTime (fun pk : List Bool => pk.take 1)
+      encBits encBits).isPPT
+  · exact ((ComputableInPolyTime.const (false, true)).prod hst).isPPTOn
+  · refine ⟨fun _ => 1, PolynomiallyBounded.const 1, fun _ st _ _ h => ?_⟩
+    simp only [headLoRAdv, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h
     subst h
-    simp [Encryption.ChoiceOut.state]
+    simp only [Encryption.ChoiceOut.state]
+    split_ifs <;> simp
   · refine ⟨(encProd encBool encBool (false, true)).length, 0, fun _ _ _ _ h => ?_⟩
-    simp only [dummyLoRAdv, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h
+    simp only [headLoRAdv, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h
     subst h
     simp [Encryption.ChoiceOut.msgs]
 
-/-- Unconditional runtime-schedule witness: `AdversaryWithinTime.of_isPPT` produces concrete
-`(r₁, r₂)` budgets that feed directly into `Regev.withinTimeUpTo_lweDistinguisher`. -/
-theorem regev_adversaryWithinTime_of_isPPT_witness {n m w : ℕ → ℕ}
+/-- Unconditional schedule witness for `regevMZeroBreaker`: `AdversaryWithinTime.of_isPPT`
+produces concrete `(r₁, r₂)` budgets admitted by `Regev.withinTimeUpTo_lweDistinguisher`. -/
+theorem regevMZeroBreaker_withinTime {n m w : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
     ∃ C D : ℕ, ∃ r₁ r₂ : ℕ → ℕ,
       ∀ κ, Game.WithinTimeUpTo encBool (fun k => m k * (n k + 1) * w k) κ
         (C * (κ + m κ * (n κ + 1) * w κ + (n κ + 1) * w κ + r₁ κ + r₂ κ + 1) ^ D)
-        (Regev.lweDistinguisher n m w dummyBoolAdv) := by
+        (Regev.lweDistinguisher n m w regevMZeroBreaker) := by
   have hpk : PolyBounded id (fun k => m k * (n k + 1) * w k) := by
     have hcomp : ComputableInPolyTime (fun k => m k * (n k + 1) * w k) encUnary encUnary := by
       fun_prop
@@ -507,11 +566,36 @@ theorem regev_adversaryWithinTime_of_isPPT_witness {n m w : ℕ → ℕ}
       fun_prop
     exact (show PolyBounded (fun x => x) (fun k => (n k + 1) * w k) from by
       simpa [encUnary_apply] using hcomp.polyBounded)
-  obtain ⟨r₁, r₂, _, _, hadv⟩ := Encryption.AdversaryWithinTime.of_isPPT hpk hct dummyBoolAdv_isPPT
+  obtain ⟨r₁, r₂, _, _, hadv⟩ :=
+    Encryption.AdversaryWithinTime.of_isPPT hpk hct regevMZeroBreaker_isPPT
   obtain ⟨C, D, hdist⟩ := Regev.withinTimeUpTo_lweDistinguisher hn hm hw
-  exact ⟨C, D, r₁, r₂, fun κ => hdist κ (r₁ κ, r₂ κ) dummyBoolAdv (hadv κ)⟩
+  exact ⟨C, D, r₁, r₂, fun κ => hdist κ (r₁ κ, r₂ κ) regevMZeroBreaker (hadv κ)⟩
 
-/-- Unconditional runtime-schedule witness for adaptive LoR adversaries via
+/-- Unconditional runtime-schedule witness for input-reading `headBoolAdv` via
+`AdversaryWithinTime.of_isPPT` and `Regev.withinTimeUpTo_lweDistinguisher`. -/
+theorem regev_adversaryWithinTime_of_isPPT_witness {n m w : ℕ → ℕ}
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary) :
+    ∃ C D : ℕ, ∃ r₁ r₂ : ℕ → ℕ,
+      ∀ κ, Game.WithinTimeUpTo encBool (fun k => m k * (n k + 1) * w k) κ
+        (C * (κ + m κ * (n κ + 1) * w κ + (n κ + 1) * w κ + r₁ κ + r₂ κ + 1) ^ D)
+        (Regev.lweDistinguisher n m w headBoolAdv) := by
+  have hpk : PolyBounded id (fun k => m k * (n k + 1) * w k) := by
+    have hcomp : ComputableInPolyTime (fun k => m k * (n k + 1) * w k) encUnary encUnary := by
+      fun_prop
+    exact (show PolyBounded (fun x => x) (fun k => m k * (n k + 1) * w k) from by
+      simpa [encUnary_apply] using hcomp.polyBounded)
+  have hct : PolyBounded id (fun k => (n k + 1) * w k) := by
+    have hcomp : ComputableInPolyTime (fun k => (n k + 1) * w k) encUnary encUnary := by
+      fun_prop
+    exact (show PolyBounded (fun x => x) (fun k => (n k + 1) * w k) from by
+      simpa [encUnary_apply] using hcomp.polyBounded)
+  obtain ⟨r₁, r₂, _, _, hadv⟩ := Encryption.AdversaryWithinTime.of_isPPT hpk hct headBoolAdv_isPPT
+  obtain ⟨C, D, hdist⟩ := Regev.withinTimeUpTo_lweDistinguisher hn hm hw
+  exact ⟨C, D, r₁, r₂, fun κ => hdist κ (r₁ κ, r₂ κ) headBoolAdv (hadv κ)⟩
+
+/-- Unconditional runtime-schedule witness for adaptive input-reading `headLoRAdv` via
 `LoRAdversaryWithinTime.of_isPPT` and `Regev.withinTimeUpTo_lorLweDistinguisher`. -/
 theorem regev_lorAdversaryWithinTime_of_isPPT_witness {n m w Q : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
@@ -522,7 +606,7 @@ theorem regev_lorAdversaryWithinTime_of_isPPT_witness {n m w Q : ℕ → ℕ}
       ∀ κ, Game.WithinTimeUpTo encBool (fun k => m k * (n k + 1) * w k) κ
         (C * (κ + m κ * (n κ + 1) * w κ + rS κ + rQ κ + rG κ +
           Q κ * (stGrow κ + (n κ + 1) * w κ + 1) + 1) ^ D)
-        (Regev.lorLweDistinguisher n m w (fun _ => Q κ) dummyLoRAdv) := by
+        (Regev.lorLweDistinguisher n m w (fun _ => Q κ) headLoRAdv) := by
   have hpk : PolyBounded id (fun k => m k * (n k + 1) * w k) := by
     have hcomp : ComputableInPolyTime (fun k => m k * (n k + 1) * w k) encUnary encUnary := by
       fun_prop
@@ -537,42 +621,59 @@ theorem regev_lorAdversaryWithinTime_of_isPPT_witness {n m w Q : ℕ → ℕ}
   have hQ_pb : PolyBounded id Q :=
     ((PolyBounded.const cQ).mul ((PolyBounded.self.add (PolyBounded.const 1)).pow dQ)).mono hcQ
   obtain ⟨rS, rQ, rG, stGrow, _, _, _, _, hadv⟩ :=
-    Encryption.LoRAdversaryWithinTime.of_isPPT hpk hct hQ_pb dummyLoRAdv_isPPT
+    Encryption.LoRAdversaryWithinTime.of_isPPT hpk hct hQ_pb headLoRAdv_isPPT
   obtain ⟨C, D, hdist⟩ := Regev.withinTimeUpTo_lorLweDistinguisher hn hm hw
   exact ⟨C, D, rS, rQ, rG, stGrow, fun κ => hdist (Q κ) κ
-    ⟨rS κ, rQ κ, rG κ, stGrow κ⟩ dummyLoRAdv (hadv κ)⟩
+    ⟨rS κ, rQ κ, rG κ, stGrow κ⟩ headLoRAdv (hadv κ)⟩
 
-/-- Unconditional non-vacuity check: instantiates `mlkem512_idealCoins_indCPAWithin` on an
-explicitly inhabited trivial error surface `ε _ _ := 1` (discharged via `Game.advantage_le_one`)
-and applies the resulting concrete bound to a constant-time word adversary. -/
-theorem mlkem512_unconditional_trivialSurface_eval (κ : ℕ) :
+/-- Input-reading word adversary schedule & non-vacuous `< 1` numerical check at `mlkem512`:
+certifies `AdversaryWithinTime` for `headWordAdv`, and verifies that at `κ = 13` with
+hypothetical `ε_key = ε_ct := 1 / 16`, `mlkem512_idealCoins_indCPAWithin` yields bound
+`1 / 2 < 1`. -/
+theorem mlkem512_headWordAdv_nonvacuous_lt_one
+    (hkey : Game.IndistinguishableWithin
+      (fun (W : Distinguisher) κ =>
+        distinguishingGame (ModuleLWE.realEnsemble (fun _ => 2) (fun _ => 2)
+          (fun _ => 256) (fun _ => 3329)
+          (fun _ => MLKEM.cbdLaw 2 256 3329 3)
+          (fun _ => MLKEM.cbdLaw 2 256 3329 3) κ) (W κ))
+      (fun (W : Distinguisher) κ =>
+        distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 2) (fun _ => 2)
+          (fun _ => 256) (fun _ => 3329) κ) (W κ))
+      (Game.WithinTimeUpTo encBool (fun _ => MLKEM.mlweSampleLen 2 2 256 3329))
+      (fun _ _ => (1 / 16 : ℝ≥0)))
+    (hct : Game.IndistinguishableWithin
+      (fun (W : Distinguisher) κ =>
+        distinguishingGame (ModuleLWE.realEnsemble (fun _ => 3) (fun _ => 2)
+          (fun _ => 256) (fun _ => 3329)
+          (fun _ => MLKEM.cbdLaw 2 256 3329 3)
+          (fun _ => MLKEM.cbdLaw 3 256 3329 2) κ) (W κ))
+      (fun (W : Distinguisher) κ =>
+        distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 3) (fun _ => 2)
+          (fun _ => 256) (fun _ => 3329) κ) (W κ))
+      (Game.WithinTimeUpTo encBool (fun _ => MLKEM.mlweSampleLen 3 2 256 3329))
+      (fun _ _ => (1 / 16 : ℝ≥0))) :
     ∃ r : ℕ × ℕ,
-      let adv : Encryption.WordAdversary :=
-        { choose := fun _ _ => pure (([], []), []), guess := fun _ _ _ => pure false }
       Encryption.AdversaryWithinTime encBits (fun _ => MLKEM.kpkePkLen MLKEM.mlkem512)
-        (fun _ => MLKEM.ctLength MLKEM.mlkem512) κ r adv ∧
+        (fun _ => MLKEM.ctLength MLKEM.mlkem512) 13 r headWordAdv ∧
       Game.advantage
         (ProbComp.eval (Encryption.gameOn (MLKEM.kpke (fun _ => MLKEM.mlkem512)).IsMessagePair
           (MLKEM.kpke (fun _ => MLKEM.mlkem512)).keyGen
-          (MLKEM.kpke (fun _ => MLKEM.mlkem512)).encrypt adv false κ))
+          (MLKEM.kpke (fun _ => MLKEM.mlkem512)).encrypt headWordAdv false 13))
         (ProbComp.eval (Encryption.gameOn (MLKEM.kpke (fun _ => MLKEM.mlkem512)).IsMessagePair
           (MLKEM.kpke (fun _ => MLKEM.mlkem512)).keyGen
-          (MLKEM.kpke (fun _ => MLKEM.mlkem512)).encrypt adv true κ)) ≤
-        (1024 : ℝ≥0) / 2 ^ κ + (2 * 1 + 2 * 1) + (1024 : ℝ≥0) / 2 ^ κ := by
-  let adv : Encryption.WordAdversary :=
-    { choose := fun _ _ => pure (([], []), []), guess := fun _ _ _ => pure false }
-  have hadvPPT : Encryption.AdversaryOf.IsPPT encBits adv :=
-    ⟨(ComputableInPolyTime.const (encIn := encBits)
-      (encOut := Encryption.encChoiceOut encBits) (([], []), [])).isPPT,
-     (ComputableInPolyTime.const (encIn := Encryption.encGuessInput)
-      (encOut := encBool) false).isPPTOn⟩
+          (MLKEM.kpke (fun _ => MLKEM.mlkem512)).encrypt headWordAdv true 13)) ≤
+        (1 / 2 : ℝ≥0) := by
   obtain ⟨r₁, r₂, _, _, hadv⟩ := Encryption.AdversaryWithinTime.of_isPPT
     (PolyBounded.const (MLKEM.kpkePkLen MLKEM.mlkem512))
-    (PolyBounded.const (MLKEM.ctLength MLKEM.mlkem512)) hadvPPT
-  obtain ⟨C_key, D_key, C_ct, D_ct, hCPA⟩ :=
-    mlkem512_idealCoins_indCPAWithin (ε_key := fun _ _ => 1) (ε_ct := fun _ _ => 1)
-      (fun _ _ _ _ => Game.advantage_le_one _ _) (fun _ _ _ _ => Game.advantage_le_one _ _)
-  refine ⟨(r₁ κ, r₂ κ), hadv κ, ?_⟩
-  simpa using hCPA κ (r₁ κ, r₂ κ) adv (hadv κ)
+    (PolyBounded.const (MLKEM.ctLength MLKEM.mlkem512)) headWordAdv_isPPT
+  obtain ⟨_, _, _, _, hCPA⟩ := mlkem512_idealCoins_indCPAWithin hkey hct
+  refine ⟨(r₁ 13, r₂ 13), hadv 13, ?_⟩
+  have hb := hCPA 13 (r₁ 13, r₂ 13) headWordAdv (hadv 13)
+  have hnum : (1024 : ℝ≥0) / 2 ^ 13 + (2 * (1 / 16 : ℝ≥0) + 2 * (1 / 16 : ℝ≥0)) +
+      (1024 : ℝ≥0) / 2 ^ 13 = (1 / 2 : ℝ≥0) := by norm_num
+  change Game.advantage _ _ ≤ ↑(1 / 2 : ℝ≥0)
+  rw [← hnum]
+  exact hb
 
 end CslibFrontierTests.Crypto.ConcreteLweMlkem

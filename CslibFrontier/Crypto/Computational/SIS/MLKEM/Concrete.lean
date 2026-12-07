@@ -10,51 +10,38 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFSecurity
 public import CslibFrontier.Crypto.Computational.Encryption.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Probabilistic.Oracle.Time
-import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
-import CslibFrontier.Computability.Probabilistic.Time
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Computability.Probabilistic.Oracle.Time
+import CslibFrontier.Computability.Probabilistic.Oracle.Time.ExplicitCapture
+import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Probabilistic.Time
+import CslibFrontier.Computability.Probabilistic.Time.Capture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete `(t, q, ε)` security of K-PKE (ML-KEM core)
+# Finite step- and query-budget transfers for K-PKE (ML-KEM core)
 
-This module establishes explicit concrete `(t, q, ε)` bounds (`Game.IndistinguishableWithin`)
-for the word-level K-PKE schemes of ML-KEM:
-
-* **Ideal-coin K-PKE (`kpke P`)**: IND-CPA security within `AdversaryWithinTime` against
-  concrete `(t', ε_key)` `k × k` decision Module-LWE and `(t', ε_ct)` `(k + 1) × k` decision
-  Module-LWE (`indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin`).
-* **PRF-expanded K-PKE (`kpkePRF P F`)**: joint concrete `(t, q, ε)` IND-CPA security with
-  query bounds `2 * k` (key generation) and `2 * k + 1` (encryption) against concrete
-  `WithinTimeAndQueries` PRF security `ε_prf` and concrete Module-LWE security
-  (`indCPAWithin_kpkePRF_of_concrete`).
-
-All concrete security statements target `Game.IndistinguishableWithin` directly and certify every
-reduction through halting `(ComputesInTimeOn, ComputesOracleInTimeOn)` witnesses.
-
-Note on `#11120`: `Game.WithinTimeUpTo`, `Game.WithinTimeAndQueries`, and
-`Encryption.AdversaryWithinTime` bound step counts (and query counts) per `κ` without bounding
-finite control (`states` / `tapes`), so per-parameter `Negligible` schedules cannot recover
-uniform `IsPPT` / `IsOraclePPT` hardness. These theorems serve as finite conditional transfers;
-for uniform asymptotic `INDCPA` security, see `MLKEM.indCPA_kpkeIdealCoins_of_decisionModuleLWEWith`
-in `CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic` and
-`MLKEM.indCPA_kpkePRF_of_decisionModuleLWEWith` in
-`CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFSecurity`.
+> **Not concrete computational security (`#5285`, `#11120`):** `Game.WithinTimeUpTo`,
+> `Game.WithinTimeAndQueries`, and `Encryption.AdversaryWithinTime` bound step counts (and query
+> counts) per `κ` without bounding finite control (`states`, `tapes`, or program description size).
+> Consequently, pointwise computational hardness premises over `WithinTimeUpTo` /
+> `WithinTimeAndQueries` collapse via hardwired lookup tries at cryptographically meaningful
+> parameters, and cannot recover uniform `IsPPT` / `IsOraclePPT` hardness. The theorems below are
+> **step-only conditional transfer helpers** certifying halting `(ComputesInTimeOn,
+> ComputesOracleInTimeOn)` reductions (`..._of_withinTimeUpTo_step`). For uniform asymptotic
+> `INDCPA` security, see `MLKEM.indCPA_kpkeIdealCoins_of_decisionModuleLWEWith` in
+> `CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic` and
+> `MLKEM.indCPA_kpkePRF_of_decisionModuleLWEWith` in
+> `CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFSecurity`.
 
 ## Main definitions
 
@@ -64,13 +51,14 @@ in `CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic` and
 
 ## Main results
 
-* `Cslib.Crypto.MLKEM.indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin`: concrete IND-CPA
-  bound for ideal-coin K-PKE.
-* `Cslib.Crypto.MLKEM.indCPAWithin_kpkePRF_of_concrete`: joint concrete `(t, q, ε)` IND-CPA bound
-  for PRF-expanded K-PKE.
+* `Cslib.Crypto.MLKEM.indCPAWithin_kpkeIdealCoins_of_withinTimeUpTo_step`: finite step-only
+  transfer for ideal-coin K-PKE against `WithinTimeUpTo` decision Module-LWE premises.
+* `Cslib.Crypto.MLKEM.indCPAWithin_kpkePRF_of_withinTimeUpTo_step`: joint step- and query-budget
+  transfer for PRF-expanded K-PKE against `WithinTimeAndQueries` PRF and `WithinTimeUpTo`
+  Module-LWE premises.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.MLKEM
 
@@ -80,11 +68,11 @@ open scoped NNReal
 /-! ### Bit-length bounds for encoded Module-LWE samples and K-PKE keys -/
 
 /-- Bit-length upper bound for an encoded `m × d` Module-LWE sample over `ℤ_q[X]/(X^n + 1)`. -/
-def mlweSampleLen (m d n q : ℕ) : ℕ :=
+@[expose] def mlweSampleLen (m d n q : ℕ) : ℕ :=
   2 * ((m * n) * (2 * ((d * n) * (2 * q.size + 1)) + 1)) + 1 + (m * n) * (2 * q.size + 1)
 
 /-- Upper bound on the bit length of an encoded `kpke P` public key word. -/
-def kpkePkLen (P : Params) : ℕ :=
+@[expose] def kpkePkLen (P : Params) : ℕ :=
   2 * (P.k * (2 * (P.k * (2 * (P.n * (2 * P.q.size + 1)) + 1)) + 1)) + 1 +
     P.k * (2 * (P.n * (2 * P.q.size + 1)) + 1)
 
@@ -108,17 +96,23 @@ private theorem length_encList_of_le {α : Type} (e : α ↪ List Bool) {m b : �
         _ ≤ (2 * b + 1) + m * (2 * b + 1) := by omega
         _ = (m + 1) * (2 * b + 1) := by ring
 
-private theorem length_encList_encNat_le {m d : ℕ} {xs : List ℕ}
-    (hlen : xs.length ≤ m) (hx : ∀ x ∈ xs, x < 2 ^ d) :
-    (encList encNat xs).length ≤ m * (2 * d + 1) :=
-  length_encList_of_le encNat hlen fun x hxmem =>
-    length_encNat_le_of_lt_two_pow (hx x hxmem)
-
 private theorem length_encPolyVecResidues_le {k n d : ℕ} {v : List (List ℕ)}
     (hlen : v.length ≤ k) (hrow : ∀ p ∈ v, p.length ≤ n ∧ ∀ x ∈ p, x < 2 ^ d) :
     (encPolyVecResidues v).length ≤ k * (2 * (n * (2 * d + 1)) + 1) :=
   length_encList_of_le (encList encNat) hlen fun p hp =>
     length_encList_encNat_le (hrow p hp).1 (hrow p hp).2
+
+private theorem length_encMatrixResidues_le {P : Params} [NeZero P.q]
+    (A : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) :
+    (encMatrixResidues (matrixResidues A)).length ≤
+      P.k * (2 * (P.k * (2 * (P.n * (2 * P.q.size + 1)) + 1)) + 1) := by
+  refine length_encList_of_le encPolyVecResidues (by simp [matrixResidues]) fun v hv => ?_
+  obtain ⟨i, _, rfl⟩ := List.mem_ofFn.mp hv
+  refine length_encPolyVecResidues_le (by simp [polyVecResidues]) fun p hp => ?_
+  obtain ⟨j, _, rfl⟩ := List.mem_ofFn.mp hp
+  exact ⟨by simp [polyResidues], fun x hx => by
+    obtain ⟨t, _, rfl⟩ := List.mem_ofFn.mp hx
+    exact (ZMod.val_lt _).trans (Nat.lt_size_self P.q)⟩
 
 /-- Every encoded Module-LWE sample `(A, b)` over `ZMod q` has bit length at most
 `mlweSampleLen m d n q`. -/
@@ -155,14 +149,7 @@ theorem length_encodePublicKey_le {P : Params} [NeZero P.q] (pk : PublicKey P) :
     (encodePublicKey pk).length ≤ kpkePkLen P := by
   have hlt : ∀ x : ZMod P.q, x.val < 2 ^ P.q.size := fun x =>
     (ZMod.val_lt x).trans (Nat.lt_size_self P.q)
-  have hmat : (encMatrixResidues (matrixResidues pk.1)).length ≤
-      P.k * (2 * (P.k * (2 * (P.n * (2 * P.q.size + 1)) + 1)) + 1) := by
-    refine length_encList_of_le encPolyVecResidues (by simp [matrixResidues]) fun v hv => ?_
-    obtain ⟨i, _, rfl⟩ := List.mem_ofFn.mp hv
-    refine length_encPolyVecResidues_le (by simp [polyVecResidues]) fun p hp => ?_
-    obtain ⟨j, _, rfl⟩ := List.mem_ofFn.mp hp
-    exact ⟨by simp [polyResidues], fun x hx => by
-      obtain ⟨t, _, rfl⟩ := List.mem_ofFn.mp hx; exact hlt _⟩
+  have hmat := length_encMatrixResidues_le pk.1
   have hvec : (encPolyVecResidues (polyVecResidues pk.2)).length ≤
       P.k * (2 * (P.n * (2 * P.q.size + 1)) + 1) := by
     refine length_encPolyVecResidues_le (by simp [polyVecResidues]) fun p hp => ?_
@@ -205,7 +192,7 @@ theorem length_encodeCiphertext_le {P : Params} (ct : Ciphertext P) :
   rw [hp]; dsimp only [ctLength]; omega
 
 /-- Every public key produced by `keyGenWord P prec` has bit length at most `kpkePkLen P`. -/
-theorem length_pk_of_mem_support_keyGenWord (P : Params) [NeZero P.q] (prec : ℕ)
+private theorem length_pk_of_mem_support_keyGenWord (P : Params) [NeZero P.q] (prec : ℕ)
     {pk sk : List Bool} (h : (pk, sk) ∈ (ProbComp.eval (keyGenWord P prec)).support) :
     pk.length ≤ kpkePkLen P := by
   rw [eval_keyGenWord] at h
@@ -219,7 +206,7 @@ theorem length_pk_of_mem_support_keyGenWord (P : Params) [NeZero P.q] (prec : �
 
 /-- Every public key produced by `keyWords P (matrixResidues A) sBits eBits` has bit length at
 most `kpkePkLen P`. -/
-theorem length_keyWords_fst_le (P : Params) [NeZero P.q]
+private theorem length_keyWords_fst_le (P : Params) [NeZero P.q]
     (A : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) (sBits eBits : List Bool) :
     (keyWords P (matrixResidues A) sBits eBits).1.length ≤ kpkePkLen P := by
   have hs_lt (bits : List Bool) : ∀ p ∈ cbdVecResidues P.k P.n P.q P.η₁ bits,
@@ -250,15 +237,7 @@ theorem length_keyWords_fst_le (P : Params) [NeZero P.q]
       exact (min_le_right _ _).trans he_len
     · obtain ⟨⟨_, _⟩, _, rfl⟩ := List.mem_map.mp hx
       exact (Nat.mod_lt _ (NeZero.pos P.q)).trans (Nat.lt_size_self P.q)
-  have hmat : (encMatrixResidues (matrixResidues A)).length ≤
-      P.k * (2 * (P.k * (2 * (P.n * (2 * P.q.size + 1)) + 1)) + 1) := by
-    refine length_encList_of_le encPolyVecResidues (by simp [matrixResidues]) fun v hv => ?_
-    obtain ⟨i, _, rfl⟩ := List.mem_ofFn.mp hv
-    refine length_encPolyVecResidues_le (by simp [polyVecResidues]) fun p hp => ?_
-    obtain ⟨j, _, rfl⟩ := List.mem_ofFn.mp hp
-    exact ⟨by simp [polyResidues], fun x hx => by
-      obtain ⟨t, _, rfl⟩ := List.mem_ofFn.mp hx
-      exact (ZMod.val_lt _).trans (Nat.lt_size_self P.q)⟩
+  have hmat := length_encMatrixResidues_le A
   have hvec := length_encPolyVecResidues_le hpk_res.1 hpk_res.2
   change (encProd encMatrixResidues encPolyVecResidues _).length ≤ kpkePkLen P
   have hp : (encProd encMatrixResidues encPolyVecResidues
@@ -315,79 +294,6 @@ private noncomputable def mlweWordTailAux (P : ℕ → Params) (A : Encryption.W
   else
     pure false
 
-private def mlweSampleDecoder : Decoder (encProd encBits (encList encNat)) :=
-  Decoder.pair Decoder.bits (Decoder.list Decoder.nat)
-
-private def keySamplePublicKey (P : Params) (sample : List Bool) : List Bool :=
-  let dec := mlweSampleDecoder.decode sample
-  encPublicKeyResidues
-    (ModuleLWE.entryResidues P.k P.k P.n ((Decoder.list (Decoder.list Decoder.nat)).decode dec.1),
-      ModuleLWE.chunkResidues P.k P.n dec.2)
-
-private def extendedSamplePublicKey (P : Params) (sample : List Bool) : List Bool :=
-  let dec := mlweSampleDecoder.decode sample
-  let rows := ModuleLWE.entryResidues (P.k + 1) P.k P.n
-    ((Decoder.list (Decoder.list Decoder.nat)).decode dec.1)
-  encPublicKeyResidues
-    ((List.range P.k).map fun i => (List.range P.k).map fun j => (rows.getD (j + 1) []).getD i [],
-      rows.getD 0 [])
-
-private def extendedSampleCiphertext (P : Params) (sample m : List Bool) : List Bool :=
-  let dec := mlweSampleDecoder.decode sample
-  let flat := ModuleLWE.chunkResidues (P.k + 1) P.n dec.2
-  encCiphertextResidues
-    ((List.range P.k).map fun i => compressResidues P.q P.du (flat.getD (i + 1) []),
-      compressResidues P.q P.dv (addResidues P.q (flat.getD 0 []) (messageResidues P.n P.q m)))
-
-private theorem keySamplePublicKey_encodeSample {P : Params}
-    (M : Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q))
-    (t : Fin P.k → Fin P.n → ZMod P.q) :
-    keySamplePublicKey P (ModuleLWE.encodeSample (M, t)) = encodePublicKey (M, t) := by
-  simp only [keySamplePublicKey, ModuleLWE.encodeSample, mlweSampleDecoder,
-    Decoder.decode_enc, ModuleLWE.entryResidues_encodeMatrix,
-    ModuleLWE.chunkResidues_flattenPolyVec]
-  rfl
-
-private theorem extendedSamplePublicKey_encodeSample {P : Params}
-    (M : Matrix (Fin (P.k + 1)) (Fin P.k) (Fin P.n → ZMod P.q))
-    (w : Fin (P.k + 1) → Fin P.n → ZMod P.q) :
-    extendedSamplePublicKey P (ModuleLWE.encodeSample (M, w)) =
-      encodePublicKey (unextendPublicKeyMatrix M) := by
-  simp only [extendedSamplePublicKey, ModuleLWE.encodeSample, mlweSampleDecoder,
-    Decoder.decode_enc, ModuleLWE.entryResidues_encodeMatrix, encodePublicKey,
-    unextendPublicKeyMatrix]
-  congr 1; congr 1
-  · refine List.ext_getElem (by simp [matrixResidues]) fun i h₁ _ => ?_
-    have hi : i < P.k := by simpa using h₁
-    simp only [List.getElem_map, List.getElem_range, matrixResidues, List.getElem_ofFn,
-      polyVecResidues]
-    refine List.ext_getElem (by simp) fun j h₂ _ => ?_
-    have hj : j < P.k := by simpa using h₂
-    simp [hj, hi, Matrix.transpose_apply]
-  · simp [polyVecResidues]
-
-private theorem extendedSampleCiphertext_encodeSample {P : Params} [NeZero P.q]
-    (M : Matrix (Fin (P.k + 1)) (Fin P.k) (Fin P.n → ZMod P.q))
-    (w : Fin (P.k + 1) → Fin P.n → ZMod P.q) (m : List Bool) :
-    extendedSampleCiphertext P (ModuleLWE.encodeSample (M, w)) m =
-      encodeCiphertext (compressCiphertext P
-        (unextendCiphertext w + (0, messagePoly P fun i => m.getD i false))) := by
-  simp only [extendedSampleCiphertext, ModuleLWE.encodeSample, mlweSampleDecoder,
-    Decoder.decode_enc, ModuleLWE.chunkResidues_flattenPolyVec, encodeCiphertext,
-    compressCiphertext, unextendCiphertext]
-  congr 1; congr 1
-  · refine List.ext_getElem (by simp [polyVecResidues]) fun i h₁ _ => ?_
-    have hi : i < P.k := by simpa using h₁
-    simp only [List.getElem_map, List.getElem_range, polyVecResidues, List.getElem_ofFn,
-      List.getD_eq_getElem?_getD, List.getElem?_ofFn, Nat.succ_lt_succ hi, ↓reduceDIte,
-      Option.getD_some, Pi.add_apply, Prod.fst_add, Pi.zero_apply,
-      add_zero, compressResidues_polyResidues]
-    rfl
-  · have h0 : w ⟨0, Nat.zero_lt_succ P.k⟩ = w 0 := rfl
-    simp only [polyVecResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Nat.zero_lt_succ,
-      ↓reduceDIte, Option.getD_some, h0, Prod.snd_add, messageResidues_eq,
-      addResidues_polyResidues, compressResidues_polyResidues]
-
 private theorem computableInPolyTime_kpkePkLen {α : Type} {input : α ↪ List Bool}
     {P : α → Params} (hP : ComputableInPolyTime P input encParams) :
     ComputableInPolyTime (fun x => kpkePkLen (P x)) input encUnary := by
@@ -397,95 +303,6 @@ private theorem computableInPolyTime_kpkePkLen {α : Type} {input : α ↪ List 
     ComputableInPolyTime.binary_size.comp (by fun_prop)
   unfold kpkePkLen
   fun_prop
-
-private theorem computableInPolyTime_keySamplePublicKey {α : Type} {input : α ↪ List Bool}
-    {P : α → Params} (hP : ComputableInPolyTime P input encParams)
-    {s : α → List Bool} (hs : ComputableInPolyTime s input encBits) :
-    ComputableInPolyTime (fun a => keySamplePublicKey (P a) (s a)) input encBits := by
-  dsimp only [keySamplePublicKey]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hdec := mlweSampleDecoder.computableInPolyTime.comp hs
-  have hrows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hdec.fst'
-  exact ((ComputableInPolyTime.entryResidues hk hk hn hrows).prod
-    (ComputableInPolyTime.chunkResidues hk hn hdec.snd')).encoding_comp
-      (output := encPublicKeyResidues)
-
-private theorem computableInPolyTime_extendedSamplePublicKey {α : Type} {input : α ↪ List Bool}
-    {P : α → Params} (hP : ComputableInPolyTime P input encParams)
-    {s : α → List Bool} (hs : ComputableInPolyTime s input encBits) :
-    ComputableInPolyTime (fun a => extendedSamplePublicKey (P a) (s a)) input encBits := by
-  dsimp only [extendedSamplePublicKey]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hk1 : ComputableInPolyTime (fun x => (P x).k + 1) input encUnary := by fun_prop
-  have hdec := mlweSampleDecoder.computableInPolyTime.comp hs
-  have hrows := ComputableInPolyTime.entryResidues hk1 hk hn
-    ((Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hdec.fst')
-  let entry (x : α) (i j : ℕ) :=
-    ((ModuleLWE.entryResidues ((P x).k + 1) (P x).k (P x).n
-      ((Decoder.list (Decoder.list Decoder.nat)).decode
-        (mlweSampleDecoder.decode (s x)).1)).getD (j + 1) []).getD i []
-  have hentry : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
-      (encProd (encProd input encUnary) encUnary) (encList encNat) :=
-    ComputableInPolyTime.listGetDWithInput
-      (ComputableInPolyTime.listGetDWithInput (hrows.comp (by fun_prop)) (by fun_prop) [])
-      (by fun_prop) []
-  have hmat : ComputableInPolyTime
-      (fun x => (List.range (P x).k).map fun i => (List.range (P x).k).map (entry x i))
-      input encMatrixResidues :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hk)
-      (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp (hk.comp (by fun_prop)))
-        hentry)
-  exact (hmat.prod (ComputableInPolyTime.listGetDWithInput hrows
-    (ComputableInPolyTime.const 0) [])).encoding_comp (output := encPublicKeyResidues)
-
-private theorem computableInPolyTime_extendedSampleCiphertext {α : Type} {input : α ↪ List Bool}
-    {P : α → Params} (hP : ComputableInPolyTime P input encParams)
-    {s m : α → List Bool} (hs : ComputableInPolyTime s input encBits)
-    (hm : ComputableInPolyTime m input encBits) :
-    ComputableInPolyTime (fun a => extendedSampleCiphertext (P a) (s a) (m a)) input encBits := by
-  dsimp only [extendedSampleCiphertext]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hq : ComputableInPolyTime (fun x => (P x).q) input encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hk1 : ComputableInPolyTime (fun x => (P x).k + 1) input encUnary := by fun_prop
-  have hdu : ComputableInPolyTime (fun x => (P x).du) input encUnary := by fun_prop
-  have hdv : ComputableInPolyTime (fun x => (P x).dv) input encUnary := by fun_prop
-  have hflat := ComputableInPolyTime.chunkResidues hk1 hn
-    (mlweSampleDecoder.computableInPolyTime.comp hs).snd'
-  have hc1 : ComputableInPolyTime (fun a => (List.range (P a).k).map fun i =>
-      compressResidues (P a).q (P a).du ((ModuleLWE.chunkResidues ((P a).k + 1) (P a).n
-        (mlweSampleDecoder.decode (s a)).2).getD (i + 1) [])) input encPolyVecResidues :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hk)
-      (ComputableInPolyTime.compressResidues (hq.comp (by fun_prop)) (hdu.comp (by fun_prop))
-        (ComputableInPolyTime.listGetDWithInput (hflat.comp (by fun_prop)) (by fun_prop) []))
-  have hc2 : ComputableInPolyTime (fun a => compressResidues (P a).q (P a).dv
-      (addResidues (P a).q ((ModuleLWE.chunkResidues ((P a).k + 1) (P a).n
-        (mlweSampleDecoder.decode (s a)).2).getD 0 [])
-        (messageResidues (P a).n (P a).q (m a)))) input (encList encNat) :=
-    ComputableInPolyTime.compressResidues hq hdv
-      (ComputableInPolyTime.addResidues hq
-        (ComputableInPolyTime.listGetDWithInput hflat (ComputableInPolyTime.const 0) [])
-        (ComputableInPolyTime.messageResidues hn hq hm))
-  exact (hc1.prod hc2).encoding_comp (output := encCiphertextResidues)
-
-private noncomputable def concreteWordAdversary (P : ℕ → Params) (A : Encryption.WordAdversary)
-    (κ : ℕ) : CpaAdversary (P κ) (Option (List Bool)) where
-  choose pk := do
-    let pkW := encodePublicKey pk
-    let choice ← A.choose κ pkW
-    let pair : MessagePair (Fin (P κ).n → Bool) :=
-      ⟨fun i => (Encryption.ChoiceOut.msg₀ choice).getD i false,
-       fun i => (Encryption.ChoiceOut.msg₁ choice).getD i false⟩
-    if (kpke P).IsMessagePair κ pkW (Encryption.ChoiceOut.msg₀ choice)
-        (Encryption.ChoiceOut.msg₁ choice) then
-      return (pair, some (Encryption.ChoiceOut.state choice))
-    else
-      return (pair, none)
-  guess st ct := match st with
-    | some s => A.guess κ s (encodeCiphertext ct)
-    | none => pure false
 
 private noncomputable def concreteKeyReduction (P : ℕ → Params) (A : Encryption.WordAdversary)
     (b : Bool) : Crypto.Distinguisher := fun κ w =>
@@ -514,15 +331,16 @@ private theorem eval_concreteKeyReduction (P : ℕ → Params) [∀ κ, NeZero (
     (M : Matrix (Fin (P κ).k) (Fin (P κ).k) (Fin (P κ).n → ZMod (P κ).q))
     (t : Fin (P κ).k → Fin (P κ).n → ZMod (P κ).q) :
     ProbComp.eval (concreteKeyReduction P A b κ (ModuleLWE.encodeSample (M, t))) =
-      ProbComp.eval (mlweKeyReduction (P κ) (concreteWordAdversary P A κ) b M t) := by
+      ProbComp.eval (keyReduction P A b κ M t) := by
   have hpk : (encodePublicKey (M, t)).length ≤ kpkePkLen (P κ) := length_encodePublicKey_le _
-  simp only [concreteKeyReduction, mlweKeyReduction, concreteWordAdversary,
-    keySamplePublicKey_encodeSample, hpk, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
+  simp only [concreteKeyReduction, keyReduction, mlweKeyReduction, wordAdversary,
+    keySamplePublicKey_encodeSample, hpk, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.bind_map]
   refine congrArg _ (funext fun choice => ?_)
   by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey (M, t))
       (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
   · simp only [mlweWordTailAux, hv, ↓reduceIte, keySamplePublicKey_encodeSample,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+      ProbComp.eval_bind, ProbComp.eval_pure]
     have hdet (msg : List Bool) :
         ((ProbComp.eval (BitString.sampleList (coinLength (P κ)))).bind fun a =>
           PMF.pure (encDetWord (P κ) (encodePublicKey (M, t)) msg a)) =
@@ -537,222 +355,75 @@ private theorem eval_concreteKeyReduction (P : ℕ → Params) [∀ κ, NeZero (
     · simp only [MessagePair.select_false, Bool.false_eq_true, ↓reduceIte]
       rw [hdet, PMF.bind_map]
       refine congrArg _ (funext fun coins => ?_)
-      simp only [Function.comp_apply, length_encodeCiphertext_le, ↓reduceIte]
+      simp only [Function.comp_apply, length_encodeCiphertext_le, hv, ↓reduceIte]
     · simp only [MessagePair.select_true, ↓reduceIte]
       rw [hdet, PMF.bind_map]
       refine congrArg _ (funext fun coins => ?_)
-      simp only [Function.comp_apply, length_encodeCiphertext_le, ↓reduceIte]
-  · simp [mlweWordTailAux, hv, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+      simp only [Function.comp_apply, length_encodeCiphertext_le, hv, ↓reduceIte]
+  · simp only [mlweWordTailAux, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+      Function.comp_apply, PMF.bind_const]
 
 private theorem eval_concreteCiphertextReduction (P : ℕ → Params) [∀ κ, NeZero (P κ).q]
     (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
     (M : Matrix (Fin ((P κ).k + 1)) (Fin (P κ).k) (Fin (P κ).n → ZMod (P κ).q))
     (w : Fin ((P κ).k + 1) → Fin (P κ).n → ZMod (P κ).q) :
     ProbComp.eval (concreteCiphertextReduction P A b κ (ModuleLWE.encodeSample (M, w))) =
-      ProbComp.eval (mlweReduction (P κ) (concreteWordAdversary P A κ) b M w) := by
+      ProbComp.eval (ciphertextReduction P A b κ M w) := by
   have hpk : (encodePublicKey (unextendPublicKeyMatrix M)).length ≤ kpkePkLen (P κ) :=
     length_encodePublicKey_le _
-  simp only [concreteCiphertextReduction, mlweReduction, concreteWordAdversary,
-    extendedSamplePublicKey_encodeSample, hpk, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
+  simp only [concreteCiphertextReduction, ciphertextReduction, mlweReduction, wordAdversary,
+    extendedSamplePublicKey_encodeSample, hpk, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map,
+    PMF.bind_map]
   refine congrArg _ (funext fun choice => ?_)
   by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey (unextendPublicKeyMatrix M))
       (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
   · simp only [mlweWordTailAux, hv, ↓reduceIte, extendedSampleCiphertext_encodeSample,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      length_encodeCiphertext_le, ↓reduceIte]
-    cases b <;> rfl
-  · simp [mlweWordTailAux, hv, ProbComp.eval_pure, PMF.pure_bind]
+      length_encodeCiphertext_le, Function.comp_apply]
+    cases b <;> simp
+  · simp only [mlweWordTailAux, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+      Function.comp_apply]
 
-private theorem cpaExperiment_concreteWordAdversary_eq (P : ℕ → Params) [∀ κ, NeZero (P κ).q]
-    (A : Encryption.WordAdversary) (κ : ℕ) (b : Bool) :
-    let test (pk : List Bool) : Game := ProbComp.eval do
-      let choice ← A.choose κ pk
-      if (kpke P).IsMessagePair κ pk (Encryption.ChoiceOut.msg₀ choice)
-          (Encryption.ChoiceOut.msg₁ choice) then
-        let coins ← BitString.sampleList (coinLength (P κ))
-        A.guess κ (Encryption.ChoiceOut.state choice)
-          (encDetWord (P κ) pk (if b then Encryption.ChoiceOut.msg₁ choice
-            else Encryption.ChoiceOut.msg₀ choice) coins)
-      else pure false
-    ProbComp.eval ((Protocols.ExplicitCoinPKE.toPKE
-        (toExplicitCoinPKE (P κ))).cpaExperiment (fun _ _ _ => true)
-        (concreteWordAdversary P A κ) b) =
-      ((ProbComp.eval (keyGen (P κ))).map fun keys => encodePublicKey keys.1).bind test := by
-  intro test
-  rw [PKE.eval_cpaExperiment, Game.withSetup, PMF.bind_map, PMF.bind_map]
-  refine congrArg _ (funext fun keys => ?_)
-  simp only [Function.comp_apply, eval_lrExperiment, ite_true, concreteWordAdversary,
-    Protocols.ExplicitCoinPKE.toPKE, Protocols.ExplicitCoinPKE.encrypt, toExplicitCoinPKE,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, test]
-  refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : (kpke P).IsMessagePair κ (encodePublicKey keys.1)
-      (Encryption.ChoiceOut.msg₀ choice) (Encryption.ChoiceOut.msg₁ choice)
-  · have hmsg (msg : List Bool) :
-        ((ProbComp.eval (sampleCoins (P κ))).bind fun a => ProbComp.eval (A.guess κ
-          (Encryption.ChoiceOut.state choice)
-          (encodeCiphertext (encrypt (P κ) keys.1 (fun i => msg.getD i false) a)))) =
-        ProbComp.eval (do
-          let coins ← BitString.sampleList (coinLength (P κ))
-          A.guess κ (Encryption.ChoiceOut.state choice)
-            (encDetWord (P κ) (encodePublicKey keys.1) msg coins)) := by
-      have hrew :
-          ((ProbComp.eval (sampleCoins (P κ))).bind fun a =>
-            ProbComp.eval (A.guess κ (Encryption.ChoiceOut.state choice)
-              (encodeCiphertext (encrypt (P κ) keys.1 (fun i => msg.getD i false) a)))) =
-          ((ProbComp.eval (sampleCoins (P κ))).map (fun coins =>
-            encodeCiphertext (encrypt (P κ) keys.1 (fun i => msg.getD i false) coins))).bind
-            (fun ct => ProbComp.eval (A.guess κ (Encryption.ChoiceOut.state choice) ct)) :=
-        (PMF.bind_map (ProbComp.eval (sampleCoins (P κ)))
-          (fun coins => encodeCiphertext (encrypt (P κ) keys.1 (fun i => msg.getD i false) coins))
-          (fun ct => ProbComp.eval (A.guess κ (Encryption.ChoiceOut.state choice) ct))).symm
-      rw [hrew, ← eval_encDetWord_sampleList (P κ) keys.1 msg]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    cases b
-    · simpa only [hv, ↓reduceIte, Bool.false_eq_true, MessagePair.select_false,
-        ProbComp.eval_pure, PMF.pure_bind] using hmsg (Encryption.ChoiceOut.msg₀ choice)
-    · simpa only [hv, ↓reduceIte, MessagePair.select_true, ProbComp.eval_pure,
-        PMF.pure_bind] using hmsg (Encryption.ChoiceOut.msg₁ choice)
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-      PMF.bind_const]
+private def mlweChooseTime (T₁ : ℕ → ℕ → ℕ) (P : ℕ → Params) (κ r₁ k : ℕ) : ℕ :=
+  if k = κ then r₁ else mono2D (fun l _ => T₁ k l) (kpkePkLen (P k)) 0
 
-private theorem advantage_gameOn_cpa_bit_le (P : ℕ → Params) [∀ κ, NeZero (P κ).q]
-    (A : Encryption.WordAdversary) (κ : ℕ) (b : Bool) :
-    Game.advantage
-      (ProbComp.eval (Encryption.gameOn (kpke P).IsMessagePair (kpke P).keyGen
-        (kpke P).encrypt A b κ))
-      (ProbComp.eval ((Protocols.ExplicitCoinPKE.toPKE (toExplicitCoinPKE (P κ))).cpaExperiment
-        (fun _ _ _ => true) (concreteWordAdversary P A κ) b)) ≤
-      ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-  let test (pk : List Bool) : Game := ProbComp.eval do
-    let choice ← A.choose κ pk
-    if (kpke P).IsMessagePair κ pk (Encryption.ChoiceOut.msg₀ choice)
-        (Encryption.ChoiceOut.msg₁ choice) then
-      let coins ← BitString.sampleList (coinLength (P κ))
-      A.guess κ (Encryption.ChoiceOut.state choice)
-        (encDetWord (P κ) pk (if b then Encryption.ChoiceOut.msg₁ choice
-          else Encryption.ChoiceOut.msg₀ choice) coins)
-    else pure false
-  have h1 : ProbComp.eval (Encryption.gameOn (kpke P).IsMessagePair (kpke P).keyGen
-      (kpke P).encrypt A b κ) = ((ProbComp.eval (keyGenWord (P κ) κ)).map Prod.fst).bind test := by
-    simp only [Encryption.gameOn, Protocols.FujisakiOkamoto.WordPKE.encrypt, ProbComp.eval_bind,
-      PMF.bind_map, show (kpke P).keyGen κ = keyGenWord (P κ) κ from rfl, test]
-    refine congrArg _ (funext fun keys => congrArg _ (funext fun choice => ?_))
-    by_cases hv : (kpke P).IsMessagePair κ keys.1 (Encryption.ChoiceOut.msg₀ choice)
-        (Encryption.ChoiceOut.msg₁ choice)
-    · simp only [hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-        PMF.pure_bind]
-      cases b <;> rfl
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
-  have h2 := cpaExperiment_concreteWordAdversary_eq P A κ b
-  have hcl : CloseTo ((ProbComp.eval (keyGen (P κ))).map fun keys => encodePublicKey keys.1)
-      ((ProbComp.eval (keyGenWord (P κ) κ)).map Prod.fst)
-      ↑(((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ) := by
-    simpa [ENNReal.coe_div (by positivity : (2 ^ κ : ℝ≥0) ≠ 0)] using closeTo_keyGenWord (P κ) κ
-  rw [h1, h2, Game.advantage_comm]
-  exact Game.closeTo_iff_forall_advantage_bind_le.mp hcl test
+private def mlweGuessTime (T₂ : ℕ → ℕ → ℕ → ℕ) (P : ℕ → Params) (κ : ℕ) (r : ℕ × ℕ)
+    (k chL : ℕ) : ℕ :=
+  if k = κ ∧ chL ≤ r.1 then r.2 else mono2D (T₂ k) chL (ctLength (P k))
 
-private theorem advantage_gameOn_concrete_le (P : ℕ → Params) [∀ κ, NeZero (P κ).q]
-    (A : Encryption.WordAdversary) (κ : ℕ) :
-    Encryption.advantage (Encryption.gameOn (kpke P).IsMessagePair (kpke P).keyGen
-        (kpke P).encrypt A) κ ≤
-      ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ +
-        ((ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-            (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-            (mlweKeyReduction (P κ) (concreteWordAdversary P A κ) false) +
-          ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-            (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
-            (mlweReduction (P κ) (concreteWordAdversary P A κ) false)) +
-         (ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-            (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-            (mlweKeyReduction (P κ) (concreteWordAdversary P A κ) true) +
-          ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-            (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
-            (mlweReduction (P κ) (concreteWordAdversary P A κ) true))) +
-      ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-  let g0 := ProbComp.eval (Encryption.gameOn (kpke P).IsMessagePair (kpke P).keyGen
-    (kpke P).encrypt A false κ)
-  let g1 := ProbComp.eval (Encryption.gameOn (kpke P).IsMessagePair (kpke P).keyGen
-    (kpke P).encrypt A true κ)
-  let e0 := ProbComp.eval ((Protocols.ExplicitCoinPKE.toPKE
-    (toExplicitCoinPKE (P κ))).cpaExperiment (fun _ _ _ => true)
-    (concreteWordAdversary P A κ) false)
-  let e1 := ProbComp.eval ((Protocols.ExplicitCoinPKE.toPKE
-    (toExplicitCoinPKE (P κ))).cpaExperiment (fun _ _ _ => true)
-    (concreteWordAdversary P A κ) true)
-  have h0 : Game.advantage g0 e0 ≤ ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ :=
-    advantage_gameOn_cpa_bit_le P A κ false
-  have h1 : Game.advantage e1 g1 ≤ ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-    rw [Game.advantage_comm]
-    exact advantage_gameOn_cpa_bit_le P A κ true
-  have htri : Encryption.advantage (Encryption.gameOn (kpke P).IsMessagePair (kpke P).keyGen
-      (kpke P).encrypt A) κ ≤
-      ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ +
-        (toExplicitCoinPKE (P κ)).cpaAdvantage (concreteWordAdversary P A κ) +
-      ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-    have ht12 := (Game.advantage_triangle g0 e0 g1).trans
-      (add_le_add le_rfl (Game.advantage_triangle e0 e1 g1))
-    calc Game.advantage g0 g1
-        ≤ ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ +
-            (Game.advantage e0 e1 + ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ) :=
-          ht12.trans (add_le_add h0 (add_le_add le_rfl h1))
-      _ = ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ +
-            (toExplicitCoinPKE (P κ)).cpaAdvantage (concreteWordAdversary P A κ) +
-            ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-          rw [add_assoc]; rfl
-  exact htri.trans (add_le_add
-    (add_le_add le_rfl (cpaAdvantage_le (P κ) (concreteWordAdversary P A κ))) le_rfl)
+private theorem le_mlweChooseTime {P : ℕ → Params} {T₁ : ℕ → ℕ → ℕ} {κ r₁ k l : ℕ}
+    (hT₁ : ∀ l ≤ kpkePkLen (P κ), T₁ κ l ≤ r₁) (hl : l ≤ kpkePkLen (P k)) :
+    T₁ k l ≤ mlweChooseTime T₁ P κ r₁ k := by
+  dsimp only [mlweChooseTime]
+  split_ifs with hκ
+  · subst hκ; exact hT₁ l hl
+  · exact (le_mono2D (fun l _ => T₁ k l) _ _).trans (mono2D_mono (fun l _ => T₁ k l) hl le_rfl)
 
-private def boolNotTM : Turing.MultiTapeTM 0 Bool Unit :=
-  Turing.MultiTapeTM.ofTr () fun _ sym _ =>
-    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
+private theorem le_mlweGuessTime {P : ℕ → Params} {T₂ : ℕ → ℕ → ℕ → ℕ} {κ : ℕ} {r : ℕ × ℕ}
+    {k chL l₁ l₂ : ℕ} (hT₂ : ∀ l₁ ≤ r.1, ∀ l₂ ≤ ctLength (P κ), T₂ κ l₁ l₂ ≤ r.2)
+    (hl₁ : l₁ ≤ chL) (hl₂ : l₂ ≤ ctLength (P k)) :
+    T₂ k l₁ l₂ ≤ mlweGuessTime T₂ P κ r k chL := by
+  dsimp only [mlweGuessTime]
+  by_cases hκ : k = κ ∧ chL ≤ r.1
+  · rcases hκ with ⟨rfl, hc⟩
+    simp only [hc, and_self, ite_true]
+    exact hT₂ _ (hl₁.trans hc) _ hl₂
+  · simp only [hκ, ite_false]
+    exact (le_mono2D (T₂ k) _ _).trans (mono2D_mono (T₂ k) hl₁ hl₂)
 
-private theorem boolNot_timeAndSpace :
-    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
-  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
-  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
-      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
-    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
-    have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
-      rw [Turing.Cfg.inputSymbol_eq_inputAt]
-      cases b <;> rfl
-    rw [Turing.MultiTapeTM.step_of_state
-      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl)]
-    rw [hsym]
-    simp only [boolNotTM, Turing.MultiTapeTM.tr_ofTr]
-    cases b <;> tm_step [encBool_apply]
-  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by
-    rw [h1]
-  have htime : boolNotTM.RunsInTime (encBool b) 1 :=
-    Turing.MultiTapeTM.runsInTime_iff_halted.mpr hhalt
-  exact ⟨⟨1, hhalt, by rw [h1]⟩, htime, by simp⟩
-
-private theorem encChoiceOut_state_length_le_bits (c : Encryption.ChoiceOut (List Bool)) :
-    (Encryption.ChoiceOut.state c).length ≤ (Encryption.encChoiceOut encBits c).length := by
-  simp only [Encryption.encChoiceOut, Encryption.ChoiceOut.state, encProd_apply,
-    List.length_append, length_delimit, encBits_apply]
-  omega
-
-private theorem encChoiceOut_msg₀_length_le_bits (c : Encryption.ChoiceOut (List Bool)) :
-    (Encryption.ChoiceOut.msg₀ c).length ≤ (Encryption.encChoiceOut encBits c).length := by
-  simp only [Encryption.encChoiceOut, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msgs,
-    encProd_apply, List.length_append, length_delimit, encBits_apply]
-  omega
-
-private theorem encChoiceOut_msg₁_length_le_bits (c : Encryption.ChoiceOut (List Bool)) :
-    (Encryption.ChoiceOut.msg₁ c).length ≤ (Encryption.encChoiceOut encBits c).length := by
-  simp only [Encryption.encChoiceOut, Encryption.ChoiceOut.msg₁, Encryption.ChoiceOut.msgs,
-    encProd_apply, List.length_append, length_delimit, encBits_apply]
-  omega
-
-private theorem mul_pow_le_scale {B e D d x K c : ℕ} (hB : 1 ≤ B) (heD : e * d ≤ D)
-    (hx : x ≤ K * B ^ e) : c * x ^ d ≤ c * K ^ d * B ^ D := by
-  calc c * x ^ d ≤ c * (K * B ^ e) ^ d := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hx d)
-    _ = c * K ^ d * B ^ (e * d) := by rw [Nat.mul_pow, ← Nat.pow_mul, mul_assoc]
-    _ ≤ c * K ^ d * B ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB heD)
-
-private theorem mul_pow_le_lin {B D d x K c : ℕ} (hB : 1 ≤ B) (hd : d ≤ D)
-    (hx : x ≤ K * B) : c * x ^ d ≤ c * K ^ d * B ^ D :=
-  mul_pow_le_scale (e := 1) hB (by simpa using hd) (by simpa using hx)
+private theorem mlweGuessTime_mono {P : ℕ → Params} {T₂ : ℕ → ℕ → ℕ → ℕ} {κ : ℕ} {r : ℕ × ℕ}
+    {T₁ : ℕ → ℕ → ℕ} {k chL lpk : ℕ} (hT₁ : ∀ l ≤ kpkePkLen (P κ), T₁ κ l ≤ r.1)
+    (hlpk : lpk ≤ kpkePkLen (P k)) (hchL : chL ≤ T₁ k lpk) :
+    mlweGuessTime T₂ P κ r k chL ≤ mlweGuessTime T₂ P κ r k (mlweChooseTime T₁ P κ r.1 k) := by
+  have hchT : chL ≤ mlweChooseTime T₁ P κ r.1 k :=
+    hchL.trans (le_mlweChooseTime hT₁ hlpk)
+  dsimp only [mlweGuessTime]
+  by_cases hκ : k = κ
+  · subst hκ
+    have hcR : chL ≤ r.1 := by simpa [mlweChooseTime] using hchT
+    simp [mlweChooseTime, hcR]
+  · simp only [hκ, false_and, ite_false]
+    exact mono2D_mono _ hchT le_rfl
 
 private theorem tailAux_Ic_le (cE dE cM dM κ lw lpk lch t2M : ℕ) :
     let I0 := 4 * (2 * κ + 1 + lw) + 2 * lpk + lch + 3
@@ -954,37 +625,22 @@ private theorem computesInTimeOn_mlweWordTailAux_branch {P : ℕ → Params}
       (fun q => 4 * (cL * (((encProd J encBits) q).length + 1) ^ dL) +
         2 * (encProd J encBits q).length +
         8 * (cG * (((encProd J encBits) q).length + 1) ^ dG) +
-        4 * (if q.1.1.1.1 = κ ∧ (Encryption.encChoiceOut encBits q.1.2).length ≤ r.1
-          then r.2 else Encryption.mono2D (T₂ q.1.1.1.1)
-            (Encryption.encChoiceOut encBits q.1.2).length (ctLength (P q.1.1.1.1))) + 45)
+        4 * mlweGuessTime T₂ P κ r q.1.1.1.1 (Encryption.encChoiceOut encBits q.1.2).length +
+        45)
       (fun q => if q.2.length ≤ ctLength (P q.1.1.1.1) then
         adversary.guess q.1.1.1.1 (Encryption.ChoiceOut.state q.1.2) q.2 else pure false) := by
   let J := encProd (encProd (encProd encUnary encBits) encBits) (Encryption.encChoiceOut encBits)
-  let t2M (p : ((ℕ × List Bool) × List Bool) × Encryption.ChoiceOut (List Bool)) : ℕ :=
-    if p.1.1.1 = κ ∧ (Encryption.encChoiceOut encBits p.2).length ≤ r.1
-      then r.2 else Encryption.mono2D (T₂ p.1.1.1) (Encryption.encChoiceOut encBits p.2).length
-        (ctLength (P p.1.1.1))
   have hGuess : ComputesInTimeOn (encProd J encBits) encBool
-      (fun q => 2 * (cG * (((encProd J encBits) q).length + 1) ^ dG) + t2M q.1 + 4)
+      (fun q => 2 * (cG * (((encProd J encBits) q).length + 1) ^ dG) +
+        mlweGuessTime T₂ P κ r q.1.1.1.1 (Encryption.encChoiceOut encBits q.1.2).length + 4)
       (fun q => adversary.guess q.1.1.1.1 (Encryption.ChoiceOut.state q.1.2)
         (q.2.take (ctLength (P q.1.1.1.1)))) :=
     (hguess.preprocess hG).mono fun q => by
-      have hst := encChoiceOut_state_length_le_bits q.1.2
-      have htk : (q.2.take (ctLength (P q.1.1.1.1))).length ≤ ctLength (P q.1.1.1.1) :=
-        List.length_take_le _ _
-      have ht2 : T₂ q.1.1.1.1 (Encryption.ChoiceOut.state q.1.2).length
-          (q.2.take (ctLength (P q.1.1.1.1))).length ≤ t2M q.1 := by
-        dsimp only [t2M]
-        by_cases hκ : q.1.1.1.1 = κ ∧ (Encryption.encChoiceOut encBits q.1.2).length ≤ r.1
-        · rcases hκ with ⟨rfl, hch⟩
-          simp only [hch, and_self, ite_true]
-          exact hT₂ _ (hst.trans hch) _ htk
-        · simp only [hκ, ite_false]
-          exact (Encryption.le_mono2D (T₂ q.1.1.1.1) _ _).trans
-            (Encryption.mono2D_mono (T₂ q.1.1.1.1) hst htk)
+      have ht2 := le_mlweGuessTime hT₂ (Encryption.encChoiceOut_state_length_le encBits q.1.2)
+        (List.length_take_le (ctLength (P q.1.1.1.1)) q.2)
       exact Nat.add_le_add_right (Nat.add_le_add_left ht2 _) 4
-  exact ((Encryption.computesInTimeOn_condFalse hL hGuess boolNot_timeAndSpace).mono
-    (fun q => by dsimp only [J, t2M]; omega)).congr fun q => by
+  exact ((ComputesInTimeOn.condFalse hL hGuess).mono
+    (fun q => by dsimp only [J]; omega)).congr fun q => by
       by_cases hq : q.2.length ≤ ctLength (P q.1.1.1.1)
       · simp [hq, List.take_of_length_le hq]
       · simp [hq]
@@ -1015,9 +671,13 @@ private theorem computesInTimeOn_mlweWordTailAux_enc (b : Bool)
   have hm :
       (if b then Encryption.ChoiceOut.msg₁ p.2 else Encryption.ChoiceOut.msg₀ p.2).length ≤
         (Encryption.encChoiceOut encBits p.2).length := by
+    simp only [Encryption.encChoiceOut, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
+      Encryption.ChoiceOut.msgs, encProd_apply, List.length_append, length_delimit, encBits_apply]
     cases b
-    · exact encChoiceOut_msg₀_length_le_bits _
-    · exact encChoiceOut_msg₁_length_le_bits _
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      omega
+    · simp only [↓reduceIte]
+      omega
   gcongr
 
 private theorem computesInTimeOn_mlweWordTailAux {P : ℕ → Params}
@@ -1038,9 +698,8 @@ private theorem computesInTimeOn_mlweWordTailAux {P : ℕ → Params}
           encBool
           (fun p =>
             let chL := (Encryption.encChoiceOut encBits p.2).length
-            let t2M := if p.1.1.1 = κ ∧ chL ≤ r.1
-              then r.2 else Encryption.mono2D (T₂ p.1.1.1) chL (ctLength (P p.1.1.1))
-            cT * (p.1.1.1 + p.1.1.2.length + p.1.2.length + chL + t2M + 1) ^ dT)
+            cT * (p.1.1.1 + p.1.1.2.length + p.1.2.length + chL +
+              mlweGuessTime T₂ P κ r p.1.1.1 chL + 1) ^ dT)
           (mlweWordTailAux P adversary b ctOf) := by
   let J := encProd (encProd (encProd encUnary encBits) encBits) (Encryption.encChoiceOut encBits)
   obtain ⟨cV, dV, cM, dM, cG, dG, cL, dL, hV, hM, hG, hL⟩ :=
@@ -1050,13 +709,9 @@ private theorem computesInTimeOn_mlweWordTailAux {P : ℕ → Params}
       32 * cG * (30 + 2 * cM * 11 ^ dM + cE * 4 ^ dE) ^ dG,
     1 + max dV ((1 + max dM dE) * max dL (max dG 1)),
     fun κ r adversary T₂ hT₂ hguess => ?_⟩
-  let t2M (p : ((ℕ × List Bool) × List Bool) × Encryption.ChoiceOut (List Bool)) : ℕ :=
-    if p.1.1.1 = κ ∧ (Encryption.encChoiceOut encBits p.2).length ≤ r.1
-      then r.2 else Encryption.mono2D (T₂ p.1.1.1) (Encryption.encChoiceOut encBits p.2).length
-        (ctLength (P p.1.1.1))
   have hEnc := computesInTimeOn_mlweWordTailAux_enc b hctOf hM
   have hBranch := computesInTimeOn_mlweWordTailAux_branch adversary κ r T₂ hT₂ hguess hG hL
-  have hTrue := Encryption.computesInTimeOn_bind_with
+  have hTrue := ComputesInTimeOn.bind_with
     (second := fun (p : ((ℕ × List Bool) × List Bool) × Encryption.ChoiceOut (List Bool))
         (ct : List Bool) =>
       if ct.length ≤ ctLength (P p.1.1.1)
@@ -1067,7 +722,8 @@ private theorem computesInTimeOn_mlweWordTailAux {P : ℕ → Params}
       let ctB := 2 * (cM * ((J p).length + 1) ^ dM) +
         cE * (p.1.1.1 + p.1.1.2.length + (Encryption.encChoiceOut encBits p.2).length + 2) ^ dE + 4
       let Ic := 2 * (J p).length + 1 + ctB
-      4 * (cL * (Ic + 1) ^ dL) + 2 * Ic + 8 * (cG * (Ic + 1) ^ dG) + 4 * t2M p + 45)
+      4 * (cL * (Ic + 1) ^ dL) + 2 * Ic + 8 * (cG * (Ic + 1) ^ dG) +
+        4 * mlweGuessTime T₂ P κ r p.1.1.1 (Encryption.encChoiceOut encBits p.2).length + 45)
     fun p ct hct => by
       have hlen : (encProd J encBits (p, ct)).length = 2 * (J p).length + 1 + ct.length := by
         dsimp only [J]
@@ -1075,9 +731,9 @@ private theorem computesInTimeOn_mlweWordTailAux {P : ℕ → Params}
       have hctLen := hEnc.length_le p hct
       simp only [encBits_apply] at hctLen
       rw [hlen]
-      dsimp only [J, t2M]
+      dsimp only
       gcongr
-  refine ((Encryption.computesInTimeOn_condFalse hV hTrue boolNot_timeAndSpace).mono
+  refine ((ComputesInTimeOn.condFalse hV hTrue).mono
       fun p => ?_).congr
     fun p => by
       by_cases hv : (kpke P).IsMessagePair p.1.1.1 p.1.2
@@ -1088,7 +744,8 @@ private theorem computesInTimeOn_mlweWordTailAux {P : ℕ → Params}
   dsimp only [J] at hJ ⊢
   rw [hJ]
   have harith := tailAux_arith cE dE cV dV cM dM cG dG cL dL p.1.1.1 p.1.1.2.length p.1.2.length
-    (Encryption.encChoiceOut encBits p.2).length (t2M p)
+    (Encryption.encChoiceOut encBits p.2).length
+    (mlweGuessTime T₂ P κ r p.1.1.1 (Encryption.encChoiceOut encBits p.2).length)
   exact le_trans (by ring_nf; omega) harith
 
 private theorem mlweWordReduction_body_arith (cPK dPK cM dM cT dT lenE x1 x2l pkLen t1M t2M : ℕ)
@@ -1161,38 +818,32 @@ private theorem computesInTimeOn_mlweWordReduction_body_map {P : ℕ → Params}
       (fun p => T₁ p.1 p.2.length) (fun p => A.choose p.1 p.2))
     (hChPre : ComputesInTimeOn (encProd encUnary encBits) (Encryption.encChoiceOut encBits)
       (fun x => 2 * (cPK * ((encProd encUnary encBits x).length + 1) ^ dPK) +
-        (if x.1 = κ then r.1
-          else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0) + 4)
+        mlweChooseTime T₁ P κ r.1 x.1 + 4)
       (fun x => A.choose x.1 (pkT x)))
     (hTail : ComputesInTimeOn
       (encProd (encProd (encProd encUnary encBits) encBits) (Encryption.encChoiceOut encBits))
       encBool
       (fun p =>
         let chL := (Encryption.encChoiceOut encBits p.2).length
-        let t2M := if p.1.1.1 = κ ∧ chL ≤ r.1
-          then r.2 else Encryption.mono2D (T₂ p.1.1.1) chL (ctLength (P p.1.1.1))
-        cT * (p.1.1.1 + p.1.1.2.length + p.1.2.length + chL + t2M + 1) ^ dT)
+        cT * (p.1.1.1 + p.1.1.2.length + p.1.2.length + chL +
+          mlweGuessTime T₂ P κ r p.1.1.1 chL + 1) ^ dT)
       (mlweWordTailAux P A b ctOf)) :
     ComputesInTimeOn (encProd encUnary encBits) encBool
       (fun x =>
-        let t1M := if x.1 = κ then r.1
-          else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0
-        let t2M := if x.1 = κ then r.2
-          else Encryption.mono2D (T₂ x.1) t1M (ctLength (P x.1))
+        let t1M := mlweChooseTime T₁ P κ r.1 x.1
         (80 + 8 * cPK * 2 ^ dPK + 2 * cM * (4 * cPK * 2 ^ dPK + 10) ^ dM + cT) *
-          (x.1 + x.2.length + kpkePkLen (P x.1) + t1M + t2M + 1) ^
+          (x.1 + x.2.length + kpkePkLen (P x.1) + t1M +
+            mlweGuessTime T₂ P κ r x.1 t1M + 1) ^
             (max 1 (max dT (max dPK (max 1 dPK * dM)))))
       (fun x => do
         let choice ← A.choose x.1 (pkT x)
         mlweWordTailAux P A b ctOf ((x, pkT x), choice)) := by
   let E := encProd encUnary encBits
   let Ch := Encryption.encChoiceOut encBits
-  let t1M (x : ℕ × List Bool) := if x.1 = κ then r.1
-    else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0
-  let t2M (x : ℕ × List Bool) := if x.1 = κ then r.2
-    else Encryption.mono2D (T₂ x.1) (t1M x) (ctLength (P x.1))
+  let t1M (x : ℕ × List Bool) := mlweChooseTime T₁ P κ r.1 x.1
+  let t2M (x : ℕ × List Bool) := mlweGuessTime T₂ P κ r x.1 (t1M x)
   let chB (x : ℕ × List Bool) := 2 * (cPK * ((E x).length + 1) ^ dPK) + t1M x + 4
-  have hMap := Encryption.computesInTimeOn_map_with (f := fun x ch => ((x, pkT x), ch))
+  have hMap := ComputesInTimeOn.map_with (f := fun x ch => ((x, pkT x), ch))
     hChPre hMT (tf' := fun x => cM * (2 * (E x).length + 1 + chB x + 1) ^ dM)
     fun x ch hch => by
       have hlen : (encProd E Ch (x, ch)).length = 2 * (E x).length + 1 + (Ch ch).length := by
@@ -1207,24 +858,10 @@ private theorem computesInTimeOn_mlweWordReduction_body_map {P : ℕ → Params}
       rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hq
       obtain ⟨ch, hch, rfl⟩ := hq
       have hch1 : (Ch ch).length ≤ T₁ x.1 (pkT x).length := hChoose.length_le (x.1, pkT x) hch
-      have hchT : (Ch ch).length ≤ t1M x := by
-        dsimp only [t1M]
-        by_cases hκ : x.1 = κ
-        · rw [hκ] at hch1
-          simp only [hκ, ite_true]
-          exact hch1.trans (hT₁ _ (hκ ▸ hpkT x))
-        · simp only [hκ, ite_false]
-          exact hch1.trans ((Encryption.le_mono2D (fun l _ => T₁ x.1 l) _ _).trans
-            (Encryption.mono2D_mono (fun l _ => T₁ x.1 l) (hpkT x) le_rfl))
+      have hchT : (Ch ch).length ≤ t1M x := hch1.trans (le_mlweChooseTime hT₁ (hpkT x))
       have hpkx := hpkT x
-      have ht2x : (if x.1 = κ ∧ (Ch ch).length ≤ r.1 then r.2
-          else Encryption.mono2D (T₂ x.1) (Ch ch).length (ctLength (P x.1))) ≤ t2M x := by
-        dsimp only [t2M]
-        by_cases hκ : x.1 = κ
-        · have hcR : (Ch ch).length ≤ r.1 := by simpa [t1M, hκ] using hchT
-          simp [hκ, hcR]
-        · simp only [hκ, false_and, ite_false]
-          exact Encryption.mono2D_mono _ hchT le_rfl
+      have ht2x : mlweGuessTime T₂ P κ r x.1 (Ch ch).length ≤ t2M x :=
+        mlweGuessTime_mono hT₁ (hpkT x) hch1
       dsimp only [Ch] at hchT ht2x ⊢
       gcongr
   refine (hBind.mono fun x => ?_).congr fun x => by
@@ -1248,21 +885,13 @@ private theorem mlweWordReduction_body_choose {P : ℕ → Params} {E : ℕ × L
     (hChoose : ComputesInTimeOn (encProd encUnary encBits) (Encryption.encChoiceOut encBits)
       (fun p => T₁ p.1 p.2.length) (fun p => A.choose p.1 p.2)) :
     let pkT (x : ℕ × List Bool) := (pkOf (P x.1) x.2).take (kpkePkLen (P x.1))
-    let t1M (x : ℕ × List Bool) := if x.1 = κ then r.1
-      else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0
     ComputesInTimeOn E (Encryption.encChoiceOut encBits)
-      (fun x => 2 * (cPK * ((E x).length + 1) ^ dPK) + t1M x + 4)
+      (fun x => 2 * (cPK * ((E x).length + 1) ^ dPK) + mlweChooseTime T₁ P κ r.1 x.1 + 4)
       (fun x => A.choose x.1 (pkT x)) := by
   subst hE
-  intro pkT t1M
+  intro pkT
   refine (hChoose.preprocess hPKT).mono fun x => ?_
-  have hpkT : (pkT x).length ≤ kpkePkLen (P x.1) := List.length_take_le _ _
-  have ht1 : T₁ x.1 (pkT x).length ≤ t1M x := by
-    dsimp only [t1M]
-    split_ifs with hκ
-    · rw [hκ]; exact hT₁ _ (hκ ▸ hpkT)
-    · exact (Encryption.le_mono2D (fun l _ => T₁ x.1 l) _ _).trans
-        (Encryption.mono2D_mono (fun l _ => T₁ x.1 l) hpkT le_rfl)
+  have ht1 := le_mlweChooseTime hT₁ (List.length_take_le _ _ : (pkT x).length ≤ kpkePkLen (P x.1))
   exact Nat.add_le_add_right (Nat.add_le_add_left ht1 _) 4
 
 private theorem mlweWordReduction_body_cond {P : ℕ → Params}
@@ -1303,11 +932,9 @@ private theorem computesInTimeOn_mlweWordReduction_body {P : ℕ → Params}
           (fun p => T₂ p.1 p.2.1.length p.2.2.length) (fun p => A.guess p.1 p.2.1 p.2.2) →
         ComputesInTimeOn (encProd encUnary encBits) encBool
           (fun x =>
-            let t1M := if x.1 = κ then r.1
-              else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0
-            let t2M := if x.1 = κ then r.2
-              else Encryption.mono2D (T₂ x.1) t1M (ctLength (P x.1))
-            C * (x.1 + x.2.length + kpkePkLen (P x.1) + t1M + t2M + 1) ^ D)
+            let t1M := mlweChooseTime T₁ P κ r.1 x.1
+            C * (x.1 + x.2.length + kpkePkLen (P x.1) + t1M +
+              mlweGuessTime T₂ P κ r x.1 t1M + 1) ^ D)
           (fun x =>
             let pk := pkOf (P x.1) x.2
             if pk.length ≤ kpkePkLen (P x.1) then do
@@ -1339,20 +966,18 @@ private theorem computesInTimeOn_mlweWordReduction_body {P : ℕ → Params}
   let D_map := max 1 (max dT (max dPK (max 1 dPK * dM)))
   refine ⟨4 * cL * 2 ^ dL + 4 * C_map + 35, max dL D_map,
       fun κ r A T₁ T₂ hT₁ hChoose hT₂ hGuess => ?_⟩
-  let t1M (x : ℕ × List Bool) := if x.1 = κ then r.1
-    else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0
+  let t1M (x : ℕ × List Bool) := mlweChooseTime T₁ P κ r.1 x.1
   have hChPre := mlweWordReduction_body_choose (rfl : E = encProd encUnary encBits) pkOf hPKT κ r
     A T₁ hT₁ hChoose
   have hBodyMap := computesInTimeOn_mlweWordReduction_body_map hMT
     (fun x => List.length_take_le _ _) hT₁ hChoose hChPre (hTail κ r A T₂ hT₂ hGuess)
-  refine ((Encryption.computesInTimeOn_condFalse hLT hBodyMap boolNot_timeAndSpace).mono
+  refine ((ComputesInTimeOn.condFalse hLT hBodyMap).mono
     fun x => ?_).congr fun x => by
     dsimp only
     by_cases hle : (pkOf (P x.1) x.2).length ≤ kpkePkLen (P x.1)
     · simp [hle, pkT, List.take_of_length_le hle]
     · simp [hle]
-  let B := x.1 + x.2.length + kpkePkLen (P x.1) + t1M x +
-    (if x.1 = κ then r.2 else Encryption.mono2D (T₂ x.1) (t1M x) (ctLength (P x.1))) + 1
+  let B := x.1 + x.2.length + kpkePkLen (P x.1) + t1M x + mlweGuessTime T₂ P κ r x.1 (t1M x) + 1
   let D := max dL D_map
   have hB : 1 ≤ B := by dsimp only [B]; omega
   have hE : (E x).length + 1 ≤ 2 * B := by dsimp only [E, B]; enc_len
@@ -1407,17 +1032,15 @@ private theorem withinTimeUpTo_mlweWordReduction {P : ℕ → Params}
   refine ⟨C, D, fun κ r A hA => ?_⟩
   rcases hA with ⟨⟨T₁, hT₁, hChoose⟩, ⟨T₂, hT₂, hGuess⟩⟩
   have hComp := hBody κ r A T₁ T₂ hT₁ hChoose hT₂ hGuess
-  let t1M_k (k : ℕ) := if k = κ then r.1
-    else Encryption.mono2D (fun l _ => T₁ k l) (kpkePkLen (P k)) 0
-  let t2M_k (k : ℕ) := if k = κ then r.2
-    else Encryption.mono2D (T₂ k) (t1M_k k) (ctLength (P k))
-  let T (k lw : ℕ) : ℕ := C * (k + lw + kpkePkLen (P k) + t1M_k k + t2M_k k + 1) ^ D
+  let T (k lw : ℕ) : ℕ :=
+    let t1M := mlweChooseTime T₁ P κ r.1 k
+    C * (k + lw + kpkePkLen (P k) + t1M + mlweGuessTime T₂ P κ r k t1M + 1) ^ D
   refine ⟨T, fun lw hlw => ?_, hComp.mono fun x => ?_⟩
-  · dsimp only [T, t1M_k, t2M_k]
-    simp only [ite_true]
+  · dsimp only [T, mlweChooseTime, mlweGuessTime]
+    simp only [ite_true, le_refl, and_self]
     exact Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega) D)
   · have hlen : x.2.length ≤ (encProd encUnary encBits x).length := by enc_len
-    exact Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by dsimp only [T, t1M_k, t2M_k]; omega) D)
+    exact Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega) D)
 
 private theorem withinTimeUpTo_concreteKeyReduction {P : ℕ → Params}
     (hP : ComputableInPolyTime P encUnary encParams) (b : Bool) :
@@ -1448,7 +1071,7 @@ private theorem withinTimeUpTo_concreteKeyReduction {P : ℕ → Params}
     have hpk2 : ComputableInPolyTime
         (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
           keySamplePublicKey (P p.1.1.1) p.1.1.2) (encProd E1 encBits) encBits :=
-      computableInPolyTime_keySamplePublicKey hP2
+      ComputableInPolyTime.keySamplePublicKey hP2
         ((ComputableInPolyTime.snd encUnary encBits).comp
           ((ComputableInPolyTime.fst (encProd encUnary encBits) encBits).comp
             (ComputableInPolyTime.fst E1 encBits)))
@@ -1462,7 +1085,7 @@ private theorem withinTimeUpTo_concreteKeyReduction {P : ℕ → Params}
     simpa [bind_pure_comp, Function.comp_def] using IsPPTOn.of_seeded hL hcb
   exact withinTimeUpTo_mlweWordReduction hP b
     (fun k => mlweSampleLen (P k).k (P k).k (P k).n (P k).q) keySamplePublicKey
-    (computableInPolyTime_keySamplePublicKey
+    (ComputableInPolyTime.keySamplePublicKey
       (hP.comp (ComputableInPolyTime.fst encUnary encBits))
       (ComputableInPolyTime.snd encUnary encBits))
     (fun x msg => do
@@ -1482,18 +1105,18 @@ private theorem withinTimeUpTo_concreteCiphertextReduction {P : ℕ → Params}
           (concreteCiphertextReduction P A b) :=
   withinTimeUpTo_mlweWordReduction hP b
     (fun k => mlweSampleLen ((P k).k + 1) (P k).k (P k).n (P k).q) extendedSamplePublicKey
-    (computableInPolyTime_extendedSamplePublicKey
+    (ComputableInPolyTime.extendedSamplePublicKey
       (hP.comp (ComputableInPolyTime.fst encUnary encBits))
       (ComputableInPolyTime.snd encUnary encBits))
     (fun x msg => pure (extendedSampleCiphertext (P x.1) x.2 msg))
-    (computableInPolyTime_extendedSampleCiphertext
+    (ComputableInPolyTime.extendedSampleCiphertext
       (hP.comp ((ComputableInPolyTime.fst encUnary encBits).comp
         (ComputableInPolyTime.fst (encProd encUnary encBits) encBits)))
       ((ComputableInPolyTime.snd encUnary encBits).comp
         (ComputableInPolyTime.fst (encProd encUnary encBits) encBits))
       (ComputableInPolyTime.snd (encProd encUnary encBits) encBits)).isPPTOn
 
-/-! ### Concrete IND-CPA of ideal-coin K-PKE -/
+/-! ### Finite step-only IND-CPA transfer of ideal-coin K-PKE -/
 
 private theorem withinTimeUpTo_mono {β : Type} {output : β ↪ List Bool}
     {auxLen : ℕ → ℕ} {n t₁ t₂ : ℕ} {adv : ℕ → List Bool → ProbComp β}
@@ -1509,120 +1132,48 @@ private theorem withinOracleTime_mono {Operation β : Type} [DecidableEq Operati
   obtain ⟨T, hT, hComp⟩ := h
   exact ⟨T, fun m hm => (hT m hm).trans hle, hComp⟩
 
-private theorem keyReduction_adv_le {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
-    {ε_key : ℕ → ℕ → ℝ≥0}
-    (hkey : Game.IndistinguishableWithin
+private theorem moduleLWE_concrete_adv_le
+    {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    {noise₁ : (κ : ℕ) → ProbComp (Fin (d κ) → Fin (n κ) → ZMod (q κ))}
+    {noise₂ : (κ : ℕ) → ProbComp (Fin (m κ) → Fin (n κ) → ZMod (q κ))}
+    {ε : ℕ → ℕ → ℝ≥0} {sampleLen : ℕ → ℕ}
+    (hEns : Game.IndistinguishableWithin
       (fun (W : Crypto.Distinguisher) κ =>
-        distinguishingGame (ModuleLWE.realEnsemble (fun k => (P k).k) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q)
-          (fun k => cbdLaw (P k).k (P k).n (P k).q (P k).η₁)
-          (fun k => cbdLaw (P k).k (P k).n (P k).q (P k).η₁) κ) (W κ))
+        distinguishingGame (ModuleLWE.realEnsemble m d n q
+          (fun k => ProbComp.eval (noise₁ k)) (fun k => ProbComp.eval (noise₂ k)) κ) (W κ))
       (fun (W : Crypto.Distinguisher) κ =>
-        distinguishingGame (ModuleLWE.uniformEnsemble (fun k => (P k).k) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q) κ) (W κ))
-      (Game.WithinTimeUpTo encBool (fun k => mlweSampleLen (P k).k (P k).k (P k).n (P k).q))
-      ε_key)
-    {C0 D0 C1 D1 : ℕ}
-    (hk0 : ∀ κ r A, Encryption.AdversaryWithinTime encBits (fun k => kpkePkLen (P k))
-      (fun k => ctLength (P k)) κ r A → Game.WithinTimeUpTo encBool
-        (fun k => mlweSampleLen (P k).k (P k).k (P k).n (P k).q) κ
-        (C0 * (κ + mlweSampleLen (P κ).k (P κ).k (P κ).n (P κ).q +
-          kpkePkLen (P κ) + r.1 + r.2 + 1) ^ D0) (concreteKeyReduction P A false))
-    (hk1 : ∀ κ r A, Encryption.AdversaryWithinTime encBits (fun k => kpkePkLen (P k))
-      (fun k => ctLength (P k)) κ r A → Game.WithinTimeUpTo encBool
-        (fun k => mlweSampleLen (P k).k (P k).k (P k).n (P k).q) κ
-        (C1 * (κ + mlweSampleLen (P κ).k (P κ).k (P κ).n (P κ).q +
-          kpkePkLen (P κ) + r.1 + r.2 + 1) ^ D1) (concreteKeyReduction P A true))
-    (κ : ℕ) (r : ℕ × ℕ) (A : Encryption.WordAdversary)
-    (hA : Encryption.AdversaryWithinTime encBits (fun k => kpkePkLen (P k))
-      (fun k => ctLength (P k)) κ r A) (b : Bool) :
-    ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-      (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-      (mlweKeyReduction (P κ) (concreteWordAdversary P A κ) b) ≤
-    ε_key κ (max C0 C1 * (κ + mlweSampleLen (P κ).k (P κ).k (P κ).n (P κ).q +
-      kpkePkLen (P κ) + r.1 + r.2 + 1) ^ max D0 D1) := by
-  have heq : ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-      (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-      (mlweKeyReduction (P κ) (concreteWordAdversary P A κ) b) =
+        distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (W κ))
+      (Game.WithinTimeUpTo encBool sampleLen) ε)
+    {concRed : Crypto.Distinguisher} {targetRed : ModuleLWE.Distinguisher m d n q}
+    (κ t : ℕ)
+    (heval : ∀ M v, ProbComp.eval (concRed κ (ModuleLWE.encodeSample (M, v))) =
+      ProbComp.eval (targetRed κ M v))
+    (ht : Game.WithinTimeUpTo encBool sampleLen κ t concRed) :
+    ModuleLWE.advantage (ProbComp.eval (noise₁ κ)) (ProbComp.eval (noise₂ κ)) (targetRed κ) ≤
+      ε κ t := by
+  have heq : ModuleLWE.advantage (ProbComp.eval (noise₁ κ)) (ProbComp.eval (noise₂ κ))
+      (targetRed κ) =
       Game.advantage
-        (distinguishingGame (ModuleLWE.realEnsemble (fun k => (P k).k) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q)
-          (fun k => cbdLaw (P k).k (P k).n (P k).q (P k).η₁)
-          (fun k => cbdLaw (P k).k (P k).n (P k).q (P k).η₁) κ)
-          (concreteKeyReduction P A b κ))
-        (distinguishingGame (ModuleLWE.uniformEnsemble (fun k => (P k).k) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q) κ)
-          (concreteKeyReduction P A b κ)) := by
+        (distinguishingGame (ModuleLWE.realEnsemble m d n q
+          (fun k => ProbComp.eval (noise₁ k)) (fun k => ProbComp.eval (noise₂ k)) κ)
+          (concRed κ))
+        (distinguishingGame (ModuleLWE.uniformEnsemble m d n q κ) (concRed κ)) := by
     rw [ModuleLWE.distinguishingGame_realEnsemble, ModuleLWE.distinguishingGame_uniformEnsemble]
     simp only [ModuleLWE.advantage, ModuleLWE.realGame, ModuleLWE.randomGame,
       ModuleLWE.eval_realExperiment, ModuleLWE.eval_randomExperiment,
-      ModuleLWE.Distinguisher.ofWords, eval_concreteKeyReduction, eval_sampleVecCBD]
-  rw [heq]
-  cases b
-  · exact hkey κ _ _ (withinTimeUpTo_mono (hk0 κ r A hA) (Nat.mul_le_mul (le_max_left _ _)
-      (Nat.pow_le_pow_right (by omega) (le_max_left _ _))))
-  · exact hkey κ _ _ (withinTimeUpTo_mono (hk1 κ r A hA) (Nat.mul_le_mul (le_max_right _ _)
-      (Nat.pow_le_pow_right (by omega) (le_max_right _ _))))
+      ModuleLWE.Distinguisher.ofWords, heval]
+  exact heq ▸ hEns κ t concRed ht
 
-private theorem ciphertextReduction_adv_le {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
-    {ε_ct : ℕ → ℕ → ℝ≥0}
-    (hct : Game.IndistinguishableWithin
-      (fun (W : Crypto.Distinguisher) κ =>
-        distinguishingGame (ModuleLWE.realEnsemble (fun k => (P k).k + 1) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q)
-          (fun k => cbdLaw (P k).k (P k).n (P k).q (P k).η₁)
-          (fun k => cbdLaw ((P k).k + 1) (P k).n (P k).q (P k).η₂) κ) (W κ))
-      (fun (W : Crypto.Distinguisher) κ =>
-        distinguishingGame (ModuleLWE.uniformEnsemble (fun k => (P k).k + 1) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q) κ) (W κ))
-      (Game.WithinTimeUpTo encBool (fun k => mlweSampleLen ((P k).k + 1) (P k).k (P k).n (P k).q))
-      ε_ct)
-    {C0 D0 C1 D1 : ℕ}
-    (hc0 : ∀ κ r A, Encryption.AdversaryWithinTime encBits (fun k => kpkePkLen (P k))
-      (fun k => ctLength (P k)) κ r A → Game.WithinTimeUpTo encBool
-        (fun k => mlweSampleLen ((P k).k + 1) (P k).k (P k).n (P k).q) κ
-        (C0 * (κ + mlweSampleLen ((P κ).k + 1) (P κ).k (P κ).n (P κ).q +
-          kpkePkLen (P κ) + r.1 + r.2 + 1) ^ D0) (concreteCiphertextReduction P A false))
-    (hc1 : ∀ κ r A, Encryption.AdversaryWithinTime encBits (fun k => kpkePkLen (P k))
-      (fun k => ctLength (P k)) κ r A → Game.WithinTimeUpTo encBool
-        (fun k => mlweSampleLen ((P k).k + 1) (P k).k (P k).n (P k).q) κ
-        (C1 * (κ + mlweSampleLen ((P κ).k + 1) (P κ).k (P κ).n (P κ).q +
-          kpkePkLen (P κ) + r.1 + r.2 + 1) ^ D1) (concreteCiphertextReduction P A true))
-    (κ : ℕ) (r : ℕ × ℕ) (A : Encryption.WordAdversary)
-    (hA : Encryption.AdversaryWithinTime encBits (fun k => kpkePkLen (P k))
-      (fun k => ctLength (P k)) κ r A) (b : Bool) :
-    ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-      (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
-      (mlweReduction (P κ) (concreteWordAdversary P A κ) b) ≤
-    ε_ct κ (max C0 C1 * (κ + mlweSampleLen ((P κ).k + 1) (P κ).k (P κ).n (P κ).q +
-      kpkePkLen (P κ) + r.1 + r.2 + 1) ^ max D0 D1) := by
-  have heq : ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
-      (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
-      (mlweReduction (P κ) (concreteWordAdversary P A κ) b) =
-      Game.advantage
-        (distinguishingGame (ModuleLWE.realEnsemble (fun k => (P k).k + 1) (fun k => (P k).k)
-          (fun k => (P k).n) (fun k => (P k).q)
-          (fun k => cbdLaw (P k).k (P k).n (P k).q (P k).η₁)
-          (fun k => cbdLaw ((P k).k + 1) (P k).n (P k).q (P k).η₂) κ)
-          (concreteCiphertextReduction P A b κ))
-        (distinguishingGame (ModuleLWE.uniformEnsemble (fun k => (P k).k + 1)
-          (fun k => (P k).k) (fun k => (P k).n) (fun k => (P k).q) κ)
-          (concreteCiphertextReduction P A b κ)) := by
-    rw [ModuleLWE.distinguishingGame_realEnsemble, ModuleLWE.distinguishingGame_uniformEnsemble]
-    simp only [ModuleLWE.advantage, ModuleLWE.realGame, ModuleLWE.randomGame,
-      ModuleLWE.eval_realExperiment, ModuleLWE.eval_randomExperiment,
-      ModuleLWE.Distinguisher.ofWords, eval_concreteCiphertextReduction, eval_sampleVecCBD]
-  rw [heq]
-  cases b
-  · exact hct κ _ _ (withinTimeUpTo_mono (hc0 κ r A hA) (Nat.mul_le_mul (le_max_left _ _)
-      (Nat.pow_le_pow_right (by omega) (le_max_left _ _))))
-  · exact hct κ _ _ (withinTimeUpTo_mono (hc1 κ r A hA) (Nat.mul_le_mul (le_max_right _ _)
-      (Nat.pow_le_pow_right (by omega) (le_max_right _ _))))
+/-- **Finite step-only IND-CPA transfer for ideal-coin K-PKE (`kpke P`)** from pointwise
+`WithinTimeUpTo` decision Module-LWE premises at shapes `k × k` (`ε_key`) and `(k + 1) × k`
+(`ε_ct`).
 
-/-- **Concrete `(t, ε)` IND-CPA security of ideal-coin K-PKE (`kpke P`)** via
-`Game.IndistinguishableWithin`, against concrete `WithinTimeUpTo` decision Module-LWE at shapes
-`k × k` (`ε_key`) and `(k + 1) × k` (`ε_ct`). -/
-theorem indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin {P : ℕ → Params}
+**Not concrete computational security (`#5285`, `#11120`):** `WithinTimeUpTo` and
+`AdversaryWithinTime` leave finite control (`states`, `tapes`, and program description size)
+unbounded, so hardwired lookup tries force `ε_key, ε_ct > 1 / 2` and a trivial `> 1` bound at
+cryptographically meaningful parameters. For uniform asymptotic security, see
+`MLKEM.indCPA_kpkeIdealCoins_of_decisionModuleLWEWith`. -/
+theorem indCPAWithin_kpkeIdealCoins_of_withinTimeUpTo_step {P : ℕ → Params}
     [∀ κ, NeZero (P κ).q] {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
     (hP : ComputableInPolyTime P encUnary encParams)
     (hkey : Game.IndistinguishableWithin
@@ -1666,50 +1217,58 @@ theorem indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin {P : ℕ → Para
           ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ +
             (2 * ε_key κ t_key + 2 * ε_ct κ t_ct) +
           ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ) := by
+  simp only [← eval_sampleVecCBD] at hkey hct
   obtain ⟨Ck0, Dk0, hk0⟩ := withinTimeUpTo_concreteKeyReduction hP false
   obtain ⟨Ck1, Dk1, hk1⟩ := withinTimeUpTo_concreteKeyReduction hP true
   obtain ⟨Cc0, Dc0, hc0⟩ := withinTimeUpTo_concreteCiphertextReduction hP false
   obtain ⟨Cc1, Dc1, hc1⟩ := withinTimeUpTo_concreteCiphertextReduction hP true
   refine ⟨max Ck0 Ck1, max Dk0 Dk1, max Cc0 Cc1, max Dc0 Dc1, fun κ r A hA => ?_⟩
-  have hk0' := keyReduction_adv_le hkey hk0 hk1 κ r A hA false
-  have hk1' := keyReduction_adv_le hkey hk0 hk1 κ r A hA true
-  have hc0' := ciphertextReduction_adv_le hct hc0 hc1 κ r A hA false
-  have hc1' := ciphertextReduction_adv_le hct hc0 hc1 κ r A hA true
-  refine (advantage_gameOn_concrete_le P A κ).trans ?_
-  have hk0'' := hk0'; have hk1'' := hk1'
-  have hc0'' := hc0'; have hc1'' := hc1'
-  refine (add_le_add (add_le_add le_rfl (add_le_add (add_le_add hk0'' hc0'')
-    (add_le_add hk1'' hc1''))) le_rfl).trans_eq ?_
+  have hk_adv (b : Bool) :
+      ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
+        (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
+        (keyReduction P A b κ) ≤
+      ε_key κ (max Ck0 Ck1 * (κ + mlweSampleLen (P κ).k (P κ).k (P κ).n (P κ).q +
+        kpkePkLen (P κ) + r.1 + r.2 + 1) ^ max Dk0 Dk1) :=
+    moduleLWE_concrete_adv_le hkey κ _ (eval_concreteKeyReduction P A b κ) (by
+      cases b
+      · exact withinTimeUpTo_mono (hk0 κ r A hA) (Nat.mul_le_mul (le_max_left _ _)
+          (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
+      · exact withinTimeUpTo_mono (hk1 κ r A hA) (Nat.mul_le_mul (le_max_right _ _)
+          (Nat.pow_le_pow_right (by omega) (le_max_right _ _))))
+  have hc_adv (b : Bool) :
+      ModuleLWE.advantage (ProbComp.eval (sampleVecCBD (P κ).k (P κ).n (P κ).q (P κ).η₁))
+        (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
+        (ciphertextReduction P A b κ) ≤
+      ε_ct κ (max Cc0 Cc1 * (κ + mlweSampleLen ((P κ).k + 1) (P κ).k (P κ).n (P κ).q +
+        kpkePkLen (P κ) + r.1 + r.2 + 1) ^ max Dc0 Dc1) :=
+    moduleLWE_concrete_adv_le hct κ _ (eval_concreteCiphertextReduction P A b κ) (by
+      cases b
+      · exact withinTimeUpTo_mono (hc0 κ r A hA) (Nat.mul_le_mul (le_max_left _ _)
+          (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
+      · exact withinTimeUpTo_mono (hc1 κ r A hA) (Nat.mul_le_mul (le_max_right _ _)
+          (Nat.pow_le_pow_right (by omega) (le_max_right _ _))))
+  refine (advantage_gameOn_le P A κ).trans ?_
+  have hk0' := hk_adv false; have hk1' := hk_adv true
+  have hc0' := hc_adv false; have hc1' := hc_adv true
+  refine (add_le_add (add_le_add le_rfl (add_le_add (add_le_add hk0' hc0')
+    (add_le_add hk1' hc1'))) le_rfl).trans_eq ?_
   push_cast; ring
 
 /-! ### Joint `(t, q)` bounds for the PRF reductions and PRF-expanded K-PKE -/
 
-private def concreteQueryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
-    WordOracleComp Unit (ℕ × List Bool) :=
-  (fun reply => (state.1 + 1, state.2 ++ reply)) <$>
-    (List.take (width state.1) <$> ProbOracleComp.query ((), nonceWord P state.1))
-
-private def concreteQueryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) :
-    WordOracleComp Unit (List Bool) :=
-  Prod.snd <$> OracleComp.iterate count (concreteQueryNoiseStep P width) (0, [])
-
-private theorem isQueryBounded_concreteQueryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) :
-    (concreteQueryNoise P count width).IsQueryBounded count := by
+private theorem isQueryBounded_queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) :
+    (queryNoise P count width).IsQueryBounded count := by
   have hstep : ∀ st : ℕ × List Bool,
-      ProbOracleComp.IsQueryBounded (concreteQueryNoiseStep P width st) 1 := fun st => by
-    unfold concreteQueryNoiseStep
+      ProbOracleComp.IsQueryBounded (queryNoiseStep P width st) 1 := fun st => by
+    unfold queryNoiseStep
     have hq : ProbOracleComp.IsQueryBounded
         (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), nonceWord P st.1)) 1 :=
       ProbOracleComp.IsQueryBounded.query _
-    have htake : ProbOracleComp.IsQueryBounded
-        (List.take (width st.1) <$> ProbOracleComp.query
-          (spec := fun _ : Unit × List Bool => List Bool) ((), nonceWord P st.1)) 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr hq
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr htake
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq)
   have hloop : ∀ m (st : ℕ × List Bool),
-      ProbOracleComp.IsQueryBounded
-        (OracleComp.iterate m (concreteQueryNoiseStep P width) st) m := by
+      ProbOracleComp.IsQueryBounded (OracleComp.iterate m (queryNoiseStep P width) st) m := by
     intro m
     induction m with
     | zero => intro st; exact OracleComp.IsCostBounded.pure _ 0
@@ -1717,100 +1276,68 @@ private theorem isQueryBounded_concreteQueryNoise (P : Params) (count : ℕ) (wi
       intro st
       rw [OracleComp.iterate_succ]
       simpa only [] using (ih st).bind fun x => hstep x
-  unfold concreteQueryNoise
+  unfold queryNoise
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hloop count (0, []))
 
-private theorem run_concreteQueryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ)
-    (oracle : List Bool → List Bool) :
-    (concreteQueryNoise P count width).run (fun request => pure (oracle request.2)) =
-      pure ((List.range count).flatMap fun N => (oracle (nonceWord P N)).take (width N)) := by
-  have hloop (m : ℕ) :
-      ProbOracleComp.run (OracleComp.iterate m (concreteQueryNoiseStep P width) (0, []))
-        (fun request => pure (oracle request.2)) =
-        pure (m, (List.range m).flatMap fun N => (oracle (nonceWord P N)).take (width N)) := by
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [OracleComp.iterate_succ, ProbOracleComp.run_bind, ih, pure_bind]
-      simp [concreteQueryNoiseStep, List.range_succ, List.flatMap_append]
-  simp only [concreteQueryNoise, ProbOracleComp.run_map, hloop, map_pure]
+private theorem nested_poly2_arith (B c1 d1 c2 d2 x lin1 lin2 K1 K2 : ℕ)
+    (hB : 1 ≤ B) (hx : x + 1 ≤ B) (hl1 : lin1 ≤ K1 * B) (hl2 : lin2 ≤ K2 * B) :
+    let D := max 1 (max d1 (max 1 d1 * d2))
+    let P := c1 * (x + 1) ^ d1
+    2 * P + c2 * (P + lin1) ^ d2 + lin2 ≤ (2 * c1 + c2 * (c1 + K1) ^ d2 + K2) * B ^ D := by
+  intro D P
+  have hP1 : P ≤ c1 * 1 ^ d1 * B ^ D :=
+    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) (by simpa using hx)
+  have hPm : P ≤ c1 * 1 ^ d1 * B ^ max 1 d1 :=
+    mul_pow_le_lin hB (le_max_right 1 d1) (by simpa using hx)
+  have hB1 := Nat.le_self_pow (by omega : max 1 d1 ≠ 0) B
+  have hBD : B ≤ B ^ D := Nat.le_self_pow (by dsimp only [D]; omega) B
+  have harg : P + lin1 ≤ (c1 + K1) * B ^ max 1 d1 := by
+    calc P + lin1 ≤ c1 * 1 ^ d1 * B ^ max 1 d1 + K1 * B := add_le_add hPm hl1
+      _ ≤ c1 * B ^ max 1 d1 + K1 * B ^ max 1 d1 := by
+        simp only [one_pow, mul_one]; gcongr
+      _ = (c1 + K1) * B ^ max 1 d1 := by ring
+  have hC : c2 * (P + lin1) ^ d2 ≤ c2 * (c1 + K1) ^ d2 * B ^ D :=
+    mul_pow_le_scale hB (le_trans (le_max_right _ _) (le_max_right _ _)) harg
+  have hL2 : lin2 ≤ K2 * B ^ D := hl2.trans (Nat.mul_le_mul_left K2 hBD)
+  calc 2 * P + c2 * (P + lin1) ^ d2 + lin2
+      ≤ 2 * (c1 * 1 ^ d1 * B ^ D) + c2 * (c1 + K1) ^ d2 * B ^ D + K2 * B ^ D :=
+        add_le_add (add_le_add (Nat.mul_le_mul_left 2 hP1) hC) hL2
+    _ = _ := by simp only [one_pow, mul_one]; ring
 
-private theorem run_concreteQueryNoise_prfOracle (P : Params)
-    (F : List Bool → List Bool → List Bool) (key : List Bool) (count : ℕ) (width : ℕ → ℕ) :
-    (concreteQueryNoise P count width).run
-        (fun request => pure (prfOracle F (nonceLen P) key request.2)) =
-      pure (expandNoise P F key count width) := by
-  rw [run_concreteQueryNoise]
-  simp [expandNoise, prfOracle]
-
-private theorem isOraclePPTOn_concreteQueryNoise {α : Type} {input : α ↪ List Bool}
-    {P : α → Params} {count : α → ℕ} {width : α → ℕ → ℕ} {bound : α → ℕ}
-    (hP : ComputableInPolyTime P input encParams)
-    (hcount : ComputableInPolyTime count input encUnary)
-    (hwidth : ComputableInPolyTime (fun p : α × ℕ => width p.1 p.2)
-      (encProd input encUnary) encUnary)
-    (hbound : ComputableInPolyTime bound input encUnary) (hle : ∀ a N, width a N ≤ bound a) :
-    IsOraclePPTOn input encBits (fun a => concreteQueryNoise (P a) (count a) (width a)) := by
-  unfold concreteQueryNoise
-  let S := encProd encUnary encBits
-  have hstep : IsOraclePPTOn (encProd input S) S
-      (fun pair : α × (ℕ × List Bool) =>
-        concreteQueryNoiseStep (P pair.1) (width pair.1) pair.2) := by
-    unfold concreteQueryNoiseStep
-    exact (IsOraclePPTOn.query_take ()
-      (ComputableInPolyTime.nonceWord (hP.comp (ComputableInPolyTime.fst input S))
-        (by fun_prop : ComputableInPolyTime (fun pair : α × (ℕ × List Bool) => pair.2.1)
-          (encProd input S) encUnary))
-      (hwidth.comp (g := fun pair : α × (ℕ × List Bool) => (pair.1, pair.2.1))
-        (by fun_prop))).map_with
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (α × (ℕ × List Bool)) × List Bool => (p.1.2.1 + 1, p.1.2.2 ++ p.2))
-        (encProd (encProd input S) encBits) S)
-  refine (IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const (0, [])) hstep
-    (((PolyBounded.const 2).mul hbound.polyBounded).add (.const 4)) fun a ⟨N, acc⟩ next hnext =>
-      ?_).map (ComputableInPolyTime.snd encUnary encBits)
-  obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  have htake : (List.take (width a N) raw).length ≤ bound a :=
-    (List.length_take ..).trans_le ((min_le_left _ _).trans (hle a N))
-  simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply,
-    List.length_append]
-  omega
-
-private theorem queryNoise_retained_arith (cF dF cQ dQ cM dM lenE x1 B0 : ℕ)
-    (hE : lenE + 1 ≤ 2 * B0) (hx1 : x1 + 1 ≤ B0) :
-    let D := max 1 (max dF (max dQ (max 1 dQ * dM)))
-    2 * (3 * lenE + 2 + (2 * (cF * (lenE + 1) ^ dF) + cQ * (x1 + 1) ^ dQ + 4)) +
-      cM * (2 * lenE + 1 + cQ * (x1 + 1) ^ dQ + 1) ^ dM + 4 ≤
-      (28 + 4 * cF * 2 ^ dF + 2 * cQ + cM * (4 + cQ) ^ dM) * B0 ^ D := by
-  intro D
-  have hB : 1 ≤ B0 := by omega
-  have hF : cF * (lenE + 1) ^ dF ≤ cF * 2 ^ dF * B0 ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) hE
-  have hQ : cQ * (x1 + 1) ^ dQ ≤ cQ * 1 ^ dQ * B0 ^ D :=
+private theorem nested_poly3_arith (B c1 d1 c2 d2 c3 d3 m1 m2 mArg x1 x2 arg out Karg Kout : ℕ)
+    (hB : 1 ≤ B) (hx1 : x1 + 1 ≤ 2 * B) (hx2 : x2 + 1 ≤ B)
+    (harg : arg ≤ Karg * B) (hout : out ≤ Kout * B) :
+    let D := max 1 (max d1 (max d2 (max 1 d2 * d3)))
+    let T1 := c1 * (x1 + 1) ^ d1
+    let T2 := c2 * (x2 + 1) ^ d2
+    out + m1 * T1 + m2 * T2 + c3 * (mArg * T2 + arg) ^ d3 ≤
+      (Kout + m1 * c1 * 2 ^ d1 + m2 * c2 + c3 * (mArg * c2 + Karg) ^ d3) * B ^ D := by
+  intro D T1 T2
+  have hT1 : T1 ≤ c1 * 2 ^ d1 * B ^ D :=
+    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) hx1
+  have hT2 : T2 ≤ c2 * 1 ^ d2 * B ^ D :=
     mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _)))
-      (by simpa using hx1)
-  have hB1 := Nat.le_self_pow (by omega : max 1 dQ ≠ 0) B0
-  have hQm : cQ * (x1 + 1) ^ dQ ≤ cQ * 1 ^ dQ * B0 ^ max 1 dQ :=
-    mul_pow_le_lin hB (le_max_right 1 dQ) (by simpa using hx1)
-  have hE2 : 2 * lenE + 2 ≤ 4 * B0 ^ max 1 dQ :=
-    (Nat.mul_le_mul_left 2 hE).trans (by rw [← mul_assoc]; exact Nat.mul_le_mul_left 4 hB1)
-  have harg : 2 * lenE + 1 + cQ * (x1 + 1) ^ dQ + 1 ≤ (4 + cQ) * B0 ^ max 1 dQ := by
-    calc _ = (2 * lenE + 2) + cQ * (x1 + 1) ^ dQ := by ring
-      _ ≤ 4 * B0 ^ max 1 dQ + cQ * 1 ^ dQ * B0 ^ max 1 dQ := add_le_add hE2 hQm
-      _ = (4 + cQ) * B0 ^ max 1 dQ := by simp [one_pow]; ring
-  have hM : cM * (2 * lenE + 1 + cQ * (x1 + 1) ^ dQ + 1) ^ dM ≤ cM * (4 + cQ) ^ dM * B0 ^ D :=
+      (by simpa using hx2)
+  have hB1 := Nat.le_self_pow (by omega : max 1 d2 ≠ 0) B
+  have hBD : B ≤ B ^ D := Nat.le_self_pow (by dsimp only [D]; omega) B
+  have hT2m : T2 ≤ c2 * 1 ^ d2 * B ^ max 1 d2 :=
+    mul_pow_le_lin hB (le_max_right 1 d2) (by simpa using hx2)
+  have ha : mArg * T2 + arg ≤ (mArg * c2 + Karg) * B ^ max 1 d2 := by
+    calc mArg * T2 + arg ≤ mArg * (c2 * 1 ^ d2 * B ^ max 1 d2) + Karg * B :=
+        add_le_add (Nat.mul_le_mul_left mArg hT2m) harg
+      _ ≤ mArg * (c2 * B ^ max 1 d2) + Karg * B ^ max 1 d2 := by
+        simp only [one_pow, mul_one]; gcongr
+      _ = (mArg * c2 + Karg) * B ^ max 1 d2 := by ring
+  have hT3 : c3 * (mArg * T2 + arg) ^ d3 ≤ c3 * (mArg * c2 + Karg) ^ d3 * B ^ D :=
     mul_pow_le_scale hB
-      (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _))) harg
-  have hBD : B0 ≤ B0 ^ D := Nat.le_self_pow (by dsimp only [D]; omega) B0
-  have hlin : 2 * (3 * lenE + 2 + 4) + 4 ≤ 28 * B0 ^ D := by omega
-  calc _ = (2 * (3 * lenE + 2 + 4) + 4) + 4 * (cF * (lenE + 1) ^ dF) + 2 * (cQ * (x1 + 1) ^ dQ) +
-        cM * (2 * lenE + 1 + cQ * (x1 + 1) ^ dQ + 1) ^ dM := by ring
-    _ ≤ 28 * B0 ^ D + 4 * (cF * 2 ^ dF * B0 ^ D) + 2 * (cQ * 1 ^ dQ * B0 ^ D) +
-        cM * (4 + cQ) ^ dM * B0 ^ D :=
-        add_le_add (add_le_add (add_le_add hlin (Nat.mul_le_mul_left 4 hF))
-          (Nat.mul_le_mul_left 2 hQ)) hM
-    _ = _ := by simp [one_pow]; ring
+      (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _))) ha
+  have hO : out ≤ Kout * B ^ D := hout.trans (Nat.mul_le_mul_left Kout hBD)
+  calc out + m1 * T1 + m2 * T2 + c3 * (mArg * T2 + arg) ^ d3
+      ≤ Kout * B ^ D + m1 * (c1 * 2 ^ d1 * B ^ D) + m2 * (c2 * 1 ^ d2 * B ^ D) +
+          c3 * (mArg * c2 + Karg) ^ d3 * B ^ D :=
+        add_le_add (add_le_add (add_le_add hO (Nat.mul_le_mul_left m1 hT1))
+          (Nat.mul_le_mul_left m2 hT2)) hT3
+    _ = _ := by simp only [one_pow, mul_one]; ring
 
 private theorem queryNoise_retained {P : ℕ → Params}
     (hP : ComputableInPolyTime P encUnary encParams)
@@ -1825,10 +1352,10 @@ private theorem queryNoise_retained {P : ℕ → Params}
       ComputesOracleInTimeOn (encProd encUnary frame) (encProd frame encBits)
         (fun x => c * (x.1 + (frame x.2).length + 1) ^ d)
         (fun x => (fun bits => (x.2, bits)) <$>
-          concreteQueryNoise (P x.1) (count x.1) (width x.1)) := by
+          queryNoise (P x.1) (count x.1) (width x.1)) := by
   have hQ : IsOraclePPTOn encUnary encBits
-      (fun k => concreteQueryNoise (P k) (count k) (width k)) :=
-    isOraclePPTOn_concreteQueryNoise hP hcount hwidth hbound hle
+      (fun k => queryNoise (P k) (count k) (width k)) :=
+    isOraclePPTOn_queryNoise hP hcount hwidth hbound hle
   obtain ⟨tQ, htQ, hcompQ⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hQ
   obtain ⟨cQ, dQ, hQL⟩ := htQ.exists_le
   obtain ⟨cF, dF, hFst⟩ := computableInPolyTime_exists_timeAndSpace
@@ -1836,13 +1363,13 @@ private theorem queryNoise_retained {P : ℕ → Params}
   obtain ⟨cM, dM, hPost⟩ := computableInPolyTime_exists_timeAndSpace
     (by polytime : ComputableInPolyTime (fun p : (ℕ × σ) × List Bool => (p.1.2, p.2))
       (encProd (encProd encUnary frame) encBits) (encProd frame encBits))
-  have hQ2 := Encryption.computesOracleInTimeOn_keep_input (hcompQ.preprocess hFst)
+  have hQ2 := ComputesOracleInTimeOn.keep_input (hcompQ.preprocess hFst)
   have hQ3 : ComputesOracleInTimeOn (encProd encUnary frame) (encProd frame encBits)
       (fun x => 2 * (3 * (encProd encUnary frame x).length + 2 +
           (2 * (cF * ((encProd encUnary frame x).length + 1) ^ dF) + cQ * (x.1 + 1) ^ dQ + 4)) +
         cM * (2 * (encProd encUnary frame x).length + 1 + cQ * (x.1 + 1) ^ dQ + 1) ^ dM + 4)
       (fun x => (fun bits => (x.2, bits)) <$>
-        concreteQueryNoise (P x.1) (count x.1) (width x.1)) := by
+        queryNoise (P x.1) (count x.1) (width x.1)) := by
     refine ((hQ2.map hPost (tf' := fun x =>
         cM * (2 * (encProd encUnary frame x).length + 1 + cQ * (x.1 + 1) ^ dQ + 1) ^ dM)
       fun x State oracle s s' z hz => ?_).mono fun x => ?_).congr fun x _ _ _ => by
@@ -1860,10 +1387,15 @@ private theorem queryNoise_retained {P : ℕ → Params}
       rw [hlen]; gcongr
     · have htQ1 : tQ x.1 ≤ cQ * (x.1 + 1) ^ dQ := by simpa [encUnary_apply] using hQL x.1
       gcongr
-  refine ⟨28 + 4 * cF * 2 ^ dF + 2 * cQ + cM * (4 + cQ) ^ dM,
+  refine ⟨28 + 4 * cF * 2 ^ dF + 2 * cQ + cM * (1 * cQ + 4) ^ dM,
       max 1 (max dF (max dQ (max 1 dQ * dM))), hQ3.mono fun x => ?_⟩
-  exact queryNoise_retained_arith cF dF cQ dQ cM dM (encProd encUnary frame x).length x.1
-    (x.1 + (frame x.2).length + 1) (by enc_len) (by omega)
+  let lenE := (encProd encUnary frame x).length
+  let B0 := x.1 + (frame x.2).length + 1
+  have hE : lenE + 1 ≤ 2 * B0 := by dsimp only [lenE, B0]; enc_len
+  have hpoly := nested_poly3_arith B0 cF dF cQ dQ cM dM 4 2 1 lenE x.1 (2 * lenE + 2)
+    (6 * lenE + 16) 4 28 (by dsimp only [B0]; omega) hE (by dsimp only [B0]; omega)
+    (by dsimp only [B0]; omega) (by dsimp only [B0]; omega)
+  exact le_trans (le_of_eq (by dsimp only [lenE]; ring)) hpoly
 
 private theorem encPRF_yes_step {P : ℕ → Params}
     (hP : ComputableInPolyTime P encUnary encParams) (b : Bool) :
@@ -1877,10 +1409,9 @@ private theorem encPRF_yes_step {P : ℕ → Params}
           encBool
           (fun z =>
             let chL := (Encryption.encChoiceOut encBits z.1.2).length
-            let t2M := if z.1.1.1 = κ ∧ chL ≤ r.1
-              then r.2 else Encryption.mono2D (T₂ z.1.1.1) chL (ctLength (P z.1.1.1))
             c * ((encProd (encProd (encProd encUnary encBits)
-              (Encryption.encChoiceOut encBits)) encBits z).length + 1) ^ d + t2M + 1)
+              (Encryption.encChoiceOut encBits)) encBits z).length + 1) ^ d +
+              mlweGuessTime T₂ P κ r z.1.1.1 chL + 1)
           (fun z => A.guess z.1.1.1 (Encryption.ChoiceOut.state z.1.2)
             (encDetWord (P z.1.1.1) z.1.1.2
               (if b then Encryption.ChoiceOut.msg₁ z.1.2
@@ -1913,31 +1444,20 @@ private theorem encPRF_yes_step {P : ℕ → Params}
   obtain ⟨cD, dD, hDT⟩ := computableInPolyTime_exists_timeAndSpace hDet
   refine ⟨2 * cD + 5, dD, fun κ r A T₂ hT₂ hGuess => ?_⟩
   refine (hGuess.preprocess hDT).mono fun z => ?_
-  have hst := encChoiceOut_state_length_le_bits z.1.2
   have hct : (encDetWord (P z.1.1.1) z.1.1.2 (if b then Encryption.ChoiceOut.msg₁ z.1.2
       else Encryption.ChoiceOut.msg₀ z.1.2) z.2).length ≤
       ctLength (P z.1.1.1) := length_encDetWord_le ..
+  have ht2 := le_mlweGuessTime hT₂ (Encryption.encChoiceOut_state_length_le encBits z.1.2) hct
   have hpow1 : 1 ≤ ((Z z).length + 1) ^ dD := Nat.one_le_pow dD _ (by omega)
-  by_cases hκ : z.1.1.1 = κ ∧ (Encryption.encChoiceOut encBits z.1.2).length ≤ r.1
-  · rcases hκ with ⟨rfl, hch⟩
-    simp only [hch, and_self, ite_true]
-    have hT := hT₂ _ (hst.trans hch) _ hct
-    dsimp only [Z] at hpow1 ⊢
-    rw [Nat.add_mul, mul_assoc]
-    omega
-  · simp only [hκ, ite_false]
-    have hm := (Encryption.le_mono2D (T₂ z.1.1.1) _ _).trans
-      (Encryption.mono2D_mono (T₂ z.1.1.1) hst hct)
-    dsimp only [Z] at hpow1 ⊢
-    rw [Nat.add_mul, mul_assoc]
-    omega
-
+  dsimp only [Z] at hpow1 ⊢
+  rw [Nat.add_mul, mul_assoc]
+  omega
 
 private noncomputable def concreteKeyPRFReduction (P : ℕ → Params)
     (F : List Bool → List Bool → List Bool) (A : Encryption.WordAdversary) (b : Bool) :
     OracleDistinguisher := fun κ _ => do
   let matrix ← ProbOracleComp.sample (sampleMatrixResidues (P κ) κ)
-  let bits ← concreteQueryNoise (P κ) (2 * (P κ).k) fun _ => (P κ).n * (2 * (P κ).η₁)
+  let bits ← queryNoise (P κ) (2 * (P κ).k) fun _ => (P κ).n * (2 * (P κ).η₁)
   let L := (P κ).k * ((P κ).n * (2 * (P κ).η₁))
   let pk := (keyWords (P κ) matrix (bits.take L) (bits.drop L)).1
   ProbOracleComp.sample do
@@ -1957,17 +1477,8 @@ private theorem eval_concreteKeyPRF_tail_eq {P : ℕ → Params} {F : List Bool 
           let r ← BitString.sampleList x.1
           return encDetWord (P x.1) x.2 msg (encNoise (P x.1) F r)) (((κ, pk), pk), choice)
       else pure false) =
-    (ProbComp.eval (A.choose κ pk)).bind fun choice =>
-      ProbComp.eval (if (kpke P).IsMessagePair κ pk (Encryption.ChoiceOut.msg₀ choice)
-          (Encryption.ChoiceOut.msg₁ choice) then
-        (do
-          let r ← BitString.sampleList κ
-          pure (encDetWord (P κ) pk
-            (if b then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice)
-            (encNoise (P κ) F r))) >>= fun ciphertext =>
-          A.guess κ (Encryption.ChoiceOut.state choice) ciphertext
-      else pure false) := by
-  simp only [hpk, ↓reduceIte, ProbComp.eval_bind]
+    ProbComp.eval (afterKeyPRF P F A b κ pk) := by
+  simp only [hpk, ↓reduceIte, afterKeyPRF, ProbComp.eval_bind]
   refine congrArg _ (funext fun choice => ?_)
   by_cases hv : (kpke P).IsMessagePair κ pk (Encryption.ChoiceOut.msg₀ choice)
       (Encryption.ChoiceOut.msg₁ choice)
@@ -1980,52 +1491,16 @@ private theorem eval_concreteKeyPRF_tail_eq {P : ℕ → Params} {F : List Bool 
     simp only [hct, ↓reduceIte]
   · simp only [mlweWordTailAux, hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
 
-private theorem uniformOfFintype_map_concreteCounterWords (P : Params) {count : ℕ}
-    (hcount : count ≤ 2 * P.k + 1) (width : ℕ → ℕ)
-    (hwidth : ∀ N < count, width N ≤ prfLen P) :
-    (PMF.uniformOfFintype (BitString (nonceLen P) → BitString (prfLen P))).map
-        (fun table => (List.range count).flatMap fun N =>
-          (randomFunctionOracle (nonceLen P) table (nonceWord P N)).take (width N)) =
-      BitString.uniformList (∑ N ∈ Finset.range count, width N) := by
-  have hinj : Function.Injective fun i : Fin count =>
-      BitString.ofList (nonceLen P) (nonceWord P i) := fun i j h => by
-    refine Fin.ext (nonceWord_injOn P (Set.mem_Iic.mpr (by omega))
-      (Set.mem_Iic.mpr (by omega)) ?_)
-    rw [← BitString.ofFn_ofList (length_nonceWord P i),
-      ← BitString.ofFn_ofList (length_nonceWord P j)]
-    exact congrArg List.ofFn h
-  have hread := BitString.uniformOfFintype_map_readPrefixes ⟨_, hinj⟩
-    (fun i : Fin count => width i) fun i => hwidth i i.isLt
-  rw [Fin.sum_univ_eq_sum_range (fun i => width i)] at hread
-  rw [← hread]
-  congr 1
-  funext table
-  rw [List.flatMap_def]
-  congr 1
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
-  simp [randomFunctionOracle, length_nonceWord]
-
 private theorem eval_prfRealGame_concreteKeyPRFReduction (P : ℕ → Params) [∀ κ, NeZero (P κ).q]
     (F : List Bool → List Bool → List Bool) (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ) :
     ProbComp.eval (prfRealGame (fun κ => nonceLen (P κ)) F
         (concreteKeyPRFReduction P F A b) κ) =
       ProbComp.eval (prfRealGame (fun κ => nonceLen (P κ)) F (keyPRFReduction P F A b) κ) := by
-  rw [eval_prfRealGame_keyPRFReduction]
-  simp only [prfRealGame, concreteKeyPRFReduction, Encryption.gameOn,
-    Protocols.FujisakiOkamoto.WordPKE.encrypt,
-    show (kpkePRF P F).keyGen κ = keyGenPRFWord (P κ) F κ from rfl,
-    show (kpkePRF P F).coinLen κ = κ from rfl,
-    show (kpkePRF P F).encDet κ =
-      (fun pk m r => encDetWord (P κ) pk m (encNoise (P κ) F r)) from rfl,
-    show (kpkePRF P F).IsMessagePair = (kpke P).IsMessagePair from rfl,
-    keyGenPRFWord, keyNoise, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    run_concreteQueryNoise_prfOracle, pure_bind, ProbComp.eval_bind, PMF.bind_bind,
-    ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList, pmf_norm]
-  rw [PMF.bind_comm]
-  refine Probability.PMF.bind_congr_on_support _ _ _
-    fun matrix hmat => congrArg _ (funext fun seed => ?_)
-  exact eval_concreteKeyPRF_tail_eq (F := F) A b κ
+  simp only [prfRealGame, concreteKeyPRFReduction, keyPRFReduction, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, run_queryNoise_prfOracle, ProbComp.eval_bind]
+  refine congrArg _ (funext fun seed => Probability.PMF.bind_congr_on_support _ _ _
+    fun matrix hmat => ?_)
+  simpa [ProbComp.eval_pure, PMF.pure_bind] using eval_concreteKeyPRF_tail_eq (F := F) A b κ
     (length_pk_keyWords_sampleMatrixResidues (P κ) κ hmat _ _)
 
 private theorem eval_prfIdealGame_concreteKeyPRFReduction (P : ℕ → Params) [∀ κ, NeZero (P κ).q]
@@ -2034,56 +1509,12 @@ private theorem eval_prfIdealGame_concreteKeyPRFReduction (P : ℕ → Params) [
         (concreteKeyPRFReduction P F A b) κ) =
       ProbComp.eval (prfIdealGame (fun κ => nonceLen (P κ)) (fun κ => prfLen (P κ))
         (keyPRFReduction P F A b) κ) := by
-  rw [eval_prfIdealGame_keyPRFReduction]
-  set L := (P κ).k * ((P κ).n * (2 * (P κ).η₁))
-  have htable := uniformOfFintype_map_concreteCounterWords (P κ) (count := 2 * (P κ).k)
-    (by omega) (fun _ => (P κ).n * (2 * (P κ).η₁)) fun _ _ =>
-      Nat.mul_le_mul_left (P κ).n (Nat.mul_le_mul_left 2 (Nat.le_max_left (P κ).η₁ (P κ).η₂))
-  rw [Finset.sum_const, Finset.card_range, smul_eq_mul,
-    show 2 * (P κ).k * ((P κ).n * (2 * (P κ).η₁)) = L + L by simp only [L]; ring] at htable
-  simp only [prfIdealGame, concreteKeyPRFReduction, Encryption.gameOn,
-    Protocols.FujisakiOkamoto.WordPKE.encrypt,
-    show (kpke P).keyGen κ = keyGenWord (P κ) κ from rfl,
-    show (kpkePRF P F).coinLen κ = κ from rfl,
-    show (kpkePRF P F).encDet κ =
-      (fun pk m r => encDetWord (P κ) pk m (encNoise (P κ) F r)) from rfl,
-    show (kpkePRF P F).IsMessagePair = (kpke P).IsMessagePair from rfl,
-    keyGenWord, ProbOracleComp.run_bind, ProbOracleComp.run_sample, run_concreteQueryNoise,
-    pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, BitString.eval_sampleList, pmf_norm]
-  rw [PMF.bind_comm]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun matrix hmat => ?_
-  rw [← BitString.uniformList_bind_split L L, ← htable, PMF.bind_map]
-  refine congrArg _ (funext fun table => ?_)
-  dsimp only [Function.comp_def]
-  exact eval_concreteKeyPRF_tail_eq (F := F) A b κ
+  simp only [prfIdealGame, concreteKeyPRFReduction, keyPRFReduction, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, run_queryNoise, pure_bind, ProbComp.eval_bind]
+  refine congrArg _ (funext fun table => Probability.PMF.bind_congr_on_support _ _ _
+    fun matrix hmat => ?_)
+  simpa [ProbComp.eval_pure, PMF.pure_bind] using eval_concreteKeyPRF_tail_eq (F := F) A b κ
     (length_pk_keyWords_sampleMatrixResidues (P κ) κ hmat _ _)
-
-private theorem afterKeyPRF_arith (cK dK cB dB κ lin pkLen r1 r2 : ℕ) :
-    let B := κ + lin + pkLen + r1 + r2 + 1
-    let D := max 1 (max dK (max 1 dK * dB))
-    2 * (cK * (lin + 1) ^ dK) +
-      cB * (κ + cK * (lin + 1) ^ dK + pkLen + r1 + r2 + 1) ^ dB + 4 ≤
-      (2 * cK + cB * (cK + 2) ^ dB + 5) * B ^ D := by
-  intro B D
-  have hB : 1 ≤ B := by dsimp only [B]; omega
-  have hK1 : cK * (lin + 1) ^ dK ≤ cK * 1 ^ dK * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) (by dsimp only [B]; omega)
-  have hKm : cK * (lin + 1) ^ dK ≤ cK * 1 ^ dK * B ^ max 1 dK :=
-    mul_pow_le_lin hB (le_max_right 1 dK) (by dsimp only [B]; omega)
-  have hB1' := Nat.le_self_pow (by omega : max 1 dK ≠ 0) B
-  have harg : κ + cK * (lin + 1) ^ dK + pkLen + r1 + r2 + 1 ≤ (cK + 2) * B ^ max 1 dK := by
-    have hB2' : κ + pkLen + r1 + r2 + 1 ≤ 2 * B ^ max 1 dK :=
-      (by dsimp only [B]; omega : _ ≤ 2 * B).trans (Nat.mul_le_mul_left 2 hB1')
-    calc _ = (κ + pkLen + r1 + r2 + 1) + cK * (lin + 1) ^ dK := by ring
-      _ ≤ 2 * B ^ max 1 dK + cK * 1 ^ dK * B ^ max 1 dK := add_le_add hB2' hKm
-      _ = (cK + 2) * B ^ max 1 dK := by simp [one_pow]; ring
-  have hB1 : cB * (κ + cK * (lin + 1) ^ dK + pkLen + r1 + r2 + 1) ^ dB ≤
-      cB * (cK + 2) ^ dB * B ^ D :=
-    mul_pow_le_scale hB (le_trans (le_max_right _ _) (le_max_right _ _)) harg
-  have h4 : 4 ≤ 5 * B ^ D := by have := Nat.one_le_pow D B hB; omega
-  calc _ ≤ 2 * (cK * 1 ^ dK * B ^ D) + cB * (cK + 2) ^ dB * B ^ D + 5 * B ^ D :=
-        add_le_add (add_le_add (Nat.mul_le_mul_left 2 hK1) hB1) h4
-    _ = _ := by simp [one_pow]; ring
 
 private theorem afterKeyPRF_pkComp {P : ℕ → Params}
     (hP : ComputableInPolyTime P encUnary encParams) :
@@ -2172,21 +1603,25 @@ private theorem afterKeyPRF_step {P : ℕ → Params}
   obtain ⟨cB, dB, hBody⟩ := computesInTimeOn_mlweWordReduction_body hP b (fun _ pk => pk)
     (ComputableInPolyTime.snd encUnary encBits) encCt hEnc'
   obtain ⟨cK, dK, hKT⟩ := computableInPolyTime_exists_timeAndSpace (afterKeyPRF_pkComp hP)
-  refine ⟨2 * cK + cB * (cK + 2) ^ dB + 5, max 1 (max dK (max 1 dK * dB)), fun κ r A hA => ?_⟩
+  refine ⟨2 * cK + cB * (cK + 1) ^ dB + 4, max 1 (max dK (max 1 dK * dB)), fun κ r A hA => ?_⟩
   rcases hA with ⟨⟨T₁, hT₁, hChoose⟩, ⟨T₂, hT₂, hGuess⟩⟩
   let T (κ' lin : ℕ) :=
-    let t1M := if κ' = κ then r.1
-      else Encryption.mono2D (fun l _ => T₁ κ' l) (kpkePkLen (P κ')) 0
-    let t2M := if κ' = κ then r.2 else Encryption.mono2D (T₂ κ') t1M (ctLength (P κ'))
+    let t1M := mlweChooseTime T₁ P κ r.1 κ'
     2 * (cK * (lin + 1) ^ dK) +
-      cB * (κ' + cK * (lin + 1) ^ dK + kpkePkLen (P κ') + t1M + t2M + 1) ^ dB + 4
+      cB * (κ' + cK * (lin + 1) ^ dK + kpkePkLen (P κ') + t1M +
+        mlweGuessTime T₂ P κ r κ' t1M + 1) ^ dB + 4
   refine ⟨T, ?_, ?_,
     ((hBody κ r A T₁ T₂ hT₁ hChoose hT₂ hGuess).preprocess hKT).mono fun z => ?_⟩
   · intro κ' lin hκ
     subst hκ
-    dsimp only [T]
-    simp only [ite_true]
-    exact afterKeyPRF_arith cK dK cB dB κ' lin (kpkePkLen (P κ')) r.1 r.2
+    dsimp only [T, mlweChooseTime, mlweGuessTime]
+    simp only [ite_true, le_refl, and_self]
+    let B := κ' + lin + kpkePkLen (P κ') + r.1 + r.2 + 1
+    have hpoly := nested_poly2_arith B cK dK cB dB lin
+      (κ' + kpkePkLen (P κ') + r.1 + r.2 + 1) 4 1 4
+      (by dsimp only [B]; omega) (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+      (by dsimp only [B]; omega)
+    exact le_trans (le_of_eq (by ring)) (hpoly.trans (by dsimp only [B]; rfl))
   · intro κ' l1 l2 hl
     dsimp only [T]
     gcongr
@@ -2200,38 +1635,6 @@ private theorem afterKeyPRF_step {P : ℕ → Params}
     gcongr
     omega
 
-private theorem keyPRF_prefix_arith (cF dF cM dM cQ dQ lenE p1 B : ℕ)
-    (hE : lenE + 1 ≤ 2 * B) (hp1 : p1 + 1 ≤ B) (hB : 1 ≤ B) :
-    let D := max 1 (max dF (max dM (max 1 dM * dQ)))
-    2 * (cF * (lenE + 1) ^ dF) +
-      (2 * (cM * (p1 + 1) ^ dM) + cQ * (p1 + cM * (p1 + 1) ^ dM + 1) ^ dQ + 4) + 4 ≤
-      (2 * cF * 2 ^ dF + 2 * cM + cQ * (cM + 2) ^ dQ + 14) * B ^ D := by
-  intro D
-  have hF1 : cF * (lenE + 1) ^ dF ≤ cF * 2 ^ dF * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) hE
-  have hM1 : cM * (p1 + 1) ^ dM ≤ cM * 1 ^ dM * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _)))
-      (by simpa using hp1)
-  have hB1 := Nat.le_self_pow (by omega : max 1 dM ≠ 0) B
-  have hMm : cM * (p1 + 1) ^ dM ≤ cM * 1 ^ dM * B ^ max 1 dM :=
-    mul_pow_le_lin hB (le_max_right 1 dM) (by simpa using hp1)
-  have harg : p1 + cM * (p1 + 1) ^ dM + 1 ≤ (cM + 2) * B ^ max 1 dM := by
-    calc _ = (p1 + 1) + cM * (p1 + 1) ^ dM := by ring
-      _ ≤ 2 * B ^ max 1 dM + cM * 1 ^ dM * B ^ max 1 dM :=
-          add_le_add ((by omega : p1 + 1 ≤ 2 * B).trans (Nat.mul_le_mul_left 2 hB1)) hMm
-      _ = (cM + 2) * B ^ max 1 dM := by simp [one_pow]; ring
-  have hQ1 : cQ * (p1 + cM * (p1 + 1) ^ dM + 1) ^ dQ ≤ cQ * (cM + 2) ^ dQ * B ^ D :=
-    mul_pow_le_scale hB
-      (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _))) harg
-  have hlin : 8 ≤ 14 * B ^ D := by have := Nat.one_le_pow D B hB; omega
-  calc _ = 8 + 2 * (cF * (lenE + 1) ^ dF) + 2 * (cM * (p1 + 1) ^ dM) +
-        cQ * (p1 + cM * (p1 + 1) ^ dM + 1) ^ dQ := by ring
-    _ ≤ 14 * B ^ D + 2 * (cF * 2 ^ dF * B ^ D) + 2 * (cM * 1 ^ dM * B ^ D) +
-        cQ * (cM + 2) ^ dQ * B ^ D :=
-        add_le_add (add_le_add (add_le_add hlin (Nat.mul_le_mul_left 2 hF1))
-          (Nat.mul_le_mul_left 2 hM1)) hQ1
-    _ = _ := by simp [one_pow]; ring
-
 private theorem keyPRF_prefix_step {P : ℕ → Params}
     (hP : ComputableInPolyTime P encUnary encParams) :
     ∃ c d : ℕ,
@@ -2241,7 +1644,7 @@ private theorem keyPRF_prefix_step {P : ℕ → Params}
         (fun p => do
           let m ← ProbOracleComp.sample (sampleMatrixResidues (P p.1) p.1)
           (fun bits => ((p.1, m), bits)) <$>
-            concreteQueryNoise (P p.1) (2 * (P p.1).k)
+            queryNoise (P p.1) (2 * (P p.1).k)
               (fun _ => (P p.1).n * (2 * (P p.1).η₁))) := by
   let Frm := encProd encUnary encMatrixResidues
   obtain ⟨tM0, htM0, hMT0'⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
@@ -2250,7 +1653,7 @@ private theorem keyPRF_prefix_step {P : ℕ → Params}
       (fun matrix => (κ, (κ, matrix))) <$> sampleMatrixResidues (P κ) κ) :=
     ((isPPTOn_iff_exists_polyBounded_computesInTimeOn.mpr
         ⟨_, (((PolyBounded.const 3).mul PolyBounded.self).add (PolyBounded.const 2)).add htM0,
-          Encryption.computesInTimeOn_keep_input hMT0'⟩).map
+          ComputesInTimeOn.keep_input hMT0'⟩).map
       (by fun_prop : ComputableInPolyTime (fun z : ℕ × List (List (List ℕ)) => (z.1, z))
         Frm (encProd encUnary Frm))).congr fun κ => by simp [ProbComp.eval_map]
   obtain ⟨tM, htM, hMT0⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hMat
@@ -2266,7 +1669,7 @@ private theorem keyPRF_prefix_step {P : ℕ → Params}
       (fun κ => do
         let m ← ProbOracleComp.sample (sampleMatrixResidues (P κ) κ)
         (fun bits => ((κ, m), bits)) <$>
-          concreteQueryNoise (P κ) (2 * (P κ).k) (fun _ => (P κ).n * (2 * (P κ).η₁))) := by
+          queryNoise (P κ) (2 * (P κ).k) (fun _ => (P κ).n * (2 * (P κ).η₁))) := by
     refine (ComputesOracleInTimeOn.bind_sample_left hMT hNoise
       (t₂' := fun κ => cQ * (κ + cM * (κ + 1) ^ dM + 1) ^ dQ)
       fun κ q hq => ?_).congr fun κ _ _ _ => by
@@ -2282,38 +1685,15 @@ private theorem keyPRF_prefix_step {P : ℕ → Params}
     exact Nat.mul_le_mul_left cQ (Nat.pow_le_pow_left (by omega) dQ)
   obtain ⟨cF, dF, hFT⟩ := computableInPolyTime_exists_timeAndSpace
     (ComputableInPolyTime.fst encUnary encBits)
-  refine ⟨2 * cF * 2 ^ dF + 2 * cM + cQ * (cM + 2) ^ dQ + 14,
+  refine ⟨8 + 2 * cF * 2 ^ dF + 2 * cM + cQ * (1 * cM + 2) ^ dQ,
       max 1 (max dF (max dM (max 1 dM * dQ))), (h12.preprocess hFT).mono fun p => ?_⟩
-  exact keyPRF_prefix_arith cF dF cM dM cQ dQ (encProd encUnary encBits p).length p.1
-    (p.1 + p.2.length + 1) (by enc_len) (by omega) (by omega)
-
-private theorem keyPRFReduction_arith (cPre dPre cA dA κ pkLen r1 r2 : ℕ) :
-    let B := κ + pkLen + r1 + r2 + 1
-    let D := max 1 (max dPre (max 1 dPre * dA))
-    2 * (cPre * (κ + 0 + 1) ^ dPre) +
-      cA * (κ + cPre * (κ + 0 + 1) ^ dPre + pkLen + r1 + r2 + 1) ^ dA + 4 ≤
-      (2 * cPre + cA * (cPre + 2) ^ dA + 4) * B ^ D := by
-  intro B D
-  have hB : 1 ≤ B := by dsimp only [B]; omega
-  have hQ1 : cPre * (κ + 0 + 1) ^ dPre ≤ cPre * 1 ^ dPre * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) (by dsimp only [B]; omega)
-  have hq : cPre * (κ + 0 + 1) ^ dPre ≤ cPre * 1 ^ dPre * B ^ max 1 dPre :=
-    mul_pow_le_lin hB (le_max_right 1 dPre) (by dsimp only [B]; omega)
-  have hB1 := Nat.le_self_pow (by omega : max 1 dPre ≠ 0) B
-  have harg : κ + cPre * (κ + 0 + 1) ^ dPre + pkLen + r1 + r2 + 1 ≤
-      (cPre + 2) * B ^ max 1 dPre := by
-    have hB2 : κ + pkLen + r1 + r2 + 1 ≤ 2 * B ^ max 1 dPre :=
-      (by dsimp only [B]; omega : _ ≤ 2 * B).trans (Nat.mul_le_mul_left 2 hB1)
-    calc _ = (κ + pkLen + r1 + r2 + 1) + cPre * (κ + 0 + 1) ^ dPre := by ring
-      _ ≤ 2 * B ^ max 1 dPre + cPre * 1 ^ dPre * B ^ max 1 dPre := add_le_add hB2 hq
-      _ = (cPre + 2) * B ^ max 1 dPre := by simp [one_pow]; ring
-  have hT1 : cA * (κ + cPre * (κ + 0 + 1) ^ dPre + pkLen + r1 + r2 + 1) ^ dA ≤
-      cA * (cPre + 2) ^ dA * B ^ D :=
-    mul_pow_le_scale hB (le_trans (le_max_right _ _) (le_max_right _ _)) harg
-  have h4 : 4 ≤ 4 * B ^ D := by have := Nat.one_le_pow D B hB; omega
-  calc _ ≤ 2 * (cPre * 1 ^ dPre * B ^ D) + cA * (cPre + 2) ^ dA * B ^ D + 4 * B ^ D :=
-        add_le_add (add_le_add (Nat.mul_le_mul_left 2 hQ1) hT1) h4
-    _ = _ := by simp [one_pow]; ring
+  let B := p.1 + p.2.length + 1
+  have hE : (encProd encUnary encBits p).length + 1 ≤ 2 * B := by dsimp only [B]; enc_len
+  have hpoly := nested_poly3_arith B cF dF cM dM cQ dQ 2 2 1
+    (encProd encUnary encBits p).length p.1 (p.1 + 1) 8 2 8
+    (by dsimp only [B]; omega) hE (by dsimp only [B]; omega)
+    (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+  exact le_trans (le_of_eq (by ring)) (hpoly.trans (by dsimp only [B]; rfl))
 
 private theorem withinTimeAndQueries_keyPRFReduction_aux {P : ℕ → Params}
     {F : List Bool → List Bool → List Bool} (hP : ComputableInPolyTime P encUnary encParams)
@@ -2328,7 +1708,7 @@ private theorem withinTimeAndQueries_keyPRFReduction_aux {P : ℕ → Params}
           (concreteKeyPRFReduction P F A b) := by
   obtain ⟨cPre, dPre, hPre⟩ := keyPRF_prefix_step hP
   obtain ⟨cA, dA, hAfter⟩ := afterKeyPRF_step (F := F) hP hF b
-  refine ⟨2 * cPre + cA * (cPre + 2) ^ dA + 4,
+  refine ⟨2 * cPre + cA * (cPre + 1) ^ dA + 4,
       max 1 (max dPre (max 1 dPre * dA)), fun κ r A hA => ?_⟩
   obtain ⟨T, hT_bd, hT_mono, hT⟩ := hAfter κ r A hA
   refine ⟨⟨fun k lw => 2 * (cPre * (k + lw + 1) ^ dPre) +
@@ -2336,12 +1716,13 @@ private theorem withinTimeAndQueries_keyPRFReduction_aux {P : ℕ → Params}
   · intro lw hlw
     obtain rfl : lw = 0 := Nat.le_zero.mp hlw
     have hBd : T κ (cPre * (κ + 0 + 1) ^ dPre) ≤ _ := hT_bd κ _ rfl
-    have harith := keyPRFReduction_arith cPre dPre cA dA κ (kpkePkLen (P κ)) r.1 r.2
-    have hle : κ + kpkePkLen (P κ) + r.1 + r.2 + 1 ≤
-        κ + kpkePkLen (P κ) + ctLength (P κ) + r.1 + r.2 + 1 := by omega
-    refine (add_le_add (add_le_add le_rfl hBd) le_rfl).trans (harith.trans ?_)
-    dsimp only
-    gcongr
+    let B := κ + kpkePkLen (P κ) + ctLength (P κ) + r.1 + r.2 + 1
+    have harith := nested_poly2_arith B cPre dPre cA dA κ
+      (κ + kpkePkLen (P κ) + r.1 + r.2 + 1) 4 1 4
+      (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+      (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+    exact (add_le_add (add_le_add le_rfl hBd) le_rfl).trans
+      (le_trans (le_of_eq (by ring)) harith)
   · have hBind := hPre.bind_sample_right hT
         (t₂' := fun p => T p.1 (cPre * (p.1 + p.2.length + 1) ^ dPre))
         fun p State oracle s s' q hq => by
@@ -2360,107 +1741,23 @@ private theorem withinTimeAndQueries_keyPRFReduction_aux {P : ℕ → Params}
       (funext fun matrix => ?_)
     rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, PMF.bind_map]
     refine congrArg (PMF.bind (ProbOracleComp.runWith oracle
-        (concreteQueryNoise (P p.1) (2 * (P p.1).k)
+        (queryNoise (P p.1) (2 * (P p.1).k)
           (fun _ => (P p.1).n * (2 * (P p.1).η₁))) s))
       (funext fun ⟨bits, s1⟩ => ?_)
     simp [Prod.map, ProbOracleComp.runWith_sample]
   · have hq : (concreteKeyPRFReduction P F A b κ []).IsQueryBounded (0 + (2 * (P κ).k + 0)) := by
       unfold concreteKeyPRFReduction
       exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.sample _) fun _ =>
-        OracleComp.IsCostBounded.bind (isQueryBounded_concreteQueryNoise ..) fun _ =>
+        OracleComp.IsCostBounded.bind (isQueryBounded_queryNoise ..) fun _ =>
           ProbOracleComp.IsQueryBounded.sample _
     simpa using hq
-
-private noncomputable def concreteEncPRFReduction (P : ℕ → Params)
-    (A : Encryption.WordAdversary) (b : Bool) : OracleDistinguisher := fun κ _ => do
-  let keys ← ProbOracleComp.sample (keyGenWord (P κ) κ)
-  let choice ← ProbOracleComp.sample (A.choose κ keys.1)
-  if (kpke P).IsMessagePair κ keys.1 (Encryption.ChoiceOut.msg₀ choice)
-      (Encryption.ChoiceOut.msg₁ choice) then do
-    let coins ← concreteQueryNoise (P κ) (2 * (P κ).k + 1) (encWidth (P κ))
-    ProbOracleComp.sample (A.guess κ (Encryption.ChoiceOut.state choice)
-      (encDetWord (P κ) keys.1 (if b then Encryption.ChoiceOut.msg₁ choice
-        else Encryption.ChoiceOut.msg₀ choice) coins))
-  else
-    pure false
-
-private theorem eval_prfRealGame_concreteEncPRFReduction (P : ℕ → Params)
-    (F : List Bool → List Bool → List Bool) (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ) :
-    ProbComp.eval (prfRealGame (fun κ => nonceLen (P κ)) F
-        (concreteEncPRFReduction P A b) κ) =
-      ProbComp.eval (prfRealGame (fun κ => nonceLen (P κ)) F (encPRFReduction P A b) κ) := by
-  rw [eval_prfRealGame_encPRFReduction]
-  simp only [prfRealGame, concreteEncPRFReduction, Encryption.gameOn,
-    Protocols.FujisakiOkamoto.WordPKE.encrypt,
-    show (kpke P).keyGen κ = keyGenWord (P κ) κ from rfl,
-    show (kpkePRF P F).IsMessagePair = (kpke P).IsMessagePair from rfl,
-    show (kpkePRF P F).coinLen κ = κ from rfl,
-    show (kpkePRF P F).encDet κ =
-      (fun pk m r => encDetWord (P κ) pk m (encNoise (P κ) F r)) from rfl,
-    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
-    BitString.eval_sampleList]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun keys => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : (kpke P).IsMessagePair κ keys.1 (Encryption.ChoiceOut.msg₀ choice)
-      (Encryption.ChoiceOut.msg₁ choice)
-  · simp only [hv, ↓reduceIte, ProbOracleComp.run_bind, run_concreteQueryNoise_prfOracle,
-      pure_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, PMF.bind_bind,
-      ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList, encNoise]
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure,
-      PMF.bind_const]
-
-private theorem eval_prfIdealGame_concreteEncPRFReduction (P : ℕ → Params)
-    (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ) :
-    ProbComp.eval (prfIdealGame (fun κ => nonceLen (P κ)) (fun κ => prfLen (P κ))
-        (concreteEncPRFReduction P A b) κ) =
-      ProbComp.eval (prfIdealGame (fun κ => nonceLen (P κ)) (fun κ => prfLen (P κ))
-        (encPRFReduction P A b) κ) := by
-  rw [eval_prfIdealGame_encPRFReduction]
-  have hread := uniformOfFintype_map_concreteCounterWords (P κ) (le_refl _) (encWidth (P κ))
-    fun N _ => by
-      unfold encWidth prfLen
-      split_ifs
-      · exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (le_max_left _ _))
-      · exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (le_max_right _ _))
-  have hsum : ∑ N ∈ Finset.range (2 * (P κ).k + 1), encWidth (P κ) N = coinLength (P κ) := by
-    have hw₁ (N) (hN : N ∈ Finset.range (P κ).k) :
-        encWidth (P κ) N = (P κ).n * (2 * (P κ).η₁) := by
-      have := Finset.mem_range.mp hN
-      unfold encWidth; split_ifs; omega
-    have hw₂ (N) (_ : N ∈ Finset.range (P κ).k) :
-        encWidth (P κ) ((P κ).k + N) = (P κ).n * (2 * (P κ).η₂) := by
-      unfold encWidth; split_ifs <;> omega
-    have hlast : encWidth (P κ) (2 * (P κ).k) = (P κ).n * (2 * (P κ).η₂) := by
-      unfold encWidth; split_ifs <;> omega
-    rw [Finset.sum_range_succ, hlast, show 2 * (P κ).k = (P κ).k + (P κ).k by omega,
-      Finset.sum_range_add, Finset.sum_congr rfl hw₁, Finset.sum_congr rfl hw₂, Finset.sum_const,
-      Finset.sum_const, Finset.card_range, smul_eq_mul, smul_eq_mul]
-    rfl
-  rw [hsum] at hread
-  simp only [prfIdealGame, concreteEncPRFReduction, Encryption.gameOn,
-    Protocols.FujisakiOkamoto.WordPKE.encrypt, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun keys => ?_)
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun choice => ?_)
-  by_cases hv : (kpke P).IsMessagePair κ keys.1 (Encryption.ChoiceOut.msg₀ choice)
-      (Encryption.ChoiceOut.msg₁ choice)
-  · simp only [hv, ↓reduceIte, ProbOracleComp.run_bind, run_concreteQueryNoise, pure_bind,
-      ProbOracleComp.run_sample, BitString.eval_sampleList, pmf_norm]
-    rw [show (kpke P).coinLen κ = coinLength (P κ) from rfl, ← hread, PMF.bind_map]
-    rfl
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure,
-      PMF.bind_const]
 
 private theorem encPRF_qPrep {P : ℕ → Params} (hP : ComputableInPolyTime P encUnary encParams) :
     let E2 := encProd (encProd encUnary encBits) (Encryption.encChoiceOut encBits)
     ∃ cQ dQ : ℕ, ComputesOracleInTimeOn E2 (encProd E2 encBits)
       (fun y => cQ * ((E2 y).length + 1) ^ dQ)
       (fun y => (fun bits => (y, bits)) <$>
-        concreteQueryNoise (P y.1.1) (2 * (P y.1.1).k + 1) (encWidth (P y.1.1))) := by
+        queryNoise (P y.1.1) (2 * (P y.1.1).k + 1) (encWidth (P y.1.1))) := by
   intro E2
   obtain ⟨cQ, dQ, hQ⟩ := queryNoise_retained hP
     (fun k => 2 * (P k).k + 1) (by fun_prop) (fun k N => encWidth (P k) N)
@@ -2499,14 +1796,13 @@ private theorem encPRF_cond_step {P : ℕ → Params} (hP : ComputableInPolyTime
           (encProd (encProd encUnary encBits) (Encryption.encChoiceOut encBits)) encBool
           (fun y =>
             let chL := (Encryption.encChoiceOut encBits y.2).length
-            let t2M := if y.1.1 = κ ∧ chL ≤ r.1
-              then r.2 else Encryption.mono2D (T₂ y.1.1) chL (ctLength (P y.1.1))
             C * ((encProd (encProd encUnary encBits)
-              (Encryption.encChoiceOut encBits) y).length + 1) ^ D + t2M + 1)
+              (Encryption.encChoiceOut encBits) y).length + 1) ^ D +
+              mlweGuessTime T₂ P κ r y.1.1 chL + 1)
           (fun y =>
             if (kpke P).IsMessagePair y.1.1 y.1.2 (Encryption.ChoiceOut.msg₀ y.2)
                 (Encryption.ChoiceOut.msg₁ y.2) then do
-              let coins ← concreteQueryNoise (P y.1.1) (2 * (P y.1.1).k + 1) (encWidth (P y.1.1))
+              let coins ← queryNoise (P y.1.1) (2 * (P y.1.1).k + 1) (encWidth (P y.1.1))
               ProbOracleComp.sample (A.guess y.1.1 (Encryption.ChoiceOut.state y.2)
                 (encDetWord (P y.1.1) y.1.2 (if b then Encryption.ChoiceOut.msg₁ y.2
                   else Encryption.ChoiceOut.msg₀ y.2) coins))
@@ -2523,14 +1819,12 @@ private theorem encPRF_cond_step {P : ℕ → Params} (hP : ComputableInPolyTime
         E2 encUnary)
     fun_prop
   obtain ⟨cV, dV, hVT⟩ := computableInPolyTime_exists_timeAndSpace hvalid
-  refine ⟨cV + 2 * cQ + cY * (cQ + 1) ^ dY + 8, max 1 (max dV (max dQ (max 1 dQ * dY))),
-      fun κ r A T₂ hT₂ hGuess => ?_⟩
+  refine ⟨8 + 1 * cV * 2 ^ dV + 2 * cQ + cY * (1 * cQ + 1) ^ dY,
+      max 1 (max dV (max dQ (max 1 dQ * dY))), fun κ r A T₂ hT₂ hGuess => ?_⟩
   have hBind := hQ.bind_sample_right (hYes κ r A T₂ hT₂ hGuess)
     (t₂' := fun y =>
       let chL := (Encryption.encChoiceOut encBits y.2).length
-      let t2M := if y.1.1 = κ ∧ chL ≤ r.1
-        then r.2 else Encryption.mono2D (T₂ y.1.1) chL (ctLength (P y.1.1))
-      cY * (cQ * ((E2 y).length + 1) ^ dQ + 1) ^ dY + t2M + 1)
+      cY * (cQ * ((E2 y).length + 1) ^ dQ + 1) ^ dY + mlweGuessTime T₂ P κ r y.1.1 chL + 1)
     fun y State oracle s s' z hz => by
       have hlen := hQ.length_le y oracle s s' hz
       rw [ProbOracleComp.runWith_map] at hz
@@ -2538,76 +1832,21 @@ private theorem encPRF_cond_step {P : ℕ → Params} (hP : ComputableInPolyTime
       rw [congrArg Prod.fst (Prod.mk.inj heq).1.symm]
       dsimp only [E2] at hlen ⊢
       gcongr
-  refine (Encryption.computesOracleInTimeOn_condFalse hVT (hBind.congr fun y _ _ _ => by
+  refine (ComputesOracleInTimeOn.condFalse hVT (hBind.congr fun y _ _ _ => by
       simp [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample])).mono fun y => ?_
   let S := (E2 y).length + 1
-  let D := max 1 (max dV (max dQ (max 1 dQ * dY)))
   have hS : 1 ≤ S := by dsimp only [S]; omega
-  have hV1 : cV * S ^ dV ≤ cV * S ^ D :=
-    Nat.mul_le_mul_left cV (Nat.pow_le_pow_right hS (le_trans (le_max_left _ _) (le_max_right _ _)))
-  have hQ1 : cQ * S ^ dQ ≤ cQ * S ^ D :=
-    Nat.mul_le_mul_left cQ (Nat.pow_le_pow_right hS
-      (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _))))
-  have hS1' := Nat.le_self_pow (by omega : max 1 dQ ≠ 0) S
-  have hq : cQ * S ^ dQ ≤ cQ * S ^ max 1 dQ :=
-    Nat.mul_le_mul_left cQ (Nat.pow_le_pow_right hS (le_max_right 1 dQ))
-  have hY1 : cY * (cQ * S ^ dQ + 1) ^ dY ≤ cY * (cQ + 1) ^ dY * S ^ D :=
-    mul_pow_le_scale hS
-      (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _)))
-      (by rw [Nat.add_mul]; omega : cQ * S ^ dQ + 1 ≤ (cQ + 1) * S ^ max 1 dQ)
-  let t2M := if y.1.1 = κ ∧ (Encryption.encChoiceOut encBits y.2).length ≤ r.1 then r.2
-    else Encryption.mono2D (T₂ y.1.1) (Encryption.encChoiceOut encBits y.2).length
-      (ctLength (P y.1.1))
-  have hS1 : S ≤ S ^ D := Nat.le_self_pow (by dsimp only [D]; omega) S
-  have hlin : (E2 y).length + 7 ≤ 8 * S ^ D :=
-    (by dsimp only [S]; omega : (E2 y).length + 7 ≤ 8 * S).trans (Nat.mul_le_mul_left 8 hS1)
-  dsimp only at hV1 hQ1 hY1 ⊢
-  calc cV * S ^ dV + (E2 y).length + 2 + (1 + (2 * (cQ * S ^ dQ) +
-        (cY * (cQ * S ^ dQ + 1) ^ dY + t2M + 1) + 4))
-      = cV * S ^ dV + 2 * (cQ * S ^ dQ) + cY * (cQ * S ^ dQ + 1) ^ dY +
-          ((E2 y).length + 7) + (t2M + 1) := by dsimp only [S]; ring
-    _ ≤ cV * S ^ D + 2 * (cQ * S ^ D) + cY * (cQ + 1) ^ dY * S ^ D + 8 * S ^ D + (t2M + 1) :=
-        add_le_add (add_le_add (add_le_add (add_le_add hV1 (Nat.mul_le_mul_left 2 hQ1)) hY1) hlin)
-          le_rfl
-    _ = _ := by dsimp only [E2, S, D, t2M]; ring
-
-private theorem encPRF_prefix_arith (cF dF cK dK cI dI lenE1 x1 B : ℕ)
-    (hE1 : lenE1 + 1 ≤ 2 * B) (hx1 : x1 + 1 ≤ B) (hB : 1 ≤ B) (t1M : ℕ) (ht1le : t1M ≤ B) :
-    let D := max 1 (max dF (max dK (max 1 dK * dI)))
-    2 * (cF * (lenE1 + 1) ^ dF) +
-      (2 * (cK * (x1 + 1) ^ dK) +
-        (6 * (cK * (x1 + 1) ^ dK) + 2 * t1M +
-          cI * (2 * (cK * (x1 + 1) ^ dK) + 1 + t1M + 1) ^ dI + 8) + 4) + 4 ≤
-      (2 * cF * 2 ^ dF + 8 * cK + 18 + cI * (4 * cK + 6) ^ dI) * B ^ D := by
-  intro D
-  have hF1 : cF * (lenE1 + 1) ^ dF ≤ cF * 2 ^ dF * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) hE1
-  have hK1 : cK * (x1 + 1) ^ dK ≤ cK * 1 ^ dK * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _)))
-      (by simpa using hx1)
-  have hB1 := Nat.le_self_pow (by omega : max 1 dK ≠ 0) B
-  have hKm : cK * (x1 + 1) ^ dK ≤ cK * 1 ^ dK * B ^ max 1 dK :=
-    mul_pow_le_lin hB (le_max_right 1 dK) (by simpa using hx1)
-  have harg : 2 * (cK * (x1 + 1) ^ dK) + 1 + t1M + 1 ≤ (4 * cK + 6) * B ^ max 1 dK := by
-    have ht1 : t1M + 2 ≤ 6 * B ^ max 1 dK :=
-      (by omega : t1M + 2 ≤ 6 * B).trans (Nat.mul_le_mul_left 6 hB1)
-    calc _ = 2 * (cK * (x1 + 1) ^ dK) + (t1M + 2) := by ring
-      _ ≤ 4 * (cK * 1 ^ dK * B ^ max 1 dK) + 6 * B ^ max 1 dK :=
-          add_le_add (by omega) ht1
-      _ = (4 * cK + 6) * B ^ max 1 dK := by simp [one_pow]; ring
-  have hI1 : cI * (2 * (cK * (x1 + 1) ^ dK) + 1 + t1M + 1) ^ dI ≤
-      cI * (4 * cK + 6) ^ dI * B ^ D :=
-    mul_pow_le_scale hB
-      (le_trans (le_max_right _ _) (le_trans (le_max_right _ _) (le_max_right _ _))) harg
-  have hBD : B ≤ B ^ D := Nat.le_self_pow (by dsimp only [D]; omega) B
-  have hlin' : 2 * t1M + 16 ≤ 18 * B ^ D := by omega
-  calc _ = (2 * t1M + 16) + 2 * (cF * (lenE1 + 1) ^ dF) + 8 * (cK * (x1 + 1) ^ dK) +
-        cI * (2 * (cK * (x1 + 1) ^ dK) + 1 + t1M + 1) ^ dI := by ring
-    _ ≤ 18 * B ^ D + 2 * (cF * 2 ^ dF * B ^ D) + 8 * (cK * 1 ^ dK * B ^ D) +
-        cI * (4 * cK + 6) ^ dI * B ^ D :=
-        add_le_add (add_le_add (add_le_add hlin' (Nat.mul_le_mul_left 2 hF1))
-          (Nat.mul_le_mul_left 8 hK1)) hI1
-    _ = _ := by simp [one_pow]; ring
+  have hpoly := nested_poly3_arith S cV dV cQ dQ cY dY 1 2 1 (E2 y).length
+    (E2 y).length 1 ((E2 y).length + 7) 1 8
+    hS (by dsimp only [S]; omega) (by dsimp only [S]; omega) (by dsimp only [S]; omega)
+    (by dsimp only [S]; omega)
+  dsimp only [E2, S] at hpoly ⊢
+  calc _ = ((E2 y).length + 7 + 1 * (cV * ((E2 y).length + 1) ^ dV) +
+        2 * (cQ * ((E2 y).length + 1) ^ dQ) +
+        cY * (1 * (cQ * ((E2 y).length + 1) ^ dQ) + 1) ^ dY) +
+        (mlweGuessTime T₂ P κ r y.1.1 (Encryption.encChoiceOut encBits y.2).length + 1) := by ring
+    _ ≤ _ := add_le_add hpoly le_rfl
+    _ = _ := by ring
 
 private theorem encPRF_prefix_step {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
     (hP : ComputableInPolyTime P encUnary encParams) :
@@ -2619,8 +1858,7 @@ private theorem encPRF_prefix_step {P : ℕ → Params} [∀ κ, NeZero (P κ).q
         ComputesInTimeOn (encProd encUnary encBits)
           (encProd (encProd encUnary encBits) (Encryption.encChoiceOut encBits))
           (fun x => C * (x.1 + x.2.length + kpkePkLen (P x.1) +
-            (if x.1 = κ then r.1
-              else Encryption.mono2D (fun l _ => T₁ x.1 l) (kpkePkLen (P x.1)) 0) + 1) ^ D)
+            mlweChooseTime T₁ P κ r.1 x.1 + 1) ^ D)
           (fun x => do
             let keys ← keyGenWord (P x.1) x.1
             let choice ← A.choose x.1 keys.1
@@ -2632,7 +1870,7 @@ private theorem encPRF_prefix_step {P : ℕ → Params} [∀ κ, NeZero (P κ).q
   have hKG : IsPPTOn encUnary E1 (fun k => (fun keys => (k, keys.1)) <$> keyGenWord (P k) k) :=
     ((isPPTOn_iff_exists_polyBounded_computesInTimeOn.mpr
         ⟨_, (((PolyBounded.const 3).mul PolyBounded.self).add (PolyBounded.const 2)).add htK0,
-          Encryption.computesInTimeOn_keep_input hKT0'⟩).map
+          ComputesInTimeOn.keep_input hKT0'⟩).map
       (by fun_prop : ComputableInPolyTime (fun z : ℕ × (List Bool × List Bool) => (z.1, z.2.1))
         (encProd encUnary (encProd encBits encBits)) E1)).congr fun k => by
       simp [ProbComp.eval_map]
@@ -2644,81 +1882,50 @@ private theorem encPRF_prefix_step {P : ℕ → Params} [∀ κ, NeZero (P κ).q
     (ComputableInPolyTime.fst encUnary encBits)
   obtain ⟨cI, dI, hId⟩ := computableInPolyTime_exists_timeAndSpace
     (ComputableInPolyTime.id' (encIn := encProd E1 Ch))
-  refine ⟨2 * cF * 2 ^ dF + 8 * cK + 18 + cI * (4 * cK + 6) ^ dI,
+  refine ⟨18 + 2 * cF * 2 ^ dF + 8 * cK + cI * (2 * cK + 6) ^ dI,
       max 1 (max dF (max dK (max 1 dK * dI))), fun κ r A T₁ hT₁ hChoose => ?_⟩
-  let t1M (x1 : ℕ) := if x1 = κ then r.1
-    else Encryption.mono2D (fun l _ => T₁ x1 l) (kpkePkLen (P x1)) 0
+  let t1M (x1 : ℕ) := mlweChooseTime T₁ P κ r.1 x1
   have hChMap : ComputesInTimeOn E1 (encProd E1 Ch)
       (fun q => 6 * (E1 q).length + 2 * T₁ q.1 q.2.length +
         cI * (2 * (E1 q).length + 1 + T₁ q.1 q.2.length + 1) ^ dI + 8)
       (fun q => (fun c => (q, c)) <$> A.choose q.1 q.2) :=
-    Encryption.computesInTimeOn_map_with hChoose hId
+    ComputesInTimeOn.map_with hChoose hId
       (tf' := fun q => cI * (2 * (E1 q).length + 1 + T₁ q.1 q.2.length + 1) ^ dI)
       fun q c hc => by
         have hlen : (encProd E1 Ch (q, c)).length = 2 * (E1 q).length + 1 + (Ch c).length := by
-          dsimp only [E1, Ch]; enc_len
-        have hcL : (Ch c).length ≤ T₁ q.1 q.2.length := by
-          dsimp only [Ch]; exact hChoose.length_le q hc
-        rw [hlen]; gcongr
+          dsimp only [E1, Ch]
+          enc_len
+        have hcL : (Ch c).length ≤ T₁ q.1 q.2.length := hChoose.length_le q hc
+        rw [hlen]
+        gcongr
   have hBind := (hKT.bind hChMap (t₂' := fun k =>
       6 * (cK * (k + 1) ^ dK) + 2 * t1M k + cI * (2 * (cK * (k + 1) ^ dK) + 1 + t1M k + 1) ^ dI + 8)
     fun k q hq => by
-      have hlen : (E1 q).length ≤ cK * (k + 1) ^ dK := by
-        dsimp only [E1]; exact hKT.length_le k hq
+      have hlen : (E1 q).length ≤ cK * (k + 1) ^ dK := hKT.length_le k hq
       rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hq
       obtain ⟨keys, hkeys, rfl⟩ := hq
-      have hpk := length_pk_of_mem_support_keyGenWord (P k) k hkeys
-      have ht1 : T₁ k keys.1.length ≤ t1M k := by
-        dsimp only [t1M]
-        split_ifs with hκ
-        · subst hκ; exact hT₁ _ hpk
-        · exact (Encryption.le_mono2D (fun l _ => T₁ k l) _ _).trans
-            (Encryption.mono2D_mono (fun l _ => T₁ k l) hpk le_rfl)
+      have ht1 := le_mlweChooseTime hT₁ (length_pk_of_mem_support_keyGenWord (P k) k hkeys)
       gcongr).preprocess hFT
   refine (hBind.mono fun x => ?_).congr fun x => by simp [ProbComp.eval_bind, ProbComp.eval_map]
-  exact encPRF_prefix_arith cF dF cK dK cI dI (E1 x).length x.1
-    (x.1 + x.2.length + kpkePkLen (P x.1) + t1M x.1 + 1) (by dsimp only [E1]; enc_len) (by omega)
-    (by omega) (t1M x.1) (by omega)
+  let B := x.1 + x.2.length + kpkePkLen (P x.1) + t1M x.1 + 1
+  have hE1 : (E1 x).length + 1 ≤ 2 * B := by dsimp only [E1, B]; enc_len
+  have hpoly := nested_poly3_arith B cF dF cK dK cI dI 2 8 2 (E1 x).length x.1
+    (t1M x.1 + 2) (2 * t1M x.1 + 16) 6 18 (by dsimp only [B]; omega) hE1
+    (by dsimp only [B]; omega) (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+  exact le_trans (le_of_eq (by ring)) (hpoly.trans (by dsimp only [B]; rfl))
 
-private theorem encPRFReduction_arith (cPre dPre cCond dCond κ pkLen ctLen r1 r2 : ℕ) :
-    let B := κ + pkLen + ctLen + r1 + r2 + 1
-    let D := max 1 (max dPre (max 1 dPre * dCond))
-    let preB0 := cPre * (κ + 0 + pkLen + r1 + 1) ^ dPre
-    2 * preB0 + (cCond * (preB0 + 1) ^ dCond + r2 + 1) + 4 ≤
-      (2 * cPre + cCond * (cPre + 1) ^ dCond + 6) * B ^ D := by
-  intro B D preB0
-  have hB : 1 ≤ B := by dsimp only [B]; omega
-  have hP1 : preB0 ≤ cPre * 1 ^ dPre * B ^ D :=
-    mul_pow_le_lin hB (le_trans (le_max_left _ _) (le_max_right _ _)) (by dsimp only [B]; omega)
-  have hPm : preB0 ≤ cPre * 1 ^ dPre * B ^ max 1 dPre :=
-    mul_pow_le_lin hB (le_max_right 1 dPre) (by dsimp only [B]; omega)
-  have hB1 := Nat.le_self_pow (by omega : max 1 dPre ≠ 0) B
-  have hC1 : cCond * (preB0 + 1) ^ dCond ≤ cCond * (cPre + 1) ^ dCond * B ^ D :=
-    mul_pow_le_scale hB (le_trans (le_max_right _ _) (le_max_right _ _))
-      (by
-        calc preB0 + 1 ≤ cPre * 1 ^ dPre * B ^ max 1 dPre + 1 := add_le_add hPm le_rfl
-          _ ≤ cPre * 1 ^ dPre * B ^ max 1 dPre + B ^ max 1 dPre :=
-              add_le_add le_rfl (Nat.one_le_pow (max 1 dPre) B hB)
-          _ = (cPre + 1) * B ^ max 1 dPre := by simp [one_pow]; ring)
-  have hBD : B ≤ B ^ D := Nat.le_self_pow (by dsimp only [D]; omega) B
-  have hlin : r2 + 5 ≤ 6 * B ^ D := by dsimp only [B] at hBD ⊢; omega
-  calc _ = (r2 + 5) + 2 * preB0 + cCond * (preB0 + 1) ^ dCond := by ring
-    _ ≤ 6 * B ^ D + 2 * (cPre * 1 ^ dPre * B ^ D) + cCond * (cPre + 1) ^ dCond * B ^ D :=
-        add_le_add (add_le_add hlin (Nat.mul_le_mul_left 2 hP1)) hC1
-    _ = _ := by simp [one_pow]; ring
-
-private theorem isQueryBounded_concreteEncPRFReduction {P : ℕ → Params}
+private theorem isQueryBounded_encPRFReduction {P : ℕ → Params}
     (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ) :
-    (concreteEncPRFReduction P A b κ []).IsQueryBounded (2 * (P κ).k + 1) := by
-  have hq : (concreteEncPRFReduction P A b κ []).IsQueryBounded
+    (encPRFReduction P A b κ []).IsQueryBounded (2 * (P κ).k + 1) := by
+  have hq : (encPRFReduction P A b κ []).IsQueryBounded
       (0 + (0 + ((2 * (P κ).k + 1) + 0))) := by
-    unfold concreteEncPRFReduction
+    unfold encPRFReduction
     refine OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.sample _) fun keys =>
       OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.sample _) fun choice => ?_
     by_cases hv : (kpke P).IsMessagePair κ keys.1 (Encryption.ChoiceOut.msg₀ choice)
         (Encryption.ChoiceOut.msg₁ choice)
     · simp only [hv, ↓reduceIte]
-      exact OracleComp.IsCostBounded.bind (isQueryBounded_concreteQueryNoise ..) fun _ =>
+      exact OracleComp.IsCostBounded.bind (isQueryBounded_queryNoise ..) fun _ =>
         ProbOracleComp.IsQueryBounded.sample _
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]
       exact OracleComp.IsCostBounded.pure _ _
@@ -2732,7 +1939,7 @@ private theorem withinTimeAndQueries_encPRFReduction_aux {P : ℕ → Params} [�
           (fun k => ctLength (P k)) κ r A →
         Game.WithinTimeAndQueries encBool κ
           (C * (κ + kpkePkLen (P κ) + ctLength (P κ) + r.1 + r.2 + 1) ^ D, 2 * (P κ).k + 1)
-          (concreteEncPRFReduction P A b) := by
+          (encPRFReduction P A b) := by
   obtain ⟨cPre, dPre, hPre⟩ := encPRF_prefix_step hP
   obtain ⟨cCond, dCond, hCond⟩ := encPRF_cond_step hP b
   refine ⟨2 * cPre + cCond * (cPre + 1) ^ dCond + 6, max 1 (max dPre (max 1 dPre * dCond)),
@@ -2740,10 +1947,8 @@ private theorem withinTimeAndQueries_encPRFReduction_aux {P : ℕ → Params} [�
   rcases hA with ⟨⟨T₁, hT₁, hChoose⟩, ⟨T₂, hT₂, hGuess⟩⟩
   have h1 := hPre κ r A T₁ hT₁ hChoose
   have h2 := hCond κ r A T₂ hT₂ hGuess
-  let t1M (x1 : ℕ) := if x1 = κ then r.1
-    else Encryption.mono2D (fun l _ => T₁ x1 l) (kpkePkLen (P x1)) 0
-  let t2M (x1 : ℕ) := if x1 = κ then r.2
-    else Encryption.mono2D (T₂ x1) (t1M x1) (ctLength (P x1))
+  let t1M (x1 : ℕ) := mlweChooseTime T₁ P κ r.1 x1
+  let t2M (x1 : ℕ) := mlweGuessTime T₂ P κ r x1 (t1M x1)
   let preB (p : ℕ × List Bool) :=
     cPre * (p.1 + p.2.length + kpkePkLen (P p.1) + t1M p.1 + 1) ^ dPre
   have hBind := (ComputesOracleInTimeOn.bind_sample_left h1 h2
@@ -2754,46 +1959,40 @@ private theorem withinTimeAndQueries_encPRFReduction_aux {P : ℕ → Params} [�
           PMF.mem_support_pure_iff] at hy
         obtain ⟨keys, hkeys, ch, hch, rfl⟩ := hy
         have hpk := length_pk_of_mem_support_keyGenWord (P p.1) p.1 hkeys
-        have hch1 := hChoose.length_le p.1 keys.1 hch
-        have hchT : (Encryption.encChoiceOut encBits ch).length ≤ t1M p.1 := by
-          dsimp only [t1M]
-          by_cases hκ : p.1 = κ
-          · rw [hκ] at hch1 hpk
-            simpa [hκ] using hch1.trans (hT₁ _ hpk)
-          · simp only [hκ, ite_false]
-            exact hch1.trans
-              ((Encryption.le_mono2D (fun l _ => T₁ p.1 l) _ _).trans
-                (Encryption.mono2D_mono (fun l _ => T₁ p.1 l) hpk le_rfl))
-        have ht2 : (if p.1 = κ ∧ (Encryption.encChoiceOut encBits ch).length ≤ r.1 then r.2
-            else Encryption.mono2D (T₂ p.1) (Encryption.encChoiceOut encBits ch).length
-              (ctLength (P p.1))) ≤ t2M p.1 := by
-          dsimp only [t2M]
-          by_cases hκ : p.1 = κ
-          · simp only [t1M, hκ, ite_true] at hchT
-            simp only [hκ, hchT, and_self, ite_true, le_rfl]
-          · simp only [hκ, false_and, ite_false]
-            exact Encryption.mono2D_mono _ hchT le_rfl
-        dsimp only [preB]; gcongr).congr
-      (program' := fun p => concreteEncPRFReduction P A b p.1 p.2)
+        have ht2 := mlweGuessTime_mono (T₂ := T₂) hT₁ hpk (hChoose.length_le p.1 keys.1 hch)
+        dsimp only [preB]
+        gcongr).congr
+      (program' := fun p => encPRFReduction P A b p.1 p.2)
       fun p _ _ _ => by
-        simp only [concreteEncPRFReduction, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, pmf_norm, Function.comp_def]
+        simp only [encPRFReduction, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_sample, pmf_norm]
   let T (k lw : ℕ) : ℕ :=
     2 * (cPre * (k + lw + kpkePkLen (P k) + t1M k + 1) ^ dPre) +
       (cCond * (cPre * (k + lw + kpkePkLen (P k) + t1M k + 1) ^ dPre + 1) ^ dCond + t2M k + 1) + 4
   refine ⟨⟨T, fun lw hlw => ?_, hBind.mono fun a => by
     have hlen : a.2.length ≤ (encProd encUnary encBits a).length := by enc_len
-    dsimp only [T, preB, t1M, t2M]; gcongr⟩, isQueryBounded_concreteEncPRFReduction A b κ⟩
+    dsimp only [T, preB, t2M, t1M]; gcongr⟩, isQueryBounded_encPRFReduction A b κ⟩
   obtain rfl : lw = 0 := Nat.le_zero.mp hlw
-  simpa only [T, t1M, t2M, ite_true] using
-    encPRFReduction_arith cPre dPre cCond dCond κ (kpkePkLen (P κ)) (ctLength (P κ)) r.1 r.2
+  let B := κ + kpkePkLen (P κ) + ctLength (P κ) + r.1 + r.2 + 1
+  have harith := nested_poly2_arith B cPre dPre cCond dCond (κ + kpkePkLen (P κ) + r.1) 1
+    (r.2 + 5) 1 6 (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+    (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+  dsimp only [T, t2M, t1M, mlweChooseTime, mlweGuessTime]
+  simp only [ite_true, le_refl, and_self]
+  exact le_trans (le_of_eq (by ring)) (harith.trans (by dsimp only [B]; rfl))
 
-/-! ### Joint concrete `(t, q, ε)` IND-CPA of PRF-expanded K-PKE -/
+/-! ### Joint finite step- and query-budget IND-CPA transfer of PRF-expanded K-PKE -/
 
-/-- **Concrete `(t, q, ε)` IND-CPA security of PRF-expanded K-PKE (`kpkePRF P F`)** against
-concrete `WithinTimeAndQueries` PRF security `ε_prf` (with query bounds `2 * k` and `2 * k + 1`)
-and concrete `WithinTimeUpTo` decision Module-LWE security `ε_key`, `ε_ct`. -/
-theorem indCPAWithin_kpkePRF_of_concrete {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
+/-- **Joint finite step- and query-budget IND-CPA transfer for PRF-expanded K-PKE (`kpkePRF P F`)**
+from pointwise `WithinTimeAndQueries` PRF security `ε_prf` (with query bounds `2 * k` and
+`2 * k + 1`) and pointwise `WithinTimeUpTo` decision Module-LWE premises `ε_key`, `ε_ct`.
+
+**Not concrete computational security (`#5285`, `#11120`):** `WithinTimeUpTo`,
+`WithinTimeAndQueries`, and `AdversaryWithinTime` leave finite control (`states`, `tapes`, and
+program description size) unbounded, so hardwired lookup tries force `ε_prf, ε_key, ε_ct > 1 / 2`
+and a trivial `> 1` bound at cryptographically meaningful parameters. For uniform asymptotic
+security, see `MLKEM.indCPA_kpkePRF_of_decisionModuleLWEWith`. -/
+theorem indCPAWithin_kpkePRF_of_withinTimeUpTo_step {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
     {F : List Bool → List Bool → List Bool} {ε_prf : ℕ → ℕ × ℕ → ℝ≥0} {ε_key ε_ct : ℕ → ℕ → ℝ≥0}
     (hP : ComputableInPolyTime P encUnary encParams)
     (hF : ComputableInPolyTime (fun pair : List Bool × List Bool => F pair.1 pair.2)
@@ -2853,7 +2052,7 @@ theorem indCPAWithin_kpkePRF_of_concrete {P : ℕ → Params} [∀ κ, NeZero (P
   obtain ⟨Ce0, De0, he0⟩ := withinTimeAndQueries_encPRFReduction_aux hP false
   obtain ⟨Ce1, De1, he1⟩ := withinTimeAndQueries_encPRFReduction_aux hP true
   obtain ⟨C_key, D_key, C_ct, D_ct, hIdeal⟩ :=
-    indCPAWithin_kpkeIdealCoins_of_decisionModuleLWEWithin hP hkey hct
+    indCPAWithin_kpkeIdealCoins_of_withinTimeUpTo_step hP hkey hct
   refine ⟨max Ck0 Ck1, max Dk0 Dk1, max Ce0 Ce1, max De0 De1, C_key, D_key, C_ct, D_ct,
     fun κ r A hA => ?_⟩
   have hk_adv (b : Bool) : Game.advantage
@@ -2876,7 +2075,6 @@ theorem indCPAWithin_kpkePRF_of_concrete {P : ℕ → Params} [∀ κ, NeZero (P
         (encPRFReduction P A b) κ)) ≤
       ε_prf κ (max Ce0 Ce1 * (κ + kpkePkLen (P κ) + ctLength (P κ) + r.1 + r.2 + 1) ^ max De0 De1,
         2 * (P κ).k + 1) := by
-    rw [← eval_prfRealGame_concreteEncPRFReduction, ← eval_prfIdealGame_concreteEncPRFReduction]
     cases b
     · have h0 := he0 κ r A hA
       exact hPRF κ _ _ ⟨withinOracleTime_mono h0.1 (Nat.mul_le_mul (le_max_left _ _)
