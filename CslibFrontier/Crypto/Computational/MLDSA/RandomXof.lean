@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.PMFSwap
 import all CslibFrontier.Crypto.Primitives.ByteString
 
 /-!
@@ -319,15 +321,14 @@ theorem Xofs.uniformPrefixes_prefixRegister (base : Xofs) (n k : ℕ) {a b : ℕ
       exact (Keccak.fixedBytesEquivBitsLE _).apply_symm_apply (D x)
     · exact congrArg (Xofs.mk (install base.h128 u) ·) (overwrite n k ha hb _ _ D).symm
   rw [independent_tables]
-  simp only [PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  conv_lhs => rw [PMF.bind_comm]
-  conv_rhs => simp only [← PMF.bind_pure_comp]; rw [PMF.bind_comm]
-  apply congrArg (PMF.bind (PMF.uniformOfFintype (Table a b)) ·)
-  funext u
-  have law := PMF.uniformOfFintype_bind_bind_extend (κ := Byte) e (fun t => PMF.pure (close u t))
+  simp only [pmf_norm]
+  have law := PMF.uniformOfFintype_bind_bind_extend (κ := Byte) e
+    fun t => (PMF.uniformOfFintype (Table a b)).map fun u => close u t
   rw [← PMF.uniformOfFintype_map_equiv (flatten n k)] at law
-  simp only [PMF.bind_map, Function.comp_def, restore] at law
-  simpa only [← PMF.bind_pure_comp, Function.comp_def, read] using law
+  simp only [pmf_norm, restore] at law
+  simp only [read] at law
+  rw [← law]
+  pmf_swap
 
 /-- Decode the raw input wires for a fixed-length SHAKE256 prefix lookup. A malformed
 address selects zero, and the native raw response ignores the selected word there. -/

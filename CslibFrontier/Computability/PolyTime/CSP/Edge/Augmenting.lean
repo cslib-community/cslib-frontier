@@ -169,7 +169,7 @@ def run (input : Input) : Option WalkCode :=
   if input.labels.length = (CSP.occurrences input.body).length ∧
       input.comparison.length = (CSP.occurrences input.body).length then
     let fixed := (repair input).1
-    (findStart input fixed).elim none fun o => buildWalk input fixed o.2.2
+    (findStart input fixed).elim none fun (_, _, vertex) => buildWalk input fixed vertex
   else none
 
 /-- Work representation: the binary start is framed, and bounded occurrence positions are
@@ -603,13 +603,14 @@ theorem run_steps_length_le (input : Input) {w : WalkCode} (hw : run input = som
   · cases ho : findStart input (repair input).1 with
     | none => simp only [ho, Option.elim_none] at hw; cases hw
     | some o =>
+      rcases o with ⟨_, _, vertex⟩
       simp only [ho, Option.elim_some] at hw
       unfold buildWalk at hw
       dsimp only at hw
       split at hw
       · obtain rfl := Option.some.inj hw
         have hb := walk_length input (repair input).1
-          (distance input.labels (repair input).1) (⟨o.2.2, []⟩, false)
+          (distance input.labels (repair input).1) (⟨vertex, []⟩, false)
         have hc : distance input.labels (repair input).1 ≤ input.labels.length :=
           List.countP_le_length.trans (by simp)
         exact (by simpa using hb : _ ≤ distance input.labels (repair input).1).trans hc

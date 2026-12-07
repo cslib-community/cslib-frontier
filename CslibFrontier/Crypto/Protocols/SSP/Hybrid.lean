@@ -30,8 +30,8 @@ Each hop is then a single-session experiment in which the environment also has d
 
 * `Cslib.Crypto.Protocols.SSP.hybridReduction`, `Cslib.Crypto.Protocols.SSP.hybridReductionDep`:
   run all sessions but `j₀`, forwarding the session `j₀` to the package they are composed with.
-* `Cslib.Crypto.Protocols.SSP.hybridFamily`: the `k`-th hybrid between two (possibly dependent)
-  session families, ideal below `k` and real above.
+  The coordinate-wise hybrid family `Cslib.Crypto.Game.hybridFamily` lives in
+  `CslibFrontier/Crypto/Game/Hybrid.lean`.
 * `Cslib.Crypto.Protocols.SSP.hybridDistinguisher`,
   `Cslib.Crypto.Protocols.SSP.hybridDistinguisherDep`: the single-session distinguisher of a hop.
 * `Cslib.Crypto.Protocols.SSP.globalWorld`: sessions sharing a global package.
@@ -64,7 +64,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.SSP
 
-open UC
+open UC Cslib.Crypto.Game
 open OracleComp (sumHandler)
 
 variable {ιE : Type} {E : ιE → Type} {α : Type}
@@ -167,44 +167,6 @@ end Glue
 /-! ### Hybrid families and heterogeneous hybrid reduction -/
 
 section DepStateful
-
-/-- The `k`-th hybrid between two (possibly dependent) session families: the sessions below `k`
-take the ideal component and the others take the real one. -/
-@[expose] def hybridFamily {m : ℕ} {β : Fin m → Type*} (real ideal : (j : Fin m) → β j) (k : ℕ) :
-    (j : Fin m) → β j :=
-  fun j => if j.val < k then ideal j else real j
-
-@[simp] theorem hybridFamily_zero {m : ℕ} {β : Fin m → Type*} (real ideal : (j : Fin m) → β j) :
-    hybridFamily real ideal 0 = real :=
-  funext fun _ => ite_eq_right (Nat.not_lt_zero _)
-
-@[simp] theorem hybridFamily_self {m : ℕ} {β : Fin m → Type*} (real ideal : (j : Fin m) → β j) :
-    hybridFamily real ideal m = ideal :=
-  funext fun j => ite_eq_left j.isLt
-
-/-- Updating slot `j₀` of the `j₀`-th hybrid back to `real j₀` leaves it unchanged. -/
-theorem update_hybridFamily_real {m : ℕ} {β : Fin m → Type*}
-    (real ideal : (j : Fin m) → β j) (j₀ : Fin m) :
-    Function.update (hybridFamily real ideal j₀.val) j₀ (real j₀) =
-      hybridFamily real ideal j₀.val := by
-  funext j
-  rcases eq_or_ne j j₀ with rfl | h
-  · simp [hybridFamily]
-  · rw [Function.update_of_ne h]
-
-/-- Updating slot `j₀` of the `j₀`-th hybrid to `ideal j₀` advances it to the `(j₀ + 1)`-th
-hybrid. -/
-theorem update_hybridFamily_ideal {m : ℕ} {β : Fin m → Type*}
-    (real ideal : (j : Fin m) → β j) (j₀ : Fin m) :
-    Function.update (hybridFamily real ideal j₀.val) j₀ (ideal j₀) =
-      hybridFamily real ideal (j₀.val + 1) := by
-  funext j
-  rcases eq_or_ne j j₀ with rfl | h
-  · simp [hybridFamily]
-  · have hv : j.val ≠ j₀.val := Fin.val_ne_of_ne h
-    rw [Function.update_of_ne h]
-    simp only [hybridFamily]
-    split_ifs <;> first | rfl | omega
 
 private theorem isBounded_hybridFamily {m : ℕ} {ιI : Type} {I : ιI → Type}
     {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}

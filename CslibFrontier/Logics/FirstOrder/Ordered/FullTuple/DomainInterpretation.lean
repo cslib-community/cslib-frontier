@@ -27,6 +27,8 @@ dimension therefore give first-order reductions.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.certificate`: the native numeric certificate for
   `FullTupleInterpretation.toDomainInterpretation` (defined in
   `CslibFrontier/Logics/FirstOrder/Ordered/FullTuple/Encoding.lean`).
+* `Cslib.Logic.FO.Ordered.FullTupleInterpretation.mapInputEquiv`: isomorphism between
+  `I.toDomainInterpretation.map` and `Fin (M.size ^ k)` equipped with `I.inputStructure`.
 
 ## Main results
 
@@ -148,29 +150,29 @@ theorem map_congr {I I' : FullTupleInterpretation L L' k} (hk : 0 < k)
 
 /-- Isomorphism between the `DomainInterpretation.map` image of `I` on `M` and `Fin (M.size ^ k)`
 equipped with `I.inputStructure`. -/
-private noncomputable def mapInputEquiv (I : FullTupleInterpretation L L' k) (hk : 0 < k)
+noncomputable def mapInputEquiv (I : FullTupleInterpretation L L' k) (hk : 0 < k)
     (M : Structure L) :
     letI := I.inputStructure (n := M.size)
     letI : Fact (2 ≤ M.size ^ k) := ⟨two_le_pow (n := M.size) hk⟩
     (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M) ≃[language L']
-      Fin (M.size ^ k) := by
+      Fin (M.size ^ k) :=
   letI := I.inputStructure (n := M.size)
   letI : Fact (2 ≤ M.size ^ k) := ⟨two_le_pow (n := M.size) hk⟩
   let hc : (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M).size =
       M.size ^ k := card_toDomainInterpretation M
-  refine { finCongr hc with map_fun' := ?_, map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · rfl
-      · rfl
-      · exact congrArg (· - 1) hc
-  · intro r R x
-    cases R with
-    | inl R => exact (I.relMap_map_toDomainInterpretation hk R x).symm
-    | inr R => cases R <;> rfl
+  { finCongr hc with
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · rfl
+        · rfl
+        · exact congrArg (· - 1) hc
+    map_rel' := fun {r} R x => by
+      cases R with
+      | inl R => exact (I.relMap_map_toDomainInterpretation hk R x).symm
+      | inr R => cases R <;> rfl }
 
 /-- **The image of `FullTupleInterpretation.comp` is the iterated image** for positive
 dimensions. -/

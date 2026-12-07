@@ -601,7 +601,7 @@ theorem advantage_bind_sampleExp_le (n : ℕ) (d : F.Desc)
   have hord_le : (F.order d : ℝ) ≤ 2 ^ (encNat (F.order d)).length := by
     exact_mod_cast (by simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
       (Nat.lt_size_self (F.order d)).le)
-  rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist]
+  rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist]
   refine le_of_eq_of_le
     (congrArg (dist · _) (PMF.bind_map _ (Nat.cast : ℕ → ZMod (F.order d)) k).symm)
     ((PMF.dist_bind_le _ _ k).trans ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_))

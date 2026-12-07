@@ -308,41 +308,11 @@ theorem testBit_readPacked {arrBase k w : ℕ} (hw : 0 < w) (hkw : k ≤ w) (mem
     (idx : ℕ) {j : ℕ} (hj : j < k) :
     (readPacked arrBase k w mem idx).testBit j =
       (mem (arrBase + (idx * k + j) / w)).testBit ((idx * k + j) % w) := by
-  unfold readPacked readBitSlice
-  set wOff := wordOffset k w idx
-  set bOff := bitOffset k w idx
-  set k₀ := lowWidth k w idx
-  set k₁ := highWidth k w idx
-  have hb_lt : bOff < w := bitOffset_lt hw
-  have hk_sum : k₀ + k₁ = k := lowWidth_add_highWidth k w idx
-  have hdecomp : idx * k = w * wOff + bOff := by
-    rw [show wOff = (idx * k) / w from wordOffset_eq_mul_div hw,
-      show bOff = (idx * k) % w from bitOffset_eq_mul_mod k w idx]
-    exact (Nat.div_add_mod (idx * k) w).symm
-  have hdivMod (q r : ℕ) (hr : r < w) (heq : idx * k + j = r + w * q) :
-      (idx * k + j) / w = q ∧ (idx * k + j) % w = r := by
-    rw [heq, Nat.add_mul_div_left _ _ hw, Nat.div_eq_of_lt hr, zero_add,
-      Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hr]
-    exact ⟨rfl, rfl⟩
-  change ((mem (arrBase + wOff) >>> bOff &&& 2 ^ k₀ - 1) ^^^
-      ((mem (arrBase + wOff + 1) >>> 0 &&& 2 ^ k₁ - 1) <<< k₀)).testBit j = _
-  rw [Nat.testBit_xor]
-  by_cases hjk₀ : j < k₀
-  · have hk₀_le : k₀ ≤ w - bOff := Nat.min_le_right k (w - bOff)
-    obtain ⟨hd, hm⟩ := hdivMod wOff (bOff + j) (by omega) (by omega)
-    rw [hd, hm, Nat.testBit_and, Nat.testBit_two_pow_sub_one, decide_eq_true hjk₀, Bool.and_true,
-      Nat.testBit_shiftRight, Nat.testBit_shiftLeft, decide_eq_false (by omega),
-      Bool.false_and, Bool.xor_false]
-  · have hk₀_eq : k₀ = w - bOff := Nat.min_eq_right (by dsimp only [k₀, lowWidth] at hjk₀; omega)
-    obtain ⟨hd, hm⟩ := hdivMod (wOff + 1) (j - k₀) (by omega)
-      (by rw [Nat.mul_add, Nat.mul_one]; omega)
-    have hlow : ((mem (arrBase + wOff) >>> bOff) &&& (2 ^ k₀ - 1)).testBit j = false :=
-      Nat.testBit_lt_two_pow
-        ((Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos _) one_pos)).trans_le
-          (Nat.pow_le_pow_right two_pos (not_lt.mp hjk₀)))
-    rw [hd, hm, hlow, Bool.false_xor, Nat.testBit_shiftLeft, decide_eq_true (not_lt.mp hjk₀),
-      Bool.true_and, Nat.testBit_and, Nat.testBit_two_pow_sub_one, decide_eq_true (by omega),
-      Bool.and_true, Nat.shiftRight_zero, Nat.add_assoc]
+  have hdecomp : wordOffset k w idx * w + bitOffset k w idx = idx * k := by
+    rw [wordOffset_eq_mul_div hw, bitOffset_eq_mul_mod, Nat.mul_comm, Nat.div_add_mod]
+  have h := testBit_readBitSlice (base := arrBase) (wOff := wordOffset k w idx)
+    (bitOffset_lt (k := k) (idx := idx) hw) hkw mem hj
+  rwa [hdecomp] at h
 
 /-- Extract `N` bit-packed `k`-bit entries from `mem` starting at `arrBase`. -/
 @[expose] def extractPackedSlice (arrBase N k w : ℕ) (mem : ℕ → ℕ) : Fin N → Fin (2 ^ k) :=
@@ -1331,24 +1301,6 @@ theorem realizesBounded_evalGen :
       (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ### Functional correctness, `ValidHistory`, and `memoryCost` of `evalProg` -/
-
-/-- Prefix XOR of the first `m ≤ n` `k`-bit entries of `f : Fin n → Fin (2 ^ k)`. -/
-private def finXorPrefix {k n : ℕ} (f : Fin n → Fin (2 ^ k)) (m : ℕ) (hm : m ≤ n) : Fin (2 ^ k) :=
-  BitString.equivFin k (∑ i : Fin m, (BitString.equivFin k).symm (f (Fin.castLE hm i)))
-
-private theorem val_finXorPrefix_zero {k n : ℕ} (f : Fin n → Fin (2 ^ k)) :
-    (finXorPrefix f 0 (Nat.zero_le n)).val = 0 := by
-  dsimp only [finXorPrefix]
-  rw [Finset.univ_eq_empty, Finset.sum_empty]
-  exact BitString.val_equivFin_false k
-
-private theorem val_finXorPrefix_succ {k n : ℕ} (f : Fin n → Fin (2 ^ k)) {m : ℕ}
-    (hm : m + 1 ≤ n) :
-    (finXorPrefix f (m + 1) hm).val =
-      (finXorPrefix f m (Nat.le_of_succ_le hm)).val ^^^ (f ⟨m, hm⟩).val := by
-  dsimp only [finXorPrefix]
-  rw [Fin.sum_univ_castSucc, BitString.val_equivFin_add, Equiv.apply_symm_apply]
-  rfl
 
 private theorem iterate_innerStep_eq {base w w₀ R c_tab d b_char M_out s_max : ℕ}
     {θ : Seed w₀ c_tab d b_char M_out} {s : Memory.State}

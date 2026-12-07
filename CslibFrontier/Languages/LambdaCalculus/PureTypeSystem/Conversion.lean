@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
+public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
+public import Cslib.Foundations.Relation.Defs
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
+import Cslib.Foundations.Relation.Confluence
 
 /-!
 # Injectivity and discrimination for beta conversion
@@ -112,4 +115,3 @@ theorem not_conv_sort_pi (s : S) (A B : Term S) : ¬ Conv (.sort s) (.pi A B) :=
   cases heq
 
 end Cslib.LambdaCalculus.PureTypeSystem
-

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Foundations.Data.ZMod.Basic
 
 /-!
@@ -161,15 +162,6 @@ noncomputable def elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc) : ℕ
 theorem length_encode_le_elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x : F.Carrier desc) : (F.encode desc x).length ≤ elemLenBound F desc :=
   F.exists_length_encode_le.choose_spec.choose_spec desc x
-
-/-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
-def clampWord (bound : ℕ) (w : List Bool) : List Bool :=
-  if w.length ≤ bound then w else []
-
-/-- Clamping is the identity on words of length at most `bound`. -/
-theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
-    clampWord bound w = w := by
-  simp only [clampWord, h, ↓reduceIte]
 
 /-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
 def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
