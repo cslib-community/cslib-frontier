@@ -27,6 +27,8 @@ This evaluator is intended for the affine consistency check in #8457.
 
 * `Cslib.BinaryField.fieldOfBits_evalPolynomialWords`: evaluation agrees with the represented
   multivariate polynomial.
+* `Cslib.BinaryField.polynomialOfTerms_eq_sum`: the represented polynomial as a sum
+  of coefficient-weighted products of variables.
 * `Cslib.BinaryField.computableInPolyTime_evalPolynomialWords`: evaluation takes polynomial
   time in the explicit table, term list and variable words.
 -/
@@ -105,6 +107,15 @@ noncomputable def polynomialOfTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {
   (terms.map fun term =>
     MvPolynomial.C (fieldOfBits B term.coefficient) * (term.factors.map MvPolynomial.X).prod).sum
 
+/-- Identify the polynomial of a term list by its decoded coefficients and factor indices. -/
+theorem polynomialOfTerms_eq_sum {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (terms : List PolynomialTerm) :
+    polynomialOfTerms B terms =
+      (terms.map fun term =>
+        MvPolynomial.C (fieldOfBits B term.coefficient) *
+          (term.factors.map MvPolynomial.X).prod).sum := by
+  simp only [polynomialOfTerms]
+
 /-- Under the multiplication-table specification, the evaluator computes the represented
 multivariate polynomial on the decoded inputs. An out-of-range variable has value zero. -/
 theorem fieldOfBits_evalPolynomialWords {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
@@ -113,7 +124,7 @@ theorem fieldOfBits_evalPolynomialWords {F : Type*} [Field F] [Algebra (ZMod 2) 
     fieldOfBits B (evalPolynomialWords table terms values) =
       MvPolynomial.eval (fun i => fieldOfBits B (values.getD i []))
         (polynomialOfTerms B terms) := by
-  rw [evalPolynomialWords, htable.1, fieldOfBits_listXor, polynomialOfTerms, map_list_sum]
+  rw [evalPolynomialWords, htable.1, fieldOfBits_listXor, polynomialOfTerms_eq_sum, map_list_sum]
   simp only [List.map_map, Function.comp_def]
   apply congrArg List.sum
   apply List.map_congr_left

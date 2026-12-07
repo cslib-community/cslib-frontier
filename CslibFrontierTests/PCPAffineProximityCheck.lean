@@ -11,6 +11,7 @@ import CslibFrontier.Computability.PCP.AffineProximityCheck
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 
 /-! Checked accepting and rejecting examples for the shared-seed affine proximity check. -/
 
@@ -20,6 +21,15 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PCPAffineProximityCheck
 
 open Cslib Code PCP
+
+-- The public equation identifies the word polynomial with a specified two-variable constraint.
+example {K : Type} [Field K] [Algebra (ZMod 2) K] {n : ℕ}
+    (B : Module.Basis (Fin n) (ZMod 2) K) (coefficient : List Bool) :
+    BinaryField.polynomialOfTerms B [⟨coefficient, [0, 1, 1]⟩] =
+      MvPolynomial.rename Fin.val (MvPolynomial.C (BinaryField.fieldOfBits B coefficient) *
+        (MvPolynomial.X (0 : Fin 2) * MvPolynomial.X (1 : Fin 2) ^ 2)) := by
+  rw [BinaryField.polynomialOfTerms_eq_sum]
+  simp [pow_two]
 
 private local instance : Fact (Nat.Prime 127) := ⟨by norm_num⟩
 
