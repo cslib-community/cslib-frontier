@@ -17,7 +17,7 @@ import Mathlib.Tactic.NormNum
 
 Concrete witnesses exercising `Cslib.linearIndependent_prod_sqrt_primes`, `Matrix.sqrtPrimeMatrix`,
 `Matrix.le_rigidity_sqrtPrimeMatrix` over `ℝ` and `ℂ`, and
-`Matrix.mul_log_log_lt_size_sqrtPrimeMatrix`.
+`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`.
 -/
 
 open Matrix

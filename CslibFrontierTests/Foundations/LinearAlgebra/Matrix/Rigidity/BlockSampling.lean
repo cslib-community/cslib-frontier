@@ -13,26 +13,14 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for Block Sampling and Spiky Rank Rigidity
 
-Concrete non-vacuous witnesses exercising `Matrix.exists_rankOne_of_spikyRank_le` on the `2 × 2`
-identity matrix and `Matrix.core_block_sampling_contradiction` on a concrete Sylvester–Hadamard
-matrix (`n = 4320`, `L = 10`, `D = 60`, `ρ' = 1`).
+Concrete non-vacuous witness exercising `Matrix.exists_rankOne_of_spikyRank_le` and
+`Matrix.core_block_sampling_contradiction` on a concrete Sylvester–Hadamard matrix
+(`n = 4320`, `L = 10`, `D = 60`, `ρ' = 1`).
 -/
 
 open Matrix
 
 namespace CslibFrontierTests.Foundations.LinearAlgebra.Matrix.Rigidity.BlockSampling
-
-/-- Concrete rank-1 extraction from `spikyRank ≤ 1` on the `2 × 2` real identity matrix. -/
-example :
-    ∃ (I : Finset (Fin (1 : Matrix (Fin 2) (Fin 2) ℝ).spikyRank × ℕ))
-      (rowVec colVec : (Fin (1 : Matrix (Fin 2) (Fin 2) ℝ).spikyRank × ℕ) → Fin 2 → ℝ),
-      (∀ i j, (1 : Matrix (Fin 2) (Fin 2) ℝ) i j = ∑ e ∈ I, rowVec e i * colVec e j) ∧
-      (∑ e ∈ I, ((Finset.univ.filter fun i => rowVec e i ≠ 0).card +
-                 (Finset.univ.filter fun j => colVec e j ≠ 0).card)) ≤ 4 := by
-  obtain ⟨I, rowVec, colVec, -, -, hEq, hW⟩ :=
-    exists_rankOne_of_spikyRank_le (r := 1)
-      (spikyRank_one_le (m := Fin 2) (K := ℝ))
-  exact ⟨I, rowVec, colVec, hEq, by simpa using hW⟩
 
 /-- Non-vacuity check for `Matrix.core_block_sampling_contradiction`: at `(n = 4320, L = 10,
 D = 60, ρ' = 1)`, all six parameter hypotheses hold simultaneously and combine with

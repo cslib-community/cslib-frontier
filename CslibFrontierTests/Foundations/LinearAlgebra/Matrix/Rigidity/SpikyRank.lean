@@ -14,8 +14,7 @@ import Mathlib.Tactic.NormNum
 # Tests for Spiky Rank and Hadamard Lower Bounds
 
 Concrete checks for `Matrix.SpikyMatrix`, `Matrix.IsSpiky`, `Matrix.spikyRank`,
-`Matrix.sum_sqrt_mul_rigidity_le_spikyRank`, `Matrix.IsHadamard.n_le_six_mul_spikyRank`, and
-`Matrix.sylvesterHadamard_spikyRank_ge`.
+`Matrix.IsHadamard.n_le_six_mul_spikyRank`, and `Matrix.sylvesterHadamard_spikyRank_ge`.
 -/
 
 open Matrix
@@ -41,19 +40,6 @@ example :
     norm_num at h00
   have hle : (1 : Matrix (Fin 2) (Fin 2) ℚ).spikyRank ≤ 1 := spikyRank_one_le
   exact ⟨hS, ⟨S, hS⟩, by omega⟩
-
-/-- Structural `spikyRank` checks and multi-scale AM-GM rigidity instantiation. -/
-example (A : Matrix (Fin 2) (Fin 2) ℚ) :
-    (0 : Matrix (Fin 2) (Fin 2) ℚ).spikyRank = 0 ∧
-    Aᵀ.spikyRank = A.spikyRank ∧
-    ∃ R S : ℕ → ℕ,
-      (∀ k, A.rigidity (R k) ≤ S k) ∧
-      (∑ k ∈ Finset.range 2, Real.sqrt ((R k : ℝ) * (A.rigidity (R k) : ℝ))) ≤
-        (A.spikyRank : ℝ) * 4 := by
-  refine ⟨spikyRank_zero, spikyRank_transpose A, ?_⟩
-  obtain ⟨R, S, hRS, -, -, hsum⟩ := sum_sqrt_mul_rigidity_le_spikyRank A 2
-  refine ⟨R, S, hRS, ?_⟩
-  simpa using hsum
 
 /-- Unconditional `Ω(n)` spiky-rank lower bounds for Sylvester–Hadamard matrices over `ℚ` and `ℝ`,
 including a negative witness `¬ IsSpiky (sylvesterHadamard ℚ 12)`. -/

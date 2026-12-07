@@ -234,7 +234,6 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Foundations.Data.Finsupp.OddSupport
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ConstraintParity
 public import CslibFrontier.GameTheory.Market.Leontief
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.GoldreichTal.PolyFourier
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Neighbors
 public import CslibFrontier.Crypto.Computational.SIS.Ell2.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.Tournament
@@ -1338,7 +1337,6 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 public import CslibFrontier.Algorithms.BranchAndBound.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ThresholdSearch
 public import CslibFrontier.MachineLearning.UniformLearning.DecisionTreeClass
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.GoldreichTal.Basic
 public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Computability.Complexity.Classes.Advice.OneBit
 public import CslibFrontier.Probability.SmallBias.ViolaLowDegree

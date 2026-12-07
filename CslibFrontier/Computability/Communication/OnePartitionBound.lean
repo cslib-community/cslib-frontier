@@ -30,9 +30,8 @@ the key bridge from 1-partition hardness to exact deterministic communication co
 in [HiraharaIlangoLoff2025].
 
 We also establish block-diagonal identity additivity `χ₁(f ⊕ I_d) = χ₁(f) + d`
-(`partitionCoverNumberFun_blockDiagId`), zero-padding invariance
-(`partitionCoverNumberFun_zeroPad`), and equivalence transport for `partitionCoverNumberFun` and
-`Protocol.ecomplexityFun`.
+(`partitionCoverNumberFun_blockDiagId`) and zero-padding invariance
+(`partitionCoverNumberFun_zeroPad`).
 
 ## Main definitions
 
@@ -382,11 +381,11 @@ theorem ecomplexityFun_le_succ_imp_partitionCoverNumberFun_le_sub_one {f : X →
 
 end ProtocolBounds
 
-/-! ### Block-diagonal identity additivity, zero-padding, and transport -/
+/-! ### Block-diagonal identity additivity and zero-padding -/
 
 section MatrixOperations
 
-variable {X Y X' Y' : Type*}
+variable {X Y : Type*}
 
 /-- The block-diagonal direct sum `f ⊕ I_d` of `f : X → Y → Bool` with the `d × d` identity
 matrix. -/
@@ -522,44 +521,6 @@ theorem partitionCoverNumberFun_zeroPad (f : X → Y → Bool) (X₀ Y₀ : Type
       ⟨fun w x _ hx y _ hy => hC.1 w (Sum.inl x) trivial hx (Sum.inl y) trivial hy,
         fun x _ y _ hne => hC.2 (Sum.inl x) trivial (Sum.inl y) trivial hne⟩
     exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
-
-private theorem partitionCoverNumberFun_le_of_equiv {f : X → Y → Bool} {g : X' → Y' → Bool}
-    (eX : X' ≃ X) (eY : Y' ≃ Y) (h : ∀ x' y', f (eX x') (eY y') = g x' y') :
-    partitionCoverNumberFun true g Set.univ Set.univ ≤
-      partitionCoverNumberFun true f Set.univ Set.univ := by
-  refine le_partitionCoverNumber_iff.2 fun r C hC => ?_
-  let C' : Fin r → Set X' × Set Y' :=
-    fun w => (eX ⁻¹' (C w).1, eY ⁻¹' (C w).2)
-  have hC' : IsPartitionCover true (fun x' y' b => g x' y' = b) Set.univ Set.univ C' :=
-    ⟨fun w x' _ hx' y' _ hy' => (h x' y').symm.trans (hC.1 w _ trivial hx' _ trivial hy'),
-      fun x' _ y' _ hne =>
-        hC.2 (eX x') trivial (eY y') trivial (fun h0 => hne ((h x' y').symm.trans h0))⟩
-  exact hC'.partitionCoverNumber_le.trans_eq (by simp only [Fintype.card_fin])
-
-/-- Reindexing inputs along equivalences preserves `partitionCoverNumberFun`. -/
-theorem partitionCoverNumberFun_congr_equiv {f : X → Y → Bool} {g : X' → Y' → Bool}
-    (eX : X ≃ X') (eY : Y ≃ Y') (h : ∀ x y, g (eX x) (eY y) = f x y) :
-    partitionCoverNumberFun true g Set.univ Set.univ =
-      partitionCoverNumberFun true f Set.univ Set.univ :=
-  le_antisymm
-    (partitionCoverNumberFun_le_of_equiv eX.symm eY.symm fun x' y' => by
-      simpa using (h (eX.symm x') (eY.symm y')).symm)
-    (partitionCoverNumberFun_le_of_equiv eX eY h)
-
-/-- Reindexing inputs along equivalences preserves `Protocol.ecomplexityFun`. -/
-theorem Protocol.ecomplexityFun_congr_equiv {Z : Type*} {f : X → Y → Z} {g : X' → Y' → Z}
-    (eX : X ≃ X') (eY : Y ≃ Y') (h : ∀ x y, g (eX x) (eY y) = f x y) :
-    Protocol.ecomplexityFun g = Protocol.ecomplexityFun f := by
-  refine le_antisymm ?_ ?_
-  · refine Protocol.le_ecomplexityFun_iff.2 fun p hp => ?_
-    have hrun : (p.comap eX.symm eY.symm).run = g := funext₂ fun x' y' => by
-      simp only [Protocol.run_comap, hp]
-      simpa using (h (eX.symm x') (eY.symm y')).symm
-    exact (Protocol.ecomplexityFun_le_depth hrun).trans_eq (by simp)
-  · refine Protocol.le_ecomplexityFun_iff.2 fun p hp => ?_
-    have hrun : (p.comap eX eY).run = f := funext₂ fun x y => by
-      simp only [Protocol.run_comap, hp, h]
-    exact (Protocol.ecomplexityFun_le_depth hrun).trans_eq (by simp)
 
 end MatrixOperations
 
