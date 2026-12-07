@@ -8,8 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Control.Except
-public import CslibFrontier.Languages.Electrical.ParametricNetlist
-public import CslibFrontier.Languages.Electrical.NetlistCertificate
+import CslibFrontier.Languages.Electrical.ParametricNetlist
+import CslibFrontier.Languages.Electrical.NetlistCertificate
 
 /-!
 # Transfer functions of circuits with symbolic component values

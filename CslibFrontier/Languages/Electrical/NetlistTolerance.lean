@@ -25,9 +25,9 @@ the values independent.
 * `ToleranceDecl.substitute D θ P`: the netlist `P` with the values `k θᵢ` written into the
   declared elements. Nothing else changes: nodes, terminals, element kinds, probes and names
   are those of `P` (`substitute_probes`). `substitute` itself checks nothing: a declared name
-  that names a source or a controlled source leaves that element as it is, and parameters
-  beyond the end of a short `θ` set nothing (`valueOf`). `Declared` and `Admits` rule both
-  out.
+  that names a source or a controlled source has that element's value changed too
+  (`Element.withValue`), and parameters beyond the end of a short `θ` set nothing (`valueOf`).
+  `Declared` and `Admits` rule both out.
 * `ToleranceDecl.Declared D P θ₀`: the declaration is **attached** to `P`: each declared name
   names exactly one resistor, inductor or capacitor of `P`, no element is declared twice, the
   ranges and coefficients are positive, and `P` itself is the instance at the admitted nominal
