@@ -12337,6 +12337,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Derand
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
 public import CslibFrontier.Crypto.Computational.Hybrid.SavedPrediction
 public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount.ThresholdPolyTime
+public import CslibFrontier.Computability.MCSP.SharpMagnification.HashOptimality
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ThreeRole
