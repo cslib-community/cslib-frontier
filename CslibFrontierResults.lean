@@ -165,6 +165,7 @@ import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
 import CslibFrontierResults.Entries.Cooperative
+import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
 import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.NCLBandwidth
@@ -207,6 +208,7 @@ import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.LoadBalancing
+import CslibFrontierResults.Entries.BCSStateRestoration
 import CslibFrontierResults.Entries.XORLogRankQuantumFingerprinting
 import CslibFrontierResults.Entries.PlantedClique
 import CslibFrontierResults.Entries.OrderedBitFromArithmetic

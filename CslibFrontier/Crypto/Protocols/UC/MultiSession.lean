@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # Multi-session universal composition for a fixed session family
@@ -509,7 +510,7 @@ theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
         ProbOracleComp.query (spec := SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR))
           (j, Sum.inr q) := by
   change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
 
 private theorem multiHybridSimMachine_handle_inl {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -522,7 +523,7 @@ private theorem multiHybridSimMachine_handle_inl {m n : ℕ}
         (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p) := by
   change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
 
 private theorem multiHybridSimMachine_handle_inr_outer {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -535,7 +536,7 @@ private theorem multiHybridSimMachine_handle_inr_outer {m n : ℕ}
         (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.outer q)) := by
   change (StateT.lift _).run s = _
-  rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+  rw [StateT.run_lift_map]
 
 private theorem multiHybridSimMachine_handle_inr_sub {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
@@ -806,9 +807,9 @@ theorem isBounded_multiHybridWrap {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ 
   · erw [multiHybridWrap_handle_inr_outer]
     exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
       (isQueryBounded_liftMultiParty (h.2 (.inr outer) s))).mono (Nat.le_succ t)
-  · erw [multiHybridWrap_handle_inr_sub]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+      (E := SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR))
+      (j, Sum.inr q) Sum.inr s).mono (Nat.le_add_left 1 t)
 
 /-- Absorbing a `pρ`-bounded multi-session hybrid protocol into a `pZ`-bounded environment gives
 query bound `(absorbPoly pZ pρ).eval κ`. -/
@@ -853,12 +854,14 @@ theorem multiHybridSim_polyBounded {m n : ℕ}
       (OracleComp.isCostBounded_pi fun j => (hS j κ C).1).mono (Nat.le_succ (m * pS.eval κ))
   · rcases q with p | outer | ⟨j, q⟩
     -- outer and environment-facing queries are forwarded with one call
-    · erw [multiHybridSimMachine_handle_inl]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (by simp))
-    · erw [multiHybridSimMachine_handle_inr_outer]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((OracleComp.IsCostBounded.query _).mono (by simp))
+    · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+        (E := netSpec (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)))
+          (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)))
+        (.inl p) outerReply s).mono (by simp)
+    · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+        (E := netSpec (RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)))
+          (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)))
+        (.inr (.outer outer)) outerReply s).mono (by simp)
     erw [multiHybridSimMachine_handle_inr_sub]
     refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((isQueryBounded_liftMultiSubNet j ((hS j κ C).2 q (s j))).mono ?_)
@@ -906,14 +909,6 @@ theorem sessionHopEnv_polyBounded {m n : ℕ}
     Polynomial.eval_one, Polynomial.eval_C, Polynomial.eval_ofNat]
 
 /-! ### Multi-session UC composition theorems -/
-
-private theorem emulatesDummyWithin_mono_bound {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    {π : Protocol n In Out NQ₁ NR₁} {φ : Protocol n In Out NQ₂ NR₂}
-    {pD pD' : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
-    (h : EmulatesDummyWithin π φ pD ε) (hp : ∀ κ, pD.eval κ ≤ pD'.eval κ) :
-    EmulatesDummyWithin π φ pD' ε := by
-  rcases h with ⟨S_D, hSD, hadv⟩
-  exact ⟨S_D, hSD.mono hp, hadv⟩
 
 /-- Fixed-session composition step for `EmulatesDummyWithin`, this library's own call-bounded
 dummy-adversary emulation relation, with an explicit parallel simulator `multiHybridSim` over a
@@ -974,13 +969,8 @@ theorem EmulatesWithin.composeMulti {m n : ℕ}
       (compSimPoly (Polynomial.C m * g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ κ =>
         m • ε 1 (sessionHopPoly m (absorbPoly pZ pA) pρ pπ pφ
-          (g.comp (Polynomial.X + 1))) κ) := by
-  rcases h.emulatesDummyWithin with ⟨pD, hpD, hD⟩
-  have hD' : EmulatesDummyWithin π φ (g.comp (Polynomial.X + 1)) (fun pZ => ε 1 pZ) :=
-    emulatesDummyWithin_mono_bound hD fun κ => by
-      simpa [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-        using hpD κ
-  exact (EmulatesDummyWithin.composeMulti hρ hπ hφ hD').emulatesWithin
+          (g.comp (Polynomial.X + 1))) κ) :=
+  (EmulatesDummyWithin.composeMulti hρ hπ hφ h.emulatesDummyWithin_comp).emulatesWithin
 
 /-- Fixed-session composition step for `Emulates`, this library's own call-bounded emulation
 relation, with an explicit parallel simulator and one fixed interface per side: protocol
