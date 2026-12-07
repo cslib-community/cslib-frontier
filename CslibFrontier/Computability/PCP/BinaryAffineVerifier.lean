@@ -105,15 +105,18 @@ noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := d
 private theorem fieldOfBits_getD_labels {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)
     (slots : List AffineLabelSlot) (label : AffineLabelSlot → List Bool)
-    (point : List Bool) (i : ℕ) :
-    fieldOfBits B (((slots.map fun slot => (label slot).take n) ++ [point]).getD i []) =
-      fieldOfBits B ((slots.map label ++ [point]).getD i []) := by
-  rw [← List.getD_map _ [] (fieldOfBits B), ← List.getD_map _ [] (fieldOfBits B)]
-  simp only [List.map_append, List.map_map, Function.comp_def, fieldOfBits_take]
+    (address : List Bool) (i : ℕ) :
+    fieldOfBits B (((slots.map fun slot => (label slot).take n) ++ [address]).getD i []) =
+      ((slots.map fun slot => fieldOfBits B (label slot)) ++
+        [fieldOfBits B address]).getD i 0 := by
+  rw [← List.getD_map _ [] (fieldOfBits B)]
+  simp only [List.map_append, List.map_map, List.map_singleton, Function.comp_def,
+    fieldOfBits_take, fieldOfBits_nil]
 
 /-- On fixed raw replies the shared-tape program runs the supplied subchecks and tests the
-decoded vanishing and affine equations. The supplied modulus is irreducible and the vanishing
-points are distinct after decoding. -/
+decoded vanishing and affine equations at the same field point. The affine variables are the
+decoded labels followed by that point, with zero for missing variables. The supplied modulus is
+irreducible and the vanishing points are distinct after decoding. -/
 theorem run_binaryAffineRandomCheck (a : α) (reply : Op × List Bool → List Bool)
     [Fact (Irreducible (polyOfBits ((prepare a).modulusTail ++ [true])))]
     (hroots : ((prepare a).roots.map
@@ -132,14 +135,13 @@ theorem run_binaryAffineRandomCheck (a : α) (reply : Op × List Bool → List B
         let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.pointWidth tape
         let value (op : Op) := fieldOfBits B (reply (op, e.address))
         let labels := p.slots.map fun slot =>
-          reply (labelChannel, slot.address p.modulusTail e.address)
-        let values := labels ++ [e.address]
+          fieldOfBits B (reply (labelChannel, slot.address p.modulusTail e.address))
+        let values := labels ++ [point]
         return accepted &&
           decide (value comparisonChannel = (Lagrange.nodal roots id).eval point *
             value quotientChannel) &&
           decide (value comparisonChannel =
-            MvPolynomial.eval (fun i => fieldOfBits B (values.getD i []))
-              (polynomialOfTerms B p.terms))
+            MvPolynomial.eval (fun i => values.getD i 0) (polynomialOfTerms B p.terms))
       else
         return false := by
   simp only [binaryAffineRandomCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
@@ -166,8 +168,19 @@ theorem run_binaryAffineRandomCheck (a : α) (reply : Op × List Bool → List B
       next hpass =>
         have hproduct := of_decide_eq_true hpass
         rw [hcompare]
-        simp only [BinaryAffineVerifierInput.comparisonInput,
-          BinaryAffineVerifierInput.evaluationInput, fieldOfBits_getD_labels]
+        simp only [BinaryAffineVerifierInput.comparisonInput, fieldOfBits_getD_labels,
+          BinaryAffineVerifierInput.evaluationInput]
+        let e : BinaryEvaluationInput :=
+          ⟨(prepare a).modulusTail, (prepare a).pointWidth, (prepare a).roots, tape⟩
+        have hpoint : fieldOfBits (modulusBasis (prepare a).modulusTail) e.address =
+            (decodeBinaryEvaluationPoint (polyOfBits ((prepare a).modulusTail ++ [true]))
+              (prepare a).pointWidth tape : AdjoinRoot _) := by
+          rw [fieldOfBits_modulusBasis]
+          have hlen : e.address.length = (prepare a).modulusTail.length := e.length_address
+          rw [← hlen, List.take_length]
+          exact e.mk_polyOfBits_address
+        simp only [e] at hpoint
+        simp only [hpoint]
         apply congrArg pure
         apply Bool.eq_iff_iff.mpr
         rw [Bool.and_eq_true]
