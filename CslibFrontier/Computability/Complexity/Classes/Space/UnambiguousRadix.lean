@@ -9,21 +9,20 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.Unambiguous
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
-public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Graph
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CountingView
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
-import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenWeightedSubdivision.Replay
+import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
 import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Replay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Graph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.BranchReplay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CountingView
 import CslibFrontier.Foundations.Data.Fin.Prod
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
@@ -37,28 +36,15 @@ Turing machines and arbitrary injective binary instance encodings.
 
 Naive lifting of Immerman–Szelepcsényi's nondeterministic radix-doubling search fails inside
 `USPACE`, because multiple overflow witnesses at each round multiply accepting occurrence counts
-across rounds. Instead, `Cslib.Complexity.unambiguousRadixScheduler` augments the layered
-configuration graph with a 1-bit `TargetMode` sink selector (overflow vs accepting) and runs
-Hoza's Justesen seed scheduler [Hoza2026NLUL] on each radix round `roundRadix State n j` in
-overflow mode first. Every failing branch rejects immediately without advancing the radix, while
-a unique first-halting choice trace determines whether the current radix is closed, advancing
-`B ↦ 4 * B` on overflow and switching to accept mode at the least closed round `jStar`.
-
-## Main definitions
-
-* `Cslib.Complexity.TargetMode`: sink mode selector (`overflow` vs `accept`).
-* `Cslib.Complexity.ModeLayeredQuery`: binary query parameters with sink mode selection.
-* `Cslib.Complexity.UnambiguousRadixState`: outer state of the non-constructible radix scheduler.
-* `Cslib.Complexity.unambiguousRadixScheduler`: the unambiguous radix-doubling query machine.
+across rounds. Instead, an internal radix-doubling scheduler augments the layered configuration
+graph with a 1-bit sink selector (overflow vs accepting) and runs Hoza's Justesen seed scheduler
+[Hoza2026NLUL] on each radix round `roundRadix State n j` in overflow mode first. Every failing
+branch rejects immediately without advancing the radix, while a unique first-halting choice trace
+determines whether the current radix is closed, advancing `B ↦ 4 * B` on overflow and switching to
+accept mode at the least closed round `jStar`.
 
 ## Main results
 
-* `Cslib.Complexity.unambiguousRadixScheduler_parts_inSpace`: native linear-space certificates for
-  query, step, halt, and accept callbacks.
-* `Cslib.Complexity.unambiguousRadixScheduler_firstHalting_prefix_free`: prefix-freeness of
-  first-halting choice traces.
-* `Cslib.Complexity.unambiguousRadixScheduler_exact_trace`: halting bound, all-prefix state bound,
-  and exact unique accepting trace iff the source machine accepts.
 * `Cslib.Complexity.mem_USPACE_of_recognizesInSpace`: every possibly non-halting recognizer in
   space `O(s)` yields an all-branches-halting unambiguous decider in `USPACE enc s`.
 * `Cslib.Complexity.NSPACE_eq_USPACE`: `NSPACE enc s = USPACE enc s` for all `s ≥ log₂ n`.
@@ -84,7 +70,7 @@ open Cslib.Reachability.Hoza
 /-! ### Sink mode and mode-parameterized layered queries -/
 
 /-- Target sink selector for a radix-parameterized layered configuration graph. -/
-inductive TargetMode where
+private inductive TargetMode where
   /-- Connect overflowing configurations (leaving the current radix) to the sink. -/
   | overflow
   /-- Connect accepting halted configurations to the sink. -/
@@ -92,7 +78,7 @@ inductive TargetMode where
   deriving DecidableEq
 
 /-- Encode `TargetMode` as a single Boolean bit (`false` for `overflow`, `true` for `accept`). -/
-@[expose] def encTargetMode : TargetMode ↪ List Bool :=
+private def encTargetMode : TargetMode ↪ List Bool :=
   ⟨fun m => encBool (match m with | .overflow => false | .accept => true), by
     intro a b h
     have hb := encBool.injective h
@@ -100,7 +86,7 @@ inductive TargetMode where
 
 /-- Binary query parameters for a radix-parameterized layered configuration graph with
 overflow-or-accept sink selection. -/
-structure ModeLayeredQuery where
+private structure ModeLayeredQuery where
   /-- Configuration-register radix. -/
   radix : ℕ
   /-- Length of the read-only source input. -/
@@ -119,13 +105,13 @@ structure ModeLayeredQuery where
   symbol : Option Bool
 
 /-- Framed binary encoding of `ModeLayeredQuery` in field order. -/
-enc_structure encModeLayeredQuery : ModeLayeredQuery where
+private enc_structure encModeLayeredQuery : ModeLayeredQuery where
   radix : encNat, inputLength : encNat, mode : encTargetMode,
   fromLayer : encNat, fromLabel : encNat, toLayer : encNat,
   toLabel : encNat, symbol : (encOption encBool)
 
 /-- Mode-parameterized local layered adjacency test. -/
-@[expose] noncomputable def modeLayeredEdgeQuery {k : ℕ} {State : Type} [Fintype State]
+private noncomputable def modeLayeredEdgeQuery {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (q : ModeLayeredQuery) : Bool :=
   let N := vertexBound (k := k) q.radix
   decide (q.toLayer = q.fromLayer + 1) && decide (q.fromLayer < N) &&
@@ -280,7 +266,7 @@ private def radixFieldContext (k B : ℕ) : FieldContext :=
 /-- Outer state of the non-constructible unambiguous radix scheduler:
 bootstrap length-counting, live overflow/accept Justesen seed-search round on `radix`,
 or halted terminal verdict. -/
-structure UnambiguousRadixState where
+private structure UnambiguousRadixState where
   /-- Counted binary input length (or next read index during bootstrap). -/
   inputLength : ℕ
   /-- Current configuration-graph radix `B`. -/
@@ -299,7 +285,7 @@ structure UnambiguousRadixState where
   accepted : Bool
 
 /-- Framed binary encoding of `UnambiguousRadixState` in field order. -/
-enc_structure encUnambiguousRadixState : UnambiguousRadixState where
+private enc_structure encUnambiguousRadixState : UnambiguousRadixState where
   inputLength : encNat, radix : encNat, mode : encTargetMode,
   field : encFieldContext,
   scheduler : (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState),
@@ -326,7 +312,7 @@ mode. When the inner scheduler halts, only `choice = false` on a valid answer tr
 an overflow hit advances `radix ↦ 4 * radix` in `.overflow` mode, no overflow switches to `.accept`
 mode on the same radix, and `.accept` mode halts with the reachability verdict. Every failing or
 mismatched branch halts immediately in `rejectRadixState` without advancing the radix. -/
-noncomputable def unambiguousRadixScheduler {k : ℕ} {State : Type} [Fintype State]
+private noncomputable def unambiguousRadixScheduler {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) : NondeterministicQueryMachine UnambiguousRadixState where
   init := ⟨0, 0, .overflow, ⟨0, 0, []⟩, .inr none, false, false, false⟩
   query st :=
@@ -722,41 +708,20 @@ private theorem enterRadixRound_budget {α : Type} {enc : α ↪ List Bool} {S :
   exact (encUnambiguousRadixState_mk_budget hn hB (budget_const mode) hfield hsched
     (budget_const true) (budget_const false) (budget_const false)).of_enc_eq fun _ => rfl
 
-/-- Native `ComputableInSpace` callbacks for `unambiguousRadixScheduler`:
-query, step, halt, and accept all run in linear workspace in the encoded state,
-with zero dependence on any space bound `s`. -/
-theorem unambiguousRadixScheduler_parts_inSpace
+private theorem unambiguousRadixScheduler_query_inSpace
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
-    let M := unambiguousRadixScheduler ntm
-    ComputableInSpace M.query encUnambiguousRadixState encNat
-      (fun st => (encUnambiguousRadixState st).length) ∧
-    ComputableInSpace M.next
-      (encProd encUnambiguousRadixState NondeterministicQueryMachine.encReadChoice)
-      encUnambiguousRadixState
-      (fun p => (encProd encUnambiguousRadixState
-        NondeterministicQueryMachine.encReadChoice p).length) ∧
-    ComputableInSpace M.halted encUnambiguousRadixState encBool
-      (fun st => (encUnambiguousRadixState st).length) ∧
-    ComputableInSpace M.accept encUnambiguousRadixState encBool
+    ComputableInSpace (unambiguousRadixScheduler ntm).query encUnambiguousRadixState encNat
       (fun st => (encUnambiguousRadixState st).length) := by
-  intro M
   let E := encUnambiguousRadixState
-  let encStep := encProd E NondeterministicQueryMachine.encReadChoice
-  let encSched := STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState
-  have hloopStart := STCON.justesenSourceLoopEntryOfRequest_budget
-    (fst STCON.encSeedScanRequest encFieldContext)
-    (snd STCON.encSeedScanRequest encFieldContext)
-  -- Query, halted, accept
   have hid := budget_id (enc := E) (.refl _)
   have hdone := encUnambiguousRadixState_done_budget hid
   have hcnt := encUnambiguousRadixState_countingDone_budget hid
   have hlen := encUnambiguousRadixState_inputLength_budget hid
   have hmode := modeIsAccept_budget (encUnambiguousRadixState_mode_budget hid)
   have hsched := encUnambiguousRadixState_scheduler_budget hid
-  have hacc := encUnambiguousRadixState_accepted_budget hid
-  obtain ⟨hqOv, hnOv, hhOv, hrOv⟩ := modeSourceLoop_parts_inSpace ntm .overflow
-  obtain ⟨hqAc, hnAc, hhAc, hrAc⟩ := modeSourceLoop_parts_inSpace ntm .accept
-  obtain ⟨hschedQOv, hschedHOv, hschedReply, _⟩ :=
+  obtain ⟨hqOv, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .overflow
+  obtain ⟨hqAc, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .accept
+  obtain ⟨hschedQOv, _, _, _⟩ :=
     STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
       dummySetup (modeSeedSchedulerScan ntm .overflow)
       (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
@@ -764,31 +729,107 @@ theorem unambiguousRadixScheduler_parts_inSpace
     STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
       dummySetup (modeSeedSchedulerScan ntm .accept)
       (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqAc
-  have hquery : ComputableInSpace M.query E encNat (fun st => (E st).length) := by
-    have hmodeQ := budget_ite hmode
-      (budget_comp_linear hschedQAc hsched)
-      (budget_comp_linear hschedQOv hsched)
-    exact (budget_ite hdone (budget_const 0)
-      (budget_ite hcnt hmodeQ hlen)).of_enc_eq fun st => by
-      dsimp only [M, unambiguousRadixScheduler]
-      cases st.done
-      · cases st.countingDone
-        · simp
-        · cases st.mode with
-          | overflow =>
-            exact congrArg encNat (congrFun (STCON.SeedSchedulerMachine.observations_eq
-              dummySetup dummySetup (modeSeedSchedulerScan ntm .overflow)
-              (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
-              (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-              SourceRoundLoop.reply).1 st.scheduler)
-          | accept =>
-            exact congrArg encNat (congrFun (STCON.SeedSchedulerMachine.observations_eq
-              dummySetup dummySetup (modeSeedSchedulerScan ntm .accept)
-              (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
-              (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-              SourceRoundLoop.reply).1 st.scheduler)
+  have hmodeQ := budget_ite hmode
+    (budget_comp_linear hschedQAc hsched) (budget_comp_linear hschedQOv hsched)
+  exact (budget_ite hdone (budget_const 0)
+    (budget_ite hcnt hmodeQ hlen)).of_enc_eq fun st => by
+    dsimp only [unambiguousRadixScheduler]
+    cases st.done
+    · cases st.countingDone
       · simp
-  -- Next
+      · cases st.mode with
+        | overflow =>
+          exact congrArg encNat (congrFun (STCON.SeedSchedulerMachine.observations_eq
+            dummySetup dummySetup (modeSeedSchedulerScan ntm .overflow)
+            (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
+            (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
+            SourceRoundLoop.reply).1 st.scheduler)
+        | accept =>
+          exact congrArg encNat (congrFun (STCON.SeedSchedulerMachine.observations_eq
+            dummySetup dummySetup (modeSeedSchedulerScan ntm .accept)
+            (fun r => STCON.justesenSourceLoopEntryOfRequest r st.field)
+            (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
+            SourceRoundLoop.reply).1 st.scheduler)
+    · simp
+
+private theorem unambiguousRadixScheduler_haltedTrans_inSpace
+    {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
+    let E := encUnambiguousRadixState
+    let encStep := encProd E NondeterministicQueryMachine.encReadChoice
+    ComputableInSpace (fun p : UnambiguousRadixState × Option Bool × Bool =>
+        if p.snd.snd then rejectRadixState
+        else match (STCON.SeedSchedulerMachine.reply p.fst.scheduler).join with
+          | none => rejectRadixState
+          | some ans => match p.fst.mode with
+            | .overflow =>
+              if ans.reachable then
+                enterRadixRound ntm p.fst.inputLength (4 * p.fst.radix) .overflow
+              else enterRadixRound ntm p.fst.inputLength p.fst.radix .accept
+            | .accept => if ans.reachable then acceptRadixState else rejectRadixState)
+      encStep E (fun p => (encStep p).length) := by
+  let E := encUnambiguousRadixState
+  let encStep := encProd E NondeterministicQueryMachine.encReadChoice
+  obtain ⟨hqOv, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .overflow
+  obtain ⟨_, _, hschedReply, _⟩ :=
+    STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
+      dummySetup (modeSeedSchedulerScan ntm .overflow)
+      (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
+  have hst := fst E NondeterministicQueryMachine.encReadChoice
+  have hchoice := snd' (snd E NondeterministicQueryMachine.encReadChoice)
+  have hstLen := encUnambiguousRadixState_inputLength_budget hst
+  have hstRad := encUnambiguousRadixState_radix_budget hst
+  have hstModeAc := modeIsAccept_budget (encUnambiguousRadixState_mode_budget hst)
+  have hstSched := encUnambiguousRadixState_scheduler_budget hst
+  have hjoin : ComputableInSpace
+      (fun p => (STCON.SeedSchedulerMachine.reply p.fst.scheduler).join)
+      encStep (encOption STCON.SeedSchedulerMachine.encAnswer) (fun p => (encStep p).length) :=
+    (budget_comp_linear
+      (optionElim (none : Option STCON.SeedSchedulerMachine.Answer)
+        (budget_id (enc := encOption STCON.SeedSchedulerMachine.encAnswer) (.refl _)))
+      (budget_comp_linear hschedReply hstSched)).of_enc_eq fun p => by
+        cases STCON.SeedSchedulerMachine.reply p.fst.scheduler <;> rfl
+  have hansReach := budget_comp_linear
+    (optionElim false
+      (STCON.SeedSchedulerMachine.encAnswer_reachable_budget
+        (budget_id (enc := STCON.SeedSchedulerMachine.encAnswer) (.refl _)))) hjoin
+  have hovTrans := budget_ite hansReach
+    (enterRadixRound_budget ntm .overflow hstLen (budget_natMul (budget_const 4) hstRad))
+    (enterRadixRound_budget ntm .accept hstLen hstRad)
+  have hacTrans : ComputableInSpace
+      (fun x => if ((STCON.SeedSchedulerMachine.reply x.fst.scheduler).join.elim false
+        fun c => c.reachable) then acceptRadixState else rejectRadixState)
+      encStep E (fun p => (encStep p).length) :=
+    budget_ite hansReach (budget_const acceptRadixState) (budget_const rejectRadixState)
+  refine (budget_ite hchoice (budget_const rejectRadixState)
+    (budget_ite (budget_optionIsSome hjoin) (budget_ite hstModeAc hacTrans hovTrans)
+      (budget_const rejectRadixState))).of_enc_eq ?_
+  rintro ⟨st, _, choice⟩
+  refine congrArg encUnambiguousRadixState ?_
+  cases choice
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    cases (STCON.SeedSchedulerMachine.reply st.scheduler).join with
+    | none => simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+    | some _ =>
+      cases st.mode <;> simp only [Option.isSome_some, Option.elim_some, ↓reduceIte] <;> rfl
+  · simp only [↓reduceIte]
+
+private theorem unambiguousRadixScheduler_next_inSpace
+    {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
+    ComputableInSpace (unambiguousRadixScheduler ntm).next
+      (encProd encUnambiguousRadixState NondeterministicQueryMachine.encReadChoice)
+      encUnambiguousRadixState
+      (fun p => (encProd encUnambiguousRadixState
+        NondeterministicQueryMachine.encReadChoice p).length) := by
+  let E := encUnambiguousRadixState
+  have hloopStart := STCON.justesenSourceLoopEntryOfRequest_budget
+    (fst STCON.encSeedScanRequest encFieldContext)
+    (snd STCON.encSeedScanRequest encFieldContext)
+  obtain ⟨hqOv, hnOv, hhOv, hrOv⟩ := modeSourceLoop_parts_inSpace ntm .overflow
+  obtain ⟨_, hnAc, hhAc, hrAc⟩ := modeSourceLoop_parts_inSpace ntm .accept
+  obtain ⟨_, hschedHOv, _, _⟩ :=
+    STCON.SeedSchedulerMachine.observations_inSpace STCON.encJustesenSourceLoopState
+      dummySetup (modeSeedSchedulerScan ntm .overflow)
+      (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
   have hst := fst E NondeterministicQueryMachine.encReadChoice
   have hrc := snd E NondeterministicQueryMachine.encReadChoice
   have hsym := fst' hrc
@@ -802,15 +843,13 @@ theorem unambiguousRadixScheduler_parts_inSpace
   have hstCnt := encUnambiguousRadixState_countingDone_budget hst
   have hstDone := encUnambiguousRadixState_done_budget hst
   have hstAcc := encUnambiguousRadixState_accepted_budget hst
-  -- Bootstrap branch
   have hstartRad := budget_natMul (budget_natAdd hstLen (budget_const 2))
     (budget_const (2 ^ (Fintype.card (Option State) + 2)))
-  have hbootStep := encUnambiguousRadixState_mk_budget
-    (budget_natSucc hstLen) hstRad hstMode hstField hstSched hstCnt hstDone hstAcc
-  have hbootEnter := enterRadixRound_budget ntm .overflow hstLen hstartRad
   have hboot := budget_ite hchoice (budget_const rejectRadixState)
-    (budget_ite (budget_optionIsSome hsym) hbootStep hbootEnter)
-  -- Live inner scheduler step for both modes
+    (budget_ite (budget_optionIsSome hsym)
+      (encUnambiguousRadixState_mk_budget (budget_natSucc hstLen) hstRad hstMode hstField hstSched
+        hstCnt hstDone hstAcc)
+      (enterRadixRound_budget ntm .overflow hstLen hstartRad))
   have hstepOv := STCON.SeedSchedulerMachine.next_withContext_inSpace encFieldContext
     STCON.encJustesenSourceLoopState dummySetup (modeSeedSchedulerScan ntm .overflow)
     (fun p => STCON.justesenSourceLoopEntryOfRequest p.fst p.snd) SourceRoundLoop.reply
@@ -820,91 +859,58 @@ theorem unambiguousRadixScheduler_parts_inSpace
     (fun p => STCON.justesenSourceLoopEntryOfRequest p.fst p.snd) SourceRoundLoop.reply
     hloopStart hhAc hrAc hnAc
   have hstepIn := budget_prod hstSched (budget_prod hstField hrc)
-  have hnextSched := budget_ite hstModeAc
-    (budget_comp_linear hstepAc hstepIn) (budget_comp_linear hstepOv hstepIn)
-  have hliveStep := encUnambiguousRadixState_mk_budget
-    hstLen hstRad hstMode hstField hnextSched hstCnt hstDone hstAcc
-  -- Halted inner scheduler transition
-  have hjoin : ComputableInSpace
-      (fun p => (STCON.SeedSchedulerMachine.reply p.fst.scheduler).join)
-      encStep (encOption STCON.SeedSchedulerMachine.encAnswer) (fun p => (encStep p).length) := by
-    have hrep := budget_comp_linear hschedReply hstSched
-    have hflat := optionElim (none : Option STCON.SeedSchedulerMachine.Answer)
-      (budget_id (enc := encOption STCON.SeedSchedulerMachine.encAnswer) (.refl _))
-    exact (budget_comp_linear hflat hrep).of_enc_eq fun p => by
-      cases STCON.SeedSchedulerMachine.reply p.fst.scheduler <;> rfl
-  have hhasAns := budget_optionIsSome hjoin
-  have hansReach := budget_comp_linear
-    (optionElim false
-      (STCON.SeedSchedulerMachine.encAnswer_reachable_budget
-        (budget_id (enc := STCON.SeedSchedulerMachine.encAnswer) (.refl _)))) hjoin
-  have hgrow := enterRadixRound_budget ntm .overflow hstLen
-    (budget_natMul (budget_const 4) hstRad)
-  have hswitch := enterRadixRound_budget ntm .accept hstLen hstRad
-  have hovTrans := budget_ite hansReach hgrow hswitch
-  have hacTrans : ComputableInSpace
-      (fun x => if ((STCON.SeedSchedulerMachine.reply x.fst.scheduler).join.elim false
-        fun c => c.reachable) then acceptRadixState else rejectRadixState)
-      encStep E (fun p => (encStep p).length) :=
-    budget_ite hansReach (budget_const acceptRadixState) (budget_const rejectRadixState)
-  have hhaltedTrans := budget_ite hchoice (budget_const rejectRadixState)
-    (budget_ite hhasAns (budget_ite hstModeAc hacTrans hovTrans) (budget_const rejectRadixState))
-  have hinnerHalted := budget_comp_linear hschedHOv hstSched
-  have hround := budget_ite hinnerHalted hhaltedTrans hliveStep
-  have hnext : ComputableInSpace M.next encStep E (fun p => (encStep p).length) := by
-    refine (budget_ite hstDone hst (budget_ite hstCnt hround hboot)).of_enc_eq ?_
-    rintro ⟨st, sym, choice⟩
-    dsimp only [M, unambiguousRadixScheduler]
-    cases hd : st.done
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases hc : st.countingDone
-      · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
-        cases choice
-        · cases sym <;> rfl
-        · rfl
-      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        have hhEq : (modeSeedSchedulerFor ntm st.mode dummySetup st.field).halted st.scheduler =
-            (STCON.SeedSchedulerMachine.machine dummySetup (modeSeedSchedulerScan ntm .overflow)
-              (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-              SourceRoundLoop.reply).halted st.scheduler := by
-          dsimp only [modeSeedSchedulerFor]
-          rw [STCON.SeedSchedulerMachine.machine_halted, STCON.SeedSchedulerMachine.machine_halted]
-        rw [hhEq]
-        cases hh : (STCON.SeedSchedulerMachine.machine dummySetup
-            (modeSeedSchedulerScan ntm .overflow)
+  have hliveStep := encUnambiguousRadixState_mk_budget hstLen hstRad hstMode hstField
+    (budget_ite hstModeAc (budget_comp_linear hstepAc hstepIn) (budget_comp_linear hstepOv hstepIn))
+    hstCnt hstDone hstAcc
+  have hround := budget_ite (budget_comp_linear hschedHOv hstSched)
+    (unambiguousRadixScheduler_haltedTrans_inSpace ntm) hliveStep
+  refine (budget_ite hstDone hst (budget_ite hstCnt hround hboot)).of_enc_eq ?_
+  rintro ⟨st, sym, choice⟩
+  refine congrArg encUnambiguousRadixState ?_
+  dsimp only [unambiguousRadixScheduler]
+  cases hd : st.done
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    cases hc : st.countingDone
+    · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
+      cases choice
+      · cases sym <;> rfl
+      · rfl
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      have hhEq : (modeSeedSchedulerFor ntm st.mode dummySetup st.field).halted st.scheduler =
+          (STCON.SeedSchedulerMachine.machine dummySetup (modeSeedSchedulerScan ntm .overflow)
             (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
-            SourceRoundLoop.reply).halted st.scheduler
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases st.mode <;> simp [modeSeedSchedulerFor]
-        · simp only [↓reduceIte]
-          cases choice
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            cases hj : (STCON.SeedSchedulerMachine.reply st.scheduler).join with
-            | none => simp
-            | some ans =>
-              cases st.mode <;> simp <;> rfl
-          · simp
-    · simp
-  exact ⟨hquery, hnext, hdone, hacc⟩
+            SourceRoundLoop.reply).halted st.scheduler := by
+        dsimp only [modeSeedSchedulerFor]
+        rw [STCON.SeedSchedulerMachine.machine_halted, STCON.SeedSchedulerMachine.machine_halted]
+      rw [hhEq]
+      cases hh : (STCON.SeedSchedulerMachine.machine dummySetup
+          (modeSeedSchedulerScan ntm .overflow)
+          (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩)
+          SourceRoundLoop.reply).halted st.scheduler
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        cases st.mode <;> simp [modeSeedSchedulerFor]
+      · simp only [↓reduceIte]
+  · simp
 
-/-- Prefix-freeness of first-halting choice traces of `unambiguousRadixScheduler`:
-no first-halting trace is a strict prefix of another. -/
-theorem unambiguousRadixScheduler_firstHalting_prefix_free
-    {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State)
-    (w : List Bool) {bits₁ bits₂ : List Bool}
-    (h₁ : (unambiguousRadixScheduler ntm).FirstHalting w bits₁
-      (unambiguousRadixScheduler ntm).init)
-    (h₂ : (unambiguousRadixScheduler ntm).FirstHalting w bits₂
-      (unambiguousRadixScheduler ntm).init)
-    (hpre : bits₁ <+: bits₂) : bits₁ = bits₂ := by
-  obtain ⟨rest, rfl⟩ := hpre
-  cases rest with
-  | nil => exact (List.append_nil _).symm
-  | cons b bs =>
-    have hlt : bits₁.length < (bits₁ ++ b :: bs).length := by simp
-    have hlive := h₂.2 bits₁.length hlt
-    rw [List.take_left] at hlive
-    exact absurd (hlive.symm.trans h₁.1) (by decide)
+private theorem unambiguousRadixScheduler_parts_inSpace
+    {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
+    let M := unambiguousRadixScheduler ntm
+    ComputableInSpace M.query encUnambiguousRadixState encNat
+      (fun st => (encUnambiguousRadixState st).length) ∧
+    ComputableInSpace M.next
+      (encProd encUnambiguousRadixState NondeterministicQueryMachine.encReadChoice)
+      encUnambiguousRadixState
+      (fun p => (encProd encUnambiguousRadixState
+        NondeterministicQueryMachine.encReadChoice p).length) ∧
+    ComputableInSpace M.halted encUnambiguousRadixState encBool
+      (fun st => (encUnambiguousRadixState st).length) ∧
+    ComputableInSpace M.accept encUnambiguousRadixState encBool
+      (fun st => (encUnambiguousRadixState st).length) :=
+  let hid := budget_id (enc := encUnambiguousRadixState) (.refl _)
+  ⟨unambiguousRadixScheduler_query_inSpace ntm,
+    unambiguousRadixScheduler_next_inSpace ntm,
+    encUnambiguousRadixState_done_budget hid,
+    encUnambiguousRadixState_accepted_budget hid⟩
 
 /-! ### Section 2: Mode-parameterized STCON instance and graph semantics -/
 
@@ -968,23 +974,21 @@ private theorem modeConfigurationInstance_mem_iff {k : ℕ} {State : Type} [Fint
     exact (key I.t hmem).2 rfl
   · rintro ⟨u, hu, hsink⟩
     rw [mem_STCON]
-    have hlift : ∀ x, Relation.ReflTransGen (Edge ntm B w) (startID ntm B) x →
-        ∃ hx : x < I.n, Relation.ReflTransGen I.Adj I.s ⟨x, hx⟩ := by
-      intro x hx
-      induction hx with
-      | refl => exact ⟨I.s.isLt, .refl⟩
-      | @tail y z _ hyz ih =>
-        obtain ⟨hy, hpath⟩ := ih
-        have hz := (lt_vertexBound_of_edgeWithSymbol (ntm := ntm) hyz).2
-        refine ⟨hz.trans (Nat.lt_succ_self _), hpath.tail ?_⟩
-        dsimp only [STCONInstance.Adj, I, modeConfigurationInstance, modeSinkAdj]
-        rw [ite_eq_left hz]
-        exact hyz
-    obtain ⟨hu', hpath⟩ := hlift u hu
-    refine hpath.tail ?_
-    dsimp only [STCONInstance.Adj, I, modeConfigurationInstance, modeSinkAdj]
-    rw [ite_eq_right (lt_irrefl _)]
-    exact hsink
+    suffices h : ∃ hx : u < I.n, Relation.ReflTransGen I.Adj I.s ⟨u, hx⟩ by
+      obtain ⟨_, hpath⟩ := h
+      exact hpath.tail (by
+        simp only [STCONInstance.Adj, I, modeConfigurationInstance, modeSinkAdj, lt_irrefl,
+          ↓reduceIte]
+        exact hsink)
+    clear hsink
+    induction hu with
+    | refl => exact ⟨I.s.isLt, .refl⟩
+    | @tail y z _ hyz ih =>
+      obtain ⟨_, hpath⟩ := ih
+      have hz := (lt_vertexBound_of_edgeWithSymbol (ntm := ntm) hyz).2
+      exact ⟨hz.trans (Nat.lt_succ_self _), hpath.tail (by
+        simp only [STCONInstance.Adj, I, modeConfigurationInstance, modeSinkAdj, hz, ↓reduceIte]
+        exact hyz)⟩
 
 private theorem modeConfigurationInstance_mem_overflow_iff {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool)
@@ -1187,6 +1191,41 @@ private theorem modeSubdivisionLayeredCall_eq {k : ℕ} {State : Type} [Fintype 
   · exact finProdFinEquiv_val_div _
   · exact finProdFinEquiv_val_mod _
 
+private theorem modeSubdivisionLayeredCall_vertex_eq {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
+    (hB : Fintype.card (Option State) + 1 < B)
+    (seed : Fin (2 ^ codeLength (modeConfigurationInstance ntm B w mode hB).n
+      ((modeConfigurationInstance ntm B w mode hB).n - 1)))
+    (u v : Fin (radixSeedSearchSetup ntm w.length B).parameters.search.subdivision.vertexCount) :
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let size := setup.parameters.search.subdivision
+    let index := modeSubdivisionIndex ntm B w mode hB
+    let a := index.symm u
+    let b := index.symm v
+    let au := (STCON.layeredCoordinates I).symm a.vertex
+    let bv := (STCON.layeredCoordinates I).symm b.vertex
+    let ctx : STCON.JustesenSubdivisionContext :=
+      ⟨setup.parameters, radixFieldContext k B, seed.val⟩
+    let q : Query STCON.JustesenSubdivisionContext :=
+      ⟨ctx, (finProdFinEquiv a.vertex).val, (finProdFinEquiv b.vertex).val,
+        a.offset.val, b.offset.val⟩
+    decodeFlatQuery ⟨ctx, size.chainBound, u.val, v.val⟩ = q ∧
+      STCON.subdivisionLayeredCall
+        (fun c : STCON.JustesenSubdivisionContext => c.parameters.graph) q =
+        .inl (modeLayeredQueryRequest ntm B w mode hB au bv) := by
+  intro I setup size index a b au bv ctx q
+  have huval : (STCON.subdivisionIndex I size.chainBound a).val = u.val := by
+    rw [← modeSubdivisionIndex_val ntm B w mode hB, Equiv.apply_symm_apply]
+  have hvval : (STCON.subdivisionIndex I size.chainBound b).val = v.val := by
+    rw [← modeSubdivisionIndex_val ntm B w mode hB, Equiv.apply_symm_apply]
+  refine ⟨?_, ?_⟩
+  · rw [← huval, ← hvval, STCON.subdivisionIndex_apply, STCON.subdivisionIndex_apply,
+      decodeFlatQuery_flatIndex]
+  · have h := modeSubdivisionLayeredCall_eq ntm B w mode hB au bv a.offset.val b.offset.val ctx rfl
+    rwa [(STCON.layeredCoordinates I).apply_symm_apply a.vertex,
+      (STCON.layeredCoordinates I).apply_symm_apply b.vertex] at h
+
 private theorem modeWeightedSubdivisionCallback_agrees {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
     (hB : Fintype.card (Option State) + 1 < B) :
@@ -1216,16 +1255,7 @@ private theorem modeWeightedSubdivisionCallback_agrees {k : ℕ} {State : Type} 
   let weight := sourceWeight (fun c : STCON.JustesenSubdivisionContext => c.parameters.graph.width)
     STCON.JustesenSubdivisionContext.rank
     modeSubdivisionSeedWidth modeSubdivisionCodeBit
-  have hreq : STCON.subdivisionLayeredCall
-      (fun c : STCON.JustesenSubdivisionContext => c.parameters.graph) q =
-      .inl (modeLayeredQueryRequest ntm B w mode hB au bv) := by
-    have h := modeSubdivisionLayeredCall_eq ntm B w mode hB au bv a.offset.val b.offset.val ctx rfl
-    have hau : STCON.layeredCoordinates I au = a.vertex :=
-      (STCON.layeredCoordinates I).apply_symm_apply a.vertex
-    have hbv : STCON.layeredCoordinates I bv = b.vertex :=
-      (STCON.layeredCoordinates I).apply_symm_apply b.vertex
-    rw [hau, hbv] at h
-    exact h
+  obtain ⟨hdec, hreq⟩ := modeSubdivisionLayeredCall_vertex_eq ntm B w mode hB seed u v
   obtain ⟨edge, hrun, hedge⟩ := modeLayeredCallback_agrees ntm B w mode hB au bv
   have hwidth : modeSubdivisionSeedWidth ctx = codeLength I.n (I.n - 1) := by
     change (2 ^ codeLength I.n (I.n - 1) : ℕ).size - 1 = _
@@ -1236,14 +1266,9 @@ private theorem modeWeightedSubdivisionCallback_agrees {k : ℕ} {State : Type} 
   have htime := modeLayeredCallback_first_halt ntm mode w
     (modeLayeredQueryRequest ntm B w mode hB au bv)
   rw [← hreq] at htime
-  have huval : (STCON.subdivisionIndex I size.chainBound a).val = u.val := by
-    rw [← modeSubdivisionIndex_val ntm B w mode hB, Equiv.apply_symm_apply]
-  have hvval : (STCON.subdivisionIndex I size.chainBound b).val = v.val := by
-    rw [← modeSubdivisionIndex_val ntm B w mode hB, Equiv.apply_symm_apply]
   have hstartEq : start = .inl (.inl q) := by
     change flatCallbackStart ⟨ctx, size.chainBound, u.val, v.val⟩ = .inl (.inl q)
-    rw [flatCallbackStart, ← huval, ← hvval, STCON.subdivisionIndex_apply,
-      STCON.subdivisionIndex_apply, decodeFlatQuery_flatIndex]
+    rw [flatCallbackStart, hdec]
   rw [hstartEq]
   have hfinal : M.runFrom w (.inl (.inl q)) 3 = .inl (.inr (edgeQuery q (weight q) edge)) := by
     dsimp only [M, modeWeightedSubdivisionCallback]
@@ -1309,6 +1334,59 @@ private theorem length_encNat_vertexBound_roundRadix {k : ℕ} {State : Type} [F
   have h2 := Nat.mul_le_mul_left (Fintype.card (Register k)) h1
   nlinarith
 
+private theorem length_radix_setup_of_lp {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ)
+    (hLP : (STCON.encLayeredParameters
+      (radixLayeredParameters ntm w.length (roundRadix State w.length j))).length ≤
+        cLP k State * (j + Nat.log2 w.length + 1)) :
+    (STCON.encSeedSearchSetup
+      (radixSeedSearchSetup ntm w.length (roundRadix State w.length j))).length ≤
+      cSetup k State * (j + Nat.log2 w.length + 1) := by
+  let B := roundRadix State w.length j
+  let b := j + Nat.log2 w.length + 1
+  let lp := radixLayeredParameters ntm w.length B
+  let sp := STCON.seedSearchParameters lp
+  change (STCON.encLayeredParameters lp).length ≤ cLP k State * b at hLP
+  have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
+  have hSP : (STCON.encSeedSearchParameters sp).length ≤ cSP k State * b := by
+    have h1 := Classical.choose_spec STCON.seedSearchParameters_inSpace.length_le lp
+    have h2 : (STCON.encLayeredParameters lp).length + 1 ≤ (cLP k State + 1) * b := by
+      linarith only [hLP, hb]
+    simpa only [cSP, Nat.mul_assoc] using h1.trans (Nat.mul_le_mul_left coeffSeedSearchParams h2)
+  have hchain : (encNat sp.search.subdivision.chainBound).length ≤
+      (STCON.encSeedSearchParameters sp).length :=
+    (encSubdivisionSize_chainBound_length_le _).trans
+      ((encSeedSearchSize_subdivision_length_le _).trans
+        (STCON.encSeedSearchParameters_search_length_le _))
+  have hEP : (encProd encNat encNat (radixEndpointIDs
+      (lp, sp.search.subdivision.chainBound))).length ≤ cEP k State * b := by
+    have h1 := Classical.choose_spec radixEndpointIDs_inSpace.length_le
+      (lp, sp.search.subdivision.chainBound)
+    have h2 : (encProd STCON.encLayeredParameters encNat
+        (lp, sp.search.subdivision.chainBound)).length + 1 ≤
+        (2 * cLP k State + cSP k State + 4) * b := by
+      simp only [length_encProd]
+      linarith only [hLP, hchain, hSP, hb]
+    simpa only [cEP, Nat.mul_assoc] using h1.trans (Nat.mul_le_mul_left coeffEndpointIDs h2)
+  have hfst : (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).fst).length ≤
+      cEP k State * b := by rw [length_encProd] at hEP; omega
+  have hsnd : (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).snd).length ≤
+      cEP k State * b := by rw [length_encProd] at hEP; omega
+  have h1 : (STCON.encSeedSearchSetup (radixSeedSearchSetup ntm w.length B)).length ≤
+      2 * (STCON.encSeedSearchParameters sp).length +
+        2 * (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).fst).length +
+        (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).snd).length + 4 := by
+    simp only [STCON.encSeedSearchSetup_apply, STCON.encSeedSearchSetupFields,
+      radixSeedSearchSetup, radixSetupOfParameters, length_encProd]
+    change 2 * (STCON.encSeedSearchParameters sp).length + 1 +
+      (2 * (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).fst).length + 1 +
+        (encNat (radixEndpointIDs (lp, sp.search.subdivision.chainBound)).snd).length) ≤ _
+    omega
+  change (STCON.encSeedSearchSetup (radixSeedSearchSetup ntm w.length B)).length ≤
+    cSetup k State * b
+  dsimp only [cSetup]
+  linarith only [h1, hSP, hfst, hsnd, hb]
+
 private theorem length_radix_components {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) :
     let B := roundRadix State w.length j
@@ -1324,18 +1402,15 @@ private theorem length_radix_components {k : ℕ} {State : Type} [Fintype State]
     (STCON.encSeedSearchSetup setup).length ≤ cSetup k State * b ∧
     (encFieldContext field).length ≤ cField k State * b := by
   intro B b N lp setup field
-  let sp := STCON.seedSearchParameters lp
   have hcard : 0 < Fintype.card (Register k) := Fintype.card_pos_iff.mpr ⟨.inputPos⟩
   have hN : (encNat N).length ≤ cN k State * b := length_encNat_vertexBound_roundRadix w.length j
-  have hBN : B ≤ N := Nat.le_self_pow (Nat.ne_of_gt hcard) _
-  have hBlen : (encNat B).length ≤ cN k State * b := (length_encNat_mono hBN).trans hN
-  have hwB : w.length ≤ B :=
-    (Nat.le_add_right w.length 2).trans
-      ((le_startRadix w.length).trans (startRadix_le_roundRadix _ _))
-  have hwlen : (encNat w.length).length ≤ cN k State * b := (length_encNat_mono hwB).trans hBlen
-  have hstart : startID ntm B < N := startID_lt (card_lt_roundRadix w.length j)
+  have hBlen : (encNat B).length ≤ cN k State * b :=
+    (length_encNat_mono (Nat.le_self_pow (Nat.ne_of_gt hcard) _)).trans hN
+  have hwlen : (encNat w.length).length ≤ cN k State * b :=
+    (length_encNat_mono ((Nat.le_add_right w.length 2).trans
+      ((le_startRadix w.length).trans (startRadix_le_roundRadix _ _)))).trans hBlen
   have hsLen : (encNat (startID ntm B)).length ≤ cN k State * b :=
-    (length_encNat_mono hstart.le).trans hN
+    (length_encNat_mono (startID_lt (card_lt_roundRadix w.length j)).le).trans hN
   have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
   have hWlen : (encNat (N + 1)).length ≤ cN k State * b + 2 := by
     have hadd := length_encNat_add_le_add N 1
@@ -1350,77 +1425,24 @@ private theorem length_radix_components {k : ℕ} {State : Type} [Fintype State]
       omega
     dsimp only [cLP]
     linarith only [h1, hwlen, hBlen, hWlen, hsLen, hb]
-  have hSPspec := Classical.choose_spec STCON.seedSearchParameters_inSpace.length_le lp
-  have hSP : (STCON.encSeedSearchParameters sp).length ≤ cSP k State * b := by
-    have h1 : (STCON.encSeedSearchParameters sp).length ≤
-        coeffSeedSearchParams * ((STCON.encLayeredParameters lp).length + 1) := hSPspec
-    have h2 : (STCON.encLayeredParameters lp).length + 1 ≤ (cLP k State + 1) * b := by
-      linarith only [hLP, hb]
-    have h3 := h1.trans (Nat.mul_le_mul_left coeffSeedSearchParams h2)
-    simpa only [cSP, Nat.mul_assoc] using h3
-  have hEPspec := Classical.choose_spec radixEndpointIDs_inSpace.length_le
-    (lp, sp.search.subdivision.chainBound)
-  have hchain : (encNat sp.search.subdivision.chainBound).length ≤
-      (STCON.encSeedSearchParameters sp).length :=
-    (encSubdivisionSize_chainBound_length_le _).trans
-      ((encSeedSearchSize_subdivision_length_le _).trans
-        (STCON.encSeedSearchParameters_search_length_le _))
-  have hEP : (encProd encNat encNat (radixEndpointIDs
-      (lp, sp.search.subdivision.chainBound))).length ≤ cEP k State * b := by
-    have h1 : (encProd encNat encNat (radixEndpointIDs
-        (lp, sp.search.subdivision.chainBound))).length ≤
-        coeffEndpointIDs * ((encProd STCON.encLayeredParameters encNat
-          (lp, sp.search.subdivision.chainBound)).length + 1) := hEPspec
-    have h2 : (encProd STCON.encLayeredParameters encNat
-        (lp, sp.search.subdivision.chainBound)).length ≤
-        2 * (STCON.encLayeredParameters lp).length +
-          (encNat sp.search.subdivision.chainBound).length + 2 := by
-      simp only [length_encProd]; omega
-    have h3 : (encProd STCON.encLayeredParameters encNat
-        (lp, sp.search.subdivision.chainBound)).length + 1 ≤
-        (2 * cLP k State + cSP k State + 4) * b := by
-      linarith only [h2, hLP, hchain, hSP, hb]
-    have h4 := h1.trans (Nat.mul_le_mul_left coeffEndpointIDs h3)
-    simpa only [cEP, Nat.mul_assoc] using h4
-  have hSetup : (STCON.encSeedSearchSetup setup).length ≤ cSetup k State * b := by
-    have hfst : (encNat (radixEndpointIDs
-        (lp, sp.search.subdivision.chainBound)).fst).length ≤ cEP k State * b := by
-      have h := hEP
-      rw [length_encProd] at h; omega
-    have hsnd : (encNat (radixEndpointIDs
-        (lp, sp.search.subdivision.chainBound)).snd).length ≤ cEP k State * b := by
-      have h := hEP
-      rw [length_encProd] at h; omega
-    have h1 : (STCON.encSeedSearchSetup setup).length ≤
-        2 * (STCON.encSeedSearchParameters sp).length +
-          2 * (encNat (radixEndpointIDs
-            (lp, sp.search.subdivision.chainBound)).fst).length +
-          (encNat (radixEndpointIDs
-            (lp, sp.search.subdivision.chainBound)).snd).length + 4 := by
-      simp only [STCON.encSeedSearchSetup_apply, STCON.encSeedSearchSetupFields, setup,
-        radixSeedSearchSetup, radixSetupOfParameters, length_encProd]
-      change 2 * (STCON.encSeedSearchParameters sp).length + 1 +
-        (2 * (encNat (radixEndpointIDs
-            (lp, sp.search.subdivision.chainBound)).fst).length + 1 +
-          (encNat (radixEndpointIDs
-            (lp, sp.search.subdivision.chainBound)).snd).length) ≤ _
-      omega
-    dsimp only [cSetup]
-    linarith only [h1, hSP, hfst, hsnd, hb]
-  have hFCspec := Classical.choose_spec Cslib.Code.JustesenFamily.fieldContext_inSpace.length_le
-    (N + 1, N)
   have hField : (encFieldContext field).length ≤ cField k State * b := by
-    have h1 : (encFieldContext field).length ≤
-        coeffFieldContext * ((encProd encNat encNat (N + 1, N)).length + 1) := hFCspec
-    have h2 : (encProd encNat encNat (N + 1, N)).length ≤
-        2 * (encNat (N + 1)).length + (encNat N).length + 2 := by
-      simp only [length_encProd]; omega
-    have h3 : (encProd encNat encNat (N + 1, N)).length + 1 ≤
-        (4 * cN k State + 8) * b := by
-      linarith only [h2, hWlen, hN, hb]
-    have h4 := h1.trans (Nat.mul_le_mul_left coeffFieldContext h3)
-    simpa only [cField, Nat.mul_assoc] using h4
-  exact ⟨hN, hBlen, hwlen, hLP, hSetup, hField⟩
+    have h1 := Classical.choose_spec Cslib.Code.JustesenFamily.fieldContext_inSpace.length_le
+      (N + 1, N)
+    have h2 : (encProd encNat encNat (N + 1, N)).length + 1 ≤ (4 * cN k State + 8) * b := by
+      simp only [length_encProd]
+      linarith only [hWlen, hN, hb]
+    dsimp only [field, radixFieldContext]
+    simpa only [cField, Nat.mul_assoc] using h1.trans (Nat.mul_le_mul_left coeffFieldContext h2)
+  exact ⟨hN, hBlen, hwlen, hLP, length_radix_setup_of_lp ntm w j hLP, hField⟩
+
+private theorem length_radixSubdivision_vertexCount_le {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) :
+    (encNat (radixSeedSearchSetup ntm w.length
+      (roundRadix State w.length j)).parameters.search.subdivision.vertexCount).length ≤
+      cSetup k State * (j + Nat.log2 w.length + 1) :=
+  ((encSubdivisionSize_vertexCount_length_le _).trans
+    (STCON.encSeedSearchSetup_subdivision_length_le _)).trans
+    (length_radix_components ntm w j).2.2.2.2.1
 
 private theorem length_radixSubdivisionContext {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j rank : ℕ)
@@ -1446,6 +1468,48 @@ private theorem length_radixSubdivisionContext {k : ℕ} {State : Type} [Fintype
   dsimp only [cCtx]
   nlinarith
 
+private theorem length_decodeFlatQuery_radix_le {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    let B := roundRadix State w.length j
+    let hB := card_lt_roundRadix (State := State) w.length j
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let size := setup.parameters.search.subdivision
+    ∀ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (u v : Fin size.vertexCount),
+      let ctx : STCON.JustesenSubdivisionContext :=
+        ⟨setup.parameters, radixFieldContext k B, seed.val⟩
+      let flat : FlatQuery STCON.JustesenSubdivisionContext := ⟨ctx, size.chainBound, u.val, v.val⟩
+      (encQuery STCON.encJustesenSubdivisionContext (decodeFlatQuery flat)).length ≤
+        (coeffDecodeFlatQuery + 1) * (5 * cSetup k State + 2 * cCtx k State + 12) *
+          (j + Nat.log2 w.length + 1) := by
+  intro B hB I setup size seed u v ctx flat
+  let b := j + Nat.log2 w.length + 1
+  have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
+  have hSetup := (length_radix_components ntm w j).2.2.2.2.1
+  have hctx : (STCON.encJustesenSubdivisionContext ctx).length ≤ cCtx k State * b :=
+    length_radixSubdivisionContext ntm w j seed.val seed.isLt
+  have hn := length_radixSubdivision_vertexCount_le ntm w j
+  have hcbLen : (encNat size.chainBound).length ≤ cSetup k State * b :=
+    ((encSubdivisionSize_chainBound_length_le size).trans
+      (STCON.encSeedSearchSetup_subdivision_length_le setup)).trans hSetup
+  have huLen : (encNat u.val).length ≤ cSetup k State * b := (length_encNat_mono u.isLt.le).trans hn
+  have hvLen : (encNat v.val).length ≤ cSetup k State * b := (length_encNat_mono v.isLt.le).trans hn
+  have hflatLen : (encFlatQuery STCON.encJustesenSubdivisionContext flat).length + 1 ≤
+      (5 * cSetup k State + 2 * cCtx k State + 12) * b := by
+    have h1 : (encFlatQuery STCON.encJustesenSubdivisionContext flat).length ≤
+        2 * (STCON.encJustesenSubdivisionContext ctx).length +
+        2 * (encNat size.chainBound).length + 2 * (encNat u.val).length +
+        (encNat v.val).length + 6 := by
+      simp only [encFlatQuery_apply, encFlatQueryFields, flat, length_encProd]
+      omega
+    linarith only [h1, hctx, hcbLen, huLen, hvLen, hb]
+  have hdecSpec := Classical.choose_spec
+    (QueryMachine.Subdivision.decodeFlatQuery_inSpace
+      STCON.encJustesenSubdivisionContext).length_le flat
+  rw [Nat.mul_assoc]
+  exact (hdecSpec.trans (Nat.mul_le_mul_left coeffDecodeFlatQuery hflatLen)).trans
+    (Nat.mul_le_mul_right _ (Nat.le_succ coeffDecodeFlatQuery))
+
 private theorem modeSubdivisionEdge_states_le {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
     let B := roundRadix State w.length j
@@ -1463,38 +1527,19 @@ private theorem modeSubdivisionEdge_states_le {k : ℕ} {State : Type} [Fintype 
   intro B hB I setup size seed u v ctx M start t ht
   let b := j + Nat.log2 w.length + 1
   have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
-  have ⟨hN, hBlen, hwlen, _, hSetup, _⟩ := length_radix_components ntm w j
-  have hctx : (STCON.encJustesenSubdivisionContext ctx).length ≤ cCtx k State * b :=
-    length_radixSubdivisionContext ntm w j seed.val seed.isLt
+  have ⟨hN, hBlen, hwlen, _, _, _⟩ := length_radix_components ntm w j
+  change (encNat (vertexBound (k := k) B)).length ≤ cN k State * b at hN
+  change (encNat B).length ≤ cN k State * b at hBlen
+  change (encNat w.length).length ≤ cN k State * b at hwlen
   let index := modeSubdivisionIndex ntm B w mode hB
-  let a := index.symm u
-  let bv := index.symm v
-  let au := (STCON.layeredCoordinates I).symm a.vertex
-  let bu := (STCON.layeredCoordinates I).symm bv.vertex
+  let au := (STCON.layeredCoordinates I).symm (index.symm u).vertex
+  let bu := (STCON.layeredCoordinates I).symm (index.symm v).vertex
   let req := modeLayeredQueryRequest ntm B w mode hB au bu
   let flat : FlatQuery STCON.JustesenSubdivisionContext := ⟨ctx, size.chainBound, u.val, v.val⟩
-  have huval : (STCON.subdivisionIndex I size.chainBound a).val = u.val := by
-    rw [← modeSubdivisionIndex_val ntm B w mode hB, Equiv.apply_symm_apply]
-  have hvval : (STCON.subdivisionIndex I size.chainBound bv).val = v.val := by
-    rw [← modeSubdivisionIndex_val ntm B w mode hB, Equiv.apply_symm_apply]
-  have hstartEq : start = flatCallbackStart flat := rfl
+  obtain ⟨hdec, hreqBase⟩ := modeSubdivisionLayeredCall_vertex_eq ntm B w mode hB seed u v
   have hreqEq : STCON.subdivisionLayeredCall
       (fun c : STCON.JustesenSubdivisionContext => c.parameters.graph)
-      (decodeFlatQuery flat) = .inl req := by
-    have hdec : decodeFlatQuery flat =
-        ⟨ctx, (finProdFinEquiv a.vertex).val, (finProdFinEquiv bv.vertex).val,
-          a.offset.val, bv.offset.val⟩ := by
-      dsimp only [flat]
-      rw [← huval, ← hvval, STCON.subdivisionIndex_apply, STCON.subdivisionIndex_apply,
-        decodeFlatQuery_flatIndex]
-    rw [hdec]
-    have h := modeSubdivisionLayeredCall_eq ntm B w mode hB au bu a.offset.val bv.offset.val ctx rfl
-    have hau : STCON.layeredCoordinates I au = a.vertex :=
-      (STCON.layeredCoordinates I).apply_symm_apply a.vertex
-    have hbu : STCON.layeredCoordinates I bu = bv.vertex :=
-      (STCON.layeredCoordinates I).apply_symm_apply bv.vertex
-    rw [hau, hbu] at h
-    exact h
+      (decodeFlatQuery flat) = .inl req := by rwa [hdec]
   have htime := modeLayeredCallback_first_halt ntm mode w req
   have hcb (i : ℕ) : (STCON.encLayeredCallback
       ((modeLayeredCallback ntm mode).runFrom w (.inl req) i)).length ≤
@@ -1502,10 +1547,6 @@ private theorem modeSubdivisionEdge_states_le {k : ℕ} {State : Type} [Fintype 
     refine (modeLayeredCallback_states_le ntm mode w req i).trans ?_
     have hL (m : ℕ) (hm : m ≤ vertexBound (k := k) B) :
         (encNat m).length ≤ cN k State * b := (length_encNat_mono hm).trans hN
-    have hau : au.val.vertex.val ≤ vertexBound (k := k) B := Nat.le_of_lt_succ au.val.vertex.isLt
-    have hbu : bu.val.vertex.val ≤ vertexBound (k := k) B := Nat.le_of_lt_succ bu.val.vertex.isLt
-    have haL : au.val.layer ≤ vertexBound (k := k) B := au.property
-    have hbL : bu.val.layer ≤ vertexBound (k := k) B := bu.property
     have hqlen : (STCON.encLayeredQuery req).length ≤ 12 * (cN k State * b) + 14 := by
       have h1 : (STCON.encLayeredQuery req).length ≤
           2 * (encNat B).length + 2 * (encNat w.length).length +
@@ -1514,9 +1555,10 @@ private theorem modeSubdivisionEdge_states_le {k : ℕ} {State : Type} [Fintype 
         simp only [STCON.encLayeredQuery_apply, STCON.encLayeredQueryFields, req,
           modeLayeredQueryRequest, length_encProd, encOption_none, List.length_nil]
         omega
-      have hBlen' : (encNat B).length ≤ cN k State * b := hBlen
-      have hwlen' : (encNat w.length).length ≤ cN k State * b := hwlen
-      have := hL _ haL; have := hL _ hau; have := hL _ hbL; have := hL _ hbu
+      have := hL _ au.property
+      have := hL _ (Nat.le_of_lt_succ au.val.vertex.isLt)
+      have := hL _ bu.property
+      have := hL _ (Nat.le_of_lt_succ bu.val.vertex.isLt)
       omega
     omega
   rw [← hreqEq] at htime hcb
@@ -1528,51 +1570,14 @@ private theorem modeSubdivisionEdge_states_le {k : ℕ} {State : Type} [Fintype 
       modeSubdivisionSeedWidth modeSubdivisionCodeBit)
     (Sum.elim (fun _ => false) id) w (decodeFlatQuery flat) 1 _ _
     htime.1 htime.2 le_rfl (fun i _ => hcb i) t ht
-  have hsizeLen : (encSubdivisionSize size).length ≤ (STCON.encSeedSearchSetup setup).length :=
-    STCON.encSeedSearchSetup_subdivision_length_le setup
-  have hcbLen : (encNat size.chainBound).length ≤ cSetup k State * b :=
-    ((encSubdivisionSize_chainBound_length_le size).trans hsizeLen).trans hSetup
-  have huLen : (encNat u.val).length ≤ cSetup k State * b :=
-    (length_encNat_mono u.isLt.le).trans
-      (((encSubdivisionSize_vertexCount_length_le size).trans hsizeLen).trans hSetup)
-  have hvLen : (encNat v.val).length ≤ cSetup k State * b :=
-    (length_encNat_mono v.isLt.le).trans
-      (((encSubdivisionSize_vertexCount_length_le size).trans hsizeLen).trans hSetup)
-  have hflatLen : (encFlatQuery STCON.encJustesenSubdivisionContext flat).length ≤
-      (2 * cCtx k State + 5 * cSetup k State + 6) * b := by
-    have h1 : (encFlatQuery STCON.encJustesenSubdivisionContext flat).length ≤
-        2 * (STCON.encJustesenSubdivisionContext ctx).length +
-        2 * (encNat size.chainBound).length + 2 * (encNat u.val).length +
-        (encNat v.val).length + 6 := by
-      simp only [encFlatQuery_apply, encFlatQueryFields, flat, length_encProd]
-      omega
-    linarith only [h1, hctx, hcbLen, huLen, hvLen, hb]
-  have hdecSpec := Classical.choose_spec
-    (QueryMachine.Subdivision.decodeFlatQuery_inSpace
-      STCON.encJustesenSubdivisionContext).length_le flat
-  have hdecLen : (encQuery STCON.encJustesenSubdivisionContext (decodeFlatQuery flat)).length ≤
-      (coeffDecodeFlatQuery + 1) * (5 * cSetup k State + 2 * cCtx k State + 12) * b := by
-    have h1 : (encQuery STCON.encJustesenSubdivisionContext (decodeFlatQuery flat)).length ≤
-        coeffDecodeFlatQuery *
-          ((encFlatQuery STCON.encJustesenSubdivisionContext flat).length + 1) :=
-      hdecSpec
-    have h2 : (encFlatQuery STCON.encJustesenSubdivisionContext flat).length + 1 ≤
-        (5 * cSetup k State + 2 * cCtx k State + 12) * b := by linarith only [hflatLen, hb]
-    have h3 := h1.trans (Nat.mul_le_mul_left coeffDecodeFlatQuery h2)
-    have h4 := Nat.mul_le_mul_right ((5 * cSetup k State + 2 * cCtx k State + 12) * b)
-      (Nat.le_succ coeffDecodeFlatQuery)
-    rw [Nat.mul_assoc]
-    exact h3.trans h4
-  have hmain : (STCON.encJustesenSubdivisionState (M.runFrom w start t)).length ≤
-      2 * (encQuery STCON.encJustesenSubdivisionContext (decodeFlatQuery flat)).length +
-        (12 * (cN k State * b) + 16) + 6 := by
-    have hst' := hst
-    exact hst'
+  have hdecLen := length_decodeFlatQuery_radix_le ntm w j mode seed u v
+  change (encQuery STCON.encJustesenSubdivisionContext (decodeFlatQuery flat)).length ≤
+    (coeffDecodeFlatQuery + 1) * (5 * cSetup k State + 2 * cCtx k State + 12) * b at hdecLen
   have h24 : 22 ≤ 24 * b := by omega
   calc
     (STCON.encJustesenSubdivisionState (M.runFrom w start t)).length
       ≤ 2 * (encQuery STCON.encJustesenSubdivisionContext (decodeFlatQuery flat)).length +
-          (12 * (cN k State * b) + 16) + 6 := hmain
+          (12 * (cN k State * b) + 16) + 6 := hst
     _ ≤ 2 * ((coeffDecodeFlatQuery + 1) * (5 * cSetup k State + 2 * cCtx k State + 12) * b) +
           12 * (cN k State * b) + 24 * b := by linarith only [hdecLen, h24]
     _ = cEdgeRaw k State * b := by dsimp only [cEdgeRaw]; ring
@@ -1660,17 +1665,16 @@ private theorem modeSubdivisionEdge_choice_bounds {k : ℕ} {State : Type} [Fint
     · rw [hr]; rfl
     · rw [hr, hlen]; exact hhalt
   refine ⟨hclock, fun bits => ?_⟩
-  have htake : M.replay w (bits.take 3) (some s0) = M.replay w bits (some s0) :=
-    (M.withInit (some s0)).run_take_of_haltsWithin w hclock bits
-  change (encOption STCON.encJustesenSubdivisionState (M.replay w bits (some s0))).length ≤ _
-  rw [← htake]
+  rw [show M.replay w bits start = M.replay w (bits.take 3) (some s0) from
+    ((M.withInit (some s0)).run_take_of_haltsWithin w hclock bits).symm]
   rcases D.withRejectingChoice_replay_eq_none_or_runFrom w s0 (bits.take 3) with hr | hr
-  · rw [hr, encOption_none]; exact Nat.zero_le _
+  · rw [hr, encOption_none]
+    exact Nat.zero_le _
   · rw [hr, encOption_some, List.length_cons]
     have hbound := hstate _ (List.length_take .. ▸ Nat.min_le_left 3 bits.length)
+    have hb : 1 ≤ j + Nat.log2 w.length + 1 := Nat.succ_le_succ (Nat.zero_le _)
     dsimp only [cEdge]
-    rw [Nat.add_mul, Nat.one_mul]
-    exact (Nat.add_le_add_right hbound 1).trans (by omega)
+    nlinarith only [hbound, hb]
 
 private theorem modeSourceMembershipMachine_withInit {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (mode : TargetMode)
@@ -1794,12 +1798,10 @@ private theorem modeMembershipTally_bounds {k : ℕ} {State : Type} [Fintype Sta
     hr hc hs ctx params M
   let b := j + Nat.log2 w.length + 1
   have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
-  have ⟨_, _, _, _, hSetup, _⟩ := length_radix_components ntm w j
   have hctx : (STCON.encJustesenSubdivisionContext ctx).length ≤ cCtx k State * b :=
     length_radixSubdivisionContext ntm w j seed.val seed.isLt
   have hn : (encNat subN).length ≤ cSetup k State * b :=
-    ((encSubdivisionSize_vertexCount_length_le size).trans
-      (STCON.encSeedSearchSetup_subdivision_length_le setup)).trans hSetup
+    length_radixSubdivision_vertexCount_le ntm w j
   refine ⟨?_, fun bits => ?_⟩
   · refine NondeterministicQueryMachine.HaltsWithin.mono _ _
       (MembershipTally.retainedMachine_haltsWithin (modeWeightedSubdivisionCallback ntm mode)
@@ -1828,13 +1830,13 @@ private theorem modeMembershipTally_bounds {k : ℕ} {State : Type} [Fintype Sta
       simp only [BoundedWalk.Runtime.stateBound, show (encNat 3).length = 2 from rfl]
       dsimp only [cWalk]
       nlinarith
-    have hsource := length_encNat_mono source.isLt.le
-    have htarget := length_encNat_mono target.isLt.le
-    obtain ⟨hcount, hsum⟩ := length_encTally_fields_le_of_caps le_rfl hc hs
     have hparams : (MembershipTally.encContext params).length ≤ 15 * (encNat subN).length + 9 := by
+      have hsrc := length_encNat_mono source.isLt.le
+      have htgt := length_encNat_mono target.isLt.le
+      have ⟨hcount, hsum⟩ := length_encTally_fields_le_of_caps le_rfl hc hs
       simp only [params, MembershipTally.encContext_apply, MembershipTally.encContextFields,
         encTally_apply, encTallyFields, length_encProd]
-      omega
+      linarith only [hsrc, htgt, hradLen, hcount, hsum]
     have hlogN : Nat.log2 subN ≤ (encNat subN).length :=
       (Nat.log2_le_size _).trans_eq (length_encNat_eq_size _).symm
     have hlogSum : Nat.log2 (subN * radius) ≤ 2 * (encNat subN).length := by
@@ -2014,6 +2016,138 @@ private theorem modeRoundCallback_bounds {k : ℕ} {State : Type} [Fintype State
       rw [modeSourceMembershipMachine_withInit]
       exact htag (Nat.le_max_right _ _) (hlength bits)
 
+private theorem modeRetainedSourceRound_withInit {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (mode : TargetMode)
+    (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) :
+    (modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0)).withInit
+      (STCON.justesenRetainedSourceRoundEntry r) = modeRetainedSourceRound ntm mode r :=
+  SourceRoundLoop.retainedRound_withInit STCON.JustesenSourceContext.size
+    STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
+    (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
+    STCON.justesenRoundCallbackReply (SourceRoundLoop.start dummySourceContext 0) r
+
+private theorem modeRetainedSourceRound_correct {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
+    (hB : Fintype.card (Option State) + 1 < B) :
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let n := setup.parameters.search.subdivision.vertexCount
+    ∀ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source target : Fin n) (fuel radius : ℕ),
+      let edge := fun u v => modeSubdivisionAdjacent ntm B w mode hB seed u v = true
+      let context : STCON.JustesenSourceContext :=
+        ⟨⟨setup.parameters, radixFieldContext k B, seed.val⟩, source.val, target.val⟩
+      (∃! transcript, Passes edge source radius transcript) →
+      ∀ (bits : List Bool) (update : RoundUpdate),
+        let R := modeRetainedSourceRound ntm mode
+          ⟨context, fuel, radius, expected edge source radius⟩
+        R.FirstHalting w bits R.init →
+        STCON.justesenRetainedSourceRoundReply (R.run w bits) = some update →
+        update.tally = expected edge source (radius + 1) ∧
+          (update.bad = false ↔ ∃! transcript, Passes edge source (radius + 1) transcript) := by
+  intro I setup n seed source target fuel radius edge context hpass bits update R hfirst hreply
+  let r : SourceRoundLoop.Registers STCON.JustesenSourceContext :=
+    ⟨context, fuel, radius, expected edge source radius⟩
+  have hscan := ((and_congr
+    (SourceRoundLoop.retainedRound_firstHalting _ _ _ _ _ r w bits)
+    (congrArg (STCON.justesenRetainedSourceRoundReply · = some update)
+      (SourceRoundLoop.retainedRound_run _ _ _ _ _ r w bits)).to_iff).trans
+    (SourceRound.firstHalting_iff_replayScan _ _ _ _ w bits update)).mp ⟨hfirst, hreply⟩
+  refine SourceRound.replayScan_correct ⟨n, source.val, radius, expected edge source radius⟩
+    source edge (modeRoundCallback ntm mode)
+    (STCON.justesenRoundCallbackStart context.adjacency) STCON.justesenRoundCallbackReply w
+    rfl hpass
+    (fun u v call hit rest hcall => (congrArg (· = true)
+      (modeRoundCallback_readReply_correct ntm B w mode hB seed source radius
+        (.edge u.val v.val) ⟨u.isLt, v.isLt⟩ call hit rest hcall)).to_iff)
+    (fun v call hit rest hcall =>
+      (modeRoundCallback_readReply_correct ntm B w mode hB seed source radius
+        (.member v.val) v.isLt call hit rest hcall).trans mem_round.symm) hscan
+
+private theorem modeRetainedSourceRound_unique {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
+    (hB : Fintype.card (Option State) + 1 < B) :
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let n := setup.parameters.search.subdivision.vertexCount
+    ∀ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source target : Fin n) (fuel radius : ℕ),
+      let edge := fun u v => modeSubdivisionAdjacent ntm B w mode hB seed u v = true
+      let context : STCON.JustesenSourceContext :=
+        ⟨⟨setup.parameters, radixFieldContext k B, seed.val⟩, source.val, target.val⟩
+      (∃! transcript, Passes edge source radius transcript) →
+      let R := modeRetainedSourceRound ntm mode ⟨context, fuel, radius, expected edge source radius⟩
+      ∃! bits, ∃ update, R.FirstHalting w bits R.init ∧
+        STCON.justesenRetainedSourceRoundReply (R.run w bits) = some update := by
+  intro I setup n seed source target fuel radius edge context hpass R
+  let r : SourceRoundLoop.Registers STCON.JustesenSourceContext :=
+    ⟨context, fuel, radius, expected edge source radius⟩
+  let ctx : SourceRound.Context := ⟨n, source.val, radius, expected edge source radius⟩
+  let N := modeRoundCallback ntm mode
+  let start := STCON.justesenRoundCallbackStart context.adjacency
+  let scalar := SourceRound.machine ctx N start STCON.justesenRoundCallbackReply
+  have hreq (req : SourceRound.Request) (hv : req.InRange ctx.size) :
+      ∃! bits, N.FirstHalting w bits (start ctx req) ∧
+        (STCON.justesenRoundCallbackReply (N.replay w bits (start ctx req))).isSome :=
+    modeRoundCallback_existsUnique_firstHalting ntm B w mode hB seed source radius hpass req hv
+  have hunique := SourceRound.subsingleton_successful_firstHalting ctx N start
+    STCON.justesenRoundCallbackReply w (fun req hv _ hl _ hr => (hreq req hv).unique hl hr)
+  obtain ⟨bits, update, hfirst, hanswer⟩ := SourceRound.exists_successful_firstHalting ctx N start
+    STCON.justesenRoundCallbackReply w fun req hv =>
+      let ⟨choices, ⟨hf, hsome⟩, _⟩ := hreq req hv
+      let ⟨hit, hhit⟩ := Option.isSome_iff_exists.mp hsome
+      ⟨choices, hit, hf, hhit⟩
+  have htransfer (s : List Bool) (res : RoundUpdate) : R.FirstHalting w s R.init ∧
+      STCON.justesenRetainedSourceRoundReply (R.run w s) = some res ↔
+      scalar.FirstHalting w s scalar.init ∧ SourceRound.answer (scalar.run w s) = some res :=
+    and_congr (SourceRoundLoop.retainedRound_firstHalting _ _ _ _ _ r w s)
+      (congrArg (STCON.justesenRetainedSourceRoundReply · = some res)
+        (SourceRoundLoop.retainedRound_run _ _ _ _ _ r w s)).to_iff
+  refine ⟨bits, ⟨update, (htransfer bits update).mpr ⟨hfirst, hanswer⟩⟩,
+    fun other ⟨result, hresult⟩ => ?_⟩
+  obtain ⟨hfirst', hanswer'⟩ := (htransfer other result).mp hresult
+  exact hunique ⟨hfirst', Option.isSome_iff_exists.mpr ⟨_, hanswer'⟩⟩
+    ⟨hfirst, Option.isSome_iff_exists.mpr ⟨_, hanswer⟩⟩
+
+private theorem modeSourceLoop_correct {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
+    (hB : Fintype.card (Option State) + 1 < B) :
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let n := setup.parameters.search.subdivision.vertexCount
+    ∀ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source target : Fin n),
+      let edge := fun u v => modeSubdivisionAdjacent ntm B w mode hB seed u v = true
+      let context : STCON.JustesenSourceContext :=
+        ⟨⟨setup.parameters, radixFieldContext k B, seed.val⟩, source.val, target.val⟩
+      let M := modeSourceLoop ntm mode context n
+      ∀ (bits : List Bool) (verdict : ControllerVerdict), M.FirstHalting w bits M.init →
+        M.run w bits = .inr (some verdict) → verdict.Correct edge source target := by
+  intro I setup n seed source target edge context M bits verdict hfirst hresult
+  let initial := SourceRoundLoop.start context n
+  let round := modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0)
+  let member := modeSourceMembershipMachine ntm mode
+  have hscan := (SourceRoundLoop.firstHalting_iff_replayRounds initial round
+    STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
+    member STCON.justesenSourceMembershipStart MembershipTally.retainedReply
+    w bits verdict).mp ⟨hfirst, hresult⟩
+  exact SourceRoundLoop.replayRounds_correct round STCON.justesenRetainedSourceRoundEntry
+    STCON.justesenRetainedSourceRoundReply member STCON.justesenSourceMembershipStart
+    MembershipTally.retainedReply w (r := edge) (source := source) (target := target) context
+    (fun fuel radius hpass selectors update rest hreply => by
+      let r : SourceRoundLoop.Registers STCON.JustesenSourceContext :=
+        ⟨context, fuel, radius, expected edge source radius⟩
+      obtain ⟨callBits, _, hhalt, hret⟩ :=
+        (round.readReply_iff STCON.justesenRetainedSourceRoundReply w selectors
+          (STCON.justesenRetainedSourceRoundEntry r) update rest).mp hreply
+      rw [← NondeterministicQueryMachine.firstHalting_withInit,
+        modeRetainedSourceRound_withInit] at hhalt
+      rw [← NondeterministicQueryMachine.run_withInit,
+        modeRetainedSourceRound_withInit] at hret
+      exact modeRetainedSourceRound_correct ntm B w mode hB seed source target fuel radius hpass
+        callBits update hhalt hret)
+    (fun fuel radius _ selectors hit rest hreply =>
+      (modeMembershipTally_readReply_correct ntm B w mode hB seed source target
+        radius selectors hit rest hreply).trans mem_round.symm)
+    hscan
+
 private theorem modeSourceLoop_correct_and_unique {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
     (hB : Fintype.card (Option State) + 1 < B) :
@@ -2029,165 +2163,206 @@ private theorem modeSourceLoop_correct_and_unique {k : ℕ} {State : Type} [Fint
       (∀ (bits : List Bool) (verdict : ControllerVerdict), M.FirstHalting w bits M.init →
         M.run w bits = .inr (some verdict) → verdict.Correct edge source target) := by
   intro I setup n seed source target edge context M
+  refine ⟨?_, modeSourceLoop_correct ntm B w mode hB seed source target⟩
   let initial := SourceRoundLoop.start context n
   let round := modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0)
   let member := modeSourceMembershipMachine ntm mode
-  have hinitRound (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) :
-      round.withInit (STCON.justesenRetainedSourceRoundEntry r) =
-        modeRetainedSourceRound ntm mode r :=
-    SourceRoundLoop.retainedRound_withInit STCON.JustesenSourceContext.size
+  let P := STCON.JustesenSourceRoundExact context edge source
+  have hnormalized (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) (hr : P r) :
+      r = ⟨context, r.fuel, r.radius, expected edge source r.radius⟩ :=
+    hr.1 ▸ hr.2.2.2.1 ▸ rfl
+  have hclosed : SourceRoundLoop.Closed round STCON.justesenRetainedSourceRoundEntry
+      STCON.justesenRetainedSourceRoundReply w P := by
+    intro r hr _ bits update hfirst hreply hbad hcount
+    rcases r with ⟨actual, fuel, radius, tally⟩
+    dsimp only [P, STCON.JustesenSourceRoundExact] at hr
+    obtain ⟨rfl, hfuel, hpos, rfl, hgood⟩ := hr
+    dsimp only [round] at hfirst hreply
+    rw [← NondeterministicQueryMachine.firstHalting_withInit,
+      modeRetainedSourceRound_withInit] at hfirst
+    rw [← NondeterministicQueryMachine.run_withInit,
+      modeRetainedSourceRound_withInit] at hreply
+    obtain ⟨hnext, hpass⟩ := modeRetainedSourceRound_correct ntm B w mode hB seed source target
+      fuel radius (hgood radius le_rfl) bits update hfirst hreply
+    have hradius : radius + 1 < n := radius_succ_lt_of_expected_count_ne (hnext ▸ hcount)
+    have hfuel' : fuel + radius = n := hfuel
+    exact ⟨rfl, by dsimp only [SourceRoundLoop.Registers.advance]; omega,
+      by dsimp only [SourceRoundLoop.Registers.advance]; omega, hnext, fun j hj =>
+        (Nat.eq_or_lt_of_le hj).elim (fun h => h ▸ hpass.mp hbad)
+          (fun h => hgood j (Nat.lt_succ_iff.mp h))⟩
+  have hround (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) (hr : P r) :
+      ∃! bits, ∃ update, round.FirstHalting w bits (STCON.justesenRetainedSourceRoundEntry r) ∧
+        STCON.justesenRetainedSourceRoundReply
+          (round.replay w bits (STCON.justesenRetainedSourceRoundEntry r)) = some update := by
+    have h := modeRetainedSourceRound_unique ntm B w mode hB seed source target r.fuel r.radius
+      (hr.2.2.2.2 r.radius le_rfl)
+    dsimp only at h
+    rw [← hnormalized r hr, ← modeRetainedSourceRound_withInit] at h
+    simpa only [NondeterministicQueryMachine.firstHalting_withInit,
+      NondeterministicQueryMachine.run_withInit,
+      NondeterministicQueryMachine.init_withInit] using h
+  have hmember (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) (hr : P r) :
+      ∃! bits, member.FirstHalting w bits (STCON.justesenSourceMembershipStart r) ∧
+        (MembershipTally.retainedReply
+          (member.replay w bits (STCON.justesenSourceMembershipStart r))).isSome := by
+    have h := modeMembershipTally_existsUnique_firstHalting ntm B w mode hB
+      seed source target r.radius (hr.2.2.2.2 r.radius le_rfl)
+    rw [hnormalized r hr]
+    let entry := STCON.justesenSourceMembershipStart
+      ⟨context, r.fuel, r.radius, expected edge source r.radius⟩
+    change ∃! bits, (member.withInit entry).FirstHalting w bits (member.withInit entry).init ∧
+      (MembershipTally.retainedReply ((member.withInit entry).run w bits)).isSome
+    dsimp only [member, entry, STCON.justesenSourceMembershipStart,
+      STCON.justesenRoundMembershipStart, SourceRoundLoop.roundContext,
+      STCON.JustesenSourceContext.size, context]
+    rw [modeSourceMembershipMachine_withInit]
+    exact h
+  have hp : P initial := STCON.justesenSourceRoundExact_start context edge source
+  obtain ⟨bits, verdict, hfirst, hreply⟩ := SourceRoundLoop.exists_successful_firstHalting
+    initial round STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
+    member STCON.justesenSourceMembershipStart MembershipTally.retainedReply w P hp
+    (fun _ hr => hr.2.2.1) hclosed (fun r hr => (hround r hr).exists) (fun r hr => by
+      obtain ⟨choices, hfirst, hsome⟩ := (hmember r hr).exists
+      exact ⟨choices, (Option.isSome_iff_exists.mp hsome).imp fun _ => And.intro hfirst⟩)
+  have hunique := SourceRoundLoop.subsingleton_successful_firstHalting
+    initial round STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
+    member STCON.justesenSourceMembershipStart MembershipTally.retainedReply w P hp hclosed
+    (fun r hr _ _ hl _ hr' => (hround r hr).unique
+      ((Option.isSome_iff_exists.mp hl.2).imp fun _ => And.intro hl.1)
+      ((Option.isSome_iff_exists.mp hr'.2).imp fun _ => And.intro hr'.1))
+    (fun r hr _ _ hl _ hr' => (hmember r hr).unique hl hr')
+  refine ⟨bits, ⟨verdict, hfirst, hreply⟩, fun other ⟨result, hother, hret⟩ => ?_⟩
+  have haccept := SourceRoundLoop.machine_accept_iff initial round
+    STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
+    member STCON.justesenSourceMembershipStart MembershipTally.retainedReply
+  exact hunique ⟨hother, (haccept _).mpr ⟨result, hret⟩⟩
+    ⟨hfirst, (haccept _).mpr ⟨verdict, hreply⟩⟩
+
+private theorem modeSourceLoop_env_bounds {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    let B := roundRadix State w.length j
+    let hB := card_lt_roundRadix (State := State) w.length j
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let n := setup.parameters.search.subdivision.vertexCount
+    let b := j + Nat.log2 w.length + 1
+    ∀ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source target : Fin n),
+      let context : STCON.JustesenSourceContext :=
+        ⟨⟨setup.parameters, radixFieldContext k B, seed.val⟩, source.val, target.val⟩
+      SourceRoundLoop.registerStateBound STCON.encJustesenSourceContext context n n ≤
+        cEnv k State * b ∧
+      2 * (STCON.encJustesenSourceContext context).length + 1 +
+        SourceRound.roundStateBound ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
+          (cRoundCb k State * b) ≤ cEnv k State * b + cRoundCb k State * b := by
+  intro B hB I setup n b seed source target context
+  have hctx : (STCON.encJustesenSubdivisionContext context.adjacency).length ≤ cCtx k State * b :=
+    length_radixSubdivisionContext ntm w j seed.val seed.isLt
+  have hn : (encNat n).length ≤ cSetup k State * b :=
+    length_radixSubdivision_vertexCount_le ntm w j
+  have hsrcCtx : (STCON.encJustesenSourceContext context).length ≤ cSrcCtx k State * b := by
+    have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
+    have hs := (length_encNat_mono source.isLt.le).trans hn
+    have ht := (length_encNat_mono target.isLt.le).trans hn
+    simp only [context, STCON.encJustesenSourceContext_apply,
+      STCON.encJustesenSourceContextFields, length_encProd]
+    dsimp only [cSrcCtx]
+    nlinarith
+  have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
+  have hs := length_encNat_mono source.isLt.le
+  obtain ⟨hcountLen, hsumLen⟩ : (encNat (1 + n * n)).length ≤ 2 * (encNat n).length + 2 ∧
+      (encNat (n * n * n)).length ≤ 3 * (encNat n).length :=
+    length_encTally_fields_le_of_caps (tally := ⟨_, _⟩) le_rfl le_rfl le_rfl
+  refine ⟨?_, ?_⟩
+  · rw [SourceRoundLoop.registerStateBound]
+    have hone : (encNat 1).length = 1 := rfl
+    dsimp only [cEnv]
+    nlinarith
+  · let roundCtx : SourceRound.Context := ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
+    have hroundCtx : (SourceRound.encContext roundCtx).length ≤ 13 * (encNat n).length + 8 := by
+      simp only [roundCtx, SourceRound.encContext_apply, SourceRound.encContextFields,
+        encTally_apply, encTallyFields, length_encProd]
+      omega
+    let count := 1 + n * n + n
+    let total := n * n * n + n * (n + 1)
+    let V := max count total
+    have hcountWidth : (encNat count).length ≤ 3 * (encNat n).length + 3 :=
+      (length_encNat_add_le_add (1 + n * n) n).trans (by omega)
+    have htotalWidth : (encNat total).length ≤ 5 * (encNat n).length + 4 := by
+      have hadd := length_encNat_add_le_add n 1
+      have hmul := length_encNat_mul_le n (n + 1)
+      have htotal := length_encNat_add_le_add (n * n * n) (n * (n + 1))
+      have h1 : (encNat 1).length = 1 := rfl
+      dsimp only [total]
+      omega
+    have hV : (encNat V).length ≤ 5 * (encNat n).length + 4 := by
+      rcases max_choice count total with h | h <;> simp only [V, h] <;> omega
+    have hlogN : Nat.log2 n ≤ (encNat n).length :=
+      (Nat.log2_le_size n).trans_eq (length_encNat_eq_size n).symm
+    have hlogV : Nat.log2 (V * V) ≤ 10 * (encNat n).length + 8 :=
+      ((Nat.log2_le_size (V * V)).trans_eq (length_encNat_eq_size _).symm).trans
+        ((length_encNat_mul_le V V).trans (by omega))
+    change 2 * (STCON.encJustesenSourceContext context).length + 1 +
+      (2 * (6 * (SourceRound.encContext roundCtx).length + 18 * (Nat.log2 n + 1) +
+        12 * (Nat.log2 (V * V) + 1) + 33) + cRoundCb k State * b + 2) ≤ _
+    dsimp only [cEnv]
+    linarith only [hsrcCtx, hroundCtx, hlogN, hlogV, hn, hb]
+
+private theorem modeSourceLoop_round_bounds {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    let B := roundRadix State w.length j
+    let hB := card_lt_roundRadix (State := State) w.length j
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let n := setup.parameters.search.subdivision.vertexCount
+    let walkClock := n * (n.size + 6) + (n.size + 2)
+    let tallyClock := n * (walkClock + 2) + 1
+    let sourceRoundClock := SourceRound.roundClock n (max 3 tallyClock)
+    let b := j + Nat.log2 w.length + 1
+    ∀ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source target : Fin n),
+      let context : STCON.JustesenSourceContext :=
+        ⟨⟨setup.parameters, radixFieldContext k B, seed.val⟩, source.val, target.val⟩
+      let round := modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0)
+      ∀ r, SourceRoundLoop.Admissible context context.size n r →
+        (round.withInit (STCON.justesenRetainedSourceRoundEntry r)).HaltsWithin w sourceRoundClock ∧
+        ∀ choices, (STCON.encJustesenRetainedSourceRoundState
+          (round.replay w choices (STCON.justesenRetainedSourceRoundEntry r))).length ≤
+            2 * (STCON.encJustesenSourceContext context).length + 1 +
+              SourceRound.roundStateBound ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
+                (cRoundCb k State * b) := by
+  intro B hB I setup n walkClock tallyClock sourceRoundClock b seed source target context round r hr
+  let roundCbClock := max 3 tallyClock
+  obtain ⟨_, hrad, hcount, hsum⟩ := SourceRoundLoop.admissible_caps_le hr le_rfl
+  have hcall (req : SourceRound.Request) (hv : req.InRange r.context.size) :
+      let entry := STCON.justesenRoundCallbackStart r.context.adjacency
+        (SourceRoundLoop.roundContext STCON.JustesenSourceContext.size
+          STCON.JustesenSourceContext.sourceID r) req
+      (modeRoundCallback ntm mode).HaltsFrom w entry roundCbClock ∧
+        ∀ bits, (STCON.encJustesenRoundCallbackState
+          ((modeRoundCallback ntm mode).replay w bits entry)).length ≤
+            cRoundCb k State * b := by
+    simp only [SourceRoundLoop.roundContext, hr.1] at hv ⊢
+    exact modeRoundCallback_bounds ntm w j mode seed source r.radius r.tally
+      hrad hcount hsum req hv
+  refine ⟨?_, fun choices => ?_⟩
+  · rw [modeRetainedSourceRound_withInit]
+    simpa only [modeRetainedSourceRound, sourceRoundClock, hr.1,
+      STCON.JustesenSourceContext.size, context] using
+      SourceRoundLoop.retainedRound_haltsWithin STCON.JustesenSourceContext.size
+        STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
+        (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
+        STCON.justesenRoundCallbackReply r w roundCbClock fun req hv => (hcall req hv).1
+  · rw [← NondeterministicQueryMachine.run_withInit, modeRetainedSourceRound_withInit]
+    refine (SourceRoundLoop.retainedRound_length_run_le STCON.JustesenSourceContext.size
       STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
       (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
-      STCON.justesenRoundCallbackReply (SourceRoundLoop.start dummySourceContext 0) r
-  have hroundCorrect (fuel radius : ℕ)
-      (hpass : ∃! transcript, Passes edge source radius transcript)
-      (bits : List Bool) (update : RoundUpdate) :
-      let r : SourceRoundLoop.Registers STCON.JustesenSourceContext :=
-        ⟨context, fuel, radius, expected edge source radius⟩
-      let R := modeRetainedSourceRound ntm mode r
-      R.FirstHalting w bits R.init →
-      STCON.justesenRetainedSourceRoundReply (R.run w bits) = some update →
-      update.tally = expected edge source (radius + 1) ∧
-        (update.bad = false ↔ ∃! transcript, Passes edge source (radius + 1) transcript) := by
-    intro r R hfirst hreply
-    have hscan := ((and_congr
-      (SourceRoundLoop.retainedRound_firstHalting _ _ _ _ _ r w bits)
-      (congrArg (STCON.justesenRetainedSourceRoundReply · = some update)
-        (SourceRoundLoop.retainedRound_run _ _ _ _ _ r w bits)).to_iff).trans
-      (SourceRound.firstHalting_iff_replayScan _ _ _ _ w bits update)).mp ⟨hfirst, hreply⟩
-    refine SourceRound.replayScan_correct ⟨n, source.val, radius, expected edge source radius⟩
-      source edge (modeRoundCallback ntm mode)
-      (STCON.justesenRoundCallbackStart context.adjacency) STCON.justesenRoundCallbackReply w
-      rfl hpass
-      (fun u v call hit rest hcall => (congrArg (· = true)
-        (modeRoundCallback_readReply_correct ntm B w mode hB seed source radius
-          (.edge u.val v.val) ⟨u.isLt, v.isLt⟩ call hit rest hcall)).to_iff)
-      (fun v call hit rest hcall =>
-        (modeRoundCallback_readReply_correct ntm B w mode hB seed source radius
-          (.member v.val) v.isLt call hit rest hcall).trans mem_round.symm) hscan
-  have hroundUnique (fuel radius : ℕ)
-      (hpass : ∃! transcript, Passes edge source radius transcript) :
-      let r : SourceRoundLoop.Registers STCON.JustesenSourceContext :=
-        ⟨context, fuel, radius, expected edge source radius⟩
-      let R := modeRetainedSourceRound ntm mode r
-      ∃! bits, ∃ update, R.FirstHalting w bits R.init ∧
-        STCON.justesenRetainedSourceRoundReply (R.run w bits) = some update := by
-    intro r R
-    let ctx : SourceRound.Context := ⟨n, source.val, radius, expected edge source radius⟩
-    let N := modeRoundCallback ntm mode
-    let start := STCON.justesenRoundCallbackStart context.adjacency
-    let scalar := SourceRound.machine ctx N start STCON.justesenRoundCallbackReply
-    have hreq (req : SourceRound.Request) (hv : req.InRange ctx.size) :
-        ∃! bits, N.FirstHalting w bits (start ctx req) ∧
-          (STCON.justesenRoundCallbackReply (N.replay w bits (start ctx req))).isSome :=
-      modeRoundCallback_existsUnique_firstHalting ntm B w mode hB seed source radius hpass req hv
-    have hunique := SourceRound.subsingleton_successful_firstHalting ctx N start
-      STCON.justesenRoundCallbackReply w (fun req hv _ hl _ hr => (hreq req hv).unique hl hr)
-    obtain ⟨bits, update, hfirst, hanswer⟩ := SourceRound.exists_successful_firstHalting ctx N start
-      STCON.justesenRoundCallbackReply w fun req hv =>
-        let ⟨choices, ⟨hf, hsome⟩, _⟩ := hreq req hv
-        let ⟨hit, hhit⟩ := Option.isSome_iff_exists.mp hsome
-        ⟨choices, hit, hf, hhit⟩
-    have htransfer (s : List Bool) (res : RoundUpdate) : R.FirstHalting w s R.init ∧
-        STCON.justesenRetainedSourceRoundReply (R.run w s) = some res ↔
-        scalar.FirstHalting w s scalar.init ∧ SourceRound.answer (scalar.run w s) = some res :=
-      and_congr (SourceRoundLoop.retainedRound_firstHalting _ _ _ _ _ r w s)
-        (congrArg (STCON.justesenRetainedSourceRoundReply · = some res)
-          (SourceRoundLoop.retainedRound_run _ _ _ _ _ r w s)).to_iff
-    refine ⟨bits, ⟨update, (htransfer bits update).mpr ⟨hfirst, hanswer⟩⟩,
-      fun other ⟨result, hresult⟩ => ?_⟩
-    obtain ⟨hfirst', hanswer'⟩ := (htransfer other result).mp hresult
-    exact hunique ⟨hfirst', Option.isSome_iff_exists.mpr ⟨_, hanswer'⟩⟩
-      ⟨hfirst, Option.isSome_iff_exists.mpr ⟨_, hanswer⟩⟩
-  refine ⟨?_, ?_⟩
-  · let P := STCON.JustesenSourceRoundExact context edge source
-    have hnormalized (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) (hr : P r) :
-        r = ⟨context, r.fuel, r.radius, expected edge source r.radius⟩ :=
-      hr.1 ▸ hr.2.2.2.1 ▸ rfl
-    have hclosed : SourceRoundLoop.Closed round STCON.justesenRetainedSourceRoundEntry
-        STCON.justesenRetainedSourceRoundReply w P := by
-      intro r hr _ bits update hfirst hreply hbad hcount
-      rw [← NondeterministicQueryMachine.firstHalting_withInit, hinitRound r] at hfirst
-      rw [← NondeterministicQueryMachine.run_withInit, hinitRound r] at hreply
-      rcases r with ⟨actual, fuel, radius, tally⟩
-      dsimp only [P, STCON.JustesenSourceRoundExact] at hr
-      obtain ⟨rfl, hfuel, hpos, rfl, hgood⟩ := hr
-      obtain ⟨hnext, hpass⟩ := hroundCorrect fuel radius (hgood radius le_rfl) bits update
-        hfirst hreply
-      have hradius : radius + 1 < n := radius_succ_lt_of_expected_count_ne (hnext ▸ hcount)
-      have hfuel' : fuel + radius = n := hfuel
-      exact ⟨rfl, by dsimp only [SourceRoundLoop.Registers.advance]; omega,
-        by dsimp only [SourceRoundLoop.Registers.advance]; omega, hnext, fun j hj =>
-          (Nat.eq_or_lt_of_le hj).elim (fun h => h ▸ hpass.mp hbad)
-            (fun h => hgood j (Nat.lt_succ_iff.mp h))⟩
-    have hround (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) (hr : P r) :
-        ∃! bits, ∃ update, round.FirstHalting w bits (STCON.justesenRetainedSourceRoundEntry r) ∧
-          STCON.justesenRetainedSourceRoundReply
-            (round.replay w bits (STCON.justesenRetainedSourceRoundEntry r)) = some update := by
-      have h := hroundUnique r.fuel r.radius (hr.2.2.2.2 r.radius le_rfl)
-      dsimp only at h
-      rw [← hnormalized r hr, ← hinitRound r] at h
-      simpa only [NondeterministicQueryMachine.firstHalting_withInit,
-        NondeterministicQueryMachine.run_withInit,
-        NondeterministicQueryMachine.init_withInit] using h
-    have hmember (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) (hr : P r) :
-        ∃! bits, member.FirstHalting w bits (STCON.justesenSourceMembershipStart r) ∧
-          (MembershipTally.retainedReply
-            (member.replay w bits (STCON.justesenSourceMembershipStart r))).isSome := by
-      have h := modeMembershipTally_existsUnique_firstHalting ntm B w mode hB
-        seed source target r.radius (hr.2.2.2.2 r.radius le_rfl)
-      rw [hnormalized r hr]
-      let entry := STCON.justesenSourceMembershipStart
-        ⟨context, r.fuel, r.radius, expected edge source r.radius⟩
-      change ∃! bits, (member.withInit entry).FirstHalting w bits (member.withInit entry).init ∧
-        (MembershipTally.retainedReply ((member.withInit entry).run w bits)).isSome
-      dsimp only [member, entry, STCON.justesenSourceMembershipStart,
-        STCON.justesenRoundMembershipStart, SourceRoundLoop.roundContext,
-        STCON.JustesenSourceContext.size, context]
-      rw [modeSourceMembershipMachine_withInit]
-      exact h
-    have hp : P initial := STCON.justesenSourceRoundExact_start context edge source
-    obtain ⟨bits, verdict, hfirst, hreply⟩ := SourceRoundLoop.exists_successful_firstHalting
-      initial round STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
-      member STCON.justesenSourceMembershipStart MembershipTally.retainedReply w P hp
-      (fun _ hr => hr.2.2.1) hclosed (fun r hr => (hround r hr).exists) (fun r hr => by
-        obtain ⟨choices, hfirst, hsome⟩ := (hmember r hr).exists
-        exact ⟨choices, (Option.isSome_iff_exists.mp hsome).imp fun _ => And.intro hfirst⟩)
-    have hunique := SourceRoundLoop.subsingleton_successful_firstHalting
-      initial round STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
-      member STCON.justesenSourceMembershipStart MembershipTally.retainedReply w P hp hclosed
-      (fun r hr _ _ hl _ hr' => (hround r hr).unique
-        ((Option.isSome_iff_exists.mp hl.2).imp fun _ => And.intro hl.1)
-        ((Option.isSome_iff_exists.mp hr'.2).imp fun _ => And.intro hr'.1))
-      (fun r hr _ _ hl _ hr' => (hmember r hr).unique hl hr')
-    refine ⟨bits, ⟨verdict, hfirst, hreply⟩, ?_⟩
-    rintro other ⟨result, hother, hret⟩
-    have haccept := SourceRoundLoop.machine_accept_iff initial round
-      STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
-      member STCON.justesenSourceMembershipStart MembershipTally.retainedReply
-    exact hunique ⟨hother, (haccept _).mpr ⟨result, hret⟩⟩
-      ⟨hfirst, (haccept _).mpr ⟨verdict, hreply⟩⟩
-  · intro bits verdict hfirst hresult
-    have hscan := (SourceRoundLoop.firstHalting_iff_replayRounds initial round
-      STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
-      member STCON.justesenSourceMembershipStart MembershipTally.retainedReply
-      w bits verdict).mp ⟨hfirst, hresult⟩
-    exact SourceRoundLoop.replayRounds_correct round STCON.justesenRetainedSourceRoundEntry
-      STCON.justesenRetainedSourceRoundReply member STCON.justesenSourceMembershipStart
-      MembershipTally.retainedReply w (r := edge) (source := source) (target := target) context
-      (fun fuel radius hpass selectors update rest hreply => by
-        let r : SourceRoundLoop.Registers STCON.JustesenSourceContext :=
-          ⟨context, fuel, radius, expected edge source radius⟩
-        obtain ⟨callBits, _, hhalt, hret⟩ :=
-          (round.readReply_iff STCON.justesenRetainedSourceRoundReply w selectors
-            (STCON.justesenRetainedSourceRoundEntry r) update rest).mp hreply
-        rw [← NondeterministicQueryMachine.firstHalting_withInit, hinitRound r] at hhalt
-        rw [← NondeterministicQueryMachine.run_withInit, hinitRound r] at hret
-        exact hroundCorrect fuel radius hpass callBits update hhalt hret)
-      (fun fuel radius _ selectors hit rest hreply =>
-        (modeMembershipTally_readReply_correct ntm B w mode hB seed source target
-          radius selectors hit rest hreply).trans mem_round.symm)
-      hscan
+      STCON.justesenRoundCallbackReply r STCON.encJustesenSourceContext
+      STCON.encJustesenRoundCallbackState w choices (cRoundCb k State * b)
+      (fun req hv => (hcall req hv).2)).trans ?_
+    simpa only [SourceRoundLoop.retainedRoundStateBound, hr.1,
+      STCON.JustesenSourceContext.size, context] using
+      Nat.add_le_add_left (SourceRoundLoop.roundStateBound_le STCON.JustesenSourceContext.size
+        STCON.JustesenSourceContext.sourceID context n r hr (cRoundCb k State * b))
+        (2 * (STCON.encJustesenSourceContext context).length + 1)
 
 private theorem modeSourceLoop_bounds {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
@@ -2215,13 +2390,6 @@ private theorem modeSourceLoop_bounds {k : ℕ} {State : Type} [Fintype State]
   let initial := SourceRoundLoop.start context n
   let round := modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0)
   let member := modeSourceMembershipMachine ntm mode
-  have hinitRound (r : SourceRoundLoop.Registers STCON.JustesenSourceContext) :
-      round.withInit (STCON.justesenRetainedSourceRoundEntry r) =
-        modeRetainedSourceRound ntm mode r :=
-    SourceRoundLoop.retainedRound_withInit STCON.JustesenSourceContext.size
-      STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
-      (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
-      STCON.justesenRoundCallbackReply (SourceRoundLoop.start dummySourceContext 0) r
   have hclosed : SourceRoundLoop.Closed round STCON.justesenRetainedSourceRoundEntry
       STCON.justesenRetainedSourceRoundReply w
       (SourceRoundLoop.Admissible context context.size n) :=
@@ -2229,46 +2397,7 @@ private theorem modeSourceLoop_bounds {k : ℕ} {State : Type} [Fintype State]
       STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
       (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
       STCON.justesenRoundCallbackReply context n w
-  have hround (r : SourceRoundLoop.Registers STCON.JustesenSourceContext)
-      (hr : SourceRoundLoop.Admissible context context.size n r) :
-      (round.withInit (STCON.justesenRetainedSourceRoundEntry r)).HaltsWithin w sourceRoundClock ∧
-        ∀ choices, (STCON.encJustesenRetainedSourceRoundState
-          (round.replay w choices (STCON.justesenRetainedSourceRoundEntry r))).length ≤
-            2 * (STCON.encJustesenSourceContext context).length + 1 +
-              SourceRound.roundStateBound ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
-                (cRoundCb k State * b) := by
-    obtain ⟨_, hrad, hcount, hsum⟩ := SourceRoundLoop.admissible_caps_le hr le_rfl
-    have hcall (req : SourceRound.Request) (hv : req.InRange r.context.size) :
-        let entry := STCON.justesenRoundCallbackStart r.context.adjacency
-          (SourceRoundLoop.roundContext STCON.JustesenSourceContext.size
-            STCON.JustesenSourceContext.sourceID r) req
-        (modeRoundCallback ntm mode).HaltsFrom w entry roundCbClock ∧
-          ∀ bits, (STCON.encJustesenRoundCallbackState
-            ((modeRoundCallback ntm mode).replay w bits entry)).length ≤
-              cRoundCb k State * b := by
-      simp only [SourceRoundLoop.roundContext, hr.1] at hv ⊢
-      exact modeRoundCallback_bounds ntm w j mode seed source r.radius r.tally
-        hrad hcount hsum req hv
-    refine ⟨?_, fun choices => ?_⟩
-    · rw [hinitRound r]
-      simpa only [modeRetainedSourceRound, sourceRoundClock, hr.1,
-        STCON.JustesenSourceContext.size, context] using
-        SourceRoundLoop.retainedRound_haltsWithin STCON.JustesenSourceContext.size
-          STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
-          (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
-          STCON.justesenRoundCallbackReply r w roundCbClock fun req hv => (hcall req hv).1
-    · rw [← NondeterministicQueryMachine.run_withInit, hinitRound r]
-      refine (SourceRoundLoop.retainedRound_length_run_le STCON.JustesenSourceContext.size
-        STCON.JustesenSourceContext.sourceID (modeRoundCallback ntm mode)
-        (fun ctx => STCON.justesenRoundCallbackStart ctx.adjacency)
-        STCON.justesenRoundCallbackReply r STCON.encJustesenSourceContext
-        STCON.encJustesenRoundCallbackState w choices (cRoundCb k State * b)
-        (fun req hv => (hcall req hv).2)).trans ?_
-      simpa only [SourceRoundLoop.retainedRoundStateBound, hr.1,
-        STCON.JustesenSourceContext.size, context] using
-        Nat.add_le_add_left (SourceRoundLoop.roundStateBound_le STCON.JustesenSourceContext.size
-          STCON.JustesenSourceContext.sourceID context n r hr (cRoundCb k State * b))
-          (2 * (STCON.encJustesenSourceContext context).length + 1)
+  have hround := modeSourceLoop_round_bounds ntm w j mode seed source target
   have hmember (r : SourceRoundLoop.Registers STCON.JustesenSourceContext)
       (hr : SourceRoundLoop.Admissible context context.size n r) :
       (member.withInit (STCON.justesenSourceMembershipStart r)).HaltsWithin w tallyClock ∧
@@ -2293,89 +2422,211 @@ private theorem modeSourceLoop_bounds {k : ℕ} {State : Type} [Fintype State]
         STCON.JustesenSourceContext.size, context]
       rw [modeSourceMembershipMachine_withInit]
       exact h.2 choices
-  refine ⟨?_, fun bits => ?_⟩
-  · exact SourceRoundLoop.haltsWithin initial round STCON.justesenRetainedSourceRoundEntry
+  refine ⟨SourceRoundLoop.haltsWithin initial round STCON.justesenRetainedSourceRoundEntry
       STCON.justesenRetainedSourceRoundReply member STCON.justesenSourceMembershipStart
       MembershipTally.retainedReply w _ (SourceRoundLoop.start_admissible context context.size n)
       hclosed sourceRoundClock tallyClock (fun r hr => (hround r hr).1)
-      (fun r hr => (hmember r hr).1)
-  · have ⟨_, _, _, _, hSetup, _⟩ := length_radix_components ntm w j
-    have hctx : (STCON.encJustesenSubdivisionContext context.adjacency).length ≤ cCtx k State * b :=
-      length_radixSubdivisionContext ntm w j seed.val seed.isLt
-    have hn : (encNat n).length ≤ cSetup k State * b :=
-      ((encSubdivisionSize_vertexCount_length_le setup.parameters.search.subdivision).trans
-        (STCON.encSeedSearchSetup_subdivision_length_le setup)).trans hSetup
-    have hsrcCtx : (STCON.encJustesenSourceContext context).length ≤ cSrcCtx k State * b := by
-      have hs := (length_encNat_mono source.isLt.le).trans hn
-      have ht := (length_encNat_mono target.isLt.le).trans hn
-      simp only [context, STCON.encJustesenSourceContext_apply,
-        STCON.encJustesenSourceContextFields, length_encProd]
-      dsimp only [cSrcCtx]
-      nlinarith
-    have hs := length_encNat_mono source.isLt.le
-    obtain ⟨hcountLen, hsumLen⟩ : (encNat (1 + n * n)).length ≤ 2 * (encNat n).length + 2 ∧
-        (encNat (n * n * n)).length ≤ 3 * (encNat n).length :=
-      length_encTally_fields_le_of_caps (tally := ⟨_, _⟩) le_rfl le_rfl le_rfl
-    have hreg : SourceRoundLoop.registerStateBound STCON.encJustesenSourceContext context n n ≤
-        cEnv k State * b := by
-      rw [SourceRoundLoop.registerStateBound]
-      have hone : (encNat 1).length = 1 := rfl
-      dsimp only [cEnv]
-      nlinarith
-    have hroundEnv : 2 * (STCON.encJustesenSourceContext context).length + 1 +
-        SourceRound.roundStateBound ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
-          (cRoundCb k State * b) ≤
-        cEnv k State * b + cRoundCb k State * b := by
-      let roundCtx : SourceRound.Context := ⟨n, source.val, n, ⟨1 + n * n, n * n * n⟩⟩
-      have hroundCtx : (SourceRound.encContext roundCtx).length ≤ 13 * (encNat n).length + 8 := by
-        simp only [roundCtx, SourceRound.encContext_apply, SourceRound.encContextFields,
-          encTally_apply, encTallyFields, length_encProd]
-        omega
-      let count := 1 + n * n + n
-      let total := n * n * n + n * (n + 1)
-      let V := max count total
-      have hcountWidth : (encNat count).length ≤ 3 * (encNat n).length + 3 :=
-        (length_encNat_add_le_add (1 + n * n) n).trans (by omega)
-      have htotalWidth : (encNat total).length ≤ 5 * (encNat n).length + 4 := by
-        have hadd := length_encNat_add_le_add n 1
-        have hmul := length_encNat_mul_le n (n + 1)
-        have htotal := length_encNat_add_le_add (n * n * n) (n * (n + 1))
-        have h1 : (encNat 1).length = 1 := rfl
-        dsimp only [total]
-        omega
-      have hV : (encNat V).length ≤ 5 * (encNat n).length + 4 := by
-        rcases max_choice count total with h | h <;> simp only [V, h] <;> omega
-      have hlogN : Nat.log2 n ≤ (encNat n).length :=
-        (Nat.log2_le_size n).trans_eq (length_encNat_eq_size n).symm
-      have hlogV : Nat.log2 (V * V) ≤ 10 * (encNat n).length + 8 :=
-        ((Nat.log2_le_size (V * V)).trans_eq (length_encNat_eq_size _).symm).trans
-          ((length_encNat_mul_le V V).trans (by omega))
-      change 2 * (STCON.encJustesenSourceContext context).length + 1 +
-        (2 * (6 * (SourceRound.encContext roundCtx).length + 18 * (Nat.log2 n + 1) +
-          12 * (Nat.log2 (V * V) + 1) + 33) + cRoundCb k State * b + 2) ≤ _
-      dsimp only [cEnv]
-      linarith only [hsrcCtx, hroundCtx, hlogN, hlogV, hn, hb]
-    have hlength := SourceRoundLoop.length_run_le initial round
-      STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
-      member STCON.justesenSourceMembershipStart MembershipTally.retainedReply w
-      STCON.encJustesenSourceContext STCON.encJustesenRetainedSourceRoundState
-      (MembershipTally.encRetainedState STCON.encJustesenSubdivisionContext
-        STCON.encJustesenSubdivisionState) _
-      (SourceRoundLoop.start_admissible context context.size n) hclosed
-      (cEnv k State * b) (cEnv k State * b + cRoundCb k State * b) (cTally k State * b)
-      (fun r hr => (SourceRoundLoop.length_encRegisters_le STCON.encJustesenSourceContext hr).trans
-        hreg)
-      (fun r hr choices => ((hround r hr).2 choices).trans hroundEnv)
-      (fun r hr => (hmember r hr).2) bits
-    refine hlength.trans ?_
-    simp only [initial, SourceRoundLoop.start, Nat.add_zero]
-    change 2 * (cEnv k State * b) + max (cEnv k State * b + cRoundCb k State * b)
-      (cTally k State * b) + (encNat n).length + 4 ≤ cLoop k State * b
-    dsimp only [cLoop]
-    have hmax : max (cEnv k State * b + cRoundCb k State * b) (cTally k State * b) ≤
-        cEnv k State * b + cRoundCb k State * b + cTally k State * b :=
-      max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
-    linarith only [hmax, hn, hb]
+      (fun r hr => (hmember r hr).1), fun bits => ?_⟩
+  obtain ⟨hreg, hroundEnv⟩ := modeSourceLoop_env_bounds ntm w j mode seed source target
+  have hn := length_radixSubdivision_vertexCount_le ntm w j
+  change (encNat n).length ≤ cSetup k State * b at hn
+  have hlength := SourceRoundLoop.length_run_le initial round
+    STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
+    member STCON.justesenSourceMembershipStart MembershipTally.retainedReply w
+    STCON.encJustesenSourceContext STCON.encJustesenRetainedSourceRoundState
+    (MembershipTally.encRetainedState STCON.encJustesenSubdivisionContext
+      STCON.encJustesenSubdivisionState) _
+    (SourceRoundLoop.start_admissible context context.size n) hclosed
+    (cEnv k State * b) (cEnv k State * b + cRoundCb k State * b) (cTally k State * b)
+    (fun r hr => (SourceRoundLoop.length_encRegisters_le STCON.encJustesenSourceContext hr).trans
+      hreg)
+    (fun r hr choices => ((hround r hr).2 choices).trans hroundEnv)
+    (fun r hr => (hmember r hr).2) bits
+  refine hlength.trans ?_
+  simp only [initial, SourceRoundLoop.start, Nat.add_zero]
+  change 2 * (cEnv k State * b) + max (cEnv k State * b + cRoundCb k State * b)
+    (cTally k State * b) + (encNat n).length + 4 ≤ cLoop k State * b
+  dsimp only [cLoop]
+  have hmax : max (cEnv k State * b + cRoundCb k State * b) (cTally k State * b) ≤
+      cEnv k State * b + cRoundCb k State * b + cTally k State * b :=
+    max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
+  linarith only [hmax, hn, hb]
+
+private theorem modeSeedScheduler_reenter {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
+    (f : STCON.SeedSchedulerFrame)
+    (hs : f.request.setup = radixSeedSearchSetup ntm w.length (roundRadix State w.length j))
+    (hv : f.Valid) :
+    let B := roundRadix State w.length j
+    let hB := card_lt_roundRadix (State := State) w.length j
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let n := setup.parameters.search.subdivision.vertexCount
+    ∃ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source : Fin n),
+      seed.val = f.request.seed ∧ source.val = f.request.sourceID ∧
+      (modeSeedSchedulerScan ntm mode).withInit
+        (STCON.justesenSourceLoopEntryOfRequest f.request (radixFieldContext k B)) =
+        modeSourceLoop ntm mode
+          ⟨⟨setup.parameters, radixFieldContext k B, seed.val⟩, source.val, setup.targetID⟩ n := by
+  intro B hB I setup n
+  have hends := radixSetup_endpoints_lt ntm B w mode hB
+  have hroot (pos : ℕ) (hpos : pos < setup.parameters.search.subdivision.originalCount) :=
+    radixSetup_originalSourceID_lt ntm w.length B hpos
+  rcases f with ⟨⟨saved, rank, src⟩, cursor, ans⟩
+  obtain rfl : saved = setup := hs
+  refine ⟨⟨rank, hv.seed_lt⟩, ⟨src, hv.source_lt hends.1 hroot⟩, rfl, rfl, ?_⟩
+  exact SourceRoundLoop.machine_withInit
+    (SourceRoundLoop.start dummySourceContext 0)
+    (SourceRoundLoop.start ⟨⟨setup.parameters, radixFieldContext k B, rank⟩, src, setup.targetID⟩ n)
+    (modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0))
+    STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
+    (modeSourceMembershipMachine ntm mode) STCON.justesenSourceMembershipStart
+    MembershipTally.retainedReply
+
+private theorem modeSeedScheduler_bounds {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    let B := roundRadix State w.length j
+    let M := modeSeedSchedulerFor ntm mode (radixSeedSearchSetup ntm w.length B)
+      (radixFieldContext k B)
+    M.HaltsWithin w (radixSeedSchedulerClock k B) ∧
+    (∀ bits, (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState
+      (M.run w bits)).length ≤ cSched k State * (j + Nat.log2 w.length + 1)) := by
+  intro B M
+  let hB := card_lt_roundRadix (State := State) w.length j
+  let setup := radixSeedSearchSetup ntm w.length B
+  let field := radixFieldContext k B
+  let n := setup.parameters.search.subdivision.vertexCount
+  let scan := modeSeedSchedulerScan ntm mode
+  let start := fun r => STCON.justesenSourceLoopEntryOfRequest r field
+  have hends := radixSetup_endpoints_lt ntm B w mode hB
+  have hroot (pos : ℕ) (hpos : pos < setup.parameters.search.subdivision.originalCount) :=
+    radixSetup_originalSourceID_lt ntm w.length B hpos
+  have hbounds := modeSourceLoop_bounds ntm w j mode
+  let walkClock := n * (n.size + 6) + (n.size + 2)
+  let tallyClock := n * (walkClock + 2) + 1
+  let sourceLoopClock := n * (SourceRound.roundClock n (max 3 tallyClock) + 1) + tallyClock + 1
+  refine ⟨?_, fun bits => ?_⟩
+  · exact STCON.SeedSchedulerMachine.haltsWithin setup scan start SourceRoundLoop.reply
+      w sourceLoopClock fun f hs hv _ => by
+        obtain ⟨seed, source, _, _, hre⟩ := modeSeedScheduler_reenter ntm w j mode f hs hv
+        rw [hre]
+        exact (hbounds seed source ⟨setup.targetID, hends.2⟩).1
+  · let b := j + Nat.log2 w.length + 1
+    have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
+    have hSetup := (length_radix_components ntm w j).2.2.2.2.1
+    change (STCON.encSeedSearchSetup setup).length ≤ cSetup k State * b at hSetup
+    have hcap (f : STCON.SeedSchedulerFrame) (hs : f.request.setup = setup) (hv : f.Valid)
+        (_ : f.needsScan = true) (choices : List Bool) :
+        (STCON.encJustesenSourceLoopState (scan.replay w choices (start f.request))).length ≤
+          cLoop k State * b := by
+      obtain ⟨seed, source, _, _, hre⟩ := modeSeedScheduler_reenter ntm w j mode f hs hv
+      rw [← NondeterministicQueryMachine.run_withInit, hre]
+      exact (hbounds seed source ⟨setup.targetID, hends.2⟩).2 choices
+    have hml := STCON.SeedSchedulerMachine.length_run_le setup scan start SourceRoundLoop.reply
+      STCON.encJustesenSourceLoopState w (cLoop k State * b) hends.1 hroot hcap bits
+    refine hml.trans ?_
+    change 24 * (STCON.encSeedSearchSetup setup).length + cLoop k State * b + 21 ≤
+      cSched k State * b
+    dsimp only [cSched]
+    linarith only [hSetup, hb]
+
+private noncomputable def modeRefScan {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
+    (hB : Fintype.card (Option State) + 1 < B) (req : STCON.SeedScanRequest) :
+    Option ControllerVerdict :=
+  let I := modeConfigurationInstance ntm B w mode hB
+  let setup := radixSeedSearchSetup ntm w.length B
+  let n := setup.parameters.search.subdivision.vertexCount
+  let index := modeSubdivisionIndex ntm B w mode hB
+  let edge := generatedSubdivisionAdj (STCON.layeredDigraph I) index
+    (fun i => req.seed.testBit i.val)
+  if h : req.sourceID < n then
+    @runController Id _ n (fun u v => @decide (edge u v) (Classical.propDecidable _))
+      (fun rad _ v => @decide (v ∈ round edge ⟨req.sourceID, h⟩ rad) (Classical.propDecidable _))
+      ⟨setup.targetID, (radixSetup_endpoints_lt ntm B w mode hB).2⟩
+  else none
+
+private theorem modeRefScan_correct {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (B : ℕ) (w : List Bool) (mode : TargetMode)
+    (hB : Fintype.card (Option State) + 1 < B) (req : STCON.SeedScanRequest)
+    (hsrc : req.sourceID <
+      (radixSeedSearchSetup ntm w.length B).parameters.search.subdivision.vertexCount) :
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let index := modeSubdivisionIndex ntm B w mode hB
+    let edge := generatedSubdivisionAdj (STCON.layeredDigraph I) index
+      (fun i => req.seed.testBit i.val)
+    ∃ verdict, modeRefScan ntm B w mode hB req = some verdict ∧
+      verdict.Correct edge ⟨req.sourceID, hsrc⟩
+        ⟨setup.targetID, (radixSetup_endpoints_lt ntm B w mode hB).2⟩ := by
+  intro I setup index edge
+  dsimp only [modeRefScan]
+  rw [dite_eq_left hsrc]
+  exact @runController_correct Id _ _ _ edge ⟨req.sourceID, hsrc⟩
+    ⟨setup.targetID, (radixSetup_endpoints_lt ntm B w mode hB).2⟩
+    (fun u v => @decide (edge u v) (Classical.propDecidable _))
+    (fun rad _ v => @decide (v ∈ round edge ⟨req.sourceID, hsrc⟩ rad) (Classical.propDecidable _))
+    (fun _ _ => rfl) (fun _ _ _ => decide_eq_decide.mpr Iff.rfl)
+
+private theorem modeSeedScheduler_math_spec {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    let B := roundRadix State w.length j
+    let hB := card_lt_roundRadix (State := State) w.length j
+    let I := modeConfigurationInstance ntm B w mode hB
+    let setup := radixSeedSearchSetup ntm w.length B
+    let hends := radixSetup_endpoints_lt ntm B w mode hB
+    let hroot := fun pos hpos =>
+      radixSetup_originalSourceID_lt ntm w.length B (position := pos) hpos
+    ∃ result : SeedAnswer setup.parameters.search.seedWidth,
+      STCON.runSeedSchedulerFor setup hends.1 hroot
+        (fun f => [modeRefScan ntm B w mode hB f.request]) = [some result] ∧
+      (result.reachable = true ↔ I ∈ STCON) := by
+  intro B hB I setup hends hroot
+  let size := setup.parameters.search
+  let n := size.subdivision.vertexCount
+  let index := modeSubdivisionIndex ntm B w mode hB
+  let srcCoord := STCON.layeredCoordinates I (STCON.layeredStart I)
+  let tgtCoord := STCON.layeredCoordinates I (STCON.layeredTarget I)
+  have hids := radixSetup_endpoints ntm B w mode hB
+  have hsourceEq : (⟨setup.sourceID, hends.1⟩ : Fin n) =
+      index (root size.subdivision.chainBound srcCoord) :=
+    Fin.ext (Prod.mk.inj hids).1
+  have htargetEq : (⟨setup.targetID, hends.2⟩ : Fin n) =
+      index (root size.subdivision.chainBound tgtCoord) :=
+    Fin.ext (Prod.mk.inj hids).2
+  have hroots : List.ofFn (fun pos : Fin size.subdivision.originalCount =>
+      (⟨setup.originalSourceID pos.val, hroot _ pos.isLt⟩ : Fin n)) =
+      List.ofFn (originalRootID index) := by
+    refine List.ext_getElem ?_ fun i _ hi => Fin.ext ?_
+    · simpa only [List.length_ofFn] using radixSetup_originalCount ntm B w mode hB
+    · simpa [originalRootID, index, setup, modeSubdivisionIndex_val] using
+        radixSetup_originalSourceID_eq ntm B w mode hB
+          ⟨i, by simpa only [List.length_ofFn] using hi⟩
+  let controller (sbits : Fin (codeLength I.n (I.n - 1)) → Bool) (u : Fin n) :=
+    [modeRefScan ntm B w mode hB ⟨setup, (BitString.equivFin _ sbits).val, u.val⟩]
+  have hb (sbits : Fin (codeLength I.n (I.n - 1)) → Bool)
+      (v : Fin ((I.n - 1) + 1) × Fin I.n) :
+      generatedWeight sbits v ≤ size.subdivision.chainBound :=
+    (generatedWeight_lt_bound sbits v).le
+  obtain ⟨result, hrun, _, _, hreach⟩ :=
+    runGeneratedSeedSearch_correct (STCON.layeredDigraph I) (fun _ => rfl) index hb
+      srcCoord tgtCoord controller fun sbits u => by
+        obtain ⟨verdict, hscan, hcorr⟩ := modeRefScan_correct ntm B w mode hB
+          ⟨setup, (BitString.equivFin _ sbits).val, u.val⟩ u.isLt
+        have hbits : (fun i : Fin (codeLength I.n (I.n - 1)) =>
+            (BitString.equivFin _ sbits).val.testBit i.val) = sbits :=
+          funext fun _ => BitString.testBit_equivFin ..
+        rw [hbits, htargetEq] at hcorr
+        refine ⟨verdict, congrArg (· :: []) hscan, ?_⟩
+        cases verdict with
+        | bad _ => exact hcorr.2
+        | decided _ => exact hcorr
+  rw [runSeedSearchIndexed_eq] at hrun
+  refine ⟨result, ?_, hreach.trans (STCON.layeredDigraph_reachable_iff I)⟩
+  have hsched := STCON.runSeedSchedulerFor_eq setup hends.1 hroot
+    (fun r => [modeRefScan ntm B w mode hB r])
+  rw [hsched, runSeedSearchIndexed_eq, hroots, hsourceEq]
+  exact hrun
 
 private theorem modeSeedScheduler_single_round {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
@@ -2395,91 +2646,19 @@ private theorem modeSeedScheduler_single_round {k : ℕ} {State : Type} [Fintype
       ∀ other, M.FirstHalting w other M.init →
         (STCON.SeedSchedulerMachine.reply (M.run w other)).isSome → other = bits) := by
   intro B hB I setup field M
-  let size := setup.parameters.search
-  let n := size.subdivision.vertexCount
+  obtain ⟨hscanHalt, hscanLen⟩ := modeSeedScheduler_bounds ntm w j mode
+  refine ⟨hscanHalt, hscanLen, ?_⟩
+  let n := setup.parameters.search.subdivision.vertexCount
   let index := modeSubdivisionIndex ntm B w mode hB
   let scan := modeSeedSchedulerScan ntm mode
   let start := fun r => STCON.justesenSourceLoopEntryOfRequest r field
   have hends := radixSetup_endpoints_lt ntm B w mode hB
-  have hroot (pos : ℕ) (hpos : pos < size.subdivision.originalCount) :=
+  have hroot (pos : ℕ) (hpos : pos < setup.parameters.search.subdivision.originalCount) :=
     radixSetup_originalSourceID_lt ntm w.length B hpos
-  have hreenter (f : STCON.SeedSchedulerFrame) (hs : f.request.setup = setup) (hv : f.Valid) :
-      ∃ (seed : Fin (2 ^ codeLength I.n (I.n - 1))) (source : Fin n),
-        seed.val = f.request.seed ∧ source.val = f.request.sourceID ∧
-        scan.withInit (start f.request) =
-          modeSourceLoop ntm mode
-            ⟨⟨setup.parameters, field, seed.val⟩, source.val, setup.targetID⟩ n := by
-    rcases f with ⟨⟨saved, rank, src⟩, cursor, ans⟩
-    obtain rfl : saved = setup := hs
-    have hrank : rank < 2 ^ codeLength I.n (I.n - 1) := hv.seed_lt
-    have hsrc : src < n := hv.source_lt hends.1 hroot
-    refine ⟨⟨rank, hrank⟩, ⟨src, hsrc⟩, rfl, rfl, ?_⟩
-    exact SourceRoundLoop.machine_withInit
-      (SourceRoundLoop.start dummySourceContext 0)
-      (SourceRoundLoop.start ⟨⟨setup.parameters, field, rank⟩, src, setup.targetID⟩ n)
-      (modeRetainedSourceRound ntm mode (SourceRoundLoop.start dummySourceContext 0))
-      STCON.justesenRetainedSourceRoundEntry STCON.justesenRetainedSourceRoundReply
-      (modeSourceMembershipMachine ntm mode) STCON.justesenSourceMembershipStart
-      MembershipTally.retainedReply
-  have hbounds := modeSourceLoop_bounds ntm w j mode
-  let walkClock := n * (n.size + 6) + (n.size + 2)
-  let tallyClock := n * (walkClock + 2) + 1
-  let roundCbClock := max 3 tallyClock
-  let sourceRoundClock := SourceRound.roundClock n roundCbClock
-  let sourceLoopClock := n * (sourceRoundClock + 1) + tallyClock + 1
-  have hscanHalt : M.HaltsWithin w (radixSeedSchedulerClock k B) := by
-    exact STCON.SeedSchedulerMachine.haltsWithin setup scan start SourceRoundLoop.reply
-      w sourceLoopClock fun f hs hv _ => by
-        obtain ⟨seed, source, _, _, hre⟩ := hreenter f hs hv
-        rw [hre]
-        exact (hbounds seed source ⟨setup.targetID, hends.2⟩).1
-  have hscanLen : ∀ bits, (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState
-      (M.run w bits)).length ≤ cSched k State * (j + Nat.log2 w.length + 1) := by
-    intro bits
-    let b := j + Nat.log2 w.length + 1
-    have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
-    have ⟨_, _, _, _, hSetup, _⟩ := length_radix_components ntm w j
-    have hcap (f : STCON.SeedSchedulerFrame) (hs : f.request.setup = setup) (hv : f.Valid)
-        (_ : f.needsScan = true) (choices : List Bool) :
-        (STCON.encJustesenSourceLoopState (scan.replay w choices (start f.request))).length ≤
-          cLoop k State * b := by
-      obtain ⟨seed, source, _, _, hre⟩ := hreenter f hs hv
-      rw [← NondeterministicQueryMachine.run_withInit, hre]
-      exact (hbounds seed source ⟨setup.targetID, hends.2⟩).2 choices
-    have hml := STCON.SeedSchedulerMachine.length_run_le setup scan start SourceRoundLoop.reply
-      STCON.encJustesenSourceLoopState w (cLoop k State * b) hends.1 hroot hcap bits
-    refine hml.trans ?_
-    have hSetup' : (STCON.encSeedSearchSetup setup).length ≤ cSetup k State * b := hSetup
-    change 24 * (STCON.encSeedSearchSetup setup).length + cLoop k State * b + 21 ≤
-      cSched k State * b
-    dsimp only [cSched]
-    linarith only [hSetup', hb]
-  refine ⟨hscanHalt, hscanLen, ?_⟩
-  -- Reference scanner and correctness
-  let refScan (req : STCON.SeedScanRequest) : Option ControllerVerdict :=
-    let edge := generatedSubdivisionAdj (STCON.layeredDigraph I) index
-      (fun i => req.seed.testBit i.val)
-    if h : req.sourceID < n then
-      @runController Id _ n (fun u v => @decide (edge u v) (Classical.propDecidable _))
-        (fun rad _ v => @decide (v ∈ round edge ⟨req.sourceID, h⟩ rad) (Classical.propDecidable _))
-        ⟨setup.targetID, hends.2⟩
-    else none
-  have hrefCorrect (req : STCON.SeedScanRequest) (hsrc : req.sourceID < n) :
-      let edge := generatedSubdivisionAdj (STCON.layeredDigraph I) index
-        (fun i => req.seed.testBit i.val)
-      ∃ verdict, refScan req = some verdict ∧
-        verdict.Correct edge ⟨req.sourceID, hsrc⟩ ⟨setup.targetID, hends.2⟩ := by
-    intro edge
-    dsimp only [refScan]
-    rw [dite_eq_left hsrc]
-    exact @runController_correct Id _ _ n edge ⟨req.sourceID, hsrc⟩ ⟨setup.targetID, hends.2⟩
-      (fun u v => @decide (edge u v) (Classical.propDecidable _))
-      (fun rad _ v => @decide (v ∈ round edge ⟨req.sourceID, hsrc⟩ rad) (Classical.propDecidable _))
-      (fun _ _ => rfl) (fun _ _ _ => decide_eq_decide.mpr Iff.rfl)
   have hspec (f : STCON.SeedSchedulerFrame) (hs : f.request.setup = setup) (hv : f.Valid) :
       ∃! bits, scan.FirstHalting w bits (start f.request) ∧
         (SourceRoundLoop.reply (scan.replay w bits (start f.request))).isSome := by
-    obtain ⟨seed, source, _, _, hre⟩ := hreenter f hs hv
+    obtain ⟨seed, source, _, _, hre⟩ := modeSeedScheduler_reenter ntm w j mode f hs hv
     change ∃! bits, (scan.withInit (start f.request)).FirstHalting w bits
         (scan.withInit (start f.request)).init ∧
       (SourceRoundLoop.reply ((scan.withInit (start f.request)).run w bits)).isSome
@@ -2498,8 +2677,8 @@ private theorem modeSeedScheduler_single_round {k : ℕ} {State : Type} [Fintype
       (bits : List Bool) (verdict : ControllerVerdict)
       (hfirst : scan.FirstHalting w bits (start f.request))
       (hret : SourceRoundLoop.reply (scan.replay w bits (start f.request)) = some verdict) :
-      refScan f.request = some verdict := by
-    obtain ⟨seed, source, hseed, hsource, hre⟩ := hreenter f hs hv
+      modeRefScan ntm B w mode hB f.request = some verdict := by
+    obtain ⟨seed, source, hseed, hsource, hre⟩ := modeSeedScheduler_reenter ntm w j mode f hs hv
     have hrun : (scan.withInit (start f.request)).run w bits = .inr (some verdict) := by
       rw [NondeterministicQueryMachine.run_withInit]
       revert hret
@@ -2521,7 +2700,8 @@ private theorem modeSeedScheduler_single_round {k : ℕ} {State : Type} [Fintype
         (generatedSubdivisionAdj (STCON.layeredDigraph I) index
           (fun i => f.request.seed.testBit i.val))
         source ⟨setup.targetID, hends.2⟩ := hedgeEq ▸ hcorr
-    obtain ⟨ref, hscan, href⟩ := hrefCorrect f.request (hsource ▸ source.isLt)
+    obtain ⟨ref, hscan, href⟩ := modeRefScan_correct ntm B w mode hB f.request
+      (hsource ▸ source.isLt)
     have heq : source = ⟨f.request.sourceID, hsource ▸ source.isLt⟩ := Fin.ext hsource
     rw [hscan, href.eq (heq ▸ hcorr')]
   obtain ⟨bits, hfirst, hresult⟩ :=
@@ -2534,63 +2714,11 @@ private theorem modeSeedScheduler_single_round {k : ℕ} {State : Type} [Fintype
   obtain ⟨actual, hactual, hpack⟩ :=
     STCON.SeedSchedulerMachine.runSeedSchedulerFor_eq_of_firstHalting
       setup hends.1 hroot (radixSetup_seedLimit ntm w.length B) scan start SourceRoundLoop.reply w
-    (fun r => [refScan r])
-    (fun f hs hv _ trace value hhalt hret =>
-      congrArg (fun x => [x]) (hscanEqRef f hs hv trace value hhalt hret))
-    bits answer hfirst hanswer
-  -- Evaluate the mathematical reference scheduler using `runGeneratedSeedSearch_correct`
-  have hmath : ∃ result : SeedAnswer setup.parameters.search.seedWidth,
-      STCON.runSeedSchedulerFor setup hends.1 hroot
-        (fun f => [refScan f.request]) = [some result] ∧
-      (result.reachable = true ↔ I ∈ STCON) := by
-    let srcCoord := STCON.layeredCoordinates I (STCON.layeredStart I)
-    let tgtCoord := STCON.layeredCoordinates I (STCON.layeredTarget I)
-    have hids := radixSetup_endpoints ntm B w mode hB
-    have hsourceEq : (⟨setup.sourceID, hends.1⟩ : Fin n) =
-        index (root size.subdivision.chainBound srcCoord) :=
-      Fin.ext (Prod.mk.inj hids).1
-    have htargetEq : (⟨setup.targetID, hends.2⟩ : Fin n) =
-        index (root size.subdivision.chainBound tgtCoord) :=
-      Fin.ext (Prod.mk.inj hids).2
-    have hroots : List.ofFn (fun pos : Fin size.subdivision.originalCount =>
-        (⟨setup.originalSourceID pos.val, hroot _ pos.isLt⟩ : Fin n)) =
-        List.ofFn (originalRootID index) := by
-      refine List.ext_getElem ?_ fun i _ hi => Fin.ext ?_
-      · simpa only [List.length_ofFn] using radixSetup_originalCount ntm B w mode hB
-      · simpa [originalRootID, index, setup, modeSubdivisionIndex_val] using
-          radixSetup_originalSourceID_eq ntm B w mode hB
-            ⟨i, by simpa only [List.length_ofFn] using hi⟩
-    let controller (sbits : Fin (codeLength I.n (I.n - 1)) → Bool) (u : Fin n) :=
-      [refScan ⟨setup, (BitString.equivFin _ sbits).val, u.val⟩]
-    have hb (sbits : Fin (codeLength I.n (I.n - 1)) → Bool)
-        (v : Fin ((I.n - 1) + 1) × Fin I.n) :
-        generatedWeight sbits v ≤ size.subdivision.chainBound :=
-      (generatedWeight_lt_bound sbits v).le
-    obtain ⟨result, hrun, _, _, hreach⟩ :=
-      runGeneratedSeedSearch_correct (STCON.layeredDigraph I) (fun _ => rfl) index hb
-        srcCoord tgtCoord controller fun sbits u => by
-          obtain ⟨verdict, hscan, hcorr⟩ := hrefCorrect
-            ⟨setup, (BitString.equivFin _ sbits).val, u.val⟩ u.isLt
-          have hbits : (fun i : Fin (codeLength I.n (I.n - 1)) =>
-              (BitString.equivFin _ sbits).val.testBit i.val) = sbits :=
-            funext fun _ => BitString.testBit_equivFin ..
-          rw [hbits, htargetEq] at hcorr
-          refine ⟨verdict, congrArg (· :: []) hscan, ?_⟩
-          cases verdict with
-          | bad _ => exact hcorr.2
-          | decided _ => exact hcorr
-    rw [runSeedSearchIndexed_eq] at hrun
-    refine ⟨result, ?_, hreach.trans (STCON.layeredDigraph_reachable_iff I)⟩
-    have hsched : STCON.runSeedSchedulerFor setup hends.1 hroot
-        (fun f => [refScan f.request]) =
-        runSeedSearchIndexed (m := List)
-          (fun sbits u => [refScan ⟨setup, (BitString.equivFin _ sbits).val, u.val⟩])
-          (fun pos => ⟨setup.originalSourceID pos.val, hroot _ pos.isLt⟩)
-          ⟨setup.sourceID, hends.1⟩ :=
-      STCON.runSeedSchedulerFor_eq setup hends.1 hroot (fun r => [refScan r])
-    rw [hsched, runSeedSearchIndexed_eq, hroots, hsourceEq]
-    exact hrun
-  obtain ⟨result, hmathEq, hreach⟩ := hmath
+      (fun r => [modeRefScan ntm B w mode hB r])
+      (fun f hs hv _ trace value hhalt hret =>
+        congrArg (fun x => [x]) (hscanEqRef f hs hv trace value hhalt hret))
+      bits answer hfirst hanswer
+  obtain ⟨result, hmathEq, hreach⟩ := modeSeedScheduler_math_spec ntm w j mode
   obtain rfl : actual = some result := List.singleton_inj.mp (hactual.symm.trans hmathEq)
   let selected : STCON.SeedSchedulerMachine.Answer := ⟨result.seed.val, result.reachable⟩
   obtain rfl : answer = some selected := hpack.symm
@@ -2634,6 +2762,18 @@ private theorem unambiguousRadixScheduler_step_boot_end {k : ℕ} {State : Type}
     simp [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
       unambiguousRadixScheduler, bootRadixState]
 
+private theorem modeSeedSchedulerFor_halted_dummy {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (mode : TargetMode) (setup : STCON.SeedSearchSetup)
+    (field : FieldContext)
+    (s : STCON.SeedSchedulerMachine.State STCON.JustesenSourceLoopState) :
+    (modeSeedSchedulerFor ntm mode dummySetup field).halted s =
+      (modeSeedSchedulerFor ntm mode setup field).halted s :=
+  congrFun (STCON.SeedSchedulerMachine.observations_eq dummySetup setup
+    (modeSeedSchedulerScan ntm mode)
+    (fun req => STCON.justesenSourceLoopEntryOfRequest req field)
+    (fun req => STCON.justesenSourceLoopEntryOfRequest req field)
+    SourceRoundLoop.reply).2.1 s
+
 private theorem unambiguousRadixScheduler_step_wrap_live {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (B : ℕ) (mode : TargetMode)
     (setup : STCON.SeedSearchSetup)
@@ -2642,22 +2782,22 @@ private theorem unambiguousRadixScheduler_step_wrap_live {k : ℕ} {State : Type
     (unambiguousRadixScheduler ntm).step w (wrapRadixRound k w.length B mode s) choice =
       wrapRadixRound k w.length B mode
         ((modeSeedSchedulerFor ntm mode setup (radixFieldContext k B)).step w s choice) := by
-  have hobs := STCON.SeedSchedulerMachine.observations_eq dummySetup setup
-    (modeSeedSchedulerScan ntm mode)
-    (fun req => STCON.justesenSourceLoopEntryOfRequest req (radixFieldContext k B))
-    (fun req => STCON.justesenSourceLoopEntryOfRequest req (radixFieldContext k B))
-    SourceRoundLoop.reply
-  have hlive' : (modeSeedSchedulerFor ntm mode dummySetup (radixFieldContext k B)).halted s =
-      false := by
-    change (STCON.SeedSchedulerMachine.machine dummySetup _ _ _).halted s = false
-    rw [hobs.2.1]
-    exact hlive
-  have hstepEq := modeSeedSchedulerFor_step_eq ntm mode dummySetup setup (radixFieldContext k B)
-  rw [← hstepEq]
+  have hlive' := (modeSeedSchedulerFor_halted_dummy ntm mode setup (radixFieldContext k B) s).trans
+    hlive
+  rw [← modeSeedSchedulerFor_step_eq ntm mode dummySetup setup (radixFieldContext k B)]
   simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
     unambiguousRadixScheduler, wrapRadixRound, Bool.false_eq_true, ↓reduceIte, Bool.not_true,
     hlive']
   cases mode <;> rfl
+
+private noncomputable def radixRoundResume {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (n B : ℕ) (mode : TargetMode)
+    (ans : STCON.SeedSchedulerMachine.Answer) : UnambiguousRadixState :=
+  match mode with
+  | .overflow =>
+    if ans.reachable then enterRadixRound ntm n (4 * B) .overflow
+    else enterRadixRound ntm n B .accept
+  | .accept => if ans.reachable then acceptRadixState else rejectRadixState
 
 private theorem unambiguousRadixScheduler_step_wrap_halted {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (B : ℕ) (mode : TargetMode)
@@ -2666,22 +2806,10 @@ private theorem unambiguousRadixScheduler_step_wrap_halted {k : ℕ} {State : Ty
     (hhalt : (modeSeedSchedulerFor ntm mode setup (radixFieldContext k B)).halted s = true) :
     (unambiguousRadixScheduler ntm).step w (wrapRadixRound k w.length B mode s) choice =
       if choice then rejectRadixState
-      else (STCON.SeedSchedulerMachine.reply s).join.elim rejectRadixState fun ans =>
-        match mode with
-        | .overflow =>
-          if ans.reachable then enterRadixRound ntm w.length (4 * B) .overflow
-          else enterRadixRound ntm w.length B .accept
-        | .accept => if ans.reachable then acceptRadixState else rejectRadixState := by
-  have hobs := STCON.SeedSchedulerMachine.observations_eq dummySetup setup
-    (modeSeedSchedulerScan ntm mode)
-    (fun req => STCON.justesenSourceLoopEntryOfRequest req (radixFieldContext k B))
-    (fun req => STCON.justesenSourceLoopEntryOfRequest req (radixFieldContext k B))
-    SourceRoundLoop.reply
-  have hhalt' : (modeSeedSchedulerFor ntm mode dummySetup (radixFieldContext k B)).halted s =
-      true := by
-    change (STCON.SeedSchedulerMachine.machine dummySetup _ _ _).halted s = true
-    rw [hobs.2.1]
-    exact hhalt
+      else (STCON.SeedSchedulerMachine.reply s).join.elim rejectRadixState
+        (radixRoundResume ntm w.length B mode) := by
+  have hhalt' := (modeSeedSchedulerFor_halted_dummy ntm mode setup (radixFieldContext k B) s).trans
+    hhalt
   simp only [NondeterministicQueryMachine.step, unambiguousRadixScheduler, wrapRadixRound,
     Bool.false_eq_true, ↓reduceIte, Bool.not_true, hhalt']
   cases choice
@@ -2690,6 +2818,14 @@ private theorem unambiguousRadixScheduler_step_wrap_halted {k : ℕ} {State : Ty
     | none => rfl
     | some ans => cases mode <;> rfl
   · simp
+
+private theorem reply_join_isSome {α : Type} {s : STCON.SeedSchedulerMachine.State α}
+    {ans : STCON.SeedSchedulerMachine.Answer}
+    (h : (STCON.SeedSchedulerMachine.reply s).join = some ans) :
+    (STCON.SeedSchedulerMachine.reply s).isSome = true := by
+  cases hrep : STCON.SeedSchedulerMachine.reply s with
+  | none => simp [hrep] at h
+  | some _ => rfl
 
 private theorem modeSeedScheduler_reply_of_halted {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
@@ -2703,31 +2839,51 @@ private theorem modeSeedScheduler_reply_of_halted {k : ℕ} {State : Type} [Fint
         (card_lt_roundRadix w.length j) ∈ STCON := by
   let B := roundRadix State w.length j
   let setup := radixSeedSearchSetup ntm w.length B
-  let field := radixFieldContext k B
-  let inner := modeSeedSchedulerFor ntm mode setup field
-  have hreply' : (STCON.SeedSchedulerMachine.reply (inner.run w choices)).join = some ans := hreply
+  let inner := modeSeedSchedulerFor ntm mode setup (radixFieldContext k B)
   have hhalted : inner.halted (inner.run w choices) = true := by
-    have hr : (STCON.SeedSchedulerMachine.reply (inner.run w choices)).isSome = true := by
-      cases h : STCON.SeedSchedulerMachine.reply (inner.run w choices) with
-      | none => simp [h] at hreply'
-      | some _ => rfl
+    have hr := reply_join_isSome (s := inner.run w choices) hreply
     cases hs : inner.run w choices with
     | inl _ => simp [hs, STCON.SeedSchedulerMachine.reply] at hr
     | inr _ => exact STCON.SeedSchedulerMachine.machine_halted setup _ _ _ _
   obtain ⟨prefixBits, ⟨_, hfirst, hsame⟩, _⟩ := inner.existsUnique_firstHalting_prefix w hhalted
-  obtain ⟨_, _, answer, bits, hreach, hbitsFirst, hbitsReply, hunique⟩ :=
+  obtain ⟨_, _, answer, bits, hreach, _, hbitsReply, hunique⟩ :=
     modeSeedScheduler_single_round ntm w j mode
   have hprefReply :
       (STCON.SeedSchedulerMachine.reply (inner.run w prefixBits)).join = some ans := by
     rwa [NondeterministicQueryMachine.run, hsame]
-  have hsome : (STCON.SeedSchedulerMachine.reply (inner.run w prefixBits)).isSome = true := by
-    cases h : STCON.SeedSchedulerMachine.reply (inner.run w prefixBits) with
-    | none => simp [h] at hprefReply
-    | some _ => rfl
-  obtain rfl : prefixBits = bits := hunique prefixBits hfirst hsome
+  obtain rfl : prefixBits = bits := hunique prefixBits hfirst (reply_join_isSome hprefReply)
   rw [hbitsReply] at hprefReply
   obtain rfl : answer = ans := Option.some.inj hprefReply
   exact hreach
+
+private theorem modeSeedScheduler_readReply_unique {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode) :
+    let B := roundRadix State w.length j
+    let inner := modeSeedSchedulerFor ntm mode (radixSeedSearchSetup ntm w.length B)
+      (radixFieldContext k B)
+    ∃ (answer : STCON.SeedSchedulerMachine.Answer) (callBits : List Bool),
+      (answer.reachable = true ↔
+        modeConfigurationInstance ntm B w mode (card_lt_roundRadix w.length j) ∈ STCON) ∧
+      ∀ bits ans rest,
+        inner.readReply (fun s => (STCON.SeedSchedulerMachine.reply s).join) w inner.init bits =
+          some (ans, rest) ↔
+        bits = callBits ++ false :: rest ∧ ans = answer := by
+  intro B inner
+  obtain ⟨_, _, answer, callBits, hreach, hfirst, hrep, hunique⟩ :=
+    modeSeedScheduler_single_round ntm w j mode
+  refine ⟨answer, callBits, hreach, fun bits ans rest => ?_⟩
+  rw [inner.readReply_iff]
+  constructor
+  · rintro ⟨cb, rfl, hf, hr⟩
+    have hcb : cb = callBits := hunique cb hf (reply_join_isSome hr)
+    rw [hcb] at hr ⊢
+    have hr' : (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join = some ans := hr
+    rw [hrep] at hr'
+    exact ⟨rfl, (Option.some.inj hr').symm⟩
+  · rintro ⟨rfl, rfl⟩
+    exact ⟨callBits, rfl, hfirst, by
+      rw [← NondeterministicQueryMachine.run, hrep]
+      rfl⟩
 
 private theorem encUnambiguousRadixState_length_le_of_round {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (w : List Bool) {j jStar : ℕ} (hj : j ≤ jStar)
@@ -2766,28 +2922,549 @@ private theorem encUnambiguousRadixState_length_le_of_round {k : ℕ} {State : T
   dsimp only [radixStateCoeff]
   nlinarith only [hlen, hwlen', hBlen', hField', hSched', hb]
 
-private theorem exists_firstHalting_prefix_with_next {β : Type}
-    (callee : NondeterministicQueryMachine β) (input bits : List Bool) (s : β) (clock : ℕ)
-    (hclock : callee.HaltsFrom input s clock) (hlen : clock < bits.length) :
-    ∃ callBits selector rest, bits = callBits ++ selector :: rest ∧ callBits.length ≤ clock ∧
-      callee.FirstHalting input callBits s := by
-  have htake : (bits.take clock).length = clock := List.length_take_of_le hlen.le
-  have hh : callee.halted (callee.replay input (bits.take clock) s) = true := hclock _ htake
-  obtain ⟨callBits, ⟨hpre, hfirst, _⟩, _⟩ := callee.existsUnique_firstHalting_prefix input hh
-  have hcl : callBits.length ≤ clock := htake ▸ hpre.length_le
-  rcases hpre.trans (List.take_prefix clock bits) with ⟨_ | ⟨selector, rest⟩, hsuffix⟩
-  · rw [List.append_nil] at hsuffix
-    exact absurd (hsuffix ▸ hcl) hlen.not_ge
-  · exact ⟨callBits, selector, rest, hsuffix.symm, hcl, hfirst⟩
+private theorem unambiguousRadixScheduler_replay_wrap_step {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
+    (callBits rest : List Bool) (selector : Bool)
+    (hfirst : (modeSeedSchedulerFor ntm mode
+      (radixSeedSearchSetup ntm w.length (roundRadix State w.length j))
+      (radixFieldContext k (roundRadix State w.length j))).FirstHalting w callBits
+        (modeSeedSchedulerFor ntm mode
+          (radixSeedSearchSetup ntm w.length (roundRadix State w.length j))
+          (radixFieldContext k (roundRadix State w.length j))).init) :
+    let M := unambiguousRadixScheduler ntm
+    let B := roundRadix State w.length j
+    let inner := modeSeedSchedulerFor ntm mode (radixSeedSearchSetup ntm w.length B)
+      (radixFieldContext k B)
+    M.replay w (callBits ++ selector :: rest) (enterRadixRound ntm w.length B mode) =
+      M.replay w rest (if selector then rejectRadixState
+        else (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join.elim
+          rejectRadixState (radixRoundResume ntm w.length B mode)) := by
+  intro M B inner
+  let setup := radixSeedSearchSetup ntm w.length B
+  change M.replay w (callBits ++ selector :: rest) (wrapRadixRound k w.length B mode inner.init) = _
+  rw [M.replay_append,
+    M.replay_map_of_live w inner (wrapRadixRound k w.length B mode)
+      (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B mode setup s bit hl)
+      callBits inner.init hfirst.2,
+    M.replay_cons,
+    unambiguousRadixScheduler_step_wrap_halted ntm w B mode setup _ selector hfirst.1]
+  rfl
 
-/-- **Exact unambiguous trace uniqueness across radix-doubling rounds:**
-There exists a uniform state-length coefficient `C` (independent of the input `w` and closed round)
-such that whenever `Closed ntm (roundRadix State w.length j₀) w`, letting `jStar` be the least
-closed round: every branch halts within some per-instance clock `T`, stays within encoded state
-length `≤ C * (jStar + Nat.log2 w.length + 1)` along every prefix (including rejecting branches),
-and there exists a unique first-halting choice trace `bits` achieving `accept = true` iff
-`ntm.Accepts w` (and zero accepting traces otherwise). -/
-theorem unambiguousRadixScheduler_exact_trace
+private theorem unambiguousRadixScheduler_haltsWithin_accept {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (jStar : ℕ) (bits : List Bool)
+    (hlen : radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1 ≤ bits.length) :
+    (unambiguousRadixScheduler ntm).halted ((unambiguousRadixScheduler ntm).replay w bits
+      (enterRadixRound ntm w.length (roundRadix State w.length jStar) .accept)) = true := by
+  let M := unambiguousRadixScheduler ntm
+  let B := roundRadix State w.length jStar
+  let inner := modeSeedSchedulerFor ntm .accept (radixSeedSearchSetup ntm w.length B)
+    (radixFieldContext k B)
+  have hclock := (modeSeedScheduler_single_round ntm w jStar .accept).1
+  obtain ⟨callBits, selector, rest, rfl, _, hfirst⟩ :=
+    NondeterministicQueryMachine.exists_firstHalting_prefix_with_next inner w bits inner.init
+      (radixSeedSchedulerClock k B) hclock (by dsimp only [B]; omega)
+  rw [unambiguousRadixScheduler_replay_wrap_step ntm w jStar .accept callBits rest selector hfirst]
+  cases selector
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    cases (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join with
+    | none => rw [M.replay_of_halted w (by rfl)]; rfl
+    | some ans =>
+      cases hans : ans.reachable
+      · simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte]
+        rw [M.replay_of_halted w (by rfl)]
+        rfl
+      · simp only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]
+        rw [M.replay_of_halted w (by rfl)]
+        rfl
+  · rw [M.replay_of_halted w (by rfl)]
+    rfl
+
+private theorem unambiguousRadixScheduler_haltsWithin_overflow
+    {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w)
+    (hnotClosed : ∀ j < jStar,
+      ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w) :
+    ∀ m j, jStar - j = m → j ≤ jStar → ∀ bits : List Bool,
+      (∑ i ∈ Finset.Ico j (jStar + 1),
+          (radixSeedSchedulerClock k (roundRadix State w.length i) + 1)) +
+        (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤ bits.length →
+      (unambiguousRadixScheduler ntm).halted ((unambiguousRadixScheduler ntm).replay w bits
+        (enterRadixRound ntm w.length (roundRadix State w.length j) .overflow)) = true := by
+  let M := unambiguousRadixScheduler ntm
+  have hstep (j : ℕ) (bits : List Bool) (T : ℕ)
+      (hlen : radixSeedSchedulerClock k (roundRadix State w.length j) + 1 + T ≤ bits.length)
+      (hcont : ∀ (ans : STCON.SeedSchedulerMachine.Answer) (rest : List Bool),
+        (ans.reachable = true ↔
+          ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w) →
+        T ≤ rest.length →
+        M.halted (M.replay w rest
+          (radixRoundResume ntm w.length (roundRadix State w.length j) .overflow ans)) = true) :
+      M.halted (M.replay w bits
+        (enterRadixRound ntm w.length (roundRadix State w.length j) .overflow)) = true := by
+    let B := roundRadix State w.length j
+    let inner := modeSeedSchedulerFor ntm .overflow (radixSeedSearchSetup ntm w.length B)
+      (radixFieldContext k B)
+    obtain ⟨callBits, selector, rest, rfl, hclen, hfirst⟩ :=
+      NondeterministicQueryMachine.exists_firstHalting_prefix_with_next inner w bits inner.init
+        (radixSeedSchedulerClock k B) (modeSeedScheduler_single_round ntm w j .overflow).1
+        (by dsimp only [B]; omega)
+    rw [unambiguousRadixScheduler_replay_wrap_step ntm w j .overflow callBits rest selector hfirst]
+    cases selector
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hrep : (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join with
+      | none => rw [M.replay_of_halted w (by rfl)]; rfl
+      | some ans =>
+        have hreach := (modeSeedScheduler_reply_of_halted ntm w j .overflow callBits ans
+          hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
+        simp only [Option.elim_some]
+        simp only [List.length_append, List.length_cons] at hlen
+        exact hcont ans rest hreach (by dsimp only [B] at hclen; omega)
+    · rw [M.replay_of_halted w (by rfl)]
+      rfl
+  intro m
+  induction m with
+  | zero =>
+    intro j hm hj bits hlen
+    have hjEq : j = jStar := by omega
+    subst j
+    rw [Nat.Ico_succ_singleton, Finset.sum_singleton] at hlen
+    refine hstep jStar bits _ hlen fun ans rest hreach hrest => ?_
+    have hfalse : ans.reachable = false :=
+      Bool.eq_false_iff.mpr fun ht => hreach.mp ht hclosedStar
+    simp only [radixRoundResume, hfalse, Bool.false_eq_true, ↓reduceIte]
+    exact unambiguousRadixScheduler_haltsWithin_accept ntm w jStar rest hrest
+  | succ m ih =>
+    intro j hm hj bits hlen
+    have hjlt : j < jStar := by omega
+    rw [Finset.sum_eq_sum_Ico_succ_bot (by omega : j < jStar + 1)] at hlen
+    refine hstep j bits
+      ((∑ r ∈ Finset.Ico (j + 1) (jStar + 1),
+          (radixSeedSchedulerClock k (roundRadix State w.length r) + 1)) +
+        (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1))
+      (by omega) fun ans rest hreach hrest => ?_
+    have htrue : ans.reachable = true := hreach.mpr (hnotClosed j hjlt)
+    simp only [radixRoundResume, htrue, ↓reduceIte]
+    rw [← roundRadix_succ]
+    exact ih (j + 1) (by omega) (by omega) rest hrest
+
+private theorem unambiguousRadixScheduler_haltsWithin {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w)
+    (hnotClosed : ∀ j < jStar,
+      ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w) :
+    (unambiguousRadixScheduler ntm).HaltsWithin w (radixClock k State w.length jStar) := by
+  let M := unambiguousRadixScheduler ntm
+  have hHaltBoot : ∀ m i, w.length - i = m → i ≤ w.length → ∀ bits : List Bool,
+      (w.length + 1 - i) +
+        (∑ r ∈ Finset.range (jStar + 1),
+          (radixSeedSchedulerClock k (roundRadix State w.length r) + 1)) +
+        (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤ bits.length →
+      M.halted (M.replay w bits (bootRadixState i)) = true := by
+    intro m
+    induction m with
+    | zero =>
+      intro i hm hi bits hlen
+      obtain rfl : i = w.length := by omega
+      cases bits with
+      | nil => simp at hlen
+      | cons b rest =>
+        rw [M.replay_cons, unambiguousRadixScheduler_step_boot_end ntm w b]
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          simp only [List.length_cons] at hlen
+          have hIco : Finset.Ico 0 (jStar + 1) = Finset.range (jStar + 1) := Nat.Ico_zero_eq_range _
+          exact unambiguousRadixScheduler_haltsWithin_overflow ntm w hclosedStar hnotClosed
+            jStar 0 (Nat.sub_zero _) (Nat.zero_le _) rest (by rw [hIco]; omega)
+        · rw [M.replay_of_halted w (by rfl)]
+          rfl
+    | succ m ih =>
+      intro i hm hi bits hlen
+      cases bits with
+      | nil => simp at hlen
+      | cons b rest =>
+        rw [M.replay_cons, unambiguousRadixScheduler_step_boot_lt ntm w (by omega) b]
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          simp only [List.length_cons] at hlen
+          exact ih (i + 1) (by omega) (by omega) rest (by omega)
+        · rw [M.replay_of_halted w (by rfl)]
+          rfl
+  intro bits hlen
+  exact hHaltBoot w.length 0 (Nat.sub_zero _) (Nat.zero_le _) bits
+    (by simp only [radixClock, Nat.sub_zero] at hlen ⊢; omega)
+
+private def UnambiguousRadixInv {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (jStar : ℕ)
+    (st : UnambiguousRadixState) : Prop :=
+  (∃ i ≤ w.length, st = bootRadixState i) ∨
+  (∃ j ≤ jStar, ∃ cs,
+    let B := roundRadix State w.length j
+    st = wrapRadixRound k w.length B .overflow
+      ((modeSeedSchedulerFor ntm .overflow (radixSeedSearchSetup ntm w.length B)
+        (radixFieldContext k B)).run w cs)) ∨
+  (∃ cs,
+    let B := roundRadix State w.length jStar
+    st = wrapRadixRound k w.length B .accept
+      ((modeSeedSchedulerFor ntm .accept (radixSeedSearchSetup ntm w.length B)
+        (radixFieldContext k B)).run w cs)) ∨
+  st = rejectRadixState ∨
+  st = acceptRadixState
+
+private theorem unambiguousRadixScheduler_inv_wrap_step {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w)
+    (hnotClosed : ∀ j < jStar,
+      ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w)
+    (j : ℕ) (hj : j ≤ jStar) (mode : TargetMode) (hmode : mode = .accept → j = jStar)
+    (cs : List Bool) (choice : Bool) :
+    let B := roundRadix State w.length j
+    let inner := modeSeedSchedulerFor ntm mode (radixSeedSearchSetup ntm w.length B)
+      (radixFieldContext k B)
+    UnambiguousRadixInv ntm w jStar
+      ((unambiguousRadixScheduler ntm).step w (wrapRadixRound k w.length B mode (inner.run w cs))
+        choice) := by
+  intro B inner
+  let setup := radixSeedSearchSetup ntm w.length B
+  cases hh : inner.halted (inner.run w cs)
+  · have hlive : (unambiguousRadixScheduler ntm).step w
+        (wrapRadixRound k w.length B mode (inner.run w cs)) choice =
+        wrapRadixRound k w.length B mode (inner.run w (cs ++ [choice])) := by
+      rw [unambiguousRadixScheduler_step_wrap_live ntm w B mode setup _ choice hh,
+        NondeterministicQueryMachine.run_append]
+      rfl
+    cases mode
+    · exact Or.inr (Or.inl ⟨j, hj, cs ++ [choice], hlive⟩)
+    · obtain rfl := hmode rfl
+      exact Or.inr (Or.inr (Or.inl ⟨cs ++ [choice], hlive⟩))
+  · rw [unambiguousRadixScheduler_step_wrap_halted ntm w B mode setup _ choice hh]
+    cases choice
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hrep : (STCON.SeedSchedulerMachine.reply (inner.run w cs)).join with
+      | none => exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+      | some ans =>
+        cases mode
+        · have hreach := (modeSeedScheduler_reply_of_halted ntm w j .overflow cs ans
+            hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
+          cases hans : ans.reachable
+          · have hcl : Turing.InductiveCounting.Closed ntm B w := by
+              by_contra hn
+              exact absurd (hans.symm.trans (hreach.mpr hn)) (by decide)
+            have hjEq : j = jStar := by
+              rcases Nat.lt_or_eq_of_le hj with hlt | rfl
+              · exact absurd hcl (hnotClosed j hlt)
+              · rfl
+            subst hjEq
+            exact Or.inr (Or.inr (Or.inl ⟨[], by
+              simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true, ↓reduceIte]
+              rfl⟩))
+          · have hjlt : j < jStar := by
+              rcases Nat.lt_or_eq_of_le hj with hlt | rfl
+              · exact hlt
+              · exact absurd hclosedStar (hreach.mp hans)
+            exact Or.inr (Or.inl ⟨j + 1, by omega, [], by
+              simp only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]
+              rw [roundRadix_succ]
+              rfl⟩)
+        · cases hans : ans.reachable
+          · exact Or.inr (Or.inr (Or.inr (Or.inl (by
+              simp only [Option.elim_some, radixRoundResume, hans, Bool.false_eq_true,
+                ↓reduceIte]))))
+          · exact Or.inr (Or.inr (Or.inr (Or.inr (by
+              simp only [Option.elim_some, radixRoundResume, hans, ↓reduceIte]))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+
+private theorem unambiguousRadixScheduler_inv_run {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w)
+    (hnotClosed : ∀ j < jStar,
+      ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w)
+    (choices : List Bool) :
+    UnambiguousRadixInv ntm w jStar ((unambiguousRadixScheduler ntm).run w choices) := by
+  let M := unambiguousRadixScheduler ntm
+  have hstep (st : UnambiguousRadixState) (h : UnambiguousRadixInv ntm w jStar st) (choice : Bool) :
+      UnambiguousRadixInv ntm w jStar (M.step w st choice) := by
+    rcases h with ⟨i, hi, rfl⟩ | ⟨j, hj, cs, rfl⟩ | ⟨cs, rfl⟩ | rfl | rfl
+    · rcases Nat.lt_or_eq_of_le hi with hlt | rfl
+      · rw [unambiguousRadixScheduler_step_boot_lt ntm w hlt choice]
+        cases choice
+        · exact Or.inl ⟨i + 1, by omega, rfl⟩
+        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+      · rw [unambiguousRadixScheduler_step_boot_end ntm w choice]
+        cases choice
+        · exact Or.inr (Or.inl ⟨0, Nat.zero_le _, [], rfl⟩)
+        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+    · exact unambiguousRadixScheduler_inv_wrap_step ntm w hclosedStar hnotClosed j hj .overflow
+        (by intro h; cases h) cs choice
+    · exact unambiguousRadixScheduler_inv_wrap_step ntm w hclosedStar hnotClosed jStar le_rfl
+        .accept (fun _ => rfl) cs choice
+    · rw [M.step_of_halted w (by rfl)]
+      exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+    · rw [M.step_of_halted w (by rfl)]
+      exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+  induction choices using List.reverseRecOn with
+  | nil => exact Or.inl ⟨0, Nat.zero_le _, rfl⟩
+  | append_singleton cs bit ih =>
+    rw [M.run_append]
+    exact hstep _ ih bit
+
+private theorem unambiguousRadixScheduler_length_run_le {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w)
+    (hnotClosed : ∀ j < jStar,
+      ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w)
+    (choices : List Bool) :
+    (encUnambiguousRadixState ((unambiguousRadixScheduler ntm).run w choices)).length ≤
+      radixStateCoeff k State * (jStar + Nat.log2 w.length + 1) := by
+  let b := jStar + Nat.log2 w.length + 1
+  have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
+  have h0 : (encNat 0).length = 0 := rfl
+  have hmOv : (encTargetMode .overflow).length = 1 := rfl
+  have hmAc : (encTargetMode .accept).length = 1 := rfl
+  have hf0 : (encFieldContext ⟨0, 0, []⟩).length = 2 := by
+    simp [encFieldContext_apply, encFieldContextFields]
+  let cNone :=
+    (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState (.inr none)).length
+  have hterm {st : UnambiguousRadixState}
+      (h1 : (encUnambiguousRadixState st).length ≤ 2 * cNone + 32) :
+      (encUnambiguousRadixState st).length ≤ radixStateCoeff k State * b := by
+    dsimp only [radixStateCoeff, cNone] at h1 ⊢
+    nlinarith only [h1, hb]
+  rcases unambiguousRadixScheduler_inv_run ntm w hclosedStar hnotClosed choices with
+    ⟨i, hi, heq⟩ | ⟨j, hj, cs, heq⟩ | ⟨cs, heq⟩ | heq | heq
+  · rw [heq]
+    have hilen : (encNat i).length ≤ cN k State * b := by
+      have hw := (length_radix_components ntm w 0).2.2.1
+      have hle : 0 + Nat.log2 w.length + 1 ≤ b := by omega
+      exact (length_encNat_mono hi).trans (hw.trans (Nat.mul_le_mul_left _ hle))
+    have h1 : (encUnambiguousRadixState (bootRadixState i)).length ≤
+        2 * (encNat i).length + 2 * cNone + 32 := by
+      simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, bootRadixState,
+        length_encProd, h0, hmOv, hf0, encBool_apply, List.length_cons, List.length_nil]
+      change 2 * (encNat i).length + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
+        (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
+      omega
+    change (encUnambiguousRadixState (bootRadixState i)).length ≤ radixStateCoeff k State * b
+    dsimp only [radixStateCoeff, cNone] at h1 ⊢
+    nlinarith only [h1, hilen, hb]
+  · rw [heq]
+    exact encUnambiguousRadixState_length_le_of_round ntm w hj .overflow cs
+  · rw [heq]
+    exact encUnambiguousRadixState_length_le_of_round ntm w le_rfl .accept cs
+  · rw [heq]
+    refine hterm ?_
+    simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
+      rejectRadixState, length_encProd, h0, hmOv, hf0, encBool_apply, List.length_cons,
+      List.length_nil]
+    change 2 * 0 + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
+      (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
+    omega
+  · rw [heq]
+    refine hterm ?_
+    simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
+      acceptRadixState, length_encProd, h0, hmAc, hf0, encBool_apply, List.length_cons,
+      List.length_nil]
+    change 2 * 0 + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
+      (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
+    omega
+
+private theorem unambiguousRadixScheduler_wrap_call_iff {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) (j : ℕ) (mode : TargetMode)
+    (bits : List Bool) :
+    ((unambiguousRadixScheduler ntm).FirstHalting w bits
+        (enterRadixRound ntm w.length (roundRadix State w.length j) mode) ∧
+      (unambiguousRadixScheduler ntm).replay w bits
+        (enterRadixRound ntm w.length (roundRadix State w.length j) mode) = acceptRadixState) ↔
+    ∃ ans rest,
+      (modeSeedSchedulerFor ntm mode
+          (radixSeedSearchSetup ntm w.length (roundRadix State w.length j))
+          (radixFieldContext k (roundRadix State w.length j))).readReply
+        (fun s => (STCON.SeedSchedulerMachine.reply s).join) w
+        (modeSeedSchedulerFor ntm mode
+          (radixSeedSearchSetup ntm w.length (roundRadix State w.length j))
+          (radixFieldContext k (roundRadix State w.length j))).init bits = some (ans, rest) ∧
+      (unambiguousRadixScheduler ntm).FirstHalting w rest
+        (radixRoundResume ntm w.length (roundRadix State w.length j) mode ans) ∧
+      (unambiguousRadixScheduler ntm).replay w rest
+        (radixRoundResume ntm w.length (roundRadix State w.length j) mode ans) =
+        acceptRadixState := by
+  let M := unambiguousRadixScheduler ntm
+  let B := roundRadix State w.length j
+  let inner := modeSeedSchedulerFor ntm mode (radixSeedSearchSetup ntm w.length B)
+    (radixFieldContext k B)
+  have hne : rejectRadixState ≠ acceptRadixState :=
+    fun h => Bool.noConfusion (congrArg UnambiguousRadixState.accepted h)
+  exact M.successful_call_iff inner w (wrapRadixRound k w.length B mode)
+    (fun s => (STCON.SeedSchedulerMachine.reply s).join)
+    (radixRoundResume ntm w.length B mode)
+    rejectRadixState acceptRadixState rfl hne rfl (fun _ => rfl)
+    (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B mode _ s bit hl)
+    (fun s bit hh => unambiguousRadixScheduler_step_wrap_halted ntm w B mode _ s bit hh)
+    inner.init bits
+
+private theorem unambiguousRadixScheduler_acceptRound_trace {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w) :
+    let M := unambiguousRadixScheduler ntm
+    let st := enterRadixRound ntm w.length (roundRadix State w.length jStar) .accept
+    (ntm.Accepts w → ∃! bits, M.FirstHalting w bits st ∧ M.replay w bits st = acceptRadixState) ∧
+    (¬ ntm.Accepts w →
+      ∀ bits, M.FirstHalting w bits st → M.replay w bits st ≠ acceptRadixState) := by
+  intro M st
+  let B := roundRadix State w.length jStar
+  obtain ⟨answer, callBits, hreachSTCON, hinnerIff⟩ :=
+    modeSeedScheduler_readReply_unique ntm w jStar .accept
+  have hreach : answer.reachable = true ↔ ntm.Accepts w :=
+    hreachSTCON.trans (modeConfigurationInstance_mem_accept_iff ntm B w _ hclosedStar)
+  have hne : rejectRadixState ≠ acceptRadixState :=
+    fun h => Bool.noConfusion (congrArg UnambiguousRadixState.accepted h)
+  constructor
+  · intro hacc
+    have hansT : answer.reachable = true := hreach.mpr hacc
+    refine ⟨callBits ++ [false], ?_, ?_⟩
+    · dsimp only [M, st]
+      rw [unambiguousRadixScheduler_wrap_call_iff]
+      refine ⟨answer, [], (hinnerIff _ _ _).mpr ⟨rfl, rfl⟩, ?_, ?_⟩
+      · simp only [radixRoundResume, hansT, ↓reduceIte]
+        exact (M.firstHalting_iff_nil_of_halted w [] acceptRadixState rfl).mpr rfl
+      · simp only [radixRoundResume, hansT, ↓reduceIte, NondeterministicQueryMachine.replay_nil]
+    · intro other hother
+      dsimp only [M, st] at hother
+      rw [unambiguousRadixScheduler_wrap_call_iff] at hother
+      obtain ⟨ans, rest, hread, hf, _⟩ := hother
+      obtain ⟨rfl, hEq⟩ := (hinnerIff other ans rest).mp hread
+      rw [hEq] at hf
+      simp only [radixRoundResume, hansT, ↓reduceIte] at hf
+      obtain rfl : rest = [] :=
+        (M.firstHalting_iff_nil_of_halted w rest acceptRadixState rfl).mp hf
+      rfl
+  · intro hnacc bits hf hfin
+    obtain ⟨ans, rest, hread, _, hfin'⟩ :=
+      (unambiguousRadixScheduler_wrap_call_iff ntm w jStar .accept bits).mp ⟨hf, hfin⟩
+    obtain ⟨_, hEq⟩ := (hinnerIff bits ans rest).mp hread
+    rw [hEq] at hfin'
+    have hansF : answer.reachable = false := Bool.eq_false_iff.mpr fun ht => hnacc (hreach.mp ht)
+    simp only [radixRoundResume, hansF, Bool.false_eq_true, ↓reduceIte,
+      (unambiguousRadixScheduler ntm).replay_of_halted w (s := rejectRadixState) rfl] at hfin'
+    exact hne hfin'
+
+private theorem unambiguousRadixScheduler_overflowRound_trace {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) {jStar : ℕ}
+    (hclosedStar : Turing.InductiveCounting.Closed ntm (roundRadix State w.length jStar) w)
+    (hnotClosed : ∀ j < jStar,
+      ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w) :
+    let M := unambiguousRadixScheduler ntm
+    ∀ m j, jStar - j = m → j ≤ jStar →
+      ∃ pref : List Bool, ∀ bits : List Bool,
+        (M.FirstHalting w bits (enterRadixRound ntm w.length
+            (roundRadix State w.length j) .overflow) ∧
+          M.replay w bits (enterRadixRound ntm w.length
+            (roundRadix State w.length j) .overflow) = acceptRadixState) ↔
+        ∃ rest, bits = pref ++ rest ∧
+          M.FirstHalting w rest (enterRadixRound ntm w.length
+            (roundRadix State w.length jStar) .accept) ∧
+          M.replay w rest (enterRadixRound ntm w.length
+            (roundRadix State w.length jStar) .accept) = acceptRadixState := by
+  intro M m
+  induction m with
+  | zero =>
+    intro j hm hj
+    have hjEq : j = jStar := by omega
+    subst j
+    let B := roundRadix State w.length jStar
+    obtain ⟨answer, callBits, hreachSTCON, hinnerIff⟩ :=
+      modeSeedScheduler_readReply_unique ntm w jStar .overflow
+    have hfalse : answer.reachable = false :=
+      Bool.eq_false_iff.mpr fun ht =>
+        ((modeConfigurationInstance_mem_overflow_iff ntm B w _).mp (hreachSTCON.mp ht)) hclosedStar
+    refine ⟨callBits ++ [false], fun bits => ?_⟩
+    dsimp only [M]
+    rw [unambiguousRadixScheduler_wrap_call_iff]
+    constructor
+    · rintro ⟨ans, rest, hread, hf, hfin⟩
+      obtain ⟨rfl, hEq⟩ := (hinnerIff bits ans rest).mp hread
+      rw [hEq] at hf hfin
+      simp only [radixRoundResume, hfalse, Bool.false_eq_true, ↓reduceIte] at hf hfin
+      exact ⟨rest, by simp [List.append_assoc], hf, hfin⟩
+    · rintro ⟨rest, rfl, hf, hfin⟩
+      refine ⟨answer, rest, (hinnerIff _ _ _).mpr ⟨by simp [List.append_assoc], rfl⟩,
+        by simpa [radixRoundResume, hfalse] using hf,
+        by simpa [radixRoundResume, hfalse] using hfin⟩
+  | succ m ih =>
+    intro j hm hj
+    have hjlt : j < jStar := by omega
+    obtain ⟨prefNext, hnext⟩ := ih (j + 1) (by omega) (by omega)
+    let B := roundRadix State w.length j
+    obtain ⟨answer, callBits, hreachSTCON, hinnerIff⟩ :=
+      modeSeedScheduler_readReply_unique ntm w j .overflow
+    have htrue : answer.reachable = true :=
+      hreachSTCON.mpr ((modeConfigurationInstance_mem_overflow_iff ntm B w _).mpr
+        (hnotClosed j hjlt))
+    have h4B : 4 * roundRadix State w.length j = roundRadix State w.length (j + 1) :=
+      (roundRadix_succ w.length j).symm
+    refine ⟨callBits ++ false :: prefNext, fun bits => ?_⟩
+    dsimp only [M]
+    rw [unambiguousRadixScheduler_wrap_call_iff]
+    constructor
+    · rintro ⟨ans, rest, hread, hf, hfin⟩
+      obtain ⟨rfl, hEq⟩ := (hinnerIff bits ans rest).mp hread
+      rw [hEq] at hf hfin
+      simp only [radixRoundResume, htrue, ↓reduceIte, h4B] at hf hfin
+      obtain ⟨tail, rfl, htf, htfin⟩ := (hnext rest).mp ⟨hf, hfin⟩
+      exact ⟨tail, by simp [List.append_assoc], htf, htfin⟩
+    · rintro ⟨tail, rfl, htf, htfin⟩
+      have hstep := (hnext (prefNext ++ tail)).mpr ⟨tail, rfl, htf, htfin⟩
+      refine ⟨answer, prefNext ++ tail,
+        (hinnerIff _ _ _).mpr ⟨by simp [List.append_assoc], rfl⟩,
+        by simpa [radixRoundResume, htrue, h4B] using hstep.1,
+        by simpa [radixRoundResume, htrue, h4B] using hstep.2⟩
+
+private theorem unambiguousRadixScheduler_boot_trace {k : ℕ} {State : Type} [Fintype State]
+    (ntm : MultiTapeNTM k Bool State) (w : List Bool) :
+    let M := unambiguousRadixScheduler ntm
+    ∀ m i, w.length - i = m → i ≤ w.length →
+      ∃ pref : List Bool, ∀ bits : List Bool,
+        (M.FirstHalting w bits (bootRadixState i) ∧
+          M.replay w bits (bootRadixState i) = acceptRadixState) ↔
+        ∃ rest, bits = pref ++ rest ∧
+          M.FirstHalting w rest (enterRadixRound ntm w.length
+            (roundRadix State w.length 0) .overflow) ∧
+          M.replay w rest (enterRadixRound ntm w.length
+            (roundRadix State w.length 0) .overflow) = acceptRadixState := by
+  intro M m
+  induction m with
+  | zero =>
+    intro i hm hi
+    obtain rfl : i = w.length := by omega
+    refine ⟨[false], fun bits => ?_⟩
+    cases bits with
+    | nil => simp [M, unambiguousRadixScheduler, bootRadixState, acceptRadixState]
+    | cons b rest =>
+      rw [M.firstHalting_cons_iff, M.replay_cons, unambiguousRadixScheduler_step_boot_end ntm w b]
+      cases b
+      · simp [M, unambiguousRadixScheduler, bootRadixState]
+      · simp only [ite_true]
+        rw [M.replay_of_halted w (s := rejectRadixState) rfl]
+        simp [rejectRadixState, acceptRadixState]
+  | succ m ih =>
+    intro i hm hi
+    obtain ⟨prefNext, hnext⟩ := ih (i + 1) (by omega) (by omega)
+    refine ⟨false :: prefNext, fun bits => ?_⟩
+    cases bits with
+    | nil => simp [M, unambiguousRadixScheduler, bootRadixState, acceptRadixState]
+    | cons b rest =>
+      rw [M.firstHalting_cons_iff, M.replay_cons,
+        unambiguousRadixScheduler_step_boot_lt ntm w (by omega) b]
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte,
+          show M.halted (bootRadixState i) = false from rfl, true_and]
+        rw [hnext rest]
+        simp [List.cons_append]
+      · simp only [ite_true]
+        rw [M.replay_of_halted w (s := rejectRadixState) rfl]
+        simp [rejectRadixState, acceptRadixState]
+
+private theorem unambiguousRadixScheduler_exact_trace
     {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) :
     ∃ C, ∀ (w : List Bool) {j₀ : ℕ}
       (hclosed : Turing.InductiveCounting.Closed ntm (roundRadix State w.length j₀) w),
@@ -2818,561 +3495,29 @@ theorem unambiguousRadixScheduler_exact_trace
       ¬ Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w :=
     @Nat.find_min (fun j => Turing.InductiveCounting.Closed ntm (roundRadix State w.length j) w)
       (Classical.decPred _) ⟨j₀, hclosed⟩ j hj
-  -- Helper: terminal states stay halted
-  have hrejHalt (bits : List Bool) : M.halted (M.replay w bits rejectRadixState) = true := by
-    rw [M.replay_of_halted w (by rfl)]; rfl
-  have haccHalt (bits : List Bool) : M.halted (M.replay w bits acceptRadixState) = true := by
-    rw [M.replay_of_halted w (by rfl)]; rfl
-  -- Part 1: HaltsWithin
-  have hHaltAccept : ∀ bits : List Bool,
-      radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1 ≤ bits.length →
-      M.halted (M.replay w bits (enterRadixRound ntm w.length
-        (roundRadix State w.length jStar) .accept)) = true := by
-    intro bits hlen
-    let B := roundRadix State w.length jStar
-    let setup := radixSeedSearchSetup ntm w.length B
-    let field := radixFieldContext k B
-    let inner := modeSeedSchedulerFor ntm .accept setup field
-    have hclock := (modeSeedScheduler_single_round ntm w jStar .accept).1
-    have hlenB : radixSeedSchedulerClock k B + 1 ≤ bits.length := hlen
-    obtain ⟨callBits, selector, rest, rfl, _, hfirst⟩ :=
-      exists_firstHalting_prefix_with_next inner w bits inner.init
-        (radixSeedSchedulerClock k B) hclock (by omega)
-    change M.halted (M.replay w (callBits ++ selector :: rest)
-      (wrapRadixRound k w.length B .accept inner.init)) = true
-    rw [M.replay_append,
-      M.replay_map_of_live w inner (wrapRadixRound k w.length B .accept)
-        (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B .accept setup s bit hl)
-        callBits inner.init hfirst.2,
-      M.replay_cons,
-      unambiguousRadixScheduler_step_wrap_halted ntm w B .accept setup _ selector hfirst.1]
-    cases selector
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases (STCON.SeedSchedulerMachine.reply (inner.replay w callBits inner.init)).join with
-      | none => exact hrejHalt rest
-      | some ans =>
-        cases hans : ans.reachable
-        · simp only [Option.elim_some, hans, Bool.false_eq_true, ↓reduceIte]; exact hrejHalt rest
-        · simp only [Option.elim_some, hans, ↓reduceIte]; exact haccHalt rest
-    · exact hrejHalt rest
-  have hHaltOverflow : ∀ m j, jStar - j = m → j ≤ jStar → ∀ bits : List Bool,
-      (∑ i ∈ Finset.Ico j (jStar + 1),
-          (radixSeedSchedulerClock k (roundRadix State w.length i) + 1)) +
-        (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤ bits.length →
-      M.halted (M.replay w bits (enterRadixRound ntm w.length
-        (roundRadix State w.length j) .overflow)) = true := by
-    intro m
-    induction m with
-    | zero =>
-      intro j hm hj bits hlen
-      obtain rfl : j = jStar := by omega
-      let B := roundRadix State w.length jStar
-      let setup := radixSeedSearchSetup ntm w.length B
-      let field := radixFieldContext k B
-      let inner := modeSeedSchedulerFor ntm .overflow setup field
-      have hclock := (modeSeedScheduler_single_round ntm w jStar .overflow).1
-      have hsumEq : (∑ i ∈ Finset.Ico jStar (jStar + 1),
-          (radixSeedSchedulerClock k (roundRadix State w.length i) + 1)) =
-          radixSeedSchedulerClock k B + 1 := by
-        rw [Nat.Ico_succ_singleton, Finset.sum_singleton]
-      rw [hsumEq] at hlen
-      obtain ⟨callBits, selector, rest, rfl, hclen, hfirst⟩ :=
-        exists_firstHalting_prefix_with_next inner w bits inner.init
-          (radixSeedSchedulerClock k B) hclock (by omega)
-      change M.halted (M.replay w (callBits ++ selector :: rest)
-        (wrapRadixRound k w.length B .overflow inner.init)) = true
-      rw [M.replay_append,
-        M.replay_map_of_live w inner (wrapRadixRound k w.length B .overflow)
-          (fun s bit hl =>
-            unambiguousRadixScheduler_step_wrap_live ntm w B .overflow setup s bit hl)
-          callBits inner.init hfirst.2,
-        M.replay_cons,
-        unambiguousRadixScheduler_step_wrap_halted ntm w B .overflow setup _ selector hfirst.1]
-      cases selector
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        cases hrep : (STCON.SeedSchedulerMachine.reply (inner.replay w callBits inner.init)).join
-          with
-        | none => exact hrejHalt rest
-        | some ans =>
-          have hreach := (modeSeedScheduler_reply_of_halted ntm w jStar .overflow callBits ans
-            hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
-          have hfalse : ans.reachable = false :=
-            Bool.eq_false_iff.mpr fun ht => hreach.mp ht hclosedStar
-          simp only [Option.elim_some, hfalse, Bool.false_eq_true, ↓reduceIte]
-          simp only [List.length_append, List.length_cons] at hlen
-          exact hHaltAccept rest (by omega)
-      · exact hrejHalt rest
-    | succ m ih =>
-      intro j hm hj bits hlen
-      have hjlt : j < jStar := by omega
-      let B := roundRadix State w.length j
-      let setup := radixSeedSearchSetup ntm w.length B
-      let field := radixFieldContext k B
-      let inner := modeSeedSchedulerFor ntm .overflow setup field
-      have hclock := (modeSeedScheduler_single_round ntm w j .overflow).1
-      have hsplit : ∑ i ∈ Finset.Ico j (jStar + 1),
-            (radixSeedSchedulerClock k (roundRadix State w.length i) + 1) =
-          (radixSeedSchedulerClock k B + 1) +
-            ∑ i ∈ Finset.Ico (j + 1) (jStar + 1),
-              (radixSeedSchedulerClock k (roundRadix State w.length i) + 1) := by
-        rw [Finset.sum_eq_sum_Ico_succ_bot (by omega)]
-      rw [hsplit] at hlen
-      obtain ⟨callBits, selector, rest, rfl, hclen, hfirst⟩ :=
-        exists_firstHalting_prefix_with_next inner w bits inner.init
-          (radixSeedSchedulerClock k B) hclock (by omega)
-      change M.halted (M.replay w (callBits ++ selector :: rest)
-        (wrapRadixRound k w.length B .overflow inner.init)) = true
-      rw [M.replay_append,
-        M.replay_map_of_live w inner (wrapRadixRound k w.length B .overflow)
-          (fun s bit hl =>
-            unambiguousRadixScheduler_step_wrap_live ntm w B .overflow setup s bit hl)
-          callBits inner.init hfirst.2,
-        M.replay_cons,
-        unambiguousRadixScheduler_step_wrap_halted ntm w B .overflow setup _ selector hfirst.1]
-      cases selector
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        cases hrep : (STCON.SeedSchedulerMachine.reply (inner.replay w callBits inner.init)).join
-          with
-        | none => exact hrejHalt rest
-        | some ans =>
-          have hreach := (modeSeedScheduler_reply_of_halted ntm w j .overflow callBits ans
-            hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
-          have htrue : ans.reachable = true := hreach.mpr (hnotClosed j hjlt)
-          simp only [Option.elim_some, htrue, ↓reduceIte]
-          rw [← roundRadix_succ]
-          simp only [List.length_append, List.length_cons] at hlen
-          exact ih (j + 1) (by omega) (by omega) rest (by omega)
-      · exact hrejHalt rest
-  have hHaltBoot : ∀ m i, w.length - i = m → i ≤ w.length → ∀ bits : List Bool,
-      (w.length + 1 - i) +
-        (∑ r ∈ Finset.range (jStar + 1),
-          (radixSeedSchedulerClock k (roundRadix State w.length r) + 1)) +
-        (radixSeedSchedulerClock k (roundRadix State w.length jStar) + 1) ≤ bits.length →
-      M.halted (M.replay w bits (bootRadixState i)) = true := by
-    intro m
-    induction m with
-    | zero =>
-      intro i hm hi bits hlen
-      obtain rfl : i = w.length := by omega
-      cases bits with
-      | nil => simp at hlen
-      | cons b rest =>
-        rw [M.replay_cons, unambiguousRadixScheduler_step_boot_end ntm w b]
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          simp only [List.length_cons] at hlen
-          have hIco : Finset.Ico 0 (jStar + 1) = Finset.range (jStar + 1) := Nat.Ico_zero_eq_range _
-          exact hHaltOverflow jStar 0 (Nat.sub_zero _) (Nat.zero_le _) rest
-            (by rw [hIco]; omega)
-        · exact hrejHalt rest
-    | succ m ih =>
-      intro i hm hi bits hlen
-      cases bits with
-      | nil => simp at hlen
-      | cons b rest =>
-        rw [M.replay_cons, unambiguousRadixScheduler_step_boot_lt ntm w (by omega) b]
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          simp only [List.length_cons] at hlen
-          exact ih (i + 1) (by omega) (by omega) rest (by omega)
-        · exact hrejHalt rest
-  have hHaltsWithin : M.HaltsWithin w (radixClock k State w.length jStar) := by
-    intro bits hlen
-    exact hHaltBoot w.length 0 (Nat.sub_zero _) (Nat.zero_le _) bits
-      (by simp only [radixClock, Nat.sub_zero] at hlen ⊢; omega)
-  -- Part 2: Prefix invariant and state-length bound
-  let Inv (st : UnambiguousRadixState) : Prop :=
-    (∃ i ≤ w.length, st = bootRadixState i) ∨
-    (∃ j ≤ jStar, ∃ cs,
-      let B := roundRadix State w.length j
-      st = wrapRadixRound k w.length B .overflow
-        ((modeSeedSchedulerFor ntm .overflow (radixSeedSearchSetup ntm w.length B)
-          (radixFieldContext k B)).run w cs)) ∨
-    (∃ cs,
-      let B := roundRadix State w.length jStar
-      st = wrapRadixRound k w.length B .accept
-        ((modeSeedSchedulerFor ntm .accept (radixSeedSearchSetup ntm w.length B)
-          (radixFieldContext k B)).run w cs)) ∨
-    st = rejectRadixState ∨
-    st = acceptRadixState
-  have hInvStep (st : UnambiguousRadixState) (h : Inv st) (choice : Bool) :
-      Inv (M.step w st choice) := by
-    rcases h with ⟨i, hi, rfl⟩ | ⟨j, hj, cs, rfl⟩ | ⟨cs, rfl⟩ | rfl | rfl
-    · rcases Nat.lt_or_eq_of_le hi with hlt | rfl
-      · rw [unambiguousRadixScheduler_step_boot_lt ntm w hlt choice]
-        cases choice
-        · exact Or.inl ⟨i + 1, by omega, rfl⟩
-        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-      · rw [unambiguousRadixScheduler_step_boot_end ntm w choice]
-        cases choice
-        · exact Or.inr (Or.inl ⟨0, Nat.zero_le _, [], rfl⟩)
-        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-    · let B := roundRadix State w.length j
-      let setup := radixSeedSearchSetup ntm w.length B
-      let field := radixFieldContext k B
-      let inner := modeSeedSchedulerFor ntm .overflow setup field
-      cases hh : inner.halted (inner.run w cs)
-      · rw [unambiguousRadixScheduler_step_wrap_live ntm w B .overflow setup _ choice hh]
-        exact Or.inr (Or.inl ⟨j, hj, cs ++ [choice], by
-          dsimp only [inner]; rw [NondeterministicQueryMachine.run_append]; rfl⟩)
-      · rw [unambiguousRadixScheduler_step_wrap_halted ntm w B .overflow setup _ choice hh]
-        cases choice
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases hrep : (STCON.SeedSchedulerMachine.reply (inner.run w cs)).join with
-          | none => exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-          | some ans =>
-            have hreach := (modeSeedScheduler_reply_of_halted ntm w j .overflow cs ans
-              hrep).trans (modeConfigurationInstance_mem_overflow_iff ntm B w _)
-            cases hans : ans.reachable
-            · have hcl : Turing.InductiveCounting.Closed ntm B w := by
-                by_contra hn
-                exact absurd (hans.symm.trans (hreach.mpr hn)) (by decide)
-              have hjEq : j = jStar := by
-                rcases Nat.lt_or_eq_of_le hj with hlt | rfl
-                · exact absurd hcl (hnotClosed j hlt)
-                · rfl
-              subst hjEq
-              exact Or.inr (Or.inr (Or.inl ⟨[], by
-                simp only [Option.elim_some, hans, Bool.false_eq_true, ↓reduceIte]; rfl⟩))
-            · have hncl : ¬ Turing.InductiveCounting.Closed ntm B w := hreach.mp hans
-              have hjlt : j < jStar := by
-                rcases Nat.lt_or_eq_of_le hj with hlt | rfl
-                · exact hlt
-                · exact absurd hclosedStar hncl
-              exact Or.inr (Or.inl ⟨j + 1, by omega, [], by
-                simp only [Option.elim_some, hans, ↓reduceIte]
-                rw [roundRadix_succ]; rfl⟩)
-        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-    · let B := roundRadix State w.length jStar
-      let setup := radixSeedSearchSetup ntm w.length B
-      let field := radixFieldContext k B
-      let inner := modeSeedSchedulerFor ntm .accept setup field
-      cases hh : inner.halted (inner.run w cs)
-      · rw [unambiguousRadixScheduler_step_wrap_live ntm w B .accept setup _ choice hh]
-        exact Or.inr (Or.inr (Or.inl ⟨cs ++ [choice], by
-          dsimp only [inner]; rw [NondeterministicQueryMachine.run_append]; rfl⟩))
-      · rw [unambiguousRadixScheduler_step_wrap_halted ntm w B .accept setup _ choice hh]
-        cases choice
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases (STCON.SeedSchedulerMachine.reply (inner.run w cs)).join with
-          | none => exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-          | some ans =>
-            cases hans : ans.reachable
-            · exact Or.inr (Or.inr (Or.inr (Or.inl (by
-                simp only [Option.elim_some, hans, Bool.false_eq_true, ↓reduceIte]))))
-            · exact Or.inr (Or.inr (Or.inr (Or.inr (by
-                simp only [Option.elim_some, hans, ↓reduceIte]))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-    · rw [M.step_of_halted w (by rfl)]; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-    · rw [M.step_of_halted w (by rfl)]; exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
-  have hInvRun (choices : List Bool) : Inv (M.run w choices) := by
-    induction choices using List.reverseRecOn with
-    | nil => exact Or.inl ⟨0, Nat.zero_le _, rfl⟩
-    | append_singleton cs bit ih =>
-      rw [M.run_append]
-      exact hInvStep _ ih bit
-  have hLenBound (choices : List Bool) :
-      (encUnambiguousRadixState (M.run w choices)).length ≤
-        radixStateCoeff k State * (jStar + Nat.log2 w.length + 1) := by
-    let b := jStar + Nat.log2 w.length + 1
-    have hb : 1 ≤ b := Nat.succ_le_succ (Nat.zero_le _)
-    have h0 : (encNat 0).length = 0 := rfl
-    have hmOv : (encTargetMode .overflow).length = 1 := rfl
-    have hmAc : (encTargetMode .accept).length = 1 := rfl
-    have hf0 : (encFieldContext ⟨0, 0, []⟩).length = 2 := by
-      simp [encFieldContext_apply, encFieldContextFields]
-    let cNone :=
-      (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState (.inr none)).length
-    rcases hInvRun choices with ⟨i, hi, heq⟩ | ⟨j, hj, cs, heq⟩ | ⟨cs, heq⟩ | heq | heq
-    · rw [heq]
-      have hilen : (encNat i).length ≤ cN k State * b := by
-        have hw := (length_radix_components ntm w 0).2.2.1
-        have hle : 0 + Nat.log2 w.length + 1 ≤ b := by omega
-        exact (length_encNat_mono hi).trans (hw.trans (Nat.mul_le_mul_left _ hle))
-      have h1 : (encUnambiguousRadixState (bootRadixState i)).length ≤
-          2 * (encNat i).length + 2 * cNone + 32 := by
-        simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields, bootRadixState,
-          length_encProd, h0, hmOv, hf0, encBool_apply, List.length_cons, List.length_nil]
-        change 2 * (encNat i).length + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
-          (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
-        omega
-      change (encUnambiguousRadixState (bootRadixState i)).length ≤ radixStateCoeff k State * b
-      dsimp only [radixStateCoeff, cNone] at h1 ⊢
-      nlinarith only [h1, hilen, hb]
-    · rw [heq]
-      exact encUnambiguousRadixState_length_le_of_round ntm w hj .overflow cs
-    · rw [heq]
-      exact encUnambiguousRadixState_length_le_of_round ntm w le_rfl .accept cs
-    · rw [heq]
-      have h1 : (encUnambiguousRadixState rejectRadixState).length ≤ 2 * cNone + 32 := by
-        simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
-          rejectRadixState, length_encProd, h0, hmOv, hf0, encBool_apply, List.length_cons,
-          List.length_nil]
-        change 2 * 0 + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
-          (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
-        omega
-      change (encUnambiguousRadixState rejectRadixState).length ≤ radixStateCoeff k State * b
-      dsimp only [radixStateCoeff, cNone] at h1 ⊢
-      nlinarith only [h1, hb]
-    · rw [heq]
-      have h1 : (encUnambiguousRadixState acceptRadixState).length ≤ 2 * cNone + 32 := by
-        simp only [encUnambiguousRadixState_apply, encUnambiguousRadixStateFields,
-          acceptRadixState, length_encProd, h0, hmAc, hf0, encBool_apply, List.length_cons,
-          List.length_nil]
-        change 2 * 0 + 1 + (2 * 0 + 1 + (2 * 1 + 1 + (2 * 2 + 1 +
-          (2 * cNone + 1 + (2 * 1 + 1 + (2 * 1 + 1 + 1)))))) ≤ _
-        omega
-      change (encUnambiguousRadixState acceptRadixState).length ≤ radixStateCoeff k State * b
-      dsimp only [radixStateCoeff, cNone] at h1 ⊢
-      nlinarith only [h1, hb]
-  -- Part 3 & 4: Exact trace characterization via `successful_call_iff`
   have hAcceptEq (choices : List Bool) :
       M.accept (M.run w choices) = true ↔ M.run w choices = acceptRadixState := by
     constructor
     · intro ha
-      rcases hInvRun choices with ⟨i, _, heq⟩ | ⟨_, _, _, heq⟩ | ⟨_, heq⟩ | heq | heq
-      · rw [heq] at ha; cases ha
-      · rw [heq] at ha; cases ha
-      · rw [heq] at ha; cases ha
-      · rw [heq] at ha; cases ha
+      rcases unambiguousRadixScheduler_inv_run ntm w hclosedStar hnotClosed choices with
+        ⟨_, _, heq⟩ | ⟨_, _, _, heq⟩ | ⟨_, heq⟩ | heq | heq
+      · rw [heq] at ha
+        cases ha
+      · rw [heq] at ha
+        cases ha
+      · rw [heq] at ha
+        cases ha
+      · rw [heq] at ha
+        cases ha
       · exact heq
-    · intro heq; rw [heq]; rfl
-  have hne : rejectRadixState ≠ acceptRadixState :=
-    fun h => Bool.noConfusion (congrArg UnambiguousRadixState.accepted h)
-  have hAcceptRound :
-      (ntm.Accepts w → ∃! bits,
-        M.FirstHalting w bits (enterRadixRound ntm w.length
-          (roundRadix State w.length jStar) .accept) ∧
-        M.replay w bits (enterRadixRound ntm w.length
-          (roundRadix State w.length jStar) .accept) = acceptRadixState) ∧
-      (¬ ntm.Accepts w → ∀ bits,
-        M.FirstHalting w bits (enterRadixRound ntm w.length
-          (roundRadix State w.length jStar) .accept) →
-        M.replay w bits (enterRadixRound ntm w.length
-          (roundRadix State w.length jStar) .accept) ≠ acceptRadixState) := by
-    let B := roundRadix State w.length jStar
-    let setup := radixSeedSearchSetup ntm w.length B
-    let field := radixFieldContext k B
-    let inner := modeSeedSchedulerFor ntm .accept setup field
-    let ret (s : STCON.SeedSchedulerMachine.State STCON.JustesenSourceLoopState) :=
-      (STCON.SeedSchedulerMachine.reply s).join
-    let resume := fun ans : STCON.SeedSchedulerMachine.Answer =>
-      if ans.reachable then acceptRadixState else rejectRadixState
-    have hcall (bits : List Bool) :
-        M.FirstHalting w bits (enterRadixRound ntm w.length B .accept) ∧
-          M.replay w bits (enterRadixRound ntm w.length B .accept) = acceptRadixState ↔
-        ∃ ans rest, inner.readReply ret w inner.init bits = some (ans, rest) ∧
-          M.FirstHalting w rest (resume ans) ∧ M.replay w rest (resume ans) = acceptRadixState :=
-      M.successful_call_iff inner w (wrapRadixRound k w.length B .accept) ret resume
-        rejectRadixState acceptRadixState rfl hne rfl (fun _ => rfl)
-        (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B .accept setup s bit hl)
-        (fun s bit hh => unambiguousRadixScheduler_step_wrap_halted ntm w B .accept setup s bit hh)
-        inner.init bits
-    obtain ⟨_, _, answer, callBits, hreachSTCON, hfirst, hrep, hunique⟩ :=
-      modeSeedScheduler_single_round ntm w jStar .accept
-    have hreach : answer.reachable = true ↔ ntm.Accepts w :=
-      hreachSTCON.trans (modeConfigurationInstance_mem_accept_iff ntm B w _ hclosedStar)
-    have hinnerIff (bits : List Bool) (ans : STCON.SeedSchedulerMachine.Answer) (rest : List Bool) :
-        inner.readReply ret w inner.init bits = some (ans, rest) ↔
-        bits = callBits ++ false :: rest ∧ ans = answer := by
-      rw [inner.readReply_iff]
-      constructor
-      · rintro ⟨cb, rfl, hf, hr⟩
-        have hr' : (STCON.SeedSchedulerMachine.reply (inner.run w cb)).join = some ans := hr
-        have hsome : (STCON.SeedSchedulerMachine.reply (inner.run w cb)).isSome = true := by
-          cases h : STCON.SeedSchedulerMachine.reply (inner.run w cb) with
-          | none => simp [h] at hr'
-          | some _ => rfl
-        obtain rfl : cb = callBits := hunique cb hf hsome
-        rw [hrep] at hr'
-        exact ⟨rfl, (Option.some.inj hr').symm⟩
-      · rintro ⟨rfl, rfl⟩
-        exact ⟨callBits, rfl, hfirst, by change (STCON.SeedSchedulerMachine.reply
-          (inner.run w callBits)).join = some ans; rw [hrep]; rfl⟩
-    constructor
-    · intro hacc
-      have hansT : answer.reachable = true := hreach.mpr hacc
-      refine ⟨callBits ++ [false], ?_, ?_⟩
-      · dsimp only
-        rw [hcall]
-        refine ⟨answer, [], (hinnerIff _ _ _).mpr ⟨rfl, rfl⟩, ?_, ?_⟩
-        · simp only [resume, hansT, ↓reduceIte]
-          exact (M.firstHalting_iff_nil_of_halted w [] acceptRadixState rfl).mpr rfl
-        · simp only [resume, hansT, ↓reduceIte, M.replay_nil]
-      · intro other hother
-        rw [hcall] at hother
-        obtain ⟨ans, rest, hread, hf, hfin⟩ := hother
-        obtain ⟨rfl, rfl⟩ := (hinnerIff other ans rest).mp hread
-        simp only [resume, hansT, ↓reduceIte] at hf
-        obtain rfl : rest = [] :=
-          (M.firstHalting_iff_nil_of_halted w rest acceptRadixState rfl).mp hf
-        rfl
-    · intro hnacc bits hf hfin
-      have hpair := (hcall bits).mp ⟨hf, hfin⟩
-      obtain ⟨ans, rest, hread, _, hfin'⟩ := hpair
-      obtain ⟨_, hansEq⟩ := (hinnerIff bits ans rest).mp hread
-      subst hansEq
-      have hansF : ans.reachable = false := Bool.eq_false_iff.mpr fun ht => hnacc (hreach.mp ht)
-      simp only [resume, hansF, Bool.false_eq_true, ↓reduceIte,
-        M.replay_of_halted w (s := rejectRadixState) rfl] at hfin'
-      exact hne hfin'
-  have hOverflowRound : ∀ m j, jStar - j = m → j ≤ jStar →
-      ∃ pref : List Bool, ∀ bits : List Bool,
-        (M.FirstHalting w bits (enterRadixRound ntm w.length
-            (roundRadix State w.length j) .overflow) ∧
-          M.replay w bits (enterRadixRound ntm w.length
-            (roundRadix State w.length j) .overflow) = acceptRadixState) ↔
-        ∃ rest, bits = pref ++ rest ∧
-          M.FirstHalting w rest (enterRadixRound ntm w.length
-            (roundRadix State w.length jStar) .accept) ∧
-          M.replay w rest (enterRadixRound ntm w.length
-            (roundRadix State w.length jStar) .accept) = acceptRadixState := by
-    intro m
-    induction m with
-    | zero =>
-      intro j hm hj
-      obtain rfl : j = jStar := by omega
-      let B := roundRadix State w.length jStar
-      let setup := radixSeedSearchSetup ntm w.length B
-      let field := radixFieldContext k B
-      let inner := modeSeedSchedulerFor ntm .overflow setup field
-      let ret (s : STCON.SeedSchedulerMachine.State STCON.JustesenSourceLoopState) :=
-        (STCON.SeedSchedulerMachine.reply s).join
-      let resume := fun ans : STCON.SeedSchedulerMachine.Answer =>
-        if ans.reachable then enterRadixRound ntm w.length (4 * B) .overflow
-        else enterRadixRound ntm w.length B .accept
-      obtain ⟨_, _, answer, callBits, hreachSTCON, hfirst, hrep, hunique⟩ :=
-        modeSeedScheduler_single_round ntm w jStar .overflow
-      have hfalse : answer.reachable = false :=
-        Bool.eq_false_iff.mpr fun ht =>
-          ((modeConfigurationInstance_mem_overflow_iff ntm B w _).mp (hreachSTCON.mp ht))
-            hclosedStar
-      refine ⟨callBits ++ [false], fun bits => ?_⟩
-      change (M.FirstHalting w bits (wrapRadixRound k w.length B .overflow inner.init) ∧
-        M.replay w bits (wrapRadixRound k w.length B .overflow inner.init) = acceptRadixState) ↔ _
-      rw [M.successful_call_iff inner w (wrapRadixRound k w.length B .overflow) ret resume
-        rejectRadixState acceptRadixState rfl hne rfl (fun _ => rfl)
-        (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B .overflow setup s bit hl)
-        (fun s bit hh =>
-          unambiguousRadixScheduler_step_wrap_halted ntm w B .overflow setup s bit hh)
-        inner.init bits]
-      constructor
-      · rintro ⟨ans, rest, hread, hf, hfin⟩
-        rw [inner.readReply_iff] at hread
-        obtain ⟨cb, rfl, hcb, hret⟩ := hread
-        have hret' : (STCON.SeedSchedulerMachine.reply (inner.run w cb)).join = some ans := hret
-        have hsome : (STCON.SeedSchedulerMachine.reply (inner.run w cb)).isSome = true := by
-          cases h : STCON.SeedSchedulerMachine.reply (inner.run w cb) with
-          | none => simp [h] at hret'
-          | some _ => rfl
-        obtain rfl : cb = callBits := hunique cb hcb hsome
-        rw [hrep] at hret'
-        obtain rfl : answer = ans := Option.some.inj hret'
-        simp only [resume, hfalse, Bool.false_eq_true, ↓reduceIte] at hf hfin
-        exact ⟨rest, by simp [List.append_assoc], hf, hfin⟩
-      · rintro ⟨rest, rfl, hf, hfin⟩
-        refine ⟨answer, rest, ?_, by simpa [resume, hfalse] using hf,
-          by simpa [resume, hfalse] using hfin⟩
-        rw [inner.readReply_iff]
-        exact ⟨callBits, by simp [List.append_assoc], hfirst, by
-          change (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join = some answer
-          rw [hrep]; rfl⟩
-    | succ m ih =>
-      intro j hm hj
-      have hjlt : j < jStar := by omega
-      obtain ⟨prefNext, hnext⟩ := ih (j + 1) (by omega) (by omega)
-      let B := roundRadix State w.length j
-      let setup := radixSeedSearchSetup ntm w.length B
-      let field := radixFieldContext k B
-      let inner := modeSeedSchedulerFor ntm .overflow setup field
-      let ret (s : STCON.SeedSchedulerMachine.State STCON.JustesenSourceLoopState) :=
-        (STCON.SeedSchedulerMachine.reply s).join
-      let resume := fun ans : STCON.SeedSchedulerMachine.Answer =>
-        if ans.reachable then enterRadixRound ntm w.length (4 * B) .overflow
-        else enterRadixRound ntm w.length B .accept
-      obtain ⟨_, _, answer, callBits, hreachSTCON, hfirst, hrep, hunique⟩ :=
-        modeSeedScheduler_single_round ntm w j .overflow
-      have htrue : answer.reachable = true :=
-        hreachSTCON.mpr ((modeConfigurationInstance_mem_overflow_iff ntm B w _).mpr
-          (hnotClosed j hjlt))
-      refine ⟨callBits ++ false :: prefNext, fun bits => ?_⟩
-      change (M.FirstHalting w bits (wrapRadixRound k w.length B .overflow inner.init) ∧
-        M.replay w bits (wrapRadixRound k w.length B .overflow inner.init) = acceptRadixState) ↔ _
-      rw [M.successful_call_iff inner w (wrapRadixRound k w.length B .overflow) ret resume
-        rejectRadixState acceptRadixState rfl hne rfl (fun _ => rfl)
-        (fun s bit hl => unambiguousRadixScheduler_step_wrap_live ntm w B .overflow setup s bit hl)
-        (fun s bit hh =>
-          unambiguousRadixScheduler_step_wrap_halted ntm w B .overflow setup s bit hh)
-        inner.init bits]
-      constructor
-      · rintro ⟨ans, rest, hread, hf, hfin⟩
-        rw [inner.readReply_iff] at hread
-        obtain ⟨cb, rfl, hcb, hret⟩ := hread
-        have hret' : (STCON.SeedSchedulerMachine.reply (inner.run w cb)).join = some ans := hret
-        have hsome : (STCON.SeedSchedulerMachine.reply (inner.run w cb)).isSome = true := by
-          cases h : STCON.SeedSchedulerMachine.reply (inner.run w cb) with
-          | none => simp [h] at hret'
-          | some _ => rfl
-        obtain rfl : cb = callBits := hunique cb hcb hsome
-        rw [hrep] at hret'
-        obtain rfl : answer = ans := Option.some.inj hret'
-        have h4B : 4 * B = roundRadix State w.length (j + 1) := (roundRadix_succ w.length j).symm
-        simp only [resume, htrue, ↓reduceIte, h4B] at hf hfin
-        obtain ⟨tail, rfl, htf, htfin⟩ := (hnext rest).mp ⟨hf, hfin⟩
-        exact ⟨tail, by simp [List.append_assoc], htf, htfin⟩
-      · rintro ⟨tail, rfl, htf, htfin⟩
-        have hstep := (hnext (prefNext ++ tail)).mpr ⟨tail, rfl, htf, htfin⟩
-        have h4B : 4 * B = roundRadix State w.length (j + 1) := (roundRadix_succ w.length j).symm
-        refine ⟨answer, prefNext ++ tail, ?_,
-          by simpa [resume, htrue, h4B] using hstep.1,
-          by simpa [resume, htrue, h4B] using hstep.2⟩
-        rw [inner.readReply_iff]
-        exact ⟨callBits, by simp [List.append_assoc], hfirst, by
-          change (STCON.SeedSchedulerMachine.reply (inner.run w callBits)).join = some answer
-          rw [hrep]; rfl⟩
-  have hBootPrefix : ∀ m i, w.length - i = m → i ≤ w.length →
-      ∃ pref : List Bool, ∀ bits : List Bool,
-        (M.FirstHalting w bits (bootRadixState i) ∧
-          M.replay w bits (bootRadixState i) = acceptRadixState) ↔
-        ∃ rest, bits = pref ++ rest ∧
-          M.FirstHalting w rest (enterRadixRound ntm w.length
-            (roundRadix State w.length 0) .overflow) ∧
-          M.replay w rest (enterRadixRound ntm w.length
-            (roundRadix State w.length 0) .overflow) = acceptRadixState := by
-    intro m
-    induction m with
-    | zero =>
-      intro i hm hi
-      obtain rfl : i = w.length := by omega
-      refine ⟨[false], fun bits => ?_⟩
-      cases bits with
-      | nil => simp [M, unambiguousRadixScheduler, bootRadixState, acceptRadixState]
-      | cons b rest =>
-        rw [M.firstHalting_cons_iff, M.replay_cons, unambiguousRadixScheduler_step_boot_end ntm w b]
-        cases b
-        · simp [M, unambiguousRadixScheduler, bootRadixState]
-        · simp only [ite_true]
-          rw [M.replay_of_halted w (s := rejectRadixState) rfl]
-          simp [rejectRadixState, acceptRadixState]
-    | succ m ih =>
-      intro i hm hi
-      obtain ⟨prefNext, hnext⟩ := ih (i + 1) (by omega) (by omega)
-      refine ⟨false :: prefNext, fun bits => ?_⟩
-      cases bits with
-      | nil => simp [M, unambiguousRadixScheduler, bootRadixState, acceptRadixState]
-      | cons b rest =>
-        rw [M.firstHalting_cons_iff, M.replay_cons,
-          unambiguousRadixScheduler_step_boot_lt ntm w (by omega) b]
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte,
-            show M.halted (bootRadixState i) = false from rfl, true_and]
-          rw [hnext rest]
-          simp [List.cons_append]
-        · simp only [ite_true]
-          rw [M.replay_of_halted w (s := rejectRadixState) rfl]
-          simp [rejectRadixState, acceptRadixState]
-  obtain ⟨prefBoot, hboot⟩ := hBootPrefix w.length 0 (Nat.sub_zero _) (Nat.zero_le _)
-  obtain ⟨prefOv, hov⟩ := hOverflowRound jStar 0 (Nat.sub_zero _) (Nat.zero_le _)
+    · intro heq
+      rw [heq]
+      rfl
+  obtain ⟨prefBoot, hboot⟩ := unambiguousRadixScheduler_boot_trace ntm w w.length 0
+    (Nat.sub_zero _) (Nat.zero_le _)
+  obtain ⟨prefOv, hov⟩ := unambiguousRadixScheduler_overflowRound_trace ntm w hclosedStar
+    hnotClosed jStar 0 (Nat.sub_zero _) (Nat.zero_le _)
+  have hAcceptRound := unambiguousRadixScheduler_acceptRound_trace ntm w hclosedStar
   have hTotalIff (bits : List Bool) :
       (M.FirstHalting w bits M.init ∧ M.accept (M.run w bits) = true) ↔
       ∃ rest, bits = (prefBoot ++ prefOv) ++ rest ∧
@@ -3390,7 +3535,9 @@ theorem unambiguousRadixScheduler_exact_trace
       exact ⟨rest, by simp [List.append_assoc], hr⟩
     · rintro ⟨rest, rfl, hr⟩
       exact ⟨prefOv ++ rest, by simp [List.append_assoc], (hov _).mpr ⟨rest, rfl, hr⟩⟩
-  refine ⟨⟨radixClock k State w.length jStar, hHaltsWithin⟩, hLenBound, ?_, ?_⟩
+  refine ⟨⟨radixClock k State w.length jStar,
+      unambiguousRadixScheduler_haltsWithin ntm w hclosedStar hnotClosed⟩,
+    unambiguousRadixScheduler_length_run_le ntm w hclosedStar hnotClosed, ?_, ?_⟩
   · intro hacc
     obtain ⟨tail, htail, hunique⟩ := hAcceptRound.1 hacc
     refine ⟨(prefBoot ++ prefOv) ++ tail, (hTotalIff _).mpr ⟨tail, rfl, htail⟩, ?_⟩
@@ -3447,11 +3594,11 @@ theorem mem_USPACE_of_recognizesInSpace
       exact Nat.mul_le_mul_left _ hsum)
   obtain ⟨R⟩ : Nonempty (NondeterministicQueryMachine.Routines M (fun _ => M.init) enc S) :=
     M.exists_routines hq hnext hhalt hacc (fun _ => M.init) S hlog (budget_const M.init) hsize
+  let : Finite R.SF := R.finiteF
+  let f : α → ℕ := fun a => if a ∈ A then 1 else 0
   let : Finite R.SI := R.finiteI
   let : ∀ b, Finite (R.SP b) := R.finiteP
-  let : Finite R.SF := R.finiteF
   let CTM := NondeterministicQueryMachine.Native.countingMachine R.I R.P R.F R.C
-  let f : α → ℕ := fun a => if a ∈ A then 1 else 0
   let L := R.k * (2 * R.c + 1)
   refine ⟨R.k, _, inferInstance, CTM, L, L, f, fun a => ?_,
     fun a => by by_cases ha : a ∈ A <;> simp [f, ha],

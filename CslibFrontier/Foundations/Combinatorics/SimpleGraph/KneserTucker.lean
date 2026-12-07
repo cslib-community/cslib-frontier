@@ -199,7 +199,7 @@ private theorem IsAltSeq.injective_natAbs {k : ℕ} {b : Bool} {g : Fin k → �
   exact e.symm.injective (hstrict.injective (by simpa using hij))
 
 /-- Negating every entry of a sequence flips the starting sign of `IsAltSeq`. -/
-private theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
+theorem IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
     IsAltSeq (!startPos) (fun i => -g i) ↔ IsAltSeq startPos g := by
   have hmp : ∀ (b : Bool) (h : Fin k → ℤ), IsAltSeq b h → IsAltSeq (!b) (fun i => -h i) := by
     rintro b h ⟨hne, e, hmono, halt⟩

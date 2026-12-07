@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -20,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.KneserTucker
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Fin.Tuple.Sort
@@ -451,14 +451,12 @@ theorem OctahedralTucker_iff (inst : OctahedralTuckerInstance) (w : List Bool) :
         (∀ i, x i ≠ none → x i = y i) ∧ inst.label x + inst.label y = 0 :=
   Iff.rfl
 
-/-- **`OctahedralTucker` is total** ([FreundTodd1981]; [Matousek2004, Lemma 1]), directly from
-`Cslib.Combinatorics.octahedral_tucker`. -/
-theorem OctahedralTucker_isTotalSearch : IsTotalSearch OctahedralTucker := by
-  intro inst
-  obtain ⟨x, y, hx, hy, hsub, hsum⟩ :=
-    Cslib.Combinatorics.octahedral_tucker (Nat.lt_succ_self (inst.dim + 1)) inst.label
-      (fun _ hx => inst.label_antipodal hx) (fun x _ => inst.label_natAbs_le x)
-  refine ⟨encodeSignVec (inst.dim + 2) x ++ encodeSignVec (inst.dim + 2) y, ?_⟩
+private lemma OctahedralTucker_encodeSignVec_append {inst : OctahedralTuckerInstance}
+    {x y : Fin (inst.dim + 2) → Option Bool}
+    (hx : x ≠ fun _ => none) (hy : y ≠ fun _ => none)
+    (hsub : ∀ i, x i ≠ none → x i = y i) (hsum : inst.label x + inst.label y = 0) :
+    OctahedralTucker inst
+      (encodeSignVec (inst.dim + 2) x ++ encodeSignVec (inst.dim + 2) y) := by
   have hlen1 : (encodeSignVec (inst.dim + 2) x).length = 2 * (inst.dim + 2) :=
     length_encodeSignVec _ x
   have hlen2 : (encodeSignVec (inst.dim + 2) y).length = 2 * (inst.dim + 2) :=
@@ -467,6 +465,16 @@ theorem OctahedralTucker_isTotalSearch : IsTotalSearch OctahedralTucker := by
   rw [List.length_append, hlen1, hlen2, List.take_left' hlen1, List.drop_left' hlen1,
     decodeSignVec_encodeSignVec, decodeSignVec_encodeSignVec]
   exact ⟨by omega, hx, hy, hsub, hsum⟩
+
+/-- **`OctahedralTucker` is total** ([FreundTodd1981]; [Matousek2004, Lemma 1]), directly from
+`Cslib.Combinatorics.octahedral_tucker`. -/
+theorem OctahedralTucker_isTotalSearch : IsTotalSearch OctahedralTucker := by
+  intro inst
+  obtain ⟨x, y, hx, hy, hsub, hsum⟩ :=
+    Cslib.Combinatorics.octahedral_tucker (Nat.lt_succ_self (inst.dim + 1)) inst.label
+      (fun _ hx => inst.label_antipodal hx) (fun x _ => inst.label_natAbs_le x)
+  exact ⟨encodeSignVec (inst.dim + 2) x ++ encodeSignVec (inst.dim + 2) y,
+    OctahedralTucker_encodeSignVec_append hx hy hsub hsum⟩
 
 /-! ### Rank characterization and `{0, 1, 2}` alternating-ridge cardinality law -/
 
@@ -478,6 +486,18 @@ private lemma altSign_succ (startPos : Bool) (r : ℕ) :
   simp only [altSign]
   rcases Nat.mod_two_eq_zero_or_one r with h | h <;> simp [Nat.add_mod, h]
 
+private lemma card_filter_lt_fin {k : ℕ} (a : Fin k) :
+    (Finset.univ.filter fun b : Fin k => b < a).card = a.val := by
+  rw [← Fintype.card_fin a.val, ← Finset.card_univ]
+  refine Finset.card_bij
+      (fun (b : Fin k) (hb : b ∈ Finset.univ.filter fun x : Fin k => x < a) =>
+        (⟨b.val, (Finset.mem_filter.1 hb).2⟩ : Fin a.val))
+      (fun _ _ => Finset.mem_univ _)
+      (fun _ _ _ _ h => Fin.ext (congrArg (@Fin.val a.val) h))
+      fun c _ => ⟨⟨c.val, c.isLt.trans a.isLt⟩, ?_, Fin.ext rfl⟩
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def]
+  exact c.isLt
+
 private lemma card_filter_lt_of_orderIso {k : ℕ} {f : Fin k → ℕ}
     (_hf : Function.Injective f) (e : Fin k ≃ Fin k)
     (he : ∀ a b : Fin k, a < b → f (e a) < f (e b)) (a : Fin k) :
@@ -487,9 +507,8 @@ private lemma card_filter_lt_of_orderIso {k : ℕ} {f : Fin k → ℕ}
     · intro j hj
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
       by_contra hge
-      have hle : a ≤ e.symm j := Nat.le_of_not_lt hge
-      rcases eq_or_lt_of_le hle with h | h
-      · have heq : e a = j := by rw [h, e.apply_symm_apply]
+      rcases eq_or_lt_of_le (Nat.le_of_not_lt hge) with h | h
+      · have heq : e a = j := by rw [Fin.ext h, e.apply_symm_apply]
         rw [heq] at hj
         exact Nat.lt_irrefl _ hj
       · have hlt := he a (e.symm j) h
@@ -500,17 +519,7 @@ private lemma card_filter_lt_of_orderIso {k : ℕ} {f : Fin k → ℕ}
     · intro b hb
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hb ⊢
       exact ⟨e b, he b a hb, e.symm_apply_apply b⟩
-  · rw [← Fintype.card_fin a.val, ← Finset.card_univ]
-    refine Finset.card_bij
-        (fun (b : Fin k) (hb : b ∈ Finset.univ.filter fun x : Fin k => x < a) =>
-          (⟨b.val, (Finset.mem_filter.1 hb).2⟩ : Fin a.val))
-        ?_ ?_ ?_
-    · intro _ _; exact Finset.mem_univ _
-    · intro _ _ _ _ h; exact Fin.ext (congrArg (@Fin.val a.val) h)
-    · intro c _
-      refine ⟨⟨c.val, c.isLt.trans a.isLt⟩, ?_, Fin.ext rfl⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def]
-      exact c.isLt
+  · exact card_filter_lt_fin a
 
 private lemma isAltSeq_iff_rank {k : ℕ} (startPos : Bool) {g : Fin k → ℤ}
     (hg : ∀ i, g i ≠ 0) :
@@ -522,31 +531,26 @@ private lemma isAltSeq_iff_rank {k : ℕ} (startPos : Bool) {g : Fin k → ℤ}
   rw [isAltSeq_iff]
   constructor
   · rintro ⟨_, e, hmono, hsgn⟩
-    refine ⟨fun i j hij heq => ?_, fun i => ?_⟩
-    · have hne : e.symm i ≠ e.symm j := fun h => hij (e.symm.injective h)
+    have hinj_ne : ∀ i j : Fin k, i ≠ j → (g i).natAbs ≠ (g j).natAbs := by
+      intro i j hij heq
+      have hne : e.symm i ≠ e.symm j := fun h => hij (e.symm.injective h)
       rcases lt_or_gt_of_ne hne with h | h
-      · have hlt := hmono _ _ h; simp only [e.apply_symm_apply] at hlt
+      · have hlt := hmono _ _ h
+        simp only [e.apply_symm_apply] at hlt
         exact Nat.ne_of_lt hlt heq
-      · have hlt := hmono _ _ h; simp only [e.apply_symm_apply] at hlt
+      · have hlt := hmono _ _ h
+        simp only [e.apply_symm_apply] at hlt
         exact Nat.ne_of_lt hlt heq.symm
-    · have hinj : Function.Injective (fun j : Fin k => (g j).natAbs) := by
-        intro a b hab
-        by_contra hne
-        have hne' : e.symm a ≠ e.symm b := fun h => hne (e.symm.injective h)
-        rcases lt_or_gt_of_ne hne' with h | h
-        · have hlt := hmono _ _ h; simp only [e.apply_symm_apply] at hlt
-          exact Nat.ne_of_lt hlt hab
-        · have hlt := hmono _ _ h; simp only [e.apply_symm_apply] at hlt
-          exact Nat.ne_of_lt hlt hab.symm
-      have hcard := card_filter_lt_of_orderIso hinj e hmono (e.symm i)
-      simp only [e.apply_symm_apply] at hcard
-      rw [hcard]
-      simpa [altSign] using hsgn (e.symm i)
+    have hinj : Function.Injective (fun j : Fin k => (g j).natAbs) := fun a b hab =>
+      by_contra fun hne => hinj_ne a b hne hab
+    refine ⟨hinj_ne, fun i => ?_⟩
+    have hcard := card_filter_lt_of_orderIso hinj e hmono (e.symm i)
+    simp only [e.apply_symm_apply] at hcard
+    rw [hcard]
+    simpa [altSign] using hsgn (e.symm i)
   · rintro ⟨hinj_ne, hrank⟩
-    have hinj : Function.Injective (fun j : Fin k => (g j).natAbs) := by
-      intro a b hab
-      by_contra hne
-      exact hinj_ne a b hne hab
+    have hinj : Function.Injective (fun j : Fin k => (g j).natAbs) := fun a b hab =>
+      by_contra fun hne => hinj_ne a b hne hab
     let e : Fin k ≃ Fin k := Tuple.sort fun j => (g j).natAbs
     have he : ∀ a b : Fin k, a < b → (g (e a)).natAbs < (g (e b)).natAbs :=
       (Tuple.monotone_sort fun j => (g j).natAbs).strictMono_of_injective (hinj.comp e.injective)
@@ -556,79 +560,88 @@ private lemma isAltSeq_iff_rank {k : ℕ} (startPos : Bool) {g : Fin k → ℤ}
     rw [hcard] at hr
     simpa [altSign] using hr
 
-private lemma card_succAbove_altBool_le_two :
-    ∀ {k : ℕ} (b : Fin (k + 1) → Bool),
-      (Finset.univ.filter fun t : Fin (k + 1) =>
-        ∀ j : Fin k, b (t.succAbove j) = altSign true j.val).card ≤ 2
-  | k, b => by
-    classical
-    let mism : Finset (Fin (k + 1)) :=
-      Finset.univ.filter fun t => b t ≠ altSign true t.val
-    by_cases hemp : mism = ∅
-    · have hall : ∀ t : Fin (k + 1), b t = altSign true t.val := by
-        intro t
-        by_contra hne
-        have hmem : t ∈ mism := Finset.mem_filter.2 ⟨Finset.mem_univ _, hne⟩
-        rw [hemp] at hmem
-        exact Finset.notMem_empty _ hmem
-      have hsub : (Finset.univ.filter fun t : Fin (k + 1) =>
-          ∀ j : Fin k, b (t.succAbove j) = altSign true j.val) ⊆ {Fin.last k} := by
-        intro t ht
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton] at ht ⊢
-        by_contra hne
-        have hlt : t.val < k := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ t.isLt) (Fin.val_ne_of_ne hne)
-        have hsucc : t.succAbove ⟨t.val, hlt⟩ = ⟨t.val + 1, by omega⟩ := by
-          rw [Fin.succAbove]
-          split_ifs with h
-          · exfalso; exact Nat.lt_irrefl _ h
-          · rfl
-        have heq1 := ht ⟨t.val, hlt⟩
-        rw [hsucc, hall ⟨t.val + 1, by omega⟩, altSign_succ] at heq1
-        cases altSign true t.val <;> simp at heq1
-      have hcard_le := Finset.card_le_card hsub
-      rw [Finset.card_singleton] at hcard_le
+private lemma succAbove_altSign_subset_min_pair {k : ℕ} (b : Fin (k + 1) → Bool)
+    (hne : (Finset.univ.filter fun t : Fin (k + 1) => b t ≠ altSign true t.val).Nonempty) :
+    let mism := Finset.univ.filter fun t : Fin (k + 1) => b t ≠ altSign true t.val
+    let m := mism.min' hne
+    let mPred : Fin (k + 1) := ⟨m.val - 1, by omega⟩
+    (Finset.univ.filter fun t : Fin (k + 1) =>
+      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val) ⊆ {m, mPred} := by
+  intro mism m mPred t ht
+  have hm_ne : b m ≠ altSign true m.val := (Finset.mem_filter.1 (Finset.min'_mem mism hne)).2
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+    Finset.mem_singleton] at ht ⊢
+  by_contra hnot
+  push Not at hnot
+  rcases lt_or_gt_of_ne hnot.1 with htm | hmt
+  · have ht1 : t.val + 1 < m.val := by
+      have hne2 : t.val ≠ mPred.val := fun heq => hnot.2 (Fin.ext heq)
+      have hm_eq : mPred.val = m.val - 1 := rfl
       omega
-    · have hne : mism.Nonempty := Finset.ne_empty_iff_nonempty.1 hemp
-      let m := mism.min' hne
-      have hm_mem : m ∈ mism := Finset.min'_mem mism hne
-      have hm_ne : b m ≠ altSign true m.val := (Finset.mem_filter.1 hm_mem).2
-      let mPred : Fin (k + 1) := ⟨m.val - 1, by omega⟩
-      have hsub : (Finset.univ.filter fun t : Fin (k + 1) =>
-          ∀ j : Fin k, b (t.succAbove j) = altSign true j.val) ⊆ {m, mPred} := by
-        intro t ht
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-          Finset.mem_singleton] at ht ⊢
-        by_contra hnot
-        push Not at hnot
-        rcases lt_or_gt_of_ne hnot.1 with htm | hmt
-        · have ht1 : t.val + 1 < m.val := by
-            have hne2 : t.val ≠ mPred.val := fun heq => hnot.2 (Fin.ext heq)
-            have hm_eq : mPred.val = m.val - 1 := rfl
-            omega
-          have hsucc : t.succAbove ⟨t.val, by omega⟩ = ⟨t.val + 1, by omega⟩ := by
-            rw [Fin.succAbove]
-            split_ifs with h
-            · exfalso; exact Nat.lt_irrefl _ h
-            · rfl
-          have heq1 := ht ⟨t.val, by omega⟩
-          rw [hsucc] at heq1
-          have hnot_mem : (⟨t.val + 1, by omega⟩ : Fin (k + 1)) ∉ mism := fun h =>
-            Nat.not_lt.2 (Finset.min'_le mism _ h) (by dsimp; omega)
-          have hb_succ : b ⟨t.val + 1, by omega⟩ = altSign true (t.val + 1) := by
-            by_contra hne_b
-            exact hnot_mem (Finset.mem_filter.2 ⟨Finset.mem_univ _, hne_b⟩)
-          rw [hb_succ, altSign_succ] at heq1
-          cases altSign true t.val <;> simp at heq1
-        · have hmk : m.val < k := lt_of_lt_of_le hmt (Nat.le_of_lt_succ t.isLt)
-          have hsucc : t.succAbove ⟨m.val, hmk⟩ = m := by
-            rw [Fin.succAbove]
-            split_ifs with h
-            · exact Fin.ext rfl
-            · exfalso; exact h hmt
-          have heq1 := ht ⟨m.val, hmk⟩
-          rw [hsucc] at heq1
-          exact hm_ne heq1
-      exact (Finset.card_le_card hsub).trans Finset.card_le_two
+    have hsucc : t.succAbove ⟨t.val, by omega⟩ = ⟨t.val + 1, by omega⟩ := by
+      rw [Fin.succAbove]
+      split_ifs with h
+      · exact absurd h (Nat.lt_irrefl _)
+      · rfl
+    have heq1 := ht ⟨t.val, by omega⟩
+    rw [hsucc] at heq1
+    have hnot_mem : (⟨t.val + 1, by omega⟩ : Fin (k + 1)) ∉ mism := fun h =>
+      Nat.not_lt.2 (Finset.min'_le mism _ h) (by dsimp; omega)
+    have hb_succ : b ⟨t.val + 1, by omega⟩ = altSign true (t.val + 1) := by
+      by_contra hne_b
+      exact hnot_mem (Finset.mem_filter.2 ⟨Finset.mem_univ _, hne_b⟩)
+    rw [hb_succ, altSign_succ] at heq1
+    cases altSign true t.val <;> simp at heq1
+  · have hmk : m.val < k := lt_of_lt_of_le hmt (Nat.le_of_lt_succ t.isLt)
+    have hsucc : t.succAbove ⟨m.val, hmk⟩ = m := by
+      rw [Fin.succAbove]
+      split_ifs with h
+      · exact Fin.ext rfl
+      · exact absurd hmt h
+    have heq1 := ht ⟨m.val, hmk⟩
+    rw [hsucc] at heq1
+    exact hm_ne heq1
+
+private lemma succAbove_altSign_eq_last_of_all {k : ℕ} (b : Fin (k + 1) → Bool)
+    (hall : ∀ t : Fin (k + 1), b t = altSign true t.val) :
+    (Finset.univ.filter fun t : Fin (k + 1) =>
+      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val) = {Fin.last k} := by
+  ext t
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+  constructor
+  · intro ht
+    by_contra hne
+    have hlt : t.val < k := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ t.isLt) (Fin.val_ne_of_ne hne)
+    have hsucc : t.succAbove ⟨t.val, hlt⟩ = ⟨t.val + 1, by omega⟩ := by
+      rw [Fin.succAbove]
+      split_ifs with h
+      · exact absurd h (Nat.lt_irrefl _)
+      · rfl
+    have heq1 := ht ⟨t.val, hlt⟩
+    rw [hsucc, hall ⟨t.val + 1, by omega⟩, altSign_succ] at heq1
+    cases altSign true t.val <;> simp at heq1
+  · rintro rfl j
+    rw [Fin.succAbove_last, hall j.castSucc]
+    rfl
+
+private lemma card_succAbove_altBool_le_two {k : ℕ} (b : Fin (k + 1) → Bool) :
+    (Finset.univ.filter fun t : Fin (k + 1) =>
+      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val).card ≤ 2 := by
+  classical
+  let mism : Finset (Fin (k + 1)) :=
+    Finset.univ.filter fun t => b t ≠ altSign true t.val
+  by_cases hemp : mism = ∅
+  · have hall : ∀ t : Fin (k + 1), b t = altSign true t.val := by
+      intro t
+      by_contra hne
+      have hmem : t ∈ mism := Finset.mem_filter.2 ⟨Finset.mem_univ _, hne⟩
+      rw [hemp] at hmem
+      exact Finset.notMem_empty _ hmem
+    rw [succAbove_altSign_eq_last_of_all b hall, Finset.card_singleton]
+    omega
+  · exact (Finset.card_le_card
+      (succAbove_altSign_subset_min_pair b (Finset.ne_empty_iff_nonempty.1 hemp))).trans
+      Finset.card_le_two
 
 private lemma card_filter_natAbs_lt_succAbove {m : ℕ} {g : Fin (m + 1) → ℤ}
     {e : Fin (m + 1) ≃ Fin (m + 1)}
@@ -674,20 +687,16 @@ private lemma card_filter_natAbs_lt_succAbove {m : ℕ} {g : Fin (m + 1) → ℤ
       · have hj'_eq := hf_spec q'
         rw [hq', e.symm_apply_apply] at hj'_eq
         exact Fin.succAbove_right_injective hj'_eq
-  · rw [← Fintype.card_fin j.val, ← Finset.card_univ]
-    refine Finset.card_bij
-        (fun (j' : Fin m) (hj' : j' ∈ Finset.univ.filter fun x : Fin m => x < j) =>
-          (⟨j'.val, (Finset.mem_filter.1 hj').2⟩ : Fin j.val)) ?_ ?_ ?_
-    · intro _ _; exact Finset.mem_univ _
-    · intro _ _ _ _ h; exact Fin.ext (congrArg (@Fin.val j.val) h)
-    · intro c _
-      refine ⟨⟨c.val, c.isLt.trans j.isLt⟩, ?_, Fin.ext rfl⟩
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def]
-      exact c.isLt
+  · exact card_filter_lt_fin j
 
-/-- For any integer sequence `g : Fin (m + 1) → ℤ`, at most `2` single-entry deletions
-are `(+)`-alternating. -/
-theorem card_succAbove_IsAltSeq_le_two {m : ℕ} (g : Fin (m + 1) → ℤ)
+private lemma strictMono_sort_natAbs {k : ℕ} {g : Fin k → ℤ}
+    (hinj : Function.Injective (fun i : Fin k => (g i).natAbs)) :
+    let e : Fin k ≃ Fin k := Tuple.sort fun i => (g i).natAbs
+    ∀ a b : Fin k, a < b → (g (e a)).natAbs < (g (e b)).natAbs :=
+  (Tuple.monotone_sort fun i => (g i).natAbs).strictMono_of_injective
+    (hinj.comp (Tuple.sort fun i => (g i).natAbs).injective)
+
+private lemma card_succAbove_IsAltSeq_le_two {m : ℕ} (g : Fin (m + 1) → ℤ)
     [DecidablePred fun r : Fin (m + 1) => IsAltSeq true (g ∘ r.succAbove)] :
     (Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (g ∘ r.succAbove)).card ≤ 2 := by
   classical
@@ -708,20 +717,8 @@ theorem card_succAbove_IsAltSeq_le_two {m : ℕ} (g : Fin (m + 1) → ℤ)
       exact hnz rfl
     exact (Finset.card_le_card hsub).trans (by simp)
   by_contra hgt
-  have h3 : 2 < S.card := Nat.lt_of_not_ge hgt
-  obtain ⟨r₁, hr₁, r₂, hr₂, r₃, hr₃, h12, h13, h23⟩ :
-      ∃ r₁ ∈ S, ∃ r₂ ∈ S, ∃ r₃ ∈ S, r₁ ≠ r₂ ∧ r₁ ≠ r₃ ∧ r₂ ≠ r₃ := by
-    obtain ⟨r₁, hr₁⟩ := Finset.card_pos.1 (by omega : 0 < S.card)
-    have hS1 : 1 < (S.erase r₁).card := by rw [Finset.card_erase_of_mem hr₁]; omega
-    obtain ⟨r₂, hr₂e⟩ := Finset.card_pos.1 (by omega : 0 < (S.erase r₁).card)
-    have hr₂ := Finset.mem_of_mem_erase hr₂e
-    have h12 : r₁ ≠ r₂ := (Finset.ne_of_mem_erase hr₂e).symm
-    have hS2 : 0 < ((S.erase r₁).erase r₂).card := by rw [Finset.card_erase_of_mem hr₂e]; omega
-    obtain ⟨r₃, hr₃e⟩ := Finset.card_pos.1 hS2
-    have h23 : r₂ ≠ r₃ := (Finset.ne_of_mem_erase hr₃e).symm
-    have hr₃e1 := Finset.mem_of_mem_erase hr₃e
-    have h13 : r₁ ≠ r₃ := (Finset.ne_of_mem_erase hr₃e1).symm
-    exact ⟨r₁, hr₁, r₂, hr₂, r₃, Finset.mem_of_mem_erase hr₃e1, h12, h13, h23⟩
+  obtain ⟨r₁, hr₁, r₂, hr₂, r₃, hr₃, h12, h13, h23⟩ :=
+    Finset.two_lt_card.1 (Nat.lt_of_not_ge hgt)
   have hinj : Function.Injective (fun i : Fin (m + 1) => (g i).natAbs) := by
     intro i j hij
     by_contra hne
@@ -730,9 +727,7 @@ theorem card_succAbove_IsAltSeq_le_two {m : ℕ} (g : Fin (m + 1) → ℤ)
       · exact ⟨r₁, by simp, h1⟩
       · by_cases h2 : r₂ ≠ i ∧ r₂ ≠ j
         · exact ⟨r₂, by simp, h2⟩
-        · refine ⟨r₃, by simp, ?_⟩
-          by_contra h3'
-          omega
+        · exact ⟨r₃, by simp, by by_contra h3'; omega⟩
     obtain ⟨r, hr_in, hri, hrj⟩ := hex
     have hrS : r ∈ S := by
       rcases Finset.mem_insert.1 hr_in with rfl | hr_in
@@ -750,49 +745,97 @@ theorem card_succAbove_IsAltSeq_le_two {m : ℕ} (g : Fin (m + 1) → ℤ)
     simp only [hi', hj'] at this
     exact this hij
   let e : Fin (m + 1) ≃ Fin (m + 1) := Tuple.sort fun j => (g j).natAbs
-  have he : ∀ a b : Fin (m + 1), a < b → (g (e a)).natAbs < (g (e b)).natAbs :=
-    (Tuple.monotone_sort fun j => (g j).natAbs).strictMono_of_injective (hinj.comp e.injective)
+  have he := strictMono_sort_natAbs hinj
   let b : Fin (m + 1) → Bool := fun t => decide (0 < g (e t))
   let T := Finset.univ.filter fun t : Fin (m + 1) =>
     ∀ j : Fin m, b (t.succAbove j) = altSign true j.val
   have hS_le : S.card ≤ T.card := by
-    refine Finset.card_le_card_of_injOn (fun r => e.symm r) ?_ ?_
-    · intro r hr
-      simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hr
-      simp only [T, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
-      have halt := (isAltSeq_iff_rank true fun q => hg (r.succAbove q)).1 hr |>.2
-      intro j
-      set t := e.symm r
-      have hne_rt : e (t.succAbove j) ≠ r := by
-        intro heq
-        have : t.succAbove j = t := by rw [← e.symm_apply_apply (t.succAbove j), heq]
-        exact t.succAbove_ne j this
-      obtain ⟨q, hq⟩ := Fin.exists_succAbove_eq hne_rt
-      have hrank := halt q
-      rw [card_filter_natAbs_lt_succAbove he r q j hq] at hrank
-      simpa [b, hq] using hrank
-    · intro r₁ _ r₂ _ h
-      exact e.symm.injective h
+    refine Finset.card_le_card_of_injOn (fun r => e.symm r) ?_ fun _ _ _ _ h => e.symm.injective h
+    intro r hr
+    simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hr
+    simp only [T, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and]
+    have halt := (isAltSeq_iff_rank true fun q => hg (r.succAbove q)).1 hr |>.2
+    intro j
+    set t := e.symm r
+    have hne_rt : e (t.succAbove j) ≠ r := fun heq =>
+      t.succAbove_ne j (by rw [← e.symm_apply_apply (t.succAbove j), heq])
+    obtain ⟨q, hq⟩ := Fin.exists_succAbove_eq hne_rt
+    have hrank := halt q
+    rw [card_filter_natAbs_lt_succAbove he r q j hq] at hrank
+    simpa [b, hq] using hrank
   exact hgt (hS_le.trans (card_succAbove_altBool_le_two b))
 
-private lemma IsAltSeq_neg {k : ℕ} (startPos : Bool) (g : Fin k → ℤ) :
-    IsAltSeq (!startPos) (fun i => -g i) ↔ IsAltSeq startPos g := by
-  have haux : ∀ (b : Bool) (h : Fin k → ℤ),
-      IsAltSeq b h → IsAltSeq (!b) (fun i => -h i) := by
-    intro b h hAlt
-    rw [isAltSeq_iff] at hAlt ⊢
-    rcases hAlt with ⟨hne, e, hmono, halt⟩
-    refine ⟨fun i => neg_ne_zero.mpr (hne i), e,
-      fun a c hac => by simpa only [Int.natAbs_neg] using hmono a c hac, fun a => ?_⟩
-    have ha := hne (e a)
-    have hdec : decide (0 < -h (e a)) = !(decide (0 < h (e a))) := by
-      by_cases hp : 0 < h (e a)
-      · rw [decide_eq_true hp, decide_eq_false (by omega)]; rfl
-      · rw [decide_eq_false hp, decide_eq_true (by omega)]; rfl
-    rw [hdec, halt a]
-    split_ifs <;> simp
-  exact ⟨fun h => by simpa only [Bool.not_not, neg_neg] using haux (!startPos) (fun i => -g i) h,
-    haux startPos g⟩
+private lemma card_mod_two_eq_zero_of_subset_pair_iff {α : Type*} [DecidableEq α]
+    {S : Finset α} {a b : α} (hab : a ≠ b) (hsub : S ⊆ {a, b}) (hiff : a ∈ S ↔ b ∈ S) :
+    S.card % 2 = 0 := by
+  by_cases ha : a ∈ S
+  · have hSeq : S = {a, b} := Finset.Subset.antisymm hsub fun x hx => by
+      rcases Finset.mem_insert.1 hx with rfl | hx
+      · exact ha
+      · rw [Finset.mem_singleton.1 hx]
+        exact hiff.1 ha
+    rw [hSeq, Finset.card_pair hab]
+  · have hSeq : S = ∅ := by
+      rw [Finset.eq_empty_iff_forall_notMem]
+      intro x hx
+      rcases Finset.mem_insert.1 (hsub hx) with rfl | hx'
+      · exact ha hx
+      · rw [Finset.mem_singleton.1 hx'] at hx
+        exact ha (hiff.2 hx)
+    rw [hSeq, Finset.card_empty]
+
+private lemma card_succAbove_altSign_mod_two_of_min_zero {k : ℕ} (b : Fin (k + 1) → Bool)
+    (hb0 : b 0 = false) :
+    (Finset.univ.filter fun t : Fin (k + 1) =>
+      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val).card % 2 =
+      (if ∀ t : Fin (k + 1), b t = altSign false t.val then 1 else 0) % 2 := by
+  classical
+  let S : Finset (Fin (k + 1)) :=
+    Finset.univ.filter fun t : Fin (k + 1) =>
+      ∀ j : Fin k, b (t.succAbove j) = altSign true j.val
+  change S.card % 2 = _
+  have hsub : S ⊆ {0} := by
+    intro t ht
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
+    simp only [Finset.mem_singleton]
+    by_contra hne0
+    have hpos : 0 < t.val := Nat.pos_of_ne_zero fun h => hne0 (Fin.ext h)
+    cases k with
+    | zero => omega
+    | succ k' =>
+      have h0 := ht 0
+      have hs0 : t.succAbove (0 : Fin (k' + 1)) = 0 := by
+        rw [Fin.succAbove]
+        split_ifs with h
+        · rfl
+        · exact absurd hpos h
+      rw [hs0, hb0] at h0
+      simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte, Bool.false_eq_true] at h0
+  have h0_iff : (0 : Fin (k + 1)) ∈ S ↔ ∀ t : Fin (k + 1), b t = altSign false t.val := by
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
+    constructor
+    · intro h0 t
+      refine Fin.cases ?_ (fun j => ?_) t
+      · simp only [hb0, Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte]
+      · have hj := h0 j
+        rw [Fin.succAbove_zero] at hj
+        rw [hj, Fin.val_succ, altSign_succ]
+        simp only [altSign]
+        split_ifs <;> rfl
+    · intro hf j
+      rw [Fin.succAbove_zero, hf j.succ, Fin.val_succ, altSign_succ]
+      simp only [altSign]
+      split_ifs <;> rfl
+  by_cases hf : ∀ t : Fin (k + 1), b t = altSign false t.val
+  · have hSeq : S = {0} := Finset.Subset.antisymm hsub
+      (Finset.singleton_subset_iff.2 (h0_iff.2 hf))
+    rw [hSeq, Finset.card_singleton]
+    split_ifs
+    rfl
+  · have hSeq : S = ∅ := Finset.eq_empty_iff_forall_notMem.2 fun t ht =>
+      hf (h0_iff.1 ((Finset.mem_singleton.1 (hsub ht)) ▸ ht))
+    rw [hSeq, Finset.card_empty]
+    simp only [hf, ↓reduceIte]
 
 private lemma card_succAbove_altSign_mod_two {k : ℕ} (b : Fin (k + 1) → Bool) :
     (Finset.univ.filter fun t : Fin (k + 1) =>
@@ -813,92 +856,28 @@ private lemma card_succAbove_altSign_mod_two {k : ℕ} (b : Fin (k + 1) → Bool
       have hmem : t ∈ mism := Finset.mem_filter.2 ⟨Finset.mem_univ _, hne⟩
       rw [hemp] at hmem
       exact Finset.notMem_empty _ hmem
-    have hnotF : ¬ ∀ t : Fin (k + 1), b t = altSign false t.val := by
-      intro hf
+    have hnotF : ¬ ∀ t : Fin (k + 1), b t = altSign false t.val := fun hf => by
       have h0t := hall 0
       have h0f := hf 0
       simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte] at h0t h0f
       rw [h0t] at h0f
       cases h0f
-    have hSeq : S = {Fin.last k} := by
-      ext t
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-      constructor
-      · intro ht
-        by_contra hne
-        have hlt : t.val < k := Nat.lt_of_le_of_ne (Nat.le_of_lt_succ t.isLt)
-          (fun h => hne (Fin.ext h))
-        have hsucc : t.succAbove ⟨t.val, hlt⟩ = ⟨t.val + 1, by omega⟩ := by
-          rw [Fin.succAbove]
-          split_ifs with h
-          · exfalso; exact Nat.lt_irrefl _ h
-          · rfl
-        have heq1 := ht ⟨t.val, hlt⟩
-        rw [hsucc, hall ⟨t.val + 1, by omega⟩, altSign_succ] at heq1
-        cases altSign true t.val <;> simp at heq1
-      · rintro rfl j
-        rw [Fin.succAbove_last, hall j.castSucc]
-        rfl
-    rw [hSeq, Finset.card_singleton]
+    dsimp only [S]
+    rw [succAbove_altSign_eq_last_of_all b hall, Finset.card_singleton]
+    simp only [hnotF, ↓reduceIte]
     split_ifs
     rfl
   · have hne : mism.Nonempty := Finset.ne_empty_iff_nonempty.1 hemp
     let m := mism.min' hne
-    have hm_mem : m ∈ mism := Finset.min'_mem mism hne
-    have hm_ne : b m ≠ altSign true m.val := (Finset.mem_filter.1 hm_mem).2
+    have hm_ne : b m ≠ altSign true m.val := (Finset.mem_filter.1 (Finset.min'_mem mism hne)).2
     have hnotT : ¬ ∀ t : Fin (k + 1), b t = altSign true t.val := fun h => hm_ne (h m)
     by_cases hm0 : m.val = 0
-    · have hm_eq0 : m = 0 := Fin.ext hm0
-      have hb0 : b 0 = false := by
-        rw [hm_eq0] at hm_ne
+    · have hb0 : b 0 = false := by
+        rw [show m = 0 from Fin.ext hm0] at hm_ne
         simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte] at hm_ne
         exact Bool.eq_false_iff.2 hm_ne
-      have hsub : S ⊆ {0} := by
-        intro t ht
-        simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-        simp only [Finset.mem_singleton]
-        by_contra hne0
-        have hpos : 0 < t.val := Nat.pos_of_ne_zero fun h => hne0 (Fin.ext h)
-        cases k with
-        | zero => omega
-        | succ k' =>
-          have h0 := ht 0
-          have hs0 : t.succAbove (0 : Fin (k' + 1)) = 0 := by
-            rw [Fin.succAbove]
-            split_ifs with h
-            · rfl
-            · exfalso; exact h hpos
-          rw [hs0, hb0] at h0
-          simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte, Bool.false_eq_true] at h0
-      have h0_iff : (0 : Fin (k + 1)) ∈ S ↔ ∀ t : Fin (k + 1), b t = altSign false t.val := by
-        simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-        constructor
-        · intro h0 t
-          refine Fin.cases ?_ (fun j => ?_) t
-          · simp only [hb0, Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte]
-          · have hj := h0 j
-            rw [Fin.succAbove_zero] at hj
-            rw [hj, Fin.val_succ, altSign_succ]
-            simp only [altSign]
-            split_ifs <;> rfl
-        · intro hf j
-          rw [Fin.succAbove_zero, hf j.succ, Fin.val_succ, altSign_succ]
-          simp only [altSign]
-          split_ifs <;> rfl
-      by_cases hf : ∀ t : Fin (k + 1), b t = altSign false t.val
-      · have hSeq : S = {0} := Finset.Subset.antisymm hsub
-          (Finset.singleton_subset_iff.2 (h0_iff.2 hf))
-        rw [hSeq, Finset.card_singleton]
-        split_ifs
-        rfl
-      · have hSeq : S = ∅ := by
-          rw [Finset.eq_empty_iff_forall_notMem]
-          intro t ht
-          have h0 : t = 0 := Finset.mem_singleton.1 (hsub ht)
-          exact hf (h0_iff.1 (h0 ▸ ht))
-        rw [hSeq, Finset.card_empty]
-        split_ifs
-        rfl
+      simp only [hnotT, ↓reduceIte, zero_add]
+      exact card_succAbove_altSign_mod_two_of_min_zero b hb0
     · have hm_pos : 0 < m.val := Nat.pos_of_ne_zero hm0
       have hb0 : b 0 = true := by
         have h0_not : (0 : Fin (k + 1)) ∉ mism := fun h =>
@@ -906,8 +885,7 @@ private lemma card_succAbove_altSign_mod_two {k : ℕ} (b : Fin (k + 1) → Bool
         by_contra hne0
         exact h0_not (Finset.mem_filter.2 ⟨Finset.mem_univ _, by
           simpa only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte] using hne0⟩)
-      have hnotF : ¬ ∀ t : Fin (k + 1), b t = altSign false t.val := by
-        intro hf
+      have hnotF : ¬ ∀ t : Fin (k + 1), b t = altSign false t.val := fun hf => by
         have h0f := hf 0
         rw [hb0] at h0f
         simp only [Fin.val_zero, altSign, Nat.zero_mod, ↓reduceIte, Bool.true_eq_false] at h0f
@@ -916,55 +894,16 @@ private lemma card_succAbove_altSign_mod_two {k : ℕ} (b : Fin (k + 1) → Bool
         have := congrArg Fin.val h
         dsimp only [mPred] at this
         omega
-      have hsub : S ⊆ {m, mPred} := by
-        intro t ht
-        simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ht
-        simp only [Finset.mem_insert, Finset.mem_singleton]
-        by_contra hnot
-        push Not at hnot
-        rcases lt_or_gt_of_ne hnot.1 with htm | hmt
-        · have ht1 : t.val + 1 < m.val := by
-            have hne2 : t.val ≠ mPred.val := fun heq => hnot.2 (Fin.ext heq)
-            have hm_eq : mPred.val = m.val - 1 := rfl
-            omega
-          have hsucc : t.succAbove ⟨t.val, by omega⟩ = ⟨t.val + 1, by omega⟩ := by
-            rw [Fin.succAbove]
-            split_ifs with h
-            · exfalso; exact Nat.lt_irrefl _ h
-            · rfl
-          have heq1 := ht ⟨t.val, by omega⟩
-          rw [hsucc] at heq1
-          have hnot_mem : (⟨t.val + 1, by omega⟩ : Fin (k + 1)) ∉ mism := fun h =>
-            Nat.not_lt.2 (Finset.min'_le mism _ h) (by dsimp; omega)
-          have hb_succ : b ⟨t.val + 1, by omega⟩ = altSign true (t.val + 1) := by
-            by_contra hne_b
-            exact hnot_mem (Finset.mem_filter.2 ⟨Finset.mem_univ _, hne_b⟩)
-          rw [hb_succ, altSign_succ] at heq1
-          cases altSign true t.val <;> simp at heq1
-        · have hmk : m.val < k := lt_of_lt_of_le hmt (Nat.le_of_lt_succ t.isLt)
-          have hsucc : t.succAbove ⟨m.val, hmk⟩ = m := by
-            rw [Fin.succAbove]
-            split_ifs with h
-            · exact Fin.ext rfl
-            · exfalso; exact h hmt
-          have heq1 := ht ⟨m.val, hmk⟩
-          rw [hsucc] at heq1
-          exact hm_ne heq1
       have hbm_eq : ∀ j : Fin k, b (m.succAbove j) = b (mPred.succAbove j) := by
         intro j
         by_cases hlt : j.val < m.val - 1
-        · have h1 : j.castSucc < m := by simp only [Fin.lt_def, Fin.val_castSucc]; omega
-          have h2 : j.castSucc < mPred := by
-            simp only [Fin.lt_def, Fin.val_castSucc, mPred]; omega
-          rw [Fin.succAbove_of_castSucc_lt _ _ h1, Fin.succAbove_of_castSucc_lt _ _ h2]
+        · rw [Fin.succAbove_of_castSucc_lt _ _ (by simp [Fin.lt_def]; omega),
+            Fin.succAbove_of_castSucc_lt _ _ (by simp [Fin.lt_def, mPred]; omega)]
         · by_cases heq : j.val = m.val - 1
-          · have h1 : j.castSucc < m := by simp only [Fin.lt_def, Fin.val_castSucc]; omega
-            have h2 : mPred ≤ j.castSucc := by
-              simp only [Fin.le_def, Fin.val_castSucc, mPred]; omega
-            rw [Fin.succAbove_of_castSucc_lt _ _ h1, Fin.succAbove_of_le_castSucc _ _ h2]
-            have hc_eq : j.castSucc = mPred := Fin.ext heq
-            have hs_eq : j.succ = m := Fin.ext (by simp only [Fin.val_succ]; omega)
-            rw [hc_eq, hs_eq]
+          · rw [Fin.succAbove_of_castSucc_lt _ _ (by simp [Fin.lt_def]; omega),
+              Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def, mPred]; omega),
+              show j.castSucc = mPred from Fin.ext heq,
+              show j.succ = m from Fin.ext (by simp; omega)]
             have hmp_not : mPred ∉ mism := fun h =>
               Nat.not_lt.2 (Finset.min'_le mism _ h) (by dsimp [mPred]; omega)
             have hbmp : b mPred = altSign true mPred.val := by
@@ -976,31 +915,87 @@ private lemma card_succAbove_altSign_mod_two {k : ℕ} (b : Fin (k + 1) → Bool
               rw [hms] at hm_ne
               cases hbv : b m <;> cases hav : altSign true mPred.val <;> simp_all
             rw [hbmp, hbm]
-          · have h1 : m ≤ j.castSucc := by simp only [Fin.le_def, Fin.val_castSucc]; omega
-            have h2 : mPred ≤ j.castSucc := by
-              simp only [Fin.le_def, Fin.val_castSucc, mPred]; omega
-            rw [Fin.succAbove_of_le_castSucc _ _ h1, Fin.succAbove_of_le_castSucc _ _ h2]
-      have hiff_mp : m ∈ S ↔ mPred ∈ S := by
-        simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun h j => by rw [← hbm_eq j]; exact h j,
-          fun h j => by rw [hbm_eq j]; exact h j⟩
-      split_ifs
-      simp only [add_zero, Nat.zero_mod]
-      by_cases hmS : m ∈ S
-      · have hSeq : S = {m, mPred} := Finset.Subset.antisymm hsub (by
-          intro x hx
-          rcases Finset.mem_insert.1 hx with rfl | hx
-          · exact hmS
-          · rw [Finset.mem_singleton.1 hx]; exact hiff_mp.1 hmS)
-        rw [hSeq, Finset.card_pair hne_mp]
-      · have hSeq : S = ∅ := by
-          rw [Finset.eq_empty_iff_forall_notMem]
-          intro x hx
-          rcases Finset.mem_insert.1 (hsub hx) with rfl | hx'
-          · exact hmS hx
-          · rw [Finset.mem_singleton.1 hx'] at hx
-            exact hmS (hiff_mp.2 hx)
-        rw [hSeq, Finset.card_empty]
+          · rw [Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def]; omega),
+              Fin.succAbove_of_le_castSucc _ _ (by simp [Fin.le_def, mPred]; omega)]
+      simp only [hnotT, hnotF, ↓reduceIte, add_zero, Nat.zero_mod]
+      exact card_mod_two_eq_zero_of_subset_pair_iff hne_mp
+        (succAbove_altSign_subset_min_pair b hne)
+        (by
+          simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
+          exact ⟨fun h j => by rw [← hbm_eq j]; exact h j,
+            fun h j => by rw [hbm_eq j]; exact h j⟩)
+
+private lemma card_succAbove_IsAltSeq_mod_two_of_not_inj {m : ℕ} (f : Fin (m + 1) → ℤ)
+    (hnocomp : ∀ i j, f i + f j ≠ 0)
+    (hinj : ¬ Function.Injective (fun i : Fin (m + 1) => (f i).natAbs)) :
+    letI := Classical.decPred fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
+    (Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)).card % 2 = 0 := by
+  classical
+  have hne : ∀ i, f i ≠ 0 := fun i h => hnocomp i i (by simp [h])
+  have hex : ∃ u v : Fin (m + 1), u ≠ v ∧ (f u).natAbs = (f v).natAbs := by
+    by_contra h
+    push Not at h
+    exact hinj fun u v huv => by_contra fun hne_uv => h u v hne_uv huv
+  obtain ⟨u, v, huv, habs⟩ := hex
+  have hfeq : f u = f v := by
+    have hnc := hnocomp u v
+    have := Int.natAbs_eq_natAbs_iff.1 habs
+    omega
+  let S := Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
+  change S.card % 2 = 0
+  have hsub : S ⊆ {u, v} := by
+    intro r hr
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hr
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    by_contra hnot_r
+    push Not at hnot_r
+    obtain ⟨iu, hiu⟩ := Fin.exists_succAbove_eq (Ne.symm hnot_r.1)
+    obtain ⟨iv, hiv⟩ := Fin.exists_succAbove_eq (Ne.symm hnot_r.2)
+    have hne_i : iu ≠ iv := fun h => huv (by rw [← hiu, ← hiv, h])
+    have hinj_r := ((isAltSeq_iff_rank true fun q => hne (r.succAbove q)).1 hr).1
+    exact hinj_r iu iv hne_i (by simpa only [Function.comp_apply, hiu, hiv] using habs)
+  have hcomp_equiv : ∀ (g : Fin m → ℤ) (σ : Fin m ≃ Fin m),
+      IsAltSeq true (g ∘ σ) ↔ IsAltSeq true g := by
+    intro g σ
+    constructor <;> intro hAlt <;> rw [isAltSeq_iff] at hAlt ⊢
+    · rcases hAlt with ⟨hgn, e, hmono, halt⟩
+      refine ⟨fun i => by
+          simpa only [Function.comp_apply, σ.apply_symm_apply] using hgn (σ.symm i),
+        e.trans σ, fun a c hac => hmono a c hac, fun a => halt a⟩
+    · rcases hAlt with ⟨hgn, e, hmono, halt⟩
+      refine ⟨fun i => hgn (σ i), e.trans σ.symm,
+        fun a c hac => by simpa only [Function.comp_apply, Equiv.trans_apply,
+          σ.apply_symm_apply] using hmono a c hac,
+        fun a => by simpa only [Function.comp_apply, Equiv.trans_apply,
+          σ.apply_symm_apply] using halt a⟩
+  let τ : Equiv.Perm (Fin (m + 1)) := Equiv.swap u v
+  have hτf : ∀ x, f (τ x) = f x := by
+    intro x
+    by_cases hxu : x = u
+    · subst hxu
+      simp only [τ, Equiv.swap_apply_left]
+      exact hfeq.symm
+    · by_cases hxv : x = v
+      · subst hxv
+        simp only [τ, Equiv.swap_apply_right]
+        exact hfeq
+      · simp only [τ, Equiv.swap_apply_of_ne_of_ne hxu hxv]
+  have hmem_v (q : Fin m) : ∃ j : Fin m, v.succAbove j = τ (u.succAbove q) :=
+    Fin.exists_succAbove_eq fun h =>
+      u.succAbove_ne q (τ.injective (by rw [h]; simp [τ]))
+  let σfun : Fin m → Fin m := fun q => (hmem_v q).choose
+  have hσ_spec (q : Fin m) : v.succAbove (σfun q) = τ (u.succAbove q) :=
+    (hmem_v q).choose_spec
+  have hσ_inj : Function.Injective σfun := fun q₁ q₂ h =>
+    Fin.succAbove_right_injective (τ.injective (by rw [← hσ_spec q₁, ← hσ_spec q₂, h]))
+  let σ : Fin m ≃ Fin m := Equiv.ofBijective σfun (Finite.injective_iff_bijective.1 hσ_inj)
+  have hfun_eq : (f ∘ v.succAbove) ∘ σ = f ∘ u.succAbove := by
+    funext q
+    change f (v.succAbove (σfun q)) = f (u.succAbove q)
+    rw [hσ_spec q, hτf]
+  exact card_mod_two_eq_zero_of_subset_pair_iff huv hsub (by
+    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
+    rw [← hfun_eq, hcomp_equiv])
 
 private lemma card_succAbove_IsAltSeq_mod_two {m : ℕ} (f : Fin (m + 1) → ℤ)
     (hnocomp : ∀ i j, f i + f j ≠ 0) :
@@ -1013,8 +1008,7 @@ private lemma card_succAbove_IsAltSeq_mod_two {m : ℕ} (f : Fin (m + 1) → ℤ
   have hne : ∀ i, f i ≠ 0 := fun i h => hnocomp i i (by simp [h])
   by_cases hinj : Function.Injective (fun i : Fin (m + 1) => (f i).natAbs)
   · let e : Fin (m + 1) ≃ Fin (m + 1) := Tuple.sort fun i => (f i).natAbs
-    have he : ∀ a c : Fin (m + 1), a < c → (f (e a)).natAbs < (f (e c)).natAbs :=
-      (Tuple.monotone_sort fun i => (f i).natAbs).strictMono_of_injective (hinj.comp e.injective)
+    have he := strictMono_sort_natAbs hinj
     let b : Fin (m + 1) → Bool := fun t => decide (0 < f (e t))
     have hfull_iff : ∀ s : Bool, IsAltSeq s f ↔ ∀ t : Fin (m + 1), b t = altSign s t.val := by
       intro s
@@ -1059,11 +1053,10 @@ private lemma card_succAbove_IsAltSeq_mod_two {m : ℕ} (f : Fin (m + 1) → ℤ
         (Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)).card =
         (Finset.univ.filter fun t : Fin (m + 1) =>
           ∀ j : Fin m, b (t.succAbove j) = altSign true j.val).card := by
-      refine Finset.card_bij (fun r _ => e.symm r) ?_ ?_ ?_
+      refine Finset.card_bij (fun r _ => e.symm r) ?_ (fun _ _ _ _ h => e.symm.injective h) ?_
       · intro r hr
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
         exact (hsub_iff r).1 hr
-      · intro r₁ _ r₂ _ h; exact e.symm.injective h
       · intro t ht
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ht
         refine ⟨e t, ?_, e.symm_apply_apply t⟩
@@ -1072,102 +1065,20 @@ private lemma card_succAbove_IsAltSeq_mod_two {m : ℕ} (f : Fin (m + 1) → ℤ
     rw [hcard_eq]
     simp only [hfull_iff true, hfull_iff false]
     exact card_succAbove_altSign_mod_two b
-  · have hnot : ∀ s : Bool, ¬ IsAltSeq s f := by
-      intro s hAlt
-      have hinj' := ((isAltSeq_iff_rank s hne).1 hAlt).1
-      exact hinj fun i j hij => by_contra fun hne_ij => hinj' i j hne_ij hij
+  · have hnot : ∀ s : Bool, ¬ IsAltSeq s f := fun s hAlt =>
+      hinj fun i j hij =>
+        by_contra fun hne_ij => ((isAltSeq_iff_rank s hne).1 hAlt).1 i j hne_ij hij
     simp only [hnot true, hnot false, ↓reduceIte, add_zero, Nat.zero_mod]
-    have hex : ∃ u v : Fin (m + 1), u ≠ v ∧ (f u).natAbs = (f v).natAbs := by
-      by_contra h
-      push Not at h
-      exact hinj fun u v huv => by_contra fun hne_uv => h u v hne_uv huv
-    obtain ⟨u, v, huv, habs⟩ := hex
-    have hfeq : f u = f v := by
-      have hnc := hnocomp u v
-      have := Int.natAbs_eq_natAbs_iff.1 habs
-      omega
-    let S := Finset.univ.filter fun r : Fin (m + 1) => IsAltSeq true (f ∘ r.succAbove)
-    change S.card % 2 = 0
-    have hsub : S ⊆ {u, v} := by
-      intro r hr
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hr
-      simp only [Finset.mem_insert, Finset.mem_singleton]
-      by_contra hnot_r
-      push Not at hnot_r
-      obtain ⟨iu, hiu⟩ := Fin.exists_succAbove_eq (Ne.symm hnot_r.1)
-      obtain ⟨iv, hiv⟩ := Fin.exists_succAbove_eq (Ne.symm hnot_r.2)
-      have hne_i : iu ≠ iv := fun h => huv (by rw [← hiu, ← hiv, h])
-      have hinj_r := ((isAltSeq_iff_rank true fun q => hne (r.succAbove q)).1 hr).1
-      exact hinj_r iu iv hne_i (by simpa only [Function.comp_apply, hiu, hiv] using habs)
-    have hcomp_equiv : ∀ (g : Fin m → ℤ) (σ : Fin m ≃ Fin m),
-        IsAltSeq true (g ∘ σ) ↔ IsAltSeq true g := by
-      intro g σ
-      constructor <;> intro hAlt <;> rw [isAltSeq_iff] at hAlt ⊢
-      · rcases hAlt with ⟨hgn, e, hmono, halt⟩
-        refine ⟨fun i => by
-            simpa only [Function.comp_apply, σ.apply_symm_apply] using hgn (σ.symm i),
-          e.trans σ, fun a c hac => hmono a c hac, fun a => halt a⟩
-      · rcases hAlt with ⟨hgn, e, hmono, halt⟩
-        refine ⟨fun i => hgn (σ i), e.trans σ.symm,
-          fun a c hac => by simpa only [Function.comp_apply, Equiv.trans_apply,
-            σ.apply_symm_apply] using hmono a c hac,
-          fun a => by simpa only [Function.comp_apply, Equiv.trans_apply,
-            σ.apply_symm_apply] using halt a⟩
-    let τ : Equiv.Perm (Fin (m + 1)) := Equiv.swap u v
-    have hτf : ∀ x, f (τ x) = f x := by
-      intro x
-      by_cases hxu : x = u
-      · subst hxu; simp only [τ, Equiv.swap_apply_left]; exact hfeq.symm
-      · by_cases hxv : x = v
-        · subst hxv; simp only [τ, Equiv.swap_apply_right]; exact hfeq
-        · simp only [τ, Equiv.swap_apply_of_ne_of_ne hxu hxv]
-    have hmem_v (q : Fin m) : ∃ j : Fin m, v.succAbove j = τ (u.succAbove q) :=
-      Fin.exists_succAbove_eq fun h =>
-        u.succAbove_ne q (τ.injective (by rw [h]; simp [τ]))
-    let σfun : Fin m → Fin m := fun q => (hmem_v q).choose
-    have hσ_spec (q : Fin m) : v.succAbove (σfun q) = τ (u.succAbove q) :=
-      (hmem_v q).choose_spec
-    have hσ_inj : Function.Injective σfun := fun q₁ q₂ h =>
-      Fin.succAbove_right_injective (τ.injective (by rw [← hσ_spec q₁, ← hσ_spec q₂, h]))
-    let σ : Fin m ≃ Fin m := Equiv.ofBijective σfun (Finite.injective_iff_bijective.1 hσ_inj)
-    have hfun_eq : (f ∘ v.succAbove) ∘ σ = f ∘ u.succAbove := by
-      funext q
-      change f (v.succAbove (σfun q)) = f (u.succAbove q)
-      rw [hσ_spec q, hτf]
-    have huv_iff : u ∈ S ↔ v ∈ S := by
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [← hfun_eq, hcomp_equiv]
-    by_cases huS : u ∈ S
-    · have hSeq : S = {u, v} := Finset.Subset.antisymm hsub (by
-        intro x hx
-        rcases Finset.mem_insert.1 hx with rfl | hx
-        · exact huS
-        · rw [Finset.mem_singleton.1 hx]; exact huv_iff.1 huS)
-      rw [hSeq, Finset.card_pair huv]
-    · have hSeq : S = ∅ := by
-        rw [Finset.eq_empty_iff_forall_notMem]
-        intro x hx
-        rcases Finset.mem_insert.1 (hsub hx) with rfl | hx'
-        · exact huS hx
-        · rw [Finset.mem_singleton.1 hx'] at hx
-          exact huS (huv_iff.2 hx)
-      rw [hSeq, Finset.card_empty]
+    exact card_succAbove_IsAltSeq_mod_two_of_not_inj f hnocomp hinj
 
 /-! ### Bit-level graph primitives and modular `PolyTime` proofs -/
 
 /-- Bit width of vertices in the dimensional flag graph for `inst`: `1 + b + n * b + n` where
 `n = inst.dim + 2` and `b = n.size`. -/
-def tuckerVertexWidth (inst : OctahedralTuckerInstance) : ℕ :=
+private def tuckerVertexWidth (inst : OctahedralTuckerInstance) : ℕ :=
   let n := inst.dim + 2
   let b := chunkBits n
   1 + b + n * b + n
-
-/-- Explicit formula for `tuckerVertexWidth inst` in terms of `inst.dim`. -/
-theorem tuckerVertexWidth_eq (inst : OctahedralTuckerInstance) :
-    tuckerVertexWidth inst =
-      1 + (inst.dim + 2).size + (inst.dim + 2) * (inst.dim + 2).size + (inst.dim + 2) := by
-  unfold tuckerVertexWidth chunkBits
-  rfl
 
 private def flagK (n : ℕ) (w : List Bool) : ℕ :=
   if w.headD false then binaryValue ((w.drop 1).take (chunkBits n)) else 1
@@ -1301,12 +1212,12 @@ private def tuckerFlagPortsBits (inst : OctahedralTuckerInstance) (w : List Bool
     ridgePorts ++ upPortList inst n k ps sgs
 
 /-- First neighbor function of the octahedral Tucker flag graph `G_Tucker`. -/
-def tuckerN₁ (p : OctahedralTuckerInstance × List Bool) : List Bool :=
+private def tuckerN₁ (p : OctahedralTuckerInstance × List Bool) : List Bool :=
   let ports := tuckerFlagPortsBits p.1 p.2
   if ports.length == 0 then p.2 else ports.getD 0 []
 
 /-- Second neighbor function of the octahedral Tucker flag graph `G_Tucker`. -/
-def tuckerN₂ (p : OctahedralTuckerInstance × List Bool) : List Bool :=
+private def tuckerN₂ (p : OctahedralTuckerInstance × List Bool) : List Bool :=
   let ports := tuckerFlagPortsBits p.1 p.2
   if decide (ports.length ≤ 1) then p.2 else ports.getD 1 []
 
@@ -1321,7 +1232,7 @@ private def tuckerCompPairs (inst : OctahedralTuckerInstance) (n k : ℕ)
 
 /-- Extract a `4 * (p.1.dim + 2)`-bit complementary pair from an odd-degree vertex of
 `G_Tucker`. -/
-def tuckerExtractSolution (p : OctahedralTuckerInstance × List Bool) : List Bool :=
+private def tuckerExtractSolution (p : OctahedralTuckerInstance × List Bool) : List Bool :=
   let inst := p.1
   let w := p.2
   let n := inst.dim + 2
@@ -1472,20 +1383,32 @@ private theorem labelSignBits_polyTime {α : Type} {enc : α ↪ List Bool}
   fun_prop
 
 @[local fun_prop]
+private theorem bitsHeadD_polyTime {α : Type} {enc : α ↪ List Bool}
+    {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) (d : Bool) :
+    ComputableInPolyTime (fun a => (w a).headD d) enc encBool := by
+  have heq : (fun a => (w a).headD d) = (fun a => (w a).getD 0 d) := by
+    funext a
+    cases w a <;> rfl
+  rw [heq]
+  fun_prop
+
+@[local fun_prop]
+private theorem listGetD_polyTime {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
+    {l : α → List β} {i : α → ℕ}
+    (hl : ComputableInPolyTime l enc (encList encB))
+    (hi : ComputableInPolyTime i enc encUnary) (d : β) :
+    ComputableInPolyTime (fun a => (l a).getD (i a) d) enc encB :=
+  ComputableInPolyTime.listGetDWithInput hl hi d
+
+@[local fun_prop]
 private theorem flagK_polyTime {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {w : α → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => flagK (n a) (w a)) enc encNat := by
   unfold flagK
-  have hhead : ComputableInPolyTime (fun a => (w a).headD false) enc encBool := by
-    have heq : (fun a => (w a).headD false) = (fun a => (w a).getD 0 false) := by
-      funext a; cases w a <;> rfl
-    rw [heq]; fun_prop
-  have hval : ComputableInPolyTime
-      (fun a => binaryValue (((w a).drop 1).take (chunkBits (n a)))) enc encNat :=
-    computableInPolyTime_binaryValue_comp (by fun_prop)
-  exact ComputableInPolyTime.ite hhead hval (ComputableInPolyTime.const 1)
+  exact ComputableInPolyTime.ite (by fun_prop)
+    (computableInPolyTime_binaryValue_comp (by fun_prop)) (ComputableInPolyTime.const 1)
 
 @[local fun_prop]
 private theorem flagPerm_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1494,19 +1417,14 @@ private theorem flagPerm_polyTime {α : Type} {enc : α ↪ List Bool}
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => flagPerm (n a) (w a)) enc (encList encNat) := by
   unfold flagPerm
-  have hhead : ComputableInPolyTime (fun a => (w a).headD false) enc encBool := by
-    have heq : (fun a => (w a).headD false) = (fun a => (w a).getD 0 false) := by
-      funext a; cases w a <;> rfl
-    rw [heq]; fun_prop
   have hmap : ComputableInPolyTime
       (fun a => (List.range (n a)).map fun i =>
         binaryValue (((w a).drop (1 + chunkBits (n a) + i * chunkBits (n a))).take
-          (chunkBits (n a)))) enc (encList encNat) := by
-    apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-    exact computableInPolyTime_binaryValue_comp (by fun_prop)
-  have hrep : ComputableInPolyTime (fun a => List.replicate (n a) 0) enc (encList encNat) :=
-    ComputableInPolyTime.replicate hn (ComputableInPolyTime.const 0)
-  exact ComputableInPolyTime.ite hhead hmap hrep
+          (chunkBits (n a)))) enc (encList encNat) :=
+    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
+      (computableInPolyTime_binaryValue_comp (by fun_prop))
+  exact ComputableInPolyTime.ite (by fun_prop) hmap
+    (ComputableInPolyTime.replicate hn (ComputableInPolyTime.const 0))
 
 @[local fun_prop]
 private theorem flagSigns_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1515,15 +1433,11 @@ private theorem flagSigns_polyTime {α : Type} {enc : α ↪ List Bool}
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => flagSigns (n a) (w a)) enc encBits := by
   unfold flagSigns
-  have hhead : ComputableInPolyTime (fun a => (w a).headD false) enc encBool := by
-    have heq : (fun a => (w a).headD false) = (fun a => (w a).getD 0 false) := by
-      funext a; cases w a <;> rfl
-    rw [heq]; fun_prop
   have helse : ComputableInPolyTime (fun a => [true] ++ List.replicate (n a - 1) false)
       enc encBits :=
     (ComputableInPolyTime.const [true]).bitsAppend
       ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop))
-  exact ComputableInPolyTime.ite hhead (by fun_prop) helse
+  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) helse
 
 @[local fun_prop]
 private theorem encodeFlagLists_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1664,15 +1578,8 @@ private theorem altSkipRank_polyTime {α : Type} {enc : α ↪ List Bool}
   have hfilt : ComputableInPolyTime
       (fun a => (List.range (k a)).filter fun j =>
         decide (j ≠ skip a) && decide ((mags a).getD j 0 < (mags a).getD (i a) 0))
-      enc (encList encUnary) := by
-    apply ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' hk)
-    have hm_j : ComputableInPolyTime (fun p : α × ℕ => (mags p.1).getD p.2 0)
-        (encProd enc encUnary) encUnary :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-    have hm_i : ComputableInPolyTime (fun p : α × ℕ => (mags p.1).getD (i p.1) 0)
-        (encProd enc encUnary) encUnary :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-    fun_prop
+      enc (encList encUnary) :=
+    ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' hk) (by fun_prop)
   fun_prop
 
 @[local fun_prop]
@@ -1740,34 +1647,18 @@ private theorem isValidFlagBits_polyTime {α : Type} {enc : α ↪ List Bool}
             decide ((flagPerm (n a) (w a)).getD j 0 ≠ (flagPerm (n a) (w a)).getD i 0)))
       enc encBool := by
     apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' hk)
-    have hp_i : ComputableInPolyTime (fun p : α × ℕ => (flagPerm (n p.1) (w p.1)).getD p.2 0)
-        (encProd enc encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
     have hmin : ComputableInPolyTime
         (fun p : α × ℕ => min (n p.1) ((flagPerm (n p.1) (w p.1)).getD p.2 0))
         (encProd enc encUnary) encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by fun_prop) hp_i
-    have hlt : ComputableInPolyTime
-        (fun p : α × ℕ =>
-          decide (min (n p.1) ((flagPerm (n p.1) (w p.1)).getD p.2 0) + 1 ≤
-            flagDim (n p.1) (w p.1)))
-        (encProd enc encUnary) encBool := by fun_prop
+      ComputableInPolyTime.binary_min_unary' (by fun_prop) (by fun_prop)
     have hallj : ComputableInPolyTime
         (fun p : α × ℕ =>
           (List.range p.2).all fun j =>
             decide ((flagPerm (n p.1) (w p.1)).getD j 0 ≠
               (flagPerm (n p.1) (w p.1)).getD p.2 0))
-        (encProd enc encUnary) encBool := by
-      apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-      have hp_j : ComputableInPolyTime
-          (fun q : (α × ℕ) × ℕ => (flagPerm (n q.1.1) (w q.1.1)).getD q.2 0)
-          (encProd (encProd enc encUnary) encUnary) encNat :=
-        ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-      have hp_i' : ComputableInPolyTime
-          (fun q : (α × ℕ) × ℕ => (flagPerm (n q.1.1) (w q.1.1)).getD q.1.2 0)
-          (encProd (encProd enc encUnary) encUnary) encNat :=
-        ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-      exact hp_j.decide_ne hp_i'
+        (encProd enc encUnary) encBool :=
+      ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
+        (ComputableInPolyTime.decide_ne (by fun_prop) (by fun_prop))
     fun_prop
   have hchk2 : ComputableInPolyTime
       (fun a =>
@@ -1775,40 +1666,18 @@ private theorem isValidFlagBits_polyTime {α : Type} {enc : α ↪ List Bool}
           if decide (i < flagDim (n a) (w a)) then true
           else decide ((flagPerm (n a) (w a)).getD i 0 = 0) &&
             !((flagSigns (n a) (w a)).getD i false))
-      enc encBool := by
-    apply ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' hn)
-    have hp_i : ComputableInPolyTime (fun p : α × ℕ => (flagPerm (n p.1) (w p.1)).getD p.2 0)
-        (encProd enc encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-    have heq0 : ComputableInPolyTime
-        (fun p : α × ℕ => decide ((flagPerm (n p.1) (w p.1)).getD p.2 0 = 0))
-        (encProd enc encUnary) encBool :=
-      hp_i.decide_eq' (ComputableInPolyTime.const 0)
-    have hs_i : ComputableInPolyTime
-        (fun p : α × ℕ => !((flagSigns (n p.1) (w p.1)).getD p.2 false))
-        (encProd enc encUnary) encBool := by fun_prop
-    have hfalse : ComputableInPolyTime
-        (fun p : α × ℕ =>
-          decide ((flagPerm (n p.1) (w p.1)).getD p.2 0 = 0) &&
-            !((flagSigns (n p.1) (w p.1)).getD p.2 false))
-        (encProd enc encUnary) encBool := by fun_prop
-    exact ComputableInPolyTime.ite (by fun_prop) (ComputableInPolyTime.const true) hfalse
-  have hlast : ComputableInPolyTime
-      (fun a => (flagSigns (n a) (w a)).getD (flagDim (n a) (w a) - 1) false)
-      enc encBool := by fun_prop
+      enc encBool :=
+    ComputableInPolyTime.allWithInput (ComputableInPolyTime.unary_range' hn)
+      (ComputableInPolyTime.ite (by fun_prop) (ComputableInPolyTime.const true)
+        (ComputableInPolyTime.bool_and'
+          (ComputableInPolyTime.decide_eq' (by fun_prop) (ComputableInPolyTime.const 0))
+          (by fun_prop)))
   have henc : ComputableInPolyTime
       (fun a =>
         w a == encodeFlagLists (n a) (flagDim (n a) (w a))
           (flagPerm (n a) (w a)) (flagSigns (n a) (w a)))
       enc encBool :=
     bitsBeq_polyTime hw (encodeFlagLists_polyTime hn hk hps hsgs)
-  have hlen : ComputableInPolyTime
-      (fun a => decide ((w a).length = 1 + chunkBits (n a) + n a * chunkBits (n a) + n a))
-      enc encBool := by fun_prop
-  have hk1 : ComputableInPolyTime
-      (fun a => decide (1 ≤ flagDim (n a) (w a))) enc encBool := by fun_prop
-  have hkn : ComputableInPolyTime
-      (fun a => decide (flagDim (n a) (w a) ≤ n a)) enc encBool := by fun_prop
   fun_prop
 
 @[local fun_prop]
@@ -1818,18 +1687,9 @@ private theorem swapInList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun a => swapInList (l a) (r a)) enc (encList encNat) := by
   unfold swapInList
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-  have hl_r1 : ComputableInPolyTime (fun p : α × ℕ => (l p.1).getD (r p.1 + 1) 0)
-      (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-  have hl_r : ComputableInPolyTime (fun p : α × ℕ => (l p.1).getD (r p.1) 0)
-      (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-  have hl_i : ComputableInPolyTime (fun p : α × ℕ => (l p.1).getD p.2 0)
-      (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-  exact ComputableInPolyTime.ite (by fun_prop) hl_r1
-    (ComputableInPolyTime.ite (by fun_prop) hl_r hl_i)
+  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
+    (ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
+      (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)))
 
 @[local fun_prop]
 private theorem flipBitAt_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1838,9 +1698,9 @@ private theorem flipBitAt_polyTime {α : Type} {enc : α ↪ List Bool}
     (hpos : ComputableInPolyTime pos enc encUnary) :
     ComputableInPolyTime (fun a => flipBitAt (sgs a) (pos a)) enc encBits := by
   unfold flipBitAt
-  apply ComputableInPolyTime.listToBits.comp
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
-  fun_prop
+  exact ComputableInPolyTime.listToBits.comp
+    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' (by fun_prop))
+      (by fun_prop))
 
 @[local fun_prop]
 private theorem downPermList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1850,13 +1710,8 @@ private theorem downPermList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hps : ComputableInPolyTime ps enc (encList encNat)) :
     ComputableInPolyTime (fun a => downPermList (n a) (k a) (ps a)) enc (encList encNat) := by
   unfold downPermList
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-  have hpi : ComputableInPolyTime (fun p : α × ℕ => (ps p.1).getD p.2 0)
-      (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-  have hcond : ComputableInPolyTime (fun p : α × ℕ => decide (p.2 < k p.1 - 1))
-      (encProd enc encUnary) encBool := by fun_prop
-  exact ComputableInPolyTime.ite hcond hpi (ComputableInPolyTime.const 0)
+  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
+    (ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (ComputableInPolyTime.const 0))
 
 @[local fun_prop]
 private theorem downSignList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1866,9 +1721,8 @@ private theorem downSignList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hsgs : ComputableInPolyTime sgs enc encBits) :
     ComputableInPolyTime (fun a => downSignList (n a) (k a) (sgs a)) enc encBits := by
   unfold downSignList
-  apply ComputableInPolyTime.listToBits.comp
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-  fun_prop
+  exact ComputableInPolyTime.listToBits.comp
+    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn) (by fun_prop))
 
 @[local fun_prop]
 private theorem upPermList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -1878,18 +1732,12 @@ private theorem upPermList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hps : ComputableInPolyTime ps enc (encList encNat)) :
     ComputableInPolyTime (fun a => upPermList (n a) (k a) (ps a)) enc (encList encNat) := by
   unfold upPermList
-  apply ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
-  have hpi : ComputableInPolyTime (fun p : α × ℕ => (ps p.1).getD p.2 0)
-      (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (by fun_prop) 0
-  have hk_bin : ComputableInPolyTime (fun p : α × ℕ => k p.1) (encProd enc encUnary) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (hk.comp (ComputableInPolyTime.fst enc encUnary))
-  have hcond1 : ComputableInPolyTime (fun p : α × ℕ => decide (p.2 < k p.1))
-      (encProd enc encUnary) encBool := by fun_prop
-  have hcond2 : ComputableInPolyTime (fun p : α × ℕ => p.2 == k p.1)
-      (encProd enc encUnary) encBool := by fun_prop
-  exact ComputableInPolyTime.ite hcond1 hpi
-    (ComputableInPolyTime.ite hcond2 hk_bin (ComputableInPolyTime.const 0))
+  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range' hn)
+    (ComputableInPolyTime.ite (by fun_prop) (by fun_prop)
+      (ComputableInPolyTime.ite (by fun_prop)
+        (ComputableInPolyTime.unary_to_binary.comp
+          (hk.comp (ComputableInPolyTime.fst enc encUnary)))
+        (ComputableInPolyTime.const 0)))
 
 @[local fun_prop]
 private theorem upSignList_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -2056,37 +1904,20 @@ private theorem tuckerFlagPortsBits_polyTime :
       (encProd encOctahedralTucker encBits) (encList encBits) := by fun_prop
   exact ComputableInPolyTime.ite (by fun_prop) (ComputableInPolyTime.const []) hboth
 
-theorem computableInPolyTime_tuckerVertexWidth :
+private theorem computableInPolyTime_tuckerVertexWidth :
     ComputableInPolyTime tuckerVertexWidth encOctahedralTucker encUnary := by
   unfold tuckerVertexWidth
   fun_prop
 
-theorem computableInPolyTime_tuckerN₁ :
+private theorem computableInPolyTime_tuckerN₁ :
     ComputableInPolyTime tuckerN₁ (encProd encOctahedralTucker encBits) encBits := by
   unfold tuckerN₁
-  have hports := tuckerFlagPortsBits_polyTime
-  have hzero : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool => (tuckerFlagPortsBits p.1 p.2).length == 0)
-      (encProd encOctahedralTucker encBits) encBool := by fun_prop
-  have hget : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool => (tuckerFlagPortsBits p.1 p.2).getD 0 [])
-      (encProd encOctahedralTucker encBits) encBits :=
-    ComputableInPolyTime.listGetDWithInput hports (ComputableInPolyTime.const 0) []
-  exact ComputableInPolyTime.ite hzero (by fun_prop) hget
+  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
 
-theorem computableInPolyTime_tuckerN₂ :
+private theorem computableInPolyTime_tuckerN₂ :
     ComputableInPolyTime tuckerN₂ (encProd encOctahedralTucker encBits) encBits := by
   unfold tuckerN₂
-  have hports := tuckerFlagPortsBits_polyTime
-  have hle1 : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool =>
-        decide ((tuckerFlagPortsBits p.1 p.2).length ≤ 1))
-      (encProd encOctahedralTucker encBits) encBool := by fun_prop
-  have hget : ComputableInPolyTime
-      (fun p : OctahedralTuckerInstance × List Bool => (tuckerFlagPortsBits p.1 p.2).getD 1 [])
-      (encProd encOctahedralTucker encBits) encBits :=
-    ComputableInPolyTime.listGetDWithInput hports (ComputableInPolyTime.const 1) []
-  exact ComputableInPolyTime.ite hle1 (by fun_prop) hget
+  exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
 
 @[local fun_prop]
 private theorem tuckerCompPairs_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -2103,10 +1934,6 @@ private theorem tuckerCompPairs_polyTime {α : Type} {enc : α ↪ List Bool}
   apply ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.unary_range' hk)
   have hfst : ComputableInPolyTime (fun q : α × ℕ => q.1) (encProd enc encUnary) enc :=
     ComputableInPolyTime.fst enc encUnary
-  have hmags := flagMags_polyTime (hinst.comp hfst) (hn.comp hfst) (hk.comp hfst)
-    (hps.comp hfst) (hsgs.comp hfst)
-  have hlsgs := flagLabSigns_polyTime (hinst.comp hfst) (hn.comp hfst) (hk.comp hfst)
-    (hps.comp hfst) (hsgs.comp hfst)
   have hfilt : ComputableInPolyTime
       (fun q : α × ℕ =>
         (List.range (k q.1)).filter fun b =>
@@ -2115,31 +1942,12 @@ private theorem tuckerCompPairs_polyTime {α : Type} {enc : α ↪ List Bool}
               (flagMags (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD b 0) &&
             ((flagLabSigns (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD q.2 false !=
               (flagLabSigns (inst q.1) (n q.1) (k q.1) (ps q.1) (sgs q.1)).getD b false))
-      (encProd enc encUnary) (encList encUnary) := by
-    apply ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' (hk.comp hfst))
-    have hqf := ComputableInPolyTime.fst (encProd enc encUnary) encUnary
-    have hm_a : ComputableInPolyTime
-        (fun r : (α × ℕ) × ℕ =>
-          (flagMags (inst r.1.1) (n r.1.1) (k r.1.1) (ps r.1.1) (sgs r.1.1)).getD r.1.2 0)
-        (encProd (encProd enc encUnary) encUnary) encUnary :=
-      ComputableInPolyTime.listGetDWithInput (hmags.comp hqf) (by fun_prop) 0
-    have hm_b : ComputableInPolyTime
-        (fun r : (α × ℕ) × ℕ =>
-          (flagMags (inst r.1.1) (n r.1.1) (k r.1.1) (ps r.1.1) (sgs r.1.1)).getD r.2 0)
-        (encProd (encProd enc encUnary) encUnary) encUnary :=
-      ComputableInPolyTime.listGetDWithInput (hmags.comp hqf) (by fun_prop) 0
-    have hl_a : ComputableInPolyTime
-        (fun r : (α × ℕ) × ℕ =>
-          (flagLabSigns (inst r.1.1) (n r.1.1) (k r.1.1) (ps r.1.1) (sgs r.1.1)).getD r.1.2 false)
-        (encProd (encProd enc encUnary) encUnary) encBool := by fun_prop
-    have hl_b : ComputableInPolyTime
-        (fun r : (α × ℕ) × ℕ =>
-          (flagLabSigns (inst r.1.1) (n r.1.1) (k r.1.1) (ps r.1.1) (sgs r.1.1)).getD r.2 false)
-        (encProd (encProd enc encUnary) encUnary) encBool := by fun_prop
-    fun_prop
+      (encProd enc encUnary) (encList encUnary) :=
+    ComputableInPolyTime.filterWithInput (ComputableInPolyTime.unary_range' (hk.comp hfst))
+      (by fun_prop)
   exact ComputableInPolyTime.mapWithInput hfilt (by fun_prop)
 
-theorem computableInPolyTime_tuckerExtractSolution :
+private theorem computableInPolyTime_tuckerExtractSolution :
     ComputableInPolyTime tuckerExtractSolution (encProd encOctahedralTucker encBits) encBits := by
   unfold tuckerExtractSolution
   obtain ⟨hinst, hn, hk, hps, hsgs⟩ := flagFields_polyTime
@@ -2321,7 +2129,7 @@ private lemma length_mem_tuckerFlagPortsBits (inst : OctahedralTuckerInstance)
             (lt_of_le_of_lt hkn hpow) hB i
       · simp at hv
 
-theorem length_tuckerN₁ : PreservesWidth tuckerVertexWidth tuckerN₁ := by
+private theorem length_tuckerN₁ : PreservesWidth tuckerVertexWidth tuckerN₁ := by
   intro inst w hw
   simp only [tuckerN₁]
   split_ifs with hz
@@ -2331,7 +2139,7 @@ theorem length_tuckerN₁ : PreservesWidth tuckerVertexWidth tuckerN₁ := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hpos, Option.getD_some]
     exact length_mem_tuckerFlagPortsBits inst (List.getElem_mem hpos)
 
-theorem length_tuckerN₂ : PreservesWidth tuckerVertexWidth tuckerN₂ := by
+private theorem length_tuckerN₂ : PreservesWidth tuckerVertexWidth tuckerN₂ := by
   intro inst w hw
   simp only [tuckerN₂]
   split_ifs with hle
@@ -2430,20 +2238,32 @@ private lemma flagDim_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n
   simp only [flagDim, flagK_encodeFlagLists hk1 hkn]
   omega
 
+private lemma encodeFlagLists_one (n : ℕ) (ps : List ℕ) (sgs : List Bool) :
+    encodeFlagLists n 1 ps sgs =
+      false :: List.replicate (chunkBits n + n * chunkBits n + n) false := by
+  unfold encodeFlagLists
+  dsimp only
+  simp only [show (1 == 1) = true from rfl, ↓reduceIte,
+    show 1 + chunkBits n + n * chunkBits n + n = (chunkBits n + n * chunkBits n + n) + 1 by omega,
+    List.replicate_succ]
+
+private lemma length_encodeFlagLists_chunks {n : ℕ} {ps : List ℕ}
+    (hps_lt : ∀ i < n, ps.getD i 0 ≤ n) :
+    ((List.range n).flatMap fun j => binaryWord (chunkBits n) (ps.getD j 0)).length =
+      n * chunkBits n := by
+  rw [length_flatMap_const _ (chunkBits n) _ fun j hj =>
+      length_binaryWord ((hps_lt j (List.mem_range.1 hj)).trans_lt (lt_two_pow_chunkBits n)),
+    List.length_range]
+
 private lemma flagPerm_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
     (ps : List ℕ) (hps_len : ps.length = n) (hps_lt : ∀ i < n, ps.getD i 0 ≤ n)
     (hps1 : k = 1 → ps = List.replicate n 0) (sgs : List Bool) :
     flagPerm n (encodeFlagLists n k ps sgs) = ps := by
   by_cases hk : k = 1
   · subst hk
-    have henc : encodeFlagLists n 1 ps sgs =
-        false :: List.replicate (chunkBits n + n * chunkBits n + n) false := by
-      unfold encodeFlagLists; dsimp only
-      simp only [show (1 == 1) = true from rfl, ↓reduceIte,
-        show 1 + chunkBits n + n * chunkBits n + n = (chunkBits n + n * chunkBits n + n) + 1
-          by omega, List.replicate_succ]
-    unfold flagPerm; dsimp only
-    rw [henc]
+    unfold flagPerm
+    dsimp only
+    rw [encodeFlagLists_one]
     simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
     exact (hps1 rfl).symm
   · unfold flagPerm encodeFlagLists
@@ -2457,12 +2277,11 @@ private lemma flagPerm_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ 
     simp only [List.getElem_map, List.getElem_range]
     set b := chunkBits n
     have hchunks_len :
-        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)).length = n * b := by
-      rw [length_flatMap_const _ b _ fun j hj =>
-          length_binaryWord ((hps_lt j (List.mem_range.1 hj)).trans_lt (lt_two_pow_chunkBits n)),
-        List.length_range]
+        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)).length = n * b :=
+      length_encodeFlagLists_chunks hps_lt
     have hpre_len : (true :: binaryWord b k).length = 1 + b := by
-      simp only [List.length_cons, length_binaryWord hk_pow]; omega
+      simp only [List.length_cons, length_binaryWord hk_pow]
+      omega
     have hdrop1 : ((true :: (binaryWord b k ++
         ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)) ++
         ((List.range n).map fun j => sgs.getD j false))).drop (1 + b + i * b)).take b =
@@ -2492,14 +2311,9 @@ private lemma flagSigns_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤
     flagSigns n (encodeFlagLists n k ps sgs) = sgs := by
   by_cases hk : k = 1
   · subst hk
-    have henc : encodeFlagLists n 1 ps sgs =
-        false :: List.replicate (chunkBits n + n * chunkBits n + n) false := by
-      unfold encodeFlagLists; dsimp only
-      simp only [show (1 == 1) = true from rfl, ↓reduceIte,
-        show 1 + chunkBits n + n * chunkBits n + n = (chunkBits n + n * chunkBits n + n) + 1
-          by omega, List.replicate_succ]
-    unfold flagSigns; dsimp only
-    rw [henc]
+    unfold flagSigns
+    dsimp only
+    rw [encodeFlagLists_one]
     simp only [List.headD_cons, Bool.false_eq_true, ↓reduceIte]
     exact (hsgs1 rfl).symm
   · unfold flagSigns encodeFlagLists
@@ -2510,10 +2324,8 @@ private lemma flagSigns_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤
       List.nil_append, List.append_assoc, List.headD_cons]
     set b := chunkBits n
     have hchunks_len :
-        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)).length = n * b := by
-      rw [length_flatMap_const _ b _ fun j hj =>
-          length_binaryWord ((hps_lt j (List.mem_range.1 hj)).trans_lt (lt_two_pow_chunkBits n)),
-        List.length_range]
+        ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0)).length = n * b :=
+      length_encodeFlagLists_chunks hps_lt
     have hpre_len :
         ((true :: binaryWord b k) ++
           ((List.range n).flatMap fun j => binaryWord b (ps.getD j 0))).length = 1 + b + n * b := by
@@ -2532,6 +2344,18 @@ private lemma flagSigns_encodeFlagLists {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤
     simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem (by omega), Option.getD_some]
 
+private lemma psOfPerm_getD_le {n : ℕ} (v : TuckerVertex n) (i : ℕ) :
+    (psOfPerm n v.perm).getD i 0 ≤ n := by
+  rw [getD_psOfPerm]
+  by_cases h1 : i < n
+  · by_cases h2 : i < v.m + 1
+    · simp only [h1, h2, ↓reduceDIte]
+      exact le_trans (Nat.le_of_lt (v.perm ⟨i, h2⟩).isLt) v.hm
+    · simp only [h1, h2, ↓reduceDIte]
+      omega
+  · simp only [h1, ↓reduceDIte]
+    omega
+
 private lemma flagDim_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) :
     flagDim n (encodeTuckerVertex v) = v.m + 1 :=
   flagDim_encodeFlagLists (by omega) v.hm _ _
@@ -2539,85 +2363,43 @@ private lemma flagDim_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) :
 private lemma flagPerm_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) :
     flagPerm n (encodeTuckerVertex v) = psOfPerm n v.perm := by
   refine flagPerm_encodeFlagLists (by omega) v.hm (psOfPerm n v.perm) (length_psOfPerm n v.perm)
-    (fun i _ => ?_) (fun h => ?_) (sgsOfSgn n v.sgn)
-  · rw [getD_psOfPerm]
-    by_cases h1 : i < n
-    · by_cases h2 : i < v.m + 1
-      · simp only [h1, h2, ↓reduceDIte]
-        exact le_trans (Nat.le_of_lt (v.perm ⟨i, h2⟩).isLt) v.hm
-      · simp only [h1, h2, ↓reduceDIte]; omega
-    · simp only [h1, ↓reduceDIte]; omega
-  · have hm0 : v.m = 0 := by omega
-    refine List.ext_getElem (by simp [length_psOfPerm]) fun i hi _ => ?_
-    rw [length_psOfPerm] at hi
-    simp only [psOfPerm, List.getElem_map, List.getElem_range, List.getElem_replicate]
-    split_ifs with h1
-    · have := (v.perm ⟨i, h1⟩).isLt; omega
-    · rfl
+    (fun i _ => psOfPerm_getD_le v i) (fun h => ?_) (sgsOfSgn n v.sgn)
+  have hm0 : v.m = 0 := by omega
+  refine List.ext_getElem (by simp [length_psOfPerm]) fun i hi _ => ?_
+  rw [length_psOfPerm] at hi
+  simp only [psOfPerm, List.getElem_map, List.getElem_range, List.getElem_replicate]
+  split_ifs with h1
+  · have := (v.perm ⟨i, h1⟩).isLt
+    omega
+  · rfl
 
 private lemma flagSigns_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) :
     flagSigns n (encodeTuckerVertex v) = sgsOfSgn n v.sgn := by
-  refine flagSigns_encodeFlagLists (by omega) v.hm (psOfPerm n v.perm) (fun i _ => ?_)
-    _ (length_sgsOfSgn n v.sgn) fun h => ?_
-  · rw [getD_psOfPerm]
-    by_cases h1 : i < n
-    · by_cases h2 : i < v.m + 1
-      · simp only [h1, h2, ↓reduceDIte]
-        exact le_trans (Nat.le_of_lt (v.perm ⟨i, h2⟩).isLt) v.hm
-      · simp only [h1, h2, ↓reduceDIte]; omega
-    · simp only [h1, ↓reduceDIte]; omega
-  · have hm0 : v.m = 0 := by omega
-    refine List.ext_getElem (by simp [length_sgsOfSgn]; have := v.hm; omega) fun i hi _ => ?_
-    rw [length_sgsOfSgn] at hi
-    simp only [sgsOfSgn, List.getElem_map, List.getElem_range, List.singleton_append]
-    cases i with
-    | zero =>
-      have hlt : 0 < v.m + 1 := by omega
-      simp only [hlt, ↓reduceDIte, List.getElem_cons_zero]
-      have hs := v.hsgn
-      have heq : (⟨0, hlt⟩ : Fin (v.m + 1)) = Fin.last v.m := Fin.ext (by omega)
-      rw [heq]; exact hs
-    | succ j =>
-      have hnot : ¬ (j + 1 < v.m + 1) := by omega
-      simp only [hnot, ↓reduceDIte, List.getElem_cons_succ, List.getElem_replicate]
-
-private lemma encodeTuckerVertex_injective {n : ℕ} :
-    Function.Injective (@encodeTuckerVertex n) := by
-  intro v₁ v₂ h
-  have hm : v₁.m = v₂.m := by
-    have := congrArg (flagDim n) h
-    simpa [flagDim_encodeTuckerVertex] using this
-  have hp : psOfPerm n v₁.perm = psOfPerm n v₂.perm := by
-    have := congrArg (flagPerm n) h
-    simpa [flagPerm_encodeTuckerVertex] using this
-  have hs : sgsOfSgn n v₁.sgn = sgsOfSgn n v₂.sgn := by
-    have := congrArg (flagSigns n) h
-    simpa [flagSigns_encodeTuckerVertex] using this
-  refine tuckerVertex_ext hm (fun i hi1 hi2 => ?_) (fun i hi1 hi2 => ?_)
-  · have := congrArg (fun l => List.getD l i 0) hp
-    simp only [getD_psOfPerm, Nat.lt_of_lt_of_le hi1 v₁.hm, ↓reduceDIte, hi1, hi2] at this
-    exact this
-  · have := congrArg (fun l => List.getD l i false) hs
-    simp only [getD_sgsOfSgn, Nat.lt_of_lt_of_le hi1 v₁.hm, ↓reduceDIte, hi1, hi2] at this
-    exact this
+  refine flagSigns_encodeFlagLists (by omega) v.hm (psOfPerm n v.perm)
+    (fun i _ => psOfPerm_getD_le v i) _ (length_sgsOfSgn n v.sgn) fun h => ?_
+  have hm0 : v.m = 0 := by omega
+  refine List.ext_getElem (by simp [length_sgsOfSgn]; have := v.hm; omega) fun i hi _ => ?_
+  rw [length_sgsOfSgn] at hi
+  simp only [sgsOfSgn, List.getElem_map, List.getElem_range, List.singleton_append]
+  cases i with
+  | zero =>
+    have hlt : 0 < v.m + 1 := by omega
+    simp only [hlt, ↓reduceDIte, List.getElem_cons_zero]
+    have hs := v.hsgn
+    have heq : (⟨0, hlt⟩ : Fin (v.m + 1)) = Fin.last v.m := Fin.ext (by omega)
+    rw [heq]
+    exact hs
+  | succ j =>
+    have hnot : ¬ (j + 1 < v.m + 1) := by omega
+    simp only [hnot, ↓reduceDIte, List.getElem_cons_succ, List.getElem_replicate]
 
 private lemma isValidFlagBits_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) :
     isValidFlagBits n (encodeTuckerVertex v) = true := by
   unfold isValidFlagBits
-  have hk := flagDim_encodeTuckerVertex v
-  have hp := flagPerm_encodeTuckerVertex v
-  have hs := flagSigns_encodeTuckerVertex v
-  rw [hk, hp, hs]
+  rw [flagDim_encodeTuckerVertex, flagPerm_encodeTuckerVertex, flagSigns_encodeTuckerVertex]
   have hlen : (encodeTuckerVertex v).length = 1 + chunkBits n + n * chunkBits n + n :=
-    length_encodeFlagLists _ _ _ _ (lt_of_le_of_lt v.hm (lt_two_pow_chunkBits n)) fun i _ => by
-      rw [getD_psOfPerm]
-      by_cases h1 : i < n
-      · by_cases h2 : i < v.m + 1
-        · simp only [h1, h2, ↓reduceDIte]
-          exact lt_of_le_of_lt (le_trans (Nat.le_of_lt (v.perm ⟨i, h2⟩).isLt) v.hm)
-            (lt_two_pow_chunkBits n)
-        · simp only [h1, h2, ↓reduceDIte]; exact Nat.two_pow_pos _
-      · simp only [h1, ↓reduceDIte]; exact Nat.two_pow_pos _
+    length_encodeFlagLists _ _ _ _ (lt_of_le_of_lt v.hm (lt_two_pow_chunkBits n)) fun i _ =>
+      (psOfPerm_getD_le v i).trans_lt (lt_two_pow_chunkBits n)
   have hs_last : (sgsOfSgn n v.sgn).getD (v.m + 1 - 1) false = true := by
     have hm_n : v.m + 1 - 1 < n := by have := v.hm; omega
     have hm_m : v.m + 1 - 1 < v.m + 1 := by omega
@@ -2638,8 +2420,7 @@ private lemma isValidFlagBits_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) 
     rw [getD_psOfPerm]
     simp only [lt_of_lt_of_le hj' v.hm, hj', ↓reduceDIte]
     intro heq
-    have hinj := v.perm.injective (Fin.ext heq)
-    have : j = i := congrArg Fin.val hinj
+    have : j = i := congrArg Fin.val (v.perm.injective (Fin.ext heq))
     omega
   have hchk2 : ((List.range n).all fun i =>
       if decide (i < v.m + 1) then true
@@ -2656,9 +2437,17 @@ private lemma isValidFlagBits_encodeTuckerVertex {n : ℕ} (v : TuckerVertex n) 
   have h1 : 1 ≤ v.m + 1 := by omega
   have h2 : v.m + 1 ≤ n := v.hm
   have henc : (encodeTuckerVertex v ==
-      encodeFlagLists n (v.m + 1) (psOfPerm n v.perm) (sgsOfSgn n v.sgn)) = true := by
-    rw [beq_iff_eq]; rfl
+      encodeFlagLists n (v.m + 1) (psOfPerm n v.perm) (sgsOfSgn n v.sgn)) = true :=
+    beq_iff_eq.mpr rfl
   simp [h1, h2, henc]
+
+private lemma list_map_range_eq_of_getD {α : Type} (n : ℕ) (l : List α) (d : α) (hl : l.length = n)
+    (f : ℕ → α) (hf : ∀ i < n, f i = l.getD i d) :
+    (List.range n).map f = l := by
+  refine List.ext_getElem (by simp [hl]) fun i hi _ => ?_
+  simp only [List.length_map, List.length_range] at hi
+  rw [List.getElem_map, List.getElem_range, hf i hi,
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
 
 private lemma exists_tuckerVertex_of_isValidFlagBits {n : ℕ} {w : List Bool}
     (hw : isValidFlagBits n w = true) :
@@ -2672,8 +2461,7 @@ private lemma exists_tuckerVertex_of_isValidFlagBits {n : ℕ} {w : List Bool}
   set sgs := flagSigns n w
   obtain ⟨m, hm⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
   have hm_le : m + 1 ≤ n := by omega
-  have hps_lt : ∀ i : Fin (m + 1), ps.getD i.val 0 < m + 1 := by
-    intro i
+  have hps_lt : ∀ i : Fin (m + 1), ps.getD i.val 0 < m + 1 := fun i => by
     have hmem := (hchk1 i.val (by omega)).1
     omega
   have hp_inj : Function.Injective (fun i : Fin (m + 1) =>
@@ -2689,8 +2477,8 @@ private lemma exists_tuckerVertex_of_isValidFlagBits {n : ℕ} {w : List Bool}
   let sgn : Fin (m + 1) → Bool := fun i => sgs.getD i.val false
   have hsgn : sgn (Fin.last m) = true := by
     dsimp only [sgn, Fin.last]
-    have : k - 1 = m := by omega
-    rw [← this]
+    have hkm : k - 1 = m := by omega
+    rw [← hkm]
     exact hlast
   let v : TuckerVertex n := ⟨m, hm_le, perm, sgn, hsgn⟩
   refine ⟨v, ?_⟩
@@ -2700,40 +2488,25 @@ private lemma exists_tuckerVertex_of_isValidFlagBits {n : ℕ} {w : List Bool}
   have hsgs_len : sgs.length = n := by
     dsimp only [sgs, flagSigns]
     split_ifs
-    · rw [List.length_take, List.length_drop, hlen_w]; omega
+    · rw [List.length_take, List.length_drop, hlen_w]
+      omega
     · simp [Nat.sub_add_cancel (by omega : 1 ≤ n)]
-  have hps_eq : psOfPerm n v.perm = ps := by
-    refine List.ext_getElem (by simp [length_psOfPerm, hps_len]) fun i hi _ => ?_
-    rw [length_psOfPerm] at hi
-    simp only [psOfPerm, List.getElem_map, List.getElem_range]
-    split_ifs with him
-    · simp only [v, perm, Equiv.ofBijective_apply, Fin.val_mk]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hps_len]; omega),
-        Option.getD_some]
-    · have h0 := hchk2 i hi
-      have hik : ¬ (i < k) := by rw [hm]; exact him
-      simp only [hik, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at h0
-      have hz : ps[i]'(by rw [hps_len]; omega) = 0 := by
-        have := h0.1
-        rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hps_len]; omega),
-          Option.getD_some] at this
-      exact hz.symm
-  have hsgs_eq : sgsOfSgn n v.sgn = sgs := by
-    refine List.ext_getElem (by simp [length_sgsOfSgn, hsgs_len]) fun i hi _ => ?_
-    rw [length_sgsOfSgn] at hi
-    simp only [sgsOfSgn, List.getElem_map, List.getElem_range]
-    split_ifs with him
-    · simp only [v, sgn]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hsgs_len]; omega),
-        Option.getD_some]
-    · have h0 := hchk2 i hi
-      have hik : ¬ (i < k) := by rw [hm]; exact him
-      simp only [hik, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at h0
-      have hfalse : sgs[i]'(by rw [hsgs_len]; omega) = false := by
-        have := h0.2
-        rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hsgs_len]; omega),
-          Option.getD_some] at this
-      exact hfalse.symm
+  have hps_eq : psOfPerm n v.perm = ps :=
+    list_map_range_eq_of_getD n ps 0 hps_len _ fun i hi => by
+      split_ifs with him
+      · rfl
+      · have h0 := hchk2 i hi
+        have hik : ¬ (i < k) := by rw [hm]; exact him
+        simp only [hik, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at h0
+        exact h0.1.symm
+  have hsgs_eq : sgsOfSgn n v.sgn = sgs :=
+    list_map_range_eq_of_getD n sgs false hsgs_len _ fun i hi => by
+      split_ifs with him
+      · rfl
+      · have h0 := hchk2 i hi
+        have hik : ¬ (i < k) := by rw [hm]; exact him
+        simp only [hik, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at h0
+        exact h0.2.symm
   dsimp only [encodeTuckerVertex, v]
   rw [hps_eq, hsgs_eq, ← hm]
   exact henc.symm
@@ -2869,6 +2642,62 @@ private lemma flagLabSigns_getD (inst : OctahedralTuckerInstance)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen, Option.getD_none]
     simp only [hr, ↓reduceDIte]
 
+private lemma list_filter_range_length_eq_finset_card {n : ℕ} (p : ℕ → Bool)
+    (q : Fin n → Prop) [DecidablePred q] (hpq : ∀ i : Fin n, p i.val = true ↔ q i) :
+    ((List.range n).filter p).length = (Finset.univ.filter q).card := by
+  rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
+  refine Finset.card_bij
+    (fun j hj => ⟨j, by
+      simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hj
+      exact hj.1⟩)
+    (fun j hj => by
+      simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hj
+      exact Finset.mem_filter.2 ⟨Finset.mem_univ _, (hpq ⟨j, hj.1⟩).1 hj.2⟩)
+    (fun _ _ _ _ h => congrArg Fin.val h)
+    (fun i hi => ⟨i.val, by
+      simp only [List.mem_toFinset, List.mem_filter, List.mem_range, i.isLt, true_and]
+      exact (hpq i).2 (Finset.mem_filter.1 hi).2, rfl⟩)
+
+private lemma altSkipRank_eq_card_succAbove (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (skip : Fin (v.m + 1)) (q : Fin v.m) :
+    altSkipRank (v.m + 1)
+        (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn))
+        skip.val (skip.succAbove q).val =
+      (Finset.univ.filter fun q' : Fin v.m =>
+        (vertexFlagLam inst v (skip.succAbove q')).natAbs <
+          (vertexFlagLam inst v (skip.succAbove q)).natAbs).card := by
+  rw [altSkipRank, list_filter_range_length_eq_finset_card (q := fun j : Fin (v.m + 1) =>
+      j ≠ skip ∧ (vertexFlagLam inst v j).natAbs <
+        (vertexFlagLam inst v (skip.succAbove q)).natAbs)]
+  · refine (Finset.card_bij (fun q' _ => skip.succAbove q') ?_ ?_ ?_).symm
+    · intro q' hq'
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq' ⊢
+      exact ⟨Fin.succAbove_ne skip q', hq'⟩
+    · intro _ _ _ _ h
+      exact Fin.succAbove_right_injective h
+    · intro j hj
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
+      obtain ⟨q', rfl⟩ := Fin.exists_succAbove_eq hj.1
+      exact ⟨q', Finset.mem_filter.2 ⟨Finset.mem_univ _, hj.2⟩, rfl⟩
+  · intro j
+    simp only [Bool.and_eq_true, decide_eq_true_eq, flagMags_getD, j.isLt,
+      (skip.succAbove q).isLt, ↓reduceDIte, Fin.eta, Fin.ne_iff_vne]
+
+private lemma altSkipRank_eq_card_full (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (i : Fin (v.m + 1)) :
+    altSkipRank (v.m + 1)
+        (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn))
+        (v.m + 1) i.val =
+      (Finset.univ.filter fun j : Fin (v.m + 1) =>
+        (vertexFlagLam inst v j).natAbs < (vertexFlagLam inst v i).natAbs).card := by
+  rw [altSkipRank]
+  refine list_filter_range_length_eq_finset_card _ _ fun j => ?_
+  simp only [Bool.and_eq_true, decide_eq_true_eq, flagMags_getD, j.isLt, i.isLt,
+    ↓reduceDIte, Fin.eta]
+  exact and_iff_right (Nat.ne_of_lt j.isLt)
+
 private lemma isAltSkipping_iff_succAbove (inst : OctahedralTuckerInstance)
     (v : TuckerVertex (inst.dim + 2)) (skip : Fin (v.m + 1)) :
     isAltSkipping true (v.m + 1)
@@ -2883,7 +2712,7 @@ private lemma isAltSkipping_iff_succAbove (inst : OctahedralTuckerInstance)
   let lsgs := flagLabSigns inst (inst.dim + 2) (v.m + 1)
     (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn)
   have hzero : ∀ q : Fin v.m, vertexFlagLam inst v (skip.succAbove q) ≠ 0 :=
-    fun q => vertexFlagLam_ne_zero inst v _
+    fun _ => vertexFlagLam_ne_zero inst v _
   change _ ↔ IsAltSeq true fun q => vertexFlagLam inst v (skip.succAbove q)
   rw [isAltSeq_iff_rank true hzero]
   change isAltSkipping true (v.m + 1) mags lsgs skip.val = true ↔ _
@@ -2911,64 +2740,8 @@ private lemma isAltSkipping_iff_succAbove (inst : OctahedralTuckerInstance)
         beq_false_of_ne (Fin.val_ne_of_ne (Fin.succAbove_ne skip q))
       simp only [hne_s, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h1
       have hrank := h1.2
-      rw [flagLabSigns_getD] at hrank
-      simp only [(skip.succAbove q).isLt, ↓reduceDIte] at hrank
-      have hcard : altSkipRank (v.m + 1) mags skip.val (skip.succAbove q).val =
-          (Finset.univ.filter fun q' : Fin v.m =>
-            (vertexFlagLam inst v (skip.succAbove q')).natAbs <
-              (vertexFlagLam inst v (skip.succAbove q)).natAbs).card := by
-        simp only [altSkipRank]
-        rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-        refine Finset.card_bij
-            (fun j hj => by
-              simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-                Bool.and_eq_true, decide_eq_true_eq] at hj
-              exact (Fin.exists_succAbove_eq (show (⟨j, hj.1⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => hj.2.1 (congrArg Fin.val h))).choose)
-            ?_ ?_ ?_
-        · intro j hj
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq] at hj
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          have hspec : skip.succAbove (Fin.exists_succAbove_eq
-              (show (⟨j, hj.1⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => hj.2.1 (congrArg Fin.val h))).choose = ⟨j, hj.1⟩ :=
-            (Fin.exists_succAbove_eq (show (⟨j, hj.1⟩ : Fin (v.m + 1)) ≠ skip from
-              fun h => hj.2.1 (congrArg Fin.val h))).choose_spec
-          rw [hspec]
-          have hm := hj.2.2
-          rw [flagMags_getD, flagMags_getD] at hm
-          simpa only [hj.1, (skip.succAbove q).isLt, ↓reduceDIte] using hm
-        · intro j₁ hj₁ j₂ hj₂ heq
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq] at hj₁ hj₂
-          have hs1 : skip.succAbove (Fin.exists_succAbove_eq
-              (show (⟨j₁, hj₁.1⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => hj₁.2.1 (congrArg Fin.val h))).choose = ⟨j₁, hj₁.1⟩ :=
-            (Fin.exists_succAbove_eq (show (⟨j₁, hj₁.1⟩ : Fin (v.m + 1)) ≠ skip from
-              fun h => hj₁.2.1 (congrArg Fin.val h))).choose_spec
-          have hs2 : skip.succAbove (Fin.exists_succAbove_eq
-              (show (⟨j₂, hj₂.1⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => hj₂.2.1 (congrArg Fin.val h))).choose = ⟨j₂, hj₂.1⟩ :=
-            (Fin.exists_succAbove_eq (show (⟨j₂, hj₂.1⟩ : Fin (v.m + 1)) ≠ skip from
-              fun h => hj₂.2.1 (congrArg Fin.val h))).choose_spec
-          have : (⟨j₁, hj₁.1⟩ : Fin (v.m + 1)) = ⟨j₂, hj₂.1⟩ := by
-            rw [← hs1, ← hs2, heq]
-          exact congrArg Fin.val this
-        · intro q' hq'
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq'
-          refine ⟨(skip.succAbove q').val, ?_, ?_⟩
-          · simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-              Bool.and_eq_true, decide_eq_true_eq, Fin.is_lt, true_and]
-            refine ⟨Fin.val_ne_of_ne (Fin.succAbove_ne skip q'), ?_⟩
-            rw [flagMags_getD, flagMags_getD]
-            simpa only [(skip.succAbove q').isLt, (skip.succAbove q).isLt, ↓reduceDIte] using hq'
-          · have hs := (Fin.exists_succAbove_eq (show (⟨(skip.succAbove q').val,
-                (skip.succAbove q').isLt⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => Fin.succAbove_ne skip q' h)).choose_spec
-            exact Fin.succAbove_right_injective (hs.trans (Fin.ext rfl))
-      rw [← hcard]
-      exact hrank
+      rw [flagLabSigns_getD, altSkipRank_eq_card_succAbove] at hrank
+      simpa only [(skip.succAbove q).isLt, ↓reduceDIte] using hrank
   · rintro ⟨hinj, hrank⟩ i hi
     split_ifs with hiskip
     · rfl
@@ -2987,66 +2760,21 @@ private lemma isAltSkipping_iff_succAbove (inst : OctahedralTuckerInstance)
         split_ifs with hji
         · rfl
         · simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hji
-          have hj_ne : (⟨j, hj⟩ : Fin (v.m + 1)) ≠ skip := fun h => hji.1 (congrArg Fin.val h)
-          obtain ⟨q', hq'⟩ := Fin.exists_succAbove_eq hj_ne
-          have hq_val : (skip.succAbove q).val = i := congrArg Fin.val hq
-          have hq'_val : (skip.succAbove q').val = j := congrArg Fin.val hq'
-          have hqq : q ≠ q' := fun h => hji.2 (by rw [← hq'_val, ← hq_val, h])
-          simp only [decide_eq_true_eq]
-          rw [flagMags_getD, flagMags_getD]
-          simp only [hi, hj, ↓reduceDIte]
+          obtain ⟨q', hq'⟩ := Fin.exists_succAbove_eq
+            (show (⟨j, hj⟩ : Fin (v.m + 1)) ≠ skip from fun h => hji.1 (congrArg Fin.val h))
+          have hqq : q ≠ q' := fun h => hji.2 (by
+            have h1 := congrArg Fin.val hq
+            have h2 := congrArg Fin.val hq'
+            rw [h] at h1
+            exact h2.symm.trans h1)
+          simp only [decide_eq_true_eq, mags, flagMags_getD, hi, hj, ↓reduceDIte]
           have := hinj q q' hqq
-          rw [hq, hq'] at this
-          exact this
-      have hrk_eq : altSkipRank (v.m + 1) mags skip.val i =
-          (Finset.univ.filter fun q' : Fin v.m =>
-            (vertexFlagLam inst v (skip.succAbove q')).natAbs <
-              (vertexFlagLam inst v (skip.succAbove q)).natAbs).card := by
-        simp only [altSkipRank]
-        rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-        refine Finset.card_bij
-            (fun j hj => by
-              simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-                Bool.and_eq_true, decide_eq_true_eq] at hj
-              exact (Fin.exists_succAbove_eq (show (⟨j, hj.1⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => hj.2.1 (congrArg Fin.val h))).choose)
-            ?_ ?_ ?_
-        · intro j hj
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq] at hj
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          have hspec := (Fin.exists_succAbove_eq (show (⟨j, hj.1⟩ : Fin (v.m + 1)) ≠ skip from
-            fun h => hj.2.1 (congrArg Fin.val h))).choose_spec
-          rw [hspec, hq]
-          have hm := hj.2.2
-          rw [flagMags_getD, flagMags_getD] at hm
-          simpa only [hj.1, hi, ↓reduceDIte] using hm
-        · intro j₁ hj₁ j₂ hj₂ heq
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq] at hj₁ hj₂
-          have hs1 := (Fin.exists_succAbove_eq (show (⟨j₁, hj₁.1⟩ : Fin (v.m + 1)) ≠ skip from
-            fun h => hj₁.2.1 (congrArg Fin.val h))).choose_spec
-          have hs2 := (Fin.exists_succAbove_eq (show (⟨j₂, hj₂.1⟩ : Fin (v.m + 1)) ≠ skip from
-            fun h => hj₂.2.1 (congrArg Fin.val h))).choose_spec
-          exact congrArg Fin.val (by rw [← hs1, ← hs2, heq] :
-            (⟨j₁, hj₁.1⟩ : Fin (v.m + 1)) = ⟨j₂, hj₂.1⟩)
-        · intro q' hq'
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq'
-          refine ⟨(skip.succAbove q').val, ?_, ?_⟩
-          · simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-              Bool.and_eq_true, decide_eq_true_eq, Fin.is_lt, true_and]
-            refine ⟨Fin.val_ne_of_ne (Fin.succAbove_ne skip q'), ?_⟩
-            rw [flagMags_getD, flagMags_getD]
-            simp only [(skip.succAbove q').isLt, hi, ↓reduceDIte]
-            simpa [hq] using hq'
-          · have hs := (Fin.exists_succAbove_eq (show (⟨(skip.succAbove q').val,
-                (skip.succAbove q').isLt⟩ : Fin (v.m + 1)) ≠ skip from
-                fun h => Fin.succAbove_ne skip q' h)).choose_spec
-            exact Fin.succAbove_right_injective (hs.trans (Fin.ext rfl))
+          rwa [hq, hq'] at this
       have hsgn_eq : lsgs.getD i false = altSign true (altSkipRank (v.m + 1) mags skip.val i) := by
-        rw [flagLabSigns_getD, hrk_eq]
-        simp only [hi, ↓reduceDIte]
-        simpa [hq] using hrank q
+        rw [flagLabSigns_getD, show i = (skip.succAbove q).val from (congrArg Fin.val hq).symm,
+          altSkipRank_eq_card_succAbove]
+        simp only [(skip.succAbove q).isLt, ↓reduceDIte, Fin.eta]
+        exact hrank q
       rw [Bool.and_eq_true, Bool.and_eq_true]
       exact ⟨⟨decide_eq_true hpos,
         List.all_eq_true.2 fun j hj => hdistinct j (List.mem_range.1 hj)⟩,
@@ -3086,78 +2814,24 @@ private lemma isAltSkipping_iff_full (inst : OctahedralTuckerInstance)
       have hne_s : (i.val == v.m + 1) = false := beq_false_of_ne (by omega)
       simp only [hne_s, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h1
       have hrank := h1.2
-      rw [flagLabSigns_getD] at hrank
-      simp only [i.isLt, ↓reduceDIte] at hrank
-      have hcard : altSkipRank (v.m + 1) mags (v.m + 1) i.val =
-          (Finset.univ.filter fun j : Fin (v.m + 1) =>
-            (vertexFlagLam inst v j).natAbs < (vertexFlagLam inst v i).natAbs).card := by
-        simp only [altSkipRank]
-        rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-        refine Finset.card_bij
-            (fun j hj => ⟨j, by
-              simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hj; exact hj.1⟩)
-            ?_ (fun _ _ _ _ h => congrArg Fin.val h) ?_
-        · intro j hj
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq] at hj
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          have hm := hj.2.2
-          rw [flagMags_getD, flagMags_getD] at hm
-          simpa only [hj.1, i.isLt, ↓reduceDIte] using hm
-        · intro j hj
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-          refine ⟨j.val, ?_, rfl⟩
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq, Fin.is_lt, true_and]
-          refine ⟨by omega, ?_⟩
-          rw [flagMags_getD, flagMags_getD]
-          simpa only [j.isLt, i.isLt, ↓reduceDIte] using hj
-      rw [← hcard]
-      exact hrank
+      rw [flagLabSigns_getD, altSkipRank_eq_card_full] at hrank
+      simpa only [i.isLt, ↓reduceDIte] using hrank
   · rintro ⟨hinj, hrank⟩ i hi
     have hne_s : (i == v.m + 1) = false := beq_false_of_ne (by omega)
     simp only [hne_s, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true]
     refine ⟨⟨?_, List.all_eq_true.2 fun j hj => ?_⟩, ?_⟩
-    · simp only [decide_eq_true_eq]
-      rw [flagMags_getD]
-      simp only [hi, ↓reduceDIte]
+    · simp only [decide_eq_true_eq, mags, flagMags_getD, hi, ↓reduceDIte]
       exact Int.natAbs_pos.2 (vertexFlagLam_ne_zero _ _ _)
     · rw [List.mem_range] at hj
       split_ifs with hji
       · rfl
       · simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hji
-        simp only [decide_eq_true_eq]
-        rw [flagMags_getD, flagMags_getD]
-        simp only [hi, hj, ↓reduceDIte]
+        simp only [decide_eq_true_eq, mags, flagMags_getD, hi, hj, ↓reduceDIte]
         exact hinj ⟨i, hi⟩ ⟨j, hj⟩ fun h => hji.2 (congrArg Fin.val h).symm
-    · have hcard : altSkipRank (v.m + 1) mags (v.m + 1) i =
-          (Finset.univ.filter fun j : Fin (v.m + 1) =>
-            (vertexFlagLam inst v j).natAbs < (vertexFlagLam inst v ⟨i, hi⟩).natAbs).card := by
-        simp only [altSkipRank]
-        rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-        refine Finset.card_bij
-            (fun j hj => ⟨j, by
-              simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hj; exact hj.1⟩)
-            ?_ (fun _ _ _ _ h => congrArg Fin.val h) ?_
-        · intro j hj
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq] at hj
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          have hm := hj.2.2
-          rw [flagMags_getD, flagMags_getD] at hm
-          simpa only [hj.1, hi, ↓reduceDIte] using hm
-        · intro j hj
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-          refine ⟨j.val, ?_, rfl⟩
-          simp only [List.mem_toFinset, List.mem_filter, List.mem_range,
-            Bool.and_eq_true, decide_eq_true_eq, Fin.is_lt, true_and]
-          refine ⟨by omega, ?_⟩
-          rw [flagMags_getD, flagMags_getD]
-          simpa only [j.isLt, hi, ↓reduceDIte] using hj
-      simp only [beq_iff_eq]
-      rw [flagLabSigns_getD, hcard]
-      simp only [hi, ↓reduceDIte]
-      exact hrank ⟨i, hi⟩
+    · simp only [beq_iff_eq, lsgs, flagLabSigns_getD, hi, ↓reduceDIte]
+      have hrank_i := hrank ⟨i, hi⟩
+      rw [← altSkipRank_eq_card_full inst v ⟨i, hi⟩] at hrank_i
+      exact hrank_i
 
 /-! ### Involution, degree `≤ 2`, parity, and `Leaf`/`PPA`/`TFNP` reduction -/
 
@@ -3412,50 +3086,53 @@ private lemma downSignList_sgsOfSgn {n : ℕ} (v : TuckerVertex n) (hm : 1 ≤ v
   · have hnot : ¬ (i < (downVertex v hm hlast).m + 1) := by rw [downVertex_m]; omega
     simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte, hnot, ↓reduceDIte]
 
+private lemma upList_map_eq {α : Type} {n m m' : ℕ} (hm' : m' = m + 1) (d : α) (f : ℕ → α)
+    (g : Fin (m' + 1) → α) (lastVal : α)
+    (h1 : ∀ i (_ : i < m + 1) (hi' : i < m' + 1), i < n → f i = g ⟨i, hi'⟩)
+    (h2 : ∀ (hi' : m + 1 < m' + 1), m + 1 < n → lastVal = g ⟨m + 1, hi'⟩) :
+    (List.range n).map
+        (fun i => if decide (i < m + 1) then f i else if i == m + 1 then lastVal else d) =
+      (List.range n).map (fun i => if h : i < m' + 1 then g ⟨i, h⟩ else d) := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [List.length_map, List.length_range] at hi
+  simp only [List.getElem_map, List.getElem_range]
+  rcases lt_trichotomy i (m + 1) with h | rfl | h
+  · have hi' : i < m' + 1 := by omega
+    simp only [h, decide_true, ↓reduceIte, hi', ↓reduceDIte, h1 i h hi' hi]
+  · have hi' : m + 1 < m' + 1 := by omega
+    simp only [lt_irrefl, decide_false, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true,
+      hi', ↓reduceDIte, h2 hi' hi]
+  · have hnot : ¬ (i < m + 1) := by omega
+    have hnot2 : ¬ (i < m' + 1) := by omega
+    have hne : (i == m + 1) = false := beq_false_of_ne (by omega)
+    simp only [hnot, decide_false, Bool.false_eq_true, ↓reduceIte, hne, hnot2, ↓reduceDIte]
+
 private lemma upPermList_psOfPerm {n : ℕ} (v : TuckerVertex n) (hlt : v.m + 1 < n) (posAlt : Bool) :
     upPermList n (v.m + 1) (psOfPerm n v.perm) = psOfPerm n (upVertex v hlt posAlt).perm := by
-  refine List.ext_getElem (by simp [upPermList, psOfPerm]) fun i hi _ => ?_
-  simp only [upPermList, List.length_map, List.length_range] at hi
-  unfold upPermList
-  simp only [List.getElem_map, List.getElem_range, getD_psOfPerm, hi, ↓reduceDIte]
-  simp only [psOfPerm, List.getElem_map, List.getElem_range]
-  by_cases hik : i < v.m + 1
-  · have hik' : i < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-    simp only [hik, decide_true, ↓reduceIte, hik', ↓reduceDIte]
-    rw [upVertex_perm_val v hlt posAlt hik']
-    simp only [hik, ↓reduceDIte]
-  · by_cases hieq : i = v.m + 1
-    · have hik' : i < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-      have hieq_b : (i == v.m + 1) = true := beq_iff_eq.mpr hieq
-      simp only [hik, decide_false, Bool.false_eq_true, ↓reduceIte, hieq_b, hik', ↓reduceDIte]
-      rw [upVertex_perm_val v hlt posAlt hik']
-      simp only [hik, ↓reduceDIte]
-    · have hnot : ¬ (i < (upVertex v hlt posAlt).m + 1) := by rw [upVertex_m]; omega
-      have hieq_b : (i == v.m + 1) = false := beq_false_of_ne hieq
-      simp only [hik, decide_false, Bool.false_eq_true, ↓reduceIte, hieq_b, hnot, ↓reduceDIte]
+  unfold upPermList psOfPerm
+  exact upList_map_eq (upVertex_m v hlt posAlt) 0 _
+    (fun i => ((upVertex v hlt posAlt).perm i).val) (v.m + 1)
+    (fun i hik hi' hi => by
+      change (psOfPerm n v.perm).getD i 0 = _
+      rw [getD_psOfPerm, upVertex_perm_val v hlt posAlt hi']
+      simp only [hi, hik, ↓reduceDIte])
+    (fun hi' _ => by
+      rw [upVertex_perm_val v hlt posAlt hi']
+      simp only [lt_irrefl, ↓reduceDIte])
 
 private lemma upSignList_sgsOfSgn {n : ℕ} (v : TuckerVertex n) (hlt : v.m + 1 < n) (posAlt : Bool) :
     upSignList n (v.m + 1) (sgsOfSgn n v.sgn) posAlt =
       sgsOfSgn n (upVertex v hlt posAlt).sgn := by
-  refine List.ext_getElem (by simp [upSignList, sgsOfSgn]) fun i hi _ => ?_
-  simp only [upSignList, List.length_map, List.length_range] at hi
-  unfold upSignList
-  simp only [List.getElem_map, List.getElem_range, getD_sgsOfSgn, hi, ↓reduceDIte]
-  simp only [sgsOfSgn, List.getElem_map, List.getElem_range]
-  by_cases hik : i < v.m + 1
-  · have hik' : i < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-    simp only [hik, decide_true, ↓reduceIte, hik', ↓reduceDIte]
-    rw [upVertex_sgn_apply v hlt posAlt hik']
-    simp only [hik, ↓reduceDIte]
-  · by_cases hieq : i = v.m + 1
-    · have hik' : i < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-      have hieq_b : (i == v.m + 1) = true := beq_iff_eq.mpr hieq
-      simp only [hik, decide_false, Bool.false_eq_true, ↓reduceIte, hieq_b, hik', ↓reduceDIte]
-      rw [upVertex_sgn_apply v hlt posAlt hik']
-      simp only [hik, ↓reduceDIte]
-    · have hnot : ¬ (i < (upVertex v hlt posAlt).m + 1) := by rw [upVertex_m]; omega
-      have hieq_b : (i == v.m + 1) = false := beq_false_of_ne hieq
-      simp only [hik, decide_false, Bool.false_eq_true, ↓reduceIte, hieq_b, hnot, ↓reduceDIte]
+  unfold upSignList sgsOfSgn
+  exact upList_map_eq (upVertex_m v hlt posAlt) false _ (upVertex v hlt posAlt).sgn true
+    (fun i hik hi' hi => by
+      change (if posAlt then (sgsOfSgn n v.sgn).getD i false
+        else !((sgsOfSgn n v.sgn).getD i false)) = _
+      rw [getD_sgsOfSgn, upVertex_sgn_apply v hlt posAlt hi']
+      simp only [hi, hik, ↓reduceDIte])
+    (fun hi' _ => by
+      rw [upVertex_sgn_apply v hlt posAlt hi']
+      simp only [lt_irrefl, ↓reduceDIte])
 
 private lemma swapVertex_ridge {inst : OctahedralTuckerInstance}
     (v : TuckerVertex (inst.dim + 2)) {r : ℕ} (hr : r < v.m) (j : Fin v.m) :
@@ -3521,6 +3198,26 @@ private lemma upVertex_perm_last {n : ℕ} (v : TuckerVertex n) (hlt : v.m + 1 <
   simp only [hnot, ↓reduceDIte] at hval
   exact hval
 
+private lemma downVertex_perm_symm_val {n : ℕ} (v : TuckerVertex n) (hm : 1 ≤ v.m)
+    (hlast : v.perm (Fin.last v.m) = Fin.last v.m) {c : ℕ} (hc : c < v.m)
+    (hc_d : c < (downVertex v hm hlast).m + 1) (hc_v : c < v.m + 1) :
+    ((downVertex v hm hlast).perm.symm ⟨c, hc_d⟩).val = (v.perm.symm ⟨c, hc_v⟩).val := by
+  have hne_l : v.perm.symm ⟨c, hc_v⟩ ≠ Fin.last v.m := fun h => by
+    have := congrArg (fun x => (v.perm x).val) h
+    rw [Equiv.apply_symm_apply, hlast] at this
+    simp only [Fin.val_last] at this
+    omega
+  let u : Fin ((downVertex v hm hlast).m + 1) := ⟨(v.perm.symm ⟨c, hc_v⟩).val, by
+    rw [downVertex_m]
+    have := (v.perm.symm ⟨c, hc_v⟩).isLt
+    have : (v.perm.symm ⟨c, hc_v⟩).val ≠ v.m := fun h => hne_l (Fin.ext h)
+    omega⟩
+  have happly : (downVertex v hm hlast).perm u = ⟨c, hc_d⟩ := by
+    apply Fin.ext
+    rw [downVertex_perm_val v hm hlast u.isLt (v.perm.symm ⟨c, hc_v⟩).isLt]
+    exact congrArg Fin.val (v.perm.apply_symm_apply ⟨c, hc_v⟩)
+  rw [(downVertex v hm hlast).perm.injective ((Equiv.apply_symm_apply _ _).trans happly.symm)]
+
 private lemma downVertex_flagVec {inst : OctahedralTuckerInstance}
     (v : TuckerVertex (inst.dim + 2)) (hm : 1 ≤ v.m)
     (hlast : v.perm (Fin.last v.m) = Fin.last v.m) (j : Fin (v.m - 1 + 1)) :
@@ -3538,70 +3235,51 @@ private lemma downVertex_flagVec {inst : OctahedralTuckerInstance}
   · have hc_d' : c.val < v.m - 1 + 1 := by omega
     have hc_d : c.val < (downVertex v hm hlast).m + 1 := by rw [downVertex_m]; omega
     have hc_v : c.val < v.m + 1 := by omega
-    have hsymm_eq : ((downVertex v hm hlast).perm.symm ⟨c.val, hc_d⟩).val =
-        (v.perm.symm ⟨c.val, hc_v⟩).val := by
-      have hne_l : v.perm.symm ⟨c.val, hc_v⟩ ≠ Fin.last v.m := fun h => by
-        have := congrArg v.perm h
-        rw [Equiv.apply_symm_apply, hlast] at this
-        have := congrArg Fin.val this
-        simp only [Fin.last] at this
-        omega
-      let u : Fin ((downVertex v hm hlast).m + 1) := ⟨(v.perm.symm ⟨c.val, hc_v⟩).val, by
-        rw [downVertex_m]
-        have := (v.perm.symm ⟨c.val, hc_v⟩).isLt
-        have : (v.perm.symm ⟨c.val, hc_v⟩).val ≠ v.m := fun h => hne_l (Fin.ext h)
-        omega⟩
-      have happly : (downVertex v hm hlast).perm u = ⟨c.val, hc_d⟩ := by
-        apply Fin.ext
-        have hu_lt : u.val < v.m + 1 := (v.perm.symm ⟨c.val, hc_v⟩).isLt
-        rw [downVertex_perm_val v hm hlast u.isLt hu_lt]
-        exact congrArg Fin.val (v.perm.apply_symm_apply ⟨c.val, hc_v⟩)
-      have hinv : (downVertex v hm hlast).perm.symm ⟨c.val, hc_d⟩ = u :=
-        (downVertex v hm hlast).perm.injective ((Equiv.apply_symm_apply _ _).trans happly.symm)
-      rw [hinv]
+    have hsymm_eq := downVertex_perm_symm_val v hm hlast hc hc_d hc_v
     have hj_d : j.val < (downVertex v hm hlast).m + 1 := by rw [downVertex_m]; omega
-    by_cases hs : v.sgn ⟨v.m - 1, by omega⟩ = true
-    · simp only [hs, ↓reduceIte, hc_d', ↓reduceDIte]
-      change flagVec (downVertex v hm hlast).perm (downVertex v hm hlast).sgn ⟨j.val, hj_d⟩
-          ⟨c.val, hc_d⟩ =
-        if h : c.val < v.m + 1 then
-          flagVec v.perm v.sgn ((Fin.last v.m).succAbove ⟨j.val, by omega⟩) ⟨c.val, h⟩
-        else none
-      simp only [hc_v, ↓reduceDIte, flagVec_apply, Fin.succAbove_last, Fin.val_castSucc, hsymm_eq]
+    have hfl : flagVec (downVertex v hm hlast).perm (downVertex v hm hlast).sgn ⟨j.val, hj_d⟩
+        ⟨c.val, hc_d⟩ =
+        if v.sgn ⟨v.m - 1, by omega⟩ then
+          flagVec v.perm v.sgn ((Fin.last v.m).succAbove ⟨j.val, by omega⟩) ⟨c.val, hc_v⟩
+        else
+          (flagVec v.perm v.sgn ((Fin.last v.m).succAbove ⟨j.val, by omega⟩)
+            ⟨c.val, hc_v⟩).map (!·) := by
+      simp only [flagVec_apply, Fin.succAbove_last, Fin.val_castSucc, hsymm_eq]
       rw [downVertex_sgn_apply v hm hlast hc_d hc_v]
-      simp only [hs, ↓reduceIte]
-    · have hsf : v.sgn ⟨v.m - 1, by omega⟩ = false := Bool.eq_false_iff.2 hs
-      simp only [hsf, Bool.false_eq_true, ↓reduceIte, hc_d', ↓reduceDIte]
-      change flagVec (downVertex v hm hlast).perm (downVertex v hm hlast).sgn ⟨j.val, hj_d⟩
-          ⟨c.val, hc_d⟩ =
-        Option.map (!·) (if h : c.val < v.m + 1 then
-          flagVec v.perm v.sgn ((Fin.last v.m).succAbove ⟨j.val, by omega⟩) ⟨c.val, h⟩ else none)
-      simp only [hc_v, ↓reduceDIte, flagVec_apply, Fin.succAbove_last, Fin.val_castSucc, hsymm_eq]
-      rw [downVertex_sgn_apply v hm hlast hc_d hc_v]
-      simp only [hsf, Bool.false_eq_true, ↓reduceIte]
-      split_ifs <;> rfl
+      cases v.sgn ⟨v.m - 1, by omega⟩ <;> split_ifs <;> rfl
+    cases hs : v.sgn ⟨v.m - 1, by omega⟩ <;>
+      simp only [hs, Bool.false_eq_true, ↓reduceIte, embedVec, hc_d', hc_v,
+        ↓reduceDIte] at hfl ⊢ <;>
+      exact hfl
   · have hnot1 : ¬ (c.val < v.m - 1 + 1) := by omega
-    simp only [hnot1, ↓reduceDIte]
-    by_cases hc_last : c.val < v.m + 1
-    · have hceq : c.val = v.m := by omega
-      have hsymm : v.perm.symm ⟨c.val, hc_last⟩ = Fin.last v.m :=
-        v.perm.injective (by simp [hlast, Fin.ext_iff, hceq])
-      have hjnot : ¬ ((v.perm.symm ⟨c.val, hc_last⟩).val ≤ j.val) := by
-        rw [hsymm]; have := j.isLt; simp only [Fin.last]; omega
-      by_cases hs : v.sgn ⟨v.m - 1, by omega⟩ = true
-      · simp only [hs, ↓reduceIte]
-        dsimp only [embedVec]
-        simp only [hc_last, ↓reduceDIte, flagVec_apply,
-          Fin.succAbove_last, Fin.val_castSucc, hjnot, ↓reduceIte]
-      · have hsf : v.sgn ⟨v.m - 1, by omega⟩ = false := Bool.eq_false_iff.2 hs
-        simp only [hsf, Bool.false_eq_true, ↓reduceIte, hc_last, ↓reduceDIte, flagVec_apply,
-          Fin.succAbove_last, Fin.val_castSucc, hjnot, Option.map_none]
-    · by_cases hs : v.sgn ⟨v.m - 1, by omega⟩ = true
-      · simp only [hs, ↓reduceIte]
-        dsimp only [embedVec]
-        simp only [hc_last, ↓reduceDIte]
-      · have hsf : v.sgn ⟨v.m - 1, by omega⟩ = false := Bool.eq_false_iff.2 hs
-        simp only [hsf, Bool.false_eq_true, ↓reduceIte, hc_last, ↓reduceDIte, Option.map_none]
+    have hnone : (if h : c.val < v.m + 1 then
+        flagVec v.perm v.sgn ((Fin.last v.m).succAbove ⟨j.val, by omega⟩) ⟨c.val, h⟩
+      else none) = none := by
+      split_ifs with hc_last
+      · have hsymm : v.perm.symm ⟨c.val, hc_last⟩ = Fin.last v.m :=
+          v.perm.injective (by simp [hlast, Fin.ext_iff]; omega)
+        have hjnot : ¬ ((v.perm.symm ⟨c.val, hc_last⟩).val ≤ j.val) := by
+          rw [hsymm]
+          have := j.isLt
+          simp only [Fin.last]
+          omega
+        simp only [flagVec_apply, Fin.succAbove_last, Fin.val_castSucc, hjnot, ↓reduceIte]
+      · rfl
+    cases v.sgn ⟨v.m - 1, by omega⟩ <;>
+      simp only [hnot1, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, embedVec,
+        hnone, Option.map_none]
+
+private lemma upVertex_perm_symm_val {n : ℕ} (v : TuckerVertex n) (hlt : v.m + 1 < n)
+    (posAlt : Bool) {c : ℕ} (hc : c < v.m + 1) (hc_u : c < (upVertex v hlt posAlt).m + 1) :
+    ((upVertex v hlt posAlt).perm.symm ⟨c, hc_u⟩).val = (v.perm.symm ⟨c, hc⟩).val := by
+  let u : Fin ((upVertex v hlt posAlt).m + 1) := ⟨(v.perm.symm ⟨c, hc⟩).val, by
+    rw [upVertex_m]; omega⟩
+  have happly : (upVertex v hlt posAlt).perm u = ⟨c, hc_u⟩ := by
+    apply Fin.ext
+    rw [upVertex_perm_val v hlt posAlt u.isLt]
+    simp only [u, (v.perm.symm ⟨c, hc⟩).isLt, ↓reduceDIte]
+    exact congrArg Fin.val (v.perm.apply_symm_apply ⟨c, hc⟩)
+  rw [(upVertex v hlt posAlt).perm.injective ((Equiv.apply_symm_apply _ _).trans happly.symm)]
 
 private lemma upVertex_ridge_last {inst : OctahedralTuckerInstance}
     (v : TuckerVertex (inst.dim + 2)) (hlt : v.m + 1 < inst.dim + 2) (posAlt : Bool)
@@ -3615,79 +3293,47 @@ private lemma upVertex_ridge_last {inst : OctahedralTuckerInstance}
         fun c => (embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn j) c).map (!·) := by
   funext c
   dsimp only [embedVec]
-  have hup_last : (upVertex v hlt posAlt).perm (Fin.last (v.m + 1)) = Fin.last (v.m + 1) :=
-    upVertex_perm_last v hlt posAlt
   by_cases hc : c.val < v.m + 1
   · have hc2 : c.val < v.m + 2 := by omega
     have hc_u : c.val < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-    have hsymm_eq : ((upVertex v hlt posAlt).perm.symm ⟨c.val, hc_u⟩).val =
-        (v.perm.symm ⟨c.val, hc⟩).val := by
-      let u : Fin ((upVertex v hlt posAlt).m + 1) := ⟨(v.perm.symm ⟨c.val, hc⟩).val, by
-        rw [upVertex_m]; omega⟩
-      have happly : (upVertex v hlt posAlt).perm u = ⟨c.val, hc_u⟩ := by
-        apply Fin.ext
-        rw [upVertex_perm_val v hlt posAlt u.isLt]
-        have hu_lt : u.val < v.m + 1 := (v.perm.symm ⟨c.val, hc⟩).isLt
-        simp only [hu_lt, ↓reduceDIte]
-        exact congrArg Fin.val (v.perm.apply_symm_apply ⟨c.val, hc⟩)
-      have hinv : (upVertex v hlt posAlt).perm.symm ⟨c.val, hc_u⟩ = u :=
-        (upVertex v hlt posAlt).perm.injective ((Equiv.apply_symm_apply _ _).trans happly.symm)
-      rw [hinv]
+    have hsymm_eq := upVertex_perm_symm_val v hlt posAlt hc hc_u
     have hj_u : j.val < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-    by_cases hpa : posAlt = true
-    · simp only [hpa, ↓reduceIte]
-      dsimp only [embedVec]
-      simp only [hc2, ↓reduceDIte]
-      rw [Fin.succAbove_last]
-      change flagVec (upVertex v hlt posAlt).perm (upVertex v hlt posAlt).sgn
-          ⟨j.val, hj_u⟩ ⟨c.val, hc_u⟩ =
-        if h : c.val < v.m + 1 then flagVec v.perm v.sgn j ⟨c.val, h⟩ else none
-      simp only [hc, ↓reduceDIte, flagVec_apply, hsymm_eq]
+    have hfl : flagVec (upVertex v hlt posAlt).perm (upVertex v hlt posAlt).sgn ⟨j.val, hj_u⟩
+        ⟨c.val, hc_u⟩ =
+        if posAlt then flagVec v.perm v.sgn j ⟨c.val, hc⟩
+        else (flagVec v.perm v.sgn j ⟨c.val, hc⟩).map (!·) := by
+      simp only [flagVec_apply, hsymm_eq]
       rw [upVertex_sgn_apply v hlt posAlt hc_u]
-      simp only [hc, hpa, ↓reduceDIte, ↓reduceIte]
-    · have hpaf : posAlt = false := Bool.eq_false_iff.2 hpa
-      simp only [hpaf, Bool.false_eq_true, ↓reduceIte, hc2, ↓reduceDIte]
-      rw [Fin.succAbove_last]
-      change flagVec (upVertex v hlt posAlt).perm (upVertex v hlt posAlt).sgn
-          ⟨j.val, hj_u⟩ ⟨c.val, hc_u⟩ =
-        Option.map (!·) (if h : c.val < v.m + 1 then flagVec v.perm v.sgn j ⟨c.val, h⟩ else none)
-      simp only [hc, ↓reduceDIte, flagVec_apply, hsymm_eq]
-      rw [upVertex_sgn_apply v hlt posAlt hc_u]
-      simp only [hc, hpaf, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
-      split_ifs <;> rfl
-  · have hnot : ¬ (c.val < v.m + 1) := hc
-    by_cases hc2 : c.val < v.m + 2
-    · have hceq : c.val = v.m + 1 := by omega
-      have hc_u : c.val < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-      have hj_u : j.val < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
-      have hsymm : (upVertex v hlt posAlt).perm.symm ⟨c.val, hc_u⟩ = Fin.last (v.m + 1) :=
-        (upVertex v hlt posAlt).perm.injective (by
-          rw [Equiv.apply_symm_apply, hup_last]
-          exact Fin.ext hceq)
-      have hjnot : ¬ (((upVertex v hlt posAlt).perm.symm ⟨c.val, hc_u⟩).val ≤ j.val) := by
-        rw [hsymm]; have := j.isLt; simp only [Fin.last]; omega
-      by_cases hpa : posAlt = true
-      · simp only [hpa, ↓reduceIte]
-        dsimp only [embedVec]
-        simp only [hc2, ↓reduceDIte]
+      simp only [hc, ↓reduceDIte]
+      cases posAlt <;> split_ifs <;> rfl
+    cases posAlt <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, embedVec, hc2, hc, ↓reduceDIte,
+        Fin.succAbove_last] at hfl ⊢ <;>
+      exact hfl
+  · have hnone : (if h : c.val < v.m + 2 then
+        flagVec (upVertex v hlt posAlt).perm (upVertex v hlt posAlt).sgn
+          ((Fin.last (v.m + 1)).succAbove j) ⟨c.val, h⟩
+      else none) = none := by
+      split_ifs with hc2
+      · have hc_u : c.val < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
+        have hj_u : j.val < (upVertex v hlt posAlt).m + 1 := by rw [upVertex_m]; omega
+        have hsymm : (upVertex v hlt posAlt).perm.symm ⟨c.val, hc_u⟩ = Fin.last (v.m + 1) :=
+          (upVertex v hlt posAlt).perm.injective (by
+            rw [Equiv.apply_symm_apply, upVertex_perm_last]
+            exact Fin.ext (by simp only [Fin.val_last]; omega))
+        have hjnot : ¬ (((upVertex v hlt posAlt).perm.symm ⟨c.val, hc_u⟩).val ≤ j.val) := by
+          rw [hsymm]
+          have := j.isLt
+          simp only [Fin.last]
+          omega
         rw [Fin.succAbove_last]
         change flagVec (upVertex v hlt posAlt).perm (upVertex v hlt posAlt).sgn
-            ⟨j.val, hj_u⟩ ⟨c.val, hc_u⟩ =
-          if h : c.val < v.m + 1 then flagVec v.perm v.sgn j ⟨c.val, h⟩ else none
-        simp only [hnot, ↓reduceDIte, flagVec_apply, hjnot, ↓reduceIte]
-      · have hpaf : posAlt = false := Bool.eq_false_iff.2 hpa
-        simp only [hpaf, Bool.false_eq_true, ↓reduceIte, hc2, ↓reduceDIte]
-        rw [Fin.succAbove_last]
-        change flagVec (upVertex v hlt posAlt).perm (upVertex v hlt posAlt).sgn
-            ⟨j.val, hj_u⟩ ⟨c.val, hc_u⟩ =
-          Option.map (!·) (if h : c.val < v.m + 1 then flagVec v.perm v.sgn j ⟨c.val, h⟩ else none)
-        simp only [hnot, ↓reduceDIte, flagVec_apply, hjnot, ↓reduceIte, Option.map_none]
-    · by_cases hpa : posAlt = true
-      · simp only [hpa, ↓reduceIte]
-        dsimp only [embedVec]
-        simp only [hnot, hc2, ↓reduceDIte]
-      · have hpaf : posAlt = false := Bool.eq_false_iff.2 hpa
-        simp only [hpaf, Bool.false_eq_true, ↓reduceIte, hnot, hc2, ↓reduceDIte, Option.map_none]
+          ⟨j.val, hj_u⟩ ⟨c.val, hc_u⟩ = none
+        simp only [flagVec_apply, hjnot, ↓reduceIte]
+      · rfl
+    cases posAlt <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, embedVec, hc, ↓reduceDIte, Option.map_none] <;>
+      exact hnone
 
 private lemma upVertex_downVertex {n : ℕ} (v : TuckerVertex n) (hm : 1 ≤ v.m)
     (hlast : v.perm (Fin.last v.m) = Fin.last v.m) :
@@ -3801,23 +3447,15 @@ private lemma upPortList_eq_encode (inst : OctahedralTuckerInstance)
         else []
       else [] := by
   simp only [upPortList]
-  have hup_pos_eq :
-      isAltSkipping true (v.m + 1)
+  have hup_eq (b : Bool) :
+      isAltSkipping b (v.m + 1)
         (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
           (sgsOfSgn (inst.dim + 2) v.sgn))
         (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
           (sgsOfSgn (inst.dim + 2) v.sgn)) (v.m + 1) =
-        decide (IsAltSeq true (vertexFlagLam inst v)) :=
-    Bool.eq_iff_iff.2 (by simpa only [decide_eq_true_eq] using isAltSkipping_iff_full inst v true)
-  have hup_neg_eq :
-      isAltSkipping false (v.m + 1)
-        (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-          (sgsOfSgn (inst.dim + 2) v.sgn))
-        (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-          (sgsOfSgn (inst.dim + 2) v.sgn)) (v.m + 1) =
-        decide (IsAltSeq false (vertexFlagLam inst v)) :=
-    Bool.eq_iff_iff.2 (by simpa only [decide_eq_true_eq] using isAltSkipping_iff_full inst v false)
-  rw [hup_pos_eq, hup_neg_eq]
+        decide (IsAltSeq b (vertexFlagLam inst v)) :=
+    Bool.eq_iff_iff.2 (by simpa only [decide_eq_true_eq] using isAltSkipping_iff_full inst v b)
+  rw [hup_eq true, hup_eq false]
   by_cases hlt : v.m + 1 < inst.dim + 2
   · by_cases hor : IsAltSeq true (vertexFlagLam inst v) ∨ IsAltSeq false (vertexFlagLam inst v)
     · have hcond : (decide (v.m + 1 < inst.dim + 2) &&
@@ -3871,24 +3509,18 @@ private lemma not_isAltSeq_both {m : ℕ} {g : Fin (m + 1) → ℤ}
   rw [isAltSeq_iff] at hp hn
   obtain ⟨_, e₁, he₁, hs₁⟩ := hp
   obtain ⟨_, e₂, he₂, hs₂⟩ := hn
+  have hlt {p q : Equiv.Perm (Fin (m + 1))} (hp' : StrictMono fun i => (g (p i)).natAbs)
+      (hne : p 0 ≠ q 0) : (g (p 0)).natAbs < (g (q 0)).natAbs := by
+    have hpos : (0 : Fin (m + 1)) < p.symm (q 0) :=
+      Fin.pos_of_ne_zero fun h => hne (by
+        have he := congrArg p h
+        rw [p.apply_symm_apply] at he
+        exact he.symm)
+    simpa using hp' hpos
   have he0 : e₁ 0 = e₂ 0 := by
     by_contra hne
-    have h12 : (g (e₁ 0)).natAbs < (g (e₂ 0)).natAbs := by
-      have hpos : (0 : Fin (m + 1)) < e₁.symm (e₂ 0) :=
-        Fin.pos_of_ne_zero fun h => hne (by
-          have he := congrArg e₁ h
-          rw [e₁.apply_symm_apply] at he
-          exact he.symm)
-      have := he₁ 0 (e₁.symm (e₂ 0)) hpos
-      simpa using this
-    have h21 : (g (e₂ 0)).natAbs < (g (e₁ 0)).natAbs := by
-      have hpos : (0 : Fin (m + 1)) < e₂.symm (e₁ 0) :=
-        Fin.pos_of_ne_zero fun h => hne (by
-          have he := congrArg e₂ h
-          rw [e₂.apply_symm_apply] at he
-          exact he)
-      have := he₂ 0 (e₂.symm (e₁ 0)) hpos
-      simpa using this
+    have h12 := hlt he₁ hne
+    have h21 := hlt he₂ (Ne.symm hne)
     omega
   have h1 := hs₁ 0
   have h2 := hs₂ 0
@@ -3897,156 +3529,122 @@ private lemma not_isAltSeq_both {m : ℕ} {g : Fin (m + 1) → ℤ}
   cases h1.symm.trans h2
 
 open Classical in
+private lemma isAltSkipping_succAbove_eq_decide (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) {r : ℕ} (hr : r < v.m + 1) :
+    isAltSkipping true (v.m + 1)
+        (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn))
+        (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn)) r =
+      decide (IsAltSeq true (vertexFlagLam inst v ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove)) :=
+  Bool.eq_iff_iff.2
+    (by simpa only [decide_eq_true_eq] using isAltSkipping_iff_succAbove inst v ⟨r, hr⟩)
+
+private lemma flatMap_length_eq_filter_length {α : Type} {β : Type} (l : List α)
+    (f : α → List β) (p : α → Bool)
+    (h : ∀ a ∈ l, (f a).length = if p a then 1 else 0) :
+    (l.flatMap f).length = (l.filter p).length := by
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+    simp only [List.flatMap_cons, List.length_append, List.filter_cons]
+    have ha := h a (List.mem_cons_self ..)
+    have ht := ih fun b hb => h b (List.mem_cons_of_mem a hb)
+    cases hp : p a <;> simp only [hp, Bool.false_eq_true, ↓reduceIte, List.length_cons] at ha ⊢ <;>
+      omega
+
+open Classical in
+private lemma tuckerRidgePorts_length_eq_card_of_pos (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (hm_pos : 1 ≤ v.m) :
+    ((List.range (v.m + 1)).flatMap fun r =>
+      if _ : r < v.m + 1 then
+        if isAltSkipping true (v.m + 1)
+            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn))
+            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
+          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+            (sgsOfSgn (inst.dim + 2) v.sgn) r
+        else []
+      else []).length =
+    (Finset.univ.filter fun r : Fin (v.m + 1) =>
+      IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove)).card := by
+  let p : ℕ → Bool := fun r =>
+    if hr : r < v.m + 1 then
+      decide (IsAltSeq true (vertexFlagLam inst v ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove))
+    else false
+  refine (flatMap_length_eq_filter_length (List.range (v.m + 1)) _ p fun r hr => ?_).trans
+    (list_filter_range_length_eq_finset_card p _ fun r => ?_)
+  · rw [List.mem_range] at hr
+    simp only [p, hr, ↓reduceDIte, isAltSkipping_succAbove_eq_decide inst v hr]
+    split_ifs
+    · rw [show tuckerRidgePort _ _ _ _ r = tuckerRidgePort _ _ _ _ (⟨r, hr⟩ : Fin (v.m + 1)).val
+          from rfl, tuckerRidgePort_eq_encode]
+      split_ifs
+      · exact List.length_singleton
+      · exact List.length_singleton
+      · exact List.length_singleton
+    · rfl
+  · simp only [p, r.isLt, ↓reduceDIte, decide_eq_true_eq, Fin.eta]
+
+open Classical in
+private lemma tuckerRidgePorts_length_le_card (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) :
+    ((List.range (v.m + 1)).flatMap fun r =>
+      if _ : r < v.m + 1 then
+        if isAltSkipping true (v.m + 1)
+            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn))
+            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
+          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+            (sgsOfSgn (inst.dim + 2) v.sgn) r
+        else []
+      else []).length ≤
+    (Finset.univ.filter fun r : Fin (v.m + 1) =>
+      IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove)).card := by
+  by_cases hm : 1 ≤ v.m
+  · exact (tuckerRidgePorts_length_eq_card_of_pos inst v hm).le
+  · have hm0 : v.m = 0 := by omega
+    have hport0 : tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+        (sgsOfSgn (inst.dim + 2) v.sgn) (⟨0, by omega⟩ : Fin (v.m + 1)).val = [] := by
+      rw [tuckerRidgePort_eq_encode]
+      have hlast : v.perm (Fin.last v.m) = Fin.last v.m := Fin.ext (by
+        have := (v.perm (Fin.last v.m)).isLt
+        simp only [Fin.val_last]
+        omega)
+      simp only [show ¬ ((⟨0, by omega⟩ : Fin (v.m + 1)).val < v.m) by simp [hm0],
+        ↓reduceDIte, hlast, hm]
+    have hnil : ((List.range (v.m + 1)).flatMap fun r =>
+        if _ : r < v.m + 1 then
+          if isAltSkipping true (v.m + 1)
+              (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+                (sgsOfSgn (inst.dim + 2) v.sgn))
+              (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+                (sgsOfSgn (inst.dim + 2) v.sgn)) r then
+            tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn) r
+          else []
+        else []) = [] := by
+      have hr1 : List.range (v.m + 1) = [0] := by rw [hm0]; rfl
+      rw [hr1, List.flatMap_singleton]
+      simp only [show 0 < v.m + 1 by omega, ↓reduceDIte]
+      change (if _ then tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _
+          (⟨0, by omega⟩ : Fin (v.m + 1)).val else []) = []
+      rw [hport0]
+      split_ifs <;> rfl
+    rw [hnil]
+    exact Nat.zero_le _
+
+open Classical in
 private lemma tuckerFlagPortsBits_length_le_two (inst : OctahedralTuckerInstance) (w : List Bool) :
     (tuckerFlagPortsBits inst w).length ≤ 2 := by
   by_cases hw : isValidFlagBits (inst.dim + 2) w = true
   · obtain ⟨v, rfl⟩ := exists_tuckerVertex_of_isValidFlagBits hw
-    rw [tuckerFlagPortsBits_eq_app]
-    rw [List.length_append, upPortList_eq_encode]
+    rw [tuckerFlagPortsBits_eq_app, List.length_append, upPortList_eq_encode]
     let g := vertexFlagLam inst v
-    let A := (List.range (v.m + 1)).filter fun r =>
-      if hr : r < v.m + 1 then
-        decide (IsAltSeq true (g ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove))
-      else false
-    have hridge_len :
-        ((List.range (v.m + 1)).flatMap fun r =>
-          if h : r < v.m + 1 then
-            if isAltSkipping true (v.m + 1)
-                (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn))
-                (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-              tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn) r
-            else []
-          else []).length ≤ A.length := by
-      have hsub : ∀ r ∈ List.range (v.m + 1),
-          (if h : r < v.m + 1 then
-            if isAltSkipping true (v.m + 1)
-                (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn))
-                (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-              tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn) r
-            else []
-          else []).length ≤
-            if (if hr : r < v.m + 1 then
-                decide (IsAltSeq true (g ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove))
-              else false) then 1 else 0 := by
-        intro r hr
-        rw [List.mem_range] at hr
-        simp only [hr, ↓reduceDIte]
-        have halt := isAltSkipping_iff_succAbove inst v ⟨r, hr⟩
-        by_cases hA : IsAltSeq true (g ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove)
-        · have hs : isAltSkipping true (v.m + 1) _ _ r = true := halt.2 hA
-          simp only [hs, ↓reduceIte]
-          rw [show tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn) r =
-              tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-              (sgsOfSgn (inst.dim + 2) v.sgn) (⟨r, hr⟩ : Fin (v.m + 1)).val from rfl,
-            tuckerRidgePort_eq_encode]
-          simp only [decide_eq_true hA, ↓reduceIte]
-          split_ifs <;> simp only [List.length_singleton, List.length_nil] <;> omega
-        · have hs : isAltSkipping true (v.m + 1)
-              (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn))
-              (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn)) r = false := by
-            cases hb : isAltSkipping true (v.m + 1)
-                (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn))
-                (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn)) r
-            · rfl
-            · exact absurd (halt.1 hb) hA
-          simp [hs, hA]
-      clear hw
-      have hcount : ∀ l : List ℕ, (∀ r ∈ l,
-          (if h : r < v.m + 1 then
-            if isAltSkipping true (v.m + 1)
-                (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn))
-                (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-              tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                (sgsOfSgn (inst.dim + 2) v.sgn) r
-            else []
-          else []).length ≤
-            if (if hr : r < v.m + 1 then
-                decide (IsAltSeq true (g ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove))
-              else false) then 1 else 0) →
-          (l.flatMap fun r =>
-            if h : r < v.m + 1 then
-              if isAltSkipping true (v.m + 1)
-                  (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn))
-                  (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-                tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn) r
-              else []
-            else []).length ≤ (l.filter fun r =>
-              if hr : r < v.m + 1 then
-                decide (IsAltSeq true (g ∘ (⟨r, hr⟩ : Fin (v.m + 1)).succAbove))
-              else false).length := by
-        intro l hl
-        induction l with
-        | nil => simp
-        | cons a t ih =>
-          simp only [List.flatMap_cons, List.length_append, List.filter_cons]
-          have ha := hl a (by simp)
-          have ht := ih fun b hb => hl b (by simp [hb])
-          by_cases ha_lt : a < v.m + 1
-          · simp only [ha_lt, ↓reduceDIte] at ha ⊢
-            by_cases hA : IsAltSeq true (g ∘ (⟨a, ha_lt⟩ : Fin (v.m + 1)).succAbove)
-            · have hs : isAltSkipping true (v.m + 1)
-                  (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn))
-                  (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn)) a = true :=
-                (isAltSkipping_iff_succAbove inst v ⟨a, ha_lt⟩).2 hA
-              simp only [hs, hA, decide_true, ↓reduceIte, List.length_cons] at ha ⊢
-              omega
-            · have hs : isAltSkipping true (v.m + 1)
-                  (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn))
-                  (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn)) a = false := by
-                cases hb : isAltSkipping true (v.m + 1)
-                    (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                      (sgsOfSgn (inst.dim + 2) v.sgn))
-                    (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                      (sgsOfSgn (inst.dim + 2) v.sgn)) a
-                · rfl
-                · exact absurd ((isAltSkipping_iff_succAbove inst v ⟨a, ha_lt⟩).1 hb) hA
-              simp only [hs, Bool.false_eq_true, ↓reduceIte, List.length_nil, zero_add,
-                decide_eq_false hA] at ha ⊢
-              exact ht
-          · simp only [ha_lt, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, List.length_nil,
-              zero_add]
-            exact ht
-      exact hcount _ hsub
     let S := Finset.univ.filter fun r : Fin (v.m + 1) => IsAltSeq true (g ∘ r.succAbove)
-    have hA_eq : A.length = S.card := by
-      dsimp only [A]
-      rw [← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-      refine Finset.card_bij
-          (fun r hr => ⟨r, by
-            simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hr; exact hr.1⟩)
-          ?_ (fun _ _ _ _ h => congrArg Fin.val h) ?_
-      · intro r hr
-        simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hr
-        have h2 := hr.2
-        simp only [hr.1, ↓reduceDIte, decide_eq_true_eq] at h2
-        exact Finset.mem_filter.2 ⟨Finset.mem_univ _, h2⟩
-      · intro r hr
-        have h2 := (Finset.mem_filter.1 hr).2
-        refine ⟨r.val, ?_, rfl⟩
-        simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Fin.is_lt,
-          ↓reduceDIte, decide_eq_true_eq, true_and]
-        exact h2
-    rw [hA_eq] at hridge_len
+    have hridge_len : _ ≤ S.card := tuckerRidgePorts_length_le_card inst v
     have hS_le : S.card ≤ 2 := card_succAbove_IsAltSeq_le_two g
     split_ifs with hlt hor
     · have hnocomp : ∀ r₁ r₂ : Fin (v.m + 1), g r₁ + g r₂ ≠ 0 := by
@@ -4065,14 +3663,15 @@ private lemma tuckerFlagPortsBits_length_le_two (inst : OctahedralTuckerInstance
         rcases hor with hp | hn
         · have hnf : ¬ IsAltSeq false g := fun h => not_isAltSeq_both hp h
           dsimp only [g] at hnf
-          split_ifs; rfl
+          split_ifs
+          rfl
         · have hnp : ¬ IsAltSeq true g := fun h => not_isAltSeq_both h hn
           dsimp only [g] at hnp
-          split_ifs; rfl
+          split_ifs
+          rfl
       change _ + ([encodeTuckerVertex _]).length ≤ 2
       rw [hex, show (1 : ℕ) % 2 = 1 from rfl] at hmod
       change S.card % 2 = 1 at hmod
-      have hS_eq1 : S.card = 1 := by omega
       simp only [List.length_singleton]
       omega
     · simp only [List.length_nil, Nat.add_zero]
@@ -4125,44 +3724,93 @@ private lemma mem_tuckerFlagPortsBits_iff (inst : OctahedralTuckerInstance)
       · exact Or.inr (Or.inr (Or.inr ⟨hlt, hor, List.mem_singleton.1 hu⟩))
       · simp at hu
       · simp at hu
-  · rintro (⟨r, halt, rfl⟩ | ⟨hne, halt, rfl⟩ | ⟨hm, hlast, halt, rfl⟩ | ⟨hlt, hor, rfl⟩)
-    · refine Or.inl ?_
+  · have hmem_ridge (r : Fin (v.m + 1)) (halt : IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove))
+        (hu : u ∈ tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+          (sgsOfSgn (inst.dim + 2) v.sgn) r.val) :
+        u ∈ (List.range (v.m + 1)).flatMap (fun r =>
+          if _ : r < v.m + 1 then
+            if isAltSkipping true (v.m + 1)
+                (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+                  (sgsOfSgn (inst.dim + 2) v.sgn))
+                (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+                  (sgsOfSgn (inst.dim + 2) v.sgn)) r then
+              tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+                (sgsOfSgn (inst.dim + 2) v.sgn) r
+            else []
+          else []) := by
       simp only [List.mem_flatMap, List.mem_range]
-      refine ⟨r.val, by omega, ?_⟩
-      simp only [show r.val < v.m + 1 by omega, ↓reduceDIte]
+      refine ⟨r.val, r.isLt, ?_⟩
       have hs : isAltSkipping true (v.m + 1) _ _ r.val = true :=
-        (isAltSkipping_iff_succAbove inst v r.castSucc).2 halt
-      simp only [hs, ↓reduceIte]
-      rw [show tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ r.val =
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ r.castSucc.val from rfl,
-        tuckerRidgePort_eq_encode]
+        (isAltSkipping_iff_succAbove inst v r).2 halt
+      simp only [r.isLt, ↓reduceDIte, hs, ↓reduceIte]
+      exact hu
+    rintro (⟨r, halt, rfl⟩ | ⟨hne, halt, rfl⟩ | ⟨hm, hlast, halt, rfl⟩ | ⟨hlt, hor, rfl⟩)
+    · refine Or.inl (hmem_ridge r.castSucc halt ?_)
+      rw [tuckerRidgePort_eq_encode]
       simp [r.isLt]
-    · refine Or.inl ?_
-      simp only [List.mem_flatMap, List.mem_range]
-      refine ⟨v.m, Nat.lt_succ_self _, ?_⟩
-      simp only [Nat.lt_succ_self, ↓reduceDIte]
-      have hs : isAltSkipping true (v.m + 1) _ _ (Fin.last v.m).val = true :=
-        (isAltSkipping_iff_succAbove inst v (Fin.last v.m)).2 halt
-      simp only [Fin.last] at hs
-      simp only [hs, ↓reduceIte]
-      rw [show tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ v.m =
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ (Fin.last v.m).val from rfl,
-        tuckerRidgePort_eq_encode]
+    · refine Or.inl (hmem_ridge (Fin.last v.m) halt ?_)
+      rw [tuckerRidgePort_eq_encode]
       simp [hne]
-    · refine Or.inl ?_
-      simp only [List.mem_flatMap, List.mem_range]
-      refine ⟨v.m, Nat.lt_succ_self _, ?_⟩
-      simp only [Nat.lt_succ_self, ↓reduceDIte]
-      have hs : isAltSkipping true (v.m + 1) _ _ (Fin.last v.m).val = true :=
-        (isAltSkipping_iff_succAbove inst v (Fin.last v.m)).2 halt
-      simp only [Fin.last] at hs
-      simp only [hs, ↓reduceIte]
-      rw [show tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ v.m =
-          tuckerRidgePort (inst.dim + 2) (v.m + 1) _ _ (Fin.last v.m).val from rfl,
-        tuckerRidgePort_eq_encode]
+    · refine Or.inl (hmem_ridge (Fin.last v.m) halt ?_)
+      rw [tuckerRidgePort_eq_encode]
       simp [hlast, hm]
     · refine Or.inr ?_
       simp [hlt, hor]
+
+private lemma encodeTuckerVertex_ne_flipVertex_of_sgn_eq {n : ℕ} {v u : TuckerVertex n}
+    (hne : v.perm (Fin.last v.m) ≠ Fin.last v.m) (hm : u.m = v.m)
+    (hsgn : ∀ i (hi1 : i < u.m + 1) (hi2 : i < v.m + 1), u.sgn ⟨i, hi1⟩ = v.sgn ⟨i, hi2⟩) :
+    encodeTuckerVertex u ≠ encodeTuckerVertex (flipVertex v hne) := by
+  intro heq
+  have hsgs := congrArg (flagSigns n) heq
+  rw [flagSigns_encodeTuckerVertex, flagSigns_encodeTuckerVertex] at hsgs
+  have hpn : (v.perm (Fin.last v.m)).val < n := lt_of_lt_of_le (v.perm _).isLt v.hm
+  have hpm : (v.perm (Fin.last v.m)).val < v.m + 1 := (v.perm _).isLt
+  have hpu : (v.perm (Fin.last v.m)).val < u.m + 1 := by omega
+  have h0 := congrArg (fun l => l.getD (v.perm (Fin.last v.m)).val false) hsgs
+  rw [getD_sgsOfSgn, getD_sgsOfSgn] at h0
+  simp only [flipVertex_m, hpn, hpm, hpu, ↓reduceDIte] at h0
+  rw [hsgn _ hpu hpm] at h0
+  dsimp [flipVertex] at h0
+  simp only [Function.update_self] at h0
+  cases hs : v.sgn (v.perm (Fin.last v.m)) <;> simp [hs] at h0
+
+private lemma encodeTuckerVertex_swap_ne_swap {n : ℕ} (v : TuckerVertex n)
+    {a b : ℕ} (ha : a < v.m) (hb : b < v.m) (hne : a ≠ b) :
+    encodeTuckerVertex (swapVertex v ha) ≠ encodeTuckerVertex (swapVertex v hb) := by
+  intro heq
+  have hperm := congrArg (flagPerm n) heq
+  rw [flagPerm_encodeTuckerVertex, flagPerm_encodeTuckerVertex] at hperm
+  have hget : ∀ c (hc : c < v.m + 1),
+      (Equiv.swap (⟨a, by omega⟩ : Fin (v.m + 1)) ⟨a + 1, by omega⟩ ⟨c, hc⟩).val =
+        (Equiv.swap (⟨b, by omega⟩ : Fin (v.m + 1)) ⟨b + 1, by omega⟩ ⟨c, hc⟩).val := by
+    intro c hc
+    have h0 := congrArg (fun l => l.getD c 0) hperm
+    rw [getD_psOfPerm, getD_psOfPerm] at h0
+    simp only [swapVertex_m, lt_of_lt_of_le hc v.hm, hc, ↓reduceDIte] at h0
+    dsimp [swapVertex] at h0
+    exact congrArg Fin.val (v.perm.injective (Fin.ext h0))
+  have ha_lt : a < v.m + 1 := by omega
+  have hb_lt : b < v.m + 1 := by omega
+  have hfa := hget a ha_lt
+  rw [Equiv.swap_apply_left] at hfa
+  by_cases h1 : a + 1 = b
+  · have hfb := hget b hb_lt
+    have hba : (⟨b, hb_lt⟩ : Fin (v.m + 1)) = ⟨a + 1, by omega⟩ := Fin.ext h1.symm
+    rw [hba, Equiv.swap_apply_right, ← hba, Equiv.swap_apply_left] at hfb
+    dsimp only at hfb
+    omega
+  · by_cases h3 : a = b + 1
+    · have hab : (⟨a, ha_lt⟩ : Fin (v.m + 1)) = ⟨b + 1, by omega⟩ := Fin.ext h3
+      rw [hab, Equiv.swap_apply_right] at hfa
+      dsimp only at hfa
+      omega
+    · have hne1 : (⟨a, ha_lt⟩ : Fin (v.m + 1)) ≠ ⟨b, by omega⟩ := fun h => hne (congrArg Fin.val h)
+      have hne2 : (⟨a, ha_lt⟩ : Fin (v.m + 1)) ≠ ⟨b + 1, by omega⟩ := fun h =>
+        h3 (congrArg Fin.val h)
+      rw [Equiv.swap_apply_of_ne_of_ne hne1 hne2] at hfa
+      dsimp only at hfa
+      omega
 
 private lemma not_mem_tuckerFlagPortsBits (inst : OctahedralTuckerInstance) (w : List Bool) :
     w ∉ tuckerFlagPortsBits inst w := by
@@ -4182,30 +3830,70 @@ private lemma not_mem_tuckerFlagPortsBits (inst : OctahedralTuckerInstance) (w :
         (v.perm (Equiv.swap ⟨r.val, by omega⟩ ⟨r.val + 1, by omega⟩ ⟨r.val, hr_lt⟩)).val at h0
       rw [Equiv.swap_apply_left] at h0
       have hfin := v.perm.injective (Fin.ext h0)
-      have := congrArg Fin.val hfin; simp at this
-    · have hsgs := congrArg (flagSigns (inst.dim + 2)) heq
-      rw [flagSigns_encodeTuckerVertex, flagSigns_encodeTuckerVertex] at hsgs
-      have hpn : (v.perm (Fin.last v.m)).val < inst.dim + 2 :=
-        lt_of_lt_of_le (v.perm _).isLt v.hm
-      have h0 := congrArg (fun l => l.getD (v.perm (Fin.last v.m)).val false) hsgs
-      rw [getD_sgsOfSgn, getD_sgsOfSgn] at h0
-      simp only [flipVertex_m, hpn, (v.perm _).isLt, ↓reduceDIte] at h0
-      dsimp [flipVertex] at h0
-      simp only [Function.update_self] at h0
-      cases hs : v.sgn (v.perm (Fin.last v.m)) <;> simp [hs] at h0
+      have := congrArg Fin.val hfin
+      simp at this
+    · exact encodeTuckerVertex_ne_flipVertex_of_sgn_eq hne rfl (fun _ _ _ => rfl) heq
     · have hm := congrArg (flagDim (inst.dim + 2)) heq
-      simp only [flagDim_encodeTuckerVertex, downVertex] at hm; omega
+      simp only [flagDim_encodeTuckerVertex, downVertex] at hm
+      omega
     · have hm := congrArg (flagDim (inst.dim + 2)) heq
-      simp only [flagDim_encodeTuckerVertex, upVertex] at hm; omega
+      simp only [flagDim_encodeTuckerVertex, upVertex] at hm
+      omega
   · simp [tuckerFlagPortsBits, hw]
 
+private lemma tuckerRidgePort_disj {n : ℕ} (v : TuckerVertex n) {a b : ℕ}
+    (ha : a < v.m + 1) (hb : b < v.m + 1) (hne : a ≠ b) (x : List Bool)
+    (hxa : x ∈ tuckerRidgePort n (v.m + 1) (psOfPerm n v.perm) (sgsOfSgn n v.sgn) a)
+    (hxb : x ∈ tuckerRidgePort n (v.m + 1) (psOfPerm n v.perm) (sgsOfSgn n v.sgn) b) : False := by
+  have hcases : ∀ r (hr : r < v.m + 1) y,
+      y ∈ tuckerRidgePort n (v.m + 1) (psOfPerm n v.perm) (sgsOfSgn n v.sgn) r →
+      (∃ hr' : r < v.m, y = encodeTuckerVertex (swapVertex v hr')) ∨
+      (r = v.m ∧
+        ((∃ hne', y = encodeTuckerVertex (flipVertex v hne')) ∨
+         (∃ hm hlast, y = encodeTuckerVertex (downVertex v hm hlast)))) := by
+    intro r hr y hy
+    rw [show tuckerRidgePort _ _ _ _ r =
+        tuckerRidgePort _ _ _ _ (⟨r, hr⟩ : Fin (v.m + 1)).val from rfl,
+      tuckerRidgePort_eq_encode] at hy
+    split_ifs at hy with h1 h2 h3
+    · exact Or.inl ⟨h1, List.mem_singleton.1 hy⟩
+    · exact Or.inr ⟨by dsimp only at h1; omega, Or.inr ⟨h3, h2, List.mem_singleton.1 hy⟩⟩
+    · exact absurd hy List.not_mem_nil
+    · exact Or.inr ⟨by dsimp only at h1; omega, Or.inl ⟨h2, List.mem_singleton.1 hy⟩⟩
+  rcases hcases a ha x hxa with ⟨ha', rfl⟩ | ⟨rfl, ⟨hne', rfl⟩ | ⟨hm, hlast, rfl⟩⟩ <;>
+    rcases hcases b hb _ hxb with ⟨hb', hEq⟩ | ⟨hbm, ⟨hne'', hEq⟩ | ⟨hm', hlast', hEq⟩⟩
+  · exact encodeTuckerVertex_swap_ne_swap v ha' hb' hne hEq
+  · exact encodeTuckerVertex_ne_flipVertex_of_sgn_eq (u := swapVertex v ha') hne''
+      (swapVertex_m v ha') (fun _ _ _ => rfl) hEq
+  · have hm := congrArg (flagDim n) hEq
+    simp only [flagDim_encodeTuckerVertex, swapVertex_m, downVertex_m] at hm
+    omega
+  · exact encodeTuckerVertex_ne_flipVertex_of_sgn_eq (u := swapVertex v hb') hne'
+      (swapVertex_m v hb') (fun _ _ _ => rfl) hEq.symm
+  · exact hne hbm.symm
+  · exact hne hbm.symm
+  · have hm := congrArg (flagDim n) hEq
+    simp only [flagDim_encodeTuckerVertex, swapVertex_m, downVertex_m] at hm
+    omega
+  · exact hne hbm.symm
+  · exact hne hbm.symm
+
 open Classical in
-private lemma tuckerFlagPortsBits_nodup (inst : OctahedralTuckerInstance) (w : List Bool) :
-    (tuckerFlagPortsBits inst w).Nodup := by
-  by_cases hw : isValidFlagBits (inst.dim + 2) w = true
-  · obtain ⟨v, rfl⟩ := exists_tuckerVertex_of_isValidFlagBits hw
-    rw [tuckerFlagPortsBits_eq_app, List.nodup_append]
-    have hridge_nodup : ((List.range (v.m + 1)).flatMap fun r =>
+private lemma tuckerRidgePorts_nodup (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) :
+    ((List.range (v.m + 1)).flatMap fun r =>
+      if _ : r < v.m + 1 then
+        if isAltSkipping true (v.m + 1)
+            (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn))
+            (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+              (sgsOfSgn (inst.dim + 2) v.sgn)) r then
+          tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
+            (sgsOfSgn (inst.dim + 2) v.sgn) r
+        else []
+      else []).Nodup := by
+  have hgen : ∀ l : List ℕ, l.Nodup → (∀ r ∈ l, r < v.m + 1) →
+      (l.flatMap fun r =>
         if _ : r < v.m + 1 then
           if isAltSkipping true (v.m + 1)
               (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
@@ -4216,124 +3904,43 @@ private lemma tuckerFlagPortsBits_nodup (inst : OctahedralTuckerInstance) (w : L
               (sgsOfSgn (inst.dim + 2) v.sgn) r
           else []
         else []).Nodup := by
-      have hgen : ∀ l : List ℕ, l.Nodup → (∀ r ∈ l, r < v.m + 1) →
-          (l.flatMap fun r =>
-            if _ : r < v.m + 1 then
-              if isAltSkipping true (v.m + 1)
-                  (flagMags inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn))
-                  (flagLabSigns inst (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                    (sgsOfSgn (inst.dim + 2) v.sgn)) r then
-                tuckerRidgePort (inst.dim + 2) (v.m + 1) (psOfPerm (inst.dim + 2) v.perm)
-                  (sgsOfSgn (inst.dim + 2) v.sgn) r
-              else []
-            else []).Nodup := by
-        intro l hnod hlt
-        induction l with
-        | nil => simp
-        | cons a t ih =>
-          rw [List.nodup_cons] at hnod
-          simp only [List.flatMap_cons, List.nodup_append]
-          have ha_lt := hlt a (by simp)
-          refine ⟨?_, ih hnod.2 fun b hb => hlt b (by simp [hb]), ?_⟩
-          · split_ifs
-            · rw [show tuckerRidgePort _ _ _ _ a =
-                  tuckerRidgePort _ _ _ _ (⟨a, ha_lt⟩ : Fin (v.m + 1)).val from rfl,
-                tuckerRidgePort_eq_encode]
-              split_ifs <;> simp
-            · simp
-          · intro x hx1 y hx2 hxy
-            subst hxy
-            simp only [ha_lt, ↓reduceDIte] at hx1
-            split_ifs at hx1
-            · simp only [List.mem_flatMap] at hx2
-              obtain ⟨b, hb, hbx⟩ := hx2
-              have hb_lt := hlt b (by simp [hb])
-              have hne_ab : a ≠ b := fun h => hnod.1 (h ▸ hb)
-              simp only [hb_lt, ↓reduceDIte] at hbx
-              split_ifs at hbx
-              · rw [show tuckerRidgePort _ _ _ _ a =
-                      tuckerRidgePort _ _ _ _ (⟨a, ha_lt⟩ : Fin (v.m + 1)).val from rfl,
-                    tuckerRidgePort_eq_encode] at hx1
-                rw [show tuckerRidgePort _ _ _ _ b =
-                      tuckerRidgePort _ _ _ _ (⟨b, hb_lt⟩ : Fin (v.m + 1)).val from rfl,
-                    tuckerRidgePort_eq_encode] at hbx
-                split_ifs at hx1 hbx <;>
-                  simp only [List.mem_singleton, List.not_mem_nil] at hx1 hbx
-                · rw [hx1] at hbx
-                  have ha_m : a < v.m := show (⟨a, ha_lt⟩ : Fin (v.m + 1)).val < v.m by assumption
-                  have hb_m : b < v.m := show (⟨b, hb_lt⟩ : Fin (v.m + 1)).val < v.m by assumption
-                  have hperm := congrArg (flagPerm (inst.dim + 2)) hbx
-                  rw [flagPerm_encodeTuckerVertex, flagPerm_encodeTuckerVertex] at hperm
-                  have ha_n : a < inst.dim + 2 := lt_of_lt_of_le ha_lt v.hm
-                  have h0 := congrArg (fun l => l.getD a 0) hperm
-                  rw [getD_psOfPerm, getD_psOfPerm] at h0
-                  simp only [swapVertex_m, ha_n, ha_lt, ↓reduceDIte] at h0
-                  dsimp [swapVertex] at h0
-                  change (v.perm (Equiv.swap ⟨a, by omega⟩
-                      ⟨a + 1, by omega⟩ ⟨a, ha_lt⟩)).val =
-                    (v.perm (Equiv.swap ⟨b, by omega⟩
-                      ⟨b + 1, by omega⟩ ⟨a, ha_lt⟩)).val at h0
-                  rw [Equiv.swap_apply_left] at h0
-                  have hfin := v.perm.injective (Fin.ext h0)
-                  by_cases h1 : (⟨a + 1, by omega⟩ : Fin (v.m + 1)) = ⟨b, hb_lt⟩
-                  · have h1v := congrArg Fin.val h1; dsimp at h1v
-                    have h0' := congrArg (fun l => l.getD b 0) hperm
-                    rw [getD_psOfPerm, getD_psOfPerm] at h0'
-                    simp only [swapVertex_m, lt_of_lt_of_le hb_lt v.hm, hb_lt, ↓reduceDIte] at h0'
-                    dsimp [swapVertex] at h0'
-                    change (v.perm (Equiv.swap ⟨a, by omega⟩
-                        ⟨a + 1, by omega⟩ ⟨b, hb_lt⟩)).val =
-                      (v.perm (Equiv.swap ⟨b, by omega⟩
-                        ⟨b + 1, by omega⟩ ⟨b, hb_lt⟩)).val at h0'
-                    have hba1 : (⟨b, hb_lt⟩ : Fin (v.m + 1)) = ⟨a + 1, by omega⟩ := h1.symm
-                    rw [hba1, Equiv.swap_apply_right, Equiv.swap_apply_left] at h0'
-                    have hfin' := v.perm.injective (Fin.ext h0')
-                    have := congrArg Fin.val hfin'; dsimp at this; omega
-                  · by_cases h2 : (⟨a, ha_lt⟩ : Fin (v.m + 1)) = ⟨b, hb_lt⟩
-                    · exact hne_ab (congrArg Fin.val h2)
-                    · by_cases h3 : (⟨a, ha_lt⟩ : Fin (v.m + 1)) = ⟨b + 1, by omega⟩
-                      · rw [h3, Equiv.swap_apply_right] at hfin
-                        have hfv := congrArg Fin.val hfin
-                        have h3v := congrArg Fin.val h3
-                        dsimp at hfv h3v; omega
-                      · rw [Equiv.swap_apply_of_ne_of_ne h2 h3] at hfin
-                        have := congrArg Fin.val hfin; dsimp at this; omega
-                · rw [hx1] at hbx
-                  have hm := congrArg (flagDim (inst.dim + 2)) hbx
-                  simp only [flagDim_encodeTuckerVertex, swapVertex_m, downVertex_m] at hm; omega
-                · rw [hx1] at hbx
-                  have hsgs := congrArg (flagSigns (inst.dim + 2)) hbx
-                  rw [flagSigns_encodeTuckerVertex, flagSigns_encodeTuckerVertex] at hsgs
-                  have hpn : (v.perm (Fin.last v.m)).val < inst.dim + 2 :=
-                    lt_of_lt_of_le (v.perm _).isLt v.hm
-                  have h0 := congrArg (fun l => l.getD (v.perm (Fin.last v.m)).val false) hsgs
-                  rw [getD_sgsOfSgn, getD_sgsOfSgn] at h0
-                  simp only [swapVertex_m, flipVertex_m, hpn, (v.perm _).isLt, ↓reduceDIte] at h0
-                  dsimp [swapVertex, flipVertex] at h0
-                  simp only [Function.update_self] at h0
-                  cases hv : v.sgn (v.perm (Fin.last v.m)) <;> simp [hv] at h0
-                · rw [hx1] at hbx
-                  have hm := congrArg (flagDim (inst.dim + 2)) hbx
-                  simp only [flagDim_encodeTuckerVertex, swapVertex_m, downVertex_m] at hm; omega
-                · exact hne_ab (by dsimp only at *; omega)
-                · rw [hx1] at hbx
-                  have hsgs := congrArg (flagSigns (inst.dim + 2)) hbx
-                  rw [flagSigns_encodeTuckerVertex, flagSigns_encodeTuckerVertex] at hsgs
-                  have hpn : (v.perm (Fin.last v.m)).val < inst.dim + 2 :=
-                    lt_of_lt_of_le (v.perm _).isLt v.hm
-                  have h0 := congrArg (fun l => l.getD (v.perm (Fin.last v.m)).val false) hsgs
-                  rw [getD_sgsOfSgn, getD_sgsOfSgn] at h0
-                  simp only [swapVertex_m, flipVertex_m, hpn, (v.perm _).isLt, ↓reduceDIte] at h0
-                  dsimp [swapVertex, flipVertex] at h0
-                  simp only [Function.update_self] at h0
-                  cases hv : v.sgn (v.perm (Fin.last v.m)) <;> simp [hv] at h0
-                · exact hne_ab (by dsimp only at *; omega)
-              · simp at hbx
-            · simp at hx1
-      exact hgen _ List.nodup_range fun _ h => List.mem_range.1 h
-    refine ⟨hridge_nodup, ?_, fun x hx1 y hx2 hxy => ?_⟩
-    · rw [upPortList_eq_encode]; split_ifs <;> simp
+    intro l hnod hlt
+    induction l with
+    | nil => simp
+    | cons a t ih =>
+      rw [List.nodup_cons] at hnod
+      simp only [List.flatMap_cons, List.nodup_append]
+      have ha_lt := hlt a (by simp)
+      refine ⟨?_, ih hnod.2 fun b hb => hlt b (by simp [hb]), ?_⟩
+      · split_ifs
+        · rw [show tuckerRidgePort _ _ _ _ a =
+              tuckerRidgePort _ _ _ _ (⟨a, ha_lt⟩ : Fin (v.m + 1)).val from rfl,
+            tuckerRidgePort_eq_encode]
+          split_ifs <;> simp
+        · simp
+      · intro x hx1 y hx2 hxy
+        subst hxy
+        simp only [ha_lt, ↓reduceDIte] at hx1
+        split_ifs at hx1
+        · simp only [List.mem_flatMap] at hx2
+          obtain ⟨b, hb, hbx⟩ := hx2
+          have hb_lt := hlt b (by simp [hb])
+          simp only [hb_lt, ↓reduceDIte] at hbx
+          split_ifs at hbx
+          · exact tuckerRidgePort_disj v ha_lt hb_lt (fun h => hnod.1 (h ▸ hb)) x hx1 hbx
+          · exact absurd hbx List.not_mem_nil
+        · exact absurd hx1 List.not_mem_nil
+  exact hgen _ List.nodup_range fun _ h => List.mem_range.1 h
+
+open Classical in
+private lemma tuckerFlagPortsBits_nodup (inst : OctahedralTuckerInstance) (w : List Bool) :
+    (tuckerFlagPortsBits inst w).Nodup := by
+  by_cases hw : isValidFlagBits (inst.dim + 2) w = true
+  · obtain ⟨v, rfl⟩ := exists_tuckerVertex_of_isValidFlagBits hw
+    rw [tuckerFlagPortsBits_eq_app, List.nodup_append]
+    refine ⟨tuckerRidgePorts_nodup inst v, ?_, fun x hx1 y hx2 hxy => ?_⟩
+    · rw [upPortList_eq_encode]
+      split_ifs <;> simp
     · subst hxy
       rw [upPortList_eq_encode] at hx2
       split_ifs at hx2 with hlt hor
@@ -4348,15 +3955,127 @@ private lemma tuckerFlagPortsBits_nodup (inst : OctahedralTuckerInstance) (w : L
             tuckerRidgePort_eq_encode] at hrx
           split_ifs at hrx <;> simp only [List.mem_singleton, List.not_mem_nil] at hrx
           · have hm := congrArg (flagDim (inst.dim + 2)) hrx
-            simp only [flagDim_encodeTuckerVertex, swapVertex, upVertex] at hm; omega
+            simp only [flagDim_encodeTuckerVertex, swapVertex, upVertex] at hm
+            omega
           · have hm := congrArg (flagDim (inst.dim + 2)) hrx
-            simp only [flagDim_encodeTuckerVertex, downVertex, upVertex] at hm; omega
+            simp only [flagDim_encodeTuckerVertex, downVertex, upVertex] at hm
+            omega
           · have hm := congrArg (flagDim (inst.dim + 2)) hrx
-            simp only [flagDim_encodeTuckerVertex, flipVertex, upVertex] at hm; omega
+            simp only [flagDim_encodeTuckerVertex, flipVertex, upVertex] at hm
+            omega
         · simp at hrx
       · simp at hx2
       · simp at hx2
   · simp [tuckerFlagPortsBits, hw]
+
+open Classical in
+private lemma mem_tuckerFlagPortsBits_comm_down (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (hm : 1 ≤ v.m)
+    (hlast : v.perm (Fin.last v.m) = Fin.last v.m)
+    (halt : IsAltSeq true (vertexFlagLam inst v ∘ (Fin.last v.m).succAbove)) :
+    encodeTuckerVertex v ∈
+      tuckerFlagPortsBits inst (encodeTuckerVertex (downVertex v hm hlast)) := by
+  rw [mem_tuckerFlagPortsBits_iff]
+  have hvm : (downVertex v hm hlast).m + 1 = v.m := by dsimp [downVertex]; omega
+  have hfn : vertexFlagLam inst (downVertex v hm hlast) = fun j =>
+      if v.sgn ⟨v.m - 1, by omega⟩ then
+        vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j))
+      else
+        -(vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j))) := by
+    funext j
+    change inst.label (embedVec (inst.dim + 2) (v.m - 1 + 1)
+        (flagVec (downVertex v hm hlast).perm (downVertex v hm hlast).sgn
+          ⟨j.val, by dsimp [downVertex] at *; exact j.isLt⟩)) = _
+    rw [downVertex_flagVec v hm hlast ⟨j.val, by dsimp [downVertex] at *; exact j.isLt⟩]
+    by_cases hs : v.sgn ⟨v.m - 1, by omega⟩ = true
+    · simp only [hs, ↓reduceIte]
+      rfl
+    · have hsf : v.sgn ⟨v.m - 1, by omega⟩ = false := Bool.eq_false_iff.2 hs
+      simp only [hsf, Bool.false_eq_true, ↓reduceIte]
+      have hne0 : flagVec v.perm v.sgn ((Fin.last v.m).succAbove (Fin.cast hvm j)) ≠
+          fun _ => none := by
+        intro h
+        have h0 := congrFun h (v.perm ((Fin.last v.m).succAbove (Fin.cast hvm j)))
+        rw [flagVec_apply, Equiv.symm_apply_apply] at h0
+        simp at h0
+      exact inst.label_antipodal (embedVec_ne_zero v.hm hne0)
+  have hcast_alt : IsAltSeq true fun j : Fin ((downVertex v hm hlast).m + 1) =>
+      vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j)) := by
+    rw [isAltSeq_iff] at halt ⊢
+    obtain ⟨hg, e, he, hsg⟩ := halt
+    let e' : Fin ((downVertex v hm hlast).m + 1) ≃ Fin ((downVertex v hm hlast).m + 1) :=
+      (finCongr hvm).trans (e.trans (finCongr hvm.symm))
+    have hfx (x : Fin ((downVertex v hm hlast).m + 1)) :
+        Fin.cast hvm (e' x) = e (Fin.cast hvm x) := by
+      apply Fin.ext
+      simp only [e', Equiv.trans_apply, finCongr_apply, Fin.val_cast]
+    refine ⟨fun _ => hg _, e', fun x y hxy => ?_, fun x => ?_⟩
+    · rw [hfx x, hfx y]
+      exact he _ _ hxy
+    · change decide (0 < vertexFlagLam inst v
+          ((Fin.last v.m).succAbove (Fin.cast hvm (e' x)))) = altSign true x.val
+      rw [hfx x]
+      exact hsg (Fin.cast hvm x)
+  have hneg_alt : IsAltSeq false fun j : Fin ((downVertex v hm hlast).m + 1) =>
+      -(vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j))) := by
+    change IsAltSeq (!true) fun j =>
+      -(vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j)))
+    rw [IsAltSeq_neg true]
+    exact hcast_alt
+  refine Or.inr (Or.inr (Or.inr ⟨by dsimp [downVertex]; have := v.hm; omega, ?_, ?_⟩))
+  · rw [hfn]
+    cases hs : v.sgn ⟨v.m - 1, by omega⟩
+    · exact Or.inr (by simpa [hs] using hneg_alt)
+    · exact Or.inl (by simpa [hs] using hcast_alt)
+  · have hpos_eq : decide (IsAltSeq true (vertexFlagLam inst (downVertex v hm hlast))) =
+        v.sgn ⟨v.m - 1, by omega⟩ := by
+      rw [hfn]
+      cases hs : v.sgn ⟨v.m - 1, by omega⟩
+      · simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not]
+        exact fun hpos_d => not_isAltSeq_both hpos_d hneg_alt
+      · simp only [↓reduceIte, decide_eq_true_eq]
+        exact hcast_alt
+    rw [hpos_eq, upVertex_downVertex v hm hlast]
+
+open Classical in
+private lemma mem_tuckerFlagPortsBits_comm_up (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (hlt : v.m + 1 < inst.dim + 2)
+    (hor : IsAltSeq true (vertexFlagLam inst v) ∨ IsAltSeq false (vertexFlagLam inst v)) :
+    encodeTuckerVertex v ∈ tuckerFlagPortsBits inst
+      (encodeTuckerVertex (upVertex v hlt (decide (IsAltSeq true (vertexFlagLam inst v))))) := by
+  rw [mem_tuckerFlagPortsBits_iff]
+  refine Or.inr (Or.inr (Or.inl ⟨by dsimp [upVertex]; omega,
+    upVertex_perm_last v hlt _, ?_, ?_⟩))
+  · have hfn :
+        (vertexFlagLam inst (upVertex v hlt (decide (IsAltSeq true (vertexFlagLam inst v)))) ∘
+          (Fin.last (upVertex v hlt
+            (decide (IsAltSeq true (vertexFlagLam inst v)))).m).succAbove) =
+        fun j =>
+          if IsAltSeq true (vertexFlagLam inst v) then vertexFlagLam inst v j
+          else -(vertexFlagLam inst v j) := by
+      funext j
+      change inst.label (embedVec (inst.dim + 2) (v.m + 2)
+          (flagVec (upVertex v hlt _).perm (upVertex v hlt _).sgn
+            ((Fin.last (v.m + 1)).succAbove j))) = _
+      rw [upVertex_ridge_last v hlt _ j]
+      by_cases hp : IsAltSeq true (vertexFlagLam inst v)
+      · simp only [hp, decide_true, ↓reduceIte]
+        rfl
+      · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
+        let j' : Fin (v.m + 1) := ⟨j.val, j.isLt⟩
+        have hne0 : flagVec v.perm v.sgn j' ≠ fun _ => none := by
+          intro h
+          have h0 := congrFun h (v.perm j')
+          rw [flagVec_apply, Equiv.symm_apply_apply] at h0
+          simp at h0
+        exact inst.label_antipodal (embedVec_ne_zero v.hm hne0)
+    rw [hfn]
+    rcases hor with hp | hn
+    · simp [hp]
+    · have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => not_isAltSeq_both hp hn
+      simp only [hnp, ↓reduceIte]
+      exact (IsAltSeq_neg false (vertexFlagLam inst v)).2 hn
+  · rw [downVertex_upVertex v hlt]
 
 open Classical in
 private lemma mem_tuckerFlagPortsBits_comm (inst : OctahedralTuckerInstance)
@@ -4419,100 +4138,8 @@ private lemma mem_tuckerFlagPortsBits_comm (inst : OctahedralTuckerInstance)
       by_cases hic : (⟨i, hi_v⟩ : Fin (v.m + 1)) = v.perm (Fin.last v.m)
       · rw [hic, Function.update_self, Function.update_self, Bool.not_not]
       · rw [Function.update_of_ne hic, Function.update_of_ne hic]
-  · rw [mem_tuckerFlagPortsBits_iff]
-    have hvm : (downVertex v hm hlast).m + 1 = v.m := by dsimp [downVertex]; omega
-    have hfn : vertexFlagLam inst (downVertex v hm hlast) =
-        fun j =>
-          if v.sgn ⟨v.m - 1, by omega⟩ then
-            vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j))
-          else
-            -(vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j))) := by
-      funext j
-      change inst.label (embedVec (inst.dim + 2) (v.m - 1 + 1)
-          (flagVec (downVertex v hm hlast).perm (downVertex v hm hlast).sgn
-            ⟨j.val, by dsimp [downVertex] at *; exact j.isLt⟩)) = _
-      rw [downVertex_flagVec v hm hlast ⟨j.val, by dsimp [downVertex] at *; exact j.isLt⟩]
-      by_cases hs : v.sgn ⟨v.m - 1, by omega⟩ = true
-      · simp only [hs, ↓reduceIte]; rfl
-      · have hsf : v.sgn ⟨v.m - 1, by omega⟩ = false := Bool.eq_false_iff.2 hs
-        simp only [hsf, Bool.false_eq_true, ↓reduceIte]
-        have hne0 : flagVec v.perm v.sgn ((Fin.last v.m).succAbove (Fin.cast hvm j)) ≠
-            fun _ => none := by
-          intro h
-          have h0 := congrFun h (v.perm ((Fin.last v.m).succAbove (Fin.cast hvm j)))
-          rw [flagVec_apply, Equiv.symm_apply_apply] at h0
-          simp at h0
-        exact inst.label_antipodal (embedVec_ne_zero v.hm hne0)
-    have hcast_alt : IsAltSeq true fun j : Fin ((downVertex v hm hlast).m + 1) =>
-        vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j)) := by
-      rw [isAltSeq_iff] at halt ⊢
-      obtain ⟨hg, e, he, hsg⟩ := halt
-      let e' : Fin ((downVertex v hm hlast).m + 1) ≃ Fin ((downVertex v hm hlast).m + 1) :=
-        (finCongr hvm).trans (e.trans (finCongr hvm.symm))
-      have hfx (x : Fin ((downVertex v hm hlast).m + 1)) :
-          Fin.cast hvm (e' x) = e (Fin.cast hvm x) := by
-        apply Fin.ext
-        simp only [e', Equiv.trans_apply, finCongr_apply, Fin.val_cast]
-      refine ⟨fun j => hg _, e', fun x y hxy => ?_, fun x => ?_⟩
-      · rw [hfx x, hfx y]; exact he _ _ hxy
-      · change decide (0 < vertexFlagLam inst v
-            ((Fin.last v.m).succAbove (Fin.cast hvm (e' x)))) = altSign true x.val
-        rw [hfx x]; exact hsg (Fin.cast hvm x)
-    have hneg_alt : IsAltSeq false fun j : Fin ((downVertex v hm hlast).m + 1) =>
-        -(vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j))) := by
-      change IsAltSeq (!true) fun j =>
-        -(vertexFlagLam inst v ((Fin.last v.m).succAbove (Fin.cast hvm j)))
-      rw [IsAltSeq_neg true]
-      exact hcast_alt
-    refine Or.inr (Or.inr (Or.inr ⟨by dsimp [downVertex]; have := v.hm; omega, ?_, ?_⟩))
-    · rw [hfn]
-      cases hs : v.sgn ⟨v.m - 1, by omega⟩
-      · exact Or.inr (by simpa [hs] using hneg_alt)
-      · exact Or.inl (by simpa [hs] using hcast_alt)
-    · have hpos_eq : decide (IsAltSeq true (vertexFlagLam inst (downVertex v hm hlast))) =
-          v.sgn ⟨v.m - 1, by omega⟩ := by
-        rw [hfn]
-        cases hs : v.sgn ⟨v.m - 1, by omega⟩
-        · simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not]
-          exact fun hpos_d => not_isAltSeq_both hpos_d hneg_alt
-        · simp only [↓reduceIte, decide_eq_true_eq]
-          exact hcast_alt
-      rw [hpos_eq, upVertex_downVertex v hm hlast]
-  · rw [mem_tuckerFlagPortsBits_iff]
-    refine Or.inr (Or.inr (Or.inl ⟨by dsimp [upVertex]; omega,
-      upVertex_perm_last v hlt _, ?_, ?_⟩))
-    · have hm_up : (upVertex v hlt (decide (IsAltSeq true (vertexFlagLam inst v)))).m = v.m + 1 :=
-        rfl
-      have hfn :
-          (vertexFlagLam inst (upVertex v hlt (decide (IsAltSeq true (vertexFlagLam inst v)))) ∘
-            (Fin.last (upVertex v hlt
-              (decide (IsAltSeq true (vertexFlagLam inst v)))).m).succAbove) =
-          fun j =>
-            if IsAltSeq true (vertexFlagLam inst v) then vertexFlagLam inst v j
-            else -(vertexFlagLam inst v j) := by
-        funext j
-        change inst.label (embedVec (inst.dim + 2) (v.m + 2)
-            (flagVec (upVertex v hlt _).perm (upVertex v hlt _).sgn
-              ((Fin.last (v.m + 1)).succAbove j))) = _
-        rw [upVertex_ridge_last v hlt _ j]
-        by_cases hp : IsAltSeq true (vertexFlagLam inst v)
-        · simp only [hp, decide_true, ↓reduceIte]; rfl
-        · simp only [hp, decide_false, Bool.false_eq_true, ↓reduceIte]
-          let j' : Fin (v.m + 1) := ⟨j.val, j.isLt⟩
-          have hne0 : flagVec v.perm v.sgn j' ≠ fun _ => none := by
-            intro h
-            have h0 := congrFun h (v.perm j')
-            rw [flagVec_apply, Equiv.symm_apply_apply] at h0
-            simp at h0
-          exact inst.label_antipodal (embedVec_ne_zero v.hm hne0)
-      rw [hfn]
-      rcases hor with hp | hn
-      · simp [hp]
-      · have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp =>
-          not_isAltSeq_both hp hn
-        simp only [hnp, ↓reduceIte]
-        exact (IsAltSeq_neg false (vertexFlagLam inst v)).2 hn
-    · rw [downVertex_upVertex v hlt]
+  · exact mem_tuckerFlagPortsBits_comm_down inst v hm hlast halt
+  · exact mem_tuckerFlagPortsBits_comm_up inst v hlt hor
 
 private lemma undirectedEdge_iff_mem (inst : OctahedralTuckerInstance) (w u : List Bool) :
     undirectedEdge tuckerN₁ tuckerN₂ inst w u = true ↔ u ∈ tuckerFlagPortsBits inst w := by
@@ -4600,7 +4227,7 @@ private lemma hasOddDegree_iff_odd_length (inst : OctahedralTuckerInstance) (w :
 
 open Classical in
 /-- The zero vertex (dimension-`0` canonical flag) always has odd degree in `G_Tucker`. -/
-theorem root_hasOddDegree (inst : OctahedralTuckerInstance) :
+private theorem root_hasOddDegree (inst : OctahedralTuckerInstance) :
     hasOddDegree tuckerN₁ tuckerN₂ inst (zeroVertex (tuckerVertexWidth inst)) = true := by
   rw [hasOddDegree_iff_odd_length, zeroVertex_eq_encodeTuckerVertex, tuckerFlagPortsBits_eq_app]
   let v := rootTuckerVertex (inst.dim + 2) (by omega)
@@ -4634,24 +4261,23 @@ theorem root_hasOddDegree (inst : OctahedralTuckerInstance) :
   have hor : IsAltSeq true (vertexFlagLam inst v) ∨ IsAltSeq false (vertexFlagLam inst v) := by
     have h0 := vertexFlagLam_ne_zero inst v 0
     have hfin_eq : ∀ a b : Fin (v.m + 1), a = b := fun a b => Fin.ext (by
-      have := a.isLt; have := b.isLt; dsimp [v, rootTuckerVertex] at *; omega)
-    rcases lt_or_gt_of_ne h0 with hneg | hpos
-    · right
+      have := a.isLt
+      have := b.isLt
+      dsimp [v, rootTuckerVertex] at *
+      omega)
+    have halt (b : Bool) (hb : decide (0 < vertexFlagLam inst v 0) = b) :
+        IsAltSeq b (vertexFlagLam inst v) := by
       rw [isAltSeq_iff]
       exact ⟨fun r => by rw [hfin_eq r 0]; exact h0, Equiv.refl _,
         fun a b h => absurd (hfin_eq a b) (ne_of_lt h),
         fun a => by
           rw [hfin_eq a 0]
-          simp only [Equiv.refl_apply]
-          exact decide_eq_false (by omega)⟩
-    · left
-      rw [isAltSeq_iff]
-      exact ⟨fun r => by rw [hfin_eq r 0]; exact h0, Equiv.refl _,
-        fun a b h => absurd (hfin_eq a b) (ne_of_lt h),
-        fun a => by
-          rw [hfin_eq a 0]
-          simp only [Equiv.refl_apply]
-          exact decide_eq_true hpos⟩
+          simp only [Equiv.refl_apply, Fin.val_zero, Nat.zero_mod, ↓reduceIte]
+          rw [← hb]
+          congr 1⟩
+    cases hb : decide (0 < vertexFlagLam inst v 0)
+    · exact Or.inr (halt false hb)
+    · exact Or.inl (halt true hb)
   have hlt' : (rootTuckerVertex (inst.dim + 2) (by omega)).m + 1 < inst.dim + 2 := hlt
   have hor' : IsAltSeq true (vertexFlagLam inst (rootTuckerVertex (inst.dim + 2) (by omega))) ∨
       IsAltSeq false (vertexFlagLam inst (rootTuckerVertex (inst.dim + 2) (by omega))) := hor
@@ -4681,12 +4307,76 @@ private lemma isAltSeq_length_le_bound (inst : OctahedralTuckerInstance)
   omega
 
 open Classical in
+private lemma tuckerCompPairs_ne_nil_of_odd_ports (inst : OctahedralTuckerInstance)
+    (v : TuckerVertex (inst.dim + 2)) (hm_pos : 1 ≤ v.m)
+    (hlen1 : (tuckerFlagPortsBits inst (encodeTuckerVertex v)).length = 1) :
+    tuckerCompPairs inst (inst.dim + 2) (v.m + 1)
+      (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn) ≠ [] := by
+  intro hemp
+  have hnocomp : ∀ r₁ r₂ : Fin (v.m + 1),
+      vertexFlagLam inst v r₁ + vertexFlagLam inst v r₂ ≠ 0 := by
+    intro r₁ r₂ hsum
+    have hne_r : r₁ ≠ r₂ := by
+      rintro rfl
+      exact vertexFlagLam_ne_zero inst v r₁ (by omega)
+    have hp_mem : ∀ a b : Fin (v.m + 1), a.val < b.val →
+        vertexFlagLam inst v a + vertexFlagLam inst v b = 0 →
+        (a.val, b.val) ∈ tuckerCompPairs inst (inst.dim + 2) (v.m + 1)
+          (psOfPerm (inst.dim + 2) v.perm) (sgsOfSgn (inst.dim + 2) v.sgn) := by
+      intro a b hab hsum_ab
+      simp only [tuckerCompPairs, List.mem_flatMap, List.mem_map, List.mem_filter,
+        List.mem_range, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+      refine ⟨a.val, a.isLt, b.val, ⟨b.isLt, ⟨⟨hab, ?_⟩, ?_⟩⟩, rfl⟩
+      · rw [flagMags_getD, flagMags_getD]
+        simp only [a.isLt, b.isLt, ↓reduceDIte, Fin.eta]
+        omega
+      · rw [flagLabSigns_getD, flagLabSigns_getD]
+        simp only [a.isLt, b.isLt, ↓reduceDIte, Fin.eta]
+        have ha0 := vertexFlagLam_ne_zero inst v a
+        cases ha_pos : decide (0 < vertexFlagLam inst v a) <;>
+          cases hb_pos : decide (0 < vertexFlagLam inst v b) <;>
+          simp_all <;> omega
+    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne_r) with hlt | hlt
+    · exact List.ne_nil_of_mem (hp_mem r₁ r₂ hlt hsum) hemp
+    · exact List.ne_nil_of_mem (hp_mem r₂ r₁ hlt (by omega)) hemp
+  rw [tuckerFlagPortsBits_eq_app, List.length_append, upPortList_eq_encode,
+    tuckerRidgePorts_length_eq_card_of_pos inst v hm_pos] at hlen1
+  have hmod := card_succAbove_IsAltSeq_mod_two (vertexFlagLam inst v) hnocomp
+  by_cases hlt : v.m + 1 < inst.dim + 2
+  · by_cases hor : IsAltSeq true (vertexFlagLam inst v) ∨ IsAltSeq false (vertexFlagLam inst v)
+    · have h1 : (if IsAltSeq true (vertexFlagLam inst v) then 1 else 0) +
+          (if IsAltSeq false (vertexFlagLam inst v) then 1 else 0) = 1 := by
+        rcases hor with hp | hn
+        · have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn => not_isAltSeq_both hp hn
+          simp only [hp, hnf, ↓reduceIte]
+        · have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => not_isAltSeq_both hp hn
+          simp only [hnp, hn, ↓reduceIte]
+      simp only [hlt, ↓reduceDIte, hor, ↓reduceIte, List.length_singleton] at hlen1
+      rw [h1] at hmod
+      omega
+    · simp only [hlt, ↓reduceDIte, hor, ↓reduceIte, List.length_nil, Nat.add_zero] at hlen1
+      have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => hor (Or.inl hp)
+      have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn => hor (Or.inr hn)
+      simp only [hnp, hnf, ↓reduceIte] at hmod
+      omega
+  · have heq_n : v.m + 1 = inst.dim + 2 := by have := v.hm; omega
+    have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => by
+      have := isAltSeq_length_le_bound inst v true hp
+      omega
+    have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn => by
+      have := isAltSeq_length_le_bound inst v false hn
+      omega
+    simp only [hlt, ↓reduceDIte, List.length_nil, Nat.add_zero] at hlen1
+    simp only [hnp, hnf, ↓reduceIte] at hmod
+    omega
+
+open Classical in
 /-- Every solution of the degree-`≤ 2` parity graph `leafRel` lifts via
 `tuckerExtractSolution` to a complementary pair solving `OctahedralTucker`. -/
-theorem OctahedralTucker_of_leafRel {inst : OctahedralTuckerInstance} {w : List Bool}
+private theorem OctahedralTucker_of_leafRel {inst : OctahedralTuckerInstance} {w : List Bool}
     (hw : leafRel tuckerVertexWidth tuckerN₁ tuckerN₂ inst w) :
     OctahedralTucker inst (tuckerExtractSolution (inst, w)) := by
-  obtain ⟨hw_len, hleaf⟩ := hw
+  obtain ⟨_, hleaf⟩ := hw
   have hne_root : w ≠ zeroVertex (tuckerVertexWidth inst) := by
     rintro rfl
     have hr := root_hasOddDegree inst
@@ -4715,142 +4405,15 @@ theorem OctahedralTucker_of_leafRel {inst : OctahedralTuckerInstance} {w : List 
             dsimp [rootTuckerVertex] at *
             omega
           exact h0.trans h1.symm)
-        (fun i hi1 hi2 => by
+        (fun i hi1 _ => by
           have hs := v.hsgn
           have hlast_eq : (⟨i, hi1⟩ : Fin (v.m + 1)) = Fin.last v.m := Fin.ext (by omega)
-          rw [hlast_eq, hs]; rfl)
+          rw [hlast_eq, hs]
+          rfl)
     exact hne_root hv_eq
   set ps := psOfPerm (inst.dim + 2) v.perm
   set sgs := sgsOfSgn (inst.dim + 2) v.sgn
-  set mags := flagMags inst (inst.dim + 2) (v.m + 1) ps sgs
-  set lsgs := flagLabSigns inst (inst.dim + 2) (v.m + 1) ps sgs
-  have hne_pairs : tuckerCompPairs inst (inst.dim + 2) (v.m + 1) ps sgs ≠ [] := by
-    intro hemp
-    have hnocomp : ∀ r₁ r₂ : Fin (v.m + 1),
-        vertexFlagLam inst v r₁ + vertexFlagLam inst v r₂ ≠ 0 := by
-      intro r₁ r₂ hsum
-      have hne_r : r₁ ≠ r₂ := by
-        rintro rfl
-        exact vertexFlagLam_ne_zero inst v r₁ (by omega)
-      have hp_mem : ∀ a b : Fin (v.m + 1), a.val < b.val →
-          vertexFlagLam inst v a + vertexFlagLam inst v b = 0 →
-          (a.val, b.val) ∈ tuckerCompPairs inst (inst.dim + 2) (v.m + 1) ps sgs := by
-        intro a b hab hsum_ab
-        simp only [tuckerCompPairs, List.mem_flatMap, List.mem_map, List.mem_filter,
-          List.mem_range, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-        refine ⟨a.val, a.isLt, b.val, ⟨b.isLt, ⟨⟨hab, ?_⟩, ?_⟩⟩, rfl⟩
-        · rw [flagMags_getD, flagMags_getD]
-          simp only [a.isLt, b.isLt, ↓reduceDIte, Fin.eta]
-          omega
-        · rw [flagLabSigns_getD, flagLabSigns_getD]
-          simp only [a.isLt, b.isLt, ↓reduceDIte, Fin.eta]
-          have ha0 := vertexFlagLam_ne_zero inst v a
-          cases ha_pos : decide (0 < vertexFlagLam inst v a) <;>
-            cases hb_pos : decide (0 < vertexFlagLam inst v b) <;>
-            simp_all <;> omega
-      rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne_r) with hlt | hlt
-      · exact List.ne_nil_of_mem (hp_mem r₁ r₂ hlt hsum) hemp
-      · exact List.ne_nil_of_mem (hp_mem r₂ r₁ hlt (by omega)) hemp
-    rw [tuckerFlagPortsBits_eq_app, List.length_append, upPortList_eq_encode] at hlen1
-    have hridge_len :
-        ((List.range (v.m + 1)).flatMap fun r =>
-          if _ : r < v.m + 1 then
-            if isAltSkipping true (v.m + 1) mags lsgs r then
-              tuckerRidgePort (inst.dim + 2) (v.m + 1) ps sgs r
-            else []
-          else []).length =
-          (Finset.univ.filter fun r : Fin (v.m + 1) =>
-            IsAltSeq true (vertexFlagLam inst v ∘ r.succAbove)).card := by
-      have hcount : ∀ l : List ℕ, l.Nodup → (∀ r ∈ l, r < v.m + 1) →
-          (l.flatMap fun r =>
-            if _ : r < v.m + 1 then
-              if isAltSkipping true (v.m + 1) mags lsgs r then
-                tuckerRidgePort (inst.dim + 2) (v.m + 1) ps sgs r
-              else []
-            else []).length =
-            (l.filter fun r =>
-              if hr : r < v.m + 1 then
-                decide (IsAltSeq true (vertexFlagLam inst v ∘
-                  (⟨r, hr⟩ : Fin (v.m + 1)).succAbove))
-              else false).length := by
-        intro l hnod hlt
-        induction l with
-        | nil => simp
-        | cons a t ih =>
-          rw [List.nodup_cons] at hnod
-          have ha_lt := hlt a (by simp)
-          have ih' := ih hnod.2 fun b hb => hlt b (by simp [hb])
-          simp only [List.flatMap_cons, List.length_append, List.filter_cons,
-            ha_lt, ↓reduceDIte]
-          have halt := isAltSkipping_iff_succAbove inst v ⟨a, ha_lt⟩
-          by_cases hA : IsAltSeq true (vertexFlagLam inst v ∘
-              (⟨a, ha_lt⟩ : Fin (v.m + 1)).succAbove)
-          · have hs : isAltSkipping true (v.m + 1) mags lsgs a = true := halt.2 hA
-            simp only [hs, hA, decide_true, ↓reduceIte]
-            have hlen_port : (tuckerRidgePort (inst.dim + 2) (v.m + 1) ps sgs a).length = 1 := by
-              rw [show tuckerRidgePort (inst.dim + 2) (v.m + 1) ps sgs a =
-                  tuckerRidgePort (inst.dim + 2) (v.m + 1) ps sgs
-                    (⟨a, ha_lt⟩ : Fin (v.m + 1)).val from rfl,
-                tuckerRidgePort_eq_encode]
-              split_ifs
-              · exact List.length_singleton
-              · exact List.length_singleton
-              · exact List.length_singleton
-            rw [hlen_port, ih', List.length_cons]
-            omega
-          · have hs : isAltSkipping true (v.m + 1) mags lsgs a = false := by
-              cases hb : isAltSkipping true (v.m + 1) mags lsgs a
-              · rfl
-              · exact absurd (halt.1 hb) hA
-            simp only [hs, Bool.false_eq_true, ↓reduceIte, List.length_nil, zero_add,
-              decide_eq_true_eq, hA]
-            exact ih'
-      rw [hcount _ List.nodup_range fun _ h => List.mem_range.1 h,
-        ← List.toFinset_card_of_nodup (List.Nodup.filter _ List.nodup_range)]
-      refine Finset.card_bij
-          (fun r hr => ⟨r, by
-            simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hr; exact hr.1⟩)
-          (fun r hr => by
-            simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hr
-            have h2 := hr.2
-            simp only [hr.1, ↓reduceDIte, decide_eq_true_eq] at h2
-            exact Finset.mem_filter.2 ⟨Finset.mem_univ _, h2⟩)
-          (fun _ _ _ _ h => congrArg Fin.val h)
-          (fun r hr => by
-            have h2 := (Finset.mem_filter.1 hr).2
-            refine ⟨r.val, ?_, rfl⟩
-            simp only [List.mem_toFinset, List.mem_filter, List.mem_range, Fin.is_lt,
-              ↓reduceDIte, decide_eq_true_eq, true_and]
-            exact h2)
-    rw [hridge_len] at hlen1
-    have hmod := card_succAbove_IsAltSeq_mod_two (vertexFlagLam inst v) hnocomp
-    by_cases hlt : v.m + 1 < inst.dim + 2
-    · by_cases hor : IsAltSeq true (vertexFlagLam inst v) ∨ IsAltSeq false (vertexFlagLam inst v)
-      · have h1 : (if IsAltSeq true (vertexFlagLam inst v) then 1 else 0) +
-            (if IsAltSeq false (vertexFlagLam inst v) then 1 else 0) = 1 := by
-          rcases hor with hp | hn
-          · have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn =>
-              not_isAltSeq_both hp hn
-            simp only [hp, hnf, ↓reduceIte]
-          · have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp =>
-              not_isAltSeq_both hp hn
-            simp only [hnp, hn, ↓reduceIte]
-        simp only [hlt, ↓reduceDIte, hor, ↓reduceIte, List.length_singleton] at hlen1
-        rw [h1] at hmod
-        omega
-      · simp only [hlt, ↓reduceDIte, hor, ↓reduceIte, List.length_nil, Nat.add_zero] at hlen1
-        have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => hor (Or.inl hp)
-        have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn => hor (Or.inr hn)
-        simp only [hnp, hnf, ↓reduceIte] at hmod
-        omega
-    · have heq_n : v.m + 1 = inst.dim + 2 := by have := v.hm; omega
-      have hnp : ¬ IsAltSeq true (vertexFlagLam inst v) := fun hp => by
-        have := isAltSeq_length_le_bound inst v true hp; omega
-      have hnf : ¬ IsAltSeq false (vertexFlagLam inst v) := fun hn => by
-        have := isAltSeq_length_le_bound inst v false hn; omega
-      simp only [hlt, ↓reduceDIte, List.length_nil, Nat.add_zero] at hlen1
-      simp only [hnp, hnf, ↓reduceIte] at hmod
-      omega
+  have hne_pairs := tuckerCompPairs_ne_nil_of_odd_ports inst v hm_pos hlen1
   have hmem0 : (tuckerCompPairs inst (inst.dim + 2) (v.m + 1) ps sgs).getD 0 (0, 0) ∈
       tuckerCompPairs inst (inst.dim + 2) (v.m + 1) ps sgs := by
     have hpos : 0 < (tuckerCompPairs inst (inst.dim + 2) (v.m + 1) ps sgs).length :=
@@ -4867,38 +4430,28 @@ theorem OctahedralTucker_of_leafRel {inst : OctahedralTuckerInstance} {w : List 
     flagSigns_encodeTuckerVertex]
   change (flagVecBits (inst.dim + 2) (v.m + 1) ab.1 ps sgs ++
       flagVecBits (inst.dim + 2) (v.m + 1) ab.2 ps sgs) |> OctahedralTucker inst
-  rw [ha_eq, hb_eq]
-  rw [show a = (⟨a, ha⟩ : Fin (v.m + 1)).val from rfl,
+  rw [ha_eq, hb_eq, show a = (⟨a, ha⟩ : Fin (v.m + 1)).val from rfl,
     show b = (⟨b, hb⟩ : Fin (v.m + 1)).val from rfl,
     flagVecBits_eq_encodeSignVec v ⟨a, ha⟩, flagVecBits_eq_encodeSignVec v ⟨b, hb⟩]
-  let x := embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn ⟨a, ha⟩)
-  let y := embedVec (inst.dim + 2) (v.m + 1) (flagVec v.perm v.sgn ⟨b, hb⟩)
-  have hlen_x : (encodeSignVec (inst.dim + 2) x).length = 2 * (inst.dim + 2) :=
-    length_encodeSignVec _ x
-  have hlen_y : (encodeSignVec (inst.dim + 2) y).length = 2 * (inst.dim + 2) :=
-    length_encodeSignVec _ y
-  simp only [OctahedralTucker]
-  rw [List.length_append, hlen_x, hlen_y, List.take_left' hlen_x, List.drop_left' hlen_x,
-    decodeSignVec_encodeSignVec, decodeSignVec_encodeSignVec]
-  refine ⟨by omega,
-    embedVec_ne_zero v.hm (by
-      intro h; have h0 := congrFun h (v.perm ⟨0, by omega⟩); simp [flagVec_apply] at h0),
-    embedVec_ne_zero v.hm (by
-      intro h; have h0 := congrFun h (v.perm ⟨0, by omega⟩); simp [flagVec_apply] at h0),
-    embedVec_mono (fun i hi => by
+  refine OctahedralTucker_encodeSignVec_append
+    (embedVec_ne_zero v.hm fun h => by
+      have h0 := congrFun h (v.perm ⟨0, by omega⟩)
+      simp only [flagVec_apply, Equiv.symm_apply_apply, Nat.zero_le, ↓reduceIte] at h0
+      cases h0)
+    (embedVec_ne_zero v.hm fun h => by
+      have h0 := congrFun h (v.perm ⟨0, by omega⟩)
+      simp only [flagVec_apply, Equiv.symm_apply_apply, Nat.zero_le, ↓reduceIte] at h0
+      cases h0)
+    (embedVec_mono fun i hi => by
       simp only [flagVec_apply] at hi ⊢
       by_cases h1 : (v.perm.symm i).val ≤ a
       · have h2 : (v.perm.symm i).val ≤ b := le_trans h1 (Nat.le_of_lt hab)
         simp only [h1, h2, ↓reduceIte]
-      · simp only [h1, ↓reduceIte, ne_eq, not_true_eq_false] at hi), ?_⟩
+      · simp only [h1, ↓reduceIte, ne_eq, not_true_eq_false] at hi) ?_
   rw [flagMags_getD, flagMags_getD] at hmag
   simp only [ha, hb, ↓reduceDIte] at hmag
-  rw [bne_iff_ne] at hsgn
-  rw [flagLabSigns_getD, flagLabSigns_getD] at hsgn
+  rw [bne_iff_ne, flagLabSigns_getD, flagLabSigns_getD] at hsgn
   simp only [ha, hb, ↓reduceDIte] at hsgn
-  change (vertexFlagLam inst v ⟨a, ha⟩).natAbs = (vertexFlagLam inst v ⟨b, hb⟩).natAbs at hmag
-  change decide (0 < vertexFlagLam inst v ⟨a, ha⟩) ≠
-      decide (0 < vertexFlagLam inst v ⟨b, hb⟩) at hsgn
   have ha0 := vertexFlagLam_ne_zero inst v ⟨a, ha⟩
   have hb0 := vertexFlagLam_ne_zero inst v ⟨b, hb⟩
   change vertexFlagLam inst v ⟨a, ha⟩ + vertexFlagLam inst v ⟨b, hb⟩ = 0
@@ -4938,88 +4491,94 @@ private theorem verifyTucker_polyTime :
     exact ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (ComputableInPolyTime.const true)
   fun_prop
 
+private lemma decodeSignVec_ne_none_iff (n : ℕ) (u : List Bool) :
+    decodeSignVec n u ≠ (fun _ => none) ↔ (nonzeroIndices n u).length ≠ 0 := by
+  constructor
+  · intro h he
+    apply h
+    funext i
+    have hemp : nonzeroIndices n u = [] := List.length_eq_zero_iff.1 he
+    have hnot : i.val ∉ nonzeroIndices n u := by rw [hemp]; simp
+    simp only [nonzeroIndices, List.mem_filter, List.mem_range, i.isLt, true_and,
+      Bool.not_eq_true] at hnot
+    simp only [decodeSignVec, hnot, Bool.false_eq_true, ↓reduceIte]
+  · intro h he
+    apply h
+    rw [List.length_eq_zero_iff, List.eq_nil_iff_forall_not_mem]
+    intro i hi
+    simp only [nonzeroIndices, List.mem_filter, List.mem_range] at hi
+    have hnone := congrFun he ⟨i, hi.1⟩
+    simp only [decodeSignVec, hi.2, ↓reduceIte] at hnone
+    cases hnone
+
+private lemma OctahedralTucker_label_decodeSignVec (inst : OctahedralTuckerInstance)
+    (u : List Bool) :
+    inst.label (decodeSignVec (inst.dim + 2) u) =
+      if labelSignBits inst u then (labelMagUnary inst u : ℤ)
+      else -(labelMagUnary inst u : ℤ) := by
+  have hpos : posRepBits (inst.dim + 2)
+      (encodeSignVec (inst.dim + 2) (decodeSignVec (inst.dim + 2) u)) =
+      posRepBits (inst.dim + 2) u := by
+    rw [← normSignBits_eq_encode, posRepBits_normSignBits]
+  have hsgn : labelSignBits inst (encodeSignVec (inst.dim + 2) (decodeSignVec (inst.dim + 2) u)) =
+      labelSignBits inst u := by
+    rw [← normSignBits_eq_encode, labelSignBits_normSignBits]
+  have hmag : labelMagUnary inst (encodeSignVec (inst.dim + 2) (decodeSignVec (inst.dim + 2) u)) =
+      labelMagUnary inst u := by
+    dsimp only [labelMagUnary, labelMagRaw]
+    rw [hpos]
+  dsimp only [OctahedralTuckerInstance.label]
+  rw [hmag, hsgn]
+
+private lemma signSub_iff_all_bits (n : ℕ) (xb yb : List Bool) :
+    (∀ i : Fin n, decodeSignVec n xb i ≠ none → decodeSignVec n xb i = decodeSignVec n yb i) ↔
+      ((List.range n).all fun i =>
+        if xb.getD (2 * i) false then
+          yb.getD (2 * i) false && (xb.getD (2 * i + 1) false == yb.getD (2 * i + 1) false)
+        else true) = true := by
+  simp only [List.all_eq_true, List.mem_range]
+  constructor
+  · intro h i hi
+    have h1 := h ⟨i, hi⟩
+    simp only [decodeSignVec] at h1
+    by_cases hxb : xb.getD (2 * i) false = true
+    · simp only [hxb, ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true,
+        forall_true_left] at h1
+      by_cases hyb : yb.getD (2 * i) false = true
+      · simp only [hyb, ↓reduceIte, Option.some.injEq] at h1
+        simp only [hxb, hyb, h1, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+      · have hybf : yb.getD (2 * i) false = false := Bool.eq_false_iff.2 hyb
+        simp only [hybf, Bool.false_eq_true, ↓reduceIte] at h1
+        cases h1
+    · have hxbf : xb.getD (2 * i) false = false := Bool.eq_false_iff.2 hxb
+      simp only [hxbf, Bool.false_eq_true, ↓reduceIte]
+  · intro h i hi
+    have h1 := h i.val i.isLt
+    simp only [decodeSignVec] at hi ⊢
+    by_cases hxb : xb.getD (2 * i.val) false = true
+    · simp only [hxb, ↓reduceIte] at h1 ⊢
+      by_cases hyb : yb.getD (2 * i.val) false = true
+      · simp only [hyb, Bool.true_and, beq_iff_eq] at h1
+        simp only [hyb, h1, ↓reduceIte]
+      · have hybf : yb.getD (2 * i.val) false = false := Bool.eq_false_iff.2 hyb
+        simp only [hybf, Bool.false_and, Bool.false_eq_true] at h1
+    · have hxbf : xb.getD (2 * i.val) false = false := Bool.eq_false_iff.2 hxb
+      simp only [hxbf, Bool.false_eq_true, ↓reduceIte, ne_eq, not_true_eq_false] at hi
+
 private lemma OctahedralTucker_iff_verifyTucker (inst : OctahedralTuckerInstance)
     (w : List Bool) :
     OctahedralTucker inst w ↔ verifyTucker (inst, w) = true := by
   let n := inst.dim + 2
   let xb := w.take (2 * n)
   let yb := w.drop (2 * n)
-  let x := decodeSignVec n xb
-  let y := decodeSignVec n yb
-  have hne_iff (u : List Bool) :
-      decodeSignVec n u ≠ (fun _ => none) ↔ (nonzeroIndices n u).length ≠ 0 := by
-    constructor
-    · intro h he
-      apply h
-      funext i
-      have hemp : nonzeroIndices n u = [] := List.length_eq_zero_iff.1 he
-      have hnot : i.val ∉ nonzeroIndices n u := by rw [hemp]; simp
-      simp only [nonzeroIndices, List.mem_filter, List.mem_range, i.isLt, true_and,
-        Bool.not_eq_true] at hnot
-      simp only [decodeSignVec, hnot, Bool.false_eq_true, ↓reduceIte]
-    · intro h he
-      apply h
-      rw [List.length_eq_zero_iff, List.eq_nil_iff_forall_not_mem]
-      intro i hi
-      simp only [nonzeroIndices, List.mem_filter, List.mem_range] at hi
-      have hnone := congrFun he ⟨i, hi.1⟩
-      simp only [decodeSignVec, hi.2, ↓reduceIte] at hnone
-      cases hnone
-  have hlab_eq (u : List Bool) :
-      inst.label (decodeSignVec n u) =
-        if labelSignBits inst u then (labelMagUnary inst u : ℤ)
-        else -(labelMagUnary inst u : ℤ) := by
-    have hpos : posRepBits n (encodeSignVec n (decodeSignVec n u)) = posRepBits n u := by
-      rw [← normSignBits_eq_encode, posRepBits_normSignBits]
-    have hsgn : labelSignBits inst (encodeSignVec n (decodeSignVec n u)) =
-        labelSignBits inst u := by
-      rw [← normSignBits_eq_encode, labelSignBits_normSignBits]
-    have hmag : labelMagUnary inst (encodeSignVec n (decodeSignVec n u)) =
-        labelMagUnary inst u := by
-      dsimp only [labelMagUnary, labelMagRaw]
-      rw [hpos]
-    dsimp only [OctahedralTuckerInstance.label]
-    rw [hmag, hsgn]
-  have hsub_iff : (∀ i, x i ≠ none → x i = y i) ↔
-      ((List.range n).all fun i =>
-        if xb.getD (2 * i) false then
-          yb.getD (2 * i) false && (xb.getD (2 * i + 1) false == yb.getD (2 * i + 1) false)
-        else true) = true := by
-    simp only [List.all_eq_true, List.mem_range]
-    constructor
-    · intro h i hi
-      have h1 := h ⟨i, hi⟩
-      simp only [x, y, decodeSignVec] at h1
-      by_cases hxb : xb.getD (2 * i) false = true
-      · simp only [hxb, ↓reduceIte, ne_eq, reduceCtorEq, not_false_eq_true,
-          forall_true_left] at h1
-        by_cases hyb : yb.getD (2 * i) false = true
-        · simp only [hyb, ↓reduceIte, Option.some.injEq] at h1
-          simp only [hxb, hyb, h1, beq_self_eq_true, Bool.and_self, ↓reduceIte]
-        · have hybf : yb.getD (2 * i) false = false := Bool.eq_false_iff.2 hyb
-          simp only [hybf, Bool.false_eq_true, ↓reduceIte] at h1
-          cases h1
-      · have hxbf : xb.getD (2 * i) false = false := Bool.eq_false_iff.2 hxb
-        simp only [hxbf, Bool.false_eq_true, ↓reduceIte]
-    · intro h i hi
-      have h1 := h i.val i.isLt
-      simp only [x, y, decodeSignVec] at hi ⊢
-      by_cases hxb : xb.getD (2 * i.val) false = true
-      · simp only [hxb, ↓reduceIte] at h1 ⊢
-        by_cases hyb : yb.getD (2 * i.val) false = true
-        · simp only [hyb, Bool.true_and, beq_iff_eq] at h1
-          simp only [hyb, h1, ↓reduceIte]
-        · have hybf : yb.getD (2 * i.val) false = false := Bool.eq_false_iff.2 hyb
-          simp only [hybf, Bool.false_and, Bool.false_eq_true] at h1
-      · have hxbf : xb.getD (2 * i.val) false = false := Bool.eq_false_iff.2 hxb
-        simp only [hxbf, Bool.false_eq_true, ↓reduceIte, ne_eq, not_true_eq_false] at hi
   simp only [OctahedralTucker, verifyTucker, Bool.and_eq_true, decide_eq_true_eq,
     bne_iff_ne, beq_iff_eq, ne_eq]
   constructor
   · rintro ⟨hlen, hx, hy, hsub, hsum⟩
     have hx_pos := labelMagUnary_pos inst xb
     have hy_pos := labelMagUnary_pos inst yb
-    rw [hlab_eq xb, hlab_eq yb] at hsum
+    rw [OctahedralTucker_label_decodeSignVec inst xb,
+      OctahedralTucker_label_decodeSignVec inst yb] at hsum
     have hmag : labelMagUnary inst xb = labelMagUnary inst yb := by
       cases hx_l : labelSignBits inst xb <;> cases hy_l : labelSignBits inst yb <;>
         simp only [hx_l, hy_l, Bool.false_eq_true, ↓reduceIte] at hsum <;> omega
@@ -5028,17 +4587,26 @@ private lemma OctahedralTucker_iff_verifyTucker (inst : OctahedralTuckerInstance
       rw [heq] at hsum
       cases hy_l : labelSignBits inst yb <;>
         simp only [hy_l, Bool.false_eq_true, ↓reduceIte] at hsum <;> omega
-    exact ⟨⟨⟨⟨⟨hlen, (hne_iff xb).1 hx⟩, (hne_iff yb).1 hy⟩, hsub_iff.1 hsub⟩, hmag⟩, hlead⟩
+    exact ⟨⟨⟨⟨⟨hlen, (decodeSignVec_ne_none_iff n xb).1 hx⟩,
+      (decodeSignVec_ne_none_iff n yb).1 hy⟩, (signSub_iff_all_bits n xb yb).1 hsub⟩, hmag⟩, hlead⟩
   · rintro ⟨⟨⟨⟨⟨hlen, hx⟩, hy⟩, hsub⟩, hmag⟩, hlead⟩
-    refine ⟨hlen, (hne_iff xb).2 hx, (hne_iff yb).2 hy, hsub_iff.2 hsub, ?_⟩
-    rw [hlab_eq xb, hlab_eq yb, hmag]
+    refine ⟨hlen, (decodeSignVec_ne_none_iff n xb).2 hx, (decodeSignVec_ne_none_iff n yb).2 hy,
+      (signSub_iff_all_bits n xb yb).2 hsub, ?_⟩
+    rw [OctahedralTucker_label_decodeSignVec inst xb,
+      OctahedralTucker_label_decodeSignVec inst yb, hmag]
     dsimp only [xb, yb, n]
     cases hx_b : labelSignBits inst (w.take (2 * (inst.dim + 2))) <;>
       cases hy_b : labelSignBits inst (w.drop (2 * (inst.dim + 2)))
-    · exfalso; apply hlead; rw [hx_b, hy_b]
-    · simp only [Bool.false_eq_true, ↓reduceIte]; omega
-    · simp only [Bool.false_eq_true, ↓reduceIte]; omega
-    · exfalso; apply hlead; rw [hx_b, hy_b]
+    · exfalso
+      apply hlead
+      rw [hx_b, hy_b]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      omega
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      omega
+    · exfalso
+      apply hlead
+      rw [hx_b, hy_b]
 
 /-- `OctahedralTucker` is an `FNP` search problem. -/
 theorem OctahedralTucker_mem_FNP : OctahedralTucker ∈ FNP encOctahedralTucker := by
@@ -5053,7 +4621,7 @@ theorem OctahedralTucker_mem_FNP : OctahedralTucker ∈ FNP encOctahedralTucker 
 
 /-- Polynomial-time search reduction from `OctahedralTucker` to the degree-`≤ 2` parity graph
 `leafRel tuckerVertexWidth tuckerN₁ tuckerN₂`. -/
-theorem OctahedralTucker_searchReducible_leafRel :
+private theorem OctahedralTucker_searchReducible_leafRel :
     SearchReducible encOctahedralTucker encOctahedralTucker OctahedralTucker
       (leafRel tuckerVertexWidth tuckerN₁ tuckerN₂) :=
   SearchReducible.of_isTotalSearch (isTotalSearch_leafRel length_tuckerN₁ length_tuckerN₂)

@@ -47,12 +47,13 @@ import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -90,8 +91,7 @@ together with unconditional polynomial-time explicit obstructions below the thre
    `exists_injective_polyHashMod`): polynomial evaluation `x ↦ ∑ j, x_j α ^ j` in
    `𝔽₂[X] / (leastIrreducible k)` separates any set `S ⊆ {0, 1} ^ n` once `n * |S| ^ 2 < 2 ^ k`,
    while each output bit is an `𝔽₂`-linear parity computable by a De Morgan formula of leaf size
-   `≤ 4 * n ^ 2` (`formulaSize_xorMask_le`) and all `k` output bits jointly by a Boolean circuit
-   of size `≤ k * (4 * n + 1)` (`complexity_comp_xorMasks_le`).
+   `≤ 4 * n ^ 2` and all `k` output bits jointly by a Boolean circuit of size `≤ k * (4 * n + 1)`.
 4. **Unconditional sub-threshold explicit obstructions:**
    * For every constant `c : ℕ`, `hammingLayerObstruction c` gives a polynomial-time explicit
      obstruction against `c * n`-leaf De Morgan formulas via Khrapchenko's bound
@@ -103,7 +103,7 @@ together with unconditional polynomial-time explicit obstructions below the thre
 
 The tighter unconditional `n ^ (2 - ε)` De Morgan formula explicit obstruction of
 [ChenJinWilliams2020], which relies on derandomized subquadratic formula shrinkage, is outside
-the scope of this module and deferred to a follow-up slice.
+the scope of this module.
 
 ## Main definitions
 
@@ -335,7 +335,7 @@ private theorem fieldOfBits_polyHashStep_foldl {w : ℕ} (hw : w ≠ 0) (α : Li
 
 /-- Algebraic specification of `polyHashMod`: with `g = modulusBits w`, `polyHashMod g α x`
 represents `aeval (fieldOfBits α) (polyOfBits x)` in `BinaryField w`. -/
-theorem fieldOfBits_polyHashMod {w : ℕ} (hw : w ≠ 0) (α x : List Bool) :
+private theorem fieldOfBits_polyHashMod {w : ℕ} (hw : w ≠ 0) (α x : List Bool) :
     BinaryField.fieldOfBits (BinaryField.basis hw)
         (polyHashMod (BinaryField.modulusBits w) α x) =
       aeval (BinaryField.fieldOfBits (BinaryField.basis hw) α) (polyOfBits x) := by
@@ -457,11 +457,11 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
 
 /-- `𝔽₂`-linear mask evaluation: XOR of the bits of `x` selected by `mask`, defined via
 `Cslib.parityOn`. -/
-@[expose] def xorMask {n : ℕ} (mask : Fin n → Bool) (x : BitString n) : Bool :=
+private def xorMask {n : ℕ} (mask : Fin n → Bool) (x : BitString n) : Bool :=
   parityOn (Finset.univ.filter fun j => mask j = true) x
 
 /-- `xorMask` expressed as a Boolean-ring sum over `Fin n`. -/
-theorem xorMask_eq_sum {n : ℕ} (mask : Fin n → Bool) (x : BitString n) :
+private theorem xorMask_eq_sum {n : ℕ} (mask : Fin n → Bool) (x : BitString n) :
     xorMask mask x = ∑ j : Fin n, if mask j then x j else false := by
   rw [xorMask, parityOn_eq_sum, Finset.sum_filter]
   rfl
@@ -540,42 +540,25 @@ private theorem computableInPolyTime_fieldMulMod :
           List.getElem_append_right (by omega), List.getElem_replicate]
   have hword_poly : ComputableInPolyTime (fun p : List Bool × List Bool => word p.1 p.2)
       (encProd encBits encBits) encBits := by
-    dsimp only [word]
-    have hlen : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length - 1)
-        (encProd encBits encBits) encUnary :=
-      ComputableInPolyTime.unary_sub'
-        (ComputableInPolyTime.length_bits_comp (ComputableInPolyTime.fst encBits encBits))
-        (ComputableInPolyTime.const 1)
-    have hrep : ComputableInPolyTime
-        (fun p : List Bool × List Bool => List.replicate (p.1.length - 1) false)
-        (encProd encBits encBits) encBits :=
-      (ComputableInPolyTime.bitsReplicate false).comp hlen
-    exact ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd encBits encBits) hrep) hlen
+    polytime [word]
   have hfold : ComputableInPolyTime
       (fun p : (List Bool × List Bool) × List Bool =>
         (word p.1.1 p.2).foldl (modStep p.1.1)
           (word p.1.1 p.1.2, List.replicate (p.1.1.length - 1) false))
       (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) := by
     have hpar : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => p.1.1)
-        (encProd (encProd encBits encBits) encBits) encBits := by fun_prop
-    have hp12 : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => p.1.2)
-        (encProd (encProd encBits encBits) encBits) encBits := by fun_prop
-    have hp2 : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => p.2)
-        (encProd (encProd encBits encBits) encBits) encBits := by fun_prop
-    let mkWord {f} (hf : ComputableInPolyTime f (encProd (encProd encBits encBits) encBits)
-        encBits) :
-        ComputableInPolyTime (fun p => word p.1.1 (f p))
-          (encProd (encProd encBits encBits) encBits) encBits :=
-      computableInPolyTime_of_fun_eq (hword_poly.comp (hpar.prod hf)) fun _ => rfl
+        (encProd (encProd encBits encBits) encBits) encBits := by polytime
     have hinit2 : ComputableInPolyTime
         (fun p : (List Bool × List Bool) × List Bool => List.replicate (p.1.1.length - 1) false)
-        (encProd (encProd encBits encBits) encBits) encBits :=
-      (ComputableInPolyTime.bitsReplicate false).comp
-        (ComputableInPolyTime.unary_sub'
-          (ComputableInPolyTime.length_bits_comp hpar) (ComputableInPolyTime.const 1))
+        (encProd (encProd encBits encBits) encBits) encBits := by polytime
+    have hw2 : ComputableInPolyTime
+        (fun p : (List Bool × List Bool) × List Bool => word p.1.1 p.2)
+        (encProd (encProd encBits encBits) encBits) encBits := by polytime
+    have hw12 : ComputableInPolyTime
+        (fun p : (List Bool × List Bool) × List Bool => word p.1.1 p.1.2)
+        (encProd (encProd encBits encBits) encBits) encBits := by polytime
     refine ComputableInPolyTime.foldlWith_of_bounded_growth
-      (encA := encBool) (encL := encBits) hpar (mkWord hp2) ((mkWord hp12).prod hinit2)
+      (encA := encBool) (encL := encBits) hpar hw2 (hw12.prod hinit2)
       computableInPolyTime_modStep
       (growth := fun p => 2 * p.1.1.length + 4) ?_ ?_
     · have hlen := ComputableInPolyTime.length_bits_comp hpar
@@ -588,9 +571,14 @@ private theorem computableInPolyTime_fieldMulMod :
       simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, modStep, mulXMod]
       cases b <;> split_ifs <;>
         simp only [List.length_zipWith, List.length_take, List.length_cons] <;> omega
-  have hsnd := (ComputableInPolyTime.snd encBits encBits).comp hfold
+  have hsnd : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool =>
+        ((word p.1.1 p.2).foldl (modStep p.1.1)
+          (word p.1.1 p.1.2, List.replicate (p.1.1.length - 1) false)).2)
+      (encProd (encProd encBits encBits) encBits) encBits := by
+    polytime
   exact computableInPolyTime_of_fun_eq hsnd fun p => by
-    dsimp only [Function.comp_apply, BinaryField.fieldMulMod, modMulBits]
+    dsimp only [BinaryField.fieldMulMod, modMulBits]
     rw [hword_eq p.1.1 p.1.2, hword_eq p.1.1 p.2]
 
 private theorem computableInPolyTime_polyHashMod :
@@ -676,7 +664,8 @@ private theorem leafSize_bind_le_mul {k n B : ℕ} {H : Fin k → Formula signat
 
 /-- Composing a `k`-input Boolean function `g` with `k` functions of leaf size at most `B`
 increases formula leaf size by at most a factor of `B`. -/
-theorem formulaSize_comp_le {k n B : ℕ} (g : BooleanFunction k) (h : Fin k → BooleanFunction n)
+private theorem formulaSize_comp_le {k n B : ℕ} (g : BooleanFunction k)
+    (h : Fin k → BooleanFunction n)
     (hh : ∀ i, formulaSize (h i) ≤ B) :
     formulaSize (fun x => g (fun i => h i x)) ≤ formulaSize g * B := by
   obtain ⟨G, hG, hGL⟩ := exists_computes_leafSize_eq g
@@ -766,7 +755,7 @@ private theorem foldl_xor_eq_sum {n : ℕ} (f : Fin n → Bool) :
 
 /-- Every `𝔽₂`-linear Boolean function on `n` bits has De Morgan formula leaf size at most
 `4 * n ^ 2`. -/
-theorem formulaSize_xorMask_le {n : ℕ} (mask : Fin n → Bool) :
+private theorem formulaSize_xorMask_le {n : ℕ} (mask : Fin n → Bool) :
     formulaSize (xorMask mask) ≤ 4 * n ^ 2 := by
   rcases eq_or_ne n 0 with rfl | hn
   · refine (formulaSize_le (F := Formula.const false) fun x => ?_).trans (by simp)
@@ -810,7 +799,7 @@ theorem formulaSize_xorMask_le {n : ℕ} (mask : Fin n → Bool) :
 
 /-- Composing a `k`-input Boolean function `g` with `k` `𝔽₂`-linear functions on `n` bits has
 Boolean circuit complexity at most `k * (4 * n + 1) + complexity g`. -/
-theorem complexity_comp_xorMasks_le {k n : ℕ} (g : BooleanFunction k)
+private theorem complexity_comp_xorMasks_le {k n : ℕ} (g : BooleanFunction k)
     (masks : Fin k → Fin n → Bool) :
     complexity interpretation (single fun x => g (fun i => xorMask (masks i) x)) ≤
       k * (4 * n + 1) + complexity interpretation (single g) := by
@@ -1089,59 +1078,24 @@ private theorem computableInPolyTime_incTuples : ∀ k : ℕ,
       have htest : ComputableInPolyTime
           (fun p : (ℕ × List ℕ) × ℕ => p.1.2.all fun j => decide (j < p.2))
           (encProd (encProd encUnary (encList encUnary)) encUnary) encBool := by
-        have hlt : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.2 < p.1))
-            (encProd encUnary encUnary) encBool := by
-          have hsub := ComputableInPolyTime.unary_sub'
-            (ComputableInPolyTime.fst encUnary encUnary)
-            (ComputableInPolyTime.snd encUnary encUnary)
-          have hne := ComputableInPolyTime.unary_beq hsub (ComputableInPolyTime.const 0)
-          exact computableInPolyTime_of_fun_eq (ComputableInPolyTime.bool_not.comp hne) fun p => by
-            dsimp only [Function.comp_apply]
-            by_cases h : p.2 < p.1 <;> simp [h] <;> omega
-        exact ComputableInPolyTime.allWith hlt
-          (ComputableInPolyTime.snd (encProd encUnary (encList encUnary)) encUnary)
-          ((ComputableInPolyTime.snd encUnary (encList encUnary)).comp
-            (ComputableInPolyTime.fst (encProd encUnary (encList encUnary)) encUnary))
+        polytime
       have hfilt : ComputableInPolyTime
           (fun p : ℕ × List ℕ =>
             (List.range p.1).filter fun i => p.2.all fun j => decide (j < i))
           (encProd encUnary (encList encUnary)) (encList encUnary) :=
-        ComputableInPolyTime.filterWithInput
-          (ComputableInPolyTime.range.comp
-            (ComputableInPolyTime.fst encUnary (encList encUnary)))
-          htest
+        ComputableInPolyTime.filterWithInput (by polytime) htest
       have hinner : ComputableInPolyTime
           (fun p : ℕ × List ℕ =>
             ((List.range p.1).filter fun i => p.2.all fun j => decide (j < i)).map
               fun i => p.2 ++ [i])
           (encProd encUnary (encList encUnary)) (encList (encList encUnary)) :=
-        ComputableInPolyTime.mapWith
-          ((ComputableInPolyTime.listAppend encUnary).comp
-            ((ComputableInPolyTime.fst (encList encUnary) encUnary).prod
-              ((ComputableInPolyTime.cons encUnary).comp
-                ((ComputableInPolyTime.snd (encList encUnary) encUnary).prod
-                  (ComputableInPolyTime.const [])))))
-          (ComputableInPolyTime.snd encUnary (encList encUnary))
-          hfilt
+        ComputableInPolyTime.mapWithInput hfilt (by polytime)
       exact ComputableInPolyTime.flatMapWithInput ih hinner
 
 private theorem computableInPolyTime_indicatorBits :
     ComputableInPolyTime (fun p : ℕ × List ℕ => indicatorBits p.1 p.2)
       (encProd encUnary (encList encUnary)) encBits := by
-  unfold indicatorBits
-  have hbit : ComputableInPolyTime
-      (fun p : List ℕ × ℕ => p.1.any fun j => decide (j = p.2))
-      (encProd (encList encUnary) encUnary) encBool :=
-    ComputableInPolyTime.anyWith
-      (ComputableInPolyTime.unary_beq
-        (ComputableInPolyTime.snd encUnary encUnary)
-        (ComputableInPolyTime.fst encUnary encUnary))
-      (ComputableInPolyTime.snd (encList encUnary) encUnary)
-      (ComputableInPolyTime.fst (encList encUnary) encUnary)
-  have hlist := ComputableInPolyTime.mapWith hbit
-    (ComputableInPolyTime.snd encUnary (encList encUnary))
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst encUnary (encList encUnary)))
-  exact ComputableInPolyTime.listToBits.comp hlist
+  polytime [indicatorBits]
 
 /-- **Unconditional linear explicit obstruction for De Morgan formulas**: for every constant
 `c : ℕ`, `hammingLayerObstruction c` is a polynomial-time explicit obstruction against `c * n`-leaf
@@ -1149,15 +1103,15 @@ De Morgan formulas. -/
 theorem exists_explicitFormulaObstructionAE_linear (c : ℕ) :
     HasExplicitFormulaObstructionAE (fun n => c * n) := by
   refine ⟨hammingLayerObstruction c, ?_, ?_⟩
-  · unfold hammingLayerObstruction
-    have hmap (k : ℕ) (b : Bool) : ComputableInPolyTime
+  · have hmap (k : ℕ) (b : Bool) : ComputableInPolyTime
         (fun n : ℕ => (incTuples k n).map fun s => (indicatorBits n s, b))
-        encUnary encObstruction :=
-      ComputableInPolyTime.mapWith
-        (computableInPolyTime_indicatorBits.prod (ComputableInPolyTime.const b))
-        ComputableInPolyTime.id' (computableInPolyTime_incTuples k)
-    exact (ComputableInPolyTime.listAppend (encProd encBits encBool)).comp
-      ((hmap c false).prod (hmap (c + 1) true))
+        encUnary encObstruction := by
+      have hind := computableInPolyTime_indicatorBits
+      exact ComputableInPolyTime.mapWithInput (computableInPolyTime_incTuples k) (by polytime)
+    unfold hammingLayerObstruction
+    have hc0 := hmap c false
+    have hc1 := hmap (c + 1) true
+    polytime
   · refine eventually_atTop.mpr ⟨(c + 1) * c + 1, fun n hn => ?_⟩
     refine isFormulaObstruction_hammingLayerObstruction (by nlinarith) ?_
     have hcn : c ≤ n := by nlinarith
@@ -1198,8 +1152,13 @@ theorem isCircuitObstruction_orSensitivityObstruction {n S : ℕ} (hS : S + 1 < 
       · refine List.nodup_range.map_on fun i₁ hi₁ i₂ hi₂ heq => ?_
         have hin₁ := List.mem_range.mp hi₁
         have h := congrArg (fun l => l.getD i₁ false) heq
-        rw [List.getD_eq_getElem _ _ (by rw [hunit_len]; exact hin₁),
-          List.getD_eq_getElem _ _ (by rw [hunit_len]; exact hin₁)] at h
+        have hlen₁ : i₁ < (unitBitList n i₁).length := by
+          rw [hunit_len]
+          exact hin₁
+        have hlen₂ : i₁ < (unitBitList n i₂).length := by
+          rw [hunit_len]
+          exact hin₁
+        rw [List.getD_eq_getElem _ _ hlen₁, List.getD_eq_getElem _ _ hlen₂] at h
         simp only [unitBitList, List.getElem_map, List.getElem_range, decide_true] at h
         exact decide_eq_true_eq.mp h.symm
   refine ⟨hvalid, fun f hf hag => ?_⟩
@@ -1222,7 +1181,8 @@ theorem isCircuitObstruction_orSensitivityObstruction {n S : ℕ} (hS : S + 1 < 
         exact Or.inl (by
           refine Prod.ext ?_ rfl
           apply List.ext_getElem (by simp)
-          intro i hi _; simp))
+          intro i hi _
+          simp))
       have hk := hag (fun i : Fin n => decide (i = k)) true (by
         simp only [orSensitivityObstruction, List.mem_cons, List.mem_map, List.mem_range]
         refine Or.inr ⟨k.val, k.isLt, Prod.ext ?_ rfl⟩
@@ -1242,27 +1202,15 @@ Boolean circuits. -/
 theorem exists_explicitCircuitObstructionAE_sublinear :
     HasExplicitCircuitObstructionAE (fun n => n - 2) := by
   refine ⟨orSensitivityObstruction, ?_, ?_⟩
-  · unfold orSensitivityObstruction
-    have hunit : ComputableInPolyTime (fun p : ℕ × ℕ => unitBitList p.1 p.2)
+  · have hunit : ComputableInPolyTime (fun p : ℕ × ℕ => unitBitList p.1 p.2)
         (encProd encUnary encUnary) encBits := by
-      unfold unitBitList
-      have hlist := ComputableInPolyTime.mapWith
-        (ComputableInPolyTime.unary_beq
-          (ComputableInPolyTime.snd encUnary encUnary)
-          (ComputableInPolyTime.fst encUnary encUnary))
-        (ComputableInPolyTime.snd encUnary encUnary)
-        (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst encUnary encUnary))
-      exact ComputableInPolyTime.listToBits.comp hlist
+      polytime [unitBitList]
     have htail : ComputableInPolyTime
         (fun n : ℕ => (List.range n).map fun i => (unitBitList n i, true))
         encUnary encObstruction :=
-      ComputableInPolyTime.mapWith (hunit.prod (ComputableInPolyTime.const true))
-        ComputableInPolyTime.id' ComputableInPolyTime.range
-    have hhead : ComputableInPolyTime
-        (fun n : ℕ => (List.replicate n false, false))
-        encUnary (encProd encBits encBool) :=
-      (ComputableInPolyTime.bitsReplicate false).prod (ComputableInPolyTime.const false)
-    exact (ComputableInPolyTime.cons (encProd encBits encBool)).comp (hhead.prod htail)
+      ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
+    unfold orSensitivityObstruction
+    polytime
   · exact eventually_atTop.mpr ⟨2, fun n hn =>
       isCircuitObstruction_orSensitivityObstruction (S := n - 2) (by omega)⟩
 
@@ -1293,47 +1241,16 @@ private theorem hashLookupLang_mem_E {A : ℕ → List (List Bool × Bool)}
     hashLookupLang A W ∈ E encBits := by
   refine setOf_mem_E_of_computableInPolyTime_pad (Ψ := hashLookupPred A W) ?_
   unfold hashLookupPred
-  have hy : ComputableInPolyTime (fun p : List Bool × ℕ => p.1)
-      (encProd encBits encUnary) encBits := ComputableInPolyTime.fst encBits encUnary
-  have hpad : ComputableInPolyTime (fun p : List Bool × ℕ => p.2)
-      (encProd encBits encUnary) encUnary := ComputableInPolyTime.snd encBits encUnary
-  have hylen : ComputableInPolyTime (fun p : List Bool × ℕ => p.1.length)
-      (encProd encBits encUnary) encUnary := ComputableInPolyTime.length_bits_comp hy
-  have hb : ComputableInPolyTime (fun p : List Bool × ℕ => p.1.length / (1 + 3 * W))
-      (encProd encBits encUnary) encUnary :=
-    (ComputableInPolyTime.unary_div_const (1 + 3 * W)).comp hylen
-  have hk : ComputableInPolyTime (fun p : List Bool × ℕ => W * (p.1.length / (1 + 3 * W)))
-      (encProd encBits encUnary) encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const W) hb
-  have hn : ComputableInPolyTime
-      (fun p : List Bool × ℕ => boundedBinaryValue p.2 (p.1.take (p.1.length / (1 + 3 * W))))
-      (encProd encBits encUnary) encUnary :=
-    ComputableInPolyTime.bitsBoundedBinaryValueWithInput hpad
-      (ComputableInPolyTime.bitsTakeWithInput hy hb)
-  have hq : ComputableInPolyTime
-      (fun p : List Bool × ℕ =>
-        ((p.1.drop (p.1.length / (1 + 3 * W))).take (W * (p.1.length / (1 + 3 * W)))) ++ [true])
-      (encProd encBits encUnary) encBits :=
-    ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput hy hb) hk)
-      (ComputableInPolyTime.const [true])
-  have hα : ComputableInPolyTime
-      (fun p : List Bool × ℕ =>
-        (p.1.drop (p.1.length / (1 + 3 * W) + W * (p.1.length / (1 + 3 * W)))).take
-          (W * (p.1.length / (1 + 3 * W))))
-      (encProd encBits encUnary) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hy (ComputableInPolyTime.unary_add' hb hk)) hk
-  have hz : ComputableInPolyTime
-      (fun p : List Bool × ℕ =>
-        (p.1.drop (p.1.length / (1 + 3 * W) + 2 * (W * (p.1.length / (1 + 3 * W))))).take
-          (W * (p.1.length / (1 + 3 * W))))
-      (encProd encBits encUnary) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hy
-        (ComputableInPolyTime.unary_add' hb
-          (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hk))) hk
+  have htest : ComputableInPolyTime
+      (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) =>
+        decide (polyHashMod r.1.1.1 r.1.1.2 r.2.1 = r.1.2))
+      (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool)) encBool := by
+    have hargs : ComputableInPolyTime
+        (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) => (r.1.1, r.2.1))
+        (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool))
+        (encProd (encProd encBits encBits) encBits) := by polytime
+    exact ComputableInPolyTime.decide_eq' (computableInPolyTime_polyHashMod.comp hargs)
+      (by polytime)
   have hpar : ComputableInPolyTime
       (fun p : List Bool × ℕ =>
         ((((p.1.drop (p.1.length / (1 + 3 * W))).take (W * (p.1.length / (1 + 3 * W)))) ++ [true],
@@ -1341,37 +1258,18 @@ private theorem hashLookupLang_mem_E {A : ℕ → List (List Bool × Bool)}
             (W * (p.1.length / (1 + 3 * W)))),
           (p.1.drop (p.1.length / (1 + 3 * W) + 2 * (W * (p.1.length / (1 + 3 * W))))).take
             (W * (p.1.length / (1 + 3 * W)))))
-      (encProd encBits encUnary) (encProd (encProd encBits encBits) encBits) :=
-    (hq.prod hα).prod hz
-  have htest : ComputableInPolyTime
-      (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) =>
-        decide (polyHashMod r.1.1.1 r.1.1.2 r.2.1 = r.1.2))
-      (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool)) encBool := by
-    have hhash : ComputableInPolyTime
-        (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) =>
-          polyHashMod r.1.1.1 r.1.1.2 r.2.1)
-        (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool)) encBits :=
-      computableInPolyTime_polyHashMod.comp
-        (((by fun_prop : ComputableInPolyTime
-            (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) => r.1.1)
-            _ (encProd encBits encBits))).prod
-          (by fun_prop : ComputableInPolyTime
-            (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) => r.2.1)
-            _ encBits))
-    have htarget : ComputableInPolyTime
-        (fun r : ((List Bool × List Bool) × List Bool) × (List Bool × Bool) => r.1.2)
-        (encProd (encProd (encProd encBits encBits) encBits) (encProd encBits encBool))
-        encBits := by fun_prop
-    exact ComputableInPolyTime.decide_eq' hhash htarget
+      (encProd encBits encUnary) (encProd (encProd encBits encBits) encBits) := by
+    polytime
+  have hn : ComputableInPolyTime
+      (fun p : List Bool × ℕ => boundedBinaryValue p.2 (p.1.take (p.1.length / (1 + 3 * W))))
+      (encProd encBits encUnary) encUnary := by
+    polytime
   have hfind := ComputableInPolyTime.findWith htest hpar (hA.comp hn)
-  have hgetD := ComputableInPolyTime.optionGetDWithInput hfind
-    (ComputableInPolyTime.const ([], false))
-  exact (ComputableInPolyTime.snd encBits encBool).comp hgetD
+  polytime
 
 /-- Embedding a `k`-bit hash value into an `m`-bit input to `hashLookupLang A W` by fixing the
 prefix `pref` of length `b + 2 * k` and trailing `false` padding. -/
-private def embedHashInput {k m : ℕ} (pref : List Bool) (_hpos : pref.length + k ≤ m)
-    (z : BitString k) : BitString m :=
+private def embedHashInput {k m : ℕ} (pref : List Bool) (z : BitString k) : BitString m :=
   fun j =>
     if h1 : j.val < pref.length then pref[j.val]
     else if h2 : j.val < pref.length + k then z ⟨j.val - pref.length, by omega⟩
@@ -1379,7 +1277,7 @@ private def embedHashInput {k m : ℕ} (pref : List Bool) (_hpos : pref.length +
 
 private theorem list_ofFn_embedHashInput {k m : ℕ} (pref : List Bool) (hpos : pref.length + k ≤ m)
     (z : BitString k) :
-    List.ofFn (embedHashInput pref hpos z) =
+    List.ofFn (embedHashInput (m := m) pref z) =
       pref ++ List.ofFn z ++ List.replicate (m - (pref.length + k)) false := by
   apply List.ext_getElem
   · simp; omega
@@ -1399,8 +1297,9 @@ private theorem hashLookupPred_embedHashInput_eq {A : ℕ → List (List Bool ×
     (hpos : (binaryWord b n ++ qBits ++ List.ofFn α).length + W * b ≤ m)
     (z : BitString (W * b)) :
     hashLookupPred A W
-        (List.ofFn (embedHashInput (binaryWord b n ++ qBits ++ List.ofFn α) hpos z),
-          2 ^ (List.ofFn (embedHashInput (binaryWord b n ++ qBits ++ List.ofFn α) hpos z)).length) =
+        (List.ofFn (embedHashInput (m := m) (binaryWord b n ++ qBits ++ List.ofFn α) z),
+          2 ^ (List.ofFn (embedHashInput (m := m)
+            (binaryWord b n ++ qBits ++ List.ofFn α) z)).length) =
       (((A n).find? fun e =>
         decide (polyHashMod (BinaryField.modulusBits (W * b)) (List.ofFn α) e.1 = List.ofFn z)).getD
         ([], false)).2 := by
@@ -1439,7 +1338,7 @@ private theorem hashLookupPred_embedHashInput_eq {A : ℕ → List (List Bool ×
     have hbm : b ≤ m := by omega
     rw [boundedBinaryValue_eq, binaryValue_binaryWord, Nat.min_eq_right]
     exact hn.le.trans (Nat.pow_le_pow_right (by decide) hbm)
-  rw [list_ofFn_embedHashInput]
+  rw [list_ofFn_embedHashInput _ hpos]
   change hashLookupPred A W (word, 2 ^ word.length) = _
   dsimp only [hashLookupPred]
   rw [hword_len, ← hb]
@@ -1449,8 +1348,8 @@ private theorem hashLookupPred_embedHashInput_eq {A : ℕ → List (List Bool ×
   rw [htake_b, hbn, hdrop_q, ← hq_eq, hdrop_α, hdrop_z]
 
 private theorem complexity_bounds_embedHashInput {m k : ℕ} (L : Language Bool)
-    (pref : List Bool) (hpos : pref.length + k ≤ m) :
-    let g : BooleanFunction k := fun z => L.slice m (embedHashInput pref hpos z)
+    (pref : List Bool) :
+    let g : BooleanFunction k := fun z => L.slice m (embedHashInput (m := m) pref z)
     formulaSize g ≤ formulaSize (L.slice m) ∧
     complexity interpretation (single g) ≤ complexity interpretation (single (L.slice m)) + 2 := by
   intro g
@@ -1461,18 +1360,26 @@ private theorem complexity_bounds_embedHashInput {m k : ℕ} (L : Language Bool)
       else if h2 : j.val < pref.length + k then Formula.input ⟨j.val - pref.length, by omega⟩
       else Formula.const false
     have hHleaf : ∀ j : Fin m, (H j).leafSize ≤ 1 := fun j => by
-      dsimp only [H]; split_ifs <;> simp
+      dsimp only [H]
+      split_ifs <;> simp
     refine (formulaSize_le (F := F.bind H) fun z => ?_).trans
       ((Formula.leafSize_bind_le hHleaf F).trans hFL.le)
     rw [Formula.eval_bind, hF]
-    congr 1; funext j; dsimp only [H, embedHashInput]; split_ifs <;> simp
+    congr 1
+    funext j
+    dsimp only [H, embedHashInput]
+    split_ifs <;> simp
   · let ρ : Fin m → Fin k ⊕ Bool := fun j =>
       if h1 : j.val < pref.length then .inr pref[j.val]
       else if h2 : j.val < pref.length + k then .inl ⟨j.val - pref.length, by omega⟩
       else .inr false
     have hsub : g = (L.slice m) ∘ substitute ρ := by
-      funext z; dsimp only [g, Function.comp_apply]; congr 1; funext j
-      dsimp only [embedHashInput, substitute, ρ]; split_ifs <;> rfl
+      funext z
+      dsimp only [g, Function.comp_apply]
+      congr 1
+      funext j
+      dsimp only [embedHashInput, substitute, ρ]
+      split_ifs <;> rfl
     rw [hsub]
     exact complexity_substitute_le ρ (L.slice m)
 
@@ -1506,8 +1413,9 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
     have : b + 2 * k + k = (1 + 3 * W) * b := by dsimp [k]; ring
     omega
   choose masks hmasks using fun i : Fin k => polyHashMod_eq_xorMask (n := n) hk0 (List.ofFn α) i
-  obtain ⟨hfg, hcg⟩ := complexity_bounds_embedHashInput (hashLookupLang A W) pref hpos
-  refine ⟨fun z => (hashLookupLang A W).slice m (embedHashInput pref hpos z), masks, ?_, hfg, hcg⟩
+  obtain ⟨hfg, hcg⟩ := complexity_bounds_embedHashInput (m := m) (k := k) (hashLookupLang A W) pref
+  refine ⟨fun z => (hashLookupLang A W).slice m (embedHashInput (m := m) pref z), masks,
+    ?_, hfg, hcg⟩
   intro x v hxv
   let hvec : List Bool := polyHashMod (BinaryField.modulusBits k) (List.ofFn α) (List.ofFn x)
   have hhlen : hvec.length = k := by
@@ -1519,8 +1427,8 @@ private theorem exists_agrees_compressed {A : ℕ → List (List Bool × Bool)} 
     rw [List.getElem_ofFn, ← hmasks ⟨i, by simpa using hi⟩ x, List.getD_eq_getElem _ _ hi']
   rw [Bool.eq_iff_iff, Language.slice_eq_true_iff]
   change hashLookupPred A W
-      (List.ofFn (embedHashInput pref hpos fun i => xorMask (masks i) x),
-        2 ^ (List.ofFn (embedHashInput pref hpos fun i => xorMask (masks i) x)).length) = true ↔
+      (List.ofFn (embedHashInput (m := m) pref fun i => xorMask (masks i) x),
+        2 ^ (List.ofFn (embedHashInput (m := m) pref fun i => xorMask (masks i) x)).length) = true ↔
     v = true
   rw [hashLookupPred_embedHashInput_eq hb hn hq_eq hq_len α hpos, hofFn]
   have hex : ∃ e ∈ A n,
@@ -1614,8 +1522,7 @@ private theorem exists_nat_log_pow_eq {D : ℕ} (hD : 1 ≤ D) {m : ℕ}
           _ = Real.exp ((D : ℝ) / a) := by ring_nf
       have h3 : (D : ℝ) / a ≤ 1 / 2 := by
         rw [div_le_div_iff₀ ha_pos (by norm_num)]
-        have : (2 * D : ℝ) ≤ a := by exact_mod_cast ha
-        linarith
+        cast_linarith [ha]
       have h4 : Real.exp (1 / 2 : ℝ) < 2 := by
         have hsq : Real.exp (1 / 2 : ℝ) ^ 2 < 2 ^ 2 := by
           rw [← Real.exp_natCast_mul]
@@ -1829,8 +1736,7 @@ private theorem circuit_rpow_combine {n : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n) (hε
     {val : ℝ} (hval : val ≤ (c * (n : ℝ)) ^ (ε / 2)) :
     ((W * b) * (4 * n + 1) : ℝ) + val + 2 ≤ (n : ℝ) ^ (1 + ε) := by
   have hn_pos : (0 : ℝ) < n := by positivity
-  have hn2r : (2 : ℝ) ≤ n := by exact_mod_cast hn2
-  have h4n1 : (4 * (n : ℝ) + 1) ≤ 5 * (n : ℝ) := by linarith
+  have h4n1 : (4 * (n : ℝ) + 1) ≤ 5 * (n : ℝ) := by cast_linarith [hn2]
   have hlin : ((W * b) * (4 * n + 1) : ℝ) ≤ (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by
     calc
       ((W * b) * (4 * n + 1) : ℝ) = (W : ℝ) * ((Nat.log 2 n : ℝ) + 1) * (4 * (n : ℝ) + 1) := by
@@ -1841,10 +1747,11 @@ private theorem circuit_rpow_combine {n : ℕ} {ε c : ℝ} (hn2 : 2 ≤ n) (hε
       _ = (1 / 2 : ℝ) * (n : ℝ) ^ (1 + ε) := by
         rw [Real.rpow_add hn_pos, Real.rpow_one]; ring
   have hge1 : (1 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) :=
-    Real.one_le_rpow (by nlinarith) (by linarith)
-  have h2le : (2 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by nlinarith
+    Real.one_le_rpow (by cast_nlinarith [hn2, hc]) (by linarith)
+  have h2le : (2 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by cast_nlinarith [hn2, hge1]
   have h1 : (c * (n : ℝ)) ^ (ε / 2) ≤ (c * (n : ℝ)) ^ (ε / 2) * (n : ℝ) := by
-    nlinarith [Real.rpow_nonneg (show (0 : ℝ) ≤ c * (n : ℝ) by positivity) (ε / 2)]
+    have hrnn : (0 : ℝ) ≤ (c * (n : ℝ)) ^ (ε / 2) := by positivity
+    cast_nlinarith [hn2, hrnn]
   have hprod : (n : ℝ) ^ (ε / 2) * (n : ℝ) ^ (ε / 2) * (n : ℝ) = (n : ℝ) ^ (1 + ε) := by
     rw [← Real.rpow_add hn_pos]
     have hsplit : (n : ℝ) ^ (ε / 2 + ε / 2) * (n : ℝ) =
@@ -2110,8 +2017,7 @@ private theorem eventually_poly_add_two_lt_two_pow_log {δ : ℝ} (hδ : 0 < δ)
     rw [eventually_atTop]
     exact ⟨⌈(3 : ℝ) * (2 : ℝ) ^ δ⌉₊ + 1, fun n hn => by
       have h1 : (3 : ℝ) * (2 : ℝ) ^ δ ≤ ⌈(3 : ℝ) * (2 : ℝ) ^ δ⌉₊ := Nat.le_ceil _
-      have h2 : (⌈(3 : ℝ) * (2 : ℝ) ^ δ⌉₊ : ℝ) + 1 ≤ n := by exact_mod_cast hn
-      linarith⟩
+      cast_linarith [h1, hn]⟩
   filter_upwards [eventually_ge_atTop 2, hbig] with n hn2 hgt
   have hn_pos : (0 : ℝ) < n := by positivity
   have hpow_gt : ((n ^ D : ℕ) : ℝ) < (2 : ℝ) ^ ((Nat.log 2 (n ^ D) + 1 : ℕ) : ℝ) := by
