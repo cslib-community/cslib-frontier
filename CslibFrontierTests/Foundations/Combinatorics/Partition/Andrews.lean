@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Jiahao Zhang
 -/
 module
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Combinatorics.Partition.Andrews
 import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
