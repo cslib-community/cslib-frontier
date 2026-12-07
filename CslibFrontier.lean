@@ -13016,6 +13016,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRel
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Chunks
 public import CslibFrontier.Computability.Communication.Rank
+public import CslibFrontier.Systems.Storage.SingleByteJournal
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
