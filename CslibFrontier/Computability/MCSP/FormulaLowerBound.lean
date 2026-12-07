@@ -309,8 +309,7 @@ private theorem description_with_slack_eventually (k : ℕ) :
     _ ≤ 2 * ((s (M r) + 1) * (2 * (M r + s (M r) + 1) + 3) + 8) := by gcongr
     _ ≤ _ := hm.le
 
-/-- Survival probability lower bound for `r` polynomial restriction rounds of `b` bits each. -/
-theorem survival_expectation_lower_bound {m b r : ℕ} (hm' : (b + 1) * r ≤ m) :
+private theorem survival_expectation_lower_bound {m b r : ℕ} (hm' : (b + 1) * r ≤ m) :
     (2 : ℚ≥0) ^ r ≤ (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ b)⁻¹) ^ r := by
   calc
     _ = (2 : ℚ≥0) ^ ((b + 1) * r) * (((2 : ℚ≥0) ^ b)⁻¹) ^ r := by
@@ -371,9 +370,6 @@ theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 6 ≤ k) :
   change 1 ≤ r at hr
   have hm' : (2 * k + 1) * r ≤ m := Nat.mul_div_le _ _
   let s := polynomialRestrictionCutoff k
-  let L : ℕ := formulaSize ((GapMCSP.yesSet s).slice (2 ^ m))
-  let a : ℚ≥0 := 19 / (2 : ℚ≥0) ^ (3 * k)
-  let c : ℚ≥0 := (2 : ℚ≥0) ^ (3 * k - 5)
   have hm : 2 * k < m := by
     have := Nat.mul_le_mul_left (2 * k + 1) hr
     simp only [Nat.mul_one] at this

@@ -28,13 +28,14 @@ logarithmic prefix length `k = ⌊log₂ m⌋` and a fixed quintic cutoff `hasta
 ## Source mapping
 
 * `[HiraharaSanthanam2017, §1.1 Theorem 2 (p. 7:4); §4 Theorem 26 (pp. 7:11–7:13)]`:
-  Theorem 2 states that for every `ε > 0` there is a size function `s` such that `MCSP[s]` has
-  no `N^(2 - ε)` De Morgan formulas; Theorem 26 sharpens this to `N^(2 - O(1 / √(log N)))` at
-  cutoff `s(N) = 2^(√m / 2)`. Here we fix a single quintic cutoff
-  `hastadFormulaCutoff m = O(m^5) = O((log N)^5)` independently of `ε`, prove the qualitative
-  `N^(2 - ε)` bound for every `ε > 0` eventually (`∀ᶠ m in atTop`, strengthening i.o. to a.e.),
-  and measure formula size by native input leaves (`formulaSize`, proportional to wire count in
-  `[HiraharaSanthanam2017, §2.1 p. 7:5]`).
+  Theorem 2 fixes a size parameter `s` and rules out `N^(2 - Ω(1))` De Morgan formulas for
+  `MCSP[s]` (alongside a separate `MKTP[s']` / `AC^0[p]` clause not formalized here);
+  Theorem 26 sharpens this to `N^(2 - O(1 / √(log N)))` at `s(N) = 2^(√m / 2)`. Here we fix a
+  single quintic cutoff `hastadFormulaCutoff m = O(m^5) = O((log N)^5)` independently of `ε`,
+  prove `N^(2 - ε)` for every `ε > 0` eventually (`∀ᶠ m in atTop`, strengthening i.o. to a.e.),
+  and use `complexity interpretation` (gate count) for `MCSP[s]` vs `[HiraharaSanthanam2017,
+  §2.1 p. 7:5]` wire count, while measuring formula size by native input leaves (`formulaSize`,
+  matching §4.1 leaf size).
 
 ## Main definitions
 
@@ -53,7 +54,8 @@ logarithmic prefix length `k = ⌊log₂ m⌋` and a fixed quintic cutoff `hasta
 ## References
 
 * S. Hirahara and R. Santhanam, *On the Average-Case Complexity of MCSP and Its Variants*,
-  ITCS 2017 (LIPIcs Vol. 67, pp. 7:1–7:20), `[HiraharaSanthanam2017]`.
+  32nd Computational Complexity Conference (CCC 2017), LIPIcs Vol. 79, pp. 7:1–7:20
+  (DOI `10.4230/LIPIcs.CCC.2017.7`), `[HiraharaSanthanam2017]`.
 -/
 
 public section

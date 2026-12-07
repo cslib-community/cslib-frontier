@@ -18,8 +18,8 @@ register_result "hirahara-santhanam-mcsp-formula-lower-bound" where
   sources := [
     { paper := HiraharaSanthanam2017,
       theorem := "Theorem 2 (§1.1) and Theorem 26 (§4)",
-      locator := "ITCS 2017, LIPIcs Vol. 67, §1.1 p. 7:4 and §4 pp. 7:11–7:13; \
-        wire-count model in §2.1 p. 7:5" }
+      locator := "32nd Computational Complexity Conference (CCC 2017), LIPIcs Vol. 79, \
+        pp. 7:1–7:20 (DOI 10.4230/LIPIcs.CCC.2017.7); §1.1 p. 7:4, §2.1 p. 7:5, §4 pp. 7:11–7:13" }
   ]
   theorems := [
     Cslib.MCSP.eventually_truthTableLength_rpow_le_formulaSize
@@ -31,7 +31,9 @@ register_result "hirahara-santhanam-mcsp-formula-lower-bound" where
     the m-bit slice of MCSP[hastadFormulaCutoff] (at the fixed quintic cutoff O(m^5)) has \
     native input-leaf size at least N^(2 - ε) for all sufficiently large m (strengthening i.o. \
     to ∀ᶠ m). Theorem 26 of the source achieves the sharper quantitative rate \
-    N^(2 - O(1 / √(log N))) at s(N) = 2^(√m / 2) and counts wires (§2.1) rather than leaves."
+    N^(2 - O(1 / √(log N))) at s(N) = 2^(√m / 2). In the source, §2.1 wire count is the inner \
+    circuit-size measure for MCSP[s] (vs Lean's De Morgan gate count complexity interpretation), \
+    whereas §4.1 already uses leaf size for De Morgan formulas (vs Lean's input-leaf formulaSize)."
   review := .recorded
-  reviewNote := "Source-to-Lean mapping recorded from ITCS 2017 (LIPIcs Vol. 67); awaiting \
+  reviewNote := "Source-to-Lean mapping recorded from CCC 2017 (LIPIcs Vol. 79); awaiting \
     independent source check."

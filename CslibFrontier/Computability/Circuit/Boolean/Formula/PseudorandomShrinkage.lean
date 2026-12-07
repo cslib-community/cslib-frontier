@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Algebra.BigOperators.Expect
-import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -490,9 +487,9 @@ theorem BlockTree.expect_restrictedCost_comp_hash_eq
     simp only [BlockTree.restrictedCost, Nat.cast_add, Finset.expect_add_distrib]
     rw [ih₁ hT.1, ih₂ hT.2]
 
-/-- Express the expectation of `cost (draw y)` as a fiber sum over all partial assignments. -/
-theorem expect_comp_eq_sum_fiber {n : ℕ} {Y R : Type*} [Fintype Y] [Semifield R] [CharZero R]
-    (draw : Y → PartialAssignment (Fin n)) (cost : PartialAssignment (Fin n) → R) :
+/-- Express the expectation of `cost (draw y)` as a fiber sum over all values in `α`. -/
+theorem expect_comp_eq_sum_fiber {α Y R : Type*} [Fintype α] [DecidableEq α] [Fintype Y]
+    [Semifield R] [CharZero R] (draw : Y → α) (cost : α → R) :
     (𝔼 y, cost (draw y)) = ∑ ρ, (𝔼 y, if draw y = ρ then (1 : R) else 0) * cost ρ := by
   classical
   have h (y : Y) : cost (draw y) = ∑ ρ, (if draw y = ρ then (1 : R) else 0) * cost ρ := by
@@ -501,10 +498,25 @@ theorem expect_comp_eq_sum_fiber {n : ℕ} {Y R : Type*} [Fintype Y] [Semifield 
   rw [Finset.expect_sum_comm]
   simp_rw [Finset.expect_mul]
 
-/-- If every single-block independent restriction shrinks expected leaf size to `c * leafSize + 1`,
-then `T.restrictedCost` under independent sampling is at most
-`2 * c * T.origLeaves + 2 * T.numBlocks`. -/
-theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y : Type*}
+/-- Factor the fiber probability of a product-independent decoding map into a coordinate product. -/
+theorem expect_decode_fiber_eq_prod {n : ℕ} {Y R : Type*} [Fintype Y] [Nonempty Y]
+    [Semifield R] [CharZero R] (decode : Y → Option Bool) (ρ : PartialAssignment (Fin n)) :
+    (𝔼 y : Fin n → Y, if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
+      ∏ j, (𝔼 y, if decode y = ρ j then (1 : R) else 0) := by
+  classical
+  have hpoint (y : Fin n → Y) :
+      (if (fun j => decode (y j)) = ρ then (1 : R) else 0) =
+        ∏ j, if decode (y j) = ρ j then (1 : R) else 0 := by
+    by_cases h : (fun j => decode (y j)) = ρ
+    · simp [congrFun h]
+    · simp only [h, ite_false]
+      obtain ⟨j, hj⟩ := not_forall.mp fun hall => h (funext hall)
+      exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj])).symm
+  simp_rw [hpoint]
+  exact (Probability.isKWiseIndependentHash_id (X := Fin n) (Y := Y) n).expect_prod
+    (T := Finset.univ) (by simp) (fun j y => if decode y = ρ j then (1 : R) else 0)
+
+private theorem BlockTree.expect_restrictedCost_le_of_independent {n : ℕ} {Y : Type*}
     [Fintype Y] (decode : Y → Option Bool) {c : ℝ} (hc : 0 ≤ c)
     (hind : ∀ G : Formula signature n,
       (𝔼 y : Fin n → Y, (formulaSize (G.eval interpretation ∘

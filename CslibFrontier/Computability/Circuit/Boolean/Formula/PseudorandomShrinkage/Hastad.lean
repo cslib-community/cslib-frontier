@@ -73,20 +73,7 @@ private theorem expect_decode_fiber_eq_rpWeight {n : ℕ} {Y : Type*} [Fintype Y
     (𝔼 y : Fin n → Y, if (fun j => decode (y j)) = ρ then (1 : ℝ) else 0) =
       rpWeight (p : ℝ) ρ := by
   classical
-  have hpoint (y : Fin n → Y) :
-      (if (fun j => decode (y j)) = ρ then (1 : ℝ) else 0) =
-        ∏ j, if decode (y j) = ρ j then (1 : ℝ) else 0 := by
-    by_cases h : (fun j => decode (y j)) = ρ
-    · simp [congrFun h]
-    · simp only [h, ite_false]
-      obtain ⟨j, hj⟩ := not_forall.mp fun hall => h (funext hall)
-      exact (Finset.prod_eq_zero (Finset.mem_univ j) (by simp [hj])).symm
-  simp_rw [hpoint]
-  have hh := Probability.isKWiseIndependentHash_id (X := Fin n) (Y := Y) n
-  have hprod := hh.expect_prod (T := Finset.univ) (by simp)
-    (fun j y => if decode y = ρ j then (1 : ℝ) else 0)
-  rw [show (𝔼 y : Fin n → Y, ∏ j, if decode (y j) = ρ j then (1 : ℝ) else 0) =
-      ∏ j, (𝔼 y, if decode y = ρ j then (1 : ℝ) else 0) from hprod]
+  rw [expect_decode_fiber_eq_prod decode ρ]
   have hqR : (q : ℝ) = (1 - (p : ℝ)) / 2 := expect_decode_sum_eq_one decode hp hq
   refine Finset.prod_congr rfl fun j _ => ?_
   cases hj : ρ j with
@@ -196,7 +183,6 @@ theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fin
     (by positivity) (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f
   have hdiv : 8 / (d : ℝ) ≤ 8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) := by
     have h8k : (8 : ℝ) ≤ 8 * (k : ℝ) ^ 2 := by cast_nlinarith [hk]
-    have hd_pos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast h1d
     have h2pow_le : (2 : ℝ) ^ (2 * k) ≤ (d : ℝ) := by exact_mod_cast hd
     exact (div_le_div_of_nonneg_left (by norm_num) (by positivity) h2pow_le).trans
       (div_le_div_of_nonneg_right h8k (by positivity))
