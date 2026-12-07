@@ -2061,6 +2061,14 @@ Marek Chrobak, Howard J. Karloff, Thomas H. Payne, Sundar Vishwanathan.
 *SIAM Journal on Discrete Mathematics* 4(2), 172–181, 1991. https://doi.org/10.1137/0404017 . Bibliographic metadata only; the full text was not inspected in this pass, so no theorem number is cited.
 The manual credits this paper with the `k`-competitiveness of Double Coverage on the line, which secondary sources attribute to it; the local proof uses the standard potential `k·M_min + Σ_{i<j}|s_i - s_j|`.
 
+<a id="chukhin2026"></a>
+## chukhin2026
+
+Nikolai Chukhin, Xin Li, Ivan Mihajlin and Yan Zhong.
+"Breaking the Parity Barrier for Constant-Depth Circuits."
+Electronic Colloquium on Computational Complexity (ECCC), Report TR26-248, Revision 1, December 2026 (initial version by Nikolai Chukhin, October 2026; bibliography key `Chukhin2026`). https://eccc.weizmann.ac.il/report/2026/248/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [MassTransfer.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/MassTransfer.lean), [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean), and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the mass-transfer switching inequality for CNFs and super-parity `AC⁰` lower bounds against trilinear forms.
+
 <a id="chuliu65"></a>
 ## chuliu65
 
@@ -2320,6 +2328,15 @@ The Word-RAM nice-tree CSP dynamic program in [WordRAM/TreeDecomposition/CSP.lea
 
 The same author PDF supports the weighted-circuit enumeration in Section 13.3, p. 436, and the definition of `W[t]` in Definition 13.16, p. 437, used in [parameterized complexity](machines-and-classes/parameterized-complexity.md).
 This section does not define `W[P]`; the library's `WP` reduction closure is documented separately and its equivalence with an effective literature class is not claimed.
+
+<a id="dadushhuibertsnaturavegh2024"></a>
+## dadushhuibertsnaturavegh2024
+
+Daniel Dadush, Sophie Huiberts, Bento Natura and László A. Végh.
+"A scaling-invariant algorithm for linear programming whose running time depends only on the constraint matrix."
+*Mathematical Programming* 204, 135–206, 2024. https://doi.org/10.1007/s10107-023-01956-2 (bibliography key `DadushHuibertsNaturaVegh2024`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context (unformalized scaling-invariant layered least-squares extension) in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean).
 
 <a id="danezisanderson05"></a>
 ## danezisanderson05
@@ -3384,6 +3401,14 @@ Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
 
+<a id="goldreichtal2018"></a>
+## goldreichtal2018
+
+Oded Goldreich and Avishay Tal.
+"Matrix Rigidity of Random Toeplitz Matrices."
+*Computational Complexity* 27(2), 305–350, 2018 (bibliography key `GoldreichTal2018`). https://doi.org/10.1007/s00037-016-0144-9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean) and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the explicit trilinear form over `𝔽₂` evaluated on Toeplitz/Hankel triples (`goldreichTal`).
+
 <a id="golumbic04"></a>
 ## golumbic04
 
@@ -3420,6 +3445,15 @@ W. T. Gowers, Ben Green, Freddie Manners and Terence Tao.
 *Annals of Mathematics* 201(2), 515–549, 2025 (bibliography key `GowersGreenMannersTao2025`). https://doi.org/10.4007/annals.2025.201.2.5 ; preprint arXiv:2311.05762.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
 Cited in [RuzsaTriangle.lean](../CslibFrontier/Probability/Additive/RuzsaTriangle.lean) alongside [tao2010](#tao2010) for finite-group entropic Ruzsa distance (`ruzsaDist`, `condRuzsaDist`, `sameCondRuzsaDist`) and the entropic Ruzsa triangle inequality (`ruzsaDist_triangle`, `condRuzsaDist_triangle`, `sameCondRuzsaDist_triangle`).
+
+<a id="granotskorinkapov1990"></a>
+## granotskorinkapov1990
+
+Frieda Granot and Jadranka Skorin-Kapov.
+"Towards a strongly polynomial algorithm for strictly convex quadratic programs: An extension of Tardos' algorithm."
+*Mathematical Programming* 46, 225–236, 1990. https://doi.org/10.1007/BF01585740 (bibliography key `GranotSkorinKapov1990`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context for convex-QP extensions of Tardos variable fixing in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
 
 <a id="gray1978"></a>
 ## gray1978
@@ -5376,6 +5410,14 @@ Xin Li and Yan Zhong.
 CCC 2024, LIPIcs 300, 10:1–10:14. https://doi.org/10.4230/LIPIcs.CCC.2024.10 ; preprint arXiv:2304.11495.
 Bibliographic metadata checked on 2026-11-11 UTC; secondary search summaries confirm Definition 21 (affine somewhere condenser), Theorem 18, and Lemma 20 in Section 3, while the full primary PDF was not read line by line, so the remaining numbered locators cited in `AffineSource.lean` and `SomewhereCondenser.lean` remain unverified against the typeset CCC version.
 
+<a id="lizhong2026"></a>
+## lizhong2026
+
+Xin Li and Yan Zhong.
+"Short Point Lists for CNFs and Stronger Constant-Depth Circuit Hardness."
+Electronic Colloquium on Computational Complexity (ECCC), Report TR26-261, and preprint arXiv:2610.27127, 2026 (bibliography key `LiZhong2026`). https://eccc.weizmann.ac.il/report/2026/261/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [Decomposition.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/Decomposition.lean), [MassTransfer.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/MassTransfer.lean), [TrilinearHardness.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/TrilinearHardness.lean), and [LowerBound.lean](../CslibFrontier/Computability/Circuit/Boolean/AC0ShortPointList/LowerBound.lean) for the short point-list decomposition for CNFs and the resulting `2^{Ω((n log n)^{1 / (d - 1)})}` depth-`d` `AC⁰` lower bound against the Goldreich–Tal trilinear form.
+
 <a id="ll24"></a>
 ## ll24
 
@@ -5611,6 +5653,15 @@ Andrei A. Markov.
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
 
+<a id="masekpaterson1980"></a>
+## masekpaterson1980
+
+William J. Masek and Michael S. Paterson.
+"A Faster Algorithm Computing String Edit Distances."
+*Journal of Computer and System Sciences* 20(1), 18–31, 1980. https://doi.org/10.1016/0022-0000(80)90002-1 (bibliography key `MasekPaterson1980`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SubquadraticEditDistance.lean](../CslibFrontier/Algorithms/WordRAM/EditDistance/SubquadraticEditDistance.lean).
+
 <a id="mason1984"></a>
 ## mason1984
 
@@ -5704,6 +5755,15 @@ Cited in [Partition.lean](../CslibFrontier/DataStructure/Paging/Partition.lean) 
 Dylan McKay, Cody D. Murray and R. Ryan Williams.
 *Weak Lower Bounds on Resource-Bounded Compression Imply Strong Separations of Complexity Classes*.
 STOC 2019, 1215–1225. https://doi.org/10.1145/3313276.3316396 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
+
+<a id="megiddo1983"></a>
+## megiddo1983
+
+Nimrod Megiddo.
+"Towards a genuinely polynomial algorithm for linear programming."
+*SIAM Journal on Computing* 12(2), 347–353, 1983. https://doi.org/10.1137/0212022 (bibliography key `Megiddo1983`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context for strongly polynomial linear programming in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
 
 <a id="meir2017"></a>
 ## meir2017
@@ -7206,6 +7266,15 @@ Journal of Computer and System Sciences 55(1), 24–35, 1997. https://doi.org/10
 The [journal text](https://www.cs.toronto.edu/tss/files/papers/1-s2.0-S002200009791494X-main.pdf) gives the generator conjecture on p. 26, defines hardness before Theorem 4.1 on p. 30, and uses a truth-table test on the constructed function family in equation (3) on p. 31.
 Section 3.2 (p. 27), which states Razborov's GF(2) rank property against AC⁰[2] abstractly and leaves its largeness as an exercise, was inspected for [#4451](https://github.com/cslib-community/cslib-frontier/issues/4451).
 
+<a id="razshpilka2005"></a>
+## razshpilka2005
+
+Ran Raz and Amir Shpilka.
+"Deterministic polynomial identity testing in non-commutative models."
+*Computational Complexity* 14(1), 1–19, 2005. https://doi.org/10.1007/s00037-005-0188-8 (bibliography key `RazShpilka2005`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SparseRazShpilka.lean](../CslibFrontier/Algorithms/WordRAM/ROABP/SparseRazShpilka.lean).
+
 <a id="reedsmithvetta2004"></a>
 ## reedsmithvetta2004
 
@@ -7457,6 +7526,14 @@ Miklós Ruszinkó.
 Library bibliography key `Ruszinko1994`.
 Inspected the REAL MTA published PDF on 2026-12-01 UTC: §2 (p. 303) defines `r`-cover-free families (without a `|F| ≥ r + 1` requirement) and `T(r, n)`, and eq. (2) (p. 304) quotes D'yachkov–Rykov's upper bound as `log T(r, n) / n ≤ c₃ · log r / r²` for some absolute constant `c₃` and any `n`; §3, Lemma 3.3 (p. 307) gives the set-compression peeling step; and §3, Theorem 3.1, eq. (6) (p. 307; proof pp. 307–308; "for `n` sufficiently large" in Abstract, p. 302 and §2, p. 303) proves `log₂ T(r, n) / n ≤ 8 log₂ r / r²`.
 [SetFamily/CoverFree.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/CoverFree.lean) proves a library-original non-asymptotic explicit-constant bound `(1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S|` (`log₂ |F| / |S| ≤ 64 log₂ r / r²`) for all finite `S`, `2 ≤ r`, and `r ^ 2 ≤ |F|` (`coverFree_groundSet_lower`, where `IsRCoverFree` includes an added `r + 1 ≤ |F|` non-degeneracy guard), together with the singleton boundary counterexample showing `r + 1 ≤ |F|` does not suffice (`coverFree_boundary_counterexample`); it does not formalize Theorem 3.1's `8×` tighter asymptotic constant `8 log₂ r / r²`.
+
+<a id="ruzzo1980"></a>
+## ruzzo1980
+
+Walter L. Ruzzo.
+"Tree-Size Bounded Alternation."
+*Journal of Computer and System Sciences* 21(2), 218–235, 1980 (bibliography key `Ruzzo1980`). https://doi.org/10.1016/0022-0000(80)90036-7 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) for the balanced tree-contraction characterization of `LogCFL` and the inclusion `LogCFL ⊆ AC¹ ⊆ NC²`.
 
 <a id="saglam27"></a>
 ## saglam27
@@ -8024,6 +8101,14 @@ Journal of Computer and System Sciences 62(2), 236–266, 2001.
 DOI: [10.1006/jcss.2000.1730](https://doi.org/10.1006/jcss.2000.1730).
 Publisher metadata and abstract checked by the coordinated source pass on 2026-11-02; the proof-route attribution comes from the pinned Lean module.
 
+<a id="sudborough1978"></a>
+## sudborough1978
+
+Ivan Hal Sudborough.
+"On the Tape Complexity of Deterministic Context-Free Languages."
+*Journal of the ACM* 25(3), 405–414, 1978 (bibliography key `Sudborough1978`). https://doi.org/10.1145/322077.322083 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) and [VenkateswaranSAC1.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/VenkateswaranSAC1.lean) for the `AuxPDA(O(log n), poly)` characterization of `LogCFL`.
+
 <a id="suri07"></a>
 ## suri07
 
@@ -8103,6 +8188,15 @@ Terence Tao.
 "Sumset and inverse sumset theory for Shannon entropy."
 *Combinatorics, Probability and Computing* 19(4), 603–639, 2010 (bibliography key `Tao2010`). https://doi.org/10.1017/S0963548309990642 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
 Cited in [RuzsaTriangle.lean](../CslibFrontier/Probability/Additive/RuzsaTriangle.lean) for the submodularity / entropic Ruzsa triangle inequality (`entropy_sub_add_entropy_le`, `ruzsaDist_triangle`) and its conditional extensions (`condRuzsaDist_triangle`, `sameCondRuzsaDist_triangle`).
+
+<a id="tardos1986"></a>
+## tardos1986
+
+Éva Tardos.
+"A strongly polynomial algorithm to solve combinatorial linear programs."
+*Operations Research* 34(2), 250–256, 1986. https://doi.org/10.1287/opre.34.2.250 (bibliography key `Tardos1986`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem or page locators are asserted.
+Cited in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) (circuit imbalance, conformal decomposition, KKT active-set variable fixing, and single-round Tardos ceiling rounding) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean) (unweighted Gram–Bareiss kernel projection on Word RAM).
 
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
@@ -8379,6 +8473,15 @@ Hal R. Varian.
 *Journal of Economic Theory* 9(1), 63–91, 1974 (library key `Varian1974`). https://doi.org/10.1016/0022-0531(74)90075-1 . Bibliographic metadata only; the journal PDF was not directly inspected, so no internal theorem, lemma or page locators are claimed.
 Cited in [Welfare.lean](../CslibFrontier/GameTheory/Market/Welfare.lean) for Fisher-market equal-budget envy-freeness (`FisherMarket.IsEquilibrium.utility_le_of_budget_le`, `LinearFisherMarket.IsEquilibrium.envyFree_of_budget_eq`), budget-weighted envy-freeness (`LinearFisherMarket.IsEquilibrium.budget_mul_utility_le`), and proportional-share guarantees (`FisherMarket.IsEquilibrium.utility_budgetShare_supply_le`, `LinearFisherMarket.IsEquilibrium.proportional_share`), steps toward [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
 
+<a id="vavasisye1996"></a>
+## vavasisye1996
+
+Stephen A. Vavasis and Yinyu Ye.
+"A primal-dual interior point method whose running time depends only on the constraint matrix."
+*Mathematical Programming* 74(1), 79–120, 1996. https://doi.org/10.1007/BF02592148 (bibliography key `VavasisYe1996`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
+Cited as background context (unformalized layered least-squares extension) in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean).
+
 <a id="vazirani2007"></a>
 ## vazirani2007
 
@@ -8398,6 +8501,14 @@ Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (`nrtv-2007.pd
 
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`, printed pp. 133–134 = PDF pp. 154–155): Exercises 5.3–5.5 (spending-constraint utilities for Fisher's model, greedy optimal bundle algorithm, max-flow equilibrium price test and allocation, uniqueness of spending-constraint equilibrium prices, and fixed-point characterization `p = p'` of separable piecewise-linear concave Fisher market equilibria; noting the printed typo `p_{ij}` for `p_j` in Exercise 5.5 on p. 133).
 Formalized in [SpendingConstraint.lean](../CslibFrontier/GameTheory/Market/SpendingConstraint.lean).
+
+<a id="venkateswaran1991"></a>
+## venkateswaran1991
+
+H. Venkateswaran.
+"Properties that Characterize LOGCFL."
+*Journal of Computer and System Sciences* 43(2), 380–404, 1991 (bibliography key `Venkateswaran1991`). https://doi.org/10.1016/0022-0000(91)90020-6 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass.
+Cited in [LogCFL.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/LogCFL.lean) and [VenkateswaranSAC1.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/VenkateswaranSAC1.lean) for the exact characterization `LogCFL = L`-uniform `SAC¹`.
 
 <a id="vetta02"></a>
 ## vetta02
