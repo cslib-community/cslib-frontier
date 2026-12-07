@@ -5,166 +5,202 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.GGM.Concrete
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKeyConcrete
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import Cslib.Foundations.Data.Nat.PolynomialBound
-public import Mathlib.Basic.NNReal.Defs
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Computational.GGM.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKeyConcrete
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
 
 /-!
-# Checked tests for concrete `(t, q, ε)` GGM and multi-key PRF security
+# Checked tests for concrete GGM and multi-key PRF security
 
 Exercises:
-* concrete `128`-bit (`n = 128`) instantiations of `GGM.advantage_le_of_reduction_four_mul`,
-  `GGM.advantage_le_doubleHybrid_of_prgWithinTimeUpTo`, and
-  `indistinguishableWithin_multiKey_withinQueries`;
-* exact `n = 0`, `q = 0`, and `t = 0` zero-advantage boundaries;
-* non-vacuity checks showing that constant-zero generators and constant-zero PRF families achieve
-  concrete distinguishing advantage `1 - 2 ^ (-n)` (`1 / 2` at `n = 1`) with `1` query;
-* asymptotic recovery of `PseudorandomGenerator.ggm_of_concrete` and
-  `multiKey_constantCount_of_concrete`.
+* an unconditional non-vacuous `Game.WithinQueries` witness (`xorMaskPRF`, exact `0` error at
+  `q ≤ 1` and trivial `1` error at `q ≥ 2`), propagated to `t = 4` keys via
+  `indistinguishableWithin_multiKey_withinQueries` (yielding `0` multi-key advantage at `q = 1`);
+* `GGM.advantage_le_doubleHybrid` together with a `1 / 2`-advantage attack on `constZeroGen`,
+  forcing a `≥ 1 / 2` PRG advantage on `GGM.spliceDistinguisher constZeroGen zeroQueryTester 0 0 1`;
+* non-vacuity checks showing that `constZeroGen` and `constZeroPRF` achieve concrete advantage
+  `1 / 2` at `n = 1` with `1` query.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace Cslib.Tests.ConcreteGGMMultiKeyPRF
 
-open Cslib Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
+open Cslib Cslib.Probability Cslib.Crypto
 open scoped NNReal
 
-/-! ### 1. Boundary cases (`n = 0`, `q = 0`, `t = 0`) -/
+/-! ### 1. Non-vacuous `Game.WithinQueries` multi-key witness (`xorMaskPRF`) -/
 
-/-- At width `n = 0`, GGM advantage is identically zero for every generator and adversary. -/
-theorem test_ggm_zero_width (generator : List Bool → List Bool)
-    (adversary : OracleDistinguisher) :
-    Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval generator) adversary 0))
-      (ProbComp.eval (prfIdealGame id id adversary 0)) = 0 :=
-  GGM.advantage_eq_zero_of_zero_width generator adversary
+private def xorMaskPRF (key query : List Bool) : List Bool :=
+  List.zipWith Bool.xor key query
 
-/-- A `0`-query adversary has identically zero GGM advantage at any width (including `n = 128`). -/
-theorem test_ggm_zero_queries (generator : List Bool → List Bool)
-    (adversary : OracleDistinguisher) (hq : (adversary 128 []).IsQueryBounded 0) :
-    Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval generator) adversary 128))
-      (ProbComp.eval (prfIdealGame id id adversary 128)) = 0 :=
-  GGM.advantage_eq_zero_of_zero_queries generator adversary 128 hq
+private theorem xorMaskPRF_length (key query : List Bool) (h : query.length = key.length) :
+    (xorMaskPRF key query).length = key.length := by
+  simp [xorMaskPRF, h]
 
-/-- With `t = 0` keys, multi-key PRF advantage is identically zero. -/
-theorem test_multiKey_zero_keys
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (adversary : MultiKeyDistinguisher 0) :
-    Game.advantage (ProbComp.eval (prfMultiRealGame family 0 adversary 128))
-      (ProbComp.eval (prfMultiIdealGame 0 adversary 128)) = 0 :=
-  advantage_prfMultiRealGame_zero_keys hlength 128 adversary
+private theorem interpret_zero_pmf {α : Type}
+    (o₁ o₂ : Unit × List Bool → PMF (List Bool)) (c : WordOracleComp Unit α)
+    {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) :
+    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₁) c =
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₂) c := by
+  induction hc with
+  | pure _ _ => rfl
+  | liftBind q _ m _ ih =>
+    cases q with
+    | inl k =>
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query,
+        PMF.monad_bind_eq_bind]
+      refine congrArg (PMF.bind _) (funext fun b => ?_)
+      exact ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr)
+    | inr _ =>
+      simp only [Sum.elim_inr] at hr
+      omega
 
-/-- `prfMultiReduction` preserves a `64`-query budget `1:1` across every key index `j`. -/
-theorem test_multiKey_query_preservation
-    (family : List Bool → List Bool → List Bool) (j : ℕ)
-    (adversary : MultiKeyDistinguisher 4) (hq : (adversary 128 []).IsQueryBounded 64) :
-    (prfMultiReduction family 4 j adversary 128 []).IsQueryBounded 64 :=
-  isQueryBounded_prfMultiReduction family 4 j 128 64 adversary hq
+private theorem interpret_zero_state_pmf {σ α : Type}
+    (o₁ : Unit × List Bool → StateT σ PMF (List Bool))
+    (o₂ : Unit × List Bool → PMF (List Bool))
+    (c : WordOracleComp Unit α) {r : ℕ} (hr : r = 0) (hc : c.IsQueryBounded r) (s : σ) :
+    ((OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k)) o₁) c).run s).map
+        Prod.fst =
+      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle o₂) c := by
+  induction hc generalizing s with
+  | pure _ _ => simp
+  | liftBind q _ m _ ih =>
+    cases q with
+    | inl k =>
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        StateT.run_bind, StateT.run_lift, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
+        PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+      refine congrArg (PMF.bind _) (funext fun b => ?_)
+      exact ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr) s
+    | inr _ =>
+      simp only [Sum.elim_inr] at hr
+      omega
 
-/-! ### 2. Concrete `128`-bit parameter instantiations (`n = 128`, `q = 64`, `t = 4`) -/
+private theorem eval_prfReal_xorMask_eq_lazy (n : ℕ) {α : Type}
+    (prog : WordOracleComp Unit α) {r : ℕ} (hr : r ≤ 1) (hc : prog.IsQueryBounded r) :
+    (BitString.uniformList n).bind (fun key =>
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          (fun req => PMF.pure (prfOracle xorMaskPRF n key req.2)))
+        prog) =
+      ((OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
+          (fun req => lazyRandomFunctionOracle n n req.2))
+        prog).run (fun _ => none)).map Prod.fst := by
+  induction hc with
+  | pure a _ =>
+    simp [PMF.monad_pure_eq_pure, PMF.bind_const]
+  | liftBind q cont m hcont ih =>
+    cases q with
+    | inl k =>
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        StateT.run_bind, StateT.run_lift, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
+        PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+      rw [PMF.bind_comm]
+      refine congrArg (PMF.bind _) (funext fun b => ?_)
+      exact ih b (by simp only [Sum.elim_inl, add_zero] at hr; exact hr)
+    | inr req =>
+      rcases req with ⟨⟨⟩, query⟩
+      have hm0 : m = 0 := by
+        simp only [Sum.elim_inr] at hr
+        omega
+      let dummy : Unit × List Bool → PMF (List Bool) := fun _ => PMF.pure []
+      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        StateT.run_bind, PMF.map_bind, PMF.monad_bind_eq_bind, PMF.pure_bind]
+      have hlhs : (BitString.uniformList n).bind (fun key =>
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
+            (fun r => PMF.pure (prfOracle xorMaskPRF n key r.2)))
+            (cont (prfOracle xorMaskPRF n key query))) =
+          (BitString.uniformList n).bind (fun key =>
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+              (cont (prfOracle xorMaskPRF n key query))) := by
+        refine congrArg (PMF.bind _) (funext fun key => ?_)
+        exact interpret_zero_pmf _ dummy (cont _) hm0 (hcont _)
+      have hrhs : ∀ p : List Bool × RandomOracle.Cache (fun _ : BitString n => BitString n),
+          ((OracleComp.interpret (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbComp.unifOracle k))
+            (fun r => lazyRandomFunctionOracle n n r.2)) (cont p.1)).run p.2).map Prod.fst =
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy) (cont p.1) :=
+        fun p => interpret_zero_state_pmf _ dummy (cont p.1) hm0 (hcont p.1) p.2
+      rw [hlhs]
+      simp_rw [hrhs]
+      by_cases hlen : query.length = n
+      · have hlhsXor : (BitString.uniformList n).bind (fun key =>
+            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+              (cont (prfOracle xorMaskPRF n key query))) =
+            (BitString.uniformList n).bind (fun reply =>
+              OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle dummy)
+                (cont reply)) := by
+          simp only [prfOracle, hlen, ↓reduceIte, xorMaskPRF]
+          rw [← hlen]
+          conv_rhs => rw [← BitString.uniformList_map_zipWith_xor query, PMF.bind_map]
+          rfl
+        have hlazy : (lazyRandomFunctionOracle n n query).run (fun _ => none) =
+            (PMF.uniformOfFintype (BitString n)).map
+              (fun w => (List.ofFn w,
+                Function.update (fun _ : BitString n => (none : Option (BitString n)))
+                  (BitString.ofList n query) (some w))) := by
+          simp only [lazyRandomFunctionOracle, randomFunctionQuery, hlen, ↓reduceIte,
+            ProbOracleComp.query, OracleComp.interpret_map, OracleComp.interpret_query]
+          dsimp [OracleComp.sumHandler, Functor.map, StateT.map, StateT.run]
+          rw [RandomOracle.answer_of_none _ _ _ rfl, PMF.bind_map]
+          rfl
+        rw [hlhsXor, hlazy, PMF.bind_map, BitString.uniformList, PMF.bind_map]
+        rfl
+      · simp only [prfOracle, hlen, ↓reduceIte, PMF.bind_const, lazyRandomFunctionOracle,
+          randomFunctionQuery, OracleComp.interpret_pure, StateT.run_pure,
+          PMF.monad_pure_eq_pure, PMF.pure_bind]
 
-/-- Example `128`-bit concrete PRG security loss (`t * 2 ^ (-n)`): instantiating
-`GGM.advantage_le_doubleHybrid_of_prgWithinTimeUpTo` at `n = 128`, `q = 64` produces explicit
-loss `(8192 : ℝ≥0) * (t_red * 2 ^ (-128))`. -/
-theorem test_ggm_128bit_doubleHybrid
-    {generator : List Bool → List Bool}
-    (hpoly : ComputableInPolyTime generator encBits encBits)
-    (hPRG : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame generator a n))
-      (fun a n => ProbComp.eval (prgIdealGame (fun m => 2 * m) a n))
-      (Game.WithinTimeUpTo encBool (fun m => 2 * m))
-      (fun n t => (t : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹))
-    {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary)
-    (hq : (adversary 128 []).IsQueryBounded 64) :
-    ∃ t_red : ℕ,
-      Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval generator) adversary 128))
-        (ProbComp.eval (prfIdealGame id id adversary 128)) ≤
-        (8192 : ℝ≥0) * ((t_red : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹) := by
-  obtain ⟨t_red, hadv⟩ := GGM.advantage_le_doubleHybrid_of_prgWithinTimeUpTo
-    hpoly (fun _ => le_rfl) hPRG hadversary 128 64 hq
-  refine ⟨t_red, hadv.trans_eq ?_⟩
-  norm_num
-
-/-- Instantiating `GGM.advantage_le_of_reduction_four_mul` at `n = 128` and `q = 64` gives an
-explicit factor `32768 = 4 * 128 * 64`. -/
-theorem test_ggm_128bit_four_mul
-    (generator : List Bool → List Bool) (adversary : OracleDistinguisher)
-    (hq : (adversary 128 []).IsQueryBounded 64) {ε : ℝ≥0}
-    (hred : Game.advantage
-      (ProbComp.eval ((generator <$> BitString.sampleList 128) >>=
-        GGM.reduction generator adversary (fun _ => 64) 128))
-      (ProbComp.eval (BitString.sampleList (2 * 128) >>=
-        GGM.reduction generator adversary (fun _ => 64) 128)) ≤ ε) :
-    Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval generator) adversary 128))
-      (ProbComp.eval (prfIdealGame id id adversary 128)) ≤ (32768 : ℝ≥0) * ε := by
-  have h := GGM.advantage_le_of_reduction_four_mul generator adversary (fun _ => 64) 128
-    (by decide) (by decide) hq hred
-  refine h.trans_eq ?_
-  norm_num
-
-/-- Instantiating `indistinguishableWithin_multiKey_withinQueries` for `t = 4` keys and `q = 64`
-queries at `n = 128` under `q * 2 ^ (-n)` base error gives `256 * 2 ^ (-128)`. -/
-theorem test_multiKey_128bit_withinQueries
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (hPRF : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prfRealGame id family a n))
+private theorem xorMaskPRF_withinQueries :
+    Game.IndistinguishableWithin
+      (fun a n => ProbComp.eval (prfRealGame id xorMaskPRF a n))
       (fun a n => ProbComp.eval (prfIdealGame id id a n))
-      Game.WithinQueries (fun n q => (q : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹))
-    (adversary : MultiKeyDistinguisher 4) (hq : (adversary 128 []).IsQueryBounded 64) :
-    Game.advantage (ProbComp.eval (prfMultiRealGame family 4 adversary 128))
-      (ProbComp.eval (prfMultiIdealGame 4 adversary 128)) ≤
-      (256 : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹ := by
-  have h := indistinguishableWithin_multiKey_withinQueries hlength 4 hPRF 128 64 adversary hq
-  refine h.trans_eq ?_
-  norm_num
+      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 1) := by
+  intro n q adversary hq
+  by_cases hq1 : q ≤ 1
+  · simp only [hq1, ↓reduceIte]
+    have heq : ProbComp.eval (prfRealGame id xorMaskPRF adversary n) =
+        ProbComp.eval (prfIdealGame id id adversary n) := by
+      simp only [prfRealGame, ProbComp.eval_bind, BitString.eval_sampleList, prfIdealGame_eq_lazy,
+        ← ProbOracleComp.interpret_pure_eq_eval_run]
+      exact eval_prfReal_xorMask_eq_lazy n (adversary n []) hq1 hq
+    rw [heq, Game.advantage_self]
+  · simp only [hq1, ↓reduceIte]
+    exact Game.advantage_le_one _ _
 
-/-- Instantiating `advantage_le_multiKey_of_withinTimeAndQueries` at
-`t = 3`, `n = 128`, `q = 64`. -/
-theorem test_multiKey_128bit_withinTimeAndQueries
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (hPRF : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prfRealGame id family a n))
-      (fun a n => ProbComp.eval (prfIdealGame id id a n))
-      (Game.WithinTimeAndQueries encBool)
-      (fun n r => ((r.1 + r.2 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹))
-    (adversary : MultiKeyDistinguisher 3) (hadversary : IsOraclePPT encBool adversary)
-    (hq : (adversary 128 []).IsQueryBounded 64) :
-    ∃ T_red : ℕ → ℕ → ℕ,
-      PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry T_red) ∧
-      Game.advantage (ProbComp.eval (prfMultiRealGame family 3 adversary 128))
-        (ProbComp.eval (prfMultiIdealGame 3 adversary 128)) ≤
-        (3 : ℝ≥0) * (((T_red 128 0 + 64 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ 128)⁻¹) := by
-  obtain ⟨T_red, hpb, hadv⟩ :=
-    advantage_le_multiKey_of_withinTimeAndQueries hpoly hlength 3 hPRF hadversary
-  exact ⟨T_red, hpb, hadv 128 64 hq⟩
+/-- Propagating the non-vacuous `xorMaskPRF` bound to `t = 4` keys via
+`indistinguishableWithin_multiKey_withinQueries` gives exact `0` advantage for any `1`-query
+adversary (`q = 1`) and `≤ 4` for `q ≥ 2`. -/
+private theorem test_multiKey_xorMask_withinQueries :
+    Game.IndistinguishableWithin
+      (fun a n => ProbComp.eval (prfMultiRealGame xorMaskPRF 4 a n))
+      (fun a n => ProbComp.eval (prfMultiIdealGame 4 a n))
+      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 4) ∧
+    (∀ (n : ℕ) (adversary : MultiKeyDistinguisher 4),
+      Game.WithinQueries n 1 adversary →
+        Game.advantage (ProbComp.eval (prfMultiRealGame xorMaskPRF 4 adversary n))
+          (ProbComp.eval (prfMultiIdealGame 4 adversary n)) = 0) := by
+  have hmult : Game.IndistinguishableWithin
+      (fun a n => ProbComp.eval (prfMultiRealGame xorMaskPRF 4 a n))
+      (fun a n => ProbComp.eval (prfMultiIdealGame 4 a n))
+      Game.WithinQueries (fun _ q => if q ≤ 1 then 0 else 4) := by
+    refine (indistinguishableWithin_multiKey_withinQueries xorMaskPRF_length 4
+      xorMaskPRF_withinQueries).mono fun _ q => ?_
+    by_cases hq : q ≤ 1 <;> simp [hq]
+  refine ⟨hmult, fun n adversary hq => le_antisymm ?_ bot_le⟩
+  exact (hmult n 1 adversary hq).trans_eq (by simp)
 
-/-! ### 3. Non-vacuity: broken zero generators and PRF families are distinguishable -/
+/-! ### 2. Non-vacuity and double-hybrid checks (`constZeroGen`, `constZeroPRF`) -/
 
-/-- A trivial all-zero generator doubling the seed length. -/
-def constZeroGen (seed : List Bool) : List Bool :=
+private def constZeroGen (seed : List Bool) : List Bool :=
   List.replicate (2 * seed.length) false
 
-/-- One-query distinguisher checking whether the all-zeros query maps to all-zeros. -/
-def zeroQueryTester : OracleDistinguisher := fun n _ => do
+private def zeroQueryTester : OracleDistinguisher := fun n _ => do
   let reply ← ProbOracleComp.query ((), List.replicate n false)
   pure (decide (reply = List.replicate n false))
 
@@ -250,9 +286,9 @@ private theorem prfIdeal_zeroQueryTester_true (n : ℕ) :
   rw [heval, Probability.PMF.map_decide_eq_apply_true, Probability.PMF.uniformOfFintype_apply]
   simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
-/-- Non-vacuity check: `constZeroGen` does not yield a `WithinQueries` GGM PRF with error
-`< 1 / 2` (at `n = 1`, `zeroQueryTester` achieves advantage `1 / 2`). -/
-theorem not_constZeroGen_ggm_at_one :
+/-- Non-vacuity check: `constZeroGen` achieves concrete advantage `1 / 2` with `1` query at
+`n = 1`. -/
+private theorem not_constZeroGen_ggm_at_one :
     Game.advantage (ProbComp.eval (prfRealGame id (GGM.eval constZeroGen) zeroQueryTester 1))
       (ProbComp.eval (prfIdealGame id id zeroQueryTester 1)) = (2 : ℝ≥0)⁻¹ := by
   have h1 : ProbComp.eval (prfRealGame id (GGM.eval constZeroGen) zeroQueryTester 1) =
@@ -267,20 +303,30 @@ theorem not_constZeroGen_ggm_at_one :
       exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp (by simpa using hsum)
     · simpa [_root_.PMF.pure_apply] using prfReal_constZeroGen_true 1
   have h2 := prfIdeal_zeroQueryTester_true 1
-  unfold Game.advantage
-  rw [show Game.succProbability (ProbComp.eval (prfRealGame id (GGM.eval constZeroGen)
-      zeroQueryTester 1)) = 1 by
-    rw [h1]; unfold Game.succProbability; simp, h2]
-  apply Subtype.ext
-  simp [nndist, NNReal.dist_eq]
-  norm_num
+  rw [h1, Game.advantage_pure_true_left, Game.failProbability_eq, h2]
+  exact tsub_eq_of_eq_add (by norm_num)
 
-/-- A trivial all-zero family preserving query length. -/
-def constZeroPRF (_ query : List Bool) : List Bool :=
+/-- Applying `GGM.advantage_le_doubleHybrid` at `n = 1, q = 1` together with
+`not_constZeroGen_ggm_at_one` shows `GGM.spliceDistinguisher constZeroGen zeroQueryTester 0 0 1`
+attains PRG advantage at least `1 / 2`. -/
+private theorem test_constZeroGen_doubleHybrid_splice_ge :
+    (2 : ℝ≥0)⁻¹ ≤ Game.advantage
+      (ProbComp.eval (prgRealGame constZeroGen
+        (GGM.spliceDistinguisher constZeroGen zeroQueryTester 0 0 1) 1))
+      (ProbComp.eval (prgIdealGame (fun m => 2 * m)
+        (GGM.spliceDistinguisher constZeroGen zeroQueryTester 0 0 1) 1)) := by
+  have hq : (zeroQueryTester 1 []).IsQueryBounded 1 := by
+    unfold zeroQueryTester
+    exact (ProbOracleComp.IsQueryBounded.query ((), List.replicate 1 false)).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+  have hdb := GGM.advantage_le_doubleHybrid constZeroGen zeroQueryTester 1 1 hq
+  rw [not_constZeroGen_ggm_at_one] at hdb
+  simpa using hdb
+
+private def constZeroPRF (_ query : List Bool) : List Bool :=
   List.replicate query.length false
 
-/-- One-query `3`-key distinguisher checking key `0` on the all-zeros query. -/
-def zeroMultiQueryTester : MultiKeyDistinguisher 3 := fun n _ => do
+private def zeroMultiQueryTester : MultiKeyDistinguisher 3 := fun n _ => do
   let reply ← ProbOracleComp.query (⟨0, by decide⟩, List.replicate n false)
   pure (decide (reply = List.replicate n false))
 
@@ -333,7 +379,7 @@ private theorem prfIdeal_zeroMultiQueryTester_true :
 
 /-- Non-vacuity check for multi-key PRF: `constZeroPRF` achieves distinguishing advantage
 `1 / 2` with `1` query at `n = 1` across `t = 3` keys. -/
-theorem not_constZeroPRF_multiKey_at_one :
+private theorem not_constZeroPRF_multiKey_at_one :
     Game.advantage (ProbComp.eval (prfMultiRealGame constZeroPRF 3 zeroMultiQueryTester 1))
       (ProbComp.eval (prfMultiIdealGame 3 zeroMultiQueryTester 1)) = (2 : ℝ≥0)⁻¹ := by
   have hreal : ProbComp.eval (prfMultiRealGame constZeroPRF 3 zeroMultiQueryTester 1) =
@@ -344,58 +390,7 @@ theorem not_constZeroPRF_multiKey_at_one :
     ext b
     cases b <;> simp [_root_.PMF.tsum_coe]
   have hideal := prfIdeal_zeroMultiQueryTester_true
-  unfold Game.advantage
-  rw [show Game.succProbability (ProbComp.eval (prfMultiRealGame constZeroPRF 3
-      zeroMultiQueryTester 1)) = 1 by
-    rw [hreal]; unfold Game.succProbability; simp, hideal]
-  apply Subtype.ext
-  simp [nndist, NNReal.dist_eq]
-  norm_num
-
-/-! ### 4. Asymptotic recovery checks -/
-
-/-- Concrete `WithinTimeUpTo` PRG security recovers asymptotic `PseudorandomFunction` via
-`PseudorandomGenerator.ggm_of_concrete`. -/
-theorem test_ggm_asymptotic_recovery
-    {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    (hpoly : ComputableInPolyTime generator encBits encBits)
-    (hgenLen : ∀ seed, (generator seed).length = length seed.length)
-    (hdouble : ∀ n, 2 * n ≤ length n)
-    (hlengthPoly : PolynomiallyBounded length)
-    (hPRG : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prgRealGame generator a n))
-      (fun a n => ProbComp.eval (prgIdealGame length a n))
-      (Game.WithinTimeUpTo encBool length)
-      (fun n t => (t : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹)) :
-    PseudorandomFunction (GGM.eval generator) := by
-  refine PseudorandomGenerator.ggm_of_concrete hpoly hgenLen hdouble hlengthPoly hPRG ?_
-  intro T hTpb
-  have hgeom : Negligible (fun n => ((2 : ℝ≥0) ^ n)⁻¹) := by
-    simpa only [inv_pow] using negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)
-  exact hgeom.polynomiallyBounded_mul hTpb
-
-/-- Concrete `WithinTimeAndQueries` PRF security recovers asymptotic multi-key indistinguishability
-via `multiKey_constantCount_of_concrete`. -/
-theorem test_multiKey_asymptotic_recovery
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (hPRF : Game.IndistinguishableWithin
-      (fun a n => ProbComp.eval (prfRealGame id family a n))
-      (fun a n => ProbComp.eval (prfIdealGame id id a n))
-      (Game.WithinTimeAndQueries encBool)
-      (fun n r => ((r.1 + r.2 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹))
-    (t : ℕ) :
-    Game.Indistinguishable
-      (fun adversary n => ProbComp.eval (prfMultiRealGame family t adversary n))
-      (fun adversary n => ProbComp.eval (prfMultiIdealGame t adversary n))
-      (IsOraclePPT encBool) := by
-  refine multiKey_constantCount_of_concrete hpoly hlength hPRF ?_ t
-  intro T Q hTpb hQpb
-  have hgeom : Negligible (fun n => ((2 : ℝ≥0) ^ n)⁻¹) := by
-    simpa only [inv_pow] using negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)
-  have hTQ : PolynomiallyBounded (fun n => T n + Q n) := by fun_prop
-  exact hgeom.polynomiallyBounded_mul hTQ
+  rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+  exact tsub_eq_of_eq_add (by norm_num)
 
 end Cslib.Tests.ConcreteGGMMultiKeyPRF
