@@ -32,7 +32,7 @@ open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime Cslib.Complexity.CSP.Ed
 
 /-- Optional lifted occurrence buffer: `none` is empty; `some bits` starts with `true`,
 then concatenates the framed one-bit Boolean encodings in buffer order. -/
-abbrev encLiftResult : Option (List Bool) ↪ List Bool := encOption (encList encBool)
+abbrev encLiftResult : Option (List Bool) ↪ List Bool := encSilentOption (encList encBool)
 
 attribute [local fun_prop] NativeWalk.computableInPolyTime_portWith
   NativeWalk.computableInPolyTime_takeWith NativeWalk.computableInPolyTime_flipWith
@@ -101,7 +101,7 @@ abbrev encPrefixArgs := encProd EdgeForest.encInput (encProd encWalkCode encWalk
 @[local fun_prop]
 private theorem poly_firstExit : ComputableInPolyTime
     (fun p : EdgeForest.Input × WalkCode × WalkCode => firstExit p.1 p.2.1 p.2.2)
-    encPrefixArgs (encOption encExitCode) := by
+    encPrefixArgs (encSilentOption encExitCode) := by
   unfold firstExit
   dsimp only
   apply ComputableInPolyTime.ite_decide (by fun_prop) _ (by fun_prop)
@@ -117,7 +117,7 @@ private theorem poly_armCandidates : ComputableInPolyTime
 @[local fun_prop]
 private theorem poly_attachment : ComputableInPolyTime
     (fun p : EdgeForest.Input × WalkCode × ℕ => attachment p.1 p.2.1 p.2.2)
-    (encProd EdgeForest.encInput (encProd encWalkCode encNat)) (encOption encWalkCode) := by
+    (encProd EdgeForest.encInput (encProd encWalkCode encNat)) (encSilentOption encWalkCode) := by
   fun_prop [attachment]
 
 /-- The shortest outside prefix and actual-arm scan are ordinary native polynomial-time.

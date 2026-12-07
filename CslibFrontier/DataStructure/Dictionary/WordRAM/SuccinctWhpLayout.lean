@@ -327,9 +327,6 @@ theorem keyBits_le_w {U w : ℕ} (hU : Fits w U) : keyBits U ≤ w :=
 theorem valBits_le_w {V w : ℕ} (hV : Fits w V) : valBits V ≤ w :=
   Nat.clog_le_of_le_pow hV.le
 
-theorem w0Whp_le_w {U w : ℕ} (hw : 0 < w) (hU : Fits w U) : w0Whp U ≤ w :=
-  max_le hw (keyBits_le_w hU)
-
 theorem globalPtrBits_le_w {U w n_max : ℕ} (hnU : n_max ≤ U) (hU : Fits w U) :
     globalPtrBits n_max ≤ w := by
   unfold globalPtrBits
@@ -1022,10 +1019,10 @@ theorem hashEnvs_of_large {base c U V w n_max : ℕ}
     hfit.of_le (by
       dsimp only [largeSpaceWhp, offHashFp, offHashBkt, bktHashWords, fpHashWords]; omega)
   exact ⟨⟨w0Whp U, rRedWhp c n_max, cTabWhp c, dTabWhp c, bCharWhp n_max, bWhp n_max,
-      hw, w0Whp_pos U, w0Whp_le_w hw hU, hbc_lt, hb_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
+      hw, w0Whp_pos U, w0Whp_le_w hw hU.le, hbc_lt, hb_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
       hfit1, rfl⟩,
     ⟨w0Whp U, rRedWhp c n_max, cTabWhp c, dTabWhp c, bCharWhp n_max, fpBitsWhp n_max,
-      hw, w0Whp_pos U, w0Whp_le_w hw hU, hbc_lt, hfp_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
+      hw, w0Whp_pos U, w0Whp_le_w hw hU.le, hbc_lt, hfp_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
       hfit2, rfl⟩⟩
 
 /-- Every word in the 100-word `WordEncoding.encode (mkWhpParams c U V w n_max)` vector fits in `w`
@@ -1096,9 +1093,8 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
     have hrc_lt := two_mul_rIndepWhp_lt_qEpochWhp hth
     have hkw_log := keysWordBitsWhp_lt_log hth
     have hvw_log := valsWordBitsWhp_lt_log hth
-    have hM_le_n : numBucketsWhp n_max ≤ n_max := by
-      have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-      exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le hth)
+    have hM_le_n : numBucketsWhp n_max ≤ n_max :=
+      numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     have hch := largeOffsetChain c U V w n_max
     have hkl_pos : 0 < keyLaneBitsWhp n_max := Nat.succ_pos _
     have hfp_w : fpBitsWhp n_max < w := by dsimp only [fpBitsWhp]; omega

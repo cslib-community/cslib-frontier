@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import Mathlib.Data.Finset.Preimage
-import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # Subset Möbius transforms on disjoint coordinates
@@ -40,20 +39,6 @@ end Finset
 namespace Cslib.BitString
 
 open Finset
-
-/-- Inserting a coordinate takes the finite difference of the function before transforming
-on the remaining coordinates. -/
-theorem subsetMobius_insert {ι M : Type*} [DecidableEq ι] [AddCommGroup M] (f : Finset ι → M)
-    {x : ι} {S : Finset ι} (hx : x ∉ S) :
-    subsetMobius f (insert x S) = subsetMobius (fun T => f (insert x T) - f T) S := by
-  rw [subsetMobius, subsetMobius, sum_powerset_insert hx, ← sum_add_distrib,
-    card_insert_of_notMem hx]
-  apply sum_congr rfl
-  intro T hT
-  have hsub := mem_powerset.mp hT
-  rw [card_insert_of_notMem (fun h => hx (hsub h)), Nat.succ_sub (card_le_card hsub),
-    Nat.add_sub_add_right, pow_succ, mul_neg_one, neg_smul, smul_sub]
-  abel
 
 /-- The Möbius coefficient of a product of functions on disjoint fibers is the product
 of the fiber coefficients. Every first coordinate in the chosen set must index a factor. -/

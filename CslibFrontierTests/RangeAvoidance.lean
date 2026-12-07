@@ -116,7 +116,6 @@ example : ¬RangeAvoidance idNotInstance [false] := by
 
 /-! ### Library-level membership and completeness checks -/
 
-example : IsTotalSearch RangeAvoidance := isTotalSearch_RangeAvoidance
 example : RangeAvoidance ∈ TFSigma2P encRangeAvoidance := RangeAvoidance_mem_TFSigma2P
 example : RangeAvoidance ∈ APEPP encRangeAvoidance := RangeAvoidance_mem_APEPP
 example : SearchComplete @APEPP encRangeAvoidance RangeAvoidance :=

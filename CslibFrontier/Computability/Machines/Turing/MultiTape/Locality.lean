@@ -10,6 +10,8 @@ module
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+
 /-!
 # Locality of a step
 
@@ -39,6 +41,8 @@ agreement on `W`; both append the same symbol, if any, to their outputs
 * `Turing.MultiTapeNTM.Step.abs_headPos_sub_le`: a step moves every head by at most one cell.
 * `Turing.MultiTapeTM.agreeOn_step`: agreement on cells containing the work heads is preserved
   by a step, which emits the same output in both configurations.
+* `Turing.MultiTapeTM.agreeOn_foldl`: agreement persists through a list of steps whose work
+  heads stay on the agreed cells.
 -/
 
 public section
@@ -166,5 +170,40 @@ theorem MultiTapeTM.agreeOn_step (tm : MultiTapeTM k Symbol State) {W : Fin k �
       show c.inputSymbol = c'.inputSymbol by simp only [Cfg.inputSymbol, h.inputPos_eq],
       h.workTapeSymbols_eq hpos]
     exact ⟨h.apply _, _, Action.apply_output _ _, Action.apply_output _ _⟩
+
+/-- If each work head of the first configuration lies on an agreed cell before every step in
+the list, the two runs stay in agreement and append the same output suffix. -/
+theorem MultiTapeTM.agreeOn_foldl {Choice : Type*} (resolve : Choice → MultiTapeTM k Symbol State)
+    {W : Fin k → Set ℤ} {c c' : Cfg k Symbol State input} (h : c.AgreeOn W c')
+    (choices : List Choice)
+    (hpos : ∀ j < choices.length, ∀ i,
+      ((choices.take j).foldl (fun d choice => (resolve choice).step d) c).workTapePos i ∈ W i) :
+    let d := choices.foldl (fun d choice => (resolve choice).step d) c
+    let d' := choices.foldl (fun d choice => (resolve choice).step d) c'
+    d.AgreeOn W d' ∧ ∃ e, d.output = c.output ++ e ∧ d'.output = c'.output ++ e := by
+  induction choices generalizing c c' with
+  | nil => exact ⟨h, [], (List.append_nil _).symm, (List.append_nil _).symm⟩
+  | cons choice choices ih =>
+    obtain ⟨hstep, e, he, he'⟩ := (resolve choice).agreeOn_step h (hpos 0 (Nat.zero_lt_succ _))
+    obtain ⟨hrest, e', hrest₁, hrest₂⟩ := ih hstep fun j hj => by
+      simpa only [List.take_succ_cons, List.foldl_cons] using hpos (j + 1) (Nat.succ_lt_succ hj)
+    simp only [List.foldl_cons]
+    exact ⟨hrest, e ++ e', by rw [hrest₁, he, List.append_assoc],
+      by rw [hrest₂, he', List.append_assoc]⟩
+
+/-- A clocked run only needs agreement on a window large enough to contain each work head
+for the entire clock. Both runs emit the same suffix even if their initial outputs differ. -/
+theorem MultiTapeTM.agreeOn_runFrom (tm : MultiTapeTM k Symbol State) {W : Fin k → Set ℤ}
+    {c c' : Cfg k Symbol State input} (h : c.AgreeOn W c') (t : ℕ)
+    (hwindow : ∀ i z, |z - c.workTapePos i| ≤ (t : ℤ) → z ∈ W i) :
+    (tm.runFrom c t).AgreeOn W (tm.runFrom c' t) ∧
+      ∃ e, (tm.runFrom c t).output = c.output ++ e ∧
+        (tm.runFrom c' t).output = c'.output ++ e := by
+  simpa only [List.foldl_const, List.length_replicate, runFrom] using
+    agreeOn_foldl (fun _ : Unit => tm) h (List.replicate t ()) fun j hj i => by
+      simp only [List.length_replicate] at hj
+      rw [List.take_replicate, List.foldl_const, List.length_replicate, Nat.min_eq_left hj.le,
+        ← runFrom]
+      exact hwindow i _ ((tm.workTapePos_runFrom_abs_sub_le c j i).trans (Int.ofNat_le.mpr hj.le))
 
 end Turing

@@ -23,13 +23,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 # One native pass of the Schnorr forking reduction
 
 The security proof of Schnorr signatures in the random-oracle model
-(`succProbability_eufCmaGame_schnorrWordROMScheme_le`) runs the forger twice through the existing
-`FiatShamir.forkingProgram`: signing calls are answered from presampled simulated transcripts
-`(t, c, z)`, which also program the oracle at `(msg, t)`, and hash calls are answered from a table
-or from a list of presampled answers. That program is a typed distribution-level object with no
-runtime bound. This module gives one native pass of it, for a native forger given as a guarded
-saved-coin replay (`savedWordReplay`), and proves that the pass is strict PPT and computes exactly
-what the typed program computes.
+(`succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`) runs the forger twice through the
+existing `FiatShamir.forkingProgram`: signing calls are answered from presampled simulated
+transcripts `(t, c, z)`, which also program the oracle at `(msg, t)`, and hash calls are answered
+from a table or from a list of presampled answers. That program is a typed distribution-level
+object with no runtime bound. This module gives one native pass of it, for a native forger given
+as a guarded saved-coin replay (`savedWordReplay`), and proves that the pass is strict PPT and
+computes exactly what the typed program computes.
 
 The native state (`SchnorrForkState`) holds the oracle table, the signed messages, the number of
 own hash queries and the number of handled calls; challenges and transcripts are words. One call

@@ -19,6 +19,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 public import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -37,6 +39,7 @@ an unbounded output with constant workspace; no bound on the whole output is add
 ## Main definitions
 
 * `Turing.MultiTapeTM.encPeek`: the unchanged encoding used by the compiler.
+* `Turing.StepMachine.encAction`: the action encoding with a framed state and move.
 * `Turing.StepMachine.ResourceCertificate`: charged plain certificates for halt and step.
 
 ## Main results
@@ -46,7 +49,23 @@ an unbounded output with constant workspace; no bound on the whole output is add
 * `Turing.StepMachine.ResourceCertificate.computableInBigO`: the fixed-initial-state case.
 -/
 
+namespace Turing.StepMachine
+
+open MultiTapeTM
+
+variable {σ : Type}
+
+/-- The framed next state and framed head movement, followed by the emitted Boolean word. -/
+enc_structure encAction (encS : σ ↪ List Bool) : Action σ Bool where
+  state : encS,
+  move : encSign,
+  emit : encBits
+
+end Turing.StepMachine
+
 namespace Turing.MultiTapeTM
+
+open StepMachine
 
 /-! ### A flag as a word -/
 
@@ -70,20 +89,6 @@ public lemma linear_stepFlagWord :
     encPeek enc p = peekWord p.1 ++ enc p.2 := rfl
 
 /-! ### Converting to and from `encPeek` -/
-
-/-- Drops the first two symbols. -/
-@[simps q₀ step final]
-def dropTwoT : Transducer Bool (Fin 3) where
-  q₀ := 0
-  step q b := if q = 2 then (2, [b]) else (q + 1, [])
-  final _ := []
-  length_step_le q b := by split_ifs <;> simp
-  length_final_le _ := by simp
-
-lemma dropTwoT_run_two (w : List Bool) : dropTwoT.run 2 w = w := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => simp [ih]
 
 /-- Reads the symbol recorded in the first two cells. -/
 @[simps q₀ step final]
@@ -124,8 +129,9 @@ variable {τ : Type} {enc : τ ↪ List Bool}
 /-- The value behind the recorded symbol. -/
 public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
-  of_linear (ComputableInDegree.of_transducer dropTwoT fun p => by
-    obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, dropTwoT_run_two])
+  of_linear (ComputableInDegree.of_transducer (Transducer.dropPrefix 2) fun p => by
+    rw [Transducer.run_dropPrefix]
+    obtain ⟨_ | b, t⟩ := p <;> rfl)
 
 /-- The recorded symbol. -/
 public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)
@@ -146,7 +152,7 @@ public lemma peek_none : ComputableInO (fun t => ((none : Option Bool), t)) enc 
 section Parts
 
 variable {σ : Type} {encS : σ ↪ List Bool} {halt : σ → Bool}
-  {step : σ → Option Bool → σ × SignType × List Bool} {TH SH : σ → ℕ}
+  {step : σ → Option Bool → StepMachine.Action σ Bool} {TH SH : σ → ℕ}
   {TS SS : σ × Option Bool → ℕ}
 
 /-- The state and its pending move. -/
@@ -155,9 +161,9 @@ public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool :=
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS) :
+      (encProd encS (encSilentOption encBool)) (encAction encS) TS SS) :
     ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
-      (encPeek (encAug encS)) (encProd encS (encProd encSign encBits))
+      (encPeek (encAug encS)) (encAction encS)
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
         TS (p.2.1, p.1))
       fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
@@ -224,12 +230,12 @@ where `tMax`, `sMax` bound the time and space of `halt` and `step` along the run
 size of the states. The input head is never rewound between steps. -/
 private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} (init : γ → σ) (halt : σ → Bool)
-    (step : σ → Option Bool → σ × SignType × List Bool) (g : γ → ω) (rounds : γ → ℕ)
+    (step : σ → Option Bool → StepMachine.Action σ Bool) (g : γ → ω) (rounds : γ → ℕ)
     {TI SI : γ → ℕ} {TH SH : σ → ℕ} {TS SS : σ × Option Bool → ℕ}
     (hinit : ComputableInO init encIn encS TI SI)
     (hhalt : ComputableInO halt encS encBool TH SH)
     (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
-      (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits)) TS SS)
+      (encProd encS (encSilentOption encBool)) (encAction encS) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
       ((StepMachine.mk (init x) halt step).run (encIn x) (rounds x)).out)
@@ -249,8 +255,10 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
       (fun x => c * (SI x + sMax x + lMax x + 1)) := by
   -- the parts, on the state behind the symbol under the input head
   have hS := step_peek_inO (encS := encS) hstep
-  have fE := hS.snd'.snd'
-  have fN := peek_none.comp_linear (hS.fst'.prod hS.snd'.fst')
+  have fE := (encAction_emit_deg encS).inO_one.comp_linear hS
+  have fS := (encAction_state_deg encS).inO_one.comp_linear hS
+  have fD := (encAction_move_deg encS).inO_one.comp_linear hS
+  have fN := peek_none.comp_linear (fS.prod fD)
   have fM := (peek_snd (enc := encAug encS)).snd'
   have fC := (of_linear linear_stepFlagWord).comp_linear
     ((of_linear (ComputableInDegree.of_finite
@@ -304,14 +312,15 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
   set w := encIn x
   let q (i : ℕ) : σ := (m.run w i).state
   let a (i : ℕ) : Option Bool := inputSymbolAt w (m.run w i).pos
-  let st (i : ℕ) : σ × SignType × List Bool := step (q i) (a i)
-  let mv (i : ℕ) : SignType := if i = 0 then 0 else (st (i - 1)).2.1
+  let st (i : ℕ) : StepMachine.Action σ Bool := step (q i) (a i)
+  let mv (i : ℕ) : SignType := if i = 0 then 0 else (st (i - 1)).move
   have hnh (i : ℕ) (hi : i < R) : halt (q i) = false := by
     simpa using (hrounds x).2 i hi
   have hrun (i : ℕ) (hi : i < R) : m.run w (i + 1) =
-      ⟨(st i).1, moveInputPos (m.run w i).pos (st i).2.1, (m.run w i).out ++ (st i).2.2⟩ :=
+      (st i).apply (m.run w i) :=
     m.run_succ_of_not_halt (hnh i hi)
-  have hq (i : ℕ) (hi : i < R) : q (i + 1) = (st i).1 := by simp only [q, hrun i hi]
+  have hq (i : ℕ) (hi : i < R) : q (i + 1) = (st i).state :=
+    congrArg StepMachine.Cfg.state (hrun i hi)
   -- uniform bounds on the parts
   set L := lMax x
   set Tm := tMax x
@@ -328,8 +337,8 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
   have hmv (mm : SignType) : (encSign mm).length ≤ 1 := by cases mm <;> simp [encSign]
   have hPn1 (n : ℕ) (hn : n < R) :
       (encPeek (encProd encS encSign)
-        (none, (step (q n) (a n)).1, (step (q n) (a n)).2.1)).length ≤ 2 * L + 4 := by
-    simpa only [hq n hn] using hP none (n + 1) hn (step (q n) (a n)).2.1
+        (none, (step (q n) (a n)).state, (step (q n) (a n)).move)).length ≤ 2 * L + 4 := by
+    simpa only [hq n hn] using hP none (n + 1) hn (step (q n) (a n)).move
   have hMmBound (n : ℕ) (hn : n < R) :
       cM * ((encPeek (encAug encS) (none, q (n + 1), mv (n + 1))).length + 1) ≤
         D * (2 * L + 5) := by
@@ -350,13 +359,13 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
   have hlengths (n : ℕ) (hn : n < R) :
       (peekWord (inputSymbolAt w (m.run w n).pos) ++ encAug encS (q n, mv n)).length ≤ 2 * L + 4 ∧
       (slot ++ encAug encS (q (n + 1), mv (n + 1))).length ≤ 2 * L + 4 ∧
-      (stepFlagWord (!halt (q n))).length ≤ 1 ∧ (encSign (st n).2.1).length ≤ 1 :=
+      (stepFlagWord (!halt (q n))).length ≤ 1 ∧ (encSign (st n).move).length ≤ 1 :=
     ⟨hP (a n) n hn.le (mv n), hP none (n + 1) hn (mv (n + 1)), hfl n, hmv _⟩
   have hscaleL : L ≤ D * L := Nat.le_mul_of_pos_left _ (by omega)
   have h := computesTidily_stepTM hVN hVF hNF hVC hVM w R (fun n => encAug encS (q n, mv n))
-    (fun n => (st n).2.2) (fun n => encSign (st n).2.1) (fun n => stepFlagWord (!halt (q n)))
+    (fun n => (st n).emit) (fun n => encSign (st n).move) (fun n => stepFlagWord (!halt (q n)))
     (fun n => (m.run w n).pos) rfl
-    (fun n hn => by simp only [hrun n hn, moveOfCell_encSign])
+    (fun n hn => by simp only [hrun n hn, StepMachine.Action.apply, moveOfCell_encSign])
     (fun n hn => by simp [hnh n hn, stepFlagWord])
     (by simpa [stepFlagWord] using (hrounds x).1)
     (hI x)
@@ -430,7 +439,7 @@ public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) 
     (T S : σ → ℕ) : Prop where
   computable_halt : ComputableInO m.halt encS encBool T S
   computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
-    (encProd encS (encSilentOption encBool)) (encProd encS (encProd encSign encBits))
+    (encProd encS (encSilentOption encBool)) (encAction encS)
     (fun p => T p.1) fun p => S p.1
 
 /-- The step machine `m` started in the state `s`. -/
@@ -470,11 +479,11 @@ public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {e
       rw [(m.withInit (init x)).run_succ_of_not_halt hh]
       have h₁ := hcS (((m.withInit (init x)).run (encIn x) i).state,
         inputSymbolAt (encIn x) ((m.withInit (init x)).run (encIn x) i).pos)
-      have h₂ := length_le_encProd_left encS (encProd encSign encBits)
+      have h₂ := encAction_state_length_le encS
         (m.step ((m.withInit (init x)).run (encIn x) i).state
           (inputSymbolAt (encIn x) ((m.withInit (init x)).run (encIn x) i).pos))
       have h₃ := Nat.mul_le_mul_left cS (Nat.add_le_add_right (hmax x i (by omega)).2 1)
-      dsimp only [withInit, stepAt] at h₁ h₂ h₃ ⊢
+      dsimp only [withInit, stepAt, Action.apply] at h₁ h₂ h₃ ⊢
       omega
   obtain ⟨c, hc⟩ := MultiTapeTM.Internal.compileStepMachine (encS := encS)
     init m.halt m.step g rounds hinit hm.computable_halt hm.computable_step hrounds hg

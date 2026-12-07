@@ -110,8 +110,7 @@ theorem eval_orPoly (x : ι → Bool) :
 /-- `1 - ∏ᵢ (1 - Xᵢ)` has total degree at most the number of variables. -/
 theorem totalDegree_orPoly_le : (orPoly ι R).totalDegree ≤ Fintype.card ι :=
   totalDegree_sub_le (by simp) <|
-    (totalDegree_finsetProd_le_card_mul fun i _ =>
-      totalDegree_sub_le (by simp) (totalDegree_X_le i)).trans_eq (by simp)
+    (totalDegree_finsetProd_le_card_mul fun i _ => totalDegree_one_sub_X_le i).trans_eq (by simp)
 
 /-- **The bound is attained**: over a nontrivial commutative ring, `1 - ∏ᵢ (1 - Xᵢ)` has total
 degree exactly the number of variables. -/

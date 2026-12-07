@@ -67,9 +67,10 @@ Given a universe bound `U`, capacity `n ≤ U`, and bucket bit-width
 * `pow_le_pow_mul_choose`: `U ^ n ≤ n ^ n * U.choose n` for all `n ≤ U`.
 * `quotient_bits_le_choose`, `quotient_val_bits_le_optBits`: universal succinct bit accounting
   valid for all `n`.
-* `expect_card_feistelXor_eq_on`, `expect_feistelXor_mul_sub_one_le_on`,
-  `expect_feistelXor_overflow_le_on`: pairwise and 3-wise independence bounds for Feistel bucket and
-  micro-chain collisions and bucket overflow.
+* `expect_card_xor_keyLow_eq`, `expect_card_feistelXor_eq_on`,
+  `expect_feistelXor_mul_sub_one_le_on`, `expect_feistelXor_overflow_le_on`: uniform XOR-bucket
+  expectation and pairwise/3-wise independence bounds for Feistel bucket and micro-chain
+  collisions and bucket overflow.
 
 ## References
 
@@ -435,6 +436,38 @@ theorem expect_card_feistelXor_eq_on [DecidableEq Q] {U b m : ℕ} {𝕜 : Type*
     exact (expect_boole_apply_eq_equiv (𝕜 := 𝕜) hh (mem_filter.mp hx).2 _).trans
       (by rw [Fintype.card_fin])
   rw [sum_congr rfl hterm, sum_const, nsmul_eq_mul, div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- For any finite key set `T : Finset (Fin U)` and target `b`-bit bucket `f : Fin (2 ^ b)`, the
+expected number of keys `u ∈ T` satisfying `y.val ^^^ keyLow b u.val = f.val` for a uniformly
+random `y : Fin (2 ^ b)` is `#T / 2 ^ b`. -/
+theorem expect_card_xor_keyLow_eq {U b : ℕ} {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜]
+    (T : Finset (Fin U)) (f : Fin (2 ^ b)) :
+    𝔼 y : Fin (2 ^ b), (#{u ∈ T | (y.val ^^^ keyLow b u.val) = f.val} : 𝕜) =
+      (#T : 𝕜) / ((2 ^ b : ℕ) : 𝕜) := by
+  have hpt (y : Fin (2 ^ b)) :
+      (#{u ∈ T | (y.val ^^^ keyLow b u.val) = f.val} : 𝕜) =
+        ∑ u ∈ T, if (y.val ^^^ keyLow b u.val) = f.val then (1 : 𝕜) else 0 := by
+    rw [Finset.sum_boole]
+  simp_rw [hpt]
+  rw [expect_sum_comm]
+  have hterm (u : Fin U) :
+      (𝔼 y : Fin (2 ^ b), if (y.val ^^^ keyLow b u.val) = f.val then (1 : 𝕜) else 0) =
+        1 / ((2 ^ b : ℕ) : 𝕜) := by
+    let y₀ : Fin (2 ^ b) :=
+      ⟨f.val ^^^ keyLow b u.val, Nat.xor_lt_two_pow f.isLt (keyLow_lt _ _)⟩
+    have hiff (y : Fin (2 ^ b)) : ((y.val ^^^ keyLow b u.val) = f.val) ↔ y = y₀ := by
+      constructor
+      · intro hy
+        apply Fin.ext
+        dsimp only [y₀]
+        rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+      · rintro rfl
+        dsimp only [y₀]
+        rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+    simp_rw [hiff]
+    rw [Fintype.expect_ite_eq', Fintype.card_fin, NNRat.smul_def, mul_one, NNRat.cast_inv,
+      NNRat.cast_natCast, one_div]
+  rw [Finset.sum_congr rfl fun u _ => hterm u, sum_const, nsmul_eq_mul, mul_one_div]
 
 /-- Under a 3-wise independent hash family `H`, the values at three pairwise distinct inputs
 `q, q₁, q₂` are mutually independent and uniform. -/
