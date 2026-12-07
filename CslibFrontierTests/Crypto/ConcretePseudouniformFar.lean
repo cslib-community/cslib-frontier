@@ -21,9 +21,9 @@ Exercises the deduplicated, non-vacuous constructions and exact pointwise bounds
 `CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Security` as a standalone private
 `module`:
 
-1. `allFalseDist` concrete bias on `fun v => List.replicate v.length false` at `n = 0` (`0`) and
-   `n = 3` (`7 / 8`), refuting `Game.IndistinguishableWithin` over `IsPPT encBool` at `ε = 1 / 2`
-   via `Game.IndistinguishableWithin.not_of_lt`.
+1. `allFalseDist` (`isPPT_allFalseDist`) concrete bias on `fun v => List.replicate v.length false`
+   at `n = 0` (`0`) and `n = 3` (`7 / 8`), refuting statistical `Game.IndistinguishableWithin` at
+   `ε = 1 / 2` via `Game.IndistinguishableWithin.not_of_lt` (`Pseudouniform.not_constFalse`).
 2. `truncPrefixDistinguisher` (`isPPT_truncPrefixDistinguisher`, `advantage_prg_truncPRG_eq`) on
    `fun v => v ++ [true]` at `n = 2`, and `advantage_hardCoreIdeal_padded_eq` on `id` at odd index
    `n = 3`.
@@ -70,20 +70,22 @@ example :
       ¬ Game.IndistinguishableWithin
         (fun D m => ProbComp.eval (prgRealGame constFalseLen D m))
         (fun D m => ProbComp.eval (prgIdealGame id D m))
-        (fun _ (_ : Unit) D => IsPPT encBool D) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine ⟨isPPT_allFalseDist, ?_, ?_, ?_⟩
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Pseudouniform constFalseLen := by
+  refine ⟨isPPT_allFalseDist, ?_, ?_, ?_, ?_⟩
   · simpa using advantage_prg_allFalseDist_eq constFalseLen id 0 fun v hv => by
       simp [constFalseLen, hv]
   · rw [advantage_prg_allFalseDist_eq constFalseLen id 3 fun v hv => by simp [constFalseLen, hv]]
     simp only [id_eq]
     rw [show ((2 : ℝ≥0) ^ 3)⁻¹ = (1 / 8 : ℝ≥0) by norm_num]
     exact (eq_tsub_of_add_eq (by norm_num : (7 / 8 : ℝ≥0) + 1 / 8 = 1)).symm
-  · refine Game.IndistinguishableWithin.not_of_lt 3 () allFalseDist isPPT_allFalseDist ?_
+  · refine Game.IndistinguishableWithin.not_of_lt 3 () allFalseDist trivial ?_
     rw [advantage_prg_allFalseDist_eq constFalseLen id 3 fun v hv => by simp [constFalseLen, hv]]
     simp only [id_eq]
     rw [show ((2 : ℝ≥0) ^ 3)⁻¹ = (1 / 8 : ℝ≥0) by norm_num,
       (eq_tsub_of_add_eq (by norm_num : (7 / 8 : ℝ≥0) + 1 / 8 = 1)).symm]
     norm_num
+  · exact Pseudouniform.not_constFalse
 
 example :
     IsPPT encBool (truncPrefixDistinguisher allFalseDist) ∧
