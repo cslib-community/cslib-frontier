@@ -23,6 +23,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Partition
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime
 public import CslibFrontier.Algorithms.Lean.Scheduling.LPT
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.CycleSwap
+public import CslibFrontier.Computability.Communication.AlgebraicQuery
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
 public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
@@ -6424,6 +6425,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
 public import CslibFrontier.Computability.Circuit.Fusion.Basic
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
 public import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 public import CslibFrontier.Foundations.Data.List.Lex
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Reduction
@@ -9308,6 +9310,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSCorrect
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.LowerBound
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedError
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalSimulation
 public import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CheckGens

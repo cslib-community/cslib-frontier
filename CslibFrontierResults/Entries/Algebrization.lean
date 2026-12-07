@@ -6,7 +6,9 @@ Authors: Olivia Daniels
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
+import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationCollapse
 import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.MultiquadraticExtension
@@ -164,3 +166,57 @@ register_result "aaronson-wigderson-algebrization-p-neq-np" where
     NPWithWordOracle and PSPACEComplete, in \
     https://github.com/cslib-community/cslib-frontier/pull/11362#issuecomment-7457006102. The \
     journal version (ACM TOCT 1(1), 2009) and Babai, Fortnow and Lund (1991) were not read."
+
+register_result "aaronson-wigderson-transfer-principle" where
+  title := "Aaronson–Wigderson: queries to the multilinear extension of a Boolean function over a \
+    finite field give a communication protocol between holders of its two halves"
+  topic := "communication complexity"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Theorem 4.11",
+      locator := "authors' copy of May 2008, p. 22" }
+  ]
+  theorems := [
+    Cslib.Communication.exists_protocol_of_computesFromExtensions_one,
+    Cslib.Communication.exists_publicCoin_map_run_eq_interpret_multilinearExtension
+  ]
+  scope := "Unconditional. For every finite field F (of the lowest universe) and every n: if an \
+    adaptive program computes a predicate g of Boolean functions on {0,1}^(n+1) by asking for \
+    values of their multilinear extensions over F, with at most T requests, then a deterministic \
+    protocol of depth at most 2 T ceil(log2 |F|), between a player holding the function on the \
+    words beginning with 0 and one holding it on those beginning with 1, computes g. A \
+    distribution on programs, with at most T requests in every run, gives a public-coin protocol \
+    of that cost with the same output distribution on every input. The source states the cost as \
+    O(T n log |F|) bits. Its protocol has one player at a time send the point with its partial \
+    value; here both players send their partial values for every request and no points are sent. \
+    Not claimed: the source's remarks on quantum and Merlin-Arthur algorithms, and Theorem 4.12."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
+    the listed pages of the authors' copy, not the journal version."
+
+register_result "aaronson-wigderson-algebrization-bpp" where
+  title := "Aaronson–Wigderson: some oracle has NP with the oracle not contained in BPP with its \
+    multilinear extension"
+  topic := "relativization"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Theorem 5.11(i)",
+      locator := "authors' copy of May 2008, pp. 27–28; Definitions 2.2 and 2.3, pp. 8–9" }
+  ]
+  theorems := [
+    Cslib.Complexity.exists_not_NPWithOracle_subset_BPPWithWordOracle_multilinear,
+    Cslib.Complexity.exists_not_NPWithOracle_subset_BPPWithOracle_multilinear,
+    Cslib.Complexity.exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear,
+    Cslib.Complexity.exists_not_NPWithOracle_subset_PWithOracle_multilinear
+  ]
+  scope := "Unconditional, for bit-string instances (encBits). There is an oracle language A such \
+    that under every naming of the finite fields NP relative to A is not contained in BPP \
+    relative to the multilinear extension of A, whether a request returns the whole value at a \
+    point (BPPWithWordOracle, valueOracle) or one bit of it (BPPWithOracle, language); hence also \
+    not in P with that extension. BPP relative to an oracle is a verifier computable in \
+    polynomial time with the oracle, reading a random string of polynomial length, correct on at \
+    least two thirds of the strings. The separating language is the set of words 1^n such that \
+    some u of length n has both 0u and 1u in A. Fields, requests and replies are encoded as in \
+    the entry for Theorem 5.3. The source gives a proof sketch (Theorem 4.11, the communication \
+    lower bound for disjointness, diagonalization); the simulation over fields that vary from \
+    request to request and the stages of the diagonalization are supplied by the formalization. \
+    Polynomial clocks are diagonalized against. Not claimed: Theorem 5.11(ii)-(vi)."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
+    the listed pages of the authors' copy, not the journal version."

@@ -46,9 +46,10 @@ Taking 3SAT as the target gives Exercise 3 §6 of the January 2007 draft [AroraB
 
 * `Cslib.Complexity.unaryLengthLanguage`: the words `1ⁿ` such that the oracle has a word of
   length `n`.
-* `Cslib.Complexity.BakerGillSolovay.Candidate.output`: the output of a clocked oracle machine on
-  `1ⁿ`, with its request bounds (`Candidate.length_queriesWith_output_le`,
-  `Candidate.length_le_of_mem_queriesWith_output`).
+* `Cslib.Complexity.BakerGillSolovay.Candidate.outputOn`,
+  `Cslib.Complexity.BakerGillSolovay.Candidate.output`: the output of a clocked oracle machine on a
+  word and on `1ⁿ`, with its request bounds (`Candidate.length_queriesWith_outputOn_le`,
+  `Candidate.length_le_of_mem_queriesWith_outputOn`).
 
 ## Main results
 
@@ -94,30 +95,63 @@ def Candidate.clock (candidate : Candidate) (n : ℕ) : ℕ :=
   let ⟨_, _, _, c, d⟩ := candidate
   c * (n + 1) ^ d
 
-/-- The output of a candidate on `1ⁿ` after its clocked run with all coins fixed to false. -/
-def Candidate.output (candidate : Candidate) (n : ℕ) : WordQueryComp Unit (List Bool) :=
+/-- The output of a candidate on the word `x` after its clocked run with all coins fixed to
+false. -/
+def Candidate.outputOn (candidate : Candidate) (x : List Bool) : WordQueryComp Unit (List Bool) :=
   let ⟨_, _, machine, _, _⟩ := candidate
   machine.run (pure false)
-    (fun op word => OracleComp.query (op, word)) (candidate.clock n) (List.replicate n true)
+    (fun op word => OracleComp.query (op, word)) (candidate.clock x.length) x
+
+/-- The output of a candidate on `1ⁿ`. -/
+def Candidate.output (candidate : Candidate) (n : ℕ) : WordQueryComp Unit (List Bool) :=
+  candidate.outputOn (List.replicate n true)
 
 /-- A candidate makes at most one request per instruction. -/
-theorem Candidate.length_queriesWith_output_le (candidate : Candidate) (n : ℕ)
+theorem Candidate.length_queriesWith_outputOn_le (candidate : Candidate) (x : List Bool)
     (A : Set (List Bool)) :
-    (OracleComp.queriesWith (languageOracle A) (candidate.output n)).length ≤
-      candidate.clock n := by
-  simp only [output, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map]
+    (OracleComp.queriesWith (languageOracle A) (candidate.outputOn x)).length ≤
+      candidate.clock x.length := by
+  simp only [outputOn, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map]
   exact MultiTapeMachine.length_queriesWith_runConfigFrom_le candidate.2.2.1
     (fun choices => choices false) _ _ _
 
 /-- A candidate writes at most one symbol of a request per instruction, so every word it requests
 has at most as many symbols as its clock. -/
+theorem Candidate.length_le_of_mem_queriesWith_outputOn (candidate : Candidate) (x : List Bool)
+    (A : Set (List Bool)) (q : Unit × List Bool)
+    (hq : q ∈ OracleComp.queriesWith (languageOracle A) (candidate.outputOn x)) :
+    q.2.length ≤ candidate.clock x.length := by
+  simp only [outputOn, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map] at hq
+  simpa using MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom candidate.2.2.1
+    (fun choices => choices false) _ _ _ 0 (by simp [MultiTapeMachine.initialConfig]) q hq
+
+/-- The number of requests of a candidate on `1ⁿ` is at most its clock. -/
+theorem Candidate.length_queriesWith_output_le (candidate : Candidate) (n : ℕ)
+    (A : Set (List Bool)) :
+    (OracleComp.queriesWith (languageOracle A) (candidate.output n)).length ≤
+      candidate.clock n := by
+  simpa [output] using candidate.length_queriesWith_outputOn_le (List.replicate n true) A
+
+/-- The length of every request of a candidate on `1ⁿ` is at most its clock. -/
 theorem Candidate.length_le_of_mem_queriesWith_output (candidate : Candidate) (n : ℕ)
     (A : Set (List Bool)) (q : Unit × List Bool)
     (hq : q ∈ OracleComp.queriesWith (languageOracle A) (candidate.output n)) :
     q.2.length ≤ candidate.clock n := by
-  simp only [output, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map] at hq
-  simpa using MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom candidate.2.2.1
-    (fun choices => choices false) _ _ _ 0 (by simp [MultiTapeMachine.initialConfig]) q hq
+  simpa using candidate.length_le_of_mem_queriesWith_outputOn (List.replicate n true) A q hq
+
+/-- **A function computable relative to `B` is a candidate**: some candidate, run against `B` on the
+word of any argument, returns the encoding of the value there. -/
+theorem Candidate.exists_interpret_outputOn_eq {α β : Type} {input : α ↪ List Bool}
+    {enc : β ↪ List Bool} {B : Set (List Bool)} {f : α → β}
+    (hf : ComputableInPolyTimeWithOracle B f input enc) :
+    ∃ candidate : Candidate, ∀ a, OracleComp.interpret (m := Id) (languageOracle B)
+      (candidate.outputOn (input a)) = enc (f a) := by
+  obtain ⟨program, hcertificate, hprogram⟩ := hf
+  obtain ⟨k, m, machine, c, d, hrun⟩ := hcertificate.exists_fin_run_pure_false
+  refine ⟨⟨k, m, machine, c, d⟩, fun a => ?_⟩
+  have houtput := hrun a (languageOracle B)
+  simp only [hprogram] at houtput
+  exact houtput
 
 /-- **A decider relative to `B` is a candidate on the instances `1ⁿ`**: for every function computed
 in polynomial time relative to `B`, some candidate, run against `B`, returns the encoding of its
@@ -126,13 +160,9 @@ theorem Candidate.exists_interpret_output_eq {β : Type} {enc : β ↪ List Bool
     {B : Set (List Bool)} {f : List Bool → β}
     (hf : ComputableInPolyTimeWithOracle B f encBits enc) :
     ∃ candidate : Candidate, ∀ n, OracleComp.interpret (m := Id) (languageOracle B)
-      (candidate.output n) = enc (f (List.replicate n true)) := by
-  obtain ⟨program, hcertificate, hprogram⟩ := hf
-  obtain ⟨k, m, machine, c, d, hrun⟩ := hcertificate.exists_fin_run_pure_false
-  refine ⟨⟨k, m, machine, c, d⟩, fun n => ?_⟩
-  have houtput := hrun (List.replicate n true) (languageOracle B)
-  simp only [hprogram, encBits, Function.Embedding.refl_apply, List.length_replicate] at houtput
-  exact houtput
+      (candidate.output n) = enc (f (List.replicate n true)) :=
+  let ⟨candidate, h⟩ := exists_interpret_outputOn_eq hf
+  ⟨candidate, fun n => h (List.replicate n true)⟩
 
 /-- Every clock is eventually below `2 ^ n`. -/
 private theorem Candidate.eventually_clock_lt (candidate : Candidate) :

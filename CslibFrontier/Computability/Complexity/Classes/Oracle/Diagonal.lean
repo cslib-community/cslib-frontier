@@ -31,17 +31,22 @@ whether `B` has a word of length `n` (`Cslib.Complexity.exists_oracle_diagonal`)
 adds an unrequested word of length `n` exactly when the family answers negatively.
 
 The assembly is built in stages along an enumeration of the families. Every stage has decided the
-blocks up to some length and left the others empty. The next stage chooses a length `n` beyond it
-at which the adversary succeeds, installs the adversary's block at `n`, and then decides every
-block up to a length covering `n` and the longest request. So the lengths chosen by successive
-stages increase strictly, and by locality (`Cslib.OracleComp.interpret_id_congr`) the final oracle
-receives the same requests and the same answers as at that stage.
+blocks up to some length and left the others empty, and the next one extends it so that whatever is
+decided later the next family stays defeated (`Cslib.Complexity.exists_forall_of_blocks`, which
+speaks of any countably many requirements on the assembly). For query programs, the next stage
+chooses a length `n` beyond it at which the adversary succeeds, installs the adversary's block at
+`n`, and then decides every block up to a length covering `n` and the longest request. So the
+lengths chosen by successive stages increase strictly, and by locality
+(`Cslib.OracleComp.interpret_id_congr`) the final oracle receives the same requests and the same
+answers as at that stage.
 
 The construction uses choice and is not claimed to be computable. The counting step of the second
 result uses `Cslib.BitString.exists_length_eq_notMem` from the binary-word API.
 
 ## Main results
 
+* `Cslib.Complexity.exists_forall_of_blocks`: blocks chosen in stages meet countably many
+  requirements, each of which one stage can secure.
 * `Cslib.Complexity.exists_oracle_diagonal_of_blocks`: one assembly of blocks defeats every family
   that an adversary can defeat one length at a time.
 * `Cslib.Complexity.exists_oracle_diagonal`: one oracle defeats every query-bounded family.
@@ -93,34 +98,23 @@ private theorem stage {Block : ℕ → Type*} {empty : ∀ n, Block n}
   rw [(interpret_languageOracle_congr (D n) hsame).1, hc n (by omega), Function.update_self]
   exact hdefeat
 
-/-- **A diagonal oracle assembled from blocks.** Let an oracle language be assembled from one block
-for each length, such that whether a word belongs to it depends only on the blocks up to the length
-of the word. Let `D i` be countably many families of deterministic word-query programs, and suppose
-that for each `i` and all large `n`, whenever the block at `n` is `empty n`, some block `x` can be
-put at `n` without changing the membership of any word that `D i n` requests, such that `D i n` does
-not answer whether `accepts n x` holds. Then some assembly `b` defeats each family: for every `i`
-there is an `n` at which `D i n`, run against the oracle assembled from `b`, does not answer whether
-`accepts n (b n)` holds. -/
-theorem exists_oracle_diagonal_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type*}
-    (empty : ∀ n, Block n) (oracle : (∀ n, Block n) → Set (List Bool))
-    (hlocal : ∀ (b b' : ∀ n, Block n) (w : List Bool), (∀ n ≤ w.length, b n = b' n) →
-      (w ∈ oracle b ↔ w ∈ oracle b'))
-    (D : ι → ℕ → WordQueryComp Operation Bool) (accepts : ∀ n, Block n → Prop)
-    (hadversary : ∀ i, ∀ᶠ n in Filter.atTop, ∀ b : ∀ n, Block n, b n = empty n → ∃ x : Block n,
-      (∀ q ∈ OracleComp.queriesWith (languageOracle (oracle b)) (D i n),
-        q.2 ∈ oracle (Function.update b n x) ↔ q.2 ∈ oracle b) ∧
-      ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D i n) = true ↔
-        accepts n x)) :
-    ∃ b : ∀ n, Block n, ∀ i, ∃ n,
-      ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D i n) = true ↔
-        accepts n (b n)) := by
+/-- **Blocks chosen in stages.** Let `Met i` be countably many requirements on a family of blocks,
+one block for each length. Suppose that for each `i`, any family whose blocks above a length `m` are
+empty can be changed above `m` only, to one whose blocks above some `m' > m` are empty, such that
+every family agreeing with it up to `m'` meets `Met i`. Then some family meets all requirements. -/
+theorem exists_forall_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type*}
+    (empty : ∀ n, Block n) (Met : ι → (∀ n, Block n) → Prop)
+    (hstage : ∀ i (b : ∀ n, Block n) (m : ℕ), (∀ n, m < n → b n = empty n) →
+      ∃ (m' : ℕ) (b' : ∀ n, Block n), m < m' ∧ (∀ n, m' < n → b' n = empty n) ∧
+        (∀ n ≤ m, b' n = b n) ∧ ∀ c : ∀ n, Block n, (∀ k ≤ m', c k = b' k) → Met i c) :
+    ∃ b : ∀ n, Block n, ∀ i, Met i b := by
   classical
   rcases isEmpty_or_nonempty ι with hι | hι
   · exact ⟨empty, isEmptyElim⟩
   obtain ⟨e, he⟩ := exists_surjective_nat ι
   -- a stage is an assembly with a length above which its blocks are empty
   let Data := {p : (∀ n, Block n) × ℕ // ∀ n, p.2 < n → p.1 n = empty n}
-  have hstep (k : ℕ) (p : Data) := stage hlocal (hadversary (e k)) p.val.1 p.val.2 p.property
+  have hstep (k : ℕ) (p : Data) := hstage (e k) p.val.1 p.val.2 p.property
   let seq : ℕ → Data := Nat.rec ⟨(empty, 0), fun _ _ => rfl⟩ fun k p =>
     ⟨((hstep k p).choose_spec.choose, (hstep k p).choose),
       (hstep k p).choose_spec.choose_spec.2.1⟩
@@ -143,8 +137,33 @@ theorem exists_oracle_diagonal_of_blocks {ι : Type} [Countable ι] {Block : ℕ
     exact (le_total n k).elim (fun h => (hstable n k h n hnn).symm) fun h => hstable k n h n hn
   refine ⟨fun n => (seq n).val.1 n, fun i => ?_⟩
   obtain ⟨k, rfl⟩ := he i
-  obtain ⟨-, -, -, n, hn⟩ := (hstep k (seq k)).choose_spec.choose_spec
-  exact ⟨n, hn _ fun l hl => hlimit (k + 1) l hl⟩
+  obtain ⟨-, -, -, hmet⟩ := (hstep k (seq k)).choose_spec.choose_spec
+  exact hmet _ fun l hl => hlimit (k + 1) l hl
+
+/-- **A diagonal oracle assembled from blocks.** Let an oracle language be assembled from one block
+for each length, such that whether a word belongs to it depends only on the blocks up to the length
+of the word. Let `D i` be countably many families of deterministic word-query programs, and suppose
+that for each `i` and all large `n`, whenever the block at `n` is `empty n`, some block `x` can be
+put at `n` without changing the membership of any word that `D i n` requests, such that `D i n` does
+not answer whether `accepts n x` holds. Then some assembly `b` defeats each family: for every `i`
+there is an `n` at which `D i n`, run against the oracle assembled from `b`, does not answer whether
+`accepts n (b n)` holds. -/
+theorem exists_oracle_diagonal_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type*}
+    (empty : ∀ n, Block n) (oracle : (∀ n, Block n) → Set (List Bool))
+    (hlocal : ∀ (b b' : ∀ n, Block n) (w : List Bool), (∀ n ≤ w.length, b n = b' n) →
+      (w ∈ oracle b ↔ w ∈ oracle b'))
+    (D : ι → ℕ → WordQueryComp Operation Bool) (accepts : ∀ n, Block n → Prop)
+    (hadversary : ∀ i, ∀ᶠ n in Filter.atTop, ∀ b : ∀ n, Block n, b n = empty n → ∃ x : Block n,
+      (∀ q ∈ OracleComp.queriesWith (languageOracle (oracle b)) (D i n),
+        q.2 ∈ oracle (Function.update b n x) ↔ q.2 ∈ oracle b) ∧
+      ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D i n) = true ↔
+        accepts n x)) :
+    ∃ b : ∀ n, Block n, ∀ i, ∃ n,
+      ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D i n) = true ↔
+        accepts n (b n)) := by
+  refine exists_forall_of_blocks empty _ fun i b m hb => ?_
+  obtain ⟨m', b', hm, hempty, hkeep, n, hn⟩ := stage hlocal (hadversary i) b m hb
+  exact ⟨m', b', hm, hempty, hkeep, fun c hc => ⟨n, hn c hc⟩⟩
 
 /-- **An oracle defeating every query-bounded family.** Given countably many families of
 deterministic word-query programs, where `D i n` makes at most `bound i n` requests against every
