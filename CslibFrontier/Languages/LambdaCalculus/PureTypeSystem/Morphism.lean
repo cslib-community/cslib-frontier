@@ -17,6 +17,11 @@ derivation, including dependent application and beta conversion. It does not nee
 Inclusion of specifications with the same sorts is the special case with the identity sort map.
 This supplies the common proof behind the inclusions in the lambda cube and universe embeddings.
 
+## Main definitions
+
+* `Term.mapSorts`: relabel the sort alphabet of an annotated term.
+* `Specification.Morphism`: a sort map preserving sort axioms and product-formation rules.
+
 ## Main results
 
 * `Typing.map`: every specification morphism preserves derivability.

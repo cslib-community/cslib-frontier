@@ -91,10 +91,11 @@ items:
    `dummyAdversary`.
 3. **Inspect corruption behavior and inter-party isolation.** `corruptRouter` only redirects
    party-port I/O for `i ∈ C`; key exposure or Byzantine control exists only where `π κ C` or
-   `F.init κ C` explicitly branches on `C` (contrast `sigProtocol`, where corrupted signer `0 ∈ C`
-   never learns `sk`, with `aeProtocol`, where any nonempty `C` exposes the shared key). Because a
-   monolithic `Protocol` is one `Machine`, Lean types do not stop party `i`'s handler from reading
-   party `j`'s state; verify in `π` that honest parties communicate only over the modelled channel.
+   `F.init κ C` explicitly branches on `C` (contrast `sigProtocol` and `pkeProtocol`, where
+   corrupted key owner `0 ∈ C` neither learns `sk`/key-generation coins nor chooses `pk`, with
+   `aeProtocol`, where any nonempty `C` exposes the shared key). Because a monolithic `Protocol` is
+   one `Machine`, Lean types do not stop party `i`'s handler from reading party `j`'s state; verify
+   in `π` that honest parties communicate only over the modelled channel.
 4. **Separate pull scaffolding and check completeness.** Functionalities add pull actions (`poll`,
    `deliver`, `release`, `arm`, `abort`) absent from push-model diagrams. Check a companion
    honest-run completeness theorem (e.g., `eval_exec_sigmaZKHonestEnv`,
@@ -235,7 +236,7 @@ directories.
 | **SigmaZK** (`sigmaZKProtocol cfg` → `fzkMembership cfg.rel`) | [SigmaZK.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/SigmaZK.lean) `realizesWithin_sigmaZK`, `realizes_sigmaZK`, `realizes_sigmaZK_listRepetition`, `eval_exec_sigmaZKHonestEnv` | Call-bounded statistical only | Language membership `fzkMembership`; completeness proved separately under `sigmaZKHonestEnv`. | `SigmaZKSecurity` (statistical HVZK `δ`, 2-special soundness, atom bound `α`) in local `fcomVal`-hybrid. |
 | **CRSCommitment** (`crsCommitProtocol` → `fcom`) | [Security.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Security.lean) `advantage_crsCommit_honestCommitter_le`, `advantage_crsCommit_dummy_le` | Concrete advantage reduction only (dummy adversary; no `EmulatesOn`) | Bounds: `0` (`C = {0, 1}`), `q⁻¹ + 1 / 2 ^ κ` (`C = {0}`), `DDHAdv + 7 / 2 ^ κ` (`0 ∉ C`). Uncertified `fixedCRSRun`. | Concrete `ddhRealGame` vs. `ddhRandomGame`, local `fcrs`, authenticated `0 → 1` channel, `sampleExp`. |
 | **UCObliviousTransfer** (`pvwOTProtocolIdeal` → `fot Bool`) | [UCObliviousTransfer.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCObliviousTransfer.lean) `eval_exec_pvwOT_honest_complete_ideal`, `advantage_pvwOT_dummy_sampled_le_ideal` | Concrete advantage reduction only (dummy adversary; no `EmulatesOn`) | Bounds: `0` (`0 ∈ C`), `DDHAdv + q⁻¹` (`0 ∉ C`). Exact `pvwUnifExp` (`ProbComp.unifFin (q - 1)`); uncertified `pvwDDHDistinguisher`. | Concrete DDH game over `DecodablePrimeOrderGroupFamily`, local `fcrs`, authenticated channels, explicit abort. |
-| **UCPKE** (`pkeProtocol E` → `fpke`) | [Defs.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Defs.lean) `eval_exec_pkeProtocol_of_mem`; [Certificates.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Certificates.lean) `pkeSim_isPPT`, `compSim_pkeSim_isPPT`; [Hybrid.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Hybrid.lean) `eval_run_pkeProtocol_eq_runWith_hybrid_zero` | Partial infrastructure only (no realization theorem) | `pkeSourceProfile` admits all strict-PPT `Z` (`0 ∈ C`) and requires `AdversaryCap` + `PKEReplyFit` (`0 ∉ C`). | `WordPKEScheme.Correct`, `WordPKEScheme.IsPPT`; IND-CCA2 reduction open. |
+| **UCPKE** (`pkeProtocol E` → `fpke`) | [Defs.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Defs.lean) `eval_exec_pkeProtocol_of_mem`; [Certificates.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Certificates.lean) `pkeSim_isPPT`, `compSim_pkeSim_isPPT`; [Hybrid.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCPKE/Hybrid.lean) `eval_run_pkeProtocol_eq_runWith_hybrid_zero` | Partial infrastructure only (no realization theorem) | `pkeSourceProfile` admits all strict-PPT `Z` (`0 ∈ C`) and requires `AdversaryCap` + `PKEReplyFit` (`0 ∉ C`). Corrupted decryptor `0 ∈ C` does not learn `sk`/key-generation coins or pick `pk` (`(pk, sk)` is sealed inside `RealPKEState`—`pending0` before `.deliver0`, `keys` thereafter—and key-generation coins are discarded without exposure on any port). | `WordPKEScheme.Correct`, `WordPKEScheme.IsPPT`; IND-CCA2 reduction open. |
 | **UCSymmetricAE** (`aeProtocol E` → `faeFixedLen`) | [ProtocolPPT.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE/ProtocolPPT.lean) `fae_isPPT`, `aeProtocol_isPPT`; [UCSymmetricAE.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSymmetricAE.lean) `eval_exec_aeProtocol_of_nonempty` | Partial (Part 1 of 2: endpoint PPT and `0` error for nonempty `C`) | Single-session, `κ`-bit plaintexts, pre-shared key (`fae_isPPT` is polymorphic in `validMsg` assuming `ComputableInPolyTime (fun p => validMsg p.1 p.2) (encProd encUnary encBits) encBool`). | None for nonempty `C`; honest-case `SymmetricCipher.RealIdealAE` reduction open. |
 
 ### Impossibility, separation, and boundary witnesses (snapshot)
@@ -282,7 +283,8 @@ Before relying on a UC theorem for an implemented protocol, verify these seven b
    or random oracle across sessions leaves that model.
 3. **Static corruptions and secret exposure.** No merged construction at `be3bf085b0e3` proves
    adaptive, global-setup, or push-model security. Check whether `π κ C` matches your compromise
-   model (e.g., `sigProtocol` withholds `sk` while `aeProtocol` exposes the shared key on nonempty
+   model (e.g., `sigProtocol` and `pkeProtocol` withhold `sk` and key-generation coins and keep
+   honest `pk` generation even when `0 ∈ C`, while `aeProtocol` exposes the shared key on nonempty
    `C`) and that honest parties share no out-of-band state.
 4. **Randomness and approximate sampling.** Distinguish fair-coin approximate samplers
    (`PrimeOrderGroupFamily.sampleExp`, using `ProbComp.sampleModNat` modular reduction of

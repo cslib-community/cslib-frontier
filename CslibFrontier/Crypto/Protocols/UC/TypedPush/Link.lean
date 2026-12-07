@@ -88,14 +88,16 @@ alongside `#10521`, owner `@karnseth`).
 
 ## Interface lemmas
 
-Operational unfolding, pure-initialization, state-map projection, and budget-plumbing helpers:
-`step_of_output_isSome`, `step_env`, `step_node_of_mem_halted`, `step_node_of_not_mem_halted`,
-`runFrom_zero`, `runFrom_succ`, `runFrom_add`, `runFull_eq`, `runFrom_of_output_isSome`,
-`runFrom_succ_env`, `runFrom_succ_node`, `runFrom_succ_env_of_pure`, `runFrom_succ_node_of_pure`,
-`runFrom_succ_node_of_mem_halted`, `eval_initSystem_of_pure`, `eval_runFull_of_pure_init`,
-`eval_run_zero`, `isQueryBounded_initSystem`, `isQueryBounded_step`, `isQueryBounded_runFrom`,
-`StateSim.mapState_env`, `StateSim.mapState_node`, `StateSim.replaceNode_mapEnv`,
-`StateSim.replaceNode_mapNode_self`, `StateSim.replaceNode_mapNode_ne`.
+Operational unfolding, general- and pure-initialization, state-map projection, and budget-plumbing
+helpers: `step_of_output_isSome`, `step_env`, `step_node_of_mem_halted`,
+`step_node_of_not_mem_halted`, `runFrom_zero`, `runFrom_succ`, `runFrom_add`, `runFull_eq`,
+`runFrom_of_output_isSome`, `runFrom_succ_env`, `runFrom_succ_node`, `runFrom_succ_env_of_pure`,
+`runFrom_succ_node_of_pure`, `runFrom_succ_node_of_mem_halted`, `eval_initSystem`,
+`eval_runFull`, `eval_run`, `eval_exec`, `eval_initSystem_of_pure`, `eval_runFull_of_pure_init`,
+`eval_runFrom_some_mono`, `eval_run_zero`, `isQueryBounded_initSystem`, `isQueryBounded_step`,
+`isQueryBounded_runFrom`, `StateSim.mapState_env`, `StateSim.mapState_node`,
+`StateSim.replaceNode_mapEnv`, `StateSim.replaceNode_mapNode_self`,
+`StateSim.replaceNode_mapNode_ne`.
 
 Declarations using both `initSystem` (`[FinEnum Node]`) and `runFrom`/`step` (`[DecidableEq Node]`)
 retain `[DecidableEq Node]` explicitly rather than substituting `FinEnum.decEq`, preventing instance
@@ -323,6 +325,20 @@ private theorem cast_dep_comm {α : Type} {β₁ β₂ : α → Type}
     cast (congrArg β₂ h) (f a x) = f b (cast (congrArg β₁ h) x) := by
   cases h; rfl
 
+/-- Distributional unfolding of `initSystem`: sample `S.env.init` and then each component's
+initializer in `FinEnum Node` order. -/
+theorem eval_initSystem (S : TypedSystem envSig nodeSig) :
+    (initSystem S).eval =
+      S.env.init.eval.bind fun e₀ =>
+        (ProbComp.eval (OracleComp.pi fun k : Fin (FinEnum.card Node) =>
+          (S.comp ((FinEnum.equiv (α := Node)).symm k)).init)).map fun vec =>
+          ⟨e₀, fun i =>
+            cast (congrArg (fun j => (S.comp j).State)
+              ((FinEnum.equiv (α := Node)).symm_apply_apply i))
+              (vec (FinEnum.equiv i))⟩ := by
+  simp only [initSystem, ProbComp.eval_bind, ProbComp.eval_pure]
+  rfl
+
 /-- Deterministic component initializers collapse `initSystem` to `PMF.pure st₀`. -/
 theorem eval_initSystem_of_pure (S : TypedSystem envSig nodeSig)
     (st₀ : SystemState S) (hEnv : S.env.init = pure st₀.env)
@@ -342,6 +358,25 @@ theorem eval_initSystem_of_pure (S : TypedSystem envSig nodeSig)
       cast_dep_apply n₀ (e.symm_apply_apply i)))
 
 variable [DecidableEq Node]
+
+/-- Distributional unfolding of `runFull` from `initSystem` and `runFrom`. -/
+theorem eval_runFull (S : TypedSystem envSig nodeSig) (aux : List Bool) (fuel : ℕ) :
+    (runFull S aux fuel).eval =
+      (initSystem S).eval.bind fun st₀ =>
+        (runFrom S fuel (SchedulerState.initial aux) st₀).eval := by
+  simp only [runFull, ProbComp.eval_bind]
+
+/-- Distributional unfolding of `run` from `initSystem` and `runFrom`. -/
+theorem eval_run (S : TypedSystem envSig nodeSig) (aux : List Bool) (fuel : ℕ) :
+    (run S aux fuel).eval =
+      (initSystem S).eval.bind fun st₀ =>
+        ((runFrom S fuel (SchedulerState.initial aux) st₀).eval).map fun x => x.1.output := by
+  simp only [run, ProbComp.eval_map, eval_runFull, PMF.map_bind]
+
+/-- Distributional unfolding of `exec` from `run`. -/
+theorem eval_exec (S : TypedSystem envSig nodeSig) (aux : List Bool) (fuel : ℕ) :
+    (exec S aux fuel).eval = (run S aux fuel).eval.map fun r => r.getD false := by
+  simp only [exec, ProbComp.eval_map]
 
 /-- Deterministic initialization simplifies `runFull` directly to `runFrom` from `st₀`. -/
 theorem eval_runFull_of_pure_init (S : TypedSystem envSig nodeSig)
@@ -438,6 +473,19 @@ private theorem step_absorb (S : TypedSystem envSig nodeSig)
     (x : SchedulerState envSig nodeSig × SystemState S) (b : Bool) (hx : x.1.output = some b) :
     step S x.1 x.2 = pure x :=
   step_of_output_isSome S (by simp only [hx, Option.isSome_some]) x.2
+
+omit [FinEnum Node] in
+/-- Output-event probability `some b` in `runFrom` is monotone in fuel. -/
+theorem eval_runFrom_some_mono (S : TypedSystem envSig nodeSig) {fuel₁ fuel₂ : ℕ}
+    (h : fuel₁ ≤ fuel₂) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
+    (b : Bool) :
+    ((runFrom S fuel₁ ts st).eval.map (fun x => x.1.output)) (some b) ≤
+      ((runFrom S fuel₂ ts st).eval.map (fun x => x.1.output)) (some b) := by
+  rw [runFrom, runFrom]
+  have hmono := ProbComp.eval_iterate_some_mono
+    (step := fun x : SchedulerState envSig nodeSig × SystemState S => step S x.1 x.2)
+    (output := fun x => x.1.output) (step_absorb S) (pure (ts, st)) h b
+  simpa only [pure_bind, ProbComp.eval_map] using hmono
 
 /-- Fuel monotonicity: increasing `fuel` never decreases the probability of deciding `some b`. -/
 theorem eval_run_some_mono (S : TypedSystem envSig nodeSig) (aux : List Bool)

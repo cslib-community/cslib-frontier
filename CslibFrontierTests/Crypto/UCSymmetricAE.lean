@@ -181,8 +181,9 @@ local macro "run_real_ae" : tactic => `(tactic| (
   rw [exec_dummyAdversary]
   simp only [Machine.run, Machine.link, corruptRouter, routeNet, aeProtocol, RealAEState.partyStep,
     RealAEState.netStep, taggedCipher_keyGen, taggedCipher_encrypt, taggedCipher_decrypt,
-    decryptChecked, Machine.closeProgram_bind, Machine.closeProgram_map, Machine.runFrom_bind,
-    Machine.runFrom_query, StateT.run_map, map_pure, ProbOracleComp.sample_pure,
+    SymmetricCipher.decryptChecked, Machine.closeProgram_bind, Machine.closeProgram_map,
+    Machine.runFrom_bind, Machine.runFrom_query, StateT.run_map, map_pure,
+    ProbOracleComp.sample_pure,
     ProbComp.eval_bind, ProbComp.eval_map]
   simp [StateT.run_map, StateT.run, stateT_map_apply, PMF.pure_bind, PMF.pure_map]))
 

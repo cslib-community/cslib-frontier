@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+import CslibFrontier.Logics.Propositional.Algebraic.Induction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 import Mathlib.Algebra.BigOperators.Fin
@@ -117,16 +118,6 @@ example : ¬ PC.RefutableInDegree
   PC.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) _
     (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)) (by simp)
 
-/-- Arbitrary-field extension of Theorem 4.2 of Impagliazzo–Pudlák–Sgall: `x₁ + x₂ + x₃ + x₄ = 5`
-is refuted by polynomial calculus in degree `⌈4/2⌉ + 1 = 3` over `ℚ`. -/
-example : PC.RefutableInDegree
-    ([subsetSumPoly (fun _ : Fin 4 => (1 : ℚ)) 5] ++ boolAxioms (Fin 4) ℚ) 3 := by
-  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 4) → (j : ℚ) ≠ 5 := by
-    intro j hj
-    rw [Fintype.card_fin] at hj
-    exact_mod_cast (show j ≠ 5 by omega)
-  simpa using PC.refutableInDegree_subsetSumPoly_one (ι := Fin 4) (F := ℚ) hm
-
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-- `x₁ + x₂ + x₃ + x₄ = 5` has no `0/1` solution over `ZMod 7`. -/
@@ -163,36 +154,24 @@ private abbrev GF9 := GaloisField 3 2
 
 local instance : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
 
-/-- The degree bound needs only `⌈n/2⌉!` to be nonzero. Over the field with nine elements, where
-`3! = 6` vanishes, `x₁ + x₂ + x₃ = m` for an `m` outside `0, 1, 2, 3` is refuted in degree `3 + 1`,
-but not in degree `⌈3/2⌉ = 2`, since `2! = 2` is nonzero. -/
-example : ((Fintype.card (Fin 3)).factorial : GF9) = 0 ∧ ∃ m : GF9,
+/-- The PC lower bound needs only `⌈n/2⌉!` to be nonzero. Over the field with nine elements, where
+`3! = 6` vanishes but `⌈3/2⌉! = 2` does not, `x₁ + x₂ + x₃ = m` for an `m` outside `0, 1, 2, 3`
+has exact PC degree threshold `⌈3/2⌉ + 1 = 3` (refutable in degrees `3` and `4`, not in degree
+`2`). -/
+example : ((Fintype.card (Fin 3)).factorial : GF9) = 0 ∧ ∃ m : GF9, ∀ d : ℕ,
     PC.RefutableInDegree ([subsetSumPoly (fun _ : Fin 3 => (1 : GF9)) m] ++ boolAxioms (Fin 3) GF9)
-      4 ∧
-    ¬ PC.RefutableInDegree
-      ([subsetSumPoly (fun _ : Fin 3 => (1 : GF9)) m] ++ boolAxioms (Fin 3) GF9) 2 := by
+      d ↔ 3 ≤ d := by
   refine ⟨?_, ?_⟩
   · rw [Fintype.card_fin, CharP.cast_eq_zero_iff GF9 3]
     decide
   obtain ⟨m, hm⟩ := exists_ne_natCast_lt (K := GF9) (k := 4) (by
     rw [GaloisField.card 3 2 (by norm_num)]; omega)
-  refine ⟨m, (PC.refutableInDegree_subsetSumPoly_iff _ _).2 fun x => ?_,
-    PC.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) m ?_ (by simp)⟩
-  · have hsum : ∑ i, (fun _ => (1 : GF9)) i * bitVal GF9 (x i) =
-        ((∑ i, if x i then 1 else 0 : ℕ) : GF9) := by
-      rw [Nat.cast_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      cases x i <;> simp
-    have hle : (∑ i, if x i then 1 else 0 : ℕ) ≤ 3 :=
-      calc (∑ i, if x i then 1 else 0 : ℕ) ≤ ∑ _i : Fin 3, 1 :=
-            Finset.sum_le_sum fun i _ => by split <;> omega
-        _ = 3 := by simp
-    rw [hsum]
-    exact hm _ (by omega)
-  · have h2 : ((2 : ℕ) : GF9) ≠ 0 := by
-      rw [Ne, CharP.cast_eq_zero_iff GF9 3]
-      decide
-    exact h2
+  refine ⟨m, fun d => ?_⟩
+  have h2 : (((Fintype.card (Fin 3) + 1) / 2).factorial : GF9) ≠ 0 := by
+    rw [Fintype.card_fin, Ne, CharP.cast_eq_zero_iff GF9 3]
+    decide
+  simpa using PC.refutableInDegree_subsetSumPoly_one_iff
+    (fun j hj => hm j (by rw [Fintype.card_fin] at hj; omega)) h2 (d := d)
 
 /-- Over `GF(4)` (characteristic `2`), where `2! = 0`, the arbitrary-field PC upper bound still
 yields a degree-`3` refutation of `x₁ + x₂ + x₃ = m` for `m ∉ {0, 1}`, exercising the repeated-root
@@ -352,5 +331,66 @@ example :
       have := totalDegree_oneAddProd; omega
     have hpar := eval_parallelogram_of_totalDegree_le_one hp1
     linarith
+
+/-! ### Exact PC vs. static NS thresholds for unit-weight subset sum -/
+
+/-- Exact thresholds on `x₁ + x₂ + x₃ + x₄ = 5` over `ℚ`: dynamic polynomial calculus has exact
+threshold `⌈4/2⌉ + 1 = 3` (Impagliazzo–Pudlák–Sgall), whereas static Nullstellensatz has exact
+threshold `4 + 1 = 5` (Forbes–Shpilka–Tzameret–Wigderson; ratio `5/3`, approaching `2` as
+`n → ∞`). -/
+example (d : ℕ) :
+    (PC.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ℚ)) 5] ++ boolAxioms (Fin 4) ℚ) d ↔ 3 ≤ d) ∧
+    (NS.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ℚ)) 5] ++ boolAxioms (Fin 4) ℚ) d ↔ 5 ≤ d) := by
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 4) → (j : ℚ) ≠ 5 := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    exact_mod_cast (show j ≠ 5 by omega)
+  exact ⟨by simpa using PC.refutableInDegree_subsetSumPoly_one_iff hm (by norm_num),
+    by simpa using NS.refutableInDegree_subsetSumPoly_one_iff hm (by norm_num)⟩
+
+/-- Over `ZMod 7` (`4! = 24 ≡ 3 ≠ 0`), `x₁ + x₂ + x₃ + x₄ = 5` has PC threshold `3` and NS
+threshold `5`. -/
+example :
+    PC.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ZMod 7)) 5] ++ boolAxioms (Fin 4) (ZMod 7)) 3 ∧
+    ¬ NS.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ZMod 7)) 5] ++ boolAxioms (Fin 4) (ZMod 7)) 4 ∧
+    NS.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 4 => (1 : ZMod 7)) 5] ++ boolAxioms (Fin 4) (ZMod 7)) 5 := by
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 4) → (j : ZMod 7) ≠ 5 := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    interval_cases j <;> decide
+  exact ⟨(PC.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp),
+    NS.not_refutableInDegree_subsetSumPoly_one 5 (by decide) (by simp),
+    (NS.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp)⟩
+
+/-! ### Induction principle: concrete clause-level and polynomial-encoding boundary checks -/
+
+/-- The `0`-step induction principle `IND₁` consists of the two unit clauses `x₀` and `¬x₀`,
+translating to `[1 - X 0, X 0]`. -/
+example :
+    CNF.inductionCNF 0 = [[(0, true)], [(0, false)]] ∧
+    (CNF.inductionCNF 0).toBoolPolys ℤ = [1 - X (0 : Fin 1), X (0 : Fin 1)] := by
+  have h : CNF.inductionCNF 0 = [[(0, true)], [(0, false)]] := by decide
+  refine ⟨h, ?_⟩
+  rw [h]
+  simp [CNF.toBoolPolys, Clause.toBoolPoly, Literal.truthPoly, Std.Sat.Literal.negate]
+
+/-- The `2`-step induction principle `IND₃` (Buss–Pitassi 1998, §3 Example 1, p. 4) has the four
+clauses `x₀`, `¬x₀ ∨ x₁`, `¬x₁ ∨ x₂`, and `¬x₂`, translating to `1 - X 0`, `X 0 * (1 - X 1)`,
+`X 1 * (1 - X 2)`, and `X 2`. -/
+example :
+    CNF.inductionCNF 2 =
+      [[(0, true)], [(0, false), (1, true)], [(1, false), (2, true)], [(2, false)]] ∧
+    (CNF.inductionCNF 2).toBoolPolys ℤ =
+      [1 - X (0 : Fin 3), X 0 * (1 - X 1), X 1 * (1 - X 2), X 2] := by
+  have h : CNF.inductionCNF 2 =
+      [[(0, true)], [(0, false), (1, true)], [(1, false), (2, true)], [(2, false)]] := by decide
+  refine ⟨h, ?_⟩
+  rw [h]
+  simp [CNF.toBoolPolys, Clause.toBoolPoly, Literal.truthPoly, Std.Sat.Literal.negate]
 
 end CslibFrontierTests.ProofComplexity.Algebraic

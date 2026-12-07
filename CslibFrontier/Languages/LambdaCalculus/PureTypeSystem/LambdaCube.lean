@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
+public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Typing
+
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Morphism
 
 /-!
 # The lambda cube as one family of pure type systems
