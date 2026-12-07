@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Core
 
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 
 /-!
 # Compact Oracle Step Semantics for Commit-Challenge-First UC Zero-Knowledge
@@ -527,13 +528,12 @@ private theorem idealOracle_eq_idealStep [DecidableRel cfg.rel] [DecidableEq X] 
     idealOracle cfg simComp κ C q s = idealStep cfg simComp κ C q s := by
   rcases s with ⟨ss, sf⟩
   rcases q with ⟨i, inp⟩ | rq
-  · dsimp only [idealStep]
-    by_cases hi : i ∈ C
-    · simp only [idealOracle, hi, ↓reduceIte, execMachine_handle_inl_of_mem _ _ _ _ hi]
-      rfl
-    · simp only [idealOracle, hi, ↓reduceIte]
-      erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
-      dsimp only [IdealFunctionality.toProtocol, fzkMembership, StateT.run]
+  · dsimp only [idealOracle, idealStep]
+    erw [closeEval_execMachine_ideal_inl (fzkMembership cfg.rel) (sigmaZKSim cfg simComp) κ C
+      i inp (ss, sf)]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · rfl
+    · dsimp only [fzkMembership, StateT.run]
       by_cases h0 : i = 0 <;> simp only [h0, ↓reduceIte] <;> cases inp <;> dsimp only
       all_goals try exact PMF.pure_map _ _
       · split_ifs <;> exact PMF.pure_map _ _
