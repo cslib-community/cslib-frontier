@@ -1033,7 +1033,7 @@ theorem twoFiveSix_pow_clog_le (m : ℕ) : 256 ^ Nat.clog 2 m ≤ 256 * (m + 1) 
 
 theorem size_addCarry_le {b : ℕ} {X Y : BinVec V b} {M : ℕ} (hX : VecSizeLe X M)
     (hY : VecSizeLe Y M) : ∀ r, (addCarry X Y r).size ≤ r * (4 * M + 4) + 1
-  | 0 => by simp [addCarry, Proposition.size]
+  | 0 => by simp [addCarry]
   | r + 1 => by
     dsimp only [addCarry]
     split_ifs with h
@@ -1058,7 +1058,7 @@ theorem vecSizeLe_addBin {b : ℕ} {X Y : BinVec V b} {M : ℕ} (hX : VecSizeLe 
 
 theorem size_borrow_le {b : ℕ} {X Y : BinVec V b} {M : ℕ} (hX : VecSizeLe X M)
     (hY : VecSizeLe Y M) : ∀ r, (borrow X Y r).size ≤ r * (6 * M + 12) + 1
-  | 0 => by simp [borrow, Proposition.size]
+  | 0 => by simp [borrow]
   | r + 1 => by
     dsimp only [borrow]
     split_ifs with h
