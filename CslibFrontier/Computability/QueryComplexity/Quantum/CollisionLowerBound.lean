@@ -23,6 +23,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Topology.Algebra.Polynomial
