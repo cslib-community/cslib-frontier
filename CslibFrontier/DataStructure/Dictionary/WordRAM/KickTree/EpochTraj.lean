@@ -173,12 +173,6 @@ theorem shardedInitSpec_empty {ι : Type*} [DecidableEq ι] {U : ℕ} (cap : ℕ
   union_init _ _ := by simp
   full_of_initOverflow _ _ h := absurd rfl h
 
-private theorem fst_run_append_singleton {U V n_max : ℕ} (M₀ : Dictionary.State U)
-    (ops : List (Dynamic.Op U)) (op : Dynamic.Op U) :
-    ((Dynamic.spec U V n_max).run M₀ (ops ++ [op])).1 =
-      (Dynamic.step ((Dynamic.spec U V n_max).run M₀ ops).1 op).1 := by
-  rw [StateTransitionSpec.run_append, StateTransitionSpec.run_cons, StateTransitionSpec.run_nil]
-
 private def ShardInv {ι : Type*} [DecidableEq ι] {U : ℕ} (V n_max cap : ℕ)
     (shardOf : Fin U → ι) (M₀ : Dictionary.State U) (initPrimary : ι → Finset (Fin U))
     (ops : List (Dynamic.Op U)) (st : ShardedTrajState ι U) (i : ι) : Prop :=
@@ -219,7 +213,9 @@ private theorem shardInv_unchanged_of_dom {ι : Type*} [DecidableEq ι] {U : ℕ
     ShardInv V n_max cap shardOf M₀ initPrimary (ops ++ [op]) st' i := by
   obtain ⟨hval, hcard, hnd, hdisj, hunion, hfull, hballs⟩ := hinv
   refine ⟨hp ▸ hval, hp ▸ hcard, hq ▸ hnd, hp ▸ hq ▸ hdisj, ?_, hp ▸ hq ▸ hfull, ?_⟩
-  · rw [fst_run_append_singleton, hp, hq, hdom, hunion]
+  · rw [StateTransitionSpec.run_fst_append_singleton]
+    dsimp only [StateTransitionSpec.stepFn]
+    rw [hp, hq, hdom, hunion]
   · rw [hp]
     exact balls_widen hballs
 
@@ -311,23 +307,26 @@ private theorem shardInv_insert_same {ι : Type*} [DecidableEq ι] {U : ℕ}
         exact absurd (hfull hne) hlt.ne
       simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hlt,
         Function.update_self, hq_nil, BallsToSlots.validOpSeqFrom_append,
-        BallsToSlots.activeSetFrom_append, BallsToSlots.opsBalls_append,
-        fst_run_append_singleton]
+        BallsToSlots.activeSetFrom_append, BallsToSlots.opsBalls_append]
       have hv1 : BallsToSlots.ValidOpSeqFrom cap
           (BallsToSlots.activeSetFrom (initPrimary (shardOf u)) (st.primaryOps (shardOf u)))
           [BallsToSlots.Op.insert u] := ⟨Or.inl hlt, trivial⟩
       refine ⟨⟨hval, hv1⟩, (card_insert_le _ _).trans hlt, List.nodup_nil, by simp, ?_,
         fun h => absurd rfl h, union_subset (balls_widen hballs) ?_⟩
-      · rw [hdom_ins, ← hunion, hq_nil]
+      · rw [StateTransitionSpec.run_fst_append_singleton]
+        dsimp only [StateTransitionSpec.stepFn]
+        rw [hdom_ins, ← hunion, hq_nil]
         simp [BallsToSlots.activeSetFrom]
       · simp only [BallsToSlots.opsBalls, insert_empty]
         exact singleton_subset_iff.mpr hu_pot
     · have hfull_eq : #(BallsToSlots.activeSetFrom (initPrimary (shardOf u))
           (st.primaryOps (shardOf u))) = cap := le_antisymm hcard (not_lt.mp hlt)
       simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hlt,
-        Function.update_self, List.nodup_cons, List.toFinset_cons, fst_run_append_singleton]
+        Function.update_self, List.nodup_cons, List.toFinset_cons]
       refine ⟨hval, hcard, ⟨hu_not_q, hnd⟩, disjoint_insert_right.mpr ⟨hu_not_pres, hdisj⟩, ?_,
         fun _ => hfull_eq, balls_widen hballs⟩
+      rw [StateTransitionSpec.run_fst_append_singleton]
+      dsimp only [StateTransitionSpec.stepFn]
       rw [hdom_ins, union_insert, hunion]
 
 private theorem union_erase_cons_refill {α : Type*} [DecidableEq α]
@@ -401,7 +400,7 @@ private theorem shardInv_delete_primary_cons {ι : Type*} [DecidableEq ι] {U : 
       (mem_filter.mpr ⟨Dynamic.dom_run_subset M₀ ops hu₂_M, hfc₂⟩)))
   simp only [ShardInv, stepShardedTraj_delete_cons cap shardOf initPrimary M st hMu hu_pres hq,
     Function.update_self, BallsToSlots.validOpSeqFrom_append, BallsToSlots.activeSetFrom_append,
-    BallsToSlots.opsBalls_append, fst_run_append_singleton]
+    BallsToSlots.opsBalls_append]
   have hv2 : BallsToSlots.ValidOpSeqFrom cap pres
       [BallsToSlots.Op.delete u, BallsToSlots.Op.insert u₂] := ⟨trivial, Or.inl her_lt, trivial⟩
   have hpres' : BallsToSlots.activeSetFrom pres
@@ -413,7 +412,9 @@ private theorem shardInv_delete_primary_cons {ι : Type*} [DecidableEq ι] {U : 
     exact Disjoint.mono (erase_subset _ _) (by
       rw [hq, List.toFinset_cons]
       exact subset_insert _ _) hdisj
-  · rw [Dynamic.dom_delete, filter_erase]
+  · rw [StateTransitionSpec.run_fst_append_singleton]
+    dsimp only [StateTransitionSpec.stepFn]
+    rw [Dynamic.dom_delete, filter_erase]
     exact union_erase_cons_refill (hq ▸ hunion) (by
       rw [hq, List.toFinset_cons, mem_insert] at hu_not_q
       exact not_or.mp hu_not_q)
@@ -450,11 +451,12 @@ private theorem shardInv_delete_same {ι : Type*} [DecidableEq ι] {U : ℕ}
       | nil =>
         simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hu_pres,
           hq, Function.update_self, BallsToSlots.validOpSeqFrom_append,
-          BallsToSlots.activeSetFrom_append, BallsToSlots.opsBalls_append,
-          fst_run_append_singleton]
+          BallsToSlots.activeSetFrom_append, BallsToSlots.opsBalls_append]
         refine ⟨⟨hval, ⟨trivial, trivial⟩⟩, card_erase_le.trans hcard, List.nodup_nil, by simp, ?_,
           fun h => absurd rfl h, union_subset (balls_widen hballs) ?_⟩
-        · rw [Dynamic.dom_delete, filter_erase, ← hunion, hq]
+        · rw [StateTransitionSpec.run_fst_append_singleton]
+          dsimp only [StateTransitionSpec.stepFn]
+          rw [Dynamic.dom_delete, filter_erase, ← hunion, hq]
           simp [BallsToSlots.activeSetFrom]
         · simp only [BallsToSlots.opsBalls, insert_empty]
           exact singleton_subset_iff.mpr (mem_shard_pot_delete shardOf M₀ ops u)
@@ -466,11 +468,13 @@ private theorem shardInv_delete_same {ι : Type*} [DecidableEq ι] {U : ℕ}
         ext y
         rw [List.mem_toFinset, hnd.mem_erase_iff, mem_erase, List.mem_toFinset]
       simp only [ShardInv, stepShardedTraj, M, hMu_f, Bool.false_eq_true, ↓reduceIte, hu_pres,
-        Function.update_self, fst_run_append_singleton]
+        Function.update_self]
       refine ⟨hval, hcard, hnd.erase u, ?_, ?_, fun _ => hfull_eq, balls_widen hballs⟩
       · rw [her_set]
         exact Disjoint.mono_right (erase_subset _ _) hdisj
-      · rw [Dynamic.dom_delete, filter_erase, ← hunion, her_set]
+      · rw [StateTransitionSpec.run_fst_append_singleton]
+        dsimp only [StateTransitionSpec.stepFn]
+        rw [Dynamic.dom_delete, filter_erase, ← hunion, her_set]
         ext y
         simp only [mem_union, mem_erase]
         exact ⟨fun h => h.elim (fun hp => ⟨fun hyu => hu_pres (hyu ▸ hp), Or.inl hp⟩)
