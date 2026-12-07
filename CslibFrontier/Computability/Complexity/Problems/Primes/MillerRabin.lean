@@ -58,6 +58,12 @@ error analysis, which are independent of AKS.
 
 * `Cslib.Complexity.MillerRabin.passes_eq_true_iff`: a round passes exactly on strong liars.
 * `Cslib.Complexity.MillerRabin.verifier_polyTime`: the verifier runs in polynomial time.
+* `Cslib.Complexity.MillerRabin.card_filter_ofBits_mod_mem_le`,
+  `Cslib.Complexity.MillerRabin.card_filter_ofBits_mod_eq_ge`: bounds on the number of `k`-bit
+  words matching residue classes modulo `N`.
+* `Cslib.Complexity.MillerRabin.mul_card_reject_le`,
+  `Cslib.Complexity.MillerRabin.mul_card_verifier_false_le`: generic `c`-parameterized rejection
+  count bounds from strong-liar counts.
 * `Cslib.Complexity.MillerRabin.decidesWithOneSidedError`: the verifier decides the non-primes
   with one-sided error, using `2 |n|` random bits.
 * `Cslib.Complexity.MillerRabin.primes_mem_coRP`: the primes are in `coRP`.
@@ -186,7 +192,7 @@ theorem passes_eq_true_iff {m a : ℕ} (hm : 0 < m) :
 
 /-- Among the words of `k` bits, at most `#S * (2 ^ k / N + 1)` have binary value modulo `N` in
 `S`. -/
-private theorem card_filter_ofBits_mod_mem_le {k N : ℕ} (hN : 0 < N) (S : Finset ℕ) :
+theorem card_filter_ofBits_mod_mem_le {k N : ℕ} (hN : 0 < N) (S : Finset ℕ) :
     (Finset.univ.filter fun r : Fin k → Bool => ofBits (List.ofFn r) % N ∈ S).card ≤
       (2 ^ k / N + 1) * S.card := by
   classical
@@ -207,48 +213,78 @@ private theorem card_filter_ofBits_mod_mem_le {k N : ℕ} (hN : 0 < N) (S : Fins
         rw [Nat.count_modEq_card (2 ^ k) hN v]
         split_ifs <;> omega
 
+/-- Among the words of `k` bits, at least `2 ^ k / N` have binary value modulo `N` equal to `v`
+for `v < N`. -/
+theorem card_filter_ofBits_mod_eq_ge {k N v : ℕ} (hN : 0 < N) (hv : v < N) :
+    2 ^ k / N ≤ (Finset.univ.filter fun r : Fin k → Bool => ofBits (List.ofFn r) % N = v).card := by
+  classical
+  have hle : ((Finset.range (2 ^ k)).filter fun x => x ≡ v [MOD N]).card ≤
+      (Finset.univ.filter fun r : Fin k → Bool => ofBits (List.ofFn r) % N = v).card := by
+    refine Finset.card_le_card_of_injOn
+      (fun x => (BitString.equivFin k).symm ⟨x % 2 ^ k, Nat.mod_lt _ (by positivity)⟩)
+      ?_ ?_
+    · intro x hx
+      simp only [Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hx
+      simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq,
+        ofBits_ofFn, Equiv.apply_symm_apply, Nat.mod_eq_of_lt hx.1]
+      rw [Nat.ModEq, Nat.mod_eq_of_lt hv] at hx
+      exact hx.2
+    · intro x hx y hy h
+      simp only [Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hx hy
+      have hval := congrArg Fin.val ((BitString.equivFin k).symm.injective h)
+      simpa [Nat.mod_eq_of_lt hx.1, Nat.mod_eq_of_lt hy.1] using hval
+  calc 2 ^ k / N ≤ (2 ^ k).count (· ≡ v [MOD N]) := by
+        rw [Nat.count_modEq_card (2 ^ k) hN v]
+        split_ifs <;> omega
+    _ = ((Finset.range (2 ^ k)).filter fun x => x ≡ v [MOD N]).card :=
+        Nat.count_eq_card_filter_range _ _
+    _ ≤ _ := hle
+
 private theorem succ_mul_pred_le {Q N : ℕ} (h : N - 1 ≤ Q) : (Q + 1) * (N - 1) ≤ Q * N := by
   rcases N with _ | N
   · simp
   · rw [Nat.add_sub_cancel] at h ⊢
     nlinarith
 
-/-- For an odd composite `n`, at most half of the random words make the verifier reject. -/
-private theorem two_mul_card_reject_le {n : ℕ} (hodd : Odd n) (h1 : 1 < n) (hn : ¬ n.Prime) :
-    2 * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+/-- Given a strong-liar bound `c * |StrongLiars(n)| ≤ φ(n)` for an odd composite `n`, at most
+`2 ^ (2 * n.size) / c` random words pass `passes (n - 1)`. -/
+theorem mul_card_reject_le {c n : ℕ} [NeZero n] (hodd : Odd n) (h1 : 1 < n) (hn : ¬ n.Prime)
+    (hliar : c * (Finset.univ.filter (ZMod.IsStrongLiar n)).card ≤ n.totient) :
+    c * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
       passes (n - 1) (1 + ofBits (List.ofFn r) % (n - 1)) = true).card ≤ 2 ^ (2 * n.size) := by
   classical
-  have : NeZero n := ⟨by omega⟩
-  set N := n - 1 with hNdef
-  have hN : 0 < N := by obtain ⟨k, rfl⟩ := hodd; omega
+  set N := n - 1
+  have hN : 0 < N := by
+    obtain ⟨k, rfl⟩ := hodd
+    omega
   have hnN : N + 1 = n := by omega
-  set S := (Finset.range N).filter fun v => passes N (1 + v) = true with hS
+  set S := (Finset.range N).filter fun v => passes N (1 + v) = true
   have hsub : (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
       passes N (1 + ofBits (List.ofFn r) % N) = true) ⊆
       Finset.univ.filter fun r : Fin (2 * n.size) → Bool => ofBits (List.ofFn r) % N ∈ S := by
     intro r hr
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hS, Finset.mem_range] at hr ⊢
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, S, Finset.mem_range] at hr ⊢
     exact ⟨Nat.mod_lt _ hN, hr⟩
   have hcount := (Finset.card_le_card hsub).trans (card_filter_ofBits_mod_mem_le hN S)
-  -- the residues in `S` give distinct strong liars
-  have hS_le : 2 * S.card ≤ N - 1 := by
+  have hS_le : c * S.card ≤ N - 1 := by
     have hinj : S.card ≤ (Finset.univ.filter (ZMod.IsStrongLiar n)).card := by
       refine Finset.card_le_card_of_injOn (fun v => ((1 + v : ℕ) : ZMod n)) ?_ ?_
       · intro v hv
-        simp only [hS, Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hv
+        simp only [S, Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hv
         simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
         have := (passes_eq_true_iff hN).1 hv.2
         rwa [hnN] at this
       · intro v hv w hw h
-        simp only [hS, Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hv hw
+        simp only [S, Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq] at hv hw
         have h' := (ZMod.natCast_eq_natCast_iff' _ _ _).1 h
         rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h'
         omega
-    have hliar := ZMod.two_mul_card_isStrongLiar_le hodd h1 hn
     have hlt := Nat.totient_lt n h1
     have hne : n.totient ≠ n - 1 := fun h => hn ((Nat.totient_eq_iff_prime (by omega)).1 h)
-    omega
-  -- `2 ^ (2 * size n) ≥ N ^ 2`
+    calc c * S.card ≤ c * (Finset.univ.filter (ZMod.IsStrongLiar n)).card :=
+          Nat.mul_le_mul_left c hinj
+      _ ≤ n.totient := hliar
+      _ ≤ N - 1 := by omega
   have hsq : N * N ≤ 2 ^ (2 * n.size) := by
     have hlt : n < 2 ^ n.size := Nat.lt_size_self n
     rw [two_mul, pow_add]
@@ -256,11 +292,42 @@ private theorem two_mul_card_reject_le {n : ℕ} (hodd : Odd n) (h1 : 1 < n) (hn
   have hQ : N - 1 ≤ 2 ^ (2 * n.size) / N := by
     rw [Nat.le_div_iff_mul_le hN]
     exact (Nat.mul_le_mul_right _ (Nat.sub_le N 1)).trans hsq
-  calc 2 * _ ≤ 2 * ((2 ^ (2 * n.size) / N + 1) * S.card) := Nat.mul_le_mul_left 2 hcount
-    _ = (2 ^ (2 * n.size) / N + 1) * (2 * S.card) := by ring
+  calc c * _ ≤ c * ((2 ^ (2 * n.size) / N + 1) * S.card) := Nat.mul_le_mul_left c hcount
+    _ = (2 ^ (2 * n.size) / N + 1) * (c * S.card) := by ring
     _ ≤ (2 ^ (2 * n.size) / N + 1) * (N - 1) := Nat.mul_le_mul_left _ hS_le
     _ ≤ 2 ^ (2 * n.size) / N * N := succ_mul_pred_le hQ
     _ ≤ 2 ^ (2 * n.size) := Nat.div_mul_le_self _ _
+
+/-- For any non-prime `n`, a `c`-multiplier bound on odd composites extends directly to `verifier`
+(which rejects all words for `n < 2` or even `n > 2`). -/
+theorem mul_card_verifier_false_le {c n : ℕ} (hn : ¬ n.Prime)
+    (hodd_bound : Odd n → 1 < n → c * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+      passes (n - 1) (1 + ofBits (List.ofFn r) % (n - 1)) = true).card ≤ 2 ^ (2 * n.size)) :
+    c * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+      verifier (n, List.ofFn r) = false).card ≤ 2 ^ (2 * n.size) := by
+  by_cases hodd : n < 2 ∨ n % 2 = 0
+  · have hempty : (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+        verifier (n, List.ofFn r) = false) = ∅ := by
+      refine Finset.filter_eq_empty_iff.2 fun r _ => ?_
+      rcases hodd with h | h <;>
+        simp [verifier, h, show n ≠ 2 from fun h2 => hn (h2 ▸ Nat.prime_two)]
+    simp [hempty]
+  · rw [not_or, not_lt] at hodd
+    have heq : (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+        verifier (n, List.ofFn r) = false) =
+        Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+          passes (n - 1) (1 + ofBits (List.ofFn r) % (n - 1)) = true := by
+      refine Finset.filter_congr fun r _ => ?_
+      simp only [verifier, show ¬ n < 2 by omega, hodd.2, ite_false, Bool.not_eq_false']
+    rw [heq]
+    exact hodd_bound (Nat.odd_iff.2 (by omega)) (by omega)
+
+/-- For an odd composite `n`, at most half of the random words make the verifier reject. -/
+private theorem two_mul_card_reject_le {n : ℕ} (hodd : Odd n) (h1 : 1 < n) (hn : ¬ n.Prime) :
+    2 * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
+      passes (n - 1) (1 + ofBits (List.ofFn r) % (n - 1)) = true).card ≤ 2 ^ (2 * n.size) :=
+  have : NeZero n := ⟨by omega⟩
+  mul_card_reject_le hodd h1 hn (ZMod.two_mul_card_isStrongLiar_le hodd h1 hn)
 
 /-- **The Miller–Rabin test** decides the non-primes with one-sided error, reading `2 |n|` random
 bits on the input `n`: `0`, `1` and even composites are always accepted, an odd composite is
@@ -278,23 +345,7 @@ theorem decidesWithOneSidedError :
       (n := 2 * n.size)
     suffices hrej : 2 * (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
         verifier (n, List.ofFn r) = false).card ≤ 2 ^ (2 * n.size) by omega
-    by_cases hodd : n < 2 ∨ n % 2 = 0
-    · have hempty : (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-          verifier (n, List.ofFn r) = false) = ∅ := by
-        refine Finset.filter_eq_empty_iff.2 fun r _ => ?_
-        rcases hodd with h | h <;>
-          simp [verifier, h, show n ≠ 2 from fun h2 => hn (h2 ▸ Nat.prime_two)]
-      simp [hempty]
-    · rw [not_or, not_lt] at hodd
-      have hodd' : Odd n := Nat.odd_iff.2 (by omega)
-      have heq : (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-          verifier (n, List.ofFn r) = false) =
-          Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-            passes (n - 1) (1 + ofBits (List.ofFn r) % (n - 1)) = true := by
-        refine Finset.filter_congr fun r _ => ?_
-        simp only [verifier, show ¬ n < 2 by omega, hodd.2, ite_false, Bool.not_eq_false']
-      rw [heq]
-      exact two_mul_card_reject_le hodd' (by omega) hn
+    exact mul_card_verifier_false_le hn fun hodd' h1 => two_mul_card_reject_le hodd' h1 hn
   · simp only [PromiseProblem.no_ofSet, Set.mem_compl_iff, Set.mem_ofPred_eq, not_not] at hn
     have h1 := hn.one_lt
     rcases hn.eq_two_or_odd with h2 | hodd

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.NumberTheory.Primality.RabinMonier
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -51,11 +52,16 @@ when all of them do.
 
 ## Main results
 
+* `Cslib.Crypto.eval_millerRabinRound_apply`: a round answers `b` with the fraction of coin words
+  on which `Complexity.MillerRabin.verifier` answers `!b`.
 * `Cslib.Crypto.eval_millerRabinTest_true`: `t` rounds all pass with the `t`-th power of the
   probability that one round passes.
 * `Cslib.Crypto.eval_millerRabinTest_of_prime`: a prime always passes.
 * `Cslib.Crypto.eval_millerRabinTest_le_of_not_prime`: a number that is not prime passes `t`
   rounds with probability at most `2⁻ᵗ`.
+* `Cslib.Crypto.eval_millerRabinRound_le_quarter_of_not_prime`,
+  `Cslib.Crypto.eval_millerRabinTest_le_quarter_pow_of_not_prime`: tightened Rabin–Monier error
+  bounds `4⁻¹` per round and `(4 ^ t)⁻¹` for `t` rounds.
 * `Cslib.Crypto.isPPTOn_millerRabinTest`: the test is a strict PPT program in `|n|` and `t`.
 
 ## References
@@ -98,7 +104,7 @@ theorem eval_millerRabinRound (n : ℕ) :
   rfl
 
 /-- A round answers `b` with the fraction of coin words on which the verifier answers `!b`. -/
-private theorem eval_millerRabinRound_apply (n : ℕ) (b : Bool) :
+theorem eval_millerRabinRound_apply (n : ℕ) (b : Bool) :
     ProbComp.eval (millerRabinRound n) b =
       ((Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
           Complexity.MillerRabin.verifier (n, List.ofFn r) = !b).card : ℝ≥0∞) /
@@ -131,13 +137,14 @@ private theorem two_mul_card_verifier_false_le {n : ℕ} (hn : ¬ n.Prime) :
     (V := Complexity.MillerRabin.verifier) (a := n) (n := 2 * n.size)
   omega
 
-/-- A count that is at most half of `2 ^ k` has probability at most `1 / 2` out of `2 ^ k`. -/
-private theorem natCast_div_two_pow_le_inv_two {c k : ℕ} (h : 2 * c ≤ 2 ^ k) :
-    (c : ℝ≥0∞) / 2 ^ k ≤ 2⁻¹ := by
+/-- A count `c` satisfying `d * c ≤ 2 ^ k` has probability at most `d⁻¹` out of `2 ^ k`. -/
+private theorem natCast_div_two_pow_le_inv {d c k : ℕ} (hd0 : (d : ℝ≥0∞) ≠ 0)
+    (hdtop : (d : ℝ≥0∞) ≠ ⊤) (h : d * c ≤ 2 ^ k) :
+    (c : ℝ≥0∞) / 2 ^ k ≤ (d : ℝ≥0∞)⁻¹ := by
   rw [ENNReal.div_le_iff (by simp) (by simp)]
-  calc (c : ℝ≥0∞) = 2⁻¹ * (2 * c) := by
-        rw [← mul_assoc, ENNReal.inv_mul_cancel (by simp) (by simp), one_mul]
-    _ ≤ 2⁻¹ * 2 ^ k := by
+  calc (c : ℝ≥0∞) = (d : ℝ≥0∞)⁻¹ * (d * c) := by
+        rw [← mul_assoc, ENNReal.inv_mul_cancel hd0 hdtop, one_mul]
+    _ ≤ (d : ℝ≥0∞)⁻¹ * 2 ^ k := by
         gcongr
         exact_mod_cast h
 
@@ -156,7 +163,21 @@ pass. -/
 theorem eval_millerRabinRound_le_of_not_prime {n : ℕ} (hn : ¬ n.Prime) :
     ProbComp.eval (millerRabinRound n) true ≤ 2⁻¹ := by
   rw [eval_millerRabinRound_apply, Bool.not_true]
-  exact natCast_div_two_pow_le_inv_two (two_mul_card_verifier_false_le hn)
+  exact natCast_div_two_pow_le_inv (by simp) (by simp) (two_mul_card_verifier_false_le hn)
+
+/-- **Per-round Rabin–Monier soundness:** every non-prime `n` (including `n = 9`, `0`, `1`, and even
+composites) passes a single Miller–Rabin round with probability at most `1 / 4`. -/
+theorem eval_millerRabinRound_le_quarter_of_not_prime {n : ℕ} (hn : ¬ n.Prime) :
+    ProbComp.eval (millerRabinRound n) true ≤ 4⁻¹ := by
+  rw [eval_millerRabinRound_apply, Bool.not_true]
+  refine natCast_div_two_pow_le_inv (by simp) (by simp)
+    (Complexity.MillerRabin.mul_card_verifier_false_le hn fun hodd h1 => ?_)
+  by_cases h9 : n = 9
+  · subst h9
+    decide
+  · have : NeZero n := ⟨by omega⟩
+    exact Complexity.MillerRabin.mul_card_reject_le hodd h1 hn
+      (ZMod.four_mul_card_isStrongLiar_le hodd h1 hn h9)
 
 /-! ### Independent rounds -/
 
@@ -188,6 +209,14 @@ theorem eval_millerRabinTest_le_of_not_prime {n : ℕ} (hn : ¬ n.Prime) (t : �
     ProbComp.eval (millerRabinTest n t) true ≤ (2 ^ t)⁻¹ := by
   rw [eval_millerRabinTest_true, ENNReal.inv_pow]
   exact pow_le_pow_left' (eval_millerRabinRound_le_of_not_prime hn) t
+
+/-- **`t`-round Rabin–Monier soundness** ([Rabin1980], [Monier1980]): every non-prime `n` (including
+`0`, `1`, even composites, and `n = 9`) passes `t` independent rounds with probability at most
+`(4 ^ t)⁻¹`. -/
+theorem eval_millerRabinTest_le_quarter_pow_of_not_prime {n : ℕ} (hn : ¬ n.Prime) (t : ℕ) :
+    ProbComp.eval (millerRabinTest n t) true ≤ (4 ^ t)⁻¹ := by
+  rw [eval_millerRabinTest_true, ENNReal.inv_pow]
+  exact pow_le_pow_left' (eval_millerRabinRound_le_quarter_of_not_prime hn) t
 
 /-! ### Efficiency -/
 
