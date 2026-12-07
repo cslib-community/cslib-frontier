@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.KeepsFrontier
 import CslibFrontier.Tactic.Realize
@@ -13,6 +16,8 @@ client's own step and environment (F3), loop-invariant environment glue computed
 discarded results (F10), query-paid loops whose body queries after a certified call (F4), named
 projections and environment destructuring (F1, `realize … cases`), conditions shared by branches
 (F2), frontier-keeping calls (F5), read-only loops (F9) and cost bounds in framed calls (F11). -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WordRAMRealizeFriction
 

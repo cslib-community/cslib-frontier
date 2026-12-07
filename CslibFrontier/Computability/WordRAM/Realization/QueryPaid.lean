@@ -26,7 +26,7 @@ local `1 ≤ memoryCost` facts for certified sub-calls.
 The rules are original infrastructure over `memoryCost`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.WordRAM.Realization
 
