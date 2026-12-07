@@ -45,6 +45,7 @@ class TreeTests(unittest.TestCase):
         self.root.mkdir()
         self.git("init", "--quiet", "--initial-branch=main")
         self.write("a.txt", "one\n")
+        self.write(".gitignore", "build.out\nbuild/\n.lake/\nscratch/\n")
         self.base0 = self.commit("base")
         self.git("checkout", "--quiet", "-b", "bump")
         self.write("pin.txt", "new pin\n")
@@ -84,15 +85,13 @@ class TreeTests(unittest.TestCase):
     def test_the_tree_is_the_squash_of_the_head_onto_main(self) -> None:
         built = self.prepare(self.base1)
         self.assertEqual({p.name for p in self.tree.iterdir()} - {".git"},
-                         {"a.txt", "b.txt", "pin.txt"})
+                         {".gitignore", "a.txt", "b.txt", "pin.txt"})
         self.assertEqual(self.git("status", "--porcelain", cwd=self.tree), "")
         self.assertEqual(self.git("rev-parse", "HEAD^{tree}", cwd=self.tree), built)
         self.git("merge", "--quiet", "--squash", self.head)
         self.assertEqual(self.git("write-tree"), built)
 
     def test_its_own_tree_is_reset_and_reused_with_build_outputs_kept(self) -> None:
-        (self.root / ".git" / "info").mkdir(exist_ok=True)
-        (self.root / ".git" / "info" / "exclude").write_text("build.out\n")
         self.prepare(self.base0)
         (self.tree / "build.out").write_text("ignored build output\n")
         (self.tree / "a.txt").write_text("edited by a failed check\n")
@@ -134,19 +133,37 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(list(self.root.glob("hook-ran-*")), [])
         self.assertIn("--no-write-fetch-head", self.fetches[0])
 
-    def test_untracked_unignored_files_are_refused_and_ignored_ones_kept(self) -> None:
-        self.git("checkout", "--quiet", "-b", "ignores", self.base1)
-        self.write(".gitignore", "build/\n")
-        ignores = self.commit("ignore build outputs")
-        self.git("checkout", "--quiet", "main")
-        self.prepare(ignores)
+    def test_only_files_the_tree_accounts_for_may_be_present(self) -> None:
+        self.prepare(self.base1)
         (self.tree / "build").mkdir()
         (self.tree / "build" / "out.olean").write_text("cache\n")
-        self.prepare(ignores)  # ignored build outputs are fine
-        (self.tree / "Extra.lean").write_text("-- not in the reported tree\n")
-        self.assertEqual(validate_bump.untracked(self.tree), ["Extra.lean"])
-        with self.assertRaisesRegex(validate_bump.Refused, "neither tracked nor ignored.*Extra"):
-            self.prepare(ignores)
+        (self.tree / ".lake").mkdir()
+        (self.tree / ".lake" / "Cached.lean").write_text("-- a dependency's source\n")
+        self.prepare(self.base1)  # outputs that the tree's own .gitignore ignores are fine
+        self.assertEqual(validate_bump.untracked(self.tree), [])
+        cases = {
+            "an ordinary untracked file": ("Extra.lean", None),
+            "a file hidden by the checkout's info/exclude": ("Hidden.lean", "Hidden.lean\n"),
+            "a Lean source under a path the tree ignores": ("scratch/Sneaky.lean", None),
+        }
+        exclude = self.root / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        for name, (path, rule) in cases.items():
+            with self.subTest(name):
+                exclude.write_text(rule or "")
+                target = self.tree / path
+                target.parent.mkdir(exist_ok=True)
+                target.write_text("-- not in the reported tree\n")
+                self.assertEqual(validate_bump.untracked(self.tree), [path])
+                with self.assertRaisesRegex(validate_bump.Refused, "does not account for"):
+                    self.prepare(self.base1)
+                target.unlink()
+        # A global excludes file is the checkout's too.
+        ignore = pathlib.Path(self.tmp.name) / "global-ignore"
+        ignore.write_text("Global.lean\nnotes.txt\n")
+        self.git("config", "core.excludesFile", str(ignore))
+        (self.tree / "notes.txt").write_text("x\n")
+        self.assertEqual(validate_bump.untracked(self.tree), ["notes.txt"])
 
     def test_local_merge_settings_cannot_turn_a_conflict_into_a_candidate(self) -> None:
         self.git("checkout", "--quiet", "-b", "left", self.base0)
@@ -160,6 +177,12 @@ class TreeTests(unittest.TestCase):
         with self.assertRaisesRegex(validate_bump.Refused, r"text merge: new\.txt"):
             self.prepare(left, right)
         self.git("config", "--unset", "merge.default")
+        external = pathlib.Path(self.tmp.name) / "external-attributes"
+        external.write_text("new.txt merge=union\n")
+        self.git("config", "core.attributesFile", str(external))
+        with self.assertRaisesRegex(validate_bump.Refused, r"text merge: new\.txt"):
+            self.prepare(left, right)
+        self.git("config", "--unset", "core.attributesFile")
         info = self.root / ".git" / "info"
         info.mkdir(exist_ok=True)
         (info / "attributes").write_text("new.txt merge=union\n")

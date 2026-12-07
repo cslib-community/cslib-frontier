@@ -25,9 +25,11 @@ fetch does not touch the checkout's `FETCH_HEAD`.
 The merge is Git's ordinary text merge of exactly those two commits. The custom merge drivers
 that `.gitattributes` names are pinned to it, as GitHub ignores them; the merge settings are
 those of `scripts/check_restack.py`, whatever the checkout configures; replace refs, grafts and
-hooks are off; and a repository whose `info/attributes` sets anything is refused. The tree must
-hold no file that is neither tracked nor ignored, before and after the check, since such a file
-is an input the reported tree lacks. The tree is still a *local candidate*: GitHub computes
+hooks are off; `core.attributesFile` is not read; and a repository whose `info/attributes` sets
+anything is refused. Before and after the check the tree must hold no file that the reported
+tree does not account for: an untracked file counts unless a tracked `.gitignore` ignores it
+(the checkout's own `info/exclude` and `core.excludesFile` are not honoured), and a Lean source
+outside `.lake` counts even then. The tree is still a *local candidate*: GitHub computes
 its own merge when the PR is queued, and only the merge group's build validates what lands.
 
 `--check` (default `scripts/check.sh --base {base}`, with `{base}` replaced by that commit of
@@ -167,11 +169,12 @@ def check_new_tree_place(root: Path, tree: Path) -> None:
 
 def text_merge_config(tree: Path) -> list[str]:
     """`-c` options for an ordinary three-way text merge whatever the checkout configures:
-    `check_restack.MERGE_CONFIG` (which fixes `merge.default=text` among others), and Git's text
-    merge in place of every merge driver the checkout could run."""
+    `check_restack.MERGE_CONFIG` (which fixes `merge.default=text` among others), no external
+    attributes file, and Git's text merge in place of every merge driver the checkout could
+    run."""
     result = run_git("config", "--name-only", "--get-regexp", r"^merge\..*\.driver$", cwd=tree)
     names = {key[len("merge."):-len(".driver")] for key in result.stdout.split()}
-    options = list(cr.MERGE_CONFIG)
+    options = [*cr.MERGE_CONFIG, "-c", f"core.attributesFile={os.devnull}"]
     for name in sorted((names | set(ATTRIBUTE_DRIVERS)) - cr.BUILTIN_DRIVERS):
         options += ["-c", f"merge.{name}.driver={TEXT_MERGE}"]
     if names & cr.BUILTIN_DRIVERS:
@@ -181,11 +184,23 @@ def text_merge_config(tree: Path) -> list[str]:
     return options
 
 
+# Where the build keeps its outputs; a Lean file there is no source.
+CACHE_DIRECTORY = ".lake"
+
+
 def untracked(tree: Path) -> list[str]:
-    """Files in `tree` that are neither tracked nor ignored. Ignored build outputs are not
-    listed; anything else is an input that the reported tree does not contain."""
-    listing = git("ls-files", "--others", "--exclude-standard", cwd=tree)
-    return listing.splitlines()
+    """Files in `tree` that the reported tree does not account for.
+
+    A file counts unless a tracked `.gitignore` of the tree ignores it: the rules of
+    `info/exclude` and `core.excludesFile` belong to the checkout, not to the tree, and are not
+    honoured. A Lean source outside the build's cache directory counts even when a tracked rule
+    ignores it, since the build could read it."""
+    local = ("-c", f"core.excludesFile={os.devnull}")
+    plain = git(*local, "ls-files", "--others", "--exclude-per-directory=.gitignore", cwd=tree)
+    hidden = git(*local, "ls-files", "--others", "--ignored",
+                 "--exclude-per-directory=.gitignore", "--", ":(glob)**/*.lean",
+                 f":(exclude){CACHE_DIRECTORY}", cwd=tree)
+    return sorted(set(plain.splitlines()) | set(hidden.splitlines()))
 
 
 def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, base: str,
@@ -230,8 +245,9 @@ def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, bas
     if parents != ([base] if contained else [base, sha]):
         raise GhError("the local merge commit does not have the two named commits as parents")
     if extra := untracked(tree):
-        raise Refused(f"{tree} holds files that are neither tracked nor ignored, which the "
-                      f"check would read but the reported tree does not contain: "
+        raise Refused(f"{tree} holds files that the reported tree does not account for "
+                      "(untracked, or ignored only by a rule of this checkout, or Lean sources "
+                      "under an ignored path), which the check could read: "
                       f"{', '.join(extra[:5])}{' ...' if len(extra) > 5 else ''}; remove them")
     return git("rev-parse", "HEAD", cwd=tree), git("rev-parse", "HEAD^{tree}", cwd=tree)
 
