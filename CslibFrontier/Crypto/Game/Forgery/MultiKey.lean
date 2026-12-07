@@ -24,6 +24,7 @@ import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The multi-key MAC verification game
@@ -545,8 +546,7 @@ theorem multiKeyVqForgeExperiment_eq_mul_singleDyadic {K M Tag : Type} [Inhabite
     simp only [multiKeyVqToSingleDyadicForger, vqForgeExperimentWithFreshness, pmf_norm,
       ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
       ProbComp.eval_sampleDyadicIndex]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun guess => ?_)
+    pmf_swap with guess
     by_cases valid : guess.val < count + 1
     · have heq : (fun winner => decide (winner.map padded = some guess)) =
           fun winner => decide (winner = some (⟨guess.val, valid⟩ : Fin (count + 1))) := by
