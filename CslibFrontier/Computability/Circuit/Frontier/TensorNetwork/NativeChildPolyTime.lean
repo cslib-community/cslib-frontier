@@ -8,19 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
@@ -129,12 +118,10 @@ private theorem test_polyTime (sel : ℕ × ℕ → ℕ)
     ComputableInPolyTime (fun p : δ × ℕ =>
       decide ((groups p.1).getD (sel ((ends p.1).getD p.2 (0, 0))) 0 = g p.1))
       (encProd encIn encUnary) encBool := by
-  have hentry : ComputableInPolyTime (fun p : δ × ℕ => (ends p.1).getD p.2 (0, 0))
-      (encProd encIn encUnary) (encProd encNat encNat) := by fun_prop
-  exact ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.listGetD_binary 0 (hgroups.comp (ComputableInPolyTime.fst _ _))
-      (hsel.comp hentry))
-    (hg.comp (ComputableInPolyTime.fst _ _))
+  have hval : ComputableInPolyTime (fun p : δ × ℕ =>
+      (groups p.1).getD (sel ((ends p.1).getD p.2 (0, 0))) 0) (encProd encIn encUnary) encNat :=
+    ComputableInPolyTime.listGetD_binary 0 (by realize_ppt) (by realize_ppt)
+  realize_ppt
 
 /-- **The ports of a group are polynomial-time.** -/
 theorem computableInPolyTime_portEdges (sel : ℕ × ℕ → ℕ)
@@ -143,11 +130,9 @@ theorem computableInPolyTime_portEdges (sel : ℕ × ℕ → ℕ)
     (hg : ComputableInPolyTime g encIn encNat)
     (hends : ComputableInPolyTime ends encIn encEdgeEnds) :
     ComputableInPolyTime (fun x => portEdges (groups x) (g x) (ends x) sel) encIn
-      (encList encUnary) :=
-  ComputableInPolyTime.filterWithInput
-    (test := fun x e => decide ((groups x).getD (sel ((ends x).getD e (0, 0))) 0 = g x))
-    (ComputableInPolyTime.range.comp ((ComputableInPolyTime.length_list _).comp hends))
-    (test_polyTime sel hsel hgroups hg hends)
+      (encList encUnary) := by
+  have := test_polyTime sel hsel hgroups hg hends
+  realize_ppt [portEdges]
 
 /-- **The rank of a port is polynomial-time**, with the port in binary. -/
 theorem computableInPolyTime_portRank (sel : ℕ × ℕ → ℕ)
@@ -157,20 +142,18 @@ theorem computableInPolyTime_portRank (sel : ℕ × ℕ → ℕ)
     (hends : ComputableInPolyTime ends encIn encEdgeEnds)
     {e : δ → ℕ} (he : ComputableInPolyTime e encIn encNat) :
     ComputableInPolyTime (fun x => portRank (groups x) (g x) (ends x) sel (e x)) encIn encNat := by
-  have hlen : ComputableInPolyTime (fun x => (ends x).length) encIn encUnary := by fun_prop
+  have hrange : ComputableInPolyTime (fun x => List.range (min (ends x).length (e x)))
+      encIn (encList encUnary) := by realize_ppt
   have hcount := ComputableInPolyTime.countPWithInput
     (test := fun x e' => decide ((groups x).getD (sel ((ends x).getD e' (0, 0))) 0 = g x))
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.binary_min_unary' hlen he))
-    (test_polyTime sel hsel hgroups hg hends)
-  have hdefault : ComputableInPolyTime (fun x => decide ((groups x).getD (sel (0, 0)) 0 = g x))
-      encIn encBool := by fun_prop
-  have hextra : ComputableInPolyTime (fun x =>
-      (e x - (ends x).length) * (if decide ((groups x).getD (sel (0, 0)) 0 = g x) then 1 else 0))
-      encIn encNat := by fun_prop
-  refine (ComputableInPolyTime.binary_add.comp
-    ((ComputableInPolyTime.unary_to_binary.comp hcount).prod hextra)).of_enc_eq fun x => ?_
-  rw [portRank_eq_countP]
-  simp only [decide_eq_true_eq, Function.comp_apply]
+    hrange (test_polyTime sel hsel hgroups hg hends)
+  have hres : ComputableInPolyTime (fun x =>
+      (List.range (min (ends x).length (e x))).countP
+          (fun e' => decide ((groups x).getD (sel ((ends x).getD e' (0, 0))) 0 = g x)) +
+        (e x - (ends x).length) * (if (groups x).getD (sel (0, 0)) 0 = g x then 1 else 0))
+      encIn encNat := by
+    realize_ppt
+  exact hres.of_enc_eq fun x => congrArg encNat (portRank_eq_countP _ _ _ _ _)
 
 /-- **The child edge of a port is polynomial-time**, with the vertex and the port in binary. -/
 theorem computableInPolyTime_childEdgeOf {r v e : δ → ℕ}
@@ -181,15 +164,10 @@ theorem computableInPolyTime_childEdgeOf {r v e : δ → ℕ}
     (hv : ComputableInPolyTime v encIn encNat) (he : ComputableInPolyTime e encIn encNat) :
     ComputableInPolyTime (fun x => childEdgeOf (r x) (groups x) (g x) (ends x) (v x) (e x))
       encIn encNat := by
-  have hR : ComputableInPolyTime (fun x => (portEdges (groups x) (g x) (ends x) Prod.fst).length)
-      encIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.length_list _).comp
-      (computableInPolyTime_portEdges Prod.fst (ComputableInPolyTime.fst _ _) hgroups hg hends))
-  refine (ComputableInPolyTime.ite (ComputableInPolyTime.binary_lt' hv hr)
-    (computableInPolyTime_portRank Prod.fst (ComputableInPolyTime.fst _ _) hgroups hg hends he)
-    (ComputableInPolyTime.binary_add.comp (hR.prod (computableInPolyTime_portRank Prod.snd
-      (ComputableInPolyTime.snd _ _) hgroups hg hends he)))).of_enc_eq fun x => ?_
-  simp only [childEdgeOf, decide_eq_true_eq, Function.comp_apply]
+  have := computableInPolyTime_portEdges Prod.fst (by realize_ppt) hgroups hg hends
+  have := computableInPolyTime_portRank Prod.fst (by realize_ppt) hgroups hg hends he
+  have := computableInPolyTime_portRank Prod.snd (by realize_ppt) hgroups hg hends he
+  realize_ppt [childEdgeOf]
 
 /-- **The parent edge of a child edge is polynomial-time**, with the child edge in binary and the
 parent edge in unary. -/
@@ -200,18 +178,14 @@ theorem computableInPolyTime_parentEdge {j : δ → ℕ}
     (hj : ComputableInPolyTime j encIn encNat) :
     ComputableInPolyTime (fun x => parentEdge (groups x) (g x) (ends x) (j x)) encIn
       encUnary := by
-  have hfst := computableInPolyTime_portEdges Prod.fst (ComputableInPolyTime.fst _ _) hgroups hg
-    hends
-  have hsnd := computableInPolyTime_portEdges Prod.snd (ComputableInPolyTime.snd _ _) hgroups hg
-    hends
-  have hR : ComputableInPolyTime (fun x => (portEdges (groups x) (g x) (ends x) Prod.fst).length)
-      encIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp ((ComputableInPolyTime.length_list _).comp hfst)
-  refine (ComputableInPolyTime.ite (ComputableInPolyTime.binary_lt' hj hR)
-    (ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hfst hj)
-    (ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hsnd
-      (ComputableInPolyTime.binary_sub' hj hR))).of_enc_eq fun x => ?_
-  simp only [parentEdge, decide_eq_true_eq]
+  have hfst := computableInPolyTime_portEdges Prod.fst (by realize_ppt) hgroups hg hends
+  have hsnd := computableInPolyTime_portEdges Prod.snd (by realize_ppt) hgroups hg hends
+  have hget1 := ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hfst hj
+  have hdiff : ComputableInPolyTime
+      (fun x => j x - (portEdges (groups x) (g x) (ends x) Prod.fst).length) encIn encNat := by
+    realize_ppt
+  have hget2 := ComputableInPolyTime.listGetD_binary (encA := encUnary) 0 hsnd hdiff
+  realize_ppt [parentEdge]
 
 /-- **The groups of the vertices are polynomial-time.** -/
 theorem computableInPolyTime_groupsOf {r i k : δ → ℕ}
@@ -222,42 +196,20 @@ theorem computableInPolyTime_groupsOf {r i k : δ → ℕ}
       (encProd (encList (encList encNat)) (encList (encList encNat)))) :
     ComputableInPolyTime (fun x => groupsOf (r x) (i x) (k x) (words x)) encIn
       (encList encNat) := by
-  let e := encProd encIn encUnary
-  have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e encIn := ComputableInPolyTime.fst _ _
-  have hv : ComputableInPolyTime (fun p : δ × ℕ => p.2) e encNat := by fun_prop
-  have hw₂ := (hwords.comp hx).snd'
-  have hrow : ComputableInPolyTime (fun p : δ × ℕ =>
-      (((words p.1).1.getD p.2 []).getD (i p.1) 0)) e encNat := by fun_prop
+  have hcolRow : ComputableInPolyTime (fun p : δ × ℕ => (words p.1).2.getD (p.2 - r p.1) [])
+      (encProd encIn encUnary) (encList encNat) :=
+    ComputableInPolyTime.listGetD_binary (encA := encList encNat) [] (by realize_ppt)
+      (by realize_ppt)
   have hcol : ComputableInPolyTime (fun p : δ × ℕ =>
-      (((words p.1).2.getD (p.2 - r p.1) []).getD (i p.1) 0)) e encNat :=
-    (ComputableInPolyTime.listGetD (encA := encNat) (encL := encList encNat) 0).comp
-      ((ComputableInPolyTime.listGetD_binary (encA := encList encNat) [] hw₂
-        (ComputableInPolyTime.binary_sub' hv (hr.comp hx))).prod (hi.comp hx))
-  have h := ComputableInPolyTime.mapWithInput
-    (f := fun x v => if decide (v < r x) then ((words x).1.getD v []).getD (i x) 0
-      else ((words x).2.getD (v - r x) []).getD (i x) 0)
-    (ComputableInPolyTime.range.comp hk)
-    (ComputableInPolyTime.ite (ComputableInPolyTime.binary_lt' hv (hr.comp hx)) hrow hcol)
-  refine h.of_enc_eq fun x => ?_
-  simp only [groupsOf, decide_eq_true_eq, Function.comp_apply]
-
-/-- Taking a unary number of elements of a list. -/
-private theorem listTake {α : Type} {encA : α ↪ List Bool} {l : δ → List α} {n : δ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encA))
-    (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun x => (l x).take (n x)) encIn (encList encA) := by
-  fun_prop
+      ((words p.1).2.getD (p.2 - r p.1) []).getD (i p.1) 0) (encProd encIn encUnary) encNat := by
+    realize_ppt
+  realize_ppt [groupsOf]
 
 /-- Counting a group among the groups, in binary. -/
 private theorem count_polyTime (hgroups : ComputableInPolyTime groups encIn (encList encNat))
     (hg : ComputableInPolyTime g encIn encNat) :
     ComputableInPolyTime (fun x => (groups x).count (g x)) encIn encNat := by
-  have h := ComputableInPolyTime.countPWithInput (test := fun x v => decide (v = g x)) hgroups
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
-      (hg.comp (ComputableInPolyTime.fst _ _)))
-  refine (ComputableInPolyTime.unary_to_binary.comp h).of_enc_eq fun x => ?_
-  rw [List.count]
-  congr 2
+  realize_ppt
 
 /-- **The retained vertices**: the vertices of group `g` with their renumbered ports. -/
 private theorem retained_polyTime {r : δ → ℕ} {V : δ → List (List ℕ × VertexDesc T)}
@@ -271,25 +223,12 @@ private theorem retained_polyTime {r : δ → ℕ} {V : δ → List (List ℕ ×
         (((V x).getD v defaultVertex).1.map (childEdgeOf (r x) (groups x) (g x) (ends x) v),
           ((V x).getD v defaultVertex).2))
       encIn (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
-  let e₁ := encProd encIn encUnary
-  have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e₁ encIn := ComputableInPolyTime.fst _ _
-  have hy : ComputableInPolyTime (fun p : δ × ℕ => p.2) e₁ encUnary := by fun_prop
-  have hfilter : ComputableInPolyTime (fun x => (List.range (V x).length).filter
-      fun v => decide ((groups x).getD v 0 = g x)) encIn (encList encUnary) := by fun_prop
-  have hvtx : ComputableInPolyTime (fun p : δ × ℕ => (V p.1).getD p.2 defaultVertex) e₁
-      (encProd (encList encNat) (VertexDesc.enc encT)) := by fun_prop
   have hce : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
       childEdgeOf (r q.1.1) (groups q.1.1) (g q.1.1) (ends q.1.1) q.1.2 q.2)
-      (encProd e₁ encNat) encNat :=
-    computableInPolyTime_childEdgeOf
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have hports : ComputableInPolyTime (fun p : δ × ℕ =>
-      ((V p.1).getD p.2 defaultVertex).1.map (childEdgeOf (r p.1) (groups p.1) (g p.1)
-        (ends p.1) p.2)) e₁ (encList encNat) := by fun_prop
-  exact ComputableInPolyTime.mapWithInput
-    (f := fun x v => (((V x).getD v defaultVertex).1.map
-        (childEdgeOf (r x) (groups x) (g x) (ends x) v), ((V x).getD v defaultVertex).2))
-    hfilter (hports.prod ((ComputableInPolyTime.snd _ _).comp hvtx))
+      (encProd (encProd encIn encUnary) encNat) encNat :=
+    computableInPolyTime_childEdgeOf (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt
 
 variable {fl ζ β : δ → List ℕ} {a i pt r : δ → ℕ} {t : δ → ℤ}
   {D : δ → DescribedNetwork (VertexDesc T)}
@@ -307,20 +246,12 @@ private theorem packetCtx_polyTime (hfl : ComputableInPolyTime fl encIn (encList
     ComputableInPolyTime (fun p : δ × ℕ =>
       packetCtx (fl p.1) (a p.1) (i p.1) (pt p.1) (t p.1) (ζ p.1) (g p.1) p.2)
       (encProd encIn encUnary) PacketCtx.enc := by
-  let e₁ := encProd encIn encUnary
-  have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e₁ encIn := ComputableInPolyTime.fst _ _
   have hsym : ComputableInPolyTime (fun p : δ × ℕ =>
-      PacketPacking.packetSymbols (a p.1) 64 p.2 (i p.1)) e₁ (encProd encNat encNat) :=
-    PacketPacking.computableInPolyTime_packetSymbols (ha.comp hx) (ComputableInPolyTime.const 64)
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)) (hi.comp hx)
-  have hs₁ := hsym.fst'
-  have hs₂ := hsym.snd'
-  exact PacketCtx.mk_polyTime (hpt.comp hx) (hfl.comp hx) (ha.comp hx) (hL.comp hx)
-    (hi.comp hx) (hT.comp hx) (ht.comp hx) (hpt.comp hx)
-    (ComputableInPolyTime.decide_eq' hs₁ (hg.comp hx))
-    (ComputableInPolyTime.decide_eq' hs₂ (hg.comp hx))
-    (ComputableInPolyTime.decide_not (ComputableInPolyTime.decide_eq' hs₁ hs₂))
-    (ComputableInPolyTime.const []) (hζ.comp hx)
+      PacketPacking.packetSymbols (a p.1) 64 p.2 (i p.1)) (encProd encIn encUnary)
+      (encProd encNat encNat) :=
+    PacketPacking.computableInPolyTime_packetSymbols (by realize_ppt) (.const 64)
+      (by realize_ppt) (by realize_ppt)
+  realize_ppt [packetCtx]
 
 /-- **The packet vertices**: one per packet, with its ports, their tags, its context and its slice
 of the exponents. -/
@@ -349,60 +280,43 @@ private theorem packetVertices_polyTime {P : δ → ℕ} {cedges : δ → List (
           betaSlice (i x) (pt x) (β x) q) : VertexDesc T)))
       encIn (encList (encProd (encList encNat) (VertexDesc.enc encT))) := by
   let e₁ := encProd encIn encUnary
-  have hx : ComputableInPolyTime (fun p : δ × ℕ => p.1) e₁ encIn := ComputableInPolyTime.fst _ _
-  have hy : ComputableInPolyTime (fun p : δ × ℕ => p.2) e₁ encUnary := by fun_prop
-  -- The ports.
   have hpq : ComputableInPolyTime (fun p : δ × ℕ =>
-      childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)) e₁ (encList encUnary) :=
-    computableInPolyTime_childPorts.comp ((hcedges.comp hx).prod
-      (ComputableInPolyTime.binary_add.comp (((count_polyTime hgroups hg).comp hx).prod
-        (ComputableInPolyTime.unary_to_binary.comp hy))))
+      childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)) e₁ (encList encUnary) := by
+    have := computableInPolyTime_childPorts
+    realize_ppt
   have hpqb : ComputableInPolyTime (fun p : δ × ℕ =>
       childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)) e₁ (encList encNat) :=
     hpq.reencodeList .unary_to_binary
-  -- The tags of the ports.
-  have hR : ComputableInPolyTime (fun x => (portEdges (groups x) (g x) (ends x) Prod.fst).length)
-      encIn encUnary :=
-    (ComputableInPolyTime.length_list _).comp (computableInPolyTime_portEdges Prod.fst
-      (ComputableInPolyTime.fst _ _) hgroups hg hends)
-  have hxu : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ => q.1.1) (encProd e₁ encUnary) encIn :=
-    hx.comp (ComputableInPolyTime.fst _ _)
+  have hctx := packetCtx_polyTime hfl ha hL hi hT hpt ht hζ hg
   have hpe : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
       parentEdge (groups q.1.1) (g q.1.1) (ends q.1.1) q.2) (encProd e₁ encUnary) encUnary :=
-    computableInPolyTime_parentEdge (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have htag : ComputableInPolyTime (fun q : (δ × ℕ) × ℕ =>
-      (decide (q.2 < (portEdges (groups q.1.1) (g q.1.1) (ends q.1.1) Prod.fst).length),
-        ((place q.1.1).getD (parentEdge (groups q.1.1) (g q.1.1) (ends q.1.1) q.2) (0, 0)).2))
-      (encProd e₁ encUnary) (encProd encBool encNat) :=
-    (ComputableInPolyTime.unary_lt' (ComputableInPolyTime.snd _ _) (hR.comp hxu)).prod
-      ((ComputableInPolyTime.snd _ _).comp
-        ((ComputableInPolyTime.listGetD (encA := encProd encNat encNat)
-          (encL := encList (encProd encNat encNat)) (0, 0)).comp ((hplace.comp hxu).prod hpe)))
-  have htags := ComputableInPolyTime.mapWithInput
-    (f := fun p j => (decide (j < (portEdges (groups p.1) (g p.1) (ends p.1) Prod.fst).length),
-        ((place p.1).getD (parentEdge (groups p.1) (g p.1) (ends p.1) j) (0, 0)).2)) hpq htag
-  -- The exponents.
-  have hTp := ComputableInPolyTime.unary_mul' hT hpt
-  have hdrop : ComputableInPolyTime (fun p : δ × ℕ =>
-      (β p.1).drop (p.2 * (2 ^ (i p.1 + 1) * pt p.1))) e₁ (encList encUnary) :=
-    (ComputableInPolyTime.dropUnary (encA := encUnary) (encL := encList encUnary)).comp
-      ((hβ.comp hx).prod (ComputableInPolyTime.unary_mul' hy (hTp.comp hx)))
-  have hslice : ComputableInPolyTime (fun p : δ × ℕ => betaSlice (i p.1) (pt p.1) (β p.1) p.2)
-      e₁ (encList encUnary) := listTake hdrop (hTp.comp hx)
-  have hpacket := hpqb.prod ((ComputableInPolyTime.sumInr (encList encNat) encPacketDesc).comp
-    ((packetCtx_polyTime hfl ha hL hi hT hpt ht hζ hg).prod (htags.prod hslice)))
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hP)
-    (hpacket.of_enc_eq fun _ => rfl)
+    computableInPolyTime_parentEdge (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt)
+  have hR := computableInPolyTime_portEdges Prod.fst (by realize_ppt) hgroups hg hends
+  have htags : ComputableInPolyTime (fun p : δ × ℕ =>
+      (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)).map fun j =>
+        (decide (j < (portEdges (groups p.1) (g p.1) (ends p.1) Prod.fst).length),
+          ((place p.1).getD (parentEdge (groups p.1) (g p.1) (ends p.1) j) (0, 0)).2))
+      e₁ (encList (encProd encBool encNat)) :=
+    ComputableInPolyTime.mapWithInput hpq (by realize_ppt)
+  have hpacket : ComputableInPolyTime (fun p : δ × ℕ =>
+      (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2),
+        (Sum.inr (packetCtx (fl p.1) (a p.1) (i p.1) (pt p.1) (t p.1) (ζ p.1) (g p.1) p.2,
+          (childPorts (cedges p.1) ((groups p.1).count (g p.1) + p.2)).map fun j =>
+            (decide (j < (portEdges (groups p.1) (g p.1) (ends p.1) Prod.fst).length),
+              ((place p.1).getD (parentEdge (groups p.1) (g p.1) (ends p.1) j) (0, 0)).2),
+          betaSlice (i p.1) (pt p.1) (β p.1) p.2) : VertexDesc T)))
+      e₁ (encProd (encList encNat) (VertexDesc.enc encT)) := by
+    realize_ppt [betaSlice, VertexDesc.enc]
+  exact ComputableInPolyTime.mapWithInput (by realize_ppt) hpacket
 
 /-- The parts of a native packing. -/
 private theorem packing_parts (hpk : ComputableInPolyTime pk encIn PacketPacking.encNativePacking) :
     ComputableInPolyTime (fun x => (pk x).1) encIn
         (encProd (encList (encList encNat)) (encList (encList encNat))) ∧
-      ComputableInPolyTime (fun x => (pk x).2.2) encIn (encList (encProd encNat encNat)) := by
-  have hpk' : ComputableInPolyTime pk encIn
-      (encProd (encProd (encList (encList encNat)) (encList (encList encNat)))
-        (encProd encNat (encList (encProd encNat encNat)))) := hpk
-  exact ⟨hpk'.fst', hpk'.snd'.snd'⟩
+      ComputableInPolyTime (fun x => (pk x).2.2) encIn (encList (encProd encNat encNat)) :=
+  ⟨by unfold PacketPacking.encNativePacking at hpk; realize_ppt,
+    by unfold PacketPacking.encNativePacking at hpk; realize_ppt⟩
 
 /-- **The number of rows of the native child is polynomial-time.** -/
 theorem computableInPolyTime_childRows (hr : ComputableInPolyTime r encIn encNat)
@@ -411,8 +325,10 @@ theorem computableInPolyTime_childRows (hr : ComputableInPolyTime r encIn encNat
     (hpk : ComputableInPolyTime pk encIn PacketPacking.encNativePacking)
     (hg : ComputableInPolyTime g encIn encNat) :
     ComputableInPolyTime (fun x => childRows (r x) (i x) (D x) (pk x) (g x)) encIn encNat :=
-  count_polyTime (computableInPolyTime_groupsOf hr hi ((ComputableInPolyTime.length_list _).comp
-    (DescribedNetwork.vertices_polyTime.comp hD)) (packing_parts hpk).1) hg
+  count_polyTime (computableInPolyTime_groupsOf hr hi
+    (show ComputableInPolyTime (fun x => (D x).vertices.length) encIn encUnary by
+      have := DescribedNetwork.vertices_polyTime (encT := VertexDesc.enc encT); realize_ppt)
+    (packing_parts hpk).1) hg
 
 /-- **The native child is polynomial-time.** The counts `a`, `i` and `p_t` are unary, the node
 `t` is in binary sign-magnitude form, the lists `fl` and `ζ`, the number of rows `r` and the group
@@ -438,14 +354,14 @@ theorem computableInPolyTime_nativeChild (hfl : ComputableInPolyTime fl encIn (e
   obtain ⟨hwords, hplace⟩ := packing_parts hpk
   have hV := DescribedNetwork.vertices_polyTime.comp hD
   have hends := (DescribedNetwork.computableInPolyTime_edgeEnds (VertexDesc.enc encT)).comp hD
-  have hgroups := computableInPolyTime_groupsOf hr hi
-    ((ComputableInPolyTime.length_list _).comp hV) hwords
-  have hpackets : ComputableInPolyTime (fun x => (pk x).2.2.map Prod.fst) encIn
-      (encList encNat) := by fun_prop
+  have hlenV : ComputableInPolyTime (fun x => (D x).vertices.length) encIn encUnary := by
+    realize_ppt
+  have hgroups := computableInPolyTime_groupsOf hr hi hlenV hwords
   have hcedges : ComputableInPolyTime (fun x =>
       childEdgeList (groupsOf (r x) (i x) (D x).vertices.length (pk x).1) (g x) (D x).edgeEnds
-        ((pk x).2.2.map Prod.fst)) encIn (encList (encProd encNat encNat)) :=
-    computableInPolyTime_childEdgeList.comp ((hgroups.prod hg).prod (hends.prod hpackets))
+        ((pk x).2.2.map Prod.fst)) encIn (encList (encProd encNat encNat)) := by
+    have := computableInPolyTime_childEdgeList
+    realize_ppt
   have hpair := ((ComputableInPolyTime.length_list _).comp hcedges).prod
     (ComputableInPolyTime.listAppend' (retained_polyTime hr hV hgroups hg hends)
       (packetVertices_polyTime hfl ha hL hi hT hpt ht hζ hβ hg hgroups hends hP hcedges hplace))

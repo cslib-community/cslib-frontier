@@ -14,16 +14,13 @@ import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -476,39 +473,29 @@ private theorem orExpandCodeFromRaw_eq (ℓ : ℕ) (c : Σ n, Circuit Unbounded.
 
 section OrExpandPolyTime
 
+open ComputableInPolyTime in
 private theorem computableInPolyTime_orExpandWire :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => orExpandWire q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encNat)
       encNat := by
-  let encP := encProd (encProd encUnary encUnary) (encProd encUnary encUnary)
-  let encQ := encProd encP encNat
-  have hp := ComputableInPolyTime.fst encP encNat
-  have hn' := hp.fst'.fst'
-  have hn := hp.fst'.snd'
-  have hs := hp.snd'.fst'
-  have ha := hp.snd'.snd'
-  have hw := ComputableInPolyTime.snd encP encNat
-  have hn'B := ComputableInPolyTime.unary_to_binary.comp hn'
-  have hnB := ComputableInPolyTime.unary_to_binary.comp hn
-  have hlt1 := ComputableInPolyTime.binary_lt' hw hn'B
-  have hlt2 := ComputableInPolyTime.binary_lt' hw hnB
-  have hdiffU := binary_min_unary_left' (ComputableInPolyTime.binary_sub' hw hn'B) hn
-  have hbit := ComputableInPolyTime.unary_testBit' ha hdiffU
-  have hconst := ComputableInPolyTime.ite hbit
-    (ComputableInPolyTime.binary_add' hn'B (ComputableInPolyTime.const 1)) hn'B
-  have hbaseU : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => q.1.1.1 + (2 + q.1.2.2 * q.1.2.1))
-      encQ encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      (hn'.prod (ComputableInPolyTime.unary_add.comp
-        ((ComputableInPolyTime.const 2).prod (ComputableInPolyTime.unary_mul.comp (ha.prod hs)))))
-  have hshifted := ComputableInPolyTime.binary_add'
-    (ComputableInPolyTime.unary_to_binary.comp hbaseU)
-    (ComputableInPolyTime.binary_sub' hw hnB)
-  exact (ComputableInPolyTime.ite hlt1 hw (ComputableInPolyTime.ite hlt2 hconst hshifted)).of_enc_eq
-    fun q => congrArg encNat
-      (by unfold orExpandWire; simp only [Function.comp_apply, decide_eq_true_eq])
+  unfold orExpandWire
+  let encCtx := encProd (encProd encUnary encUnary) (encProd encUnary encUnary)
+  have h1 := (fst encCtx encNat).fst'
+  have h2 := (fst encCtx encNat).snd'
+  have hn'U := h1.fst'
+  have hnU := h1.snd'
+  have hn' := unary_to_binary.comp hn'U
+  have hn := unary_to_binary.comp hnU
+  have hs := unary_to_binary.comp h2.fst'
+  have haU := h2.snd'
+  have ha := unary_to_binary.comp haU
+  have hw := snd encCtx encNat
+  have hbit := unary_testBit' haU (binary_min_unary_left' (binary_sub' hw hn') hnU)
+  exact ite_decide (binary_lt' hw hn') hw
+    (ite_decide (binary_lt' hw hn) (ite' hbit (binary_add' hn' (const 1)) hn')
+      (binary_add' (binary_add' hn' (binary_add' (const 2) (binary_mul' ha hs)))
+        (binary_sub' hw hn)))
 
 private abbrev RawCirc := ℕ × (List (Unbounded.ExtOp × List ℕ) × List ℕ)
 
@@ -518,135 +505,18 @@ private abbrev encRawCirc : RawCirc ↪ List Bool :=
 private theorem computableInPolyTime_orExpandCodeFromRaw :
     ComputableInPolyTime orExpandCodeFromRaw
       (encProd encRawCirc (encProd encUnary encUnary)) encRawCirc := by
-  let encP := encProd encRawCirc (encProd encUnary encUnary)
-  let encG := Circuit.encGate Unbounded.encExtOp
-  have hc := ComputableInPolyTime.fst encRawCirc (encProd encUnary encUnary)
-  have hk := (ComputableInPolyTime.snd encRawCirc (encProd encUnary encUnary)).fst'
-  have hN := (ComputableInPolyTime.snd encRawCirc (encProd encUnary encUnary)).snd'
-  have hn := hc.fst'
-  have hgatesRaw := hc.snd'.fst'
-  have houtsRaw := hc.snd'.snd'
-  have hs : ComputableInPolyTime (fun p : RawCirc × (ℕ × ℕ) => p.1.2.1.length) encP encUnary :=
-    (ComputableInPolyTime.length_list encG).comp hgatesRaw
-  have hout0 : ComputableInPolyTime (fun p : RawCirc × (ℕ × ℕ) => p.1.2.2.getD 0 0) encP encNat :=
-    ComputableInPolyTime.listGetDWithInput houtsRaw (ComputableInPolyTime.const 0) 0
-  have hn' : ComputableInPolyTime (fun p : RawCirc × (ℕ × ℕ) => p.1.1 - p.2.1) encP encUnary :=
-    ComputableInPolyTime.unary_sub.comp (hn.prod hk)
-  have hrangeN := ComputableInPolyTime.range.comp hN
-  have hbodyRow : ComputableInPolyTime
-      (fun q : (RawCirc × (ℕ × ℕ)) × ℕ =>
-        q.1.1.2.1.map fun g =>
-          (g.1, g.2.map (orExpandWire (q.1.1.1 - q.1.2.1) q.1.1.1 q.1.1.2.1.length q.2)))
-      (encProd encP encUnary) (encList encG) := by
-    let encQ := encProd encP encUnary
-    have hq1 := ComputableInPolyTime.fst encP encUnary
-    have ha := ComputableInPolyTime.snd encP encUnary
-    have hgateMap : ComputableInPolyTime
-        (fun r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ) =>
-          (r.2.1, r.2.2.map
-            (orExpandWire (r.1.1.1.1 - r.1.1.2.1) r.1.1.1.1 r.1.1.1.2.1.length r.1.2)))
-        (encProd encQ encG) encG := by
-      let encR := encProd encQ encG
-      have hr1 := ComputableInPolyTime.fst encQ encG
-      have hr2 := ComputableInPolyTime.snd encQ encG
-      have hop := hr2.fst'
-      have hws : ComputableInPolyTime
-          (fun r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ) =>
-            r.2.2.map
-              (orExpandWire (r.1.1.1.1 - r.1.1.2.1) r.1.1.1.1 r.1.1.1.2.1.length r.1.2))
-          encR (encList encNat) := by
-        have hpar : ComputableInPolyTime
-            (fun r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ) =>
-              ((r.1.1.1.1 - r.1.1.2.1, r.1.1.1.1), (r.1.1.1.2.1.length, r.1.2)))
-            encR (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) :=
-          ((hn'.comp (hq1.comp hr1)).prod (hn.comp (hq1.comp hr1))).prod
-            ((hs.comp (hq1.comp hr1)).prod (ha.comp hr1))
-        exact ComputableInPolyTime.mapWithInput
-          (f := fun (r : ((RawCirc × (ℕ × ℕ)) × ℕ) × (Unbounded.ExtOp × List ℕ)) (wire : ℕ) =>
-            orExpandWire (r.1.1.1.1 - r.1.1.2.1) r.1.1.1.1 r.1.1.1.2.1.length r.1.2 wire)
-          hr2.snd'
-          ((computableInPolyTime_orExpandWire.comp
-            ((hpar.comp (ComputableInPolyTime.fst encR encNat)).prod
-              (ComputableInPolyTime.snd encR encNat))).of_enc_eq fun _ =>
-            congrArg encNat (by simp only [Function.comp_apply]))
-      exact hop.prod hws
-    exact ComputableInPolyTime.mapWithInput (hgatesRaw.comp hq1) hgateMap
-  have hbody : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        (List.range p.2.2).flatMap fun a =>
-          p.1.2.1.map fun g =>
-            (g.1, g.2.map (orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a)))
-      encP (encList encG) :=
-    ComputableInPolyTime.flatMapWithInput
-      (f := fun (p : RawCirc × (ℕ × ℕ)) (a : ℕ) =>
-        p.1.2.1.map fun g =>
-          (g.1, g.2.map (orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a)))
-      hrangeN hbodyRow
-  have horWires : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        (List.range p.2.2).map fun a =>
-          orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))
-      encP (encList encNat) := by
-    let encQ := encProd encP encUnary
-    have hq1 := ComputableInPolyTime.fst encP encUnary
-    have ha := ComputableInPolyTime.snd encP encUnary
-    have hpar := ((hn'.comp hq1).prod (hn.comp hq1)).prod ((hs.comp hq1).prod ha)
-    exact ComputableInPolyTime.mapWithInput
-      (f := fun (p : RawCirc × (ℕ × ℕ)) (a : ℕ) =>
-        orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))
-      hrangeN
-      ((computableInPolyTime_orExpandWire.comp (hpar.prod (hout0.comp hq1))).of_enc_eq fun _ =>
-        congrArg encNat (by simp only [Function.comp_apply]))
-  have hconstGates : ComputableInPolyTime
-      (fun _ : RawCirc × (ℕ × ℕ) =>
-        ([(.ac (.or 0), []), (.ac (.and 0), [])] : List (Unbounded.ExtOp × List ℕ)))
-      encP (encList encG) :=
-    ComputableInPolyTime.const _
-  have hlastGate : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        [(.ac (.or p.2.2), (List.range p.2.2).map fun a =>
-          orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))])
-      encP (encList encG) :=
-    (ComputableInPolyTime.cons encG).comp
-      (((Unbounded.computableInPolyTime_extOr.comp hN).prod horWires).prod
-        (ComputableInPolyTime.const ([] : List (Unbounded.ExtOp × List ℕ))))
-  have hgates : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        ([(.ac (.or 0), []), (.ac (.and 0), [])] ++
-          ((List.range p.2.2).flatMap fun a =>
-            p.1.2.1.map fun g =>
-              (g.1, g.2.map (orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a)))) ++
-          [(.ac (.or p.2.2), (List.range p.2.2).map fun a =>
-            orExpandWire (p.1.1 - p.2.1) p.1.1 p.1.2.1.length a (p.1.2.2.getD 0 0))])
-      encP (encList encG) :=
-    (ComputableInPolyTime.listAppend encG).comp
-      (((ComputableInPolyTime.listAppend encG).comp (hconstGates.prod hbody)).prod hlastGate)
-  have houtFinal : ComputableInPolyTime
-      (fun p : RawCirc × (ℕ × ℕ) =>
-        [p.1.1 - p.2.1 + (2 + p.2.2 * p.1.2.1.length)])
-      encP (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.unary_to_binary.comp
-        (ComputableInPolyTime.unary_add.comp
-          (hn'.prod (ComputableInPolyTime.unary_add.comp
-            ((ComputableInPolyTime.const 2).prod
-              (ComputableInPolyTime.unary_mul.comp (hN.prod hs))))))).prod
-        (ComputableInPolyTime.const ([] : List ℕ)))
-  exact (hn'.prod (hgates.prod houtFinal)).of_enc_eq fun p =>
-    congrArg encRawCirc (by unfold orExpandCodeFromRaw; rfl)
+  have := computableInPolyTime_orExpandWire
+  have := Unbounded.computableInPolyTime_extOr
+  realize_ppt [orExpandCodeFromRaw]
 
 private theorem computableInPolyTime_orExpandCode :
     ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × (ℕ × ℕ) =>
         orExpandCodeFromRaw ((p.1.1, p.1.2.code), p.2))
       (encProd (Unbounded.encExtCircuit 1) (encProd encUnary encUnary)) encRawCirc := by
-  let encC := Unbounded.encExtCircuit 1
-  have hc := ComputableInPolyTime.fst encC (encProd encUnary encUnary)
-  have hkn := ComputableInPolyTime.snd encC (encProd encUnary encUnary)
-  have har := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-    Unbounded.encExtOp 1).comp hc
-  exact (computableInPolyTime_orExpandCodeFromRaw.comp (har.prod hkn)).of_enc_eq fun p =>
-    congrArg encRawCirc (by simp only [Function.comp_apply])
+  have := computableInPolyTime_orExpandCodeFromRaw
+  have := Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature) Unbounded.encExtOp 1
+  realize_ppt
 
 end OrExpandPolyTime
 
@@ -1030,30 +900,16 @@ section GuardPolyTime
 private theorem computableInPolyTime_acc0GuardRaw (d q : ℕ) :
     ComputableInPolyTime (acc0GuardRaw d q)
       (encProd (encProd encUnary encUnary) encUnary) encBool := by
-  let encP := encProd (encProd encUnary encUnary) encUnary
-  have hdep := (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).fst'
-  have hlen := (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).snd'
-  have hn := ComputableInPolyTime.snd (encProd encUnary encUnary) encUnary
-  have hdepth := ComputableInPolyTime.unary_le' hdep (ComputableInPolyTime.const d)
-  have hsub := ComputableInPolyTime.unary_sub.comp (hlen.prod (ComputableInPolyTime.const 1))
-  have hsz := ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hsub)
-  have hroot := ComputableInPolyTime.binary_nthRoot' (ComputableInPolyTime.const q)
-    (ComputableInPolyTime.unary_to_binary.comp hn)
-  have hroot1 := ComputableInPolyTime.binary_add' hroot (ComputableInPolyTime.const 1)
-  have hsz_le := ComputableInPolyTime.binary_le'
-    (ComputableInPolyTime.unary_to_binary.comp hsz) hroot1
-  exact (ComputableInPolyTime.bool_and' hdepth hsz_le).of_enc_eq fun p =>
-    congrArg encBool (by unfold acc0GuardRaw; simp only [Function.comp_apply])
+  realize_ppt [acc0GuardRaw]
 
 private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
     ComputableInPolyTime (acc0Guard d q) (Unbounded.encExtCircuit 1) encBool := by
-  let encC := Unbounded.encExtCircuit 1
-  have hdep := computableInPolyTime_extCircuit_depth
-  have hlen := ComputableInPolyTime.encoding_length encC
-  have hn := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
+  have := computableInPolyTime_acc0GuardRaw d q
+  have := computableInPolyTime_extCircuit_depth
+  have := ComputableInPolyTime.encoding_length (Unbounded.encExtCircuit 1)
+  have := (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
     Unbounded.encExtOp 1).fst'
-  exact ((computableInPolyTime_acc0GuardRaw d q).comp ((hdep.prod hlen).prod hn)).of_enc_eq fun c =>
-    congrArg encBool (by unfold acc0Guard; simp only [Function.comp_apply, encC])
+  realize_ppt [acc0Guard]
 
 private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
     ComputableInPolyTime

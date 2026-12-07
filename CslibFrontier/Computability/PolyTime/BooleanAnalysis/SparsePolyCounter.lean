@@ -16,15 +16,10 @@ public import CslibFrontier.Computability.PolyTime.CNF.GreedyParityContext
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
@@ -529,65 +524,36 @@ section PolyTimeHelpers
 
 open ComputableInPolyTime
 
-private theorem spc_map {α β γ : Type} {encI : α ↪ List Bool} {encA : β ↪ List Bool}
-    {encB : γ ↪ List Bool} {l : α → List β} {f : α × β → γ}
-    (hl : ComputableInPolyTime l encI (encList encA))
-    (hf : ComputableInPolyTime f (encProd encI encA) encB) :
-    ComputableInPolyTime (fun a => (l a).map fun x => f (a, x)) encI (encList encB) :=
-  mapWithInput (f := fun a x => f (a, x)) hl hf
-
 @[fun_prop]
 theorem computableInPolyTime_checkVarsLt :
     ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => checkVarsLt p.1 p.2)
       (encProd encUnary encSparseSystem) encBool := by
-  let encEq := encList (encList encNat); let encSys := encList encEq
-  have hnb := unary_to_binary.comp' ((fst (encProd encUnary (encList encNat)) encNat).fst')
-  have hm := allWithEncoding (binary_lt' (snd (encProd encUnary (encList encNat)) encNat) hnb) id'
-    (snd encUnary (encList encNat))
-  have hm_c := hm.comp' (((fst (encProd encUnary encEq) (encList encNat)).fst').prod
-    (snd (encProd encUnary encEq) (encList encNat)))
-  have heq := allWithEncoding hm_c id' (snd encUnary encEq)
-  exact allWithEncoding (heq.comp' (((fst (encProd encUnary encSys) encEq).fst').prod
-    (snd (encProd encUnary encSys) encEq))) id' (snd encUnary encSys)
+  realize_ppt [checkVarsLt]
 
+@[local fun_prop]
 private theorem computableInPolyTime_checkCanonicalMonomial :
-    ComputableInPolyTime checkCanonicalMonomial (encList encNat) encBool := by
-  let encM := encList encNat; let encP1 := encProd encM encUnary
-  have hget := listGetD (encA := encNat) (encL := encM) 0; have hfst := (fst encP1 encUnary).fst'
-  have h1 := hget.comp' (hfst.prod (snd encP1 encUnary))
-  have h2 := hget.comp' (hfst.prod (fst encP1 encUnary).snd')
-  have hr1 := range.comp' (snd encM encUnary); have hr0 := range.comp' (length_list encNat)
-  exact allWithEncoding (allWithEncoding (binary_lt' h1 h2) id' hr1) id' hr0
+    ComputableInPolyTime checkCanonicalMonomial (encList encNat) encBool :=
+  allWithInput (range.comp (length_list encNat))
+    (allWithInput (range.comp (snd _ _))
+      (binary_lt'
+        (listGetDWithInput (fst _ _).fst' (snd _ _) 0)
+        (listGetDWithInput (fst _ _).fst' (fst _ _).snd' 0)))
 
+@[local fun_prop]
 private theorem computableInPolyTime_checkCanonicalEquation :
     ComputableInPolyTime checkCanonicalEquation (encList (encList encNat)) encBool := by
-  let encM := encList encNat; let encEq := encList encM; let encP1 := encProd encEq encUnary
-  have hget := listGetD (encA := encM) (encL := encEq) []; have hfst := (fst encP1 encUnary).fst'
-  have h1 := hget.comp' (hfst.prod (snd encP1 encUnary))
-  have h2 := hget.comp' (hfst.prod (fst encP1 encUnary).snd')
-  have hneq := bool_not.comp' (decide_eq' h1 h2); have hr1 := range.comp' (snd encEq encUnary)
-  have hr0 := range.comp' (length_list encM)
-  have hmon := computableInPolyTime_checkCanonicalMonomial.comp' (snd encEq encM)
-  exact bool_and' (allWithEncoding (allWithEncoding hneq id' hr1) id' hr0)
-    (allWithEncoding hmon id' id')
+  realize_ppt [checkCanonicalEquation]
 
 @[fun_prop]
 theorem computableInPolyTime_checkCanonicalSystem :
-    ComputableInPolyTime checkCanonicalSystem encSparseSystem encBool :=
-  allWithEncoding
-    (computableInPolyTime_checkCanonicalEquation.comp'
-      (snd (encList (encList (encList encNat))) _)) id' id'
+    ComputableInPolyTime checkCanonicalSystem encSparseSystem encBool := by
+  realize_ppt [checkCanonicalSystem]
 
 @[fun_prop]
 theorem computableInPolyTime_scopeWidthOn :
     ComputableInPolyTime (fun p : ℕ × List (List ℕ) => scopeWidthOn p.1 p.2)
       (encProd encUnary encSparseEquation) encUnary := by
-  let encM := encList encNat; let encEq := encList encM; let encIn := encProd encUnary encEq
-  have hmem := decide_mem (fst encM encUnary) (unary_to_binary.comp' (snd encM encUnary))
-  have hmem_c := hmem.comp' ((snd (encProd encIn encUnary) encM).prod
-    ((fst (encProd encIn encUnary) encM).snd'))
-  exact countPWith (anyWithEncoding hmem_c id' ((fst encIn encUnary).snd')) id'
-    (range.comp' (fst encUnary encEq))
+  realize_ppt [scopeWidthOn]
 
 @[fun_prop]
 theorem computableInPolyTime_sysMaxDegree :
@@ -598,30 +564,21 @@ theorem computableInPolyTime_sysMaxDegree :
 theorem computableInPolyTime_branchMaxFactorIncidence :
     ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => branchMaxFactorIncidence p.1 p.2)
       (encProd encUnary encSparseSystem) encNat := by
-  let encS := encList (encList (encList encNat)); let encIn := encProd encUnary encS
-  have hr := range.comp' (fst encUnary encS); have hvb := unary_to_binary.comp' (snd encIn encUnary)
-  have hvd := computableInPolyTime_varDegree.comp' (hvb.prod (fst encIn encUnary).snd')
-  have hmax := (unary_foldl_max 0).comp' (spc_map hr hvd)
-  exact unary_to_binary.comp' (unary_add.comp' (hmax.prod (const 1)))
+  have := unary_foldl_max 0
+  realize_ppt [branchMaxFactorIncidence]
 
 @[fun_prop]
 theorem computableInPolyTime_branchMaxFactorWidth :
     ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => branchMaxFactorWidth p.1 p.2)
       (encProd encUnary encSparseSystem) encNat := by
-  let eEq := encList (encList encNat); let eS := encList eEq; let eI := encProd encUnary eS
-  have hsc := computableInPolyTime_scopeWidthOn.comp' (((fst eI eEq).fst').prod (snd eI eEq))
-  exact unary_to_binary.comp' ((unary_foldl_max 1).comp' (spc_map (snd encUnary eS) hsc))
+  have := unary_foldl_max 1
+  realize_ppt [branchMaxFactorWidth]
 
 @[fun_prop]
 theorem computableInPolyTime_branchAugmentedIncidence :
     ComputableInPolyTime (fun p : ℕ × List (List (List ℕ)) => branchAugmentedIncidence p.1 p.2)
       (encProd encUnary encSparseSystem) encNat := by
-  let eEq := encList (encList encNat); let eS := encList eEq; let eI := encProd encUnary eS
-  have hsc := computableInPolyTime_scopeWidthOn.comp' (((fst eI eEq).fst').prod (snd eI eEq))
-  have hl := spc_map (snd encUnary eS) (unary_to_binary.comp' hsc)
-  have hsum := ComputableInPolyTime.binary_sum.comp' hl
-  have hnb := unary_to_binary.comp' (fst encUnary eS)
-  exact binary_add.comp' (hsum.prod hnb)
+  realize_ppt [branchAugmentedIncidence]
 
 @[fun_prop]
 theorem computableInPolyTime_prepareBranchEvalInput :
@@ -635,20 +592,18 @@ theorem computableInPolyTime_prepareBranchEvalInput :
     computableInPolyTime_branchMaxFactorIncidence computableInPolyTime_branchMaxFactorWidth
   have hsched :=
     (ParameterCheck.computableInPolyTime_computeScheduleParams_apply hβ hn_b).snd'.snd'
-  have hdims := encBranchEvalDims_mk_polyTime hn_u hk'
-  have hinc := encBranchEvalIncidence_mk_polyTime computableInPolyTime_branchMaxFactorIncidence
-    computableInPolyTime_branchMaxFactorWidth computableInPolyTime_branchAugmentedIncidence hβ
-  have hdes := encBranchEvalDesign_mk_polyTime hsched.fst' hsched.snd'.fst' hsched.snd'.snd'.fst'
-    hsched.snd'.snd'.snd'
-  exact (encBranchEvalInput_mk_polyTime hdims hinc hdes heqs).of_enc_eq fun _ => rfl
+  exact (encBranchEvalInput_mk_polyTime (encBranchEvalDims_mk_polyTime hn_u hk')
+    (encBranchEvalIncidence_mk_polyTime computableInPolyTime_branchMaxFactorIncidence
+      computableInPolyTime_branchMaxFactorWidth computableInPolyTime_branchAugmentedIncidence hβ)
+    (encBranchEvalDesign_mk_polyTime hsched.fst' hsched.snd'.fst' hsched.snd'.snd'.fst'
+      hsched.snd'.snd'.snd') heqs).of_enc_eq fun _ => rfl
 
 @[fun_prop]
 theorem computableInPolyTime_checkBranchFeasible (N₀_branch : ℕ) :
     ComputableInPolyTime (checkBranchFeasible N₀_branch)
       (encProd encUnary encSparseSystem) encBool := by
-  let encSys := encList (encList (encList encNat))
-  have hn_b := unary_to_binary.comp' (fst encUnary encSys)
-  have hcan := computableInPolyTime_checkCanonicalSystem.comp' (snd encUnary encSys)
+  have hn_b := unary_to_binary.comp' (fst encUnary encSparseSystem)
+  have hcan := computableInPolyTime_checkCanonicalSystem.comp' (snd encUnary encSparseSystem)
   have hguard := bool_and' (bool_and' (binary_le' (const N₀_branch) hn_b)
     computableInPolyTime_checkVarsLt) hcan
   have hβ := ParameterCheck.computableInPolyTime_chooseBeta_apply (binary_clog_two_nat.comp' hn_b)
@@ -661,17 +616,7 @@ theorem computableInPolyTime_checkBranchFeasible (N₀_branch : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_checkTopFeasible (N₀_top : ℕ) :
     ComputableInPolyTime (checkTopFeasible N₀_top) encSparseSystemInput encBool := by
-  have hvars : ComputableInPolyTime
-      (fun inp : SparseSystemInput => checkVarsLt inp.numVars inp.equations)
-      encSparseSystemInput encBool :=
-    computableInPolyTime_checkVarsLt.comp
-      (g := fun inp : SparseSystemInput => (inp.numVars, inp.equations)) (by fun_prop)
-  unfold checkTopFeasible
-  repeat apply bool_and'
-  all_goals first
-    | exact hvars
-    | fun_prop
-    | exact binary_le' (unary_to_binary.comp' (by fun_prop)) (by fun_prop)
+  realize_ppt [checkTopFeasible]
 
 @[fun_prop]
 theorem computableInPolyTime_toBranchInput :
@@ -683,16 +628,15 @@ theorem computableInPolyTime_mkPaperSparseInput :
     ComputableInPolyTime (fun (((n, k_deg), eqs) : (ℕ × ℕ) × List (List (List ℕ))) =>
         mkPaperSparseInput n k_deg eqs)
       (encProd (encProd encUnary encUnary) encSparseSystem) encSparseSystemInput := by
-  let encS := encList (encList (encList encNat)); have hfst := fst (encProd encUnary encUnary) encS
-  have hn_u := (fst encUnary encUnary).comp' hfst; have hk_u := (snd encUnary encUnary).comp' hfst
-  have heqs := snd (encProd encUnary encUnary) encS; have hn_b := unary_to_binary.comp' hn_u
+  have hfst := fst (encProd encUnary encUnary) encSparseSystem
+  have hn_u := (fst encUnary encUnary).comp' hfst
+  have hk_u := (snd encUnary encUnary).comp' hfst
+  have heqs := snd (encProd encUnary encUnary) encSparseSystem
+  have hn_b := unary_to_binary.comp' hn_u
   have hM := computableInPolyTime_branchAugmentedIncidence.comp' (hn_u.prod heqs)
-  have hmax1 : ComputableInPolyTime (fun x : ℕ => max 1 x) encNat encNat :=
-    ((binary_le' (const 1) id').ite' id' (const 1)).of_enc_eq fun x =>
-      congrArg encNat (by split_ifs with hx <;> simp only [decide_eq_true_eq] at hx <;> omega)
-  have hs := hmax1.comp'
+  have hs := binary_max' (const 1)
     (ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply (const 1) hn_b)
-  have hb₀ := hmax1.comp'
+  have hb₀ := binary_max' (const 1)
     (ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply hM hn_b)
   exact (encSparseSystemInput_mk_polyTime hn_u
     (encSparseBranchParams_mk_polyTime hk_u hs hb₀) heqs).of_enc_eq fun _ => rfl

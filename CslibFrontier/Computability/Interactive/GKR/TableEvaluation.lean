@@ -14,12 +14,10 @@ import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import Mathlib.Data.List.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Streaming evaluation of a GKR input or output table
@@ -280,18 +278,9 @@ private theorem step_pt : ComputableInPolyTime (fun p : Scan × Bool => step p.1
   unfold step
   fun_prop
 
-open ComputableInPolyTime in
 private theorem init_pt :
     ComputableInPolyTime (fun q => boundary (normalize q) 0 0) encTablePoint encScan := by
-  apply boundary_pt _ (const 0) (const 0)
-  unfold normalize
-  apply encTablePoint_mk_polyTime _ _ _
-  · fun_prop
-  · fun_prop
-  · apply ite_decide (decide_eq' (encTablePoint_modulus_polyTime id') (const 0)) (const [])
-    exact mapWith (binary_mod' (snd encNat encNat) (fst encNat encNat))
-      (encTablePoint_modulus_polyTime id') (listTakeWithInput (encTablePoint_point_polyTime id')
-        (encTablePoint_width_polyTime id'))
+  realize_ppt [normalize]
 
 private def Valid (q : TablePoint) (s : Scan) : Prop :=
   s.params = q ∧ s.address ≤ 2 ^ q.width ∧ s.total ≤ q.modulus ∧ s.weight ≤ q.modulus
