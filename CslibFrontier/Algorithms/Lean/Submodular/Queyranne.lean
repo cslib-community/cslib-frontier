@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -504,13 +505,6 @@ end Bridges
 
 section Correctness
 
-/-- A list of pairwise disjoint nonempty finsets has no duplicates. -/
-theorem nodup_of_pairwise_disjoint_nonempty {V : Type} {blocks : List (Finset V)}
-    (hne : ∀ b ∈ blocks, b.Nonempty) (hp : blocks.Pairwise Disjoint) : blocks.Nodup :=
-  hp.imp_of_mem fun {a b} ha _ hd hab => by
-    subst b
-    exact (hne a ha).ne_empty ((Finset.disjoint_self_iff_empty a).mp hd)
-
 private structure BlockPart {V : Type} [DecidableEq V] [Fintype V]
     (blocks : List (Finset V)) : Prop where
   nonempty : ∀ b ∈ blocks, b.Nonempty
@@ -519,7 +513,7 @@ private structure BlockPart {V : Type} [DecidableEq V] [Fintype V]
 
 private theorem blockPart_nodup {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks) : blocks.Nodup :=
-  nodup_of_pairwise_disjoint_nonempty hp.nonempty hp.disjoint
+  hp.disjoint.nodup_of_notMem_bot fun h => (hp.nonempty ∅ h).ne_empty rfl
 
 private theorem BlockPart.exists_mem {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks) (v : V) : ∃ b ∈ blocks, v ∈ b := by
@@ -546,13 +540,13 @@ private theorem blockPart_singletons {V : Type} [DecidableEq V] [Fintype V]
     exact ⟨{v}, List.mem_toFinset.mpr (List.mem_map.mpr ⟨v, hmem v, rfl⟩),
       Finset.mem_singleton_self v⟩
 
-/-- Contracting two distinct blocks in a list of pairwise disjoint nonempty blocks preserves
+/-- Contracting two blocks present in a list of pairwise disjoint nonempty blocks preserves
 nonemptiness and pairwise disjointness. -/
-theorem mergeBlocks_nonempty_disjoint {V : Type} [DecidableEq V]
+theorem mergeBlocks_nonempty_disjoint {V : Type*} [DecidableEq V]
     {blocks : List (Finset V)} (hne : ∀ b ∈ blocks, b.Nonempty) (hdisj : blocks.Pairwise Disjoint)
-    {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) (hst : s ≠ t) :
+    {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) :
     (∀ b ∈ mergeBlocks s t blocks, b.Nonempty) ∧ (mergeBlocks s t blocks).Pairwise Disjoint := by
-  have hnd := nodup_of_pairwise_disjoint_nonempty hne hdisj
+  have hnd := hdisj.nodup_of_notMem_bot fun h => (hne ∅ h).ne_empty rfl
   have hsub : ∀ b ∈ (blocks.erase s).erase t, b ∈ blocks ∧ b ≠ s ∧ b ≠ t := by
     intro b hb
     have hb1 : b ∈ blocks.erase s := List.mem_of_mem_erase hb
@@ -577,9 +571,9 @@ theorem mergeBlocks_nonempty_disjoint {V : Type} [DecidableEq V]
 
 private theorem blockPart_mergeBlocks {V : Type} [DecidableEq V] [Fintype V]
     {blocks : List (Finset V)} (hp : BlockPart blocks)
-    {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) (hst : s ≠ t) :
+    {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) :
     BlockPart (mergeBlocks s t blocks) := by
-  have hmd := mergeBlocks_nonempty_disjoint hp.nonempty hp.disjoint hs ht hst
+  have hmd := mergeBlocks_nonempty_disjoint hp.nonempty hp.disjoint hs ht
   refine ⟨hmd.1, hmd.2, ?_⟩
   apply Finset.eq_univ_of_forall
   intro v
@@ -597,7 +591,7 @@ private theorem blockPart_mergeBlocks {V : Type} [DecidableEq V] [Fintype V]
       exact (List.mem_erase_of_ne hbt).mpr ((List.mem_erase_of_ne hbs).mpr hb_list)
 
 /-- Contracting two distinct blocks present in `blocks` reduces the list length by `1`. -/
-theorem length_mergeBlocks {V : Type} [DecidableEq V]
+theorem length_mergeBlocks {V : Type*} [DecidableEq V]
     {blocks : List (Finset V)} {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks)
     (hst : s ≠ t) :
     (mergeBlocks s t blocks).length + 1 = blocks.length := by
@@ -1084,7 +1078,7 @@ private theorem queyranneRec_spec {V β : Type} [DecidableEq V] [Fintype V]
     · have hsearch := qSearch_spec f hp b₀ b₁ bs rfl
       set sr := Id.run (qSearchM (m := Id) (fun S => pure (f S)) b₀ b₁ bs)
       obtain ⟨hs_mem, ht_mem, hst_ne, hst_val, p, sP, tP, hsP, htP, hord⟩ := hsearch
-      have hp' := blockPart_mergeBlocks hp hs_mem ht_mem hst_ne
+      have hp' := blockPart_mergeBlocks hp hs_mem ht_mem
       have hlen' : (mergeBlocks sr.fst sr.snd (b₀ :: b₁ :: bs)).length = steps + 2 := by
         have := length_mergeBlocks hs_mem ht_mem hst_ne
         omega

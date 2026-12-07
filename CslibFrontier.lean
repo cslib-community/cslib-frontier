@@ -9807,6 +9807,7 @@ public import CslibFrontier.Foundations.Data.Matrix.PairChunks
 public import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
+public import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank

@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
-public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
 import CslibFrontier.Foundations.Data.List.MergeSort
+import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
