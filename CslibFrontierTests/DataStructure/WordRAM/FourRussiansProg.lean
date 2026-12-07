@@ -5,7 +5,7 @@ Authors: Renfei Zhou
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport

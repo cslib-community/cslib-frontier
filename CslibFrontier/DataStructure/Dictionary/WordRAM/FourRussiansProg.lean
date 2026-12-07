@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
@@ -39,9 +40,11 @@ dependencies.
 
 ## Main results
 
-* `realizesBounded_*` and `framedTriple_*` for all `FourRussiansProg` programs (`¬ReadsWidth`).
-* Exact pure specifications `nibbleSizeGenProg_spec`, `lookupPopcountProg_spec`,
-  `lookupSelect1Prog_spec`, `lookupFirstZeroSliceProg_spec`, `lookupFindKickProg_spec`.
+* `realizesBounded_initFRTablesGen`, `framedTriple_initFRTablesGen`: initialization correctness
+  (`¬ReadsWidth`) and framed heap specification for all `FourRussians` lookup tables.
+* `nibbleSizeGenProg_spec`, `lookupPopcountProg_spec`, `lookupSelect1Prog_spec`,
+  `lookupFirstZeroSliceProg_spec`, `lookupFindKickProg_spec`: exact pure specifications matching
+  each lookup and initialization program.
 -/
 
 public section
@@ -69,9 +72,8 @@ open Finset
 
 /-- Pure least `0`-bit index in `[0, len)` of `x` (`b` if all `len` bits are `1`). -/
 @[expose] def firstZeroSliceEntry (b len x : ℕ) : ℕ :=
-  match (List.range len).find? (fun j => !x.testBit j) with
-  | some j => j
-  | none => b
+  ((FourRussians.select0 len ⟨x % 2 ^ len, Nat.mod_lt _ (Nat.two_pow_pos len)⟩ 0).map
+    Fin.val).getD b
 
 /-- Nibble length of `v`: `0` when `v = 0`, else `Nat.log 2 v / 4 + 1`. -/
 @[expose] def nibbleSize (v : ℕ) : ℕ :=
@@ -130,82 +132,17 @@ theorem findKickPure_lt_two_pow {b : ℕ} (word bS thr : ℕ) (hBd : bS ≤ b) :
     findKickPure b word bS thr < 2 ^ b :=
   (findKickPure_le word bS thr hBd).trans_lt Nat.lt_two_pow_self
 
-private def rankAt (x bit : ℕ) : ℕ :=
-  ((List.range bit).filter (fun j => x.testBit j)).length
-
-private theorem rankAt_eq_popcountEntry {b x : ℕ} (hx : x < 2 ^ b) :
-    rankAt x b = popcountEntry b x := by
-  unfold rankAt popcountEntry FourRussians.popcount
-  dsimp only
-  rw [Nat.mod_eq_of_lt hx]
-
-private theorem rankAt_succ_of_testBit (x bit : ℕ) :
-    rankAt x (bit + 1) = rankAt x bit + if x.testBit bit then 1 else 0 := by
-  unfold rankAt
-  rw [List.range_succ, List.filter_append, List.length_append]
-  cases h : x.testBit bit
-  · simp [h]
-  · simp [h]
-
-private theorem rankAt_eq_sum_testBit (x n : ℕ) :
-    rankAt x n = ∑ i ∈ Finset.range n, (x.testBit i).toNat := by
-  induction n with
-  | zero => simp [rankAt]
-  | succ k ih =>
-    rw [rankAt_succ_of_testBit, ih, Finset.sum_range_succ]
-    cases x.testBit k <;> simp
-
-private theorem rankAt_lt_popcount_of_testBit {b x bit : ℕ}
+private theorem select1Entry_rank1_of_testBit {b x bit : ℕ}
     (hx : x < 2 ^ b) (hbit : bit < b) (ht : x.testBit bit = true) :
-    rankAt x bit < popcountEntry b x := by
-  rw [← rankAt_eq_popcountEntry hx, rankAt_eq_sum_testBit, rankAt_eq_sum_testBit]
-  have hle := Finset.sum_le_sum_of_subset_of_nonneg (f := fun i => (x.testBit i).toNat)
-    (Finset.range_mono (Nat.succ_le_of_lt hbit)) (fun _ _ _ => Nat.zero_le _)
-  rw [Finset.sum_range_succ, ht] at hle
-  simp only [Bool.toNat_true] at hle
-  omega
-
-private theorem shiftRight_and_one_eq_one_iff (x bit : ℕ) :
-    ((x >>> bit) &&& 1) = 1 ↔ x.testBit bit = true := by
-  constructor
-  · intro h
-    have h0 : (((x >>> bit) &&& 1).testBit 0) = true := by
-      rw [h]
-      rfl
-    simpa [Nat.testBit_and, Nat.testBit_shiftRight] using h0
-  · intro h
-    have hlt : ((x >>> bit) &&& 1) < 2 := Nat.and_two_pow_sub_one_lt _ 1
-    have htb : (((x >>> bit) &&& 1).testBit 0) = true := by
-      simp [h]
-    cases hv : (x >>> bit) &&& 1 with
-    | zero =>
-      rw [hv] at htb
-      cases htb
-    | succ k => omega
-
-private theorem select1Entry_rankAt_of_testBit {b x bit : ℕ}
-    (hx : x < 2 ^ b) (hbit : bit < b) (ht : x.testBit bit = true) :
-    select1Entry b x (rankAt x bit) = bit := by
-  have hmod : x % 2 ^ b = x := Nat.mod_eq_of_lt hx
-  let xFin : Fin (2 ^ b) := ⟨x % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
-  let bFin : Fin b := ⟨bit, hbit⟩
-  have hmem : bFin ∈ BitString.positions ((BitString.equivFin b).symm xFin) := by
-    rw [BitString.mem_positions, BitString.equivFin_symm_apply]
-    dsimp only [xFin, bFin]
-    rwa [hmod]
-  obtain ⟨k, hk_lt, hget⟩ := List.mem_iff_getElem.mp hmem
-  have hget? : (BitString.positions ((BitString.equivFin b).symm xFin))[k]? = some bFin :=
-    List.getElem?_eq_getElem hk_lt ▸ congrArg some hget
-  have hrk := FourRussians.rank1_select1 b xFin k bFin hget?
-  have hrk_eq : FourRussians.rank1 b xFin ⟨bit, Nat.lt_succ_of_lt hbit⟩ = rankAt x bit := by
-    dsimp only [FourRussians.rank1, rankAt, xFin]
-    rw [hmod]
-  have hkeq : k = rankAt x bit := hrk.symm.trans hrk_eq
-  subst hkeq
-  unfold select1Entry FourRussians.select1
-  change (match (BitString.positions ((BitString.equivFin b).symm xFin))[rankAt x bit]? with
-    | some idx => idx.val | none => b) = bit
-  rw [hget?]
+    select1Entry b x (FourRussians.rank1 b ⟨x, hx⟩ ⟨bit, hbit.trans (Nat.lt_succ_self b)⟩) =
+      bit := by
+  let w : Fin (2 ^ b) := ⟨x % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
+  have hw : w = ⟨x, hx⟩ := Fin.ext (Nat.mod_eq_of_lt hx)
+  have hs := FourRussians.select1_rank1_of_testBit b w hbit (by simpa [hw] using ht)
+  have hrk : FourRussians.rank1 b w ⟨bit, hbit.trans (Nat.lt_succ_self b)⟩ =
+      FourRussians.rank1 b ⟨x, hx⟩ ⟨bit, hbit.trans (Nat.lt_succ_self b)⟩ := by rw [hw]
+  dsimp only [select1Entry]
+  rw [← hrk, hs]
 
 private theorem select1Entry_eq_of_ge_popcount {b x k : ℕ} (hk : popcountEntry b x ≤ k) :
     select1Entry b x k = b := by
@@ -219,27 +156,18 @@ private theorem select1Entry_eq_of_ge_popcount {b x k : ℕ} (hk : popcountEntry
     unfold popcountEntry at hk
     omega
 
-private theorem log_testBit_true {x : ℕ} (hx0 : 0 < x) : x.testBit (Nat.log 2 x) = true := by
-  rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
-  have hlo : 2 ^ Nat.log 2 x ≤ x := Nat.pow_log_le_self 2 hx0.ne'
-  have hhi : x < 2 ^ (Nat.log 2 x + 1) := Nat.lt_pow_succ_log_self Nat.one_lt_two x
-  have hp := Nat.two_pow_pos (Nat.log 2 x)
-  rw [Nat.pow_succ] at hhi
-  have hdiv1 : x / 2 ^ Nat.log 2 x = 1 :=
-    le_antisymm (Nat.le_of_lt_succ (Nat.div_lt_of_lt_mul (by omega)))
-      ((Nat.le_div_iff_mul_le hp).mpr (by omega))
-  rw [hdiv1]
-  rfl
-
 theorem select1Entry_popcount_sub_one_eq_log {b x : ℕ} (hx0 : 0 < x) (hxb : x < 2 ^ b) :
     select1Entry b x (popcountEntry b x - 1) = Nat.log 2 x := by
   have hlog_lt : Nat.log 2 x < b := Nat.log_lt_of_lt_pow hx0.ne' hxb
-  have hbt := log_testBit_true hx0
+  have hbt : x.testBit (Nat.log 2 x) = true := Nat.log2_eq_log_two ▸ Nat.testBit_log2 hx0.ne'
   have htop_zero : ∀ j, Nat.log 2 x < j → j < b → x.testBit j = false := fun j hj _ =>
     Nat.testBit_lt_two_pow
       ((Nat.lt_pow_succ_log_self Nat.one_lt_two x).trans_le (Nat.pow_le_pow_right two_pos hj))
-  have hpop : popcountEntry b x = rankAt x (Nat.log 2 x) + 1 := by
-    rw [← rankAt_eq_popcountEntry hxb, rankAt_eq_sum_testBit, rankAt_eq_sum_testBit,
+  have hpop : popcountEntry b x =
+      FourRussians.rank1 b ⟨x, hxb⟩ ⟨Nat.log 2 x, hlog_lt.trans (Nat.lt_succ_self b)⟩ + 1 := by
+    have hpe : popcountEntry b x = FourRussians.rank1 b ⟨x, hxb⟩ ⟨b, Nat.lt_succ_self b⟩ := by
+      simp [popcountEntry, FourRussians.rank1_eq_popcount, Nat.mod_eq_of_lt hxb]
+    rw [hpe, FourRussians.rank1_eq_sum_testBit, FourRussians.rank1_eq_sum_testBit,
       ← Finset.sum_range_add_sum_Ico _ (Nat.succ_le_of_lt hlog_lt)]
     have hrest : ∑ i ∈ Finset.Ico (Nat.log 2 x + 1) b, (x.testBit i).toNat = 0 :=
       Finset.sum_eq_zero fun i hi => by
@@ -249,69 +177,56 @@ theorem select1Entry_popcount_sub_one_eq_log {b x : ℕ} (hx0 : 0 < x) (hxb : x 
     rw [Finset.sum_range_succ, hbt, hrest, Nat.add_zero]
     rfl
   rw [hpop, Nat.add_sub_cancel]
-  exact select1Entry_rankAt_of_testBit hxb hlog_lt hbt
-
-private theorem invMask_testBit (len x j : ℕ) :
-    ((x &&& (2 ^ len - 1)) ^^^ (2 ^ len - 1)).testBit j =
-      (decide (j < len) && !x.testBit j) := by
-  rw [Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow_sub_one]
-  by_cases hj : j < len
-  · cases x.testBit j <;> simp [hj]
-  · simp [hj]
-
-private theorem rankAt_zero_of_find?_some {len x j₀ : ℕ}
-    (hf : (List.range len).find? (fun j => !x.testBit j) = some j₀) (hj₀ : j₀ < len) :
-    rankAt ((x &&& (2 ^ len - 1)) ^^^ (2 ^ len - 1)) j₀ = 0 := by
-  unfold rankAt
-  rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
-  intro i hi
-  have hij : i < j₀ := List.mem_range.mp hi
-  have hi_mem : i ∈ List.range len := List.mem_range.mpr (hij.trans hj₀)
-  obtain ⟨_, ⟨xs, _, hxs_eq, hxs_not⟩⟩ := List.find?_eq_some_iff_append.mp hf
-  have hp := List.pairwise_lt_range (n := len)
-  rw [hxs_eq, List.pairwise_append] at hp
-  have hixs : i ∈ xs := by
-    rw [hxs_eq, List.mem_append] at hi_mem
-    rcases hi_mem with h1 | h2
-    · exact h1
-    · rcases List.mem_cons.mp h2 with rfl | h2'
-      · exact absurd hij (Nat.lt_irrefl _)
-      · exact absurd (List.rel_of_pairwise_cons hp.2.1 h2') (by omega)
-  have hfalse : (!x.testBit i) = false := by simpa using hxs_not i hixs
-  rw [invMask_testBit, hfalse, Bool.and_false]
-  exact Bool.false_ne_true
+  exact select1Entry_rank1_of_testBit hxb hlog_lt hbt
 
 theorem firstZeroSliceEntry_eq_select1 {b len x : ℕ} (hlen : len ≤ b) :
     firstZeroSliceEntry b len x =
       select1Entry b ((x &&& (2 ^ len - 1)) ^^^ (2 ^ len - 1)) 0 := by
   set inv := (x &&& (2 ^ len - 1)) ^^^ (2 ^ len - 1)
-  have hinv_lt : inv < 2 ^ b := by
-    have h1 := Nat.and_two_pow_sub_one_lt x len
-    have h2 : 2 ^ len - 1 < 2 ^ len := Nat.sub_lt (Nat.two_pow_pos len) one_pos
-    exact (Nat.xor_lt_two_pow h1 h2).trans_le (Nat.pow_le_pow_right two_pos hlen)
+  have hinv_len : inv < 2 ^ len :=
+    Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt x len)
+      (Nat.sub_lt (Nat.two_pow_pos len) one_pos)
+  have hinv_lt : inv < 2 ^ b := hinv_len.trans_le (Nat.pow_le_pow_right two_pos hlen)
+  have hinv_tb : ∀ j < len, inv.testBit j = !x.testBit j := fun j hj => by
+    simp [inv, Nat.testBit_xor, Nat.testBit_two_pow_sub_one, hj]
+  let wLen : Fin (2 ^ len) := ⟨x % 2 ^ len, Nat.mod_lt _ (Nat.two_pow_pos len)⟩
   unfold firstZeroSliceEntry
-  cases hf : (List.range len).find? (fun j => !x.testBit j) with
+  cases hs0 : FourRussians.select0 len wLen 0 with
   | none =>
-    have hpop0 : popcountEntry b inv = 0 := by
-      rw [← rankAt_eq_popcountEntry hinv_lt]
-      unfold rankAt
-      rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
-      intro j _
-      rw [invMask_testBit]
-      by_cases hjlen : j < len
-      · have hjn := List.find?_eq_none.mp hf j (List.mem_range.mpr hjlen)
-        have hnot : (!x.testBit j) = false := Bool.eq_false_iff.mpr fun h => by
-          simpa using hjn h
-        simp [hjlen, hnot]
-      · simp [hjlen]
-    exact (select1Entry_eq_of_ge_popcount hpop0.le).symm
+    have hnil : BitString.positions (fun i => !((BitString.equivFin len).symm wLen i)) = [] :=
+      List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero (List.getElem?_eq_none_iff.mp hs0))
+    have hall : ∀ j < len, x.testBit j = true := fun j hj => by
+      have hnm : (⟨j, hj⟩ : Fin len) ∉ BitString.positions _ := hnil ▸ List.not_mem_nil
+      simpa [BitString.mem_positions, BitString.equivFin_symm_apply, wLen,
+        Nat.testBit_mod_two_pow, hj] using hnm
+    have hinv0 : inv = 0 := Nat.eq_of_testBit_eq fun j => by
+      by_cases hj : j < len
+      · simp [hinv_tb j hj, hall j hj]
+      · have hge := hinv_len.trans_le (Nat.pow_le_pow_right two_pos (not_lt.mp hj))
+        simp [Nat.testBit_lt_two_pow hge]
+    simp only [Option.map_none, Option.getD_none, hinv0]
+    exact (select1Entry_eq_of_ge_popcount (by simp [popcountEntry, FourRussians.popcount])).symm
   | some j₀ =>
-    have hj₀ := List.mem_range.mp (List.mem_of_find?_eq_some hf)
-    have ht₀ : inv.testBit j₀ = true := by
-      rw [invMask_testBit, decide_eq_true hj₀, Bool.true_and]
-      simpa using List.find?_some hf
-    rw [← rankAt_zero_of_find?_some hf hj₀]
-    exact (select1Entry_rankAt_of_testBit hinv_lt (hj₀.trans_le hlen) ht₀).symm
+    have hj₀_false : x.testBit j₀.val = false := by
+      simpa [wLen, Nat.testBit_mod_two_pow, j₀.isLt] using
+        FourRussians.select0_sound len wLen 0 j₀ hs0
+    have htb0 : inv.testBit j₀.val = true := by simp [hinv_tb j₀.val j₀.isLt, hj₀_false]
+    have hrk0_len := FourRussians.rank0_select0 len wLen 0 j₀ hs0
+    have hlt0 : FourRussians.rank1 b ⟨inv, hinv_lt⟩
+        ⟨j₀.val, (j₀.isLt.trans_le hlen).trans (Nat.lt_succ_self b)⟩ = 0 := by
+      rw [FourRussians.rank1_eq_sum_testBit]
+      refine Finset.sum_eq_zero fun i hi => ?_
+      have hij : i < j₀.val := Finset.mem_range.mp hi
+      have hnil0 : (List.range j₀.val).filter (fun j => !wLen.val.testBit j) = [] :=
+        List.length_eq_zero_iff.mp hrk0_len
+      have hni : i ∉ (List.range j₀.val).filter (fun j => !wLen.val.testBit j) :=
+        hnil0 ▸ List.not_mem_nil
+      have hxi : x.testBit i = true := by
+        simpa [List.mem_filter, List.mem_range, hij, wLen, Nat.testBit_mod_two_pow,
+          hij.trans j₀.isLt] using hni
+      simp [hinv_tb i (hij.trans j₀.isLt), hxi]
+    simpa [hlt0] using
+      (select1Entry_rank1_of_testBit hinv_lt (j₀.isLt.trans_le hlen) htb0).symm
 
 /-! ## Section 2: `FRTablesParams`, Regions, Validity, and `FRTablesRep` -/
 
@@ -879,6 +794,10 @@ private theorem fillSelect_framedTriple (p : FRTablesParams) (s₀ : Memory.Stat
 private def seenBits (b x k : ℕ) : ℕ :=
   if x * b < k then min (k - x * b) b else 0
 
+private theorem seenBits_le (b x k : ℕ) : seenBits b x k ≤ b := by
+  unfold seenBits
+  split_ifs <;> omega
+
 private theorem seenBits_zero (b x : ℕ) : seenBits b x 0 = 0 := by
   simp [seenBits]
 
@@ -916,61 +835,6 @@ private theorem seenBits_succ_ne {b k x : ℕ} (hb : 0 < b) (hne : x ≠ k / b) 
     unfold seenBits
     split_ifs <;> omega
 
-private theorem isSet_eq_ite {x bit : ℕ} :
-    ((x >>> bit) &&& 1) = if x.testBit bit then 1 else 0 := by
-  cases h : x.testBit bit
-  · cases h' : (x >>> bit) &&& 1 with
-    | zero => rfl
-    | succ k =>
-      have hlt : ((x >>> bit) &&& 1) < 2 := Nat.and_two_pow_sub_one_lt _ 1
-      have h1 : ((x >>> bit) &&& 1) = 1 := by omega
-      rw [(shiftRight_and_one_eq_one_iff _ _).mp h1] at h
-      cases h
-  · exact (shiftRight_and_one_eq_one_iff _ _).mpr h
-
-private theorem mod_add_one_eq_zero_iff {k b : ℕ} (hb : 0 < b) :
-    (k % b + 1 = b) ↔ (k + 1) % b = 0 := by
-  have hdiv : k = b * (k / b) + k % b := (Nat.div_add_mod k b).symm
-  have hlt : k % b < b := Nat.mod_lt _ hb
-  constructor <;> intro h
-  · have h1 : k + 1 = b * (k / b + 1) := by
-      rw [Nat.mul_add, Nat.mul_one]
-      omega
-    rw [h1, Nat.mul_mod_right]
-  · have hmod := Nat.add_mod k 1 b
-    rw [h] at hmod
-    by_cases hb1 : b = 1
-    · omega
-    · rw [Nat.mod_eq_of_lt (by omega : 1 < b)] at hmod
-      by_contra hne
-      have : k % b + 1 < b := by omega
-      rw [Nat.mod_eq_of_lt this] at hmod
-      omega
-
-private theorem div_add_one_of_mod_eq {k b : ℕ} (hb : 0 < b) (h : k % b + 1 = b) :
-    (k + 1) / b = k / b + 1 := by
-  have hdiv : k = b * (k / b) + k % b := (Nat.div_add_mod k b).symm
-  have h1 : k + 1 = b * (k / b + 1) := by
-    rw [Nat.mul_add, Nat.mul_one]
-    omega
-  rw [h1, Nat.mul_div_right _ hb]
-
-private theorem div_add_one_of_mod_ne {k b : ℕ} (hb : 0 < b) (h : k % b + 1 ≠ b) :
-    (k + 1) / b = k / b := by
-  have hdiv : k = b * (k / b) + k % b := (Nat.div_add_mod k b).symm
-  have hlt : k % b < b := Nat.mod_lt _ hb
-  have h1 : k + 1 = b * (k / b) + (k % b + 1) := by
-    rw [← Nat.add_assoc, ← hdiv]
-  rw [h1, Nat.mul_add_div hb, Nat.div_eq_of_lt (by omega : k % b + 1 < b), Nat.add_zero]
-
-private theorem mod_add_one_of_mod_ne {k b : ℕ} (hb : 0 < b) (h : k % b + 1 ≠ b) :
-    (k + 1) % b = k % b + 1 := by
-  have hdiv : k = b * (k / b) + k % b := (Nat.div_add_mod k b).symm
-  have hlt : k % b < b := Nat.mod_lt _ hb
-  have h1 : k + 1 = b * (k / b) + (k % b + 1) := by
-    rw [← Nat.add_assoc, ← hdiv]
-  rw [h1, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-
 private theorem sel_preserved_by_pop {p : FRTablesParams} {frontier x0 val : ℕ}
     (hv : p.Valid frontier) (hx0 : x0 < p.powB) (mem : ℕ → ℕ) {idx : ℕ}
     (hidx : idx < p.powB * p.b) :
@@ -987,121 +851,135 @@ private theorem pop_preserved_by_sel {p : FRTablesParams} {frontier idx val : �
       readPacked (p.base + p.offPop) p.b p.w mem x :=
   readPacked_writePacked_disjoint (valid_arith hv).2.1 hx hidx hv.disj_pop_sel
 
-private def popSelInv (p : FRTablesParams) (s₀ : Memory.State) (k : ℕ) (st : ℕ × ℕ)
-    (t : Memory.State) : Prop :=
+private def selTableOk {s₀ : Memory.State} (p : FRTablesParams) (hv : p.Valid s₀.frontier)
+    (k : ℕ) (mem : ℕ → ℕ) : Prop :=
+  ∀ x (hx : x < p.powB), ∀ rk < p.b,
+    readPacked (p.base + p.offSel) p.b p.w mem (x * p.b + rk) =
+      if rk < FourRussians.rank1 p.b ⟨x, hv.powB_eq ▸ hx⟩
+        ⟨seenBits p.b x k, Nat.lt_succ_of_le (seenBits_le _ _ _)⟩
+      then select1Entry p.b x rk else p.b
+
+private def popSelInv (p : FRTablesParams) (s₀ : Memory.State) (hv : p.Valid s₀.frontier)
+    (k : ℕ) (st : ℕ × ℕ) (t : Memory.State) : Prop :=
   st.1 = k ∧ t.frontier = s₀.frontier ∧ Memory.WellFormed p.w t ∧
-    (k % p.b ≠ 0 → st.2 = rankAt (k / p.b) (k % p.b)) ∧
+    (k % p.b ≠ 0 → st.2 = FourRussians.rank1 p.b
+      ⟨(k / p.b) % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+      ⟨k % p.b, (Nat.mod_lt _ (valid_arith hv).1).trans (Nat.lt_succ_self p.b)⟩) ∧
     (∀ x < k / p.b, readPacked (p.base + p.offPop) p.b p.w t.mem x = popcountEntry p.b x) ∧
-    (∀ x < p.powB, ∀ rk < p.b,
-      readPacked (p.base + p.offSel) p.b p.w t.mem (x * p.b + rk) =
-        if rk < rankAt x (seenBits p.b x k) then select1Entry p.b x rk else p.b)
+    selTableOk p hv k t.mem
 
 private theorem popSelInv_mem1_step {p : FRTablesParams} {s₀ t : Memory.State} {k : ℕ}
-    (hv : p.Valid s₀.frontier) (hk : k < p.powB * p.b)
-    (hsel : ∀ x < p.powB, ∀ rk < p.b,
-      readPacked (p.base + p.offSel) p.b p.w t.mem (x * p.b + rk) =
-        if rk < rankAt x (seenBits p.b x k) then select1Entry p.b x rk else p.b)
+    (hv : p.Valid s₀.frontier) (hk : k < p.powB * p.b) (hsel : selTableOk p hv k t.mem)
     (hpop : ∀ x < k / p.b, readPacked (p.base + p.offPop) p.b p.w t.mem x = popcountEntry p.b x) :
     let x0 := k / p.b
     let bit := k % p.b
-    let cnt0 := rankAt x0 bit
+    let cnt0 := FourRussians.rank1 p.b ⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+      ⟨bit, (Nat.mod_lt _ (valid_arith hv).1).trans (Nat.lt_succ_self p.b)⟩
     let mem1 := if x0.testBit bit then
         writePacked (p.base + p.offSel) p.b p.w t.mem (x0 * p.b + cnt0) bit else t.mem
     (∀ x < x0, readPacked (p.base + p.offPop) p.b p.w mem1 x = popcountEntry p.b x) ∧
-      (∀ x < p.powB, ∀ rk < p.b,
-        readPacked (p.base + p.offSel) p.b p.w mem1 (x * p.b + rk) =
-          if rk < rankAt x (seenBits p.b x (k + 1)) then select1Entry p.b x rk else p.b) := by
+      selTableOk p hv (k + 1) mem1 := by
   intro x0 bit cnt0 mem1
-  have ha := valid_arith hv
-  have hb := ha.1
-  have hw := ha.2.1
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (by
-    rw [mul_comm]
-    exact hk)
+  have ⟨hb, hw, _⟩ := valid_arith hv
+  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
   have hbit : bit < p.b := Nat.mod_lt _ hb
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
-  have hcnt0_lt : x0.testBit bit = true → cnt0 < p.b := fun ht =>
-    (rankAt_lt_popcount_of_testBit hx0_pow hbit ht).trans_le (popcountEntry_le p.b x0)
+  have hcnt0_eq : cnt0 =
+      FourRussians.rank1 p.b ⟨x0, hx0_pow⟩ ⟨bit, hbit.trans (Nat.lt_succ_self p.b)⟩ := by
+    dsimp only [cnt0]
+    rw [show (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
+      ⟨x0, hx0_pow⟩ from Fin.ext (Nat.mod_eq_of_lt hx0_pow)]
+  have hcnt0_lt : cnt0 < p.b :=
+    (hcnt0_eq ▸ FourRussians.rank1_le p.b ⟨x0, hx0_pow⟩ _).trans_lt hbit
   refine ⟨fun x hx => ?_, fun x hx rk hrk => ?_⟩
   · dsimp only [mem1]
-    split_ifs with ht
-    · rw [pop_preserved_by_sel hv (idx_mul_add_lt hx0 (hcnt0_lt ht)) _ (hx.trans hx0)]
+    split_ifs
+    · rw [pop_preserved_by_sel hv (idx_mul_add_lt hx0 hcnt0_lt) _ (hx.trans hx0)]
       exact hpop x hx
     · exact hpop x hx
   · rcases eq_or_ne x x0 with rfl | hne
-    · rw [(seenBits_succ_self hb (k := k)).2, rankAt_succ_of_testBit]
+    · have hsucc := FourRussians.rank1_succ_of_testBit p.b ⟨x0, hx0_pow⟩ hbit
+      have hsb0 : (⟨seenBits p.b x0 k, Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ :
+          Fin (p.b + 1)) = ⟨bit, hbit.trans (Nat.lt_succ_self p.b)⟩ :=
+        Fin.ext (seenBits_succ_self hb (k := k)).1
+      rw [show (⟨seenBits p.b x0 (k + 1), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ :
+        Fin (p.b + 1)) = ⟨bit + 1, Nat.succ_lt_succ hbit⟩ from
+        Fin.ext (seenBits_succ_self hb (k := k)).2, hsucc]
       by_cases htb : x0.testBit bit
       · simp only [mem1, htb, ↓reduceIte]
         rcases eq_or_ne rk cnt0 with rfl | hrne
-        · rw [readPacked_writePacked_self (p.base + p.offSel) p.b p.w t.mem (x0 * p.b + cnt0)
-              (hbit.trans Nat.lt_two_pow_self), select1Entry_rankAt_of_testBit hx0_pow hbit htb]
-          simp [cnt0, bit, htb]
+        · rw [readPacked_writePacked_self _ _ _ _ _ (hbit.trans Nat.lt_two_pow_self),
+            hcnt0_eq, select1Entry_rank1_of_testBit hx0_pow hbit htb]
+          simp
         · have hne_idx : x0 * p.b + rk ≠ x0 * p.b + cnt0 := fun h => hrne (by omega)
-          rw [readPacked_writePacked_of_ne hw t.mem hne_idx bit, hsel x0 hx rk hrk,
-            (seenBits_succ_self hb (k := k)).1, htb]
-          dsimp only [cnt0, bit] at hrne ⊢
-          split_ifs with h1 <;> first | rfl | omega
-      · have hbf : x0.testBit bit = false := Bool.eq_false_iff.mpr htb
-        simp only [mem1, ite_eq_right_iff.mpr fun h => absurd h htb]
-        rw [hsel x0 hx rk hrk, (seenBits_succ_self hb (k := k)).1, hbf]
+          rw [readPacked_writePacked_of_ne hw t.mem hne_idx bit, hsel x0 hx rk hrk, hsb0]
+          simp only [← hcnt0_eq]
+          split_ifs <;> first | rfl | omega
+      · simp only [mem1, ite_eq_right_iff.mpr fun h => absurd h htb]
+        rw [hsel x0 hx rk hrk, hsb0]
         simp
-    · rw [seenBits_succ_ne hb hne]
+    · rw [show (⟨seenBits p.b x (k + 1), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ :
+        Fin (p.b + 1)) = ⟨seenBits p.b x k, Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ from
+        Fin.ext (seenBits_succ_ne hb hne)]
       by_cases htb : x0.testBit bit
       · simp only [mem1, htb, ↓reduceIte]
-        have hne_idx : x * p.b + rk ≠ x0 * p.b + cnt0 := fun h => by
-          have := hcnt0_lt htb
-          have hxeq : x = x0 := by nlinarith
-          exact hne hxeq
-        rw [readPacked_writePacked_of_ne hw t.mem hne_idx bit, hsel x hx rk hrk]
+        rw [readPacked_writePacked_of_ne hw t.mem (fun h => hne (by nlinarith)) bit]
+        exact hsel x hx rk hrk
       · simp only [mem1, ite_eq_right_iff.mpr fun h => absurd h htb]
         exact hsel x hx rk hrk
 
 private theorem popSelInv_sel_step {p : FRTablesParams} {s₀ t : Memory.State} {k : ℕ}
-    (hv : p.Valid s₀.frontier) (hk : k < p.powB * p.b)
-    (hsel : ∀ x < p.powB, ∀ rk < p.b,
-      readPacked (p.base + p.offSel) p.b p.w t.mem (x * p.b + rk) =
-        if rk < rankAt x (seenBits p.b x k) then select1Entry p.b x rk else p.b)
+    (hv : p.Valid s₀.frontier) (hk : k < p.powB * p.b) (hsel : selTableOk p hv k t.mem)
     (hpop : ∀ x < k / p.b, readPacked (p.base + p.offPop) p.b p.w t.mem x = popcountEntry p.b x) :
     let x0 := k / p.b
     let bit := k % p.b
-    let cnt0 := rankAt x0 bit
+    let cnt0 := FourRussians.rank1 p.b ⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+      ⟨bit, (Nat.mod_lt _ (valid_arith hv).1).trans (Nat.lt_succ_self p.b)⟩
     let cnt1 := cnt0 + if x0.testBit bit then 1 else 0
     let mem1 := if x0.testBit bit then
         writePacked (p.base + p.offSel) p.b p.w t.mem (x0 * p.b + cnt0) bit else t.mem
     let mem2 := if bit + 1 = p.b then
         writePacked (p.base + p.offPop) p.b p.w mem1 x0 cnt1 else mem1
     (∀ x < (k + 1) / p.b, readPacked (p.base + p.offPop) p.b p.w mem2 x = popcountEntry p.b x) ∧
-      (∀ x < p.powB, ∀ rk < p.b,
-        readPacked (p.base + p.offSel) p.b p.w mem2 (x * p.b + rk) =
-          if rk < rankAt x (seenBits p.b x (k + 1)) then select1Entry p.b x rk else p.b) := by
+      selTableOk p hv (k + 1) mem2 := by
   intro x0 bit cnt0 cnt1 mem1 mem2
-  have ha := valid_arith hv
-  have hb := ha.1
-  have hw := ha.2.1
-  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (by
-    rw [mul_comm]
-    exact hk)
+  have ⟨hb, hw, _⟩ := valid_arith hv
+  have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
   have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
+  have hbit : bit < p.b := Nat.mod_lt _ hb
   obtain ⟨hpop1, hsel1⟩ := popSelInv_mem1_step hv hk hsel hpop
   refine ⟨?_, fun x hx rk hrk => ?_⟩
   · by_cases hm : bit + 1 = p.b
-    · rw [div_add_one_of_mod_eq hb hm]
+    · have hdvd : p.b ∣ k + 1 := Nat.dvd_iff_mod_eq_zero.mpr (by
+        rw [← Nat.mod_add_mod, show k % p.b + 1 = p.b from hm, Nat.mod_self])
+      have hdiv : (k + 1) / p.b = x0 + 1 := by simp [Nat.succ_div, hdvd, x0]
+      rw [hdiv]
       intro x hx
       simp only [mem2, hm, ↓reduceIte]
       rcases eq_or_ne x x0 with rfl | hne
       · have hcnt1 : cnt1 = popcountEntry p.b x0 := by
+          have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
+              ⟨x0, hx0_pow⟩ := Fin.ext (Nat.mod_eq_of_lt hx0_pow)
+          have hsucc := FourRussians.rank1_succ_of_testBit p.b ⟨x0, hx0_pow⟩ hbit
+          have hfull : FourRussians.rank1 p.b ⟨x0, hx0_pow⟩ ⟨bit + 1, Nat.succ_lt_succ hbit⟩ =
+              popcountEntry p.b x0 := by
+            simp only [popcountEntry, ← FourRussians.rank1_eq_popcount, ← hfin]
+            congr 1
+            exact Fin.ext hm
           dsimp only [cnt1, cnt0]
-          rw [← rankAt_succ_of_testBit, hm, rankAt_eq_popcountEntry hx0_pow]
-        rw [hcnt1, readPacked_writePacked_self (p.base + p.offPop) p.b p.w mem1 x0
-          (popcountEntry_lt_two_pow p.b x0)]
+          rwa [hfin, ← hsucc]
+        rw [hcnt1, readPacked_writePacked_self _ _ _ _ _ (popcountEntry_lt_two_pow p.b x0)]
       · rw [readPacked_writePacked_of_ne hw mem1 hne cnt1]
         exact hpop1 x (by omega)
-    · rw [div_add_one_of_mod_ne hb hm]
+    · have hmod_ne0 : (k + 1) % p.b ≠ 0 := by
+        rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt (Nat.lt_of_le_of_ne hbit hm)]
+        omega
+      have hndvd : ¬ p.b ∣ k + 1 := mt Nat.dvd_iff_mod_eq_zero.mp hmod_ne0
+      rw [show (k + 1) / p.b = x0 from by simp [Nat.succ_div, hndvd, x0]]
       simp only [mem2, ite_eq_right_iff.mpr fun h => absurd h hm]
       exact hpop1
   · by_cases hm : bit + 1 = p.b
-    · simp only [mem2, hm, ↓reduceIte]
-      rw [sel_preserved_by_pop hv hx0 mem1 (idx_mul_add_lt hx hrk)]
+    · simp only [mem2, hm, ↓reduceIte, sel_preserved_by_pop hv hx0 mem1 (idx_mul_add_lt hx hrk)]
       exact hsel1 x hx rk hrk
     · simp only [mem2, ite_eq_right_iff.mpr fun h => absurd h hm]
       exact hsel1 x hx rk hrk
@@ -1110,54 +988,67 @@ private theorem initPopSel_step_post {p : FRTablesParams} {s₀ t : Memory.State
     (hv : p.Valid s₀.frontier) (hk : k < p.powB * p.b)
     (htfr : t.frontier = s₀.frontier) (htwf : Memory.WellFormed p.w t)
     (hpop : ∀ x < k / p.b, readPacked (p.base + p.offPop) p.b p.w t.mem x = popcountEntry p.b x)
-    (hsel' : ∀ x < p.powB, ∀ rk < p.b,
-      readPacked (p.base + p.offSel) p.b p.w t.mem (x * p.b + rk) =
-        if rk < rankAt x (seenBits p.b x k) then select1Entry p.b x rk else p.b) :
+    (hsel' : selTableOk p hv k t.mem) :
     let x0 := k / p.b
     let bit := k % p.b
-    let cnt0 := rankAt x0 bit
+    let cnt0 := FourRussians.rank1 p.b ⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+      ⟨bit, (Nat.mod_lt _ (valid_arith hv).1).trans (Nat.lt_succ_self p.b)⟩
     let cnt1 := cnt0 + if x0.testBit bit then 1 else 0
     let mem1 := if x0.testBit bit then
         writePacked (p.base + p.offSel) p.b p.w t.mem (x0 * p.b + cnt0) bit else t.mem
     let mem2 := if bit + 1 = p.b then
         writePacked (p.base + p.offPop) p.b p.w mem1 x0 cnt1 else mem1
-    popSelInv p s₀ (k + 1) (k + 1, cnt1) ⟨mem2, t.frontier⟩ := by
+    popSelInv p s₀ hv (k + 1) (k + 1, cnt1) ⟨mem2, t.frontier⟩ := by
   intro x0 bit cnt0 cnt1 mem1 mem2
-  have hbw := (valid_arith hv).2.2.1
+  have ⟨hb, _, hbw, _⟩ := valid_arith hv
   have hwf1 : ∀ a, mem1 a < 2 ^ p.w := fun a => by
-    dsimp only [mem1]
-    split_ifs
+    dsimp only [mem1]; split_ifs
     · exact writePacked_lt_two_pow hbw htwf.mem_fits _ _ a
     · exact htwf.mem_fits a
   have hwf2 : Memory.WellFormed p.w ⟨mem2, t.frontier⟩ := ⟨htfr ▸ htwf.frontier_fits, fun a => by
-    dsimp only [mem2]
-    split_ifs
+    dsimp only [mem2]; split_ifs
     · exact writePacked_lt_two_pow hbw hwf1 _ _ a
     · exact hwf1 a⟩
-  have hb := (valid_arith hv).1
   have hstep := popSelInv_sel_step hv hk hsel' hpop
   refine ⟨rfl, htfr, hwf2, fun hm => ?_, hstep.1, hstep.2⟩
   by_cases hmod : bit + 1 = p.b
-  · exact absurd ((mod_add_one_eq_zero_iff hb).mp hmod) hm
-  · rw [mod_add_one_of_mod_ne hb hmod, div_add_one_of_mod_ne hb hmod]
-    exact (rankAt_succ_of_testBit x0 bit).symm
+  · exact absurd (by rw [← Nat.mod_add_mod, hmod, Nat.mod_self]) hm
+  · have hmod_eq : (k + 1) % p.b = bit + 1 := by
+      rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt (Nat.lt_of_le_of_ne (Nat.mod_lt _ hb) hmod)]
+    have hdiv_eq : (k + 1) / p.b = x0 := by
+      simp [Nat.succ_div, mt Nat.dvd_iff_mod_eq_zero.mp hm, x0]
+    have hx0_pow : x0 < 2 ^ p.b :=
+      hv.powB_eq ▸ Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
+    have hbit : bit < p.b := Nat.mod_lt _ hb
+    have hsucc := FourRussians.rank1_succ_of_testBit p.b ⟨x0, hx0_pow⟩ hbit
+    have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
+        ⟨x0, hx0_pow⟩ := Fin.ext (Nat.mod_eq_of_lt hx0_pow)
+    dsimp only [cnt1, cnt0]; rw [hfin, ← hsucc]
+    simp only [hdiv_eq, ← hfin]
+    congr 1
+    exact Fin.ext hmod_eq.symm
 
 private theorem initPopSel_afterCnt_ft {p : FRTablesParams} {s₀ t : Memory.State} {k cnt1 : ℕ}
     {mem1 : ℕ → ℕ} (hv : p.Valid s₀.frontier) (hk : k < p.powB * p.b)
     (htfr : t.frontier = s₀.frontier) (htwf : Memory.WellFormed p.w t)
     (hpop : ∀ x < k / p.b, readPacked (p.base + p.offPop) p.b p.w t.mem x = popcountEntry p.b x)
-    (hsel : ∀ x < p.powB, ∀ rk < p.b, readPacked (p.base + p.offSel) p.b p.w t.mem (x * p.b + rk) =
-      if rk < rankAt x (seenBits p.b x k) then select1Entry p.b x rk else p.b)
-    (hcnt1 : cnt1 = rankAt (k / p.b) (k % p.b) + if (k / p.b).testBit (k % p.b) then 1 else 0)
+    (hsel : selTableOk p hv k t.mem)
+    (hcnt1 : cnt1 = FourRussians.rank1 p.b ⟨(k / p.b) % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+        ⟨k % p.b, (Nat.mod_lt _ (valid_arith hv).1).trans (Nat.lt_succ_self p.b)⟩ +
+      if (k / p.b).testBit (k % p.b) then 1 else 0)
     (hmem1 : mem1 = if (k / p.b).testBit (k % p.b) then
       writePacked (p.base + p.offSel) p.b p.w t.mem
-        ((k / p.b) * p.b + rankAt (k / p.b) (k % p.b)) (k % p.b) else t.mem) :
+        ((k / p.b) * p.b + FourRussians.rank1 p.b
+          ⟨(k / p.b) % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+          ⟨k % p.b, (Nat.mod_lt _ (valid_arith hv).1).trans (Nat.lt_succ_self p.b)⟩)
+        (k % p.b)
+      else t.mem) :
     Memory.FramedTriple p.w ⟨mem1, t.frontier⟩
       (if k % p.b + 1 = p.b then
         writePackedGenProg ((((p.base, p.offPop), (p.b, p.w)), k / p.b), cnt1) >>=
           fun _ => pure (k + 1, cnt1)
        else pure (k + 1, cnt1))
-      4 (p.popRegion ∪ p.selRegion) (popSelInv p s₀ (k + 1)) := by
+      4 (p.popRegion ∪ p.selRegion) (popSelInv p s₀ hv (k + 1)) := by
   subst cnt1
   have ha := valid_arith hv
   have hx0 : k / p.b < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
@@ -1165,29 +1056,27 @@ private theorem initPopSel_afterCnt_ft {p : FRTablesParams} {s₀ t : Memory.Sta
   by_cases hbm : k % p.b + 1 = p.b
   · simp only [hbm, ↓reduceIte]
     have hwf1 : Memory.WellFormed p.w ⟨mem1, t.frontier⟩ := ⟨htwf.frontier_fits, fun a => by
-      rw [hmem1]
-      split_ifs
+      rw [hmem1]; split_ifs
       · exact writePacked_lt_two_pow ha.2.2.1 htwf.mem_fits _ _ a
       · exact htwf.mem_fits a⟩
     have h2 := framedTriple_writePackedGen (S := p.popRegion ∪ p.selRegion) ha.2.1 ha.2.2.1
       hx0 hwf1 (htfr ▸ hv.pop_in_bounds) Set.subset_union_left
-      (val := rankAt (k / p.b) (k % p.b) + if (k / p.b).testBit (k % p.b) then 1 else 0)
+      (val := FourRussians.rank1 p.b ⟨(k / p.b) % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+        ⟨k % p.b, (Nat.mod_lt _ ha.1).trans (Nat.lt_succ_self p.b)⟩ +
+        if (k / p.b).testBit (k % p.b) then 1 else 0)
     exact Memory.FramedTriple.call_eq h2 Set.Subset.rfl (c₂ := 0) (by
-      framed_triple
-      simpa [hmem1, hbm] using hpost)
+      framed_triple; simpa [hmem1, hbm] using hpost)
   · simp only [ite_eq_right_iff.mpr fun h => absurd h hbm]
-    exact (by
-      framed_triple
-      simpa [hmem1, hbm] using hpost :
-        Memory.FramedTriple p.w ⟨mem1, t.frontier⟩ _ 0 (p.popRegion ∪ p.selRegion) _).mono
+    exact (by framed_triple; simpa [hmem1, hbm] using hpost :
+      Memory.FramedTriple p.w ⟨mem1, t.frontier⟩ _ 0 (p.popRegion ∪ p.selRegion) _).mono
       (Nat.zero_le 4) fun _ _ => id
 
 private theorem initPopSel_step_iter_ft {p : FRTablesParams} {s₀ : Memory.State}
     (hv : p.Valid s₀.frontier) {k : ℕ} (hk : k < p.powB * p.b) {st : ℕ × ℕ} {t : Memory.State}
-    (hinv : popSelInv p s₀ k st t) :
+    (hinv : popSelInv p s₀ hv k st t) :
     (p.w = p.w ∧ p.Valid t.frontier) ∧
       Memory.FramedTriple p.w t (initPopSelStepGenProg (p, st)) 9 (p.popRegion ∪ p.selRegion)
-        fun st' t' => popSelInv p s₀ (k + 1) st' t' := by
+        fun st' t' => popSelInv p s₀ hv (k + 1) st' t' := by
   have ha := valid_arith hv
   have hb := ha.1
   rcases hinv with ⟨hst, htfr, htwf, hacc, hpop, hsel'⟩
@@ -1198,45 +1087,41 @@ private theorem initPopSel_step_iter_ft {p : FRTablesParams} {s₀ : Memory.Stat
   set bit := k % p.b
   have hx0 : x0 < p.powB := Nat.div_lt_of_lt_mul (Nat.mul_comm p.b p.powB ▸ hk)
   have hbit : bit < p.b := Nat.mod_lt _ hb
-  have hcnt0_eq : (if bit = 0 then 0 else acc) = rankAt x0 bit := by
+  have hx0_pow : x0 < 2 ^ p.b := hv.powB_eq ▸ hx0
+  have hfin : (⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩ : Fin (2 ^ p.b)) =
+      ⟨x0, hx0_pow⟩ := Fin.ext (Nat.mod_eq_of_lt hx0_pow)
+  set cnt0 := FourRussians.rank1 p.b ⟨x0 % 2 ^ p.b, Nat.mod_lt _ (Nat.two_pow_pos p.b)⟩
+    ⟨bit, hbit.trans (Nat.lt_succ_self p.b)⟩
+  have hcnt0_eq : (if bit = 0 then 0 else acc) = cnt0 := by
     split_ifs with h0
-    · simp [h0, rankAt]
+    · simp [cnt0, h0, FourRussians.rank1]
     · exact hacc h0
-  set cnt0 := rankAt x0 bit
   have hcnt0_lt : x0.testBit bit = true → cnt0 < p.b := fun ht =>
-    (rankAt_lt_popcount_of_testBit (hv.powB_eq ▸ hx0) hbit ht).trans_le (popcountEntry_le p.b x0)
+    (hfin ▸ (FourRussians.rank1_lt_popcount_of_testBit p.b ⟨x0, hx0_pow⟩ hbit ht)).trans_le
+      (popcountEntry_le p.b x0)
   refine ⟨⟨rfl, htfr ▸ hv⟩, ?_⟩
-  unfold initPopSelStepGenProg
-  dsimp only
+  unfold initPopSelStepGenProg; dsimp only
   have hrd : Memory.FramedTriple p.w t (Memory.read p.base) 1 (p.popRegion ∪ p.selRegion)
-      fun r t' => r = t.mem p.base ∧ t' = t := by
-    framed_triple
-  refine (Memory.FramedTriple.call_eq hrd Set.Subset.rfl (c₂ := 8) ?_).mono
-    (by omega) fun _ _ => id
-  refine pure_bind_ft ?_
-  simp only [hk, ↓reduceIte]
-  repeat' apply pure_bind_ft
+      fun r t' => r = t.mem p.base ∧ t' = t := by framed_triple
+  refine (Memory.FramedTriple.call_eq hrd Set.Subset.rfl (c₂ := 8) ?_).mono (by omega) fun _ _ => id
+  refine pure_bind_ft ?_; simp only [hk, ↓reduceIte]; repeat' apply pure_bind_ft
   rw [hcnt0_eq]
   by_cases htb : (k / p.b).testBit (k % p.b)
   · have hc := hcnt0_lt htb
-    simp only [isSet_eq_ite, htb, ↓reduceIte, hc]
+    simp only [Nat.shiftRight_and_one, htb, Bool.toNat_true, ↓reduceIte, hc]
     refine pure_bind_ft ?_
     have h1 := framedTriple_writePackedGen (S := p.popRegion ∪ p.selRegion) ha.2.1 ha.2.2.1
-      (idx_mul_add_lt hx0 hc) htwf (htfr ▸ hv.sel_in_bounds) Set.subset_union_right
-      (val := bit)
+      (idx_mul_add_lt hx0 hc) htwf (htfr ▸ hv.sel_in_bounds) Set.subset_union_right (val := bit)
     refine Memory.FramedTriple.call_eq h1 Set.Subset.rfl (c₂ := 4) ?_
     refine pure_bind_ft ?_
     exact initPopSel_afterCnt_ft hv hk htfr htwf hpop hsel'
       (by simp [cnt0, x0, bit, htb]) (by simp [x0, bit, cnt0, htb])
   · have hbf : (k / p.b).testBit (k % p.b) = false := Bool.eq_false_iff.mpr htb
-    have his0 : (((k / p.b) >>> (k % p.b)) &&& 1) = 0 := by
-      rw [isSet_eq_ite, hbf]
-      rfl
-    simp only [his0, ↓reduceIte, zero_ne_one]
+    simp only [Nat.shiftRight_and_one, hbf, Bool.toNat_false, ↓reduceIte, zero_ne_one]
     refine pure_bind_ft ?_
-    have hAfter := initPopSel_afterCnt_ft hv hk htfr htwf hpop hsel'
-      (cnt1 := cnt0) (mem1 := t.mem) (by simp [cnt0, x0, bit, hbf]) (by simp [hbf])
-    exact Memory.FramedTriple.mono (c' := 8) hAfter (by decide) fun _ _ => id
+    exact Memory.FramedTriple.mono (c' := 8) (initPopSel_afterCnt_ft hv hk htfr htwf hpop hsel'
+      (cnt1 := cnt0) (mem1 := t.mem) (by simp [cnt0, x0, bit, hbf]) (by simp [hbf]))
+      (by decide) fun _ _ => id
 
 private theorem initPopSel_framedTriple (p : FRTablesParams) (s₀ : Memory.State)
     (hwf : Memory.WellFormed p.w s₀) (hv : p.Valid s₀.frontier)
@@ -1251,15 +1136,23 @@ private theorem initPopSel_framedTriple (p : FRTablesParams) (s₀ : Memory.Stat
           (∀ x < p.powB, ∀ k < p.b,
             readPacked (p.base + p.offSel) p.b p.w t.mem (x * p.b + k) = select1Entry p.b x k) := by
   have hb := (valid_arith hv).1
-  refine Memory.FramedTriple.iterate (popSelInv p s₀)
+  refine Memory.FramedTriple.iterate (popSelInv p s₀ hv)
     ⟨rfl, rfl, hwf, fun h => absurd (Nat.zero_mod _) h, fun _ h => by simp at h,
-      fun x hx rk hrk => by simpa [seenBits_zero, rankAt] using hsel _ (idx_mul_add_lt hx hrk)⟩
+      fun x hx rk hrk => by
+        simpa [seenBits_zero, FourRussians.rank1] using hsel _ (idx_mul_add_lt hx hrk)⟩
     (fun _ hk _ _ hinv _ => initPopSel_step_iter_ft hv hk hinv)
     fun _ _ ⟨_, htfr, htwf, _, hpop, hsel'⟩ _ => ?_
   rw [Nat.mul_div_cancel _ hb] at hpop
   refine ⟨htfr, htwf, hpop, fun x hx k hk => ?_⟩
-  rw [hsel' x hx k hk, seenBits_full (Nat.succ_mul x p.b ▸ Nat.mul_le_mul_right _ hx),
-    rankAt_eq_popcountEntry (hv.powB_eq ▸ hx)]
+  have hfull : (⟨seenBits p.b x (p.powB * p.b), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ :
+      Fin (p.b + 1)) = ⟨p.b, Nat.lt_succ_self _⟩ :=
+    Fin.ext (seenBits_full (Nat.succ_mul x p.b ▸ Nat.mul_le_mul_right _ hx))
+  have hrk_eq : FourRussians.rank1 p.b ⟨x, hv.powB_eq ▸ hx⟩
+      ⟨seenBits p.b x (p.powB * p.b), Nat.lt_succ_of_le (seenBits_le _ _ _)⟩ =
+      popcountEntry p.b x := by
+    rw [hfull, FourRussians.rank1_eq_popcount]
+    simp [popcountEntry, Nat.mod_eq_of_lt (hv.powB_eq ▸ hx)]
+  rw [hsel' x hx k hk, hrk_eq]
   split_ifs with hlt
   · rfl
   · exact (select1Entry_eq_of_ge_popcount (not_lt.mp hlt)).symm
@@ -1385,11 +1278,17 @@ private theorem initFindKick_step_post {p : FRTablesParams} {s₀ t : Memory.Sta
     · exact htwf.mem_fits a⟩
   refine ⟨rfl, htfr, hwf', fun hm => ?_, fun q hq => ?_⟩
   · by_cases hfin : r + 1 = p.b
-    · exact absurd ((mod_add_one_eq_zero_iff hb).mp hfin) hm
-    · rw [mod_add_one_of_mod_ne hb hfin, div_add_one_of_mod_ne hb hfin]
+    · exact absurd (by rw [← Nat.mod_add_mod, show k % p.b + 1 = p.b from hfin, Nat.mod_self]) hm
+    · have hmod_eq : (k + 1) % p.b = r + 1 := by
+        rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt (Nat.lt_of_le_of_ne (Nat.mod_lt _ hb) hfin)]
+      have hdiv_eq : (k + 1) / p.b = q0 := by
+        simp [Nat.succ_div, mt Nat.dvd_iff_mod_eq_zero.mp hm, q0]
+      rw [hmod_eq, hdiv_eq]
   · by_cases hfin : r + 1 = p.b
     · simp only [mem', hfin, ↓reduceIte]
-      rw [div_add_one_of_mod_eq hb hfin] at hq
+      have hdvd : p.b ∣ k + 1 := Nat.dvd_iff_mod_eq_zero.mpr (by
+        rw [← Nat.mod_add_mod, show k % p.b + 1 = p.b from hfin, Nat.mod_self])
+      rw [show (k + 1) / p.b = q0 + 1 from by simp [Nat.succ_div, hdvd, q0]] at hq
       rcases eq_or_ne q q0 with rfl | hne
       · rw [readPacked_writePacked_self (p.base + p.offKick) p.b p.w t.mem q0
           (hle.trans_lt Nat.lt_two_pow_self)]
@@ -1398,7 +1297,10 @@ private theorem initFindKick_step_post {p : FRTablesParams} {s₀ t : Memory.Sta
       · rw [readPacked_writePacked_of_ne hw t.mem hne nxt]
         exact hkick q (by omega)
     · simp only [mem', ite_eq_right_iff.mpr fun h => absurd h hfin]
-      rw [div_add_one_of_mod_ne hb hfin] at hq
+      have hmod_ne0 : (k + 1) % p.b ≠ 0 := by
+        rw [← Nat.mod_add_mod, Nat.mod_eq_of_lt (Nat.lt_of_le_of_ne (Nat.mod_lt _ hb) hfin)]; omega
+      rw [show (k + 1) / p.b = q0 from by
+        simp [Nat.succ_div, mt Nat.dvd_iff_mod_eq_zero.mp hmod_ne0, q0]] at hq
       exact hkick q hq
 
 private theorem sel_preserved_in_kick {p : FRTablesParams} {s₀ t : Memory.State}
@@ -1977,9 +1879,10 @@ private theorem nibbleSize_afterTop_ft {p : FRTablesParams} {v : ℕ} {top : ℕ
       4 ∅ fun res t => t = s ∧ res = nibbleSize v := by
   have htop_pow : top.2 < p.powB := hv.powB_eq ▸ htop2
   have hpop_pos : 0 < popcountEntry p.b top.2 := by
-    have hlt := rankAt_lt_popcount_of_testBit htop2 (Nat.log_lt_of_lt_pow htop1.ne' htop2)
-      (log_testBit_true htop1)
-    omega
+    have hlg : Nat.log 2 top.2 < p.b := Nat.log_lt_of_lt_pow htop1.ne' htop2
+    have hlt := FourRussians.rank1_lt_popcount_of_testBit p.b ⟨top.2, htop2⟩ hlg
+      (Nat.log2_eq_log_two ▸ Nat.testBit_log2 htop1.ne')
+    simpa [popcountEntry, Nat.mod_eq_of_lt htop2] using Nat.lt_of_le_of_lt (Nat.zero_le _) hlt
   have hpop_lt : popcountEntry p.b top.2 - 1 < p.b := by
     have := popcountEntry_le p.b top.2
     omega
