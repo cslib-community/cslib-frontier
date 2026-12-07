@@ -833,50 +833,57 @@ private theorem set_regs_mReg {x : RData rResize} {i j : Fin 160} {v : ℕ} :
 
 /-- Register-only prefix agreement with entry state `x₀`: same memory, frontier, `mBase`, and
 `resizableArgMatch o`, while staying `w`-bounded. -/
-private def RegAgree (w : ℕ) {U : ℕ} (o : Dynamic.Op U) (base : ℕ) (x₀ x : RData rResize) : Prop :=
-  x.Bounded w ∧ x.mem = x₀.mem ∧ x.frontier = x₀.frontier ∧
-    x.regs mBase = base ∧ resizableArgMatch o x.regs
+private structure RegAgree (w : ℕ) {U : ℕ} (o : Dynamic.Op U) (base : ℕ)
+    (x₀ x : RData rResize) : Prop where
+  bounded : x.Bounded w
+  mem_eq : x.mem = x₀.mem
+  frontier_eq : x.frontier = x₀.frontier
+  base_eq : x.regs mBase = base
+  arg : resizableArgMatch o x.regs
 
 private theorem RegAgree.set {w U base : ℕ} {o : Dynamic.Op U} {x₀ x : RData rResize}
-    (h : RegAgree w o base x₀ x) {i : Fin 160} {v : ℕ} (hv : Fits w v) (hi : 4 < i.val) :
+    (h : RegAgree w o base x₀ x) {i : Fin 160} {v : ℕ} (hv : Fits w v)
+    (hi : 4 < i.val := by decide) :
     RegAgree w o base x₀ (x.set (mReg i) v) := by
   have hne (j : Fin 160) (hj : j.val ≤ 4) : (x.set (mReg i) v).regs (mReg j) = x.regs (mReg j) :=
     Function.update_of_ne (mReg_ne fun e => by have := congrArg Fin.val e; omega) _ _
-  exact ⟨h.1.set hv, h.2.1, h.2.2.1, (hne 0 (by decide)).trans h.2.2.2.1,
-    h.2.2.2.2.congr (hne 2 (by decide)) (hne 3 (by decide)) (hne 4 (by decide))⟩
+  exact ⟨h.bounded.set hv, h.mem_eq, h.frontier_eq, (hne 0 (by decide)).trans h.base_eq,
+    h.arg.congr (hne 2 (by decide)) (hne 3 (by decide)) (hne 4 (by decide))⟩
 
 private theorem const {i : Fin 160} {v : ℕ} {c : RCode .exact rResize}
     (ha : RegAgree w o base x₀ x)
     (hL : x₀.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
-    (hv : Fits w v) (hi : 4 < i.val)
+    (hv : Fits w v)
     (h : RegAgree w o base x₀ (x.set (mReg i) v) →
-      StepCert U V w base st ls o x₀ (k + 1) c (x.set (mReg i) v)) :
+      StepCert U V w base st ls o x₀ (k + 1) c (x.set (mReg i) v))
+    (hi : 4 < i.val := by decide) :
     StepCert U V w base st ls o x₀ k (.seq (.op (.const (mReg i) v)) c) x :=
-  .seq (RDemonicExec.const (ha.2.2.1.symm ▸ hL) hv) (h (ha.set hv hi))
+  .seq (RDemonicExec.const (ha.frontier_eq.symm ▸ hL) hv) (h (ha.set hv hi))
 
 private theorem exactBin {f : BinOp} {d : Fin 160} {i j : Fin rResize} {v : ℕ}
     {c : RCode .exact rResize}
     (ha : RegAgree w o base x₀ x)
     (hL : x₀.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
-    (heval : f.evalExact (x.regs i) (x.regs j) = some v) (hv : Fits w v) (hd : 4 < d.val)
+    (heval : f.evalExact (x.regs i) (x.regs j) = some v) (hv : Fits w v)
     (h : RegAgree w o base x₀ (x.set (mReg d) v) →
-      StepCert U V w base st ls o x₀ (k + 1) c (x.set (mReg d) v)) :
+      StepCert U V w base st ls o x₀ (k + 1) c (x.set (mReg d) v))
+    (hd : 4 < d.val := by decide) :
     StepCert U V w base st ls o x₀ k (.seq (.op (.exactBin f (mReg d) i j)) c) x :=
-  .seq (RDemonicExec.exactBin (ha.2.2.1.symm ▸ hL) heval hv) (h (ha.set hv hd))
+  .seq (RDemonicExec.exactBin (ha.frontier_eq.symm ▸ hL) heval hv) (h (ha.set hv hd))
 
 private theorem loadAtOff {rDst : Fin 160} {off v : ℕ} {c : RCode .exact rResize}
     (ha : RegAgree w o base x₀ x)
     (hL : x₀.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
     (hoff : Fits w off) (hlt : base + off < x₀.frontier) (hv : x₀.mem (base + off) = v)
-    (hr : 4 < rDst.val)
     (h : RegAgree w o base x₀ ((x.set mCur (base + off)).set (mReg rDst) v) →
-      StepCert U V w base st ls o x₀ (k + 3) c ((x.set mCur (base + off)).set (mReg rDst) v)) :
+      StepCert U V w base st ls o x₀ (k + 3) c ((x.set mCur (base + off)).set (mReg rDst) v))
+    (hr : 4 < rDst.val := by decide) :
     StepCert U V w base st ls o x₀ k (.seq (loadAtOffCode mBase (mReg rDst) mCur off) c) x :=
-  let ⟨hex, _⟩ := loadAtOffCode_exec (rDst := mReg rDst) ha.1 (ha.2.2.1.symm ▸ hL)
-    (mReg_ne (by decide)) ha.2.2.2.1 hoff (ha.2.2.1.symm ▸ hlt)
-  have hvx : x.mem (base + off) = v := (congrFun ha.2.1 _).trans hv
-  .seq (hvx ▸ hex) (h ((ha.set (ha.1.frontier_fits.of_le (ha.2.2.1.symm ▸ hlt).le)
-    (by decide)).set (hvx ▸ ha.1.mem_fits _) hr))
+  let ⟨hex, _⟩ := loadAtOffCode_exec (rDst := mReg rDst) ha.bounded (ha.frontier_eq.symm ▸ hL)
+    (mReg_ne (by decide)) ha.base_eq hoff (ha.frontier_eq.symm ▸ hlt)
+  have hvx : x.mem (base + off) = v := (congrFun ha.mem_eq _).trans hv
+  .seq (hvx ▸ hex) (h ((ha.set (ha.bounded.frontier_fits.of_le (ha.frontier_eq.symm ▸ hlt).le)).set
+    (hvx ▸ ha.bounded.mem_fits _) hr))
 
 private theorem branch_pos {cond : Cond rResize} {pos neg : RCode .exact rResize}
     (hc : cond.Holds x.toData) (h : StepCert U V w base st ls o x₀ (k + 1) pos x) :
@@ -901,14 +908,13 @@ private theorem dispatchOp {cQ cI cD : RCode .exact rResize}
     StepCert U V w base st ls o x₀ k
       (.branch (.eq mTag mZero) cQ (.branch (.eq mTag mOne) cI cD)) x := by
   cases o with
-  | query u =>
-    exact .branch_pos (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, hz]) (hQ u rfl)
+  | query u => exact .branch_pos (Cond.holds_eq.mpr (harg.1.trans hz.symm)) (hQ u rfl)
   | insert u v =>
-    exact .branch_neg (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, hz]; decide) <|
-      .branch_pos (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, ho]) (hI u v rfl)
+    exact .branch_neg (mt Cond.holds_eq.mp (by rw [RData.toData_regs, harg.1, hz]; decide)) <|
+      .branch_pos (Cond.holds_eq.mpr (harg.1.trans ho.symm)) (hI u v rfl)
   | delete u =>
-    exact .branch_neg (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, hz]; decide) <|
-      .branch_neg (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, ho]; decide) (hD u rfl)
+    exact .branch_neg (mt Cond.holds_eq.mp (by rw [RData.toData_regs, harg.1, hz]; decide)) <|
+      .branch_neg (mt Cond.holds_eq.mp (by rw [RData.toData_regs, harg.1, ho]; decide)) (hD u rfl)
 
 /-- A deterministic remainder ending in the single outcome `q`. -/
 private theorem of_pure {c : RCode .exact rResize} {T : ℕ}
@@ -1081,7 +1087,7 @@ private theorem exec_migrate_then_inEpoch {U V w base overhead : ℕ}
     (hval : (Dynamic.spec U V U).valid st.dict o) (hn : 1 ≤ (Dictionary.dom st.dict).card)
     (ha : StepCert.RegAgree w o base x₀ x)
     (hfit_peak : Fits w (base + stepExactPeakWords V w st.cap st.dict o))
-    (h_ov : overhead ≤ 25) :
+    (h_ov : overhead ≤ 25 := by decide) :
     StepCert U V w base st ls o x₀ overhead (.seq migrateActiveCode (inEpochOpCode.rename epochEmb))
       x := by
   obtain ⟨hx, hmem, hfr_eq, hbase, harg⟩ := ha
@@ -1178,7 +1184,7 @@ private theorem StepCert.inEpoch {U V w base overhead : ℕ}
     (hval : (Dynamic.spec U V U).valid st.dict o) (hn : 0 < (Dictionary.dom st.dict).card)
     (ha : StepCert.RegAgree w o base x₀ x)
     (hfit_peak : Fits w (base + stepExactPeakWords V w st.cap st.dict o))
-    (h_ov : overhead ≤ 25) :
+    (h_ov : overhead ≤ 25 := by decide) :
     StepCert U V w base st ls o x₀ overhead (inEpochOpCode.rename epochEmb) x := by
   obtain ⟨hx, hmem, hfr_eq, hbase, harg⟩ := ha
   obtain ⟨hpeak_eq, hcap_same, hinit_same⟩ := hkeep
@@ -1288,14 +1294,14 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
       · exact compactedEpochWords_mono (le_max_left _ _)
   -- Prefix: `loadAtOffCode mBase mCnt mCur 6; mZero := 0; mOne := 1` (5 steps)
   have ha₀ : StepCert.RegAgree w o base x x := ⟨hx, rfl, rfl, hrep.base_reg_eq, harg⟩
-  refine .loadAtOff ha₀ hL_x hfit6 (by rw [hfr]; omega) hhdr.hdr_n (by decide) fun ha₁ =>
-    .const ha₁ hL_x (fits_zero w) (by decide) fun ha₁' =>
-    .const ha₁' hL_x (hfit6.of_le (by decide)) (by decide) fun ha₂ => ?_
+  refine .loadAtOff ha₀ hL_x hfit6 (by rw [hfr]; omega) hhdr.hdr_n fun ha₁ =>
+    .const ha₁ hL_x (fits_zero w) fun ha₁' =>
+    .const ha₁' hL_x (hfit6.of_le (by decide)) fun ha₂ => ?_
   set x₂ := (((x.set mCur (base + 6)).set mCnt n).set mZero 0).set mOne 1
   obtain ⟨hx₂_cnt, hx₂_z, hx₂_o⟩ : x₂.regs mCnt = n ∧ x₂.regs mZero = 0 ∧ x₂.regs mOne = 1 := by
     simp only [x₂, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte, and_self]
   by_cases hn0 : n = 0
-  · refine .branch_pos (by simp only [Cond.holds_eq, RData.toData_regs, hx₂_cnt, hx₂_z, hn0]) ?_
+  · refine .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hx₂_cnt, hx₂_z, hn0])) ?_
     have hN0 := hN0_of hn0
     have hinit0 : st.initCount = 0 := hanc.2.2.1.mp hn0
     have hs_emp : st.dict = Dictionary.empty U := dict_eq_empty_of_card_zero hn0
@@ -1303,22 +1309,22 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
       rw [hfr, hN0, hn0]; unfold compactedEpochWords rootHdrWords; simp only [ite_true]
     have hhdr0 : RootHeaderValid U V w 0 0 0 base x.mem := by
       simpa only [hN0, hn0, hinit0] using hhdr
-    refine .dispatchOp ha₂.2.2.2.2 hx₂_z hx₂_o ?_ ?_ ?_
+    refine .dispatchOp ha₂.arg hx₂_z hx₂_o ?_ ?_ ?_
     · rintro u rfl
-      refine .const ha₂ hL_x (fits_zero w) (by decide) fun ha₃ =>
+      refine .const ha₂ hL_x (fits_zero w) fun ha₃ =>
         .of_empty ⟨ls, _, none⟩ (RDemonicExec.const hL_x (fits_zero w)) hs_emp hN0 hinit0
-          (hrep.cap_eq.trans hN0) (compactedRep_empty (ha₃.1.set (fits_zero w)) hfr8 hhdr0)
-          ((ha₃.set (fits_zero w) (by decide)).2.2.2.1)
-          (by change none = st.dict u; rw [hs_emp]; rfl)
+          (hrep.cap_eq.trans hN0) (compactedRep_empty (ha₃.bounded.set (fits_zero w)) hfr8 hhdr0)
+          (ha₃.set (fits_zero w)).base_eq (by change none = st.dict u; rw [hs_emp]; rfl)
           (by simp only [resizableDecode, decode, Function.comp_apply, RData.set_regs,
                 Function.update_apply, epochEmb_rOutTag, mReg_inj, Fin.reduceEq, ↓reduceIte])
           (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
     · rintro u v rfl
       have hle_ins : base + compactedEpochWords U V w (targetCap U 1) 1 ≤ L_peak := by
         simp only [L_peak, stepExactPeakWords, ← hn_def, hn0, ↓reduceIte, le_rfl]
+      obtain ⟨-, harg_u, harg_v⟩ := ha₂.arg
       obtain ⟨zOf, T_init, hex_init, hinit_all, hcost_init⟩ :=
-        initFirstEpochCode_execRCodeDist u v ha₂.1 hfr8 hhdr0 hval.2
-          (hfit_peak.of_le hle_ins) ha₂.2.2.2.1 ha₂.2.2.2.2.2.1 ha₂.2.2.2.2.2.2
+        initFirstEpochCode_execRCodeDist u v ha₂.bounded hfr8 hhdr0 hval.2
+          (hfit_peak.of_le hle_ins) ha₂.base_eq harg_u harg_v
       obtain ⟨hst'_cap, hst'_init⟩ : (st.step V (.insert u v)).cap = targetCap U 1 ∧
           (st.step V (.insert u v)).initCount = 1 := by
         simp only [EpochState.step, nextEpochCap, nextEpochInit, ← hn_def, hn0, ↓reduceIte,
@@ -1346,19 +1352,20 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
             rw [hs_emp]; exact Function.update_eq_self_iff.mpr rfl)
         (by simp only [EpochState.step, nextEpochCap, ← hn_def, hn0, ↓reduceIte])
         (by simp only [EpochState.step, nextEpochInit, ← hn_def, hn0, ↓reduceIte])
-        (hrep.cap_eq.trans hN0) (compactedRep_empty (ha₂.1.set (ha₂.1.regs_fits mZero)) hfr8 hhdr0)
-        ((ha₂.set (ha₂.1.regs_fits mZero) (by decide)).2.2.2.1)
+        (hrep.cap_eq.trans hN0)
+        (compactedRep_empty (ha₂.bounded.set (ha₂.bounded.regs_fits mZero)) hfr8 hhdr0)
+        (ha₂.set (ha₂.bounded.regs_fits mZero)).base_eq
         rfl rfl (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
   · have hn_pos : 1 ≤ n := Nat.pos_of_ne_zero hn0
     refine .branch_neg
         (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hx₂_cnt, hx₂_z]; exact hn0)) <|
-      .dispatchOp ha₂.2.2.2.2 hx₂_z hx₂_o ?_ ?_ ?_
+      .dispatchOp ha₂.arg hx₂_z hx₂_o ?_ ?_ ?_
     · rintro u rfl
-      exact .inEpoch (.query u) ⟨rfl, rfl, rfl⟩ hrep hanc hval hn_pos ha₂ hfit_peak (by decide)
+      exact .inEpoch (.query u) ⟨rfl, rfl, rfl⟩ hrep hanc hval hn_pos ha₂ hfit_peak
     · rintro u v rfl
       refine .loadAtOff ha₂ hL_x (hfit6.of_le (by decide)) (by rw [hfr]; omega) hhdr.hdr_N
-          (by decide) fun ha₃ =>
-        .loadAtOff ha₃ hL_x (fits_zero w) (by rw [hfr]; omega) hhdr.hdr_U (by decide) fun ha₄ => ?_
+          fun ha₃ =>
+        .loadAtOff ha₃ hL_x (fits_zero w) (by rw [hfr]; omega) hhdr.hdr_U fun ha₄ => ?_
       set x₄ := (((x₂.set mCur (base + 5)).set mNNew st.cap).set mCur (base + 0)).set mTmpA (U - 1)
       obtain ⟨hcnt4, hnn4, hu14⟩ :
           x₄.regs mCnt = n ∧ x₄.regs mNNew = st.cap ∧ x₄.regs mTmpA = U - 1 := by
@@ -1367,17 +1374,17 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
       · exact .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hcnt4, hnn4, hmig.1])) <|
           .branch_neg (mt Cond.holds_lt.mp (by rw [RData.toData_regs, hu14, hnn4]; omega)) <|
           exec_migrate_then_inEpoch (.insert u v) (.insert hn0 hmig) hrep hanc hval hn_pos ha₄
-            hfit_peak (by decide)
-      · have hleaf (k : ℕ) (hk : k ≤ 25) :=
+            hfit_peak
+      · have hleaf (k : ℕ) (hk : k ≤ 25 := by decide) :=
           StepCert.inEpoch (overhead := k) (.insert u v) (.insert hn0 hmig) hrep hanc hval hn_pos
             ha₄ hfit_peak hk
         by_cases hn_eq : n = st.cap
         · exact .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hcnt4, hnn4, hn_eq])) <|
             .branch_pos (Cond.holds_lt.mpr (by rw [RData.toData_regs, hu14, hnn4]; omega)) <|
-            hleaf _ (by decide)
+            hleaf _
         · exact .branch_neg
               (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hcnt4, hnn4]; exact hn_eq)) <|
-            hleaf _ (by decide)
+            hleaf _
     · rintro u rfl
       by_cases hn1 : n = 1
       · refine .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hx₂_cnt, hx₂_o, hn1])) ?_
@@ -1385,10 +1392,9 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
           dsimp only [stepExactPeakWords]
           rw [← hn_def, ite_eq_right hn0, ite_eq_left hn1, hfr, hn1]
         obtain ⟨z, steps_d1, hex_d1, hzb, hz_base, hbel_z, hd1_cases⟩ :=
-          deleteLastOneCode_demonicExec u ha₂.1 (hn1 ▸ hanc.1)
+          deleteLastOneCode_demonicExec u ha₂.bounded (hn1 ▸ hanc.1)
             (by change x.frontier = _; rw [hfr, hn1])
-            (by rw [← hn1]; exact hrep.active_split hn_pos)
-            ha₂.2.2.2.1 ha₂.2.2.2.2.2
+            (by rw [← hn1]; exact hrep.active_split hn_pos) ha₂.base_eq ha₂.arg.2
         replace hex_d1 := hpeak_d1.symm ▸ hex_d1
         have hle_b_nat : 12 + steps_d1 ≤ resizableBaseCharge := by
           have : steps_d1 ≤ deleteLastOneCharge := by
@@ -1408,36 +1414,33 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
             rw [← hn_def, ite_eq_right hn0, ite_eq_left hn1, ite_eq_right hsome,
               ite_eq_right hn0, ite_eq_left hn1, ite_eq_right hsome]
             exact congrArg (EpochState.mk · _ _) hs_same
-          refine .of_pure ⟨ls, z, ()⟩ hex_d1 (by
-              rw [hst'_eq]
-              exact ⟨hrep.cap_eq,
-                by rw [← hn_def, hn1]
-                   exact compactedRep_of_split hzb hzf_same (hn1 ▸ hanc.1) hsplit_z,
-                hz_base, fun _ => by rw [← hn_def, hn1]; exact hsplit_z⟩) rfl rfl hbel_z
+          let h1 : 1 = (Dictionary.dom st.dict).card := (hn_def.symm.trans hn1).symm
+          refine .of_pure ⟨ls, z, ()⟩ hex_d1
+            (hst'_eq.symm ▸ ⟨hrep.cap_eq,
+              h1 ▸ compactedRep_of_split hzb hzf_same (hn1 ▸ hanc.1) hsplit_z,
+              hz_base, fun _ => h1 ▸ hsplit_z⟩) rfl rfl hbel_z
             (fun _ => ⟨congrArg EpochState.cap hst'_eq, hn_pos, rfl⟩) ?_
           rw [hst'_eq]; unfold resizablePotential; dsimp only
-          have hpot_x2 : inEpochPotential U w st.cap base x₂ =
-              inEpochPotential U w st.cap base x := rfl
-          rw [hpot_eq, hpot_x2]; omega
+          change inEpochPotential U w st.cap base z = inEpochPotential U w st.cap base x at hpot_eq
+          omega
       · refine .branch_neg
             (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hx₂_cnt, hx₂_o]; exact hn1)) ?_
         obtain ⟨-, hn_le_cap, -, hcap_le_U⟩ := hanc.1.resolve_left fun h => hn0 h.1
         refine .loadAtOff ha₂ hL_x (hfit6.of_le (by decide)) (by rw [hfr]; omega) hhdr.hdr_N
-            (by decide) fun ha₃ =>
+            fun ha₃ =>
           .exactBin ha₃ hL_x (v := n - 1)
             (by simp only [BinOp.evalExact, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
                   hx₂_cnt, hx₂_o, show 1 ≤ n by omega])
-            (hhdr.fits_U.of_le (by omega)) (by decide) fun ha₄ =>
+            (hhdr.fits_U.of_le (by omega)) fun ha₄ =>
           .exactBin ha₄ hL_x (v := st.cap - 1)
             (by simp only [BinOp.evalExact, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
                   hx₂_o, show 1 ≤ st.cap by omega])
-            (hhdr.fits_U.of_le (by omega)) (by decide) fun ha₅ =>
-          .const ha₅ hL_x (hfit6.of_le (by decide)) (by decide) fun ha₆ =>
+            (hhdr.fits_U.of_le (by omega)) fun ha₅ =>
+          .const ha₅ hL_x (hfit6.of_le (by decide)) fun ha₆ =>
           .exactBin ha₆ hL_x (v := (st.cap - 1) / 4)
-            (by change some (_ >>> _) = some _
-                simp only [StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
+            (by simp only [BinOp.evalExact, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
                   Nat.shiftRight_eq_div_pow, Nat.reducePow])
-            (hhdr.fits_U.of_le (by omega)) (by decide) fun ha₇ => ?_
+            (hhdr.fits_U.of_le (by omega)) fun ha₇ => ?_
         set x₇ := (((((x₂.set mCur (base + 5)).set mNNew st.cap).set
           mTmpA (n - 1)).set mTmpB (st.cap - 1)).set mCur 2).set mTmpB ((st.cap - 1) / 4)
         obtain ⟨hta7, htb7⟩ : x₇.regs mTmpA = n - 1 ∧ x₇.regs mTmpB = (st.cap - 1) / 4 := by
@@ -1446,10 +1449,9 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
         · exact .branch_neg
               (mt Cond.holds_lt.mp (by rw [RData.toData_regs, htb7, hta7]; omega)) <|
             exec_migrate_then_inEpoch (.delete u) (.delete hn0 hn1 hmig) hrep hanc hval hn_pos
-              ha₇ hfit_peak (by decide)
+              ha₇ hfit_peak
         · exact .branch_pos (Cond.holds_lt.mpr (by rw [RData.toData_regs, htb7, hta7]; omega)) <|
-            .inEpoch (.delete u) (.delete hn0 hn1 hmig) hrep hanc hval hn_pos
-              ha₇ hfit_peak (by decide)
+            .inEpoch (.delete u) (.delete hn0 hn1 hmig) hrep hanc hval hn_pos ha₇ hfit_peak
 
 /-! ## Section 5: Multi-Step Trajectory-Relative Expected Amortized Execution -/
 
