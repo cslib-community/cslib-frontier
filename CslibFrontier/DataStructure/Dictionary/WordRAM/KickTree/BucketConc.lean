@@ -31,22 +31,19 @@ per-facility `bktCapKick` bucket-overflow count bound (`facBktOverflowCount`,
 [BenderFarachColtonKuszmaulKuszmaulLiu2022] (Section 5.1, printed p. 27 / PDF p. 28) over Thorup's
 double tabulation ([Thorup2013]) and Naor–Reingold permutations ([NaorReingold1999]). The seeded
 `KickSeedPrefix` bucket-table and overflow concentration bounds are original formalization
-adaptations toward #5186 rather than verbatim transcriptions of standalone paper lemmas.
+adaptations toward #5186 rather than verbatim transcriptions of standalone paper lemmas. Shared
+mini-table sizing and two-seed coordinate helpers (`bktCapKick`, `bktTableExp`, `bktTableCells`,
+`bktTableCells_bounds`, `sPrefLoad`) are defined in and re-exported from
+`CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers`.
 
 ## Main definitions
 
-* Re-exported from `CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers`:
-  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktCapKick`, `bktTableExp`, `bktTableCells`,
-  `sPrefLoad`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktCubeSum`, `facBktOverflowCount`:
   total multi-item mini-table cell allocation across Zone 1 and per-facility overflow counts above
   `bktCapKick n_max`.
 
 ## Main results
 
-* Re-exported from `CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers`:
-  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktTableCells_bounds`
-  (`4 * m ^ 3 ≤ bktTableCells m ≤ 32 * m ^ 3` for `1 ≤ m`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.toOuterMeasure_bktCubeSum_gt_le`,
   `toOuterMeasure_facBktOverflow_gt_le`: conditioned `Seed 2` high-probability bounds
   `bktCubeSum ≤ 256 * n_max` and `∀ f, facBktOverflowCount ≤ (slabScale n_max) ^ 10`, each holding
