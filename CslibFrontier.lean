@@ -314,7 +314,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.
 public import CslibFrontier.Probability.CorrelatedSampling
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
-public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroConcrete
 public import CslibFrontier.Probability.LocalLemma
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Rank
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Trace
@@ -11607,7 +11606,6 @@ public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.HierarchyCollapse
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
-public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Concrete
 public import CslibFrontier.Computability.Communication.Discrepancy.Transport
 public import CslibFrontier.Computability.QueryComplexity.Restriction
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical
