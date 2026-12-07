@@ -126,14 +126,33 @@ theorem succWithin_impersonationGame_of_isPairwiseIndependentHash {Resource : Ty
 /-- Concrete `Game.SuccWithin` impersonation bound `(Fintype.card (F n) : ℝ≥0)⁻¹` for
 `affineAuthCode`. -/
 theorem succWithin_impersonationGame_affineAuthCode {Resource : Type*} (F : ℕ → Type*)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)]
+    [∀ n, AddGroup (F n)] [∀ n, Mul (F n)] [∀ n, Fintype (F n)]
     (Within : ℕ → Resource → (∀ n, PMF (F n × F n)) → Prop) :
     Game.SuccWithin (impersonationGame fun n => (affineAuthCode (F n)).toAuthCode) Within
       (fun n _ => (Fintype.card (F n) : ℝ≥0)⁻¹) := by
   classical
-  exact succWithin_impersonationGame_of_isPairwiseIndependentHash
-    (fun n => affineAuthCode (F n)) (fun n => isPairwiseIndependentHash_affineAuthCode (F n))
-    Within
+  refine succWithin_impersonationGame_of_impProb_le
+    (fun n => (affineAuthCode (F n)).toAuthCode) Within _ ?_
+  intro n _ _ _ ⟨s, t⟩
+  have hset : Finset.univ.filter (fun k : F n × F n =>
+        k ∈ {k | (affineAuthCode (F n)).toAuthCode.valid k (s, t)}) =
+      Finset.univ.image (fun a : F n => (a, -(a * s) + t)) := by
+    ext ⟨a, b⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, Set.mem_ofPred_eq, CartesianAuthCode.valid_iff,
+      affineAuthCode, true_and, Finset.mem_image, Prod.mk.injEq]
+    constructor
+    · intro h
+      exact ⟨a, rfl, by rw [← h, neg_add_cancel_left]⟩
+    · rintro ⟨a', rfl, rfl⟩
+      rw [add_neg_cancel_left]
+  rw [impProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, hset,
+    Finset.card_image_of_injective _ (fun a₁ a₂ h => (Prod.ext_iff.mp h).1),
+    Finset.card_univ, Fintype.card_prod, Nat.cast_mul,
+    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+      (Or.inl (ENNReal.natCast_ne_top _)),
+    ← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _),
+    one_mul, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
 
 private theorem not_succWithin_impersonationGame_of_witness {Resource : Type*}
     {S M K : ℕ → Type*} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, Nonempty (M n)]
@@ -179,7 +198,7 @@ theorem not_succWithin_impersonationGame_of_exists_ge {Resource : Type*} {S M K 
 /-- Cartesian impersonation refutation: if `Within` permits point-mass forgeries at `(n, r₀)` and
 `ε n r₀ < |T n|⁻¹`, then no Cartesian authentication code achieves `Game.SuccWithin`. -/
 theorem not_succWithin_impersonationGame_cartesian {Resource : Type*} {S T K : ℕ → Type*}
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, Nonempty (S n)] [∀ n, Nonempty (T n)]
+    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, Nonempty (S n)]
     (c : ∀ n, CartesianAuthCode (S n) (T n) (K n))
     (Within : ℕ → Resource → (∀ n, PMF (S n × T n)) → Prop) (ε : ℕ → Resource → ℝ≥0)
     {n : ℕ} [Fintype (T n)] {r₀ : Resource}
@@ -187,6 +206,9 @@ theorem not_succWithin_impersonationGame_cartesian {Resource : Type*} {S T K : �
     (hε : ε n r₀ < (Fintype.card (T n) : ℝ≥0)⁻¹) :
     ¬ Game.SuccWithin (impersonationGame fun n => (c n).toAuthCode) Within ε := by
   let s₀ : S n := Classical.arbitrary (S n)
+  have : ∀ m, Nonempty (S m × T m) := fun m =>
+    ⟨(Classical.arbitrary (S m), (c m).tag (Classical.arbitrary (K m)) (Classical.arbitrary (S m)))⟩
+  have : Nonempty (T n) := ⟨(c n).tag (Classical.arbitrary (K n)) s₀⟩
   obtain ⟨tBad, htBad⟩ := (c n).exists_impProb_ge s₀
   have hcoe : (((Fintype.card (T n) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
       impProb (c n).toAuthCode (s₀, tBad) := by
@@ -204,22 +226,23 @@ sample a source message `s ← msgDist n` and a uniform key `k ← K n`, show `(
 to the adversary `adv n`, and accept if `adv n` outputs `(s', t')` with `s' ≠ s` and
 `(c n).tag k s' = t'`. -/
 @[expose] noncomputable def substitutionGame {S T K : ℕ → Type*}
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (S n)] [∀ n, DecidableEq (T n)]
+    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
     (c : ∀ n, CartesianAuthCode (S n) (T n) (K n)) (msgDist : ∀ n, PMF (S n))
     (adv : ∀ n, S n × T n → PMF (S n × T n)) (n : ℕ) : Game :=
   (msgDist n).bind fun s =>
     (PMF.uniformOfFintype (K n)).bind fun k =>
       (adv n (s, (c n).tag k s)).bind fun forgery =>
-        PMF.pure (decide (forgery.1 ≠ s ∧ (c n).tag k forgery.1 = forgery.2))
+        PMF.pure (@decide (forgery.1 ≠ s ∧ (c n).tag k forgery.1 = forgery.2)
+          (Classical.propDecidable _))
 
+open Classical in
 private theorem subJointProb_cartesian_eq {S T K : Type*}
-    [Fintype K] [Nonempty K] [DecidableEq T]
+    [Fintype K] [Nonempty K]
     (c : CartesianAuthCode S T K) (s : S) (t : T) (forgery : S × T) :
     subJointProb c.toAuthCode (s, t) forgery =
       ((Finset.univ.filter fun k : K => c.tag k s = t ∧ c.tag k forgery.1 = forgery.2).card :
           ℝ≥0∞) *
         (Fintype.card K : ℝ≥0∞)⁻¹ := by
-  classical
   have hfilt : Finset.univ.filter (fun k : K => c.toAuthCode.valid k (s, t) ∧
       c.toAuthCode.valid k forgery) =
       Finset.univ.filter fun k : K => c.tag k s = t ∧ c.tag k forgery.1 = forgery.2 := by
@@ -229,23 +252,27 @@ private theorem subJointProb_cartesian_eq {S T K : Type*}
   rw [subJointProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype]
   simp only [Set.mem_ofPred_eq, hfilt]
 
+open Classical in
 private theorem substitutionGiven_apply_true {S T K : Type*}
-    [Fintype K] [Nonempty K] [DecidableEq S] [Fintype T] [DecidableEq T]
+    [Fintype K] [Nonempty K] [Fintype T]
     (c : CartesianAuthCode S T K) (adv : S × T → PMF (S × T)) (s : S) :
     ((PMF.uniformOfFintype K).bind fun k =>
         (adv (s, c.tag k s)).bind fun forgery =>
-          PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true =
+          PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+            (Classical.propDecidable _))) true =
       ∑ t : T, ∑' forgery : S × T, adv (s, t) forgery *
         (if forgery.1 ≠ s then subJointProb c.toAuthCode (s, t) forgery else 0) := by
   rw [PMF.bind_apply, tsum_fintype]
   have hfiber :
       ∑ k : K, (PMF.uniformOfFintype K) k *
           ((adv (s, c.tag k s)).bind fun forgery =>
-            PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true =
+            PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+              (Classical.propDecidable _))) true =
         ∑ t : T, ∑ k ∈ Finset.univ.filter (fun k : K => c.tag k s = t),
           (PMF.uniformOfFintype K) k *
             ((adv (s, t)).bind fun forgery =>
-              PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true := by
+              PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+                (Classical.propDecidable _))) true := by
     rw [← Finset.sum_fiberwise_of_maps_to (t := (Finset.univ : Finset T))
       (fun _ _ => Finset.mem_univ _) (g := fun k => c.tag k s)]
     refine Finset.sum_congr rfl fun t _ => Finset.sum_congr rfl fun k hk => ?_
@@ -256,20 +283,24 @@ private theorem substitutionGiven_apply_true {S T K : Type*}
   have hinner :
       ∑ k ∈ sK, (PMF.uniformOfFintype K) k *
             ((adv (s, t)).bind fun forgery =>
-              PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true =
+              PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+                (Classical.propDecidable _))) true =
         ∑ k ∈ sK, ∑' forgery : S × T,
           adv (s, t) forgery * ((PMF.uniformOfFintype K) k *
-            (PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true) := by
+            (PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+              (Classical.propDecidable _))) true) := by
     refine Finset.sum_congr rfl fun k _ => ?_
     rw [PMF.bind_apply, ← ENNReal.tsum_mul_left]
     exact tsum_congr fun forgery => mul_left_comm _ _ _
   have hswap :
       (∑ k ∈ sK, ∑' forgery : S × T,
           adv (s, t) forgery * ((PMF.uniformOfFintype K) k *
-            (PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true)) =
+            (PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+              (Classical.propDecidable _))) true)) =
         ∑' forgery : S × T, ∑ k ∈ sK,
           adv (s, t) forgery * ((PMF.uniformOfFintype K) k *
-            (PMF.pure (decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2))) true) :=
+            (PMF.pure (@decide (forgery.1 ≠ s ∧ c.tag k forgery.1 = forgery.2)
+              (Classical.propDecidable _))) true) :=
     (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm
   rw [hinner, hswap]
   refine tsum_congr fun forgery => ?_
@@ -286,8 +317,7 @@ private theorem substitutionGiven_apply_true {S T K : Type*}
 /-- Pointwise adaptive substitution bound at parameter `n` from a uniform `subJointProb` bound on
 distinct source pairs `s' ≠ s`. -/
 theorem succProbability_substitutionGame_le_of_subJointProb_le {S T K : ℕ → Type*}
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (S n)]
-    [∀ n, DecidableEq (T n)]
+    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
     {c : ∀ n, CartesianAuthCode (S n) (T n) (K n)} {msgDist : ∀ n, PMF (S n)}
     {adv : ∀ n, S n × T n → PMF (S n × T n)} {n : ℕ} [Fintype (T n)] {p : ℝ≥0}
     (hp : ∀ s : S n, ∀ t : T n, ∀ s' t', s' ≠ s →
@@ -295,6 +325,7 @@ theorem succProbability_substitutionGame_le_of_subJointProb_le {S T K : ℕ → 
     Game.succProbability (substitutionGame c msgDist adv n) ≤ Fintype.card (T n) * p := by
   have htrue : (substitutionGame c msgDist adv n) true ≤
       ((Fintype.card (T n) * p : ℝ≥0) : ℝ≥0∞) := by
+    classical
     rw [substitutionGame, PMF.bind_apply]
     refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le (msgDist n) fun s => ?_
     rw [substitutionGiven_apply_true (c n) (adv n) s, ENNReal.coe_mul, ENNReal.coe_natCast]
@@ -313,8 +344,7 @@ theorem succProbability_substitutionGame_le_of_subJointProb_le {S T K : ℕ → 
 
 /-- Concrete `Game.SuccWithin` adaptive substitution bound from a `subJointProb` upper bound. -/
 theorem succWithin_substitutionGame_of_subJointProb_le {Resource : Type*} {S T K : ℕ → Type*}
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (S n)]
-    [∀ n, Fintype (T n)] [∀ n, DecidableEq (T n)]
+    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, Fintype (T n)]
     (c : ∀ n, CartesianAuthCode (S n) (T n) (K n)) (msgDist : ∀ n, PMF (S n))
     (Within : ℕ → Resource → (∀ n, S n × T n → PMF (S n × T n)) → Prop)
     (p : ℕ → Resource → ℝ≥0)
@@ -328,7 +358,7 @@ theorem succWithin_substitutionGame_of_subJointProb_le {Resource : Type*} {S T K
 adaptive substitution security with error `(Fintype.card (T n) : ℝ≥0)⁻¹` for every `msgDist`. -/
 theorem succWithin_substitutionGame_of_isPairwiseIndependentHash {Resource : Type*}
     {S T K : ℕ → Type*} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
-    [∀ n, DecidableEq (S n)] [∀ n, Fintype (T n)] [∀ n, DecidableEq (T n)]
+    [∀ n, Fintype (T n)] [∀ n, DecidableEq (T n)]
     (c : ∀ n, CartesianAuthCode (S n) (T n) (K n))
     (hhash : ∀ n, IsPairwiseIndependentHash (c n).tag)
     (msgDist : ∀ n, PMF (S n))
@@ -362,22 +392,24 @@ theorem succWithin_substitutionGame_of_isPairwiseIndependentHash {Resource : Typ
 /-- Concrete `Game.SuccWithin` adaptive substitution bound `(Fintype.card (F n) : ℝ≥0)⁻¹` for
 `affineAuthCode` and any message distribution `msgDist`. -/
 theorem succWithin_substitutionGame_affineAuthCode {Resource : Type*} (F : ℕ → Type*)
-    [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
+    [∀ n, Field (F n)] [∀ n, Fintype (F n)]
     (msgDist : ∀ n, PMF (F n))
     (Within : ℕ → Resource → (∀ n, F n × F n → PMF (F n × F n)) → Prop) :
     Game.SuccWithin (substitutionGame (fun n => affineAuthCode (F n)) msgDist) Within
-      (fun n _ => (Fintype.card (F n) : ℝ≥0)⁻¹) :=
-  succWithin_substitutionGame_of_isPairwiseIndependentHash
+      (fun n _ => (Fintype.card (F n) : ℝ≥0)⁻¹) := by
+  classical
+  exact succWithin_substitutionGame_of_isPairwiseIndependentHash
     (fun n => affineAuthCode (F n)) (fun n => isPairwiseIndependentHash_affineAuthCode (F n))
     msgDist Within
 
 private theorem cartesian_subJointProb_ge_of_exists {S T K : Type*}
-    [Fintype K] [Nonempty K] [Nontrivial S] [Fintype T] [Nonempty T]
+    [Fintype K] [Nonempty K] [Nontrivial S] [Fintype T]
     (c : CartesianAuthCode S T K) (s : S) (t : T) :
     ∃ f : S × T, f.1 ≠ s ∧
       (Fintype.card T : ℝ≥0∞)⁻¹ * impProb c.toAuthCode (s, t) ≤
         subJointProb c.toAuthCode (s, t) f := by
   classical
+  have : Nonempty T := ⟨c.tag (Classical.arbitrary K) s⟩
   obtain ⟨s', hs'⟩ := exists_ne s
   let A : Finset K := Finset.univ.filter fun k => c.tag k s = t
   have hsum : ∑ t' : T, (A.filter fun k => c.tag k s' = t').card = A.card :=
@@ -399,7 +431,9 @@ private theorem cartesian_subJointProb_ge_of_exists {S T K : Type*}
     rw [impProb, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, hset1]
   have hsub : subJointProb c.toAuthCode (s, t) (s', t') =
       ((A.filter fun k => c.tag k s' = t').card : ℝ≥0∞) * (Fintype.card K : ℝ≥0∞)⁻¹ := by
-    rw [subJointProb_cartesian_eq, hset2]
+    rw [subJointProb_cartesian_eq]
+    dsimp only
+    rw [hset2]
   rw [hA, hsub, ← mul_assoc]
   gcongr
   have hT0 : (Fintype.card T : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
@@ -410,16 +444,17 @@ private theorem cartesian_subJointProb_ge_of_exists {S T K : Type*}
 source distribution `msgDist`, if `Within` admits deterministic strategies at `(n, r₀)` and
 `ε n r₀ < |T n|⁻¹`, then `Game.SuccWithin` fails. -/
 theorem not_succWithin_substitutionGame_cartesian {Resource : Type*} {S T K : ℕ → Type*}
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (S n)]
-    [∀ n, DecidableEq (T n)]
+    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
     (c : ∀ n, CartesianAuthCode (S n) (T n) (K n)) (msgDist : ∀ n, PMF (S n))
     (Within : ℕ → Resource → (∀ n, S n × T n → PMF (S n × T n)) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n : ℕ} [Nontrivial (S n)] [Fintype (T n)] [Nonempty (T n)]
+    (ε : ℕ → Resource → ℝ≥0) {n : ℕ} [Nontrivial (S n)] [Fintype (T n)]
     {r₀ : Resource}
     (hWithin : ∀ f : ∀ m, S m × T m → S m × T m, Within n r₀ (fun m p => PMF.pure (f m p)))
     (hε : ε n r₀ < (Fintype.card (T n) : ℝ≥0)⁻¹) :
     ¬ Game.SuccWithin (substitutionGame c msgDist) Within ε := by
   classical
+  let s₀ : S n := Classical.arbitrary (S n)
+  have : Nonempty (T n) := ⟨(c n).tag (Classical.arbitrary (K n)) s₀⟩
   let fAtk : ∀ m, S m × T m → S m × T m := fun m p =>
     if hm : m = n then
       hm.symm ▸ Classical.choose
@@ -445,7 +480,8 @@ theorem not_succWithin_substitutionGame_cartesian {Resource : Type*} {S T K : �
       _ ≤ ∑' s : S n, (msgDist n) s *
             ((PMF.uniformOfFintype (K n)).bind fun k =>
               (adv n (s, (c n).tag k s)).bind fun forgery =>
-                PMF.pure (decide (forgery.1 ≠ s ∧ (c n).tag k forgery.1 = forgery.2))) true := by
+                PMF.pure (@decide (forgery.1 ≠ s ∧ (c n).tag k forgery.1 = forgery.2)
+                  (Classical.propDecidable _))) true := by
           refine tsum_le_tsum fun s => mul_le_mul_right ?_ _
           rw [substitutionGiven_apply_true (c n) (adv n) s]
           refine Finset.sum_le_sum fun t _ => ?_

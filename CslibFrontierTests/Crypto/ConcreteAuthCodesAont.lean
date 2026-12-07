@@ -143,7 +143,7 @@ private theorem revVandermondeMod7_obs1_indistinguishableWithin :
         (fun _ => revVandermonde evalPts3Mod7) (fun _ => obsSingle3) true)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
   refine indistinguishableWithin_aontObsGame_revVandermonde (k := fun _ => 2) (r := fun _ => 1)
-    (fun _ => evalPts3Mod7) (fun _ => injective_evalPts3Mod7)
+    (fun _ => evalPts3Mod7)
     (fun _ => obsSingle3) (fun _ => by simp only [obsSingle3, Finset.card_singleton, le_rfl])
     (fun _ (_ : Unit) _ => True)
 
@@ -170,7 +170,7 @@ private theorem offDiagOnesMod7_s3_coord_indistinguishableWithin (i j₀ : ∀ _
       (oneAontIdealGame (fun _ => ZMod 7) (fun _ => 3) j₀)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
   indistinguishableWithin_oneAontCoordGame_offDiagOnes (fun _ => ZMod 7) (fun _ => 3)
-    (fun _ => by decide) (fun _ => by decide) i j₀
+    (fun _ => by decide) i j₀
     (fun _ (_ : Unit) _ => True)
 
 /-- Converse attack over `ZMod 7` (`s = 2`): `(offDiagOnes (ZMod 7) 2)⁻¹ 0 0 = 0` gives a
