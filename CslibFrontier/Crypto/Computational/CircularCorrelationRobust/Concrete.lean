@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
@@ -55,7 +54,8 @@ robustness (`Cslib.Crypto.Garbling.CCR` and `Cslib.Crypto.CircularCorrelationRob
   tweak-unique attacks on separable hashes `fun x t => f x + g t`.
 * `Cslib.Crypto.Garbling.CCR.isQueryBounded_repeatTweakAttack`,
   `Cslib.Crypto.Garbling.CCR.advantage_repeatTweakAttack_eq`: exact advantage `1 / 2` for every
-  hash when tweak uniqueness is dropped.
+  hash when paired bit queries are allowed (dropping tweak uniqueness without a paired-bit
+  restriction).
 * `Cslib.Crypto.computableInPolyTime_xorWordHash`,
   `Cslib.Crypto.isQueryBounded_twoQuerySepXorDistinguisher`,
   `Cslib.Crypto.isOraclePPT_twoQuerySepXorDistinguisher`,
@@ -79,12 +79,6 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM Garbling
 open scoped ENNReal NNReal
 
-private def finTwoEquiv (α : Type) : (Fin 2 → α) ≃ α × α where
-  toFun v := (v 0, v 1)
-  invFun p i := if i = 0 then p.1 else p.2
-  left_inv v := funext fun i => by fin_cases i <;> rfl
-  right_inv _ := rfl
-
 private theorem nnreal_one_sub_half : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := by
   apply NNReal.eq
   rw [NNReal.coe_sub (by norm_num : (1 : ℝ≥0) / 2 ≤ 1)]
@@ -92,31 +86,27 @@ private theorem nnreal_one_sub_half : (1 : ℝ≥0) - 1 / 2 = 1 / 2 := by
 
 private theorem succProbability_uniformOfFintype_pair_bool_xor_eq {α β : Type}
     [Fintype α] [Nonempty α] [Finite β] [Nonempty β] (e : α ≃ β × Bool) (target : Bool) :
-    Game.succProbability ((PMF.uniformOfFintype (Fin 2 → α)).map fun v =>
-        (xor (e (v 0)).2 (e (v 1)).2 == target)) = (1 : ℝ≥0) / 2 := by
+    Game.succProbability ((PMF.uniformOfFintype α).bind fun a₀ =>
+        (PMF.uniformOfFintype α).map fun a₁ => (xor (e a₀).2 (e a₁).2 == target)) =
+      (1 : ℝ≥0) / 2 := by
   classical
   let _ : Fintype β := Fintype.ofFinite β
-  let eqv2 : (Fin 2 → α) ≃ (β × Bool) × (β × Bool) :=
-    (finTwoEquiv α).trans (Equiv.prodCongr e e)
-  have hprob : ((PMF.uniformOfFintype (Fin 2 → α)).map fun v =>
-      (xor (e (v 0)).2 (e (v 1)).2 == target)) true = (2 : ℝ≥0∞)⁻¹ := by
-    rw [← Probability.PMF.uniformOfFintype_map_equiv eqv2.symm, PMF.map_comp,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.map, Function.comp_def, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    refine Probability.PMF.bind_apply_of_forall _ fun p₁ => ?_
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+  have hprob : ((PMF.uniformOfFintype α).bind fun a₀ =>
+      (PMF.uniformOfFintype α).map fun a₁ => (xor (e a₀).2 (e a₁).2 == target)) true =
+      (2 : ℝ≥0∞)⁻¹ := by
+    refine Probability.PMF.bind_apply_of_forall _ fun a₀ => ?_
+    rw [← Probability.PMF.uniformOfFintype_map_equiv e.symm, PMF.map_comp, PMF.map,
+      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
     simp_rw [PMF.bind_map]
     refine Probability.PMF.bind_apply_of_forall _ fun x₂ => ?_
     have hxor : ∀ b₂ : Bool,
-        (xor (e (eqv2.symm (p₁, (x₂, b₂)) 0)).2 (e (eqv2.symm (p₁, (x₂, b₂)) 1)).2 == target) =
-          decide (xor p₁.2 target = b₂) := fun b₂ => by
-      simp only [eqv2, finTwoEquiv, Equiv.symm_trans_apply, Equiv.prodCongr_symm,
-        Equiv.prodCongr_apply, Prod.map, Equiv.coe_fn_symm_mk, Equiv.apply_symm_apply,
-        ↓reduceIte, Fin.isValue, Fin.reduceEq]
-      cases p₁.2 <;> cases b₂ <;> cases target <;> decide
+        (xor (e a₀).2 (e (e.symm (x₂, b₂))).2 == target) =
+          decide (xor (e a₀).2 target = b₂) := fun b₂ => by
+      rw [Equiv.apply_symm_apply]
+      cases (e a₀).2 <;> cases b₂ <;> cases target <;> rfl
     simp_rw [Function.comp_def, hxor]
     simpa only [Fintype.card_bool, Nat.cast_ofNat] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (xor p₁.2 target)
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (xor (e a₀).2 target)
   rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
   norm_num
 
@@ -134,16 +124,16 @@ theorem isQueryBounded_smallKeyAttack {Key L T M : Type} [Add L] [Fintype Key] [
     (H : L → T → M) (δ : Key → L) (x₀ : L) (t₀ : T) :
     (smallKeyAttack H δ x₀ t₀).IsQueryBounded 1 := by
   unfold smallKeyAttack
-  exact OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.IsQueryBounded.query _)
-    fun _ _ => OracleComp.IsCostBounded.pure _ 0
+  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _)
+    fun _ => OracleComp.IsCostBounded.pure _ 0
 
 theorem isTweakUnique_smallKeyAttack {Key L T M : Type} [Add L] [Fintype Key] [DecidableEq T]
     [DecidableEq M] (H : L → T → M) (δ : Key → L) (x₀ : L) (t₀ : T) :
     IsTweakUnique (smallKeyAttack H δ x₀ t₀) := fun t => by
   unfold smallKeyAttack
-  refine (OracleComp.IsCostBounded.bind_on_support
+  refine (OracleComp.IsCostBounded.bind
     (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) _ ⟨x₀, t₀, false⟩)
-    (m := 0) fun _ _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+    (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
   by_cases ht : t₀ = t <;> simp [ht]
 
 /-- **Small-key concrete CCR lower bound**: `smallKeyAttack` achieves advantage at least
@@ -169,19 +159,11 @@ theorem advantage_smallKeyAttack_ge {Key L T M : Type} [AddCommGroup L] [AddComm
     simp_rw [hp, PMF.bind_const]
   have hideal : ProbComp.eval (PRF.idealExperiment (smallKeyAttack H δ x₀ t₀)) =
       (PMF.uniformOfFintype M).map fun ans => decide (ans ∈ S) := by
-    let e : Fin 1 ↪ Query L T := ⟨fun _ => ⟨x₀, t₀, false⟩, fun i j _ => Subsingleton.elim i j⟩
-    have hmap : (PMF.uniformOfFintype (Query L T → M)).map
-        (fun f => decide (f ⟨x₀, t₀, false⟩ ∈ S)) =
-        (PMF.uniformOfFintype M).map fun ans => decide (ans ∈ S) := by
-      rw [show (fun f : Query L T → M => decide (f ⟨x₀, t₀, false⟩ ∈ S)) =
-          ((fun ans : M => decide (ans ∈ S)) ∘ ⇑(Equiv.funUnique (Fin 1) M)) ∘
-            (fun f i => f (e i)) from rfl,
-        ← PMF.map_comp, Probability.PMF.uniformOfFintype_pi_map_comp_embedding, ← PMF.map_comp,
-        Probability.PMF.uniformOfFintype_map_equiv]
-    rw [PRF.idealExperiment, smallKeyAttack]
+    rw [← idealFreshGame_eq_prfIdealGame_of_isTweakUnique (isTweakUnique_smallKeyAttack H δ x₀ t₀),
+      idealFreshGame, smallKeyAttack]
     simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
-      pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    exact hmap
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map]
+    rfl
   have hid_le : Game.succProbability
       (ProbComp.eval (PRF.idealExperiment (smallKeyAttack H δ x₀ t₀))) ≤
       (Fintype.card Key : ℝ≥0) / (Fintype.card M : ℝ≥0) := by
@@ -216,22 +198,22 @@ theorem isQueryBounded_sepAttack {L T M : Type} [Sub M] [DecidableEq M]
     (g : T → M) (x₀ : L) (t₀ t₁ : T) :
     (sepAttack g x₀ t₀ t₁).IsQueryBounded 2 := by
   unfold sepAttack
-  exact OracleComp.IsCostBounded.bind_on_support
+  exact OracleComp.IsCostBounded.bind
     (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Query L T => M) ⟨x₀, t₀, false⟩)
-    (m := 1) fun _ _ => OracleComp.IsCostBounded.bind_on_support
+    (m := 1) fun _ => OracleComp.IsCostBounded.bind
       (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Query L T => M) ⟨x₀, t₁, false⟩)
-      (m := 0) fun _ _ => OracleComp.IsCostBounded.pure _ 0
+      (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
 
 theorem isTweakUnique_sepAttack {L T M : Type} [Sub M] [DecidableEq T] [DecidableEq M]
     (g : T → M) (x₀ : L) {t₀ t₁ : T} (hne : t₀ ≠ t₁) :
     IsTweakUnique (sepAttack g x₀ t₀ t₁) := fun t => by
   unfold sepAttack
   let c : Query L T → ℕ := fun q => if q.tweak = t then 1 else 0
-  refine (OracleComp.IsCostBounded.bind_on_support
+  refine (OracleComp.IsCostBounded.bind
     (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) c ⟨x₀, t₀, false⟩)
-    (m := c ⟨x₀, t₁, false⟩) fun _ _ => OracleComp.IsCostBounded.bind_on_support
+    (m := c ⟨x₀, t₁, false⟩) fun _ => OracleComp.IsCostBounded.bind
       (ProbOracleComp.isCostBounded_query (spec := fun _ : Query L T => M) c ⟨x₀, t₁, false⟩)
-      (m := 0) fun _ _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+      (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
   by_cases h0 : t₀ = t <;> by_cases h1 : t₁ = t
   · exact False.elim (hne (h0.trans h1.symm))
   · simp [c, h0, h1]
@@ -258,40 +240,24 @@ theorem advantage_sepAttack_eq {Key L T M : Type} [AddCommGroup L] [AddCommGroup
     simp only [PRF.realExperiment, sepAttack, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure]
     simp_rw [hp, PMF.bind_const]
-  let e : Fin 2 ↪ Query L T :=
-    ⟨fun i => if i = 0 then ⟨x₀, t₀, false⟩ else ⟨x₀, t₁, false⟩, fun i j hij => by
-      fin_cases i <;> fin_cases j
-      · rfl
-      · exact False.elim (hne (congrArg Query.tweak hij))
-      · exact False.elim (hne (congrArg Query.tweak hij).symm)
-      · rfl⟩
   have hideal : Game.succProbability (ProbComp.eval (PRF.idealExperiment (sepAttack g x₀ t₀ t₁))) =
       (1 : ℝ≥0) / (Fintype.card M : ℝ≥0) := by
-    have h0 : e 0 = ⟨x₀, t₀, false⟩ := rfl
-    have h1 : e 1 = ⟨x₀, t₁, false⟩ := rfl
-    have hprob : ((PMF.uniformOfFintype (Fin 2 → M)).map
-        fun v => decide (v 0 - v 1 = g t₀ - g t₁)) true = (Fintype.card M : ℝ≥0∞)⁻¹ := by
-      rw [← Probability.PMF.uniformOfFintype_map_equiv (finTwoEquiv M).symm,
-        PMF.map_comp, ← Probability.PMF.uniformOfFintype_prod, PMF.map, Function.comp_def,
-        PMF.bind_bind]
-      have hcomm (b : M) : ((PMF.uniformOfFintype M).bind fun a : M =>
-          PMF.pure (decide (a - b = g t₀ - g t₁))) true = (Fintype.card M : ℝ≥0∞)⁻¹ := by
-        simpa only [sub_eq_iff_eq_add, eq_comm] using
-          Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (g t₀ - g t₁ + b)
-      simp only [Function.comp_def, finTwoEquiv, Equiv.coe_fn_symm_mk, Fin.isValue, ↓reduceIte,
-        Fin.reduceEq]
-      simp_rw [PMF.bind_map]
-      rw [PMF.bind_comm]
-      exact Probability.PMF.bind_apply_of_forall _ hcomm
+    have hprob : ((PMF.uniformOfFintype M).bind fun a₀ => (PMF.uniformOfFintype M).bind
+        fun a₁ => PMF.pure (decide (a₀ - a₁ = g t₀ - g t₁))) true =
+        (Fintype.card M : ℝ≥0∞)⁻¹ := by
+      refine Probability.PMF.bind_apply_of_forall _ fun a₀ => ?_
+      have heq (a₁ : M) : (a₀ - a₁ = g t₀ - g t₁) ↔ (a₀ - (g t₀ - g t₁) = a₁) :=
+        ⟨fun h => by rw [← h]; abel, fun h => by rw [← h]; abel⟩
+      simp_rw [heq]
+      exact Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (a₀ - (g t₀ - g t₁))
     have heval : ProbComp.eval (PRF.idealExperiment (sepAttack g x₀ t₀ t₁)) =
-        (PMF.uniformOfFintype (Fin 2 → M)).map fun v => decide (v 0 - v 1 = g t₀ - g t₁) := by
-      rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := M) e, PMF.map_comp]
-      simp only [PRF.idealExperiment, sepAttack, ProbOracleComp.run_bind,
-        ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, Function.comp_def, h0, h1]
-      rfl
-    rw [Game.succProbability, heval, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast,
-      one_div]
+        (PMF.uniformOfFintype M).bind fun a₀ => (PMF.uniformOfFintype M).bind
+          fun a₁ => PMF.pure (decide (a₀ - a₁ = g t₀ - g t₁)) := by
+      rw [← idealFreshGame_eq_prfIdealGame_of_isTweakUnique (isTweakUnique_sepAttack g x₀ hne),
+        idealFreshGame, sepAttack]
+      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+    rw [Game.succProbability, heval, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, one_div]
   rw [advantage, PRF.advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     hideal]
 
@@ -307,29 +273,27 @@ noncomputable def repeatTweakAttack {L T K : Type} (x₀ : L) (t₀ : T) :
 theorem isQueryBounded_repeatTweakAttack {L T K : Type} (x₀ : L) (t₀ : T) :
     (repeatTweakAttack (K := K) x₀ t₀).IsQueryBounded 2 := by
   unfold repeatTweakAttack
-  exact OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.IsQueryBounded.query _) (m := 1)
-    fun _ _ => OracleComp.IsCostBounded.bind_on_support (ProbOracleComp.IsQueryBounded.query _)
-      (m := 0) fun _ _ => OracleComp.IsCostBounded.pure _ 0
+  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) (m := 1)
+    fun _ => OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _)
+      (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
 
-/-- **Necessity of tweak uniqueness**: for every hash `H` with output offset `(δ' k).2 = true`,
-dropping `IsTweakUnique` enables a 2-query attack (`repeatTweakAttack`) with exact advantage
-`1 / 2`. -/
+/-- **Necessity of forbidding paired bit queries**: dropping `IsTweakUnique` without forbidding
+paired queries `(x, t, false)` and `(x, t, true)` enables a 2-query attack (`repeatTweakAttack`)
+with exact advantage `1 / 2` whenever the output offset has a fixed colour bit `(δ' k).2 = c`. -/
 theorem advantage_repeatTweakAttack_eq {Key L T K : Type} [AddCommGroup L] [AddCommGroup K]
     [Fintype Key] [Nonempty Key] [Fintype L] [DecidableEq L] [Fintype T] [DecidableEq T]
     [Fintype K] [Nonempty K] (H : L → T → K × Bool) (δ : Key → L) (δ' : Key → K × Bool)
-    (hcol : ∀ k, (δ' k).2 = true) (x₀ : L) (t₀ : T) :
+    {c : Bool} (hcol : ∀ k, (δ' k).2 = c) (x₀ : L) (t₀ : T) :
     advantage H δ δ' (repeatTweakAttack x₀ t₀) = (1 : ℝ≥0) / 2 := by
   classical
   have hreal : ProbComp.eval (PRF.realExperiment (keyed H δ δ')
-      (repeatTweakAttack (K := K) x₀ t₀)) = PMF.pure true := by
+      (repeatTweakAttack (K := K) x₀ t₀)) = PMF.pure c := by
     have hsub_bool : ∀ a b : Bool, a - b = xor a b := by decide
     have hp : ∀ k : Key, xor (keyed H δ δ' k ⟨x₀, t₀, false⟩).2
-        (keyed H δ δ' k ⟨x₀, t₀, true⟩).2 = true := fun k => by
+        (keyed H δ δ' k ⟨x₀, t₀, true⟩).2 = c := fun k => by
       have hsub := congrArg Prod.snd (oracle_true_sub_oracle_false H (δ k) (δ' k) x₀ t₀)
-      simp only [keyed] at hsub ⊢
-      rw [Prod.snd_sub, hsub_bool, hcol k] at hsub
-      cases h1 : (oracle H (δ k) (δ' k) ⟨x₀, t₀, true⟩).2 <;>
-        cases h0 : (oracle H (δ k) (δ' k) ⟨x₀, t₀, false⟩).2 <;> simp_all
+      rw [Prod.snd_sub, hsub_bool, hcol k, Bool.xor_comm] at hsub
+      exact hsub
     simp only [PRF.realExperiment, repeatTweakAttack, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, ProbComp.eval_bind,
       ProbComp.eval_pure]
@@ -339,27 +303,39 @@ theorem advantage_repeatTweakAttack_eq {Key L T K : Type} [AddCommGroup L] [AddC
       fin_cases i <;> fin_cases j <;> simp_all⟩
   have hideal : Game.succProbability (ProbComp.eval
       (PRF.idealExperiment (repeatTweakAttack (K := K) x₀ t₀))) = (1 : ℝ≥0) / 2 := by
-    have h0 : e 0 = ⟨x₀, t₀, false⟩ := rfl
-    have h1 : e 1 = ⟨x₀, t₀, true⟩ := rfl
     have heval : ProbComp.eval (PRF.idealExperiment (repeatTweakAttack (K := K) x₀ t₀)) =
-        (PMF.uniformOfFintype (Fin 2 → K × Bool)).map fun v =>
-          (xor (v 0).2 (v 1).2 == true) := by
-      rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := K × Bool) e, PMF.map_comp]
-      simp only [PRF.idealExperiment, repeatTweakAttack, ProbOracleComp.run_bind,
-        ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, Function.comp_def, h0, h1, beq_true]
-      rfl
+        (PMF.uniformOfFintype (K × Bool)).bind fun a₀ =>
+          (PMF.uniformOfFintype (K × Bool)).map fun a₁ => (xor a₀.2 a₁.2 == true) := by
+      calc ProbComp.eval (PRF.idealExperiment (repeatTweakAttack (K := K) x₀ t₀))
+          = (PMF.uniformOfFintype (Fin 2 → K × Bool)).map fun v =>
+              (xor (v 0).2 (v 1).2 == true) := by
+            rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := K × Bool) e,
+              PMF.map_comp]
+            simp only [PRF.idealExperiment, repeatTweakAttack, ProbOracleComp.run_bind,
+              ProbOracleComp.run_query, ProbOracleComp.run_pure, pure_bind, ProbComp.eval_bind,
+              ProbComp.eval_uniform, ProbComp.eval_pure, Function.comp_def,
+              show e 0 = ⟨x₀, t₀, false⟩ from rfl, show e 1 = ⟨x₀, t₀, true⟩ from rfl]
+            rfl
+        _ = (PMF.uniformOfFintype (K × Bool)).bind fun a₀ =>
+              (PMF.uniformOfFintype (K × Bool)).map fun a₁ => (xor a₀.2 a₁.2 == true) := by
+            rw [← Probability.PMF.uniformOfFintype_map_equiv (finTwoArrowEquiv (K × Bool)).symm,
+              PMF.map_comp, ← Probability.PMF.uniformOfFintype_prod, PMF.map, Function.comp_def,
+              PMF.bind_bind]
+            simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, finTwoArrowEquiv_symm_apply,
+              Matrix.cons_val_zero, Matrix.cons_val_one, Function.comp_def]
     rw [heval]
     exact succProbability_uniformOfFintype_pair_bool_xor_eq (Equiv.refl (K × Bool)) true
-  rw [advantage, PRF.advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
-    hideal]
-  exact nnreal_one_sub_half
+  rw [advantage, PRF.advantage, hreal]
+  cases hc : c
+  · simp [Game.advantage_pure_false_left, hideal]
+  · rw [Game.advantage_pure_true_left, Game.failProbability_eq, hideal]
+    exact nnreal_one_sub_half
 
 end Garbling.CCR
 
 /-- Separable polynomial-time word hash `xorWordHash label tweak = label ⊕ (tweak ++ [false,
 false])`: fast to compute in polynomial time, yet linearly separable in label and tweak. -/
-@[expose] def xorWordHash (label tweak : List Bool) : List Bool :=
+def xorWordHash (label tweak : List Bool) : List Bool :=
   List.zipWith xor label (tweak ++ [false, false])
 
 theorem computableInPolyTime_xorWordHash :
@@ -384,15 +360,15 @@ noncomputable def twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool) : Or
           ((), List.replicate (k + 2) false ++ [true] ++ List.replicate k false)
       return (xor (r₀.headD false) (r₁.headD false) == expectedDiff k)
 
-theorem isQueryBounded_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool) (k : ℕ) :
-    (twoQuerySepXorDistinguisher expectedDiff k []).IsQueryBounded 2 := by
+theorem isQueryBounded_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool) (k : ℕ)
+    (aux : List Bool) : (twoQuerySepXorDistinguisher expectedDiff k aux).IsQueryBounded 2 := by
   unfold twoQuerySepXorDistinguisher
   by_cases hk0 : k = 0
   · simp only [hk0, ↓reduceIte]
     exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
   · simp only [hk0, ↓reduceIte]
-    refine OracleComp.IsCostBounded.bind_on_support ?_ (n := 1) (m := 1) fun _ _ =>
-      OracleComp.IsCostBounded.bind_on_support ?_ (n := 1) (m := 0) fun _ _ =>
+    refine OracleComp.IsCostBounded.bind ?_ (n := 1) (m := 1) fun _ =>
+      OracleComp.IsCostBounded.bind ?_ (n := 1) (m := 0) fun _ =>
         OracleComp.IsCostBounded.pure _ 0
     · simpa only [OracleComp.isCostBounded_map_iff] using
         ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
@@ -450,34 +426,27 @@ private def ccrTweakBitZeroQuery (k : ℕ) :
 
 private theorem encodeQuery_ccrZeroQuery (k : ℕ) :
     (CCR.codec k).encodeQuery (ccrZeroQuery k) = ((), List.replicate (2 * k + 3) false) := by
-  have hzero (n : ℕ) : List.ofFn (0 : BitString n) = List.replicate n false := by
+  have hzero : List.ofFn (0 : BitString k) = List.replicate k false := by
     rw [← List.ofFn_const]
     rfl
-  simp only [CCR.codec, ccrZeroQuery, labelBits_apply, hzero, Prod.mk.injEq, true_and]
-  rw [show [false] = List.replicate 1 false from rfl]
-  simp only [← List.replicate_add]
-  congr 1
-  omega
+  change ((), labelBits (0 : BitString (k + 1) × Bool) ++
+    (List.ofFn (0 : BitString k) ++ [false])) = _
+  rw [labelBits_zero, hzero, show [false] = List.replicate 1 false from rfl,
+    ← List.replicate_add, ← List.replicate_add, show k + 2 + (k + 1) = 2 * k + 3 by omega]
 
 private theorem encodeQuery_ccrTweakBitZeroQuery {k : ℕ} (hk : 1 ≤ k) :
     (CCR.codec k).encodeQuery (ccrTweakBitZeroQuery k) =
       ((), List.replicate (k + 2) false ++ [true] ++ List.replicate k false) := by
   obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hk
-  have hzero (n : ℕ) : List.ofFn (0 : BitString n) = List.replicate n false := by
-    rw [← List.ofFn_const]
-    rfl
   have hvec : List.ofFn (fun i : Fin (m + 1) => decide (i.val = 0)) =
       [true] ++ List.replicate m false := by
     rw [List.ofFn_succ]
     simp [← List.ofFn_const]
-  simp only [CCR.codec, ccrTweakBitZeroQuery, labelBits_apply, hzero, hvec, Prod.mk.injEq,
-    true_and]
-  have hl1 : List.replicate (m + 1 + 1) false ++ [false] = List.replicate (m + 1 + 2) false := by
-    rw [show [false] = List.replicate 1 false from rfl, ← List.replicate_add]
-  have hr1 : List.replicate m false ++ [false] = List.replicate (m + 1) false := by
-    rw [show [false] = List.replicate 1 false from rfl, ← List.replicate_add]
-  rw [hl1, List.append_assoc, hr1]
-  simp only [List.append_assoc, List.singleton_append]
+  change ((), labelBits (0 : BitString (m + 1 + 1) × Bool) ++
+    (List.ofFn (fun i : Fin (m + 1) => decide (i.val = 0)) ++ [false])) = _
+  rw [labelBits_zero, hvec, List.singleton_append, List.cons_append,
+    show [false] = List.replicate 1 false from rfl, ← List.replicate_add,
+    List.append_assoc, List.singleton_append]
 
 private theorem ccrZeroQuery_tweak_ne {k : ℕ} (hk : 1 ≤ k) :
     (ccrZeroQuery k).tweak ≠ (ccrTweakBitZeroQuery k).tweak := fun h => by
@@ -518,14 +487,14 @@ theorem isTweakUnique_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool) 
         · simp [a0, a1]
         · simp [a0, a1]
       simp only [twoQuerySepXorDistinguisher, hk0, ↓reduceIte]
-      refine (OracleComp.IsCostBounded.bind_on_support
+      refine (OracleComp.IsCostBounded.bind
         ((OracleComp.isCostBounded_map_iff _ _ _).mpr
           (ProbOracleComp.isCostBounded_query wordCost ((), req₀)))
-        (m := wordCost ((), req₁)) fun _ _ =>
-          OracleComp.IsCostBounded.bind_on_support
+        (m := wordCost ((), req₁)) fun _ =>
+          OracleComp.IsCostBounded.bind
             ((OracleComp.isCostBounded_map_iff _ _ _).mpr
               (ProbOracleComp.isCostBounded_query wordCost ((), req₁)))
-            (m := 0) fun _ _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+            (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
       simpa only [Nat.add_zero] using hsum
 
 private theorem headD_encodeReply_ccr {k : ℕ}
@@ -535,14 +504,16 @@ private theorem headD_encodeReply_ccr {k : ℕ}
   rcases label with ⟨key, colour⟩
   simp [CCR.codec, labelCodec, List.ofFn_succ]
 
-/-- **Separable XOR word-hash concrete lower bound**: at every level `k ≥ 1` where
-`(CCR.atLevel hash k y 0).1 0 ^^ (CCR.atLevel hash k y t₁).1 0 = expectedDiff k` for every label
-`y`, `twoQuerySepXorDistinguisher expectedDiff` achieves exact advantage `1 / 2`. -/
+/-- **Separable XOR word-hash exact advantage**: at every level `k ≥ 1` where
+`(CCR.atLevel hash k (CCR.offset R) 0).1 0 ^^ (CCR.atLevel hash k (CCR.offset R) t₁).1 0 =
+expectedDiff k` for every `R : BitString (k + 1)`, `twoQuerySepXorDistinguisher expectedDiff`
+achieves exact advantage `1 / 2`. -/
 theorem advantage_twoQuerySepXorDistinguisher_eq {hash : List Bool → List Bool → List Bool}
     {expectedDiff : ℕ → Bool} {k : ℕ} (hk : 1 ≤ k)
-    (hdiff : ∀ y : BitString (k + 1) × Bool,
-      xor ((CCR.atLevel hash k y (0 : BitString k)).1 0)
-          ((CCR.atLevel hash k y fun i : Fin k => decide (i.val = 0)).1 0) = expectedDiff k) :
+    (hdiff : ∀ R : BitString (k + 1),
+      xor ((CCR.atLevel hash k (CCR.offset R) (0 : BitString k)).1 0)
+          ((CCR.atLevel hash k (CCR.offset R) fun i : Fin k => decide (i.val = 0)).1 0) =
+        expectedDiff k) :
     CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (twoQuerySepXorDistinguisher expectedDiff k [])) =
       (1 : ℝ≥0) / 2 := by
@@ -565,21 +536,14 @@ theorem advantage_twoQuerySepXorDistinguisher_eq {hash : List Bool → List Bool
       ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
       OracleCodec.wordOracle, hd₀, hd₁, map_pure, pure_bind, ProbOracleComp.run_pure,
       ProbComp.eval_bind, ProbComp.eval_pure, headD_encodeReply_ccr, CCR.keyed, CCR.oracle_apply,
-      ccrZeroQuery, ccrTweakBitZeroQuery, bitOffset_false, add_zero]
+      ccrZeroQuery, ccrTweakBitZeroQuery, bitOffset_false, add_zero,
+      show ((0 : BitString (k + 1)), false) = (0 : BitString (k + 1) × Bool) from rfl, zero_add]
     have hp (R : BitString (k + 1)) :
-        (xor ((CCR.atLevel hash k ((0, false) + CCR.offset R) 0).1 0)
-            ((CCR.atLevel hash k ((0, false) + CCR.offset R)
-              fun i : Fin k => decide (i.val = 0)).1 0) ==
+        (xor ((CCR.atLevel hash k (CCR.offset R) 0).1 0)
+            ((CCR.atLevel hash k (CCR.offset R) fun i : Fin k => decide (i.val = 0)).1 0) ==
           expectedDiff k) = true := by
-      simpa only [beq_iff_eq] using hdiff ((0, false) + CCR.offset R)
+      simp [hdiff R]
     simp_rw [hp, PMF.bind_const]
-  let e : Fin 2 ↪ CCR.Query (BitString (k + 1) × Bool) (BitString k) :=
-    ⟨fun i => if i = 0 then ccrZeroQuery k else ccrTweakBitZeroQuery k, fun i j hij => by
-      fin_cases i <;> fin_cases j
-      · rfl
-      · exact False.elim (ccrZeroQuery_tweak_ne hk (congrArg CCR.Query.tweak hij))
-      · exact False.elim (ccrZeroQuery_tweak_ne hk (congrArg CCR.Query.tweak hij.symm))
-      · rfl⟩
   let eqv : (BitString (k + 1) × Bool) ≃ ((Fin k → Bool) × Bool) × Bool :=
     { toFun := fun ⟨key, colour⟩ => ((fun i => key i.succ, colour), key 0)
       invFun := fun ⟨⟨tail, colour⟩, b0⟩ => (Fin.cons b0 tail, colour)
@@ -587,16 +551,16 @@ theorem advantage_twoQuerySepXorDistinguisher_eq {hash : List Bool → List Bool
       right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl }
   have heval : ProbComp.eval (PRF.idealExperiment
       ((CCR.codec k).adapt (twoQuerySepXorDistinguisher expectedDiff k []))) =
-      (PMF.uniformOfFintype (Fin 2 → BitString (k + 1) × Bool)).map fun v =>
-        (xor (eqv (v 0)).2 (eqv (v 1)).2 == expectedDiff k) := by
-    rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding
-      (α := BitString (k + 1) × Bool) e, PMF.map_comp]
-    simp only [PRF.idealExperiment, OracleCodec.run_adapt, twoQuerySepXorDistinguisher, hk0,
-      ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
-      OracleCodec.wordOracle, hd₀, hd₁, map_pure, pure_bind, ProbOracleComp.run_pure,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, Function.comp_def,
-      show e 0 = ccrZeroQuery k from rfl, show e 1 = ccrTweakBitZeroQuery k from rfl,
-      headD_encodeReply_ccr, eqv]
+      (PMF.uniformOfFintype (BitString (k + 1) × Bool)).bind fun a₀ =>
+        (PMF.uniformOfFintype (BitString (k + 1) × Bool)).map fun a₁ =>
+          (xor (eqv a₀).2 (eqv a₁).2 == expectedDiff k) := by
+    rw [← CCR.idealFreshGame_eq_prfIdealGame_of_isTweakUnique
+      (isTweakUnique_twoQuerySepXorDistinguisher expectedDiff k), CCR.idealFreshGame]
+    simp only [OracleCodec.run_adapt, twoQuerySepXorDistinguisher, hk0, ↓reduceIte,
+      ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
+      OracleCodec.wordOracle, hd₀, hd₁, ProbOracleComp.run_pure, ProbComp.eval_bind,
+      ProbComp.eval_map, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map,
+      PMF.bind_bind, PMF.pure_bind, Function.comp_def, headD_encodeReply_ccr, eqv]
     rfl
   rw [CCR.advantage, PRF.advantage, hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     heval, succProbability_uniformOfFintype_pair_bool_xor_eq eqv (expectedDiff k)]
@@ -616,9 +580,9 @@ theorem not_circularCorrelationRobust_xorWordHash :
       CCR.advantage (CCR.atLevel xorWordHash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (twoQuerySepXorDistinguisher (fun _ => true) k [])) =
         (1 : ℝ≥0) / 2 := fun k hk => by
-    refine advantage_twoQuerySepXorDistinguisher_eq hk fun ⟨key, colour⟩ => ?_
+    refine advantage_twoQuerySepXorDistinguisher_eq hk fun key => ?_
     obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hk
-    simp only [CCR.atLevel, xorWordHash, labelOfWord, labelEquiv, labelBits_apply,
+    simp only [CCR.atLevel, CCR.offset, xorWordHash, labelOfWord, labelEquiv, labelBits_apply,
       Equiv.coe_fn_mk, Fin.init, Fin.castSucc_zero,
       BitString.ofList, List.getD_eq_getElem?_getD, Fin.val_zero]
     rw [List.ofFn_succ, List.ofFn_succ (f := fun i : Fin (m + 1) => decide (i.val = 0)),
