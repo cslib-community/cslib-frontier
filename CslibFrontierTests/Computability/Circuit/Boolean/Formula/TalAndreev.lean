@@ -17,8 +17,8 @@ Strict-module concrete and boundary witnesses exercising
 `CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev`:
 
 * `witness_rpProb_zero`: `p = 0` boundary of `rpProb_totalDegree_eq_le_formulaSize`;
-* `witness_mem_blockFreeSet`: concrete membership/non-membership for `blockFreeSet` on `2` blocks
-  of size `3`;
+* `witness_mem_prodGraph`: concrete membership/non-membership, cardinality, and intersection count
+  for `Fin.prodGraph` on `2` blocks of size `3`;
 * `witness_readOnce_macroTree`: concrete read-once macro-tree decomposition of a 3-leaf `DMFormula`
   at `s = 1`;
 * `witness_card_macroTree`: non-trivial cardinality witness for `card_filter_macroTree_degree_le_lt`
@@ -43,14 +43,23 @@ theorem witness_rpProb_zero {n : ℕ} (f : BooleanFunction n) :
   have h := rpProb_totalDegree_eq_le_formulaSize f (p := 0) le_rfl zero_le_one (d := 1)
   simpa using h
 
-/-- Concrete membership check for `blockFreeSet` on `2` blocks of size `3`. -/
-theorem witness_mem_blockFreeSet :
+/-- Concrete membership, cardinality, and intersection check for `Fin.prodGraph` on `2` blocks
+of size `3`. -/
+theorem witness_mem_prodGraph :
     let t : Fin 2 → Fin 3 := ![1, 2]
-    finProdFinEquiv ((0 : Fin 2), (1 : Fin 3)) ∈ blockFreeSet t ∧
-      finProdFinEquiv ((0 : Fin 2), (0 : Fin 3)) ∉ blockFreeSet t := by
-  intro t
-  rw [mem_blockFreeSet_iff, mem_blockFreeSet_iff]
-  simp [t]
+    let u : Fin 2 → Fin 3 := ![1, 0]
+    finProdFinEquiv ((0 : Fin 2), (1 : Fin 3)) ∈ Fin.prodGraph t ∧
+      finProdFinEquiv ((0 : Fin 2), (0 : Fin 3)) ∉ Fin.prodGraph t ∧
+      #(Fin.prodGraph t) = 2 ∧
+      #(Fin.prodGraph t ∩ Fin.prodGraph u) = 1 := by
+  intro t u
+  refine ⟨?_, ?_, Fin.card_prodGraph t, ?_⟩
+  · rw [Fin.mem_prodGraph_iff]
+    simp [t]
+  · rw [Fin.mem_prodGraph_iff]
+    simp [t]
+  · rw [Fin.card_inter_prodGraph]
+    decide
 
 /-- Concrete read-once macro-tree decomposition at `s = 1` on a 3-leaf `DMFormula`. -/
 theorem witness_readOnce_macroTree :

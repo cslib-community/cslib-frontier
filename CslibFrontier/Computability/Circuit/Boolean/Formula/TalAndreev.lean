@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Computability.Circuit.Boolean.ReadOnce
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Data.Fin.ProdGraph
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
@@ -57,7 +58,7 @@ bound for Andreev's explicit function `Boolean.andreev` [Andreev1987]:
 3. **Block-uniform `1`-per-block spectral switching
    (`expect_blockRestrict_base_pow_totalDegree_le_formulaSize`):** under the uniform distribution
    over `1`-free-variable-per-block restrictions `(t, z)` on `Fin (b * m)` (where every parity
-   block survives automatically), every `A` of size `d` lies in `blockFreeSet t` with probability
+   block survives automatically), every `A` of size `d` lies in `Fin.prodGraph t` with probability
    at most `(1 / m) ^ d`, giving `𝔼_{t, z}[β ^ deg(f ↾ (t, z))] ≤ 4` whenever
    `640 * (Nat.sqrt (formulaSize f) + 1) * β / m ≤ 1 / 2`.
 4. **Read-once macro-tree decomposition and Hamming-ball Möbius counting
@@ -73,10 +74,6 @@ bound for Andreev's explicit function `Boolean.andreev` [Andreev1987]:
    full `p ^ 2` formula shrinkage; the direct spectral-switching plus Hamming-ball Möbius counting
    argument formalized here gives `Ω(N ^ 3 / log ^ 4 N)` without invoking Håstad's combinatorial
    shrinkage.
-
-## Main definitions
-
-* `Cslib.Circuits.Boolean.blockFreeSet`: `1`-variable-per-block free set on `Fin (b * m)`.
 
 ## Main results
 
@@ -861,23 +858,6 @@ theorem rpProb_totalDegree_eq_le_formulaSize {n d : ℕ} (f : BooleanFunction n)
 
 /-! ### Part 4: Block-uniform `1`-per-block spectral switching and parity embedding -/
 
-/-- The `1`-variable-per-block free set on `Fin (b * m)` determined by a choice of one coordinate
-`t j : Fin m` in each block `j : Fin b`. -/
-@[expose] def blockFreeSet {b m : ℕ} (t : Fin b → Fin m) : Finset (Fin (b * m)) :=
-  univ.image fun j : Fin b => finProdFinEquiv (j, t j)
-
-/-- A coordinate `u : Fin (b * m)` lies in `blockFreeSet t` iff its within-block index equals
-`t` of its block index. -/
-theorem mem_blockFreeSet_iff {b m : ℕ} (t : Fin b → Fin m) (u : Fin (b * m)) :
-    u ∈ blockFreeSet t ↔ (finProdFinEquiv.symm u).2 = t (finProdFinEquiv.symm u).1 := by
-  simp only [blockFreeSet, mem_image, mem_univ, true_and]
-  constructor
-  · rintro ⟨j, rfl⟩
-    simp
-  · intro h
-    refine ⟨(finProdFinEquiv.symm u).1, ?_⟩
-    rw [← h, Prod.mk.eta, Equiv.apply_symm_apply]
-
 /-- Parity of the `m - 1` fixed bits of `z` in block `j` away from the free position `t j`. -/
 private def blockRestParity {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m)) (j : Fin b) :
     Bool :=
@@ -888,7 +868,7 @@ come from `z`, while the free bit `(j, t j)` is set to `x j ^^ blockRestParity t
 block `j` has parity `x j`. -/
 private def blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
     (x : BitString b) : BitString (b * m) :=
-  (blockFreeSet t).piecewise
+  (Fin.prodGraph t).piecewise
     (fun u => x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1) z
 
 private theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitString (b * m))
@@ -896,7 +876,7 @@ private theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitStri
     parity m (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) = x j := by
   rw [parity, parityOn_eq_xor_erase (mem_univ (t j))]
   have hat : blockEmbed t z x (finProdFinEquiv (j, t j)) = (x j ^^ blockRestParity t z j) := by
-    have hmem : finProdFinEquiv (j, t j) ∈ blockFreeSet t := mem_image.2 ⟨j, mem_univ j, rfl⟩
+    have hmem : finProdFinEquiv (j, t j) ∈ Fin.prodGraph t := by simp [Fin.mem_prodGraph_iff]
     simp [blockEmbed, Finset.piecewise, hmem]
   have hrest :
       parityOn (univ.erase (t j)) (fun r : Fin m => blockEmbed t z x (finProdFinEquiv (j, r))) =
@@ -904,8 +884,8 @@ private theorem parity_blockEmbed {b m : ℕ} (t : Fin b → Fin m) (z : BitStri
     unfold blockRestParity
     simp only [parityOn_eq_sum]
     refine Finset.sum_congr rfl fun r hr => ?_
-    have hnot : finProdFinEquiv (j, r) ∉ blockFreeSet t := by
-      rw [mem_blockFreeSet_iff]
+    have hnot : finProdFinEquiv (j, r) ∉ Fin.prodGraph t := by
+      rw [Fin.mem_prodGraph_iff]
       simpa using ne_of_mem_erase hr
     simp [blockEmbed, Finset.piecewise, hnot]
   rw [hat, hrest, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
@@ -928,8 +908,10 @@ private theorem andreev_append_blockEmbed {b m : ℕ} (h : BooleanFunction b)
 private theorem totalDegree_comp_blockEmbed_le {b m : ℕ} (g : BooleanFunction (b * m))
     (t : Fin b → Fin m) (z : BitString (b * m)) :
     totalDegree (fun x : BitString b => bitVal ℝ (g (blockEmbed t z x))) ≤
-      totalDegree (fun y : BitString (b * m) => bitVal ℝ (g ((blockFreeSet t).piecewise y z))) := by
-  set d := totalDegree (fun y : BitString (b * m) => bitVal ℝ (g ((blockFreeSet t).piecewise y z)))
+      totalDegree (fun y : BitString (b * m) =>
+        bitVal ℝ (g ((Fin.prodGraph t).piecewise y z))) := by
+  set d := totalDegree (fun y : BitString (b * m) =>
+    bitVal ℝ (g ((Fin.prodGraph t).piecewise y z)))
   rw [totalDegree_le_iff_mem_lowDegree]
   let φ : BitString b → BitString (b * m) := fun x u =>
     x (finProdFinEquiv.symm u).1 ^^ blockRestParity t z (finProdFinEquiv.symm u).1
@@ -964,10 +946,10 @@ private theorem totalDegree_comp_blockEmbed_le {b m : ℕ} (g : BooleanFunction 
     | smul c _ _ hf => exact Submodule.smul_mem _ c hf
   exact hgen _ (mem_lowDegree_totalDegree _)
 
-private theorem card_filter_subset_blockFreeSet_le {b m : ℕ} (A : Finset (Fin (b * m)))
+private theorem card_filter_subset_prodGraph_le {b m : ℕ} (A : Finset (Fin (b * m)))
     (hvalid : ∀ u ∈ A, ∀ v ∈ A,
       (finProdFinEquiv.symm u).1 = (finProdFinEquiv.symm v).1 → u = v) :
-    #(univ.filter fun t : Fin b → Fin m => A ⊆ blockFreeSet t) ≤ m ^ (b - #A) := by
+    #(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) ≤ m ^ (b - #A) := by
   let blocks : Finset (Fin b) := A.image fun u => (finProdFinEquiv.symm u).1
   have hblocks_card : #blocks = #A :=
     card_image_of_injOn fun u hu v hv heq => hvalid u hu v hv heq
@@ -976,7 +958,7 @@ private theorem card_filter_subset_blockFreeSet_le {b m : ℕ} (A : Finset (Fin 
     exact ⟨(finProdFinEquiv.symm u).2, by rwa [Prod.mk.eta, Equiv.apply_symm_apply]⟩
   let allowed : Fin b → Finset (Fin m) := fun j =>
     if h : j ∈ blocks then {(hex_val j h).choose} else univ
-  have hsub : (univ.filter fun t : Fin b → Fin m => A ⊆ blockFreeSet t) ⊆
+  have hsub : (univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) ⊆
       Fintype.piFinset allowed := by
     intro t ht
     rw [mem_filter] at ht
@@ -986,10 +968,10 @@ private theorem card_filter_subset_blockFreeSet_le {b m : ℕ} (A : Finset (Fin 
     split_ifs with hj
     · rw [mem_singleton]
       have hmem := ht.2 (hex_val j hj).choose_spec
-      rw [mem_blockFreeSet_iff] at hmem
+      rw [Fin.mem_prodGraph_iff] at hmem
       simpa using hmem.symm
     · exact mem_univ _
-  calc #(univ.filter fun t : Fin b → Fin m => A ⊆ blockFreeSet t)
+  calc #(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t)
       ≤ #(Fintype.piFinset allowed) := card_le_card hsub
     _ = ∏ j : Fin b, #(allowed j) := Fintype.card_piFinset allowed
     _ = ∏ j : Fin b, if j ∈ blocks then 1 else m := by
@@ -1007,10 +989,10 @@ private theorem card_filter_subset_blockFreeSet_le {b m : ℕ} (A : Finset (Fin 
         rw [Finset.prod_const, card_compl, Fintype.card_fin, hblocks_card]
 
 /-- Under the uniform choice of `t : Fin b → Fin m`, any subset `A ⊆ Fin (b * m)` is contained in
-`blockFreeSet t` with probability at most `(1 / m) ^ #A`. -/
-private theorem expect_indicator_subset_blockFreeSet_le {b m : ℕ} (hm : 1 ≤ m)
+`Fin.prodGraph t` with probability at most `(1 / m) ^ #A`. -/
+private theorem expect_indicator_subset_prodGraph_le {b m : ℕ} (hm : 1 ≤ m)
     (A : Finset (Fin (b * m))) :
-    𝔼 t : Fin b → Fin m, (if A ⊆ blockFreeSet t then (1 : ℝ) else 0) ≤ (1 / (m : ℝ)) ^ #A := by
+    𝔼 t : Fin b → Fin m, (if A ⊆ Fin.prodGraph t then (1 : ℝ) else 0) ≤ (1 / (m : ℝ)) ^ #A := by
   have hm_pos : (0 : ℝ) < m := by positivity
   rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, Fintype.card_fun, Fintype.card_fin,
     Fintype.card_fin, Nat.cast_pow]
@@ -1022,9 +1004,9 @@ private theorem expect_indicator_subset_blockFreeSet_le {b m : ℕ} (hm : 1 ≤ 
       rw [← hblocks_card]
       have := card_le_univ (A.image fun u => (finProdFinEquiv.symm u).1)
       rwa [Fintype.card_fin] at this
-    have hcard_r : (#(univ.filter fun t : Fin b → Fin m => A ⊆ blockFreeSet t) : ℝ) ≤
-        (m : ℝ) ^ (b - #A) := by exact_mod_cast card_filter_subset_blockFreeSet_le A hvalid
-    calc (#(univ.filter fun t : Fin b → Fin m => A ⊆ blockFreeSet t) : ℝ) / (m : ℝ) ^ b
+    have hcard_r : (#(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) : ℝ) ≤
+        (m : ℝ) ^ (b - #A) := by exact_mod_cast card_filter_subset_prodGraph_le A hvalid
+    calc (#(univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) : ℝ) / (m : ℝ) ^ b
         ≤ (m : ℝ) ^ (b - #A) / (m : ℝ) ^ b := div_le_div_of_nonneg_right hcard_r (by positivity)
       _ = (1 / (m : ℝ)) ^ #A := by
           rw [one_div, inv_pow, ← one_div]
@@ -1033,45 +1015,45 @@ private theorem expect_indicator_subset_blockFreeSet_le {b m : ℕ} (hm : 1 ≤ 
           rw [div_eq_div_iff (by positivity) (by positivity), one_mul, hpow]
   · push Not at hvalid
     obtain ⟨u, hu, v, hv, hblk, hne⟩ := hvalid
-    have hemp : (univ.filter fun t : Fin b → Fin m => A ⊆ blockFreeSet t) = ∅ := by
+    have hemp : (univ.filter fun t : Fin b → Fin m => A ⊆ Fin.prodGraph t) = ∅ := by
       rw [eq_empty_iff_forall_notMem]
       intro t ht
       have hsub := (mem_filter.1 ht).2
-      have hu' := (mem_blockFreeSet_iff t u).1 (hsub hu)
-      have hv' := (mem_blockFreeSet_iff t v).1 (hsub hv)
+      have hu' := (Fin.mem_prodGraph_iff t u).1 (hsub hu)
+      have hv' := (Fin.mem_prodGraph_iff t v).1 (hsub hv)
       have heq_snd : (finProdFinEquiv.symm u).2 = (finProdFinEquiv.symm v).2 := by
         rw [hu', hv', hblk]
       exact hne (finProdFinEquiv.symm.injective (Prod.ext hblk heq_snd))
     rw [hemp, card_empty, Nat.cast_zero, zero_div]
     positivity
 
-private theorem expect_indicator_card_inter_blockFreeSet_ge_le {b m : ℕ} (hm : 1 ≤ m)
+private theorem expect_indicator_card_inter_prodGraph_ge_le {b m : ℕ} (hm : 1 ≤ m)
     (U : Finset (Fin (b * m))) (d : ℕ) :
-    𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ blockFreeSet t) then (1 : ℝ) else 0) ≤
+    𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ Fin.prodGraph t) then (1 : ℝ) else 0) ≤
       ((#U).choose d : ℝ) * (1 / (m : ℝ)) ^ d := by
   have hpt (t : Fin b → Fin m) :
-      (if d ≤ #(U ∩ blockFreeSet t) then (1 : ℝ) else 0) ≤
-        ∑ A ∈ U.powersetCard d, if A ⊆ blockFreeSet t then (1 : ℝ) else 0 := by
+      (if d ≤ #(U ∩ Fin.prodGraph t) then (1 : ℝ) else 0) ≤
+        ∑ A ∈ U.powersetCard d, if A ⊆ Fin.prodGraph t then (1 : ℝ) else 0 := by
     split_ifs with h
     · obtain ⟨A, hAsub, hAcard⟩ := Finset.exists_subset_card_eq h
       have hAmem : A ∈ U.powersetCard d :=
         mem_powersetCard.2 ⟨hAsub.trans inter_subset_left, hAcard⟩
-      have hAJ : A ⊆ blockFreeSet t := hAsub.trans inter_subset_right
+      have hAJ : A ⊆ Fin.prodGraph t := hAsub.trans inter_subset_right
       have hsingle := Finset.single_le_sum
-        (f := fun A' => if A' ⊆ blockFreeSet t then (1 : ℝ) else 0)
+        (f := fun A' => if A' ⊆ Fin.prodGraph t then (1 : ℝ) else 0)
         (fun A' _ => by split_ifs <;> norm_num) hAmem
       simpa [hAJ] using hsingle
     · exact Finset.sum_nonneg fun A _ => by split_ifs <;> norm_num
-  calc 𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ blockFreeSet t) then (1 : ℝ) else 0)
+  calc 𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ Fin.prodGraph t) then (1 : ℝ) else 0)
       ≤ 𝔼 t : Fin b → Fin m,
-          ∑ A ∈ U.powersetCard d, if A ⊆ blockFreeSet t then (1 : ℝ) else 0 :=
+          ∑ A ∈ U.powersetCard d, if A ⊆ Fin.prodGraph t then (1 : ℝ) else 0 :=
         Finset.expect_le_expect fun t _ => hpt t
     _ = ∑ A ∈ U.powersetCard d,
-          𝔼 t : Fin b → Fin m, (if A ⊆ blockFreeSet t then (1 : ℝ) else 0) :=
+          𝔼 t : Fin b → Fin m, (if A ⊆ Fin.prodGraph t then (1 : ℝ) else 0) :=
         Finset.expect_sum_comm _ _ _
     _ ≤ ∑ A ∈ U.powersetCard d, (1 / (m : ℝ)) ^ d :=
         Finset.sum_le_sum fun A hA => by
-          simpa [(mem_powersetCard.1 hA).2] using expect_indicator_subset_blockFreeSet_le hm A
+          simpa [(mem_powersetCard.1 hA).2] using expect_indicator_subset_prodGraph_le hm A
     _ = ((#U).choose d : ℝ) * (1 / (m : ℝ)) ^ d := by
         rw [Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul]
 
@@ -1081,7 +1063,7 @@ private theorem expect_blockRestrict_fourierTail_le {b m d : ℕ} (hm : 1 ≤ m)
     let M : ℕ := 40 * (Nat.sqrt (formulaSize f) + 1)
     𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
         (∑ S : Finset (Fin (b * m)) with d ≤ #S,
-          fourierCoeff (fun y => fr ((blockFreeSet t).piecewise y z)) S ^ 2) ≤
+          fourierCoeff (fun y => fr ((Fin.prodGraph t).piecewise y z)) S ^ 2) ≤
       3 * (4 * (M : ℝ) * (1 / (m : ℝ))) ^ d := by
   intro fr M
   have hM1 : 1 ≤ M := by
@@ -1092,18 +1074,18 @@ private theorem expect_blockRestrict_fourierTail_le {b m d : ℕ} (hm : 1 ≤ m)
   have hinner (t : Fin b → Fin m) :
       𝔼 z : BitString (b * m),
           (∑ S : Finset (Fin (b * m)) with d ≤ #S,
-            fourierCoeff (fun y => fr ((blockFreeSet t).piecewise y z)) S ^ 2) =
-        ∑ U : Finset (Fin (b * m)) with d ≤ #(U ∩ blockFreeSet t), fourierCoeff fr U ^ 2 :=
-    expect_sum_fourierCoeff_piecewise_sq fr (blockFreeSet t) d
+            fourierCoeff (fun y => fr ((Fin.prodGraph t).piecewise y z)) S ^ 2) =
+        ∑ U : Finset (Fin (b * m)) with d ≤ #(U ∩ Fin.prodGraph t), fourierCoeff fr U ^ 2 :=
+    expect_sum_fourierCoeff_piecewise_sq fr (Fin.prodGraph t) d
   simp_rw [hinner, Finset.sum_filter]
   rw [Finset.expect_sum_comm]
   have hswap :
       ∑ U : Finset (Fin (b * m)),
           𝔼 t : Fin b → Fin m,
-            (if d ≤ #(U ∩ blockFreeSet t) then fourierCoeff fr U ^ 2 else 0) =
+            (if d ≤ #(U ∩ Fin.prodGraph t) then fourierCoeff fr U ^ 2 else 0) =
         ∑ U : Finset (Fin (b * m)),
           fourierCoeff fr U ^ 2 *
-            𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ blockFreeSet t) then (1 : ℝ) else 0) := by
+            𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ Fin.prodGraph t) then (1 : ℝ) else 0) := by
     refine Finset.sum_congr rfl fun U _ => ?_
     rw [Finset.mul_expect]
     exact Finset.expect_congr rfl fun t _ => by split_ifs <;> ring
@@ -1111,12 +1093,12 @@ private theorem expect_blockRestrict_fourierTail_le {b m d : ℕ} (hm : 1 ≤ m)
   have h1 :
       ∑ U : Finset (Fin (b * m)),
           fourierCoeff fr U ^ 2 *
-            𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ blockFreeSet t) then (1 : ℝ) else 0) ≤
+            𝔼 t : Fin b → Fin m, (if d ≤ #(U ∩ Fin.prodGraph t) then (1 : ℝ) else 0) ≤
         ∑ U : Finset (Fin (b * m)),
           fourierCoeff fr U ^ 2 * (((#U).choose d : ℝ) * (1 / (m : ℝ)) ^ d) :=
     Finset.sum_le_sum fun U _ =>
       mul_le_mul_of_nonneg_left
-        (expect_indicator_card_inter_blockFreeSet_ge_le hm U d) (sq_nonneg _)
+        (expect_indicator_card_inter_prodGraph_ge_le hm U d) (sq_nonneg _)
   exact h1.trans (sum_fourierCoeff_sq_mul_choose_le hM1 hd (by positivity) fr
     (sum_fourierCoeff_bitVal_sq_gt_le_formulaSize f))
 
@@ -1124,17 +1106,17 @@ private theorem expect_blockRestrict_totalDegree_eq_le {b m d : ℕ} (hm : 1 ≤
     (f : BooleanFunction (b * m)) :
     𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
         (if totalDegree (fun y : BitString (b * m) =>
-            bitVal ℝ (f ((blockFreeSet t).piecewise y z))) = d then (1 : ℝ) else 0) ≤
+            bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) = d then (1 : ℝ) else 0) ≤
       3 * (640 * ((Nat.sqrt (formulaSize f) + 1 : ℕ) : ℝ) / (m : ℝ)) ^ d := by
   set M : ℕ := 40 * (Nat.sqrt (formulaSize f) + 1)
   have hmarkov :
       (1 / 4 : ℝ) ^ d *
           (𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
             (if totalDegree (fun y : BitString (b * m) =>
-                bitVal ℝ (f ((blockFreeSet t).piecewise y z))) = d then (1 : ℝ) else 0)) ≤
+                bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) = d then (1 : ℝ) else 0)) ≤
         𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
           (∑ S : Finset (Fin (b * m)) with d ≤ #S,
-            fourierCoeff (fun y => bitVal ℝ (f ((blockFreeSet t).piecewise y z))) S ^ 2) := by
+            fourierCoeff (fun y => bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) S ^ 2) := by
     rw [Finset.mul_expect]
     refine Finset.expect_le_expect fun t _ => ?_
     rw [Finset.mul_expect]
@@ -1142,22 +1124,22 @@ private theorem expect_blockRestrict_totalDegree_eq_le {b m d : ℕ} (hm : 1 ≤
     split_ifs with hdeg
     · rw [mul_one]
       exact one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq
-        (fun y => f ((blockFreeSet t).piecewise y z)) hd hdeg
+        (fun y => f ((Fin.prodGraph t).piecewise y z)) hd hdeg
     · rw [mul_zero]
       exact Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hcomb := hmarkov.trans (expect_blockRestrict_fourierTail_le hm hd f)
   have h4mul :
       𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
           (if totalDegree (fun y : BitString (b * m) =>
-              bitVal ℝ (f ((blockFreeSet t).piecewise y z))) = d then (1 : ℝ) else 0) ≤
+              bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) = d then (1 : ℝ) else 0) ≤
         (4 : ℝ) ^ d * (3 * (4 * (M : ℝ) * (1 / (m : ℝ))) ^ d) := by
     have h4 : (4 : ℝ) ^ d * ((1 / 4 : ℝ) ^ d *
         (𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
           (if totalDegree (fun y : BitString (b * m) =>
-              bitVal ℝ (f ((blockFreeSet t).piecewise y z))) = d then (1 : ℝ) else 0))) =
+              bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) = d then (1 : ℝ) else 0))) =
         𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
           (if totalDegree (fun y : BitString (b * m) =>
-              bitVal ℝ (f ((blockFreeSet t).piecewise y z))) = d then (1 : ℝ) else 0) := by
+              bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) = d then (1 : ℝ) else 0) := by
       rw [← mul_assoc, ← mul_pow]
       norm_num
     rw [← h4]
@@ -1212,12 +1194,12 @@ theorem expect_blockRestrict_base_pow_totalDegree_le_formulaSize {b m : ℕ} (hm
     (hsmall : (640 * ((Nat.sqrt (formulaSize f) + 1 : ℕ) : ℝ) * β) / (m : ℝ) ≤ 1 / 2) :
     𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
         β ^ totalDegree (fun y : BitString (b * m) =>
-          bitVal ℝ (f ((blockFreeSet t).piecewise y z))) ≤ 4 := by
+          bitVal ℝ (f ((Fin.prodGraph t).piecewise y z))) ≤ 4 := by
   let deg : (Fin b → Fin m) → BitString (b * m) → ℕ := fun t z =>
-    totalDegree (fun y : BitString (b * m) => bitVal ℝ (f ((blockFreeSet t).piecewise y z)))
+    totalDegree (fun y : BitString (b * m) => bitVal ℝ (f ((Fin.prodGraph t).piecewise y z)))
   have hdeg_le (t : Fin b → Fin m) (z : BitString (b * m)) : deg t z ≤ b * m := by
     have := totalDegree_le_card (fun y : BitString (b * m) =>
-      bitVal ℝ (f ((blockFreeSet t).piecewise y z)))
+      bitVal ℝ (f ((Fin.prodGraph t).piecewise y z)))
     rwa [Fintype.card_fin] at this
   rw [expect_pow_eq_sum_degree_probs β deg hdeg_le, Finset.sum_range_succ']
   have h0 :
@@ -1274,12 +1256,12 @@ private theorem exists_blockRestrict_sum_pow_totalDegree_le {K b m s : ℕ} (hm 
     ∃ (t : Fin b → Fin m) (z : BitString (b * m)),
       ∑ i : Fin K, (b + 1) ^
         totalDegree (fun y : BitString (b * m) =>
-          bitVal ℝ (g i ((blockFreeSet t).piecewise y z))) ≤ 4 * K := by
+          bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z))) ≤ 4 * K := by
   have hg_exp (i : Fin K) :
       𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
           ((b + 1 : ℕ) : ℝ) ^
             totalDegree (fun y : BitString (b * m) =>
-              bitVal ℝ (g i ((blockFreeSet t).piecewise y z))) ≤ 4 := by
+              bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z))) ≤ 4 := by
     have hsqrt : Nat.sqrt (formulaSize (g i)) ≤ Nat.sqrt (2 * s) := Nat.sqrt_le_sqrt (hg i)
     refine expect_blockRestrict_base_pow_totalDegree_le_formulaSize hm (Nat.cast_nonneg _)
       (g i) (le_trans ?_ hsmall)
@@ -1288,29 +1270,29 @@ private theorem exists_blockRestrict_sum_pow_totalDegree_le {K b m s : ℕ} (hm 
       𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
           (∑ i : Fin K, ((b + 1 : ℕ) : ℝ) ^
             totalDegree (fun y : BitString (b * m) =>
-              bitVal ℝ (g i ((blockFreeSet t).piecewise y z)))) ≤ 4 * (K : ℝ) := by
+              bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z)))) ≤ 4 * (K : ℝ) := by
     have hswap :
         𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
             (∑ i : Fin K, ((b + 1 : ℕ) : ℝ) ^
               totalDegree (fun y : BitString (b * m) =>
-                bitVal ℝ (g i ((blockFreeSet t).piecewise y z)))) =
+                bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z)))) =
           ∑ i : Fin K,
             𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
               ((b + 1 : ℕ) : ℝ) ^
                 totalDegree (fun y : BitString (b * m) =>
-                  bitVal ℝ (g i ((blockFreeSet t).piecewise y z))) := by
+                  bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z))) := by
       calc _ = 𝔼 t : Fin b → Fin m,
             ∑ i : Fin K, 𝔼 z : BitString (b * m),
               ((b + 1 : ℕ) : ℝ) ^
                 totalDegree (fun y : BitString (b * m) =>
-                  bitVal ℝ (g i ((blockFreeSet t).piecewise y z))) :=
+                  bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z))) :=
             Finset.expect_congr rfl fun _ _ => Finset.expect_sum_comm _ _ _
         _ = _ := Finset.expect_sum_comm _ _ _
     rw [hswap]
     calc ∑ i : Fin K, 𝔼 t : Fin b → Fin m, 𝔼 z : BitString (b * m),
             ((b + 1 : ℕ) : ℝ) ^
               totalDegree (fun y : BitString (b * m) =>
-                bitVal ℝ (g i ((blockFreeSet t).piecewise y z)))
+                bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z)))
         ≤ ∑ _ : Fin K, (4 : ℝ) := Finset.sum_le_sum fun i _ => hg_exp i
       _ = 4 * (K : ℝ) := by
           rw [Finset.sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
@@ -1322,7 +1304,7 @@ private theorem exists_blockRestrict_sum_pow_totalDegree_le {K b m s : ℕ} (hm 
   refine ⟨t, z, ?_⟩
   have hz' :
       ((∑ i : Fin K, (b + 1) ^ totalDegree (fun y : BitString (b * m) =>
-        bitVal ℝ (g i ((blockFreeSet t).piecewise y z))) : ℕ) : ℝ) ≤ ((4 * K : ℕ) : ℝ) := by
+        bitVal ℝ (g i ((Fin.prodGraph t).piecewise y z))) : ℕ) : ℝ) ≤ ((4 * K : ℕ) : ℝ) := by
     simpa only [Nat.cast_sum, Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat] using hz
   exact_mod_cast hz'
 
