@@ -102,4 +102,10 @@ theorem Code.preserves_rename_of_offset {B : Basis} {r s offset : ℕ}
   apply c.preserves_rename_of_forall_ne
   fin_index [hf]
 
+/-- A subroutine embedded in the low registers by `Fin.castLE` preserves every higher register. -/
+theorem Code.preserves_rename_castLE {B : Basis} {r s : ℕ} (c : Code B r) (h : r ≤ s)
+    {i : Fin s} (hi : r ≤ i.val) : (c.rename (Fin.castLE h)).Preserves i :=
+  c.preserves_rename_of_offset (Fin.castLE h) (offset := 0) (fun _ => (Nat.zero_add _).symm) i
+    (Or.inr (by omega))
+
 end Cslib.WordRAM

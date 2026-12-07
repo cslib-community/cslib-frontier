@@ -1239,9 +1239,9 @@ theorem realizes_hornerStepProg (ops : HornerOps)
   all_goals first
     | exact B.hfit4.of_le (by omega) | exact B.hfitK.of_le (by omega)
     | exact haux.1
-    | exact iterationSafe_imp haux.2.1 (fun _ => rfl) (fun _ _ hs => hs)
-    | exact iterationSafe_imp haux.2.2 (fun _ => rfl) fun _ _ hs => by
-        dsimp only at *; exact ⟨⟨by omega, by omega⟩, hs⟩
+    | exact haux.2.1
+    | exact haux.2.2
+    | omega
 
 /-- Parameterized `Realizes .exact` certificate for the bounded Horner iteration loop. -/
 theorem realizes_hornerLoopProg (ops : HornerOps)
@@ -1323,9 +1323,9 @@ theorem realizesBounded_hornerStepProg (ops : HornerOps)
   all_goals first
     | exact B.hfit4.of_le (by omega) | exact B.hfitK.of_le (by omega)
     | exact haux.1
-    | exact iterationSafe_imp haux.2.1 (fun _ => rfl) (fun _ _ hs => hs)
-    | exact iterationSafe_imp haux.2.2 (fun _ => rfl) fun _ _ hs => by
-        dsimp only at *; exact ⟨⟨by omega, by omega⟩, hs⟩
+    | exact haux.2.1
+    | exact haux.2.2
+    | omega
 
 /-! ## Section 5: `RuntimeReducedKWise` instantiation -/
 
@@ -1456,11 +1456,8 @@ private theorem realizesBounded_rwkZeroProd :
   all_goals (dsimp only [rwkSz] at h)
   all_goals first
     | wram_omega [hmem.frontier_fits]
-    | exact iterationSafe_comp (fun x => zeroWordsStepProg (x.1.1.aux2 + accWords, x.2))
-        zeroWordsStepProg (fun x => x.1.aux2 + accWords) (fun _ => rfl) _ ZeroWordsStepPre
-        w (d, ()) (4 * d.L0) 0 _ (fun _ _ hs => ⟨by wram_omega [hmem.frontier_fits], hs⟩)
-        (zeroWordsLoop_spec (w := w) (baseAddr := d.aux2 + accWords) (n := 4 * d.L0)
-          (s₀ := _) (by dsimp only; wram_omega)).1
+    | exact (zeroWordsLoop_spec (w := w) (baseAddr := d.aux2 + accWords) (n := 4 * d.L0)
+        (s₀ := _) (by wram_omega)).1
 
 private def rwkInv (w w₀ b b' k hashBase : ℕ) (θ : ReducedPolySeed w₀ b b' k)
     (s₀ t : Memory.State) : Prop :=

@@ -536,6 +536,7 @@ private theorem realizesBounded_toPhysTail :
   realize
   all_goals
     rcases d with ⟨L, ⟨b, ⟨q, loc⟩⟩⟩
+    dsimp only at h
     obtain ⟨bp, hval, hfr, hrep, hcv, hb, hloc, rfl, hnsl, hnka⟩ := h
     have htail := toPhysProg_realize_tail hval hrep hcv hb hloc hnsl hnka
     obtain ⟨htr_res, htp_eq, htb_fit, htb_w, heff_lt⟩ :=

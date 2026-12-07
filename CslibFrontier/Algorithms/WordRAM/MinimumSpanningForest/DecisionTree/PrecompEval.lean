@@ -1064,7 +1064,7 @@ theorem realizes_dtWriteFoundEntry : Realizes .exact
     | exact hp2d
     | exact heps
     | exact hepd
-    | exact iterationSafe_imp hint (fun _ => rfl) (fun _ _ hs => ⟨by dsimp only; fits, hs⟩)
+    | exact hint
     | exact hls
     | exact hld
     | fits [hp2d, hfr]
@@ -1253,6 +1253,7 @@ theorem realizes_dtWriteTrivialEntry : Realizes .exact
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, he1, hfr, htb, hep1, hed⟩ := h
     have hfront := hmem.frontier_fits
+    proj_nf at *
     fits
 
 /-- Framed specification of `dtWriteTrivialEntry` establishing `DTMaskEntryValid` at depth `0`. -/

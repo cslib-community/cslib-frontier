@@ -491,11 +491,13 @@ private theorem butterflyProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
       (ButterflyProgSafe opProg opSafe) (fun n _ => 2 * n) := by
   unfold butterflyProg
   realize [pow2Prog_realizes, outerStep_realizes hop]
-  · exact h.2.1
-  · exact h.1.of_le (by omega)
-  · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => ⟨⟨by omega, h.1⟩, hs⟩)
-  · simp only [iterationWork_zero]
-    omega
+  all_goals first
+    | exact h.2.1
+    | exact h.2.2
+    | exact h.1
+    | exact h.1.of_le (by omega)
+    | decide
+    | (simp only [iterationWork_zero]; omega)
 
 /-! ## Semantic invariant and cost bound for `butterflyProg` -/
 

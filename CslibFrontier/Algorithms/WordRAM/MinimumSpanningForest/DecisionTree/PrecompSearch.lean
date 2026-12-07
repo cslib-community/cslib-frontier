@@ -861,8 +861,7 @@ private theorem realizes_dtTryDepthStep : Realizes .exact
     have hfront := hmem.frontier_fits
     first
     | exact h1p | exact hpow
-    | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
-        (fun _ _ _ hs => ⟨hp2, hs⟩) hw
+    | exact fun _ => hw
     | fits [hps, h2]
 
 private theorem dtTryDepthStep_cost_pos (x : DTDepthEnv × DTDepthState) (s : Memory.State) :

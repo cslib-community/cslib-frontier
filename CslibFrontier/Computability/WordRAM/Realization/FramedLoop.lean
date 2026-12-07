@@ -97,6 +97,11 @@ branch.
 * `Cslib.DataStructure.Memory.FramedTriple.call`, `Cslib.DataStructure.Memory.FramedTriple.call_eq`,
   `Cslib.DataStructure.Memory.FramedTriple.seq`,
   `Cslib.DataStructure.Memory.FramedTriple.call_eq_tail`: calling a sub-program through its triple.
+* `Cslib.DataStructure.Memory.FramedTriple.call_le`, `call_eq_le`, `seq_le`, `read_bind_le`,
+  `write_bind_le`: the same rules with the cost as a bound (`c₁ + c₂ ≤ c`), so the stated cost
+  need not have the rule's syntactic shape.
+* `Cslib.DataStructure.Memory.FramedTriple.iterate_readOnly`: a loop whose state after `k`
+  iterations is `F k` and whose body changes nothing; folds over memory regions.
 * `Cslib.DataStructure.Memory.FramedTriple.ite_max`,
   `Cslib.DataStructure.Memory.FramedTriple.dite_max`: conditionals with branch costs combined by
   `max`.
@@ -167,6 +172,40 @@ theorem seq {p : Prog β} {k : β → Prog α} {Q₁ : β → State → Prop}
     FramedTriple w s (p >>= k) (c₁ + c₂) S Q :=
   call_eq ((framedTriple_with_realization hp).mono le_rfl fun _ _ h => ⟨h.1, h.2.1⟩) hS hk
 
+/-- `call` with the cost given as a bound: the sub-program's and the continuation's costs need
+only add up to at most `c`, so the stated cost need not have the shape `c₁ + c₂`. -/
+theorem call_le {p : Prog β} {k : β → Prog α} {Q₁ : β → State → Prop} {c : ℕ}
+    (hp : FramedTriple w s p c₁ S₁ Q₁) (hS : S₁ ⊆ S)
+    (hk : ∀ b t, Q₁ b t → Memory.Modifies S₁ s t → FramedTriple w t (k b) c₂ S Q)
+    (hc : c₁ + c₂ ≤ c) : FramedTriple w s (p >>= k) c S Q :=
+  (call hp hS hk).mono hc fun _ _ => id
+
+/-- `call_eq` with the cost given as a bound. -/
+theorem call_eq_le {p : Prog β} {k : β → Prog α} {r : β} {t : State} {c : ℕ}
+    (hp : FramedTriple w s p c₁ S₁ fun r' t' => r' = r ∧ t' = t) (hS : S₁ ⊆ S)
+    (hk : FramedTriple w t (k r) c₂ S Q) (hc : c₁ + c₂ ≤ c) : FramedTriple w s (p >>= k) c S Q :=
+  (call_eq hp hS hk).mono hc fun _ _ => id
+
+/-- `seq` with the cost given as a bound. -/
+theorem seq_le {p : Prog β} {k : β → Prog α} {Q₁ : β → State → Prop} {c : ℕ}
+    (hp : FramedTriple w s p c₁ S₁ Q₁) (hS : S₁ ⊆ S)
+    (hk : FramedTriple w ((spec 0).clientState s p) (k ((spec 0).clientResult s p)) c₂ S Q)
+    (hc : c₁ + c₂ ≤ c) : FramedTriple w s (p >>= k) c S Q :=
+  (seq hp hS hk).mono hc fun _ _ => id
+
+/-- `read_bind` with the cost given as a bound. -/
+theorem read_bind_le {a : ℕ} {k : ℕ → Prog α} {c : ℕ} (ha : a < s.frontier)
+    (h : FramedTriple w s (k (s.mem a)) c₁ S Q) (hc : c₁ + 1 ≤ c) :
+    FramedTriple w s (Memory.read a >>= k) c S Q :=
+  (read_bind ha h).mono hc fun _ _ => id
+
+/-- `write_bind_of_mem` with the cost given as a bound. -/
+theorem write_bind_le {a v : ℕ} {k : Unit → Prog α} {c : ℕ} (ha : a < s.frontier)
+    (hv : Fits w v) (haS : a ∈ S)
+    (h : FramedTriple w ⟨Function.update s.mem a v, s.frontier⟩ (k ()) c₁ S Q)
+    (hc : c₁ + 1 ≤ c) : FramedTriple w s (Memory.write a v >>= k) c S Q :=
+  (write_bind_of_mem ha hv haS h).mono hc fun _ _ => id
+
 /-- A conditional whose branch costs combine by `max`. -/
 theorem ite_max {cond : Prop} [Decidable cond] {p₁ p₂ : Prog α}
     (h₁ : cond → FramedTriple w s p₁ c₁ S Q) (h₂ : ¬cond → FramedTriple w s p₂ c₂ S Q) :
@@ -234,6 +273,20 @@ theorem iterate {δ σ : Type} {body : δ × σ → Prog σ} {safe : ℕ → δ 
       exact ⟨fun _ => hs, Triple.mono hft le_rfl fun _ _ ⟨hm', hi'⟩ => ⟨hm', hi', hm.trans hm'⟩⟩)
     a₀ s ⟨h₀, Modifies.refl S s⟩
   exact ⟨hsafe, h.mono le_rfl fun a t ⟨hi, hm⟩ => hpost a t hi hm⟩
+
+/-- **Read-only loops.** A loop whose state after `k` iterations is `F k` in closed form and whose
+body, from the unchanged memory `s`, returns `F (k + 1)` within cost `c` and changes nothing, meets
+its domain, costs `c * n` and returns `F n` with the memory unchanged. Folds over the cells of a
+region (counts, minima, sums) are of this form, with `F k` the fold of the first `k` cells. -/
+theorem iterate_readOnly {δ σ : Type} {body : δ × σ → Prog σ}
+    {safe : ℕ → δ × σ → State → Prop} {d : δ} {n : ℕ} (F : ℕ → σ)
+    (hstep : ∀ k < n, safe w (d, F k) s ∧
+      FramedTriple w s (body (d, F k)) c ∅ fun a t => a = F (k + 1) ∧ t = s) :
+    iterationSafe body safe w d n (F 0) s ∧
+      FramedTriple w s (Realization.iterate body d n (F 0)) (c * n) ∅
+        fun a t => a = F n ∧ t = s :=
+  iterate (fun k a t => a = F k ∧ t = s) ⟨rfl, rfl⟩
+    (fun k hk a t ⟨ha, ht⟩ _ => by subst ha ht; exact hstep k hk) fun _ _ h _ => h
 
 /-- **Bounded iteration amortized by a potential of the loop state.** As `FramedTriple.iterate`,
 but step `k`, run from `a` and `t`, meets a framed triple of some cost `c'` whose postcondition

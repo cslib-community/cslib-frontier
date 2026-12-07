@@ -40,9 +40,10 @@ def countdown (b : ℕ) : Memory.Prog ℕ := do
 /-- The remaining count is the rank, and the loaded count the cutoff. -/
 example : Realizes .exact countdown word word (fun w b _ => Fits w (b + 1)) (fun _ _ => 0) := by
   realize
+  · exact h
   intro hv
   refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
-    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨⟨h, hg⟩, trivial, ?_⟩) trivial le_rfl hv
+    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨hg, trivial, ?_⟩) trivial le_rfl hv
   change r - 1 < r
   omega
 
@@ -56,10 +57,11 @@ noncomputable def countdownNe (b : ℕ) : Memory.Prog ℕ := do
 /-- `r ≠ 0` is tested as `0 < r`, whatever its decidability instance. -/
 example : Realizes .exact countdownNe word word (fun w b _ => Fits w (b + 1)) (fun _ _ => 0) := by
   realize
+  · exact h
   intro hv
   refine @whileSafe_of_measure _ _ _ (fun _ _ => Classical.propDecidable _) _ _ w _
     (fun _ _ => True) (fun r _ => r) (fun r _ _ hr hg => hg hr)
-    (fun r t _ hg _ => ⟨⟨h, by omega⟩, trivial, ?_⟩) _ _ _ trivial le_rfl hv
+    (fun r t _ hg _ => ⟨by omega, trivial, ?_⟩) _ _ _ trivial le_rfl hv
   change r - 1 < r
   omega
 
