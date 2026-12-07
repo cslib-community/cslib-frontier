@@ -7,7 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedError
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue
 import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Communication.Disjointness
@@ -54,9 +54,13 @@ finishes. The details supplied here are the following.
 * `Cslib.Complexity.unaryIntersectionLanguage_mem_NPWithOracle`.
 * `Cslib.Complexity.exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear`.
 * `Cslib.Complexity.exists_not_NPWithOracle_subset_BPPWithOracle_multilinear`: Theorem 5.11(i).
-* `Cslib.Complexity.exists_not_NPWithOracle_subset_BPPWithWordOracle_multilinear`: the same when a
-  request returns the whole value.
-* `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithOracle_multilinear`: `NP` and `P`.
+
+Here one request returns one bit of a value of the extension. The source's machines receive whole
+values; the separation holds for them too, since a verifier with whole values is computable in
+polynomial time relative to the language
+(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`). It also gives `NP` not
+contained in `P` with a multilinear extension, by
+`Cslib.Complexity.PWithOracle_subset_BPPWithOracle`.
 
 ## References
 
@@ -424,24 +428,5 @@ theorem exists_not_NPWithOracle_subset_BPPWithOracle_multilinear :
       BPPWithOracle ((ExtensionOracle.multilinear A).language ν) encBits := by
   obtain ⟨A, h⟩ := exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear
   exact ⟨A, fun ν hsub => h ν (hsub (unaryIntersectionLanguage_mem_NPWithOracle A))⟩
-
-/-- **Theorem 5.11(i) with whole values** [AaronsonWigderson2009]: some oracle language `A` has
-`NP` relative to `A` not contained in bounded-error polynomial time even when each request receives
-the whole value of the multilinear extension at a point. -/
-theorem exists_not_NPWithOracle_subset_BPPWithWordOracle_multilinear :
-    ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆
-      BPPWithWordOracle ((ExtensionOracle.multilinear A).valueOracle ν) encBits := by
-  obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
-  exact ⟨A, fun ν hsub => h ν (hsub.trans (BPPWithWordOracle_subset_BPPWithOracle
-    ((ExtensionOracle.multilinear A).computableInPolyTimeWithOracle_valueOracle ν) encBits))⟩
-
-/-- **`NP` and `P` with a multilinear extension** [AaronsonWigderson2009]: some oracle language `A`
-has `NP` relative to `A` not contained in `P` relative to the language of the multilinear extension
-of `A`. -/
-theorem exists_not_NPWithOracle_subset_PWithOracle_multilinear :
-    ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆
-      PWithOracle ((ExtensionOracle.multilinear A).language ν) encBits := by
-  obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
-  exact ⟨A, fun ν hsub => h ν (hsub.trans (PWithOracle_subset_BPPWithOracle _ _))⟩
 
 end Cslib.Complexity

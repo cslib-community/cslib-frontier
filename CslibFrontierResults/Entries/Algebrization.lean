@@ -202,16 +202,17 @@ register_result "aaronson-wigderson-algebrization-bpp" where
       locator := "authors' copy of May 2008, pp. 27–28; Definitions 2.2 and 2.3, pp. 8–9" }
   ]
   theorems := [
-    Cslib.Complexity.exists_not_NPWithOracle_subset_BPPWithWordOracle_multilinear,
     Cslib.Complexity.exists_not_NPWithOracle_subset_BPPWithOracle_multilinear,
-    Cslib.Complexity.exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear,
-    Cslib.Complexity.exists_not_NPWithOracle_subset_PWithOracle_multilinear
+    Cslib.Complexity.exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear
   ]
   scope := "Unconditional, for bit-string instances (encBits). There is an oracle language A such \
     that under every naming of the finite fields NP relative to A is not contained in BPP \
-    relative to the multilinear extension of A, whether a request returns the whole value at a \
-    point (BPPWithWordOracle, valueOracle) or one bit of it (BPPWithOracle, language); hence also \
-    not in P with that extension. BPP relative to an oracle is a verifier computable in \
+    relative to the language of the multilinear extension of A, in which one request returns one \
+    bit of a value (BPPWithOracle). The source's machines receive whole values (valueOracle): the \
+    separation holds for them too, because a verifier with whole values is computable in \
+    polynomial time relative to the language (ExtensionOracle.PWithWordOracle_valueOracle_subset), \
+    and it gives NP outside P with that extension (PWithOracle_subset_BPPWithOracle); no separate \
+    theorems are stated for these. BPP relative to an oracle is a verifier computable in \
     polynomial time with the oracle, reading a random string of polynomial length, correct on at \
     least two thirds of the strings. The separating language is the set of words 1^n such that \
     some u of length n has both 0u and 1u in A. Fields, requests and replies are encoded as in \

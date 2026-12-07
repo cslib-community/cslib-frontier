@@ -34,8 +34,6 @@ for the multilinear extension itself it is stated over every finite commutative 
 
 * `Cslib.Communication.exists_protocol_run_eq_interpret`: a program whose answers can be assembled
   from an `m`-bit message of each player is simulated with `2 m` bits per request.
-* `Cslib.Communication.exists_protocol_run_eq_interpret_multilinearExtension`: queries to the
-  multilinear extension.
 * `Cslib.Communication.exists_protocol_of_computesFromExtensions_one`: Theorem 4.11.
 * `Cslib.Communication.exists_publicCoin_map_run_eq_interpret_multilinearExtension`: Theorem 4.11
   for randomized algorithms.
@@ -95,7 +93,7 @@ the half `x` and Bob the half `w` of a Boolean function on `{0, 1} ^ (n + 1)`, a
 first bit. For every program querying its multilinear extension over the finite commutative ring
 `F` and every `T`, there is a protocol of depth at most `T (2 ⌈log₂ |F|⌉)` returning what the
 program returns whenever the run makes at most `T` requests. -/
-theorem exists_protocol_run_eq_interpret_multilinearExtension [CommRing F] {β : Type}
+private theorem exists_protocol_run_eq_interpret_multilinearExtension [CommRing F] {β : Type}
     (program : OracleComp (fun _ : Fin (n + 1) → F => F) β) (T : ℕ) :
     ∃ P : Protocol ((Fin n → Bool) → Bool) ((Fin n → Bool) → Bool) β,
       P.depth ≤ T * (2 * Nat.clog 2 (Fintype.card F)) ∧
@@ -133,20 +131,16 @@ multilinear extension. -/
 theorem exists_protocol_of_computesFromExtensions_one [Field F] {T : ℕ}
     {g : ((Fin (n + 1) → Bool) → Bool) → Bool}
     {program : OracleComp (fun _ : Fin (n + 1) → F => F) Bool}
-    (h : ComputesFromExtensions 1 g program)
-    (hT : ∀ (f : (Fin (n + 1) → Bool) → Bool) (p : MvPolynomial (Fin (n + 1)) F),
-      p ∈ restrictDegree (Fin (n + 1)) F 1 → (∀ z, eval (bitPoint z) p = bitVal F (f z)) →
-        (OracleComp.queriesWith ((fun y => eval y p) : (Fin (n + 1) → F) → F) program).length ≤ T) :
+    (h : ComputesFromExtensions 1 g program T) :
     ∃ P : Protocol ((Fin n → Bool) → Bool) ((Fin n → Bool) → Bool) Bool,
       P.depth ≤ T * (2 * Nat.clog 2 (Fintype.card F)) ∧
         ∀ x w, P.run x w = g fun z => bif z 0 then w (Fin.tail z) else x (Fin.tail z) := by
   obtain ⟨P, hdepth, hrun⟩ := exists_protocol_run_eq_interpret_multilinearExtension program T
   refine ⟨P, hdepth, fun x w => ?_⟩
-  have hdeg := multilinearExtension_mem_restrictDegree (R := F) fun z : Fin (n + 1) → Bool =>
-    bitVal F (bif z 0 then w (Fin.tail z) else x (Fin.tail z))
-  have hcube := eval_multilinearExtension (R := F) fun z : Fin (n + 1) → Bool =>
-    bitVal F (bif z 0 then w (Fin.tail z) else x (Fin.tail z))
-  exact (hrun x w (hT _ _ hdeg hcube)).trans (h _ _ hdeg hcube)
+  have hext := h (fun z => bif z 0 then w (Fin.tail z) else x (Fin.tail z))
+    (multilinearExtension fun z => bitVal F (bif z 0 then w (Fin.tail z) else x (Fin.tail z)))
+    (multilinearExtension_mem_restrictDegree _) (eval_multilinearExtension _)
+  exact (hrun x w hext.2).trans hext.1
 
 /-- **Theorem 4.11 for randomized algorithms** [AaronsonWigderson2009]: let `μ` be a distribution on
 programs querying the multilinear extension over the finite commutative ring `F` such that no
