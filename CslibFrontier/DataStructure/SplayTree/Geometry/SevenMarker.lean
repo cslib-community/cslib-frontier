@@ -36,8 +36,8 @@ introduces the label-rule selectors (`MarkerLabelRule`, `localChildBand`, `marke
   `Cslib.DataStructure.SplayTree.Geometry.seven_marker_bracket_band_contains`: exact-key bracket
   and band containment for either target or raw labelings.
 * `Cslib.DataStructure.SplayTree.Geometry.childBand_eq_of_localChildBand_eq`,
-  `Cslib.DataStructure.SplayTree.Geometry.rawBand_inj_of_crossing`: child-band recovery and
-  raw-band injectivity for crossing rays.
+  `Cslib.DataStructure.SplayTree.Geometry.rawBand_ne_of_crossing`: child-band recovery and
+  raw-band distinctness for crossing rays.
 -/
 
 public section
@@ -52,14 +52,6 @@ open Cslib.PermutationPattern
 private theorem lt_of_monotone_band_lt {n d : ℕ} {band : Fin n → Fin d}
     (hband : Monotone band) {x y : Fin n} (hxy : band x < band y) : x < y :=
   by_contra fun h => (not_le_of_gt hxy) (hband (le_of_not_gt h))
-
-private theorem target_le_raw_of_ordered_raws {n : ℕ} {X : List (Fin n)} {p q : Point n}
-    (hq : accessColAt X q < q.1)
-    (hraw : accessColAt X p < accessColAt X q) (hdisj : RightRaysDisjoint X p q) :
-    p.1 ≤ accessColAt X q := by
-  rcases hdisj with h | h
-  · exact h
-  · exact ((not_le_of_gt (lt_trans hraw hq)) h).elim
 
 private theorem seven_target_labels_bracket {n d : ℕ} (p : Fin 7 → Point n)
     {band : Fin n → Fin d} (hband : Monotone band) (labels : Fin 7 → Fin d)
@@ -91,10 +83,10 @@ private theorem seven_raw_labels_bracket {n d : ℕ} (X : List (Fin n)) (p : Fin
     apply lt_of_monotone_band_lt hband
     rw [← hlabel i, ← hlabel j]
     exact hlabels hij
-  have hA := target_le_raw_of_ordered_raws (hright 1) (hraws (by decide)) h01
-  have hB := target_le_raw_of_ordered_raws (hright 3) (hraws (by decide)) h23
-  have hF := target_le_raw_of_ordered_raws (hright 4) (hraws (by decide)) h34
-  have hE := target_le_raw_of_ordered_raws (hright 6) (hraws (by decide)) h56
+  have hA := h01.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 1)))
+  have hB := h23.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 3)))
+  have hF := h34.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 4)))
+  have hE := h56.resolve_right (not_le_of_gt ((hraws (by decide)).trans (hright 6)))
   refine ⟨lt_of_le_of_lt hA (lt_trans (hraws (by decide)) (hright 2)),
     lt_of_le_of_lt hB (hright 3),
     lt_of_le_of_lt hF (lt_trans (hraws (by decide)) (hright 5)), ?_, ?_⟩
@@ -191,12 +183,12 @@ theorem childBand_eq_of_localChildBand_eq {n : ℕ} {D d K : ℕ} (hd : 0 < d)
   unfold uniformKeyBand at heq ⊢
   omega
 
-theorem rawBand_inj_of_crossing {n : ℕ} {X : List (Fin n)} {D : ℕ}
+theorem rawBand_ne_of_crossing {n : ℕ} {X : List (Fin n)} {D : ℕ}
     {p q : Point n} (hp : uniformKeyBand D (accessColAt X p) < uniformKeyBand D p.1)
     (hq : uniformKeyBand D (accessColAt X q) < uniformKeyBand D q.1)
-    (hdisj : RightRaysDisjoint X p q)
-    (heq : uniformKeyBand D (accessColAt X p) = uniformKeyBand D (accessColAt X q)) :
-    False := by
+    (hdisj : RightRaysDisjoint X p q) :
+    uniformKeyBand D (accessColAt X p) ≠ uniformKeyBand D (accessColAt X q) := by
+  intro heq
   rcases hdisj with h | h
   · exact (not_le_of_gt (heq ▸ hp)) (Nat.div_le_div_right h)
   · exact (not_le_of_gt (heq.symm ▸ hq)) (Nat.div_le_div_right h)

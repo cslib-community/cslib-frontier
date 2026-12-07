@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
-import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
+public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 import CslibFrontier.Foundations.Combinatorics.IntervalBundling
+import CslibFrontier.Foundations.Data.Finset.OffDiag
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -23,8 +23,8 @@ import Mathlib.Tactic.Ring
 
 A bundle pair is ordered by its child source band. Interior pairs in each parent-vertex and
 source-band class charge to fine-grid contacts, while the two extremes of each class account for
-the remaining pairs. Applying `mul_sum_bundle_sizes_le` yields a coarse parent family controlling
-the child family size up to the fine contact budget and boundary pairs.
+the remaining pairs. Summing bundle sizes yields a coarse parent family controlling the child
+family size up to the fine contact budget and boundary pairs.
 
 ## Main results
 
@@ -179,37 +179,15 @@ private theorem endpoint_inj (B : ParentBundling X D d G E)
 
 end ParentBundling
 
-private theorem coarseRightwardFamily_mono {n : ℕ} {X : List (Fin n)} {D : ℕ}
-    {G : History n} {E E' : Finset (Point n)}
-    (hE : IsCoarseRightwardFamily X D G E) (hsub : E' ⊆ E) :
-    IsCoarseRightwardFamily X D G E' where
-  width_pos := hE.width_pos
-  subset_strictlyVisible := hsub.trans hE.subset_strictlyVisible
-  rightward := fun p hp => hE.rightward p (hsub hp)
-  source_empty := fun p hp => hE.source_empty p (hsub hp)
-  receipt_after := fun p hp => hE.receipt_after p (hsub hp)
-  rays_disjoint := fun p hp q hq => hE.rays_disjoint p (hsub hp) q (hsub hq)
-  key_band_inj := fun p hp q hq => hE.key_band_inj p (hsub hp) q (hsub hq)
-
-private theorem exists_parentBundling {n : ℕ} {X : List (Fin n)} {D d : ℕ}
+private theorem exists_parentBundling {n : ℕ} {X : List (Fin n)} {D d : ℕ} [NeZero d]
     {G : History n} {E : Finset (Point n)}
-    (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hafter : ∀ p ∈ E, sourceBand G (D * d) p < uniformTimeBand (D * d) p.2)
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q) :
+    (hE : IsCoarseRightwardFamily X D G E) (hF : IsParentFilteredFamily X D d G E) :
     Nonempty (ParentBundling X D d G E) := by
   have hex (v : ℕ × ℕ) :=
     exists_parent_intervalBundling
-      (coarseRightwardFamily_mono hE (parentFibre_subset X (D * d) G E v)) hd
-      (fun p hp => hempty p (parentFibre_subset X (D * d) G E v hp))
-      (fun p hp => hafter p (parentFibre_subset X (D * d) G E v hp))
+      (hE.mono (parentFibre_subset X (D * d) G E v))
+      (hF.mono (parentFibre_subset X (D * d) G E v))
       (fun _ hp _ hq => (Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm)
-      (fun p hp q hq => hbandInj p (parentFibre_subset X (D * d) G E v hp)
-        q (parentFibre_subset X (D * d) G E v hq))
   choose B hfamily hsource using hex
   exact ⟨⟨B, hfamily, hsource⟩⟩
 
@@ -253,7 +231,7 @@ private theorem card_pairs_eq_sum (B : ParentBundling X D d G E) :
     (fun p hp => Finset.mem_image.mpr ⟨p.2, (mem_pairs.mp hp).2.1, rfl⟩)]
   refine Finset.sum_congr rfl fun c _ => ?_
   rw [hc]
-  exact card_orderedPairs _ _ (B.source_inj_members c)
+  exact Finset.card_offDiag_filter_lt _ _ (B.source_inj_members c)
 
 private theorem mul_card_le (B : ParentBundling X D d G E) (k : ℕ) (hk : 2 ≤ k) :
     k * E.card ≤ k * k * B.representatives.card + 4 * B.pairs.card := by
@@ -323,9 +301,8 @@ private def contactCharge (G : History n) (D : ℕ)
     (pq : Point n × Point n) (w : Point n) : Prop :=
   w.1 = pq.2.1 ∧ uniformTimeBand D w.2 = sourceBand G D pq.1
 
-private theorem contactCharge_unique (B : ParentBundling X D d G E)
-    (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hafter : ∀ p ∈ E, sourceBand G (D * d) p < uniformTimeBand (D * d) p.2)
+private theorem contactCharge_unique (B : ParentBundling X D d G E) [NeZero d]
+    (hE : IsCoarseRightwardFamily X D G E) (hF : IsParentFilteredFamily X D d G E)
     {a b : Point n × Point n} (ha : a ∈ B.pairs) (hb : b ∈ B.pairs)
     {w : Point n} (hwa : contactCharge G D a w) (hwb : contactCharge G D b w) : a = b := by
   have hca : sourceBand G D a.1 = sourceBand G D b.1 := hwa.2.symm.trans hwb.2
@@ -338,69 +315,42 @@ private theorem contactCharge_unique (B : ParentBundling X D d G E)
   have hbE := (mem_pairs.mp hb).2.1
   obtain ⟨haG, _, _, haRow, _, haPos, _⟩ := mem_strictlyVisible.mp (hE.subset_strictlyVisible haE)
   obtain ⟨hbG, _, _, hbRow, _, hbPos, _⟩ := mem_strictlyVisible.mp (hE.subset_strictlyVisible hbE)
-  have hW := Nat.mul_pos hE.width_pos hd
+  have hW := Nat.mul_pos hE.width_pos (NeZero.pos d)
   have hAs : colHeightBelow G a.2.1 a.2.2 ≤ uniformBandLast (D * d) (sourceBand G (D * d) a.2) :=
     ((uniformTimeBand_eq_iff hW haPos).mp rfl).2
   have hBs : colHeightBelow G b.2.1 b.2.2 ≤ uniformBandLast (D * d) (sourceBand G (D * d) b.2) :=
     ((uniformTimeBand_eq_iff hW hbPos).mp rfl).2
   have hAt := ((uniformTimeBand_eq_iff hW (by omega : 0 < a.2.2)).mp rfl).1
   have hBt := ((uniformTimeBand_eq_iff hW (by omega : 0 < b.2.2)).mp rfl).1
-  have hq : a.2 = b.2 := outgoing_strictlyVisible_eq_of_key_eq haG hbG hAs
-    (by rwa [hpar]) ((uniformBandLast_lt_first (hafter a.2 haE)).trans_le hAt)
-    (by rw [hpar]; exact (uniformBandLast_lt_first (hafter b.2 hbE)).trans_le hBt)
+  have hq : a.2 = b.2 := outgoing_point_eq_of_key_eq haG hbG hAs
+    (by rwa [hpar]) ((uniformBandLast_lt_first (hF.receipt_after a.2 haE)).trans_le hAt)
+    (by rw [hpar]; exact (uniformBandLast_lt_first (hF.receipt_after b.2 hbE)).trans_le hBt)
     (hwa.1.symm.trans hwb.1)
   exact B.pair_eq_of_child_bands_eq_assigned_eq ha hb hca
     (congrArg (sourceBand G D) hq) (congrArg B.assigned hq)
 
 private theorem noOriginalInSlab_of_parent_gap {a b q : Point n} {s t : ℤ}
-    (ha : (uniformKeyBand (D * d) a.1, sourceBand G (D * d) a) ∉
-      uniformOccupied X (D * d))
-    (hb : (uniformKeyBand (D * d) b.1, sourceBand G (D * d) b) ∉
-      uniformOccupied X (D * d))
+    (ha : sourceCell G (D * d) a ∉ uniformOccupied X (D * d))
+    (hb : sourceCell G (D * d) b ∉ uniformOccupied X (D * d))
     (hab : sourceVertex X (D * d) G a = sourceVertex X (D * d) G b)
     (haq : sourceBand G (D * d) a = sourceBand G (D * d) q)
     (hs : colHeightBelow G a.1 a.2 ≤ s) (ht : t ≤ colHeightBelow G q.1 q.2) :
     NoOriginalInSlab X s t a.1 b.1 := by
   intro p hp hsp hpt hkey
   let W := D * d
-  let u := sourceBand G W a
-  have habTime : sourceBand G W a = sourceBand G W b := congrArg Prod.fst hab
-  have hgap : SameEmptyGap (uniformOccupied X W) u
-      (uniformKeyBand W a.1) (uniformKeyBand W b.1) := by
-    refine ⟨ha, ?_, ?_⟩
-    · change (uniformKeyBand W b.1, sourceBand G W a) ∉ uniformOccupied X W
-      rw [habTime]
-      exact hb
-    · have heq := congrArg Prod.snd hab
-      change gapIndex (uniformOccupied X W) (sourceBand G W a) (uniformKeyBand W a.1) =
-        gapIndex (uniformOccupied X W) (sourceBand G W b) (uniformKeyBand W b.1) at heq
-      rw [← habTime] at heq
-      exact heq
-  have htime : uniformTimeBand W p.2 = u := by
+  have hgap := sameEmptyGap_of_sourceVertex_eq ha hb hab
+  have htime : uniformTimeBand W p.2 = sourceBand G W a := by
     apply le_antisymm
     · have hh := uniformTimeBand_monotone W (hpt.trans ht)
       change uniformTimeBand W p.2 ≤ sourceBand G W q at hh
       rwa [← haq] at hh
     · exact uniformTimeBand_monotone W (hs.trans hsp.le)
-  have hlo := hkey.1
-  have hhi := hkey.2
-  simp only [min_le_iff, le_max_iff] at hlo hhi
-  have hbetween : min (uniformKeyBand W a.1) (uniformKeyBand W b.1) ≤ uniformKeyBand W p.1 ∧
-      uniformKeyBand W p.1 ≤ max (uniformKeyBand W a.1) (uniformKeyBand W b.1) := by
-    simp only [min_le_iff, le_max_iff]
-    exact ⟨hlo.imp (fun h => uniformKeyBand_monotone W h) (fun h => uniformKeyBand_monotone W h),
-      hhi.imp (fun h => uniformKeyBand_monotone W h) (fun h => uniformKeyBand_monotone W h)⟩
-  exact (sameEmptyGap_iff_no_occupied_between _ _ _ _).mp hgap _ hbetween
+  exact (sameEmptyGap_iff_no_occupied_between _ _ _ _).mp hgap _
+    (keyBetween_band_of_monotone (uniformKeyBand_monotone W) hkey)
     (Finset.mem_image.mpr ⟨p, hp, Prod.ext rfl htime⟩)
 
-private theorem fibre_sameSource_disjoint
-    (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q)
+private theorem fibre_sameSource_disjoint [NeZero d]
+    (hE : IsCoarseRightwardFamily X D G E) (hF : IsParentFilteredFamily X D d G E)
     (v : ℕ × ℕ) :
     ∀ x ∈ parentRepresentativeFibre X (D * d) G E v,
       ∀ y ∈ parentRepresentativeFibre X (D * d) G E v,
@@ -410,17 +360,12 @@ private theorem fibre_sameSource_disjoint
   intro x hx y hy hxy hsource
   obtain ⟨hxE, hxv⟩ := Finset.mem_filter.mp hx
   obtain ⟨hyE, hyv⟩ := Finset.mem_filter.mp hy
-  exact extendedRepresentative_disjoint_of_same_parent_child hE hd hempty hbandInj
+  exact extendedRepresentative_disjoint_of_same_parent_child hE hF
     hxE hyE hxy (hxv.trans hyv.symm) hsource
 
-private theorem exists_contactCharge (B : ParentBundling X D d G E)
-    (hG : WeaklyVisible X G) (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q)
+private theorem exists_contactCharge (B : ParentBundling X D d G E) [NeZero d]
+    (hG : WeaklyVisible X G) (hE : IsCoarseRightwardFamily X D G E)
+    (hF : IsParentFilteredFamily X D d G E)
     {p : Point n × Point n} (hp : p ∈ B.pairs)
     (hprev : ∃ a ∈ B.pairs,
       pairClass X D d G a = pairClass X D d G p ∧ B.pairRank a < B.pairRank p)
@@ -452,15 +397,14 @@ private theorem exists_contactCharge (B : ParentBundling X D d G E)
     (B.same_parent_vertex ha).trans (congrArg Prod.fst haLab)
   have hBparent : sourceVertex X (D * d) G b.1 = v :=
     (B.same_parent_vertex hb).trans (congrArg Prod.fst hbLab)
-  have hnorig := noOriginalInSlab_of_parent_gap (hempty a.1 ha₁) (hempty b.1 hb₁)
+  have hnorig := noOriginalInSlab_of_parent_gap (hF.source_empty a.1 ha₁) (hF.source_empty b.1 hb₁)
     (hAparent.trans hBparent.symm)
     (show sourceBand G (D * d) a.1 = sourceBand G (D * d) p.2 from congrArg Prod.fst hAparent)
     hA.2 le_rfl
   have hpos : 0 < uniformBandFirst D (sourceBand G D p.1) := by
     unfold uniformBandFirst; positivity
   obtain ⟨t, htlo, hthi, htmem⟩ := exists_touch_of_interior_shared_bundle hG
-    (B.atVertex v) (sourceBand G D)
-    (fibre_sameSource_disjoint hE hd hempty hbandInj v)
+    (B.atVertex v) (sourceBand G D) (fibre_sameSource_disjoint hE hF v)
     (mem_local_bundle_at ha₁ hae haLoc)
     (mem_local_bundle_at hp₁ hpe (B.assigned_vertex hp₂))
     (mem_local_bundle_at hb₁ hbe hbLoc)
@@ -471,29 +415,23 @@ private theorem exists_contactCharge (B : ParentBundling X D d G E)
   exact ⟨(p.2.1, t), htmem, rfl,
     (uniformTimeBand_eq_iff hE.width_pos (lt_of_lt_of_le hpos htlo)).mpr ⟨htlo, hthi⟩⟩
 
-private theorem card_pairs_le (B : ParentBundling X D d G E)
-    (hG : WeaklyVisible X G) (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hafter : ∀ p ∈ E, sourceBand G (D * d) p < uniformTimeBand (D * d) p.2)
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q) :
+private theorem card_pairs_le (B : ParentBundling X D d G E) [NeZero d]
+    (hG : WeaklyVisible X G) (hE : IsCoarseRightwardFamily X D G E)
+    (hF : IsParentFilteredFamily X D d G E) :
     B.pairs.card ≤ G.card +
       2 * ((E.image (sourceVertex X (D * d) G)).card * (d * d)) := by
   classical
   let labels := (E.image (sourceVertex X (D * d) G)) ×ˢ (Finset.range d ×ˢ Finset.range d)
-  have hcard := card_le_of_interior_charge B.pairs labels G
+  have hcard := IntervalBundling.card_le_of_interior_charge B.pairs labels G
     (pairClass X D d G) B.pairRank (contactCharge G D) (by
       intro p hp
       have hpE := (mem_pairs.mp hp).2.1
       exact Finset.mem_product.mpr ⟨Finset.mem_image.mpr ⟨p.2, hpE, rfl⟩,
-        Finset.mem_product.mpr ⟨Finset.mem_range.mpr (Nat.mod_lt _ hd),
-          Finset.mem_range.mpr (Nat.mod_lt _ hd)⟩⟩)
+        Finset.mem_product.mpr ⟨Finset.mem_range.mpr (Nat.mod_lt _ (NeZero.pos d)),
+          Finset.mem_range.mpr (Nat.mod_lt _ (NeZero.pos d))⟩⟩)
     B.pairClass_rank_injOn
-    (fun _ hp hpast hfuture => B.exists_contactCharge hG hE hd hempty hbandInj hp hpast hfuture)
-    (fun _ ha _ hb _ hwa hwb => B.contactCharge_unique hE hd hafter ha hb hwa hwb)
+    (fun _ hp hpast hfuture => B.exists_contactCharge hG hE hF hp hpast hfuture)
+    (fun _ ha _ hb _ hwa hwb => B.contactCharge_unique hE hF ha hb hwa hwb)
   simpa only [labels, Finset.card_product, Finset.card_range] using hcard
 
 end ParentBundling
@@ -501,24 +439,17 @@ end ParentBundling
 /-- Starting from the rightward points left by the concrete grid filters, bundling retains an actual
 admissible parent subfamily whose size controls the child family up to the fine contact budget and
 two boundary pairs per parent vertex and child-band pair. -/
-theorem exists_coarseParentFamily_card_bound {n : ℕ} {X : List (Fin n)} {D d : ℕ}
+theorem exists_coarseParentFamily_card_bound {n : ℕ} {X : List (Fin n)} {D d : ℕ} [NeZero d]
     {G : History n} {E : Finset (Point n)}
-    (hG : WeaklyVisible X G) (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hafter : ∀ p ∈ E, sourceBand G (D * d) p < uniformTimeBand (D * d) p.2)
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q)
-    (k : ℕ) (hk : 2 ≤ k) :
+    (hG : WeaklyVisible X G) (hE : IsCoarseRightwardFamily X D G E)
+    (hF : IsParentFilteredFamily X D d G E) (k : ℕ) (hk : 2 ≤ k) :
     ∃ E' ⊆ E, IsCoarseRightwardFamily X (D * d) G E' ∧
       k * E.card ≤ k * k * E'.card +
         4 * (G.card + 2 * ((E.image (sourceVertex X (D * d) G)).card *
           (d * d))) := by
-  obtain ⟨B⟩ := exists_parentBundling hE hd hempty hafter hbandInj
+  obtain ⟨B⟩ := exists_parentBundling hE hF
   exact ⟨B.representatives, B.representatives_subset, B.admissible,
     (B.mul_card_le k hk).trans (Nat.add_le_add_left
-      (Nat.mul_le_mul_left 4 (B.card_pairs_le hG hE hd hempty hafter hbandInj)) _)⟩
+      (Nat.mul_le_mul_left 4 (B.card_pairs_le hG hE hF)) _)⟩
 
 end Cslib.DataStructure.SplayTree.Geometry

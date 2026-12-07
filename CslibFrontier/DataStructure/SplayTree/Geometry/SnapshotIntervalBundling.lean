@@ -15,10 +15,11 @@ import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 /-!
 # Dated barriers, extended representative rays, and parent interval bundling
 
-This module provides dated-barrier capture for weakly visible histories, ray separation and
-empty-slab predicates, doubled-integer extended rightward rays, greedy interval bundlings at each
-parent source vertex preserving `IsCoarseRightwardFamily` and child-time-band injectivity, and
-dated-barrier contact charging for interior shared bundles.
+This module provides dated-barrier capture for weakly visible histories, empty-slab predicates,
+doubled-integer extended rightward rays, the `IsParentFilteredFamily` predicate for parent-grid
+coarsening, greedy interval bundlings at each parent source vertex preserving
+`IsCoarseRightwardFamily` and child-time-band injectivity, and dated-barrier contact charging for
+interior shared bundles.
 
 ## Main definitions
 
@@ -27,19 +28,18 @@ dated-barrier contact charging for interior shared bundles.
 * `Cslib.DataStructure.SplayTree.Geometry.extendedRepresentativeLeft`,
   `Cslib.DataStructure.SplayTree.Geometry.extendedRepresentativeRight`: doubled integer endpoints
   of a point's extended rightward ray.
+* `Cslib.DataStructure.SplayTree.Geometry.IsParentFilteredFamily`: parent-grid empty-source,
+  receipt-after, and key-band injectivity assumptions on a child coarse rightward family.
 
 ## Main results
 
 * `Cslib.DataStructure.SplayTree.Geometry.exists_touch_in_earlier_slab`: dated-barrier capture for
   weakly visible histories.
-* `Cslib.DataStructure.SplayTree.Geometry.right_representatives_separated`,
-  `Cslib.DataStructure.SplayTree.Geometry.raw_between_of_rightRaysDisjoint`: ray separation and
-  containment lemmas.
-* `Cslib.DataStructure.SplayTree.Geometry.sourceBand_mul`: coarsening division identity for
-  `sourceBand`.
+* `Cslib.DataStructure.SplayTree.Geometry.child_vertex_eq_of_parent_vertex_eq`: parent vertex and
+  child band determine child source vertex.
 * `Cslib.DataStructure.SplayTree.Geometry.exists_parent_intervalBundling`: greedy interval
   bundling at a parent source vertex.
-* `Cslib.DataStructure.SplayTree.Geometry.outgoing_strictlyVisible_eq_of_key_eq`,
+* `Cslib.DataStructure.SplayTree.Geometry.outgoing_point_eq_of_key_eq`,
   `Cslib.DataStructure.SplayTree.Geometry.exists_touch_of_interior_shared_bundle`: uniqueness of
   outgoing points across a slab and dated-barrier touch for interior shared bundles.
 -/
@@ -50,7 +50,7 @@ namespace Cslib.DataStructure.SplayTree.Geometry
 
 open Cslib
 
-/-! ### Dated barriers and ray separation -/
+/-! ### Dated barriers -/
 
 private theorem raw_between_of_dated_barriers {n : ℕ} {G : History n}
     {a e x raw : Fin n} {lo ta te t : ℤ}
@@ -118,44 +118,10 @@ private theorem not_mem_after_slab_of_dated_barriers {n : ℕ} {G : History n}
   exact raw_between_of_dated_barriers hlo hax hxe ha he hloa hloe
     (by omega) (by omega) hfirst (hvisible (x, v) hxv hxraw)
 
-/-- Representatives with the same source date have separated rightward rays: a source point at `x`
-blocks every raw at or left of `x` from strictly seeing a farther representative `y > x`. -/
-theorem right_representatives_separated {n : ℕ} {G : History n}
-    {raw x y : Fin n} {s t : ℤ}
-    (hxy : x < y) (hsource : (x, s) ∈ G) (hst : s < t)
-    (hydate : colHeightBelow G y t = s)
-    (hyrecord : StrictPreviousRecord G raw y t) :
-    x < raw := by
-  by_contra h
-  have hrawx : raw ≤ x := le_of_not_gt h
-  have hrawy : raw < y := lt_of_le_of_lt hrawx hxy
-  have hkey : keyBetween raw y x := by
-    simpa only [keyBetween, min_eq_left (le_of_lt hrawy),
-      max_eq_right (le_of_lt hrawy)] using And.intro hrawx (le_of_lt hxy)
-  have hlt := hyrecord.2.2 x hkey (ne_of_lt hxy)
-  have hle := le_colHeightBelow_of_mem hsource hst
-  omega
-
-/-- Two disjoint rightward rays ending at increasing keys force the raw of the farther ray between
-the two target keys. -/
-theorem raw_between_of_rightRaysDisjoint {n : ℕ} {X : List (Fin n)}
-    {p q : Point n} (hp : accessColAt X p < p.1) (hq : accessColAt X q < q.1)
-    (hpq : p.1 < q.1) (hdisj : RightRaysDisjoint X p q) :
-    p.1 ≤ accessColAt X q ∧ accessColAt X q < q.1 := by
-  refine ⟨?_, hq⟩
-  rcases hdisj with h | h
-  · exact h
-  · exact (not_le_of_gt (lt_trans hp hpq) h).elim
-
 /-- Absence of any original access in the half-open time slab `(lo, hi]` and closed key bracket
 `keyBetween a e`. -/
 @[expose] def NoOriginalInSlab {n : ℕ} (X : List (Fin n)) (lo hi : ℤ) (a e : Fin n) : Prop :=
   ∀ p ∈ initialGrid X, lo < p.2 → p.2 ≤ hi → ¬ keyBetween a e p.1
-
-private theorem exists_accessRowIndex {n : ℕ} {X : List (Fin n)} {t : ℤ}
-    (hlo : 1 ≤ t) (hhi : t ≤ X.length) :
-    ∃ k : ℕ, k < X.length ∧ t = ((k + 1 : ℕ) : ℤ) :=
-  ⟨(t - 1).toNat, by omega, by omega⟩
 
 /-- Dated-barrier capture specialized to any weakly visible history `G`. -/
 theorem exists_touch_in_earlier_slab {n : ℕ} {X : List (Fin n)} {G : History n}
@@ -172,12 +138,8 @@ theorem exists_touch_in_earlier_slab {n : ℕ} {X : List (Fin n)} {G : History n
   have hraw : ∀ v, hi < v → v ≤ u →
       ¬ (a ≤ accessColAt X (x, v) ∧ accessColAt X (x, v) ≤ e) := by
     intro v hhiv hvu hkey
-    have hvlo : 1 ≤ v := by omega
-    have hvhi := hvu.trans (hG.row_bounds hxu).2
-    obtain ⟨k, hk, hrow⟩ := exists_accessRowIndex (X := X) hvlo hvhi
-    have hmem : (accessColAt X (x, v), v) ∈ initialGrid X := by
-      rw [accessColAt_eq_getElem X hk hrow, hrow]
-      exact mem_initialGrid_iff.mpr ⟨k, hk, rfl⟩
+    have hmem := accessColAt_mem_initialGrid (X := X) (p := (x, v)) (by omega)
+      (by have := (hG.row_bounds hxu).2; omega)
     apply hempty _ hmem hhiv hvu
     simpa only [keyBetween, min_eq_left (le_of_lt (lt_trans hax hxe)),
       max_eq_right (le_of_lt (lt_trans hax hxe))] using hkey
@@ -256,32 +218,40 @@ private theorem extendedRepresentative_disjoint {n : ℕ} {X : List (Fin n)}
   · exact Or.inl (hforward p q hq h hband)
   · exact Or.inr (hforward q p hp h hband.symm)
 
-/-! ### Parent interval bundling and dated-barrier charge -/
+/-! ### Parent-filtered families, interval bundling, and dated-barrier charge -/
 
-/-- Coarsening band width by factor `d` divides `sourceBand G D p` by `d`. -/
-theorem sourceBand_mul {n : ℕ} (G : History n) (D d : ℕ) (p : Point n) :
-    sourceBand G (D * d) p = sourceBand G D p / d := by
-  simp only [sourceBand, uniformTimeBand_mul]
+/-- Parent-grid filtering assumptions on a child family `E` when coarsening width from `D` to
+`D * d`. -/
+structure IsParentFilteredFamily {n : ℕ} (X : List (Fin n)) (D d : ℕ) (G : History n)
+    (E : Finset (Point n)) : Prop where
+  /-- Every member's parent coarse source cell is unoccupied in `uniformOccupied X (D * d)`. -/
+  source_empty : ∀ p ∈ E, sourceCell G (D * d) p ∉ uniformOccupied X (D * d)
+  /-- Every member's receipt parent time band strictly exceeds its parent source time band. -/
+  receipt_after : ∀ p ∈ E, sourceBand G (D * d) p < uniformTimeBand (D * d) p.2
+  /-- Within each child source vertex, members occupy distinct parent coarse key bands. -/
+  key_band_inj : ∀ p ∈ E, ∀ q ∈ E,
+    sourceVertex X D G p = sourceVertex X D G q →
+    uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q
+
+/-- Any subset of a parent-filtered family remains parent-filtered. -/
+theorem IsParentFilteredFamily.mono {n : ℕ} {X : List (Fin n)} {D d : ℕ}
+    {G : History n} {E E' : Finset (Point n)}
+    (hF : IsParentFilteredFamily X D d G E) (hsub : E' ⊆ E) :
+    IsParentFilteredFamily X D d G E' where
+  source_empty := fun p hp => hF.source_empty p (hsub hp)
+  receipt_after := fun p hp => hF.receipt_after p (hsub hp)
+  key_band_inj := fun p hp q hq => hF.key_band_inj p (hsub hp) q (hsub hq)
 
 /-- In each fixed child time band, one empty parent gap has only one child source gap. Both empty
 parent cells are explicit because a child empty cell may become occupied after coarsening. -/
 theorem child_vertex_eq_of_parent_vertex_eq {n : ℕ} {X : List (Fin n)} {G : History n}
     {D d : ℕ} {p q : Point n}
-    (hp : (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-      uniformOccupied X (D * d))
-    (hq : (uniformKeyBand (D * d) q.1, sourceBand G (D * d) q) ∉
-      uniformOccupied X (D * d))
+    (hp : sourceCell G (D * d) p ∉ uniformOccupied X (D * d))
+    (hq : sourceCell G (D * d) q ∉ uniformOccupied X (D * d))
     (hchild : sourceBand G D p = sourceBand G D q)
     (hparent : sourceVertex X (D * d) G p = sourceVertex X (D * d) G q) :
     sourceVertex X D G p = sourceVertex X D G q := by
-  have hparentRow : sourceBand G (D * d) p = sourceBand G (D * d) q := congrArg Prod.fst hparent
-  have hparentGap := congrArg Prod.snd hparent
-  have hgap : SameEmptyGap (uniformOccupied X (D * d))
-      (sourceBand G (D * d) p)
-      (uniformKeyBand (D * d) p.1) (uniformKeyBand (D * d) q.1) := by
-    refine ⟨hp, ?_, ?_⟩
-    · simpa only [hparentRow] using hq
-    · simpa only [sourceVertex, hparentRow] using hparentGap
+  have hgap := sameEmptyGap_of_sourceVertex_eq hp hq hparent
   rw [uniformOccupied_mul, uniformKeyBand_mul, uniformKeyBand_mul, sourceBand_mul] at hgap
   have hchildGap := sameEmptyGap_of_image_refinement (uniformOccupied X D)
     (fun j : ℕ => j / d) (fun j : ℕ => j / d) (fun _ _ h => Nat.div_le_div_right h) hgap
@@ -291,39 +261,27 @@ theorem child_vertex_eq_of_parent_vertex_eq {n : ℕ} {X : List (Fin n)} {G : Hi
 /-- Extended intervals in one parent vertex with the same child time band are disjoint after taking
 one target per child vertex and parent key band. -/
 theorem extendedRepresentative_disjoint_of_same_parent_child {n : ℕ} {X : List (Fin n)}
-    {G : History n} {D d : ℕ} {E : Finset (Point n)}
-    (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q)
+    {G : History n} {D d : ℕ} [NeZero d] {E : Finset (Point n)}
+    (hE : IsCoarseRightwardFamily X D G E) (hF : IsParentFilteredFamily X D d G E)
     {p q : Point n} (hp : p ∈ E) (hq : q ∈ E) (hpq : p ≠ q)
     (hparent : sourceVertex X (D * d) G p = sourceVertex X (D * d) G q)
     (hchild : sourceBand G D p = sourceBand G D q) :
     extendedRepresentativeRight p ≤ extendedRepresentativeLeft X (D * d) q ∨
       extendedRepresentativeRight q ≤ extendedRepresentativeLeft X (D * d) p := by
-  have hv := child_vertex_eq_of_parent_vertex_eq (hempty p hp) (hempty q hq) hchild hparent
-  exact extendedRepresentative_disjoint (Nat.mul_pos hE.width_pos hd)
+  have hv := child_vertex_eq_of_parent_vertex_eq
+    (hF.source_empty p hp) (hF.source_empty q hq) hchild hparent
+  exact extendedRepresentative_disjoint (Nat.mul_pos hE.width_pos (NeZero.pos d))
     (hE.rightward p hp) (hE.rightward q hq) (hE.rays_disjoint p hp q hq hpq hv)
-    (fun h => hpq (hbandInj p hp q hq hv h))
+    (fun h => hpq (hF.key_band_inj p hp q hq hv h))
 
 /-- At one parent source vertex, greedily bundle the actual extended rays. The selected actual
 representatives satisfy both parent-family conditions, and each child time band contributes at
 most one interval to each bundle. -/
 theorem exists_parent_intervalBundling {n : ℕ} {X : List (Fin n)} {G : History n}
-    {D d : ℕ} {E : Finset (Point n)}
-    (hE : IsCoarseRightwardFamily X D G E) (hd : 0 < d)
-    (hempty : ∀ p ∈ E,
-      (uniformKeyBand (D * d) p.1, sourceBand G (D * d) p) ∉
-        uniformOccupied X (D * d))
-    (hafter : ∀ p ∈ E, sourceBand G (D * d) p < uniformTimeBand (D * d) p.2)
+    {D d : ℕ} [NeZero d] {E : Finset (Point n)}
+    (hE : IsCoarseRightwardFamily X D G E) (hF : IsParentFilteredFamily X D d G E)
     (hvertex : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X (D * d) G p = sourceVertex X (D * d) G q)
-    (hbandInj : ∀ p ∈ E, ∀ q ∈ E,
-      sourceVertex X D G p = sourceVertex X D G q →
-      uniformKeyBand (D * d) p.1 = uniformKeyBand (D * d) q.1 → p = q) :
+      sourceVertex X (D * d) G p = sourceVertex X (D * d) G q) :
     ∃ B : IntervalBundling E (extendedRepresentativeLeft X (D * d))
         extendedRepresentativeRight,
       IsCoarseRightwardFamily X (D * d) G B.representatives ∧
@@ -331,20 +289,20 @@ theorem exists_parent_intervalBundling {n : ℕ} {X : List (Fin n)} {G : History
   classical
   obtain ⟨B⟩ := exists_intervalBundling E (extendedRepresentativeLeft X (D * d))
     extendedRepresentativeRight (fun p _ => extendedRepresentative_proper X (D * d) p)
-  have hW : 0 < D * d := Nat.mul_pos hE.width_pos hd
+  have hW : 0 < D * d := Nat.mul_pos hE.width_pos (NeZero.pos d)
   have hsameSourceDisjoint : ∀ p ∈ E, ∀ q ∈ E, p ≠ q →
       sourceBand G D p = sourceBand G D q →
       extendedRepresentativeRight p ≤ extendedRepresentativeLeft X (D * d) q ∨
         extendedRepresentativeRight q ≤ extendedRepresentativeLeft X (D * d) p :=
-    fun p hp q hq hpq hsource => extendedRepresentative_disjoint_of_same_parent_child hE hd
-      hempty hbandInj hp hq hpq (hvertex p hp q hq) hsource
+    fun p hp q hq hpq hsource => extendedRepresentative_disjoint_of_same_parent_child hE hF
+      hp hq hpq (hvertex p hp q hq) hsource
   refine ⟨B, ?_, fun c => B.source_injOn_bundle _ hsameSourceDisjoint c⟩
   refine {
     width_pos := hW
     subset_strictlyVisible := Finset.Subset.trans B.representatives_subset hE.subset_strictlyVisible
     rightward := fun p hp => hE.rightward p (B.representatives_subset hp)
-    source_empty := fun p hp => hempty p (B.representatives_subset hp)
-    receipt_after := fun p hp => hafter p (B.representatives_subset hp)
+    source_empty := fun p hp => hF.source_empty p (B.representatives_subset hp)
+    receipt_after := fun p hp => hF.receipt_after p (B.representatives_subset hp)
     rays_disjoint := fun p hp q hq hpq _ =>
       rightRaysDisjoint_of_extended (B.representatives_disjoint p hp q hq hpq)
     key_band_inj := fun p hp q hq _ hband => B.band_injOn
@@ -353,7 +311,7 @@ theorem exists_parent_intervalBundling {n : ℕ} {X : List (Fin n)} {G : History
 
 /-- An exact key has at most one outgoing point of `G` whose previous date is at or before the end
 of a slab and whose receipt is after that slab. -/
-theorem outgoing_strictlyVisible_eq_of_key_eq {n : ℕ} {G : History n} {p q : Point n}
+theorem outgoing_point_eq_of_key_eq {n : ℕ} {G : History n} {p q : Point n}
     (hp : p ∈ G) (hq : q ∈ G) {hi : ℤ}
     (hps : colHeightBelow G p.1 p.2 ≤ hi) (hqs : colHeightBelow G q.1 q.2 ≤ hi)
     (hpt : hi < p.2) (hqt : hi < q.2) (hkey : p.1 = q.1) : p = q := by

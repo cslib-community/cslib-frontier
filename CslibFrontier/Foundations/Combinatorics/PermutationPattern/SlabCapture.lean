@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.ColumnPattern
 public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Foundations.Combinatorics.ConflictDeletion
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -48,17 +49,6 @@ namespace Cslib.PermutationPattern
 
 open Cslib.ConflictDeletion
 
-/-! ### Point-set column patterns -/
-
-private def ContainsColumnPatternInSet {α β : Type*} [Preorder α] [Preorder β]
-    {h a : ℕ} (p : Fin a → Fin h) (S : Finset (α × β)) : Prop :=
-  ∃ (rows : Fin h → β) (cols : Fin a → α),
-    StrictMono rows ∧ StrictMono cols ∧ ∀ i, (cols i, rows (p i)) ∈ S
-
-private def AvoidsColumnPatternInSet {α β : Type*} [Preorder α] [Preorder β]
-    {h a : ℕ} (p : Fin a → Fin h) (S : Finset (α × β)) : Prop :=
-  ¬ ContainsColumnPatternInSet p S
-
 /-! ### Column-pattern inflation -/
 
 /-- Replace the point in outer column `j` by `Q` in row block `π.symm j`. Column blocks have
@@ -91,38 +81,39 @@ private theorem columnPatternBlock_separated {k a : ℕ} {i j : Fin k}
 
 /-! ### Half-open source-time slab capture -/
 
-private def ColumnPatternSlabCapture {α β γ V : Type*}
-    [Preorder β] [Preorder γ] [Preorder V]
-    {h a : ℕ} [NeZero h] [NeZero a]
-    (Q : Fin a → Fin h) (keyBand : α → γ) (bandEnd : V → β)
-    (S : Finset (γ × V)) (originals : Finset (α × β)) : Prop :=
-  ∀ (rows : Fin h → V) (cols : Fin a → γ),
-    StrictMono rows → StrictMono cols → (∀ j, (cols j, rows (Q j)) ∈ S) →
-    ∃ p ∈ originals, cols ⊥ ≤ keyBand p.1 ∧ keyBand p.1 ≤ cols ⊤ ∧
-      bandEnd (rows ⊥) < p.2 ∧ p.2 ≤ bandEnd (rows ⊤)
+private def ColumnPatternSlabCapture {α β V : Type*}
+    [Preorder β] [Preorder V]
+    {h a c : ℕ} [NeZero h] [NeZero a]
+    (Q : Fin a → Fin h) (keyBand : α → Fin c) (bandEnd : V → β)
+    (rows : Finset V) (mat : V → Finset (Fin c)) (originals : Finset (α × β)) : Prop :=
+  ∀ (rs : Fin h → V) (cs : Fin a → Fin c),
+    StrictMono rs → StrictMono cs → (∀ i, rs i ∈ rows) → (∀ j, cs j ∈ mat (rs (Q j))) →
+    ∃ p ∈ originals, cs ⊥ ≤ keyBand p.1 ∧ keyBand p.1 ≤ cs ⊤ ∧
+      bandEnd (rs ⊥) < p.2 ∧ p.2 ≤ bandEnd (rs ⊤)
 
 private theorem containsPermutation_of_columnInflation_slabCapture
-    {α β γ V : Type*}
-    [LinearOrder α] [Preorder β] [Preorder γ] [Preorder V]
-    {k h a : ℕ} [NeZero h] [NeZero a]
+    {α β V : Type*}
+    [LinearOrder α] [Preorder β] [Preorder V]
+    {k h a c : ℕ} [NeZero h] [NeZero a]
     {π : Equiv.Perm (Fin k)} {Q : Fin a → Fin h}
-    {keyBand : α → γ} {bandEnd : V → β}
-    {S : Finset (γ × V)} {originals : Finset (α × β)}
+    {keyBand : α → Fin c} {bandEnd : V → β}
+    {rows : Finset V} {mat : V → Finset (Fin c)} {originals : Finset (α × β)}
     (hkey : Monotone keyBand) (hend : Monotone bandEnd)
-    (hcap : ColumnPatternSlabCapture Q keyBand bandEnd S originals)
-    (h : ContainsColumnPatternInSet (columnPatternInflation π Q) S) :
+    (hcap : ColumnPatternSlabCapture Q keyBand bandEnd rows mat originals)
+    (h : ContainsColumnPattern (columnPatternInflation π Q) rows mat) :
     ContainsPermutation π originals := by
   classical
-  obtain ⟨rows, cols, hr, hc, hmem⟩ := h
+  obtain ⟨rs, cs, hr, hc, hrs, hmem⟩ := h
   have hblocks (i : Fin k) : ∃ p ∈ originals,
-      cols (finProdFinEquiv (π i, (⊥ : Fin a))) ≤ keyBand p.1 ∧
-      keyBand p.1 ≤ cols (finProdFinEquiv (π i, (⊤ : Fin a))) ∧
-      bandEnd (rows (finProdFinEquiv (i, (⊥ : Fin h)))) < p.2 ∧
-      p.2 ≤ bandEnd (rows (finProdFinEquiv (i, (⊤ : Fin h)))) := by
-    apply hcap (fun b => rows (finProdFinEquiv (i, b)))
-      (fun b => cols (finProdFinEquiv (π i, b)))
+      cs (finProdFinEquiv (π i, (⊥ : Fin a))) ≤ keyBand p.1 ∧
+      keyBand p.1 ≤ cs (finProdFinEquiv (π i, (⊤ : Fin a))) ∧
+      bandEnd (rs (finProdFinEquiv (i, (⊥ : Fin h)))) < p.2 ∧
+      p.2 ≤ bandEnd (rs (finProdFinEquiv (i, (⊤ : Fin h)))) := by
+    apply hcap (fun b => rs (finProdFinEquiv (i, b)))
+      (fun b => cs (finProdFinEquiv (π i, b)))
       (hr.comp (columnPatternBlock_strictMono i))
       (hc.comp (columnPatternBlock_strictMono (π i)))
+      (fun b => hrs _)
     intro b
     simpa only [columnPatternInflation_apply_pair] using hmem (finProdFinEquiv (π i, b))
   choose p hp hcl hcu hrl hru using hblocks
@@ -142,16 +133,16 @@ private theorem containsPermutation_of_columnInflation_slabCapture
     simpa only [π.symm_apply_apply, Prod.eta] using hp i
 
 private theorem avoids_columnInflation_of_slabCapture
-    {α β γ V : Type*}
-    [LinearOrder α] [Preorder β] [Preorder γ] [Preorder V]
-    {k h a : ℕ} [NeZero h] [NeZero a]
+    {α β V : Type*}
+    [LinearOrder α] [Preorder β] [Preorder V]
+    {k h a c : ℕ} [NeZero h] [NeZero a]
     {π : Equiv.Perm (Fin k)} {Q : Fin a → Fin h}
-    {keyBand : α → γ} {bandEnd : V → β}
-    {S : Finset (γ × V)} {originals : Finset (α × β)}
+    {keyBand : α → Fin c} {bandEnd : V → β}
+    {rows : Finset V} {mat : V → Finset (Fin c)} {originals : Finset (α × β)}
     (hkey : Monotone keyBand) (hend : Monotone bandEnd)
-    (hcap : ColumnPatternSlabCapture Q keyBand bandEnd S originals)
+    (hcap : ColumnPatternSlabCapture Q keyBand bandEnd rows mat originals)
     (havoid : AvoidsPermutation π originals) :
-    AvoidsColumnPatternInSet (columnPatternInflation π Q) S :=
+    AvoidsColumnPattern (columnPatternInflation π Q) rows mat :=
   fun h => havoid (containsPermutation_of_columnInflation_slabCapture hkey hend hcap h)
 
 /-! ### Marker column sets, matrix weight, and conflict deletion -/
@@ -179,16 +170,6 @@ private theorem columnMatrixWeight_markerColumns {M R : Type*}
     _ = ∑ r ∈ rows, (T.filter fun m => row m = r).card := Finset.sum_congr rfl hcard
     _ = T.card := (Finset.card_eq_sum_card_fiberwise hrows).symm
 
-private def markerPointSet {M V : Type*} [DecidableEq V] {c : ℕ}
-    (S : Finset M) (row : M → V) (column : M → Fin c) : Finset (Fin c × V) :=
-  S.image fun m => (column m, row m)
-
-private theorem mem_markerPointSet {M V : Type*} [DecidableEq V] {c : ℕ}
-    {S : Finset M} {row : M → V} {column : M → Fin c} {j : Fin c} {r : V} :
-    (j, r) ∈ markerPointSet S row column ↔
-      ∃ m ∈ S, column m = j ∧ row m = r := by
-  simp only [markerPointSet, Finset.mem_image, Prod.mk.injEq]
-
 /-- The local geometric alternative supplied by one ordered pattern occurrence. A conflict's
 endpoints are selected rows and its designated marker is one of the required entries. -/
 @[expose] def ColumnPatternSlabCaptureOrConflict {α β V M I : Type*}
@@ -207,40 +188,37 @@ endpoints are selected rows and its designated marker is one of the required ent
 
 private theorem slabCapture_conflictSurvivors {α β V M I : Type*}
     [Preorder β] [LinearOrder V]
-    [Fintype M] [Fintype I] [DecidableEq M]
+    [Fintype V] [Fintype M] [Fintype I] [DecidableEq M]
     {h a c q : ℕ} [NeZero h] [NeZero a]
-    {Q : Fin a → Fin h} (hQ : Function.Surjective Q)
-    {keyBand : α → Fin c} {bandEnd : V → β} {originals : Finset (α × β)}
+    {Q : Fin a → Fin h} {keyBand : α → Fin c} {bandEnd : V → β}
+    {originals : Finset (α × β)}
     (row : M → V) (column : M → Fin c) (edge : I → V × V) (head : I → M)
     (hinj : Function.Injective fun m => (column m, row m))
     (hlocal : ColumnPatternSlabCaptureOrConflict Q keyBand bandEnd originals row column edge head)
     (colour : V → Fin q) (b : Fin q) :
     ColumnPatternSlabCapture Q keyBand bandEnd
-      (markerPointSet (conflictSurvivors row edge head colour b) row column) originals := by
+      (markersInColour (fun v : V => v) colour b)
+      (markerColumns (conflictSurvivors row edge head colour b) row column) originals := by
   classical
-  intro rows cols hr hc hmem
-  have horiginal : ∀ j, cols j ∈ markerColumns Finset.univ row column (rows (Q j)) := by
+  intro rs cs hr hc hrs hmem
+  have horiginal : ∀ j, cs j ∈ markerColumns Finset.univ row column (rs (Q j)) := by
     intro j
-    obtain ⟨m, _, hmcol, hmrow⟩ := mem_markerPointSet.mp (hmem j)
-    exact Finset.mem_image.mpr ⟨m,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmrow⟩, hmcol⟩
-  have hrowColour : ∀ u, colour (rows u) = b := by
-    intro u
-    obtain ⟨j, hj⟩ := hQ u
-    obtain ⟨m, hm, _, hmrow⟩ := mem_markerPointSet.mp (hmem j)
-    have hmc := (Finset.mem_filter.mp (Finset.mem_sdiff.mp hm).1).2
-    simpa only [hmrow, hj] using hmc
-  rcases hlocal rows cols hr hc horiginal with hcapture | hconflict
+    obtain ⟨m, hm, hmcol⟩ := Finset.mem_image.mp (hmem j)
+    have hmrow := (Finset.mem_filter.mp hm).2
+    exact Finset.mem_image.mpr ⟨m, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmrow⟩, hmcol⟩
+  have hrowColour : ∀ u, colour (rs u) = b := fun u => (Finset.mem_filter.mp (hrs u)).2
+  rcases hlocal rs cs hr hc horiginal with hcapture | hconflict
   · exact hcapture
   · obtain ⟨i, ⟨u, hu⟩, ⟨v, hv⟩, j, hcol, hrow⟩ := hconflict
     have hi : i ∈ conflictsInColour edge colour b :=
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hu]; exact hrowColour u,
         by rw [hv]; exact hrowColour v⟩
-    obtain ⟨m, hm, hmcol, hmrow⟩ := mem_markerPointSet.mp (hmem j)
+    obtain ⟨m, hm, hmcol⟩ := Finset.mem_image.mp (hmem j)
+    obtain ⟨hmS, hmrow⟩ := Finset.mem_filter.mp hm
     have heq : m = head i := hinj (Prod.ext (hmcol.trans hcol.symm) (hmrow.trans hrow.symm))
     have hdeleted : head i ∈ (conflictsInColour edge colour b).image head :=
       Finset.mem_image.mpr ⟨i, hi, rfl⟩
-    exact ((Finset.mem_sdiff.mp hm).2 (heq ▸ hdeleted)).elim
+    exact ((Finset.mem_sdiff.mp hmS).2 (heq ▸ hdeleted)).elim
 
 /-- The marker estimate using a local half-open-time rule. All matrix avoidance, finite colouring,
 and deletion steps are discharged here. -/
@@ -248,7 +226,7 @@ theorem card_markers_le_of_slab_capture_or_conflict {α β V M I : Type*}
     [LinearOrder α] [Preorder β] [LinearOrder V]
     [Fintype V] [Fintype M] [Fintype I]
     {k h a c q : ℕ} [NeZero h] [NeZero a]
-    (π : Equiv.Perm (Fin k)) (Q : Fin a → Fin h) (hQ : Function.Surjective Q)
+    (π : Equiv.Perm (Fin k)) (Q : Fin a → Fin h)
     {keyBand : α → Fin c} {bandEnd : V → β} {originals : Finset (α × β)}
     (hkey : Monotone keyBand) (hend : Monotone bandEnd)
     (havoid : AvoidsPermutation π originals)
@@ -260,33 +238,24 @@ theorem card_markers_le_of_slab_capture_or_conflict {α β V M I : Type*}
     Fintype.card M ≤ (columnPatternRectangularConstant (k * h) (k * a) + 1) *
       Fintype.card V + q *
         (columnPatternRectangularConstant (k * h) (k * a) * c *
-          (Nat.log2 c + 1) ^ (k * a - 1)) := by
+          (Nat.log 2 c + 1) ^ (k * a - 1)) := by
   classical
   apply card_markers_le_of_conflict_bound row edge head hloop hq hconflicts
   intro colour b
   let S := conflictSurvivors row edge head colour b
   let rows := markersInColour (fun v : V => v) colour b
-  have hcap := slabCapture_conflictSurvivors hQ row column edge head hinj hlocal colour b
-  have hmatrix := avoids_columnInflation_of_slabCapture hkey hend hcap havoid
-  have havoid' : AvoidsColumnPattern (columnPatternInflation π Q) rows
-      (markerColumns S row column) := by
-    rintro ⟨rs, cs, hrs, hcs, _, hmem⟩
-    apply hmatrix
-    refine ⟨rs, cs, hrs, hcs, ?_⟩
-    intro j
-    obtain ⟨m, hm, hmcol⟩ := Finset.mem_image.mp (hmem j)
-    obtain ⟨hmS, hmrow⟩ := Finset.mem_filter.mp hm
-    exact mem_markerPointSet.mpr ⟨m, hmS, hmcol, hmrow⟩
+  have hcap := slabCapture_conflictSurvivors row column edge head hinj hlocal colour b
+  have havoid' := avoids_columnInflation_of_slabCapture (π := π) hkey hend hcap havoid
   have hrowS : ∀ m ∈ S, row m ∈ rows := fun m hm =>
     Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       (Finset.mem_filter.mp (Finset.mem_sdiff.mp hm).1).2⟩
   have hweight := columnMatrixWeight_markerColumns S rows row column hinj hrowS
   have hbound := columnMatrixWeight_le_rectangular
     (columnPatternInflation π Q) rows (markerColumns S row column) havoid'
-  rw [hweight] at hbound
+  rw [hweight, Nat.log2_eq_log_two] at hbound
   calc
     S.card ≤ columnPatternRectangularConstant (k * h) (k * a) *
-      (rows.card + c * (Nat.log2 c + 1) ^ (k * a - 1)) := hbound
+      (rows.card + c * (Nat.log 2 c + 1) ^ (k * a - 1)) := hbound
     _ = _ := by ring
 
 end Cslib.PermutationPattern

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finset.Prod
-public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Choose
 
@@ -33,8 +31,7 @@ charging across ordered classes, and bracketing within shared bundles.
   family of nonempty intervals.
 * `Cslib.IntervalBundling.band_injOn`, `Cslib.IntervalBundling.source_injOn_bundle`: injectivity
   of band and disjoint source maps on representatives and within a bundle.
-* `Cslib.card_orderedPairs`, `Cslib.card_le_of_interior_charge`: finite pair counting and
-  interior-charge bounds.
+* `Cslib.IntervalBundling.card_le_of_interior_charge`: interior-charge bound across ordered classes.
 * `Cslib.IntervalBundling.shared_bundle_bracket`: bracketing lemma for shared bundles.
 -/
 
@@ -238,35 +235,6 @@ theorem shared_bundle_bracket {ι α κ : Type*}
 
 end IntervalBundling
 
-/-- Ordering the two distinct members by an injective label gives one orientation per unordered
-pair. -/
-theorem card_orderedPairs {α : Type*} (S : Finset α) (f : α → ℕ)
-    (hinj : Set.InjOn f (↑S : Set α)) :
-    (S.offDiag.filter fun p => f p.1 < f p.2).card = S.card.choose 2 := by
-  classical
-  let L := S.offDiag.filter fun p => f p.1 < f p.2
-  let H := S.offDiag.filter fun p => ¬ f p.1 < f p.2
-  have hswap : L.card = H.card := by
-    apply Finset.card_bij (fun p _ => p.swap)
-    · intro p hp
-      have ⟨hm, hlt⟩ := Finset.mem_filter.mp hp
-      have ⟨h₁, h₂, hne⟩ := Finset.mem_offDiag.mp hm
-      exact Finset.mem_filter.mpr ⟨Finset.mem_offDiag.mpr ⟨h₂, h₁, hne.symm⟩,
-        not_lt_of_ge hlt.le⟩
-    · intro _ _ _ _ h
-      exact congrArg Prod.swap h
-    · intro p hp
-      have ⟨hm, hnot⟩ := Finset.mem_filter.mp hp
-      have ⟨h₁, h₂, hne⟩ := Finset.mem_offDiag.mp hm
-      have hlt : f p.2 < f p.1 :=
-        lt_of_le_of_ne (le_of_not_gt hnot) (fun h => hne (hinj h₁ h₂ h.symm))
-      exact ⟨p.swap, Finset.mem_filter.mpr
-        ⟨Finset.mem_offDiag.mpr ⟨h₂, h₁, hne.symm⟩, hlt⟩, rfl⟩
-  have htotal : L.card + H.card = S.offDiag.card := Finset.card_filter_add_card_filter_not _
-  rw [Nat.choose_two_right, Nat.mul_sub_left_distrib, Nat.mul_one, ← Finset.offDiag_card]
-  change L.card = S.offDiag.card / 2
-  omega
-
 open scoped Classical in
 private theorem card_extreme_min_le {A B R : Type*} [LinearOrder R]
     (events : Finset A) (labels : Finset B) (label : A → B) (rank : A → R)
@@ -292,16 +260,12 @@ private theorem card_extreme_max_le {A B R : Type*} [LinearOrder R]
     (hinj : Set.InjOn (fun e => (label e, rank e)) (↑events : Set A)) :
     (events.filter fun e => ¬ ∃ a ∈ events, label a = label e ∧ rank e < rank a).card ≤
       labels.card := by
-  apply Finset.card_le_card_of_injOn label
-  · intro e he
-    exact hlabel (Finset.mem_filter.mp he).1
-  · intro e he f hf h
-    obtain ⟨he, heH⟩ := Finset.mem_filter.mp he
-    obtain ⟨hf, hfH⟩ := Finset.mem_filter.mp hf
-    rcases lt_trichotomy (rank e) (rank f) with hlt | heq | hgt
-    · exact (heH ⟨f, hf, h.symm, hlt⟩).elim
-    · exact hinj he hf (Prod.ext h heq)
-    · exact (hfH ⟨e, he, h, hgt⟩).elim
+  have hinj' : Set.InjOn (fun e => (label e, OrderDual.toDual (rank e))) (↑events : Set A) := by
+    intro e he f hf h
+    exact hinj he hf (Prod.ext (congrArg Prod.fst h)
+      (OrderDual.toDual.injective (congrArg Prod.snd h)))
+  simpa only [OrderDual.toDual_lt_toDual] using
+    card_extreme_min_le events labels label (fun e => OrderDual.toDual (rank e)) hlabel hinj'
 
 private theorem card_interior_le_of_charge {A C : Type*}
     (I events : Finset A) (points : Finset C) (charge : A → C → Prop)
@@ -320,7 +284,7 @@ private theorem card_interior_le_of_charge {A C : Type*}
 
 /-- Count events arranged in ordered classes. Charge each interior event to a point that
 identifies it. Each class then contributes at most two additional events, one at each extreme. -/
-theorem card_le_of_interior_charge {A B C R : Type*} [LinearOrder R]
+theorem IntervalBundling.card_le_of_interior_charge {A B C R : Type*} [LinearOrder R]
     (events : Finset A) (labels : Finset B) (points : Finset C)
     (label : A → B) (rank : A → R) (charge : A → C → Prop)
     (hlabel : Set.MapsTo label (↑events : Set A) (↑labels : Set B))
@@ -354,7 +318,8 @@ theorem card_le_of_interior_charge {A B C R : Type*} [LinearOrder R]
     events.card ≤ (I ∪ (L ∪ H)).card := Finset.card_le_card hsub
     _ ≤ I.card + (L ∪ H).card := Finset.card_union_le _ _
     _ ≤ I.card + (L.card + H.card) := Nat.add_le_add_left (Finset.card_union_le _ _) _
-    _ ≤ points.card + 2 * labels.card := by omega
+    _ ≤ points.card + 2 * labels.card :=
+      Nat.add_le_add hI (by rw [Nat.two_mul]; exact Nat.add_le_add hL hH)
 
 end Cslib
 

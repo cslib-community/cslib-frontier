@@ -8,23 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGrid
+public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Order.Floor.Div
+public import Mathlib.Order.Interval.Set.UnorderedInterval
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Zify
 
 /-!
 # Uniform band arithmetic, empty-gap refinement, and grid counting
 
-This module provides uniform key/time band monotonicity, coarsening division identities, empty-gap
-refinement lemmas, and band-occupancy / gap-vertex counting bounds on uniform child and parent
-grids.
+This module provides uniform time-band row characterizations, empty-gap refinement lemmas, shared
+monotone `Set.uIcc` / `keyBetween` helpers, and band-occupancy / gap-vertex counting bounds on
+uniform child and parent grids.
 
 ## Main definitions
 
@@ -40,51 +39,28 @@ grids.
 
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Geometry.uniformOccupied_mul`: coarsening by factor `d` acts as
-  coordinate division on `uniformOccupied`.
 * `Cslib.DataStructure.SplayTree.Geometry.uniformTimeBand_eq_iff`,
   `Cslib.DataStructure.SplayTree.Geometry.uniformBandLast_lt_first`: time-band row
   characterizations.
 * `Cslib.DataStructure.SplayTree.Geometry.sameEmptyGap_iff_no_occupied_between`,
-  `Cslib.DataStructure.SplayTree.Geometry.sameEmptyGap_of_image_refinement`: empty-gap
-  characterization and downward refinement under coarsening.
+  `Cslib.DataStructure.SplayTree.Geometry.sameEmptyGap_of_image_refinement`,
+  `Cslib.DataStructure.SplayTree.Geometry.sameEmptyGap_of_sourceVertex_eq`: empty-gap
+  characterization, coarsening refinement, and source-vertex extraction.
+* `Cslib.DataStructure.SplayTree.Geometry.mem_uIcc_of_monotone`,
+  `Cslib.DataStructure.SplayTree.Geometry.keyBetween_band_of_monotone`: monotone transport of
+  unordered intervals and `keyBetween`.
 * `sum_card_child_vertices_in_occupied_parent_cells_le_of_child_bands`: child vertex counts
   summed across occupied parent cells.
 * `Cslib.DataStructure.SplayTree.Geometry.card_uniformGapSlots_le`: slot count bound `b + O.card`.
-* `Cslib.DataStructure.SplayTree.Geometry.mul_parent_ceilDiv_le_twice_child`,
-  `Cslib.DataStructure.SplayTree.Geometry.mul_card_image_parent_keyBand_le`: parent-vs-child band
-  count bounds.
+* `Cslib.DataStructure.SplayTree.Geometry.mul_card_image_parent_keyBand_le`: parent-vs-child band
+  count bound.
 -/
 
 public section
 
 namespace Cslib.DataStructure.SplayTree.Geometry
 
-/-! ### Uniform band monotonicity, coarsening, and row bounds -/
-
-theorem uniformKeyBand_monotone {n : ℕ} (D : ℕ) : Monotone (@uniformKeyBand n D) :=
-  fun _ _ hxy => Nat.div_le_div_right hxy
-
-theorem uniformTimeBand_monotone (D : ℕ) : Monotone (uniformTimeBand D) :=
-  fun s t hst => Nat.div_le_div_right (Int.toNat_le_toNat (by omega : s - 1 ≤ t - 1))
-
-theorem uniformKeyBand_mul {n : ℕ} (D d : ℕ) (x : Fin n) :
-    uniformKeyBand (D * d) x = uniformKeyBand D x / d := by
-  simp only [uniformKeyBand, Nat.div_div_eq_div_mul]
-
-theorem uniformTimeBand_mul (D d : ℕ) (t : ℤ) :
-    uniformTimeBand (D * d) t = uniformTimeBand D t / d := by
-  simp only [uniformTimeBand, Nat.div_div_eq_div_mul]
-
-/-- Coarsening band width by factor `d` maps `uniformOccupied X D` to `uniformOccupied X (D * d)`
-by coordinatewise integer division. -/
-theorem uniformOccupied_mul {n : ℕ} (X : List (Fin n)) (D d : ℕ) :
-    uniformOccupied X (D * d) =
-      (uniformOccupied X D).image fun q => (q.1 / d, q.2 / d) := by
-  simp only [uniformOccupied, Finset.image_image]
-  congr 1
-  funext p
-  exact Prod.ext (uniformKeyBand_mul D d p.1) (uniformTimeBand_mul D d p.2)
+/-! ### Uniform time-band row bounds -/
 
 /-- First positive integer row `u * D + 1` belonging to time band `u`. -/
 @[expose] def uniformBandFirst (D u : ℕ) : ℤ := (u * D + 1 : ℕ)
@@ -122,32 +98,6 @@ private theorem mem_occupiedColumns {α β : Type*} [DecidableEq α] [DecidableE
   simp only [occupiedColumns, Finset.mem_image, Finset.mem_filter, Prod.exists]
   exact ⟨fun ⟨_, _, ⟨hp, hb⟩, rfl⟩ => hb ▸ hp, fun hp => ⟨x, r, ⟨hp, rfl⟩, rfl⟩⟩
 
-private theorem orderedRank_mono {α : Type*} [LinearOrder α] (W : Finset α) :
-    Monotone (Finset.orderedRank W) := fun _ _ hxy =>
-  Finset.card_le_card fun _ hz =>
-    let ⟨hzW, hzx⟩ := Finset.mem_filter.mp hz
-    Finset.mem_filter.mpr ⟨hzW, lt_of_lt_of_le hzx hxy⟩
-
-private theorem orderedRank_eq_iff_no_mem_Ico {α : Type*} [LinearOrder α]
-    (W : Finset α) {x y : α} (hxy : x ≤ y) :
-    Finset.orderedRank W x = Finset.orderedRank W y ↔
-      ∀ z ∈ W, x ≤ z → z < y → False := by
-  have hsub : W.filter (· < x) ⊆ W.filter (· < y) := fun z hz =>
-    let ⟨hzW, hzx⟩ := Finset.mem_filter.mp hz
-    Finset.mem_filter.mpr ⟨hzW, lt_of_lt_of_le hzx hxy⟩
-  constructor
-  · intro hcard z hzW hxz hzy
-    have heq : W.filter (· < x) = W.filter (· < y) :=
-      Finset.eq_of_subset_of_card_le hsub hcard.ge
-    have hzleft : z ∈ W.filter (· < x) := heq ▸ Finset.mem_filter.mpr ⟨hzW, hzy⟩
-    exact (not_lt_of_ge hxz) (Finset.mem_filter.mp hzleft).2
-  · intro hno
-    apply congrArg Finset.card
-    ext z
-    simp only [Finset.mem_filter]
-    exact ⟨fun ⟨hzW, hzx⟩ => ⟨hzW, lt_of_lt_of_le hzx hxy⟩, fun ⟨hzW, hzy⟩ =>
-      ⟨hzW, by_contra fun hnot => hno z hzW (le_of_not_gt hnot) hzy⟩⟩
-
 private theorem gapIndex_eq_card_filter {α β : Type*} [LinearOrder α] [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) (x : α) :
     gapIndex occupied r x = (occupied.filter fun p => p.2 = r ∧ p.1 < x).card := by
@@ -166,7 +116,7 @@ private theorem gapIndex_eq_card_filter {α β : Type*} [LinearOrder α] [Decida
 
 theorem gapIndex_mono {α β : Type*} [LinearOrder α] [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) : Monotone (gapIndex occupied r) :=
-  orderedRank_mono _
+  Finset.orderedRank_mono _
 
 /-- Two empty bands `x` and `y` in row `r` belong to the same maximal empty run. -/
 @[expose] def SameEmptyGap {α β : Type*} [LinearOrder α] [DecidableEq β]
@@ -177,47 +127,59 @@ private theorem no_occupied_between_of_gapIndex_eq_of_le {α β : Type*}
     [LinearOrder α] [DecidableEq β] {occupied : Finset (α × β)} {r : β} {x y : α}
     (hxy : x ≤ y) (hy : (y, r) ∉ occupied)
     (hgap : gapIndex occupied r x = gapIndex occupied r y) :
-    ∀ z, (min x y ≤ z ∧ z ≤ max x y) → (z, r) ∉ occupied := by
+    ∀ z ∈ Set.uIcc x y, (z, r) ∉ occupied := by
   intro z hz hzO
-  have hbounds : x ≤ z ∧ z ≤ y := by
-    simpa only [min_eq_left hxy, max_eq_right hxy] using hz
+  rw [Set.uIcc_of_le hxy] at hz
   by_cases hzy : z = y
   · exact hy (hzy ▸ hzO)
-  · exact (orderedRank_eq_iff_no_mem_Ico (occupiedColumns occupied r) hxy).mp hgap
-      z (mem_occupiedColumns.mpr hzO) hbounds.1 (lt_of_le_of_ne hbounds.2 hzy)
+  · exact Set.disjoint_left.mp
+      ((Finset.orderedRank_eq_iff_disjoint_Ico hxy).mp hgap)
+      (mem_occupiedColumns.mpr hzO) ⟨hz.1, lt_of_le_of_ne hz.2 hzy⟩
 
 private theorem gapIndex_eq_of_no_occupied_between {α β : Type*}
     [LinearOrder α] [DecidableEq β] {occupied : Finset (α × β)} {r : β} {x y : α}
-    (hno : ∀ z, (min x y ≤ z ∧ z ≤ max x y) → (z, r) ∉ occupied) :
+    (hno : ∀ z ∈ Set.uIcc x y, (z, r) ∉ occupied) :
     gapIndex occupied r x = gapIndex occupied r y := by
   rcases le_total x y with hxy | hyx
-  · apply (orderedRank_eq_iff_no_mem_Ico (occupiedColumns occupied r) hxy).mpr
-    intro z hzO hxz hzy
-    apply hno z _ (mem_occupiedColumns.mp hzO)
-    simpa only [min_eq_left hxy, max_eq_right hxy] using And.intro hxz (le_of_lt hzy)
+  · refine (Finset.orderedRank_eq_iff_disjoint_Ico hxy).mpr ?_
+    exact Set.disjoint_left.mpr fun z hzO hzx =>
+      hno z (Set.mem_uIcc_of_le hzx.1 hzx.2.le) (mem_occupiedColumns.mp hzO)
   · symm
-    apply (orderedRank_eq_iff_no_mem_Ico (occupiedColumns occupied r) hyx).mpr
-    intro z hzO hyz hzx
-    apply hno z _ (mem_occupiedColumns.mp hzO)
-    simpa only [min_eq_right hyx, max_eq_left hyx] using And.intro hyz (le_of_lt hzx)
+    refine (Finset.orderedRank_eq_iff_disjoint_Ico hyx).mpr ?_
+    exact Set.disjoint_left.mpr fun z hzO hzy =>
+      hno z (Set.mem_uIcc_of_ge hzy.1 hzy.2.le) (mem_occupiedColumns.mp hzO)
 
 /-- Two columns belong to the same empty gap iff every intervening column in band `r` is
 unoccupied. -/
 theorem sameEmptyGap_iff_no_occupied_between {α β : Type*}
     [LinearOrder α] [DecidableEq β] (occupied : Finset (α × β)) (r : β) (x y : α) :
-    SameEmptyGap occupied r x y ↔
-      ∀ z, (min x y ≤ z ∧ z ≤ max x y) → (z, r) ∉ occupied := by
+    SameEmptyGap occupied r x y ↔ ∀ z ∈ Set.uIcc x y, (z, r) ∉ occupied := by
   constructor
   · rintro ⟨hx, hy, hgap⟩
     rcases le_total x y with hxy | hyx
     · exact no_occupied_between_of_gapIndex_eq_of_le hxy hy hgap
     · intro z hz
       exact no_occupied_between_of_gapIndex_eq_of_le hyx hx hgap.symm z
-        (by simpa only [min_comm, max_comm] using hz)
+        (by simpa only [Set.uIcc_comm] using hz)
   · intro hno
-    exact ⟨hno x ⟨min_le_left _ _, le_max_left _ _⟩,
-      hno y ⟨min_le_right _ _, le_max_right _ _⟩,
+    exact ⟨hno x Set.left_mem_uIcc, hno y Set.right_mem_uIcc,
       gapIndex_eq_of_no_occupied_between hno⟩
+
+/-- A monotone map preserves membership in `Set.uIcc`. -/
+theorem mem_uIcc_of_monotone {α β : Type*} [LinearOrder α] [LinearOrder β]
+    {f : α → β} (hf : Monotone f) {a b z : α} (hz : z ∈ Set.uIcc a b) :
+    f z ∈ Set.uIcc (f a) (f b) := by
+  rcases le_total a b with h | h
+  · rw [Set.uIcc_of_le h] at hz
+    exact Set.mem_uIcc_of_le (hf hz.1) (hf hz.2)
+  · rw [Set.uIcc_of_ge h] at hz
+    exact Set.mem_uIcc_of_ge (hf hz.1) (hf hz.2)
+
+/-- A monotone band map sends `keyBetween a b z` into `Set.uIcc (band a) (band b)`. -/
+theorem keyBetween_band_of_monotone {n : ℕ} {β : Type*} [LinearOrder β]
+    {band : Fin n → β} (hband : Monotone band) {a b z : Fin n} (hz : keyBetween a b z) :
+    band z ∈ Set.uIcc (band a) (band b) :=
+  mem_uIcc_of_monotone hband hz
 
 /-- Coarsening an occupied-cell image preserves empty gaps downward onto each child row. -/
 theorem sameEmptyGap_of_image_refinement {α β γ δ : Type*}
@@ -228,11 +190,22 @@ theorem sameEmptyGap_of_image_refinement {α β γ δ : Type*}
     SameEmptyGap occupied r x y := by
   apply (sameEmptyGap_iff_no_occupied_between occupied r x y).mpr
   intro z hz hzO
-  apply (sameEmptyGap_iff_no_occupied_between _ (g r) (f x) (f y)).mp hgap (f z)
-  · rcases hz with ⟨hl, hu⟩
-    simp only [min_le_iff, le_max_iff] at hl hu ⊢
-    exact ⟨hl.imp (fun h => hf h) (fun h => hf h), hu.imp (fun h => hf h) (fun h => hf h)⟩
-  · exact Finset.mem_image.mpr ⟨(z, r), hzO, rfl⟩
+  exact (sameEmptyGap_iff_no_occupied_between _ (g r) (f x) (f y)).mp hgap (f z)
+    (mem_uIcc_of_monotone hf hz) (Finset.mem_image.mpr ⟨(z, r), hzO, rfl⟩)
+
+/-- Points sharing a `sourceVertex` with unoccupied `sourceCell`s belong to the same empty gap in
+their common source time band. -/
+theorem sameEmptyGap_of_sourceVertex_eq {n : ℕ} {X : List (Fin n)} {G : History n}
+    {W : ℕ} {p q : Point n}
+    (hp : sourceCell G W p ∉ uniformOccupied X W)
+    (hq : sourceCell G W q ∉ uniformOccupied X W)
+    (hparent : sourceVertex X W G p = sourceVertex X W G q) :
+    SameEmptyGap (uniformOccupied X W) (sourceBand G W p)
+      (uniformKeyBand W p.1) (uniformKeyBand W q.1) := by
+  have hrow : sourceBand G W p = sourceBand G W q := congrArg Prod.fst hparent
+  refine ⟨hp, by simpa only [sourceCell, hrow] using hq, ?_⟩
+  have hg := congrArg Prod.snd hparent
+  simpa only [sourceVertex, hrow] using hg
 
 /-! ### Child-vertex, gap-slot, and parent-band counting -/
 
@@ -338,8 +311,7 @@ private theorem card_child_vertices_in_parent_cell_le_of_child_bands {α : Type*
 /-- Summing the counts across occupied parent cells charges every occupied child cell once. The
 source labels need not come from a run. -/
 theorem sum_card_child_vertices_in_occupied_parent_cells_le_of_child_bands {α : Type*}
-    (O : Finset (ℕ × ℕ)) (E : Finset α) (key time : α → ℕ)
-    {d : ℕ} (hd : 0 < d) :
+    (O : Finset (ℕ × ℕ)) (E : Finset α) (key time : α → ℕ) {d : ℕ} [NeZero d] :
     (∑ Q ∈ O.image (fun q => (q.1 / d, q.2 / d)),
       ((E.filter fun p => (key p / d, time p / d) = Q).image
         fun p => (time p, gapIndex O (time p) (key p))).card) ≤
@@ -348,7 +320,7 @@ theorem sum_card_child_vertices_in_occupied_parent_cells_le_of_child_bands {α :
   calc
     _ ≤ ∑ Q ∈ P, (d + (O.filter fun q => divideCell d q = Q).card) :=
       Finset.sum_le_sum fun Q _ =>
-        card_child_vertices_in_parent_cell_le_of_child_bands O E key time Q hd
+        card_child_vertices_in_parent_cell_le_of_child_bands O E key time Q (NeZero.pos d)
     _ = _ := by
       rw [Finset.sum_add_distrib]
       have hmap : (↑O : Set (ℕ × ℕ)).MapsTo (divideCell d) ↑P :=
@@ -387,17 +359,6 @@ theorem card_uniformGapSlots_le (O : Finset (ℕ × ℕ)) (b : ℕ) :
       rw [Nat.add_comm b O.card]
       exact Nat.add_le_add_right (Finset.card_filter_le _ _) _
 
-/-- The child band count covers the parent count after rounding up to a multiple of `d`. This is
-at most twice the child count for an admissible contraction factor. -/
-theorem mul_parent_ceilDiv_le_twice_child {m D d : ℕ} (hD : 0 < D)
-    (hd : 0 < d) (hfactor : d ≤ m ⌈/⌉ D) :
-    d * (m ⌈/⌉ (D * d)) ≤ 2 * (m ⌈/⌉ D) := by
-  rw [← Nat.ceilDiv_ceilDiv hD hd]
-  have hmul : d * ((m ⌈/⌉ D) ⌈/⌉ d) < (m ⌈/⌉ D) + d := by
-    rw [Nat.mul_comm]
-    exact Nat.ceilDiv_mul_lt hd
-  omega
-
 /-- Representatives with targets in one chosen parent key band. -/
 @[expose] def representativesInKeyBand {n : ℕ} (W : ℕ) (E : Finset (Point n))
     (K : ℕ) : Finset (Point n) :=
@@ -416,10 +377,10 @@ private theorem card_image_parent_keyBand_le {n D d : ℕ} (hD : 0 < D) (hd : 0 
 
 /-- Counting `d` matrix columns for each parent target band costs at most twice the child key
 width. -/
-theorem mul_card_image_parent_keyBand_le {n D d : ℕ} (hD : 0 < D) (hd : 0 < d)
+theorem mul_card_image_parent_keyBand_le {n D d : ℕ} (hD : 0 < D) [NeZero d]
     (hfactor : d ≤ n ⌈/⌉ D) (E : Finset (Point n)) :
     d * (E.image (fun p => uniformKeyBand (D * d) p.1)).card ≤ 2 * (n ⌈/⌉ D) :=
-  (Nat.mul_le_mul_left d (card_image_parent_keyBand_le hD hd E)).trans
-    (mul_parent_ceilDiv_le_twice_child hD hd hfactor)
+  (Nat.mul_le_mul_left d (card_image_parent_keyBand_le hD (NeZero.pos d) E)).trans
+    (Nat.mul_ceilDiv_mul_le_two_mul_ceilDiv hD (NeZero.pos d) hfactor)
 
 end Cslib.DataStructure.SplayTree.Geometry

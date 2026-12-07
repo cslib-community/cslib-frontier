@@ -47,8 +47,9 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
 * `Cslib.DataStructure.SplayTree.Geometry.colPred_injOn`: `colPred G` is injective on the positive
   rows of `G`.
 * `Cslib.DataStructure.SplayTree.Geometry.accessColAt_reflect`,
-  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_eq_fst_of_mem_initialGrid`: reflection
-  equivariance and initial-grid recovery for `accessColAt`.
+  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_eq_fst_of_mem_initialGrid`,
+  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_mem_initialGrid`: reflection
+  equivariance and initial-grid correspondence for `accessColAt`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`: every access grid
   `initialGrid X` is weakly visible with empty `strictlyVisible` set.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_reflectHistory`,
@@ -235,6 +236,14 @@ theorem accessColAt_eq_fst_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : 
     (hp : p ∈ initialGrid X) : accessColAt X p = p.1 := by
   obtain ⟨i, hi, rfl⟩ := mem_initialGrid_iff.mp hp
   exact accessColAt_eq_getElem X hi rfl
+
+/-- On any valid 1-indexed row of `X`, `(accessColAt X p, p.2)` belongs to `initialGrid X`. -/
+theorem accessColAt_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : Point n}
+    (hlo : 1 ≤ p.2) (hhi : (p.2 - 1).toNat < X.length) :
+    (accessColAt X p, p.2) ∈ initialGrid X := by
+  have hrow : p.2 = (((p.2 - 1).toNat + 1 : ℕ) : ℤ) := by omega
+  rw [accessColAt_eq_getElem X hhi hrow]
+  exact mem_initialGrid_iff.mpr ⟨(p.2 - 1).toNat, hhi, Prod.ext rfl hrow⟩
 
 /-! ### Weak and strict visibility -/
 
