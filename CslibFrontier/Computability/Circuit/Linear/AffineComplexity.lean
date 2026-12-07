@@ -199,9 +199,8 @@ private theorem exists_affineCircuit_row : ∀ {n : ℕ} (r : Fin n → K),
       funext o
       fin_cases o
       simp only [comb, head, c', Circuit.eval_comp, Circuit.eval_oneGate, affineInterpretation,
-        affineOpCoeffs_mk, affineOpConst_mk, id_eq, Fin.sum_univ_two, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Circuit.eval_append, Circuit.eval_wiring, Circuit.eval_mapInputs,
-        add_zero, one_mul]
+        id_eq, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Circuit.eval_append,
+        Circuit.eval_wiring, Circuit.eval_mapInputs, add_zero, one_mul]
       change r 0 * x 0 + c.eval (affineInterpretation K) (x ∘ Fin.succ) 0 = _
       rw [hcomp (x ∘ Fin.succ), Fin.sum_univ_succ]
       rfl

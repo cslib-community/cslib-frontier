@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BlumComplexity.Basic
-public import CslibFrontier.Computability.BlumComplexity.Naming
+import CslibFrontier.Computability.BlumComplexity.Naming
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -84,7 +84,7 @@ private theorem term_mem {h : Code → Code} {e x z : ℕ} (hz : z ∈ (h (ofNat
   exact Part.get_mem _
 
 private theorem computable_term {h : Code → Code} (hh : Computable h)
-    (hgr : ComputablePred fun q : Code × ℕ × ℕ => nameValue q ∈ (h q.1).eval (nameInput q)) :
+    (hgr : ComputablePred fun (e, x, z) => z ∈ (h e).eval x) :
     Computable fun q : ℕ × ℕ × ℕ => term Φ h q.1 q.2.1 q.2.2 := by
   obtain ⟨f, hf, hfp⟩ := ComputablePred.computable_iff.1
     (hgr.comp ((Computable.ofNat Code).comp Computable.fst |>.pair Computable.snd))
@@ -102,7 +102,7 @@ private noncomputable def bound (h : Code → Code) (x z : ℕ) : ℕ :=
   ∑ e ∈ Finset.range (x + 1), term Φ h e x z
 
 private theorem computable_bound {h : Code → Code} (hh : Computable h)
-    (hgr : ComputablePred fun q : Code × ℕ × ℕ => nameValue q ∈ (h q.1).eval (nameInput q)) :
+    (hgr : ComputablePred fun (e, x, z) => z ∈ (h e).eval x) :
     Computable₂ (bound Φ h) := by
   have ht := computable_term Φ hh hgr
   have hr : Computable fun q : ℕ × ℕ => Nat.rec (motive := fun _ => ℕ) 0
@@ -128,7 +128,7 @@ open Honesty
 total `φ_{h e}` `g`-honest. The source states this for every member, partial or not; `IsHonest`
 covers total functions only. -/
 theorem exists_isHonest_of_measured {h : Code → Code} (hh : Computable h)
-    (hgr : ComputablePred fun q : Code × ℕ × ℕ => nameValue q ∈ (h q.1).eval (nameInput q)) :
+    (hgr : ComputablePred fun (e, x, z) => z ∈ (h e).eval x) :
     ∃ g : ℕ → ℕ → ℕ, Computable₂ g ∧
       ∀ (i : Code) (f : ℕ → ℕ), (∀ n, f n ∈ (h i).eval n) → Φ.IsHonest g f := by
   refine ⟨bound Φ h, computable_bound Φ hh hgr, fun i f hf => ⟨h i, hf, ?_⟩⟩

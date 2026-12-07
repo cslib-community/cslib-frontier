@@ -227,17 +227,11 @@ theorem canc_congr {E₁ E₂ : ℕ → ℕ → Bool} {ov : ℕ → Bool} {u x :
   rw [hist, hist] at this
   exact List.singleton_inj.1 (List.append_inj' this rfl).2
 
-/-- The candidate index component `i` of an eligibility triple `(a, i, y)`. -/
-abbrev eligIdx {α : Type*} (p : α × ℕ × ℕ) : ℕ := p.2.1
-
-/-- The stage component `y` of an eligibility triple `(a, i, y)`. -/
-abbrev eligStage {α : Type*} (p : α × ℕ × ℕ) : ℕ := p.2.2
-
 /-- The run is computable, uniformly in a parameter, whenever the eligibility predicate and the
 override are. -/
 theorem computable_canc {α : Type*} [Primcodable α] {E : α → ℕ → ℕ → Bool}
     {ov : α → ℕ → Bool} {u y : α → ℕ}
-    (hE : Computable fun p : α × ℕ × ℕ => E p.1 (eligIdx p) (eligStage p)) (hov : Computable₂ ov)
+    (hE : Computable fun (a, i, y) => E a i y) (hov : Computable₂ ov)
     (hu : Computable u) (hy : Computable y) :
     Computable fun a => canc (E a) (ov a) (u a) (y a) := by
   -- the step as a function of `((a, y), h)`

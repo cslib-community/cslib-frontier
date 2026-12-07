@@ -68,22 +68,10 @@ abbrev affineSignature : Signature.{u} where
   Op := Σ k : ℕ, (Fin k → F) × F
   Arity o := o.1
 
-/-- The linear coefficients of an affine operation. -/
-abbrev affineOpCoeffs {F : Type u} (o : (affineSignature F).Op) : Fin o.1 → F := o.2.1
-
-/-- The constant term of an affine operation. -/
-abbrev affineOpConst {F : Type u} (o : (affineSignature F).Op) : F := o.2.2
-
-@[simp] theorem affineOpCoeffs_mk {F : Type u} (k : ℕ) (a : Fin k → F) (b : F) :
-    affineOpCoeffs (F := F) ⟨k, a, b⟩ = a := rfl
-
-@[simp] theorem affineOpConst_mk {F : Type u} (k : ℕ) (a : Fin k → F) (b : F) :
-    affineOpConst (F := F) ⟨k, a, b⟩ = b := rfl
-
 /-- An affine operation with coefficients `a` and constant `b` computes
 `x ↦ ∑ i, a i * x i + b`. -/
-def affineInterpretation [Semiring F] : Interpretation (affineSignature F) F :=
-  fun o x => ∑ i, affineOpCoeffs o i * x i + affineOpConst o
+def affineInterpretation [Semiring F] : Interpretation (affineSignature F) F
+  | ⟨_, a, b⟩, x => ∑ i, a i * x i + b
 
 /-- An affine operation with arity `k`, coefficients `a` and constant `b`. -/
 @[simp] theorem affineInterpretation_apply [Semiring F] (k : ℕ) (a : Fin k → F) (b : F)

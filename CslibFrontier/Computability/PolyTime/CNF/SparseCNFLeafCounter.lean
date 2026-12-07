@@ -92,17 +92,12 @@ def IsCompiledSparseSystem (k N maxEqs maxTerms : ℕ) (sys : List (List (List �
   sys.length ≤ maxEqs ∧ ∀ eq ∈ sys, IsCanonicalEquation eq ∧ eq.length ≤ maxTerms ∧
     ∀ mon ∈ eq, mon.length ≤ k ∧ ∀ v ∈ mon, v < N
 
-/-- The variable count `N` of a row-counter input `((N, ψ), rows)`. -/
-abbrev rowCounterVars (q : (ℕ × CNF ℕ) × List (List Bool)) : ℕ := q.1.1
-
-/-- The CNF formula `ψ` of a row-counter input `((N, ψ), rows)`. -/
-abbrev rowCounterFormula (q : (ℕ × CNF ℕ) × List (List Bool)) : CNF ℕ := q.1.2
-
 /-- Evaluates `polyCounter (N, compileParitySystemBounded k ψ rows)` when `rows.length ≤ 6 * N`. -/
 def compiledRowCounter (k : ℕ) (polyCounter : ℕ × List (List (List ℕ)) → ℕ)
     (q : (ℕ × CNF ℕ) × List (List Bool)) : ℕ :=
-  if decide (q.2.length ≤ 6 * rowCounterVars q) then
-    polyCounter (rowCounterVars q, compileParitySystemBounded k (rowCounterFormula q) q.2)
+  let ((N, ψ), rows) := q
+  if decide (rows.length ≤ 6 * N) then
+    polyCounter (N, compileParitySystemBounded k ψ rows)
   else 0
 
 /-- Deterministic Section 6.3 fast path: initial Tanner rows via `initialTestsRows`, `3 * N` rounds

@@ -381,8 +381,7 @@ theorem hadCtrl_phaseOracle_hadCtrl_eq_permute (x : Fin N → Bool) (ψ : State 
     rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt zero_le_two]
     norm_num
   ext ⟨i, b, w⟩
-  simp only [hadCtrl_apply, phaseOracle_apply, basisCtrl_mk, permute_apply, bitFlip_symm,
-    bitFlip_apply]
+  simp only [hadCtrl_apply, phaseOracle_apply, permute_apply, bitFlip_symm, bitFlip_apply]
   generalize (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = c at h2 ⊢
   cases b <;> cases x i <;>
     simp only [Bool.and_self, Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,

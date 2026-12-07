@@ -110,28 +110,12 @@ theorem Var.index_injective : Function.Injective (Var.index (k := k) (State := S
 
 variable [DecidableEq State] {α : Type}
 
-/-- The framed input prefix, certificate length, and verifier step bound passed to the tableau. -/
-abbrev TableauParams : Type := List Bool × ℕ × ℕ
-
-namespace TableauParams
-
-/-- The framed input prefix `u`. -/
-abbrev inputPrefix (q : TableauParams) : List Bool := q.1
-
-/-- The certificate length `L`. -/
-abbrev certLen (q : TableauParams) : ℕ := q.2.1
-
-/-- The verifier time bound `T`. -/
-abbrev steps (q : TableauParams) : ℕ := q.2.2
-
-end TableauParams
-
 /-- The framed input prefix, certificate length and verifier time bound supplied to the tableau.
 The verifier is allowed `c * (n + 1) ^ d` steps on an input of encoded length `n`.
 The tuple wrapper is reducible so projection clients can compute its components directly. -/
 @[reducible]
 def parameters (p : Polynomial ℕ) (c d : ℕ) (enc : α ↪ List Bool) (a : α) :
-    TableauParams :=
+    List Bool × ℕ × ℕ :=
   (delimit (enc a), p.eval (enc a).length,
     c * (2 * (enc a).length + 1 + p.eval (enc a).length + 1) ^ d)
 
@@ -140,8 +124,8 @@ inputs of length `n`, with certificates of length `p` of the instance length: th
 on inputs `delimit (enc a) ++ w`, unrolled for exactly the allowed number of steps. -/
 noncomputable def reduce (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) (a : α) : CNF ℕ :=
-  let q := parameters p c d enc a
-  (tableau tm q.inputPrefix q.certLen q.steps).relabel Var.index
+  let (u, L, T) := parameters p c d enc a
+  (tableau tm u L T).relabel Var.index
 
 /-- **Correctness of the Cook–Levin reduction.** If `V` verifies `A` with certificates of length
 `p`, and on every input `delimit (enc a) ++ w` with `|w| = p (enc a).length` the machine `tm` has
@@ -156,7 +140,7 @@ theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial
         (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
           (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
     reduce tm p c d enc a ∈ SAT ↔ a ∈ A := by
-  rw [mem_SAT, reduce, parameters, CNF.satisfiable_relabel Var.index_injective,
+  rw [mem_SAT, reduce, CNF.satisfiable_relabel Var.index_injective,
     tableau_satisfiable_iff, hV a]
   refine exists_congr fun w => and_congr_right fun hw => ?_
   have hlen : (encProd enc encBits (a, w)).length =

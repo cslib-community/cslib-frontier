@@ -1294,13 +1294,11 @@ private theorem ncard_edges_le [Finite V] [Finite ι] [Finite A] [Finite ιC] [F
       domRestrict_eq_domRestrict_iff.mp (congrArg (Prod.snd ∘ Prod.snd) hfeq)
     have hstP : D.state P α₁ = D.state P α₂ := D.state_eq_iff.mpr (congrArg Prod.fst hfeq)
     have hm_eq : e₁.val.1 = e₂.val.1 := h₁.2.1.trans (hstP.trans h₂.2.1.symm)
-    have ha_eq : (D.branchingProgram π).edgeLabel e₁.val =
-        (D.branchingProgram π).edgeLabel e₂.val := by
+    have ha_eq : e₁.val.2.1 = e₂.val.2.1 := by
       rw [← h₁.2.2.2, ← h₂.2.2.2]
       exact domRestrict_eq_domRestrict_iff.mpr (hread'.mono (N.revealedBy_succ_diff_subset π ht))
     -- `m'` at `π.initial (t + 1) = insert v P` is uniquely determined by `hstP` and `hinc'`.
-    have hm'_eq : (D.branchingProgram π).edgeTarget e₁.val =
-        (D.branchingProgram π).edgeTarget e₂.val := by
+    have hm'_eq : e₁.val.2.2 = e₂.val.2.2 := by
       rw [h₁.2.2.1, h₂.2.2.1, π.initial_succ ht, D.state_eq_iff]
       funext s
       have hnonAdd {e : E} (heC : e ∈ N.edgeCut (insert v P)) (henotA : e ∉ D.allAddEdges) :

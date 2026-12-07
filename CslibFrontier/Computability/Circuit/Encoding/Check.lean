@@ -41,19 +41,12 @@ open Turing.MultiTapeTM
 
 /-! ### Checking codes -/
 
-/-- The operation of an indexed serialized gate `((op, args), idx)`. -/
-abbrev IndexedGate.op {σ : Signature} (g : (σ.Op × List ℕ) × ℕ) : σ.Op := g.1.1
-
-/-- The argument wire list of an indexed serialized gate `((op, args), idx)`. -/
-abbrev IndexedGate.args {σ : Signature} (g : (σ.Op × List ℕ) × ℕ) : List ℕ := g.1.2
-
 /-- Whether a list of gates is the code of a program on `n` inputs (`Program.IsCodeFrom`), as a
 Boolean test: every entry has the arity of its operation and reads only inputs and earlier
 gates. -/
 def codeCheck (σ : Signature) (n : ℕ) (gates : List (σ.Op × List ℕ)) : Bool :=
-  gates.zipIdx.all fun g =>
-    decide ((IndexedGate.args g).length = σ.Arity (IndexedGate.op g)) &&
-      (IndexedGate.args g).all (· < n + g.2)
+  gates.zipIdx.all fun ((op, args), idx) =>
+    decide (args.length = σ.Arity op) && args.all (· < n + idx)
 
 private theorem all_zipIdx_eq_true_iff {σ : Signature} {n : ℕ} (k : ℕ)
     (gates : List (σ.Op × List ℕ)) :

@@ -976,12 +976,10 @@ def outerAccumBody (p : ℕ × (((ℕ × ℕ) × α) × JetRows)) : ((ℕ × ℕ
   let (idx, (((J, ℓ), ctx), acc)) := p
   (((J, ℓ), ctx), combineOuterRound J ℓ acc (evalRound (ctx, idx)))
 
-/-- Extract the live jet accumulator from an `IndexFold.run` state `(idx, (par, acc))`. -/
-abbrev outerAccumJet (s : ℕ × (((ℕ × ℕ) × α) × JetRows)) : JetRows := s.2.2
-
 /-- Live `(J × ℓ)` jet accumulator after the first `j` outer rounds (`T_j(z, V)`). -/
 def streamOuterJetAccumPrefix (J ℓ j : ℕ) (ctx : α) : JetRows :=
-  outerAccumJet (IndexFold.run (outerAccumBody evalRound) j (((J, ℓ), ctx), zeroJet J ℓ))
+  let (_, (_, acc)) := IndexFold.run (outerAccumBody evalRound) j (((J, ℓ), ctx), zeroJet J ℓ)
+  acc
 
 /-- Streaming outer round accumulator over `T_rounds` binary-indexed steps via `IndexFold.run`
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Proposition 3.4 eq. (3.13)
