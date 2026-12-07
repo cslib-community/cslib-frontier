@@ -2739,6 +2739,7 @@ public import CslibFrontier.MachineLearning.PACLearning.Packing
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
+public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.ApolarityAndBorder
 public import CslibFrontier.Computability.QueryComplexity.Yao
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.FullyHomomorphic
 public import CslibFrontier.DataStructure.CellProbe.Randomized.ObliviousSequence
