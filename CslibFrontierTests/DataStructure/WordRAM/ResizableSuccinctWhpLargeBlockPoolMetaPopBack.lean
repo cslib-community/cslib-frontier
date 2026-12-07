@@ -72,7 +72,8 @@ theorem popTestLayout_valid : popTestLayout.Valid 14 := by
   · dsimp only [popTestLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-private theorem popTestLayout_inFrontier {fr : ℕ} (hfr : 3116 ≤ fr) :
+/-- Verify `popTestLayout.inFrontier fr` whenever `3116 ≤ fr`. -/
+theorem popTestLayout_inFrontier {fr : ℕ} (hfr : 3116 ≤ fr) :
     popTestLayout.inFrontier fr := by
   intro a ha
   simp only [BlockPoolLayout.footprint, Set.mem_union] at ha
@@ -95,7 +96,8 @@ private theorem popTestLayout_inFrontier {fr : ℕ} (hfr : 3116 ≤ fr) :
 @[expose] def popTestInitState : Memory.State :=
   ⟨writePacked popTestLayout.bktMetaBase 11 14 (fun _ => 0) 26 13, 3500⟩
 
-private theorem pop_init_step :
+/-- Initial `initMetaProg` step over `popTestInitState`, preserving caller sentinel `26 ↦ 13`. -/
+theorem pop_init_step :
     let s₁ := (Memory.spec 14).clientState popTestInitState (initMetaProg popTestLayout)
     Memory.WellFormed 14 s₁ ∧ s₁.frontier = 3500 ∧
     BlockPoolRep popTestLayout (BlockPoolState.empty 2 64 2) s₁.mem ∧
