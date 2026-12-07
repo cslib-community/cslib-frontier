@@ -59,4 +59,22 @@ example :
     simp [tableGraph, graph, Graph.WellFormed, Graph.mapConstraints]
   exact hg.length_encoding_le _ _ fun edge _ => Graph.length_constraintTable_le edge.constraint
 
+-- Encoded words match the former right-nested `encProd` tuple encodings (`rfl`).
+example {C : Type} (enc : C ↪ List Bool) (e : Edge C) :
+    Edge.encoding enc e = encProd encUnary (encProd encUnary enc) (e.src, e.dst, e.constraint) :=
+  rfl
+
+example {C : Type} (enc : C ↪ List Bool) (g : Graph C) :
+    Graph.encoding enc g = encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges) :=
+  rfl
+
+-- Generated `enc_structure` degree and length bounds are available directly.
+example {C : Type} (enc : C ↪ List Bool) :
+    ComputableInDegree (Edge.src (Constraint := C)) (Edge.encoding enc) encUnary 1 1 :=
+  Edge.encoding_src_deg enc
+
+example {C : Type} (enc : C ↪ List Bool) (g : Graph C) :
+    (encList (Edge.encoding enc) g.edges).length ≤ (Graph.encoding enc g).length :=
+  Graph.encoding_edges_length_le enc g
+
 end CslibFrontierTests.PCPEncodedSize
