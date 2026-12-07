@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.Faithful
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Field.Subfield.Defs
 import Mathlib.Algebra.MvPolynomial.Eval
+import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Data.Nat.Choose.Basic
@@ -76,10 +77,11 @@ and multivariate Mason–Stothers radical-degree bound over arbitrary fields `F`
 
 ### Scope note
 
-The positive-characteristic Jacobian criterion and BMS faithful homomorphisms follow Perron (1927)
-and [Beecken, Mittmann, and Saxena][BeeckenMittmannSaxena2013], and the radical-degree bound
-follows the Wronskian radical-divisibility proof of Stothers (1981) and Mason (1984); exact theorem
-numbering in those works was not checked against original printings.
+The positive-characteristic Jacobian criterion and BMS faithful homomorphisms follow
+[Perron][Perron1927] and [Beecken, Mittmann, and Saxena][BeeckenMittmannSaxena2013], and the
+radical-degree bound follows the Wronskian radical-divisibility proof of
+[Stothers][Stothers1981] and [Mason][Mason1984]; exact theorem numbering in those works was not
+checked against original printings.
 
 ## Main definitions and results
 
@@ -92,11 +94,9 @@ numbering in those works was not checked against original printings.
 
 ## References
 
-* O. Perron, *Über einen Satz von Jacobi*, Mathematische Zeitschrift 27:549–554, 1927.
-* W. W. Stothers, *Polynomial identities and Hauptmoduln*, Quarterly Journal of Mathematics
-  32(3):349–370, 1981.
-* R. C. Mason, *Diophantine Equations over Function Fields*, London Mathematical Society Lecture
-  Note Series 96, Cambridge University Press, 1984.
+* [O. Perron, *Algebra I: Die Grundlagen*][Perron1927]
+* [W. W. Stothers, *Polynomial identities and Hauptmoduln*][Stothers1981]
+* [R. C. Mason, *Diophantine Equations over Function Fields*][Mason1984]
 * [M. Beecken, J. Mittmann, and N. Saxena, *Algebraic independence and blackbox identity
   testing*][BeeckenMittmannSaxena2013]
 -/
@@ -124,19 +124,10 @@ private theorem totalDegree_pow_of_ne_zero {σ R : Type*} [CommRing R] [IsDomain
 private theorem isUnit_iff_totalDegree_eq_zero_of_ne_zero {σ F : Type*} [Field F]
     {p : MvPolynomial σ F} (hp : p ≠ 0) :
     IsUnit p ↔ p.totalDegree = 0 := by
-  constructor
-  · rintro ⟨u, rfl⟩
-    have hu : (u : MvPolynomial σ F) ≠ 0 := hp
-    have hu_inv : (↑u⁻¹ : MvPolynomial σ F) ≠ 0 := Units.ne_zero u⁻¹
-    have h1 : ((u : MvPolynomial σ F) * ↑u⁻¹).totalDegree = 0 := by
-      rw [Units.mul_inv, totalDegree_one]
-    rw [totalDegree_mul_of_isDomain hu hu_inv] at h1
-    omega
-  · intro hdeg
-    rw [totalDegree_eq_zero_iff_eq_C] at hdeg
-    have hc : p.coeff 0 ≠ 0 := fun h0 => hp (by rw [hdeg, h0, map_zero])
-    rw [hdeg]
-    exact (IsUnit.mk0 _ hc).map C
+  rw [isUnit_iff_totalDegree_of_isReduced]
+  exact ⟨And.right, fun hdeg =>
+    ⟨(isUnit_iff_ne_zero.mpr fun h0 =>
+      hp (by rw [totalDegree_eq_zero_iff_eq_C.mp hdeg, h0, map_zero])), hdeg⟩⟩
 
 private theorem totalDegree_eq_of_associated {σ F : Type*} [Field F]
     {p q : MvPolynomial σ F} (h : Associated p q) :
@@ -671,7 +662,7 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
 
 end PerronBMSJacobi
 
-/-! ### Section 4: Coordinate-Freezing Faithful Reduction (`n → #B`) -/
+/-! ### Section 3: Coordinate-Freezing Faithful Reduction (`n → #B`) -/
 
 private theorem exists_eval_jacobian_minor_ne_zero_of_subset
     {F : Type*} [Field F] (p : ℕ) [CharP F p] {m n : ℕ}
@@ -857,7 +848,7 @@ theorem exists_coordFreezeHom_aeval_eq_zero_iff
 
 end CoordFreezeReduction
 
-/-! ### Section 5: Shifted Beecken–Mittmann–Saxena Vandermonde Reduction -/
+/-! ### Section 4: Shifted Beecken–Mittmann–Saxena Vandermonde Reduction -/
 
 section BMSVandermonde
 
@@ -990,7 +981,7 @@ theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
 
 end BMSVandermonde
 
-/-! ### Section 6: Multivariate Mason–Stothers Radical-Degree Bound -/
+/-! ### Section 5: Multivariate Mason–Stothers Radical-Degree Bound -/
 
 section MasonStothers
 

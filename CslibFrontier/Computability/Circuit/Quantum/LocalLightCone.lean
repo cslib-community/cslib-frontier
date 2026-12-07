@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
-public import CslibFrontier.Foundations.Quantum.LiebRobinson
-public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GraphBall
+public import CslibFrontier.Foundations.Quantum.LocalSupport
 import Mathlib.Tactic.Ring
 
 /-!
@@ -28,8 +28,8 @@ To avoid duplicating operator-support infrastructure, qubit operator support
 
 ## Main definitions
 
-* `Cslib.Quantum.qubitConfigEquiv`, `Cslib.Quantum.qubitToQuditOp`, `Cslib.Quantum.quditToQubitOp`:
-  canonical transport between `n`-qubit operators on `Fin n → Bool` and `QuditOp n 2`.
+* `Cslib.Quantum.qubitConfigEquiv`, `Cslib.Quantum.qubitToQuditOp`: canonical transport between
+  `n`-qubit operators on `Fin n → Bool` and `QuditOp n 2`.
 * `Cslib.Quantum.QubitSupportedOn`, `Cslib.Quantum.singleQubitOp`: support of `n`-qubit operators
   reusing `Cslib.Quantum.ErrorCorrection.IsSupportedOn`.
 * `Cslib.Quantum.PlacedGate.wireSet`, `Cslib.Quantum.PlacedGate.inv`,
@@ -69,15 +69,13 @@ To avoid duplicating operator-support infrastructure, qubit operator support
   Correlations and Topological Quantum Order*][BravyiHastingsVerstraete2006]
 * [E. H. Lieb, D. W. Robinson, *The Finite Group Velocity of Quantum Spin Systems*]
   [LiebRobinson1972]
-* [Y. Shi, *Both Toffoli and Controlled-NOT need little help to do universal quantum
-  computation*][Shi2003]
 -/
 
 public section
 
 namespace Cslib.Quantum
 
-open Matrix Finset Cslib.Quantum.ErrorCorrection
+open Matrix Finset SimpleGraph Cslib.Quantum.ErrorCorrection
 
 /-! ### Canonical qubit-to-qudit equivalence and operator support -/
 
@@ -90,19 +88,11 @@ configurations `QuditConfig n 2` (`Fin n → Fin 2`), acting coordinatewise via 
 @[expose] def qubitConfigEquiv (n : ℕ) : (Fin n → Bool) ≃ QuditConfig n 2 :=
   Equiv.piCongrRight fun _ => finTwoEquiv.symm
 
-@[simp] theorem qubitConfigEquiv_apply (x : Fin n → Bool) (i : Fin n) :
-    qubitConfigEquiv n x i = finTwoEquiv.symm (x i) :=
-  rfl
-
-@[simp] theorem qubitConfigEquiv_symm_apply (x : QuditConfig n 2) (i : Fin n) :
-    (qubitConfigEquiv n).symm x i = finTwoEquiv (x i) :=
-  rfl
-
-theorem qubitConfigEquiv_apply_eq_iff (y x : Fin n → Bool) (i : Fin n) :
+private theorem qubitConfigEquiv_apply_eq_iff (y x : Fin n → Bool) (i : Fin n) :
     qubitConfigEquiv n y i = qubitConfigEquiv n x i ↔ y i = x i :=
   finTwoEquiv.symm.injective.eq_iff
 
-theorem qubitConfigEquiv_symm_apply_eq_iff (y x : QuditConfig n 2) (i : Fin n) :
+private theorem qubitConfigEquiv_symm_apply_eq_iff (y x : QuditConfig n 2) (i : Fin n) :
     (qubitConfigEquiv n).symm y i = (qubitConfigEquiv n).symm x i ↔ y i = x i :=
   finTwoEquiv.injective.eq_iff
 
@@ -110,110 +100,21 @@ theorem qubitConfigEquiv_symm_apply_eq_iff (y x : QuditConfig n 2) (i : Fin n) :
 @[expose] def qubitToQuditOp (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) : QuditOp n 2 :=
   A.submatrix (qubitConfigEquiv n).symm (qubitConfigEquiv n).symm
 
-/-- Transport a `QuditOp n 2` back to an `n`-qubit operator on `Fin n → Bool`. -/
-@[expose] def quditToQubitOp (A : QuditOp n 2) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ :=
-  A.submatrix (qubitConfigEquiv n) (qubitConfigEquiv n)
-
-@[simp] theorem qubitToQuditOp_apply (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
+private theorem qubitToQuditOp_apply (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
     (y x : QuditConfig n 2) :
     qubitToQuditOp A y x = A ((qubitConfigEquiv n).symm y) ((qubitConfigEquiv n).symm x) :=
   rfl
 
-@[simp] theorem quditToQubitOp_apply (A : QuditOp n 2) (y x : Fin n → Bool) :
-    quditToQubitOp A y x = A (qubitConfigEquiv n y) (qubitConfigEquiv n x) :=
-  rfl
-
-@[simp] theorem quditToQubitOp_qubitToQuditOp (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    quditToQubitOp (qubitToQuditOp A) = A := by
+private theorem qubitToQuditOp_injective : Function.Injective (@qubitToQuditOp n) := by
+  intro A B h
   ext y x
-  simp only [quditToQubitOp_apply, qubitToQuditOp_apply, Equiv.symm_apply_apply]
+  have hxy := congrArg (fun M : QuditOp n 2 => M (qubitConfigEquiv n y) (qubitConfigEquiv n x)) h
+  simpa only [qubitToQuditOp_apply, Equiv.symm_apply_apply] using hxy
 
-@[simp] theorem qubitToQuditOp_quditToQubitOp (A : QuditOp n 2) :
-    qubitToQuditOp (quditToQubitOp A) = A := by
-  ext y x
-  simp only [qubitToQuditOp_apply, quditToQubitOp_apply, Equiv.apply_symm_apply]
-
-theorem qubitToQuditOp_injective : Function.Injective (@qubitToQuditOp n) :=
-  Function.LeftInverse.injective quditToQubitOp_qubitToQuditOp
-
-theorem quditToQubitOp_injective : Function.Injective (@quditToQubitOp n) :=
-  Function.LeftInverse.injective qubitToQuditOp_quditToQubitOp
-
-@[simp] theorem qubitToQuditOp_zero :
-    qubitToQuditOp (0 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 0 :=
-  rfl
-
-@[simp] theorem quditToQubitOp_zero :
-    quditToQubitOp (0 : QuditOp n 2) = 0 :=
-  rfl
-
-@[simp] theorem qubitToQuditOp_one :
-    qubitToQuditOp (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 1 :=
-  Matrix.submatrix_one_equiv (qubitConfigEquiv n).symm
-
-@[simp] theorem quditToQubitOp_one :
-    quditToQubitOp (1 : QuditOp n 2) = 1 :=
-  Matrix.submatrix_one_equiv (qubitConfigEquiv n)
-
-theorem qubitToQuditOp_mul (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
+private theorem qubitToQuditOp_mul (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
     qubitToQuditOp (A * B) = qubitToQuditOp A * qubitToQuditOp B :=
   (Matrix.submatrix_mul_equiv A B (qubitConfigEquiv n).symm
     (qubitConfigEquiv n).symm (qubitConfigEquiv n).symm).symm
-
-theorem quditToQubitOp_mul (A B : QuditOp n 2) :
-    quditToQubitOp (A * B) = quditToQubitOp A * quditToQubitOp B :=
-  (Matrix.submatrix_mul_equiv A B (qubitConfigEquiv n)
-    (qubitConfigEquiv n) (qubitConfigEquiv n)).symm
-
-theorem qubitToQuditOp_add (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    qubitToQuditOp (A + B) = qubitToQuditOp A + qubitToQuditOp B :=
-  rfl
-
-theorem quditToQubitOp_add (A B : QuditOp n 2) :
-    quditToQubitOp (A + B) = quditToQubitOp A + quditToQubitOp B :=
-  rfl
-
-theorem qubitToQuditOp_sub (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    qubitToQuditOp (A - B) = qubitToQuditOp A - qubitToQuditOp B :=
-  rfl
-
-theorem quditToQubitOp_sub (A B : QuditOp n 2) :
-    quditToQubitOp (A - B) = quditToQubitOp A - quditToQubitOp B :=
-  rfl
-
-theorem qubitToQuditOp_neg (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    qubitToQuditOp (-A) = -qubitToQuditOp A :=
-  rfl
-
-theorem quditToQubitOp_neg (A : QuditOp n 2) :
-    quditToQubitOp (-A) = -quditToQubitOp A :=
-  rfl
-
-theorem qubitToQuditOp_smul (c : ℂ) (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    qubitToQuditOp (c • A) = c • qubitToQuditOp A :=
-  rfl
-
-theorem quditToQubitOp_smul (c : ℂ) (A : QuditOp n 2) :
-    quditToQubitOp (c • A) = c • quditToQubitOp A :=
-  rfl
-
-theorem qubitToQuditOp_conjTranspose (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    qubitToQuditOp Aᴴ = (qubitToQuditOp A)ᴴ :=
-  rfl
-
-theorem quditToQubitOp_conjTranspose (A : QuditOp n 2) :
-    quditToQubitOp Aᴴ = (quditToQubitOp A)ᴴ :=
-  rfl
-
-theorem qubitToQuditOp_mem_unitaryGroup (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    qubitToQuditOp A ∈ unitaryGroup (QuditConfig n 2) ℂ ↔
-      A ∈ unitaryGroup (Fin n → Bool) ℂ :=
-  submatrix_equiv_mem_unitary
-
-theorem quditToQubitOp_mem_unitaryGroup (A : QuditOp n 2) :
-    quditToQubitOp A ∈ unitaryGroup (Fin n → Bool) ℂ ↔
-      A ∈ unitaryGroup (QuditConfig n 2) ℂ :=
-  submatrix_equiv_mem_unitary
 
 /-- An `n`-qubit operator `A` is supported on `S ⊆ Fin n` if its canonical `QuditOp n 2` transport
 satisfies `Cslib.Quantum.ErrorCorrection.IsSupportedOn S`. -/
@@ -265,19 +166,9 @@ theorem qubitSupportedOn_comm_of_disjoint {S T : Finset (Fin n)} (hdisj : Disjoi
   rw [qubitToQuditOp_mul, qubitToQuditOp_mul]
   exact isSupportedOn_comm_of_disjoint hdisj hA hB
 
-/-- Diagonal entries of products of disjoint-support qudit operators factorize on computational
-basis states: `(A * B) x x = A x x * B x x`. -/
-theorem isSupportedOn_mul_diag_of_disjoint {q : ℕ} {S T : Finset (Fin n)} (hdisj : Disjoint S T)
-    {A B : QuditOp n q} (hA : IsSupportedOn S A) (hB : IsSupportedOn T B) (x : QuditConfig n q) :
-    (A * B) x x = A x x * B x x := by
-  obtain ⟨A₀, rfl⟩ := hA
-  obtain ⟨B₀, rfl⟩ := hB
-  rw [liftOp_mul_liftOp_apply_of_disjoint hdisj A₀ B₀ x x]
-  simp only [liftOp_apply, implies_true, ↓reduceIte]
-
 /-- Diagonal entries of products of disjoint-support qubit operators factorize on computational
 basis states: `(A * B) x x = A x x * B x x`. -/
-theorem qubitSupportedOn_mul_diag_of_disjoint {S T : Finset (Fin n)} (hdisj : Disjoint S T)
+private theorem qubitSupportedOn_mul_diag_of_disjoint {S T : Finset (Fin n)} (hdisj : Disjoint S T)
     {A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
     (hA : QubitSupportedOn S A) (hB : QubitSupportedOn T B) (x : Fin n → Bool) :
     (A * B) x x = A x x * B x x := by
@@ -291,35 +182,12 @@ theorem qubitSupportedOn_mono {S T : Finset (Fin n)} (hST : S ⊆ T)
   isSupportedOn_mono hST hA
 
 theorem qubitSupportedOn_one (S : Finset (Fin n)) :
-    QubitSupportedOn S (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :=
-  ⟨1, by rw [qubitToQuditOp_one, liftOp_one]⟩
-
-theorem qubitSupportedOn_zero (S : Finset (Fin n)) :
-    QubitSupportedOn S (0 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) := by
-  refine ⟨0, ?_⟩
-  ext y x
-  simp only [qubitToQuditOp_zero, liftOp_apply, Matrix.zero_apply, ite_self]
-
-theorem qubitSupportedOn_add {S : Finset (Fin n)}
-    {A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
-    (hA : QubitSupportedOn S A) (hB : QubitSupportedOn S B) :
-    QubitSupportedOn S (A + B) := by
-  obtain ⟨A₀, hA₀⟩ := hA
-  obtain ⟨B₀, hB₀⟩ := hB
-  exact ⟨A₀ + B₀, by rw [qubitToQuditOp_add, hA₀, hB₀, liftOp_add]⟩
-
-theorem qubitSupportedOn_smul {S : Finset (Fin n)} (c : ℂ)
-    {A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ} (hA : QubitSupportedOn S A) :
-    QubitSupportedOn S (c • A) := by
-  obtain ⟨A₀, hA₀⟩ := hA
-  exact ⟨c • A₀, by rw [qubitToQuditOp_smul, hA₀, liftOp_smul]⟩
-
-theorem qubitSupportedOn_sub {S : Finset (Fin n)}
-    {A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
-    (hA : QubitSupportedOn S A) (hB : QubitSupportedOn S B) :
-    QubitSupportedOn S (A - B) := by
-  rw [sub_eq_add_neg, ← neg_one_smul ℂ B]
-  exact qubitSupportedOn_add hA (qubitSupportedOn_smul (-1) hB)
+    QubitSupportedOn S (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) := by
+  have h1 : qubitToQuditOp (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 1 :=
+    Matrix.submatrix_one_equiv (qubitConfigEquiv n).symm
+  unfold QubitSupportedOn
+  rw [h1]
+  exact isSupportedOn_one S
 
 theorem qubitSupportedOn_mul {S T : Finset (Fin n)}
     {A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
@@ -329,7 +197,7 @@ theorem qubitSupportedOn_mul {S T : Finset (Fin n)}
   rw [qubitToQuditOp_mul]
   exact isSupportedOn_mul hA hB
 
-theorem qubitSupportedOn_mul_same {S : Finset (Fin n)}
+private theorem qubitSupportedOn_mul_same {S : Finset (Fin n)}
     {A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
     (hA : QubitSupportedOn S A) (hB : QubitSupportedOn S B) :
     QubitSupportedOn S (A * B) := by
@@ -337,15 +205,14 @@ theorem qubitSupportedOn_mul_same {S : Finset (Fin n)}
 
 theorem qubitSupportedOn_conjTranspose {S : Finset (Fin n)}
     {A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ} (hA : QubitSupportedOn S A) :
-    QubitSupportedOn S Aᴴ := by
-  unfold QubitSupportedOn
-  rw [qubitToQuditOp_conjTranspose]
-  exact isSupportedOn_conjTranspose hA
+    QubitSupportedOn S Aᴴ :=
+  isSupportedOn_conjTranspose hA
 
 /-- Conjugating an operator supported on `S` by a unitary supported on a disjoint set `T` leaves
 the operator unchanged (`Uᴴ * A * U = A`). -/
-theorem conjTranspose_mul_mul_of_disjoint_support {S T : Finset (Fin n)} (hdisj : Disjoint S T)
-    (U : unitaryGroup (Fin n → Bool) ℂ) {A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
+private theorem conjTranspose_mul_mul_of_disjoint_support {S T : Finset (Fin n)}
+    (hdisj : Disjoint S T) (U : unitaryGroup (Fin n → Bool) ℂ)
+    {A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
     (hU : QubitSupportedOn T (U : Matrix (Fin n → Bool) (Fin n → Bool) ℂ))
     (hA : QubitSupportedOn S A) :
     (U : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)ᴴ * A *
@@ -361,15 +228,12 @@ register, acting as the identity on every `j ≠ i`, by transporting
 `Cslib.Quantum.ErrorCorrection.oneLocalOp` along `qubitConfigEquiv`. -/
 @[expose] def singleQubitOp (i : Fin n) (M : Matrix Bool Bool ℂ) :
     Matrix (Fin n → Bool) (Fin n → Bool) ℂ :=
-  quditToQubitOp (oneLocalOp i (M.submatrix finTwoEquiv finTwoEquiv))
-
-theorem qubitToQuditOp_singleQubitOp (i : Fin n) (M : Matrix Bool Bool ℂ) :
-    qubitToQuditOp (singleQubitOp i M) = oneLocalOp i (M.submatrix finTwoEquiv finTwoEquiv) :=
-  qubitToQuditOp_quditToQubitOp _
+  (oneLocalOp i (M.submatrix finTwoEquiv finTwoEquiv)).submatrix
+    (qubitConfigEquiv n) (qubitConfigEquiv n)
 
 @[simp] theorem singleQubitOp_apply (i : Fin n) (M : Matrix Bool Bool ℂ) (y x : Fin n → Bool) :
     singleQubitOp i M y x = if ∀ j, j ≠ i → y j = x j then M (y i) (x i) else 0 := by
-  simp only [singleQubitOp, quditToQubitOp_apply, oneLocalOp, submatrix_apply]
+  simp only [singleQubitOp, submatrix_apply, oneLocalOp]
   have hiff : (∀ j, j ≠ i → qubitConfigEquiv n y j = qubitConfigEquiv n x j) ↔
       (∀ j, j ≠ i → y j = x j) := by
     constructor <;> intro h j hj
@@ -381,36 +245,13 @@ theorem qubitToQuditOp_singleQubitOp (i : Fin n) (M : Matrix Bool Bool ℂ) :
 /-- A single-qubit operator placed on site `i` is supported on `{i}`. -/
 theorem qubitSupportedOn_singleQubitOp (i : Fin n) (M : Matrix Bool Bool ℂ) :
     QubitSupportedOn {i} (singleQubitOp i M) := by
+  have h : qubitToQuditOp (singleQubitOp i M) =
+      oneLocalOp i (M.submatrix finTwoEquiv finTwoEquiv) := by
+    ext y x
+    simp only [qubitToQuditOp_apply, singleQubitOp, submatrix_apply, Equiv.apply_symm_apply]
   unfold QubitSupportedOn
-  rw [qubitToQuditOp_singleQubitOp]
+  rw [h]
   exact oneLocalOp_isSupportedOn i (M.submatrix finTwoEquiv finTwoEquiv)
-
-theorem singleQubitOp_one (i : Fin n) :
-    singleQubitOp i (1 : Matrix Bool Bool ℂ) = 1 := by
-  apply qubitToQuditOp_injective
-  rw [qubitToQuditOp_singleQubitOp, qubitToQuditOp_one, Matrix.submatrix_one_equiv,
-    oneLocalOp_one]
-
-theorem singleQubitOp_add (i : Fin n) (A B : Matrix Bool Bool ℂ) :
-    singleQubitOp i (A + B) = singleQubitOp i A + singleQubitOp i B := by
-  apply qubitToQuditOp_injective
-  rw [qubitToQuditOp_singleQubitOp, qubitToQuditOp_add, qubitToQuditOp_singleQubitOp,
-    qubitToQuditOp_singleQubitOp, ← oneLocalOp_add]
-  rfl
-
-theorem singleQubitOp_mul (i : Fin n) (A B : Matrix Bool Bool ℂ) :
-    singleQubitOp i (A * B) = singleQubitOp i A * singleQubitOp i B := by
-  apply qubitToQuditOp_injective
-  rw [qubitToQuditOp_singleQubitOp, qubitToQuditOp_mul, qubitToQuditOp_singleQubitOp,
-    qubitToQuditOp_singleQubitOp, oneLocalOp_mul,
-    Matrix.submatrix_mul_equiv A B finTwoEquiv finTwoEquiv finTwoEquiv]
-
-theorem singleQubitOp_conjTranspose (i : Fin n) (A : Matrix Bool Bool ℂ) :
-    (singleQubitOp i A)ᴴ = singleQubitOp i Aᴴ := by
-  apply qubitToQuditOp_injective
-  rw [qubitToQuditOp_conjTranspose, qubitToQuditOp_singleQubitOp,
-    qubitToQuditOp_singleQubitOp, oneLocalOp_conjTranspose]
-  rfl
 
 end QubitSupport
 
@@ -428,29 +269,9 @@ variable {n : ℕ}
     q ∈ g.wireSet ↔ ∃ i : Fin g.arity, g.wires i = q := by
   simp only [PlacedGate.wireSet, Finset.mem_image, Finset.mem_univ, true_and]
 
-theorem PlacedGate.notMem_wireSet (g : PlacedGate n) (q : Fin n) :
-    q ∉ g.wireSet ↔ ∀ i : Fin g.arity, g.wires i ≠ q := by
-  simp only [PlacedGate.mem_wireSet, not_exists]
-
-theorem PlacedGate.wire_mem_wireSet (g : PlacedGate n) (i : Fin g.arity) :
+private theorem PlacedGate.wire_mem_wireSet (g : PlacedGate n) (i : Fin g.arity) :
     g.wires i ∈ g.wireSet :=
   (g.mem_wireSet _).mpr ⟨i, rfl⟩
-
-theorem PlacedGate.card_wireSet (g : PlacedGate n) : g.wireSet.card = g.arity := by
-  rw [PlacedGate.wireSet, Finset.card_image_of_injective _ g.wires.injective, Finset.card_univ,
-    Fintype.card_fin]
-
-theorem PlacedGate.disjoint_wireSet_iff (g₁ g₂ : PlacedGate n) :
-    Disjoint g₁.wireSet g₂.wireSet ↔
-      ∀ (i : Fin g₁.arity) (j : Fin g₂.arity), g₁.wires i ≠ g₂.wires j := by
-  rw [Finset.disjoint_left]
-  constructor
-  · intro h i j hij
-    exact h (g₁.wire_mem_wireSet i) (hij ▸ g₂.wire_mem_wireSet j)
-  · intro h q hq₁ hq₂
-    obtain ⟨i, rfl⟩ := (g₁.mem_wireSet q).mp hq₁
-    obtain ⟨j, hj⟩ := (g₂.mem_wireSet (g₁.wires i)).mp hq₂
-    exact h i j hj.symm
 
 /-- Every placed gate `g` is supported on its wire set `g.wireSet`. -/
 theorem placedGate_qubitSupportedOn (g : PlacedGate n) :
@@ -487,41 +308,32 @@ theorem circuit_qubitSupportedOn {S : Finset (Fin n)} {C : Circuit n}
 @[expose] def PlacedGate.inv (g : PlacedGate n) : PlacedGate n :=
   ⟨g.arity, g.gate⁻¹, g.wires⟩
 
-@[simp] theorem PlacedGate.wireSet_inv (g : PlacedGate n) : g.inv.wireSet = g.wireSet :=
-  rfl
-
-@[simp] theorem PlacedGate.inv_inv (g : PlacedGate n) : g.inv.inv = g := by
+private theorem PlacedGate.inv_inv (g : PlacedGate n) : g.inv.inv = g := by
   cases g with
   | mk arity gate wires =>
     simp only [PlacedGate.inv, PlacedGate.mk.injEq, heq_eq_eq, true_and, and_true]
     exact _root_.inv_inv gate
 
-theorem PlacedGate.matrix_inv (g : PlacedGate n) : g.inv.matrix = g.matrix⁻¹ := by
+private theorem PlacedGate.matrix_inv (g : PlacedGate n) : g.inv.matrix = g.matrix⁻¹ := by
   unfold PlacedGate.matrix PlacedGate.inv
   exact map_inv (place g.wires) g.gate
-
-theorem PlacedGate.matrix_inv_coe (g : PlacedGate n) :
-    (g.inv.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
-      (g.matrix : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)ᴴ := by
-  rw [PlacedGate.matrix_inv]
-  rfl
 
 /-- The inverse circuit, reversing gate order and inverting each placed gate. -/
 @[expose] def Circuit.inv (C : Circuit n) : Circuit n :=
   (C.map PlacedGate.inv).reverse
 
-@[simp] theorem Circuit.inv_nil : Circuit.inv ([] : Circuit n) = [] :=
+private theorem Circuit.inv_nil : Circuit.inv ([] : Circuit n) = [] :=
   rfl
 
-theorem Circuit.inv_cons (g : PlacedGate n) (C : Circuit n) :
+private theorem Circuit.inv_cons (g : PlacedGate n) (C : Circuit n) :
     Circuit.inv (g :: C) = Circuit.inv C ++ [g.inv] := by
   simp only [Circuit.inv, List.map_cons, List.reverse_cons]
 
-theorem Circuit.inv_append (C D : Circuit n) :
+private theorem Circuit.inv_append (C D : Circuit n) :
     Circuit.inv (C ++ D) = Circuit.inv D ++ Circuit.inv C := by
   simp only [Circuit.inv, List.map_append, List.reverse_append]
 
-@[simp] theorem Circuit.inv_inv (C : Circuit n) : Circuit.inv (Circuit.inv C) = C := by
+private theorem Circuit.inv_inv (C : Circuit n) : Circuit.inv (Circuit.inv C) = C := by
   simp only [Circuit.inv, List.map_reverse, List.reverse_reverse, List.map_map]
   conv_rhs => rw [← List.map_id C]
   refine List.map_congr_left fun g _ => ?_
@@ -536,7 +348,7 @@ theorem Circuit.matrix_inv (C : Circuit n) :
     rw [Circuit.inv_cons, Circuit.matrix_append, Circuit.matrix_cons, Circuit.matrix_nil,
       one_mul, ih, PlacedGate.matrix_inv, Circuit.matrix_cons, _root_.mul_inv_rev]
 
-theorem Circuit.matrix_inv_coe (C : Circuit n) :
+private theorem Circuit.matrix_inv_coe (C : Circuit n) :
     (Circuit.matrix (Circuit.inv C) : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
       (Circuit.matrix C : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)ᴴ := by
   rw [Circuit.matrix_inv]
@@ -547,40 +359,16 @@ wire set lies at graph distance at most `r`. -/
 @[expose] def PlacedGate.IsLocal (G : SimpleGraph (Fin n)) (r : ℕ) (g : PlacedGate n) : Prop :=
   ∀ u ∈ g.wireSet, ∀ v ∈ g.wireSet, G.edist u v ≤ r
 
-theorem PlacedGate.IsLocal.mono {G : SimpleGraph (Fin n)} {r₁ r₂ : ℕ} (hr : r₁ ≤ r₂)
-    {g : PlacedGate n} (hg : g.IsLocal G r₁) : g.IsLocal G r₂ :=
-  fun u hu v hv => (hg u hu v hv).trans (by exact_mod_cast hr)
-
-@[simp] theorem PlacedGate.isLocal_inv {G : SimpleGraph (Fin n)} {r : ℕ} {g : PlacedGate n} :
-    g.inv.IsLocal G r ↔ g.IsLocal G r :=
-  Iff.rfl
-
-theorem PlacedGate.IsLocal.of_arity_le_one {G : SimpleGraph (Fin n)} (r : ℕ) {g : PlacedGate n}
-    (ha : g.arity ≤ 1) : g.IsLocal G r := by
-  intro u hu v hv
-  obtain ⟨i, rfl⟩ := (g.mem_wireSet u).mp hu
-  obtain ⟨j, rfl⟩ := (g.mem_wireSet v).mp hv
-  have hij : i = j := Fin.ext (by omega)
-  rw [hij, SimpleGraph.edist_self]
-  exact zero_le
-
 /-- A circuit `L` is an **`r`-local parallel layer** on `G` if its gates act on pairwise disjoint
 wire sets and every gate in `L` is `r`-local on `G`. -/
 @[expose] def IsLocalLayer (G : SimpleGraph (Fin n)) (r : ℕ) (L : Circuit n) : Prop :=
   L.Pairwise (fun g₁ g₂ => Disjoint g₁.wireSet g₂.wireSet) ∧ ∀ g ∈ L, g.IsLocal G r
-
-theorem IsLocalLayer.nil (G : SimpleGraph (Fin n)) (r : ℕ) : IsLocalLayer G r ([] : Circuit n) :=
-  ⟨List.Pairwise.nil, fun _ h => nomatch h⟩
 
 theorem IsLocalLayer.singleton {G : SimpleGraph (Fin n)} {r : ℕ} {g : PlacedGate n}
     (hg : g.IsLocal G r) : IsLocalLayer G r [g] :=
   ⟨List.pairwise_singleton _ _, fun _ h => by
     rw [List.mem_singleton.mp h]
     exact hg⟩
-
-theorem IsLocalLayer.mono {G : SimpleGraph (Fin n)} {r₁ r₂ : ℕ} (hr : r₁ ≤ r₂) {L : Circuit n}
-    (hL : IsLocalLayer G r₁ L) : IsLocalLayer G r₂ L :=
-  ⟨hL.1, fun g hg => (hL.2 g hg).mono hr⟩
 
 theorem IsLocalLayer.inv {G : SimpleGraph (Fin n)} {r : ℕ} {L : Circuit n}
     (hL : IsLocalLayer G r L) : IsLocalLayer G r L.inv := by
@@ -590,7 +378,7 @@ theorem IsLocalLayer.inv {G : SimpleGraph (Fin n)} {r : ℕ} {L : Circuit n}
   · intro g hg
     rw [Circuit.inv, List.mem_reverse, List.mem_map] at hg
     obtain ⟨g', hg', rfl⟩ := hg
-    exact PlacedGate.isLocal_inv.mpr (hL.2 g' hg')
+    exact hL.2 g' hg'
 
 /-- A **layered `r`-local quantum circuit** on a graph `G`: a sequence of `r`-local parallel layers
 applied first to last. -/
@@ -612,51 +400,12 @@ variable {G : SimpleGraph (Fin n)} {r : ℕ}
 @[expose] def toCircuit (C : LayeredLocalCircuit G r) : Circuit n :=
   C.layers.flatten
 
-/-- The empty layered local circuit of depth `0`. -/
-@[expose] def empty : LayeredLocalCircuit G r where
-  layers := []
-  valid := fun _ h => nomatch h
-
-@[simp] theorem depth_empty : (empty (G := G) (r := r)).depth = 0 :=
-  rfl
-
-@[simp] theorem toCircuit_empty : (empty (G := G) (r := r)).toCircuit = [] :=
-  rfl
-
 /-- A single `r`-local parallel layer viewed as a depth-`1` layered local circuit. -/
 @[expose] def ofLayer (L : Circuit n) (hL : IsLocalLayer G r L) : LayeredLocalCircuit G r where
   layers := [L]
   valid := fun L' hL' => by
     rw [List.mem_singleton.mp hL']
     exact hL
-
-@[simp] theorem depth_ofLayer (L : Circuit n) (hL : IsLocalLayer G r L) :
-    (ofLayer L hL).depth = 1 :=
-  rfl
-
-@[simp] theorem toCircuit_ofLayer (L : Circuit n) (hL : IsLocalLayer G r L) :
-    (ofLayer L hL).toCircuit = L := by
-  simp only [toCircuit, ofLayer, List.flatten_cons, List.flatten_nil, List.append_nil]
-
-/-- Sequential composition of two layered local circuits (`C₁` followed by `C₂`). -/
-@[expose] def append (C₁ C₂ : LayeredLocalCircuit G r) : LayeredLocalCircuit G r where
-  layers := C₁.layers ++ C₂.layers
-  valid := fun L hL => by
-    rcases List.mem_append.mp hL with h | h
-    · exact C₁.valid L h
-    · exact C₂.valid L h
-
-@[simp] theorem depth_append (C₁ C₂ : LayeredLocalCircuit G r) :
-    (C₁.append C₂).depth = C₁.depth + C₂.depth :=
-  List.length_append
-
-theorem toCircuit_append (C₁ C₂ : LayeredLocalCircuit G r) :
-    (C₁.append C₂).toCircuit = C₁.toCircuit ++ C₂.toCircuit :=
-  List.flatten_append
-
-theorem matrix_append (C₁ C₂ : LayeredLocalCircuit G r) :
-    (C₁.append C₂).toCircuit.matrix = C₂.toCircuit.matrix * C₁.toCircuit.matrix := by
-  rw [toCircuit_append, Circuit.matrix_append]
 
 /-- The adjoint-reversed layered local circuit, reversing the layer order and inverting every
 layer so that its unitary equals `(C.toCircuit.matrix)ᴴ` at the same depth. -/
@@ -670,7 +419,7 @@ layer so that its unitary equals `(C.toCircuit.matrix)ᴴ` at the same depth. -/
 @[simp] theorem depth_reverse (C : LayeredLocalCircuit G r) : C.reverse.depth = C.depth := by
   simp only [depth, reverse, List.length_reverse, List.length_map]
 
-theorem toCircuit_reverse (C : LayeredLocalCircuit G r) :
+private theorem toCircuit_reverse (C : LayeredLocalCircuit G r) :
     C.reverse.toCircuit = C.toCircuit.inv := by
   cases C with
   | mk layers valid =>
@@ -709,7 +458,7 @@ variable {n : ℕ}
 
 /-- Partitioning a circuit `L` with pairwise disjoint gate wire sets by any predicate `p` preserves
 its unitary matrix: `matrix L = matrix (L.filter (¬ p ·)) * matrix (L.filter p)`. -/
-theorem circuit_matrix_eq_filter_mul_filter_of_pairwise (L : Circuit n)
+private theorem circuit_matrix_eq_filter_mul_filter_of_pairwise (L : Circuit n)
     (hpw : L.Pairwise fun g₁ g₂ => Disjoint g₁.wireSet g₂.wireSet)
     (p : PlacedGate n → Prop) [DecidablePred p] :
     Circuit.matrix L =
@@ -959,7 +708,7 @@ structure DistancePreservingExt {n : ℕ} (G : SimpleGraph (Fin n)) (N : ℕ) wh
 
 /-- Adjacency relation on `Fin (n + m)` obtained by attaching `m` ancilla qubits so that each
 ancilla `k : Fin m` is adjacent solely to its host system qubit `host k : Fin n`. -/
-@[expose] def localAncillaAdj {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+private def localAncillaAdj {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     (host : Fin m → Fin n) (x y : Fin (n + m)) : Prop :=
   match finSumFinEquiv.symm x, finSumFinEquiv.symm y with
   | Sum.inl u, Sum.inl v => G.Adj u v
@@ -968,7 +717,7 @@ ancilla `k : Fin m` is adjacent solely to its host system qubit `host k : Fin n`
   | Sum.inr _, Sum.inr _ => False
 
 /-- The extended interaction graph on `Fin (n + m)` with `m` ancillas attached to their hosts. -/
-@[expose] def localAncillaGraph {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+private def localAncillaGraph {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     (host : Fin m → Fin n) : SimpleGraph (Fin (n + m)) where
   Adj := localAncillaAdj G m host
   symm := ⟨fun x y h => by
@@ -985,21 +734,14 @@ ancilla `k : Fin m` is adjacent solely to its host system qubit `host k : Fin n`
 
 /-- Projection `Fin (n + m) → Fin n` sending each system qubit to itself and each ancilla to its
 host site. -/
-@[expose] def localAncillaProj {n m : ℕ} (host : Fin m → Fin n) (x : Fin (n + m)) : Fin n :=
+private def localAncillaProj {n m : ℕ} (host : Fin m → Fin n) (x : Fin (n + m)) : Fin n :=
   match finSumFinEquiv.symm x with
   | Sum.inl u => u
   | Sum.inr k => host k
 
-@[simp] theorem localAncillaProj_castAdd {n m : ℕ} (host : Fin m → Fin n) (u : Fin n) :
+private theorem localAncillaProj_castAdd {n m : ℕ} (host : Fin m → Fin n) (u : Fin n) :
     localAncillaProj host (Fin.castAdd m u) = u := by
   have h : finSumFinEquiv.symm (Fin.castAdd m u) = Sum.inl u := by
-    rw [Equiv.symm_apply_eq]
-    rfl
-  simp only [localAncillaProj, h]
-
-@[simp] theorem localAncillaProj_natAdd {n m : ℕ} (host : Fin m → Fin n) (k : Fin m) :
-    localAncillaProj host (Fin.natAdd n k) = host k := by
-  have h : finSumFinEquiv.symm (Fin.natAdd n k) = Sum.inr k := by
     rw [Equiv.symm_apply_eq]
     rfl
   simp only [localAncillaProj, h]
@@ -1033,7 +775,7 @@ private theorem localAncillaGraph_exists_proj_walk {n : ℕ} {G : SimpleGraph (F
       simp only [SimpleGraph.Walk.length_copy, SimpleGraph.Walk.length_cons]
       omega
 
-theorem localAncillaGraph_edist_proj_le {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+private theorem localAncillaGraph_edist_proj_le {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     (host : Fin m → Fin n) (x y : Fin (n + m)) :
     G.edist (localAncillaProj host x) (localAncillaProj host y) ≤
       (localAncillaGraph G m host).edist x y := by
@@ -1049,7 +791,7 @@ theorem localAncillaGraph_edist_proj_le {n : ℕ} (G : SimpleGraph (Fin n)) (m :
 
 /-- Explicit distance-preserving extension attaching `m` local ancillas to specified host sites
 `host : Fin m → Fin n`. -/
-@[expose] def localAncillaExt {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+def localAncillaExt {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     (host : Fin m → Fin n) : DistancePreservingExt G (n + m) where
   graph := localAncillaGraph G m host
   emb := Fin.castAddEmb m
@@ -1057,21 +799,8 @@ theorem localAncillaGraph_edist_proj_le {n : ℕ} (G : SimpleGraph (Fin n)) (m :
     have h := localAncillaGraph_edist_proj_le G m host (Fin.castAdd m u) (Fin.castAdd m v)
     simpa only [localAncillaProj_castAdd, Fin.castAddEmb_apply] using h
 
-/-- Every attached local ancilla `Fin.natAdd n k` is adjacent to its host qubit
-`Fin.castAdd m (host k)` in `localAncillaExt G m host`. -/
-theorem localAncillaExt_adj_host {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
-    (host : Fin m → Fin n) (k : Fin m) :
-    (localAncillaExt G m host).graph.Adj (Fin.castAdd m (host k)) (Fin.natAdd n k) := by
-  change localAncillaAdj G m host (Fin.castAdd m (host k)) (Fin.natAdd n k)
-  unfold localAncillaAdj
-  have h1 : finSumFinEquiv.symm (Fin.castAdd m (host k)) = Sum.inl (host k) := by
-    rw [Equiv.symm_apply_eq]; rfl
-  have h2 : finSumFinEquiv.symm (Fin.natAdd n k) = Sum.inr k := by
-    rw [Equiv.symm_apply_eq]; rfl
-  simp only [h1, h2]
-
 /-- System edges embed into `localAncillaExt G m host`. -/
-theorem localAncillaExt_adj_castAdd {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+private theorem localAncillaExt_adj_castAdd {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     (host : Fin m → Fin n) {u v : Fin n} (h : G.Adj u v) :
     (localAncillaExt G m host).graph.Adj (Fin.castAdd m u) (Fin.castAdd m v) := by
   change localAncillaAdj G m host (Fin.castAdd m u) (Fin.castAdd m v)
@@ -1112,93 +841,6 @@ extension `ext`, acting as `A` on `ext.emb` and as the identity off `ext.emb`. -
     (y x : Fin N → Bool) :
     liftToExt ext A y x = if AgreeOff ext.emb y x then A (y ∘ ext.emb) (x ∘ ext.emb) else 0 :=
   rfl
-
-@[simp] theorem liftToExt_zero {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) :
-    liftToExt ext (0 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 0 := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.zero_apply, ite_self]
-
-@[simp] theorem liftToExt_one {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) :
-    liftToExt ext (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 1 := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.one_apply]
-  by_cases hyx : y = x
-  · subst hyx
-    simp only [AgreeOff.refl, ↓reduceIte]
-  · rw [ite_eq_right hyx]
-    split_ifs with h h'
-    · exact absurd ((glue_comp_of_agreeOff h).symm.trans
-        (h' ▸ glue_comp_of_agreeOff (.refl ext.emb x))) hyx
-    · rfl
-    · rfl
-
-theorem liftToExt_add {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    liftToExt ext (A + B) = liftToExt ext A + liftToExt ext B := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.add_apply]
-  split_ifs <;> simp
-
-theorem liftToExt_sub {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    liftToExt ext (A - B) = liftToExt ext A - liftToExt ext B := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.sub_apply]
-  split_ifs <;> simp
-
-theorem liftToExt_smul {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) (c : ℂ) (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    liftToExt ext (c • A) = c • liftToExt ext A := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.smul_apply, smul_eq_mul]
-  split_ifs <;> simp
-
-theorem liftToExt_conjTranspose {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) (A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    (liftToExt ext A)ᴴ = liftToExt ext Aᴴ := by
-  ext y x
-  simp only [conjTranspose_apply, liftToExt_apply]
-  split_ifs with h1 h2 h2
-  · rfl
-  · exact absurd h1.symm h2
-  · exact absurd h2.symm h1
-  · exact star_zero _
-
-theorem liftToExt_mul {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) (A B : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) :
-    liftToExt ext (A * B) = liftToExt ext A * liftToExt ext B := by
-  ext y x
-  simp only [liftToExt_apply, Matrix.mul_apply, ite_mul, zero_mul, mul_ite, mul_zero]
-  split_ifs with hyx
-  · have hiff (z : Fin N → Bool) : AgreeOff ext.emb y z ↔ AgreeOff ext.emb z x :=
-      ⟨fun h => h.symm.trans hyx, fun h => hyx.trans h.symm⟩
-    simp only [hiff, ← ite_and, and_self]
-    exact (sum_agreeOff_comp ext.emb x fun w => A (y ∘ ext.emb) w * B w (x ∘ ext.emb)).symm
-  · symm
-    refine Finset.sum_eq_zero fun z _ => ?_
-    split_ifs with h1 h2
-    · exact absurd (h2.trans h1) hyx
-    · rfl
-    · rfl
-
-theorem liftToExt_mem_unitaryGroup {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) {A : Matrix (Fin n → Bool) (Fin n → Bool) ℂ}
-    (hA : A ∈ unitaryGroup (Fin n → Bool) ℂ) :
-    liftToExt ext A ∈ unitaryGroup (Fin N → Bool) ℂ := by
-  rw [mem_unitaryGroup_iff, star_eq_conjTranspose, liftToExt_conjTranspose, ← liftToExt_mul]
-  have hAA : A * Aᴴ = 1 := by
-    simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff.mp hA
-  rw [hAA, liftToExt_one]
-
-/-- Lifting the unitary matrix of a system circuit `C` agrees with `Circuit.mapWires ext.emb C`. -/
-theorem liftToExt_circuit_matrix {n N : ℕ} {G : SimpleGraph (Fin n)}
-    (ext : DistancePreservingExt G N) (C : Circuit n) :
-    liftToExt ext (Circuit.matrix C : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) =
-      (Circuit.matrix (C.mapWires ext.emb) : Matrix (Fin N → Bool) (Fin N → Bool) ℂ) := by
-  ext y x
-  exact (Circuit.matrix_mapWires ext.emb C y x).symm
 
 /-- Lifting an operator supported on `S ⊆ Fin n` yields an operator supported on `S.map ext.emb`. -/
 theorem liftToExt_qubitSupportedOn {n N : ℕ} {G : SimpleGraph (Fin n)}

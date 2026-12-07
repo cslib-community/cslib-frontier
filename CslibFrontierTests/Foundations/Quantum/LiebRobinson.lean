@@ -22,7 +22,7 @@ public section
 
 namespace CslibFrontierTests.Foundations.Quantum.LiebRobinson
 
-open Matrix Finset Cslib.Quantum Cslib.Quantum.ErrorCorrection
+open Matrix Finset SimpleGraph Cslib.Quantum Cslib.Quantum.ErrorCorrection
 open scoped Matrix.Norms.L2Operator
 
 /-- The 3-vertex path graph `0 - 1 - 2`. -/

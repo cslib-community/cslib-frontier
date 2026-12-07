@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Foundations.Quantum.LocalSupport
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -64,12 +65,12 @@ the asymmetric Quantum Lovász Local Lemma (`quantum_lll_asymmetric`), from whic
   relative dimension of a lifted subspace.
 * `Cslib.Quantum.codeSubspace_liftOp`: `codeSubspace (liftOp S P_loc)` equals
   `liftSubspace S (LinearMap.range P_loc.mulVecLin)`.
-* `Cslib.Quantum.liftOp_mul_comm_of_disjoint`, `Cslib.Quantum.trace_liftOp_mul_of_disjoint`,
-  `Cslib.Quantum.relDim_liftSubspace_inf_of_disjoint`: disjoint-support commutativity, trace
-  factorization, and subspace intersection factorization.
+* `Cslib.Quantum.trace_liftOp_mul_of_disjoint`,
+  `Cslib.Quantum.relDim_liftSubspace_inf_of_disjoint`: disjoint-support trace factorization and
+  subspace intersection factorization.
 * `Cslib.Quantum.quantum_lll_inductive`: division-free inductive relative-dimension lower bound.
 * `Cslib.Quantum.quantum_lll_asymmetric`: the asymmetric Quantum Lovász Local Lemma
-  ([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012], Theorem 1.2).
+  ([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012]).
 * `Cslib.Quantum.quantum_lll_symmetric_kQSAT`: symmetric criterion `e · p · (d + 1) ≤ 1`
   (covering both `d = 0` and `1 ≤ d`).
 * `Cslib.Quantum.quantum_lll_symmetric_rational`: rational symmetric criterion `4 · p · d ≤ 1`.
@@ -133,17 +134,6 @@ theorem relDim_pos_iff (hq : 1 ≤ q)
   have hqpos : (0 : ℝ) < (q : ℝ) ^ n :=
     pow_pos (by exact_mod_cast Nat.lt_of_lt_of_le Nat.zero_lt_one hq) n
   rw [relDim_eq, div_pos_iff_of_pos_right hqpos, Nat.cast_pos]
-
-/-- **Subspace modular law** in natural-number dimension form: for finite-dimensional subspaces
-`X, Y ≤ Z`, `finrank Y - finrank (X ⊓ Y) ≤ finrank Z - finrank X`. -/
-theorem finrank_sub_finrank_inf_le {E : Type*} [AddCommGroup E] [Module ℂ E]
-    [FiniteDimensional ℂ E] {X Y Z : Submodule ℂ E} (hXZ : X ≤ Z) (hYZ : Y ≤ Z) :
-    Module.finrank ℂ Y - Module.finrank ℂ ↥(X ⊓ Y) ≤
-      Module.finrank ℂ Z - Module.finrank ℂ X := by
-  have hmod := Submodule.finrank_sup_add_finrank_inf_eq X Y
-  have hsup : Module.finrank ℂ ↥(X ⊔ Y) ≤ Module.finrank ℂ Z :=
-    Submodule.finrank_mono (sup_le hXZ hYZ)
-  omega
 
 /-- **Subspace modular law** in relative-dimension form: for `X, Y ≤ Z`,
 `relDim Y - relDim (X ⊓ Y) ≤ relDim Z - relDim X`. -/
@@ -572,99 +562,6 @@ private def triEquiv {S T : Finset (Fin n)} (hST : Disjoint S T) :
       have hiT : i.val ∉ T := fun h => hnotU (Finset.mem_union_right S h)
       simp only [combineTri, hiS, hiT, dite_false]
 
-/-- Explicit matrix entries of the product `liftOp S A * liftOp T B` on disjoint supports `S, T`. -/
-theorem liftOp_mul_apply_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
-    (A : Matrix (S → Fin q) (S → Fin q) ℂ) (B : Matrix (T → Fin q) (T → Fin q) ℂ)
-    (x y : QuditConfig n q) :
-    (liftOp S A * liftOp T B) x y =
-      if ∀ i, i ∉ S ∪ T → x i = y i then
-        A (fun i => x i.val) (fun i => y i.val) * B (fun i => x i.val) (fun i => y i.val)
-      else 0 := by
-  rw [Matrix.mul_apply]
-  by_cases hout : ∀ i, i ∉ S ∪ T → x i = y i
-  · split_ifs
-    let z₀ : QuditConfig n q := fun i => if i ∈ S then y i else x i
-    rw [Finset.sum_eq_single z₀]
-    · have hS : ∀ i, i ∉ S → x i = z₀ i := fun i hi => by simp only [z₀, hi, ite_false]
-      have hT : ∀ i, i ∉ T → z₀ i = y i := by
-        intro i hiT
-        by_cases hiS : i ∈ S
-        · simp only [z₀, hiS, ite_true]
-        · have hiU : i ∉ S ∪ T := by simp only [Finset.mem_union, not_or]; exact ⟨hiS, hiT⟩
-          simp only [z₀, hiS, ite_false, hout i hiU]
-      have hzS : (fun i : S => z₀ i.val) = fun i : S => y i.val := by
-        funext i; simp only [z₀, i.property, ite_true]
-      have hzT : (fun i : T => z₀ i.val) = fun i : T => x i.val := by
-        funext i
-        have hiS : i.val ∉ S := Finset.disjoint_right.mp hST i.property
-        simp only [z₀, hiS, ite_false]
-      rw [liftOp_apply, liftOp_apply]
-      split_ifs
-      rw [hzS, hzT]
-    · intro z _ hzz₀
-      by_cases hS : ∀ i, i ∉ S → x i = z i
-      · have hT : ¬ ∀ i, i ∉ T → z i = y i := by
-          intro hT
-          apply hzz₀
-          funext i
-          by_cases hiS : i ∈ S
-          · have hiT : i ∉ T := Finset.disjoint_left.mp hST hiS
-            simp only [z₀, hiS, ite_true, hT i hiT]
-          · simp only [z₀, hiS, ite_false, (hS i hiS).symm]
-        simp only [liftOp_apply, hT, ite_false, mul_zero]
-      · simp only [liftOp_apply, hS, ite_false, zero_mul]
-    · intro hz₀
-      exact absurd (Finset.mem_univ z₀) hz₀
-  · simp only [hout, ite_false]
-    refine Finset.sum_eq_zero fun z _ => ?_
-    by_cases hS : ∀ i, i ∉ S → x i = z i
-    · have hT : ¬ ∀ i, i ∉ T → z i = y i := by
-        intro hT
-        apply hout
-        intro i hiU
-        have hiS : i ∉ S := fun h => hiU (Finset.mem_union_left T h)
-        have hiT : i ∉ T := fun h => hiU (Finset.mem_union_right S h)
-        exact (hS i hiS).trans (hT i hiT)
-      simp only [liftOp_apply, hT, ite_false, mul_zero]
-    · simp only [liftOp_apply, hS, ite_false, zero_mul]
-
-/-- Operators lifted from disjoint subsystems commute. -/
-theorem liftOp_mul_comm_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
-    (A : Matrix (S → Fin q) (S → Fin q) ℂ) (B : Matrix (T → Fin q) (T → Fin q) ℂ) :
-    liftOp S A * liftOp T B = liftOp T B * liftOp S A := by
-  ext x y
-  rw [liftOp_mul_apply_of_disjoint hST, liftOp_mul_apply_of_disjoint hST.symm,
-    Finset.union_comm T S, mul_comm]
-
-/-- Trace of a lifted operator: `Tr(liftOp S A) = Tr(A) * q ^ (n - S.card)`. -/
-theorem trace_liftOp (S : Finset (Fin n)) (A : Matrix (S → Fin q) (S → Fin q) ℂ) :
-    (liftOp S A).trace = A.trace * (q : ℂ) ^ (n - S.card) := by
-  rw [Matrix.trace, Matrix.trace]
-  rw [← Fintype.sum_equiv (splitEquiv S).symm _ _ fun _ => rfl, Fintype.sum_prod_type]
-  have hterm : ∀ (u : S → Fin q) (w : (Sᶜ : Finset (Fin n)) → Fin q),
-      Matrix.diag (liftOp S A) ((splitEquiv S).symm (u, w)) = Matrix.diag A u := by
-    intro u w
-    change liftOp S A (combineSplit S u w) (combineSplit S u w) = A u u
-    rw [liftOp_apply]
-    have h1 : (fun i : S => combineSplit S u w i.val) = u := by
-      funext i; simp only [combineSplit, i.property, dite_true]
-    simp only [implies_true, ite_true, h1]
-  simp_rw [hterm]
-  rw [Finset.sum_mul]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm, Fintype.card_fun,
-    Fintype.card_fin, Fintype.card_coe, Finset.card_compl, Fintype.card_fin, Nat.cast_pow]
-
-/-- Exact code dimension of a lifted orthogonal projector:
-`codeDim (liftOp S P) = q ^ (n - S.card) * codeDim P`. -/
-theorem codeDim_liftOp (S : Finset (Fin n))
-    {P : Matrix (S → Fin q) (S → Fin q) ℂ} (hP : IsCodeProjector P) :
-    codeDim (liftOp S P) = q ^ (n - S.card) * codeDim P := by
-  have hcast : (codeDim (liftOp S P) : ℂ) = ((q ^ (n - S.card) * codeDim P : ℕ) : ℂ) := by
-    rw [← (isCodeProjector_liftOp S hP).trace_eq_codeDim, trace_liftOp, hP.trace_eq_codeDim,
-      Nat.cast_mul, Nat.cast_pow, mul_comm]
-  exact Nat.cast_injective hcast
-
 /-- Trace factorization on disjoint supports:
 `Tr(liftOp S A * liftOp T B) = Tr(A) * Tr(B) * q ^ (n - S.card - T.card)`. -/
 theorem trace_liftOp_mul_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
@@ -700,28 +597,6 @@ theorem trace_liftOp_mul_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
       Finset.card_union_of_disjoint hST, Nat.sub_add_eq, Nat.cast_pow]
   simp_rw [hinner]
   rw [← Finset.sum_mul, ← Finset.sum_mul]
-
-/-- Normalized trace factorization on disjoint supports:
-`Tr(liftOp S A * liftOp T B) = Tr(liftOp S A) * Tr(liftOp T B) / q^n`. -/
-theorem trace_liftOp_mul_of_disjoint_div (hq : 1 ≤ q) {S T : Finset (Fin n)} (hST : Disjoint S T)
-    (A : Matrix (S → Fin q) (S → Fin q) ℂ) (B : Matrix (T → Fin q) (T → Fin q) ℂ) :
-    (liftOp S A * liftOp T B).trace =
-      (liftOp S A).trace * (liftOp T B).trace / (q : ℂ) ^ n := by
-  have hqne : ((q : ℂ) ^ n) ≠ 0 := by
-    have hq0 : (q : ℂ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt (Nat.lt_of_lt_of_le Nat.zero_lt_one hq)
-    exact pow_ne_zero n hq0
-  have hcard : S.card + T.card ≤ n := by
-    rw [← Finset.card_union_of_disjoint hST]
-    simpa only [Fintype.card_fin] using Finset.card_le_univ (S ∪ T)
-  have hexp : (n - S.card) + (n - T.card) = (n - S.card - T.card) + n := by omega
-  rw [trace_liftOp_mul_of_disjoint hST, trace_liftOp, trace_liftOp]
-  apply eq_div_of_mul_eq hqne
-  calc A.trace * B.trace * (q : ℂ) ^ (n - S.card - T.card) * (q : ℂ) ^ n
-      = A.trace * B.trace * ((q : ℂ) ^ (n - S.card - T.card) * (q : ℂ) ^ n) := by ring
-    _ = A.trace * B.trace * (q : ℂ) ^ ((n - S.card - T.card) + n) := by rw [pow_add]
-    _ = A.trace * B.trace * (q : ℂ) ^ ((n - S.card) + (n - T.card)) := by rw [hexp]
-    _ = A.trace * B.trace * ((q : ℂ) ^ (n - S.card) * (q : ℂ) ^ (n - T.card)) := by rw [pow_add]
-    _ = (A.trace * (q : ℂ) ^ (n - S.card)) * (B.trace * (q : ℂ) ^ (n - T.card)) := by ring
 
 /-- The bipartite tensor subspace of functions `M : α × β → ℂ` whose columns lie in `W₁` and
 whose rows lie in `W₂`. -/
@@ -1020,14 +895,6 @@ theorem mem_conflictNeighbors_iff (inst : QuantumSATInstance n q m) (i j : Fin m
     j ∈ inst.conflictNeighbors i ↔ j ≠ i ∧ ¬ Disjoint (inst.supp i) (inst.supp j) := by
   simp only [conflictNeighbors, Finset.mem_filter, Finset.mem_univ, true_and]
 
-theorem disjoint_supp_of_not_mem_conflictNeighbors (inst : QuantumSATInstance n q m)
-    {i j : Fin m} (hne : j ≠ i) (hnot : j ∉ inst.conflictNeighbors i) :
-    Disjoint (inst.supp i) (inst.supp j) := by
-  by_contra h
-  apply hnot
-  simp only [conflictNeighbors, Finset.mem_filter, Finset.mem_univ, true_and]
-  exact ⟨hne, h⟩
-
 end QuantumSATInstance
 
 variable {n q m : ℕ}
@@ -1055,8 +922,7 @@ private theorem prod_le_prod_of_subset_of_mem_Icc {ι : Type*}
     _ = ∏ j ∈ S, f j := mul_one _
 
 /-- **Division-free AKS12 inductive bound** with respect to any dependency supergraph `Γ` covering
-all overlapping pairs of constraints ([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012],
-Section 2). -/
+all overlapping pairs of constraints ([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012]). -/
 theorem quantum_lll_inductive_of_depGraph (hq : 1 ≤ q) (inst : QuantumSATInstance n q m)
     (Γ : Fin m → Finset (Fin m))
     (hΓ : ∀ i j, j ≠ i → ¬ Disjoint (inst.supp i) (inst.supp j) → j ∈ Γ i)
@@ -1175,7 +1041,7 @@ theorem quantum_lll_inductive (hq : 1 ≤ q) (inst : QuantumSATInstance n q m)
     x hx hcond T i hi
 
 /-- **Asymmetric Quantum Lovász Local Lemma** for an arbitrary dependency supergraph `Γ`
-([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012], Theorem 1.2). -/
+([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012]). -/
 theorem quantum_lll_asymmetric_of_depGraph (hq : 1 ≤ q) (inst : QuantumSATInstance n q m)
     (Γ : Fin m → Finset (Fin m))
     (hΓ : ∀ i j, j ≠ i → ¬ Disjoint (inst.supp i) (inst.supp j) → j ∈ Γ i)
@@ -1217,7 +1083,7 @@ theorem quantum_lll_asymmetric_of_depGraph (hq : 1 ≤ q) (inst : QuantumSATInst
   exact ⟨hfin_ge, hfin_pos, (inst.isFrustrationFree_iff_finrank_pos).mpr hfin_pos⟩
 
 /-- **Asymmetric Quantum Lovász Local Lemma**
-([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012], Theorem 1.2): if there exist weights
+([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012]): if there exist weights
 `x : Fin m → [0, 1)` such that `relCodim i ≤ x i * ∏ j ∈ conflictNeighbors i, (1 - x j)` for every
 constraint `i`, then `dim(solutionSubspace) ≥ q^n * ∏ i, (1 - x i) > 0` and the instance is
 frustration-free. -/
@@ -1234,7 +1100,7 @@ theorem quantum_lll_asymmetric (hq : 1 ≤ q) (inst : QuantumSATInstance n q m)
     x hx hcond
 
 /-- **Symmetric Quantum Lovász Local Lemma** (`e · p · (d + 1) ≤ 1`, covering both `d = 0` and
-`1 ≤ d`) ([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012], Corollary 1.3). -/
+`1 ≤ d`) ([Ambainis, Kempe, and Sattath][AmbainisKempeSattath2012]). -/
 theorem quantum_lll_symmetric_kQSAT (hq : 1 ≤ q) (inst : QuantumSATInstance n q m)
     {p : ℝ} {d : ℕ}
     (hp : ∀ i, inst.relCodim i ≤ p)

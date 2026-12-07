@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJac
 import Mathlib.Algebra.Field.Rat
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.Eval
+import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
@@ -210,19 +211,11 @@ private theorem prime_of_totalDegree_eq_one_zmod5 {L : MvPolynomial (Fin 2) (ZMo
     (hL : L.totalDegree = 1) : Prime L := by
   have hL_ne : L ≠ 0 := fun h0 => by rw [h0, totalDegree_zero] at hL; exact zero_ne_one hL
   have hisUnit_iff : ∀ {p : MvPolynomial (Fin 2) (ZMod 5)},
-      p ≠ 0 → (IsUnit p ↔ p.totalDegree = 0) := by
-    intro p hp
-    constructor
-    · rintro ⟨u, rfl⟩
-      have h1 : ((u : MvPolynomial (Fin 2) (ZMod 5)) * ↑u⁻¹).totalDegree = 0 := by
-        rw [Units.mul_inv, totalDegree_one]
-      rw [totalDegree_mul_of_isDomain hp (Units.ne_zero u⁻¹)] at h1
-      omega
-    · intro hd0
-      rw [totalDegree_eq_zero_iff_eq_C] at hd0
-      have hc : p.coeff 0 ≠ 0 := fun h0 => hp (by rw [hd0, h0, map_zero])
-      rw [hd0]
-      exact (IsUnit.mk0 _ hc).map C
+      p ≠ 0 → (IsUnit p ↔ p.totalDegree = 0) := fun {p} hp => by
+    rw [isUnit_iff_totalDegree_of_isReduced]
+    exact ⟨And.right, fun hdeg =>
+      ⟨isUnit_iff_ne_zero.mpr fun h0 =>
+        hp (by rw [totalDegree_eq_zero_iff_eq_C.mp hdeg, h0, map_zero]), hdeg⟩⟩
   rw [← UniqueFactorizationMonoid.irreducible_iff_prime]
   refine ⟨fun hu => by rw [hisUnit_iff hL_ne] at hu; omega, fun a b hab => ?_⟩
   have ha : a ≠ 0 := fun hz => hL_ne (by rw [hab, hz, zero_mul])

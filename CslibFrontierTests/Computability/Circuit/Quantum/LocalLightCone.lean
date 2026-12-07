@@ -76,6 +76,7 @@ example (M₀ M₃ : Matrix Bool Bool ℂ) (x : Fin 4 → Bool) :
     depth1PathCircuit.depth = 1 ∧
     depth1PathCircuit.reverse.reverse = depth1PathCircuit ∧
     (Uᴴ * A * U) * B = B * (Uᴴ * A * U) ∧
+    QubitSupportedOn (path4.graphBall {0} (1 * depth1PathCircuit.depth)) (U * A * Uᴴ) ∧
     star (depth1PathCircuit.toCircuit.run x).ofLp ⬝ᵥ
         ((A * B) *ᵥ (depth1PathCircuit.toCircuit.run x).ofLp) =
       (star (depth1PathCircuit.toCircuit.run x).ofLp ⬝ᵥ
@@ -98,6 +99,7 @@ example (M₀ M₃ : Matrix Bool Bool ℂ) (x : Fin 4 → Bool) :
     exact lt_trans (Nat.cast_lt.mpr (by decide : 1 < 2)) (hdist2 u hu v hv)
   exact ⟨rfl, depth1PathCircuit.reverse_reverse,
     layeredLocalCircuit_comm_of_edist_gt depth1PathCircuit hA hB hdist1,
+    layeredLocalCircuit_forward_supportedOn depth1PathCircuit hA,
     layeredLocalCircuit_run_correlator_factorizes depth1PathCircuit x hA hB hdist2,
     localAncillaExt_edist_eq path4 1 (fun _ => 0) 0 3⟩
 

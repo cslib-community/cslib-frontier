@@ -81,7 +81,9 @@ theorem one_sub_binEntropy_div_log_two_le_of_le {p q : ℝ}
     Real.binEntropy_strictAntiOn.antitoneOn hp_mem hq_mem hpq
   exact sub_le_sub_left (div_le_div_of_nonneg_right hanti log_two_pos.le) 1
 
-/-- The capacity factor `1 - h₂(p)` is strictly positive whenever `p > 1 / 2`. -/
+/-- The capacity factor `1 - h₂(p)` is strictly positive whenever `p > 1 / 2` (in particular for
+every success probability `p ∈ (1 / 2, 1]`; outside `[0, 1]` this uses Mathlib's `Real.binEntropy`
+convention, matching `Real.binEntropy_lt_log_two`). -/
 theorem one_sub_binEntropy_div_log_two_pos {p : ℝ} (hp : 1 / 2 < p) :
     0 < 1 - Real.binEntropy p / Real.log 2 := by
   have hlt : Real.binEntropy p < Real.log 2 :=

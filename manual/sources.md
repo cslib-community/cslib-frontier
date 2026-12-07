@@ -5006,6 +5006,14 @@ Andrei A. Markov.
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
 
+<a id="mason1984"></a>
+## mason1984
+
+Richard C. Mason.
+*Diophantine Equations over Function Fields*.
+London Mathematical Society Lecture Note Series 96, Cambridge University Press, 1984 (bibliography key `Mason1984`). https://doi.org/10.1017/CBO9780511752490 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [PositiveCharJacobianAndBMS.lean](../CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/PositiveCharJacobianAndBMS.lean).
+
 <a id="masseyomura1986"></a>
 ## masseyomura1986
 
@@ -6301,6 +6309,15 @@ In [IndivisibleMatching.lean](../CslibFrontier/GameTheory/PredictionMarket/Indiv
 In [BayesianNetworkMarket.lean](../CslibFrontier/GameTheory/PredictionMarket/BayesianNetworkMarket.lean), §26.3 (p. 658) and §26.3.2 (pp. 661–662) formalize the `2 ^ m` complete-market security lower bound (`complete_market_card_ge`), Bayesian network DAG factorizations (`BayesNetDAG`, `BNCPT`, `BNCPT.sum_jointProb_eq_one`, `BNCPT.sum_jointProb_event_eq`), exact `∑ k, 2 ^ |pa(k)| ≤ m * 2 ^ D` compact security counts, CARA Arrow–Debreu equilibrium optimality and Pareto optimality (`caraEqAllocation_paretoOptimal`), operational completeness of moralized family-clique markets (`cara_bnFamily_operationallyComplete`) and moral-DAG conditional markets (`cara_bnCond_operationallyComplete_of_isMoral`), and the 3-node collider sharpness counterexample (`collider_caraEq_notMem_bnCondSpan`).
 In [BooleanAggregation.lean](../CslibFrontier/GameTheory/PredictionMarket/BooleanAggregation.lean), initial common knowledge is taken to be the positive-probability support `priorSupport P = {y | 0 < P y}` so that every conditional expectation on `Sʳ` has strictly positive conditioning mass, and `commonKnowledge f P x r` indexes the common-knowledge set `Sʳ` after `r` rounds of trading so that `Sⁿ = S^∞` and `roundPrice f P Sⁿ x = f x` after at most `n` rounds.
 
+<a id="perron1927"></a>
+## perron1927
+
+Oskar Perron.
+*Algebra I: Die Grundlagen*.
+Göschens Lehrbücherei, Band 8, Walter de Gruyter, Berlin and Leipzig, 1927 (bibliography key `Perron1927`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [PositiveCharJacobianAndBMS.lean](../CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/PositiveCharJacobianAndBMS.lean).
+
 <a id="peterson1981"></a>
 ## peterson1981
 
@@ -7140,6 +7157,14 @@ The publisher's PDF returned HTTP 403 and was not retried, so the paper was not 
 Its numbering (the phase recursion as Theorem 2.1, the cut-of-the-phase lemma as Lemma 3.1) comes from secondary descriptions and is unverified, which is why the Lean docstrings name the results rather than the numbers.
 The 8-vertex example graph in `CslibFrontierTests/StoerWagner.lean` and the trace of the worked example's first phase come from the English Wikipedia article "Stoer–Wagner algorithm", consulted on 2026-11-08, not from the paper's figure.
 A. Frank's note on MA orderings was unreachable (connection failure), and the corresponding section of Schrijver's 2003 monograph was not consulted; neither is cited.
+
+<a id="stothers1981"></a>
+## stothers1981
+
+W. Wilson Stothers.
+"Polynomial identities and Hauptmoduln."
+*The Quarterly Journal of Mathematics* 32(3), 349–370, 1981 (bibliography key `Stothers1981`). https://doi.org/10.1093/qmath/32.3.349 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [PositiveCharJacobianAndBMS.lean](../CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/PositiveCharJacobianAndBMS.lean).
 
 <a id="sudantrevisanvadhan01"></a>
 ## sudantrevisanvadhan01

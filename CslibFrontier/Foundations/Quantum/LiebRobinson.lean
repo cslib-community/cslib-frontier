@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
-public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GraphBall
+public import CslibFrontier.Foundations.Quantum.LocalSupport
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Normed.Algebra.Exponential
@@ -50,8 +50,6 @@ The differential estimates are proved directly from elementary real-analysis com
 
 ## Main definitions
 
-* `Cslib.Quantum.graphBall`, `Cslib.Quantum.setEdist`: closed `ℓ`-balls and set extended
-  distances in a finite simple graph.
 * `Cslib.Quantum.commutator`: matrix commutator `[A, B] = A * B - B * A`.
 * `Cslib.Quantum.unitaryEvol`, `Cslib.Quantum.heisenbergEvol`: continuous-time unitary evolution
   `e^{-i t H}` and Heisenberg evolution `e^{i t H} A e^{-i t H}` on `QuditOp n q`.
@@ -62,7 +60,6 @@ The differential estimates are proved directly from elementary real-analysis com
 
 ## Main results
 
-* `Cslib.Quantum.isSupportedOn_comm_of_disjoint`: operators with disjoint supports commute.
 * `Cslib.Quantum.heisenbergEvol_isSupportedOn`: local Hamiltonians preserve operator support.
 * `Cslib.Quantum.hasDerivAt_heisenbergEvol`: Heisenberg equation `d/dt τ_t(A) = i [H, τ_t(A)]`.
 * `Cslib.Quantum.vector_norm_le_of_deriv_le`: finite-dimensional differential comparison lemma.
@@ -87,176 +84,10 @@ public section
 
 namespace Cslib.Quantum
 
-open Matrix Finset Cslib.Quantum.ErrorCorrection
+open Matrix Finset SimpleGraph Cslib.Quantum.ErrorCorrection
 open scoped Matrix.Norms.L2Operator
 
-/-! ### Graph geometry -/
-
-section GraphGeometry
-
-variable {n : ℕ}
-
-/-- The closed graph ball of radius `ℓ` around a vertex set `S` in `G`: all vertices at extended
-graph distance at most `ℓ` from some vertex in `S`. -/
-@[expose] noncomputable def graphBall (G : SimpleGraph (Fin n)) (S : Finset (Fin n)) (ℓ : ℕ) :
-    Finset (Fin n) :=
-  open Classical in Finset.univ.filter fun v => ∃ u ∈ S, G.edist u v ≤ ℓ
-
-/-- The extended graph distance between two vertex sets `X, Y ⊆ Fin n`, defined as the infimum of
-`G.edist u v` over `u ∈ X` and `v ∈ Y` (equal to `⊤` if either set is empty or no pair is
-connected). -/
-@[expose] noncomputable def setEdist (G : SimpleGraph (Fin n)) (X Y : Finset (Fin n)) : ℕ∞ :=
-  (X ×ˢ Y).inf (fun p => G.edist p.fst p.snd)
-
-theorem mem_graphBall_iff (G : SimpleGraph (Fin n)) (S : Finset (Fin n)) (ℓ : ℕ) (v : Fin n) :
-    v ∈ graphBall G S ℓ ↔ ∃ u ∈ S, G.edist u v ≤ ℓ := by
-  classical
-  simp only [graphBall, Finset.mem_filter, Finset.mem_univ, true_and]
-
-theorem subset_graphBall (G : SimpleGraph (Fin n)) (S : Finset (Fin n)) (ℓ : ℕ) :
-    S ⊆ graphBall G S ℓ := by
-  intro v hv
-  rw [mem_graphBall_iff]
-  exact ⟨v, hv, by rw [G.edist_self]; exact bot_le⟩
-
-theorem graphBall_zero (G : SimpleGraph (Fin n)) (S : Finset (Fin n)) :
-    graphBall G S 0 = S := by
-  ext v
-  rw [mem_graphBall_iff]
-  constructor
-  · rintro ⟨u, hu, hle⟩
-    have h0 : G.edist u v = 0 := le_antisymm (by simpa only [Nat.cast_zero] using hle) bot_le
-    rw [G.edist_eq_zero_iff.mp h0] at hu
-    exact hu
-  · intro hv
-    exact ⟨v, hv, by rw [G.edist_self]; exact bot_le⟩
-
-theorem graphBall_mono (G : SimpleGraph (Fin n)) {S T : Finset (Fin n)} (hST : S ⊆ T)
-    {a b : ℕ} (hab : a ≤ b) :
-    graphBall G S a ⊆ graphBall G T b := by
-  intro v hv
-  rw [mem_graphBall_iff] at hv ⊢
-  obtain ⟨u, hu, hle⟩ := hv
-  exact ⟨u, hST hu, hle.trans (Nat.cast_le.mpr hab)⟩
-
-theorem graphBall_graphBall_subset (G : SimpleGraph (Fin n)) (S : Finset (Fin n)) (a b : ℕ) :
-    graphBall G (graphBall G S a) b ⊆ graphBall G S (a + b) := by
-  intro v hv
-  rw [mem_graphBall_iff] at hv ⊢
-  obtain ⟨w, hw, hwv⟩ := hv
-  rw [mem_graphBall_iff] at hw
-  obtain ⟨u, hu, huw⟩ := hw
-  refine ⟨u, hu, ?_⟩
-  calc G.edist u v ≤ G.edist u w + G.edist w v := G.edist_triangle
-    _ ≤ (a : ℕ∞) + (b : ℕ∞) := add_le_add huw hwv
-    _ = ((a + b : ℕ) : ℕ∞) := by rw [Nat.cast_add]
-
-theorem le_setEdist_iff (G : SimpleGraph (Fin n)) (X Y : Finset (Fin n)) (d : ℕ∞) :
-    d ≤ setEdist G X Y ↔ ∀ u ∈ X, ∀ v ∈ Y, d ≤ G.edist u v := by
-  simp only [setEdist, Finset.le_inf_iff, Finset.mem_product, Prod.forall]
-  exact ⟨fun h u hu v hv => h u v ⟨hu, hv⟩, fun h u v ⟨hu, hv⟩ => h u hu v hv⟩
-
-theorem lt_setEdist_iff (G : SimpleGraph (Fin n)) (X Y : Finset (Fin n)) (d : ℕ) :
-    (d : ℕ∞) < setEdist G X Y ↔ ∀ u ∈ X, ∀ v ∈ Y, (d : ℕ∞) < G.edist u v := by
-  rw [setEdist, Finset.lt_inf_iff (ENat.natCast_lt_top d)]
-  simp only [Finset.mem_product, Prod.forall]
-  exact ⟨fun h u hu v hv => h u v ⟨hu, hv⟩, fun h u v ⟨hu, hv⟩ => h u hu v hv⟩
-
-theorem setEdist_comm (G : SimpleGraph (Fin n)) (X Y : Finset (Fin n)) :
-    setEdist G X Y = setEdist G Y X := by
-  refine le_antisymm ?_ ?_
-  · rw [le_setEdist_iff]
-    intro v hv u hu
-    rw [G.edist_comm]
-    exact (le_setEdist_iff G X Y (setEdist G X Y)).mp le_rfl u hu v hv
-  · rw [le_setEdist_iff]
-    intro u hu v hv
-    rw [G.edist_comm]
-    exact (le_setEdist_iff G Y X (setEdist G Y X)).mp le_rfl v hv u hu
-
-theorem setEdist_le_of_mem (G : SimpleGraph (Fin n)) {X Y : Finset (Fin n)} {u v : Fin n}
-    (hu : u ∈ X) (hv : v ∈ Y) :
-    setEdist G X Y ≤ G.edist u v :=
-  (le_setEdist_iff G X Y (setEdist G X Y)).mp le_rfl u hu v hv
-
-/-- If a vertex set `Y` of diameter at most `r` is not contained in the closed `ℓ`-ball around `X`,
-then every point of `Y` is at extended graph distance at least `ℓ - r` from `X`. -/
-theorem le_setEdist_of_not_subset_graphBall (G : SimpleGraph (Fin n)) {X Y : Finset (Fin n)}
-    {ℓ r : ℕ} (hnot : ¬ Y ⊆ graphBall G X ℓ) (hdiam : ∀ u ∈ Y, ∀ v ∈ Y, G.edist u v ≤ r) :
-    ((ℓ - r : ℕ) : ℕ∞) ≤ setEdist G X Y := by
-  obtain ⟨v_out, hv_mem, hv_notB⟩ := Finset.not_subset.mp hnot
-  refine (le_setEdist_iff G X Y _).mpr fun x hx w hw => ?_
-  rcases lt_or_ge ℓ r with hrℓ | hrℓ
-  · simp [Nat.sub_eq_zero_of_le hrℓ.le]
-  · have hgt : (ℓ : ℕ∞) < G.edist x v_out := lt_of_not_ge fun hle =>
-      hv_notB ((mem_graphBall_iff G X ℓ v_out).mpr ⟨x, hx, hle⟩)
-    have hlt' := hgt.trans_le <|
-      G.edist_triangle.trans (add_le_add le_rfl (hdiam w hw v_out hv_mem))
-    cases hxw : G.edist x w with
-    | top => exact le_top
-    | coe m =>
-      rw [hxw] at hlt'
-      have hm : ℓ < m + r := by exact_mod_cast hlt'
-      exact_mod_cast (by omega : ℓ - r ≤ m)
-
-theorem setEdist_eq_zero_of_not_disjoint (G : SimpleGraph (Fin n)) {X Y : Finset (Fin n)}
-    (h : ¬ Disjoint X Y) :
-    setEdist G X Y = 0 := by
-  rw [Finset.not_disjoint_iff] at h
-  obtain ⟨u, huX, huY⟩ := h
-  refine le_antisymm ?_ bot_le
-  calc setEdist G X Y ≤ G.edist u u := setEdist_le_of_mem G huX huY
-    _ = 0 := G.edist_self
-
-theorem disjoint_of_zero_lt_setEdist (G : SimpleGraph (Fin n)) {X Y : Finset (Fin n)}
-    (h : 0 < setEdist G X Y) :
-    Disjoint X Y := by
-  by_contra hnd
-  rw [setEdist_eq_zero_of_not_disjoint G hnd] at h
-  exact lt_irrefl _ h
-
-/-- If the graph distance between `X` and `Y` strictly exceeds `a + b`, then the closed `a`-ball
-around `X` and closed `b`-ball around `Y` are disjoint. -/
-theorem disjoint_graphBall_of_lt_setEdist (G : SimpleGraph (Fin n)) {X Y : Finset (Fin n)}
-    {a b : ℕ} (h : ((a + b : ℕ) : ℕ∞) < setEdist G X Y) :
-    Disjoint (graphBall G X a) (graphBall G Y b) := by
-  rw [Finset.disjoint_left]
-  intro w hwX hwY
-  rw [mem_graphBall_iff] at hwX hwY
-  obtain ⟨u, hu, huw⟩ := hwX
-  obtain ⟨v, hv, hvw⟩ := hwY
-  have hlt : ((a + b : ℕ) : ℕ∞) < G.edist u v := (lt_setEdist_iff G X Y (a + b)).mp h u hu v hv
-  have hle : G.edist u v ≤ ((a + b : ℕ) : ℕ∞) := by
-    calc G.edist u v ≤ G.edist u w + G.edist w v := G.edist_triangle
-      _ = G.edist u w + G.edist v w := by rw [G.edist_comm (u := w) (v := v)]
-      _ ≤ (a : ℕ∞) + (b : ℕ∞) := add_le_add huw hvw
-      _ = ((a + b : ℕ) : ℕ∞) := by rw [Nat.cast_add]
-  exact not_lt_of_ge hle hlt
-
-/-- In a graph of maximum degree at most `Δ`, the closed `ℓ`-ball around `S` has at most
-`|S| * (Δ + 1) ^ ℓ` vertices. -/
-theorem card_graphBall_le (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] {Δ : ℕ}
-    (hΔ : ∀ v, G.degree v ≤ Δ) (S : Finset (Fin n)) (ℓ : ℕ) :
-    (graphBall G S ℓ).card ≤ S.card * (Δ + 1) ^ ℓ := by
-  classical
-  have hsub : graphBall G S ℓ ⊆
-      S.biUnion (fun u => Finset.univ.filter (fun v => G.edist u v ≤ ℓ)) := by
-    intro v hv
-    rw [mem_graphBall_iff] at hv
-    obtain ⟨u, hu, hle⟩ := hv
-    exact Finset.mem_biUnion.mpr ⟨u, hu, Finset.mem_filter.mpr ⟨Finset.mem_univ v, hle⟩⟩
-  calc (graphBall G S ℓ).card
-      ≤ (S.biUnion (fun u => Finset.univ.filter (fun v => G.edist u v ≤ ℓ))).card :=
-        Finset.card_le_card hsub
-    _ ≤ ∑ u ∈ S, (Finset.univ.filter (fun v => G.edist u v ≤ ℓ)).card :=
-        Finset.card_biUnion_le
-    _ ≤ ∑ _u ∈ S, (Δ + 1) ^ ℓ :=
-        Finset.sum_le_sum fun u _ => G.card_edist_le_le hΔ u ℓ
-    _ = S.card * (Δ + 1) ^ ℓ := by rw [Finset.sum_const, smul_eq_mul]
-
-end GraphGeometry
-
-/-! ### Operator support, commutators, operator norm, and Heisenberg evolution -/
+/-! ### Commutators, operator norm, and Heisenberg evolution -/
 
 section OperatorSupport
 
@@ -291,133 +122,10 @@ theorem commutator_jacobi {ι : Type*} [Fintype ι] (A B C : Matrix ι ι ℂ) :
   simp only [commutator, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc]
   abel
 
-/-- Explicit entry formula for the product of two `liftOp` operators on disjoint subsets `S` and
-`T` of an `n`-qudit register. -/
-theorem liftOp_mul_liftOp_apply_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
-    (A₀ : Matrix (S → Fin q) (S → Fin q) ℂ) (B₀ : Matrix (T → Fin q) (T → Fin q) ℂ)
-    (x y : QuditConfig n q) :
-    (liftOp S A₀ * liftOp T B₀) x y =
-      if ∀ i, i ∉ S → i ∉ T → x i = y i then
-        A₀ (fun i => x i.val) (fun i => y i.val) * B₀ (fun i => x i.val) (fun i => y i.val)
-      else 0 := by
-  simp only [Matrix.mul_apply, liftOp_apply]
-  by_cases hout : ∀ i, i ∉ S → i ∉ T → x i = y i
-  · rw [ite_eq_left hout]
-    let z₀ : QuditConfig n q := fun i => if i ∈ S then y i else x i
-    have hzero : ∀ z ∈ Finset.univ, z ≠ z₀ →
-        (if ∀ i, i ∉ S → x i = z i then A₀ (fun i => x i.val) (fun i => z i.val) else 0) *
-        (if ∀ i, i ∉ T → z i = y i then B₀ (fun i => z i.val) (fun i => y i.val) else 0) = 0 := by
-      intro z _ hne
-      by_cases hS : ∀ i, i ∉ S → x i = z i
-      · have hT : ¬ ∀ i, i ∉ T → z i = y i := by
-          intro hT; apply hne; funext i
-          by_cases hiS : i ∈ S
-          · simp only [z₀, hiS, ite_true]
-            exact hT i (Finset.disjoint_left.mp hST hiS)
-          · simp only [z₀, hiS, ite_false]
-            exact (hS i hiS).symm
-        simp only [hT, ite_false, mul_zero]
-      · simp only [hS, ite_false, zero_mul]
-    rw [Finset.sum_eq_single z₀ hzero (by simp)]
-    have hS : ∀ i, i ∉ S → x i = z₀ i := fun i hi => by simp only [z₀, hi, ite_false]
-    have hT : ∀ i, i ∉ T → z₀ i = y i := fun i hi => by
-      by_cases hiS : i ∈ S
-      · simp only [z₀, hiS, ite_true]
-      · simp only [z₀, hiS, ite_false]; exact hout i hiS hi
-    have hzS : (fun i : S => z₀ i.val) = fun i : S => y i.val := by
-      funext i; simp only [z₀, i.property, ite_true]
-    have hzT : (fun i : T => z₀ i.val) = fun i : T => x i.val := by
-      funext i; simp only [z₀, Finset.disjoint_right.mp hST i.property, ite_false]
-    rw [ite_eq_left hS, ite_eq_left hT, hzS, hzT]
-  · rw [ite_eq_right hout]
-    push Not at hout
-    obtain ⟨i₀, hi₀S, hi₀T, hxy⟩ := hout
-    refine Finset.sum_eq_zero fun z _ => ?_
-    by_cases hS : ∀ i, i ∉ S → x i = z i
-    · have hT : ¬ ∀ i, i ∉ T → z i = y i := fun hT => hxy ((hS i₀ hi₀S).trans (hT i₀ hi₀T))
-      simp only [hT, ite_false, mul_zero]
-    · simp only [hS, ite_false, zero_mul]
-
-/-- Operators supported on disjoint subsets of qudits commute. -/
-theorem isSupportedOn_comm_of_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
-    {A B : QuditOp n q} (hA : IsSupportedOn S A) (hB : IsSupportedOn T B) :
-    A * B = B * A := by
-  obtain ⟨A₀, rfl⟩ := hA
-  obtain ⟨B₀, rfl⟩ := hB
-  ext x y
-  rw [liftOp_mul_liftOp_apply_of_disjoint hST A₀ B₀ x y,
-    liftOp_mul_liftOp_apply_of_disjoint hST.symm B₀ A₀ x y]
-  by_cases hout : ∀ i, i ∉ S → i ∉ T → x i = y i
-  · have hout' : ∀ i, i ∉ T → i ∉ S → x i = y i := fun i hT hS => hout i hS hT
-    rw [ite_eq_left hout, ite_eq_left hout', mul_comm]
-  · have hout' : ¬ ∀ i, i ∉ T → i ∉ S → x i = y i := fun h => hout fun i hS hT => h i hT hS
-    rw [ite_eq_right hout, ite_eq_right hout']
-
 theorem commutator_eq_zero_of_isSupportedOn_disjoint {S T : Finset (Fin n)} (hST : Disjoint S T)
     {A B : QuditOp n q} (hA : IsSupportedOn S A) (hB : IsSupportedOn T B) :
     commutator A B = 0 :=
   sub_eq_zero.mpr (isSupportedOn_comm_of_disjoint hST hA hB)
-
-theorem isSupportedOn_zero (S : Finset (Fin n)) : IsSupportedOn S (0 : QuditOp n q) := by
-  refine ⟨0, ?_⟩
-  ext x y
-  simp only [liftOp_apply, Matrix.zero_apply, ite_self]
-
-theorem isSupportedOn_one (S : Finset (Fin n)) : IsSupportedOn S (1 : QuditOp n q) :=
-  ⟨1, (liftOp_one S).symm⟩
-
-theorem isSupportedOn_add {S : Finset (Fin n)} {A B : QuditOp n q}
-    (hA : IsSupportedOn S A) (hB : IsSupportedOn S B) :
-    IsSupportedOn S (A + B) := by
-  obtain ⟨A₀, rfl⟩ := hA
-  obtain ⟨B₀, rfl⟩ := hB
-  exact ⟨A₀ + B₀, (liftOp_add S A₀ B₀).symm⟩
-
-theorem isSupportedOn_smul {S : Finset (Fin n)} (c : ℂ) {A : QuditOp n q}
-    (hA : IsSupportedOn S A) :
-    IsSupportedOn S (c • A) := by
-  obtain ⟨A₀, rfl⟩ := hA
-  exact ⟨c • A₀, (liftOp_smul S c A₀).symm⟩
-
-theorem isSupportedOn_neg {S : Finset (Fin n)} {A : QuditOp n q}
-    (hA : IsSupportedOn S A) :
-    IsSupportedOn S (-A) := by
-  simpa only [neg_one_smul] using isSupportedOn_smul (-1 : ℂ) hA
-
-theorem isSupportedOn_sub {S : Finset (Fin n)} {A B : QuditOp n q}
-    (hA : IsSupportedOn S A) (hB : IsSupportedOn S B) :
-    IsSupportedOn S (A - B) := by
-  rw [sub_eq_add_neg]
-  exact isSupportedOn_add hA (isSupportedOn_neg hB)
-
-theorem isSupportedOn_sum {α : Type*} (s : Finset α) (S : Finset (Fin n))
-    (f : α → QuditOp n q) (hf : ∀ a ∈ s, IsSupportedOn S (f a)) :
-    IsSupportedOn S (∑ a ∈ s, f a) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp only [Finset.sum_empty]; exact isSupportedOn_zero S
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact isSupportedOn_add (hf a (Finset.mem_insert_self a s))
-      (ih fun b hb => hf b (Finset.mem_insert_of_mem hb))
-
-/-- An operator supported on the empty set of sites is a scalar multiple of the identity. -/
-theorem isSupportedOn_empty_exists_smul {A : QuditOp n q}
-    (hA : IsSupportedOn (∅ : Finset (Fin n)) A) :
-    ∃ c : ℂ, A = c • (1 : QuditOp n q) := by
-  obtain ⟨A₀, rfl⟩ := hA
-  let emp : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty i.val i.property).elim
-  refine ⟨A₀ emp emp, ?_⟩
-  ext x y
-  simp only [liftOp_apply, Finset.notMem_empty, not_false_eq_true, forall_const,
-    Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
-  have hfun : ∀ z : QuditConfig n q, (fun i : (∅ : Finset (Fin n)) => z i.val) = emp := fun z => by
-    funext i; exact (Finset.notMem_empty i.val i.property).elim
-  by_cases hxy : x = y
-  · subst hxy
-    simp [hfun]
-  · have hne : ¬ ∀ i, x i = y i := fun h => hxy (funext h)
-    simp [hxy, hne]
 
 /-- Auxiliary rational-scalar normed algebra structure on `Matrix ι ι ℂ` via `ℚ → ℂ`. -/
 private noncomputable local instance instNormedAlgebraRatMatrix {ι : Type*} [Fintype ι]

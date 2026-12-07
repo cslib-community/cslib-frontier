@@ -30,11 +30,11 @@ diagonal (loop) existence, and absence of nontrivial finite quasigroups.
 In the algebraic theory of constraint satisfaction problems, a finite relational template admits
 symmetric (hence idempotent on cores) polymorphisms of every positive arity if and only if it has
 width `1` and its satisfiability is decided by the basic linear-programming relaxation
-[Kun et al., Section 1, Theorem 2][KunODonnellTamakiYoshidaZhou2012]. Such polymorphism algebras
+[Kun et al.][KunODonnellTamakiYoshidaZhou2012]. Such polymorphism algebras
 serve as the basic algebraic layer for absorption, smooth digraph loop lemmas, and subdirect
-decomposition [Barto and Kozik, Sections 1.2, 3.1, and 3.2][BartoKozik2012]; the congruence,
+decomposition [Barto and Kozik][BartoKozik2012]; the congruence,
 quotient, and simple-quotient constructions follow standard universal algebra
-[Burris and Sankappanavar, Chapter II, Sections 6 and 8][BurrisSankappanavar1981].
+[Burris and Sankappanavar][BurrisSankappanavar1981].
 
 ## Main definitions
 
@@ -57,7 +57,7 @@ quotient, and simple-quotient constructions follow standard universal algebra
   `A / ker f ≃ β` of a surjective homomorphism `f : A → B` preserves every `op r hr`.
 * `Cslib.Logic.Polymorphism.SymCong.isSimple_quotAlg_iff_isMaxCong`: the quotient `A / θ` is simple
   if and only if `θ` is a maximal congruence
-  [Burris and Sankappanavar, Chapter II, Theorems 6.20 and 8.9][BurrisSankappanavar1981].
+  [Burris and Sankappanavar][BurrisSankappanavar1981].
 * `Cslib.Logic.Polymorphism.SymCong.exists_maxCong_ge` and
   `Cslib.Logic.Polymorphism.SymCong.exists_maxCong_of_nontrivial`: every proper congruence on a
   finite `SymAlg` extends to a maximal congruence, and every finite nontrivial `SymAlg` admits a
@@ -65,10 +65,9 @@ quotient, and simple-quotient constructions follow standard universal algebra
 * `Cslib.Logic.Polymorphism.exists_diag_of_outdeg_pos` and
   `Cslib.Logic.Polymorphism.exists_diag_of_indeg_pos`: every binary subalgebra relation on a finite
   `SymAlg` that has positive out-degree (or positive in-degree) on a nonempty subalgebra `S`
-  contains a diagonal pair `(a, a)` with `a ∈ S` (combining directed-cycle extraction
-  [Barto and Kozik, Section 3.1, Proposition 3.1][BartoKozik2012] with a direct cyclic-shift
-  application of `A.op m hm`, specializing smooth-digraph loop existence
-  [Barto and Kozik, Section 3.2, Theorem 3.3][BartoKozik2012]).
+  contains a diagonal pair `(a, a)` with `a ∈ S` (combining pigeonhole directed-cycle extraction
+  with a direct cyclic-shift application of `A.op m hm`, specializing smooth-digraph loop
+  existence [Barto and Kozik][BartoKozik2012]).
 * `Cslib.Logic.Polymorphism.subsingleton_of_quasigroup`: if `f : A × B → C` is a `SymAlg`
   homomorphism with `α` nonempty, `γ` finite, and every left and right translation bijective, then
   `γ` is a subsingleton (proved via loop isotopy, an Eckmann–Hilton commutativity and associativity
@@ -237,7 +236,7 @@ theorem eval_pi {ι : Type u} {β : ι → Type v} (F : ∀ i, SymAlg (β i)) {k
 end SymTerm
 
 /-- A subset `S ⊆ α` is a subalgebra (subuniverse) of `A` if it is closed under every positive-arity
-operation `A.op r hr` [Barto and Kozik, Section 1.2][BartoKozik2012]. -/
+operation `A.op r hr` [Barto and Kozik][BartoKozik2012]. -/
 def IsSubalg {α : Type u} (A : SymAlg α) (S : Set α) : Prop :=
   ∀ {r : ℕ} (hr : 0 < r) (x : Fin r → α), (∀ i, x i ∈ S) → A.op r hr x ∈ S
 
@@ -374,7 +373,7 @@ theorem subtypeVal_apply {S : Set α} (hS : IsSubalg A S) (a : S) :
 end SymHom
 
 /-- A congruence on a `SymAlg`: an equivalence relation compatible with every positive-arity
-operation `A.op n hn` [Burris and Sankappanavar, Chapter II, Section 5][BurrisSankappanavar1981]. -/
+operation `A.op n hn` [Burris and Sankappanavar][BurrisSankappanavar1981]. -/
 @[ext]
 structure SymCong {α : Type u} (A : SymAlg α) where
   /-- Underlying binary relation. -/
@@ -499,7 +498,7 @@ theorem comap_r {β : Type v} {B : SymAlg β} (f : SymHom A B) (η : SymCong B) 
     (comap f η).r x y ↔ η.r (f.toFun x) (f.toFun y) := Iff.rfl
 
 /-- Quotient congruence `η / θ` on `A / θ` for any congruence `η` refining `θ`
-[Burris and Sankappanavar, Chapter II, Theorem 6.20][BurrisSankappanavar1981]. -/
+[Burris and Sankappanavar][BurrisSankappanavar1981]. -/
 def pushQuot (θ η : SymCong A) (hle : ∀ x y, θ.r x y → η.r x y) : SymCong θ.quotAlg where
   r := Quotient.lift₂ η.r (fun _ _ _ _ h₁ h₂ => propext
     ⟨fun h => η.trans (η.symm (hle _ _ h₁)) (η.trans h (hle _ _ h₂)),
@@ -521,7 +520,7 @@ theorem pushQuot_r (θ η : SymCong A) (hle : ∀ x y, θ.r x y → η.r x y) (x
 
 /-- **First Isomorphism Theorem**: a surjective homomorphism `f : A → B` induces an equivalence
 `A / ker f ≃ β` compatible with every positive-arity operation (see `quotKerEquiv_map_op`)
-[Burris and Sankappanavar, Chapter II, Theorem 6.12][BurrisSankappanavar1981]. -/
+[Burris and Sankappanavar][BurrisSankappanavar1981]. -/
 noncomputable def quotKerEquiv {β : Type v} {B : SymAlg β} (f : SymHom A B)
     (hf : Function.Surjective f.toFun) :
     Quotient (ker f).toSetoid ≃ β :=
@@ -549,7 +548,7 @@ theorem quotKerEquiv_map_op {β : Type v} {B : SymAlg β} (f : SymHom A B)
   rw [Quotient.out_eq]
 
 /-- A `SymAlg` is simple if its carrier is nontrivial and its only congruences are `bot` and `top`
-[Burris and Sankappanavar, Chapter II, Section 8][BurrisSankappanavar1981]. -/
+[Burris and Sankappanavar][BurrisSankappanavar1981]. -/
 def IsSimple (A : SymAlg α) : Prop :=
   Nontrivial α ∧ ∀ θ : SymCong A, θ = bot A ∨ θ = top A
 
@@ -559,7 +558,7 @@ def IsMaxCong (θ : SymCong A) : Prop :=
   θ ≠ top A ∧ ∀ η : SymCong A, (∀ x y, θ.r x y → η.r x y) → η = θ ∨ η = top A
 
 /-- The quotient algebra `A / θ` is simple if and only if `θ` is a maximal congruence on `A`
-[Burris and Sankappanavar, Chapter II, Theorems 6.20 and 8.9][BurrisSankappanavar1981]. -/
+[Burris and Sankappanavar][BurrisSankappanavar1981]. -/
 theorem isSimple_quotAlg_iff_isMaxCong (θ : SymCong A) :
     IsSimple θ.quotAlg ↔ IsMaxCong θ := by
   constructor
@@ -674,10 +673,9 @@ private def cyclicShiftPerm {m : ℕ} (hm : 0 < m) : Equiv.Perm (Fin m) where
 of a finite `SymAlg` `A` and `R` is a subalgebra of `A × A` in which every `a ∈ S` has an
 out-neighbor `b ∈ S` with `(a, b) ∈ R`, then `R` contains a diagonal pair `(a, a)` with `a ∈ S`.
 
-By pigeonhole iteration [Barto and Kozik, Section 3.1, Proposition 3.1][BartoKozik2012], `R`
-contains a directed cycle of some length `m > 0` inside `S`; applying `A.op m hm` to the cycle and
-its cyclic shift yields `(a, a) ∈ R`, giving a direct specialization of smooth-digraph loop
-existence [Barto and Kozik, Section 3.2, Theorem 3.3][BartoKozik2012]. -/
+By pigeonhole iteration, `R` contains a directed cycle of some length `m > 0` inside `S`; applying
+`A.op m hm` to the cycle and its cyclic shift yields `(a, a) ∈ R`, giving a direct specialization
+of smooth-digraph loop existence [Barto and Kozik][BartoKozik2012]. -/
 theorem exists_diag_of_outdeg_pos {α : Type u} [Finite α] {A : SymAlg α}
     {S : Set α} {R : Set (α × α)}
     (hS : IsSubalg A S) (hR : IsSubalg (A.prod A) R)
