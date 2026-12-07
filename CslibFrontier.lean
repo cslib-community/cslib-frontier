@@ -11590,6 +11590,7 @@ public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import CslibFrontier.Crypto.Computational.GeneratorPadding
 public import CslibFrontier.Computability.Kolmogorov.Basic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatorSide
+public import CslibFrontier.Computability.PCP.AffineProximityCheck
 public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterEmit
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTables
