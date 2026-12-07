@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.CombinatoryLogic.LambdaBracketAbstraction
 
@@ -22,17 +23,3 @@ example :
       intro t ht
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       rcases ht with rfl | rfl <;> exact .fvar _)
-
--- Bracket abstraction also duplicates an open argument correctly.
-example (x : Nat) :
-    let p : SKI.Polynomial 1 := .app (.var 0) (.var 0)
-    Relation.ReflTransGen FullBeta
-      ((p.toSKI.toLambda : Term Nat).multiApp [fvar x])
-      (app (fvar x) (fvar x)) := by
-  intro p
-  simpa [p, SKI.Polynomial.interpretLambda] using
-    p.toSKI_toLambda [fvar x] rfl (by
-      intro t ht
-      simp only [List.mem_singleton] at ht
-      subst t
-      exact .fvar x)

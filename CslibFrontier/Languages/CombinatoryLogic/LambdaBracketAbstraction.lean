@@ -23,11 +23,19 @@ This connects the combinatory completeness construction of [Selinger2013], Theor
 Remark 5.3, to the existing locally nameless reduction relation. It reuses `Polynomial.elimVar`
 and `Polynomial.toSKI`; the new results concern their interpretation in lambda calculus.
 
+## Main definitions
+
+* `Polynomial.interpretLambda`: interpret an SKI polynomial at arbitrary lambda-term arguments.
+
 ## Main results
 
 * `Polynomial.elimVar_interpretLambda`: eliminating one variable implements substitution of
   an arbitrary locally closed lambda argument.
 * `Polynomial.toSKI_toLambda`: the bracket-abstraction compiler is correct for lambda arguments.
+
+## References
+
+* [Selinger2013], Theorem 5.1 and Remark 5.3.
 -/
 
 public section
