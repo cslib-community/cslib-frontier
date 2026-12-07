@@ -148,6 +148,13 @@ theorem writeBitsAt_lt_two_pow {base bitPos k w : ℕ} (hkw : k ≤ w) {mem : �
     writeBitsAt base bitPos k w mem val addr < 2 ^ w :=
   writeBitSlice_lt_two_pow hkw hmem val addr
 
+/-- Updating a memory state with `writeBitsAt` of field width `k ≤ w` preserves
+`Memory.WellFormed w`. -/
+theorem _root_.Cslib.DataStructure.Memory.WellFormed.writeBitsAt {w base bitPos k : ℕ}
+    {s : Memory.State} (hwf : Memory.WellFormed w s) (hkw : k ≤ w) (val : ℕ) :
+    Memory.WellFormed w { s with mem := writeBitsAt base bitPos k w s.mem val } :=
+  ⟨hwf.frontier_fits, writeBitsAt_lt_two_pow hkw hwf.mem_fits val⟩
+
 /-- Under the padded-block word access bound `pos < totalBits` (with `0 < w`), `readBitsAt`
 depends only on words in `[base, base + packedWords totalBits 1 w)`. -/
 theorem readBitsAt_congr {base pos k w totalBits : ℕ} {mem mem' : ℕ → ℕ}

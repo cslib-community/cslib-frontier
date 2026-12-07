@@ -37,9 +37,9 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 ## Main definitions
 
 * `evalRelocStep`, `evalRelocOps`: pure relocation micro-instruction interpreter.
-* `MinimapReplaceLayout`, `mmTransMetaOff`, `mmRelocOff`, `mmTablesEndOff`,
-  `MinimapTransRep`, `MinimapReplaceCtx`: transition/relocation table layout, offsets, invariant,
-  and bundled leaf-replacement context.
+* `MinimapReplaceLayout`, `MinimapReplaceLayout.Valid`, `mmTransMetaOff`, `mmRelocOff`,
+  `mmTablesEndOff`, `MinimapTransRep`, `MinimapReplaceCtx`: transition/relocation table layout,
+  validity predicate, offsets, invariant, and bundled leaf-replacement context.
 * `RelocArgs`, `RelocState`, `RelocValid`: register records and validity bundle for the
   slot-relocation loop.
 * `minimapRelocStepProg`, `MinimapRelocStepPre`, `minimapRelocLoopProg`: bounded `iterate`
@@ -127,13 +127,8 @@ instance : WordEncoding MinimapReplaceLayout := ⟨5, encMinimapReplaceLayout⟩
 @[expose] def mmTablesEndOff (e : MinimapEnv) (l : MinimapReplaceLayout) : ℕ :=
   mmRelocOff e l + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * (2 * e.nLeaf) * (2 + 2 * l.slotBits)
 
-/-- Pure representation invariant certifying that `transSub`, `transMeta`, and `relocTab` encode
-post-replacement subset indices, new ranks/slots, bounded instruction counts `≤ 8 * rounds + 12`,
-and valid in-place slot-relocation schedules for `scheme`. -/
-structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
-    (scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf) (mem : ℕ → ℕ) : Prop where
-  /-- Subset index bit width is positive. -/
-  subBits_pos : 1 ≤ l.subBits
+/-- Bit-width and layout-offset validity predicate for `MinimapReplaceLayout`. -/
+structure MinimapReplaceLayout.Valid (e : MinimapEnv) (l : MinimapReplaceLayout) : Prop where
   /-- Metadata radix `2 * n' + 1` fits strictly in `l.slotBits` bits. -/
   two_nLeaf_lt_slotBits : 2 * e.nLeaf + 1 < 2 ^ l.slotBits
   /-- Subset index bit width fits in a machine word. -/
@@ -146,6 +141,24 @@ structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
   transMetaOff_eq : l.transMetaOff = mmTransMetaOff e l
   /-- Cached `relocOff` matches `mmRelocOff e l`. -/
   relocOff_eq : l.relocOff = mmRelocOff e l
+
+/-- Slot index width `l.slotBits` is at least `2` when `1 ≤ e.nLeaf`. -/
+theorem MinimapReplaceLayout.Valid.two_le_slotBits {e : MinimapEnv} {l : MinimapReplaceLayout}
+    (hv : MinimapReplaceLayout.Valid e l) (hn : 1 ≤ e.nLeaf) : 2 ≤ l.slotBits := by
+  by_contra hlt
+  have hle1 : l.slotBits ≤ 1 := by omega
+  have hpow := Nat.pow_le_pow_right two_pos hle1
+  have := hv.two_nLeaf_lt_slotBits
+  omega
+
+/-- Pure representation invariant certifying that `transSub`, `transMeta`, and `relocTab` encode
+post-replacement subset indices, new ranks/slots, bounded instruction counts `≤ 8 * rounds + 12`,
+and valid in-place slot-relocation schedules for `scheme`. -/
+structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
+    (scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf) (mem : ℕ → ℕ) extends
+    MinimapReplaceLayout.Valid e l where
+  /-- Subset index bit width is positive. -/
+  subBits_pos : 1 ≤ l.subBits
   /-- `transSub`, `transMeta`, and `relocTab` encode exact post-replacement transitions and valid
   in-place slot-relocation schedules. -/
   trans_eq : ∀ (subIdx : Fin (e.uLeaf.choose e.nLeaf)) (rOld : Fin e.nLeaf) (xNew : Fin e.uLeaf),
@@ -1365,21 +1378,6 @@ variable {w totalBits Q V : ℕ} {ctx : MinimapReplaceCtx}
   {scheme : DynamicMatching.Scheme ctx.leaf.env.uLeaf ctx.leaf.env.nLeaf}
   {enc : Minimap.FixedEncoded ctx.leaf.env.uLeaf ctx.leaf.env.nLeaf (Q * V)} {s : Memory.State}
 
-private theorem slotBits_bounds {e : MinimapEnv} {l : MinimapReplaceLayout} {X : ℕ}
-    {sch : DynamicMatching.Scheme e.uLeaf e.nLeaf} {mem : ℕ → ℕ}
-    (htab : MinimapTablesRep e X sch mem) (htr : MinimapTransRep e l sch mem) :
-    2 ≤ l.slotBits ∧ 2 + 2 * l.slotBits ≤ e.w ∧ 2 * e.nLeaf + 1 < 2 ^ e.w := by
-  have hsl : 2 ≤ l.slotBits := by
-    by_contra hlt
-    have hle1 : l.slotBits ≤ 1 := by omega
-    have hpow := Nat.pow_le_pow_right two_pos hle1
-    have := htab.nLeaf_pos
-    have := htr.two_nLeaf_lt_slotBits
-    omega
-  have h3 := htr.three_slotBits_le_w
-  exact ⟨hsl, by omega, htr.two_nLeaf_lt_slotBits.trans_le
-    (Nat.pow_le_pow_right two_pos (by omega))⟩
-
 private theorem spillRadix_bounds {e : MinimapEnv} {X : ℕ}
     {sch : DynamicMatching.Scheme e.uLeaf e.nLeaf} {mem : ℕ → ℕ}
     (htab : MinimapTablesRep e X sch mem) :
@@ -1959,7 +1957,10 @@ private theorem replaceAux_of_valid (hc : LeafCtxValid w totalBits Q V ctx.leaf 
     ReplaceAux w totalBits Q V ctx scheme enc s xOld xNew hxOld hxNew := by
   have hew : ctx.leaf.env.w = w := hc.env_w
   subst hew
-  obtain ⟨hslb2, hreb_w, _⟩ := slotBits_bounds hc.tables_rep htr_rep
+  have hslb2 := htr_rep.toValid.two_le_slotBits hc.tables_rep.nLeaf_pos
+  have hreb_w : 2 + 2 * ctx.layout.slotBits ≤ ctx.leaf.env.w := by
+    have := htr_rep.three_slotBits_le_w
+    omega
   have hK_pos : 0 < Spillover.spillUniv (Q * V) ctx.leaf.env.nLeaf :=
     hc.tables_rep.spillRadix_eq ▸ hc.tables_rep.spillRadix_pos
   have hpowK (r : ℕ) (hr : r ≤ ctx.leaf.env.nLeaf) :
@@ -2174,7 +2175,10 @@ private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCt
   have hw_pos : 0 < w := Nat.lt_of_lt_of_le (by decide) hc.w_ge
   have hhdr_w : ctx.leaf.env.hdrBits ≤ w := hc.env_w ▸ hc.tables_rep.hdrBits_le_w
   have hpowN_lt := minimap_powK_off_lt hc.tables_rep.hdrBits_pos le_rfl hc.tables_bd
-  obtain ⟨hslb2, _, h2n1_w⟩ := slotBits_bounds hc.tables_rep htr_rep
+  have hslb2 := htr_rep.toValid.two_le_slotBits hc.tables_rep.nLeaf_pos
+  have h2n1_w : 2 * ctx.leaf.env.nLeaf + 1 < 2 ^ ctx.leaf.env.w := by
+    have := htr_rep.three_slotBits_le_w
+    exact htr_rep.two_nLeaf_lt_slotBits.trans_le (Nat.pow_le_pow_right two_pos (by omega))
   obtain ⟨hK_w, hKn_w⟩ := spillRadix_bounds hc.tables_rep
   obtain ⟨hpck_pre, hpck_ft⟩ := packLeafSpillover_framedTriple (sp := ctx.leaf.spill) (s := s)
     hc.spill_w hc.w_ge hc.valBound_eq hc.valBound_lt hc.memBits_eq hc.quot_le hq hv hc.spillUniv_le

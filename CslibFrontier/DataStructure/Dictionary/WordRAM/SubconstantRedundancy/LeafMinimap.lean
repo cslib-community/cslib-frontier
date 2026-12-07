@@ -19,6 +19,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Leaf Minimap Lookup, Query, and Overwrite on the Word RAM
@@ -37,8 +38,9 @@ infrastructure over `Minimap`.
 
 ## Main definitions
 
-* `MinimapEnv`, `mmSubTabOff`, `mmLookupEndOff`, `MinimapTablesRep`: shared lookup-table
-  parameters, contiguous offsets (`powK` and `subTab`), and invariant.
+* `MinimapEnv`, `MinimapEnv.Valid`, `mmSubTabOff`, `mmLookupEndOff`, `MinimapTablesRep`: shared
+  lookup-table parameters, validity predicate, contiguous offsets (`powK` and `subTab`), and
+  invariant.
 * `LeafLoc`, `MinimapLeafCtx`, `LeafEntry`, `MinimapLookupResult`, `MinimapQueryResult`,
   `LeafMinimapRep`, `LeafCtxValid`: leaf register records and invariants.
 * `minimapLookupHeaderGenProg`, `MinimapLookupHeaderPre`, `minimapQueryGenProg`, `MinimapQueryPre`,
@@ -68,10 +70,8 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStruc
 open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
+open Cslib.Tactic
 open Finset
-
-private theorem add_mul_le_mul {a b c : ℕ} (h : a < b) : a * c + c ≤ b * c :=
-  Nat.succ_mul a c ▸ Nat.mul_le_mul_right c h
 
 private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < b) (hc : c < d) : a * d + c < b * d :=
   Nat.mul_comm a d ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hc
@@ -123,11 +123,8 @@ instance : WordEncoding MinimapEnv := ⟨9, encMinimapEnv⟩
 @[expose] def mmLookupEndOff (e : MinimapEnv) : ℕ :=
   mmSubTabOff e + (e.uLeaf.choose e.nLeaf) * e.uLeaf * e.subEntryBits
 
-/-- Pure representation invariant certifying that the shared lookup tables (`powK` and `subTab`)
-at `e.mmTabBitOff` encode exact powers of `K` and `DynamicMatching.matching` lookup entries for
-`scheme`. -/
-structure MinimapTablesRep (e : MinimapEnv) (X : ℕ)
-    (scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf) (mem : ℕ → ℕ) : Prop where
+/-- Shared parameter, bit-width, and layout-offset validity predicate for `MinimapEnv`. -/
+structure MinimapEnv.Valid (e : MinimapEnv) (X : ℕ) : Prop where
   /-- Leaf capacity `n'` is positive. -/
   nLeaf_pos : 1 ≤ e.nLeaf
   /-- Leaf capacity does not exceed the key-ID universe. -/
@@ -144,6 +141,13 @@ structure MinimapTablesRep (e : MinimapEnv) (X : ℕ)
   subEntryBits_le_w : e.subEntryBits ≤ e.w
   /-- Cached `subTabOff` matches `mmSubTabOff e`. -/
   subTabOff_eq : e.subTabOff = mmSubTabOff e
+
+/-- Pure representation invariant certifying that the shared lookup tables (`powK` and `subTab`)
+at `e.mmTabBitOff` encode exact powers of `K` and `DynamicMatching.matching` lookup entries for
+`scheme`. -/
+structure MinimapTablesRep (e : MinimapEnv) (X : ℕ)
+    (scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf) (mem : ℕ → ℕ) extends
+    MinimapEnv.Valid e X where
   /-- `powK` stores `e.spillRadix ^ r` for every `0 ≤ r ≤ e.nLeaf`. -/
   powK_eq : ∀ r ≤ e.nLeaf,
     readBitsAt e.streamBase (e.mmTabBitOff + r * e.hdrBits) e.hdrBits e.w mem = e.spillRadix ^ r
@@ -168,7 +172,7 @@ private theorem mm_congr_read {mem' : ℕ → ℕ}
     readBitsAt e.streamBase (off₀ + idx * width) width e.w mem' =
       readBitsAt e.streamBase (off₀ + idx * width) width e.w mem :=
   heq _ _ (by omega) (by
-    have := add_mul_le_mul (c := width) hidx
+    have := StrideOmega.mul_add_le_of_lt (s := width) hidx
     omega)
 
 /-- `MinimapTablesRep` depends only on bits inside `[e.mmTabBitOff, mmLookupEndOff e)`. -/
@@ -428,7 +432,7 @@ def minimapLookupHeaderGenProg : MinimapEnv × (ℕ × ℕ) → Memory.Prog Mini
 theorem minimap_powK_off_lt {totalBits r : ℕ} {e : MinimapEnv}
     (hhb_pos : 0 < e.hdrBits) (hr : r ≤ e.nLeaf) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.mmTabBitOff + r * e.hdrBits < totalBits := by
-  have := add_mul_le_mul (c := e.hdrBits) (show r < e.nLeaf + 1 by omega)
+  have := StrideOmega.mul_add_le_of_lt (s := e.hdrBits) (show r < e.nLeaf + 1 by omega)
   unfold mmLookupEndOff mmSubTabOff at htab_bd
   omega
 
@@ -436,7 +440,7 @@ private theorem mm_subTab_off_lt {totalBits subIdx u : ℕ} {e : MinimapEnv}
     (hsub_lt : subIdx < e.uLeaf.choose e.nLeaf) (hu_lt : u < e.uLeaf) (hseb1 : 1 ≤ e.subEntryBits)
     (hso_eq : e.subTabOff = mmSubTabOff e) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.subTabOff + (subIdx * e.uLeaf + u) * e.subEntryBits < totalBits := by
-  have := add_mul_le_mul (c := e.subEntryBits) (mul_add_lt_mul hsub_lt hu_lt)
+  have := StrideOmega.mul_add_le_of_lt (s := e.subEntryBits) (mul_add_lt_mul hsub_lt hu_lt)
   unfold mmLookupEndOff at htab_bd
   rw [← hso_eq] at htab_bd
   omega
@@ -642,7 +646,7 @@ theorem LeafCtxValid.memBits_lt (hc : LeafCtxValid w totalBits Q V ctx scheme en
 theorem LeafCtxValid.slot_bd (hc : LeafCtxValid w totalBits Q V ctx scheme enc s)
     (b : Fin ctx.env.nLeaf) :
     ctx.loc.slotsBitOff + b.val * ctx.spill.memBits + ctx.spill.memBits ≤ totalBits := by
-  have := add_mul_le_mul (c := ctx.spill.memBits) b.isLt
+  have := StrideOmega.mul_add_le_of_lt (s := ctx.spill.memBits) b.isLt
   have := hc.slots_bd
   omega
 
@@ -904,7 +908,7 @@ private theorem minimapOverwrite_leafRep (hc : LeafCtxValid w totalBits Q V ctx 
   · set bOff := ctx.loc.slotsBitOff + b.val * ctx.spill.memBits
     have hdb : ctx.loc.hdrBitOff + ctx.env.hdrBits ≤ bOff ∨
         bOff + ctx.spill.memBits ≤ ctx.loc.hdrBitOff := by
-      have := add_mul_le_mul (c := ctx.spill.memBits) b.isLt
+      have := StrideOmega.mul_add_le_of_lt (s := ctx.spill.memBits) b.isLt
       rcases hdisj_hdr with h1 | h2
       · exact Or.inl (by omega)
       · exact Or.inr (by omega)
@@ -920,10 +924,10 @@ private theorem minimapOverwrite_leafRep (hc : LeafCtxValid w totalBits Q V ctx 
           bOff + ctx.spill.memBits ≤ ctx.loc.slotsBitOff + bU.val * ctx.spill.memBits := by
         rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hb) with hlt | hgt
         · right
-          have := add_mul_le_mul (c := ctx.spill.memBits) hlt
+          have := StrideOmega.mul_add_le_of_lt (s := ctx.spill.memBits) hlt
           omega
         · left
-          have := add_mul_le_mul (c := ctx.spill.memBits) hgt
+          have := StrideOmega.mul_add_le_of_lt (s := ctx.spill.memBits) hgt
           omega
       rw [readLeafSlot_writeLeafSlot_of_disjoint hw_pos hdisj]
       exact hc.env_w ▸ hc.leaf_rep.slots_eq b
@@ -967,7 +971,8 @@ theorem minimapOverwrite_framedTriple (hc : LeafCtxValid w totalBits Q V ctx sch
     hc.valBound_eq hc.valBound_lt hc.memBits_eq hc.quot_le q.isLt v.isLt hc.spillUniv_le
   have hbU_sl : slOff + ctx.spill.memBits ≤
       ctx.loc.slotsBitOff + ctx.env.nLeaf * ctx.spill.memBits :=
-    Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (add_mul_le_mul (c := ctx.spill.memBits) bU.isLt) _
+    Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (StrideOmega.mul_add_le_of_lt
+      (s := ctx.spill.memBits) bU.isLt) _
   dsimp only [minimapOverwriteGenProg]
   refine (hrt _ hhdr_lt).call_eq (c₂ := 20) (Set.empty_subset _) ?_
   rw [show readBitsAt ctx.env.streamBase ctx.loc.hdrBitOff ctx.env.hdrBits w s.mem = enc.header.val

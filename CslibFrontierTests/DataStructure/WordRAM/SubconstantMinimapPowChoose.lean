@@ -40,10 +40,9 @@ abbrev testInitMm : MinimapEnv :=
 abbrev testInitRep : MinimapReplaceLayout :=
   { subBits := 4, slotBits := 4, transSubOff := 440, transMetaOff := 632, relocOff := 1208 }
 
-/-- Concrete `MinimapInitEnv` fixture for native tests (`idBits = 2, chooseUn = 6`). -/
+/-- Concrete `MinimapInitEnv` fixture for native tests (`chooseUn = 6`). -/
 abbrev testInitEnv : MinimapInitEnv :=
-  { mm := testInitMm, rep := testInitRep, idBits := 2, chooseUn := 6,
-    schemeOff := 3584, chooseOff := 100, elemOff := 3200, actOff := 3300, bufOff := 3400 }
+  { mm := testInitMm, rep := testInitRep, chooseUn := 6, chooseOff := 100 }
 
 private def testMem0 : ℕ → ℕ := fun a => if a = 80 then 42 else 0
 
@@ -54,34 +53,32 @@ private theorem testState0_wf : Memory.WellFormed 64 ⟨testMem0, 90⟩ where
     split_ifs <;> decide
 
 private theorem testValid4 : testInitEnv.Valid 2 90 where
-  idBits_pos := by decide
-  uLeaf_eq := by decide
   nLeaf_pos := by decide
-  two_mul_nLeaf_le_uLeaf := by decide
-  chooseUn_eq := by decide
+  nLeaf_le_uLeaf := by decide
   spillRadix_eq := rfl
   spillRadix_pos := by decide
   hdrUniv_le_pow := by decide
-  subEntry_lt_pow := by decide
-  chooseUn_lt_pow := by decide
-  two_nLeaf_lt_slotBits := by decide
-  idBits_succ_le_w := by decide
   hdrBits_le_w := by decide
   subEntryBits_le_w := by decide
+  subTabOff_eq := by decide
+  two_nLeaf_lt_slotBits := by decide
   subBits_le_w := by decide
   three_slotBits_le_w := by decide
-  subTabOff_eq := by decide
   transSubOff_eq := by decide
   transMetaOff_eq := by decide
   relocOff_eq := by decide
-  disjoint_slices := by
-    simp only [BitDisjoint]
+  two_mul_nLeaf_le_uLeaf := by decide
+  chooseUn_eq := by decide
+  chooseUn_lt_pow := by decide
+  uLeaf_add_nLeaf_lt_pow := by decide
+  tables_choose_disjoint := by
+    simp only [DisjointIntervals]
     decide
-  endBit_fits := by decide
+  writeEndBit_fits := by decide
   frontier_le := by decide
 
 private theorem not_mem_writeRegion_80 : (80 : ℕ) ∉ testInitEnv.writeRegion := by
-  have hwr : packedWords testInitEnv.writeEndBit 1 64 = 56 := by decide
+  have hwr : packedWords testInitEnv.writeEndBit 1 64 = 51 := by decide
   intro h
   rw [MinimapInitEnv.writeRegion, hwr, Set.mem_Ico] at h
   dsimp only [testInitEnv, testInitMm] at h
@@ -103,7 +100,7 @@ private theorem readBitsAt_testMem0_zero {off k : ℕ} (hoff : off < 2500) :
 theorem test_native_initPowK :
     let env := testInitEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 21 → Fin r) (c : Code .exact r) (x y : Data r),
+      (src : Fin 16 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode env ∧ memoryState frontier x = s₀ ∧
       ExecWithin 64 c x y (C * (memoryCost (initPowKProg env) s₀ + 1)) ∧
       (∀ k ≤ 2, readBitsAt 5 (200 + k * 16) 16 64 y.mem = env.mm.spillRadix ^ k) ∧
@@ -133,7 +130,7 @@ theorem test_native_initPowK :
 theorem test_native_initChoose :
     let env := testInitEnv
     ∃ (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 21 → Fin r) (c : Code .exact r) (x y : Data r),
+      (src : Fin 16 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode env ∧ memoryState frontier x = s₀ ∧
       ExecWithin 64 c x y (C * (memoryCost (initChooseProg env) s₀ + 1)) ∧
       ChooseTabRep env.mm env.rep env.chooseOff y.mem ∧

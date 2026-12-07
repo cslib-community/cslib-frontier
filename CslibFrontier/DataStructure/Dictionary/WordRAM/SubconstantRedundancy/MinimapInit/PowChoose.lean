@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.Layout
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpLayout
+import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Shared `Minimap` Power and Pascal Table Initialization on the Word RAM
@@ -26,14 +29,12 @@ Compiles and verifies the first two initialization stages over `MinimapInitEnv`:
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initPowKCost`: worst-case memory
   cost bound `4 * (nLeaf + 1)` for `initPowKProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InitPowKPre`: precondition for
-  `initPowKProg` at word width `w`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InitPowKPre`: shared precondition
+  for `initPowKProg` and `initChooseProg` at word width `w`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initPowKProg`: parameter-free
   Word-RAM program initializing the `powK` table.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initChooseCost`: worst-case memory
   cost bound `8 * ((uLeaf + 1) * (nLeaf + 1))` for `initChooseProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InitChoosePre`: precondition for
-  `initChooseProg` at word width `w`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initChooseProg`: parameter-free
   Word-RAM program initializing `chooseTab`.
 
@@ -58,10 +59,12 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp (mul_add_lt_mul_bound)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
+open Cslib.Tactic
 
 /-- Worst-case deterministic memory cost upper bound for `initPowKProg`. -/
 @[expose] def initPowKCost (nLeaf : ℕ) : ℕ :=
@@ -70,6 +73,18 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapRep
 /-- Worst-case deterministic memory cost upper bound for `initChooseProg`. -/
 @[expose] def initChooseCost (uLeaf nLeaf : ℕ) : ℕ :=
   8 * ((uLeaf + 1) * (nLeaf + 1))
+
+private theorem writeBitsAt_init_ft {env : MinimapInitEnv} {X : ℕ} {s : Memory.State}
+    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
+    {bitPos width val : ℕ} (hkw : width ≤ env.mm.w) (hpos : bitPos < env.writeEndBit) :
+    Memory.FramedTriple env.mm.w s
+      (writeBitsAtGenProg (⟨env.mm.streamBase, bitPos, width, env.mm.w⟩, val))
+      4 env.writeRegion fun r t =>
+      r = () ∧ t =
+        { mem := writeBitsAt env.mm.streamBase bitPos width env.mm.w s.mem val
+          frontier := s.frontier } :=
+  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hv.frontier_le).mono le_rfl
+    fun _ _ h => ⟨rfl, h⟩
 
 private def initPowKStepProg : MinimapInitEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (env, (r, curPow)) => do
@@ -94,30 +109,27 @@ private theorem realizes_initPowKStep :
     subst hew
     have hbd1 :
         env.mm.mmTabBitOff + r * env.mm.hdrBits + env.mm.hdrBits ≤ mmLookupEndOff env.mm := by
-      have h1 := add_mul_le_mul_choose (width := env.mm.hdrBits) (by omega : r < env.mm.nLeaf + 1)
+      have h1 := StrideOmega.mul_add_le_of_lt (s := env.mm.hdrBits)
+        (by omega : r < env.mm.nLeaf + 1)
       dsimp only [mmLookupEndOff, mmSubTabOff]
       omega
     have hbd2 : mmLookupEndOff env.mm ≤ mmTablesEndOff env.mm env.rep := by
       dsimp only [mmTablesEndOff, mmRelocOff, mmTransMetaOff]
       omega
+    have htbl := le_max_left (mmTablesEndOff env.mm env.rep) env.chooseEndBit
     have hpos := Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right hv.hdrBits_pos)
-      (hbd1.trans (hbd2.trans hv.tables_bd))
+      (hbd1.trans (hbd2.trans htbl))
     have hlt_r := (hcp.trans_lt (hv.spillRadix_pow_lt_hdrBits hr)).trans_le
       (Nat.pow_le_pow_right two_pos hv.hdrBits_le_w)
-    have hr_lt : r + 1 ≤ env.mm.nLeaf + 1 := by omega
-    have hnr : r + 1 ≤ env.writeEndBit :=
-      calc
-        r + 1 ≤ (r + 1) * env.mm.hdrBits := Nat.le_mul_of_pos_right _ hv.hdrBits_pos
-        _ ≤ (env.mm.nLeaf + 1) * env.mm.hdrBits := Nat.mul_le_mul_right _ hr_lt
-        _ ≤ mmSubTabOff env.mm := Nat.le_add_left _ _
-        _ ≤ mmLookupEndOff env.mm := Nat.le_add_right _ _
-        _ ≤ mmTablesEndOff env.mm env.rep := hbd2
-        _ ≤ env.writeEndBit := hv.tables_bd
-    have hwf_bd := hv.endBit_fits
-    have hwe_le : env.writeEndBit ≤ env.endBit := le_max_right _ _
-    dsimp only [BitAccessPre, Fits] at *
+    have hnr : r + 1 ≤ env.writeEndBit := by
+      have := hv.hdrBits_pos
+      dsimp only [MinimapInitEnv.writeEndBit, mmTablesEndOff, mmRelocOff, mmTransMetaOff,
+        mmLookupEndOff, mmSubTabOff] at *
+      stride_omega
+    have hwf_bd := hv.writeEndBit_fits
+    dsimp only [BitAccessPre, Fits, MinimapInitEnv.writeEndBit] at *
     first
-      | exact ⟨env.writeEndBit, rfl, hv.w_pos, hv.hdrBits_le_w, hpos, hv.frontier_writeEnd⟩
+      | exact ⟨env.writeEndBit, rfl, hv.w_pos, hv.hdrBits_le_w, hpos, hv.frontier_le⟩
       | (have hsp : r < env.mm.nLeaf → curPow * env.mm.spillRadix < 2 ^ env.mm.w := fun hrl => by
            have hm := Nat.mul_le_mul_right env.mm.spillRadix hcp
            rw [← Nat.pow_succ] at hm
@@ -140,10 +152,9 @@ private theorem realizes_initPowKLoop :
     split_ifs <;> simp
 
 private theorem initPowK_step_mem {X k : ℕ} {env : MinimapInitEnv} {s₀ t : Memory.State}
-    (hv : env.Valid X s₀.frontier) (hvt : env.Valid X t.frontier)
+    (hvt : env.Valid X t.frontier)
     (hwft : Memory.WellFormed env.mm.w t) (hfrt : t.frontier = s₀.frontier)
     (hk : k < env.mm.nLeaf + 1)
-    (hbd2 : mmSubTabOff env.mm ≤ mmTablesEndOff env.mm env.rep)
     (hpowt : ∀ r < k, readBitsAt env.mm.streamBase (env.mm.mmTabBitOff + r * env.mm.hdrBits)
       env.mm.hdrBits env.mm.w t.mem = env.mm.spillRadix ^ r)
     (hdisjt : ∀ off width, (off + width ≤ env.mm.mmTabBitOff ∨ mmSubTabOff env.mm ≤ off) →
@@ -160,21 +171,18 @@ private theorem initPowK_step_mem {X k : ℕ} {env : MinimapInitEnv} {s₀ t : M
         readBitsAt env.mm.streamBase off width env.mm.w s₀.mem) := by
   have hk_le : k ≤ env.mm.nLeaf := by omega
   have hmin : min k env.mm.nLeaf = k := Nat.min_eq_left hk_le
-  have hbd1 := add_mul_le_mul_choose (width := env.mm.hdrBits) hk
-  have hr_step := writeBitsAt_region_step hvt hwft hv.hdrBits_le_w (Nat.le_add_right _ _)
-    (by
-      dsimp only [mmSubTabOff]
-      omega) (hbd2.trans hv.tables_bd) hv.hdrBits_pos
-    (bitPos := env.mm.mmTabBitOff + k * env.mm.hdrBits)
-    (width := env.mm.hdrBits) (val := env.mm.spillRadix ^ min k env.mm.nLeaf)
-  refine ⟨hr_step.1, hfrt, fun r hr => ?_, fun off wid hd =>
-    (hr_step.2.2.2.2 off wid hd).trans (hdisjt off wid hd)⟩
-  rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hr) with rfl | hrlt
-  · have hlt := hv.spillRadix_pow_lt_hdrBits hk_le
-    rw [← hmin] at hlt
-    exact (hr_step.2.2.1 hlt).trans (by rw [hmin])
-  · have hdisj := add_mul_le_mul_choose (width := env.mm.hdrBits) hrlt
-    exact (hr_step.2.2.2.1 _ _ (by omega)).trans (hpowt r hrlt)
+  have hbd1 := StrideOmega.mul_add_le_of_lt (s := env.mm.hdrBits) hk
+  refine ⟨hwft.writeBitsAt hvt.hdrBits_le_w _, hfrt, fun r hr => ?_, fun off wid hd => ?_⟩
+  · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hr) with rfl | hrlt
+    · have hlt := hvt.spillRadix_pow_lt_hdrBits hk_le
+      rw [← hmin] at hlt
+      exact (readBitsAt_writeBitsAt_self _ _ _ _ _ hlt).trans (by rw [hmin])
+    · have hdisj := StrideOmega.mul_add_le_of_lt (s := env.mm.hdrBits) hrlt
+      exact (readBitsAt_writeBitsAt_of_disjoint hvt.w_pos (by omega) t.mem _).trans (hpowt r hrlt)
+  · have hsub : mmSubTabOff env.mm = env.mm.mmTabBitOff + (env.mm.nLeaf + 1) * env.mm.hdrBits :=
+      rfl
+    exact (readBitsAt_writeBitsAt_of_disjoint hvt.w_pos (by omega) t.mem _).trans
+      (hdisjt off wid hd)
 
 private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s) :
@@ -212,14 +220,13 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
         have hlt_sub : env.mm.mmTabBitOff + k * env.mm.hdrBits < mmSubTabOff env.mm := by
           dsimp only [mmSubTabOff]
           have := hv.hdrBits_pos
-          have := Nat.mul_le_mul_right env.mm.hdrBits (by omega : k + 1 ≤ env.mm.nLeaf + 1)
-          rw [Nat.add_mul, Nat.one_mul] at this
+          have := StrideOmega.mul_add_le_of_lt (s := env.mm.hdrBits) hk
           omega
-        exact hlt_sub.trans_le (hbd2.trans hv.tables_bd)
+        exact hlt_sub.trans_le (hbd2.trans (le_max_left _ _))
       have hw := writeBitsAt_init_ft hv_t hwft hv.hdrBits_le_w hpos
         (bitPos := env.mm.mmTabBitOff + k * env.mm.hdrBits)
         (width := env.mm.hdrBits) (val := env.mm.spillRadix ^ min k env.mm.nLeaf)
-      have hmem := initPowK_step_mem hv hv_t hwft hfrt hk hbd2 hpowt hdisjt
+      have hmem := initPowK_step_mem hv_t hwft hfrt hk hpowt hdisjt
       refine ⟨⟨X, rfl, hv_t, hwft, by omega, by rw [hmin]⟩, ?_⟩
       unfold initPowKStepProg
       framed_triple [hw]
@@ -235,7 +242,7 @@ def initPowKProg (env : MinimapInitEnv) : Memory.Prog Unit := do
   let _ ← initPowKLoopProg ((env, 0, 1), env.mm.nLeaf + 1)
   pure ()
 
-/-- Precondition for `initPowKProg` at word width `w`. -/
+/-- Precondition for `initPowKProg` and `initChooseProg` at word width `w`. -/
 @[expose] def InitPowKPre (w : ℕ) (env : MinimapInitEnv) (s : Memory.State) : Prop :=
   ∃ X, env.mm.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s
 
@@ -301,17 +308,12 @@ private def ChooseValPre (w : ℕ) : MinimapInitEnv × (ℕ × ℕ) → Memory.S
           (env.chooseOff + ((m - 1) * (env.mm.nLeaf + 1) + (j - 1)) * env.rep.subBits)
           env.rep.subBits w s.mem < 2 ^ w)
 
-private theorem chooseIdx_lt {u n m j : ℕ} (hm : m ≤ u) (hj : j ≤ n) :
-    m * (n + 1) + j < (u + 1) * (n + 1) := by
-  have h := Nat.mul_le_mul_right (n + 1) (Nat.add_le_add_right hm 1)
-  rw [Nat.succ_mul] at h
-  omega
-
 private theorem choosePos_lt_chooseEndBit {env : MinimapInitEnv} {X fr m j : ℕ}
     (hv : env.Valid X fr) (hm : m ≤ env.mm.uLeaf) (hj : j ≤ env.mm.nLeaf) :
     env.chooseOff + (m * (env.mm.nLeaf + 1) + j) * env.rep.subBits < env.chooseEndBit := by
   have := hv.subBits_pos
-  have := add_mul_le_mul_choose (width := env.rep.subBits) (chooseIdx_lt hm hj)
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := env.rep.subBits)
+    (mul_add_lt_mul_bound (by omega : m < env.mm.uLeaf + 1) (by omega : j < env.mm.nLeaf + 1))
   dsimp only [MinimapInitEnv.chooseEndBit]
   omega
 
@@ -331,14 +333,12 @@ private theorem realizes_chooseVal :
     have hw_lt : 1 < 2 ^ env.mm.w := (by decide : 1 < 2 ^ 1).trans_le
       (Nat.pow_le_pow_right two_pos hv.w_pos)
     have h0_lt : 0 < 2 ^ env.mm.w := Nat.pow_pos two_pos
+    have hcho := le_max_right (mmTablesEndOff env.mm env.rep) env.chooseEndBit
     have := hv.subBits_pos
     have := hv.subBits_le_w
     have := Nat.lt_two_pow_self (n := env.mm.w)
-    have := hv.endBit_fits
-    have := hv.choose_bd
-    have := hv.writeEnd_le_endBit
-    have := hv.uLeaf_lt_pow
-    have := hv.nLeaf_lt_pow
+    have := hv.writeEndBit_fits
+    have := hv.uLeaf_add_nLeaf_lt_pow
     have := hv.two_mul_nLeaf_le_uLeaf
     have := hv.six_le_w
     have := hv.nLeaf_pos
@@ -346,12 +346,12 @@ private theorem realizes_chooseVal :
     have := Nat.le_mul_of_pos_right ((m - 1) * (env.mm.nLeaf + 1) + (j - 1)) hv.subBits_pos
     repeat rw [clientState_readBitsAtGenProg] at *
     simp only [clientResult_readBitsAtGenProg] at *
-    dsimp only [BitAccessPre, Fits] at *
+    dsimp only [BitAccessPre, Fits, MinimapInitEnv.writeEndBit] at *
     first
       | exact ⟨env.writeEndBit, rfl, hv.w_pos, hv.subBits_le_w,
-          hpos1.trans_le hv.choose_bd, hv.frontier_writeEnd⟩
+          hpos1.trans_le hcho, hv.frontier_le⟩
       | exact ⟨env.writeEndBit, rfl, hv.w_pos, hv.subBits_le_w,
-          hpos2.trans_le hv.choose_bd, hv.frontier_writeEnd⟩
+          hpos2.trans_le hcho, hv.frontier_le⟩
       | (have := hadd (by omega) (by omega)
          omega)
       | omega
@@ -379,6 +379,7 @@ private theorem chooseValProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {s :
       v = m.choose j ∧ t = s := by
   dsimp only [chooseValProg]
   have := hv.subBits_pos
+  have hcho := le_max_right (mmTablesEndOff env.mm env.rep) env.chooseEndBit
   by_cases hj0 : j = 0
   · subst hj0
     simp only [↓reduceIte]
@@ -395,12 +396,12 @@ private theorem chooseValProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {s :
       have hp1 := choosePos_lt_chooseEndBit hv (by omega : m - 1 ≤ env.mm.uLeaf) hj
       have hp2 := choosePos_lt_chooseEndBit hv (by omega : m - 1 ≤ env.mm.uLeaf)
         (by omega : j - 1 ≤ env.mm.nLeaf)
-      have hr1 := readBitsAtGenProg_framedTriple rfl hv.w_pos (hp1.trans_le hv.choose_bd)
-        hv.frontier_writeEnd (a := ⟨env.mm.streamBase,
+      have hr1 := readBitsAtGenProg_framedTriple rfl hv.w_pos (hp1.trans_le hcho)
+        hv.frontier_le (a := ⟨env.mm.streamBase,
           env.chooseOff + ((m - 1) * (env.mm.nLeaf + 1) + j) * env.rep.subBits,
           env.rep.subBits, env.mm.w⟩)
-      have hr2 := readBitsAtGenProg_framedTriple rfl hv.w_pos (hp2.trans_le hv.choose_bd)
-        hv.frontier_writeEnd (a := ⟨env.mm.streamBase,
+      have hr2 := readBitsAtGenProg_framedTriple rfl hv.w_pos (hp2.trans_le hcho)
+        hv.frontier_le (a := ⟨env.mm.streamBase,
           env.chooseOff + ((m - 1) * (env.mm.nLeaf + 1) + (j - 1)) * env.rep.subBits,
           env.rep.subBits, env.mm.w⟩)
       framed_triple [hr1, hr2]
@@ -419,11 +420,9 @@ private def initChooseStepProg : MinimapInitEnv × (ℕ × ℕ) → Memory.Prog 
         env.rep.subBits, env.mm.w⟩, val)
     if j < env.mm.nLeaf then pure (m, j + 1) else pure (m + 1, 0)
 
-private abbrev InitChooseStepPre := ChooseValPre
-
 private theorem realizes_initChooseStep :
     Realizes .exact initChooseStepProg WordEncoding.encode WordEncoding.encode
-      InitChooseStepPre (fun _ _ => 0) := by
+      ChooseValPre (fun _ _ => 0) := by
   realize [realizes_chooseVal, realizes_writeBitsAtGen]
   all_goals
     clear hwords
@@ -432,39 +431,27 @@ private theorem realizes_initChooseStep :
     subst hew
     have := hv.subBits_pos
     have hpos : env.chooseOff + (m * (env.mm.nLeaf + 1) + j) * env.rep.subBits <
-        env.chooseEndBit := by
-      have := add_mul_le_mul_choose (width := env.rep.subBits) (chooseIdx_lt hm hj)
-      dsimp only [MinimapInitEnv.chooseEndBit]
-      omega
+        env.chooseEndBit := choosePos_lt_chooseEndBit hv hm hj
+    have hcho := le_max_right (mmTablesEndOff env.mm env.rep) env.chooseEndBit
     have hbd_u : m + 1 ≤ env.chooseEndBit := by
-      have h1 : m + 1 ≤ (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1) * env.rep.subBits :=
-        (Nat.le_mul_of_pos_right (m + 1) (Nat.succ_pos _)).trans
-          ((Nat.mul_le_mul_right _ (by omega : m + 1 ≤ env.mm.uLeaf + 1)).trans
-            (Nat.le_mul_of_pos_right _ hv.subBits_pos))
       dsimp only [MinimapInitEnv.chooseEndBit]
-      omega
+      have h1 : m + 1 ≤ (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1) := by stride_omega
+      stride_omega
     have hbd_j : j + 1 ≤ env.chooseEndBit := by
-      have h1 : j + 1 ≤ (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1) * env.rep.subBits :=
-        ((by omega : j + 1 ≤ env.mm.nLeaf + 1).trans
-          (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans
-          (Nat.le_mul_of_pos_right _ hv.subBits_pos)
       dsimp only [MinimapInitEnv.chooseEndBit]
-      omega
-    have hwe : env.writeEndBit < 2 ^ env.mm.w :=
-      hv.writeEnd_le_endBit.trans_lt hv.endBit_fits
-    have := hv.choose_bd
+      have h1 : j + 1 ≤ (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1) := by stride_omega
+      stride_omega
+    have hwe : env.writeEndBit < 2 ^ env.mm.w := hv.writeEndBit_fits
     have := hv.uLeaf_add_nLeaf_lt_pow
     have := hv.nLeaf_pos
     have := hv.two_mul_nLeaf_le_uLeaf
-    have := hv.endBit_fits
-    have := hv.writeEnd_le_endBit
     have := Nat.le_mul_of_pos_right (m * (env.mm.nLeaf + 1) + j) hv.subBits_pos
     try rw [clientState_chooseValProg] at *
-    dsimp only [BitAccessPre, Fits] at *
+    dsimp only [BitAccessPre, Fits, MinimapInitEnv.writeEndBit] at *
     first
       | exact ⟨X, rfl, hv, hm, hj, hadd⟩
       | exact ⟨env.writeEndBit, rfl, hv.w_pos, hv.subBits_le_w,
-          hpos.trans_le hv.choose_bd, hv.frontier_writeEnd⟩
+          hpos.trans_le hcho, hv.frontier_le⟩
       | omega
 
 private def initChooseLoopProg : (MinimapInitEnv × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ)
@@ -473,7 +460,7 @@ private def initChooseLoopProg : (MinimapInitEnv × (ℕ × ℕ)) × ℕ → Mem
 private theorem realizes_initChooseLoop :
     Realizes .exact initChooseLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((env, st₀), fuel) s =>
-        iterationSafe initChooseStepProg InitChooseStepPre w env fuel st₀ s)
+        iterationSafe initChooseStepProg ChooseValPre w env fuel st₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ WordEncoding.encode WordEncoding.encode
       realizes_initChooseStep fun _ s => by
@@ -484,69 +471,41 @@ private theorem realizes_initChooseLoop :
 private theorem div_mod_step {d k : ℕ} (hd : 0 < d) :
     (k + 1) / d = (if k % d + 1 < d then k / d else k / d + 1) ∧
     (k + 1) % d = (if k % d + 1 < d then k % d + 1 else 0) := by
-  have hdm : k / d * d + k % d = k := Nat.div_add_mod' k d
+  have hdm := Nat.div_add_mod' k d
   by_cases hlt : k % d + 1 < d
-  · simp only [hlt, ↓reduceIte]
-    have h1 : k + 1 = k % d + 1 + d * (k / d) := by
-      rw [Nat.mul_comm d]
-      omega
-    exact ⟨by rw [h1, Nat.add_mul_div_left _ _ hd, Nat.div_eq_of_lt hlt, Nat.zero_add],
-      by rw [h1, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt]⟩
+  · have h1 : k + 1 = k / d * d + (k % d + 1) := by omega
+    simp only [hlt, ↓reduceIte]
+    rw [h1, Nat.mul_add_div_of_lt _ hlt, Nat.mul_add_mod_of_lt hlt]
+    exact ⟨rfl, rfl⟩
   · have hmod : k % d + 1 = d := by
       have := Nat.mod_lt k hd
       omega
-    simp only [hlt, ↓reduceIte]
-    have h1 : k + 1 = d * (k / d + 1) := by
-      rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm d]
+    have h1 : k + 1 = (k / d + 1) * d + 0 := by
+      rw [Nat.add_mul, Nat.one_mul]
       omega
-    exact ⟨by rw [h1, Nat.mul_div_right _ hd], by rw [h1, Nat.mul_mod_right]⟩
-
-private theorem div_mod_encode {a b d : ℕ} (hb : b < d) :
-    (a * d + b) / d = a ∧ (a * d + b) % d = b :=
-  ⟨Nat.mul_add_div_of_lt a hb,
-    (Nat.mul_comm a d ▸ Nat.mul_add_mod d a b).trans (Nat.mod_eq_of_lt hb)⟩
-
-private theorem initChooseStep_prev {X D : ℕ} {env : MinimapInitEnv} {t : Memory.State}
-    (_hv : env.Valid X t.frontier) (hD : D = env.mm.nLeaf + 1) {k : ℕ}
-    (hcht : ∀ idx < k, readBitsAt env.mm.streamBase (env.chooseOff + idx * env.rep.subBits)
-      env.rep.subBits env.mm.w t.mem = (idx / D).choose (idx % D)) :
-    0 < k / D → 0 < k % D →
-      readBitsAt env.mm.streamBase
-        (env.chooseOff + ((k / D - 1) * (env.mm.nLeaf + 1) + k % D) * env.rep.subBits)
-        env.rep.subBits env.mm.w t.mem = (k / D - 1).choose (k % D) ∧
-      readBitsAt env.mm.streamBase
-        (env.chooseOff + ((k / D - 1) * (env.mm.nLeaf + 1) + (k % D - 1)) * env.rep.subBits)
-        env.rep.subBits env.mm.w t.mem = (k / D - 1).choose (k % D - 1) := by
-  subst hD
-  intro hm0 hj0
-  have hDp : 0 < env.mm.nLeaf + 1 := Nat.succ_pos _
-  have hsub1 : (k / (env.mm.nLeaf + 1) - 1 + 1) * (env.mm.nLeaf + 1) =
-      (k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) + (env.mm.nLeaf + 1) := by
-    rw [Nat.add_mul, Nat.one_mul]
-  rw [Nat.sub_add_cancel hm0] at hsub1
-  have hk_eq : k / (env.mm.nLeaf + 1) * (env.mm.nLeaf + 1) + k % (env.mm.nLeaf + 1) = k :=
-    Nat.div_add_mod' k _
-  have hi1 : (k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) + k % (env.mm.nLeaf + 1) < k := by
-    omega
-  have hi2 : (k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) + (k % (env.mm.nLeaf + 1) - 1) <
-      k := by omega
-  have hd1 := div_mod_encode (a := k / (env.mm.nLeaf + 1) - 1) (b := k % (env.mm.nLeaf + 1))
-    (Nat.mod_lt k hDp)
-  have hd2 := div_mod_encode (a := k / (env.mm.nLeaf + 1) - 1) (b := k % (env.mm.nLeaf + 1) - 1)
-    ((Nat.sub_le _ _).trans_lt (Nat.mod_lt k hDp))
-  exact ⟨(hcht _ hi1).trans (by rw [hd1.1, hd1.2]), (hcht _ hi2).trans (by rw [hd2.1, hd2.2])⟩
+    simp only [hlt, ↓reduceIte]
+    rw [h1, Nat.mul_add_div_of_lt _ hd, Nat.mul_add_mod_of_lt hd]
+    exact ⟨rfl, rfl⟩
 
 private theorem initChooseStep_pre {X : ℕ} {env : MinimapInitEnv} {t : Memory.State} {k : ℕ}
     (hv : env.Valid X t.frontier) (hk : k < (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1))
-    (hcht : ∀ idx < k, readBitsAt env.mm.streamBase (env.chooseOff + idx * env.rep.subBits)
-      env.rep.subBits env.mm.w t.mem = (idx / (env.mm.nLeaf + 1)).choose (idx % (env.mm.nLeaf + 1)))
+    (hprev : 0 < k / (env.mm.nLeaf + 1) → 0 < k % (env.mm.nLeaf + 1) →
+      readBitsAt env.mm.streamBase
+        (env.chooseOff + ((k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) +
+          k % (env.mm.nLeaf + 1)) * env.rep.subBits)
+        env.rep.subBits env.mm.w t.mem =
+          (k / (env.mm.nLeaf + 1) - 1).choose (k % (env.mm.nLeaf + 1)) ∧
+      readBitsAt env.mm.streamBase
+        (env.chooseOff + ((k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) +
+          (k % (env.mm.nLeaf + 1) - 1)) * env.rep.subBits)
+        env.rep.subBits env.mm.w t.mem =
+          (k / (env.mm.nLeaf + 1) - 1).choose (k % (env.mm.nLeaf + 1) - 1))
     (hval_lt : (k / (env.mm.nLeaf + 1)).choose (k % (env.mm.nLeaf + 1)) < 2 ^ env.rep.subBits) :
-    InitChooseStepPre env.mm.w (env, k / (env.mm.nLeaf + 1), k % (env.mm.nLeaf + 1)) t := by
+    ChooseValPre env.mm.w (env, k / (env.mm.nLeaf + 1), k % (env.mm.nLeaf + 1)) t := by
   have hDp : 0 < env.mm.nLeaf + 1 := Nat.succ_pos _
   have hm : k / (env.mm.nLeaf + 1) ≤ env.mm.uLeaf :=
     Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hDp).mpr hk)
   have hj : k % (env.mm.nLeaf + 1) ≤ env.mm.nLeaf := Nat.lt_succ_iff.mp (Nat.mod_lt k hDp)
-  have hprev := initChooseStep_prev hv rfl hcht
   refine ⟨X, rfl, hv, hm, hj, fun hm0 hj0 => ?_⟩
   rw [(hprev hm0 hj0).1, (hprev hm0 hj0).2]
   have hc := (Nat.choose_succ_succ (k / (env.mm.nLeaf + 1) - 1)
@@ -559,7 +518,7 @@ private theorem initChooseStep_pre {X : ℕ} {env : MinimapInitEnv} {t : Memory.
   exact hval_lt.trans_le (Nat.pow_le_pow_right two_pos hv.subBits_le_w)
 
 private theorem initChooseStep_upd {X : ℕ} {env : MinimapInitEnv} {s : Memory.State} {k : ℕ}
-    (hv : env.Valid X s.frontier) (hk : k < (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1))
+    (hv : env.Valid X s.frontier)
     (hcht : ∀ idx < k, readBitsAt env.mm.streamBase (env.chooseOff + idx * env.rep.subBits)
       env.rep.subBits env.mm.w s.mem = (idx / (env.mm.nLeaf + 1)).choose (idx % (env.mm.nLeaf + 1)))
     (hval_lt : (k / (env.mm.nLeaf + 1)).choose (k % (env.mm.nLeaf + 1)) < 2 ^ env.rep.subBits)
@@ -570,7 +529,7 @@ private theorem initChooseStep_upd {X : ℕ} {env : MinimapInitEnv} {s : Memory.
       (idx / (env.mm.nLeaf + 1)).choose (idx % (env.mm.nLeaf + 1)) := by
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hidx) with rfl | hidx_lt
   · exact readBitsAt_writeBitsAt_self _ _ _ _ _ hval_lt
-  · have hdisj := add_mul_le_mul_choose (width := env.rep.subBits) hidx_lt
+  · have hdisj := StrideOmega.mul_add_le_of_lt (s := env.rep.subBits) hidx_lt
     exact (readBitsAt_writeBitsAt_of_disjoint hv.w_pos (by omega) s.mem _).trans
       (hcht idx hidx_lt)
 
@@ -583,7 +542,7 @@ private theorem initChooseStepProg_ft {X D : ℕ} {env : MinimapInitEnv} {s₀ t
     (hdisjt : ∀ off width, (off + width ≤ env.chooseOff ∨ env.chooseEndBit ≤ off) →
       readBitsAt env.mm.streamBase off width env.mm.w t.mem =
         readBitsAt env.mm.streamBase off width env.mm.w s₀.mem) :
-    InitChooseStepPre env.mm.w (env, k / D, k % D) t ∧
+    ChooseValPre env.mm.w (env, k / D, k % D) t ∧
     Memory.FramedTriple env.mm.w t (initChooseStepProg (env, k / D, k % D)) 8 env.writeRegion
       fun st' t' =>
       st' = ((k + 1) / D, (k + 1) % D) ∧ Memory.WellFormed env.mm.w t' ∧
@@ -602,38 +561,58 @@ private theorem initChooseStepProg_ft {X D : ℕ} {env : MinimapInitEnv} {s₀ t
   have hj : k % (env.mm.nLeaf + 1) ≤ env.mm.nLeaf := Nat.lt_succ_iff.mp (Nat.mod_lt k hDp)
   have hk_eq : k / (env.mm.nLeaf + 1) * (env.mm.nLeaf + 1) + k % (env.mm.nLeaf + 1) = k :=
     Nat.div_add_mod' k _
-  have hcv := chooseValProg_framedTriple hv_t hm hj (initChooseStep_prev hv_t rfl hcht)
-  have hbd1 := add_mul_le_mul_choose (width := env.rep.subBits) hk
-  have hcho := hv.choose_bd
-  dsimp only [MinimapInitEnv.chooseEndBit] at hcho
-  rw [Nat.add_mul, Nat.one_mul] at hbd1 hcho
+  have hprev : 0 < k / (env.mm.nLeaf + 1) → 0 < k % (env.mm.nLeaf + 1) →
+      readBitsAt env.mm.streamBase
+        (env.chooseOff + ((k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) +
+          k % (env.mm.nLeaf + 1)) * env.rep.subBits)
+        env.rep.subBits env.mm.w t.mem =
+          (k / (env.mm.nLeaf + 1) - 1).choose (k % (env.mm.nLeaf + 1)) ∧
+      readBitsAt env.mm.streamBase
+        (env.chooseOff + ((k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) +
+          (k % (env.mm.nLeaf + 1) - 1)) * env.rep.subBits)
+        env.rep.subBits env.mm.w t.mem =
+          (k / (env.mm.nLeaf + 1) - 1).choose (k % (env.mm.nLeaf + 1) - 1) := by
+    intro hm0 hj0
+    have hi1 : (k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) + k % (env.mm.nLeaf + 1) < k := by
+      stride_omega
+    have hi2 : (k / (env.mm.nLeaf + 1) - 1) * (env.mm.nLeaf + 1) +
+        (k % (env.mm.nLeaf + 1) - 1) < k := by omega
+    have hj_lt := Nat.mod_lt k hDp
+    exact ⟨(hcht _ hi1).trans (by rw [Nat.mul_add_div_of_lt _ hj_lt, Nat.mul_add_mod_of_lt hj_lt]),
+      (hcht _ hi2).trans (by
+        rw [Nat.mul_add_div_of_lt _ (by omega : k % (env.mm.nLeaf + 1) - 1 < env.mm.nLeaf + 1),
+          Nat.mul_add_mod_of_lt (by omega : k % (env.mm.nLeaf + 1) - 1 < env.mm.nLeaf + 1)])⟩
+  have hcv := chooseValProg_framedTriple hv_t hm hj hprev
+  have hbd1 := StrideOmega.mul_add_le_of_lt (s := env.rep.subBits) hk
   have hpos_le : env.chooseOff + k * env.rep.subBits + env.rep.subBits ≤ env.chooseEndBit := by
     dsimp only [MinimapInitEnv.chooseEndBit]
-    rw [Nat.add_mul, Nat.one_mul]
     omega
-  have hr_step := writeBitsAt_region_step hv_t hwft hv.subBits_le_w (Nat.le_add_right _ _)
-    hpos_le hv.choose_bd hv.subBits_pos (lo := env.chooseOff) (hi := env.chooseEndBit)
-    (bitPos := env.chooseOff + k * env.rep.subBits) (width := env.rep.subBits)
-    (val := (k / (env.mm.nLeaf + 1)).choose (k % (env.mm.nLeaf + 1)))
-  have hw := writeBitsAt_init_ft hv_t hwft hv.subBits_le_w (by omega :
-      env.chooseOff + k * env.rep.subBits < env.writeEndBit)
+  have hpos : env.chooseOff + k * env.rep.subBits < env.writeEndBit := by
+    have := le_max_right (mmTablesEndOff env.mm env.rep) env.chooseEndBit
+    dsimp only [MinimapInitEnv.writeEndBit] at *
+    omega
+  have hw := writeBitsAt_init_ft hv_t hwft hv.subBits_le_w hpos
     (width := env.rep.subBits) (bitPos := env.chooseOff + k * env.rep.subBits)
     (val := (k / (env.mm.nLeaf + 1)).choose (k % (env.mm.nLeaf + 1)))
   have hval_lt : (k / (env.mm.nLeaf + 1)).choose (k % (env.mm.nLeaf + 1)) < 2 ^ env.rep.subBits :=
-    ((choose_le_choose_of_two_mul_le hv.two_mul_nLeaf_le_uLeaf hm hj).trans_eq
+    (((Nat.choose_le_choose _ hm).trans
+      (Cslib.choose_le_choose_of_le_of_le_half (n := env.mm.uLeaf) hj (by
+        have := hv.two_mul_nLeaf_le_uLeaf
+        omega))).trans_eq
       hv.chooseUn_eq.symm).trans_lt hv.chooseUn_lt_pow
-  refine ⟨initChooseStep_pre hv_t hk hcht hval_lt, ?_⟩
+  refine ⟨initChooseStep_pre hv_t hk hprev hval_lt, ?_⟩
   unfold initChooseStepProg
   simp only [hk_eq]
   obtain ⟨hd1, hd2⟩ := div_mod_step hDp (k := k)
   by_cases hlt : k % (env.mm.nLeaf + 1) < env.mm.nLeaf <;> simp only [hlt, ↓reduceIte] <;>
     framed_triple [hcv, hw] <;> exact ⟨Prod.ext (hd1.trans (by split_ifs <;> omega)).symm
-      (hd2.trans (by split_ifs <;> omega)).symm, hr_step.1, hfrt, initChooseStep_upd hv_t hk hcht
-      hval_lt, fun off wid h => (hr_step.2.2.2.2 off wid h).trans (hdisjt off wid h)⟩
+      (hd2.trans (by split_ifs <;> omega)).symm, hwft.writeBitsAt hv.subBits_le_w _, hfrt,
+      initChooseStep_upd hv_t hcht hval_lt, fun off wid h =>
+        (readBitsAt_writeBitsAt_of_disjoint hv.w_pos (by omega) t.mem _).trans (hdisjt off wid h)⟩
 
 private theorem initChooseLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s) :
-    iterationSafe initChooseStepProg InitChooseStepPre env.mm.w env
+    iterationSafe initChooseStepProg ChooseValPre env.mm.w env
       ((env.mm.uLeaf + 1) * (env.mm.nLeaf + 1)) (0, 0) s ∧
     Memory.FramedTriple env.mm.w s
       (initChooseLoopProg ((env, 0, 0), (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1)))
@@ -647,7 +626,7 @@ private theorem initChooseLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv}
   have hD : 0 < D := Nat.succ_pos _
   dsimp only [initChooseLoopProg]
   exact Memory.FramedTriple.iterate (w := env.mm.w) (s := s) (body := initChooseStepProg)
-    (safe := InitChooseStepPre) (d := env) (n := (env.mm.uLeaf + 1) * D) (a₀ := (0, 0)) (c := 8)
+    (safe := ChooseValPre) (d := env) (n := (env.mm.uLeaf + 1) * D) (a₀ := (0, 0)) (c := 8)
     (S := env.writeRegion)
     (fun k st t =>
       st = (k / D, k % D) ∧ Memory.WellFormed env.mm.w t ∧ t.frontier = s.frontier ∧
@@ -662,42 +641,34 @@ private theorem initChooseLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv}
       exact initChooseStepProg_ft hv rfl hk hwft hfrt hcht hdisjt)
     (fun _ t ⟨_, hwft, hfrt, hcht, hdisjt⟩ _ =>
       ⟨hwft, hfrt, ⟨fun m hm j hj => by
-        have h1 := hcht (m * D + j) (chooseIdx_lt hm hj)
-        have hdm := div_mod_encode (a := m) (Nat.lt_succ_of_le hj : j < D)
-        rwa [hdm.1, hdm.2] at h1⟩, hdisjt⟩)
+        have hj_lt : j < D := by omega
+        have h1 := hcht (m * D + j)
+          (mul_add_lt_mul_bound (by omega : m < env.mm.uLeaf + 1) hj_lt)
+        rwa [Nat.mul_add_div_of_lt _ hj_lt, Nat.mul_add_mod_of_lt hj_lt] at h1⟩, hdisjt⟩)
 
 /-- Parameter-free Word-RAM program populating `chooseTab` at `env.chooseOff`. -/
 def initChooseProg (env : MinimapInitEnv) : Memory.Prog Unit := do
   let _ ← initChooseLoopProg ((env, 0, 0), (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1))
   pure ()
 
-/-- Precondition for `initChooseProg` at word width `w`. -/
-abbrev InitChoosePre := InitPowKPre
-
 /-- Uniform parameter-free `Realizes .exact` certificate for `initChooseProg`. -/
 theorem realizes_initChoose :
     Realizes .exact initChooseProg WordEncoding.encode WordEncoding.encode
-      InitChoosePre (fun _ _ => 0) := by
+      InitPowKPre (fun _ _ => 0) := by
   realize [realizes_initChooseLoop]
   all_goals
     clear hwords
     obtain ⟨X, hew, hv, hwf⟩ := h
     subst hew
     have hmul : (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) < 2 ^ d.mm.w := by
-      have := hv.subBits_pos
-      have h1 : (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) ≤
-          (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) * d.rep.subBits := Nat.le_mul_of_pos_right _ this
-      have := hv.choose_bd
-      have := hv.writeEnd_le_endBit
-      have := hv.endBit_fits
-      dsimp only [MinimapInitEnv.chooseEndBit, Fits] at *
+      have h1 := Nat.le_mul_of_pos_right ((d.mm.uLeaf + 1) * (d.mm.nLeaf + 1)) hv.subBits_pos
+      have := le_max_right (mmTablesEndOff d.mm d.rep) d.chooseEndBit
+      have := hv.writeEndBit_fits
+      dsimp only [MinimapInitEnv.writeEndBit, MinimapInitEnv.chooseEndBit, Fits] at *
       omega
-    have h1u : d.mm.uLeaf + 1 ≤ (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) :=
-      Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    have h1n : d.mm.nLeaf + 1 ≤ (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) :=
-      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have := hv.uLeaf_lt_pow
-    have := hv.nLeaf_lt_pow
+    have h1u : d.mm.uLeaf + 1 ≤ (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) := by stride_omega
+    have h1n : d.mm.nLeaf + 1 ≤ (d.mm.uLeaf + 1) * (d.mm.nLeaf + 1) := by stride_omega
+    have := hv.uLeaf_add_nLeaf_lt_pow
     try dsimp only [Fits]
     first | exact (initChooseLoopProg_framedTriple hv hwf).1 | omega
 
