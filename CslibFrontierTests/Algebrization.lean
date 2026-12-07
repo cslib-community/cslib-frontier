@@ -5,6 +5,7 @@ Authors: Olivia Daniels
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
+import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import Mathlib.Algebra.Polynomial.SpecificDegree
@@ -13,7 +14,9 @@ import Mathlib.Tactic.ComputeDegree
 /-! Two moduli for the field of order eight, a degree-one extension of a nonempty oracle read under
 either of them and under every naming, a whole value read at a root, the independence of the naming
 of the language of the multilinear extension, words that code no query, and the reason why the
-extensions in Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. -/
+extensions in Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. Their Theorem 4.4 over the
+rationals and on no variables, one request deciding `OR` of one variable from a multilinear
+extension over `ZMod 3`, and Theorem 5.3 recovered from the separation of `RP`. -/
 
 namespace CslibFrontierTests.Algebrization
 
@@ -218,7 +221,7 @@ example {A : Set (List Bool)} {d : ℕ} (E : ExtensionOracle A d) (ν : FieldNam
 
 /-- Over `ZMod 3`, the value of a multilinear extension at `(1 / 2, ..., 1 / 2)` determines the sum
 of the function over the cube. So one query reveals it, and Lemma 4.3 needs degree two. -/
-example (n : ℕ) (g : (Fin n → Bool) → ZMod 3) :
+theorem two_pow_mul_eval_half (n : ℕ) (g : (Fin n → Bool) → ZMod 3) :
     2 ^ n * eval (fun _ => (1 / 2 : ZMod 3)) (multilinearExtension g) = ∑ x, g x := by
   have hhalf : (1 / 2 : ZMod 3) = 2 := by
     rw [div_eq_iff (by decide : (2 : ZMod 3) ≠ 0)]
@@ -229,5 +232,44 @@ example (n : ℕ) (g : (Fin n → Bool) → ZMod 3) :
     Finset.prod_const, Finset.card_univ, Fintype.card_fin, Finset.mul_sum]
   exact Finset.sum_congr rfl fun x _ => by
     rw [mul_left_comm, ← mul_pow, htwo, one_pow, mul_one]
+
+/-! ### The algebraic query complexity of `OR` -/
+
+/-- Theorem 4.4 over the rationals: eight queries on three variables. -/
+example : algebraicQueryComplexity (Fin 3) ℚ 2 (fun f => decide (∃ x, f x = true)) = 8 := by
+  rw [algebraicQueryComplexity_two_or]
+  rfl
+
+/-- On no variables the cube is one point, and one query is needed. -/
+example (F : Type) [Field F] :
+    algebraicQueryComplexity (Fin 0) F 2 (fun f => decide (∃ x, f x = true)) = 1 := by
+  rw [algebraicQueryComplexity_two_or]
+  rfl
+
+/-- The degree bound matters: with multilinear extensions over `ZMod 3`, one query decides `OR` of
+one variable, whose value at `1 / 2` is half the number of points where the function is `true`. -/
+example : algebraicQueryComplexity (Fin 1) (ZMod 3) 1 (fun f => decide (∃ x, f x = true)) ≤ 1 := by
+  refine Nat.sInf_le ⟨OracleComp.query (fun _ => 1 / 2) >>= fun a : ZMod 3 =>
+    pure (decide (a ≠ 0)), fun f p hp hf => ?_, fun _ _ _ _ => le_rfl⟩
+  have hp' : p = multilinearExtension fun x => bitVal (ZMod 3) (f x) :=
+    (eq_multilinearExtension_of_mem_restrictDegree hp).trans (congrArg _ (funext hf))
+  have hhalf := two_pow_mul_eval_half 1 fun x => bitVal (ZMod 3) (f x)
+  rw [← hp', pow_one] at hhalf
+  have hne : eval (fun _ => (1 / 2 : ZMod 3)) p ≠ 0 ↔ (∑ x, bitVal (ZMod 3) (f x)) ≠ 0 := by
+    rw [← hhalf, mul_ne_zero_iff, and_iff_right (by decide : (2 : ZMod 3) ≠ 0)]
+  change decide (eval (fun _ => (1 / 2 : ZMod 3)) p ≠ 0) = decide (∃ x, f x = true)
+  rw [decide_eq_decide, hne]
+  clear hf hne hhalf hp' hp
+  revert f
+  decide
+
+/-! ### `RP` and `NP` -/
+
+/-- The separation of `RP` gives Theorem 5.3 again, since `RP` relative to `A` is in `NP` relative
+to `A`. -/
+example : ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
+    ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆ PWithOracle (E.language ν) encBits := by
+  obtain ⟨A, E, h⟩ := exists_not_RPWithOracle_subset_PWithOracle_extension
+  exact ⟨A, E, fun ν hsub => h ν ((RPWithOracle_subset_NPWithOracle A encBits).trans hsub)⟩
 
 end CslibFrontierTests.Algebrization
