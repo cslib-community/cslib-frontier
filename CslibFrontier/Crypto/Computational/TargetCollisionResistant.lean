@@ -292,28 +292,44 @@ theorem not_targetCollisionResistantOn_of_le_succProbability
     ¬ TargetCollisionResistantOn keyLen H valid :=
   fun hTCR => not_negligible_const hc (negligible_of_le (hTCR.negligible adversary hPPT) h)
 
+/-- Package a two-stage `TargetCollisionFinder` into a single-stage `CollisionFinder` by running
+`choose n` before seeing `k` and then passing `(choice.2, k)` to `find`. -/
+noncomputable def TargetCollisionFinder.toCollisionFinder
+    (adversary : TargetCollisionFinder) : CollisionFinder :=
+  fun n k => do
+    let choice ← adversary.choose n
+    let m₁ ← adversary.find n choice.2 k
+    return (choice.1, m₁)
+
+/-- `TargetCollisionFinder.toCollisionFinder` is uniformly strict PPT whenever both stages of
+`adversary` are strict PPT. -/
+theorem TargetCollisionFinder.IsPPT.toCollisionFinder
+    {adversary : TargetCollisionFinder} (ha : adversary.IsPPT) :
+    Probability.IsPPT (encProd encBits encBits) adversary.toCollisionFinder := by
+  have ⟨hchoose, hfind⟩ := ha
+  ppt [TargetCollisionFinder.toCollisionFinder]
+
+/-- Running `adversary.toCollisionFinder` in `collisionGame` produces the exact same Boolean
+distribution as running `adversary` in `targetCollisionGame` with `keyLen = id`. -/
+theorem eval_targetCollisionGame_toCollisionFinder_eq
+    (H : List Bool → List Bool → List Bool) (valid : ℕ → List Bool → Bool)
+    (adversary : TargetCollisionFinder) (n : ℕ) :
+    ProbComp.eval (targetCollisionGame id (fun _ k msg => H k msg) valid adversary n) =
+      ProbComp.eval (collisionGame H valid adversary.toCollisionFinder n) := by
+  simp only [targetCollisionGame, collisionGame, TargetCollisionFinder.toCollisionFinder, id_eq,
+    pmf_norm]
+  exact PMF.bind_comm _ _ _
+
 /-- **Full collision resistance implies target collision resistance**: running both stages of a
 `TargetCollisionFinder` inside a single-stage `CollisionFinder` produces the exact same game
 distribution, since `adversary.choose n` is independent of `BitString.sampleList n`. -/
 theorem CollisionResistantOn.targetCollisionResistantOn
     {H : List Bool → List Bool → List Bool} {valid : ℕ → List Bool → Bool}
     (hCR : CollisionResistantOn H valid) :
-    TargetCollisionResistantOn id (fun _ k msg => H k msg) valid := by
-  apply TargetCollisionResistantOn.of_negligible
-  intro adversary hadversary
-  let colFinder : CollisionFinder := fun n k => do
-    let choice ← adversary.choose n
-    let m₁ ← adversary.find n choice.2 k
-    return (choice.1, m₁)
-  have hcolPPT : IsPPT (encProd encBits encBits) colFinder := by
-    have ⟨hchoose, hfind⟩ := hadversary
-    ppt [colFinder]
-  have heq (n : ℕ) :
-      ProbComp.eval (targetCollisionGame id (fun _ k msg => H k msg) valid adversary n) =
-        ProbComp.eval (collisionGame H valid colFinder n) := by
-    simp only [targetCollisionGame, collisionGame, colFinder, id_eq, pmf_norm]
-    exact PMF.bind_comm _ _ _
-  simpa only [heq] using hCR.negligible colFinder hcolPPT
+    TargetCollisionResistantOn id (fun _ k msg => H k msg) valid :=
+  TargetCollisionResistantOn.of_negligible fun adversary hadversary => by
+    simpa only [eval_targetCollisionGame_toCollisionFinder_eq] using
+      hCR.negligible adversary.toCollisionFinder hadversary.toCollisionFinder
 
 /-! ### Bundled keyed compression and hash families -/
 

@@ -7,48 +7,65 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Concrete security of Naor–Yung universal one-way hash functions
 
-Provides resource-indexed (`Game.SuccWithin`) transfers and quantitative sharpness refutations
-over `CslibFrontier.Crypto.Computational.NaorYungUOWHF`:
+Provides an unconditional end-to-end concrete inequality for `naorYungHash`, conditional
+resource-indexed (`Game.SuccWithin`) transfer steps, and quantitative sharpness counterexamples
+over `CslibFrontier.Crypto.Computational.NaorYungUOWHF`.
 
-1. **Concrete security transfers (`..._of_reduction`)**:
-   * `Cslib.Crypto.succWithin_targetCollisionGame_naorYungStep_of_reduction`: zero-loss transfer
-     from `inversionGame f` at challenge length `n + 2` to `naorYungStep f` at parameter `n`.
-   * `Cslib.Crypto.succWithin_targetCollisionGame_naorYungCompression_of_reduction`:
-     `dyadicSize (n + 1)`-loss transfer from `naorYungStep f` to `naorYungCompressionEval f`.
-   * `Cslib.Crypto.naorYungHashInverter`, `Cslib.Crypto.isPPT_naorYungHashInverter`, and
-     `Cslib.Crypto.succWithin_targetCollisionGame_naorYungHash_of_reduction`: end-to-end concrete
-     `Game.SuccWithin` bound from `inversionGame f` at length `n + 2` to `(naorYungHash hf).eval`
-     with combined loss `dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (n + 1)` inside the
-     `< 2 ^ n` tree-capacity regime.
-   * Each transfer helper takes an explicit reduction-admission premise mapping target adversaries
-     into the source resource class rather than proving concrete machine runtime bounds; strict PPT
-     admissibility is established via `isPPT_naorYungStepInverter`,
-     `isPPT_naorYungCascadeAdversary`, and `isPPT_naorYungHashInverter`.
-2. **Quantitative necessity of both `OneWayPermutation` hypotheses**:
-   * `Cslib.Crypto.naorYungStepInvertBreak`: whenever `f` has an efficient right inverse `inv` on
-     `(n + 2)`-bit strings, `naorYungStepInvertBreak f inv` wins `targetCollisionGame` against
-     `naorYungStep f` with probability at least `1 - 1 / 2 ^ (n + 2)` (succeeding on every nonzero
-     shift `δ ≠ 0^{n+2}`), refuting `Game.SuccWithin` against arbitrary `Within`
-     (`not_succWithin_targetCollisionGame_naorYungStep_of_invertible`).
-   * `Cslib.Crypto.naorYungStepHeadFlipFinder`: whenever `f` collides on `0^{n+2}` and
-     `flipHeadBit (0^{n+2})` (such as `ignoreHeadBit g` for any one-way permutation `g`),
-     `naorYungStepHeadFlipFinder` wins `targetCollisionGame` against `naorYungStep f` with
-     probability `1` (`not_succWithin_targetCollisionGame_naorYungStep_of_headCollision`).
+## Cost models and scope
+
+* **Unconditional inequality vs. conditional transfer steps (`#4088`, `#5285`):**
+  `succProbability_targetCollisionGame_naorYungHash_le` states the unconditional per-adversary
+  concrete inequality composing the tree, cascade, and single-step Naor–Yung reductions. By
+  contrast, every `..._of_reduction` theorem below is a **conditional concrete transfer step**, not
+  a self-contained concrete security reduction: each takes a caller-supplied resource map `mapRes`
+  and admissibility assumption (`hwithin` / `hTarget`) rather than deriving concrete machine
+  runtimes and encoded program sizes. Asymptotic uniform strict-PPT certificates are established via
+  `isPPT_naorYungStepInverter`, `isPPT_naorYungCascadeAdversary`, and `isPPT_naorYungHashInverter`.
+  Subject to `#5285`, do not instantiate `Within` predicates with asymptotic `IsPPT` / `IsOraclePPT`
+  or with unbounded-control predicates (such as `Game.WithinTime` / `ComputesInTime`, which omit
+  control-state count, work-tape count, and transition-table size); computational instantiations
+  must restrict encoded machine/circuit descriptions.
+* **Negated refutations:** Combine the sharpness lower bounds/equalities below with the generic
+  `Game.SuccWithin.not_of_lt` lemma in `CslibFrontier/Crypto/Game/Concrete.lean`.
+
+## Main definitions
+
+* `Cslib.Crypto.naorYungHashInverter`: end-to-end inverter composing `uowhfTreeAdversary`,
+  `naorYungCascadeAdversary`, and `naorYungStepInverter` for `naorYungHash`.
+* `Cslib.Crypto.naorYungStepInvertBreak`: explicit two-stage target-collision breaker for
+  `naorYungStep f` given a right inverse `inv` of `f`.
+* `Cslib.Crypto.naorYungStepHeadFlipFinder`: explicit two-stage strict-PPT target-collision breaker
+  for `naorYungStep f` when `f` collapses `0^{n+2}` and `flipHeadBit (0^{n+2})`.
+
+## Main results
+
+* `Cslib.Crypto.succWithin_targetCollisionGame_naorYungStep_of_reduction`: conditional single-step
+  Naor–Yung concrete transfer step (`#4088`, `#5285`).
+* `Cslib.Crypto.succWithin_targetCollisionGame_naorYungCompression_of_reduction`: conditional
+  cascade-compression concrete transfer step with loss `dyadicSize (n + 1)` (`#4088`, `#5285`).
+* `Cslib.Crypto.isPPT_naorYungHashInverter`: uniform strict-PPT certificate for
+  `naorYungHashInverter`.
+* `Cslib.Crypto.succProbability_targetCollisionGame_naorYungHash_le`: unconditional end-to-end
+  concrete success-probability bound for `(naorYungHash hf).eval` inside the `< 2 ^ n` capacity
+  regime.
+* `Cslib.Crypto.succWithin_targetCollisionGame_naorYungHash_of_reduction`: conditional end-to-end
+  `Game.SuccWithin` concrete transfer step for `(naorYungHash hf).eval` (`#4088`, `#5285`).
+* `Cslib.Crypto.isPPT_naorYungStepInvertBreak`,
+  `Cslib.Crypto.succProbability_targetCollisionGame_naorYungStep_invertBreak_ge`: quantitative
+  `1 - 1 / 2 ^ (n + 2)` attack on `naorYungStep f` for right-invertible `f`.
+* `Cslib.Crypto.isPPT_naorYungStepHeadFlipFinder`,
+  `Cslib.Crypto.succProbability_targetCollisionGame_naorYungStep_headFlip_eq_one`: exact
+  probability-`1` attack on `naorYungStep f` when `f` collapses the leading bit of `0^{n+2}`.
 
 ## References
 
@@ -65,12 +82,15 @@ namespace Cslib.Crypto
 open ProbComp Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Concrete `Game.SuccWithin` transfers (`..._of_reduction`) -/
+/-! ### Unconditional bound and conditional `Game.SuccWithin` transfers (`..._of_reduction`) -/
 
-/-- **Concrete single-step Naor–Yung transfer helper**: for any length-preserving bijection `f`,
-transfers any `Game.SuccWithin` bound `(InvWithin, ε)` on `inversionGame f` to `naorYungStep f`
-with loss `1`, error `0`, and challenge length shifted to `n + 2`, along any explicit resource map
-embedding `naorYungStepInverter f A` into `InvWithin (n + 2)`. -/
+/-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
+`#5285`)**: for any length-preserving bijection `f`, transfers a `Game.SuccWithin` bound
+`(InvWithin, ε)` on `inversionGame f` to `naorYungStep f` with loss `1`, error `0`, and challenge
+length shifted to `n + 2`, assuming the caller-supplied resource map `mapRes` and admissibility
+premise `hwithin` for `naorYungStepInverter f A`. Computational callers must use `Within` predicates
+that bound encoded machine descriptions rather than unbounded-control step predicates or asymptotic
+`IsPPT`. -/
 theorem succWithin_targetCollisionGame_naorYungStep_of_reduction
     {f : List Bool → List Bool} (hf_len : ∀ w, (f w).length = w.length)
     (hf_bij : Function.Bijective f)
@@ -91,10 +111,12 @@ theorem succWithin_targetCollisionGame_naorYungStep_of_reduction
   refine (succProbability_targetCollisionGame_naorYungStep_le hf_len hf_bij A n).trans ?_
   exact hInv (n + 2) (mapRes n r) (naorYungStepInverter f A) (hwithin n r A hw)
 
-/-- **Concrete Naor–Yung compression transfer helper**: transfers any `Game.SuccWithin` bound
-`(StepWithin, ε)` on `naorYungStep f` to `naorYungCompressionEval f` with multiplicative loss
-`dyadicSize (n + 1)` along any explicit resource map embedding `naorYungCascadeAdversary f A` into
-`StepWithin`. -/
+/-- **Conditional concrete transfer step (not a self-contained concrete reduction; `#4088`,
+`#5285`)**: transfers a `Game.SuccWithin` bound `(StepWithin, ε)` on `naorYungStep f` to
+`naorYungCompressionEval f` with multiplicative loss `dyadicSize (n + 1)`, assuming the
+caller-supplied resource map `mapRes` and admissibility premise `hwithin` for
+`naorYungCascadeAdversary f A`. Computational callers must use `Within` predicates that bound
+encoded machine descriptions rather than unbounded-control step predicates or asymptotic `IsPPT`. -/
 theorem succWithin_targetCollisionGame_naorYungCompression_of_reduction
     {f : List Bool → List Bool}
     {StepResource TargetResource : Type*}
@@ -123,7 +145,6 @@ theorem succWithin_targetCollisionGame_naorYungCompression_of_reduction
 
 /-- End-to-end inverter composing `uowhfTreeAdversary`, `naorYungCascadeAdversary`, and
 `naorYungStepInverter` for `(naorYungHash hf).eval` at block cap `maxBlocks`. -/
-@[expose]
 noncomputable def naorYungHashInverter
     (f : List Bool → List Bool) (maxBlocks : ℕ → ℕ)
     (adversary : TargetCollisionFinder) : Inverter :=
@@ -149,11 +170,64 @@ theorem isPPT_naorYungHashInverter
       (isPPT_uowhfTreeAdversary (computableInPolyTime_naorYungCompressionEval hf)
         hkeyLen hblockLen hmaxBlocks ha))
 
-/-- **End-to-end concrete Naor–Yung UOWHF transfer helper**: for any length-preserving bijection
-`f` computable in plain polynomial time `hf`, transfers any `Game.SuccWithin` bound
-`(InvWithin, ε)` on `inversionGame f` directly to `(naorYungHash hf).eval` at parameter `n`
-with combined multiplicative loss `dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (n + 1)`
-and challenge length `n + 2`, inside the `< 2 ^ n` tree-capacity regime. -/
+/-- **Unconditional end-to-end concrete Naor–Yung inequality**: for every length-preserving
+bijection `f` with polynomial-time certificate `hf`, every `n ≥ 1` with
+`1 ≤ maxBlocks n < 2 ^ n`, and every `TargetCollisionFinder` `A` obeying `WithinMsgLen` for
+`(maxBlocks n, 2 ^ n - 1)`, `A`'s target-collision probability against `naorYungHash hf` is at most
+`dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (n + 1)` times the inversion probability of
+`naorYungHashInverter f maxBlocks A` at length `n + 2`. -/
+theorem succProbability_targetCollisionGame_naorYungHash_le
+    {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
+    (hf_len : ∀ w, (f w).length = w.length) (hf_bij : Function.Bijective f)
+    {maxBlocks : ℕ → ℕ} (A : TargetCollisionFinder) {n : ℕ} (hn : 1 ≤ n)
+    (hB : 1 ≤ maxBlocks n) (hmax_lt : maxBlocks n < 2 ^ n)
+    (hlen : A.WithinMsgLen (naorYungHash hf).keyLen n (maxBlocks n, 2 ^ n - 1)) :
+    Game.succProbability
+      (ProbComp.eval
+        (targetCollisionGame (naorYungHash hf).keyLen (naorYungHash hf).eval
+          (fun _ _ => true) A n)) ≤
+      (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) * (dyadicSize (n + 1) : ℝ≥0) *
+        Game.succProbability
+          (ProbComp.eval (inversionGame f (naorYungHashInverter f maxBlocks A) (n + 2))) := by
+  have hpow_pos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+  let htreeAdv := uowhfTreeAdversary (naorYungCompressionEval f)
+    (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks A
+  have htree := succProbability_targetCollisionGame_uowhfTreeHash_le
+    (h := naorYungCompressionEval f)
+    (keyLen := fun m => (m + 1) * (m + 2)) (blockLen := fun m => m + 1)
+    (maxBlocks := maxBlocks) A n hn (Nat.le_succ n) hB
+    (fun k x _ _ => length_naorYungCompressionEval f n k x)
+    (fun choice hc => ⟨hlen.1 choice hc, (hlen.1 choice hc).trans_lt hmax_lt⟩)
+    (fun choice hc K hK m₁ hm => (hlen.2 choice hc K hK m₁ hm).trans_lt (by omega))
+  have hcomp := succProbability_targetCollisionGame_naorYungCompressionEval_le (f := f) htreeAdv n
+  have hstep := succProbability_targetCollisionGame_naorYungStep_le hf_len hf_bij
+    (naorYungCascadeAdversary f htreeAdv) n
+  calc Game.succProbability
+        (ProbComp.eval
+          (targetCollisionGame (naorYungHash hf).keyLen (naorYungHash hf).eval
+            (fun _ _ => true) A n))
+      ≤ (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) *
+          Game.succProbability
+            (ProbComp.eval
+              (targetCollisionGame (fun m => (m + 1) * (m + 2)) (naorYungCompressionEval f)
+                (fun m x => x.length == 2 * (m + 1)) htreeAdv n)) := htree
+    _ ≤ (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) *
+          ((dyadicSize (n + 1) : ℝ≥0) *
+            Game.succProbability
+              (ProbComp.eval (inversionGame f (naorYungHashInverter f maxBlocks A) (n + 2)))) :=
+        mul_le_mul_of_nonneg_left
+          (hcomp.trans (mul_le_mul_of_nonneg_left hstep zero_le)) zero_le
+    _ = _ := (mul_assoc _ _ _).symm
+
+/-- **Conditional concrete transfer step (not a self-contained concrete security statement of
+[NaorYung1989], Section 3; `#4088`, `#5285`)**: wraps
+`succProbability_targetCollisionGame_naorYungHash_le` to transfer a `Game.SuccWithin` bound
+`(InvWithin, ε)` on `inversionGame f` to `(naorYungHash hf).eval` with combined multiplicative loss
+`dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (n + 1)` and challenge length `n + 2`, assuming
+the caller-supplied resource map `mapRes` and admissibility premise `hTarget` (including message-
+length compliance below `2 ^ n` and `InvWithin` membership of `naorYungHashInverter f maxBlocks A`).
+Computational callers must use `Within` predicates that bound encoded machine descriptions rather
+than unbounded-control step predicates or asymptotic `IsPPT`. -/
 theorem succWithin_targetCollisionGame_naorYungHash_of_reduction
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
     (hf_len : ∀ w, (f w).length = w.length) (hf_bij : Function.Bijective f)
@@ -177,40 +251,16 @@ theorem succWithin_targetCollisionGame_naorYungHash_of_reduction
       (fun n r =>
         (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) * (dyadicSize (n + 1) : ℝ≥0) *
           ε (n + 2) (mapRes n r)) := by
-  have hStep :
-      Game.SuccWithin
-        (fun S n => ProbComp.eval
-          (targetCollisionGame (fun m => m + 2) (naorYungStep f)
-            (fun m w => w.length == m + 2) S n))
-        (fun n r S => InvWithin (n + 2) r (naorYungStepInverter f S))
-        (fun n r => ε (n + 2) r) :=
-    succWithin_targetCollisionGame_naorYungStep_of_reduction hf_len hf_bij hInv
-      (fun _ r => r) (fun _ _ _ hw => hw)
-  have hComp :
-      Game.SuccWithin
-        (fun C n => ProbComp.eval
-          (targetCollisionGame (fun m => (m + 1) * (m + 2)) (naorYungCompressionEval f)
-            (fun m x => x.length == 2 * (m + 1)) C n))
-        (fun n r C => InvWithin (n + 2) r (naorYungStepInverter f (naorYungCascadeAdversary f C)))
-        (fun n r => (dyadicSize (n + 1) : ℝ≥0) * ε (n + 2) r) :=
-    succWithin_targetCollisionGame_naorYungCompression_of_reduction hStep
-      (fun _ r => r) (fun _ _ _ hw => hw)
-  have hTree :=
-    succWithin_targetCollisionGame_uowhfTreeHash_of_reduction
-      (h := naorYungCompressionEval f)
-      (keyLen := fun m => (m + 1) * (m + 2)) (blockLen := fun m => m + 1)
-      (maxBlocks := maxBlocks)
-      (fun n k x _ _ => length_naorYungCompressionEval f n k x)
-      (fun n hn => ⟨Nat.le_succ n, (hmax n hn).1, (hmax n hn).2⟩)
-      hComp mapRes (fun n r A hw => hTarget n r A hw)
-  refine hTree.mono fun n r => ?_
-  rw [mul_assoc]
+  intro n r A hw
+  obtain ⟨hn, hlen, hinvW⟩ := hTarget n r A hw
+  obtain ⟨hB, hmax_lt⟩ := hmax n hn
+  exact (succProbability_targetCollisionGame_naorYungHash_le hf hf_len hf_bij A hn hB hmax_lt
+    hlen).trans (mul_le_mul_of_nonneg_left (hInv (n + 2) (mapRes n r) _ hinvW) zero_le)
 
 /-! ### Quantitative sharpness against non-one-way and non-injective `f` -/
 
 /-- Explicit two-stage target-collision breaker for `naorYungStep f` using a right inverse `inv`:
 Stage 1 commits to `0^{n+2}`, and Stage 2 outputs `inv (f (0^{n+2}) ⊕ δ)`. -/
-@[expose]
 def naorYungStepInvertBreak (f inv : List Bool → List Bool) : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find n _ δ := pure (inv (BitString.listXor (n + 2) [f (List.replicate (n + 2) false), δ]))
@@ -222,20 +272,8 @@ theorem isPPT_naorYungStepInvertBreak
     (hf : ComputableInPolyTime f encBits encBits)
     (hinv : ComputableInPolyTime inv encBits encBits) :
     (naorYungStepInvertBreak f inv).IsPPT where
-  choose := by
-    dsimp only [naorYungStepInvertBreak]
-    ppt
-  find := by
-    let E := encProd encUnary (encProd encBits encBits)
-    have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) E encUnary :=
-      .fst _ _
-    have hδ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) E encBits := by
-      polytime
-    have hn2 := ComputableInPolyTime.unary_add.comp (hn.prod (.const 2))
-    have hz := (ComputableInPolyTime.bitsReplicate false).comp hn2
-    have hxor := ComputableInPolyTime.bitsXorWithInput hn2
-      (ComputableInPolyTime.cons' (hf.comp hz) (ComputableInPolyTime.cons' hδ (.const [])))
-    exact (hinv.comp hxor).isPPTOn
+  choose := by ppt [naorYungStepInvertBreak]
+  find := by ppt [naorYungStepInvertBreak]
 
 private theorem naorYungStepInvertBreak_wins_nonzero
     {f inv : List Bool → List Bool} {n : ℕ}
@@ -250,14 +288,14 @@ private theorem naorYungStepInvertBreak_wins_nonzero
   let y := BitString.listXor (n + 2) [f w₀, δ]
   let w₁ := inv y
   have hy_len : y.length = n + 2 := BitString.length_listXor (n + 2) [f w₀, δ]
+  have hrow (u : List Bool) (hu : u.length = n + 2) : BitString.listRow (n + 2) 0 u = u := by
+    rw [BitString.listRow_zero, BitString.ofFn_ofList hu]
   obtain ⟨hfw₁, hw₁_len⟩ := hinv y hy_len
   have hbit : ∃ i < n + 2, δ.getD i false = true := by
-    by_contra! hall
-    apply hδ_nz
-    refine List.ext_getElem (hδ_len.trans List.length_replicate.symm) fun i hi₁ hi₂ => ?_
-    have hnot : δ.getD i false = false := Bool.eq_false_iff.mpr (hall i (hδ_len ▸ hi₁))
-    simpa only [List.getElem_replicate, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hi₁, Option.getD_some] using hnot
+    obtain ⟨i, hi, hxi⟩ :=
+      BitString.exists_getD_listXor_pair_of_ne hδ_len List.length_replicate hδ_nz
+    rw [BitString.getD_listXor_pair (n + 2) δ w₀ i hi] at hxi
+    exact ⟨i, hi, by simpa [w₀, List.getD_eq_getElem?_getD, hi] using hxi⟩
   have hp_lt : naorYungPivot (n + 2) δ < n + 2 := naorYungPivot_lt (by omega) δ
   have hp_true : δ.getD (naorYungPivot (n + 2) δ) false = true :=
     getD_naorYungPivot_of_exists hbit
@@ -266,18 +304,8 @@ private theorem naorYungStepInvertBreak_wins_nonzero
     rcases hbit with ⟨i, hi, hi_true⟩
     have hget := congrArg (fun l => l.getD i false) heq
     rw [BitString.getD_listXor_pair (n + 2) (f w₀) δ i hi, hi_true] at hget
-    cases h : (f w₀).getD i false <;>
-      simp only [h, Bool.false_xor, Bool.true_xor, Bool.not_true] at hget <;>
-      exact Bool.noConfusion hget
+    cases (f w₀).getD i false <;> simp at hget
   have hw_ne : w₀ ≠ w₁ := fun heq => hy_ne_fw₀ (hfw₁.symm.trans (congrArg f heq.symm))
-  have hrow₀ : BitString.listRow (n + 2) 0 w₀ = w₀ := by
-    rw [BitString.listRow_zero, BitString.ofFn_ofList List.length_replicate]
-  have hrow₁ : BitString.listRow (n + 2) 0 w₁ = w₁ := by
-    rw [BitString.listRow_zero, BitString.ofFn_ofList hw₁_len]
-  have hrow_fw₀ : BitString.listRow (n + 2) 0 (f w₀) = f w₀ := by
-    rw [BitString.listRow_zero, BitString.ofFn_ofList hf0]
-  have hrow_y : BitString.listRow (n + 2) 0 y = y := by
-    rw [BitString.listRow_zero, BitString.ofFn_ofList hy_len]
   have hy_xor : BitString.listXor (n + 2) [y, δ] = f w₀ := by
     rw [BitString.listXor_pair_comm (n + 2) y δ]
     dsimp only [y]
@@ -287,23 +315,20 @@ private theorem naorYungStepInvertBreak_wins_nonzero
     have hy_bit : y.getD (naorYungPivot (n + 2) δ) false =
         !((f w₀).getD (naorYungPivot (n + 2) δ) false) := by
       rw [BitString.getD_listXor_pair (n + 2) (f w₀) δ _ hp_lt, hp_true, Bool.xor_true]
-    unfold naorYungCanon
-    dsimp only
-    rw [hrow_fw₀, hrow_y, hy_bit]
-    cases hb : (f w₀).getD (naorYungPivot (n + 2) δ) false
-    · simp [y, hy_xor]
-    · simp [y]
+    simp only [naorYungCanon, hrow (f w₀) hf0, hrow y hy_len, hy_bit]
+    cases (f w₀).getD (naorYungPivot (n + 2) δ) false <;> simp [y, hy_xor]
   rw [isCollision_eq_true_iff]
   refine ⟨beq_iff_eq.mpr List.length_replicate, beq_iff_eq.mpr hw₁_len, hw_ne, ?_⟩
   change naorYungStep f n δ w₀ = naorYungStep f n δ w₁
-  rw [naorYungStep, naorYungStep, hrow₀, hrow₁, hfw₁]
+  rw [naorYungStep, naorYungStep, hrow w₀ List.length_replicate, hrow w₁ hw₁_len, hfw₁]
   dsimp only [naorYungShrink]
   rw [hcanon_eq]
 
 /-- **Quantitative failure of `naorYungStep` on invertible `f`**: whenever `f` sends `0^{n+2}` to
 an `(n + 2)`-bit word and `inv` right-inverts `f` on `(n + 2)`-bit words,
 `naorYungStepInvertBreak f inv` wins `targetCollisionGame` with probability at least
-`1 - 1 / 2 ^ (n + 2)`. -/
+`1 - 1 / 2 ^ (n + 2)`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting
+`(Within, ε)` with `ε n r < 1 - 1 / 2 ^ (n + 2)`. -/
 theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
     {f inv : List Bool → List Bool} {n : ℕ}
     (hf0 : (f (List.replicate (n + 2) false)).length = n + 2)
@@ -325,11 +350,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
     simp only [targetCollisionGame, naorYungStepInvertBreak, ProbComp.eval_bind, ProbComp.eval_pure,
       pure_bind, BitString.eval_sampleList, PMF.map]
     rfl
-  have hone :
-      ((BitString.uniformList (n + 2)).map pred) true +
-        ((BitString.uniformList (n + 2)).map pred) false = 1 := by
-    simpa only [tsum_fintype, Fintype.sum_bool] using
-      ((BitString.uniformList (n + 2)).map pred).tsum_coe
+  have hone := Probability.PMF.apply_true_add_apply_false ((BitString.uniformList (n + 2)).map pred)
   have hfalse_le :
       ((BitString.uniformList (n + 2)).map pred) false ≤ (1 : ℝ≥0∞) / 2 ^ (n + 2) := by
     rw [PMF.map_apply, tsum_eq_single z]
@@ -338,8 +359,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
       · exact zero_le
     · intro δ hδ
       by_cases hlen : δ.length = n + 2
-      · have htrue := naorYungStepInvertBreak_wins_nonzero hf0 hinv hlen hδ
-        have hpred : pred δ = true := htrue
+      · have hpred : pred δ = true := naorYungStepInvertBreak_wins_nonzero hf0 hinv hlen hδ
         simp only [hpred, Bool.false_eq_true, ↓reduceIte]
       · have hz0 : BitString.uniformList (n + 2) δ = 0 := by
           by_contra hne
@@ -360,51 +380,21 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
   rw [hgame, Game.succProbability]
   exact tsub_le_iff_right.mpr (hsum_nn.symm.trans_le (add_le_add le_rfl hfalse_nn))
 
-/-- **Refuting `Game.SuccWithin` over arbitrary `Within` for invertible `f`**: any resource
-predicate `Within` admitting `naorYungStepInvertBreak f inv` at `(n, r)` fails `Game.SuccWithin`
-against `naorYungStep f` whenever `ε n r < 1 - 1 / 2 ^ (n + 2)`. -/
-theorem not_succWithin_targetCollisionGame_naorYungStep_of_invertible
-    {f inv : List Bool → List Bool}
-    {Resource : Type*} {Within : ℕ → Resource → TargetCollisionFinder → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    {n : ℕ} (r : Resource)
-    (hf0 : (f (List.replicate (n + 2) false)).length = n + 2)
-    (hinv : ∀ y, y.length = n + 2 → f (inv y) = y ∧ (inv y).length = n + 2)
-    (hA : Within n r (naorYungStepInvertBreak f inv))
-    (hε : ε n r < 1 - (1 : ℝ≥0) / (2 ^ (n + 2) : ℝ≥0)) :
-    ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval
-          (targetCollisionGame (fun j => j + 2) (naorYungStep f)
-            (fun j w => w.length == j + 2) A m))
-        Within ε := by
-  intro hTCR
-  have hle := hTCR n r (naorYungStepInvertBreak f inv) hA
-  exact not_lt_of_ge
-    ((succProbability_targetCollisionGame_naorYungStep_invertBreak_ge hf0 hinv).trans hle) hε
-
-/-- Explicit two-stage strict PPT breaker for `naorYungStep f` when `f` collapses the leading bit:
+/-- Explicit two-stage strict-PPT breaker for `naorYungStep f` when `f` collapses the leading bit:
 Stage 1 commits to `0^{n+2}` and Stage 2 outputs `flipHeadBit (0^{n+2})`. -/
-@[expose]
 def naorYungStepHeadFlipFinder : TargetCollisionFinder where
   choose n := pure (List.replicate (n + 2) false, [])
   find n _ _ := pure (flipHeadBit (List.replicate (n + 2) false))
 
 /-- `naorYungStepHeadFlipFinder` is uniformly strict PPT in both stages. -/
 theorem isPPT_naorYungStepHeadFlipFinder : naorYungStepHeadFlipFinder.IsPPT where
-  choose := by
-    dsimp only [naorYungStepHeadFlipFinder]
-    ppt
-  find := by
-    let E := encProd encUnary (encProd encBits encBits)
-    have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.1) E encUnary :=
-      .fst _ _
-    have hn2 := ComputableInPolyTime.unary_add.comp (hn.prod (.const 2))
-    exact (computableInPolyTime_flipHeadBit.comp
-      ((ComputableInPolyTime.bitsReplicate false).comp hn2)).isPPTOn
+  choose := by ppt [naorYungStepHeadFlipFinder]
+  find := by ppt [naorYungStepHeadFlipFinder]
 
 /-- Whenever `f` satisfies `f (flipHeadBit (0^{n+2})) = f (0^{n+2})` (for example `ignoreHeadBit g`
 for a one-way permutation `g`), `naorYungStepHeadFlipFinder` wins `targetCollisionGame` against
-`naorYungStep f` with probability `1` at `n`. -/
+`naorYungStep f` with probability `1` at `n`. Combine with `Game.SuccWithin.not_of_lt` to refute any
+admitting `(Within, ε)` with `ε n r < 1`. -/
 theorem succProbability_targetCollisionGame_naorYungStep_headFlip_eq_one
     {f : List Bool → List Bool} {n : ℕ}
     (hcol : f (flipHeadBit (List.replicate (n + 2) false)) =
@@ -416,9 +406,8 @@ theorem succProbability_targetCollisionGame_naorYungStep_headFlip_eq_one
   let w₀ := List.replicate (n + 2) false
   let w₁ := flipHeadBit w₀
   have hw₀_len : w₀.length = n + 2 := List.length_replicate
-  have hw₁_len : w₁.length = n + 2 := by
-    simp only [w₁, w₀, List.replicate_succ, flipHeadBit, List.length_cons, List.tail_cons,
-      List.length_replicate]
+  have hw₁_len : w₁.length = n + 2 :=
+    (length_flipHeadBit_of_ne_nil (List.ne_nil_of_length_pos (by omega))).trans hw₀_len
   have hrow₀ : BitString.listRow (n + 2) 0 w₀ = w₀ := by
     rw [BitString.listRow_zero, BitString.ofFn_ofList hw₀_len]
   have hrow₁ : BitString.listRow (n + 2) 0 w₁ = w₁ := by
@@ -439,26 +428,5 @@ theorem succProbability_targetCollisionGame_naorYungStep_headFlip_eq_one
       rw [naorYungStep, naorYungStep, hrow₀, hrow₁, hcol]
     · exact PMF.bind_const _ _
   simp [Game.succProbability, heval]
-
-/-- **Necessity of injectivity in `naorYungStep` over arbitrary `Within`**: any `Within` admitting
-`naorYungStepHeadFlipFinder` at `(n, r)` cannot achieve `ε n r < 1` when `f` collides on
-`0^{n+2}` and `flipHeadBit (0^{n+2})`. -/
-theorem not_succWithin_targetCollisionGame_naorYungStep_of_headCollision
-    {f : List Bool → List Bool}
-    {Resource : Type*} {Within : ℕ → Resource → TargetCollisionFinder → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    {n : ℕ} (r : Resource)
-    (hcol : f (flipHeadBit (List.replicate (n + 2) false)) =
-      f (List.replicate (n + 2) false))
-    (hA : Within n r naorYungStepHeadFlipFinder) (hε : ε n r < 1) :
-    ¬ Game.SuccWithin
-        (fun A m => ProbComp.eval
-          (targetCollisionGame (fun j => j + 2) (naorYungStep f)
-            (fun j w => w.length == j + 2) A m))
-        Within ε := by
-  intro hTCR
-  have hle := hTCR n r naorYungStepHeadFlipFinder hA
-  rw [succProbability_targetCollisionGame_naorYungStep_headFlip_eq_one hcol] at hle
-  exact not_lt_of_ge hle hε
 
 end Cslib.Crypto
