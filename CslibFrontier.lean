@@ -3266,6 +3266,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Probability.PMF.Expect
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.GuillouQuisquater
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreePartition.TreewidthBound
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyPositions
 public import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
 public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
