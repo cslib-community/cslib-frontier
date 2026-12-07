@@ -273,18 +273,6 @@ theorem depth_subst_le {f : U → BasisFormula B V} {D : ℕ} (hf : ∀ u, (f u)
       exact Finset.le_sup (f := fun j => (args j).depth) (Finset.mem_univ i)
     omega
 
-/-- Every atom occurring in `φ` has its substituted image size bounded by `(φ.subst f).size`. -/
-theorem size_le_size_subst_of_mem_vars (f : U → BasisFormula B V) {φ : BasisFormula B U} {u : U}
-    (hu : u ∈ φ.vars) : (f u).size ≤ (φ.subst f).size := by
-  induction φ with
-  | atom a =>
-    simp only [vars_atom, List.mem_singleton] at hu
-    subst hu
-    exact le_rfl
-  | app c args ih =>
-    obtain ⟨i, hi⟩ := mem_vars_app.1 hu
-    exact (ih i hi).trans (size_arg_lt c (fun j => (args j).subst f) i).le
-
 end BasisFormula
 
 /-! ### 2. Functional completeness, standard basis, and Sheffer-stroke (`nand`) basis -/
@@ -424,63 +412,19 @@ theorem BasisFormula.ofProposition_subst {U V : Type*} (f : U → Proposition V)
     congr 1
     funext i
     exact i.elim0
-  | and A B ihA ihB =>
-    change ofProposition (.and (A.subst f) (B.subst f)) = _
-    simp only [ofProposition]
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    dsimp only [Proposition.subst, HasAnd.and, HasOr.or, HasImp.imp, ofProposition]
     congr 1
     funext i
     fin_cases i
     · exact ihA
     · exact ihB
-  | or A B ihA ihB =>
-    change ofProposition (.or (A.subst f) (B.subst f)) = _
-    simp only [ofProposition]
-    congr 1
-    funext i
-    fin_cases i
-    · exact ihA
-    · exact ihB
-  | imp A B ihA ihB =>
-    change ofProposition (.imp (A.subst f) (B.subst f)) = _
-    simp only [ofProposition]
-    congr 1
-    funext i
-    fin_cases i
-    · exact ihA
-    · exact ihB
-
-theorem BasisFormula.toProposition_subst {U V : Type*} (f : U → BasisFormula stdBasis V)
-    (φ : BasisFormula stdBasis U) :
-    (φ.subst f).toProposition = φ.toProposition.subst (fun u => (f u).toProposition) := by
-  have h := ofProposition_subst (fun u => (f u).toProposition) φ.toProposition
-  simp only [ofProposition_toProposition] at h
-  rw [← h, toProposition_ofProposition]
 
 /-- Depth of a `Proposition V` (atoms and `⊥` have depth `0`; binary connectives add `1`). -/
 @[expose] def propDepth {V : Type*} : Proposition V → ℕ
   | .atom _ => 0
   | .falsum => 0
   | .and A B | .or A B | .imp A B => 1 + max (propDepth A) (propDepth B)
-
-/-- Every `Proposition V` has `size + 1 ≤ 2 ^ (propDepth + 1)`. -/
-theorem size_add_one_le_two_pow_propDepth {V : Type*} (φ : Proposition V) :
-    φ.size + 1 ≤ 2 ^ (propDepth φ + 1) := by
-  induction φ with
-  | atom _ => simp [Proposition.size, propDepth]
-  | falsum => simp [Proposition.size, propDepth]
-  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    simp only [Proposition.size, propDepth]
-    have hA : 2 ^ (propDepth A + 1) ≤ 2 ^ (max (propDepth A) (propDepth B) + 1) :=
-      Nat.pow_le_pow_right (by omega) (by omega)
-    have hB : 2 ^ (propDepth B + 1) ≤ 2 ^ (max (propDepth A) (propDepth B) + 1) :=
-      Nat.pow_le_pow_right (by omega) (by omega)
-    have hpow : 2 ^ (1 + max (propDepth A) (propDepth B) + 1) =
-        2 ^ (max (propDepth A) (propDepth B) + 1) + 2 ^ (max (propDepth A) (propDepth B) + 1) := by
-      have : 1 + max (propDepth A) (propDepth B) + 1 =
-          (max (propDepth A) (propDepth B) + 1) + 1 := by omega
-      rw [this, pow_succ]
-      ring
-    omega
 
 /-- Depth of a substituted `Proposition`. -/
 theorem propDepth_subst_le {U V : Type*} {f : U → Proposition V} {D : ℕ}
@@ -489,17 +433,8 @@ theorem propDepth_subst_le {U V : Type*} {f : U → Proposition V} {D : ℕ}
   induction φ with
   | atom u => simpa [Proposition.subst, propDepth] using hf u
   | falsum => simp [Proposition.subst, propDepth]
-  | and A B ihA ihB =>
-    change propDepth (.and (A.subst f) (B.subst f)) ≤ _
-    simp only [propDepth]
-    omega
-  | or A B ihA ihB =>
-    change propDepth (.or (A.subst f) (B.subst f)) ≤ _
-    simp only [propDepth]
-    omega
-  | imp A B ihA ihB =>
-    change propDepth (.imp (A.subst f) (B.subst f)) ≤ _
-    simp only [propDepth]
+  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    dsimp only [Proposition.subst, HasAnd.and, HasOr.or, HasImp.imp, propDepth]
     omega
 
 /-- Disjunctive-normal-form synthesis over `Proposition (Fin k)` showing every Boolean function is
@@ -697,18 +632,6 @@ theorem eval_translateNaive {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : Basis
     funext i
     exact ih i
 
-/-- `translateNaive` commutes with uniform substitution. -/
-theorem translateNaive_subst {B₁ B₂ : ConnectiveBasis} {U V : Type*} (T : BasisTranslation B₁ B₂)
-    (f : U → BasisFormula B₁ V) (φ : BasisFormula B₁ U) :
-    translateNaive T (φ.subst f) = (translateNaive T φ).subst fun u => translateNaive T (f u) := by
-  induction φ with
-  | atom u => rfl
-  | app c args ih =>
-    simp only [subst_app, translateNaive_app, subst_comp]
-    congr 1
-    funext i
-    exact ih i
-
 /-- Depth bound for `translateNaive`: linear in `φ.depth`. -/
 theorem depth_translateNaive_le {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : BasisTranslation B₁ B₂)
     (φ : BasisFormula B₁ V) : (translateNaive T φ).depth ≤ T.maxDepth * φ.depth := by
@@ -764,12 +687,6 @@ theorem size_translateNaive_le {B₁ B₂ : ConnectiveBasis} {V : Type*} (T : Ba
 theorem eval_translateProp {B₂ : ConnectiveBasis} {V : Type*} (T : BasisTranslation stdBasis B₂)
     (σ : V → Bool) (φ : Proposition V) : (translateProp T φ).eval σ = φ.eval σ := by
   rw [translateProp, eval_translateNaive, eval_ofProposition]
-
-theorem translateProp_subst {B₂ : ConnectiveBasis} {U V : Type*} (T : BasisTranslation stdBasis B₂)
-    (f : U → Proposition V) (φ : Proposition U) :
-    translateProp T (φ.subst f) = (translateProp T φ).subst fun u => translateProp T (f u) := by
-  rw [translateProp, ofProposition_subst, translateNaive_subst]
-  rfl
 
 theorem depth_ofProposition_le {V : Type*} (φ : Proposition V) :
     (ofProposition φ).depth ≤ propDepth φ + 1 := by
@@ -1719,7 +1636,7 @@ theorem BasisFormula.depth_balancedTranslate_le {B₁ B₂ : ConnectiveBasis} {V
 
 /-- Explicit polynomial bound for powers with affine `Nat.clog 2` exponents:
 `c ^ (a * Nat.clog 2 n + b) ≤ c ^ b * (2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c)`. -/
-theorem pow_linear_clog_le_poly {c a b n : ℕ} :
+private theorem pow_linear_clog_le_poly {c a b n : ℕ} :
     c ^ (a * Nat.clog 2 n + b) ≤ c ^ b * (2 * (c + 1)) ^ a * (n + 1) ^ (a * Nat.clog 2 c) := by
   have hc2 : c ≤ 2 ^ Nat.clog 2 c := Nat.le_pow_clog (by omega) c
   have h1 : c ^ (a * Nat.clog 2 n) ≤ ((2 ^ Nat.clog 2 c) ^ Nat.clog 2 n) ^ a := by

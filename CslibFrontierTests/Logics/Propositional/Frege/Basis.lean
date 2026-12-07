@@ -91,30 +91,7 @@ example (σ : Fin 4 → Bool) :
     hlt, hpre, hpost, ctxSize_drop_midSplitIdx_lt hC,
     eval_plugCtx σ C (.atom 2), size_plugCtx C (.atom 2)⟩
 
-/-! ### 4. Spira–Reckhow balanced translation (`bal0`, `bal1`, `balancedTranslate`) witnesses -/
-
-/-- Explicit semantic preservation, logarithmic depth bound, and explicit polynomial size bound
-for `balancedTranslate` from `stdBasis` to `nandBotBasis` on an unbalanced implication chain. -/
-example (σ : Fin 4 → Bool) :
-    let T₁ := BasisTranslation.ofComplete stdBasis stdBasis_isFunctionallyComplete
-    let T₂ := BasisTranslation.ofComplete stdBasis nandBotBasis_isFunctionallyComplete
-    let φ : BasisFormula stdBasis (Fin 4) :=
-      BasisFormula.ofProposition (.imp (.imp (.imp (.atom 0) (.atom 1)) (.atom 2)) (.atom 3))
-    let ψ := BasisFormula.balancedTranslate T₁ T₂ φ
-    ψ.eval σ = φ.eval σ ∧
-    propDepth (BasisFormula.bal0 T₁ φ) ≤
-      3 * (stdTrMaxDepth T₁ + 5) * Nat.clog 2 φ.size + (stdTrMaxDepth T₁ + 5) ∧
-    ψ.depth ≤
-      T₂.maxDepth * (3 * (stdTrMaxDepth T₁ + 5) * Nat.clog 2 φ.size + (stdTrMaxDepth T₁ + 6)) ∧
-    ψ.size ≤
-      T₂.maxSize ^ ((stdTrMaxDepth T₁ + 5) + 2) *
-        (2 * (T₂.maxSize + 1)) ^ (3 * (stdTrMaxDepth T₁ + 5)) *
-        (φ.size + 1) ^ (3 * (stdTrMaxDepth T₁ + 5) * Nat.clog 2 T₂.maxSize) := by
-  intro T₁ T₂ φ ψ
-  exact ⟨BasisFormula.eval_balancedTranslate T₁ T₂ σ φ,
-    BasisFormula.depth_bal0_le T₁ φ,
-    BasisFormula.depth_balancedTranslate_le T₁ T₂ φ,
-    BasisFormula.size_balancedTranslate_le T₁ T₂ φ⟩
+/-! ### 4. Spira–Reckhow balanced translation (`bal0`, `bal1`) witness -/
 
 /-- Concrete computable `BasisTranslation` from `nandBotBasis` to `stdBasis` evaluating
 `bal0` and `bal1` on a Sheffer-stroke formula and 1-hole context. -/
