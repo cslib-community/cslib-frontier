@@ -424,12 +424,16 @@ private theorem realizesBounded_findPromoteIdx :
     | omega
     | exact findPromoteHdr_res hval hfr hrep
 
+private def startJobWrBkt2Prog : BlockPoolLayout × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
+  | (L, (b, (pAct, code))) => do
+    wrBktMetaProg (L, (L.bktStride * b + 4, pAct))
+    wrBktMetaProg (L, (L.bktStride * b + 3, code))
+
 private def maybeStartPromoteWritesProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (b, pAct)) => do
     wrBlkArrProg (L, (4 * pAct + 0, 2))
     wrBlkArrProg (L, (4 * pAct + 1, b))
-    wrBktMetaProg (L, (L.bktStride * b + 4, pAct))
-    wrBktMetaProg (L, (L.bktStride * b + 3, 1))
+    startJobWrBkt2Prog (L, (b, (pAct, 1)))
 
 private def maybeStartPromoteProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, b) => do
@@ -466,27 +470,28 @@ private theorem startJob_wrBlk2_ft {w b pAct : ℕ} {L : BlockPoolLayout}
     fun Q _ => ⟨(b1_ne _ (by omega)).trans (b0_ne _ (by omega)),
       (b1_ne _ (by omega)).trans (b0_ne _ (by omega))⟩⟩
 
-private theorem maybeStartPromote_wrBkt2_ft {w b pAct : ℕ} {L : BlockPoolLayout}
+private theorem startJob_wrBkt2_ft {w b pAct code : ℕ} {L : BlockPoolLayout}
     {t₃ : Memory.State} (hval : L.Valid w) (hw3 : Memory.WellFormed w t₃)
-    (hfr3 : L.inFrontier t₃.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks) :
-    Memory.FramedTriple w t₃
-      (do wrBktMetaProg (L, (L.bktStride * b + 4, pAct))
-          wrBktMetaProg (L, (L.bktStride * b + 3, 1)))
-      8 L.bktMetaReg fun r t =>
+    (hfr3 : L.inFrontier t₃.frontier) (hb : b < L.M) (hP : pAct < L.maxBlks)
+    (hc : code < 2 ^ L.ptrBits) :
+    Memory.FramedTriple w t₃ (startJobWrBkt2Prog (L, (b, (pAct, code)))) 8 L.bktMetaReg
+      fun r t =>
       r = () ∧ t.frontier = t₃.frontier ∧ Memory.WellFormed w t ∧
-      L.rdBktMeta t.mem (L.bktStride * b + 3) = 1 ∧
+      L.rdBktMeta t.mem (L.bktStride * b + 3) = code ∧
       L.rdBktMeta t.mem (L.bktStride * b + 4) = pAct ∧
       (∀ b' < L.M, ∀ j < 5, (b' ≠ b ∨ (j ≠ 3 ∧ j ≠ 4)) →
         L.rdBktMeta t.mem (L.bktStride * b' + j) = L.rdBktMeta t₃.mem (L.bktStride * b' + j)) ∧
       L.BktMetaOtherFrame t₃.mem t.mem := by
   have hpb := ptr_bounds hval
+  unfold startJobWrBkt2Prog
+  dsimp only
   have w3 := ft_wrBktMeta hval hw3 hfr3 (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4)
     (by omega)) (hP.trans_le hpb.2.2.2.2.2.2.1)
   refine (show Memory.FramedTriple w t₃ _ (4 + 4) L.bktMetaReg _ from ?_).mono
     (by decide) fun _ _ h => h
   refine Memory.FramedTriple.call w3 le_rfl fun _ t₄ ⟨_, ft₄, hw₄, h3_eq, h3_ne⟩ _ => ?_
   have w4 := ft_wrBktMeta hval hw₄ (ft₄ ▸ hfr3) (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3)
-    (by omega)) ((by decide : (1 : ℕ) < 3).trans_le hpb.1)
+    (by omega)) hc
   refine w4.weaken le_rfl fun _ t ⟨_, ft, hw, h4_eq, h4_ne⟩ _ => ?_
   have hbmo := (bktMetaOtherFrame_of_bktMeta_slot hb (j := 4) (by omega)
     fun _ _ h => h3_ne _ h).trans (bktMetaOtherFrame_of_bktMeta_slot hb (j := 3) (by omega)
@@ -526,7 +531,8 @@ private theorem maybeStartPromote_writes_ft {w b pAct : ℕ} {L : BlockPoolLayou
     Set.subset_union_left
     fun _ t₃ ⟨_, ft₃, hw₃, htg, hm1, hblk_o, hm2u⟩ hm13 => ?_
   have hfr3 : L.inFrontier t₃.frontier := ft₃ ▸ hfr1
-  refine (maybeStartPromote_wrBkt2_ft hval hw₃ hfr3 hb hP).weaken Set.subset_union_right
+  refine (startJob_wrBkt2_ft hval hw₃ hfr3 hb hP
+    ((by decide : (1 : ℕ) < 3).trans_le (ptr_bounds hval).1)).weaken Set.subset_union_right
     fun _ t ⟨_, ft, hw, hbm3, hbm4, hbm_o, hbmo⟩ hm3t => ?_
   have hbk3 : ∀ idx < 4 * L.maxBlks, readPacked L.blkBase L.ptrBits L.w t.mem idx =
       readPacked L.blkBase L.ptrBits L.w t₃.mem idx := fun idx hi =>
@@ -877,13 +883,38 @@ private def MaybeStartPromoteMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memo
   | (L, b), s => ∃ bp, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
       bp.CoreValid ∧ b < L.M ∧ bp.actCode b = 0 ∧ 5 ≤ bp.unresLen
 
+private theorem realizesBounded_startJobWrBkt2 :
+    RealizesBounded .exact startJobWrBkt2Prog
+      (WordEncoding.encode (α := BlockPoolLayout × (ℕ × (ℕ × ℕ))))
+      (WordEncoding.encode (α := Unit))
+      (fun w (L, (b, (pAct, code))) _ =>
+        L.Valid w ∧ b < L.M ∧ pAct < L.maxBlks ∧ code < 2 ^ L.ptrBits) (fun _ _ => 0) := by
+  have hbm_w := realizesBounded_wrBktMeta
+  realize
+  all_goals
+    rcases d with ⟨L, ⟨b, ⟨pAct, code⟩⟩⟩
+    dsimp only at *
+    obtain ⟨hval, hb, hP, hc⟩ := h
+    have := hval.bounds_for_omega
+    have hpb := ptr_bounds hval
+    have : 2 ^ L.ptrBits ≤ 2 ^ w :=
+      Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
+    first
+    | exact hval
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 4) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
+    | (unfold Fits at *
+       omega)
+
 private theorem realizesBounded_maybeStartPromoteWrites :
     RealizesBounded .exact maybeStartPromoteWritesProg
       (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit))
       (fun w (L, (b, pAct)) _ => L.Valid w ∧ b < L.M ∧ pAct < L.maxBlks) (fun _ _ => 0) := by
   have hbk_w := realizesBounded_wrBlkArr
-  have hbm_w := realizesBounded_wrBktMeta
+  have hbm_w := realizesBounded_startJobWrBkt2
   realize
   all_goals
     rcases d with ⟨L, ⟨b, pAct⟩⟩
@@ -893,10 +924,9 @@ private theorem realizesBounded_maybeStartPromoteWrites :
     have := ptr_bounds hval
     first
     | exact hval
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 4) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
+    | exact hb
+    | exact hP
+    | exact (by decide : (1 : ℕ) < 3).trans_le (ptr_bounds hval).1
     | (unfold Fits at *
        omega)
 
@@ -960,8 +990,7 @@ private def maybeStartDemoteWrBkt5Prog :
     wrBktMetaProg (L, (L.bktStride * b + 0, q_b - 1))
     wrBktMetaProg (L, (L.bktStride * b + 1, r_b + L.K))
     wrBktMetaProg (L, (L.bktStride * b + 2, (hd_b + 5 * L.K) % (6 * L.K)))
-    wrBktMetaProg (L, (L.bktStride * b + 4, pAct))
-    wrBktMetaProg (L, (L.bktStride * b + 3, 2 * L.K))
+    startJobWrBkt2Prog (L, (b, (pAct, 2 * L.K)))
 
 private def maybeStartDemoteWritesProg :
     BlockPoolLayout × (ℕ × (ℕ × (ℕ × (ℕ × ℕ)))) → Memory.Prog Unit
@@ -1046,34 +1075,19 @@ private theorem maybeStartDemote_wrBkt5_ft {w b q_b r_b hd_b pAct : ℕ} {L : Bl
   unfold maybeStartDemoteWrBkt5Prog
   dsimp only
   rw [← bind_assoc, ← bind_assoc]
-  refine (show Memory.FramedTriple w t₁ _ (12 + (4 + 4)) L.bktMetaReg _ from ?_).mono
+  refine (show Memory.FramedTriple w t₁ _ (12 + 8) L.bktMetaReg _ from ?_).mono
     (by decide) fun _ _ h => h
   refine Memory.FramedTriple.call (maybeStartDemote_wrBkt3_ft hval hw1 hfr1 hb hq hr) le_rfl
     fun _ s₄ ⟨_, f₄, hw₄, a0, a1, a2, ao3, hbmo3⟩ _ => ?_
   have hf₄ : L.inFrontier s₄.frontier := f₄ ▸ hfr1
-  have w4 := ft_wrBktMeta hval hw₄ hf₄ (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4)
-    (by omega)) (hP.trans_le hpb.2.2.2.2.2.2.1)
-  refine Memory.FramedTriple.call w4 le_rfl fun _ s₅ ⟨_, f₅, hw₅, a4, a4_ne⟩ _ => ?_
-  have w3 := ft_wrBktMeta hval hw₅ (f₅ ▸ hf₄) (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3)
-    (by omega)) h2K
-  refine w3.weaken le_rfl fun _ t ⟨_, ft, hw, a3, a3_ne⟩ _ => ?_
-  have inj := fun {j j' : ℕ} (hj : j < 5) (hj' : j' < 5) (hne : j ≠ j') =>
-    BlockPoolLayout.bktMeta_idx_inj (b := b) (b' := b) hval hj hj' (Or.inr hne.symm)
-  have inj_b := fun {b' j' j : ℕ} (hj' : j' < 5) (hj : j < 5) (hbne : b' ≠ b) =>
-    BlockPoolLayout.bktMeta_idx_inj (b := b) (b' := b') hval hj hj' (Or.inl hbne)
-  have hbmo := (hbmo3.trans (bktMetaOtherFrame_of_bktMeta_slot hb (j := 4) (by omega)
-    fun _ _ h => a4_ne _ h)).trans (bktMetaOtherFrame_of_bktMeta_slot hb (j := 3) (by omega)
-    fun _ _ h => a3_ne _ h)
-  exact ⟨rfl, ft.trans (f₅.trans f₄), hw,
-    (a3_ne _ (inj (by omega) (by omega) (by decide))).trans
-      ((a4_ne _ (inj (by omega) (by omega) (by decide))).trans a0),
-    (a3_ne _ (inj (by omega) (by omega) (by decide))).trans
-      ((a4_ne _ (inj (by omega) (by omega) (by decide))).trans a1),
-    (a3_ne _ (inj (by omega) (by omega) (by decide))).trans
-      ((a4_ne _ (inj (by omega) (by omega) (by decide))).trans a2),
-    a3, (a3_ne _ (inj (by omega) (by omega) (by decide))).trans a4,
-    fun b' hb' j hj hbne => (a3_ne _ (inj_b hj (by omega) hbne)).trans
-      ((a4_ne _ (inj_b hj (by omega) hbne)).trans (ao3 b' hb' j hj hbne)), hbmo⟩
+  refine (startJob_wrBkt2_ft hval hw₄ hf₄ hb hP h2K).weaken le_rfl
+    fun _ t ⟨_, ft, hw, a3, a4, ha_other, hbmo43⟩ _ => ?_
+  exact ⟨rfl, ft.trans f₄, hw,
+    (ha_other b hb 0 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans a0,
+    (ha_other b hb 1 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans a1,
+    (ha_other b hb 2 (by omega) (Or.inr ⟨by decide, by decide⟩)).trans a2,
+    a3, a4, fun b' hb' j hj hbne =>
+      (ha_other b' hb' j hj (Or.inl hbne)).trans (ao3 b' hb' j hj hbne), hbmo3.trans hbmo43⟩
 
 private theorem maybeStartDemote_writes_ft {w b q_b r_b hd_b pAct : ℕ} {L : BlockPoolLayout}
     {t₁ : Memory.State} (hval : L.Valid w) (hw1 : Memory.WellFormed w t₁)
@@ -1192,7 +1206,6 @@ private theorem maybeStartDemote_rep_tailRing {w b : ℕ} {L : BlockPoolLayout} 
   have hd := hval.disj_pairs
   have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
   have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   have hK := hrep.K_eq
   have hKpos : 0 < L.K := hval.K_pos
@@ -1416,7 +1429,6 @@ private theorem maybeStartDemote_rep_bktMeta {b : ℕ} {L : BlockPoolLayout} {bp
   dsimp only
   have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   intro b' hb'
   refine ⟨?_, ?_, ?_, ?_, fun hne => ?_⟩
   · by_cases hbb : b' = b
@@ -1461,7 +1473,6 @@ private theorem maybeStartDemote_rep_slabOf {w b : ℕ} {L : BlockPoolLayout} {b
   have hfr1 : L.inFrontier t₁.frontier := ft₁ ▸ hfr
   have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   intro b' hb' vp hvp
   have hvp' : vp < bp.q b' := by
     by_cases hbb : b' = b
@@ -1499,7 +1510,6 @@ private theorem maybeStartDemote_rep_blk {b : ℕ} {L : BlockPoolLayout} {bp : B
     (∀ i < bp'.unresLen, L.rdUnresStack t.mem i = bp'.unresStack i) := by
   have hbf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
   have hm := maybeStartDemote_meta hcv (hrep.M_eq ▸ hb) hq_pos
-  have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   have hf := bp.allocTbFor_unchanged (bp.slabOf b (bp.q b - 1))
   refine ⟨fun P hP => ⟨?_, fun hPlt => ?_⟩, fun i hi => ?_⟩
   · have hPm : P < L.maxBlks := (hm.bFull_eq ▸ hP).trans_lt hbf_lt
@@ -1806,6 +1816,7 @@ private theorem realizesBounded_maybeStartDemoteWrBkt5 :
         q_b - 1 < 2 ^ L.ptrBits ∧ r_b + L.K < 2 ^ L.ptrBits ∧ hd_b < 6 * L.K ∧ Fits w (6 * L.K))
       (fun _ _ => 0) := by
   have hbm_w := realizesBounded_wrBktMeta
+  have h2_w := realizesBounded_startJobWrBkt2
   realize
   all_goals
     rcases d with ⟨L, ⟨b, ⟨q_b, ⟨r_b, ⟨hd_b, pAct⟩⟩⟩⟩⟩
@@ -1815,16 +1826,15 @@ private theorem realizesBounded_maybeStartDemoteWrBkt5 :
     have hpb := ptr_bounds hval
   all_goals first
     | exact hval
+    | exact hb
+    | exact hP
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 0) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 0) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 2) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 4) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 4) (by omega)
+    | exact (by omega : 2 * L.K < 6 * L.K).trans_le hpb.2.2.1
     | (have : 2 ^ L.ptrBits ≤ 2 ^ w :=
          Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
        have : 11 * L.K ≤ 16 * L.M * L.K :=
