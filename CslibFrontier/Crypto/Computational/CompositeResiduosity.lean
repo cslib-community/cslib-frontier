@@ -53,6 +53,9 @@ modulus and run them.
   description ([KatzLindell2020], Claim 15.7).
 * `Cslib.Crypto.BalancedModulus.Desc.totient_eq`: the computed totient `(p - 1) * (q - 1)` is
   `φ(N)`.
+* `Cslib.Crypto.powSelfHom_pow_totient`, `Cslib.Crypto.dcrTotientTest_eq_decide`,
+  `Cslib.Crypto.card_filter_pow_totient_eq_one`: shared totient-test equivalence and kernel
+  cardinality in `(ZMod (N ^ 2))ˣ`.
 * `Cslib.Crypto.succProbability_modulusFactoringGame_le_two_mul_advantage_dcrGame`,
   `Cslib.Crypto.DCR.modulusFactoringHard`: decisional composite residuosity hardness implies
   integer factoring hardness.
@@ -214,7 +217,8 @@ theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
       (by fun_prop)) ?_
   ppt
 
-private theorem powSelfHom_pow_totient (N : ℕ) [NeZero N] (b : (ZMod N)ˣ) :
+/-- `powSelfHom N b` has order dividing `φ(N)`. -/
+theorem powSelfHom_pow_totient (N : ℕ) [NeZero N] (b : (ZMod N)ˣ) :
     (Paillier.powSelfHom N b) ^ N.totient = 1 := by
   rw [← map_pow, ← ZMod.card_units_eq_totient, pow_card_eq_one, map_one]
 
@@ -223,7 +227,9 @@ private theorem pow_modulus_pow_totient (N : ℕ) [NeZero N] (s : (ZMod (N ^ 2))
   rw [← Paillier.powSelfHom_unitsMap N s]
   exact powSelfHom_pow_totient N _
 
-private theorem dcrTotientTest_eq_decide (d : Desc) (u : (ZMod (d.modulus ^ 2))ˣ)
+/-- At a balanced modulus description `d`, `dcrTotientTest d.modulus u.val a b` holds iff
+`(a, b)` are nontrivial factors of `d.modulus` and `u ^ φ(d.modulus) = 1`. -/
+theorem dcrTotientTest_eq_decide (d : Desc) (u : (ZMod (d.modulus ^ 2))ˣ)
     (a b : ℕ) :
     dcrTotientTest d.modulus (u : ZMod (d.modulus ^ 2)).val a b =
       decide (1 < a ∧ 1 < b ∧ a * b = d.modulus ∧ u ^ d.modulus.totient = 1) := by
@@ -270,26 +276,29 @@ private theorem unitsEquiv_pow_totient_eq_one_iff (d : Desc)
         Paillier.oneAddPowHom d.modulus 1 * Paillier.powSelfHom d.modulus 1
       rw [h1, map_one, map_one]
 
+/-- Exactly `|(ZMod d.modulus)ˣ|` units `y : (ZMod (d.modulus ^ 2))ˣ` satisfy
+`y ^ d.modulus.totient = 1`. -/
+theorem card_filter_pow_totient_eq_one (d : Desc) :
+    (Finset.univ.filter fun y : (ZMod (d.modulus ^ 2))ˣ =>
+      y ^ d.modulus.totient = 1).card = Fintype.card (ZMod d.modulus)ˣ := by
+  let e := Paillier.unitsEquiv d.modulus d.coprime_totient
+  rw [← Finset.card_univ]
+  refine (Finset.card_bij (fun b _ => e (1, b))
+    (fun b _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      (unitsEquiv_pow_totient_eq_one_iff d (1, b)).mpr rfl⟩)
+    (fun _ _ _ _ h => congrArg Prod.snd (e.injective h)) fun y hy => ?_).symm
+  have hp1 : (e.symm y).1 = 1 := by
+    refine (unitsEquiv_pow_totient_eq_one_iff d (e.symm y)).mp ?_
+    rw [e.apply_symm_apply]
+    exact (Finset.mem_filter.mp hy).2
+  refine ⟨(e.symm y).2, Finset.mem_univ _, ?_⟩
+  rw [← hp1, Prod.mk.eta, e.apply_symm_apply]
+
 private theorem two_mul_card_filter_pow_totient_eq_one_le (d : Desc) :
     2 * (Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
       y ^ d.modulus.totient = 1)).card ≤ Fintype.card (ZMod (d.modulus ^ 2))ˣ := by
   let e := Paillier.unitsEquiv d.modulus d.coprime_totient
-  have hcard : (Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
-      y ^ d.modulus.totient = 1)).card = Fintype.card (ZMod d.modulus)ˣ := by
-    rw [← Finset.card_univ]
-    refine (Finset.card_bij (fun b _ => e (1, b))
-      (fun b _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        (unitsEquiv_pow_totient_eq_one_iff d (1, b)).mpr rfl⟩)
-      (fun _ _ _ _ h => congrArg Prod.snd (e.injective h)) fun y hy => ?_).symm
-    have hp1 : (e.symm y).1 = 1 := by
-      apply (unitsEquiv_pow_totient_eq_one_iff d (e.symm y)).mp
-      rw [e.apply_symm_apply]
-      exact (Finset.mem_filter.mp hy).2
-    refine ⟨(e.symm y).2, Finset.mem_univ _, ?_⟩
-    calc e (1, (e.symm y).2)
-        = e ((e.symm y).1, (e.symm y).2) := by rw [hp1]
-      _ = y := by rw [Prod.mk.eta, e.apply_symm_apply]
-  rw [hcard, ← Fintype.card_congr e.toEquiv, Fintype.card_prod,
+  rw [card_filter_pow_totient_eq_one, ← Fintype.card_congr e.toEquiv, Fintype.card_prod,
     Fintype.card_congr Multiplicative.toAdd, ZMod.card]
   exact Nat.mul_le_mul_right _ d.one_lt_modulus
 
