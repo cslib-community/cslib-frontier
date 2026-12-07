@@ -48,15 +48,13 @@ example : GenericRAM.run (M := model) 3 arithmetic 10 (GenericRAM.Signed.initial
     WordRAM.run 5 (compile arithmetic) 28 (WordRAM.State.init []) = none := by
   decide
 
--- The nine source instructions occupy 576 target slots. Reducing the actual List-indexed
--- interpreter at its relocated halt needs more recursion than the default elaborator limit.
-set_option maxRecDepth 2048 in
+attribute [local irreducible] WordRAM.run in
 /-- Both branch directions, a relocated unconditional jump, and encoded stores execute. -/
 example : WordRAM.run 6 (compile memoryBranch) 300
       (WordRAM.State.init ([-3].map encode)) = some (6, 47) ∧
     WordRAM.run 6 (compile memoryBranch) 300
       (WordRAM.State.init ([3].map encode)) = some (14, 35) := by
-  decide
+  decide +kernel
 
 /-- The larger source client visits both sign branches and returns the square of 2+3+4. -/
 example : GenericRAM.run (M := model) 8 squareAbsSum 200
@@ -119,8 +117,7 @@ private def onlyMod : GenericRAM.Program model 2 :=
   [.op (.const 0 1), .op (.load 0 0), .op (.const 1 2), .op (.load 1 1),
     .op (.alu .mod 0 ![0, 1]), .halt 0]
 
--- Six source instructions occupy 389 target slots including the five-instruction prologue.
-set_option maxRecDepth 2048 in
+attribute [local irreducible] WordRAM.run GenericRAM.run in
 /-- Compiled `.div` and `.mod` programs agree with the signed RAM across all four sign
 combinations, zero divisors (`a / 0 = 0`, `a % 0 = a`), and the minimum/`-1` boundary:
 at `w = 4`, `(-8) / (-1)` faults in the source model while `(-8) % (-1) = 0` succeeds. -/
@@ -153,7 +150,7 @@ example :
     GenericRAM.run (M := model) 4 onlyMod 20 (GenericRAM.Signed.initial [-8, -1]) = some (0, 6) ∧
     (WordRAM.run 6 (compile onlyDiv) 200 (WordRAM.State.init ([-8, -1].map encode))).map Prod.fst =
       some (encode 8) := by
-  decide
+  decide +kernel
 
 /-- Euclidean quotient-accumulation loop: load `[a, b]`, repeatedly accumulate `q ← a / b` and
 step `(a, b) ← (b, a % b)` until `b = 0`, store the final Euclidean GCD `a` at address `0`,
