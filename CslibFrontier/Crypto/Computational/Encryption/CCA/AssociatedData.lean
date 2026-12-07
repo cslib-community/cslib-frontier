@@ -375,8 +375,10 @@ encoding `encOut`. -/
     (ADCCA2AdversaryOf.IsPPT encMsg encAD)
 
 /-- Single-challenge 1CCA security with associated data ([BonehShoup2023], Section 12.7,
-Definition 12.7, printed pp. 501–502) over a fixed-length message space `Msg`
-(`valid := fun _ _ _ _ => true`). -/
+Definition 12.7, printed pp. 501–502) setting `valid := fun _ _ _ _ => true` with an arbitrary
+message encoding `encMsg : Msg ↪ List Bool`. Fixed-length messages are an intended
+instantiation rather than enforced by `INDCCA2ADOf` itself (unlike `WordINDCCA2AD`, which
+enforces the equal-length rule `m₀.length == m₁.length` from Attack Game 12.1). -/
 abbrev INDCCA2ADOf {Msg AD Out : Type} (encMsg : Msg ↪ List Bool) (encAD : AD ↪ List Bool)
     (encOut : Out ↪ List Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
