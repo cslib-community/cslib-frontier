@@ -538,10 +538,9 @@ theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
       Bool.false_eq_true, ↓reduceIte, BitString.eval_sampleList,
       F.toPrimeOrderGroupFamily.runDDH_bind, F.toPrimeOrderGroupFamily.runDDH_sample,
       F.toPrimeOrderGroupFamily.runDDH_run_interpret, runWith_norm, pmf_norm]
-    conv_lhs => rw [BitString.uniformList, PMF.bind_map]
-    conv_rhs => rw [PMF.bind_comm]
-    simp only [ProbComp.eval_uniform, BitString, StateT.run, Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun key => ?_)
+    conv_lhs => rw [BitString.uniformList]
+    simp only [ProbComp.eval_uniform, BitString, StateT.run, pmf_norm]
+    pmf_swap with key
     have hrep := F.replay_runWith_eq keyLen machine c deg hrun n d (b • F.generator d)
       (a • F.generator d) key (F.tableRep d)
       (F.toPrimeOrderGroupFamily.lowerHandler d b
@@ -557,10 +556,9 @@ theorem eval_run_dhKEMToGapCDHWord_eq (keyLen : ℕ → ℕ)
       ([] : F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n)))
     change (ProbOracleComp.runWith _ _
       (F.tableRep d ([] : F.toPrimeOrderGroupFamily.SimTable d (BitString (keyLen n))))).bind _ = _
-    rw [hrep, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun coins => ?_)
-    rw [PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun res => ?_)
+    rw [hrep]
+    simp only [BitString, StateT.run, pmf_norm]
+    pmf_swap with coins res
     simpa only [runWith_norm, pmf_norm] using F.eval_run_extractDHWord d b (a • F.generator d) res.2
 
 /-- **Game-level reduction equality**: at every security parameter `n`, the word-level Gap-CDH
@@ -586,12 +584,9 @@ theorem gapCDHWordGame_dhKEMToGapCDHWord_eq (setup : ℕ → PMF F.Desc) (keyLen
               (ProbComp.uniform (BitString (keyLen n)))
               (F.savedCoinDHKEMAdversary machine keyLen c deg n d coins)) := by
   simp only [gapCDHWordGame, Game.withSetup]
-  refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    F.eval_run_dhKEMToGapCDHWord_eq keyLen machine c deg hrun n d,
-    PrimeOrderGroupFamily.gapCDHGame, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-    (F.encode_injective d).eq_iff]
+  pmf_swap with d
+  simp only [ProbComp.eval_uniform, F.eval_run_dhKEMToGapCDHWord_eq keyLen machine c deg hrun n d,
+    PrimeOrderGroupFamily.gapCDHGame, pmf_norm, (F.encode_injective d).eq_iff]
   pmf_swap
 
 /-- Ideal-sampling step toward [KatzLindell2020], Theorem 12.22 (p. 435), not the cited result: in
@@ -643,10 +638,8 @@ private theorem advantage_dhKEMCCAWordGame_ideal_le (setup : ℕ → PMF F.Desc)
         (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)).bind fun y =>
           F.dhKEMCCAWordGameGivenExps keyLen adversary bit n d (x : ZMod (F.order d))
             (y : ZMod (F.order d)) := by
-    simp only [dhKEMCCAWordGameAt, dhKEMKeyGenWordProb, Probability.PMF.monad_bind_eq_bind,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, F.smul_encode,
-      F.run_dhKEMEncapsWordProb, ProbComp.eval_map, PMF.bind_map, Function.comp_def,
-      dhKEMCCAWordGameGivenExps]
+    simp only [dhKEMCCAWordGameAt, dhKEMKeyGenWordProb, F.smul_encode,
+      F.run_dhKEMEncapsWordProb, dhKEMCCAWordGameGivenExps, pmf_norm]
     pmf_swap
     congr 2
     funext ⟨op, w⟩

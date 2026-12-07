@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -258,9 +259,7 @@ private theorem schnorrDirectGame_eq (setup : ℕ → PMF F.Desc) (k : ℕ → �
       (wordProtocol F (k n)).directAttack (wordKeyGen F setup n) (A.typed n (k n)) := by
   simp only [schnorrDirectGame, schnorrVerifyGame, encodeSchnorrVerify_encode,
     SigmaProtocol.directAttack, wordKeyGen, wordProtocol, SchnorrImpersonator.typed,
-    BitString.uniformList, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map,
-    Function.comp_def]
+    BitString.uniformList, pmf_norm]
 
 private theorem specialSoundOn (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ} {n : ℕ}
     (hkq : ∀ d ∈ (setup n).support, 2 ^ k n ≤ F.order d) :
@@ -268,8 +267,7 @@ private theorem specialSoundOn (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ} {n
       (wordExtract F (k n)) := by
   rintro ⟨x, d, u⟩ hkey t c z c' z' hc hz hz'
   have hd : d ∈ (setup n).support := by
-    simp only [wordKeyGen, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+    simp only [wordKeyGen, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
       Prod.mk.injEq, Sigma.mk.injEq] at hkey
     obtain ⟨_, hd', -, -, -, rfl, -⟩ := hkey
     exact hd'
@@ -296,9 +294,7 @@ private theorem oneWayGame_eq (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ) (A 
       F.discreteLogGame setup (A.rewind k) n := by
   simp only [SigmaProtocol.oneWayGame, wordKeyGen, discreteLogGame,
     SigmaProtocol.Impersonator.rewind, SchnorrImpersonator.rewind, SchnorrImpersonator.typed,
-    ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, BitString.uniformList,
-    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, PMF.bind_map, Function.comp_def, wordExtract, decide_wordRelation]
+    BitString.eval_sampleList, BitString.uniformList, pmf_norm, wordExtract, decide_wordRelation]
 
 /-- Ideal-sampling step toward [BonehShoup2023], Theorem 19.1, not the cited result: in the
 ideal-key game `schnorrDirectGame`, at each security parameter where every possible group has at

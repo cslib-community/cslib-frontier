@@ -11,12 +11,14 @@ public import CslibFrontier.Computability.LocallyDecodable.OneQuery
 public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Languages.Probabilistic.Rational
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -479,12 +481,8 @@ private theorem eval_smoothCoins_eq (P : Scheme ι S R Q A) [Fintype S] [Fintype
     ProbComp.eval (smoothCoins P i₀ i) =
       (smoothJoint P i₀ i).bind fun p =>
         (PMF.uniformOfFintype Bool).map fun g => ⟨p.1.1, g, p.2⟩ := by
-  rw [smoothCoins, smoothJoint]
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.bind_map]
-  refine congrArg (ProbComp.eval (P.query i)).bind (funext fun rq => ?_)
-  rw [PMF.bind_comm]
-  rfl
+  simp only [smoothCoins, smoothJoint, ProbComp.eval_uniform, pmf_norm]
+  pmf_swap
 
 private theorem decodeLaw_smoothDecoder_eq_bind_smoothJoint (P : Scheme ι S R Q A)
     [Fintype S] [Fintype Q] [DecidableEq Q] (i₀ : ι) (x : ι → Bool) (i : ι) :
@@ -496,8 +494,7 @@ private theorem decodeLaw_smoothDecoder_eq_bind_smoothJoint (P : Scheme ι S R Q
               ((p.2 (Fintype.equivFin S s)).get (h (Fintype.equivFin S s))))
         else
           PMF.uniformOfFintype Bool := by
-  simp only [smoothDecoder, decodeLaw_bind, decodeLaw_sample, eval_smoothCoins_eq,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [smoothDecoder, decodeLaw_bind, decodeLaw_sample, eval_smoothCoins_eq, pmf_norm]
   refine congrArg (smoothJoint P i₀ i).bind (funext fun p => ?_)
   by_cases h : ∀ k, (p.2 k).isSome
   · rw [dite_eq_left h]
