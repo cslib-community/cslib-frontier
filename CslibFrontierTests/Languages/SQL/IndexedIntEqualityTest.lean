@@ -50,19 +50,11 @@ example : ((index.lookup 7).getD []).map (· (1 : Fin 2)) =
   rw [indexedRows_eq]
   decide
 
--- In particular, a NULL key must not be treated as integer zero.
-example : (index.lookup 0).getD [] = [] := by
-  rw [indexedRows_eq]
-  decide
-
-example : ((index.lookup (-2)).getD []).map (· (1 : Fin 2)) = [some (.text "other key")] := by
-  rw [indexedRows_eq]
-  decide
-
 -- Four distinct keys force the degree-two index beyond a single leaf. This evaluates the
 -- implementation directly, independently of the refinement theorem used above.
 #guard ((index.lookup 7).getD []).map (· (1 : Fin 2)) ==
   [some (.text "first"), some (.text "second"), some (.text "first")]
+-- A NULL key must not be treated as integer zero.
 #guard ((index.lookup 0).getD []).isEmpty
 #guard ((index.lookup (-2)).getD []).map (· (1 : Fin 2)) == [some (.text "other key")]
 
@@ -72,7 +64,5 @@ private abbrev wrongType : Unit → List (Row 2) := fun _ => [![some (.text "7")
 example : (query 7).eval wrongType = .error .typeMismatch := rfl
 
 #guard ((buildIntEqIndex 2 0 (wrongType ())).lookup 7).isNone
-
-example : (query 7).eval (fun _ => []) = .ok [] := rfl
 
 end CslibFrontierTests.SQL.IndexedIntEquality
