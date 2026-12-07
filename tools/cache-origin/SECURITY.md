@@ -38,7 +38,20 @@ cache miss (for example, on cold start after a server restart).
 Treat this as a cache incident across every propagation path. MIT outputs can enter a local
 Lake cache, `.lake`, the shared Actions `.lake` cache, merge-queue handoffs and staged publication
 artifacts, and can subsequently be republished to **both MIT and GCS**. Disabling one URL or
-changing only the HTTP password is insufficient. Compiled Lean outputs can execute code, so
+changing only the HTTP password is insufficient.
+
+The **bump bucket** is a third origin and a second publisher, and belongs to the same incident
+([`scripts/cache/README.md`](../../scripts/cache/README.md#the-bumpnext-bucket)). Manual Lean CI
+runs on `bump/next` publish to it under the `bump-cache-writer` identity, and the first builds
+of `main` on new pins read it. An output that such a build reused is then saved in `main`'s
+`.lake/build` snapshot, handed to later merge groups and published to **both MIT and the main
+GCS bucket** as an output of `main`. So a compromise of anything that feeds the bump bucket is
+a compromise of the main origins from the first `main` run that read it: the `bump/next` branch
+(its sources and its workflow files, which a manual run uses), an account or token that can
+update it (including the secret `BUMP_NEXT_TOKEN`), a run on it, the bump writer identity or the
+bucket itself. `DISABLE_BUMP_CACHE_ON_MAIN` and removing `BUMP_CACHE_BUCKET` stop further
+lookups only; they recall nothing already reused. Conversely, runs on `bump/next` restore from
+the main origins, so a compromise of those reaches the bump bucket. Compiled Lean outputs can execute code, so
 also assess affected build machines and credentials; use fresh trusted runners or reimage a
 machine when its integrity cannot be established.
 
@@ -50,13 +63,20 @@ deleting suspect objects; do not copy the suspect outputs into a replacement cac
    running and queued runs before cleanup. Stop MIT nginx, publisher and GC services; quarantine
    GCS public reads and its writer identity too. Record the existing nonsecret configuration,
    set `CACHE_SERVER_PUBLISH_ENABLED=false`, remove `LAKE_CACHE_BUCKET`, and set
-   `DISABLE_BUILD_HANDOFF=1` and `DISABLE_CACHE_RESTORE=true`. The latter prevents restoration
+   `DISABLE_BUILD_HANDOFF=1` and `DISABLE_CACHE_RESTORE=true`. For the bump bucket, disable
+   the `bump/next` workflow (`bump-next.yml`), cancel every run on `bump/next` and every
+   `main` run that may have read the bucket, set `DISABLE_BUMP_CACHE_ON_MAIN=1` and remove
+   `BUMP_CACHE_BUCKET`. `DISABLE_CACHE_RESTORE` prevents restoration
    and shared-cache saving in updated workflows and causes the local restoration helpers and
    handoff tool to skip their work. Older workflow revisions do not implement this switch;
    disabling/canceling them is essential. On the dedicated MIT VM, stopping nginx also stops
    anonymous reads. For the GCS policy installed by `setup-gcs.sh`, revoke
    `allUsers`/`roles/storage.legacyObjectReader` and the cache writer's object permissions;
    inspect the live policy for additional access rather than assuming these are the only grants.
+   Do the same on the bump bucket (`gs://complexitylib-bump-cache`) for `allUsers` and
+   `bump-cache-writer`, and remove that writer's `roles/iam.workloadIdentityUser` binding or
+   disable the provider `bump-next` of the pool `github-bump`, so that no run on `bump/next`
+   can publish. Its kill switches remove public read only; they do not stop the writer.
 2. **Invalidate secondary copies.** Delete the repository's Actions caches after every old run
    is stopped. In an authenticated maintainer shell:
 
@@ -67,9 +87,14 @@ deleting suspect objects; do not copy the suspect outputs into a replacement cac
    ```
 
    Inspect that artifact list and delete all compiled build handoffs and staged publication
-   artifacts from the incident window, using `gh api --method DELETE
+   artifacts (`lake-publication-…` and, from runs on `bump/next`, `bump-publication-…`) from the
+   incident window, using `gh api --method DELETE
    repos/cslib-community/cslib-frontier/actions/artifacts/<id>` for each selected ID. Include
-   merge-group and `main` runs, not just the run that first downloaded MIT bytes. Do not rerun
+   merge-group and `main` runs, not just the run that first downloaded MIT bytes, and when the
+   bump bucket is involved every `main` run since the first one whose step *Restore build
+   outputs published by bump/next* ran: their snapshots and publications carry what it reused.
+   Establish the window from the workflow logs, where that step prints the `bump/next` revision
+   it restored. Do not rerun
    an old producer attempt to manufacture a replacement. Keep the original origins quarantined;
    a lifecycle policy is not an immediate purge, and GC will not purge its newest mapping.
 3. **Rotate recovery identity and credentials.** Set `CACHE_RECOVERY_GENERATION` to a new,
@@ -79,7 +104,13 @@ deleting suspect objects; do not copy the suspect outputs into a replacement cac
    checked metadata. Pre-incident or unmarked handoffs are rejected. This is an emergency
    invalidation token, not a change to Lake's URLs or an ordinary GC epoch. Rotate the HTTP
    password, revoke compromised GCP access and rotate any other credentials exposed to code
-   running on affected builders. Create fresh origin namespaces (for example a new GCS bucket
+   running on affected builders. When `bump/next` is involved, rotate `BUMP_NEXT_TOKEN`, review
+   who holds the admin and maintain roles and the `bump branches` ruleset, and do not reuse the
+   branch: delete it once the evidence is preserved and let the scheduled job recreate it from
+   `main` after recovery, so that neither its sources nor its workflow files are carried over.
+   Create a new bump bucket as well as new main namespaces (`PROFILE=bump BUMP_BUCKET=<new name>
+   scripts/cache/setup-gcs.sh`), since a bucket's writer cannot delete or replace what was
+   published. Create fresh origin namespaces (for example a new GCS bucket
    and a replacement HTTPS origin) and update every consumer's origin list so external copies
    of old URLs cannot be mistaken for the replacement. Do not restore private credentials from
    an affected build cache.
@@ -108,8 +139,10 @@ deleting suspect objects; do not copy the suspect outputs into a replacement cac
    The cache VM does not run Lean; use a separate builder with sufficient RAM.
 6. **Resume deliberately.** Review the clean build and new infrastructure, publish only those
    clean outputs to the replacement origins, and perform a real cold restore from them. Keep
-   old origins inaccessible. Restore the desired publisher configuration and mirror list only
-   after that review, clear `DISABLE_CACHE_RESTORE` for normal builds, and re-enable handoffs
+   old origins inaccessible, the old bump bucket included; set `BUMP_CACHE_BUCKET` to the
+   replacement and clear `DISABLE_BUMP_CACHE_ON_MAIN` last, after `bump/next` has been
+   recreated and has published from a clean run. Restore the desired publisher configuration
+   and mirror list only after that review, clear `DISABLE_CACHE_RESTORE` for normal builds, and re-enable handoffs
    last. The new recovery generation remains in place. Confirm that publication artifacts
    belong to the clean run and that Actions cache keys and handoff metadata carry the new
    generation.

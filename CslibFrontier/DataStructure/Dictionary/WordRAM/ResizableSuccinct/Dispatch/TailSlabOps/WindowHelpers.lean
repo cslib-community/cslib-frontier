@@ -7,17 +7,19 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Internal `WindowCoupled` Bijection, Frame, Dense Item, and Slab-Loop Helpers
 
-Shared `CompOpFrame` constructors, `TailBijection` / `SlabBijection` / `SlotStoreInv`
-congruence helpers, `WindowCoupled` circular-window write/copy/shrink lemmas,
+Shared `CompOpFrame` constructors, compacted-layout `ProgRun`/`StepSpec` step lemmas
+(`progRun_readCompQuot`, `progRun_readCompVal`, `stepSpec_readCompGM`, `stepSpec_readCompTD`,
+`stepSpec_denseOfCirc`), `TailBijection` / `SlabBijection` / `SlotStoreInv` congruence helpers,
+`WindowCoupled` circular-window write/copy/shrink lemmas (`windowCoupled_copyCompItem_step`),
 `writeCompItemGenProg`, generic `K`-step slab-loop simulation (`iterate_compSlabStep_spec`), and
-post-update `GlobalMeta` coupling (`fixedCoupled_of_gm_update`) shared by `DemoteSlab`,
-`PromoteSlab`, and `TailRemove`.
+post-update `GlobalMeta` coupling (`windowCoupled_of_gm_update`, `fixedCoupled_of_gm_update`,
+`fixedCoupled_singleBucket_writeGM`) shared by `TailSlabOps` submodules.
 -/
 
 public section
@@ -33,13 +35,36 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
+theorem progRun_readCompQuot {itemBase U V w N m d : ℕ} (hd : d < m) (s : Memory.State) :
+    ProgRun s (readCompQuotGenProg ((mkCompParams U V w N, itemBase), d))
+      s (compQuotAt itemBase U V w N m s.mem d) :=
+  ⟨clientState_readCompQuotGenProg _ s, clientResult_readCompQuotGenProg hd s⟩
+
+theorem progRun_readCompVal {itemBase U V w N m d : ℕ} (hd : d < m) (s : Memory.State) :
+    ProgRun s (readCompValGenProg ((mkCompParams U V w N, itemBase), d))
+      s (compValAt itemBase U V w N m s.mem d) :=
+  ⟨clientState_readCompValGenProg _ s, clientResult_readCompValGenProg hd s⟩
+
+theorem stepSpec_readCompGM {metaBase U V w N idx : ℕ} {s : Memory.State}
+    (hmeta : CompMetaEnv w (mkCompParams U V w N) metaBase s) (hidx : idx < globalMetaLen N) :
+    StepSpec w 0 s (readCompGMGenProg ((mkCompParams U V w N, metaBase), idx))
+      s (compGmAt metaBase U w N s.mem idx) :=
+  ⟨clientState_readCompGMGenProg _ s, clientResult_readCompGMGenProg hidx s,
+   validProg_readCompGMGen ⟨hmeta, by simpa only [cpN_mk] using hidx⟩⟩
+
+theorem stepSpec_readCompTD {metaBase U V w N t : ℕ} {s : Memory.State}
+    (hmeta : CompMetaEnv w (mkCompParams U V w N) metaBase s) (ht : t < maxTailItems N) :
+    StepSpec w 0 s (readCompTDGenProg ((mkCompParams U V w N, metaBase), t))
+      s (compTDAt metaBase U w N s.mem t) :=
+  ⟨clientState_readCompTDGenProg _ s, clientResult_readCompTDGenProg ht s,
+   validProg_readCompTDGen ⟨hmeta, by simpa only [cpMaxTail_mk] using ht⟩⟩
+
+theorem stepSpec_denseOfCirc {U V w N b_win c : ℕ} {s : Memory.State}
+    (hc : 0 < maxTailItems N → c < maxTailItems N) :
+    StepSpec w 0 s (denseOfCircGenProg (mkCompParams U V w N, (b_win, c)))
+      s (denseOfCirc (maxTailItems N) b_win c) :=
+  ⟨clientState_denseOfCircGenProg _ s, clientResult_denseOfCircGenProg hc s,
+   validProg_denseOfCircGen _ _⟩
 
 theorem CompOpFrame.of_gmFrame {metaBase itemBase U V w N m_items m_cap : ℕ}
     {s s' : Memory.State} (h : CompGmFrame metaBase itemBase U V w N m_items s s') :
@@ -302,39 +327,57 @@ private theorem windowCoupled_write_at {metaBase itemBase U V w N b_win n_win d 
   · simp only [s', hquot, hdt_s, hq_fix, Function.update_apply, haddr d' hd', hcpl.quot_eq d' hd']
   · simp only [s', hval, hdt_s, hv_fix, Function.update_apply, haddr d' hd', hcpl.val_eq d' hd']
 
-/-- Copying dense slot `src → dst` in `s` preserves `WindowCoupled` against copying `g_src → g_dst`
-in `(quotAt, valAt)` of `s_fix`. -/
-theorem windowCoupled_copyCompItem {metaBase itemBase U V w N b_win n_win src dst
-    g_src g_dst : ℕ} {s_fix s_fix' s : Memory.State}
+/-- Lockstep dense item copy `src → dst` in `s` against `(writeQuotProg, writeValProg)` copying
+`g_src → g_dst` in `s_fix`, bundling `CompOpFrame`, `WindowCoupled`, fixed-side field updates, and
+compacted `TailToDense`/`DenseToTail` preservation. -/
+theorem windowCoupled_copyCompItem_step {metaBase itemBase U V w N m_cap b_win n_win src dst
+    g_src g_dst : ℕ} {s_fix s : Memory.State}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (hb_pos : 0 < bucketBits N) (hbn : b_win + n_win ≤ N) (hM : n_win ≤ maxTailItems N)
+    (hm_cap : b_win + n_win ≤ m_cap)
     (hcpl : WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix s)
     (hsrc : src < b_win + n_win) (hdst : dst < b_win + n_win)
     (hg_src : physByBase N b_win (compDTAt metaBase U w N s.mem) src = g_src)
-    (hg_dst : physByBase N b_win (compDTAt metaBase U w N s.mem) dst = g_dst)
-    (hgm_fix : gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-    (hlm_fix : lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-    (hq_fix : quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      Function.update (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g_dst
-        (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src))
-    (hv_fix : valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      Function.update (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g_dst
-        (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src)) :
-    WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix'
-      ((Memory.spec 0).clientState s
-        (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (src, dst)))) := by
-  rw [clientState_copyCompItemGenProg hsrc]
+    (hg_dst : physByBase N b_win (compDTAt metaBase U w N s.mem) dst = g_dst) :
+    let qA := quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem
+    let vA := valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem
+    let s_fix' := (Memory.spec 0).clientState
+      ((Memory.spec 0).clientState s_fix
+        (writeQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g_dst), qA g_src)))
+      (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g_dst), vA g_src))
+    let s' := (Memory.spec 0).clientState s
+      (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (src, dst)))
+    CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
+    WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix' s' ∧
+    gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem ∧
+    lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem ∧
+    quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      Function.update qA g_dst (qA g_src) ∧
+    valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
+      Function.update vA g_dst (vA g_src) ∧
+    compTDAt metaBase U w N s'.mem = compTDAt metaBase U w N s.mem ∧
+    compDTAt metaBase U w N s'.mem = compDTAt metaBase U w N s.mem := by
+  have hwg : 0 < ghostW w := by unfold ghostW; omega
+  have hg_dst_lt : g_dst < N := by
+    rcases (physByBase_range_and_inj hb_pos hbn hM hcpl.win_inv).1 dst hdst with
+      ⟨_, hp⟩ | ⟨_, _, hlt⟩ <;> omega
+  obtain ⟨hg_f, hl_f, hq_f, hv_f⟩ := writeQuotValProg_effect hwg hg_dst_lt
+    (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) s_fix
+  obtain ⟨_, _, _, htd_eq, hdt_eq⟩ := copyCompItem_meta_frame hw hitem src dst s
   have hq_eq : compQuotAt itemBase U V w N (b_win + n_win) s.mem src =
       quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src :=
     (hcpl.quot_eq src hsrc).trans (congrArg _ hg_src)
   have hv_eq : compValAt itemBase U V w N (b_win + n_win) s.mem src =
       valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src :=
     (hcpl.val_eq src hsrc).trans (congrArg _ hg_src)
+  refine ⟨compOpFrame_copyCompItem hw (lt_of_lt_of_le hsrc hm_cap) (lt_of_lt_of_le hdst hm_cap) s,
+    ?_, hg_f, hl_f, hq_f, hv_f, htd_eq, hdt_eq⟩
+  rw [clientState_copyCompItemGenProg hsrc]
   exact windowCoupled_write_at hw hitem hb_pos hbn hM hcpl hdst hg_dst
     (hq_eq.trans_lt (quotAt_lt _ _ _ _ _ _ _)) (hv_eq.trans_lt (valAt_lt _ _ _ _ _ _ _ _))
-    hgm_fix hlm_fix (hq_eq.symm ▸ hq_fix) (hv_eq.symm ▸ hv_fix)
+    hg_f hl_f (hq_eq.symm ▸ hq_f) (hv_eq.symm ▸ hv_f)
 
 /-- Copying `(b_win + n') → d_last` followed by `winShrinkRight` transitions `WindowCoupled`
 from `(b_win, n' + 1, b_win + n' + 1)` to `(b_win, n', b_win + n')` against the same `s_fix`. -/
@@ -610,6 +653,28 @@ theorem iterate_compSlabStep_spec
     · simp only [iterationSafe, hres_s]
       exact ⟨hmkPre k s_fix s henv hstep hcpl hm_cap, hsafe_m⟩
 
+/-- Preserves `WindowCoupled` across a metadata-only `GlobalMeta` update (`CompGmFrame`) whose
+fixed-side counterpart updates `gmAt` to match and preserves `lmAt`, `quotAt`, and `valAt`. -/
+theorem windowCoupled_of_gm_update
+    {metaBase itemBase U V w N b_win n_win m_items : ℕ} {s_fix₁ s_fix₂ s₁ s₂ : Memory.State}
+    (hcpl : WindowCoupled metaBase itemBase U V w N b_win n_win m_items s_fix₁ s₁)
+    (hfr : CompGmFrame metaBase itemBase U V w N m_items s₁ s₂)
+    (hgm : compGmAt metaBase U w N s₂.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem)
+    (hl_f : lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem =
+      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem)
+    (hq_f : quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem =
+      quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem)
+    (hv_f : valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₂.mem =
+      valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix₁.mem) :
+    WindowCoupled metaBase itemBase U V w N b_win n_win m_items s_fix₂ s₂ :=
+  ⟨hgm, hfr.lm_eq.trans (hcpl.lm_eq.trans hl_f.symm),
+    hfr.td_eq.symm ▸ hfr.dt_eq.symm ▸ hcpl.win_inv,
+    fun i => hfr.td_eq.symm ▸ hcpl.td_lt i,
+    fun i => hfr.dt_eq.symm ▸ hcpl.dt_lt i,
+    fun idx hidx => by rw [congrFun hfr.quot_eq idx, hfr.dt_eq, hq_f]; exact hcpl.quot_eq idx hidx,
+    fun idx hidx => by rw [congrFun hfr.val_eq idx, hfr.dt_eq, hv_f]; exact hcpl.val_eq idx hidx⟩
+
 /-- Converts a `WindowCoupled` state into `FixedCoupled` after a metadata-only `GlobalMeta`
 update (`compGmPopSlabGenProg`, `compGmPushSlabGenProg`, `compRemoveTailGMOnlyGenProg`) whose
 updated slab and tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves
@@ -633,15 +698,54 @@ theorem fixedCoupled_of_gm_update
   have hb0 : bucketBits N ≠ 0 := hb_pos.ne'
   have htot : epochTotalSlots N (compGmAt metaBase U w N s₂.mem) = b_win + n_win := by
     simp only [epochTotalSlots, hb0, ↓reduceIte, hb_win, hn_win]
-  refine ⟨hgm, hfr.lm_eq.trans (hcpl.lm_eq.trans hl_f.symm),
-    by simp only [hb0, ↓reduceIte, hb_win, hn_win, hfr.td_eq, hfr.dt_eq]; exact hcpl.win_inv,
-    fun i => hfr.td_eq.symm ▸ hcpl.td_lt i,
-    fun i => hfr.dt_eq.symm ▸ hcpl.dt_lt i,
-    fun idx hidx => ?_,
-    fun idx hidx => ?_⟩
-  · rw [htot, congrFun hfr.quot_eq idx, hb_win, hfr.dt_eq, hq_f]
-    exact hcpl.quot_eq idx (htot ▸ hidx)
-  · rw [htot, congrFun hfr.val_eq idx, hb_win, hfr.dt_eq, hv_f]
-    exact hcpl.val_eq idx (htot ▸ hidx)
+  simpa only [FixedCoupled, hb0, ↓reduceIte, hb_win, hn_win, htot] using
+    windowCoupled_of_gm_update hcpl hfr hgm hl_f hq_f hv_f
+
+/-- In the single-bucket regime (`bucketBits N = 0`), writing `newCount` to `GlobalMeta[0]` on both
+sides preserves `CompOpFrame` and establishes `FixedCoupled` whenever metadata agrees and the first
+`newCount` dense `(quotient, value)` slots match the fixed-side arrays. -/
+theorem fixedCoupled_singleBucket_writeGM
+    {metaBase itemBase U V w N m_cap newCount : ℕ} {s_fix s : Memory.State}
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
+    (hb0 : bucketBits N = 0) (hc_pow : newCount < 2 ^ globalPtrBits N)
+    (hgm : compGmAt metaBase U w N s.mem =
+      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
+    (hlm : compLmAt metaBase U w N s.mem =
+      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
+    (htd_lt : ∀ i, compTDAt metaBase U w N s.mem i < max (maxTailItems N) 1)
+    (hdt_lt : ∀ i, compDTAt metaBase U w N s.mem i < max (maxTailItems N) 1)
+    (hq : ∀ idx < newCount, compQuotAt itemBase U V w N newCount s.mem idx =
+      quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem idx)
+    (hv : ∀ idx < newCount, compValAt itemBase U V w N newCount s.mem idx =
+      valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem idx) :
+    let s' := (Memory.spec 0).clientState s
+      (writeCompGMGenProg (((mkCompParams U V w N, metaBase), 0), newCount))
+    let s_fix' := (Memory.spec 0).clientState s_fix
+      (writeGMProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, 0), newCount))
+    CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
+    FixedCoupled metaBase itemBase U V w N s_fix' s' := by
+  intro s' s_fix'
+  have hwg : 0 < ghostW w := by unfold ghostW; omega
+  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+  obtain ⟨hfr, hgm'⟩ := compGmFrame_writeCompGMGenProg (metaBase := metaBase)
+    (itemBase := itemBase) (U := U) (V := V) (w := w) (N := N) (m_items := newCount)
+    (idx := 0) (val := newCount) hw hitem h0_lt hc_pow s
+  obtain ⟨_, _, hq_f, hv_f, hl_f, hg_f⟩ :=
+    writeGMProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
+      (h_space := epochHashSpace U (ghostW w) N) hwg h0_lt hc_pow s_fix
+  have htot' : epochTotalSlots N (compGmAt metaBase U w N s'.mem) = newCount := by
+    rw [epochTotalSlots, ite_eq_left hb0, hgm', Function.update_self]
+  refine ⟨CompOpFrame.of_gmFrame hfr, hgm'.trans (by rw [hg_f, hgm]),
+    hfr.lm_eq.trans (by rw [hl_f, hlm]),
+    by simp only [hb0, ↓reduceIte]; exact windowInv_zero _ _ _ _,
+    fun i => by rw [hfr.td_eq]; exact htd_lt i,
+    fun i => by rw [hfr.dt_eq]; exact hdt_lt i,
+    fun idx hidx => ?_, fun idx hidx => ?_⟩
+  · rw [htot'] at hidx ⊢
+    rw [congrFun hfr.quot_eq idx, hq_f, physByBase, ite_eq_left hb0]
+    exact hq idx hidx
+  · rw [htot'] at hidx ⊢
+    rw [congrFun hfr.val_eq idx, hv_f, physByBase, ite_eq_left hb0]
+    exact hv idx hidx
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

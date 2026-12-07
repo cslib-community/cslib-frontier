@@ -47,6 +47,11 @@ For experimental dry-run and `--shadow` evaluation across four policy-grounded r
 
 ## Queue approved work and keep its approval
 
+A cited headline needs a `register_result` entry and a linked independent source-check comment
+before starting `--wait` or queueing. Follow both from the PR description. An intermediate result
+can land as a named step with the cited endpoint tracked as open. See the
+[headline policy](../../policy/statements.md#the-cited-result-is-the-unit-of-quality).
+
 A reviewer with write access who approves a PR queues the approved head in the same step. Open a
 PR ready for review instead of holding reviewed work in `--draft` while `lean-checks` finishes:
 once source review and the advisory notices are read (`PR advisory notices` completes in about a
@@ -143,6 +148,10 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
+A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+`python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
+reports the commit, head and tree it checked, changing nothing on GitHub
+([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
 Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
 and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
 pull request into it that a maintainer merges. What needs a person is in the open issue
@@ -225,7 +234,10 @@ separates those that need a person to read the thread: free-text hold wording or
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
 review claim still in its lease, an unanswered `REQUEST_CHANGES` at the head from another reviewer,
-or an approval not written as a verdict line naming a non-author reviewer. It also lists approved
+or an approval not written as a verdict line naming a non-author reviewer. With the live `main`
+tip available in a full local checkout, it also flags a passing `lean-checks` run whose start
+predates the most recent pin change's Git commit timestamp. Check that the candidate builds on the
+current pins before queueing. A later run time alone leaves the tested pins unknown. It also lists approved
 PRs blocked by checks, conflicts or holds; stacked PRs whose lower PR has landed, and approved PRs
 whose head moved after the approval, which need a restack or `scripts/check_restack.py` first;
 expired `HOLD` lines; review claims that expired without a verdict; and PRs (draft or ready)

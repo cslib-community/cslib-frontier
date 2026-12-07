@@ -264,6 +264,8 @@ jobs:
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
+      # The staged outputs of a run on `bump/next`, for `publish-bump-cache` alone.
+      bump-publication: ${{ steps.upload-bump-publication.outputs.artifact-id }}
       # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
       # job saved a snapshot.
       packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
@@ -471,7 +473,56 @@ jobs:
           steps.main-handoff.outputs.restored != 'true'
         continue-on-error: true
         timeout-minutes: 10
+        # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
+        # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
+        # bucket"). Every other run asks the configured origins alone.
+        env:
+          COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
+      # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
+      # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
+      # `bump/next` built nearly the same sources on the same pins and published them to the bump
+      # bucket, so this step asks that bucket for the newest commits of `bump/next` whose
+      # toolchain and lockfile are exactly this checkout's, and downloads the outputs `.lake`
+      # lacks. Lake reuses one only for a module whose input hash matches; everything else is
+      # compiled below. It runs only when no build snapshot matched these pins and no handoff was
+      # installed, so at most the first builds after a bump read the bucket. A miss, a closed
+      # bucket (403), a malformed mapping or a timeout whose processes were confirmed stopped
+      # costs time and nothing else: the script exits 0 for all of them. It exits 125 only when
+      # it could not confirm that its downloader stopped; as for the ancestor handoff above,
+      # the step records its exit status and the next step fails the job on 125, so that no
+      # build starts beside a cache writer that may still be running. Any other failure of this
+      # optional step, such as its own timeout, still lets the job continue.
+      # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
+      # lookup without a commit. That stops later builds from asking the bump bucket and
+      # nothing more: outputs that an earlier successful build of `main` reused from it are by
+      # then in `main`'s `.lake/build` snapshot and in what that build published to the main GCS
+      # and MIT origins, and later builds can still load them from there. Removing those takes
+      # the recovery procedure in tools/cache-origin/SECURITY.md.
+      - name: Restore build outputs published by bump/next
+        id: bump-cache
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          vars.BUMP_CACHE_BUCKET != '' &&
+          vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true' && vars.DISABLE_BUMP_CACHE_ON_MAIN != '1' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.lake-cache.outputs.cache-matched-key == '' &&
+          steps.main-handoff.outputs.restored != 'true'
+        continue-on-error: true
+        timeout-minutes: 13
+        env:
+          BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
+          COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
+        run: |
+          status=0
+          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
+          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Stop after an unconfirmed bump-cache shutdown
+        if: steps.bump-cache.outputs.exit-status == '125'
+        run: |
+          echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
+          exit 125
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -719,6 +770,11 @@ jobs:
       - name: Stage cache publication
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
+      # The daily manual run on `bump/next` stages its outputs the same way, for the bump bucket
+      # only (`publish-bump-cache` below). No other event or ref stages anything.
+      - name: Stage bump/next cache publication
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != ''
+        run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
       # The packages entry is saved once per toolchain and manifest, when its restore above found
       # none. It is `.lake/packages` as the library build leaves it. A push to `main` does not run
       # `lake lint`, so the entry lacks Batteries' `runLinter`, the lint driver, and a pull request
@@ -758,6 +814,16 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lake-publication-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lake-publication
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+      - name: Hand off staged bump/next files to the bump publisher
+        id: upload-bump-publication
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bump-publication-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/lake-publication
           compression-level: 0
           retention-days: 2
@@ -804,6 +870,7 @@ jobs:
     permissions: {}
     outputs:
       publication: ${{ needs.lean-checks.outputs.publication }}
+      bump-publication: ${{ needs.lean-checks.outputs.bump-publication }}
     steps:
       - name: Require source and Lean validation
         env:
@@ -851,6 +918,47 @@ jobs:
         env:
           LAKE_CACHE_BUCKET: ${{ vars.LAKE_CACHE_BUCKET }}
         run: scripts/cache/upload.sh "$LAKE_CACHE_BUCKET" "$RUNNER_TEMP/lake-publication"
+
+  # The one job of this workflow that requests the bump bucket's writer identity
+  # (scripts/cache/README.md, "The bump/next bucket"). The identity comes from a Workload Identity
+  # pool of its own, whose provider checks the repository, the ref `refs/heads/bump/next` and the
+  # event `workflow_dispatch`, and not which job or workflow file asks: any job with
+  # `id-token: write` in such a run would be admitted, so what keeps the build job out is that
+  # this workflow grants that permission to this job alone, and what keeps other workflow files
+  # out is the control over what reaches `bump/next`. The identity can create objects in the bump
+  # bucket and nothing else, and the main bucket's writer above stays out of its reach. This job
+  # only consumes a successful run's exact staged publication, verified before cloud
+  # authentication.
+  publish-bump-cache:
+    needs: ci-checks
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/bump/next' && vars.BUMP_CACHE_BUCKET != '' &&
+          needs.ci-checks.result == 'success' &&
+          needs.ci-checks.outputs.bump-publication != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.ci-checks.outputs.bump-publication }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/lake-publication
+      - name: Verify this run's publication
+        run: python3 scripts/cache/publish.py verify "$RUNNER_TEMP/lake-publication" --revision "$GITHUB_SHA"
+      - name: Authenticate to the bump cache
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.BUMP_CACHE_WIF_PROVIDER }}
+          service_account: ${{ vars.BUMP_CACHE_SERVICE_ACCOUNT }}
+      - name: Upload to the bump cache
+        env:
+          BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
+        run: scripts/cache/upload.sh "$BUMP_CACHE_BUCKET" "$RUNNER_TEMP/lake-publication"
 
   publish-mit-cache:
     needs: [ci-checks, cache-origin-checks]
