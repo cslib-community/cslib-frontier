@@ -27,8 +27,17 @@ empty-input query-only class), make that witness read its input across parameter
 knowledge or security game parameterized by a statement, commitment or cheating predicate, check
 that the underlying relation admits both valid and invalid instances (so the cheating event is
 satisfiable rather than ruled out by surjectivity or an unsatisfiable predicate; #11154). For a
-quantitative lower-bound or separation test, pick concrete parameters where the claimed bound is
-non-trivial (not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality; #11732).
+quantitative lower bound, separation, or error/probability hypothesis, evaluate the claimed bound
+or hypothesis threshold at concrete admitted parameters in the intended regime and verify it is
+non-trivial—not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality (for
+example, `ε < 1` for a probabilistic error or union-bound hypothesis `S * ε`, so a constant
+predictor does not falsify the premise unconditionally, while allowing inherited parameter
+thresholds when the combined hypotheses hold in the intended regime; #11732, #12127). When a
+predicate gates its obligation on an internal condition beyond its declared promise domain, test a
+boundary outside that guard alongside a failing instance so unconstrained branches do not slip
+through (#12128); when its defining condition holds automatically on degenerate parameters (such
+as rank-`≤ 1` quantum projectors or singleton codes), test a non-degenerate instance alongside a
+failing one so trivial degeneracies do not slip through (#12136).
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.

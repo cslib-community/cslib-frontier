@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogram
-public import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSPSampling
+import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
 import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
@@ -26,7 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
 
 /-!

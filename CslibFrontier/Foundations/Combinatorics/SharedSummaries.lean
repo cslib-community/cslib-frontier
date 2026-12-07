@@ -62,9 +62,9 @@ The selector need not respect `allowed`. No selector is invoked for an unrealiza
     (measure : ∀ g, X g → Y g) (allowed : ∀ g, Finset (X g))
     (factor : G → (∀ g, X g) → A)
     (representative : ∀ y : (∀ g, Y g), (∀ g, ∃ u, measure g u = y g) → ∀ g, X g)
-    (y : ∀ g, Y g) : A := by
-  classical
-  exact if hy : ∀ g, ∃ u, measure g u = y g then
+    (y : ∀ g, Y g) : A :=
+  open Classical in
+  if hy : ∀ g, ∃ u, measure g u = y g then
     ∏ g, ∑ u ∈ (allowed g).filter (fun u => measure g u = y g),
       factor g (Function.update (representative y hy) g u)
   else 0

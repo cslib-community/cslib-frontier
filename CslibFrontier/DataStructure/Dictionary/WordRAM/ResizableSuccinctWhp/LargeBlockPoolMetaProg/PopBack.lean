@@ -31,6 +31,10 @@ specifications (preserving `BktMetaOtherFrame`) and parameter-free `RealizesBoun
 ## Main definitions & results
 
 - `encOptSwap`: encodes `Option PhysSwap` as `ℕ × (ℕ × ℕ)`.
+- `swapTailCoordsProg`, `swapTailCoordsProg_framedTriple`, `realizesBounded_swapTailCoords`:
+  swap two live tail coordinates in `tailRingReg` / `tailOwnerReg` (`cost ≤ 44`).
+- `freeTbProg`, `freeTbProg_framedTriple`, `realizesBounded_freeTb`: push a tail-block ID
+  back onto `freeTbStack` (`cost ≤ 6`).
 - `prepPopBktBackMetaProg`: compiles `BlockPoolState.prepPopBktBack` (`cost ≤ 56`).
 - `memoryCost_prepPopBktBackMetaProg`: unconditional lower bound `1 ≤ memoryCost`.
 - `PrepPopBktBackMetaPre`: safety precondition for `prepPopBktBackMetaProg` realization.
@@ -70,7 +74,8 @@ private def swapTailReadProg :
     let ep₂ ← effBlkProg (L, (P₂, t₂ % L.K))
     pure (b₁, (rk₁, (b₂, (rk₂, (ep₁ * L.K + t₁ % L.K, ep₂ * L.K + t₂ % L.K)))))
 
-private def swapTailCoordsProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
+/-- Swap two live tail-slot coordinates `(t₁, t₂)` in `tailRingReg` and `tailOwnerReg`. -/
+def swapTailCoordsProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
   | (L, (t₁, t₂)) => do
     if t₁ = t₂ then
       pure (0, (0, 0))
@@ -400,7 +405,8 @@ private theorem swapTailRead_ft {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
       (bp.tbPhysBlk (t₂ / bp.K)) (t₂ % L.K)) (Set.empty_subset _) ?_)))))))
   exact Memory.FramedTriple.pure ⟨by simp only [BlockPoolState.physOfTail, ← hK], rfl⟩
 
-private theorem swapTailCoordsProg_framedTriple {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
+/-- `FramedTriple` specification for `swapTailCoordsProg` (`cost ≤ 44`). -/
+theorem swapTailCoordsProg_framedTriple {w t₁ t₂ : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ : Memory.State} (hval : L.Valid w)
     (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
     (hrep : BlockPoolRep L bp s₀.mem) (hcv : bp.CoreValid) (ht₁ : bp.LiveTail t₁)
@@ -553,7 +559,8 @@ private theorem clientResult_swapTailRead {w t₁ t₂ : ℕ} {L : BlockPoolLayo
   rw [StateTransitionSpec.clientResult_bind, clientState_effBlkProg, clientResult_effBlkProg hrep]
   rfl
 
-private theorem realizesBounded_swapTailCoords :
+/-- Bounded realization for `swapTailCoordsProg`. -/
+theorem realizesBounded_swapTailCoords :
     RealizesBounded .exact swapTailCoordsProg
       (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
@@ -737,13 +744,15 @@ private theorem realizesBounded_unresRemoveAt :
     unfold Fits at *
     omega
 
-private def freeTbProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+/-- Push tail-block ID `tb` back onto `freeTbStack` (`cost ≤ 6`). -/
+def freeTbProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, tb) => do
     let ft ← Memory.read (L.hdrBase + 3)
     wrTailRingIdxProg (L, (6 * L.M * L.K + 2 * ft, tb))
     Memory.write (L.hdrBase + 3) (ft + 1)
 
-private theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+/-- `FramedTriple` specification for `freeTbProg` (`cost ≤ 6`). -/
+theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
     (htb : tb < 8 * L.M) (hft : s₀.mem (L.hdrBase + 3) < 8 * L.M) :
     let ft := s₀.mem (L.hdrBase + 3)
@@ -793,7 +802,8 @@ private theorem freeTbProg_framedTriple {w tb : ℕ} {L : BlockPoolLayout} {s₀
       fun tb' htb' => (rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1
         hd.1.2.2.1 (BlockPoolLayout.tb_idx_lt htb').2 hm2).trans (h1_ne _ (by omega))⟩
 
-private theorem realizesBounded_freeTb :
+/-- Bounded realization for `freeTbProg`. -/
+theorem realizesBounded_freeTb :
     RealizesBounded .exact freeTbProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (L, tb) s => L.Valid w ∧ L.inFrontier s.frontier ∧ tb < 8 * L.M ∧

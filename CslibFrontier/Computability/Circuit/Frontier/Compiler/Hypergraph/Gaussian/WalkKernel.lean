@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 
 /-!
 # Adaptive Bipartite Walk-Maximum Kernel and Non-Backtracking Boundary-Mass Bounds
@@ -275,14 +276,6 @@ private noncomputable def edgeBoundaryMass (r : ℕ) (θ : ℝ) (m : ℕ) (prev 
       walkMax c K₀ r θ (m + 1) prev z = stepWeight c K₀ r θ prev x * walkMax c K₀ r θ m x z),
     walkMax c K₀ r θ m x z ^ 2 / √(bipBranch c K₀ r x : ℝ)
 
-/-- Subadditivity of nonnegative `Finset` sums over unions. -/
-private theorem sum_union_le_of_nonneg {α : Type*} [DecidableEq α] {A B : Finset α} {f : α → ℝ}
-    (hf : ∀ x, 0 ≤ f x) :
-    ∑ x ∈ A ∪ B, f x ≤ (∑ x ∈ A, f x) + ∑ x ∈ B, f x := by
-  have h1 := Finset.sum_union_inter (s₁ := A) (s₂ := B) (f := f)
-  have h2 : 0 ≤ ∑ x ∈ A ∩ B, f x := Finset.sum_nonneg fun x _ => hf x
-  linarith
-
 private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) {θ : ℝ}
     (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) :
     ∀ (m : ℕ) (prev x : BipNode c K₀), edgeBoundaryMass c K₀ r θ m prev x ≤ θ ^ (2 * m)
@@ -359,13 +352,8 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
       calc edgeBoundaryMass c K₀ r θ (m + 1) prev x
           ≤ ∑ z ∈ N.biUnion Fy, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) :=
             Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
-        _ ≤ ∑ y ∈ N, ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) := by
-            clear hsub
-            induction N using Finset.induction_on with
-            | empty => simp
-            | insert a s ha ih =>
-              rw [Finset.biUnion_insert, Finset.sum_insert ha]
-              exact (sum_union_le_of_nonneg fun _ => by positivity).trans (add_le_add le_rfl ih)
+        _ ≤ ∑ y ∈ N, ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) :=
+            Finset.sum_biUnion_le_of_nonneg N Fy fun _ _ => by positivity
         _ ≤ ∑ _y ∈ N, (θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * θ ^ (2 * m) :=
             Finset.sum_le_sum fun y _ => hterm y
         _ = N.card * ((θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * θ ^ (2 * m)) := by
@@ -429,13 +417,8 @@ theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost 
         walkMax c K₀ r θ (m + 1) x z ^ 2
       ≤ ∑ z ∈ N.biUnion Fy, walkMax c K₀ r θ (m + 1) x z ^ 2 :=
         Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => sq_nonneg _
-    _ ≤ ∑ y ∈ N, ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 := by
-        clear hsub
-        induction N using Finset.induction_on with
-        | empty => simp
-        | insert a s ha ih =>
-          rw [Finset.biUnion_insert, Finset.sum_insert ha]
-          exact (sum_union_le_of_nonneg fun _ => sq_nonneg _).trans (add_le_add le_rfl ih)
+    _ ≤ ∑ y ∈ N, ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 :=
+        Finset.sum_biUnion_le_of_nonneg N Fy fun _ _ => sq_nonneg _
     _ ≤ ∑ _y ∈ N, θ ^ (2 * (m + 1)) := Finset.sum_le_sum fun y _ => hterm y
     _ = N.card * θ ^ (2 * (m + 1)) := by rw [Finset.sum_const, nsmul_eq_mul]
     _ ≤ (max (r + 1) K₀ : ℝ) * θ ^ (2 * (m + 1)) := by
@@ -487,7 +470,7 @@ theorem sum_sq_walkMax_twoStep_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanI
         Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => sq_nonneg _
     _ ≤ (∑ z ∈ A1, walkMax c K₀ r θ (m + 2) x z ^ 2) +
           ∑ z ∈ A2, walkMax c K₀ r θ (m + 2) x z ^ 2 :=
-        sum_union_le_of_nonneg fun _ => sq_nonneg _
+        Finset.sum_union_le_of_nonneg fun _ _ => sq_nonneg _
     _ ≤ (max (r + 1) K₀ : ℝ) * θ ^ (2 * (m + 2)) + (max (r + 1) K₀ : ℝ) * θ ^ (2 * (m + 1)) :=
         add_le_add hsum1 hsum2
     _ ≤ 2 * (max (r + 1) K₀ : ℝ) * θ ^ (2 * m + 2) := by

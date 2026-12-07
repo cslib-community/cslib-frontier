@@ -18,9 +18,14 @@ import github_prs
 WINDOWS = (7, 30)
 ID = r"[a-z0-9][a-z0-9_-]{3,79}"
 WORKER_FIELD = re.compile(rf"^Worker ID:[ \t]*`?({ID})`?[ \t]*$", re.I | re.M)
+CLAIM_BRANCH = r"(?:local branch )?`[^`/\s]+/[^`\s]+`"
+CODEX_CLAIM_ID = rf"(?=codex-[a-z0-9]){ID}"
 WORKER_CLAIMS = (
     re.compile(rf"^Worker `?({ID})`? (?:is taking|is preparing|claims|has claimed)\b", re.I),
     re.compile(rf"^(?:I[’']m|I am) (?:taking|implementing|preparing) [^\n]+? as worker `({ID})`", re.I),
+    # This claim style identifies both the worker and the branch, in either order (issue #5801).
+    re.compile(rf"^Claiming [^\n]+? as `({CODEX_CLAIM_ID})` on {CLAIM_BRANCH}", re.I),
+    re.compile(rf"^Claiming [^\n]+? on {CLAIM_BRANCH} as `({CODEX_CLAIM_ID})`(?=[.,]|[ \t]*(?:\n|$))", re.I),
 )
 WORKER_SIGNATURE = re.compile(
     rf"^— Codex worker `?({ID})`?(?:,|[ \t]*$)", re.I | re.M,

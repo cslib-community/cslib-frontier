@@ -201,16 +201,12 @@ private theorem introFillProg_spec {w : ℕ} (counting : Bool) (a : IntroFillArg
     (hcTbl_hi : a.cTblPtr + a.q ^ (bagList child).length ≤ a.tblPtr)
     (htblLen : a.tblLen = a.q ^ a.bagLen)
     (htbl_hi : a.tblPtr + a.tblLen ≤ s.frontier) :
-    let targetTbl := dpInstTree counting a.q cs vars (.introduce a.v child)
-    let s₁ := (Memory.spec 0).clientState s (introFillProg a)
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (introFillProg a)) ∧
-    s₁.frontier = s.frontier ∧
-    PreservesBelow a.tblPtr s s₁ ∧
-    HoldsIn a.tblPtr targetTbl s₁ ∧
-    memoryCost (introFillProg a) s ≤
-      a.tblLen *
-        (2 + 3 * a.numCons +
-          (cs.map fun ct => ct.scope.length).sum * (2 * a.bagLen + 3)) := by
+    Memory.FramedTriple w s (introFillProg a)
+      (a.tblLen * (2 + 3 * a.numCons +
+        (cs.map fun ct => ct.scope.length).sum * (2 * a.bagLen + 3)))
+      (Set.Ici a.tblPtr) fun _ s₁ =>
+        s₁.frontier = s.frontier ∧
+        HoldsIn a.tblPtr (dpInstTree counting a.q cs vars (.introduce a.v child)) s₁ := by
   let targetTbl := dpInstTree counting a.q cs vars (.introduce a.v child)
   have htarget_len : targetTbl.length = a.tblLen := by
     simp [targetTbl, bagList, hLB_len, htblLen]
@@ -220,49 +216,52 @@ private theorem introFillProg_spec {w : ℕ} (counting : Bool) (a : IntroFillArg
     length_dpInstTree _ _ _ _ _
   have hm_pow : a.tblLen = a.q * a.q ^ (bagList child).length := by
     rw [htblLen, ← hLB_len, List.length_cons, Nat.pow_succ, Nat.mul_comm]
-  refine tableFillProg_spec introFillStep a a.tblPtr a.tblLen stepCost targetTbl s
-    (fun _ => True) trivial htarget_len htbl_hi fun k t hk_le _ hfr_t hp_t _ => ?_
-  let m := a.tblLen - (k + 1)
-  have hm_lt : m < a.tblLen := Nat.sub_lt (Nat.zero_lt_of_lt hk_le) (Nat.succ_pos k)
-  have hdiv_lt : m / a.q < a.q ^ (bagList child).length := by
-    rw [Nat.div_lt_iff_lt_mul hq, Nat.mul_comm]
-    omega
-  have hcTbl_t := hcTbl.mono (F := a.tblPtr) (by simpa using hcTbl_hi) hp_t
-  have hLB_t := hLB.mono (F := a.tblPtr) (hLB_len ▸ hLB_hi) hp_t
-  have hcs_t := hcs.mono (F := a.tblPtr) hcs_hi hp_t
-  obtain ⟨hv_ci, hst_ci, hr_ci, hc_ci⟩ := checkIntroConstraintsProg_spec (w := w)
-    ⟨a.q, a.v, a.bagPtr, a.bagLen, m, a.consRawPtr, a.numCons⟩ hq hLB_t hLB_len hcs_t hcs_len
-  dsimp only at hr_ci hc_ci
-  have hci := Memory.FramedTriple.of_readOnly hv_ci hst_ci hr_ci hc_ci
-  let entryVal := targetTbl[m]'(htarget_len ▸ hm_lt)
-  have hm_cval : t.mem (a.cTblPtr + m / a.q) =
-      (dpInstTree counting a.q cs vars child).getD (m / a.q) 0 := by
-    rw [hcTbl_t.get (m / a.q) (hc_len ▸ hdiv_lt), List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (hc_len ▸ hdiv_lt), Option.getD_some]
-  have hcval_fit : Fits w (t.mem (a.cTblPtr + m / a.q)) :=
-    (hp_t.2.2 (a.cTblPtr + m / a.q) (by omega)) ▸ hwf.mem_fits _
-  let cond := cs.all fun ct =>
-    !(decide (ct.scope.toFinset ⊆ (a.v :: bagList child).toFinset) &&
-      decide (a.v ∈ ct.scope)) ||
-      ct.eval (ofRadix a.q (a.v :: bagList child) m)
-  have hval_eq :
-      (if (if cond then 1 else 0) = 1 then t.mem (a.cTblPtr + m / a.q) else 0) = entryVal := by
-    rw [hm_cval]
-    simp only [entryVal, targetTbl, dpInstTree, List.getElem_ofFn, cond]
-    rcases Bool.eq_false_or_eq_true cond with hcond | hcond <;> simp only [cond] at hcond <;>
-      simp only [hcond] <;> rfl
-  have hval_fit :
-      Fits w (if (if cond then 1 else 0) = 1 then t.mem (a.cTblPtr + m / a.q) else 0) := by
-    split
-    · exact hcval_fit
-    · exact fits_zero w
-  obtain ⟨hv, hc, -, hr, hst⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w t
-      (introFillStep (a, m)) stepCost Set.univ
-      fun r t' => r = m + 1 ∧ t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
-    unfold introFillStep
-    framed_walk
-    exact ⟨rfl, by rw [hval_eq]⟩)
-  exact ⟨hv, hst, hr, trivial, hc⟩
+  obtain ⟨hv, hfr, hp, htbl, hc⟩ :=
+    tableFillProg_spec introFillStep a a.tblPtr a.tblLen stepCost targetTbl s
+      (fun _ => True) trivial htarget_len htbl_hi fun k t hk_le _ hfr_t hp_t _ => by
+    let m := a.tblLen - (k + 1)
+    have hm_lt : m < a.tblLen := Nat.sub_lt (Nat.zero_lt_of_lt hk_le) (Nat.succ_pos k)
+    have hdiv_lt : m / a.q < a.q ^ (bagList child).length := by
+      rw [Nat.div_lt_iff_lt_mul hq, Nat.mul_comm]
+      omega
+    have hcTbl_t := hcTbl.mono (F := a.tblPtr) (by simpa using hcTbl_hi) hp_t
+    have hLB_t := hLB.mono (F := a.tblPtr) (hLB_len ▸ hLB_hi) hp_t
+    have hcs_t := hcs.mono (F := a.tblPtr) hcs_hi hp_t
+    obtain ⟨hv_ci, hst_ci, hr_ci, hc_ci⟩ := checkIntroConstraintsProg_spec (w := w)
+      ⟨a.q, a.v, a.bagPtr, a.bagLen, m, a.consRawPtr, a.numCons⟩ hq hLB_t hLB_len hcs_t hcs_len
+    dsimp only at hr_ci hc_ci
+    have hci := Memory.FramedTriple.of_readOnly hv_ci hst_ci hr_ci hc_ci
+    let entryVal := targetTbl[m]'(htarget_len ▸ hm_lt)
+    have hm_cval : t.mem (a.cTblPtr + m / a.q) =
+        (dpInstTree counting a.q cs vars child).getD (m / a.q) 0 := by
+      rw [hcTbl_t.get (m / a.q) (hc_len ▸ hdiv_lt), List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (hc_len ▸ hdiv_lt), Option.getD_some]
+    have hcval_fit : Fits w (t.mem (a.cTblPtr + m / a.q)) :=
+      (hp_t.2.2 (a.cTblPtr + m / a.q) (by omega)) ▸ hwf.mem_fits _
+    let cond := cs.all fun ct =>
+      !(decide (ct.scope.toFinset ⊆ (a.v :: bagList child).toFinset) &&
+        decide (a.v ∈ ct.scope)) ||
+        ct.eval (ofRadix a.q (a.v :: bagList child) m)
+    have hval_eq :
+        (if (if cond then 1 else 0) = 1 then t.mem (a.cTblPtr + m / a.q) else 0) = entryVal := by
+      rw [hm_cval]
+      simp only [entryVal, targetTbl, dpInstTree, List.getElem_ofFn, cond]
+      rcases Bool.eq_false_or_eq_true cond with hcond | hcond <;> simp only [cond] at hcond <;>
+        simp only [hcond] <;> rfl
+    have hval_fit :
+        Fits w (if (if cond then 1 else 0) = 1 then t.mem (a.cTblPtr + m / a.q) else 0) := by
+      split
+      · exact hcval_fit
+      · exact fits_zero w
+    obtain ⟨hv, hc, -, hr, hst⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w t
+        (introFillStep (a, m)) stepCost Set.univ
+        fun r t' => r = m + 1 ∧ t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
+      unfold introFillStep
+      framed_walk
+      exact ⟨rfl, by rw [hval_eq]⟩)
+    exact ⟨hv, hst, hr, trivial, hc⟩
+  exact framedTriple_iff_realization.mpr
+    ⟨hv, hc, ⟨hfr.ge, fun x _ hx => hp.2.2 x (Nat.lt_of_not_ge hx)⟩, hfr, htbl⟩
 
 private theorem introFillProg_realizes :
     Realizes .exact introFillProg WordEncoding.encode WordEncoding.encode
@@ -470,9 +469,7 @@ theorem introNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : IntroNodeArgs)
         (by region_omega) ?_
     have hwf₂ : Memory.WellFormed w ⟨Function.update s.mem s.frontier a.v, s.frontier + bagLen⟩ :=
       ⟨hfit_fr₁, fun b => by
-        rcases eq_or_ne b s.frontier with rfl | hb
-        · simpa only [Function.update_self] using hfit_v
-        · simpa only [Function.update_of_ne hb] using hwf.mem_fits b⟩
+        by_cases hb : b = s.frontier <;> simp [hb, hfit_v, hwf.mem_fits]⟩
     have hcBag_s₂ : HoldsIn cBagPtr (bagList child)
         ⟨Function.update s.mem s.frontier a.v, s.frontier + bagLen⟩ :=
       ⟨by dsimp only; omega,
@@ -494,26 +491,15 @@ theorem introNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : IntroNodeArgs)
       ⟨le_rfl, by dsimp only; omega, fun x hx =>
         (hmod_cp.2 x (by dsimp only; omega) (by region_omega)).trans
           (Function.update_of_ne (by omega) _ _)⟩
-    let fillArgs : IntroFillArgs :=
-      ⟨a.q, a.v, s.frontier, bagLen, a.consRawPtr, a.numCons, cTblPtr, s₃.frontier, tblLen⟩
-    have hft_fill : Memory.FramedTriple w ⟨s₃.mem, s₃.frontier + tblLen⟩ (introFillProg fillArgs)
-        (tblLen * (2 + 3 * a.numCons + (cs.map fun ct => ct.scope.length).sum * (2 * bagLen + 3)))
-        (Set.Ico s₃.frontier (s₃.frontier + tblLen)) fun _ s₅ =>
-          s₅.frontier = s₃.frontier + tblLen ∧
-          HoldsIn s₃.frontier (dpInstTree counting a.q cs vars (.introduce a.v child)) s₅ := by
-      obtain ⟨hv_fill, hs₅_fr, hp_fill, htbl_fill, hc_fill⟩ :=
-        introFillProg_spec (w := w) counting fillArgs hq hwf₄
-          ⟨by dsimp only [fillArgs]; omega, hLB_s₃.2⟩ rfl
-          (by dsimp only [fillArgs]; rw [hs₃_fr]) (hcs.mono_frontier hp_s_s₄) hcs_len
-          (by dsimp only [fillArgs]; omega) (hchild.tbl_holds.mono_frontier hp_s_s₄)
-          (by dsimp only [fillArgs, cBagLen] at hc_tbl_hi ⊢; omega) htblLen_eq le_rfl
-      have htl : a.q * a.q ^ (bagList child).length = a.q ^ bagLen := htblLen_eq
-      exact framedTriple_iff_realization.mpr ⟨hv_fill, hc_fill,
-        ⟨hp_fill.2.1, fun x hx hnot =>
-          hp_fill.2.2 x (by dsimp only [fillArgs] at hx ⊢; simp only [Set.mem_Ico] at hnot; omega)⟩,
-        hs₅_fr, htbl_fill⟩
-    refine Memory.FramedTriple.call hft_fill (by region_omega)
-      fun _ s₅ ⟨hs₅_fr, htbl_fill⟩ hmod_fill => ?_
+    refine Memory.FramedTriple.call
+      (introFillProg_spec (w := w) counting
+        ⟨a.q, a.v, s.frontier, bagLen, a.consRawPtr, a.numCons, cTblPtr, s₃.frontier, tblLen⟩
+        hq hwf₄ ⟨by dsimp only; omega, hLB_s₃.2⟩ rfl (by dsimp only; omega)
+        (hcs.mono_frontier hp_s_s₄) hcs_len (by dsimp only; omega)
+        (hchild.tbl_holds.mono_frontier hp_s_s₄)
+        (by dsimp only [cBagLen] at hc_tbl_hi ⊢; omega) htblLen_eq le_rfl)
+      (by region_omega) fun _ s₅ ⟨hs₅_fr, htbl_fill⟩ hmod_fill => ?_
+    dsimp only at hs₅_fr htbl_fill
     have hLB_s₅ : HoldsIn s.frontier (a.v :: bagList child) s₅ :=
       ⟨by omega,
         hLB_s₃.2.frame fun x _ hhi => hmod_fill.2 x (by dsimp only; omega) (by region_omega)⟩
@@ -553,8 +539,16 @@ theorem introNodeProg_realizes :
   unfold introNodeProg
   realize [copyBagProg_realizes, introFillProg_realizes, writeDescProg_realizes]
   all_goals
-    obtain ⟨hq, h3, hfit_q, hfit_v, hdCh, hdCur, F_lo, counting, child, cs, vars, hwf, hcs_len,
-      hcs_h, hcs_hi, hch, hFlo, hfit_peak⟩ := h
+    obtain ⟨hq, h3, hfit_q, hfit_v, hdCh, hdCur, hrest⟩ := h
+  all_goals try first
+    | exact hq
+    | exact hfit_q
+    | exact hdCur
+    | exact h3.of_le (by decide)
+    | exact hdCh.of_le (by omega)
+  all_goals
+    obtain ⟨F_lo, counting, child, cs, vars, hwf, hcs_len,
+      hcs_h, hcs_hi, hch, hFlo, hfit_peak⟩ := hrest
     rw [List.length_cons] at hfit_peak
     try rw [hch.bag_len]
     try rw [hch.tbl_len]
@@ -562,11 +556,19 @@ theorem introNodeProg_realizes :
     let tblLen := d.q * d.q ^ (bagList child).length
     have htblLen_eq : tblLen = d.q ^ ((bagList child).length + 1) := by
       dsimp only [tblLen]; simp [Nat.pow_succ, Nat.mul_comm]
+  all_goals try exact hfit_peak.of_le (by
+    have := hch.bag_holds.1
+    have := length_dpInstTree counting d.q cs vars child ▸ hch.tbl_holds.1
+    have hpow_ge : d.q ^ (bagList child).length ≤ tblLen :=
+      htblLen_eq ▸ Nat.pow_le_pow_right hq (Nat.le_succ _)
+    dsimp only [bagLen, tblLen] at htblLen_eq hpow_ge ⊢
+    omega)
+  all_goals
     let s₁ := (Memory.spec 0).clientState s (Memory.allocDirty bagLen)
     have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s bagLen
     have hv₁ : (Memory.spec w).ValidHistory s
         ((Memory.spec w).clientHistory s (Memory.allocDirty bagLen)) :=
-      validHistory_allocDirty (by wram_omega)
+      validHistory_allocDirty (hfit_peak.of_le (by dsimp only [bagLen]; omega))
     have hwf₁ : Memory.WellFormed w s₁ := wellFormed_clientState hwf hv₁
     let s₂ : Memory.State := ⟨Function.update s₁.mem s.frontier d.v, s₁.frontier⟩
     have hlt_bp : s.frontier < s₁.frontier := by
@@ -582,28 +584,21 @@ theorem introNodeProg_realizes :
     let s₃ := (Memory.spec 0).clientState s₂
       (copyBagProg ⟨s.mem d.dChild, s.frontier + 1, (bagList child).length⟩)
     have hs₃_fr : s₃.frontier = s.frontier + bagLen := hfr_cp
-    have hp_cp : PreservesBelow s.frontier s₂ s₃ :=
-      ⟨Nat.le_add_right _ _, hmod_cp.1,
-        fun x hx => hmod_cp.2 x (Nat.lt_of_lt_of_le hx (Nat.le_add_right _ _))
-          (by simp only [Set.mem_Ico]; omega)⟩
-    let s₄ := (Memory.spec 0).clientState s₃ (Memory.allocDirty tblLen)
-    have hp₄ : PreservesBelow s₃.frontier s₃ s₄ := preservesBelow_allocDirty s₃ tblLen
-    have hp_all : PreservesBelow s.frontier s s₄ :=
-      ((hp₁.trans hp₂).trans hp_cp).trans (hp₄.mono_bound (by rw [hs₃_fr]; omega))
-    have hc_bag := hch.bag_holds.1
-    have hc_tbl := hch.tbl_holds.1
-    rw [length_dpInstTree] at hc_tbl
-    have hpow_ge : d.q ^ (bagList child).length ≤ tblLen := by
-      rw [htblLen_eq]; exact Nat.pow_le_pow_right hq (Nat.le_succ _)
-    have hexists_cs : ∃ cs : List (ConstraintTable d.q),
-        cs.length = d.numCons ∧
-        d.consRawPtr + (cs.flatMap ConstraintTable.encode).length ≤ s₃.frontier ∧
-        HoldsIn d.consRawPtr (cs.flatMap ConstraintTable.encode) s₄ ∧
-        Fits w (d.consRawPtr + (cs.flatMap ConstraintTable.encode).length) :=
-      ⟨cs, hcs_len, by wram_omega [hs₃_fr], hcs_h.mono_frontier hp_all, by wram_omega⟩
-    first
-    | assumption
-    | exact (by rw [hs₃_fr]; wram_omega [htblLen_eq] : Fits w (s₃.frontier + tblLen))
-    | wram_omega [htblLen_eq]
+    have hf4 : Fits w (s₃.frontier + tblLen) := by
+      rw [hs₃_fr]
+      exact hfit_peak.of_le (by dsimp only [bagLen, tblLen] at htblLen_eq ⊢; omega)
+  all_goals try exact hf4
+  have hp_cp : PreservesBelow s.frontier s₂ s₃ :=
+    ⟨Nat.le_add_right _ _, hmod_cp.1,
+      fun x hx => hmod_cp.2 x (Nat.lt_of_lt_of_le hx (Nat.le_add_right _ _))
+        (by simp only [Set.mem_Ico]; omega)⟩
+  let s₄ := (Memory.spec 0).clientState s₃ (Memory.allocDirty tblLen)
+  have hp_all : PreservesBelow s.frontier s s₄ :=
+    ((hp₁.trans hp₂).trans hp_cp).trans
+      ((preservesBelow_allocDirty s₃ tblLen).mono_bound (by rw [hs₃_fr]; omega))
+  exact ⟨cs, hcs_len,
+    (by rw [hs₃_fr]; omega :
+      d.consRawPtr + (cs.flatMap ConstraintTable.encode).length ≤ s₃.frontier),
+    hcs_h.mono_frontier hp_all, hfit_peak.of_le (by omega)⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition
