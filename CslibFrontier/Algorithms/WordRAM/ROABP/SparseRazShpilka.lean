@@ -31,6 +31,8 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.Equiv
@@ -2348,15 +2350,6 @@ private theorem sum_natAbs_lt_two_pow_size (xs : List ℕ) :
       nlinarith
     exact lt_of_lt_of_le (Nat.add_lt_add ha ih) hmul
 
-private theorem natAbs_finset_sum_le {ι : Type*} (s : Finset ι) (f : ι → ℤ) :
-    (∑ i ∈ s, f i).natAbs ≤ ∑ i ∈ s, (f i).natAbs := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (Int.natAbs_add_le _ _).trans (Nat.add_le_add_left ih _)
-
 private theorem evalSparseIntLayer_coeff_natAbs_lt (inst : IntSparseROABP)
     {L : List SparseIntCellTerm} (hL : L ∈ inst.layers) (r c : Fin inst.width) (e : ℕ) :
     ((evalSparseIntLayer inst.width L r c).coeff e).natAbs < 2 ^ intCoeffBitBudget inst := by
@@ -2400,7 +2393,7 @@ private theorem matrixList_prod_natAbs_lt {w B : ℕ}
     rw [List.prod_cons, Matrix.mul_apply, List.length_cons]
     have habs : (∑ q : Fin w, A r q * Bs.prod q c).natAbs ≤
         ∑ q : Fin w, (A r q).natAbs * (Bs.prod q c).natAbs :=
-      (natAbs_finset_sum_le _ _).trans (by simp [Int.natAbs_mul])
+      (Int.natAbs_sum_le _ _).trans (by simp [Int.natAbs_mul])
     have hsum_le :
         (∑ q : Fin w, (A r q).natAbs * (Bs.prod q c).natAbs) ≤
         w * (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) := by
@@ -2920,27 +2913,6 @@ private theorem vecMem_frame {mem₀ mem₁ : ℕ → ℕ} {base len lo hi : ℕ
   rw [hf (base + i.val) (by omega)]
   exact hv i
 
-private theorem fin_mul_add_lt {w i j : ℕ} (hi : i < w) (hj : j < w) : i * w + j < w * w := by
-  calc i * w + j < i * w + w := Nat.add_lt_add_left hj _
-    _ = (i + 1) * w := by ring
-    _ ≤ w * w := Nat.mul_le_mul_right w hi
-
-private theorem fin_mul_add_inj {w i₁ j₁ i₂ j₂ : ℕ} (hj₁ : j₁ < w) (hj₂ : j₂ < w)
-    (h : i₁ * w + j₁ = i₂ * w + j₂) : i₁ = i₂ ∧ j₁ = j₂ := by
-  have hwpos : 0 < w := Nat.zero_lt_of_lt hj₁
-  have hdiv := congrArg (· / w) h
-  have hmod := congrArg (· % w) h
-  rw [Nat.mul_comm i₁ w, Nat.mul_add_div hwpos, Nat.div_eq_of_lt hj₁, Nat.add_zero,
-    Nat.mul_comm i₂ w, Nat.mul_add_div hwpos, Nat.div_eq_of_lt hj₂, Nat.add_zero] at hdiv
-  rw [Nat.mul_comm i₁ w, Nat.mul_add_mod, Nat.mod_eq_of_lt hj₁,
-    Nat.mul_comm i₂ w, Nat.mul_add_mod, Nat.mod_eq_of_lt hj₂] at hmod
-  exact ⟨hdiv, hmod⟩
-
-private theorem take_succ_finRange {w k : ℕ} (hk : k < w) :
-    (List.finRange w).take (k + 1) = (List.finRange w).take k ++ [⟨k, hk⟩] := by
-  rw [List.take_succ_eq_append_getElem (by simp [hk])]
-  simp
-
 private theorem ne_of_val_lt {i : Fin 28} (r : Fin 28) {k : ℕ} (hi : i.val < k) (hr : k ≤ r.val) :
     i ≠ r :=
   fun h => Nat.not_lt_of_ge hr (h ▸ hi)
@@ -3008,7 +2980,7 @@ private theorem matMem_frame {mem₀ mem₁ : ℕ → ℕ} {base w lo hi : ℕ}
     (hf : FrameOutside lo hi mem₀ mem₁) (hdisj : base + w * w ≤ lo ∨ hi ≤ base) :
     MatMem mem₁ base w M := by
   intro i j
-  have hlt := fin_mul_add_lt i.isLt j.isLt
+  have hlt := List.mul_add_lt_sq i.isLt j.isLt
   rw [hf (base + i.val * w + j.val) (by omega)]
   exact hM i j
 
@@ -3432,7 +3404,7 @@ private theorem reduceRowCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
   have hrowAt_succ : ∀ k (hk : k < w),
       rowAt (k + 1) = reduceRowStep p w nextHas nextU (rowAt k) ⟨k, hk⟩ := fun k hk => by
     dsimp only [rowAt]
-    rw [take_succ_finRange hk, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [List.take_succ_finRange hk, List.foldl_append, List.foldl_cons, List.foldl_nil]
   have hrowAt_lt : ∀ k (_ : k ≤ w) (j : Fin w), rowAt k j < p := by
     intro k
     induction k with
@@ -3506,7 +3478,7 @@ private theorem findPivotCode_spec {ω p w workBase rBase : ℕ} (x : Data 28)
         | some piv => some piv
         | none => if row c₀ ≠ 0 then some c₀ else none := by
       dsimp only [foundAt]
-      rw [take_succ_finRange hlt, List.find?_append]
+      rw [List.take_succ_finRange hlt, List.find?_append]
       cases ((List.finRange w).take (s.regs cReg)).find? fun c => decide (row c ≠ 0) with
       | some piv => rfl
       | none =>
@@ -3638,7 +3610,7 @@ private theorem normRowLoop_spec {ω p w workBase rBase inv : ℕ} (m : Data 28)
         simp [j₀]
       · have haddr_ne : workBase + 2 * w + w * w + i.val * w + j.val ≠
             workBase + 2 * w + w * w + piv.val * w + s.regs jReg := fun heq => by
-          obtain ⟨hd, hm⟩ := fin_mul_add_inj j.isLt hlt (by omega : i.val * w + j.val =
+          obtain ⟨hd, hm⟩ := Nat.mul_add_inj_right j.isLt hlt (by omega : i.val * w + j.val =
             piv.val * w + s.regs jReg)
           exact hij ⟨Fin.ext hd, hm⟩
         wram_simp [haddr_ne]
@@ -3651,7 +3623,7 @@ private theorem normRowLoop_spec {ω p w workBase rBase inv : ℕ} (m : Data 28)
             exact ⟨rfl, by omega⟩
         simp [hiff]
     · intro a ha
-      have hlt_addr := fin_mul_add_lt piv.isLt hlt
+      have hlt_addr := List.mul_add_lt_sq piv.isLt hlt
       wram_simp [show a ≠ workBase + 2 * w + w * w + piv.val * w + s.regs jReg by omega]
       exact sfr a ha
   · omega
@@ -3927,8 +3899,8 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
   · rintro s ⟨sc, shd, shb, shrb, shpb, shca, hWcur, sfr, sreg⟩ hlt
     let u₀ : Fin w := ⟨s.regs uReg, hlt⟩
     have huw_le : (s.regs uReg + 1) * w ≤ w * w := Nat.mul_le_mul_right w hlt
-    have hlt_row := fin_mul_add_lt hlt ht_row
-    have hlt_col := fin_mul_add_lt hlt ht_col
+    have hlt_row := List.mul_add_lt_sq hlt ht_row
+    have hlt_col := List.mul_add_lt_sq hlt ht_col
     have hU_val : s.mem (workBase + w + s.regs uReg * w + t.row) = currU u₀ ⟨t.row, ht_row⟩ := by
       rw [sfr (workBase + w + s.regs uReg * w + t.row) (by omega)]
       exact hcu_mem u₀ ⟨t.row, ht_row⟩
@@ -3974,7 +3946,7 @@ private theorem termRowLoop_spec {ω p w workBase : ℕ} (x : Data 28)
         simp [u₀]
       · have haddr_ne : workBase + 2 * w + 2 * (w * w) + u.val * w + j.val ≠
             workBase + 2 * w + 2 * (w * w) + s.regs uReg * w + t.col := fun heq => by
-          obtain ⟨hd, hm⟩ := fin_mul_add_inj j.isLt ht_col
+          obtain ⟨hd, hm⟩ := Nat.mul_add_inj_right j.isLt ht_col
             (by omega : u.val * w + j.val = s.regs uReg * w + t.col)
           exact huj ⟨Fin.ext hd, hm.symm⟩
         wram_simp [haddr_ne]
@@ -4174,7 +4146,7 @@ private theorem insertAllRows_tail_mem {w workBase k : ℕ} {mem₀ mem₁ : ℕ
       mem₀ (workBase + 2 * w + 2 * (w * w) + u.val * w + j.val) = W u j) :
     ∀ u j : Fin w, k + 1 ≤ u.val →
       mem₁ (workBase + 2 * w + 2 * (w * w) + u.val * w + j.val) = W u j := fun u j hu => by
-  have hlt_u := fin_mul_add_lt u.isLt j.isLt
+  have hlt_u := List.mul_add_lt_sq u.isLt j.isLt
   have hge_u : k * w + w ≤ u.val * w + j.val := by
     have : (k + 1) * w ≤ u.val * w := Nat.mul_le_mul_right w hu
     nlinarith
@@ -4238,7 +4210,7 @@ private theorem insertAllRowsLoop_spec {ω p w workBase : ℕ} (hprime : p.Prime
       have hcond : (Cond.lt uReg wReg).Holds s := by simp [Cond.holds_lt, su, sc.hw, hklt]
       have hst_succ : stAt (k + 1) = insertRowNat p w (stAt k) (fun j => W u₀ j) := by
         dsimp only [stAt]
-        rw [take_succ_finRange hklt, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        rw [List.take_succ_finRange hklt, List.foldl_append, List.foldl_cons, List.foldl_nil]
       obtain ⟨_, hcnt_le1, _⟩ := echelonShape_insertRowNat hprime (hshAt k) (hW_lt u₀)
       have hcnt_le2 : pivotCount (stAt (k + 1)).fst ≤ pivotCount (stAt w).fst := by
         have hsplit : stAt w = ((List.finRange w).drop (k + 1)).foldl
@@ -4338,7 +4310,8 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   have hf_pos1 : Fits ω (pos + 1) := hfit.of_le (by omega)
   wram_exec [hz1_core.hone, hz1_cur, hz1_glen]
   have hW0_mem : MatMem z₁.mem (workBase + 2 * w + 2 * (w * w)) w 0 := fun u j => by
-    simpa only [Nat.add_assoc, Matrix.zero_apply] using hz1_zero _ (fin_mul_add_lt u.isLt j.isLt)
+    simpa only [Nat.add_assoc, Matrix.zero_apply] using
+      hz1_zero _ (List.mul_add_lt_sq u.isLt j.isLt)
   have hz1_cu : MatMem z₁.mem (workBase + w) w currU :=
     matMem_frame hcu_mem hz1_fr (Or.inl (by omega))
   have hz1_st : Block.HoldsList (pos + 1)
@@ -4497,7 +4470,7 @@ private theorem copySlice_matMem_eq {w dst src : ℕ} {mem₃ mem₄ mem₅ : �
     (hcopy : ∀ k < w * w, mem₅ (dst + k) = mem₄ (src + k))
     (hfr : ∀ k < w * w, mem₄ (src + k) = mem₃ (src + k))
     (hM : MatMem mem₃ src w M) : MatMem mem₅ dst w M := fun i j => by
-  have hlt := fin_mul_add_lt i.isLt j.isLt
+  have hlt := List.mul_add_lt_sq i.isLt j.isLt
   rw [Nat.add_assoc, hcopy _ hlt, hfr _ hlt, ← Nat.add_assoc]
   exact hM i j
 
@@ -4556,7 +4529,8 @@ private theorem layerBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   have hz2_nh : VecMem z₂.mem (workBase + w + w * w) w (fun _ => 0) :=
     vecMem_frame (fun c => hz1_zero c.val c.isLt) hz2_fr (Or.inl (by omega))
   have hz2_nu : MatMem z₂.mem (workBase + 2 * w + w * w) w 0 := fun i j => by
-    simpa only [Nat.add_assoc, Matrix.zero_apply] using hz2_zero _ (fin_mul_add_lt i.isLt j.isLt)
+    simpa only [Nat.add_assoc, Matrix.zero_apply] using
+      hz2_zero _ (List.mul_add_lt_sq i.isLt j.isLt)
   have hz2_st : Block.HoldsList (pos + 1) (gs.flatMap encodeGroupTerms ++ rest) z₂.mem :=
     holdsList_frame
       (holdsList_frame hst_gs hz1_fr (Or.inl (by simp only [List.length_append]; omega)))
@@ -4833,7 +4807,7 @@ private theorem setupCode_spec {ω p w src snk numL : ℕ} (input : List ℕ)
     by_cases hij : i.val = src ∧ j.val = src
     · rw [hij.1, hij.2]; wram_simp
     · have hne_u : workBase + w + i.val * w + j.val ≠ workBase + w + src * w + src := fun heq =>
-        hij (fin_mul_add_inj j.isLt hsrc_lt (by omega : i.val * w + j.val = src * w + src))
+        hij (Nat.mul_add_inj_right j.isLt hsrc_lt (by omega : i.val * w + j.val = src * w + src))
       wram_simp [hne_u, show workBase + w + i.val * w + j.val ≠ workBase + src by omega]
       simp only [hij, ↓reduceIte, Data.init,
         show input.length + 1 + w + i.val * w + j.val ≠ 0 by omega, ↓reduceIte,

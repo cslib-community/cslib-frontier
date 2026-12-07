@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
+import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

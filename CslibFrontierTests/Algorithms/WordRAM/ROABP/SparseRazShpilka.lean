@@ -212,12 +212,22 @@ example :
     ⟨by decide, by decide, rfl, List.nodup_nil,
       by simp [emptyUnitMod3, emptyZeroMod3], by simp [emptyUnitMod3, emptyZeroMod3]⟩
   have hz0 : emptyZeroMod3.toMvPolynomial = 0 := by
-    simp [ModSparseROABP.toMvPolynomial, emptyZeroMod3]
+    dsimp only [ModSparseROABP.toMvPolynomial, emptyZeroMod3]
+    rw [dite_eq_left (by decide)]
+    simp
+    rfl
   have hnz1 : emptyUnitMod3.toMvPolynomial ≠ 0 := by
-    have : emptyUnitMod3.toMvPolynomial = 1 := by
-      simp [ModSparseROABP.toMvPolynomial, emptyUnitMod3, emptyZeroMod3]
-    rw [this]
-    exact one_ne_zero
+    intro h
+    have h1 : emptyUnitMod3.toMvPolynomial = 1 := by
+      dsimp only [ModSparseROABP.toMvPolynomial, emptyUnitMod3, emptyZeroMod3]
+      rw [dite_eq_left (by decide)]
+      simp
+      rfl
+    have h01 : (1 : ZMod 3) = 0 := by
+      have hev := congrArg (MvPolynomial.eval (fun _ => (0 : ZMod emptyUnitMod3.modulus))) h
+      rw [h1, map_one, map_zero] at hev
+      exact hev
+    exact absurd h01 (by decide)
   have hd0 : sparseRazShpilkaDecide emptyZeroMod3 = true :=
     (sparseRazShpilkaDecide_eq_true_iff emptyZeroMod3 (by decide) hwf0).mpr hz0
   have hd1 : sparseRazShpilkaDecide emptyUnitMod3 = false := by
@@ -429,8 +439,8 @@ private theorem evenNonzeroInt_reduceMod_two_three :
       List.sum_nil, add_zero, and_true, ↓reduceIte, map_add, Polynomial.aeval_monomial,
       algebraMap_eq]
     rw [← add_mul, ← map_add]
-    have h2 : ((((-3 : ℤ) % (2 : ℤ)).toNat : ℕ) : ZMod 2) +
-        ((((5 : ℤ) % (2 : ℤ)).toNat : ℕ) : ZMod 2) = 0 := by decide
+    have h2 : ((((-3 : ℤ) % ((2 : ℕ) : ℤ)).toNat : ℕ) : ZMod 2) +
+        ((((5 : ℤ) % ((2 : ℕ) : ℤ)).toNat : ℕ) : ZMod 2) = 0 := by decide
     rw [h2, map_zero, zero_mul]
     rfl
   · intro h0

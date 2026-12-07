@@ -1633,7 +1633,7 @@ private theorem exec_gramMatColLoop {w L : ℕ}
     (hJ₀.symm ▸ ⟨hbase₀, hI₀, hmod₀, hprev₀, him₀,
       fun _ h => absurd h (Nat.not_lt_zero _), hpiv₀, hused₀⟩)
   obtain ⟨y, hy_exec, ⟨hy_base, hy_i, hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩, -⟩ := hMid
-  exact ⟨y, hy_exec.mono (by rw [hJ₀, Nat.sub_zero]; ring_nf; omega), hy_base, hy_i, hy_mod,
+  exact ⟨y, hy_exec.mono (by rw [hJ₀, Nat.sub_zero]), hy_base, hy_i, hy_mod,
     hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
 
 /-- Phase 1: Build the `m × (m + 1)` augmented Gram table `augGramTable inst` at `wsBase`,
@@ -1991,11 +1991,11 @@ private theorem exec_bareissCellBody {w L : ℕ}
   wram_call (Signed.exec_divide (r := 23) hfDiff hfDet _) with
     z₄ ⟨hz₄_res, hz₄_mem, hz₄_regs⟩
   have hkeep : ∀ r : Fin 32, 9 ≤ r.val → r.val < 27 → z₄.regs r = y.regs r := fun r hr1 hr2 => by
-    have hne (k : Fin 32) (hk : k.val < 9 ∨ 27 ≤ k.val) : r ≠ k := fun h => by
-      subst h
-      omega
+    have hne (k : Fin 32) (hk : k.val < 9 ∨ 27 ≤ k.val) (d : Data 32) (v : ℕ) :
+        (d.set k v).regs r = d.regs r := by
+      rw [Data.set_regs, Function.update_of_ne (fun h => by subst h; omega)]
     rw [hz₄_regs r (Or.inr hr1)]
-    wram_simp [hz₃_regs r (Or.inr hr1), hz₂_regs r (Or.inr hr1), hz₁_regs r (Or.inr hr1),
+    simp only [hz₃_regs r (Or.inr hr1), hz₂_regs r (Or.inr hr1), hz₁_regs r (Or.inr hr1),
       hne ProjReg.acc (Or.inr (by decide)), hne ProjReg.addr1 (Or.inr (by decide)),
       hne ProjReg.addr2 (Or.inr (by decide)), hne ProjReg.tmp1 (Or.inr (by decide)),
       hne ProjReg.tmp2 (Or.inr (by decide)),
@@ -2314,7 +2314,7 @@ private theorem exec_bareissRowLoop {w L : ℕ}
       fun _ _ => rfl⟩)
   obtain ⟨y₄, hy₄_exec, ⟨hy₄_base, hy₄_mod, -, hy₄_pv, -, hy₄_k, hy₄_done, -, hy₄_high⟩, -⟩ :=
     hRowLoop
-  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i, Nat.sub_zero]; ring_nf; omega), hy₄_base, hy₄_mod,
+  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i, Nat.sub_zero]), hy₄_base, hy₄_mod,
     hy₄_pv, hy₄_k, hy₄_done, hy₄_high⟩
 
 /-- Column-step helper when `findPivotRow st col = none`. -/

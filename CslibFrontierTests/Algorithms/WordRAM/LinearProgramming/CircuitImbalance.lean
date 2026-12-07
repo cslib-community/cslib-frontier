@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance
 meta import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance
+import CslibFrontier.Computability.WordRAM.Structured.FastEval
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
 
 /-!
@@ -44,7 +45,7 @@ open Cslib.Algorithms.WordRAM.LinearProgramming
     (fun d j => d.write (objBase + j) (encode (objEntries.getD j 0))) d1
 
 /-- Run `bareissKernelProjectCode` via `Code.eval` and decode `(steps, p_num, p_den)`. -/
-private meta def runProjectionTrace (w fuel rows cols : ℕ) (matEntries objEntries : List ℤ) :
+private def runProjectionTrace (w fuel rows cols : ℕ) (matEntries objEntries : List ℤ) :
     Option (ℕ × List ℤ × ℤ) :=
   let x := loadProjectionData rows cols matEntries objEntries
   match bareissKernelProjectCode.eval w fuel x with

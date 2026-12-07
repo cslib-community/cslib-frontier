@@ -97,6 +97,7 @@ example : ∃ (r : ℕ) (prog : Program .standard r) (steps : ℕ),
   obtain ⟨r, C, prog, hnw, hrf, hcomp⟩ := exists_sharpPartialMatch_splitZeta_program
   have hfit : sampleRaggedYes.FitsWidth 2 16 := by decide
   obtain ⟨steps, hexec, _⟩ := hcomp (sampleRaggedYes, 2) 16 hfit (sampleRaggedYes.inputFits 2 hfit)
+  dsimp only at hexec
   have hout : sharpPartialMatch sampleRaggedYes = [1, 2, 0, 1] := by decide
   rw [hout] at hexec
   exact ⟨r, prog, steps, hnw, hrf, hexec⟩

@@ -926,10 +926,6 @@ open Cslib.WordRAM.Realization.FramedLoop
 open Cslib.Algorithms.Lean.Yates (maskSet maskIndex maskSet_maskIndex maskIndex_maskSet mem_maskSet)
 open Cslib.Algorithms.WordRAM
 
-private theorem packRadix_succ (mult len : ℕ) (digitAt : ℕ → ℕ) :
-    packRadix mult (len + 1) digitAt = packRadix mult len digitAt + digitAt len * mult ^ len :=
-  Finset.sum_range_succ _ _
-
 private theorem packRadix_congr {mult len : ℕ} {f g : ℕ → ℕ} (h : ∀ k < len, f k = g k) :
     packRadix mult len f = packRadix mult len g :=
   Finset.sum_congr rfl fun k hk => by rw [h k (Finset.mem_range.mp hk)]
@@ -941,7 +937,9 @@ private theorem self_eq_packRadix_digits {mult len m : ℕ} (hmult : 0 < mult) (
     have hm0 : m = 0 := by simpa using hm
     simp [packRadix, hm0]
   | succ len ih =>
-    rw [packRadix_succ]
+    rw [show packRadix mult (len + 1) (fun k => (m / mult ^ k) % mult) =
+      packRadix mult len (fun k => (m / mult ^ k) % mult) +
+        (m / mult ^ len) % mult * mult ^ len from Finset.sum_range_succ _ _]
     have hplen : 0 < mult ^ len := Nat.pow_pos hmult
     have hrem_lt : m % mult ^ len < mult ^ len := Nat.mod_lt m hplen
     have hquot_lt : m / mult ^ len < mult :=
@@ -1194,7 +1192,8 @@ private theorem radixEncodeProg_spec {w : ℕ} (a : RadixArgs) (s₀ : Memory.St
       have hread_lt : a.base + st.idx < s₀.frontier := by omega
       exact Memory.FramedTriple.read_bind hread_lt
         (Memory.FramedTriple.pure (c := 0)
-          ⟨by dsimp only; omega, by dsimp only; rw [hidx, hacc, hpow, packRadix_succ],
+          ⟨by dsimp only; omega,
+            by dsimp only; rw [hidx, hacc, hpow]; exact (Finset.sum_range_succ _ _).symm,
             by dsimp only; rw [hpow, pow_succ'], rfl⟩))
     fun st t ⟨_, hacc, _, ht⟩ _ => ⟨hacc, ht⟩
   refine ⟨⟨hfit1, hsafe⟩, ?_⟩
@@ -1264,7 +1263,8 @@ private theorem sum_powerset_ovFreq (A : List (List Bool)) (d : ℕ) (k : Fin (2
   induction A with
   | nil => simp [ovFreq]
   | cons a rest ih =>
-    simp only [ovFreq, List.countP_cons, Finset.sum_add_distrib, ih]
+    simp only [ovFreq] at ih ⊢
+    simp only [List.countP_cons, Finset.sum_add_distrib, ih]
     congr 1
     set Sa := maskSet d (ovVecMask d a)
     have hidx : (maskIndex Sa).val = ovVecMask d a :=
@@ -1288,7 +1288,9 @@ private theorem sum_powerset_ovFreq (A : List (List Bool)) (d : ℕ) (k : Fin (2
         apply hsub
         have h1 := congrArg (maskSet d) heq
         rw [maskSet_maskIndex] at h1
-        exact h1 ▸ Finset.mem_powerset.mp hS
+        dsimp only [Sa]
+        rw [h1]
+        exact Finset.mem_powerset.mp hS
       simp [hval_ne]
 
 private structure OVScatterEnv where
@@ -1439,7 +1441,8 @@ private theorem geom_sum_two_pow (d : ℕ) :
   induction d with
   | zero => rfl
   | succ d ih =>
-    rw [packRadix_succ, ih, one_mul, pow_succ']
+    rw [show packRadix 2 (d + 1) (fun _ => 1) = packRadix 2 d (fun _ => 1) + 1 * 2 ^ d from
+      Finset.sum_range_succ _ _, ih, one_mul, pow_succ']
     have : 1 ≤ 2 ^ d := Nat.one_le_two_pow
     omega
 
@@ -2884,8 +2887,9 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
     dsimp only [PMScatterStepSafe]
     rw [hr1_res, hr1_st, hr2_res, hr2_st]
     exact ⟨hfit_env.1, hfit_env.2.1.of_le (by omega), hr1_safe, hr2_safe,
-      hfit_env.2.1.of_le (by dsimp [tableSize, idxX, ternX] at hidx_lt; omega),
-      hfit_env.2.2.of_le (by dsimp [idxX, ternX] at hcur_le; omega), hfit_env.2.2.of_le (by omega)⟩
+      hfit_env.2.1.of_le (by dsimp [tableSize, idxX, ternX, binX] at hidx_lt; omega),
+      hfit_env.2.2.of_le (by dsimp [idxX, ternX, binX] at hcur_le; omega),
+      hfit_env.2.2.of_le (by omega)⟩
   refine ⟨hs_step, ?_⟩
   have hfr0_pos : 0 < t.frontier := by dsimp [tableSize] at *; omega
   have hcell_lt : baseG + idxX < t.frontier := by dsimp [tableSize] at *; omega
@@ -3278,11 +3282,11 @@ private theorem expandStep_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 r :
     unfold expandStep
     simp only [pure_bind]
     eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-    · apply Memory.FramedTriple.read_bind hq_fr
+    · refine Memory.FramedTriple.read_bind (c := 0) hq_fr ?_
       rw [ite_eq_left (hsym_mem.trans h0)]
       exact Memory.FramedTriple.pure (c := 0)
         ⟨rfl, by dsimp only [st, prev]; rw [hmp], hpow2_eq, rfl,
-          fun m hm => by simpa only [hmp] using ht_buf m (hmp ▸ hm)⟩
+          fun m hm => by simpa only [hmp] using ht_buf m (by rwa [hmp] at hm)⟩
     · omega
   · by_cases h1 : symAt r = 1
     · have hmp : matchPrefix symAt (r + 1) = prev.map (· + 2 ^ r) := by
@@ -3297,7 +3301,7 @@ private theorem expandStep_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 r :
       unfold expandStep
       simp only [pure_bind]
       eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-      · apply Memory.FramedTriple.read_bind hq_fr
+      · refine Memory.FramedTriple.read_bind (c := 2 * prev.length + 0) hq_fr ?_
         rw [ite_eq_right (hsym_mem ▸ h0), ite_eq_left (hsym_mem.trans h1)]
         exact Memory.FramedTriple.call hadd_ft subset_rfl fun _ t' ht' _ =>
           Memory.FramedTriple.pure (c := 0)
@@ -3320,7 +3324,7 @@ private theorem expandStep_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 r :
       unfold expandStep
       simp only [pure_bind]
       eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
-      · apply Memory.FramedTriple.read_bind hq_fr
+      · refine Memory.FramedTriple.read_bind (c := 2 * prev.length + 0) hq_fr ?_
         rw [ite_eq_right (hsym_mem ▸ h0), ite_eq_right (hsym_mem ▸ h1)]
         exact Memory.FramedTriple.call hdup_ft subset_rfl fun _ t' ht' _ =>
           Memory.FramedTriple.pure (c := 0)
@@ -3631,7 +3635,7 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
     eapply Memory.FramedTriple.write_bind_of_mem (by dsimp [d, d2] at *; omega)
       (hfit_env.1.of_le (by omega)) (Or.inl ⟨le_rfl, by omega⟩)
     eapply Memory.FramedTriple.seq (hexp_ft.frame_mono Set.subset_union_left) subset_rfl
-    refine Memory.FramedTriple.call
+    refine Memory.FramedTriple.call (c₂ := 0 + 1)
       (hsum_ft'.mono (Nat.mul_le_mul_left 2 hlen_le_pow) fun _ _ => id) (Set.empty_subset _)
       fun sumSt t₄ hsum_post _ => ?_
     rw [hsum_post.1]
@@ -3640,13 +3644,17 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
       (Memory.FramedTriple.pure (c := 0) ⟨rfl, hexp_post.1, by
         dsimp only
         rw [Function.update_of_ne (by omega),
-          hexp_mod.2 outBase (by dsimp [t₂]; omega) (by simp [Set.mem_Ico]; omega)]
-        exact (Function.update_of_ne (by omega) _ _).trans ht_out0, fun r hr => by
+          hexp_mod.2 outBase (by dsimp [t₂]; omega)
+            (by simp [Set.mem_Ico]; dsimp only [d, d2]; omega)]
+        exact (Function.update_of_ne (by dsimp only [d, d2] at *; omega) _ _).trans ht_out0,
+        fun r hr => by
         dsimp only
         rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hlt | rfl
         · rw [Function.update_of_ne (by omega),
-            hexp_mod.2 (outBase + 1 + r) (by dsimp [t₂]; omega) (by simp [Set.mem_Ico]; omega)]
-          exact (Function.update_of_ne (by omega) _ _).trans (ht_prev r hlt)
+            hexp_mod.2 (outBase + 1 + r) (by dsimp [t₂]; omega)
+              (by simp [Set.mem_Ico]; dsimp only [d, d2]; omega)]
+          exact (Function.update_of_ne (by dsimp only [d, d2] at *; omega) _ _).trans
+            (ht_prev r hlt)
         · rw [Function.update_self, hsum_post.2,
             splitMatch_countP_eq_sharpPartialMatch I hd1_le hj]⟩)
   · have : d1 + d2 = d := Nat.add_sub_of_le hd1_le
@@ -3708,7 +3716,7 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
       exact ⟨hs, hft.mono le_rfl fun _ _ h => ⟨h.1, h.2.1.trans ht_fr, h.2.2⟩⟩)
     fun _ t ⟨_, _, ht_out0, ht_prev⟩ _ => ⟨ht_out0, ht_prev⟩
 
-private theorem splitZetaCore_budget_le (n q d d1 : ℕ) (hd1 : d1 ≤ d) :
+private theorem splitZetaCore_budget_le (n q d d1 : ℕ) :
     let d2 := d - d1
     let tableSize := 3 ^ d1 * 2 ^ d2
     d1 + tableSize + 4 + (d + 3) * n + (1 + 3 * (tableSize / 3)) * d1 +
@@ -3913,9 +3921,9 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
           (fun j hj => ht.2 j (by simpa [sharpPartialMatch] using hj)),
          hfit_allocOut.of_le
            (by simp only [sharpPartialMatch, List.length_map, outBase, s₄]; omega)⟩
-  · have hbd := splitZetaCore_budget_le I.db.length I.queries.length d d1 (min_le_right _ _)
-    dsimp only [budget, tableSize, d2] at hbd ⊢
-    rw [← mul_assoc (d1 + 1) (3 ^ d1) (2 ^ (d - d1))] at hbd
+  · have hbd := splitZetaCore_budget_le I.db.length I.queries.length d d1
+    dsimp only [budget, tableSize, d2, d] at hbd ⊢
+    rw [← mul_assoc (d1 + 1) (3 ^ d1) (2 ^ (pmEffectiveDim I - d1))] at hbd
     omega
 
 /-! #### 6. Top-level Flat & Autonomous Split-Zeta Wrappers -/
@@ -4149,7 +4157,7 @@ theorem exists_sharpPartialMatch_subquad_program :
         have hmul_eq : (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) =
             d1 * (3 ^ d1 * 2 ^ (d - d1)) + 3 ^ d1 * 2 ^ (d - d1) := by ring
         dsimp only [d, d1] at hd2_le hd1_le hd_split hmul_eq ⊢
-        nlinarith)
+        omega)
   refine ⟨r, 10 * C₀, prog, hnw, hrf, hcomp.mono (fun I _ => ?_) (fun _ _ h => h)⟩
   dsimp only
   ring_nf
