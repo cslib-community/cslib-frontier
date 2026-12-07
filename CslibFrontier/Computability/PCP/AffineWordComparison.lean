@@ -58,7 +58,7 @@ enc_structure enc : AffineWordComparison where
 private def agrees (p : AffineWordComparison) (labels : List (List Bool))
     (comparison : List Bool) : Bool :=
   evalPolynomialWords p.table p.terms (labels ++ [p.point]) ==
-    listXor p.table.length [comparison]
+    listRow p.table.length 0 comparison
 
 /-- Run the affine consistency comparison using the supplied labeling and comparison channels.
 The comparison reply is read to the table width, with any missing bits filled by zero. -/
@@ -90,13 +90,14 @@ theorem run_check {Op F : Type} [Field F] [DecidableEq F] [Algebra (ZMod 2) F] {
   have houtput (values : List (List Bool)) :
       (evalPolynomialWords p.table p.terms values).length = n :=
     (length_evalPolynomialWords _ _ _).trans htable.1
-  have hcomparison (word : List Bool) : (listXor p.table.length [word]).length = n :=
-    (length_listXor _ _).trans htable.1
+  have hcomparison (word : List Bool) : (listRow p.table.length 0 word).length = n :=
+    (length_listRow _ _ _).trans htable.1
   rw [agrees, beq_iff_eq, decide_eq_true_eq,
     ← fieldOfBits_eq_iff_of_length B (houtput _) (hcomparison _),
     fieldOfBits_evalPolynomialWords htable]
-  simp only [htable.1, fieldOfBits_listXor, List.map_singleton, List.sum_singleton,
-    fieldOfBits_take, eq_comm]
+  rw [htable.1, listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm,
+    basisEquivBits_symm_apply, ofList_take]
+  exact eq_comm
 
 attribute [local fun_prop] computableInPolyTime_evalPolynomialWords
 
