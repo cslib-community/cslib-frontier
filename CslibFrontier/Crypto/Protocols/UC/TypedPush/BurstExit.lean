@@ -13,29 +13,39 @@ public import Mathlib.Data.Fintype.BigOperators
 /-!
 # Subsystem Boundary Routing and Automatic Reactive Burst-Exit Bounds for `UC.TypedPush`
 
-This module defines the closed-subsystem boundary routing vocabulary (`SubDest`, `SubWiring`,
-`SubCompState`, `SubToken`, `SubExitsWithin`) and local reactive-time cascade budgets
-(`CascadeSpec`, `PushComponent.CascadeBounded`, `SubReactiveWiring`) for
-`Cslib.Crypto.Protocols.UC.TypedPush`, **without** Canetti's cumulative import tokens
-([Canetti2020], §3.2):
+This module defines the closed-subsystem boundary routing vocabulary (`SubWiring`, `SubCompState`,
+`SubToken`, `SubExitsWithin`) on top of `TypedPush.Core`'s `PortSig.dual`, `WireDest`, and
+`ActiveToken`, together with local reactive-time cascade budgets (`CascadeSpec`,
+`PushComponent.CascadeBounded`, `SubReactiveWiring`) for `Cslib.Crypto.Protocols.UC.TypedPush`,
+**without** Canetti's cumulative import tokens ([Canetti2020], §3.2):
 
+* `SubWiring` routes each internal node output through `WireDest extSig.dual subSig`: `.toEnv`
+  exits the subsystem on an output port of `extSig`, while `.toNode` routes internally within
+  `Sub`.
+* `SubCompState` pairs internal component states with `halted : Finset Sub`, intentionally omitting
+  `SchedulerState`'s `env`, `token`, `trace`, `wireLog`, and `output` fields because an
+  encapsulated subsystem has no outer `EnvComponent` state and records no scheduler transcript log
+  or decision bit across a single burst; `SubToken` packages the `ActiveToken.node` payload and
+  connects directly to `ActiveToken` via `SubToken.toActiveToken` and `SubToken.ofActiveToken?`.
 * Each `PushComponent` classifies its local ports into trigger/reply inputs and sub-call/return
   outputs via `CascadeSpec` (`isReplyIn`, `isCallOut`) and tracks per-component reply-round
   budgets via `PushComponent.CascadeBounded`.
-* Any finite static subsystem `(sub, Wsub)` whose internal `.toSub` edges respect a strict rank
+* Any finite static subsystem `(sub, Wsub)` whose internal `.toNode` edges respect a strict rank
   hierarchy (`SubReactiveWiring`) exits every internal activation cascade within
-  `reactiveBurstFuel rank t R` steps (`reactiveBurstFuel rank t R - 1` internal `.toSub` hops plus
-  exit) while preserving its componentwise invariant (`subExitsWithin_of_subReactiveWiring`).
+  `reactiveBurstFuel rank t R` steps (`reactiveBurstFuel rank t R - 1` internal `.toNode` hops
+  plus exit) while preserving its componentwise invariant (`subExitsWithin_of_subReactiveWiring`).
 
 **Scope:** this module lands the self-contained rank-budget burst-exit definitions and theorem
 over `SubWiring`/`SubCompState`/`SubExitsWithin`; `SubExitsWithin` is not yet bridged to
-`Link.runFrom` / `Link.step` here. Downstream global reactive-time termination, `PushRole`
+`TypedPush.Link`'s `runFrom` / `step` here. Downstream global reactive-time termination, `PushRole`
 specialization, and subsystem encapsulation consumers are tracked in `#8377`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.SubDest`, `SubWiring`, `SubCompState`, `SubToken`,
-  `SubExitsWithin`: closed subsystem output routing and finite-step internal exit predicate.
+* `Cslib.Crypto.Protocols.UC.TypedPush.SubWiring`, `SubCompState`, `SubToken`,
+  `SubToken.toActiveToken`, `SubToken.ofActiveToken?`, `SubExitsWithin`: closed subsystem boundary
+  wiring (`WireDest extSig.dual subSig`), encapsulated node/halted state, `ActiveToken.node`
+  token adapters, and finite-step internal exit predicate.
 * `Cslib.Crypto.Protocols.UC.TypedPush.CascadeSpec`, `leafCascadeSpec`,
   `PushComponent.CascadeBounded`: local port cascade classifications and per-component budgets.
 * `Cslib.Crypto.Protocols.UC.TypedPush.SubReactiveWiring`, `rankBudget`, `reactiveBurstFuel`:
@@ -43,6 +53,9 @@ specialization, and subsystem encapsulation consumers are tracked in `#8377`.
 
 ## Interface lemmas
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.SubToken.ofActiveToken?_toActiveToken`,
+  `SubToken.toActiveToken_ofDest_toNode`, `SubToken.ofActiveToken?_ofDest`: `ActiveToken` and
+  `ActiveToken.ofDest` bridge lemmas for `SubToken` and `WireDest extSig.dual subSig`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.SubExitsWithin.of_mem_halted`,
   `SubExitsWithin.step`: halted-node and single-step constructors for `SubExitsWithin`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.PushComponent.cascadeBounded_leaf`: zero-budget
@@ -67,21 +80,18 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 section SubsystemBoundary
 
-/-- Destination of an internal output port of a subsystem `Sub` bounded by external signature
-`extSig`. Internal `.toSub` wires never cross the boundary. -/
-inductive SubDest {Sub : Type} (extSig : PortSig) (subSig : Sub → PortSig) (M : Type) : Type where
-  /-- Exit the subsystem on external boundary output port `port`. -/
-  | toExt (port : extSig.OutPort) (h : extSig.outMsg port = M := by rfl)
-  /-- Route internally to input port `port` of subsystem node `dst`, hidden from outside. -/
-  | toSub (dst : Sub) (port : (subSig dst).InPort) (h : (subSig dst).inMsg port = M := by rfl)
-
-/-- Internal output wiring of a subsystem `Sub` exiting to external port signature `extSig`. -/
+/-- Internal output wiring of a subsystem `Sub` exiting to external boundary `extSig` via
+`WireDest extSig.dual subSig`: `.toEnv` exits on `extSig.OutPort`, while `.toNode` routes
+internally within `Sub`. -/
 structure SubWiring {Sub : Type} (extSig : PortSig) (subSig : Sub → PortSig) : Type where
-  /-- Output routing from each internal node either out to `extSig` or internally within `Sub`. -/
-  fromSub : (i : Sub) → (p : (subSig i).OutPort) → SubDest extSig subSig ((subSig i).outMsg p)
+  /-- Output routing from each internal node either out to `extSig.OutPort` (`toEnv`) or
+  internally within `Sub` (`toNode`). -/
+  fromSub : (i : Sub) → (p : (subSig i).OutPort) →
+    WireDest extSig.dual subSig ((subSig i).outMsg p)
 
 /-- Private encapsulated state of a subsystem: internal node states together with the set of
-halted internal components. -/
+halted internal components (omitting `SchedulerState`'s `env`, `token`, `trace`, `wireLog`, and
+`output` fields since an encapsulated subsystem has no outer environment state or log). -/
 structure SubCompState {Sub : Type} {subSig : Sub → PortSig}
     (sub : (i : Sub) → PushComponent (subSig i)) : Type where
   /-- Local states of all internal components. -/
@@ -89,15 +99,45 @@ structure SubCompState {Sub : Type} {subSig : Sub → PortSig}
   /-- Internal components that have halted. -/
   halted : Finset Sub
 
-/-- An in-flight internal activation token within subsystem `Sub`. -/
+/-- An in-flight internal activation token within subsystem `Sub` (the `ActiveToken.node` payload
+of `Core.lean`). -/
 structure SubToken {Sub : Type} (subSig : Sub → PortSig) : Type where
   /-- Active internal component holding the token. -/
   node : Sub
   /-- Typed local input delivered to `node`. -/
   input : PortInput (subSig node)
 
+/-- Embed a subsystem token directly as `ActiveToken.node tok.node tok.input`. -/
+@[expose] def SubToken.toActiveToken {Sub : Type} {subSig : Sub → PortSig}
+    (envSig : PortSig) (tok : SubToken subSig) : ActiveToken envSig subSig :=
+  .node tok.node tok.input
+
+/-- Recover a `SubToken` when an `ActiveToken` targets an internal node (`none` on `.env`). -/
+@[expose] def SubToken.ofActiveToken? {Sub : Type} {envSig : PortSig} {subSig : Sub → PortSig} :
+    ActiveToken envSig subSig → Option (SubToken subSig)
+  | .env _ => none
+  | .node target input => some ⟨target, input⟩
+
+@[simp] theorem SubToken.ofActiveToken?_toActiveToken {Sub : Type} {subSig : Sub → PortSig}
+    (envSig : PortSig) (tok : SubToken subSig) :
+    SubToken.ofActiveToken? (tok.toActiveToken envSig) = some tok := rfl
+
+theorem SubToken.toActiveToken_ofDest_toNode {Sub : Type} {envSig : PortSig}
+    {subSig : Sub → PortSig} {M : Type} {dst : Sub} {q : (subSig dst).InPort}
+    {heq : (subSig dst).inMsg q = M} {msg : M} :
+    (⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ : SubToken subSig).toActiveToken envSig =
+      ActiveToken.ofDest (.toNode dst q heq : WireDest envSig subSig M) msg := rfl
+
+theorem SubToken.ofActiveToken?_ofDest {Sub : Type} {extSig : PortSig} {subSig : Sub → PortSig}
+    {M : Type} (dest : WireDest extSig.dual subSig M) (msg : M) :
+    SubToken.ofActiveToken? (ActiveToken.ofDest dest msg) =
+      match dest with
+      | .toEnv _ _ => none
+      | .toNode dst q heq => some ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ := by
+  cases dest <;> rfl
+
 /-- Internal termination predicate: every burst inside `Sub` starting at `(tok, cs)` exits within
-`k` activations (`k - 1` internal `.toSub` hops plus exit) and preserves `Inv` upon exit. -/
+`k` activations (`k - 1` internal `.toNode` hops plus exit) and preserves `Inv` upon exit. -/
 @[expose] def SubExitsWithin {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
     (sub : (i : Sub) → PushComponent (subSig i)) (Wsub : SubWiring extSig subSig)
@@ -113,8 +153,8 @@ structure SubToken {Sub : Type} (subSig : Sub → PortSig) : Type where
       | .halt => Inv { cs' with halted := insert tok.node cs'.halted }
       | .emit p msg =>
         match Wsub.fromSub tok.node p with
-        | .toExt _ _ => Inv cs'
-        | .toSub dst q heq =>
+        | .toEnv _ _ => Inv cs'
+        | .toNode dst q heq =>
           SubExitsWithin sub Wsub Inv k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs'
 
 /-- A halted internal node exits immediately, preserving `Inv cs`. -/
@@ -127,7 +167,7 @@ theorem SubExitsWithin.of_mem_halted {Sub : Type} [DecidableEq Sub]
   simp only [SubExitsWithin, h, ↓reduceIte]
   exact hInv
 
-/-- A live internal node exits or takes one `.toSub` hop within remaining budget `k`. -/
+/-- A live internal node exits or takes one `.toNode` hop within remaining budget `k`. -/
 theorem SubExitsWithin.step {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
     {sub : (i : Sub) → PushComponent (subSig i)} {Wsub : SubWiring extSig subSig}
@@ -141,8 +181,8 @@ theorem SubExitsWithin.step {Sub : Type} [DecidableEq Sub]
       | .halt => Inv { cs' with halted := insert tok.node cs'.halted }
       | .emit p msg =>
         match Wsub.fromSub tok.node p with
-        | .toExt _ _ => Inv cs'
-        | .toSub dst q heq =>
+        | .toEnv _ _ => Inv cs'
+        | .toNode dst q heq =>
           SubExitsWithin sub Wsub Inv k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs') :
     SubExitsWithin sub Wsub Inv (k + 1) tok cs := by
   simp only [SubExitsWithin, hh, ↓reduceIte]
@@ -189,16 +229,16 @@ theorem PushComponent.cascadeBounded_leaf {sig : PortSig} (C : PushComponent sig
     C.CascadeBounded (leafCascadeSpec sig) 0 :=
   ⟨fun _ _ => True, fun _ _ => trivial, fun _ h => h, fun _ _ => trivial⟩
 
-/-- Internal subsystem wiring respects `rank` and `specs`: every `.toSub` edge from a sub-call
-port targets a strictly lower-ranked trigger port, and every `.toSub` edge from a return port
-targets a strictly higher-ranked reply port. `.toExt` exits are unrestricted. -/
+/-- Internal subsystem wiring respects `rank` and `specs`: every `.toNode` edge from a sub-call
+port targets a strictly lower-ranked trigger port, and every `.toNode` edge from a return port
+targets a strictly higher-ranked reply port. `.toEnv` exits are unrestricted. -/
 @[expose] def SubReactiveWiring {Sub : Type} {extSig : PortSig} {subSig : Sub → PortSig}
     (Wsub : SubWiring extSig subSig) (specs : (i : Sub) → CascadeSpec (subSig i))
     (rank : Sub → ℕ) : Prop :=
   ∀ (i : Sub) (p : (subSig i).OutPort),
     match Wsub.fromSub i p with
-    | .toExt _ _ => True
-    | .toSub dst r _ =>
+    | .toEnv _ _ => True
+    | .toNode dst r _ =>
       if (specs i).isCallOut p then
         rank dst < rank i ∧ (specs dst).isReplyIn r = false
       else
@@ -285,8 +325,8 @@ private def SubRankExits {Sub : Type} [DecidableEq Sub]
       | .halt => Post { cs' with halted := insert tok.node cs'.halted }
       | .emit p msg =>
         match Wsub.fromSub tok.node p with
-        | .toExt _ _ => Post cs'
-        | .toSub dst q heq =>
+        | .toEnv _ _ => Post cs'
+        | .toNode dst q heq =>
           if r < rank dst then Cont ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs'
           else SubRankExits sub Wsub rank r Post Cont k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs'
 
@@ -316,8 +356,8 @@ private theorem subRankExits_step {Sub : Type} [DecidableEq Sub]
       | .halt => Post { cs' with halted := insert tok.node cs'.halted }
       | .emit p msg =>
         match Wsub.fromSub tok.node p with
-        | .toExt _ _ => Post cs'
-        | .toSub dst q heq =>
+        | .toEnv _ _ => Post cs'
+        | .toNode dst q heq =>
           if r < rank dst then Cont ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs'
           else SubRankExits sub Wsub rank r Post Cont k ⟨dst, ⟨q, heq.symm ▸ msg⟩⟩ cs') :
     SubRankExits sub Wsub rank r Post Cont (k + 1) tok cs := by
@@ -371,10 +411,10 @@ private theorem subRankExits_mono {Sub : Type} [DecidableEq Sub]
       | yield | halt => exact hst
       | emit p msg =>
         cases hw : Wsub.fromSub tok.node p with
-        | toExt q heq =>
+        | toEnv q heq =>
           simp only [hw] at hst ⊢
           exact hst
-        | toSub dst q heq =>
+        | toNode dst q heq =>
           simp only [hw] at hst ⊢
           by_cases hgt : r < rank dst
           · simp only [hgt, ↓reduceIte] at hst ⊢
@@ -409,10 +449,10 @@ private theorem subRankExits_compose {Sub : Type} [DecidableEq Sub]
       | yield | halt => exact hPost _ hst
       | emit p msg =>
         cases hw : Wsub.fromSub tok.node p with
-        | toExt q heq =>
+        | toEnv q heq =>
           simp only [hw] at hst ⊢
           exact hPost _ hst
-        | toSub dst q heq =>
+        | toNode dst q heq =>
           simp only [hw] at hst ⊢
           by_cases hgt₁ : r₁ < rank dst <;> by_cases hgt₂ : r₂ < rank dst
           · simp only [hgt₁, hgt₂, ↓reduceIte] at hst ⊢
@@ -444,10 +484,10 @@ private theorem subRankExits_to_subExitsWithin {Sub : Type} [DecidableEq Sub]
       | yield | halt => exact hst
       | emit p msg =>
         cases hw : Wsub.fromSub tok.node p with
-        | toExt q heq =>
+        | toEnv q heq =>
           simp only [hw] at hst ⊢
           exact hst
-        | toSub dst q heq =>
+        | toNode dst q heq =>
           simp only [hw] at hst ⊢
           have hnot : ¬ (R < rank dst) := Nat.not_lt.mpr (hTop dst)
           simp only [hnot, ↓reduceIte] at hst
@@ -507,7 +547,7 @@ private theorem subReactiveWiring_return_gt {Sub : Type} {extSig : PortSig}
     {dst : Sub} {dstPort : (subSig dst).InPort}
     {hEq : (subSig dst).inMsg dstPort = (subSig i).outMsg q}
     (hri : r ≤ rank i) (hco : (specs i).isCallOut q = false)
-    (hd : Wsub.fromSub i q = .toSub dst dstPort hEq) :
+    (hd : Wsub.fromSub i q = .toNode dst dstPort hEq) :
     r < rank dst ∧ (specs dst).isReplyIn dstPort = true := by
   have hw := hW i q
   rw [hd] at hw
@@ -521,7 +561,7 @@ private theorem subReactiveWiring_call_lt {Sub : Type} {extSig : PortSig}
     {dst : Sub} {dstPort : (subSig dst).InPort}
     {hEq : (subSig dst).inMsg dstPort = (subSig i).outMsg q}
     (hri : rank i ≤ r + 1) (hco : (specs i).isCallOut q = true)
-    (hd : Wsub.fromSub i q = .toSub dst dstPort hEq) :
+    (hd : Wsub.fromSub i q = .toNode dst dstPort hEq) :
     rank dst ≤ r ∧ ¬ (r + 1 < rank dst) := by
   have hw := hW i q
   rw [hd] at hw
@@ -544,10 +584,10 @@ private theorem sub_exit_rank_zero {Sub : Type} [DecidableEq Sub] [Fintype Sub]
     | halt => exact ⟨hPHalt _ tok.node hPA', hInv'⟩
     | emit q msg =>
       cases hd : Wsub.fromSub tok.node q with
-      | toExt _ _ =>
+      | toEnv _ _ =>
         simp only [hd]
         exact ⟨hPA', hInv'⟩
-      | toSub dst dstPort hEq =>
+      | toNode dst dstPort hEq =>
         simp only [hd]
         cases hco : (specs tok.node).isCallOut q with
         | true =>
@@ -619,7 +659,7 @@ private theorem sub_exit_call_compose {Sub : Type} [DecidableEq Sub] [Fintype Su
     (fun tok'' cs'' ⟨⟨hPA₁, hK₁⟩, hLow₁, _, hrep₁⟩ _ _ =>
       hReply tok'' cs'' hPA₁ hK₁ hLow₁ (by omega) hrep₁)
 
-private theorem sub_exit_toSub_dispatch {Sub : Type} [DecidableEq Sub]
+private theorem sub_exit_toNode_dispatch {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
     {sub : (i : Sub) → PushComponent (subSig i)} {Wsub : SubWiring extSig subSig}
     {specs : (i : Sub) → CascadeSpec (subSig i)} {rank : Sub → ℕ}
@@ -630,7 +670,7 @@ private theorem sub_exit_toSub_dispatch {Sub : Type} [DecidableEq Sub]
     {msg : (subSig tok.node).outMsg q} {cs' : SubCompState sub}
     (dst : Sub) (dstPort : (subSig dst).InPort)
     (hEq : (subSig dst).inMsg dstPort = (subSig tok.node).outMsg q)
-    (hd : Wsub.fromSub tok.node q = .toSub dst dstPort hEq)
+    (hd : Wsub.fromSub tok.node q = .toNode dst dstPort hEq)
     (hri : rank tok.node = r + 1) (hPA' : pAbove cs') (hInv' : Inv cs')
     (hCall : (specs tok.node).isCallOut q = true → rank dst ≤ r →
       SubRankExits sub Wsub rank (r + 1) (fun cs₁ => pAbove cs₁ ∧ Inv cs₁) Cont m
@@ -678,10 +718,10 @@ private theorem sub_exit_reply_zero {Sub : Type} [DecidableEq Sub] [Fintype Sub]
     | halt => exact ⟨hPHalt _ tok.node hPA', hAll'⟩
     | emit q msg =>
       cases hd : Wsub.fromSub tok.node q with
-      | toExt _ _ =>
+      | toEnv _ _ =>
         simp only [hd]
         exact ⟨hPA', hAll'⟩
-      | toSub dst dstPort hEq =>
+      | toNode dst dstPort hEq =>
         simp only [hd]
         cases hco : (specs tok.node).isCallOut q with
         | true =>
@@ -714,7 +754,7 @@ private theorem sub_exit_reply_succ_emit {Sub : Type} [DecidableEq Sub] [Fintype
     (hmem : (.emit q msg, s') ∈ ((sub tok.node).handle tok.input (cs.node tok.node)).eval.support)
     (dst : Sub) (dstPort : (subSig dst).InPort)
     (hEq : (subSig dst).inMsg dstPort = (subSig tok.node).outMsg q)
-    (hd : Wsub.fromSub tok.node q = .toSub dst dstPort hEq) :
+    (hd : Wsub.fromSub tok.node q = .toNode dst dstPort hEq) :
     if r + 1 < rank dst then
       pAbove { cs with node := Function.update cs.node tok.node s' } ∧
         SubRankInv cw (r + 1) { cs with node := Function.update cs.node tok.node s' } ∧
@@ -729,7 +769,7 @@ private theorem sub_exit_reply_succ_emit {Sub : Type} [DecidableEq Sub] [Fintype
   have hPA' := hPUpd cs tok.node s' (by omega) hPA
   have hst := cw.step tok.node (hK tok.node hri).2 hmem
   simp only [hrp, ↓reduceIte] at hst
-  refine sub_exit_toSub_dispatch cw.wiring dst dstPort hEq hd hri hPA' hAll' fun hco hdst => ?_
+  refine sub_exit_toNode_dispatch cw.wiring dst dstPort hEq hd hri hPA' hAll' fun hco hdst => ?_
   simp only [hco, ↓reduceIte] at hst
   let k' := Function.update k tok.node (k tok.node - 1)
   have hS' : rankBudget rank k' (r + 1) = S' := by
@@ -783,10 +823,10 @@ private theorem sub_exit_reply_succ_call {Sub : Type} [DecidableEq Sub] [Fintype
     | halt => exact ⟨hPHalt _ tok.node hPA', hAll'⟩
     | emit q msg =>
       cases hd : Wsub.fromSub tok.node q with
-      | toExt _ _ =>
+      | toEnv _ _ =>
         simp only [hd]
         exact ⟨hPA', hAll'⟩
-      | toSub dst dstPort hEq =>
+      | toNode dst dstPort hEq =>
         simp only [hd]
         exact sub_exit_reply_succ_emit cw r ihLower hPUpd hPHalt ihS k tok cs hSsum hri hrp
           hPA hK hLow q msg s' hmem dst dstPort hEq hd
@@ -833,7 +873,7 @@ private theorem sub_exit_rank_succ_trigger_emit {Sub : Type} [DecidableEq Sub] [
     (hmem : (.emit q msg, s') ∈ ((sub tok.node).handle tok.input (cs.node tok.node)).eval.support)
     (dst : Sub) (dstPort : (subSig dst).InPort)
     (hEq : (subSig dst).inMsg dstPort = (subSig tok.node).outMsg q)
-    (hd : Wsub.fromSub tok.node q = .toSub dst dstPort hEq) :
+    (hd : Wsub.fromSub tok.node q = .toNode dst dstPort hEq) :
     if r + 1 < rank dst then
       pAbove { cs with node := Function.update cs.node tok.node s' } ∧
         SubRankInv cw (r + 1) { cs with node := Function.update cs.node tok.node s' } ∧
@@ -845,7 +885,7 @@ private theorem sub_exit_rank_succ_trigger_emit {Sub : Type} [DecidableEq Sub] [
         { cs with node := Function.update cs.node tok.node s' } := by
   have hInv' := sub_update_rankInv cw (by omega : rank tok.node ≤ r + 1) hInv hmem
   have hPA' := hPUpd cs tok.node s' (by omega) hPA
-  refine sub_exit_toSub_dispatch cw.wiring dst dstPort hEq hd hri hPA' hInv' fun _ hdst => ?_
+  refine sub_exit_toNode_dispatch cw.wiring dst dstPort hEq hd hri hPA' hInv' fun _ hdst => ?_
   let k' := Function.update extractK tok.node (t tok.node)
   let S' := rankBudget rank k' (r + 1)
   have hK' : ∀ j, rank j = r + 1 →
@@ -909,10 +949,10 @@ private theorem sub_exit_rank_succ {Sub : Type} [DecidableEq Sub] [Fintype Sub]
         | halt => exact ⟨hPHalt _ tok.node hPA', hInv'⟩
         | emit q msg =>
           cases hd : Wsub.fromSub tok.node q with
-          | toExt _ _ =>
+          | toEnv _ _ =>
             simp only [hd]
             exact ⟨hPA', hInv'⟩
-          | toSub dst dstPort hEq =>
+          | toNode dst dstPort hEq =>
             simp only [hd]
             exact sub_exit_rank_succ_trigger_emit cw r ihLower hPUpd hPHalt extractK hK hri
               (Bool.eq_false_iff.mpr hrp) hPA hInv q msg s' hmem dst dstPort hEq hd
@@ -941,7 +981,7 @@ private theorem sub_exit_rank {Sub : Type} [DecidableEq Sub] [Fintype Sub]
 end SubBurstProof
 
 /-- **Automatic subsystem exit bound**: any finite subsystem `(sub, Wsub)` whose components satisfy
-`CascadeBounded` and whose internal `.toSub` edges satisfy `SubReactiveWiring` exits every internal
+`CascadeBounded` and whose internal `.toNode` edges satisfy `SubReactiveWiring` exits every internal
 burst within `reactiveBurstFuel rank t R` steps (`SubExitsWithin`), preserving the componentwise
 invariant. -/
 theorem subExitsWithin_of_subReactiveWiring {Sub : Type} [DecidableEq Sub] [Fintype Sub]

@@ -12,14 +12,14 @@ import CslibFrontier.Crypto.Protocols.UC.TypedPush.BurstExit
 /-!
 # Behavioral tests for `UC.TypedPush.BurstExit`
 
-Exercises `CascadeSpec`, `PushComponent.CascadeBounded`, `SubDest`, `SubWiring`, `SubCompState`,
-`SubToken`, `SubExitsWithin`, `SubReactiveWiring`, `rankBudget`, `reactiveBurstFuel`, and
+Exercises `CascadeSpec`, `PushComponent.CascadeBounded`, `SubWiring`, `SubCompState`, `SubToken`,
+`SubExitsWithin`, `SubReactiveWiring`, `rankBudget`, `reactiveBurstFuel`, and
 `subExitsWithin_of_subReactiveWiring` on concrete subsystems:
 
 1. **Two-node `outer → inner` subsystem (`PairRole`)**:
    - Proves `oneSubCallComp.CascadeBounded callSpec 1`, traces a 5-activation (`4` internal
-     `.toSub` hops + exit) `SubExitsWithin` burst through `SubExitsWithin.step` verifying the
-     exact `.toExt () (!b)` exit value and restored `outer = false` state, and verifies
+     `.toNode` hops + exit) `SubExitsWithin` burst through `SubExitsWithin.step` verifying the
+     exact `.toEnv () (!b)` exit value and restored `outer = false` state, and verifies
      `subExitsWithin_of_subReactiveWiring` at exact `reactiveBurstFuel = 5`.
 2. **Three-rank `caller → middle → leaf` subsystem (`TriSubRole`)**:
    - Verifies `SubReactiveWiring`, `rankBudget = 1` at ranks `1, 2`, and exact
@@ -104,15 +104,15 @@ private instance : Fintype PairRole :=
 
 private def pairSubWiring : SubWiring unitBoolSig (fun _ : PairRole => callPortSig) where
   fromSub
-    | .outer, true => .toSub .inner false rfl
-    | .outer, false => .toExt () rfl
-    | .inner, _ => .toSub .outer true rfl
+    | .outer, true => .toNode .inner false rfl
+    | .outer, false => .toEnv () rfl
+    | .inner, _ => .toNode .outer true rfl
 
 private def pairSubComp : PairRole → PushComponent callPortSig
   | .outer => oneSubCallComp
   | .inner => triLeafComp
 
--- Concrete 5-activation (`4` internal `.toSub` hops + exit) `SubExitsWithin` trace showing `outer`
+-- Concrete 5-activation (`4` internal `.toNode` hops + exit) `SubExitsWithin` trace showing `outer`
 -- starts `false`, forwards `b` through `inner`, flips `!b` through `inner`, and exits with
 -- `outer` reset to `false`.
 example (b : Bool) :
@@ -205,11 +205,11 @@ private instance : Fintype TriSubRole :=
 
 private def triSubWiring : SubWiring unitBoolSig (fun _ : TriSubRole => callPortSig) where
   fromSub
-    | .caller, true => .toSub .middle false rfl
-    | .caller, false => .toExt () rfl
-    | .middle, true => .toSub .leaf false rfl
-    | .middle, false => .toSub .caller true rfl
-    | .leaf, _ => .toSub .middle true rfl
+    | .caller, true => .toNode .middle false rfl
+    | .caller, false => .toEnv () rfl
+    | .middle, true => .toNode .leaf false rfl
+    | .middle, false => .toNode .caller true rfl
+    | .leaf, _ => .toNode .middle true rfl
 
 -- Exact 3-rank `SubReactiveWiring`, `rankBudget = 1` at ranks `1, 2`, and `reactiveBurstFuel = 13`.
 example :
