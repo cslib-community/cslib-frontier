@@ -18,6 +18,9 @@ Concrete instances of the guarantees in `CslibFrontier/Crypto/Computational/Mill
 * the Carmichael numbers `561 = 3 · 11 · 17` and `1105 = 5 · 13 · 17`, which fool the Fermat test
   for every base coprime to them, pass `t` Miller–Rabin rounds with probability at most `2⁻ᵗ`,
   and two rounds on `561` pass with probability at most `1 / 4`;
+* `0` and `1` fail deterministically (`= 0` for `t ≥ 1`), `t = 0` rounds accept with probability
+  `1`, `n = 9` attains `4⁻¹` in one round and `(4 ^ 2)⁻¹` in two rounds (refuting `≤ 32⁻¹`), and
+  odd composite `n = 15` satisfies `(2 / 15) ^ 2 ≤ Pr ≤ (4 ^ 2)⁻¹` (refuting `≤ 100⁻¹`);
 * the primes `2` and `7919` always pass;
 * at `n = 0` the random prime generator always fails, and at `n = 16` it returns a number that is
   not prime with probability at most `3 · 16² · 2⁻¹⁶`, only returns `16`-bit numbers, and returns
@@ -133,5 +136,57 @@ example : Probability.IsPPTOn encUnary encBool
   isPPTOn_randomPrime.bind_with
     (isPPTOn_millerRabinTest.preprocess
       (prepare := fun x : ℕ × Option ℕ => (x.2.elim 0 id, x.1)) (by fun_prop))
+
+/-! ### Deterministic `0`/`1`, `4⁻ᵗ` soundness, exact `n = 9`, and strong-liar bounds -/
+
+/-- `0` and `1` fail `millerRabinRound` and `millerRabinTest` deterministically (`= 0` for
+`t ≥ 1`). -/
+example :
+    ProbComp.eval (millerRabinRound 0) true = 0 ∧
+      ProbComp.eval (millerRabinTest 1 2) true = 0 := by
+  have h0 : ProbComp.eval (millerRabinRound 0) true = 0 := by
+    rw [eval_millerRabinRound]
+    simp [Complexity.MillerRabin.verifier]
+  have h1 : ProbComp.eval (millerRabinRound 1) true = 0 := by
+    rw [eval_millerRabinRound]
+    simp [Complexity.MillerRabin.verifier]
+  refine ⟨h0, ?_⟩
+  rw [eval_millerRabinTest_true, h1]
+  norm_num
+
+/-- Zero Miller–Rabin rounds always accept (tested at `n = 9`). -/
+example : ProbComp.eval (millerRabinTest 9 0) true = 1 := by
+  simpa only [pow_zero, inv_one] using eval_millerRabinTest_nine 0
+
+/-- At `n = 9`, one round accepts with exact probability `4⁻¹` and two rounds with `(4 ^ 2)⁻¹`,
+refuting any bound sharper than `(4 ^ 2)⁻¹` (such as `32⁻¹`). -/
+example :
+    ProbComp.eval (millerRabinRound 9) true = 4⁻¹ ∧
+      ProbComp.eval (millerRabinTest 9 2) true = (4 ^ 2)⁻¹ ∧
+      ¬ ProbComp.eval (millerRabinTest 9 2) true ≤ (32 : ℝ≥0∞)⁻¹ := by
+  refine ⟨eval_millerRabinRound_nine, eval_millerRabinTest_nine 2, fun hle => ?_⟩
+  rw [eval_millerRabinTest_nine 2] at hle
+  norm_num at hle
+
+/-- At odd composite `n = 15`, two rounds accept with probability sandwiched between `(2 / 15) ^ 2`
+and `(4 ^ 2)⁻¹`, refuting `100⁻¹`. -/
+example :
+    ((2 : ℝ≥0∞) / 15) ^ 2 ≤ ProbComp.eval (millerRabinTest 15 2) true ∧
+      ProbComp.eval (millerRabinTest 15 2) true ≤ (4 ^ 2)⁻¹ ∧
+      ¬ ProbComp.eval (millerRabinTest 15 2) true ≤ (100 : ℝ≥0∞)⁻¹ := by
+  have hlo : ((2 : ℝ≥0∞) / 15) ^ 2 ≤ ProbComp.eval (millerRabinTest 15 2) true :=
+    eval_millerRabinTest_ge_two_div_pow (by decide) (by norm_num) 2
+  have hhi : ProbComp.eval (millerRabinTest 15 2) true ≤ (4 ^ 2)⁻¹ :=
+    eval_millerRabinTest_le_quarter_pow_of_not_prime (by norm_num) 2
+  refine ⟨hlo, hhi, fun hle => ?_⟩
+  have h15 : (15⁻¹ : ℝ≥0∞) * 15 = 1 := ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
+  have h100 : (100⁻¹ : ℝ≥0∞) * 100 = 1 := ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
+  have hbad : (2 : ℝ≥0∞) ^ 2 * 100 ≤ 15 ^ 2 := by
+    calc (2 : ℝ≥0∞) ^ 2 * 100
+        = ((2 : ℝ≥0∞) * 15⁻¹ * 15) ^ 2 * 100 := by rw [mul_assoc, h15, mul_one]
+      _ = ((2 : ℝ≥0∞) / 15) ^ 2 * 15 ^ 2 * 100 := by rw [← div_eq_mul_inv, mul_pow]
+      _ ≤ 100⁻¹ * 15 ^ 2 * 100 := by gcongr; exact hlo.trans hle
+      _ = 15 ^ 2 := by rw [mul_right_comm, h100, one_mul]
+  norm_num at hbad
 
 end CslibFrontierTests.Crypto.MillerRabin
