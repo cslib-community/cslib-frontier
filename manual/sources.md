@@ -248,8 +248,10 @@ Cited by [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/Tseit
 
 Eric Allender and Mitsunori Ogihara.
 "Relationships among PL, #L, and the Determinant."
-*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`). https://doi.org/10.1051/ita/1996300100011 . Bibliographic metadata checked via DOI and secondary records on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
-Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here).
+*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`).
+DOI: [10.1051/ita/1996300100011](https://doi.org/10.1051/ita/1996300100011).
+Inspected official NUMDAM PDF https://www.numdam.org/item/ITA_1996__30_1_1_0.pdf (SHA-256 `087687af0e0856d8a65ebc26bc65c02d785a6c9f5cc749cd0fb07b1035d5e3b4`) on 2026-12-07 UTC for §1 Theorem 1 (printed p. 2, PDF p. 3: `GapL` equals logspace many-one reducibility to integer determinant) and §5 Theorem 14 and accompanying remark (printed p. 12, PDF p. 13: singular integer matrices are `C=L`-complete under logspace many-one reductions and `NL ⊆ C=L` via `NL = coNL`).
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here), and by [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `integer-determinant-singularity-nl-hard`) for the `NL`-hardness half (`STCONᶜ ≤_L intMatDetZero` and `A ∈ NL → A ≤_L intMatDetZero`).
 
 <a id="almanchattopadhyaywilliams2025"></a>
 ## almanchattopadhyaywilliams2025
@@ -428,6 +430,18 @@ Alexander E. Andreev, Andrea E. F. Clementi and José D. P. Rolim.
 "A New General Derandomization Method."
 *Journal of the ACM* 45(1), 179–213, 1998 (bibliography key `AndreevClementiRolim1998`). https://doi.org/10.1145/273865.273873 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
 Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for using hitting-set generators together with Lautemann's shift-covering argument to derandomize two-sided-error probabilistic computation (`PromiseBPP ⊆ PromiseP`).
+
+<a id="andrews2021"></a>
+## andrews2021
+
+George E. Andrews.
+"Partition Identities for Two-Color Partitions."
+*Hardy-Ramanujan Journal* 44, 74–80, 2021 (published online 9 January 2022). https://doi.org/10.46298/hrj.2022.8929 ; open-access copy https://hrj.episciences.org/8929 . Read on 2026-12-03 in the episciences PDF (https://hrj.episciences.org/8929/pdf, text extracted with `pdftotext`) during AI-assisted preparation of the formalization.
+An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) compared eq. (3.6) on p. 76 and the Conjecture on p. 80 with the Lean statements.
+§3, p. 76, eq. (3.6): the generating function `∑_{n ≥ 0} (−q; q)_n q^{n²} / (q; q)_n` of basis partitions, attributed there to Nolan, Savage and Wilf ([nolansavagewilf1998](#nolansavagewilf1998)); the paper credits basis partitions to Hansraj Gupta and does not state their definition.
+§6, p. 79: `B(n)` is the number of basis partitions of `n` and `p_k(n)` the number of partitions of `n` with no part divisible by `k`, and the paper asks whether `B(n)` and `p_3(n)` satisfy an inequality (OEIS A350636 cites this page).
+§6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated without proof as `Nat.Partition.AndrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [nolansavagewilf1998](#nolansavagewilf1998) as `Nat.Partition.hasSum_basisPartitions`.
 
 <a id="angluin1980b"></a>
 ## angluin1980b
@@ -813,6 +827,16 @@ Robert Beals, Tetsuro Nishino and Keisuke Tanaka.
 Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published journal PDF in this pass.
 Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for `O(log² n)`-depth, `O(n log² n)`-size negation-limited inverters built via sorting networks (`windowedInverter_spec`, `markovFischer_inverter`, `fischerCompile_spec`).
 
+<a id="beamecookhoover1986"></a>
+## beamecookhoover1986
+
+Paul W. Beame, Stephen A. Cook and H. James Hoover.
+"Log Depth Circuits for Division and Related Problems."
+*SIAM Journal on Computing* 15(4), 994–1003, 1986 (bibliography key `BeameCookHoover1986`).
+DOI: [10.1137/0215070](https://doi.org/10.1137/0215070).
+Inspected author copy https://homes.cs.washington.edu/~beame/papers/division.pdf (SHA-256 `ea9036f748229d44ffa54844d0dd3c6b6d39f94f71410cbdfe0e15a01cf31a06`) on 2026-12-07 UTC for §4 Theorem 4.2 (pp. 996–997, discrete-log iterated product modulo small prime powers), §5 Lemma 5.1 and Theorems 5.2–5.3 (pp. 997–999, Chinese remaindering and CRT iterated product), and §8 Theorem 8.1 steps (e), (5)–(6) and Theorem 8.2 (p. 1001, precomputed-reciprocal modular reduction and iterated product).
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-iterated-multiplication` and `tc0-fixed-modulus-subset-product`) alongside [reiftate1992](#reiftate1992) for nonuniform constant-depth threshold circuits for Chinese-remainder iterated multiplication and reciprocal modular reduction in `TC⁰`.
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -951,6 +975,16 @@ Stuart J. Berkowitz.
 Technical Report, Department of Computer Science, University of Toronto, 1982 (bibliography key `Berkowitz1982`).
 Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the technical report in this pass.
 Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) for zero-negation slice inverters (`berkowitz_slice_inverter`).
+
+<a id="berkowitz1984"></a>
+## berkowitz1984
+
+Stuart J. Berkowitz.
+"On Computing the Determinant in Small Parallel Time Using a Small Number of Processors."
+*Information Processing Letters* 18(3), 147–150, 30 March 1984 (bibliography key `Berkowitz1984`).
+DOI: [10.1016/0020-0190(84)90018-8](https://doi.org/10.1016/0020-0190(84)90018-8).
+Inspected published PDF scan https://cs.uwaterloo.ca/~r5olivei/courses/2021-winter-cs487/berkowitz-paper.pdf (SHA-256 `c7522d07fbbc3b350f48f5e2613d639e1d6cb2b66c21f2c359321176384739e0`) on 2026-12-07 UTC for the Abstract (p. 147) and §3 Claims 1–2, equation (*), and Theorem 5 (pp. 148–150: lower-triangular Toeplitz product `(p_0, ..., p_n)^T = ∏ C_i`, logspace-uniform `O(log² n)`-depth determinant over an arbitrary commutative ring with unity).
+Cited in [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `berkowitz-determinant-logspace-uniform-nc2`) for the algebraic Toeplitz identity over arbitrary `[CommRing K]` and `L`-uniform `NC²` Boolean circuits for the six integer determinant decision languages.
 
 <a id="bermangaray1989"></a>
 ## bermangaray1989
@@ -1274,6 +1308,16 @@ Allan Borodin.
 *Computational Complexity and the Existence of Complexity Gaps*.
 Journal of the ACM 19(1), 158–174, 1972. https://doi.org/10.1145/321679.321691 . Bibliographic metadata checked on 2026-11-07; the manual attributes only the gap theorem and the almost-everywhere class convention to this paper.
 
+<a id="borodin1977"></a>
+## borodin1977
+
+Allan Borodin.
+"On Relating Time and Space to Size and Depth."
+*SIAM Journal on Computing* 6(4), 733–744, December 1977 (bibliography key `Borodin1977`).
+DOI: [10.1137/0206054](https://doi.org/10.1137/0206054).
+Inspected author copy http://www.cs.toronto.edu/~bor/Papers/relating-time-space-size-depth.pdf (SHA-256 `aa959119ea1243a37c05f321d1ab733b4ddca9078ce098c1723af0642429a525`) on 2026-12-07 UTC for §2 Theorem 2 and Remark (pp. 734–735: nondeterministic `S(n)`-space machines have uniform `O(S(n)²)`-depth circuits) and §3 Lemma 1 and Theorem 4 (p. 738: uniform depth-`S(n)` circuits lie in `DSPACE(S(n))`).
+Cited in [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `berkowitz-determinant-logspace-uniform-nc2`) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `msf-in-logspace-and-nc2`).
+
 <a id="borodinelyaniv98"></a>
 ## borodinelyaniv98
 
@@ -1391,6 +1435,15 @@ L. M. Brégman.
 Bibliographic data from secondary sources; the paper was not inspected.
 The manual credits it only with the statement of the bound `per A ≤ ∏ i, (r i)! ^ (1 / r i)` for 0/1 matrices.
 
+<a id="brent1974"></a>
+## brent1974
+
+Richard P. Brent.
+"The Parallel Evaluation of General Arithmetic Expressions."
+*Journal of the ACM* 21(2), 201–206, April 1974 (bibliography key `Brent1974`).
+Inspected author copy https://maths-people.anu.edu.au/~brent/pd/rpb022.pdf (SHA-256 `17548bc480968bc0255562d73e33590df7d92a431e9219074d90c2ec44744756`) on 2026-12-07 UTC for §4 Lemma 2 (p. 204: a computation of time `t` and `q` unit-time operations can be executed in time `t + (q - t) / p` on `p` processors).
+Cited in [Brent.lean](../CslibFrontier/Algorithms/Lean/Scheduling/Brent.lean) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `brent-crew-work-span-scheduling`).
+
 <a id="brier50"></a>
 ## brier50
 
@@ -1498,6 +1551,25 @@ Michael Burrows and David J. Wheeler.
 SRC Research Report 124, Digital Systems Research Center, Palo Alto, 10 May 1994.
 Openly hosted copy: https://www.cs.jhu.edu/~langmea/resources/burrows_wheeler.pdf . On 2026-11-08 UTC the worker checked the following against that copy: Section 2, Algorithm C (steps C1–C2, with `I` the first row equal to `S`, numbered from zero) and Algorithm D (steps D1–D3), the running example `S = abraca`, `L = caraab`, `I = 1`, `T = (4 0 5 1 2 3)`, the remark after D3 on periodic `S`, and Section 4.2 (the arrays `C` and `P`, with `T[i] = P[i] + C[L[i]]`).
 The HP Labs copy of the report could not be reached (connection failure), so it was not compared.
+
+<a id="buss1987formula"></a>
+## buss1987formula
+
+Samuel R. Buss.
+"The Boolean formula value problem is in ALOGTIME."
+*Proceedings of the 19th Annual ACM Symposium on Theory of Computing (STOC 1987)*, 123–131, ACM, 1987 (bibliography key `Buss1987Formula`).
+DOI: [10.1145/28395.28409](https://doi.org/10.1145/28395.28409).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
+
+<a id="buss1993"></a>
+## buss1993
+
+Samuel R. Buss.
+"Algorithms for Boolean formula evaluation and for tree-contraction."
+In *Arithmetic, Proof Theory, and Computational Complexity* (Peter Clote and Jan Krajíček, eds.), Oxford Logic Guides 23, 95–115, Oxford University Press, 1993 (bibliography key `Buss1993`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
 
 <a id="busspitassi1998"></a>
 ## busspitassi1998
@@ -1873,6 +1945,16 @@ Read on 2026-11-23: §2.3, Lemma 5, printed pp. 7–8 (parity decision-tree dept
 Here `B(n)` is the binary digit sum and majority returns true on a tie, matching the report's threshold `⌊(n + 1)/2⌋`.
 The circuit formalization proves a direct joint-workspace denominator invariant, permitting arbitrary binary Boolean operations while charging exactly the nonaffine ones; the Zhegalkin specialization uses the existing `{XOR, AND, 1}` minimum-cost definition.
 The source's decision-tree simulation and exact decision-tree complexity are not asserted by this circuit result.
+
+<a id="chonghanlam2001"></a>
+## chonghanlam2001
+
+Ka Wong Chong, Yijie Han and Tak Wah Lam.
+"Concurrent threads and optimal parallel minimum spanning trees algorithm."
+*Journal of the ACM* 48(2), 297–323, 2001 (bibliography key `ChongHanLam2001`).
+DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
@@ -4760,6 +4842,15 @@ Nikolai Krivulin.
 *Complete Solution of a Constrained Tropical Optimization Problem with Application to Location Analysis*.
 RAMiCS 2014, LNCS 8428, pp. 362–378. https://doi.org/10.1007/978-3-319-06251-8_22 . Equation (4), p. 367, and Corollary 4.5, p. 371, were checked in the published proceedings at https://www.cs.cornell.edu/courses/cs6861/2024sp/Papers/ramics14.pdf . Setting both input vectors equal gives the finite-dimensional antecedent of the repair-radius formula; `BoundedPotential/Repair.lean` instead proves its statements using real path suprema on arbitrary types.
 
+<a id="kruskal1956"></a>
+## kruskal1956
+
+Joseph B. Kruskal, Jr. "On the Shortest Spanning Subtree of a Graph and the Traveling Salesman Problem."
+*Proceedings of the American Mathematical Society* 7(1), 48–50, February 1956 (bibliography key `Kruskal1956`).
+DOI: [10.1090/S0002-9939-1956-0078686-7](https://doi.org/10.1090/S0002-9939-1956-0078686-7).
+Inspected JSTOR PDF scan https://www.cmat.edu.uy/~marclan/TAG/Sellanes/Kruskal.pdf (SHA-256 `2f6272b08ac5e6466a7fdd2a513a992564408103d26cdcbc1388ee04238aedc7`) on 2026-12-07 UTC for Construction A and the Main Theorem (pp. 48–50, PDF pp. 2–4: uniqueness and optimality of the greedy minimum spanning tree on connected graphs with distinct positive edge lengths).
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `threshold-cycle-property-msf`) alongside [nisantashma1995](#nisantashma1995) for the cycle-property threshold characterization of the canonical tie-broken minimum spanning forest.
+
 <a id="ks08"></a>
 ## ks08
 
@@ -5782,6 +5873,16 @@ Theorem 3.1(1), p. 6 bounds the probability that a probabilistic polynomial-time
 Claim 3.1 counts seed pairs to bound binding failure by `2⁻ⁿ`.
 Theorem 3.1(2) states the strict inequality.
 
+<a id="naorreingold2004"></a>
+## naorreingold2004
+
+Moni Naor and Omer Reingold.
+"Number-Theoretic Constructions of Efficient Pseudo-Random Functions."
+*Journal of the ACM* 51(2), 231–262, 2004 (bibliography key `NaorReingold2004`).
+DOI: [10.1145/972639.972643](https://doi.org/10.1145/972639.972643).
+Inspected author copy https://omereingold.wordpress.com/wp-content/uploads/2014/10/gdh.pdf (SHA-256 `1aacf6b53191de09f0cbb5a3f4e2f0e724dc594c8375cbc3c30e7d6b5a976885`) on 2026-12-07 UTC for §4.3 Theorem 4.5 (printed p. 21, PDF p. 22: evaluating the DDH-based PRF in `TC⁰` via two fixed-modulus subset products).
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-fixed-modulus-subset-product`) for the single fixed-modulus subset-product `TC⁰` arithmetic core (`exists_modSubsetProd_circuit`).
+
 <a id="naorshamir94"></a>
 ## naorshamir94
 
@@ -5875,6 +5976,16 @@ Public PDF copy: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-t
 Throughout all 29 chapters (printed pp. 3–736, PDF pp. 24–757), PDF page numbers equal printed page numbers plus 21.
 Checked directly against this PDF on 2026-11-29 UTC for the full 29-chapter coverage audit in [results/nrtv-2007.md](../results/nrtv-2007.md), cross-referencing every numbered Definition, Theorem, Proposition, Corollary, Lemma, Claim, Fact, Observation, Algorithm, Example, Remark, and Exercise across Chapters 1–29 (together with unnumbered core models/theorems and per-chapter entries elsewhere in this file).
 
+<a id="nisantashma1995"></a>
+## nisantashma1995
+
+Noam Nisan and Amnon Ta-Shma.
+"Symmetric logspace is closed under complement."
+*Proceedings of the 27th Annual ACM Symposium on Theory of Computing (STOC 1995)*, 140–146, 1995 (bibliography key `NisanTaShma1995`); journal version in *Chicago Journal of Theoretical Computer Science*, 1995, article 1.
+DOI: [10.1145/225058.225101](https://doi.org/10.1145/225058.225101).
+Inspected official CJTCS 1995 Article 1 PDF https://cjtcs.cs.uchicago.edu/articles/1995/1/cj95-01.pdf (SHA-256 `514d59380dca5185897b003fc17e4530911e1bf2226593cf1b7561bb799213f7`) on 2026-12-07 UTC for §2.3 Lemma 2.4 and Claim 2.4.1 (pp. 5–6, PDF pp. 7–8: lexicographically first spanning forest edge membership via non-connectivity in strictly lighter subgraphs, reducing spanning forest to `USTCON`).
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `threshold-cycle-property-msf` and `msf-in-logspace-and-nc2`) alongside [reingold2008](#reingold2008) for deterministic logspace minimum spanning forest computation.
+
 <a id="nisanwigderson94"></a>
 ## nisanwigderson94
 
@@ -5883,6 +5994,19 @@ Noam Nisan and Avi Wigderson.
 Journal of Computer and System Sciences 49(2), 149–167, 1994.
 DOI: [10.1016/S0022-0000(05)80043-1](https://doi.org/10.1016/S0022-0000(05)80043-1).
 Publisher metadata and abstract checked by the coordinated source pass on 2026-11-02; this section's source-to-proof description follows the pinned Lean documentation.
+
+<a id="nolansavagewilf1998"></a>
+## nolansavagewilf1998
+
+J. M. Nolan, C. D. Savage and H. S. Wilf.
+"Basis Partitions."
+*Discrete Mathematics* 179, 277–283, 1998. https://doi.org/10.1016/S0012-365X(97)00101-5 . Read on 2026-12-05 in the authors' manuscript (https://www2.math.upenn.edu/~wilf/website/Basisptn.pdf , 7 pages, undated) during AI-assisted preparation of the formalization; the page numbers below are the manuscript's, not the journal's.
+An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) read §§1–2 of the same manuscript, and a second (https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6208618470) checked Theorem 1 and the paragraph before it against `Nat.Partition.existsUnique_isBasis`.
+§1, pp. 1–2: following Gupta, the rank vector of `π` is `[π_1 − π'_1, …, π_d − π'_d]` with `d` the side of the Durfee square, and `π` is basic if its weight is the least among all partitions with its rank vector; the empty partition is basic (p. 2).
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) formalizes this as `Nat.Partition.rankVector` and `Nat.Partition.IsBasis`.
+§2, Theorem 1 (Gupta), p. 2: among the partitions with a given rank vector exactly one has the least weight; with the existence of a partition for every rank vector this is `Nat.Partition.existsUnique_isBasis`.
+§2, Corollary 2, eq. (3), p. 4: `q^{d²} ∏_{k=1}^{d} (1 + q^k) / (1 − q^k)` is the generating function of the basis partitions with Durfee side `d`.
+The paper does not write the sum over `d`, which is eq. (3.6) of [andrews2021](#andrews2021) and `Nat.Partition.hasSum_basisPartitions`; the Lean proof counts differences of consecutive ranks instead of using the paper's Corollary 1.
 
 <a id="nordstrom15"></a>
 ## nordstrom15
@@ -6093,6 +6217,20 @@ Ryan O'Donnell and Karl Wimmer.
 Library bibliography key `ODonnellWimmer2013`.
 Inspected the CMU preprint PDF on 2026-12-01 UTC for §1.2 ("The Kruskal-Katona Theorem", p. 3): the "Kruskal-Katona Corollary" (credited there to Bollobás and Thomason 1987) states `μ_{k+1}(∂^u A) ≥ μ_k(A)^{1 - 1/(n - k)} ≥ μ_k(A) + μ_k(A) ln(1 / μ_k(A)) / (n - k)` for `A ⊆ ([n] choose k)`, and footnote 5 on p. 3 states the dual lower-shadow inequality `μ_{k-1}(∂ A) ≥ μ_k(A)^{1 - 1/k}`.
 [SetFamily/KruskalKatonaDensity.lean](../CslibFrontier/Foundations/Combinatorics/SetFamily/KruskalKatonaDensity.lean) proves the sharp real-exponent bounds (`kruskalKatona_lower_sharp` for `2 ≤ k ≤ n`, `kruskalKatona_upper_sharp` for `k + 2 ≤ n`, excluding the exponent-0 endpoints `k = 1` and `k = n - 1` where `0 ^ 0 = 1` in Lean on `A = ∅`) and the additive-logarithmic upper-shadow bound (`kruskalKatona_upper_add_log` for all `k < n`, including `k = n - 1`); the paper's robust Kruskal–Katona theorem (Theorem 1.3) and monotone-net application are not formalized here.
+
+<a id="oeisa066447"></a>
+## oeisa066447
+
+OEIS Foundation Inc. "Number of basis partitions (or basic partitions) of n." Entry A066447 in *The On-Line Encyclopedia of Integer Sequences*, https://oeis.org/A066447 . Read on 2026-12-03 in a downloaded copy of the entry and its b-file.
+Its first comment defines the `k`-th successive rank as `π_k − π'_k` and calls a partition basic when its size is the least among the partitions with the same rank vector; it does not state the range of `k`.
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) follows the definition of [nolansavagewilf1998](#nolansavagewilf1998), which takes `k` up to the side of the Durfee square (`Nat.Partition.IsBasis`); with this range the counts `B(0), …, B(24)` agree with the entry (kernel-checked in the tests) and the generating function in its formula section is proved as `Nat.Partition.hasSum_basisPartitions`.
+
+<a id="oeisa350636"></a>
+## oeisa350636
+
+OEIS Foundation Inc. "a(n) is the number of partitions of n in which no part is divisible by 3 minus the number of basis partitions of n." Entry A350636 in *The On-Line Encyclopedia of Integer Sequences*, https://oeis.org/A350636 . Read on 2026-12-03 in a downloaded copy of the entry.
+Its comment attributes to Andrews the conjecture that the difference is positive for `n > 3`, citing [andrews2021](#andrews2021), p. 79; the conjecture is printed on p. 80 there.
+Cited in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
 
 <a id="oliveirapichsanthanam2019"></a>
 ## oliveirapichsanthanam2019
@@ -6847,6 +6985,16 @@ Oded Regev.
 *Journal of the ACM* 56(6), Article 34 (1–40), 2009. https://doi.org/10.1145/1568318.1568324 ; author PDF dated May 2, 2009 at https://cims.nyu.edu/~regev/papers/qcrypto.pdf . Consulted in the May 2, 2009 author PDF: Lemma 4.1 (pp. 30–31, non-negligible fraction of good secrets from uniform-secret advantage) and Lemma 4.2 (p. 31, efficient search from an all-secret distinguisher for prime `2 ≤ p ≤ poly(n)`).
 [SearchToDecision.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision.lean) and [SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean) formalize an average-case search-to-decision step after Lemma 4.2 (#3673, #5293) over arbitrary unary polynomial-time prime `q`: `SearchToDecision.lean` proves the semantic coordinate-shift and fresh-secret re-randomization trial laws, and `SearchToDecision/Efficient.lean` certifies the uniform strict-PPT word reduction `reduceSearchToDecisionWord` (`isPPT_reduceSearchToDecisionWord`) via `ProbComp.sampleModNat` and computable `argmaxGuess`, proving the concrete Hoeffding+TV bound `searchToDecisionWord` and the asymptotic step `primeDecisionLWE_of_primeSearchLWE` under the novel uniform-secret assumption `PrimeSearchLWE`.
 
+<a id="reiftate1992"></a>
+## reiftate1992
+
+John H. Reif and Stephen R. Tate.
+"On Threshold Circuits and Polynomial Computation."
+*SIAM Journal on Computing* 21(5), 896–908, 1992 (bibliography key `ReifTate1992`).
+DOI: [10.1137/0221053](https://doi.org/10.1137/0221053).
+Inspected author copy https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf (also mirrored at https://srtate.github.io/old/papers/thresh.pdf; SHA-256 `7790120e7b2289cd77d1597b06ca3403f68823cab12fa499e905a03a2670b15d`) on 2026-12-07 UTC for §3 Theorem 3.2 and Corollary 3.3 (p. 4, polynomial-size constant-depth threshold circuits for integer quotient/remainder and finite-field simulation) and §5.1 Lemma 5.1 (p. 6, iterated sum) and Lemma 5.5 (pp. 8–9, CRT/discrete-log iterated product and reciprocal modular reduction in constant-depth threshold circuits).
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-iterated-addition`, `tc0-iterated-multiplication`, and `tc0-fixed-modulus-subset-product`) alongside [beamecookhoover1986](#beamecookhoover1986).
+
 <a id="reingold2008"></a>
 ## reingold2008
 
@@ -6854,7 +7002,8 @@ Omer Reingold.
 “Undirected Connectivity in Log-Space.”
 *Journal of the ACM* 55(4), Article 17 (2008).
 DOI: https://doi.org/10.1145/1391289.1391291.
-Author copy dated 2008-05-03 inspected: https://omereingold.wordpress.com/wp-content/uploads/2014/10/sl.pdf.
+Author copy dated 2008-05-03 inspected: https://omereingold.wordpress.com/wp-content/uploads/2014/10/sl.pdf (SHA-256 `06abf4280421624b276e1834f88505acec865817a67d7e7268efa4f33037e08b`, §4 Theorem 4.1 p. 12: `USTCON ∈ L`).
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `msf-in-logspace-and-nc2`) alongside [nisantashma1995](#nisantashma1995) and [borodin1977](#borodin1977).
 
 <a id="reingoldwestbrooksleator1994"></a>
 ## reingoldwestbrooksleator1994
@@ -7556,6 +7705,16 @@ Alan Stickney and Layne Watson.
 "Digraph Models of Bard-Type Algorithms for the Linear Complementarity Problem."
 *Mathematics of Operations Research* 3(4), 322–333, 1978 (bibliography key `StickneyWatson1978`). https://doi.org/10.1287/moor.3.4.322 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the hypercube-digraph view of Bard-type principal pivoting algorithms on P-matrix LCPs (the module proves the complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
+
+<a id="stockmeyervishkin1984"></a>
+## stockmeyervishkin1984
+
+Larry Stockmeyer and Uzi Vishkin.
+"Simulation of Parallel Random Access Machines by Circuits."
+*SIAM Journal on Computing* 13(2), 409–422, 1984 (bibliography key `StockmeyerVishkin1984`).
+DOI: [10.1137/0213027](https://doi.org/10.1137/0213027).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) for write-resolution OR-tree compilation of synchronous Boolean `CREW` schedules into logspace-uniform `NC` circuits.
 
 <a id="stoerwagner97"></a>
 ## stoerwagner97

@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -290,32 +289,6 @@ private theorem randomOracleMeasure_preimage_restrict (I : Finset (List Bool))
 
 open BakerGillSolovay (Candidate)
 
-private def acceptProg (cand : Candidate) (z : List Bool) : WordQueryComp Unit Bool :=
-  let ⟨_, _, machine, _, _⟩ := cand
-  (fun out => decide (out = [true])) <$>
-    machine.run (pure false) (fun op word => OracleComp.query (op, word))
-      (cand.clock z.length) z
-
-private theorem length_queriesWith_acceptProg_le (cand : Candidate) (z : List Bool)
-    (A : Set (List Bool)) :
-    (OracleComp.queriesWith (languageOracle A) (acceptProg cand z)).length ≤
-      cand.clock z.length := by
-  rcases cand with ⟨_, _, machine, _, _⟩
-  simp only [acceptProg, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map]
-  exact MultiTapeMachine.length_queriesWith_runConfigFrom_le machine
-    (fun choices => choices false) _ _ _
-
-private theorem length_query_acceptProg_le (cand : Candidate) (z : List Bool)
-    (A : Set (List Bool)) :
-    ∀ q ∈ OracleComp.queriesWith (languageOracle A) (acceptProg cand z),
-      q.2.length ≤ cand.clock z.length := by
-  rcases cand with ⟨_, _, machine, _, _⟩
-  intro q hq
-  simp only [acceptProg, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map] at hq
-  simpa only [Nat.zero_add] using
-    MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom machine
-      (fun choices => choices false) _ _ _ 0 (fun _ => le_rfl) q hq
-
 /-- Finite partial oracle induced by `f : I → Bool` on a finite set of words `I`. -/
 private def oracleFin {I : Finset (List Bool)} (f : I → Bool) : Set (List Bool) :=
   {w | ∃ hw : w ∈ I, f ⟨w, hw⟩ = true}
@@ -328,7 +301,7 @@ private noncomputable def badFin (cand : Candidate) (n : ℕ) :
   univ.filter fun f =>
     ∀ u : BitString (3 * n),
       OracleComp.interpret (m := Id) (languageOracle (oracleFin f))
-        (acceptProg cand (List.ofFn u)) =
+        (cand.acceptOn (List.ofFn u)) =
       decide (List.ofFn u ∈ bennettGillLanguage (oracleFin f))
 
 /-- Query word of `(y, j)` as an element of `BitString.shortWords M` when `5 * n + 2 ≤ M`. -/
@@ -447,14 +420,14 @@ private theorem sum_bgCountZ_le_of_mem_badFin (cand : Candidate) (n : ℕ)
     (univ : Finset (BitString n)) ×ˢ (univ.image (bgValOf hM f₁))
   let qWords (z : BitString (3 * n)) : List (List Bool) :=
     (OracleComp.queriesWith (languageOracle (oracleFin f₁))
-      (acceptProg cand (List.ofFn z))).map Prod.snd
+      (cand.acceptOn (List.ofFn z))).map Prod.snd
   let HitPairs : Finset (BitString n × BitString (3 * n)) :=
     univ.filter fun yz => ∃ j : Fin (3 * n), (bgQSub hM yz.1 j).val ∈ qWords yz.2
   have hsub : P_pairs ⊆ RangePairs ∪ HitPairs := by
     intro ⟨y, z⟩ hyz
     have hfz : bgSetBlock hM y z f₁ ∈ BadFin := (mem_filter.mp hyz).2
     by_cases hrun1 : OracleComp.interpret (m := Id) (languageOracle (oracleFin f₁))
-        (acceptProg cand (List.ofFn z)) = true
+        (cand.acceptOn (List.ofFn z)) = true
     · apply mem_union_left
       have hf₁_spec := (mem_filter.mp hf₁).2 z
       rw [hrun1, eq_comm, decide_eq_true_eq, mem_bennettGillLanguage_oracleFin_iff hM] at hf₁_spec
@@ -464,7 +437,7 @@ private theorem sum_bgCountZ_le_of_mem_badFin (cand : Candidate) (n : ℕ)
       simp only [HitPairs, mem_filter, mem_univ, true_and]
       by_contra hno_hit
       have hagree : ∀ q ∈ OracleComp.queriesWith (languageOracle (oracleFin f₁))
-          (acceptProg cand (List.ofFn z)),
+          (cand.acceptOn (List.ofFn z)),
           q.2 ∈ oracleFin (bgSetBlock hM y z f₁) ↔ q.2 ∈ oracleFin f₁ := fun q hq => by
         simp only [oracleFin, Set.mem_ofPred_eq]
         refine exists_congr fun hw => ?_
@@ -472,7 +445,7 @@ private theorem sum_bgCountZ_le_of_mem_badFin (cand : Candidate) (n : ℕ)
           rintro ⟨j, hj⟩
           exact hno_hit ⟨j, (congrArg Subtype.val hj).symm ▸ List.mem_map_of_mem hq⟩
         simp only [bgSetBlock, Function.extend_apply' _ _ _ hnot_qSub]
-      have hsame := (interpret_languageOracle_congr (acceptProg cand (List.ofFn z)) hagree).1
+      have hsame := (interpret_languageOracle_congr (cand.acceptOn (List.ofFn z)) hagree).1
       have hfz_spec := (mem_filter.mp hfz).2 z
       have hz_in : List.ofFn z ∈ bennettGillLanguage (oracleFin (bgSetBlock hM y z f₁)) :=
         (mem_bennettGillLanguage_oracleFin_iff hM _ _).mpr ⟨y, bgValOf_setBlock hM y z f₁⟩
@@ -512,7 +485,7 @@ private theorem sum_bgCountZ_le_of_mem_badFin (cand : Candidate) (n : ℕ)
         _ ≤ fuel := by
             simp only [qWords, List.length_map]
             simpa only [List.length_ofFn] using
-              length_queriesWith_acceptProg_le cand (List.ofFn z) (oracleFin f₁)
+              cand.length_queriesWith_acceptOn_le (List.ofFn z) (oracleFin f₁)
     have hHit_sum : HitPairs.card = ∑ z : BitString (3 * n),
         (univ.filter fun y : BitString n =>
           ∃ j : Fin (3 * n), (bgQSub hM y j).val ∈ qWords z).card := by
@@ -641,7 +614,7 @@ private theorem agreeAll_subset_badFin (cand : Candidate) {n : ℕ} (hn1 : 1 ≤
     let I := BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n)))
     {ω : OracleSpace | ∀ m ≥ 1, ∀ u : BitString (3 * m),
       OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (acceptProg cand (List.ofFn u)) =
+        (cand.acceptOn (List.ofFn u)) =
       decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))} ⊆
       I.restrict ⁻¹' (↑(badFin cand n) : Set (I → Bool)) := by
   intro I ω hω
@@ -650,12 +623,13 @@ private theorem agreeAll_subset_badFin (cand : Candidate) {n : ℕ} (hn1 : 1 ≤
   have hω_u := hω n hn1 u
   have hrun_eq :
       OracleComp.interpret (m := Id) (languageOracle (oracleFin (I.restrict ω)))
-        (acceptProg cand (List.ofFn u)) =
+        (cand.acceptOn (List.ofFn u)) =
       OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (acceptProg cand (List.ofFn u)) := by
-    refine (interpret_languageOracle_congr (acceptProg cand (List.ofFn u)) fun q hq => ?_).1
+        (cand.acceptOn (List.ofFn u)) := by
+    refine (interpret_languageOracle_congr (cand.acceptOn (List.ofFn u)) fun q hq => ?_).1
     have hqlen : q.2.length ≤ cand.clock (3 * n) := by
-      simpa only [List.length_ofFn] using length_query_acceptProg_le cand (List.ofFn u) _ q hq
+      simpa only [List.length_ofFn] using
+        cand.length_le_of_mem_queriesWith_acceptOn (List.ofFn u) _ q hq
     have hqI : q.2 ∈ I := BitString.mem_shortWords.mpr (hqlen.trans (le_max_right _ _))
     simp only [oracleFin, oracleOf, Set.mem_ofPred_eq, hqI, exists_true_left]
     exact Iff.rfl
@@ -690,11 +664,11 @@ for at most a null set of random oracles `ω`. -/
 private theorem measure_agreeAll_eq_zero (cand : Candidate) :
     randomOracleMeasure {ω : OracleSpace | ∀ n ≥ 1, ∀ u : BitString (3 * n),
       OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (acceptProg cand (List.ofFn u)) =
+        (cand.acceptOn (List.ofFn u)) =
       decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))} = 0 := by
   set E := {ω : OracleSpace | ∀ n ≥ 1, ∀ u : BitString (3 * n),
     OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-      (acceptProg cand (List.ofFn u)) =
+      (cand.acceptOn (List.ofFn u)) =
     decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))}
   have hpoly : PolynomiallyBounded (fun k => cand.clock (6 * k)) := by
     unfold BakerGillSolovay.Candidate.clock
@@ -774,29 +748,20 @@ theorem ae_bennettGillLanguage_notMem_PWithOracle :
   let AgreeAll (cand : Candidate) : Set OracleSpace :=
     {ω : OracleSpace | ∀ n ≥ 1, ∀ u : BitString (3 * n),
       OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-        (acceptProg cand (List.ofFn u)) =
+        (cand.acceptOn (List.ofFn u)) =
       decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))}
   have hunion_null : randomOracleMeasure (⋃ cand : Candidate, AgreeAll cand) = 0 :=
     MeasureTheory.measure_iUnion_null measure_agreeAll_eq_zero
   rw [MeasureTheory.ae_iff]
   refine MeasureTheory.measure_mono_null (fun ω hω => ?_) hunion_null
   simp only [Set.mem_ofPred_eq, not_not] at hω
-  obtain ⟨f, ⟨program, hcert, hprogram⟩, hf⟩ := hω
-  obtain ⟨k, st, machine, c, d, hrun⟩ := hcert.exists_fin_run_pure_false
-  refine Set.mem_iUnion.mpr ⟨⟨k, st, machine, c, d⟩, fun n _ u => ?_⟩
-  have hout := hrun (List.ofFn u) (languageOracle (oracleOf ω))
-  simp only [encBits, Function.Embedding.refl_apply, hprogram (List.ofFn u)] at hout
-  simp only [acceptProg, Candidate.clock, OracleComp.interpret_map, hout]
-  change decide (encBool (f (List.ofFn u)) = [true]) =
-    decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))
-  have hiff := hf (List.ofFn u)
-  cases hfu : f (List.ofFn u)
-  · change false = decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))
-    rw [eq_comm, decide_eq_false_iff_not]
-    exact fun hmem => Bool.noConfusion ((hiff.mp hmem).symm.trans hfu)
-  · change true = decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))
-    rw [eq_comm, decide_eq_true_eq]
-    exact hiff.mpr hfu
+  obtain ⟨f, hfdec, hf⟩ := hω
+  obtain ⟨cand, hcand⟩ := Candidate.exists_interpret_acceptOn_eq hfdec
+  refine Set.mem_iUnion.mpr ⟨cand, fun n _ u => ?_⟩
+  have hout := hcand (List.ofFn u)
+  simp only [encBits, Function.Embedding.refl_apply] at hout
+  rw [hout, Bool.eq_iff_iff, decide_eq_true_iff]
+  exact (hf (List.ofFn u)).symm
 
 /-- **The `P^R ⊂ NP^R` half of Bennett–Gill Theorem 1** (part of Theorem 1 of [BennettGill1981];
 the `NP^R ≠ co-NP^R` half is open in
