@@ -13472,6 +13472,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm
 public import CslibFrontier.Computability.Circuit.Boolean.CriticalPath
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Computability.PCP.ColoringPolynomial
+public import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.SublinearAverageCase
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoefficientSign
 public import CslibFrontier.Computability.PropertyTesting.LinearityLowerBound

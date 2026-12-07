@@ -29,6 +29,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.ResidueSum
@@ -1420,8 +1422,7 @@ private theorem inrOffset_div_mod {g m : ℕ} (k : Fin g) (p i : Fin (m + 1)) :
     off % ((m + 1) * (m + 1)) / (m + 1) = p.val ∧
     off % ((m + 1) * (m + 1)) % (m + 1) = i.val := by
   have hrem : p.val * (m + 1) + i.val < (m + 1) * (m + 1) :=
-    (Nat.add_lt_add_left i.isLt _).trans_le
-      ((Nat.succ_mul p.val (m + 1)).symm.trans_le (Nat.mul_le_mul_right _ p.isLt))
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt p.isLt i.isLt
   have hk := (Nat.div_mod_unique (by positivity : 0 < (m + 1) * (m + 1))).2
     ⟨show p.val * (m + 1) + i.val + (m + 1) * (m + 1) * k.val =
         k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val by ring, hrem⟩
@@ -1434,12 +1435,10 @@ private theorem slotOffset_lt (s : Slot n g m) :
   rcases s with w | ⟨k, p, i⟩
   · rw [slotOffset_inl]; have := Wire.toNat_lt w; omega
   · have hrem : p.val * (m + 1) + i.val < (m + 1) * (m + 1) :=
-      (Nat.add_lt_add_left i.isLt _).trans_le
-        ((Nat.succ_mul p.val (m + 1)).symm.trans_le (Nat.mul_le_mul_right _ p.isLt))
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt p.isLt i.isLt
     have hoff : k.val * ((m + 1) * (m + 1)) + (p.val * (m + 1) + i.val) <
         g * ((m + 1) * (m + 1)) :=
-      (Nat.add_lt_add_left hrem _).trans_le
-        ((Nat.succ_mul k.val _).symm.trans_le (Nat.mul_le_mul_right _ k.isLt))
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt k.isLt hrem
     simp only [slotOffset]; omega
 
 /-- Slot bijection between `Seed ℓ × Slot n g m` and
@@ -1452,10 +1451,10 @@ private noncomputable def slotToNat (t : Seed ℓ × Slot n g m) : ℕ :=
   r * nSlot + slotOffset t.2
 
 private theorem slotToNat_lt (t : Seed ℓ × Slot n g m) :
-    slotToNat t < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))) :=
-  (Nat.add_lt_add_left (slotOffset_lt t.2) _).trans_le
-    ((Nat.succ_mul _ _).symm.trans_le
-      (Nat.mul_le_mul_right _ (BinaryField.equivFin (show 2 * ℓ + 2 ≠ 0 by omega) t.1).isLt))
+    slotToNat t < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))) := by
+  simpa only [slotToNat, Nat.mul_comm (n + g + g * ((m + 1) * (m + 1)))] using
+    Nat.mul_add_lt_mul_of_lt_of_lt
+      (BinaryField.equivFin (show 2 * ℓ + 2 ≠ 0 by omega) t.1).isLt (slotOffset_lt t.2)
 
 private theorem slotToNat_div (t : Seed ℓ × Slot n g m) :
     slotToNat t / (n + g + g * ((m + 1) * (m + 1))) =
@@ -1516,73 +1515,19 @@ private theorem card_seed_slot_eq (n g m ℓ : ℕ) :
     Fintype.card (Seed ℓ × Slot n g m) = 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1))) := by
   simpa only [Fintype.card_fin] using Fintype.card_congr (slotEquiv n g m ℓ)
 
-/-- Decode a list of indices `< N` into a `Finset α` through an equivalence `e : α ≃ Fin N`. -/
-private def decodeFinEquiv {α : Type*} [Fintype α] {N : ℕ}
-    (e : α ≃ Fin N) (S : List ℕ) : Finset α :=
-  Finset.univ.filter fun t => (e t).val ∈ S
-
-private theorem mem_decodeFinEquiv {α : Type*} [Fintype α] {N : ℕ}
-    {e : α ≃ Fin N} {S : List ℕ} {t : α} :
-    t ∈ decodeFinEquiv e S ↔ (e t).val ∈ S := by
-  simp only [decodeFinEquiv, Finset.mem_filter, Finset.mem_univ, true_and]
-
-private theorem image_decodeFinEquiv {α : Type*} [Fintype α] {N : ℕ}
-    {e : α ≃ Fin N} {S : List ℕ} (hlt : ∀ a ∈ S, a < N) :
-    (decodeFinEquiv e S).image (fun t => (e t).val) = S.toFinset := by
-  ext a
-  rw [Finset.mem_image, List.mem_toFinset]
-  refine ⟨fun ⟨t, ht, h⟩ => h ▸ mem_decodeFinEquiv.1 ht, fun ha =>
-    ⟨e.symm ⟨a, hlt a ha⟩, mem_decodeFinEquiv.2 (by simp [ha]), by simp⟩⟩
-
-private theorem card_decodeFinEquiv {α : Type*} [Fintype α] {N : ℕ}
-    {e : α ≃ Fin N} {S : List ℕ} (hnd : S.Nodup) (hlt : ∀ a ∈ S, a < N) :
-    #(decodeFinEquiv e S) = S.length := by
-  rw [← List.toFinset_card_of_nodup hnd, ← image_decodeFinEquiv (e := e) hlt,
-    Finset.card_image_of_injective _ (fun _ _ h => e.injective (Fin.ext h))]
-
-private theorem mem_iff_of_decodeFinEquiv_eq {α : Type*} [Fintype α] {N : ℕ}
-    {e : α ≃ Fin N} {u₁ u₂ : List ℕ} (h₁ : ∀ a ∈ u₁, a < N) (h₂ : ∀ a ∈ u₂, a < N)
-    (heq : decodeFinEquiv e u₁ = decodeFinEquiv e u₂) (a : ℕ) : a ∈ u₁ ↔ a ∈ u₂ := by
-  rw [← List.mem_toFinset, ← image_decodeFinEquiv (e := e) h₁, heq,
-    image_decodeFinEquiv (e := e) h₂, List.mem_toFinset]
-
-private theorem exists_pairwise_decodeFinEquiv {α : Type*} [Fintype α] {N : ℕ}
-    (e : α ≃ Fin N) (S : Finset α) :
-    ∃ s : List ℕ, s.Pairwise (· < ·) ∧ s.length = #S ∧ (∀ a ∈ s, a < N) ∧
-      decodeFinEquiv e s = S := by
-  let f : α → ℕ := fun t => (e t).val
-  have hf : Function.Injective f := Fin.val_injective.comp e.injective
-  refine ⟨(S.image f).sort (· ≤ ·),
-    ((Finset.pairwise_sort _ (· ≤ ·)).and (Finset.sort_nodup _ (· ≤ ·))).imp
-      fun h => lt_of_le_of_ne h.1 h.2,
-    by rw [Finset.length_sort, Finset.card_image_of_injective _ hf],
-    fun a ha => by
-      obtain ⟨t, _, rfl⟩ := Finset.mem_image.1 ((Finset.mem_sort _).1 ha); exact (e t).isLt,
-    by ext t; rw [mem_decodeFinEquiv, Finset.mem_sort, hf.mem_finset_image]⟩
-
-private theorem decodeFinEquiv_singleton {α : Type*} [Fintype α] {N : ℕ}
-    (e : α ≃ Fin N) (t : α) : decodeFinEquiv e [(e t).val] = {t} := by
-  ext t'
-  simp only [mem_decodeFinEquiv, List.mem_singleton, Finset.mem_singleton, Fin.val_inj,
-    e.injective.eq_iff]
-
 /-- Decode a list of slot indices `< nTotal` into a `Finset (Seed ℓ × Slot n g m)`. -/
 private noncomputable abbrev decodeIdxSet (n g m ℓ : ℕ) (S : List ℕ) :
     Finset (Seed ℓ × Slot n g m) :=
-  decodeFinEquiv (slotEquiv n g m ℓ) S
+  Finset.decodeFinEquiv (slotEquiv n g m ℓ) S
 
 private theorem mem_decodeIdxSet {S : List ℕ} {t : Seed ℓ × Slot n g m} :
     t ∈ decodeIdxSet n g m ℓ S ↔ slotToNat t ∈ S :=
-  mem_decodeFinEquiv
+  Finset.mem_decodeFinEquiv
 
 private theorem image_slotToNat_decodeIdxSet {S : List ℕ}
     (hlt : ∀ a ∈ S, a < 2 ^ (2 * ℓ + 2) * (n + g + g * ((m + 1) * (m + 1)))) :
     (decodeIdxSet n g m ℓ S).image slotToNat = S.toFinset :=
-  image_decodeFinEquiv (e := slotEquiv n g m ℓ) hlt
-
-private theorem decodeIdxSet_singleton (t : Seed ℓ × Slot n g m) :
-    decodeIdxSet n g m ℓ [slotToNat t] = {t} :=
-  decodeFinEquiv_singleton (slotEquiv n g m ℓ) t
+  Finset.image_decodeFinEquiv (e := slotEquiv n g m ℓ) hlt
 
 /-- Decode a weighted gate list `W` into a `Multiset (Finset (Seed ℓ × Slot n g m))`. -/
 private noncomputable def decodeWList (n g m ℓ : ℕ) (W : List WGate) :
@@ -1615,7 +1560,7 @@ private theorem fanIn_eq_of_wListRep {W : List WGate} {C : SymAnd (Seed ℓ × S
     have hmem : decodeIdxSet n g m ℓ e.1 ∈ decodeWList n g m ℓ W := by
       rw [decodeWList, Multiset.mem_bind]
       exact ⟨e, he, Multiset.mem_replicate.2 ⟨hpos.ne', rfl⟩⟩
-    rw [← card_decodeFinEquiv (e := slotEquiv _ _ _ _) hnd hlt]
+    rw [← Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) hnd hlt]
     exact Multiset.le_sup (Multiset.mem_map_of_mem _ hmem)
   · rw [Multiset.sup_le]
     intro d hd
@@ -1624,7 +1569,7 @@ private theorem fanIn_eq_of_wListRep {W : List WGate} {C : SymAnd (Seed ℓ × S
     obtain ⟨e, he, hSe⟩ := hS
     rw [Multiset.eq_of_mem_replicate hSe]
     obtain ⟨hnd, hlt, _⟩ := hW.2 e he
-    rw [card_decodeFinEquiv (e := slotEquiv _ _ _ _) hnd hlt]
+    rw [Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) hnd hlt]
     exact Multiset.le_sup (Multiset.mem_coe.2 (List.mem_map_of_mem he))
 
 /-! #### Uncapped subset-enumeration correctness -/
@@ -1641,14 +1586,14 @@ private theorem subsetsUpToCapped_uncapped {N D U : ℕ} (hU : (N + 1) ^ D ≤ U
       (∀ s ∈ L, s.Pairwise (· < ·) ∧ s.length ≤ k ∧ ∀ a ∈ s, a < N) →
       L.length ≤ #{S : Finset (Fin N) | #S ≤ k} := fun L k hnd hL => by
     rw [← List.toFinset_card_of_nodup hnd]
-    refine Finset.card_le_card_of_injOn (decodeFinEquiv (Equiv.refl (Fin N)))
+    refine Finset.card_le_card_of_injOn (Finset.decodeFinEquiv (Equiv.refl (Fin N)))
       (fun s hs => Finset.mem_filter.2 ⟨Finset.mem_univ _, by
         obtain ⟨hp, hl, hlt⟩ := hL s (List.mem_toFinset.1 hs)
-        rw [card_decodeFinEquiv hp.nodup hlt]; exact hl⟩)
+        rw [Finset.card_decodeFinEquiv hp.nodup hlt]; exact hl⟩)
       (fun s₁ hs₁ s₂ hs₂ heq => by
         obtain ⟨hp₁, -, hlt₁⟩ := hL s₁ (List.mem_toFinset.1 hs₁)
         obtain ⟨hp₂, -, hlt₂⟩ := hL s₂ (List.mem_toFinset.1 hs₂)
-        exact hp₁.eq_of_mem_iff hp₂ (mem_iff_of_decodeFinEquiv_eq hlt₁ hlt₂ heq))
+        exact hp₁.eq_of_mem_iff hp₂ (Finset.mem_iff_of_decodeFinEquiv_eq hlt₁ hlt₂ heq))
   have hind : ∀ k ≤ D,
       let st := (List.range k).foldl (extendSubsetsStep (N, U)) ([[]], [[]])
       st.1.Nodup ∧ st.2.Nodup ∧
@@ -1794,10 +1739,6 @@ private noncomputable def layerOfOpt (P : Program Unbounded.extSignature n g) (m
   | none => ⟨2, fun r => combineQ P r⟩
   | some p₀ => ⟨p₀, fun _ => digitQ P p₀⟩
 
-private theorem any_decide_eq (l : List ℕ) (a : ℕ) :
-    (l.any fun x => decide (x = a)) = decide (a ∈ l) := by
-  simp [List.any_eq]
-
 private theorem bitMod_modEq {M : ℕ} (b : Bool) :
     ((if b then 1 % M else 0 : ℕ) : ℤ) ≡ bitVal ℤ b [ZMOD (M : ℤ)] := by
   cases b
@@ -1849,7 +1790,7 @@ private theorem orTestProdMod_modEq {n g m ℓ M ar : ℕ} (hM : 0 < M) (r : See
       rw [(BinaryField.equivFin hw).symm_apply_apply r] at hfv
       rw [hwidx, List.getD_eq_getElem sp [] hsp_lt, ← hfv, seedBasis, repr_fieldOfBits]
       cases (sp[wire.toNat]'hsp_lt).getD j.val false <;> rfl
-    simp only [hrepr, mem_decodeIdxSet, slotToNat_inl, any_decide_eq]
+    simp only [hrepr, mem_decodeIdxSet, slotToNat_inl, ← List.decide_mem_eq_any]
     cases (sp.getD wire.toNat []).getD j.val false <;>
       cases xor neg (decide (rIdx * nSlot + wire.toNat ∈ uSub)) <;> simp [bitVal]
   unfold orTestProdMod
@@ -1874,7 +1815,7 @@ private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
   simp only [evalLayerQMod, buildCtx_n, buildCtx_g, buildCtx_nSlot, buildCtx_w, slotToNat_div,
     slotToNat_mod]
   rcases s with (i | k) | ⟨k, p, i⟩
-  · simp only [slotOffset, i.isLt, ↓reduceIte, combineQ, any_decide_eq, mem_decodeIdxSet]
+  · simp only [slotOffset, i.isLt, ↓reduceIte, combineQ, ← List.decide_mem_eq_any, mem_decodeIdxSet]
     exact bitMod_modEq _
   · have hnotlt : ¬ c.1 + k.val < c.1 := by omega
     have hltWire : c.1 + k.val < c.1 + c.2.size := by have := k.isLt; omega
@@ -1887,13 +1828,10 @@ private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
       · have hlen1 : 0 < (List.ofFn fun a => (ws a).toNat).length := by
           simp [Unbounded.extSignature]
         simp only [extOpTag, ↓reduceIte, linePoly, List.getD_eq_getElem _ _ hlen1,
-          List.getElem_ofFn, any_decide_eq, mem_decodeIdxSet, ← slotToNat_inl]
-        have hnot : ∀ b : Bool, ((if b = true then 0 else 1 % M : ℕ) : ℤ) ≡
-            1 - bitVal ℤ b [ZMOD (M : ℤ)] := fun b => by
-          cases b
-          · simpa [bitVal] using bitMod_modEq (M := M) true
-          · simp [bitVal]
-        exact hnot (decide (slotToNat (r, Sum.inl (ws 0)) ∈ uSub))
+          List.getElem_ofFn, ← List.decide_mem_eq_any, mem_decodeIdxSet, ← slotToNat_inl]
+        by_cases hmem : slotToNat (m := m) (r, Sum.inl (ws 0)) ∈ uSub
+        · simp [hmem, bitVal]
+        · simpa [hmem, bitVal] using bitMod_modEq (M := M) true
       · simp only [extOpTag, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte, linePoly, orTest,
           sub_sub_cancel]
         simpa only [Bool.true_xor] using orTestProdMod_modEq (m := m) (ℓ := ℓ) hM r ws uSub true
@@ -1909,7 +1847,8 @@ private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
               decide (x = rIdx * nSlot + (c.1 + c.2.size) +
                 (k.val * ((m + 1) * (m + 1)) + pi.1 * (m + 1) + pi.2))) = true ↔
             ∃ pi ∈ rel m, (r, Sum.inr (k, pi)) ∈ decodeIdxSet c.1 c.2.size m ℓ uSub := by
-          simp only [List.any_eq_true, any_decide_eq, decide_eq_true_eq, mem_decodeIdxSet, mem_rel]
+          simp only [List.any_eq_true, ← List.decide_mem_eq_any, decide_eq_true_eq,
+            mem_decodeIdxSet, mem_rel]
           refine ⟨fun ⟨⟨p, i⟩, hpi, hmem⟩ => ?_, fun ⟨⟨p, i⟩, ⟨hpr, hdvd⟩, hmem⟩ =>
             ⟨(p.val, i.val), mem_relList_iff.2 ⟨p.isLt, i.isLt, hpr, hdvd⟩, by
               simpa only [slotToNat, slotOffset, rIdx, nSlot, Nat.add_assoc] using hmem⟩⟩
@@ -1923,7 +1862,7 @@ private theorem evalCombineQMod_modEq {m M : ℕ} (hM : 0 < M)
       show ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) < c.1 by
         omega,
       show ¬ c.1 + c.2.size + (k.val * ((m + 1) * (m + 1)) + p.val * (m + 1) + i.val) <
-        c.1 + c.2.size by omega, ↓reduceIte, combineQ, any_decide_eq, mem_decodeIdxSet]
+        c.1 + c.2.size by omega, ↓reduceIte, combineQ, ← List.decide_mem_eq_any, mem_decodeIdxSet]
     exact bitMod_modEq _
 
 private theorem evalDigitQMod_modEq {m M : ℕ} (hm : 0 < m)
@@ -1935,7 +1874,8 @@ private theorem evalDigitQMod_modEq {m M : ℕ} (hm : 0 < m)
         (fun s' => decide ((t.1, s') ∈ decodeIdxSet c.1 c.2.size m ℓ uSub)) [ZMOD (M : ℤ)] := by
   rcases t with ⟨r, wire | ⟨k, p, i⟩⟩
   · simp only [evalLayerQMod, buildCtx_n, buildCtx_g, buildCtx_nSlot, slotToNat_mod,
-      slotOffset_inl, Wire.toNat_lt wire, ↓reduceIte, digitQ, any_decide_eq, mem_decodeIdxSet]
+      slotOffset_inl, Wire.toNat_lt wire, ↓reduceIte, digitQ, ← List.decide_mem_eq_any,
+      mem_decodeIdxSet]
     exact bitMod_modEq _
   · let ℓ := Nat.log 2 (c.1 + c.2.size) + 1
     simp only [evalLayerQMod, buildCtx_n, buildCtx_g, buildCtx_nSlot, slotToNat_div, slotToNat_mod,
@@ -1966,11 +1906,11 @@ private theorem evalDigitQMod_modEq {m M : ℕ} (hm : 0 < m)
             decodeIdxSet c.1 c.2.size m ℓ uSub) = true} := by
         rw [List.countP_ofFn, Finset.card_filter, Finset.card_filter]
         exact Finset.sum_congr rfl fun a _ => by
-          simp only [any_decide_eq, mem_decodeIdxSet, slotToNat_inl]
+          simp only [← List.decide_mem_eq_any, mem_decodeIdxSet, slotToNat_inl]
       rw [hcnt_eq, Int.natCast_emod]
       exact Int.mod_modEq _ _
     · rw [ite_eq_right (fun h => hcond (hcond_iff.1 h)), ite_eq_right hcond]
-      simp only [any_decide_eq, mem_decodeIdxSet]
+      simp only [← List.decide_mem_eq_any, mem_decodeIdxSet]
       exact bitMod_modEq _
 
 private theorem evalLayerQMod_modEq {m M : ℕ} (hm : 0 < m) (hM : 0 < M)
@@ -2095,7 +2035,7 @@ private theorem mobiusCoeffMod_eq {m k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
         have h1 := hsubs_sub u₁ (List.mem_toFinset.1 hu₁)
         have h2 := hsubs_sub u₂ (List.mem_toFinset.1 hu₂)
         have hset : u₁.toFinset = u₂.toFinset := Finset.ext fun a => by
-          simpa only [List.mem_toFinset] using mem_iff_of_decodeFinEquiv_eq
+          simpa only [List.mem_toFinset] using Finset.mem_iff_of_decodeFinEquiv_eq
             (fun a ha => hSlt a (h1.2 ha)) (fun a ha => hSlt a (h2.2 ha)) heq a
         obtain ⟨_, _, huniq⟩ := hsubs_bij u₁.toFinset fun x hx =>
           List.mem_toFinset.2 (h1.2 (List.mem_toFinset.1 hx))
@@ -2111,8 +2051,9 @@ private theorem mobiusCoeffMod_eq {m k M U : ℕ} (hm : 0 < m) (hM : 0 < M)
             slotToNat_injective.mem_finset_image]⟩)
       (fun uSub hu => by
         have hsub := hsubs_sub uSub (List.mem_toFinset.1 hu)
-        rw [card_decodeFinEquiv (e := slotEquiv _ _ _ _) hSnd hSlt,
-          card_decodeFinEquiv (e := slotEquiv _ _ _ _) hsub.1 fun a ha => hSlt a (hsub.2 ha)]))
+        rw [Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) hSnd hSlt,
+          Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) hsub.1
+            fun a ha => hSlt a (hsub.2 ha)]))
   rw [hresidue]
   exact (Int.toNat_natCast _).symm.trans (congrArg Int.toNat (by rw [Int.natCast_emod]; exact hsum))
 
@@ -2169,15 +2110,16 @@ private theorem collapseStepExec_rep {m B U : ℕ} (hm : 0 < m)
       refine (Multiset.Nodup.ext (Multiset.coe_nodup.2 (hcand_nd.map_on fun s₁ hs₁ s₂ hs₂ heq => by
           obtain ⟨hp₁, _, hlt₁⟩ := (hcand_mem s₁).1 hs₁
           obtain ⟨hp₂, _, hlt₂⟩ := (hcand_mem s₂).1 hs₂
-          exact hp₁.eq_of_mem_iff hp₂ (mem_iff_of_decodeFinEquiv_eq hlt₁ hlt₂ heq)))
+          exact hp₁.eq_of_mem_iff hp₂ (Finset.mem_iff_of_decodeFinEquiv_eq hlt₁ hlt₂ heq)))
         (Finset.nodup _)).2 fun S => ?_
       simp only [Multiset.mem_coe, List.mem_map, Finset.mem_val, Finset.mem_filter,
         Finset.mem_univ, true_and]
       refine ⟨fun ⟨s, hs, h⟩ => by
           obtain ⟨hp, hl, hlt⟩ := (hcand_mem s).1 hs
-          rw [← h, card_decodeFinEquiv (e := slotEquiv _ _ _ _) hp.nodup hlt]; exact hl,
+          rw [← h, Finset.card_decodeFinEquiv (e := slotEquiv _ _ _ _) hp.nodup hlt]; exact hl,
         fun hScard => by
-          obtain ⟨s, hsp, hsl, hlt, heq⟩ := exists_pairwise_decodeFinEquiv (slotEquiv _ _ _ _) S
+          obtain ⟨s, hsp, hsl, hlt, heq⟩ :=
+            Finset.exists_pairwise_decodeFinEquiv (slotEquiv _ _ _ _) S
           exact ⟨s, (hcand_mem s).2 ⟨hsp, hsl.le.trans hScard, hlt⟩, heq⟩⟩
     rw [hbind_filt, ← hmap_sets, Multiset.bind_map]
     refine Multiset.bind_congr fun S hS => ?_
@@ -2502,8 +2444,9 @@ private theorem compileSymAndFixed_spec (d : ℕ) {m : ℕ} (hm : 0 < m)
       rw [show (List.range (2 ^ (2 * (Nat.log 2 (c.1 + c.2.size) + 1) + 2)) : Multiset ℕ) =
           (List.range (2 ^ (2 * ℓ + 2)) : Multiset ℕ) from rfl, hfin_eq, Multiset.map_map]
       exact Multiset.map_congr rfl fun r _ => by
-        simpa only [Function.comp_apply, ← slotToNat_inl] using
-          decodeIdxSet_singleton (m := m) (ℓ := ℓ) (r, Sum.inl (c.2.outputs 0))
+        simp only [Function.comp_apply, ← slotToNat_inl]
+        exact Finset.decodeFinEquiv_singleton (slotEquiv c.1 c.2.size m ℓ)
+          (r, Sum.inl (c.2.outputs 0))
     · simp only [W₀, hout_eq, ctx, buildCtx_nSeed, buildCtx_nSlot, List.mem_map,
         List.mem_range] at he
       obtain ⟨r, hr, rfl⟩ := he
