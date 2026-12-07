@@ -21,14 +21,14 @@ import Mathlib.Data.List.GetD
 A term carries a coefficient word and the list of its factor indices. Repeated indices
 give powers, so the encoded size charges for each factor. The evaluator takes an explicit
 multiplication table and variable words. Missing variables have value zero.
-This evaluator is intended for the affine consistency check in #8457.
+The intended client is the constraint comparison in `Cslib.PCP.affineProximityOracleCheck`,
+which evaluates the constraint on the ordered labeling replies followed by the sampled point.
+See #12028 for the underlying affine verifier.
 
 ## Main results
 
 * `Cslib.BinaryField.fieldOfBits_evalPolynomialWords`: evaluation agrees with the represented
   multivariate polynomial.
-* `Cslib.BinaryField.polynomialOfTerms_eq_sum`: the represented polynomial as a sum
-  of coefficient-weighted products of variables.
 * `Cslib.BinaryField.computableInPolyTime_evalPolynomialWords`: evaluation takes polynomial
   time in the explicit table, term list and variable words.
 -/
@@ -48,7 +48,9 @@ structure PolynomialTerm where
 
 namespace PolynomialTerm
 
-/-- A framed coefficient word followed by a framed list of binary variable indices. -/
+/-- A delimited coefficient word followed by the concatenation of individually delimited
+variable index words, each in least-significant-bit-first binary. The index words occupy
+the rest of the encoding. -/
 enc_structure enc : PolynomialTerm where
   coefficient : encBits, factors : (encList encNat)
 
