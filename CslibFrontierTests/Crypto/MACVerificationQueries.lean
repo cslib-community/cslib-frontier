@@ -248,6 +248,15 @@ theorem eval_sufCmaVqGame_eq_eufCmaVqGame_echoMAC (A : VqForger) (n : ℕ) :
   simp only [echoMAC, prfMAC, prfMACOver, Bool.and_eq_true, beq_iff_eq] at htag htag'
   exact htag.2.symm.trans htag'.2
 
+/-- The echo signer answers fit the security parameter, so the adapter preserves fresh-message
+success for every ordinary forger in this fixture. -/
+theorem eval_eufCmaVqGame_sufToVqForger_alwaysAcceptMAC (A : Forger) (n : ℕ) :
+    (alwaysAcceptMAC.eufCmaVqGame (sufToVqForger id A) n).eval =
+      (alwaysAcceptMAC.eufCmaGame A n).eval := by
+  apply alwaysAcceptMAC.eval_eufCmaVqGame_sufToVqForger
+  intro sk _ msg hmsg tag htag
+  simp_all [alwaysAcceptMAC, pmf_norm]
+
 theorem not_sufCmaVq_twoTagMAC : ¬ twoTagMAC.SUFCMAVq := by
   intro hsec
   have hneg := hsec.negligible flipSignedTagVqForger isOraclePPT_flipSignedTagVqForger
