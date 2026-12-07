@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fintype.Pi
@@ -1165,9 +1166,7 @@ private theorem nonempty_iso_cfiGraphOn_of_sum_eq_aux (hB : B.Connected) :
         · simp [hf'u, hvw]
         · simp [f', hvw, hvu]
     have hd' : (Finset.univ.filter fun v => f' v ≠ g v).card = d := by
-      rw [hfilt, Finset.card_erase_of_mem (Finset.mem_erase.2 ⟨huw.symm, hw⟩),
-        Finset.card_erase_of_mem hu]
-      omega
+      finset_card [hfilt]
     have hsum' : ∑ v, f' v = ∑ v, g v := by
       simp only [f', Pi.add_apply, Finset.sum_add_distrib, Fintype.sum_pi_single',
         CharTwo.add_cancel_right, hsum]

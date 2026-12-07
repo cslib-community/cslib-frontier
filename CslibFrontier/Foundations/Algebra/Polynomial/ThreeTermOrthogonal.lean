@@ -31,8 +31,8 @@ Provides a reusable structure `Cslib.ThreeTermOrthogonal.DiscreteThreeTermFamily
 real orthogonal polynomial families `(P_0, …, P_N)` satisfying a three-term recurrence
 `X * P_k = a_k * P_{k+1} + b_k * P_k + c_k * P_{k-1}` (`a_k < 0`, `c_{k+1} < 0`) with dual norm
 weights `ν_k` balancing `ν_{k+1} c_{k+1} = ν_k a_k` and discrete orthogonality on `{0, …, N}`
-(covering binary Krawtchouk polynomials in `CslibFrontier.Foundations.Data.Code.Krawtchouk`/`MRRW`
-and Johnson-scheme Hahn polynomials in `CslibFrontier.Foundations.Data.Code.MRRW2`).
+(covering classical discrete families such as binary Krawtchouk and Johnson-scheme Hahn
+polynomials).
 
 ## Main definitions
 
@@ -594,6 +594,221 @@ private theorem sum_range_tridiag (t k : ℕ) (hk : k < t) (b s f : ℕ → ℝ)
   rw [hdiag, hsucc, hpred]
   ring
 
+/-- Symmetrized off-diagonal Jacobi entry `-√(a_m c_{m+1})`. -/
+private noncomputable def jacobiOff (m : ℕ) : ℝ :=
+  -Real.sqrt (F.a m * F.c (m + 1))
+
+/-- `(a, b)` entry of the symmetric tridiagonal Jacobi matrix of `F`. -/
+private noncomputable def jacobiEntry (a b : ℕ) : ℝ :=
+  if a = b then F.b a
+  else if a + 1 = b then F.jacobiOff a
+  else if b + 1 = a then F.jacobiOff b
+  else 0
+
+/-- Leading `t × t` symmetric tridiagonal Jacobi matrix of `F`. -/
+private noncomputable def jacobiMatrix (t : ℕ) : Matrix (Fin t) (Fin t) ℝ :=
+  fun j k => F.jacobiEntry j.val k.val
+
+private theorem jacobiEntry_symm (a b : ℕ) : F.jacobiEntry a b = F.jacobiEntry b a := by
+  dsimp only [jacobiEntry]
+  by_cases h1 : a = b
+  · rw [ite_eq_left h1, ite_eq_left h1.symm, h1]
+  · by_cases h2 : a + 1 = b
+    · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right (Ne.symm h1),
+        ite_eq_right (by omega : ¬(b + 1 = a)), ite_eq_left h2]
+    · by_cases h3 : b + 1 = a
+      · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left h3,
+          ite_eq_right (Ne.symm h1), ite_eq_left h3]
+      · simp [h1, Ne.symm h1, h2, h3]
+
+private theorem jacobiEntry_eq_col (j k : ℕ) :
+    F.jacobiEntry j k =
+      if j = k then F.b j else if j + 1 = k then F.jacobiOff (k - 1)
+      else if k + 1 = j then F.jacobiOff k else 0 := by
+  dsimp only [jacobiEntry]
+  by_cases h1 : j = k
+  · rw [ite_eq_left h1, ite_eq_left h1]
+  · by_cases h2 : j + 1 = k
+    · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right h1, ite_eq_left h2,
+        show k - 1 = j by omega]
+    · by_cases h3 : k + 1 = j
+      · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left h3, ite_eq_right h1, ite_eq_right h2]
+      · simp [h1, h2, h3]
+
+private theorem dotProduct_jacobiMatrix_mulVec {t : ℕ} (ht1 : 1 ≤ t) (u : ℕ → ℝ) :
+    dotProduct (fun i : Fin t => u i.val)
+        ((F.jacobiMatrix t).mulVec fun i : Fin t => u i.val) =
+      ∑ j ∈ range t, F.b j * (u j) ^ 2 -
+        2 * ∑ j ∈ range (t - 1), Real.sqrt (F.a j * F.c (j + 1)) * (u j * u (j + 1)) := by
+  have hsum1 : ∑ j ∈ range t, (if j + 1 < t then F.jacobiOff j * (u j * u (j + 1)) else 0) =
+      -∑ j ∈ range (t - 1), Real.sqrt (F.a j * F.c (j + 1)) * (u j * u (j + 1)) := by
+    have hflt : (range t).filter (fun j => j + 1 < t) = range (t - 1) := by
+      ext j
+      simp only [mem_filter, mem_range]
+      omega
+    rw [← sum_filter, hflt, ← sum_neg_distrib]
+    exact sum_congr rfl fun _ _ => by dsimp only [jacobiOff]; ring
+  have hsum2 : ∑ j ∈ range t, (if 0 < j then F.jacobiOff (j - 1) * (u (j - 1) * u j) else 0) =
+      -∑ j ∈ range (t - 1), Real.sqrt (F.a j * F.c (j + 1)) * (u j * u (j + 1)) := by
+    rw [show t = (t - 1) + 1 by omega, sum_range_succ']
+    simp only [Nat.lt_irrefl, ↓reduceIte, Nat.succ_pos, Nat.add_sub_cancel]
+    rw [← sum_neg_distrib, add_zero]
+    exact sum_congr rfl fun _ _ => by dsimp only [jacobiOff]; ring
+  calc dotProduct (fun i : Fin t => u i.val)
+          ((F.jacobiMatrix t).mulVec fun i : Fin t => u i.val)
+      = ∑ j : Fin t, (∑ k : Fin t, u k.val * F.jacobiMatrix t k j) * u j.val := by
+          simp only [dotProduct, Matrix.mulVec]
+          refine sum_congr rfl fun j _ => ?_
+          rw [mul_comm (u j.val)]
+          refine congrArg (· * u j.val) (sum_congr rfl fun k _ => ?_)
+          rw [jacobiMatrix, jacobiMatrix, F.jacobiEntry_symm j.val k.val, mul_comm]
+    _ = ∑ j ∈ range t,
+          (F.b j * (u j) ^ 2 + (if j + 1 < t then F.jacobiOff j * (u j * u (j + 1)) else 0) +
+            (if 0 < j then F.jacobiOff (j - 1) * (u (j - 1) * u j) else 0)) := by
+          dsimp only [jacobiMatrix]
+          rw [Fin.sum_univ_eq_sum_range (fun j =>
+            (∑ k : Fin t, u k.val * F.jacobiEntry k.val j) * u j) t]
+          refine sum_congr rfl fun j hj => ?_
+          simp_rw [F.jacobiEntry_eq_col]
+          rw [Fin.sum_univ_eq_sum_range (fun k => u k *
+            (if k = j then F.b k else if k + 1 = j then F.jacobiOff (j - 1)
+              else if j + 1 = k then F.jacobiOff j else 0)) t,
+            sum_range_tridiag t j (mem_range.mp hj) F.b F.jacobiOff u]
+          split_ifs <;> ring
+    _ = (∑ j ∈ range t, F.b j * (u j) ^ 2) +
+          (∑ j ∈ range t, if j + 1 < t then F.jacobiOff j * (u j * u (j + 1)) else 0) +
+          (∑ j ∈ range t, if 0 < j then F.jacobiOff (j - 1) * (u (j - 1) * u j) else 0) := by
+          simp only [sum_add_distrib]
+    _ = _ := by
+          rw [hsum1, hsum2]
+          ring
+
+/-- Orthonormal Christoffel–Darboux eigenbasis matrix associated with the roots `ρ : Fin t → ℝ`
+of `F.poly t`. -/
+private noncomputable def eigenbasisMatrix {t : ℕ} (ρ : Fin t → ℝ) : Matrix (Fin t) (Fin t) ℝ :=
+  fun i j =>
+    Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) /
+      Real.sqrt (∑ k ∈ range t, F.dualWeight k * ((F.poly k).eval (ρ i)) ^ 2)
+
+private theorem eigenbasisMatrix_mul_transpose {t : ℕ} (ht1 : 1 ≤ t) (ht : t ≤ N)
+    {ρ : Fin t → ℝ} (hρ_inj : Function.Injective ρ)
+    (hρ_root : ∀ i : Fin t, (F.poly t).eval (ρ i) = 0) :
+    F.eigenbasisMatrix ρ * Matrix.transpose (F.eigenbasisMatrix ρ) = 1 := by
+  let D : Fin t → ℝ := fun i => ∑ k ∈ range t, F.dualWeight k * ((F.poly k).eval (ρ i)) ^ 2
+  have hD_pos : ∀ i : Fin t, 0 < D i := fun i => by
+    have h1 := F.cd_sum_at_pos (k := t - 1) (by omega) (ρ i)
+    have htr : range ((t - 1) + 1) = range t := by
+      congr 1
+      omega
+    rw [htr] at h1
+    exact lt_of_lt_of_le zero_lt_one h1
+  ext i₁ i₂
+  rw [Matrix.mul_apply, Matrix.one_apply]
+  have htr_apply : ∀ x : Fin t,
+      (Matrix.transpose (F.eigenbasisMatrix ρ)) x i₂ = F.eigenbasisMatrix ρ i₂ x := fun _ => rfl
+  simp_rw [htr_apply]
+  dsimp only [eigenbasisMatrix]
+  have hsum_range :
+      ∑ x : Fin t,
+          (Real.sqrt (F.dualWeight x.val) * (F.poly x.val).eval (ρ i₁) / Real.sqrt (D i₁)) *
+            (Real.sqrt (F.dualWeight x.val) * (F.poly x.val).eval (ρ i₂) / Real.sqrt (D i₂)) =
+        (Real.sqrt (D i₁) * Real.sqrt (D i₂))⁻¹ *
+          ∑ k ∈ range t, F.dualWeight k * (F.poly k).eval (ρ i₁) * (F.poly k).eval (ρ i₂) := by
+    rw [Fin.sum_univ_eq_sum_range (fun k =>
+      (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₁) / Real.sqrt (D i₁)) *
+        (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₂) / Real.sqrt (D i₂))), mul_sum]
+    refine sum_congr rfl fun k hk => ?_
+    have hmk := (F.dualWeight_pos k (by have := mem_range.mp hk; omega)).le
+    calc (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₁) / Real.sqrt (D i₁)) *
+          (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₂) / Real.sqrt (D i₂))
+        = (Real.sqrt (D i₁) * Real.sqrt (D i₂))⁻¹ *
+            ((Real.sqrt (F.dualWeight k) * Real.sqrt (F.dualWeight k)) *
+              (F.poly k).eval (ρ i₁) * (F.poly k).eval (ρ i₂)) := by ring
+      _ = _ := by rw [Real.mul_self_sqrt hmk]
+  change (∑ x : Fin t,
+      (Real.sqrt (F.dualWeight x.val) * (F.poly x.val).eval (ρ i₁) / Real.sqrt (D i₁)) *
+        (Real.sqrt (F.dualWeight x.val) * (F.poly x.val).eval (ρ i₂) / Real.sqrt (D i₂))) = _
+  rw [hsum_range]
+  split_ifs with heq
+  · subst heq
+    have hsum_D : ∑ k ∈ range t,
+        F.dualWeight k * (F.poly k).eval (ρ i₁) * (F.poly k).eval (ρ i₁) = D i₁ :=
+      sum_congr rfl fun _ _ => by ring
+    rw [hsum_D, Real.mul_self_sqrt (hD_pos i₁).le, inv_mul_cancel₀ (hD_pos i₁).ne']
+  · have hne_val : ρ i₂ - ρ i₁ ≠ 0 := sub_ne_zero.mpr (fun h => heq (hρ_inj h).symm)
+    have hcd := F.christoffel_darboux (t := t - 1) (by omega) (ρ i₁) (ρ i₂)
+    have ht_eq : (t - 1) + 1 = t := by omega
+    rw [ht_eq, hρ_root i₁, hρ_root i₂] at hcd
+    simp only [mul_zero, zero_mul, sub_zero] at hcd
+    rw [eq_zero_of_ne_zero_of_mul_left_eq_zero hne_val hcd.symm, mul_zero]
+
+private theorem eigenbasisMatrix_mul_jacobiMatrix {t : ℕ} (ht : t ≤ N) {ρ : Fin t → ℝ}
+    (hρ_root : ∀ i : Fin t, (F.poly t).eval (ρ i) = 0) (i k : Fin t) :
+    (F.eigenbasisMatrix ρ * F.jacobiMatrix t) i k = ρ i * F.eigenbasisMatrix ρ i k := by
+  let D : ℝ := ∑ m ∈ range t, F.dualWeight m * ((F.poly m).eval (ρ i)) ^ 2
+  rw [Matrix.mul_apply]
+  dsimp only [eigenbasisMatrix]
+  have hfactor (j : Fin t) :
+      (Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) / Real.sqrt D) *
+          F.jacobiMatrix t j k =
+        (Real.sqrt D)⁻¹ * (Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) *
+          F.jacobiMatrix t j k) := by ring
+  change (∑ j : Fin t,
+      (Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) / Real.sqrt D) *
+        F.jacobiMatrix t j k) =
+    ρ i * (Real.sqrt (F.dualWeight k.val) * (F.poly k.val).eval (ρ i) / Real.sqrt D)
+  simp_rw [hfactor, ← mul_sum]
+  rw [show ρ i * (Real.sqrt (F.dualWeight k.val) * (F.poly k.val).eval (ρ i) / Real.sqrt D) =
+      (Real.sqrt D)⁻¹ * (Real.sqrt (F.dualWeight k.val) * (ρ i * (F.poly k.val).eval (ρ i))) by
+        ring]
+  congr 1
+  simp_rw [show ∀ j : Fin t, F.jacobiMatrix t j k =
+      if j.val = k.val then F.b j.val else if j.val + 1 = k.val then F.jacobiOff (k.val - 1)
+      else if k.val + 1 = j.val then F.jacobiOff k.val else 0
+    from fun j => F.jacobiEntry_eq_col j.val k.val]
+  rw [Fin.sum_univ_eq_sum_range (fun j =>
+    Real.sqrt (F.dualWeight j) * (F.poly j).eval (ρ i) *
+      (if j = k.val then F.b j else if j + 1 = k.val then F.jacobiOff (k.val - 1)
+        else if k.val + 1 = j then F.jacobiOff k.val else 0)) t,
+    sum_range_tridiag t k.val k.isLt F.b F.jacobiOff
+      (fun j => Real.sqrt (F.dualWeight j) * (F.poly j).eval (ρ i))]
+  have hA_term :
+      (if k.val + 1 < t then
+          Real.sqrt (F.dualWeight (k.val + 1)) * (F.poly (k.val + 1)).eval (ρ i) *
+            F.jacobiOff k.val
+        else 0) =
+        Real.sqrt (F.dualWeight k.val) * F.a k.val * (F.poly (k.val + 1)).eval (ρ i) := by
+    by_cases hk1_lt : k.val + 1 < t
+    · rw [ite_eq_left hk1_lt, mul_right_comm]
+      exact congrArg (· * (F.poly (k.val + 1)).eval (ρ i)) (F.dualWeight_sqrt_a (by omega))
+    · have hkt : k.val + 1 = t := by omega
+      rw [ite_eq_right hk1_lt, hkt, hρ_root i, mul_zero]
+  have hC_term :
+      (if 0 < k.val then
+          Real.sqrt (F.dualWeight (k.val - 1)) * (F.poly (k.val - 1)).eval (ρ i) *
+            F.jacobiOff (k.val - 1)
+        else 0) =
+        if 0 < k.val then
+          Real.sqrt (F.dualWeight k.val) * F.c k.val * (F.poly (k.val - 1)).eval (ρ i)
+        else 0 := by
+    by_cases hk0 : 0 < k.val
+    · rw [ite_eq_left hk0, ite_eq_left hk0, mul_right_comm]
+      dsimp only [jacobiOff]
+      rw [show k.val - 1 + 1 = k.val by omega, F.dualWeight_sqrt_c hk0 (by omega)]
+    · simp [hk0]
+  rw [hA_term, hC_term]
+  rcases Nat.eq_zero_or_pos k.val with hk0 | hkpos
+  · rw [ite_eq_right (by omega : ¬(0 < k.val)), add_zero, hk0]
+    have hrec := congrArg (Polynomial.eval (ρ i)) (F.three_term_zero (by omega))
+    simp only [eval_add, eval_mul, eval_X, eval_C] at hrec
+    rw [hrec]
+    ring
+  · rw [ite_eq_left hkpos]
+    have hrec := congrArg (Polynomial.eval (ρ i)) (F.three_term k.val hkpos (by omega))
+    simp only [eval_add, eval_mul, eval_X, eval_C] at hrec
+    rw [hrec]
+    ring
+
 /-- **Homogeneous Jacobi tridiagonal Rayleigh-quotient bound** for `smallestRoot F.poly t`:
 for `1 ≤ t ≤ N` and any vector `u : ℕ → ℝ`,
 `r₁(t) * ∑_{j < t} u_j² ≤ ∑_{j < t} b_j u_j² - 2 ∑_{j < t - 1} √(a_j c_{j+1}) u_j u_{j+1}`. -/
@@ -611,122 +826,12 @@ theorem rayleigh_bound {t : ℕ} (ht1 : 1 ≤ t) (ht : t ≤ N) (u : ℕ → ℝ
     (mem_roots (F.poly_ne_zero ht)).mp (Multiset.mem_toFinset.mp (e i).property)
   have hρ_ge : ∀ i : Fin t, smallestRoot F.poly t ≤ ρ i := fun i =>
     F.smallestRoot_le_of_isRoot ht1 ht (hρ_root i)
-  let D : Fin t → ℝ := fun i => ∑ k ∈ range t, F.dualWeight k * ((F.poly k).eval (ρ i)) ^ 2
-  have hD_pos : ∀ i : Fin t, 0 < D i := fun i => by
-    have h1 := F.cd_sum_at_pos (k := t - 1) (by omega) (ρ i)
-    have htr : range ((t - 1) + 1) = range t := by congr 1; omega
-    rw [htr] at h1
-    exact lt_of_lt_of_le zero_lt_one h1
-  let V : Matrix (Fin t) (Fin t) ℝ := fun i j =>
-    Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) / Real.sqrt (D i)
-  have hVVt : V * Matrix.transpose V = 1 := by
-    ext i₁ i₂
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    have htr_apply : ∀ x : Fin t, (Matrix.transpose V) x i₂ = V i₂ x := fun _ => rfl
-    simp_rw [htr_apply]
-    dsimp only [V]
-    have hsum_range :
-        ∑ x : Fin t,
-            (Real.sqrt (F.dualWeight x.val) * (F.poly x.val).eval (ρ i₁) / Real.sqrt (D i₁)) *
-              (Real.sqrt (F.dualWeight x.val) * (F.poly x.val).eval (ρ i₂) / Real.sqrt (D i₂)) =
-          (Real.sqrt (D i₁) * Real.sqrt (D i₂))⁻¹ *
-            ∑ k ∈ range t, F.dualWeight k * (F.poly k).eval (ρ i₁) * (F.poly k).eval (ρ i₂) := by
-      rw [Fin.sum_univ_eq_sum_range (fun k =>
-        (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₁) / Real.sqrt (D i₁)) *
-          (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₂) / Real.sqrt (D i₂))), mul_sum]
-      refine sum_congr rfl fun k hk => ?_
-      have hmk := (F.dualWeight_pos k (by have := mem_range.mp hk; omega)).le
-      calc (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₁) / Real.sqrt (D i₁)) *
-            (Real.sqrt (F.dualWeight k) * (F.poly k).eval (ρ i₂) / Real.sqrt (D i₂))
-          = (Real.sqrt (D i₁) * Real.sqrt (D i₂))⁻¹ *
-              ((Real.sqrt (F.dualWeight k) * Real.sqrt (F.dualWeight k)) *
-                (F.poly k).eval (ρ i₁) * (F.poly k).eval (ρ i₂)) := by ring
-        _ = _ := by rw [Real.mul_self_sqrt hmk]
-    rw [hsum_range]
-    split_ifs with heq
-    · subst heq
-      have hsum_D : ∑ k ∈ range t,
-          F.dualWeight k * (F.poly k).eval (ρ i₁) * (F.poly k).eval (ρ i₁) = D i₁ :=
-        sum_congr rfl fun _ _ => by ring
-      rw [hsum_D, Real.mul_self_sqrt (hD_pos i₁).le, inv_mul_cancel₀ (hD_pos i₁).ne']
-    · have hne_val : ρ i₂ - ρ i₁ ≠ 0 := sub_ne_zero.mpr (fun h => heq (hρ_inj h).symm)
-      have hcd := F.christoffel_darboux (t := t - 1) (by omega) (ρ i₁) (ρ i₂)
-      have ht_eq : (t - 1) + 1 = t := by omega
-      rw [ht_eq, hρ_root i₁, hρ_root i₂] at hcd
-      simp only [mul_zero, zero_mul, sub_zero] at hcd
-      rw [eq_zero_of_ne_zero_of_mul_left_eq_zero hne_val hcd.symm, mul_zero]
-  have hVtV : Matrix.transpose V * V = 1 := _root_.mul_eq_one_comm.mp hVVt
-  let s : ℕ → ℝ := fun m => -Real.sqrt (F.a m * F.c (m + 1))
-  let off (a b : ℕ) : ℝ :=
-    if a = b then F.b a else if a + 1 = b then s a else if b + 1 = a then s b else 0
-  have hoff_col : ∀ j k : ℕ, off j k =
-      if j = k then F.b j else if j + 1 = k then s (k - 1)
-      else if k + 1 = j then s k else 0 := fun j k => by
-    dsimp only [off]
-    by_cases h1 : j = k
-    · rw [ite_eq_left h1, ite_eq_left h1]
-    · by_cases h2 : j + 1 = k
-      · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right h1, ite_eq_left h2,
-          show k - 1 = j by omega]
-      · by_cases h3 : k + 1 = j
-        · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left h3, ite_eq_right h1, ite_eq_right h2]
-        · simp [h1, h2, h3]
-  let T : Matrix (Fin t) (Fin t) ℝ := fun j k => off j.val k.val
-  have hVT : ∀ i k : Fin t, (V * T) i k = ρ i * V i k := fun i k => by
-    rw [Matrix.mul_apply]
-    dsimp only [V]
-    have hfactor : ∀ j : Fin t,
-        (Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) / Real.sqrt (D i)) * T j k =
-          (Real.sqrt (D i))⁻¹ * (Real.sqrt (F.dualWeight j.val) * (F.poly j.val).eval (ρ i) *
-              T j k) :=
-      fun _ => by ring
-    simp_rw [hfactor, ← mul_sum]
-    rw [show ρ i * (Real.sqrt (F.dualWeight k.val) * (F.poly k.val).eval (ρ i) / Real.sqrt (D i)) =
-        (Real.sqrt (D i))⁻¹ * (Real.sqrt (F.dualWeight k.val) * (ρ i *
-            (F.poly k.val).eval (ρ i))) by
-          ring]
-    congr 1
-    simp_rw [show ∀ j : Fin t, T j k =
-        if j.val = k.val then F.b j.val else if j.val + 1 = k.val then s (k.val - 1)
-        else if k.val + 1 = j.val then s k.val else 0 from fun j => hoff_col j.val k.val]
-    rw [Fin.sum_univ_eq_sum_range (fun j =>
-      Real.sqrt (F.dualWeight j) * (F.poly j).eval (ρ i) *
-        (if j = k.val then F.b j else if j + 1 = k.val then s (k.val - 1)
-          else if k.val + 1 = j then s k.val else 0)) t,
-      sum_range_tridiag t k.val k.isLt F.b s
-        (fun j => Real.sqrt (F.dualWeight j) * (F.poly j).eval (ρ i))]
-    have hA_term :
-        (if k.val + 1 < t then
-            Real.sqrt (F.dualWeight (k.val + 1)) * (F.poly (k.val + 1)).eval (ρ i) * s k.val
-          else 0) =
-          Real.sqrt (F.dualWeight k.val) * F.a k.val * (F.poly (k.val + 1)).eval (ρ i) := by
-      by_cases hk1_lt : k.val + 1 < t
-      · rw [ite_eq_left hk1_lt, mul_right_comm]
-        exact congrArg (· * (F.poly (k.val + 1)).eval (ρ i)) (F.dualWeight_sqrt_a (by omega))
-      · have hkt : k.val + 1 = t := by omega
-        rw [ite_eq_right hk1_lt, hkt, hρ_root i, mul_zero]
-    have hC_term :
-        (if 0 < k.val then
-            Real.sqrt (F.dualWeight (k.val - 1)) * (F.poly (k.val - 1)).eval (ρ i) * s (k.val - 1)
-          else 0) =
-          if 0 < k.val then
-            Real.sqrt (F.dualWeight k.val) * F.c k.val * (F.poly (k.val - 1)).eval (ρ i)
-          else 0 := by
-      by_cases hk0 : 0 < k.val
-      · rw [ite_eq_left hk0, ite_eq_left hk0, mul_right_comm]
-        dsimp only [s]
-        rw [show k.val - 1 + 1 = k.val by omega, F.dualWeight_sqrt_c hk0 (by omega)]
-      · simp [hk0]
-    rw [hA_term, hC_term]
-    rcases Nat.eq_zero_or_pos k.val with hk0 | hkpos
-    · rw [ite_eq_right (by omega : ¬(0 < k.val)), add_zero, hk0]
-      have hrec := congrArg (Polynomial.eval (ρ i)) (F.three_term_zero (by omega))
-      simp only [eval_add, eval_mul, eval_X, eval_C] at hrec
-      rw [hrec]; ring
-    · rw [ite_eq_left hkpos]
-      have hrec := congrArg (Polynomial.eval (ρ i)) (F.three_term k.val hkpos (by omega))
-      simp only [eval_add, eval_mul, eval_X, eval_C] at hrec
-      rw [hrec]; ring
+  let V : Matrix (Fin t) (Fin t) ℝ := F.eigenbasisMatrix ρ
+  let T : Matrix (Fin t) (Fin t) ℝ := F.jacobiMatrix t
+  have hVtV : Matrix.transpose V * V = 1 :=
+    _root_.mul_eq_one_comm.mp (F.eigenbasisMatrix_mul_transpose ht1 ht hρ_inj hρ_root)
+  have hVT : ∀ i k : Fin t, (V * T) i k = ρ i * V i k :=
+    F.eigenbasisMatrix_mul_jacobiMatrix ht hρ_root
   let v : Fin t → ℝ := fun i => u i.val
   let y : Fin t → ℝ := V.mulVec v
   have hy_norm : ∑ i : Fin t, (y i) ^ 2 = ∑ k ∈ range t, (u k) ^ 2 := by
@@ -735,8 +840,11 @@ theorem rayleigh_bound {t : ℕ} (ht1 : 1 ≤ t) (ht : t ≤ N) (u : ℕ → ℝ
       _ = dotProduct v ((Matrix.transpose V).mulVec y) :=
           (Matrix.dotProduct_mulVec v (Matrix.transpose V) y).symm
       _ = dotProduct v ((Matrix.transpose V * V).mulVec v) := by
-          dsimp only [y]; rw [Matrix.mulVec_mulVec]
-      _ = ∑ i : Fin t, (v i) ^ 2 := by rw [hVtV, Matrix.one_mulVec]; simp only [dotProduct, sq]
+          dsimp only [y]
+          rw [Matrix.mulVec_mulVec]
+      _ = ∑ i : Fin t, (v i) ^ 2 := by
+          rw [hVtV, Matrix.one_mulVec]
+          simp only [dotProduct, sq]
       _ = ∑ k ∈ range t, (u k) ^ 2 := Fin.sum_univ_eq_sum_range (fun k => (u k) ^ 2) t
   have hVTv : V.mulVec (T.mulVec v) = fun i => ρ i * y i := by
     rw [Matrix.mulVec_mulVec]
@@ -756,56 +864,7 @@ theorem rayleigh_bound {t : ℕ} (ht1 : 1 ≤ t) (ht : t ≤ N) (u : ℕ → ℝ
   have hlo : smallestRoot F.poly t * ∑ k ∈ range t, (u k) ^ 2 ≤ dotProduct v (T.mulVec v) := by
     rw [hray_y, ← hy_norm, mul_sum]
     exact sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hρ_ge i) (sq_nonneg _)
-  have hray_expand :
-      dotProduct v (T.mulVec v) =
-        ∑ j ∈ range t, F.b j * (u j) ^ 2 -
-          2 * ∑ j ∈ range (t - 1), Real.sqrt (F.a j * F.c (j + 1)) * (u j * u (j + 1)) := by
-    have hsum1 : ∑ j ∈ range t, (if j + 1 < t then s j * (u j * u (j + 1)) else 0) =
-        -∑ j ∈ range (t - 1), Real.sqrt (F.a j * F.c (j + 1)) * (u j * u (j + 1)) := by
-      have hflt : (range t).filter (fun j => j + 1 < t) = range (t - 1) := by
-        ext j; simp only [mem_filter, mem_range]; omega
-      rw [← sum_filter, hflt, ← sum_neg_distrib]
-      exact sum_congr rfl fun _ _ => by dsimp only [s]; ring
-    have hsum2 : ∑ j ∈ range t, (if 0 < j then s (j - 1) * (u (j - 1) * u j) else 0) =
-        -∑ j ∈ range (t - 1), Real.sqrt (F.a j * F.c (j + 1)) * (u j * u (j + 1)) := by
-      rw [show t = (t - 1) + 1 by omega, sum_range_succ']
-      simp only [Nat.lt_irrefl, ↓reduceIte, Nat.succ_pos, Nat.add_sub_cancel]
-      rw [← sum_neg_distrib, add_zero]
-      exact sum_congr rfl fun _ _ => by dsimp only [s]; ring
-    calc dotProduct v (T.mulVec v)
-        = ∑ j : Fin t, (∑ k : Fin t, u k.val * T k j) * u j.val := by
-            simp only [dotProduct, Matrix.mulVec, v]
-            refine sum_congr rfl fun j _ => ?_
-            rw [mul_comm (u j.val)]
-            refine congrArg (· * u j.val) (sum_congr rfl fun k _ => ?_)
-            dsimp only [T, off]
-            by_cases h1 : j.val = k.val
-            · rw [ite_eq_left h1, ite_eq_left h1.symm, h1]; ring
-            · by_cases h2 : j.val + 1 = k.val
-              · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right (Ne.symm h1),
-                  ite_eq_right (by omega : ¬(k.val + 1 = j.val)), ite_eq_left h2]; ring
-              · by_cases h3 : k.val + 1 = j.val
-                · rw [ite_eq_right h1, ite_eq_right h2, ite_eq_left h3,
-                    ite_eq_right (Ne.symm h1), ite_eq_left h3]; ring
-                · simp [h1, Ne.symm h1, h2, h3]
-      _ = ∑ j ∈ range t,
-            (F.b j * (u j) ^ 2 + (if j + 1 < t then s j * (u j * u (j + 1)) else 0) +
-              (if 0 < j then s (j - 1) * (u (j - 1) * u j) else 0)) := by
-            rw [Fin.sum_univ_eq_sum_range (fun j =>
-              (∑ k : Fin t, u k.val * off k.val j) * u j) t]
-            refine sum_congr rfl fun j hj => ?_
-            simp_rw [hoff_col]
-            rw [Fin.sum_univ_eq_sum_range (fun k => u k *
-              (if k = j then F.b k else if k + 1 = j then s (j - 1)
-                else if j + 1 = k then s j else 0)) t,
-              sum_range_tridiag t j (mem_range.mp hj) F.b s u]
-            split_ifs <;> ring
-      _ = (∑ j ∈ range t, F.b j * (u j) ^ 2) +
-            (∑ j ∈ range t, if j + 1 < t then s j * (u j * u (j + 1)) else 0) +
-            (∑ j ∈ range t, if 0 < j then s (j - 1) * (u (j - 1) * u j) else 0) := by
-            simp only [sum_add_distrib]
-      _ = _ := by rw [hsum1, hsum2]; ring
-  exact hlo.trans_eq hray_expand
+  exact hlo.trans_eq (F.dotProduct_jacobiMatrix_mulVec ht1 u)
 
 end DiscreteThreeTermFamily
 

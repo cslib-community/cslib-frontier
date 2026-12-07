@@ -58,11 +58,14 @@ theorem directBitScheme_wordLocal_covers :
     (A := Bool) (S := 3) (w := 1) (t := 1) (Or.inl (by decide)) id).mp
     ⟨directBitScheme, directBitScheme_solves.1⟩
 
+/-- Non-trivial `t = 2, w = 1` quadratic-break witness with `K = 30 < 34 ≤ S` and `K < N = 100`
+(`p = 101` prime, `4 * (log₂ 100 + 1) + 2 = 30 ≤ 30`), where `100 ≤ 3 * S` strictly beats the
+`K`-surjectivity bound `S ≥ 30`. -/
 theorem polyEvalModP_twoProbe_concrete_lb {S : ℕ}
-    (P : NonAdaptiveStaticScheme (Fin 18 → ZMod 11) (Fin 11) Bool S 1 2)
-    (hsol : P.Solves (polyEvalModP 11 18 11)) :
-    11 ≤ 3 * S := by
-  have : Fact (Nat.Prime 11) := ⟨by decide⟩
+    (P : NonAdaptiveStaticScheme (Fin 30 → ZMod 101) (Fin 100) Bool S 1 2)
+    (hsol : P.Solves (polyEvalModP 101 30 100)) :
+    100 ≤ 3 * S := by
+  have : Fact (Nat.Prime 101) := ⟨by decide⟩
   exact polyEvalModP_twoProbe_quadratic_break_lb (by decide) P hsol (by decide)
 
 theorem polyEvalModP_siegel_concrete_lb {S : ℕ}

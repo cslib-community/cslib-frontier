@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import Mathlib.Algebra.MonoidAlgebra.Cardinal
 
 /-!
 # Relativizations of `NP` versus `coNP`
@@ -147,56 +148,54 @@ theorem exists_NPWithOracle_eq_coNPWithOracle :
 
 /-! ### Stage diagonalization separating `NP` from `coNP` -/
 
-/-- `Polynomial ℕ` is countable via the injective map sending `p` to its coefficient list up to
-`p.natDegree` (kept as an explicit `theorem` rather than a global orphan instance). -/
-theorem countablePolynomialNat : Countable (Polynomial ℕ) :=
-  Function.Injective.countable
-    (f := fun p : Polynomial ℕ => List.ofFn fun i : Fin (p.natDegree + 1) => p.coeff i)
-    fun p q h => by
-      have hd : p.natDegree = q.natDegree := by
-        simpa using congrArg List.length h
-      ext j
-      by_cases hj : j < p.natDegree + 1
-      · have h1 := congrArg (fun l : List ℕ => l.getD j 0) h
-        have hg1 :
-            (List.ofFn fun i : Fin (p.natDegree + 1) => p.coeff i).getD j 0 = p.coeff j := by
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hj),
-            Option.getD_some, List.getElem_ofFn]
-        have hg2 :
-            (List.ofFn fun i : Fin (q.natDegree + 1) => q.coeff i).getD j 0 = q.coeff j := by
-          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem
-            (by simp only [List.length_ofFn]; omega), Option.getD_some, List.getElem_ofFn]
-        exact hg1.symm.trans (h1.trans hg2)
-      · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (by omega),
-          Polynomial.coeff_eq_zero_of_natDegree_lt (by omega)]
-
 namespace CoNPDiagonal
 
-private theorem instCountablePolynomialNat : Countable (Polynomial ℕ) := countablePolynomialNat
-attribute [local instance] instCountablePolynomialNat
-
 /-- A candidate `NP` verifier on unary instances `1ⁿ`: a finite-control oracle machine with clock
-constants `c, d` and certificate-length polynomial `p`. -/
-private abbrev Candidate : Type :=
-  Σ k st : ℕ, MultiTapePTM k Bool (Fin st) Unit × ℕ × ℕ × Polynomial ℕ
+constants `clockCoeff, clockDeg` and certificate-length polynomial `certPoly`. -/
+private structure Candidate : Type where
+  /-- Number of machine work tapes. -/
+  tapes : ℕ
+  /-- Number of machine control states. -/
+  states : ℕ
+  /-- Underlying probabilistic oracle machine (evaluated deterministically via `pure false`). -/
+  machine : MultiTapePTM tapes Bool (Fin states) Unit
+  /-- Multiplicative constant of the polynomial clock bound. -/
+  clockCoeff : ℕ
+  /-- Degree of the polynomial clock bound. -/
+  clockDeg : ℕ
+  /-- Certificate-length polynomial `p`. -/
+  certPoly : Polynomial ℕ
 
-private def Candidate.certPoly (cand : Candidate) : Polynomial ℕ :=
-  cand.2.2.2.2.2
+private theorem instCountableCandidate : Countable Candidate :=
+  Function.Injective.countable
+    (f := fun c : Candidate =>
+      (⟨c.tapes, c.states, c.machine, c.clockCoeff, c.clockDeg, c.certPoly⟩ :
+        Σ k st : ℕ, MultiTapePTM k Bool (Fin st) Unit × ℕ × ℕ × Polynomial ℕ))
+    fun a b h => by
+      cases a; cases b
+      simp only [Sigma.mk.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      simp only [heq_eq_eq, Sigma.mk.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      simp only [heq_eq_eq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+      rfl
+attribute [local instance] instCountableCandidate
 
 private def Candidate.clock (cand : Candidate) (n : ℕ) : ℕ :=
-  cand.2.2.2.1 * (2 * n + 1 + cand.certPoly.eval n + 1) ^ cand.2.2.2.2.1
+  cand.clockCoeff * (2 * n + 1 + cand.certPoly.eval n + 1) ^ cand.clockDeg
 
 private def Candidate.acceptProg (cand : Candidate) (n : ℕ) (w : List Bool) :
     WordQueryComp Unit Bool :=
   (fun out => decide (out = [true])) <$>
-    cand.2.2.1.run (pure false) (fun op word => OracleComp.query (op, word))
+    cand.machine.run (pure false) (fun op word => OracleComp.query (op, word))
       (cand.clock n) (encProd encBits encBits (List.replicate n true, w))
 
 private theorem Candidate.length_queriesWith_le (cand : Candidate) (n : ℕ) (w : List Bool)
     (B : Set (List Bool)) :
     (OracleComp.queriesWith (languageOracle B) (cand.acceptProg n w)).length ≤ cand.clock n := by
   simp only [acceptProg, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map]
-  exact MultiTapeMachine.length_queriesWith_runConfigFrom_le cand.2.2.1
+  exact MultiTapeMachine.length_queriesWith_runConfigFrom_le cand.machine
     (fun choices => choices false) _ _ _
 
 private theorem Candidate.eventually_clock_lt (cand : Candidate) :
@@ -345,10 +344,9 @@ theorem exists_unaryLengthLanguage_notMem_coNPWithOracle :
   have hlen : (encProd encBits encBits (List.replicate n true, w)).length =
       2 * n + 1 + p.eval n := by
     simp only [length_encProd, encBits, Function.Embedding.refl_apply, List.length_replicate,
-      hwl, Candidate.certPoly]
+      hwl]
   rw [hlen, hprogram (List.replicate n true, w)] at hout
-  simp only [Candidate.acceptProg, Candidate.clock, Candidate.certPoly, OracleComp.interpret_map,
-    hout]
+  simp only [Candidate.acceptProg, Candidate.clock, OracleComp.interpret_map, hout]
   change decide (encBool (V (List.replicate n true, w)) = [true]) = true ↔
     V (List.replicate n true, w) = true
   cases V (List.replicate n true, w) <;> rfl

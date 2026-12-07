@@ -108,6 +108,25 @@ theorem eq_rename_some_of_forall_none_eq_zero {τ R : Type*} [CommSemiring R]
     rw [Finsupp.mapDomain_apply_of_injective (Option.some_injective τ)]
     rfl
 
+private theorem pderiv_ne_zero_of_mem_support_of_pos {σ F : Type*} [Field F] [CharZero F]
+    {g : MvPolynomial σ F} {d : σ →₀ ℕ} (hd : d ∈ g.support) {i : σ} (hi : 0 < d i) :
+    pderiv i g ≠ 0 := by
+  classical
+  intro h0
+  let s : σ →₀ ℕ := d - Finsupp.single i 1
+  have hs_add : s + Finsupp.single i 1 = d := by
+    ext j
+    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+      Finsupp.single_apply]
+    by_cases hij : i = j
+    · subst hij; simp only [↓reduceIte]; omega
+    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
+  have hcoeff := congrArg (fun p : MvPolynomial σ F => p.coeff s) h0
+  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
+  have hdg : g.coeff d ≠ 0 := Finsupp.mem_support_iff.1 hd
+  have hnat : ((s i + 1 : ℕ) : F) ≠ 0 := Nat.cast_ne_zero.2 (Nat.succ_ne_zero _)
+  exact mul_ne_zero hdg hnat (by simpa only [Nat.cast_add, Nat.cast_one] using hcoeff)
+
 private theorem exists_pderiv_ne_zero_of_totalDegree_pos {σ F : Type*} [Field F] [CharZero F]
     {g : MvPolynomial σ F} (hg : g ≠ 0) (hdeg : 0 < g.totalDegree) :
     ∃ i : σ, pderiv i g ≠ 0 := by
@@ -123,42 +142,14 @@ private theorem exists_pderiv_ne_zero_of_totalDegree_pos {σ F : Type*} [Field F
     have h0 : d.sum (fun _ e => e) = 0 :=
       Finset.sum_eq_zero fun i hi => Nat.eq_zero_of_le_zero (h i hi)
     omega
-  obtain ⟨i, hi_supp, hi_pos⟩ := hex
-  refine ⟨i, fun h0 => ?_⟩
-  let s : σ →₀ ℕ := d - Finsupp.single i 1
-  have hs_add : s + Finsupp.single i 1 = d := by
-    ext j
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-      Finsupp.single_apply]
-    by_cases hij : i = j
-    · subst hij; simp only [↓reduceIte]; omega
-    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
-  have hcoeff := congrArg (fun p : MvPolynomial σ F => p.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
-  have hdg : g.coeff d ≠ 0 := Finsupp.mem_support_iff.1 hd
-  have hnat : ((s i + 1 : ℕ) : F) ≠ 0 := Nat.cast_ne_zero.2 (Nat.succ_ne_zero _)
-  exact mul_ne_zero hdg hnat (by simpa only [Nat.cast_add, Nat.cast_one] using hcoeff)
+  obtain ⟨i, -, hi_pos⟩ := hex
+  exact ⟨i, pderiv_ne_zero_of_mem_support_of_pos hd hi_pos⟩
 
 private theorem eq_rename_some_of_pderiv_none_eq_zero {τ F : Type*} [Field F] [CharZero F]
     {g : MvPolynomial (Option τ) F} (h0 : pderiv none g = 0) :
-    ∃ g' : MvPolynomial τ F, rename some g' = g := by
-  classical
-  refine eq_rename_some_of_forall_none_eq_zero fun d hd => ?_
-  by_contra hne
-  have hpos : 0 < d none := Nat.pos_of_ne_zero hne
-  let s : Option τ →₀ ℕ := d - Finsupp.single none 1
-  have hs_add : s + Finsupp.single none 1 = d := by
-    ext u
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-      Finsupp.single_apply]
-    cases u with
-    | none => simp only [↓reduceIte]; omega
-    | some a => simp only [reduceCtorEq, ↓reduceIte, tsub_zero, add_zero]
-  have hcoeff := congrArg (fun p : MvPolynomial (Option τ) F => p.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
-  have hdg : g.coeff d ≠ 0 := Finsupp.mem_support_iff.1 hd
-  have hnat : ((s none + 1 : ℕ) : F) ≠ 0 := Nat.cast_ne_zero.2 (Nat.succ_ne_zero _)
-  exact mul_ne_zero hdg hnat (by simpa only [Nat.cast_add, Nat.cast_one] using hcoeff)
+    ∃ g' : MvPolynomial τ F, rename some g' = g :=
+  eq_rename_some_of_forall_none_eq_zero fun _ hd =>
+    by_contra fun hne => pderiv_ne_zero_of_mem_support_of_pos hd (Nat.pos_of_ne_zero hne) h0
 
 /-- Over any field `F`, an algebraically independent tuple `f : Fin m → MvPolynomial (Fin n) F`
 extends by a subset `s : Finset (Fin n)` of coordinate variables to an algebraically independent
@@ -259,6 +250,130 @@ theorem exists_max_algIndep_coord_extension {F : Type*} [Field F] {m n : ℕ}
     exact htr
   exact ⟨s, hs, hcard_eq, hnot_ind⟩
 
+/-- Chain-rule differential step: a separable polynomial relation `g(X k, f, X|_s) = 0` places the
+standard basis vector `e_k` in the span of the Jacobian rows and coordinate basis vectors `s` over
+`FractionRing (MvPolynomial (Fin n) F)`. -/
+private theorem single_mem_span_jacobian_sup_of_separable_relation {F : Type*} [Field F] {m n : ℕ}
+    (f : Fin m → MvPolynomial (Fin n) F) (s : Finset (Fin n)) {k : Fin n}
+    {g : MvPolynomial (Option (Fin m ⊕ s)) F}
+    (hga : aeval (Option.elim' (X k : MvPolynomial (Fin n) F)
+      (Sum.elim f fun j : s => (X j.val : MvPolynomial (Fin n) F))) g = 0)
+    (hc_ne : aeval (Option.elim' (X k : MvPolynomial (Fin n) F)
+      (Sum.elim f fun j : s => (X j.val : MvPolynomial (Fin n) F))) (pderiv none g) ≠ 0) :
+    Pi.single (M := fun _ => FractionRing (MvPolynomial (Fin n) F)) k
+        (1 : FractionRing (MvPolynomial (Fin n) F)) ∈
+      Submodule.span (FractionRing (MvPolynomial (Fin n) F))
+          (Set.range ((jacobianMatrix f).map
+            (algebraMap (MvPolynomial (Fin n) F) (FractionRing (MvPolynomial (Fin n) F))))) ⊔
+        Submodule.span (FractionRing (MvPolynomial (Fin n) F))
+          (Set.range fun j : s =>
+            Pi.single (M := fun _ => FractionRing (MvPolynomial (Fin n) F)) j.val
+              (1 : FractionRing (MvPolynomial (Fin n) F))) := by
+  classical
+  let R := MvPolynomial (Fin n) F
+  let K := FractionRing R
+  let algMap : R →+* K := algebraMap R K
+  let J_K : Matrix (Fin m) (Fin n) K := (jacobianMatrix f).map algMap
+  let f_s : Fin m ⊕ s → R := Sum.elim f fun j : s => X j.val
+  let h : Option (Fin m ⊕ s) → R := Option.elim' (X k) f_s
+  have hchain (l : Fin n) :
+      aeval h (pderiv none g) * (if k = l then (1 : R) else 0) +
+        ∑ i : Fin m, aeval h (pderiv (some (Sum.inl i)) g) * jacobianMatrix f i l +
+        ∑ j : s, aeval h (pderiv (some (Sum.inr j)) g) * (if j.val = l then (1 : R) else 0) =
+          0 := by
+    have hcr := pderiv_aeval h g l
+    rw [hga, map_zero, Fintype.sum_option, Fintype.sum_sum_type] at hcr
+    have hnone_term : pderiv l (h none) = if k = l then (1 : R) else 0 := by
+      simp only [h, Option.elim'_none, pderiv_X, Pi.single_apply]
+    have hright_term (j : s) : pderiv l (h (some (Sum.inr j))) =
+        if j.val = l then (1 : R) else 0 := by
+      simp only [h, Option.elim'_some, f_s, Sum.elim_inr, pderiv_X, Pi.single_apply, eq_comm]
+    have hleft_term (i : Fin m) : pderiv l (h (some (Sum.inl i))) = jacobianMatrix f i l := rfl
+    simp only [hnone_term, hleft_term, hright_term] at hcr
+    rw [← add_assoc] at hcr
+    exact hcr.symm
+  let cK : K := algMap (aeval h (pderiv none g))
+  have hcK_ne : cK ≠ 0 := (map_ne_zero_iff algMap (IsFractionRing.injective R K)).2 hc_ne
+  let vJ : Fin n → K := ∑ i : Fin m,
+    (-(algMap (aeval h (pderiv (some (Sum.inl i)) g)) * cK⁻¹)) • J_K i
+  let vS : Fin n → K := ∑ j : s,
+    (-(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * cK⁻¹)) •
+      Pi.single (M := fun _ => K) j.val (1 : K)
+  have hvJ : vJ ∈ Submodule.span K (Set.range J_K) := Submodule.sum_mem _ fun i _ =>
+    Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
+  have hvS : vS ∈ Submodule.span K
+      (Set.range fun j : s => Pi.single (M := fun _ => K) j.val (1 : K)) :=
+    Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
+  have heq : Pi.single (M := fun _ => K) k (1 : K) = vJ + vS := by
+    funext l
+    have hcl := congrArg algMap (hchain l)
+    simp only [map_zero, map_add, map_sum, map_mul, apply_ite algMap, map_one] at hcl
+    have hmul : cK * (Pi.single (M := fun _ => K) k (1 : K) l - (vJ + vS) l) = 0 := by
+      simp only [Pi.add_apply, vJ, vS, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
+        Pi.single_apply, mul_ite, mul_one, mul_zero, J_K, Matrix.map_apply]
+      have h1 : cK * ∑ i : Fin m,
+          -(algMap (aeval h (pderiv (some (Sum.inl i)) g)) * cK⁻¹) *
+            algMap (jacobianMatrix f i l) =
+          -(∑ i : Fin m, algMap (aeval h (pderiv (some (Sum.inl i)) g)) *
+            algMap (jacobianMatrix f i l)) := by
+        rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        calc cK * (-(algMap (aeval h (pderiv (some (Sum.inl i)) g)) * cK⁻¹) *
+              algMap (jacobianMatrix f i l))
+            = -(algMap (aeval h (pderiv (some (Sum.inl i)) g)) *
+                algMap (jacobianMatrix f i l) * (cK * cK⁻¹)) := by ring
+          _ = _ := by rw [mul_inv_cancel₀ hcK_ne, mul_one]
+      have h2 : cK * ∑ j : s,
+          (if l = j.val then -(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * cK⁻¹) else 0) =
+          -(∑ j : s, algMap (aeval h (pderiv (some (Sum.inr j)) g)) *
+            (if j.val = l then (1 : K) else 0)) := by
+        rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        by_cases hlj : l = j.val
+        · subst hlj
+          simp only [↓reduceIte, mul_one]
+          calc cK * -(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * cK⁻¹)
+              = -(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * (cK * cK⁻¹)) := by ring
+            _ = _ := by rw [mul_inv_cancel₀ hcK_ne, mul_one]
+        · rw [ite_eq_right hlj, ite_eq_right (Ne.symm hlj), mul_zero, mul_zero, neg_zero]
+      have h3 : cK * (if l = k then (1 : K) else 0) = cK * (if k = l then (1 : K) else 0) := by
+        simp only [eq_comm (a := l) (b := k)]
+      rw [mul_sub, mul_add, h1, h2, h3, sub_eq_add_neg, neg_add, neg_neg, neg_neg, ← add_assoc]
+      simpa only [cK, mul_ite, mul_one, mul_zero] using hcl
+    exact sub_eq_zero.1 ((mul_eq_zero.1 hmul).resolve_left hcK_ne)
+  exact heq ▸ Submodule.add_mem_sup hvJ hvS
+
+/-- A matrix `M : Matrix (Fin m) (Fin n) R` over an integral domain whose image over
+`FractionRing R` has full row rank `m` admits a nonvanishing `m × m` minor. -/
+private theorem exists_submatrix_det_ne_zero_of_rank_eq {R : Type*} [CommRing R] [IsDomain R]
+    {m n : ℕ} (M : Matrix (Fin m) (Fin n) R)
+    (hrank : (M.map (algebraMap R (FractionRing R))).rank = m) :
+    ∃ ι : Fin m ↪ Fin n, (M.submatrix id ι).det ≠ 0 := by
+  let K := FractionRing R
+  let algMap : R →+* K := algebraMap R K
+  let M_K : Matrix (Fin m) (Fin n) K := M.map algMap
+  obtain ⟨r, c, hr_inj, hc_inj, hdet⟩ := Matrix.exists_submatrix_det_ne_zero M_K
+  let e : Fin m ≃ Fin M_K.rank := finCongr hrank.symm
+  have hre_inj : Function.Injective (r ∘ e) := hr_inj.comp e.injective
+  let σ : Equiv.Perm (Fin m) :=
+    Equiv.ofBijective (r ∘ e) (Finite.injective_iff_bijective.1 hre_inj)
+  let ι : Fin m ↪ Fin n := ⟨c ∘ e ∘ σ.symm, hc_inj.comp (e.injective.comp σ.symm.injective)⟩
+  refine ⟨ι, fun hdet0 => hdet ?_⟩
+  have hmap_det : (M_K.submatrix id ι).det = 0 := by
+    change (algMap.mapMatrix (M.submatrix id ι)).det = 0
+    rw [← RingHom.map_det, hdet0, map_zero]
+  have hsub_eq : (M_K.submatrix r c).submatrix e e = (M_K.submatrix id ι).submatrix σ σ := by
+    ext i j
+    simp only [Matrix.submatrix_apply, id_eq]
+    have h1 : σ i = r (e i) := rfl
+    have h2 : ι (σ j) = c (e j) := by
+      change c (e (σ.symm (σ j))) = c (e j)
+      rw [Equiv.symm_apply_apply]
+    rw [h1, h2]
+  have h1 := congrArg Matrix.det hsub_eq
+  rw [Matrix.det_submatrix_equiv_self e, Matrix.det_submatrix_equiv_self σ, hmap_det] at h1
+  exact h1
+
 /-- **Characteristic-free Jacobian minor extraction from separable coordinate relations:**
 if `s : Finset (Fin n)` satisfies `m + s.card ≤ n` and every coordinate `X k` (`k ∉ s`) satisfies
 a polynomial relation `g(X k, f, X|_s) = 0` with nonvanishing partial derivative
@@ -275,8 +390,7 @@ theorem exists_jacobian_minor_ne_zero_of_separable_relations {F : Type*} [Field 
   classical
   let R := MvPolynomial (Fin n) F
   let K := FractionRing R
-  let algMap : R →+* K := algebraMap R K
-  let J_K : Matrix (Fin m) (Fin n) K := (jacobianMatrix f).map algMap
+  let J_K : Matrix (Fin m) (Fin n) K := (jacobianMatrix f).map (algebraMap R K)
   let W_J : Submodule K (Fin n → K) := Submodule.span K (Set.range J_K)
   let W_s : Submodule K (Fin n → K) :=
     Submodule.span K (Set.range fun j : s => Pi.single (M := fun _ => K) j.val (1 : K))
@@ -284,90 +398,8 @@ theorem exists_jacobian_minor_ne_zero_of_separable_relations {F : Type*} [Field 
     intro k
     by_cases hks : k ∈ s
     · exact Submodule.mem_sup_right (Submodule.subset_span ⟨⟨k, hks⟩, rfl⟩)
-    · let f_s : Fin m ⊕ s → R := Sum.elim f fun j : s => X j.val
-      let h : Option (Fin m ⊕ s) → R := Option.elim' (X k) f_s
-      obtain ⟨g, hga, hc_ne⟩ := hrel k hks
-      have hchain : ∀ l : Fin n,
-          aeval h (pderiv none g) * (if k = l then (1 : R) else 0) +
-            ∑ i : Fin m, aeval h (pderiv (some (Sum.inl i)) g) * jacobianMatrix f i l +
-            ∑ j : s, aeval h (pderiv (some (Sum.inr j)) g) * (if j.val = l then (1 : R) else 0) =
-            0 := by
-        intro l
-        have hcr := pderiv_aeval h g l
-        rw [hga, map_zero] at hcr
-        rw [Fintype.sum_option, Fintype.sum_sum_type] at hcr
-        have hnone_term : pderiv l (h none) = if k = l then (1 : R) else 0 := by
-          simp only [h, Option.elim'_none, pderiv_X, Pi.single_apply]
-        have hright_term (j : s) : pderiv l (h (some (Sum.inr j))) =
-            if j.val = l then (1 : R) else 0 := by
-          simp only [h, Option.elim'_some, f_s, Sum.elim_inr, pderiv_X, Pi.single_apply, eq_comm]
-        have hleft_term (i : Fin m) : pderiv l (h (some (Sum.inl i))) = jacobianMatrix f i l :=
-          rfl
-        simp only [hnone_term, hleft_term, hright_term] at hcr
-        rw [← add_assoc] at hcr
-        exact hcr.symm
-      let cK : K := algMap (aeval h (pderiv none g))
-      have hcK_ne : cK ≠ 0 :=
-        (map_ne_zero_iff algMap (IsFractionRing.injective R K)).2 hc_ne
-      let vJ : Fin n → K := ∑ i : Fin m,
-        (-(algMap (aeval h (pderiv (some (Sum.inl i)) g)) * cK⁻¹)) • J_K i
-      let vS : Fin n → K := ∑ j : s,
-        (-(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * cK⁻¹)) •
-          Pi.single (M := fun _ => K) j.val (1 : K)
-      have hvJ : vJ ∈ W_J := Submodule.sum_mem _ fun i _ =>
-        Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
-      have hvS : vS ∈ W_s := Submodule.sum_mem _ fun j _ =>
-        Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)
-      have heq : Pi.single (M := fun _ => K) k (1 : K) = vJ + vS := by
-        funext l
-        have hcl := congrArg algMap (hchain l)
-        simp only [map_zero, map_add, map_sum, map_mul, apply_ite algMap, map_one] at hcl
-        have hmul : cK * (Pi.single (M := fun _ => K) k (1 : K) l - (vJ + vS) l) = 0 := by
-          simp only [Pi.add_apply, vJ, vS, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-            Pi.single_apply, mul_ite, mul_one, mul_zero, J_K, Matrix.map_apply]
-          have h1 : cK * ∑ i : Fin m,
-              -(algMap (aeval h (pderiv (some (Sum.inl i)) g)) * cK⁻¹) *
-                algMap (jacobianMatrix f i l) =
-              -(∑ i : Fin m, algMap (aeval h (pderiv (some (Sum.inl i)) g)) *
-                algMap (jacobianMatrix f i l)) := by
-            rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-            refine Finset.sum_congr rfl fun i _ => ?_
-            have : cK * (-(algMap (aeval h (pderiv (some (Sum.inl i)) g)) * cK⁻¹) *
-                algMap (jacobianMatrix f i l)) =
-                -(algMap (aeval h (pderiv (some (Sum.inl i)) g)) *
-                  algMap (jacobianMatrix f i l) * (cK * cK⁻¹)) := by ring
-            rw [this, mul_inv_cancel₀ hcK_ne, mul_one]
-          have h2 : cK * ∑ j : s,
-              (if l = j.val then -(algMap (aeval h (pderiv (some (Sum.inr j)) g)) *
-                  cK⁻¹) else 0) =
-              -(∑ j : s, algMap (aeval h (pderiv (some (Sum.inr j)) g)) *
-                (if j.val = l then (1 : K) else 0)) := by
-            rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-            refine Finset.sum_congr rfl fun j _ => ?_
-            by_cases hlj : l = j.val
-            · subst hlj
-              simp only [↓reduceIte, mul_one]
-              have : cK * -(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * cK⁻¹) =
-                  -(algMap (aeval h (pderiv (some (Sum.inr j)) g)) * (cK * cK⁻¹)) := by ring
-              rw [this, mul_inv_cancel₀ hcK_ne, mul_one]
-            · rw [ite_eq_right hlj, ite_eq_right (Ne.symm hlj), mul_zero, mul_zero, neg_zero]
-          have h3 : cK * (if l = k then (1 : K) else 0) =
-              cK * (if k = l then (1 : K) else 0) := by
-            by_cases hlk : l = k
-            · subst hlk; simp
-            · rw [ite_eq_right hlk, ite_eq_right (Ne.symm hlk)]
-          rw [mul_sub, mul_add, h1, h2, h3]
-          have hcl' : cK * (if k = l then (1 : K) else 0) +
-              ∑ i : Fin m, algMap (aeval h (pderiv (some (Sum.inl i)) g)) *
-                algMap (jacobianMatrix f i l) +
-              ∑ j : s, algMap (aeval h (pderiv (some (Sum.inr j)) g)) *
-                (if j.val = l then (1 : K) else 0) = 0 := by
-            simpa only [cK, mul_ite, mul_one, mul_zero] using hcl
-          rw [sub_eq_add_neg, neg_add, neg_neg, neg_neg, ← add_assoc]
-          exact hcl'
-        exact sub_eq_zero.1 ((mul_eq_zero.1 hmul).resolve_left hcK_ne)
-      rw [heq]
-      exact Submodule.add_mem_sup hvJ hvS
+    · obtain ⟨g, hga, hc_ne⟩ := hrel k hks
+      exact single_mem_span_jacobian_sup_of_separable_relation f s hga hc_ne
   have htop : W_J ⊔ W_s = ⊤ := by
     rw [eq_top_iff]
     intro v _
@@ -400,29 +432,7 @@ theorem exists_jacobian_minor_ne_zero_of_separable_relations {F : Type*} [Field 
   have hrank_ge : m ≤ J_K.rank := by omega
   have hrank_le : J_K.rank ≤ m := by
     simpa only [Fintype.card_fin] using J_K.rank_le_height
-  have hrank : J_K.rank = m := le_antisymm hrank_le hrank_ge
-  obtain ⟨r, c, hr_inj, hc_inj, hdet⟩ := Matrix.exists_submatrix_det_ne_zero J_K
-  let e : Fin m ≃ Fin J_K.rank := finCongr hrank.symm
-  have hre_inj : Function.Injective (r ∘ e) := hr_inj.comp e.injective
-  let σ : Equiv.Perm (Fin m) :=
-    Equiv.ofBijective (r ∘ e) (Finite.injective_iff_bijective.1 hre_inj)
-  let ι : Fin m ↪ Fin n := ⟨c ∘ e ∘ σ.symm, hc_inj.comp (e.injective.comp σ.symm.injective)⟩
-  refine ⟨ι, fun hdet0 => hdet ?_⟩
-  have hmap_det : (J_K.submatrix id ι).det = 0 := by
-    change (algMap.mapMatrix ((jacobianMatrix f).submatrix id ι)).det = 0
-    rw [← RingHom.map_det, hdet0, map_zero]
-  have hsub_eq : (J_K.submatrix r c).submatrix e e =
-      (J_K.submatrix id ι).submatrix σ σ := by
-    ext i j
-    simp only [Matrix.submatrix_apply, id_eq]
-    have h1 : σ i = r (e i) := rfl
-    have h2 : ι (σ j) = c (e j) := by
-      change c (e (σ.symm (σ j))) = c (e j)
-      rw [Equiv.symm_apply_apply]
-    rw [h1, h2]
-  have h1 := congrArg Matrix.det hsub_eq
-  rw [Matrix.det_submatrix_equiv_self e, Matrix.det_submatrix_equiv_self σ, hmap_det] at h1
-  exact h1
+  exact exists_submatrix_det_ne_zero_of_rank_eq (jacobianMatrix f) (le_antisymm hrank_le hrank_ge)
 
 /-- If `jacobianMatrix f` has a nonvanishing `m × m` minor over a field `F` (arbitrary
 characteristic) and `aeval f g = 0`, then `aeval f (pderiv i g) = 0` for every `i : Fin m`. -/

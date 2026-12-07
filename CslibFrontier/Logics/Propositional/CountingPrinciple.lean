@@ -99,38 +99,22 @@ theorem countEdgeOfNe_comm {m : ℕ} {u v : Fin m} (h : u ≠ v) :
 theorem countEdgeOfNe_eq_iff {m : ℕ} {u₁ v₁ u₂ v₂ : Fin m} (h₁ : u₁ ≠ v₁) (h₂ : u₂ ≠ v₂) :
     countEdgeOfNe u₁ v₁ h₁ = countEdgeOfNe u₂ v₂ h₂ ↔
       (u₁ = u₂ ∧ v₁ = v₂) ∨ (u₁ = v₂ ∧ v₁ = u₂) := by
-  unfold countEdgeOfNe
+  have hlt_iff : ∀ {a₁ b₁ a₂ b₂ : Fin m} (ha : a₁ < b₁) (hb : a₂ < b₂),
+      countEdgeOfNe a₁ b₁ ha.ne = countEdgeOfNe a₂ b₂ hb.ne ↔
+        (a₁ = a₂ ∧ b₁ = b₂) ∨ (a₁ = b₂ ∧ b₁ = a₂) := by
+    intro a₁ b₁ a₂ b₂ ha hb
+    simp only [countEdgeOfNe, ha, hb, ↓reduceDIte, Subtype.mk.injEq, Prod.mk.injEq]
+    refine ⟨Or.inl, fun h => h.elim id ?_⟩
+    rintro ⟨rfl, rfl⟩
+    exact absurd hb (not_lt.mpr ha.le)
   rcases lt_or_gt_of_ne h₁ with h1 | h1 <;> rcases lt_or_gt_of_ne h₂ with h2 | h2
-  · have hn1 : ¬ v₁ < u₁ := not_lt.mpr h1.le
-    have hn2 : ¬ v₂ < u₂ := not_lt.mpr h2.le
-    simp only [h1, h2, ↓reduceDIte, Subtype.mk.injEq, Prod.mk.injEq]
-    constructor
-    · exact Or.inl
-    · rintro (h | ⟨rfl, rfl⟩)
-      · exact h
-      · exact absurd h2 hn1
-  · have hn2 : ¬ u₂ < v₂ := not_lt.mpr h2.le
-    simp only [h1, hn2, ↓reduceDIte, Subtype.mk.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, rfl⟩; exact Or.inr ⟨rfl, rfl⟩
-    · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-      · exact absurd h1 hn2
-      · exact ⟨rfl, rfl⟩
-  · have hn1 : ¬ u₁ < v₁ := not_lt.mpr h1.le
-    simp only [hn1, h2, ↓reduceDIte, Subtype.mk.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, rfl⟩; exact Or.inr ⟨rfl, rfl⟩
-    · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-      · exact absurd h2 hn1
-      · exact ⟨rfl, rfl⟩
-  · have hn1 : ¬ u₁ < v₁ := not_lt.mpr h1.le
-    have hn2 : ¬ u₂ < v₂ := not_lt.mpr h2.le
-    simp only [hn1, hn2, ↓reduceDIte, Subtype.mk.injEq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, rfl⟩; exact Or.inl ⟨rfl, rfl⟩
-    · rintro (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩)
-      · exact ⟨rfl, rfl⟩
-      · exact absurd h2 (not_lt.mpr h1.le)
+  · exact hlt_iff h1 h2
+  · rw [countEdgeOfNe_comm h₂, hlt_iff h1 h2]
+    exact or_comm
+  · rw [countEdgeOfNe_comm h₁, hlt_iff h1 h2]
+    tauto
+  · rw [countEdgeOfNe_comm h₁, countEdgeOfNe_comm h₂, hlt_iff h1 h2]
+    tauto
 
 /-- `countEdgeOfNe u v h` equals an edge `e` iff `{u, v} = {e.fst, e.snd}`. -/
 theorem countEdgeOfNe_eq_edge_iff {m : ℕ} {u v : Fin m} (h : u ≠ v) (e : CountEdge m) :

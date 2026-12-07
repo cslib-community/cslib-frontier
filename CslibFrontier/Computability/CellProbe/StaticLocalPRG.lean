@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Pi
@@ -807,7 +808,7 @@ theorem polyEvalModP_isKSurjective {p K N : ℕ} [Fact p.Prime] (hN : N ≤ p) :
   · refine ⟨fun _ => 0, fun q => ?_⟩
     exact absurd ⟨q.val, q.property⟩ hJne
 
-/-! ### Part 6: Classical Siegel-style cell-sampling space lower bound -/
+/-! ### Part 5: Classical Siegel-style cell-sampling space lower bound -/
 
 /-- Set of queries in `Fin N` whose `t` probed cells all fall inside cell subset `C ⊆ Fin S`. -/
 @[expose] def resolvedQueries {D A : Type} {N S w t : ℕ}
@@ -1043,7 +1044,7 @@ theorem staticScheme_adaptive_cell_sampling_lb {D : Type} {N S w t K r : ℕ}
     exact h1.trans (hsol d q)
   exact siegel_cell_sampling_pow_lb hf P' hsol' hTr hrS hrw
 
-/-! ### Part 7: Unconditional `t = 2, w = 1` quadratic-break static cell-probe lower bound -/
+/-! ### Part 6: Unconditional `t = 2, w = 1` quadratic-break static cell-probe lower bound -/
 
 section TwoProbeQuadraticBreak
 
@@ -1111,14 +1112,9 @@ private theorem exists_minDegree_ge_three
       let V₁ := V.erase v
       let E₁ := E.filter fun q => v ∉ edgeEnds P q
       have hcardV₁ : V₁.card < n := by
-        rw [← hcard]
-        exact Finset.card_erase_lt_of_mem hvV
-      have hcardV₁_eq : V₁.card + 1 = V.card := Finset.card_erase_add_one hvV
-      have hEsplit : E₁.card + cellDeg P E v = E.card := by
-        dsimp only [E₁, cellDeg]
-        have h := Finset.card_filter_add_card_filter_not (s := E) (p := fun q => v ∈ edgeEnds P q)
-        omega
-      have hdense₁ : 2 * V₁.card < E₁.card := by omega
+        finset_card
+      have hdense₁ : 2 * V₁.card < E₁.card := by
+        finset_card [cellDeg]
       have hV₁ : ∀ q ∈ E₁, edgeEnds P q ⊆ V₁ := by
         intro q hq x hx
         rw [Finset.mem_filter] at hq
@@ -1237,6 +1233,229 @@ private theorem sum_deg_eq_two_induced_add_boundary
   rw [Finset.sum_congr rfl hpt, Finset.sum_add_distrib]
   simp [inducedEdges, boundaryEdges, Finset.sum_ite, Finset.sum_const, mul_comm]
 
+/-- Every non-root vertex in `bfsBall P E' v₀ r` has a strict-layer parent edge and parent vertex
+in an earlier BFS ball. -/
+private theorem exists_bfs_parent
+    (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
+    (E' : Finset (Fin N)) (v₀ : Fin S)
+    (hnoLoop : ∀ q ∈ E', P.cells q ⟨0, by decide⟩ ≠ P.cells q ⟨1, by decide⟩)
+    (r : ℕ) {u : Fin S} (hu : u ∈ bfsBall P E' v₀ r) (hne : u ≠ v₀) :
+    ∃ d < r, u ∈ bfsBall P E' v₀ (d + 1) ∧ u ∉ bfsBall P E' v₀ d ∧
+      ∃ q ∈ E', ∃ w ∈ bfsBall P E' v₀ d, edgeEnds P q = {u, w} := by
+  classical
+  let B := bfsBall P E' v₀
+  have hex : ∃ k, u ∈ B k := ⟨r, hu⟩
+  let d₁ := Nat.find hex
+  have hd₁_mem : u ∈ B d₁ := Nat.find_spec hex
+  have hd₁_le : d₁ ≤ r := Nat.find_min' hex hu
+  have hd₁_pos : 0 < d₁ := by
+    by_contra h0
+    have hd0 : d₁ = 0 := by omega
+    rw [hd0] at hd₁_mem
+    exact hne (Finset.mem_singleton.mp hd₁_mem)
+  set d := d₁ - 1
+  have hd_succ : d + 1 = d₁ := by omega
+  have hu_not : u ∉ B d := Nat.find_min hex (by omega)
+  rw [← hd_succ] at hd₁_mem
+  have hmem_new :
+      u ∈ (E'.filter fun q => (edgeEnds P q ∩ B d).Nonempty).biUnion (edgeEnds P) := by
+    rcases Finset.mem_union.mp hd₁_mem with h | h
+    · exact absurd h hu_not
+    · exact h
+  obtain ⟨q, hqfilt, huq⟩ := Finset.mem_biUnion.mp hmem_new
+  rw [Finset.mem_filter] at hqfilt
+  obtain ⟨hqE, w, hwinter⟩ := hqfilt
+  rw [Finset.mem_inter] at hwinter
+  have hne_uw : u ≠ w := fun h => hu_not (h ▸ hwinter.2)
+  have hends : edgeEnds P q = {u, w} := by
+    have hqcard : (edgeEnds P q).card = 2 := Finset.card_pair (hnoLoop q hqE)
+    have hsub : ({u, w} : Finset (Fin S)) ⊆ edgeEnds P q := by
+      intro z hz
+      rcases Finset.mem_insert.mp hz with rfl | hz'
+      · exact huq
+      · rw [Finset.mem_singleton.mp hz']
+        exact hwinter.1
+    exact (Finset.eq_of_subset_of_card_le hsub (by rw [hqcard, Finset.card_pair hne_uw])).symm
+  exact ⟨d, by omega, hd₁_mem, hu_not, q, hqE, w, hwinter.2, hends⟩
+
+/-- Bundled parent-layer, parent-edge, and parent-vertex assignment for a radius-`r` BFS ball. -/
+private structure BfsParentTree
+    (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
+    (E' : Finset (Fin N)) (v₀ : Fin S) (r : ℕ) where
+  layer : Fin S → ℕ
+  pEdge : Fin S → Fin N
+  pVert : Fin S → Fin S
+  spec : ∀ u, u ∈ bfsBall P E' v₀ r → u ≠ v₀ →
+    layer u < r ∧ u ∈ bfsBall P E' v₀ (layer u + 1) ∧ u ∉ bfsBall P E' v₀ (layer u) ∧
+    pEdge u ∈ E' ∧ pVert u ∈ bfsBall P E' v₀ (layer u) ∧ edgeEnds P (pEdge u) = {u, pVert u}
+
+private theorem BfsParentTree.pEdge_injOn
+    {P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2}
+    {E' : Finset (Fin N)} {v₀ : Fin S} {r : ℕ}
+    (pt : BfsParentTree P E' v₀ r) :
+    Set.InjOn pt.pEdge ((bfsBall P E' v₀ r).erase v₀ : Set (Fin S)) := by
+  intro u₁ hu₁ u₂ hu₂ heq
+  rw [Finset.mem_coe, Finset.mem_erase] at hu₁ hu₂
+  obtain ⟨_, hu₁_in, hu₁_out, _, hw₁, hends₁⟩ := pt.spec u₁ hu₁.2 hu₁.1
+  obtain ⟨_, hu₂_in, hu₂_out, _, hw₂, hends₂⟩ := pt.spec u₂ hu₂.2 hu₂.1
+  have hsets : ({u₁, pt.pVert u₁} : Finset (Fin S)) = {u₂, pt.pVert u₂} := by
+    rw [← hends₁, ← hends₂, heq]
+  have hlt_contra : ∀ {a b : Fin S},
+      pt.layer a < pt.layer b →
+      a ∈ bfsBall P E' v₀ (pt.layer a + 1) →
+      pt.pVert a ∈ bfsBall P E' v₀ (pt.layer a) →
+      b ∉ bfsBall P E' v₀ (pt.layer b) →
+      ({a, pt.pVert a} : Finset (Fin S)) = {b, pt.pVert b} → False := by
+    intro a b hlt ha_in hpa hb_out hset
+    have hb_mem : b ∈ ({a, pt.pVert a} : Finset (Fin S)) := hset ▸ Finset.mem_insert_self _ _
+    rcases Finset.mem_insert.mp hb_mem with rfl | hb2
+    · exact hb_out (bfsBall_mono P E' v₀ hlt ha_in)
+    · have hb_eq : b = pt.pVert a := Finset.mem_singleton.mp hb2
+      exact hb_out (hb_eq ▸ bfsBall_mono P E' v₀ (le_of_lt hlt) hpa)
+  rcases lt_trichotomy (pt.layer u₁) (pt.layer u₂) with hlt | hleq | hgt
+  · exact absurd hsets (fun h => hlt_contra hlt hu₁_in hw₁ hu₂_out h)
+  · have hu₁_mem : u₁ ∈ ({u₂, pt.pVert u₂} : Finset (Fin S)) :=
+      hsets.symm ▸ Finset.mem_insert_self _ _
+    rcases Finset.mem_insert.mp hu₁_mem with rfl | h1
+    · rfl
+    · rw [hleq, Finset.mem_singleton.mp h1] at hu₁_out
+      exact absurd hw₂ hu₁_out
+  · exact absurd hsets.symm (fun h => hlt_contra hgt hu₂_in hw₂ hu₁_out h)
+
+/-- Non-root vertices visited by climbing `k` parent steps from `u` toward `v₀`. -/
+private def BfsParentTree.climb
+    {P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2}
+    {E' : Finset (Fin N)} {v₀ : Fin S} {r : ℕ}
+    (pt : BfsParentTree P E' v₀ r) : ℕ → Fin S → Finset (Fin S)
+  | 0, _ => ∅
+  | k + 1, u => if u = v₀ then ∅ else insert u (pt.climb k (pt.pVert u))
+
+private theorem BfsParentTree.climb_spec
+    {P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2}
+    {E' : Finset (Fin N)} {v₀ : Fin S} {r : ℕ}
+    (pt : BfsParentTree P E' v₀ r) :
+    ∀ k u, u ∈ bfsBall P E' v₀ k → k ≤ r →
+      (pt.climb k u).card ≤ k ∧
+      pt.climb k u ⊆ (bfsBall P E' v₀ r).erase v₀ ∧
+      (u ≠ v₀ → u ∈ pt.climb k u) ∧
+      (∀ x ∈ pt.climb k u, pt.pVert x = v₀ ∨ pt.pVert x ∈ pt.climb k u) := by
+  intro k
+  induction k with
+  | zero =>
+    intro u hu _
+    have huv : u = v₀ := Finset.mem_singleton.mp hu
+    exact ⟨by simp [climb], by simp [climb], fun h => absurd huv h,
+      fun _ hx => by simp [climb] at hx⟩
+  | succ k ih =>
+    intro u hu hk
+    by_cases huv : u = v₀
+    · exact ⟨by simp [climb, huv], by simp [climb, huv], fun h => absurd huv h,
+        fun _ hx => by simp [climb, huv] at hx⟩
+    · have huBr : u ∈ bfsBall P E' v₀ r := bfsBall_mono P E' v₀ hk hu
+      obtain ⟨_, _, hu_out, _, hw, _⟩ := pt.spec u huBr huv
+      have hlk : pt.layer u ≤ k := by
+        by_contra hgt
+        push Not at hgt
+        exact hu_out (bfsBall_mono P E' v₀ hgt hu)
+      have hwBk : pt.pVert u ∈ bfsBall P E' v₀ k := bfsBall_mono P E' v₀ hlk hw
+      obtain ⟨hcard_c, hsub_c, hmem_c, hclosed_c⟩ := ih (pt.pVert u) hwBk (by omega)
+      have hdef : pt.climb (k + 1) u = insert u (pt.climb k (pt.pVert u)) := by
+        simp [climb, huv]
+      rw [hdef]
+      refine ⟨(Finset.card_insert_le _ _).trans (by omega),
+        Finset.insert_subset (Finset.mem_erase.mpr ⟨huv, huBr⟩) hsub_c,
+        fun _ => Finset.mem_insert_self _ _, fun x hx => ?_⟩
+      rcases Finset.mem_insert.mp hx with hxu | hx'
+      · rw [hxu]
+        by_cases hpv : pt.pVert u = v₀
+        · exact Or.inl hpv
+        · exact Or.inr (Finset.mem_insert_of_mem (hmem_c hpv))
+      · rcases hclosed_c x hx' with h0 | h1
+        · exact Or.inl h0
+        · exact Or.inr (Finset.mem_insert_of_mem h1)
+
+private theorem card_union_four_le {α : Type*} [DecidableEq α] (A B C D : Finset α) :
+    (A ∪ B ∪ C ∪ D).card ≤ A.card + B.card + C.card + D.card := by
+  finset_card
+
+/-- Two distinct non-tree edges inside `bfsBall P E' v₀ r` together with the four root-paths of
+their endpoints form a bicycle `J` of size `≤ 4 * r + 2` covering strictly fewer than `|J|`
+cells. -/
+private theorem BfsParentTree.exists_bicycle_of_two_nonTree
+    {P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2}
+    {E' : Finset (Fin N)} {v₀ : Fin S} {r : ℕ}
+    (pt : BfsParentTree P E' v₀ r)
+    {q₁ q₂ : Fin N} (hq₁ : q₁ ∈ inducedEdges P E' (bfsBall P E' v₀ r))
+    (hq₂ : q₂ ∈ inducedEdges P E' (bfsBall P E' v₀ r))
+    (hne : q₁ ≠ q₂)
+    (hq₁T : q₁ ∉ ((bfsBall P E' v₀ r).erase v₀).image pt.pEdge)
+    (hq₂T : q₂ ∉ ((bfsBall P E' v₀ r).erase v₀).image pt.pEdge) :
+    ∃ J : Finset (Fin N), J.card ≤ 4 * r + 2 ∧ (J.biUnion (edgeEnds P)).card < J.card := by
+  classical
+  let B := bfsBall P E' v₀
+  have hq₁sub : edgeEnds P q₁ ⊆ B r := (Finset.mem_filter.mp hq₁).2
+  have hq₂sub : edgeEnds P q₂ ⊆ B r := (Finset.mem_filter.mp hq₂).2
+  let a₁ := P.cells q₁ ⟨0, by decide⟩
+  let b₁ := P.cells q₁ ⟨1, by decide⟩
+  let a₂ := P.cells q₂ ⟨0, by decide⟩
+  let b₂ := P.cells q₂ ⟨1, by decide⟩
+  obtain ⟨hca₁, hsa₁, hma₁, hcla₁⟩ := pt.climb_spec r a₁ (hq₁sub (by simp [edgeEnds, a₁])) le_rfl
+  obtain ⟨hcb₁, hsb₁, hmb₁, hclb₁⟩ := pt.climb_spec r b₁ (hq₁sub (by simp [edgeEnds, b₁])) le_rfl
+  obtain ⟨hca₂, hsa₂, hma₂, hcla₂⟩ := pt.climb_spec r a₂ (hq₂sub (by simp [edgeEnds, a₂])) le_rfl
+  obtain ⟨hcb₂, hsb₂, hmb₂, hclb₂⟩ := pt.climb_spec r b₂ (hq₂sub (by simp [edgeEnds, b₂])) le_rfl
+  let W₀ := pt.climb r a₁ ∪ pt.climb r b₁ ∪ pt.climb r a₂ ∪ pt.climb r b₂
+  have hW₀_card : W₀.card ≤ 4 * r :=
+    (card_union_four_le _ _ _ _).trans (by omega)
+  have hW₀_sub : W₀ ⊆ (B r).erase v₀ :=
+    Finset.union_subset (Finset.union_subset (Finset.union_subset hsa₁ hsb₁) hsa₂) hsb₂
+  let TW := W₀.image pt.pEdge
+  have hTW_sub : TW ⊆ ((B r).erase v₀).image pt.pEdge := Finset.image_subset_image hW₀_sub
+  have hTW_card : TW.card = W₀.card :=
+    Finset.card_image_of_injOn (pt.pEdge_injOn.mono (by exact_mod_cast hW₀_sub))
+  let J := insert q₁ (insert q₂ TW)
+  have hq₁TW : q₁ ∉ TW := fun h => hq₁T (hTW_sub h)
+  have hq₂TW : q₂ ∉ TW := fun h => hq₂T (hTW_sub h)
+  have hJcard : J.card = W₀.card + 2 := by
+    rw [Finset.card_insert_of_notMem (by simp [hne, hq₁TW]),
+      Finset.card_insert_of_notMem hq₂TW, hTW_card]
+  let W := insert v₀ W₀
+  have hv₀_not : v₀ ∉ W₀ := fun h => (Finset.mem_erase.mp (hW₀_sub h)).1 rfl
+  have hWcard : W.card = W₀.card + 1 := Finset.card_insert_of_notMem hv₀_not
+  have hmemW_of_climb : ∀ {u : Fin S} {c : Finset (Fin S)},
+      c ⊆ W₀ → (u ≠ v₀ → u ∈ c) → u ∈ W := fun {u c} hc hu => by
+    by_cases h0 : u = v₀
+    · exact h0 ▸ Finset.mem_insert_self _ _
+    · exact Finset.mem_insert_of_mem (hc (hu h0))
+  have hUsub : J.biUnion (edgeEnds P) ⊆ W := by
+    intro z hz
+    obtain ⟨q, hqJ, hzq⟩ := Finset.mem_biUnion.mp hz
+    rcases Finset.mem_insert.mp hqJ with rfl | hqJ'
+    · simp only [edgeEnds, Finset.mem_insert, Finset.mem_singleton] at hzq
+      rcases hzq with rfl | rfl
+      · exact hmemW_of_climb (by intro x hx; simp [W₀, hx]) hma₁
+      · exact hmemW_of_climb (by intro x hx; simp [W₀, hx]) hmb₁
+    · rcases Finset.mem_insert.mp hqJ' with rfl | hqTW
+      · simp only [edgeEnds, Finset.mem_insert, Finset.mem_singleton] at hzq
+        rcases hzq with rfl | rfl
+        · exact hmemW_of_climb (by intro x hx; simp [W₀, hx]) hma₂
+        · exact hmemW_of_climb (by intro x hx; simp [W₀, hx]) hmb₂
+      · obtain ⟨u, huW₀, rfl⟩ := Finset.mem_image.mp hqTW
+        have huBr := Finset.mem_erase.mp (hW₀_sub huW₀)
+        obtain ⟨_, _, _, _, _, hends⟩ := pt.spec u huBr.2 huBr.1
+        rw [hends] at hzq
+        rcases Finset.mem_insert.mp hzq with rfl | hz'
+        · exact Finset.mem_insert_of_mem huW₀
+        · rw [Finset.mem_singleton.mp hz']
+          simp only [W₀, Finset.mem_union] at huW₀
+          have hstep : ∀ h : pt.pVert u = v₀ ∨ pt.pVert u ∈ W₀, pt.pVert u ∈ W := fun h =>
+            h.elim (fun h0 => h0.symm ▸ Finset.mem_insert_self v₀ W₀) Finset.mem_insert_of_mem
+          rcases huW₀ with ((h | h) | h) | h
+          · exact hstep ((hcla₁ u h).imp_right fun hx => by simp [W₀, hx])
+          · exact hstep ((hclb₁ u h).imp_right fun hx => by simp [W₀, hx])
+          · exact hstep ((hcla₂ u h).imp_right fun hx => by simp [W₀, hx])
+          · exact hstep ((hclb₂ u h).imp_right fun hx => by simp [W₀, hx])
+  refine ⟨J, by omega, lt_of_le_of_lt (Finset.card_le_card hUsub) (by omega)⟩
+
 /-- Constructive BFS spanning tree + short paths up to radius `r`: if no edge set `J` of size
 `≤ 4 * r + 2` has `|U(J)| < |J|`, then `|E'(B_r)| ≤ |B_r|` and `|E'(B_r)| ≥ |B_r| - 1`. -/
 private theorem bfs_tree_and_excess_bound
@@ -1253,53 +1472,11 @@ private theorem bfs_tree_and_excess_bound
         ∃ J : Finset (Fin N), J.card ≤ 4 * r + 2 ∧
           (J.biUnion (edgeEnds P)).card < J.card) := by
   classical
-  -- Build layer-by-layer: `dist v` = least `d ≤ r` with `v ∈ bfsBall d`.
   let B := bfsBall P E' v₀
-  -- For each `u ∈ B r \ {v₀}`, pick a parent edge `pEdge u ∈ E'` and parent vertex `pVert u`
-  -- in the strictly earlier ball `B (d - 1)`.
-  have hparent : ∀ u : Fin S, u ∈ B r → u ≠ v₀ →
-      ∃ d < r, u ∈ B (d + 1) ∧ u ∉ B d ∧
-        ∃ q ∈ E', ∃ w ∈ B d, edgeEnds P q = {u, w} := by
-    intro u hu hne
-    have hex : ∃ k, u ∈ B k := ⟨r, hu⟩
-    let d₁ := Nat.find hex
-    have hd₁_mem : u ∈ B d₁ := Nat.find_spec hex
-    have hd₁_le : d₁ ≤ r := Nat.find_min' hex hu
-    have hd₁_pos : 0 < d₁ := by
-      by_contra h0
-      have hd0 : d₁ = 0 := by omega
-      rw [hd0] at hd₁_mem
-      exact hne (Finset.mem_singleton.mp hd₁_mem)
-    set d := d₁ - 1
-    have hd_succ : d + 1 = d₁ := by omega
-    have hu_not : u ∉ B d := Nat.find_min hex (by omega)
-    rw [← hd_succ] at hd₁_mem
-    have hmem_new :
-        u ∈ (E'.filter fun q => (edgeEnds P q ∩ B d).Nonempty).biUnion (edgeEnds P) := by
-      rcases Finset.mem_union.mp hd₁_mem with h | h
-      · exact absurd h hu_not
-      · exact h
-    obtain ⟨q, hqfilt, huq⟩ := Finset.mem_biUnion.mp hmem_new
-    rw [Finset.mem_filter] at hqfilt
-    obtain ⟨hqE, w, hwinter⟩ := hqfilt
-    rw [Finset.mem_inter] at hwinter
-    have hne_uw : u ≠ w := fun h => hu_not (h ▸ hwinter.2)
-    have hends : edgeEnds P q = {u, w} := by
-      have hqcard : (edgeEnds P q).card = 2 := Finset.card_pair (hnoLoop q hqE)
-      have hsub : ({u, w} : Finset (Fin S)) ⊆ edgeEnds P q := by
-        intro z hz
-        rcases Finset.mem_insert.mp hz with rfl | hz'
-        · exact huq
-        · rw [Finset.mem_singleton.mp hz']; exact hwinter.1
-      exact (Finset.eq_of_subset_of_card_le hsub (by rw [hqcard, Finset.card_pair hne_uw])).symm
-    exact ⟨d, by omega, hd₁_mem, hu_not, q, hqE, w, hwinter.2, hends⟩
-  -- Choose canonical `layer u`, `pEdge' u`, `pVert u` for `u ∈ B r \ {v₀}`:
-  let layer (u : Fin S) : ℕ :=
-    if h : u ∈ B r ∧ u ≠ v₀ then (hparent u h.1 h.2).choose else 0
   by_cases htriv : B r = {v₀}
   · refine ⟨∅, Finset.empty_subset _,
       by change (∅ : Finset (Fin N)).card + 1 = (B r).card; rw [htriv]; simp, ?_⟩
-    intro q₁ hq₁ q₂ hq₂ hne _ _
+    intro q₁ hq₁ _ _ _ _ _
     have hq₁E := (Finset.mem_filter.mp hq₁).1
     have hq₁sub : edgeEnds P q₁ ⊆ {v₀} := htriv ▸ (Finset.mem_filter.mp hq₁).2
     have hcard : (edgeEnds P q₁).card ≤ 1 := (Finset.card_le_card hq₁sub).trans (by simp)
@@ -1314,73 +1491,32 @@ private theorem bfs_tree_and_excess_bound
         | zero => rfl
         | succ k ih =>
           change bfsBall P E' v₀ k ∪ _ = {v₀}
-          have hbk : bfsBall P E' v₀ k = {v₀} := ih
-          rw [hbk, hempty]
+          rw [show bfsBall P E' v₀ k = {v₀} from ih, hempty]
           simp
       exact htriv (hBall r)
     obtain ⟨q₀, _⟩ := hEne
-    let pEdge' (u : Fin S) : Fin N :=
-      if h : u ∈ B r ∧ u ≠ v₀ then (hparent u h.1 h.2).choose_spec.2.2.2.choose else q₀
-    let pVert (u : Fin S) : Fin S :=
-      if h : u ∈ B r ∧ u ≠ v₀ then
-        (hparent u h.1 h.2).choose_spec.2.2.2.choose_spec.2.choose
-      else v₀
-    have hp_spec : ∀ u, u ∈ B r → u ≠ v₀ →
-        layer u < r ∧ u ∈ B (layer u + 1) ∧ u ∉ B (layer u) ∧
-        pEdge' u ∈ E' ∧ pVert u ∈ B (layer u) ∧ edgeEnds P (pEdge' u) = {u, pVert u} := by
-      intro u hu hne
-      have h : u ∈ B r ∧ u ≠ v₀ := ⟨hu, hne⟩
-      have hL : layer u = (hparent u hu hne).choose := by simp [layer, h]
-      have hE : pEdge' u = (hparent u hu hne).choose_spec.2.2.2.choose := by simp [pEdge', h]
-      have hV : pVert u = (hparent u hu hne).choose_spec.2.2.2.choose_spec.2.choose := by
-        simp [pVert, h]
-      rw [hL, hE, hV]
-      have hs1 := (hparent u hu hne).choose_spec
-      have hs2 := hs1.2.2.2.choose_spec
-      have hs3 := hs2.2.choose_spec
-      exact ⟨hs1.1, hs1.2.1, hs1.2.2.1, hs2.1, hs3.1, hs3.2⟩
-    -- Key property 1: `pEdge'` is injective on `B r \ {v₀}`!
-    have hpEdge_inj : Set.InjOn pEdge' ((B r).erase v₀ : Set (Fin S)) := by
-      intro u₁ hu₁ u₂ hu₂ heq
-      rw [Finset.mem_coe, Finset.mem_erase] at hu₁ hu₂
-      obtain ⟨_, hu₁_in, hu₁_out, _, hw₁, hends₁⟩ := hp_spec u₁ hu₁.2 hu₁.1
-      obtain ⟨_, hu₂_in, hu₂_out, _, hw₂, hends₂⟩ := hp_spec u₂ hu₂.2 hu₂.1
-      have hsets : ({u₁, pVert u₁} : Finset (Fin S)) = {u₂, pVert u₂} := by
-        rw [← hends₁, ← hends₂, heq]
-      by_cases hlt : layer u₁ < layer u₂
-      · have hsub : B (layer u₁ + 1) ⊆ B (layer u₂) := bfsBall_mono P E' v₀ hlt
-        have hu₂_mem : u₂ ∈ ({u₁, pVert u₁} : Finset (Fin S)) := hsets ▸ Finset.mem_insert_self _ _
-        rcases Finset.mem_insert.mp hu₂_mem with rfl | h2
-        · exact absurd (hsub hu₁_in) hu₂_out
-        · have hu₂_eq : u₂ = pVert u₁ := Finset.mem_singleton.mp h2
-          have hw1_in : pVert u₁ ∈ B (layer u₂) :=
-            bfsBall_mono P E' v₀ (le_of_lt hlt) hw₁
-          exact absurd (hu₂_eq ▸ hw1_in) hu₂_out
-      · by_cases hgt : layer u₂ < layer u₁
-        · have hsub : B (layer u₂ + 1) ⊆ B (layer u₁) := bfsBall_mono P E' v₀ hgt
-          have hu₁_mem : u₁ ∈ ({u₂, pVert u₂} : Finset (Fin S)) :=
-            hsets.symm ▸ Finset.mem_insert_self _ _
-          rcases Finset.mem_insert.mp hu₁_mem with rfl | h1
-          · exact absurd (hsub hu₂_in) hu₁_out
-          · have hu₁_eq : u₁ = pVert u₂ := Finset.mem_singleton.mp h1
-            have hw2_in : pVert u₂ ∈ B (layer u₁) :=
-              bfsBall_mono P E' v₀ (le_of_lt hgt) hw₂
-            exact absurd (hu₁_eq ▸ hw2_in) hu₁_out
-        · have hleq : layer u₁ = layer u₂ := by omega
-          have hu₁_mem : u₁ ∈ ({u₂, pVert u₂} : Finset (Fin S)) :=
-            hsets.symm ▸ Finset.mem_insert_self _ _
-          rcases Finset.mem_insert.mp hu₁_mem with rfl | h1
-          · rfl
-          · have hu₁_eq : u₁ = pVert u₂ := Finset.mem_singleton.mp h1
-            rw [hleq, hu₁_eq] at hu₁_out
-            exact absurd hw₂ hu₁_out
-    -- Define `T := ((B r).erase v₀).image pEdge'`.
-    let T := ((B r).erase v₀).image pEdge'
+    have hparent := fun u hu hne => exists_bfs_parent P E' v₀ hnoLoop r (u := u) hu hne
+    let pt : BfsParentTree P E' v₀ r :=
+      { layer := fun u => if h : u ∈ B r ∧ u ≠ v₀ then (hparent u h.1 h.2).choose else 0
+        pEdge := fun u =>
+          if h : u ∈ B r ∧ u ≠ v₀ then (hparent u h.1 h.2).choose_spec.2.2.2.choose else q₀
+        pVert := fun u =>
+          if h : u ∈ B r ∧ u ≠ v₀ then
+            (hparent u h.1 h.2).choose_spec.2.2.2.choose_spec.2.choose
+          else v₀
+        spec := fun u hu hne => by
+          have h : u ∈ B r ∧ u ≠ v₀ := ⟨hu, hne⟩
+          simp only [dite_eq_left h]
+          have hs1 := (hparent u hu hne).choose_spec
+          have hs2 := hs1.2.2.2.choose_spec
+          have hs3 := hs2.2.choose_spec
+          exact ⟨hs1.1, hs1.2.1, hs1.2.2.1, hs2.1, hs3.1, hs3.2⟩ }
+    let T := ((B r).erase v₀).image pt.pEdge
     have hTsub : T ⊆ inducedEdges P E' (B r) := by
       intro q hq
       obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hq
       rw [Finset.mem_erase] at hu
-      obtain ⟨hl, _, _, hqE, hw, hends⟩ := hp_spec u hu.2 hu.1
+      obtain ⟨hl, _, _, hqE, hw, hends⟩ := pt.spec u hu.2 hu.1
       rw [inducedEdges, Finset.mem_filter]
       refine ⟨hqE, ?_⟩
       rw [hends]
@@ -1390,146 +1526,117 @@ private theorem bfs_tree_and_excess_bound
       · rw [Finset.mem_singleton.mp hz']
         exact bfsBall_mono P E' v₀ (le_of_lt hl) hw
     have hTcard : T.card + 1 = (B r).card := by
-      rw [Finset.card_image_of_injOn hpEdge_inj,
+      rw [Finset.card_image_of_injOn pt.pEdge_injOn,
         Finset.card_erase_add_one (mem_bfsBall_zero P E' v₀ r)]
-    -- Climb function returning the non-root vertices along the parent chain from `u` to `v₀`.
-    let climb : ℕ → Fin S → Finset (Fin S) :=
-      Nat.rec (fun _ => ∅) fun _ rec u =>
-        if u = v₀ then ∅ else insert u (rec (pVert u))
-    have hclimb_props : ∀ k u, u ∈ B k → k ≤ r →
-        (climb k u).card ≤ k ∧
-        (climb k u) ⊆ (B r).erase v₀ ∧
-        (u ≠ v₀ → u ∈ climb k u) ∧
-        (∀ x ∈ climb k u, pVert x = v₀ ∨ pVert x ∈ climb k u) := by
-      intro k
-      induction k with
-      | zero =>
-        intro u hu _
-        have huv : u = v₀ := Finset.mem_singleton.mp hu
-        refine ⟨by simp [climb], by simp [climb], fun h => absurd huv h,
-          fun _ hx => by simp [climb] at hx⟩
-      | succ k ih =>
-        intro u hu hk
-        by_cases huv : u = v₀
-        · refine ⟨by simp [climb, huv], by simp [climb, huv], fun h => absurd huv h,
-            fun _ hx => by simp [climb, huv] at hx⟩
-        · have huBr : u ∈ B r := bfsBall_mono P E' v₀ hk hu
-          obtain ⟨hl, _, hu_out, _, hw, _⟩ := hp_spec u huBr huv
-          have hlk : layer u ≤ k := by
-            by_contra hgt
-            push Not at hgt
-            have hsub : B (k + 1) ⊆ B (layer u) := bfsBall_mono P E' v₀ hgt
-            exact hu_out (hsub hu)
-          have hwBk : pVert u ∈ B k := bfsBall_mono P E' v₀ hlk hw
-          obtain ⟨hcard_c, hsub_c, hmem_c, hclosed_c⟩ := ih (pVert u) hwBk (by omega)
-          have hdef : climb (k + 1) u = insert u (climb k (pVert u)) := by
-            simp [climb, huv]
-          rw [hdef]
-          refine ⟨(Finset.card_insert_le _ _).trans (by omega), ?_,
-            fun _ => Finset.mem_insert_self _ _, fun x hx => ?_⟩
-          · exact Finset.insert_subset (Finset.mem_erase.mpr ⟨huv, huBr⟩) hsub_c
-          · rcases Finset.mem_insert.mp hx with hxu | hx'
-            · rw [hxu]
-              by_cases hpv : pVert u = v₀
-              · exact Or.inl hpv
-              · exact Or.inr (Finset.mem_insert_of_mem (hmem_c hpv))
-            · rcases hclosed_c x hx' with h0 | h1
-              · exact Or.inl h0
-              · exact Or.inr (Finset.mem_insert_of_mem h1)
-    refine ⟨T, hTsub, hTcard, fun q₁ hq₁ q₂ hq₂ hne hq₁T hq₂T => ?_⟩
-    have hq₁sub : edgeEnds P q₁ ⊆ B r := (Finset.mem_filter.mp hq₁).2
-    have hq₂sub : edgeEnds P q₂ ⊆ B r := (Finset.mem_filter.mp hq₂).2
-    let a₁ := P.cells q₁ ⟨0, by decide⟩
-    let b₁ := P.cells q₁ ⟨1, by decide⟩
-    let a₂ := P.cells q₂ ⟨0, by decide⟩
-    let b₂ := P.cells q₂ ⟨1, by decide⟩
-    have ha₁ : a₁ ∈ B r := hq₁sub (by simp [edgeEnds, a₁])
-    have hb₁ : b₁ ∈ B r := hq₁sub (by simp [edgeEnds, b₁])
-    have ha₂ : a₂ ∈ B r := hq₂sub (by simp [edgeEnds, a₂])
-    have hb₂ : b₂ ∈ B r := hq₂sub (by simp [edgeEnds, b₂])
-    obtain ⟨hca₁, hsa₁, hma₁, hcla₁⟩ := hclimb_props r a₁ ha₁ le_rfl
-    obtain ⟨hcb₁, hsb₁, hmb₁, hclb₁⟩ := hclimb_props r b₁ hb₁ le_rfl
-    obtain ⟨hca₂, hsa₂, hma₂, hcla₂⟩ := hclimb_props r a₂ ha₂ le_rfl
-    obtain ⟨hcb₂, hsb₂, hmb₂, hclb₂⟩ := hclimb_props r b₂ hb₂ le_rfl
-    let W₀ := climb r a₁ ∪ climb r b₁ ∪ climb r a₂ ∪ climb r b₂
-    have hW₀_card : W₀.card ≤ 4 * r := by
-      have h1 := Finset.card_union_le (climb r a₁ ∪ climb r b₁ ∪ climb r a₂) (climb r b₂)
-      have h2 := Finset.card_union_le (climb r a₁ ∪ climb r b₁) (climb r a₂)
-      have h3 := Finset.card_union_le (climb r a₁) (climb r b₁)
-      dsimp only [W₀]
-      omega
-    have hW₀_sub : W₀ ⊆ (B r).erase v₀ := by
-      intro x hx
-      simp only [W₀, Finset.mem_union] at hx
-      rcases hx with ((h | h) | h) | h
-      · exact hsa₁ h
-      · exact hsb₁ h
-      · exact hsa₂ h
-      · exact hsb₂ h
-    let TW := W₀.image pEdge'
-    have hTW_sub : TW ⊆ T := Finset.image_subset_image hW₀_sub
-    have hTW_card : TW.card = W₀.card :=
-      Finset.card_image_of_injOn (hpEdge_inj.mono (by exact_mod_cast hW₀_sub))
-    let J := insert q₁ (insert q₂ TW)
-    have hq₁TW : q₁ ∉ TW := fun h => hq₁T (hTW_sub h)
-    have hq₂TW : q₂ ∉ TW := fun h => hq₂T (hTW_sub h)
-    have hJcard : J.card = W₀.card + 2 := by
-      rw [Finset.card_insert_of_notMem (by simp [hne, hq₁TW]),
-        Finset.card_insert_of_notMem hq₂TW, hTW_card]
-    let W := insert v₀ W₀
-    have hv₀_not : v₀ ∉ W₀ := fun h => (Finset.mem_erase.mp (hW₀_sub h)).1 rfl
-    have hWcard : W.card = W₀.card + 1 := Finset.card_insert_of_notMem hv₀_not
-    have hUsub : J.biUnion (edgeEnds P) ⊆ W := by
-      intro z hz
-      obtain ⟨q, hqJ, hzq⟩ := Finset.mem_biUnion.mp hz
-      rcases Finset.mem_insert.mp hqJ with rfl | hqJ'
-      · simp only [edgeEnds, Finset.mem_insert, Finset.mem_singleton] at hzq
-        rcases hzq with rfl | rfl
-        · change a₁ ∈ W
-          by_cases h0 : a₁ = v₀
-          · rw [h0]; exact Finset.mem_insert_self _ _
-          · exact Finset.mem_insert_of_mem (Finset.mem_union_left _
-              (Finset.mem_union_left _ (Finset.mem_union_left _ (hma₁ h0))))
-        · change b₁ ∈ W
-          by_cases h0 : b₁ = v₀
-          · rw [h0]; exact Finset.mem_insert_self _ _
-          · exact Finset.mem_insert_of_mem (Finset.mem_union_left _
-              (Finset.mem_union_left _ (Finset.mem_union_right _ (hmb₁ h0))))
-      · rcases Finset.mem_insert.mp hqJ' with rfl | hqTW
-        · simp only [edgeEnds, Finset.mem_insert, Finset.mem_singleton] at hzq
-          rcases hzq with rfl | rfl
-          · change a₂ ∈ W
-            by_cases h0 : a₂ = v₀
-            · rw [h0]; exact Finset.mem_insert_self _ _
-            · exact Finset.mem_insert_of_mem
-                (Finset.mem_union_left _ (Finset.mem_union_right _ (hma₂ h0)))
-          · change b₂ ∈ W
-            by_cases h0 : b₂ = v₀
-            · rw [h0]; exact Finset.mem_insert_self _ _
-            · exact Finset.mem_insert_of_mem (Finset.mem_union_right _ (hmb₂ h0))
-        · obtain ⟨u, huW₀, rfl⟩ := Finset.mem_image.mp hqTW
-          have huBr := Finset.mem_erase.mp (hW₀_sub huW₀)
-          obtain ⟨_, _, _, _, _, hends⟩ := hp_spec u huBr.2 huBr.1
-          rw [hends] at hzq
-          rcases Finset.mem_insert.mp hzq with rfl | hz'
-          · exact Finset.mem_insert_of_mem huW₀
-          · rw [Finset.mem_singleton.mp hz']
-            simp only [W₀, Finset.mem_union] at huW₀
-            rcases huW₀ with ((h | h) | h) | h
-            · rcases hcla₁ u h with h0 | h1
-              · exact h0 ▸ Finset.mem_insert_self _ _
-              · exact Finset.mem_insert_of_mem (by simp [W₀, h1])
-            · rcases hclb₁ u h with h0 | h1
-              · exact h0 ▸ Finset.mem_insert_self _ _
-              · exact Finset.mem_insert_of_mem (by simp [W₀, h1])
-            · rcases hcla₂ u h with h0 | h1
-              · exact h0 ▸ Finset.mem_insert_self _ _
-              · exact Finset.mem_insert_of_mem (by simp [W₀, h1])
-            · rcases hclb₂ u h with h0 | h1
-              · exact h0 ▸ Finset.mem_insert_self _ _
-              · exact Finset.mem_insert_of_mem (by simp [W₀, h1])
-    refine ⟨J, by omega, ?_⟩
-    exact lt_of_le_of_lt (Finset.card_le_card hUsub) (by omega)
+    exact ⟨T, hTsub, hTcard, fun q₁ hq₁ q₂ hq₂ hne hq₁T hq₂T =>
+      pt.exists_bicycle_of_two_nonTree hq₁ hq₂ hne hq₁T hq₂T⟩
+
+/-- Self-loop queries (`P.cells q 0 = P.cells q 1`) cannot outnumber the `S` memory cells when the
+problem is `2`-surjective. -/
+private theorem card_loop_queries_le
+    {f : D → BitString N} (hf : IsKSurjective f K) (hK2 : 2 ≤ K)
+    (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2) (hsol : P.Solves f) :
+    ((Finset.univ : Finset (Fin N)).filter fun q =>
+      P.cells q ⟨0, by decide⟩ = P.cells q ⟨1, by decide⟩).card ≤ S := by
+  classical
+  let E_loop := (Finset.univ : Finset (Fin N)).filter fun q =>
+    P.cells q ⟨0, by decide⟩ = P.cells q ⟨1, by decide⟩
+  by_contra hloop_gt
+  push Not at hloop_gt
+  have hlt_card : (Finset.univ : Finset (Fin S)).card < E_loop.card := by
+    simpa [E_loop] using hloop_gt
+  obtain ⟨q₁, hq₁, q₂, hq₂, hne, hsame⟩ :=
+    Finset.exists_ne_map_eq_of_card_lt_of_maps_to hlt_card
+      (f := fun q => P.cells q ⟨0, by decide⟩) (fun _ _ => Finset.mem_univ _)
+  have h1 := (Finset.mem_filter.mp hq₁).2
+  have h2 := (Finset.mem_filter.mp hq₂).2
+  let J : Finset (Fin N) := {q₁, q₂}
+  have hJcard : J.card = 2 := Finset.card_pair hne
+  have hUsub : J.biUnion (fun q => {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}) ⊆
+      {P.cells q₁ ⟨0, by decide⟩} := by
+    intro x hx
+    obtain ⟨q, hqJ, hxq⟩ := Finset.mem_biUnion.mp hx
+    rcases Finset.mem_insert.mp hqJ with rfl | hqJ'
+    · simp only [Finset.mem_insert, Finset.mem_singleton] at hxq ⊢
+      rcases hxq with rfl | rfl
+      · rfl
+      · exact h1.symm
+    · rw [Finset.mem_singleton.mp hqJ'] at hxq
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hxq ⊢
+      rcases hxq with rfl | rfl
+      · exact hsame.symm
+      · exact h2.symm.trans hsame.symm
+  have hlb := card_le_card_cells_of_isKSurjective hf P hsol J (by omega)
+  have hub :
+      (J.biUnion (fun q => {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩})).card ≤ 1 :=
+    (Finset.card_le_card hUsub).trans (by simp)
+  omega
+
+/-- Exponential BFS ball growth: in a non-loop subgraph `(V', E')` of minimum degree `≥ 3` whose
+balls `B_r` (`r ≤ L`) have at most `|B_r|` induced edges, `2 ^ r + 1 ≤ |B_r|` for `1 ≤ r ≤ L`. -/
+private theorem card_bfsBall_ge_two_pow_add_one
+    (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 2)
+    {V' : Finset (Fin S)} {E' : Finset (Fin N)} {v₀ : Fin S}
+    (hv₀ : v₀ ∈ V') (hV'ends : ∀ q ∈ E', edgeEnds P q ⊆ V')
+    (hnoLoop' : ∀ q ∈ E', P.cells q ⟨0, by decide⟩ ≠ P.cells q ⟨1, by decide⟩)
+    (hminDeg : ∀ v ∈ V', 3 ≤ cellDeg P E' v) {L : ℕ}
+    (hno_excess : ∀ r ≤ L,
+      (inducedEdges P E' (bfsBall P E' v₀ r)).card ≤ (bfsBall P E' v₀ r).card)
+    (htree_lb : ∀ r,
+      (bfsBall P E' v₀ r).card ≤ (inducedEdges P E' (bfsBall P E' v₀ r)).card + 1)
+    {r : ℕ} (hr1 : 1 ≤ r) (hrL : r ≤ L) :
+    2 ^ r + 1 ≤ (bfsBall P E' v₀ r).card := by
+  induction r with
+  | zero => omega
+  | succ r ih =>
+    by_cases hr0 : r = 0
+    · subst hr0
+      have hdeg0 : 3 ≤ cellDeg P E' v₀ := hminDeg v₀ hv₀
+      have hsum := sum_deg_eq_two_induced_add_boundary P E' (bfsBall P E' v₀ 0) hnoLoop'
+      have hB0 : bfsBall P E' v₀ 0 = {v₀} := rfl
+      rw [hB0, Finset.sum_singleton] at hsum
+      have hind0 : (inducedEdges P E' {v₀}).card = 0 := by
+        rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
+        intro q hq
+        rw [inducedEdges, Finset.mem_filter] at hq
+        have h2 : (edgeEnds P q).card = 2 := Finset.card_pair (hnoLoop' q hq.1)
+        have h1 : (edgeEnds P q).card ≤ 1 := (Finset.card_le_card hq.2).trans (by simp)
+        omega
+      have hbd_sub : boundaryEdges P E' {v₀} ⊆ inducedEdges P E' (bfsBall P E' v₀ 1) := by
+        intro q hq
+        rw [boundaryEdges, Finset.mem_filter] at hq
+        rw [inducedEdges, Finset.mem_filter]
+        exact ⟨hq.1, edgeEnds_subset_bfsBall_succ P E' v₀ 0 hq.1 hq.2.1⟩
+      have hex1 := hno_excess 1 hrL
+      simp only [Nat.zero_add]
+      finset_card
+    · have hprev := ih (by omega) (by omega)
+      have hsum := sum_deg_eq_two_induced_add_boundary P E' (bfsBall P E' v₀ r) hnoLoop'
+      have hdeg_sum : 3 * (bfsBall P E' v₀ r).card ≤ ∑ v ∈ bfsBall P E' v₀ r, cellDeg P E' v := by
+        calc 3 * (bfsBall P E' v₀ r).card
+            = ∑ _v ∈ bfsBall P E' v₀ r, 3 := by simp [mul_comm]
+          _ ≤ ∑ v ∈ bfsBall P E' v₀ r, cellDeg P E' v :=
+              Finset.sum_le_sum fun v hv => hminDeg v (bfsBall_subset_V' P hv₀ hV'ends r hv)
+      have hex_r := hno_excess r (by omega)
+      have hex_s := hno_excess (r + 1) hrL
+      have htree_r := htree_lb r
+      have hdisj : Disjoint (inducedEdges P E' (bfsBall P E' v₀ r))
+          (boundaryEdges P E' (bfsBall P E' v₀ r)) := by
+        rw [Finset.disjoint_left]
+        intro q h1 h2
+        exact (Finset.mem_filter.mp h2).2.2 (Finset.mem_filter.mp h1).2
+      have hunion_sub : inducedEdges P E' (bfsBall P E' v₀ r) ∪
+          boundaryEdges P E' (bfsBall P E' v₀ r) ⊆
+          inducedEdges P E' (bfsBall P E' v₀ (r + 1)) := by
+        intro q hq
+        rw [inducedEdges, Finset.mem_filter]
+        rcases Finset.mem_union.mp hq with h1 | h2
+        · rw [inducedEdges, Finset.mem_filter] at h1
+          exact ⟨h1.1, h1.2.trans (bfsBall_subset_succ P E' v₀ r)⟩
+        · rw [boundaryEdges, Finset.mem_filter] at h2
+          exact ⟨h2.1, edgeEnds_subset_bfsBall_succ P E' v₀ r h2.1 h2.2.1⟩
+      have hpow_eq : 2 ^ (r + 1) = 2 * 2 ^ r := by ring
+      finset_card
 
 /-- **Restricted `t = 2, w = 1` Non-Adaptive Quadratic-Break Static Cell-Probe Lower Bound:**
 for any `K`-surjective static problem `f : D → BitString N` with
@@ -1562,37 +1669,7 @@ theorem static_cellProbe_twoProbe_quadratic_break_lb
       (s := (Finset.univ : Finset (Fin N)))
       (p := fun q => P.cells q ⟨0, by decide⟩ = P.cells q ⟨1, by decide⟩)
     simpa [E_loop, E_2] using h
-  have hloop_le : E_loop.card ≤ S := by
-    by_contra hloop_gt
-    push Not at hloop_gt
-    have hlt_card : (Finset.univ : Finset (Fin S)).card < E_loop.card := by
-      simpa using hloop_gt
-    obtain ⟨q₁, hq₁, q₂, hq₂, hne, hsame⟩ :=
-      Finset.exists_ne_map_eq_of_card_lt_of_maps_to hlt_card
-        (f := fun q => P.cells q ⟨0, by decide⟩) (fun _ _ => Finset.mem_univ _)
-    have h1 := (Finset.mem_filter.mp hq₁).2
-    have h2 := (Finset.mem_filter.mp hq₂).2
-    let J : Finset (Fin N) := {q₁, q₂}
-    have hJcard : J.card = 2 := Finset.card_pair hne
-    have hUsub : J.biUnion (fun q => {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}) ⊆
-        {P.cells q₁ ⟨0, by decide⟩} := by
-      intro x hx
-      obtain ⟨q, hqJ, hxq⟩ := Finset.mem_biUnion.mp hx
-      rcases Finset.mem_insert.mp hqJ with rfl | hqJ'
-      · simp only [Finset.mem_insert, Finset.mem_singleton] at hxq ⊢
-        rcases hxq with rfl | rfl
-        · rfl
-        · exact h1.symm
-      · rw [Finset.mem_singleton.mp hqJ'] at hxq
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hxq ⊢
-        rcases hxq with rfl | rfl
-        · exact hsame.symm
-        · exact h2.symm.trans hsame.symm
-    have hlb := card_le_card_cells_of_isKSurjective hf P hsol J (by omega)
-    have hub :
-        (J.biUnion (fun q => {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩})).card ≤ 1 :=
-      (Finset.card_le_card hUsub).trans (by simp)
-    omega
+  have hloop_le : E_loop.card ≤ S := card_loop_queries_le hf (by omega) P hsol
   have hE2_dense : 2 * (Finset.univ : Finset (Fin S)).card < E_2.card := by
     simp only [Finset.card_univ, Fintype.card_fin]
     omega
@@ -1602,8 +1679,6 @@ theorem static_cellProbe_twoProbe_quadratic_break_lb
   have hnoLoop' : ∀ q ∈ E', P.cells q ⟨0, by decide⟩ ≠ P.cells q ⟨1, by decide⟩ :=
     fun q hq => (Finset.mem_filter.mp (hE'sub hq)).2
   set L := Nat.log 2 S + 1
-  -- For every radius `r ≤ L`, `|E'(B_r)| ≤ |B_r|` (otherwise `bfs_tree_and_excess_bound` yields a
-  -- bicycle violating `K`-surjectivity).
   have hno_excess : ∀ r ≤ L,
       (inducedEdges P E' (bfsBall P E' v₀ r)).card ≤ (bfsBall P E' v₀ r).card := by
     intro r hr
@@ -1620,77 +1695,15 @@ theorem static_cellProbe_twoProbe_quadratic_break_lb
     have hlb := card_le_card_cells_of_isKSurjective hf P hsol J (by omega)
     unfold edgeEnds at hUlt
     omega
-  -- Also `|B_r| - 1 ≤ |E'(B_r)|` for all `r` (from the spanning tree `T`).
   have htree_lb : ∀ r,
       (bfsBall P E' v₀ r).card ≤ (inducedEdges P E' (bfsBall P E' v₀ r)).card + 1 := by
     intro r
     obtain ⟨T, hTsub, hTcard, -⟩ := bfs_tree_and_excess_bound P E' v₀ hnoLoop' r
     have hle := Finset.card_le_card hTsub
     omega
-  -- Exponential ball growth: `2 ^ r + 1 ≤ |B_r|` for all `1 ≤ r ≤ L`.
-  have hgrow : ∀ r, 1 ≤ r → r ≤ L → 2 ^ r + 1 ≤ (bfsBall P E' v₀ r).card := by
-    intro r hr1 hrL
-    induction r with
-    | zero => omega
-    | succ r ih =>
-      by_cases hr0 : r = 0
-      · subst hr0
-        have hdeg0 : 3 ≤ cellDeg P E' v₀ := hminDeg v₀ hv₀
-        have hsum := sum_deg_eq_two_induced_add_boundary P E' (bfsBall P E' v₀ 0) hnoLoop'
-        have hB0 : bfsBall P E' v₀ 0 = {v₀} := rfl
-        rw [hB0, Finset.sum_singleton] at hsum
-        have hind0 : (inducedEdges P E' {v₀}).card = 0 := by
-          rw [Finset.card_eq_zero, Finset.eq_empty_iff_forall_notMem]
-          intro q hq
-          rw [inducedEdges, Finset.mem_filter] at hq
-          have h2 : (edgeEnds P q).card = 2 := Finset.card_pair (hnoLoop' q hq.1)
-          have h1 : (edgeEnds P q).card ≤ 1 := (Finset.card_le_card hq.2).trans (by simp)
-          omega
-        have hbd_sub : boundaryEdges P E' (bfsBall P E' v₀ 0) ⊆
-            inducedEdges P E' (bfsBall P E' v₀ 1) := by
-          intro q hq
-          rw [boundaryEdges, Finset.mem_filter] at hq
-          rw [inducedEdges, Finset.mem_filter]
-          exact ⟨hq.1, edgeEnds_subset_bfsBall_succ P E' v₀ 0 hq.1 hq.2.1⟩
-        have hcard_le := Finset.card_le_card hbd_sub
-        have hex1 := hno_excess 1 hrL
-        rw [hB0] at hbd_sub hcard_le
-        simp only [Nat.zero_add]
-        omega
-      · have hprev := ih (by omega) (by omega)
-        have hsum := sum_deg_eq_two_induced_add_boundary P E' (bfsBall P E' v₀ r) hnoLoop'
-        have hdeg_sum : 3 * (bfsBall P E' v₀ r).card ≤ ∑ v ∈ bfsBall P E' v₀ r, cellDeg P E' v := by
-          calc 3 * (bfsBall P E' v₀ r).card
-              = ∑ _v ∈ bfsBall P E' v₀ r, 3 := by simp [mul_comm]
-            _ ≤ ∑ v ∈ bfsBall P E' v₀ r, cellDeg P E' v :=
-                Finset.sum_le_sum fun v hv => hminDeg v (bfsBall_subset_V' P hv₀ hV'ends r hv)
-        have hex_r := hno_excess r (by omega)
-        have hex_s := hno_excess (r + 1) hrL
-        have htree_r := htree_lb r
-        have hdisj : Disjoint (inducedEdges P E' (bfsBall P E' v₀ r))
-            (boundaryEdges P E' (bfsBall P E' v₀ r)) := by
-          rw [Finset.disjoint_left]
-          intro q h1 h2
-          exact (Finset.mem_filter.mp h2).2.2 (Finset.mem_filter.mp h1).2
-        have hunion_sub : inducedEdges P E' (bfsBall P E' v₀ r) ∪
-            boundaryEdges P E' (bfsBall P E' v₀ r) ⊆
-            inducedEdges P E' (bfsBall P E' v₀ (r + 1)) := by
-          intro q hq
-          rw [inducedEdges, Finset.mem_filter]
-          rcases Finset.mem_union.mp hq with h1 | h2
-          · rw [inducedEdges, Finset.mem_filter] at h1
-            exact ⟨h1.1, h1.2.trans (bfsBall_subset_succ P E' v₀ r)⟩
-          · rw [boundaryEdges, Finset.mem_filter] at h2
-            exact ⟨h2.1, edgeEnds_subset_bfsBall_succ P E' v₀ r h2.1 h2.2.1⟩
-        have hcard_u := Finset.card_le_card hunion_sub
-        rw [Finset.card_union_of_disjoint hdisj] at hcard_u
-        have hpow_eq : 2 ^ (r + 1) = 2 * 2 ^ r := by ring
-        omega
-  have hS_pos : 0 < S := by
-    have : 0 < V'.card := Finset.card_pos.mpr ⟨v₀, hv₀⟩
-    have : V'.card ≤ S := by simpa using Finset.card_le_univ V'
-    omega
-  have hL_ge : 2 ^ L + 1 ≤ (bfsBall P E' v₀ L).card := hgrow L (by omega) le_rfl
+  have hL_ge : 2 ^ L + 1 ≤ (bfsBall P E' v₀ L).card :=
+    card_bfsBall_ge_two_pow_add_one P hv₀ hV'ends hnoLoop' hminDeg hno_excess htree_lb
+      (by omega) le_rfl
   have hL_le : (bfsBall P E' v₀ L).card ≤ S := by
     simpa using Finset.card_le_univ (bfsBall P E' v₀ L)
   have hpow_gt : S < 2 ^ L := Nat.lt_pow_succ_log_self one_lt_two S
