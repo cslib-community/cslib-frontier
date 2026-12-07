@@ -32,12 +32,18 @@ example : cbNorm ((Matrix.transposeLinearEquiv Empty Empty ℂ ℂ).toLinearMap)
   rw [cbNorm_transpose]
   simp
 
-/-- The identity Kraus map on `M₂(ℂ)` attains completely bounded norm `1`. -/
+/-- The identity Kraus map on `M₂(ℂ)` attains completely bounded norm `1`, and on `Empty`
+index sets attains `0`. -/
 example :
     cbNorm (krausMap (fun _ : Fin 1 => (1 : Matrix (Fin 2) (Fin 2) ℂ))
-      (fun _ : Fin 1 => (1 : Matrix (Fin 2) (Fin 2) ℂ))) = 1 := by
-  rw [cbNorm_kraus_self_eq_norm_one]
-  simp [krausMap]
+      (fun _ : Fin 1 => (1 : Matrix (Fin 2) (Fin 2) ℂ))) = 1 ∧
+    cbNorm (krausMap (fun _ : Fin 1 => (0 : Matrix Empty Empty ℂ))
+      (fun _ : Fin 1 => (0 : Matrix Empty Empty ℂ))) = 0 := by
+  refine ⟨?_, ?_⟩
+  · rw [cbNorm_kraus_self_eq_norm_one]
+    simp [krausMap]
+  · rw [cbNorm_kraus_self_eq_norm_one]
+    simp [krausMap]
 
 /-- Trace pairing exact operator and completely bounded norms on `M₂(ℂ)`. -/
 example :

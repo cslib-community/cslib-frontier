@@ -16,11 +16,6 @@ namespace CslibFrontierTests.StateExtraction
 open Cslib.Analysis.Grothendieck Cslib.Quantum Matrix Finset
 open scoped BigOperators MatrixOrder ComplexOrder
 
-/-- The maximally mixed state on `M₂(ℂ)` is a density matrix with diagonal entry `1 / 2`. -/
-example : IsDensityMatrix (maxMixedState (Fin 2)) ∧ maxMixedState (Fin 2) 0 0 = (1 / 2 : ℂ) := by
-  refine ⟨isDensityMatrix_maxMixedState, ?_⟩
-  simp [maxMixedState]
-
 /-- Positive-semidefinite self-duality distinguishes PSD `diag(1, 2)` from indefinite
 `diag(1, -1)` on `M₂(ℂ)`. -/
 example :
@@ -77,7 +72,7 @@ example :
         |W A B| ≤ 1 * √((ρ * (A.val * A.val)).trace.re) *
           √((σ * (B.val * B.val)).trace.re) := by
   intro W
-  refine exists_density_dominance_of_sum_sq_le W zero_le_one fun r A B hA hB => ?_
+  refine exists_density_dominance_of_sum_sq_le W fun r A B hA hB => ?_
   have hsq_le (C : Fin r → selfAdjoint (Matrix (Fin 2) (Fin 2) ℂ))
       (hC : ∑ k : Fin r, (C k).val * (C k).val ≤ 1) :
       ∑ k : Fin r, ((C k).val 0 0).re ^ 2 ≤ 1 := by

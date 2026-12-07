@@ -16,7 +16,7 @@ import Mathlib.Analysis.LocallyConvex.Separation
 /-!
 # Hahn–Banach state extraction duality on Hermitian matrix algebras
 
-This module defines the maximally mixed state and real-linear trace functionals on
+This module defines real-linear trace functionals on
 finite-dimensional complex Hermitian matrix algebras `selfAdjoint (Matrix m m ℂ)`, establishes
 Riesz trace representation and positive-semidefinite cone self-duality, and proves the Hahn–Banach
 density-matrix extraction theorem (`exists_density_dominance_of_sum_sq_le`): if a real bilinear
@@ -26,14 +26,11 @@ and `∑ k, (B k)^2 ≤ 1`, then there exist density matrices `ρ` and `σ` such
 
 ## Main definitions
 
-* `Cslib.Analysis.Grothendieck.maxMixedState`: maximally mixed state `|p|⁻¹ • 1` on `Matrix p p ℂ`.
 * `Cslib.Analysis.Grothendieck.hermTraceFunctional`: the `ℝ`-linear functional `H ↦ Re Tr(R H)` on
   `selfAdjoint (Matrix m m ℂ)`.
 
 ## Main results
 
-* `Cslib.Analysis.Grothendieck.isDensityMatrix_maxMixedState`: `maxMixedState p` is a density
-  matrix on any nonempty finite index set.
 * `Cslib.Analysis.Grothendieck.exists_hermitian_trace_repr`,
   `Cslib.Analysis.Grothendieck.hermTraceFunctional_injective`,
   `Cslib.Analysis.Grothendieck.hermTraceFunctional_posSemidef_iff`: existence, uniqueness, and
@@ -88,19 +85,6 @@ theorem re_trace_posSemidef_mul_sq_nonneg {p : Type*} [Fintype p]
   have hH2 : (H.val * H.val).PosSemidef := by
     simpa only [show H.valᴴ = H.val from H.property] using posSemidef_conjTranspose_mul_self H.val
   exact (Complex.nonneg_iff.mp (hD.trace_mul_nonneg hH2)).1
-
-/-- The maximally mixed quantum state `(|p|⁻¹ : ℂ) • 1` on `Matrix p p ℂ`. -/
-@[expose] noncomputable def maxMixedState (p : Type*) [Fintype p] [DecidableEq p] : Matrix p p ℂ :=
-  (((Fintype.card p : ℝ)⁻¹ : ℝ) : ℂ) • (1 : Matrix p p ℂ)
-
-/-- The maximally mixed state is a density matrix on every nonempty finite index set. -/
-theorem isDensityMatrix_maxMixedState {p : Type*} [Fintype p] [DecidableEq p] [Nonempty p] :
-    IsDensityMatrix (maxMixedState p) := by
-  refine ⟨Matrix.PosSemidef.one.smul
-    (Complex.zero_le_real.mpr (inv_nonneg.mpr (Nat.cast_nonneg _))), ?_⟩
-  simp only [maxMixedState, Matrix.trace_smul, Matrix.trace_one, smul_eq_mul]
-  have hcard : (Fintype.card p : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [← Complex.ofReal_natCast, ← Complex.ofReal_mul, inv_mul_cancel₀ hcard, Complex.ofReal_one]
 
 /-- The real-linear trace functional `H ↦ Re Tr(R H)` on Hermitian matrices. -/
 @[expose] def hermTraceFunctional {m : Type*} [Fintype m] (R : Matrix m m ℂ) :
@@ -667,13 +651,65 @@ private theorem normalize_separating_pair
   exact ⟨hu_pos, hR_pos, htr_eq, htr_le, isDensityMatrix_traceInv_smul hR_psd hR_pos,
     isDensityMatrix_traceInv_smul hS_psd (htr_eq ▸ hR_pos)⟩
 
+omit [DecidableEq m] [DecidableEq n] in
+private theorem abs_bilin_le_add_of_separating_pair
+    (W : selfAdjoint (Matrix m m ℂ) →ₗ[ℝ] selfAdjoint (Matrix n n ℂ) →ₗ[ℝ] ℝ)
+    {C u : ℝ} {R : Matrix m m ℂ} {S : Matrix n n ℂ}
+    (hu_pos : 0 < u) (hR_pos : 0 < R.trace.re) (htr_eq : R.trace.re = S.trace.re)
+    (htr_le : R.trace.re ≤ (C / 2) * u)
+    (hρ : IsDensityMatrix (((R.trace.re⁻¹ : ℝ) : ℂ) • R))
+    (hσ : IsDensityMatrix (((S.trace.re⁻¹ : ℝ) : ℂ) • S))
+    (hft : ∀ A B, 1 ≤ W A B →
+      u ≤ (R * (A.val * A.val)).trace.re + (S * (B.val * B.val)).trace.re)
+    (A : selfAdjoint (Matrix m m ℂ)) (B : selfAdjoint (Matrix n n ℂ)) :
+    |W A B| ≤ (C / 2) *
+      (((((R.trace.re⁻¹ : ℝ) : ℂ) • R) * (A.val * A.val)).trace.re +
+        ((((S.trace.re⁻¹ : ℝ) : ℂ) • S) * (B.val * B.val)).trace.re) := by
+  set ρ : Matrix m m ℂ := ((R.trace.re⁻¹ : ℝ) : ℂ) • R
+  set σ : Matrix n n ℂ := ((S.trace.re⁻¹ : ℝ) : ℂ) • S
+  have hnnA := re_trace_posSemidef_mul_sq_nonneg hρ.posSemidef A
+  have hnnB := re_trace_posSemidef_mul_sq_nonneg hσ.posSemidef B
+  have hC_nn : 0 ≤ C := by nlinarith
+  by_cases hWab : W A B = 0
+  · rw [hWab, abs_zero]
+    positivity
+  have hpos : 0 < |W A B| := abs_pos.mpr hWab
+  let sgn : ℝ := if 0 ≤ W A B then 1 else -1
+  have hsgn : sgn ^ 2 = 1 ∧ sgn * W A B = |W A B| := by
+    dsimp [sgn]
+    split_ifs with h
+    · exact ⟨by norm_num, by rw [one_mul, abs_of_nonneg h]⟩
+    · exact ⟨by norm_num, by rw [neg_one_mul, abs_of_neg (lt_of_not_ge h)]⟩
+  have hge := hft ((sgn * √(|W A B|⁻¹)) • A) (√(|W A B|⁻¹) • B) <| by
+    simp only [map_smul, LinearMap.smul_apply, smul_eq_mul]
+    rw [show √(|W A B|⁻¹) * (sgn * √(|W A B|⁻¹) * W A B) =
+      (sgn * W A B) * (√(|W A B|⁻¹) * √(|W A B|⁻¹)) by ring,
+      hsgn.2, Real.mul_self_sqrt (by positivity), mul_inv_cancel₀ hpos.ne']
+  rw [trace_smul_sq_re, trace_smul_sq_re, mul_pow, hsgn.1, one_mul,
+    Real.sq_sqrt (by positivity)] at hge
+  have hRρ : (R * (A.val * A.val)).trace.re = R.trace.re * (ρ * (A.val * A.val)).trace.re := by
+    simp [ρ, Matrix.trace_smul, mul_inv_cancel_left₀ hR_pos.ne']
+  have hSσ : (S * (B.val * B.val)).trace.re = R.trace.re * (σ * (B.val * B.val)).trace.re := by
+    simp [σ, ← htr_eq, Matrix.trace_smul, mul_inv_cancel_left₀ hR_pos.ne']
+  have hge2 : u * 1 ≤ u * (|W A B|⁻¹ * (C / 2) *
+      ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re)) :=
+    calc u * 1 ≤ |W A B|⁻¹ * R.trace.re *
+          ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re) := by
+          rw [hRρ, hSσ] at hge
+          linarith
+      _ ≤ |W A B|⁻¹ * ((C / 2) * u) *
+          ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re) := by gcongr
+      _ = _ := by ring
+  have h1 := mul_le_mul_of_nonneg_left (le_of_mul_le_mul_left hge2 hu_pos) hpos.le
+  simpa [← mul_assoc, mul_inv_cancel₀ hpos.ne'] using h1
+
 /-- **Hahn–Banach state extraction duality** for Hermitian matrix bilinear forms: if every finite
 family of Hermitian matrices `(A_k, B_k)` with `∑ A_k^2 ≤ 1` and `∑ B_k^2 ≤ 1` satisfies
 `|∑ W(A_k, B_k)| ≤ C`, then there exist density matrices `ρ, σ` such that
 `|W(A, B)| ≤ C * √(Re Tr(ρ A²)) * √(Re Tr(σ B²))` for all Hermitian `A, B`. -/
 theorem exists_density_dominance_of_sum_sq_le [Nonempty m] [Nonempty n]
     (W : selfAdjoint (Matrix m m ℂ) →ₗ[ℝ] selfAdjoint (Matrix n n ℂ) →ₗ[ℝ] ℝ)
-    {C : ℝ} (hC : 0 ≤ C)
+    {C : ℝ}
     (hsum : ∀ (r : ℕ) (A : Fin r → selfAdjoint (Matrix m m ℂ))
         (B : Fin r → selfAdjoint (Matrix n n ℂ)),
       (∑ k : Fin r, (A k).val * (A k).val) ≤ 1 →
@@ -683,54 +719,32 @@ theorem exists_density_dominance_of_sum_sq_le [Nonempty m] [Nonempty n]
       IsDensityMatrix ρ ∧ IsDensityMatrix σ ∧
       ∀ (A : selfAdjoint (Matrix m m ℂ)) (B : selfAdjoint (Matrix n n ℂ)),
         |W A B| ≤ C * √((ρ * (A.val * A.val)).trace.re) * √((σ * (B.val * B.val)).trace.re) := by
+  have hC : 0 ≤ C := by
+    have h0 := hsum 0 Fin.elim0 Fin.elim0
+      (by simpa only [Finset.univ_eq_empty, Finset.sum_empty] using
+        Matrix.nonneg_iff_posSemidef.mpr (Matrix.PosSemidef.one : (1 : Matrix m m ℂ).PosSemidef))
+      (by simpa only [Finset.univ_eq_empty, Finset.sum_empty] using
+        Matrix.nonneg_iff_posSemidef.mpr (Matrix.PosSemidef.one : (1 : Matrix n n ℂ).PosSemidef))
+    simpa only [Finset.univ_eq_empty, Finset.sum_empty, abs_zero] using h0
   by_cases hW0 : ∀ A B, W A B = 0
-  · exact ⟨maxMixedState m, maxMixedState n, isDensityMatrix_maxMixedState,
-      isDensityMatrix_maxMixedState, fun A B => by rw [hW0 A B, abs_zero]; positivity⟩
+  · refine ⟨(Fintype.card m : ℂ)⁻¹ • 1, (Fintype.card n : ℂ)⁻¹ • 1,
+      isDensityMatrix_invCard_smul_one, isDensityMatrix_invCard_smul_one, fun A B => ?_⟩
+    rw [hW0 A B, abs_zero]
+    positivity
   obtain ⟨hC_pos, hhom⟩ := pos_and_hom_of_sum_sq_le W hC hW0 hsum
   obtain ⟨R, S, u, hRh, hSh, hfs, hft⟩ := exists_separating_trace_pair W hC_pos hhom
-  obtain ⟨A₀, B₀, hW₀⟩ : ∃ A B, W A B ≠ 0 := by push Not at hW0; exact hW0
+  obtain ⟨A₀, B₀, hW₀⟩ : ∃ A B, W A B ≠ 0 := by
+    push Not at hW0
+    exact hW0
   obtain ⟨hu_pos, hR_pos, htr_eq, htr_le, hρ, hσ⟩ :=
     normalize_separating_pair hC_pos hRh hSh hfs ⟨(W A₀ B₀)⁻¹ • A₀, B₀, hft _ _ <| by
       simp [smul_eq_mul, inv_mul_cancel₀ hW₀]⟩
-  set ρ : Matrix m m ℂ := ((R.trace.re⁻¹ : ℝ) : ℂ) • R
-  set σ : Matrix n n ℂ := ((S.trace.re⁻¹ : ℝ) : ℂ) • S
-  have hadd (A : selfAdjoint (Matrix m m ℂ)) (B : selfAdjoint (Matrix n n ℂ)) :
-      |W A B| ≤ (C / 2) * ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re) := by
-    have hnnA := re_trace_posSemidef_mul_sq_nonneg hρ.posSemidef A
-    have hnnB := re_trace_posSemidef_mul_sq_nonneg hσ.posSemidef B
-    by_cases hWab : W A B = 0
-    · rw [hWab, abs_zero]; positivity
-    have hpos : 0 < |W A B| := abs_pos.mpr hWab
-    let sgn : ℝ := if 0 ≤ W A B then 1 else -1
-    have hsgn : sgn ^ 2 = 1 ∧ sgn * W A B = |W A B| := by
-      dsimp [sgn]; split_ifs with h
-      · exact ⟨by norm_num, by rw [one_mul, abs_of_nonneg h]⟩
-      · exact ⟨by norm_num, by rw [neg_one_mul, abs_of_neg (lt_of_not_ge h)]⟩
-    have hge := hft ((sgn * √(|W A B|⁻¹)) • A) (√(|W A B|⁻¹) • B) <| by
-      simp only [map_smul, LinearMap.smul_apply, smul_eq_mul]
-      rw [show √(|W A B|⁻¹) * (sgn * √(|W A B|⁻¹) * W A B) =
-        (sgn * W A B) * (√(|W A B|⁻¹) * √(|W A B|⁻¹)) by ring,
-        hsgn.2, Real.mul_self_sqrt (by positivity), mul_inv_cancel₀ hpos.ne']
-    rw [trace_smul_sq_re, trace_smul_sq_re, mul_pow, hsgn.1, one_mul,
-      Real.sq_sqrt (by positivity)] at hge
-    have hRρ : (R * (A.val * A.val)).trace.re = R.trace.re * (ρ * (A.val * A.val)).trace.re := by
-      simp [ρ, Matrix.trace_smul, mul_inv_cancel_left₀ hR_pos.ne']
-    have hSσ : (S * (B.val * B.val)).trace.re = R.trace.re * (σ * (B.val * B.val)).trace.re := by
-      simp [σ, ← htr_eq, Matrix.trace_smul, mul_inv_cancel_left₀ hR_pos.ne']
-    have hge2 : u * 1 ≤ u * (|W A B|⁻¹ * (C / 2) *
-        ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re)) :=
-      calc u * 1 ≤ |W A B|⁻¹ * R.trace.re *
-            ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re) := by
-            rw [hRρ, hSσ] at hge; linarith
-        _ ≤ |W A B|⁻¹ * ((C / 2) * u) *
-            ((ρ * (A.val * A.val)).trace.re + (σ * (B.val * B.val)).trace.re) := by gcongr
-        _ = _ := by ring
-    have h1 := mul_le_mul_of_nonneg_left (le_of_mul_le_mul_left hge2 hu_pos) hpos.le
-    simpa [← mul_assoc, mul_inv_cancel₀ hpos.ne'] using h1
-  refine ⟨ρ, σ, hρ, hσ, fun A B => mul_sqrt_bound_of_scaled hC
-    (re_trace_posSemidef_mul_sq_nonneg hρ.posSemidef A)
-    (re_trace_posSemidef_mul_sq_nonneg hσ.posSemidef B) fun lam hlam => ?_⟩
-  have h := hadd (lam • A) (lam⁻¹ • B)
+  refine ⟨((R.trace.re⁻¹ : ℝ) : ℂ) • R, ((S.trace.re⁻¹ : ℝ) : ℂ) • S, hρ, hσ,
+    fun A B => mul_sqrt_bound_of_scaled hC
+      (re_trace_posSemidef_mul_sq_nonneg hρ.posSemidef A)
+      (re_trace_posSemidef_mul_sq_nonneg hσ.posSemidef B) fun lam hlam => ?_⟩
+  have h := abs_bilin_le_add_of_separating_pair W hu_pos hR_pos htr_eq htr_le hρ hσ hft
+    (lam • A) (lam⁻¹ • B)
   rw [map_smul, map_smul, LinearMap.smul_apply, smul_eq_mul, smul_eq_mul, ← mul_assoc,
     inv_mul_cancel₀ hlam.ne', one_mul, trace_smul_sq_re, trace_smul_sq_re] at h
   exact h

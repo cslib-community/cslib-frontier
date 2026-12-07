@@ -84,7 +84,10 @@ example :
 
 /-! ## 3. Concrete `Transpose` witness -/
 
-example : ¬ (transposeStrategy (Fin 4)).IsCompetitive 2 10 :=
-  transposeStrategy_not_isCompetitive_of_lt (by decide) (by decide)
+example :
+    ¬ (transposeStrategy (Fin 4)).IsCompetitive 2 10 ∧
+      ¬ (transposeStrategy (Fin 1)).IsCompetitive 0 10 :=
+  ⟨transposeStrategy_not_isCompetitive_of_lt (by decide),
+    transposeStrategy_not_isCompetitive_of_lt (by decide)⟩
 
 end CslibFrontierTests.DataStructure.ListUpdate.BitAndRandomizedLowerBound

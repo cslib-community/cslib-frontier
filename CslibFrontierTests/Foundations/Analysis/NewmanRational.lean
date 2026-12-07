@@ -100,12 +100,18 @@ example :
     (h2_env (by decide) (-1 / 2) ⟨by norm_num, by norm_num⟩).left,
     by simpa using h2_err (-1 / 2) ⟨by norm_num, by norm_num⟩⟩
 
-/-- Concrete Newman `|x|` lower bound on `p(X) = X ^ 2`, `q(X) = X ^ 2 + 1` (`n = 2`). -/
+/-- Concrete Newman `|x|` lower bound on `p(X) = X ^ 2`, `q(X) = X ^ 2 + 1` (`n = 2`) and at
+degree `0` (`p = 1`, `q = 1`). -/
 example :
-    ∃ x ∈ Set.Icc (-1 : ℝ) 1,
+    (∃ x ∈ Set.Icc (-1 : ℝ) 1,
       (1 / 2 : ℝ) * Real.exp (-7 * Real.sqrt 2) ≤
-        |(|x|) - (X ^ 2 : ℝ[X]).eval x / (X ^ 2 + 1 : ℝ[X]).eval x| := by
-  refine exp_neg_seven_sqrt_le_sup_abs_sub_rat (n := 2) (by decide) (X ^ 2) (X ^ 2 + 1) ?_ ?_ ?_
+        |(|x|) - (X ^ 2 : ℝ[X]).eval x / (X ^ 2 + 1 : ℝ[X]).eval x|) ∧
+    (∃ x ∈ Set.Icc (-1 : ℝ) 1,
+      (1 / 2 : ℝ) * Real.exp (-7 * Real.sqrt ((0 : ℕ) : ℝ)) ≤
+        |(|x|) - (1 : ℝ[X]).eval x / (1 : ℝ[X]).eval x|) := by
+  refine ⟨?_, exp_neg_seven_sqrt_le_sup_abs_sub_rat (n := 0) 1 1 (by simp) (by simp)
+    (fun _ _ => by simp)⟩
+  refine exp_neg_seven_sqrt_le_sup_abs_sub_rat (n := 2) (X ^ 2) (X ^ 2 + 1) ?_ ?_ ?_
   · simp
   · refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) (by simp))
   · intro x _

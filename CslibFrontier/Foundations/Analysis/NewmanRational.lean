@@ -100,18 +100,7 @@ private theorem eval_comp_neg_X {R : Type*} [CommRing R] (p : R[X]) (x : R) :
 
 private theorem coeff_comp_neg_X {R : Type*} [CommRing R] (p : R[X]) (j : ℕ) :
     (p.comp (-X)).coeff j = (-1 : R) ^ j * p.coeff j := by
-  induction p using Polynomial.induction_on' with
-  | add p q ihp ihq =>
-    rw [Polynomial.add_comp, Polynomial.coeff_add, Polynomial.coeff_add, ihp, ihq, mul_add]
-  | monomial n a =>
-    rw [Polynomial.monomial_comp, Polynomial.coeff_monomial]
-    have hpow : (-X : R[X]) ^ n = C ((-1 : R) ^ n) * X ^ n := by
-      rw [show (-X : R[X]) = C (-1 : R) * X by simp, mul_pow, ← map_pow]
-    rw [hpow, ← mul_assoc, ← map_mul, Polynomial.C_mul_X_pow_eq_monomial, Polynomial.coeff_monomial,
-      Finsupp.single_apply, Finsupp.single_apply]
-    split_ifs with h
-    · subst h; ring
-    · simp
+  rw [← neg_one_mul, ← C_1, ← C_neg, comp_C_mul_X_coeff, mul_comm]
 
 private theorem natDegree_comp_neg_X_le {R : Type*} [CommRing R] (p : R[X]) :
     (p.comp (-X)).natDegree ≤ p.natDegree := by
@@ -2312,13 +2301,39 @@ private theorem sum_range_cast_real {M : ℕ} (hM : 1 ≤ M) :
     ring
   linarith
 
+private theorem exp_neg_seven_deg_zero {p q : ℝ[X]}
+    (hp : p.natDegree ≤ 0) (hq : q.natDegree ≤ 0) :
+    ∃ x ∈ Set.Icc (-1 : ℝ) 1,
+      (1 / 2 : ℝ) * Real.exp (-7 * Real.sqrt ((0 : ℕ) : ℝ)) ≤
+        |(|x|) - p.eval x / q.eval x| := by
+  have hp_const : p = C (p.coeff 0) :=
+    Polynomial.eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hp)
+  have hq_const : q = C (q.coeff 0) :=
+    Polynomial.eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hq)
+  set c := p.coeff 0 / q.coeff 0
+  have hev (x : ℝ) : p.eval x / q.eval x = c := by
+    rw [hp_const, hq_const]
+    simp [c]
+  have hval : (1 / 2 : ℝ) * Real.exp (-7 * Real.sqrt ((0 : ℕ) : ℝ)) = 1 / 2 := by simp
+  rw [hval]
+  by_cases hc : c ≤ 1 / 2
+  · refine ⟨1, ⟨by norm_num, le_rfl⟩, ?_⟩
+    rw [hev 1, abs_one, abs_of_nonneg (by linarith)]
+    linarith
+  · refine ⟨0, ⟨by norm_num, by norm_num⟩, ?_⟩
+    rw [hev 0, abs_zero, zero_sub, abs_neg, abs_of_pos (by linarith)]
+    linarith
+
 /-- Newman's `[Newman1964]` rational approximation lower bound `(1 / 2) * exp (-7 * √n)` on `|x|`
-for `1 ≤ n` (sharpening the constant `9` to `7`, proved via Hurwitz root factorization). -/
-theorem exp_neg_seven_sqrt_le_sup_abs_sub_rat {n : ℕ} (hn : 1 ≤ n) (p q : ℝ[X])
+(sharpening the constant `9` to `7`, proved via Hurwitz root factorization). -/
+theorem exp_neg_seven_sqrt_le_sup_abs_sub_rat {n : ℕ} (p q : ℝ[X])
     (hp : p.natDegree ≤ n) (hq : q.natDegree ≤ n)
     (hq0 : ∀ x ∈ Set.Icc (-1 : ℝ) 1, q.eval x ≠ 0) :
     ∃ x ∈ Set.Icc (-1 : ℝ) 1,
       (1 / 2 : ℝ) * Real.exp (-7 * Real.sqrt n) ≤ |(|x|) - p.eval x / q.eval x| := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn_pos
+  · exact exp_neg_seven_deg_zero hp hq
+  have hn : 1 ≤ n := hn_pos
   by_contra hall
   push Not at hall
   set ε := (1 / 2 : ℝ) * Real.exp (-7 * Real.sqrt n)

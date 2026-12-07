@@ -78,15 +78,13 @@ example :
       #{S : Finset (Fin 8) | #S ≤ 2 / 2} := by
     rw [hΔ, show 0 / 2 = 0 from rfl, show 2 / 2 = 1 from rfl, hball0, hball1, mul_one]
     exact (Nat.pow_le_pow_right (by decide) (Nat.succ_le_succ hD)).trans_lt (by decide)
-  have hlt : cumulativeDegree paritySys < Fintype.card (Fin 8) := by
-    rw [Fintype.card_fin]; omega
   have h0 : IsCommonSolution paritySys 0 := fun _ => by
     simp [paritySys, show (0 : Bool) = false from rfl, bitPoint, bitVal]
   have h1 : IsCommonSolution paritySys (fun _ => true) := fun _ => by
     simp only [paritySys, evalCubeHom_apply, map_sum, MvPolynomial.eval_X, bitPoint, bitVal,
       sum_const, card_univ, Fintype.card_fin]
     decide
-  exact ⟨exists_commonSolution_hammingNorm_le paritySys h0 hlt hw,
-    exists_commonSolution_hammingDist_le paritySys h1 hlt hw⟩
+  exact ⟨exists_commonSolution_hammingNorm_le paritySys h0 hw,
+    exists_commonSolution_hammingDist_le paritySys h1 hw⟩
 
 end CslibFrontierTests.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning

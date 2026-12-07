@@ -35,32 +35,25 @@ example :
       _ = a * |x i| + b * |y i| := by rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
       _ ≤ a * 1 + b * 1 := by gcongr; exacts [hx i, hy i]
       _ = 1 := by linarith
-  have h1_sub : ellipsoid (1 : Matrix (Fin 2) (Fin 2) ℝ) 0 ⊆ K := by
-    intro x hx i
+  have h1_sub : ellipsoid (1 : Matrix (Fin 2) (Fin 2) ℝ) 0 ⊆ K := fun x hx i => by
     rw [mem_ellipsoid, sub_zero, inv_one, one_mulVec] at hx
-    have hsq : (x i) ^ 2 ≤ 1 := by
-      have hx' : ∑ j : Fin 2, (x j) ^ 2 ≤ 1 := by
-        simpa only [dotProduct, ← sq] using hx
-      exact (Finset.single_le_sum (f := fun j : Fin 2 => (x j) ^ 2)
-        (fun _ _ => sq_nonneg _) (mem_univ i)).trans hx'
+    have hsq : (x i) ^ 2 ≤ 1 :=
+      (Finset.single_le_sum (f := fun j : Fin 2 => (x j) ^ 2) (fun _ _ => sq_nonneg _)
+        (mem_univ i)).trans (by simpa only [dotProduct, ← sq] using hx)
     nlinarith [sq_abs (x i), abs_nonneg (x i)]
   have hmax : ∀ B : Matrix (Fin 2) (Fin 2) ℝ, B.PosDef → ellipsoid B 0 ⊆ K →
-      B.det ≤ (1 : Matrix (Fin 2) (Fin 2) ℝ).det := by
-    intro B hB hBsub
-    have hdiag_pos (i : Fin 2) : 0 < B i i := by
-      have hne : (Pi.single i (1 : ℝ) : Fin 2 → ℝ) ≠ 0 :=
-        fun h => one_ne_zero (α := ℝ) (by simpa using congrFun h i)
-      have h := (posDef_iff_dotProduct_mulVec.mp hB).2 hne
-      simpa [dotProduct_single, mulVec_single] using h
-    have hdiag (i : Fin 2) : B i i ≤ 1 := by
-      have hpos : 0 < B i i := hdiag_pos i
+      B.det ≤ (1 : Matrix (Fin 2) (Fin 2) ℝ).det := fun B hB hBsub => by
+    have hdiag (i : Fin 2) : 0 < B i i ∧ B i i ≤ 1 := by
+      have hpos : 0 < B i i := by
+        have hne : (Pi.single i (1 : ℝ) : Fin 2 → ℝ) ≠ 0 :=
+          fun h => one_ne_zero (α := ℝ) (by simpa using congrFun h i)
+        simpa [dotProduct_single, mulVec_single] using (posDef_iff_dotProduct_mulVec.mp hB).2 hne
+      refine ⟨hpos, ?_⟩
       set v : Fin 2 → ℝ := (Real.sqrt (B i i))⁻¹ • (B *ᵥ Pi.single i 1)
       have hv_ell : v ∈ ellipsoid B 0 := by
-        rw [mem_ellipsoid, sub_zero]
-        have hBv : B⁻¹ *ᵥ v = (Real.sqrt (B i i))⁻¹ • Pi.single i 1 := by
+        rw [mem_ellipsoid, sub_zero, show B⁻¹ *ᵥ v = (Real.sqrt (B i i))⁻¹ • Pi.single i 1 by
           simp only [v, mulVec_smul, mulVec_mulVec, nonsing_inv_mul _ hB.det_pos.ne'.isUnit,
-            one_mulVec]
-        rw [hBv]
+            one_mulVec]]
         simp only [v, dotProduct_smul, dotProduct_single, mulVec_single, op_smul_eq_smul, one_smul,
           Pi.smul_apply, Matrix.col_apply, smul_eq_mul, mul_one]
         rw [← mul_assoc, ← mul_inv, Real.mul_self_sqrt hpos.le, inv_mul_cancel₀ hpos.ne']
@@ -68,24 +61,15 @@ example :
       have hval : v i = Real.sqrt (B i i) := by
         simp only [v, Pi.smul_apply, smul_eq_mul, mulVec_single, op_smul_eq_smul, one_smul,
           Matrix.col_apply]
-        calc (Real.sqrt (B i i))⁻¹ * B i i
-            = (Real.sqrt (B i i))⁻¹ * (Real.sqrt (B i i) * Real.sqrt (B i i)) := by
-              rw [Real.mul_self_sqrt hpos.le]
-          _ = Real.sqrt (B i i) := by
-              rw [← mul_assoc, inv_mul_cancel₀ (Real.sqrt_pos.mpr hpos).ne', one_mul]
+        rw [inv_mul_eq_iff_eq_mul₀ (Real.sqrt_pos.mpr hpos).ne', Real.mul_self_sqrt hpos.le]
       rw [hval, abs_of_pos (Real.sqrt_pos.mpr hpos)] at hvi
       have hsq : Real.sqrt (B i i) ^ 2 ≤ 1 ^ 2 := by nlinarith [Real.sqrt_nonneg (B i i)]
       rwa [Real.sq_sqrt hpos.le, one_pow] at hsq
-    rw [det_one, Matrix.det_fin_two]
-    have h01 : B 1 0 = B 0 1 :=
-      (congrFun (congrFun hB.isHermitian.isSymm.eq 1) 0).symm
-    have hd0 : 0 ≤ B 0 0 := (hdiag_pos 0).le
-    have hd1 : 0 ≤ B 1 1 := (hdiag_pos 1).le
-    rw [h01]
-    nlinarith [hdiag 0, hdiag 1, sq_nonneg (B 0 1)]
-  refine ⟨h1_sub, hmax, fun A hA hAsub hAdet => ?_, fun _ => by norm_num, ?_⟩
-  · exact (johnEllipsoid_unique hK_conv PosDef.one hA h1_sub hAsub hmax hAdet).symm
-  · simp [dotProduct]
+    have h01 : B 1 0 = B 0 1 := (congrFun (congrFun hB.isHermitian.isSymm.eq 1) 0).symm
+    rw [det_one, Matrix.det_fin_two, h01]
+    nlinarith [(hdiag 0).1, (hdiag 0).2, (hdiag 1).1, (hdiag 1).2, sq_nonneg (B 0 1)]
+  refine ⟨h1_sub, hmax, fun A hA hAsub hAdet => ?_, fun _ => by norm_num, by simp [dotProduct]⟩
+  exact (johnEllipsoid_unique hK_conv PosDef.one hA h1_sub hAsub hmax hAdet).symm
 
 /-- Standard basis features `e₀, e₁` on `ℝ²` give `gramMatrix = 1`, exact leverage scores `1`,
 trace-leverage sum `2`, and a non-vacuous witness of `exists_johnProb_leverageScore_le`. -/
@@ -109,5 +93,18 @@ example :
   · simpa [Fintype.card_fin] using sum_mul_leverageScore_eq_card (φ := φ) (μ := fun _ => 1)
       (by rw [hG, det_one]; exact isUnit_one)
   · simpa using exists_johnProb_leverageScore_le (by omega : 0 < 2) φ hspan
+
+/-- Polymorphic `leverageScore_convexComb_le` exercised over `ι = Bool` (not `Fin d`). -/
+example :
+    let φ : Bool → Bool → ℝ := fun b => Pi.single b 1
+    let με := (1 - (1 / 2 : ℝ)) • (fun _ : Bool => (1 : ℝ)) + (1 / 2 : ℝ) • (fun _ => 1)
+    (gramMatrix φ με).PosDef ∧
+      leverageScore φ με true ≤ (1 - (1 / 2 : ℝ))⁻¹ * leverageScore φ (fun _ => 1) true := by
+  intro φ
+  have hG : gramMatrix φ (fun _ => 1) = 1 := by
+    ext i j
+    cases i <;> cases j <;> simp [gramMatrix_apply, φ]
+  exact leverageScore_convexComb_le φ (fun _ => zero_le_one) (hG ▸ PosDef.one)
+    (by norm_num) (by norm_num) true
 
 end CslibFrontierTests.JohnEllipsoid

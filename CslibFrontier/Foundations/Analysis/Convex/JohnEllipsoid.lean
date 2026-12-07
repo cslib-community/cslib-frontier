@@ -788,6 +788,74 @@ theorem sum_filter_ge_le_div_of_leverageScore [Fintype ι] [DecidableEq ι] {φ 
       _ = Fintype.card ι := htr
   exact (le_div_iff₀ ht).mpr (by linarith)
 
+/-- **Convex-combination smoothing preserves bounded leverage**: for any `0 ≤ ε < 1`, nonnegative
+`ν₀ : X → ℝ`, and `μ : X → ℝ` with `(gramMatrix φ μ).PosDef`, the smoothed weight
+`μ_ε = (1 - ε) • μ + ε • ν₀` has positive definite Gram matrix and obeys
+`leverageScore φ μ_ε x ≤ (1 - ε)⁻¹ * leverageScore φ μ x`. -/
+theorem leverageScore_convexComb_le [Fintype ι] [DecidableEq ι] (φ : X → ι → ℝ)
+    {μ ν₀ : X → ℝ} (hν : ∀ x, 0 ≤ ν₀ x)
+    (hG : (gramMatrix φ μ).PosDef) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) (x : X) :
+    let με := (1 - ε) • μ + ε • ν₀
+    (gramMatrix φ με).PosDef ∧
+      leverageScore φ με x ≤ (1 - ε)⁻¹ * leverageScore φ μ x := by
+  intro με
+  have h1ε : 0 < 1 - ε := sub_pos.mpr hε1
+  have hadd : gramMatrix φ με = (1 - ε) • gramMatrix φ μ + ε • gramMatrix φ ν₀ := by
+    ext i j
+    simp only [gramMatrix_apply, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, με,
+      Pi.add_apply, Pi.smul_apply]
+    simp only [add_mul, Finset.sum_add_distrib]
+    have hs1 : ∑ y : X, (1 - ε) * μ y * φ y i * φ y j =
+        (1 - ε) * ∑ y : X, μ y * φ y i * φ y j := by
+      rw [Finset.mul_sum]; exact sum_congr rfl fun y _ => by ring
+    have hs2 : ∑ y : X, ε * ν₀ y * φ y i * φ y j =
+        ε * ∑ y : X, ν₀ y * φ y i * φ y j := by
+      rw [Finset.mul_sum]; exact sum_congr rfl fun y _ => by ring
+    rw [hs1, hs2]
+  have hpsd : (ε • gramMatrix φ ν₀).PosSemidef := (gramMatrix_posSemidef φ hν).smul hε0
+  have hGε_pd : (gramMatrix φ με).PosDef := by
+    rw [hadd]; exact (hG.smul h1ε).add_posSemidef hpsd
+  refine ⟨hGε_pd, ?_⟩
+  set P := (1 - ε) • gramMatrix φ μ
+  set Q := gramMatrix φ με
+  have hP_pd : P.PosDef := hG.smul h1ε
+  have hP_unit : IsUnit P.det := hP_pd.det_pos.ne'.isUnit
+  have hQ_unit : IsUnit Q.det := hGε_pd.det_pos.ne'.isUnit
+  have hPQ : ∀ v : ι → ℝ, v ⬝ᵥ (P *ᵥ v) ≤ v ⬝ᵥ (Q *ᵥ v) := fun v => by
+    have hnn : 0 ≤ v ⬝ᵥ ((ε • gramMatrix φ ν₀) *ᵥ v) := by
+      simpa only [star_trivial] using hpsd.dotProduct_mulVec_nonneg v
+    have hqv : v ⬝ᵥ (Q *ᵥ v) = v ⬝ᵥ (P *ᵥ v) + v ⬝ᵥ ((ε • gramMatrix φ ν₀) *ᵥ v) := by
+      rw [show Q = P + ε • gramMatrix φ ν₀ from hadd, add_mulVec, dotProduct_add]
+    linarith
+  set y := φ x
+  set v := Q⁻¹ *ᵥ y
+  have hcs := hP_pd.star_dotProduct_mulVec_mul_le (P⁻¹ *ᵥ y) v
+  have h1 : (P⁻¹ *ᵥ y) ⬝ᵥ (P *ᵥ v) = y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
+    rw [dotProduct_comm, ← dotProduct_transpose_mulVec, hP_pd.inv.isHermitian.isSymm.eq,
+      mulVec_mulVec, nonsing_inv_mul _ hP_unit, one_mulVec]
+  have h2 : (P⁻¹ *ᵥ y) ⬝ᵥ (P *ᵥ (P⁻¹ *ᵥ y)) = y ⬝ᵥ (P⁻¹ *ᵥ y) := by
+    rw [mulVec_mulVec, mul_nonsing_inv _ hP_unit, one_mulVec, dotProduct_comm]
+  have h3 : v ⬝ᵥ (P *ᵥ v) ≤ y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
+    refine (hPQ v).trans_eq ?_
+    simp only [v, mulVec_mulVec, mul_nonsing_inv _ hQ_unit, one_mulVec, dotProduct_comm]
+  have hq_nn : 0 ≤ y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
+    simpa only [star_trivial] using hGε_pd.inv.posSemidef.dotProduct_mulVec_nonneg y
+  have hp_nn : 0 ≤ y ⬝ᵥ (P⁻¹ *ᵥ y) := by
+    simpa only [star_trivial] using hP_pd.inv.posSemidef.dotProduct_mulVec_nonneg y
+  simp only [star_trivial, h1, h2] at hcs
+  have hle_inv : y ⬝ᵥ (Q⁻¹ *ᵥ y) ≤ y ⬝ᵥ (P⁻¹ *ᵥ y) := by
+    rcases hq_nn.eq_or_lt with hq0 | hq_pos
+    · rwa [← hq0]
+    · have hmul : (y ⬝ᵥ (Q⁻¹ *ᵥ y)) ^ 2 ≤ (y ⬝ᵥ (P⁻¹ *ᵥ y)) * (y ⬝ᵥ (Q⁻¹ *ᵥ y)) := by
+        rw [sq]
+        exact hcs.trans (mul_le_mul_of_nonneg_left h3 hp_nn)
+      nlinarith
+  have hPinv : P⁻¹ = (1 - ε)⁻¹ • (gramMatrix φ μ)⁻¹ := by
+    refine inv_eq_left_inv ?_
+    simp only [P, smul_mul_smul_comm, inv_mul_cancel₀ h1ε.ne', one_smul,
+      nonsing_inv_mul _ hG.det_pos.ne'.isUnit]
+  simpa only [leverageScore, Q, y, hPinv, smul_mulVec, dotProduct_smul, smul_eq_mul] using hle_inv
+
 end TraceLeverage
 
 section JohnWeights
@@ -1251,74 +1319,6 @@ theorem exists_johnProb_leverageScore_le {X : Type*} [Fintype X] {d : ℕ} (hd :
     rw [hlev]
     exact mul_le_of_le_one_right hd_pos.le (hlev_w x)
   · simpa only [Fintype.card_fin] using sum_mul_leverageScore_eq_card hμ_pd.det_pos.ne'.isUnit
-
-/-- **Convex-combination smoothing preserves bounded leverage**: for any `0 ≤ ε < 1`, nonnegative
-`ν₀ : X → ℝ`, and `μ : X → ℝ` with `(gramMatrix φ μ).PosDef`, the smoothed weight
-`μ_ε = (1 - ε) • μ + ε • ν₀` has positive definite Gram matrix and obeys
-`leverageScore φ μ_ε x ≤ (1 - ε)⁻¹ * leverageScore φ μ x`. -/
-theorem leverageScore_convexComb_le {X : Type*} [Fintype X] {d : ℕ} (φ : X → Fin d → ℝ)
-    {μ ν₀ : X → ℝ} (hν : ∀ x, 0 ≤ ν₀ x)
-    (hG : (gramMatrix φ μ).PosDef) {ε : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε < 1) (x : X) :
-    let με := (1 - ε) • μ + ε • ν₀
-    (gramMatrix φ με).PosDef ∧
-      leverageScore φ με x ≤ (1 - ε)⁻¹ * leverageScore φ μ x := by
-  intro με
-  have h1ε : 0 < 1 - ε := sub_pos.mpr hε1
-  have hadd : gramMatrix φ με = (1 - ε) • gramMatrix φ μ + ε • gramMatrix φ ν₀ := by
-    ext i j
-    simp only [gramMatrix_apply, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, με,
-      Pi.add_apply, Pi.smul_apply]
-    simp only [add_mul, Finset.sum_add_distrib]
-    have hs1 : ∑ y : X, (1 - ε) * μ y * φ y i * φ y j =
-        (1 - ε) * ∑ y : X, μ y * φ y i * φ y j := by
-      rw [Finset.mul_sum]; exact sum_congr rfl fun y _ => by ring
-    have hs2 : ∑ y : X, ε * ν₀ y * φ y i * φ y j =
-        ε * ∑ y : X, ν₀ y * φ y i * φ y j := by
-      rw [Finset.mul_sum]; exact sum_congr rfl fun y _ => by ring
-    rw [hs1, hs2]
-  have hpsd : (ε • gramMatrix φ ν₀).PosSemidef := (gramMatrix_posSemidef φ hν).smul hε0
-  have hGε_pd : (gramMatrix φ με).PosDef := by
-    rw [hadd]; exact (hG.smul h1ε).add_posSemidef hpsd
-  refine ⟨hGε_pd, ?_⟩
-  set P := (1 - ε) • gramMatrix φ μ
-  set Q := gramMatrix φ με
-  have hP_pd : P.PosDef := hG.smul h1ε
-  have hP_unit : IsUnit P.det := hP_pd.det_pos.ne'.isUnit
-  have hQ_unit : IsUnit Q.det := hGε_pd.det_pos.ne'.isUnit
-  have hPQ : ∀ v : Fin d → ℝ, v ⬝ᵥ (P *ᵥ v) ≤ v ⬝ᵥ (Q *ᵥ v) := fun v => by
-    have hnn : 0 ≤ v ⬝ᵥ ((ε • gramMatrix φ ν₀) *ᵥ v) := by
-      simpa only [star_trivial] using hpsd.dotProduct_mulVec_nonneg v
-    have hqv : v ⬝ᵥ (Q *ᵥ v) = v ⬝ᵥ (P *ᵥ v) + v ⬝ᵥ ((ε • gramMatrix φ ν₀) *ᵥ v) := by
-      rw [show Q = P + ε • gramMatrix φ ν₀ from hadd, add_mulVec, dotProduct_add]
-    linarith
-  set y := φ x
-  set v := Q⁻¹ *ᵥ y
-  have hcs := hP_pd.star_dotProduct_mulVec_mul_le (P⁻¹ *ᵥ y) v
-  have h1 : (P⁻¹ *ᵥ y) ⬝ᵥ (P *ᵥ v) = y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
-    rw [dotProduct_comm, ← dotProduct_transpose_mulVec, hP_pd.inv.isHermitian.isSymm.eq,
-      mulVec_mulVec, nonsing_inv_mul _ hP_unit, one_mulVec]
-  have h2 : (P⁻¹ *ᵥ y) ⬝ᵥ (P *ᵥ (P⁻¹ *ᵥ y)) = y ⬝ᵥ (P⁻¹ *ᵥ y) := by
-    rw [mulVec_mulVec, mul_nonsing_inv _ hP_unit, one_mulVec, dotProduct_comm]
-  have h3 : v ⬝ᵥ (P *ᵥ v) ≤ y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
-    refine (hPQ v).trans_eq ?_
-    simp only [v, mulVec_mulVec, mul_nonsing_inv _ hQ_unit, one_mulVec, dotProduct_comm]
-  have hq_nn : 0 ≤ y ⬝ᵥ (Q⁻¹ *ᵥ y) := by
-    simpa only [star_trivial] using hGε_pd.inv.posSemidef.dotProduct_mulVec_nonneg y
-  have hp_nn : 0 ≤ y ⬝ᵥ (P⁻¹ *ᵥ y) := by
-    simpa only [star_trivial] using hP_pd.inv.posSemidef.dotProduct_mulVec_nonneg y
-  simp only [star_trivial, h1, h2] at hcs
-  have hle_inv : y ⬝ᵥ (Q⁻¹ *ᵥ y) ≤ y ⬝ᵥ (P⁻¹ *ᵥ y) := by
-    rcases hq_nn.eq_or_lt with hq0 | hq_pos
-    · rwa [← hq0]
-    · have hmul : (y ⬝ᵥ (Q⁻¹ *ᵥ y)) ^ 2 ≤ (y ⬝ᵥ (P⁻¹ *ᵥ y)) * (y ⬝ᵥ (Q⁻¹ *ᵥ y)) := by
-        rw [sq]
-        exact hcs.trans (mul_le_mul_of_nonneg_left h3 hp_nn)
-      nlinarith
-  have hPinv : P⁻¹ = (1 - ε)⁻¹ • (gramMatrix φ μ)⁻¹ := by
-    refine inv_eq_left_inv ?_
-    simp only [P, smul_mul_smul_comm, inv_mul_cancel₀ h1ε.ne', one_smul,
-      nonsing_inv_mul _ hG.det_pos.ne'.isUnit]
-  simpa only [leverageScore, Q, y, hPinv, smul_mulVec, dotProduct_smul, smul_eq_mul] using hle_inv
 
 end JohnWeights
 

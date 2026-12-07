@@ -15,6 +15,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
+import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import Mathlib.Data.Finset.BooleanAlgebra
 import Mathlib.Data.Nat.Choose.Central
@@ -265,24 +266,11 @@ theorem abfr_parity_correlation_le_of_isPTF {n d : ℕ} {f : BooleanFunction n} 
   have h₂ : 2 * (#{x : BitString n | (!f x) = parity n x} : ℝ) ≤
       2 ^ n + (d + 1 : ℝ) * n.choose (n / 2) := by
     exact_mod_cast abfr_card_agree_parity_le_of_isPTF (IsPTFOn.not hf)
-  have hnot (x : BitString n) : (!f x) = parity n x ↔ ¬ f x = parity n x := by
-    cases f x <;> cases parity n x <;> decide
-  have hham : #{x : BitString n | (!f x) = parity n x} = hammingDist f (parity n) := by
-    simp only [hammingDist, hnot]
-  have hsum : (#{x : BitString n | f x = parity n x} : ℝ) +
-      #{x : BitString n | (!f x) = parity n x} = 2 ^ n := by
-    simp only [hnot, ← Nat.cast_add, card_filter_add_card_filter_not, card_univ,
-      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-  have hpos : (0 : ℝ) < 2 ^ n := by positivity
-  have hrew : 1 - 2 * (hammingDist f (parity n) : ℝ) / 2 ^ n =
-      (2 ^ n - 2 * (#{x : BitString n | (!f x) = parity n x} : ℝ)) / 2 ^ n := by
-    rw [← hham]
-    field_simp
   have hcorr : |𝔼 x : BitString n, signVal (f x) * signVal (parity n x)| ≤
       ((d + 1 : ℝ) * n.choose (n / 2)) / 2 ^ n := by
-    rw [expect_signVal_mul_signVal, Fintype.card_fin, hrew, abs_div, abs_of_pos hpos,
-      div_le_div_iff_of_pos_right hpos, abs_le]
-    exact ⟨by linarith, by linarith⟩
+    simpa only [mul_comm (signVal (parity n _))] using
+      abs_expect_signVal_mul_le_of_two_mul_card_le h₁ h₂
+  have hpos : (0 : ℝ) < 2 ^ n := by positivity
   have hsqrt_pos : 0 < Real.sqrt (n + 1 : ℝ) := Real.sqrt_pos.2 (by positivity)
   refine hcorr.trans ?_
   rw [div_le_div_iff₀ hpos hsqrt_pos]

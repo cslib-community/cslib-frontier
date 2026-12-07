@@ -79,11 +79,6 @@ open scoped BigOperators Kronecker Matrix.Norms.L2Operator
 
 section BlockHelpers
 
-/-- Extract the `(p, q)` matrix block from a block matrix indexed by `(k × m) × (l × n)`. -/
-@[expose] def matBlock {k l m n : Type*} (Z : Matrix (k × m) (l × n) ℂ) (p : k) (q : l) :
-    Matrix m n ℂ :=
-  Matrix.of fun i j => Z (p, i) (q, j)
-
 private def matSlice {k l m n : Type*} (Z : Matrix (k × m) (l × n) ℂ) (i : m) (j : n) :
     Matrix k l ℂ :=
   Matrix.of fun p q => Z (p, i) (q, j)
@@ -184,17 +179,6 @@ private theorem l2_opNorm_kronecker_le {k l m n : Type*} [Fintype k]
     mul_le_mul (l2_opNorm_kronecker_one_right_le A) (l2_opNorm_kronecker_one_left_le B)
       (norm_nonneg _) (norm_nonneg _)
 
-private theorem matrix_eq_sum_single {p q : Type*} [Fintype p] [DecidableEq p]
-    [Fintype q] [DecidableEq q] (A : Matrix p q ℂ) :
-    A = ∑ i : p, ∑ j : q, A i j • Matrix.single i j (1 : ℂ) := by
-  ext a b
-  simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.single_apply, smul_eq_mul,
-    mul_ite, mul_one, mul_zero]
-  rw [Finset.sum_eq_single a (fun i _ hi => sum_eq_zero fun j _ => by simp [hi])
-    (fun h => absurd (mem_univ a) h),
-    Finset.sum_eq_single b (fun j _ hj => by simp [hj]) (fun h => absurd (mem_univ b) h)]
-  simp
-
 end BlockHelpers
 
 /-! ### Completely bounded norm of linear maps on complex matrix algebras -/
@@ -208,13 +192,14 @@ applying `Φ` blockwise to each `m × m` block of a `(Fin k × m) × (Fin k × m
 [Paulsen2002]. -/
 @[expose] def matrixAmplify (k : ℕ) (Φ : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ) :
     Matrix (Fin k × m) (Fin k × m) ℂ →ₗ[ℂ] Matrix (Fin k × n) (Fin k × n) ℂ where
-  toFun Z := Matrix.of fun pi qj => Φ (matBlock Z pi.1 qj.1) pi.2 qj.2
+  toFun Z := Matrix.of fun pi qj => Φ (Matrix.of fun i j => Z (pi.1, i) (qj.1, j)) pi.2 qj.2
   map_add' Z₁ Z₂ := by
     ext ⟨p, i⟩ ⟨q, j⟩
-    exact congrFun (congrFun (Φ.map_add (matBlock Z₁ p q) (matBlock Z₂ p q)) i) j
+    exact congrFun (congrFun (Φ.map_add (Matrix.of fun a b => Z₁ (p, a) (q, b))
+      (Matrix.of fun a b => Z₂ (p, a) (q, b))) i) j
   map_smul' c Z := by
     ext ⟨p, i⟩ ⟨q, j⟩
-    exact congrFun (congrFun (Φ.map_smul c (matBlock Z p q)) i) j
+    exact congrFun (congrFun (Φ.map_smul c (Matrix.of fun a b => Z (p, a) (q, b))) i) j
 
 private theorem norm_matrixAmplify_le_sum_basis (k : ℕ) (Φ : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ)
     (Z : Matrix (Fin k × m) (Fin k × m) ℂ) :
@@ -224,9 +209,12 @@ private theorem norm_matrixAmplify_le_sum_basis (k : ℕ) (Φ : Matrix m m ℂ �
     ext ⟨p, a⟩ ⟨q, b⟩
     simp only [matrixAmplify, LinearMap.coe_mk, AddHom.coe_mk, Matrix.of_apply, Matrix.sum_apply,
       kroneckerMap_apply, matSlice]
-    rw [matrix_eq_sum_single (matBlock Z p q)]
-    simp only [map_sum, map_smul, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, matBlock,
-      Matrix.of_apply]
+    have hblk : (Matrix.of fun i j => Z (p, i) (q, j)) =
+        ∑ i : m, ∑ j : m, Z (p, i) (q, j) • Matrix.single i j (1 : ℂ) := by
+      simpa only [Matrix.smul_single, smul_eq_mul, mul_one, Matrix.of_apply] using
+        Matrix.matrix_eq_sum_single (Matrix.of fun i j => Z (p, i) (q, j))
+    rw [hblk]
+    simp only [map_sum, map_smul, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
   rw [hexp]
   calc ‖∑ i : m, ∑ j : m, matSlice Z i j ⊗ₖ Φ (Matrix.single i j (1 : ℂ))‖
       ≤ ∑ i : m, ∑ j : m, ‖matSlice Z i j ⊗ₖ Φ (Matrix.single i j (1 : ℂ))‖ :=
@@ -278,7 +266,7 @@ theorem opNorm_le_cbNorm (Φ : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ) :
   let Z : Matrix (Fin 1 × m) (Fin 1 × m) ℂ := (1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ X
   have hamp : matrixAmplify 1 Φ Z = (1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Φ X := by
     ext ⟨p, i⟩ ⟨q, j⟩; fin_cases p; fin_cases q
-    have hblk : matBlock Z 0 0 = X := by ext a b; simp [matBlock, Z]
+    have hblk : (Matrix.of fun a b => Z (0, a) (0, b)) = X := by ext a b; simp [Z]
     simp [matrixAmplify, hblk]
   have hX_le : ‖Φ X‖ ≤ ‖(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Φ X‖ := by
     rw [Matrix.l2_opNorm_def]
@@ -309,7 +297,12 @@ private theorem kronecker_sum_right {ι k l p q : Type*} (s : Finset ι)
     A ⊗ₖ (∑ t ∈ s, B t) = ∑ t ∈ s, A ⊗ₖ B t := by
   ext ⟨_, _⟩ ⟨_, _⟩; simp only [kroneckerMap_apply, Matrix.sum_apply, mul_sum]
 
-/-- Elementary / Kraus operator `X ↦ ∑ t, V t * X * (W t)ᴴ` on complex matrices [Paulsen2002]. -/
+/-- Elementary / Kraus operator `X ↦ ∑ t, V t * X * (W t)ᴴ` on complex matrices [Paulsen2002].
+
+API boundary note: `Cslib.Quantum.ErrorCorrection.krausApply` (in
+`CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme`) is a symmetric single-family
+function `ρ ↦ ∑ a, E a * ρ * (E a)ᴴ` in a QECC leaf module, whereas `krausMap` packages the
+asymmetric two-family operator `V, W` as a `ℂ`-linear map for completely bounded norm analysis. -/
 @[expose] def krausMap {ι : Type*} [Fintype ι] (V W : ι → Matrix n m ℂ) :
     Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ where
   toFun X := ∑ t : ι, V t * X * (W t)ᴴ
@@ -361,7 +354,7 @@ private theorem matrixAmplify_krausMap_eq {ι : Type*} [Fintype ι] (k : ℕ)
   ext ⟨p, i⟩ ⟨q, j⟩
   simp only [matrixAmplify, krausMap, LinearMap.coe_mk, AddHom.coe_mk, Matrix.of_apply,
     Matrix.sum_apply, Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply,
-    Matrix.one_apply, matBlock]
+    Matrix.one_apply]
   refine sum_congr rfl fun t _ => ?_
   symm
   rw [Finset.sum_eq_single q (fun a _ haq => sum_eq_zero fun _ _ => by simp [haq])
@@ -430,16 +423,26 @@ theorem cbNorm_kraus_le {ι : Type*} [Fintype ι] (V W : ι → Matrix n m ℂ) 
 
 /-- **Completely positive Kraus maps attain their completely bounded norm at `1`**
 [Paulsen2002]: `cbNorm (krausMap V V) = ‖krausMap V V 1‖`. -/
-theorem cbNorm_kraus_self_eq_norm_one [Nonempty m] {ι : Type*} [Fintype ι]
+theorem cbNorm_kraus_self_eq_norm_one {ι : Type*} [Fintype ι]
     (V : ι → Matrix n m ℂ) :
     cbNorm (krausMap V V) = ‖krausMap V V 1‖ := by
   refine le_antisymm ?_ ?_
   · refine (cbNorm_kraus_le V V).trans_eq ?_
     rw [Real.mul_self_sqrt (norm_nonneg _), show krausMap V V 1 = ∑ t : ι, V t * (V t)ᴴ by
       simp [krausMap]]
-  · have h := (LinearMap.toContinuousLinearMap (krausMap V V)).le_opNorm (1 : Matrix m m ℂ)
-    rw [norm_one, mul_one] at h
-    exact h.trans (opNorm_le_cbNorm _)
+  · have h1 : ‖(1 : Matrix m m ℂ)‖ ≤ 1 := by
+      by_cases hm : Nonempty m
+      · exact le_of_eq norm_one
+      · have : IsEmpty m := not_nonempty_iff.mp hm
+        rw [Subsingleton.elim (1 : Matrix m m ℂ) 0, norm_zero]
+        exact zero_le_one
+    calc ‖krausMap V V 1‖
+        ≤ ‖LinearMap.toContinuousLinearMap (krausMap V V)‖ * ‖(1 : Matrix m m ℂ)‖ :=
+          (LinearMap.toContinuousLinearMap (krausMap V V)).le_opNorm 1
+      _ ≤ ‖LinearMap.toContinuousLinearMap (krausMap V V)‖ * 1 :=
+          mul_le_mul_of_nonneg_left h1 (norm_nonneg _)
+      _ = ‖LinearMap.toContinuousLinearMap (krausMap V V)‖ := mul_one _
+      _ ≤ cbNorm (krausMap V V) := opNorm_le_cbNorm _
 
 /-! ### Tomiyama's exact evaluation of the completely bounded norm of matrix transpose -/
 
@@ -506,7 +509,7 @@ private theorem card_le_cbNorm_transpose [Nonempty m] :
     ext ⟨p, i⟩
     simp only [mulVec, dotProduct, Fintype.sum_prod_type, matrixAmplify, τ,
       LinearEquiv.coe_toLinearMap, transposeLinearEquiv_apply, LinearMap.coe_mk, AddHom.coe_mk,
-      Matrix.of_apply, matBlock, U, v, Pi.smul_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
+      Matrix.of_apply, U, v, Pi.smul_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
     by_cases hip : i = e p <;> simp [hip, hk]
   have hbd : (Fintype.card m : ℝ) * ‖v‖ ≤ cbNorm τ * ‖v‖ :=
     calc (Fintype.card m : ℝ) * ‖v‖
@@ -592,13 +595,14 @@ section BilinCB
 variable {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
 
 /-- The `k`-th matrix-product amplification of a bilinear form
-`B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ`:
-`(bilinAmplify k B X Y) p q = ∑ r, B (matBlock X p r) (matBlock Y r q)`
+`B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ`, evaluating `(p, q)` as
+`∑ r, B (X_{p, r}) (Y_{r, q})` on the `m × m` and `n × n` blocks of `X` and `Y`
 [ChristensenSinclair1987]. -/
 @[expose] def bilinAmplify (k : ℕ) (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
     (X : Matrix (Fin k × m) (Fin k × m) ℂ) (Y : Matrix (Fin k × n) (Fin k × n) ℂ) :
     Matrix (Fin k) (Fin k) ℂ :=
-  Matrix.of fun p q => ∑ r : Fin k, B (matBlock X p r) (matBlock Y r q)
+  Matrix.of fun p q =>
+    ∑ r : Fin k, B (Matrix.of fun i j => X (p, i) (r, j)) (Matrix.of fun i j => Y (r, i) (q, j))
 
 private theorem norm_bilinAmplify_le_sum_basis (k : ℕ)
     (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
@@ -612,17 +616,25 @@ private theorem norm_bilinAmplify_le_sum_basis (k : ℕ)
     ext p q
     simp only [bilinAmplify, Matrix.of_apply, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
       Matrix.mul_apply, matSlice]
-    have hterm (r : Fin k) : B (matBlock X p r) (matBlock Y r q) =
+    have hterm (r : Fin k) :
+        B (Matrix.of fun i j => X (p, i) (r, j)) (Matrix.of fun a b => Y (r, a) (q, b)) =
         ∑ i : m, ∑ j : m, ∑ a : n, ∑ b : n,
           B (Matrix.single i j (1 : ℂ)) (Matrix.single a b (1 : ℂ)) *
             (X (p, i) (r, j) * Y (r, a) (q, b)) := by
-      rw [matrix_eq_sum_single (matBlock X p r), map_sum, LinearMap.sum_apply]
-      refine sum_congr rfl fun i _ => by
-        rw [map_sum, LinearMap.sum_apply]; refine sum_congr rfl fun j _ => ?_
-        rw [matrix_eq_sum_single (matBlock Y r q)]
-        simp only [map_smul, LinearMap.smul_apply, map_sum, smul_eq_mul, matBlock,
-          Matrix.of_apply]
-        exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+      have hX : (Matrix.of fun i j => X (p, i) (r, j)) =
+          ∑ i : m, ∑ j : m, X (p, i) (r, j) • Matrix.single i j (1 : ℂ) := by
+        simpa only [Matrix.smul_single, smul_eq_mul, mul_one, Matrix.of_apply] using
+          Matrix.matrix_eq_sum_single (Matrix.of fun i j => X (p, i) (r, j))
+      have hY : (Matrix.of fun a b => Y (r, a) (q, b)) =
+          ∑ a : n, ∑ b : n, Y (r, a) (q, b) • Matrix.single a b (1 : ℂ) := by
+        simpa only [Matrix.smul_single, smul_eq_mul, mul_one, Matrix.of_apply] using
+          Matrix.matrix_eq_sum_single (Matrix.of fun a b => Y (r, a) (q, b))
+      rw [hX]
+      simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul]
+      refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
+      rw [hY]
+      simp only [map_sum, map_smul, smul_eq_mul, mul_sum]
+      exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
     simp_rw [hterm]
     rw [sum_comm]; refine sum_congr rfl fun _ _ => by
       rw [sum_comm]; refine sum_congr rfl fun _ _ => by
@@ -718,8 +730,8 @@ theorem bilinOpNorm_le_bilinCBNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n �
     ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Y, (l2_opNorm_kronecker_one_left_le Y).trans hY⟩
   have hamp : bilinAmplify 1 B X'.val Y'.val = Matrix.diagonal fun _ : Fin 1 => B X Y := by
     ext p q; fin_cases p; fin_cases q
-    simp [bilinAmplify, show matBlock X'.val 0 0 = X by ext; simp [matBlock, X'],
-      show matBlock Y'.val 0 0 = Y by ext; simp [matBlock, Y']]
+    simp [bilinAmplify, show (Matrix.of fun i j => X'.val (0, i) (0, j)) = X by ext; simp [X'],
+      show (Matrix.of fun i j => Y'.val (0, i) (0, j)) = Y by ext; simp [Y']]
   have hnorm : ‖bilinAmplify 1 B X'.val Y'.val‖ = ‖B X Y‖ := by
     rw [hamp, Matrix.l2_opNorm_diagonal]; simp [Pi.norm_def]
   exact hnorm ▸ ((le_ciSup (hby 0 X') Y').trans (le_ciSup (hbx 0) X')).trans (le_ciSup hbk 0)
@@ -766,8 +778,7 @@ private theorem bilinAmplify_sandwiched_eq (k : ℕ) (ξ : m → ℂ) (M : Matri
     (Lξ * X) * (((1 : Matrix (Fin k) (Fin k) ℂ) ⊗ₖ M) * (Y * Rη)) by simp only [Matrix.mul_assoc]]
   ext p q
   simp only [bilinAmplify, sandwichedBilin, LinearMap.coe_mk, AddHom.coe_mk, Matrix.of_apply,
-    Matrix.mul_apply, Fintype.sum_prod_type, hLX, hMYR, hYR, dotProduct, mulVec, Pi.star_apply,
-    matBlock]
+    Matrix.mul_apply, Fintype.sum_prod_type, hLX, hMYR, hYR, dotProduct, mulVec, Pi.star_apply]
   refine sum_congr rfl fun r _ => ?_
   simp_rw [sum_mul, mul_sum, mul_assoc]
   trans ∑ i : m, ∑ j : m, ∑ l : n, ∑ t : n,
@@ -858,7 +869,7 @@ theorem bilinCBNorm_traceBilin : bilinCBNorm (traceBilin m) = Fintype.card m := 
       ext p q
       simp only [bilinAmplify, traceBilin, LinearMap.coe_mk, AddHom.coe_mk, Matrix.of_apply,
         Matrix.trace, Matrix.diag, Matrix.sum_apply, matSlice, Matrix.mul_apply,
-        Fintype.sum_prod_type, matBlock]
+        Fintype.sum_prod_type]
       exact sum_comm
     rw [hamp]
     calc ‖∑ i : m, matSlice (X * Y) i i‖

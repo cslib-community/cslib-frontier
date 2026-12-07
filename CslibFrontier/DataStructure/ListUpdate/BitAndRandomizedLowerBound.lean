@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.DataStructure.ListUpdate.LowerBound
 import CslibFrontier.DataStructure.Online.KuhnAndYao
+import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -79,20 +80,6 @@ section BoolTableHelpers
 
 variable {α : Type} [Fintype α] [DecidableEq α]
 
-private def toggleEquiv (r : α) : (α → Bool) ≃ (α → Bool) where
-  toFun b := Function.update b r (!b r)
-  invFun b := Function.update b r (!b r)
-  left_inv b := by
-    funext x
-    by_cases hx : x = r
-    · subst hx; simp only [Function.update_self, Bool.not_not]
-    · simp only [Function.update_of_ne hx]
-  right_inv b := by
-    funext x
-    by_cases hx : x = r
-    · subst hx; simp only [Function.update_self, Bool.not_not]
-    · simp only [Function.update_of_ne hx]
-
 private theorem card_bool_fun : Fintype.card (α → Bool) = 2 ^ Fintype.card α := by
   simp only [Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_bool]
 
@@ -101,79 +88,29 @@ private theorem card_fin_bool_fun (K : ℕ) :
   rw [Fintype.card_pi, Finset.prod_const, Finset.card_univ, Fintype.card_fin, card_bool_fun,
     ← pow_mul, mul_comm]
 
-private theorem detStrategy_runMem_append {P : Problem} (A : DetStrategy P) (m : A.Mem)
-    (r₁ r₂ : List P.Req) : A.runMem m (r₁ ++ r₂) = A.runMem (A.runMem m r₁) r₂ := by
-  induction r₁ generalizing m with
-  | nil => rfl
-  | cons a rs ih => exact ih (A.step m a)
-
-private theorem detStrategy_costFrom_append {P : Problem} (A : DetStrategy P) (m : A.Mem)
-    (r₁ r₂ : List P.Req) :
-    A.costFrom m (r₁ ++ r₂) = A.costFrom m r₁ + A.costFrom (A.runMem m r₁) r₂ := by
-  induction r₁ generalizing m with
-  | nil => simp only [List.nil_append, DetStrategy.costFrom_nil, DetStrategy.runMem_nil, zero_add]
-  | cons a rs ih =>
-    simp only [List.cons_append, DetStrategy.costFrom_cons, DetStrategy.runMem_cons, ih, add_assoc]
-
 private theorem isArrangement_project_of_validMem [Nonempty α] (A : DetStrategy (problem α))
     {m : A.Mem} (hm : A.ValidMem m) : IsArrangement (A.project m) :=
   (A.valid_step (Classical.arbitrary α) hm).2.1
 
 private theorem two_mul_sum_single_bool (r : α) (f : Bool → ℕ) :
     2 * ∑ b : α → Bool, f (b r) = (f false + f true) * 2 ^ Fintype.card α := by
-  have hswap : ∑ b : α → Bool, f (!b r) = ∑ b : α → Bool, f (b r) :=
-    Fintype.sum_equiv (toggleEquiv r) _ _ fun b => by
-      simp only [toggleEquiv, Equiv.coe_fn_mk, Function.update_self]
-  have h2 : 2 * ∑ b : α → Bool, f (b r) = ∑ b : α → Bool, (f (b r) + f (!b r)) := by
-    rw [two_mul, Finset.sum_add_distrib, hswap]
-  have hconst : ∀ b : α → Bool, f (b r) + f (!b r) = f false + f true := fun b => by
-    cases b r <;> simp only [Bool.not_false, Bool.not_true, add_comm]
-  simp_rw [h2, hconst, Finset.sum_const, Finset.card_univ, card_bool_fun, smul_eq_mul, mul_comm]
+  have h := Cslib.BitString.sum_update_false_add_update_true r (fun b => f (b r))
+  simp only [Function.update_self, Finset.sum_const, Finset.card_univ, card_bool_fun,
+    smul_eq_mul] at h
+  linarith
 
-private theorem four_mul_sum_update_pair {x y : α} (hxy : x ≠ y) (g : (α → Bool) → ℕ) :
+private theorem four_mul_sum_update_pair (x y : α) (g : (α → Bool) → ℕ) :
     4 * ∑ u : α → Bool, g u =
       ∑ u : α → Bool,
         (g (Function.update (Function.update u x false) y false) +
          g (Function.update (Function.update u x false) y true) +
          g (Function.update (Function.update u x true) y false) +
          g (Function.update (Function.update u x true) y true)) := by
-  have hx : ∑ u : α → Bool, g (toggleEquiv x u) = ∑ u : α → Bool, g u :=
-    Fintype.sum_equiv (toggleEquiv x) _ _ fun _ => rfl
-  have hy : ∑ u : α → Bool, g (toggleEquiv y u) = ∑ u : α → Bool, g u :=
-    Fintype.sum_equiv (toggleEquiv y) _ _ fun _ => rfl
-  have hxy' : ∑ u : α → Bool, g (toggleEquiv y (toggleEquiv x u)) = ∑ u : α → Bool, g u :=
-    Fintype.sum_equiv ((toggleEquiv x).trans (toggleEquiv y)) _ _ fun _ => rfl
-  have h4 : 4 * ∑ u : α → Bool, g u =
-      ∑ u : α → Bool,
-        (g u + g (toggleEquiv x u) + g (toggleEquiv y u) +
-          g (toggleEquiv y (toggleEquiv x u))) := by
-    simp only [Finset.sum_add_distrib, hx, hy, hxy']
-    ring
-  rw [h4]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  have hupd (bx by_ : Bool) :
-      Function.update (Function.update u x bx) y by_ =
-        if bx = u x then (if by_ = u y then u else toggleEquiv y u)
-        else (if by_ = u y then toggleEquiv x u else toggleEquiv y (toggleEquiv x u)) := by
-    funext z
-    by_cases hzy : z = y
-    · rw [hzy]
-      cases hbx : bx <;> cases hby : by_ <;> cases hux : u x <;> cases huy : u y <;>
-        simp only [toggleEquiv, Equiv.coe_fn_mk, Function.update_self,
-          Function.update_of_ne hxy.symm, hux, huy, ↓reduceIte, Bool.false_eq_true,
-          Bool.true_eq_false, Bool.not_false, Bool.not_true]
-    · by_cases hzx : z = x
-      · rw [hzx]
-        cases hbx : bx <;> cases hby : by_ <;> cases hux : u x <;> cases huy : u y <;>
-          simp only [toggleEquiv, Equiv.coe_fn_mk, Function.update_self, Function.update_of_ne hxy,
-            hux, huy, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, Bool.not_false,
-            Bool.not_true]
-      · cases hbx : bx <;> cases hby : by_ <;> cases hux : u x <;> cases huy : u y <;>
-          simp only [toggleEquiv, Equiv.coe_fn_mk, Function.update_of_ne hzy,
-            Function.update_of_ne hzx, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false]
-  rw [hupd false false, hupd false true, hupd true false, hupd true true]
-  cases hux : u x <;> cases huy : u y <;>
-    simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false] <;> ring
+  have hy := Cslib.BitString.sum_update_false_add_update_true y g
+  have hx := Cslib.BitString.sum_update_false_add_update_true x
+    (fun u => g (Function.update u y false) + g (Function.update u y true))
+  simp_rw [← add_assoc] at hx
+  omega
 
 end BoolTableHelpers
 
@@ -853,7 +790,7 @@ private theorem pairCost_xy_sum (A : DetStrategy (problem α)) {x y : α} (hxy :
       (pairCostFrom A x y m ((x :: x :: x :: mid) ++ (y :: y :: y :: suf)) +
         (if ordBit (A.project (A.runMem m ((x :: x :: x :: mid) ++ (y :: y :: y :: suf)))) x y
           then 1 else 0)) := by
-  simp_rw [pairCostFrom_append, detStrategy_runMem_append (P := problem α)]
+  simp_rw [pairCostFrom_append, DetStrategy.runMem_append (P := problem α)]
   have hm₁ : A.ValidMem (A.step m x) := (A.valid_step x hm).1
   have hm₂ : A.ValidMem (A.step (A.step m x) x) := (A.valid_step x hm₁).1
   have hm₃ : A.ValidMem (A.step (A.step (A.step m x) x) x) := (A.valid_step x hm₂).1
@@ -938,7 +875,7 @@ private theorem pair_four_sum_bound (A : DetStrategy (problem α)) {m : A.Mem} (
           invBit (A.project (A.runMem m (teiaPhaseReqs L u))) (teiaPhaseEnd L u) x y) := by
   have hne : x ≠ y := fun h => lt_irrefl _ (h ▸ hxy)
   obtain ⟨L₁, L₂, L₃, hL_eq, hx1, hx2, hx3, hy1, hy2, hy3⟩ := split_ordered_pair hL hxy
-  rw [four_mul_sum_update_pair hne]
+  rw [four_mul_sum_update_pair x y]
   have hterm (u : α → Bool) :
       4 * invBit (A.project m) L x y + 6 ≤
         ∑ p : Bool × Bool,
@@ -973,7 +910,7 @@ private theorem pair_four_sum_bound (A : DetStrategy (problem α)) {m : A.Mem} (
     simp only [Fintype.sum_prod_type, Fintype.sum_bool, hend, hreqs,
       Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append, hinv_m]
     simp_rw [pairCostFrom_append A x y m (teiaPhaseReqs L₁ u),
-      detStrategy_runMem_append (P := problem α) A m (teiaPhaseReqs L₁ u)]
+      DetStrategy.runMem_append (P := problem α) A m (teiaPhaseReqs L₁ u)]
     dsimp only [mx, pre, mid, suf] at hxy_sum htri hpre_inv ⊢
     simp only [List.cons_append] at hxy_sum
     revert hxy_sum htri
@@ -1196,7 +1133,7 @@ private theorem teia_multiphase_lower_bound (A : DetStrategy (problem α)) {m : 
       have hfin1' : (problem α).finalState s₀ (teiaPhaseSchedule s₀ (us 0)) =
           teiaPhaseEnd s₀ (us 0) := hfin1.trans (teiaFold_fst (us 0) s₀ s₀)
       simp only [Fin.consEquiv_symm_apply, teiaReqs, teiaSchedule]
-      rw [detStrategy_costFrom_append, detStrategy_runMem_append, Problem.finalState_append,
+      rw [DetStrategy.costFrom_append, DetStrategy.runMem_append, Problem.finalState_append,
         hfin1', add_assoc]
     rw [hsplit]
     have hstep_ih : ∀ u : α → Bool,
@@ -1647,8 +1584,12 @@ private theorem transposeStrategy_cost_alt {pre : List α} {x y : α}
     ring
 
 /-- **Sleator–Tarjan (1985) non-competitiveness of `Transpose`** (`3 * c < 2 * n`). -/
-theorem transposeStrategy_not_isCompetitive_of_lt (hα : 2 ≤ Fintype.card α) {c b : ℕ}
+theorem transposeStrategy_not_isCompetitive_of_lt {c b : ℕ}
     (hc : 3 * c < 2 * Fintype.card α) : ¬ (transposeStrategy α).IsCompetitive c b := by
+  by_cases hα : 2 ≤ Fintype.card α
+  swap
+  · have hc0 : c = 0 := by omega
+    exact not_isCompetitive_of_lt (transposeStrategy α) (by rw [hc0, zero_mul]; omega) b
   intro hcomp
   let s₀ : List α := (Finset.univ : Finset α).toList
   have hs₀ : IsArrangement s₀ := isArrangement_univ_toList

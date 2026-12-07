@@ -101,26 +101,22 @@ private theorem norm_entry_le_l2_opNorm {p : Type*} [Fintype p] [DecidableEq p]
   rw [hinn, h1, one_mul] at h
   exact h.trans h2
 
-private theorem matrix_eq_sum_single {p : Type*} [Fintype p] [DecidableEq p] (X : Matrix p p ℂ) :
-    X = ∑ i : p, ∑ j : p, X i j • Matrix.single i j (1 : ℂ) := by
-  ext a b
-  simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.single_apply, smul_eq_mul, mul_ite,
-    mul_one, mul_zero]
-  rw [Finset.sum_eq_single a (fun i _ hia => sum_eq_zero fun j _ => by simp [hia])
-    (fun h => absurd (mem_univ a) h)]
-  rw [Finset.sum_eq_single b (fun j _ hjb => by simp [hjb]) (fun h => absurd (mem_univ b) h)]
-  simp
-
 private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
     (X : Matrix m m ℂ) (Y : Matrix n n ℂ) :
     ‖B X Y‖ ≤ (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
         ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖) * ‖X‖ * ‖Y‖ := by
   have hB : B X Y = ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
       X i j * Y k l * B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ)) := by
-    conv_lhs => rw [matrix_eq_sum_single X]
+    conv_lhs =>
+      rw [Matrix.matrix_eq_sum_single X]
+      simp only [show ∀ i j, Matrix.single i j (X i j) = X i j • Matrix.single i j (1 : ℂ) from
+        fun _ _ => by simp]
     simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul]
     refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    conv_lhs => rw [matrix_eq_sum_single Y]
+    conv_lhs =>
+      rw [Matrix.matrix_eq_sum_single Y]
+      simp only [show ∀ k l, Matrix.single k l (Y k l) = Y k l • Matrix.single k l (1 : ℂ) from
+        fun _ _ => by simp]
     simp only [map_sum, map_smul, smul_eq_mul, mul_sum]
     exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by ring
   rw [hB]

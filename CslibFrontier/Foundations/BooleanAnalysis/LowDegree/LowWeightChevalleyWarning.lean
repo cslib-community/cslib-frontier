@@ -28,7 +28,7 @@ import Mathlib.Tactic.Ring
 Given a finite family of multivariate polynomials `F : κ → MvPolynomial ι (ZMod 2)` with a known
 common zero `x₀` and cumulative degree `D = ∑ k, (F k).totalDegree < |ι|`, Chevalley–Warning
 guarantees a second common zero and Warning's second theorem
-[Lidl and Niederreiter, Theorem 6.11][LidlNiederreiter1997] guarantees at least `2 ^ (|ι| - D)`
+[Lidl and Niederreiter][LidlNiederreiter1997] guarantees at least `2 ^ (|ι| - D)`
 common zeros. Combining Warning's cardinality bound with the Croot–Lev–Pach slice-rank bound on the
 Boolean-cube shift matrix `(x, y) ↦ f (x + y)` yields a second common zero within prescribed
 Hamming distance `w` of `x₀` controlled only by `D` and the *nonlinear* cumulative degree
@@ -41,8 +41,8 @@ Concretely, this module establishes four results over arbitrary finite variable 
    (`MvPolynomial.pow_sub_le_card_solutions_zmod`,
    `Cslib.BitString.two_pow_sub_le_card_commonSolutions`): proved for every prime `p` by
    double counting hyperplanes through a given common zero on top of Mathlib's
-   `char_dvd_card_solutions_of_sum_lt` (the prime-field specialization of
-   [Lidl and Niederreiter, Theorem 6.11][LidlNiederreiter1997]).
+   `char_dvd_card_solutions_of_sum_lt` (the prime-field specialization of Warning's cardinality
+   lower bound in [Lidl and Niederreiter][LidlNiederreiter1997]).
 2. **Croot–Lev–Pach shift-matrix rank bound on the Boolean cube**
    (`Cslib.BitString.rank_addMatrix_le_add`, `Cslib.BitString.rank_addMatrix_le`,
    `Cslib.BitString.rank_evalCubeHom_addMatrix_le`): over any characteristic-`2` field `K`, every
@@ -57,7 +57,7 @@ Concretely, this module establishes four results over arbitrary finite variable 
 4. **Binomial low-weight Chevalley–Warning theorem over `𝔽₂`**
    (`Cslib.BitString.exists_commonSolution_hammingNorm_le`,
    `Cslib.BitString.exists_commonSolution_hammingDist_le`): if `F` has a common zero `x₀`,
-   `D = cumulativeDegree F < |ι|`, `Δ = nonlinearDegree F`, and
+   `D = cumulativeDegree F`, `Δ = nonlinearDegree F`, and
    `2 ^ (D + 1) * #{S | #S ≤ Δ / 2} < #{S | #S ≤ w / 2}`, then `F` admits a common zero `x ≠ x₀`
    with `hammingDist x x₀ ≤ w` (in particular, a nonzero common zero of `hammingNorm x ≤ w` when
    `x₀ = 0`).
@@ -88,7 +88,8 @@ internal locators are unverified.
 ## References
 
 * [Z. Dvir, B. L. Edelman, *Matrix Rigidity and the Croot–Lev–Pach Lemma*][DvirEdelman2019]
-* [R. Lidl, H. Niederreiter, *Finite Fields*, Theorem 6.11][LidlNiederreiter1997]
+* [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997] (locator not verified against
+  primary text)
 -/
 
 public section
@@ -245,8 +246,8 @@ private theorem warning_finset_zmod :
               exact Nat.mul_lt_mul_of_pos_right (by omega) (by omega)
       exact hstrict.not_ge hcount
 
-/-- **Warning's second theorem over `ZMod p`** (prime-field case of
-[Lidl and Niederreiter, Theorem 6.11][LidlNiederreiter1997]): if a finite family
+/-- **Warning's second theorem over `ZMod p`** (prime-field case of Warning's cardinality lower
+bound in [Lidl and Niederreiter][LidlNiederreiter1997]): if a finite family
 `F : κ → MvPolynomial ι (ZMod p)` has a common zero `x₀`, then it has at least
 `p ^ (|ι| - ∑ k, (F k).totalDegree)` common zeros in `ι → ZMod p`. -/
 theorem MvPolynomial.pow_sub_le_card_solutions_zmod {κ : Type*} [Fintype κ]
@@ -286,13 +287,10 @@ constant and affine equations do not contribute. -/
 @[expose] noncomputable def nonlinearDegree [Fintype κ] (F : κ → MvPolynomial ι (ZMod 2)) : ℕ :=
   ∑ k with 1 < (F k).totalDegree, (F k).totalDegree
 
-theorem nonlinearDegree_le_cumulativeDegree [Fintype κ] (F : κ → MvPolynomial ι (ZMod 2)) :
-    nonlinearDegree F ≤ cumulativeDegree F :=
-  sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-
 /-- Evaluating `f : MvPolynomial ι (ZMod 2)` with `f.totalDegree ≤ r` on `ι → Bool` yields a
 function in `lowDegree (ZMod 2) ι r`. -/
-theorem evalCubeHom_mem_lowDegree {r : ℕ} {f : MvPolynomial ι (ZMod 2)} (hf : f.totalDegree ≤ r) :
+private theorem evalCubeHom_mem_lowDegree {r : ℕ} {f : MvPolynomial ι (ZMod 2)}
+    (hf : f.totalDegree ≤ r) :
     evalCubeHom ι (ZMod 2) f ∈ lowDegree (ZMod 2) ι r := by
   rw [lowDegree_eq_map_restrictTotalDegree]
   exact ⟨f, (MvPolynomial.mem_restrictTotalDegree _ _ _).mpr hf, rfl⟩
@@ -510,17 +508,32 @@ private theorem card_hammingBall [DecidableEq ι] (v : ι → Bool) (k : ℕ) :
 
 /-- **Binomial low-weight Chevalley–Warning theorem over `𝔽₂`**: if
 `F : κ → MvPolynomial ι (ZMod 2)` vanishes at `0`, has cumulative degree
-`D = cumulativeDegree F < |ι|` and nonlinear degree `Δ = nonlinearDegree F`, and
+`D = cumulativeDegree F` and nonlinear degree `Δ = nonlinearDegree F`, and
 `2 ^ (D + 1) * #{S | #S ≤ Δ / 2} < #{S | #S ≤ w / 2}`, then `F` admits a nonzero common Boolean
 zero `x` with `hammingNorm x ≤ w`. Note that
 `#{S : Finset ι | #S ≤ k} = ∑ j ∈ range (k + 1), (Fintype.card ι).choose j` by
 `Finset.card_filter_card_le_eq_sum_choose`. -/
 theorem exists_commonSolution_hammingNorm_le (F : κ → MvPolynomial ι (ZMod 2))
-    (h0 : IsCommonSolution F 0) (hdeg : cumulativeDegree F < Fintype.card ι) {w : ℕ}
+    (h0 : IsCommonSolution F 0) {w : ℕ}
     (hw : 2 ^ (cumulativeDegree F + 1) * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} <
       #{S : Finset ι | #S ≤ w / 2}) :
     ∃ x : ι → Bool, x ≠ 0 ∧ IsCommonSolution F x ∧ hammingNorm x ≤ w := by
   classical
+  have hdeg : cumulativeDegree F < Fintype.card ι := by
+    have h1 : 1 ≤ #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
+      Finset.card_pos.mpr ⟨∅, by simp⟩
+    have h2 : #{S : Finset ι | #S ≤ w / 2} ≤ 2 ^ Fintype.card ι := by
+      simpa only [card_univ, Fintype.card_finset] using
+        card_le_univ ({S : Finset ι | #S ≤ w / 2} : Finset (Finset ι))
+    have hpow : 2 ^ (cumulativeDegree F + 1) < 2 ^ Fintype.card ι :=
+      calc 2 ^ (cumulativeDegree F + 1)
+          = 2 ^ (cumulativeDegree F + 1) * 1 := (mul_one _).symm
+        _ ≤ 2 ^ (cumulativeDegree F + 1) * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
+            Nat.mul_le_mul_left _ h1
+        _ < #{S : Finset ι | #S ≤ w / 2} := hw
+        _ ≤ 2 ^ Fintype.card ι := h2
+    have hlt := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hpow
+    omega
   by_contra! hnone
   let A : Finset (ι → Bool) := {x | IsCommonSolution F x}
   let ball (v : ι → Bool) : Finset (ι → Bool) := {u | hammingNorm (v + u) ≤ w / 2}
@@ -568,11 +581,11 @@ theorem exists_commonSolution_hammingNorm_le (F : κ → MvPolynomial ι (ZMod 2
   exact hw.not_ge (Nat.le_of_mul_le_mul_left hcomb (Nat.two_pow_pos (n - D)))
 
 /-- **Translated binomial low-weight Chevalley–Warning theorem over `𝔽₂`**: around *any* common
-Boolean zero `x₀` of `F : κ → MvPolynomial ι (ZMod 2)`, if `D = cumulativeDegree F < |ι|`,
+Boolean zero `x₀` of `F : κ → MvPolynomial ι (ZMod 2)`, if `D = cumulativeDegree F`,
 `Δ = nonlinearDegree F`, and `2 ^ (D + 1) * #{S | #S ≤ Δ / 2} < #{S | #S ≤ w / 2}`, then `F` admits
 a distinct common Boolean zero `x ≠ x₀` with `hammingDist x x₀ ≤ w`. -/
 theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2)) {x₀ : ι → Bool}
-    (hx₀ : IsCommonSolution F x₀) (hdeg : cumulativeDegree F < Fintype.card ι) {w : ℕ}
+    (hx₀ : IsCommonSolution F x₀) {w : ℕ}
     (hw : 2 ^ (cumulativeDegree F + 1) * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} <
       #{S : Finset ι | #S ≤ w / 2}) :
     ∃ x : ι → Bool, x ≠ x₀ ∧ IsCommonSolution F x ∧ hammingDist x x₀ ≤ w := by
@@ -612,7 +625,7 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
   have hw' : 2 ^ (cumulativeDegree F' + 1) * #{S : Finset ι | #S ≤ nonlinearDegree F' / 2} <
       #{S : Finset ι | #S ≤ w / 2} :=
     (Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) (Nat.succ_le_succ hD)) hball).trans_lt hw
-  obtain ⟨z, hz0, hzsol, hzw⟩ := exists_commonSolution_hammingNorm_le F' h0' (hD.trans_lt hdeg) hw'
+  obtain ⟨z, hz0, hzsol, hzw⟩ := exists_commonSolution_hammingNorm_le F' h0' hw'
   have hdist : hammingDist (z + x₀) x₀ = hammingNorm z := by
     simp [hammingDist, hammingNorm]
   exact ⟨z + x₀, fun h => hz0 (by simpa using congrArg (· + x₀) h),
