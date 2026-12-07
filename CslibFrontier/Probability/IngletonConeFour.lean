@@ -7,6 +7,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SubspaceRankEntropy
+import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import CslibFrontier.Probability.EntropicConeNonClosure
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -83,96 +85,28 @@ open scoped BigOperators
 
 section ExtremeRays
 
-/-- Computable deduplicated span list of vectors in `Fin m → ZMod p`, used to certify exact
-`Module.finrank` over `ZMod 2` and `ZMod 3` for extreme rays of `IngletonCone 4`. -/
-private def spanList {p m : ℕ} [NeZero p] : List (Fin m → ZMod p) → List (Fin m → ZMod p)
-  | [] => [0]
-  | v :: vs =>
-      let prev := spanList vs
-      (prev.flatMap fun u => (List.finRange p).map fun c => u + (c.val : ZMod p) • v).dedup
-
-private lemma mem_spanList_iff {p m : ℕ} [Fact (Nat.Prime p)]
-    (vs : List (Fin m → ZMod p)) (x : Fin m → ZMod p) :
-    x ∈ spanList vs ↔ x ∈ Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) := by
-  induction vs generalizing x with
-  | nil =>
-      simp only [spanList, List.mem_singleton, List.toFinset_nil, Finset.coe_empty,
-        Submodule.span_empty, Submodule.mem_bot]
-  | cons v vs ih =>
-      simp only [spanList, List.mem_dedup, List.mem_flatMap, List.mem_map, List.mem_finRange,
-        true_and]
-      have hset : ((v :: vs).toFinset : Set (Fin m → ZMod p)) =
-          insert v (vs.toFinset : Set (Fin m → ZMod p)) := by
-        ext y
-        simp
-      rw [hset, Submodule.mem_span_insert]
-      constructor
-      · rintro ⟨u, hu, c, rfl⟩
-        exact ⟨(c.val : ZMod p), u, (ih u).mp hu, add_comm _ _⟩
-      · rintro ⟨a, y, hy, rfl⟩
-        refine ⟨y, (ih y).mpr hy, ⟨a.val, ZMod.val_lt a⟩, ?_⟩
-        simp only [ZMod.natCast_zmod_val, add_comm]
-
-private lemma spanList_nodup {p m : ℕ} [NeZero p] (vs : List (Fin m → ZMod p)) :
-    (spanList vs).Nodup := by
-  cases vs with
-  | nil => simp [spanList]
-  | cons _ _ => exact List.nodup_dedup _
+open Cslib.LinearAlgebra
 
 private def evalBool4 (f : Bool → Bool → Bool → Bool → ℕ) (S : Finset (Fin 4)) : ℝ :=
   (f (decide ((0 : Fin 4) ∈ S)) (decide ((1 : Fin 4) ∈ S))
      (decide ((2 : Fin 4) ∈ S)) (decide ((3 : Fin 4) ∈ S)) : ℝ)
 
-private lemma iSup_span_eq_span_append {p m : ℕ} [Fact (Nat.Prime p)]
-    (gens : Fin 4 → List (Fin m → ZMod p)) (S : Finset (Fin 4)) :
-    let W : Fin 4 → Submodule (ZMod p) (Fin m → ZMod p) :=
-      fun i => Submodule.span (ZMod p) ((gens i).toFinset : Set (Fin m → ZMod p))
-    let vs :=
-      (if decide ((0 : Fin 4) ∈ S) then gens 0 else []) ++
-      (if decide ((1 : Fin 4) ∈ S) then gens 1 else []) ++
-      (if decide ((2 : Fin 4) ∈ S) then gens 2 else []) ++
-      (if decide ((3 : Fin 4) ∈ S) then gens 3 else [])
-    (⨆ i ∈ S, W i) = Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) := by
-  intro W vs
+private lemma fin4_iSup_eq_of_mem {R M : Type*} [Semiring R] [AddCommMonoid M] [Module R M]
+    (W : Fin 4 → Submodule R M) (S : Finset (Fin 4)) :
+    (⨆ i ∈ S, W i) =
+      (if (0 : Fin 4) ∈ S then W 0 else ⊥) ⊔ (if (1 : Fin 4) ∈ S then W 1 else ⊥) ⊔
+      (if (2 : Fin 4) ∈ S then W 2 else ⊥) ⊔ (if (3 : Fin 4) ∈ S then W 3 else ⊥) := by
   apply le_antisymm
-  · refine iSup₂_le fun i hi => Submodule.span_le.mpr fun x hx => Submodule.subset_span ?_
-    simp only [Finset.mem_coe, List.mem_toFinset] at hx ⊢
+  · refine iSup₂_le fun i hi => ?_
     fin_cases i
-    · change (0 : Fin 4) ∈ S at hi
-      change x ∈ gens 0 at hx
-      simp only [vs, hi, decide_true, ↓reduceIte, List.mem_append]
-      exact Or.inl (Or.inl (Or.inl hx))
-    · change (1 : Fin 4) ∈ S at hi
-      change x ∈ gens 1 at hx
-      simp only [vs, hi, decide_true, ↓reduceIte, List.mem_append]
-      exact Or.inl (Or.inl (Or.inr hx))
-    · change (2 : Fin 4) ∈ S at hi
-      change x ∈ gens 2 at hx
-      simp only [vs, hi, decide_true, ↓reduceIte, List.mem_append]
-      exact Or.inl (Or.inr hx)
-    · change (3 : Fin 4) ∈ S at hi
-      change x ∈ gens 3 at hx
-      simp only [vs, hi, decide_true, ↓reduceIte, List.mem_append]
-      exact Or.inr hx
-  · refine Submodule.span_le.mpr fun x hx => ?_
-    simp only [Finset.mem_coe, List.mem_toFinset, vs, List.mem_append] at hx
-    rcases hx with ((h0 | h1) | h2) | h3
-    · by_cases hm : (0 : Fin 4) ∈ S
-      · simp only [hm, decide_true, ↓reduceIte] at h0
-        exact le_biSup W hm (Submodule.subset_span (by simpa using h0))
-      · simp [hm] at h0
-    · by_cases hm : (1 : Fin 4) ∈ S
-      · simp only [hm, decide_true, ↓reduceIte] at h1
-        exact le_biSup W hm (Submodule.subset_span (by simpa using h1))
-      · simp [hm] at h1
-    · by_cases hm : (2 : Fin 4) ∈ S
-      · simp only [hm, decide_true, ↓reduceIte] at h2
-        exact le_biSup W hm (Submodule.subset_span (by simpa using h2))
-      · simp [hm] at h2
-    · by_cases hm : (3 : Fin 4) ∈ S
-      · simp only [hm, decide_true, ↓reduceIte] at h3
-        exact le_biSup W hm (Submodule.subset_span (by simpa using h3))
-      · simp [hm] at h3
+    · exact le_sup_of_le_left (le_sup_of_le_left (le_sup_of_le_left (by simp_all)))
+    · exact le_sup_of_le_left (le_sup_of_le_left (le_sup_of_le_right (by simp_all)))
+    · exact le_sup_of_le_left (le_sup_of_le_right (by simp_all))
+    · exact le_sup_of_le_right (by simp_all)
+  · refine sup_le (sup_le (sup_le ?_ ?_) ?_) ?_ <;>
+      · split_ifs with h
+        · exact le_biSup W h
+        · exact bot_le
 
 private lemma finrank_iSup_of_spanList {p m : ℕ} [Fact (Nat.Prime p)]
     (gens : Fin 4 → List (Fin m → ZMod p))
@@ -184,7 +118,6 @@ private lemma finrank_iSup_of_spanList {p m : ℕ} [Fact (Nat.Prime p)]
     let W : Fin 4 → Submodule (ZMod p) (Fin m → ZMod p) :=
       fun i => Submodule.span (ZMod p) ((gens i).toFinset : Set (Fin m → ZMod p))
     subspaceRankVec W = evalBool4 f := by
-  classical
   intro W
   funext S
   let b0 := decide ((0 : Fin 4) ∈ S)
@@ -193,22 +126,17 @@ private lemma finrank_iSup_of_spanList {p m : ℕ} [Fact (Nat.Prime p)]
   let b3 := decide ((3 : Fin 4) ∈ S)
   let vs := (if b0 then gens 0 else []) ++ (if b1 then gens 1 else []) ++
     (if b2 then gens 2 else []) ++ (if b3 then gens 3 else [])
-  have hU_eq : (⨆ i ∈ S, W i) = Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) :=
-    iSup_span_eq_span_append gens S
-  have hcard_eq : Fintype.card ↥(⨆ i ∈ S, W i) = (spanList vs).length := by
-    rw [hU_eq, Fintype.card_subtype, ← List.toFinset_card_of_nodup (spanList_nodup vs)]
-    congr 1
-    ext x
-    simp [mem_spanList_iff]
-  have hpow : p ^ Module.finrank (ZMod p) ↥(⨆ i ∈ S, W i) = p ^ f b0 b1 b2 b3 := by
-    have hc := Module.card_eq_pow_finrank (K := ZMod p) (V := ↥(⨆ i ∈ S, W i))
-    rw [ZMod.card, hcard_eq] at hc
-    rw [← hc]
-    exact hcheck b0 b1 b2 b3
-  have hrk : Module.finrank (ZMod p) ↥(⨆ i ∈ S, W i) = f b0 b1 b2 b3 :=
-    Nat.pow_right_injective (Nat.Prime.one_lt Fact.out) hpow
+  have hif : ∀ i : Fin 4,
+      Submodule.span (ZMod p)
+        (((if decide (i ∈ S) then gens i else []).toFinset : Set (Fin m → ZMod p))) =
+      if i ∈ S then W i else ⊥ := fun i => by
+    by_cases hi : i ∈ S <;> simp [W, hi]
+  have hU_eq : (⨆ i ∈ S, W i) = Submodule.span (ZMod p) (vs.toFinset : Set (Fin m → ZMod p)) := by
+    rw [fin4_iSup_eq_of_mem]
+    simp only [vs, b0, b1, b2, b3, List.toFinset_append, Finset.coe_union, Submodule.span_union,
+      hif]
   unfold subspaceRankVec evalBool4
-  rw [hrk]
+  rw [hU_eq, finrank_span_eq_of_spanList_length vs (hcheck b0 b1 b2 b3)]
 
 private def rayRank1 (M : Finset (Fin 4)) : Finset (Fin 4) → ℝ :=
   fun S => if (M ∩ S).Nonempty then 1 else 0
@@ -364,149 +292,6 @@ private lemma rayDup_mem : evalBool4 rayDupB ∈ SubspaceRankCone 4 := by
   rw [← heq]
   exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 2, _, rfl⟩
 
-private lemma z2_finrank_span_eq_card {m k : ℕ} {b : Fin k → (Fin m → ZMod 2)}
-    (hb : LinearIndependent (ZMod 2) b) {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (hsub : ∀ i, b i ∈ U) (hU : U ≤ Submodule.span (ZMod 2) (Set.range b)) :
-    Module.finrank (ZMod 2) ↥U = k := by
-  have hsp : Submodule.span (ZMod 2) (Set.range b) = U :=
-    le_antisymm (Submodule.span_le.mpr (Set.range_subset_iff.mpr hsub)) hU
-  rw [← hsp, finrank_span_eq_card hb, Fintype.card_fin]
-
-private lemma z2_li_of {m k : ℕ} (b : Fin k → (Fin m → ZMod 2))
-    (h : ∀ g : Fin k → ZMod 2, (∀ j : Fin m, (∑ i : Fin k, g i • b i) j = 0) → ∀ i, g i = 0) :
-    LinearIndependent (ZMod 2) b :=
-  Fintype.linearIndependent_iff.mpr fun g hg => h g (fun j => congrFun hg j)
-
-private lemma z2_rk1 {m : ℕ} {a : Fin m → ZMod 2} {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U) (hU : U ≤ Submodule.span (ZMod 2) {a}) (j : Fin m) (hj : a j = 1) :
-    Module.finrank (ZMod 2) ↥U = 1 :=
-  z2_finrank_span_eq_card (b := ![a])
-    (z2_li_of _ fun g h i => by
-      have e := h j
-      simp only [Fin.sum_univ_one, Finset.sum_apply, Pi.smul_apply,
-        smul_eq_mul, Matrix.cons_val_fin_one, hj, mul_one] at e
-      fin_cases i
-      exact e)
-    (fun i => by
-      fin_cases i
-      exact ha)
-    (hU.trans (Submodule.span_le.mpr fun _ hx => by
-      rw [Set.mem_singleton_iff.mp hx]
-      exact Submodule.subset_span ⟨0, rfl⟩))
-
-private lemma z2_rk2 {m : ℕ} {a b : Fin m → ZMod 2} {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U) (hb : b ∈ U) (hU : U ≤ Submodule.span (ZMod 2) (Set.range ![a, b]))
-    (j0 j1 : Fin m)
-    (h0 : a j0 = 1 := by rfl) (h1 : b j0 = 0 := by rfl) (h2 : b j1 = 1 := by rfl) :
-    Module.finrank (ZMod 2) ↥U = 2 :=
-  z2_finrank_span_eq_card
-    (z2_li_of ![a, b] fun g h i => by
-      have e0 := h j0
-      have e1 := h j1
-      simp only [Finset.sum_apply, Pi.smul_apply, Fin.sum_univ_two,
-        Matrix.cons_val_zero, Matrix.cons_val_one, h0, h1, h2,
-        smul_eq_mul, mul_one, mul_zero, add_zero] at e0 e1
-      rw [e0, zero_mul, zero_add] at e1
-      fin_cases i <;> assumption)
-    (fun i => by fin_cases i <;> assumption) hU
-
-private lemma z2_rk3 {m : ℕ} {a b c : Fin m → ZMod 2} {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U) (hb : b ∈ U) (hc : c ∈ U)
-    (hU : U ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c]))
-    (j0 j1 j2 : Fin m)
-    (h0a : a j0 = 1 := by rfl) (h0b : b j0 = 0 := by rfl) (h0c : c j0 = 0 := by rfl)
-    (h1b : b j1 = 1 := by rfl) (h1c : c j1 = 0 := by rfl) (h2c : c j2 = 1 := by rfl) :
-    Module.finrank (ZMod 2) ↥U = 3 :=
-  z2_finrank_span_eq_card
-    (z2_li_of ![a, b, c] fun g h i => by
-      have e0 := h j0
-      have e1 := h j1
-      have e2 := h j2
-      simp only [Finset.sum_apply, Pi.smul_apply, Fin.sum_univ_three, Fin.isValue,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
-        Matrix.head_cons, h0a, h0b, h0c, h1b, h1c, h2c, smul_eq_mul, mul_one, mul_zero,
-        add_zero] at e0 e1 e2
-      rw [e0, zero_mul, zero_add] at e1 e2
-      rw [e1, zero_mul, zero_add] at e2
-      fin_cases i <;> assumption)
-    (fun i => by fin_cases i <;> assumption) hU
-
-private lemma z2_rk4 {m : ℕ} {a b c d : Fin m → ZMod 2} {U : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U) (hb : b ∈ U) (hc : c ∈ U) (hd : d ∈ U)
-    (hU : U ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]))
-    (j0 j1 j2 j3 : Fin m)
-    (h0a : a j0 = 1 := by rfl) (h0b : b j0 = 0 := by rfl)
-    (h0c : c j0 = 0 := by rfl) (h0d : d j0 = 0 := by rfl)
-    (h1b : b j1 = 1 := by rfl) (h1c : c j1 = 0 := by rfl) (h1d : d j1 = 0 := by rfl)
-    (h2c : c j2 = 1 := by rfl) (h2d : d j2 = 0 := by rfl) (h3d : d j3 = 1 := by rfl) :
-    Module.finrank (ZMod 2) ↥U = 4 :=
-  z2_finrank_span_eq_card
-    (z2_li_of ![a, b, c, d] fun g h i => by
-      have e0 := h j0
-      have e1 := h j1
-      have e2 := h j2
-      have e3 := h j3
-      simp only [Finset.sum_apply, Pi.smul_apply, Fin.sum_univ_four, Fin.isValue,
-        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.cons_val_three,
-        Matrix.tail_cons, Matrix.head_cons, h0a, h0b, h0c, h0d, h1b, h1c, h1d, h2c, h2d, h3d,
-        smul_eq_mul, mul_one, mul_zero, add_zero] at e0 e1 e2 e3
-      rw [e0, zero_mul, zero_add] at e1 e2 e3
-      rw [e1, zero_mul, zero_add] at e2 e3
-      rw [e2, zero_mul, zero_add] at e3
-      fin_cases i <;> assumption)
-    (fun i => by fin_cases i <;> assumption) hU
-
-private lemma z2_rk4_sup {m : ℕ} {a b c d : Fin m → ZMod 2}
-    {U V : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (ha : a ∈ U ⊔ V) (hb : b ∈ U ⊔ V) (hc : c ∈ U ⊔ V) (hd : d ∈ U ⊔ V)
-    (hU : U ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]))
-    (hV : V ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]))
-    (j0 j1 j2 j3 : Fin m)
-    (h0a : a j0 = 1 := by rfl) (h0b : b j0 = 0 := by rfl)
-    (h0c : c j0 = 0 := by rfl) (h0d : d j0 = 0 := by rfl)
-    (h1b : b j1 = 1 := by rfl) (h1c : c j1 = 0 := by rfl) (h1d : d j1 = 0 := by rfl)
-    (h2c : c j2 = 1 := by rfl) (h2d : d j2 = 0 := by rfl) (h3d : d j3 = 1 := by rfl) :
-    Module.finrank (ZMod 2) ↥(U ⊔ V) = 4 :=
-  z2_rk4 ha hb hc hd (sup_le hU hV) j0 j1 j2 j3 h0a h0b h0c h0d h1b h1c h1d h2c h2d h3d
-
-private lemma z2_sp2 {V : Type*} [AddCommMonoid V] [Module (ZMod 2) V]
-    {a b : V} {U : Submodule (ZMod 2) V}
-    (ha : a ∈ U) (hb : b ∈ U) : Submodule.span (ZMod 2) {a, b} ≤ U :=
-  Submodule.span_le.mpr fun _ hx => by
-    rcases Set.mem_insert_iff.mp hx with rfl | hx
-    · exact ha
-    · rw [Set.mem_singleton_iff.mp hx]
-      exact hb
-
-private lemma z2_sp1 {V : Type*} [AddCommMonoid V] [Module (ZMod 2) V]
-    {a : V} {U : Submodule (ZMod 2) V}
-    (ha : a ∈ U) : Submodule.span (ZMod 2) {a} ≤ U :=
-  Submodule.span_le.mpr fun _ hx => by
-    rw [Set.mem_singleton_iff.mp hx]
-    exact ha
-
-private lemma z2_rk_top {m : ℕ} {U V : Submodule (ZMod 2) (Fin m → ZMod 2)}
-    (hUV : U = ⊤) (hle : U ≤ V) : Module.finrank (ZMod 2) ↥V = m := by
-  have htop : V = ⊤ := top_unique (hUV ▸ hle)
-  rw [htop, finrank_top, Module.finrank_pi, Fintype.card_fin]
-
-private lemma z2_iSup_eq_of_mem {m : ℕ} (W : Fin 4 → Submodule (ZMod 2) (Fin m → ZMod 2))
-    (S : Finset (Fin 4)) :
-    (⨆ i ∈ S, W i) =
-      (if (0 : Fin 4) ∈ S then W 0 else ⊥) ⊔ (if (1 : Fin 4) ∈ S then W 1 else ⊥) ⊔
-      (if (2 : Fin 4) ∈ S then W 2 else ⊥) ⊔ (if (3 : Fin 4) ∈ S then W 3 else ⊥) := by
-  apply le_antisymm
-  · refine iSup₂_le fun i hi => ?_
-    fin_cases i
-    · exact le_sup_of_le_left (le_sup_of_le_left (le_sup_of_le_left (by simp_all)))
-    · exact le_sup_of_le_left (le_sup_of_le_left (le_sup_of_le_right (by simp_all)))
-    · exact le_sup_of_le_left (le_sup_of_le_right (by simp_all))
-    · exact le_sup_of_le_right (by simp_all)
-  · refine sup_le (sup_le (sup_le ?_ ?_) ?_) ?_ <;>
-      · split_ifs with h
-        · exact le_biSup W h
-        · exact bot_le
-
 private lemma finrank_iSup_of_table {m : ℕ} (W : Fin 4 → Submodule (ZMod 2) (Fin m → ZMod 2))
     (f : Bool → Bool → Bool → Bool → ℕ)
     (h0000 : f false false false false = 0)
@@ -536,7 +321,7 @@ private lemma finrank_iSup_of_table {m : ℕ} (W : Fin 4 → Submodule (ZMod 2) 
   have eqU : ∀ (T : Finset (Fin 4)) (V : Submodule (ZMod 2) (Fin m → ZMod 2)),
       ((if (0 : Fin 4) ∈ T then W 0 else ⊥) ⊔ (if (1 : Fin 4) ∈ T then W 1 else ⊥) ⊔
        (if (2 : Fin 4) ∈ T then W 2 else ⊥) ⊔ (if (3 : Fin 4) ∈ T then W 3 else ⊥)) = V →
-      (⨆ i ∈ T, W i) = V := fun T V h => (z2_iSup_eq_of_mem W T).trans h
+      (⨆ i ∈ T, W i) = V := fun T V h => (fin4_iSup_eq_of_mem W T).trans h
   rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [Finset.notMem_empty, Finset.mem_singleton, Finset.mem_insert, Finset.mem_univ,
@@ -613,23 +398,48 @@ private lemma rayStar4_mem : evalBool4 rayStar4B ∈ SubspaceRankCone 4 := by
   obtain ⟨htop12, htop13, htop23⟩ := star4W_tops
   let sp : ∀ {n} {f : Fin n → Fin 4 → ZMod 2} (i : Fin n),
       f i ∈ Submodule.span (ZMod 2) (Set.range f) := fun i => Submodule.subset_span ⟨i, rfl⟩
+  let sp1 : ∀ {a : Fin 4 → ZMod 2} {U : Submodule (ZMod 2) (Fin 4 → ZMod 2)},
+      a ∈ U → Submodule.span (ZMod 2) {a} ≤ U :=
+    fun ha => Submodule.span_le.mpr (Set.singleton_subset_iff.mpr ha)
+  let sp2 : ∀ {a b : Fin 4 → ZMod 2} {U : Submodule (ZMod 2) (Fin 4 → ZMod 2)},
+      a ∈ U → b ∈ U → Submodule.span (ZMod 2) {a, b} ≤ U :=
+    fun ha hb => Submodule.span_le.mpr (Set.pair_subset ha hb)
+  let r3 {U : Submodule (ZMod 2) (Fin 4 → ZMod 2)} {a b c : Fin 4 → ZMod 2}
+      (ha : a ∈ U) (hb : b ∈ U) (hc : c ∈ U) : ∀ i : Fin 3, ![a, b, c] i ∈ U :=
+    fun i => by fin_cases i <;> assumption
   have heq := finrank_iSup_of_table star4W rayStar4B rfl
-    (z2_rk1 hv0 le_rfl 0 rfl)
-    (z2_rk2 hv1a hv1b (z2_sp2 (sp 0) (sp 1)) 0 1)
-    (z2_rk2 hv2a hv2b (z2_sp2 (sp 0) (sp 1)) 2 3)
-    (z2_rk2 hv3a hv3b (z2_sp2 (sp 0) (sp 1)) 0 1)
-    (z2_rk3 (Submodule.mem_sup_left hv0) (Submodule.mem_sup_right hv1a)
-      (Submodule.mem_sup_right hv1b) (sup_le (z2_sp1 (sp 0)) (z2_sp2 (sp 1) (sp 2))) 2 0 1)
-    (z2_rk3 (Submodule.mem_sup_left hv0) (Submodule.mem_sup_right hv2a)
-      (Submodule.mem_sup_right hv2b) (sup_le (z2_sp1 (sp 0)) (z2_sp2 (sp 1) (sp 2))) 0 2 3)
-    (z2_rk3 (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv0)
-      (Submodule.mem_sup_right hv3a) (sup_le (z2_sp1 (sp 1)) (z2_sp2 (sp 2) (sp 0))) 1 3 0)
-    (z2_rk_top htop12 le_rfl) (z2_rk_top htop13 le_rfl) (z2_rk_top htop23 le_rfl)
-    (z2_rk_top htop12 (sup_le (le_sup_of_le_left le_sup_left) (le_sup_of_le_left le_sup_right)))
-    (z2_rk_top htop23 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
-    (z2_rk_top htop13 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
-    (z2_rk_top htop12 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
-    (z2_rk_top htop12 (sup_le (le_sup_of_le_left (le_sup_of_le_left le_sup_right))
+    (finrank_eq_of_pivot (b := ![(![1, 0, 1, 1] : Fin 4 → ZMod 2)])
+      (fun i => by fin_cases i; exact hv0) (sp1 (sp 0)) ![0] (by decide) (by decide))
+    (finrank_eq_of_pivot (b := ![(![1, 0, 0, 0] : Fin 4 → ZMod 2), ![0, 1, 0, 0]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![0, 1] (by decide) (by decide))
+    (finrank_eq_of_pivot (b := ![(![0, 0, 1, 0] : Fin 4 → ZMod 2), ![0, 0, 0, 1]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![2, 3] (by decide) (by decide))
+    (finrank_eq_of_pivot (b := ![(![1, 0, 1, 0] : Fin 4 → ZMod 2), ![0, 1, 0, 1]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![0, 1] (by decide) (by decide))
+    (finrank_eq_of_pivot
+      (b := ![(![1, 0, 1, 1] : Fin 4 → ZMod 2), ![1, 0, 0, 0], ![0, 1, 0, 0]])
+      (r3 (Submodule.mem_sup_left hv0) (Submodule.mem_sup_right hv1a)
+        (Submodule.mem_sup_right hv1b))
+      (sup_le (sp1 (sp 0)) (sp2 (sp 1) (sp 2))) ![2, 0, 1] (by decide) (by decide))
+    (finrank_eq_of_pivot
+      (b := ![(![1, 0, 1, 1] : Fin 4 → ZMod 2), ![0, 0, 1, 0], ![0, 0, 0, 1]])
+      (r3 (Submodule.mem_sup_left hv0) (Submodule.mem_sup_right hv2a)
+        (Submodule.mem_sup_right hv2b))
+      (sup_le (sp1 (sp 0)) (sp2 (sp 1) (sp 2))) ![0, 2, 3] (by decide) (by decide))
+    (finrank_eq_of_pivot
+      (b := ![(![0, 1, 0, 1] : Fin 4 → ZMod 2), ![1, 0, 1, 1], ![1, 0, 1, 0]])
+      (r3 (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv0)
+        (Submodule.mem_sup_right hv3a))
+      (sup_le (sp1 (sp 1)) (sp2 (sp 2) (sp 0))) ![1, 3, 0] (by decide) (by decide))
+    (finrank_eq_of_top_le htop12 le_rfl)
+    (finrank_eq_of_top_le htop13 le_rfl)
+    (finrank_eq_of_top_le htop23 le_rfl)
+    (finrank_eq_of_top_le htop12
+      (sup_le (le_sup_of_le_left le_sup_left) (le_sup_of_le_left le_sup_right)))
+    (finrank_eq_of_top_le htop23 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
+    (finrank_eq_of_top_le htop13 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
+    (finrank_eq_of_top_le htop12 (sup_le (le_sup_of_le_left le_sup_right) le_sup_right))
+    (finrank_eq_of_top_le htop12 (sup_le (le_sup_of_le_left (le_sup_of_le_left le_sup_right))
       (le_sup_of_le_left le_sup_right)))
   rw [← heq]
   exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 4, star4W, rfl⟩
@@ -697,31 +507,47 @@ private lemma rayQuad5_mem : evalBool4 rayQuad5B ∈ SubspaceRankCone 4 := by
   obtain ⟨htop012, htop013, htop023, htop123⟩ := quad5W_tops
   let sp : ∀ {n} {f : Fin n → Fin 5 → ZMod 2} (i : Fin n),
       f i ∈ Submodule.span (ZMod 2) (Set.range f) := fun i => Submodule.subset_span ⟨i, rfl⟩
+  let sp2 : ∀ {a b : Fin 5 → ZMod 2} {U : Submodule (ZMod 2) (Fin 5 → ZMod 2)},
+      a ∈ U → b ∈ U → Submodule.span (ZMod 2) {a, b} ≤ U :=
+    fun ha hb => Submodule.span_le.mpr (Set.pair_subset ha hb)
+  have rk4 : ∀ {a b c d : Fin 5 → ZMod 2} {U V : Submodule (ZMod 2) (Fin 5 → ZMod 2)}
+      (j : Fin 4 → Fin 5),
+      a ∈ U ⊔ V → b ∈ U ⊔ V → c ∈ U ⊔ V → d ∈ U ⊔ V →
+      U ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]) →
+      V ≤ Submodule.span (ZMod 2) (Set.range ![a, b, c, d]) →
+      (∀ r, ![a, b, c, d] r (j r) ≠ 0) → (∀ r s, r < s → ![a, b, c, d] s (j r) = 0) →
+      Module.finrank (ZMod 2) ↥(U ⊔ V) = 4 := fun j ha hb hc hd hU hV hd' ht' =>
+    finrank_eq_of_pivot (fun i => by fin_cases i <;> assumption) (sup_le hU hV) j hd' ht'
   have heq := finrank_iSup_of_table quad5W rayQuad5B rfl
-    (z2_rk2 hv0a hv0b (z2_sp2 (sp 0) (sp 1)) 0 1)
-    (z2_rk2 hv1a hv1b (z2_sp2 (sp 0) (sp 1)) 2 3)
-    (z2_rk2 hv2a hv2b (z2_sp2 (sp 0) (sp 1)) 4 0)
-    (z2_rk2 hv3a hv3b (z2_sp2 (sp 0) (sp 1)) 1 3)
-    (z2_rk4_sup (Submodule.mem_sup_left hv0a) (Submodule.mem_sup_left hv0b)
+    (finrank_eq_of_pivot (b := ![(![1, 0, 0, 0, 0] : Fin 5 → ZMod 2), ![0, 1, 0, 0, 0]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![0, 1] (by decide) (by decide))
+    (finrank_eq_of_pivot (b := ![(![0, 0, 1, 0, 0] : Fin 5 → ZMod 2), ![0, 0, 0, 1, 0]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![2, 3] (by decide) (by decide))
+    (finrank_eq_of_pivot (b := ![(![0, 0, 0, 0, 1] : Fin 5 → ZMod 2), ![1, 0, 1, 0, 0]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![4, 0] (by decide) (by decide))
+    (finrank_eq_of_pivot (b := ![(![0, 1, 1, 0, 0] : Fin 5 → ZMod 2), ![0, 0, 0, 1, 1]])
+      (fun i => by fin_cases i <;> assumption) (sp2 (sp 0) (sp 1)) ![1, 3] (by decide) (by decide))
+    (rk4 ![0, 1, 2, 3] (Submodule.mem_sup_left hv0a) (Submodule.mem_sup_left hv0b)
       (Submodule.mem_sup_right hv1a) (Submodule.mem_sup_right hv1b)
-      (z2_sp2 (sp 0) (sp 1)) (z2_sp2 (sp 2) (sp 3)) 0 1 2 3)
-    (z2_rk4_sup (Submodule.mem_sup_left hv0b) (Submodule.mem_sup_right hv2a)
+      (sp2 (sp 0) (sp 1)) (sp2 (sp 2) (sp 3)) (by decide) (by decide))
+    (rk4 ![1, 4, 2, 0] (Submodule.mem_sup_left hv0b) (Submodule.mem_sup_right hv2a)
       (Submodule.mem_sup_right hv2b) (Submodule.mem_sup_left hv0a)
-      (z2_sp2 (sp 3) (sp 0)) (z2_sp2 (sp 1) (sp 2)) 1 4 2 0)
-    (z2_rk4_sup (Submodule.mem_sup_left hv0a) (Submodule.mem_sup_right hv3b)
+      (sp2 (sp 3) (sp 0)) (sp2 (sp 1) (sp 2)) (by decide) (by decide))
+    (rk4 ![0, 3, 2, 1] (Submodule.mem_sup_left hv0a) (Submodule.mem_sup_right hv3b)
       (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_left hv0b)
-      (z2_sp2 (sp 0) (sp 3)) (z2_sp2 (sp 2) (sp 1)) 0 3 2 1)
-    (z2_rk4_sup (Submodule.mem_sup_left hv1b) (Submodule.mem_sup_right hv2a)
+      (sp2 (sp 0) (sp 3)) (sp2 (sp 2) (sp 1)) (by decide) (by decide))
+    (rk4 ![3, 4, 0, 2] (Submodule.mem_sup_left hv1b) (Submodule.mem_sup_right hv2a)
       (Submodule.mem_sup_right hv2b) (Submodule.mem_sup_left hv1a)
-      (z2_sp2 (sp 3) (sp 0)) (z2_sp2 (sp 1) (sp 2)) 3 4 0 2)
-    (z2_rk4_sup (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_left hv1a)
+      (sp2 (sp 3) (sp 0)) (sp2 (sp 1) (sp 2)) (by decide) (by decide))
+    (rk4 ![1, 2, 4, 3] (Submodule.mem_sup_right hv3a) (Submodule.mem_sup_left hv1a)
       (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv1b)
-      (z2_sp2 (sp 1) (sp 3)) (z2_sp2 (sp 0) (sp 2)) 1 2 4 3)
-    (z2_rk4_sup (Submodule.mem_sup_left hv2b) (Submodule.mem_sup_right hv3a)
+      (sp2 (sp 1) (sp 3)) (sp2 (sp 0) (sp 2)) (by decide) (by decide))
+    (rk4 ![0, 1, 3, 4] (Submodule.mem_sup_left hv2b) (Submodule.mem_sup_right hv3a)
       (Submodule.mem_sup_right hv3b) (Submodule.mem_sup_left hv2a)
-      (z2_sp2 (sp 3) (sp 0)) (z2_sp2 (sp 1) (sp 2)) 0 1 3 4)
-    (z2_rk_top htop123 le_rfl) (z2_rk_top htop023 le_rfl)
-    (z2_rk_top htop013 le_rfl) (z2_rk_top htop012 le_rfl) (z2_rk_top htop012 le_sup_left)
+      (sp2 (sp 3) (sp 0)) (sp2 (sp 1) (sp 2)) (by decide) (by decide))
+    (finrank_eq_of_top_le htop123 le_rfl) (finrank_eq_of_top_le htop023 le_rfl)
+    (finrank_eq_of_top_le htop013 le_rfl) (finrank_eq_of_top_le htop012 le_rfl)
+    (finrank_eq_of_top_le htop012 le_sup_left)
   rw [← heq]
   exact IsSubspaceRankCone.of_subspace ⟨ZMod 2, inferInstance, inferInstance, 5, quad5W, rfl⟩
 
@@ -732,106 +558,12 @@ end ExtremeRays
 section IMeasure4
 
 private def iAtom (h : Finset (Fin 4) → ℝ) (A : Finset (Fin 4)) : ℝ :=
-  if A = ∅ then 0
-  else ∑ T ∈ A.powerset, (-1 : ℝ) ^ (A.card - T.card) * (h Finset.univ - h (Finset.univ \ T))
-
-private lemma powerset_sum_neg_one_pow {α : Type*} {W : Finset α}
-    (hW : W.Nonempty) : ∑ D ∈ W.powerset, (-1 : ℝ) ^ D.card = 0 := by
-  classical
-  obtain ⟨a, ha⟩ := hW
-  let W' := W.erase a
-  have haW' : a ∉ W' := Finset.notMem_erase a W
-  have hWeq : insert a W' = W := Finset.insert_erase ha
-  rw [← hWeq, Finset.powerset_insert, Finset.sum_union]
-  · rw [Finset.sum_image]
-    · rw [← Finset.sum_add_distrib]
-      refine Finset.sum_eq_zero fun D hD => ?_
-      have haD : a ∉ D := fun h => haW' (Finset.mem_powerset.mp hD h)
-      rw [Finset.card_insert_of_notMem haD, pow_succ]
-      ring
-    · intro D₁ hD₁ D₂ hD₂ heq
-      have ha₁ : a ∉ D₁ := fun h => haW' (Finset.mem_powerset.mp hD₁ h)
-      have ha₂ : a ∉ D₂ := fun h => haW' (Finset.mem_powerset.mp hD₂ h)
-      simpa [Finset.erase_insert ha₁, Finset.erase_insert ha₂] using congrArg (·.erase a) heq
-  · rw [Finset.disjoint_left]
-    intro D hD1 hD2
-    rcases Finset.mem_image.mp hD2 with ⟨E, _, rfl⟩
-    exact haW' (Finset.mem_powerset.mp hD1 (Finset.mem_insert_self a E))
-
-private lemma powerset_filter_sum_neg_one_pow {α : Type*} [DecidableEq α]
-    {U T : Finset α} (hTU : T ⊆ U) :
-    (∑ A ∈ U.powerset.filter (fun A => T ⊆ A), (-1 : ℝ) ^ (A.card - T.card)) =
-      if T = U then 1 else 0 := by
-  have hbij : ∑ A ∈ U.powerset.filter (fun A => T ⊆ A), (-1 : ℝ) ^ (A.card - T.card) =
-      ∑ D ∈ (U \ T).powerset, (-1 : ℝ) ^ D.card := by
-    refine Finset.sum_bij (fun A _ => A \ T) ?_ ?_ ?_ ?_
-    · intro A hA
-      rw [Finset.mem_filter, Finset.mem_powerset] at hA
-      exact Finset.mem_powerset.mpr (Finset.sdiff_subset_sdiff hA.1 (Finset.Subset.refl T))
-    · intro A₁ hA₁ A₂ hA₂ heq
-      rw [Finset.mem_filter, Finset.mem_powerset] at hA₁ hA₂
-      rw [← Finset.union_sdiff_of_subset hA₁.2, ← Finset.union_sdiff_of_subset hA₂.2, heq]
-    · intro D hD
-      have hDsub : D ⊆ U \ T := Finset.mem_powerset.mp hD
-      refine ⟨T ∪ D, ?_, ?_⟩
-      · rw [Finset.mem_filter, Finset.mem_powerset]
-        exact ⟨Finset.union_subset hTsub (hDsub.trans Finset.sdiff_subset),
-          Finset.subset_union_left⟩
-      · have hdisj : Disjoint T D :=
-          Finset.disjoint_right.mpr fun x hxD => (Finset.mem_sdiff.mp (hDsub hxD)).2
-        exact Finset.union_sdiff_cancel_left hdisj
-    · intro A hA
-      rw [Finset.mem_filter, Finset.mem_powerset] at hA
-      rw [Finset.card_sdiff, Finset.inter_eq_left.mpr hA.2]
-  rw [hbij]
-  by_cases hTUeq : T = U
-  · subst hTUeq
-    simp
-  · simp only [hTUeq, ↓reduceIte]
-    exact powerset_sum_neg_one_pow
-      (Finset.sdiff_nonempty.mpr fun h => hTUeq (Finset.Subset.antisymm hTU h))
-  where
-    hTsub : T ⊆ U := hTU
-
-private lemma mobius_sum_powerset {α : Type*} [DecidableEq α] (g : Finset α → ℝ)
-    (hg0 : g ∅ = 0) (U : Finset α) :
-    ∑ A ∈ U.powerset,
-        (if A = ∅ then 0 else ∑ T ∈ A.powerset, (-1 : ℝ) ^ (A.card - T.card) * g T) = g U := by
-  have hdrop :
-      (∑ A ∈ U.powerset, if A = ∅ then 0 else
-          ∑ T ∈ A.powerset, (-1 : ℝ) ^ (A.card - T.card) * g T) =
-        ∑ A ∈ U.powerset, ∑ T ∈ A.powerset, (-1 : ℝ) ^ (A.card - T.card) * g T := by
-    refine Finset.sum_congr rfl fun A _ => ?_
-    by_cases hA : A = ∅
-    · subst hA
-      simp [hg0]
-    · simp [hA]
-  rw [hdrop]
-  have hswap : (∑ A ∈ U.powerset, ∑ T ∈ A.powerset, (-1 : ℝ) ^ (A.card - T.card) * g T) =
-      ∑ T ∈ U.powerset,
-        g T * ∑ A ∈ U.powerset.filter (fun A => T ⊆ A), (-1 : ℝ) ^ (A.card - T.card) := by
-    trans ∑ A ∈ U.powerset, ∑ T ∈ U.powerset,
-        if T ⊆ A then (-1 : ℝ) ^ (A.card - T.card) * g T else 0
-    · refine Finset.sum_congr rfl fun A hA => ?_
-      rw [← Finset.sum_filter]
-      refine Finset.sum_congr ?_ fun _ _ => rfl
-      ext T
-      simp only [Finset.mem_powerset, Finset.mem_filter]
-      exact ⟨fun hTA => ⟨hTA.trans (Finset.mem_powerset.mp hA), hTA⟩, fun h => h.2⟩
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun T _ => ?_
-      rw [Finset.mul_sum, ← Finset.sum_filter]
-      refine Finset.sum_congr rfl fun _ _ => mul_comm _ _
-  rw [hswap]
-  rw [Finset.sum_congr rfl fun T hT => by
-    rw [powerset_filter_sum_neg_one_pow (Finset.mem_powerset.mp hT)]]
-  simp
+  Cslib.BitString.subsetMobius (fun T => h Finset.univ - h (Finset.univ \ T)) A
 
 private lemma muToVec_iAtom (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
     muToVec (iAtom h) = h := by
   funext S
   let g : Finset (Fin 4) → ℝ := fun T => h Finset.univ - h (Finset.univ \ T)
-  have hg0 : g ∅ = 0 := by simp [g]
   have hsplit :
       (∑ A ∈ Finset.univ.filter (fun A : Finset (Fin 4) => (A ∩ S).Nonempty), iAtom h A) +
       (∑ A ∈ (Finset.univ \ S).powerset, iAtom h A) =
@@ -854,9 +586,9 @@ private lemma muToVec_iAtom (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
       obtain ⟨x, hx⟩ := hA1.2
       exact (Finset.mem_sdiff.mp (hA2 (Finset.mem_inter.mp hx).1)).2 (Finset.mem_inter.mp hx).2
   have hfull : ∑ A ∈ (Finset.univ : Finset (Fin 4)).powerset, iAtom h A = g Finset.univ :=
-    mobius_sum_powerset g hg0 Finset.univ
+    Cslib.BitString.sum_powerset_subsetMobius g Finset.univ
   have hrest : ∑ A ∈ (Finset.univ \ S).powerset, iAtom h A = g (Finset.univ \ S) :=
-    mobius_sum_powerset g hg0 (Finset.univ \ S)
+    Cslib.BitString.sum_powerset_subsetMobius g (Finset.univ \ S)
   rw [hfull, hrest] at hsplit
   have hss : Finset.univ \ (Finset.univ \ S) = S := by
     ext x
@@ -933,7 +665,7 @@ private lemma IMeas4.ofVec_toVec (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
   refine Finset.sum_congr rfl fun A _ => ?_
   rcases finset_fin4_cases A with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl | rfl | rfl | rfl | rfl | rfl
-  · simp [IMeas4.toAtom, fin4Mask, iAtom]
+  · simp [IMeas4.toAtom, fin4Mask, iAtom, Cslib.BitString.subsetMobius]
   all_goals simp [IMeas4.toAtom, IMeas4.ofVec, fin4Mask]
 
 private lemma IMeas4.toVec_sub (a b : IMeas4) :
