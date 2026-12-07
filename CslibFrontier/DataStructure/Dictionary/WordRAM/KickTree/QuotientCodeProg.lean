@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
-public import CslibFrontier.DataStructure.BallsToSlots.KickTree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -24,22 +23,18 @@ import Mathlib.Tactic.Ring
 Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionary tracked in
 #5186 (not the full dictionary endpoint). Building directly atop
 `CslibFrontier/DataStructure/Dictionary/WordRAM/KickTree/QuotientCode.lean`, this module adds
-auxiliary per-key hashes (`AuxKeyHashes`, `evalAuxKey`), `word_enc_structure` register layouts
-(`encEncodedKey`, `encAuxKeyHashes`, `QuotientParams`, `QEnv`), runtime safety witnesses
-(`QuotientWitness`, `QuotientEnv`), and parameter-free (`¬ReadsWidth`) plus specialized Word-RAM
-`Memory.Prog` evaluators (`encodeKeyGenProg`, `decodeKeyGenProg`, `evalAuxKeyGenProg`,
-`encodeKeyProg`, `decodeKeyProg`, `evalAuxKeyProg`) wired directly over
-`MultiLimbDoubleTabulation`, `BitPackedDoubleTabulation`, `SeedBundleProg`, and
-`Memory.FramedTriple`, supporting Sections 5.1 and 5.3 of
+`word_enc_structure` register layouts (`encEncodedKey`, `encAuxKeyHashes`, `QuotientParams`,
+`QEnv`), runtime safety witnesses (`QuotientWitness`, `QuotientEnv`), and parameter-free
+(`¬ReadsWidth`) plus specialized Word-RAM `Memory.Prog` evaluators (`encodeKeyGenProg`,
+`decodeKeyGenProg`, `evalAuxKeyGenProg`, `encodeKeyProg`, `decodeKeyProg`, `evalAuxKeyProg`)
+wired directly over `MultiLimbDoubleTabulation`, `BitPackedDoubleTabulation`, `SeedBundleProg`,
+and `Memory.FramedTriple`, supporting Sections 5.1 and 5.3 of
 [BenderFarachColtonKuszmaulKuszmaulLiu2022] (`arXiv:2111.00602v2`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bChunk`, `cubbyCapBits`: auxiliary mini-slab
-  and intra-cubby depth-cap bit-widths.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.encEncodedKey`, `AuxKeyHashes`,
-  `encAuxKeyHashes`, `evalAuxKey`: 5-word and 4-word `word_enc_structure` register encodings and
-  pure `Seed 24` auxiliary per-key hash evaluator.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.encEncodedKey`, `encAuxKeyHashes`: 5-word and
+  4-word `word_enc_structure` register encodings for `EncodedKey` and `AuxKeyHashes`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.QuotientParams`, `encQuotientParams`,
   `mkQuotientParams`, `QEnv`, `encQEnv`, `mkQEnv`, `QuotientWitness`, `QuotientEnv`,
   `EncodeKeyPre`, `DecodeKeyPre`: runtime parameter records, register encodings, and safety
@@ -90,15 +85,6 @@ open Cslib.DataStructure.Dictionary.KickTree
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.HashFamily.WordRAM
 
-/-- Four-Russians router mini-slab and tag bit-width `max 8 (⌊log₂ n_max⌋ / 64) / 4`. -/
-@[expose] def bChunk (n_max : ℕ) : ℕ :=
-  max 8 (Nat.log 2 n_max / 64) / 4
-
-/-- Bit-width `capBits` of the intra-cubby depth-cap hash at kick depth `k - 1`. -/
-@[expose] def cubbyCapBits (k n_max : ℕ) : ℕ :=
-  (BallsToSlots.KickTree.standardParams (cubbyExp n_max) (k - 1)).capBits
-
-
 /-- Faithful 5-word register encoding of `EncodedKey`:
 * word `0`: `fac` (facility index),
 * word `1`: `cLocal` (intra-facility cubby index),
@@ -112,19 +98,6 @@ word_enc_structure encEncodedKey : EncodedKey where
   sPref : wordWords,
   quot : wordWords
 
-/-- Auxiliary per-key hash values `(capHash, auxSub, bTag, z2Hash)` evaluated from `Seed 24`
-at salts `0 .. 3`. -/
-structure AuxKeyHashes where
-  /-- Kick-tree depth-cap hash in `[0, 2 ^ cubbyCapBits k n_max)`. -/
-  capHash : ℕ
-  /-- Intra-cubby query-router sub-bucket index in `[0, cubbySize n_max)`. -/
-  auxSub : ℕ
-  /-- Four-Russians router mini-slab tag in `[0, 2 ^ bChunk n_max)`. -/
-  bTag : ℕ
-  /-- Shared Zone-2 backyard directory hash in `[0, 2 ^ SuccinctWhp.bCharWhp n_max)`. -/
-  z2Hash : ℕ
-  deriving DecidableEq
-
 /-- Faithful 4-word register encoding of `AuxKeyHashes`:
 * word `0`: `capHash` (kick-tree depth-cap hash),
 * word `1`: `auxSub` (intra-cubby query-router sub-bucket index),
@@ -135,26 +108,6 @@ word_enc_structure encAuxKeyHashes : AuxKeyHashes where
   auxSub : wordWords,
   bTag : wordWords,
   z2Hash : wordWords
-
-private theorem cubbyCapBits_le_two_mul_cubbyExp (k n_max : ℕ) :
-    cubbyCapBits k n_max ≤ 2 * cubbyExp n_max := by
-  unfold cubbyCapBits BallsToSlots.KickTree.standardParams
-  dsimp only
-  split_ifs with hD
-  · exact Nat.zero_le _
-  · have h1 : Nat.iterLog 2 (2 ^ cubbyExp n_max) ≤ Nat.iterLog 1 (2 ^ cubbyExp n_max) :=
-      Nat.iterLog_anti_left _ (by decide)
-    have h2 : Nat.iterLog 1 (2 ^ cubbyExp n_max) = cubbyExp n_max := by
-      simp [Nat.log_pow Nat.one_lt_two]
-    omega
-
-/-- Pure auxiliary hash evaluation `u ↦ AuxKeyHashes` from `Seed 24` at salts `0 .. 3`. -/
-@[expose] def evalAuxKey (c U k n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
-    AuxKeyHashes :=
-  { capHash := evalSingleSeed c U n_max 24 θ 0 u.val (cubbyCapBits k n_max)
-    auxSub := evalSingleSeed c U n_max 24 θ 1 u.val (cubbyExp n_max)
-    bTag := evalSingleSeed c U n_max 24 θ 2 u.val (bChunk n_max)
-    z2Hash := evalSingleSeed c U n_max 24 θ 3 u.val (SuccinctWhp.bCharWhp n_max) }
 
 /-- Named 14-word quotienting parameter record for parameter-free `Realizes .exact` compilation of
 `encodeKeyGenProg`, `decodeKeyGenProg`, and `evalAuxKeyGenProg`. -/
@@ -481,7 +434,7 @@ theorem fits_encQEnv {w c U k n_max base : ℕ}
   have hpow_lt {e : ℕ} (he : e < w) : Fits w (2 ^ e - 1) :=
     (Nat.sub_lt (Nat.two_pow_pos e) one_pos).trans (Nat.pow_lt_pow_right Nat.one_lt_two he)
   have hnat_lt {x : ℕ} (hx : x < w) : Fits w x := hx.trans Nat.lt_two_pow_self
-  have hcap := cubbyCapBits_le_two_mul_cubbyExp k n_max
+  have hcap := cubbyCapBits_le_cubbyExp k n_max
   unfold SuccinctWhp.bWhp at hadd_m
   unfold cubbyExp at hadd_m hcap hcf_lt
   have hcf_fit : Fits w (max 1 (cubbiesPerFac n_max)) := by
@@ -1998,7 +1951,7 @@ theorem evalAuxKeyProg_spec {c U w k n_max base : ℕ} {θ : KickSeedPrefix c U 
   refine framedTriple_seq4 h0 h1 h2 h3 (by omega) ?_
   unfold evalAuxKey
   congr 1
-  · exact evalSingleSeed_and_mask ((cubbyCapBits_le_two_mul_cubbyExp k n_max).trans
+  · exact evalSingleSeed_and_mask ((cubbyCapBits_le_cubbyExp k n_max).trans
       (by
         unfold cubbyExp
         omega))

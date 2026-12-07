@@ -56,7 +56,8 @@ full-independence Chernoff bounds.
 
 ## Main definitions
 * `Cslib.DataStructure.BallsToSlots.KickTree.Params`, `State`, `Params.ValidState`,
-  `effectiveDepth`, `standardParams`, `standardInsert`, `standardRun`.
+  `effectiveDepth`, `standardParams`, `standardInsert`, `standardRun`, `slotBinExpSum`,
+  `epochPreSet`.
 
 ## Main results
 * `max_iterLog_two_le_logLogFactor`, `logLogFactor_le_two_mul_max_iterLog_two`.
@@ -66,6 +67,9 @@ full-independence Chernoff bounds.
 * `expect_ballProbeComplexity_standardInsert_le`, `expect_totalProbeComplexity_standardRun_le`,
   `depthSteps_le_binExp`, `dens_sum_totalProbeComplexity_standardRun_gt_le`,
   `dens_sum_totalProbeComplexity_standardRun_gt_le_of_whp`.
+* `slotBinExpSum_eq_sum_present`, `totalProbeComplexity_le_slotBinExpSum`,
+  `one_add_binExp_le_snapshotProbeBound`, `validOpSeq_map_insert`,
+  `slotBinExpSum_run_map_insert_le`, `slotBinExpSum_run_append_le`.
 
 ## References
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul and M. Liu,
@@ -1005,5 +1009,379 @@ theorem dens_sum_totalProbeComplexity_standardRun_gt_le_of_whp {ι₁ ι₂ α �
     dens_sum_totalProbeComplexity_standardRun_gt_le hm m₀ k (hgood θ₁ hg) hk R ops
       hval hdisj hμ hmμ hΔ
 end StandardSchedule
+
+/-! ### Bin-exponent sum bounds across arbitrary operation sequences -/
+
+/-- Sum of `1 + P.binExp (st.slotDepth r)` across all occupied slots of `st`.
+Simultaneously upper-bounds `totalProbeComplexity`, slot-offset bits, and co-depth bits. -/
+@[expose] def slotBinExpSum {α : Type*} (P : Params) (st : State P α) : ℕ :=
+  ∑ r : Fin P.slotCount,
+    if (st.assignment.occupant r).isSome then 1 + P.binExp (st.slotDepth r) else 0
+
+/-- `slotBinExpSum` equals the sum of `1 + P.binExp d` over `st.assignment.present`. -/
+theorem slotBinExpSum_eq_sum_present {α : Type*} [DecidableEq α]
+    (P : Params) (st : State P α) :
+    slotBinExpSum P st =
+      ∑ x ∈ st.assignment.present,
+        match st.assignedDepth x with
+        | some d => 1 + P.binExp d
+        | none => 0 := by
+  unfold slotBinExpSum
+  rw [← Finset.sum_filter_ne_zero]
+  symm
+  refine Finset.sum_bij (fun x hx => ((st.assignment.mem_present_iff x).mp hx).choose)
+    ?_ ?_ ?_ ?_
+  · intro x hx
+    have hr := ((st.assignment.mem_present_iff x).mp hx).choose_spec
+    simp [hr]
+  · intro x₁ hx₁ x₂ hx₂ heq
+    have hr₁ := ((st.assignment.mem_present_iff x₁).mp hx₁).choose_spec
+    have hr₂ := ((st.assignment.mem_present_iff x₂).mp hx₂).choose_spec
+    rw [heq] at hr₁
+    exact Option.some.inj (hr₁.symm.trans hr₂)
+  · intro r hr
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq, ite_eq_right_iff,
+      Nat.add_eq_zero_iff, one_ne_zero, false_and, imp_false, not_not] at hr
+    obtain ⟨x, hx_occ⟩ := Option.isSome_iff_exists.mp hr
+    have hx_pres : x ∈ st.assignment.present := (st.assignment.mem_present_iff x).mpr ⟨r, hx_occ⟩
+    have hr' := ((st.assignment.mem_present_iff x).mp hx_pres).choose_spec
+    exact ⟨x, hx_pres, st.assignment.injective hr' hx_occ⟩
+  · intro x hx
+    have hr := ((st.assignment.mem_present_iff x).mp hx).choose_spec
+    have hsl : st.assignment.slotOf x = some ((st.assignment.mem_present_iff x).mp hx).choose :=
+      (st.assignment.slotOf_eq_some_iff x _).mpr hr
+    simp [State.assignedDepth, hsl, hr]
+
+/-- `totalProbeComplexity` of any valid state `st` is at most `slotBinExpSum P st`. -/
+theorem totalProbeComplexity_le_slotBinExpSum {α : Type*}
+    {P : Params} {f : α → Fin (2 ^ P.hashBits)}
+    {st : State P α} (hst : P.ValidState f st) :
+    BallsToSlots.totalProbeComplexity (P.probeSeq f) st.assignment ≤ slotBinExpSum P st := by
+  classical
+  rw [BallsToSlots.totalProbeComplexity_eq_sum_present, slotBinExpSum_eq_sum_present]
+  refine Finset.sum_le_sum fun x hx => ?_
+  obtain ⟨r, hr⟩ := (st.assignment.mem_present_iff x).mp hx
+  have hsl := (st.assignment.slotOf_eq_some_iff x r).mpr hr
+  have had : st.assignedDepth x = some (st.slotDepth r) := by
+    simp [State.assignedDepth, hsl]
+  rw [had]
+  exact hst.ballProbeComplexity_le had
+
+/-- For any valid `KickTree` state `st` whose present set `S₀` is contained in `S`,
+`1 + P.binExp (min (P.greedyUnsatDepth st (f x)) (P.depthCap (f x)))` is at most
+`P.snapshotProbeBound f S x`. -/
+theorem one_add_binExp_le_snapshotProbeBound {α : Type*} [DecidableEq α]
+    {P : Params} {f : α → Fin (2 ^ P.hashBits)}
+    {st : State P α} (hst : P.ValidState f st)
+    {S₀ S : Finset α} (hS₀ : st.assignment.present = S₀) (hsub : S₀ ⊆ S) (x : α) :
+    1 + P.binExp (min (P.greedyUnsatDepth st (f x)) (P.depthCap (f x))) ≤
+      P.snapshotProbeBound f S x := by
+  unfold Params.snapshotProbeBound
+  refine le_min (Nat.add_le_add_left (P.binExp_le_slotBits _) 1) ?_
+  set d := min (P.greedyUnsatDepth st (f x)) (P.depthCap (f x))
+  by_cases hlast : d.val = P.depth
+  · rw [show d = Fin.last P.depth from Fin.ext hlast]
+    exact Nat.le_add_right _ _
+  · let i₀ : Fin P.depth := ⟨d.val, by
+      have := d.isLt
+      omega⟩
+    have hor : P.binSize i₀.succ ≤ P.binLoad f S (f x) i₀.succ ∨
+        (P.depthCap (f x)).val < i₀.val + 1 := by
+      have hd_val : d.val = min (P.greedyUnsatDepth st (f x)).val (P.depthCap (f x)).val := rfl
+      rcases (by
+          dsimp only [i₀]
+          rw [hd_val]
+          omega :
+        (P.greedyUnsatDepth st (f x)).val = i₀.val ∨ (P.depthCap (f x)).val < i₀.val + 1) with
+        hg | hc
+      · unfold Params.greedyUnsatDepth at hg
+        cases hf : Fin.find? (n := P.depth) (fun d => P.binSaturated st (f x) d.succ) with
+        | none =>
+          rw [hf, Fin.val_last] at hg
+          exact absurd hg.symm (ne_of_lt i₀.isLt)
+        | some _ =>
+          rw [hf, Fin.val_castSucc] at hg
+          cases Fin.ext hg
+          have hload_mono : P.binLoad f S₀ (f x) i₀.succ ≤ P.binLoad f S (f x) i₀.succ := by
+            unfold Params.binLoad
+            exact Finset.card_le_card (Finset.filter_subset_filter _ hsub)
+          exact Or.inl ((P.binSize_le_binLoad_of_binSaturated hst hS₀ (f x)
+            (Fin.eq_true_of_find?_eq_some (p := fun d => P.binSaturated st (f x) d.succ) hf)).trans
+            hload_mono)
+      · exact Or.inr hc
+    have hle := Finset.single_le_sum (f := fun i : Fin P.depth =>
+      if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨ (P.depthCap (f x)).val < i.val + 1 then
+        P.binExp i.castSucc else 0) (fun _ _ => Nat.zero_le _) (Finset.mem_univ i₀)
+    simp only [hor, ↓reduceIte] at hle
+    rw [show d = i₀.castSucc from Fin.ext rfl]
+    omega
+
+private theorem validOpSeqFrom_map_insert {α : Type*} [DecidableEq α] {M : ℕ} :
+    ∀ (S : Finset α) (rem : List α),
+      rem.Nodup → Disjoint S rem.toFinset → #S + rem.length ≤ M →
+      ValidOpSeqFrom M S (rem.map Op.insert) ∧
+        activeSetFrom S (rem.map Op.insert) = S ∪ rem.toFinset
+  | S, [], _, _, _ => by
+    simp only [List.map_nil, ValidOpSeqFrom, activeSetFrom, List.toFinset_nil, Finset.union_empty]
+    exact ⟨trivial, rfl⟩
+  | S, a :: tl, hnd, hdisj, hlen => by
+    obtain ⟨ha_tl, hnd_tl⟩ := List.nodup_cons.mp hnd
+    have ha_S : a ∉ S := fun haS =>
+      Finset.disjoint_left.mp hdisj haS (List.mem_toFinset.mpr List.mem_cons_self)
+    have hlt : #S < M :=
+      Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (Nat.succ_pos _)) hlen
+    have hdisj' : Disjoint (insert a S) tl.toFinset := by
+      rw [List.toFinset_cons] at hdisj
+      exact Finset.disjoint_insert_left.mpr
+        ⟨by simpa using ha_tl, (Finset.disjoint_insert_right.mp hdisj).2⟩
+    have hlen' : #(insert a S) + tl.length ≤ M := by
+      rw [Finset.card_insert_of_notMem ha_S]
+      simpa [List.length_cons, Nat.add_assoc, Nat.add_comm 1] using hlen
+    obtain ⟨hv_tl, hact_tl⟩ := validOpSeqFrom_map_insert (insert a S) tl hnd_tl hdisj' hlen'
+    refine ⟨⟨Or.inl hlt, hv_tl⟩, ?_⟩
+    simp only [List.map_cons, activeSetFrom_cons, stepSet_insert, hact_tl,
+      List.toFinset_cons, Finset.insert_union, Finset.union_insert]
+
+/-- Mapping `Op.insert` over a duplicate-free list `l` of length `≤ M` produces a valid operation
+sequence with `activeSet (l.map Op.insert) = l.toFinset` and
+`opsBalls (l.map Op.insert) = l.toFinset`. -/
+theorem validOpSeq_map_insert {α : Type*} [DecidableEq α] {M : ℕ} {l : List α}
+    (hnd : l.Nodup) (hlen : l.length ≤ M) :
+    ValidOpSeq M (l.map Op.insert) ∧
+      activeSet (l.map Op.insert) = l.toFinset ∧
+      opsBalls (l.map Op.insert) = l.toFinset := by
+  obtain ⟨hv, hact⟩ := validOpSeqFrom_map_insert ∅ l hnd (Finset.disjoint_empty_left _)
+    (by simpa using hlen)
+  have hballs : ∀ rem : List α, opsBalls (rem.map Op.insert) = rem.toFinset := by
+    intro rem
+    induction rem with
+    | nil => simp [opsBalls]
+    | cons a tl ih => simp [opsBalls, ih]
+  exact ⟨hv, by simpa [activeSet] using hact, hballs l⟩
+
+/-- For any duplicate-free insertion list `l` whose elements lie in `A₀` (`#A₀ ≤ P.slotCount`),
+`slotBinExpSum P (P.run f (l.map Op.insert))` is bounded by summing
+`P.snapshotProbeBound f (A₀.erase x) x` over `x ∈ A₀` (independent of `l`'s order). -/
+theorem slotBinExpSum_run_map_insert_le {α : Type*} [DecidableEq α]
+    (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    {l : List α} {A₀ : Finset α} (hnd : l.Nodup) (hsub : l.toFinset ⊆ A₀)
+    (hcard : #A₀ ≤ P.slotCount) :
+    slotBinExpSum P (P.run f (l.map Op.insert)) ≤
+      ∑ x ∈ A₀, P.snapshotProbeBound f (A₀.erase x) x := by
+  have hlen : l.length ≤ P.slotCount := by
+    rw [← List.toFinset_card_of_nodup hnd]
+    exact (Finset.card_le_card hsub).trans hcard
+  obtain ⟨hval, hact, hballs⟩ := validOpSeq_map_insert hnd hlen
+  rw [slotBinExpSum_eq_sum_present, P.present_run f hval, hact]
+  refine (Finset.sum_le_sum
+      (g := fun x => P.snapshotProbeBound f (A₀.erase x) x) fun x hx => ?_).trans
+    (Finset.sum_le_sum_of_subset hsub)
+  obtain ⟨pre, suf, heq, hpre, hx_pre, hlt_pre, hsuf⟩ :=
+    exists_split_last_insert_of_mem_activeSet hval (hact.symm ▸ hx)
+  rw [P.assignedDepth_run_of_split f heq hpre hx_pre hlt_pre hsuf]
+  have hpre_sub : activeSet pre ⊆ A₀.erase x := by
+    intro y hy
+    refine Finset.mem_erase.mpr ⟨fun hyx => hx_pre (hyx ▸ hy), hsub ?_⟩
+    rw [← hballs, heq, opsBalls_append]
+    exact Finset.mem_union_left _ (activeSet_subset_opsBalls pre hy)
+  exact one_add_binExp_le_snapshotProbeBound
+    (Params.ValidState.run P f pre) (P.present_run f hpre) hpre_sub x
+
+/-- Insertion-time active-set upper bound for `x` across an epoch continuation `epochOps` starting
+from initial present set `A₀`: equals `activeSetFrom A₀ pre` at `x`'s last absent-to-present
+insertion in `epochOps` if one occurs, and `A₀.erase x` otherwise. Depends only on `A₀`,
+`epochOps`, and `x` (independent of the initial insertion permutation of `A₀`). -/
+noncomputable def epochPreSet {α : Type*} [DecidableEq α]
+    (A₀ : Finset α) (epochOps : List (Op α)) (x : α) : Finset α :=
+  @dite (Finset α)
+    (∃ p : List (Op α) × List (Op α),
+      epochOps = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x)
+    (Classical.propDecidable _)
+    (fun h => activeSetFrom A₀ h.choose.1)
+    (fun _ => A₀.erase x)
+
+private theorem not_split_of_append_singleton {α : Type*} [DecidableEq α]
+    {A₀ : Finset α} {init : List (Op α)} {o : Op α} {x : α}
+    (hno : ¬ ∃ p : List (Op α) × List (Op α),
+      init ++ [o] = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o' ∈ p.2, o' ≠ Op.delete x)
+    (hne : o ≠ Op.delete x) :
+    ¬ ∃ p : List (Op α) × List (Op α),
+      init = p.1 ++ Op.insert x :: p.2 ∧
+        x ∉ activeSetFrom A₀ p.1 ∧ ∀ o' ∈ p.2, o' ≠ Op.delete x := by
+  rintro ⟨⟨p1, p2⟩, heq, hnin, hnd⟩
+  refine hno ⟨(p1, p2 ++ [o]), by simp [heq], hnin, fun o' ho' => ?_⟩
+  rcases List.mem_append.mp ho' with h1 | h2
+  · exact hnd o' h1
+  · simp only [List.mem_singleton] at h2
+    exact h2 ▸ hne
+
+private theorem no_insert_imp_mem_init_and_no_delete {α : Type*} [DecidableEq α]
+    {A₀ : Finset α} :
+    ∀ (ops : List (Op α)) (x : α),
+      x ∈ activeSetFrom A₀ ops →
+      (¬ ∃ p : List (Op α) × List (Op α),
+        ops = p.1 ++ Op.insert x :: p.2 ∧
+          x ∉ activeSetFrom A₀ p.1 ∧ ∀ o ∈ p.2, o ≠ Op.delete x) →
+      x ∈ A₀ ∧ ∀ o ∈ ops, o ≠ Op.delete x := by
+  intro ops
+  induction ops using List.reverseRecOn with
+  | nil => exact fun _ hx _ => ⟨hx, fun _ h => absurd h List.not_mem_nil⟩
+  | append_singleton init o ih =>
+    intro x hx hno
+    rw [activeSetFrom_append, activeSetFrom_cons, activeSetFrom_nil] at hx
+    have hne : o ≠ Op.delete x := by
+      rintro rfl
+      exact (Finset.mem_erase.mp hx).1 rfl
+    have hx_init : x ∈ activeSetFrom A₀ init := by
+      cases o with
+      | insert y =>
+        rcases Finset.mem_insert.mp hx with rfl | hmem
+        · by_cases hx_in : x ∈ activeSetFrom A₀ init
+          · exact hx_in
+          · exact absurd ⟨(init, []), rfl, hx_in, fun _ h => absurd h List.not_mem_nil⟩ hno
+        · exact hmem
+      | delete _ => exact Finset.mem_of_mem_erase hx
+      | query _ => exact hx
+    obtain ⟨hxA, hndel⟩ := ih x hx_init (not_split_of_append_singleton hno hne)
+    refine ⟨hxA, fun o' ho' => ?_⟩
+    rcases List.mem_append.mp ho' with h1 | h2
+    · exact hndel o' h1
+    · simp only [List.mem_singleton] at h2
+      exact h2 ▸ hne
+
+private theorem epochPreSet_spec {α : Type*} [DecidableEq α]
+    {M : ℕ} {A₀ : Finset α} {epochOps : List (Op α)}
+    (hcard₀ : #A₀ ≤ M) (hval_ep : ValidOpSeqFrom M A₀ epochOps)
+    {x : α} (hx : x ∈ activeSetFrom A₀ epochOps) :
+    x ∉ epochPreSet A₀ epochOps x ∧
+      #(epochPreSet A₀ epochOps x) < M ∧
+      epochPreSet A₀ epochOps x ⊆ A₀ ∪ opsBalls epochOps := by
+  unfold epochPreSet
+  split_ifs with hex
+  · obtain ⟨heq, hnin, _⟩ := hex.choose_spec
+    generalize hp1 : hex.choose.1 = p1 at heq hnin ⊢
+    have hv_split := hval_ep
+    rw [heq, validOpSeqFrom_append] at hv_split
+    have hlt : #(activeSetFrom A₀ p1) < M := hv_split.2.1.resolve_right hnin
+    have hsub : activeSetFrom A₀ p1 ⊆ A₀ ∪ opsBalls epochOps := by
+      refine (activeSetFrom_subset_union_opsBalls A₀ p1).trans ?_
+      rw [heq, opsBalls_append]
+      exact Finset.union_subset_union_right Finset.subset_union_left
+    exact ⟨hnin, hlt, hsub⟩
+  · obtain ⟨hxA, _⟩ := no_insert_imp_mem_init_and_no_delete epochOps x hx hex
+    have hlt : #(A₀.erase x) < M := by
+      have hpos : 0 < #A₀ := Finset.card_pos.mpr ⟨x, hxA⟩
+      rw [Finset.card_erase_of_mem hxA]
+      omega
+    exact ⟨Finset.notMem_erase x A₀, hlt, (Finset.erase_subset x A₀).trans Finset.subset_union_left⟩
+
+private theorem one_add_binExp_run_append_le_of_split {α : Type*} [DecidableEq α]
+    (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    {A₀ : Finset α} {epochOps p1 p2 : List (Op α)} {l : List α}
+    (hval_ep : ValidOpSeqFrom P.slotCount A₀ epochOps)
+    (hv₀ : ValidOpSeq P.slotCount (l.map Op.insert))
+    (hact₀ : activeSet (l.map Op.insert) = A₀) {x : α}
+    (heq : epochOps = p1 ++ Op.insert x :: p2)
+    (hnin : x ∉ activeSetFrom A₀ p1) (hsuf : ∀ o ∈ p2, o ≠ Op.delete x) :
+    (match (P.run f (l.map Op.insert ++ epochOps)).assignedDepth x with
+      | some d => 1 + P.binExp d
+      | none => 0) ≤ P.snapshotProbeBound f (activeSetFrom A₀ p1) x := by
+  have hact₀_from : activeSetFrom ∅ (l.map Op.insert) = A₀ := hact₀
+  have hv_split := hval_ep
+  rw [heq, validOpSeqFrom_append] at hv_split
+  let preAll := l.map Op.insert ++ p1
+  have hv_preAll : ValidOpSeq P.slotCount preAll :=
+    validOpSeqFrom_append.mpr ⟨hv₀, hact₀_from.symm ▸ hv_split.1⟩
+  have hact_preAll : activeSet preAll = activeSetFrom A₀ p1 := by
+    dsimp only [preAll]
+    rw [activeSet, activeSetFrom_append, hact₀_from]
+  have hlt_pre : #(activeSet preAll) < P.slotCount := by
+    rw [hact_preAll]
+    exact hv_split.2.1.resolve_right hnin
+  have heq_all : l.map Op.insert ++ epochOps = preAll ++ Op.insert x :: p2 := by
+    dsimp only [preAll]
+    rw [heq, List.append_assoc]
+  rw [P.assignedDepth_run_of_split f heq_all hv_preAll (hact_preAll ▸ hnin) hlt_pre hsuf]
+  exact one_add_binExp_le_snapshotProbeBound
+    (Params.ValidState.run P f preAll)
+    (by rw [P.present_run f hv_preAll, hact_preAll]) Finset.Subset.rfl x
+
+private theorem one_add_binExp_run_append_le_of_not_split {α : Type*} [DecidableEq α]
+    (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    {A₀ : Finset α} {epochOps : List (Op α)} {l : List α}
+    (hv₀ : ValidOpSeq P.slotCount (l.map Op.insert))
+    (hact₀ : activeSet (l.map Op.insert) = A₀)
+    (hballs₀ : opsBalls (l.map Op.insert) = A₀)
+    {x : α} (hxA : x ∈ A₀) (hndel_ep : ∀ o ∈ epochOps, o ≠ Op.delete x) :
+    (match (P.run f (l.map Op.insert ++ epochOps)).assignedDepth x with
+      | some d => 1 + P.binExp d
+      | none => 0) ≤ P.snapshotProbeBound f (A₀.erase x) x := by
+  obtain ⟨pre₀, suf₀, heq₀, hv_pre₀, hx_pre₀, hlt_pre₀, hsuf₀⟩ :=
+    exists_split_last_insert_of_mem_activeSet hv₀ (hact₀.symm ▸ hxA)
+  have heq_all : l.map Op.insert ++ epochOps =
+      pre₀ ++ Op.insert x :: (suf₀ ++ epochOps) := by
+    rw [heq₀, List.append_assoc, List.cons_append]
+  have hsuf_all : ∀ o ∈ suf₀ ++ epochOps, o ≠ Op.delete x := fun o ho => by
+    rcases List.mem_append.mp ho with h1 | h2
+    · exact hsuf₀ o h1
+    · exact hndel_ep o h2
+  rw [P.assignedDepth_run_of_split f heq_all hv_pre₀ hx_pre₀ hlt_pre₀ hsuf_all]
+  have hpre₀_sub : activeSet pre₀ ⊆ A₀.erase x := by
+    intro y hy
+    refine Finset.mem_erase.mpr ⟨fun hyx => hx_pre₀ (hyx ▸ hy), ?_⟩
+    rw [← hballs₀, heq₀, opsBalls_append]
+    exact Finset.mem_union_left _ (activeSet_subset_opsBalls pre₀ hy)
+  exact one_add_binExp_le_snapshotProbeBound
+    (Params.ValidState.run P f pre₀) (P.present_run f hv_pre₀) hpre₀_sub x
+
+private theorem one_add_binExp_run_append_le {α : Type*} [DecidableEq α]
+    (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    {A₀ : Finset α} {epochOps : List (Op α)} {l : List α}
+    (hval_ep : ValidOpSeqFrom P.slotCount A₀ epochOps)
+    (hv₀ : ValidOpSeq P.slotCount (l.map Op.insert))
+    (hact₀ : activeSet (l.map Op.insert) = A₀)
+    (hballs₀ : opsBalls (l.map Op.insert) = A₀)
+    {x : α} (hx : x ∈ activeSetFrom A₀ epochOps) :
+    (match (P.run f (l.map Op.insert ++ epochOps)).assignedDepth x with
+      | some d => 1 + P.binExp d
+      | none => 0) ≤ P.snapshotProbeBound f (epochPreSet A₀ epochOps x) x := by
+  unfold epochPreSet
+  split_ifs with hex
+  · obtain ⟨heq, hnin, hsuf⟩ := hex.choose_spec
+    exact one_add_binExp_run_append_le_of_split P f hval_ep hv₀ hact₀ heq hnin hsuf
+  · obtain ⟨hxA, hndel_ep⟩ := no_insert_imp_mem_init_and_no_delete epochOps x hx hex
+    exact one_add_binExp_run_append_le_of_not_split P f hv₀ hact₀ hballs₀ hxA hndel_ep
+
+/-- Properties of `epochPreSet` and order-independent upper bound on `slotBinExpSum` after
+`l.map Op.insert ++ epochOps` for any duplicate-free list `l` with `l.toFinset = A₀`. -/
+theorem slotBinExpSum_run_append_le {α : Type*} [DecidableEq α]
+    (P : Params) (f : α → Fin (2 ^ P.hashBits))
+    {A₀ : Finset α} {epochOps : List (Op α)}
+    (hcard₀ : #A₀ ≤ P.slotCount)
+    (hval_ep : ValidOpSeqFrom P.slotCount A₀ epochOps) :
+    (∀ x ∈ activeSetFrom A₀ epochOps,
+      x ∉ epochPreSet A₀ epochOps x ∧
+        #(epochPreSet A₀ epochOps x) < P.slotCount ∧
+        epochPreSet A₀ epochOps x ⊆ A₀ ∪ opsBalls epochOps) ∧
+    (∀ l : List α, l.Nodup → l.toFinset = A₀ →
+      slotBinExpSum P (P.run f (l.map Op.insert ++ epochOps)) ≤
+        ∑ x ∈ activeSetFrom A₀ epochOps,
+          P.snapshotProbeBound f (epochPreSet A₀ epochOps x) x) := by
+  refine ⟨fun _ hx => epochPreSet_spec hcard₀ hval_ep hx, fun l hnd hl_set => ?_⟩
+  have hlen₀ : l.length ≤ P.slotCount := by
+    rw [← List.toFinset_card_of_nodup hnd, hl_set]
+    exact hcard₀
+  obtain ⟨hv₀, hact₀, hballs₀⟩ := validOpSeq_map_insert hnd hlen₀
+  rw [hl_set] at hact₀ hballs₀
+  have hact₀_from : activeSetFrom ∅ (l.map Op.insert) = A₀ := hact₀
+  have hv_all : ValidOpSeq P.slotCount (l.map Op.insert ++ epochOps) :=
+    validOpSeqFrom_append.mpr ⟨hv₀, hact₀_from.symm ▸ hval_ep⟩
+  have hact_all : activeSet (l.map Op.insert ++ epochOps) = activeSetFrom A₀ epochOps := by
+    rw [activeSet, activeSetFrom_append, hact₀_from]
+  rw [slotBinExpSum_eq_sum_present, P.present_run f hv_all, hact_all]
+  exact Finset.sum_le_sum fun _ hx =>
+    one_add_binExp_run_append_le P f hval_ep hv₀ hact₀ hballs₀ hx
 end KickTree
 end Cslib.DataStructure.BallsToSlots

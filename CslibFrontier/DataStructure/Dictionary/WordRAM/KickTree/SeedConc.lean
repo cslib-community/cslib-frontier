@@ -58,9 +58,11 @@ lemmas.
   3-case cubby-level spillover conservation bounding total Zone-2 overflow by `zone2Slots n_max`
   and per-facility spillover by `capBackFac n_max + deltaFac n_max`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.toOuterMeasure_not_facConc_le`,
-  `toOuterMeasure_facConc_and_not_cubbyConc_le`: inverse-polynomial upper bounds
-  `≤ 1 / (64 * n_max ^ (SuccinctWhp.cEff c + 3))` on the probabilities of `¬ FacConc` (`Seed 0`)
-  and the joint event `FacConc ∧ ¬ CubbyConc` (`Seed 1` given `Seed 0`).
+  `toOuterMeasure_facConc_and_not_cubbyConc_le`, `cubbyLoad_le_three_of_conc`,
+  `toOuterMeasure_cubbyLoad_gt_six_le`: inverse-polynomial upper bounds
+  `≤ 1 / (64 * n_max ^ (SuccinctWhp.cEff c + 3))` on `¬ FacConc` (`Seed 0`) and
+  `FacConc ∧ ¬ CubbyConc` (`Seed 1` given `Seed 0`), plus the `≤ 6 * cubbySize n_max` cubby-load
+  concentration bound for `#Z_pot ≤ 2 * n_max`.
 
 ## Interface lemmas
 
@@ -1877,5 +1879,148 @@ theorem toOuterMeasure_facConc_and_not_cubbyConc_le {c U n_max : ℕ}
       exact cubbyConc_of_w0Whp_lt_bWhp hth hw S θ
     rw [hempty, MeasureTheory.measure_empty]
     exact zero_le
+
+/-- Under `FacConc` and `CubbyConc` on `S` (`#S ≤ n_max`), every cubby `(f, cl)` receives at most
+`3 * cubbySize n_max` items. -/
+theorem cubbyLoad_le_three_of_conc {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+    (θ : KickSeedPrefix c U n_max 32) (S : Finset (Fin U)) (hS : #S ≤ n_max)
+    (hfac : FacConc n_max #S (facLoad c U n_max θ S))
+    (hcub : CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S))
+    (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)) :
+    cubbyLoad c U n_max θ S f cl ≤ 3 * cubbySize n_max := by
+  have hcf_pos : 0 < cubbiesPerFac n_max := Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth)
+  have hcf_lo := cubbiesPerFac_bounds hth
+  have hL := le_slabScale_of_kickThreshold hth
+  have hK_eq : cubbySize n_max = (slabScale n_max) ^ 6 := cubbySize_eq_slabScale_pow n_max
+  have hf1 : facLoad c U n_max θ S f ≤
+      n_max / SuccinctWhp.numBucketsWhp n_max + deltaFac n_max + 1 := by
+    have hdiv := Nat.div_le_div_right (c := SuccinctWhp.numBucketsWhp n_max) hS
+    exact (hfac f).1.trans (by omega)
+  have hcf_rem : n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max <
+      cubbiesPerFac n_max * cubbySize n_max + cubbySize n_max := by
+    have hK_pos : 0 < cubbySize n_max := Nat.two_pow_pos _
+    have hrem := Nat.div_add_mod
+      (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) (cubbySize n_max)
+    have hlt := Nat.mod_lt
+      (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) hK_pos
+    have hcf_def : (n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max) /
+        cubbySize n_max = cubbiesPerFac n_max := rfl
+    rw [hcf_def, Nat.mul_comm (cubbySize n_max)] at hrem
+    omega
+  have hδ_ub := (deltaFac_bounds hth).2
+  have h24_mul : 24 * (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 12 := by
+    have hL2 : 24 ≤ (slabScale n_max) ^ 2 :=
+      (by omega : 24 ≤ slabScale n_max).trans (Nat.le_self_pow (by decide : 2 ≠ 0) _)
+    calc 24 * (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 10 :=
+          Nat.mul_le_mul_right _ hL2
+      _ = (slabScale n_max) ^ 12 := by ring
+  have h12 : (slabScale n_max) ^ 12 ≤ 2 * (cubbiesPerFac n_max * cubbySize n_max) := by
+    rw [hK_eq]
+    have h2cf : (slabScale n_max) ^ 6 ≤ 2 * cubbiesPerFac n_max := by omega
+    calc (slabScale n_max) ^ 12 = (slabScale n_max) ^ 6 * (slabScale n_max) ^ 6 := by ring
+      _ ≤ 2 * cubbiesPerFac n_max * (slabScale n_max) ^ 6 := Nat.mul_le_mul_right _ h2cf
+      _ = 2 * (cubbiesPerFac n_max * (slabScale n_max) ^ 6) := by ring
+  have hK_le_L10 : cubbySize n_max ≤ (slabScale n_max) ^ 10 := by
+    rw [hK_eq]
+    exact Nat.pow_le_pow_right (by omega) (by decide)
+  have hL10_pos : 1 ≤ (slabScale n_max) ^ 10 := one_le_pow₀ (by omega)
+  have hstep : facLoad c U n_max θ S f ≤
+      cubbiesPerFac n_max * cubbySize n_max + 12 * (slabScale n_max) ^ 10 := by omega
+  have h12_le : 12 * (slabScale n_max) ^ 10 ≤ cubbiesPerFac n_max * cubbySize n_max := by omega
+  have hf_le : facLoad c U n_max θ S f ≤ cubbiesPerFac n_max * (2 * cubbySize n_max) := by
+    linarith [hstep, h12_le]
+  have hdiv : facLoad c U n_max θ S f / cubbiesPerFac n_max ≤ 2 * cubbySize n_max :=
+    (Nat.div_le_iff_le_mul_add_pred hcf_pos).mpr (hf_le.trans (Nat.le_add_right _ _))
+  have hdel_le : deltaCub n_max + 1 ≤ cubbySize n_max := by
+    unfold deltaCub
+    rw [hK_eq]
+    have hL4 : (slabScale n_max) ^ 4 / 64 + 1 ≤ (slabScale n_max) ^ 4 := by
+      have : 64 ≤ (slabScale n_max) ^ 4 :=
+        (by omega : 64 ≤ slabScale n_max).trans (Nat.le_self_pow (by decide : 4 ≠ 0) _)
+      omega
+    exact hL4.trans (Nat.pow_le_pow_right (by omega) (by decide : 4 ≤ 6))
+  have hc := (hcub f cl).1
+  omega
+
+private theorem cubbyLoad_le_six_of_split {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+    (θ : KickSeedPrefix c U n_max 32) {Z_pot Z_a Z_b : Finset (Fin U)}
+    (hunion : Z_pot ⊆ Z_a ∪ Z_b) (hZa : #Z_a ≤ n_max) (hZb : #Z_b ≤ n_max)
+    (h1 : FacConc n_max #Z_a (facLoad c U n_max θ Z_a))
+    (h2 : CubbyConc n_max (facLoad c U n_max θ Z_a) (cubbyLoad c U n_max θ Z_a))
+    (h3 : FacConc n_max #Z_b (facLoad c U n_max θ Z_b))
+    (h4 : CubbyConc n_max (facLoad c U n_max θ Z_b) (cubbyLoad c U n_max θ Z_b))
+    (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)) :
+    cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max := by
+  have ha := cubbyLoad_le_three_of_conc hth θ Z_a hZa h1 h2 f cl
+  have hb := cubbyLoad_le_three_of_conc hth θ Z_b hZb h3 h4 f cl
+  have hle_ab : cubbyLoad c U n_max θ Z_pot f cl ≤
+      cubbyLoad c U n_max θ Z_a f cl + cubbyLoad c U n_max θ Z_b f cl := by
+    unfold cubbyLoad
+    calc #{u ∈ Z_pot | (encodeKey c U n_max θ u).fac = f.val ∧
+            (encodeKey c U n_max θ u).cLocal = cl.val}
+        ≤ #{u ∈ Z_a ∪ Z_b | (encodeKey c U n_max θ u).fac = f.val ∧
+            (encodeKey c U n_max θ u).cLocal = cl.val} :=
+          Finset.card_le_card (Finset.filter_subset_filter _ hunion)
+      _ = #({u ∈ Z_a | _} ∪ {u ∈ Z_b | _}) := by rw [Finset.filter_union]
+      _ ≤ _ := Finset.card_union_le _ _
+  omega
+
+/-- **High-probability `6 * cubbySize` load bound for any `#Z_pot ≤ 2 * n_max`**:
+splitting `Z_pot` into two halves of size at most `n_max`, every cubby `(f, cl)` receives at
+most `6 * cubbySize n_max` items outside probability `1 / (16 * n_max ^ (SuccinctWhp.cEff c + 3))`.
+-/
+theorem toOuterMeasure_cubbyLoad_gt_six_le {c U n_max : ℕ}
+    (hth : kickThreshold c ≤ n_max)
+    (Z_pot : Finset (Fin U)) (hZ : #Z_pot ≤ 2 * n_max) :
+    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
+      {θ | ¬ ∀ f cl, cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max} ≤
+      1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
+  classical
+  let L_pot := Z_pot.toList
+  let Z_a : Finset (Fin U) := (L_pot.take n_max).toFinset
+  let Z_b : Finset (Fin U) := (L_pot.drop n_max).toFinset
+  have hlen_L : L_pot.length ≤ 2 * n_max := Z_pot.length_toList.trans_le hZ
+  have hZa : #Z_a ≤ n_max := (List.toFinset_card_le _).trans (List.length_take_le _ _)
+  have hZb : #Z_b ≤ n_max := (List.toFinset_card_le _).trans (by
+    rw [List.length_drop]
+    omega)
+  have hunion : Z_pot ⊆ Z_a ∪ Z_b := fun u hu => by
+    have hm : u ∈ L_pot := Finset.mem_toList.mpr hu
+    rw [← List.take_append_drop n_max L_pot, List.mem_append] at hm
+    exact hm.elim (fun h1 => Finset.mem_union_left _ (List.mem_toFinset.mpr h1))
+      (fun h2 => Finset.mem_union_right _ (List.mem_toFinset.mpr h2))
+  let E1 := {θ : KickSeedPrefix c U n_max 32 | ¬ FacConc n_max #Z_a (facLoad c U n_max θ Z_a)}
+  let E2 := {θ : KickSeedPrefix c U n_max 32 | FacConc n_max #Z_a (facLoad c U n_max θ Z_a) ∧
+    ¬ CubbyConc n_max (facLoad c U n_max θ Z_a) (cubbyLoad c U n_max θ Z_a)}
+  let E3 := {θ : KickSeedPrefix c U n_max 32 | ¬ FacConc n_max #Z_b (facLoad c U n_max θ Z_b)}
+  let E4 := {θ : KickSeedPrefix c U n_max 32 | FacConc n_max #Z_b (facLoad c U n_max θ Z_b) ∧
+    ¬ CubbyConc n_max (facLoad c U n_max θ Z_b) (cubbyLoad c U n_max θ Z_b)}
+  have hsub : {θ | ¬ ∀ f cl, cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max} ⊆
+      E1 ∪ E2 ∪ E3 ∪ E4 := fun θ hbad => by
+    by_cases h1 : FacConc n_max #Z_a (facLoad c U n_max θ Z_a)
+    · by_cases h2 : CubbyConc n_max (facLoad c U n_max θ Z_a) (cubbyLoad c U n_max θ Z_a)
+      · by_cases h3 : FacConc n_max #Z_b (facLoad c U n_max θ Z_b)
+        · by_cases h4 : CubbyConc n_max (facLoad c U n_max θ Z_b) (cubbyLoad c U n_max θ Z_b)
+          · exact False.elim (hbad fun f cl =>
+              cubbyLoad_le_six_of_split hth θ hunion hZa hZb h1 h2 h3 h4 f cl)
+          · exact Or.inr ⟨h3, h4⟩
+        · exact Or.inl (Or.inr h3)
+      · exact Or.inl (Or.inl (Or.inr ⟨h1, h2⟩))
+    · exact Or.inl (Or.inl (Or.inl h1))
+  let D := (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)
+  have h64 : 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) = 1 / (16 * D) := by
+    rw [show (64 : ℝ≥0∞) * D = 2 * (32 * D) by ring, one_div_two_mul_add_self,
+      show (32 : ℝ≥0∞) * D = 2 * (16 * D) by ring, add_assoc, one_div_two_mul_add_self,
+      one_div_two_mul_add_self]
+  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans ?_
+  calc _ ≤ _ := MeasureTheory.measure_union_le _ _
+    _ ≤ _ := add_le_add (MeasureTheory.measure_union_le _ _) le_rfl
+    _ ≤ _ := add_le_add (add_le_add (MeasureTheory.measure_union_le _ _) le_rfl) le_rfl
+    _ ≤ 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) + 1 / (64 * D) :=
+        add_le_add (add_le_add (add_le_add (toOuterMeasure_not_facConc_le hth Z_a hZa)
+          (toOuterMeasure_facConc_and_not_cubbyConc_le hth Z_a hZa))
+          (toOuterMeasure_not_facConc_le hth Z_b hZb))
+          (toOuterMeasure_facConc_and_not_cubbyConc_le hth Z_b hZb)
+    _ = 1 / (16 * D) := h64
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree

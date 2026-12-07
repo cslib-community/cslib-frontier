@@ -206,7 +206,8 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
   exact (Nat.or_lt_two_pow hcomb1 hq_sh).trans_le
     (Nat.pow_le_pow_right two_pos (le_max_right 1 _))
 
-private theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
+/-- Projection identity `(encodeKey c U n_max θ u).cLocal = cLoc01Seed hs5 (θ 0) (θ 1) u`. -/
+theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
     (encodeKey c U n_max θ u).cLocal = cLoc01Seed hs5 (θ 0) (θ 1) u := by
