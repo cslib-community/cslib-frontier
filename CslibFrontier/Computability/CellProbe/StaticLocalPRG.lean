@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Powerset
@@ -828,40 +829,6 @@ private theorem choose_sub_le_choose_sub {S r a b : ℕ} (hab : a ≤ b) (hbr : 
       exact Nat.le_add_right _ _
     exact hstep.trans (ih (by omega))
 
-private theorem card_powersetCard_filter_subset {S r : ℕ} (I : Finset (Fin S))
-    (hIr : I.card ≤ r) :
-    ((Finset.powersetCard r (Finset.univ : Finset (Fin S))).filter fun C => I ⊆ C).card =
-      Nat.choose (S - I.card) (r - I.card) := by
-  classical
-  have hbij : ((Finset.powersetCard r (Finset.univ : Finset (Fin S))).filter fun C => I ⊆ C).card =
-      (Finset.powersetCard (r - I.card) ((Finset.univ : Finset (Fin S)) \ I)).card := by
-    refine Finset.card_bij (fun C _ => C \ I) ?_ ?_ ?_
-    · intro C hC
-      rw [Finset.mem_filter, Finset.mem_powersetCard] at hC
-      rw [Finset.mem_powersetCard]
-      refine ⟨fun x hx => ?_, ?_⟩
-      · rw [Finset.mem_sdiff] at hx ⊢
-        exact ⟨Finset.mem_univ x, hx.2⟩
-      · rw [Finset.card_sdiff_of_subset hC.2, hC.1.2]
-    · intro C₁ hC₁ C₂ hC₂ heq
-      rw [Finset.mem_filter] at hC₁ hC₂
-      have h1 : C₁ = (C₁ \ I) ∪ I := (Finset.sdiff_union_of_subset hC₁.2).symm
-      have h2 : C₂ = (C₂ \ I) ∪ I := (Finset.sdiff_union_of_subset hC₂.2).symm
-      rw [h1, h2, heq]
-    · intro B hB
-      rw [Finset.mem_powersetCard] at hB
-      have hdisj : Disjoint B I := by
-        rw [Finset.disjoint_left]
-        intro x hxB hxI
-        exact (Finset.mem_sdiff.mp (hB.1 hxB)).2 hxI
-      refine ⟨B ∪ I, ?_, Finset.union_sdiff_cancel_right hdisj⟩
-      rw [Finset.mem_filter, Finset.mem_powersetCard]
-      refine ⟨⟨Finset.subset_univ _, ?_⟩, Finset.subset_union_right⟩
-      rw [Finset.card_union_of_disjoint hdisj, hB.2]
-      omega
-  rw [hbij, Finset.card_powersetCard, Finset.card_sdiff_of_subset (Finset.subset_univ I)]
-  simp
-
 /-- Exact cell-sampling averaging lemma: for any `NonAdaptiveStaticScheme` with `t ≤ r ≤ S`, there
 exists an `r`-cell subset `C ⊆ Fin S` resolving at least `N * C(S - t, r - t) / C(S, r)` queries. -/
 theorem exists_cellSubset_resolving_many {D A : Type} {N S w t r : ℕ}
@@ -889,7 +856,8 @@ theorem exists_cellSubset_resolving_many {D A : Type} {N S w t r : ℕ}
           refine Finset.sum_le_sum fun q _ => ?_
           have hcard_q : (Finset.univ.image (P.cells q)).card ≤ t :=
             Finset.card_image_le.trans (by simp)
-          rw [card_powersetCard_filter_subset _ (hcard_q.trans htr)]
+          rw [Finset.card_powersetCard_filter_subset (Finset.subset_univ _) (hcard_q.trans htr),
+            Finset.card_univ, Fintype.card_fin]
           exact choose_sub_le_choose_sub hcard_q htr hrS
   have hne : univR.Nonempty := by
     rw [← Finset.card_pos, hcard_univR]

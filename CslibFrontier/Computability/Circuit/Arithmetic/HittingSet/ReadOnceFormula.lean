@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
-public import Mathlib.Algebra.MvPolynomial.Monad
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Lagrange
@@ -62,9 +61,10 @@ directly as a `Formula (arithSignature F) n` satisfying `Formula.IsReadOnce` (i.
 * `Cslib.Circuits.Formula.two_pow_sub_one_le_card_varSupport`,
   `Cslib.Circuits.Formula.svRank_le_log_add_one`: Horton–Strahler lower bound
   `2 ^ (Φ.svRank - 1) ≤ Φ.varSupport.card` and `Φ.svRank ≤ Nat.log 2 n + 1`.
-* `Cslib.Circuits.Arithmetic.bind₁_svGenerator_ne_zero`: characteristic-free non-vanishing of
-  `(Φ.arithPoly + C c).bind₁ (svGenerator α Φ.svRank)` for every nonzero `Φ.arithPoly + C c` given
-  distinct interpolation nodes `α : Fin n ↪ F` (`|F| ≥ n`) ([ShpilkaVolkovich2015]).
+* `Cslib.Circuits.Arithmetic.aeval_svGenerator_ne_zero`: characteristic-free non-vanishing of
+  `MvPolynomial.aeval (svGenerator α Φ.svRank) (Φ.arithPoly + C c)` for every nonzero
+  `Φ.arithPoly + C c` given distinct interpolation nodes `α : Fin n ↪ F` (`|F| ≥ n`)
+  ([ShpilkaVolkovich2015]).
 * `Cslib.Circuits.Arithmetic.isHittingSet_svGrid_boundedRank`,
   `Cslib.Circuits.Arithmetic.isHittingSet_svGrid`: explicit black-box hitting sets of size
   `≤ (#S_y * #S_z) ^ r` via `card_svGrid_le` — polynomial-size for fixed `r`
@@ -86,7 +86,7 @@ directly as a `Formula (arithSignature F) n` satisfying `Formula.IsReadOnce` (i.
 * **Formula representation:** read-once arithmetic formulas are formalized directly as
   `Formula (arithSignature F) n` satisfying `Formula.IsReadOnce`, with zero parallel ASTs.
 * **Field-size requirements:**
-  - `bind₁_svGenerator_ne_zero` is characteristic-free but requires distinct interpolation nodes
+  - `aeval_svGenerator_ne_zero` is characteristic-free but requires distinct interpolation nodes
     `α : Fin n ↪ F` (`|F| ≥ n`; so `ZMod 2` only for `n ≤ 2`, and an extension field `GF(2 ^ m)`
     with `2 ^ m ≥ n` in general).
   - `isHittingSet_svGrid_boundedRank` and `isHittingSet_svGrid` additionally require subsets
@@ -95,6 +95,21 @@ directly as a `Formula (arithSignature F) n` satisfying `Formula.IsReadOnce` (i.
   - By contrast, `isHittingSet_oneSparseSet_zeroJustified`, `Formula.isZero_eq_true_iff`, and
     `monomial_three_not_sum_two_zeroJustified` hold over every field or integral domain `F`
     (including `ZMod 2` for all `n`) without field-size restrictions.
+* **Relation to `SumROABPPit.Generator`:**
+  `CslibFrontier/Computability/Circuit/Arithmetic/SumROABPPit/Generator.lean` defines a
+  division-free Shpilka–Volkovich generator `SumROABPPit.svGen` over an arbitrary `[CommRing E]`
+  using unnormalized Lagrange factors `∏_{r ≠ i} (X - α r)` (which evaluate to a nonzero
+  `lagrangeScale α i` at `α i` rather than `1`) paired with a total-degree simplex hitting set
+  `SumROABPPit.svHittingSet`. By contrast, `svGenerator` here works over `[Field F]` using
+  Mathlib's normalized `Lagrange.basis Finset.univ α i` (evaluating to `1` at `α i` and `0` at
+  `α j` for `j ≠ i`, with `α : Fin n ↪ F` bundled as an embedding and `Sum.inl`/`Sum.inr`
+  carrying scalar weights/interpolation variables respectively), so setting the last spike to
+  `(Polynomial.X, α j)` produces an exact unscaled additive shift `Polynomial.X` in coordinate `j`
+  for the Horton–Strahler partial-derivative induction. Correspondingly, `svGrid` is the product
+  grid `S_y ^ k × S_z ^ k` matching the multilinear individual-degree Combinatorial Nullstellensatz
+  (`#S_y ≥ n + 1`, `#S_z ≥ n * (n - 1) + 1`), rather than `SumROABPPit.svHittingSet`'s total-degree
+  simplex grid. Keeping `svGenerator` and `svGrid` separate also avoids pulling `ZMod` and
+  `FractionRing` into this module's public imports.
 * **White-box complexity boundary:** `Formula.isZero` is a
   decidable bottom-up structural evaluator in Lean (`Bool`) proving equivalence with
   `Φ.arithPoly = 0` for a single read-once formula, not a formal `MultiTapeTM` or `RAMTIME`
@@ -147,11 +162,6 @@ both have pairwise disjoint variable supports
 (`Formula.DecomposesOver (fun _ => True) fun i => {i}`). -/
 abbrev Formula.IsReadOnce {F : Type*} {n : ℕ} (Φ : Formula (arithSignature F) n) : Prop :=
   Φ.DecomposesOver (fun _ => True) fun i => {i}
-
-/-- Unfolding lemma for `Formula.IsReadOnce` on input leaves. -/
-theorem Formula.isReadOnce_input {F : Type*} {n : ℕ} (i : Fin n) :
-    (Formula.input i : Formula (arithSignature F) n).IsReadOnce :=
-  trivial
 
 /-- Unfolding lemma for `Formula.IsReadOnce` on constant gates. -/
 theorem Formula.isReadOnce_const {F : Type*} {n : ℕ} (c : F)
@@ -1109,10 +1119,18 @@ open Cslib.Circuits
 
 /-! ### 2. Shpilka–Volkovich generator and Horton–Strahler non-vanishing -/
 
-/-- Shpilka–Volkovich `2k`-variable generator constructed from Lagrange interpolation polynomials
-at distinct field points `α : Fin n ↪ F` ([ShpilkaVolkovich2015]). Note that `Sum.inl` carries the
-scalar weights `y_ℓ` and `Sum.inr` carries the Lagrange evaluation variables `z_ℓ` (swapped
-relative to the notation `G_k(y, z)_i = ∑_j L_i(y_j) · z_j`). -/
+/-- Shpilka–Volkovich `2k`-variable generator constructed from normalized Mathlib
+`Lagrange.basis` polynomials over a field `F` at distinct field points `α : Fin n ↪ F`
+([ShpilkaVolkovich2015]). Note that `Sum.inl` carries the scalar weights `y_ℓ` and `Sum.inr`
+carries the Lagrange evaluation variables `z_ℓ` (swapped relative to the notation
+`G_k(y, z)_i = ∑_j L_i(y_j) · z_j`).
+
+Unlike the division-free `SumROABPPit.svGen` in
+`CslibFrontier/Computability/Circuit/Arithmetic/SumROABPPit/Generator.lean` (which works over any
+`[CommRing E]` using unnormalized products evaluating to `lagrangeScale α i` at `α i`),
+normalization here ensures `(Lagrange.basis Finset.univ α i).eval (α j) = if i = j then 1 else 0`,
+giving an unscaled additive shift `Polynomial.X` at coordinate `j` in the Horton–Strahler
+partial-derivative induction without introducing `FractionRing` dependencies. -/
 noncomputable def svGenerator {F : Type*} [Field F] {n : ℕ}
     (α : Fin n ↪ F) (k : ℕ) (i : Fin n) : MvPolynomial (Fin k ⊕ Fin k) F :=
   ∑ ℓ : Fin k, X (.inl ℓ) * Polynomial.aeval (X (.inr ℓ)) (Lagrange.basis Finset.univ α i)
@@ -1126,7 +1144,7 @@ theorem svGenerator_eq {F : Type*} [Field F] {n : ℕ}
 
 /-- Evaluating a `svGenerator α k`-substituted polynomial at `(y, z) : Fin k ⊕ Fin k → F` equals
 evaluating `p` at the Lagrange-interpolated point `i ↦ ∑ ℓ, y ℓ * L_i(z ℓ)`. -/
-theorem eval_bind₁_svGenerator {F : Type*} [Field F] {n k : ℕ}
+theorem eval_aeval_svGenerator {F : Type*} [Field F] {n k : ℕ}
     (α : Fin n ↪ F) (p : MvPolynomial (Fin n) F) (y z : Fin k → F) :
     MvPolynomial.eval (Sum.elim y z) (MvPolynomial.aeval (svGenerator α k) p) =
       MvPolynomial.eval
@@ -1147,12 +1165,12 @@ theorem eval_bind₁_svGenerator {F : Type*} [Field F] {n k : ℕ}
     rw [← Polynomial.aeval_algHom_apply, MvPolynomial.aeval_X, Sum.elim_inr]
     simp [Polynomial.aeval_def, Polynomial.eval₂_eq_eval_map]
 
-private theorem eval_zero_bind₁_svGenerator {F : Type*} [Field F] {n k : ℕ}
+private theorem eval_zero_aeval_svGenerator {F : Type*} [Field F] {n k : ℕ}
     (α : Fin n ↪ F) (p : MvPolynomial (Fin n) F) :
     MvPolynomial.eval 0 (MvPolynomial.aeval (svGenerator α k) p) = MvPolynomial.eval 0 p := by
   have h0 : (0 : Fin k ⊕ Fin k → F) = Sum.elim (0 : Fin k → F) (0 : Fin k → F) := by
     ext x; cases x <;> rfl
-  rw [h0, eval_bind₁_svGenerator]
+  rw [h0, eval_aeval_svGenerator]
   exact congrArg (fun x => MvPolynomial.eval x p) (funext fun i => by simp)
 
 private theorem bind₁_svGenerator_mono {F : Type*} [Field F] {n : ℕ}
@@ -1522,7 +1540,7 @@ private theorem svGenerator_mul_nonconst_step {F : Type*} [Field F] {n : ℕ} (�
   have h1_nz : MvPolynomial.aeval (svGenerator α (k - 1)) Φ₁.arithPoly ≠ 0 := by
     intro hz1
     have := congrArg (MvPolynomial.eval 0) hz1
-    rw [map_zero, eval_zero_bind₁_svGenerator] at this
+    rw [map_zero, eval_zero_aeval_svGenerator] at this
     exact heval1 this
   have hpd_nz :
       MvPolynomial.aeval (svGenerator α (k - 1)) (pderiv j (Φ₀.arithPoly * Φ₁.arithPoly)) ≠ 0 := by
@@ -1545,7 +1563,7 @@ private theorem bind₁_svGenerator_of_eval_zero_ne_zero {F : Type*} [Field F] {
     (α : Fin n ↪ F) {p : MvPolynomial (Fin n) F} {c : F} (hz : p.eval 0 + c ≠ 0) :
     MvPolynomial.aeval (svGenerator α k) (p + C c) ≠ 0 := fun hzero => by
   have hev := congrArg (MvPolynomial.eval 0) hzero
-  rw [map_zero, eval_zero_bind₁_svGenerator, map_add, eval_C] at hev
+  rw [map_zero, eval_zero_aeval_svGenerator, map_add, eval_C] at hev
   exact hz hev
 
 private theorem bind₁_svGenerator_deriv_ne_zero {F : Type*} [Field F] {n N : ℕ} (α : Fin n ↪ F)
@@ -1703,19 +1721,19 @@ private theorem bind₁_svGenerator_ne_zero_aux {F : Type*} [Field F] {n : ℕ} 
     intro hzero
     have hev := congrArg (MvPolynomial.eval (Sum.elim (fun _ : Fin 1 => (1 : F))
       (fun _ : Fin 1 => α i))) hzero
-    rw [map_zero, eval_bind₁_svGenerator] at hev
+    rw [map_zero, eval_aeval_svGenerator] at hev
     simp only [map_add, eval_X, eval_C, Fin.sum_univ_one, one_mul,
       Lagrange.eval_basis_self α.injective.injOn (Finset.mem_univ _)] at hev
     have hev0 := congrArg (MvPolynomial.eval (Sum.elim (fun _ : Fin 1 => (0 : F))
       (fun _ : Fin 1 => α i))) hzero
-    rw [map_zero, eval_bind₁_svGenerator] at hev0
+    rw [map_zero, eval_aeval_svGenerator] at hev0
     simp only [map_add, eval_X, eval_C, Fin.sum_univ_one, zero_mul, zero_add] at hev0
     rw [hev0, add_zero] at hev
     exact one_ne_zero hev
   | N + 1, .gate (.const a) args, c, _, _, hne => by
     intro hzero
     have hev := congrArg (MvPolynomial.eval 0) hzero
-    rw [map_zero, eval_zero_bind₁_svGenerator, Formula.arithPoly_const, map_add,
+    rw [map_zero, eval_zero_aeval_svGenerator, Formula.arithPoly_const, map_add,
       eval_C, eval_C] at hev
     exact hne (by rw [Formula.arithPoly_const, ← map_add, hev, map_zero])
   | N + 1, .gate .add args, c, hnc, hRO, hne => by
@@ -1734,7 +1752,7 @@ admitting distinct interpolation nodes `α : Fin n ↪ F` (`|F| ≥ n`; so `ZMod
 and `GF(2 ^ m)` with `2 ^ m ≥ n` in general), for every `n`-variable read-once arithmetic formula
 `Φ` and scalar `c : F` with `Φ.arithPoly + C c ≠ 0`, substituting the `2 * Φ.svRank`-variable
 Shpilka–Volkovich generator yields a nonzero polynomial ([ShpilkaVolkovich2015]). -/
-theorem bind₁_svGenerator_ne_zero {F : Type*} [Field F] {n : ℕ} (α : Fin n ↪ F)
+theorem aeval_svGenerator_ne_zero {F : Type*} [Field F] {n : ℕ} (α : Fin n ↪ F)
     (Φ : Formula (arithSignature F) n) (c : F)
     (hRO : Φ.IsReadOnce) (hne : Φ.arithPoly + C c ≠ 0) :
     MvPolynomial.aeval (svGenerator α Φ.svRank) (Φ.arithPoly + C c) ≠ 0 :=
@@ -1743,8 +1761,12 @@ theorem bind₁_svGenerator_ne_zero {F : Type*} [Field F] {n : ℕ} (α : Fin n 
 /-! ### 3. Explicit black-box Shpilka–Volkovich hitting sets -/
 
 open scoped Classical in
-/-- Explicit Shpilka–Volkovich evaluation grid obtained by substituting all pairs `(y, z)` in
-`S_y ^ k × S_z ^ k` into `svGenerator α k` ([ShpilkaVolkovich2015]). -/
+/-- Explicit Shpilka–Volkovich product evaluation grid obtained by substituting all pairs `(y, z)`
+in `S_y ^ k × S_z ^ k` into `svGenerator α k` ([ShpilkaVolkovich2015]). Unlike the total-degree
+simplex grid `SumROABPPit.svHittingSet` in
+`CslibFrontier/Computability/Circuit/Arithmetic/SumROABPPit/Generator.lean`, this Cartesian product
+grid matches the individual-degree Combinatorial Nullstellensatz on multilinear formulas
+(`degreeOf (.inl ℓ) ≤ n` and `degreeOf (.inr ℓ) ≤ n * (n - 1)`). -/
 noncomputable def svGrid {F : Type*} [Field F] {n : ℕ}
     (α : Fin n ↪ F) (k : ℕ) (S_y S_z : Finset F) : Finset (Fin n → F) :=
   ((Fintype.piFinset fun _ : Fin k => S_y) ×ˢ (Fintype.piFinset fun _ : Fin k => S_z)).image
@@ -1876,7 +1898,7 @@ theorem isHittingSet_svGrid_boundedRank {F : Type*} [Field F] {n : ℕ}
         Φ.IsReadOnce ∧ Φ.svRank ≤ r ∧ p = Φ.arithPoly + C c} := by
   rintro p ⟨Φ, c, hRO, hrk, rfl⟩ hne
   have hp_bind : MvPolynomial.aeval (svGenerator α r) (Φ.arithPoly + C c) ≠ 0 :=
-    bind₁_svGenerator_mono α hrk (bind₁_svGenerator_ne_zero α Φ c hRO hne)
+    bind₁_svGenerator_mono α hrk (aeval_svGenerator_ne_zero α Φ c hRO hne)
   have hml : ∀ i : Fin n, (Φ.arithPoly + C c).degreeOf i ≤ 1 := fun i => by
     refine (MvPolynomial.degreeOf_add_le i _ _).trans ?_
     rw [MvPolynomial.degreeOf_C, max_eq_left (Nat.zero_le _)]
@@ -1899,7 +1921,7 @@ theorem isHittingSet_svGrid_boundedRank {F : Type*} [Field F] {n : ℕ}
   rcases hex with ⟨x, hxS, hxne⟩
   have hx_eq : x = Sum.elim (x ∘ Sum.inl) (x ∘ Sum.inr) := by
     ext (ℓ | ℓ) <;> rfl
-  rw [hx_eq, eval_bind₁_svGenerator] at hxne
+  rw [hx_eq, eval_aeval_svGenerator] at hxne
   refine ⟨_, (mem_svGrid_iff α r S_y S_z _).mpr
     ⟨x ∘ Sum.inl, x ∘ Sum.inr, fun ℓ => hxS (.inl ℓ), fun ℓ => hxS (.inr ℓ), rfl⟩, hxne⟩
 

@@ -60,11 +60,9 @@ theorem witness_balanced_svRank_deriv :
   have h23 : Disjoint (x 2).varSupport (x 3).varSupport := by
     simp [x, Formula.varSupport]
   have h01_ro : (mkAdd (x 0) (x 1)).IsReadOnce :=
-    (Formula.isReadOnce_add_iff _ _).mpr ⟨h01, Formula.isReadOnce_input 0,
-      Formula.isReadOnce_input 1⟩
+    (Formula.isReadOnce_add_iff _ _).mpr ⟨h01, trivial, trivial⟩
   have h23_ro : (mkAdd (x 2) (x 3)).IsReadOnce :=
-    (Formula.isReadOnce_add_iff _ _).mpr ⟨h23, Formula.isReadOnce_input 2,
-      Formula.isReadOnce_input 3⟩
+    (Formula.isReadOnce_add_iff _ _).mpr ⟨h23, trivial, trivial⟩
   have hdisj : Disjoint (mkAdd (x 0) (x 1)).varSupport (mkAdd (x 2) (x 3)).varSupport := by
     rw [mkAdd, mkAdd, Formula.varSupport_gate₂, Formula.varSupport_gate₂]
     simp [x, Formula.varSupport, Finset.disjoint_left]
@@ -138,7 +136,7 @@ theorem witness_caterpillar_svGrid :
   have hcnst_supp (c : ZMod 17) : (cnst c).varSupport = ∅ := by
     simp [cnst, Formula.varSupport, supportInterpretation]
   have hterm_ro (i : Fin 3) : (term i).IsReadOnce :=
-    (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], Formula.isReadOnce_input i,
+    (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], trivial,
       Formula.isReadOnce_const 1 Fin.elim0⟩
   have hterm_supp (i : Fin 3) : (term i).varSupport = {i} := by
     dsimp only [term]
@@ -181,7 +179,7 @@ theorem witness_caterpillar_svGrid :
       arithInterpretationWith_mul, arithInterpretationWith_add,
       arithInterpretationWith_const] at hev
     exact (by decide : (1 + 1 : ZMod 17) * ((0 + 1) * (0 + 1)) + -1 ≠ 0) hev
-  have hgen := bind₁_svGenerator_ne_zero α Φ (-1 : ZMod 17) hRO hne
+  have hgen := aeval_svGenerator_ne_zero α Φ (-1 : ZMod 17) hRO hne
   have hhit := isHittingSet_svGrid_boundedRank α 2 hSy hSz
     (Φ.arithPoly + C (-1 : ZMod 17)) ⟨Φ, -1, hRO, hΦ_rk.le, rfl⟩ hne
   have hhit_log := isHittingSet_svGrid α hSy hSz
@@ -209,7 +207,7 @@ theorem witness_oneSparseSet_zmod2 :
   have hcnst_supp (c : ZMod 2) : (cnst c).varSupport = ∅ := by
     simp [cnst, Formula.varSupport, supportInterpretation]
   have hterm_ro (i : Fin 3) : (term i).IsReadOnce :=
-    (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], Formula.isReadOnce_input i,
+    (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], trivial,
       Formula.isReadOnce_const 1 Fin.elim0⟩
   have hterm_supp (i : Fin 3) : (term i).varSupport = {i} := by
     dsimp only [term]
@@ -276,9 +274,9 @@ theorem witness_simplifyConst_isZero_zmod3 :
     refine (Formula.isReadOnce_add_iff _ _).mpr
       ⟨by rw [Formula.varSupport_gate₂, Formula.varSupport_gate₂, hcnst_supp]
           simp [Formula.varSupport],
-      (Formula.isReadOnce_mul_iff _ _).mpr ⟨by simp [hcnst_supp], Formula.isReadOnce_input 0,
+      (Formula.isReadOnce_mul_iff _ _).mpr ⟨by simp [hcnst_supp], trivial,
         Formula.isReadOnce_const 0 Fin.elim0⟩,
-      (Formula.isReadOnce_mul_iff _ _).mpr ⟨by simp [hcnst_supp], Formula.isReadOnce_input 1,
+      (Formula.isReadOnce_mul_iff _ _).mpr ⟨by simp [hcnst_supp], trivial,
         Formula.isReadOnce_const 0 Fin.elim0⟩⟩
   have hz₀ : Φ₀.isZero = true := by
     dsimp only [Φ₀, cnst]
@@ -326,16 +324,16 @@ theorem witness_monomial_two_tight_zmod5 :
     (Formula.isReadOnce_mul_iff _ _).mpr
       ⟨by rw [Formula.varSupport_gate₂, Formula.varSupport_gate₂, hcnst_supp]
           simp [Formula.varSupport],
-      (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], Formula.isReadOnce_input 0,
+      (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], trivial,
         Formula.isReadOnce_const 1 Fin.elim0⟩,
-      (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], Formula.isReadOnce_input 1,
+      (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp], trivial,
         Formula.isReadOnce_const 1 Fin.elim0⟩⟩
   have hRO₂ : Φ₂.IsReadOnce :=
     (Formula.isReadOnce_mul_iff _ _).mpr ⟨by simp [hcnst_supp],
       Formula.isReadOnce_const (-1) Fin.elim0,
       (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [hcnst_supp],
         (Formula.isReadOnce_add_iff _ _).mpr ⟨by simp [Formula.varSupport],
-          Formula.isReadOnce_input 0, Formula.isReadOnce_input 1⟩,
+          trivial, trivial⟩,
         Formula.isReadOnce_const 1 Fin.elim0⟩⟩
   have hzj₁ : Φ₁.IsZeroJustified := by
     refine (Formula.isZeroJustified_mul_iff _ _).mpr ⟨?_, ?_,

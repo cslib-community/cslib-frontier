@@ -8,33 +8,34 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Cslib.Computability.Circuit.Basic
 public import Cslib.Computability.Circuit.Boolean.Basic
+public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
-public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Computability.Languages.Slice
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.Data.Nat.Log
 public import Mathlib.Logic.Relation
 
+import Cslib.Computability.Circuit.Basic
 import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Computability.Circuit.Balanced
-import CslibFrontier.Computability.Circuit.Monotone.Clique.Essential
 import CslibFrontier.Computability.Circuit.Iteration
+import CslibFrontier.Computability.Circuit.Monotone.Clique.Essential
+import CslibFrontier.Computability.Circuit.Monotone.Formula
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -298,6 +299,7 @@ structure MonotoneSwitchingEdge (size n : ℕ) where
     (e : MonotoneSwitchingEdge size n) (x : BitString n) : Bool :=
   e.label.all (fun i => x i)
 
+/-- Edge activation is monotone in the Boolean input vector. -/
 theorem MonotoneSwitchingEdge.active_mono {size n : ℕ} (e : MonotoneSwitchingEdge size n)
     {x y : BitString n} (hxy : x ≤ y) : e.active x ≤ e.active y := by
   cases h : e.label with
@@ -311,6 +313,7 @@ theorem MonotoneSwitchingEdge.active_mono {size n : ℕ} (e : MonotoneSwitchingE
     (e : MonotoneSwitchingEdge s₁ n) : MonotoneSwitchingEdge s₂ n :=
   ⟨f e.src, f e.dst, e.label⟩
 
+/-- Relabeling endpoints with `mapFin` preserves edge activation. -/
 @[simp] theorem MonotoneSwitchingEdge.active_mapFin {s₁ s₂ n : ℕ} (f : Fin s₁ → Fin s₂)
     (e : MonotoneSwitchingEdge s₁ n) (x : BitString n) :
     (e.mapFin f).active x = e.active x := rfl
@@ -350,12 +353,14 @@ instance (N : MonotoneSwitchingNetwork n) (x : BitString n) : DecidableRel (N.un
 instance (N : MonotoneSwitchingNetwork n) (x : BitString n) : DecidableRel (N.dirAdj x) :=
   fun _ _ => List.decidableBEx _ _
 
+/-- Undirected switching-network adjacency is symmetric. -/
 theorem undirAdj_symm (N : MonotoneSwitchingNetwork n) (x : BitString n) {u v : Fin N.size}
     (h : N.undirAdj x u v) : N.undirAdj x v u := by
   rcases h with ⟨e, he, huv | huv, ha⟩
   · exact ⟨e, he, Or.inr huv, ha⟩
   · exact ⟨e, he, Or.inl huv, ha⟩
 
+/-- Directed adjacency implies undirected adjacency on the same network and input. -/
 theorem dirAdj_imp_undirAdj (N : MonotoneSwitchingNetwork n) (x : BitString n) {u v : Fin N.size}
     (h : N.dirAdj x u v) : N.undirAdj x u v :=
   let ⟨e, he, hs, hd, ha⟩ := h
@@ -369,18 +374,21 @@ theorem dirAdj_imp_undirAdj (N : MonotoneSwitchingNetwork n) (x : BitString n) {
 @[expose] def evalDir (N : MonotoneSwitchingNetwork n) (x : BitString n) : Bool :=
   decide (reachIn (N.dirAdj x) N.size N.start N.target)
 
+/-- `evalUndir` evaluates to `true` iff `N.target` is reachable from `N.start` in `N.undirAdj x`. -/
 theorem evalUndir_eq_true (N : MonotoneSwitchingNetwork n) (x : BitString n) :
     N.evalUndir x = true ↔ Relation.ReflTransGen (N.undirAdj x) N.start N.target := by
   rw [evalUndir, decide_eq_true_iff, reachIn_iff_reflTransGen]
   exact ⟨fun h => ⟨N.size, (Fintype.card_fin N.size).symm.le, h⟩,
     fun ⟨_, hk, h⟩ => reachIn_mono (hk.trans_eq (Fintype.card_fin N.size)) h⟩
 
+/-- `evalDir` evaluates to `true` iff `N.target` is reachable from `N.start` in `N.dirAdj x`. -/
 theorem evalDir_eq_true (N : MonotoneSwitchingNetwork n) (x : BitString n) :
     N.evalDir x = true ↔ Relation.ReflTransGen (N.dirAdj x) N.start N.target := by
   rw [evalDir, decide_eq_true_iff, reachIn_iff_reflTransGen]
   exact ⟨fun h => ⟨N.size, (Fintype.card_fin N.size).symm.le, h⟩,
     fun ⟨_, hk, h⟩ => reachIn_mono (hk.trans_eq (Fintype.card_fin N.size)) h⟩
 
+/-- Undirected switching-network evaluation is monotone in the Boolean input vector. -/
 theorem monotone_evalUndir (N : MonotoneSwitchingNetwork n) : Monotone N.evalUndir := by
   intro x y hxy
   rw [Bool.le_iff_imp, evalUndir_eq_true, evalUndir_eq_true]
@@ -389,6 +397,7 @@ theorem monotone_evalUndir (N : MonotoneSwitchingNetwork n) : Monotone N.evalUnd
     rcases h with ⟨e, he, huv, ha⟩
     exact ⟨e, he, huv, Bool.eq_true_of_true_le (ha ▸ e.active_mono hxy)⟩) _ _ hpath
 
+/-- Directed switching-network evaluation is monotone in the Boolean input vector. -/
 theorem monotone_evalDir (N : MonotoneSwitchingNetwork n) : Monotone N.evalDir := by
   intro x y hxy
   rw [Bool.le_iff_imp, evalDir_eq_true, evalDir_eq_true]
@@ -413,6 +422,7 @@ network of the exact same vertex count `size`. -/
   target := N.target
   edges := N.edges.flatMap fun e => [e, ⟨e.dst, e.src, e.label⟩]
 
+/-- Directed adjacency in `N.toDir` coincides with undirected adjacency in `N`. -/
 theorem toDir_dirAdj_iff (N : MonotoneSwitchingNetwork n) (x : BitString n) (u v : Fin N.size) :
     N.toDir.dirAdj x u v ↔ N.undirAdj x u v := by
   dsimp only [dirAdj, undirAdj, toDir]
@@ -432,6 +442,7 @@ theorem toDir_dirAdj_iff (N : MonotoneSwitchingNetwork n) (x : BitString n) (u v
       rw [List.mem_flatMap]
       exact ⟨e₀, he₀, by simp⟩
 
+/-- Directed evaluation of `N.toDir` equals undirected evaluation of `N`. -/
 @[simp] theorem evalDir_toDir (N : MonotoneSwitchingNetwork n) (x : BitString n) :
     N.toDir.evalDir x = N.evalUndir x := by
   rw [Bool.eq_iff_iff, evalDir_eq_true, evalUndir_eq_true]
@@ -472,6 +483,7 @@ namespace MonotoneSwitchingNetwork
   target := 1
   edges := if b then [⟨0, 1, none⟩] else []
 
+/-- Undirected evaluation of the constant network `const n b` returns `b`. -/
 theorem evalUndir_const (n : ℕ) (b : Bool) (x : BitString n) :
     (const n b).evalUndir x = b := by
   rw [Bool.eq_iff_iff, evalUndir_eq_true]
@@ -501,6 +513,7 @@ theorem evalUndir_const (n : ℕ) (b : Bool) (x : BitString n) :
   target := 1
   edges := [⟨0, 1, some i⟩]
 
+/-- Undirected evaluation of the single-variable contact network `input n i` returns `x i`. -/
 @[simp] theorem evalUndir_input (n : ℕ) (i : Fin n) (x : BitString n) :
     (input n i).evalUndir x = x i := by
   rw [Bool.eq_iff_iff, evalUndir_eq_true]
@@ -573,6 +586,7 @@ private theorem mem_series_edges {n : ℕ} {N₀ N₁ : MonotoneSwitchingNetwork
       [⟨Fin.castAdd N₁.size N₀.target, Fin.natAdd N₀.size N₁.start, none⟩] := he
   simpa [or_assoc] using he'
 
+/-- Undirected evaluation of the series composition computes the conjunction of its components. -/
 @[simp] theorem evalUndir_series {n : ℕ} (N₀ N₁ : MonotoneSwitchingNetwork n) (x : BitString n) :
     (series N₀ N₁).evalUndir x = (N₀.evalUndir x && N₁.evalUndir x) := by
   rw [Bool.eq_iff_iff, evalUndir_eq_true, Bool.and_eq_true, evalUndir_eq_true, evalUndir_eq_true]
@@ -656,6 +670,7 @@ private theorem mem_parallel_edges {n : ℕ} {N₀ N₁ : MonotoneSwitchingNetwo
        ⟨Fin.castAdd N₁.size N₀.target, Fin.natAdd N₀.size N₁.target, none⟩] := he
   simpa [or_assoc] using he'
 
+/-- Undirected evaluation of the parallel composition computes the disjunction of its components. -/
 @[simp] theorem evalUndir_parallel {n : ℕ} (N₀ N₁ : MonotoneSwitchingNetwork n) (x : BitString n) :
     (parallel N₀ N₁).evalUndir x = (N₀.evalUndir x || N₁.evalUndir x) := by
   rw [Bool.eq_iff_iff, evalUndir_eq_true, Bool.or_eq_true, evalUndir_eq_true, evalUndir_eq_true]
@@ -826,6 +841,7 @@ def ofFormula {n : ℕ} (F : Formula Monotone.signature n) :
   | .inl b => const n b
   | .inr N => N
 
+/-- Undirected evaluation of `ofFormula F` equals the Boolean evaluation of `F`. -/
 theorem evalUndir_ofFormula {n : ℕ} (F : Formula Monotone.signature n) (x : BitString n) :
     (ofFormula F).evalUndir x = F.eval Monotone.interpretation x := by
   have h := (ofFormulaAux_spec F).1 x
@@ -834,6 +850,7 @@ theorem evalUndir_ofFormula {n : ℕ} (F : Formula Monotone.signature n) (x : Bi
   | inl b => simpa [hf, evalUndir_const] using h
   | inr N => simpa [hf] using h
 
+/-- `ofFormula F` uses at most `2 * F.leafSize + 2` vertices. -/
 theorem size_ofFormula_le_leafSize {n : ℕ} (F : Formula Monotone.signature n) :
     (ofFormula F).size ≤ 2 * F.leafSize + 2 := by
   have h := (ofFormulaAux_spec F).2
@@ -1147,10 +1164,13 @@ theorem dirStConnectivity_eq_true {n : ℕ} (hn : 0 < n) (x : BitString (n * n))
     decide (reachIn (dirAdj x) k ⟨0, hn⟩ ⟨n - 1, by omega⟩)
   else false
 
+/-- For `0 < n`, `dirDistStConnectivity n k x = true` iff vertex `0` reaches `n - 1` in at most `k`
+directed steps. -/
 theorem dirDistStConnectivity_eq_true {n k : ℕ} (hn : 0 < n) (x : BitString (n * n)) :
     dirDistStConnectivity n k x = true ↔ reachIn (dirAdj x) k ⟨0, hn⟩ ⟨n - 1, by omega⟩ := by
   simp [dirDistStConnectivity, hn]
 
+/-- Bounded-distance directed `s-t` connectivity is monotone in the adjacency-matrix bits. -/
 theorem monotone_dirDistStConnectivity (n k : ℕ) : Monotone (dirDistStConnectivity n k) := by
   intro x y hxy
   by_cases hn : 0 < n
@@ -1159,12 +1179,28 @@ theorem monotone_dirDistStConnectivity (n k : ℕ) : Monotone (dirDistStConnecti
       Bool.eq_true_of_true_le (huv ▸ hxy (finProdFinEquiv (u, v)))
   · simp [dirDistStConnectivity, hn]
 
+/-- `k`-step directed `s-t` connectivity implies unrestricted directed `s-t` connectivity. -/
 theorem dirDistStConnectivity_imp_dirStConnectivity {n k : ℕ} {x : BitString (n * n)}
     (h : dirDistStConnectivity n k x = true) : dirStConnectivity n x = true := by
   by_cases hn : 0 < n
   · rw [dirStConnectivity_eq_true hn]
     exact reachIn_imp_reflTransGen ((dirDistStConnectivity_eq_true hn x).1 h)
   · simp [dirDistStConnectivity, hn] at h
+
+/-- On `N` vertices, `N`-step directed `s-t` connectivity coincides with unrestricted directed `s-t`
+connectivity. -/
+theorem dirDistStConnectivity_self (N : ℕ) :
+    dirDistStConnectivity N N = dirStConnectivity N := by
+  funext x
+  rw [Bool.eq_iff_iff]
+  by_cases hn : 0 < N
+  · rw [dirDistStConnectivity_eq_true hn, dirStConnectivity_eq_true hn,
+      reachIn_iff_reflTransGen]
+    exact ⟨fun h => ⟨N, (Fintype.card_fin N).symm.le, h⟩,
+      fun ⟨_, hk, h⟩ => reachIn_mono (hk.trans_eq (Fintype.card_fin N)) h⟩
+  · have hn0 : N = 0 := by omega
+    subst hn0
+    simp [dirDistStConnectivity]
 
 /-- **Explicit `O(n)`-vertex directed monotone switching network for `dirStConnectivity n`**:
 the complete `n`-vertex directed graph with contact `(u, v)` on each arc `(u, v)`. -/
@@ -1178,6 +1214,7 @@ the complete `n`-vertex directed graph with contact `(u, v)` on each arc `(u, v)
   else
     MonotoneSwitchingNetwork.const (n * n) false
 
+/-- `dirStConnSwitchingNetwork n` has at most `n + 2` vertices. -/
 theorem size_dirStConnSwitchingNetwork_le (n : ℕ) :
     (dirStConnSwitchingNetwork n).size ≤ n + 2 := by
   unfold dirStConnSwitchingNetwork
@@ -1185,6 +1222,7 @@ theorem size_dirStConnSwitchingNetwork_le (n : ℕ) :
   · dsimp only; omega
   · simp [MonotoneSwitchingNetwork.const]
 
+/-- `dirStConnSwitchingNetwork n` computes `dirStConnectivity n` as a directed switching network. -/
 theorem computes_dirStConnSwitchingNetwork (n : ℕ) :
     (dirStConnSwitchingNetwork n).DirComputes (dirStConnectivity n) := by
   intro x
@@ -1243,6 +1281,8 @@ decides `dirStConnectivity m`; returns `false` on all other input lengths. -/
     else
       fun _ => false
 
+/-- On square input length `m * m` (`0 < m`), the slice of `dirStConnBitsLang` is
+`dirStConnectivity m`. -/
 theorem slice_dirStConnBitsLang_sq {m : ℕ} (hm : 0 < m) :
     dirStConnBitsLang.slice (m * m) = dirStConnectivity m := by
   rw [dirStConnBitsLang, Language.slice_ofSlices]
@@ -2122,19 +2162,6 @@ private theorem expect_dualWitness_sq_le (r : ℕ) :
         ring_nf
 
 /-! ### Part 5: Potechin's `N^{Ω(log k)}` / `N^{Ω(log N)}` lower bound and `mL ⊊ mNL` -/
-
-theorem dirDistStConnectivity_self (N : ℕ) :
-    dirDistStConnectivity N N = dirStConnectivity N := by
-  funext x
-  rw [Bool.eq_iff_iff]
-  by_cases hn : 0 < N
-  · rw [dirDistStConnectivity_eq_true hn, dirStConnectivity_eq_true hn,
-      reachIn_iff_reflTransGen]
-    exact ⟨fun h => ⟨N, (Fintype.card_fin N).symm.le, h⟩,
-      fun ⟨_, hk, h⟩ => reachIn_mono (hk.trans_eq (Fintype.card_fin N)) h⟩
-  · have hn0 : N = 0 := by omega
-    subst hn0
-    simp [dirDistStConnectivity]
 
 private def layerVertexFin {r m N : ℕ} (hN : 2 + nDual r * m ≤ N)
     (j : Fin (nDual r)) (u : Fin m) : Fin N :=

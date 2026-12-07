@@ -7,9 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.HardCore.Holenstein
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
-import CslibFrontier.Computability.Circuit.Boolean.HardCore.Holenstein
 
 /-!
 # Holenstein's optimal-density hard-core lemma and Barak–Hardt–Kale boosting: concrete tests
@@ -18,16 +18,16 @@ Concrete finite witnesses exercising:
 - `δ'`-smooth distributions, `klDiv_nonneg`, and `klDiv_pythagorean` for `bregmanProject`;
 - logarithmic boosting round count `bregmanRounds`;
 - non-uniform smooth oracle boosting (`bregmanBoost_strictMajority_agree_gt`,
-  `bregmanBoostBestThreshold_agree_gt`, `exists_isHardCoreMeasure_or_bregmanBoost`), including a
+  `bregmanBoost_exists_threshold_agree_gt`, `exists_isHardCoreMeasure_or_bregmanBoost`), including a
   weak learner whose output depends on the measure;
-- optimal-density hard-core measures (`exists_isHardCoreMeasure_two_mul`), hard-core sets
-  (`exists_isHardCoreSet_optimal`), and sharper Yao XOR
-  amplification (`card_eq_xorPower_div_le_two_mul`, `isAverageCaseHard_xorPower_two_mul`);
+- non-vacuous optimal-density hard-core measures (`exists_isHardCoreMeasure_two_mul`), hard-core
+  sets (`exists_isHardCoreSet_two_mul`), and sharper Yao XOR amplification
+  (`card_eq_xorPower_div_le_two_mul`, `isAverageCaseHard_xorPower_two_mul`);
 - information-theoretic `2 δ` density tightness (`subcubeParityWitness`,
-  `not_isHardCoreMeasure_subcubeParityWitness`, `exists_hard_not_isHardCoreMeasure_gt_two_mul`).
+  `not_isHardCoreMeasure_subcubeParityWitness`).
 -/
 
-set_option linter.privateModule false
+public section
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.HardCore.Holenstein
 
@@ -134,41 +134,40 @@ private theorem complexity_idBit0 :
   rfl
 
 example :
-    1 / 2 < (#{x | strictMajority 9
-      (fun l : Fin 9 => bregmanBoostPredictor idBit0 constOracle1 (1 / 2) (1 / 2) l.val x) =
+    1 / 2 < (#{x | strictMajority 33
+      (fun l : Fin 33 => bregmanBoostPredictor idBit0 constOracle1 (1 / 2) (1 / 4) l.val x) =
         idBit0 x} : ℝ) / 2 ^ 1 ∧
-    3 / 4 < (#{x | threshold 9
-      (bregmanBoostBestThreshold idBit0
-        (fun l : Fin 9 => bregmanBoostPredictor idBit0 constOracle1 (1 / 2) (1 / 2) l.val))
-      (fun l : Fin 9 => bregmanBoostPredictor idBit0 constOracle1 (1 / 2) (1 / 2) l.val x) =
+    ∃ j ≤ 34, 3 / 4 < (#{x | threshold 33 j
+      (fun l : Fin 33 => bregmanBoostPredictor idBit0 constOracle1 (1 / 2) (1 / 4) l.val x) =
         idBit0 x} : ℝ) / 2 ^ 1 := by
-  have hT : 2 * Real.log (1 / (1 / 2)) < (1 / 2 : ℝ) ^ 2 * 9 := by
+  have hT : 2 * Real.log (1 / (1 / 2)) < (1 / 4 : ℝ) ^ 2 * 33 := by
     have hlog := log_two_lt_one
     norm_num
     linarith
   have horacle : ∀ M : BitString 1 → ℝ, (∀ x, M x ∈ Set.Icc (0 : ℝ) 1) →
       (1 / 2 : ℝ) * 2 ^ 1 ≤ ∑ x, M x →
-      (1 / 2 + 1 / 2 : ℝ) * ∑ x, M x ≤ ∑ x with constOracle1 M x = idBit0 x, M x := by
-    intro M _ _
+      (1 / 2 + 1 / 4 : ℝ) * ∑ x, M x ≤ ∑ x with constOracle1 M x = idBit0 x, M x := by
+    intro M hM _
     have hfilt : (Finset.univ.filter fun x : BitString 1 => constOracle1 M x = idBit0 x) =
         Finset.univ := by
       ext x
       simp [constOracle1]
     rw [hfilt]
+    have hsum : 0 ≤ ∑ x, M x := Finset.sum_nonneg fun x _ => (hM x).1
     linarith
   have hsm := bregmanBoost_strictMajority_agree_gt idBit0 constOracle1
-    (δ' := 1 / 2) (ε := 1 / 2) (T := 9)
+    (δ' := 1 / 2) (ε := 1 / 4) (T := 33)
     (by norm_num) (by norm_num) (by norm_num) hT horacle
-  have hT2 : 2 * Real.log (1 / (2 * (1 / 4))) < (1 / 2 : ℝ) ^ 2 * 9 := by
+  have hT2 : 2 * Real.log (1 / (2 * (1 / 4))) < (1 / 4 : ℝ) ^ 2 * 33 := by
     rw [show (2 : ℝ) * (1 / 4) = 1 / 2 by norm_num]
     exact hT
   have horacle2 : ∀ M : BitString 1 → ℝ, (∀ x, M x ∈ Set.Icc (0 : ℝ) 1) →
       2 * (1 / 4 : ℝ) * 2 ^ 1 ≤ ∑ x, M x →
-      (1 / 2 + 1 / 2 : ℝ) * ∑ x, M x ≤ ∑ x with constOracle1 M x = idBit0 x, M x := by
+      (1 / 2 + 1 / 4 : ℝ) * ∑ x, M x ≤ ∑ x with constOracle1 M x = idBit0 x, M x := by
     intro M hM hmass
     exact horacle M hM (by linarith)
-  have hth := bregmanBoostBestThreshold_agree_gt idBit0 constOracle1
-    (δ := 1 / 4) (ε := 1 / 2) (T := 9)
+  have hth := bregmanBoost_exists_threshold_agree_gt idBit0 constOracle1
+    (δ := 1 / 4) (ε := 1 / 4) (T := 33)
     (by norm_num) (by norm_num) (by norm_num) hT2 horacle2
   rw [show (2 : ℝ) * (1 / 4) = 1 / 2 by norm_num,
     show (1 : ℝ) - 1 / 4 = 3 / 4 by norm_num] at hth
@@ -263,72 +262,89 @@ private theorem log_two_lt_three_fourths : Real.log 2 < 3 / 4 := by
     exact hpow
   linarith
 
-example : ∃ M, IsHardCoreMeasure (subcubeParityWitness 1 209 1) 1 (1 / 2) (1 / 2) M := by
-  have hT : 2 * Real.log (1 / (2 * (1 / 4))) ≤ (1 / 2 : ℝ) ^ 2 * 9 := by
-    have hlog := log_two_lt_one
-    norm_num
-    linarith
-  have hM := exists_isHardCoreMeasure_two_mul
-    (f := subcubeParityWitness 1 209 1) (s := 1) (T := 9) (δ := 1 / 4) (ε := 1 / 2)
-    (by norm_num) (by norm_num) (by norm_num) (by decide) hT fun g hg =>
-      (card_eq_subcubeParityWitness_le 1 209 1 (by decide) (hg.trans (by decide))).trans_eq
-        (by norm_num)
-  rwa [show (2 : ℝ) * (1 / 4) = 1 / 2 by norm_num] at hM
-
-example : ∃ H, IsHardCoreSet (subcubeParityWitness 1 50 1) 0 (1 / 2) (7 / 8) H := by
-  have hTset : 2 * Real.log (1 / (1 / 2 : ℝ)) ≤ (5 / 8 : ℝ) ^ 2 * 4 := by
+/-- Non-vacuous hard-core measure witness: `ε = 1 / 4 < 1 / 2` gives `1 / 2 + ε = 3 / 4 < 1`
+against size-`1` circuits (cannot hold for any constant function). -/
+theorem witness_hardCoreMeasure :
+    ∃ M, IsHardCoreMeasure (subcubeParityWitness 1 1274 1) 1 (1 / 2) (1 / 4) M := by
+  have hT : 2 * Real.log (1 / (2 * (1 / 4))) ≤ (1 / 4 : ℝ) ^ 2 * 24 := by
     have hlog := log_two_lt_three_fourths
     norm_num
     linarith
-  have hcount : ((Boolean.computableFunctions (1 + (2 * 50 + 2)) 0).ncard + 1 : ℝ) *
-      Real.exp (-2 * (1 / 8 * (1 / 2) * (1 - 1 / 2)) ^ 2 * 2 ^ (1 + (2 * 50 + 2))) < 1 := by
-    have hc : (Boolean.computableFunctions (1 + (2 * 50 + 2)) 0).ncard ≤ 2 ^ 211 :=
-      (card_computableFunctions_le_two_pow _ _).trans
-        (Nat.pow_le_pow_right (by decide)
-          ((computableFunctionsLogBound_le_poly _ _).trans (by decide)))
+  have hM := exists_isHardCoreMeasure_two_mul
+    (f := subcubeParityWitness 1 1274 1) (s := 1) (T := 24) (δ := 1 / 4) (ε := 1 / 4)
+    (by norm_num) (by norm_num) (by norm_num) (by decide) hT fun g hg =>
+      (card_eq_subcubeParityWitness_le 1 1274 1 (by decide) (hg.trans (by decide))).trans_eq
+        (by norm_num)
+  rwa [show (2 : ℝ) * (1 / 4) = 1 / 2 by norm_num] at hM
+
+/-- Non-vacuous hard-core set witness: `ε = 1 / 4`, `γ = 1 / 16` give `ε + 2 * γ = 3 / 8 < 1 / 2`,
+so `1 / 2 + 3 / 8 = 7 / 8 < 1` against size-`1` circuits (ruling out constant functions). -/
+theorem witness_hardCoreSet :
+    ∃ H, IsHardCoreSet (subcubeParityWitness 1 1274 1) 1 (1 / 2) (3 / 8) H := by
+  have hTset : 2 * Real.log (1 / (2 * (1 / 4 : ℝ))) ≤ (1 / 4 : ℝ) ^ 2 * 24 := by
+    have hlog := log_two_lt_three_fourths
+    norm_num
+    linarith
+  have hcount : ((Boolean.computableFunctions (1 + (2 * 1274 + 2)) 1).ncard + 1 : ℝ) *
+      Real.exp (-2 * (1 / 16 * (2 * (1 / 4)) * (1 - 2 * (1 / 4))) ^ 2 *
+        2 ^ (1 + (2 * 1274 + 2))) < 1 := by
+    have hclog : Nat.clog 2 (1 + (2 * 1274 + 2) + 1 + 1) ≤ 12 :=
+      (Nat.clog_le_iff_le_pow (by decide)).mpr (by decide)
+    have hlogbd : computableFunctionsLogBound (1 + (2 * 1274 + 2)) 1 ≤ 54 := by
+      dsimp only [computableFunctionsLogBound]
+      omega
+    have hc : (Boolean.computableFunctions (1 + (2 * 1274 + 2)) 1).ncard ≤ 2 ^ 54 :=
+      (card_computableFunctions_le_two_pow _ _).trans (Nat.pow_le_pow_right (by decide) hlogbd)
     have hcR :
-        ((Boolean.computableFunctions (1 + (2 * 50 + 2)) 0).ncard + 1 : ℝ) < (2 : ℝ) ^ 212 := by
-      have h1 : ((Boolean.computableFunctions (1 + (2 * 50 + 2)) 0).ncard : ℝ) ≤ (2 : ℝ) ^ 211 := by
+        ((Boolean.computableFunctions (1 + (2 * 1274 + 2)) 1).ncard + 1 : ℝ) < (2 : ℝ) ^ 55 := by
+      have h1 :
+          ((Boolean.computableFunctions (1 + (2 * 1274 + 2)) 1).ncard : ℝ) ≤ (2 : ℝ) ^ 54 := by
         simpa only [Nat.cast_pow, Nat.cast_ofNat] using (Nat.cast_le (α := ℝ)).mpr hc
-      have h2 : (1 : ℝ) < (2 : ℝ) ^ 211 := one_lt_pow₀ (by norm_num) (by decide)
-      calc ((Boolean.computableFunctions (1 + (2 * 50 + 2)) 0).ncard + 1 : ℝ)
-          ≤ (2 : ℝ) ^ 211 + 1 := add_le_add_left h1 1
-        _ < (2 : ℝ) ^ 211 + (2 : ℝ) ^ 211 := add_lt_add_right h2 ((2 : ℝ) ^ 211)
-        _ = (2 : ℝ) ^ 212 := by rw [← two_mul, mul_comm, ← pow_succ]
-    have hexp_ge : (2 : ℝ) ^ 212 ≤ Real.exp (2 ^ 94 : ℝ) := by
-      calc (2 : ℝ) ^ 212 ≤ (2 : ℝ) ^ (2 ^ 94 : ℕ) :=
-            pow_le_pow_right₀ (by norm_num)
-              ((by decide : 212 ≤ 2 ^ 8).trans (Nat.pow_le_pow_right (by decide) (by decide)))
-        _ ≤ (Real.exp 1) ^ (2 ^ 94 : ℕ) := pow_le_pow_left₀ (by norm_num) two_lt_exp_one.le _
-        _ = Real.exp (2 ^ 94 : ℝ) := by
-            rw [← Real.exp_natCast_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
+      have h2 : (1 : ℝ) < (2 : ℝ) ^ 54 := one_lt_pow₀ (by norm_num) (by decide)
+      calc ((Boolean.computableFunctions (1 + (2 * 1274 + 2)) 1).ncard + 1 : ℝ)
+          ≤ (2 : ℝ) ^ 54 + 1 := add_le_add_left h1 1
+        _ < (2 : ℝ) ^ 54 + (2 : ℝ) ^ 54 := add_lt_add_right h2 ((2 : ℝ) ^ 54)
+        _ = (2 : ℝ) ^ 55 := by rw [← two_mul, mul_comm, ← pow_succ]
+    have hexp_ge : (2 : ℝ) ^ 55 ≤ Real.exp ((2 : ℝ) ^ 2540) := by
+      have h64 : (64 : ℝ) ≤ (2 : ℝ) ^ 2540 := by
+        rw [show (64 : ℝ) = (2 : ℝ) ^ (6 : ℕ) by norm_num]
+        exact pow_le_pow_right₀ (by norm_num) (by decide)
+      calc (2 : ℝ) ^ 55 ≤ (2 : ℝ) ^ 64 := pow_le_pow_right₀ (by norm_num) (by decide)
+        _ ≤ (Real.exp 1) ^ 64 := pow_le_pow_left₀ (by norm_num) two_lt_exp_one.le 64
+        _ = Real.exp 64 := by rw [← Real.exp_natCast_mul]; norm_num
+        _ ≤ Real.exp ((2 : ℝ) ^ 2540) := Real.exp_le_exp.mpr h64
     have hexp_eq :
-        -2 * (1 / 8 * (1 / 2) * (1 - 1 / 2)) ^ 2 * (2 : ℝ) ^ (1 + (2 * 50 + 2)) =
-          -(2 ^ 94 : ℝ) := by
-      rw [show (1 + (2 * 50 + 2) : ℕ) = 9 + 94 by decide, pow_add]
+        -2 * (1 / 16 * (2 * (1 / 4)) * (1 - 2 * (1 / 4))) ^ 2 *
+          (2 : ℝ) ^ (1 + (2 * 1274 + 2)) = -(2 ^ 2540 : ℝ) := by
+      rw [show (1 + (2 * 1274 + 2) : ℕ) = 11 + 2540 by decide, pow_add]
+      generalize (2 : ℝ) ^ 2540 = X
       ring
     rw [hexp_eq, Real.exp_neg, ← div_eq_mul_inv, div_lt_one (Real.exp_pos _)]
     exact lt_of_lt_of_le hcR hexp_ge
-  have hS := exists_isHardCoreSet_optimal
-    (f := subcubeParityWitness 1 50 1) (s := 0) (T := 4) (δ := 1 / 2) (ε := 5 / 8) (γ := 1 / 8)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by decide)
+  have hS := exists_isHardCoreSet_two_mul
+    (f := subcubeParityWitness 1 1274 1) (s := 1) (T := 24) (δ := 1 / 4) (ε := 1 / 4) (γ := 1 / 16)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
     hTset (fun g hg =>
-      (card_eq_subcubeParityWitness_le 1 50 1 (by decide) (hg.trans (by decide))).trans_eq
+      (card_eq_subcubeParityWitness_le 1 1274 1 (by decide) (hg.trans (by decide))).trans_eq
         (by norm_num)) hcount
-  rwa [show (5 / 8 : ℝ) + 2 * (1 / 8) = 7 / 8 by norm_num] at hS
+  rwa [show (2 : ℝ) * (1 / 4) = 1 / 2 by norm_num,
+    show (1 / 4 : ℝ) + 2 * (1 / 16) = 3 / 8 by norm_num] at hS
 
-example : IsAverageCaseHard (xorPower (subcubeParityWitness 1 2444 1) 4) 1 := by
-  have hT : 2 * Real.log (1 / (2 * (1 / 4))) ≤ (1 / 4 : ℝ) ^ 2 * 33 := by
-    have hlog := log_two_lt_one
+/-- Non-vacuous XOR average-case hardness witness: `s = 3` gives agreement bound
+`1 / 2 + 1 / 3 = 5 / 6 < 1` against size-`3` circuits. -/
+theorem witness_xorAverageCaseHard :
+    IsAverageCaseHard (xorPower (subcubeParityWitness 1 1394 1) 4) 3 := by
+  have hT : 2 * Real.log (1 / (2 * (1 / 4))) ≤ (1 / 4 : ℝ) ^ 2 * 24 := by
+    have hlog := log_two_lt_three_fourths
     norm_num
     linarith
   refine isAverageCaseHard_xorPower_two_mul
-    (f := subcubeParityWitness 1 2444 1) (s := 1) (T := 33) (δ := 1 / 4) (ε := 1 / 4)
+    (f := subcubeParityWitness 1 1394 1) (s := 3) (T := 24) (δ := 1 / 4) (ε := 1 / 4)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by decide) hT ?_ (k := 4)
     (by norm_num)
   intro g hg
-  have hg' : complexity Boolean.interpretation (single g) ≤ 2444 := hg.trans (by decide)
-  have hle := card_eq_subcubeParityWitness_le 1 2444 1 (by decide) hg'
+  have hg' : complexity Boolean.interpretation (single g) ≤ 1394 := hg.trans (by decide)
+  have hle := card_eq_subcubeParityWitness_le 1 1394 1 (by decide) hg'
   exact hle.trans_eq (by norm_num)
 
 /-! ### Information-theoretic tightness of density `2 δ` (`subcubeParityWitness`) -/
@@ -345,13 +361,5 @@ example :
     exact hle.trans_eq (by norm_num)
   · exact not_isHardCoreMeasure_subcubeParityWitness 2 0 1 (by decide) hs
       (by norm_num) (by norm_num) M
-
-example :
-    ∃ n : ℕ, ∃ f : BooleanFunction n,
-      (∀ g : BooleanFunction n, complexity Boolean.interpretation (single g) ≤ 1 →
-        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - 1 / 8) ∧
-      ∀ s : ℕ, 1 ≤ s → ¬∃ H, IsHardCoreSet f s (1 / 3) (1 / 10) H :=
-  exists_hard_not_isHardCoreSet_gt_two_mul 1 (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.HardCore.Holenstein

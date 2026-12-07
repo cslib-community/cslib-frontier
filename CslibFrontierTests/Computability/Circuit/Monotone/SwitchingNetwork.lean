@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork
+import CslibFrontier.Computability.Circuit.Monotone.Formula
 import CslibFrontier.Computability.Circuit.Unfolding
 
 /-!
@@ -38,31 +39,24 @@ example :
     ((⟨0, 1, some 0⟩ : MonotoneSwitchingEdge 2 3).mapFin Fin.castSucc).active
       ![true, false, false] = true := rfl
 
-example : (MonotoneSwitchingNetwork.const 2 true).evalUndir ![false, false] = true := by
-  rw [MonotoneSwitchingNetwork.evalUndir_const]
+example : (MonotoneSwitchingNetwork.const 2 true).evalUndir ![false, false] = true := by decide
 
-example : (MonotoneSwitchingNetwork.const 2 false).evalUndir ![true, true] = false := by
-  rw [MonotoneSwitchingNetwork.evalUndir_const]
+example : (MonotoneSwitchingNetwork.const 2 false).evalUndir ![true, true] = false := by decide
 
-example : (MonotoneSwitchingNetwork.input 2 1).evalUndir ![false, true] = true := by
-  rw [MonotoneSwitchingNetwork.evalUndir_input]; rfl
+example : (MonotoneSwitchingNetwork.input 2 1).evalUndir ![false, true] = true := by decide
 
-example : (MonotoneSwitchingNetwork.input 2 1).toDir.evalDir ![false, true] = true := by
-  rw [MonotoneSwitchingNetwork.evalDir_toDir, MonotoneSwitchingNetwork.evalUndir_input]; rfl
+example : (MonotoneSwitchingNetwork.input 2 1).toDir.evalDir ![false, true] = true := by decide
+
+private def sampleSeriesParallel : MonotoneSwitchingNetwork 3 :=
+  (MonotoneSwitchingNetwork.input 3 0).series
+    ((MonotoneSwitchingNetwork.input 3 1).parallel (MonotoneSwitchingNetwork.input 3 2))
+
+example : sampleSeriesParallel.evalUndir ![true, false, true] = true := by decide
+
+example : sampleSeriesParallel.evalUndir ![false, true, true] = false := by decide
 
 private def sampleFormula : Formula Monotone.signature 3 :=
   Monotone.and (.input 0) (Monotone.or (.input 1) (.input 2))
-
-example :
-    (MonotoneSwitchingNetwork.ofFormula sampleFormula).evalUndir ![true, false, true] = true := by
-  rw [MonotoneSwitchingNetwork.evalUndir_ofFormula]
-  rfl
-
-example :
-    (MonotoneSwitchingNetwork.ofFormula sampleFormula).evalUndir
-      ![false, true, true] = false := by
-  rw [MonotoneSwitchingNetwork.evalUndir_ofFormula]
-  rfl
 
 example : (MonotoneSwitchingNetwork.ofFormula sampleFormula).size ≤ 8 :=
   (MonotoneSwitchingNetwork.size_ofFormula_le_leafSize sampleFormula).trans (by decide)

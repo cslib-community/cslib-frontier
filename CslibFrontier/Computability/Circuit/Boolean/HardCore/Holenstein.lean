@@ -42,14 +42,13 @@ polytope `{ p | 0 ≤ p x ≤ 1 / (δ' 2 ^ n) ∧ ∑ x, p x = 1 }` via exact ca
 projections `bregmanProject δ' w x = min (1 / (δ' 2 ^ n)) (c * w x)` yields:
 
 1. **Exponentially fewer rounds (`O(log(1 / δ) / ε²)`):** `2 log(1 / (2 δ)) ≤ ε² T` suffices for
-   a `2 δ`-dense hard-core measure (`exists_isHardCoreMeasure_two_mul`,
-   `exists_isHardCoreMeasure_optimal`), cutting the boosting round complexity from `1 / (ε² δ²)` to
-   `log(1 / δ) / ε²`.
+   a `2 δ`-dense hard-core measure (`exists_isHardCoreMeasure_two_mul`), cutting the boosting round
+   complexity from `1 / (ε² δ²)` to `log(1 / δ) / ε²`.
 2. **Factor-of-`2` optimal density:** a `δ`-hard function against circuits of size
    `T s + 2 + 2 T (T + 2)` yields a hard-core measure of density `2 δ` (`IsHardCoreMeasure`) and,
    via `CslibFrontier/Computability/Circuit/Boolean/HardCore/Set.lean`, a hard-core `Finset` of
-   density `2 δ` (`exists_isHardCoreSet_two_mul`, `exists_isHardCoreSet_optimal`), as
-   well as a `(1 - 2 δ) ^ k` Yao XOR lemma (`card_eq_xorPower_div_le_two_mul`).
+   density `2 δ` (`exists_isHardCoreSet_two_mul`), as well as a `(1 - 2 δ) ^ k` Yao XOR lemma
+   (`card_eq_xorPower_div_le_two_mul`).
 3. **Explicit density-`2 δ` tightness:** for every circuit size `S`, every `0 < δ ≤ 1 / 2`, and
    every `δ' > 2 δ`, there is an explicit subcube-parity function (`subcubeParityWitness`) that is
    `δ`-hard against circuits of size `S` yet admits no hard-core measure or set of density `δ'` even
@@ -58,7 +57,7 @@ projections `bregmanProject δ' w x = min (1 / (δ' 2 ^ n)) (c * w x)` yields:
    `(1 / 2 + ε)`-advantaged predictor on every `2 δ`-dense measure, the `T` round predictors
    `bregmanBoostPredictor` with `2 log(1 / (2 δ)) < ε² T` have a threshold combination agreeing
    with `f` on strictly more than a `1 - δ` fraction of the inputs
-   (`bregmanBoostBestThreshold_agree_gt`), while their strict majority already beats `1 - 2 δ`
+   (`bregmanBoost_exists_threshold_agree_gt`), while their strict majority already beats `1 - 2 δ`
    (`bregmanBoost_strictMajority_agree_gt`).
 
 ## Scope
@@ -88,20 +87,17 @@ formalized here.
 * `Cslib.Circuits.Boolean.klDiv_nonneg`, `Cslib.Circuits.Boolean.klDiv_pythagorean`:
   Gibbs' inequality and exact generalized Pythagorean inequality for `bregmanProject`.
 * `Cslib.Circuits.Boolean.bregmanBoost_kl_regret`: `O(η T + log(1 / δ') / η)` KL regret bound.
-* `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_two_mul`,
-  `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_optimal`,
-  `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_optimal_log`:
-  Holenstein's optimal-density `2 δ` / `δ`-from-`δ/2` hard-core measure theorems.
+* `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_two_mul`:
+  Holenstein's optimal-density `2 δ` hard-core measure theorem.
 * `Cslib.Circuits.Boolean.exists_isHardCoreSet_two_mul`,
-  `Cslib.Circuits.Boolean.exists_isHardCoreSet_optimal`,
-  `Cslib.Circuits.Boolean.card_eq_xorPower_div_le_two_mul`:
+  `Cslib.Circuits.Boolean.card_eq_xorPower_div_le_two_mul`,
+  `Cslib.Circuits.Boolean.isAverageCaseHard_xorPower_two_mul`:
   optimal-density hard-core sets and sharper `(1 - 2 δ) ^ k` Yao XOR amplification.
 * `Cslib.Circuits.Boolean.bregmanBoost_strictMajority_agree_gt`,
-  `Cslib.Circuits.Boolean.bregmanBoostBestThreshold_agree_gt`,
+  `Cslib.Circuits.Boolean.bregmanBoost_exists_threshold_agree_gt`,
   `Cslib.Circuits.Boolean.exists_isHardCoreMeasure_or_bregmanBoost`:
   non-uniform round bounds for smooth oracle boosting.
-* `Cslib.Circuits.Boolean.exists_hard_not_isHardCoreMeasure_gt_two_mul`,
-  `Cslib.Circuits.Boolean.exists_hard_not_isHardCoreSet_gt_two_mul`:
+* `Cslib.Circuits.Boolean.exists_hard_not_isHardCoreMeasure_gt_two_mul`:
   information-theoretic tightness of density `2 δ`.
 
 ## References
@@ -418,6 +414,7 @@ size `η` and exact KL-Bregman projections onto `IsSmoothDist δ'`. -/
     (next : (BitString n → ℝ) → BooleanFunction n) (δ' η : ℝ) (t : ℕ) : BooleanFunction n :=
   next (bregmanBoostMeasure f next δ' η t)
 
+/-- Every round distribution `bregmanBoostDist` is strictly positive on every input. -/
 theorem bregmanBoostDist_pos (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     (η : ℝ) : ∀ t x, 0 < bregmanBoostDist f next δ' η t x
@@ -427,6 +424,8 @@ theorem bregmanBoostDist_pos (f : BooleanFunction n)
     intro y
     exact mul_pos (bregmanBoostDist_pos f next hδ0 hδ1 η t y) (Real.exp_pos _)
 
+/-- Every round distribution `bregmanBoostDist` lies in the `δ'`-smooth polytope
+`IsSmoothDist δ'`. -/
 theorem bregmanBoostDist_isSmoothDist (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     (η : ℝ) : ∀ t, IsSmoothDist δ' (bregmanBoostDist f next δ' η t)
@@ -435,6 +434,7 @@ theorem bregmanBoostDist_isSmoothDist (f : BooleanFunction n)
     refine bregmanProject_isSmoothDist hδ0 hδ1 fun y => ?_
     exact mul_pos (bregmanBoostDist_pos f next hδ0 hδ1 η t y) (Real.exp_pos _)
 
+/-- Every round measure `bregmanBoostMeasure` takes values in `[0, 1]`. -/
 theorem bregmanBoostMeasure_mem_Icc (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     (η : ℝ) (t : ℕ) (x : BitString n) :
@@ -446,6 +446,7 @@ theorem bregmanBoostMeasure_mem_Icc (f : BooleanFunction n)
       ≤ δ' * 2 ^ n * (1 / (δ' * 2 ^ n)) := mul_le_mul_of_nonneg_left hp.2 hN.le
     _ = 1 := mul_one_div_cancel hN.ne'
 
+/-- Every round measure `bregmanBoostMeasure` has exact total mass `δ' * 2 ^ n`. -/
 theorem sum_bregmanBoostMeasure (f : BooleanFunction n)
     (next : (BitString n → ℝ) → BooleanFunction n) {δ' : ℝ} (hδ0 : 0 < δ') (hδ1 : δ' ≤ 1)
     (η : ℝ) (t : ℕ) :
@@ -1147,34 +1148,6 @@ theorem exists_isHardCoreMeasure_two_mul {f : BooleanFunction n} {s T : ℕ} {δ
       (sum_bregmanBoostMeasure f next (by positivity) (by linarith) ε t).ge
   exact absurd (hf _ hcomp) (not_le_of_gt hj_gt)
 
-/-- **Holenstein's Lemma 2.1 in `(δ / 2)`-hardness → `δ`-density form** ([Holenstein2005]):
-if every circuit of complexity at most `T s + (2 + T (2 (T + 2)))` errs on at least a `δ / 2`
-fraction of inputs (`0 < δ ≤ 1`, `2 log (1 / δ) ≤ ε ^ 2 * T`), then `f` has a hard-core measure of
-density `δ` against size `s` with advantage `ε`. -/
-theorem exists_isHardCoreMeasure_optimal {f : BooleanFunction n} {s T : ℕ} {δ ε : ℝ} (hδ : 0 < δ)
-    (hδ1 : δ ≤ 1) (hε : 0 < ε) (hT0 : 1 ≤ T) (hT : 2 * Real.log (1 / δ) ≤ ε ^ 2 * T)
-    (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
-        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ / 2) :
-    ∃ M, IsHardCoreMeasure f s δ ε M := by
-  have h2 : 2 * (δ / 2) = δ := by ring
-  rw [← h2]
-  exact exists_isHardCoreMeasure_two_mul (by positivity) (by linarith) hε hT0
-    (by simpa [h2] using hT) hf
-
-/-- **Logarithmic-round hard-core measure (`T = bregmanRounds δ ε ≤ 2 log (1 / δ) / ε ^ 2 + 2`)**:
-hardness at size `bregmanRounds δ ε * s + (2 + bregmanRounds δ ε * (2 * (bregmanRounds δ ε + 2)))`
-with error `≥ δ / 2` gives a `δ`-dense hard-core measure against size `s` with advantage `ε`. -/
-theorem exists_isHardCoreMeasure_optimal_log {f : BooleanFunction n} {s : ℕ} {δ ε : ℝ}
-    (hδ : 0 < δ) (hδ1 : δ ≤ 1) (hε : 0 < ε)
-    (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤
-        bregmanRounds δ ε * s + (2 + bregmanRounds δ ε * (2 * (bregmanRounds δ ε + 2))) →
-        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ / 2) :
-    ∃ M, IsHardCoreMeasure f s δ ε M :=
-  exists_isHardCoreMeasure_optimal hδ hδ1 hε (one_le_bregmanRounds δ ε)
-    (two_mul_log_lt_sq_mul_bregmanRounds hε).le hf
-
 /-! ### Optimal-density hard-core sets and sharper Yao XOR lemma -/
 
 /-- **Holenstein's optimal-density hard-core lemma, set form** ([Holenstein2005], Lemma 2.1;
@@ -1183,7 +1156,7 @@ theorem exists_isHardCoreMeasure_optimal_log {f : BooleanFunction n} {s : ℕ} {
 `CslibFrontier/Computability/Circuit/Boolean/HardCore/Set.lean` counting condition, `f` has a
 hard-core set `H` of density `2 δ` (`#H ≥ 2 δ * 2 ^ n`) with advantage `ε + 2 γ`. -/
 theorem exists_isHardCoreSet_two_mul {f : BooleanFunction n} {s T : ℕ} {δ ε γ : ℝ} (hδ : 0 < δ)
-    (hδ1 : δ < 1 / 2) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1) (hT0 : 1 ≤ T)
+    (hδ1 : δ < 1 / 2) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
     (hT : 2 * Real.log (1 / (2 * δ)) ≤ ε ^ 2 * T)
     (hf : ∀ g : BooleanFunction n,
       complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
@@ -1191,26 +1164,15 @@ theorem exists_isHardCoreSet_two_mul {f : BooleanFunction n} {s T : ℕ} {δ ε 
     (hcount : ((computableFunctions n s).ncard + 1) *
       Real.exp (-2 * (γ * (2 * δ) * (1 - 2 * δ)) ^ 2 * 2 ^ n) < 1) :
     ∃ H, IsHardCoreSet f s (2 * δ) (ε + 2 * γ) H := by
+  have hT0 : 1 ≤ T := by
+    rcases Nat.eq_zero_or_pos T with rfl | hpos
+    · have hlog : 0 < Real.log (1 / (2 * δ)) :=
+        Real.log_pos ((one_lt_div (by positivity)).mpr (by linarith))
+      simp only [Nat.cast_zero, mul_zero] at hT
+      linarith
+    · omega
   obtain ⟨M, hM⟩ := exists_isHardCoreMeasure_two_mul hδ hδ1.le hε hT0 hT hf
   exact hM.exists_isHardCoreSet (by positivity) (by linarith) hε.le hγ hγ1 hcount
-
-/-- **Holenstein's Lemma 2.1, set form (`δ`-density from `(δ / 2)`-hardness)**: for `0 < δ < 1`,
-`2 log (1 / δ) ≤ ε ^ 2 * T`, and the counting condition, `(δ / 2)`-hardness against size
-`T s + 2 + 2 T (T + 2)` yields a hard-core `Finset` `H` of density `δ` (`#H ≥ δ * 2 ^ n`)
-against size `s` with advantage `ε + 2 γ`. -/
-theorem exists_isHardCoreSet_optimal {f : BooleanFunction n} {s T : ℕ} {δ ε γ : ℝ} (hδ : 0 < δ)
-    (hδ1 : δ < 1) (hε : 0 < ε) (hγ : 0 < γ) (hγ1 : γ ≤ 1) (hT0 : 1 ≤ T)
-    (hT : 2 * Real.log (1 / δ) ≤ ε ^ 2 * T)
-    (hf : ∀ g : BooleanFunction n,
-      complexity interpretation (single g) ≤ T * s + (2 + T * (2 * (T + 2))) →
-        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ / 2)
-    (hcount : ((computableFunctions n s).ncard + 1) *
-      Real.exp (-2 * (γ * δ * (1 - δ)) ^ 2 * 2 ^ n) < 1) :
-    ∃ H, IsHardCoreSet f s δ (ε + 2 * γ) H := by
-  have h2 : 2 * (δ / 2) = δ := by ring
-  rw [← h2]
-  exact exists_isHardCoreSet_two_mul (by positivity) (by linarith) hε hγ hγ1 hT0
-    (by simpa [h2] using hT) hf (by simpa [h2] using hcount)
 
 /-- **Sharper Yao's XOR lemma** from Holenstein–Barak–Hardt–Kale boosting: under `δ`-hardness
 (`0 < δ ≤ 1 / 2`) in `T = O(log (1 / δ) / ε ^ 2)` rounds (`2 log (1 / (2 δ)) ≤ ε ^ 2 * T`),
@@ -1367,21 +1329,6 @@ theorem bregmanBoost_exists_threshold_agree_gt (f : BooleanFunction n)
       (sum_bregmanBoostMeasure f next hδ'0 hδ'1 ε t).ge
   exact bregmanBoost_exists_threshold_agree_of_avg f next hδ0 hδ1 fun _ hM01 hMmass =>
     bregmanBoost_avg_agree_gt_of_le f next hδ'0 hδ'1 hε hT hround hM01 hMmass
-
-/-- `bregmanBoost_exists_threshold_agree_gt` at the threshold index
-`bregmanBoostBestThreshold`. -/
-theorem bregmanBoostBestThreshold_agree_gt (f : BooleanFunction n)
-    (next : (BitString n → ℝ) → BooleanFunction n) {δ ε : ℝ} {T : ℕ} (hδ0 : 0 < δ)
-    (hδ1 : δ ≤ 1 / 2) (hε : 0 < ε) (hT : 2 * Real.log (1 / (2 * δ)) < ε ^ 2 * T)
-    (horacle : ∀ M : BitString n → ℝ, (∀ x, M x ∈ Set.Icc (0 : ℝ) 1) →
-      2 * δ * 2 ^ n ≤ ∑ x, M x → (1 / 2 + ε) * ∑ x, M x ≤ ∑ x with next M x = f x, M x) :
-    1 - δ < (#{x | threshold T (bregmanBoostBestThreshold f
-      (fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val))
-      (fun l : Fin T => bregmanBoostPredictor f next (2 * δ) ε l.val x) = f x} : ℝ) / 2 ^ n := by
-  obtain ⟨j, hj, hgt⟩ := bregmanBoost_exists_threshold_agree_gt f next hδ0 hδ1 hε hT horacle
-  refine lt_of_lt_of_le hgt ?_
-  exact div_le_div_of_nonneg_right
-    (Nat.cast_le.mpr (le_card_eq_bregmanBoostBestThreshold f _ hj)) (by positivity)
 
 /-- **Boosting dichotomy** (non-uniform): given a map `next` that, whenever a `2 δ`-dense measure
 `M` fails to be hard-core against size `s` with advantage `ε`, returns a circuit `next M` of
@@ -1745,18 +1692,5 @@ theorem exists_hard_not_isHardCoreMeasure_gt_two_mul (S : ℕ) {δ δ' ε : ℝ}
     refine ⟨m + (2 * S + 2), subcubeParityWitness m S r, fun g hg => ?_, fun s hs ⟨M, hM⟩ => ?_⟩
     · exact (card_eq_subcubeParityWitness_le m S r hr_le_2m hg).trans (by linarith)
     · exact not_isHardCoreMeasure_subcubeParityWitness m S r hr_le_2m hs h2r_lt hε_r M hM
-
-/-- Set-form corollary of `exists_hard_not_isHardCoreMeasure_gt_two_mul`: density `δ' > 2 δ` is also
-impossible for hard-core sets `IsHardCoreSet`. -/
-theorem exists_hard_not_isHardCoreSet_gt_two_mul (S : ℕ) {δ δ' ε : ℝ} (hδ0 : 0 < δ)
-    (hδ1 : δ ≤ 1 / 2) (hδ' : 2 * δ < δ') (hε : ε < (δ' - 2 * δ) / (2 * δ')) :
-    ∃ n : ℕ, ∃ f : BooleanFunction n,
-      (∀ g : BooleanFunction n, complexity Boolean.interpretation (single g) ≤ S →
-        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 - δ) ∧
-      ∀ s : ℕ, 1 ≤ s → ¬∃ H, IsHardCoreSet f s δ' ε H := by
-  obtain ⟨n, f, hf_hard, hf_not⟩ :=
-    exists_hard_not_isHardCoreMeasure_gt_two_mul S hδ0 hδ1 hδ' hε
-  refine ⟨n, f, hf_hard, fun s hs ⟨H, hH⟩ => ?_⟩
-  exact hf_not s hs ⟨_, isHardCoreSet_iff_isHardCoreMeasure.mp hH⟩
 
 end Cslib.Circuits.Boolean

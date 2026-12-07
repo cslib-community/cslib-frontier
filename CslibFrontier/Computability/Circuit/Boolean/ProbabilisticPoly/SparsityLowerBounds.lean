@@ -17,6 +17,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.MajorityCorrelation
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -44,22 +45,20 @@ pp. 3:1–3:25, https://doi.org/10.4230/LIPIcs.ITCS.2025.3), together with Razbo
 degree-to-sparsity compression over every prime-characteristic ring
 ([Razborov1987], [Smolensky1987]):
 
-1. **All-ring Boolean Schwartz–Zippel lemma (`card_ne_zero_ge_of_mem_lowDegree`):**
-   Over **every** commutative ring `R` (with no field or integral-domain hypothesis), any function
-   `f ∈ BitString.lowDegree R ι d` that does not vanish identically is nonzero on at least
-   `2 ^ (Fintype.card ι - d)` points of the Boolean cube `ι → Bool`.
-2. **Basis-independent `AND_m` sparsity–degree–error lower bound (ITCS 2025, Theorems 3 & 16):**
-   For every commutative ring `R`, distinct basis elements `a ≠ b : R`, and probabilistic polynomial
-   for `andBool m` (false `= a`, true `= b`) of sparsity `≤ S`, degree `≤ D`, and error `≤ ε`,
-   every `1 ≤ r ≤ k ≤ m` satisfies
+1. **Basis-independent `AND_m` sparsity–degree–error lower bound (ITCS 2025, Theorems 3 & 16):**
+   Using the all-ring Boolean Schwartz–Zippel lemma
+   `Cslib.BitString.card_ne_zero_ge_of_mem_lowDegree` (in
+   `CslibFrontier.Foundations.BooleanAnalysis.LowDegree`), for every commutative ring `R`, distinct
+   basis elements `a ≠ b : R`, and probabilistic polynomial for `andBool m` (false `= a`, true
+   `= b`) of sparsity `≤ S`, degree `≤ D`, and error `≤ ε`, every `1 ≤ r ≤ k ≤ m` satisfies
    `1 ≤ (2 ^ r + 1) * ε + S * Nat.choose D r * (k / m) ^ r`
-   (`andBool_sparsity_degree_error_tradeoff`). Consequently, for every `d ≥ 1` and `e > 0`, there
+   (`andBool_sparsity_degree_error_tradeoff`). Consequently, for every `d > 0` and `e > 0`, there
    exists `c ≥ 1` such that for all sufficiently large `m`, `andBool m` has no `R`-probabilistic
    polynomial of sparsity `≤ 2 ^ (d * m / c)`, degree `≤ m / c`, and error `≤ 2 ^ (-e * m / c)`
    (`not_exists_probPoly_andBool`). Setting `k = m, r = D + 1` also yields the unbounded-sparsity
    bound (tight up to a constant factor) `1 ≤ (2 ^ (D + 1) + 1) * ε` for `D < m`
    (`andBool_degree_error_lb`).
-3. **Degree-free exponential sparsity–error lower bounds for `DISJ_n` and `COMP_n`
+2. **Degree-free exponential sparsity–error lower bounds for `DISJ_n` and `COMP_n`
    (ITCS 2025, Theorems 4 & 5):**
    With `0` representing false and any `b ≠ 0 : R` representing true, and with **no degree
    restriction**, every probabilistic polynomial for `disjBool n` satisfies
@@ -69,7 +68,7 @@ degree-to-sparsity compression over every prime-characteristic ring
    `1 ≤ r ≤ k ≤ D ≤ n` (`compBool_sparsity_error_tradeoff`). Both yield exponential lower bounds
    ruling out sparsity `f c * 2 ^ (d * n / c)` and error `f c / 2 ^ (e * n / c)` simultaneously
    (`not_exists_probPoly_disjBool`, `not_exists_probPoly_compBool`).
-4. **Basis sensitivity of `COMP_n` (ITCS 2025, Theorem 7):**
+3. **Basis sensitivity of `COMP_n` (ITCS 2025, Theorem 7):**
    Over every commutative ring `R` with `IsUnit (2 : R)` (including every field of characteristic
    `≠ 2` and `ZMod m` for odd `m`), `compBool n` admits an explicit `{-1, 1}`-basis probabilistic
    polynomial of sparsity `≤ 2 ^ k` and error `≤ (2 ^ k : ℝ)⁻¹` (`exists_probPoly_compBool_pmOne`),
@@ -77,7 +76,7 @@ degree-to-sparsity compression over every prime-characteristic ring
    contrasting sharply with the `{0, 1}` exponential lower bound. Over `ℤ`, exact `{-1, 1}`-valued
    outputs require error at least `1 / 4` already at `n = 2`
    (`compBool_two_int_pmOne_error_ge_quarter`), documenting the exact scope of `IsUnit (2 : R)`.
-5. **Generic degree-to-sparsity lower bound (`Ω(2 ^ d)`) and unconditional `2 ^ Ω(√n / p)`
+4. **Generic degree-to-sparsity lower bound (`Ω(2 ^ d)`) and unconditional `2 ^ Ω(√n / p)`
    sparsity lower bound for `majority n`:**
    Over every prime-characteristic commutative ring `R` (`CharP R p`, `Fact p.Prime`), compressing
    each monomial via `Smolensky.andApprox` turns any `ε`-error, sparsity-`≤ S` probabilistic
@@ -102,8 +101,6 @@ degree-to-sparsity compression over every prime-characteristic ring
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ProbabilisticPoly.card_ne_zero_ge_of_mem_lowDegree`: all-ring Boolean
-  Schwartz–Zippel lemma.
 * `Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_sparsity_degree_error_tradeoff`,
   `Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_degree_error_lb`,
   `Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_andBool`: basis-independent `AND_m`
@@ -139,12 +136,15 @@ open scoped symmDiff
 def encodeBit {R : Type*} (a b : R) (x : Bool) : R :=
   if x then b else a
 
+/-- `encodeBit a b` sends `false` to `a`. -/
 @[simp]
 theorem encodeBit_false {R : Type*} (a b : R) : encodeBit a b false = a := rfl
 
+/-- `encodeBit a b` sends `true` to `b`. -/
 @[simp]
 theorem encodeBit_true {R : Type*} (a b : R) : encodeBit a b true = b := rfl
 
+/-- Over the standard `{0, 1}` basis, `encodeBit 0 1` agrees with `BitString.bitVal`. -/
 @[simp]
 theorem encodeBit_zero_one {R : Type*} [CommRing R] (x : Bool) :
     encodeBit (0 : R) 1 x = bitVal R x := by
@@ -155,9 +155,9 @@ def encodeBits {R : Type*} {σ : Type*} (a b : R) (x : σ → Bool) : σ → R :
   fun i => encodeBit a b (x i)
 
 /-- A finite probability distribution over multivariate polynomials in `MvPolynomial σ R`. -/
-structure ProbPoly (R : Type*) [CommRing R] (σ : Type*) where
+structure ProbPoly.{u, v, w} (R : Type u) [CommRing R] (σ : Type v) where
   /-- Finite sample space indexing the distribution. -/
-  Seed : Type
+  Seed : Type w
   /-- Finiteness of the sample space. -/
   fintypeSeed : Fintype Seed
   /-- Probability mass of each seed. -/
@@ -195,7 +195,7 @@ def ComputesWithError (P : ProbPoly R σ) (a b : R) (f : (σ → Bool) → Bool)
   ∀ x : σ → Bool, P.errorProb a b f x ≤ ε
 
 /-- Uniform distribution over a nonempty finite family of polynomials. -/
-noncomputable def uniform (Ω : Type) [Fintype Ω] [Nonempty Ω]
+noncomputable def uniform (Ω : Type*) [Fintype Ω] [Nonempty Ω]
     (poly : Ω → MvPolynomial σ R) : ProbPoly R σ where
   Seed := Ω
   fintypeSeed := inferInstance
@@ -206,6 +206,16 @@ noncomputable def uniform (Ω : Type) [Fintype Ω] [Nonempty Ω]
     simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     exact mul_inv_cancel₀ hpos
   poly := poly
+
+private noncomputable def ulift.{u, v, w₁, w₂} {R : Type u} [CommRing R] {σ : Type v}
+    (P : ProbPoly.{u, v, w₁} R σ) : ProbPoly.{u, v, max w₁ w₂} R σ where
+  Seed := ULift.{w₂} P.Seed
+  fintypeSeed := inferInstance
+  weight := fun ω => P.weight ω.down
+  weight_nonneg := fun ω => P.weight_nonneg ω.down
+  sum_weight_eq_one :=
+    (Fintype.sum_equiv Equiv.ulift _ P.weight fun _ => rfl).trans P.sum_weight_eq_one
+  poly := fun ω => P.poly ω.down
 
 end ProbPoly
 
@@ -221,251 +231,7 @@ def disjBool (n : ℕ) (z : (Fin n ⊕ Fin n) → Bool) : Bool :=
 def compBool (n : ℕ) (z : (Fin n ⊕ Fin n) → Bool) : Bool :=
   decide (∀ i : Fin n, z (.inl i) ≠ z (.inr i))
 
-/-! ### 2. All-ring Boolean Schwartz–Zippel lemma and subset degree-shrinkage combinatorics -/
-
-/-- Alternating sum over a nonempty powerset vanishes in every commutative ring. -/
-private theorem sum_powerset_neg_one_pow {R : Type*} [CommRing R] {ι : Type*} [DecidableEq ι]
-    (s : Finset ι) :
-    ∑ W ∈ s.powerset, (-1 : R) ^ #W = if s = ∅ then 1 else 0 := by
-  have hprod : ∑ W ∈ s.powerset, (-1 : R) ^ #W = ∏ _i ∈ s, (1 + (-1 : R)) := by
-    rw [Finset.prod_one_add]
-    exact Finset.sum_congr rfl fun W _ => by
-      simp only [Finset.prod_const]
-  rw [hprod, add_neg_cancel]
-  by_cases hs : s = ∅
-  · simp only [hs, Finset.prod_empty, ↓reduceIte]
-  · obtain ⟨i, hi⟩ := Finset.ne_empty_iff_nonempty.1 hs
-    rw [ite_eq_right hs]
-    exact Finset.prod_eq_zero hi rfl
-
-/-- Alternating Möbius sum over supersets of `A` inside `S`. -/
-private theorem sum_powerset_filter_subset_neg_one_pow {R : Type*} [CommRing R] {ι : Type*}
-    [DecidableEq ι] {A S : Finset ι} (hAS : A ⊆ S) :
-    ∑ T ∈ S.powerset with A ⊆ T, (-1 : R) ^ #(S \ T) = if A = S then 1 else 0 := by
-  have hbij :
-      ∑ T ∈ S.powerset with A ⊆ T, (-1 : R) ^ #(S \ T) =
-        ∑ W ∈ (S \ A).powerset, (-1 : R) ^ #W := by
-    refine Finset.sum_bij (fun T _ => S \ T) ?_ ?_ ?_ ?_
-    · intro T hT
-      simp only [mem_filter, mem_powerset] at hT
-      exact mem_powerset.2 (sdiff_subset_sdiff Subset.rfl hT.2)
-    · intro T₁ hT₁ T₂ hT₂ heq
-      simp only [mem_filter, mem_powerset] at hT₁ hT₂
-      calc T₁ = S \ (S \ T₁) := (Finset.sdiff_sdiff_eq_self hT₁.1).symm
-        _ = S \ (S \ T₂) := by rw [heq]
-        _ = T₂ := Finset.sdiff_sdiff_eq_self hT₂.1
-    · intro W hW
-      rw [mem_powerset] at hW
-      refine ⟨S \ W, ?_, ?_⟩
-      · simp only [mem_filter, mem_powerset]
-        refine ⟨sdiff_subset, ?_⟩
-        intro i hiA
-        exact mem_sdiff.2 ⟨hAS hiA, fun hiW => (mem_sdiff.1 (hW hiW)).2 hiA⟩
-      · exact Finset.sdiff_sdiff_eq_self (hW.trans sdiff_subset)
-    · intro _ _
-      rfl
-  rw [hbij, sum_powerset_neg_one_pow]
-  by_cases h : A = S
-  · subst h
-    simp only [Finset.sdiff_self, ↓reduceIte]
-  · have hne : S \ A ≠ ∅ := by
-      intro hemp
-      exact h (Subset.antisymm hAS (sdiff_eq_empty_iff_subset.1 hemp))
-    simp only [hne, h, ↓reduceIte]
-
-/-- Any function in `BitString.lowDegree R ι d` admits a coefficient representation supported on
-sets of cardinality at most `d`. -/
-private theorem exists_coeffs_of_mem_lowDegree {R : Type*} [CommRing R] {ι : Type*} [Fintype ι]
-    {d : ℕ} {f : (ι → Bool) → R} (hf : f ∈ lowDegree R ι d) :
-    ∃ c : Finset ι → R, (∀ S, d < #S → c S = 0) ∧
-      ∀ x, f x = ∑ S : Finset ι, c S * monomial R S x := by
-  classical
-  have hmem : f ∈ Submodule.span R (Set.range fun S : {S : Finset ι // #S ≤ d} =>
-      monomial R S.val) := by
-    convert hf using 1
-    congr 1
-    ext g
-    simp only [Set.mem_range, Set.mem_image, Set.mem_ofPred_eq, Subtype.exists]
-    exact ⟨fun ⟨a, h1, h2⟩ => ⟨a, h1, h2⟩, fun ⟨a, h1, h2⟩ => ⟨a, h1, h2⟩⟩
-  rw [Finsupp.mem_span_range_iff_exists_finsupp] at hmem
-  obtain ⟨g, hg⟩ := hmem
-  refine ⟨fun S => if h : #S ≤ d then g ⟨S, h⟩ else 0, ?_, ?_⟩
-  · intro S hS
-    exact dite_eq_right (Nat.not_le.2 hS)
-  · intro x
-    have hx := congrFun hg.symm x
-    rw [hx, Finsupp.sum_fintype]
-    · simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      rw [← Finset.sum_filter_add_sum_filter_not univ (fun S : Finset ι => #S ≤ d)]
-      have hzero : ∑ S ∈ univ with ¬#S ≤ d, (if h : #S ≤ d then g ⟨S, h⟩ else 0) *
-          monomial R S x = 0 :=
-        Finset.sum_eq_zero fun S hS => by
-          rw [dite_eq_right (mem_filter.1 hS).2, zero_mul]
-      rw [hzero, add_zero]
-      refine Finset.sum_bij (fun S _ => S.val) ?_ ?_ ?_ ?_
-      · intro S _
-        exact mem_filter.2 ⟨mem_univ _, S.property⟩
-      · intro S₁ _ S₂ _ h
-        exact Subtype.ext h
-      · intro S hS
-        exact ⟨⟨S, (mem_filter.1 hS).2⟩, mem_univ _, rfl⟩
-      · intro S _
-        rw [dite_eq_left S.property]
-    · intro _
-      simp only [zero_smul]
-
-private theorem mobius_altSum_lowDegree_eq {R : Type*} [CommRing R] {ι : Type*} [Fintype ι]
-    [DecidableEq ι] {f : (ι → Bool) → R} (c : Finset ι → R)
-    (hc_eq : ∀ x, f x = ∑ S : Finset ι, c S * monomial R S x)
-    (Sstar Y : Finset ι) (hdisj : Disjoint Y Sstar)
-    (hc_above : ∀ U : Finset ι, #Sstar < #U → c U = 0) :
-    ∑ T ∈ Sstar.powerset, (-1 : R) ^ #(Sstar \ T) * f (fun i => decide (i ∈ T ∪ Y)) =
-      c Sstar := by
-  classical
-  let ind : Finset ι → (ι → Bool) := fun A i => decide (i ∈ A)
-  have hmon_ind (U A : Finset ι) : monomial R U (ind A) = if U ⊆ A then 1 else 0 := by
-    rw [monomial_apply]
-    simp only [ind, decide_eq_true_eq, Finset.subset_iff]
-  calc ∑ T ∈ Sstar.powerset, (-1 : R) ^ #(Sstar \ T) * f (ind (T ∪ Y))
-      = ∑ T ∈ Sstar.powerset, ∑ U : Finset ι,
-          (-1 : R) ^ #(Sstar \ T) * (c U * monomial R U (ind (T ∪ Y))) := by
-        refine Finset.sum_congr rfl fun T _ => ?_
-        rw [hc_eq (ind (T ∪ Y)), Finset.mul_sum]
-    _ = ∑ U : Finset ι, c U *
-          ∑ T ∈ Sstar.powerset, (-1 : R) ^ #(Sstar \ T) * monomial R U (ind (T ∪ Y)) := by
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun U _ => ?_
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun T _ => by ring
-    _ = ∑ U : Finset ι, if U = Sstar then c U else 0 := by
-        refine Finset.sum_congr rfl fun U _ => ?_
-        by_cases hU_out : U \ Sstar ⊆ Y
-        · have hinner :
-              ∑ T ∈ Sstar.powerset, (-1 : R) ^ #(Sstar \ T) * monomial R U (ind (T ∪ Y)) =
-                ∑ T ∈ Sstar.powerset with U ∩ Sstar ⊆ T, (-1 : R) ^ #(Sstar \ T) := by
-            rw [Finset.sum_filter]
-            refine Finset.sum_congr rfl fun T hT => ?_
-            have hiff : U ⊆ T ∪ Y ↔ U ∩ Sstar ⊆ T := by
-              constructor
-              · intro hsub i hi
-                rcases mem_union.1 (hsub (mem_inter.1 hi).1) with hiT | hiY
-                · exact hiT
-                · exact absurd (mem_inter.1 hi).2 (Finset.disjoint_left.1 hdisj hiY)
-              · intro hsub i hiU
-                by_cases hiS : i ∈ Sstar
-                · exact mem_union_left Y (hsub (mem_inter.2 ⟨hiU, hiS⟩))
-                · exact mem_union_right T (hU_out (mem_sdiff.2 ⟨hiU, hiS⟩))
-            rw [hmon_ind, mul_ite, mul_one, mul_zero]
-            by_cases hcond : U ∩ Sstar ⊆ T
-            · rw [ite_eq_left (hiff.2 hcond), ite_eq_left hcond]
-            · rw [ite_eq_right (fun h => hcond (hiff.1 h)), ite_eq_right hcond]
-          rw [hinner, sum_powerset_filter_subset_neg_one_pow inter_subset_right]
-          by_cases hUS : U ∩ Sstar = Sstar
-          · have hsub : Sstar ⊆ U := inter_eq_right.1 hUS
-            by_cases heq : U = Sstar
-            · rw [ite_eq_left hUS, ite_eq_left heq, mul_one]
-            · have hlt : #Sstar < #U := Finset.card_lt_card
-                (Finset.ssubset_iff_subset_ne.2 ⟨hsub, fun h => heq h.symm⟩)
-              rw [hc_above U hlt, zero_mul, ite_eq_right heq]
-          · have hneU : U ≠ Sstar := fun h => hUS (by rw [h, inter_self])
-            rw [ite_eq_right hUS, mul_zero, ite_eq_right hneU]
-        · have hinner0 :
-              ∑ T ∈ Sstar.powerset,
-                (-1 : R) ^ #(Sstar \ T) * monomial R U (ind (T ∪ Y)) = 0 := by
-            refine Finset.sum_eq_zero fun T hT => ?_
-            have hnot : ¬ U ⊆ T ∪ Y := fun hsub => hU_out fun i hi => by
-              rcases mem_union.1 (hsub (mem_sdiff.1 hi).1) with hiT | hiY
-              · exact absurd (mem_powerset.1 hT hiT) (mem_sdiff.1 hi).2
-              · exact hiY
-            rw [hmon_ind, ite_eq_right hnot, mul_zero]
-          have hneU : U ≠ Sstar := fun h =>
-            hU_out (by rw [h, Finset.sdiff_self]; exact empty_subset Y)
-          rw [hinner0, mul_zero, ite_eq_right hneU]
-    _ = c Sstar := by simp only [Finset.sum_ite_eq', mem_univ, ↓reduceIte]
-
-/-- **All-ring Boolean Schwartz–Zippel lemma:** over *every* commutative ring `R` (with no field
-or integral-domain hypothesis), any function `f ∈ BitString.lowDegree R ι d` that is nonzero at
-some point of the Boolean cube `ι → Bool` is nonzero on at least `2 ^ (Fintype.card ι - d)`
-points. -/
-theorem card_ne_zero_ge_of_mem_lowDegree {R : Type*} [CommRing R] {ι : Type*} [Fintype ι]
-    [DecidableEq ι] {d : ℕ} {f : (ι → Bool) → R}
-    (hf : f ∈ lowDegree R ι d) (hne : ∃ x, f x ≠ 0) :
-    open Classical in
-    2 ^ (Fintype.card ι - d) ≤ #(univ.filter fun x : ι → Bool => f x ≠ 0) := by
-  classical
-  obtain ⟨c, hc_deg, hc_eq⟩ := exists_coeffs_of_mem_lowDegree hf
-  have hsupp_ne : (univ.filter fun S : Finset ι => c S ≠ 0).Nonempty := by
-    obtain ⟨x, hx⟩ := hne
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty] at hemp
-    apply hx
-    rw [hc_eq x]
-    refine Finset.sum_eq_zero fun S _ => ?_
-    have h0 : c S = 0 := by
-      by_contra hne0
-      have hmem : S ∈ univ.filter fun S : Finset ι => c S ≠ 0 := mem_filter.2 ⟨mem_univ _, hne0⟩
-      rw [hemp] at hmem
-      exact notMem_empty S hmem
-    rw [h0, zero_mul]
-  obtain ⟨Sstar, hSstar_mem, hSstar_max⟩ :=
-    Finset.exists_max_image (univ.filter fun S : Finset ι => c S ≠ 0) Finset.card hsupp_ne
-  have hcSstar : c Sstar ≠ 0 := (mem_filter.1 hSstar_mem).2
-  have hSstar_le_d : #Sstar ≤ d := by
-    by_contra hlt
-    exact hcSstar (hc_deg Sstar (Nat.lt_of_not_ge hlt))
-  have hc_above : ∀ U : Finset ι, #Sstar < #U → c U = 0 := by
-    intro U hlt
-    by_contra hne0
-    have hle := hSstar_max U (mem_filter.2 ⟨mem_univ _, hne0⟩)
-    omega
-  let ind : Finset ι → (ι → Bool) := fun A i => decide (i ∈ A)
-  have hexists_T : ∀ Y ∈ (univ \ Sstar).powerset,
-      ∃ T ∈ Sstar.powerset, f (ind (T ∪ Y)) ≠ 0 := by
-    intro Y hY
-    have hdisj : Disjoint Y Sstar :=
-      Finset.disjoint_of_subset_left (mem_powerset.1 hY) sdiff_disjoint
-    have hmobius := mobius_altSum_lowDegree_eq c hc_eq Sstar Y hdisj hc_above
-    by_contra hall
-    push Not at hall
-    apply hcSstar
-    rw [← hmobius]
-    exact Finset.sum_eq_zero fun T hT => by rw [hall T hT, mul_zero]
-  choose witnessT hwT_mem hwT_ne using hexists_T
-  have hcard_le :
-      #((univ \ Sstar).powerset) ≤ #(univ.filter fun x : ι → Bool => f x ≠ 0) := by
-    refine Finset.card_le_card_of_injOn (fun Y => if h : Y ∈ (univ \ Sstar).powerset
-        then ind (witnessT Y h ∪ Y) else ind ∅) ?_ ?_
-    · intro Y hY
-      have hY' : Y ∈ (univ \ Sstar).powerset := hY
-      simp only [Finset.coe_filter, Set.mem_ofPred_eq, mem_univ, true_and, dite_eq_left hY']
-      exact hwT_ne Y hY'
-    · intro Y₁ hY₁ Y₂ hY₂ heq
-      have hY₁' : Y₁ ∈ (univ \ Sstar).powerset := hY₁
-      have hY₂' : Y₂ ∈ (univ \ Sstar).powerset := hY₂
-      simp only [dite_eq_left hY₁', dite_eq_left hY₂'] at heq
-      have hT₁ : witnessT Y₁ hY₁' ⊆ Sstar := mem_powerset.1 (hwT_mem Y₁ hY₁')
-      have hT₂ : witnessT Y₂ hY₂' ⊆ Sstar := mem_powerset.1 (hwT_mem Y₂ hY₂')
-      have hdisj₁ : Disjoint Y₁ Sstar :=
-        Finset.disjoint_of_subset_left (mem_powerset.1 hY₁') sdiff_disjoint
-      have hdisj₂ : Disjoint Y₂ Sstar :=
-        Finset.disjoint_of_subset_left (mem_powerset.1 hY₂') sdiff_disjoint
-      ext i
-      have hi_eq := congrFun heq i
-      simp only [ind, decide_eq_decide, mem_union] at hi_eq
-      constructor
-      · intro hi₁
-        rcases hi_eq.1 (Or.inr hi₁) with hiT₂ | hi₂
-        · exact absurd (hT₂ hiT₂) (Finset.disjoint_left.1 hdisj₁ hi₁)
-        · exact hi₂
-      · intro hi₂
-        rcases hi_eq.2 (Or.inr hi₂) with hiT₁ | hi₁
-        · exact absurd (hT₁ hiT₁) (Finset.disjoint_left.1 hdisj₂ hi₂)
-        · exact hi₁
-  have hpow : #((univ \ Sstar).powerset) = 2 ^ (Fintype.card ι - #Sstar) := by
-    rw [Finset.card_powerset, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
-  have hmono : 2 ^ (Fintype.card ι - d) ≤ 2 ^ (Fintype.card ι - #Sstar) :=
-    Nat.pow_le_pow_right (by norm_num) (Nat.sub_le_sub_left hSstar_le_d _)
-  exact hmono.trans (hpow ▸ hcard_le)
+/-! ### 2. Restriction degree bounds and subset degree-shrinkage combinatorics -/
 
 /-- A univariate affine function of a single bit coordinate lies in `BitString.lowDegree R τ 1`,
 and any nonnegative power of it remains in `BitString.lowDegree R τ 1`. -/
@@ -585,32 +351,6 @@ private theorem choose_sub_mul_pow_le (m k : ℕ) : ∀ r : ℕ, r ≤ k → k �
         _ = (m - r) * (k ^ (r + 1) * Nat.choose m k) := by rw [pow_succ]; ring
     exact Nat.le_of_mul_le_mul_left hmul hmr_pos
 
-/-- Counting `k`-subsets containing a fixed `r`-subset `T ⊆ Fin m`. -/
-private theorem card_powersetCard_filter_subset {m k : ℕ} (T : Finset (Fin m)) (hTk : #T ≤ k) :
-    #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => T ⊆ A) =
-      Nat.choose (m - #T) (k - #T) := by
-  have hbij :
-      #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => T ⊆ A) =
-        #((univ \ T).powersetCard (k - #T)) := by
-    refine Finset.card_bij (fun A _ => A \ T) ?_ ?_ ?_
-    · intro A hA
-      simp only [mem_filter, mem_powersetCard] at hA ⊢
-      refine ⟨sdiff_subset_sdiff hA.1.1 Subset.rfl, ?_⟩
-      rw [Finset.card_sdiff_of_subset hA.2, hA.1.2]
-    · intro A₁ hA₁ A₂ hA₂ heq
-      simp only [mem_filter] at hA₁ hA₂
-      rw [← Finset.sdiff_union_of_subset hA₁.2, ← Finset.sdiff_union_of_subset hA₂.2, heq]
-    · intro B hB
-      rw [mem_powersetCard] at hB
-      have hdisj : Disjoint B T := Finset.disjoint_of_subset_left hB.1 sdiff_disjoint
-      refine ⟨B ∪ T, ?_, Finset.union_sdiff_cancel_right hdisj⟩
-      simp only [mem_filter, mem_powersetCard]
-      refine ⟨⟨subset_univ _, ?_⟩, subset_union_right⟩
-      rw [Finset.card_union_of_disjoint hdisj, hB.2]
-      omega
-  rw [hbij, Finset.card_powersetCard, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-    Fintype.card_fin]
-
 /-- Uniform `k`-subset intersection bound: the number of `k`-subsets `A ⊆ Fin m` meeting `V` in at
 least `r` elements satisfies
 `#{A | r ≤ #(V ∩ A)} * m ^ r ≤ Nat.choose (#V) r * k ^ r * Nat.choose m k`. -/
@@ -640,7 +380,8 @@ private theorem card_powersetCard_inter_ge_le {m k r : ℕ} (V : Finset (Fin m))
         = ∑ _T ∈ V.powersetCard r, Nat.choose (m - r) (k - r) := by
           refine Finset.sum_congr rfl fun T hT => ?_
           have hcard : #T = r := (mem_powersetCard.1 hT).2
-          rw [card_powersetCard_filter_subset T (hcard.le.trans hrk), hcard]
+          rw [Finset.card_powersetCard_filter_subset (subset_univ T) (hcard.le.trans hrk),
+            Finset.card_univ, Fintype.card_fin, hcard]
       _ = Nat.choose (#V) r * Nat.choose (m - r) (k - r) := by
           rw [Finset.sum_const, Finset.card_powersetCard, smul_eq_mul]
   calc #((univ : Finset (Fin m)).powersetCard k |>.filter fun A => r ≤ #(V ∩ A)) * m ^ r
@@ -664,7 +405,8 @@ private theorem card_powersetCard_subset_le {m k r : ℕ} (V : Finset (Fin m))
     Finset.card_le_card fun A hA => by
       simp only [mem_filter] at hA ⊢
       exact ⟨hA.1, hTV.trans hA.2⟩
-  rw [card_powersetCard_filter_subset T (hTcard.le.trans hrk), hTcard] at hle
+  rw [Finset.card_powersetCard_filter_subset (subset_univ T) (hTcard.le.trans hrk),
+    Finset.card_univ, Fintype.card_fin, hTcard] at hle
   exact (Nat.mul_le_mul_right _ hle).trans (choose_sub_mul_pow_le m k r hrk hkm)
 
 /-- Elementary Stirling-free upper bound `(Nat.choose D r : ℝ) * r ^ r ≤ (3 * D) ^ r`. -/
@@ -1092,12 +834,12 @@ theorem andBool_degree_error_lb {R : Type*} [CommRing R] {a b : R} (hab : a ≠ 
   simpa only [Nat.cast_zero, mul_zero, zero_mul, add_zero] using h
 
 /-- **Alman–Chattopadhyay–Williams (ITCS 2025, Theorems 3 & 16):** for every commutative ring `R`,
-every distinct basis `a ≠ b : R`, and all `d ≥ 1` and `e > 0`, there exists `c ≥ 1` such that for
+every distinct basis `a ≠ b : R`, and all `d > 0` and `e > 0`, there exists `c ≥ 1` such that for
 all sufficiently large `m`, `andBool m` has no `R`-probabilistic polynomial (with `a` = false,
 `b` = true) simultaneously achieving sparsity `≤ 2 ^ (d * m / c)`, degree `≤ m / c`, and error
 `≤ 2 ^ (-e * m / c)`. -/
 theorem not_exists_probPoly_andBool {R : Type*} [CommRing R] {a b : R} (hab : a ≠ b)
-    {d e : ℝ} (hd : 1 ≤ d) (he : 0 < e) :
+    {d e : ℝ} (hd : 0 < d) (he : 0 < e) :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
       ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly R (Fin m)),
         (S : ℝ) ≤ (2 : ℝ) ^ (d * (m : ℝ) / c) →
@@ -1106,7 +848,7 @@ theorem not_exists_probPoly_andBool {R : Type*} [CommRing R] {a b : R} (hab : a 
         P.SparsityLe S →
         P.DegreeLe D →
         ¬ P.ComputesWithError a b (andBool m) ε := by
-  have hd_pos : 0 < d := by linarith
+  have hd_pos : 0 < d := hd
   let K : ℝ := (18 / e) * (2 : ℝ) ^ (3 * d / e)
   have hK_pos : 0 < K := by positivity
   let p : ℝ := min (1 / 2) K⁻¹
@@ -1419,19 +1161,19 @@ private theorem term1_exp_le_quarter_of_rMin {R : Type*} [CommRing R] {σ : Type
     hr_upper h2r (hε_bd.trans (div_le_div_of_nonneg_right (le_max_right _ _) (by positivity)))⟩
 
 /-- **Alman–Chattopadhyay–Williams (ITCS 2025, Theorem 4):** for every commutative ring `R`,
-every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, and all `d ≥ 1`, `e > 0`, there exists `c ≥ 1` such
+every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, and all `d > 0`, `e > 0`, there exists `c ≥ 1` such
 that for all sufficiently large `n`, `disjBool n` (with `0` = false, `b` = true) has no
 `R`-probabilistic polynomial (of arbitrary degree) simultaneously achieving sparsity
 `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)`. -/
 theorem not_exists_probPoly_disjBool {R : Type*} [CommRing R] {b : R} (hb : b ≠ 0)
-    (f : ℝ → ℝ) {d e : ℝ} (hd : 1 ≤ d) (he : 0 < e) :
+    (f : ℝ → ℝ) {d e : ℝ} (hd : 0 < d) (he : 0 < e) :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀,
       ∀ {S : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n)),
         (S : ℝ) ≤ f c * (2 : ℝ) ^ (d * (n : ℝ) / c) →
         ε ≤ f c / (2 : ℝ) ^ (e * (n : ℝ) / c) →
         P.SparsityLe S →
         ¬ P.ComputesWithError 0 b (disjBool n) ε := by
-  have hd_pos : 0 < d := by linarith
+  have hd_pos : 0 < d := hd
   let p : ℝ := min (1 / 2) ((2 : ℝ) ^ (-(3 * d / e + 1)))
   have hp_pos : 0 < p := lt_min (by norm_num) (by positivity)
   have hp_half : p ≤ 1 / 2 := min_le_left _ _
@@ -1947,19 +1689,19 @@ private theorem compBool_heavy_term_le {S n k D rMin : ℕ} {d e c F : ℝ}
     _ = 1 / 8 := by field_simp [show F ≠ 0 by linarith]
 
 /-- **Alman–Chattopadhyay–Williams ([AlmanChattopadhyayWilliams2025], Theorem 5):** for every
-commutative ring `R`, every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, and all `d ≥ 1`, `e > 0`,
+commutative ring `R`, every `b ≠ 0 : R`, every function `f : ℝ → ℝ`, and all `d > 0`, `e > 0`,
 there exists `c ≥ 1` such that for all sufficiently large `n`, `compBool n` (with `0` = false,
 `b` = true) has no `R`-probabilistic polynomial (of arbitrary degree) simultaneously achieving
 sparsity `≤ f c * 2 ^ (d * n / c)` and error `≤ f c / 2 ^ (e * n / c)`. -/
 theorem not_exists_probPoly_compBool {R : Type*} [CommRing R] {b : R} (hb : b ≠ 0)
-    (f : ℝ → ℝ) {d e : ℝ} (hd : 1 ≤ d) (he : 0 < e) :
+    (f : ℝ → ℝ) {d e : ℝ} (hd : 0 < d) (he : 0 < e) :
     ∃ c : ℝ, 1 ≤ c ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀,
       ∀ {S : ℕ} {ε : ℝ} (P : ProbPoly R (Fin n ⊕ Fin n)),
         (S : ℝ) ≤ f c * (2 : ℝ) ^ (d * (n : ℝ) / c) →
         ε ≤ f c / (2 : ℝ) ^ (e * (n : ℝ) / c) →
         P.SparsityLe S →
         ¬ P.ComputesWithError 0 b (compBool n) ε := by
-  have hd_pos : 0 < d := by linarith
+  have hd_pos : 0 < d := hd
   let c : ℝ := max 1 (max (e + 3 * d) (18 * (e + 3 * d) * (2 : ℝ) ^ (3 * d / e)))
   have hc1 : 1 ≤ c := le_max_left _ _
   have hc_pos : 0 < c := by linarith
@@ -2277,9 +2019,12 @@ theorem exists_probPoly_compBool_pmOne {R : Type*} [CommRing R] (h2 : IsUnit (2 
       P.ComputesWithError (-1) 1 (compBool n) ((2 ^ k : ℝ)⁻¹) := by
   classical
   obtain ⟨u2, hu2⟩ := h2
-  let P : ProbPoly R (Fin n ⊕ Fin n) :=
+  let P : ProbPoly.{_, 0, 0} R (Fin n ⊕ Fin n) :=
     ProbPoly.uniform (Fin k → Finset (Fin n)) (compPmOnePoly u2)
-  refine ⟨P, fun T _ => support_card_compPmOnePoly_le u2 T, fun z => ?_⟩
+  refine ⟨P.ulift, fun T _ => support_card_compPmOnePoly_le u2 T.down, fun z => ?_⟩
+  have hlift : P.ulift.errorProb (-1) 1 (compBool n) z = P.errorProb (-1) 1 (compBool n) z :=
+    Fintype.sum_equiv Equiv.ulift _ _ fun _ => rfl
+  rw [hlift]
   let g (i : Fin n) : R := encodeBit (-1) 1 (z (.inl i)) * encodeBit (-1) 1 (z (.inr i))
   let q (S : Finset (Fin n)) : R := (-1 : R) ^ #S * ∏ i ∈ S, g i
   by_cases hcomp : compBool n z = true
@@ -2705,12 +2450,13 @@ private theorem approxPoly_sum_bound {R : Type*} [CommRing R] [DecidableEq R]
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
           Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]; ring
 
+open Classical in
 /-- **Razborov–Smolensky sparsity-to-degree compression over every prime-characteristic ring `R`:**
 given any `ε`-error, sparsity-`≤ S` probabilistic polynomial over `R` (`CharP R p`, `p` prime)
 computing `f : BitString n → Bool` in the `{0, 1}` basis, for every `ℓ : ℕ` there exists a
 deterministic polynomial `Q ∈ BitString.lowDegree R (Fin n) (ℓ * (p - 1))` disagreeing with `f`
 on at most `(ε + S / 2 ^ ℓ) * 2 ^ n` inputs. -/
-theorem exists_lowDegree_approx_of_probPoly_sparsity {R : Type*} [CommRing R] [DecidableEq R]
+theorem exists_lowDegree_approx_of_probPoly_sparsity {R : Type*} [CommRing R]
     {p : ℕ} [Fact p.Prime] [CharP R p] {n S ℓ : ℕ} {ε : ℝ} {f : BitString n → Bool}
     (P : ProbPoly R (Fin n)) (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 1 f ε) :
@@ -2718,7 +2464,6 @@ theorem exists_lowDegree_approx_of_probPoly_sparsity {R : Type*} [CommRing R] [D
       Q ∈ lowDegree R (Fin n) (ℓ * (p - 1)) ∧
       (#(univ.filter fun x : BitString n => Q x ≠ bitVal R (f x)) : ℝ) / (2 : ℝ) ^ n ≤
         ε + (S : ℝ) / (2 : ℝ) ^ ℓ := by
-  classical
   let Q (ω : P.Seed) (T : Fin ℓ → Finset (Fin n)) (x : BitString n) : R :=
     ∑ α ∈ (P.poly ω).support, (P.poly ω).coeff α * approxMonomial p T α.support x
   have hQ_mem (ω : P.Seed) (T : Fin ℓ → Finset (Fin n)) :
@@ -2767,12 +2512,13 @@ theorem exists_lowDegree_approx_of_probPoly_sparsity {R : Type*} [CommRing R] [D
   rw [div_le_iff₀ (by positivity)]
   simpa only [totalErr, mul_comm] using hle
 
+open Classical in
 /-- **Generic degree-to-sparsity lower bound (`Ω(2 ^ d)`):** over any prime-characteristic ring `R`
 (`CharP R p`, `p` prime), if every degree-`≤ ℓ * (p - 1)` polynomial agrees with `f` on at most
 a `γ`-fraction of inputs, then every `ε`-error `{0, 1}`-basis probabilistic polynomial for `f` of
 sparsity `≤ S` satisfies `(1 - γ - ε) * 2 ^ ℓ ≤ S`. Over `ZMod 2`, `p - 1 = 1`, yielding
 `S ≥ (1 - γ - ε) * 2 ^ ℓ = Ω(2 ^ ℓ)`. -/
-theorem sparsity_ge_of_lowDegree_inapprox {R : Type*} [CommRing R] [DecidableEq R]
+theorem sparsity_ge_of_lowDegree_inapprox {R : Type*} [CommRing R]
     {p : ℕ} [Fact p.Prime] [CharP R p] {n S ℓ : ℕ} {ε γ : ℝ} {f : BitString n → Bool}
     (P : ProbPoly R (Fin n)) (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 1 f ε)
@@ -2818,39 +2564,62 @@ theorem majority_probPoly_sparsity_tradeoff {F : Type*} [Field F]
   linarith
 
 /-- **Unconditional `2 ^ Ω(√n / p)` probabilistic sparsity lower bound for `majority n` over every
-field `F` of prime characteristic `p` (including `p = 2`):** for every `n ≥ 63`, every `1 / 4`-error
+field `F` of prime characteristic `p` (including `p = 2`):** for every `n : ℕ`, every `1 / 4`-error
 `{0, 1}`-basis probabilistic polynomial for `majority n` over `F` (of arbitrary degree) has sparsity
 `S` satisfying `2 ^ ((Nat.sqrt (n + 1) / 8 - 1) / (p - 1)) ≤ 8 * S`. -/
 theorem majority_probPoly_sparsity_exp_lb {F : Type*} [Field F]
     {p : ℕ} [Fact p.Prime] [CharP F p] {n S : ℕ} {ε : ℝ}
-    (hn : 63 ≤ n) (hε : ε ≤ 1 / 4)
+    (hε : ε ≤ 1 / 4)
     (P : ProbPoly F (Fin n)) (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 1 (majority n) ε) :
     2 ^ ((Nat.sqrt (n + 1) / 8 - 1) / (p - 1)) ≤ 8 * S := by
   classical
-  have hp_pos : 0 < p - 1 := Nat.sub_pos_of_lt (Fact.out : p.Prime).one_lt
-  set ℓ : ℕ := (Nat.sqrt (n + 1) / 8 - 1) / (p - 1)
-  have htrade := majority_probPoly_sparsity_tradeoff (p := p) (ℓ := ℓ) P hS herr
-  have hsq_ge8 : 8 ≤ Nat.sqrt (n + 1) := by
-    rw [Nat.le_sqrt]
-    omega
-  have hmul_le : ℓ * (p - 1) + 1 ≤ Nat.sqrt (n + 1) / 8 := by
-    have h1 : ℓ * (p - 1) ≤ Nat.sqrt (n + 1) / 8 - 1 := Nat.div_mul_le_self _ _
-    omega
-  have hsqrt_le : (Nat.sqrt (n + 1) : ℝ) ≤ Real.sqrt ((n : ℝ) + 1) := by
-    rw [Real.le_sqrt (Nat.cast_nonneg _) (by positivity), sq]
-    exact_mod_cast Nat.sqrt_le (n + 1)
-  have hfrac_le : ((ℓ * (p - 1) + 1 : ℕ) : ℝ) / Real.sqrt ((n : ℝ) + 1) ≤ 1 / 8 := by
-    have hsqrt_pos : (0 : ℝ) < Real.sqrt ((n : ℝ) + 1) := Real.sqrt_pos.2 (by positivity)
-    rw [div_le_iff₀ hsqrt_pos]
-    have hnat8 : 8 * (ℓ * (p - 1) + 1) ≤ Nat.sqrt (n + 1) := by
-      calc 8 * (ℓ * (p - 1) + 1) ≤ 8 * (Nat.sqrt (n + 1) / 8) := Nat.mul_le_mul_left 8 hmul_le
-        _ ≤ Nat.sqrt (n + 1) := Nat.mul_div_le _ _
-    cast_linarith [hnat8, hsqrt_le]
-  have hS_real : (2 : ℝ) ^ ℓ ≤ 8 * (S : ℝ) := by
-    have h1 : (1 / 8 : ℝ) ≤ (S : ℝ) / (2 : ℝ) ^ ℓ := by linarith
-    have h2 := (le_div_iff₀ (show (0 : ℝ) < (2 : ℝ) ^ ℓ by positivity)).1 h1
-    linarith
-  exact_mod_cast hS_real
+  by_cases hn : 63 ≤ n
+  · have hp_pos : 0 < p - 1 := Nat.sub_pos_of_lt (Fact.out : p.Prime).one_lt
+    set ℓ : ℕ := (Nat.sqrt (n + 1) / 8 - 1) / (p - 1)
+    have htrade := majority_probPoly_sparsity_tradeoff (p := p) (ℓ := ℓ) P hS herr
+    have hsq_ge8 : 8 ≤ Nat.sqrt (n + 1) := by
+      rw [Nat.le_sqrt]
+      omega
+    have hmul_le : ℓ * (p - 1) + 1 ≤ Nat.sqrt (n + 1) / 8 := by
+      have h1 : ℓ * (p - 1) ≤ Nat.sqrt (n + 1) / 8 - 1 := Nat.div_mul_le_self _ _
+      omega
+    have hsqrt_le : (Nat.sqrt (n + 1) : ℝ) ≤ Real.sqrt ((n : ℝ) + 1) := by
+      rw [Real.le_sqrt (Nat.cast_nonneg _) (by positivity), sq]
+      exact_mod_cast Nat.sqrt_le (n + 1)
+    have hfrac_le : ((ℓ * (p - 1) + 1 : ℕ) : ℝ) / Real.sqrt ((n : ℝ) + 1) ≤ 1 / 8 := by
+      have hsqrt_pos : (0 : ℝ) < Real.sqrt ((n : ℝ) + 1) := Real.sqrt_pos.2 (by positivity)
+      rw [div_le_iff₀ hsqrt_pos]
+      have hnat8 : 8 * (ℓ * (p - 1) + 1) ≤ Nat.sqrt (n + 1) := by
+        calc 8 * (ℓ * (p - 1) + 1) ≤ 8 * (Nat.sqrt (n + 1) / 8) := Nat.mul_le_mul_left 8 hmul_le
+          _ ≤ Nat.sqrt (n + 1) := Nat.mul_div_le _ _
+      cast_linarith [hnat8, hsqrt_le]
+    have hS_real : (2 : ℝ) ^ ℓ ≤ 8 * (S : ℝ) := by
+      have h1 : (1 / 8 : ℝ) ≤ (S : ℝ) / (2 : ℝ) ^ ℓ := by linarith
+      have h2 := (le_div_iff₀ (show (0 : ℝ) < (2 : ℝ) ^ ℓ by positivity)).1 h1
+      linarith
+    exact_mod_cast hS_real
+  · have hsq_lt : Nat.sqrt (n + 1) < 8 := Nat.sqrt_lt.2 (by omega)
+    have hexp0 : (Nat.sqrt (n + 1) / 8 - 1) / (p - 1) = 0 := by
+      have hdiv0 : Nat.sqrt (n + 1) / 8 = 0 := Nat.div_eq_of_lt hsq_lt
+      rw [hdiv0, Nat.zero_sub, Nat.zero_div]
+    rw [hexp0, pow_zero]
+    rcases Nat.eq_zero_or_pos S with rfl | hSpos
+    · exfalso
+      have hmaj : majority n (fun _ => true) = true := by
+        simp only [majority, threshold, BitString.weight, decide_eq_true_eq, Finset.filter_true,
+          Finset.card_univ, Fintype.card_fin]
+        omega
+      have herr1 : P.errorProb 0 1 (majority n) (fun _ => true) = 1 := by
+        rw [ProbPoly.errorProb, hmaj, encodeBit_true, ← P.sum_weight_eq_one]
+        refine Finset.sum_congr rfl fun ω _ => ?_
+        by_cases hw : P.weight ω = 0
+        · split_ifs <;> simp [hw]
+        · have hsupp : (P.poly ω).support = ∅ :=
+            Finset.card_eq_zero.1 (Nat.eq_zero_of_le_zero (hS ω hw))
+          have hp0 : P.poly ω = 0 := MvPolynomial.support_eq_empty.1 hsupp
+          rw [hp0, map_zero, ite_eq_right zero_ne_one]
+      linarith [herr (fun _ => true)]
+    · omega
 
 end Cslib.Circuits.Boolean.ProbabilisticPoly

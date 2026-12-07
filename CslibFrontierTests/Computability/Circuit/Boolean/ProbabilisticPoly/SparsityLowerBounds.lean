@@ -21,18 +21,16 @@ import Mathlib.Tactic.NormNum
 
 Checks concrete non-vacuity and boundary witnesses for all main results in
 `CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds`:
-1. All-ring Boolean Schwartz–Zippel over a non-domain ring with zero divisors (`ZMod 6`, where
-   `2 * 3 = 0`): a concrete degree-`1` function on `3` bits attains the exact `2 ^ (3 - 1) = 4`
-   minimum support size.
+1. All-ring Boolean Schwartz–Zippel (`BitString.card_ne_zero_ge_of_mem_lowDegree`) over a non-domain
+   ring with zero divisors (`ZMod 6`, where `2 * 3 = 0`): a concrete degree-`1` function on `3` bits
+   attains the exact `2 ^ (3 - 1) = 4` minimum support size.
 2. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`) and
-   non-vacuous application of `andBool_sparsity_degree_error_tradeoff` & `andBool_degree_error_lb`
-   over `ZMod 6` (arbitrary basis `{1, 4}` with zero-divisor gap `4 - 1 = 3`).
-3. Non-vacuous boundary witness for `not_exists_probPoly_disjBool` and
-   `not_exists_probPoly_compBool` over `ZMod 4` with nilpotent true-value `b = 2` (`2 ^ 2 = 0`).
-4. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
+   non-vacuous application of `andBool_degree_error_lb` over `ZMod 6` (arbitrary basis `{1, 4}`
+   with zero-divisor gap `4 - 1 = 3`).
+3. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
    and its integer obstruction (`compBool_two_int_pmOne_error_ge_quarter` over `ℤ`).
-5. Concrete instantiation of `majority_probPoly_sparsity_exp_lb` over `ZMod 2` (`n = 255`) and
-   `ZMod 3` (`n = 1023`).
+4. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
+   (`n = 4095`, `16 ≤ S`) and `ZMod 3` (`n = 16383`, `16 ≤ S`).
 -/
 
 namespace CslibFrontierTests.ProbabilisticPolySparsityLowerBounds
@@ -109,41 +107,6 @@ example {ε : ℝ} (P : ProbPoly (ZMod 6) (Fin 3))
   norm_num at h
   linarith
 
-/-- Concrete non-vacuity check of Theorem 3 / 16 (`not_exists_probPoly_andBool`) over `ZMod 6` with
-basis `{1, 4}`. -/
-example :
-    ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
-      ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 6) (Fin m)),
-        (S : ℝ) ≤ (2 : ℝ) ^ (2 * (m : ℝ) / c) →
-        (D : ℝ) ≤ (m : ℝ) / c →
-        ε ≤ (2 : ℝ) ^ (-(1 * (m : ℝ) / c)) →
-        P.SparsityLe S →
-        P.DegreeLe D →
-        ¬ P.ComputesWithError (1 : ZMod 6) 4 (andBool m) ε :=
-  not_exists_probPoly_andBool (show (1 : ZMod 6) ≠ 4 by decide) (by norm_num) (by norm_num)
-
-/-- Concrete non-vacuity check of Theorem 4 (`not_exists_probPoly_disjBool`) and Theorem 5
-(`not_exists_probPoly_compBool`) over `ZMod 4` with nilpotent true-value `b = 2` (`2 ^ 2 = 0`). -/
-example :
-    ∃ c : ℝ, 1 ≤ c ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀,
-      ∀ {S : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 4) (Fin n ⊕ Fin n)),
-        (S : ℝ) ≤ (c + 1) * (2 : ℝ) ^ (1 * (n : ℝ) / c) →
-        ε ≤ (c + 1) / (2 : ℝ) ^ (1 * (n : ℝ) / c) →
-        P.SparsityLe S →
-        ¬ P.ComputesWithError (0 : ZMod 4) 2 (disjBool n) ε :=
-  not_exists_probPoly_disjBool (show (2 : ZMod 4) ≠ 0 by decide) (fun c => c + 1)
-    (by norm_num) (by norm_num)
-
-example :
-    ∃ c : ℝ, 1 ≤ c ∧ ∃ n₀ : ℕ, ∀ n ≥ n₀,
-      ∀ {S : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 4) (Fin n ⊕ Fin n)),
-        (S : ℝ) ≤ (c + 1) * (2 : ℝ) ^ (1 * (n : ℝ) / c) →
-        ε ≤ (c + 1) / (2 : ℝ) ^ (1 * (n : ℝ) / c) →
-        P.SparsityLe S →
-        ¬ P.ComputesWithError (0 : ZMod 4) 2 (compBool n) ε :=
-  not_exists_probPoly_compBool (show (2 : ZMod 4) ≠ 0 by decide) (fun c => c + 1)
-    (by norm_num) (by norm_num)
-
 /-- Concrete non-vacuity check of Theorem 7 (`exists_probPoly_compBool_pmOne`) over `ℚ` and
 `ZMod 3`, yielding sparsity `≤ 8` and error `≤ 1 / 8` for `compBool 5`. -/
 example :
@@ -168,34 +131,23 @@ example (P : ProbPoly ℤ (Fin 2 ⊕ Fin 2)) :
   have hge := compBool_two_int_pmOne_error_ge_quarter P h
   linarith
 
-/-- Concrete non-vacuity check of `majority_probPoly_sparsity_exp_lb` over `ZMod 2` (`n = 255`
-gives `Nat.sqrt 256 / 8 - 1 = 1`, hence `2 ≤ 8 * S`) and over `ZMod 3` (`n = 1023` gives
-`Nat.sqrt 1024 / 8 - 1 = 3`, `(3 / 2) = 1`, hence `2 ≤ 8 * S`). -/
-example {S : ℕ} (P : ProbPoly (ZMod 2) (Fin 255)) (hS : P.SparsityLe S)
-    (herr : P.ComputesWithError 0 1 (majority 255) (1 / 4)) :
-    2 ≤ 8 * S := by
-  have h := majority_probPoly_sparsity_exp_lb (p := 2) (by decide) (le_refl _) P hS herr
-  have hsq : Nat.sqrt (255 + 1) = 16 := by
-    rw [show 255 + 1 = 16 * 16 by norm_num, Nat.sqrt_eq]
+/-- Super-constant lower bound witness (`n = 16383`, `ZMod 3`): `Nat.sqrt 16384 = 128`,
+`((128 / 8 - 1) / 2) = 7`, hence `128 ≤ 8 * S`, i.e., `16 ≤ S`. -/
+example {S : ℕ} (P : ProbPoly (ZMod 3) (Fin 16383)) (hS : P.SparsityLe S)
+    (herr : P.ComputesWithError 0 1 (majority 16383) (1 / 4)) :
+    16 ≤ S := by
+  have h := majority_probPoly_sparsity_exp_lb (p := 3) (le_refl _) P hS herr
+  have hsq : Nat.sqrt (16383 + 1) = 128 := by
+    rw [show 16383 + 1 = 128 * 128 by norm_num, Nat.sqrt_eq]
   rw [hsq] at h
   norm_num at h
-  exact h
-
-example {S : ℕ} (P : ProbPoly (ZMod 3) (Fin 1023)) (hS : P.SparsityLe S)
-    (herr : P.ComputesWithError 0 1 (majority 1023) (1 / 4)) :
-    2 ≤ 8 * S := by
-  have h := majority_probPoly_sparsity_exp_lb (p := 3) (by decide) (le_refl _) P hS herr
-  have hsq : Nat.sqrt (1023 + 1) = 32 := by
-    rw [show 1023 + 1 = 32 * 32 by norm_num, Nat.sqrt_eq]
-  rw [hsq] at h
-  norm_num at h
-  exact h
+  omega
 
 /-- Super-constant lower bound witness (`n = 4095`, `ZMod 2`): `128 ≤ 8 * S`, i.e., `16 ≤ S`. -/
 example {S : ℕ} (P : ProbPoly (ZMod 2) (Fin 4095)) (hS : P.SparsityLe S)
     (herr : P.ComputesWithError 0 1 (majority 4095) (1 / 4)) :
     16 ≤ S := by
-  have h := majority_probPoly_sparsity_exp_lb (p := 2) (by decide) (le_refl _) P hS herr
+  have h := majority_probPoly_sparsity_exp_lb (p := 2) (le_refl _) P hS herr
   have hsq : Nat.sqrt (4095 + 1) = 64 := by
     rw [show 4095 + 1 = 64 * 64 by norm_num, Nat.sqrt_eq]
   rw [hsq] at h
