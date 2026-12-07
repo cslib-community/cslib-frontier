@@ -3600,6 +3600,7 @@ public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
+public import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 public import CslibFrontier.Computability.PCP.PoweringBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Cursor
 public import CslibFrontier.GameTheory.Strategic.IrrationalNash

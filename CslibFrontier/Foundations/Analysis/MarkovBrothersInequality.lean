@@ -47,8 +47,10 @@ A real polynomial `p` of degree at most `n` with `|p| ≤ M` on `[-1, 1]` has `|
 
 Schur's inequality applied to `p'` with Bernstein's bound gives Markov's.
 
-Rescaled to an interval `[a, b]`, Markov's inequality reads `(b - a) |p'| ≤ 2 n² M`
-(`Polynomial.sub_mul_abs_eval_derivative_le`). A polynomial of degree at most `d` whose values at
+Rescaled to an interval `[a, b]`, Bernstein's inequality reads
+`√((x - a) (b - x)) |p'(x)| ≤ n M` (`Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`) and Markov's
+inequality reads `(b - a) |p'| ≤ 2 n² M` (`Polynomial.sub_mul_abs_eval_derivative_le`). A
+polynomial of degree at most `d` whose values at
 the integers `0, …, N` lie in `[b₁, b₂]` therefore has `(N - d²) |q'| ≤ d² (b₂ - b₁)` on `[0, N]`
 (`Polynomial.sub_mul_abs_eval_derivative_le_of_forall_nat`): every point of `[0, N]` is within
 `1/2` of an integer, so the largest value `c` of `|q'|` on `[0, N]` keeps `q` within `c / 2` of
@@ -62,8 +64,10 @@ lemma behind the degree bounds of Nisan and Szegedy [NisanSzegedy1994]
 
 * `Polynomial.abs_eval_le_mul_of_sqrt_mul_abs_eval_le`: Schur's inequality.
 * `Polynomial.sqrt_mul_abs_eval_derivative_le`: Bernstein's inequality.
+* `Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`: Bernstein's inequality on an interval `[a, b]`.
 * `Polynomial.abs_eval_derivative_le_sq_mul`: **the Markov brothers' inequality**, `|p'| ≤ n² M`.
 * `Polynomial.sub_mul_abs_eval_derivative_le`: Markov's inequality on an interval `[a, b]`.
+* `Polynomial.exists_max_abs_eval_Icc`: attainment of the maximum of `|p|` on `[a, b]`.
 * `Polynomial.sub_mul_abs_eval_derivative_le_of_forall_nat`,
   `Polynomial.sub_mul_abs_eval_le_of_forall_nat`: polynomials bounded at the integers of `[0, N]`.
 * `Polynomial.mul_le_sq_mul_of_le_abs_eval_derivative`: the Nisan–Szegedy lemma: if moreover
@@ -323,29 +327,67 @@ theorem abs_eval_derivative_le_sq_mul {n : ℕ} {p : ℝ[X]} (hp : p.natDegree �
     ((natDegree_derivative_le p).trans_lt (by omega))
     (fun y hy => sqrt_mul_abs_eval_derivative_le hp hM hy) hx
 
+/-- Affine rescaling of `p` from `[a, b]` (`a < b`) to `[-1, 1]`, preserving degree and the uniform
+bound `M` while scaling `p'` by `(b - a) / 2` and mapping `1 - t²` to
+`(x - a) (b - x) / ((b - a) / 2)²`. -/
+private theorem exists_rescale_Icc {n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ n) {a b M : ℝ}
+    (hab : a < b) (hM : ∀ y ∈ Icc a b, |p.eval y| ≤ M) {x : ℝ} (hx : x ∈ Icc a b) :
+    ∃ (q : ℝ[X]) (t : ℝ), q.natDegree ≤ n ∧ (∀ s ∈ Icc (-1 : ℝ) 1, |q.eval s| ≤ M) ∧
+      t ∈ Icc (-1 : ℝ) 1 ∧
+      |(derivative q).eval t| = (b - a) / 2 * |(derivative p).eval x| ∧
+      1 - t ^ 2 = (x - a) * (b - x) / ((b - a) / 2) ^ 2 := by
+  set L : ℝ[X] := C ((b - a) / 2) * X + C ((a + b) / 2)
+  have hL (s : ℝ) : L.eval s = (b - a) / 2 * s + (a + b) / 2 := by simp [L]
+  have hba : 0 < b - a := sub_pos.2 hab
+  set t := (2 * x - a - b) / (b - a)
+  have hLt : L.eval t = x := by
+    simp only [hL, t]
+    field_simp
+    ring
+  refine ⟨p.comp L, t,
+    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ natDegree_linear_le)).trans (by omega),
+    fun s ⟨hs₁, hs₂⟩ => by simpa only [eval_comp, hL] using hM _ ⟨by nlinarith, by nlinarith⟩,
+    ⟨(le_div_iff₀ hba).2 (by linarith [hx.1]), (div_le_iff₀ hba).2 (by linarith [hx.2])⟩, ?_, ?_⟩
+  · have hL' : (derivative L).eval t = (b - a) / 2 := by simp [L]
+    rw [derivative_comp, eval_mul, eval_comp, hLt, hL', abs_mul, abs_of_pos (by positivity),
+      mul_comm]
+  · dsimp only [t]
+    field_simp [hba.ne']
+    ring
+
+/-- **Bernstein's inequality on an interval**: a real polynomial `p` of degree at most `n` with
+`|p| ≤ M` on `[a, b]` satisfies `√((x - a) * (b - x)) * |p'(x)| ≤ n * M` on `[a, b]`. -/
+theorem sqrt_mul_abs_eval_derivative_le_Icc {n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ n)
+    {a b M : ℝ} (hM : ∀ y ∈ Icc a b, |p.eval y| ≤ M) {x : ℝ} (hx : x ∈ Icc a b) :
+    √((x - a) * (b - x)) * |(derivative p).eval x| ≤ n * M := by
+  rcases eq_or_lt_of_le (hx.1.trans hx.2) with rfl | hab
+  · have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM x hx)
+    have hxa : x = a := le_antisymm hx.2 hx.1
+    simp only [hxa, sub_self, mul_zero, sqrt_zero, zero_mul]
+    positivity
+  · obtain ⟨q, t, hdeg, hbound, ht, hderiv, h1mt2⟩ := exists_rescale_Icc hp hab hM hx
+    have hba : 0 < (b - a) / 2 := by linarith
+    have h := sqrt_mul_abs_eval_derivative_le hdeg hbound ht
+    rw [h1mt2, sqrt_div (mul_nonneg (sub_nonneg.2 hx.1) (sub_nonneg.2 hx.2)), sqrt_sq hba.le,
+      hderiv] at h
+    rwa [← mul_assoc, div_mul_cancel₀ _ hba.ne'] at h
+
 /-- **Markov's inequality on an interval**: a real polynomial `p` of degree at most `n` with
 `|p| ≤ M` on `[a, b]` satisfies `(b - a) |p'| ≤ 2 n² M` on `[a, b]`. -/
 theorem sub_mul_abs_eval_derivative_le {n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ n) {a b M : ℝ}
     (hab : a < b) (hM : ∀ y ∈ Icc a b, |p.eval y| ≤ M) {x : ℝ} (hx : x ∈ Icc a b) :
     (b - a) * |(derivative p).eval x| ≤ 2 * n ^ 2 * M := by
-  set L : ℝ[X] := C ((b - a) / 2) * X + C ((a + b) / 2)
-  have hL (t : ℝ) : L.eval t = (b - a) / 2 * t + (a + b) / 2 := by simp [L]
-  have hdeg : (p.comp L).natDegree ≤ n :=
-    (natDegree_comp_le.trans (Nat.mul_le_mul_left _ natDegree_linear_le)).trans (by omega)
-  have hba : 0 < b - a := sub_pos.2 hab
-  set t := (2 * x - a - b) / (b - a)
-  have ht : t ∈ Icc (-1 : ℝ) 1 :=
-    ⟨(le_div_iff₀ hba).2 (by linarith [hx.1]),
-      (div_le_iff₀ hba).2 (by linarith [hx.2])⟩
-  have hLt : L.eval t = x := by
-    simp only [hL, t]
-    field_simp; ring
-  have hbound : ∀ s ∈ Icc (-1 : ℝ) 1, |(p.comp L).eval s| ≤ M := fun s ⟨hs₁, hs₂⟩ => by
-    simpa only [eval_comp, hL] using hM _ ⟨by nlinarith, by nlinarith⟩
+  obtain ⟨q, t, hdeg, hbound, ht, hderiv, -⟩ := exists_rescale_Icc hp hab hM hx
   have h := abs_eval_derivative_le_sq_mul hdeg hbound ht
-  have hL' : (derivative L).eval t = (b - a) / 2 := by simp [L]
-  rw [derivative_comp, eval_mul, eval_comp, hLt, hL', abs_mul, abs_of_pos (by positivity)] at h
   linarith
+
+/-- Any real polynomial attains a maximum of `|p.eval x|` on a nonempty closed interval
+`[a, b]`. -/
+theorem exists_max_abs_eval_Icc (p : ℝ[X]) {a b : ℝ} (hab : a ≤ b) :
+    ∃ x₀ ∈ Icc a b, ∀ x ∈ Icc a b, |p.eval x| ≤ |p.eval x₀| := by
+  obtain ⟨x₀, hx₀, hmax⟩ := isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 hab)
+    (continuous_abs.comp p.continuous).continuousOn
+  exact ⟨x₀, hx₀, fun x hx => hmax hx⟩
 
 /-! ### Polynomials bounded at the integers -/
 
@@ -358,10 +400,9 @@ private theorem exists_max_abs_eval_derivative {d N : ℕ} {q : ℝ[X]} (hq : q.
       N * c ≤ d ^ 2 * (b₂ - b₁ + c) ∧
       ∀ y ∈ Icc (0 : ℝ) N, |q.eval y - (b₁ + b₂) / 2| ≤ (b₂ - b₁ + c) / 2 := by
   have hNR : (0 : ℝ) < N := by exact_mod_cast hN
-  obtain ⟨y₀, hy₀, hmax⟩ := isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 hNR.le)
-    (continuous_abs.comp (derivative q).continuous).continuousOn
+  obtain ⟨y₀, hy₀, hmax⟩ := exists_max_abs_eval_Icc (derivative q) hNR.le
   set c := |(derivative q).eval y₀|
-  have hc (y : ℝ) (hy : y ∈ Icc (0 : ℝ) N) : |(derivative q).eval y| ≤ c := hmax hy
+  have hc (y : ℝ) (hy : y ∈ Icc (0 : ℝ) N) : |(derivative q).eval y| ≤ c := hmax y hy
   -- `q` is within `c / 2` of its value at the nearest integer
   have hval : ∀ y ∈ Icc (0 : ℝ) N, |q.eval y - (b₁ + b₂) / 2| ≤ (b₂ - b₁ + c) / 2 := by
     intro y hy
