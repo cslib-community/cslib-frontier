@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick
+public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPotential
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage2
 
 /-!
@@ -203,6 +204,26 @@ theorem overmarsStep_meta (c U n_max b : ℕ) (θ : SeedWhp c U n_max) (s : Fast
   unfold overmarsStep overmarsAfterActivate
   dsimp only
   split_ifs <;> simp only [overmarsScanSteps_meta, and_self]
+
+theorem overmarsStep_buf_curEp (c U n_max b : ℕ) (θ : SeedWhp c U n_max) (s : FastState) :
+    (overmarsStep c U n_max θ b s).buf (overmarsStep c U n_max θ b s).curEp = s.buf s.curEp := by
+  obtain ⟨_, h2, h3, _⟩ := overmarsStep_meta c U n_max b θ s
+  rw [h3, h2]
+
+theorem stageWorkRemaining_overmarsStep (c U n_max b : ℕ) (θ : SeedWhp c U n_max)
+    (s : FastState) :
+    stageWorkRemaining c n_max (overmarsStep c U n_max θ b s) =
+      stageWorkRemaining c n_max s := by
+  obtain ⟨_, h2, h3, h4, h5, h6, h7, _, h9, h10⟩ := overmarsStep_meta c U n_max b θ s
+  exact stageWorkRemaining_eq_of_meta c n_max h4 h5 h6 h7 h9 h10
+    (by dsimp only [FastState.oldEp]; rw [h3, h2])
+
+theorem saltBoundAt_overmarsStep_iff (c U n_max b : ℕ) (θ : SeedWhp c U n_max)
+    (W_keys : Finset (Fin U)) (s : FastState) :
+    SaltBoundAt c U n_max θ W_keys (overmarsStep c U n_max θ b s) ↔
+      SaltBoundAt c U n_max θ W_keys s := by
+  obtain ⟨_, _, _, h4, _, h6, h7, h8, h9, _⟩ := overmarsStep_meta c U n_max b θ s
+  simp only [SaltBoundAt, h4, h6, h7, h8, h9]
 
 theorem bufDelete_everPresent (cTab bChar : ℕ) (tr : BufTrie) (rKey k : ℕ) :
     bufEverPresent cTab bChar (bufDelete cTab bChar tr rKey) k =

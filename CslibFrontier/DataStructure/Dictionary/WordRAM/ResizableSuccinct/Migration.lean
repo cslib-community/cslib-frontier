@@ -827,29 +827,56 @@ private theorem seq {c₁ c₂ : RCode .exact rResize} {y : RData rResize} {T₁
   exact ⟨μ, T₁ + T, (ExecRCodeDist.of_demonicExec h₁).seq_pure hex, hout, hseed,
     by simpa only [Nat.cast_add, add_assoc] using hcost⟩
 
-private theorem const {d : Fin rResize} {v : ℕ} {c : RCode .exact rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
-    (hv : Fits w v)
-    (h : (x.set d v).Bounded w → StepCert U V w base st ls o x₀ (k + 1) c (x.set d v)) :
-    StepCert U V w base st ls o x₀ k (.seq (.op (.const d v)) c) x :=
-  .seq (RDemonicExec.const hL hv) (h (hx.set hv))
+private theorem set_regs_mReg {x : RData rResize} {i j : Fin 160} {v : ℕ} :
+    (x.set (mReg j) v).regs (mReg i) = if i = j then v else x.regs (mReg i) := by
+  simp only [RData.set_regs, Function.update_apply, mReg_inj]
 
-private theorem exactBin {f : BinOp} {d i j : Fin rResize} {v : ℕ} {c : RCode .exact rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
-    (heval : f.evalExact (x.regs i) (x.regs j) = some v) (hv : Fits w v)
-    (h : (x.set d v).Bounded w → StepCert U V w base st ls o x₀ (k + 1) c (x.set d v)) :
-    StepCert U V w base st ls o x₀ k (.seq (.op (.exactBin f d i j)) c) x :=
-  .seq (RDemonicExec.exactBin hL heval hv) (h (hx.set hv))
+/-- Register-only prefix agreement with entry state `x₀`: same memory, frontier, `mBase`, and
+`resizableArgMatch o`, while staying `w`-bounded. -/
+private def RegAgree (w : ℕ) {U : ℕ} (o : Dynamic.Op U) (base : ℕ) (x₀ x : RData rResize) : Prop :=
+  x.Bounded w ∧ x.mem = x₀.mem ∧ x.frontier = x₀.frontier ∧
+    x.regs mBase = base ∧ resizableArgMatch o x.regs
 
-private theorem loadAtOff {rDst : Fin rResize} {off v : ℕ} {c : RCode .exact rResize}
-    (hx : x.Bounded w) (hL : x.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
-    (hbase : x.regs mBase = base) (hoff : Fits w off) (hlt : base + off < x.frontier)
-    (hv : x.mem (base + off) = v)
-    (h : ((x.set mCur (base + off)).set rDst v).Bounded w →
-      StepCert U V w base st ls o x₀ (k + 3) c ((x.set mCur (base + off)).set rDst v)) :
-    StepCert U V w base st ls o x₀ k (.seq (loadAtOffCode mBase rDst mCur off) c) x :=
-  let ⟨hex, hb⟩ := loadAtOffCode_exec hx hL (mReg_ne (by decide)) hbase hoff hlt
-  .seq (hv ▸ hex) (h (hv ▸ hb))
+private theorem RegAgree.set {w U base : ℕ} {o : Dynamic.Op U} {x₀ x : RData rResize}
+    (h : RegAgree w o base x₀ x) {i : Fin 160} {v : ℕ} (hv : Fits w v) (hi : 4 < i.val) :
+    RegAgree w o base x₀ (x.set (mReg i) v) := by
+  have hne (j : Fin 160) (hj : j.val ≤ 4) : (x.set (mReg i) v).regs (mReg j) = x.regs (mReg j) :=
+    Function.update_of_ne (mReg_ne fun e => by have := congrArg Fin.val e; omega) _ _
+  exact ⟨h.1.set hv, h.2.1, h.2.2.1, (hne 0 (by decide)).trans h.2.2.2.1,
+    h.2.2.2.2.congr (hne 2 (by decide)) (hne 3 (by decide)) (hne 4 (by decide))⟩
+
+private theorem const {i : Fin 160} {v : ℕ} {c : RCode .exact rResize}
+    (ha : RegAgree w o base x₀ x)
+    (hL : x₀.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
+    (hv : Fits w v) (hi : 4 < i.val)
+    (h : RegAgree w o base x₀ (x.set (mReg i) v) →
+      StepCert U V w base st ls o x₀ (k + 1) c (x.set (mReg i) v)) :
+    StepCert U V w base st ls o x₀ k (.seq (.op (.const (mReg i) v)) c) x :=
+  .seq (RDemonicExec.const (ha.2.2.1.symm ▸ hL) hv) (h (ha.set hv hi))
+
+private theorem exactBin {f : BinOp} {d : Fin 160} {i j : Fin rResize} {v : ℕ}
+    {c : RCode .exact rResize}
+    (ha : RegAgree w o base x₀ x)
+    (hL : x₀.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
+    (heval : f.evalExact (x.regs i) (x.regs j) = some v) (hv : Fits w v) (hd : 4 < d.val)
+    (h : RegAgree w o base x₀ (x.set (mReg d) v) →
+      StepCert U V w base st ls o x₀ (k + 1) c (x.set (mReg d) v)) :
+    StepCert U V w base st ls o x₀ k (.seq (.op (.exactBin f (mReg d) i j)) c) x :=
+  .seq (RDemonicExec.exactBin (ha.2.2.1.symm ▸ hL) heval hv) (h (ha.set hv hd))
+
+private theorem loadAtOff {rDst : Fin 160} {off v : ℕ} {c : RCode .exact rResize}
+    (ha : RegAgree w o base x₀ x)
+    (hL : x₀.frontier ≤ base + stepExactPeakWords V w st.cap st.dict o)
+    (hoff : Fits w off) (hlt : base + off < x₀.frontier) (hv : x₀.mem (base + off) = v)
+    (hr : 4 < rDst.val)
+    (h : RegAgree w o base x₀ ((x.set mCur (base + off)).set (mReg rDst) v) →
+      StepCert U V w base st ls o x₀ (k + 3) c ((x.set mCur (base + off)).set (mReg rDst) v)) :
+    StepCert U V w base st ls o x₀ k (.seq (loadAtOffCode mBase (mReg rDst) mCur off) c) x :=
+  let ⟨hex, _⟩ := loadAtOffCode_exec (rDst := mReg rDst) ha.1 (ha.2.2.1.symm ▸ hL)
+    (mReg_ne (by decide)) ha.2.2.2.1 hoff (ha.2.2.1.symm ▸ hlt)
+  have hvx : x.mem (base + off) = v := (congrFun ha.2.1 _).trans hv
+  .seq (hvx ▸ hex) (h ((ha.set (ha.1.frontier_fits.of_le (ha.2.2.1.symm ▸ hlt).le)
+    (by decide)).set (hvx ▸ ha.1.mem_fits _) hr))
 
 private theorem branch_pos {cond : Cond rResize} {pos neg : RCode .exact rResize}
     (hc : cond.Holds x.toData) (h : StepCert U V w base st ls o x₀ (k + 1) pos x) :
@@ -864,6 +891,24 @@ private theorem branch_neg {cond : Cond rResize} {pos neg : RCode .exact rResize
   obtain ⟨μ, T, hex, hout, hseed, hcost⟩ := h
   exact ⟨μ, T + 2, hex.branch_neg hc, hout, hseed, by
     simpa only [Nat.cast_add, Nat.cast_ofNat, add_assoc, add_comm (2 : ℝ≥0∞)] using hcost⟩
+
+/-- Dispatch on `mTag` (`0` = query, `1` = insert, else delete) given `mZero = 0`, `mOne = 1`. -/
+private theorem dispatchOp {cQ cI cD : RCode .exact rResize}
+    (harg : resizableArgMatch o x.regs) (hz : x.regs mZero = 0) (ho : x.regs mOne = 1)
+    (hQ : ∀ u, o = .query u → StepCert U V w base st ls (.query u) x₀ (k + 1) cQ x)
+    (hI : ∀ u v, o = .insert u v → StepCert U V w base st ls (.insert u v) x₀ (k + 3) cI x)
+    (hD : ∀ u, o = .delete u → StepCert U V w base st ls (.delete u) x₀ (k + 4) cD x) :
+    StepCert U V w base st ls o x₀ k
+      (.branch (.eq mTag mZero) cQ (.branch (.eq mTag mOne) cI cD)) x := by
+  cases o with
+  | query u =>
+    exact .branch_pos (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, hz]) (hQ u rfl)
+  | insert u v =>
+    exact .branch_neg (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, hz]; decide) <|
+      .branch_pos (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, ho]) (hI u v rfl)
+  | delete u =>
+    exact .branch_neg (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, hz]; decide) <|
+      .branch_neg (by simp only [Cond.holds_eq, RData.toData_regs, harg.1, ho]; decide) (hD u rfl)
 
 /-- A deterministic remainder ending in the single outcome `q`. -/
 private theorem of_pure {c : RCode .exact rResize} {T : ℕ}
@@ -1034,12 +1079,12 @@ private theorem exec_migrate_then_inEpoch {U V w base overhead : ℕ}
     (hmig : MigratingStep V w st o) (hrep : EpochRep U V w base st ls x₀)
     (hanc : EpochAnchorInv U (Dictionary.dom st.dict).card st.cap st.initCount)
     (hval : (Dynamic.spec U V U).valid st.dict o) (hn : 1 ≤ (Dictionary.dom st.dict).card)
-    (hx : x.Bounded w) (hmem : x.mem = x₀.mem) (hfr_eq : x.frontier = x₀.frontier)
-    (hbase : x.regs mBase = base) (harg : resizableArgMatch o x.regs)
+    (ha : StepCert.RegAgree w o base x₀ x)
     (hfit_peak : Fits w (base + stepExactPeakWords V w st.cap st.dict o))
     (h_ov : overhead ≤ 25) :
     StepCert U V w base st ls o x₀ overhead (.seq migrateActiveCode (inEpochOpCode.rename epochEmb))
       x := by
+  obtain ⟨hx, hmem, hfr_eq, hbase, harg⟩ := ha
   obtain ⟨hpeak_eq, hst'_cap, hst'_init, hcap_ne, hdist_rel⟩ := hmig
   set n := (Dictionary.dom st.dict).card
   set N_new := targetCap U n
@@ -1131,11 +1176,11 @@ private theorem StepCert.inEpoch {U V w base overhead : ℕ}
     (hkeep : KeepingStep V w st o) (hrep : EpochRep U V w base st ls x₀)
     (hanc : EpochAnchorInv U (Dictionary.dom st.dict).card st.cap st.initCount)
     (hval : (Dynamic.spec U V U).valid st.dict o) (hn : 0 < (Dictionary.dom st.dict).card)
-    (hx : x.Bounded w) (hmem : x.mem = x₀.mem) (hfr_eq : x.frontier = x₀.frontier)
-    (hbase : x.regs mBase = base) (harg : resizableArgMatch o x.regs)
+    (ha : StepCert.RegAgree w o base x₀ x)
     (hfit_peak : Fits w (base + stepExactPeakWords V w st.cap st.dict o))
     (h_ov : overhead ≤ 25) :
     StepCert U V w base st ls o x₀ overhead (inEpochOpCode.rename epochEmb) x := by
+  obtain ⟨hx, hmem, hfr_eq, hbase, harg⟩ := ha
   obtain ⟨hpeak_eq, hcap_same, hinit_same⟩ := hkeep
   have hev' : EpochValid U (Dictionary.dom (st.step V o).dict).card st.cap :=
     hcap_same ▸ (epochAnchorInv_step hrep.compacted_rep.pos_U hanc hval).1
@@ -1226,8 +1271,10 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
       have := le_max_left (compactedItemWords U V w st.cap n)
         (compactedItemWords U V w (targetCap U n) n)
       unfold compactedEpochWords migratePeakWords migrateArenaWords
-      rw [ite_eq_right hn0]; omega
-    rw [hfr]; refine Nat.add_le_add_left ?_ base
+      rw [ite_eq_right hn0]
+      omega
+    rw [hfr]
+    refine Nat.add_le_add_left ?_ base
     cases o <;> dsimp only [stepExactPeakWords]
     · exact compactedEpochWords_mono (le_max_left _ _)
     · split_ifs with hn0 hm
@@ -1240,181 +1287,169 @@ theorem resizableOpCode_step_pointwise {U V w base : ℕ}
       · exact (hmig hn0).trans (le_max_left _ _)
       · exact compactedEpochWords_mono (le_max_left _ _)
   -- Prefix: `loadAtOffCode mBase mCnt mCur 6; mZero := 0; mOne := 1` (5 steps)
-  refine .loadAtOff hx hL_x hrep.base_reg_eq hfit6 (by rw [hfr]; omega) hhdr.hdr_n fun hx₁b =>
-    .const hx₁b hL_x (fits_zero w) fun hx₁'b =>
-    .const hx₁'b hL_x (hfit6.of_le (by decide)) fun hx₂b => ?_
+  have ha₀ : StepCert.RegAgree w o base x x := ⟨hx, rfl, rfl, hrep.base_reg_eq, harg⟩
+  refine .loadAtOff ha₀ hL_x hfit6 (by rw [hfr]; omega) hhdr.hdr_n (by decide) fun ha₁ =>
+    .const ha₁ hL_x (fits_zero w) (by decide) fun ha₁' =>
+    .const ha₁' hL_x (hfit6.of_le (by decide)) (by decide) fun ha₂ => ?_
   set x₂ := (((x.set mCur (base + 6)).set mCnt n).set mZero 0).set mOne 1
-  have hx₂_cnt : x₂.regs mCnt = n := by simp [x₂, RData.set]
-  have hx₂_base : x₂.regs mBase = base := by simp [x₂, RData.set, hrep.base_reg_eq]
-  have hx₂_z : x₂.regs mZero = 0 := by simp [x₂, RData.set]
-  have hx₂_o : x₂.regs mOne = 1 := by simp [x₂, RData.set]
-  have hx₂_arg : resizableArgMatch o x₂.regs := by
-    refine harg.congr ?_ ?_ ?_ <;> simp [x₂, RData.set]
-  -- Branch on `n = 0` vs `1 ≤ n`
+  obtain ⟨hx₂_cnt, hx₂_z, hx₂_o⟩ : x₂.regs mCnt = n ∧ x₂.regs mZero = 0 ∧ x₂.regs mOne = 1 := by
+    simp only [x₂, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte, and_self]
   by_cases hn0 : n = 0
-  · refine .branch_pos (by simp [hx₂_cnt, hx₂_z, hn0]) ?_
+  · refine .branch_pos (by simp only [Cond.holds_eq, RData.toData_regs, hx₂_cnt, hx₂_z, hn0]) ?_
     have hN0 := hN0_of hn0
     have hinit0 : st.initCount = 0 := hanc.2.2.1.mp hn0
     have hs_emp : st.dict = Dictionary.empty U := dict_eq_empty_of_card_zero hn0
     have hfr8 : x.frontier = base + 8 := by
-      rw [hfr, hN0, hn0]; unfold compactedEpochWords rootHdrWords; simp
+      rw [hfr, hN0, hn0]; unfold compactedEpochWords rootHdrWords; simp only [ite_true]
     have hhdr0 : RootHeaderValid U V w 0 0 0 base x.mem := by
       simpa only [hN0, hn0, hinit0] using hhdr
-    cases o with
-    | query u =>
-      refine .branch_pos (by simp [hx₂_arg.1, hx₂_z]) <|
-        .const hx₂b hL_x (fits_zero w) fun hx₃b =>
+    refine .dispatchOp ha₂.2.2.2.2 hx₂_z hx₂_o ?_ ?_ ?_
+    · rintro u rfl
+      refine .const ha₂ hL_x (fits_zero w) (by decide) fun ha₃ =>
         .of_empty ⟨ls, _, none⟩ (RDemonicExec.const hL_x (fits_zero w)) hs_emp hN0 hinit0
-          (hrep.cap_eq.trans hN0) (compactedRep_empty (hx₃b.set (fits_zero w)) hfr8 hhdr0)
-          (by simp [RData.set, hx₂_base]) (by change none = st.dict u; rw [hs_emp]; rfl)
-          (by simp [resizableDecode, decode, RData.set]) (fun _ _ => rfl)
-          (by unfold resizableBaseCharge; omega)
-    | insert u v =>
-      refine .branch_neg (by simp [hx₂_arg.1, hx₂_z]) <| .branch_pos (by simp [hx₂_arg.1, hx₂_o]) ?_
+          (hrep.cap_eq.trans hN0) (compactedRep_empty (ha₃.1.set (fits_zero w)) hfr8 hhdr0)
+          ((ha₃.set (fits_zero w) (by decide)).2.2.2.1)
+          (by change none = st.dict u; rw [hs_emp]; rfl)
+          (by simp only [resizableDecode, decode, Function.comp_apply, RData.set_regs,
+                Function.update_apply, epochEmb_rOutTag, mReg_inj, Fin.reduceEq, ↓reduceIte])
+          (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
+    · rintro u v rfl
       have hle_ins : base + compactedEpochWords U V w (targetCap U 1) 1 ≤ L_peak := by
         simp only [L_peak, stepExactPeakWords, ← hn_def, hn0, ↓reduceIte, le_rfl]
       obtain ⟨zOf, T_init, hex_init, hinit_all, hcost_init⟩ :=
-        initFirstEpochCode_execRCodeDist u v hx₂b hfr8 hhdr0 hval.2
-          (hfit_peak.of_le hle_ins) hx₂_base hx₂_arg.2.1 hx₂_arg.2.2
+        initFirstEpochCode_execRCodeDist u v ha₂.1 hfr8 hhdr0 hval.2
+          (hfit_peak.of_le hle_ins) ha₂.2.2.2.1 ha₂.2.2.2.2.2.1 ha₂.2.2.2.2.2.2
       obtain ⟨hst'_cap, hst'_init⟩ : (st.step V (.insert u v)).cap = targetCap U 1 ∧
           (st.step V (.insert u v)).initCount = 1 := by
-        simp [EpochState.step, nextEpochCap, nextEpochInit, ← hn_def, hn0]
-      have hs_eq : (st.step V (.insert u v)).dict =
-          Function.update (Dictionary.empty U) u (some v) := by
-        dsimp only [EpochState.step, Dynamic.spec, StateTransitionSpec.stepFn, Dynamic.step]
-        rw [hs_emp]
+        simp only [EpochState.step, nextEpochCap, nextEpochInit, ← hn_def, hn0, ↓reduceIte,
+          and_self]
       have hn'1 : (Dictionary.dom (st.step V (.insert u v)).dict).card = 1 :=
         card_dom_insert_of_card_zero hn0 u v
       refine .of_uniform hst'_cap
-        (by rw [hst'_cap, hN0]; unfold targetCap; have := hhdr.pos_U; simp; omega)
+        (by rw [hst'_cap, hN0, targetCap_eq_min]; have := hhdr.pos_U; omega)
         (by rw [hn'1]; exact epochValid_targetCap hhdr.pos_U) (hex_init.mono_peak hle_ins)
         (fun θ' => by
           obtain ⟨hzb, hzf, hsp, hzb_reg, hbel⟩ := hinit_all θ'
-          exact ⟨hzb, by rw [hn'1]; exact hzf, by rw [hst'_init, hn'1, hs_eq]; exact hsp,
-            hzb_reg, rfl, hbel⟩) ?_
+          exact ⟨hzb, hn'1.symm ▸ hzf,
+            by rw [hst'_init, hn'1]
+               dsimp only [EpochState.step, Dynamic.spec, StateTransitionSpec.stepFn, Dynamic.step]
+               rw [hs_emp]; exact hsp, hzb_reg, rfl, hbel⟩) ?_
       rw [hn'1, hst'_init, Nat.dist_self, Nat.mul_zero, Nat.cast_zero, add_zero, hN0, ← hn_def, hn0,
         hinit0, resizablePotential_zero, Nat.cast_zero, zero_add (resizableBaseCharge : ℝ≥0∞)]
-      have hk : ((0 + 3 + 1 + 1 + 1 + 2 + 1 : ℕ) : ℝ≥0∞) ≤ 10 := by norm_num
-      refine le_of_eq_of_le (by ring) ((add_le_add hcost_init hk).trans ?_)
-      exact_mod_cast (by unfold resizableBaseCharge; omega :
-        initFirstCharge + 10 ≤ resizableBaseCharge)
-    | delete u =>
-      refine .branch_neg (by simp [hx₂_arg.1, hx₂_z]) <| .branch_neg (by simp [hx₂_arg.1, hx₂_o]) <|
-        .of_empty ⟨ls, _, ()⟩ (RDemonicExec.copy (d := mZero) (s := mZero) hL_x)
-          (by dsimp only [EpochState.step, Dynamic.spec, StateTransitionSpec.stepFn, Dynamic.step]
-              rw [hs_emp]; exact Function.update_eq_self_iff.mpr rfl)
-          (by simp [EpochState.step, nextEpochCap, ← hn_def, hn0])
-          (by simp [EpochState.step, nextEpochInit, ← hn_def, hn0]) (hrep.cap_eq.trans hN0)
-          (compactedRep_empty (hx₂b.set (hx₂b.regs_fits mZero)) hfr8 hhdr0)
-          (by simp [hx₂_base]) rfl rfl (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
-  · -- Active epoch: `1 ≤ n`
-    have hn_pos : 1 ≤ n := Nat.pos_of_ne_zero hn0
-    refine .branch_neg (by simp [hx₂_cnt, hx₂_z, hn0]) ?_
-    cases o with
-    | query u =>
-      exact .branch_pos (by simp [hx₂_arg.1, hx₂_z]) <|
-        .inEpoch (.query u) ⟨rfl, rfl, rfl⟩ hrep hanc hval hn_pos hx₂b rfl rfl hx₂_base hx₂_arg
-          hfit_peak (by decide)
-    | insert u v =>
-      refine .branch_neg (by simp [hx₂_arg.1, hx₂_z]) <| .branch_pos (by simp [hx₂_arg.1, hx₂_o]) <|
-        .loadAtOff hx₂b hL_x hx₂_base (hfit6.of_le (by decide))
-          (by change base + 5 < x.frontier; rw [hfr]; omega) hhdr.hdr_N fun hx₃b =>
-        .loadAtOff hx₃b hL_x (by simp [RData.set, hx₂_base]) (fits_zero w)
-          (by change base + 0 < x.frontier; rw [hfr]; omega)
-          (by change x.mem (base + 0) = U - 1; rw [Nat.add_zero]; exact hhdr.hdr_U) fun hx₄b => ?_
+      have hk : ((0 + 3 + 1 + 1 + 1 + 3 : ℕ) : ℝ≥0∞) ≤ 10 := by norm_num
+      exact le_of_eq_of_le (by ring) ((add_le_add hcost_init hk).trans
+        (by exact_mod_cast (by unfold resizableBaseCharge; omega :
+          initFirstCharge + 10 ≤ resizableBaseCharge)))
+    · rintro u rfl
+      exact .of_empty ⟨ls, _, ()⟩ (RDemonicExec.copy (d := mZero) (s := mZero) hL_x)
+        (by dsimp only [EpochState.step, Dynamic.spec, StateTransitionSpec.stepFn, Dynamic.step]
+            rw [hs_emp]; exact Function.update_eq_self_iff.mpr rfl)
+        (by simp only [EpochState.step, nextEpochCap, ← hn_def, hn0, ↓reduceIte])
+        (by simp only [EpochState.step, nextEpochInit, ← hn_def, hn0, ↓reduceIte])
+        (hrep.cap_eq.trans hN0) (compactedRep_empty (ha₂.1.set (ha₂.1.regs_fits mZero)) hfr8 hhdr0)
+        ((ha₂.set (ha₂.1.regs_fits mZero) (by decide)).2.2.2.1)
+        rfl rfl (fun _ _ => rfl) (by unfold resizableBaseCharge; omega)
+  · have hn_pos : 1 ≤ n := Nat.pos_of_ne_zero hn0
+    refine .branch_neg
+        (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hx₂_cnt, hx₂_z]; exact hn0)) <|
+      .dispatchOp ha₂.2.2.2.2 hx₂_z hx₂_o ?_ ?_ ?_
+    · rintro u rfl
+      exact .inEpoch (.query u) ⟨rfl, rfl, rfl⟩ hrep hanc hval hn_pos ha₂ hfit_peak (by decide)
+    · rintro u v rfl
+      refine .loadAtOff ha₂ hL_x (hfit6.of_le (by decide)) (by rw [hfr]; omega) hhdr.hdr_N
+          (by decide) fun ha₃ =>
+        .loadAtOff ha₃ hL_x (fits_zero w) (by rw [hfr]; omega) hhdr.hdr_U (by decide) fun ha₄ => ?_
       set x₄ := (((x₂.set mCur (base + 5)).set mNNew st.cap).set mCur (base + 0)).set mTmpA (U - 1)
-      have hx₄_cnt : x₄.regs mCnt = n := by simp [x₄, RData.set, hx₂_cnt]
-      have hx₄_nn : x₄.regs mNNew = st.cap := by simp [x₄, RData.set]
-      have hx₄_u1 : x₄.regs mTmpA = U - 1 := by simp [x₄, RData.set]
-      have hx₄_base : x₄.regs mBase = base := by simp [x₄, RData.set, hx₂_base]
-      have hx₄_arg : resizableArgMatch (.insert u v) x₄.regs := by
-        refine hx₂_arg.congr ?_ ?_ ?_ <;> simp [x₄, RData.set]
+      obtain ⟨hcnt4, hnn4, hu14⟩ :
+          x₄.regs mCnt = n ∧ x₄.regs mNNew = st.cap ∧ x₄.regs mTmpA = U - 1 := by
+        simp only [x₄, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte, hx₂_cnt, and_self]
       by_cases hmig : n = st.cap ∧ st.cap < U
-      · exact .branch_pos (by simp [hx₄_cnt, hx₄_nn, hmig.1]) <|
-          .branch_neg (by simp only [Cond.holds_lt, RData.toData_regs, hx₄_u1, hx₄_nn]; omega) <|
-          exec_migrate_then_inEpoch (.insert u v) (.insert hn0 hmig) hrep hanc hval hn_pos hx₄b
-            rfl rfl hx₄_base hx₄_arg hfit_peak (by decide)
+      · exact .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hcnt4, hnn4, hmig.1])) <|
+          .branch_neg (mt Cond.holds_lt.mp (by rw [RData.toData_regs, hu14, hnn4]; omega)) <|
+          exec_migrate_then_inEpoch (.insert u v) (.insert hn0 hmig) hrep hanc hval hn_pos ha₄
+            hfit_peak (by decide)
       · have hleaf (k : ℕ) (hk : k ≤ 25) :=
           StepCert.inEpoch (overhead := k) (.insert u v) (.insert hn0 hmig) hrep hanc hval hn_pos
-            hx₄b rfl rfl hx₄_base hx₄_arg hfit_peak hk
+            ha₄ hfit_peak hk
         by_cases hn_eq : n = st.cap
-        · exact .branch_pos (by simp [hx₄_cnt, hx₄_nn, hn_eq]) <|
-            .branch_pos (by simp only [Cond.holds_lt, RData.toData_regs, hx₄_u1, hx₄_nn]; omega) <|
+        · exact .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hcnt4, hnn4, hn_eq])) <|
+            .branch_pos (Cond.holds_lt.mpr (by rw [RData.toData_regs, hu14, hnn4]; omega)) <|
             hleaf _ (by decide)
-        · exact .branch_neg (by simp [hx₄_cnt, hx₄_nn, hn_eq]) <| hleaf _ (by decide)
-    | delete u =>
-      refine .branch_neg (by simp [hx₂_arg.1, hx₂_z]) <| .branch_neg (by simp [hx₂_arg.1, hx₂_o]) ?_
+        · exact .branch_neg
+              (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hcnt4, hnn4]; exact hn_eq)) <|
+            hleaf _ (by decide)
+    · rintro u rfl
       by_cases hn1 : n = 1
-      · -- Singleton delete (`n = 1`): `deleteLastOneCode`
-        refine .branch_pos (by simp [hx₂_cnt, hx₂_o, hn1]) ?_
+      · refine .branch_pos (Cond.holds_eq.mpr (by rw [RData.toData_regs, hx₂_cnt, hx₂_o, hn1])) ?_
         have hpeak_d1 : base + stepExactPeakWords V w st.cap st.dict (.delete u) = x.frontier := by
-          dsimp only [stepExactPeakWords]; rw [← hn_def, ite_eq_right hn0, ite_eq_left hn1,
-            hfr, hn1]
+          dsimp only [stepExactPeakWords]
+          rw [← hn_def, ite_eq_right hn0, ite_eq_left hn1, hfr, hn1]
         obtain ⟨z, steps_d1, hex_d1, hzb, hz_base, hbel_z, hd1_cases⟩ :=
-          deleteLastOneCode_demonicExec u hx₂b (hn1 ▸ hanc.1)
+          deleteLastOneCode_demonicExec u ha₂.1 (hn1 ▸ hanc.1)
             (by change x.frontier = _; rw [hfr, hn1])
-            (by rw [← hn1]; exact hrep.active_split hn_pos) hx₂_base hx₂_arg.2
-        replace hex_d1 : RDemonicExec w (base + stepExactPeakWords V w st.cap st.dict (.delete u))
-            deleteLastOneCode x₂ steps_d1 (· = z) := hpeak_d1.symm ▸ hex_d1
+            (by rw [← hn1]; exact hrep.active_split hn_pos)
+            ha₂.2.2.2.1 ha₂.2.2.2.2.2
+        replace hex_d1 := hpeak_d1.symm ▸ hex_d1
         have hle_b_nat : 12 + steps_d1 ≤ resizableBaseCharge := by
-          have hsteps : steps_d1 ≤ deleteLastOneCharge := by
+          have : steps_d1 ≤ deleteLastOneCharge := by
             split_ifs at hd1_cases <;> [exact hd1_cases.2.2; exact hd1_cases.2.2.2.2]
           unfold resizableBaseCharge; omega
         by_cases hsome : (st.dict u).isSome
         · rw [ite_eq_left hsome] at hd1_cases
-          exact .of_empty ⟨LatentSeed.empty U, z, ()⟩ hex_d1 hd1_cases.1
-            (by simp [EpochState.step, nextEpochCap, ← hn_def, hn1, hsome])
-            (by simp [EpochState.step, nextEpochInit, ← hn_def, hn1, hsome]) rfl
-            hd1_cases.2.1 hz_base rfl rfl hbel_z hle_b_nat
+          have hst0 : (st.step V (.delete u)).cap = 0 ∧ (st.step V (.delete u)).initCount = 0 := by
+            simp only [EpochState.step, nextEpochCap, nextEpochInit, ← hn_def, hn1, hsome,
+              ↓reduceIte, ite_self, and_self]
+          exact .of_empty ⟨LatentSeed.empty U, z, ()⟩ hex_d1 hd1_cases.1 hst0.1 hst0.2
+            rfl hd1_cases.2.1 hz_base rfl rfl hbel_z hle_b_nat
         · rw [ite_eq_right hsome] at hd1_cases
           obtain ⟨hs_same, hzf_same, hsplit_z, hpot_eq, _⟩ := hd1_cases
           have hst'_eq : st.step V (.delete u) = st := by
-            cases st
-            dsimp only [EpochState.step, nextEpochCap, nextEpochInit]
+            cases st; dsimp only [EpochState.step, nextEpochCap, nextEpochInit]
             rw [← hn_def, ite_eq_right hn0, ite_eq_left hn1, ite_eq_right hsome,
               ite_eq_right hn0, ite_eq_left hn1, ite_eq_right hsome]
             exact congrArg (EpochState.mk · _ _) hs_same
-          refine .of_pure ⟨ls, z, ()⟩ hex_d1
-            (by
+          refine .of_pure ⟨ls, z, ()⟩ hex_d1 (by
               rw [hst'_eq]
-              refine ⟨hrep.cap_eq, ?_, hz_base, fun _ => by rw [← hn_def, hn1]; exact hsplit_z⟩
-              rw [← hn_def, hn1]
-              exact compactedRep_of_split hzb hzf_same (hn1 ▸ hanc.1) hsplit_z) rfl rfl hbel_z
+              exact ⟨hrep.cap_eq,
+                by rw [← hn_def, hn1]
+                   exact compactedRep_of_split hzb hzf_same (hn1 ▸ hanc.1) hsplit_z,
+                hz_base, fun _ => by rw [← hn_def, hn1]; exact hsplit_z⟩) rfl rfl hbel_z
             (fun _ => ⟨congrArg EpochState.cap hst'_eq, hn_pos, rfl⟩) ?_
-          have hpot_x₂ : inEpochPotential U w st.cap base x₂ = inEpochPotential U w st.cap base x :=
-            rfl
-          rw [hst'_eq]; unfold resizablePotential; dsimp only; rw [hpot_eq, hpot_x₂]; omega
-      · -- `2 ≤ n`: `resizableDeleteGeTwoCode`
-        refine .branch_neg (by simp [hx₂_cnt, hx₂_o, hn1]) ?_
+          rw [hst'_eq]; unfold resizablePotential; dsimp only
+          have hpot_x2 : inEpochPotential U w st.cap base x₂ =
+              inEpochPotential U w st.cap base x := rfl
+          rw [hpot_eq, hpot_x2]; omega
+      · refine .branch_neg
+            (mt Cond.holds_eq.mp (by rw [RData.toData_regs, hx₂_cnt, hx₂_o]; exact hn1)) ?_
         obtain ⟨-, hn_le_cap, -, hcap_le_U⟩ := hanc.1.resolve_left fun h => hn0 h.1
-        refine .loadAtOff hx₂b hL_x hx₂_base (hfit6.of_le (by decide))
-            (by change base + 5 < x.frontier; rw [hfr]; omega) hhdr.hdr_N fun hx₃b =>
-          .exactBin hx₃b hL_x (v := n - 1)
-            (by simp [BinOp.evalExact, RData.set, hx₂_cnt, hx₂_o, show 1 ≤ n by omega])
-            (hhdr.fits_U.of_le (by omega)) fun hx₄b =>
-          .exactBin hx₄b hL_x (v := st.cap - 1)
-            (by simp [BinOp.evalExact, RData.set, hx₂_o, show 1 ≤ st.cap by omega])
-            (hhdr.fits_U.of_le (by omega)) fun hx₅b =>
-          .const hx₅b hL_x (hfit6.of_le (by decide)) fun hx₆b =>
-          .exactBin hx₆b hL_x (v := (st.cap - 1) / 4)
-            (by change some (_ >>> _) = some _; simp [RData.set, Nat.shiftRight_eq_div_pow])
-            (hhdr.fits_U.of_le (by omega)) fun hx₇b => ?_
+        refine .loadAtOff ha₂ hL_x (hfit6.of_le (by decide)) (by rw [hfr]; omega) hhdr.hdr_N
+            (by decide) fun ha₃ =>
+          .exactBin ha₃ hL_x (v := n - 1)
+            (by simp only [BinOp.evalExact, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
+                  hx₂_cnt, hx₂_o, show 1 ≤ n by omega])
+            (hhdr.fits_U.of_le (by omega)) (by decide) fun ha₄ =>
+          .exactBin ha₄ hL_x (v := st.cap - 1)
+            (by simp only [BinOp.evalExact, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
+                  hx₂_o, show 1 ≤ st.cap by omega])
+            (hhdr.fits_U.of_le (by omega)) (by decide) fun ha₅ =>
+          .const ha₅ hL_x (hfit6.of_le (by decide)) (by decide) fun ha₆ =>
+          .exactBin ha₆ hL_x (v := (st.cap - 1) / 4)
+            (by change some (_ >>> _) = some _
+                simp only [StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte,
+                  Nat.shiftRight_eq_div_pow, Nat.reducePow])
+            (hhdr.fits_U.of_le (by omega)) (by decide) fun ha₇ => ?_
         set x₇ := (((((x₂.set mCur (base + 5)).set mNNew st.cap).set
           mTmpA (n - 1)).set mTmpB (st.cap - 1)).set mCur 2).set mTmpB ((st.cap - 1) / 4)
-        have hx₇_ta : x₇.regs mTmpA = n - 1 := by simp [x₇, RData.set]
-        have hx₇_tb : x₇.regs mTmpB = (st.cap - 1) / 4 := by simp [x₇, RData.set]
-        have hx₇_base : x₇.regs mBase = base := by simp [x₇, RData.set, hx₂_base]
-        have hx₇_arg : resizableArgMatch (.delete u) x₇.regs := by
-          refine hx₂_arg.congr ?_ ?_ ?_ <;> simp [x₇, RData.set]
+        obtain ⟨hta7, htb7⟩ : x₇.regs mTmpA = n - 1 ∧ x₇.regs mTmpB = (st.cap - 1) / 4 := by
+          simp only [x₇, StepCert.set_regs_mReg, Fin.reduceEq, ↓reduceIte, and_self]
         by_cases hmig : 4 * (n - 1) < st.cap
         · exact .branch_neg
-            (by simp only [Cond.holds_lt, RData.toData_regs, hx₇_tb, hx₇_ta]; omega) <|
+              (mt Cond.holds_lt.mp (by rw [RData.toData_regs, htb7, hta7]; omega)) <|
             exec_migrate_then_inEpoch (.delete u) (.delete hn0 hn1 hmig) hrep hanc hval hn_pos
-              hx₇b rfl rfl hx₇_base hx₇_arg hfit_peak (by decide)
-        · exact .branch_pos
-            (by simp only [Cond.holds_lt, RData.toData_regs, hx₇_tb, hx₇_ta]; omega) <|
+              ha₇ hfit_peak (by decide)
+        · exact .branch_pos (Cond.holds_lt.mpr (by rw [RData.toData_regs, htb7, hta7]; omega)) <|
             .inEpoch (.delete u) (.delete hn0 hn1 hmig) hrep hanc hval hn_pos
-              hx₇b rfl rfl hx₇_base hx₇_arg hfit_peak (by decide)
+              ha₇ hfit_peak (by decide)
 
 /-! ## Section 5: Multi-Step Trajectory-Relative Expected Amortized Execution -/
 
@@ -1563,10 +1598,7 @@ theorem resizableOpCode_step_expected_amortized {U V w base k_init : ℕ}
       fun addr hlt => (hbel_q addr hlt).trans (hbel_t addr hlt)⟩
   · intro hn'_pos
     rw [PMF.map_bind]
-    have hcomp : ∀ t, ((μ_step t).map (t.appendStep o)).map (fun q_seq => q_seq.latent.seedAt
-        st'.cap) = (μ_step t).map (fun q => q.latent.seedAt st'.cap) :=
-      fun t => by rw [PMF.map_comp]; rfl
-    simp_rw [hcomp]
+    simp_rw [PMF.map_comp]
     by_cases hcap : st'.cap = st.cap
     · obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
       have hs₀ := (hstep_spec t₀ ht₀).2.2.1 hn'_pos

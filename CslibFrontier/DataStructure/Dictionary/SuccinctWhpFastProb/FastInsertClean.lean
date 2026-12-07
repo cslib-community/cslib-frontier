@@ -84,21 +84,14 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
   set h1 := bktHash c U n_max θ.1
   set b := feistelBucket (bWhp n_max) h1 u.val
   have hb : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) h1 u.val
-  have hom_m := fun s => overmarsStep_meta c U n_max b θ s
   unfold fastInsert fastInsertAlloc fastInsertFresh
   dsimp only
   cases hfl : fastFindLoc c U n_max θ fs u with
   | some loc =>
-    dsimp only
-    set fs' : FastState :=
-      { fs with valArr := Function.update fs.valArr (fs.physSlot n_max b loc) v }
-    obtain ⟨h1m, h2m, h3m, h4m, h5m, h6m, h7m, h8m, h9m, h10m⟩ := hom_m fs'
-    refine ⟨overmarsStep c U n_max θ b fs', rfl, h1m, ?_, ?_, ?_⟩
-    · rw [h3m, h2m]; exact hcw.buf_alloc
-    · exact stageWorkRemaining_eq_of_meta c n_max h4m h5m h6m h7m h9m h10m
-        (by dsimp only [FastState.oldEp]; rw [h3m, h2m])
-    · intro hs2 hdi; rw [h4m] at hs2; rw [h7m, h6m] at hdi
-      rw [h8m, h7m, h9m]; exact hcw.salt_bound hs2 hdi
+    refine ⟨_, rfl, (overmarsStep_meta c U n_max b θ _).1, ?_, ?_, ?_⟩
+    · rw [overmarsStep_buf_curEp]; exact hcw.buf_alloc
+    · rw [stageWorkRemaining_overmarsStep]; rfl
+    · exact (saltBoundAt_overmarsStep_iff ..).mpr hcw.salt_bound
   | none =>
     dsimp only
     have hfl_sp : dict u = none := by simpa only [hfl] using hv.fastFindLoc_spec u
@@ -107,17 +100,15 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
     have hg1 : ¬(totalLocalCoordsWhp n_max ≤ fs.bktCount b ∨
         (capFrontWhp n_max ≤ fs.bktCount b ∧ fs.poolFreeTop = 0)) := by
       set dict' := (Dynamic.step dict (.insert u v)).1
-      have hdom' : Dictionary.dom dict' = insert u (Dictionary.dom dict) := by
-        ext x
-        by_cases hx : x = u <;> simp [dict', Dictionary.dom, hx]
+      have hdom' : Dictionary.dom dict' = insert u (Dictionary.dom dict) :=
+        Dictionary.dom_insert dict u v
       have hcard_dom' : #(Dictionary.dom dict') ≤ n_max := by
         simpa [hdom', Finset.card_insert_of_notMem hu_ndom, hfl_sp, Nat.lt_succ_iff] using hval.1
       let X' : Fin (numBucketsWhp n_max) → ℕ :=
         fun b' => #((Dictionary.dom dict').filter fun w =>
           feistelBucket (bWhp n_max) h1 w.val = b'.val)
-      have hX'_eq : ∀ b' : Fin (numBucketsWhp n_max),
+      have hX'_eq (b' : Fin (numBucketsWhp n_max)) :
           X' b' = if b'.val = b then fs.bktCount b + 1 else fs.bktCount b'.val := by
-        intro b'
         dsimp only [X']
         rw [hdom', Finset.filter_insert]
         by_cases hbb : b = b'.val
@@ -126,20 +117,10 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
             hc.bktCount_eq_card_filter hb]
         · rw [ite_eq_right hbb, ite_eq_right (Ne.symm hbb), hc.bktCount_eq_card_filter b'.isLt]
       have hsum_X' : ∑ b', X' b' = #(Dictionary.dom dict') := by
-        have h1_sum : ∀ w ∈ Dictionary.dom dict', (1 : ℕ) =
-            ∑ b' : Fin (numBucketsWhp n_max),
-              if feistelBucket (bWhp n_max) h1 w.val = b'.val then 1 else 0 := fun w _ => by
-          rw [Fintype.sum_eq_single ⟨_, feistelBucket_lt (bWhp n_max) h1 w.val⟩]
-          · simp
-          · exact fun _ hb' => ite_eq_right fun h => hb' (Fin.ext h.symm)
-        calc ∑ b' : Fin (numBucketsWhp n_max), X' b'
-            = ∑ b' : Fin (numBucketsWhp n_max), ∑ w ∈ Dictionary.dom dict',
-                if feistelBucket (bWhp n_max) h1 w.val = b'.val then 1 else 0 :=
-              Fintype.sum_congr _ _ fun b' => by dsimp only [X']; rw [Finset.card_filter]
-          _ = ∑ w ∈ Dictionary.dom dict', ∑ b' : Fin (numBucketsWhp n_max),
-                if feistelBucket (bWhp n_max) h1 w.val = b'.val then 1 else 0 := Finset.sum_comm
-          _ = ∑ _w ∈ Dictionary.dom dict', 1 := Finset.sum_congr rfl fun w hw => (h1_sum w hw).symm
-          _ = #(Dictionary.dom dict') := by simp
+        rw [card_eq_sum_card_fiberwise (t := univ)
+          (f := fun w => (⟨_, feistelBucket_lt (bWhp n_max) h1 w.val⟩ : Fin (numBucketsWhp n_max)))
+          fun _ _ => mem_univ _]
+        exact Fintype.sum_congr _ _ fun b' => by simp [X', Fin.ext_iff]
       obtain ⟨hcb_lt, _, hpool_le⟩ := sum_sub_capFront_le_poolSize hc.hth X'
         (hsum_X'.trans_le hcard_dom')
         (fun b' => hsum_X' ▸ (hbal_nxt b').1) (fun b' => hsum_X' ▸ (hbal_nxt b').2)
@@ -147,10 +128,8 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
       rw [hX'_eq ⟨b, hb⟩, ite_eq_left rfl] at hb_cb
       have hcb_pos : 0 < capBackWhp n_max := by
         unfold capBackWhp; have := slabScale_pos n_max; positivity
-      have hX_lt_tot : fs.bktCount b < totalLocalCoordsWhp n_max := by
-        unfold totalLocalCoordsWhp; omega
       rintro (hge | ⟨hcf_le, htop0⟩)
-      · omega
+      · unfold totalLocalCoordsWhp at hge; omega
       · have hsum_add1 :
             (∑ b' ∈ range (numBucketsWhp n_max), (fs.bktCount b' - capFrontWhp n_max)) + 1 =
               ∑ b' : Fin (numBucketsWhp n_max), (X' b' - capFrontWhp n_max) := by
@@ -162,7 +141,7 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
             · simp only [hX'_eq, ↓reduceIte]; omega
             · simp [hX'_eq, hbb, Fin.ext_iff.not.mp hbb]
           simp only [hpt, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-        have hcons := hc.pool_conservation
+        have := hc.pool_conservation
         omega
     rw [ite_eq_right hg1]
     -- 2. Guard 2 (Stage-1 `rKey` collision in `buf curEp` or `buf oldEp`) is false:
@@ -186,53 +165,26 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
         2 * sMaxWhp c n_max ≤ (fs.buf fs.curEp).itemAlloc) := by
       rintro ⟨_, _, hge⟩; omega
     rw [ite_eq_right hg3]
-    -- Now `fastInsert` returns `some (overmarsStep ... fsInserted)`!
+    -- Now `fastInsert` returns `some (overmarsStep ... fsInserted)`.
     have hne_ep : fs.oldEp ≠ fs.curEp := by
       dsimp only [FastState.oldEp]; rcases hc.curEp_or with h | h <;> omega
-    have hwk_i : ∀ (s_i : FastState),
-        s_i.rebStage = fs.rebStage → s_i.stageCursor = fs.stageCursor →
-        s_i.dirtyCount = fs.dirtyCount → s_i.dirtyIdx = fs.dirtyIdx →
-        s_i.rebCandSalt = fs.rebCandSalt → s_i.rebScanCursor = fs.rebScanCursor →
-        (s_i.buf s_i.oldEp).nodeAlloc = (fs.buf fs.oldEp).nodeAlloc →
-        stageWorkRemaining c n_max (overmarsStep c U n_max θ b s_i) =
-          stageWorkRemaining c n_max fs := by
-      intro s_i r1 r2 r3 r4 r5 r6 r7
-      obtain ⟨_, q2, q3, q4, q5, q6, q7, _, q9, q10⟩ := hom_m s_i
-      refine stageWorkRemaining_eq_of_meta c n_max (q4.trans r1) (q5.trans r2)
-        (q6.trans r3) (q7.trans r4) (q9.trans r5) (q10.trans r6) ?_
-      simpa only [FastState.oldEp, q2, q3] using r7
-    have hst_i : ∀ (s_i : FastState),
-        s_i.rebStage = fs.rebStage → s_i.dirtyCount = fs.dirtyCount →
-        s_i.dirtyIdx = fs.dirtyIdx → s_i.dirtyBuckets = fs.dirtyBuckets →
-        s_i.rebCandSalt = fs.rebCandSalt →
-        SaltBoundAt c U n_max θ W_keys (overmarsStep c U n_max θ b s_i) := by
-      intro s_i r1 r2 r3 r4 r5
-      obtain ⟨_, _, _, q4, _, q6, q7, q8, q9, _⟩ := hom_m s_i
-      intro hs2 hdi
-      rw [q4, r1] at hs2; rw [q7, q6, r3, r2] at hdi
-      rw [q8, q7, q9, r4, r3, r5]
-      exact hcw.salt_bound hs2 hdi
     by_cases hfpc : (btreeLookup (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
         (fs.slices (fs.liveSliceIdx b)) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)).isSome = true
     · rw [ite_eq_left hfpc]
-      refine ⟨_, rfl, (hom_m _).1, ?_, hwk_i _ rfl rfl rfl rfl rfl rfl ?_,
-        hst_i _ rfl rfl rfl rfl rfl⟩
-      · -- Check `(fs1.buf fs1.curEp).itemAlloc ≤ #(AllocBadKeys)`!
-        rw [(hom_m _).2.2.1, (hom_m _).2.1]
+      refine ⟨_, rfl, (overmarsStep_meta c U n_max b θ _).1, ?_, ?_,
+        (saltBoundAt_overmarsStep_iff ..).mpr hcw.salt_bound⟩
+      · rw [overmarsStep_buf_curEp]
         simp only [Function.update_self]
-        -- Show `u ∈ BadIns` from `hfpc`!
         have hu_bad : u ∈ BadIns := by
           obtain ⟨lm, hvl, hrl⟩ := hc.live_valid b hb
           have hs_b := hc.bktSalt_lt b hb
-          have hfp_lt := fpOfSalt_lt θ.2 (fs.bktSalt b) u
           obtain ⟨loc_v, hlk⟩ := Option.isSome_iff_exists.mp hfpc
-          rw [hvl.lookup_eq hc.hth (hv.liveInsCount_le hb) hfp_lt] at hlk
+          rw [hvl.lookup_eq hc.hth (hv.liveInsCount_le hb) (fpOfSalt_lt θ.2 _ u)] at hlk
           obtain ⟨hlv, _, hfp_v⟩ := (hrl.2 _ loc_v).mp hlk
           obtain ⟨hm_v, hfb_v⟩ := hc.mem_dom_of_loc hb hlv
           let y : Fin U := ⟨fs.keyValAt c U n_max θ.1 b loc_v, (hc.active_item b hb loc_v hlv).1⟩
-          have hy_ne : u ≠ y := fun h => hu_ndom (h ▸ hm_v)
-          refine hbad_def u hu_ins ⟨y, mem_filter.mpr ⟨hdom_sub hm_v, hfb_v⟩, hy_ne,
-            ⟨fs.bktSalt b, hs_b⟩, ?_⟩
+          refine hbad_def u hu_ins ⟨y, mem_filter.mpr ⟨hdom_sub hm_v, hfb_v⟩,
+            fun h => hu_ndom (h ▸ hm_v), ⟨fs.bktSalt b, hs_b⟩, ?_⟩
           simpa [fpOfSalt, FastState.fpAt, hs_b, y.isLt, y] using hfp_v.symm
         obtain ⟨_, _, _, hvc, _⟩ := hc.bufCur_valid
         have hins := hvc.insert_spec (b := b) (loc := fs.bktCount b) hrk_lt
@@ -249,24 +201,19 @@ theorem fastInsert_some_and_clean_props {c U V n_max : ℕ} {θ : SeedWhp c U n_
         · have hu_nin : u ∉ filt (fs.buf fs.curEp) := fun hm => hev (mem_filter.mp hm).2
           have hu_in' : u ∈ filt tr' :=
             mem_filter.mpr ⟨hu_bad, by rw [hins.2.2.2.2.1 _ hrk_lt, ite_eq_left rfl]⟩
-          have hins_sub : insert u (filt (fs.buf fs.curEp)) ⊆ filt tr' :=
-            Finset.insert_subset_iff.mpr ⟨hu_in', hsub_ev⟩
           calc tr'.itemAlloc
               ≤ (fs.buf fs.curEp).itemAlloc + 1 := by rw [hins.2.2.2.1]; split_ifs; omega
-            _ ≤ #(BadIns.filter fun x =>
-                  bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp)
-                    (fpReducedKey c U n_max θ.2 x)) + 1 := Nat.add_le_add_right hcw.buf_alloc 1
-            _ = #(insert u (BadIns.filter fun x =>
-                  bufEverPresent (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp)
-                    (fpReducedKey c U n_max θ.2 x))) :=
-                (Finset.card_insert_of_notMem hu_nin).symm
-            _ ≤ _ := Finset.card_le_card hins_sub
-      · change (Function.update fs.buf fs.curEp _ fs.oldEp).nodeAlloc = _
-        rw [Function.update_of_ne hne_ep]
+            _ ≤ #(filt (fs.buf fs.curEp)) + 1 := Nat.add_le_add_right hcw.buf_alloc 1
+            _ = #(insert u (filt (fs.buf fs.curEp))) := (Finset.card_insert_of_notMem hu_nin).symm
+            _ ≤ #(filt tr') := Finset.card_le_card (Finset.insert_subset_iff.mpr ⟨hu_in', hsub_ev⟩)
+      · rw [stageWorkRemaining_overmarsStep]
+        exact stageWorkRemaining_eq_of_meta c n_max rfl rfl rfl rfl rfl rfl (by
+          change (Function.update fs.buf fs.curEp _ fs.oldEp).nodeAlloc = _
+          rw [Function.update_of_ne hne_ep])
     · rw [ite_eq_right hfpc]
-      refine ⟨_, rfl, (hom_m _).1, ?_, hwk_i _ rfl rfl rfl rfl rfl rfl rfl,
-        hst_i _ rfl rfl rfl rfl rfl⟩
-      rw [(hom_m _).2.2.1, (hom_m _).2.1]
+      refine ⟨_, rfl, (overmarsStep_meta c U n_max b θ _).1, ?_,
+        stageWorkRemaining_overmarsStep .., (saltBoundAt_overmarsStep_iff ..).mpr hcw.salt_bound⟩
+      rw [overmarsStep_buf_curEp]
       exact hcw.buf_alloc
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
