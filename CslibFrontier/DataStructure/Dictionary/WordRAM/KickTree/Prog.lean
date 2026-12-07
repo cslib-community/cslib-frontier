@@ -11,8 +11,9 @@ public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Layout
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -94,14 +95,12 @@ and proves exact pure array-level specifications:
 * `fits_one_of_env`, `slot_lt_occLen`, `readPacked_quot_safe`, `readPacked_val_safe`,
   `readPacked_occ_safe`, `array_ends_le_frontier`: shared `KickEnvGen` / frontier safety helpers
   for bit-packed slot subroutines.
-* `allocKickTableProg_spec`, `validHistory_allocKickTableProg`,
-  `memoryCost_allocKickTableProg`, `realizes_allocKickTableGen`: zero-initialized array and frame
-  specification, admissibility, memory charge, and `Realizes .exact` certificate for
-  `allocKickTableGenProg`.
-* `querySlotProg_spec`, `validHistory_querySlotProg`,
-  `memoryCost_querySlotProg_le`, `one_le_memoryCost_querySlotGenProg`, `realizes_querySlotGen`:
-  `Option ℕ` lookup specification, admissibility, memory-charge bounds, and `Realizes .exact`
-  certificate for `querySlotGenProg`.
+* `allocKickTableProg_spec`, `validHistory_allocKickTableProg`, `memoryCost_allocKickTableProg`,
+  `realizes_allocKickTableGen`: zero-initialized array and frame specification, admissibility,
+  memory charge, and `Realizes .exact` certificate for `allocKickTableGenProg`.
+* `querySlotProg_spec`, `validHistory_querySlotProg`, `memoryCost_querySlotProg_le`,
+  `one_le_memoryCost_querySlotGenProg`, `realizes_querySlotGen`: `Option ℕ` lookup specification,
+  admissibility, memory-charge bounds, and `Realizes .exact` certificate for `querySlotGenProg`.
 * `readMetaProg_spec`, `validHistory_readMetaProg`, `memoryCost_readMetaProg`,
   `realizes_readMetaGen`, `writeMetaProg_spec`, `validHistory_writeMetaProg`,
   `memoryCost_writeMetaProg`, `realizes_writeMetaGen`: `SlotMeta` accessor specifications,
@@ -109,9 +108,9 @@ and proves exact pure array-level specifications:
 * `kickStepProg_inactive_spec`, `kickStepProg_vacant_spec`, `kickStepProg_displace_spec`,
   `validHistory_kickStepProg`, `memoryCost_kickStepProg_le`, `kickLoopProg_spec`,
   `validHistory_kickLoopProg`, `memoryCost_kickLoopProg_le`, `realizes_kickStepGen`,
-  `realizes_kickLoopGen`: pure array-update and parametric bounded-loop
-  (`Memory.FramedTriple.iterate`) specifications, admissibility, memory-charge bounds, and
-  `Realizes .exact` certificates for `kickStepGenProg` and `kickLoopIterGenProg`.
+  `realizes_kickLoopGen`: pure array-update and parametric bounded-loop specifications,
+  admissibility, memory-charge bounds, and `Realizes .exact` certificates for `kickStepGenProg` and
+  `kickLoopIterGenProg`.
 * `clearSlotProg_spec`, `validHistory_clearSlotProg`, `memoryCost_clearSlotProg`,
   `realizes_clearSlotGen`, `popUnindexedSlotProg_spec`, `validHistory_popUnindexedSlotProg`,
   `memoryCost_popUnindexedSlotProg`, `realizes_popUnindexedSlotGen`: pure array-update
@@ -441,22 +440,6 @@ theorem array_ends_le_frontier {base frontier : ℕ} (p : KickTreeParams)
   dsimp only [quotWords, valWords, elevWords, occWords] at hq hv he ho
   omega
 
-private theorem slotRegions_subset (p : KickTreeParams) (base : ℕ) :
-    Set.Ico (base + offQuot p) (base + offQuot p + packedWords p.nMax (quotBits p) p.w) ⊆
-      Set.Ico (base + p.hSpace) (base + totalSpace p) ∧
-    Set.Ico (base + offVal p) (base + offVal p + packedWords p.nMax (valBits p.V) p.w) ⊆
-      Set.Ico (base + p.hSpace) (base + totalSpace p) ∧
-    Set.Ico (base + offElev p) (base + offElev p + packedWords p.nMax 1 p.w) ⊆
-      Set.Ico (base + p.hSpace) (base + totalSpace p) ∧
-    Set.Ico (base + offOcc p) (base + offOcc p + packedWords (occLen p) 1 p.w) ⊆
-      Set.Ico (base + p.hSpace) (base + totalSpace p) := by
-  have hq := quot_end_le_totalSpace p
-  have hv := val_end_le_totalSpace p
-  have he := elev_end_le_totalSpace p
-  have ho := occ_end_le_totalSpace p
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> intro a ha <;> simp only [Set.mem_Ico] at ha ⊢ <;>
-    wram_omega [hq, hv, he, ho]
-
 /-- Admissible memory history for `querySlotProg` when `[base, base + totalSpace p)` lies below
 `s.frontier`. -/
 theorem validHistory_querySlotProg {w base slot q : ℕ} (p : KickTreeParams)
@@ -465,22 +448,19 @@ theorem validHistory_querySlotProg {w base slot q : ℕ} (p : KickTreeParams)
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (querySlotProg p base slot q)) := by
   subst hw_eq
-  refine (?_ : Memory.FramedTriple p.w s (querySlotProg p base slot q) 6 ∅
-    fun _ _ => True).validHistory
   obtain ⟨hQ, hV, _, hO⟩ := array_ends_le_frontier p ha
-  have ho := framedTriple_readPackedGen (s := s) hw (slot_lt_occLen hslot) hO
-  have hq := framedTriple_readPackedGen (s := s) hw hslot hQ
-  have hv := framedTriple_readPackedGen (s := s) hw hslot hV
-  unfold querySlotProg querySlotGenProg
+  have hocc := slot_lt_occLen hslot
+  unfold querySlotProg querySlotGenProg readPackedGenProg
   dsimp only [mkKickRuntimeParams]
-  framed_triple
+  valid_prog [validHistory_readPackedProg hw hocc, validHistory_readPackedProg hw hslot]
+    with [clientState_readPackedProg]
 
 /-- `querySlotProg` issues at most three bit-packed reads (`memoryCost ≤ 6`). -/
 theorem memoryCost_querySlotProg_le (p : KickTreeParams) (base slot q : ℕ) (s : Memory.State) :
     memoryCost (querySlotProg p base slot q) s ≤ 6 := by
-  simp only [querySlotProg, querySlotGenProg, readPackedGenProg, memoryCost_bind', memoryCost_ite,
-    memoryCost_readPackedProg, memoryCost_pure]
-  split_ifs <;> decide
+  unfold querySlotProg querySlotGenProg readPackedGenProg
+  dsimp only [mkKickRuntimeParams]
+  prog_cost [memoryCost_readPackedProg]
 
 /-- `querySlotGenProg` always issues at least one memory read (`Occupancy[slot]`). -/
 theorem one_le_memoryCost_querySlotGenProg (d : KickQueryInput) (s : Memory.State) :
@@ -567,23 +547,24 @@ theorem validHistory_readMetaProg {w base idx : ℕ} (p : KickTreeParams)
       ((Memory.spec w).clientHistory s (readMetaProg p base idx)) := by
   subst hw_eq
   have hM : base + offMeta p + packedWords (metaLen p) (metaBits p) p.w ≤ s.frontier := by
-    have := meta_end_le_totalSpace p
-    wram_omega [this]
-  exact (framedTriple_readPackedGen (s := s) hw hidx hM).validHistory
+    have := meta_end_le_totalSpace p; wram_omega [this]
+  exact validHistory_readPackedProg hw hidx hM
 
 /-- Exact memory charge of `readMetaProg` (`2` word reads). -/
 theorem memoryCost_readMetaProg (p : KickTreeParams) (base idx : ℕ) (s : Memory.State) :
     memoryCost (readMetaProg p base idx) s = 2 := by
   unfold readMetaProg readMetaGenProg readPackedGenProg
-  exact memoryCost_readPackedProg ..
+  exact memoryCost_readPackedProg _ _ _ _ _ _
 
 /-- Pure array-level specification for `readMetaProg`. -/
 theorem readMetaProg_spec (p : KickTreeParams) {base idx : ℕ} (hidx : idx < metaLen p)
     (s : Memory.State) :
     (Memory.spec 0).clientState s (readMetaProg p base idx) = s ∧
-      (Memory.spec 0).clientResult s (readMetaProg p base idx) = metaAt base p s.mem idx :=
-  ⟨by unfold readMetaProg readMetaGenProg readPackedGenProg; rfl,
-    by simp [readMetaProg, readMetaGenProg, readPackedGenProg, mkKickRuntimeParams, metaAt, hidx]⟩
+      (Memory.spec 0).clientResult s (readMetaProg p base idx) = metaAt base p s.mem idx := by
+  unfold readMetaProg readMetaGenProg readPackedGenProg
+  dsimp only [mkKickRuntimeParams]
+  rw [clientState_readPackedProg, clientResult_readPackedProg]
+  exact ⟨rfl, by simp [metaAt, hidx]⟩
 
 /-- Input record for `writeMetaGenProg`. -/
 structure KickMetaWriteInput where
@@ -630,16 +611,15 @@ theorem validHistory_writeMetaProg {w base idx val : ℕ} (p : KickTreeParams)
       ((Memory.spec w).clientHistory s (writeMetaProg p base idx val)) := by
   obtain ⟨rfl, hw, _, _, hm, _⟩ := henv
   have hM : base + offMeta p + packedWords (metaLen p) (metaBits p) p.w ≤ s.frontier := by
-    have := meta_end_le_totalSpace p
-    wram_omega [this]
-  exact (framedTriple_writePackedGen hw hm hidx hwf hM (Set.subset_univ _)).validHistory
+    have := meta_end_le_totalSpace p; wram_omega [this]
+  exact validHistory_writePackedProg hw hm hidx hwf hM
 
 /-- Exact memory charge of `writeMetaProg` (`2` reads and `2` writes). -/
 theorem memoryCost_writeMetaProg (p : KickTreeParams) (base idx val : ℕ)
     (s : Memory.State) :
     memoryCost (writeMetaProg p base idx val) s = 4 := by
   unfold writeMetaProg writeMetaGenProg writePackedGenProg
-  exact memoryCost_writePackedProg ..
+  exact memoryCost_writePackedProg _ _ _ _ _ _ _
 
 /-- Pure array-update specification for `writeMetaProg`. -/
 theorem writeMetaProg_spec (p : KickTreeParams) (hw : 0 < p.w) {base idx val : ℕ}
@@ -653,11 +633,14 @@ theorem writeMetaProg_spec (p : KickTreeParams) (hw : 0 < p.w) {base idx val : �
       elevAt base p s'.mem = elevAt base p s.mem ∧
       metaAt base p s'.mem = Function.update (metaAt base p s.mem) idx val := by
   intro s'
-  have hs' : s' = ⟨writeMetaMem base p s.mem idx val, s.frontier⟩ := by
-    unfold s' writeMetaProg writeMetaGenProg writePackedGenProg
-    exact clientState_writePackedProg ..
-  rw [hs']
+  have hst : s' = { mem := writeMetaMem base p s.mem idx val, frontier := s.frontier } := by
+    change (Memory.spec 0).clientState s (writeMetaProg p base idx val) = _
+    unfold writeMetaProg writeMetaGenProg writePackedGenProg
+    dsimp only [mkKickRuntimeParams]
+    rw [clientState_writePackedProg]
+    rfl
   have heM := writeMetaMem_effects (base := base) p hw s.mem hidx hval
+  rw [hst]
   exact ⟨rfl, fun a ha => heM.2.2.2.2.2 a (not_in_meta_of_outside ha),
     heM.1, heM.2.1, heM.2.2.1, heM.2.2.2.1, heM.2.2.2.2.1⟩
 
@@ -801,10 +784,9 @@ writes (`memoryCost ≤ 21`; the vacant branch costs `19` and the inactive branc
 theorem memoryCost_kickStepProg_le (p : KickTreeParams) (base pathBase : ℕ)
     (st : KickStepState) (s : Memory.State) :
     memoryCost (kickStepProg p base pathBase st) s ≤ 21 := by
-  simp only [kickStepProg, kickStepGenProg, readPackedGenProg, writePackedGenProg, memoryCost_bind',
-    memoryCost_ite, memoryCost_read, memoryCost_readPackedProg, memoryCost_writePackedProg,
-    memoryCost_pure]
-  split_ifs <;> decide
+  unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
+  dsimp only [mkKickRuntimeParams]
+  prog_cost [memoryCost_readPackedProg, memoryCost_writePackedProg]
 
 /-- When `st.active = 0`, `kickStepProg` is a no-op returning `st` and preserving `s`. -/
 theorem kickStepProg_inactive_spec (p : KickTreeParams) {base pathBase : ℕ} {st : KickStepState}
@@ -816,100 +798,6 @@ theorem kickStepProg_inactive_spec (p : KickTreeParams) {base pathBase : ℕ} {s
   rw [ite_eq_right (by omega)]
   exact ⟨rfl, rfl⟩
 
-private theorem framedTriple_writeThreeSlotFields {w base slot q v e : ℕ} (p : KickTreeParams)
-    (henv : KickEnv p w base) (hslot : slot < p.nMax) {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (ha : base + totalSpace p ≤ s.frontier) :
-    Memory.FramedTriple w s
-      (writePackedGenProg ((((base, offQuot p), (quotBits p, p.w)), slot), q) >>= fun _ =>
-        writePackedGenProg ((((base, offVal p), (valBits p.V, p.w)), slot), v) >>= fun _ =>
-          writePackedGenProg ((((base, offElev p), (1, p.w)), slot), e))
-      12 (Set.Ico (base + p.hSpace) (base + totalSpace p)) fun r t =>
-        r = () ∧ t = ⟨writeElevMem base p
-          (writeValMem base p (writeQuotMem base p s.mem slot q) slot v) slot e, s.frontier⟩ := by
-  obtain ⟨rfl, hw, hq, hv, _, _⟩ := henv
-  obtain ⟨hQ, hV, hE, _⟩ := array_ends_le_frontier p ha
-  obtain ⟨hsQ, hsV, hsE, _⟩ := slotRegions_subset p base
-  let s1 : Memory.State := ⟨writeQuotMem base p s.mem slot q, s.frontier⟩
-  have hwf1 : Memory.WellFormed p.w s1 :=
-    ⟨hwf.frontier_fits, writePacked_lt_two_pow hq hwf.mem_fits slot q⟩
-  let s2 : Memory.State := ⟨writeValMem base p s1.mem slot v, s.frontier⟩
-  have hwf2 : Memory.WellFormed p.w s2 :=
-    ⟨hwf.frontier_fits, writePacked_lt_two_pow hv hwf1.mem_fits slot v⟩
-  have hw1 := framedTriple_writePackedGen hw hq hslot hwf hQ hsQ (val := q)
-  have hw2 := framedTriple_writePackedGen hw hv hslot hwf1 hV hsV (val := v)
-  have hw3 := framedTriple_writePackedGen hw hw hslot hwf2 hE hsE (val := e)
-  framed_triple
-
-private theorem framedTriple_writeFourSlotFields {w base slot q v e o : ℕ} (p : KickTreeParams)
-    (henv : KickEnv p w base) (hslot : slot < p.nMax) {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (ha : base + totalSpace p ≤ s.frontier) :
-    Memory.FramedTriple w s
-      (writePackedGenProg ((((base, offQuot p), (quotBits p, p.w)), slot), q) >>= fun _ =>
-        writePackedGenProg ((((base, offVal p), (valBits p.V, p.w)), slot), v) >>= fun _ =>
-          writePackedGenProg ((((base, offElev p), (1, p.w)), slot), e) >>= fun _ =>
-            writePackedGenProg ((((base, offOcc p), (1, p.w)), slot), o))
-      16 (Set.Ico (base + p.hSpace) (base + totalSpace p)) fun r t =>
-        r = () ∧ t = ⟨writeOccMem base p (writeElevMem base p
-          (writeValMem base p (writeQuotMem base p s.mem slot q) slot v) slot e) slot o,
-          s.frontier⟩ := by
-  have hw3 := framedTriple_writeThreeSlotFields (q := q) (v := v) (e := e) p henv hslot hwf ha
-  obtain ⟨rfl, hw, hq_le, hv_le, _⟩ := henv
-  let s3 : Memory.State :=
-    ⟨writeElevMem base p (writeValMem base p (writeQuotMem base p s.mem slot q) slot v) slot e,
-      s.frontier⟩
-  have hwf3 : Memory.WellFormed p.w s3 :=
-    ⟨hwf.frontier_fits, writePacked_lt_two_pow hw
-      (writePacked_lt_two_pow hv_le
-        (writePacked_lt_two_pow hq_le hwf.mem_fits slot q) slot v) slot e⟩
-  obtain ⟨_, _, _, hO⟩ := array_ends_le_frontier p ha
-  have hw4 := framedTriple_writePackedGen (k := 1) hw hw (slot_lt_occLen hslot) hwf3 hO
-    (slotRegions_subset p base).2.2.2 (val := o)
-  rw [← bind_assoc, ← bind_assoc]
-  exact hw3.call_eq (c₂ := 4) subset_rfl hw4
-
-private theorem framedTriple_kickStepProg {w base pathBase : ℕ} (p : KickTreeParams)
-    (henv : KickEnv p w base) {st : KickStepState} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (ha : base + totalSpace p ≤ s.frontier)
-    (hact : 0 < st.active →
-      pathBase + st.stepIdx < s.frontier ∧ s.mem (pathBase + st.stepIdx) < p.nMax) :
-    Memory.FramedTriple w s (kickStepProg p base pathBase st) 21
-      (Set.Ico (base + p.hSpace) (base + totalSpace p)) fun st' s' =>
-        s'.frontier = s.frontier ∧
-          (0 < st'.active → 0 < st.active ∧ st'.stepIdx = st.stepIdx + 1) := by
-  have henv' := henv
-  obtain ⟨rfl, hw, _⟩ := henv
-  obtain ⟨hQ, hV, hE, hO⟩ := array_ends_le_frontier p ha
-  unfold kickStepProg kickStepGenProg
-  dsimp only [mkKickRuntimeParams]
-  by_cases ha_pos : 0 < st.active
-  · rw [ite_eq_left ha_pos]
-    obtain ⟨hp_lt, hslot⟩ := hact ha_pos
-    have hocc_lt := slot_lt_occLen hslot
-    have hrO := framedTriple_readPackedGen (s := s) hw hocc_lt hO
-    have hrQ := framedTriple_readPackedGen (s := s) hw hslot hQ
-    have hrV := framedTriple_readPackedGen (s := s) hw hslot hV
-    have hrE := framedTriple_readPackedGen (s := s) hw hslot hE
-    have hw3 := framedTriple_writeThreeSlotFields
-      (q := st.quot) (v := st.val) (e := st.elevated) p henv' hslot hwf ha
-    have hw4 := framedTriple_writeFourSlotFields
-      (q := st.quot) (v := st.val) (e := st.elevated) (o := 1) p henv' hslot hwf ha
-    refine Memory.FramedTriple.read_bind (c := 20) hp_lt
-      (hrO.call_eq (c₂ := 18) (Set.empty_subset _) ?_)
-    by_cases hocc0 : readPacked (base + offOcc p) 1 p.w s.mem (s.mem (pathBase + st.stepIdx)) = 0
-    · rw [ite_eq_left hocc0, ← bind_assoc, ← bind_assoc, ← bind_assoc]
-      exact hw4.call_eq (c₂ := 2) subset_rfl
-        (Memory.FramedTriple.pure (c := 2) ⟨rfl, fun h => nomatch h⟩)
-    · rw [ite_eq_right hocc0]
-      refine hrQ.call_eq (c₂ := 16) (Set.empty_subset _)
-        (hrV.call_eq (c₂ := 14) (Set.empty_subset _)
-          (hrE.call_eq (c₂ := 12) (Set.empty_subset _) ?_))
-      rw [← bind_assoc, ← bind_assoc]
-      exact hw3.call_eq (c₂ := 0) subset_rfl
-        (Memory.FramedTriple.pure (c := 0) ⟨rfl, fun _ => ⟨ha_pos, rfl⟩⟩)
-  · rw [ite_eq_right ha_pos]
-    exact (Memory.FramedTriple.pure (c := 0) ⟨rfl, fun h => (ha_pos h).elim⟩).mono (by omega)
-      fun _ _ => id
-
 /-- Admissible memory history for `kickStepProg` on a well-formed machine state when
 `[base, base + totalSpace p)` lies below `s.frontier` and, if `0 < st.active`, the path entry
 `pathBase + st.stepIdx` is allocated and holds a slot `< p.nMax`. -/
@@ -919,8 +807,29 @@ theorem validHistory_kickStepProg {w base pathBase : ℕ} (p : KickTreeParams)
     (hact : 0 < st.active →
       pathBase + st.stepIdx < s.frontier ∧ s.mem (pathBase + st.stepIdx) < p.nMax) :
     (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (kickStepProg p base pathBase st)) :=
-  (framedTriple_kickStepProg p henv hwf ha hact).validHistory
+      ((Memory.spec w).clientHistory s (kickStepProg p base pathBase st)) := by
+  obtain ⟨rfl, hw, hq, hv, _, _⟩ := henv
+  obtain ⟨hQ, hV, hE, hO⟩ := array_ends_le_frontier p ha
+  have h1w : 1 ≤ p.w := hw
+  unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
+  dsimp only [mkKickRuntimeParams]
+  split_ifs with ha_pos
+  · obtain ⟨hp_lt, hslot⟩ := hact ha_pos
+    have hocc_lt : s.mem (pathBase + st.stepIdx) < occLen p := slot_lt_occLen hslot
+    valid_prog [validHistory_readPackedProg hw hocc_lt, validHistory_readPackedProg hw hslot,
+      validHistory_writePackedProg hw hq hslot, validHistory_writePackedProg hw hv hslot,
+      validHistory_writePackedProg hw h1w hslot, validHistory_writePackedProg hw h1w hocc_lt]
+      with [clientState_readPackedProg]
+  · trivial
+
+private theorem writeThreeSlotFields_outside (p : KickTreeParams) (hw : 0 < p.w)
+    {base slot q v e a : ℕ} (m : ℕ → ℕ) (hslot : slot < p.nMax)
+    (ha : ¬(base + p.hSpace ≤ a ∧ a < base + totalSpace p)) :
+    writeElevMem base p (writeValMem base p (writeQuotMem base p m slot q) slot v) slot e a =
+      m a :=
+  (writePacked_outside hw _ hslot e (not_in_elev_of_outside ha)).trans
+    ((writePacked_outside hw _ hslot v (not_in_val_of_outside ha)).trans
+      (writePacked_outside hw _ hslot q (not_in_quot_of_outside ha)))
 
 private theorem writeThreeSlotFields_effects (p : KickTreeParams) (hw : 0 < p.w)
     {base slot q v e : ℕ} (m : ℕ → ℕ) (hslot : slot < p.nMax)
@@ -965,9 +874,104 @@ private theorem writeFourSlotFields_effects (p : KickTreeParams) (hw : 0 < p.w)
     heO.2.2.2.1.trans hE, heO.2.2.2.2.1.trans hM,
     fun a ha => (heO.2.2.2.2.2 a (not_in_occ_of_outside ha)).trans (hOut3 a ha)⟩
 
+private theorem kickStepProg_vacant_exec (p : KickTreeParams)
+    {base pathBase : ℕ} {st : KickStepState} {s : Memory.State}
+    (hact : 0 < st.active) (hocc : readPacked (base + offOcc p) 1 p.w s.mem
+      (s.mem (pathBase + st.stepIdx)) = 0) :
+    let slot := s.mem (pathBase + st.stepIdx)
+    (Memory.spec 0).clientResult s (kickStepProg p base pathBase st) =
+        ⟨st.stepIdx + 1, 0, 0, 0, 0⟩ ∧
+      (Memory.spec 0).clientState s (kickStepProg p base pathBase st) =
+        { mem := writeOccMem base p
+            (writeElevMem base p
+              (writeValMem base p (writeQuotMem base p s.mem slot st.quot) slot st.val)
+              slot st.elevated)
+            slot 1
+          frontier := s.frontier } := by
+  have hr_mem : (Memory.spec 0).clientState s (Memory.read (pathBase + st.stepIdx)) = s := rfl
+  have hr_res : (Memory.spec 0).clientResult s (Memory.read (pathBase + st.stepIdx)) =
+      s.mem (pathBase + st.stepIdx) := rfl
+  refine ⟨?_, ?_⟩
+  · unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
+    dsimp only [mkKickRuntimeParams]
+    rw [ite_eq_left hact, StateTransitionSpec.clientResult_bind, hr_mem, hr_res,
+      StateTransitionSpec.clientResult_bind, clientState_readPackedProg,
+      clientResult_readPackedProg, hocc, ite_eq_left rfl]
+    iterate 4 rw [StateTransitionSpec.clientResult_bind, clientState_writePackedProg]
+    rfl
+  · unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
+    dsimp only [mkKickRuntimeParams]
+    rw [ite_eq_left hact, StateTransitionSpec.clientState_bind, hr_mem, hr_res,
+      StateTransitionSpec.clientState_bind, clientState_readPackedProg,
+      clientResult_readPackedProg, hocc, ite_eq_left rfl]
+    iterate 4 rw [StateTransitionSpec.clientState_bind, clientState_writePackedProg]
+    rfl
+
+private theorem kickStepProg_displace_exec (p : KickTreeParams)
+    {base pathBase : ℕ} {st : KickStepState} {s : Memory.State}
+    (hact : 0 < st.active) (hslot : s.mem (pathBase + st.stepIdx) < p.nMax)
+    (hocc : readPacked (base + offOcc p) 1 p.w s.mem (s.mem (pathBase + st.stepIdx)) ≠ 0) :
+    let slot := s.mem (pathBase + st.stepIdx)
+    (Memory.spec 0).clientResult s (kickStepProg p base pathBase st) =
+        ⟨st.stepIdx + 1, quotAt base p s.mem slot, valAt base p s.mem slot,
+          elevAt base p s.mem slot, 1⟩ ∧
+      (Memory.spec 0).clientState s (kickStepProg p base pathBase st) =
+        { mem := writeElevMem base p
+            (writeValMem base p (writeQuotMem base p s.mem slot st.quot) slot st.val)
+            slot st.elevated
+          frontier := s.frontier } := by
+  have hr_mem : (Memory.spec 0).clientState s (Memory.read (pathBase + st.stepIdx)) = s := rfl
+  have hr_res : (Memory.spec 0).clientResult s (Memory.read (pathBase + st.stepIdx)) =
+      s.mem (pathBase + st.stepIdx) := rfl
+  constructor <;>
+  · unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
+    dsimp only [mkKickRuntimeParams]
+    first
+    | (rw [ite_eq_left hact, StateTransitionSpec.clientResult_bind, hr_mem, hr_res,
+        StateTransitionSpec.clientResult_bind, clientState_readPackedProg,
+        clientResult_readPackedProg, ite_eq_right hocc]
+       iterate 3 rw [StateTransitionSpec.clientResult_bind,
+         clientState_readPackedProg, clientResult_readPackedProg]
+       iterate 3 rw [StateTransitionSpec.clientResult_bind, clientState_writePackedProg]
+       simp only [quotAt, valAt, elevAt, hslot, ↓reduceIte]; rfl)
+    | (rw [ite_eq_left hact, StateTransitionSpec.clientState_bind, hr_mem, hr_res,
+        StateTransitionSpec.clientState_bind, clientState_readPackedProg,
+        clientResult_readPackedProg, ite_eq_right hocc]
+       iterate 3 rw [StateTransitionSpec.clientState_bind,
+         clientState_readPackedProg, clientResult_readPackedProg]
+       iterate 3 rw [StateTransitionSpec.clientState_bind, clientState_writePackedProg]
+       rfl)
+
+private theorem kickStepProg_step_frame (p : KickTreeParams) (hw : 0 < p.w)
+    {base pathBase : ℕ} {st : KickStepState} {s : Memory.State}
+    (hslot : 0 < st.active → s.mem (pathBase + st.stepIdx) < p.nMax) :
+    let st' := (Memory.spec 0).clientResult s (kickStepProg p base pathBase st)
+    let s' := (Memory.spec 0).clientState s (kickStepProg p base pathBase st)
+    s'.frontier = s.frontier ∧
+      (∀ a, ¬(base + p.hSpace ≤ a ∧ a < base + totalSpace p) → s'.mem a = s.mem a) ∧
+      (0 < st'.active → 0 < st.active ∧ st'.stepIdx = st.stepIdx + 1) := by
+  intro st' s'
+  by_cases ha_pos : 0 < st.active
+  · have hs := hslot ha_pos
+    by_cases hocc : readPacked (base + offOcc p) 1 p.w s.mem (s.mem (pathBase + st.stepIdx)) = 0
+    · obtain ⟨hres, hst⟩ := kickStepProg_vacant_exec p ha_pos hocc
+      rw [show st' = _ from hres, show s' = _ from hst]
+      exact ⟨rfl, fun a ha => (writePacked_outside hw _ (slot_lt_occLen hs) 1
+        (not_in_occ_of_outside ha)).trans (writeThreeSlotFields_outside p hw s.mem hs ha),
+        fun h => nomatch h⟩
+    · obtain ⟨hres, hst⟩ := kickStepProg_displace_exec p ha_pos hs hocc
+      rw [show st' = _ from hres, show s' = _ from hst]
+      exact ⟨rfl, fun a ha => writeThreeSlotFields_outside p hw s.mem hs ha,
+        fun _ => ⟨ha_pos, rfl⟩⟩
+  · have hinact := kickStepProg_inactive_spec p (base := base) (pathBase := pathBase)
+      (st := st) (by omega) s
+    change st' = st ∧ s' = s at hinact
+    rw [hinact.1, hinact.2]
+    exact ⟨rfl, fun _ _ => rfl, fun h => (ha_pos h).elim⟩
+
 /-- Parametric bounded-loop specification for `kickLoopIterGenProg` / `kickLoopProg` across
 arbitrary `fuel` (including `fuel = p.kickLimit` at `st₀ = ⟨0, quot, val, elevated, 1⟩`), proved
-via `Memory.FramedTriple.iterate`. Establishes `iterationSafe`, `ValidHistory`, `memoryCost ≤
+via `Realization.iterate_spec`. Establishes `iterationSafe`, `ValidHistory`, `memoryCost ≤
 21 * fuel`, frontier preservation, memory frame outside `[base + p.hSpace, base + totalSpace p)`,
 and any step invariant `inv` along `[pathBase + st₀.stepIdx, pathBase + st₀.stepIdx + fuel)`. -/
 theorem kickLoopProg_spec {w base pathBase fuel : ℕ} (p : KickTreeParams)
@@ -997,51 +1001,43 @@ theorem kickLoopProg_spec {w base pathBase fuel : ℕ} (p : KickTreeParams)
     s'.frontier = s₀.frontier ∧
     (∀ a, ¬(base + p.hSpace ≤ a ∧ a < base + totalSpace p) → s'.mem a = s₀.mem a) ∧
     inv fuel ((Memory.spec 0).clientResult s₀ prog) s' := by
-  let S := Set.Ico (base + p.hSpace) (base + totalSpace p)
-  obtain ⟨hsafe, hft⟩ := Memory.FramedTriple.iterate
-    (body := kickStepGenProg) (safe := KickStepSafe)
-    (d := (⟨mkKickRuntimeParams p, base, pathBase⟩ : KickStepEnv)) (n := fuel) (a₀ := st₀)
-    (c := 21) (S := S)
-    (Q := fun r s' => s'.frontier = s₀.frontier ∧
-      (∀ a, ¬(base + p.hSpace ≤ a ∧ a < base + totalSpace p) → s'.mem a = s₀.mem a) ∧
-      inv fuel r s')
-    (fun i st s => Memory.WellFormed w s ∧ s.frontier = s₀.frontier ∧
+  have hw : 0 < p.w := henv.2.1
+  let env : KickStepEnv := ⟨mkKickRuntimeParams p, base, pathBase⟩
+  let fullInv (i : ℕ) (st : KickStepState) (s : Memory.State) : Prop :=
+    Memory.WellFormed w s ∧ s.frontier = s₀.frontier ∧
       (∀ a, ¬(base + p.hSpace ≤ a ∧ a < base + totalSpace p) → s.mem a = s₀.mem a) ∧
-      (0 < st.active → st.stepIdx = st₀.stepIdx + i) ∧ inv i st s)
-    ⟨hwf, rfl, fun _ _ => rfl, fun _ => (Nat.add_zero _).symm, h₀⟩
-    (fun i hi st s ⟨hwf_s, hfr_s, hout_s, hidx_s, hinv_s⟩ _ => by
-      have hp_info : 0 < st.active →
-          pathBase + st.stepIdx < s.frontier ∧ s.mem (pathBase + st.stepIdx) < p.nMax :=
-        fun ha_pos => by
+      (0 < st.active → st.stepIdx = st₀.stepIdx + i) ∧ inv i st s
+  obtain ⟨hsafe, hv, hcost, hfr, hmod, _, _, _, _, hinv_f⟩ :=
+    iterate_spec kickStepGenProg KickStepSafe w env 21 fuel fullInv
+      (fun a => base + p.hSpace ≤ a ∧ a < base + totalSpace p)
+      (fun i hi st s ⟨hwf_s, hfr_s, hout_s, hidx_s, hinv_s⟩ => by
+        have hp_info : 0 < st.active →
+            pathBase + st.stepIdx < s.frontier ∧ s.mem (pathBase + st.stepIdx) < p.nMax := by
+          intro ha_pos
           have hidx := hidx_s ha_pos
           have hmem_eq := hout_s (pathBase + (st₀.stepIdx + i)) (hpath_disj i hi)
           have hsl := hpath_slots i hi
           exact ⟨by omega, by rw [hidx]; omega⟩
-      have hft_step := framedTriple_kickStepProg p henv hwf_s (hfr_s.symm ▸ ha) hp_info
-      refine ⟨⟨⟨p, rfl, henv⟩, fun ha_pos => by
-          obtain ⟨hp_lt, hsl⟩ := hp_info ha_pos
-          have := hidx_s ha_pos
-          dsimp only at *
-          exact ⟨hwf_s.fits_of_lt_frontier hp_lt, hwf_s.frontier_fits.of_le (by omega), hsl⟩⟩,
-        (framedTriple_with_realization hft_step).mono le_rfl
-          fun _ _ ⟨hr_eq, hs_eq, hfr_step, hact_step⟩ => by
-            subst hr_eq; subst hs_eq
-            have hfr_cl :
-                ((Memory.spec w).clientState s (kickStepProg p base pathBase st)).frontier =
-                  s.frontier := by rw [clientState_width]; exact hfr_step
-            have hmem_step := hft_step.mem_eq_of_frontier_eq hfr_cl
-            rw [clientState_width] at hmem_step
-            exact ⟨wellFormed_clientState hwf_s hft_step.validHistory,
-              hfr_step.trans hfr_s,
-              fun a ha_out =>
-                (hmem_step a (by simpa only [S, Set.mem_Ico] using ha_out)).trans (hout_s a ha_out),
-              fun ha_next => by
-                obtain ⟨ha_prev, hstep_eq⟩ := hact_step ha_next
-                rw [hstep_eq, hidx_s ha_prev, Nat.add_assoc],
-              hstep i hi st s hidx_s hout_s hinv_s⟩⟩)
-    fun _ _ ⟨_, hfr_end, hout_end, _, hinv_end⟩ _ => ⟨hfr_end, hout_end, hinv_end⟩
-  obtain ⟨hv, hcost, hfr, _, hout_f, hinv_f⟩ := hft.realization_of_frontier_eq
-  exact ⟨hsafe, hv, hcost, hfr, hout_f, hinv_f⟩
+        have hv_step := validHistory_kickStepProg p henv hwf_s (by rw [hfr_s]; exact ha) hp_info
+        obtain ⟨hfr_step, hout_step, hact_step⟩ :=
+          kickStepProg_step_frame p hw (base := base) (pathBase := pathBase)
+            (fun ha_pos => (hp_info ha_pos).2)
+        refine ⟨⟨⟨p, rfl, henv⟩, fun ha_pos => by
+            dsimp only [env]
+            have hidx := hidx_s ha_pos
+            obtain ⟨hp_lt, hsl⟩ := hp_info ha_pos
+            exact ⟨hwf_s.fits_of_lt_frontier hp_lt, hwf_s.frontier_fits.of_le (by omega), hsl⟩⟩,
+          hv_step, memoryCost_kickStepProg_le p base pathBase st s, hfr_step, hout_step,
+          by rw [← clientState_width w, ← StateTransitionSpec.run_runClient]
+             exact hwf_s.run hv_step,
+          hfr_step.trans hfr_s,
+          fun a ha_out => (hout_step a ha_out).trans (hout_s a ha_out),
+          fun ha_next => by
+            obtain ⟨ha_prev, hstep_eq⟩ := hact_step ha_next
+            rw [hstep_eq, hidx_s ha_prev, Nat.add_assoc],
+          hstep i hi st s hidx_s hout_s hinv_s⟩)
+      st₀ s₀ ⟨hwf, rfl, fun _ _ => rfl, fun _ => (Nat.add_zero _).symm, h₀⟩
+  exact ⟨hsafe, hv, hcost, hfr, hmod, hinv_f⟩
 
 /-- Admissibility and `iterationSafe` certificate for `kickLoopProg` from static entry bounds on
 `s₀`. -/
@@ -1098,27 +1094,11 @@ theorem kickStepProg_vacant_spec (p : KickTreeParams) (hw : 0 < p.w)
   intro slot s'
   have hocc_read : readPacked (base + offOcc p) 1 p.w s.mem slot = 0 := by
     simpa [occAt, slot_lt_occLen hslot] using hvac
-  have hrun : (Memory.spec 0).clientResult s (kickStepProg p base pathBase st) =
-      ⟨st.stepIdx + 1, 0, 0, 0, 0⟩ ∧
-      s' = ⟨writeOccMem base p (writeElevMem base p
-        (writeValMem base p (writeQuotMem base p s.mem slot st.quot) slot st.val)
-        slot st.elevated) slot 1, s.frontier⟩ := by
-    change _ ∧ (Memory.spec 0).clientState s (kickStepProg p base pathBase st) = _
-    unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
-    dsimp only [mkKickRuntimeParams]
-    rw [ite_eq_left hact,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientResult_read, clientState_read,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientResult_readPackedProg, clientState_readPackedProg,
-      ite_eq_left hocc_read]
-    iterate 4 rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientState_writePackedProg]
-    exact ⟨rfl, rfl⟩
+  obtain ⟨hres, hst⟩ := kickStepProg_vacant_exec p hact hocc_read
   obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ :=
     writeFourSlotFields_effects p hw s.mem hslot hq hv he (by decide : 1 < 2 ^ 1)
-  rw [hrun.2]
-  exact ⟨hrun.1, rfl, hOut, hQ, hV, hE, hO, hM⟩
+  rw [show s' = _ from hst]
+  exact ⟨hres, rfl, hOut, hQ, hV, hE, hO, hM⟩
 
 /-- Pure array-update specification for `kickStepProg` when the candidate slot `slot` is occupied
 (`occAt base p s.mem slot ≠ 0`): atomically displaces `(oldQuot, oldVal, oldElev)`, writes
@@ -1147,29 +1127,10 @@ theorem kickStepProg_displace_spec (p : KickTreeParams) (hw : 0 < p.w)
   intro slot s'
   have hocc_read : readPacked (base + offOcc p) 1 p.w s.mem slot ≠ 0 := by
     simpa [occAt, slot_lt_occLen hslot] using hocc_ne
-  have hrun : (Memory.spec 0).clientResult s (kickStepProg p base pathBase st) =
-      ⟨st.stepIdx + 1, quotAt base p s.mem slot, valAt base p s.mem slot,
-        elevAt base p s.mem slot, 1⟩ ∧
-      s' = ⟨writeElevMem base p
-        (writeValMem base p (writeQuotMem base p s.mem slot st.quot) slot st.val)
-        slot st.elevated, s.frontier⟩ := by
-    change _ ∧ (Memory.spec 0).clientState s (kickStepProg p base pathBase st) = _
-    unfold kickStepProg kickStepGenProg readPackedGenProg writePackedGenProg
-    dsimp only [mkKickRuntimeParams]
-    rw [ite_eq_left hact,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientResult_read, clientState_read,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientResult_readPackedProg, clientState_readPackedProg,
-      ite_eq_right hocc_read]
-    iterate 3 rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientResult_readPackedProg, clientState_readPackedProg]
-    iterate 3 rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientState_writePackedProg]
-    exact ⟨by dsimp only [slot, quotAt, valAt, elevAt]; simp only [hslot, ↓reduceIte]; rfl, rfl⟩
+  obtain ⟨hres, hst⟩ := kickStepProg_displace_exec p hact hslot hocc_read
   obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ := writeThreeSlotFields_effects p hw s.mem hslot hq hv he
-  rw [hrun.2]
-  exact ⟨hrun.1, rfl, hOut, hQ, hV, hE, hO, hM⟩
+  rw [show s' = _ from hst]
+  exact ⟨hres, rfl, hOut, hQ, hV, hE, hO, hM⟩
 
 /-! ### 6. Bit-Packed Hashed-Slot Vacating and Unindexed Tail-Cubby Compaction Subroutines -/
 
@@ -1225,17 +1186,24 @@ theorem validHistory_clearSlotProg {w base slot : ℕ} (p : KickTreeParams)
     (henv : KickEnv p w base) (hslot : slot < p.nMax) {s : Memory.State}
     (hwf : Memory.WellFormed w s) (ha : base + totalSpace p ≤ s.frontier) :
     (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (clearSlotProg p base slot)) :=
-  (framedTriple_writeFourSlotFields (q := 0) (v := 0) (e := 0) (o := 0)
-    p henv hslot hwf ha).validHistory
+      ((Memory.spec w).clientHistory s (clearSlotProg p base slot)) := by
+  obtain ⟨rfl, hw, hq, hv, _, _⟩ := henv
+  obtain ⟨hQ, hV, hE, hO⟩ := array_ends_le_frontier p ha
+  have h1w : 1 ≤ p.w := hw
+  have hocc := slot_lt_occLen hslot
+  unfold clearSlotProg clearSlotGenProg writePackedGenProg
+  dsimp only [mkKickRuntimeParams]
+  valid_prog [validHistory_writePackedProg hw hq hslot,
+    validHistory_writePackedProg hw hv hslot,
+    validHistory_writePackedProg hw h1w hslot,
+    validHistory_writePackedProg hw h1w hocc]
 
 /-- Exact memory charge of `clearSlotProg` (`4` bit-packed writes = `16`). -/
 theorem memoryCost_clearSlotProg (p : KickTreeParams) (base slot : ℕ) (s : Memory.State) :
     memoryCost (clearSlotProg p base slot) s = 16 := by
   unfold clearSlotProg clearSlotGenProg writePackedGenProg
   dsimp only [mkKickRuntimeParams]
-  iterate 3 rw [memoryCost_bind', memoryCost_writePackedProg, clientState_writePackedProg]
-  rw [memoryCost_writePackedProg]
+  prog_cost [memoryCost_writePackedProg]
 
 /-- Exact pure array-update specification for `clearSlotProg`: clears all four per-slot bit-packed
 fields at `slot` (`quotAt`, `valAt`, `elevAt`, and `occAt`, so `querySlotProg` returns `none` at
@@ -1252,16 +1220,22 @@ theorem clearSlotProg_spec (p : KickTreeParams) (hw : 0 < p.w)
       occAt base p s'.mem = Function.update (occAt base p s.mem) slot 0 ∧
       metaAt base p s'.mem = metaAt base p s.mem := by
   intro s'
-  have hs' : s' = ⟨writeOccMem base p (writeElevMem base p
-      (writeValMem base p (writeQuotMem base p s.mem slot 0) slot 0) slot 0) slot 0,
-      s.frontier⟩ := by
-    unfold s' clearSlotProg clearSlotGenProg writePackedGenProg
+  have hst : s' = {
+      mem := writeOccMem base p
+        (writeElevMem base p (writeValMem base p (writeQuotMem base p s.mem slot 0) slot 0)
+          slot 0)
+        slot 0
+      frontier := s.frontier } := by
+    change (Memory.spec 0).clientState s (clearSlotProg p base slot) = _
+    unfold clearSlotProg clearSlotGenProg writePackedGenProg
     dsimp only [mkKickRuntimeParams]
     iterate 3 rw [StateTransitionSpec.clientState_bind, clientState_writePackedProg]
-    exact clientState_writePackedProg ..
-  rw [hs']
-  obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ := writeFourSlotFields_effects (q := 0) (v := 0) (e := 0)
-    (o := 0) p hw s.mem hslot (by positivity) (by positivity) (by positivity) (by positivity)
+    rw [clientState_writePackedProg]
+    rfl
+  obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ :=
+    writeFourSlotFields_effects p hw s.mem hslot
+      (by positivity) (by positivity) (by positivity) (by positivity)
+  rw [hst]
   exact ⟨rfl, hOut, hQ, hV, hE, hO, hM⟩
 
 /-- Input record for `popUnindexedSlotGenProg` (local formalization adaptation swap-removing an
@@ -1339,58 +1313,28 @@ theorem validHistory_popUnindexedSlotProg {w base slot lastSlot : ℕ} (p : Kick
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (popUnindexedSlotProg p base slot lastSlot)) := by
   have henv' := henv
-  obtain ⟨rfl, hw, hq_le, hv_le, _⟩ := henv
-  refine (?_ : Memory.FramedTriple p.w s (popUnindexedSlotProg p base slot lastSlot) 46
-    (Set.Ico (base + p.hSpace) (base + totalSpace p)) fun _ _ => True).validHistory
+  obtain ⟨rfl, hw, hq, hv, _, _⟩ := henv
   obtain ⟨hQ, hV, hE, hO⟩ := array_ends_le_frontier p ha
-  have hrQ_s := framedTriple_readPackedGen (s := s) hw hslot hQ
-  have hrV_s := framedTriple_readPackedGen (s := s) hw hslot hV
-  have hrE_s := framedTriple_readPackedGen (s := s) hw hslot hE
-  have hrQ_l := framedTriple_readPackedGen (s := s) hw hlast hQ
-  have hrV_l := framedTriple_readPackedGen (s := s) hw hlast hV
-  have hrE_l := framedTriple_readPackedGen (s := s) hw hlast hE
-  have hrO_l := framedTriple_readPackedGen (s := s) hw (slot_lt_occLen hlast) hO
-  let lQ := readPacked (base + offQuot p) (quotBits p) p.w s.mem lastSlot
-  let lV := readPacked (base + offVal p) (valBits p.V) p.w s.mem lastSlot
-  let lE := readPacked (base + offElev p) 1 p.w s.mem lastSlot
-  let lO := readPacked (base + offOcc p) 1 p.w s.mem lastSlot
-  have hw4 := framedTriple_writeFourSlotFields
-    (q := lQ) (v := lV) (e := lE) (o := lO) p henv' hslot hwf ha
-  let s4 : Memory.State := ⟨writeOccMem base p (writeElevMem base p
-    (writeValMem base p (writeQuotMem base p s.mem slot lQ) slot lV) slot lE) slot lO, s.frontier⟩
-  have hwf4 : Memory.WellFormed p.w s4 :=
-    ⟨hwf.frontier_fits, writePacked_lt_two_pow hw
-      (writePacked_lt_two_pow hw
-        (writePacked_lt_two_pow hv_le
-          (writePacked_lt_two_pow hq_le hwf.mem_fits slot lQ) slot lV) slot lE) slot lO⟩
-  have hclr := framedTriple_writeFourSlotFields
-    (q := 0) (v := 0) (e := 0) (o := 0) p henv' hlast (s := s4) hwf4 ha
-  unfold popUnindexedSlotProg popUnindexedSlotGenProg clearSlotGenProg
+  have h1w : 1 ≤ p.w := hw
+  have hocc_s := slot_lt_occLen hslot
+  have hocc_l := slot_lt_occLen hlast
+  unfold popUnindexedSlotProg popUnindexedSlotGenProg readPackedGenProg writePackedGenProg
   dsimp only [mkKickRuntimeParams]
-  refine hrQ_s.call_eq (c₂ := 44) (Set.empty_subset _)
-    (hrV_s.call_eq (c₂ := 42) (Set.empty_subset _)
-      (hrE_s.call_eq (c₂ := 40) (Set.empty_subset _)
-        (hrQ_l.call_eq (c₂ := 38) (Set.empty_subset _)
-          (hrV_l.call_eq (c₂ := 36) (Set.empty_subset _)
-            (hrE_l.call_eq (c₂ := 34) (Set.empty_subset _)
-              (hrO_l.call_eq (c₂ := 32) (Set.empty_subset _) ?_))))))
-  rw [← bind_assoc, ← bind_assoc, ← bind_assoc]
-  exact hw4.call_eq (c₂ := 16) subset_rfl
-    (hclr.call_eq (c₂ := 0) subset_rfl (Memory.FramedTriple.pure (c := 0) trivial))
+  valid_prog [validHistory_readPackedProg hw hslot, validHistory_readPackedProg hw hlast,
+    validHistory_readPackedProg hw hocc_l, validHistory_writePackedProg hw hq hslot,
+    validHistory_writePackedProg hw hv hslot, validHistory_writePackedProg hw h1w hslot,
+    validHistory_writePackedProg hw h1w hocc_s] with [clientState_readPackedProg]
+  exact validHistory_clearSlotProg p henv' hlast ‹_› ‹_›
 
 /-- Exact memory charge of `popUnindexedSlotProg` (`7` bit-packed reads + `8` bit-packed writes =
 `46`). -/
 theorem memoryCost_popUnindexedSlotProg (p : KickTreeParams) (base slot lastSlot : ℕ)
     (s : Memory.State) :
     memoryCost (popUnindexedSlotProg p base slot lastSlot) s = 46 := by
-  have hclr : ∀ t, memoryCost (clearSlotGenProg ⟨mkKickRuntimeParams p, base, lastSlot⟩) t = 16 :=
+  have hc : ∀ s', memoryCost (clearSlotGenProg ⟨mkKickRuntimeParams p, base, lastSlot⟩) s' = 16 :=
     memoryCost_clearSlotProg p base lastSlot
-  dsimp only [mkKickRuntimeParams] at hclr
   unfold popUnindexedSlotProg popUnindexedSlotGenProg readPackedGenProg writePackedGenProg
-  dsimp only [mkKickRuntimeParams]
-  iterate 7 rw [memoryCost_bind', memoryCost_readPackedProg, clientState_readPackedProg]
-  iterate 4 rw [memoryCost_bind', memoryCost_writePackedProg, clientState_writePackedProg]
-  rw [memoryCost_bind', hclr, memoryCost_pure]
+  prog_cost [memoryCost_readPackedProg, memoryCost_writePackedProg, hc]
 
 /-- Exact pure array-update specification for `popUnindexedSlotProg` (valid for both
 `slot ≠ lastSlot` and `slot = lastSlot`): returns `((quotAt ... slot, valAt ... slot),
@@ -1429,26 +1373,35 @@ theorem popUnindexedSlotProg_spec (p : KickTreeParams) (hw : 0 < p.w)
         slot (valAt base p s.mem lastSlot))
       slot (elevAt base p s.mem lastSlot))
     slot (occAt base p s.mem lastSlot)
-  have hrun : (Memory.spec 0).clientResult s (popUnindexedSlotProg p base slot lastSlot) =
-      ((quotAt base p s.mem slot, valAt base p s.mem slot), elevAt base p s.mem slot) ∧
-      s' = (Memory.spec 0).clientState ⟨m4, s.frontier⟩ (clearSlotProg p base lastSlot) := by
-    change _ ∧ (Memory.spec 0).clientState s (popUnindexedSlotProg p base slot lastSlot) = _
+  have hres : (Memory.spec 0).clientResult s (popUnindexedSlotProg p base slot lastSlot) =
+      ((quotAt base p s.mem slot, valAt base p s.mem slot), elevAt base p s.mem slot) := by
     unfold popUnindexedSlotProg popUnindexedSlotGenProg readPackedGenProg writePackedGenProg
     dsimp only [mkKickRuntimeParams]
-    iterate 7 rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientResult_readPackedProg, clientState_readPackedProg]
-    iterate 4 rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind,
-      clientState_writePackedProg]
-    rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
-    exact ⟨by simp [quotAt, valAt, elevAt, hslot]; rfl,
-      by simp only [clearSlotProg, m4, quotAt, valAt, elevAt, occAt, hlast, hlO, ↓reduceIte]; rfl⟩
+    iterate 7 rw [StateTransitionSpec.clientResult_bind,
+      clientState_readPackedProg, clientResult_readPackedProg]
+    iterate 4 rw [StateTransitionSpec.clientResult_bind, clientState_writePackedProg]
+    rw [StateTransitionSpec.clientResult_bind]
+    change ((_, _), _) = _
+    simp [quotAt, valAt, elevAt, hslot]
+  have hst : s' = (Memory.spec 0).clientState
+      { mem := m4, frontier := s.frontier } (clearSlotProg p base lastSlot) := by
+    change (Memory.spec 0).clientState s (popUnindexedSlotProg p base slot lastSlot) = _
+    unfold popUnindexedSlotProg popUnindexedSlotGenProg readPackedGenProg writePackedGenProg
+    dsimp only
+    iterate 7 rw [StateTransitionSpec.clientState_bind,
+      clientState_readPackedProg, clientResult_readPackedProg]
+    dsimp only [mkKickRuntimeParams]
+    iterate 4 rw [StateTransitionSpec.clientState_bind, clientState_writePackedProg]
+    rw [StateTransitionSpec.clientState_bind]
+    simp only [m4, quotAt, valAt, elevAt, occAt, hlast, hlO, ↓reduceIte]
+    rfl
   obtain ⟨hQ, hV, hO, hE, hM, hOut⟩ := writeFourSlotFields_effects p hw s.mem hslot
     (quotAt_lt base p s.mem lastSlot) (valAt_lt base p s.mem lastSlot)
     (elevAt_lt base p s.mem lastSlot) (occAt_lt base p s.mem lastSlot)
   obtain ⟨hc_fr, hc_out, hc_q, hc_v, hc_e, hc_o, hc_m⟩ :=
-    clearSlotProg_spec p hw (base := base) hlast ⟨m4, s.frontier⟩
-  rw [hrun.2]
-  exact ⟨hrun.1, hc_fr, fun a ha => (hc_out a ha).trans (hOut a ha),
+    clearSlotProg_spec p hw (base := base) hlast { mem := m4, frontier := s.frontier }
+  rw [hst]
+  exact ⟨hres, hc_fr, fun a ha => (hc_out a ha).trans (hOut a ha),
     hc_q.trans (congrArg (Function.update · lastSlot 0) hQ),
     hc_v.trans (congrArg (Function.update · lastSlot 0) hV),
     hc_e.trans (congrArg (Function.update · lastSlot 0) hE),

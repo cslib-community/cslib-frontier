@@ -248,37 +248,26 @@ private theorem evalHashGenProg_aux {w U w₀ b b' k hashBase scratchBase : ℕ}
     change oddMulModWord w₀ (s₀.mem hashBase) u.val >>> (w₀ - min w₀ (3 * b)) = r.val
     rw [hα_eq, show w₀ - min w₀ (3 * b) = w₀ - 3 * b by omega]
     exact oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀_pos θ.1 u
-  have hft_rk : Memory.FramedTriple w s₀ (reduceKeyGenProg (hp, hashBase, u.val)) 1 ∅
-      fun r' t => r' = r.val ∧ t = s₀ :=
-    Memory.FramedTriple.of_readOnly
-      (show (Memory.spec w).ValidHistory s₀
-        ((Memory.spec w).clientHistory s₀ (reduceKeyGenProg (hp, hashBase, u.val))) from
-          ⟨hhb_lt, trivial⟩)
-      rfl hr_eq le_rfl
+  have hft_rk := Memory.FramedTriple.of_readOnly (w := w) (s := s₀) (c := 1)
+    (p := reduceKeyGenProg (hp, hashBase, u.val)) ⟨hhb_lt, trivial⟩ rfl hr_eq le_rfl
   obtain ⟨hsafe_z, hv_z, hcost_z, hfr_z, hz_mem, hout_z⟩ :=
     zeroWordsLoop_spec (w := w) (baseAddr := scratchBase) (n := rLimbs w₀ b b') (s₀ := s₀)
       (by omega)
-  have hft_z : Memory.FramedTriple w s₀
-      (iterate zeroWordsStepProg scratchBase (rLimbs w₀ b b') 0) (rLimbs w₀ b b')
-      (Set.Ico scratchBase (scratchBase + rLimbs w₀ b b'))
-      fun r' t => r' = (Memory.spec 0).clientResult s₀
-        (iterate zeroWordsStepProg scratchBase (rLimbs w₀ b b') 0) ∧ t = s₁ :=
-    (Memory.FramedTriple.of_realization hv_z hfr_z fun a ha => by_contra fun h =>
-      ha (hout_z a (by simp only [Set.mem_Ico] at h; omega))).mono hcost_z fun _ _ => id
+  have hft_z := (Memory.FramedTriple.of_realization
+    (S := Set.Ico scratchBase (scratchBase + rLimbs w₀ b b')) hv_z hfr_z fun a ha =>
+    by_contra fun h => ha (hout_z a (by simp only [Set.mem_Ico] at h; omega))).mono
+    hcost_z fun _ _ => id
   have htab₁ : ReducedKWise.TableRep hashBase w w₀ b b' k s₁.mem :=
     tableRep_congr hrep.1 fun a h1 h2 => (hout_z a (by omega)).symm
   have hseed₁ : ReducedKWise.SeedRep hashBase w₀ b b' k θ s₁.mem :=
     seedRep_congr (w := w) hrep.2 fun a h1 h2 => (hout_z a (by omega)).symm
   obtain ⟨hsafe_h, hv_h, hcost_h, hfr_h2, hacc_h, hout_h⟩ :=
-    hornerLoop_spec hw₀ hc_lt (hfr_z.symm ▸ hfr_h) (hfr_z.symm ▸ hfr_s) hdisj htab₁ hseed₁ hz_mem
-  have hft_h : Memory.FramedTriple w s₁
-      (iterate hornerStepGenProg (hp, hashBase, scratchBase, r.val) k 0) (15014 * k)
-      (Set.Ico scratchBase (scratchBase + scratchWords))
-      fun r' t => r' = (Memory.spec 0).clientResult s₁
-        (iterate hornerStepGenProg (hp, hashBase, scratchBase, r.val) k 0) ∧ t = s₂ :=
-    (Memory.FramedTriple.of_realization hv_h hfr_h2 fun a ha => by_contra fun h =>
-      ha (hout_h a (by simp only [Set.mem_Ico] at h; omega))).mono
-      (hcost_h.trans (Nat.mul_le_mul_right k (by nlinarith))) fun _ _ => id
+    hornerLoop_spec (r := r) hw₀ hc_lt (hfr_z.symm ▸ hfr_h) (hfr_z.symm ▸ hfr_s)
+      hdisj htab₁ hseed₁ hz_mem
+  have hft_h := (Memory.FramedTriple.of_realization
+    (S := Set.Ico scratchBase (scratchBase + scratchWords)) hv_h hfr_h2 fun a ha =>
+    by_contra fun h => ha (hout_h a (by simp only [Set.mem_Ico] at h; omega))).mono
+    (hcost_h.trans (Nat.mul_le_mul_right k (show _ ≤ 15014 by nlinarith))) fun _ _ => id
   let evalVal := (trinomialPolyEval (rStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.2 r).val
   have heval_lt : evalVal < 2 ^ (rLimbs w₀ b b' * rChunk w₀ b b') := by
     rw [reducedLimbCount_mul_chunkBits]
