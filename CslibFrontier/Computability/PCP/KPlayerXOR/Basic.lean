@@ -132,11 +132,10 @@ private theorem winProb_eq_one_iff [Fintype P] (Φ : GeneralizedXORGame p P Q)
   rw [winProb, ENNReal.toReal_eq_one_iff, PMF.toOuterMeasure_apply_eq_one_iff]
   rfl
 
-private theorem winProb_le_value [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
+private theorem winProb_le_value [Fintype P]
     (Φ : GeneralizedXORGame p P Q) (f : ∀ i : P, Q i → ZMod p) :
-    Φ.winProb f ≤ Φ.value := by
-  have : Finite (∀ i : P, Q i → ZMod p) := inferInstance
-  exact le_ciSup (Set.finite_range _).bddAbove f
+    Φ.winProb f ≤ Φ.value :=
+  le_ciSup ⟨1, Set.forall_mem_range.mpr Φ.winProb_le_one⟩ f
 
 private theorem exists_winProb_eq_value [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
     (Φ : GeneralizedXORGame p P Q) :
@@ -144,15 +143,14 @@ private theorem exists_winProb_eq_value [Fintype P] [∀ i, Finite (Q i)] [NeZer
   have : Finite (∀ i : P, Q i → ZMod p) := inferInstance
   exact exists_eq_ciSup_of_finite
 
-theorem value_nonneg [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
-    (Φ : GeneralizedXORGame p P Q) : 0 ≤ Φ.value := by
-  obtain ⟨f, hf⟩ := Φ.exists_winProb_eq_value
-  exact hf ▸ Φ.winProb_nonneg f
+theorem value_nonneg [Fintype P]
+    (Φ : GeneralizedXORGame p P Q) : 0 ≤ Φ.value :=
+  (Φ.winProb_nonneg fun _ _ => 0).trans (Φ.winProb_le_value fun _ _ => 0)
 
-theorem value_le_one [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
-    (Φ : GeneralizedXORGame p P Q) : Φ.value ≤ 1 := by
-  obtain ⟨f, hf⟩ := Φ.exists_winProb_eq_value
-  exact hf ▸ Φ.winProb_le_one f
+theorem value_le_one [Fintype P]
+    (Φ : GeneralizedXORGame p P Q) : Φ.value ≤ 1 :=
+  have : Nonempty (∀ i : P, Q i → ZMod p) := ⟨fun _ _ => 0⟩
+  ciSup_le Φ.winProb_le_one
 
 theorem value_lt_one_iff [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
     (Φ : GeneralizedXORGame p P Q) :
@@ -439,16 +437,15 @@ theorem winProb_le_one (Ψ : KPlayerXORGame p k Q) (f : ∀ i : Fin k, Q i → Z
     Ψ.winProb f ≤ 1 :=
   Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
 
-private theorem winProb_le_value [∀ i, Finite (Q i)] [NeZero p] (Ψ : KPlayerXORGame p k Q)
-    (f : ∀ i : Fin k, Q i → ZMod p) : Ψ.winProb f ≤ Ψ.value := by
-  have : Finite (∀ i : Fin k, Q i → ZMod p) := inferInstance
-  exact le_ciSup (Set.finite_range _).bddAbove f
+private theorem winProb_le_value (Ψ : KPlayerXORGame p k Q)
+    (f : ∀ i : Fin k, Q i → ZMod p) : Ψ.winProb f ≤ Ψ.value :=
+  le_ciSup ⟨1, Set.forall_mem_range.mpr Ψ.winProb_le_one⟩ f
 
-theorem powWinProb_le_powValue [∀ i, Finite (Q i)] [NeZero p] (Ψ : KPlayerXORGame p k Q)
+theorem powWinProb_le_powValue [∀ i, Finite (Q i)] (Ψ : KPlayerXORGame p k Q)
     (n : ℕ) (f : ∀ i : Fin k, (Fin n → Q i) → (Fin n → ZMod p)) :
-    Ψ.powWinProb n f ≤ Ψ.powValue n := by
-  have : Finite (∀ i : Fin k, (Fin n → Q i) → (Fin n → ZMod p)) := inferInstance
-  exact le_ciSup (Set.finite_range _).bddAbove f
+    Ψ.powWinProb n f ≤ Ψ.powValue n :=
+  le_ciSup (f := Ψ.powWinProb n) ⟨1, Set.forall_mem_range.mpr fun _ =>
+    Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _⟩ f
 
 /-- View a canonical `k`-player XOR game as a `GeneralizedXORGame` by pairing each sampled
 question tuple `x` with `Ψ.target x`. -/
@@ -542,7 +539,7 @@ noncomputable def ofTwoProverXORGame {X Y : Type u} (μ : PMF (X × Y)) (t : X �
   questions := μ.map packTwo
   target q := boolToZMod2 (t (q 0) (q 1))
 
-theorem value_ofTwoProverXORGame {X Y : Type u} [Finite X] [Finite Y]
+theorem value_ofTwoProverXORGame {X Y : Type u}
     (μ : PMF (X × Y)) (t : X → Y → Bool) :
     (ofTwoProverXORGame μ t).value = (TwoProverGame.xorGame μ t).value := by
   apply le_antisymm
@@ -564,7 +561,10 @@ theorem value_ofTwoProverXORGame {X Y : Type u} [Finite X] [Finite Y]
         have h' := congrArg boolToZMod2 h
         rwa [boolToZMod2_xor, boolToZMod2_zmod2ToBool, boolToZMod2_zmod2ToBool] at h'
     rw [hwin]
-    exact (TwoProverGame.xorGame μ t).winProb_le_value ha hb
+    exact (le_ciSup ⟨1, Set.forall_mem_range.mpr fun hb' =>
+        (TwoProverGame.xorGame μ t).winProb_le_one ha hb'⟩ hb).trans
+      (le_ciSup ⟨1, Set.forall_mem_range.mpr fun ha' =>
+        ciSup_le fun hb' => (TwoProverGame.xorGame μ t).winProb_le_one ha' hb'⟩ ha)
   · refine ciSup_le fun ha => ciSup_le fun hb => ?_
     let f : ∀ i : Fin 2, twoPlayerAlph X Y i → ZMod 2
       | ⟨0, _⟩ => fun x => boolToZMod2 (ha x)

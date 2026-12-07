@@ -374,45 +374,61 @@ section ConjugationInvariance
 
 variable {ι : Type*}
 
-/-- If a unitary `W` fixes every code-supported operator `ρ` (`P * ρ * P = ρ`) under conjugation,
+/-- If an operator `W` fixes every code-supported operator `ρ` (`P * ρ * P = ρ`) under conjugation,
 then `W` acts trivially on the code subspace up to a unit global phase. -/
-theorem actsTriviallyOnCode_of_forall_conj_eq [Fintype ι] [DecidableEq ι]
-    {P W : Matrix ι ι ℂ} (hP : IsCodeProjector P) (hW : W ∈ unitaryGroup ι ℂ)
+theorem actsTriviallyOnCode_of_forall_conj_eq [Fintype ι]
+    {P W : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     (hconj : ∀ ρ : Matrix ι ι ℂ, P * ρ * P = ρ → W * ρ * Wᴴ = ρ) :
     ActsTriviallyOnCode P W := by
   by_cases hP0 : P = 0
   · exact ⟨1, by simp, by simp [hP0]⟩
-  · have hWW : Wᴴ * W = 1 := by
-      simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp hW
-    have heig : ∀ ψ : EuclideanSpace ℂ ι, ‖ψ‖ = 1 → P *ᵥ ψ.ofLp = ψ.ofLp →
+  · have heig : ∀ ψ : EuclideanSpace ℂ ι, ‖ψ‖ = 1 → P *ᵥ ψ.ofLp = ψ.ofLp →
         ∃ c : ℂ, W *ᵥ ψ.ofLp = c • ψ.ofLp := by
       intro ψ hψ hmem
       have hst : P * pureState ψ * P = pureState ψ :=
         (isCodeState_pureState hP hψ hmem).supported
       have hfix : W * pureState ψ * Wᴴ = pureState ψ := hconj (pureState ψ) hst
-      refine ⟨star ψ.ofLp ⬝ᵥ (W *ᵥ ψ.ofLp), ?_⟩
-      have hact := congrArg (fun M : Matrix ι ι ℂ => M *ᵥ (W *ᵥ ψ.ofLp)) hfix
-      have hL : (W * pureState ψ * Wᴴ) *ᵥ (W *ᵥ ψ.ofLp) = W *ᵥ ψ.ofLp := by
-        rw [mulVec_mulVec, Matrix.mul_assoc (W * pureState ψ) Wᴴ W, hWW, Matrix.mul_one,
-          ← mulVec_mulVec, pureState_mulVec, star_dotProduct_self_eq_one hψ, one_smul]
-      rw [hL, pureState_mulVec] at hact
-      exact hact
+      have hact := congrArg (fun M : Matrix ι ι ℂ => M *ᵥ ψ.ofLp) hfix
+      have hR : pureState ψ *ᵥ ψ.ofLp = ψ.ofLp := by
+        rw [pureState_mulVec, star_dotProduct_self_eq_one hψ, one_smul]
+      have hL : (W * pureState ψ * Wᴴ) *ᵥ ψ.ofLp =
+          (star ψ.ofLp ⬝ᵥ (Wᴴ *ᵥ ψ.ofLp)) • (W *ᵥ ψ.ofLp) := by
+        rw [← mulVec_mulVec, ← mulVec_mulVec, pureState_mulVec, Matrix.mulVec_smul]
+      rw [hL, hR] at hact
+      set a : ℂ := star ψ.ofLp ⬝ᵥ (Wᴴ *ᵥ ψ.ofLp)
+      have hψ_ne : ψ.ofLp ≠ 0 := by
+        intro h0
+        have h1 := star_dotProduct_self_eq_one hψ
+        rw [h0, dotProduct_zero] at h1
+        exact zero_ne_one h1
+      have ha_ne : a ≠ 0 := by
+        intro ha0
+        rw [ha0, zero_smul] at hact
+        exact hψ_ne hact.symm
+      refine ⟨a⁻¹, ?_⟩
+      calc W *ᵥ ψ.ofLp = (a⁻¹ * a) • (W *ᵥ ψ.ofLp) := by rw [inv_mul_cancel₀ ha_ne, one_smul]
+        _ = a⁻¹ • (a • (W *ᵥ ψ.ofLp)) := by rw [smul_smul]
+        _ = a⁻¹ • ψ.ofLp := by rw [hact]
     obtain ⟨z, hz⟩ := exists_smul_of_forall_unit_eigenvector hP heig
     have hz_norm : ‖z‖ = 1 := by
-      have h1 : (W * P)ᴴ * (W * P) = P := by
-        calc (W * P)ᴴ * (W * P) = Pᴴ * (Wᴴ * W) * P := by
-              rw [conjTranspose_mul]; simp only [Matrix.mul_assoc]
-          _ = P := by rw [hWW, Matrix.mul_one, hP.conjTranspose_eq, hP.idempotent]
-      have h2 : (z • P)ᴴ * (z • P) = (star z * z) • P := by
-        rw [conjTranspose_smul, hP.conjTranspose_eq, Matrix.smul_mul, Matrix.mul_smul,
-          smul_smul, hP.idempotent]
-      rw [hz, h2] at h1
-      have hsub : (star z * z - 1) • P = 0 := by
+      have hP_fix : W * P * Wᴴ = P := hconj P (by rw [hP.idempotent, hP.idempotent])
+      have hPW : P * Wᴴ = star z • P := by
+        have h := congrArg conjTranspose hz
+        simpa only [conjTranspose_mul, hP.conjTranspose_eq, conjTranspose_smul] using h
+      have h1 : (z * star z) • P = P := by
+        calc (z * star z) • P = (z * star z) • (P * P) := by rw [hP.idempotent]
+          _ = (z • P) * (star z • P) := by
+                rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul]
+          _ = (W * P) * (P * Wᴴ) := by rw [hz, hPW]
+          _ = W * (P * P) * Wᴴ := by simp only [Matrix.mul_assoc]
+          _ = W * P * Wᴴ := by rw [hP.idempotent]
+          _ = P := hP_fix
+      have hsub : (z * star z - 1) • P = 0 := by
         rw [sub_smul, one_smul, h1, sub_self]
-      have hzz : star z * z = 1 := sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hP0)
+      have hzz : z * star z = 1 := sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hP0)
       have hsq : ‖z‖ ^ 2 = 1 := by
         have hc : ((‖z‖ ^ 2 : ℝ) : ℂ) = 1 := by
-          rw [Complex.ofReal_pow, ← Complex.conj_mul', ← Complex.star_def, hzz]
+          rw [Complex.ofReal_pow, ← Complex.mul_conj', ← Complex.star_def, hzz]
         exact_mod_cast hc
       nlinarith [norm_nonneg z]
     exact ⟨z, hz_norm, hz⟩
@@ -481,17 +497,11 @@ theorem eastin_knill_differentiable_transversal_phase {P : QuditOp n q}
   let Vt : QuditOp n q := transversalMatrix (fun i => U i t)
   have hV0_unit : V0 ∈ unitaryGroup (QuditConfig n q) ℂ :=
     transversalMatrix_mem_unitaryGroup fun i => hunit i 0
-  have hVt_unit : Vt ∈ unitaryGroup (QuditConfig n q) ℂ :=
-    transversalMatrix_mem_unitaryGroup fun i => hunit i t
   have hV0H_V0 : V0ᴴ * V0 = 1 := by
     simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp hV0_unit
   have hV0_V0H : V0 * V0ᴴ = 1 := by
     simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff.mp hV0_unit
   let W : QuditOp n q := V0ᴴ * Vt
-  have hW_unit : W ∈ unitaryGroup (QuditConfig n q) ℂ := by
-    have hV0H : V0ᴴ ∈ unitaryGroup (QuditConfig n q) ℂ := by
-      simpa only [star_eq_conjTranspose] using Unitary.star_mem hV0_unit
-    exact Submonoid.mul_mem _ hV0H hVt_unit
   have hW_conj : ∀ ρ : QuditOp n q, P * ρ * P = ρ → W * ρ * Wᴴ = ρ := by
     intro ρ hρ
     have hfix := transversalMatrix_conj_eq_eval_zero hP hd hd2 U U' hunit hderiv hpres ρ hρ t
@@ -501,7 +511,7 @@ theorem eastin_knill_differentiable_transversal_phase {P : QuditOp n q}
       _ = (V0ᴴ * V0) * ρ * (V0ᴴ * V0) := by simp only [Matrix.mul_assoc]
       _ = ρ := by rw [hV0H_V0, Matrix.one_mul, Matrix.mul_one]
   have htriv : ActsTriviallyOnCode P W :=
-    actsTriviallyOnCode_of_forall_conj_eq hP hW_unit hW_conj
+    actsTriviallyOnCode_of_forall_conj_eq hP hW_conj
   obtain ⟨θ, hθ⟩ := (actsTriviallyOnCode_iff_exists_exp).mp htriv
   refine ⟨θ, ?_⟩
   calc Vt * P = (V0 * V0ᴴ) * (Vt * P) := by rw [hV0_V0H, Matrix.one_mul]

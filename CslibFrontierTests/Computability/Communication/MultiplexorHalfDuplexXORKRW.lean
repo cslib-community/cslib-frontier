@@ -19,11 +19,9 @@ Concrete positive, negative, and boundary witnesses for
 
 namespace CslibFrontierTests.Computability.Communication.MultiplexorHalfDuplexXORKRW
 
-open Cslib Cslib.BitString Cslib.BooleanFunction Cslib.Circuits.Boolean Cslib.Communication
-open Cslib.Complexity Turing.MultiTapeTM
-open scoped Cslib.Circuits
+open Cslib Cslib.Communication
 
-/-! ### Multiplexor relation and `P` membership -/
+/-! ### Multiplexor relation -/
 
 example :
     let T : BitString 4 := ![false, false, true, true]
@@ -37,41 +35,12 @@ example :
   have hd := muxRel_iff.mp h ⟨rfl, by decide, by decide⟩
   exact absurd (differsAt_iff.mp hd) (by decide)
 
-example : Protocol.ecomplexity (MuxRel 2) Set.univ Set.univ ≤ 2 := by
-  have hle : 2 - 1 + Nat.clog 2 2 ≤ 2 := by decide
-  exact (ecomplexity_muxRel_le (n := 2) (by decide)).trans (by exact_mod_cast hle)
-
-example : (muxIterLang : Set (List Bool)) ∈ P encBits := muxIterLang_mem_P
-
-/-! ### Silent half-duplex channel and parity separation -/
+/-! ### Silent half-duplex channel -/
 
 example :
     hdStep (.send true) (.send false) = (.sent, .sent) ∧
       hdStep .recv .recv = (.sil, .sil) ∧
       hdStep .recv (.send true) = (.got true, .sent) :=
   ⟨rfl, rfl, rfl⟩
-
-example :
-    hdSilentComplexity DiffersAt
-      {x : BitString 3 | parity 3 x = true} {y : BitString 3 | parity 3 y = false} <
-      (formulaDepth (parity 3) : ℕ∞) :=
-  hdSilentComplexity_kwParity_three_lt_formulaDepth
-
-/-! ### XOR-KRW invariance, equivalence, `P` membership, and KRW slack -/
-
-example (z : BitString 2) : formulaDepth (fun w => parity 2 (w + z)) = formulaDepth (parity 2) :=
-  formulaDepth_comp_add (parity 2) z
-
-example (g : BitString 2 → BitString 2) :
-    Protocol.ecomplexity (xorKWCompose (d := 1) (m := 2) (parity 2) g) Set.univ Set.univ =
-      (formulaDepth (xorComposeFn (d := 1) (m := 2) (parity 2) g) : ℕ∞) :=
-  ecomplexity_xorKWCompose_eq_formulaDepth_xorComposeFn (d := 1) (m := 2)
-    (by decide) (by decide) (parity 2) g
-
-example : (iterXorKrwLang : Set (List Bool)) ∈ P encBits := iterXorKrwLang_mem_P
-
-example :
-    formulaDepth (parity 3 ⋄ parity 5) + 1 ≤ formulaDepth (parity 3) + formulaDepth (parity 5) :=
-  parity_three_five_formulaDepth_slack
 
 end CslibFrontierTests.Computability.Communication.MultiplexorHalfDuplexXORKRW

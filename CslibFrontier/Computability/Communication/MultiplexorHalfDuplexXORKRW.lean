@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
-public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.Protocol
 public import CslibFrontier.Foundations.Data.BitString.Basic
@@ -18,6 +17,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
+import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Computability.Communication.UniversalRelation
@@ -321,10 +321,14 @@ theorem ecomplexity_muxRel_le {n : ℕ} (hn : 1 ≤ n) :
     Prod.snd _).trans_le (depth_universalRelUpperProtocol_le hn)
 
 /-- Fixing `T = T' = tableOfFn g` embeds `KW_g` directly into `MuxRel n`, so
-`formulaDepth g ≤ CC(MuxRel n)` for every `g : BooleanFunction n` (`1 ≤ n`). -/
-theorem formulaDepth_le_ecomplexity_muxRel {n : ℕ} (hn : 1 ≤ n) (g : BooleanFunction n) :
+`formulaDepth g ≤ CC(MuxRel n)` for every `g : BooleanFunction n` (at `n = 0`, no protocol can
+output `Fin 0`, so `CC(MuxRel 0) = ⊤`). -/
+theorem formulaDepth_le_ecomplexity_muxRel {n : ℕ} (g : BooleanFunction n) :
     (formulaDepth g : ℕ∞) ≤ Protocol.ecomplexity (MuxRel n) Set.univ Set.univ := by
-  have : NeZero n := ⟨by omega⟩
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Protocol.le_ecomplexity_iff.mpr fun p _ =>
+      Fin.elim0 (p.run (fun _ => false, Fin.elim0) (fun _ => false, Fin.elim0))
+  have : NeZero n := ⟨Nat.ne_of_gt hn⟩
   rw [formulaDepth_eq_ecomplexity g]
   exact ecomplexity_le_of_comap_map
     (fun x => (tableOfFn g, x)) (fun y => (tableOfFn g, y)) id fun x hx y hy z hz =>
@@ -338,11 +342,10 @@ theorem exists_sub_clog_le_ecomplexity_muxRel :
       ((n - Nat.clog 2 (3 * n) : ℕ) : ℕ∞) ≤
         Protocol.ecomplexity (MuxRel n) Set.univ Set.univ := by
   obtain ⟨M₀, hM₀⟩ := exists_hard_function_formulaDepth
-  refine ⟨max M₀ 1, fun n hn => ?_⟩
-  obtain ⟨g, hg⟩ := hM₀ n ((le_max_left M₀ 1).trans hn)
+  refine ⟨M₀, fun n hn => ?_⟩
+  obtain ⟨g, hg⟩ := hM₀ n hn
   have hle : n - Nat.clog 2 (3 * n) ≤ formulaDepth g := by omega
-  exact (Nat.cast_le.mpr hle).trans (formulaDepth_le_ecomplexity_muxRel
-    ((le_max_right M₀ 1).trans hn) g)
+  exact (Nat.cast_le.mpr hle).trans (formulaDepth_le_ecomplexity_muxRel g)
 
 /-- **Shared-table multiplexor composition `KWMuxCompose f n` (`KW_f ⋄_{KRW} MuxRel n`)**
 [Meir2020]: Alice holds `(T, X)` and Bob holds `(T', Y)`. Under `T = T'`,
@@ -415,12 +418,17 @@ theorem ecomplexity_kwMuxCompose_le_formulaDepth_sharedMuxCompose {m n : ℕ} (h
   · exact absurd (congrFun hT _) hdiff
   · simpa only [blocksEquiv_symm_apply] using hdiff
 
-/-- **Direct outer-function embedding for `KWMuxCompose f n`**: for every `1 ≤ n` and
+/-- **Direct outer-function embedding for `KWMuxCompose f n`**: for every `n : ℕ` and
 `f : BooleanFunction m`, `formulaDepth f ≤ CC(KWMuxCompose f n)` by fixing `T` to the first-bit
-projection and repeating each outer bit across its `n`-bit block. -/
-theorem formulaDepth_le_ecomplexity_kwMuxCompose {m n : ℕ} (hn : 1 ≤ n)
+projection and repeating each outer bit across its `n`-bit block (at `n = 0`, no protocol can
+output `Fin m × Fin 0`, so `CC(KWMuxCompose f 0) = ⊤`). -/
+theorem formulaDepth_le_ecomplexity_kwMuxCompose {m n : ℕ}
     (f : BooleanFunction m) :
     (formulaDepth f : ℕ∞) ≤ Protocol.ecomplexity (KWMuxCompose f n) Set.univ Set.univ := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact Protocol.le_ecomplexity_iff.mpr fun p _ =>
+      Fin.elim0 (p.run (fun _ => false, fun _ => Fin.elim0)
+        (fun _ => false, fun _ => Fin.elim0)).2
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · have hcomp : (Cslib.Circuits.Formula.const (f Fin.elim0) :
         Cslib.Circuits.Formula Cslib.Circuits.Boolean.signature 0).Computes
@@ -531,15 +539,15 @@ theorem ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective {m n : ℕ}
 /-- **Elementary outer/inner envelope for `KWMuxCompose f n`**: combining
 `formulaDepth_le_ecomplexity_kwMuxCompose` and
 `ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective` yields
-`max (formulaDepth f) (CC(MuxRel n)) ≤ CC(KWMuxCompose f n)` for all `1 ≤ n` and
+`max (formulaDepth f) (CC(MuxRel n)) ≤ CC(KWMuxCompose f n)` for all `n : ℕ` and
 surjective `f : BooleanFunction m`. (Together with `exists_sub_clog_le_ecomplexity_muxRel`, this
 elementary envelope already dominates `D(f) / 4 + 2 * s - O(1)` at `n = 2 ^ s` with no
 parity-shrinkage input.) -/
 theorem max_formulaDepth_muxRel_le_ecomplexity_kwMuxCompose {m n : ℕ}
-    (hn : 1 ≤ n) {f : BooleanFunction m} (hf : Function.Surjective f) :
+    {f : BooleanFunction m} (hf : Function.Surjective f) :
     max (formulaDepth f : ℕ∞) (Protocol.ecomplexity (MuxRel n) Set.univ Set.univ) ≤
       Protocol.ecomplexity (KWMuxCompose f n) Set.univ Set.univ :=
-  max_le (formulaDepth_le_ecomplexity_kwMuxCompose hn f)
+  max_le (formulaDepth_le_ecomplexity_kwMuxCompose f)
     (ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective hf)
 
 /-- **Weak multiplexor KRW composition conjecture** [Meir2020]: there exist `ε > 0` and `c : ℝ`

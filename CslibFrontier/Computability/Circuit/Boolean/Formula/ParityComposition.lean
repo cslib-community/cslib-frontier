@@ -503,12 +503,12 @@ private theorem pow_two_mul_logb_mul_sqrt_le_rpow {δ p : ℝ} (hδ : 0 < δ)
     _ = (1 / ((δ / 2) * Real.log 2) ^ 2) * p ^ ((2 : ℝ) - δ) := by rw [hmul_rpow]
 
 /-- **Håstad parity-block leaf-size composition (`Γ = 2 - δ`)**: for every `δ > 0`, there is a
-constant `C > 0` such that for all `m ≥ 2`, `k ≥ 1` with `Real.log (2 * m) / k ≤ 1 / 2`, and every
+constant `C > 0` such that for all `m ≥ 1`, `k ≥ 1` with `Real.log (2 * m) / k ≤ 1 / 2`, and every
 `f : BooleanFunction m`,
 `formulaSize f ≤ 2 * C * (Real.log (2 * m) / k) ^ (2 - δ) * formulaSize (f ⋄ parity k) + 6`. -/
 theorem formulaSize_blockCompose_parity_of_hastad {δ : ℝ} (hδ : 0 < δ) :
     ∃ C : ℝ, 0 < C ∧
-      ∀ {m k : ℕ} (_hm : 2 ≤ m) (_hk : 1 ≤ k)
+      ∀ {m k : ℕ} (_hm : 1 ≤ m) (_hk : 1 ≤ k)
         (_hp : Real.log (2 * (m : ℝ)) / (k : ℝ) ≤ 1 / 2) (f : BooleanFunction m),
         (formulaSize f : ℝ) ≤
           2 * C * (Real.log (2 * (m : ℝ)) / (k : ℝ)) ^ ((2 : ℝ) - δ) *
@@ -520,7 +520,7 @@ theorem formulaSize_blockCompose_parity_of_hastad {δ : ℝ} (hδ : 0 < δ) :
   have hlog_pos : 0 < Real.log (2 * (m : ℝ)) := Real.log_pos (by cast_linarith)
   have hp0 : 0 < p := div_pos hlog_pos (by positivity)
   have hp1 : p ≤ 1 := by linarith
-  have hbad := rpProb_parityBlock_empty_le (by omega) hk rfl hp0.le hp1
+  have hbad := rpProb_parityBlock_empty_le hm hk rfl hp0.le hp1
   have hexp_lb := half_formulaSize_le_rpExpect_blockCompose_parity hp0.le hp1 f hbad
   obtain ⟨F, hF_comp, hF_sz⟩ := exists_computes_leafSize_eq (f ⋄ parity k)
   have hexp_ub := Cslib.Circuits.Formula.Hastad.expected_formulaSize_restrict_le hp0 hp1 F
@@ -700,6 +700,12 @@ private theorem logb_add_depth_parity_le_of_hastad {δ C₁ A : ℝ} (hC₁pos :
   rw [formulaDepth_parity_two_pow]
   cast_linarith
 
+private theorem div_two_pow_le_half {x : ℝ} {s : ℕ} (hs : 2 * x ≤ (2 : ℝ) ^ s) :
+    x / ((2 ^ s : ℕ) : ℝ) ≤ 1 / 2 := by
+  push_cast
+  rw [div_le_iff₀ (by positivity)]
+  linarith
+
 /-- **General Håstad depth composition for every surjective outer function**: for every
 `δ > 0`, there exists `C > 0` such that for all `m ≥ 2`, every surjective
 `f : BooleanFunction m`, and every `s : ℕ` with `2 * Real.log (2 * m) ≤ 2 ^ s`,
@@ -722,12 +728,7 @@ theorem hastad_depth_blockCompose_parity_two_pow {δ : ℝ} (hδ0 : 0 < δ) :
     rw [← Real.log_exp 1]
     exact Real.log_lt_log (Real.exp_pos 1) h2m_gt_e
   by_cases hL7 : 7 ≤ formulaSize f
-  · have h2s_pos : (0 : ℝ) < (2 : ℝ) ^ s := by positivity
-    have hp12 : Real.log (2 * (m : ℝ)) / ((2 ^ s : ℕ) : ℝ) ≤ 1 / 2 := by
-      push_cast
-      rw [div_le_iff₀ h2s_pos]
-      linarith
-    have hlow := hhastad hm (Nat.one_le_two_pow : 1 ≤ 2 ^ s) hp12 f
+  · have hlow := hhastad (by omega) Nat.one_le_two_pow (div_two_pow_le_half hs) f
     have hbase := logb_add_depth_parity_le_of_hastad hC₁pos
       (A := (formulaSize f : ℝ) / 7) (by cast_linarith) hm hlow (by cast_linarith)
     rw [Real.logb_div (by cast_linarith) (by norm_num)] at hbase
@@ -809,12 +810,7 @@ theorem exists_hard_function_hastad_depth_blockCompose_parity {δ : ℝ} (hδ0 :
     le_formulaDepth_add_clog_of_two_pow_lt hf_sz
   refine ⟨f, hf_sz, hf_dp, fun s hs => ?_⟩
   have hm_pos : (0 : ℝ) < (m : ℝ) := by positivity
-  have h2s_pos : (0 : ℝ) < (2 : ℝ) ^ s := by positivity
-  have hp12 : Real.log (2 * (m : ℝ)) / ((2 ^ s : ℕ) : ℝ) ≤ 1 / 2 := by
-    push_cast
-    rw [div_le_iff₀ h2s_pos]
-    linarith
-  have hlow := hhastad (by omega : 2 ≤ m) (Nat.one_le_two_pow : 1 ≤ 2 ^ s) hp12 f
+  have hlow := hhastad (by omega) Nat.one_le_two_pow (div_two_pow_le_half hs) f
   have h36 : (36 : ℝ) * (m : ℝ) ≤ (2 : ℝ) ^ m := by
     exact_mod_cast thirtysix_mul_le_two_pow hm9
   have hf_sz_r : (2 : ℝ) ^ m < 3 * (m : ℝ) * (formulaSize f : ℝ) := by

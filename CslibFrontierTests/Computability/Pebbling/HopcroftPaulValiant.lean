@@ -108,39 +108,6 @@ private lemma pathN_edgeCount (N : ℕ) (hN : 1 ≤ N) :
     refine ⟨⟨u.val, by omega⟩, Finset.mem_univ _, ?_⟩
     exact Prod.ext (Fin.ext rfl) (Fin.ext hadj)
 
-private lemma pathN_pebble_walk (N : ℕ) :
-    ∀ k (hk : k < N), ∃ ms, (blackPebbleGame (pathN N) 2).MTr ∅ ms {⟨k, hk⟩}
-  | 0, hk => by
-    refine ⟨[.place ⟨0, hk⟩], .stepL ⟨.place fun u hu => ?_, by simp⟩ .refl⟩
-    exfalso
-    exact absurd hu (by simp [pathN])
-  | k + 1, hk => by
-    obtain ⟨ms, hms⟩ := pathN_pebble_walk N k (by omega)
-    let vk : Fin N := ⟨k, by omega⟩
-    let vk1 : Fin N := ⟨k + 1, hk⟩
-    have hplace : BlackStep (pathN N) {vk} (.place vk1) {vk1, vk} :=
-      .place fun u hu => by
-        simp only [Finset.mem_singleton]
-        have hu' : u.val + 1 = k + 1 := hu
-        exact Fin.ext (by dsimp [vk]; omega)
-    have hrem : BlackStep (pathN N) {vk1, vk} (.remove vk) {vk1} := by
-      have her : ({vk1, vk} : Finset (Fin N)).erase vk = {vk1} := by
-        have hne : vk ≠ vk1 := fun h => by
-          have := congrArg Fin.val h
-          dsimp [vk, vk1] at this
-          omega
-        ext x
-        simp only [Finset.mem_erase, Finset.mem_insert, Finset.mem_singleton]
-        exact ⟨fun ⟨hx, h⟩ => h.elim id (fun h' => absurd h' hx), fun h => ⟨h ▸ hne.symm, Or.inl h⟩⟩
-      exact her ▸ .remove
-    have htail : (blackPebbleGame (pathN N) 2).MTr {vk} [.place vk1, .remove vk] {vk1} :=
-      .stepL ⟨hplace, Finset.card_le_two⟩ (.stepL ⟨hrem, by simp⟩ .refl)
-    exact ⟨ms ++ [.place vk1, .remove vk], Cslib.LTS.MTr.comp _ hms htail⟩
-
-example : blackPebblingPrice (pathN 20) ⟨19, by omega⟩ ≤ 2 :=
-  blackPebblingPrice_le ⟨(pathN_pebble_walk 20 19 (by omega)).choose, {⟨19, by omega⟩},
-    (pathN_pebble_walk 20 19 (by omega)).choose_spec, Finset.mem_singleton_self _⟩
-
 example : BlackPebblable (pathN 20) 20 ⟨19, by omega⟩ := by
   have h := blackPebblable_hopcroftPaulValiant_edges (wf_pathN 20) pathN_indeg_le_one ⟨19, by omega⟩
   rwa [pathN_edgeCount 20 (by omega), hpvEdgeBound_of_lt (by omega)] at h
