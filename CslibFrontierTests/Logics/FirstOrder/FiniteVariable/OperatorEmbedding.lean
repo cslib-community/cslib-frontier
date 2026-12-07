@@ -72,7 +72,7 @@ example :
 /-- `FO(LFP)` unary reachability translated via `LFP.toInfinitary` holds on `(0, 2)` and fails on
 `(2, 0)` in the directed 3-vertex path `0 → 1 → 2`. -/
 example :
-    letI : Language.graph.Structure (Fin 3) :=
+    let _ : Language.graph.Structure (Fin 3) :=
       { funMap := fun f => isEmptyElim f
         RelMap := fun {_} r v =>
           match r with
@@ -90,12 +90,7 @@ example :
       (fun i => if i.val = 0 then (0 : Fin 3) else 2) ∧
     ¬ (LFP.toInfinitary.{0} reachLFP).Realize (M := Fin 3)
       (fun i => if i.val = 0 then (2 : Fin 3) else 0) := by
-  let str : Language.graph.Structure (Fin 3) :=
-    { funMap := fun f => isEmptyElim f
-      RelMap := fun {_} r v =>
-        match r with
-        | .adj => (v 0 = 0 ∧ v 1 = 1) ∨ (v 0 = 1 ∧ v 1 = 2) }
-  intro bodyRaw body reachLFP
+  intro _ bodyRaw body reachLFP
   have hpos : LFP.Positive body.val := by decide
   constructor
   · rw [LFP.realize_toInfinitary]
@@ -187,19 +182,14 @@ example :
       TC.tc (k := 1)
         (.ofFO (Language.adj.formula₂ (.var (.inr 0)) (.var (.inr 1))))
         ![.var 0, .var 1]
-    letI : Language.graph.Structure (Fin 3) :=
+    let _ : Language.graph.Structure (Fin 3) :=
       { funMap := fun f => isEmptyElim f
         RelMap := fun {_} r v =>
           match r with
           | .adj => (v 0 = 0 ∧ v 1 = 1) ∨ (v 0 = 1 ∧ v 1 = 2) }
     (DTC.toInfinitary.{0} tcReach).Realize (M := Fin 3)
       (fun i => if i.val = 0 then (0 : Fin 3) else 2) := by
-  intro tcReach
-  let str : Language.graph.Structure (Fin 3) :=
-    { funMap := fun f => isEmptyElim f
-      RelMap := fun {_} r v =>
-        match r with
-        | .adj => (v 0 = 0 ∧ v 1 = 1) ∨ (v 0 = 1 ∧ v 1 = 2) }
+  intro tcReach _
   rw [DTC.realize_toInfinitary, DTC.realize_tc]
   have hl : (fun i : Fin 1 => Term.realize (L := Language.graph)
       (fun j : Fin 2 => if j.val = 0 then (0 : Fin 3) else 2)
@@ -248,7 +238,7 @@ example :
       TC.tc (k := 1)
         (.ofFO (Language.adj.formula₂ (.var (.inr 0)) (.var (.inr 1))))
         ![.var 0, .var 1]
-    letI : Language.graph.Structure (Fin 3) :=
+    let _ : Language.graph.Structure (Fin 3) :=
       { funMap := fun f => isEmptyElim f
         RelMap := fun {_} r v =>
           match r with
@@ -257,12 +247,7 @@ example :
       (fun i => if i.val = 0 then (0 : Fin 3) else 2) ∧
     ¬ (DTC.toInfinitary.{0} tcReach).Realize (M := Fin 3)
       (fun i => if i.val = 0 then (0 : Fin 3) else 2) := by
-  intro tcReach
-  let str : Language.graph.Structure (Fin 3) :=
-    { funMap := fun f => isEmptyElim f
-      RelMap := fun {_} r v =>
-        match r with
-        | .adj => (v 0 = 0 ∧ v 1 = 1) ∨ (v 0 = 0 ∧ v 1 = 2) }
+  intro tcReach _
   constructor
   · rw [TC.realize_toInfinitary, TC.realize_tc]
     refine Relation.ReflTransGen.single ?_

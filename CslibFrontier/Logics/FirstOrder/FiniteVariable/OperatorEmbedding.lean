@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure
 public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 import Cslib.Foundations.Data.Fin.Tuple
+import Cslib.Foundations.Relation.RelatesInSteps
 
 /-!
 # Embeddings of `FO(DTC)`, `FO(TC)`, `FO(LFP)`, and `FO(PFP)` into `L^k_{∞ω}`
@@ -49,9 +50,9 @@ Theorem 11.5 and Corollary 11.9], [Immerman1999]).
   (generalizing [Libkin2004, §11.1, eq. (11.3)] and short-circuiting width `0` to `⊤`), and
   `FO(DTC)` factors through `DTC.toTC`. Both hold on **all** `L`-structures (finite or infinite).
 * **Pebble-game invariance.** Combining the embeddings with
-  `PebbleWinsForever.realize_infinitaryGenFormula_iff` shows that winning positions of the infinite
-  `k`-pebble game preserve `FO(PFP)`, `FO(TC)`, and `FO(DTC)` on all structures and `FO(LFP)` on
-  all finite structures.
+  `GenPebbleWinsForever.realize_infinitaryGenFormula_iff` shows that winning positions of the
+  infinite `k`-pebble game preserve `FO(PFP)`, `FO(TC)`, and `FO(DTC)` on all structures and
+  `FO(LFP)` on all finite structures.
 
 ## Main definitions
 
@@ -543,26 +544,6 @@ private theorem realize_compileFO {L : Language.{u, v}} [L.IsRelational] {α : T
           omega
         exact Function.update_of_ne hne c a
     rw [hfv_eq, hxs_eq]
-
-private def RelWalk {β : Type z} (R : β → β → Prop) : ℕ → β → β → Prop
-  | 0, x, y => x = y
-  | t + 1, x, y => ∃ z, R x z ∧ RelWalk R t z y
-
-private theorem reflTransGen_iff_exists_relWalk {β : Type z} {R : β → β → Prop} {x y : β} :
-    Relation.ReflTransGen R x y ↔ ∃ t : ℕ, RelWalk R t x y := by
-  constructor
-  · intro h
-    induction h using Relation.ReflTransGen.head_induction_on with
-    | refl => exact ⟨0, rfl⟩
-    | head hxz _ ih =>
-      obtain ⟨t, ht⟩ := ih
-      exact ⟨t + 1, _, hxz, ht⟩
-  · rintro ⟨t, ht⟩
-    induction t generalizing x with
-    | zero => exact ht ▸ .refl
-    | succ t ih =>
-      obtain ⟨z, hxz, hzy⟩ := ht
-      exact .head hxz (ih hzy)
 
 end Helpers
 
@@ -1193,12 +1174,13 @@ private theorem realize_reachStep {M : Type z} [L.Structure M] {k : ℕ} (base r
           (fun j : Fin r => b ⟨base + 2 * r + j.val, by omega⟩))) :
     ∀ t (b : Fin k → M), (∀ i : Fin k, i.val < base → b i = a₀ i) →
       ((reachStep base r h3 bodyInf t).Realize b ↔
-        RelWalk R t (fun j : Fin r => b ⟨base + j.val, by omega⟩)
-          (fun j : Fin r => b ⟨base + r + j.val, by omega⟩))
+        Relation.RelatesInSteps R (fun j : Fin r => b ⟨base + j.val, by omega⟩)
+          (fun j : Fin r => b ⟨base + r + j.val, by omega⟩) t)
   | 0, _, _ => by
-    rw [reachStep, realize_eqBlock, RelWalk, funext_iff]
+    rw [reachStep, realize_eqBlock, Relation.RelatesInSteps.zero_iff, funext_iff]
   | t + 1, b, hb => by
-    rw [reachStep, realize_existsBlock (base + 2 * r) r (by omega), RelWalk]
+    rw [reachStep, realize_existsBlock (base + 2 * r) r (by omega),
+      Relation.RelatesInSteps.succ'_iff]
     refine exists_congr fun zs => ?_
     rw [InfinitaryGenFormula.realize_min]
     set b₁ := updateBlock b (base + 2 * r) zs
@@ -1429,10 +1411,10 @@ private theorem realize_compile_op [L.IsRelational] {M : Type z} [L.Structure M]
       (reachStep base r h3
         (compile.{w} (body (0 : Fin 1)) rfl (base + 3 * r) hle (bodyFv base r h3 fv)) t).Realize
           a₁ ↔
-      RelWalk R t (fun j : Fin r => (TC.left ts j).realize (fun x => a (fv x)))
-        (fun j : Fin r => (TC.right ts j).realize (fun x => a (fv x))) := fun t => by
+      Relation.RelatesInSteps R (fun j : Fin r => (TC.left ts j).realize (fun x => a (fv x)))
+        (fun j : Fin r => (TC.right ts j).realize (fun x => a (fv x))) t := fun t => by
     rw [realize_reachStep base r h3 _ a R hbody t a₁ ha₁, hl, hr]
-  exact (exists_congr hsteps).trans reflTransGen_iff_exists_relWalk.symm
+  exact (exists_congr hsteps).trans ⟨fun ⟨_, h⟩ => h.reflTransGen, fun h => h.relatesInSteps⟩
 
 private theorem realize_compile [L.IsRelational] {M : Type z} [L.Structure M] {k : ℕ}
     {Γ : List ℕ} {α : Type w'} (φ : Operator.Formula L TC.shape Γ α) :
