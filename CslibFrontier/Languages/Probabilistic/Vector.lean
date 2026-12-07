@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF.Map
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!
 # Collecting runs in finite tuples and vectors
@@ -297,25 +295,6 @@ theorem eval_pi_eq_piFin :
   | _ + 1, programs => by
     simp only [OracleComp.pi_succ, Probability.PMF.piFin, eval_bind, eval_map,
       eval_pi_eq_piFin (fun i => programs i.succ)]
-
-/-- Regrouping a flat tuple of independent draws by an index equivalence has the law of
-nested independent draws. -/
-theorem eval_pi_group {b r n : ℕ} {α : Type} (e : Fin b × Fin r ≃ Fin n)
-    (p : Fin n → ProbComp α) :
-    (eval (OracleComp.pi p)).map (fun v i j => v (e (i, j))) =
-      eval (OracleComp.pi fun i => OracleComp.pi fun j => p (e (i, j))) := by
-  let reshape := (Equiv.arrowCongr e.symm (Equiv.refl α)).trans
-    (Equiv.curry (Fin b) (Fin r) α)
-  have he (v : Fin n → α) : reshape v = fun i j => v (e (i, j)) := rfl
-  change (eval (OracleComp.pi p)).map reshape = _
-  apply PMF.ext
-  intro v
-  obtain ⟨w, rfl⟩ := reshape.surjective v
-  rw [Probability.PMF.map_apply_of_injective _ reshape.injective]
-  simp only [eval_pi_eq_piFin, Probability.PMF.piFin_apply, he]
-  rw [← Fintype.prod_prod_type (fun ij => (p (e ij)).eval (w (e ij)))]
-  exact (Fintype.prod_equiv e (fun ij => (p (e ij)).eval (w (e ij)))
-    (fun k => (p k).eval (w k)) (fun _ => rfl)).symm
 
 /-- Mapping `List.ofFn` over `eval (OracleComp.pi programs)` has the same law as
 `eval ((List.finRange m).mapM programs)`. -/

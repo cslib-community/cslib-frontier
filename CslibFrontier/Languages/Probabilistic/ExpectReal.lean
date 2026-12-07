@@ -201,25 +201,6 @@ theorem ofReal_expectReal {α : Type} (p : ProbComp α) (f : α → ℝ)
   simp only [expectReal, hzero, ENNReal.toReal_zero, sub_zero,
     ENNReal.ofReal_toReal (expect_ofReal_ne_top p f)]
 
-/-- A product over selected coordinates depends only on the draws at those coordinates. -/
-theorem expectReal_pi_prod_on {k : ℕ} {α : Fin k → Type}
-    (programs : ∀ i, ProbComp (α i)) (score : ∀ i, α i → ℝ) (selected : Finset (Fin k)) :
-    expectReal (OracleComp.pi programs) (fun values => ∏ i ∈ selected, score i (values i)) =
-      ∏ i ∈ selected, (programs i).expectReal (score i) := by
-  let scores (i : Fin k) (v : α i) := if i ∈ selected then score i v else 1
-  have hprod (v : ∀ i, α i) : (∏ i, scores i (v i)) = ∏ i ∈ selected, score i (v i) := by
-    simp [scores]
-  have hcoord (i : Fin k) :
-      (programs i).expectReal (scores i) =
-        if i ∈ selected then (programs i).expectReal (score i) else 1 := by
-    by_cases hi : i ∈ selected <;> simp [scores, hi, expectReal_const]
-  calc
-    _ = expectReal (OracleComp.pi programs) (fun v => ∏ i, scores i (v i)) := by
-      simp only [hprod]
-    _ = ∏ i, (programs i).expectReal (scores i) := expectReal_pi_prod programs scores
-    _ = _ := by
-      simp [hcoord]
-
 /-- Two distinct coordinates have the product expectation for a product of their scores. -/
 theorem expectReal_pi_pair_mul {n : ℕ} {α : Type} (programs : Fin n → ProbComp α)
     (i j : Fin n) (hij : i ≠ j) (f g : α → ℝ) :
@@ -251,27 +232,5 @@ theorem expectReal_pi_coord {n : ℕ} {α : Type} (programs : Fin n → ProbComp
   rw [← expectReal_map]
   apply expectReal_eval_congr
   rw [eval_map, eval_pi_eq_piFin, Probability.PMF.piFin_map_eval]
-
-/-- Scores of two matrix coordinates have the product expectation whenever they belong to
-different cells, or the two scores factor in the law of the cell they share. -/
-theorem expectReal_pi_pi_pair_mul {n m : ℕ} {α : Type}
-    (programs : Fin n → Fin m → ProbComp α) (r s : Fin n) (i j : Fin m) (f g : α → ℝ)
-    (hsame : r = s → i = j → (programs r i).expectReal (fun a => f a * g a) =
-      (programs r i).expectReal f * (programs s j).expectReal g) :
-    expectReal (OracleComp.pi fun k => OracleComp.pi (programs k))
-        (fun v => f (v r i) * g (v s j)) =
-      (programs r i).expectReal f * (programs s j).expectReal g := by
-  by_cases h : r = s
-  · subst s
-    rw [expectReal_pi_coord (fun k => OracleComp.pi (programs k)) r
-      (fun row => f (row i) * g (row j))]
-    by_cases h' : i = j
-    · subst j
-      rw [expectReal_pi_coord (programs r) i (fun a => f a * g a)]
-      exact hsame rfl rfl
-    · exact expectReal_pi_pair_mul (programs r) i j h' f g
-  · simpa only [expectReal_pi_coord] using
-      expectReal_pi_pair_mul (fun k => OracleComp.pi (programs k)) r s h
-        (fun v => f (v i)) (fun v => g (v j))
 
 end Cslib.ProbComp
