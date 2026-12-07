@@ -13,6 +13,8 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Set.Card
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Computability.Encoding.Basic
+import CslibFrontier.Computability.Circuit.Boolean.Khrapchenko
+import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -22,7 +24,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
-# Local oracle formulas over parities, and sparse promise problems
+# Local oracle circuits over parities, and sparse promise problems
 
 Chen, Hirahara, Oliveira, Pich, Rajgopal and Santhanam read some magnification theorems as oracle
 formulas of the class Formula-XOR: De Morgan formulas whose leaves are parities of arbitrarily many
@@ -42,6 +44,14 @@ the input, where the oracle answers whether some yes-instance has the same parit
 of the parities are chosen nonuniformly by counting; Definition 11 allows any oracle language, and
 no bound on the complexity of this one is claimed.
 
+For the GapAND frontier the source places the oracle gates under a GapAND gate, which answers `1`
+when all its inputs are `1` and `0` when at most a tenth of them are, and replaces each parity gate
+by a De Morgan formula
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Theorem 47 (D1O)]. `LocalGapAndFormulaClass` is
+this shape, and a sparse promise problem is in it too (`localGapAndFormulaClass_of_ncard_le`): the
+same oracle gates, with enough parities each that for every word outside the yes-instances at most
+a tenth of the gates answer `1`.
+
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.XorOracleFormula`: oracle formulas over parity leaves, with
@@ -50,6 +60,8 @@ no bound on the complexity of this one is claimed.
 * `Cslib.Circuits.Boolean.LocalXorFormulaClass`: the local classes `[q, ℓ, a]–Formula-XOR[S]`.
 * `Cslib.Circuits.Boolean.XorOracleFormula.IsAndOfQueries`, `Cslib.Circuits.Boolean.andXorModel`,
   `Cslib.Circuits.Boolean.LocalAndXorClass`: the AND-O-XOR shape and its local classes.
+* `Cslib.Circuits.Boolean.LocalGapAndFormulaClass`: local classes of a GapAND over oracle gates on
+  De Morgan formulas.
 
 ## Main results
 
@@ -60,6 +72,9 @@ no bound on the complexity of this one is claimed.
   `[N, k N + 6 size N + 5, 1]–Formula-XOR[N (k N + 6 size N + 5) + 1]`.
 * `Cslib.Circuits.Boolean.eventually_andXor_bounds`: if `k N = N ^ o(1)`, these bounds on the
   fan-in and the number of leaves are `N ^ o(1)` and `N ^ (1 + o(1))`.
+* `Cslib.Circuits.Boolean.localGapAndFormulaClass_of_ncard_le`: a GapAND of `N + 1` oracle gates
+  of fan-in at most `k N + 6 size N + 23`, each reading De Morgan formulas with at most
+  `4 ^ ⌈log₂ N⌉` leaves.
 
 ## References
 
@@ -149,6 +164,21 @@ theorem LocalAndXorClass.localXorFormulaClass {q ℓ a S : ℕ → ℕ} {Yes No 
     (h : LocalAndXorClass q ℓ a S Yes No) : LocalXorFormulaClass q ℓ a S Yes No :=
   h.imp fun _ hO m => (hO m).imp' Subtype.val fun _ h => h
 
+/-- **Local GapAND-O-Formula classes**, the shape of
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Theorem 47 (D1O)], for promise problems: one oracle
+language serves every length `N`, and the circuit at length `N` is a GapAND gate of fan-in `q N`
+over oracle gates, each of fan-in at most `ℓ N` and reading De Morgan formulas of the `N` input
+bits with at most `S N` leaves each. Every oracle gate answers `true` on a yes-instance, and at
+most a tenth of them do on a no-instance, which is the promise under which GapAND is defined. The
+fan-in `q N` is positive: with no inputs the two halves of the promise would hold together. -/
+@[expose] def LocalGapAndFormulaClass (q ℓ S : ℕ → ℕ) (Yes No : Language Bool) : Prop :=
+  ∃ O : Language Bool, ∀ N, 0 < q N ∧ ∃ args : Fin (q N) → List (Formula signature N),
+    (∀ r, (args r).length ≤ ℓ N) ∧ (∀ r, ∀ F ∈ args r, F.leafSize ≤ S N) ∧
+      (∀ x : BitString N, List.ofFn x ∈ Yes →
+        ∀ r, (OracleFormula.query (args r)).eval (oracleInterpretation O) x = true) ∧
+      ∀ x : BitString N, List.ofFn x ∈ No →
+        10 * #{r | (OracleFormula.query (args r)).eval (oracleInterpretation O) x = true} ≤ q N
+
 /-! ### Random parities separate a word from a small set -/
 
 /-- Two distinct words have the same parity on exactly half of the sets of positions: the sets are
@@ -173,18 +203,22 @@ private theorem two_mul_card_parityOn_eq {N : ℕ} {x y : BitString N} (hxy : x 
   rw [h, BitString.card_dotProduct_eq_false (sub_ne_zero.2 hxy), ← pow_succ']
   exact congrArg (2 ^ ·) (Nat.sub_add_cancel j.pos)
 
-/-- A word outside a set of at most `2 ^ k` words has the same `k + 2` parities as some word of
-the set for at most a quarter of the choices of supports. -/
-private theorem four_mul_card_confused_le {N k : ℕ} (Y : Finset (BitString N)) (hY : #Y ≤ 2 ^ k)
-    {x : BitString N} (hx : x ∉ Y) :
-    4 * #(Y.biUnion fun y => Fintype.piFinset fun _ : Fin (k + 2) =>
-      {S : Finset (Fin N) | parityOn S x = parityOn S y}) ≤ 2 ^ (N * (k + 2)) := by
+/-- The blocks of `t` supports on which `x` has the same parities as some word of `Y`. -/
+private abbrev confused {N : ℕ} (Y : Finset (BitString N)) (t : ℕ) (x : BitString N) :
+    Finset (Fin t → Finset (Fin N)) :=
+  Y.biUnion fun y => Fintype.piFinset fun _ => {S | parityOn S x = parityOn S y}
+
+/-- A word outside a set of at most `2 ^ k` words has the same `k + j` parities as some word of
+the set for at most a `2 ^ -j` share of the choices of supports. -/
+private theorem two_pow_mul_card_confused_le {N k j : ℕ} (Y : Finset (BitString N))
+    (hY : #Y ≤ 2 ^ k) {x : BitString N} (hx : x ∉ Y) :
+    2 ^ j * #(confused Y (k + j) x) ≤ 2 ^ (N * (k + j)) := by
   refine Nat.le_of_mul_le_mul_left (c := 2 ^ k) ?_ (Nat.two_pow_pos k)
-  have hy : ∀ y ∈ Y, 2 ^ (k + 2) * #(Fintype.piFinset fun _ : Fin (k + 2) =>
-      {S : Finset (Fin N) | parityOn S x = parityOn S y}) = 2 ^ (N * (k + 2)) := fun y hy => by
+  have hy : ∀ y ∈ Y, 2 ^ (k + j) * #(Fintype.piFinset fun _ : Fin (k + j) =>
+      {S : Finset (Fin N) | parityOn S x = parityOn S y}) = 2 ^ (N * (k + j)) := fun y hy => by
     rw [Fintype.card_piFinset_const, ← mul_pow,
       two_mul_card_parityOn_eq (ne_of_mem_of_not_mem hy hx).symm, ← pow_mul]
-  rw [← mul_assoc, show 2 ^ k * 4 = 2 ^ (k + 2) by rw [pow_add]; rfl]
+  rw [← mul_assoc, ← pow_add]
   refine (Nat.mul_le_mul_left _ card_biUnion_le).trans ?_
   rw [mul_sum, sum_congr rfl hy, sum_const, smul_eq_mul]
   exact Nat.mul_le_mul_right _ hY
@@ -197,8 +231,7 @@ private theorem exists_separating_parities {N k R : ℕ} (Y : Finset (BitString 
     ∃ A : Fin R → Fin (k + 2) → Finset (Fin N),
       ∀ x ∉ Y, ∃ r, ∀ y ∈ Y, ∃ i, parityOn (A r i) x ≠ parityOn (A r i) y := by
   by_contra! h
-  let B (x : BitString N) : Finset (Fin (k + 2) → Finset (Fin N)) :=
-    Y.biUnion fun y => Fintype.piFinset fun _ => {S | parityOn S x = parityOn S y}
+  let B (x : BitString N) : Finset (Fin (k + 2) → Finset (Fin N)) := confused Y (k + 2) x
   have hcover : (univ : Finset (Fin R → Fin (k + 2) → Finset (Fin N))) ⊆
       ({x | x ∉ Y} : Finset (BitString N)).biUnion fun x => Fintype.piFinset fun _ => B x := by
     intro A _
@@ -212,12 +245,59 @@ private theorem exists_separating_parities {N k R : ℕ} (Y : Finset (BitString 
     rw [mul_sum]
     refine (sum_le_card_nsmul _ _ ((2 ^ (N * (k + 2))) ^ R) fun x hx => ?_).trans ?_
     · rw [Fintype.card_piFinset_const, ← mul_pow]
-      exact Nat.pow_le_pow_left (four_mul_card_confused_le Y hY (by simpa using hx)) R
+      exact Nat.pow_le_pow_left (two_pow_mul_card_confused_le (j := 2) Y hY (by simpa using hx)) R
     · exact Nat.mul_le_mul_right _ ((card_le_univ _).trans_eq (by simp))
   rw [card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_finset, Fintype.card_fin,
     Fintype.card_fin, Fintype.card_fin, ← pow_mul 2 N] at hbad
   have := Nat.le_of_mul_le_mul_right hbad (Nat.pow_pos (Nat.two_pow_pos _))
   rw [show 4 = 2 ^ 2 by rfl, ← pow_mul, Nat.pow_le_pow_iff_right one_lt_two] at this
+  omega
+
+/-- **Random parities, for most blocks.** For a set `Y` of at most `2 ^ k` words of length
+`N < R`, there are `R` blocks of `k + 20` sets of positions such that every word outside `Y` is
+told apart from all of `Y` by the parities of all blocks but at most a tenth. -/
+private theorem exists_mostly_separating_parities {N k R : ℕ} (Y : Finset (BitString N))
+    (hY : #Y ≤ 2 ^ k) (hR : N < R) :
+    ∃ A : Fin R → Fin (k + 20) → Finset (Fin N),
+      ∀ x ∉ Y, 10 * #{r | A r ∈ confused Y (k + 20) x} ≤ R := by
+  by_contra! h
+  let G : Finset (Fin (k + 20) → Finset (Fin N)) := univ
+  have hG : #G = 2 ^ (N * (k + 20)) := by
+    rw [card_univ, Fintype.card_fun, Fintype.card_finset, Fintype.card_fin, Fintype.card_fin,
+      ← pow_mul]
+  let bad (x : BitString N) : Finset (Fin R → Fin (k + 20) → Finset (Fin N)) :=
+    {A ∈ Fintype.piFinset fun _ => G | R / 10 + 1 ≤ #{r | A r ∈ confused Y (k + 20) x}}
+  have hbad (x : BitString N) (hx : x ∉ Y) :
+      2 ^ (20 * (R / 10 + 1)) * #(bad x) ≤ 2 ^ R * #G ^ R := by
+    have hcount : #(bad x) ≤ 2 ^ R * #(confused Y (k + 20) x) ^ (R / 10 + 1) *
+        #G ^ (R - (R / 10 + 1)) := by
+      simpa only [Fintype.card_fin] using
+        Fintype.card_filter_le_card_apply_mem_le (ι := Fin R) (R / 10 + 1) G
+          (confused Y (k + 20) x)
+    have hD : 2 ^ 20 * #(confused Y (k + 20) x) ≤ #G :=
+      (two_pow_mul_card_confused_le Y hY hx).trans_eq hG.symm
+    calc 2 ^ (20 * (R / 10 + 1)) * #(bad x)
+        ≤ 2 ^ (20 * (R / 10 + 1)) * _ := Nat.mul_le_mul_left _ hcount
+      _ = 2 ^ R * (2 ^ 20 * #(confused Y (k + 20) x)) ^ (R / 10 + 1) *
+            #G ^ (R - (R / 10 + 1)) := by rw [mul_pow, ← pow_mul]; ring
+      _ ≤ 2 ^ R * #G ^ (R / 10 + 1) * #G ^ (R - (R / 10 + 1)) :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hD _))
+      _ = 2 ^ R * #G ^ R := by rw [mul_assoc, ← pow_add, Nat.add_sub_cancel' (by omega)]
+  have hcover : (Fintype.piFinset fun _ : Fin R => G) ⊆
+      ({x | x ∉ Y} : Finset (BitString N)).biUnion bad := by
+    intro A hA
+    obtain ⟨x, hx, hA'⟩ := h A
+    exact mem_biUnion.2 ⟨x, by simpa using hx, mem_filter.2 ⟨hA, by omega⟩⟩
+  have htot : 2 ^ (20 * (R / 10 + 1)) * #G ^ R ≤ 2 ^ N * (2 ^ R * #G ^ R) := by
+    rw [← Fintype.card_piFinset_const G R]
+    refine (Nat.mul_le_mul_left _ ((card_le_card hcover).trans card_biUnion_le)).trans ?_
+    rw [mul_sum, Fintype.card_piFinset_const]
+    refine (sum_le_card_nsmul _ _ (2 ^ R * #G ^ R) fun x hx => hbad x (by simpa using hx)).trans ?_
+    exact Nat.mul_le_mul_right _ ((card_le_univ _).trans_eq (by simp))
+  rw [← mul_assoc, ← pow_add] at htot
+  have hpos : 0 < #G := by rw [hG]; exact Nat.two_pow_pos _
+  have := Nat.le_of_mul_le_mul_right htot (Nat.pow_pos hpos)
+  rw [Nat.pow_le_pow_iff_right one_lt_two] at this
   omega
 
 /-! ### The oracle formula of a sparse promise problem -/
@@ -229,15 +309,15 @@ private def encParityQuery : (ℕ × ℕ) × List Bool ↪ List Bool :=
 
 /-- The oracle: the queries whose parity bits are those of some yes-instance, for the supports `A`
 chosen at each length. -/
-private def parityOracle (Yes : Language Bool) (k : ℕ → ℕ)
-    (A : ∀ N, Fin (N / 2 + 1) → Fin (k N + 2) → Finset (Fin N)) : Language Bool :=
-  ({w | ∃ (N : ℕ) (r : Fin (N / 2 + 1)) (y : BitString N), List.ofFn y ∈ Yes ∧
+private def parityOracle (Yes : Language Bool) {R t : ℕ → ℕ}
+    (A : ∀ N, Fin (R N) → Fin (t N) → Finset (Fin N)) : Language Bool :=
+  ({w | ∃ (N : ℕ) (r : Fin (R N)) (y : BitString N), List.ofFn y ∈ Yes ∧
     w = encParityQuery ((N, r), List.ofFn fun i => parityOn (A N r i) y)} : Set (List Bool))
 
-private theorem mem_parityOracle_iff {Yes : Language Bool} {k : ℕ → ℕ}
-    {A : ∀ N, Fin (N / 2 + 1) → Fin (k N + 2) → Finset (Fin N)} {N : ℕ} (r : Fin (N / 2 + 1))
-    (b : Fin (k N + 2) → Bool) :
-    encParityQuery ((N, r), List.ofFn b) ∈ parityOracle Yes k A ↔
+private theorem mem_parityOracle_iff {Yes : Language Bool} {R t : ℕ → ℕ}
+    (A : ∀ N, Fin (R N) → Fin (t N) → Finset (Fin N)) {N : ℕ} (r : Fin (R N))
+    (b : Fin (t N) → Bool) :
+    encParityQuery ((N, r), List.ofFn b) ∈ parityOracle Yes A ↔
       ∃ y : BitString N, List.ofFn y ∈ Yes ∧ ∀ i, parityOn (A N r i) y = b i := by
   refine ⟨fun ⟨N', r', y, hy, h⟩ => ?_, fun ⟨y, hy, h⟩ => ⟨N, r, y, hy, by rw [funext h]⟩⟩
   have h' := encParityQuery.injective h
@@ -253,29 +333,35 @@ private def parityArgs (N : ℕ) {R t : ℕ} (r : Fin R) : List (Formula signatu
     List.ofFn fun i => .input (finProdFinEquiv (r, i))
 
 /-- The conjunction of `R` oracle gates, gate `r` reading the parities on `A r`. -/
-private abbrev parityFormula {N R t : ℕ} (A : Fin R → Fin t → Finset (Fin N)) :
+private abbrev andParityFormula {N R t : ℕ} (A : Fin R → Fin t → Finset (Fin N)) :
     XorOracleFormula N :=
   ⟨R * t, fun j => A (finProdFinEquiv.symm j).1 (finProdFinEquiv.symm j).2,
     OracleFormula.all (List.ofFn fun r => OracleFormula.query (parityArgs N r))⟩
 
-private theorem eval_parityFormula {N R t : ℕ} (A : Fin R → Fin t → Finset (Fin N))
-    (O : Language Bool) (x : BitString N) :
-    (parityFormula A).eval O x = true ↔
-      ∀ r : Fin R, encParityQuery ((N, r), List.ofFn fun i => parityOn (A r i) x) ∈ O := by
-  simp only [parityFormula, XorOracleFormula.eval, OracleFormula.eval_all, decide_eq_true_eq,
-    List.forall_mem_ofFn_iff, OracleFormula.eval_query_eq_true_iff]
-  refine forall_congr' fun r => Eq.to_iff (congrArg (· ∈ O) ?_)
+/-- The values of the arguments of gate `r` when the parity leaves take the values `b`. -/
+private theorem map_eval_parityArgs {N R t : ℕ} (r : Fin R) (b : Fin (R * t) → Bool) :
+    (parityArgs N r).map (fun F => F.eval interpretation b) =
+      delimit (encProd encNat encNat (N, r)) ++ List.ofFn fun i => b (finProdFinEquiv (r, i)) := by
   have hbits : (delimit (encProd encNat encNat (N, r))).map
-      ((fun F : Formula signature (R * t) => F.eval interpretation
-        fun j => parityOn (A (finProdFinEquiv.symm j).1 (finProdFinEquiv.symm j).2) x) ∘
-          fun b => .gate (.const b) Fin.elim0) = delimit (encProd encNat encNat (N, r)) :=
+      ((fun F : Formula signature (R * t) => F.eval interpretation b) ∘
+        fun c => .gate (.const c) Fin.elim0) = delimit (encProd encNat encNat (N, r)) :=
     (List.map_congr_left fun _ _ => rfl).trans (List.map_id _)
   rw [parityArgs, List.map_append, List.map_map, hbits, List.map_ofFn]
-  simp only [Function.comp_def, Formula.eval_input, Equiv.symm_apply_apply]
   rfl
 
-private theorem isAndOfQueries_parityFormula {N R t : ℕ}
-    (A : Fin R → Fin t → Finset (Fin N)) : (parityFormula A).IsAndOfQueries := by
+private theorem eval_andParityFormula {N R t : ℕ} (A : Fin R → Fin t → Finset (Fin N))
+    (O : Language Bool) (x : BitString N) :
+    (andParityFormula A).eval O x = true ↔
+      ∀ r : Fin R, encParityQuery ((N, r), List.ofFn fun i => parityOn (A r i) x) ∈ O := by
+  simp only [andParityFormula, XorOracleFormula.eval, OracleFormula.eval_all, decide_eq_true_eq,
+    List.forall_mem_ofFn_iff, OracleFormula.eval_query_eq_true_iff]
+  refine forall_congr' fun r => Eq.to_iff (congrArg (· ∈ O) ?_)
+  rw [map_eval_parityArgs]
+  simp only [Equiv.symm_apply_apply]
+  rfl
+
+private theorem isAndOfQueries_andParityFormula {N R t : ℕ}
+    (A : Fin R → Fin t → Finset (Fin N)) : (andParityFormula A).IsAndOfQueries := by
   refine ⟨List.ofFn fun r : Fin R => (delimit (encProd encNat encNat (N, r))).map Sum.inl ++
     List.ofFn fun i => Sum.inr (finProdFinEquiv (r, i)), ?_⟩
   simp only [List.map_ofFn, Function.comp_def, List.map_append, List.map_map, Sum.elim_inl,
@@ -333,11 +419,11 @@ theorem localAndXorClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → ℕ}
     {x : BitString N | List.ofFn x ∈ Yes}.toFinset
     (by rw [← Set.ncard_eq_toFinset_card']; exact hYes N) (by omega)
   have hNo : ∀ w ∈ No, w ∉ Yes := fun w hw hw' => Set.disjoint_left.1 hdisj hw' hw
-  refine ⟨parityOracle Yes k A, fun N => ?_⟩
+  refine ⟨parityOracle Yes A, fun N => ?_⟩
   have hlen (r : Fin (N / 2 + 1)) : (parityArgs (t := k N + 2) N r).length ≤
       k N + 6 * Nat.size N + 5 :=
     (length_parityArgs_le (by omega)).trans (by omega)
-  refine ⟨⟨parityFormula (A N), isAndOfQueries_parityFormula _⟩, ?_, ?_, ?_, ?_,
+  refine ⟨⟨andParityFormula (A N), isAndOfQueries_andParityFormula _⟩, ?_, ?_, ?_, ?_,
     fun x hx => ?_, fun x hx => ?_⟩
   · change (OracleFormula.all _).leafSize + (OracleFormula.all _).cost _ ≤ _
     rw [numLeaves_all, List.map_ofFn, List.sum_ofFn]
@@ -351,11 +437,11 @@ theorem localAndXorClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → ℕ}
     exact (OracleFormula.maxQueryArity_query _).trans_le (hlen r)
   · exact OracleFormula.adaptivity_all_le (List.forall_mem_ofFn_iff.2 fun r =>
       (OracleFormula.adaptivity_query _).le)
-  · refine (eval_parityFormula _ _ _).2 fun r => ?_
-    exact (mem_parityOracle_iff r _).2 ⟨x, hx, fun _ => rfl⟩
+  · refine (eval_andParityFormula _ _ _).2 fun r => ?_
+    exact (mem_parityOracle_iff A r _).2 ⟨x, hx, fun _ => rfl⟩
   · obtain ⟨r, hr⟩ := hA N x (by simpa using hNo _ hx)
     refine Bool.eq_false_iff.2 fun h => ?_
-    obtain ⟨y, hy, hxy⟩ := (mem_parityOracle_iff r _).1 ((eval_parityFormula _ _ _).1 h r)
+    obtain ⟨y, hy, hxy⟩ := (mem_parityOracle_iff A r _).1 ((eval_andParityFormula _ _ _).1 h r)
     obtain ⟨i, hi⟩ := hr y (by simpa using hy)
     exact hi (hxy i).symm
 
@@ -392,6 +478,98 @@ theorem localXorFormulaClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → �
   have hR : N / 2 + 1 ≤ N := by omega
   exact ⟨E, hS.trans (Nat.succ_le_succ (Nat.mul_le_mul_right _ hR)), hq.trans hR, hℓ, ha,
     hyes, hno⟩
+
+/-! ### A GapAND of oracle gates -/
+
+/-- Every parity of a set of positions of `N` bits has a De Morgan formula with at most
+`4 ^ ⌈log₂ N⌉` leaves, which is `N ^ 2` when `N` is a power of two: the parity formula on
+`2 ^ ⌈log₂ N⌉` bits (`exists_formula_parity_two_pow`) with the other bits set to `false`. -/
+private theorem exists_formula_parityOn {N : ℕ} (S : Finset (Fin N)) :
+    ∃ F : Formula signature N, F.leafSize ≤ 4 ^ Nat.clog 2 N ∧
+      ∀ x : BitString N, F.eval interpretation x = parityOn S x := by
+  have hN : N ≤ 2 ^ Nat.clog 2 N := Nat.le_pow_clog one_lt_two N
+  obtain ⟨F, hF, hL⟩ := exists_formula_parity_two_pow (Nat.clog 2 N)
+  let T : Finset (Fin (2 ^ Nat.clog 2 N)) := S.map (Fin.castLEEmb hN)
+  let s (i : Fin (2 ^ Nat.clog 2 N)) : Formula signature N :=
+    if h : (i : ℕ) < N then if i ∈ T then .input ⟨i, h⟩ else .const false else .const false
+  refine ⟨F.bind s, ?_, fun x => ?_⟩
+  · refine (Formula.leafSize_bind_le (fun i => ?_) F).trans_eq (hL.trans ?_)
+    · simp only [s]
+      split_ifs <;> simp [Formula.const, Formula.leafSize]
+    · rw [← pow_mul, mul_comm, pow_mul]
+      rfl
+  have hs (i : Fin (2 ^ Nat.clog 2 N)) : (s i).eval interpretation x =
+      if i ∈ T then (if h : (i : ℕ) < N then x ⟨i, h⟩ else false) else 0 := by
+    simp only [s]
+    split_ifs <;> simp <;> rfl
+  rw [Formula.eval_bind, hF, parity, parityOn_eq_sum, parityOn_eq_sum,
+    sum_congr rfl fun i _ => hs i, sum_ite_mem, univ_inter, sum_map]
+  exact sum_congr rfl fun j _ => by simp
+
+/-- The arguments of gate `r` with the De Morgan formula `P r i` in place of parity leaf `i`. -/
+private abbrev gapGateArgs {N R t : ℕ} (P : Fin R → Fin t → Formula signature N) (r : Fin R) :
+    List (Formula signature N) :=
+  (parityArgs N r).map fun F =>
+    F.bind fun j => P (finProdFinEquiv.symm j).1 (finProdFinEquiv.symm j).2
+
+private theorem eval_query_gapGateArgs {N R t : ℕ} {A : Fin R → Fin t → Finset (Fin N)}
+    {P : Fin R → Fin t → Formula signature N}
+    (hP : ∀ r i x, (P r i).eval interpretation x = parityOn (A r i) x)
+    (O : Language Bool) (x : BitString N) (r : Fin R) :
+    (OracleFormula.query (gapGateArgs P r)).eval (oracleInterpretation O) x = true ↔
+      encParityQuery ((N, r), List.ofFn fun i => parityOn (A r i) x) ∈ O := by
+  rw [OracleFormula.eval_query_eq_true_iff]
+  refine Eq.to_iff (congrArg (· ∈ O) ?_)
+  simp only [gapGateArgs, List.map_map, Function.comp_def, Formula.eval_bind]
+  rw [map_eval_parityArgs]
+  simp only [Equiv.symm_apply_apply, hP]
+  rfl
+
+private theorem leafSize_le_of_mem_gapGateArgs {N R t L : ℕ}
+    {P : Fin R → Fin t → Formula signature N} (hP : ∀ r i, (P r i).leafSize ≤ L) {r : Fin R}
+    {F : Formula signature N} (hF : F ∈ gapGateArgs P r) : F.leafSize ≤ L := by
+  obtain ⟨G, hG, rfl⟩ := List.mem_map.1 hF
+  rw [parityArgs, List.mem_append, List.mem_map, List.mem_ofFn] at hG
+  rcases hG with ⟨b, -, rfl⟩ | ⟨i, rfl⟩
+  · simp
+  · exact hP _ _
+
+/-- **Sparse promise problems have local GapAND-O-Formula circuits.** If at most `2 ^ k N` words
+of length `N` are yes-instances, then the promise problem is in the local class with, at input
+length `N`,
+- a GapAND gate of fan-in `N + 1` over oracle gates,
+- each of fan-in at most `k N + 6 size N + 23`, where `size N` is the bit length of `N`,
+- each argument of an oracle gate a De Morgan formula with at most `4 ^ ⌈log₂ N⌉` leaves, which
+  is `N ^ 2` when `N` is a power of two.
+
+Gate `r` reads the constants `(N, r)` and `k N + 20` parities of the input, and the oracle answers
+whether some yes-instance of length `N` has these parities. The supports are fixed by counting. -/
+theorem localGapAndFormulaClass_of_ncard_le {Yes No : Language Bool} {k : ℕ → ℕ}
+    (hdisj : Disjoint Yes No) (hYes : ∀ N, {x : BitString N | List.ofFn x ∈ Yes}.ncard ≤ 2 ^ k N) :
+    LocalGapAndFormulaClass (fun N => N + 1) (fun N => k N + 6 * Nat.size N + 23)
+      (fun N => 4 ^ Nat.clog 2 N) Yes No := by
+  classical
+  choose A hA using fun N => exists_mostly_separating_parities (k := k N) (R := N + 1)
+    {x : BitString N | List.ofFn x ∈ Yes}.toFinset
+    (by rw [← Set.ncard_eq_toFinset_card']; exact hYes N) N.lt_succ_self
+  choose P hsize hP using fun N (S : Finset (Fin N)) => exists_formula_parityOn S
+  have hNo : ∀ w ∈ No, w ∉ Yes := fun w hw hw' => Set.disjoint_left.1 hdisj hw' hw
+  refine ⟨parityOracle Yes A, fun N => ⟨N.succ_pos, ?_⟩⟩
+  have heval := eval_query_gapGateArgs (A := A N) (P := fun r i => P N (A N r i))
+    (fun r i x => hP N (A N r i) x)
+  refine ⟨gapGateArgs fun r i => P N (A N r i), fun r => ?_,
+    fun r F hF => leafSize_le_of_mem_gapGateArgs (fun r i => hsize N (A N r i)) hF,
+    fun x hx r => ?_, fun x hx => ?_⟩
+  · change (gapGateArgs _ r).length ≤ k N + 6 * Nat.size N + 23
+    rw [gapGateArgs, List.length_map]
+    exact (length_parityArgs_le (Nat.le_of_lt_succ r.isLt)).trans (by omega)
+  · exact (heval _ x r).2 ((mem_parityOracle_iff A r _).2 ⟨x, hx, fun _ => rfl⟩)
+  · refine (Nat.mul_le_mul_left 10 (card_le_card fun r hr => ?_)).trans
+      (hA N x (by simpa using hNo _ hx))
+    rw [mem_filter] at hr ⊢
+    obtain ⟨y, hy, hxy⟩ := (mem_parityOracle_iff A r _).1 ((heval _ x r).1 hr.2)
+    refine ⟨mem_univ _, mem_biUnion.2 ⟨y, by simpa using hy, Fintype.mem_piFinset.2 fun i => ?_⟩⟩
+    simpa using (hxy i).symm
 
 /-! ### The bounds when there are few yes-instances -/
 
