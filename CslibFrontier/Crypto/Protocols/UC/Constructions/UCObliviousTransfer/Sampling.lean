@@ -32,11 +32,11 @@ no `IsPPT` statement or computational emulation theorem is proved in this module
 
 1. **Fixed-CRS reduction (`eval_exec_pvwOTProtocol_eq_fixedCRS`)**: pulls the `pvwCRS` draw out of
    `corruptRouter C (pvwOTProtocol F d κ C)` into a single run of `pvwFixedCRSMachineSampled`.
-2. **One-pass statistical closeness (`Machine.closeTo_eval_run`)**: pairs `pvwFixedCRSMachineSampled`
-   and `pvwFixedCRSMachine` via `PVWCanonInv` and remaining draw budget `pvwSampleBudget`
-   (`1 / 2 ^ κ` before honest `choose` when `1 ∉ C`, plus `4 / 2 ^ κ` before `deliverPK` when
-   `0 ∉ C`), then composes with `CloseTo.iid 2` on `pvwCRS` vs `pvwRealCRS` for any result type `α`
-   and derives the `Game.advantage` bounds via `Game.closeTo_iff_advantage_le`.
+2. **One-pass closeness (`Machine.closeTo_eval_run`)**: pairs `pvwFixedCRSMachineSampled` and
+   `pvwFixedCRSMachine` via `PVWCanonInv` and remaining draw budget `pvwSampleBudget` (`1 / 2 ^ κ`
+   before honest `choose` when `1 ∉ C`, plus `4 / 2 ^ κ` before `deliverPK` when `0 ∉ C`), then
+   composes with `CloseTo.iid 2` on `pvwCRS` vs `pvwRealCRS` for any result type `α` and derives
+   the `Game.advantage` bounds via `Game.closeTo_iff_advantage_le`.
 
 ## Main results
 
