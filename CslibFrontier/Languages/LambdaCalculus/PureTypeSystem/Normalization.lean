@@ -7,7 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
+public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
+public import Cslib.Foundations.Relation.Defs
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
+import Cslib.Foundations.Relation.Confluence
 
 /-!
 # Certified beta normalization of strongly normalizing terms
@@ -19,11 +23,18 @@ redex first and otherwise searching left to right. It returns `none` exactly at 
 This is an executable normalizer for terms supplied with strong-normalization evidence. It does not
 assert that every raw term, or every term of every pure type system, is strongly normalizing.
 
+## Main definitions
+
+* `Term.StepResult`: a computed one-step beta reduct paired with its `Beta` certificate.
+* `Term.step?`: a deterministic full-beta step selector returning `none` at normal forms.
+* `Term.NormalForm`: a beta-normal term paired with its `Red` and `Relation.Normal` certificates.
+* `Term.normalize`: full beta normalization from caller-supplied strong-normalization evidence.
+* `Term.decideConv`: a beta-conversion decision procedure when sort equality is decidable.
+
 ## Main results
 
 * `Term.step?_eq_none_iff`: the reduction strategy stops exactly at normal forms.
 * `Term.normalize_eq_iff`: normal forms decide beta conversion of strongly normalizing terms.
-* `Term.decideConv`: the resulting conversion decision procedure when sort equality is decidable.
 -/
 
 public section
@@ -36,7 +47,7 @@ variable {S : Type u} {A B f a t : Term S}
 
 /-- An application is normal precisely when both components are normal and its head is not
 a lambda. -/
-theorem normal_app_iff :
+private theorem normal_app_iff :
     Relation.Normal Beta (.app f a) ↔
       Relation.Normal Beta f ∧ Relation.Normal Beta a ∧ ∀ A t, f ≠ .lam A t := by
   constructor
@@ -55,7 +66,7 @@ theorem normal_app_iff :
     | appRight h => exact ha ⟨_, h⟩
 
 /-- A lambda is normal exactly when its annotation and body are normal. -/
-theorem normal_lam_iff :
+private theorem normal_lam_iff :
     Relation.Normal Beta (.lam A t) ↔ Relation.Normal Beta A ∧ Relation.Normal Beta t := by
   constructor
   · intro h
@@ -70,7 +81,7 @@ theorem normal_lam_iff :
     | lamBody h => exact ht ⟨_, h⟩
 
 /-- A dependent product is normal exactly when its domain and codomain are normal. -/
-theorem normal_pi_iff :
+private theorem normal_pi_iff :
     Relation.Normal Beta (.pi A B) ↔ Relation.Normal Beta A ∧ Relation.Normal Beta B := by
   constructor
   · intro h

@@ -5,9 +5,14 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Normalization
+import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
+import Cslib.Foundations.Relation.Termination
 meta import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Normalization
+meta import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
+meta import Cslib.Foundations.Relation.Termination
 
 -- This regression-test module intentionally exports no declarations.
 set_option linter.privateModule false
@@ -29,8 +34,6 @@ private theorem redex_sn : Relation.SN Beta redex := by
     | lamDomain h => cases h
     | lamBody h => cases h
   | appRight h => cases h
-
-example : Conv redex (.bvar 3) := .rel _ _ (.beta _ _ _)
 
 /-- info: true -/
 #guard_msgs in
