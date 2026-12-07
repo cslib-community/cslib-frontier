@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Doubling
@@ -593,13 +594,6 @@ private theorem tokens_drop_cons {toks rest suf : List FormulaToken} {t : Formul
   rw [hdrop, List.cons_append] at hcons
   exact ⟨(List.cons.inj hcons.symm).1, (List.cons.inj hcons).2.symm⟩
 
-private theorem encList_split_tok (toks : List FormulaToken) {k : ℕ} (hk : k < toks.length) :
-    encList encFormulaToken toks =
-      encList encFormulaToken (toks.take k) ++
-        (delimit (encFormulaToken toks[k]) ++ encList encFormulaToken (toks.drop (k + 1))) := by
-  conv_lhs => rw [← List.take_append_drop k toks, List.drop_eq_getElem_cons hk]
-  rw [encList_append, encList_cons]
-
 private theorem getElem?_encList_tok (toks : List FormulaToken) {k j : ℕ} (hk : k < toks.length)
     (hj : j < (delimit (encFormulaToken toks[k])).length) :
     (encList encFormulaToken toks)[tokOff toks k + j]? =
@@ -610,7 +604,8 @@ private theorem getElem?_encList_tok (toks : List FormulaToken) {k j : ℕ} (hk 
   have hsub : tokOff toks k + j - (encList encFormulaToken (toks.take k)).length = j := by
     simp only [tokOff]
     omega
-  rw [encList_split_tok toks hk, List.getElem?_append_right hge, hsub, List.getElem?_append_left hj]
+  rw [encList_split_at encFormulaToken toks hk, List.append_assoc,
+    List.getElem?_append_right hge, hsub, List.getElem?_append_left hj]
 
 private theorem w_tok_bit (x : FormulaValueInstance) {k j : ℕ}
     (hk : k < x.formula.tokens.length)
