@@ -325,7 +325,7 @@ theorem ofLists_rows_ofMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) 
   (ofLists_rows_eq_toMatrix _).trans (Cslib.RowTable.toMatrix_ofMatrix M)
 
 /-- The rows of `Cslib.RowTable.ofMatrix M` are `m` rows of `n` entries. -/
-theorem isShape_rows_ofMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
+theorem isShape_rows_ofMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
     isShape m n (Cslib.RowTable.ofMatrix M).rows = true :=
   (isShape_iff_wellFormed (Cslib.RowTable.ofMatrix M)).2 (Cslib.RowTable.wellFormed_ofMatrix M)
 
