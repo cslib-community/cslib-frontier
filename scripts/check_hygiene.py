@@ -53,9 +53,13 @@ Checks enforced by default (see AGENTS.md):
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
+11. No bare umbrella `import Mathlib` (unconditionally forbidden) or bare `import Mathlib.Tactic`
+   (ratcheted outside the shrink-only `LEGACY_MATHLIB_TACTIC_IMPORTS` allowlist; #12239) in Lean
+   module headers (covering `public`/`private`/`meta`/`all` import variants). Import specific
+   `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
-11. (`--max-lines N`) Flag Lean files exceeding N lines.
+12. (`--max-lines N`) Flag Lean files exceeding N lines.
 """
 
 from __future__ import annotations
@@ -128,6 +132,24 @@ REC_DEPTH_LIMIT = OptionLimit(
     "reduce recursion depth",
 )
 AGENTS_MAX_BYTES = 32 * 1024
+UMBRELLA_MATHLIB_IMPORTS = {
+    ("Mathlib",): "Mathlib",
+    ("Mathlib", "Tactic"): "Mathlib.Tactic",
+}
+# Pre-existing files importing bare `Mathlib.Tactic` (#12239). Shrink-only: remove entries as
+# files migrate to specific `Mathlib.Tactic.*` modules, and do not add new entries. Cleaning up
+# a listed file passes without requiring an immediate allowlist edit.
+LEGACY_MATHLIB_TACTIC_IMPORTS = frozenset({
+    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Algorithm.lean",
+    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Basic.lean",
+    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/EdgeNiceTree.lean",
+    "CslibFrontier/Computability/Communication/OneOutLowerBound.lean",
+    "CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/SafeSeparators.lean",
+    "CslibFrontier/Foundations/Data/Polynomial/CoeffMax.lean",
+    "CslibFrontierTests/SequentialSupport.lean",
+})
+_HEADER_TOKEN_RE = re.compile(r"(?:«[^»\n]*»|[^\s«».]+)(?:\.(?:«[^»\n]*»|[^\s«».]+))*|\S")
+_MODULE_SEGMENT_RE = re.compile(r"«([^»\n]*)»|([^\s«».]+)")
 # cslib pads some keys with spaces.
 BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
 
@@ -586,6 +608,78 @@ def check_option_budgets(
     return errors
 
 
+def _module_parts(token: str) -> tuple[str, ...]:
+    """Split a Lean `moduleIdent` token into unquoted dot-separated components."""
+    return tuple(
+        m.group(1) if m.group(1) is not None else m.group(2)
+        for m in _MODULE_SEGMENT_RE.finditer(token)
+    )
+
+
+def find_umbrella_mathlib_imports(syntax: str) -> list[tuple[int, str]]:
+    """Return `(line_no, module)` for bare `Mathlib` or `Mathlib.Tactic` header imports in masked
+    source (`syntax` from `proof_lengths.masks`, where comments and literals are already blanked)."""
+    found: list[tuple[int, str]] = []
+    tokens = _HEADER_TOKEN_RE.finditer(syntax)
+    seen_import = False
+    seen_module = False
+    seen_prelude = False
+    for m in tokens:
+        tok = m.group(0)
+        if not seen_import and tok == "module" and not seen_module and not seen_prelude:
+            seen_module = True
+            continue
+        if not seen_import and tok == "prelude" and not seen_prelude:
+            seen_prelude = True
+            continue
+        start = m.start()
+        if tok in ("public", "private"):
+            nxt = next(tokens, None)
+            if nxt is None:
+                break
+            tok = nxt.group(0)
+        if tok == "meta":
+            nxt = next(tokens, None)
+            if nxt is None:
+                break
+            tok = nxt.group(0)
+        if tok != "import":
+            break
+        seen_import = True
+        target = next(tokens, None)
+        if target is None:
+            break
+        if target.group(0) == "all":
+            target = next(tokens, None)
+            if target is None:
+                break
+        mod = UMBRELLA_MATHLIB_IMPORTS.get(_module_parts(target.group(0)))
+        if mod is not None:
+            found.append((syntax.count("\n", 0, start) + 1, mod))
+    return found
+
+
+def check_umbrella_mathlib_imports(
+    rel: pathlib.Path,
+    syntax: str,
+    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
+) -> list[str]:
+    """Reject bare `Mathlib` imports and non-allowlisted bare `Mathlib.Tactic` imports."""
+    if "Mathlib" not in syntax or "import" not in syntax:
+        return []
+    errors: list[str] = []
+    rel_posix = rel.as_posix()
+    for line_no, mod in find_umbrella_mathlib_imports(syntax):
+        if mod == "Mathlib.Tactic" and rel_posix in mathlib_tactic_allowlist:
+            continue
+        replacement = "Mathlib.Tactic.*" if mod == "Mathlib.Tactic" else "Mathlib.*"
+        errors.append(
+            f"{rel}:{line_no}: forbidden umbrella import `{mod}` "
+            f"(import specific `{replacement}` modules instead)"
+        )
+    return errors
+
+
 def check_file(
     path: pathlib.Path,
     root: pathlib.Path = ROOT,
@@ -594,6 +688,7 @@ def check_file(
     bib_keys: frozenset[str] | None = None,
     heartbeat_caps: dict[str, int] | None = None,
     rec_depth_caps: dict[str, int] | None = None,
+    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
 ) -> list[str]:
     rel = path.relative_to(root) if path.is_relative_to(root) else path
     raw = path.read_text(encoding="utf-8")
@@ -613,6 +708,8 @@ def check_file(
         errors.extend(check_docstring_links(raw, rel, root, docstrings=docstrings))
     if bib_keys is not None and docstrings:
         errors.extend(check_docstring_citations(raw, rel, bib_keys, docstrings=docstrings))
+
+    errors.extend(check_umbrella_mathlib_imports(rel, syntax, mathlib_tactic_allowlist))
 
     if "sorry" in syntax or "native_decide" in syntax:
         for m in FORBIDDEN_TOKEN_RE.finditer(syntax):
@@ -792,6 +889,7 @@ def _init_worker(
     bib_keys: frozenset[str] | None,
     heartbeat_caps: dict[str, int] | None,
     rec_depth_caps: dict[str, int] | None,
+    mathlib_tactic_allowlist: frozenset[str],
 ) -> None:
     _WORKER_STATE["root"] = root
     _WORKER_STATE["check_simp"] = check_simp
@@ -799,6 +897,7 @@ def _init_worker(
     _WORKER_STATE["bib_keys"] = bib_keys
     _WORKER_STATE["heartbeat_caps"] = heartbeat_caps
     _WORKER_STATE["rec_depth_caps"] = rec_depth_caps
+    _WORKER_STATE["mathlib_tactic_allowlist"] = mathlib_tactic_allowlist
 
 
 def _check_file_worker(path: pathlib.Path) -> list[str]:
@@ -810,6 +909,7 @@ def _check_file_worker(path: pathlib.Path) -> list[str]:
         bib_keys=_WORKER_STATE["bib_keys"],  # type: ignore[arg-type]
         heartbeat_caps=_WORKER_STATE["heartbeat_caps"],  # type: ignore[arg-type]
         rec_depth_caps=_WORKER_STATE["rec_depth_caps"],  # type: ignore[arg-type]
+        mathlib_tactic_allowlist=_WORKER_STATE["mathlib_tactic_allowlist"],  # type: ignore[arg-type]
     )
 
 
@@ -826,6 +926,7 @@ def check_paths(
     heartbeat_caps: dict[str, int] | None = None,
     jobs: int | None = None,
     rec_depth_caps: dict[str, int] | None = None,
+    mathlib_tactic_allowlist: frozenset[str] = LEGACY_MATHLIB_TACTIC_IMPORTS,
 ) -> list[str]:
     errors: list[str] = []
     files: list[pathlib.Path] = []
@@ -851,7 +952,15 @@ def check_paths(
                 max_workers=workers,
                 mp_context=ctx,
                 initializer=_init_worker,
-                initargs=(root, check_simp, max_lines, bib_keys, heartbeat_caps, rec_depth_caps),
+                initargs=(
+                    root,
+                    check_simp,
+                    max_lines,
+                    bib_keys,
+                    heartbeat_caps,
+                    rec_depth_caps,
+                    mathlib_tactic_allowlist,
+                ),
             ) as pool:
                 for file_errors in pool.map(_check_file_worker, files, chunksize=64):
                     pool_errors.extend(file_errors)
@@ -862,7 +971,8 @@ def check_paths(
     for f in files:
         errors.extend(check_file(f, root=root, check_simp=check_simp, max_lines=max_lines,
                                  bib_keys=bib_keys, heartbeat_caps=heartbeat_caps,
-                                 rec_depth_caps=rec_depth_caps))
+                                 rec_depth_caps=rec_depth_caps,
+                                 mathlib_tactic_allowlist=mathlib_tactic_allowlist))
     return errors
 
 

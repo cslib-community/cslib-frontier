@@ -133,9 +133,11 @@ modules so that `lake test` checks them, and the dedicated library does not impo
    or axiom tests per `CONTRIBUTING.md` — and `-- upstream: local-only (<reason>)`, checked by
    `scripts/check_changed_files.py`). After edits,
    prune unused imports and demote proof-only `public import`s to plain `import` (for imports,
-   `scripts/check_dead_code.py` checks only its tracked table of plain private tactic modules, so
-   other unused or over-broad imports need manual review; add `-- shake: keep` only when an
-   implicitly used import would otherwise be flagged by a dead-import check). Add a module docstring
+   `scripts/check_hygiene.py` rejects bare `import Mathlib` and new bare `import Mathlib.Tactic`
+   umbrella imports, and `scripts/check_dead_code.py` checks only its tracked table of plain private
+   tactic modules, so other unused or over-broad imports need manual review; add `-- shake: keep`
+   only when an implicitly used import would otherwise be flagged by a dead-import check). Add a
+   module docstring
    describing the actual API, with applicable `## Main definitions`, `## Main results` and
    `## References` sections; omit empty sections. Use `public section` with `private` helpers, or
    per-declaration `public`. Add `@[expose]` only to definitions whose bodies downstream clients
