@@ -99,28 +99,26 @@ end CslibFrontierTests.Computability.CostedIRPersistentMap
 
 open CslibFrontierTests.Computability.CostedIRPersistentMap
 
-/-- Two-valued base-sort interpretation (`Bool` for `.base ()`) used in `OrdRealization` tests. -/
-public abbrev boolS₀ : SortInterp Unit :=
+private abbrev boolS₀ : SortInterp Unit :=
   { den := fun _ => Bool, words := fun _ _ => 1 }
 
-/-- Equality/order operator signature over `.base ()` paired with `boolS₀`. -/
-public abbrev boolO₀ : OpSig Unit :=
+private abbrev boolO₀ : OpSig Unit :=
   { Op := Bool, dom := fun _ => .prod (.base ()) (.base ()), cod := fun _ => .bool,
     cost := fun _ => 1 }
 
-private abbrev boolOI₀ : OpsInterp boolS₀ boolO₀ :=
+private noncomputable abbrev boolOI₀ : OpsInterp boolS₀ boolO₀ :=
   { eval := fun isLt p => if isLt then (!p.1 && p.2) else (p.1 == p.2) }
 
-private abbrev boolBRep : BaseRepr boolS₀ 16 where
+private noncomputable abbrev boolBRep : BaseRepr boolS₀ 16 where
   Rep _ _ _ b ptr := ptr = if b then 1 else 0
   fits { _ _ _ b _ } h := by cases b <;> subst h <;> decide
   frame _ h := h
   unique { _ _ _ b₁ b₂ _ } h₁ h₂ := by cases b₁ <;> cases b₂ <;> simp_all
 
-private abbrev boolEqE : Expr boolO₀ [.base (), .base ()] .bool :=
+private noncomputable abbrev boolEqE : Expr boolO₀ [.base (), .base ()] .bool :=
   .op false (.pair .v0 .v1)
 
-private abbrev boolLtE : Expr boolO₀ [.base (), .base ()] .bool :=
+private noncomputable abbrev boolLtE : Expr boolO₀ [.base (), .base ()] .bool :=
   .op true (.pair .v0 .v1)
 
 private theorem boolLawfulOrd : LawfulMapOrd boolOI₀ boolEqE boolLtE where
@@ -138,7 +136,8 @@ private theorem boolLawfulOrd : LawfulMapOrd boolOI₀ boolEqE boolLtE where
   trichotomy a b := by
     cases a <;> cases b <;> simp [boolOI₀, Expr.eval, Expr.v0, Expr.v1, Env.get]
 
-private def boolOrdRealization : OrdRealization boolOI₀ boolBRep boolEqE boolLtE 8 where
+private noncomputable def boolOrdRealization :
+    OrdRealization boolOI₀ boolBRep boolEqE boolLtE 8 where
   lhsReg := 0
   rhsReg := 1
   resReg := 2

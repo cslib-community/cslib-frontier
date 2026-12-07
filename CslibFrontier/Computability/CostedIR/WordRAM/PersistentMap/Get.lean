@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.AVL
+import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Descend
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Tactic.FinIndex
 
@@ -49,17 +50,7 @@ namespace Cslib.Computability.CostedIR
 open Cslib Cslib.WordRAM
 open Cslib.DataStructure (AVLTree)
 
-/-! ## 1. Copy Preservation Helper -/
-
-section Helpers
-
-private theorem copy_preserves {B : Basis} {r : ℕ} {d s j : Fin r} (h : d ≠ j) :
-    (Code.op (B := B) (.copy d s)).Preserves j := by
-  simp [Code.Preserves, Op.dest, h]
-
-end Helpers
-
-/-! ## 2. Persistent AVL Lookup (`mGetCode`) -/
+/-! ## 1. Persistent AVL Lookup (`mGetCode`) -/
 
 section MapGet
 
@@ -111,13 +102,6 @@ private def mGetLoopBody {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (11 + 
   let zero := mGetZeroReg rOrd; let one := mGetOneReg rOrd; let cur := mGetCur rOrd
   let curPtr := mGetCurPtr rOrd; let nodeK := mGetNodeK rOrd; let nodeV := mGetNodeV rOrd
   let cmp := mGetCmp rOrd
-  let neBranch : Code .standard (11 + rOrd) :=
-    ram[
-      if cmp = one then [
-        ⟪readField curPtr curPtr cur 2⟫
-      ] else [
-        ⟪readField curPtr curPtr cur 3⟫
-      ] ]
   let eqTail : Code .standard (11 + rOrd) :=
     ram[
       if cmp = one then [
@@ -125,10 +109,10 @@ private def mGetLoopBody {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (11 + 
         ⟪allocWords hp res cur one ![nodeV]⟫;
         curPtr ← zero
       ] else [
-        ⟪appendCode (C.callBank (base := 11) false hp one key nodeK cmp) neBranch⟫
+        ⟪appendCode (C.callBank (base := 11) false hp one key nodeK cmp)
+          (branchReadChild (.eq cmp one) curPtr cur)⟫
       ] ]
-  ram[ nodeK ← *curPtr;
-       ⟪appendCode (C.callBank (base := 11) true hp one nodeK key cmp) eqTail⟫ ]
+  appendCode (descendEqCheckCode C (base := 11) hp one key curPtr nodeK cmp) eqTail
 
 /-- Compiled persistent AVL map lookup routine on `Fin (11 + rOrd)`. -/
 def mGetCode {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (11 + rOrd) :=
@@ -156,21 +140,24 @@ theorem mGet_preserves {rOrd : ℕ} (C : OrdCode rOrd) :
         exact ⟨(by fin_get), (by fin_get), (by fin_get), (by fin_get),
           (by fin_get), (by fin_get), (by fin_get)⟩
     rcases hneq with ⟨j0, j1, j6, j7, j8, j9, j10⟩
-    refine ⟨by simp [Code.Preserves, Op.dest, j8.symm],
-      Code.preserves_appendCode
-        (C.callBank_preserves true _ _ _ _ _ hlow j0 j10)
-        ⟨⟨readField_preserves _ _ _ 1 j9 j6,
-          allocWords_preserves _ _ _ _ ![_] j0 j1 j6,
-          copy_preserves j7.symm⟩,
-         Code.preserves_appendCode
-           (C.callBank_preserves false _ _ _ _ _ hlow j0 j10)
-           ⟨readField_preserves _ _ _ 2 j7 j6, readField_preserves _ _ _ 3 j7 j6⟩⟩⟩
-  refine ⟨⟨copy_preserves (by fin_get), copy_preserves (by fin_get), hbody _ (Or.inl (by fin_get))⟩,
-    ⟨copy_preserves (by fin_get), copy_preserves (by fin_get),
+    dsimp only [mGetLoopBody]
+    refine Code.preserves_appendCode (descendEqCheck_preserves C _ _ _ _ _ _ hlow j0 j8 j10)
+      ⟨⟨readField_preserves _ _ _ 1 j9 j6,
+        allocWords_preserves _ _ _ _ ![_] j0 j1 j6,
+        Code.preserves_op (mt Option.some.inj j7.symm)⟩,
+       Code.preserves_appendCode
+         (C.callBank_preserves false _ _ _ _ _ hlow j0 j10)
+         (branchReadChild_preserves _ _ _ j7 j6)⟩
+  refine ⟨⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
+      Code.preserves_op (mt Option.some.inj (by fin_get)), hbody _ (Or.inl (by fin_get))⟩,
+    ⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
+      Code.preserves_op (mt Option.some.inj (by fin_get)),
       hbody _ (Or.inr (Or.inl (by fin_get)))⟩,
-    ⟨copy_preserves (by fin_get), copy_preserves (by fin_get),
+    ⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
+      Code.preserves_op (mt Option.some.inj (by fin_get)),
       hbody _ (Or.inr (Or.inr (Or.inl (by fin_get))))⟩,
-    ⟨copy_preserves (by fin_get), copy_preserves (by fin_get),
+    ⟨Code.preserves_op (mt Option.some.inj (by fin_get)),
+      Code.preserves_op (mt Option.some.inj (by fin_get)),
       hbody _ (Or.inr (Or.inr (Or.inr (by fin_get))))⟩⟩
 
 /-- `mGetCode C` does not inspect the physical word width `w` when `C.eqCode` and `C.ltCode` do
@@ -178,28 +165,26 @@ not. -/
 theorem mGet_not_readsWidth {rOrd : ℕ} (C : OrdCode rOrd)
     (heq : ¬C.eqCode.ReadsWidth) (hlt : ¬C.ltCode.ReadsWidth) :
     ¬(mGetCode C).ReadsWidth := by
-  have heqB := C.callBank_not_readsWidth true (mGetHpReg rOrd) (mGetOneReg rOrd)
-    (mGetNodeK rOrd) (mGetKeyReg rOrd) (mGetCmp rOrd) (base := 11) heq
+  have heqB := descendEqCheck_not_readsWidth C (mGetHpReg rOrd) (mGetOneReg rOrd)
+    (mGetKeyReg rOrd) (mGetCurPtr rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) (base := 11) heq
   have hltB := C.callBank_not_readsWidth false (mGetHpReg rOrd) (mGetOneReg rOrd)
     (mGetKeyReg rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) (base := 11) hlt
   simp only [mGetCode, mGetLoopBody, Code.ReadsWidth, Op.ReadsWidth, false_or]
   refine Code.not_readsWidth_appendCode heqB
     (not_or.mpr ⟨not_or.mpr ⟨?_, not_or.mpr ⟨?_, not_false⟩⟩,
-      Code.not_readsWidth_appendCode hltB (not_or.mpr ⟨?_, ?_⟩)⟩)
+      Code.not_readsWidth_appendCode hltB (branchReadChild_not_readsWidth ..)⟩)
   · exact readField_not_readsWidth _ _ _ _
   · exact allocWords_not_readsWidth _ _ _ _ _
-  · exact readField_not_readsWidth _ _ _ _
-  · exact readField_not_readsWidth _ _ _ _
 
 /-- `mGetCode C` is deterministic (`rand`-free) when `C.eqCode` and `C.ltCode` are. -/
 theorem mGet_isRandFree {rOrd : ℕ} (C : OrdCode rOrd)
     (heq : C.eqCode.IsRandFree) (hlt : C.ltCode.IsRandFree) :
     (mGetCode C).IsRandFree :=
   ⟨trivial, trivial, trivial,
-    Code.isRandFree_appendCode (C.callBank_isRandFree true _ _ _ _ _ (base := 11) heq)
+    Code.isRandFree_appendCode (descendEqCheck_isRandFree C _ _ _ _ _ _ (base := 11) heq)
       ⟨⟨readField_isRandFree .., allocWords_isRandFree .., trivial⟩,
        Code.isRandFree_appendCode (C.callBank_isRandFree false _ _ _ _ _ (base := 11) hlt)
-         ⟨readField_isRandFree .., readField_isRandFree ..⟩⟩⟩
+         (branchReadChild_isRandFree ..)⟩⟩
 
 private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
     {BRep : BaseRepr S w} {k v : Ty B}
@@ -256,29 +241,6 @@ private theorem mGetLoop_step_eq {B : Type} {S : SortInterp B} {w rOrd : ℕ}
       exact (hy_keep _ (by fin_get)).trans
         ((hx₄r _ (by fin_get) (by fin_get) (by fin_get)).trans (hx₃r _ (by fin_get) (by fin_get)))
 
-private theorem mGetLoop_step_ne_branch {w rOrd : ℕ} (b : Bool) (x₃ : Data (11 + rOrd))
-    (hfit : Fits w (x₃.regs (mGetCurPtr rOrd) + if b then 2 else 3))
-    (hcond : if b then Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃
-      else ¬Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃) :
-    let cur := mGetCur rOrd; let curPtr := mGetCurPtr rOrd
-    ∃ y, ExecWithin w (Code.branch (.eq (mGetCmp rOrd) (mGetOneReg rOrd))
-        (readField curPtr curPtr cur 2) (readField curPtr curPtr cur 3)) x₃ y 5 ∧
-      y.regs 0 = x₃.regs 0 ∧ y.regs 1 = x₃.regs 1 ∧ y.mem = x₃.mem ∧
-      y.regs 7 = x₃.mem (x₃.regs 7 + if b then 2 else 3) ∧
-      ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 → y.regs j = x₃.regs j := by
-  have hg7 : mGetCurPtr rOrd = 7 := by fin_get
-  obtain ⟨y, hy, hyptr, hymem, hyr⟩ := readField_exec (mGetCurPtr rOrd) (mGetCurPtr rOrd)
-    (mGetCur rOrd) (if b then 2 else 3) x₃ (by fin_get) hfit
-  have hbranch : ExecWithin w (Code.branch (.eq (mGetCmp rOrd) (mGetOneReg rOrd))
-      (readField (mGetCurPtr rOrd) (mGetCurPtr rOrd) (mGetCur rOrd) 2)
-      (readField (mGetCurPtr rOrd) (mGetCurPtr rOrd) (mGetCur rOrd) 3)) x₃ y 5 := by
-    cases b <;> dsimp at hcond hy
-    · exact (ExecWithin.branch_neg hcond hy.within).mono (by omega)
-    · exact (ExecWithin.branch_pos hcond hy.within).mono (by omega)
-  refine ⟨y, hbranch, hyr 0 (by fin_get) (by fin_get), hyr 1 (by fin_get) (by fin_get), hymem,
-    by simpa only [hg7] using hyptr, fun j hj => ?_⟩
-  rcases hj with rfl | rfl | rfl | rfl <;> exact hyr _ (by fin_get) (by fin_get)
-
 private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {w rOrd W : ℕ} {BRep : BaseRepr S w} {k v : Ty B}
     {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd)
@@ -296,9 +258,7 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
     let cmp := mGetCmp rOrd
     let body : Code .standard (11 + rOrd) :=
       appendCode (R.toOrdCode.callBank (base := 11) false hp one keyR nodeK cmp)
-        ram[
-          if cmp = one then [ ⟪readField curPtr curPtr cur 2⟫ ]
-          else [ ⟪readField curPtr curPtr cur 3⟫ ] ]
+        (branchReadChild (.eq cmp one) curPtr cur)
     ∃ y, ExecWithin w body x₂ y (R.ltTime + 11) ∧
       PrefixFrame (x₂.regs 0) (x₂.regs 0) (y.regs 0) x₂.mem y.mem ∧
       y.regs 0 ≤ x₂.regs 0 + R.ltSpace ∧ y.regs 1 = x₂.regs 1 ∧
@@ -310,123 +270,31 @@ private theorem mGetLoop_step_ne {B : Type} {S : SortInterp B} {O : OpSig B}
   have hg5 : mGetOneReg rOrd = 5 := by fin_get
   have hg7 : mGetCurPtr rOrd = 7 := by fin_get
   have hg10 : mGetCmp rOrd = 10 := by fin_get
-  obtain ⟨x₃, hx₃, hext₃, hsp₃, hcmp₃, hx₃keep⟩ :=
-    R.callBank_execWithin false (mGetHpReg rOrd) (mGetOneReg rOrd)
-      (mGetKeyReg rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) key k₀ x₂
-      (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
-      (hg0 ▸ hpos) (hg5 ▸ hone) hkFits hk0Fits
-      (by dsimp only [Bool.cond_false]; omega)
-      (hg0 ▸ hSpace)
-      ((show mGetKeyReg rOrd = 3 from by fin_get) ▸ hg0 ▸ hkeyRep)
-      ((show mGetNodeK rOrd = 8 from by fin_get) ▸ hg0 ▸ hk0Rep)
-  simp only [Bool.cond_false] at hx₃ hext₃ hsp₃ hcmp₃
-  rw [hg0] at hext₃ hsp₃
-  rw [hg10] at hcmp₃
-  have hcur₃ := MapAVL.Rep.frame_eq hext₃
-    (hx₃keep 7 (by fin_get) (by fin_get) (by fin_get)) hcur₂
-  cases hcur₃ with
-  | node _ hbd₃ _ _ _ _ hcell₃ _ _ hl₃ hr₃ =>
-    have hfitPtr₃ : Fits w (x₃.regs 7 + 3) := (hSpace.of_le (by omega)).of_le (by omega)
-    have hx₃_5 : x₃.regs 5 = 1 := (hx₃keep 5 (by fin_get) (by fin_get) (by fin_get)).trans hone
-    have hcond : if hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) then
-        Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃
-      else ¬Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃ := by
-      cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
-        simp [Cond.Holds, hg10, hg5, hcmp₃, hlt, hx₃_5]
-    have hfitB : Fits w (x₃.regs (mGetCurPtr rOrd) +
-        if ltE.eval OI (.cons key (.cons k₀ .nil)) then 2 else 3) := by
-      rw [hg7]
-      cases ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
-        simp only [Bool.false_eq_true, ↓reduceIte]
-      · exact hfitPtr₃
-      · exact hfitPtr₃.of_le (by omega)
-    obtain ⟨y, hy, hy0, hy1, hymem, hy7, hykeep⟩ :=
-      mGetLoop_step_ne_branch (ltE.eval OI (.cons key (.cons k₀ .nil))) x₃ hfitB (by
-        cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
-          simpa [hlt] using hcond)
-    refine ⟨y, ?_, by simpa only [hy0, hymem] using hext₃, hy0 ▸ hsp₃,
-      hy1.trans (hx₃keep 1 (by fin_get) (by fin_get) (by fin_get)), ?_, fun j hj =>
-        (hykeep j hj).trans ?_⟩
-    · exact (execWithin_append hx₃ hy).mono (by omega)
-    · cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil))
-      · have hc3 := hcell₃ 3
-        simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod] at hc3
-        simpa [hlt, hy0, hymem, hy7, hc3] using hr₃
-      · have hc2 := hcell₃ 2
-        simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod] at hc2
-        simpa [hlt, hy0, hymem, hy7, hc2] using hl₃
-    · rcases hj with rfl | rfl | rfl | rfl <;>
-        exact hx₃keep _ (by fin_get) (by fin_get) (by fin_get)
-
-private theorem mGetLoop_step_eqCheck {B : Type} {S : SortInterp B} {O : OpSig B}
-    {OI : OpsInterp S O} {w rOrd W : ℕ} {BRep : BaseRepr S w} {k v : Ty B}
-    {eqE ltE : Expr O [k, k] .bool} (R : OrdRealization OI BRep eqE ltE rOrd)
-    {k₀ : k.denote S} {v₀ : v.denote S} {h : ℕ} {l r : MapAVL (k.denote S) (v.denote S)}
-    (key : k.denote S) (x : Data (11 + rOrd))
-    (hpos : 1 ≤ x.regs 0) (hone : x.regs 5 = 1)
-    (hW : W + max eqE.cost ltE.cost ≤ w) (hkFits : k.Fits S W key) (hk0Fits : k.Fits S W k₀)
-    (hSpace : Fits w (x.regs 0 + R.eqSpace + R.ltSpace + 1))
-    (hkeyRep : ValRep BRep (x.regs 0) x.mem k key (x.regs 3))
-    (hcur : MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
-      (ValRep BRep (x.regs 0) x.mem v) (.node (k₀, v₀) h l r) (x.regs 7)) :
-    let hp := mGetHpReg rOrd; let keyR := mGetKeyReg rOrd; let one := mGetOneReg rOrd
-    let curPtr := mGetCurPtr rOrd; let nodeK := mGetNodeK rOrd; let cmp := mGetCmp rOrd
-    let pre : Code .standard (11 + rOrd) := ram[
-      nodeK ← *curPtr;
-      ⟪R.toOrdCode.callBank (base := 11) true hp one nodeK keyR cmp⟫ ]
-    ∃ x₂, ExecWithin w pre x x₂ (R.eqTime + 7) ∧
-      PrefixFrame (x.regs 0) (x.regs 0) (x₂.regs 0) x.mem x₂.mem ∧
-      x₂.regs 0 ≤ x.regs 0 + R.eqSpace ∧
-      x₂.regs 10 = (if eqE.eval OI (.cons k₀ (.cons key .nil)) then 1 else 0) ∧
-      ValRep BRep (x₂.regs 0) x₂.mem k k₀ (x₂.regs 8) ∧
-      MapAVL.Rep w (x₂.regs 0) x₂.mem (ValRep BRep (x₂.regs 0) x₂.mem k)
-        (ValRep BRep (x₂.regs 0) x₂.mem v) (.node (k₀, v₀) h l r) (x₂.regs 7) ∧
-      ∀ j : Fin (11 + rOrd), j.val < 11 → j ≠ 0 → j ≠ 8 → j ≠ 10 → x₂.regs j = x.regs j := by
-  have hg0 : mGetHpReg rOrd = 0 := by fin_get
-  have hg3 : mGetKeyReg rOrd = 3 := by fin_get
-  have hg5 : mGetOneReg rOrd = 5 := by fin_get
-  have hg7 : mGetCurPtr rOrd = 7 := by fin_get
-  have hg8 : mGetNodeK rOrd = 8 := by fin_get
-  have hg10 : mGetCmp rOrd = 10 := by fin_get
-  cases hcur with
-  | node _ _ _ _ _ _ hcell hk0Rep _ _ _ =>
-    set x₁ := x.set (mGetNodeK rOrd) (x.mem (x.regs (mGetCurPtr rOrd)))
-    have h0 := hcell 0
-    simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.add_zero,
-      Matrix.cons_val_zero] at h0
-    have hx₁k0 : ValRep BRep (x₁.regs 0) x₁.mem k k₀ (x₁.regs 8) := by
-      simp only [x₁, Data.set_regs, Data.set_mem,
-        Function.update_of_ne (by fin_get : (0 : Fin (11 + rOrd)) ≠ mGetNodeK rOrd),
-        ← hg8, Function.update_self, hg7, h0]
-      exact hk0Rep
-    have hx₁keep : ∀ j : Fin (11 + rOrd), j ≠ 8 → x₁.regs j = x.regs j := fun j hj => by
-      simp [x₁, Function.update_of_ne (by rwa [hg8] : j ≠ mGetNodeK rOrd)]
-    obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hx₂keep⟩ :=
-      R.callBank_execWithin true (mGetHpReg rOrd) (mGetOneReg rOrd)
-        (mGetNodeK rOrd) (mGetKeyReg rOrd) (mGetCmp rOrd) k₀ key x₁
-        (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
-        (by rw [hg0, hx₁keep 0 (by fin_get)]; exact hpos)
-        (by rw [hg5]; exact (hx₁keep 5 (by fin_get)).trans hone) hk0Fits hkFits
-        (by simp only [Bool.cond_true]; omega)
-        (by rw [hg0, hx₁keep 0 (by fin_get)]
-            simpa only [Bool.cond_true] using hSpace.of_le (by omega))
-        (by rw [hg0, hg8]; exact hx₁k0)
-        (by rw [hg0, hx₁keep 0 (by fin_get), hg3, hx₁keep 3 (by fin_get)]; exact hkeyRep)
-    simp only [Bool.cond_true] at hx₂ hext₂ hsp₂ hcmp₂
-    rw [hg0] at hext₂ hsp₂; rw [hg10] at hcmp₂
-    have hext₂' : PrefixFrame (x.regs 0) (x.regs 0) (x₂.regs 0) x.mem x₂.mem := by
-      simpa only [hx₁keep 0 (by fin_get), show x₁.mem = x.mem from rfl] using hext₂
-    have hx₂keep' : ∀ j : Fin (11 + rOrd), j.val < 11 → j ≠ 0 → j ≠ 8 → j ≠ 10 →
-        x₂.regs j = x.regs j := fun j hj j0 j8 j10 =>
-      (hx₂keep j hj (by fin_get) (by fin_get)).trans (hx₁keep j j8)
-    refine ⟨x₂, (Exec.load.within.seq hx₂).mono (by omega), hext₂',
-      by simpa only [hx₁keep 0 (by fin_get)] using hsp₂, hcmp₂,
-      ValRep.frame_eq hext₂ (hx₂keep 8 (by fin_get) (by fin_get) (by fin_get)) hx₁k0,
-      MapAVL.Rep.frame_eq hext₂' (hx₂keep' 7 (by fin_get) (by fin_get) (by fin_get)
-        (by fin_get)) (.node (by assumption) (by assumption) (by assumption) (by assumption)
-          (by assumption) (by assumption) hcell hk0Rep (by assumption) (by assumption)
-          (by assumption)),
-      hx₂keep'⟩
+  obtain ⟨x₃, hx₃, hext₃, hsp₃, hcmp₃, hcur₃, hx₃keep⟩ := descendLtCheck_execWithin R
+    (mGetHpReg rOrd) (mGetOneReg rOrd) (mGetKeyReg rOrd) (mGetCurPtr rOrd) (mGetNodeK rOrd)
+    (mGetCmp rOrd) key x₂ (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
+    (by fin_get) (by fin_get) (by fin_get) (hg0 ▸ hpos) (hg5 ▸ hone)
+    (Nat.le_trans (Nat.add_le_add_left (le_max_right _ _) _) hW) hkFits hk0Fits (hg0 ▸ hSpace)
+    ((show mGetKeyReg rOrd = 3 from by fin_get) ▸ hg0 ▸ hkeyRep)
+    ((show mGetNodeK rOrd = 8 from by fin_get) ▸ hg0 ▸ hk0Rep) (hg0 ▸ hg7 ▸ hcur₂)
+  rw [hg0] at hext₃ hsp₃ hcur₃; rw [hg7] at hcur₃; rw [hg10] at hcmp₃
+  have hx₃_5 : x₃.regs 5 = 1 := (hx₃keep 5 (by fin_get) (by fin_get) (by fin_get)).trans hone
+  have hcond : if ltE.eval OI (.cons key (.cons k₀ .nil)) then
+      Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃
+    else ¬Cond.Holds (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) x₃ := by
+    cases hlt : ltE.eval OI (.cons key (.cons k₀ .nil)) <;>
+      simp [Cond.Holds, hg10, hg5, hcmp₃, hlt, hx₃_5]
+  obtain ⟨y, hy, hymem, hy0, hchild, hykeep⟩ := branchReadChild_execWithin
+    (.eq (mGetCmp rOrd) (mGetOneReg rOrd)) (mGetHpReg rOrd) (mGetCurPtr rOrd) (mGetCur rOrd)
+    (ltE.eval OI (.cons key (.cons k₀ .nil))) x₃ (by fin_get) (by fin_get) (by fin_get)
+    (hg0 ▸ hSpace.of_le (by omega)) hcond (hg0 ▸ hg7 ▸ hcur₃)
+  rw [hg0] at hy0 hchild; rw [hg7] at hchild
+  refine ⟨y, (execWithin_append hx₃ hy).mono (by omega), by simpa only [hy0, hymem] using hext₃,
+    hy0 ▸ hsp₃,
+    (hykeep 1 (by fin_get) (by fin_get)).trans (hx₃keep 1 (by fin_get) (by fin_get) (by fin_get)),
+    hchild, fun j hj => (hykeep j (by rcases hj with rfl | rfl | rfl | rfl <;> fin_get)
+      (by rcases hj with rfl | rfl | rfl | rfl <;> fin_get)).trans ?_⟩
+  rcases hj with rfl | rfl | rfl | rfl <;> exact hx₃keep _ (by fin_get) (by fin_get) (by fin_get)
 
 private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
     {OI : OpsInterp S O} {w rOrd W : ℕ} {BRep : BaseRepr S w} {k v : Ty B}
@@ -453,10 +321,23 @@ private theorem mGetLoop_step {B : Type} {S : SortInterp B} {O : OpSig B}
           (ValRep BRep (y.regs 0) y.mem v)
           (if ltE.eval OI (.cons key (.cons k₀ .nil)) then l else r) (y.regs 7) ∧
         ∀ j : Fin (11 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 → y.regs j = x.regs j) := by
+  have hg0 : mGetHpReg rOrd = 0 := by fin_get
+  have hg3 : mGetKeyReg rOrd = 3 := by fin_get
   have hg5 : mGetOneReg rOrd = 5 := by fin_get
+  have hg7 : mGetCurPtr rOrd = 7 := by fin_get
+  have hg8 : mGetNodeK rOrd = 8 := by fin_get
   have hg10 : mGetCmp rOrd = 10 := by fin_get
   obtain ⟨x₂, hx₂, hext₂', hsp2', hcmp₂, hx₂k0, hcur₂, hx₂keep'⟩ :=
-    mGetLoop_step_eqCheck R key x hpos hone hW hkFits hk0Fits hSpace hkeyRep hcur
+    descendEqCheck_execWithin R (mGetHpReg rOrd) (mGetOneReg rOrd) (mGetKeyReg rOrd)
+      (mGetCurPtr rOrd) (mGetNodeK rOrd) (mGetCmp rOrd) key x (by fin_get) (by fin_get)
+      (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
+      (by fin_get) (by fin_get) (by fin_get) (by fin_get) (by fin_get)
+      (hg0 ▸ hpos) (hg5 ▸ hone) (Nat.le_trans (Nat.add_le_add_left (le_max_left _ _) _) hW)
+      hkFits hk0Fits (hg0 ▸ hSpace.of_le (by omega)) (hg0 ▸ hg3 ▸ hkeyRep) (hg0 ▸ hg7 ▸ hcur)
+  rw [hg0] at hext₂' hsp2' hx₂k0 hcur₂
+  rw [hg10] at hcmp₂
+  rw [hg8] at hx₂k0
+  rw [hg7] at hcur₂
   have h0_2 : 1 ≤ x₂.regs 0 := hext₂'.le.trans' hpos
   have h4_2 : x₂.regs 4 = 0 :=
     (hx₂keep' 4 (by fin_get) (by fin_get) (by fin_get) (by fin_get)).trans hzero

@@ -45,9 +45,20 @@ persistent `Set`, and `Expr` compilation are tracked under #2205.
 - `MapAVL.Rep.to_valRep`: lifting `MapAVL.Rep` and `Ordered` to `ValRep (.map cap k v)`.
 - `OrdRealization.callBank_execWithin`: shared register-bank comparator call lemma used by `mGet`
   and follow-up persistent insertion.
+- `Cslib.WordRAM.Code.preserves_op`: register preservation for a single data operation `Code.op o`
+  whenever `o.dest ≠ some j`.
 -/
 
 public section
+
+namespace Cslib.WordRAM
+
+/-- A single data operation `o` preserves register `j` whenever its destination is not `some j`. -/
+theorem Code.preserves_op {B : Basis} {r : ℕ} {o : Op B r} {j : Fin r}
+    (h : o.dest ≠ some j) : (Code.op o).Preserves j :=
+  h
+
+end Cslib.WordRAM
 
 namespace Cslib.Computability.CostedIR
 

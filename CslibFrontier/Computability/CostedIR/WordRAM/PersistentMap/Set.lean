@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Balance
+import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Descend
 import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.Width
@@ -17,7 +18,7 @@ import CslibFrontier.Tactic.FinIndex
 # Path-copying persistent AVL insertion (`mSet`) for `CostedIR` on the word RAM
 
 Implements and verifies `mSetCode`, the path-copying, AVL-rebalancing persistent map insertion
-routine over `MapAVL.Rep` in the append-only bump arena (`PersistentMap.{AVL, Balance}`),
+routine over `MapAVL.Rep` in the append-only bump arena (`PersistentMap.{AVL, Descend, Balance}`),
 parameterized by a capacity `cap` (with width precondition `Fits w cap`), a width-independent
 `OrdCode` comparator bundle for code generation, and an `OrdRealization` for `(eqE, ltE)`
 satisfying `LawfulMapOrd` in `mSet_execWithin` (part of #2205).
@@ -131,25 +132,11 @@ private theorem fin_lt_18_ne_bal {rOrd : ℕ} {j : Fin (42 + rOrd)} (hj : j.val 
   rw [← h] at hv
   omega
 
-private theorem preserves_copy_ge7 {rOrd : ℕ} {d s j : Fin (42 + rOrd)}
-    (hne : ∀ k : Fin (42 + rOrd), 7 ≤ k.val → k ≠ j) (hd : 7 ≤ d.val) :
-    Code.Preserves j (Code.op (B := .standard) (.copy d s)) :=
-  fun h => hne d hd (Option.some.inj h)
-
-private theorem preserves_const_ge7 {rOrd c : ℕ} {d j : Fin (42 + rOrd)}
-    (hne : ∀ k : Fin (42 + rOrd), 7 ≤ k.val → k ≠ j) (hd : 7 ≤ d.val) :
-    Code.Preserves j (Code.op (B := .standard) (.const d c)) :=
-  fun h => hne d hd (Option.some.inj h)
-
-private theorem preserves_load_ge7 {rOrd : ℕ} {d a j : Fin (42 + rOrd)}
-    (hne : ∀ k : Fin (42 + rOrd), 7 ≤ k.val → k ≠ j) (hd : 7 ≤ d.val) :
-    Code.Preserves j (Code.op (B := .standard) (.load d a)) :=
-  fun h => hne d hd (Option.some.inj h)
-
-private theorem preserves_bin_ge7 {rOrd : ℕ} {op : BinOp} {d a b j : Fin (42 + rOrd)}
-    (hne : ∀ k : Fin (42 + rOrd), 7 ≤ k.val → k ≠ j) (hd : 7 ≤ d.val) :
-    Code.Preserves j (Code.op (B := .standard) (.bin op d a b)) :=
-  fun h => hne d hd (Option.some.inj h)
+private theorem preserves_op_ge7 {rOrd : ℕ} {o : Op .standard (42 + rOrd)}
+    {d j : Fin (42 + rOrd)} (hne : ∀ k : Fin (42 + rOrd), 7 ≤ k.val → k ≠ j)
+    (hdest : o.dest = some d) (hd : 7 ≤ d.val) :
+    Code.Preserves j (Code.op o) :=
+  Code.preserves_op fun h => hne d hd (Option.some.inj (hdest.symm.trans h))
 
 private theorem not_loadRecordLocal {k rOrd : ℕ} {j cur : Fin (42 + rOrd)}
     {fields : Fin k → Fin (42 + rOrd)} (hj : j.val ≤ 6) (hcur : 7 ≤ cur.val)
@@ -174,8 +161,7 @@ private def mSetPhase1Body {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (42 
   let stack := mSetStack rOrd; let found := mSetFound rOrd; let foundNode := mSetFoundNode rOrd
   let cmp := mSetCmp rOrd; let dir := mSetDir rOrd; let tmpL := mSetTmpL rOrd
   let tmpR := mSetTmpR rOrd
-  ram[ tmpL ← *curPtr;
-       ⟪C.callBank (base := 42) true hp one tmpL key cmp⟫;
+  ram[ ⟪descendEqCheckCode C (base := 42) hp one key curPtr tmpL cmp⟫;
        if cmp = one then [
          found ← one; foundNode ← curPtr; curPtr ← zero
        ] else [
@@ -183,8 +169,7 @@ private def mSetPhase1Body {rOrd : ℕ} (C : OrdCode rOrd) : Code .standard (42 
          if cmp = one then [ dir ← zero ] else [ dir ← one ];
          ⟪allocWords hp tmpR cur one ![curPtr, dir, stack]⟫;
          stack ← tmpR;
-         if dir = zero then [ ⟪readField curPtr curPtr cur 2⟫ ]
-         else [ ⟪readField curPtr curPtr cur 3⟫ ]
+         ⟪branchReadChild (.eq dir zero) curPtr cur⟫
        ] ]
 
 private def mSetPhase2Code (cap rOrd : ℕ) : Code .standard (42 + rOrd) :=
@@ -258,19 +243,18 @@ private theorem mSetPhase1Body_preserves {rOrd : ℕ} (C : OrdCode rOrd)
     omega
   have h0 : j ≠ mSetHpReg rOrd := by
     rcases hj with rfl | rfl | rfl | rfl | rfl <;> fin_set
-  refine ⟨preserves_load_ge7 hne (by fin_set),
-    C.callBank_preserves true _ _ _ _ _ hlow h0 (hne _ (by fin_set)).symm,
-    ⟨⟨preserves_copy_ge7 hne (by fin_set),
-      preserves_copy_ge7 hne (by fin_set),
-      preserves_copy_ge7 hne (by fin_set)⟩,
+  refine ⟨descendEqCheck_preserves C _ _ _ _ _ _ hlow h0 (hne _ (by fin_set)).symm
+      (hne _ (by fin_set)).symm,
+    ⟨⟨preserves_op_ge7 hne rfl (by fin_set),
+      preserves_op_ge7 hne rfl (by fin_set),
+      preserves_op_ge7 hne rfl (by fin_set)⟩,
      ⟨C.callBank_preserves false _ _ _ _ _ hlow h0 (hne _ (by fin_set)).symm,
-      ⟨preserves_copy_ge7 hne (by fin_set),
-       preserves_copy_ge7 hne (by fin_set)⟩,
+      ⟨preserves_op_ge7 hne rfl (by fin_set),
+       preserves_op_ge7 hne rfl (by fin_set)⟩,
       allocWords_preserves _ _ _ _ ![_, _, _] h0 (hne _ (by fin_set)).symm
         (hne _ (by fin_set)).symm,
-      preserves_copy_ge7 hne (by fin_set),
-      ⟨readField_preserves _ _ _ 2 (hne _ (by fin_set)).symm (hne _ (by fin_set)).symm,
-       readField_preserves _ _ _ 3 (hne _ (by fin_set)).symm (hne _ (by fin_set)).symm⟩⟩⟩⟩
+      preserves_op_ge7 hne rfl (by fin_set),
+      branchReadChild_preserves _ _ _ (hne _ (by fin_set)).symm (hne _ (by fin_set)).symm⟩⟩⟩
 
 private theorem mSetPhase3PopCode_preserves (rOrd : ℕ)
     {j : Fin (42 + rOrd)} (hj6 : j.val ≤ 6)
@@ -280,12 +264,14 @@ private theorem mSetPhase3PopCode_preserves (rOrd : ℕ)
     (fin_lt_18_ne_bal (by omega) a).symm
   refine ⟨loadRecord_preserves _ _ _ _ (not_loadRecordLocal hj6 (by fin_set) fun i => by
       fin_cases i <;> dsimp <;> fin_set),
-    preserves_copy_ge7 hne (by fin_set),
+    preserves_op_ge7 hne rfl (by fin_set),
     loadRecord_preserves _ _ _ _ (not_loadRecordLocal hj6 (by fin_set) fun i => by
       fin_cases i <;> dsimp <;> fin_set),
-    ⟨fun h => hbal 6 (Option.some.inj h), fun h => hbal 7 (Option.some.inj h)⟩,
-    fun h => hbal 0 (Option.some.inj h), fun h => hbal 2 (Option.some.inj h),
-    fun h => hbal 3 (Option.some.inj h)⟩
+    ⟨Code.preserves_op fun h => hbal 6 (Option.some.inj h),
+     Code.preserves_op fun h => hbal 7 (Option.some.inj h)⟩,
+    Code.preserves_op fun h => hbal 0 (Option.some.inj h),
+    Code.preserves_op fun h => hbal 2 (Option.some.inj h),
+    Code.preserves_op fun h => hbal 3 (Option.some.inj h)⟩
 
 private theorem mSetPhase23_preserves (cap rOrd : ℕ)
     {j : Fin (42 + rOrd)} (hj : j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6) :
@@ -300,22 +286,22 @@ private theorem mSetPhase23_preserves (cap rOrd : ℕ)
     rcases hj with rfl | rfl | rfl | rfl | rfl <;> exact ⟨(by fin_set), (by fin_set)⟩
   have hbal : ∀ a : Fin 24, mSetBalMap rOrd a ≠ j := fun a =>
     (fin_lt_18_ne_bal (by omega) a).symm
-  refine ⟨⟨⟨preserves_bin_ge7 hne (by fin_set),
-      preserves_bin_ge7 hne (by fin_set),
+  refine ⟨⟨⟨preserves_op_ge7 hne rfl (by fin_set),
+      preserves_op_ge7 hne rfl (by fin_set),
       loadRecord_preserves _ _ _ _
         (not_loadRecordLocal hj6 (by fin_set) fun i => by fin_cases i <;> dsimp <;> fin_set),
       allocWords_preserves _ _ _ _ ![_, _, _, _, _, _] h01.1 h01.2 (hne _ (by fin_set)).symm⟩,
      ⟨readNullableField_preserves _ _ _ _ 5 (hne _ (by fin_set)).symm (hne _ (by fin_set)).symm,
-      preserves_const_ge7 hne (by fin_set),
-      ⟨⟨preserves_copy_ge7 hne (by fin_set),
-        preserves_copy_ge7 hne (by fin_set),
+      preserves_op_ge7 hne rfl (by fin_set),
+      ⟨⟨preserves_op_ge7 hne rfl (by fin_set),
+        preserves_op_ge7 hne rfl (by fin_set),
         allocWords_preserves _ _ _ _ ![_, _, _, _, _, _] h01.1 h01.2 (hne _ (by fin_set)).symm⟩,
-       ⟨preserves_copy_ge7 hne (by fin_set),
-        fun h => h01.2 (Option.some.inj h).symm⟩⟩⟩⟩,
+       ⟨preserves_op_ge7 hne rfl (by fin_set),
+        Code.preserves_op fun h => h01.2 (Option.some.inj h).symm⟩⟩⟩⟩,
     ⟨mSetPhase3PopCode_preserves rOrd hj6 hne,
       Code.preserves_rename_of_forall_ne balanceCode _ j hbal,
-      fun h => h01.1 (Option.some.inj h).symm,
-      fun h => h01.2 (Option.some.inj h).symm⟩⟩
+      Code.preserves_op fun h => h01.1 (Option.some.inj h).symm,
+      Code.preserves_op fun h => h01.2 (Option.some.inj h).symm⟩⟩
 
 /-- `mSetCode cap C` preserves the caller input registers `(root, key, val, zero, one)`. -/
 theorem mSet_preserves {rOrd : ℕ} (cap : ℕ) (C : OrdCode rOrd) :
@@ -333,8 +319,8 @@ theorem mSet_preserves {rOrd : ℕ} (cap : ℕ) (C : OrdCode rOrd) :
     have hne : ∀ k : Fin (42 + rOrd), 7 ≤ k.val → k ≠ j := fun k hk h => by
       rw [← h] at hj6
       omega
-    exact ⟨preserves_copy_ge7 hne (by fin_set), preserves_copy_ge7 hne (by fin_set),
-      preserves_copy_ge7 hne (by fin_set), preserves_copy_ge7 hne (by fin_set),
+    exact ⟨preserves_op_ge7 hne rfl (by fin_set), preserves_op_ge7 hne rfl (by fin_set),
+      preserves_op_ge7 hne rfl (by fin_set), preserves_op_ge7 hne rfl (by fin_set),
       mSetPhase1Body_preserves C hj, hp2, hp3⟩
   exact ⟨step (Or.inl (mSetRootReg_eq rOrd)),
     step (Or.inr (Or.inl (mSetKeyReg_eq rOrd))),
@@ -347,26 +333,26 @@ do not. -/
 theorem mSet_not_readsWidth {rOrd : ℕ} (cap : ℕ) (C : OrdCode rOrd)
     (heq : ¬C.eqCode.ReadsWidth) (hlt : ¬C.ltCode.ReadsWidth) :
     ¬(mSetCode cap C).ReadsWidth := by
-  have heqB := C.callBank_not_readsWidth true (mSetHpReg rOrd) (mSetOneReg rOrd)
-    (mSetTmpL rOrd) (mSetKeyReg rOrd) (mSetCmp rOrd) (base := 42) heq
+  have heqB := descendEqCheck_not_readsWidth C (mSetHpReg rOrd) (mSetOneReg rOrd)
+    (mSetKeyReg rOrd) (mSetCurPtr rOrd) (mSetTmpL rOrd) (mSetCmp rOrd) (base := 42) heq
   have hltB := C.callBank_not_readsWidth false (mSetHpReg rOrd) (mSetOneReg rOrd)
     (mSetKeyReg rOrd) (mSetTmpL rOrd) (mSetCmp rOrd) (base := 42) hlt
   have hbal : ¬(balanceCode.rename (mSetBalMap rOrd)).ReadsWidth :=
     mt (Code.readsWidth_rename _ _).mp balanceCode_not_readsWidth
   simp [mSetCode, mSetPhase1Body, mSetPhase2Code, mSetPhase3Body, mSetPhase3PopCode, mapTreeSize,
     Code.ReadsWidth, Op.ReadsWidth, Op.bin, heqB, hltB, hbal, allocWords_not_readsWidth,
-    readField_not_readsWidth, readNullableField_not_readsWidth, loadRecord_not_readsWidth]
+    branchReadChild_not_readsWidth, readNullableField_not_readsWidth, loadRecord_not_readsWidth]
 
 /-- `mSetCode cap C` is deterministic (`rand`-free) when `C.eqCode` and `C.ltCode` are. -/
 theorem mSet_isRandFree {rOrd : ℕ} (cap : ℕ) (C : OrdCode rOrd)
     (heq : C.eqCode.IsRandFree) (hlt : C.ltCode.IsRandFree) :
     (mSetCode cap C).IsRandFree :=
   ⟨trivial, trivial, trivial, trivial,
-   ⟨trivial, C.callBank_isRandFree true _ _ _ _ _ (base := 42) heq,
+   ⟨descendEqCheck_isRandFree _ _ _ _ _ _ _ (base := 42) heq,
     ⟨⟨trivial, trivial, trivial⟩,
      ⟨C.callBank_isRandFree false _ _ _ _ _ (base := 42) hlt, ⟨trivial, trivial⟩,
       allocWords_isRandFree .., trivial,
-      ⟨readField_isRandFree .., readField_isRandFree ..⟩⟩⟩⟩,
+      branchReadChild_isRandFree ..⟩⟩⟩,
    ⟨⟨trivial, trivial, loadRecord_isRandFree .., allocWords_isRandFree ..⟩,
     ⟨readNullableField_isRandFree .., trivial,
      ⟨⟨trivial, trivial, allocWords_isRandFree ..⟩, ⟨trivial, trivial⟩⟩⟩⟩,
@@ -641,8 +627,7 @@ private theorem mSetPhase1_push_alloc (key : k.denote S) (dirBit : Bool)
     let tmpR := mSetTmpR rOrd
     let seg : Code .standard (42 + rOrd) := ram[
       ⟪allocWords hp tmpR cur one ![curPtr, dir, stackR]⟫; stackR ← tmpR;
-      if dir = zero then [ ⟪readField curPtr curPtr cur 2⟫ ]
-      else [ ⟪readField curPtr curPtr cur 3⟫ ] ]
+      ⟪branchReadChild (.eq dir zero) curPtr cur⟫ ]
     let frame : MapAVL.ZipperFrame (k.denote S) (v.denote S) :=
       ⟨k₀, v₀, dirBit, if dirBit then l else r⟩
     let next := if dirBit then r else l
@@ -653,57 +638,34 @@ private theorem mSetPhase1_push_alloc (key : k.denote S) (dirBit : Bool)
       MapRepAt BRep k v (y.regs 0) y.mem next (y.regs 8) ∧
       ∀ j : Fin (42 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 10 →
         y.regs j = x.regs j := by
-  obtain ⟨x₂, hx₂, hext₂, hx₂0, hx₂8, hx₂13, hz', hstk', hparR, hx₂k⟩ :=
+  obtain ⟨x₂, hx₂, hext₂, hx₂0, -, hx₂13, hz', hstk', hparR, hx₂k⟩ :=
     mSetPhase1_push_step key dirBit x hpos hone hSpace hdir hlt hz hcurV hcurRep hstk
   have hx₂5 := (hx₂k 5 (by fin_set) (by fin_set) (by fin_set) (by fin_set)).trans hzero
-  have hcurBd : x.regs 8 + 6 ≤ x.regs 0 := match hcurRep with
-    | .node _ hbd .. => hbd
-  obtain ⟨y, hy, hy8, hym, hyr⟩ := readField_exec (mSetCurPtr rOrd) (mSetCurPtr rOrd)
-    (mSetCur rOrd) (if dirBit then 3 else 2) x₂ (by fin_set)
-    (by
-      rw [mSetCurPtr_eq, hx₂8]
-      cases dirBit <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> exact hSpace.of_le (by omega))
-  have hyk : ∀ j : Fin (42 + rOrd), j ≠ 7 → j ≠ 8 → y.regs j = x₂.regs j := fun j j7 j8 =>
-    hyr j (by rwa [mSetCurPtr_eq]) (by rwa [mSetCur_eq])
-  have hy0 : y.regs 0 = x.regs 0 + 3 := (hyk 0 (by fin_set) (by fin_set)).trans hx₂0
+  have hx₂13' : x₂.regs 13 = if dirBit then 1 else 0 := hx₂13.trans hdir
+  have hcond : if !dirBit then Cond.Holds (.eq (mSetDir rOrd) (mSetZeroReg rOrd)) x₂
+      else ¬Cond.Holds (.eq (mSetDir rOrd) (mSetZeroReg rOrd)) x₂ := by
+    cases dirBit <;> simp [Cond.Holds, mSetDir_eq, mSetZeroReg_eq, hx₂13', hx₂5]
+  obtain ⟨y, hy, hym, hy0, hnext, hyk⟩ := branchReadChild_execWithin
+    (.eq (mSetDir rOrd) (mSetZeroReg rOrd)) (mSetHpReg rOrd) (mSetCurPtr rOrd) (mSetCur rOrd)
+    (!dirBit) x₂ (by fin_set) (by fin_set) (by fin_set)
+    (by rw [mSetHpReg_eq, hx₂0]; exact hSpace) hcond
+    (by rw [mSetHpReg_eq, mSetCurPtr_eq]; exact hparR)
+  rw [mSetHpReg_eq] at hy0 hnext
+  rw [mSetCurPtr_eq] at hnext
+  have hy0' : y.regs 0 = x.regs 0 + 3 := hy0.trans hx₂0
+  have hchildEq : (if !dirBit then l else r) = (if dirBit then r else l) := by
+    cases dirBit <;> rfl
+  rw [hchildEq] at hnext
   have hextFin : PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem := by
-    simpa only [hym, hy0, hx₂0] using hext₂
-  have hbr : ExecWithin w (Code.branch (.eq (mSetDir rOrd) (mSetZeroReg rOrd))
-      (readField (mSetCurPtr rOrd) (mSetCurPtr rOrd) (mSetCur rOrd) 2)
-      (readField (mSetCurPtr rOrd) (mSetCurPtr rOrd) (mSetCur rOrd) 3)) x₂ y 5 := by
-    have hx₂13' := hx₂13.trans hdir
-    cases dirBit
-    · exact (hy.within.branch_pos (by
-        simp [Cond.Holds, mSetDir_eq, mSetZeroReg_eq, hx₂13', hx₂5])).mono (by omega)
-    · exact (hy.within.branch_neg (by
-        simp [Cond.Holds, mSetDir_eq, mSetZeroReg_eq, hx₂13', hx₂5])).mono (by omega)
-  cases hparR with
-  | node _ _ _ _ _ _ hcell _ _ hlRep hrRep =>
-    refine ⟨y, by simpa only [ExecWithin.seq_assoc] using (hx₂.within.seq hbr).mono (by omega),
-      hextFin, hy0, hz', ?_, ?_, fun j hj => ?_⟩
-    · rw [hyk 9 (by fin_set) (by fin_set), hym, hy0, ← hx₂0]
-      exact hstk'
-    · have h8 : y.regs 8 = x₂.mem (x.regs 8 + if dirBit then 3 else 2) := by
-        simpa only [mSetCurPtr_eq, hx₂8] using hy8
-      cases dirBit
-      · have h2 := hcell 2
-        simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod] at h2
-        have hmem2 : x₂.mem (x.regs 8 + 2) = x.mem (x.regs 8 + 2) := hext₂.2.2 _ (by omega)
-        simp only [Bool.false_eq_true, ↓reduceIte] at h8
-        rw [hx₂8, hmem2] at h2
-        rw [h8, hmem2, h2, hym, hy0, ← hx₂0]
-        exact hlRep
-      · have h3 := hcell 3
-        simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod] at h3
-        have hmem3 : x₂.mem (x.regs 8 + 3) = x.mem (x.regs 8 + 3) := hext₂.2.2 _ (by omega)
-        simp only [↓reduceIte] at h8
-        rw [hx₂8, hmem3] at h3
-        rw [h8, hmem3, h3, hym, hy0, ← hx₂0]
-        exact hrRep
-    · have hj' : j ≠ 7 ∧ j ≠ 8 ∧ j ≠ 0 ∧ j ≠ 9 ∧ j ≠ 15 := by
-        rcases hj with rfl | rfl | rfl | rfl | rfl | rfl <;>
-          exact ⟨(by fin_set), (by fin_set), (by fin_set), (by fin_set), (by fin_set)⟩
-      exact (hyk j hj'.1 hj'.2.1).trans (hx₂k j hj'.2.2.1 hj'.1 hj'.2.2.2.1 hj'.2.2.2.2)
+    simpa only [hym, hy0', hx₂0] using hext₂
+  refine ⟨y, by simpa only [ExecWithin.seq_assoc] using (hx₂.within.seq hy).mono (by omega),
+    hextFin, hy0', hz', ?_, hnext, fun j hj => ?_⟩
+  · rw [hyk 9 (by fin_set) (by fin_set), hym, hy0, ← hx₂0]
+    exact hstk'
+  · have hj' : j ≠ 7 ∧ j ≠ 8 ∧ j ≠ 0 ∧ j ≠ 9 ∧ j ≠ 15 := by
+      rcases hj with rfl | rfl | rfl | rfl | rfl | rfl <;>
+        exact ⟨(by fin_set), (by fin_set), (by fin_set), (by fin_set), (by fin_set)⟩
+    exact (hyk j hj'.2.1 hj'.1).trans (hx₂k j hj'.2.2.1 hj'.1 hj'.2.2.2.1 hj'.2.2.2.2)
 
 private theorem mSetPhase1_dir_branch {rOrd w : ℕ} (hltBool : Bool) (x₃ : Data (42 + rOrd))
     (hzero : x₃.regs 5 = 0) (hone : x₃.regs 6 = 1)
@@ -758,8 +720,7 @@ private theorem mSetPhase1_step_ne (R : OrdRealization OI BRep eqE ltE rOrd)
       ⟪R.toOrdCode.callBank (base := 42) false hp one keyR tmpL cmp⟫;
       if cmp = one then [ dir ← zero ] else [ dir ← one ];
       ⟪allocWords hp tmpR cur one ![curPtr, dir, stackR]⟫; stackR ← tmpR;
-      if dir = zero then [ ⟪readField curPtr curPtr cur 2⟫ ]
-      else [ ⟪readField curPtr curPtr cur 3⟫ ] ]
+      ⟪branchReadChild (.eq dir zero) curPtr cur⟫ ]
     let dirBit := !ltE.eval OI (.cons key (.cons k₀ .nil))
     let frame : MapAVL.ZipperFrame (k.denote S) (v.denote S) :=
       ⟨k₀, v₀, dirBit, if dirBit then l else r⟩
@@ -771,16 +732,17 @@ private theorem mSetPhase1_step_ne (R : OrdRealization OI BRep eqE ltE rOrd)
       MapRepAt BRep k v (y.regs 0) y.mem (if dirBit then r else l) (y.regs 8) ∧
       ∀ j : Fin (42 + rOrd), j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 10 →
         y.regs j = x₂.regs j := by
-  obtain ⟨x₃, hx₃, hext₃, hsp₃, hcmp₃, hx₃keep⟩ := R.callBank_execWithin false
-    (mSetHpReg rOrd) (mSetOneReg rOrd) (mSetKeyReg rOrd) (mSetTmpL rOrd) (mSetCmp rOrd)
-    key k₀ x₂ (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set)
-    (mSetHpReg_eq rOrd ▸ hpos) (mSetOneReg_eq rOrd ▸ hone) hkFits hk0Fits
-    (Nat.le_trans (Nat.add_le_add_left (le_max_right _ _) _) hW)
-    (by simpa only [mSetHpReg_eq, Bool.cond_false] using hSpace.of_le (by omega))
-    (by simpa only [mSetHpReg_eq, mSetKeyReg_eq] using hkeyRep)
-    (by simpa only [mSetHpReg_eq, mSetTmpL_eq] using hk0Rep)
-  simp only [Bool.cond_false] at hx₃ hext₃ hsp₃ hcmp₃
-  rw [mSetHpReg_eq] at hext₃ hsp₃
+  obtain ⟨x₃, hx₃, hext₃, hsp₃, hcmp₃, hcur₃, hx₃keep⟩ := descendLtCheck_execWithin R
+    (mSetHpReg rOrd) (mSetOneReg rOrd) (mSetKeyReg rOrd) (mSetCurPtr rOrd) (mSetTmpL rOrd)
+    (mSetCmp rOrd) key x₂ (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set)
+    (by fin_set) (by fin_set) (by fin_set) (mSetHpReg_eq rOrd ▸ hpos) (mSetOneReg_eq rOrd ▸ hone)
+    (Nat.le_trans (Nat.add_le_add_left (le_max_right _ _) _) hW) hkFits hk0Fits
+    (mSetHpReg_eq rOrd ▸ hSpace.of_le (by omega))
+    (mSetHpReg_eq rOrd ▸ mSetKeyReg_eq rOrd ▸ hkeyRep)
+    (mSetHpReg_eq rOrd ▸ mSetTmpL_eq rOrd ▸ hk0Rep)
+    (mSetHpReg_eq rOrd ▸ mSetCurPtr_eq rOrd ▸ hcurRep)
+  rw [mSetHpReg_eq] at hext₃ hsp₃ hcur₃
+  rw [mSetCurPtr_eq] at hcur₃
   rw [mSetCmp_eq] at hcmp₃
   have hkeep₃ : ∀ j : Fin (42 + rOrd), j.val < 42 → j ≠ 0 → j ≠ 12 → x₃.regs j = x₂.regs j :=
     fun j hj j0 j12 => hx₃keep j hj (by rwa [mSetHpReg_eq]) (by rwa [mSetCmp_eq])
@@ -804,8 +766,7 @@ private theorem mSetPhase1_step_ne (R : OrdRealization OI BRep eqE ltE rOrd)
     (hx₄0 ▸ hext₃.le.trans' hpos) ((hx₄r 5 (by fin_set)).trans hx₃5)
     ((hx₄r 6 (by fin_set)).trans hx₃6) (hx₄0 ▸ hSpace.of_le (by omega))
     (by simp [x₄, mSetDir_eq]) hdirCond hz hcurV
-    (MapAVL.Rep.frame_eq (hx₄0 ▸ hext₃) ((hx₄r 8 (by fin_set)).trans
-      (hkeep₃ 8 (by fin_set) (by fin_set) (by fin_set))) hcurRep)
+    (by simpa only [hx₄0, show x₄.mem = x₃.mem from rfl, hx₄r 8 (by fin_set)] using hcur₃)
     (by
       rw [hx₄0, hx₄r 9 (by fin_set), hkeep₃ 9 (by fin_set) (by fin_set) (by fin_set)]
       exact hstk.frame_eq hext₃ rfl)
@@ -834,8 +795,7 @@ private theorem mSetPhase1_step_eqCheck (R : OrdRealization OI BRep eqE ltE rOrd
     let cmp := mSetCmp rOrd
     let tmpL := mSetTmpL rOrd
     let curPtr := mSetCurPtr rOrd
-    ∃ x₂, ExecWithin w ram[
-        tmpL ← *curPtr; ⟪R.toOrdCode.callBank (base := 42) true hp one tmpL keyR cmp⟫ ]
+    ∃ x₂, ExecWithin w (descendEqCheckCode R.toOrdCode (base := 42) hp one keyR curPtr tmpL cmp)
         x x₂ (R.eqTime + 7) ∧
       PrefixFrame (x.regs 0) (x.regs 0) (x₂.regs 0) x.mem x₂.mem ∧
       x₂.regs 0 ≤ x.regs 0 + R.eqSpace ∧
@@ -844,43 +804,24 @@ private theorem mSetPhase1_step_eqCheck (R : OrdRealization OI BRep eqE ltE rOrd
       MapRepAt BRep k v (x₂.regs 0) x₂.mem (.node (k₀, v₀) h l r) (x₂.regs 8) ∧
       StackRepAt BRep k v (x₂.regs 0) x₂.mem stack (.node (k₀, v₀) h l r) (x₂.regs 9) ∧
       ∀ j : Fin (42 + rOrd), j.val < 42 → j ≠ 0 → j ≠ 12 → j ≠ 14 → x₂.regs j = x.regs j := by
-  cases hcurRep with
-  | node hptr_pos hptr_bd hptr_fit hfh hfs hh hcell hk0Rep hv0 hl hr =>
-    set x₁ := x.set (mSetTmpL rOrd) (x.mem (x.regs (mSetCurPtr rOrd)))
-    have hx₁r : ∀ j : Fin (42 + rOrd), j ≠ 14 → x₁.regs j = x.regs j := fun j hj => by
-      simp [x₁, mSetTmpL_eq, Function.update_of_ne hj]
-    have hx₁k0 : ValRep BRep (x₁.regs 0) x₁.mem k k₀ (x₁.regs 14) := by
-      have h0 := hcell 0
-      simp only [Block.read, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Nat.add_zero,
-        Matrix.cons_val_zero] at h0
-      simpa only [x₁, Data.set_regs, Data.set_mem, mSetTmpL_eq, mSetCurPtr_eq, h0,
-        Function.update_self, Function.update_of_ne (by fin_set : (0 : Fin (42 + rOrd)) ≠ 14)]
-        using hk0Rep
-    obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hx₂keep⟩ := R.callBank_execWithin true
-      (mSetHpReg rOrd) (mSetOneReg rOrd) (mSetTmpL rOrd) (mSetKeyReg rOrd) (mSetCmp rOrd)
-      k₀ key x₁ (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set)
-      (by rw [mSetHpReg_eq, hx₁r 0 (by fin_set)]; exact hpos)
-      (by rw [mSetOneReg_eq, hx₁r 6 (by fin_set)]; exact hone) hk0Fits hkFits
-      (by simp only [Bool.cond_true]; omega)
-      (by rw [mSetHpReg_eq, hx₁r 0 (by fin_set)]; simpa only [Bool.cond_true] using hSpace)
-      (by rw [mSetHpReg_eq, mSetTmpL_eq]; exact hx₁k0)
-      (by rw [mSetHpReg_eq, mSetKeyReg_eq, hx₁r 0 (by fin_set), hx₁r 3 (by fin_set)]; exact hkeyRep)
-    simp only [Bool.cond_true] at hx₂ hext₂ hsp₂ hcmp₂
-    rw [mSetHpReg_eq, hx₁r 0 (by fin_set), show x₁.mem = x.mem from rfl] at hext₂
-    rw [mSetHpReg_eq, hx₁r 0 (by fin_set)] at hsp₂
-    rw [mSetCmp_eq] at hcmp₂
-    have hkeep₂ : ∀ j : Fin (42 + rOrd), j.val < 42 → j ≠ 0 → j ≠ 12 → j ≠ 14 →
-        x₂.regs j = x.regs j := fun j hj j0 j12 j14 =>
-      (hx₂keep j hj (by rwa [mSetHpReg_eq]) (by rwa [mSetCmp_eq])).trans (hx₁r j j14)
-    have hcur₂ := MapAVL.Rep.frame_eq hext₂
-      (hkeep₂ 8 (by fin_set) (by fin_set) (by fin_set) (by fin_set))
-      (.node hptr_pos hptr_bd hptr_fit hfh hfs hh hcell hk0Rep hv0 hl hr)
-    have hk0₂ := ValRep.frame_eq (by
-        simpa only [hx₁r 0 (by fin_set), show x₁.mem = x.mem from rfl] using hext₂)
-      (hx₂keep 14 (by fin_set) (by fin_set) (by fin_set)) hx₁k0
-    exact ⟨x₂, (Exec.load.within.seq hx₂).mono (by omega), hext₂, hsp₂, hcmp₂, hk0₂, hcur₂,
-      by rw [hkeep₂ 9 (by fin_set) (by fin_set) (by fin_set) (by fin_set)]
-         exact hstk.frame_eq hext₂ rfl, hkeep₂⟩
+  obtain ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hk0₂, hcur₂, hkeep₂⟩ := descendEqCheck_execWithin R
+    (mSetHpReg rOrd) (mSetOneReg rOrd) (mSetKeyReg rOrd) (mSetCurPtr rOrd) (mSetTmpL rOrd)
+    (mSetCmp rOrd) key x (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set)
+    (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set) (by fin_set)
+    (by fin_set) (mSetHpReg_eq rOrd ▸ hpos) (mSetOneReg_eq rOrd ▸ hone)
+    (Nat.le_trans (Nat.add_le_add_left (le_max_left _ _) _) hW) hkFits hk0Fits
+    (mSetHpReg_eq rOrd ▸ hSpace) (mSetHpReg_eq rOrd ▸ mSetKeyReg_eq rOrd ▸ hkeyRep)
+    (mSetHpReg_eq rOrd ▸ mSetCurPtr_eq rOrd ▸ hcurRep)
+  rw [mSetHpReg_eq] at hext₂ hsp₂ hk0₂ hcur₂
+  rw [mSetCmp_eq] at hcmp₂
+  rw [mSetTmpL_eq] at hk0₂
+  rw [mSetCurPtr_eq] at hcur₂
+  have hkeep₂' : ∀ j : Fin (42 + rOrd), j.val < 42 → j ≠ 0 → j ≠ 12 → j ≠ 14 →
+      x₂.regs j = x.regs j := fun j hj j0 j12 j14 =>
+    hkeep₂ j hj (by rwa [mSetHpReg_eq]) (by rwa [mSetCmp_eq]) (by rwa [mSetTmpL_eq])
+  exact ⟨x₂, hx₂, hext₂, hsp₂, hcmp₂, hk0₂, hcur₂,
+    by rw [hkeep₂' 9 (by fin_set) (by fin_set) (by fin_set) (by fin_set)]
+       exact hstk.frame_eq hext₂ rfl, hkeep₂'⟩
 
 private theorem mSetPhase1_step_found {rOrd w : ℕ} (x₂ : Data (42 + rOrd))
     (hzero : x₂.regs 5 = 0) (hone : x₂.regs 6 = 1) :
@@ -954,8 +895,7 @@ private theorem mSetPhase1_step (R : OrdRealization OI BRep eqE ltE rOrd)
       hk0₂ hcur₂ hstk₂
     have hnc : ¬Cond.Holds (.eq (mSetCmp rOrd) (mSetOneReg rOrd)) x₂ := by
       simp [Cond.Holds, mSetCmp_eq, mSetOneReg_eq, hcmp₂, heq, hx₂6]
-    refine ⟨y, by simpa only [mSetPhase1Body, ExecWithin.seq_assoc] using
-        (hx₂.seq (hy.branch_neg hnc)).mono (by omega),
+    refine ⟨y, by simpa only [mSetPhase1Body] using (hx₂.seq (hy.branch_neg hnc)).mono (by omega),
       hext₂.trans_frontier hext₃, by omega, fun j hj => ?_, ?_⟩
     · have hj' : j.val < 42 ∧ j ≠ 0 ∧ j ≠ 12 ∧ j ≠ 14 := by
         rcases hj with rfl | rfl | rfl | rfl | rfl <;>
@@ -971,7 +911,7 @@ private theorem mSetPhase1_step (R : OrdRealization OI BRep eqE ltE rOrd)
     have hx₃0 := hx₃r 0 (by fin_set) (by fin_set) (by fin_set)
     have hx₃11' : x₃.regs 11 = x.regs 8 :=
       hx₃11.trans (hkeep₂ 8 (by fin_set) (by fin_set) (by fin_set) (by fin_set))
-    refine ⟨x₃, by simpa only [mSetPhase1Body, ExecWithin.seq_assoc] using
+    refine ⟨x₃, by simpa only [mSetPhase1Body] using
         (hx₂.seq (hx₃.within.branch_pos hc)).mono (by omega),
       by simpa only [hx₃0, hx₃m] using hext₂, by rw [hx₃0]; omega, fun j hj => ?_, ?_⟩
     · have hj' : j.val < 42 ∧ j ≠ 0 ∧ j ≠ 8 ∧ j ≠ 10 ∧ j ≠ 11 ∧ j ≠ 12 ∧ j ≠ 14 := by

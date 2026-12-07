@@ -10539,6 +10539,7 @@ public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 public import CslibFrontier.Foundations.Data.Nat.MasterTheorem
 public import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchEndpoints
+public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Descend
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 public import CslibFrontier.Computability.Complexity.Classes.Alternation
