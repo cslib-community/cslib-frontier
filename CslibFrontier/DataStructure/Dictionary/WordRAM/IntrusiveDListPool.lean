@@ -139,11 +139,6 @@ private theorem wellFormed_update {w a v : ℕ} {s : Memory.State}
     · simpa only [Function.update_self] using hv
     · simpa only [Function.update_of_ne hne] using hwf.mem_fits x⟩
 
-private theorem wellFormed_writePacked {w base k idx val : ℕ} {s : Memory.State}
-    (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
-    Memory.WellFormed w ⟨writePacked base k w s.mem idx val, s.frontier⟩ :=
-  ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
-
 theorem readPacked_write_update {base k w idx val x : ℕ}
     (hw : 0 < w) (hval : val < 2 ^ k) (f : ℕ → ℕ) (mem : ℕ → ℕ)
     (heq : readPacked base k w mem x = f x) :

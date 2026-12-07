@@ -309,6 +309,12 @@ qubits, started in `|x 0^{m - n}⟩`, finds every qubit of `S` in state `1`. -/
 noncomputable def onesProb (m : ℕ) (gs : List PhaseGateCode) (S : List ℕ) (x : List Bool) : ℝ :=
   measureProb (Circuit.run (Circuit.ofPhaseCodes m gs) (inputState m x)) (onesAt m S)
 
+/-- Defining equation of `PhaseGateCode.onesProb`. -/
+theorem onesProb_eq (m : ℕ) (gs : List PhaseGateCode) (S : List ℕ) (x : List Bool) :
+    onesProb m gs S x =
+      measureProb (Circuit.run (Circuit.ofPhaseCodes m gs) (inputState m x)) (onesAt m S) := by
+  rfl
+
 /-- The acceptance probability of the circuit with phase gate codes `gs` on `m` qubits on input
 `x`: the final measurement finds qubit `0` in state `1`. -/
 noncomputable def acceptProb (m : ℕ) (gs : List PhaseGateCode) (x : List Bool) : ℝ :=

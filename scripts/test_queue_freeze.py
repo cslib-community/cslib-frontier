@@ -160,6 +160,23 @@ class GitHubTests(unittest.TestCase):
         self.assertIn("labels=queue-freeze&state=open", rest.call_args_list[0].args[0])
         self.assertEqual([(p.author, p.writer) for p in posts], [("alice", True), ("eve", False)])
 
+    def test_bot_comments_skip_permission_lookup(self) -> None:
+        comments = [{"html_url": "u", "created_at": "2026-12-07T11:00:00Z", "body": FREEZE,
+                     "user": {"login": "Copilot", "type": "Bot"}},
+                    {"html_url": "v", "created_at": "2026-12-07T11:05:00Z", "body": "ok",
+                     "user": {"login": "alice", "type": "User"}},
+                    {"html_url": "w", "created_at": "2026-12-07T11:10:00Z", "body": "hi",
+                     "user": {"login": "eve"}}]
+        with patch.object(queue_pr, "gh_rest_items", return_value=comments), \
+             patch.object(queue_pr, "has_write_access",
+                          side_effect=lambda *a: a[2] == "alice") as lookup:
+            posts = queue_freeze.fetch_comments("o", "r", 7)
+        self.assertEqual([(p.author, p.writer) for p in posts],
+                         [("Copilot", False), ("alice", True), ("eve", False)])
+        self.assertEqual([c.args for c in lookup.call_args_list],
+                         [("o", "r", "alice"), ("o", "r", "eve")])
+        self.assertIsNone(queue_freeze.freeze_in_force(posts, NOW))
+
     def test_active_freezes_skips_a_stale_label(self) -> None:
         with patch.object(queue_freeze, "fetch_holders", return_value=[(7, True), (9, False)]), \
              patch.object(queue_freeze, "fetch_comments",

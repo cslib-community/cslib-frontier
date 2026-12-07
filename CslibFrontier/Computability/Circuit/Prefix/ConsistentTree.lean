@@ -248,12 +248,6 @@ private theorem segmentWidth_mono_left (k : ℕ) :
           exact ih (d + 1 - (k - 1))
         omega
 
-private theorem segmentWidth_mono_left_le {k d₁ d₂ h : ℕ} (hd : d₁ ≤ d₂) :
-    segmentWidth k d₁ h ≤ segmentWidth k d₂ h := by
-  induction d₂, hd using Nat.le_induction with
-  | base => exact le_rfl
-  | succ d₂ _ ih => exact ih.trans (segmentWidth_mono_left k d₂ h)
-
 private theorem segmentWidth_mono_right (k : ℕ) :
     ∀ d h : ℕ, segmentWidth k d h ≤ segmentWidth k d (h + 1) := by
   intro d h
@@ -322,12 +316,6 @@ private theorem segmentWidth_le_two_mul {k : ℕ} (hk : 2 ≤ k) :
           rw [show d + 2 - (k - 1) = (d + 1 - (k - 1)) + 1 by omega]
           exact ih (d + 1 - (k - 1))
         omega
-
-private theorem segmentWidth_mono_right_le {k d h₁ h₂ : ℕ} (hh : h₁ ≤ h₂) :
-    segmentWidth k d h₁ ≤ segmentWidth k d h₂ := by
-  induction h₂, hh using Nat.le_induction with
-  | base => exact le_rfl
-  | succ h₂ _ ih => exact ih.trans (segmentWidth_mono_right k d h₂)
 
 private def chainWidthBound (k d h r : ℕ) : ℕ :=
   if r ≤ 1 then

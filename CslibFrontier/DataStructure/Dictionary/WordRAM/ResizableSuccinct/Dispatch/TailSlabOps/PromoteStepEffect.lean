@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # `WindowCoupled` Simulation for One Slab-Promotion Step (`compPromoteStep_effect`)
@@ -29,14 +28,6 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
-
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
 
 theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
     {s_fix s : Memory.State}
@@ -110,91 +101,53 @@ theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
     rw [hcpl0.quot_eq d_u hp_u.2.1, hp_u.2.2]
   have hvu_eq : compValAt itemBase U V w N (b_win + (n' + 1)) s.mem d_u = vA g_u := by
     rw [hcpl0.val_eq d_u hp_u.2.1, hp_u.2.2]
-  have hdu_cap : d_u < m_cap := lt_of_lt_of_le hp_u.2.1 (by rw [hn1_eq]; exact hm_cap)
-  have hdtop_cap : d_top < m_cap := lt_of_lt_of_le hp_top.2.1 (by rw [hn1_eq]; exact hm_cap)
-  have hdlast_cap : d_last < m_cap := lt_of_lt_of_le hp_last.2.1 (by rw [hn1_eq]; exact hm_cap)
-  have hbwin_cap : b_win < m_cap := by omega
+  have hm_cap0 : b_win + (n' + 1) ≤ m_cap := by rw [hn1_eq]; exact hm_cap
+  have htot_N0 : b_win + (n' + 1) ≤ N := by rw [hn1_eq]; exact htot_N
   set s₁ := (Memory.spec 0).clientState s
     (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_top, d_u)))
   set s₂ := (Memory.spec 0).clientState s₁
     (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (d_last, d_top)))
   set s₃ := (Memory.spec 0).clientState s₂
     (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (b_win, d_last)))
-  have hmv_res : (Memory.spec 0).clientResult s
-      (compPromoteMoveItemsProg (((mkCompParams U V w N, itemBase), b_win),
-        (d_u, (d_top, d_last)))) = (qA g_u, vA g_u) := by
-    dsimp only [compPromoteMoveItemsProg]
-    repeat rw [StateTransitionSpec.clientResult_bind]
-    rw [clientResult_readCompQuotGenProg hp_u.2.1, clientState_readCompQuotGenProg,
-      clientResult_readCompValGenProg hp_u.2.1, clientState_readCompValGenProg,
-      StateTransitionSpec.clientResult_pure, hqu_eq, hvu_eq]
-  have hmv_st : (Memory.spec 0).clientState s
-      (compPromoteMoveItemsProg (((mkCompParams U V w N, itemBase), b_win),
-        (d_u, (d_top, d_last)))) = s₃ := by
-    dsimp only [compPromoteMoveItemsProg]
-    repeat rw [StateTransitionSpec.clientState_bind]
-    rw [clientState_readCompQuotGenProg, clientState_readCompValGenProg,
-      StateTransitionSpec.clientState_pure]
   set s₄ := (Memory.spec 0).clientState s₃
     (winShrinkLeftGenProg ((mkCompParams U V w N, metaBase), (b_win, n')))
   set s₆ := (Memory.spec 0).clientState s₄
     (writeCompItemGenProg (((mkCompParams U V w N, itemBase), b_win), (qA g_u, vA g_u)))
   set s₇ := (Memory.spec 0).clientState s₆
     (compRemoveTailGMOnlyGenProg ((mkCompParams U V w N, metaBase), b))
-  have hres_all : (Memory.spec 0).clientResult s (compPromoteStepGenProg d) = k + 1 := by
-    simp only [d, compPromoteStepGenProg, compPromoteFinishStepProg, client_simps, hst_gm, hres_gm,
-      hst_ds, hres_ds]
-  have hst_all : s' = s₇ := by
-    simp [s', d, compPromoteStepGenProg, compPromoteFinishStepProg,
-      hst_gm, hres_gm, hst_ds, hres_ds, hmv_st, hmv_res, s₇, s₆, s₄]
-  have hgu_lt : g_u < N := by dsimp only [g_u]; omega
-  have hgtop_lt : g_top < N := by dsimp only [g_top]; omega
-  have hbwin_lt_N : b_win < N := by omega
-  set sf₁ := (Memory.spec 0).clientState
-    ((Memory.spec 0).clientState s_fix
-      (writeQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g_u), qA g_top)))
-    (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g_u), vA g_top))
-  obtain ⟨hg_f1, hl_f1, hq_f1, hv_f1⟩ := writeQuotValProg_effect hwg hgu_lt
-    (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) s_fix
-  have hcpl1 : WindowCoupled metaBase itemBase U V w N b_win (n' + 1) (b_win + (n' + 1))
-      sf₁ s₁ :=
-    windowCoupled_copyCompItem henv.pos_w henv.meta_le_item hb_pos (by rw [hn1_eq]; exact htot_N)
-      hM_le hcpl0 hp_top.2.1 hp_u.2.1 hp_top.2.2 hp_u.2.2 hg_f1 hl_f1 hq_f1 hv_f1
-  set qA₁ := quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) sf₁.mem
-  set vA₁ := valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) sf₁.mem
-  set sf₂ := (Memory.spec 0).clientState
-    ((Memory.spec 0).clientState sf₁
-      (writeQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g_top), qA₁ g_last)))
-    (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, g_top), vA₁ g_last))
-  obtain ⟨hg_f2, hl_f2, hq_f2, hv_f2⟩ := writeQuotValProg_effect hwg hgtop_lt
-    (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) sf₁
-  obtain ⟨_, _, _, htd1_eq, hdt1_eq⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
-    d_top d_u s
-  have hcpl2 : WindowCoupled metaBase itemBase U V w N b_win (n' + 1) (b_win + (n' + 1))
-      sf₂ s₂ :=
-    windowCoupled_copyCompItem henv.pos_w henv.meta_le_item hb_pos (by rw [hn1_eq]; exact htot_N)
-      hM_le hcpl1 hp_last.2.1 hp_top.2.1
-      (by rw [hdt1_eq]; exact hp_last.2.2) (by rw [hdt1_eq]; exact hp_top.2.2)
-      hg_f2 hl_f2 hq_f2 hv_f2
+  have hmv : ProgRun s
+      (compPromoteMoveItemsProg (((mkCompParams U V w N, itemBase), b_win),
+        (d_u, (d_top, d_last)))) s₃ (qA g_u, vA g_u) := by
+    dsimp only [compPromoteMoveItemsProg]
+    exact (hqu_eq ▸ progRun_readCompQuot hp_u.2.1 s).bind <|
+      (hvu_eq ▸ progRun_readCompVal hp_u.2.1 s).bind <|
+      (ProgRun.unit s _).bind <| (ProgRun.unit s₁ _).bind <| (ProgRun.unit s₂ _).bind (.pure _ _)
+  have hstep_run : ProgRun s (compPromoteStepGenProg d) s₇ (k + 1) := by
+    dsimp only [d, compPromoteStepGenProg, compPromoteFinishStepProg]
+    exact (ProgRun.mk hst_gm hres_gm).bind <| (ProgRun.mk hst_ds hres_ds).bind <|
+      hmv.bind <| ((ProgRun.unit s₃ _).bind <| (ProgRun.unit s₄ _).bind (ProgRun.unit s₆ _)).bind
+        (.pure _ _)
+  have hst_all : s' = s₇ := hstep_run.state_eq
+  obtain ⟨hfr1, hcpl1, hg_f1, hl_f1, hq_f1, hv_f1, htd1_eq, hdt1_eq⟩ :=
+    windowCoupled_copyCompItem_step henv.pos_w henv.meta_le_item hb_pos htot_N0 hM_le hm_cap0
+      hcpl0 hp_top.2.1 hp_u.2.1 hp_top.2.2 hp_u.2.2
+  obtain ⟨hfr2, hcpl2, hg_f2, hl_f2, hq_f2, hv_f2, htd2_step, _⟩ :=
+    windowCoupled_copyCompItem_step henv.pos_w henv.meta_le_item hb_pos htot_N0 hM_le hm_cap0
+      hcpl1 hp_last.2.1 hp_top.2.1 (hdt1_eq.symm ▸ hp_last.2.2) (hdt1_eq.symm ▸ hp_top.2.2)
   set sf₃ := (Memory.spec 0).clientState
-    ((Memory.spec 0).clientState sf₂
+    ((Memory.spec 0).clientState _
       (writeQuotProg U (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, b_win), qA g_u)))
     (writeValProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) ((0, b_win), vA g_u))
-  obtain ⟨hg_f3, hl_f3, hq_f3, hv_f3⟩ := writeQuotValProg_effect hwg hbwin_lt_N
-    (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) sf₂
-  obtain ⟨_, _, _, htd2_step, hdt2_step⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
-    d_last d_top s₁
-  have htd2_eq : compTDAt metaBase U w N s₂.mem = td := htd2_step.trans htd1_eq
+  obtain ⟨hg_f3, hl_f3, hq_f3, hv_f3⟩ := writeQuotValProg_effect hwg (by omega : b_win < N)
+    (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) _
   have hcpl6 : WindowCoupled metaBase itemBase U V w N (b_win + 1) n' ((b_win + 1) + n')
       sf₃ s₆ := by
     have h := windowCoupled_shrinkLeft_write henv.pos_w henv.meta_le_item hb_pos
-      (by rw [hn1_eq]; exact htot_N) hM_le hcpl2
-      (quotAt_lt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_u)
-      (valAt_lt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_u)
+      htot_N0 hM_le hcpl2 (quotAt_lt _ _ _ _ _ _ g_u) (valAt_lt _ _ _ _ _ _ _ g_u)
       hg_f3 hl_f3 hq_f3 hv_f3
     dsimp only [s₆] at h ⊢
     rw [clientState_writeCompItemGenProg]
-    rwa [htd2_eq] at h
+    rwa [htd2_step.trans htd1_eq] at h
   have hgm6_eq : compGmAt metaBase U w N s₆.mem = gm :=
     hcpl6.gm_eq.trans ((hg_f3.trans (hg_f2.trans hg_f1)).trans hgm_fix_eq)
   obtain ⟨hfr7, hgm7⟩ := compRemoveTailGMOnlyGenProg_effect (metaBase := metaBase)
@@ -204,54 +157,34 @@ theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
   rw [hgm6_eq] at hgm7
   obtain ⟨_, _, _, htd3_step, hdt3_step⟩ := copyCompItem_meta_frame henv.pos_w henv.meta_le_item
     b_win d_last s₂
-  have hdt3_eq : compDTAt metaBase U w N s₃.mem = compDTAt metaBase U w N s.mem :=
-    hdt3_step.trans (hdt2_step.trans hdt1_eq)
-  have htd3_eq : compTDAt metaBase U w N s₃.mem = td := htd3_step.trans htd2_eq
   obtain ⟨hf_w4, _, _, _, _, _, _, hout_w4⟩ :=
     winShrinkLeftGenProg_effect (metaBase := metaBase) (itemBase := itemBase) (U := U) (V := V)
       (w := w) (N := N) (m_items := m_cap) (b_win := b_win) (n_win := n')
       henv.pos_w henv.meta_le_item (by omega) s₃
-      (by rw [hdt3_eq, ← hmax_eq]; exact hcpl.dt_lt _)
-      (by rw [htd3_eq, ← hmax_eq]; exact hcpl.td_lt _)
-  have hframe : CompOpFrame metaBase itemBase U V w N m_cap s s' := by
-    rw [hst_all]
-    exact (compOpFrame_copyCompItem henv.pos_w hdtop_cap hdu_cap s).trans <|
-      (compOpFrame_copyCompItem henv.pos_w hdlast_cap hdtop_cap s₁).trans <|
-      (compOpFrame_copyCompItem henv.pos_w hbwin_cap hdlast_cap s₂).trans <|
+      (by rw [hdt3_step, ← hmax_eq]; exact hcpl2.dt_lt _)
+      (by rw [htd3_step, ← hmax_eq]; exact hcpl2.td_lt _)
+  have hframe : CompOpFrame metaBase itemBase U V w N m_cap s s' :=
+    hst_all.symm ▸ (hfr1.trans <| hfr2.trans <|
+      (compOpFrame_copyCompItem henv.pos_w (by omega)
+        (lt_of_lt_of_le hp_last.2.1 hm_cap0) s₂).trans <|
       (compOpFrame_tailWindow hf_w4 hout_w4).trans <|
-      (compOpFrame_writeCompItem henv.pos_w hbwin_cap s₄).trans <|
-      CompOpFrame.of_gmFrame hfr7
+      (compOpFrame_writeCompItem henv.pos_w (by omega) s₄).trans <|
+      CompOpFrame.of_gmFrame hfr7)
   obtain ⟨_, _, _, hq_ps, hv_ps, hl_ps, hgm_ps⟩ :=
     promoteStepProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
       (h_space := epochHashSpace U (ghostW w) N) hwg hb_pos s_fix
       ⟨hb, hk_lt, htail_fix, hslab_fix, hrb_fix, htot_fix⟩
   have hpres := gmRemoveTail_preserves_nonTail hb (by omega : 1 ≤ gm (gmRIdx b)) htail
-  have hgm7_0 : compGmAt metaBase U w N s₇.mem 0 = gm 0 := by rw [hgm7, hpres.1]
   have hgm7_1 : compGmAt metaBase U w N s₇.mem 1 = n' := by rw [hgm7, hpres.2.1]
   have hbwin1_eq : compGmAt metaBase U w N s₇.mem 0 * slabSize N + (k + 1) = b_win + 1 := by
-    rw [hgm7_0]; dsimp only [b_win]; omega
-  have hq_sf3_eq : quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) sf₃.mem =
-      quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem := by
-    dsimp only [sf₃, sf₂, qA₁] at hq_f1 hq_f2 ⊢
-    rw [hq_f3, hq_ps, hgm_fix_eq, ← hr_top_eq, hq_f2, hq_f1]
-  have hv_sf3_eq : valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) sf₃.mem =
-      valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem := by
-    dsimp only [sf₃, sf₂, vA₁] at hv_f1 hv_f2 ⊢
-    rw [hv_f3, hv_ps, hgm_fix_eq, ← hr_top_eq, hv_f2, hv_f1]
-  have hl_sf3_eq : lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) sf₃.mem =
-      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem := by
-    rw [hl_f3, hl_f2, hl_f1, hl_ps]
-  refine ⟨hres_all, hframe, ?_, ?_⟩
+    rw [hgm7, hpres.1]; dsimp only [b_win]; omega
+  refine ⟨hstep_run.result_eq, hframe, ?_, ?_⟩
   · rw [hst_all, hbwin1_eq, hgm7_1]
-    refine ⟨hgm7.trans (hgm_fix_eq ▸ hgm_ps.symm),
-      hfr7.lm_eq.trans (hcpl6.lm_eq.trans hl_sf3_eq),
-      hfr7.td_eq.symm ▸ hfr7.dt_eq.symm ▸ hcpl6.win_inv,
-      fun i => hfr7.td_eq.symm ▸ hcpl6.td_lt i,
-      fun i => hfr7.dt_eq.symm ▸ hcpl6.dt_lt i,
-      fun idx hidx => by
-        rw [congrFun hfr7.quot_eq idx, hfr7.dt_eq, hcpl6.quot_eq idx hidx, hq_sf3_eq],
-      fun idx hidx => by
-        rw [congrFun hfr7.val_eq idx, hfr7.dt_eq, hcpl6.val_eq idx hidx, hv_sf3_eq]⟩
+    exact windowCoupled_of_gm_update hcpl6 hfr7
+      (hgm7.trans (hgm_fix_eq ▸ hgm_ps.symm))
+      (hl_ps.trans (hl_f3.trans (hl_f2.trans hl_f1)).symm)
+      (by rw [hq_ps, hgm_fix_eq, ← hr_top_eq, hq_f3, hq_f2, hq_f1])
+      (by rw [hv_ps, hgm_fix_eq, ← hr_top_eq, hv_f3, hv_f2, hv_f1])
   · simp only [hst_all, hbwin1_eq, hgm7_1]; omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
