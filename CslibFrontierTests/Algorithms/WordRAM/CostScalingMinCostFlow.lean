@@ -13,17 +13,16 @@ import Mathlib.Algebra.BigOperators.Fin
 /-!
 # Tests for `CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow`
 
-Exercises `CostFlowInstance.encode`, `CostFlowInstance.solve_eq_none_iff`,
-`CostFlowInstance.solve_some_isMinCost`, `sharpCycle_boundary_witness`, `program_spec`,
-`not_readsWidth_program`, `isRandFree_program`, and `maxFlow_of_costScaling` on concrete
-feasible, infeasible, sharp-cycle, and maximum-flow instances.
+Exercises `CostFlowInstance.solve_eq_none_iff`, `CostFlowInstance.solve_some_isMinCost`,
+`program_spec`, and `maxFlow_of_costScaling` on concrete feasible, infeasible, and maximum-flow
+instances.
 -/
 
 public section
 
 namespace CslibFrontierTests.Algorithms.WordRAM.CostScalingMinCostFlow
 
-open Cslib.Algorithms.WordRAM
+open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.Algorithms.WordRAM.CostScalingMinCostFlow
 open Cslib.WordRAM
 
@@ -51,8 +50,7 @@ abbrev infeasibleInst : CostFlowInstance where
   balance v := if v.val = 0 then 3 else -3
 
 /-- Three-vertex max-flow instance: `0 → 1` (cap `2`), `1 → 2` (cap `3`), `0 → 2` (cap `1`). -/
-abbrev maxFlowInst : PushRelabel.Instance where
-  n := 3
+abbrev maxFlowInst : Network (Fin 3) where
   s := 0
   t := 2
   cap u v :=
@@ -60,9 +58,6 @@ abbrev maxFlowInst : PushRelabel.Instance where
     else if u.val = 1 ∧ v.val = 2 then 3
     else if u.val = 0 ∧ v.val = 2 then 1
     else 0
-
-theorem feasibleInst_encode_length : feasibleInst.encode.length = 22 := by
-  simpa using feasibleInst.length_encode
 
 theorem feasibleInst_solve_and_wordRAM :
     (∃ res, feasibleInst.solve = some res ∧
@@ -119,24 +114,15 @@ theorem infeasibleInst_solve_none :
     omega
   exact ⟨hnone, by simp [CostFlowInstance.answerWords, hnone]⟩
 
-theorem sharpCycle_witness_3 :
-    let M := sharpCycleNetwork 3 2
-    IsEpsOptimal M (sharpCycleZeroFlow 3 2) (fun _ => 0) 2 ∧
-      |reducedCost M (fun _ => 0) 0 1| = 4 ∧
-      (sharpCycleZeroFlow 3 2).IsMinCost ∧
-      (sharpCycleUnitFlow 3 (by decide) 2).IsMinCost ∧
-      sharpCycleUnitFlow 3 (by decide) 2 0 1 ≠ sharpCycleZeroFlow 3 2 0 1 :=
-  sharpCycle_boundary_witness 3 (by decide) 2 (by decide)
-
 theorem maxFlowInst_wordRAM :
     (∃ steps ≤ mcfTime 4 1,
       ExecutesList 24 program (.init (ofMaxFlowInstance maxFlowInst).encode)
         (ofMaxFlowInstance maxFlowInst).answerWords steps) ∧
     (∃ res, (ofMaxFlowInstance maxFlowInst).solve = some res ∧
-      ∃ f : maxFlowInst.toNetwork.Flow, f.IsMaxFlow ∧ f.value = 3) := by
+      ∃ f : maxFlowInst.Flow, f.IsMaxFlow ∧ f.value = 3) := by
   have hw : Fits 24 (ofMaxFlowInstance maxFlowInst).wordBound := by decide
   obtain ⟨hex, res, hsol, f, _, hmax⟩ := maxFlow_of_costScaling maxFlowInst hw
-  let f₀ : maxFlowInst.toNetwork.Flow :=
+  let f₀ : maxFlowInst.Flow :=
     { toFun := fun u v =>
         if u.val = 0 ∧ v.val = 1 then 2
         else if u.val = 1 ∧ v.val = 2 then 2
@@ -152,14 +138,8 @@ theorem maxFlowInst_wordRAM :
     have hc2 : f.toFun 0 2 ≤ 1 := f.le_cap 0 2
     have hval : f.value = ((f.toFun 0 0 : ℤ) + f.toFun 0 1 + f.toFun 0 2) -
         ((f.toFun 0 0 : ℤ) + f.toFun 1 0 + f.toFun 2 0) := by
-      simp [Cslib.Algorithms.Lean.MaxFlow.Network.Flow.value,
-        Cslib.Algorithms.Lean.MaxFlow.Network.Flow.netOut, PushRelabel.Instance.toNetwork,
-        Fin.sum_univ_three]
+      simp [Network.Flow.value, Network.Flow.netOut, Fin.sum_univ_three]
     omega
   exact ⟨hex, res, hsol, f, hmax, by omega⟩
-
-theorem program_width_independent_and_deterministic :
-    ¬ program.ReadsWidth ∧ program.IsRandFree :=
-  ⟨not_readsWidth_program, isRandFree_program⟩
 
 end CslibFrontierTests.Algorithms.WordRAM.CostScalingMinCostFlow

@@ -13,15 +13,14 @@ import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 /-!
 # Tests for `CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann`
 
-Exercises `krylov_solvable_iff`, `exists_isKrylovSeparating`,
-`exists_invertible_krylov_blind_of_card_lt`, `inputFits_encodeWiedemannInput`,
+Exercises `krylov_solvable_iff`, `inputFits_encodeWiedemannInput`,
 `inputFits_encodeAdaptiveInput`, `wiedemannStreamCode_exec`,
 `wiedemannStreamProgram_executesList`, `wiedemannStreamProgram_computesListInTime`,
 `adaptiveKrylovCode_exec`, `adaptiveKrylovProgram_executesList`,
-`adaptiveKrylovProgram_computesListInTime`, the public output-list decoders and specification
+`adaptiveKrylovProgram_computesListInTime`, and the public output-list decoders and specification
 theorems (`wiedemannStreamOutput_*`, `adaptiveKrylovOutput_*`, `decodeWiedemann*`,
-`decodeAdaptive*`), and the `¬ReadsWidth` / `IsRandFree` certificates on concrete finite-field
-witnesses (including `WiedemannInstance` and `PrimeSparseSystem` in characteristic `2` and `5`).
+`decodeAdaptive*`) on concrete finite-field witnesses (including `WiedemannInstance` and
+`PrimeSparseSystem` in characteristic `2` and `5`).
 -/
 
 namespace CslibFrontierTests.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann
@@ -53,23 +52,6 @@ theorem krylov_kernel_nilpotent_zmod2 :
   intro A b; obtain ⟨hiff, hker⟩ := krylov_solvable_iff A b
   refine hker ?_; by_contra hne; obtain ⟨x, _, hAx⟩ := hiff.mp hne
   have h1 := congr_fun hAx 1; simp [A, b, Matrix.mulVec, dotProduct] at h1
-
-/-- Universal non-vacuity of `IsKrylovSeparating` instantiated over `ZMod 2`. -/
-theorem exists_separating_zmod2 :
-    let A : Matrix (Fin 2) (Fin 2) (ZMod 2) := !![1, 1; 0, 1]
-    let b : Fin 2 → ZMod 2 := ![0, 1]
-    ∃ u : Fin 2 → ZMod 2, IsKrylovSeparating A b u :=
-  exists_isKrylovSeparating _ _
-
-/-- Any 1-element functional set over `ZMod 2` is blind to an invertible `2 × 2` sparse system. -/
-theorem krylov_blind_zmod2 :
-    let U : Finset (Fin 2 → ZMod 2) := {![1, 0]}
-    ∃ (A : Matrix (Fin 2) (Fin 2) (ZMod 2)) (b : Fin 2 → ZMod 2),
-      IsUnit A.det ∧
-      (Finset.univ.filter fun ij : Fin 2 × Fin 2 => A ij.fst ij.snd ≠ 0).card ≤ 3 * 2 ∧
-      (minpolyVec A b).natDegree = 2 ∧
-      ∀ u ∈ U, ∀ k : ℕ, u ⬝ᵥ ((A ^ k) *ᵥ b) = u ⬝ᵥ b := by
-  intro U; exact exists_invertible_krylov_blind_of_card_lt (by decide : 2 ≤ 2) U (by simp [U])
 
 /-- Two-pass streaming Wiedemann solves a concrete `2 × 2` sparse system over `ZMod 5` from
 `Data.init` / `State.init` with canonical `< 5` outputs and halting `ExecutesList`. -/
@@ -170,14 +152,6 @@ theorem adaptive_krylov_zmod2 :
       simp [S₂, SparseModPSystem.toMatrix, SparseModPSystem.toRhs, Matrix.mulVec, dotProduct] at h1
     obtain ⟨hs2, hne, hker⟩ := hzero hc0
     exact ⟨y, hexec, hlist, hdeg, hpoly, hlt, hs2, hne, hker⟩
-
-/-- Both compiled programs are width-independent (`¬ReadsWidth`) and deterministic
-(`IsRandFree`). -/
-theorem programs_width_independent_and_rand_free :
-    ¬ wiedemannStreamProgram.ReadsWidth ∧ wiedemannStreamProgram.IsRandFree ∧
-    ¬ adaptiveKrylovProgram.ReadsWidth ∧ adaptiveKrylovProgram.IsRandFree :=
-  ⟨not_readsWidth_wiedemannStreamProgram, isRandFree_wiedemannStreamProgram,
-   not_readsWidth_adaptiveKrylovProgram, isRandFree_adaptiveKrylovProgram⟩
 
 /-- Concrete non-vacuity witnesses for `WiedemannInstance`, `inputFits_encodeWiedemannInput`,
 `wiedemannStreamProgram_computesListInTime`, and public decoding of `wiedemannStreamOutput`

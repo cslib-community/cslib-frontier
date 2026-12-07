@@ -1969,6 +1969,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Protocol
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PoolSymmetry
 public import CslibFrontier.Foundations.Data.Code.SelfCorrection
+public import CslibFrontier.Algorithms.Lean.MaxFlow.EDCS
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Chain
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
@@ -7418,7 +7419,6 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Unoriented.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
-public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 public import CslibFrontier.Computability.PCP.Encoded.Preprocess
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
 public import CslibFrontier.Computability.PCP.Completeness
