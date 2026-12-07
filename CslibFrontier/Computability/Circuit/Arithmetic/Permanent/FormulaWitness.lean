@@ -1131,31 +1131,29 @@ private theorem treeHasParent_unique {s : ℕ} {off len a b : ℕ} {T : PTree s 
     (hp1 : (a₁ = a ∧ m₁ = b) ∨ (m₁ = a ∧ b₁ = b))
     (hp2 : (a₂ = a ∧ m₂ = b) ∨ (m₂ = a ∧ b₂ = b)) :
     a₁ = a₂ ∧ m₁ = m₂ ∧ b₁ = b₂ := by
-  fun_induction treeHasSplit off T a₁ m₁ b₁ with
-  | case1 => simp at h1
-  | case2 _ _ m hm _ _ _ _ _ _ ihl ihr =>
+  induction T generalizing off with
+  | leaf => simp [treeHasSplit] at h1
+  | @node k m hm g₀ tl tr ihl ihr =>
     have hmlt := m.isLt
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1
-    simp only [treeHasSplit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h2
-    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1l) | h1r <;>
-      rcases h2 with (⟨⟨ha2, hm2⟩, hb2⟩ | h2l) | h2r
-    · exact ⟨ha2.symm, hm2.symm, hb2.symm⟩
-    · have := treeHasSplit_bounds h2l
-      rcases hp1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hp2 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> omega
-    · have := treeHasSplit_bounds h2r
-      rcases hp1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hp2 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> omega
-    · have := treeHasSplit_bounds h1l
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
-    · exact ihl h1l h2l hp1
-    · have := treeHasSplit_bounds h1l
-      have := treeHasSplit_bounds h2r
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
-    · have := treeHasSplit_bounds h1r
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
-    · have := treeHasSplit_bounds h1r
-      have := treeHasSplit_bounds h2l
-      rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
-    · exact ihr h1r h2r hp1
+    simp only [treeHasSplit, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h1 h2
+    rcases h1 with (⟨⟨rfl, rfl⟩, rfl⟩ | h1) | h1
+    · rcases h2 with (⟨⟨ha2, hm2⟩, hb2⟩ | h2) | h2
+      · exact ⟨ha2.symm, hm2.symm, hb2.symm⟩
+      all_goals
+        have := treeHasSplit_bounds h2
+        rcases hp1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hp2 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> omega
+    · have := treeHasSplit_bounds h1
+      rcases h2 with (⟨⟨rfl, rfl⟩, rfl⟩ | h2) | h2
+      · rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
+      · exact ihl h1 h2
+      · have := treeHasSplit_bounds h2
+        rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
+    · have := treeHasSplit_bounds h1
+      rcases h2 with (⟨⟨rfl, rfl⟩, rfl⟩ | h2) | h2
+      · rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> omega
+      · have := treeHasSplit_bounds h2
+        rcases hp1 with ⟨h3, h4⟩ | ⟨h3, h4⟩ <;> rcases hp2 with ⟨h5, h6⟩ | ⟨h5, h6⟩ <;> omega
+      · exact ihr h1 h2
 
 /-- Boolean-assignment encoding of a parse tree `T : PTree s k` on `BoolIdx s k`. -/
 private def encodeTree {s k : ℕ} (T : PTree s k) : BoolIdx s k → Bool

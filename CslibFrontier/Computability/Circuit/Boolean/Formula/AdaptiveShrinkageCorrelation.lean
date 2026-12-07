@@ -1800,14 +1800,10 @@ private theorem leafSize_substPrefix_le {n m : ℕ} (x : BitString n) (F : DMFor
   fun_induction substPrefix x F with
   | case1 => simp
   | case2 i pos =>
-    refine Fin.addCases (m := n) (n := m)
-      (motive := fun i =>
-        (Fin.addCases (m := n) (n := m) (motive := fun _ => DMFormula m)
-          (fun a => .const (x a != pos)) (fun b => .lit b pos) i).leafSize ≤
-          (DMFormula.lit i pos).leafSize)
-      (fun a => by simp) (fun b => by simp) i
+    induction i using Fin.addCases <;> simp
   | case3 _ _ ihA ihB | case4 _ _ ihA ihB =>
-    simp only [DMFormula.leafSize_and, DMFormula.leafSize_or]; omega
+    simp only [DMFormula.leafSize_and, DMFormula.leafSize_or]
+    omega
 
 private theorem eval_substPrefix {n m : ℕ} (x : BitString n) (F : DMFormula (n + m))
     (y : BitString m) :
@@ -1815,13 +1811,7 @@ private theorem eval_substPrefix {n m : ℕ} (x : BitString n) (F : DMFormula (n
   fun_induction substPrefix x F with
   | case1 => simp
   | case2 i pos =>
-    refine Fin.addCases (m := n) (n := m)
-      (motive := fun i =>
-        (Fin.addCases (m := n) (n := m) (motive := fun _ => DMFormula m)
-          (fun a => .const (x a != pos)) (fun b => .lit b pos) i).eval y =
-          (DMFormula.lit i pos).eval (Fin.appendEquiv n m (x, y)))
-      (fun a => by simp [Fin.appendEquiv])
-      (fun b => by simp [Fin.appendEquiv]) i
+    induction i using Fin.addCases <;> simp [Fin.appendEquiv]
   | case3 _ _ ihA ihB => simp only [DMFormula.eval_and, ihA, ihB]
   | case4 _ _ ihA ihB => simp only [DMFormula.eval_or, ihA, ihB]
 
