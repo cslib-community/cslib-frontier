@@ -153,15 +153,23 @@ private theorem computableInPolyTime_all_and :
 end BakerGillSolovay
 
 open Classical in
+/-- The test for the unary length language, in polynomial time with one request: whether the first
+word consists of `true` symbols and the second is in the oracle. -/
+theorem computableInPolyTimeWithOracle_all_and_mem (B : Set (List Bool)) :
+    ComputableInPolyTimeWithOracle B
+      (fun xu : List Bool × List Bool => xu.1.all id && decide (xu.2 ∈ B))
+      (encProd encBits encBits) encBool :=
+  ((computableInPolyTimeWithOracle_mem B).preprocess (.snd encBits encBits)).map_with
+    (g := fun (xu : List Bool × List Bool) b => xu.1.all id && b)
+    BakerGillSolovay.computableInPolyTime_all_and
+
+open Classical in
 /-- **The unary length language is in `NP` relative to its oracle**: a certificate for `1ⁿ` is a
 word of length `n` in the oracle, checked with one request. -/
 theorem unaryLengthLanguage_mem_NPWithOracle (B : Set (List Bool)) :
     unaryLengthLanguage B ∈ NPWithOracle B encBits := by
   refine ⟨Polynomial.X, fun xu : List Bool × List Bool => xu.1.all id && decide (xu.2 ∈ B),
-    ((computableInPolyTimeWithOracle_mem B).preprocess
-      (.snd encBits encBits)).map_with
-      (g := fun (xu : List Bool × List Bool) b => xu.1.all id && b)
-      BakerGillSolovay.computableInPolyTime_all_and, fun x => ?_⟩
+    computableInPolyTimeWithOracle_all_and_mem B, fun x => ?_⟩
   · simp only [unaryLengthLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits,
       Function.Embedding.refl_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]
     exact ⟨fun ⟨hall, w, hw, hlen⟩ => ⟨w, hlen, hall, hw⟩,

@@ -319,6 +319,15 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
     have ho : deleteOrig b loc_del loc_last b loc_del = loc_last := ite_eq_left ⟨rfl, rfl⟩
     exact ⟨(horig b hb loc_del hl).1.trans (congrArg _ ho),
       fun salt => (hfp_orig hb hl salt).trans (congrArg _ ho)⟩
+  have hstay {l : ℕ} (hl : l < loc_last) (hne : l ≠ loc_del) :=
+    hne_orig hb (hcntA_b.symm ▸ hl) fun ⟨_, he⟩ => hne he
+  have hview (P : ℕ → Prop) (salt : ℕ) {stop : ℕ} (hstop : stop ≤ loc_last) :
+      (∀ l < stop, l ≠ loc_del → fsA.fpAt c U n_max θ salt b l = fs.fpAt c U n_max θ salt b l) ∧
+      (∀ l < stop, l ≠ loc_del → (P (fsA.locState b l) ↔ P (fs.locState b l))) ∧
+      (P (fsA.locState b loc_del) ↔ P (fs.locState b loc_last)) :=
+    ⟨fun l hl hne => (hstay (hl.trans_le hstop) hne).2 salt,
+      fun l hl hne => Eq.to_iff (congrArg P (hstay (hl.trans_le hstop) hne).1),
+      Eq.to_iff (congrArg P hdel_orig.1)⟩
   -- Slice non-interference across `fastDeleteRemove` and `fastDeleteMoveLast`
   obtain ⟨hlr_b, hor_b, hro_ne⟩ := hv.roles_valid b hb
   have hrr_b := rebRole_props hlr_b hor_b hro_ne
@@ -328,12 +337,9 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
   have hl_ne_om : lIdx ≠ omIdx := sliceIdx_ne hlr_b hor_b fun _ => hro_ne
   have hl_ne_r : lIdx ≠ rIdx := sliceIdx_ne hlr_b hrr_b.1 fun _ => hrr_b.2.1.symm
   have hom_ne_r : omIdx ≠ rIdx := sliceIdx_ne hor_b hrr_b.1 fun _ => hrr_b.2.2.symm
-  have hfp1_live : fs1.fpAt c U n_max θ (fs1.bktSalt b) b loc_last =
-      fs.fpAt c U n_max θ (fs.bktSalt b) b loc_last :=
-    congrFun (fpAt_eq_of_fields (fs₁ := fs1) (fs₂ := fs) rfl rfl (fs.bktSalt b) b) loc_last
-  have hfp1_cand : fs1.fpAt c U n_max θ fs1.rebCandSalt b loc_last =
-      fs.fpAt c U n_max θ fs.rebCandSalt b loc_last :=
-    congrFun (fpAt_eq_of_fields (fs₁ := fs1) (fs₂ := fs) rfl rfl fs.rebCandSalt b) loc_last
+  have hfp1 (salt : ℕ) : fs1.fpAt c U n_max θ salt b loc_last =
+      fs.fpAt c U n_max θ salt b loc_last :=
+    congrFun (fpAt_eq_of_fields (fs₁ := fs1) (fs₂ := fs) rfl rfl salt b) loc_last
   have hfs1_l : fs1.slices lIdx =
       if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc_del) = true then
         btreeDelete (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
@@ -397,14 +403,11 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
   · obtain ⟨lm0, hvl0, hrl0⟩ := hv.live_valid b hb
     rw [hcnt] at hrl0
     have hlic := hv.liveInsCount_le hb
+    let P := fun tag => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) tag = true
+    obtain ⟨hf, hp, hp_del⟩ := hview P (fs.bktSalt b) (le_refl loc_last)
     obtain ⟨hm1_some, hr2⟩ := sliceMapRel_relocate_full hrl0 hlt_ll_b
       (f' := fsA.fpAt c U n_max θ (fs.bktSalt b) b)
-      (P' := fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fsA.locState b loc) =
-        true)
-      (fun loc hlt hne => (hne_orig hb (hcntA_b.symm ▸ hlt) fun ⟨_, h⟩ => hne h).2 _)
-      (hdel_orig.2 _)
-      (fun loc hlt hne => by rw [(hne_orig hb (hcntA_b.symm ▸ hlt) fun ⟨_, h⟩ => hne h).1])
-      (by rw [hdel_orig.1])
+      (P' := fun loc => P (fsA.locState b loc)) hf (hdel_orig.2 _) hp hp_del
     have hv1 := hfs1_l.symm ▸ validWhpSlice_delete_if hvl0 hv.hth hlic
       (fpAt_lt θ fs (fs.bktSalt b) b loc_del)
       (P := inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc_del) = true)
@@ -414,7 +417,7 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
       ((fastDeleteMoveRebuild _ _ _ _ _ _ _ _ _).slices lIdx) _
     rw [fastDeleteMoveRebuild_ne (fs := fs1) hl_ne_r, fastDeleteMoveSlices_ne (fs := fs1) hl_ne_om]
     dsimp only [fastDeleteMoveLiveSlice]
-    rw [hfp1_live]
+    rw [hfp1]
     change ValidWhpSlice n_max (fs.liveInsCount b)
       ((if inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc_last) = true then
         Function.update fs1.slices lIdx (btreeUpdate _ _ _ (fs1.slices lIdx) _ loc_del)
@@ -427,20 +430,15 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
     · rw [ite_eq_right hin, ite_eq_right hin]; exact hv1
   · intro ha1 _ hcur_lt _ hins ⟨omM, hv_om, hr_om⟩
     have hcur_le : fs.overmarsCursor b ≤ loc_last := by omega
+    let P := fun tag => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) tag = true
+    obtain ⟨hf, hp, hp_del⟩ := hview P (fs.bktSalt b) hcur_le
     obtain ⟨hins', omM', hv_om', hr_om'⟩ := fastDeleteMoveSlices_overmars_spec (fs1 := fs1)
       (f := fs.fpAt c U n_max θ (fs.bktSalt b) b) (f' := fsA.fpAt c U n_max θ (fs.bktSalt b) b)
-      (P' := fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fsA.locState b loc) =
-        true)
+      (P' := fun loc => P (fsA.locState b loc))
       hv.hth (hcnt ▸ hcnt_3L) hloc_val (fpAt_lt θ fs _ b) ha1 (hcnt ▸ hcur_lt) hins
       (fun hpl l hl _ hpl_l heq => Nat.ne_of_lt (hl.trans_le hcur_le)
         (hv.live_fp_inj b hb l (hl.trans hcur_lt) loc_last (by omega) hpl_l hpl heq))
-      hv_om hr_om
-      (fun l hl hne => (hne_orig hb (hcntA_b.symm ▸ hl.trans_le hcur_le) fun ⟨_, h⟩ => hne h).2 _)
-      (hdel_orig.2 _)
-      (fun l hl hne => by
-        rw [(hne_orig hb (hcntA_b.symm ▸ hl.trans_le hcur_le) fun ⟨_, h⟩ => hne h).1]
-        exact Iff.rfl)
-      (by rw [hdel_orig.1]; exact Iff.rfl)
+      hv_om hr_om hf (hdel_orig.2 _) hp hp_del
       (by
         change fastDeleteMoveLiveSlice _ _ _ _ _ fs1 omIdx = _
         rw [fastDeleteMoveLiveSlice_ne (fs := fs1) hl_ne_om.symm]
@@ -457,7 +455,7 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
     change 16 * ((fastDeleteMoveSlices _ _ _ _ _ _).2 b) ≤ 17 * fs.overmarsCursor b ∧
       ∃ omMap, ValidWhpSlice n_max ((fastDeleteMoveSlices _ _ _ _ _ _).2 b)
         ((fastDeleteMoveRebuild _ _ _ _ _ _ _ _ _).slices omIdx) omMap ∧ _
-    rw [fastDeleteMoveRebuild_ne (fs := fs1) hom_ne_r, hfp1_live]
+    rw [fastDeleteMoveRebuild_ne (fs := fs1) hom_ne_r, hfp1]
     exact ⟨hins', omM', hv_om', hr_om'⟩
   · intro hs2 hd2 hd3 hreb hcs_new
     set bc := fs.dirtyBuckets fs.dirtyIdx
@@ -475,18 +473,15 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
       obtain ⟨hcur_r, rm0, hvr0, hrr0⟩ := hreb hcs0
       rw [hbb] at hcur_r hvr0 hrr0
       have hcur_le : fs.rebScanCursor ≤ loc_last := by omega
+      let P := fun tag => tag = 1 ∨ tag = 2 + fs.oldEp
+      obtain ⟨hf, hp, hp_del⟩ := hview P fs.rebCandSalt hcur_le
       obtain ⟨hcur', rm', hvr', hrr'⟩ := fastDeleteMoveRebuild_spec (fs := fs)
         (f := fun s => fs.fpAt c U n_max θ s b) (f' := fun s => fsA.fpAt c U n_max θ s b)
-        (P' := fun loc => fsA.locState b loc = 1 ∨ fsA.locState b loc = 2 + fs.oldEp)
+        (P' := fun loc => P (fsA.locState b loc))
         (slices := (fastDeleteMoveSlices n_max b loc_del loc_last
           (fs1.fpAt c U n_max θ (fs1.bktSalt b) b loc_last) fs1).1)
         hv.hth (hcnt ▸ hcnt_3L) hloc_val (fpAt_lt θ fs _ b) (hcnt ▸ hcur_r) hvr0 (hcnt ▸ hrr0)
-        (fun l hl hne =>
-          (hne_orig hb (hcntA_b.symm ▸ hl.trans_le hcur_le) fun ⟨_, h⟩ => hne h).2 _)
-        (hdel_orig.2 _)
-        (fun l hl hne => by
-          rw [(hne_orig hb (hcntA_b.symm ▸ hl.trans_le hcur_le) fun ⟨_, h⟩ => hne h).1])
-        (by rw [hdel_orig.1])
+        hf (hdel_orig.2 _) hp hp_del
         (by
           rw [fastDeleteMoveSlices_ne (fs := fs1) hom_ne_r.symm,
             fastDeleteMoveLiveSlice_ne (fs := fs1) hl_ne_r.symm]
@@ -502,7 +497,7 @@ theorem fastDelete_afterDel_reloc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_m
       change _ ∧ ∃ rebMap,
         ValidWhpSlice n_max fsA.rebInsCount (fsA.slices (fs.rebSliceIdx b)) rebMap ∧ _
       dsimp only [fsA, fastDeleteShrink, fs2, fastDeleteMoveLast]
-      rw [hrbt, hfp1_cand]
+      rw [hrbt, hfp1]
       exact ⟨hcur', rm', hvr', hrr'⟩
     · have hrbf : rebActiveB = false := decide_eq_false fun h => hbb h.2.2.1
       have hreb_inact : fsA.rebCandSalt = fs.rebCandSalt ∧ fsA.rebScanCursor = fs.rebScanCursor ∧
