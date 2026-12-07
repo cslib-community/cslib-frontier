@@ -13,7 +13,8 @@ import CslibFrontier.Algorithms.WordRAM.EditDistance.SubquadraticEditDistance
 -/
 
 register_result "masek-paterson-subquadratic-edit-distance-wordram" where
-  title := "Masek–Paterson Four-Russians O(m n / log² n) unit-cost edit distance on the word RAM"
+  title := "Masek–Paterson Four-Russians O((max m n)² / log²(max m n)) unit-cost edit distance \
+    on the word RAM"
   topic := "string algorithms"
   sources := [
     { paper := MasekPaterson1980, theorem := unverified, locator := unverified }
@@ -28,6 +29,7 @@ register_result "masek-paterson-subquadratic-edit-distance-wordram" where
   review := .recorded
   scope := "Fixed finite alphabet Fin σ (1 ≤ σ) unit-cost Levenshtein edit distance on a \
     width-blind deterministic Basis.standard Word-RAM (¬ReadsWidth, IsRandFree) under standard \
-    O(log(max m n)) admissible word widths (FinAlphabetPair.FitsWidth). Certifies both the \
-    rectangular O(m n / log²(max m n)) instruction bound (with additive linear/logarithmic \
-    floor terms for small strings) and the strict square o(n²) corollary."
+    O(log(m + n)) admissible word widths (FinAlphabetPair.fixedLogWidth σ m n ≤ w, implying \
+    FinAlphabetInstance.FitsWidth). Certifies O((max m n)² / log²(max m n)) instructions for \
+    arbitrary string lengths m, n with max m n ≥ 4 (specializing to O(n² / log² n) on \
+    equal-length strings) and the strict square o(n²) corollary."

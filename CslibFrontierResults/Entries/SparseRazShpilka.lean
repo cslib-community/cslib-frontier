@@ -30,7 +30,10 @@ register_result "raz-shpilka-sparse-roabp-pit-wordram" where
   review := .recorded
   scope := "White-box deterministic polynomial identity testing for known-variable-order \
     sparse-exponent ROABPs over prime fields ZMod p (width-blind deterministic Basis.standard \
-    Word-RAM program sparseRazShpilkaProgram running in O(d * (L * M + L * w ^ 2 + w ^ 3)) \
-    instructions in single-word modulus width) and over ℚ via multi-prime CRT \
-    (sparseRatROABPPIT_mem_P in Computability.Complexity.P). Also includes Boolean-quotient \
-    reduction and hypercube #SAT sum contraction."
+    Word-RAM program sparseRazShpilkaProgram running in modSparseROABPTime = \
+    O(L * (w ^ 3 * s + w * log p) + m * w) instructions, where L = layers.length, w = effWidth, \
+    s = maxActiveExps, m = totalTerms, p = modulus, on the active-state-compressed, \
+    exponent-grouped single-word stream encodeModSparseROABP under FitsModROABPWidth) and over ℚ \
+    via multi-prime CRT (sparseRatROABPPIT_mem_P in Cslib.Complexity.P on the raw binary \
+    encoding encIntSparseROABP). Also includes Boolean-quotient reduction and hypercube #SAT \
+    sum contraction."

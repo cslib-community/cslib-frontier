@@ -20,8 +20,7 @@ register_result "circuit-imbalance-duality-and-tardos-rounding" where
   topic := "combinatorial optimization"
   sources := [
     { paper := Tardos1986, theorem := unverified, locator := unverified },
-    { paper := VavasisYe1996, theorem := unverified, locator := unverified },
-    { paper := DadushHuibertsNaturaVegh2024, theorem := unverified, locator := unverified }
+    { paper := Schrijver1986, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.LinearAlgebra.CircuitImbalance.exists_conformal_circuit_sum,
@@ -38,13 +37,16 @@ register_result "circuit-imbalance-duality-and-tardos-rounding" where
     HasCircuitImbalanceLe (ker A) κ ↔ HasCircuitImbalanceLe (range Aᵀ) κ, Hadamard/subdeterminant \
     bound κ ≤ Δ, convex QP KKT coordinate bounds, circuit/cocircuit active-set crossover criteria, \
     and a single-round Tardos ceiling-rounding variable-fixing step. Does not formalize Tardos's \
-    complete strongly polynomial LP algorithm or an iterative variable-elimination outer loop."
+    complete strongly polynomial LP algorithm, an iterative variable-elimination outer loop, or \
+    the layered least-squares extensions of Vavasis–Ye (1996) and \
+    Dadush–Huiberts–Natura–Végh (2024)."
 
 register_result "gram-bareiss-kernel-projection-wordram" where
   title := "Exact unweighted Gram–Bareiss kernel projection in O((m + n)³) word-RAM instructions"
   topic := "combinatorial optimization"
   sources := [
-    { paper := Tardos1986, theorem := unverified, locator := unverified }
+    { paper := Tardos1986, theorem := unverified, locator := unverified },
+    { paper := Schrijver1986, theorem := unverified, locator := unverified }
   ]
   theorems := [
     Cslib.Algorithms.WordRAM.LinearProgramming.bareissKernelProjectCode_not_readsWidth,

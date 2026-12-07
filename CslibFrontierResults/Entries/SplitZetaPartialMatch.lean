@@ -31,7 +31,7 @@ register_result "sharp-ov-yates-wordram" where
     subquadratic O(d * N ^ max 1 c) whenever d ≤ c * log₂ N with c < 2."
 
 register_result "split-ternary-zeta-partial-match-wordram" where
-  title := "Split-ternary-zeta subquadratic #PartialMatch for d ≤ c log₃ N (c < log₃ 6) on the \
+  title := "Split-ternary-zeta subquadratic #PartialMatch for d ≤ c log₂ N (c < log₃ 6) on the \
     word RAM"
   topic := "fine-grained complexity"
   original := true
@@ -49,6 +49,6 @@ register_result "split-ternary-zeta-partial-match-wordram" where
     (not the Chan–Williams polynomial method): splits coordinates into d₁ = min d ⌊log₃(max 1 q)⌋ \
     ternary-zeta dimensions and d₂ = d - d₁ query-expansion dimensions on a width-blind \
     deterministic Basis.standard Word-RAM (¬ReadsWidth, IsRandFree), achieving strictly \
-    subquadratic time O(d * N ^ (1 + c * log 2 / log 3)) whenever d ≤ c * log₃ N with \
-    c < log₃ 6 ≈ 1.6309, together with the exact linear-time 2d-coordinate #PartialMatch-to-#OV \
-    reduction pmToOV."
+    subquadratic time O(d * N ^ max 1 (1 + c - log₃ 2)) whenever d ≤ c * log₂ N with \
+    c < log₃ 6 ≈ 1.6309 (where N = |db| + |queries| + 2), together with the exact linear-time \
+    2d-coordinate #PartialMatch-to-#OV reduction pmToOV."

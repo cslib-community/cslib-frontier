@@ -1041,11 +1041,9 @@ private theorem execWithin_zero_reg (w : ℕ) (r : Fin 32) (y : Data 32) :
     ExecWithin (B := .standard) w (ram[ r ← #0 ]) y (y.set r 0) 1 :=
   (Exec.const (B := .standard) (Cslib.WordRAM.fits_zero w)).within
 
-private theorem encode_eq_zero_iff {z : ℤ} : encode z = 0 ↔ z = 0 :=
-  ⟨fun h => encode_injective h, fun h => h ▸ rfl⟩
-
 private theorem zero_lt_encode_iff {z : ℤ} : 0 < encode z ↔ z ≠ 0 := by
-  rw [Nat.pos_iff_ne_zero, not_iff_not, encode_eq_zero_iff]
+  rw [Nat.pos_iff_ne_zero, not_iff_not]
+  exact encode_injective.eq_iff (b := 0)
 
 /-- Persistent scalar and pointer registers `9 .. 19` invariant across Phases 0–3. -/
 private structure BaseRegs (inst : ProjectionInstance) (x y : Data 32) : Prop where
@@ -1107,10 +1105,8 @@ private theorem read_mat_of_modifies {w : ℕ} {inst : ProjectionInstance} {x y 
     (hm : Modifies (workspaceFootprint inst x) x.mem y.mem)
     {i k : ℕ} (hi : i < inst.rows) (hk : k < inst.cols) :
     y.mem (x.regs ProjReg.matBase + (i * inst.cols + k)) = encode (matGet inst i k) := by
-  have hlt : i * inst.cols + k < inst.rows * inst.cols := by
-    calc i * inst.cols + k < i * inst.cols + inst.cols := Nat.add_lt_add_left hk _
-      _ = (i + 1) * inst.cols := (Nat.succ_mul i inst.cols).symm
-      _ ≤ inst.rows * inst.cols := Nat.mul_le_mul_right _ hi
+  have hlt : i * inst.cols + k < inst.rows * inst.cols :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
   obtain ⟨-, -, -, -, -, hDisjMat, -, hMemMat, -⟩ := hLayout
   have hin_mat : x.regs ProjReg.matBase + (i * inst.cols + k) ∈
       (Block.mk (x.regs ProjReg.matBase) (inst.rows * inst.cols)).footprint :=
@@ -1135,10 +1131,8 @@ private theorem read_obj_of_modifies {w : ℕ} {inst : ProjectionInstance} {x y 
   rfl
 
 private theorem tbl_offset_lt {m i j : ℕ} (hi : i < m) (hj : j < m + 1) :
-    i * (m + 1) + j < m * (m + 1) := by
-  calc i * (m + 1) + j < i * (m + 1) + (m + 1) := Nat.add_lt_add_left hj _
-    _ = (i + 1) * (m + 1) := (Nat.succ_mul i (m + 1)).symm
-    _ ≤ m * (m + 1) := Nat.mul_le_mul_right _ hi
+    i * (m + 1) + j < m * (m + 1) :=
+  Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hj
 
 private def seqAppend : Code .standard 32 → Code .standard 32 → Code .standard 32
   | .seq c₁ c₂, rest => .seq c₁ (seqAppend c₂ rest)
@@ -1152,20 +1146,6 @@ private theorem execWithin_seqAppend {w t₁ t₂ : ℕ} {c₁ c₂ : Code .stan
     obtain ⟨_, _, _, ha, hb, ht⟩ := ExecWithin.seq_iff.mp h₁
     exact (ha.seq (ihb hb h₂)).mono (by omega)
   | _ => exact h₁.seq h₂
-
-/-- Row-major offset bound `i * cols + k < rows * cols`. -/
-private theorem mat_offset_lt {rows cols i k : ℕ} (hi : i < rows) (hk : k < cols) :
-    i * cols + k < rows * cols :=
-  calc i * cols + k < i * cols + cols := Nat.add_lt_add_left hk _
-    _ = (i + 1) * cols := (Nat.succ_mul i cols).symm
-    _ ≤ rows * cols := Nat.mul_le_mul_right _ hi
-
-/-- Strict row-major monotonicity `u * stride + v < i * stride` for `u < i` and `v < stride`. -/
-private theorem tbl_row_lt {stride u i v : ℕ} (hu : u < i) (hv : v < stride) :
-    u * stride + v < i * stride :=
-  calc u * stride + v < u * stride + stride := Nat.add_lt_add_left hv _
-    _ = (u + 1) * stride := (Nat.succ_mul u stride).symm
-    _ ≤ i * stride := Nat.mul_le_mul_right _ hu
 
 /-- Word-width fit bundle for table-cell address `wsBase + (r * (m + 1) + c)`. -/
 private theorem fits_tbl_entry {w : ℕ} (hLayout : ValidProjectionInput w inst x)
@@ -1349,7 +1329,8 @@ private theorem exec_gramRhsLoop {w L : ℕ}
     (fun y hy => hy.left.cols)
     (fun y ⟨hy_base, hy_mem, hy_i, hy_acc⟩ hk => by
       set k := y.regs ProjReg.idxK
-      have hoff_lt : i * inst.cols + k < inst.rows * inst.cols := mat_offset_lt hi hk
+      have hoff_lt : i * inst.cols + k < inst.rows * inst.cols :=
+        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
       have hfit_mul : Fits w (i * inst.cols) := hFitMat.of_le (by omega)
       have hfit_off : Fits w (i * inst.cols + k) := hFitMat.of_le (by omega)
       have hfit_a1 : Fits w (x.regs ProjReg.matBase + (i * inst.cols + k)) :=
@@ -1441,8 +1422,10 @@ private theorem exec_gramMatLoop {w L : ℕ}
     (fun y hy => hy.left.cols)
     (fun y ⟨hy_base, hy_mem, hy_i, hy_j, hy_acc⟩ hk => by
       set k := y.regs ProjReg.idxK
-      have hoff_i : i * inst.cols + k < inst.rows * inst.cols := mat_offset_lt hi hk
-      have hoff_j : j * inst.cols + k < inst.rows * inst.cols := mat_offset_lt hj hk
+      have hoff_i : i * inst.cols + k < inst.rows * inst.cols :=
+        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi hk
+      have hoff_j : j * inst.cols + k < inst.rows * inst.cols :=
+        Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hk
       have hfit_muli : Fits w (i * inst.cols) := hFitMat.of_le (by omega)
       have hfit_offi : Fits w (i * inst.cols + k) := hFitMat.of_le (by omega)
       have hfit_a1 : Fits w (x.regs ProjReg.matBase + (i * inst.cols + k)) :=
@@ -1610,7 +1593,7 @@ private theorem exec_gramMatColLoop {w L : ℕ}
       · rw [hz3_mem]
         exact modifies_workspace_write hz_mod (by omega) (by omega) _
       · intro u hu v hv
-        have := tbl_row_lt hu hv
+        have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
         rw [hz3_mem, Function.update_of_ne (by omega)]
         exact hz_prev u hu v hv
       · rw [hz3_mem, Function.update_of_ne (by omega)]
@@ -1714,7 +1697,7 @@ private theorem exec_buildGramCode {w L : ℕ}
           (hy3_mem.symm ▸ modifies_workspace_write hy_mod (by omega)
             (by dsimp only [workspaceLen]; omega) _)
           (fun u hu v hv => by
-            have := tbl_row_lt hu hv
+            have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hv
             rw [hy3_mem, Function.update_of_ne (by omega)]
             exact hy_tbl u hu v hv)
           (by
@@ -2084,9 +2067,9 @@ private theorem exec_bareissCellLoop {w L : ℕ}
             x.regs ProjReg.wsBase + (p * (inst.rows + 1) + j) <
               x.regs ProjReg.wsBase + i * (inst.rows + 1) + j) := by
           rcases lt_or_gt_of_ne hip with hlt_ip | hgt_ip
-          · have := tbl_row_lt hlt_ip hj
+          · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hlt_ip hj
             omega
-          · have := tbl_row_lt hgt_ip hj
+          · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hgt_ip hj
             omega
         rw [hy_frame _ hdisj_ip, hRowP j hj]
       obtain ⟨z, hz_exec, hz_j, hz_mem⟩ :=
@@ -2249,7 +2232,7 @@ private theorem exec_bareissRowBody {w L : ℕ}
     · intro u hu j hj
       rw [hz3_mem]
       rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
-      · have := tbl_row_lt hlt hj
+      · have := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hlt hj
         rw [hz2_frame _ (by omega), hz1_mem]
         exact hz_done u hlt j hj
       · rw [hz2_row j hj, hst'_entry hi hj, ite_eq_right hip]
@@ -2703,7 +2686,8 @@ private theorem exec_extractInnerBody {w L : ℕ}
     rw [hz_mem, hy_low _ (by omega), hpiv₀ col hcol]
   set p := pivOfCol stFinal inst.rows col
   by_cases hp : p < inst.rows
-  · have hoff_mat : col * inst.cols + j < inst.rows * inst.cols := mat_offset_lt hcol hj
+  · have hoff_mat : col * inst.cols + j < inst.rows * inst.cols :=
+      Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hcol hj
     have hfit_cmul : Fits w (col * inst.cols) := hFitMat.of_le (by omega)
     have hfit_coff : Fits w (col * inst.cols + j) := hFitMat.of_le (by omega)
     have hfit_acj : Fits w (x.regs ProjReg.matBase + (col * inst.cols + j)) :=
