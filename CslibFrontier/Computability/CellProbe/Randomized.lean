@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Renfei Zhou. All rights reserved.
+Copyright (c) 2026 Renfei Zhou, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Renfei Zhou, Karn Seth
 -/
 
 module
@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Computability.RandomizedCost
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Randomized Cell-Probe Trees, Schemes, and Zero-Error Yao Averaging
@@ -58,8 +59,12 @@ oblivious sequence distribution `hardDist`:
   `Cslib.CellProbe.Randomized.Scheme.runFrom`, `Cslib.CellProbe.Randomized.Scheme.runSeq`,
   `Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom`,
   `Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes`,
+  `Cslib.CellProbe.Randomized.Scheme.expectedStepProbes`,
   `Cslib.CellProbe.Randomized.Scheme.padCells`: randomized cell-probe schemes with initial memory
   distribution `init : PMF (Mem cells w)` and per-operation `RandProbeTree`s.
+* `Cslib.CellProbe.IndexedScheme.pullback`, `Cslib.CellProbe.Scheme.pullback`,
+  `Cslib.CellProbe.Randomized.Scheme.pullback`: operation-homomorphism pullbacks across equivalent
+  result families.
 * `Cslib.CellProbe.Randomized.Scheme.fixIndexedScheme`,
   `Cslib.CellProbe.Randomized.Scheme.indexedSchemeLaw`,
   `Cslib.CellProbe.Randomized.Scheme.schemeLaw`: coin-fixed deterministic scheme laws over a finite
@@ -70,6 +75,13 @@ oblivious sequence distribution `hardDist`:
 * `Cslib.CellProbe.RandProbeTree.run_eq_coinLaw_bind_fixCoins`,
   `Cslib.CellProbe.RandProbeTree.expectedProbes_eq_coinLaw_tsum`: fixing private coins of a
   `RandProbeTree` reproduces its exact joint `(output, postMem, probes)` law and expected probes.
+* `Cslib.CellProbe.Randomized.Scheme.runFrom_cons_fst`,
+  `Cslib.CellProbe.Randomized.Scheme.runFrom_append_fst`,
+  `Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom_cons`,
+  `Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom_append`,
+  `Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes_append_singleton`:
+  structural decomposition of `Randomized.Scheme.runFrom`, `expectedProbesFrom`, and
+  `expectedSeqProbes`.
 * `Cslib.CellProbe.Randomized.Scheme.runSeq_eq_indexedSchemeLaw_bind`,
   `Cslib.CellProbe.Randomized.Scheme.expectedSeqProbes_eq_indexedSchemeLaw_tsum`: multi-step
   coin-fixing equivalence over `Fin horizon × ↥opsAlphabet`.
@@ -508,6 +520,117 @@ theorem expectedSeqProbes_eq_init_tsum (P : Scheme Op Result cells w) (ops : Lis
   rw [Probability.PMF.tsum_map_mul]
   refine tsum_congr fun ((_, _), _) => rfl
 
+/-- Expected cell probes of executing single operation `o` after running `ops` from `P.init`,
+averaged over `P.init` and all internal coins of `ops` and `o`. -/
+@[expose] noncomputable def expectedStepProbes (P : Scheme Op Result cells w)
+    (ops : List Op) (o : Op) : ℝ≥0∞ :=
+  ∑' tm : List (Sigma Result) × Mem cells w,
+    (P.init.bind fun m₀ => (P.runFrom m₀ ops).map Prod.fst) tm *
+      (P.step o).expectedProbes tm.2
+
+/-- First-component `(transcript, postMem)` decomposition of `Randomized.Scheme.runFrom` on
+`o :: ops`. -/
+theorem runFrom_cons_fst (P : Scheme Op Result cells w) (m : Mem cells w)
+    (o : Op) (ops : List Op) :
+    (P.runFrom m (o :: ops)).map Prod.fst =
+      (((P.step o).run m).map Prod.fst).bind fun (a, m') =>
+        ((P.runFrom m' ops).map Prod.fst).map fun (tr, m'') => (⟨o, a⟩ :: tr, m'') := by
+  rw [runFrom_cons, PMF.map_bind, PMF.bind_map]
+  refine congrArg (PMF.bind ((P.step o).run m)) (funext fun ((a, m'), _) => ?_)
+  simp only [Function.comp_def, PMF.map_comp]
+
+/-- First-component `(transcript, postMem)` decomposition of `Randomized.Scheme.runFrom` across
+`ops₁ ++ ops₂`. -/
+theorem runFrom_append_fst (P : Scheme Op Result cells w) (m : Mem cells w)
+    (ops₁ ops₂ : List Op) :
+    (P.runFrom m (ops₁ ++ ops₂)).map Prod.fst =
+      ((P.runFrom m ops₁).map Prod.fst).bind fun (tr₁, m₁) =>
+        ((P.runFrom m₁ ops₂).map Prod.fst).map fun (tr₂, m₂) => (tr₁ ++ tr₂, m₂) := by
+  induction ops₁ generalizing m with
+  | nil =>
+    simp only [List.nil_append, runFrom_nil, PMF.pure_map, PMF.pure_bind]
+    exact (PMF.map_id _).symm
+  | cons o rest ih =>
+    simp only [List.cons_append, P.runFrom_cons_fst, ih, PMF.bind_bind, PMF.map_bind]
+    refine congrArg (PMF.bind (((P.step o).run m).map Prod.fst)) (funext fun (a, m') => ?_)
+    rw [PMF.bind_map ((P.runFrom m' rest).map Prod.fst)]
+    refine congrArg (PMF.bind ((P.runFrom m' rest).map Prod.fst)) (funext fun (tr₁, m₁) => ?_)
+    simp only [Function.comp_def, PMF.map_comp, List.cons_append]
+
+/-- Stepwise expected-probe recurrence for `Randomized.Scheme.expectedProbesFrom` on `o :: ops`. -/
+theorem expectedProbesFrom_cons (P : Scheme Op Result cells w) (m : Mem cells w)
+    (o : Op) (ops : List Op) :
+    P.expectedProbesFrom m (o :: ops) =
+      (P.step o).expectedProbes m +
+        ∑' am : Result o × Mem cells w,
+          (((P.step o).run m).map Prod.fst) am * P.expectedProbesFrom am.2 ops := by
+  rw [expectedProbesFrom, runFrom_cons, Probability.PMF.tsum_bind_mul,
+    Probability.PMF.tsum_map_mul]
+  have hterm : ∀ z : (Result o × Mem cells w) × ℕ,
+      ((P.step o).run m) z *
+        (∑' z₂ : (List (Sigma Result) × Mem cells w) × ℕ,
+          ((P.runFrom z.1.2 ops).map (fun ((tr, m''), p₂) =>
+            ((⟨o, z.1.1⟩ :: tr, m''), z.2 + p₂))) z₂ * (z₂.2 : ℝ≥0∞)) =
+      ((P.step o).run m) z * (z.2 : ℝ≥0∞) +
+        ((P.step o).run m) z * P.expectedProbesFrom z.1.2 ops := fun ⟨⟨_, m'⟩, _⟩ => by
+    simp only [Probability.PMF.tsum_map_mul, Nat.cast_add, mul_add, tsum_add,
+      ENNReal.tsum_mul_right, (P.runFrom m' ops).tsum_coe, one_mul, expectedProbesFrom]
+  simp only [hterm, tsum_add]
+  rfl
+
+/-- Append decomposition for `Randomized.Scheme.expectedProbesFrom` across `ops₁ ++ ops₂`. -/
+theorem expectedProbesFrom_append (P : Scheme Op Result cells w) (m : Mem cells w)
+    (ops₁ ops₂ : List Op) :
+    P.expectedProbesFrom m (ops₁ ++ ops₂) =
+      P.expectedProbesFrom m ops₁ +
+        ∑' tm : List (Sigma Result) × Mem cells w,
+          ((P.runFrom m ops₁).map Prod.fst) tm * P.expectedProbesFrom tm.2 ops₂ := by
+  induction ops₁ generalizing m with
+  | nil =>
+    simp only [List.nil_append, expectedProbesFrom, runFrom_nil, Probability.PMF.tsum_pure_mul,
+      Nat.cast_zero, zero_add, PMF.pure_map]
+  | cons o rest ih =>
+    have hpull :
+        (∑' am : Result o × Mem cells w,
+          (((P.step o).run m).map Prod.fst) am * P.expectedProbesFrom am.2 (rest ++ ops₂)) =
+        (∑' am : Result o × Mem cells w,
+          (((P.step o).run m).map Prod.fst) am * P.expectedProbesFrom am.2 rest) +
+        ∑' tm : List (Sigma Result) × Mem cells w,
+          ((P.runFrom m (o :: rest)).map Prod.fst) tm * P.expectedProbesFrom tm.2 ops₂ := by
+      rw [P.runFrom_cons_fst, Probability.PMF.tsum_bind_mul]
+      simp only [ih, mul_add, tsum_add, Probability.PMF.tsum_map_mul]
+    rw [List.cons_append, P.expectedProbesFrom_cons m o (rest ++ ops₂),
+      P.expectedProbesFrom_cons m o rest, hpull, ← add_assoc]
+
+/-- Appending a single operation `o` adds `P.expectedStepProbes ops o` to `P.expectedSeqProbes`. -/
+theorem expectedSeqProbes_append_singleton (P : Scheme Op Result cells w)
+    (ops : List Op) (o : Op) :
+    P.expectedSeqProbes (ops ++ [o]) = P.expectedSeqProbes ops + P.expectedStepProbes ops o := by
+  have hone (m₁ : Mem cells w) : P.expectedProbesFrom m₁ [o] = (P.step o).expectedProbes m₁ := by
+    rw [P.expectedProbesFrom_cons]
+    simp only [expectedProbesFrom, runFrom_nil, Probability.PMF.tsum_pure_mul, Nat.cast_zero,
+      mul_zero, tsum_zero, add_zero]
+  rw [P.expectedSeqProbes_eq_init_tsum (ops ++ [o]), P.expectedSeqProbes_eq_init_tsum ops]
+  simp only [P.expectedProbesFrom_append, hone, mul_add, tsum_add]
+  congr 1
+  simp only [expectedStepProbes, Probability.PMF.tsum_bind_mul, Probability.PMF.tsum_map_mul]
+
+/-- If `(P.step o).expectedProbes m ≤ B` for every memory `m`, then
+`P.expectedStepProbes ops o ≤ B`. -/
+theorem expectedStepProbes_le_of_forall (P : Scheme Op Result cells w)
+    (ops : List Op) (o : Op) {B : ℝ≥0∞}
+    (htq : ∀ m, (P.step o).expectedProbes m ≤ B) :
+    P.expectedStepProbes ops o ≤ B :=
+  Probability.PMF.tsum_mul_le_of_support _ fun tm _ => htq tm.2
+
+/-- Expected sequence probes are monotone under appending operations. -/
+theorem expectedSeqProbes_le_append (P : Scheme Op Result cells w) (ops₁ ops₂ : List Op) :
+    P.expectedSeqProbes ops₁ ≤ P.expectedSeqProbes (ops₁ ++ ops₂) := by
+  rw [P.expectedSeqProbes_eq_init_tsum ops₁, P.expectedSeqProbes_eq_init_tsum (ops₁ ++ ops₂)]
+  refine tsum_le_tsum fun m₀ => ?_
+  rw [P.expectedProbesFrom_append]
+  exact mul_le_mul_right le_self_add _
+
 /-- Pad a `Randomized.Scheme` from `cells` cells to `cells'` cells (`cells ≤ cells'`). -/
 @[expose] noncomputable def padCells (h : cells ≤ cells') (P : Scheme Op Result cells w) :
     Scheme Op Result cells' w where
@@ -676,6 +799,49 @@ theorem expectedSeqProbes_eq_indexedSchemeLaw_tsum [DecidableEq Op] [∀ o, Inha
     (fun D => (D.runSeq ops).1) (fun D => D.seqProbes ops)
     (P.runSeq_eq_indexedSchemeLaw_bind hlen halph)
 
+/-- Average single-step probe count of `D.step ops.length o` after `ops` over `P.indexedSchemeLaw`
+equals `P.expectedStepProbes ops o`, provided `P.expectedSeqProbes ops ≠ ⊤`. -/
+theorem tsum_indexedSchemeLaw_stepProbes [DecidableEq Op] [∀ o, Inhabited (Result o)]
+    (P : Scheme Op Result cells w) {horizon : ℕ} {opsAlphabet : Finset Op}
+    {ops : List Op} {o : Op} (hlen : ops.length + 1 ≤ horizon)
+    (halph : ∀ x ∈ ops ++ [o], x ∈ opsAlphabet)
+    (hfin : P.expectedSeqProbes ops ≠ ⊤) :
+    ∑' D, (P.indexedSchemeLaw horizon opsAlphabet) D *
+      (((D.step ops.length o).probes (D.runSeq ops).2 : ℕ) : ℝ≥0∞) =
+      P.expectedStepProbes ops o := by
+  let μ := P.indexedSchemeLaw horizon opsAlphabet
+  have hlen1 : ops.length ≤ horizon := Nat.le_of_succ_le hlen
+  have hlen2 : (ops ++ [o]).length ≤ horizon := by
+    rw [List.length_append, List.length_singleton]
+    exact hlen
+  have halph1 : ∀ x ∈ ops, x ∈ opsAlphabet := fun x hx =>
+    halph x (List.mem_append_left [o] hx)
+  have hdet (D : IndexedScheme Op Result cells w) :
+      ((D.seqProbes (ops ++ [o]) : ℕ) : ℝ≥0∞) =
+        ((D.seqProbes ops : ℕ) : ℝ≥0∞) +
+          (((D.step ops.length o).probes (D.runSeq ops).2 : ℕ) : ℝ≥0∞) := by
+    unfold IndexedScheme.seqProbes IndexedScheme.runSeq
+    rw [D.probesInterval_append, zero_add]
+    simp only [IndexedScheme.probesInterval, add_zero, Nat.cast_add]
+  have hsum :
+      P.expectedSeqProbes ops +
+        ∑' D, μ D * (((D.step ops.length o).probes (D.runSeq ops).2 : ℕ) : ℝ≥0∞) =
+        P.expectedSeqProbes ops + P.expectedStepProbes ops o := by
+    calc P.expectedSeqProbes ops +
+          ∑' D, μ D * (((D.step ops.length o).probes (D.runSeq ops).2 : ℕ) : ℝ≥0∞)
+        = (∑' D, μ D * (D.seqProbes ops : ℝ≥0∞)) +
+            ∑' D, μ D * (((D.step ops.length o).probes (D.runSeq ops).2 : ℕ) : ℝ≥0∞) := by
+          rw [P.expectedSeqProbes_eq_indexedSchemeLaw_tsum hlen1 halph1]
+      _ = ∑' D, μ D * (D.seqProbes (ops ++ [o]) : ℝ≥0∞) := by
+          rw [← tsum_add]
+          refine tsum_congr fun D => ?_
+          rw [hdet D, mul_add]
+      _ = P.expectedSeqProbes (ops ++ [o]) :=
+          (P.expectedSeqProbes_eq_indexedSchemeLaw_tsum hlen2 halph).symm
+      _ = P.expectedSeqProbes ops + P.expectedStepProbes ops o :=
+          P.expectedSeqProbes_append_singleton ops o
+  exact (ENNReal.add_right_inj hfin).mp hsum
+
 /-- **Averaging (coin-fixing) argument, the easy direction of Yao's principle [Yao1977], for
 zero-error schemes (`IndexedScheme` over explicit finite `opsAlphabet`):** Suppose
 `opsAlphabet : Finset Op` is a finite set of admissible operations, `correctSeqs` is any set of
@@ -825,5 +991,146 @@ theorem exists_det_scheme_le_expectedSeqProbes
 end Scheme
 
 end Randomized
+
+/-! ### Operation-homomorphism pullbacks -/
+
+section Pullback
+
+variable {Op₁ Op₂ : Type*} {Result₁ : Op₁ → Type} {Result₂ : Op₂ → Type} {cells w : ℕ}
+
+/-- Relabel transcript entries `Sigma Result₁ → Sigma Result₂` along an operation map `f` and
+result equivalences `e`. -/
+@[expose] def pullbackLabel (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o) :
+    Sigma Result₁ → Sigma Result₂
+  | ⟨o, r⟩ => ⟨f o, (e o).symm r⟩
+
+/-- `pullbackLabel f e` is injective whenever `f` is injective. -/
+theorem pullbackLabel_injective {f : Op₁ → Op₂} (hf : Function.Injective f)
+    (e : ∀ o, Result₂ (f o) ≃ Result₁ o) :
+    Function.Injective (pullbackLabel f e) := by
+  rintro ⟨o₁, r₁⟩ ⟨o₂, r₂⟩ h
+  simp only [pullbackLabel, Sigma.mk.injEq] at h
+  obtain ⟨hfo, hr⟩ := h
+  obtain rfl : o₁ = o₂ := hf hfo
+  exact Sigma.ext rfl (heq_of_eq ((e o₁).symm.injective (eq_of_heq hr)))
+
+/-- Pull back a deterministic `IndexedScheme` along an operation map `f : Op₁ → Op₂` and result
+equivalences `e : ∀ o, Result₂ (f o) ≃ Result₁ o`. -/
+@[expose] def IndexedScheme.pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (D : IndexedScheme Op₂ Result₂ cells w) : IndexedScheme Op₁ Result₁ cells w where
+  init := D.init
+  step t o := e o <$> D.step t (f o)
+
+theorem IndexedScheme.runInterval_pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (D : IndexedScheme Op₂ Result₂ cells w) (t : ℕ) (m : Mem cells w) (ops : List Op₁) :
+    ((D.pullback f e).runInterval t m ops).1.map (pullbackLabel f e) =
+      (D.runInterval t m (ops.map f)).1 ∧
+    ((D.pullback f e).runInterval t m ops).2 =
+      (D.runInterval t m (ops.map f)).2 ∧
+    (D.pullback f e).probesInterval t m ops =
+      D.probesInterval t m (ops.map f) := by
+  induction ops generalizing t m with
+  | nil =>
+    simp only [List.map_nil, IndexedScheme.runInterval_nil, IndexedScheme.probesInterval_nil,
+      and_self]
+  | cons o rest ih =>
+    have hrun : ((D.pullback f e).step t o).run m =
+        (e o ((D.step t (f o)).run m).1, ((D.step t (f o)).run m).2) :=
+      ProbeTree.run_map (e o) (D.step t (f o)) m
+    have hpr : ((D.pullback f e).step t o).probes m = (D.step t (f o)).probes m :=
+      ProbeTree.probes_map (e o) (D.step t (f o)) m
+    obtain ⟨h1, h2, h3⟩ := ih (t + 1) ((D.step t (f o)).run m).2
+    simp only [List.map_cons, IndexedScheme.runInterval_cons, IndexedScheme.probesInterval_cons,
+      hrun, hpr, pullbackLabel, Equiv.symm_apply_apply]
+    exact ⟨congrArg (_ :: ·) h1, h2, congrArg (_ + ·) h3⟩
+
+theorem IndexedScheme.runSeq_pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (D : IndexedScheme Op₂ Result₂ cells w) (ops : List Op₁) :
+    ((D.pullback f e).runSeq ops).1.map (pullbackLabel f e) =
+      (D.runSeq (ops.map f)).1 ∧
+    ((D.pullback f e).runSeq ops).2 =
+      (D.runSeq (ops.map f)).2 ∧
+    (D.pullback f e).seqProbes ops =
+      D.seqProbes (ops.map f) :=
+  D.runInterval_pullback f e 0 D.init ops
+
+/-- Pull back a deterministic `Scheme` along an operation map `f : Op₁ → Op₂` and result
+equivalences `e : ∀ o, Result₂ (f o) ≃ Result₁ o`. -/
+@[expose] def Scheme.pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Scheme Op₂ Result₂ cells w) : Scheme Op₁ Result₁ cells w where
+  init := P.init
+  step o := e o <$> P.step (f o)
+
+theorem Scheme.toIndexed_pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Scheme Op₂ Result₂ cells w) :
+    (P.pullback f e).toIndexed = P.toIndexed.pullback f e :=
+  rfl
+
+/-- Pull back a `Randomized.Scheme` along an operation map `f : Op₁ → Op₂` and result equivalences
+`e : ∀ o, Result₂ (f o) ≃ Result₁ o`. -/
+@[expose] def Randomized.Scheme.pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Randomized.Scheme Op₂ Result₂ cells w) : Randomized.Scheme Op₁ Result₁ cells w where
+  init := P.init
+  step o := e o <$> P.step (f o)
+
+theorem Randomized.Scheme.runFrom_pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Randomized.Scheme Op₂ Result₂ cells w) (m : Mem cells w) (ops : List Op₁) :
+    ((P.pullback f e).runFrom m ops).map
+        (Prod.map (Prod.map (List.map (pullbackLabel f e)) id) id) =
+      P.runFrom m (ops.map f) := by
+  induction ops generalizing m with
+  | nil =>
+    simp only [List.map_nil, Randomized.Scheme.runFrom_nil, PMF.pure_map, Prod.map_apply, id_eq]
+  | cons o rest ih =>
+    rw [List.map_cons, Randomized.Scheme.runFrom_cons, Randomized.Scheme.runFrom_cons]
+    dsimp only [pullback]
+    rw [RandProbeTree.run_map, PMF.bind_map, PMF.map_bind]
+    refine congrArg (PMF.bind ((P.step (f o)).run m)) (funext fun x => ?_)
+    rcases x with ⟨⟨r, m'⟩, c⟩
+    dsimp only [Function.comp_def]
+    rw [← ih m', PMF.map_comp, PMF.map_comp]
+    refine congrArg (fun g => ((P.pullback f e).runFrom m' rest).map g)
+      (funext fun ⟨⟨tr, m''⟩, c'⟩ => ?_)
+    simp only [Function.comp_def, Prod.map_apply, id_eq, List.map_cons, pullbackLabel,
+      Equiv.symm_apply_apply]
+
+theorem Randomized.Scheme.runSeq_pullback (f : Op₁ → Op₂) (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Randomized.Scheme Op₂ Result₂ cells w) (ops : List Op₁) :
+    ((P.pullback f e).runSeq ops).map (Prod.map (List.map (pullbackLabel f e)) id) =
+      P.runSeq (ops.map f) := by
+  unfold Randomized.Scheme.runSeq
+  rw [PMF.map_bind]
+  refine congrArg (PMF.bind P.init) (funext fun m₀ => ?_)
+  rw [PMF.map_comp, ← P.runFrom_pullback f e m₀ ops, PMF.map_comp]
+  rfl
+
+theorem Randomized.Scheme.expectedStepProbes_pullback (f : Op₁ → Op₂)
+    (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Randomized.Scheme Op₂ Result₂ cells w) (ops : List Op₁) (o : Op₁) :
+    (P.pullback f e).expectedStepProbes ops o =
+      P.expectedStepProbes (ops.map f) (f o) := by
+  have hdist :
+      (P.init.bind fun m₀ => (P.runFrom m₀ (ops.map f)).map Prod.fst) =
+        ((P.pullback f e).init.bind fun m₀ =>
+          ((P.pullback f e).runFrom m₀ ops).map Prod.fst).map
+          (Prod.map (List.map (pullbackLabel f e)) id) := by
+    rw [PMF.map_bind]
+    refine congrArg (PMF.bind P.init) (funext fun m₀ => ?_)
+    rw [← P.runFrom_pullback f e m₀ ops, PMF.map_comp, PMF.map_comp]
+    rfl
+  unfold Randomized.Scheme.expectedStepProbes
+  rw [hdist, Probability.PMF.tsum_map_mul]
+  refine tsum_congr fun ⟨tr, m⟩ => ?_
+  simp only [Prod.map_apply, id_eq, pullback, RandProbeTree.expectedProbes_map]
+
+theorem Randomized.Scheme.expectedSeqProbes_pullback (f : Op₁ → Op₂)
+    (e : ∀ o, Result₂ (f o) ≃ Result₁ o)
+    (P : Randomized.Scheme Op₂ Result₂ cells w) (ops : List Op₁) :
+    (P.pullback f e).expectedSeqProbes ops = P.expectedSeqProbes (ops.map f) := by
+  unfold Randomized.Scheme.expectedSeqProbes
+  rw [← P.runSeq_pullback f e ops, Probability.PMF.tsum_map_mul]
+  rfl
+
+end Pullback
 
 end Cslib.CellProbe

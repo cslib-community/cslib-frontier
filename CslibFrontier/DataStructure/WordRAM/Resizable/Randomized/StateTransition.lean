@@ -32,6 +32,16 @@ to `seedSlack : ℝ≥0∞`, resting bound `spaceBound`, and peak bound `peakSpa
 theorems require `Fits w (base + peakSpaceBound s_t o_t)` only along reachable states of `ops` and
 compile to `ExecRProgramDist` (rejecting 1-instruction `[.halt out]` stubs).
 
+Because `seedLaw` is indexed by the abstract state, the seed-marginal hypothesis and postcondition
+of `step_exec`, and the seed-marginal conclusions of the sequence theorems, are stated only for
+distributions supported on a single abstract state `s`. For functional certificates
+(`singleState := True`, as built by `ofFn`) every reachable distribution has this form. For
+relational certificates (`singleState := False`), once a step reaches two or more abstract states
+these conditions hold vacuously: `step_exec` then receives no seed-marginal information and must
+establish its expected-cost bound without it, and no seed-marginal bound is concluded. This differs
+from the fixed-capacity `Cslib.DataStructure.WordRAM.Randomized.StateTransitionImpl`, whose
+`seedLaw` does not depend on the state and whose seed-marginal bound is unconditional.
+
 ## Main definitions
 
 * `Randomized.CoupledRState`, `Randomized.StateTransitionImpl`,
@@ -155,8 +165,14 @@ structure StateTransitionImpl {B : Basis} {r_ds k_init : ℕ}
       (∀ θ, (ν₀.map Prod.fst) θ ≤ seedSlack * seedLaw s₀ θ) ∧
       ∀ p ∈ ν₀.support, rep p.1 s₀ p.2 ∧ potential p.1 p.2 ≤ initPotential ∧
         (∀ addr < base, p.2.mem addr = x₀.mem addr)
-  /-- Optional single-state concentration flag (`True` for `ofFn` functional specs). -/
+  /-- Optional single-state concentration flag (`True` for `ofFn` functional specs). When it is
+  `False`, `step_exec` may be applied to distributions spread over several abstract states, on
+  which its seed-marginal hypothesis and postcondition are vacuous (see the module
+  documentation). -/
   singleState : Prop := False
+  /-- Coupled one-step execution of `P.code` for operation `o` from `ν`. The seed-marginal
+  hypothesis and postcondition apply only when `ν`, respectively `ν.bind μ_step`, is supported on a
+  single abstract state `s`, and then bound the seed marginal by `seedSlack * seedLaw s`. -/
   step_exec : ∀ (o : D.Op) (ν : PMF (CoupledRState Seed D.State r_ds)),
     (singleState → ∃ s, ∀ t ∈ ν.support, t.state = s) →
     (∀ s, (∀ t ∈ ν.support, t.state = s) →
