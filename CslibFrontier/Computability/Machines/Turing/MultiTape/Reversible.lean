@@ -17,6 +17,7 @@ import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
