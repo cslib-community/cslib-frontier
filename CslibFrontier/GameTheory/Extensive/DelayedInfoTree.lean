@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Extensive.SequenceForm
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
@@ -604,16 +605,6 @@ private theorem matchesSeq_delayedInfoTree_iff (L : ℕ) (payoff : (Fin L → Bo
     obtain ⟨r, _, hr_lt, hr_turn, rfl⟩ := (mem_delayedInfoExpectedSeq_iff L i h 0 p).1 hp
     exact hall r hr_lt hr_turn
 
-private theorem sum_pow_two_fin : ∀ m : ℕ, (∑ j : Fin m, 2 ^ j.val) = 2 ^ m - 1
-  | 0 => by simp
-  | m + 1 => by
-      rw [Fin.sum_univ_castSucc]
-      simp only [Fin.val_castSucc, Fin.val_last]
-      rw [sum_pow_two_fin m]
-      have hpos : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-      rw [pow_succ]
-      omega
-
 private theorem hturnTrue (j : ℕ) : decide ((0 + 2 * j + 1) % 2 = 1) = true :=
   decide_eq_true (by omega)
 
@@ -882,7 +873,7 @@ private theorem card_canonicalPlanTrue (L : ℕ) :
   dsimp only [CanonicalPlanTrue]
   rw [Fintype.card_pi]
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  rw [Finset.prod_pow_eq_pow_sum, sum_pow_two_fin]
+  rw [Finset.prod_pow_eq_pow_sum, Nat.sum_fin_two_pow]
 
 private abbrev reachVisTrue {L : ℕ}
     (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
@@ -960,7 +951,7 @@ private theorem card_canonicalPlanFalse (L' : ℕ) :
   dsimp only [CanonicalPlanFalse]
   rw [Fintype.card_prod, Fintype.card_bool, Fintype.card_pi]
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  rw [Finset.prod_pow_eq_pow_sum, sum_pow_two_fin, ← pow_succ', Nat.sub_add_cancel hpos]
+  rw [Finset.prod_pow_eq_pow_sum, Nat.sum_fin_two_pow, ← pow_succ', Nat.sub_add_cancel hpos]
 
 private def falseInit {L' : ℕ}
     (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) : Fin 1 → Bool :=
