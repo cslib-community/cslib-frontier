@@ -331,7 +331,7 @@ theorem joinNodeProg_realizes :
   unfold joinNodeProg
   realize [joinFillProg_realizes, writeDescProg_realizes]
   all_goals
-    obtain ⟨hq, h3, hfit_q, hdL, hdR, hdCur, hrest⟩ := h
+    obtain ⟨hq, _, hfit_q, hdL, hdR, hdCur, hrest⟩ := h
   all_goals try first
     | exact hq
     | exact hfit_q

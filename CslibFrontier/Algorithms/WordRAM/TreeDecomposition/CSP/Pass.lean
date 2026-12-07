@@ -111,15 +111,15 @@ private theorem fits_descSlot {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w in
   exact hfit_total.of_le (by dsimp only [subtreeEnv]; omega)
 
 /-- Any slice of the serialized tree array survives writes confined to descriptor slots. -/
-private theorem frame_treeSlice {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+private theorem frame_treeSlice (inst : TreeCSPInstance)
     {lo hi pos : ℕ} {xs : List ℕ} {s t : Memory.State}
     (h : HoldsIn ((subtreeEnv inst).treePtr + 4 * pos) xs s)
     (hlen : 4 * pos + xs.length ≤ 4 * inst.tree.size)
     (hframe : FrameOutsideRange ((subtreeEnv inst).descBase + 4 * lo)
       ((subtreeEnv inst).descBase + 4 * hi) s t) :
     HoldsIn ((subtreeEnv inst).treePtr + 4 * pos) xs t := by
-  obtain ⟨_, _, _, _, _, _, _, hcons_lt_desc, _, _, _, _⟩ := subtree_setup inst hw
-  exact h.frame_outsideRange (.inl (by dsimp only [subtreeEnv] at hcons_lt_desc ⊢; omega)) hframe
+  have hlen_enc := (holdsIn_encode_decode inst).2.1
+  exact h.frame_outsideRange (.inl (by dsimp only [subtreeEnv]; omega)) hframe
 
 /-- A postorder scan advances one descriptor per node. Its allocation and cost budgets add
 over adjacent ranges, and earlier memory outside their descriptor slots is preserved. -/
@@ -226,7 +226,7 @@ private theorem nodeStep_dispatch {w : ℕ} (inst : TreeCSPInstance) (T : NiceTr
 /-- Runs a child subtree induction hypothesis, advancing frontier, well-formedness, budget,
 and framed `vars`/`constraints` slices in one step. Shared by `subtree_unary` and
 `subtree_join`. -/
-private theorem runSubtree {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+private theorem runSubtree {w : ℕ} (inst : TreeCSPInstance)
     (sub : NiceTree ℕ) (offset : ℕ) (s : Memory.State) (rem : ℕ)
     (ih : ∀ offset s, SubtreeFullSpec w inst sub offset s)
     (hsz : offset + sub.size ≤ inst.tree.size)
@@ -251,23 +251,21 @@ private theorem runSubtree {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.
       HoldsIn env.consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s' ∧
       NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars sub
         (env.descBase + 4 * (offset + sub.size - 1)) s' := by
-  obtain ⟨_, _, _, _, _, _, hvars_lt_desc, hcons_lt_desc, _, _, _, _⟩ := subtree_setup inst hw
+  have hlen_enc := (holdsIn_encode_decode inst).2.1
   rw [Nat.add_mul] at hbud
   obtain ⟨hsafe, hv, hres, hfr, hframe, hdesc, hc⟩ :=
     ih offset s hsz hexp hmv hafc hwf hFlo
       (by dsimp only [cspPerSpace, cspFLo] at hbud ⊢; omega) hvars htree hcons
-  have hbefore : (subtreeEnv inst).descBase ≤ (subtreeEnv inst).descBase + 4 * offset :=
-    Nat.le_add_right _ _
   refine ⟨_, ⟨hsafe, hv, hres, rfl, hfr, hframe, hc⟩, wellFormed_clientState hwf hv,
     hFlo.trans hframe.1, by dsimp only [cspPerSpace, cspFLo] at hbud hfr ⊢; omega,
-    hvars.frame_outsideRange (.inl (hvars_lt_desc.trans hbefore)) hframe,
-    hcons.frame_outsideRange (.inl (hcons_lt_desc.trans hbefore)) hframe, hdesc⟩
+    hvars.frame_outsideRange (.inl (by dsimp only [subtreeEnv]; omega)) hframe,
+    hcons.frame_outsideRange (.inl (by dsimp only [subtreeEnv]; omega)) hframe, hdesc⟩
 
 /-- The induction step for a node `T` with one child, serialized as
 `encodeNiceTreeAux offset child ++ [tag, v, offset + child.size - 1, 0]`. Given
 `SubtreeFullSpec` for `child` and a 1-step `NodeScan` + `NodeDescAt` for the root (`hroot`),
 produces `SubtreeFullSpec` for `T`. `subtree_introduce` and `subtree_forget` supply `hroot`. -/
-private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance)
     (T child : NiceTree ℕ) (tag v : ℕ) (hsize : T.size = child.size + 1)
     (hexpT : maxTableExp child ≤ maxTableExp T) (hmvT : maxTreeVert child ≤ maxTreeVert T)
     (hafcT : activeForgetCount inst.vars child ≤ activeForgetCount inst.vars T)
@@ -299,7 +297,7 @@ private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w in
   rw [henc, HoldsIn.append_iff, length_encodeNiceTreeAux] at htree
   obtain ⟨htree_ch, hroot_hold⟩ := htree
   obtain ⟨s₁, childScan, hwf₁, hFlo₁, hbud₁, hvars₁, hcons₁, hdesc_ch⟩ :=
-    runSubtree inst hw child offset s 1 ih (by rw [hsize] at hsz; omega)
+    runSubtree inst child offset s 1 ih (by rw [hsize] at hsz; omega)
       (hexpT.trans hexp) (hmvT.trans hmv) (hafcT.trans hafc)
       hwf hs_fr (hsize ▸ hfit_bud) hvars htree_ch hcons
   let cur := offset + child.size
@@ -307,7 +305,7 @@ private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w in
   have hroot₁ : HoldsIn ((subtreeEnv inst).treePtr + 4 * cur) [tag, v, cur - 1, 0] s₁ := by
     rw [show (subtreeEnv inst).treePtr + 4 * offset + 4 * child.size =
         (subtreeEnv inst).treePtr + 4 * cur by omega] at hroot_hold
-    exact frame_treeSlice inst hw hroot_hold
+    exact frame_treeSlice inst hroot_hold
       (by simp only [List.length_cons, List.length_nil]; rw [hsize] at hsz; omega) childScan.frame
   obtain ⟨rootScan, hdesc_root⟩ :=
     hroot offset s₁ hsz hexp hmv hafc hwf₁ hFlo₁ (by rwa [Nat.one_mul] at hbud₁)
@@ -321,7 +319,7 @@ private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w in
 private theorem subtree_forget {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
     (v : ℕ) (child : NiceTree ℕ) (ih : ∀ offset s, SubtreeFullSpec w inst child offset s) :
     ∀ offset s, SubtreeFullSpec w inst (.forget v child) offset s := by
-  refine subtree_unary inst hw _ child 2 v (NiceTree.size_forget v child)
+  refine subtree_unary inst _ child 2 v (NiceTree.size_forget v child)
     (maxTableExp_le_forget v child) (maxTreeVert_le_forget v child)
     (activeForgetCount_le_forget inst.vars v child) (fun _ => rfl) ih fun
       offset s₁ hsz hexp hmv hafc _ hFlo₁ hbud₁ hvars₁ _ hroot₁ hdesc_ch => ?_
@@ -423,16 +421,16 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
     rw [← Nat.add_assoc, ← NiceTree.size_join]
     exact hfit_bud
   obtain ⟨s₁, leftScan, hwf₁, hFlo₁, hbud₁, hvars₁, hcons₁, hdesc_l⟩ :=
-    runSubtree inst hw left offset s (right.size + 1) ihl (by omega) hexp_l
+    runSubtree inst left offset s (right.size + 1) ihl (by omega) hexp_l
       ((maxTreeVert_le_join_left left right).trans hmv)
       ((activeForgetCount_le_join_left inst.vars left right).trans hafc)
       hwf hs_fr hbud_l hvars htree_l hcons
   have htree_r₁ : HoldsIn (env.treePtr + 4 * mid) (encodeNiceTreeAux mid right) s₁ := by
     rw [show env.treePtr + 4 * offset + 4 * left.size = env.treePtr + 4 * mid by omega] at htree_r0
-    exact frame_treeSlice inst hw htree_r0
+    exact frame_treeSlice inst htree_r0
       ((length_encodeNiceTreeAux mid right).symm ▸ by omega) leftScan.frame
   obtain ⟨s₂, rightScan, -, hFlo₂, hbud₂, -, -, hdesc_r⟩ :=
-    runSubtree inst hw right mid s₁ 1 ihr (by omega) hexp_r
+    runSubtree inst right mid s₁ 1 ihr (by omega) hexp_r
       ((maxTreeVert_le_join_right left right).trans hmv)
       ((activeForgetCount_le_join_right inst.vars left right).trans hafc)
       hwf₁ hFlo₁ hbud₁ hvars₁ htree_r₁ hcons₁
@@ -440,7 +438,7 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
   have hroot₂ : HoldsIn ((subtreeEnv inst).treePtr + 4 * cur) [3, 0, mid - 1, cur - 1] s₂ := by
     rw [show (subtreeEnv inst).treePtr + 4 * offset + 4 * left.size + 4 * right.size =
       (subtreeEnv inst).treePtr + 4 * cur by omega] at hroot_hold
-    exact frame_treeSlice inst hw hroot_hold
+    exact frame_treeSlice inst hroot_hold
       (show 4 * cur + 4 ≤ 4 * inst.tree.size by omega) children.frame
   have hdesc_l₂ : NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars
       left (env.descBase + 4 * (mid - 1)) s₂ :=
@@ -542,7 +540,7 @@ private theorem subtree_leaf {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
 private theorem subtree_introduce {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
     (v : ℕ) (child : NiceTree ℕ) (ih : ∀ offset s, SubtreeFullSpec w inst child offset s) :
     ∀ offset s, SubtreeFullSpec w inst (.introduce v child) offset s := by
-  refine subtree_unary inst hw _ child 1 v (NiceTree.size_introduce v child)
+  refine subtree_unary inst _ child 1 v (NiceTree.size_introduce v child)
     (maxTableExp_le_introduce v child) (maxTreeVert_le_introduce v child)
     (activeForgetCount_le_introduce inst.vars v child) (fun _ => rfl) ih ?_
   intro env offset s₁ cur hsz hexp hmv _ hwf₁ hFlo₁ hbud₁ _ hcons₁ hroot₁ hdesc_ch
@@ -722,7 +720,6 @@ theorem runTreeCSPProg_spec {w : ℕ} (inst : TreeCSPInstance)
   dsimp only
   let s₀ := Memory.State.init inst.encode
   obtain ⟨hfr₀, hlen_enc, hm1, hm2, hm3, hm4, hm5, -, -, -⟩ := holdsIn_encode_decode inst
-  have hfr₀' : s₀.frontier = inst.encode.length + 1 := hfr₀
   have hfit_a1 : Fits w (s₀.frontier + 4 * inst.tree.size) :=
     hw.of_le (by rw [hfr₀]; unfold TreeCSPInstance.wordBound; dsimp only; omega)
   obtain ⟨-, hv_tr, hdesc_tr, hc_tr⟩ := runTreeCSP_pass inst hw
