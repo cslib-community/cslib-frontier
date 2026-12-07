@@ -7,31 +7,25 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.Authenticated.ConstForgeExtension
+import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Checks for `constForgeExtension` and the `ccaGame` Mauling Bridge
+# Checks for `constForgeExtension`
 
 Standalone private test module exercising
-`CslibFrontier/Crypto/Computational/Encryption/Authenticated/Concrete.lean` on the concrete
-unauthenticated cipher `tagEchoCipher`:
-* `@[simp]` decryption interface for opaque `constForgeExtension`.
-* Probability-`1` `ciGame` forgery against `constForgeExtension tagEchoCipher` at `n = 0` and
-  `n = 2`, refuting `Game.SuccWithin` under `Game.WithinQueries` (`1` query) via
-  `isQueryBounded_maulCIAdversary`, plus unconditional
-  `not_oneTimeCiphertextIntegrity_constForgeExtension tagEchoCipher`.
+`CslibFrontier/Crypto/Computational/Encryption/Authenticated/ConstForgeExtension.lean` on the
+concrete unauthenticated cipher `tagEchoCipher`:
+* `@[simp]` `decrypt` and `ctSpace` interface for opaque `constForgeExtension`.
+* Unconditional zero-query `ciGame` forgery against `constForgeExtension tagEchoCipher` at `n = 0`
+  and `n = 2`, refuting `Game.SuccWithin` under `Game.WithinQueries` (`0` queries), plus
+  unconditional `not_oneTimeCiphertextIntegrity_constForgeExtension tagEchoCipher`.
 * Exact `eval_ccaGame_constForgeExtension` and `eval_ccaOneTimeGame_constForgeExtension`
   identities at `n = 2`, query-budget preservation (`isEncryptionQueryBounded_simConstForgeCCA`,
   `isDecryptionQueryBounded_simConstForgeCCA`, `isQueryBounded_simConstForgeCCA`), and standalone
   `isOraclePPT_simConstForgeCCA` certification on the non-trivial 2-query `maulCCAAdversary`.
-* Multi-query `eval_ccaGame_maulCCAAdversary_eq_oneTime` composed with
-  `eval_ccaOneTimeGame_maulCCAAdversary_eq_pure` to refute `Game.IndistinguishableWithin` at
-  `n = 2` under `Game.WithinQueries` (`isQueryBounded_maulCCAAdversary`), and
-  `advantage_ccaGame_constMaul_eq_zero` on a fixed ciphertext-independent plaintext `[true, false]`.
-* Combined asymptotic `INDCCA` / `OneTimeINDCCA` preservation alongside `OneTimeCiphertextIntegrity`
-  failure.
 -/
 
 set_option linter.privateModule false
@@ -68,26 +62,27 @@ private theorem tagEchoCipher_decLen (n : ℕ) :
   intro _ _ ct
   cases ct <;> simp [tagEchoCipher, encSilentOption]
 
-private theorem constForgeExtension_decrypt_interface :
+private theorem constForgeExtension_interface :
     (constForgeExtension tagEchoCipher).decrypt 2 [] [true] = some [false, false] ∧
     (constForgeExtension tagEchoCipher).decrypt 2 [] [false, false, true] = some [true] ∧
     (constForgeExtension tagEchoCipher).decrypt 2 [] [] = none ∧
-    (constForgeExtension tagEchoCipher).decrypt 2 [] [true, false] = none := by
+    (constForgeExtension tagEchoCipher).decrypt 2 [] [true, false] = none ∧
+    (constForgeExtension tagEchoCipher).ctSpace 2 [] = false ∧
+    (constForgeExtension tagEchoCipher).ctSpace 2 [true] = true ∧
+    (constForgeExtension tagEchoCipher).ctSpace 2 [false, true] = tagEchoCipher.ctSpace 2 [true] ∧
+    (constForgeExtension tagEchoCipher).ctSpace 2 [true, false] = false := by
   simp [tagEchoCipher]
 
 private theorem constForgeExtension_ci_breaks :
-    ProbComp.eval ((constForgeExtension tagEchoCipher).ciGame
-        (maulCIAdversary (fun _ _ => [true]) false (fun m => m + 2)) 0) = PMF.pure true ∧
+    ProbComp.eval ((constForgeExtension tagEchoCipher).ciGame (fun _ _ => pure [true]) 0) =
+      PMF.pure true ∧
     ¬ Game.SuccWithin (fun A n => ProbComp.eval ((constForgeExtension tagEchoCipher).ciGame A n))
         Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     ¬ (constForgeExtension tagEchoCipher).OneTimeCiphertextIntegrity := by
-  have h0 := tagEchoCipher.eval_ciGame_constForgeExtension_eq_pure_true
-    (fun m => m + 1) false 0 (tagEchoCipher_ctLen 0)
-  have h2 := tagEchoCipher.eval_ciGame_constForgeExtension_eq_pure_true
-    (fun m => m + 1) false 2 (tagEchoCipher_ctLen 2)
+  have h0 := tagEchoCipher.eval_ciGame_constForgeExtension_eq_pure_true 0
+  have h2 := tagEchoCipher.eval_ciGame_constForgeExtension_eq_pure_true 2
   refine ⟨h0, fun h => ?_, not_oneTimeCiphertextIntegrity_constForgeExtension tagEchoCipher⟩
-  have hb := h 2 1 (maulCIAdversary (fun _ _ => [true]) false (fun m => m + 1 + 1))
-    (isQueryBounded_maulCIAdversary (fun _ _ => [true]) false (fun m => m + 1 + 1) 2 [])
+  have hb := h 2 0 (fun _ _ => pure [true]) (OracleComp.IsCostBounded.pure _ 0)
   dsimp only at hb
   rw [h2] at hb
   simp [Game.succProbability] at hb
@@ -109,61 +104,23 @@ private theorem simConstForgeCCA_eval_and_bounds (bit : Bool) :
       (encProd encUnary encBits) encBits := by polytime [flipHeadMaul]
   have hadvPPT : IsOraclePPT encBool adv :=
     isOraclePPT_maulCCAAdversary hmaul true (by polytime)
+  have hCost : ∀ cost : Bool × List Bool → ℕ, ∀ qEnc qDec,
+      (∀ w, cost (false, w) ≤ qEnc) → (∀ w, cost (true, w) ≤ qDec) →
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (adv 2 []) (qEnc + (qDec + 0)) := by
+    intro cost qEnc qDec hE hD
+    refine OracleComp.IsCostBounded.bind ?_ fun _ =>
+      OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact (OracleComp.IsCostBounded.query (Sum.inr _)).mono (hE _)
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact (OracleComp.IsCostBounded.query (Sum.inr _)).mono (hD _)
   exact ⟨tagEchoCipher.eval_ccaGame_constForgeExtension _ _ adv bit 2
       (tagEchoCipher_ctLen 2) (tagEchoCipher_decLen 2),
     tagEchoCipher.eval_ccaOneTimeGame_constForgeExtension _ _ adv bit 2
       (tagEchoCipher_ctLen 2) (tagEchoCipher_decLen 2),
-    isEncryptionQueryBounded_simConstForgeCCA
-      (isEncryptionQueryBounded_maulCCAAdversary flipHeadMaul true _ 2 []),
-    isDecryptionQueryBounded_simConstForgeCCA
-      (isDecryptionQueryBounded_maulCCAAdversary flipHeadMaul true _ 2 []),
-    isQueryBounded_simConstForgeCCA
-      (isQueryBounded_maulCCAAdversary flipHeadMaul true _ 2 []),
+    isEncryptionQueryBounded_simConstForgeCCA (hCost _ 1 0 (fun _ => le_rfl) (fun _ => le_rfl)),
+    isDecryptionQueryBounded_simConstForgeCCA (hCost _ 0 1 (fun _ => le_rfl) (fun _ => le_rfl)),
+    isQueryBounded_simConstForgeCCA (hCost _ 1 1 (fun _ => le_rfl) (fun _ => le_rfl)),
     isOraclePPT_simConstForgeCCA false (by polytime) (by polytime) hadvPPT⟩
-
-private theorem ccaGame_maul_bridge_and_constMaul :
-    ¬ Game.IndistinguishableWithin
-        (fun A n => ProbComp.eval (tagEchoCipher.ccaGame A false n))
-        (fun A n => ProbComp.eval (tagEchoCipher.ccaGame A true n))
-        Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-    Game.advantage
-        (ProbComp.eval (tagEchoCipher.ccaGame
-          (maulCCAAdversary (fun _ _ => [true, true, false]) false (fun n => n + 1)) false 2))
-        (ProbComp.eval (tagEchoCipher.ccaGame
-          (maulCCAAdversary (fun _ _ => [true, true, false]) false (fun n => n + 1)) true 2)) =
-      0 := by
-  have hmaul : ∀ bit, ∀ k ∈ (ProbComp.eval (tagEchoCipher.keyGen 2)).support,
-      ∀ ct ∈ (ProbComp.eval (tagEchoCipher.encrypt 2 k (List.replicate 2 bit))).support,
-        flipHeadMaul 2 ct ≠ ct ∧
-          tagEchoCipher.decrypt 2 k (flipHeadMaul 2 ct) = some (List.replicate 2 bit) := by
-    intro bit k _ ct hct
-    rw [tagEchoCipher, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-    subst hct
-    simp [flipHeadMaul, tagEchoCipher]
-  refine ⟨fun h => ?_,
-    tagEchoCipher.advantage_ccaGame_constMaul_eq_zero false (fun n => n + 1) 2
-      (tagEchoCipher_ctLen 2) [true, false] fun _ _ _ ct hct => by
-        rw [tagEchoCipher, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-        subst hct
-        simp [tagEchoCipher]⟩
-  have hb := h 2 2 (maulCCAAdversary flipHeadMaul true (fun n => n + 1))
-    (isQueryBounded_maulCCAAdversary flipHeadMaul true (fun n => n + 1) 2 [])
-  dsimp only at hb
-  rw [tagEchoCipher.eval_ccaGame_maulCCAAdversary_eq_oneTime,
-    tagEchoCipher.eval_ccaGame_maulCCAAdversary_eq_oneTime,
-    tagEchoCipher.eval_ccaOneTimeGame_maulCCAAdversary_eq_pure true false _ (Or.inr (by decide))
-      (tagEchoCipher_ctLen 2) (hmaul false),
-    tagEchoCipher.eval_ccaOneTimeGame_maulCCAAdversary_eq_pure true true _ (Or.inl rfl)
-      (tagEchoCipher_ctLen 2) (hmaul true),
-    Game.advantage_comm, Game.advantage_pure_false] at hb
-  simp [Game.succProbability] at hb
-
-private theorem constForgeExtension_separation_signature {E : SymmetricCipher}
-    (hCCA : E.INDCCA) (h1CCA : E.OneTimeINDCCA) :
-    (constForgeExtension E).INDCCA ∧
-    (constForgeExtension E).OneTimeINDCCA ∧
-    ¬ (constForgeExtension E).OneTimeCiphertextIntegrity :=
-  ⟨hCCA.constForgeExtension, h1CCA.constForgeExtension,
-    not_oneTimeCiphertextIntegrity_constForgeExtension E⟩
 
 end CslibFrontierTests.Crypto.ConcreteConstForgeExtension

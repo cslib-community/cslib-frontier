@@ -7,34 +7,24 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Malleability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Generic `constForgeExtension` Separation (`IND-CCA ⇏ CI`) and `ccaGame` Mauling Bridge
+# Generic `constForgeExtension` Separation (`IND-CCA ⇏ CI`)
 
-This module provides two lightweight additions over
-`CslibFrontier/Crypto/Computational/Encryption/Authenticated.lean` and
-`CslibFrontier/Crypto/Computational/Encryption/Authenticated/Malleability.lean`:
-
-1. **Multi-query `ccaGame` mauling bridge and query counts:** explicit query bounds for
-   `maulCIAdversary` (`1` query) and `maulCCAAdversary` (`1` encryption query, `1` decryption query,
-   `2` total queries), the unconditional identity `eval_ccaGame_maulCCAAdversary_eq_oneTime`
-   equating `E.ccaGame` and `E.ccaOneTimeGame` on `maulCCAAdversary` (mirroring
-   `eval_ciGame_maulCIAdversary`), and `advantage_ccaGame_constMaul_eq_zero` showing that a maul
-   decrypting to the same message in both worlds gives `maulCCAAdversary` advantage `0`.
-2. **Generic `IND-CCA → IND-CCA ∧ ¬ OneTimeCiphertextIntegrity` transformer
-   (`constForgeExtension`):** an original/folklore generic ciphertext-extension transformer
-   illustrating the remark after Theorem 9.1 of [BonehShoup2023] (Section 9.2.3, p. 363) that
-   chosen-ciphertext security does not imply ciphertext integrity. Wrapping every honest ciphertext
-   of any symmetric cipher `E` as `false :: ct` while letting the distinguished dummy word `[true]`
-   decrypt to `some (0^n)` under every key breaks `OneTimeCiphertextIntegrity` with probability `1`
-   (even at `n = 0`), while `simConstForgeCCA` simulates both `ccaGame` and `ccaOneTimeGame` with
-   zero distinguishing loss and without increasing encryption or decryption queries.
+This module defines `SymmetricCipher.constForgeExtension`, an original/folklore generic
+ciphertext-extension transformer illustrating the remark after Theorem 9.1 of [BonehShoup2023]
+(Section 9.2.3, p. 363) that chosen-ciphertext security does not imply ciphertext integrity.
+Wrapping every honest ciphertext of any symmetric cipher `E` as `false :: ct` while letting the
+distinguished dummy word `[true]` decrypt to `some (0^n)` under every key breaks
+`OneTimeCiphertextIntegrity` with probability `1` (even at `n = 0`), while `simConstForgeCCA`
+simulates both `ccaGame` and `ccaOneTimeGame` with zero distinguishing loss and without increasing
+encryption or decryption queries.
 
 By contrast, `CslibFrontier/Crypto/Computational/Encryption/HalfBlockPRP/CCA.lean`
 (`Cslib.Crypto.PseudorandomFunction.exists_indcca_not_integrity`) formalizes [BonehShoup2023],
@@ -46,25 +36,18 @@ only a fixed plaintext-independent forgery `[true]` (`0^n`).
 ## Main definitions
 
 * `Cslib.Crypto.SymmetricCipher.constForgeExtension`: generic ciphertext-extension transformer
-  wrapping honest ciphertexts as `false :: ct` and accepting `[true]` as `some (0^n)`.
+  wrapping honest ciphertexts as `false :: ct` and accepting `[true]` as `some (0^n)` (with
+  `@[simp]` lemmas for `keyGen`, `encrypt`, `decrypt`, and `ctSpace`).
 * `Cslib.Crypto.SymmetricCipher.simConstForgeCCA`: zero-loss query- and oracle-PPT-preserving CCA
   (`oneTime = false`) and one-time CCA (`oneTime = true`) simulator mapping `constForgeExtension E`
   queries to `E` queries.
 
 ## Main results
 
-* `Cslib.Crypto.SymmetricCipher.isQueryBounded_maulCIAdversary`,
-  `Cslib.Crypto.SymmetricCipher.isEncryptionQueryBounded_maulCCAAdversary`,
-  `Cslib.Crypto.SymmetricCipher.isDecryptionQueryBounded_maulCCAAdversary`,
-  `Cslib.Crypto.SymmetricCipher.isQueryBounded_maulCCAAdversary`: explicit query counts for the
-  shared mauling adversaries.
-* `Cslib.Crypto.SymmetricCipher.eval_ccaGame_maulCCAAdversary_eq_oneTime`: `E.ccaGame` and
-  `E.ccaOneTimeGame` induce the exact same output distribution on `maulCCAAdversary`.
-* `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_constMaul_eq_zero`: a world-independent constant
-  maul yields CCA advantage `0` for `maulCCAAdversary`.
 * `Cslib.Crypto.SymmetricCipher.eval_ciGame_constForgeExtension_eq_pure_true`,
-  `Cslib.Crypto.SymmetricCipher.not_oneTimeCiphertextIntegrity_constForgeExtension`: `[true]`
-  forges against `constForgeExtension E` with probability `1` for every cipher `E`.
+  `Cslib.Crypto.SymmetricCipher.not_oneTimeCiphertextIntegrity_constForgeExtension`: the zero-query
+  constant forger `fun _ _ => pure [true]` wins against `constForgeExtension E` with probability
+  `1` for every cipher `E`.
 * `Cslib.Crypto.SymmetricCipher.eval_ccaGame_constForgeExtension`,
   `Cslib.Crypto.SymmetricCipher.eval_ccaOneTimeGame_constForgeExtension`: exact output-distribution
   equalities between `constForgeExtension E` and `E` under `simConstForgeCCA`.
@@ -89,76 +72,6 @@ namespace Cslib.Crypto.SymmetricCipher
 
 open Probability Turing.MultiTapeTM
 open scoped NNReal
-
-/-! ### Query Counts and Multi-Query `ccaGame` Bridge for Mauling Adversaries -/
-
-/-- `maulCIAdversary` makes at most `1` encryption-oracle query on every input `(n, aux)`. -/
-theorem isQueryBounded_maulCIAdversary (maul : ℕ → List Bool → List Bool) (bit : Bool)
-    (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (maulCIAdversary maul bit ctBound n aux).IsQueryBounded 1 := by
-  unfold maulCIAdversary
-  refine (OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0)
-  rw [OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
-
-private theorem isCostBounded_maulCCAAdversary (cost : Bool × List Bool → ℕ)
-    (maul : ℕ → List Bool → List Bool) (target : Bool) (ctBound : ℕ → ℕ)
-    (n : ℕ) (aux : List Bool) (qEnc qDec : ℕ)
-    (hEnc : ∀ w, cost (false, w) ≤ qEnc) (hDec : ∀ w, cost (true, w) ≤ qDec) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (maulCCAAdversary maul target ctBound n aux) (qEnc + (qDec + 0)) := by
-  unfold maulCCAAdversary
-  refine OracleComp.IsCostBounded.bind ?_ fun _ =>
-    OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
-  · rw [OracleComp.isCostBounded_map_iff]
-    exact (OracleComp.IsCostBounded.query (Sum.inr _)).mono (hEnc _)
-  · rw [OracleComp.isCostBounded_map_iff]
-    exact (OracleComp.IsCostBounded.query (Sum.inr _)).mono (hDec _)
-
-/-- `maulCCAAdversary` makes at most `1` encryption query on every input `(n, aux)`. -/
-theorem isEncryptionQueryBounded_maulCCAAdversary (maul : ℕ → List Bool → List Bool) (target : Bool)
-    (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    IsEncryptionQueryBounded (maulCCAAdversary maul target ctBound n aux) 1 :=
-  isCostBounded_maulCCAAdversary _ maul target ctBound n aux 1 0 (fun _ => le_rfl) (fun _ => le_rfl)
-
-/-- `maulCCAAdversary` makes at most `1` decryption query on every input `(n, aux)`. -/
-theorem isDecryptionQueryBounded_maulCCAAdversary (maul : ℕ → List Bool → List Bool) (target : Bool)
-    (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    IsDecryptionQueryBounded (maulCCAAdversary maul target ctBound n aux) 1 :=
-  isCostBounded_maulCCAAdversary _ maul target ctBound n aux 0 1 (fun _ => le_rfl) (fun _ => le_rfl)
-
-/-- `maulCCAAdversary` makes at most `2` total oracle queries on every input `(n, aux)`. -/
-theorem isQueryBounded_maulCCAAdversary (maul : ℕ → List Bool → List Bool) (target : Bool)
-    (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
-    (maulCCAAdversary maul target ctBound n aux).IsQueryBounded 2 :=
-  isCostBounded_maulCCAAdversary _ maul target ctBound n aux 1 1 (fun _ => le_rfl) (fun _ => le_rfl)
-
-/-- Because `maulCCAAdversary` submits a single encryption query followed by a single decryption
-query, multi-query `E.ccaGame` and one-time `E.ccaOneTimeGame` induce the exact same output
-distribution on it (mirroring `eval_ciGame_maulCIAdversary`). -/
-theorem eval_ccaGame_maulCCAAdversary_eq_oneTime (E : SymmetricCipher)
-    (maul : ℕ → List Bool → List Bool) (target bit : Bool) (ctBound : ℕ → ℕ) (n : ℕ) :
-    ProbComp.eval (E.ccaGame (maulCCAAdversary maul target ctBound) bit n) =
-      ProbComp.eval (E.ccaOneTimeGame (maulCCAAdversary maul target ctBound) bit n) := by
-  simp only [ccaGame, ccaOneTimeGame, maulCCAAdversary, ccaOracle, oneTimeCCAOracle,
-    undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.isEmpty_nil,
-    List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
-    runWith_norm, pmf_norm]
-
-/-- If `maul n` turns every honest challenge ciphertext of both `0^n` and `1^n` into a distinct word
-decrypting to the same plaintext `msg`, then `maulCCAAdversary` has advantage `0` in `E.ccaGame`. -/
-theorem advantage_ccaGame_constMaul_eq_zero (E : SymmetricCipher)
-    {maul : ℕ → List Bool → List Bool} (target : Bool) (ctBound : ℕ → ℕ) (n : ℕ)
-    (hctBound : E.CiphertextLengthLE n (ctBound n)) (msg : List Bool)
-    (hmaul : ∀ bit k, k ∈ (ProbComp.eval (E.keyGen n)).support →
-      ∀ ct ∈ (ProbComp.eval (E.encrypt n k (List.replicate n bit))).support,
-        maul n ct ≠ ct ∧ E.decrypt n k (maul n ct) = some msg) :
-    Game.advantage (ProbComp.eval (E.ccaGame (maulCCAAdversary maul target ctBound) false n))
-      (ProbComp.eval (E.ccaGame (maulCCAAdversary maul target ctBound) true n)) = 0 := by
-  simp only [eval_ccaGame_maulCCAAdversary_eq_oneTime,
-    E.eval_ccaOneTimeGame_maulCCAAdversary target false ctBound n hctBound msg (hmaul false),
-    E.eval_ccaOneTimeGame_maulCCAAdversary target true ctBound n hctBound msg (hmaul true),
-    Game.advantage_self]
 
 /-! ### Generic `constForgeExtension` Transformer (`IND-CCA ⇏ CI`) -/
 
@@ -230,31 +143,49 @@ def constForgeExtension (E : SymmetricCipher) : SymmetricCipher where
     (k : List Bool) (b : Bool) (ct : List Bool) :
     (constForgeExtension E).decrypt n k (true :: b :: ct) = none := by rfl
 
-private theorem constForge_maul_spec (E : SymmetricCipher) (n : ℕ) (k msg ct : List Bool)
-    (hct : ct ∈ (ProbComp.eval ((constForgeExtension E).encrypt n k msg)).support) :
-    [true] ≠ ct ∧ ((constForgeExtension E).decrypt n k [true]).isSome = true := by
-  simp only [constForgeExtension_encrypt, ProbComp.eval_map, PMF.mem_support_map_iff] at hct
-  obtain ⟨_, _, rfl⟩ := hct
-  exact ⟨by simp, rfl⟩
+/-- `constForgeExtension E` excludes the empty ciphertext from `ctSpace`. -/
+@[simp] theorem constForgeExtension_ctSpace_nil (E : SymmetricCipher) (n : ℕ) :
+    (constForgeExtension E).ctSpace n [] = false := by rfl
 
-/-- `maulCIAdversary (fun _ _ => [true])` wins `ciGame` on `constForgeExtension E` with
-probability `1` at every security parameter `n`. -/
-theorem eval_ciGame_constForgeExtension_eq_pure_true (E : SymmetricCipher) (ctBound : ℕ → ℕ)
-    (bit : Bool) (n : ℕ) (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    ProbComp.eval ((constForgeExtension E).ciGame
-        (maulCIAdversary (fun _ _ => [true]) bit (fun m => ctBound m + 1)) n) =
-      PMF.pure true := by
-  refine (constForgeExtension E).eval_ciGame_maulCIAdversary bit (fun m => ctBound m + 1) n
-    (fun k hk msg hmsg ct hct => ?_) (fun k _ ct hct => constForge_maul_spec E n k _ ct hct)
-  simp only [constForgeExtension_encrypt, ProbComp.eval_map, PMF.mem_support_map_iff] at hct
-  obtain ⟨ct₀, hct₀, rfl⟩ := hct
-  simpa only [List.length_cons] using Nat.succ_le_succ (hctBound k hk msg hmsg ct₀ hct₀)
+/-- `constForgeExtension E` includes the dummy ciphertext `[true]` in `ctSpace`. -/
+@[simp] theorem constForgeExtension_ctSpace_singleton_true (E : SymmetricCipher) (n : ℕ) :
+    (constForgeExtension E).ctSpace n [true] = true := by rfl
+
+/-- `constForgeExtension E` delegates `false`-tagged `ctSpace` membership to `E.ctSpace`. -/
+@[simp] theorem constForgeExtension_ctSpace_cons_false (E : SymmetricCipher) (n : ℕ)
+    (ct : List Bool) :
+    (constForgeExtension E).ctSpace n (false :: ct) = E.ctSpace n ct := by rfl
+
+/-- `constForgeExtension E` excludes `true`-tagged ciphertexts of length at least `2` from
+`ctSpace`. -/
+@[simp] theorem constForgeExtension_ctSpace_cons_true_cons (E : SymmetricCipher) (n : ℕ)
+    (b : Bool) (ct : List Bool) :
+    (constForgeExtension E).ctSpace n (true :: b :: ct) = false := by rfl
+
+/-- The zero-query constant forger `fun _ _ => pure [true]` wins `(constForgeExtension E).ciGame`
+with probability `1` at every security parameter `n`. -/
+theorem eval_ciGame_constForgeExtension_eq_pure_true (E : SymmetricCipher) (n : ℕ) :
+    ProbComp.eval ((constForgeExtension E).ciGame (fun _ _ => pure [true]) n) = PMF.pure true := by
+  simp only [ciGame, constForgeExtension_keyGen, constForgeExtension_decrypt_singleton_true,
+    runWith_norm, pmf_norm]
+  exact PMF.bind_const _ _
 
 /-- `constForgeExtension E` fails `OneTimeCiphertextIntegrity` for every symmetric cipher `E`. -/
 theorem not_oneTimeCiphertextIntegrity_constForgeExtension (E : SymmetricCipher) :
-    ¬ (constForgeExtension E).OneTimeCiphertextIntegrity :=
-  (constForgeExtension E).not_oneTimeCiphertextIntegrity_of_maul (maul := fun _ _ => [true])
-    (.const [true]) false 0 fun n _ k _ ct hct => constForge_maul_spec E n k _ ct hct
+    ¬ (constForgeExtension E).OneTimeCiphertextIntegrity := by
+  intro hci
+  have hneg := hci.negligible (fun _ _ => pure [true]) (by ppt)
+  have heq (n : ℕ) :
+      Game.succProbability
+        (ProbComp.eval ((constForgeExtension E).ciOneTimeGame (fun _ _ => pure [true]) n)) =
+        1 := by
+    have hprob : ProbComp.eval
+        ((constForgeExtension E).ciOneTimeGame (fun _ _ => pure [true]) n) = PMF.pure true := by
+      simp only [ciOneTimeGame, constForgeExtension_keyGen,
+        constForgeExtension_decrypt_singleton_true, runWith_norm, pmf_norm]
+      exact PMF.bind_const _ _
+    simp [hprob, Game.succProbability]
+  exact not_negligible_const one_ne_zero (by simpa [heq] using hneg)
 
 private noncomputable def simConstForgeHandler (oneTime : Bool) (n ctBound : ℕ)
     (decBound : ℕ → List Bool → ℕ) (req : Bool × List Bool) :
@@ -448,14 +379,14 @@ private theorem isCostBounded_simConstForgeCCA {oneTime : Bool} {ctBound : ℕ �
           split_ifs
           · simpa only [Functor.map_map, OracleComp.isCostBounded_map_iff,
               ProbOracleComp.query] using OracleComp.IsCostBounded.query (Sum.inr (false, word))
-          · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+          · exact OracleComp.IsCostBounded.pure _ _
         · simp only [OracleComp.sumHandler, simConstForgeHandler, StateT.run, ↓reduceIte]
           split_ifs
-          · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
+          · exact OracleComp.IsCostBounded.pure _ _
           · simpa only [Functor.map_map, OracleComp.isCostBounded_map_iff,
               ProbOracleComp.query] using
               (OracleComp.IsCostBounded.query (Sum.inr (true, word.drop 1))).mono (hdec word)
-          · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)) hq false
+          · exact OracleComp.IsCostBounded.pure _ _) hq false
 
 /-- `simConstForgeCCA` preserves `IsEncryptionQueryBounded` without increasing encryption
 queries. -/
