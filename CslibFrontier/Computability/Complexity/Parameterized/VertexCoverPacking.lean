@@ -305,7 +305,7 @@ namespace QuadraticPack
 /-- Right vertex identifier `(b, j, v) ∈ [0, q) × [0, r) × [0, m)`. -/
 @[expose] def rightV (q r m b j v : ℕ) : ℕ := q * r * m + (b * r + j) * m + v
 
-theorem leftV_lt {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
+private theorem leftV_lt {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
     leftV r m a i u < q * r * m := by
   unfold leftV
   have h1 : a * r + i + 1 ≤ q * r := by nlinarith
@@ -313,17 +313,17 @@ theorem leftV_lt {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
   have h3 : (a * r + i + 1) * m ≤ q * r * m := Nat.mul_le_mul_right m h1
   omega
 
-theorem rightV_ge (q r m b j v : ℕ) : q * r * m ≤ rightV q r m b j v := by
+private theorem rightV_ge (q r m b j v : ℕ) : q * r * m ≤ rightV q r m b j v := by
   unfold rightV; omega
 
-theorem rightV_lt {q r m b j v : ℕ} (hb : b < q) (hj : j < r) (hv : v < m) :
+private theorem rightV_lt {q r m b j v : ℕ} (hb : b < q) (hj : j < r) (hv : v < m) :
     rightV q r m b j v < 2 * (q * r * m) := by
   unfold rightV
   have h := leftV_lt hb hj hv
   unfold leftV at h
   omega
 
-theorem leftV_inj {r m a₁ i₁ u₁ a₂ i₂ u₂ : ℕ}
+private theorem leftV_inj {r m a₁ i₁ u₁ a₂ i₂ u₂ : ℕ}
     (hi₁ : i₁ < r) (hu₁ : u₁ < m) (hi₂ : i₂ < r) (hu₂ : u₂ < m)
     (h : leftV r m a₁ i₁ u₁ = leftV r m a₂ i₂ u₂) :
     a₁ = a₂ ∧ i₁ = i₂ ∧ u₁ = u₂ := by
@@ -338,7 +338,7 @@ theorem leftV_inj {r m a₁ i₁ u₁ a₂ i₂ u₂ : ℕ}
   have hi : i₁ = i₂ := by rw [ha] at hpair; omega
   exact ⟨ha, hi, hu⟩
 
-theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
+private theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
     (hj₁ : j₁ < r) (hv₁ : v₁ < m) (hj₂ : j₂ < r) (hv₂ : v₂ < m)
     (h : rightV q r m b₁ j₁ v₁ = rightV q r m b₂ j₂ v₂) :
     b₁ = b₂ ∧ j₁ = j₂ ∧ v₁ = v₂ := by
@@ -351,7 +351,7 @@ theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
     (List.range r).flatMap fun i =>
       (List.range m).map fun u => (a, (i, u))
 
-theorem mem_triples_iff {q r m a i u : ℕ} :
+private theorem mem_triples_iff {q r m a i u : ℕ} :
     (a, (i, u)) ∈ triples q r m ↔ a < q ∧ i < r ∧ u < m := by
   simp only [triples, List.mem_flatMap, List.mem_map, List.mem_range]
   constructor
@@ -766,7 +766,7 @@ private theorem packedGraph_mem_of_exists_mem {l : List IndependentSetInstance} 
 
 /-- **Core correctness of the quadratic packing graph** when `1 ≤ q ≤ m` and every entry of `l`
 has `m` distinct vertices and target `q`. -/
-theorem packedGraph_mem_IndependentSet_iff {l : List IndependentSetInstance} {q r m : ℕ}
+private theorem packedGraph_mem_IndependentSet_iff {l : List IndependentSetInstance} {q r m : ℕ}
     (hl : l ≠ []) (hq : 1 ≤ q) (hqm : q ≤ m) (hr : 1 ≤ r) (hLr : l.length ≤ r ^ 2)
     (heq : ∀ x ∈ l, x.graph.distinctVertices.length = m ∧ x.m = q) :
     (⟨packedGraph l q r m, 2 * q⟩ : IndependentSetInstance) ∈ IndependentSet ↔
@@ -794,7 +794,7 @@ On a nonempty list of equivalent instances with common `(m, q)`:
 
 /-- An instance requesting strictly more vertices than `distinctVertices.length` is not in
 `IndependentSet`. -/
-theorem not_mem_IndependentSet_of_distinctVertices_lt {x : IndependentSetInstance}
+private theorem not_mem_IndependentSet_of_distinctVertices_lt {x : IndependentSetInstance}
     (hgt : x.graph.distinctVertices.length < x.m) : x ∉ IndependentSet := by
   intro hxInd
   obtain ⟨S, hSV, _, hcard⟩ := mem_IndependentSet_iff.1 hxInd
@@ -805,7 +805,7 @@ theorem not_mem_IndependentSet_of_distinctVertices_lt {x : IndependentSetInstanc
 
 /-- If `x` and `y` have equal `distinctVertices.length` and `indepSetCap`, with
 `indepSetCap y ≤ y.graph.distinctVertices.length`, then `x.m = indepSetCap y`. -/
-theorem m_eq_indepSetCap_of_eq {x y : IndependentSetInstance}
+private theorem m_eq_indepSetCap_of_eq {x y : IndependentSetInstance}
     (hxm : x.graph.distinctVertices.length = y.graph.distinctVertices.length)
     (hxq : indepSetCap x = indepSetCap y)
     (hqm : indepSetCap y ≤ y.graph.distinctVertices.length) :
@@ -904,7 +904,7 @@ theorem packVertexCover_k_le (l : List IndependentSetInstance) :
 
 section PolyTime
 
-theorem computableInPolyTime_triples :
+private theorem computableInPolyTime_triples :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => QuadraticPack.triples p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encUnary)
       (encList (encProd encUnary (encProd encUnary encUnary))) := by
@@ -918,7 +918,7 @@ theorem computableInPolyTime_triples :
   refine mapWithInput (range.comp (hm.comp ((fst _ _).comp (fst _ _)))) ?_
   exact ((snd _ _).comp ((fst _ _).comp (fst _ _))).prod (((snd _ _).comp (fst _ _)).prod (snd _ _))
 
-theorem computableInPolyTime_unaryNe {α : Type} {encA : α ↪ List Bool}
+private theorem computableInPolyTime_unaryNe {α : Type} {encA : α ↪ List Bool}
     {f g : α → ℕ} (hf : ComputableInPolyTime f encA encUnary)
     (hg : ComputableInPolyTime g encA encUnary) :
     ComputableInPolyTime (fun s => decide (f s ≠ g s)) encA encBool :=
@@ -988,7 +988,7 @@ private theorem computableInPolyTime_rightEdges :
     (computableInPolyTime_rightV_comp
       (fst _ _).fst'.fst' (fst _ _).fst'.snd' (fst _ _).snd' (snd _ _))
 
-theorem computableInPolyTime_getD_headD {α : Type} {encA : α ↪ List Bool}
+private theorem computableInPolyTime_getD_headD {α : Type} {encA : α ↪ List Bool}
     {fl : α → List IndependentSetInstance} {fi : α → ℕ}
     (hl : ComputableInPolyTime fl encA (encList encIndependentSetInstance))
     (hi : ComputableInPolyTime fi encA encUnary) :
@@ -1054,7 +1054,7 @@ private theorem computableInPolyTime_crossEdges :
 
 /-- Computing `(q, r, m)` for the head instance and degree-`d` ceiling root of a list of
 `IndependentSetInstance`s in unary polynomial time. -/
-theorem computableInPolyTime_headPackParams (d : ℕ) :
+private theorem computableInPolyTime_headPackParams (d : ℕ) :
     ComputableInPolyTime
       (fun l : List IndependentSetInstance =>
         ((indepSetCap (l.headD default), ceilRoot d l.length),
@@ -1139,7 +1139,7 @@ end PolyTime
 
 /-- For any nonempty list `l` of `IndependentSetInstance`s encoded in at most `n` bits each, the
 head instance has at most `n` distinct vertices. -/
-theorem head_distinctVertices_le_of_mem_len {l : List IndependentSetInstance} {n : ℕ}
+private theorem head_distinctVertices_le_of_mem_len {l : List IndependentSetInstance} {n : ℕ}
     (hl : l ≠ []) (hlen : ∀ a ∈ l, (encIndependentSetInstance a).length ≤ n) :
     (l.headD default).graph.distinctVertices.length ≤ n := by
   have hx₀ : l.headD default ∈ l := by

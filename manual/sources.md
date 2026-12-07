@@ -3916,22 +3916,6 @@ The routing worker additionally read §3.3, pp. 26–29, on 2026-11-16: light/da
 Routing formalizes the generic conditional step, including its finite-grid/addressed-patch consumers.
 Signals constructs the finite decorated scaffold, decodes arbitrary scaffold planes, and characterizes roles by clear signal edges.
 Canonical certificates retain 312 selected decorated nodes from that same lean-wang revision's [ShadedSubstitutionStateWitnesses](https://github.com/edemaine/lean-wang/blob/64268a3/LeanWang/Robinson/Closed104/ShadedSubstitutionStateWitnesses.lean).
-
-<a id="jerabek2016"></a>
-## jerabek2016
-
-Emil Jeřábek.
-"Integer Factoring and Modular Square Roots."
-*Journal of Computer and System Sciences* 82(2), 380–394, 2016 (bibliography key `Jerabek2016`). https://doi.org/10.1016/j.jcss.2015.08.001 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
-Cited in [FactoringPPA.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/FactoringPPA.lean) for the deterministic `a = -1`, `N ≡ 1 [MOD 4]` square-root/factoring placement in `PPA`.
-
-<a id="jiangravikumar1993"></a>
-## jiangravikumar1993
-
-Tao Jiang and B. Ravikumar.
-"Minimal NFA Problems are Hard."
-*SIAM Journal on Computing* 22(6), 1117–1141, 1993 (bibliography key `JiangRavikumar1993`). https://doi.org/10.1137/0222067 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
-Cited in [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/MinCC/Reduction.lean) alongside [hiraharailangoloff2025](#hiraharailangoloff2025) for the vertex-cover-to-rectangle-cover reduction gadget.
 Nodes are reindexed in source-list order; semantic seam certificates replace repeated decoding of the source tables.
 Canonical patches assign nearest-border obstruction signals to matching decorated substitutions and establish that the resulting finite scaffold tiles the plane.
 Carrier/BorderCertificates retains the 376-state invariant from [ShadedCarrierBorderHierarchyData](https://github.com/edemaine/lean-wang/blob/64268a3/LeanWang/Robinson/Closed104/ShadedCarrierBorderHierarchyData.lean).
@@ -3967,6 +3951,22 @@ Its `(n, s, e, w)` record and `Fin 4 → ℕ` tiles encode the same fixed-orient
 The assembly authoring helper checked this manuscript's §1.1, Theorem 1, p. 2 and §3.3, Theorem 10, p. 29 directly on 2026-11-16.
 Berger's memoir internal locator remains unverified, as recorded under [Berger1966](#berger1966).
 No aperiodicity theorem or co-RE completeness is claimed.
+
+<a id="jerabek2016"></a>
+## jerabek2016
+
+Emil Jeřábek.
+"Integer Factoring and Modular Square Roots."
+*Journal of Computer and System Sciences* 82(2), 380–394, 2016 (bibliography key `Jerabek2016`). https://doi.org/10.1016/j.jcss.2015.08.001 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
+Cited in [FactoringPPA.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/FactoringPPA.lean) for the deterministic `a = -1`, `N ≡ 1 [MOD 4]` square-root/factoring placement in `PPA`.
+
+<a id="jiangravikumar1993"></a>
+## jiangravikumar1993
+
+Tao Jiang and B. Ravikumar.
+"Minimal NFA Problems are Hard."
+*SIAM Journal on Computing* 22(6), 1117–1141, 1993 (bibliography key `JiangRavikumar1993`). https://doi.org/10.1137/0222067 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
+Cited in [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/MinCC/Reduction.lean) alongside [hiraharailangoloff2025](#hiraharailangoloff2025) for the vertex-cover-to-rectangle-cover reduction gadget.
 
 <a id="jnvwy2020lowindividualdegree"></a>
 ## jnvwy2020lowindividualdegree

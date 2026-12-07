@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp
 
 /-!

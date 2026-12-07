@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -65,7 +66,7 @@ the polynomial-time equivalence between the degree-`≤ 2` parity (`Leaf`) and u
   Existence*][Papadimitriou1994PPAD].
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -85,7 +86,7 @@ section Lonely
 variable {α : Type}
 
 /-- Flip the leading bit of a nonempty bit string, fixing `[]`. -/
-def flipHead : List Bool → List Bool
+@[expose] def flipHead : List Bool → List Bool
   | [] => []
   | b :: t => (!b) :: t
 
@@ -119,7 +120,7 @@ theorem computableInPolyTime_flipHead {encIn : α ↪ List Bool} {u : α → Lis
   exact cond_pt (by fun_prop) (.const []) (by fun_prop)
 
 /-- Whether `u` is paired by `I (a, ·)` with a distinct involutive partner `I (a, u)`. -/
-def isLonelyPartner (I : α × List Bool → List Bool) (a : α) (u : List Bool) : Bool :=
+@[expose] def isLonelyPartner (I : α × List Bool → List Bool) (a : α) (u : List Bool) : Bool :=
   decide (I (a, u) ≠ u ∧ I (a, I (a, u)) = u)
 
 @[fun_prop]
@@ -145,12 +146,13 @@ theorem computableInPolyTime_isLonelyPartner {enc : α ↪ List Bool}
 /-- The involution (`Lonely`) search relation on `{0, 1} ^ (n a)`: a vertex `u` of length `n a`
 is a solution if either `u = 0 ^ (n a)` has a distinct involutive partner or `u ≠ 0 ^ (n a)` is a
 fixed point (or fails involution). -/
-def lonelyRel (n : α → ℕ) (I : α × List Bool → List Bool) (a : α) (u : List Bool) : Prop :=
+@[expose] def lonelyRel (n : α → ℕ) (I : α × List Bool → List Bool) (a : α)
+    (u : List Bool) : Prop :=
   u.length = n a ∧ (isLonelyPartner I a u == decide (u = zeroVertex (n a))) = true
 
 /-- First neighbor map on `{0, 1} ^ (n a + 1)` reducing `lonelyRel` to `leafRel`:
 the `false`-layer runs `I`, and the `true`-layer runs the fixed-point-free matching `flipHead`. -/
-def lonelyToLeafN₁ (I : α × List Bool → List Bool) (p : α × List Bool) : List Bool :=
+@[expose] def lonelyToLeafN₁ (I : α × List Bool → List Bool) (p : α × List Bool) : List Bool :=
   if !p.2.headD false then
     false :: I (p.1, p.2.tail)
   else
@@ -158,7 +160,7 @@ def lonelyToLeafN₁ (I : α × List Bool → List Bool) (p : α × List Bool) :
 
 /-- Second neighbor map on `{0, 1} ^ (n a + 1)` reducing `lonelyRel` to `leafRel`:
 pairs `false :: u` with `true :: u` for every `u`. -/
-def lonelyToLeafN₂ (p : α × List Bool) : List Bool :=
+@[expose] def lonelyToLeafN₂ (p : α × List Bool) : List Bool :=
   (!p.2.headD false) :: p.2.tail
 
 private theorem length_lonelyToLeafN₁ {n : α → ℕ} {I : α × List Bool → List Bool} {a : α}
@@ -878,7 +880,7 @@ abbrev encLonely : (ℕ × CircuitCode) ↪ List Bool := encProd encUnary encCod
 
 /-- **Circuit `Lonely` (`PPA`)**: given `(k, cI)`, find a `(k + 1)`-bit witness for the involution
 circuit `evalCircuitCode (k + 1) cI`. -/
-def Lonely : (ℕ × CircuitCode) → List Bool → Prop :=
+@[expose] def Lonely : (ℕ × CircuitCode) → List Bool → Prop :=
   lonelyRel (fun a => a.1 + 1) fun
     | ((k, cI), u) => evalCircuitCode (k + 1) cI u
 

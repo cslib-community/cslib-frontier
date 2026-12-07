@@ -1534,7 +1534,7 @@ private theorem realize_transPFP {L : Language.{0, 0}} [L.IsRelational] {v : Voc
         exact iff_of_eq (congrArg _ (funext fun | .inl _ => rfl | .inr _ => rfl))
     let σ := subMap m r (fun j => env (relTermVar (ts j)))
     have hhop : Operator.Formula.op r body ts = PFP.pfp (body 0) ts :=
-      congrArg (Operator.Formula.op r · ts) (funext fun i => congrArg body (Subsingleton.elim i 0))
+      congrArg (Operator.Formula.op r · ts) (funext fun i => by cases Subsingleton.elim i 0; rfl)
     rw [transPFP, realize_exSub heqv, hhop, PFP.realize_pfp, PFP.realize_pfp, hfpBody_eq,
       vec1_eq (fun j : Fin 1 => ((![Term.var none] : Fin 1 → (quotLang v k).Term (Option Unit))
         j).realize (Option.elim · (rank (u ∘ σ)) fun _ => rank u)),

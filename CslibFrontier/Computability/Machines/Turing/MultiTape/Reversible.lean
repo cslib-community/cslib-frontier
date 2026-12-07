@@ -319,8 +319,7 @@ instance {State : Type*} [Finite State] : Finite (BdState State) :=
   else if bd = 2 ∧ d = .pos then 0
   else d
 
-/-- Definitional unfolding lemma for `clampInputMove`. -/
-theorem clampInputMove_eq (bd : Fin 3) (d : SignType) :
+private theorem clampInputMove_eq (bd : Fin 3) (d : SignType) :
     clampInputMove bd d =
       if bd = 0 ∧ d = .neg then 0
       else if bd = 2 ∧ d = .pos then 0
@@ -452,8 +451,7 @@ private theorem noInputClamp_of_bdInv {k : ℕ} {State : Type*} (M : MultiTapeTM
 @[expose] def posBd {n : ℕ} (pos : Fin (n + 2)) : Fin 3 :=
   if pos.val = 0 then 0 else if pos.val = n + 1 then 2 else 1
 
-/-- Definitional unfolding lemma for `posBd`. -/
-theorem posBd_eq {n : ℕ} (pos : Fin (n + 2)) :
+private theorem posBd_eq {n : ℕ} (pos : Fin (n + 2)) :
     posBd pos = if pos.val = 0 then 0 else if pos.val = n + 1 then 2 else 1 := rfl
 
 private theorem bdInv_of_run_state {k : ℕ} {State : Type*} {input : List Bool}
@@ -2369,9 +2367,11 @@ private theorem bdInvStrong_step_run {k : ℕ} {State : Type*} (M : MultiTapeTM 
     · have hnext := bdNext_direct hne c.inputPos act.inputTape
         (fun b => BdStateImpl.run q' b (stepDecOutTag outTag act.output))
         (fun dir => .checkBd q' dir (stepDecOutTag outTag act.output)) hchk
-      dsimp only at hnext
-      simp only [BdInvStrong, Action.apply_state, Action.apply_inputPos,
-        hnext, moveInputPos_clampInputMove c.inputPos act.inputTape hne]
+      simp only [BdInvStrong, Action.apply_state, Action.apply_inputPos]
+      exact (congrArg (fun st => BdInvStrong
+          (Cfg.mk (some st) (moveInputPos c.inputPos d) c.workTapes c.workTapePos c.output))
+        hnext).mpr
+        (congrArg posBd (moveInputPos_clampInputMove c.inputPos act.inputTape hne).symm)
 
 private theorem bdInvStrong_step {k : ℕ} {State : Type*} (M : MultiTapeTM k Bool State)
     (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length)

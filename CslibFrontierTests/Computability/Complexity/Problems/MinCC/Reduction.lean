@@ -32,11 +32,11 @@ example :
     subst he
     exact ⟨by decide, by decide⟩⟩
   refine ⟨rfl, ?_, ?_⟩
-  · exact (ecomplexityFun_reducedMatrix_le_iff (by decide) (by decide) hE).2
+  · exact (ecomplexityFun_reducedMatrix_le_iff (by decide) hE).2
       ⟨{0}, fun v hv => by simp at hv; omega, by decide, fun e he => by simp at he; simp [he]⟩
   · intro hle
     obtain ⟨C, _, hcard, hcov⟩ :=
-      (ecomplexityFun_reducedMatrix_le_iff (by decide) (by decide) hE).1 hle
+      (ecomplexityFun_reducedMatrix_le_iff (by decide) hE).1 hle
     have hCe : C = ∅ := Finset.card_eq_zero.1 (Nat.eq_zero_of_le_zero hcard)
     have h := hcov (0, 1) (by simp)
     simp [hCe] at h

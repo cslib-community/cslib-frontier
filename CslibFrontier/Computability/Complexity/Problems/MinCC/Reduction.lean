@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Computability.Complexity.Problems.MinCC.EdgeGadget
 public import Mathlib.Data.Nat.Log
@@ -16,7 +17,7 @@ import Mathlib.Logic.Equiv.Fin.Basic
 /-!
 # Combinatorial reduction from Vertex Cover to deterministic communication complexity
 
-Given a simple undirected graph on `n ≥ 1` vertices with `m` distinct edges `E : List (ℕ × ℕ)`
+Given a simple undirected graph on `n` vertices with `m` distinct edges `E : List (ℕ × ℕ)`
 (each `e = (u, v)` with `u < v < n` and no duplicate edges) and a vertex-cover budget `k ≤ n`,
 we construct a Boolean matrix `reducedMatrix n E k` of dimensions
 `reducedRows n E.length k × reducedCols n E.length k` and threshold
@@ -82,14 +83,14 @@ open Cslib.Communication
 /-! ### Collapsing `true` subtrees and bounding `1`-leaves -/
 
 /-- Helper collapsing a single `alice` node when both children are `output true`. -/
-@[expose] def mkAliceCollapsed {X Y : Type*} (s : X → Bool) (q₀ q₁ : Protocol X Y Bool) :
+private def mkAliceCollapsed {X Y : Type*} (s : X → Bool) (q₀ q₁ : Protocol X Y Bool) :
     Protocol X Y Bool :=
   match q₀, q₁ with
   | .output true, .output true => .output true
   | q₀, q₁ => .alice s q₀ q₁
 
 /-- Helper collapsing a single `bob` node when both children are `output true`. -/
-@[expose] def mkBobCollapsed {X Y : Type*} (s : Y → Bool) (q₀ q₁ : Protocol X Y Bool) :
+private def mkBobCollapsed {X Y : Type*} (s : Y → Bool) (q₀ q₁ : Protocol X Y Bool) :
     Protocol X Y Bool :=
   match q₀, q₁ with
   | .output true, .output true => .output true
@@ -97,7 +98,7 @@ open Cslib.Communication
 
 /-- Collapse any internal node whose two collapsed children are both `output true` into
 `output true`. -/
-@[expose] def collapseTrue {X Y : Type*} : Protocol X Y Bool → Protocol X Y Bool
+def collapseTrue {X Y : Type*} : Protocol X Y Bool → Protocol X Y Bool
   | .output b => .output b
   | .alice s p₀ p₁ => mkAliceCollapsed s (collapseTrue p₀) (collapseTrue p₁)
   | .bob s p₀ p₁ => mkBobCollapsed s (collapseTrue p₀) (collapseTrue p₁)
@@ -1010,11 +1011,10 @@ private theorem run_coverBobBlocks {n k : ℕ} {E : List (ℕ × ℕ)} (hE : Val
     (∀ b ∈ blks.1 ++ blks.2, b.inCol y = true → b.proto.run x y = reducedMatrix n E k x y) ∧
     (∃ b ∈ blks.1 ++ blks.2, b.inCol y = true) := by
   dsimp only [coverBobBlocks]
-  let m := E.length
-  let r := reducedR n m k
-  let s := reducedS n m
-  let trR := 2 * n + 4 * m
-  let trC := n + 5 * m
+  set r := reducedR n E.length k with hr_def
+  set s := reducedS n E.length
+  set trR := 2 * n + 4 * E.length with htrR_def
+  set trC := n + 5 * E.length with htrC_def
   refine ⟨fun b hb hby => ?_, ?_⟩
   · simp only [List.mem_append, List.mem_map, List.mem_range, List.mem_cons, List.not_mem_nil,
       or_false] at hb
@@ -1023,15 +1023,18 @@ private theorem run_coverBobBlocks {n k : ℕ} {E : List (ℕ × ℕ)} (hE : Val
       simp only [Protocol.run_alice, Protocol.run_output, reducedMatrix, hy, reducedEntry_vcol hv]
       cases decide (x.val = 2 * v ∨ x.val = 2 * v + 1) <;> rfl
     · obtain ⟨hylo, hyhi⟩ := of_decide_eq_true hby
-      simp only [Protocol.run_alice, Protocol.run_output, reducedMatrix,
-        reducedEntry_trcol hylo hyhi]
+      simp only [Protocol.run_alice, Protocol.run_output, reducedMatrix]
+      rw [reducedEntry_trcol hylo hyhi]
+      simp only [← htrR_def, ← htrC_def, ← hr_def]
       by_cases hx : x.val = trR + r
-      · have hcond : trR ≤ x.val ∧ x.val < trR + r + 1 := by omega
-        simp only [hx, hcond, decide_true, ite_true, cond_true, or_true]
+      · simp only [hx, Nat.le_add_right, Nat.lt_succ_self, and_self, ite_true, decide_true,
+          Bool.cond_true, Nat.add_sub_cancel_left, true_or]
       · have hcond : ¬(trR ≤ x.val ∧ x.val < trR + r + 1) := by omega
-        simp only [hx, hcond, decide_false, ite_false, cond_false]
+        simp only [hx, hcond, decide_false, ite_false, Bool.cond_false]
     · have hy : y.val = trC + r + 1 + q := of_decide_eq_true hby
-      simp only [Protocol.run_alice, Protocol.run_output, reducedMatrix, hy, reducedEntry_iscol hq]
+      simp only [Protocol.run_alice, Protocol.run_output, reducedMatrix]
+      rw [hy, reducedEntry_iscol hq]
+      simp only [← htrR_def, ← hr_def]
       cases decide (x.val = trR + r + 1 + q) <;> rfl
     · obtain ⟨hylo, hyhi⟩ := of_decide_eq_true hby
       have he_mem : E.getD ei (0, 0) ∈ E := by
@@ -1057,17 +1060,16 @@ private theorem run_coverBobBlocks {n k : ℕ} {E : List (ℕ × ℕ)} (hE : Val
       · by_cases h3 : y.val < trC + r + 1
         · refine ⟨_, List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
             (List.mem_cons_self ..))), decide_eq_true ⟨by omega, h3⟩⟩
-        · have hy := y.isLt
-          dsimp only [reducedCols] at hy
+        · have hy : y.val < trC + (r + 1) + s := y.isLt
           refine ⟨_, List.mem_append_left _ (List.mem_append_right _
             (List.mem_map.2 ⟨y.val - (trC + r + 1), List.mem_range.2 (by omega), rfl⟩)),
             decide_eq_true (by omega)⟩
 
-/-- **Completeness of the reduction.** If `(n, E)` with `1 ≤ n` and `k ≤ n` has a vertex cover of
-size at most `k`, then `reducedMatrix n E k` has deterministic communication complexity at most
+/-- **Completeness of the reduction.** If `(n, E)` with `k ≤ n` has a vertex cover of size at most
+`k`, then `reducedMatrix n E k` has deterministic communication complexity at most
 `reducedDepth n E.length`. -/
 theorem ecomplexityFun_reducedMatrix_le_of_cover
-    {n k : ℕ} {E : List (ℕ × ℕ)} (hn : 1 ≤ n) (hk : k ≤ n) (hE : ValidEdgeList n E)
+    {n k : ℕ} {E : List (ℕ × ℕ)} (hk : k ≤ n) (hE : ValidEdgeList n E)
     {C : Finset ℕ} (hCn : ∀ v ∈ C, v < n) (hCcard : C.card ≤ k)
     (hCcov : ∀ e ∈ E, e.1 ∈ C ∨ e.2 ∈ C) :
     Protocol.ecomplexityFun (reducedMatrix n E k) ≤ reducedDepth n E.length := by
@@ -1177,7 +1179,7 @@ private theorem card_ge_of_fooling_set {X Y : Type*} {f : X → Y → Bool} {N L
     · exact Bool.false_ne_true (h1.symm.trans (hmono _ (hg_mem i) _ (hg_x i) _ (hij ▸ hg_y j)))
     · exact Bool.false_ne_true (h2.symm.trans (hmono _ (hg_mem j) _ (hg_x j) _ (hij.symm ▸ hg_y i)))
   have hcard := Finset.card_le_card
-    (Finset.image_subset_iff.2 (s := (Finset.univ : Finset (Fin L))) fun i _ => hg_mem i)
+    ((Finset.image_subset_iff (s := (Finset.univ : Finset (Fin L)))).2 fun i _ => hg_mem i)
   rwa [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin] at hcard
 
 namespace ReducedCover
@@ -1643,14 +1645,16 @@ private theorem card_buckets_le (rc : ReducedCover n k N E)
 
 end ReducedCover
 
-/-- **Soundness of the reduction.** If `reducedMatrix n E k` (with `1 ≤ n`, `k ≤ n`, and a valid
-simple edge list `E`) has deterministic communication complexity at most `reducedDepth n E.length`,
-then `(n, E)` has a vertex cover of size at most `k`. -/
+/-- **Soundness of the reduction.** If `reducedMatrix n E k` (with `k ≤ n` and a valid simple edge
+list `E`) has deterministic communication complexity at most `reducedDepth n E.length`, then
+`(n, E)` has a vertex cover of size at most `k`. -/
 theorem exists_cover_of_ecomplexityFun_reducedMatrix_le
-    {n k : ℕ} {E : List (ℕ × ℕ)} (hn : 1 ≤ n) (hk : k ≤ n) (hE : ValidEdgeList n E)
+    {n k : ℕ} {E : List (ℕ × ℕ)} (hk : k ≤ n) (hE : ValidEdgeList n E)
     (hcc : Protocol.ecomplexityFun (reducedMatrix n E k) ≤ reducedDepth n E.length) :
     ∃ C : Finset ℕ, (∀ v ∈ C, v < n) ∧ C.card ≤ k ∧ ∀ e ∈ E, e.1 ∈ C ∨ e.2 ∈ C := by
   classical
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact ⟨∅, by simp, by simp, fun e he => by have := (hE.2 e he).2; omega⟩
   set m := E.length
   set d := reducedDepth n m
   set r := reducedR n m k
@@ -1726,15 +1730,15 @@ theorem exists_cover_of_ecomplexityFun_reducedMatrix_le
           ⟨ei, Finset.mem_filter.2 ⟨Finset.mem_univ _, hget.symm ▸ h1, hget.symm ▸ h2⟩,
             hget ▸ rfl⟩))
 
-/-- **Main combinatorial equivalence.** For `1 ≤ n`, `k ≤ n`, and a valid simple edge list `E`,
+/-- **Main combinatorial equivalence.** For `k ≤ n` and a valid simple edge list `E`,
 `reducedMatrix n E k` has deterministic communication complexity at most `reducedDepth n E.length`
 if and only if `(n, E)` admits a vertex cover of size at most `k`. -/
 theorem ecomplexityFun_reducedMatrix_le_iff
-    {n k : ℕ} {E : List (ℕ × ℕ)} (hn : 1 ≤ n) (hk : k ≤ n) (hE : ValidEdgeList n E) :
+    {n k : ℕ} {E : List (ℕ × ℕ)} (hk : k ≤ n) (hE : ValidEdgeList n E) :
     Protocol.ecomplexityFun (reducedMatrix n E k) ≤ reducedDepth n E.length ↔
       ∃ C : Finset ℕ, (∀ v ∈ C, v < n) ∧ C.card ≤ k ∧ ∀ e ∈ E, e.1 ∈ C ∨ e.2 ∈ C :=
-  ⟨exists_cover_of_ecomplexityFun_reducedMatrix_le hn hk hE,
+  ⟨exists_cover_of_ecomplexityFun_reducedMatrix_le hk hE,
    fun ⟨_, hCn, hCcard, hCcov⟩ =>
-     ecomplexityFun_reducedMatrix_le_of_cover hn hk hE hCn hCcard hCcov⟩
+     ecomplexityFun_reducedMatrix_le_of_cover hk hE hCn hCcard hCcov⟩
 
 end Cslib.Complexity.MinCC

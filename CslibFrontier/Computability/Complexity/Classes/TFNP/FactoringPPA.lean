@@ -99,7 +99,7 @@ polynomial-time reduction from general integer factoring.
   Existence*][Papadimitriou1994PPAD]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -133,13 +133,13 @@ private theorem computableInPolyTime_binaryWord {α : Type} {encIn : α ↪ List
 private theorem binaryValue_zeroVertex (k : ℕ) : binaryValue (zeroVertex k) = 0 := by
   simpa [zeroVertex, binaryValue] using binaryValue_replicate_false_append k []
 
-/-! ### : Modular square congruences and integer factoring -/
+/-! ### Modular square congruences and integer factoring -/
 
 section SquareCongruence
 
 /-- Extract a candidate divisor `gcd(x + y, N)` from a modular square congruence
 `x ^ 2 ≡ y ^ 2 [MOD N]`. -/
-def factorFromSqCongruence (N x y : ℕ) : ℕ :=
+@[expose] def factorFromSqCongruence (N x y : ℕ) : ℕ :=
   Nat.gcd (x + y) N
 
 /-- Any nontrivial modular square congruence `x ^ 2 ≡ y ^ 2 [MOD N]` with `x ≢ ±y [MOD N]` yields
@@ -336,13 +336,13 @@ theorem exists_nontrivial_sqCongruence_of_odd_composite {N : ℕ}
 
 /-- **Nontrivial integer factoring** (`FNP` search relation on binary `N`): a bit string `w` is a
 solution if `w = encNat d` for a proper factor `1 < d < N`, `d ∣ N`. -/
-def NontrivialFactorRel (N : ℕ) (w : List Bool) : Prop :=
+@[expose] def NontrivialFactorRel (N : ℕ) (w : List Bool) : Prop :=
   ∃ d : ℕ, w = encNat d ∧ 1 < d ∧ d < N ∧ d ∣ N
 
 /-- **Nontrivial modular square congruence** (`FNP` search relation on binary `N`): a bit string
 `w` is a solution if `w = encProd encNat encNat (x, y)` with `x < N`, `y < N`,
 `x ^ 2 % N = y ^ 2 % N`, `x ≠ y`, and `(x + y) % N ≠ 0`. -/
-def SqCongruenceRel (N : ℕ) (w : List Bool) : Prop :=
+@[expose] def SqCongruenceRel (N : ℕ) (w : List Bool) : Prop :=
   ∃ x y : ℕ, w = encProd encNat encNat (x, y) ∧ x < N ∧ y < N ∧
     x ^ 2 % N = y ^ 2 % N ∧ x ≠ y ∧ (x + y) % N ≠ 0
 
@@ -500,7 +500,7 @@ theorem NontrivialFactorRel_searchReducible_SqCongruenceRel :
 
 end SquareCongruence
 
-/-! ### : Modular square roots of `-1` and Blum factoring in `PPA` -/
+/-! ### Modular square roots of `-1` and Blum factoring in `PPA` -/
 
 section SqrtNegOnePPA
 
@@ -537,7 +537,7 @@ private def sqrtNegOneInvMap (p : ℕ × List Bool) : List Bool :=
 /-- Total search problem `SqrtNegOneOrFactor`: for `N ≡ 1 [MOD 4]` with `1 < N`, find a binary
 natural `x` that is either a proper factor of `N` (`1 < x < N ∧ x ∣ N`) or a square root of `-1`
 modulo `N` (`x < N ∧ (x ^ 2 + 1) % N = 0`); for all other `N`, accept `[]`. -/
-def SqrtNegOneOrFactor (N : ℕ) (w : List Bool) : Prop :=
+@[expose] def SqrtNegOneOrFactor (N : ℕ) (w : List Bool) : Prop :=
   if N % 4 = 1 ∧ 1 < N then
     ∃ x : ℕ, w = encNat x ∧ ((1 < x ∧ x < N ∧ x ∣ N) ∨ (x < N ∧ (x ^ 2 + 1) % N = 0))
   else
@@ -995,7 +995,5 @@ theorem SqrtNegOneOrFactor_factor_of_blum {p q : ℕ} {w : List Bool}
   · exact Or.inr rfl
 
 end SqrtNegOnePPA
-
-/-! ### : Modular exponentiation collisions, order halving, and factoring in `PPP` -/
 
 end Cslib.Complexity
