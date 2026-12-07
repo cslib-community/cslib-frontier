@@ -38,6 +38,10 @@ private def subspaceEvalStep (table : List (List (List Bool))) (words : List (Li
   let pivot := words.headD []
   words.tail.map fun word => fieldMul table word (BitString.listXor table.length [word, pivot])
 
+private theorem length_subspaceEvalStep (table : List (List (List Bool)))
+    (words : List (List Bool)) : (subspaceEvalStep table words).length = words.length - 1 := by
+  simp [subspaceEvalStep]
+
 private theorem length_of_mem_subspaceEvalStep (table : List (List (List Bool)))
     {words : List (List Bool)} {word : List Bool} (hword : word ∈ subspaceEvalStep table words) :
     word.length = table.length := by
@@ -50,6 +54,19 @@ All inputs and outputs are binary coordinate words, with multiplication supplied
 def subspaceEvalWords (table : List (List (List Bool))) (vectors points : List (List Bool)) :
     List (List Bool) :=
   (subspaceEvalStep table)^[vectors.length] (vectors ++ points)
+
+/-- Subspace evaluation returns one word per supplied point, even for arbitrary words. -/
+theorem length_subspaceEvalWords (table : List (List (List Bool)))
+    (vectors points : List (List Bool)) :
+    (subspaceEvalWords table vectors points).length = points.length := by
+  have h (rounds : ℕ) (words : List (List Bool)) :
+      ((subspaceEvalStep table)^[rounds] words).length = words.length - rounds := by
+    induction rounds with
+    | zero => rfl
+    | succ rounds ih =>
+      rw [Function.iterate_succ_apply', length_subspaceEvalStep, ih]
+      omega
+  rw [subspaceEvalWords, h, List.length_append, Nat.add_sub_cancel_left]
 
 /-- Each evaluation word is bounded by the table width and the original point-word bound.
 The point-word bound covers the zero-generator case. -/
@@ -108,7 +125,7 @@ theorem computableInPolyTime_subspaceEvalWords {α : Type} {encIn : α ↪ List 
     (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ hsize (fun _ _ _ _ h => h.2)).1
   intro x _ state _ hstate
   have hrows' : (subspaceEvalStep (table x) state).length ≤ (initial x).length := by
-    simpa only [subspaceEvalStep, List.length_map, List.length_tail] using
+    simpa only [length_subspaceEvalStep] using
       (Nat.sub_le state.length 1).trans hstate.1
   refine ⟨hrows', ?_⟩
   have hwordSize : ∀ word ∈ subspaceEvalStep (table x) state, (encBits word).length ≤

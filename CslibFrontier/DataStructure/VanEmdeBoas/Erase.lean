@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.VanEmdeBoas.Insert
-import Mathlib.Tactic.Linarith
 
 /-!
 # Single-recursion van Emde Boas deletion
