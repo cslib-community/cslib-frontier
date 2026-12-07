@@ -77,6 +77,7 @@ import CslibFrontierResults.Entries.DeterminantalUniversality
 import CslibFrontierResults.Entries.StatisticalDifference
 import CslibFrontierResults.Entries.OrderingPrinciple
 import CslibFrontierResults.Entries.RoutingBeckmann
+import CslibFrontierResults.Entries.UnrestrictedThreeSumWordRAM
 import CslibFrontierResults.Entries.EditDistance
 import CslibFrontierResults.Entries.PCRProjection
 import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
@@ -152,6 +153,7 @@ import CslibFrontierResults.Entries.AlmanWilliamsRigidity
 import CslibFrontierResults.Entries.LocalGoldreichLevin
 import CslibFrontierResults.Entries.EXPCollapse
 import CslibFrontierResults.Entries.LocalityUpperBounds
+import CslibFrontierResults.Entries.F2PolySystemSAT
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
 import CslibFrontierResults.Entries.TwoProverNEXP
