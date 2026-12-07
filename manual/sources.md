@@ -697,6 +697,16 @@ ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
 
+<a id="beamecookhoover1986"></a>
+## beamecookhoover1986
+
+Paul W. Beame, Stephen A. Cook and H. James Hoover.
+"Log Depth Circuits for Division and Related Problems."
+*SIAM Journal on Computing* 15(4), 994–1003, 1986 (bibliography key `BeameCookHoover1986`).
+DOI: [10.1137/0215070](https://doi.org/10.1137/0215070).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) for constant-depth Chinese-remainder iterated multiplication and reciprocal modular reduction in `TC⁰`.
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -1322,6 +1332,25 @@ SRC Research Report 124, Digital Systems Research Center, Palo Alto, 10 May 1994
 Openly hosted copy: https://www.cs.jhu.edu/~langmea/resources/burrows_wheeler.pdf . On 2026-11-08 UTC the worker checked the following against that copy: Section 2, Algorithm C (steps C1–C2, with `I` the first row equal to `S`, numbered from zero) and Algorithm D (steps D1–D3), the running example `S = abraca`, `L = caraab`, `I = 1`, `T = (4 0 5 1 2 3)`, the remark after D3 on periodic `S`, and Section 4.2 (the arrays `C` and `P`, with `T[i] = P[i] + C[L[i]]`).
 The HP Labs copy of the report could not be reached (connection failure), so it was not compared.
 
+<a id="buss1987formula"></a>
+## buss1987formula
+
+Samuel R. Buss.
+"The Boolean formula value problem is in ALOGTIME."
+*Proceedings of the 19th Annual ACM Symposium on Theory of Computing (STOC 1987)*, 123–131, ACM, 1987 (bibliography key `Buss1987Formula`).
+DOI: [10.1145/28395.28409](https://doi.org/10.1145/28395.28409).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) for Boolean formula evaluation and balancing.
+
+<a id="buss1993"></a>
+## buss1993
+
+Samuel R. Buss.
+"Algorithms for Boolean formula evaluation and for tree-contraction."
+In *Arithmetic, Proof Theory, and Computational Complexity* (Peter Clote and Jan Krajíček, eds.), Oxford Logic Guides 23, 95–115, Oxford University Press, 1993 (bibliography key `Buss1993`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) for Boolean formula evaluation and heavy-path tree contraction.
+
 <a id="busspitassi1998"></a>
 ## busspitassi1998
 
@@ -1665,6 +1694,16 @@ Read on 2026-11-23: §2.3, Lemma 5, printed pp. 7–8 (parity decision-tree dept
 Here `B(n)` is the binary digit sum and majority returns true on a tie, matching the report's threshold `⌊(n + 1)/2⌋`.
 The circuit formalization proves a direct joint-workspace denominator invariant, permitting arbitrary binary Boolean operations while charging exactly the nonaffine ones; the Zhegalkin specialization uses the existing `{XOR, AND, 1}` minimum-cost definition.
 The source's decision-tree simulation and exact decision-tree complexity are not asserted by this circuit result.
+
+<a id="chonghanlam2001"></a>
+## chonghanlam2001
+
+Ka Wong Chong, Yijie Han and Tak Wah Lam.
+"Concurrent threads and optimal parallel minimum spanning trees algorithm."
+*Journal of the ACM* 48(2), 297–323, 2001 (bibliography key `ChongHanLam2001`).
+DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) for `O(log n)`-round parallel pointer-jumping forest flattening.
 
 <a id="christofides76"></a>
 ## christofides76
@@ -5312,6 +5351,16 @@ Public PDF copy: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-t
 Throughout all 29 chapters (printed pp. 3–736, PDF pp. 24–757), PDF page numbers equal printed page numbers plus 21.
 Checked directly against this PDF on 2026-11-29 UTC for the full 29-chapter coverage audit in [results/nrtv-2007.md](../results/nrtv-2007.md), cross-referencing every numbered Definition, Theorem, Proposition, Corollary, Lemma, Claim, Fact, Observation, Algorithm, Example, Remark, and Exercise across Chapters 1–29 (together with unnumbered core models/theorems and per-chapter entries elsewhere in this file).
 
+<a id="nisantashma1995"></a>
+## nisantashma1995
+
+Noam Nisan and Amnon Ta-Shma.
+"Symmetric logspace is closed under complement."
+*Proceedings of the 27th Annual ACM Symposium on Theory of Computing (STOC 1995)*, 140–146, 1995 (bibliography key `NisanTaShma1995`); journal version in *Chicago Journal of Theoretical Computer Science*, 1995, article 1.
+DOI: [10.1145/225058.225101](https://doi.org/10.1145/225058.225101).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) alongside [reingold2008](#reingold2008) for deterministic logspace minimum spanning forest computation.
+
 <a id="nisanwigderson94"></a>
 ## nisanwigderson94
 
@@ -6218,6 +6267,16 @@ Oded Regev.
 *Journal of the ACM* 56(6), Article 34 (1–40), 2009. https://doi.org/10.1145/1568318.1568324 ; author PDF dated May 2, 2009 at https://cims.nyu.edu/~regev/papers/qcrypto.pdf . Consulted in the May 2, 2009 author PDF: Lemma 4.1 (pp. 30–31, non-negligible fraction of good secrets from uniform-secret advantage) and Lemma 4.2 (p. 31, efficient search from an all-secret distinguisher for prime `2 ≤ p ≤ poly(n)`).
 [SearchToDecision.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision.lean) and [SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean) formalize an average-case search-to-decision step after Lemma 4.2 (#3673, #5293) over arbitrary unary polynomial-time prime `q`: `SearchToDecision.lean` proves the semantic coordinate-shift and fresh-secret re-randomization trial laws, and `SearchToDecision/Efficient.lean` certifies the uniform strict-PPT word reduction `reduceSearchToDecisionWord` (`isPPT_reduceSearchToDecisionWord`) via `ProbComp.sampleModNat` and computable `argmaxGuess`, proving the concrete Hoeffding+TV bound `searchToDecisionWord` and the asymptotic step `primeDecisionLWE_of_primeSearchLWE` under the novel uniform-secret assumption `PrimeSearchLWE`.
 
+<a id="reiftate1992"></a>
+## reiftate1992
+
+John H. Reif and Stephen R. Tate.
+"On Threshold Circuits and Polynomial Computation."
+*SIAM Journal on Computing* 21(5), 896–908, 1992 (bibliography key `ReifTate1992`).
+DOI: [10.1137/0221053](https://doi.org/10.1137/0221053).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) alongside [beamecookhoover1986](#beamecookhoover1986) for constant-depth threshold circuits for iterated multiplication and modular reduction.
+
 <a id="reingold2008"></a>
 ## reingold2008
 
@@ -6885,6 +6944,16 @@ Richard P. Stanley.
 Course notes, version of 1 February 2013, author-hosted at https://math.mit.edu/~rstan/algcomb/algcomb.pdf ; published as *Algebraic Combinatorics: Walks, Trees, Tableaux, and More*, Springer, 2013.
 Checked in the author-hosted version on 2026-11-08 UTC (Corollary 10.3 re-checked 2026-11-11 UTC), Chapter 10 ("Eulerian digraphs and oriented trees"): the definitions of tours, Eulerian tours, balanced digraphs and oriented trees (pp. 189–190); Theorem 10.2, the BEST theorem `ε(D, e) = τ(D, v) ∏_u (outdeg(u) − 1)!` for a connected balanced digraph, with the last-exit proof (pp. 191–192); Corollary 10.3, root independence `τ(D, v) = τ(D, v')` via cyclic rotation of Eulerian tours in display `(10.1)` (p. 193); Theorem 10.4, the directed matrix-tree theorem `det L₀ = τ(D, v_p)` for a connected digraph with parallel edges and loops (p. 193); Corollary 10.5, the determinant form of the BEST theorem (p. 194); and the chapter notes (pp. 198–199), which attribute Theorem 10.2 to van Aardenne-Ehrenfest and de Bruijn, Theorem 5a, and Theorem 10.4 to Tutte, Theorem 3.6.
 The page numbers are those of the notes; the printed book was not checked.
+
+<a id="stockmeyervishkin1984"></a>
+## stockmeyervishkin1984
+
+Larry Stockmeyer and Uzi Vishkin.
+"Simulation of Parallel Random Access Machines by Circuits."
+*SIAM Journal on Computing* 13(2), 409–422, 1984 (bibliography key `StockmeyerVishkin1984`).
+DOI: [10.1137/0213027](https://doi.org/10.1137/0213027).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) for write-resolution OR-tree compilation of synchronous Boolean `CREW` schedules into logspace-uniform `NC` circuits.
 
 <a id="stoerwagner97"></a>
 ## stoerwagner97
