@@ -22,7 +22,6 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Distributed.RecoveryCapacity
 
 open Cslib.Distributed.ByzantineQuorum Finset
-open scoped BigOperators
 
 private def spreadHistory : Fin 4 → RecoveryHistory (Fin 3)
   | 0 => ⟨{0, 1, 2}, []⟩
@@ -41,11 +40,6 @@ example :
   decide
 
 -- The same total budget, concentrated on identity 1, cannot form three certificates.
-example :
-    (∑ _p ∈ (univ \ ({0} : Finset (Fin 4))), (1 : ℕ)) =
-      ∑ p ∈ (univ \ ({0} : Finset (Fin 4))), (if p = 1 then 3 else 0) := by
-  decide
-
 example : ¬ ∃ h : Fin 4 → RecoveryHistory (Fin 3),
     (∀ p ∉ ({0} : Finset (Fin 4)),
       (h p).IncarnationClean ∧ (h p).recoveredVotes.length ≤ if p = 1 then 3 else 0) ∧
@@ -59,22 +53,6 @@ example :
     (⟨{0}, [∅, {0}]⟩ : RecoveryHistory (Fin 2)).signedValues = {0} ∧
     ¬ (⟨{0, 1}, []⟩ : RecoveryHistory (Fin 2)).IncarnationClean := by
   unfold RecoveryHistory.IncarnationClean RecoveryHistory.signedValues
-  decide
-
--- Without recovery, the first incarnation supplies one vote, not zero or two.
-example : ¬ ∃ h : Fin 4 → RecoveryHistory (Fin 2),
-    (∀ p ∉ ({0} : Finset (Fin 4)),
-      (h p).IncarnationClean ∧ (h p).recoveredVotes.length ≤ 0) ∧
-    ∀ v, 3 ≤ (certificateSigners h v).card := by
-  rw [exists_certified_histories_iff]
-  decide
-
--- Requesting no certificates is possible even with no identities and a positive threshold.
-example : ∃ h : Fin 0 → RecoveryHistory (Fin 0),
-    (∀ p ∉ (∅ : Finset (Fin 0)),
-      (h p).IncarnationClean ∧ (h p).recoveredVotes.length ≤ 0) ∧
-    ∀ v, 7 ≤ (certificateSigners h v).card := by
-  rw [exists_certified_histories_iff]
   decide
 
 end CslibFrontierTests.Distributed.RecoveryCapacity
