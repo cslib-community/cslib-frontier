@@ -1453,8 +1453,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {line}")
             if len(ignored) > IGNORED_SHOWN:
                 print(f"  ... and {len(ignored) - IGNORED_SHOWN} earlier")
-        # Read again: a freeze can start, end or change hands while the prefix is replayed.
-        frozen, holds_freeze = freeze_check(owner, name, args.pr, now)
+        # Read again, at the current time: a freeze can start, end, lapse or change hands while
+        # the prefix is replayed and the review records are read.
+        frozen, holds_freeze = freeze_check(owner, name, args.pr, utc_now())
         if frozen is not None:
             refusals.append(frozen)
         if args.jump and not holds_freeze:
