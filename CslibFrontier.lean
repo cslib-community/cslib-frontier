@@ -4982,6 +4982,7 @@ public import CslibFrontier.Foundations.Data.List.SortedCount
 public import CslibFrontier.Foundations.Data.Code.HammingBound
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathAssignments
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadataRuns
+public import CslibFrontier.Computability.BranchingProgram.BeameUniqueElements
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances.Concrete
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Untyped.FixedPoint
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.LowerBound
