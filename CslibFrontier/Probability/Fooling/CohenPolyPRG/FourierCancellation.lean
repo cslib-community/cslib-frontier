@@ -42,7 +42,7 @@ engine behind Gil Cohen's expander-walk and polarizing-walk fooling theorems ([C
    Embedding `k` pairwise disjoint coordinate blocks `B₀, …, B_{k-1} ⊆ Fin n` into the `k` blocks
    of `xorMajority k (2 * m + 1)`, dividing by the singleton majority coefficient
    `C(2 m, m) / 4 ^ m ≥ 1 / √(4 m + 1)` (`four_pow_sq_le_mul_choose_sq`), and sending `m → ∞`
-   (using `MajorityFourier.abs_fourierCoeff_signVal_majority_le_of_card_le` to kill all blocks of
+   (using `Cslib.BitString.abs_fourierCoeff_signVal_majority_le_of_card_le` to kill all blocks of
    size `≥ 3` at rate `O(1 / m)`) yields, for every `p ∈ lowDegree (ZMod 2) (Fin n) d` and every
    `v : Fin k → Fin n → ℝ` with `|v a i| ≤ 1`:
    `|∑ f ∈ piFinset B, fourierCoeff (polySign p) (univ.image f) * ∏ a, v a (f a)| ≤ (2 √2 d) ^ k`.
