@@ -25,11 +25,10 @@ exact threshold-violation attacks (`t + 1 ≤ corrupt.card` or `honestCore.card 
 
 * **Conditional deterministic `n > 3t` reconstruction layer:** Following
   `CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean`, `wssValidity_succWithin`
-  and `wssWeakBinding_succWithin_of_consistentCore` model only deterministic `n > 3t`
-  reconstruction under a supplied dispute set `disputed`, common broadcast `w`, accusation matrix
-  `accuse`, and assumed sharing/reconstruction hypotheses (`HasConsistentCore`, `hw`, `hquiet`,
-  `hcatch`). Full Rabin–Ben-Or (STOC 1989) honest-majority WSS (`n ≥ 2t + 1` with interactive IC
-  vectors) remains open.
+  and `wssWeakBinding_succWithin` model only deterministic `n > 3t` reconstruction under a
+  supplied dispute set `disputed`, common broadcast `w`, accusation matrix `accuse`, and assumed
+  sharing/reconstruction hypotheses (`hw`, `hquiet`, `hcatch`). Full Rabin–Ben-Or (STOC 1989)
+  honest-majority WSS (`n ≥ 2t + 1` with interactive IC vectors) remains open.
 * **No interactive verification transcript in privacy:** `sharingPrivacyGame` and
   `wss_privacy_indistinguishableWithin` cover `corrupt`'s Shamir shares paired with a
   deterministic `corruptDispute : (corrupt → F) → Finset Party` map, omitting interactive
@@ -68,11 +67,11 @@ exact threshold-violation attacks (`t + 1 ≤ corrupt.card` or `honestCore.card 
   `Cslib.Crypto.Protocols.SecretSharing.WSS.succProbability_wssValidityFailureGame_falseAccusation`:
   `0`-error conditional validity (`3t < n`, `corrupt.card ≤ t`) vs probability-`1` validity break
   whenever `t + 1 ≤ corrupt.card` (for every `t ≥ 0`).
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wssWeakBinding_succWithin_of_consistentCore`,
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wssWeakBinding_succWithin`,
   `Cslib.Crypto.Protocols.SecretSharing.WSS.coreEquivocationBindingAttack_props`,
   `Cslib.Crypto.Protocols.SecretSharing.WSS.succProbability_wssBindingBreakGame_coreEquivocation`:
-  `0`-error conditional weak binding (`3t < n`, `corrupt.card ≤ t`, `HasConsistentCore`) vs
-  probability-`1` equivocation break when `honestCore.card ≤ t` and `2t + 1 ≤ n`.
+  `0`-error conditional weak binding (`3t < n`, `corrupt.card ≤ t`) vs probability-`1` equivocation
+  break when `honestCore.card ≤ t` and `2t + 1 ≤ n`.
 -/
 
 public section
@@ -161,7 +160,7 @@ theorem wss_privacy_indistinguishableWithin {F Party : ℕ → Type*}
 /-- On authorized corruptions (`t + 1 ≤ corrupt.card`), `shareRecoveryAttack` outputs `true` with
 exact probability `1` when challenged on `s₀` and `false` with exact probability `1` when
 challenged on `s₁ ≠ s₀`. -/
-theorem sharingPrivacyGame_shareRecoveryAttack_eq
+private theorem sharingPrivacyGame_shareRecoveryAttack_eq
     {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)]
     (params : ∀ κ, Params (F κ) (Party κ))
@@ -313,7 +312,7 @@ private theorem wssReconstruct_falseAccuse_eq_none {F Party : Type*}
 
 /-- Whenever `(params κ).threshold + 1 ≤ (corrupt κ).card` (for any `t ≥ 0`),
 `falseAccusationValidityAttack` forces `wssValidityFailureGame` to `PMF.pure true`. -/
-theorem wssValidityFailureGame_falseAccusation_eq_pure_true {F Party : ℕ → Type*}
+private theorem wssValidityFailureGame_falseAccusation_eq_pure_true {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
     (params : ∀ κ, Params (F κ) (Party κ))
     (corrupt : ∀ κ, Finset (Party κ)) (s : ∀ κ, F κ) {κ : ℕ}
@@ -382,9 +381,8 @@ noncomputable def wssBindingBreakGame {F Party : ℕ → Type*}
   rfl
 
 /-- Conditional `0`-error weak binding (`3t < n`) over arbitrary `Within` enforcing
-`corrupt.card ≤ t`, `acceptsSharing`, `HasConsistentCore`, and honest-core broadcast/silence on
-support. -/
-theorem wssWeakBinding_succWithin_of_consistentCore {F Party : ℕ → Type*}
+`corrupt.card ≤ t`, `acceptsSharing`, and honest-core broadcast/silence on support. -/
+theorem wssWeakBinding_succWithin {F Party : ℕ → Type*}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)]
     {Resource : Type*} (params : ∀ κ, Params (F κ) (Party κ))
     (Within : ℕ → Resource → WSSBindingAdversary F Party → Prop)
@@ -392,19 +390,18 @@ theorem wssWeakBinding_succWithin_of_consistentCore {F Party : ℕ → Type*}
     (hAdmit : ∀ κ r adv, Within κ r adv →
       (adv.corrupt κ).card ≤ (params κ).threshold ∧
       acceptsSharing (params κ) (adv.disputed κ) ∧
-      HasConsistentCore (params κ) (adv.corrupt κ) (adv.v κ) (adv.disputed κ) ∧
       ∀ wa ∈ (adv.strategy κ).support,
         (∀ i ∈ honestCore (adv.corrupt κ) (adv.disputed κ), wa.1 i = adv.v κ i) ∧
         (∀ j ∉ adv.corrupt κ, ∀ i ∈ honestCore (adv.corrupt κ) (adv.disputed κ),
           wa.2 j i = false)) :
     Game.SuccWithin (wssBindingBreakGame params) Within (fun _ _ => 0) := by
   intro κ res adv hW
-  obtain ⟨hc, hd, hcore, hsupp⟩ := hAdmit κ res adv hW
+  obtain ⟨hc, hd, hsupp⟩ := hAdmit κ res adv hW
   have hgame : wssBindingBreakGame params adv κ = PMF.pure false := by
     rw [wssBindingBreakGame, Probability.PMF.map_eq_pure_iff]
     intro wa hwa
     obtain ⟨hw, hquiet⟩ := hsupp wa hwa
-    rcases wss_weak_binding_of_consistentCore (params κ) (hn κ) hc hd hcore hw hquiet with
+    rcases wss_weak_binding (params κ) (hn κ) hc hd hw hquiet with
       hrec | hrec <;> simp [hrec]
   rw [hgame]
   simp [Game.succProbability]

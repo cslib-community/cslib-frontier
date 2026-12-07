@@ -27,16 +27,17 @@ hypotheses, exercising:
    - `0`-error session verification soundness (`sessionVerifyFailure_succWithin`, witnessed by an
      honest signer) vs probability-`1` challenge-split failure
      (`succProbability_sessionVerifyFailureGame_invalidChalSplitAttack`) under `toyHash 7`
-     (which depends nontrivially on its first commitment coordinate `a`), refuting `Within := True`.
-   - Non-trivial fork-extraction transfers (`1 ≤ 0 + 1` via
-     `forkGame_succWithin_of_extractedDlog_le` and `1 ≤ 1 + 0` via
-     `verifyForkGame_succWithin_of_extractedDlog_le` using `toyHash 7`, `toyHashAlt 7`,
-     `forkRealSig7`, and `knownInfoTrapdoorFork`) plus `Within := True` trapdoor
-     refutation (`succProbability_forkGame_knownInfoTrapdoorFork`).
+     (which depends on its first commitment coordinate `a`), refuting `Within := True`.
+   - Strictly `< 1` (`1 / 2`) fork-extraction bounds via `succProbability_forkGame_le` and
+     `succProbability_verifyForkGame_le` on half-probability `Bool`-coin adversaries, paired with
+     probability-`1` witnesses (`succProbability_forkGame_knownInfoTrapdoorFork`,
+     `succProbability_extractedZDlogGame_knownInfoTrapdoorFork`, `forkRealSig7` under
+     `toyHash 7` vs `toyHashAlt 7`) refuting `Game.SuccWithin ... (fun _ _ => 1 / 2)` for
+     `Within := True`.
 2. `Cslib.Crypto.Protocols.SecretSharing.WSS` (`Concrete.lean`):
    - `0`-error privacy, validity, and weak binding (`wss_privacy_indistinguishableWithin`,
-     `wssValidity_succWithin`, `wssWeakBinding_succWithin_of_consistentCore`) on `params4` over
-     `ZMod 7`, each paired with a concrete satisfying adversary witness.
+     `wssValidity_succWithin`, `wssWeakBinding_succWithin`) on `params4` over `ZMod 7`, each
+     paired with a concrete satisfying adversary witness.
    - Threshold-violation recovery (`advantage_sharingPrivacyGame_shareRecoveryAttack`), universal
      false-accusation validity break (`succProbability_wssValidityFailureGame_falseAccusation`,
      exercised both at `t = 0` on `params1` and at `corrupt.card = 3 > t + 1` on `params4`), and
@@ -174,84 +175,146 @@ private theorem pblind_sessionVerify_and_chalSplit_zmod7 :
     not_le_of_gt ((by norm_num : (1 / 2 : ℝ≥0) < 1).trans_eq hsucc.symm) (h 0 () _ trivial)
   exact ⟨by decide, hsound, hwit, hsucc, hnot⟩
 
+private noncomputable def halfCoinFork (a b : Signature 7 × Signature 7) :
+    ForkAdversary (fun _ => 7) where
+  fork _ := (Cslib.Probability.PMF.uniformOfFintype Bool).map fun c => if c then a else b
+
+private theorem succProbability_halfCoinFork_eq_zero {a b : Signature 7 × Signature 7}
+    {P : Signature 7 × Signature 7 → Prop} (ha : ¬ P a) (hb : ¬ P b) :
+    Game.succProbability (((halfCoinFork a b).fork 0).map fun p =>
+      @decide (P p) (Classical.propDecidable _)) = 0 := by
+  have hpure : ((halfCoinFork a b).fork 0).map (fun p =>
+      @decide (P p) (Classical.propDecidable _)) = PMF.pure false := by
+    calc ((halfCoinFork a b).fork 0).map (fun p => @decide (P p) (Classical.propDecidable _))
+        = (Cslib.Probability.PMF.uniformOfFintype Bool).map (fun _ => false) := by
+          dsimp only [halfCoinFork]
+          rw [PMF.map_comp]
+          congr 1
+          funext c
+          cases c
+          · exact @decide_eq_false _ (Classical.propDecidable _) hb
+          · exact @decide_eq_false _ (Classical.propDecidable _) ha
+      _ = PMF.pure false := PMF.map_const _ false
+  rw [hpure]
+  simp [Game.succProbability]
+
+private theorem succProbability_halfCoinFork_eq_half {a b : Signature 7 × Signature 7}
+    {P : Signature 7 × Signature 7 → Prop} (ha : P a) (hb : ¬ P b) :
+    Game.succProbability (((halfCoinFork a b).fork 0).map fun p =>
+      @decide (P p) (Classical.propDecidable _)) = (1 / 2 : ℝ≥0) := by
+  have hdist : ((halfCoinFork a b).fork 0).map (fun p =>
+      @decide (P p) (Classical.propDecidable _)) =
+      Cslib.Probability.PMF.uniformOfFintype Bool := by
+    calc ((halfCoinFork a b).fork 0).map (fun p => @decide (P p) (Classical.propDecidable _))
+        = (Cslib.Probability.PMF.uniformOfFintype Bool).map id := by
+          dsimp only [halfCoinFork]
+          rw [PMF.map_comp]
+          congr 1
+          funext c
+          cases c
+          · exact @decide_eq_false _ (Classical.propDecidable _) hb
+          · exact @decide_eq_true _ (Classical.propDecidable _) ha
+      _ = Cslib.Probability.PMF.uniformOfFintype Bool := PMF.map_id _
+  rw [hdist]
+  simp [Game.succProbability, Cslib.Probability.PMF.uniformOfFintype_apply,
+    ENNReal.toNNReal_ofNat]
+
 private theorem pblind_infoTrapdoor_fork_bounds_zmod7 :
     let forkInfoAdv := knownInfoTrapdoorFork (fun _ => 7) (fun _ => (5 : ZMod 7))
-    let WithinInfo : ℕ → Unit → ForkAdversary (fun _ => 7) → Prop := fun κ _ adv =>
-      Game.succProbability (extractedPkDlogGame (G := fun _ => ZMod 7)
-        (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) adv κ) = 0
-    Game.SuccWithin (forkGame (G := fun _ => ZMod 7) (fun _ => (2 : ZMod 7))
-        (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)))
-        WithinInfo (fun _ _ => 0 + 1) ∧
-      WithinInfo 0 () forkInfoAdv ∧
+    let randInfoAdv :=
+      halfCoinFork (⟨0, 0, (5 : ZMod 7), 0⟩, ⟨0, 0, 0, 1⟩) (⟨0, 0, 0, 0⟩, ⟨0, 0, 0, 0⟩)
+    Game.succProbability (extractedPkDlogGame (G := fun _ => ZMod 7)
+        (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) randInfoAdv 0) = 0 ∧
+      Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
+        (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) randInfoAdv 0) = (1 / 2 : ℝ≥0) ∧
+      Game.succProbability (forkGame (G := fun _ => ZMod 7) (fun _ => (2 : ZMod 7))
+        (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)) randInfoAdv 0) ≤ (1 / 2 : ℝ≥0) ∧
       Game.succProbability (forkGame (G := fun _ => ZMod 7) (fun _ => (2 : ZMod 7))
         (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)) forkInfoAdv 0) = 1 ∧
+      Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
+        (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) forkInfoAdv 0) = 1 ∧
       ¬ Game.SuccWithin (forkGame (G := fun _ => ZMod 7) (q := fun _ => 7) (fun _ => (2 : ZMod 7))
           (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)))
           (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   let forkInfoAdv := knownInfoTrapdoorFork (fun _ => 7) (fun _ => (5 : ZMod 7))
-  let WithinInfo : ℕ → Unit → ForkAdversary (fun _ => 7) → Prop := fun κ _ adv =>
-    Game.succProbability (extractedPkDlogGame (G := fun _ => ZMod 7)
-      (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) adv κ) = 0
-  have hBoundInfo := forkGame_succWithin_of_extractedDlog_le (G := fun _ => ZMod 7)
-    (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
-    WithinInfo (fun _ _ => 0) (fun _ _ => 1)
-    (fun _ _ _ h => h.le) (fun _ _ _ _ => Game.succProbability_le_one _)
-  have hwInfo : WithinInfo 0 () forkInfoAdv := by
-    dsimp only [WithinInfo, forkInfoAdv, knownInfoTrapdoorFork]
-    rw [extractedPkDlogGame_eq, PMF.map, PMF.pure_bind]
-    have hf : ¬ ((0 : ZMod 7) ≠ (0 : ZMod 7) ∧
-        extractDlog (q := 7) 0 0 0 0 • (2 : ZMod 7) = (4 : ZMod 7) • 2) := fun h => h.1 rfl
-    dsimp only [Function.comp_def]
-    rw [@decide_eq_false _ (Classical.propDecidable _) hf]
-    simp [Game.succProbability]
+  let randInfoAdv :=
+    halfCoinFork (⟨0, 0, (5 : ZMod 7), 0⟩, ⟨0, 0, 0, 1⟩) (⟨0, 0, 0, 0⟩, ⟨0, 0, 0, 0⟩)
+  have hPk0 : Game.succProbability (extractedPkDlogGame (G := fun _ => ZMod 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) randInfoAdv 0) = 0 := by
+    rw [extractedPkDlogGame_eq]
+    exact succProbability_halfCoinFork_eq_zero (fun h => h.1 rfl) fun h => h.1 rfl
+  have hZHalf : Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) randInfoAdv 0) = (1 / 2 : ℝ≥0) := by
+    have hex : extractDlog (5 : ZMod 7) 0 0 1 • (2 : ZMod 7) = (3 : ZMod 7) := by
+      have h5 : extractDlog (5 : ZMod 7) 0 0 1 = 5 := by simp [extractDlog]
+      rw [h5]
+      decide
+    rw [extractedZDlogGame_eq]
+    exact succProbability_halfCoinFork_eq_half ⟨by decide, hex⟩ fun h => h.1 rfl
+  have hForkLe : Game.succProbability (forkGame (G := fun _ => ZMod 7) (fun _ => (2 : ZMod 7))
+      (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)) randInfoAdv 0) ≤ (1 / 2 : ℝ≥0) := by
+    have hle := succProbability_forkGame_le (G := fun _ => ZMod 7) (fun _ => (2 : ZMod 7))
+      (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)) randInfoAdv 0
+    rwa [hPk0, hZHalf, zero_add] at hle
   have hInfoSucc : Game.succProbability (forkGame (G := fun _ => ZMod 7)
       (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
       forkInfoAdv 0) = 1 :=
     succProbability_forkGame_knownInfoTrapdoorFork (fun _ => (2 : ZMod 7))
       (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)) (fun _ => (5 : ZMod 7))
       (by decide) (by decide)
+  have hZSucc : Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) forkInfoAdv 0) = 1 :=
+    succProbability_extractedZDlogGame_knownInfoTrapdoorFork (fun _ => (2 : ZMod 7))
+      (fun _ => (3 : ZMod 7)) (fun _ => (5 : ZMod 7)) (by decide)
   have hnot : ¬ Game.SuccWithin (forkGame (G := fun _ => ZMod 7) (q := fun _ => 7)
       (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)))
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := fun h =>
     not_le_of_gt ((by norm_num : (1 / 2 : ℝ≥0) < 1).trans_eq hInfoSucc.symm)
       (h 0 () forkInfoAdv trivial)
-  exact ⟨hBoundInfo, hwInfo, hInfoSucc, hnot⟩
+  exact ⟨hPk0, hZHalf, hForkLe, hInfoSucc, hZSucc, hnot⟩
 
 private theorem pblind_verifyFork_bounds_zmod7 :
     let forkRealAdv : ForkAdversary (fun _ => 7) :=
       ⟨fun _ => PMF.pure (honestSig 7 2 4 3 1, forkRealSig7)⟩
-    let WithinReal : ℕ → Unit → ForkAdversary (fun _ => 7) → Prop := fun κ _ adv =>
+    let randRealAdv := halfCoinFork (honestSig 7 2 4 3 1, forkRealSig7) (⟨0, 0, 0, 0⟩, ⟨0, 0, 0, 0⟩)
+    Game.succProbability (extractedPkDlogGame (G := fun _ => ZMod 7)
+        (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) randRealAdv 0) = (1 / 2 : ℝ≥0) ∧
       Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
-        (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) adv κ) = 0
-    Game.SuccWithin (verifyForkGame (fun _ => toyHash 7) (fun _ => toyHashAlt 7)
-        (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
-        (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)))
-        WithinReal (fun _ _ => 1 + 0) ∧
-      WithinReal 0 () forkRealAdv ∧
+        (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) randRealAdv 0) = 0 ∧
       Game.succProbability (verifyForkGame (fun _ => toyHash 7) (fun _ => toyHashAlt 7)
         (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
-        (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)) forkRealAdv 0) = 1 := by
+        (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)) randRealAdv 0) ≤ (1 / 2 : ℝ≥0) ∧
+      Game.succProbability (verifyForkGame (fun _ => toyHash 7) (fun _ => toyHashAlt 7)
+        (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
+        (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)) forkRealAdv 0) = 1 ∧
+      ¬ Game.SuccWithin (verifyForkGame (fun _ => toyHash 7) (fun _ => toyHashAlt 7)
+          (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
+          (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)))
+          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   let forkRealAdv : ForkAdversary (fun _ => 7) :=
     ⟨fun _ => PMF.pure (honestSig 7 2 4 3 1, forkRealSig7)⟩
-  let WithinReal : ℕ → Unit → ForkAdversary (fun _ => 7) → Prop := fun κ _ adv =>
-    Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
-      (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) adv κ) = 0
-  have hBoundReal := verifyForkGame_succWithin_of_extractedDlog_le
-    (fun _ => toyHash 7) (fun _ => toyHashAlt 7) (fun _ => (2 : ZMod 7))
-    (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7)) (fun _ => (1 : ZMod 7))
-    (fun _ => (1 : ZMod 7)) WithinReal (fun _ _ => 1) (fun _ _ => 0)
-    (fun _ _ _ _ => Game.succProbability_le_one _) (fun _ _ _ h => h.le)
-  have hwReal : WithinReal 0 () forkRealAdv := by
+  let randRealAdv := halfCoinFork (honestSig 7 2 4 3 1, forkRealSig7) (⟨0, 0, 0, 0⟩, ⟨0, 0, 0, 0⟩)
+  have hPkHalf : Game.succProbability (extractedPkDlogGame (G := fun _ => ZMod 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) randRealAdv 0) = (1 / 2 : ℝ≥0) := by
+    have ht : (honestSig 7 2 4 3 1).omega ≠ forkRealSig7.omega ∧
+        extractDlog (honestSig 7 2 4 3 1).rho (honestSig 7 2 4 3 1).omega
+          forkRealSig7.rho forkRealSig7.omega • (2 : ZMod 7) = (4 : ZMod 7) • 2 := by
+      decide +kernel
+    rw [extractedPkDlogGame_eq]
+    exact succProbability_halfCoinFork_eq_half ht fun h => h.1 rfl
+  have hZ0 : Game.succProbability (extractedZDlogGame (G := fun _ => ZMod 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (3 : ZMod 7)) randRealAdv 0) = 0 := by
     have hnd : ¬ (honestSig 7 2 4 3 1).delta ≠ forkRealSig7.delta := by decide +kernel
-    dsimp only [WithinReal, forkRealAdv]
-    rw [extractedZDlogGame_eq, PMF.map, PMF.pure_bind]
-    have hf : ¬ ((honestSig 7 2 4 3 1).delta ≠ forkRealSig7.delta ∧
-        extractDlog (honestSig 7 2 4 3 1).sigma (honestSig 7 2 4 3 1).delta
-          forkRealSig7.sigma forkRealSig7.delta • (2 : ZMod 7) = (3 : ZMod 7)) :=
-      fun h => hnd h.1
-    dsimp only [Function.comp_def]
-    rw [@decide_eq_false _ (Classical.propDecidable _) hf]
-    simp [Game.succProbability]
+    rw [extractedZDlogGame_eq]
+    exact succProbability_halfCoinFork_eq_zero (fun h => hnd h.1) fun h => h.1 rfl
+  have hVerifyLe : Game.succProbability (verifyForkGame (fun _ => toyHash 7)
+      (fun _ => toyHashAlt 7) (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2)
+      (fun _ => (3 : ZMod 7)) (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7))
+      randRealAdv 0) ≤ (1 / 2 : ℝ≥0) := by
+    have hle := succProbability_verifyForkGame_le (fun _ => toyHash 7) (fun _ => toyHashAlt 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
+      (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)) randRealAdv 0
+    rwa [hPkHalf, hZ0, add_zero] at hle
   have hRealSucc : Game.succProbability (verifyForkGame (fun _ => toyHash 7)
       (fun _ => toyHashAlt 7) (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2)
       (fun _ => (3 : ZMod 7)) (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7))
@@ -270,7 +333,13 @@ private theorem pblind_verifyFork_bounds_zmod7 :
     dsimp only [Function.comp_def]
     rw [@decide_eq_true _ (Classical.propDecidable _) hv]
     simp [Game.succProbability]
-  exact ⟨hBoundReal, hwReal, hRealSucc⟩
+  have hnot : ¬ Game.SuccWithin (verifyForkGame (fun _ => toyHash 7) (fun _ => toyHashAlt 7)
+      (fun _ => (2 : ZMod 7)) (fun _ => (4 : ZMod 7) • 2) (fun _ => (3 : ZMod 7))
+      (fun _ => (1 : ZMod 7)) (fun _ => (1 : ZMod 7)))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := fun h =>
+    not_le_of_gt ((by norm_num : (1 / 2 : ℝ≥0) < 1).trans_eq hRealSucc.symm)
+      (h 0 () forkRealAdv trivial)
+  exact ⟨hPkHalf, hZ0, hVerifyLe, hRealSucc, hnot⟩
 
 /-! ### 2. Weak Secret Sharing (`params4` over `ZMod 7`, `params3` & `params1` over `ZMod 5`) -/
 
@@ -381,7 +450,6 @@ private theorem wss_weakBinding_and_equivocation_break :
     let Within : ℕ → Unit → WSSBindingAdversary (fun _ => ZMod 7) (fun _ => Fin 4) → Prop :=
       fun κ _ adv =>
         (adv.corrupt κ).card ≤ 1 ∧ acceptsSharing params4 (adv.disputed κ) ∧
-        HasConsistentCore params4 (adv.corrupt κ) (adv.v κ) (adv.disputed κ) ∧
         ∀ wa ∈ (adv.strategy κ).support,
           (∀ i ∈ honestCore (adv.corrupt κ) (adv.disputed κ), wa.1 i = adv.v κ i) ∧
           (∀ j ∉ adv.corrupt κ, ∀ i ∈ honestCore (adv.corrupt κ) (adv.disputed κ),
@@ -400,23 +468,21 @@ private theorem wss_weakBinding_and_equivocation_break :
           (wssBindingBreakGame (F := fun _ => ZMod 5) (Party := fun _ => Fin 3)
             (fun _ => params3))
           (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  have hwb := wssWeakBinding_succWithin_of_consistentCore (F := fun _ => ZMod 7)
+  have hwb := wssWeakBinding_succWithin (F := fun _ => ZMod 7)
     (Party := fun _ => Fin 4) (fun _ => params4)
     (fun κ (_ : Unit) adv =>
       (adv.corrupt κ).card ≤ 1 ∧ acceptsSharing params4 (adv.disputed κ) ∧
-      HasConsistentCore params4 (adv.corrupt κ) (adv.v κ) (adv.disputed κ) ∧
       ∀ wa ∈ (adv.strategy κ).support,
         (∀ i ∈ honestCore (adv.corrupt κ) (adv.disputed κ), wa.1 i = adv.v κ i) ∧
         (∀ j ∉ adv.corrupt κ, ∀ i ∈ honestCore (adv.corrupt κ) (adv.disputed κ),
           wa.2 j i = false))
     (fun _ => by decide) fun _ _ _ h => h
   have hwit : ({3} : Finset (Fin 4)).card ≤ 1 ∧ acceptsSharing params4 ({2} : Finset (Fin 4)) ∧
-      HasConsistentCore params4 {3} (share params4 (fun _ => 3) 2) {2} ∧
       ∀ wa ∈ (PMF.pure (share params4 (fun _ => 3) 2,
           fun (_ _ : Fin 4) => false)).support,
         (∀ i ∈ honestCore {3} {2}, wa.1 i = share params4 (fun _ => 3) 2 i) ∧
         (∀ j ∉ ({3} : Finset (Fin 4)), ∀ i ∈ honestCore {3} {2}, wa.2 j i = false) := by
-    refine ⟨by decide, by decide, ⟨_, matchesPolyOn_share params4 _ _ _⟩, fun wa hwa => ?_⟩
+    refine ⟨by decide, by decide, fun wa hwa => ?_⟩
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hwa
     subst hwa
     exact ⟨fun _ _ => rfl, fun _ _ _ _ => rfl⟩

@@ -28,13 +28,12 @@ concrete tightness attacks:
 * **Non-aborting `ViewValid` signers:** `partialBlindness_indistinguishableWithin` and
   `sessionVerifyFailure_succWithin` assume signer strategies that complete without aborting and
   produce `ViewValid` transcripts.
-* **Deterministic two-fork extraction (not full ROM OMUF):** `succProbability_forkGame_le`,
-  `forkGame_succWithin_of_extractedDlog_le`, and `verifyForkGame_succWithin_of_extractedDlog_le`
-  package the deterministic parallel OR-branch extraction `extract_witness_of_fork` /
-  `extract_witness_of_verify_fork` as an algebraic union bound over the same adversary's
-  `extractedPkDlogGame` and `extractedZDlogGame` events; interactive ROM programming and
-  Abe–Okamoto one-more unforgeability (ROS / forking lemma / discrete-log assumption) are out of
-  scope here.
+* **Deterministic two-fork extraction (not full ROM OMUF):** `succProbability_forkGame_le` and
+  `succProbability_verifyForkGame_le` package the deterministic parallel OR-branch extraction
+  `extract_witness_of_fork` (with `succProbability_verifyForkGame_le` delegating via `forkGame`) as
+  an algebraic union bound over the same adversary's `extractedPkDlogGame` and `extractedZDlogGame`
+  events; interactive ROM programming and Abe–Okamoto one-more unforgeability (ROS / forking lemma
+  / discrete-log assumption) are out of scope here.
 * **Arbitrary `{Within}` predicates:** theorems parameterized by `{Resource : Type*}` and
   `Within : ℕ → Resource → Adversary → Prop` carry no machine-cost certificates (`PMF`-level
   adversary bundles).
@@ -72,9 +71,7 @@ concrete tightness attacks:
   `0`-error session verification soundness against `ViewValid` signers vs exact probability-`1`
   failure for `invalidChalSplitAttack` across any hash oracle `H` when `(1 : ZMod (q κ)) ≠ 0`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.succProbability_forkGame_le`,
-  `Cslib.Crypto.Protocols.PartiallyBlindSig.succProbability_verifyForkGame_le`,
-  `Cslib.Crypto.Protocols.PartiallyBlindSig.forkGame_succWithin_of_extractedDlog_le`,
-  `Cslib.Crypto.Protocols.PartiallyBlindSig.verifyForkGame_succWithin_of_extractedDlog_le`:
+  `Cslib.Crypto.Protocols.PartiallyBlindSig.succProbability_verifyForkGame_le`:
   algebraic `εPk + εZ` union-bound transfers into `extractedPkDlogGame` and `extractedZDlogGame`.
 * `Cslib.Crypto.Protocols.PartiallyBlindSig.succProbability_forkGame_knownInfoTrapdoorFork`,
   `PartiallyBlindSig.succProbability_extractedZDlogGame_knownInfoTrapdoorFork`:
@@ -201,7 +198,7 @@ private theorem verify_sessionDist_support {G M : Type*} {q : ℕ} [NeZero q]
 /-- In `partialBlindnessGame`, `infoMismatchAttack` always obtains `sig₀` under `(z₀, m₀)` and
 outputs `true` with probability `1`; in `partialBlindnessSwappedGame`, if no `z₁`-valid signature
 on `m₀` also verifies under `z₀`, it outputs `false` with probability `1`. -/
-theorem partialBlindnessGame_infoMismatchAttack_eq
+private theorem partialBlindnessGame_infoMismatchAttack_eq
     {G M : ℕ → Type*} {q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
     (H : ∀ κ, G κ → G κ → G κ → M κ → ZMod (q κ)) (g : ∀ κ, G κ)
@@ -307,7 +304,7 @@ theorem sessionVerifyFailure_succWithin
 /-- Cheating signer committing to `⟨0, 0⟩` and returning `⟨-(e + 1) * sk κ, e + 1, 0, 0⟩`,
 preserving `commitA_eq` and `commitB_eq` under `pk = sk • g` while violating `chal_eq` by `+ 1`. -/
 @[expose] def invalidChalSplitAttack {G M : ℕ → Type*} (q : ℕ → ℕ)
-    [∀ κ, AddCommGroup (G κ)] (sk : ∀ κ, ZMod (q κ)) (z : ∀ κ, G κ) (m : ∀ κ, M κ) :
+    [∀ κ, Zero (G κ)] (sk : ∀ κ, ZMod (q κ)) (z : ∀ κ, G κ) (m : ∀ κ, M κ) :
     SessionSignerAdversary G M q where
   z := z
   m := m
@@ -318,7 +315,7 @@ preserving `commitA_eq` and `commitB_eq` under `pk = sk • g` while violating `
 `invalidChalSplitAttack` satisfies `reconCommit = blindCommit` identically while shifting the
 reconstructed challenge by `+ 1`, causing verification failure with probability `1` whenever
 `(1 : ZMod (q κ)) ≠ 0`. -/
-theorem sessionVerifyFailureGame_invalidChalSplitAttack_eq_pure_true
+private theorem sessionVerifyFailureGame_invalidChalSplitAttack_eq_pure_true
     {G M : ℕ → Type*} {q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
     (H : ∀ κ, G κ → G κ → G κ → M κ → ZMod (q κ)) (g : ∀ κ, G κ)
@@ -528,38 +525,6 @@ theorem succProbability_verifyForkGame_le
     · simp [hp]
   exact hle.trans (succProbability_forkGame_le g pk z adv κ)
 
-/-- Algebraic `Game.SuccWithin` union-bound transfer for `forkGame` from concrete upper bounds
-`εPk` and `εZ` on the same adversary's `extractedPkDlogGame` and `extractedZDlogGame` events. -/
-theorem forkGame_succWithin_of_extractedDlog_le
-    {G : ℕ → Type*} {q : ℕ → ℕ} [∀ κ, Fact (q κ).Prime]
-    [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
-    {Resource : Type*}
-    (g pk z : ∀ κ, G κ) (Within : ℕ → Resource → ForkAdversary q → Prop)
-    (εPk εZ : ℕ → Resource → ℝ≥0)
-    (hPk : Game.SuccWithin (extractedPkDlogGame g pk) Within εPk)
-    (hZ : Game.SuccWithin (extractedZDlogGame g z) Within εZ) :
-    Game.SuccWithin (forkGame g pk z) Within (fun κ r => εPk κ r + εZ κ r) := fun κ r adv hW =>
-  (succProbability_forkGame_le g pk z adv κ).trans
-    (add_le_add (hPk κ r adv hW) (hZ κ r adv hW))
-
-/-- Algebraic `Game.SuccWithin` union-bound transfer for `verifyForkGame` from concrete upper
-bounds `εPk` and `εZ` on the same adversary's `extractedPkDlogGame` and `extractedZDlogGame`
-events. -/
-theorem verifyForkGame_succWithin_of_extractedDlog_le
-    {G M : ℕ → Type*} {q : ℕ → ℕ} [∀ κ, Fact (q κ).Prime]
-    [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
-    {Resource : Type*}
-    (H₁ H₂ : ∀ κ, G κ → G κ → G κ → M κ → ZMod (q κ))
-    (g pk z : ∀ κ, G κ) (m₁ m₂ : ∀ κ, M κ)
-    (Within : ℕ → Resource → ForkAdversary q → Prop)
-    (εPk εZ : ℕ → Resource → ℝ≥0)
-    (hPk : Game.SuccWithin (extractedPkDlogGame g pk) Within εPk)
-    (hZ : Game.SuccWithin (extractedZDlogGame g z) Within εZ) :
-    Game.SuccWithin (verifyForkGame H₁ H₂ g pk z m₁ m₂) Within
-      (fun κ r => εPk κ r + εZ κ r) := fun κ r adv hW =>
-  (succProbability_verifyForkGame_le H₁ H₂ g pk z m₁ m₂ adv κ).trans
-    (add_le_add (hPk κ r adv hW) (hZ κ r adv hW))
-
 /-- Trapdoor-info deterministic fork adversary emitting `(⟨0, 0, d κ, 0⟩, ⟨0, 0, 0, 1⟩)`,
 requiring no discrete logarithm of `pk κ`. -/
 @[expose] noncomputable def knownInfoTrapdoorFork (q : ℕ → ℕ) (d : ∀ κ, ZMod (q κ)) :
@@ -569,7 +534,7 @@ requiring no discrete logarithm of `pk κ`. -/
 /-- Whenever `z κ = d κ • g κ` and `(1 : ZMod (q κ)) ≠ 0`, `knownInfoTrapdoorFork q d` produces a
 valid OR-branch fork in `forkGame` with exact probability `1` for every `pk κ` (no primality of
 `q κ` required). -/
-theorem forkGame_knownInfoTrapdoorFork_eq_pure_true
+private theorem forkGame_knownInfoTrapdoorFork_eq_pure_true
     {G : ℕ → Type*} {q : ℕ → ℕ}
     [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
     (g pk z : ∀ κ, G κ) (d : ∀ κ, ZMod (q κ)) {κ : ℕ}
@@ -594,7 +559,7 @@ theorem succProbability_forkGame_knownInfoTrapdoorFork
 
 /-- Under `[∀ κ, Fact (q κ).Prime]` and `z κ = d κ • g κ`, `knownInfoTrapdoorFork q d` succeeds in
 `extractedZDlogGame` with probability `1` and `extractDlog` recovers `d κ`. -/
-theorem extractedZDlogGame_knownInfoTrapdoorFork_eq_pure_true
+private theorem extractedZDlogGame_knownInfoTrapdoorFork_eq_pure_true
     {G : ℕ → Type*} {q : ℕ → ℕ} [∀ κ, Fact (q κ).Prime]
     [∀ κ, AddCommGroup (G κ)] [∀ κ, Module (ZMod (q κ)) (G κ)]
     (g z : ∀ κ, G κ) (d : ∀ κ, ZMod (q κ)) {κ : ℕ} (hz : z κ = d κ • g κ) :

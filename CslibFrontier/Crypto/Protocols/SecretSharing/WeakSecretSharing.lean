@@ -51,18 +51,18 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
    (`matchesCoeffs_iff_matchesPolyOn`) for executable boundary tests.
 
 3. **Conditional reconstruction, weak binding, and Shamir-share privacy (`wss_valid`,
-   `wss_weak_binding_of_consistentCore`, `wss_weak_binding_can_output_some_and_none`,
+   `wss_weak_binding`, `wss_weak_binding_can_output_some_and_none`,
    `wss_sharingView_eq`):**
    - **Conditional validity (`wss_valid`):** for an honest Shamir sharing `(s, r)` with
      `disputed ⊆ corrupt`, `acceptsSharing` holds and `wssReconstruct` outputs `some s` whenever
      `corrupt.card ≤ t`, `w` matches honest shares outside `corrupt`, honest peers do not accuse
      each other (`hquiet`), and honest peers accuse any corrupt party whose broadcast disagrees with
      its Shamir share (`hcatch`).
-   - **Conditional weak binding (`wss_weak_binding_of_consistentCore`):** assuming
-     `acceptsSharing params disputed` and `HasConsistentCore params corrupt v disputed` (including
-     for an arbitrary corrupt-dealer vector `v`), `wssReconstruct` returns *either*
-     `some (committedSecret params corrupt v disputed)` *or* `none` for every broadcast `w` agreeing
-     with `v` on `honestCore` (`hw`) and every accusation matrix quiet on `honestCore` (`hquiet`).
+   - **Conditional weak binding (`wss_weak_binding`):** assuming
+     `acceptsSharing params disputed` (including for an arbitrary corrupt-dealer vector `v`),
+     `wssReconstruct` returns *either* `some (committedSecret params corrupt v disputed)` *or*
+     `none` for every broadcast `w` agreeing with `v` on `honestCore` (`hw`) and every accusation
+     matrix quiet on `honestCore` (`hquiet`).
    - **Both `some s` and `none` are reachable (`wss_weak_binding_can_output_some_and_none`):** for
      `1 ≤ t` and `3 * t < n`, an explicit corrupt-dealer vector `v` passing `acceptsSharing` and
      `HasConsistentCore` (with one party `d ∈ disputed` receiving `share + 1`) yields `some s` under
@@ -97,13 +97,13 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
   information-checking (IC) vectors with tunable failure probability, and **remains open** (not
   formalized here). This module formalizes only the deterministic `n > 3t` conditional
   reconstruction layer for Shamir shares under a supplied dispute set `disputed`, supplied common
-  broadcast `w`, supplied accusation matrix `accuse`, and assumed hypotheses (`HasConsistentCore`,
-  `hw`, `hquiet`, `hcatch`). Rabin–Ben-Or (STOC 1989) is cited below solely as background
+  broadcast `w`, supplied accusation matrix `accuse`, and assumed hypotheses (`hw`, `hquiet`,
+  `hcatch`). Rabin–Ben-Or (STOC 1989) is cited below solely as background
   motivation (no local PDF was inspected, so no theorem or page locators are claimed).
 * **Supplied dispute/accusation interface (no interactive verification transcript):** Neither a
   sharing-phase verification subprotocol nor an interactive reconstruction transcript is modeled
   here; bivariate polynomial sharing and IC-vector checking are left out of scope (either mechanism
-  would need to be composed separately to discharge `HasConsistentCore`, `hquiet`, and `hcatch`).
+  would need to be composed separately to discharge `disputed`, `hquiet`, and `hcatch`).
   Likewise, `wss_sharingView_eq` covers only `corrupt`'s raw Shamir shares paired with a
   deterministic function `corruptDispute : (corrupt → F) → Finset Party`, omitting any interactive
   verification messages.
@@ -148,9 +148,8 @@ condition `n > 3t` is `3 * params.threshold < Fintype.card Party`.
   characterization of `reconstructFiltered` and equivalence with decidable `matchesCoeffs`.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_valid`: conditional honest-dealer validity for
   `3 * t < n` under `corrupt.card ≤ t`, `disputed ⊆ corrupt`, and supplied `hw`/`hquiet`/`hcatch`.
-* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding_of_consistentCore`: conditional weak
-  binding (`some (committedSecret ...)` or `none`) assuming `acceptsSharing`, `HasConsistentCore`,
-  `hw`, and `hquiet`.
+* `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding`: conditional weak binding
+  (`some (committedSecret ...)` or `none`) assuming `acceptsSharing`, `hw`, and `hquiet`.
 * `Cslib.Crypto.Protocols.SecretSharing.WSS.wss_weak_binding_can_output_some_and_none`: under the
   dispute/accusation interface, an accepted corrupt-dealer vector can yield either `some s` or
   `none` depending on the accusation matrix.
@@ -522,16 +521,15 @@ theorem wss_valid (params : Params F Party)
     · exact (hw i hiC).symm
   · simp [Polynomial.sharingPolynomial_eval]
 
-/-- **Conditional weak binding from a consistent honest core** (`3 * t < n`): assuming
-`acceptsSharing params disputed` and `HasConsistentCore params corrupt v disputed` (including for
-an arbitrary corrupt-dealer share vector `v`), `wssReconstruct` returns either
-`some (committedSecret ...)` or `none` for every supplied common broadcast `w` agreeing with `v` on
-`honestCore` (`hw`) and every accusation matrix `accuse` quiet on `honestCore` (`hquiet`). -/
-theorem wss_weak_binding_of_consistentCore [DecidableEq Party] (params : Params F Party)
+/-- **Conditional weak binding on the honest core** (`3 * t < n`): assuming
+`acceptsSharing params disputed` (including for an arbitrary corrupt-dealer share vector `v`),
+`wssReconstruct` returns either `some (committedSecret ...)` or `none` for every supplied common
+broadcast `w` agreeing with `v` on `honestCore` (`hw`) and every accusation matrix `accuse` quiet on
+`honestCore` (`hquiet`). -/
+theorem wss_weak_binding [DecidableEq Party] (params : Params F Party)
     (hn : 3 * params.threshold < Fintype.card Party) {corrupt disputed : Finset Party}
     (hc : corrupt.card ≤ params.threshold) (hd : acceptsSharing params disputed)
-    {v : Party → F} (hcore : HasConsistentCore params corrupt v disputed)
-    {w : Party → F} (hw : ∀ i ∈ honestCore corrupt disputed, w i = v i)
+    {v : Party → F} {w : Party → F} (hw : ∀ i ∈ honestCore corrupt disputed, w i = v i)
     {accuse : Party → Party → Bool}
     (hquiet : ∀ j ∉ corrupt, ∀ i ∈ honestCore corrupt disputed, accuse j i = false) :
     wssReconstruct params accuse w = some (committedSecret params corrupt v disputed) ∨
@@ -543,15 +541,13 @@ theorem wss_weak_binding_of_consistentCore [DecidableEq Party] (params : Params 
     congr 1
     rcases (reconstructFiltered_eq_some_iff params (acceptedParties params accuse) w s).mp hrec
       with ⟨_, q, hq, rfl⟩
-    rcases hcore with ⟨p, hp⟩
     have hcoreSub : honestCore corrupt disputed ⊆ acceptedParties params accuse :=
       subset_acceptedParties_of_honest_quiet params hc hquiet
     have hcoreCard : params.threshold + 1 ≤ (honestCore corrupt disputed).card :=
       card_honestCore_ge params hn hc hd
     have hqCore : MatchesPolyOn params (honestCore corrupt disputed) v q :=
       ⟨hq.left, fun i hi => (hq.right i (hcoreSub hi)).trans (hw i hi)⟩
-    have hpq : q = p := eq_of_matchesPolyOn params hcoreCard hqCore hp
-    rw [hpq, committedSecret_eq_eval_zero params hcoreCard hp]
+    exact (committedSecret_eq_eval_zero params hcoreCard hqCore).symm
 
 /-- **Both `some s` and `none` are reachable under this dispute/accusation interface**: for
 `1 ≤ t`, `3 * t < n`, any `corrupt` with `corrupt.card ≤ t`, and any party `d : Party` (in
@@ -639,7 +635,7 @@ variable {F Party : Type*} [Field F] [Fintype Party] [DecidableEq F]
 /-- **Unfiltered Berlekamp–Welch weak binding** (`3 * t < n`): without an accusation filter,
 `Cslib.Code.berlekampWelch` at radius `t` returns either `some (p.eval 0)` or `none` whenever `w`
 agrees with a degree-`≤ t` polynomial `p` on at least `2 * t + 1` parties `G`. (Compare with
-`wss_weak_binding_of_consistentCore`, where the accusation filter lowers the required consistent
+`wss_weak_binding`, where the accusation filter lowers the required consistent
 core to `t + 1`.) -/
 theorem berlekampWelch_weak_binding_of_core (params : Params F Party)
     {G : Finset Party} (hG : 2 * params.threshold + 1 ≤ G.card) {w : Party → F}
