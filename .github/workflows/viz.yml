@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'tools/viz/**'
+      - 'references.bib'
       - '.github/workflows/viz.yml'
   workflow_dispatch:
 

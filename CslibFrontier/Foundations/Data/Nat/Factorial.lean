@@ -21,6 +21,7 @@ Elementary bounds comparing factorials and powers.
 
 * `Nat.pow_self_le_three_pow_mul_factorial`: `n ^ n ≤ 3 ^ n * n!`.
 * `Nat.half_pow_half_le_factorial`: `(n / 2) ^ (n / 2) ≤ n!`.
+* `Nat.factorial_mul_pow_le`: `a! * a ^ b ≤ b! * a ^ a`.
 -/
 
 public section
@@ -54,5 +55,34 @@ theorem half_pow_half_le_factorial (n : ℕ) : (n / 2) ^ (n / 2) ≤ n.factorial
   have hhalf : (n / 2) ^ (n / 2) ≤ (n / 2 + n / 2).factorial :=
     (Nat.le_mul_of_pos_left _ (Nat.factorial_pos _)).trans (htail (n / 2) (n / 2))
   exact hhalf.trans (Nat.factorial_le (by omega))
+
+/-- Factorial-power comparison: `a! * a ^ b ≤ b! * a ^ a` for all `a b : ℕ`.
+When `a ≤ b`, this rearranges `Nat.factorial_mul_pow_sub_le_factorial`; when `b ≤ a`,
+each factor `b + 1, …, a` in `a! / b!` is at most `a`. -/
+theorem factorial_mul_pow_le (a b : ℕ) : a.factorial * a ^ b ≤ b.factorial * a ^ a := by
+  rcases le_total a b with hle | hle
+  · have hsub := Nat.factorial_mul_pow_sub_le_factorial hle
+    calc a.factorial * a ^ b
+        = a.factorial * a ^ (b - a) * a ^ a := by
+            rw [Nat.mul_assoc, ← Nat.pow_add, Nat.sub_add_cancel hle]
+      _ ≤ b.factorial * a ^ a := Nat.mul_le_mul_right _ hsub
+  · have hstep : ∀ d : ℕ, (b + d ≤ a) → (b + d).factorial ≤ b.factorial * a ^ d := fun d => by
+      induction d with
+      | zero => intro _; simp
+      | succ d ih =>
+        intro hd
+        calc (b + (d + 1)).factorial
+            = (b + d + 1) * (b + d).factorial := by
+                rw [← Nat.add_assoc, Nat.factorial_succ]
+          _ ≤ a * (b.factorial * a ^ d) := Nat.mul_le_mul (by omega) (ih (by omega))
+          _ = b.factorial * a ^ (d + 1) := by
+                rw [pow_succ, Nat.mul_left_comm, Nat.mul_comm a]
+    have hfac : a.factorial ≤ b.factorial * a ^ (a - b) := by
+      have h := hstep (a - b) (by omega)
+      rwa [Nat.add_sub_of_le hle] at h
+    calc a.factorial * a ^ b
+        ≤ (b.factorial * a ^ (a - b)) * a ^ b := Nat.mul_le_mul_right _ hfac
+      _ = b.factorial * a ^ a := by
+            rw [Nat.mul_assoc, ← Nat.pow_add, Nat.sub_add_cancel hle]
 
 end Nat

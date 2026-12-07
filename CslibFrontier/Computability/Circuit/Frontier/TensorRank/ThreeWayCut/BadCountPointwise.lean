@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
--- `import all`: reads private planar sector/ray-crossing helpers from `PlanarGeometry`,
--- `BlockSample` / `blockMeasure` from `SampleSpace`, and `edgeVec2` / `blockColor` / `cutAnyEvent`
--- from `QuotientColoring`.
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
-import Mathlib.MeasureTheory.Constructions.Pi
-import Mathlib.MeasureTheory.Integral.Bochner.Basic
+public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
+public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
+public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -27,8 +23,7 @@ ray-crossing + origin-in-triangle inequality `four_mul_badCount_le`, and the bic
 half-edge mismatch bound `sum_cutAny_le_sum_badCount`.
 -/
 
--- This proof-only companion is intentionally private; sibling ThreeWayCut modules use import all.
-set_option linter.privateModule false
+public section
 
 open MeasureTheory ProbabilityTheory Real Set
 
@@ -36,24 +31,19 @@ namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Multigraph
 
-attribute [local instance]
-  instIsProbabilityMeasure_gauss2
-  instIsProbabilityMeasure_gaussTie
-  instIsProbabilityMeasure_blockMeasure
-
 section BadCountPointwise
 
 variable {W F : Type*} [Fintype W] [Finite F]
 
 open Classical in
 /-- Number of incident edges at `B` whose `2`D vector does *not* lie in `B`'s chosen open sector. -/
-private noncomputable def badCount (Q : Multigraph W F) (q : ℝ) (R : ℕ)
+@[expose] noncomputable def badCount (Q : Multigraph W F) (q : ℝ) (R : ℕ)
     (ω : W → BlockSample) (B : W) : ℕ :=
-  ((@Set.toFinset F (Q.incidenceSet B) (Fintype.ofFinite _)).filter fun e =>
+  ((Q.incidenceSet B).toFinite.toFinset.filter fun e =>
     ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e)).card
 
 open Classical in
-private theorem integrable_badCount {Q : Multigraph W F} (hdeg : Q.MaxDegreeLE 3)
+theorem integrable_badCount {Q : Multigraph W F} (hdeg : Q.MaxDegreeLE 3)
     (q : ℝ) (R : ℕ) (B : W) :
     Integrable (fun ω => (badCount Q q R ω B : ℝ))
       (Measure.pi fun _ : W => blockMeasure) := by
@@ -62,7 +52,7 @@ private theorem integrable_badCount {Q : Multigraph W F} (hdeg : Q.MaxDegreeLE 3
       fun ω => ∑ e ∈ (Q.incidenceSet B).toFinset,
         if ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e) then (1 : ℝ) else 0 := by
     funext ω
-    rw [badCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← Finset.sum_boole]
+    rw [badCount, Set.toFinite_toFinset, ← Finset.sum_boole]
   have hm_bad : Measurable (fun ω : W → BlockSample => (badCount Q q R ω B : ℝ)) := by
     rw [hfn]
     refine Finset.measurable_sum _ fun e _ => ?_
@@ -75,8 +65,7 @@ private theorem integrable_badCount {Q : Multigraph W F} (hdeg : Q.MaxDegreeLE 3
     exact Measurable.ite hm_in.compl measurable_const measurable_const
   refine Integrable.of_bound hm_bad.aestronglyMeasurable 3
     (Filter.Eventually.of_forall fun ω => ?_)
-  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), badCount,
-    toFinset_eq_of_fintype (Q.incidenceSet B) _]
+  rw [Real.norm_of_nonneg (Nat.cast_nonneg _), badCount, Set.toFinite_toFinset]
   exact_mod_cast (Finset.card_filter_le _ _).trans
     (Set.ncard_eq_toFinset_card' (Q.incidenceSet B) ▸ hdeg B)
 
@@ -86,7 +75,7 @@ open Classical in
 and edges in distinct open sectors are non-collinear (`det2 ≠ 0`). Then `4 * badCount Q q R ω B` is
 at most the sum of `rayCross` indicators over `s.offDiag × Fin 3` plus `2` times the
 origin-in-triangle indicator `(0, 0) ∈ conv(z_{e₀}, z_{e₁}, z_{e₂})`. -/
-private theorem four_mul_badCount_le [Fintype F] {Q : Multigraph W F} {q : ℝ} {R : ℕ}
+theorem four_mul_badCount_le [Fintype F] {Q : Multigraph W F} {q : ℝ} {R : ℕ}
     {ω : W → BlockSample} {B : W} {e₀ e₁ e₂ : F}
     (h01 : e₀ ≠ e₁) (h12 : e₁ ≠ e₂) (h02 : e₀ ≠ e₂)
     (hinc : ({e₀, e₁, e₂} : Finset F) = (Q.incidenceSet B).toFinset)
@@ -137,10 +126,10 @@ private theorem four_mul_badCount_le [Fintype F] {Q : Multigraph W F} {q : ℝ} 
   obtain ⟨s₂, hs₂⟩ := exists_inOpenSector_of_ne_zero (hray e₂ he₂)
   have hsec_eq (c : Fin 3) :
       secCount Q q R ω B c = (s.filter fun e => inOpenSector c (z e)).card := by
-    rw [secCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← hinc]
+    rw [secCount, Set.toFinite_toFinset, ← hinc]
   have hbad_eq : badCount Q q R ω B =
       (s.filter fun e => ¬inOpenSector (blockColor Q q R ω B) (z e)).card := by
-    rw [badCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← hinc]
+    rw [badCount, Set.toFinite_toFinset, ← hinc]
   have hbad_compl : badCount Q q R ω B + secCount Q q R ω B (blockColor Q q R ω B) = 3 := by
     rw [hbad_eq, hsec_eq, add_comm, Finset.card_filter_add_card_filter_not, hs_card]
   have hadj : ∀ i j : Fin 3, i ≠ j → j = i + 1 ∨ i = j + 1 := by decide
@@ -251,9 +240,8 @@ private theorem four_mul_badCount_le [Fintype F] {Q : Multigraph W F} {q : ℝ} 
 
 open Classical in
 /-- Every bichromatic edge contributes at least `1` mismatched endpoint half-edge (`badCount`). -/
-private theorem sum_cutAny_le_sum_badCount [Fintype F] {Q : Multigraph W F}
-    (hloop : Q.Loopless) (q : ℝ) (R : ℕ) {ω : W → BlockSample}
-    (_hray : ∀ e : F, ∀ c : Fin 3, dot2 (normVec c) (edgeVec2 Q q R ω e) ≠ 0) :
+theorem sum_cutAny_le_sum_badCount [Fintype F] {Q : Multigraph W F}
+    (hloop : Q.Loopless) (q : ℝ) (R : ℕ) (ω : W → BlockSample) :
     (Finset.univ.filter fun e : F => ω ∈ cutAnyEvent Q q R e).card ≤
       ∑ B : W, badCount Q q R ω B := by
   have h1 : (Finset.univ.filter fun e : F => ω ∈ cutAnyEvent Q q R e).card ≤
@@ -270,7 +258,7 @@ private theorem sum_cutAny_le_sum_badCount [Fintype F] {Q : Multigraph W F}
         if (Q.src e = B ∨ Q.tgt e = B) ∧
             ¬inOpenSector (blockColor Q q R ω B) (edgeVec2 Q q R ω e) then 1 else 0 := by
     refine Finset.sum_congr rfl fun B _ => ?_
-    rw [badCount, toFinset_eq_of_fintype (Q.incidenceSet B) _, ← Finset.card_filter]
+    rw [badCount, Set.toFinite_toFinset, ← Finset.card_filter]
     congr 1; ext e; simp [Multigraph.mem_incidenceSet]
   rw [hbad_sum, Finset.sum_comm]
   refine Finset.sum_le_sum fun e _ => ?_
