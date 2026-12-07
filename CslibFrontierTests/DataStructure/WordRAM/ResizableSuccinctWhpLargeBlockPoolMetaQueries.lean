@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -23,10 +22,10 @@ import CslibFrontier.Tactic.Realize
 
 Exercises:
 1. Unconditional ground-term `BlockPoolLayout.Valid` witnesses for both tight SODA (`bktStride = 5`,
-   `w = 11`) and SOSA (`bktStride = 16`, `w = 13`) regimes, `Valid.fits_encode`, and `Params`
+   `w = 11`) and SOSA (`bktStride = 16`, `w = 13`) regimes, `Valid.fits_encode`, and
    `epochMetaWordsWhp` tail-ring budget compatibility (`6 * M * K + 16 * M ≤ 8 * M * K`).
 2. `initMetaProg` + `BktMetaOtherFrame` preservation of SOSA caller slots (`5..15`, B+-tree
-   sentinels `10..15`) alongside `BlockPoolRep.of_zero` and `BlockPoolRep.congr_mem`.
+   sentinels `10..15`).
 3. Non-empty `CoreValid` 1-item execution checks for `readNSideProg`, `readBktCountProg`, and
    `toPhysProg`.
 4. End-to-end `RealizesBounded .exact` (`work = 0`) composition via `realize`.
@@ -111,7 +110,7 @@ theorem sosaStrideLayout_valid : sosaStrideLayout.Valid 13 := by
   · dsimp only [sosaStrideLayout, BlockPoolLayout.endOf, BlockPoolLayout.tailRingCap, packedWords]
     exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-/-- SOSA tail-ring capacity `6 * M * K + 16 * M` fits inside `Params.epochMetaWordsWhp`'s
+/-- SOSA tail-ring capacity `6 * M * K + 16 * M` fits inside `epochMetaWordsWhp`'s
 `packedWords (8 * M * K) ptrB w` budget for every `(M, K, ptrB, w)` with `64 ≤ K`. -/
 theorem sosa_tailRing_budget_fits {M K ptrB w : ℕ} (hK : 64 ≤ K) :
     packedWords (6 * M * K + 16 * M) ptrB w ≤ packedWords (8 * M * K) ptrB w := by

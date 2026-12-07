@@ -425,8 +425,8 @@ private theorem toPhysProg_realize_slab_act {w b loc : ℕ} {L : BlockPoolLayout
       hK ▸ Nat.lt_trans hb1.2 hns_lt, Nat.le_mul_of_pos_right _ hval.K_pos⟩
   · have hb2 := htb_all.2.1 hnsl hka
     have hactBlk_fit : Fits w (bp.actBlk b) := Nat.lt_trans
-      ((hcv.act_fwd b hb_bp hb2.1).1.trans
-        (BlockPoolLayout.bFull_lt_maxBlks_of_cv hcv hrep.nSide_lt hK)) hval.fits_maxBlks
+      ((hcv.act_fwd b hb_bp hb2.1).1.trans (hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)))
+      hval.fits_maxBlks
     exact ⟨hb2.1, hactBlk_fit, hK ▸ Nat.lt_trans (by simpa only [← hK] using hb2.2) hns_lt,
       Nat.le_mul_of_pos_right _ hval.K_pos⟩
 
@@ -494,7 +494,7 @@ private theorem toPhysTail_mem_ctx {w b loc : ℕ} {L : BlockPoolLayout} {bp : B
   have htb_fit : Fits w (bp.tbPhysBlk (tb / L.K)) :=
     ((by simpa only [← hK] using (htb_eq ▸ htf.2.1) :
       bp.tbPhysBlk (tb / L.K) ≤ bp.bFull).trans_lt
-      (BlockPoolLayout.bFull_lt_maxBlks_of_cv hcv hrep.nSide_lt hK)).trans hval.fits_maxBlks
+      (hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt))).trans hval.fits_maxBlks
   have htb_bd := (toPhysProg_bounds hrep hcv hb hloc).2.2 hnsl hnka
   have htp : bp.physOfTail tb < 2 ^ w :=
     Nat.lt_trans (by simpa only [← hK, tb, idx, k] using htb_bd.2) (hval.hwEq ▸ hrep.nSide_fits)
