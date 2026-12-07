@@ -12,6 +12,9 @@ then generates and kernel-checks a Lean memory equality against
 `Cslib.RISCV.RV64I.Select.memory`. The same generated file applies `Select.execution`
 to that memory for arbitrary selector bits, input words and other initial registers.
 No generated Lean file or binary is committed; each run uses its own temporary directory.
+Pass an output directory as the sole argument to retain the ELF, extracted text, generated
+Lean binding and non-executable negative fixture. The optional RTL reproduction below uses
+this same path, assembler, linker and ELF checker.
 Removing `PF_X` from the load segments is a negative control that must fail.
 
 The expected executable text is:
@@ -32,3 +35,8 @@ This checks the fixture's entry mapping, not a general ELF loader or process ini
 The model has no compressed instructions, data memory, privilege, caches, speculation or
 clock timing. Generated Sail correspondence, clocked RTL refinement, and physical leakage
 remain separate obligations in issues #11884 and #11905.
+
+The [decoded RTL fixture](rtl/README.md) adds an opt-in Verilator/Yosys check of the same
+linked bytes through 20 active clocks. It checks the selected result, exact retirement
+schedule, and equality of public clock observations, with a deliberate timing defect as a
+negative control. It does not establish a refinement theorem between Lean and RTL.
