@@ -1216,15 +1216,16 @@ private theorem LocalMergeRead.trans {cells : ℕ} {x y z : MachineState cells}
     hyz.values.trans hxy.values, hyz.refs.trans hxy.refs⟩
 
 private theorem LocalMergeRead.frame {cells : ℕ} {x y : MachineState cells}
-    (h : LocalMergeRead x y) : LocalMergeFrame x y :=
-  ⟨fun j _ _ hj hk => h.scalar j hj hk, h.addr _ (by decide) (by decide),
-    h.addr _ (by decide) (by decide),
-    by rw [h.addr _ (by decide) (by decide), h.scalar _ (by decide) (by decide)],
-    by rw [h.addr _ (by decide) (by decide), h.scalar _ (by decide) (by decide)],
-    by rw [h.addr _ (by decide) (by decide)],
-    by simp only [mergeSize, h.addr out (by decide) (by decide),
-      h.scalar lcount (by decide) (by decide), h.scalar rcount (by decide) (by decide)],
-    fun _ _ => by rw [h.values, h.refs]; exact ⟨rfl, rfl⟩⟩
+    (h : LocalMergeRead x y) : LocalMergeFrame x y := by
+  have hl := h.addr left (by decide) (by decide)
+  have hr := h.addr right (by decide) (by decide)
+  have ho := h.addr out (by decide) (by decide)
+  have hlc := h.scalar lcount (by decide) (by decide)
+  have hrc := h.scalar rcount (by decide) (by decide)
+  exact ⟨fun j _ _ hj hk => h.scalar j hj hk, h.addr _ (by decide) (by decide),
+    h.addr _ (by decide) (by decide), by rw [hl, hlc], by rw [hr, hrc], by rw [ho],
+    by rw [ho, mergeSize, hlc, hrc, mergeSize],
+    fun i _ => by rw [h.values, h.refs]; exact ⟨rfl, rfl⟩⟩
 
 private theorem LocalMergeRead.size {cells : ℕ} {x y : MachineState cells}
     (h : LocalMergeRead x y) : mergeSize y = mergeSize x := by

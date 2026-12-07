@@ -88,8 +88,7 @@ private theorem exec_argC0 {w : ℕ} (z : Data 32) :
   have h0 : Fits w 0 := fits_zero w
   refine WP.exists_execWithin ?_
   wram_exec [h0]
-  exact ⟨rfl, by wram_simp, fun r h₁ => by
-    fin_cases r <;> first | exact absurd rfl h₁ | wram_simp⟩
+  exact ⟨rfl, by wram_simp, fun r h₁ => by wram_simp [h₁]⟩
 
 /-- The decoding of the candidate `q = Reg.tmp₂` of the pair search for `p = Reg.passVar`
 (`pairCandArgsCode`, then `pairCandSelCode`): the partner `q / 8` in `Reg.pairFst`, the selected
@@ -1049,18 +1048,10 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
     fun _ hi => kC hi
   rw [← hpb] at D₅
   -- spill the partner and its bias, then the first child of the partner
-  obtain ⟨x₆, e₆, m₆, r₆⟩ := exec_aoSt (i := 0) (Z := Z) Reg.pairFst x₅ (by regs_frame) hf₅
-    (by decide) (haddr.of_le (by omega))
-  obtain ⟨x₇, e₇, m₇, r₇⟩ := exec_aoSt (i := 1) (Z := Z) Reg.argD x₆ (by regs_frame)
-    (by regs_frame) (by decide) (haddr.of_le (by omega))
-  obtain ⟨x₈, e₈, m₈, b₈, r₈⟩ := exec_copyReg (w := w) (v := Q / 8) Reg.argB Reg.pairFst x₇
-    (by regs_frame)
-  have hM : x₈.mem = Function.update (Function.update z.mem (Z + 0) (Q / 8)) (Z + 1)
-      ((pairCand p Q).partnerBias p).toNat := by rw [m₈, m₇, m₆, m₅]
-  have hmem₈ : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₈.mem c = z.mem c := fun c hc => by
-    rw [hM]; simp only [Function.update_apply]; split_ifs <;> omega
-  have hI₈ : Stored ⟨b, N, E, n⟩ P x₈.mem := hI.of_eq_below_of_codeOK hP hk
-    fun c hc => hmem₈ c (.inl (by dsimp only [Layout.top] at hc; omega))
+  obtain ⟨x₈, e₈, hM, b₈, r₈, hmem₈, hI₈⟩ := exec_aoSt₂Copy (i := 0) Reg.pairFst Reg.argD Reg.argB
+    Reg.pairFst x₅ (by regs_frame) hZv hf₅ D₅ hf₅ (by decide) (by decide) (by decide) (by decide)
+    haddr (m₅.symm ▸ hI) hP hk
+  rw [m₅] at hM hmem₈
   obtain ⟨x₉, e₉, m₉, c₉, -, r₉⟩ := exec_childrenCode x₈ (by regs_frame) (by regs_frame)
     (by regs_frame) b₈ hQN hw (haddr.of_le (by omega)) hI₈ hP.gateRows_length hP.eqnRows_length
     hgates heq
@@ -1073,13 +1064,12 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
     have hE' : x₉.regs Reg.numE = E := (r₉ (by decide)).trans (by regs_frame)
     refine WP.exists_execWithin ?_
     wram_exec [hN', hE', hfNE]
-    exact ⟨rfl, by wram_simp, fun i h₁ => by
-      fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
+    exact ⟨rfl, by wram_simp, fun i h₁ => by wram_simp [h₁]⟩
   -- the registers kept from `z` up to `x₁₀`
   have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₀.regs i = z.regs i := by
     intro i hi hL
     rw [r₁₀ i, (r₉.mono (keptRegs_subset (B := pairInSystemChanged) (by decide)))
-      ⟨hi, hL⟩, r₈ i, r₇ i, r₆ i,
+      ⟨hi, hL⟩, r₈ i,
       (kC.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩] <;>
       (rintro rfl; first | exact absurd hi (by decide) | exact hL (by decide))
   have hmem₁₀ : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₁₀.mem c = z.mem c := fun c hc => by
@@ -1095,8 +1085,8 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
     have ey := exec_keepCode (w := w) x₁₀
     have hpd : pApplyStep N E P (.andOnPair G p) = P := by
       simp only [pApplyStep, pAndOnPair, hpf, hpart, hLr]
-    exact ⟨x₁₀, (e₄.seq (e₅.seq (e₆.seq (e₇.seq (e₈.seq (e₉.seq (e₁₀.seq
-        (ExecWithin.branch_pos hc ey)))))))).mono (by omega),
+    exact ⟨x₁₀, (e₄.seq (e₅.seq (e₈ (e₉.seq (e₁₀.seq
+        (ExecWithin.branch_pos hc ey)))))).mono (by omega),
       by rw [hpd]; exact hI₁₀, fun i hi hL => K₁₀ i hi hL,
       fun c hc' => hmem₁₀ c (by omega)⟩
   -- the partner has the first child `Hr`
@@ -1119,8 +1109,8 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
         | none => Hr) P := by
     simp only [pApplyStep, pAndOnPair, hpf, hpart, hLr, hrow]
     rfl
-  exact ⟨y, (e₄.seq (e₅.seq (e₆.seq (e₇.seq (e₈.seq (e₉.seq (e₁₀.seq
-      (ExecWithin.branch_neg hc₁ ey)))))))).mono (by omega),
+  exact ⟨y, (e₄.seq (e₅.seq (e₈ (e₉.seq (e₁₀.seq
+      (ExecWithin.branch_neg hc₁ ey)))))).mono (by omega),
     by rw [hpd₀]; exact Iy, fun i hi hL => (ry i hi hL).trans (K₁₀ i hi hL),
     fun c hc => (my c hc).trans (hmem₁₀ c (by omega))⟩
 

@@ -755,16 +755,19 @@ theorem partitionProg_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge 
     (fun i => (W.hmeta i).last_of_dead),
     fun i j hij e he =>
       (List.pairwise_iff_getElem.mp W.huncorr_tree i j i.isLt j.isLt hij e he).2⟩
-  · refine (PartitionRoundMeta.mk (fun i => (W.hmeta i).meta_numVerts)
-        (fun i => (W.hmeta i).meta_numEdges)
-        (fun i => (W.hmeta i).meta_edgeBase ▸ (W.hmeta i).comp_mem)
-        (fun i => (W.hmeta i).meta_liftBase ▸ (W.hmeta i).lift_mem)
-        (fun i => (W.hmeta i).numVerts_le) (fun i => (W.hmeta i).numVerts_le_two_mul)
-        (fun i => (W.hmeta i).lift_injective) (fun i => (W.hmeta i).isSimple)
-        (fun i => (W.hmeta i).compGlobal_verts)
-        (fun i => (W.hmeta i).inter_dead_card_le_one) :
-        PartitionRoundMeta L.maxsize (L.bufBase + 6 * n) (L.bufBase + 9 * n) W.rounds s₂.mem).congr
-      hs42 (by omega) (by omega) fun i => by
+  · refine (show PartitionRoundMeta L.maxsize (L.bufBase + 6 * n) (L.bufBase + 9 * n)
+        W.rounds s₂.mem from
+      { numVerts_eq := fun i => (W.hmeta i).meta_numVerts
+        numEdges_eq := fun i => (W.hmeta i).meta_numEdges
+        holdsEdges := fun i => (W.hmeta i).meta_edgeBase ▸ (W.hmeta i).comp_mem
+        lift_eq := fun i => (W.hmeta i).meta_liftBase ▸ (W.hmeta i).lift_mem
+        numVerts_le := fun i => (W.hmeta i).numVerts_le
+        numVerts_le_two_mul := fun i => (W.hmeta i).numVerts_le_two_mul
+        lift_injective := fun i => (W.hmeta i).lift_injective
+        isSimple := fun i => (W.hmeta i).isSimple
+        compGlobal_verts := fun i => (W.hmeta i).compGlobal_verts
+        inter_prev_card_le_one := fun i => (W.hmeta i).inter_dead_card_le_one }).congr
+        hs42 (by omega) (by omega) fun i => by
       obtain ⟨hce, hcl⟩ := outerInv_take_sum_le W i
       rw [(W.hmeta i).meta_edgeBase, (W.hmeta i).meta_liftBase]; exact ⟨by omega, by omega⟩
   · have stored := W.hmeta i
