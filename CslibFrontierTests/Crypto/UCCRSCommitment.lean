@@ -84,7 +84,7 @@ private theorem eval_exec_corruptReceiverCommitOpenEnv (b : Bool) (κ : ℕ) (z 
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, schnorrGroups.smul_encode] at hcrs
   rcases hcrs with ⟨x, _, s, _, t, _, rfl⟩
   let crs₀ := crsOfExponents schnorrGroups d23 x s t
-  have hclamp : clampCRS (elemLenBound schnorrGroups d23) crs₀ = crs₀ :=
+  have hclamp : clampCRS (schnorrGroups.elemLenBound d23) crs₀ = crs₀ :=
     clampCRS_crsOfExponents schnorrGroups d23 x s t
   have h0 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide

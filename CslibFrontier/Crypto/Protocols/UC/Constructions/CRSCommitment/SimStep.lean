@@ -468,7 +468,7 @@ private def simBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     ProbOracleComp (netSpec IdealQ IdealR) (RealR × CRSSimState) :=
   ((crsCommitSimWith F fr.desc C (F.sampleExp fr.secParam fr.desc)
     (F.sampleExp fr.secParam fr.desc)).handle (mkQ kq fr.c fr.o)).run
-      (fixSt (elemLenBound F fr.desc) b k fr.st)
+      (fixSt (F.elemLenBound fr.desc) b k fr.st)
 
 private theorem computableInPolyTime_commitQuery {α : Type} {enc : α ↪ List Bool}
     {b : α → Bool} (hb : ComputableInPolyTime b enc encBool) :
@@ -574,7 +574,7 @@ private abbrev SimTag : Type := Finset (Fin 2) × QShape × Bool × RecShape
 
 private def simTag (F : PrimeOrderGroupFamily) (fr : SimFrame F) : SimTag :=
   (fr.corrupted, fr.shape, fr.st.simCommit.isSome,
-    recShape (sanitizeSimState (elemLenBound F fr.desc) (F.order fr.desc) fr.st).recState)
+    recShape (sanitizeSimState (F.elemLenBound fr.desc) (F.order fr.desc) fr.st).recState)
 
 private theorem isOraclePPTOn_simBranch_simTag (F : PrimeOrderGroupFamily) :
     IsOraclePPTOn (encSimFrame F) (encProd realReplyEnc encCRSSimState)

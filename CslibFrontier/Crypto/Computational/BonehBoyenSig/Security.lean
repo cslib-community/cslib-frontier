@@ -9,20 +9,27 @@ module
 
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Weak chosen-message security of Boneh–Boyen short signatures under `q`-SDH
+# Weak chosen-message security of Boneh–Boyen short signatures under `QSDHHard`
 
-Word-level key generation, signing, and pairing verification for Weak Boneh–Boyen signatures over a
-decodable pairing-group family `P : DecodablePairingGroupFamily`, together with the weak
-chosen-message attack game (`WeakCMA`) and a uniform strict-PPT reduction to `QSDHHard`.
+As a step toward full Boneh–Boyen signatures (`#5739`) resting on the novel assumption `QSDHHard`,
+this module formalizes word-level key generation, signing, and pairing verification for Weak
+Boneh–Boyen signatures over a decodable pairing-group family `P : DecodablePairingGroupFamily`,
+together with the weak chosen-message attack game (`WeakCMA`) and a uniform strict-PPT reduction
+to `QSDHHard`.
 
 ## Main definitions
 
@@ -119,15 +126,11 @@ theorem isPPTOn_weakKeyGen (P : PairingGroupFamily) :
       (fun input => weakKeyGen P input.1 input.2) := by
   let encIn := encProd encUnary P.G₀.encDesc
   have hunit := P.G₀.isPPTOn_sampleNonzeroExp
-    (by fun_prop : ComputableInPolyTime (fun input : ℕ × P.G₀.Desc => input.1) encIn encUnary)
-    (by fun_prop : ComputableInPolyTime (fun input : ℕ × P.G₀.Desc => input.2) encIn P.G₀.encDesc)
-  have hexp : IsPPTOn (encProd encIn encNat) encNat
-      (fun p => P.G₀.sampleExp p.1.1 p.1.2) :=
-    P.G₀.isPPTOn_sampleExp
-      (by fun_prop : ComputableInPolyTime (fun p : (ℕ × P.G₀.Desc) × ℕ => p.1.1)
-        (encProd encIn encNat) encUnary)
-      (by fun_prop : ComputableInPolyTime (fun p : (ℕ × P.G₀.Desc) × ℕ => p.1.2)
-        (encProd encIn encNat) P.G₀.encDesc)
+    (ComputableInPolyTime.fst encUnary P.G₀.encDesc)
+    (ComputableInPolyTime.snd encUnary P.G₀.encDesc)
+  have hexp := P.G₀.isPPTOn_sampleExp
+    (ComputableInPolyTime.fst encIn encNat).fst'
+    (ComputableInPolyTime.fst encIn encNat).snd'
   unfold weakKeyGen
   exact hunit.bind_with (hexp.bind_with (computableInPolyTime_weakKeyGenPair P).isPPTOn)
 
@@ -339,13 +342,13 @@ private def qsdhFindZero (P : PairingGroupFamily) (d : P.G₀.Desc) (powers : Li
 private def qsdhSimSignatures (P : PairingGroupFamily) (cap : ℕ) (d : P.G₀.Desc)
     (powers : List (List Bool)) (f : List ℕ) (msgs : List ℕ) : List (List Bool) :=
   let q := P.G₀.order d
-  msgs.map fun m => polyEvalG₀ P.G₀ cap d powers (polyDivLinear q m f).1
+  msgs.map fun m => P.G₀.evalPowers cap d (polyDivLinear q m f).1 powers
 
 private def qsdhFinish (P : PairingGroupFamily) (cap : ℕ) (d : P.G₀.Desc)
     (powers : List (List Bool)) (f : List ℕ) (mStar : ℕ) (σWord : List Bool) : ℕ × List Bool :=
   let q := P.G₀.order d
   let divRes := polyDivLinear q mStar f
-  let qStarVal := polyEvalG₀ P.G₀ cap d powers divRes.1
+  let qStarVal := P.G₀.evalPowers cap d divRes.1 powers
   let negQStar := P.G₀.smul (d, q - 1, qStarVal)
   let diff := P.G₀.add (d, σWord, negQStar)
   (mStar, P.G₀.smul (d, BinaryGcd.modInv divRes.2 q, diff))
@@ -364,242 +367,149 @@ noncomputable def qsdhAdversary (P : PairingGroupFamily) (deg : ℕ → ℕ) (A 
       let q := P.G₀.order inp.desc
       let cap := P.G₀.elemLenBound inp.desc
       let f := polyProd q β msgs
-      let g₀Word := polyEvalG₀ P.G₀ cap inp.desc inp.powers f
+      let g₀Word := P.G₀.evalPowers cap inp.desc f inp.powers
       let sigs := qsdhSimSignatures P cap inp.desc inp.powers f msgs
       let pkSim : PublicKey P := ⟨inp.desc, g₀Word, inp.uWord⟩
       let (mStar, σWord) ← A.forge n pkSim sigs st
       return qsdhFinish P cap inp.desc inp.powers f mStar σWord
 
-private theorem computableInPolyTime_qsdhFindZero (P : PairingGroupFamily) :
-    ComputableInPolyTime (fun p : (P.G₀.Desc × List (List Bool)) × List ℕ =>
-      qsdhFindZero P p.1.1 p.1.2 p.2)
-      (encProd (encProd P.G₀.encDesc (encList encBits)) (encList encNat))
-      (encSilentOption encNat) := by
-  let encIn := encProd (encProd P.G₀.encDesc (encList encBits)) (encList encNat)
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hzero := P.G₀.computableInPolyTime_encode_zero hid.fst'.fst'
-  have hg₀ : ComputableInPolyTime (fun x : P.G₀.Desc × List (List Bool) => x.2.getD 0 [])
-      (encProd P.G₀.encDesc (encList encBits)) encBits :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) []
-  have hu₀ : ComputableInPolyTime (fun x : P.G₀.Desc × List (List Bool) => x.2.getD 1 [])
-      (encProd P.G₀.encDesc (encList encBits)) encBits :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 1) []
-  have hpar : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × List (List Bool)) × List ℕ =>
-        (x.1.1, (x.1.2.getD 0 [], (x.1.2.getD 1 [], P.G₀.encode x.1.1 0))))
-      encIn (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))) :=
-    hid.fst'.fst'.prod ((hg₀.comp hid.fst').prod ((hu₀.comp hid.fst').prod hzero))
+@[fun_prop]
+private theorem computableInPolyTime_qsdhFindZero (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → P.G₀.Desc} {powers : γ → List (List Bool)} {msgs : γ → List ℕ}
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
+    (hpow : ComputableInPolyTime powers encIn (encList encBits))
+    (hmsgs : ComputableInPolyTime msgs encIn (encList encNat)) :
+    ComputableInPolyTime (fun a => qsdhFindZero P (d a) (powers a) (msgs a))
+      encIn (encSilentOption encNat) := by
+  let encT := encProd (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))) encNat
+  have hg₀ := ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 0) []
+  have hu₀ := ComputableInPolyTime.listGetDWithInput hpow (ComputableInPolyTime.const 1) []
+  have hpar := hd.prod (hg₀.prod (hu₀.prod (P.G₀.computableInPolyTime_encode_zero hd)))
   have htest : ComputableInPolyTime
       (fun t : (P.G₀.Desc × (List Bool × (List Bool × List Bool))) × ℕ =>
         P.G₀.add (t.1.1, t.1.2.2.1, P.G₀.smul (t.1.1, t.2, t.1.2.1)) == t.1.2.2.2)
-      (encProd (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))) encNat)
-      encBool := by
-    let encT :=
-      encProd (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))) encNat
-    have ht := ComputableInPolyTime.id' (encIn := encT)
-    have had := P.G₀.computableInPolyTime_add_comp ht.fst'.fst' ht.fst'.snd'.snd'.fst'
-      (P.G₀.computableInPolyTime_smul_comp ht.fst'.fst' ht.snd' ht.fst'.snd'.fst')
-    exact ComputableInPolyTime.beq had ht.fst'.snd'.snd'.snd'
-  exact ComputableInPolyTime.findWith htest hpar hid.snd'
+      encT encBool := by
+    polytime
+  exact ComputableInPolyTime.findWith htest hpar hmsgs
 
-private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily) :
+@[fun_prop]
+private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {cap : γ → ℕ} {d : γ → P.G₀.Desc} {powers : γ → List (List Bool)}
+    {f msgs : γ → List ℕ}
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
+    (hpow : ComputableInPolyTime powers encIn (encList encBits))
+    (hf : ComputableInPolyTime f encIn (encList encNat))
+    (hmsgs : ComputableInPolyTime msgs encIn (encList encNat)) :
     ComputableInPolyTime
-      (fun p : (P.G₀.Desc × (ℕ × (List (List Bool) × List ℕ))) × List ℕ =>
-        qsdhSimSignatures P p.1.2.1 p.1.1 p.1.2.2.1 p.1.2.2.2 p.2)
-      (encProd
-        (encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat))))
-        (encList encNat))
-      (encList encBits) := by
-  let encP :=
-    encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat)))
+      (fun a => qsdhSimSignatures P (cap a) (d a) (powers a) (f a) (msgs a))
+      encIn (encList encBits) := by
+  have hpar := hd.prod (hcap.prod (hpow.prod hf))
   have hmap : ComputableInPolyTime
       (fun t : (P.G₀.Desc × (ℕ × (List (List Bool) × List ℕ))) × ℕ =>
-        polyEvalG₀ P.G₀ t.1.2.1 t.1.1 t.1.2.2.1
-          (polyDivLinear (P.G₀.order t.1.1) t.2 t.1.2.2.2).1)
-      (encProd encP encNat) encBits := by
-    have ht := ComputableInPolyTime.id' (encIn := encProd encP encNat)
-    have hdiv := computableInPolyTime_polyDivLinear.comp
-      (((P.G₀.computableInPolyTime_order_comp ht.fst'.fst').prod ht.snd').prod
-        ht.fst'.snd'.snd'.snd')
-    exact (computableInPolyTime_polyEvalG₀ P.G₀).comp
-      (ht.fst'.fst'.prod (ht.fst'.snd'.fst'.prod (ht.fst'.snd'.snd'.fst'.prod hdiv.fst')))
-  exact ComputableInPolyTime.mapWith hmap (by fun_prop) (by fun_prop)
-
-private theorem computableInPolyTime_qsdhFinish (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : ((P.G₀.Desc × (ℕ × (List (List Bool) × List ℕ))) × (ℕ × List Bool)) =>
-        qsdhFinish P p.1.2.1 p.1.1 p.1.2.2.1 p.1.2.2.2 p.2.1 p.2.2)
+        P.G₀.evalPowers t.1.2.1 t.1.1 (polyDivLinear (P.G₀.order t.1.1) t.2 t.1.2.2.2).1
+          t.1.2.2.1)
       (encProd
         (encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat))))
-        (encProd encNat encBits))
-      (encProd encNat encBits) := by
-  let encIn :=
-    encProd (encProd P.G₀.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat))))
-      (encProd encNat encBits)
-  have hid := ComputableInPolyTime.id' (encIn := encIn)
-  have hd := hid.fst'.fst'
-  have hcap := hid.fst'.snd'.fst'
-  have hpow := hid.fst'.snd'.snd'.fst'
-  have hf := hid.fst'.snd'.snd'.snd'
-  have hm := hid.snd'.fst'
-  have hσ := hid.snd'.snd'
+        encNat) encBits := by
+    polytime
+  exact ComputableInPolyTime.mapWith hmap hpar hmsgs
+
+@[fun_prop]
+private theorem computableInPolyTime_qsdhFinish (P : PairingGroupFamily)
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {cap : γ → ℕ} {d : γ → P.G₀.Desc} {powers : γ → List (List Bool)} {f : γ → List ℕ}
+    {mStar : γ → ℕ} {σWord : γ → List Bool}
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
+    (hpow : ComputableInPolyTime powers encIn (encList encBits))
+    (hf : ComputableInPolyTime f encIn (encList encNat))
+    (hm : ComputableInPolyTime mStar encIn encNat)
+    (hσ : ComputableInPolyTime σWord encIn encBits) :
+    ComputableInPolyTime
+      (fun a => qsdhFinish P (cap a) (d a) (powers a) (f a) (mStar a) (σWord a))
+      encIn (encProd encNat encBits) := by
   have hq := P.G₀.computableInPolyTime_order_comp hd
-  have hdiv := computableInPolyTime_polyDivLinear.comp ((hq.prod hm).prod hf)
-  have hqstar := (computableInPolyTime_polyEvalG₀ P.G₀).comp
-    (hd.prod (hcap.prod (hpow.prod hdiv.fst')))
-  have hneg := P.G₀.computableInPolyTime_smul_comp hd
-    (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.const 1)) hqstar
+  have hdiv : ComputableInPolyTime
+      (fun a => polyDivLinear (P.G₀.order (d a)) (mStar a) (f a))
+      encIn (encProd (encList encNat) encNat) := by
+    polytime
+  have hqstar : ComputableInPolyTime
+      (fun a => P.G₀.evalPowers (cap a) (d a) (polyDivLinear (P.G₀.order (d a)) (mStar a) (f a)).1
+        (powers a))
+      encIn encBits := by
+    polytime
+  have hneg := P.G₀.computableInPolyTime_smul_comp hd (.binary_sub' hq (.const 1)) hqstar
   have hdiff := P.G₀.computableInPolyTime_add_comp hd hσ hneg
-  have hinv := ComputableInPolyTime.binary_modInv' hdiv.snd' hq
-  exact hm.prod (P.G₀.computableInPolyTime_smul_comp hd hinv hdiff)
-
-private theorem isPPTOn_qsdhNoneBranch (P : PairingGroupFamily) (A : WeakForger P)
-    (hforge : IsPPTOn
-      (encProd encUnary (encProd (encPublicKey P) (encProd (encList encBits) A.encState)))
-      (encProd encNat encBits)
-      (fun input => A.forge input.1 input.2.1 input.2.2.1 input.2.2.2)) :
-    IsPPTOn (encProd (encProd encUnary (encQSDHInput P)) (encProd (encList encNat) A.encState))
-      (encProd encNat encBits)
-      (fun p => do
-        let β ← P.G₀.sampleNonzeroExp p.1.1 p.1.2.desc
-        let q := P.G₀.order p.1.2.desc
-        let cap := P.G₀.elemLenBound p.1.2.desc
-        let f := polyProd q β p.2.1
-        let g₀Word := polyEvalG₀ P.G₀ cap p.1.2.desc p.1.2.powers f
-        let sigs := qsdhSimSignatures P cap p.1.2.desc p.1.2.powers f p.2.1
-        let pkSim : PublicKey P := ⟨p.1.2.desc, g₀Word, p.1.2.uWord⟩
-        let (mStar, σWord) ← A.forge p.1.1 pkSim sigs p.2.2
-        return qsdhFinish P cap p.1.2.desc p.1.2.powers f mStar σWord) := by
-  let encCtx := encProd (encProd encUnary (encQSDHInput P)) (encProd (encList encNat) A.encState)
-  have hctx := ComputableInPolyTime.id' (encIn := encCtx)
-  have hβ := P.G₀.isPPTOn_sampleNonzeroExp hctx.fst'.fst'
-    (encQSDHInput_desc_polyTime P hctx.fst'.snd')
-  let encMid := encProd encCtx encNat
-  have hm := ComputableInPolyTime.id' (encIn := encMid)
-  have hd2 : ComputableInPolyTime (fun p : ((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ =>
-      p.1.1.2.desc) encMid P.G₀.encDesc := by fun_prop
-  have hpow2 : ComputableInPolyTime (fun p : ((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ =>
-      p.1.1.2.powers) encMid (encList encBits) := by fun_prop
-  have hcap2 : ComputableInPolyTime (fun p : ((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ =>
-      P.G₀.elemLenBound p.1.1.2.desc) encMid encUnary := by fun_prop
-  have hf2 := computableInPolyTime_polyProd.comp
-    (((P.G₀.computableInPolyTime_order_comp hd2).prod hm.snd').prod hm.fst'.snd'.fst')
-  have hg₀2 := (computableInPolyTime_polyEvalG₀ P.G₀).comp
-    (hd2.prod (hcap2.prod (hpow2.prod hf2)))
-  have hsigs2 := (computableInPolyTime_qsdhSimSignatures P).comp
-    ((hd2.prod (hcap2.prod (hpow2.prod hf2))).prod hm.fst'.snd'.fst')
-  have hpk2 : ComputableInPolyTime
-      (fun p : ((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ =>
-        (⟨p.1.1.2.desc,
-          polyEvalG₀ P.G₀ (P.G₀.elemLenBound p.1.1.2.desc) p.1.1.2.desc p.1.1.2.powers
-            (polyProd (P.G₀.order p.1.1.2.desc) p.2 p.1.2.1),
-          p.1.1.2.uWord⟩ : PublicKey P)) encMid (encPublicKey P) := by
-    have hu2 : ComputableInPolyTime (fun p : ((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ =>
-        p.1.1.2.uWord) encMid encBits := by fun_prop
-    exact encPublicKey_mk_polyTime P hd2 hg₀2 hu2
-  have hforgeArg : ComputableInPolyTime
-      (fun p : ((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ =>
-        (p.1.1.1,
-          (⟨p.1.1.2.desc,
-            polyEvalG₀ P.G₀ (P.G₀.elemLenBound p.1.1.2.desc) p.1.1.2.desc p.1.1.2.powers
-              (polyProd (P.G₀.order p.1.1.2.desc) p.2 p.1.2.1),
-            p.1.1.2.uWord⟩ : PublicKey P),
-          qsdhSimSignatures P (P.G₀.elemLenBound p.1.1.2.desc) p.1.1.2.desc p.1.1.2.powers
-            (polyProd (P.G₀.order p.1.1.2.desc) p.2 p.1.2.1) p.1.2.1,
-          p.1.2.2))
-      encMid (encProd encUnary (encProd (encPublicKey P) (encProd (encList encBits) A.encState))) :=
-    hm.fst'.fst'.fst'.prod (hpk2.prod (hsigs2.prod hm.fst'.snd'.snd'))
-  have hforgeRun := IsPPTOn.preprocess hforge hforgeArg
-  have hfin : ComputableInPolyTime
-      (fun q : (((ℕ × QSDHInput P) × (List ℕ × A.State)) × ℕ) × (ℕ × List Bool) =>
-        qsdhFinish P (P.G₀.elemLenBound q.1.1.1.2.desc) q.1.1.1.2.desc q.1.1.1.2.powers
-          (polyProd (P.G₀.order q.1.1.1.2.desc) q.1.2 q.1.1.2.1) q.2.1 q.2.2)
-      (encProd encMid (encProd encNat encBits)) (encProd encNat encBits) := by
-    have hqid := ComputableInPolyTime.id' (encIn := encProd encMid (encProd encNat encBits))
-    exact (computableInPolyTime_qsdhFinish P).comp
-      (((hd2.comp hqid.fst').prod ((hcap2.comp hqid.fst').prod
-        ((hpow2.comp hqid.fst').prod (hf2.comp hqid.fst')))).prod hqid.snd')
-  exact hβ.bind_with (hforgeRun.bind_with hfin.isPPTOn)
-
-private theorem isPPTOn_qsdhMatchBranch (P : PairingGroupFamily) {A : WeakForger P}
-    (hA : A.IsPPT) :
-    IsPPTOn (encProd (encProd encUnary (encQSDHInput P)) (encProd (encList encNat) A.encState))
-      (encProd encNat encBits)
-      (fun p =>
-        match qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1 with
-        | some m => pure (m + 1, p.1.2.powers.getD 0 [])
-        | none => do
-            let β ← P.G₀.sampleNonzeroExp p.1.1 p.1.2.desc
-            let q := P.G₀.order p.1.2.desc
-            let cap := P.G₀.elemLenBound p.1.2.desc
-            let f := polyProd q β p.2.1
-            let g₀Word := polyEvalG₀ P.G₀ cap p.1.2.desc p.1.2.powers f
-            let sigs := qsdhSimSignatures P cap p.1.2.desc p.1.2.powers f p.2.1
-            let pkSim : PublicKey P := ⟨p.1.2.desc, g₀Word, p.1.2.uWord⟩
-            let (mStar, σWord) ← A.forge p.1.1 pkSim sigs p.2.2
-            return qsdhFinish P cap p.1.2.desc p.1.2.powers f mStar σWord) := by
-  let encCtx := encProd (encProd encUnary (encQSDHInput P)) (encProd (encList encNat) A.encState)
-  have hctx := ComputableInPolyTime.id' (encIn := encCtx)
-  have hfind : ComputableInPolyTime
-      (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) =>
-        qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1)
-      encCtx (encSilentOption encNat) :=
-    (computableInPolyTime_qsdhFindZero P).comp
-      ((((encQSDHInput_desc_polyTime P hctx.fst'.snd').prod
-        (encQSDHInput_powers_polyTime P hctx.fst'.snd'))).prod hctx.snd'.fst')
-  have hnoneTest : ComputableInPolyTime
-      (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) =>
-        qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1 == none) encCtx encBool :=
-    ComputableInPolyTime.beq hfind (ComputableInPolyTime.const none)
-  have hgetD : ComputableInPolyTime
-      (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) =>
-        (qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1).getD 0) encCtx encNat :=
-    ComputableInPolyTime.optionGetDWithInput hfind (ComputableInPolyTime.const 0)
-  have hsome : ComputableInPolyTime
-      (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) =>
-        ((qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1).getD 0 + 1,
-          p.1.2.powers.getD 0 [])) encCtx (encProd encNat encBits) :=
-    (ComputableInPolyTime.binary_add' hgetD (ComputableInPolyTime.const 1)).prod
-      (ComputableInPolyTime.listGetDWithInput
-        (encQSDHInput_powers_polyTime P hctx.fst'.snd') (ComputableInPolyTime.const 0) [])
-  have hcond := IsPPTOn.cond hnoneTest (isPPTOn_qsdhNoneBranch P A hA.2) hsome.isPPTOn
-  exact hcond.congr fun p => by
-    cases h : qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1 <;> simp
+  exact hm.prod (P.G₀.computableInPolyTime_smul_comp hd (.binary_modInv' hdiv.snd' hq) hdiff)
 
 theorem isPPT_qsdhAdversary (P : PairingGroupFamily) {deg : ℕ → ℕ}
     (hdeg : ComputableInPolyTime deg encUnary encUnary) {A : WeakForger P} (hA : A.IsPPT) :
     QSDHAdversary.IsPPT (qsdhAdversary P deg A) := by
   let encIn := encProd encUnary (encQSDHInput P)
-  have hcommit : IsPPTOn encIn (encProd (encList encNat) A.encState)
-      (fun input => A.commit input.1 input.2.desc) :=
-    IsPPTOn.preprocess hA.1
-      (by fun_prop : ComputableInPolyTime (fun input : ℕ × QSDHInput P => (input.1, input.2.desc))
-        encIn (encProd encUnary P.G₀.encDesc))
-  let encCtx := encProd encIn (encProd (encList encNat) A.encState)
-  have hctx := ComputableInPolyTime.id' (encIn := encCtx)
-  have hdegC : ComputableInPolyTime (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) => deg p.1.1)
-      encCtx encUnary := hdeg.comp hctx.fst'.fst'
-  have hlenC : ComputableInPolyTime
-      (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) => p.2.1.length) encCtx encUnary :=
-    (ComputableInPolyTime.length encNat).comp hctx.snd'.fst'
-  have hguard : ComputableInPolyTime
-      (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) => decide (deg p.1.1 < p.2.1.length))
+  let Ctx := (ℕ × QSDHInput P) × (List ℕ × A.State)
+  let encCtx : Ctx ↪ List Bool := encProd encIn (encProd (encList encNat) A.encState)
+  let encMid := encProd encCtx encNat
+  have hguard : ComputableInPolyTime (fun p : Ctx => decide (deg p.1.1 < p.2.1.length))
       encCtx encBool :=
-    ComputableInPolyTime.unary_lt.comp (hdegC.prod hlenC)
-  refine hcommit.bind_with ?_
-  refine (IsPPTOn.cond hguard (ComputableInPolyTime.const (0, ([] : List Bool))).isPPTOn
-    (isPPTOn_qsdhMatchBranch P hA)).congr fun p => ?_
-  rcases p with ⟨⟨n, inp⟩, ⟨msgs, st⟩⟩
-  dsimp only
-  by_cases hlt : deg n < msgs.length <;> simp [hlt]
+    ComputableInPolyTime.unary_lt.comp (g := fun p : Ctx => (deg p.1.1, p.2.1.length)) (by polytime)
+  have hd : ComputableInPolyTime (fun p : Ctx => p.1.2.desc) encCtx P.G₀.encDesc := by polytime
+  have hpow : ComputableInPolyTime (fun p : Ctx => p.1.2.powers) encCtx (encList encBits) := by
+    polytime
+  have hn : ComputableInPolyTime (fun p : Ctx => p.1.1) encCtx encUnary := by polytime
+  have hfind : ComputableInPolyTime (fun p : Ctx => qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1)
+      encCtx (encSilentOption encNat) := by polytime
+  have hsome : ComputableInPolyTime
+      (fun p : Ctx => ((qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1).getD 0 + 1,
+        p.1.2.powers.getD 0 [])) encCtx (encProd encNat encBits) :=
+    (ComputableInPolyTime.binary_add' (.optionGetDWithInput hfind (.const 0)) (.const 1)).prod
+      (.listGetDWithInput hpow (.const 0) [])
+  have hβ := P.G₀.isPPTOn_sampleNonzeroExp hn hd
+  let hm1 := ComputableInPolyTime.fst encCtx encNat
+  let hmd := hd.comp hm1
+  let hmcap := P.G₀.computableInPolyTime_elemLenBound hmd
+  let hmpow := hpow.comp hm1
+  have hmmsgs : ComputableInPolyTime (fun p : Ctx × ℕ => p.1.2.1) encMid (encList encNat) := by
+    polytime
+  have hmst : ComputableInPolyTime (fun p : Ctx × ℕ => p.1.2.2) encMid A.encState := by polytime
+  have hmu : ComputableInPolyTime (fun p : Ctx × ℕ => p.1.1.2.uWord) encMid encBits := by polytime
+  let hmf := computableInPolyTime_polyProd (P.G₀.computableInPolyTime_order_comp hmd)
+    (ComputableInPolyTime.snd encCtx encNat) hmmsgs
+  let hmpk := encPublicKey_mk_polyTime P hmd
+    (P.G₀.computableInPolyTime_evalPowers hmcap hmd hmf hmpow) hmu
+  let hmsigs := computableInPolyTime_qsdhSimSignatures P hmcap hmd hmpow hmf hmmsgs
+  have hforgeRun := IsPPTOn.preprocess hA.2 ((hn.comp hm1).prod (hmpk.prod (hmsigs.prod hmst)))
+  let hq1 := ComputableInPolyTime.fst encMid (encProd encNat encBits)
+  let hq2 := ComputableInPolyTime.snd encMid (encProd encNat encBits)
+  have hfin := computableInPolyTime_qsdhFinish P (hmcap.comp hq1) (hmd.comp hq1) (hmpow.comp hq1)
+    (hmf.comp hq1) hq2.fst' hq2.snd'
+  have hnone : IsPPTOn encCtx (encProd encNat encBits) (fun p =>
+      (P.G₀.sampleNonzeroExp p.1.1 p.1.2.desc).bind fun β => (A.forge p.1.1 ⟨p.1.2.desc,
+          P.G₀.evalPowers (P.G₀.elemLenBound p.1.2.desc) p.1.2.desc
+            (polyProd (P.G₀.order p.1.2.desc) β p.2.1) p.1.2.powers, p.1.2.uWord⟩
+        (qsdhSimSignatures P (P.G₀.elemLenBound p.1.2.desc) p.1.2.desc p.1.2.powers
+          (polyProd (P.G₀.order p.1.2.desc) β p.2.1) p.2.1) p.2.2).bind fun res =>
+      pure (qsdhFinish P (P.G₀.elemLenBound p.1.2.desc) p.1.2.desc p.1.2.powers
+        (polyProd (P.G₀.order p.1.2.desc) β p.2.1) res.1 res.2)) :=
+    hβ.bind_with (hforgeRun.bind_with hfin.isPPTOn)
+  exact (IsPPTOn.preprocess (prepare := fun input : ℕ × QSDHInput P => (input.1, input.2.desc))
+    hA.1 (by polytime)).bind_with ((IsPPTOn.cond hguard
+      (ComputableInPolyTime.const (0, [])).isPPTOn
+      (IsPPTOn.cond (by polytime : ComputableInPolyTime
+        (fun p : Ctx => qsdhFindZero P p.1.2.desc p.1.2.powers p.2.1 == none) encCtx encBool)
+        hnone hsome.isPPTOn)).congr fun ⟨⟨n, inp⟩, ⟨msgs, st⟩⟩ => by
+      by_cases hlt : deg n < msgs.length
+      · simp [hlt]
+      · cases hfz : qsdhFindZero P inp.desc inp.powers msgs <;> simp [hlt, hfz])
 
 /-! ### Three-hop security proof and asymptotic theorems -/
 
 private noncomputable def weakCmaIdealInner (P : DecodablePairingGroupFamily)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (msgs : List ℕ) (st : A.State) (α : (ZMod (P.G₀.order d))ˣ)
-    (x : ZMod (P.G₀.order d)) : Game :=
-  let g₀' := (α : ZMod (P.G₀.order d)) • P.G₀.generator d
+    (msgs : List ℕ) (st : A.State) (α x : ZMod (P.G₀.order d)) : Game :=
+  let g₀' := α • P.G₀.generator d
   let pk : PublicKey P.toPairingGroupFamily :=
     ⟨d, P.G₀.encode d g₀', P.G₁.encode d (x • P.G₁.generator d)⟩
   let sigs := List.map (fun m : ℕ =>
@@ -635,13 +545,13 @@ private noncomputable def qsdhIdealInner (P : PairingGroupFamily) (deg : ℕ →
       let q := P.G₀.order d
       let cap := P.G₀.elemLenBound d
       let f := polyProd q (β : ZMod q).val msgs
-      let g₀Word := polyEvalG₀ P.G₀ cap d powers f
+      let g₀Word := P.G₀.evalPowers cap d f powers
       let sigs := qsdhSimSignatures P cap d powers f msgs
       let pkSim : PublicKey P := ⟨d, g₀Word, uWord⟩
       let (mStar, σWord) ← ProbComp.eval (A.forge n pkSim sigs st)
       let res := qsdhFinish P cap d powers f mStar σWord
-      return decide (x + (res.1 : ZMod q) ≠ 0 ∧
-        res.2 = P.G₀.encode d ((x + (res.1 : ZMod q))⁻¹ • P.G₀.generator d))
+      PMF.pure (decide (x + (res.1 : ZMod q) ≠ 0 ∧
+        res.2 = P.G₀.encode d ((x + (res.1 : ZMod q))⁻¹ • P.G₀.generator d)))
 
 private noncomputable def qsdhIdealExperiment (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P) (n : ℕ) : Game := do
@@ -662,7 +572,7 @@ private theorem advantage_weakCmaCommit_ideal_le (P : DecodablePairingGroupFamil
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun α =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun x =>
           weakCmaIdealInner P A n d msgs st α x) ≤ 2 / 2 ^ n := by
-  let kα : (ZMod (P.G₀.order d))ˣ → Game := fun α =>
+  let kα : ZMod (P.G₀.order d) → Game := fun α =>
     (ProbComp.eval (P.G₀.sampleExp n d)).bind fun x =>
       weakCmaIdealInner P A n d msgs st α (x : ZMod (P.G₀.order d))
   have hrew : ((ProbComp.eval (weakKeyGen P.toPairingGroupFamily n d)).bind fun (pk, sk) =>
@@ -670,18 +580,12 @@ private theorem advantage_weakCmaCommit_ideal_le (P : DecodablePairingGroupFamil
         fun (mStar, σWord) =>
           PMF.pure (decide ((∀ m ∈ msgs, (m : ZMod (P.G₀.order d)) ≠
             (mStar : ZMod (P.G₀.order d))) ∧ weakVerifyWord P pk mStar σWord = true))) =
-      (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).bind fun α =>
-        if hα0 : (α : ZMod (P.G₀.order d)) = 0 then PMF.pure false
-        else kα (Units.mk0 _ hα0) := by
+      (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).bind fun r => kα (r : ZMod (P.G₀.order d)) := by
     simp only [weakKeyGen, weakKeyGenPair, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
       PMF.pure_bind]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun α hα => ?_
-    have hαne : (α : ZMod (P.G₀.order d)) ≠ 0 :=
-      P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hα
-    rw [dite_eq_right fun h => absurd h hαne]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun α _ => ?_
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_
     dsimp only [kα, weakCmaIdealInner]
-    simp only [Units.val_mk0]
     rw [P.G₀.smul_encode, P.G₁.smul_encode]
     have hsigs : msgs.map (weakSignWord P.toPairingGroupFamily ⟨d, α, x⟩) =
         List.map (fun m : ℕ => P.G₀.encode d (weakSignVal ((α : ZMod (P.G₀.order d)) •
@@ -689,7 +593,6 @@ private theorem advantage_weakCmaCommit_ideal_le (P : DecodablePairingGroupFamil
       List.map_congr_left fun m _ =>
         weakSignWord_eq_encode_weakSignVal P.toPairingGroupFamily ⟨d, α, x⟩ m
     rw [hsigs]
-    rfl
   rw [hrew]
   have h1 := P.G₀.advantage_bind_sampleNonzeroExp_units_le n d kα
   have h2 := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ) _ _
@@ -741,26 +644,26 @@ private theorem qsdhFindZero_some_iff (P : PairingGroupFamily) (d : P.G₀.Desc)
       rw [hpred m, decide_eq_true_eq] at hfalse
       exact hfalse
 
-private theorem polyEvalG₀_polyDivLinear_powers (P : PairingGroupFamily) (d : P.G₀.Desc)
+private theorem evalPowers_polyDivLinear_powers (P : PairingGroupFamily) (d : P.G₀.Desc)
     (deg : ℕ) (x : ZMod (P.G₀.order d)) (f : List ℕ) (m : ℕ) (hf_len : f.length ≤ deg + 1) :
-    polyEvalG₀ P.G₀ (P.G₀.elemLenBound d) d (qsdhPowers P d deg x)
-        (polyDivLinear (P.G₀.order d) m f).1 =
-      P.G₀.encode d (polyEvalZMod (P.G₀.order d) (polyDivLinear (P.G₀.order d) m f).1 x •
-        P.G₀.generator d) := by
+    P.G₀.evalPowers (P.G₀.elemLenBound d) d (polyDivLinear (P.G₀.order d) m f).1
+        (qsdhPowers P d deg x) =
+      P.G₀.encode d (Polynomial.evalCoeffList x
+        ((polyDivLinear (P.G₀.order d) m f).1.map Nat.cast) • P.G₀.generator d) := by
   have hpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
   have hdiv_len : (polyDivLinear (P.G₀.order d) m f).1.length ≤ deg + 1 :=
     (polyDivLinear_quot_length_le hpos f).trans hf_len
-  exact polyEvalG₀_powers P.G₀ (P.G₀.elemLenBound d) d
-    (P.G₀.length_encode_le_elemLenBound d) (qsdhPowers P d deg x) x
-    (P.G₀.generator d) (polyDivLinear (P.G₀.order d) m f).1
-    (fun i hi => getD_qsdhPowers P d deg x (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hi hdiv_len)))
+  exact P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+    (polyDivLinear (P.G₀.order d) m f).1 (qsdhPowers P d deg x) x (P.G₀.generator d)
+    (by simpa using hdiv_len) fun i hi => getElem_qsdhPowers P d deg x _
 
 private theorem qsdhSimSignatures_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (x : ZMod (P.G₀.order d)) (msgs : List ℕ) (hle : msgs.length ≤ deg)
     (hnone : ∀ m ∈ msgs, x + (m : ZMod (P.G₀.order d)) ≠ 0)
     (β α : (ZMod (P.G₀.order d))ˣ)
-    (hf_eval : polyEvalZMod (P.G₀.order d)
-      (polyProd (P.G₀.order d) (β : ZMod (P.G₀.order d)).val msgs) x = (α : ZMod (P.G₀.order d))) :
+    (hf_eval : Polynomial.evalCoeffList x
+      ((polyProd (P.G₀.order d) (β : ZMod (P.G₀.order d)).val msgs).map Nat.cast) =
+      (α : ZMod (P.G₀.order d))) :
     let q := P.G₀.order d
     let powers := qsdhPowers P d deg x
     let f := polyProd q (β : ZMod q).val msgs
@@ -770,12 +673,12 @@ private theorem qsdhSimSignatures_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
   let q := P.G₀.order d
   have hpos : 0 < q := (P.G₀.prime_order d).pos
   let f := polyProd q (β : ZMod q).val msgs
-  have hf_len : f.length ≤ deg + 1 := (polyProd_length_le hpos msgs).trans (Nat.succ_le_succ hle)
+  have hf_len : f.length ≤ deg + 1 := (polyProd_length_le q _ msgs).trans (Nat.succ_le_succ hle)
   refine List.map_congr_left fun m hm => ?_
   have hrem0 : (polyDivLinear q m f).2 = 0 := by
-    have hev := polyEvalZMod_polyDivLinear (m := m) hpos f (-(m : ZMod q))
-    have hfz : polyEvalZMod q f (-(m : ZMod q)) = 0 := by
-      rw [polyEvalZMod_polyProd hpos]
+    have hev := evalCoeffList_polyDivLinear (m := m) hpos f (-(m : ZMod q))
+    have hfz : Polynomial.evalCoeffList (-(m : ZMod q)) (f.map Nat.cast) = 0 := by
+      rw [evalCoeffList_polyProd hpos]
       have hmem0 : (0 : ZMod q) ∈ List.map (fun m' : ℕ => -(m : ZMod q) + (m' : ZMod q)) msgs := by
         rw [List.mem_map]
         exact ⟨m, hm, neg_add_cancel _⟩
@@ -783,20 +686,21 @@ private theorem qsdhSimSignatures_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
     rw [hfz, neg_add_cancel, zero_mul, zero_add] at hev
     have hlt := polyDivLinear_rem_lt (m := m) hpos f
     rw [← ZMod.val_natCast_of_lt hlt, ← hev, ZMod.val_zero]
-  have hq_eval : polyEvalZMod q (polyDivLinear q m f).1 x =
+  have hq_eval : Polynomial.evalCoeffList x ((polyDivLinear q m f).1.map Nat.cast) =
       (x + (m : ZMod q))⁻¹ * (α : ZMod q) := by
-    have hev := polyEvalZMod_polyDivLinear (m := m) hpos f x
+    have hev := evalCoeffList_polyDivLinear (m := m) hpos f x
     rw [hf_eval, hrem0, Nat.cast_zero, add_zero] at hev
     have hmul := congrArg ((x + (m : ZMod q))⁻¹ * ·) hev
     simpa only [← mul_assoc, inv_mul_cancel₀ (hnone m hm), one_mul] using hmul.symm
-  rw [polyEvalG₀_polyDivLinear_powers P d deg x f m hf_len, hq_eval]
+  rw [evalPowers_polyDivLinear_powers P d deg x f m hf_len, hq_eval]
   simp only [weakSignVal, smul_smul]
 
 private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (x : ZMod (P.G₀.order d)) (msgs : List ℕ) (hle : msgs.length ≤ deg)
     (β α : (ZMod (P.G₀.order d))ˣ)
-    (hf_eval : polyEvalZMod (P.G₀.order d)
-      (polyProd (P.G₀.order d) (β : ZMod (P.G₀.order d)).val msgs) x = (α : ZMod (P.G₀.order d)))
+    (hf_eval : Polynomial.evalCoeffList x
+      ((polyProd (P.G₀.order d) (β : ZMod (P.G₀.order d)).val msgs).map Nat.cast) =
+      (α : ZMod (P.G₀.order d)))
     (mStar : ℕ) (σWord : List Bool)
     (hfresh : ∀ m ∈ msgs, (m : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d)))
     (hver : weakVerifyWord P
@@ -812,11 +716,11 @@ private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.
   have hq : q.Prime := P.G₀.prime_order d
   have hpos : 0 < q := hq.pos
   let f := polyProd q (β : ZMod q).val msgs
-  have hf_len : f.length ≤ deg + 1 := (polyProd_length_le hpos msgs).trans (Nat.succ_le_succ hle)
+  have hf_len : f.length ≤ deg + 1 := (polyProd_length_le q _ msgs).trans (Nat.succ_le_succ hle)
   obtain ⟨hxne, hσ⟩ := eq_encode_inv_of_weakVerifyWord P d α x mStar σWord hver
   refine ⟨hxne, ?_⟩
   dsimp only [qsdhFinish]
-  have hqstar := polyEvalG₀_polyDivLinear_powers P.toPairingGroupFamily d deg x f mStar hf_len
+  have hqstar := evalPowers_polyDivLinear_powers P.toPairingGroupFamily d deg x f mStar hf_len
   have hβval : (((β : ZMod q).val : ℕ) : ZMod q) ≠ 0 := by
     rw [ZMod.natCast_zmod_val]
     exact β.ne_zero
@@ -827,9 +731,8 @@ private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.
   have hinv : (BinaryGcd.modInv (polyDivLinear q mStar f).2 q : ZMod q) =
       (((polyDivLinear q mStar f).2 : ZMod q))⁻¹ := by
     rw [BinaryGcd.modInv_eq_zmod_inv_val hpos hrem_spec.2.2, ZMod.natCast_zmod_val]
-  have hneg1 : ((q - 1 : ℕ) : ZMod q) = -1 := by
-    rw [Nat.cast_sub hpos, ZMod.natCast_self, zero_sub, Nat.cast_one]
-  have hev := polyEvalZMod_polyDivLinear (m := mStar) hpos f x
+  have hneg1 : ((q - 1 : ℕ) : ZMod q) = -1 := ZMod.natCast_self_sub_one q
+  have hev := evalCoeffList_polyDivLinear (m := mStar) hpos f x
   rw [hf_eval] at hev
   have hrem0 : ((polyDivLinear q mStar f).2 : ZMod q) ≠ 0 := by
     intro hz
@@ -838,7 +741,7 @@ private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.
     exact absurd hval (Nat.ne_of_gt hrem_spec.1)
   have hcalc : ((polyDivLinear q mStar f).2 : ZMod q)⁻¹ *
       ((x + (mStar : ZMod q))⁻¹ * (α : ZMod q) +
-        (-1) * polyEvalZMod q (polyDivLinear q mStar f).1 x) =
+        (-1) * Polynomial.evalCoeffList x ((polyDivLinear q mStar f).1.map Nat.cast)) =
       (x + (mStar : ZMod q))⁻¹ := by
     rw [hev]
     field_simp [hxne, hrem0]
@@ -872,41 +775,27 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
   let powers := qsdhPowers P.toPairingGroupFamily d (deg n) x
   let cap := P.G₀.elemLenBound d
   let f := polyProd q (β : ZMod q).val msgs
-  have hf_len : f.length ≤ deg n + 1 := (polyProd_length_le hpos msgs).trans (Nat.succ_le_succ hle)
-  have hf_eval : polyEvalZMod q f x = (α : ZMod q) := by
+  have hf_len : f.length ≤ deg n + 1 := (polyProd_length_le q _ msgs).trans (Nat.succ_le_succ hle)
+  have hf_eval : Polynomial.evalCoeffList x (f.map Nat.cast) = (α : ZMod q) := by
     dsimp [f, α, prodUnit, prodVal]
-    rw [polyEvalZMod_polyProd hpos, ZMod.natCast_zmod_val]
-  have hg₀_eq : polyEvalG₀ P.G₀ cap d powers f =
+    rw [evalCoeffList_polyProd hpos, ZMod.natCast_zmod_val]
+  have hg₀_eq : P.G₀.evalPowers cap d f powers =
       P.G₀.encode d ((α : ZMod q) • P.G₀.generator d) := by
-    rw [polyEvalG₀_powers P.G₀ cap d (P.G₀.length_encode_le_elemLenBound d) powers x
-      (P.G₀.generator d) f (fun i hi => getD_qsdhPowers _ _ _ _ (by omega)), hf_eval]
+    rw [P.G₀.evalPowers_eq_encode cap d (P.G₀.length_encode_le_elemLenBound d) f powers x
+      (P.G₀.generator d) (by simpa [powers] using hf_len) fun i _ => getElem_qsdhPowers _ _ _ _ _,
+      hf_eval]
   have hsigs_eq :=
     qsdhSimSignatures_eq P.toPairingGroupFamily d (deg n) x msgs hle hnone β α hf_eval
   dsimp only [weakCmaIdealInner]
   rw [hg₀_eq, hsigs_eq]
   refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun ⟨mStar, σWord⟩ _ => ?_
-  have heqv : (Equiv.mulRight prodUnit) β = α := rfl
-  let res := qsdhFinish P.toPairingGroupFamily cap d powers f mStar σWord
-  by_cases hwin : (∀ m ∈ msgs, (m : ZMod q) ≠ (mStar : ZMod q)) ∧
-      weakVerifyWord P ⟨d, P.G₀.encode d ((α : ZMod q) • P.G₀.generator d),
-        P.G₁.encode d (x • P.G₁.generator d)⟩ mStar σWord = true
-  · have hqsdh := qsdhFinish_win_eq P d (deg n) x msgs hle β α hf_eval mStar σWord hwin.1 hwin.2
-    have hL : true = decide ((∀ m ∈ msgs, (m : ZMod q) ≠ (mStar : ZMod q)) ∧
-        weakVerifyWord P ⟨d, P.G₀.encode d ((α : ZMod q) • P.G₀.generator d),
-          P.G₁.encode d (x • P.G₁.generator d)⟩ mStar σWord = true) :=
-      (decide_eq_true hwin).symm
-    have hR : true = decide (x + (res.1 : ZMod q) ≠ 0 ∧
-        res.2 = P.G₀.encode d ((x + (res.1 : ZMod q))⁻¹ • P.G₀.generator d)) :=
-      (decide_eq_true ⟨hqsdh.1, hqsdh.2⟩).symm
-    have hpure : ∀ b : Bool, (pure b : PMF Bool) = PMF.pure b := fun _ => rfl
-    rw [heqv, hpure, PMF.pure_apply, PMF.pure_apply, ← hL, ← hR]
-  · have hL : decide ((∀ m ∈ msgs, (m : ZMod q) ≠ (mStar : ZMod q)) ∧
-        weakVerifyWord P ⟨d, P.G₀.encode d ((α : ZMod q) • P.G₀.generator d),
-          P.G₁.encode d (x • P.G₁.generator d)⟩ mStar σWord = true) = false :=
-      decide_eq_false hwin
-    rw [heqv, PMF.pure_apply, hL]
-    simp only [Bool.true_eq_false, ↓reduceIte]
-    exact zero_le
+  simp only [PMF.pure_apply, @eq_comm Bool true, decide_eq_true_eq]
+  split_ifs with hwin hqsdh
+  · exact le_rfl
+  · exact absurd (qsdhFinish_win_eq P d (deg n) x msgs hle β α hf_eval mStar σWord
+      hwin.1 (by simpa [α] using hwin.2)) hqsdh
+  · exact zero_le
+  · exact le_rfl
 
 private theorem succProbability_weakCmaIdealGame_le_qsdhIdealGame
     (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
@@ -971,7 +860,7 @@ private theorem advantage_qsdhIdealInner_le (P : PairingGroupFamily) (deg : ℕ 
             let q := P.G₀.order d
             let cap := P.G₀.elemLenBound d
             let f := polyProd q β msgs
-            let g₀Word := polyEvalG₀ P.G₀ cap d inp.powers f
+            let g₀Word := P.G₀.evalPowers cap d f inp.powers
             let sigs := qsdhSimSignatures P cap d inp.powers f msgs
             let pkSim : PublicKey P := ⟨d, g₀Word, inp.uWord⟩
             let (mStar, σWord) ← A.forge n pkSim sigs st
@@ -988,12 +877,12 @@ private theorem advantage_qsdhIdealInner_le (P : PairingGroupFamily) (deg : ℕ 
     | none =>
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
       rw [Game.advantage_comm]
-      let kβ : (ZMod (P.G₀.order d))ˣ → Game := fun β =>
+      let kβ : ZMod (P.G₀.order d) → Game := fun β =>
         let q := P.G₀.order d
         let cap := P.G₀.elemLenBound d
         let powers := qsdhPowers P d (deg n) x
-        let f := polyProd q (β : ZMod q).val msgs
-        let g₀Word := polyEvalG₀ P.G₀ cap d powers f
+        let f := polyProd q β.val msgs
+        let g₀Word := P.G₀.evalPowers cap d f powers
         let sigs := qsdhSimSignatures P cap d powers f msgs
         let pkSim : PublicKey P := ⟨d, g₀Word, P.G₁.encode d (x • P.G₁.generator d)⟩
         (ProbComp.eval (A.forge n pkSim sigs st)).bind fun ⟨mStar, σWord⟩ =>
@@ -1004,10 +893,7 @@ private theorem advantage_qsdhIdealInner_le (P : PairingGroupFamily) (deg : ℕ 
       refine congrArg (fun g => Game.advantage g _) ?_
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun β hβ => ?_
       have hr := P.G₀.mem_support_sampleNonzeroExp n d hβ
-      have hne : (β : ZMod (P.G₀.order d)) ≠ 0 :=
-        P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hβ
-      rw [dite_eq_right fun h => absurd h hne]
-      simp only [kβ, Units.val_mk0, ZMod.val_natCast_of_lt hr.2]
+      simp only [kβ, ZMod.val_natCast_of_lt hr.2]
 
 private theorem advantage_qsdhIdealGame_qsdhGame_le (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P) (n : ℕ) :

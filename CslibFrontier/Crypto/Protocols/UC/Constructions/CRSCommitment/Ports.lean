@@ -341,9 +341,9 @@ theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
 
 /-- Word-level scalar multiplication of an encoded group element stays within `elemLenBound`. -/
 theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : ℕ)
-    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ elemLenBound F desc := by
+    (x : F.Carrier desc) : (F.smul (desc, a, F.encode desc x)).length ≤ F.elemLenBound desc := by
   rw [F.smul_encode]
-  exact length_encode_le_elemLenBound F desc _
+  exact F.length_encode_le_elemLenBound desc _
 
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
 

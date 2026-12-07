@@ -25,7 +25,7 @@ entry/exit sanitizer `sanitizeJucCRSSimState`, and ideal-execution step helpers 
   and extracted bits (`0 ∈ C`).
 * Every activation sanitizes the state on entry and exit (`sanitizeJucCRSSimState`) by reducing all
   exponents modulo `F.order desc` and clamping all stored words and per-session commitments to
-  `elemLenBound F desc`.
+  `F.elemLenBound desc`.
 
 ## Model boundary
 
@@ -172,7 +172,7 @@ for per-session lazy equivocation randomness (`0 ∉ C`). -/
                wDelta := [] }
   handle qIn stRaw :=
     let q := F.order desc
-    let B := elemLenBound F desc
+    let B := F.elemLenBound desc
     let wg := F.encode desc (F.generator desc)
     let st := sanitizeJucCRSSimState B q stRaw
     let crs : CRSTriple := { h := st.wh, u := st.wu, v := st.wv }

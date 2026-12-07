@@ -5041,6 +5041,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 public import CslibFrontier.Logics.Propositional.CNF.TruthTable
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.InformationTransfer
+public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.DataStructure.BPlusTree.Rank
 public import CslibFrontier.GameTheory.Strategic.Universality.Binary
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationWord

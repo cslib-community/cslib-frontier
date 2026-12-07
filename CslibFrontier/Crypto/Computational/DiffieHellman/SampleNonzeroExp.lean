@@ -172,31 +172,15 @@ theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
   rw [hmap, hunif]
   exact hbase.map _
 
-/-- Replacing `sampleNonzeroExp n d` (mapped into `(ZMod (F.order d))ˣ` off `0`) by a uniform
-unit in `(ZMod (F.order d))ˣ` changes `Game.advantage` by at most `1 / 2 ^ n`. -/
+/-- Replacing `sampleNonzeroExp n d` (cast to `ZMod (F.order d)`) by a uniform unit in
+`(ZMod (F.order d))ˣ` changes `Game.advantage` by at most `1 / 2 ^ n`. -/
 theorem advantage_bind_sampleNonzeroExp_units_le (n : ℕ) (d : F.Desc)
-    (k : (ZMod (F.order d))ˣ → Game) :
+    (k : ZMod (F.order d) → Game) :
     Game.advantage
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
-        if hr : (r : ZMod (F.order d)) = 0 then PMF.pure false else k (Units.mk0 _ hr))
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind k) ≤
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r => k (r : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun u => k (u : ZMod (F.order d))) ≤
       1 / 2 ^ n := by
-  let k' : ZMod (F.order d) → Game :=
-    fun z => if hz : z = 0 then PMF.pure false else k (Units.mk0 z hz)
-  have h0 :
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
-        if hr : (r : ZMod (F.order d)) = 0 then PMF.pure false else k (Units.mk0 _ hr)) =
-        ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind
-          k' := by
-    rw [PMF.bind_map]
-    rfl
-  have h1 : (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind k =
-      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val).bind k' := by
-    rw [PMF.bind_map]
-    congr 1
-    funext u
-    simp [k', u.ne_zero]
-  rw [h0, h1]
-  exact Game.advantage_bind_le_of_closeTo (F.closeTo_sampleNonzeroExp_units n d) k'
+  simpa only [PMF.bind_map, Function.comp_def] using
+    Game.advantage_bind_le_of_closeTo (F.closeTo_sampleNonzeroExp_units n d) k
 
 end Cslib.Crypto.PrimeOrderGroupFamily

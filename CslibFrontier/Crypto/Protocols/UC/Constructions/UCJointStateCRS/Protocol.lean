@@ -340,7 +340,7 @@ private theorem fixedCRS_step_party (F : PrimeOrderGroupFamily) (d : ℕ → F.D
 
 private theorem fixedCRS_step_channel (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (m κ : ℕ)
     (C : Finset (Fin 2)) (crs₀ : CRSTriple)
-    (hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀)
+    (hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀)
     (nq : JucCRSNetQ m) (st : JucCRSState m)
     (hinv : jucFixedCRSInv F (d κ) crs₀ (st, crs₀)) :
     let MReal := corruptRouter C (jucCRSProtocol F d m κ C)
@@ -378,7 +378,7 @@ theorem eval_exec_jucCRSProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroupFam
   let crs₀ := crsOfExponents F (d κ) x s t
   rw [SSP.eval_run_eq_runWith_of_pure_init (jucFixedCRSMachine F (d κ) m crs₀ κ C)
     (JucCRSState.empty m) (ProbComp.eval_pure _)]
-  have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
+  have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
   let f₁ := fun q st => Machine.closeEval ((MReal.handle q).run st)
   let f₂ := fun q st =>
     Machine.closeEval (((jucFixedCRSMachine F (d κ) m crs₀ κ C).handle q).run st)
@@ -510,7 +510,7 @@ private theorem runWith_honestCommitSessions_cons (F : PrimeOrderGroupFamily) (d
             { committer := .committed c { bit := bits j, rand := r' }
               receiver := .committed c }) := by
   intro crs₀ f
-  have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
+  have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
   have hstep0 :
       f (.inl (0, ⟨j, .commit (bits j)⟩)) st =
         (F.sampleExp κ (d κ)).eval.bind fun r =>
@@ -531,7 +531,7 @@ private theorem runWith_honestCommitSessions_cons (F : PrimeOrderGroupFamily) (d
   let c := dualModeCommit F (d κ) crs₀ (bits j) r'
   let st₀ := Function.update st j
     { committer := .committed c { bit := bits j, rand := r' }, receiver := .waiting }
-  have hlen : c.c₁.length ≤ elemLenBound F (d κ) ∧ c.c₂.length ≤ elemLenBound F (d κ) :=
+  have hlen : c.c₁.length ≤ F.elemLenBound (d κ) ∧ c.c₂.length ≤ F.elemLenBound (d κ) :=
     length_dualModeCommit_le F (d κ) x s t (bits j) r'
   have hstep1 :
       f (.inr (.inr (.inl ⟨j, .readCommit⟩))) st₀ =
@@ -596,7 +596,7 @@ private theorem runWith_honestOpenSessions_eq (F : PrimeOrderGroupFamily) (d : �
       (∀ j ∈ js, committedSlotOK F (d κ) crs₀ (bits j) (st j)) →
       (ProbOracleComp.runWith f (honestOpenSessions bits js) st).map Prod.fst = PMF.pure true := by
   intro crs₀ f js
-  have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
+  have hclamp : clampCRS (F.elemLenBound (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   induction js with
   | nil =>
