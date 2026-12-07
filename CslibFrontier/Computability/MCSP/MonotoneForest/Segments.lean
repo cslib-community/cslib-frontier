@@ -202,7 +202,7 @@ private theorem card_repeatStates_le_shared (p : Program signature n g) (root : 
   have hRep : 2 * (repeatStates p root).card ≤ ∑ key ∈ repeatStates p root, count key := by
     calc
       2 * (repeatStates p root).card = ∑ _key ∈ repeatStates p root, 2 := by
-        simp [Finset.sum_const, smul_eq_mul, mul_comm]
+        simp [Finset.sum_const, mul_comm]
       _ ≤ _ := Finset.sum_le_sum hTwo
   have hAllCard : (repeatStates p root).card + (allArgs p root \ repeatStates p root).card =
       (allArgs p root).card := by

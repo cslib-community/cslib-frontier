@@ -331,7 +331,6 @@ theorem apply_effect_mul_effect_eq_zero (Y : MagicSquareSolution 𝒜) (φ : Alg
   · rw [X.rowMeasurement_effect_eq_zero ha, zero_mul, map_zero]
 
 variable [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜]
 
 /-- **Operator solutions win the magic square with certainty**: if Alice measures the rows of an
 operator solution `X` and Bob the columns of an operator solution `Y`, with Alice's observables

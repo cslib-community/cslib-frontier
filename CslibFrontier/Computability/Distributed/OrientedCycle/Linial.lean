@@ -117,7 +117,7 @@ theorem LocalRule.le_iterate_of_isProperColoring {O : Type*} [Fintype O] {n t : 
       obtain ⟨m, hm⟩ : ∃ m : ℕ, j + t = m := ⟨(j + t).toNat, by omega⟩
       have hm2 : m ≤ 2 * t := by omega
       have hcl : (Fin.clamp (j + t).toNat (2 * t) : ℕ) = m := by
-        simp only [Fin.coe_clamp, hm, Int.toNat_natCast]; omega
+        simp only [Fin.val_clamp, hm, Int.toNat_natCast]; omega
       have hmz : (j : ZMod n) + (t : ZMod n) = (m : ZMod n) := by
         simpa using congrArg (Int.cast : ℤ → ZMod n) hm
       constructor
@@ -165,7 +165,7 @@ theorem Algorithm.ColorsCycle.logStar_le {S : Type*} {A : Algorithm ℕ S ℕ} {
     obtain ⟨hp, hlt⟩ := hA x hx hxn
     simp only [B, Algorithm.mapOutput_run] at h
     have h' := congrArg Fin.val h
-    simp only [Fin.coe_clamp, Nat.min_eq_left (Nat.le_of_lt_succ (hlt _))] at h'
+    simp only [Fin.val_clamp, Nat.min_eq_left (Nat.le_of_lt_succ (hlt _))] at h'
     exact hp v h'
   rw [Fintype.card_fin] at hB
   exact Nat.logStar_le_iff.2 (hB.trans (Nat.iterate_two_pow_le_twoTower _ _))

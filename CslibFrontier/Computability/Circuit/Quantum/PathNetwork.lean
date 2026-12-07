@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Data.List.Flatten
 
 /-!
 # The acceptance gap of a circuit as a tensor contraction

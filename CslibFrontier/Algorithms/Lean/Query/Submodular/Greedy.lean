@@ -163,7 +163,7 @@ theorem countQueries_submodularGreedyQuery_eq
     (submodularGreedyQuery xs k).countQueries oracle =
       ∑ t ∈ Finset.range k, (xs.toFinset.card - t) := by
   simpa [submodularGreedyQuery, submodularGreedyM, List.length_eraseDups] using
-    countQueries_submodularGreedyLoopM_eq oracle (List.nodup_eraseDups xs) k
+    countQueries_submodularGreedyLoopM_eq oracle (List.nodup_eraseDups (l := xs)) k
       (Finset.empty_subset xs.eraseDups.toFinset)
 
 @[simp] theorem countQueries_submodularGreedyQuery_zero
