@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashReduction
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 
 /-!
 # Concrete Game-Based Bounds for Pseudoentropy Extraction and Prediction
@@ -114,26 +116,13 @@ theorem indistinguishableWithin_extractLabels {Resource : Type*}
           Real.sqrt ((2 ^ outputBits n : ℝ) *
             (2 * (2 : ℝ) ^ (-(count n * δ n - slack n)))) / 2)) := by
   intro n _ test _
-  apply NNReal.coe_le_coe.mp
-  have hadv : (Game.advantage
-      (extractLabelsRealGame source count outputBits seed hash test n)
-      (extractLabelsIdealGame source count outputBits seed test n) : ℝ) =
-      dist (extractLabelsRealGame source count outputBits seed hash test n)
-        (extractLabelsIdealGame source count outputBits seed test n) := by
-    have hfalse (p : Game) : (p false).toReal = 1 - (p true).toReal := by
-      rw [← sum_toReal p, Fintype.sum_bool, add_sub_cancel_left]
-    rw [Game.coe_advantage, dist_eq, Fintype.sum_bool]
-    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-    rw [hfalse, hfalse, sub_sub_sub_cancel_left, abs_sub_comm _ ((extractLabelsRealGame source
-      count outputBits seed hash test n true).toReal), add_self_div_two]
-  rw [hadv]
   have h := extractLabels_dist_bind_le (source n) (count n) (infoBits n) (hmass n)
     (seed n) (hash n) (hhash n) (hentropy n) (hslack n) (test n)
   have hcard : (Fintype.card (BitString (outputBits n)) : ℝ) = (2 : ℝ) ^ outputBits n := by
     simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat]
   rw [hcard] at h
-  exact h.trans (Real.le_coe_toNNReal _)
+  exact Game.closeTo_iff_advantage_le.mp (closeTo_of_dist_le (h.trans (Real.le_coe_toNNReal _)))
 
 /-- Deterministic-label distinguisher checking whether the extracted digest equals
 `hash n key (List.replicate (count n) (labelFn n))`. -/
