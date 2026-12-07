@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
-public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
+import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
 import Mathlib.Algebra.CharP.Two
 import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Tactic.Ring

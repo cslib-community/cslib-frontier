@@ -125,15 +125,6 @@ private theorem computableInPolyTime_johnsonRound :
     ite (binary_le' (hweight true) (hweight false))
       ((hrestrict true).prod (cons' (snd _ _) hp.snd'.snd')) ((hrestrict false).prod hp.snd'.snd')
 
-/-- Johnson's algorithm as a fold whose step reads the input formula. -/
-private theorem johnson_eq_foldl (φ : CNF V) :
-    johnson φ = (φ.distinctVars.foldl (fun s v =>
-      if (s.1.restrict v true).johnsonWeight φ.vars.length ≤
-          (s.1.restrict v false).johnsonWeight φ.vars.length then
-        (s.1.restrict v true, v :: s.2) else (s.1.restrict v false, s.2))
-      (φ.eraseDupLits, [])).2 :=
-  rfl
-
 /-- **Johnson's algorithm is polynomial-time**, for any encoding of the variables. -/
 theorem computableInPolyTime_johnson :
     ComputableInPolyTime (johnson (V := V))
