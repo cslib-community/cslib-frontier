@@ -7635,6 +7635,7 @@ public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Propagate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StackLoop
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaCoreProg
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 public import CslibFrontier.DataStructure.Dictionary.SuccinctBucket

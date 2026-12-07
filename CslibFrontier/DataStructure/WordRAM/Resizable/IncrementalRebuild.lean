@@ -335,7 +335,8 @@ structure PagePairState where
   /-- Active incremental page promotion/demotion job. -/
   job : PageJob
 
-private def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
+/-- Update a curried two-argument function `f` at `(i, j)` to `v`. -/
+@[expose] def set2 {ι₁ ι₂ α : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
     (f : ι₁ → ι₂ → α) (i : ι₁) (j : ι₂) (v : α) : ι₁ → ι₂ → α :=
   Function.update f i (Function.update (f i) j v)
 
@@ -990,7 +991,9 @@ theorem WellBalanced.tailCount_pos_of_virtLen {st : PagePairState} (hw : st.Well
     rw [hq0, Nat.zero_mul, Nat.zero_add] at hv
     exact hv
 
-private def swapTailSlotsState (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState :=
+/-- Update `tailRes`, `tailOwnerSide`, and `tailOwnerRing` to swap physical tail slots `p₁`
+and `p₂`. -/
+@[expose] def swapTailSlotsState (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState :=
   let M := 8 * st.pageSize
   let r₁ := p₁ % M
   let r₂ := p₂ % M
@@ -1005,10 +1008,12 @@ private def swapTailSlotsState (st : PagePairState) (p₁ p₂ : ℕ) : PagePair
 
 /-- Swap physical tail slots `p₁` and `p₂` in the tail directory (emitting `[]` if `p₁ = p₂`,
 otherwise `[⟨p₁, p₂⟩]`). -/
-def swapTailSlots (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState × List PhysSwap :=
+@[expose] def swapTailSlots (st : PagePairState) (p₁ p₂ : ℕ) : PagePairState × List PhysSwap :=
   if p₁ = p₂ then (st, []) else (st.swapTailSlotsState p₁ p₂, [⟨p₁, p₂⟩])
 
-private def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
+/-- Choose a promotion or demotion `PageJob` for side `s` when its tail count crosses a
+hysteresis threshold, or `none` otherwise. -/
+@[expose] def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
   if 11 * st.pageSize ≤ 4 * st.tailCount s then
     some (.promote s 0)
   else if 0 < st.fullPages s ∧ 4 * st.tailCount s ≤ 5 * st.pageSize then
@@ -1021,7 +1026,7 @@ private def startSideJob (st : PagePairState) (s : Bool) : Option PageJob :=
 
 /-- Launch a background promotion or demotion job if `st.job = .idle` and either side has crossed
 its hysteresis threshold (`4 * r ≥ 11 * B` or `0 < q ∧ 4 * r ≤ 5 * B`). -/
-def maybeStartJob (st : PagePairState) : PagePairState :=
+@[expose] def maybeStartJob (st : PagePairState) : PagePairState :=
   match st.job with
   | .idle =>
     match st.startSideJob false with
