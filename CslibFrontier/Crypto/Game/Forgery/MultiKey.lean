@@ -84,9 +84,9 @@ theorem eval_multiKeyVqForgeExperiment_one {K M Tag : Type} [Inhabited Tag] [Dec
     (multiKeyVqForgeExperiment keyGen sign verify (vqForgerAtKey (0 : Fin 1) A)).eval =
       (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign)
         (fun () => verify) (fun () => A)).eval := by
-  simp only [multiKeyVqForgeExperiment, vqForgeExperiment, ProbComp.eval_bind, ProbComp.eval_map,
-    PMF.bind_map, PMF.bind_bind, Function.comp_apply, OracleComp.replicateFin_succ,
-    OracleComp.replicateFin_zero,
+  simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, ProbComp.eval_bind,
+    ProbComp.eval_map, PMF.bind_map, PMF.bind_bind, Function.comp_apply,
+    OracleComp.replicateFin_succ, OracleComp.replicateFin_zero,
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.eval_runState,
     vqForgerAtKey, ProbOracleComp.runWith_simulate]
   refine congrArg (PMF.bind keyGen.eval) (funext fun k => ?_)
@@ -106,11 +106,11 @@ theorem eval_multiKeyVqForgeExperiment_one {K M Tag : Type} [Inhabited Tag] [Dec
         p.bind fun x => PMF.pure x.2.won) h).symm
   cases q with
   | inl m =>
-    simp [ProbOracleComp.runWith_query, vqOracle, Signer.ofSign, tagLog, ProbComp.eval_map,
-      PMF.map_comp, Function.comp_def, List.map_append]
+    simp [ProbOracleComp.runWith_query, vqOracle, vqOracleWithFreshness, Signer.ofSign, tagLog,
+      ProbComp.eval_map, PMF.map_comp, Function.comp_def, List.map_append]
   | inr p =>
     rcases p with ⟨m, tag⟩
-    simp [ProbOracleComp.runWith_query, vqOracle, tagLog, freshPair]
+    simp [ProbOracleComp.runWith_query, vqOracle, vqOracleWithFreshness, tagLog, freshPair]
 
 private structure FirstWinState (count : ℕ) (M Tag : Type) where
   log : List ((Fin count × M) × Tag)
@@ -150,8 +150,9 @@ theorem eval_multiKeyVqFirstWinExperiment_isSome {K M Tag : Type} [Inhabited Tag
     (verify : K → M → Tag → Bool) (A : ProbOracleComp (forgeVqSpec (Fin count × M) Tag) Unit) :
     (multiKeyVqFirstWinExperiment keyGen sign verify A).eval.map Option.isSome =
       (multiKeyVqForgeExperiment keyGen sign verify A).eval := by
-  simp only [multiKeyVqFirstWinExperiment, multiKeyVqForgeExperiment, vqForgeExperiment,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbOracleComp.eval_runState,
+  simp only [multiKeyVqFirstWinExperiment, multiKeyVqForgeExperiment,
+    vqForgeExperimentWithFreshness, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+    ProbOracleComp.eval_runState,
     PMF.map_bind, PMF.pure_map, PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind (ProbComp.eval (OracleComp.replicateFin count keyGen)))
     (funext fun keys => ?_)
@@ -164,13 +165,13 @@ theorem eval_multiKeyVqFirstWinExperiment_isSome {K M Tag : Type} [Inhabited Tag
       using congrArg (fun p => p.bind fun x => PMF.pure x.2.won) h
   cases q with
   | inl m =>
-    simp [firstWinVqOracle, vqOracle, Signer.ofSign, FirstWinState.toVqState,
+    simp [firstWinVqOracle, vqOracle, vqOracleWithFreshness, Signer.ofSign, FirstWinState.toVqState,
       ProbComp.eval_map, PMF.map_comp, Function.comp_def]
   | inr p =>
     rcases p with ⟨⟨i, m⟩, tag⟩
     cases hVerify : verify (keys i) m tag <;> cases hFresh : freshPair (i, m) tag st.log <;>
-      simp [firstWinVqOracle, vqOracle, FirstWinState.toVqState, ProbComp.eval_pure,
-        hVerify, hFresh]
+      simp [firstWinVqOracle, vqOracle, vqOracleWithFreshness, FirstWinState.toVqState,
+        ProbComp.eval_pure, hVerify, hFresh]
 
 /-- The game-level guessing step of [BonehShoup2023], Exercise 6.3(b), printed pp. 246–247.
 The success probability is the number of keys times the probability that a uniform independent
