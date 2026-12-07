@@ -169,7 +169,8 @@ private theorem trace_diagonal_mul_conj_re (a b : ι → ℝ) (W : Matrix ι ι 
   rw [Complex.star_def, Complex.mul_conj, ← Complex.ofReal_mul, ← Complex.ofReal_mul,
     Complex.ofReal_re]
 
-private theorem eigenvalues_sum_of_density {A : Matrix ι ι ℂ} (h : IsDensityMatrix A) :
+/-- The eigenvalues of a density matrix sum to `1`. -/
+theorem eigenvalues_sum_of_density {A : Matrix ι ι ℂ} (h : IsDensityMatrix A) :
     ∑ i, h.posSemidef.isHermitian.eigenvalues i = 1 := by
   have ht := h.posSemidef.isHermitian.trace_eq_sum_eigenvalues
   rw [h.trace_eq_one] at ht

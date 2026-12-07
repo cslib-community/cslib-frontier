@@ -57,11 +57,6 @@ amortized-in-expectation probe inequality:
 
 ## Main results
 
-* `Cslib.CellProbe.Randomized.Scheme.runFrom_cons_fst`,
-  `Cslib.CellProbe.Randomized.Scheme.runFrom_append_fst`,
-  `Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom_cons`,
-  `Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom_append`:
-  structural decomposition of `Randomized.Scheme.runFrom` and `expectedProbesFrom`.
 * `Cslib.DataStructure.CellProbe.Randomized.StateTransitionImpl.seq_expected_amortized`:
   multi-operation coupled transcript and expected-amortized probe telescope over any demonically
   admissible sequence `D.ValidOpSeq s₀ ops`.
@@ -645,107 +640,6 @@ theorem padCells_singleState (h : cells ≤ cells') (C : StateTransitionImpl D P
 
 /-! ### Sequence-level expected-amortized probe bounds and transcript contracts -/
 
-/-- First-component `(transcript, postMem)` decomposition of `Randomized.Scheme.runFrom` on
-`o :: ops`. -/
-theorem _root_.Cslib.CellProbe.Randomized.Scheme.runFrom_cons_fst
-    {Op : Type v} {Result : Op → Type} {cells w : ℕ}
-    (Q : Cslib.CellProbe.Randomized.Scheme Op Result cells w)
-    (m : Mem cells w) (o : Op) (ops : List Op) :
-    (Q.runFrom m (o :: ops)).map Prod.fst =
-      (((Q.step o).run m).map Prod.fst).bind fun (a, m') =>
-        ((Q.runFrom m' ops).map Prod.fst).map fun (tr, m'') => (⟨o, a⟩ :: tr, m'') := by
-  rw [Cslib.CellProbe.Randomized.Scheme.runFrom_cons, PMF.map_bind, PMF.bind_map]
-  refine congrArg (PMF.bind ((Q.step o).run m)) (funext fun ((a, m'), _) => ?_)
-  simp only [Function.comp_def, PMF.map_comp]
-
-/-- First-component `(transcript, postMem)` decomposition of `Randomized.Scheme.runFrom` across
-`ops₁ ++ ops₂`. -/
-theorem _root_.Cslib.CellProbe.Randomized.Scheme.runFrom_append_fst
-    {Op : Type v} {Result : Op → Type} {cells w : ℕ}
-    (Q : Cslib.CellProbe.Randomized.Scheme Op Result cells w)
-    (m : Mem cells w) (ops₁ ops₂ : List Op) :
-    (Q.runFrom m (ops₁ ++ ops₂)).map Prod.fst =
-      ((Q.runFrom m ops₁).map Prod.fst).bind fun (tr₁, m₁) =>
-        ((Q.runFrom m₁ ops₂).map Prod.fst).map fun (tr₂, m₂) => (tr₁ ++ tr₂, m₂) := by
-  induction ops₁ generalizing m with
-  | nil =>
-    simp only [List.nil_append, Cslib.CellProbe.Randomized.Scheme.runFrom_nil, PMF.pure_map,
-      PMF.pure_bind]
-    exact (PMF.map_id _).symm
-  | cons o rest ih =>
-    simp only [List.cons_append, Q.runFrom_cons_fst, ih, PMF.bind_bind, PMF.map_bind]
-    refine congrArg (PMF.bind (((Q.step o).run m).map Prod.fst)) (funext fun (a, m') => ?_)
-    rw [PMF.bind_map ((Q.runFrom m' rest).map Prod.fst)]
-    refine congrArg (PMF.bind ((Q.runFrom m' rest).map Prod.fst)) (funext fun (tr₁, m₁) => ?_)
-    simp only [Function.comp_def, PMF.map_comp, List.cons_append]
-
-/-- Stepwise expected-probe recurrence for `Randomized.Scheme.expectedProbesFrom` on `o :: ops`. -/
-theorem _root_.Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom_cons
-    {Op : Type v} {Result : Op → Type} {cells w : ℕ}
-    (Q : Cslib.CellProbe.Randomized.Scheme Op Result cells w)
-    (m : Mem cells w) (o : Op) (ops : List Op) :
-    Q.expectedProbesFrom m (o :: ops) =
-      (Q.step o).expectedProbes m +
-        ∑' am : Result o × Mem cells w,
-          (((Q.step o).run m).map Prod.fst) am * Q.expectedProbesFrom am.2 ops := by
-  rw [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom,
-    Cslib.CellProbe.Randomized.Scheme.runFrom_cons,
-    PMF.tsum_bind_mul, PMF.tsum_map_mul]
-  have hterm : ∀ z : (Result o × Mem cells w) × ℕ,
-      ((Q.step o).run m) z *
-        (∑' z₂ : (List (Sigma Result) × Mem cells w) × ℕ,
-          ((Q.runFrom z.1.2 ops).map (fun ((tr, m''), p₂) =>
-            ((⟨o, z.1.1⟩ :: tr, m''), z.2 + p₂))) z₂ * (z₂.2 : ℝ≥0∞)) =
-      ((Q.step o).run m) z * (z.2 : ℝ≥0∞) +
-        ((Q.step o).run m) z * Q.expectedProbesFrom z.1.2 ops := fun ⟨⟨_, m'⟩, _⟩ => by
-    simp only [PMF.tsum_map_mul, Nat.cast_add, mul_add, tsum_add, ENNReal.tsum_mul_right,
-      (Q.runFrom m' ops).tsum_coe, one_mul,
-      Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom]
-  simp only [hterm, tsum_add]
-  rfl
-
-/-- Append decomposition for `Randomized.Scheme.expectedProbesFrom` across `ops₁ ++ ops₂`. -/
-theorem _root_.Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom_append
-    {Op : Type v} {Result : Op → Type} {cells w : ℕ}
-    (Q : Cslib.CellProbe.Randomized.Scheme Op Result cells w)
-    (m : Mem cells w) (ops₁ ops₂ : List Op) :
-    Q.expectedProbesFrom m (ops₁ ++ ops₂) =
-      Q.expectedProbesFrom m ops₁ +
-        ∑' tm : List (Sigma Result) × Mem cells w,
-          ((Q.runFrom m ops₁).map Prod.fst) tm * Q.expectedProbesFrom tm.2 ops₂ := by
-  induction ops₁ generalizing m with
-  | nil =>
-    simp [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom,
-      Cslib.CellProbe.Randomized.Scheme.runFrom]
-  | cons o rest ih =>
-    have hpull :
-        (∑' am : Result o × Mem cells w,
-          (((Q.step o).run m).map Prod.fst) am * Q.expectedProbesFrom am.2 (rest ++ ops₂)) =
-        (∑' am : Result o × Mem cells w,
-          (((Q.step o).run m).map Prod.fst) am * Q.expectedProbesFrom am.2 rest) +
-        ∑' tm : List (Sigma Result) × Mem cells w,
-          ((Q.runFrom m (o :: rest)).map Prod.fst) tm * Q.expectedProbesFrom tm.2 ops₂ := by
-      rw [Q.runFrom_cons_fst, PMF.tsum_bind_mul]
-      simp only [ih, mul_add, tsum_add, PMF.tsum_map_mul]
-    rw [List.cons_append, Q.expectedProbesFrom_cons m o (rest ++ ops₂),
-      Q.expectedProbesFrom_cons m o rest, hpull, ← add_assoc]
-
-private theorem expectedSeqProbes_snoc {Op : Type v} {Result : Op → Type} {cells w : ℕ}
-    (Q : Cslib.CellProbe.Randomized.Scheme Op Result cells w)
-    (ops : List Op) (o : Op) :
-    Q.expectedSeqProbes (ops ++ [o]) =
-      Q.expectedSeqProbes ops +
-        ∑' tm : List (Sigma Result) × Mem cells w,
-          (Q.init.bind fun m₀ => (Q.runFrom m₀ ops).map Prod.fst) tm *
-            (Q.step o).expectedProbes tm.2 := by
-  have hone (m₁ : Mem cells w) : Q.expectedProbesFrom m₁ [o] = (Q.step o).expectedProbes m₁ := by
-    rw [Q.expectedProbesFrom_cons]
-    simp [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom,
-      Cslib.CellProbe.Randomized.Scheme.runFrom]
-  rw [Q.expectedSeqProbes_eq_init_tsum (ops ++ [o]), Q.expectedSeqProbes_eq_init_tsum ops,
-    PMF.tsum_bind_mul]
-  simp only [Q.expectedProbesFrom_append, hone, mul_add, tsum_add]
-
 private def traceToCoupled {Seed : Type} (u : TraceState Seed D cells w) :
     CoupledState Seed D.State cells w :=
   ⟨u.seed, u.state, u.mem⟩
@@ -861,7 +755,9 @@ private theorem steps_trace_amortized (C : StateTransitionImpl D P s₀)
               (C.charge u.state o : ℝ≥0∞) := by
           simp [liftStep, D.totalCostTranscript_append C.charge (hsupp u hu).2.1]
         simp only [PMF.tsum_map_mul, htot, PMF.tsum_mul_const]
-      rw [expectedSeqProbes_snoc P prefOps o, ← hmarg, PMF.tsum_map_mul, hcost₁, add_assoc]
+      rw [P.expectedSeqProbes_append_singleton prefOps o,
+        Cslib.CellProbe.Randomized.Scheme.expectedStepProbes, ← hmarg, PMF.tsum_map_mul, hcost₁,
+        add_assoc]
       refine (add_le_add le_rfl hstep_u).trans ?_
       rw [add_comm (∑' u, ν u * (C.charge u.state o : ℝ≥0∞)), ← add_assoc, ← add_assoc]
       gcongr

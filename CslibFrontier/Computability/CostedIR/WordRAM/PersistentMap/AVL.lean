@@ -101,7 +101,8 @@ variable {B : Type} {S : SortInterp B} {O : OpSig B} {k v : Ty B}
     (t : MapAVL (k.denote S) (v.denote S)) : Prop :=
   Ordered OI ltE t ∧ t.HeightConsistent ∧ t.Balanced
 
-private theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
+/-- Every `Ordered` tree produces a pairwise strictly increasing in-order entry list. -/
+theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
     ∀ {t : MapAVL (k.denote S) (v.denote S)}, Ordered OI ltE t →
       (toList t).Pairwise fun a b => ltE.eval OI (.cons a.1 (.cons b.1 .nil)) = true
   | .nil, _ => .nil
@@ -112,6 +113,20 @@ private theorem Ordered.pairwise_lt (hord : LawfulMapOrd OI eqE ltE) :
     rcases List.mem_cons.1 hb with rfl | hb
     · exact hl a ha
     · exact hord.lt_trans _ _ _ (hl a ha) (hr b hb)
+
+/-- Any `MapAVL` whose in-order entry list is pairwise strictly increasing under `ltE` is
+`Ordered`. -/
+theorem Ordered.of_pairwise_lt :
+    ∀ {t : MapAVL (k.denote S) (v.denote S)},
+      ((toList t).Pairwise fun a b => ltE.eval OI (.cons a.1 (.cons b.1 .nil)) = true) →
+      Ordered OI ltE t
+  | .nil, _ => trivial
+  | .node (k₀, v₀) _ l r, hp => by
+    rw [toList_node, List.pairwise_append] at hp
+    obtain ⟨hpl, hpr, hcross⟩ := hp
+    rw [List.pairwise_cons] at hpr
+    exact ⟨Ordered.of_pairwise_lt hpl, Ordered.of_pairwise_lt hpr.2,
+      fun p hp' => hcross p hp' (k₀, v₀) List.mem_cons_self, hpr.1⟩
 
 private theorem Ordered.pairwise_eq_false (hord : LawfulMapOrd OI eqE ltE)
     {t : MapAVL (k.denote S) (v.denote S)} (ht : Ordered OI ltE t) :

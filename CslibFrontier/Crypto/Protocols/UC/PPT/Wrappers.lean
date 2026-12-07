@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # Strict-PPT closure for UC routing and lifting wrappers
@@ -1110,7 +1111,7 @@ private theorem certifiedStep_hybridSim
   all_goals
     simp only [List.headD, List.tail, Bool.false_eq_true, ↓reduceIte]
     exact hybridSim_pass_congr party raw sub subNet₁ subNet₂ cert p _ state rfl rfl
-      ((StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _)))
+      (StateT.run_lift_map _ _ _)
 
 /-- Library construction (no cited definition): lift a subroutine simulator's `PPTCertificate`
 through `hybridSim` to the composed outer routed network port, preserving the state codec and
