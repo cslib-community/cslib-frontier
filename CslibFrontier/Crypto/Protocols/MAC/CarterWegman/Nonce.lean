@@ -78,9 +78,6 @@ are in `CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations`.
   asymptotic security and the quantitative bound of Theorem 7.10 in the word model.
 * `Cslib.Crypto.Protocols.CarterWegman.seed_uniform_probOracleComp_checkNonceSUF_le_add_prediction`:
   the ideal-game bound in terms of the transcript's prediction against an independent key.
-* `Cslib.Crypto.Protocols.CarterWegman.maskedNonceStrongGame_eq`,
-  `Cslib.Crypto.Protocols.CarterWegman.nonceStrongGame_eq`: equation lemmas unfolding
-  `maskedNonceStrongGame` and `nonceStrongGame`.
 * `Cslib.Crypto.Protocols.CarterWegman.probOracleComp_uniform_bind_run_interpret_nonceFnHandler`,
   `Cslib.Crypto.Protocols.CarterWegman.uniform_bind_run_interpret_nonceFnHandler`,
   `Cslib.Crypto.Protocols.CarterWegman.seed_uniform_checkNonceSUF_le`,
