@@ -59,6 +59,8 @@ swaps and 2D coordinate transpositions.
 
 * `BlockPoolState.empty_coreValid`: `empty M K maxSlabs` satisfies `CoreValid`.
 * `BlockPoolState.CoreValid.effBlk_lt_bFull`, `BlockPoolState.CoreValid.effBlk_bFull`,
+  `BlockPoolState.CoreValid.unresLen_le_bFull`, `BlockPoolState.CoreValid.freeTbTop_le_max`,
+  `BlockPoolState.CoreValid.liveTail_lt`, `BlockPoolState.CoreValid.bFull_lt_maxBlks`,
   `BlockPoolState.toPhys_tailRing`, `BlockPoolState.CoreValid.toPhys_lt`,
   `BlockPoolState.CoreValid.ownerOf_toPhys`,
   `BlockPoolState.CoreValid.ownerOf_bounds_and_toPhys`, `BlockPoolState.CoreValid.toPhys_inj`:
@@ -460,6 +462,43 @@ theorem CoreValid.effBlk_bFull {bp : BlockPoolState} (hv : bp.CoreValid) (off : 
   · obtain ⟨_, hsrc, hdst, _, _⟩ := hv.topSwap_valid hc.1
     rw [ite_eq_left hc, Equiv.swap_apply_of_ne_of_ne (ne_of_lt hsrc).symm (ne_of_lt hdst).symm]
   · exact ite_eq_right hc
+
+/-- Unreserved stack length cannot exceed `bFull` under `CoreValid`. -/
+theorem CoreValid.unresLen_le_bFull {bp : BlockPoolState} (hv : bp.CoreValid) :
+    bp.unresLen ≤ bp.bFull := by
+  let S := Finset.range bp.unresLen
+  have hsub : S.image bp.unresStack ⊆ Finset.range bp.bFull := fun P hP => by
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hP
+    exact Finset.mem_range.mpr (hv.unres_fwd i (Finset.mem_range.mp hi)).1
+  have hinj : Set.InjOn bp.unresStack S := fun i hi j hj heq => by
+    have h1 := (hv.unres_fwd i (Finset.mem_range.mp hi)).2.2
+    have h2 := (hv.unres_fwd j (Finset.mem_range.mp hj)).2.2
+    rw [heq, h2] at h1
+    exact h1.symm
+  have hcard := Finset.card_le_card hsub
+  rw [Finset.card_image_of_injOn hinj, Finset.card_range, Finset.card_range] at hcard
+  exact hcard
+
+/-- Free tail-block stack height cannot exceed `8 * bp.M` under `CoreValid`. -/
+theorem CoreValid.freeTbTop_le_max {bp : BlockPoolState} (hv : bp.CoreValid) :
+    bp.freeTbTop ≤ 8 * bp.M := by
+  let S := Finset.range bp.freeTbTop
+  have hsub : S.image bp.freeTbStack ⊆ Finset.range (8 * bp.M) := fun tb htb => by
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp htb
+    exact Finset.mem_range.mpr
+      ((hv.tbAlloc.freeTb_valid i (Finset.mem_range.mp hi)).1.trans_le
+        hv.tbAlloc.tbHighWater_le_max)
+  have hinj : Set.InjOn bp.freeTbStack S := fun i hi j hj heq =>
+    hv.tbAlloc.freeTb_inj (i := i) (Finset.mem_range.mp hi)
+      (j := j) (Finset.mem_range.mp hj) heq
+  have hcard := Finset.card_le_card hsub
+  rw [Finset.card_image_of_injOn hinj, Finset.card_range, Finset.card_range] at hcard
+  exact hcard
+
+/-- `bp.bFull < maxBlks` whenever `bp.nSide < maxBlks * bp.K`. -/
+theorem CoreValid.bFull_lt_maxBlks {bp : BlockPoolState} (hv : bp.CoreValid)
+    {maxBlks : ℕ} (hns : bp.nSide < maxBlks * bp.K) : bp.bFull < maxBlks :=
+  (Nat.div_lt_iff_lt_mul hv.K_pos).mpr hns
 
 /-- `toPhys b loc` lies strictly below `nSide` for every live `(b, loc)`. -/
 theorem CoreValid.toPhys_lt {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -950,6 +989,15 @@ theorem CoreValid.findTopSwapIdx_spec {bp : BlockPoolState} (hv : bp.CoreValid)
 @[expose] def LiveTail (bp : BlockPoolState) (tIdx : ℕ) : Prop :=
   ∃ b < bp.M, ∃ k, bp.actCur b ≤ k ∧ k < bp.r b ∧
     bp.tailRing b ((bp.head b + k) % (6 * bp.K)) = tIdx
+
+/-- Every live tail-block item index lies strictly below `8 * bp.M * bp.K`. -/
+theorem CoreValid.liveTail_lt {bp : BlockPoolState} (hv : bp.CoreValid)
+    {t : ℕ} (ht : bp.LiveTail t) : t < 8 * bp.M * bp.K := by
+  obtain ⟨b, hb, k, hk_ge, hk_lt, htr⟩ := ht
+  have htf := hv.tail_fwd b hb k hk_ge hk_lt
+  dsimp only at htf
+  rw [htr] at htf
+  exact htf.1
 
 private theorem CoreValid.physOfTail_lt_of_live {bp : BlockPoolState} (hv : bp.CoreValid)
     {tIdx : ℕ} (ht : bp.LiveTail tIdx) :

@@ -19,8 +19,8 @@ import Mathlib.FieldTheory.Finite.Basic
 The minimum distance of the binary repetition code and of codes with at most one word; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
 bound; the minimum distance of a Hadamard code; the size and perfection of the `[7, 4, 3]`
-binary Hamming code; the Singleton bound on a Reed–Solomon code, which
-meets it; the distance and
+binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
+`4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
 decoding below half its distance; the distance of a Reed–Muller code over `ZMod 3`; and a
 complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
@@ -85,6 +85,17 @@ example :
       ∀ y : Fin 7 → Bool, ∃ x ∈ parityCheckCode (hammingCheckMatrix 7), hammingDist x y ≤ 1 :=
   ⟨card_hammingParityCheckCode (m := 3) rfl, minDist_hammingParityCheckCode (by norm_num),
     exists_hammingDist_le_one_hammingParityCheckCode (m := 3) rfl⟩
+
+/-- No binary code of length `4` with minimum distance at least `3` covers `Fin 4 → Bool` with its
+radius-`1` balls, since `5` is not a power of `2`. -/
+example : ¬ ∃ C : Set (Fin 4 → Bool), 3 ≤ minDist C ∧ ∀ y, ∃ x ∈ C, hammingDist x y ≤ 1 := by
+  rw [exists_three_le_minDist_and_forall_exists_hammingDist_le_one_iff]
+  rintro ⟨m, hm⟩
+  have hm3 : m < 3 := by
+    by_contra h
+    have : 2 ^ 3 ≤ 2 ^ m := Nat.pow_le_pow_right (by norm_num) (by omega)
+    omega
+  interval_cases m <;> simp at hm
 
 /-! ### Reed–Solomon codes over `ZMod 5` -/
 
