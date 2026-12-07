@@ -27,9 +27,11 @@ A freeze is held by an open pull request or issue, the *holder*, that carries th
 Each owner's freeze on a holder is its own. If two owners' freezes are in force there at once, a
 release ends only its owner's, and a pull request is admitted only when both admit it.
 
-The holder itself, when it is a pull request, is never refused. Closing or merging the holder, or
-removing its label, also ends the freeze, so a landed bump releases the queue without another
-step. A label without a line in force freezes nothing; `status` reports it as stale.
+The holder itself, when it is a pull request, is never refused. Closing or merging the holder
+also ends the freeze, so a landed bump releases the queue without another step. The label only
+makes the holder discoverable: without a line in force it freezes nothing, and these commands
+never remove it, because a removal could hide a freeze that is started or renewed at the same
+moment. It goes with the holder.
 
 Lines follow the review-record conventions of `scripts/queue_pr.py`: whole lines outside fenced
 code blocks, counted only from accounts with write access, with ids that are labels anyone can
@@ -37,10 +39,10 @@ type. A freeze stops new entries only. Entries already in the queue keep buildin
 pass them with `queue_pr.py --jump`.
 
 `status` exits 0 when no freeze is in force, 1 when one is and 2 on a `gh` error. The other
-commands post the line (and set or remove the label) and exit 0, or 2 on an error. `release`
-removes the label only once no freeze is in force on the holder, restores it if one was started
-meanwhile, and posts nothing when `--by` names neither an owner nor the maintainer. `admit` posts
-nothing unless `--by` owns a freeze in force.
+commands post the line (`start` also sets the label) and exit 0, or 2 on an error. `release`
+posts nothing when no freeze is in force or when `--by` names neither an owner nor the
+maintainer, and reports a freeze that is still in force afterwards. `admit` posts nothing unless
+`--by` owns a freeze in force.
 """
 
 from __future__ import annotations
@@ -201,11 +203,16 @@ def freeze_in_force(posts: list[ReviewPost], now: datetime.datetime
     return owner, expires, reason, url, everywhere
 
 
-def active_freezes(owner: str, name: str, now: datetime.datetime) -> list[Freeze]:
-    """Every freeze in force on the repository. One list request when nothing is labelled."""
+def active_freezes(owner: str, name: str, now: datetime.datetime | None = None) -> list[Freeze]:
+    """Every freeze in force on the repository. One list request when nothing is labelled.
+
+    Without `now`, each holder's lease is judged at the time its comments and their authors'
+    permissions have been read, so that a lease which runs out during those requests is not
+    reported as in force."""
     found = []
     for holder, is_pr in fetch_holders(owner, name):
-        state = freeze_in_force(fetch_comments(owner, name, holder), now)
+        posts = fetch_comments(owner, name, holder)
+        state = freeze_in_force(posts, now if now is not None else queue_pr.utc_now())
         if state is not None:
             found.append(Freeze(holder, is_pr, *state))
     return found
@@ -248,17 +255,13 @@ def _ensure_label(owner: str, name: str) -> None:
         raise GhError(result.stderr.strip() or result.stdout.strip())
 
 
-def _set_label(owner: str, name: str, number: int) -> None:
-    _gh("-X", "POST", f"repos/{owner}/{name}/issues/{number}/labels", "-f", f"labels[]={LABEL}")
-
-
 def start(owner: str, name: str, number: int, freeze_owner: str, until: str, reason: str,
           now: datetime.datetime) -> str:
-    """Post the FREEZE line on `number`, then label it; returns the line.
+    """Label `number`, then post its FREEZE line; returns the line.
 
-    The label is set after the line is posted, and `release` reads the records again after it
-    removes the label, so a freeze started while another is being released keeps its label
-    whichever request GitHub serves first."""
+    The label only makes the holder discoverable and is never removed by these commands, so a
+    freeze in force is always found; a failure after labelling leaves a label that freezes
+    nothing."""
     expires = queue_pr._record_time(until)
     if expires <= now:
         raise GhError(f"until={until} has already passed")
@@ -268,12 +271,12 @@ def start(owner: str, name: str, number: int, freeze_owner: str, until: str, rea
                       "`--until` and renew the freeze with a fresh line if the landing needs it")
     line = f"FREEZE owner={freeze_owner} until={until} reason={reason}"
     _ensure_label(owner, name)
+    _gh("-X", "POST", f"repos/{owner}/{name}/issues/{number}/labels", "-f", f"labels[]={LABEL}")
     _comment(owner, name, number,
              f"{line}\n\nThe merge queue is frozen for this landing: `scripts/queue_pr.py` "
              "refuses other pull requests until the line above expires, is released with "
              "`FREEZE-RELEASED`, or this is closed or merged. Review and approval continue; "
              "queue approved heads afterwards.")
-    _set_label(owner, name, number)
     return line
 
 
@@ -294,35 +297,27 @@ def admit(owner: str, name: str, number: int, pr: int, by: str, reason: str,
 
 def release(owner: str, name: str, number: int, by: str, reason: str,
             now: datetime.datetime) -> str:
-    """End the freeze on `number`: post the FREEZE-RELEASED line and remove the label.
+    """End `by`'s freeze on `number` by posting the FREEZE-RELEASED line; returns the line.
 
     A line that cannot end a freeze in force, because `by` is neither an owner nor the
-    maintainer, is not posted. The label goes only when no freeze is left in force, and the
-    records are read once more after it is removed: a freeze that another owner started or
-    renewed meanwhile gets its label back (see `start`). Returns the line, or `""` when no freeze
-    was in force and only a stale label was removed."""
+    maintainer, is not posted. The label stays: removing it could hide a freeze that another
+    owner starts or renews at the same moment, and without a line in force it freezes nothing.
+    It goes when the holder is closed or merged."""
     owners = freeze_owners(fetch_comments(owner, name, number), now)
-    if owners and by not in owners and by not in queue_pr.MAINTAINER_IDS:
+    if not owners:
+        raise GhError(f"no freeze is in force on #{number}; nothing was posted")
+    if by not in owners and by not in queue_pr.MAINTAINER_IDS:
         raise GhError(f"the freeze on #{number} is owned by `{'`, `'.join(sorted(owners))}`; "
                       "only an owner, or the maintainer from the maintainer's own account, can "
                       "release it. Nothing was posted")
     line = f"FREEZE-RELEASED by={by} reason={reason}"
-    if owners:
-        _comment(owner, name, number, line)
-        if freeze_in_force(fetch_comments(owner, name, number), now) is not None:
-            raise GhError(f"posted `{line}` on #{number}, but a freeze is still in force there "
-                          "(another owner's line, or `by=maintainer` from another account); the "
-                          "label was kept")
-    result = subprocess.run(
-        ["gh", "api", "-X", "DELETE", f"repos/{owner}/{name}/issues/{number}/labels/{LABEL}"],
-        capture_output=True, text=True)
-    if result.returncode != 0 and "Label does not exist" not in result.stdout + result.stderr:
-        raise GhError(result.stderr.strip() or result.stdout.strip())
-    if freeze_in_force(fetch_comments(owner, name, number), queue_pr.utc_now()) is not None:
-        _set_label(owner, name, number)
-        raise GhError(f"a freeze was started or renewed on #{number} while this one was being "
-                      "released; its label was restored and the queue stays frozen")
-    return line if owners else ""
+    _comment(owner, name, number, line)
+    left = freeze_owners(fetch_comments(owner, name, number), queue_pr.utc_now())
+    if left:
+        raise GhError(f"posted `{line}` on #{number}, but a freeze is still in force there, "
+                      f"owned by `{'`, `'.join(sorted(left))}` (another owner's, or "
+                      "`by=maintainer` typed from another account)")
+    return line
 
 
 def status(owner: str, name: str, now: datetime.datetime) -> int:
@@ -331,8 +326,8 @@ def status(owner: str, name: str, now: datetime.datetime) -> int:
     for holder, is_pr in holders:
         state = freeze_in_force(fetch_comments(owner, name, holder), now)
         if state is None:
-            print(f"#{holder} carries `{LABEL}` with no FREEZE line in force: a stale label "
-                  "that freezes nothing; remove it.")
+            print(f"#{holder} carries `{LABEL}` with no FREEZE line in force, which freezes "
+                  "nothing.")
             continue
         frozen = True
         freeze_owner, expires, reason, url, admitted = state
@@ -401,8 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     except GhError as error:
         print(f"queue_freeze: {error}", file=sys.stderr)
         return 2
-    print(f"Posted on #{args.number}: {line}" if line else
-          f"No freeze was in force on #{args.number}; removed its `{LABEL}` label.")
+    print(f"Posted on #{args.number}: {line}")
     return 0
 
 

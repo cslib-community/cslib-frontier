@@ -1323,10 +1323,10 @@ def check_queue_prefix(
             "then rerun.")
 
 
-def freeze_check(owner: str, name: str, number: int,
-                 now: datetime.datetime) -> tuple[str | None, bool]:
+def freeze_check(owner: str, name: str, number: int) -> tuple[str | None, bool]:
     """`(refusal, holds)`: why a queue freeze keeps `number` out, if one does, and whether
-    `number` itself holds a freeze in force (`scripts/queue_freeze.py`)."""
+    `number` itself holds a freeze in force (`scripts/queue_freeze.py`). Leases are judged at
+    the time the freeze records have been read, not at an earlier one."""
     scripts_dir = str(Path(__file__).resolve().parent)
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
@@ -1334,7 +1334,7 @@ def freeze_check(owner: str, name: str, number: int,
     # Run as a script or loaded under another name, this module is not the `queue_pr` that
     # `queue_freeze` imports, and neither is its `GhError`.
     try:
-        freezes = queue_freeze.active_freezes(owner, name, now)
+        freezes = queue_freeze.active_freezes(owner, name)
     except GhError:
         raise
     except queue_freeze.GhError as error:
@@ -1408,7 +1408,7 @@ def main(argv: list[str] | None = None) -> int:
             if discussion is None:
                 discussion = fetch_discussion(pr["id"])
 
-        frozen, holds_freeze = freeze_check(owner, name, args.pr, utc_now())
+        frozen, holds_freeze = freeze_check(owner, name, args.pr)
         if frozen is None and args.jump and not holds_freeze:
             frozen = ("`--jump` is only for the pull request that holds a queue freeze "
                       "(scripts/queue_freeze.py); queue it without `--jump`")
@@ -1453,9 +1453,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {line}")
             if len(ignored) > IGNORED_SHOWN:
                 print(f"  ... and {len(ignored) - IGNORED_SHOWN} earlier")
-        # Read again, at the current time: a freeze can start, end, lapse or change hands while
-        # the prefix is replayed and the review records are read.
-        frozen, holds_freeze = freeze_check(owner, name, args.pr, utc_now())
+        # Read again: a freeze can start, end, lapse or change hands while the prefix is replayed
+        # and the review records are read. This is the last read before the mutation.
+        frozen, holds_freeze = freeze_check(owner, name, args.pr)
         if frozen is not None:
             refusals.append(frozen)
         if args.jump and not holds_freeze:

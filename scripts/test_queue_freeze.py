@@ -196,10 +196,9 @@ class CommandTests(unittest.TestCase):
             "--reason", "pin bump #7", results={1: exists})
         self.assertEqual(code, 0, out)
         self.assertIn(f"Posted on #7: {FREEZE}", out)
-        # The line is posted before the label is set (see `start`).
-        self.assertTrue(calls[1][-1].startswith(f"body={FREEZE}\n"))
-        self.assertIn("repos/cslib-community/cslib-frontier/issues/7/labels", calls[2])
-        posted = post(calls[1][-1].removeprefix("body="))
+        self.assertIn("repos/cslib-community/cslib-frontier/issues/7/labels", calls[1])
+        self.assertTrue(calls[2][-1].startswith(f"body={FREEZE}\n"))
+        posted = post(calls[2][-1].removeprefix("body="))
         self.assertEqual(queue_freeze.freeze_in_force([posted], NOW)[0], "bump-1")
 
     def test_start_refuses_a_time_beyond_the_lease_or_in_the_past(self) -> None:
@@ -237,53 +236,53 @@ class CommandTests(unittest.TestCase):
             self.assertEqual((code, calls), (2, []), out)
             self.assertIn("owns no freeze in force", out)
 
-    def test_release_by_the_owner_posts_and_removes_the_label(self) -> None:
+    def test_release_by_the_owner_posts_the_line_and_never_removes_the_label(self) -> None:
         line = "FREEZE-RELEASED by=bump-1 reason=landed"
         done = [post(FREEZE), post(line, "2026-12-07T11:30:00Z")]
-        code, out, calls = self.release("bump-1", [post(FREEZE)], done, done)
+        code, out, calls = self.release("bump-1", [post(FREEZE)], done)
         self.assertEqual(code, 0, out)
-        self.assertEqual(calls[0][-1], f"body={line}")
-        self.assertEqual(calls[1][3:5], ["DELETE", "repos/cslib-community/cslib-frontier/issues/7/"
-                                                   "labels/queue-freeze"])
-        self.assertEqual(len(calls), 2)
+        self.assertEqual([call[-1] for call in calls], [f"body={line}"])
+        self.assertFalse(any("DELETE" in call for call in calls))
 
-    def test_a_freeze_started_during_the_release_gets_its_label_back(self) -> None:
+    def test_no_command_can_hide_a_freeze_started_during_a_release(self) -> None:
+        # Discovery goes through the label alone, so no command may ever remove it: a freeze
+        # that another owner starts while this one is released must stay discoverable at every
+        # moment, also when a later read fails.
         line = post("FREEZE-RELEASED by=bump-1 reason=landed", "2026-12-07T11:30:00Z")
         other = post("FREEZE owner=bump-2 until=2026-12-07T18:00Z reason=next",
-                     "2026-12-07T11:31:00Z")
-        code, out, calls = self.release("bump-1", [post(FREEZE)], [post(FREEZE), line],
-                                        [post(FREEZE), line, other])
+                     "2026-12-07T11:29:00Z")
+        code, out, calls = self.release("bump-1", [post(FREEZE)], [post(FREEZE), other, line])
         self.assertEqual(code, 2, out)
-        self.assertEqual([call[3] for call in calls[1:]], ["DELETE", "POST"])
-        self.assertIn("issues/7/labels", calls[2][4])
-        self.assertIn("its label was restored", out)
-        # The stale-label path has the same protection.
-        code, out, calls = self.release("anyone", [], [other])
+        self.assertIn("still in force there, owned by `bump-2`", out)
+        failing = [[post(FREEZE)], queue_pr.GhError("HTTP 502")]
+        code, out, more = self.release("bump-1", *failing)
         self.assertEqual(code, 2, out)
-        self.assertEqual([call[3] for call in calls], ["DELETE", "POST"])
+        for call in calls + more:
+            self.assertNotIn("DELETE", call)
+        source = pathlib.Path(queue_freeze.__file__).read_text()
+        self.assertNotIn('"DELETE"', source)
 
-    def test_release_by_another_id_posts_nothing_and_keeps_the_label(self) -> None:
+    def test_release_by_another_id_posts_nothing(self) -> None:
         code, out, calls = self.release("someone-else", [post(FREEZE)])
         self.assertEqual((code, calls), (2, []), out)
         self.assertIn("owned by `bump-1`", out)
 
-    def test_the_maintainer_word_from_another_account_keeps_the_label(self) -> None:
+    def test_the_maintainer_word_from_another_account_is_reported_as_ineffective(self) -> None:
         ignored = post("FREEZE-RELEASED by=maintainer reason=landed", "2026-12-07T11:30:00Z",
                        author="bob")
         code, out, calls = self.release("maintainer", [post(FREEZE)], [post(FREEZE), ignored])
         self.assertEqual(code, 2, out)
-        self.assertEqual(len(calls), 1)  # the comment, and no label removal
+        self.assertEqual(len(calls), 1)
         self.assertIn("still in force", out)
 
-    def test_release_without_a_freeze_only_removes_a_stale_label(self) -> None:
-        code, out, calls = self.release("anyone", [], [])
-        self.assertEqual(code, 0, out)
-        self.assertEqual([call[3] for call in calls], ["DELETE"])
-        self.assertIn("No freeze was in force on #7", out)
+    def test_release_without_a_freeze_posts_nothing(self) -> None:
+        code, out, calls = self.release("anyone", [])
+        self.assertEqual((code, calls), (2, []), out)
+        self.assertIn("no freeze is in force on #7", out)
 
-    def test_status_reports_freezes_and_stale_labels(self) -> None:
+    def test_status_reports_freezes_and_labels_without_one(self) -> None:
         for comments, code, text in (([post(FREEZE)], 1, "Frozen by #7 until 2026-12-07T18:00Z"),
-                                     ([], 0, "stale label")):
+                                     ([], 0, "which freezes nothing")):
             out = io.StringIO()
             with patch.object(queue_freeze, "fetch_holders", return_value=[(7, True)]), \
                  patch.object(queue_freeze, "fetch_comments", return_value=comments), \
@@ -364,25 +363,30 @@ class QueueHookTests(unittest.TestCase):
         self.assertIn("no longer holds a queue freeze", out)
         graphql.assert_not_called()
 
-    def test_the_final_gate_reads_the_freeze_at_the_current_time(self) -> None:
-        early, late = NOW, NOW.replace(hour=19)  # the holder's lease ends at 18:00
-        freeze = queue_freeze.Freeze(12, True, "bump-1", NOW.replace(hour=18), "x", "u",
-                                     frozenset())
-        times = iter([early, early, late, late])
+    def test_a_lease_that_ends_during_the_final_read_does_not_jump(self) -> None:
+        # The holder's lease ends at 18:00. The clock passes it while the final gate is reading
+        # the holder's comments; the lease must be judged after that read.
+        clock = [NOW]
+        reads = []
+
+        def comments(owner, name, number):
+            reads.append(clock[0])
+            if len(reads) == 2:  # the final gate's read
+                clock[0] = NOW.replace(hour=19)
+            return [post("FREEZE owner=bump-1 until=2026-12-07T18:00Z reason=x")]
+
         out = io.StringIO()
-
-        def active(owner, name, now):
-            return [freeze] if now < freeze.expires else []
-
         with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
              patch.object(queue_pr, "fetch_review_posts", return_value=[]), \
              patch.object(queue_pr, "changes_library", return_value=False), \
              patch.object(queue_pr, "dependency_refusal", return_value=None, create=True), \
-             patch.object(queue_pr, "utc_now", side_effect=lambda: next(times)), \
-             patch.object(queue_freeze, "active_freezes", side_effect=active), \
+             patch.object(queue_pr, "utc_now", side_effect=lambda: clock[0]), \
+             patch.object(queue_freeze, "fetch_holders", return_value=[(12, True)]), \
+             patch.object(queue_freeze, "fetch_comments", side_effect=comments), \
              patch.object(queue_pr, "gh_graphql") as graphql, \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = queue_pr.main(["12", SHA, "--jump"])
+        self.assertEqual(len(reads), 2)
         self.assertEqual(code, 1, out.getvalue())
         self.assertIn("no longer holds a queue freeze", out.getvalue())
         graphql.assert_not_called()
@@ -425,10 +429,10 @@ class QueueHookTests(unittest.TestCase):
         freeze = queue_freeze.Freeze(7, True, "bump-1", NOW.replace(hour=18), "pin bump", "u",
                                      frozenset())
         with patch.object(queue_freeze, "active_freezes", return_value=[freeze]):
-            refusal, holds = queue_pr.freeze_check("o", "r", 12, NOW)
+            refusal, holds = queue_pr.freeze_check("o", "r", 12)
             self.assertIn("frozen by #7", refusal)
             self.assertFalse(holds)
-            self.assertEqual(queue_pr.freeze_check("o", "r", 7, NOW), (None, True))
+            self.assertEqual(queue_pr.freeze_check("o", "r", 7), (None, True))
 
 
 if __name__ == "__main__":
