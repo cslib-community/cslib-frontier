@@ -86,7 +86,7 @@ example :
       (Encryption.publicKeyGame idealTestKeys revealingEncrypt savedKeyAdversary true 0) = 0 := by
   rw [test_public_game, test_public_game, test_distinguisher_real, test_distinguisher_ideal,
     test_ideal_game, test_ideal_game]
-  norm_num [Game.advantage, Game.succProbability, NNReal.nndist_eq, ENNReal.toNNReal_ofNat]
+  norm_num [Game.advantage, Game.succProbability, NNReal.nnDist_eq, ENNReal.toNNReal_ofNat]
 
 -- On an inadmissible challenge pair both experiments output `false`, so the restricted reduction
 -- returns its hidden bit, whatever the key.

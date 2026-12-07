@@ -13,8 +13,6 @@ public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.PMF
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!

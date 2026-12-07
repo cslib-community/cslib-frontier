@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Communication.Disjointness
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 import CslibFrontier.Computability.Communication.Operations
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

@@ -7,10 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Keep
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Trial
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Frame
-import all CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Minimum
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
+public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Minimum
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Keep
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Trial
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
@@ -20,9 +21,6 @@ The actual strict-minimum update realizes the prefix-minimum invariant. The actu
 code advances the candidate and recomputes its square in two charged instructions. The
 counter must separately establish the value supplied to the minimum update; these local
 rules do not assume a complete modular-counting endpoint.
-
-The prefix-minimum invariant `BestBefore` and its update rules are private to the proof-only
-companion `PrimeSelection.Minimum`; this module reads them through `import all`.
 -/
 
 public section
@@ -62,7 +60,9 @@ private theorem exec_keep_bestBefore {w D : ℕ} (score : ℕ → ℕ) (x : Data
   apply hr i
   all_goals intro h; subst i; simp [Reg.best, Reg.bestCount, Reg.found] at hi
 
-private theorem exec_candidate_bestBefore {w D T : ℕ} (counter : Code .standard 128)
+/-- Execute one candidate step (range check, trial division, optional counting call, and
+minimum update), advancing `BestBefore` from `cursor` to `cursor + 1`. -/
+theorem exec_candidate_bestBefore {w D T : ℕ} (counter : Code .standard 128)
     (score : ℕ → ℕ) (Source : (ℕ → ℕ) → Prop) (x : Data 160)
     (hz : x.regs Reg.zero = 0) (ho : x.regs Reg.one = 1)
     (hD : x.regs Reg.window = D) (hp : 2 ≤ x.regs Reg.cursor)

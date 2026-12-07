@@ -249,7 +249,7 @@ def openVars (φ : CNF ℕ) (π : List (Literal ℕ)) : List ℕ :=
 theorem openVars_cons (φ : CNF ℕ) (π : List (Literal ℕ)) (l : Literal ℕ) :
     openVars φ (l :: π) = (openVars φ π).erase l.1 := by
   simp only [openVars]
-  rw [List.Nodup.erase_eq_filter ((List.nodup_eraseDups _).filter _), List.filter_filter]
+  rw [List.Nodup.erase_eq_filter (List.nodup_eraseDups.filter _), List.filter_filter]
   congr 1
   funext x
   rw [assigned_cons]

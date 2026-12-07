@@ -756,20 +756,6 @@ private theorem mem_indepEdgePairs_iff {G : Graph} {p : ℕ × ℕ} :
   · rintro ⟨hi, hj, hij, hadj⟩
     exact ⟨p.1, hi, p.2, ⟨hj, hij, hadj⟩, rfl⟩
 
-private theorem nodup_indepEdgePairs (G : Graph) : (indepEdgePairs G).Nodup := by
-  unfold indepEdgePairs
-  refine List.nodup_flatMap.2 ⟨fun i _ => ?_, ?_⟩
-  · exact ((List.nodup_range.filter _).map fun j₁ j₂ h => (Prod.mk.inj h).2)
-  · rw [List.pairwise_iff_getElem]
-    intro a b ha hb hab p hp₁ hp₂
-    simp only [List.mem_map, List.mem_filter, List.mem_range, Bool.and_eq_true,
-      decide_eq_true_eq] at hp₁ hp₂
-    obtain ⟨j₁, -, rfl⟩ := hp₁
-    obtain ⟨j₂, -, heq⟩ := hp₂
-    have h1 := (Prod.mk.inj heq).1
-    simp only [List.getElem_range] at h1
-    omega
-
 /-- The positions of the players that play their strategy `0` in a profile of `c.toGame`. -/
 private def inSet {c : CongestionCode} (s : ∀ i : Fin c.players, Fin (c.numStrategies i)) :
     Finset ℕ :=

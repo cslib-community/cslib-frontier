@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.AlmostEverywhere
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.HardDiagonal
+import Mathlib.Data.Nat.Size
 
 /-!
 # The length parameters of the protocol of Murray and Williams, Theorem 3.1

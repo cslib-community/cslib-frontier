@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
 public import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -30,12 +29,16 @@ rectifier circuit computing `A`, and
 `orDepthComplexity d A` (`OR_d(A) : ℕ∞`) is the minimum size over circuits of depth at most `d`
 (`⊤` at `d = 0` when `A` has a `true` entry).
 
-For `K`-rectangle-free matrices `A`, **Nechiporuk's theorem** ([JuknaSergeev2013], §3.3,
-Theorem 3.9, pp. 32–33, taking both rectangle parameters `k, l` to be `K - 1`; [Nechiporuk1970];
-[Sergeev2014ORComplement], p. 3 quotes the weaker denominator `K ^ 2` while p. 1 records the
-`2`-free consequence) charges each `true` entry `(i, j)` of `A` via Pippenger's threshold-edge
-argument to an edge along a walk from `inp j` to `out i` that covers at most `(K - 1) ^ 2`
-input-output pairs, yielding `boolMatrixWeight A ≤ (K - 1) ^ 2 * C.size`
+For Boolean matrices `A` containing no `k × l` all-`true` submatrix (`2 ≤ k`, `2 ≤ l`),
+**Nechiporuk's theorem** ([JuknaSergeev2013], §3.3, Theorem 3.9, pp. 32–33; [Nechiporuk1970];
+[Sergeev2014ORComplement], p. 3 quotes the weaker symmetric denominator `K ^ 2` while p. 1 records
+the `2`-free consequence) charges each `true` entry `(i, j)` of `A` via Pippenger's threshold-edge
+argument to an edge along a walk from `inp j` to `out i` that covers at most `(k - 1) * (l - 1)`
+input-output pairs, yielding `boolMatrixWeight A ≤ (k - 1) * (l - 1) * C.size`
+(`RectifierCircuit.Computes.boolMatrixWeight_le_mul_size_of_bipartiteFree`) and
+`boolMatrixWeight A ≤ (k - 1) * (l - 1) * orComplexity A`
+(`boolMatrixWeight_le_mul_orComplexity_of_bipartiteFree`). Taking `k = l = K` for
+`K`-rectangle-free matrices gives `boolMatrixWeight A ≤ (K - 1) ^ 2 * C.size`
 (`RectifierCircuit.Computes.boolMatrixWeight_le_sq_pred_mul_size`) and
 `boolMatrixWeight A ≤ (K - 1) ^ 2 * orComplexity A`
 (`boolMatrixWeight_le_sq_pred_mul_orComplexity`). At `K = 2` this matches the trivial depth-`1`
@@ -63,6 +66,11 @@ and `orDepthComplexity d A = boolMatrixWeight A` (`1 ≤ d`) for every `2`-free 
   `Cslib.Circuits.orComplexity_le_boolMatrixWeight`: monotonicity and depth-`1` upper bounds.
 * `Cslib.Circuits.orComplexity_reindex`, `Cslib.Circuits.orDepthComplexity_reindex`: invariance
   under row and column permutations.
+* `Cslib.Circuits.RectifierCircuit.Computes.exists_rect_cover_of_bipartiteFree`,
+  `Cslib.Circuits.RectifierCircuit.Computes.boolMatrixWeight_le_mul_size_of_bipartiteFree`,
+  `Cslib.Circuits.boolMatrixWeight_le_mul_orComplexity_of_bipartiteFree`: Pippenger–Nechiporuk
+  `(k, l)`-bounded edge-rectangle cover and asymmetric `(k, l)`-free rectifier lower bound
+  `|A| ≤ (k - 1) * (l - 1) * OR(A)` (`2 ≤ k, l`).
 * `Cslib.Circuits.RectifierCircuit.Computes.boolMatrixWeight_le_sq_pred_mul_size`,
   `Cslib.Circuits.boolMatrixWeight_le_sq_pred_mul_orComplexity`: Nechiporuk's `K`-free rectifier
   lower bound `|A| ≤ (K - 1) ^ 2 * OR(A)`.
@@ -313,6 +321,131 @@ private theorem card_ite_filter_embedding_le {γ : Type*} [Fintype γ] [Decidabl
         f.injective ((mem_filter.mp hx₁).2.trans (mem_filter.mp hx₂).2.symm)
     omega
 
+/-- Walk induction for Pippenger's threshold-edge argument: when `#(inSet u) < l` and `j ∈ inSet u`,
+some edge along any nontrivial walk `u →* out i` charges `(i, j)` to `(smallOut e.2, smallIn e.1)`.
+-/
+private theorem walk_charge_of_bipartiteFree
+    {C : RectifierCircuit α β V} {k l : ℕ}
+    {inSet smallIn : V → Finset β} {outSet smallOut : V → Finset α}
+    (hin_mono : ∀ {u w : V}, (u, w) ∈ C.edges → inSet u ⊆ inSet w)
+    (hrect_vertex : ∀ v : V, l ≤ #(inSet v) → #(outSet v) < k)
+    (hsmallIn : ∀ {u j}, j ∈ inSet u → #(inSet u) < l → j ∈ smallIn u)
+    (hsmallOut : ∀ {v i}, Nonempty (C.Walk v (C.out i)) → #(outSet v) < k → i ∈ smallOut v)
+    (hsmallOut_self : ∀ i, i ∈ smallOut (C.out i)) {i : α} {j : β} :
+    ∀ {u z : V}, C.Walk u z → z = C.out i → u ≠ z → j ∈ inSet u → #(inSet u) < l →
+      ∃ e ∈ C.edges, i ∈ smallOut e.2 ∧ j ∈ smallIn e.1 := by
+  intro u z q
+  induction q with
+  | nil _ => exact fun _ hne => False.elim (hne rfl)
+  | @cons u v z he q' ih =>
+    intro hz _ hju hul
+    have hjin : j ∈ smallIn u := hsmallIn hju hul
+    by_cases hv_out : v = z
+    · subst hv_out hz
+      exact ⟨(u, C.out i), he, hsmallOut_self i, hjin⟩
+    · by_cases hvl : #(inSet v) < l
+      · exact ih hz hv_out (hin_mono he hju) hvl
+      · subst hz
+        exact ⟨(u, v), he, hsmallOut ⟨q'⟩ (hrect_vertex v (by omega)), hjin⟩
+
+/-- **Pippenger–Nechiporuk edge-rectangle cover** ([JuknaSergeev2013], §3.3, Theorem 3.9,
+pp. 32–33; [Nechiporuk1970]): if a rectifier circuit `C` computes a Boolean matrix `A` containing
+no `k × l` all-`true` submatrix (`2 ≤ k`, `2 ≤ l`), then each edge `e ∈ C.edges` can be assigned an
+all-`true` subrectangle `R e × L e` of `A` with `#(R e) < k` and `#(L e) < l` covering every `true`
+entry of `A`. -/
+theorem Computes.exists_rect_cover_of_bipartiteFree [Finite α] [Finite β]
+    {C : RectifierCircuit α β V} {A : Matrix α β Bool} (hC : C.Computes A) {k l : ℕ}
+    (hk : 2 ≤ k) (hl : 2 ≤ l)
+    (hA : ∀ (I : Finset α) (J : Finset β), #I = k → #J = l →
+      ¬ (∀ i ∈ I, ∀ j ∈ J, A i j = true)) :
+    ∃ (R : V × V → Finset α) (L : V × V → Finset β),
+      (∀ e ∈ C.edges, #(R e) < k ∧ #(L e) < l ∧ ∀ a ∈ R e, ∀ b ∈ L e, A a b = true) ∧
+      (∀ i j, A i j = true → ∃ e ∈ C.edges, i ∈ R e ∧ j ∈ L e) := by
+  classical
+  cases nonempty_fintype α
+  cases nonempty_fintype β
+  have hk1 : 1 < k := by omega
+  have hl1 : 1 < l := by omega
+  set inSet : V → Finset β := fun v => univ.filter fun j => Nonempty (C.Walk (C.inp j) v)
+  set outSet : V → Finset α := fun v => univ.filter fun i => Nonempty (C.Walk v (C.out i))
+  set smallIn : V → Finset β :=
+    fun u => if #(inSet u) < l then inSet u else univ.filter fun j => C.inp j = u
+  set smallOut : V → Finset α :=
+    fun w => if #(outSet w) < k then outSet w else univ.filter fun i => C.out i = w
+  have hin_mono {u w : V} (he : (u, w) ∈ C.edges) : inSet u ⊆ inSet w := fun j hj =>
+    let ⟨p⟩ := (mem_filter.mp hj).2
+    mem_filter.mpr ⟨mem_univ _, ⟨p.append (.cons he (.nil w))⟩⟩
+  have hrect_vertex (v : V) (hin : l ≤ #(inSet v)) : #(outSet v) < k := by
+    by_contra hout
+    obtain ⟨I, hIsub, hIcard⟩ := exists_subset_card_eq (s := outSet v) (Nat.not_lt.mp hout)
+    obtain ⟨J, hJsub, hJcard⟩ := exists_subset_card_eq (s := inSet v) hin
+    exact hA I J hIcard hJcard fun i hi j hj => (hC i j).mpr <|
+      (mem_filter.mp (hJsub hj)).2.elim fun p₁ =>
+        (mem_filter.mp (hIsub hi)).2.elim fun p₂ => ⟨p₁.append p₂⟩
+  have hmem_in (u : V) {j : β} (hj : j ∈ smallIn u) : Nonempty (C.Walk (C.inp j) u) := by
+    dsimp only [smallIn] at hj
+    split_ifs at hj
+    · exact (mem_filter.mp hj).2
+    · exact (mem_filter.mp hj).2 ▸ ⟨.nil _⟩
+  have hmem_out (w : V) {i : α} (hi : i ∈ smallOut w) : Nonempty (C.Walk w (C.out i)) := by
+    dsimp only [smallOut] at hi
+    split_ifs at hi
+    · exact (mem_filter.mp hi).2
+    · exact (mem_filter.mp hi).2 ▸ ⟨.nil _⟩
+  refine ⟨fun e => smallOut e.2, fun e => smallIn e.1, fun e he =>
+      ⟨Nat.lt_of_le_pred (by omega) (card_ite_filter_embedding_le (outSet e.2) C.out e.2 hk1),
+       Nat.lt_of_le_pred (by omega) (card_ite_filter_embedding_le (inSet e.1) C.inp e.1 hl1),
+       fun a ha b hb => ?_⟩, fun i j hij => ?_⟩
+  · obtain ⟨p₁⟩ := hmem_in e.1 hb
+    obtain ⟨p₂⟩ := hmem_out e.2 ha
+    exact (hC a b).mpr ⟨p₁.append (.cons he p₂)⟩
+  · obtain ⟨p⟩ := (hC i j).mp hij
+    by_cases hjl : #(inSet (C.inp j)) < l
+    · exact walk_charge_of_bipartiteFree hin_mono hrect_vertex
+        (fun hju hul => by simpa only [smallIn, hul, ↓reduceIte] using hju)
+        (fun hq hout => by
+          simpa only [smallOut, outSet, hout, ↓reduceIte, mem_filter, mem_univ, true_and] using hq)
+        (fun i => by
+          dsimp only [smallOut]
+          split_ifs
+          · exact mem_filter.mpr ⟨mem_univ _, ⟨.nil _⟩⟩
+          · exact mem_filter.mpr ⟨mem_univ _, rfl⟩)
+        p rfl (C.inp_ne_out j i) (mem_filter.mpr ⟨mem_univ _, ⟨.nil _⟩⟩) hjl
+    · obtain ⟨v, he, ⟨q'⟩⟩ := p.uncons (C.inp_ne_out j i)
+      have hout_v := hrect_vertex v ((Nat.not_lt.mp hjl).trans (card_le_card (hin_mono he)))
+      refine ⟨(C.inp j, v), he, ?_, ?_⟩
+      · simpa only [smallOut, outSet, hout_v, ↓reduceIte, mem_filter, mem_univ, true_and] using ⟨q'⟩
+      · simp only [smallIn, hjl, ↓reduceIte, mem_filter, mem_univ, and_self]
+
+/-- **Asymmetric Nechiporuk rectangle-free rectifier bound** ([JuknaSergeev2013], §3.3, Theorem 3.9,
+pp. 32–33; [Nechiporuk1970]): if a rectifier circuit `C` computes a Boolean matrix `A` containing no
+`k × l` all-`true` submatrix (`2 ≤ k`, `2 ≤ l`), then
+`boolMatrixWeight A ≤ (k - 1) * (l - 1) * C.size`. -/
+theorem Computes.boolMatrixWeight_le_mul_size_of_bipartiteFree [Fintype α] [Fintype β]
+    {C : RectifierCircuit α β V} {A : Matrix α β Bool} (hC : C.Computes A) {k l : ℕ}
+    (hk : 2 ≤ k) (hl : 2 ≤ l)
+    (hA : ∀ (I : Finset α) (J : Finset β), #I = k → #J = l →
+      ¬ (∀ i ∈ I, ∀ j ∈ J, A i j = true)) :
+    boolMatrixWeight A ≤ (k - 1) * (l - 1) * C.size := by
+  classical
+  obtain ⟨R, L, hRL, hcov⟩ := hC.exists_rect_cover_of_bipartiteFree hk hl hA
+  have hcover : (univ.filter fun p : α × β => A p.1 p.2 = true) ⊆
+      C.edges.biUnion fun e => R e ×ˢ L e := by
+    rintro ⟨i, j⟩ hp
+    obtain ⟨e, he, hi, hj⟩ := hcov i j (mem_filter.mp hp).2
+    exact mem_biUnion.mpr ⟨e, he, mem_product.mpr ⟨hi, hj⟩⟩
+  calc boolMatrixWeight A
+      ≤ #(C.edges.biUnion fun e => R e ×ˢ L e) := card_le_card hcover
+    _ ≤ ∑ e ∈ C.edges, #(R e ×ˢ L e) := card_biUnion_le
+    _ = ∑ e ∈ C.edges, #(R e) * #(L e) := sum_congr rfl fun e _ => card_product _ _
+    _ ≤ ∑ _e ∈ C.edges, (k - 1) * (l - 1) :=
+        sum_le_sum fun e he => by
+          obtain ⟨hRk, hLl, -⟩ := hRL e he
+          exact Nat.mul_le_mul (Nat.le_sub_one_of_lt hRk) (Nat.le_sub_one_of_lt hLl)
+    _ = (k - 1) * (l - 1) * C.size := by
+        rw [sum_const, smul_eq_mul, size]
+        ring
+
 /-- **Nechiporuk's rectangle-free rectifier bound** ([JuknaSergeev2013], §3.3, Theorem 3.9,
 pp. 32–33, taking `k = l = K - 1`; [Nechiporuk1970]; [Sergeev2014ORComplement], p. 3 quotes the
 weaker denominator `K ^ 2`): if a rectifier circuit `C` computes a `K`-free Boolean matrix `A`, then
@@ -321,76 +454,9 @@ theorem Computes.boolMatrixWeight_le_sq_pred_mul_size [Fintype α] [Fintype β]
     {C : RectifierCircuit α β V} {A : Matrix α β Bool} (hC : C.Computes A) {K : ℕ}
     (hA : IsRectangleFreeMatrix A K) :
     boolMatrixWeight A ≤ (K - 1) ^ 2 * C.size := by
-  classical
   rcases eq_or_lt_of_le (Nat.succ_le_of_lt hA.pos) with rfl | hK2
   · exact hA.boolMatrixWeight_eq_zero.trans_le (Nat.zero_le _)
-  set inSet : V → Finset β := fun v => univ.filter fun j => Nonempty (C.Walk (C.inp j) v)
-  set outSet : V → Finset α := fun v => univ.filter fun i => Nonempty (C.Walk v (C.out i))
-  set smallIn : V → Finset β :=
-    fun u => if #(inSet u) < K then inSet u else univ.filter fun j => C.inp j = u
-  set smallOut : V → Finset α :=
-    fun w => if #(outSet w) < K then outSet w else univ.filter fun i => C.out i = w
-  have hin_mono {u w : V} (he : (u, w) ∈ C.edges) : inSet u ⊆ inSet w := fun j hj =>
-    let ⟨p⟩ := (mem_filter.mp hj).2
-    mem_filter.mpr ⟨mem_univ _, ⟨p.append (.cons he (.nil w))⟩⟩
-  have hrect_vertex (v : V) (hin : K ≤ #(inSet v)) : #(outSet v) < K := by
-    by_contra hout
-    obtain ⟨I, hIsub, hIcard⟩ := exists_subset_card_eq (s := outSet v) (Nat.not_lt.mp hout)
-    obtain ⟨J, hJsub, hJcard⟩ := exists_subset_card_eq (s := inSet v) hin
-    exact hA I J hIcard hJcard fun i hi j hj => (hC i j).mpr <|
-      (mem_filter.mp (hJsub hj)).2.elim fun p₁ =>
-        (mem_filter.mp (hIsub hi)).2.elim fun p₂ => ⟨p₁.append p₂⟩
-  have hcard_smallIn (u : V) : #(smallIn u) ≤ K - 1 :=
-    card_ite_filter_embedding_le (inSet u) C.inp u hK2
-  have hcard_smallOut (w : V) : #(smallOut w) ≤ K - 1 :=
-    card_ite_filter_embedding_le (outSet w) C.out w hK2
-  -- Walk induction: when `#(inSet u) < K`, some edge along `u →* out i` charges `(i, j)`.
-  have hwalk_charge {i : α} {j : β} :
-      ∀ {u z : V} (q : C.Walk u z), z = C.out i → u ≠ z → j ∈ inSet u → #(inSet u) < K →
-        ∃ e ∈ C.edges, (i, j) ∈ smallOut e.2 ×ˢ smallIn e.1 := by
-    intro u z q
-    induction q with
-    | nil _ => exact fun _ hne => False.elim (hne rfl)
-    | @cons u v z he q' ih =>
-      intro hz _ hju huK
-      have hjin : j ∈ smallIn u := by simpa only [smallIn, huK, ↓reduceIte] using hju
-      by_cases hv_out : v = z
-      · subst hv_out hz
-        refine ⟨(u, C.out i), he, mem_product.mpr ⟨?_, hjin⟩⟩
-        dsimp only [smallOut]
-        split_ifs with houtK
-        · exact mem_filter.mpr ⟨mem_univ _, ⟨.nil _⟩⟩
-        · exact mem_filter.mpr ⟨mem_univ _, rfl⟩
-      · by_cases hvK : #(inSet v) < K
-        · exact ih hz hv_out (hin_mono he hju) hvK
-        · subst hz
-          have hout_v : #(outSet v) < K := hrect_vertex v (by omega)
-          refine ⟨(u, v), he, mem_product.mpr ⟨?_, hjin⟩⟩
-          simpa only [smallOut, outSet, hout_v, ↓reduceIte, mem_filter, mem_univ, true_and] using
-            ⟨q'⟩
-  have hcover : (univ.filter fun p : α × β => A p.1 p.2 = true) ⊆
-      C.edges.biUnion fun e => smallOut e.2 ×ˢ smallIn e.1 := by
-    rintro ⟨i, j⟩ hp
-    obtain ⟨p⟩ := (hC i j).mp (mem_filter.mp hp).2
-    rw [mem_biUnion]
-    by_cases hjK : #(inSet (C.inp j)) < K
-    · exact hwalk_charge p rfl (C.inp_ne_out j i)
-        (mem_filter.mpr ⟨mem_univ _, ⟨.nil _⟩⟩) hjK
-    · obtain ⟨v, he, ⟨q'⟩⟩ := p.uncons (C.inp_ne_out j i)
-      have hout_v := hrect_vertex v ((Nat.not_lt.mp hjK).trans (card_le_card (hin_mono he)))
-      refine ⟨(C.inp j, v), he, mem_product.mpr ⟨?_, ?_⟩⟩
-      · simpa only [smallOut, outSet, hout_v, ↓reduceIte, mem_filter, mem_univ, true_and] using ⟨q'⟩
-      · simp only [smallIn, hjK, ↓reduceIte, mem_filter, mem_univ, and_self]
-  calc boolMatrixWeight A
-      ≤ #(C.edges.biUnion fun e => smallOut e.2 ×ˢ smallIn e.1) := card_le_card hcover
-    _ ≤ ∑ e ∈ C.edges, #(smallOut e.2 ×ˢ smallIn e.1) := card_biUnion_le
-    _ = ∑ e ∈ C.edges, #(smallOut e.2) * #(smallIn e.1) :=
-        sum_congr rfl fun e _ => card_product _ _
-    _ ≤ ∑ _e ∈ C.edges, (K - 1) * (K - 1) :=
-        sum_le_sum fun e _ => Nat.mul_le_mul (hcard_smallOut e.2) (hcard_smallIn e.1)
-    _ = (K - 1) ^ 2 * C.size := by
-        rw [sum_const, smul_eq_mul, size]
-        ring
+  · simpa only [sq] using hC.boolMatrixWeight_le_mul_size_of_bipartiteFree hK2 hK2 hA
 
 end RectifierCircuit
 
@@ -515,6 +581,18 @@ theorem orDepthComplexity_reindex (d : ℕ) (eα : α ≃ α') (eβ : β ≃ β'
   refine le_antisymm (orDepthComplexity_reindex_le d eα eβ A) ?_
   simpa only [← Matrix.reindex_symm, Equiv.symm_apply_apply] using
     orDepthComplexity_reindex_le d eα.symm eβ.symm (Matrix.reindex eα eβ A)
+
+/-- **Asymmetric Nechiporuk theorem for `OR`-complexity** ([JuknaSergeev2013], §3.3, Theorem 3.9,
+pp. 32–33; [Nechiporuk1970]): if a finite Boolean matrix `A` contains no `k × l` all-`true`
+submatrix (`2 ≤ k`, `2 ≤ l`), then
+`boolMatrixWeight A ≤ (k - 1) * (l - 1) * orComplexity A`. -/
+theorem boolMatrixWeight_le_mul_orComplexity_of_bipartiteFree [Fintype α] [Fintype β]
+    {A : Matrix α β Bool} {k l : ℕ} (hk : 2 ≤ k) (hl : 2 ≤ l)
+    (hA : ∀ (I : Finset α) (J : Finset β), #I = k → #J = l →
+      ¬ (∀ i ∈ I, ∀ j ∈ J, A i j = true)) :
+    boolMatrixWeight A ≤ (k - 1) * (l - 1) * orComplexity A := by
+  obtain ⟨_, C, hC, hs⟩ := Nat.sInf_mem (exists_fin_rectifierCircuit A)
+  exact (hC.boolMatrixWeight_le_mul_size_of_bipartiteFree hk hl hA).trans (Nat.mul_le_mul_left _ hs)
 
 /-- **Nechiporuk's theorem for `OR`-complexity** ([JuknaSergeev2013], §3.3, Theorem 3.9, pp. 32–33,
 taking `k = l = K - 1`; [Nechiporuk1970]; [Sergeev2014ORComplement], p. 3 quotes the weaker

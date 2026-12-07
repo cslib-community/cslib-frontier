@@ -137,7 +137,7 @@ theorem recover_of_modEq {Q T p : ℕ} {P : ℤ} (hQ : Q = 2 * T + 1) (hP : |P| 
     (hp : (p : ℤ) ≡ P [ZMOD (Q : ℤ)]) :
     (if 2 * (p % Q) < Q then ((p % Q : ℕ) : ℤ) else ((p % Q : ℕ) : ℤ) - Q) = P := by
   have hQpos : (0 : ℤ) < Q := by omega
-  have hmod : ((p % Q : ℕ) : ℤ) = P % Q := Int.natCast_mod p Q ▸ hp
+  have hmod : ((p % Q : ℕ) : ℤ) = P % Q := Int.natCast_emod p Q ▸ hp
   rw [abs_le] at hP
   rcases le_or_gt 0 P with h | h
   · rw [Int.emod_eq_of_lt h (by omega)] at hmod

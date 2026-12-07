@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Arms
 import CslibFrontier.Logics.Propositional.CSP.Edge.Ports
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
+import Mathlib.Data.List.Flatten
 
 /-!
 # Preserving a blossom through an outside prefix

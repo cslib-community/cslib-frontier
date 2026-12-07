@@ -177,7 +177,7 @@ theorem eval_collapseStep [Fintype T] [DecidableEq T] (C : SymAnd T) (L : ModPol
   rw [collapseStep, eval_ofLowDegree (amplifiedCount_mem_lowDegree C L hq k) (pow_pos hp.pos k)]
   have h1 : amplifiedCount C L k v % ((L.p ^ k : ℕ) : ℤ) =
       ((C.count (L.step v) : ℕ) : ℤ) % ((L.p ^ k : ℕ) : ℤ) := amplifiedCount_modEq C L hp k v
-  rw [h1, ← Int.natCast_mod, Nat.mod_eq_of_lt ((C.count_le_size _).trans_lt hk),
+  rw [h1, ← Int.natCast_emod, Nat.mod_eq_of_lt ((C.count_le_size _).trans_lt hk),
     Int.toNat_natCast]
   rfl
 

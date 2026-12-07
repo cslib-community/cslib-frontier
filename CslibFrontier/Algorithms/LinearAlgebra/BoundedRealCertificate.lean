@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
+import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!

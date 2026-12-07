@@ -897,6 +897,6 @@ theorem HardTruthTableSearch_searchReducible_RangeAvoidance :
 /-- **Theorem 1 of [Korten, Section 3.1][Korten2021]**: `Hard Truth Table` belongs to `APEPP`. -/
 theorem HardTruthTableSearch_mem_APEPP :
     HardTruthTableSearch ∈ APEPP encHardTruthTable :=
-  HardTruthTableSearch_searchReducible_RangeAvoidance
+  ⟨HardTruthTableSearch_mem_TFSigma2P, HardTruthTableSearch_searchReducible_RangeAvoidance⟩
 
 end Cslib.Complexity

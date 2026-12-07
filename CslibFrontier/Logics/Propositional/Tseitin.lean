@@ -126,7 +126,7 @@ theorem parityOn_univ_parityOn_incidence_eq_false (σ : E → Bool) :
   simp only [parityOn_eq_sum]
   rw [sum_comm' (t' := univ) (s' := fun e => {v | v ∈ ends e ∧ ¬(ends e).IsDiag}) (by simp)]
   refine sum_eq_zero fun e _ => ?_
-  obtain ⟨a, b, hab⟩ : ∃ a b, ends e = s(a, b) := Sym2.ind (f := fun z => ∃ a b, z = s(a, b))
+  obtain ⟨a, b, hab⟩ : ∃ a b, ends e = s(a, b) := Sym2.ind (motive := fun z => ∃ a b, z = s(a, b))
     (fun a b => ⟨a, b, rfl⟩) (ends e)
   by_cases h : a = b
   · rw [filter_false_of_mem fun v _ => by simp [hab, h], sum_empty]

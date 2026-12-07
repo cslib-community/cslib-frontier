@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -22,7 +23,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -89,55 +89,83 @@ section StageHelpers
 open ComputableInPolyTime
 
 private abbrev encJet : JetRows ↪ List Bool := encList (encList encIntBin)
-private abbrev encGroupEqEntry : (List (List ℕ) × List (List (List ℤ))) ↪ List Bool :=
+
+/-- Bit-list encoding of a precollected `(eq, rowsCoeffs)` pair: the equation's monomial lists
+(binary variable indices) framed before its nested signed-binary replacement-row table. -/
+abbrev encGroupEqEntry : (List (List ℕ) × List (List (List ℤ))) ↪ List Bool :=
   encProd (encList (encList encNat)) (encList (encList (encList encIntBin)))
 
-/-- Bit-list encoding for `GroupEvalCtx`, encoding `(n', J, ℓ, k')` in unary, `(node, dDen)` and
+/-- Bit-list encoding of `StageDims`: `(numVars, numGroups, measRows)` in unary. -/
+enc_structure encStageDims : StageDims where
+  numVars : encUnary, numGroups : encUnary, measRows : encUnary
+
+/-- Bit-list encoding of `MeasFoldBounds`: `measCount` in unary, `entryCap` in binary. -/
+enc_structure encMeasFoldBounds : MeasFoldBounds where
+  measCount : encUnary, entryCap : encNat
+
+/-- Bit-list encoding of `JetDims`: `(jetOrder, precision, maxDegree)` in unary. -/
+enc_structure encJetDims : JetDims where
+  jetOrder : encUnary, precision : encUnary, maxDegree : encUnary
+
+/-- Bit-list encoding of `GroupEvalDims`: `(numVars, jetOrder, precision, maxDegree)` in unary. -/
+enc_structure encGroupEvalDims : GroupEvalDims where
+  numVars : encUnary, jetOrder : encUnary, precision : encUnary, maxDegree : encUnary
+
+/-- Bit-list encoding of `NodeScale`: `(node, denom)` in signed binary. -/
+enc_structure encNodeScale : NodeScale where
+  node : encIntBin, denom : encIntBin
+
+/-- Bit-list encoding of `GroupMeasData`: binary variable-index list, signed-binary measurement
+matrix, and signed-binary target measurement slice. -/
+enc_structure encGroupMeasData : GroupMeasData where
+  varGroup : (encList encNat), measMatrix : (encList (encList encIntBin)),
+  targetMeas : (encList encIntBin)
+
+/-- Bit-list encoding of `NodeGroupTables`: per-group binary variable-index lists framed before
+per-group signed-binary measurement matrices. -/
+enc_structure encNodeGroupTables : NodeGroupTables where
+  varGroups : (encList (encList encNat)),
+  groupMeasMatrices : (encList (encList (encList encIntBin)))
+
+/-- Bit-list encoding of `SubsetMasks`: `(indE, indU)` via `encBits`. -/
+enc_structure encSubsetMasks : SubsetMasks where
+  indE : encBits, indU : encBits
+
+/-- Bit-list encoding of `GroupEvalMasks`: `(indE, indU, baseAssignment)` via `encBits`. -/
+enc_structure encGroupEvalMasks : GroupEvalMasks where
+  indE : encBits, indU : encBits, baseAssignment : encBits
+
+/-- Bit-list encoding for `GroupEvalCtx`, encoding `(n', J, ℓ, k')` in unary, `(node, denom)` and
 measurement vectors in signed binary, bit masks via `encBits`, and precollected group equations with
-replacement-row tables as nested lists. -/
-def encGroupEvalCtx : GroupEvalCtx ↪ List Bool :=
-  encProd
-    (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))
-    (encProd
-      (encProd encIntBin encIntBin)
-      (encProd
-        (encProd (encList encNat) (encProd (encList (encList encIntBin)) (encList encIntBin)))
-        (encProd
-          (encProd encBits (encProd encBits encBits))
-          (encList (encProd (encList (encList encNat)) (encList (encList (encList encIntBin))))))))
+replacement-row tables as nested lists, preserving the grouped wire layout. -/
+enc_structure encGroupEvalCtx : GroupEvalCtx where
+  toGroupEvalDims : encGroupEvalDims,
+  toNodeScale : encNodeScale,
+  toGroupMeasData : encGroupMeasData,
+  toGroupEvalMasks : encGroupEvalMasks,
+  groupEqs : (encList encGroupEqEntry)
 
 /-- Bit-list encoding for `MeasStepCtx`, encoding `(n', r_u, m_rows)` and `(J, ℓ, k')` in unary
 together with node parameters, per-group variable/measurement slices, subset bit masks, and
-precollected group equations. -/
-def encMeasStepCtx : MeasStepCtx ↪ List Bool :=
-  encProd
-    (encProd encUnary (encProd encUnary encUnary))
-    (encProd
-      (encProd encUnary (encProd encUnary encUnary))
-      (encProd
-        (encProd encIntBin encIntBin)
-        (encProd
-          (encProd (encList (encList encNat)) (encList (encList (encList encIntBin))))
-          (encProd
-            (encProd encBits encBits)
-            (encList (encList
-              (encProd (encList (encList encNat)) (encList (encList (encList encIntBin))))))))))
+precollected group equations, preserving the grouped wire layout. -/
+enc_structure encMeasStepCtx : MeasStepCtx where
+  toStageDims : encStageDims,
+  toJetDims : encJetDims,
+  toNodeScale : encNodeScale,
+  toNodeGroupTables : encNodeGroupTables,
+  toSubsetMasks : encSubsetMasks,
+  groupEqLists : (encList (encList encGroupEqEntry))
 
 /-- Bit-list encoding for `SubsetStepCtx`, encoding `(n', r_u, m_rows)` and `(J, ℓ, k')` in unary,
-`(c_meas, D_cap)` as `(encUnary, encNat)`, and the fixed per-node group and equation tables. -/
-def encSubsetStepCtx : SubsetStepCtx ↪ List Bool :=
-  encProd
-    (encProd encUnary (encProd encUnary encUnary))
-    (encProd
-      (encProd encUnary encNat)
-      (encProd
-        (encProd encUnary (encProd encUnary encUnary))
-        (encProd
-          (encProd encIntBin encIntBin)
-          (encProd
-            (encProd (encList (encList encNat)) (encList (encList (encList encIntBin))))
-            (encList (encList
-              (encProd (encList (encList encNat)) (encList (encList (encList encIntBin))))))))))
+`(c_meas, D_cap)` as `(encUnary, encNat)`, and the fixed per-node group and equation tables,
+preserving the grouped wire layout. -/
+enc_structure encSubsetStepCtx : SubsetStepCtx where
+  toStageDims : encStageDims,
+  toMeasFoldBounds : encMeasFoldBounds,
+  toJetDims : encJetDims,
+  toNodeScale : encNodeScale,
+  toNodeGroupTables : encNodeGroupTables,
+  groupEqLists : (encList (encList encGroupEqEntry))
 
 private theorem bi_bool_not_or {α : Type} {encIn : α ↪ List Bool} {a b : α → Bool}
     (ha : ComputableInPolyTime a encIn encBool)
@@ -187,33 +215,17 @@ private theorem bi_listGetD_nat_dyn {α : Type} {encIn : α ↪ List Bool}
 /-- `validBranchEvalParams` is computable in polynomial time on `encBranchEvalInput`. -/
 theorem computableInPolyTime_validBranchEvalParams :
     ComputableInPolyTime validBranchEvalParams encBranchEvalInput encBool := by
+  have hvars : ComputableInPolyTime
+      (fun inp : BranchEvalInput => checkVarsLt inp.numVars inp.equations)
+      encBranchEvalInput encBool :=
+    computableInPolyTime_checkVarsLt.comp
+      (g := fun inp : BranchEvalInput => (inp.numVars, inp.equations)) (by fun_prop)
   unfold validBranchEvalParams
-  have hn' := BranchEvalInput.computableInPolyTime_numVars
-  have hk' := BranchEvalInput.computableInPolyTime_maxDegree
-  have heqs := BranchEvalInput.computableInPolyTime_equations
-  have hr := BranchEvalInput.computableInPolyTime_numGroups
-  have hQ := BranchEvalInput.computableInPolyTime_numNodes
-  have hR := BranchEvalInput.computableInPolyTime_rowBound
-  have hA₀ := BranchEvalInput.computableInPolyTime_intervalStart
-  have hn_b := unary_to_binary.comp hn'; have hk_b := unary_to_binary.comp hk'
-  have hQu := binary_min_unary' hn' hQ
-  have hru := binary_min_unary' hn' hr
-  have h2Qu := unary_add.comp (hQu.prod hQu)
-  have hpow : ComputableInPolyTime
-      (fun inp : BranchEvalInput => (min inp.numVars inp.numGroups) ^
-        (2 * min inp.numVars inp.numNodes)) encBranchEvalInput encNat := by fun_prop
-  have hc1 := binary_le' (const 1) hn_b; have hc2 := binary_le' (const 2) hr
-  have hc3 := binary_le' (const 1) hR; have hc4 := binary_lt' hR hQ
-  have hc5 := binary_le' hQ hn_b; have hc6 := binary_le' hr hn_b
-  have hc7 := binary_le' (binary_add' hA₀ hR) (binary_add' hQ (const 1))
-  have hc8 := binary_le' hpow hn_b
-  have hc9 := computableInPolyTime_checkVarsLt.comp (hn'.prod heqs)
-  have hc10 := computableInPolyTime_checkCanonicalSystem.comp heqs
-  have hc11 := binary_le'
-    (unary_to_binary.comp (computableInPolyTime_sysMaxDegree.comp heqs)) hk_b
-  exact bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-      hc1 hc2) hc3) hc4) hc5) hc6) hc7) hc8) hc9) hc10) hc11
+  repeat apply bool_and'
+  all_goals first
+    | exact hvars
+    | fun_prop
+    | exact binary_le' (by fun_prop) (unary_to_binary.comp (by fun_prop))
 
 /-- `validDesignShape` is computable in polynomial time when `(n', r_u, m_eq)` are given in unary
 and `data` is encoded via `encReplacementDesignData`. -/
@@ -320,6 +332,7 @@ private theorem computableInPolyTime_buildBaseAssignment {α : Type} {encIn : α
     simp only [encBits_apply]
     exact (hlen_fold (n' x) (vGroups_t x) (reps x) _ _ List.length_replicate).le
 
+@[local fun_prop]
 private theorem computableInPolyTime_checkRestrictedGroup {α : Type} {encIn : α ↪ List Bool}
     {n' : α → ℕ} {indE : α → List Bool} {Vg : α → List ℕ} {ug : α → List Bool}
     (hn' : ComputableInPolyTime n' encIn encUnary)
@@ -399,42 +412,40 @@ private theorem computableInPolyTime_groupEquationsAt {α : Type} {encIn : α �
 theorem computableInPolyTime_evalGroupFactorJet :
     ComputableInPolyTime evalGroupFactorJet
       (encProd encGroupEvalCtx (encProd encUnary encBits)) (encList (encList encIntBin)) := by
-  unfold evalGroupFactorJet encGroupEvalCtx
-  let eC1 := encProd encUnary (encProd encUnary (encProd encUnary encUnary))
-  let eC2 := encProd (encProd encIntBin encIntBin)
-    (encProd (encProd (encList encNat) (encProd (encList (encList encIntBin)) (encList encIntBin)))
-      (encProd (encProd encBits (encProd encBits encBits)) (encList encGroupEqEntry)))
-  let eCtx := encProd eC1 eC2; let eIn := encProd eCtx (encProd encUnary encBits)
-  have hctx := fst eCtx (encProd encUnary encBits)
-  have hug := (snd eCtx (encProd encUnary encBits)).snd'
-  have hc1 := hctx.fst'; have hc2 := hctx.snd'
-  have hn' : ComputableInPolyTime (fun p : GroupEvalCtx × (ℕ × List Bool) => p.1.1.1)
-      eIn encUnary := hc1.fst'
-  have hJ : ComputableInPolyTime (fun p : GroupEvalCtx × (ℕ × List Bool) => p.1.1.2.1)
-      eIn encUnary := hc1.snd'.fst'
-  have hℓ : ComputableInPolyTime (fun p : GroupEvalCtx × (ℕ × List Bool) => p.1.1.2.2.1)
-      eIn encUnary := hc1.snd'.snd'.fst'
-  have hVg : ComputableInPolyTime (fun p : GroupEvalCtx × (ℕ × List Bool) => p.1.2.2.1.1)
-      eIn (encList encNat) := hc2.snd'.fst'.fst'
-  have hchk1 := computableInPolyTime_checkRestrictedGroup hn' hc2.snd'.snd'.fst'.fst' hVg hug
-  have hchk2 := (BooleanMeasurements.test_polyTime
-    (fst (encList (encList encIntBin)) (encList encIntBin))
-    (snd (encList (encList encIntBin)) (encList encIntBin))).comp
-    ((hc2.snd'.fst'.snd'.fst'.prod hc2.snd'.fst'.snd'.snd').prod hug)
-  have hx := computableInPolyTime_applyGroupBits hn' hVg hug hc2.snd'.snd'.fst'.snd'.snd'
-  have hp0 := fst eIn encGroupEqEntry
-  have heq := snd eIn encGroupEqEntry
-  have hvarJ := computableInPolyTime_evalAffineInputZJetTable (hJ.comp hp0)
-    (hc2.fst'.fst'.comp hp0) heq.snd'
-    ((bits_encList_polyTime encBool).1.comp (hc2.snd'.snd'.fst'.snd'.fst'.comp hp0))
-    ((bits_encList_polyTime encBool).1.comp (hx.comp hp0))
-  have hfac := computableInPolyTime_evalEquationParityFactorJet (hJ.comp hp0)
-    (hℓ.comp hp0) (hc1.snd'.snd'.snd'.comp hp0) (hc2.fst'.snd'.comp hp0) hvarJ heq.fst'
-  exact (bool_and' hchk1 hchk2).ite'
-    (CommonCountingAccum.computableInPolyTime_prodJet hJ hℓ (bi_mapWithId hfac hc2.snd'.snd'.snd'))
-    (computableInPolyTime_zeroJet hJ hℓ)
+  unfold evalGroupFactorJet
+  let eIn := encProd encGroupEvalCtx (encProd encUnary encBits)
+  have hchk2 : ComputableInPolyTime
+      (fun p : GroupEvalCtx × (ℕ × List Bool) =>
+        decide (BooleanMeasurements.evalBoolMatrix p.1.measMatrix p.2.2 = p.1.targetMeas))
+      eIn encBool :=
+    (BooleanMeasurements.test_polyTime
+      (fst (encList (encList encIntBin)) (encList encIntBin))
+      (snd (encList (encList encIntBin)) (encList encIntBin))).comp
+      (g := fun p : GroupEvalCtx × (ℕ × List Bool) => ((p.1.measMatrix, p.1.targetMeas), p.2.2))
+      (by fun_prop)
+  have hfac : ComputableInPolyTime
+      (fun q : (GroupEvalCtx × (ℕ × List Bool)) × (List (List ℕ) × List (List (List ℤ))) =>
+        evalEquationParityFactorJet q.1.1.jetOrder q.1.1.precision q.1.1.maxDegree q.1.1.denom
+          (evalAffineInputZJetTable q.1.1.jetOrder q.1.1.node q.2.2 q.1.1.indU
+            (applyGroupBits q.1.1.numVars q.1.1.varGroup q.1.2.2 q.1.1.baseAssignment))
+          q.2.1)
+      (encProd eIn encGroupEqEntry) encJet := by
+    refine computableInPolyTime_evalEquationParityFactorJet (by fun_prop) (by fun_prop)
+      (by fun_prop) (by fun_prop)
+      (computableInPolyTime_evalAffineInputZJetTable (by fun_prop) (by fun_prop) (by fun_prop)
+        ((bits_encList_polyTime encBool).1.comp (by fun_prop))
+        ((bits_encList_polyTime encBool).1.comp
+          (computableInPolyTime_applyGroupBits (by fun_prop) (by fun_prop) (by fun_prop)
+            (by fun_prop))))
+      (by fun_prop)
+  exact (bool_and' (by fun_prop) hchk2).ite'
+    (CommonCountingAccum.computableInPolyTime_prodJet (by fun_prop) (by fun_prop)
+      (bi_mapWithId hfac (by fun_prop)))
+    (computableInPolyTime_zeroJet (by fun_prop) (by fun_prop))
 
 end StageHelpers
+
+attribute [local fun_prop] computableInPolyTime_buildBaseAssignment
 
 /-! ### 2. Bounded-Range Loop Combinators and Measurement-Payload Certificate -/
 
@@ -614,72 +625,25 @@ groups, searches each unrestricted group fiber via `BooleanMeasurements.search` 
 every fiber is nonempty streams restricted local-cube factor-jet sums via
 `CommonCountingAccum.streamGroupJetSum` and returns `some (prodJet J ℓ groupJets)` (Pass 2). -/
 def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
-  let (word, ((n', r_u, m_rows), (J, ℓ, k'), (node, dDen), (vGroups_t, grpMeas_t),
-    (indE, indU), grpEqLists)) := wc
-  let repOpts := (List.range r_u).map fun g =>
+  let (word, ctx) := wc
+  let repOpts := (List.range ctx.numGroups).map fun g =>
     BooleanMeasurements.search Prod.fst Prod.snd
-      ((grpMeas_t.getD g [], (word.drop (g * m_rows)).take m_rows),
-        min (2 * n') (vGroups_t.getD g []).length)
+      ((ctx.groupMeasMatrices.getD g [], (word.drop (g * ctx.measRows)).take ctx.measRows),
+        min (2 * ctx.numVars) (ctx.varGroups.getD g []).length)
   if repOpts.all Option.isSome then
-    let xStar := buildBaseAssignment n' r_u vGroups_t (repOpts.map fun o => o.getD [])
-    let groupJets := (List.range r_u).map fun g =>
-      CommonCountingAccum.streamGroupJetSum evalGroupFactorJet J ℓ
-        (min (2 * n') (vGroups_t.getD g []).length)
-        ((n', J, ℓ, k'), (node, dDen),
-          (vGroups_t.getD g [], grpMeas_t.getD g [], (word.drop (g * m_rows)).take m_rows),
-          (indE, indU, xStar), grpEqLists.getD g [])
-    some (CommonCountingAccum.prodJet J ℓ groupJets)
+    let xStar := buildBaseAssignment ctx.numVars ctx.numGroups ctx.varGroups
+      (repOpts.map fun o => o.getD [])
+    let groupJets := (List.range ctx.numGroups).map fun g =>
+      CommonCountingAccum.streamGroupJetSum evalGroupFactorJet ctx.jetOrder ctx.precision
+        (min (2 * ctx.numVars) (ctx.varGroups.getD g []).length)
+        { numVars := ctx.numVars, jetOrder := ctx.jetOrder, precision := ctx.precision,
+          maxDegree := ctx.maxDegree, toNodeScale := ctx.toNodeScale,
+          varGroup := ctx.varGroups.getD g [], measMatrix := ctx.groupMeasMatrices.getD g [],
+          targetMeas := (word.drop (g * ctx.measRows)).take ctx.measRows,
+          indE := ctx.indE, indU := ctx.indU, baseAssignment := xStar,
+          groupEqs := ctx.groupEqLists.getD g [] }
+    some (CommonCountingAccum.prodJet ctx.jetOrder ctx.precision groupJets)
   else none
-
-/-- Variable count `n'` in `MeasStepCtx`. -/
-abbrev MeasStepCtx.numVars (ctx : MeasStepCtx) : ℕ :=
-  let ((n', _, _), _) := ctx
-  n'
-
-/-- Group count `r_u` in `MeasStepCtx`. -/
-abbrev MeasStepCtx.numGroups (ctx : MeasStepCtx) : ℕ :=
-  let ((_, r_u, _), _) := ctx
-  r_u
-
-/-- Jet order `J` in `MeasStepCtx`. -/
-abbrev MeasStepCtx.jetOrder (ctx : MeasStepCtx) : ℕ :=
-  let (_, (J, _, _), _) := ctx
-  J
-
-/-- Jet precision `ℓ` in `MeasStepCtx`. -/
-abbrev MeasStepCtx.precision (ctx : MeasStepCtx) : ℕ :=
-  let (_, (_, ℓ, _), _) := ctx
-  ℓ
-
-/-- Variable-group partition `vGroups_t` in `MeasStepCtx`. -/
-abbrev MeasStepCtx.varGroups (ctx : MeasStepCtx) : List (List ℕ) :=
-  let (_, _, _, (vGroups_t, _), _) := ctx
-  vGroups_t
-
-/-- Variable count `n'` in `SubsetStepCtx`. -/
-abbrev SubsetStepCtx.numVars (ctx : SubsetStepCtx) : ℕ :=
-  let ((n', _, _), _) := ctx
-  n'
-
-/-- Group count `r_u` in `SubsetStepCtx`. -/
-abbrev SubsetStepCtx.numGroups (ctx : SubsetStepCtx) : ℕ :=
-  let ((_, r_u, _), _) := ctx
-  r_u
-
-/-- Jet order `J` in `SubsetStepCtx`. -/
-abbrev SubsetStepCtx.jetOrder (ctx : SubsetStepCtx) : ℕ :=
-  let (_, _, (J, _, _), _) := ctx
-  J
-
-/-- Jet precision `ℓ` in `SubsetStepCtx`. -/
-abbrev SubsetStepCtx.precision (ctx : SubsetStepCtx) : ℕ :=
-  let (_, _, (_, ℓ, _), _) := ctx
-  ℓ
-
-/-- Variable-group partition `vGroups_t` in `SubsetStepCtx`. -/
-abbrev SubsetStepCtx.varGroups (ctx : SubsetStepCtx) : List (List ℕ) :=
-  let (_, _, _, _, (vGroups_t, _), _) := ctx
-  vGroups_t
 
 /-- `measurementStepBody` factors into `evalMeasPayload` followed by optional `addJet`
 accumulation. -/
@@ -707,7 +671,8 @@ theorem exists_computableInO_measPayload :
       eWC encUnary := by fun_prop
   have hprepS : ComputableInPolyTime
       (fun p : (List ℤ × MeasStepCtx) × ℕ =>
-        ((p.1.2.2.2.2.1.2.getD p.2 [], (p.1.1.drop (p.2 * p.1.2.1.2.2)).take p.1.2.1.2.2),
+        ((p.1.2.groupMeasMatrices.getD p.2 [],
+          (p.1.1.drop (p.2 * p.1.2.measRows)).take p.1.2.measRows),
           min (2 * p.1.2.numVars) (p.1.2.varGroups.getD p.2 []).length))
       (encProd eWC encUnary)
       (encProd (encProd (encList (encList encIntBin)) (encList encIntBin)) encUnary) := by fun_prop
@@ -732,16 +697,7 @@ theorem exists_computableInO_measPayload :
   have hxStar : ComputableInPolyTime
       (fun wr : (List ℤ × MeasStepCtx) × List (Option (List Bool)) =>
         (wr.1, buildBaseAssignment wr.1.2.numVars wr.1.2.numGroups wr.1.2.varGroups
-          (wr.2.map fun o => o.getD []))) eWR eWX := by
-    have hwc := fst eWC (encList (encSilentOption encBits))
-    have hro := snd eWC (encList (encSilentOption encBits))
-    have hctx := hwc.snd'
-    unfold encMeasStepCtx at hctx
-    have hreps := bi_mapWithId (optionGetDWithInput (snd eWR (encSilentOption encBits)) (const []))
-      hro
-    have hb := computableInPolyTime_buildBaseAssignment hctx.fst'.fst'
-      hctx.fst'.snd'.fst' hctx.snd'.snd'.snd'.fst'.fst' hreps
-    exact hwc.prod hb
+          (wr.2.map fun o => o.getD []))) eWR eWX := by fun_prop
   have hru_wx : ComputableInPolyTime
       (fun wx : (List ℤ × MeasStepCtx) × List Bool => wx.1.2.numGroups) eWX encUnary := by fun_prop
   let eWXG := encProd eWX encUnary
@@ -750,20 +706,16 @@ theorem exists_computableInO_measPayload :
   have hℓ_g : ComputableInPolyTime (fun p : ((List ℤ × MeasStepCtx) × List Bool) × ℕ =>
       p.1.1.2.precision) eWXG encUnary := by fun_prop
   have hd_g : ComputableInPolyTime (fun p : ((List ℤ × MeasStepCtx) × List Bool) × ℕ =>
-      min (2 * p.1.1.2.numVars) (p.1.1.2.varGroups.getD p.2 []).length) eWXG encUnary := by
-    have hp1 := fst eWX encUnary; have hg := snd eWX encUnary
-    unfold eWX eWC encMeasStepCtx at hp1
-    have hctx := hp1.fst'.snd'
-    have hVg := (listGetD (encA := encList encNat) []).comp
-      (hctx.snd'.snd'.snd'.fst'.fst'.prod hg)
-    exact unary_min' (unary_mul' (const 2) hctx.fst'.fst') ((length_list encNat).comp hVg)
+      min (2 * p.1.1.2.numVars) (p.1.1.2.varGroups.getD p.2 []).length) eWXG encUnary := by fun_prop
   have hctx_g : ComputableInPolyTime (fun p : ((List ℤ × MeasStepCtx) × List Bool) × ℕ =>
-      ((p.1.1.2.numVars, p.1.1.2.jetOrder, p.1.1.2.precision, p.1.1.2.2.1.2.2),
-        (p.1.1.2.2.2.1.1, p.1.1.2.2.2.1.2),
-        (p.1.1.2.varGroups.getD p.2 [], p.1.1.2.2.2.2.1.2.getD p.2 [],
-          (p.1.1.1.drop (p.2 * p.1.1.2.1.2.2)).take p.1.1.2.1.2.2),
-        (p.1.1.2.2.2.2.2.1.1, p.1.1.2.2.2.2.2.1.2, p.1.2),
-        p.1.1.2.2.2.2.2.2.getD p.2 [])) eWXG encGroupEvalCtx := by fun_prop
+      ({ numVars := p.1.1.2.numVars, jetOrder := p.1.1.2.jetOrder, precision := p.1.1.2.precision,
+         maxDegree := p.1.1.2.maxDegree, toNodeScale := p.1.1.2.toNodeScale,
+         varGroup := p.1.1.2.varGroups.getD p.2 [],
+         measMatrix := p.1.1.2.groupMeasMatrices.getD p.2 [],
+         targetMeas := (p.1.1.1.drop (p.2 * p.1.1.2.measRows)).take p.1.1.2.measRows,
+         indE := p.1.1.2.indE, indU := p.1.1.2.indU, baseAssignment := p.1.2,
+         groupEqs := p.1.1.2.groupEqLists.getD p.2 [] } : GroupEvalCtx))
+      eWXG encGroupEvalCtx := by fun_prop
   obtain ⟨Pg0, hPg0_pb, hstreamOne⟩ := CommonCountingAccum.computableInO_streamGroupJetSum
     hJ_g hℓ_g hd_g hctx_g computableInPolyTime_evalGroupFactorJet
   obtain ⟨_, hGrpJets⟩ := exists_factorTimePolySpace_groupMap
