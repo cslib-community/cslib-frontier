@@ -128,7 +128,7 @@ variable {ι G : Type*} [PseudoMetricSpace G] [Fintype ι]
 /-- The **maximum cost** `sup_i dist (x i) y` of placing a facility at `y` for agent profile `x`
 ([ProcacciaTennenholtz2013] §3, p. 18:7; equals `0` when `ι` is empty). -/
 @[expose] noncomputable def maxCost (x : ι → G) (y : G) : ℝ :=
-  ((Finset.univ.sup fun i => nndist (x i) y : ℝ≥0) : ℝ)
+  ((Finset.univ.sup fun i => nnDist (x i) y : ℝ≥0) : ℝ)
 
 /-- The extended nonnegative **maximum cost** `sup_i edist (x i) y` of placing a facility at `y`. -/
 @[expose] noncomputable def maxECost (x : ι → G) (y : G) : ℝ≥0∞ :=
@@ -152,8 +152,8 @@ theorem maxCost_nonneg (x : ι → G) (y : G) : 0 ≤ maxCost x y :=
 
 /-- Every agent's distance `dist (x i) y` is at most `maxCost x y`. -/
 theorem dist_le_maxCost (x : ι → G) (y : G) (i : ι) : dist (x i) y ≤ maxCost x y :=
-  dist_nndist (x i) y ▸
-    NNReal.coe_le_coe.mpr (Finset.le_sup (f := fun j => nndist (x j) y) (Finset.mem_univ i))
+  dist_nnDist (x i) y ▸
+    NNReal.coe_le_coe.mpr (Finset.le_sup (f := fun j => nnDist (x j) y) (Finset.mem_univ i))
 
 /-- Every agent's extended distance `edist (x i) y` is at most `maxECost x y`. -/
 theorem edist_le_maxECost (x : ι → G) (y : G) (i : ι) : edist (x i) y ≤ maxECost x y :=
@@ -165,7 +165,7 @@ theorem maxCost_le_iff_of_nonneg {x : ι → G} {y : G} {c : ℝ} (hc : 0 ≤ c)
   refine ⟨fun h i => (dist_le_maxCost x y i).trans h, fun h => ?_⟩
   lift c to ℝ≥0 using hc
   exact NNReal.coe_le_coe.mpr <| Finset.sup_le fun i _ =>
-    NNReal.coe_le_coe.mp (dist_nndist (x i) y ▸ h i)
+    NNReal.coe_le_coe.mp (dist_nnDist (x i) y ▸ h i)
 
 /-- When `ι` is nonempty, `maxCost x y ≤ c` holds iff every agent is within distance `c` of `y`. -/
 theorem maxCost_le_iff [Nonempty ι] {x : ι → G} {y : G} {c : ℝ} :
@@ -178,8 +178,8 @@ theorem maxCost_le_iff [Nonempty ι] {x : ι → G} {y : G} {c : ℝ} :
 theorem exists_dist_eq_maxCost [Nonempty ι] (x : ι → G) (y : G) :
     ∃ i : ι, dist (x i) y = maxCost x y := by
   obtain ⟨i, _, hi⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty
-    (fun j => nndist (x j) y)
-  exact ⟨i, by rw [maxCost, hi, dist_nndist]⟩
+    (fun j => nnDist (x j) y)
+  exact ⟨i, by rw [maxCost, hi, dist_nnDist]⟩
 
 /-- Triangle-inequality Lipschitz bound for `maxCost x`: shifting `y` to `z` changes `maxCost x`
 by at most `dist y z`. -/

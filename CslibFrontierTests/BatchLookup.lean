@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 import CslibFrontierTests.CircuitMaterialize
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Batched lookup clients

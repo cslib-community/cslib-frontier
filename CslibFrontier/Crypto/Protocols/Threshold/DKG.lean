@@ -298,7 +298,7 @@ theorem dkgAdvantage_eq_zero_iff {Party PK VK SK : Type*} {Adv View : Finset Par
     ext outcome
     classical
     have hout := h fun r => PMF.pure (decide (r = outcome))
-    rw [dkgAdvantage, Game.advantage, nndist_eq_zero, realGame, idealGame,
+    rw [dkgAdvantage, Game.advantage, nnDist_eq_zero, realGame, idealGame,
       Game.succProbability, Game.succProbability, bind_pure_decide_eq_apply_true',
       bind_pure_decide_eq_apply_true'] at hout
     exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
@@ -645,14 +645,6 @@ private def piFinsetInsertEquiv {α : Type*} (S : Finset Party) (a : Party) (ha 
       have hne : x.val ≠ a := (Finset.mem_erase.mp x.property).left
       simp only [hne, ↓reduceDIte]
 
-omit [DecidableEq Party] in
-private theorem share_sub_eq (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F)
-    (i : Party) :
-    share params (r₁ - r₂) (s₁ - s₂) i = share params r₁ s₁ i - share params r₂ s₂ i := by
-  have h := share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i
-  rw [sub_add_cancel, sub_add_cancel] at h
-  exact eq_sub_of_add_eq h.symm
-
 private theorem mergeDealerCoins_at_hStar {params : Params F Party} (Q C : Finset Party)
     {hStar : Party} (hhStarQ : hStar ∈ Q) (hhStarC : hStar ∉ C)
     (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params)
@@ -774,7 +766,7 @@ private theorem sdkgStaticOutcome_shifted_eq (params : Params F Party) (g h : G)
     have hvk : (fun p => share params total.snd total.fst p • g -
         ∑ j : Q.erase hStar, share params (others j).secretTail (others j).secret p • g) =
         fun p => share params rStar sStar p • g := by
-      funext p; rw [← sum_smul, ← sub_smul, ← share_sum, ← share_sub_eq]
+      funext p; rw [← sum_smul, ← sub_smul, ← share_sum, ← share_sub]
     rw [hpk, hvk, interpCoeffCommit_eq_coeff_smul params hL g sStar rStar k]
   refine JointOutcome.ext ?_ ?_
   · refine SDKGView.ext ?_ ?_
@@ -795,7 +787,7 @@ private theorem sdkgStaticOutcome_shifted_eq (params : Params F Party) (g h : G)
         refine DealerCorruptShares.ext ?_ rfl
         funext c
         dsimp only [starCoins, rStar, sStar]
-        rw [← share_sum, ← share_sub_eq]
+        rw [← share_sum, ← share_sub]
       · simp only [sdkgStaticOutcome, simSDKGView, hj, ↓reduceDIte, hne j hj]
         rfl
   · rw [sdkgStaticOutcome_honest_eq_dlKeyGenOf,

@@ -237,6 +237,172 @@ class HubImpactTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("skipped", buf.getvalue())
 
+    def seed_heavy_leaf_graph(self) -> str:
+        # Build a 4-node public import chain under Crypto.Lattice:
+        #   HeavyLeaf -> Dep1 -> Dep2 -> Dep3 (closure size = 4).
+        self.write("CslibFrontier/Crypto/Lattice/Dep3.lean", "module\ndef d3 := 3\n")
+        self.write(
+            "CslibFrontier/Crypto/Lattice/Dep2.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.Dep3\ndef d2 := d3\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Lattice/Dep1.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.Dep2\ndef d1 := d2\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Lattice/HeavyLeaf.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.Dep1\ndef leaf := d1\n",
+        )
+        # Pre-existing module in Logic.Modal already publicly importing HeavyLeaf.
+        self.write(
+            "CslibFrontier/Logic/Modal/Existing.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef ex := leaf\n",
+        )
+        # Test file importing HeavyLeaf must NOT inflate library importer count (`rev_lib`).
+        self.write(
+            "CslibFrontierTests/HeavyLeafTest.lean",
+            "module\nimport CslibFrontier.Crypto.Lattice.HeavyLeaf\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "seed heavy leaf")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def test_heavy_leaf_cross_topic_public_import_flagged_and_filters_respected(self):
+        base = self.seed_heavy_leaf_graph()
+
+        # 1. Pre-existing unchanged `public import` in a modified file is ignored.
+        self.write(
+            "CslibFrontier/Logic/Modal/Existing.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef ex := leaf + 1\n",
+        )
+        self.assertEqual(hub.heavy_leaf_public_imports(self.root, base, min_deps=4), [])
+
+        # 2. Same-topic `public import` is ignored.
+        self.write(
+            "CslibFrontier/Crypto/Lattice/Sibling.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef sib := leaf\n",
+        )
+        self.assertEqual(hub.heavy_leaf_public_imports(self.root, base, min_deps=4), [])
+        (self.root / "CslibFrontier/Crypto/Lattice/Sibling.lean").unlink()
+
+        # 3. Private `import` of a cross-topic heavy leaf is ignored.
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Priv.lean",
+            "module\nimport CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef p := 1\n",
+        )
+        self.assertEqual(hub.heavy_leaf_public_imports(self.root, base, min_deps=4), [])
+        (self.root / "CslibFrontier/Algorithms/Graph/Priv.lean").unlink()
+
+        # 4. 2-component top-level file and import-only hub file are skipped.
+        self.write(
+            "CslibFrontier/TopAgg.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef t := 1\n",
+        )
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Barrel.lean",
+            "module\n/-! # Barrel -/\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\n",
+        )
+        self.assertEqual(
+            hub.heavy_leaf_public_imports(self.root, base, min_deps=4, max_importers=10), []
+        )
+        (self.root / "CslibFrontier/TopAgg.lean").unlink()
+        (self.root / "CslibFrontier/Algorithms/Graph/Barrel.lean").unlink()
+
+        # 5. Added cross-topic `public import` of low-fan-in heavy leaf IS flagged!
+        #    Library importers of HeavyLeaf: Existing + Client = 2 (<= default max_importers=2;
+        #    HeavyLeafTest is a test file and excluded from rev_lib).
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Client.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef c := leaf\n",
+        )
+        hits = hub.heavy_leaf_public_imports(self.root, base, min_deps=4)
+        self.assertEqual(
+            hits,
+            [("CslibFrontier/Algorithms/Graph/Client.lean",
+              "CslibFrontier.Crypto.Lattice.HeavyLeaf", 2, 4, 4)],
+        )
+
+        # 6. Overlapping `public import` reduces incremental `delta` (Dep1 already gives 3 deps).
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Client.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.Dep1\n"
+            "public import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef c := leaf\n",
+        )
+        self.assertEqual(hub.heavy_leaf_public_imports(self.root, base, min_deps=4), [])
+        self.assertEqual(
+            hub.heavy_leaf_public_imports(self.root, base, min_deps=1),
+            [("CslibFrontier/Algorithms/Graph/Client.lean",
+              "CslibFrontier.Crypto.Lattice.HeavyLeaf", 2, 4, 1)],
+        )
+
+        # 7. High-fan-in module (`rev_lib > max_importers`) is ignored.
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Client.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef c := leaf\n",
+        )
+        self.write(
+            "CslibFrontier/Algorithms/Graph/ThirdLibImporter.lean",
+            "module\nimport CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef t := 1\n",
+        )
+        # Now rev_lib = 3 > 2, so HeavyLeaf is no longer a low-fan-in leaf.
+        self.assertEqual(hub.heavy_leaf_public_imports(self.root, base, min_deps=4), [])
+
+    def test_heavy_leaf_github_output_and_disable_flag(self):
+        base = self.seed_heavy_leaf_graph()
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Client.lean",
+            "module\npublic import CslibFrontier.Crypto.Lattice.HeavyLeaf\ndef c := leaf\n",
+        )
+        summary = self.root / "heavy-summary.md"
+        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+             redirect_stdout(io.StringIO()) as buf:
+            rc = hub.main([
+                "--root", str(self.root),
+                "--base", base,
+                "--heavy-leaf-deps", "4",
+                "--github",
+            ])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("heavy-leaf-import:", out)
+        self.assertIn(
+            "::notice file=CslibFrontier/Algorithms/Graph/Client.lean,"
+            "title=Cross-topic heavy-leaf public import::",
+            out,
+        )
+        md = summary.read_text(encoding="utf-8")
+        self.assertIn("### Cross-topic heavy-leaf public imports (advisory)", md)
+        self.assertIn(
+            "| `CslibFrontier/Algorithms/Graph/Client.lean` | "
+            "`CslibFrontier.Crypto.Lattice.HeavyLeaf` | 2 | 4 | +4 |",
+            md,
+        )
+
+        # `--heavy-leaf-deps 0` disables the forward check and restores the clean-run message.
+        with redirect_stdout(io.StringIO()) as buf:
+            rc = hub.main([
+                "--root", str(self.root),
+                "--base", base,
+                "--heavy-leaf-deps", "0",
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("No modified library modules exceed", buf.getvalue())
+
+    def test_unterminated_comment_or_string_exits_zero(self):
+        base = self.seed_heavy_leaf_graph()
+        self.write(
+            "CslibFrontier/Algorithms/Graph/Broken.lean",
+            "module\n/- unterminated comment\n",
+        )
+        with redirect_stdout(io.StringIO()) as buf:
+            rc = hub.main([
+                "--root", str(self.root),
+                "--base", base,
+                "--heavy-leaf-deps", "4",
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("No modified library modules exceed", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

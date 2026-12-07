@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Certi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
@@ -355,7 +356,8 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
         exact Machine.closeEval_pure _
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp (h1 ▸ hx)
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
-    · have hmem := (closeEval_ideal_inl sb ob κ C hi inp s sF) ▸ hx
+    · have hmem := (closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim sb ob)
+        κ hi inp (s, sF)) ▸ hx
       obtain ⟨⟨_, _⟩, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
   · have hmem := (Machine.closeEval_comp_handle (liftAdversary (roCommitSim sb ob κ C))

@@ -189,9 +189,9 @@ example :
       2500 * ((encProd eDesc encBits
         (oneTransitionDescription, [true, false])).length) ^ 2 := by
   refine ⟨rfl, rfl, ?_, Hardwire.descLen_hardwire_le _ _, ?_⟩
-  · -- The concrete comparison unfolds nested framed structure and list encodings.
-    set_option maxRecDepth 10000 in
-      decide
+  · simp only [descLen, eDesc_apply, eKey_apply, eAct_apply, length_encProd,
+      Cslib.Encoding.length_encList, encUnary_apply, List.length_replicate]
+    decide
   · exact Hardwire.descLen_hardwire_le _ _
 
 /-- Halt at once if the input starts with `true`, and stay in place forever otherwise. -/

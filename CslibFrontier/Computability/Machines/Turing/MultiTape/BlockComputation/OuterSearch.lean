@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 
 /-!
@@ -107,11 +108,10 @@ theorem pending_inSpace : ComputableInSpace pending encCaller encBool
 
 /-- One schedule-search request stores its actual runtime arguments. -/
 theorem request_inSpace (P : Parameters) : ComputableInSpace (request E P) encCaller
-    (encSilentOption (ScheduleSearch.encState E)) (fun a => (encCaller a).length) := by
-  have hstart := budget_comp_linear (ScheduleSearch.initial_inSpace E) (parameters_inSpace P)
-  have hsome := budget_comp_linear (encC := encSilentOption (ScheduleSearch.encState E))
-    (of_inO (ComputableInDegree.optionSome (enc₁ := ScheduleSearch.encState E)).inO_one) hstart
-  exact budget_ite pending_inSpace hsome
+    (encSilentOption (ScheduleSearch.encState E)) (fun a => (encCaller a).length) :=
+  budget_ite pending_inSpace
+    (budget_optionSome
+      (budget_comp_linear (ScheduleSearch.initial_inSpace E) (parameters_inSpace P)))
     (budget_const (encB := encSilentOption (ScheduleSearch.encState E)) none)
 
 /-- Native return handling charges the saved caller and the actual returned search state. -/
@@ -130,55 +130,20 @@ theorem resume_inSpace : ComputableInSpace
   rintro ⟨⟨N, T, result⟩, returned⟩
   cases ho : ScheduleSearch.answer returned <;> simp [resume, ho, encCaller, encProd_apply]
 
-private theorem caller_query_inSpace : ComputableInSpace caller.query encCaller encNat
-    (fun a => (encCaller a).length) := budget_const 0
-private theorem caller_next_inSpace : ComputableInSpace caller.next
-    (encProd encCaller (encSilentOption encBool)) encCaller
-    (fun a => (encProd encCaller (encSilentOption encBool) a).length) := fst _ _
-private theorem caller_emit_inSpace : ComputableInSpace caller.emit
-    (encProd encCaller (encSilentOption encBool)) encBits
-    (fun a => (encProd encCaller (encSilentOption encBool) a).length) := budget_const []
-private theorem caller_halted_inSpace : ComputableInSpace caller.halted encCaller encBool
-    (fun a => (encCaller a).length) := budget_finite Bool.not pending_inSpace
-private theorem caller_finish_inSpace : ComputableInSpace caller.finish encCaller encBits
-    (fun a => (encCaller a).length) :=
-  (budget_comp_linear (g := Option.toList (α := Bool))
-    (of_inO ComputableInDegree.optionBoolToList.inO_one)
-    (snd encNat (encProd encNat (encSilentOption encBool))).snd').of_enc_eq fun _ => rfl
-
-/-- Native queries of the outer caller and its active schedule search. -/
-theorem machine_query_inSpace (k : ℕ) (P : Parameters) : ComputableInSpace
-    (machine E k P).query (encState E) encNat (fun a => (encState E a).length) :=
-  QueryMachine.withCalls_query_inSpace caller (ScheduleSearch.machine E k) (request E P)
-    (resume E) encCaller (ScheduleSearch.encState E) caller_query_inSpace
-    (ScheduleSearch.machine_query_inSpace E k) (request_inSpace E P)
-
-/-- Native transitions include entry, return and all schedule-search clocks. -/
-theorem machine_next_inSpace (k : ℕ) (P : Parameters) : ComputableInSpace (machine E k P).next
-    (encProd (encState E) (encSilentOption encBool)) (encState E)
-    (fun a => (encProd (encState E) (encSilentOption encBool) a).length) :=
-  QueryMachine.withCalls_next_inSpace caller (ScheduleSearch.machine E k) (request E P)
-    (resume E) encCaller (ScheduleSearch.encState E) caller_next_inSpace
+/-- Native linear-space certificates for all five components of `machine`, covering entry,
+schedule-search execution, return and final Boolean output. -/
+theorem machine_linearSpace (k : ℕ) (P : Parameters) :
+    (machine E k P).LinearSpace (encState E) := by
+  have hcaller : caller.LinearSpace encCaller :=
+    { query := budget_const 0
+      next := fst _ _
+      emit := budget_const []
+      halted := budget_finite Bool.not pending_inSpace
+      finish := (budget_comp_linear (g := Option.toList (α := Bool))
+        (of_inO ComputableInDegree.optionBoolToList.inO_one)
+        (snd encNat (encProd encNat (encSilentOption encBool))).snd').of_enc_eq fun _ => rfl }
+  exact hcaller.withCalls (ScheduleSearch.machine_query_inSpace E k)
     (ScheduleSearch.machine_next_inSpace E k) (ScheduleSearch.machine_halted_inSpace E k)
     (request_inSpace E P) (resume_inSpace E)
-
-/-- Only the eventual final Boolean is output. -/
-theorem machine_emit_inSpace (k : ℕ) (P : Parameters) : ComputableInSpace (machine E k P).emit
-    (encProd (encState E) (encSilentOption encBool)) encBits
-    (fun a => (encProd (encState E) (encSilentOption encBool) a).length) :=
-  QueryMachine.withCalls_emit_inSpace caller (ScheduleSearch.machine E k) (request E P)
-    (resume E) encCaller (ScheduleSearch.encState E) caller_emit_inSpace (request_inSpace E P)
-
-/-- Either Boolean decision ends the outer search. -/
-theorem machine_halted_inSpace (k : ℕ) (P : Parameters) : ComputableInSpace
-    (machine E k P).halted (encState E) encBool (fun a => (encState E a).length) :=
-  QueryMachine.withCalls_halted_inSpace caller (ScheduleSearch.machine E k) (request E P)
-    (resume E) encCaller (ScheduleSearch.encState E) caller_halted_inSpace
-
-/-- The final output is the singleton list containing the returned Boolean. -/
-theorem machine_finish_inSpace (k : ℕ) (P : Parameters) : ComputableInSpace
-    (machine E k P).finish (encState E) encBits (fun a => (encState E a).length) :=
-  QueryMachine.withCalls_finish_inSpace caller (ScheduleSearch.machine E k) (request E P)
-    (resume E) encCaller (ScheduleSearch.encState E) caller_finish_inSpace
 
 end Turing.MultiTapePTM.BlockComputation.OuterSearch

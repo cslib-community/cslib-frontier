@@ -8,13 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontierTests.Logics.Propositional.VeriPBClique
--- `import all`: the kernel evaluates the DIMACS graph reader and its private helpers, `printOPB`
--- and its private word builders, the parsers and checkers of `Text` and the step `stepTop` of
--- `Redundance`, whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Dimacs
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Print
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Maximum clique end to end, checked by the kernel.
 

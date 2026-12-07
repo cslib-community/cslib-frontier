@@ -64,13 +64,8 @@ theorem joins_reindex {E₁ E₂ V₁ V₂ : Type*} (ends₁ : E₁ → Sym2 V�
     exact Cslib.Multigraph.Joins.of_mem (Finset.mem_coe.mpr (Finset.mem_map.mpr ⟨e, he, rfl⟩))
       (by simpa [hab] using (hEnds e).symm)
   · intro hc
-    classical
-    let pull : V₂ → V₁ := fun x => if hx : ∃ a, φ a = x then hx.choose else u
-    have hpull : ∀ a : V₁, pull (φ a) = a := fun a => by
-      dsimp only [pull]
-      have hx : ∃ a', φ a' = φ a := ⟨a, rfl⟩
-      rw [dite_eq_left_of_eq_true (eq_true hx)]
-      exact φ.injective hx.choose_spec
+    let pull : V₂ → V₁ := Function.extend φ id (fun _ => u)
+    have hpull : ∀ a : V₁, pull (φ a) = a := fun a => φ.injective.extend_apply id _ a
     have hmap : Cslib.Multigraph.Joins ends₁ (S : Set E₁) (pull (φ u)) (pull (φ v)) := by
       refine Cslib.Multigraph.Joins.lift pull (fun g hg a b hab => ?_) hc
       rw [Finset.mem_coe, Finset.mem_map] at hg
@@ -81,13 +76,9 @@ theorem joins_reindex {E₁ E₂ V₁ V₂ : Type*} (ends₁ : E₁ → Sym2 V�
           rw [← Sym2.map_mk (f := φ), ← he, hEnds e]
           simpa using hab
         rcases Sym2.eq_iff.mp hsym with ⟨h1, h2⟩ | ⟨h1, h2⟩
-        · have hp1 : pull a = a₁ := by rw [← h1, hpull]
-          have hp2 : pull b = b₁ := by rw [← h2, hpull]
-          rw [hp1, hp2]
+        · rw [← h1, ← h2, hpull, hpull]
           exact Cslib.Multigraph.Joins.of_mem heS he
-        · have hp1 : pull a = b₁ := by rw [← h2, hpull]
-          have hp2 : pull b = a₁ := by rw [← h1, hpull]
-          rw [hp1, hp2]
+        · rw [← h2, ← h1, hpull, hpull]
           exact (Cslib.Multigraph.Joins.of_mem heS he).symm
     rwa [hpull u, hpull v] at hmap
 
@@ -219,21 +210,31 @@ theorem optDepth_endsOfMask_le {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
   rw [hget]
   rfl
 
-private theorem mask_of_edgeFun_testBit {e R : ℕ} (idxFun : Fin e ↪ Fin R) (k : ℕ) :
-    (∑ i : Fin e, 2 ^ (idxFun i).val).testBit k =
-      decide (∃ i : Fin e, (idxFun i).val = k) := by
-  let S : Finset (Fin R) := Finset.univ.map idxFun
-  have hsum : (∑ i : Fin e, (2 : ℕ) ^ (idxFun i).val) = maskOfFinset S := by
-    rw [maskOfFinset, Finset.sum_map]
-  rw [hsum, testBit_maskOfFinset]
-  apply decide_eq_decide.mpr
-  constructor
-  · rintro ⟨hk, hmem⟩
-    rw [Finset.mem_map] at hmem
-    obtain ⟨i, _, hi⟩ := hmem
-    exact ⟨i, congrArg Fin.val hi⟩
-  · rintro ⟨i, rfl⟩
-    exact ⟨(idxFun i).isLt, Finset.mem_map.mpr ⟨i, Finset.mem_univ i, Fin.ext rfl⟩⟩
+private theorem pairIdx_inj {a₁ b₁ a₂ b₂ : ℕ} (h1 : a₁ < b₁) (h2 : a₂ < b₂)
+    (heq : pairIdx a₁ b₁ = pairIdx a₂ b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
+  have hlt : ∀ {x₁ y₁ x₂ y₂}, x₁ < y₁ → y₁ < y₂ → pairIdx x₁ y₁ < pairIdx x₂ y₂ :=
+    fun hxy hy => by
+      have h := pairIdx_lt_choose_two hxy hy
+      rw [Nat.choose_two_right] at h
+      dsimp only [pairIdx] at h ⊢
+      omega
+  rcases lt_trichotomy b₁ b₂ with h | rfl | h
+  · exact absurd heq (Nat.ne_of_lt (hlt h1 h))
+  · dsimp only [pairIdx] at heq
+    exact ⟨by omega, rfl⟩
+  · exact absurd heq.symm (Nat.ne_of_lt (hlt h2 h))
+
+private theorem length_maskEdgePairs_maskOfFinset {n : ℕ} (S : Finset (Fin (n.choose 2))) :
+    (maskEdgePairs n (maskOfFinset S)).length = S.card := by
+  rw [length_maskEdgePairs]
+  have hfilt : ((Finset.range (n.choose 2)).filter fun j => (maskOfFinset S).testBit j) =
+      S.map ⟨Fin.val, Fin.val_injective⟩ := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_map,
+      Function.Embedding.coeFn_mk, testBit_maskOfFinset, decide_eq_true_eq]
+    exact ⟨fun ⟨_, hj, hmem⟩ => ⟨⟨j, hj⟩, hmem, rfl⟩,
+      fun ⟨x, hx, hxj⟩ => hxj ▸ ⟨x.isLt, x.isLt, hx⟩⟩
+  rw [hfilt, Finset.card_map]
 
 private theorem exists_ordered_pair_of_not_isDiag {n : ℕ} {s : Sym2 (Fin n)} (hnd : ¬ s.IsDiag) :
     ∃ p : Fin n × Fin n, p.1.val < p.2.val ∧ s = s(p.1, p.2) := by
@@ -261,64 +262,39 @@ theorem optDepth_eq_endsOfMask_of_isSimple {e n : ℕ} (ends : Fin e → Sym2 (F
     ⟨fun i => ⟨pairIdx (pairOf i).1.val (pairOf i).2.val,
         pairIdx_lt_choose_two (hpair_lt i) (pairOf i).2.isLt⟩,
      fun i₁ i₂ heq => by
-       have heqv : pairIdx (pairOf i₁).1.val (pairOf i₁).2.val =
-           pairIdx (pairOf i₂).1.val (pairOf i₂).2.val := congrArg Fin.val heq
-       have hg₁ := getElem_allPairs_pairIdx (hpair_lt i₁)
-       have hg₂ := getElem_allPairs_pairIdx (hpair_lt i₂)
-       have hpeq : pairOf i₁ = pairOf i₂ := by
-         rw [← Prod.mk.eta (p := pairOf i₁), ← Prod.mk.eta (p := pairOf i₂), ← hg₁, ← hg₂]
-         simp only [heqv]
+       have ⟨h1, h2⟩ := pairIdx_inj (hpair_lt i₁) (hpair_lt i₂) (congrArg Fin.val heq)
        refine hG'.2 ?_
-       rw [hpair_sym2 i₁, hpair_sym2 i₂, hpeq]⟩
-  let mask := ∑ i : Fin e, 2 ^ (idxFun i).val
-  have hmask_lt : mask < 2 ^ n.choose 2 := by
-    have hsum : mask = maskOfFinset (Finset.univ.map idxFun) := by
-      simp [mask, maskOfFinset, Finset.sum_map]
-    rw [hsum]
-    exact maskOfFinset_lt _
+       rw [hpair_sym2 i₁, hpair_sym2 i₂, Prod.ext (Fin.ext h1) (Fin.ext h2)]⟩
+  let mask := maskOfFinset (Finset.univ.map idxFun)
   have hmem_iff : ∀ k : ℕ, (mask.testBit k = true) ↔ ∃ i : Fin e, (idxFun i).val = k := fun k => by
-    rw [mask_of_edgeFun_testBit idxFun k, decide_eq_true_iff]
+    simp only [mask, testBit_maskOfFinset, decide_eq_true_eq, Finset.mem_map, Finset.mem_univ,
+      true_and]
+    exact ⟨fun ⟨_, i, hi⟩ => ⟨i, congrArg Fin.val hi⟩,
+      fun ⟨i, hi⟩ => ⟨hi ▸ (idxFun i).isLt, i, Fin.ext hi⟩⟩
   have hmem_pairs : ∀ i : Fin e, pairOf i ∈ maskEdgePairs n mask := fun i =>
     mem_maskEdgePairs_iff.mpr ⟨hpair_lt i, (hmem_iff _).mpr ⟨i, rfl⟩⟩
   have hpairs_mem : ∀ p ∈ maskEdgePairs n mask, ∃ i : Fin e, pairOf i = p := by
     intro p hp
     obtain ⟨hlt, htb⟩ := mem_maskEdgePairs_iff.mp hp
     obtain ⟨i, hi⟩ := (hmem_iff _).mp htb
-    refine ⟨i, ?_⟩
-    have hget := getElem_allPairs_pairIdx (hpair_lt i)
-    have hgetp := getElem_allPairs_pairIdx hlt
-    have hji : pairIdx (pairOf i).1.val (pairOf i).2.val = pairIdx p.1.val p.2.val := hi
-    have hpeq : (allPairs n)[pairIdx (pairOf i).1.val (pairOf i).2.val]'(by
-        rw [length_allPairs]; exact pairIdx_lt_choose_two (hpair_lt i) (pairOf i).2.isLt) =
-        (allPairs n)[pairIdx p.1.val p.2.val]'(by
-        rw [length_allPairs]; exact pairIdx_lt_choose_two hlt p.2.isLt) := by
-      simp only [hji]
-    rw [hget, hgetp] at hpeq
-    simpa using hpeq
+    have ⟨h1, h2⟩ := pairIdx_inj (hpair_lt i) hlt hi
+    exact ⟨i, Prod.ext (Fin.ext h1) (Fin.ext h2)⟩
   let f : Fin e → Fin (maskEdgePairs n mask).length := fun i =>
     ⟨(maskEdgePairs n mask).idxOf (pairOf i), List.idxOf_lt_length_of_mem (hmem_pairs i)⟩
   have hf_get : ∀ i : Fin e, (maskEdgePairs n mask)[(f i).val] = pairOf i := fun i =>
     List.getElem_idxOf (List.idxOf_lt_length_of_mem (hmem_pairs i))
   have hf_inj : Function.Injective f := fun i₁ i₂ he => by
-    have h1 := hf_get i₁
-    have h2 := hf_get i₂
     have hpeq : pairOf i₁ = pairOf i₂ := by
-      rw [← h1, ← h2]
+      rw [← hf_get i₁, ← hf_get i₂]
       exact congrArg
         (fun k : Fin (maskEdgePairs n mask).length => (maskEdgePairs n mask)[k.val]) he
     refine hG'.2 ?_
     rw [hpair_sym2 i₁, hpair_sym2 i₂, hpeq]
   have hf_surj : Function.Surjective f := fun k => by
     obtain ⟨i, hi⟩ := hpairs_mem _ (List.getElem_mem k.isLt)
-    refine ⟨i, Fin.ext ?_⟩
-    have hn : (maskEdgePairs n mask).Nodup := maskEdgePairs_nodup n mask
-    have hg := hf_get i
-    rw [hi] at hg
-    exact hn.getElem_inj_iff.mp hg
+    exact ⟨i, Fin.ext ((maskEdgePairs_nodup n mask).getElem_inj_iff.mp ((hf_get i).trans hi))⟩
   let σ : Fin e ≃ Fin (maskEdgePairs n mask).length := Equiv.ofBijective f ⟨hf_inj, hf_surj⟩
-  have hlen : (maskEdgePairs n mask).length = e := by
-    simpa using (Fintype.card_congr σ.symm)
-  refine ⟨mask, hmask_lt, hlen, ?_⟩
+  refine ⟨mask, maskOfFinset_lt _, by simpa using Fintype.card_congr σ.symm, ?_⟩
   refine optDepth_reindex ends (endsOfMask n mask) σ (Equiv.refl (Fin n)).toEmbedding fun i => ?_
   have hget : (maskEdgePairs n mask)[(σ i).val] = pairOf i := hf_get i
   change Sym2.map id (ends i) = endsOfMask n mask (σ i)
@@ -374,7 +350,7 @@ private theorem MSFTree.restrictEmb_eval {e₁ e₂ : ℕ} (ι : Fin e₁ ↪ Fi
   | leaf ans => rfl
   | node x y l r ihl ihr =>
     dsimp only [restrictEmb, eval]
-    have hxy_iff : (p₂ x).val < (p₂ y).val ↔ w₂ x < w₂ y := hw₂ x y
+    have hxy := hw₂ x y
     have hx_spec := hmatch x
     have hy_spec := hmatch y
     cases hx : findPre ι x with
@@ -384,25 +360,19 @@ private theorem MSFTree.restrictEmb_eval {e₁ e₂ : ℕ} (ι : Fin e₁ ↪ Fi
       | none =>
         rw [hy] at hy_spec
         dsimp only
-        have hlt_iff : (p₂ x).val < (p₂ y).val ↔ x.val < y.val := by
-          rw [hxy_iff, hx_spec, hy_spec]
+        have hiff : (p₂ x).val < (p₂ y).val ↔ x.val < y.val := by
+          rw [hxy, hx_spec, hy_spec]
           omega
-        by_cases hlt : x.val < y.val
-        · have hp2 : (p₂ x).val < (p₂ y).val := hlt_iff.mpr hlt
-          simp only [hlt, ↓reduceIte, hp2]
-          exact ihl
-        · have hp2 : ¬ (p₂ x).val < (p₂ y).val := fun h => hlt (hlt_iff.mp h)
-          simp only [hlt, ↓reduceIte, hp2]
-          exact ihr
+        simp only [hiff]
+        split_ifs <;> assumption
       | some b =>
         rw [hy] at hy_spec
         dsimp only
         have hp2 : ¬ (p₂ x).val < (p₂ y).val := by
-          rw [hxy_iff, hx_spec, hy_spec]
-          have hb := (p₁ b).isLt
+          rw [hxy, hx_spec, hy_spec]
+          have := (p₁ b).isLt
           omega
-        simp only [hp2, ↓reduceIte]
-        exact ihr
+        simp only [hp2, ↓reduceIte, ihr]
     | some a =>
       rw [hx] at hx_spec
       cases hy : findPre ι y with
@@ -410,23 +380,17 @@ private theorem MSFTree.restrictEmb_eval {e₁ e₂ : ℕ} (ι : Fin e₁ ↪ Fi
         rw [hy] at hy_spec
         dsimp only
         have hp2 : (p₂ x).val < (p₂ y).val := by
-          rw [hxy_iff, hx_spec, hy_spec]
-          have ha := (p₁ a).isLt
+          rw [hxy, hx_spec, hy_spec]
+          have := (p₁ a).isLt
           omega
-        simp only [hp2, ↓reduceIte]
-        exact ihl
+        simp only [hp2, ↓reduceIte, ihl]
       | some b =>
         rw [hy] at hy_spec
         dsimp only [eval]
-        have hlt_iff : (p₂ x).val < (p₂ y).val ↔ (p₁ a).val < (p₁ b).val := by
-          rw [hxy_iff, hx_spec, hy_spec]
-        by_cases hlt : (p₁ a).val < (p₁ b).val
-        · have hp2 : (p₂ x).val < (p₂ y).val := hlt_iff.mpr hlt
-          simp only [hlt, ↓reduceIte, hp2]
-          exact ihl
-        · have hp2 : ¬ (p₂ x).val < (p₂ y).val := fun h => hlt (hlt_iff.mp h)
-          simp only [hlt, ↓reduceIte, hp2]
-          exact ihr
+        have hiff : (p₂ x).val < (p₂ y).val ↔ (p₁ a).val < (p₁ b).val := by
+          rw [hxy, hx_spec, hy_spec]
+        simp only [hiff]
+        split_ifs <;> assumption
 
 /-- Embedding monotonicity of optimal decision-tree depth: adding edges and embedding vertices
 cannot decrease `optDepth`. -/
@@ -586,63 +550,26 @@ theorem optDepthMN_eq_exact {m n : ℕ} (hm : m ≤ n.choose 2) :
     rw [← heq]
     let S₁ : Finset (Fin (n.choose 2)) :=
       Finset.univ.filter fun j => mask.testBit j.val = true
-    have hS₁_card : S₁.card = (maskEdgePairs n mask).length := by
-      rw [length_maskEdgePairs]
-      refine Finset.card_bij (fun j _ => j.val)
-        (fun j hj => by
-          rw [Finset.mem_filter] at hj ⊢
-          exact ⟨Finset.mem_range.mpr j.isLt, hj.2⟩)
-        (fun _ _ _ _ h => Fin.ext h)
-        (fun k hk => by
-          rw [Finset.mem_filter, Finset.mem_range] at hk
-          exact ⟨⟨k, hk.1⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk.2⟩, rfl⟩)
-    let extra := (Finset.univ \ S₁).toList.take (m - S₁.card)
-    let S₂ := S₁ ∪ extra.toFinset
-    have hdisj : Disjoint S₁ extra.toFinset := by
-      rw [Finset.disjoint_left]
-      intro x hx hex
-      have hxs := (Finset.mem_sdiff.mp
-        (Finset.mem_toList.mp (List.mem_of_mem_take (List.mem_toFinset.mp hex)))).2
-      exact hxs hx
-    have hcard_sdiff : m - S₁.card ≤ (Finset.univ \ S₁).toList.length := by
-      rw [Finset.length_toList, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ,
-        Fintype.card_fin]
-      omega
-    have hS₂_card : S₂.card = m := by
-      rw [Finset.card_union_of_disjoint hdisj, List.toFinset_card_of_nodup
-        ((Finset.nodup_toList _).sublist (List.take_sublist _ _)), List.length_take,
-        Nat.min_eq_left hcard_sdiff]
-      omega
-    let mask₂ := maskOfFinset S₂
-    have hmask₂_lt : mask₂ < 2 ^ n.choose 2 := maskOfFinset_lt S₂
-    have hsub : ∀ k : ℕ, mask.testBit k = true → mask₂.testBit k = true := by
+    have hmask_eq : maskOfFinset S₁ = mask := Nat.eq_of_testBit_eq fun k => by
+      rw [testBit_maskOfFinset]
+      by_cases hk : k < n.choose 2
+      · simp [S₁, hk]
+      · have hpow : mask < 2 ^ k :=
+          hmask.trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_of_not_lt hk))
+        simp [hk, Nat.testBit_eq_false_of_lt hpow]
+    have hS₁_le : S₁.card ≤ m := by
+      rwa [← length_maskEdgePairs_maskOfFinset, hmask_eq]
+    obtain ⟨S₂, hsubS, _, hS₂_card⟩ := Finset.exists_subsuperset_card_eq (Finset.subset_univ S₁)
+      hS₁_le (by simpa using hm)
+    have hsub : ∀ k : ℕ, mask.testBit k = true → (maskOfFinset S₂).testBit k = true := by
       intro k hk
-      have hk_lt : k < n.choose 2 := by
-        by_contra hge
-        have hpow : mask < 2 ^ k :=
-          hmask.trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_of_not_lt hge))
-        exact absurd (Nat.testBit_eq_false_of_lt hpow) (by simp [hk])
-      have hmem₁ : (⟨k, hk_lt⟩ : Fin (n.choose 2)) ∈ S₁ :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk⟩
-      have hmem₂ : (⟨k, hk_lt⟩ : Fin (n.choose 2)) ∈ S₂ := Finset.mem_union_left _ hmem₁
-      simpa [mask₂, testBit_maskOfFinset, hk_lt] using hmem₂
-    have hlen₂ : (maskEdgePairs n mask₂).length = m := by
-      rw [length_maskEdgePairs]
-      have hcard₂ : ((Finset.range (n.choose 2)).filter fun j => mask₂.testBit j).card =
-          S₂.card := by
-        refine Finset.card_bij (fun k hk => ⟨k, (Finset.mem_range.mp
-            (Finset.mem_filter.mp hk).1)⟩)
-          (fun k hk => by
-            have hfk := Finset.mem_filter.mp hk
-            have hk_lt := Finset.mem_range.mp hfk.1
-            simpa [mask₂, testBit_maskOfFinset, hk_lt] using hfk.2)
-          (fun _ _ _ _ h => congrArg Fin.val h)
-          (fun j hj => ⟨j.val, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr j.isLt, by
-            simpa [mask₂, testBit_maskOfFinset, j.isLt] using hj⟩, Fin.ext rfl⟩)
-      rw [hcard₂, hS₂_card]
+      rw [← hmask_eq, testBit_maskOfFinset, decide_eq_true_eq] at hk
+      rw [testBit_maskOfFinset, decide_eq_true_eq]
+      exact ⟨hk.1, hsubS hk.2⟩
     exact (optDepth_le_of_submask hsub).trans (Finset.le_sup
       (f := fun k => optDepth (endsOfMask n k))
-      (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hmask₂_lt, hlen₂⟩))
+      (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (maskOfFinset_lt S₂),
+        (length_maskEdgePairs_maskOfFinset S₂).trans hS₂_card⟩))
   · refine Finset.sup_mono fun mask hmask => ?_
     rw [Finset.mem_filter] at hmask ⊢
     exact ⟨hmask.1, hmask.2.le⟩
@@ -717,98 +644,35 @@ theorem MSFTree.eval_eq_of_not_mem_traceVars {e : ℕ} {α : Type} (T : MSFTree 
       exact ihr hsub
 
 private theorem exists_perm_min_and_max {e : ℕ} (iStar : Fin e) :
-    (∃ pMin : Equiv.Perm (Fin e), pMin iStar = ⟨0, Nat.zero_lt_of_lt iStar.isLt⟩ ∧
+    (∃ pMin : Equiv.Perm (Fin e), (∀ f, ¬ pMin f < pMin iStar) ∧
       ∀ a b : Fin e, a ≠ iStar → b ≠ iStar → ((pMin a).val < (pMin b).val ↔ a.val < b.val)) ∧
-    (∃ pMax : Equiv.Perm (Fin e),
-      pMax iStar = ⟨e - 1, Nat.sub_lt (Nat.zero_lt_of_lt iStar.isLt) Nat.one_pos⟩ ∧
+    (∃ pMax : Equiv.Perm (Fin e), (∀ f, f ≠ iStar → pMax f < pMax iStar) ∧
       ∀ a b : Fin e, a ≠ iStar → b ≠ iStar → ((pMax a).val < (pMax b).val ↔ a.val < b.val)) := by
-  have hepos : 0 < e := Nat.zero_lt_of_lt iStar.isLt
-  let fMin : Fin e → Fin e := fun j =>
-    if j = iStar then ⟨0, hepos⟩
-    else if hlt : j.val < iStar.val then ⟨j.val + 1, by have := iStar.isLt; omega⟩
-    else j
-  have hfMin_pos : ∀ x : Fin e, x ≠ iStar → 0 < (fMin x).val := fun x hx => by
-    dsimp only [fMin]
-    simp only [hx, ↓reduceIte]
-    split_ifs with hlt
-    · simp
-    · have hxne : x.val ≠ iStar.val := fun h => hx (Fin.ext h)
-      omega
-  have hfMin_inj : Function.Injective fMin := fun a b hab => by
-    by_cases ha : a = iStar <;> by_cases hb : b = iStar
+  let w : ℕ → Fin e → ℕ := fun v j => if j = iStar then v else j.val + 1
+  have hw : ∀ v, v = 0 ∨ e < v → Function.Injective (w v) := fun v hv a b h => by
+    dsimp only [w] at h
+    have := a.isLt
+    have := b.isLt
+    by_cases ha : a = iStar <;> by_cases hb : b = iStar <;> simp only [ha, hb, ↓reduceIte] at h
     · exact ha.trans hb.symm
-    · have h0 : (fMin a).val = 0 := by simp [fMin, ha]
-      have hpos := hfMin_pos b hb
-      rw [← hab, h0] at hpos
+    · omega
+    · omega
+    · exact Fin.ext (by omega)
+  have hord : ∀ v hv a b, a ≠ iStar → b ≠ iStar →
+      ((orderPerm (w v) (hw v hv) a).val < (orderPerm (w v) (hw v hv) b).val ↔ a.val < b.val) :=
+    fun v hv a b ha hb => by
+      rw [← Fin.lt_def, orderPerm_lt_iff]
+      simp only [w, ha, hb, ↓reduceIte]
       omega
-    · have h0 : (fMin b).val = 0 := by simp [fMin, hb]
-      have hpos := hfMin_pos a ha
-      rw [hab, h0] at hpos
-      omega
-    dsimp only [fMin] at hab
-    simp only [ha, hb, ↓reduceIte] at hab
-    split_ifs at hab with h1 h2
-    · exact Fin.ext (by have := congrArg Fin.val hab; simp at this; omega)
-    · have hne : b.val ≠ iStar.val := fun h => hb (Fin.ext h)
-      have := congrArg Fin.val hab; simp at this; omega
-    · have hne : a.val ≠ iStar.val := fun h => ha (Fin.ext h)
-      have := congrArg Fin.val hab; simp at this; omega
-    · exact hab
-  let pMin := Equiv.ofBijective fMin
-    ((Fintype.bijective_iff_injective_and_card fMin).mpr ⟨hfMin_inj, rfl⟩)
-  let fMax : Fin e → Fin e := fun j =>
-    if j = iStar then ⟨e - 1, Nat.sub_lt hepos Nat.one_pos⟩
-    else if hlt : j.val < iStar.val then j
-    else ⟨j.val - 1, by have := j.isLt; omega⟩
-  have hfMax_lt : ∀ x : Fin e, x ≠ iStar → (fMax x).val < e - 1 := fun x hx => by
-    dsimp only [fMax]
-    simp only [hx, ↓reduceIte]
-    split_ifs with hlt
-    · have hxlt := x.isLt; have := iStar.isLt; omega
-    · have hxlt := x.isLt
-      have hxne : x.val ≠ iStar.val := fun h => hx (Fin.ext h)
-      dsimp only
-      omega
-  have hfMax_inj : Function.Injective fMax := fun a b hab => by
-    by_cases ha : a = iStar <;> by_cases hb : b = iStar
-    · exact ha.trans hb.symm
-    · have he1 : (fMax a).val = e - 1 := by simp [fMax, ha]
-      have hlt := hfMax_lt b hb
-      rw [← hab, he1] at hlt
-      omega
-    · have he1 : (fMax b).val = e - 1 := by simp [fMax, hb]
-      have hlt := hfMax_lt a ha
-      rw [hab, he1] at hlt
-      omega
-    dsimp only [fMax] at hab
-    simp only [ha, hb, ↓reduceIte] at hab
-    split_ifs at hab with h1 h2
-    · exact hab
-    · have hne : b.val ≠ iStar.val := fun h => hb (Fin.ext h)
-      have hb_lt := b.isLt
-      have := congrArg Fin.val hab; dsimp only at this; omega
-    · have hne : a.val ≠ iStar.val := fun h => ha (Fin.ext h)
-      have ha_lt := a.isLt
-      have := congrArg Fin.val hab; dsimp only at this; omega
-    · exact Fin.ext (by
-        have ha_ne : a.val ≠ iStar.val := fun h => ha (Fin.ext h)
-        have hb_ne : b.val ≠ iStar.val := fun h => hb (Fin.ext h)
-        have := congrArg Fin.val hab; simp at this; omega)
-  let pMax := Equiv.ofBijective fMax
-    ((Fintype.bijective_iff_injective_and_card fMax).mpr ⟨hfMax_inj, rfl⟩)
-  refine ⟨⟨pMin, ?_, ?_⟩, ⟨pMax, ?_, ?_⟩⟩
-  · simp [pMin, fMin]
-  · intro a b ha hb
-    simp only [pMin, Equiv.ofBijective_apply, fMin, ha, hb, ↓reduceIte]
-    have ha_ne : a.val ≠ iStar.val := fun h => ha (Fin.ext h)
-    have hb_ne : b.val ≠ iStar.val := fun h => hb (Fin.ext h)
-    split_ifs <;> simp <;> omega
-  · simp [pMax, fMax]
-  · intro a b ha hb
-    simp only [pMax, Equiv.ofBijective_apply, fMax, ha, hb, ↓reduceIte]
-    have ha_ne : a.val ≠ iStar.val := fun h => ha (Fin.ext h)
-    have hb_ne : b.val ≠ iStar.val := fun h => hb (Fin.ext h)
-    split_ifs <;> simp <;> omega
+  refine ⟨⟨orderPerm (w 0) (hw 0 (.inl rfl)), fun f => ?_, hord 0 (.inl rfl)⟩,
+    ⟨orderPerm (w (e + 1)) (hw (e + 1) (.inr (Nat.lt_succ_self e))), fun f hf => ?_,
+      hord (e + 1) (.inr (Nat.lt_succ_self e))⟩⟩
+  · rw [orderPerm_lt_iff]
+    dsimp only [w]
+    split_ifs <;> omega
+  · rw [orderPerm_lt_iff]
+    simp only [w, hf, ↓reduceIte]
+    exact Nat.succ_lt_succ f.isLt
 
 /-- General cycle-cover lower bound: if every edge of `ends : Fin e → Sym2 (Fin n)` has
 distinct endpoints and lies on a simple cycle, then `e ≤ 2 * optDepth ends`. -/
@@ -845,7 +709,7 @@ theorem edges_le_two_mul_optDepth_of_all_on_cycle {e n : ℕ}
       refine ⟨Finset.mem_univ _, fun hc => ?_⟩
       have hemp : {f | f ∈ (Finset.univ : Finset (Fin e)) ∧ pMin f < pMin iStar} = ∅ := by
         ext x
-        simp [Fin.lt_def, hpMin0]
+        simp [hpMin0 x]
       rw [hemp, Cslib.Multigraph.joins_empty_iff] at hc
       subst hc
       exact hnoloop iStar (by simp [hi])
@@ -854,116 +718,83 @@ theorem edges_le_two_mul_optDepth_of_all_on_cycle {e n : ℕ}
         (X := (Finset.univ.erase iStar : Finset (Fin e))) (by simp) (fun f hf => ?_) hi
         (hcyc iStar a b hi)
       rw [Finset.coe_erase, Set.mem_sdiff, Set.mem_singleton_iff] at hf
-      change (pMax f).val < (pMax iStar).val
-      rw [hpMaxE]
-      have he_pos : 0 < e := Nat.zero_lt_of_lt iStar.isLt
-      have hlt_val : (pMax f).val < e := (pMax f).isLt
-      have hne : (pMax f).val ≠ e - 1 := fun he => hf.2 (pMax.injective (by
-        rw [hpMaxE]; exact Fin.ext he))
-      dsimp only
-      omega
+      exact hpMaxE f hf.2
     exact hout (huEq ▸ hin)
 
 private theorem nat_cycle_edge_on_cycle {e n : ℕ} (ends : Fin e → Sym2 (Fin n))
     (k : ℕ) (hk3 : 3 ≤ k) (hkn : k ≤ n)
-    (hverts : ∀ t : Fin k, ∀ _ht : t.val + 1 < k,
-      ∃ i : Fin e, ends i = s(⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩, ⟨t.val + 1, by omega⟩))
-    (hwrap : ∃ i : Fin e, ends i = s(⟨0, by omega⟩, ⟨k - 1, by omega⟩))
+    (hcyc : ∀ t : Fin k, ∃ i : Fin e,
+      ends i = s(⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩,
+        ⟨(t.val + 1) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩))
     (hother : ∀ i : Fin e, ∀ v ∈ ends i, v.val < k) :
     ∀ i : Fin e, ∀ a b : Fin n, ends i = s(a, b) →
       Cslib.Multigraph.Joins ends (Finset.univ.erase i : Finset (Fin e)) a b := by
   classical
-  let cEdge : ℕ → Fin e := fun t =>
-    if ht : t + 1 < k then (hverts ⟨t, by omega⟩ ht).choose else hwrap.choose
-  have hcEdge_sym : ∀ t (ht : t + 1 < k),
-      ends (cEdge t) = s(⟨t, by omega⟩, ⟨t + 1, by omega⟩) := fun t ht => by
-    simp only [cEdge, ht, ↓reduceDIte]
-    exact (hverts ⟨t, by omega⟩ ht).choose_spec
-  have hcWrap_sym : ends (cEdge (k - 1)) = s(⟨0, by omega⟩, ⟨k - 1, by omega⟩) := by
-    have hnot : ¬ (k - 1 + 1 < k) := by omega
-    simp only [cEdge, hnot, ↓reduceDIte]
-    exact hwrap.choose_spec
-  have conn_chain : ∀ (i : Fin e) (a b : ℕ), ∀ hab : a ≤ b, ∀ hbk : b < k,
-      (∀ t, a ≤ t → t < b → cEdge t ≠ i) →
+  let cEdge : Fin k → Fin e := fun t => (hcyc t).choose
+  have hcEdge_sym : ∀ t : Fin k,
+      ends (cEdge t) = s(⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩,
+        ⟨(t.val + 1) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩) :=
+    fun t => (hcyc t).choose_spec
+  have hmod : ∀ u < 2 * k, u % k = if u < k then u else u - k := fun u hu => by
+    split_ifs with h
+    · exact Nat.mod_eq_of_lt h
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+  have hcEdge_inj : Function.Injective cEdge := fun s t h => by
+    have hseq : s((⟨s.val, Nat.lt_of_lt_of_le s.isLt hkn⟩ : Fin n),
+          ⟨(s.val + 1) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩) =
+        s((⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩ : Fin n),
+          ⟨(t.val + 1) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩) :=
+      (hcEdge_sym s).symm.trans (h ▸ hcEdge_sym t)
+    rcases Sym2.eq_iff.mp hseq with ⟨e1, _⟩ | ⟨e1, e2⟩
+    · exact Fin.ext (Fin.mk.inj e1)
+    · have v1 : s.val = (t.val + 1) % k := congrArg Fin.val e1
+      have v2 : (s.val + 1) % k = t.val := congrArg Fin.val e2
+      rw [hmod (t.val + 1) (by omega)] at v1
+      rw [hmod (s.val + 1) (by omega)] at v2
+      split_ifs at v1 v2 <;> omega
+  have conn_steps : ∀ (i : Fin e) (start len : ℕ),
+      (∀ r < len, cEdge ⟨(start + r) % k, Nat.mod_lt _ (by omega)⟩ ≠ i) →
       Cslib.Multigraph.Joins ends (Finset.univ.erase i : Finset (Fin e))
-        ⟨a, by omega⟩ ⟨b, by omega⟩ := by
-    intro i a b hab hbk havoid
-    induction b with
-    | zero =>
-      have : a = 0 := by omega
-      subst this; exact Cslib.Multigraph.Joins.refl _
-    | succ b ih =>
-      rcases eq_or_lt_of_le hab with rfl | hlt
-      · exact Cslib.Multigraph.Joins.refl _
-      · have ih' := ih (by omega) (by omega) fun t ht1 ht2 => havoid t ht1 (by omega)
-        have he_mem : cEdge b ∈ ((Finset.univ.erase i : Finset (Fin e)) : Set (Fin e)) :=
-          Finset.mem_coe.mpr (Finset.mem_erase.mpr
-            ⟨havoid b (by omega) (Nat.lt_succ_self b), Finset.mem_univ _⟩)
-        exact ih'.trans (Cslib.Multigraph.Joins.of_mem he_mem (hcEdge_sym b hbk))
-  have conn_wrap : ∀ (i : Fin e), cEdge (k - 1) ≠ i →
-      Cslib.Multigraph.Joins ends (Finset.univ.erase i : Finset (Fin e))
-        ⟨0, by omega⟩ ⟨k - 1, by omega⟩ := fun i hne =>
-    Cslib.Multigraph.Joins.of_mem
-      (Finset.mem_coe.mpr (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩)) hcWrap_sym
+        ⟨start % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩
+        ⟨(start + len) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩ := by
+    intro i start len havoid
+    induction len with
+    | zero => simpa using Cslib.Multigraph.Joins.refl _
+    | succ len ih =>
+      have he_mem : cEdge ⟨(start + len) % k, Nat.mod_lt _ (by omega)⟩ ∈
+          ((Finset.univ.erase i : Finset (Fin e)) : Set (Fin e)) :=
+        Finset.mem_coe.mpr (Finset.mem_erase.mpr
+          ⟨havoid len (Nat.lt_succ_self len), Finset.mem_univ _⟩)
+      have hstep := Cslib.Multigraph.Joins.of_mem he_mem
+        (hcEdge_sym ⟨(start + len) % k, Nat.mod_lt _ (by omega)⟩)
+      have hmod_step : ((start + len) % k + 1) % k = (start + (len + 1)) % k := by
+        rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
+      exact (ih fun r hr => havoid r (Nat.lt_succ_of_lt hr)).trans
+        (by simpa [hmod_step] using hstep)
   intro i a b hab
-  have h1 : a.val < k := hother i a (hab ▸ Sym2.mem_mk_left a b)
-  have h2 : b.val < k := hother i b (hab ▸ Sym2.mem_mk_right a b)
-  by_cases hcy : ∃ t < k, cEdge t = i
-  · obtain ⟨t, htk, rfl⟩ := hcy
-    by_cases htk1 : t + 1 < k
-    · have hne_all : ∀ s < k, s ≠ t → cEdge s ≠ cEdge t := fun s hs hst h => by
-        by_cases hs1 : s + 1 < k
-        · have hseq : s((⟨s, by omega⟩ : Fin n), ⟨s + 1, by omega⟩) =
-              s((⟨t, by omega⟩ : Fin n), ⟨t + 1, by omega⟩) :=
-            (hcEdge_sym s hs1).symm.trans (h ▸ hcEdge_sym t htk1)
-          rcases Sym2.eq_iff.mp hseq with ⟨e1, _⟩ | ⟨e1, e2⟩
-          · exact hst (congrArg Fin.val e1)
-          · have v1 : s = t + 1 := congrArg Fin.val e1
-            have v2 : s + 1 = t := congrArg Fin.val e2
-            omega
-        · have hsk : s = k - 1 := by omega
-          subst hsk
-          have hseq : s((⟨0, by omega⟩ : Fin n), ⟨k - 1, by omega⟩) =
-              s((⟨t, by omega⟩ : Fin n), ⟨t + 1, by omega⟩) :=
-            hcWrap_sym.symm.trans (h ▸ hcEdge_sym t htk1)
-          rcases Sym2.eq_iff.mp hseq with ⟨e1, e2⟩ | ⟨e1, _⟩
-          · have v1 : 0 = t := congrArg Fin.val e1
-            have v2 : k - 1 = t + 1 := congrArg Fin.val e2
-            omega
-          · have v1 : 0 = t + 1 := congrArg Fin.val e1
-            omega
-      have p1 := conn_chain (cEdge t) (t + 1) (k - 1) (by omega) (by omega) fun s hs1 hs2 =>
-        hne_all s (by omega) (by omega)
-      have p2 := (conn_wrap (cEdge t) (hne_all (k - 1) (by omega) (by omega))).symm
-      have p3 := conn_chain (cEdge t) 0 t (Nat.zero_le _) (by omega) fun s _ hs2 =>
-        hne_all s (by omega) (by omega)
-      have hconn_tt1 := (p1.trans (p2.trans p3)).symm
-      have hseq : s(⟨t, by omega⟩, ⟨t + 1, by omega⟩) = s(a, b) :=
-        (hcEdge_sym t htk1).symm.trans hab
-      rcases Sym2.eq_iff.mp hseq with ⟨e1, e2⟩ | ⟨e1, e2⟩
-      · rw [← e1, ← e2]; exact hconn_tt1
-      · rw [← e1, ← e2]; exact hconn_tt1.symm
-    · have htk_eq : t = k - 1 := by omega
-      subst htk_eq
-      have hne_pre : ∀ s, s + 1 < k → cEdge s ≠ cEdge (k - 1) := fun s hs h => by
-        have hseq : s((⟨s, by omega⟩ : Fin n), ⟨s + 1, by omega⟩) =
-            s((⟨0, by omega⟩ : Fin n), ⟨k - 1, by omega⟩) :=
-          (hcEdge_sym s hs).symm.trans (h ▸ hcWrap_sym)
-        rcases Sym2.eq_iff.mp hseq with ⟨e1, e2⟩ | ⟨_, e2⟩
-        · have v1 : s = 0 := congrArg Fin.val e1
-          have v2 : s + 1 = k - 1 := congrArg Fin.val e2
-          omega
-        · have v2 : s + 1 = 0 := congrArg Fin.val e2
-          omega
-      have p := conn_chain (cEdge (k - 1)) 0 (k - 1) (Nat.zero_le _) (by omega)
-        fun s _ hs => hne_pre s (by omega)
-      have hseq : s(⟨0, by omega⟩, ⟨k - 1, by omega⟩) = s(a, b) := hcWrap_sym.symm.trans hab
-      rcases Sym2.eq_iff.mp hseq with ⟨e1, e2⟩ | ⟨e1, e2⟩
-      · rw [← e1, ← e2]; exact p
-      · rw [← e1, ← e2]; exact p.symm
-  · have hall : ∀ s, s < k - 1 → cEdge s ≠ i := fun s hs h => hcy ⟨s, by omega, h⟩
-    have p1 := conn_chain i 0 a.val (Nat.zero_le _) h1 fun s _ hs => hall s (by omega)
-    have p2 := conn_chain i 0 b.val (Nat.zero_le _) h2 fun s _ hs => hall s (by omega)
+  by_cases hcy : ∃ t : Fin k, cEdge t = i
+  · obtain ⟨t, rfl⟩ := hcy
+    have hp := conn_steps (cEdge t) (t.val + 1) (k - 1) fun r hr heq => by
+      have hv : (t.val + 1 + r) % k = t.val := congrArg Fin.val (hcEdge_inj heq)
+      rw [hmod (t.val + 1 + r) (by omega)] at hv
+      split_ifs at hv <;> omega
+    have hend : (t.val + 1 + (k - 1)) % k = t.val := by
+      rw [show t.val + 1 + (k - 1) = t.val + k by omega, Nat.add_mod_right,
+        Nat.mod_eq_of_lt t.isLt]
+    have hconn : Cslib.Multigraph.Joins ends (Finset.univ.erase (cEdge t) : Finset (Fin e))
+        ⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩
+        ⟨(t.val + 1) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩ := by
+      simpa [hend] using hp.symm
+    rcases Sym2.eq_iff.mp ((hcEdge_sym t).symm.trans hab) with ⟨e1, e2⟩ | ⟨e1, e2⟩
+    · rw [← e1, ← e2]
+      exact hconn
+    · rw [← e1, ← e2]
+      exact hconn.symm
+  · have h1 : a.val < k := hother i a (hab ▸ Sym2.mem_mk_left a b)
+    have h2 : b.val < k := hother i b (hab ▸ Sym2.mem_mk_right a b)
+    have p1 := conn_steps i 0 a.val fun r _ h => hcy ⟨_, h⟩
+    have p2 := conn_steps i 0 b.val fun r _ h => hcy ⟨_, h⟩
+    simp only [Nat.zero_add, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2, Fin.eta] at p1 p2
     exact p1.symm.trans p2
 
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), Proposition 5.1 (§5.1, p. 25):
@@ -975,174 +806,81 @@ theorem le_two_mul_optDepthMN {m n : ℕ} (hm : 3 ≤ m) (hn : 3 ≤ n) (hle : m
   have hk3 : 3 ≤ k := le_min hm hn
   have hkm : k ≤ m := min_le_left m n
   have hkn : k ≤ n := min_le_right m n
-  let cycIdxs : List (Fin (n.choose 2)) :=
-    (List.finRange (k - 1)).map (fun a =>
-      ⟨pairIdx a.val (a.val + 1), pairIdx_lt_choose_two (Nat.lt_succ_self _) (by omega)⟩) ++
-    [⟨pairIdx 0 (k - 1), pairIdx_lt_choose_two (by omega) (by omega)⟩]
-  have hpair_inj : ∀ {a₁ a₂ b₁ b₂ : ℕ}, a₁ < b₁ → b₁ < n → a₂ < b₂ → b₂ < n →
-      pairIdx a₁ b₁ = pairIdx a₂ b₂ → a₁ = a₂ ∧ b₁ = b₂ := by
-    intro a₁ a₂ b₁ b₂ h11 h12 h21 h22 heq
-    have g1 := getElem_allPairs_pairIdx (r := n) (a := ⟨a₁, by omega⟩) (b := ⟨b₁, h12⟩) h11
-    have g2 := getElem_allPairs_pairIdx (r := n) (a := ⟨a₂, by omega⟩) (b := ⟨b₂, h22⟩) h21
-    have hprod : (allPairs n)[pairIdx a₁ b₁]'(by
-        rw [length_allPairs]; exact pairIdx_lt_choose_two h11 h12) =
-        (allPairs n)[pairIdx a₂ b₂]'(by
-        rw [length_allPairs]; exact pairIdx_lt_choose_two h21 h22) := by
-      simp only [heq]
-    rw [g1, g2] at hprod
-    exact ⟨congrArg (fun p : Fin n × Fin n => p.1.val) hprod,
-      congrArg (fun p : Fin n × Fin n => p.2.val) hprod⟩
-  have hcyc_nd : cycIdxs.Nodup := by
-    refine List.nodup_append.mpr ⟨?_, List.nodup_singleton _, fun x hx y hy hxy => ?_⟩
-    · refine (List.nodup_finRange (k - 1)).map fun a b hab => ?_
-      have hidx : pairIdx a.val (a.val + 1) = pairIdx b.val (b.val + 1) := congrArg Fin.val hab
-      have heq := hpair_inj (Nat.lt_succ_self _) (by omega) (Nat.lt_succ_self _) (by omega) hidx
-      exact Fin.ext heq.1
-    · rw [List.mem_map] at hx
-      rw [List.mem_singleton] at hy
-      obtain ⟨a, _, rfl⟩ := hx
-      subst hy
-      have hidx : pairIdx a.val (a.val + 1) = pairIdx 0 (k - 1) := congrArg Fin.val hxy
-      have heq := hpair_inj (Nat.lt_succ_self _) (by omega) (by omega) (by omega) hidx
-      omega
-  have hcyc_len : cycIdxs.length = k := by
-    simp only [cycIdxs, List.length_append, List.length_map, List.length_finRange,
-      List.length_singleton]
-    omega
-  let rest : List (Fin (n.choose 2)) :=
-    (List.finRange (n.choose 2)).filter fun x => x ∉ cycIdxs
-  have hrest_part : cycIdxs.toFinset ∪ rest.toFinset = Finset.univ := by
-    ext x
-    simp only [Finset.mem_union, List.mem_toFinset, Finset.mem_univ, iff_true, rest,
-      List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
-    exact em (x ∈ cycIdxs)
-  have hrest_disj : Disjoint cycIdxs.toFinset rest.toFinset := by
-    rw [Finset.disjoint_left]
-    intro x hx hrx
-    simp only [List.mem_toFinset, rest, List.mem_filter, decide_eq_true_eq] at hx hrx
-    exact hrx.2 hx
-  have hrest_len : k + rest.length = n.choose 2 := by
-    rw [← hcyc_len, ← List.toFinset_card_of_nodup hcyc_nd,
-      ← List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _),
-      ← Finset.card_union_of_disjoint hrest_disj, hrest_part, Finset.card_univ, Fintype.card_fin]
-  let extra := rest.take (m - k)
-  have hextra_len : extra.length = m - k := by
-    rw [List.length_take, Nat.min_eq_left (by omega)]
-  let chosen := cycIdxs ++ extra
-  have hchosen_nd : chosen.Nodup := by
-    refine List.nodup_append.mpr ⟨hcyc_nd,
-      ((List.nodup_finRange _).filter _).sublist (List.take_sublist _ _),
-      fun x hx y hy hxy => ?_⟩
-    subst hxy
-    have hyr := List.mem_of_mem_take hy
-    simp only [rest, List.mem_filter, decide_eq_true_eq] at hyr
-    exact hyr.2 hx
-  have hchosen_len : chosen.length = m := by
-    simp only [chosen, extra, List.length_append, List.length_take, hcyc_len]
-    omega
-  let S : Finset (Fin (n.choose 2)) := chosen.toFinset
-  have hS_card : S.card = m := by
-    rw [List.toFinset_card_of_nodup hchosen_nd, hchosen_len]
-  let mask := maskOfFinset S
-  have hmask_lt : mask < 2 ^ n.choose 2 := maskOfFinset_lt S
-  have hlen_mask : (maskEdgePairs n mask).length = m := by
-    rw [length_maskEdgePairs]
-    have hfilt : ((Finset.range (n.choose 2)).filter fun j =>
-        mask.testBit j) = S.map ⟨Fin.val, Fin.val_injective⟩ := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_map,
-        Function.Embedding.coeFn_mk, mask, testBit_maskOfFinset, decide_eq_true_eq]
-      constructor
-      · rintro ⟨_, hj', hmem⟩
-        exact ⟨⟨j, hj'⟩, hmem, rfl⟩
-      · rintro ⟨x, hx, rfl⟩
-        exact ⟨x.isLt, x.isLt, hx⟩
-    rw [hfilt, Finset.card_map, hS_card]
-  have hmem_pair : ∀ x ∈ cycIdxs, (allPairs n)[x.val]'(by
-      rw [length_allPairs]; exact x.isLt) ∈ maskEdgePairs n mask := by
-    intro x hx
-    have hlt_all : x.val < (allPairs n).length := by rw [length_allPairs]; exact x.isLt
-    rw [mem_maskEdgePairs_iff]
-    refine ⟨allPairs_lt (List.getElem_mem hlt_all), ?_⟩
-    rw [pairIdx_getElem_allPairs hlt_all]
-    simp only [mask, testBit_maskOfFinset, decide_eq_true_eq]
-    exact ⟨x.isLt, List.mem_toFinset.mpr (List.mem_append_left _ hx)⟩
-  let ends := endsOfMask n mask
-  have hverts : ∀ t : Fin k, ∀ _ht : t.val + 1 < k,
-      ∃ i : Fin (maskEdgePairs n mask).length,
-        ends i = s(⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩, ⟨t.val + 1, by omega⟩) := by
-    intro t ht
-    let idx : Fin (n.choose 2) :=
+  let cycIdx : Fin k → Fin (n.choose 2) := fun t =>
+    if ht : t.val + 1 < k then
       ⟨pairIdx t.val (t.val + 1), pairIdx_lt_choose_two (Nat.lt_succ_self _) (by omega)⟩
-    have hidx_cyc : idx ∈ cycIdxs := by
-      refine List.mem_append_left _ (List.mem_map.mpr ?_)
-      exact ⟨⟨t.val, by omega⟩, List.mem_finRange _, rfl⟩
-    have hp := hmem_pair idx hidx_cyc
-    obtain ⟨pos, hpos⟩ := List.mem_iff_getElem.mp hp
-    refine ⟨⟨pos, hpos.1⟩, ?_⟩
-    dsimp only [ends, endsOfMask]
-    have hget := getElem_allPairs_pairIdx (r := n)
-      (a := ⟨t.val, by omega⟩) (b := ⟨t.val + 1, by omega⟩) (Nat.lt_succ_self _)
-    simp only [Fin.getElem_fin, hpos.2, idx]
-    rw [hget]
-  have hwrap : ∃ i : Fin (maskEdgePairs n mask).length,
-      ends i = s(⟨0, by omega⟩, ⟨k - 1, by omega⟩) := by
-    let idx : Fin (n.choose 2) :=
+    else
       ⟨pairIdx 0 (k - 1), pairIdx_lt_choose_two (by omega) (by omega)⟩
-    have hidx_cyc : idx ∈ cycIdxs := List.mem_append_right _ (List.mem_singleton.mpr rfl)
-    have hp := hmem_pair idx hidx_cyc
-    obtain ⟨pos, hpos⟩ := List.mem_iff_getElem.mp hp
-    refine ⟨⟨pos, hpos.1⟩, ?_⟩
-    dsimp only [ends, endsOfMask]
-    have hget := getElem_allPairs_pairIdx (r := n)
-      (a := ⟨0, by omega⟩) (b := ⟨k - 1, by omega⟩) (by dsimp only; omega)
-    simp only [Fin.getElem_fin, hpos.2, idx]
-    rw [hget]
+  have hcycIdx_inj : Function.Injective cycIdx := fun t₁ t₂ h => by
+    dsimp only [cycIdx] at h
+    split_ifs at h with h1 h2 h2
+    · exact Fin.ext (pairIdx_inj (Nat.lt_succ_self _) (Nat.lt_succ_self _) (congrArg Fin.val h)).1
+    · have := pairIdx_inj (Nat.lt_succ_self _) (by omega) (congrArg Fin.val h)
+      omega
+    · have := pairIdx_inj (by omega) (Nat.lt_succ_self _) (congrArg Fin.val h)
+      omega
+    · exact Fin.ext (by omega)
+  let cycSet : Finset (Fin (n.choose 2)) := Finset.univ.image cycIdx
+  have hcyc_card : cycSet.card = k := by
+    rw [Finset.card_image_of_injective _ hcycIdx_inj, Finset.card_fin]
+  obtain ⟨S, hcyc_sub, _, hS_card⟩ := Finset.exists_subsuperset_card_eq (Finset.subset_univ cycSet)
+    (hcyc_card ▸ hkm) (by simpa using hle)
+  let mask := maskOfFinset S
+  have hlen_mask : (maskEdgePairs n mask).length = m :=
+    (length_maskEdgePairs_maskOfFinset S).trans hS_card
+  let ends := endsOfMask n mask
+  have hmem_ends : ∀ {a b : Fin n} (hab : a.val < b.val),
+      (⟨pairIdx a.val b.val, pairIdx_lt_choose_two hab b.isLt⟩ : Fin (n.choose 2)) ∈ S →
+      ∃ i : Fin (maskEdgePairs n mask).length, ends i = s(a, b) := by
+    intro a b hab hmemS
+    have hp : (a, b) ∈ maskEdgePairs n mask :=
+      mem_maskEdgePairs_iff.mpr ⟨hab, by
+        simp only [mask, testBit_maskOfFinset, decide_eq_true_eq]
+        exact ⟨pairIdx_lt_choose_two hab b.isLt, hmemS⟩⟩
+    obtain ⟨pos, hpos, hget⟩ := List.mem_iff_getElem.mp hp
+    exact ⟨⟨pos, hpos⟩, by simp [ends, endsOfMask, hget]⟩
+  have hcyc : ∀ t : Fin k, ∃ i : Fin (maskEdgePairs n mask).length,
+      ends i = s(⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩,
+        ⟨(t.val + 1) % k, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by omega)) hkn⟩) := by
+    intro t
+    have hmem : cycIdx t ∈ S := hcyc_sub (Finset.mem_image_of_mem cycIdx (Finset.mem_univ t))
+    dsimp only [cycIdx] at hmem
+    split_ifs at hmem with ht
+    · obtain ⟨i, hi⟩ := hmem_ends (a := ⟨t.val, Nat.lt_of_lt_of_le t.isLt hkn⟩)
+        (b := ⟨t.val + 1, by omega⟩) (Nat.lt_succ_self _) hmem
+      exact ⟨i, by simpa [Nat.mod_eq_of_lt ht] using hi⟩
+    · obtain ⟨i, hi⟩ := hmem_ends (a := ⟨0, by omega⟩)
+        (b := ⟨k - 1, by omega⟩) (by dsimp only; omega) hmem
+      have htk : t.val = k - 1 := by omega
+      have hmod : (t.val + 1) % k = 0 := by
+        rw [show t.val + 1 = k by omega, Nat.mod_self]
+      exact ⟨i, hi.trans (Sym2.eq_swap.trans
+        (congrArg₂ (s(·, ·)) (Fin.ext htk.symm) (Fin.ext hmod.symm)))⟩
   have hother : ∀ i : Fin (maskEdgePairs n mask).length, ∀ v ∈ ends i, v.val < k := by
     intro i v hv
     by_cases hmn : m ≤ n
-    · have hkm_eq : k = m := min_eq_left hmn
-      have hmt : m - k = 0 := by omega
-      have hmem := List.getElem_mem i.isLt
-      obtain ⟨hlt, htb⟩ := mem_maskEdgePairs_iff.mp hmem
-      simp only [mask, testBit_maskOfFinset, decide_eq_true_eq] at htb
-      obtain ⟨hj2, hmemS⟩ := htb
-      let j := pairIdx (maskEdgePairs n mask)[i.val].1.val (maskEdgePairs n mask)[i.val].2.val
-      have hj : j < (allPairs n).length := by rw [length_allPairs]; exact hj2
-      have hmemc : (⟨j, hj2⟩ : Fin (n.choose 2)) ∈ cycIdxs := by
-        have hm' : (⟨j, hj2⟩ : Fin (n.choose 2)) ∈ chosen := List.mem_toFinset.mp hmemS
-        simpa [chosen, extra, hmt] using hm'
-      simp only [cycIdxs, List.mem_append, List.mem_map, List.mem_finRange,
-        List.mem_singleton] at hmemc
-      have hend : (maskEdgePairs n mask)[i.val] = (allPairs n)[j]'hj :=
-        (getElem_allPairs_pairIdx hlt).symm
+    · have hS_eq : S = cycSet :=
+        (Finset.eq_of_subset_of_card_le hcyc_sub
+          (le_of_eq ((hS_card.trans (min_eq_left hmn).symm).trans hcyc_card.symm))).symm
+      obtain ⟨hlt, htb⟩ := mem_maskEdgePairs_iff.mp (List.getElem_mem i.isLt)
+      rw [testBit_maskOfFinset, decide_eq_true_eq, hS_eq] at htb
+      obtain ⟨_, hmem⟩ := htb
+      obtain ⟨t, _, ht⟩ := Finset.mem_image.mp hmem
       dsimp only [ends, endsOfMask] at hv
-      simp only [Fin.getElem_fin, hend] at hv
-      rcases hmemc with ⟨a, _, ha⟩ | heq
-      · have hjv : j = pairIdx a.val (a.val + 1) := congrArg Fin.val ha.symm
-        have ha_lt := a.isLt
-        have hga := getElem_allPairs_pairIdx (r := n)
-          (a := ⟨a.val, by omega⟩) (b := ⟨a.val + 1, by omega⟩) (Nat.lt_succ_self _)
-        have hpair : (allPairs n)[j]'hj = (⟨a.val, by omega⟩, ⟨a.val + 1, by omega⟩) := by
-          simpa [hjv] using hga
-        rw [hpair] at hv
-        rcases Sym2.mem_iff.mp hv with rfl | rfl <;> dsimp only <;> omega
-      · have hjv : j = pairIdx 0 (k - 1) := congrArg Fin.val heq
-        have hga := getElem_allPairs_pairIdx (r := n)
-          (a := ⟨0, by omega⟩) (b := ⟨k - 1, by omega⟩) (by dsimp only; omega)
-        have hpair : (allPairs n)[j]'hj = (⟨0, by omega⟩, ⟨k - 1, by omega⟩) := by
-          simpa [hjv] using hga
-        rw [hpair] at hv
-        rcases Sym2.mem_iff.mp hv with rfl | rfl <;> dsimp only <;> omega
-    · have hkn_eq : k = n := min_eq_right (by omega)
-      rw [hkn_eq]
-      exact v.isLt
-  have hcyc_G := nat_cycle_edge_on_cycle ends k hk3 hkn hverts hwrap hother
+      simp only [Fin.getElem_fin] at hv
+      dsimp only [cycIdx] at ht
+      split_ifs at ht with ht1
+      · have heq := pairIdx_inj (Nat.lt_succ_self _) hlt (congrArg Fin.val ht)
+        rcases Sym2.mem_iff.mp hv with rfl | rfl <;> omega
+      · have heq := pairIdx_inj (by omega) hlt (congrArg Fin.val ht)
+        rcases Sym2.mem_iff.mp hv with rfl | rfl <;> omega
+    · exact lt_of_lt_of_eq v.isLt (min_eq_right (by omega : n ≤ m)).symm
+  have hcyc_G := nat_cycle_edge_on_cycle ends k hk3 hkn hcyc hother
   have hlb := edges_le_two_mul_optDepth_of_all_on_cycle ends
     ((isSimple_iff _).mp (endsOfMask_isSimple n mask)).1 hcyc_G
   rw [← hlen_mask]
   exact hlb.trans (Nat.mul_le_mul_left 2
-    (optDepth_endsOfMask_le_optDepthMN hmask_lt le_rfl))
+    (optDepth_endsOfMask_le_optDepthMN (maskOfFinset_lt S) le_rfl))
 
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), Proposition 5.2 (§5.1, p. 25):
 `optDepthMN m₁ n ≤ optDepthMN m₂ n` when `m₁ ≤ m₂` (coupled with `optDepthMN_eq_exact` and

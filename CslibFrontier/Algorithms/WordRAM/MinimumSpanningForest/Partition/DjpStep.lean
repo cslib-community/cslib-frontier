@@ -14,10 +14,10 @@ import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -657,7 +657,7 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
       ?_, fun p hp => ?_, fun _ _ => ⟨h_ic, hperm'⟩, fun hnot => absurd ⟨hst, hnb⟩ hnot⟩
     · rw [hrt] at hpot'
       have : ((partRankThreshold : ℕ) : ℚ) = 8 := by norm_num [partRankThreshold]
-      have hc := (Nat.cast_le (α := ℚ)).2 hcost; push_cast at hc; linarith
+      cast_linarith
     · rcases hent' p hp with ⟨hp1, hp2⟩ | hc₀
       · exact .inr ⟨hst, hnb, hp1.trans (by rw [hwt_eq]), hwt_eq ▸ hp2⟩
       · exact .inl hc₀
@@ -929,8 +929,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
           obtain ⟨c₁, hc₁⟩ :=
             mem_forestItems_iff.mp (hkeep_step _ (mem_forestItems_iff.mpr ⟨p.2, hp⟩))
           exact ⟨(p.1, c₁), hc₁, hp1, hlt, hp2, hsh₁.origKey_le_ckey _ hc₁⟩
-    · have hc := (Nat.cast_le (α := ℚ)).2 hcost
-      push_cast at hc; linarith
+    · cast_linarith
   obtain ⟨hsafe, hv, -, ⟨roots', created'⟩, I, hpot⟩ := hit
   exact ⟨hsafe, hv, I.hidx, I.hfr, I.hmod, I.hib, I.hnb, I.hrt, I.hic_ge, I.hic_le, roots',
     created', I.hsh, hpot, I.hlen, I.hnd, I.hkeep, I.hent, I.hcov⟩
@@ -1019,8 +1018,7 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
   rw [hres_eq, hs'_eq]
   refine ⟨hsafe, hvh, hfr_it, hsh'.wf, hmod_it, hib_it, hnb_it, hrt_it, hic1, hic2, roots',
     created', hsh', ?_, hlen_it, hnd_it, hkeep_it, ?_, ?_⟩
-  · have hc := (Nat.cast_le (α := ℚ)).2 hcost
-    dsimp only [deg, startJ, endJ] at hpot_it hc ⊢; push_cast at hc; linarith
+  · dsimp only [deg, startJ, endJ] at hpot_it ⊢; cast_linarith
   · intro p hp
     rcases hent_it p hp with hc₀ | ⟨t, ht1, ht2, eIdx, hnb_lt, h1, h2, h3, h4, h5, h6⟩
     · exact .inl hc₀

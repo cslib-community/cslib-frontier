@@ -17,20 +17,20 @@ import CslibFrontier.Foundations.Data.Code.BinaryJohnson
 import CslibFrontier.Foundations.Data.Code.Concatenation
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Fin.ProdGraph
 import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.Extractor.LeftoverHash
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Logic.Function.DependsOn
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -188,14 +188,6 @@ private theorem restrict_extend (D : WeakDesign ℓ t m r) (i : Fin m) (x : Fin 
   congr 1
   rw [OrderIso.symm_apply_eq]
   exact Subtype.ext (coe_orderIsoOfFin_apply _ _ k).symm
-
-private theorem extend_restrict (D : WeakDesign ℓ t m r) (i : Fin m) (z : Fin ℓ → α) :
-    D.extend i (D.restrict i z) z = z := by
-  ext k
-  by_cases hk : k ∈ D.block i
-  · rw [extend, dite_eq_left hk, restrict, Function.comp_apply, ← coe_orderIsoOfFin_apply,
-      OrderIso.apply_symm_apply]
-  · rw [extend, dite_eq_right hk]
 
 /-- The overlap positions inside block `i` are in bijection with `block i ∩ block j`. -/
 private theorem card_overlap (D : WeakDesign ℓ t m r) (i j : Fin m) :
@@ -453,35 +445,6 @@ private theorem getElem_rrvFunctionsImpl_succ {t d m : ℕ} (hd : 0 < d) (i : Fi
   exact (getElem_rrvFunctions_prefix hd (Nat.succ_le_of_lt i.isLt) i.val
     (Nat.lt_succ_self i.val)).symm
 
-/-- The graph of `f : Fin t → Fin d` embedded in `Fin (t * d)`. -/
-private def graphBlock {t d : ℕ} (f : Fin t → Fin d) : Finset (Fin (t * d)) :=
-  Finset.univ.map ⟨fun u : Fin t => finProdFinEquiv (u, f u),
-    fun _ _ h => congrArg Prod.fst (finProdFinEquiv.injective h)⟩
-
-private theorem card_graphBlock {t d : ℕ} (f : Fin t → Fin d) : #(graphBlock f) = t := by
-  rw [graphBlock, Finset.card_map, Finset.card_univ, Fintype.card_fin]
-
-private theorem card_inter_graphBlock {t d : ℕ} (f g : Fin t → Fin d) :
-    #(graphBlock f ∩ graphBlock g) = #{u : Fin t | f u = g u} := by
-  have heq : graphBlock f ∩ graphBlock g =
-      ({u : Fin t | f u = g u} : Finset (Fin t)).map
-        ⟨fun u : Fin t => finProdFinEquiv (u, f u),
-          fun _ _ h => congrArg Prod.fst (finProdFinEquiv.injective h)⟩ := by
-    ext p
-    simp only [graphBlock, Finset.mem_inter, Finset.mem_map, Finset.mem_univ, true_and,
-      Finset.mem_filter]
-    constructor
-    · rintro ⟨⟨u, hu⟩, ⟨v, hv⟩⟩
-      change finProdFinEquiv (u, f u) = p at hu
-      change finProdFinEquiv (v, g v) = p at hv
-      have huv := finProdFinEquiv.injective (hu.trans hv.symm)
-      obtain ⟨rfl, hfg⟩ := Prod.ext_iff.mp huv
-      exact ⟨u, hfg, hu⟩
-    · rintro ⟨u, hfg, hu⟩
-      change finProdFinEquiv (u, f u) = p at hu
-      exact ⟨⟨u, hu⟩, ⟨u, by change finProdFinEquiv (u, g u) = p; rw [← hfg, hu]⟩⟩
-  rw [heq, Finset.card_map]
-
 private theorem prod_two_mul_ite_eq {t d : ℕ} (f g : Fin t → Fin d) :
     (∏ a : Fin t, if f a = g a then 2 * d else d) =
       d ^ t * 2 ^ #{u : Fin t | f u = g u} := by
@@ -503,9 +466,9 @@ private theorem list_sum_eq_sum_fin {l : List ℕ} :
 produces a `WeakDesign (t * d) t m (((d + 1 : ℝ) / d) ^ t)` via conditional expectations. -/
 def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
     WeakDesign (t * d) t m (((d + 1 : ℝ) / d) ^ t) where
-  block i := graphBlock ((rrvFunctionsImpl t d hd (i.val + 1))[i.val]'(by
+  block i := Fin.prodGraph ((rrvFunctionsImpl t d hd (i.val + 1))[i.val]'(by
     rw [length_rrvFunctionsImpl]; omega))
-  card_block i := card_graphBlock _
+  card_block i := Fin.card_prodGraph _
   sum_two_pow_inter_le i := by
     simp only [getElem_rrvFunctionsImpl_succ]
     set prev := rrvFunctions t d hd i.val
@@ -521,8 +484,8 @@ def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
     rw [length_rrvFunctions] at hpot
     have hpot_eq : rrvPotential prev t le_rfl (rrvBuildPrefix hd prev t le_rfl) =
         d ^ t * ∑ j : Fin i,
-          2 ^ #(graphBlock (rrvBuildPrefix hd prev t le_rfl) ∩
-            graphBlock ((rrvFunctions t d hd m)[j.val]'(by
+          2 ^ #(Fin.prodGraph (rrvBuildPrefix hd prev t le_rfl) ∩
+            Fin.prodGraph ((rrvFunctions t d hd m)[j.val]'(by
               rw [length_rrvFunctions]; exact lt_trans j.isLt i.isLt))) := by
       unfold rrvPotential
       simp only [Nat.sub_self, pow_zero, mul_one]
@@ -534,7 +497,7 @@ def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
       rw [Finset.mul_sum]
       refine Fintype.sum_equiv (finCongr hmap_len) _ _ fun j => ?_
       simp only [List.getElem_map, finCongr_apply, Fin.val_cast]
-      rw [prod_two_mul_ite_eq, ← card_inter_graphBlock]
+      rw [prod_two_mul_ite_eq, ← Fin.card_inter_prodGraph]
       have hj_eq : prev[j.val]'(by rw [hlen]; exact j.isLt.trans_eq hmap_len) =
           (rrvFunctions t d hd m)[j.val]'(by
             rw [length_rrvFunctions]; exact lt_trans (j.isLt.trans_eq hmap_len) i.isLt) :=
@@ -543,17 +506,17 @@ def rrvWeakDesign (t d m : ℕ) (hd : 0 < d) :
     rw [hpot_eq] at hpot
     have hd_pos : (0 : ℝ) < d := by exact_mod_cast hd
     have hpot_r : (d : ℝ) ^ t * (∑ j : Fin i,
-        (2 : ℝ) ^ #(graphBlock ((rrvFunctions t d hd m)[i.val]'(by
+        (2 : ℝ) ^ #(Fin.prodGraph ((rrvFunctions t d hd m)[i.val]'(by
           rw [length_rrvFunctions]; exact i.isLt)) ∩
-          graphBlock ((rrvFunctions t d hd m)[j.val]'(by
+          Fin.prodGraph ((rrvFunctions t d hd m)[j.val]'(by
             rw [length_rrvFunctions]; exact lt_trans j.isLt i.isLt)))) ≤
         (i.val : ℝ) * ((d : ℝ) + 1) ^ t := by
       rw [hfi]
       exact_mod_cast hpot
     have hdiv : (∑ j : Fin i,
-        (2 : ℝ) ^ #(graphBlock ((rrvFunctions t d hd m)[i.val]'(by
+        (2 : ℝ) ^ #(Fin.prodGraph ((rrvFunctions t d hd m)[i.val]'(by
           rw [length_rrvFunctions]; exact i.isLt)) ∩
-          graphBlock ((rrvFunctions t d hd m)[j.val]'(by
+          Fin.prodGraph ((rrvFunctions t d hd m)[j.val]'(by
             rw [length_rrvFunctions]; exact lt_trans j.isLt i.isLt)))) ≤
         (i.val : ℝ) * (((d : ℝ) + 1) / d) ^ t := by
       rw [div_pow, mul_div_assoc', le_div_iff₀ (by positivity)]
@@ -755,10 +718,7 @@ theorem hammingDist_rsHadamardCodeOf_ge {F : Type*} [Field F]
   have h2w : (2 : ℝ) ^ (w - 1) * 2 = (2 : ℝ) ^ w := by
     conv_rhs => rw [show w = (w - 1) + 1 by omega, pow_succ]
   have hsub_le : (2 : ℝ) ^ w - (rsDeg n w : ℝ) ≤ ((2 ^ w - rsDeg n w : ℕ) : ℝ) := by
-    rcases le_total (rsDeg n w) (2 ^ w) with hle | hle
-    · rw [Nat.cast_sub hle]; push_cast; rfl
-    · rw [Nat.sub_eq_zero_of_le hle]; push_cast
-      linarith [show (2 : ℝ) ^ w ≤ (rsDeg n w : ℝ) by exact_mod_cast hle]
+    cast_linarith [Nat.le_add_of_sub_le (le_refl (2 ^ w - rsDeg n w))]
   calc ((1 / 2 : ℝ) - (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w)
       = (2 : ℝ) ^ (w - 1) * ((2 : ℝ) ^ w - (rsDeg n w : ℝ)) := by
         rw [pow_add]

@@ -7,9 +7,8 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
-import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
+public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
 /-!

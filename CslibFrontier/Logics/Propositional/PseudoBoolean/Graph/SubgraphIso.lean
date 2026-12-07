@@ -14,9 +14,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Copy
 import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Logic.Equiv.Fin.Basic
--- `import all`: `name_isoNames_isoVar` and `isoNames_covers` unfold the unexposed bodies of
--- `Names.name`, `Names.nameChars`, `Names.next`, `isNameChar` and `isOPBName`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! # Subgraph isomorphism as a pseudo-Boolean satisfaction problem, end to end
 
@@ -353,7 +350,7 @@ theorem isoNames_covers (P : SimpleGraph (Fin p)) [DecidableRel P.Adj]
 the printed OPB text of the encoding of `P` and `T`, with CakePB's variable names `xa_u`
 (`Cslib.Logic.PL.VeriPB.Graph.isoNames`), and read its conclusion: `true` for `SAT`, `false` for
 `UNSAT`, nothing for the others. -/
-def checkSubgraphIsoGraph (P : SimpleGraph (Fin p)) [DecidableRel P.Adj]
+@[expose] def checkSubgraphIsoGraph (P : SimpleGraph (Fin p)) [DecidableRel P.Adj]
     (T : SimpleGraph (Fin t)) [DecidableRel T.Adj] (pbp : String) : Option Bool :=
   (checkOPBOutput (printOPB ⟨isoConstraints P T, none, none⟩ (isoNames p t)) pbp).bind fun
     | (.sat _, _) => some true
@@ -363,7 +360,7 @@ def checkSubgraphIsoGraph (P : SimpleGraph (Fin p)) [DecidableRel P.Adj]
 /-- **The subgraph isomorphism checker for LAD graphs**: read the pattern and the target, then
 check the proof `pbp` against their encoding
 (`Cslib.Logic.PL.VeriPB.Graph.checkSubgraphIsoGraph`). -/
-def checkSubgraphIso (pattern target pbp : String) : Option Bool :=
+@[expose] def checkSubgraphIso (pattern target pbp : String) : Option Bool :=
   (parseLAD pattern).bind fun gp => (parseLAD target).bind fun gt =>
     checkSubgraphIsoGraph gp.graph gt.graph pbp
 

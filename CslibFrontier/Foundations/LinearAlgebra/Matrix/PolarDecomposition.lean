@@ -70,7 +70,7 @@ theorem exists_unitary_mul_eq_of_conjTranspose_mul_eq [Finite n] (A B : Matrix m
     rw [← hn x, hx, norm_zero]
   let L := ((LinearMap.ker f).liftQ g hk).comp f.quotKerEquivRange.symm.toLinearMap
   have hL (x) : L ⟨f x, LinearMap.mem_range_self f x⟩ = g x := by
-    simp only [L, LinearMap.comp_apply, LinearEquiv.coe_coe,
+    simp only [L, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap,
       LinearMap.quotKerEquivRange_symm_apply_image]
     exact Submodule.liftQ_apply _ _ x
   let V : LinearMap.range f →ₗᵢ[ℂ] EuclideanSpace ℂ m :=

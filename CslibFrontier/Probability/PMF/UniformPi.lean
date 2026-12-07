@@ -1,0 +1,81 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate (addition to `Cslib/Probability/PMF.lean`)
+
+public import CslibFrontier.Probability.PMF
+public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
+
+/-!
+# Uniform distributions on finite function spaces
+
+Collision probabilities when sampling a uniformly random function `f : ι → α`: a fixed coordinate
+matches a constant `v` with probability `(Fintype.card α)⁻¹` (`eval_uniformOfFintype_pi_eq_const`),
+and two distinct coordinates `r₀ ≠ r₁` agree with probability `(Fintype.card α)⁻¹`
+(`eval_uniformOfFintype_pi_eq_pair`).
+
+## Main results
+
+* `Cslib.Probability.PMF.eval_uniformOfFintype_pi_eq_const`: probability that a uniform random
+  function matches a constant at a given input.
+* `Cslib.Probability.PMF.eval_uniformOfFintype_pi_eq_pair`: probability that a uniform random
+  function collides on two distinct inputs.
+-/
+
+public section
+
+namespace Cslib.Probability.PMF
+
+open scoped ENNReal
+
+/-- Testing whether a uniformly random function `f : ι → α` agrees with a fixed value `v` at
+coordinate `r` accepts with probability `(Fintype.card α)⁻¹`. -/
+theorem eval_uniformOfFintype_pi_eq_const {ι α : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] [DecidableEq α] (r : ι) (v : α) :
+    ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (v = f r))) true =
+      (Fintype.card α : ℝ≥0∞)⁻¹ := by
+  let e : Unit ↪ ι := ⟨fun _ => r, fun _ _ _ => rfl⟩
+  have hmap : ((PMF.uniformOfFintype (ι → α)).map (fun f => f r)) = PMF.uniformOfFintype α := by
+    calc (PMF.uniformOfFintype (ι → α)).map (fun f => f r)
+        = ((PMF.uniformOfFintype (ι → α)).map (fun f u => f (e u))).map
+            (Equiv.funUnique Unit α) := by
+            rw [PMF.map_comp]; rfl
+      _ = (PMF.uniformOfFintype (Unit → α)).map (Equiv.funUnique Unit α) := by
+            rw [uniformOfFintype_pi_map_comp_embedding e]
+      _ = PMF.uniformOfFintype α := uniformOfFintype_map_equiv _
+  have heq : ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (v = f r))) =
+      ((PMF.uniformOfFintype α).bind fun x => PMF.pure (decide (v = x))) := by
+    rw [← hmap, PMF.bind_map]
+    rfl
+  rw [heq, uniformOfFintype_bind_decide_eq_apply_true]
+
+/-- Testing whether two distinct coordinates `r₀ ≠ r₁` of a uniformly random function `f : ι → α`
+agree accepts with probability `(Fintype.card α)⁻¹`. -/
+theorem eval_uniformOfFintype_pi_eq_pair {ι α : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] [DecidableEq α] {r₀ r₁ : ι} (hne : r₀ ≠ r₁) :
+    ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (f r₀ = f r₁))) true =
+      (Fintype.card α : ℝ≥0∞)⁻¹ := by
+  let e : Bool ↪ ι := ⟨fun b => bif b then r₀ else r₁, fun b₁ b₂ h => by
+    cases b₁ <;> cases b₂ <;> first | rfl | exact absurd h hne | exact absurd h.symm hne⟩
+  have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (f r₀ = f r₁))) =
+      (PMF.uniformOfFintype (Bool → α)).bind fun g => PMF.pure (decide (g true = g false)) := by
+    rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
+    rfl
+  have hpair : ((PMF.uniformOfFintype (Bool → α)).bind fun g =>
+      PMF.pure (decide (g true = g false))) =
+      (PMF.uniformOfFintype (α × α)).bind fun p => PMF.pure (decide (p.1 = p.2)) := by
+    rw [← uniformOfFintype_map_equiv ((Equiv.boolArrowEquivProd α).trans (Equiv.prodComm α α)),
+      PMF.bind_map]
+    rfl
+  rw [hmap, hpair, ← uniformOfFintype_prod, PMF.bind_bind]
+  refine bind_apply_of_forall _ fun x => ?_
+  simpa only [PMF.bind_map, Function.comp_def] using uniformOfFintype_bind_decide_eq_apply_true x
+
+end Cslib.Probability.PMF

@@ -20,8 +20,8 @@ classifying non-anomalous gates into dual `.or` / `.and` and pure single-corner 
 
 To our knowledge, the separate-corner demand accounting (`NeedCorner`, `req`, `slack`), slack
 bounds on anomalous gates (`badGates`, `badFlip`, `otherBad`, `dualOtherBad`), and clean gate
-classification (`not_otherBad_decomp`, `goodDual_sideChild_val`) are original to this development,
-building on `CornerCertificates` in `CslibFrontier.Computability.MCSP.Restrictions`.
+classification (`not_otherBad_decomp`, `goodDual_sideChild_cornerValue`) are original to this
+development, building on `CornerCertificates` in `CslibFrontier.Computability.MCSP.Restrictions`.
 
 ## Main definitions
 
@@ -51,8 +51,16 @@ building on `CornerCertificates` in `CslibFrontier.Computability.MCSP.Restrictio
   `Cslib.MCSP.TwoCornerStructure.card_dualOtherBad_le_tight`: linear slack bounds on all
   non-dual / anomalous gate sets.
 * `Cslib.MCSP.TwoCornerStructure.not_otherBad_decomp`,
-  `Cslib.MCSP.TwoCornerStructure.goodDual_sideChild_val`: four-way gate classification and
+  `Cslib.MCSP.TwoCornerStructure.goodDual_sideChild_cornerValue`: four-way gate classification and
   side-child behavior outside `otherBad`.
+* `Cslib.MCSP.TwoCornerStructure.reqCorner_subset_req`,
+  `Cslib.MCSP.TwoCornerStructure.reqCorner_mem_of_noncontrolling`,
+  `Cslib.MCSP.TwoCornerStructure.req_one`,
+  `Cslib.MCSP.TwoCornerStructure.needCorner_child_of_reqCorner`,
+  `Cslib.MCSP.TwoCornerStructure.needCorner_parent_of_ne`,
+  `Cslib.MCSP.TwoCornerStructure.dual_children_requests`,
+  `Cslib.MCSP.TwoCornerStructure.dualChild_req_at`: the request laws of one corner at a single
+  gate, stated once for either corner so that clients do not re-derive them.
 -/
 
 public section
@@ -156,38 +164,17 @@ theorem card_needInputs_ge_of_sparse {f : BooleanFunction n} {B : ℕ}
     (hSparse : (acceptingTables f).card ≤ 2 ^ B)
     (b : Bool) (hb : f (fun _ => b) = true) :
     n ≤ (needInputs c.program (c.outputs 0) b).card + B := by
-  classical
-  let fixed := needInputs c.program (c.outputs 0) b
-  let free := (Finset.univ : Finset (Fin n)) \ fixed
-  let center : BitString n := fun _ => b
-  have hRoot : cornerValue c.program b (c.outputs 0) = true := by
-    change c.eval interpretation center 0 = true
-    exact (congrFun (hc center) 0).trans hb
-  let embed (u : free → Bool) (i : Fin n) : Bool :=
-    if hi : i ∈ free then u ⟨i, hi⟩ else b
-  have hAcc (u : free → Bool) : embed u ∈ acceptingTables f := by
-    rw [mem_acceptingTables]
-    have hTrace := agrees_on_needCorner c.program (c.outputs 0) b hRoot (embed u) fun i hi => by
-      have hNot : i ∉ free := fun h => (Finset.mem_sdiff.mp h).2 hi
-      simp [embed, hNot]
-    change c.eval interpretation (embed u) 0 = true at hTrace
-    rw [hc] at hTrace
-    exact hTrace
-  let into (u : free → Bool) : acceptingTables f := ⟨embed u, hAcc u⟩
-  have hInj : Function.Injective into := by
-    intro u v huv
-    funext i
-    simpa [into, embed, i.property] using congrFun (congrArg Subtype.val huv) i.val
-  have hCard : Fintype.card (free → Bool) ≤ (acceptingTables f).card := by
-    simpa only [Fintype.card_coe] using Fintype.card_le_of_injective into hInj
-  have hCard' : Fintype.card (free → Bool) ≤ 2 ^ B := hCard.trans hSparse
-  simp only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] at hCard'
-  have hFree : free.card ≤ B := (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hCard'
-  have hSplit := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ fixed)
-  simp only [Finset.card_univ, Fintype.card_fin] at hSplit
-  change free.card + fixed.card = n at hSplit
-  change n ≤ fixed.card + B
+  have hRoot : cornerValue c.program b (c.outputs 0) = true :=
+    (congrFun (hc (fun _ => b)) 0).trans hb
+  have hFree := card_univ_sdiff_le_of_accepts_agreeing hSparse
+    (fun _ => b) (needInputs c.program (c.outputs 0) b) (fun x hx => by
+      have hTrace := agrees_on_needCorner c.program (c.outputs 0) b hRoot x hx
+      change c.eval interpretation x 0 = true at hTrace
+      rwa [hc] at hTrace)
+  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
+    Fintype.card_fin] at hFree
   omega
+
 private theorem card_req_le (p : Program signature n g) (root : Wire n g) (k : Fin g) :
     (req p root k).card ≤ (valSet p root k).card + 1 := by
   classical
@@ -359,7 +346,7 @@ theorem mul_card_le_of_inter_req (p : Program signature n g) (root : Wire n g)
     (hc : ∀ k ∈ V, c ≤ (req p root k ∩ S).card) :
     c * V.card ≤ S.card + shared p root := by
   calc
-    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, mul_comm]
     _ ≤ ∑ k ∈ V, (req p root k ∩ S).card := Finset.sum_le_sum hc
     _ ≤ S.card + shared p root := sum_card_inter_req_le p root V S
 /-- Subset of requested states with value `b`. -/
@@ -468,7 +455,7 @@ def sideChild (p : Program signature n g) (k : Fin g) : Wire n g :=
 private theorem op_const_args {op : Op} {v : Bool} (hOp : op = .const v)
     (wires : Fin (signature.Arity op) → Wire n g) (x : Fin (signature.Arity op) → Bool) :
     argumentStates op wires x = ∅ := by
-  subst hOp; simp [argumentStates, selectedPins]
+  subst hOp; simp [argumentStatesFor, selectedPins]
 private theorem op_not_arg {op : Op} (hOp : op = .not)
     (wires : Fin (signature.Arity op) → Wire n g) (val : Wire n g → Bool)
     {key : Wire n g × Bool} (hKey : key ∈ argumentStates op wires fun a => val (wires a)) :
@@ -516,6 +503,7 @@ private theorem op_eval_all {op : Op} {v : Bool} (hOp : op = (bif v then .and el
         · change op = .and at hOp
           subst op
           simp [selectedPins, hVals]
+      change a ∈ selectedPins op fun s => val (wires s)
       rw [hPins]
       exact Finset.mem_univ _
     · simp [hVals]
@@ -531,18 +519,18 @@ private theorem op_eq_self_one {op : Op} {v : Bool} (hOp : op = (bif v then .or 
   cases v
   · change op = .and at hOp; subst hOp
     by_cases hv0 : val (wires 0) = false
-    · exact ⟨0, by simp [argumentStates, selectedPins, hv0], hv0⟩
+    · exact ⟨0, by simp [argumentStatesFor, selectedPins, hv0], hv0⟩
     · have hv0t : val (wires 0) = true := Bool.eq_true_of_not_eq_false hv0
       have hv1 : val (wires 1) = false := by
         cases h1' : val (wires 1) <;> simp_all [interpretation]
-      exact ⟨1, by simp [argumentStates, selectedPins, hv0t, hv1], hv1⟩
+      exact ⟨1, by simp [argumentStatesFor, selectedPins, hv0t, hv1], hv1⟩
   · change op = .or at hOp; subst hOp
     by_cases hv0 : val (wires 0) = true
-    · exact ⟨0, by simp [argumentStates, selectedPins, hv0], hv0⟩
+    · exact ⟨0, by simp [argumentStatesFor, selectedPins, hv0], hv0⟩
     · have hv0f : val (wires 0) = false := Bool.eq_false_iff.mpr hv0
       have hv1 : val (wires 1) = true := by
         cases h1' : val (wires 1) <;> simp_all [interpretation]
-      exact ⟨1, by simp [argumentStates, selectedPins, hv0f, hv1], hv1⟩
+      exact ⟨1, by simp [argumentStatesFor, selectedPins, hv0f, hv1], hv1⟩
 private theorem op_arity_two {op : Op} (hOp : op = .and ∨ op = .or) :
     signature.Arity op = 2 := by
   rcases hOp with rfl | rfl <;> rfl
@@ -596,18 +584,18 @@ private theorem op_dual_singleton {p : Program signature n g} {op : Op} {b : Boo
   cases b
   · change op = .and at hOp; subst hOp; dsimp [dualWireOf]
     by_cases hv0 : cornerValue p false (wires 0) = false
-    · simp [argumentStates, selectedPins, hv0]
+    · simp [argumentStatesFor, selectedPins, hv0]
     · have hv0t : cornerValue p false (wires 0) = true := Bool.eq_true_of_not_eq_false hv0
       have hv1 : cornerValue p false (wires 1) = false := by
         cases h1' : cornerValue p false (wires 1) <;> simp_all [interpretation]
-      simp [argumentStates, selectedPins, hv0t, hv1]
+      simp [argumentStatesFor, selectedPins, hv0t, hv1]
   · change op = .or at hOp; subst hOp; dsimp [dualWireOf]
     by_cases hv0 : cornerValue p true (wires 0) = true
-    · simp [argumentStates, selectedPins, hv0]
+    · simp [argumentStatesFor, selectedPins, hv0]
     · have hv0f : cornerValue p true (wires 0) = false := Bool.eq_false_iff.mpr hv0
       have hv1 : cornerValue p true (wires 1) = true := by
         cases h1' : cornerValue p true (wires 1) <;> simp_all [interpretation]
-      simp [argumentStates, selectedPins, hv0f, hv1]
+      simp [argumentStatesFor, selectedPins, hv0f, hv1]
 private theorem mem_reqCorner_iff {p : Program signature n g} {root : Wire n g} {b : Bool}
     {k : Fin g} {key : Wire n g × Bool} :
     key ∈ reqCorner p root b k ↔
@@ -679,7 +667,7 @@ theorem not_bad_structure (p : Program signature n g) (root : Wire n g)
     | or => exact Or.inr rfl
     | const v =>
       have hSub : req p root k = ∅ := by
-        simp [req, reqCorner, cornerArguments, op_const_args hOpK]
+        simp [req, reqCorner, cornerArguments, cornerArgumentsFor, op_const_args hOpK]
       rw [hSub, Finset.card_empty] at hReqEq; omega
     | not =>
       let i0 : Fin (signature.Arity (p.lines k).op) := Fin.cast (by rw [hOpK]) (0 : Fin 1)
@@ -754,6 +742,25 @@ private theorem two_le_card_of_argument_mem {p : Program signature n g} {root : 
   rw [Finset.card_image_of_injective _ hInj, Finset.card_univ, Fintype.card_fin,
     op_arity_two hOp] at hCard
   exact hCard
+/-- Requests from either corner are included in the union of both corners' requests. -/
+theorem reqCorner_subset_req {p : Program signature n g} {root : Wire n g}
+    {b : Bool} {k : Fin g} : reqCorner p root b k ⊆ req p root k := by
+  cases b
+  · exact Finset.subset_union_left
+  · exact Finset.subset_union_right
+
+/-- At the noncontrolling value of a binary AND or OR, the corner requests both inputs. -/
+theorem reqCorner_mem_of_noncontrolling {p : Program signature n g} {root : Wire n g}
+    {b v : Bool} (hRoot : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif v then .and else .or))
+    (hNeed : NeedCorner p root b (.gate k, v))
+    (a : Fin (signature.Arity (p.lines k).op)) :
+    ((p.lines k).wires a, v) ∈ reqCorner p root b k := by
+  obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hRoot hNeed
+  rw [cornerValue_gate] at hVal
+  rw [hReq]
+  exact (op_eval_all (v := v) hOp (p.lines k).wires (cornerValue p b) hVal).2 a
+
 private theorem op_eval_all_req_both {p : Program signature n g} {root : Wire n g}
     {b v : Bool} (hRoot : cornerValue p b root = true) {k : Fin g} (hk : k ∉ badGates p root)
     (hOp : (p.lines k).op = (bif v then .and else .or))
@@ -762,15 +769,12 @@ private theorem op_eval_all_req_both {p : Program signature n g} {root : Wire n 
       ((p.lines k).wires a, v) ∈ reqCorner p root b k) ∧
       2 ≤ (reqCorner p root b k).card := by
   classical
-  obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hRoot hNeed
-  rw [cornerValue_gate] at hVal
-  obtain ⟨_, hArg⟩ := op_eval_all (v := v) hOp (p.lines k).wires (cornerValue p b) hVal
-  have hMem : ∀ a, ((p.lines k).wires a, v) ∈ reqCorner p root b k := fun a => by
-    rw [hReq]; exact hArg a
+  have hMem := reqCorner_mem_of_noncontrolling hRoot hOp hNeed
   have hBin : (p.lines k).op = .and ∨ (p.lines k).op = .or := by
     cases v <;> [exact Or.inr hOp; exact Or.inl hOp]
   exact ⟨hMem, two_le_card_of_argument_mem hk hBin hMem⟩
-private theorem req_one {p : Program signature n g} {root : Wire n g} {b v : Bool}
+/-- A controlling value at an AND or OR selects exactly one argument state. -/
+theorem req_one {p : Program signature n g} {root : Wire n g} {b v : Bool}
     (hRoot : cornerValue p b root = true) {k : Fin g}
     (hOp : (p.lines k).op = (bif v then .or else .and))
     (hNeed : NeedCorner p root b (.gate k, v)) :
@@ -779,22 +783,23 @@ private theorem req_one {p : Program signature n g} {root : Wire n g} {b v : Boo
   classical
   obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hRoot hNeed
   rw [cornerValue_gate] at hVal
-  simpa only [hReq, cornerArguments] using
-    op_eq_self_one hOp (p.lines k).wires (cornerValue p b) hVal
-private theorem needCorner_child_of_mem_reqCorner {p : Program signature n g} {root : Wire n g}
-    {b : Bool} {k : Fin g} {w : Wire n g} {v : Bool}
-    (hMem : (w, v) ∈ reqCorner p root b k) : NeedCorner p root b (w, v) := by
+  rw [hReq]
+  exact op_eq_self_one hOp (p.lines k).wires (cornerValue p b) hVal
+/-- Every requested wire and value belongs to the corresponding corner demand. -/
+theorem needCorner_child_of_reqCorner {p : Program signature n g} {root : Wire n g}
+    {b : Bool} {k : Fin g} {key : Wire n g × Bool}
+    (hMem : key ∈ reqCorner p root b k) : NeedCorner p root b key := by
   obtain ⟨hg, ha⟩ := mem_reqCorner_iff.mp hMem
   exact NeedCorner.argument hg ha
-private theorem needCorner_parent_of_ne {p : Program signature n g} {root : Wire n g} {b : Bool}
+/-- A demand other than the output demand comes from a gate requesting that state. -/
+theorem needCorner_parent_of_ne {p : Program signature n g} {root : Wire n g} {b : Bool}
     {key : Wire n g × Bool} (h : NeedCorner p root b key) (hNe : key ≠ (root, true)) :
-    ∃ p' : Fin g, key ∈ reqCorner p root b p' := by
+    ∃ k : Fin g, NeedCorner p root b (.gate k, cornerValue p b (.gate k)) ∧
+      key ∈ reqCorner p root b k := by
   cases h with
   | output => exact (hNe rfl).elim
-  | @argument p' hp' _ ha' =>
-    refine ⟨p', ?_⟩
-    simp only [reqCorner, hp', ite_true]
-    exact ha'
+  | argument hg ha =>
+    exact ⟨_, hg, (mem_reqCorner_iff).mpr ⟨hg, ha⟩⟩
 private noncomputable def flipS (p : Program signature n g) (root : Wire n g) (b : Bool) :
     Finset (Fin g) :=
   open scoped Classical in Finset.univ.filter fun k => NeedCorner p root b (.gate k, !b)
@@ -841,11 +846,9 @@ private theorem flip_many_req (p : Program signature n g) (root : Wire n g) {b :
   obtain ⟨hMem, hCard⟩ := op_eval_all_req_both hb hnb hOp hNeed
   refine ⟨?_, hCard⟩
   intro key hKey
-  have hReqMem : key ∈ req p root k := by
-    cases b <;> [exact Finset.mem_union_left _ hKey; exact Finset.mem_union_right _ hKey]
-  refine Finset.mem_inter.mpr ⟨hReqMem, ?_⟩
+  refine Finset.mem_inter.mpr ⟨reqCorner_subset_req hKey, ?_⟩
   obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp (mem_reqCorner_iff.mp hKey).2
-  have hChild := needCorner_child_of_mem_reqCorner (hMem a)
+  have hChild := needCorner_child_of_reqCorner (hMem a)
   obtain ⟨j, hj⟩ := gate_of_needCorner_ne hb hChild
   rw [hj]
   refine Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj ▸ hChild⟩, ?_⟩
@@ -871,7 +874,7 @@ private theorem flip_one_req (p : Program signature n g) (root : Wire n g) {b : 
   obtain ⟨_, _, a, hEq⟩ := flipOne_spec hb hk
   have hMem : ((p.lines k).wires a, !b) ∈ reqCorner p root b k := by
     rw [hEq]; exact Finset.mem_singleton_self _
-  have hChild := needCorner_child_of_mem_reqCorner hMem
+  have hChild := needCorner_child_of_reqCorner hMem
   obtain ⟨j, hj⟩ := gate_of_needCorner_ne hb hChild
   refine Finset.card_pos.mpr ⟨(.gate j, !b), Finset.mem_inter.mpr ⟨hj ▸ hMem, ?_⟩⟩
   exact Finset.mem_image.mpr ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj ▸ hChild⟩, rfl⟩
@@ -1049,7 +1052,7 @@ theorem pureAND1_children {p : Program signature n g} {root : Wire n g}
       ((p.lines k).wires a, true) ∈ reqCorner p root true k ∧
       NeedCorner p root true ((p.lines k).wires a, true) := by
   obtain ⟨hMem, _⟩ := op_eval_all_req_both (v := true) h1 hnb hPure.1 hPure.2.2
-  exact fun a => ⟨hMem a, needCorner_child_of_mem_reqCorner (hMem a)⟩
+  exact fun a => ⟨hMem a, needCorner_child_of_reqCorner (hMem a)⟩
 /-- Corner values and requested arguments of a `IsPureOR0` gate. -/
 theorem pureOR0_children {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) {k : Fin g} (hnb : k ∉ badGates p root)
@@ -1058,7 +1061,7 @@ theorem pureOR0_children {p : Program signature n g} {root : Wire n g}
       ((p.lines k).wires a, false) ∈ reqCorner p root false k ∧
       NeedCorner p root false ((p.lines k).wires a, false) := by
   obtain ⟨hMem, _⟩ := op_eval_all_req_both (v := false) h0 hnb hPure.1 hPure.2.1
-  exact fun a => ⟨hMem a, needCorner_child_of_mem_reqCorner (hMem a)⟩
+  exact fun a => ⟨hMem a, needCorner_child_of_reqCorner (hMem a)⟩
 /-- The `dualChild` of a dual gate is one of its two input wires. -/
 private theorem dualChild_is_wire {p : Program signature n g} {k : Fin g}
     (hOp : (p.lines k).op = .and ∨ (p.lines k).op = .or) :
@@ -1080,6 +1083,50 @@ theorem dualChild_precedes {p : Program signature n g} {k : Fin g}
     (dualChild p k).toNat < (Wire.gate k : Wire n g).toNat := by
   obtain ⟨a, ha⟩ := dualChild_is_wire hOp
   exact ha ▸ argument_toNat_lt p k a
+/-- At its noncontrolling corner a dual gate requests its dual child. -/
+private theorem dualChild_mem_reqCorner_of_noncontrolling {p : Program signature n g}
+    {root : Wire n g} {b : Bool} (hb : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif b then .and else .or))
+    (hN : NeedCorner p root b (.gate k, b)) : (dualChild p k, b) ∈ reqCorner p root b k := by
+  obtain ⟨a, ha⟩ := dualChild_is_wire
+    (by cases b <;> [exact Or.inr hOp; exact Or.inl hOp] : _ ∨ _)
+  exact ha ▸ reqCorner_mem_of_noncontrolling hb hOp hN a
+
+/-- At its noncontrolling corner a dual gate requests its side child. -/
+private theorem sideChild_mem_reqCorner_of_noncontrolling {p : Program signature n g}
+    {root : Wire n g} {b : Bool} (hb : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif b then .and else .or))
+    (hN : NeedCorner p root b (.gate k, b)) : (sideChild p k, b) ∈ reqCorner p root b k := by
+  obtain ⟨a, ha⟩ := sideChild_is_wire
+    (by cases b <;> [exact Or.inr hOp; exact Or.inl hOp] : _ ∨ _)
+  exact ha ▸ reqCorner_mem_of_noncontrolling hb hOp hN a
+
+/-- At its controlling corner a dual gate requests exactly its dual child. -/
+private theorem reqCorner_eq_dualChild {p : Program signature n g} {root : Wire n g} {b : Bool}
+    (hb : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif b then .or else .and))
+    (hN : NeedCorner p root b (.gate k, b)) : reqCorner p root b k = {(dualChild p k, b)} := by
+  obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hb hN
+  rw [cornerValue_gate] at hVal
+  rw [hReq, cornerArguments]
+  exact op_dual_singleton hOp (.gate k) (p.lines k).wires hVal
+
+/-- A dual gate requests the dual child at both corners and the side child at
+its noncontrolling corner. At the controlling corner the request is a singleton. -/
+theorem dual_children_requests {p : Program signature n g} {root : Wire n g} {v : Bool}
+    (hv : cornerValue p v root = true) (hdv : cornerValue p (!v) root = true)
+    {k : Fin g} (hOp : (p.lines k).op = (bif v then .and else .or))
+    (hNv : NeedCorner p root v (.gate k, v)) (hNdv : NeedCorner p root (!v) (.gate k, !v)) :
+    reqCorner p root (!v) k = {(dualChild p k, !v)} ∧
+      (dualChild p k, !v) ∈ reqCorner p root (!v) k ∧
+      (dualChild p k, v) ∈ reqCorner p root v k ∧
+      (sideChild p k, v) ∈ reqCorner p root v k := by
+  have hEqDV : reqCorner p root (!v) k = {(dualChild p k, !v)} :=
+    reqCorner_eq_dualChild hdv (by cases v <;> simpa using hOp) hNdv
+  exact ⟨hEqDV, hEqDV ▸ Finset.mem_singleton_self _,
+    dualChild_mem_reqCorner_of_noncontrolling hv hOp hNv,
+    sideChild_mem_reqCorner_of_noncontrolling hv hOp hNv⟩
+
 private theorem dual_children_aux {p : Program signature n g} {root : Wire n g} {v : Bool}
     (hv : cornerValue p v root = true) (hdv : cornerValue p (!v) root = true)
     {k : Fin g} (hnb : k ∉ badGates p root)
@@ -1096,31 +1143,14 @@ private theorem dual_children_aux {p : Program signature n g} {root : Wire n g} 
       cornerValue p (!v) (dualChild p k) = !v ∧
       cornerValue p v (dualChild p k) = v ∧
       cornerValue p v (sideChild p k) = v := by
-  have hNe := dualChild_ne_sideChild hnb
-  have hBin : (p.lines k).op = .and ∨ (p.lines k).op = .or := by
-    cases v <;> [exact Or.inr hOp; exact Or.inl hOp]
-  obtain ⟨hMemV, _⟩ := op_eval_all_req_both hv hnb hOp hNv
-  have hMemDV : (dualChild p k, v) ∈ reqCorner p root v k := by
-    obtain ⟨a, ha⟩ := dualChild_is_wire hBin; exact ha ▸ hMemV a
-  have hMemSV : (sideChild p k, v) ∈ reqCorner p root v k := by
-    obtain ⟨a, ha⟩ := sideChild_is_wire hBin; exact ha ▸ hMemV a
-  have hEqDV : reqCorner p root (!v) k = {(dualChild p k, !v)} := by
-    obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hdv hNdv
-    rw [cornerValue_gate] at hVal
-    have hOp' : (p.lines k).op = (bif (!v) then .or else .and) := by cases v <;> simpa using hOp
-    rw [hReq, cornerArguments]
-    exact op_dual_singleton hOp' (.gate k) (p.lines k).wires hVal
-  have hMemD : (dualChild p k, !v) ∈ reqCorner p root (!v) k := by
-    rw [hEqDV]; exact Finset.mem_singleton_self _
-  have hnD := needCorner_child_of_mem_reqCorner hMemD
-  have hnDV := needCorner_child_of_mem_reqCorner hMemDV
-  have hnSV := needCorner_child_of_mem_reqCorner hMemSV
-  have hUnionMem : ∀ {w : Wire n g} {c : Bool} {b : Bool},
-      (w, c) ∈ reqCorner p root b k → (w, c) ∈ req p root k := fun {w c b} hm => by
-    cases b <;> [exact Finset.mem_union_left _ hm; exact Finset.mem_union_right _ hm]
-  exact ⟨hNe, hEqDV, hUnionMem hMemD, hUnionMem hMemDV, hUnionMem hMemSV,
-    hnD, hnDV, hnSV, (needCorner_eq_cornerValue hdv hnD).symm,
-    (needCorner_eq_cornerValue hv hnDV).symm, (needCorner_eq_cornerValue hv hnSV).symm⟩
+  obtain ⟨hEqDV, hMemD, hMemDV, hMemSV⟩ := dual_children_requests hv hdv hOp hNv hNdv
+  have hnD := needCorner_child_of_reqCorner hMemD
+  have hnDV := needCorner_child_of_reqCorner hMemDV
+  have hnSV := needCorner_child_of_reqCorner hMemSV
+  exact ⟨dualChild_ne_sideChild hnb, hEqDV, reqCorner_subset_req hMemD,
+    reqCorner_subset_req hMemDV, reqCorner_subset_req hMemSV, hnD, hnDV, hnSV,
+    (needCorner_eq_cornerValue hdv hnD).symm, (needCorner_eq_cornerValue hv hnDV).symm,
+    (needCorner_eq_cornerValue hv hnSV).symm⟩
 /-- Corner values and requested argument structure at an `IsDualAND` gate. -/
 theorem dualAND_children {p : Program signature n g} {root : Wire n g}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
@@ -1198,12 +1228,6 @@ private theorem gateState_injective (v : Bool) :
   cases he
   rfl
 
-private theorem reqCorner_subset_req (p : Program signature n g) (root : Wire n g)
-    (b : Bool) (k : Fin g) : reqCorner p root b k ⊆ req p root k := by
-  cases b
-  · exact Finset.subset_union_left
-  · exact Finset.subset_union_right
-
 private theorem card_reqCorner_le (p : Program signature n g) (root : Wire n g)
     (b : Bool) (k : Fin g) : (reqCorner p root b k).card ≤ 2 := by
   classical
@@ -1227,7 +1251,7 @@ private theorem card_children_le_of_requests (p : Program signature n g) (root :
     _ ≤ _ := Finset.card_le_card hsub
     _ ≤ ∑ k ∈ parents, (reqCorner p root b k).card := Finset.card_biUnion_le
     _ ≤ ∑ _k ∈ parents, 2 := Finset.sum_le_sum fun k _ => card_reqCorner_le p root b k
-    _ = _ := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    _ = _ := by simp [Finset.sum_const, mul_comm]
 
 /-- Add one opposite-corner request for each extra gate whose chosen edge is fresh. -/
 private theorem sum_requests_add_card_le (p : Program signature n g) (root : Wire n g)
@@ -1249,12 +1273,12 @@ private theorem sum_requests_add_card_le (p : Program signature n g) (root : Wir
     obtain ⟨_, hq⟩ := Finset.mem_sigma.mp hq
     obtain ⟨hq, hS⟩ := Finset.mem_inter.mp hq
     exact Finset.mem_sigma.mpr ⟨Finset.mem_univ _,
-      Finset.mem_inter.mpr ⟨reqCorner_subset_req p root b k hq, hS⟩⟩
+      Finset.mem_inter.mpr ⟨reqCorner_subset_req hq, hS⟩⟩
   have hE' : E' ⊆ all := by
     intro q hq
     obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hq
     refine Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_inter.mpr ⟨?_, ?_⟩⟩
-    · exact reqCorner_subset_req p root (!b) _ (hp j.val j.property)
+    · exact reqCorner_subset_req (hp j.val j.property)
     · exact (hU j.val j.property).1
   have hdis : Disjoint E E' := by
     rw [Finset.disjoint_left]
@@ -1294,7 +1318,7 @@ private theorem card_flip_charge (p : Program signature n g) (root : Wire n g)
     obtain ⟨hjT, hjNotRoot⟩ := Finset.mem_sdiff.mp hjR
     have hne : stamp j ≠ (root, true) := fun he =>
       hjNotRoot (Finset.mem_filter.mpr ⟨hjT, he⟩)
-    obtain ⟨k, hk⟩ := needCorner_parent_of_ne (hTNeed j hjT) hne
+    obtain ⟨k, _, hk⟩ := needCorner_parent_of_ne (hTNeed j hjT) hne
     refine ⟨Finset.mem_image.mpr ⟨j, hTS hjT, rfl⟩, k, hk, ?_⟩
     intro hkV
     rw [hPart] at hkV
@@ -1447,7 +1471,7 @@ private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (
     rw [Finset.sum_union hDisj]
     calc
       _ = (∑ _k ∈ D, (2 : ℕ)) + ∑ _k ∈ Side, (1 : ℕ) := by
-        simp [Finset.sum_const, smul_eq_mul, mul_comm]
+        simp [Finset.sum_const, mul_comm]
       _ ≤ _ := Nat.add_le_add (Finset.sum_le_sum hZ) (Finset.sum_le_sum hSide)
   have hCover : Z.card ≤ D.card + (Z ∩ badGates p root).card + T.card :=
     card_cover_sdiff_union Z (badGates p root) T
@@ -1511,12 +1535,12 @@ private theorem side_z_diff_req (p : Program signature n g) (root : Wire n g) {b
     cases b <;> [exact Or.inl hOp; exact Or.inr hOp]
   refine two_le_card_of_argument_mem (v := !b) hnb hBin fun a => ?_
   refine Finset.mem_inter.mpr ⟨?_, ?_⟩
-  · cases b <;> [exact Finset.mem_union_right _ (hMem a); exact Finset.mem_union_left _ (hMem a)]
+  · exact reqCorner_subset_req (hMem a)
   · have hVba := hVbInputs a
     cases hw : (p.lines k).wires a with
     | input i => rw [hw, cornerValue_input] at hVba; cases b <;> cases hVba
     | gate j =>
-      have hChild := needCorner_child_of_mem_reqCorner (hMem a)
+      have hChild := needCorner_child_of_reqCorner (hMem a)
       rw [hw] at hChild hVba
       exact Finset.mem_image.mpr
         ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hChild, by simpa using hVba⟩, rfl⟩
@@ -1533,11 +1557,9 @@ private theorem side_bad_req (p : Program signature n g) (root : Wire n g) {b : 
   have hBin : (p.lines k).op = .and ∨ (p.lines k).op = .or := by
     cases b <;> [exact Or.inl hOp; exact Or.inr hOp]
   obtain ⟨a, ha⟩ := sideChild_is_wire hBin
-  have hMemS : (sideChild p k, !b) ∈ req p root k := by
-    cases b
-    · exact Finset.mem_union_right _ (ha ▸ hMem a)
-    · exact Finset.mem_union_left _ (ha ▸ hMem a)
-  have hNeedS := needCorner_child_of_mem_reqCorner (ha ▸ hMem a)
+  have hMemC : (sideChild p k, !b) ∈ reqCorner p root (!b) k := ha ▸ hMem a
+  have hMemS : (sideChild p k, !b) ∈ req p root k := reqCorner_subset_req hMemC
+  have hNeedS := needCorner_child_of_reqCorner hMemC
   cases hs : sideChild p k with
   | input i => rw [hs, cornerValue_input] at hVs; cases b <;> cases hVs
   | gate j =>
@@ -1879,29 +1901,44 @@ theorem not_otherBad_decomp {p : Program signature n g} {root : Wire n g}
   · exact Or.inl ⟨Or.inr hD, goodDual_iff.mpr ⟨Or.inr hD, hk⟩⟩
   · exact Or.inr (Or.inl hP)
   · exact Or.inr (Or.inr hP)
-/-- At every `goodDual` gate, `sideChild` evaluates to `false`/`true` on corners `false`/`true`. -/
-theorem goodDual_sideChild_val {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hk : k ∈ goodDual p root) :
-    (IsDualOR p root k → cornerValue p false (sideChild p k) = false ∧
-        cornerValue p true (sideChild p k) = true) ∧
-      (IsDualAND p root k → cornerValue p false (sideChild p k) = false ∧
-        cornerValue p true (sideChild p k) = true) := by
+/-- A clean dual gate is demanded with the corner value at each corner. -/
+theorem goodDual_needed {p : Program signature n g} {root : Wire n g} {b : Bool}
+    {k : Fin g} (hk : k ∈ goodDual p root) : NeedCorner p root b (.gate k, b) := by
+  rcases (goodDual_iff.mp hk).1 with h | h <;> cases b
+  · exact h.2.1
+  · exact h.2.2
+  · exact h.2.1
+  · exact h.2.2
+
+/-- The side child of a clean dual gate carries the usual value at each corner. -/
+theorem goodDual_sideChild_cornerValue {p : Program signature n g} {root : Wire n g}
+    {b : Bool} (hb : cornerValue p b root = true) {k : Fin g} (hk : k ∈ goodDual p root) :
+    cornerValue p b (sideChild p k) = b := by
   classical
-  obtain ⟨_, hno⟩ := goodDual_iff.mp hk
+  obtain ⟨hDual, hno⟩ := goodDual_iff.mp hk
   have hnbF := not_badFlip_of_not_otherBad hno
-  have hnb := (not_s0_s1_of_not_badFlip hnbF).1
-  refine ⟨fun hOR => ?_, fun hAND => ?_⟩
-  · have hF := (dualOR_children h0 h1 hnb hOR).2.2.2.2.2.2.2.2.2.2
-    have hT : cornerValue p true (sideChild p k) = true := by
-      by_contra hNot
-      exact hno (Finset.mem_union_left _ (Finset.mem_union_right _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hOR, hnbF, Bool.eq_false_iff.mpr hNot⟩)))
-    exact ⟨hF, hT⟩
-  · have hT := (dualAND_children h0 h1 hnb hAND).2.2.2.2.2.2.2.2.2.2
-    have hF : cornerValue p false (sideChild p k) = false := by
-      by_contra hNot
-      exact hno (Finset.mem_union_right _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hAND, hnbF, Bool.eq_true_of_not_eq_false hNot⟩))
-    exact ⟨hF, hT⟩
+  have hN : NeedCorner p root b (.gate k, b) := goodDual_needed hk
+  rcases hDual with hAnd | hOr <;> cases b
+  · by_contra hNot
+    exact hno (Finset.mem_union_right _ (Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, hAnd, hnbF, Bool.eq_true_of_not_eq_false hNot⟩))
+  · exact (needCorner_eq_cornerValue hb (needCorner_child_of_reqCorner
+      (sideChild_mem_reqCorner_of_noncontrolling hb hAnd.1 hN))).symm
+  · exact (needCorner_eq_cornerValue hb (needCorner_child_of_reqCorner
+      (sideChild_mem_reqCorner_of_noncontrolling hb hOr.1 hN))).symm
+  · by_contra hNot
+    exact hno (Finset.mem_union_left _ (Finset.mem_union_right _ (Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, hOr, hnbF, Bool.eq_false_iff.mpr hNot⟩)))
+
+/-- A clean dual gate requests its selected dual child at each corner. -/
+theorem dualChild_req_at {p : Program signature n g} {root : Wire n g} {b : Bool}
+    (hb : cornerValue p b root = true) {k : Fin g} (hk : k ∈ goodDual p root) :
+    (dualChild p k, b) ∈ reqCorner p root b k := by
+  have hN : NeedCorner p root b (.gate k, b) := goodDual_needed hk
+  rcases (goodDual_iff.mp hk).1 with hAnd | hOr <;> cases b
+  · exact (reqCorner_eq_dualChild hb hAnd.1 hN).symm ▸ Finset.mem_singleton_self _
+  · exact dualChild_mem_reqCorner_of_noncontrolling hb hAnd.1 hN
+  · exact dualChild_mem_reqCorner_of_noncontrolling hb hOr.1 hN
+  · exact (reqCorner_eq_dualChild hb hOr.1 hN).symm ▸ Finset.mem_singleton_self _
+
 end Cslib.MCSP.TwoCornerStructure

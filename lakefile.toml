@@ -14,7 +14,7 @@ restoreAllArtifacts = true
 platformIndependent = true
 
 # Linter settings are copied verbatim from cslib's lakefile so that every module here
-# compiles unchanged when it is upstreamed.
+# compiles unchanged when it is upstreamed (apart from `linter.longDeclaration` below).
 [leanOptions]
 weak.linter.mathlibStandardSet = true
 weak.linter.flexible = true
@@ -24,6 +24,10 @@ weak.linter.checkInitImports = false
 weak.linter.allScriptsDocumented = false
 # this is currently not extensible for unicode not used in Mathlib
 weak.linter.unicodeLinter = false
+# The one setting not copied from cslib: Mathlib's standard set now warns on every command over
+# 200 code lines. Declarations here that exceed it predate the linter and are shortened under the
+# long-proof program (policy/workflow.md, "Targeting long proofs"); #11762 tracks removing this.
+weak.linter.longDeclaration = false
 # Stricter than cslib, as in Mathlib: every variable is bound explicitly. Code that compiles here
 # compiles unchanged under cslib's default.
 autoImplicit = false
@@ -33,7 +37,7 @@ autoImplicit = false
 [[require]]
 name = "cslib"
 git = "https://github.com/leanprover/cslib"
-rev = "5d861be63267a0680e6123f6a0e90a56b4c9fc22"
+rev = "63e8565ceb0f89a64f8323371b8d014c39eadd7a"
 
 [[lean_lib]]
 name = "CslibFrontier"

@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict polynomial time for UC machine composition
@@ -32,7 +30,8 @@ at most one capacity allowance in persistent state growth per external activatio
 `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` applies this rule with a
 machine-wide reply bound. A non-growing callee has capacity zero in this rule, including
 the stateless relay in `Machine.IsPPTFamily.comp_of_replyBounded_subsingleton`.
-`PPTCertificate.isPPT_comp_of_steady` handles a callee whose state grows with requests and
+`PPTCertificate.isPPT_comp_of_steady` (and its budget-local generalization
+`PPTCertificate.isPPT_comp_of_steady_budget`) handles a callee whose state grows with requests and
 whose replies are bounded relative to its encoded state, when the caller's growth bound does
 not depend on the reply bound and its per-activation request cost (`WordInterface.requestCost`)
 is polynomially bounded; `PPTCertificate.exists_steady_of_subsingleton` supplies that steady
@@ -99,25 +98,15 @@ private theorem paired_init (a : PPTCertificate A iJ iE) (d : PPTCertificate D i
     IsPPTOn (encPPTParam n) encBits (fun p =>
       (StateCodec.comp a.codec d.codec p.secParam p.corrupted).enc <$>
         (joined A D p.secParam p.corrupted).init) := by
-  let e := encPPTParam n
-  let aInit := fun x : PPTParam n × List Bool =>
-    (a.codec x.1.secParam x.1.corrupted).enc <$> (A x.1.secParam x.1.corrupted).init
-  have ha : IsPPTOn (encProd e encBits) encBits aInit :=
-    a.init.preprocess (ComputableInPolyTime.fst e encBits)
-  have hpack : ComputableInPolyTime
-      (fun x : (PPTParam n × List Bool) × List Bool => pack (x.2, x.1.2))
-      (encProd (encProd e encBits) encBits) encBits :=
-    pack_poly.comp (by fun_prop)
-  have hstep : IsPPTOn (encProd e encBits) encBits
-      (fun x : PPTParam n × List Bool => (fun w => pack (w, x.2)) <$> aInit x) :=
-    @IsPPTOn.map_with (PPTParam n × List Bool) (List Bool) (List Bool)
-      (encProd e encBits) encBits encBits aInit (fun x w => pack (w, x.2)) ha hpack
-  have hj := @IsPPTOn.bind_with (PPTParam n) (List Bool) (List Bool) e encBits encBits
-    (fun p => (d.codec p.secParam p.corrupted).enc <$> (D p.secParam p.corrupted).init)
-    (fun p w => (fun u => pack (u, w)) <$> aInit (p, w)) d.init hstep
-  refine hj.congr fun p => ?_
-  simp only [aInit, joined, Machine.comp, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.map_comp, PMF.pure_map,
+  have ha := a.init
+  have hd := d.init
+  have hpack := pack_poly
+  refine (by realize_ppt : IsPPTOn (encPPTParam n) encBits (fun p => do
+    let wd ← (d.codec p.secParam p.corrupted).enc <$> (D p.secParam p.corrupted).init
+    let wa ← (a.codec p.secParam p.corrupted).enc <$> (A p.secParam p.corrupted).init
+    return pack (wa, wd))).congr fun p => ?_
+  simp only [joined, Machine.comp, ProbComp.eval_bind, ProbComp.eval_map,
+    ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
     Function.comp_def, StateCodec.comp, pack]
   rfl
 
@@ -125,11 +114,15 @@ private theorem paired_norm (a : PPTCertificate A iJ iE) (d : PPTCertificate D i
     ComputableInPolyTime (fun x : PPTParam n × List Bool =>
       let c := StateCodec.comp a.codec d.codec x.1.secParam x.1.corrupted
       c.enc (c.decode x.2)) (encProd (encPPTParam n) encBits) encBits := by
-  let e := encPPTParam n
-  have hp := ComputableInPolyTime.fst e encBits
-  have hw := ComputableInPolyTime.snd e encBits
-  exact pack_poly.comp ((a.normalize.comp (hp.prod (ComputableInPolyTime.undelimit.comp hw))).prod
-    (d.normalize.comp (hp.prod (ComputableInPolyTime.dropDelimited.comp hw))))
+  have ha := a.normalize
+  have hd := d.normalize
+  have hpack := pack_poly
+  exact (by realize_ppt : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
+    pack ((a.codec x.1.secParam x.1.corrupted).enc
+        ((a.codec x.1.secParam x.1.corrupted).decode (undelimit x.2)),
+      (d.codec x.1.secParam x.1.corrupted).enc
+        ((d.codec x.1.secParam x.1.corrupted).decode (dropDelimited x.2))))
+    (encProd (encPPTParam n) encBits) encBits).of_enc_eq fun _ => rfl
 
 private abbrev withCap (p : PPTParam n) (b : ℕ) : PPTParam n := ⟨p.secParam, b, p.corrupted⟩
 
@@ -139,13 +132,9 @@ private def initialWord (cd : StateCodec D) (x : Call n iE.Channel) : List Bool 
 
 private theorem initialWord_poly (d : PPTCertificate D iI iJ) :
     ComputableInPolyTime (initialWord (iE := iE) d.codec) (callEnc n iE) encBits := by
-  have hp : ComputableInPolyTime (fun x : Call n iE.Channel => x.1)
-      (callEnc n iE) (encPPTParam n) := by
-    unfold callEnc encHandlerCall; fun_prop
-  have hw : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.2)
-      (callEnc n iE) encBits := by
-    unfold callEnc encHandlerCall; fun_prop
-  exact d.normalize.comp (hp.prod (ComputableInPolyTime.dropDelimited.comp hw))
+  have hd := d.normalize
+  unfold initialWord callEnc encHandlerCall
+  realize_ppt
 
 /-- The caller uses the internal cap. The callee keeps the original prefix bound for
 its own imported oracle. Its initializer here recovers the supplied encoded state. -/
@@ -163,21 +152,22 @@ private theorem simulation_poly (a : PPTCertificate A iJ iE) (d : PPTCertificate
     IsOraclePPTOn (callEnc n iE) (encProd (encProd encBits encBits) encBits)
       (wordSimulation iI iJ iE a.codec d.codec cap) := by
   let W := callEnc n iE
-  let P := encPPTParam n
   let prepare := fun x : Call n iE.Channel =>
     (withCap x.1 (cap x), x.2.1, undelimit x.2.2)
-  have hp : ComputableInPolyTime (fun x : Call n iE.Channel => x.1) W P := by
-    unfold W P callEnc encHandlerCall; fun_prop
   have hprep : ComputableInPolyTime prepare W (callEnc n iE) := by
-    unfold prepare withCap W P callEnc encHandlerCall at *
-    fun_prop
-  have hhandler := d.handle.preprocess
-    ((hp.comp (ComputableInPolyTime.fst W
-      (encProd (encProd (encFinite iJ.Channel) encBits) encBits))).prod
-      (ComputableInPolyTime.snd _ _))
-  have hg := d.growth_poly.comp
-    ((hp.comp (ComputableInPolyTime.fst W encBits)).prod
-      (ComputableInPolyTime.snd _ _)).polyBounded_length
+    unfold prepare withCap W callEnc encHandlerCall at *
+    realize_ppt
+  have hhandler : IsOraclePPTOn (Operation := iI.Channel)
+      (encProd W (encProd (encProd (encFinite iJ.Channel) encBits) encBits))
+      (encProd encBits encBits)
+      (fun x => wordHandle D iI iJ d.codec x.1.1 x.2.1 x.2.2) := by
+    have hd := d.handle
+    unfold W callEnc encHandlerCall
+    realize_ppt
+  have hg := d.growth_poly.comp (by
+    unfold W callEnc encHandlerCall; realize_ppt :
+    ComputableInPolyTime (fun x : Call n iE.Channel × List Bool => (x.1.1, x.2))
+      (encProd W encBits) (encProd (encPPTParam n) encBits)).polyBounded_length
   exact IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     (Operation := iJ.Channel) (External := iI.Channel) (operationEncoding := encFinite iJ.Channel)
     (program := fun y : Call n iE.Channel => wordHandle A iJ iE a.codec y.1 y.2.1 y.2.2)
@@ -191,9 +181,10 @@ private def finish (v : (List Bool × List Bool) × List Bool) : List Bool × Li
 
 private theorem finish_poly :
     ComputableInPolyTime finish (encProd (encProd encBits encBits) encBits)
-      (encProd encBits encBits) :=
-  (by fun_prop : ComputableInPolyTime (fun v : (List Bool × List Bool) × List Bool => v.1.1)
-     (encProd (encProd encBits encBits) encBits) encBits).prod (pack_poly.comp (by fun_prop))
+      (encProd encBits encBits) := by
+  have := pack_poly
+  unfold finish
+  realize_ppt
 
 /-- Exact one-activation time bound. The coupling carries both successor states,
 the reply and the external oracle's successor state. -/
@@ -357,47 +348,46 @@ and the callee runs at the external prefix. At fixed parameters `p`, the callee'
 state after any number of internal calls has length at most the larger of `B p` and its
 initial length for this activation. Only the reply cap must be computed by the interpreter. -/
 def PPTCertificate.compOfBoundedState :
-    PPTCertificate (fun κ C => (A κ C).comp (D κ C)) iI iE := by
+    PPTCertificate (fun κ C => (A κ C).comp (D κ C)) iI iE :=
   let inner := fun p : PPTParam n => (⟨p.secParam, L p, p.corrupted⟩ : PPTParam n)
-  have inner_poly : ComputableInPolyTime inner (encPPTParam n) (encPPTParam n) := by
-    unfold inner; fun_prop
-  have prep : ComputableInPolyTime (fun x : PPTParam n × List Bool => (inner x.1, x.2))
-      (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by fun_prop
   let growth := fun p w => 2 * a.growth (inner p) w + B p
-  refine PPTCertificate.compOfReachable a d (fun x => L x.1) (hL.comp ?_) ?_ growth
-    (((PolyBounded.const 2).mul (a.growth_poly.comp prep.polyBounded_length)).add
-      (hB.comp (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length)) ?_
-  · unfold encHandlerCall; fun_prop
-  · intro x σ o t
-    apply RepliesFitOn.of_global
-    exact returned x.1
-  · intro p req st
-    dsimp only
-    intro r hr
-    let q := iE.decodeQuery req.1 req.2
-    simp only [wordHandle, Machine.comp, StateT.run,
-      ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hr
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-    erw [WordCodec.decode_enc] at hv
-    have leaf := runFrom_bounds (D p.secParam p.corrupted) iI iJ p.replyBound (L p)
-      (fun s => max (B p) ((d.codec p.secParam p.corrupted).enc s).length)
-      (fun j s y hy => ⟨returned p j s y hy, max_le (le_max_left _ _) (boundedState p j s y hy)⟩)
-      (((A p.secParam p.corrupted).handle q).run st.1) st.2 v hv
-    have caller := a.preserve (inner p) req st.1
-        (iE.reply q v.1.1, (a.codec p.secParam p.corrupted).enc v.1.2) (by
-      unfold wordHandle
-      rw [WordCodec.decode_enc]
-      exact OracleComp.mem_supportWith_map_iff.mpr ⟨v.1, leaf.1, rfl⟩)
-    change ((a.codec p.secParam p.corrupted).enc v.1.2).length ≤
-      ((a.codec p.secParam p.corrupted).enc st.1).length + a.growth (inner p) req.2 at caller
-    have callee : max (B p) ((d.codec p.secParam p.corrupted).enc v.2).length ≤
-        max (B p) ((d.codec p.secParam p.corrupted).enc st.2).length := leaf.2
-    change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
-      (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
-      (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
-    simp only [length_encProd, growth]
-    omega
+  PPTCertificate.compOfReachable a d (fun x => L x.1)
+    (by unfold encHandlerCall; realize_ppt)
+    (fun x _ _ _ => RepliesFitOn.of_global _ _ _ _ _ _ (returned x.1) _ _ _)
+    growth
+    (((PolyBounded.const 2).mul (a.growth_poly.comp
+        (by unfold inner; realize_ppt :
+          ComputableInPolyTime (fun x : PPTParam n × List Bool => (inner x.1, x.2))
+            (encProd (encPPTParam n) encBits)
+            (encProd (encPPTParam n) encBits)).polyBounded_length)).add
+      (hB.comp (by realize_ppt :
+        ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1)
+          (encProd (encPPTParam n) encBits) (encPPTParam n)).polyBounded_length))
+    (fun p req st r hr => by
+      let q := iE.decodeQuery req.1 req.2
+      simp only [wordHandle, Machine.comp, StateT.run,
+        ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hr
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+      obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+      erw [WordCodec.decode_enc] at hv
+      have leaf := runFrom_bounds (D p.secParam p.corrupted) iI iJ p.replyBound (L p)
+        (fun s => max (B p) ((d.codec p.secParam p.corrupted).enc s).length)
+        (fun j s y hy => ⟨returned p j s y hy, max_le (le_max_left _ _) (boundedState p j s y hy)⟩)
+        (((A p.secParam p.corrupted).handle q).run st.1) st.2 v hv
+      have caller := a.preserve (inner p) req st.1
+          (iE.reply q v.1.1, (a.codec p.secParam p.corrupted).enc v.1.2) (by
+        unfold wordHandle
+        rw [WordCodec.decode_enc]
+        exact OracleComp.mem_supportWith_map_iff.mpr ⟨v.1, leaf.1, rfl⟩)
+      change ((a.codec p.secParam p.corrupted).enc v.1.2).length ≤
+        ((a.codec p.secParam p.corrupted).enc st.1).length + a.growth (inner p) req.2 at caller
+      have callee : max (B p) ((d.codec p.secParam p.corrupted).enc v.2).length ≤
+          max (B p) ((d.codec p.secParam p.corrupted).enc st.2).length := leaf.2
+      change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
+        (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
+        (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
+      simp only [length_encProd, growth]
+      omega)
 
 /-- The composed certificate uses the paired encodings of the supplied certificates. -/
 @[simp] theorem PPTCertificate.compOfBoundedState_codec :
@@ -412,11 +402,8 @@ private theorem exists_computable_replyCap (bounded : Machine.IsReplyBounded D i
           (((D p.secParam p.corrupted).handle q).run s)) → (iJ.reply q y.1).length ≤ L p := by
   obtain ⟨bound, poly, returned⟩ := bounded
   obtain ⟨c, k, majorizes⟩ := poly.exists_le
-  refine ⟨fun p => c * ((encPPTParam n p).length + 1) ^ k, ?_,
+  refine ⟨fun p => c * ((encPPTParam n p).length + 1) ^ k, by polytime,
     fun p q s y hy => (returned p q s y hy).trans (majorizes p)⟩
-  have clock : ComputableInPolyTime (fun l : ℕ => c * (l + 1) ^ k) encUnary encUnary := by
-    fun_prop
-  exact clock.comp (ComputableInPolyTime.encoding_length (encPPTParam n))
 
 /-- A global polynomial bound on each side of a link bounds the caller's exported replies
 when the two machines run together. The caller uses a prefix that fits every internal reply. -/
@@ -510,16 +497,16 @@ private theorem cost_step_bounds {s0 s1 cost B K M : ℕ} (hle : cost ≤ B)
     (Nat.add_le_add_right hgrow _).trans (le_of_eq (by rw [Nat.add_assoc, hsplit]))⟩
 
 /-- A machine whose replies and whose state exceed the size of its state by at most `K` per unit
-of request cost answers a caller of budget `B` from a state `s0` with replies of length at most
-`size s0 + K * B`: the remaining budget pays for the growth of the state. -/
+of request cost (for requests of cost at most `B₀`) answers a caller of budget `B ≤ B₀` from a
+state `s0` with replies of length at most `size s0 + K * B`. -/
 private theorem repliesFitOn_of_cost (m : Machine I J) (iI : WordInterface I)
-    (iJ : WordInterface J) (b K M : ℕ) (size : m.State → ℕ)
-    (step : ∀ q s (y : J q × m.State),
+    (iJ : WordInterface J) (b K B₀ M : ℕ) (size : m.State → ℕ)
+    (step : ∀ q s (y : J q × m.State), (iJ.request q).length + 1 ≤ B₀ →
       y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
       (iJ.reply q y.1).length ≤ size s + K * ((iJ.request q).length + 1) ∧
         size y.2 ≤ size s + K * ((iJ.request q).length + 1))
     {State α : Type} (oracle : iI.Channel × List Bool → StateT State PMF (List Bool))
-    (prog : ProbOracleComp J α) (B : ℕ)
+    (prog : ProbOracleComp J α) (B : ℕ) (hB₀ : B ≤ B₀)
     (hB : OracleComp.IsCostBounded iJ.requestCost prog B)
     (s0 : m.State) (hs : size s0 + K * B ≤ M) (s : State) :
     RepliesFitOn m iI iJ b M oracle prog s0 s := by
@@ -528,43 +515,136 @@ private theorem repliesFitOn_of_cost (m : Machine I J) (iI : WordInterface I)
   | liftBind op cont ih =>
     obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
     cases op with
-    | inl k => exact .coin fun a => ih a (B - 0) (hcont a) s0 (by rwa [Nat.sub_zero]) s
+    | inl _ =>
+      exact .coin fun a => ih a (B - 0) (by omega) (hcont a) s0 (by rwa [Nat.sub_zero]) s
     | inr q =>
       refine .query (fun x hx => ?_) (fun x hx => ?_)
       · obtain ⟨⟨reply, nextMachine⟩, nextOracle⟩ := x
-        have hstep := step q s0 _ (ProbOracleComp.mem_support_of_mem oracle hx)
+        have hstep := step q s0 _ (hle.trans hB₀) (ProbOracleComp.mem_support_of_mem oracle hx)
         exact hstep.1.trans (cost_step_bounds hle hs hstep.2).1
       · obtain ⟨⟨reply, nextMachine⟩, nextOracle⟩ := x
-        have hstep := step q s0 _ (ProbOracleComp.mem_support_of_mem oracle hx)
-        exact ih reply (B - ((iJ.request q).length + 1)) (hcont reply) nextMachine
-          ((cost_step_bounds hle hs hstep.2).2.trans hs) nextOracle
+        have hstep := step q s0 _ (hle.trans hB₀) (ProbOracleComp.mem_support_of_mem oracle hx)
+        exact ih reply (B - ((iJ.request q).length + 1)) ((Nat.sub_le _ _).trans hB₀)
+          (hcont reply) nextMachine ((cost_step_bounds hle hs hstep.2).2.trans hs) nextOracle
 
 /-- The cost-budgeted form of the run invariant: the projected result of the caller is supported
 at the prefix `M`, and the state of the machine has grown by at most `K * B`. -/
 private theorem runFrom_cost_bounds {α : Type} (m : Machine I J) (iI : WordInterface I)
-    (iJ : WordInterface J) (b K M : ℕ) (size : m.State → ℕ)
-    (step : ∀ q s (y : J q × m.State),
+    (iJ : WordInterface J) (b K B₀ M : ℕ) (size : m.State → ℕ)
+    (step : ∀ q s (y : J q × m.State), (iJ.request q).length + 1 ≤ B₀ →
       y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) →
       (iJ.reply q y.1).length ≤ size s + K * ((iJ.request q).length + 1) ∧
         size y.2 ≤ size s + K * ((iJ.request q).length + 1))
-    (prog : ProbOracleComp J α) (B : ℕ)
+    (prog : ProbOracleComp J α) (B : ℕ) (hB₀ : B ≤ B₀)
     (hB : OracleComp.IsCostBounded iJ.requestCost prog B)
     (s : m.State) (hs : size s + K * B ≤ M) (x : α × m.State)
     (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b (m.runFrom prog s))) :
     x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ M prog) ∧
       size x.2 ≤ size s + K * B :=
   runFrom_support_bounds
-    (fun B p => OracleComp.IsCostBounded iJ.requestCost p B)
+    (fun B p => B ≤ B₀ ∧ OracleComp.IsCostBounded iJ.requestCost p B)
     (fun B s => size s + K * B ≤ M) (fun B s s' => size s' ≤ size s + K * B)
     (fun _ _ _ => Nat.le_add_right _ _)
-    (fun _ _ _ u hB => (OracleComp.IsCostBounded.liftBind_iff.mp hB).2 u)
-    (fun B q _ s y hB hs hy => by
-      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
-      obtain ⟨hq, hsz⟩ := step q s y hy
+    (fun _ _ _ u h => ⟨h.1, (OracleComp.IsCostBounded.liftBind_iff.mp h.2).2 u⟩)
+    (fun B q _ s y h hs hy => by
+      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h.2
+      obtain ⟨hq, hsz⟩ := step q s y (hle.trans h.1) hy
       obtain ⟨hrep, hgrow⟩ := cost_step_bounds hle hs hsz
-      exact ⟨B - ((iJ.request q).length + 1), hq.trans hrep, hcont y.1, hgrow.trans hs,
+      exact ⟨B - ((iJ.request q).length + 1), hq.trans hrep,
+        ⟨(Nat.sub_le _ _).trans h.1, hcont y.1⟩, hgrow.trans hs,
         fun _ hend => hend.trans hgrow⟩)
-    prog B hB s hs x hx
+    prog B ⟨hB₀, hB⟩ s hs x hx
+
+/-- Unpack a supported outcome of `wordHandle (A.comp D)` into a supported run of `D.runFrom` on
+the decoded pre-state. -/
+private theorem comp_wordHandle_support (a : PPTCertificate A iJ iE) (d : PPTCertificate D iI iJ)
+    (p : PPTParam n) (req : iE.Channel × List Bool)
+    (st : (A p.secParam p.corrupted).State × (D p.secParam p.corrupted).State)
+    {r : List Bool × List Bool}
+    (hr : r ∈ OracleComp.support (wordHandle (fun κ C => (A κ C).comp (D κ C)) iI iE
+      (a.codec.comp d.codec) p req ((a.codec.comp d.codec p.secParam p.corrupted).enc st))) :
+    ∃ v ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+        ((D p.secParam p.corrupted).runFrom
+          (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run st.1) st.2)),
+      r = (iE.reply (iE.decodeQuery req.1 req.2) v.1.1,
+        (a.codec.comp d.codec p.secParam p.corrupted).enc (v.1.2, v.2)) := by
+  let st' : ((A p.secParam p.corrupted).comp (D p.secParam p.corrupted)).State := st
+  have hdec : (a.codec.comp d.codec p.secParam p.corrupted).decode
+      ((a.codec.comp d.codec p.secParam p.corrupted).enc st') = st' :=
+    (a.codec.comp d.codec p.secParam p.corrupted).decode_enc st'
+  dsimp only [wordHandle] at hr; rw [hdec] at hr
+  simp only [Machine.comp, StateT.run, ProbOracleComp.lowerWith,
+    ProbOracleComp.simulate_map] at hr
+  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
+  obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  exact ⟨v, hv, rfl⟩
+
+/-- Budget-local generalization of `PPTCertificate.isPPT_comp_of_steady`: the callee's per-unit
+growth rate `K p w` may depend on the outer request word `w` (e.g., via `budget p w`), and the
+step bound is required only for inner requests whose cost fits within `budget p w`. -/
+theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
+    (d : PPTCertificate D iI iJ)
+    (steady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
+      a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w)
+    (budget K : PPTParam n → List Bool → ℕ)
+    (hbudget : ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary)
+    (hK : ComputableInPolyTime (fun x : PPTParam n × List Bool => K x.1 x.2)
+      (encProd (encPPTParam n) encBits) encUnary)
+    (sends : ∀ (p : PPTParam n) (req : iE.Channel × List Bool)
+      (s : (A p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded iJ.requestCost
+        (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run s)
+        (budget p req.2))
+    (step : ∀ (p : PPTParam n) (w : List Bool) q s (y : J q × (D p.secParam p.corrupted).State),
+      (iJ.request q).length + 1 ≤ budget p w →
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+        (((D p.secParam p.corrupted).handle q).run s)) →
+      (iJ.reply q y.1).length ≤ ((d.codec p.secParam p.corrupted).enc s).length +
+          K p w * ((iJ.request q).length + 1) ∧
+        ((d.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((d.codec p.secParam p.corrupted).enc s).length +
+            K p w * ((iJ.request q).length + 1)) :
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
+  let cap : Call n iE.Channel → ℕ := fun x =>
+    (initialWord (iE := iE) d.codec x).length + K x.1 x.2.1.2 * budget x.1 x.2.1.2
+  have hcap : ComputableInPolyTime cap (callEnc n iE) encUnary := by
+    have := initialWord_poly (iE := iE) d
+    unfold cap callEnc encHandlerCall at *
+    realize_ppt
+  have hunary : ∀ k : ℕ, k ≤ (encUnary k).length := fun k => by simp
+  let growth : PPTParam n → List Bool → ℕ := fun p w => 2 * a.growth p w + K p w * budget p w
+  refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_ growth
+    (((PolyBounded.const 2).mul a.growth_poly).add
+      ((hK.polyBounded_length.mono fun x => hunary _).mul
+        (hbudget.polyBounded_length.mono fun x => hunary _))) ?_⟩
+  · rintro ⟨p, ⟨channel, request⟩, stateWord⟩ σ o t
+    exact repliesFitOn_of_cost (D p.secParam p.corrupted) iI iJ p.replyBound (K p request)
+      (budget p request) _ (fun s => ((d.codec p.secParam p.corrupted).enc s).length)
+      (step p request) o _ (budget p request) le_rfl (sends p (channel, request) _) _ le_rfl t
+  · intro p req st codec w r hr
+    let q := iE.decodeQuery req.1 req.2
+    obtain ⟨v, hv, rfl⟩ := comp_wordHandle_support a d p req st hr
+    let M := ((d.codec p.secParam p.corrupted).enc st.2).length + K p req.2 * budget p req.2
+    have leaf := runFrom_cost_bounds (D p.secParam p.corrupted) iI iJ p.replyBound (K p req.2)
+      (budget p req.2) M (fun s => ((d.codec p.secParam p.corrupted).enc s).length) (step p req.2)
+      (((A p.secParam p.corrupted).handle q).run st.1) (budget p req.2) le_rfl (sends p req st.1)
+      st.2 le_rfl v hv
+    have caller := a.preserve ⟨p.secParam, M, p.corrupted⟩ req st.1
+        (iE.reply q v.1.1, (a.codec p.secParam p.corrupted).enc v.1.2) (by
+      unfold wordHandle; rw [WordCodec.decode_enc]
+      exact OracleComp.mem_supportWith_map_iff.mpr ⟨v.1, leaf.1, rfl⟩)
+    change ((a.codec p.secParam p.corrupted).enc v.1.2).length ≤
+      ((a.codec p.secParam p.corrupted).enc st.1).length +
+        a.growth ⟨p.secParam, M, p.corrupted⟩ req.2 at caller
+    have hsteady := steady p M req.2
+    have callee := leaf.2
+    change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
+      (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
+      (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
+    simp only [length_encProd, growth]
+    generalize K p req.2 * budget p req.2 = kb at callee ⊢
+    omega
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded
@@ -595,64 +675,9 @@ theorem PPTCertificate.isPPT_comp_of_steady (a : PPTCertificate A iJ iE)
         ((d.codec p.secParam p.corrupted).enc y.2).length ≤
           ((d.codec p.secParam p.corrupted).enc s).length +
             K p * ((iJ.request q).length + 1)) :
-    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
-  let W := callEnc n iE
-  have hp : ComputableInPolyTime (fun x : Call n iE.Channel => x.1) W (encPPTParam n) := by
-    unfold W callEnc encHandlerCall; fun_prop
-  have hreq : ComputableInPolyTime (fun x : Call n iE.Channel => x.2.1.2) W encBits := by
-    unfold W callEnc encHandlerCall; fun_prop
-  let cap : Call n iE.Channel → ℕ := fun x =>
-    (initialWord (iE := iE) d.codec x).length + K x.1 * budget x.1 x.2.1.2
-  have hcap : ComputableInPolyTime cap W encUnary :=
-    (ComputableInPolyTime.length_bits.comp (initialWord_poly (iE := iE) d)).unary_add'
-      ((hK.comp hp).unary_mul' (hbudget.comp (hp.prod hreq)))
-  have hunary : ∀ k : ℕ, k ≤ (encUnary k).length := fun k => by simp
-  have hKpoly : PolyBounded (fun p => (encPPTParam n p).length) K :=
-    hK.polyBounded_length.mono fun p => hunary (K p)
-  have hbudgetPoly : PolyBounded
-      (fun x : PPTParam n × List Bool => (encProd (encPPTParam n) encBits x).length)
-      (fun x => budget x.1 x.2) :=
-    hbudget.polyBounded_length.mono fun x => hunary _
-  let growth : PPTParam n → List Bool → ℕ := fun p w => 2 * a.growth p w + K p * budget p w
-  refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_ growth
-    (((PolyBounded.const 2).mul a.growth_poly).add
-      ((hKpoly.comp (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length).mul
-        hbudgetPoly)) ?_⟩
-  · rintro ⟨p, ⟨channel, request⟩, stateWord⟩ σ o t
-    exact repliesFitOn_of_cost (D p.secParam p.corrupted) iI iJ p.replyBound (K p) _
-      (fun s => ((d.codec p.secParam p.corrupted).enc s).length) (step p) o _
-      (budget p request) (sends p (channel, request) _) _ le_rfl t
-  · intro p req st
-    dsimp only
-    intro r hr
-    let q := iE.decodeQuery req.1 req.2
-    simp only [wordHandle, Machine.comp, StateT.run,
-      ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hr
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-    erw [WordCodec.decode_enc] at hv
-    let M := ((d.codec p.secParam p.corrupted).enc st.2).length + K p * budget p req.2
-    have leaf := runFrom_cost_bounds (D p.secParam p.corrupted) iI iJ p.replyBound (K p) M
-      (fun s => ((d.codec p.secParam p.corrupted).enc s).length) (step p)
-      (((A p.secParam p.corrupted).handle q).run st.1) (budget p req.2) (sends p req st.1)
-      st.2 le_rfl v hv
-    have caller := a.preserve ⟨p.secParam, M, p.corrupted⟩ req st.1
-        (iE.reply q v.1.1, (a.codec p.secParam p.corrupted).enc v.1.2) (by
-      unfold wordHandle
-      rw [WordCodec.decode_enc]
-      exact OracleComp.mem_supportWith_map_iff.mpr ⟨v.1, leaf.1, rfl⟩)
-    change ((a.codec p.secParam p.corrupted).enc v.1.2).length ≤
-      ((a.codec p.secParam p.corrupted).enc st.1).length +
-        a.growth ⟨p.secParam, M, p.corrupted⟩ req.2 at caller
-    have hsteady := steady p M req.2
-    have callee : ((d.codec p.secParam p.corrupted).enc v.2).length ≤
-        ((d.codec p.secParam p.corrupted).enc st.2).length + K p * budget p req.2 := leaf.2
-    change (encProd (a.codec p.secParam p.corrupted).enc (d.codec p.secParam p.corrupted).enc
-      (v.1.2, v.2)).length ≤ (encProd (a.codec p.secParam p.corrupted).enc
-      (d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
-    simp only [length_encProd, growth]
-    generalize K p * budget p req.2 = kb at callee ⊢
-    omega
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE :=
+  a.isPPT_comp_of_steady_budget d steady budget (fun p _ => K p) hbudget (by realize_ppt) sends
+    (fun p _ q s y _ hy => step p q s y hy)
 
 /-- A certificate of a family with at most one state can be given the growth bound zero, which
 does not depend on the reply bound. -/
@@ -705,11 +730,7 @@ theorem steadyAdversaryAdmissible_dummy (n : ℕ) {NetQ NetR : Type} (net : Word
   steady := by
     obtain ⟨c⟩ := Adversary.isPPT_dummyAdversary n net
     exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
-  sends := ⟨fun _ req => (net.query (net.queryDecoder.decode req)).length + 1,
-    (ComputableInPolyTime.length_bits.comp
-      (net.queryDecoder.computableInPolyTime.encoding_comp.comp
-        (ComputableInPolyTime.snd (encPPTParam n) encBits))).unary_add'
-      (ComputableInPolyTime.const 1),
+  sends := ⟨fun _ req => (net.query (net.queryDecoder.decode req)).length + 1, by realize_ppt,
     fun _ req _ => ((OracleComp.IsCostBounded.query
       (cost := (WordInterface.net net).requestCost)
       (Sum.inr (net.queryDecoder.decode req))).bind fun _ =>
@@ -822,13 +843,12 @@ theorem PPTCertificate.isPPT_comp_of_stepRel (a : PPTCertificate A iJ iE)
       ((d.codec p.secParam p.corrupted).enc s).length ≤
         ((d.codec p.secParam p.corrupted).enc s₀).length + stateGrowth p req.2) :
     Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) iI iE := by
-  have hpre : ComputableInPolyTime (fun x : Call n iE.Channel => (x.1, x.2.1.2)) (callEnc n iE)
-      (encProd (encPPTParam n) encBits) := by unfold callEnc encHandlerCall; fun_prop
   let cap (x : Call n iE.Channel) : ℕ :=
     (initialWord (iE := iE) d.codec x).length + replyExtra x.1 x.2.1.2
-  have hcap : ComputableInPolyTime cap (callEnc n iE) encUnary :=
-    (ComputableInPolyTime.length_bits.comp (initialWord_poly (iE := iE) d)).unary_add'
-      (hreplyExtra.comp hpre)
+  have hcap : ComputableInPolyTime cap (callEnc n iE) encUnary := by
+    have := initialWord_poly (iE := iE) d
+    unfold cap callEnc encHandlerCall at *
+    realize_ppt
   refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_
     (fun p w => 2 * a.growth p w + stateGrowth p w)
     (((PolyBounded.const 2).mul a.growth_poly).add hstateGrowth) ?_⟩
@@ -838,14 +858,7 @@ theorem PPTCertificate.isPPT_comp_of_stepRel (a : PPTCertificate A iJ iE)
       (rel_trans p req) (fun q s y => step p req q _ s y) o _ (rel_refl p req _) t _ (sends p req _)
   · intro p req st codec w r hr
     let q := iE.decodeQuery req.1 req.2
-    let st' : ((A p.secParam p.corrupted).comp (D p.secParam p.corrupted)).State := st
-    have hdec : (codec p.secParam p.corrupted).decode w = st' :=
-      (codec p.secParam p.corrupted).decode_enc st'
-    dsimp only [wordHandle] at hr; rw [hdec] at hr
-    simp only [Machine.comp, StateT.run, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_map] at hr
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    obtain ⟨v, hv, rfl⟩ := comp_wordHandle_support a d p req st hr
     let L := ((d.codec p.secParam p.corrupted).enc st.2).length + replyExtra p req.2
     have hleaf := runFrom_support_of_stepRel (iI := iI) (iJ := iJ) (b := p.replyBound) (L := L)
       (rel := rel p req) (s₀ := st.2) (rel_trans p req) (fun q s y => step p req q st.2 s y)

@@ -149,7 +149,7 @@ theorem PseudorandomGenerator.oneWay_of_card_le {generator : List Bool → List 
     (isPPT_test hgenerator.polyTime hadversary)
   refine negligible_of_le (hind.add_fun hε) fun n => ?_
   rw [inversionGame_eq_prgRealGame, eval_prgRealGame]
-  exact ((NNReal.le_add_nndist _ _).trans_eq (add_comm _ _)).trans <| by
+  exact ((NNReal.le_add_nnDist _ _).trans_eq (add_comm _ _)).trans <| by
     gcongr
     exact succProbability_uniformList_test_le hgenerator.length_eq adversary n (P n) (hP n)
       (ε n) (hcard n)
