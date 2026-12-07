@@ -716,32 +716,43 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertIn("cannot parse module header for umbrella import check", errors[0])
 
     def test_legacy_mathlib_tactic_allowlist_and_stale_detection(self) -> None:
+        self.assertEqual(check_hygiene.LEGACY_MATHLIB_TACTIC_IMPORTS, frozenset())
         for rel in (
             "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Basic.lean",
             "CslibFrontierTests/SequentialSupport.lean",
         ):
             header = "module\n-- upstream: candidate\n" if rel.startswith("CslibFrontier/") else ""
-            with self.subTest(rel=rel, state="legacy"):
+            allow = frozenset({rel})
+            with self.subTest(rel=rel, state="default_rejected"):
                 p = self.write(rel, f"{header}import Mathlib.Tactic\ntheorem ok : True := trivial\n")
-                self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
+                errors = check_hygiene.check_file(p, root=self.root)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("forbidden umbrella import `Mathlib.Tactic`", errors[0])
+            with self.subTest(rel=rel, state="allowlisted"):
+                p = self.write(rel, f"{header}import Mathlib.Tactic\ntheorem ok : True := trivial\n")
                 self.assertEqual(
-                    check_hygiene.check_mathlib_tactic_allowlist_stale(
-                        frozenset({rel}), root=self.root,
-                    ),
+                    check_hygiene.check_file(p, root=self.root, mathlib_tactic_allowlist=allow),
+                    [],
+                )
+                self.assertEqual(
+                    check_hygiene.check_mathlib_tactic_allowlist_stale(allow, root=self.root),
                     [],
                 )
             with self.subTest(rel=rel, state="cleaned_reports_stale"):
                 p = self.write(rel, f"{header}import Mathlib.Tactic.Ring\ntheorem ok : True := trivial\n")
                 # Subset/single-file check still passes; stale-entry check rejects on full scans.
-                self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
-                stale = check_hygiene.check_mathlib_tactic_allowlist_stale(
-                    frozenset({rel}), root=self.root,
+                self.assertEqual(
+                    check_hygiene.check_file(p, root=self.root, mathlib_tactic_allowlist=allow),
+                    [],
                 )
+                stale = check_hygiene.check_mathlib_tactic_allowlist_stale(allow, root=self.root)
                 self.assertEqual(len(stale), 1, stale)
                 self.assertIn(f"`{rel}` no longer imports bare `Mathlib.Tactic`", stale[0])
             with self.subTest(rel=rel, state="bare_mathlib_rejected"):
                 p = self.write(rel, f"{header}import Mathlib\ntheorem bad : True := trivial\n")
-                errors = check_hygiene.check_file(p, root=self.root)
+                errors = check_hygiene.check_file(
+                    p, root=self.root, mathlib_tactic_allowlist=allow,
+                )
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn("forbidden umbrella import `Mathlib`", errors[0])
 
@@ -751,7 +762,7 @@ class CheckHygieneTests(unittest.TestCase):
         self.assertEqual(len(missing_errors), 1, missing_errors)
         self.assertIn("`CslibFrontier/DeletedLegacy.lean` does not exist", missing_errors[0])
 
-        # Exercise the stale checker on the real repository's legacy allowlist.
+        # Exercise the stale checker on the real repository's empty allowlist.
         self.assertEqual(check_hygiene.check_mathlib_tactic_allowlist_stale(), [])
 
 

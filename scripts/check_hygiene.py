@@ -53,16 +53,15 @@ Checks enforced by default (see AGENTS.md):
 
 10. (Heuristic, on by default as in CI; `--no-check-simp` skips it.) Flag non-terminal bare `simp`
    tactics in `-- upstream: candidate` modules under CslibFrontier/.
-11. No bare umbrella `import Mathlib` (unconditionally forbidden) or bare `import Mathlib.Tactic`
-   (ratcheted outside the shrinking `LEGACY_MATHLIB_TACTIC_IMPORTS` allowlist; #12239) in Lean
-   module headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
+11. No bare umbrella `import Mathlib` or bare `import Mathlib.Tactic` (#12239) in Lean module
+   headers (parsed via `scripts/ci/select_guide.py`, covering `public`/`private`/`meta`/`all`
    import variants, comments, multiline imports, and guillemet-escaped identifiers). With the
    default selection, umbrella imports are checked across all maintained Lean source sets
    (`CslibFrontier`, `CslibFrontierTests`, `CslibFrontierKiCadTests`, `CslibFrontierResults`,
    `guide`, `scripts`, `tools`, plus top-level root aggregates) while other hygiene checks keep
-   their current scope, and any `LEGACY_MATHLIB_TACTIC_IMPORTS` entry whose file no longer exists
-   or no longer imports bare `Mathlib.Tactic` is reported as stale so the allowlist shrinks as
-   files are cleaned up. Import specific `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
+   their current scope, and `LEGACY_MATHLIB_TACTIC_IMPORTS` (now drained to `frozenset()`) is
+   checked for stale entries by `check_mathlib_tactic_allowlist_stale`. Import specific
+   `Mathlib.*` or `Mathlib.Tactic.*` modules instead.
 
 Opt-in checks:
 12. (`--max-lines N`) Flag Lean files exceeding N lines.
@@ -161,19 +160,10 @@ EXTRA_UMBRELLA_IMPORT_FILES = (
 )
 _SKIP_DIRS = frozenset({".lake", ".git", "node_modules"})
 UMBRELLA_MATHLIB_IMPORTS = frozenset({"Mathlib", "Mathlib.Tactic"})
-# Pre-existing files importing bare `Mathlib.Tactic` (#12239). Shrink-only: remove entries as
-# files migrate to specific `Mathlib.Tactic.*` modules, and do not add new entries. On default
-# full-repo scans, `check_mathlib_tactic_allowlist_stale` reports entries whose file no longer
-# exists or no longer imports bare `Mathlib.Tactic` so cleanup shrinks the allowlist.
-LEGACY_MATHLIB_TACTIC_IMPORTS = frozenset({
-    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Algorithm.lean",
-    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/Basic.lean",
-    "CslibFrontier/Algorithms/Lean/TreeDecomposition/FeedbackMorse/EdgeNiceTree.lean",
-    "CslibFrontier/Computability/Communication/OneOutLowerBound.lean",
-    "CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/SafeSeparators.lean",
-    "CslibFrontier/Foundations/Data/Polynomial/CoeffMax.lean",
-    "CslibFrontierTests/SequentialSupport.lean",
-})
+# Legacy allowlist for bare `import Mathlib.Tactic` (#12239), now drained to empty. Keep empty:
+# do not add new entries. On default full-repo scans, `check_mathlib_tactic_allowlist_stale`
+# reports any entry whose file no longer exists or no longer imports bare `Mathlib.Tactic`.
+LEGACY_MATHLIB_TACTIC_IMPORTS: frozenset[str] = frozenset()
 # cslib pads some keys with spaces.
 BIB_KEY_RE = re.compile(r"^@\w+\s*\{\s*([^,\s]+)\s*,", re.M)
 
