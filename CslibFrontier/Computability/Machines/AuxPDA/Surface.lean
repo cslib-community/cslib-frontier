@@ -404,11 +404,54 @@ theorem Realizable.exists_sameHeightRun {M : AuxPDA k Bool StackSym State}
     · exact hj ▸ hp₁Head ▸ hp₁Ge j
     · exact hj ▸ hp₁Stack ▸ hp₂Head ▸ hp₂Ge j
 
-private lemma stackOp_pop_length {s s' : List StackSym}
-    (h : StackOp.pop.apply? s = some s') : s'.length + 1 = s.length := by
-  cases s with
-  | nil => cases h
-  | cons _ _ => exact congrArg (fun l => l.length + 1) (Option.some.inj h).symm
+/-- A concrete step determines its surface transition and exact stack change. -/
+private theorem step_surface_cases {M : AuxPDA k Bool StackSym State}
+    {c c' : Cfg k Bool StackSym State input} (h : M.Step c c') :
+    (c'.stack = c.stack ∧ M.StayStep c.surface c'.surface) ∨
+    (∃ γ, c'.stack = γ :: c.stack ∧ M.PushStep c.surface γ c'.surface) ∨
+    (∃ γ, c.stack = γ :: c'.stack ∧ M.PopStep c.surface γ c'.surface.topSym c'.surface) := by
+  cases hq : c.tapes.state with
+  | none =>
+    obtain rfl := (step_of_halt hq).mp h
+    exact .inl ⟨rfl, .inl ⟨hq, rfl⟩⟩
+  | some q =>
+    rw [Step, hq] at h
+    obtain ⟨act, htr, happly⟩ := h
+    obtain ⟨stack', hstack, rfl⟩ := Action.apply?_eq_some_iff.mp happly
+    cases hop : act.stackOp with
+    | stay =>
+      rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
+      subst stack'
+      exact .inl ⟨rfl, .inr ⟨q, act, hq, htr, hop,
+        surface_apply_eq_applySurfaceTapes act.tape c c.stack⟩⟩
+    | push γ =>
+      rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
+      subst stack'
+      exact .inr (.inl ⟨γ, rfl, q, act, hq, htr, hop,
+        surface_apply_eq_applySurfaceTapes act.tape c (γ :: c.stack)⟩)
+    | pop =>
+      cases hc : c.stack with
+      | nil => simp [hop, hc] at hstack
+      | cons γ rest =>
+        rw [hop, hc, StackOp.apply?_pop_cons, Option.some.injEq] at hstack
+        subst stack'
+        have htop : c.surface.topSym = some γ := congrArg List.head? hc
+        exact .inr (.inr ⟨γ, rfl, htop, q, act, hq, htop ▸ htr, hop,
+          surface_apply_eq_applySurfaceTapes act.tape c rest⟩)
+
+/-- A one-step same-height run preserves the stack and induces a level surface step. -/
+theorem SameHeightRun.stayStep_and_stack_eq_of_length_one {M : AuxPDA k Bool StackSym State}
+    {p : M.RunPath input} (hsame : SameHeightRun p) (hlen : p.length = 1) :
+    M.StayStep p.head.surface p.last.surface ∧ p.last.stack = p.head.stack := by
+  have hp : 0 < p.length := hlen.symm ▸ Nat.zero_lt_one
+  have hl : p ⟨1, Nat.succ_lt_succ hp⟩ = p.last := congrArg p (Fin.ext hlen.symm)
+  have hstep : M.Step p.head p.last := hl ▸ p.step ⟨0, hp⟩
+  have hh := hsame.1
+  rcases step_surface_cases hstep with ⟨heq, hstay⟩ | ⟨_, heq, -⟩ | ⟨_, heq, -⟩
+  · exact ⟨hstay, heq⟩
+  · simp [heq] at hh
+  · simp only [heq, List.length_cons] at hh
+    exact (Nat.succ_ne_self _ hh.symm).elim
 
 /-- Structural split of any `SameHeightRun` of length `d' + 2`: either it hits the base stack
 height at an interior index `0 < j < p.length`, or it consists of a first `push γ`, an interior
@@ -443,43 +486,37 @@ theorem sameHeightRun_split_ge_two {M : AuxPDA k Bool StackSym State} {d' : ℕ}
     have hstrict (j : Fin (p.length + 1)) (hj0 : 0 < j.val) (hjlt : j.val < p.length) :
         p.head.stack.length + 1 ≤ (p j).stack.length :=
       Nat.lt_of_le_of_ne (hge j) (Ne.symm (hmid j hj0 hjlt))
-    have h1lt : 1 < p.length + 1 := by omega
-    have hstep1 : M.Step p.head (p ⟨1, h1lt⟩) := p.step ⟨0, by omega⟩
-    have h1eq : (p ⟨1, h1lt⟩).stack.length = p.head.stack.length + 1 := by
-      have := hstrict ⟨1, h1lt⟩ Nat.zero_lt_one (by simp; omega)
-      have := Step.stackHeight_le hstep1
-      omega
+    have h1 : 1 < p.length := hlen.symm ▸ Nat.le_add_left 2 d'
+    have h1lt : 1 < p.length + 1 := Nat.lt_succ_of_lt h1
+    have hstep1 : M.Step p.head (p ⟨1, h1lt⟩) := p.step ⟨0, Nat.zero_lt_of_lt h1⟩
     obtain ⟨γ, h1stack, hpush⟩ : ∃ γ, (p ⟨1, h1lt⟩).stack = γ :: p.head.stack ∧
         M.PushStep p.head.surface γ (p ⟨1, h1lt⟩).surface := by
-      cases hq : p.head.tapes.state with
-      | none => rw [(step_of_halt hq).mp hstep1] at h1eq; omega
-      | some q =>
-        simp only [Step, hq] at hstep1
-        obtain ⟨act, htr, hact⟩ := hstep1
-        obtain ⟨stack', hstack, h1cfg⟩ := Action.apply?_eq_some_iff.mp hact
-        cases hop : act.stackOp with
-        | stay =>
-          rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
-          subst hstack; simp [h1cfg] at h1eq
-        | pop =>
-          have := stackOp_pop_length (hop ▸ hstack)
-          simp only [h1cfg] at h1eq
-          omega
-        | push γ =>
-          rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
-          subst hstack
-          exact ⟨γ, by simp [h1cfg], ⟨q, act, hq, htr, hop,
-            h1cfg ▸ surface_apply_eq_applySurfaceTapes act.tape p.head (γ :: p.head.stack)⟩⟩
-    have hpenlt : p.length - 1 < p.length + 1 := by omega
+      have hh := hstrict ⟨1, h1lt⟩ Nat.zero_lt_one h1
+      rcases step_surface_cases hstep1 with ⟨heq, -⟩ | hpush | ⟨_, heq, -⟩
+      · exact (Nat.not_succ_le_self _ (heq ▸ hh)).elim
+      · exact hpush
+      · simp only [heq, List.length_cons] at hh
+        exact (Nat.not_succ_le_self _ (Nat.le_of_succ_le hh)).elim
+    have h1eq := congrArg List.length h1stack
+    have hpen : p.length - 1 < p.length :=
+      Nat.sub_lt (Nat.zero_lt_of_lt h1) Nat.zero_lt_one
+    have hpenlt : p.length - 1 < p.length + 1 := Nat.lt_succ_of_lt hpen
     have hstepLast : M.Step (p ⟨p.length - 1, hpenlt⟩) p.last := by
       have hl : p ⟨p.length - 1 + 1, by omega⟩ = p.last :=
         congrArg p (Fin.ext (by simp; omega))
       exact hl ▸ p.step ⟨p.length - 1, by omega⟩
+    obtain ⟨δ, hpenStack', hpop⟩ : ∃ δ,
+        (p ⟨p.length - 1, hpenlt⟩).stack = δ :: p.last.stack ∧
+        M.PopStep (p ⟨p.length - 1, hpenlt⟩).surface δ p.last.surface.topSym p.last.surface := by
+      have hh := hstrict ⟨p.length - 1, hpenlt⟩ (Nat.sub_pos_of_lt h1) hpen
+      rw [← hlastLen] at hh
+      rcases step_surface_cases hstepLast with ⟨heq, -⟩ | ⟨_, heq, -⟩ | hpop
+      · exact (Nat.not_succ_le_self _ (heq ▸ hh)).elim
+      · simp only [heq, List.length_cons] at hh
+        exact (Nat.not_succ_le_self _ (Nat.le_of_succ_le hh)).elim
+      · exact hpop
     have hpeneq : (p ⟨p.length - 1, hpenlt⟩).stack.length = p.head.stack.length + 1 := by
-      have hpen : 0 < p.length - 1 ∧ p.length - 1 < p.length := by omega
-      have := hstrict ⟨p.length - 1, hpenlt⟩ hpen.1 hpen.2
-      have := Step.le_stackHeight_add_one hstepLast
-      omega
+      simp only [hpenStack', List.length_cons, hlastLen]
     let pmid : M.RunPath input :=
       ⟨d', fun i => p ⟨i.val + 1, by omega⟩, fun i => p.step ⟨i.val + 1, by omega⟩⟩
     have hmidLast : pmid.last = p ⟨p.length - 1, hpenlt⟩ :=
@@ -494,26 +531,9 @@ theorem sameHeightRun_split_ge_two {M : AuxPDA k Bool StackSym State} {d' : ℕ}
       fun _ ⟨i, hi⟩ => ⟨⟨i.val + 1, by have := i.isLt; dsimp only [pmid] at this; omega⟩, hi⟩,
       h1stack, hpush, fun hpenStack => ?_⟩
     rw [hmidLast] at hpenStack ⊢
-    cases hq : (p ⟨p.length - 1, hpenlt⟩).tapes.state with
-    | none => rw [(step_of_halt hq).mp hstepLast] at hlastLen; omega
-    | some q =>
-      simp only [Step, hq] at hstepLast
-      obtain ⟨act, htr, hact⟩ := hstepLast
-      obtain ⟨stack', hstack, hlastCfg⟩ := Action.apply?_eq_some_iff.mp hact
-      cases hop : act.stackOp with
-      | stay =>
-        rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
-        subst hstack; simp [hlastCfg, hpenStack] at hlastLen
-      | push γ' =>
-        rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
-        subst hstack; simp [hlastCfg, hpenStack] at hlastLen; omega
-      | pop =>
-        rw [hop, hpenStack, StackOp.apply?_pop_cons, Option.some.injEq] at hstack
-        subst hstack
-        have htopPen : (p ⟨p.length - 1, hpenlt⟩).surface.topSym = some γ := by
-          simp [Cfg.surface, Cfg.topSym, hpenStack]
-        exact ⟨by simp [hlastCfg], htopPen, q, act, hq, htopPen ▸ htr, hop,
-          hlastCfg ▸ surface_apply_eq_applySurfaceTapes act.tape _ p.head.stack⟩
+    obtain ⟨hδ, hlastStack⟩ := List.cons.inj (hpenStack'.symm.trans hpenStack)
+    have htop : p.last.surface.topSym = p.head.surface.topSym := congrArg List.head? hlastStack
+    exact ⟨hlastStack, by simpa only [hδ, htop] using hpop⟩
 
 /-- Completeness and stack preservation for concrete same-height non-dipping runs. -/
 private theorem sameHeightRun_stack_and_realizable {M : AuxPDA k Bool StackSym State} (d : ℕ) :
@@ -527,29 +547,8 @@ private theorem sameHeightRun_stack_and_realizable {M : AuxPDA k Bool StackSym S
       have hlast : p.last = p.head := congrArg p (Fin.ext hlen)
       exact hlast ▸ ⟨rfl, .refl _⟩
     | 1 =>
-      have hl : p ⟨1, by omega⟩ = p.last := congrArg p (Fin.ext hlen.symm)
-      have hstep : M.Step p.head p.last := hl ▸ p.step ⟨0, by omega⟩
-      cases hq : p.head.tapes.state with
-      | none =>
-        rw [(step_of_halt hq).mp hstep]
-        exact ⟨rfl, .stay (.inl ⟨hq, rfl⟩)⟩
-      | some q =>
-        simp only [Step, hq] at hstep
-        obtain ⟨act, htr, hact⟩ := hstep
-        obtain ⟨stack', hstack, hpLast⟩ := Action.apply?_eq_some_iff.mp hact
-        cases hop : act.stackOp with
-        | stay =>
-          rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
-          subst hstack
-          exact ⟨by simp [hpLast], .stay (.inr ⟨q, act, hq, htr, hop,
-            hpLast ▸ surface_apply_eq_applySurfaceTapes act.tape p.head p.head.stack⟩)⟩
-        | push γ =>
-          rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
-          subst hstack; have := hsame.1; simp [hpLast] at this
-        | pop =>
-          have := stackOp_pop_length (hop ▸ hstack)
-          have h1 := hsame.1
-          simp only [hpLast] at h1; omega
+      obtain ⟨hstay, hstack⟩ := hsame.stayStep_and_stack_eq_of_length_one hlen
+      exact ⟨hstack, .stay hstay⟩
     | d' + 2 =>
       rcases sameHeightRun_split_ge_two p hlen hsame with
         ⟨j, hjpos, hjlt, h1, h2⟩ | ⟨γ, pmid, hmidLen, hmidSame, -, hmidHeadStack, hpush, hpopFn⟩
@@ -642,7 +641,8 @@ theorem accepts_iff_exists_realizable_of_emptyStackHalt {M : AuxPDA k Bool Stack
 
 /-- Normalize an `AuxPDA` so every halted computation path ends with an empty stack: add one
 stack-draining state (`none : Option State`) entered whenever the original machine would halt,
-popping until the stack is empty without moving any tape heads or emitting output. -/
+popping until the stack is empty, then taking one final step to halt. All drain steps leave the
+tapes, head positions, and output unchanged. -/
 def withEmptyStackHalt {Symbol : Type*} (M : AuxPDA k Symbol StackSym State) :
     AuxPDA k Symbol StackSym (Option State) where
   q₀ := some M.q₀
@@ -658,12 +658,24 @@ def withEmptyStackHalt {Symbol : Type*} (M : AuxPDA k Symbol StackSym State) :
             output := orig.tape.output
             state := some orig.tape.state }
     | none =>
-      act.tape =
-        { inputTape := 0
-          workTapes := fun _ => (none, 0)
-          output := none
-          state := if top.isSome then some none else none } ∧
+      act.tape = Turing.Action.idle (if top.isSome then some none else none) ∧
       act.stackOp = if top.isSome then .pop else .stay
+
+private lemma withEmptyStackHalt_drain_step_iff {Symbol : Type*} {input : List Symbol}
+    {M : AuxPDA k Symbol StackSym State} {c c' : Cfg k Symbol StackSym (Option State) input}
+    (hc : c.tapes.state = some none) :
+    M.withEmptyStackHalt.Step c c' ↔
+      c' = ⟨c.tapes.withState (if c.stack.isEmpty then none else some none), c.stack.tail⟩ := by
+  simp only [Step, withEmptyStackHalt, hc, Action.apply?_eq_some_iff]
+  constructor
+  · rintro ⟨act, ⟨htape, hop⟩, stack', hstack, rfl⟩
+    cases hs : c.stack <;>
+      simp_all [Cfg.topSym, Turing.Action.apply_idle]
+  · rintro rfl
+    refine ⟨⟨Turing.Action.idle (if c.topSym.isSome then some none else none),
+      if c.topSym.isSome then .pop else .stay⟩, ⟨rfl, rfl⟩, c.stack.tail, ?_, ?_⟩
+    · cases hs : c.stack <;> simp [Cfg.topSym, hs]
+    · cases hs : c.stack <;> simp [Cfg.topSym, hs, Turing.Action.apply_idle]
 
 private def liftCfgToDrain {Symbol : Type*} {input : List Symbol}
     (c : Cfg k Symbol StackSym State input) :
@@ -681,9 +693,7 @@ private lemma withEmptyStackHalt_step_cases {Symbol : Type*} {input : List Symbo
     (h : M.withEmptyStackHalt.Step c₁ c₂) :
     (c₁.tapes.state = none ∧ c₂ = c₁) ∨
     (c₁.tapes.state = some none ∧
-      c₂.tapes.workTapes = c₁.tapes.workTapes ∧
       c₂.tapes.workTapePos = c₁.tapes.workTapePos ∧
-      c₂.tapes.inputPos = c₁.tapes.inputPos ∧
       c₂.tapes.output = c₁.tapes.output ∧
       ((c₁.stack = [] ∧ c₂.tapes.state = none ∧ c₂.stack = []) ∨
        (∃ γ rest, c₁.stack = γ :: rest ∧ c₂.tapes.state = some none ∧ c₂.stack = rest))) ∨
@@ -695,24 +705,12 @@ private lemma withEmptyStackHalt_step_cases {Symbol : Type*} {input : List Symbo
     cases qs with
     | none =>
       right; left
-      simp only [Step, withEmptyStackHalt, hs] at h
-      obtain ⟨act, ⟨htape, hop⟩, hact⟩ := h
-      obtain ⟨stack', hstack, rfl⟩ := Action.apply?_eq_some_iff.mp hact
-      refine ⟨rfl, funext fun i => by simp [Turing.Action.apply, htape],
-        funext fun i => by simp [Turing.Action.apply, htape],
-        by simp [Turing.Action.apply, htape], by simp [Turing.Action.apply, htape], ?_⟩
-      · cases hst : c₁.stack with
-        | nil =>
-          left
-          simp only [Cfg.topSym, hst, List.head?_nil, Option.isSome_none, Bool.false_eq_true,
-            ↓reduceIte] at htape hop
-          rw [hop, hst, StackOp.apply?_stay, Option.some.injEq] at hstack
-          exact ⟨rfl, by simp [Turing.Action.apply, htape], hstack.symm⟩
-        | cons γ rest =>
-          right
-          simp only [Cfg.topSym, hst, List.head?_cons, Option.isSome_some, ↓reduceIte] at htape hop
-          rw [hop, hst, StackOp.apply?_pop_cons, Option.some.injEq] at hstack
-          exact ⟨γ, rest, rfl, by simp [Turing.Action.apply, htape], hstack.symm⟩
+      rw [(withEmptyStackHalt_drain_step_iff hs).mp h]
+      refine ⟨rfl, rfl, rfl, ?_⟩
+      cases hst : c₁.stack with
+      | nil => exact .inl ⟨rfl, by simp [Turing.Cfg.withState], by simp⟩
+      | cons γ rest =>
+        exact .inr ⟨γ, rest, rfl, by simp [Turing.Cfg.withState], by simp⟩
     | some q =>
       right; right
       simp only [Step, withEmptyStackHalt, hs] at h
@@ -737,7 +735,7 @@ theorem withEmptyStackHalt_halted_stack_nil {Symbol : Type*} {input : List Symbo
   | snoc q c hc ih =>
     intro h0 hlast
     rcases withEmptyStackHalt_step_cases hc with
-      ⟨hq, rfl⟩ | ⟨-, -, -, -, -, ⟨-, -, hcStack⟩ | ⟨_, _, -, hstate, -⟩⟩ | ⟨-, -, -, q', hq'⟩
+      ⟨hq, rfl⟩ | ⟨-, -, -, ⟨-, -, hcStack⟩ | ⟨_, _, -, hstate, -⟩⟩ | ⟨-, -, -, q', hq'⟩
     · simpa using ih (by simpa using h0) hq
     · simpa using hcStack
     · simp [Cfg.Halted, Turing.Cfg.Halted, hstate] at hlast
@@ -754,29 +752,19 @@ private theorem withEmptyStackHalt_drain_from {Symbol : Type*} {input : List Sym
   | h c ih =>
     cases hst : c.stack with
     | nil =>
-      let act : AuxPDA.Action k Symbol StackSym (Option State) :=
-        ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }, .stay⟩
-      let c' : Cfg k Symbol StackSym (Option State) input := ⟨act.tape.apply c.tapes, []⟩
-      have hstep : M.withEmptyStackHalt.Step c c' := by
-        simp only [Step, withEmptyStackHalt, hc]
-        refine ⟨act, ⟨by simp [act, Cfg.topSym, hst], by simp [act, Cfg.topSym, hst]⟩, ?_⟩
-        exact Action.apply?_eq_some_iff.mpr ⟨[], by simp [act, hst], rfl⟩
-      exact ⟨runPathOfStep hstep, rfl, rfl, rfl, rfl, List.append_nil c.tapes.output⟩
+      have hstep : M.withEmptyStackHalt.Step c ⟨c.tapes.withState none, []⟩ :=
+        (withEmptyStackHalt_drain_step_iff hc).mpr (by rw [hst]; rfl)
+      exact ⟨runPathOfStep hstep, rfl, rfl, rfl, rfl, rfl⟩
     | cons γ rest =>
-      let act : AuxPDA.Action k Symbol StackSym (Option State) :=
-        ⟨{ inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := some none },
-          .pop⟩
-      let c₁ : Cfg k Symbol StackSym (Option State) input := ⟨act.tape.apply c.tapes, rest⟩
-      have hstep : M.withEmptyStackHalt.Step c c₁ := by
-        simp only [Step, withEmptyStackHalt, hc]
-        refine ⟨act, ⟨by simp [act, Cfg.topSym, hst], by simp [act, Cfg.topSym, hst]⟩, ?_⟩
-        exact Action.apply?_eq_some_iff.mpr ⟨rest, by simp [act, hst], rfl⟩
+      let c₁ : Cfg k Symbol StackSym (Option State) input := ⟨c.tapes.withState (some none), rest⟩
+      have hstep : M.withEmptyStackHalt.Step c c₁ :=
+        (withEmptyStackHalt_drain_step_iff hc).mpr (by rw [hst]; rfl)
       have hlt : c₁.stack.length < c.stack.length := by
         rw [hst]
         exact Nat.lt_succ_self rest.length
       obtain ⟨q, hqHead, hqLen, hqHalt, hqStack, hqOut⟩ := ih c₁ hlt rfl
-      refine ⟨q.cons c (hqHead.symm ▸ hstep), rfl, by simp [hqLen, c₁], by simpa using hqHalt,
-        by simpa using hqStack, by simpa [c₁, act] using hqOut⟩
+      exact ⟨q.cons c (hqHead.symm ▸ hstep), rfl, by simp [hqLen, c₁],
+        by simpa using hqHalt, by simpa using hqStack, by simpa [c₁] using hqOut⟩
 
 private theorem withEmptyStackHalt_lift_running {Symbol : Type*} {input : List Symbol}
     (M : AuxPDA k Symbol StackSym State) (q : RelSeries (M.runningStepRel input)) :
@@ -843,7 +831,7 @@ private theorem withEmptyStackHalt_project {Symbol : Type*} {input : List Symbol
   | snoc r c hc ih =>
     obtain ⟨q, d, hnoPost, hvis, hnone, hdrain, hrun⟩ := ih (by simpa using hr)
     rcases withEmptyStackHalt_step_cases hc with
-      ⟨hrNone, rfl⟩ | ⟨hrDrain, _, hwp, _, hout, hcase⟩ | ⟨st, hrRun, hstep, q', hq'⟩
+      ⟨hrNone, rfl⟩ | ⟨hrDrain, hwp, hout, hcase⟩ | ⟨st, hrRun, hstep, q', hq'⟩
     · exact ⟨q, d, hnoPost,
         fun i => (hvis i).trans (visitedByTapeHead_snoc_of_pos_eq hc rfl i).symm,
         fun _ => by simpa using hnone hrNone,
