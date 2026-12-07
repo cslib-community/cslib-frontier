@@ -104,23 +104,26 @@ theorem relativeEntropy_classicalQuantumState_prod [MeasurableSpace X] [Measurab
 omit [DecidableEq ι] [Fintype X] in
 /-- A positive block diagonal whose block traces are the probabilities of `p` is
 the corresponding classical–quantum state. On supported labels its conditional
-state is the normalized block. The choice at a null label has zero weight. -/
+state is the normalized block. At null labels, the density of a supported block has zero
+weight. -/
 theorem exists_classicalQuantumState_eq_blockDiagonal
     (p : PMF X) (A : X → Matrix ι ι ℂ) (hA : ∀ x, (A x).PosSemidef)
-    (htrace : ∀ x, (A x).trace.re = (p x).toReal)
-    {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
+    (htrace : ∀ x, (A x).trace.re = (p x).toReal) :
     ∃ ρ : X → Matrix ι ι ℂ, (∀ x, IsDensityMatrix (ρ x)) ∧
       (∀ x ∈ p.support, ρ x = normalizeDensity (A x)) ∧
       classicalQuantumState p ρ = blockDiagonal A := by
   classical
-  let ρ (x : X) := if x ∈ p.support then normalizeDensity (A x) else σ
+  obtain ⟨x₀, hx₀⟩ := p.support_nonempty
+  have hρ (x : X) (hx : x ∈ p.support) : IsDensityMatrix (normalizeDensity (A x)) :=
+    isDensityMatrix_normalizeDensity (hA x) (by
+      rw [htrace x]
+      exact ENNReal.toReal_pos hx (p.apply_ne_top x))
+  let ρ (x : X) := if x ∈ p.support then normalizeDensity (A x) else normalizeDensity (A x₀)
   refine ⟨ρ, ?_, fun x hx => ite_eq_left hx, ?_⟩
   · intro x
     by_cases hx : x ∈ p.support
-    · rw [show ρ x = normalizeDensity (A x) from ite_eq_left hx]
-      exact isDensityMatrix_normalizeDensity (hA x)
-        (by rw [htrace x]; exact ENNReal.toReal_pos hx (p.apply_ne_top x))
-    · simpa only [ρ, ite_eq_right hx] using hσ
+    · simpa only [ρ, ite_eq_left hx] using hρ x hx
+    · simpa only [ρ, ite_eq_right hx] using hρ x₀ hx₀
   · unfold classicalQuantumState
     congr 1
     funext x

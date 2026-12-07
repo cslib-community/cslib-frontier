@@ -81,6 +81,16 @@ noncomputable def checkedWinTranscriptLaw (h : (0 : ℝ) < ((Law).toOuterMeasure
     (checkedTranscriptEquiv (C := C) (A := A) (B := B) (Ω := Ω) V)
 
 omit [Fintype X] [Fintype Y] [Fintype Ω] [∀ i, DecidableEq (V i)] in
+/-- Conditioning precedes the regrouping of the visible transcript and question tuple. -/
+theorem checkedWinTranscriptLaw_eq_filter_map (h : (0 : ℝ) < ((Law).toOuterMeasure Win).toReal)
+    (hs : ∃ z ∈ Win, z ∈ (Law).support) :
+    S.checkedWinTranscriptLaw C V p r s q W h =
+      ((Law).filter Win hs).map
+        (fun ((ω, y), a) => ((ω, a), y)) := by
+  unfold checkedWinTranscriptLaw
+  rfl
+
+omit [Fintype X] [Fintype Y] [Fintype Ω] [∀ i, DecidableEq (V i)] in
 open Classical in
 /-- The filtered transcript mass is the original checked-answer mass divided by the
 win probability on the retained event, and zero off that event. -/
@@ -98,7 +108,6 @@ theorem checkedWinTranscriptLaw_apply_toReal (h : (0 : ℝ) < ((Law).toOuterMeas
 On supported outcomes the conditional blocks are the normalized marginals of the
 strategy's square-root checked-answer vectors. -/
 theorem exists_checkedWin_coordinateInformation_le
-    [Nonempty (C → A)] [Nonempty (C → B)]
     (h : (0 : ℝ) < ((Law).toOuterMeasure Win).toReal) :
     let P := S.checkedWinTranscriptLaw C V p r s q W h
     ∃ ρ : Transcript × (∀ i, V i) → Matrix ι ι ℂ,
@@ -114,6 +123,9 @@ theorem exists_checkedWin_coordinateInformation_le
         ((Real.log (Fintype.card Answer) - Real.log ((Law).toOuterMeasure Win).toReal : ℝ) :
           WithTop ℝ) := by
   classical
+  obtain ⟨⟨_, a₀, b₀⟩, _⟩ := (Law).support_nonempty
+  let : Nonempty (C → A) := ⟨a₀⟩
+  let : Nonempty (C → B) := ⟨b₀⟩
   let e := checkedTranscriptEquiv (C := C) (A := A) (B := B) (Ω := Ω) V
   let E := Equiv.prodCongr (Equiv.refl ι) e
   let P := S.checkedWinTranscriptLaw C V p r s q W h
@@ -173,7 +185,7 @@ theorem exists_checkedWin_coordinateInformation_le
       σ, Function.comp_apply, e, checkedTranscriptEquiv, Equiv.coe_fn_symm_mk]
     rw [div_eq_mul_inv, mul_right_comm]
   obtain ⟨ρ, hρ, hnorm, hblocks⟩ := exists_classicalQuantumState_eq_blockDiagonal
-    P blocks hpos ht (isDensityMatrix_pureState S.norm_state).partialTraceRight
+    P blocks hpos ht
   refine ⟨ρ, hρ, ?_, ?_⟩
   · intro ω a b y hz
     have hp' := ENNReal.toReal_pos hz (P.apply_ne_top _)
