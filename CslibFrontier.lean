@@ -12308,6 +12308,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSepar
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Solve
 public import CslibFrontier.Crypto.Primitives.HORS
 public import CslibFrontier.Computability.Communication.Randomized
+public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.SelfReduction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Top
