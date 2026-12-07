@@ -322,6 +322,14 @@ Andris Ambainis.
 *Journal of Computer and System Sciences* 72(2), 220–238, 2006; preliminary version FOCS 2003; arXiv:quant-ph/0305028v4 (23 November 2004). https://arxiv.org/abs/quant-ph/0305028 . Read in arXiv:quant-ph/0305028v4 on 2026-11-11: Section 3.3 Definitions 1–3 (relation weights, `w'(x, y, i)`, and adversary bound), Section 4.1 Lemma 1 (the weighted adversary lower bound), Lemma 4 (`w'` formulation), and Section 4.3 Lemma 3 (`4`-bit base function with weight `w = 1` at Hamming distance `1` and `2/3` at Hamming distance `2`, `w' ∈ {1, 1/3, 4/3}`, and maximum load `wt/v = 2.5`).
 Journal pagination was checked through DBLP/search metadata and was not inspected directly.
 
+<a id="ambainiskempesattath2012"></a>
+## ambainiskempesattath2012
+
+Andris Ambainis, Julia Kempe and Or Sattath.
+"A Quantum Lovász Local Lemma."
+*Journal of the ACM* 59(5), 24:1–24:24, 2012 (bibliography key `AmbainisKempeSattath2012`; preliminary version in STOC 2010). https://doi.org/10.1145/2371656.2371659 ; preprint arXiv:0911.1696, https://arxiv.org/abs/0911.1696 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [QuantumLLL.lean](../CslibFrontier/Foundations/Quantum/QuantumLLL.lean).
+
 <a id="ambainismoscatappdewolf00"></a>
 ## ambainismoscatappdewolf00
 
@@ -330,6 +338,14 @@ Andris Ambainis, Michele Mosca, Alain Tapp and Ronald de Wolf.
 Read in the author-hosted copy on 2026-11-08 and re-checked on 2026-11-24: Definition 3.1 (p. 548, private quantum channel: the key-averaged image of every plaintext state in `S` with ancilla `ρ_a` is one fixed state `ρ_0`), Theorem 4.1 (p. 549, the uniformly random `n`-qubit Pauli product is a private quantum channel for all of `H_{2^n}` with output `I / 2^n`; its proof remarks that this holds for a qubit "no matter if it is entangled with other qubits"), Lemma 4.4 (p. 550, proved in Appendix A, pp. 552–553: hiding all unentangled `n`-qubit states forces off-diagonal basis units `|x⟩⟨y|` with `x ≠ y` to map to `0`), Theorem 5.1 (p. 550, `2n ≤ H(p)` without ancilla), Theorem 5.2 (p. 551, Bell-basis reduction from unentangled `n`-qubit states to `4^n` orthogonal basis states), Theorem 5.3 (p. 551, `log |S| ≤ H(p)` for orthogonal basis states with arbitrary ancilla `ρ_a`), and Corollaries 5.4 and 5.5 (p. 551, `2n ≤ H(p)` and `4^n ≤ N` for unentangled and general `n`-qubit pure states with arbitrary ancilla, formalized in [KeyLowerBound.lean](../CslibFrontier/Crypto/Protocols/Quantum/KeyLowerBound.lean)).
 Definition 3.1 quantifies over pure plaintext states; [OneTimePad.lean](../CslibFrontier/Crypto/Protocols/Quantum/OneTimePad.lean) states secrecy for every density matrix, which follows by linearity, while [KeyLowerBound.lean](../CslibFrontier/Crypto/Protocols/Quantum/KeyLowerBound.lean) proves the lower bounds on pure states (and unentangled pure states) directly as in Definition 3.1.
 The arXiv preprint quant-ph/0003101v1 (SHA-256 `af0b3211689e8f4a9d828fad63fcd6b7bbd388b7f21c34bc7e2a9fdfc5f14cbd`), *Private Quantum Channels and the Cost of Randomizing Quantum Information*, lists only Mosca, Tapp and de Wolf; locators follow the FOCS version.
+
+<a id="ambainisnayaktashmavazirani2002"></a>
+## ambainisnayaktashmavazirani2002
+
+Andris Ambainis, Ashwin Nayak, Amnon Ta-Shma and Umesh Vazirani.
+"Dense Quantum Coding and Quantum Finite Automata."
+*Journal of the ACM* 49(4), 496–511, 2002 (bibliography key `AmbainisNayakTaShmaVazirani2002`; preliminary version in STOC 1999). https://doi.org/10.1145/581771.581773 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean).
 
 <a id="amelootnevenvandenbussche2011"></a>
 ## amelootnevenvandenbussche2011
@@ -589,6 +605,14 @@ Cited via [Høyer, Lee and Špalek 2007](#hoyerleespalek07) (Section 1.1, Defini
 Clark Barrett, Swarat Chaudhuri, Fabrizio Montesi, Jim Grundy, Pushmeet Kohli, Leonardo de Moura, Alexandre Rademaker and Sorrachai Yingchareonthawornchai.
 *CSLib: The Lean Computer Science Library*. arXiv:2602.04846v1, 2026. https://doi.org/10.48550/arXiv.2602.04846 . Author/title/version metadata checked against https://arxiv.org/abs/2602.04846 on 2026-11-02 UTC.
 
+<a id="bartokozik2012"></a>
+## bartokozik2012
+
+Libor Barto and Marcin Kozik.
+"Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction Problem."
+*Logical Methods in Computer Science* 8(1), 1:07, 1–26, 2012 (bibliography key `BartoKozik2012`). https://doi.org/10.2168/lmcs-8(1:7)2012 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
+
 <a id="basupollackroy06"></a>
 ## basupollackroy06
 
@@ -773,6 +797,14 @@ Charles H. Bennett.
 *Time/Space Trade-Offs for Reversible Computation*.
 SIAM Journal on Computing 18(4), 766–776, 1989. https://doi.org/10.1137/0218053 . Bibliographic metadata only; the paper was not inspected in this pass.
 The manual credits it with the recursive checkpointing strategy as described in [ltv98](#ltv98), Sections 6 and 7.
+
+<a id="bennettdivincenzomorshorsmolinterhal1999"></a>
+## bennettdivincenzomorshorsmolinterhal1999
+
+Charles H. Bennett, David P. DiVincenzo, Tal Mor, Peter W. Shor, John A. Smolin and Barbara M. Terhal.
+"Unextendible Product Bases and Bound Entanglement."
+*Physical Review Letters* 82(26), 5385–5388, 1999 (bibliography key `BennettDiVincenzoMorShorSmolinTerhal1999`). https://doi.org/10.1103/PhysRevLett.82.5385 ; preprint arXiv:quant-ph/9808030, https://arxiv.org/abs/quant-ph/9808030 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [TilesUPB.lean](../CslibFrontier/Foundations/Quantum/Separability/TilesUPB.lean).
 
 <a id="benor1983"></a>
 ## benor1983
@@ -1221,6 +1253,14 @@ The converse in Lemma 2.1(2) assumes an ordering of the entire vertex set and al
 The recognition theorem concerns the finite subgraph induced by a distinct input list, with adjacency agreement required only between listed vertices.
 No partition-refinement time or space bound is asserted.
 
+<a id="bravyihastingsverstraete2006"></a>
+## bravyihastingsverstraete2006
+
+Sergey Bravyi, Matthew B. Hastings and Frank Verstraete.
+"Lieb–Robinson Bounds and the Generation of Correlations and Topological Quantum Order."
+*Physical Review Letters* 97(5), 050401, 2006 (bibliography key `BravyiHastingsVerstraete2006`). https://doi.org/10.1103/PhysRevLett.97.050401 ; preprint arXiv:quant-ph/0603121, https://arxiv.org/abs/quant-ph/0603121 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.lean) and [LocalLightCone.lean](../CslibFrontier/Computability/Circuit/Quantum/LocalLightCone.lean).
+
 <a id="bregman73"></a>
 ## bregman73
 
@@ -1312,6 +1352,14 @@ James E. Burns and Nancy A. Lynch.
 "Bounds on Shared Memory for Mutual Exclusion."
 *Information and Computation* 107(2), 171–184, December 1993. https://doi.org/10.1006/inco.1993.1065 ; author-hosted copy: https://groups.csail.mit.edu/tds/papers/Lynch/ic93.pdf . Checked against that copy on 2026-11-22 UTC (SHA-256 `fdcaaa7c282e9c3c35b6dc3b581df152fab321c46448d872a9721f46285bbe11`, 14 pages, printed pp. 171–184): §2 "Read/Write Systems" (pp. 172–174: `S = (P, V, q₀, φ)` with remainder, trying, critical, and exit regions `Rᵢ, Tᵢ, Cᵢ, Eᵢ`, single-variable reads and blind writes, and fair histories stepping every process outside `Rᵢ` infinitely often), §3 "Mutual Exclusion with Global Progress" (pp. 174–175: mutual exclusion and global progress as a region change in every nonnull fair history), and §5 "The Lower Bound" (pp. 177–183: Theorem 5.1 on p. 177 stating `|V| ≥ |P|` for `|P| ≥ 2`, "looks like" Definition 5.1 and indistinguishability Lemma 5.2 on p. 177, obliterated/hidden Definitions 5.2–5.3 and Lemma 5.3 on pp. 178–179, "covered" Definition 5.4 on p. 179, covering-write Lemma 5.4 on p. 180, and nullification Definition 5.5 and Lemma 5.5 on pp. 180–183).
 Cited for `not_deadlockFreeMutex_of_single_register` in `CslibFrontier/Computability/Distributed/MutualExclusion/FilterLock.lean`, an intermediate 1-register base step (`2 ≤ Fintype.card P`, `Fintype.card Reg ≤ 1`) toward Theorem 5.1 (#7296) that uses one poised blind write to erase another process's writes (specializing Lemmas 5.2 and 5.4) under `MutexProtocol.DeadlockFree` (which asks for some process to reach `.cs` from an initially trying state under `WeakFair` — scheduling `.trying` and `.exit` — and `CSEventuallyExits`, whereas Burns–Lynch asks for a region change in each nonnull fair history).
+
+<a id="burrissankappanavar1981"></a>
+## burrissankappanavar1981
+
+Stanley Burris and H. P. Sankappanavar.
+*A Course in Universal Algebra*.
+Springer, 1981 (bibliography key `BurrisSankappanavar1981`). https://doi.org/10.1007/978-1-4613-8130-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
 
 <a id="burrowswheeler94"></a>
 ## burrowswheeler94
@@ -4314,6 +4362,14 @@ Fabian Kuhn and Roger Wattenhofer.
 `(Δ + 1)`-coloring).
 [LocalGraph/Coloring.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Coloring.lean) formalizes the one-round disjoint-block compression step `kwCompressProtocol_run` and strict palette shrinkage `kwBound_lt` (steps toward [#7505](https://github.com/cslib-community/cslib-frontier/issues/7505); §4's `N_1(m, Δ)` bounds, §5's Corollary 5.2 `O(Δ log Δ + log* m)` algorithm and Theorem 5.3 / Corollary 5.4 lower bounds, and §6's randomized `O(Δ log log n)` algorithm are not formalized).
 
+<a id="kunodonnelltamakiyoshidazhou2012"></a>
+## kunodonnelltamakiyoshidazhou2012
+
+Gábor Kun, Ryan O'Donnell, Suguru Tamaki, Yuichi Yoshida and Yuan Zhou.
+"Linear Programming, Width-1 CSPs, and Robust Satisfaction."
+*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
+
 <a id="kunreutherheal03"></a>
 ## kunreutherheal03
 
@@ -4528,6 +4584,14 @@ Texts in Theoretical Computer Science, An EATCS Series, Springer, 2004 (bibliogr
 Author's complete PDF dated February 7, 2012: https://homepages.inf.ed.ac.uk/libkin/fmt/fmt.pdf (326 PDF pages; printed page equals PDF page minus 12 across Chapters 1–14; SHA-256 `dac2cdd4073f02322abea44e9ccbbb1a5afec576e99edb2483ac138d10853921`).
 Checked firsthand on 2026-11-29 UTC across all 14 chapters (278 numbered definitions, theorems, propositions, lemmas, corollaries, and claims plus 208 end-of-chapter exercises including all 10 starred open problems).
 Statement-level coverage audit: [results/libkin-2004.md](../results/libkin-2004.md).
+
+<a id="liebrobinson1972"></a>
+## liebrobinson1972
+
+Elliott H. Lieb and Derek W. Robinson.
+"The Finite Group Velocity of Quantum Spin Systems."
+*Communications in Mathematical Physics* 28(3), 251–257, 1972 (bibliography key `LiebRobinson1972`). https://doi.org/10.1007/BF01645779 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.lean) and [LocalLightCone.lean](../CslibFrontier/Computability/Circuit/Quantum/LocalLightCone.lean).
 
 <a id="liliangyuzhou2023"></a>
 ## liliangyuzhou2023
@@ -5188,6 +5252,14 @@ Section 5 (pp. 278–279) allows distinct buyer and seller transfers and gives t
 [MyersonSatterthwaite.lean](../CslibFrontier/GameTheory/Mechanism/MyersonSatterthwaite.lean) proves the set-integral identity for atomless laws on intersecting type intervals with product-integrable payments, then deduces failure of ex-ante weak budget balance for overlapping positive-density laws.
 The example after Corollary 1 uses overlapping intervals with probability mass at the endpoints.
 The Lean fixed-transfer boundary lemma uses intervals separated by the trade price.
+
+<a id="nachtergaelesims2006"></a>
+## nachtergaelesims2006
+
+Bruno Nachtergaele and Robert Sims.
+"Lieb–Robinson Bounds and the Exponential Clustering Theorem."
+*Communications in Mathematical Physics* 265(1), 119–130, 2006 (bibliography key `NachtergaeleSims2006`). https://doi.org/10.1007/s00220-006-1556-1 ; preprint arXiv:math-ph/0506030, https://arxiv.org/abs/math-ph/0506030 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.lean).
 
 <a id="nagamochiibaraki92"></a>
 ## nagamochiibaraki92
