@@ -102,44 +102,4 @@ public theorem mixedRadix_concrete_check :
       have h2 : (C 3 : MvPolynomial (Fin 2) ℚ).degreeOf 1 = 0 := degreeOf_C 3 1
       exact (degreeOf_add_le _ _ _).trans_lt (by rw [h2]; exact max_lt (by omega) (by omega))
 
-/-- Concrete three-block mixed-radix Kronecker nonvanishing check. -/
-public theorem threeBlock_concrete_check :
-    aeval (fun x => (Polynomial.X : Polynomial ℚ) ^ threeBlockWeight 2 2 2 1 x)
-      (X (Sum.inl 0) + X (Sum.inr (Sum.inl 0)) * X (Sum.inr (Sum.inr 0)) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ) ≠ 0 := by
-  refine aeval_threeBlockWeight_ne_zero (by
-    intro h0
-    have hval := congrArg (aeval (fun _ => (1 : ℚ))) h0
-    simp at hval) ?_ ?_ ?_
-  · intro j
-    fin_cases j
-    dsimp
-    have h1 : (X (Sum.inl (0 : Fin 1)) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ).degreeOf (Sum.inl 0) ≤ 1 := by
-      simp
-    have h2 : (X (Sum.inr (Sum.inl (0 : Fin 1))) * X (Sum.inr (Sum.inr (0 : Fin 1))) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ).degreeOf (Sum.inl 0) ≤ 0 :=
-      (degreeOf_mul_le _ _ _).trans (by simp [degreeOf_X])
-    exact (degreeOf_add_le _ _ _).trans_lt (max_lt (by omega) (by omega))
-  · intro ℓ
-    fin_cases ℓ
-    dsimp
-    have h1 : (X (Sum.inl (0 : Fin 1)) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ).degreeOf (Sum.inr (Sum.inl 0)) ≤ 0 := by
-      simp [degreeOf_X]
-    have h2 : (X (Sum.inr (Sum.inl (0 : Fin 1))) * X (Sum.inr (Sum.inr (0 : Fin 1))) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ).degreeOf (Sum.inr (Sum.inl 0)) ≤ 1 :=
-      (degreeOf_mul_le _ _ _).trans (by simp [degreeOf_X])
-    exact (degreeOf_add_le _ _ _).trans_lt (max_lt (by omega) (by omega))
-  · intro ℓ
-    fin_cases ℓ
-    dsimp
-    have h1 : (X (Sum.inl (0 : Fin 1)) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ).degreeOf (Sum.inr (Sum.inr 0)) ≤ 0 := by
-      simp [degreeOf_X]
-    have h2 : (X (Sum.inr (Sum.inl (0 : Fin 1))) * X (Sum.inr (Sum.inr (0 : Fin 1))) :
-        MvPolynomial (Fin 1 ⊕ Fin 1 ⊕ Fin 1) ℚ).degreeOf (Sum.inr (Sum.inr 0)) ≤ 1 :=
-      (degreeOf_mul_le _ _ _).trans (by simp [degreeOf_X])
-    exact (degreeOf_add_le _ _ _).trans_lt (max_lt (by omega) (by omega))
-
 end CslibFrontierTests.Foundations.RingTheory.AlgebraicIndependent.Faithful

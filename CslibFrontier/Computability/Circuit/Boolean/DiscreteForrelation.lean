@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.AC0FourierL1
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
+public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
@@ -21,6 +22,8 @@ public import Mathlib.Probability.ProbabilityMassFunction.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -41,16 +44,24 @@ import Mathlib.Tactic.Ring
 # Discrete Raz–Tal Forrelation, `AC⁰` Indistinguishability, and 1-Local Oracle Lifting
 
 This module develops a self-contained, purely finite-sum formalization of the discrete Raz–Tal
-Forrelation distribution (without measure theory), together with:
+Forrelation distribution (without measure theory) after [RazTal2022], together with original
+code-lifted conditioning and 1-local lifting infrastructure:
+
 1. Shifted Forrelation identities (Parseval and uniform second moment).
 2. The discrete Raz–Tal distribution `discreteRT n` with `t = N ^ 11` independent uniform
-   Rademacher steps and `ε = 1 / (112 * Real.log N)`, and its exact finite Hoeffding tail.
+   Rademacher steps and `ε = 1 / (112 * Real.log N)`, and its exact finite Hoeffding tail
+   ([RazTal2022], [Hoeffding1963]).
 3. Unconditional `AC⁰` indistinguishability (`discreteRT_ac0_indistinguishable`) via stopped-walk
    telescoping, the level-2 shifted Hessian bound from `AC0FourierL1`, and cubic-and-higher tail
-   truncation.
-4. Concentration of the good YES/NO sets `goodYesSet` and `goodNoSet` for any dual-good binary
-   linear code matrix `A`, plus the total-variation conditioning bound.
-5. The strictly 1-local lifted oracle slice `liftedSlice` and exact `AC⁰` depth/size preservation
+   truncation ([RazTal2022], [Tal2017], [Hastad1986]). (Scope: proves the discrete `AC⁰`
+   indistinguishability step; does not formalize the full `BQP^O ⊄ PH^O` oracle separation of
+   [RazTal2022].)
+4. *Original code-lifted conditioning:* concentration of the good YES/NO sets `goodYesSet` and
+   `goodNoSet` for any dual-good binary linear code matrix `A` with Hamming ball volume
+   `< 2 ^ (3 * m / 10)` and rate `n > 8 * m / 15`, plus the total-variation conditioning bound
+   `abs_expect_cond_sub_le`.
+5. *Original 1-local oracle lift:* the strictly 1-local lifted oracle slice `liftedSlice`
+   (reusing `Cslib.MCSP.truthTable`) and exact `AC⁰` depth/size preservation
    (`liftedSlice_ac0_preserve`).
 
 ## Main definitions & results
@@ -59,16 +70,19 @@ Forrelation distribution (without measure theory), together with:
   `expect_uniform_shiftedForrelation_sq`: Walsh–Hadamard transform, Parseval, and uniform moment.
 * `discreteRTProb`, `discreteRT`, `hoeffding_walk_tail`: finite discrete Raz–Tal distribution and
   exact Hoeffding tail `Pr[|Z j i| > 1/2] ≤ 2 * Real.exp (- 1 / (8 * rtEps n))`.
-* `discreteRT_ac0_indistinguishable`: unconditional `AC⁰` indistinguishability bound.
+* `discreteRT_ac0_indistinguishable`: unconditional `AC⁰` indistinguishability bound after
+  [RazTal2022].
 * `goodYesSet`, `goodNoSet`, `prob_not_goodYesSet_le`, `prob_not_goodNoSet_le`,
-  `abs_expect_cond_sub_le`: dual-good code concentration and conditioning TV bound.
-* `matVec`, `liftedSlice`, `liftedSlice_ac0_preserve`: 1-local oracle lift and `AC⁰` preservation.
+  `abs_expect_cond_sub_le`: original dual-good code concentration and conditioning TV bound.
+* `matVec`, `liftedSlice`, `liftedSlice_ac0_preserve`: original 1-local oracle lift and `AC⁰`
+  preservation.
 
 ## References
 
 * [J. Håstad, *Almost optimal lower bounds for small depth circuits*][Hastad1986]
 * [W. Hoeffding, *Probability inequalities for sums of bounded random variables*][Hoeffding1963]
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
+* [R. Raz and A. Tal, *Oracle separation of BQP and PH*][RazTal2022]
 * [A. Tal, *Tight bounds on the Fourier spectrum of AC⁰*][Tal2017]
 -/
 
@@ -186,13 +200,6 @@ theorem expect_signVal_mul_apply {ι : Type*} [Fintype ι] [DecidableEq ι] (y�
   have h : (fun g : ι → Bool => signVal (g y₁) * signVal (g y₂)) =
       fun g => chi ℝ {y₁} g * chi ℝ {y₂} g := funext fun g => by rw [chi_singleton, chi_singleton]
   rw [h, expect_chi_mul_chi]; simp only [singleton_inj]
-
-/-- Expectation of `signVal (g y)` over uniform `g : ι → Bool` is `0`. -/
-theorem expect_signVal_apply {ι : Type*} [Fintype ι] [DecidableEq ι] (y : ι) :
-    𝔼 g : ι → Bool, signVal (g y) = 0 := by
-  have h : (fun g : ι → Bool => signVal (g y)) = fun g => chi ℝ {y} g :=
-    funext fun g => by rw [chi_singleton]
-  rw [h, expect_chi]; simp only [(singleton_nonempty _).ne_empty, ↓reduceIte]
 
 /-- For every fixed `f`, averaging `shiftedForrelation f g x' ^ 2` over uniform `g` equals
 `(2 ^ n)⁻¹`. -/
@@ -417,43 +424,27 @@ theorem cosh_le_exp_sq_div_two (x : ℝ) :
   · exact hnonneg x hx
   · simpa only [neg_neg, neg_sq, add_comm] using hnonneg (-x) (by linarith)
 
-/-- Uniform expectation of a product of coordinate functions over `ι → α` factorizes. -/
-private theorem expect_prod_pi {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
+/-- MGF factorization for a sum of coordinate functions over `ι → α`. -/
+private theorem expect_exp_sum_pi {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α]
     (g : ι → α → ℝ) :
-    𝔼 x : ι → α, ∏ i : ι, g i (x i) = ∏ i : ι, 𝔼 a : α, g i a := by
+    𝔼 x : ι → α, Real.exp (∑ i : ι, g i (x i)) = ∏ i : ι, 𝔼 a : α, Real.exp (g i a) := by
+  simp_rw [Real.exp_sum]
   simp only [expect_eq_sum_div_card, card_univ, Fintype.card_fun, Nat.cast_pow]
-  rw [← Fintype.prod_sum, prod_div_distrib, prod_const, card_univ]
+  rw [← Fintype.prod_sum (fun i a => Real.exp (g i a)), prod_div_distrib, prod_const, card_univ]
 
 /-- Single-coordinate marginal expectation over a product space `ι → α`. -/
 private theorem expect_coord {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty α]
     (ψ : α → ℝ) (a : ι) :
     𝔼 M : ι → α, ψ (M a) = 𝔼 b : α, ψ b := by
-  have h1 : ∀ M : ι → α, ψ (M a) = ∏ x : ι, if x = a then ψ (M x) else 1 := fun M => by
-    rw [prod_ite_eq' univ a]; simp only [mem_univ, ↓reduceIte]
-  simp_rw [h1]; rw [expect_prod_pi (g := fun x b => if x = a then ψ b else 1)]
-  have h2 : ∀ x : ι, (𝔼 b : α, if x = a then ψ b else 1) = if x = a then 𝔼 b, ψ b else 1 :=
-    fun x => by by_cases hx : x = a <;> simp only [hx, ↓reduceIte, expect_const univ_nonempty]
-  simp_rw [h2]; simp only [prod_ite_eq' univ a, mem_univ, ↓reduceIte]
+  rw [← Fintype.expect_expect_update (fun M : ι → α => ψ (M a)) a]
+  simp only [Function.update_self, expect_const univ_nonempty]
 
 /-- Pairwise independent expectation over a product space `ι → α`. -/
 private theorem expect_coord_pair {ι α : Type*} [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty α]
     (ψ₁ ψ₂ : α → ℝ) {a₁ a₂ : ι} (hne : a₁ ≠ a₂) :
     𝔼 M : ι → α, ψ₁ (M a₁) * ψ₂ (M a₂) = (𝔼 b : α, ψ₁ b) * (𝔼 b : α, ψ₂ b) := by
-  have h1 : ∀ M : ι → α, ψ₁ (M a₁) * ψ₂ (M a₂) =
-      ∏ x : ι, (if x = a₁ then ψ₁ (M x) else 1) * (if x = a₂ then ψ₂ (M x) else 1) := fun M => by
-    rw [prod_mul_distrib, prod_ite_eq' univ a₁, prod_ite_eq' univ a₂]
-    simp only [mem_univ, ↓reduceIte]
-  simp_rw [h1]
-  rw [expect_prod_pi (g := fun x b => (if x = a₁ then ψ₁ b else 1) * (if x = a₂ then ψ₂ b else 1))]
-  have h2 : ∀ x : ι, (𝔼 b : α, (if x = a₁ then ψ₁ b else 1) * (if x = a₂ then ψ₂ b else 1)) =
-      (if x = a₁ then 𝔼 b, ψ₁ b else 1) * (if x = a₂ then 𝔼 b, ψ₂ b else 1) := fun x => by
-    by_cases h1x : x = a₁
-    · subst h1x; simp only [↓reduceIte, hne, mul_one]
-    · by_cases h2x : x = a₂
-      · subst h2x; simp only [h1x, ↓reduceIte, one_mul]
-      · simp only [h1x, h2x, ↓reduceIte, mul_one, expect_const univ_nonempty]
-  simp_rw [h2]
-  simp only [prod_mul_distrib, prod_ite_eq' univ a₁, prod_ite_eq' univ a₂, mem_univ, ↓reduceIte]
+  rw [Fintype.expect_apply_pair (fun x y => ψ₁ x * ψ₂ y) hne]
+  simp_rw [← mul_expect, ← expect_mul]
 
 /-- Single-step MGF bound: for every coordinate `idx : Fin (2 * 2 ^ n)` and every `lam : ℝ`,
 `𝔼 s, exp (lam * stepW n s idx) ≤ exp (lam ^ 2 * rtEps n / (2 * rtSteps n))`. -/
@@ -461,7 +452,9 @@ theorem expect_exp_stepW_le {n : ℕ} (hn : 1 ≤ n) (idx : Fin (2 * 2 ^ n)) (la
     𝔼 s : BitString n → Bool, Real.exp (lam * stepW n s idx) ≤
       Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) := by
   have heps : 0 < rtEps n := rtEps_pos hn
-  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
+  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by
+    rw [rtSteps]
+    positivity
   have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
   simp only [stepW]
   cases (idxEquiv n).symm idx with
@@ -475,29 +468,80 @@ theorem expect_exp_stepW_le {n : ℕ} (hn : 1 ≤ n) (idx : Fin (2 * 2 ^ n)) (la
         ≤ Real.exp ((lam * Real.sqrt (rtEps n / (rtSteps n : ℝ))) ^ 2 / 2) :=
           cosh_le_exp_sq_div_two _
       _ = Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) := by
-          congr 1; rw [mul_pow, Real.sq_sqrt (by positivity)]; ring
+          congr 1
+          rw [mul_pow, Real.sq_sqrt (by positivity)]
+          ring
   | inr b =>
     simp only [Sum.elim_inr, stepV]
     set c := Real.sqrt (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n))
     have hsplit : ∀ s : BitString n → Bool,
-        Real.exp (lam * (c * ∑ a, signVal (a ⬝ᵥ b) * signVal (s a))) =
-        ∏ a, Real.exp (lam * c * signVal (a ⬝ᵥ b) * signVal (s a)) := fun s => by
-      rw [← Real.exp_sum, mul_sum, mul_sum]; congr 1; refine sum_congr rfl fun _ _ => by ring
+        lam * (c * ∑ a, signVal (a ⬝ᵥ b) * signVal (s a)) =
+        ∑ a, lam * c * signVal (a ⬝ᵥ b) * signVal (s a) := fun s => by
+      rw [mul_sum, mul_sum]
+      exact sum_congr rfl fun _ _ => by ring
     simp_rw [hsplit]
-    rw [expect_prod_pi (g := fun a v => Real.exp (lam * c * signVal (a ⬝ᵥ b) * signVal v))]
+    rw [expect_exp_sum_pi (g := fun a v => lam * c * signVal (a ⬝ᵥ b) * signVal v)]
     calc ∏ a : BitString n, 𝔼 v : Bool, Real.exp (lam * c * signVal (a ⬝ᵥ b) * signVal v)
         ≤ ∏ _a : BitString n, Real.exp ((lam * c) ^ 2 / 2) := by
           refine prod_le_prod₀ (fun _ _ => expect_nonneg fun _ _ => (Real.exp_pos _).le)
             fun a _ => ?_
           rw [expect_eq_sum_div_card, card_univ, Fintype.card_bool, Fintype.sum_bool]
           simp only [signVal_false, signVal_true, mul_one, mul_neg, Nat.cast_ofNat, add_comm]
-          exact (cosh_le_exp_sq_div_two _).trans_eq (by
-            congr 1; rw [mul_pow, sq (signVal _), signVal_mul_self, mul_one])
+          refine (cosh_le_exp_sq_div_two _).trans_eq ?_
+          congr 1
+          rw [mul_pow, sq (signVal _), signVal_mul_self, mul_one]
       _ = Real.exp ((2 : ℝ) ^ n * ((lam * c) ^ 2 / 2)) := by
           rw [prod_const, card_univ, BitString.card, ← Real.exp_natCast_mul, Nat.cast_pow,
             Nat.cast_ofNat]
       _ = Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) := by
-          congr 1; rw [mul_pow, Real.sq_sqrt (by positivity)]; field_simp
+          congr 1
+          rw [mul_pow, Real.sq_sqrt (by positivity)]
+          field_simp
+
+/-- Prefix walk MGF bound: `𝔼 S, exp (lam * walkPos n j S idx) ≤ exp (lam ^ 2 * rtEps n / 2)`. -/
+private theorem expect_exp_walkPos_le {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
+    (idx : Fin (2 * 2 ^ n)) (lam : ℝ) :
+    𝔼 S : Fin (rtSteps n) → (BitString n → Bool), Real.exp (lam * walkPos n j S idx) ≤
+      Real.exp (lam ^ 2 * rtEps n / 2) := by
+  have heps : 0 < rtEps n := rtEps_pos hn
+  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by
+    rw [rtSteps]
+    positivity
+  have hsplit : ∀ S : Fin (rtSteps n) → (BitString n → Bool),
+      lam * walkPos n j S idx =
+      ∑ r : Fin (rtSteps n), if r.val < j then lam * stepW n (S r) idx else 0 := fun S => by
+    simp only [walkPos, mul_sum, sum_filter]
+    exact sum_congr rfl fun r _ => by split_ifs <;> ring
+  simp_rw [hsplit]
+  rw [expect_exp_sum_pi (g := fun (r : Fin (rtSteps n)) (s : BitString n → Bool) =>
+    if r.val < j then lam * stepW n s idx else 0)]
+  have hcard : #(univ.filter fun r : Fin (rtSteps n) => r.val < j) = j := by
+    have heq : (univ.filter fun r : Fin (rtSteps n) => r.val < j) =
+        (Finset.range j).attach.map ⟨fun x => ⟨x.val, (mem_range.1 x.property).trans_le hj⟩,
+          fun _ _ h => Subtype.ext (congrArg Fin.val h)⟩ := by
+      ext r
+      simp only [mem_filter, mem_univ, true_and, mem_map, mem_attach, Subtype.exists, mem_range]
+      exact ⟨fun hr => ⟨r.val, hr, Fin.ext rfl⟩, fun ⟨_, hm, hmr⟩ => hmr ▸ hm⟩
+    rw [heq, card_map, card_attach, card_range]
+  calc (∏ r : Fin (rtSteps n),
+          𝔼 s : BitString n → Bool,
+            Real.exp (if r.val < j then lam * stepW n s idx else 0))
+      ≤ ∏ r : Fin (rtSteps n),
+          if r.val < j then Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))
+          else (1 : ℝ) := by
+        gcongr with r
+        by_cases hr : r.val < j
+        · simp only [hr, ↓reduceIte]
+          exact expect_exp_stepW_le hn idx lam
+        · simp only [hr, ↓reduceIte, Real.exp_zero, expect_const univ_nonempty, le_rfl]
+    _ = Real.exp ((j : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))) := by
+        rw [prod_ite, prod_const_one, mul_one, prod_const, hcard, ← Real.exp_natCast_mul]
+    _ ≤ Real.exp (lam ^ 2 * rtEps n / 2) := Real.exp_le_exp.2 <| by
+        have hjr : (j : ℝ) ≤ (rtSteps n : ℝ) := by exact_mod_cast hj
+        calc (j : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))
+            ≤ (rtSteps n : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) :=
+              mul_le_mul_of_nonneg_right hjr (by positivity)
+          _ = lam ^ 2 * rtEps n / 2 := by field_simp
 
 /-- **Pure-finite Hoeffding tail bound**: for every `n ≥ 1`, every prefix length `j ≤ rtSteps n`,
 and every coordinate `idx : Fin (2 * 2 ^ n)`,
@@ -508,43 +552,6 @@ theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
         if (1 / 2 : ℝ) < |walkPos n j S idx| then (1 : ℝ) else 0) ≤
       2 * Real.exp (-(1 / (8 * rtEps n))) := by
   have heps : 0 < rtEps n := rtEps_pos hn
-  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
-  have hmgf : ∀ lam : ℝ,
-      𝔼 S : Fin (rtSteps n) → (BitString n → Bool), Real.exp (lam * walkPos n j S idx) ≤
-        Real.exp (lam ^ 2 * rtEps n / 2) := fun lam => by
-    have hsplit : ∀ S : Fin (rtSteps n) → (BitString n → Bool),
-        Real.exp (lam * walkPos n j S idx) =
-        ∏ r : Fin (rtSteps n), if r.val < j then Real.exp (lam * stepW n (S r) idx) else 1 :=
-      fun S => by simp only [walkPos, mul_sum, Real.exp_sum]; rw [prod_ite, prod_const_one, mul_one]
-    simp_rw [hsplit]
-    rw [expect_prod_pi (g := fun (r : Fin (rtSteps n)) (s : BitString n → Bool) =>
-      if r.val < j then Real.exp (lam * stepW n s idx) else 1)]
-    have hcard : #(univ.filter fun r : Fin (rtSteps n) => r.val < j) = j := by
-      have heq : (univ.filter fun r : Fin (rtSteps n) => r.val < j) =
-          (Finset.range j).attach.map ⟨fun x => ⟨x.val, (mem_range.1 x.property).trans_le hj⟩,
-            fun _ _ h => by ext; exact congrArg Fin.val h⟩ := by
-        ext r; simp only [mem_filter, mem_univ, true_and, mem_map, mem_attach, Subtype.exists,
-          mem_range]
-        exact ⟨fun hr => ⟨r.val, hr, Fin.ext rfl⟩, fun ⟨_, hm, hmr⟩ => hmr ▸ hm⟩
-      rw [heq, card_map, card_attach, card_range]
-    calc (∏ r : Fin (rtSteps n),
-            𝔼 s : BitString n → Bool,
-              if r.val < j then Real.exp (lam * stepW n s idx) else (1 : ℝ))
-        ≤ ∏ r : Fin (rtSteps n),
-            if r.val < j then Real.exp (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))
-            else (1 : ℝ) := by
-          gcongr with r
-          by_cases hr : r.val < j
-          · simp only [hr, ↓reduceIte]; exact expect_exp_stepW_le hn idx lam
-          · simp only [hr, ↓reduceIte, expect_const univ_nonempty, le_rfl]
-      _ = Real.exp ((j : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))) := by
-          rw [prod_ite, prod_const_one, mul_one, prod_const, hcard, ← Real.exp_natCast_mul]
-      _ ≤ Real.exp (lam ^ 2 * rtEps n / 2) := Real.exp_le_exp.2 <| by
-          have hjr : (j : ℝ) ≤ (rtSteps n : ℝ) := by exact_mod_cast hj
-          calc (j : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ)))
-              ≤ (rtSteps n : ℝ) * (lam ^ 2 * rtEps n / (2 * (rtSteps n : ℝ))) :=
-                mul_le_mul_of_nonneg_right hjr (by positivity)
-            _ = lam ^ 2 * rtEps n / 2 := by field_simp
   set lam := (2 * rtEps n)⁻¹
   have hlam : 0 < lam := by positivity
   have hmarkov : ∀ S : Fin (rtSteps n) → (BitString n → Bool),
@@ -555,16 +562,23 @@ theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
     · simp only [hgt, ↓reduceIte]
       rcases lt_abs.1 hgt with hpos | hneg
       · have h1 : (1 : ℝ) ≤ Real.exp (-(lam / 2)) * Real.exp (lam * walkPos n j S idx) := by
-          rw [← Real.exp_add]; exact Real.one_le_exp (by nlinarith)
+          rw [← Real.exp_add]
+          exact Real.one_le_exp (by nlinarith)
         linarith [show 0 ≤ Real.exp (-(lam / 2)) *
           Real.exp ((-lam) * walkPos n j S idx) by positivity]
       · have h1 : (1 : ℝ) ≤ Real.exp (-(lam / 2)) * Real.exp ((-lam) * walkPos n j S idx) := by
-          rw [← Real.exp_add]; exact Real.one_le_exp (by nlinarith)
+          rw [← Real.exp_add]
+          exact Real.one_le_exp (by nlinarith)
         linarith [show 0 ≤ Real.exp (-(lam / 2)) * Real.exp (lam * walkPos n j S idx) by positivity]
-    · simp only [hgt, ↓reduceIte]; positivity
+    · simp only [hgt, ↓reduceIte]
+      positivity
   have hexp_simp : Real.exp (-(lam / 2)) * Real.exp (lam ^ 2 * rtEps n / 2) =
       Real.exp (-(1 / (8 * rtEps n))) := by
-    rw [← Real.exp_add]; congr 1; simp only [lam]; field_simp; ring
+    rw [← Real.exp_add]
+    congr 1
+    simp only [lam]
+    field_simp
+    ring
   calc (𝔼 S : Fin (rtSteps n) → (BitString n → Bool),
           if (1 / 2 : ℝ) < |walkPos n j S idx| then (1 : ℝ) else 0)
       ≤ 𝔼 S, Real.exp (-(lam / 2)) *
@@ -575,8 +589,12 @@ theorem hoeffding_walk_tail {n j : ℕ} (hn : 1 ≤ n) (hj : j ≤ rtSteps n)
         rw [← mul_expect, expect_add_distrib]
     _ ≤ Real.exp (-(lam / 2)) *
           (Real.exp (lam ^ 2 * rtEps n / 2) + Real.exp ((-lam) ^ 2 * rtEps n / 2)) :=
-        mul_le_mul_of_nonneg_left (add_le_add (hmgf lam) (hmgf (-lam))) (by positivity)
-    _ = 2 * Real.exp (-(1 / (8 * rtEps n))) := by rw [neg_sq]; linarith [hexp_simp]
+        mul_le_mul_of_nonneg_left
+          (add_le_add (expect_exp_walkPos_le hn hj idx lam)
+            (expect_exp_walkPos_le hn hj idx (-lam))) (by positivity)
+    _ = 2 * Real.exp (-(1 / (8 * rtEps n))) := by
+        rw [neg_sq]
+        linarith [hexp_simp]
 
 /-! ### Section 3: Single-step moments and unconditional `AC⁰` indistinguishability -/
 
@@ -612,20 +630,28 @@ theorem abs_stepW_le {n : ℕ} (hn : 1 ≤ n) (s : BitString n → Bool) (idx : 
 /-- Every single-step coordinate has mean zero: `𝔼 s, stepW n s idx = 0`. -/
 theorem expect_stepW (n : ℕ) (idx : Fin (2 * 2 ^ n)) :
     𝔼 s : BitString n → Bool, stepW n s idx = 0 := by
+  have hmean : ∀ a : BitString n, 𝔼 s : BitString n → Bool, signVal (s a) = 0 := fun a => by
+    have h : (fun s : BitString n → Bool => signVal (s a)) = fun s => chi ℝ {a} s :=
+      funext fun s => (chi_singleton a s).symm
+    rw [h, expect_chi]
+    simp only [(singleton_nonempty a).ne_empty, ↓reduceIte]
   simp only [stepW]
   cases (idxEquiv n).symm idx with
-  | inl a => simp only [Sum.elim_inl, stepU, ← mul_expect, expect_signVal_apply, mul_zero]
-  | inr b => simp only [Sum.elim_inr, stepV, ← mul_expect, expect_sum_comm, expect_signVal_apply,
-      mul_zero, sum_const_zero]
+  | inl a => simp only [Sum.elim_inl, stepU, ← mul_expect, hmean, mul_zero]
+  | inr b =>
+    simp only [Sum.elim_inr, stepV, ← mul_expect, expect_sum_comm, hmean, mul_zero, sum_const_zero]
+
+private theorem rtStepCov_nonneg {n : ℕ} (hn : 1 ≤ n) :
+    0 ≤ rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n)) := by
+  have := rtEps_pos hn
+  positivity
 
 /-- Cross-block single-step covariance `𝔼 s, stepU n s a * stepV n s b`. -/
 private theorem expect_stepU_mul_stepV {n : ℕ} (hn : 1 ≤ n) (a b : BitString n) :
     𝔼 s : BitString n → Bool, stepU n s a * stepV n s b =
       (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) * signVal (a ⬝ᵥ b) := by
   have heps : 0 < rtEps n := rtEps_pos hn
-  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
   have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hrhs : 0 ≤ rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n)) := by positivity
   simp only [stepU, stepV]
   set c₁ := Real.sqrt (rtEps n / (rtSteps n : ℝ))
   set c₂ := Real.sqrt (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n))
@@ -633,22 +659,69 @@ private theorem expect_stepU_mul_stepV {n : ℕ} (hn : 1 ≤ n) (a b : BitString
     rw [← Real.sqrt_mul (by positivity),
       show rtEps n / (rtSteps n : ℝ) * (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n)) =
         (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) ^ 2 by
-        rw [div_pow, mul_pow, Real.sq_sqrt hN.le]; ring, Real.sqrt_sq hrhs]
+        rw [div_pow, mul_pow, Real.sq_sqrt hN.le]
+        ring,
+      Real.sqrt_sq (rtStepCov_nonneg hn)]
   have hrew : ∀ s : BitString n → Bool,
       c₁ * signVal (s a) * (c₂ * ∑ a', signVal (a' ⬝ᵥ b) * signVal (s a')) =
       (c₁ * c₂) * ∑ a', signVal (a' ⬝ᵥ b) * (signVal (s a) * signVal (s a')) := fun s => by
     calc _ = (c₁ * c₂) * (signVal (s a) * ∑ a', signVal (a' ⬝ᵥ b) * signVal (s a')) := by ring
       _ = (c₁ * c₂) * ∑ a', signVal (a' ⬝ᵥ b) * (signVal (s a) * signVal (s a')) := by
-          rw [mul_sum]; congr 1; exact sum_congr rfl fun _ _ => by ring
-  simp_rw [hrew]; rw [← mul_expect, expect_sum_comm, hprod_c]; congr 1
+          rw [mul_sum]
+          congr 1
+          exact sum_congr rfl fun _ _ => by ring
+  simp_rw [hrew]
+  rw [← mul_expect, expect_sum_comm, hprod_c]
+  congr 1
   have ht' : ∀ a', (𝔼 s : BitString n → Bool,
       signVal (a' ⬝ᵥ b) * (signVal (s a) * signVal (s a'))) =
       if a' = a then signVal (a ⬝ᵥ b) else 0 := fun a' => by
     rw [← mul_expect, expect_signVal_mul_apply]
     by_cases ha : a' = a
-    · subst ha; simp only [↓reduceIte, mul_one]
+    · subst ha
+      simp only [↓reduceIte, mul_one]
     · simp only [ha, Ne.symm ha, ↓reduceIte, mul_zero]
-  simp_rw [ht']; simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+  simp_rw [ht']
+  simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+
+/-- Off-diagonal `V`-block covariance vanishes for `b₁ ≠ b₂`. -/
+private theorem expect_stepV_mul_stepV_of_ne {n : ℕ} {b₁ b₂ : BitString n} (hb : b₁ ≠ b₂) :
+    𝔼 s : BitString n → Bool, stepV n s b₁ * stepV n s b₂ = 0 := by
+  simp only [stepV]
+  set c₂ := Real.sqrt (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n))
+  have hrew : ∀ s : BitString n → Bool,
+      c₂ * (∑ a₁, signVal (a₁ ⬝ᵥ b₁) * signVal (s a₁)) *
+        (c₂ * ∑ a₂, signVal (a₂ ⬝ᵥ b₂) * signVal (s a₂)) =
+      c₂ ^ 2 * ∑ a₁, ∑ a₂,
+        (signVal (a₁ ⬝ᵥ b₁) * signVal (a₂ ⬝ᵥ b₂)) * (signVal (s a₁) * signVal (s a₂)) :=
+    fun s => by
+      rw [show c₂ * (∑ a₁, signVal (a₁ ⬝ᵥ b₁) * signVal (s a₁)) *
+            (c₂ * ∑ a₂, signVal (a₂ ⬝ᵥ b₂) * signVal (s a₂)) =
+          c₂ ^ 2 * ((∑ a₁, signVal (a₁ ⬝ᵥ b₁) * signVal (s a₁)) *
+            ∑ a₂, signVal (a₂ ⬝ᵥ b₂) * signVal (s a₂)) by ring, sum_mul_sum]
+      congr 1
+      exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+  simp_rw [hrew]
+  rw [← mul_expect, expect_sum_comm]
+  have hinner : ∀ a₁ : BitString n, (𝔼 s : BitString n → Bool, ∑ a₂,
+      (signVal (a₁ ⬝ᵥ b₁) * signVal (a₂ ⬝ᵥ b₂)) * (signVal (s a₁) * signVal (s a₂))) =
+      signVal ((b₁ + b₂) ⬝ᵥ a₁) := fun a₁ => by
+    rw [expect_sum_comm]
+    have ht' : ∀ a₂, (𝔼 s : BitString n → Bool,
+        (signVal (a₁ ⬝ᵥ b₁) * signVal (a₂ ⬝ᵥ b₂)) * (signVal (s a₁) * signVal (s a₂))) =
+        if a₂ = a₁ then signVal ((b₁ + b₂) ⬝ᵥ a₁) else 0 := fun a₂ => by
+      rw [← mul_expect, expect_signVal_mul_apply]
+      by_cases ha : a₂ = a₁
+      · subst ha
+        simp only [↓reduceIte, mul_one, add_dotProduct, Bool.add_eq_xor, signVal_xor,
+          dotProduct_comm b₁ a₂, dotProduct_comm b₂ a₂]
+      · simp only [ha, Ne.symm ha, ↓reduceIte, mul_zero]
+    simp_rw [ht']
+    simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+  simp_rw [hinner]
+  rw [sum_signVal_dotProduct]
+  simp only [show b₁ + b₂ ≠ 0 from fun h => hb (bitString_add_eq_zero_iff.1 h), ↓reduceIte,
+    mul_zero]
 
 /-- Off-diagonal covariance bound: for distinct `i₁ ≠ i₂ : Fin (2 * 2 ^ n)`,
 `|𝔼 s, stepW n s i₁ * stepW n s i₂| ≤ rtEps n / (rtSteps n * √(2 ^ n))`. -/
@@ -656,9 +729,7 @@ theorem abs_expect_stepW_mul_le {n : ℕ} (hn : 1 ≤ n) {i₁ i₂ : Fin (2 * 2
     |𝔼 s : BitString n → Bool, stepW n s i₁ * stepW n s i₂| ≤
       rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n)) := by
   have heps : 0 < rtEps n := rtEps_pos hn
-  have ht : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
-  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hrhs : 0 ≤ rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n)) := by positivity
+  have hrhs := rtStepCov_nonneg hn
   simp only [stepW]
   have hne' : (idxEquiv n).symm i₁ ≠ (idxEquiv n).symm i₂ := fun h =>
     hne ((idxEquiv n).symm.injective h)
@@ -673,50 +744,24 @@ theorem abs_expect_stepW_mul_le {n : ℕ} (hn : 1 ≤ n) {i₁ i₂ : Fin (2 * 2
           (rtEps n / (rtSteps n : ℝ)) * (signVal (s a₁) * signVal (s a₂)) := fun s => by
         linear_combination (signVal (s a₁) * signVal (s a₂)) *
           Real.mul_self_sqrt (show 0 ≤ rtEps n / (rtSteps n : ℝ) by positivity)
-      simp_rw [hmul]; rw [← mul_expect, expect_signVal_mul_apply]
-      simp only [ha, ↓reduceIte, mul_zero, abs_zero]; exact hrhs
+      simp_rw [hmul]
+      rw [← mul_expect, expect_signVal_mul_apply]
+      simp only [ha, ↓reduceIte, mul_zero, abs_zero]
+      exact hrhs
     | inr b =>
       simp only [Sum.elim_inl, Sum.elim_inr, expect_stepU_mul_stepV hn, abs_mul, abs_signVal,
         mul_one, abs_of_nonneg hrhs, le_rfl]
   | inr b₁ =>
     cases h2 : (idxEquiv n).symm i₂ with
     | inl a =>
-      simp only [Sum.elim_inr, Sum.elim_inl]; simp_rw [mul_comm (stepV n _ b₁)]
+      simp only [Sum.elim_inr, Sum.elim_inl]
+      simp_rw [mul_comm (stepV n _ b₁)]
       simp only [expect_stepU_mul_stepV hn, abs_mul, abs_signVal, mul_one, abs_of_nonneg hrhs,
         le_rfl]
     | inr b₂ =>
       have hb : b₁ ≠ b₂ := fun h => hne' (by rw [h1, h2, h])
-      simp only [Sum.elim_inr, stepV]
-      set c₂ := Real.sqrt (rtEps n / ((rtSteps n : ℝ) * (2 : ℝ) ^ n))
-      have hrew : ∀ s : BitString n → Bool,
-          c₂ * (∑ a₁, signVal (a₁ ⬝ᵥ b₁) * signVal (s a₁)) *
-            (c₂ * ∑ a₂, signVal (a₂ ⬝ᵥ b₂) * signVal (s a₂)) =
-          c₂ ^ 2 * ∑ a₁, ∑ a₂,
-            (signVal (a₁ ⬝ᵥ b₁) * signVal (a₂ ⬝ᵥ b₂)) * (signVal (s a₁) * signVal (s a₂)) :=
-        fun s => by
-          rw [show c₂ * (∑ a₁, signVal (a₁ ⬝ᵥ b₁) * signVal (s a₁)) *
-                (c₂ * ∑ a₂, signVal (a₂ ⬝ᵥ b₂) * signVal (s a₂)) =
-              c₂ ^ 2 * ((∑ a₁, signVal (a₁ ⬝ᵥ b₁) * signVal (s a₁)) *
-                ∑ a₂, signVal (a₂ ⬝ᵥ b₂) * signVal (s a₂)) by ring, sum_mul_sum]
-          congr 1; exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
-      simp_rw [hrew]; rw [← mul_expect, expect_sum_comm]
-      have hinner : ∀ a₁ : BitString n, (𝔼 s : BitString n → Bool, ∑ a₂,
-          (signVal (a₁ ⬝ᵥ b₁) * signVal (a₂ ⬝ᵥ b₂)) * (signVal (s a₁) * signVal (s a₂))) =
-          signVal ((b₁ + b₂) ⬝ᵥ a₁) := fun a₁ => by
-        rw [expect_sum_comm]
-        have ht' : ∀ a₂, (𝔼 s : BitString n → Bool,
-            (signVal (a₁ ⬝ᵥ b₁) * signVal (a₂ ⬝ᵥ b₂)) * (signVal (s a₁) * signVal (s a₂))) =
-            if a₂ = a₁ then signVal ((b₁ + b₂) ⬝ᵥ a₁) else 0 := fun a₂ => by
-          rw [← mul_expect, expect_signVal_mul_apply]
-          by_cases ha : a₂ = a₁
-          · subst ha
-            simp only [↓reduceIte, mul_one, add_dotProduct, Bool.add_eq_xor, signVal_xor,
-              dotProduct_comm b₁ a₂, dotProduct_comm b₂ a₂]
-          · simp only [ha, Ne.symm ha, ↓reduceIte, mul_zero]
-        simp_rw [ht']; simp only [sum_ite_eq', mem_univ, ↓reduceIte]
-      simp_rw [hinner]; rw [sum_signVal_dotProduct]
-      simp only [show b₁ + b₂ ≠ 0 from fun h => hb (bitString_add_eq_zero_iff.1 h), ↓reduceIte,
-        mul_zero, abs_zero]; exact hrhs
+      simp only [Sum.elim_inr, expect_stepV_mul_stepV_of_ne hb, abs_zero]
+      exact hrhs
 
 /-- Stopped walk: freezes once any coordinate leaves `[-1/2, 1/2]`. -/
 private noncomputable def stoppedWalk (n : ℕ) :
@@ -780,22 +825,6 @@ private theorem abs_stoppedWalk_le_one {n : ℕ} (hn : 1 ≤ n) :
         hbox i, hstep_le (S ⟨j, hj⟩) i]
     all_goals exact ih S i
 
-/-- Peeling off a single coordinate `j` in a uniform expectation over `Fin t → α`. -/
-private theorem expect_update_self {α : Type*} [Fintype α] [Nonempty α]
-    {t : ℕ} (j : Fin t) (F : (Fin t → α) → ℝ) :
-    𝔼 S : Fin t → α, 𝔼 a : α, F (Function.update S j a) = 𝔼 S : Fin t → α, F S := by
-  let e : (Fin t → α) ≃ α × ({i : Fin t // i ≠ j} → α) := Equiv.piSplitAt j (fun _ => α)
-  have hupd : ∀ (b a : α) (rest : {i : Fin t // i ≠ j} → α),
-      Function.update (e.symm (b, rest)) j a = e.symm (a, rest) := fun b a rest => by
-    apply e.injective; rw [e.apply_symm_apply]; ext
-    · simp only [e, Equiv.piSplitAt_apply, Function.update_self]
-    · rename_i k; simp only [e, Equiv.piSplitAt_apply, Function.update_of_ne k.property]
-      exact congrFun (congrArg Prod.snd (e.apply_symm_apply (b, rest))) k
-  rw [← Fintype.expect_equiv e.symm _ _ (fun _ => rfl), expect_prod_type]
-  simp_rw [hupd]
-  rw [expect_const univ_nonempty, expect_comm, ← expect_prod_type (fun p => F (e.symm p))]
-  exact Fintype.expect_equiv e.symm _ _ (fun _ => rfl)
-
 /-- Cubic-and-higher tail bound for a single step `w` with `|w i| ≤ δ` inside `[-1/2, 1/2]^M`. -/
 private theorem sum_ge_three_shiftedCoeff_le {M : ℕ} {f : BitString M → ℝ}
     (hf : ∀ x, |f x| ≤ 1) {z w : Fin M → ℝ} (hz : ∀ i, |z i| ≤ 1 / 2)
@@ -847,6 +876,217 @@ private theorem sum_ge_three_shiftedCoeff_le {M : ℕ} {f : BitString M → ℝ}
     · rw [Ico_eq_empty_of_le (by omega), sum_empty, mul_zero]; exact pow_nonneg hr0 3
   nlinarith
 
+/-- Split a sum over all subsets of `Fin M` into cardinality `0`, `1`, `2`, and `≥ 3`. -/
+private theorem sum_card_split_three {M : ℕ} (φ : Finset (Fin M) → ℝ) :
+    ∑ T : Finset (Fin M), φ T =
+      φ ∅ + (∑ T with #T = 1, φ T) + (∑ T with #T = 2, φ T) + (∑ T with 3 ≤ #T, φ T) := by
+  have h1 := sum_filter_add_sum_filter_not (univ : Finset (Finset (Fin M)))
+    (fun T => #T = 0) φ
+  have h2 := sum_filter_add_sum_filter_not (univ.filter fun T : Finset (Fin M) => ¬ #T = 0)
+    (fun T => #T = 1) φ
+  have h3 := sum_filter_add_sum_filter_not ((univ.filter fun T : Finset (Fin M) =>
+    ¬ #T = 0).filter fun T => ¬ #T = 1) (fun T => #T = 2) φ
+  rw [show (univ.filter fun T : Finset (Fin M) => #T = 0) = {∅} by
+    ext T
+    simp only [mem_filter, mem_univ, true_and, mem_singleton, card_eq_zero], sum_singleton] at h1
+  have hf : ∀ (P : Finset (Fin M) → Prop) [DecidablePred P] (Q : Finset (Fin M) → Prop)
+      [DecidablePred Q], (∀ T, P T ↔ Q T) → univ.filter P = univ.filter Q :=
+    fun _ _ _ _ h => by
+      ext T
+      simp only [mem_filter, mem_univ, true_and, h]
+  simp only [filter_filter] at h2 h3
+  rw [hf (fun T => (¬ #T = 0 ∧ ¬ #T = 1) ∧ #T = 2) (fun T => #T = 2) (fun T => by omega),
+    hf (fun T => (¬ #T = 0 ∧ ¬ #T = 1) ∧ ¬ #T = 2) (fun T => 3 ≤ #T) (fun T => by omega)] at h3
+  rw [hf (fun T => ¬ #T = 0 ∧ #T = 1) (fun T => #T = 1) (fun T => by omega)] at h2
+  linarith
+
+/-- Truncation vs stopped-walk coupling bound for any bounded `g : BitString (2 * 2 ^ n) → ℝ`. -/
+private theorem discreteRT_trunc_sub_stopped_le {n : ℕ} (hn : 1 ≤ n)
+    {g : BitString (2 * 2 ^ n) → ℝ} (hg_le : ∀ x, |g x| ≤ 1) :
+    |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
+      (multilinearExt g (truncVec (finalPos n traj)) -
+        multilinearExt g (stoppedWalk n (rtSteps n) traj))| ≤
+      8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
+  let M := 2 * 2 ^ n
+  have hpt : ∀ traj : Fin (rtSteps n) → (BitString n → Bool),
+      |multilinearExt g (truncVec (finalPos n traj)) -
+        multilinearExt g (stoppedWalk n (rtSteps n) traj)| ≤
+        2 * ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
+          if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 := fun traj => by
+    by_cases hall : ∀ r ≤ rtSteps n, ∀ i : Fin M, |walkPos n r traj i| ≤ 1 / 2
+    · rw [stoppedWalk_eq_walkPos_of_inBox traj le_rfl hall,
+        show truncVec (finalPos n traj) = walkPos n (rtSteps n) traj from
+          funext fun i => trunc1_eq_of_abs_le_one ((hall _ le_rfl i).trans (by norm_num)),
+        sub_self, abs_zero]
+      exact mul_nonneg (by norm_num) (sum_nonneg fun _ _ => sum_nonneg fun _ _ => by
+        split_ifs <;> norm_num)
+    · push Not at hall
+      obtain ⟨r₀, hr₀, i₀, hi₀⟩ := hall
+      have h1 : |multilinearExt g (truncVec (finalPos n traj))| ≤ 1 :=
+        abs_multilinearExt_le_one hg_le (fun i => abs_trunc1_le_one (finalPos n traj i))
+      have h2 : |multilinearExt g (stoppedWalk n (rtSteps n) traj)| ≤ 1 :=
+        abs_multilinearExt_le_one hg_le (abs_stoppedWalk_le_one hn (rtSteps n) traj)
+      have hge_in : (1 : ℝ) ≤ ∑ i : Fin M,
+          if (1 / 2 : ℝ) < |walkPos n r₀ traj i| then (1 : ℝ) else 0 := by
+        simpa only [hi₀, ↓reduceIte] using single_le_sum
+          (f := fun i : Fin M => if (1 / 2 : ℝ) < |walkPos n r₀ traj i| then (1 : ℝ) else 0)
+          (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
+      have hge : (1 : ℝ) ≤ ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
+          if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 :=
+        hge_in.trans (single_le_sum
+          (f := fun r => ∑ i : Fin M, if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0)
+          (fun _ _ => sum_nonneg fun _ _ => by split_ifs <;> norm_num)
+          (mem_range.2 (Nat.lt_succ_of_le hr₀)))
+      linarith [abs_sub (multilinearExt g (truncVec (finalPos n traj)))
+        (multilinearExt g (stoppedWalk n (rtSteps n) traj))]
+  calc _ ≤ 𝔼 traj, |multilinearExt g (truncVec (finalPos n traj)) -
+          multilinearExt g (stoppedWalk n (rtSteps n) traj)| := abs_expect_le _ _
+    _ ≤ 𝔼 traj, 2 * ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
+          if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 :=
+        expect_le_expect fun traj _ => hpt traj
+    _ = 2 * ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
+          𝔼 traj, (if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0) := by
+        rw [← mul_expect, expect_sum_comm]
+        congr 1
+        exact sum_congr rfl fun r _ => expect_sum_comm _ _ _
+    _ ≤ 2 * ∑ _r ∈ range (rtSteps n + 1), ∑ _i : Fin M, 2 * Real.exp (-(1 / (8 * rtEps n))) :=
+        mul_le_mul_of_nonneg_left (sum_le_sum fun r hr => sum_le_sum fun i _ =>
+          hoeffding_walk_tail hn (Nat.lt_succ_iff.1 (mem_range.1 hr)) i) (by norm_num)
+    _ = 8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
+        rw [exp_neg_inv_eight_rtEps hn]
+        simp only [sum_const, card_univ, Fintype.card_fin, card_range, nsmul_eq_mul, M,
+          Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+        ring
+
+/-- Single-step expected cubic-and-higher Taylor tail bound for `stepW n` inside `[-1/2, 1/2]^M`. -/
+private theorem expect_stepW_cubic_tail_le {n : ℕ} (hn : 1 ≤ n)
+    {g : BitString (2 * 2 ^ n) → ℝ} (hg_le : ∀ x, |g x| ≤ 1)
+    {z : Fin (2 * 2 ^ n) → ℝ} (hbox : ∀ i, |z i| ≤ 1 / 2) :
+    |𝔼 a : BitString n → Bool,
+      ∑ T : Finset (Fin (2 * 2 ^ n)) with 3 ≤ #T,
+        shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| ≤
+      128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) := by
+  let M := 2 * 2 ^ n
+  set δ := Real.sqrt (rtEps n * (2 : ℝ) ^ n / (rtSteps n : ℝ))
+  have hN2 : (2 : ℝ) ≤ (2 : ℝ) ^ n := by
+    simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hn
+  have ht_eq : (rtSteps n : ℝ) = ((2 : ℝ) ^ n) ^ 11 := by
+    simp only [rtSteps, Nat.cast_pow, Nat.cast_ofNat]
+  have hδ_le : δ ≤ 1 / ((2 : ℝ) ^ n) ^ 5 := by
+    have heps_le1 : rtEps n ≤ 1 := by linarith [rtEps_lt_one_div_56 hn]
+    have hsq : rtEps n * (2 : ℝ) ^ n / (rtSteps n : ℝ) ≤ (1 / ((2 : ℝ) ^ n) ^ 5) ^ 2 := by
+      rw [ht_eq, div_pow, one_pow, div_le_div_iff₀ (by positivity) (by positivity)]
+      nlinarith [show (0 : ℝ) ≤ ((2 : ℝ) ^ n) ^ 11 by positivity]
+    exact (Real.sqrt_le_sqrt hsq).trans_eq (Real.sqrt_sq (by positivity))
+  have h2Mδ : 2 * (M : ℝ) * δ ≤ 4 / ((2 : ℝ) ^ n) ^ 4 := by
+    rw [show (M : ℝ) = 2 * (2 : ℝ) ^ n by
+      simp only [M, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]]
+    refine (mul_le_mul_of_nonneg_left hδ_le (by positivity)).trans_eq ?_
+    field_simp
+    ring
+  have hsmall : 2 * (M : ℝ) * δ ≤ 1 / 2 :=
+    h2Mδ.trans ((div_le_div_of_nonneg_left (by norm_num) (by norm_num)
+      ((show (16 : ℝ) = 2 ^ 4 by norm_num).trans_le
+        (pow_le_pow_left₀ (by norm_num) hN2 4))).trans (by norm_num))
+  calc _ ≤ 𝔼 a : BitString n → Bool,
+          |∑ T : Finset (Fin M) with 3 ≤ #T, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| :=
+        abs_expect_le _ _
+    _ ≤ 𝔼 _a : BitString n → Bool, 2 * (2 * (M : ℝ) * δ) ^ 3 := expect_le_expect fun a _ =>
+        sum_ge_three_shiftedCoeff_le hg_le hbox (Real.sqrt_nonneg _)
+          (abs_stepW_le hn a) hsmall
+    _ = 2 * (2 * (M : ℝ) * δ) ^ 3 := expect_const univ_nonempty _
+    _ ≤ 2 * (4 / ((2 : ℝ) ^ n) ^ 4) ^ 3 := by gcongr
+    _ = 128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) := by
+        rw [ht_eq]
+        field_simp
+        ring
+
+/-- Single hybrid-step bound for `stoppedWalk` against an unbounded fan-in circuit `C`. -/
+private theorem stoppedWalk_step_ac0_le {n d S s : ℕ} (hn : 1 ≤ n)
+    (C : Circuit Unbounded.signature (2 * 2 ^ n) 1)
+    (hd : C.depth ≤ d) (hS : C.size ≤ S) (hs : 2 ≤ s)
+    (hℓ2 : 2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)) (j : Fin (rtSteps n)) :
+    let f : BooleanFunction (2 * 2 ^ n) := fun x => C.eval Unbounded.interpretation x 0
+    let g : BitString (2 * 2 ^ n) → ℝ := fun x => signVal (f x)
+    |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
+      (multilinearExt g (stoppedWalk n (j.val + 1) traj) -
+        multilinearExt g (stoppedWalk n j.val traj))| ≤
+      (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
+        Unbounded.ac0L1TwoBound (2 * 2 ^ n) (d + 1) (S + 2) s +
+        128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) := by
+  intro f g
+  let M := 2 * 2 ^ n
+  have hC : C.Computes Unbounded.interpretation (single f) := fun x => funext fun k => by
+    rw [Subsingleton.elim k 0]
+    rfl
+  have hg_le : ∀ x, |g x| ≤ 1 := fun x => (abs_signVal (f x)).le
+  rw [← Fintype.expect_expect_update _ j]
+  refine (abs_expect_le _ _).trans (expect_le univ_nonempty fun traj _ => ?_)
+  set z := stoppedWalk n j.val traj
+  have hign : ∀ a, stoppedWalk n j.val (Function.update traj j a) = z := fun a =>
+    stoppedWalk_eq_of_eq_lt fun r hr =>
+      Function.update_of_ne (fun h => by subst h; exact lt_irrefl _ hr) a traj
+  have hnext : ∀ a, stoppedWalk n (j.val + 1) (Function.update traj j a) =
+      if ∀ i, |z i| ≤ 1 / 2 then z + stepW n a else z := fun a => by
+    simp only [stoppedWalk, j.isLt, ↓reduceDIte, hign a]
+    split_ifs
+    · rw [show (⟨j.val, j.isLt⟩ : Fin (rtSteps n)) = j from Fin.eta j j.isLt, Function.update_self]
+    · rfl
+  by_cases hbox : ∀ i, |z i| ≤ 1 / 2
+  · have hinc : ∀ a, multilinearExt g (stoppedWalk n (j.val + 1) (Function.update traj j a)) -
+        multilinearExt g (stoppedWalk n j.val (Function.update traj j a)) =
+      (∑ T : Finset (Fin M) with #T = 1, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) +
+      (∑ T : Finset (Fin M) with #T = 2, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) +
+      (∑ T : Finset (Fin M) with 3 ≤ #T, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) := fun a => by
+      rw [hnext a, hign a, ite_eq_left_iff.2 (fun h => absurd hbox h), multilinearExt_add,
+        sum_card_split_three]
+      rw [prod_empty, mul_one, shiftedCoeff_empty]
+      ring
+    simp_rw [hinc]
+    rw [expect_add_distrib, expect_add_distrib]
+    have hdeg1 : (𝔼 a : BitString n → Bool,
+        ∑ T : Finset (Fin M) with #T = 1, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) = 0 := by
+      rw [expect_sum_comm]
+      exact sum_eq_zero fun T hT => by
+        obtain ⟨i, rfl⟩ := card_eq_one.1 (mem_filter.1 hT).2
+        simp only [prod_singleton, ← mul_expect, expect_stepW, mul_zero]
+    have hdeg2 : |𝔼 a : BitString n → Bool,
+        ∑ T : Finset (Fin M) with #T = 2, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| ≤
+        (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
+          Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s := by
+      rw [expect_sum_comm]
+      calc _ ≤ ∑ T : Finset (Fin M) with #T = 2,
+              |𝔼 a : BitString n → Bool, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| :=
+            abs_sum_le_sum_abs _ _
+        _ ≤ ∑ T : Finset (Fin M) with #T = 2,
+              (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) * |shiftedCoeff g z T| :=
+            sum_le_sum fun T hT => by
+              obtain ⟨i₁, i₂, hne, rfl⟩ := card_eq_two.1 (mem_filter.1 hT).2
+              rw [← mul_expect, abs_mul, mul_comm |shiftedCoeff g z {i₁, i₂}|]
+              simp_rw [prod_pair hne]
+              exact mul_le_mul_of_nonneg_right (abs_expect_stepW_mul_le hn hne) (abs_nonneg _)
+        _ = (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
+              ∑ T : Finset (Fin M) with #T = 2, |shiftedCoeff g z T| := (mul_sum _ _ _).symm
+        _ ≤ (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
+              (4 * Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s) := mul_le_mul_of_nonneg_left
+              (Unbounded.sum_abs_shiftedCoeff_two_le_of_computes hC hd hS hs hℓ2 hbox)
+              (rtStepCov_nonneg hn)
+        _ = (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
+              Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s := by ring
+    rw [hdeg1, zero_add]
+    exact (abs_add_le _ _).trans (add_le_add hdeg2 (expect_stepW_cubic_tail_le hn hg_le hbox))
+  · have hzero : ∀ a, multilinearExt g (stoppedWalk n (j.val + 1) (Function.update traj j a)) -
+        multilinearExt g (stoppedWalk n j.val (Function.update traj j a)) = 0 := fun a => by
+      rw [hnext a, hign a]
+      simp only [hbox, ↓reduceIte, sub_self]
+    simp_rw [hzero]
+    rw [expect_const univ_nonempty, abs_zero]
+    have hbn : 0 ≤ Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s := by
+      rw [Unbounded.ac0L1TwoBound]
+      positivity
+    have := rtEps_pos hn
+    positivity
+
 /-- Explicit `AC⁰` indistinguishability upper bound for `discreteRT n` vs uniform on `2 * 2 ^ n`
 bits at depth `d`, size `S`, and switching parameter `s`. -/
 @[expose] noncomputable def rtAC0Bound (n d S s : ℕ) : ℝ :=
@@ -855,11 +1095,12 @@ bits at depth `d`, size `S`, and switching parameter `s`. -/
     128 / (2 : ℝ) ^ n +
     8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14
 
-/-- **Unconditional `AC⁰` indistinguishability theorem for the discrete Raz–Tal distribution**:
-for every `n ≥ 1`, every unbounded fan-in circuit `C : Circuit Unbounded.signature (2 * 2 ^ n) 1`
-of depth `≤ d` and size `≤ S`, and every switching parameter `s ≥ 2` with
-`2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)`, the acceptance probability difference between
-`discreteRT n` and the uniform distribution is at most `rtAC0Bound n d S s / 2`. -/
+/-- **Unconditional `AC⁰` indistinguishability theorem for the discrete Raz–Tal distribution**
+(step after [RazTal2022]): for every `n ≥ 1`, every unbounded fan-in circuit
+`C : Circuit Unbounded.signature (2 * 2 ^ n) 1` of depth `≤ d` and size `≤ S`, and every switching
+parameter `s ≥ 2` with `2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)`, the acceptance probability
+difference between `discreteRT n` and the uniform distribution is at most
+`rtAC0Bound n d S s / 2`. -/
 theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
     (C : Circuit Unbounded.signature (2 * 2 ^ n) 1)
     (hd : C.depth ≤ d) (hS : C.size ≤ S) (hs : 2 ≤ s)
@@ -871,8 +1112,6 @@ theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
   let M := 2 * 2 ^ n
   let f : BooleanFunction M := fun x => C.eval Unbounded.interpretation x 0
   let g : BitString M → ℝ := fun x => signVal (f x)
-  have hC : C.Computes Unbounded.interpretation (single f) := fun x => funext fun j => by
-    rw [Subsingleton.elim j 0]; rfl
   have hg_le : ∀ x, |g x| ≤ 1 := fun x => (abs_signVal (f x)).le
   have hbit_diff :
       (∑ x : BitString M, discreteRTProb n x * bitVal ℝ (f x)) -
@@ -883,12 +1122,17 @@ theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
     have h1 : ∑ x : BitString M, discreteRTProb n x * bitVal ℝ (f x) =
         (1 - ∑ x : BitString M, discreteRTProb n x * g x) / 2 := by
       have ht : ∀ x : BitString M, discreteRTProb n x * bitVal ℝ (f x) =
-          (discreteRTProb n x - discreteRTProb n x * g x) / 2 := fun x => by rw [hbv (f x)]; ring
-      simp_rw [ht]; rw [← sum_div, sum_sub_distrib, sum_discreteRTProb]
+          (discreteRTProb n x - discreteRTProb n x * g x) / 2 := fun x => by
+        rw [hbv (f x)]
+        ring
+      simp_rw [ht]
+      rw [← sum_div, sum_sub_distrib, sum_discreteRTProb]
     have h2 : 𝔼 x : BitString M, bitVal ℝ (f x) = (1 - 𝔼 x : BitString M, g x) / 2 := by
       have ht : ∀ x : BitString M, bitVal ℝ (f x) = (1 - g x) / 2 := fun x => hbv (f x)
-      simp_rw [ht]; rw [← expect_div, expect_sub_distrib, expect_const univ_nonempty]
-    rw [h1, h2]; ring
+      simp_rw [ht]
+      rw [← expect_div, expect_sub_distrib, expect_const univ_nonempty]
+    rw [h1, h2]
+    ring
   change |(∑ x : BitString M, discreteRTProb n x * bitVal ℝ (f x)) -
     (𝔼 x : BitString M, bitVal ℝ (f x))| ≤ rtAC0Bound n d S s / 2
   rw [hbit_diff, abs_div, abs_neg, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
@@ -902,58 +1146,10 @@ theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
         (𝔼 traj, (multilinearExt g (truncVec (finalPos n traj)) -
             multilinearExt g (stoppedWalk n (rtSteps n) traj))) +
           ((𝔼 traj, multilinearExt g (stoppedWalk n (rtSteps n) traj)) - multilinearExt g 0) by
-      rw [expect_sub_distrib]; ring]
+      rw [expect_sub_distrib]
+      ring]
     exact abs_add_le _ _
-  have hpartA : |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
-      (multilinearExt g (truncVec (finalPos n traj)) -
-        multilinearExt g (stoppedWalk n (rtSteps n) traj))| ≤
-      8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
-    have hpt : ∀ traj : Fin (rtSteps n) → (BitString n → Bool),
-        |multilinearExt g (truncVec (finalPos n traj)) -
-          multilinearExt g (stoppedWalk n (rtSteps n) traj)| ≤
-          2 * ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
-            if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 := fun traj => by
-      by_cases hall : ∀ r ≤ rtSteps n, ∀ i : Fin M, |walkPos n r traj i| ≤ 1 / 2
-      · rw [stoppedWalk_eq_walkPos_of_inBox traj le_rfl hall,
-          show truncVec (finalPos n traj) = walkPos n (rtSteps n) traj from
-            funext fun i => trunc1_eq_of_abs_le_one ((hall _ le_rfl i).trans (by norm_num)),
-          sub_self, abs_zero]
-        exact mul_nonneg (by norm_num) (sum_nonneg fun _ _ => sum_nonneg fun _ _ => by
-          split_ifs <;> norm_num)
-      · push Not at hall; obtain ⟨r₀, hr₀, i₀, hi₀⟩ := hall
-        have h1 : |multilinearExt g (truncVec (finalPos n traj))| ≤ 1 :=
-          abs_multilinearExt_le_one hg_le (fun i => abs_trunc1_le_one (finalPos n traj i))
-        have h2 : |multilinearExt g (stoppedWalk n (rtSteps n) traj)| ≤ 1 :=
-          abs_multilinearExt_le_one hg_le (abs_stoppedWalk_le_one hn (rtSteps n) traj)
-        have hge_in : (1 : ℝ) ≤ ∑ i : Fin M,
-            if (1 / 2 : ℝ) < |walkPos n r₀ traj i| then (1 : ℝ) else 0 := by
-          simpa only [hi₀, ↓reduceIte] using single_le_sum
-            (f := fun i : Fin M => if (1 / 2 : ℝ) < |walkPos n r₀ traj i| then (1 : ℝ) else 0)
-            (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
-        have hge : (1 : ℝ) ≤ ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
-            if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 :=
-          hge_in.trans (single_le_sum
-            (f := fun r => ∑ i : Fin M, if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0)
-            (fun _ _ => sum_nonneg fun _ _ => by split_ifs <;> norm_num)
-            (mem_range.2 (Nat.lt_succ_of_le hr₀)))
-        linarith [abs_sub (multilinearExt g (truncVec (finalPos n traj)))
-          (multilinearExt g (stoppedWalk n (rtSteps n) traj))]
-    calc _ ≤ 𝔼 traj, |multilinearExt g (truncVec (finalPos n traj)) -
-            multilinearExt g (stoppedWalk n (rtSteps n) traj)| := abs_expect_le _ _
-      _ ≤ 𝔼 traj, 2 * ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
-            if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0 :=
-          expect_le_expect fun traj _ => hpt traj
-      _ = 2 * ∑ r ∈ range (rtSteps n + 1), ∑ i : Fin M,
-            𝔼 traj, (if (1 / 2 : ℝ) < |walkPos n r traj i| then (1 : ℝ) else 0) := by
-          rw [← mul_expect, expect_sum_comm]
-          congr 1; exact sum_congr rfl fun r _ => expect_sum_comm _ _ _
-      _ ≤ 2 * ∑ _r ∈ range (rtSteps n + 1), ∑ _i : Fin M, 2 * Real.exp (-(1 / (8 * rtEps n))) :=
-          mul_le_mul_of_nonneg_left (sum_le_sum fun r hr => sum_le_sum fun i _ =>
-            hoeffding_walk_tail hn (Nat.lt_succ_iff.1 (mem_range.1 hr)) i) (by norm_num)
-      _ = 8 * ((rtSteps n : ℝ) + 1) * (2 : ℝ) ^ n / ((2 : ℝ) ^ n) ^ 14 := by
-          rw [exp_neg_inv_eight_rtEps hn]
-          simp only [sum_const, card_univ, Fintype.card_fin, card_range, nsmul_eq_mul, M,
-            Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]; ring
+  have hpartA := discreteRT_trunc_sub_stopped_le hn hg_le
   have hpartB : |(𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
       multilinearExt g (stoppedWalk n (rtSteps n) traj)) - multilinearExt g 0| ≤
       (4 * rtEps n / Real.sqrt ((2 : ℝ) ^ n)) *
@@ -969,143 +1165,26 @@ theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
       refine expect_congr rfl fun traj _ => ?_
       rw [Fin.sum_univ_eq_sum_range (fun j =>
         multilinearExt g (stoppedWalk n (j + 1) traj) - multilinearExt g (stoppedWalk n j traj)),
-        sum_range_sub (fun j => multilinearExt g (stoppedWalk n j traj))]; rfl
+        sum_range_sub (fun j => multilinearExt g (stoppedWalk n j traj))]
+      rfl
     rw [hdiff_eq]
-    have hstep_bound : ∀ j : Fin (rtSteps n),
-        |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
-          (multilinearExt g (stoppedWalk n (j.val + 1) traj) -
-            multilinearExt g (stoppedWalk n j.val traj))| ≤
-        (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
-          Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s +
-          128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) := fun j => by
-      rw [← expect_update_self j]
-      refine (abs_expect_le _ _).trans (expect_le univ_nonempty fun traj _ => ?_)
-      set z := stoppedWalk n j.val traj
-      have hign : ∀ a, stoppedWalk n j.val (Function.update traj j a) = z := fun a =>
-        stoppedWalk_eq_of_eq_lt fun r hr =>
-          Function.update_of_ne (fun h => by subst h; exact lt_irrefl _ hr) a traj
-      have hnext : ∀ a, stoppedWalk n (j.val + 1) (Function.update traj j a) =
-          if ∀ i, |z i| ≤ 1 / 2 then z + stepW n a else z := fun a => by
-        simp only [stoppedWalk, j.isLt, ↓reduceDIte, hign a]
-        split_ifs
-        · rw [show (⟨j.val, j.isLt⟩ : Fin (rtSteps n)) = j from Fin.eta j j.isLt,
-            Function.update_self]
-        · rfl
-      by_cases hbox : ∀ i, |z i| ≤ 1 / 2
-      · have hinc : ∀ a, multilinearExt g (stoppedWalk n (j.val + 1) (Function.update traj j a)) -
-            multilinearExt g (stoppedWalk n j.val (Function.update traj j a)) =
-          (∑ T : Finset (Fin M) with #T = 1, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) +
-          (∑ T : Finset (Fin M) with #T = 2, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) +
-          (∑ T : Finset (Fin M) with 3 ≤ #T, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) :=
-        fun a => by
-          rw [hnext a, hign a, ite_eq_left_iff.2 (fun h => absurd hbox h), multilinearExt_add]
-          have h0 : shiftedCoeff g z ∅ * ∏ i ∈ (∅ : Finset (Fin M)), stepW n a i =
-              multilinearExt g z := by rw [prod_empty, mul_one, shiftedCoeff_empty]
-          have hpart : ∀ φ : Finset (Fin M) → ℝ, ∑ T : Finset (Fin M), φ T =
-              φ ∅ + (∑ T with #T = 1, φ T) + (∑ T with #T = 2, φ T) +
-                (∑ T with 3 ≤ #T, φ T) := fun φ => by
-            have h1 := sum_filter_add_sum_filter_not (univ : Finset (Finset (Fin M)))
-              (fun T => #T = 0) φ
-            have h2 := sum_filter_add_sum_filter_not (univ.filter fun T : Finset (Fin M) =>
-              ¬ #T = 0) (fun T => #T = 1) φ
-            have h3 := sum_filter_add_sum_filter_not ((univ.filter fun T : Finset (Fin M) =>
-              ¬ #T = 0).filter fun T => ¬ #T = 1) (fun T => #T = 2) φ
-            rw [show (univ.filter fun T : Finset (Fin M) => #T = 0) = {∅} by
-              ext T; simp only [mem_filter, mem_univ, true_and, mem_singleton, card_eq_zero],
-              sum_singleton] at h1
-            have hf : ∀ (P : Finset (Fin M) → Prop) [DecidablePred P] (Q : Finset (Fin M) → Prop)
-                [DecidablePred Q], (∀ T, P T ↔ Q T) → univ.filter P = univ.filter Q :=
-              fun _ _ _ _ h => by ext T; simp only [mem_filter, mem_univ, true_and, h]
-            simp only [filter_filter] at h2 h3
-            rw [hf (fun T => (¬ #T = 0 ∧ ¬ #T = 1) ∧ #T = 2) (fun T => #T = 2) (fun T => by omega),
-              hf (fun T => (¬ #T = 0 ∧ ¬ #T = 1) ∧ ¬ #T = 2) (fun T => 3 ≤ #T)
-                (fun T => by omega)] at h3
-            rw [hf (fun T => ¬ #T = 0 ∧ #T = 1) (fun T => #T = 1) (fun T => by omega)] at h2
-            linarith
-          rw [hpart, h0]; ring
-        simp_rw [hinc]; rw [expect_add_distrib, expect_add_distrib]
-        have hdeg1 : (𝔼 a : BitString n → Bool,
-            ∑ T : Finset (Fin M) with #T = 1, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i) = 0 := by
-          rw [expect_sum_comm]
-          exact sum_eq_zero fun T hT => by
-            obtain ⟨i, rfl⟩ := card_eq_one.1 (mem_filter.1 hT).2
-            simp only [prod_singleton, ← mul_expect, expect_stepW, mul_zero]
-        have hdeg2 : |𝔼 a : BitString n → Bool,
-            ∑ T : Finset (Fin M) with #T = 2, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| ≤
-            (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
-              Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s := by
-          rw [expect_sum_comm]
-          have heps0 : 0 ≤ rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n)) := by
-            have := rtEps_pos hn; positivity
-          calc _ ≤ ∑ T : Finset (Fin M) with #T = 2,
-                  |𝔼 a : BitString n → Bool, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| :=
-                abs_sum_le_sum_abs _ _
-            _ ≤ ∑ T : Finset (Fin M) with #T = 2,
-                  (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) * |shiftedCoeff g z T| :=
-                sum_le_sum fun T hT => by
-                  obtain ⟨i₁, i₂, hne, rfl⟩ := card_eq_two.1 (mem_filter.1 hT).2
-                  rw [← mul_expect, abs_mul, mul_comm |shiftedCoeff g z {i₁, i₂}|]
-                  simp_rw [prod_pair hne]
-                  exact mul_le_mul_of_nonneg_right (abs_expect_stepW_mul_le hn hne) (abs_nonneg _)
-            _ = (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
-                  ∑ T : Finset (Fin M) with #T = 2, |shiftedCoeff g z T| := (mul_sum _ _ _).symm
-            _ ≤ (rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
-                  (4 * Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s) := mul_le_mul_of_nonneg_left
-                  (Unbounded.sum_abs_shiftedCoeff_two_le_of_computes hC hd hS hs hℓ2 hbox) heps0
-            _ = (4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
-                  Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s := by ring
-        have hdeg3 : |𝔼 a : BitString n → Bool,
-            ∑ T : Finset (Fin M) with 3 ≤ #T, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| ≤
-            128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) := by
-          set δ := Real.sqrt (rtEps n * (2 : ℝ) ^ n / (rtSteps n : ℝ))
-          have hN2 : (2 : ℝ) ≤ (2 : ℝ) ^ n := by
-            simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hn
-          have ht_eq : (rtSteps n : ℝ) = ((2 : ℝ) ^ n) ^ 11 := by
-            simp only [rtSteps, Nat.cast_pow, Nat.cast_ofNat]
-          have hδ_le : δ ≤ 1 / ((2 : ℝ) ^ n) ^ 5 := by
-            have heps_le1 : rtEps n ≤ 1 := by linarith [rtEps_lt_one_div_56 hn]
-            have hsq : rtEps n * (2 : ℝ) ^ n / (rtSteps n : ℝ) ≤ (1 / ((2 : ℝ) ^ n) ^ 5) ^ 2 := by
-              rw [ht_eq, div_pow, one_pow, div_le_div_iff₀ (by positivity) (by positivity)]
-              nlinarith [show (0 : ℝ) ≤ ((2 : ℝ) ^ n) ^ 11 by positivity]
-            exact (Real.sqrt_le_sqrt hsq).trans_eq (Real.sqrt_sq (by positivity))
-          have h2Mδ : 2 * (M : ℝ) * δ ≤ 4 / ((2 : ℝ) ^ n) ^ 4 := by
-            rw [show (M : ℝ) = 2 * (2 : ℝ) ^ n by
-              simp only [M, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]]
-            exact (mul_le_mul_of_nonneg_left hδ_le (by positivity)).trans_eq (by field_simp; ring)
-          have hsmall : 2 * (M : ℝ) * δ ≤ 1 / 2 :=
-            h2Mδ.trans ((div_le_div_of_nonneg_left (by norm_num) (by norm_num)
-              ((show (16 : ℝ) = 2 ^ 4 by norm_num).trans_le
-                (pow_le_pow_left₀ (by norm_num) hN2 4))).trans (by norm_num))
-          calc _ ≤ 𝔼 a : BitString n → Bool,
-                  |∑ T : Finset (Fin M) with 3 ≤ #T, shiftedCoeff g z T * ∏ i ∈ T, stepW n a i| :=
-                abs_expect_le _ _
-            _ ≤ 𝔼 _a : BitString n → Bool, 2 * (2 * (M : ℝ) * δ) ^ 3 := expect_le_expect fun a _ =>
-                sum_ge_three_shiftedCoeff_le hg_le hbox (Real.sqrt_nonneg _)
-                  (abs_stepW_le hn a) hsmall
-            _ = 2 * (2 * (M : ℝ) * δ) ^ 3 := expect_const univ_nonempty _
-            _ ≤ 2 * (4 / ((2 : ℝ) ^ n) ^ 4) ^ 3 := by gcongr
-            _ = 128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n) := by rw [ht_eq]; field_simp; ring
-        rw [hdeg1, zero_add]; exact (abs_add_le _ _).trans (add_le_add hdeg2 hdeg3)
-      · have hzero : ∀ a, multilinearExt g (stoppedWalk n (j.val + 1) (Function.update traj j a)) -
-            multilinearExt g (stoppedWalk n j.val (Function.update traj j a)) = 0 := fun a => by
-          rw [hnext a, hign a]; simp only [hbox, ↓reduceIte, sub_self]
-        simp_rw [hzero]; rw [expect_const univ_nonempty, abs_zero]
-        have hbn : 0 ≤ Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s := by
-          rw [Unbounded.ac0L1TwoBound]; positivity
-        have := rtEps_pos hn; positivity
     calc _ ≤ ∑ j : Fin (rtSteps n),
             |𝔼 traj : Fin (rtSteps n) → (BitString n → Bool),
               (multilinearExt g (stoppedWalk n (j.val + 1) traj) -
                 multilinearExt g (stoppedWalk n j.val traj))| := abs_sum_le_sum_abs _ _
       _ ≤ ∑ _j : Fin (rtSteps n), ((4 * rtEps n / ((rtSteps n : ℝ) * Real.sqrt ((2 : ℝ) ^ n))) *
             Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s +
-            128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n)) := sum_le_sum fun j _ => hstep_bound j
+            128 / ((rtSteps n : ℝ) * (2 : ℝ) ^ n)) :=
+          sum_le_sum fun j _ => stoppedWalk_step_ac0_le hn C hd hS hs hℓ2 j
       _ = (4 * rtEps n / Real.sqrt ((2 : ℝ) ^ n)) *
             Unbounded.ac0L1TwoBound M (d + 1) (S + 2) s + 128 / (2 : ℝ) ^ n := by
           rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-          have : (0 : ℝ) < (rtSteps n : ℝ) := by rw [rtSteps]; positivity
+          have : (0 : ℝ) < (rtSteps n : ℝ) := by
+            rw [rtSteps]
+            positivity
           field_simp
-  rw [rtAC0Bound]; linarith [htri, hpartA, hpartB]
+  rw [rtAC0Bound]
+  linarith [htri, hpartA, hpartB]
 
 /-! ### Section 4: Concentration of `goodYesSet` and `goodNoSet`, and TV conditioning bound -/
 
@@ -1242,6 +1321,141 @@ private theorem sum_prod_bitProb_linear_sq {ι : Type*} [Fintype ι] [DecidableE
     · simp only [hx, Ne.symm hx, ↓reduceIte, mul_zero]
   simp_rw [ht]; simp only [sum_ite_eq', mem_univ, ↓reduceIte]
 
+/-- Algebraic bilinear decomposition of `shiftedForrelation f g x' - shiftedForrReal u v x'` into
+two linear terms and one bilinear remainder. -/
+private theorem shiftedForrelation_sub_real_eq {n : ℕ} (u v : BitString n → ℝ)
+    (f g : BitString n → Bool) (x' : BitString n) :
+    let Hv : BitString n → ℝ := fun x =>
+      (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ y, signVal ((x + x') ⬝ᵥ y) * v y
+    let Hu : BitString n → ℝ := fun y =>
+      (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((x + x') ⬝ᵥ y) * u x
+    shiftedForrelation f g x' - shiftedForrReal u v x' =
+      ((2 : ℝ) ^ n)⁻¹ * ∑ x, Hv x * (signVal (f x) - u x) +
+      ((2 : ℝ) ^ n)⁻¹ * ∑ y, Hu y * (signVal (g y) - v y) +
+      ((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
+        ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * (signVal (g y) - v y) := by
+  intro Hv Hu
+  rw [← shiftedForrReal_signVal, shiftedForrReal, shiftedForrReal]
+  have h1 : ∀ x, Hv x * (signVal (f x) - u x) = (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
+      ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * v y := fun x => by
+    simp only [Hv]
+    rw [mul_assoc, sum_mul]
+    congr 1
+    exact sum_congr rfl fun _ _ => by ring
+  have h2 : ∀ y, Hu y * (signVal (g y) - v y) = (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
+      ∑ x, signVal ((x + x') ⬝ᵥ y) * u x * (signVal (g y) - v y) := fun _ => by
+    simp only [Hu]
+    rw [mul_assoc, sum_mul]
+  simp_rw [h1, h2, ← mul_sum]
+  rw [sum_comm (s := univ) (t := univ) (f := fun y x =>
+    signVal ((x + x') ⬝ᵥ y) * u x * (signVal (g y) - v y)), ← mul_sub, ← sum_sub_distrib]
+  simp_rw [← sum_sub_distrib,
+    show ∀ x y, signVal ((x + x') ⬝ᵥ y) * signVal (f x) * signVal (g y) -
+        signVal ((x + x') ⬝ᵥ y) * u x * v y =
+      signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * v y +
+        signVal ((x + x') ⬝ᵥ y) * u x * (signVal (g y) - v y) +
+        signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * (signVal (g y) - v y) from
+      fun _ _ => by ring, sum_add_distrib]
+  ring
+
+/-- Second-moment bound for the bilinear rounding remainder `R₃` in
+`rounding_shiftedForrelation_moments`. -/
+private theorem rounding_bilinear_sq_le {n : ℕ} {u v : BitString n → ℝ}
+    (hu : ∀ x, |u x| ≤ 1) (x' : BitString n) :
+    ∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
+        (∏ x, bitProb (u x) (f x)) * (∏ y, bitProb (v y) (g y)) *
+          (((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
+            ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) *
+              (signVal (g y) - v y)) ^ 2 ≤
+      1 / (2 : ℝ) ^ n := by
+  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+  set Pf : (BitString n → Bool) → ℝ := fun f => ∏ x, bitProb (u x) (f x)
+  set Pg : (BitString n → Bool) → ℝ := fun g => ∏ y, bitProb (v y) (g y)
+  have hc : (((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹) ^ 2 = (((2 : ℝ) ^ n)⁻¹) ^ 3 := by
+    rw [mul_pow, inv_pow (Real.sqrt _), Real.sq_sqrt hN.le]
+    ring
+  have hinner : ∀ f, ∑ g, Pf f * Pg g * (((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
+        ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * (signVal (g y) - v y)) ^ 2 =
+      (((2 : ℝ) ^ n)⁻¹) ^ 3 * ∑ y, (1 - v y ^ 2) *
+      (Pf f * (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) ^ 2) := fun f => by
+    simp_rw [show ∀ g, Pf f * Pg g * (((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
+        ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * (signVal (g y) - v y)) ^ 2 =
+      (((2 : ℝ) ^ n)⁻¹) ^ 3 * Pf f *
+      (Pg g * (∑ y, (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) *
+        (signVal (g y) - v y)) ^ 2) from fun g => by
+          rw [mul_pow, hc]
+          rw [show ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) *
+              (signVal (g y) - v y) = ∑ y, (∑ x, signVal ((x + x') ⬝ᵥ y) *
+              (signVal (f x) - u x)) * (signVal (g y) - v y) by
+            rw [sum_comm]
+            exact sum_congr rfl fun _ _ => by rw [sum_mul]]
+          ring]
+    rw [← mul_sum, sum_prod_bitProb_linear_sq, mul_assoc, mul_sum]
+    congr 1
+    exact sum_congr rfl fun _ _ => by ring
+  change ∑ f, ∑ g, Pf f * Pg g * _ ≤ _
+  simp_rw [hinner]
+  rw [← mul_sum, sum_comm]
+  simp_rw [show ∀ y : BitString n, ∑ f, (1 - v y ^ 2) *
+      (Pf f * (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) ^ 2) =
+      (1 - v y ^ 2) * ∑ x, (1 - u x ^ 2) from fun y => by
+        rw [← mul_sum, sum_prod_bitProb_linear_sq]
+        congr 1
+        exact sum_congr rfl fun _ _ => by rw [sq (signVal _), signVal_mul_self, one_mul]]
+  have hsum : ∑ y : BitString n, (1 - v y ^ 2) * ∑ x : BitString n, (1 - u x ^ 2) ≤
+      ((2 : ℝ) ^ n) ^ 2 :=
+    (sum_le_sum fun y _ => mul_le_mul (show 1 - v y ^ 2 ≤ 1 by linarith [sq_nonneg (v y)])
+      (sum_le_sum fun x _ => show 1 - u x ^ 2 ≤ 1 by linarith [sq_nonneg (u x)])
+      (sum_nonneg fun x _ => by linarith [(sq_le_one_iff_abs_le_one _).2 (hu x)])
+      zero_le_one).trans_eq (by
+        simp only [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_one, one_mul,
+          Nat.cast_pow, Nat.cast_ofNat, sq])
+  exact (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq (by field_simp)
+
+/-- Second-moment bound for the linear rounding terms in `rounding_shiftedForrelation_moments`. -/
+private theorem rounding_linear_sq_le {n : ℕ} {u v : BitString n → ℝ}
+    (hu : ∀ x, |u x| ≤ 1) (hv : ∀ y, |v y| ≤ 1) (x' : BitString n) :
+    let Hv : BitString n → ℝ := fun x =>
+      (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ y, signVal ((x + x') ⬝ᵥ y) * v y
+    let Hu : BitString n → ℝ := fun y =>
+      (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((x + x') ⬝ᵥ y) * u x
+    (((2 : ℝ) ^ n)⁻¹) ^ 2 *
+        (∑ f : BitString n → Bool, (∏ x, bitProb (u x) (f x)) *
+          (∑ x, Hv x * (signVal (f x) - u x)) ^ 2) ≤ 1 / (2 : ℝ) ^ n ∧
+    (((2 : ℝ) ^ n)⁻¹) ^ 2 *
+        (∑ g : BitString n → Bool, (∏ y, bitProb (v y) (g y)) *
+          (∑ y, Hu y * (signVal (g y) - v y)) ^ 2) ≤ 1 / (2 : ℝ) ^ n := by
+  intro Hv Hu
+  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+  have hcard : ∀ w : BitString n → ℝ, (∀ z, |w z| ≤ 1) → ∑ z, w z ^ 2 ≤ (2 : ℝ) ^ n :=
+    fun w hw => (sum_le_sum fun z _ => (sq_le_one_iff_abs_le_one _).2 (hw z)).trans_eq (by
+      rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_one, Nat.cast_pow,
+        Nat.cast_ofNat])
+  refine ⟨?_, ?_⟩
+  · rw [sum_prod_bitProb_linear_sq]
+    exact (mul_le_mul_of_nonneg_left
+      ((sum_le_sum fun x _ => by nlinarith [sq_nonneg (Hv x), sq_nonneg (u x)]).trans
+        ((sum_shiftedWalsh_sq v x').trans_le (hcard v hv))) (by positivity)).trans_eq
+      (by field_simp)
+  · rw [sum_prod_bitProb_linear_sq]
+    have hHu : ∑ y, Hu y ^ 2 = ∑ x, u x ^ 2 := by
+      simp_rw [show ∀ y, Hu y ^ 2 =
+        ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((y + 0) ⬝ᵥ x) * u x) ^ 2 from fun y => by
+          have heq : Hu y = signVal (x' ⬝ᵥ y) *
+              ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((y + 0) ⬝ᵥ x) * u x) := by
+            simp only [Hu, add_zero]
+            rw [mul_left_comm]
+            congr 1
+            rw [mul_sum]
+            exact sum_congr rfl fun x _ => by
+              rw [add_dotProduct, Bool.add_eq_xor, signVal_xor, dotProduct_comm y x]
+              ring
+          rw [heq, mul_pow, sq (signVal _), signVal_mul_self, one_mul]]
+      exact sum_shiftedWalsh_sq u 0
+    exact (mul_le_mul_of_nonneg_left
+      ((sum_le_sum fun y _ => by nlinarith [sq_nonneg (Hu y), sq_nonneg (v y)]).trans
+        (hHu.trans_le (hcard u hu))) (by positivity)).trans_eq (by field_simp)
+
 /-- Conditional Bernoulli rounding variance bound: for any `u, v : BitString n → ℝ` with
 `|u x| ≤ 1` and `|v y| ≤ 1`,
 `𝔼_{(f,g) ~ Bern(u,v)} [(Φ_{f,g}(x') - Φ_{u,v}(x')) ^ 2] ≤ 3 / 2 ^ n`, and the mean difference
@@ -1254,7 +1468,6 @@ theorem rounding_shiftedForrelation_moments {n : ℕ} {u v : BitString n → ℝ
     (∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
         (∏ x, bitProb (u x) (f x)) * (∏ y, bitProb (v y) (g y)) *
           (shiftedForrelation f g x' - shiftedForrReal u v x') ^ 2 ≤ 3 / (2 : ℝ) ^ n) := by
-  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
   set Pf : (BitString n → Bool) → ℝ := fun f => ∏ x, bitProb (u x) (f x)
   set Pg : (BitString n → Bool) → ℝ := fun g => ∏ y, bitProb (v y) (g y)
   have hPf : ∑ f, Pf f = 1 := sum_prod_bitProb u
@@ -1269,27 +1482,7 @@ theorem rounding_shiftedForrelation_moments {n : ℕ} {u v : BitString n → ℝ
     ((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
       ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * (signVal (g y) - v y)
   have hdecomp : ∀ f g, shiftedForrelation f g x' - shiftedForrReal u v x' =
-      R₁ f + R₂ g + R₃ f g := fun f g => by
-    rw [← shiftedForrReal_signVal, shiftedForrReal, shiftedForrReal]; simp only [R₁, R₂, R₃, Hv, Hu]
-    have h1 : ∀ x, ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ y, signVal ((x + x') ⬝ᵥ y) * v y) *
-        (signVal (f x) - u x) = (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
-          ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * v y := fun x => by
-      rw [mul_assoc, sum_mul]; congr 1; exact sum_congr rfl fun _ _ => by ring
-    have h2 : ∀ y, ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((x + x') ⬝ᵥ y) * u x) *
-        (signVal (g y) - v y) = (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
-          ∑ x, signVal ((x + x') ⬝ᵥ y) * u x * (signVal (g y) - v y) := fun _ => by
-      rw [mul_assoc, sum_mul]
-    simp_rw [h1, h2, ← mul_sum]
-    rw [sum_comm (s := univ) (t := univ) (f := fun y x =>
-      signVal ((x + x') ⬝ᵥ y) * u x * (signVal (g y) - v y)), ← mul_sub, ← sum_sub_distrib]
-    simp_rw [← sum_sub_distrib,
-      show ∀ x y, signVal ((x + x') ⬝ᵥ y) * signVal (f x) * signVal (g y) -
-          signVal ((x + x') ⬝ᵥ y) * u x * v y =
-        signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * v y +
-          signVal ((x + x') ⬝ᵥ y) * u x * (signVal (g y) - v y) +
-          signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) * (signVal (g y) - v y) from
-        fun _ _ => by ring, sum_add_distrib]
-    ring
+      R₁ f + R₂ g + R₃ f g := fun f g => shiftedForrelation_sub_real_eq u v f g x'
   have hR₁0 : ∑ f, Pf f * R₁ f = 0 := by
     simp_rw [show ∀ f, Pf f * R₁ f = ((2 : ℝ) ^ n)⁻¹ * (Pf f * ∑ x, Hv x * (signVal (f x) - u x))
       from fun _ => by simp only [R₁]; ring]
@@ -1302,14 +1495,21 @@ theorem rounding_shiftedForrelation_moments {n : ℕ} {u v : BitString n → ℝ
     simp_rw [show ∀ f, Pf f * R₃ f g = ((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
         (Pf f * ∑ x, (∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (g y) - v y)) *
           (signVal (f x) - u x)) from fun f => by
-      simp only [R₃]; rw [mul_left_comm (Pf f)]; congr 2
-      exact sum_congr rfl fun _ _ => by rw [sum_mul]; exact sum_congr rfl fun _ _ => by ring]
+      simp only [R₃]
+      rw [mul_left_comm (Pf f)]
+      congr 2
+      exact sum_congr rfl fun _ _ => by
+        rw [sum_mul]
+        exact sum_congr rfl fun _ _ => by ring]
     rw [← mul_sum, sum_prod_bitProb_linear, mul_zero]
   have hR₃g : ∀ f, ∑ g, Pg g * R₃ f g = 0 := fun f => by
     simp_rw [show ∀ g, Pg g * R₃ f g = ((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ *
         (Pg g * ∑ y, (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) *
           (signVal (g y) - v y)) from fun g => by
-      simp only [R₃]; rw [mul_left_comm (Pg g)]; congr 2; rw [sum_comm]
+      simp only [R₃]
+      rw [mul_left_comm (Pg g)]
+      congr 2
+      rw [sum_comm]
       exact sum_congr rfl fun _ _ => by rw [sum_mul]]
     rw [← mul_sum, sum_prod_bitProb_linear, mul_zero]
   constructor
@@ -1329,71 +1529,29 @@ theorem rounding_shiftedForrelation_moments {n : ℕ} {u v : BitString n → ℝ
     have hc2 : ∑ f, ∑ g, 2 * (Pf f * R₁ f) * (Pg g * R₃ f g) = 0 := by
       simp_rw [← mul_sum, hR₃g, mul_zero, sum_const_zero]
     have hc3 : ∑ f, ∑ g, 2 * (Pg g * R₂ g) * (Pf f * R₃ f g) = 0 := by
-      rw [sum_comm]; simp_rw [← mul_sum, hR₃f, mul_zero, sum_const_zero]
+      rw [sum_comm]
+      simp_rw [← mul_sum, hR₃f, mul_zero, sum_const_zero]
     rw [hc1, hc2, hc3, add_zero, add_zero, add_zero]
-    have hcard : ∀ w : BitString n → ℝ, (∀ z, |w z| ≤ 1) → ∑ z, w z ^ 2 ≤ (2 : ℝ) ^ n :=
-      fun w hw => (sum_le_sum fun z _ => (sq_le_one_iff_abs_le_one _).2 (hw z)).trans_eq (by
-        rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_one, Nat.cast_pow,
-          Nat.cast_ofNat])
+    obtain ⟨hlin1, hlin2⟩ := rounding_linear_sq_le hu hv x'
     have ht1 : ∑ f, ∑ g, (Pf f * R₁ f ^ 2) * Pg g ≤ 1 / (2 : ℝ) ^ n := by
       simp_rw [show ∀ f, ∑ g, (Pf f * R₁ f ^ 2) * Pg g =
         (((2 : ℝ) ^ n)⁻¹) ^ 2 * (Pf f * (∑ x, Hv x * (signVal (f x) - u x)) ^ 2) from fun f => by
-          rw [← mul_sum, hPg, mul_one]; simp only [R₁, mul_pow]; ring]
-      rw [← mul_sum, sum_prod_bitProb_linear_sq]
-      exact (mul_le_mul_of_nonneg_left
-        ((sum_le_sum fun x _ => by nlinarith [sq_nonneg (Hv x), sq_nonneg (u x)]).trans
-          ((sum_shiftedWalsh_sq v x').trans_le (hcard v hv))) (by positivity)).trans_eq
-        (by field_simp)
+          rw [← mul_sum, hPg, mul_one]
+          simp only [R₁, mul_pow]
+          ring]
+      rw [← mul_sum]
+      exact hlin1
     have ht2 : ∑ f, ∑ g, Pf f * (Pg g * R₂ g ^ 2) ≤ 1 / (2 : ℝ) ^ n := by
       rw [show ∑ f, ∑ g, Pf f * (Pg g * R₂ g ^ 2) =
         (((2 : ℝ) ^ n)⁻¹) ^ 2 * ∑ g, Pg g * (∑ y, Hu y * (signVal (g y) - v y)) ^ 2 by
-          simp_rw [← mul_sum, ← sum_mul, hPf, one_mul]; rw [mul_sum]
-          exact sum_congr rfl fun _ _ => by simp only [R₂, mul_pow]; ring,
-        sum_prod_bitProb_linear_sq]
-      have hHu : ∑ y, Hu y ^ 2 = ∑ x, u x ^ 2 := by
-        simp_rw [show ∀ y, Hu y ^ 2 =
-          ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((y + 0) ⬝ᵥ x) * u x) ^ 2 from fun y => by
-            have heq : Hu y = signVal (x' ⬝ᵥ y) *
-                ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ x, signVal ((y + 0) ⬝ᵥ x) * u x) := by
-              simp only [Hu, add_zero]; rw [mul_left_comm]; congr 1; rw [mul_sum]
-              exact sum_congr rfl fun x _ => by
-                rw [add_dotProduct, Bool.add_eq_xor, signVal_xor, dotProduct_comm y x]; ring
-            rw [heq, mul_pow, sq (signVal _), signVal_mul_self, one_mul]]
-        exact sum_shiftedWalsh_sq u 0
-      exact (mul_le_mul_of_nonneg_left
-        ((sum_le_sum fun y _ => by nlinarith [sq_nonneg (Hu y), sq_nonneg (v y)]).trans
-          (hHu.trans_le (hcard u hu))) (by positivity)).trans_eq (by field_simp)
-    have ht3 : ∑ f, ∑ g, Pf f * Pg g * R₃ f g ^ 2 ≤ 1 / (2 : ℝ) ^ n := by
-      have hc : (((2 : ℝ) ^ n)⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹) ^ 2 = (((2 : ℝ) ^ n)⁻¹) ^ 3 := by
-        rw [mul_pow, inv_pow (Real.sqrt _), Real.sq_sqrt hN.le]; ring
-      have hinner : ∀ f, ∑ g, Pf f * Pg g * R₃ f g ^ 2 =
-          (((2 : ℝ) ^ n)⁻¹) ^ 3 * ∑ y, (1 - v y ^ 2) *
-          (Pf f * (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) ^ 2) := fun f => by
-        simp_rw [show ∀ g, Pf f * Pg g * R₃ f g ^ 2 = (((2 : ℝ) ^ n)⁻¹) ^ 3 * Pf f *
-          (Pg g * (∑ y, (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) *
-            (signVal (g y) - v y)) ^ 2) from fun g => by
-              simp only [R₃, mul_pow, hc]
-              rw [show ∑ x, ∑ y, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x) *
-                  (signVal (g y) - v y) = ∑ y, (∑ x, signVal ((x + x') ⬝ᵥ y) *
-                  (signVal (f x) - u x)) * (signVal (g y) - v y) by
-                rw [sum_comm]; exact sum_congr rfl fun _ _ => by rw [sum_mul]]; ring]
-        rw [← mul_sum, sum_prod_bitProb_linear_sq, mul_assoc, mul_sum]
-        congr 1; exact sum_congr rfl fun _ _ => by ring
-      simp_rw [hinner]; rw [← mul_sum, sum_comm]
-      simp_rw [show ∀ y : BitString n, ∑ f, (1 - v y ^ 2) *
-          (Pf f * (∑ x, signVal ((x + x') ⬝ᵥ y) * (signVal (f x) - u x)) ^ 2) =
-          (1 - v y ^ 2) * ∑ x, (1 - u x ^ 2) from fun y => by
-            rw [← mul_sum, sum_prod_bitProb_linear_sq]; congr 1
-            exact sum_congr rfl fun _ _ => by rw [sq (signVal _), signVal_mul_self, one_mul]]
-      have hsum : ∑ y : BitString n, (1 - v y ^ 2) * ∑ x : BitString n, (1 - u x ^ 2) ≤
-          ((2 : ℝ) ^ n) ^ 2 :=
-        (sum_le_sum fun y _ => mul_le_mul (show 1 - v y ^ 2 ≤ 1 by linarith [sq_nonneg (v y)])
-          (sum_le_sum fun x _ => show 1 - u x ^ 2 ≤ 1 by linarith [sq_nonneg (u x)])
-          (sum_nonneg fun x _ => by linarith [(sq_le_one_iff_abs_le_one _).2 (hu x)])
-          zero_le_one).trans_eq (by
-            simp only [sum_const, card_univ, BitString.card, nsmul_eq_mul, mul_one, one_mul,
-              Nat.cast_pow, Nat.cast_ofNat, sq])
-      exact (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq (by field_simp)
+          simp_rw [← mul_sum, ← sum_mul, hPf, one_mul]
+          rw [mul_sum]
+          exact sum_congr rfl fun _ _ => by
+            simp only [R₂, mul_pow]
+            ring]
+      exact hlin2
+    have ht3 : ∑ f, ∑ g, Pf f * Pg g * R₃ f g ^ 2 ≤ 1 / (2 : ℝ) ^ n :=
+      rounding_bilinear_sq_le hu x'
     have hsum3 : 1 / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n = 3 / (2 : ℝ) ^ n := by ring
     linarith
 
@@ -1430,7 +1588,8 @@ private theorem shiftedForrReal_walkX_walkY {n : ℕ} (hn : 1 ≤ n)
     shiftedForrReal (walkX n S) (walkY n S) x' =
       ((2 : ℝ) ^ n)⁻¹ * ∑ x : BitString n, walkX n S x * walkX n S (x + x') := by
   have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  rw [shiftedForrReal]; simp_rw [walkY_eq_walsh_walkX hn]
+  rw [shiftedForrReal]
+  simp_rw [walkY_eq_walsh_walkX hn]
   have hinner : ∀ x : BitString n,
       (∑ y, signVal ((x + x') ⬝ᵥ y) * walkX n S x *
         ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ a, signVal (a ⬝ᵥ y) * walkX n S a)) =
@@ -1440,24 +1599,33 @@ private theorem shiftedForrReal_walkX_walkY {n : ℕ} (hn : 1 ≤ n)
         ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ a, signVal (a ⬝ᵥ y) * walkX n S a) =
         (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * ∑ a, (walkX n S x * walkX n S a) *
           signVal ((x + x' + a) ⬝ᵥ y) := fun y => by
-      rw [mul_left_comm (signVal ((x + x') ⬝ᵥ y) * walkX n S x), mul_sum]; congr 1
+      rw [mul_left_comm (signVal ((x + x') ⬝ᵥ y) * walkX n S x), mul_sum]
+      congr 1
       refine sum_congr rfl fun a _ => by
-        rw [add_dotProduct (x + x') a y, Bool.add_eq_xor, signVal_xor]; ring
-    simp_rw [hrew, ← mul_sum]; congr 1; rw [sum_comm]
+        rw [add_dotProduct (x + x') a y, Bool.add_eq_xor, signVal_xor]
+        ring
+    simp_rw [hrew, ← mul_sum]
+    congr 1
+    rw [sum_comm]
     have ht : ∀ a, (∑ y, (walkX n S x * walkX n S a) * signVal ((x + x' + a) ⬝ᵥ y)) =
         if a = x + x' then (2 : ℝ) ^ n * (walkX n S x * walkX n S (x + x')) else 0 := fun a => by
       rw [← mul_sum, sum_signVal_dotProduct]
       by_cases ha : a = x + x'
-      · subst ha; simp only [bitString_add_self, ↓reduceIte]; ring
+      · subst ha
+        simp only [bitString_add_self, ↓reduceIte]
+        ring
       · simp only [ha, show x + x' + a ≠ 0 from fun h => ha (bitString_add_eq_zero_iff.1 h).symm,
           ↓reduceIte, mul_zero]
-    simp_rw [ht]; simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+    simp_rw [ht]
+    simp only [sum_ite_eq', mem_univ, ↓reduceIte]
   simp_rw [hinner, ← mul_sum]
   have hsq : (Real.sqrt ((2 : ℝ) ^ n))⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ = ((2 : ℝ) ^ n)⁻¹ := by
     rw [← sq, inv_pow, Real.sq_sqrt hN.le]
   calc _ = ((2 : ℝ) ^ n)⁻¹ * ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ * (Real.sqrt ((2 : ℝ) ^ n))⁻¹) *
         (2 : ℝ) ^ n * ∑ x, walkX n S x * walkX n S (x + x') := by ring
-    _ = ((2 : ℝ) ^ n)⁻¹ * ∑ x, walkX n S x * walkX n S (x + x') := by rw [hsq]; field_simp
+    _ = ((2 : ℝ) ^ n)⁻¹ * ∑ x, walkX n S x * walkX n S (x + x') := by
+        rw [hsq]
+        field_simp
 
 /-- Inductive moments of an unweighted Rademacher sum `∑ r : Fin t, signVal (b r)`. -/
 private theorem rademacher_sum_moments (t : ℕ) :
@@ -1471,44 +1639,44 @@ private theorem rademacher_sum_moments (t : ℕ) :
       le_rfl, and_self]
   | succ t ih =>
     obtain ⟨ih1, ih2, ih4⟩ := ih
-    let e := (Fin.consEquiv (fun _ : Fin (t + 1) => Bool)).symm
-    have hpeel : ∀ G : (Fin (t + 1) → Bool) → ℝ,
-        (𝔼 b, G b) = 𝔼 a : Bool, 𝔼 rest : Fin t → Bool, G (Fin.cons (α := fun _ => Bool) a rest) :=
-      fun G => by
-        rw [← Fintype.expect_equiv e.symm (fun p => G (Fin.cons (α := fun _ => Bool) p.1 p.2)) G
-          (fun _ => rfl), expect_prod_type]
     have hsc : ∀ (a : Bool) (rest : Fin t → Bool),
         ∑ r : Fin (t + 1), signVal (Fin.cons (α := fun _ => Bool) a rest r) =
-          signVal a + ∑ r : Fin t, signVal (rest r) := fun _ _ => by rw [Fin.sum_univ_succ]; rfl
+          signVal a + ∑ r : Fin t, signVal (rest r) := fun _ _ => by
+      rw [Fin.sum_univ_succ]
+      rfl
     have hs0 : 𝔼 a : Bool, signVal a = 0 := by
-      rw [expect_eq_sum_div_card, card_univ, Fintype.card_bool, Fintype.sum_bool]
-      simp only [signVal_false, signVal_true, Nat.cast_ofNat]; norm_num
+      rw [Fintype.expect_bool, signVal_false, signVal_true]
+      norm_num
     have hs2 : ∀ a : Bool, signVal a ^ 2 = 1 := fun a => by rw [sq, signVal_mul_self]
     refine ⟨?_, ?_, ?_⟩
-    · rw [hpeel]; simp_rw [hsc, expect_add_distrib, expect_const univ_nonempty, ih1, add_zero, hs0]
-    · rw [hpeel]
+    · rw [Fin.expect_univ_cons]
+      simp_rw [hsc, expect_add_distrib, expect_const univ_nonempty, ih1, add_zero, hs0]
+    · rw [Fin.expect_univ_cons]
+      simp_rw [hsc]
       have h2 : ∀ (a : Bool) (rest : Fin t → Bool),
-          (∑ r : Fin (t + 1), signVal (Fin.cons (α := fun _ => Bool) a rest r)) ^ 2 =
+          (signVal a + ∑ r : Fin t, signVal (rest r)) ^ 2 =
             1 + 2 * signVal a * (∑ r : Fin t, signVal (rest r)) +
-              (∑ r : Fin t, signVal (rest r)) ^ 2 := fun a _ => by
-        rw [hsc]; linear_combination hs2 a
+              (∑ r : Fin t, signVal (rest r)) ^ 2 := fun a _ => by linear_combination hs2 a
       simp only [h2, expect_add_distrib, expect_const univ_nonempty, ← mul_expect, ih1, ih2,
-        mul_zero, add_zero]; push_cast; ring
-    · rw [hpeel]
+        mul_zero, add_zero]
+      push_cast
+      ring
+    · rw [Fin.expect_univ_cons]
+      simp_rw [hsc]
       have h4 : ∀ (a : Bool) (rest : Fin t → Bool),
-          (∑ r : Fin (t + 1), signVal (Fin.cons (α := fun _ => Bool) a rest r)) ^ 4 =
+          (signVal a + ∑ r : Fin t, signVal (rest r)) ^ 4 =
             1 + 4 * signVal a * (∑ r : Fin t, signVal (rest r)) +
               6 * (∑ r : Fin t, signVal (rest r)) ^ 2 +
               4 * signVal a * (∑ r : Fin t, signVal (rest r)) ^ 3 +
               (∑ r : Fin t, signVal (rest r)) ^ 4 := fun a rest => by
-        rw [hsc]
         have h3 : signVal a ^ 3 = signVal a := by rw [pow_succ, hs2 a, one_mul]
         have h4a : signVal a ^ 4 = 1 := by rw [show (4 : ℕ) = 2 * 2 by rfl, pow_mul, hs2 a, one_pow]
         linear_combination h4a + 4 * (∑ r, signVal (rest r)) * h3 +
           6 * (∑ r, signVal (rest r)) ^ 2 * hs2 a
       simp only [h4, expect_add_distrib, expect_const univ_nonempty, ← mul_expect, ih1, ih2,
         mul_zero, add_zero]
-      rw [← expect_mul, ← mul_expect, hs0, mul_zero, zero_mul, add_zero]; push_cast; nlinarith
+      rw [← expect_mul, ← mul_expect, hs0, mul_zero, zero_mul, add_zero]
+      cast_nlinarith
 
 /-- Single-column Rademacher moments: `𝔼[Y] = 0`, `𝔼[Y^2] = ε`, and `𝔼[Y^4] ≤ 3 * ε^2`. -/
 private theorem rademacher_col_moments {t : ℕ} (ht : 1 ≤ t) {ε : ℝ} (hε : 0 ≤ ε) :
@@ -1567,6 +1735,17 @@ private theorem independent_quad_moment_zero {n : ℕ} {α : Type*} [Fintype α]
         rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
         field_simp
 
+/-- If a coordinate `x₁` differs from `y₁, y₂, y₃` and `𝔼[Y] = 0`, then the four-fold product
+expectation vanishes. -/
+private theorem expect_quad_zero_of_ne {n : ℕ} {α : Type*} [Fintype α] [Nonempty α]
+    (Y : α → ℝ) (hY1 : 𝔼 b : α, Y b = 0) {x₁ y₁ y₂ y₃ : BitString n}
+    (hne1 : x₁ ≠ y₁) (hne2 : x₁ ≠ y₂) (hne3 : x₁ ≠ y₃) :
+    𝔼 M : BitString n → α, Y (M x₁) * Y (M y₁) * (Y (M y₂) * Y (M y₃)) = 0 := by
+  rw [← Fintype.expect_expect_update _ x₁]
+  refine expect_eq_zero fun M _ => ?_
+  simp only [Function.update_self, Function.update_of_ne hne1.symm, Function.update_of_ne hne2.symm,
+    Function.update_of_ne hne3.symm, mul_assoc, ← expect_mul, hY1, zero_mul]
+
 /-- Abstract independent-column second moment at `x' ≠ 0`. -/
 private theorem independent_quad_moment_ne_zero {n : ℕ} {α : Type*} [Fintype α] [Nonempty α]
     (Y : α → ℝ) (ε : ℝ) (hY1 : 𝔼 b : α, Y b = 0) (hY2 : 𝔼 b : α, Y b ^ 2 = ε)
@@ -1579,7 +1758,8 @@ private theorem independent_quad_moment_ne_zero {n : ℕ} {α : Type*} [Fintype 
       (((2 : ℝ) ^ n)⁻¹) ^ 2 *
         ∑ x₁, ∑ x₂, Y (M x₁) * Y (M (x₁ + x')) * (Y (M x₂) * Y (M (x₂ + x'))) := fun M => by
     rw [mul_pow, sq (∑ x, Y (M x) * Y (M (x + x'))), sum_mul_sum]
-  simp_rw [hrew]; rw [← mul_expect, expect_sum_comm]
+  simp_rw [hrew]
+  rw [← mul_expect, expect_sum_comm]
   have hne_shift : ∀ x : BitString n, x ≠ x + x' := fun x h => hx' (by
     have := congrArg (x + ·) h
     simpa only [bitString_add_self, ← add_assoc, zero_add] using this.symm)
@@ -1591,7 +1771,8 @@ private theorem independent_quad_moment_ne_zero {n : ℕ} {α : Type*} [Fintype 
         (𝔼 M : BitString n → α, Y (M x₁) * Y (M (x₁ + x')) * (Y (M x₂) * Y (M (x₂ + x')))) =
         (if x₂ = x₁ then ε ^ 2 else 0) + (if x₂ = x₁ + x' then ε ^ 2 else 0) := fun x₂ => by
       by_cases h1 : x₂ = x₁
-      · subst h1; simp only [↓reduceIte, hne_shift x₂, add_zero]
+      · subst h1
+        simp only [↓reduceIte, hne_shift x₂, add_zero]
         have hsq : ∀ M : BitString n → α,
             Y (M x₂) * Y (M (x₂ + x')) * (Y (M x₂) * Y (M (x₂ + x'))) =
             Y (M x₂) ^ 2 * Y (M (x₂ + x')) ^ 2 := fun _ => by ring
@@ -1606,32 +1787,17 @@ private theorem independent_quad_moment_ne_zero {n : ℕ} {α : Type*} [Fintype 
           simp_rw [hsq]
           rw [expect_coord_pair (fun b => Y b ^ 2) (fun b => Y b ^ 2) (hne_shift x₁), hY2, sq]
         · simp only [h1, h2, ↓reduceIte, add_zero]
-          have hne1 : x₁ ≠ x₁ + x' := hne_shift x₁
-          have hne2 : x₁ ≠ x₂ := Ne.symm h1
           have hne3 : x₁ ≠ x₂ + x' := fun h => h2 (by
             have := congrArg (· + x') h
             simpa only [add_assoc, bitString_add_self, add_zero] using this.symm)
-          let e := Equiv.piSplitAt x₁ (fun _ : BitString n => α)
-          simp_rw [show ∀ M : BitString n → α, Y (M x₁) * Y (M (x₁ + x')) *
-              (Y (M x₂) * Y (M (x₂ + x'))) =
-              Y (M x₁) * (Y (M (x₁ + x')) * Y (M x₂) * Y (M (x₂ + x'))) from fun _ => by ring]
-          rw [← Fintype.expect_equiv e.symm _ _ (fun _ => rfl), expect_prod_type]
-          have hval : ∀ (b : α) (rest : {x : BitString n // x ≠ x₁} → α),
-              Y (e.symm (b, rest) x₁) * (Y (e.symm (b, rest) (x₁ + x')) *
-                Y (e.symm (b, rest) x₂) * Y (e.symm (b, rest) (x₂ + x'))) =
-              Y b * (Y (rest ⟨x₁ + x', Ne.symm hne1⟩) *
-                Y (rest ⟨x₂, Ne.symm hne2⟩) * Y (rest ⟨x₂ + x', Ne.symm hne3⟩)) := fun b rest => by
-            have h0 : e.symm (b, rest) x₁ = b := by
-              simpa only [e, Equiv.piSplitAt_apply] using congrArg Prod.fst (e.apply_symm_apply _)
-            have hne_app : ∀ (y : BitString n) (hy : y ≠ x₁), e.symm (b, rest) y = rest ⟨y, hy⟩ :=
-              fun y hy => by
-                simpa only [e, Equiv.piSplitAt_apply] using
-                  congrFun (congrArg Prod.snd (e.apply_symm_apply (b, rest))) ⟨y, hy⟩
-            rw [h0, hne_app _ (Ne.symm hne1), hne_app _ (Ne.symm hne2), hne_app _ (Ne.symm hne3)]
-          simp_rw [hval, ← mul_expect, ← expect_mul, hY1, zero_mul]
-    simp_rw [hterm]; rw [sum_add_distrib]; simp only [sum_ite_eq', mem_univ, ↓reduceIte]; ring
+          exact expect_quad_zero_of_ne Y hY1 (hne_shift x₁) (Ne.symm h1) hne3
+    simp_rw [hterm]
+    rw [sum_add_distrib]
+    simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+    ring
   simp_rw [hinner]
-  rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]; field_simp
+  rw [sum_const, card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
+  field_simp
 
 /-- Single column of the walk `X`-block, as a function of the `t` Rademacher bits at one index. -/
 private noncomputable def walkCol (n : ℕ) (b : Fin (rtSteps n) → Bool) : ℝ :=
@@ -1713,6 +1879,96 @@ private theorem finalPos_tail_sum_le {n : ℕ} (hn : 1 ≤ n) :
           (by norm_num : (4 : ℝ) ≤ 2 ^ 12).trans (pow_le_pow_left₀ (by norm_num) hN2 12)
         nlinarith [show (0 : ℝ) ≤ ((2 : ℝ) ^ n) ^ 2 by positivity]
 
+/-- Whenever some coordinate of `finalPos n S` exceeds `1/2`, the exceedance indicator sum is
+at least `1`. -/
+private theorem one_le_sum_finalPos_exceed {n : ℕ}
+    (S : Fin (rtSteps n) → (BitString n → Bool)) {i₀ : Fin (2 * 2 ^ n)}
+    (hi₀ : (1 / 2 : ℝ) < |finalPos n S i₀|) :
+    (1 : ℝ) ≤ ∑ i : Fin (2 * 2 ^ n), if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0 := by
+  simpa only [hi₀, ↓reduceIte] using single_le_sum
+    (f := fun i : Fin (2 * 2 ^ n) => if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0)
+    (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
+
+/-- Product-Bernoulli weights over `(f, g)` sum to `1`. -/
+private theorem sum_bitProb_prod_eq_one {n : ℕ} (u v : BitString n → ℝ) :
+    ∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
+      (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) = 1 := by
+  simp_rw [← mul_sum, sum_prod_bitProb v, mul_one, sum_prod_bitProb u]
+
+/-- Per-trajectory upper bound on the probability that `forrelation f g < rtEps n / 2`. -/
+private theorem perS_forrelation_lt_half_le {n : ℕ} (hn : 1 ≤ n)
+    (S : Fin (rtSteps n) → (BitString n → Bool)) :
+    (∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
+        (∏ a, bitProb (trunc1 (walkX n S a)) (f a)) *
+        (∏ b, bitProb (trunc1 (walkY n S b)) (g b)) *
+        (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)) ≤
+      (∑ i : Fin (2 * 2 ^ n), if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0) +
+        (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+        48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
+  have heps : 0 < rtEps n := rtEps_pos hn
+  have hN : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
+  let u := fun a => trunc1 (walkX n S a)
+  let v := fun b => trunc1 (walkY n S b)
+  have hPnn : ∀ f g : BitString n → Bool,
+      0 ≤ (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) := fun f g =>
+    mul_nonneg (prod_nonneg fun a _ => bitProb_nonneg (abs_trunc1_le_one _) (f a))
+      (prod_nonneg fun b _ => bitProb_nonneg (abs_trunc1_le_one _) (g b))
+  have hsum1 := sum_bitProb_prod_eq_one u v
+  by_cases hbox : ∀ i : Fin (2 * 2 ^ n), |finalPos n S i| ≤ 1 / 2
+  · have hu_eq : u = walkX n S := funext fun a =>
+      trunc1_eq_of_abs_le_one ((hbox (idxEquiv n (.inl a))).trans (by norm_num))
+    have hv_eq : v = walkY n S := funext fun b =>
+      trunc1_eq_of_abs_le_one ((hbox (idxEquiv n (.inr b))).trans (by norm_num))
+    have hround := (rounding_shiftedForrelation_moments (u := u) (v := v)
+      (fun _ => abs_trunc1_le_one _) (fun _ => abs_trunc1_le_one _) 0).2
+    have hpt : ∀ f g : BitString n → Bool,
+        (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0) ≤
+          (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+            (forrelation f g - shiftedForrReal u v 0) ^ 2 / (rtEps n / 4) ^ 2 := fun f g => by
+      by_cases hlt : forrelation f g < rtEps n / 2
+      · simp only [hlt, ↓reduceIte]
+        rw [← add_div, one_le_div (by positivity)]
+        nlinarith [sq_nonneg ((shiftedForrReal u v 0 - rtEps n) -
+          (forrelation f g - shiftedForrReal u v 0))]
+      · simp only [hlt, ↓reduceIte]
+        positivity
+    have hsum_le : (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
+          (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)) ≤
+        (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+          48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
+      rw [← hu_eq, ← hv_eq]
+      calc _ ≤ ∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
+              ((shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+                (forrelation f g - shiftedForrReal u v 0) ^ 2 / (rtEps n / 4) ^ 2) :=
+            sum_le_sum fun f _ => sum_le_sum fun g _ =>
+              mul_le_mul_of_nonneg_left (hpt f g) (hPnn f g)
+        _ = (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+              (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
+                (shiftedForrelation f g 0 - shiftedForrReal u v 0) ^ 2) / (rtEps n / 4) ^ 2 := by
+            simp_rw [mul_add, sum_add_distrib]
+            congr 1
+            · simp_rw [← sum_mul]
+              rw [hsum1, one_mul]
+            · simp_rw [mul_div_assoc', ← sum_div]
+              rfl
+        _ ≤ (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+              (3 / (2 : ℝ) ^ n) / (rtEps n / 4) ^ 2 := by gcongr
+        _ = (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
+              48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
+            field_simp
+            ring
+    linarith [sum_nonneg (s := (univ : Finset (Fin (2 * 2 ^ n)))) fun i _ =>
+      show (0 : ℝ) ≤ if (1 / 2 : ℝ) < |finalPos n S i| then 1 else 0 by split_ifs <;> norm_num]
+  · push Not at hbox
+    obtain ⟨i₀, hi₀⟩ := hbox
+    have hsum_le1 : (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
+          (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)) ≤ 1 :=
+      (sum_le_sum fun f _ => sum_le_sum fun g _ =>
+        mul_le_of_le_one_right (hPnn f g) (by split_ifs <;> norm_num)).trans_eq hsum1
+    have hind_ge1 := one_le_sum_finalPos_exceed S hi₀
+    linarith [show (0 : ℝ) ≤ (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 /
+        (rtEps n / 4) ^ 2 + 48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) by positivity]
+
 /-- Tail bound for the standard Forrelation under `discreteRT n`:
 `Pr_{discreteRT n}[forrelation f g < rtEps n / 2] ≤ 84 / (rtEps n ^ 2 * 2 ^ n)`. -/
 theorem prob_forrelation_lt_half_rtEps_le {n : ℕ} (hn : 1 ≤ n) :
@@ -1731,75 +1987,10 @@ theorem prob_forrelation_lt_half_rtEps_le {n : ℕ} (hn : 1 ≤ n) :
     fun _ => by split_ifs <;> ring]
   rw [sum_discreteRTProb_eq_expect_prod n
     (fun f g => if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)]
-  have hperS : ∀ S : Fin (rtSteps n) → (BitString n → Bool),
-      (∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
-          (∏ a, bitProb (trunc1 (walkX n S a)) (f a)) *
-          (∏ b, bitProb (trunc1 (walkY n S b)) (g b)) *
-          (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)) ≤
-        (∑ i : Fin (2 * 2 ^ n), if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0) +
-          (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-          48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := fun S => by
-    let u := fun a => trunc1 (walkX n S a); let v := fun b => trunc1 (walkY n S b)
-    have hPnn : ∀ f g : BitString n → Bool,
-        0 ≤ (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) := fun f g =>
-      mul_nonneg (prod_nonneg fun a _ => bitProb_nonneg (abs_trunc1_le_one _) (f a))
-        (prod_nonneg fun b _ => bitProb_nonneg (abs_trunc1_le_one _) (g b))
-    have hsum1 : ∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
-        (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) = 1 := by
-      simp_rw [← mul_sum, sum_prod_bitProb v, mul_one, sum_prod_bitProb u]
-    by_cases hbox : ∀ i : Fin (2 * 2 ^ n), |finalPos n S i| ≤ 1 / 2
-    · have hu_eq : u = walkX n S := funext fun a =>
-        trunc1_eq_of_abs_le_one ((hbox (idxEquiv n (.inl a))).trans (by norm_num))
-      have hv_eq : v = walkY n S := funext fun b =>
-        trunc1_eq_of_abs_le_one ((hbox (idxEquiv n (.inr b))).trans (by norm_num))
-      have hround := (rounding_shiftedForrelation_moments (u := u) (v := v)
-        (fun _ => abs_trunc1_le_one _) (fun _ => abs_trunc1_le_one _) 0).2
-      have hpt : ∀ f g : BitString n → Bool,
-          (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0) ≤
-            (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-              (forrelation f g - shiftedForrReal u v 0) ^ 2 / (rtEps n / 4) ^ 2 := fun f g => by
-        by_cases hlt : forrelation f g < rtEps n / 2
-        · simp only [hlt, ↓reduceIte]; rw [← add_div, one_le_div (by positivity)]
-          nlinarith [sq_nonneg ((shiftedForrReal u v 0 - rtEps n) -
-            (forrelation f g - shiftedForrReal u v 0))]
-        · simp only [hlt, ↓reduceIte]; positivity
-      have hsum_le : (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
-            (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)) ≤
-          (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-            48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
-        rw [← hu_eq, ← hv_eq]
-        calc _ ≤ ∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
-                ((shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-                  (forrelation f g - shiftedForrReal u v 0) ^ 2 / (rtEps n / 4) ^ 2) :=
-              sum_le_sum fun f _ => sum_le_sum fun g _ =>
-                mul_le_mul_of_nonneg_left (hpt f g) (hPnn f g)
-          _ = (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-                (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
-                  (shiftedForrelation f g 0 - shiftedForrReal u v 0) ^ 2) / (rtEps n / 4) ^ 2 := by
-              simp_rw [mul_add, sum_add_distrib]; congr 1
-              · simp_rw [← sum_mul]; rw [hsum1, one_mul]
-              · simp_rw [mul_div_assoc', ← sum_div]; rfl
-          _ ≤ (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-                (3 / (2 : ℝ) ^ n) / (rtEps n / 4) ^ 2 := by gcongr
-          _ = (shiftedForrReal u v 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-                48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by field_simp; ring
-      linarith [sum_nonneg (s := (univ : Finset (Fin (2 * 2 ^ n)))) fun i _ =>
-        show (0 : ℝ) ≤ if (1 / 2 : ℝ) < |finalPos n S i| then 1 else 0 by split_ifs <;> norm_num]
-    · push Not at hbox; obtain ⟨i₀, hi₀⟩ := hbox
-      have hsum_le1 : (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
-            (if forrelation f g < rtEps n / 2 then (1 : ℝ) else 0)) ≤ 1 :=
-        (sum_le_sum fun f _ => sum_le_sum fun g _ =>
-          mul_le_of_le_one_right (hPnn f g) (by split_ifs <;> norm_num)).trans_eq hsum1
-      have hind_ge1 : (1 : ℝ) ≤ ∑ i : Fin (2 * 2 ^ n),
-          if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0 := by
-        simpa only [hi₀, ↓reduceIte] using single_le_sum
-          (f := fun i : Fin (2 * 2 ^ n) => if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0)
-          (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
-      linarith [show (0 : ℝ) ≤ (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 /
-          (rtEps n / 4) ^ 2 + 48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) by positivity]
   calc _ ≤ 𝔼 S, ((∑ i : Fin (2 * 2 ^ n), if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0) +
           (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2 / (rtEps n / 4) ^ 2 +
-          48 / (rtEps n ^ 2 * (2 : ℝ) ^ n)) := expect_le_expect fun S _ => hperS S
+          48 / (rtEps n ^ 2 * (2 : ℝ) ^ n)) :=
+        expect_le_expect fun S _ => perS_forrelation_lt_half_le hn S
     _ = (∑ i : Fin (2 * 2 ^ n), 𝔼 S, (if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0)) +
         (𝔼 S, (shiftedForrReal (walkX n S) (walkY n S) 0 - rtEps n) ^ 2) / (rtEps n / 4) ^ 2 +
         48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
@@ -1812,9 +2003,11 @@ theorem prob_forrelation_lt_half_rtEps_le {n : ℕ} (hn : 1 ≤ n) :
         · exact walk_quad_moment_zero hn
     _ ≤ 84 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
         rw [show (2 * rtEps n ^ 2 / (2 : ℝ) ^ n) / (rtEps n / 4) ^ 2 = 32 / (2 : ℝ) ^ n by
-          field_simp; ring]
+          field_simp
+          ring]
         have h33 : 1 / (2 : ℝ) ^ n + 32 / (2 : ℝ) ^ n ≤ 36 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by
-          rw [← add_div, div_le_div_iff₀ hN (by positivity)]; nlinarith
+          rw [← add_div, div_le_div_iff₀ hN (by positivity)]
+          nlinarith
         have h84 : 36 / (rtEps n ^ 2 * (2 : ℝ) ^ n) + 48 / (rtEps n ^ 2 * (2 : ℝ) ^ n) =
             84 / (rtEps n ^ 2 * (2 : ℝ) ^ n) := by ring
         linarith
@@ -1840,9 +2033,7 @@ theorem expect_discreteRT_shiftedForrelation_sq_le {n : ℕ} (hn : 1 ≤ n)
     let v : BitString n → ℝ := fun b => trunc1 (walkY n S b)
     obtain ⟨hmean0, hvar⟩ := rounding_shiftedForrelation_moments (u := u) (v := v)
       (fun _ => abs_trunc1_le_one _) (fun _ => abs_trunc1_le_one _) x'
-    have hsum1 : ∑ f : BitString n → Bool, ∑ g : BitString n → Bool,
-        (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) = 1 := by
-      simp_rw [← mul_sum, sum_prod_bitProb v, mul_one, sum_prod_bitProb u]
+    have hsum1 := sum_bitProb_prod_eq_one u v
     have hpyth : (∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
           shiftedForrelation f g x' ^ 2) = shiftedForrReal u v x' ^ 2 +
         ∑ f, ∑ g, (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
@@ -1855,7 +2046,9 @@ theorem expect_discreteRT_shiftedForrelation_sq_le {n : ℕ} (hn : 1 ≤ n)
           (∏ a, bitProb (u a) (f a)) * (∏ b, bitProb (v b) (g b)) *
             (shiftedForrelation f g x' - shiftedForrReal u v x') ^ 2 from fun _ _ => by ring,
         sum_add_distrib, ← mul_sum, hmean0, mul_zero, add_zero]
-      congr 1; simp_rw [← sum_mul]; rw [hsum1, one_mul]
+      congr 1
+      simp_rw [← sum_mul]
+      rw [hsum1, one_mul]
     rw [hpyth]
     have htrunc_le : shiftedForrReal u v x' ^ 2 ≤ shiftedForrReal (walkX n S) (walkY n S) x' ^ 2 +
         ∑ i : Fin (2 * 2 ^ n), if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0 := by
@@ -1866,15 +2059,12 @@ theorem expect_discreteRT_shiftedForrelation_sq_le {n : ℕ} (hn : 1 ≤ n)
             trunc1_eq_of_abs_le_one ((hbox (idxEquiv n (.inr b))).trans (by norm_num))]
         linarith [sum_nonneg (s := (univ : Finset (Fin (2 * 2 ^ n)))) fun i _ =>
           show (0 : ℝ) ≤ if (1 / 2 : ℝ) < |finalPos n S i| then 1 else 0 by split_ifs <;> norm_num]
-      · push Not at hbox; obtain ⟨i₀, hi₀⟩ := hbox
+      · push Not at hbox
+        obtain ⟨i₀, hi₀⟩ := hbox
         have h1 : shiftedForrReal u v x' ^ 2 ≤ 1 := (sq_le_one_iff_abs_le_one _).2
           (abs_shiftedForrReal_le_one (fun _ => abs_trunc1_le_one _)
             (fun _ => abs_trunc1_le_one _) x')
-        have hind : (1 : ℝ) ≤ ∑ i : Fin (2 * 2 ^ n),
-            if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0 := by
-          simpa only [hi₀, ↓reduceIte] using single_le_sum
-            (f := fun i : Fin (2 * 2 ^ n) => if (1 / 2 : ℝ) < |finalPos n S i| then (1 : ℝ) else 0)
-            (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
+        have hind := one_le_sum_finalPos_exceed S hi₀
         nlinarith [sq_nonneg (shiftedForrReal (walkX n S) (walkY n S) x')]
     linarith
   calc _ ≤ 𝔼 S, (shiftedForrReal (walkX n S) (walkY n S) x' ^ 2 +
@@ -1885,7 +2075,9 @@ theorem expect_discreteRT_shiftedForrelation_sq_le {n : ℕ} (hn : 1 ≤ n)
         3 / (2 : ℝ) ^ n := by
         rw [expect_add_distrib, expect_add_distrib, expect_sum_comm, expect_const univ_nonempty]
     _ ≤ 2 * rtEps n ^ 2 / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n + 3 / (2 : ℝ) ^ n := by
-        rw [walk_quad_moment_ne_zero hn hx']; gcongr; exact finalPos_tail_sum_le hn
+        rw [walk_quad_moment_ne_zero hn hx']
+        gcongr
+        exact finalPos_tail_sum_le hn
     _ ≤ 6 / (2 : ℝ) ^ n := by
         have h1 : 2 * rtEps n ^ 2 / (2 : ℝ) ^ n ≤ 2 / (2 : ℝ) ^ n :=
           (div_le_div_iff_of_pos_right hN).2 (by nlinarith [rtEps_lt_one_div_56 hn])
@@ -1906,16 +2098,7 @@ correlation threshold `eps`. -/
   { fg | ∑ w : BitString m with weight w ≤ 2 * r₂,
       shiftedForrelation fg.1 fg.2 (matVec A w) ^ 2 ≤ (2 : ℝ) ^ (-(m : ℝ) / 10) }
 
-/-- Classical decidability of membership in `goodYesSet`. -/
-noncomputable instance {n m : ℕ} (A : Matrix (Fin n) (Fin m) (ZMod 2)) (r₂ : ℕ) (eps : ℝ)
-    (fg : (BitString n → Bool) × (BitString n → Bool)) : Decidable (fg ∈ goodYesSet A r₂ eps) :=
-  Classical.propDecidable _
-
-/-- Classical decidability of membership in `goodNoSet`. -/
-noncomputable instance {n m : ℕ} (A : Matrix (Fin n) (Fin m) (ZMod 2)) (r₂ : ℕ)
-    (fg : (BitString n → Bool) × (BitString n → Bool)) : Decidable (fg ∈ goodNoSet A r₂) :=
-  Classical.propDecidable _
-
+open Classical in
 /-- **Concentration of `goodYesSet` under `discreteRT n`**:
 for any dual-good matrix `A` with dual distance `> 2 * r₂`, Hamming ball volume
 `Vol_m(2 * r₂) < 2 ^ (3 * m / 10)`, and rate `n > 8 * m / 15`,
@@ -1999,6 +2182,7 @@ theorem prob_not_goodYesSet_le {n m r₂ : ℕ} (hn : 1 ≤ n)
     _ ≤ 84 / (rtEps n ^ 2 * (2 : ℝ) ^ n) + 6 * (2 : ℝ) ^ (-(m : ℝ) / 10) :=
         add_le_add (prob_forrelation_lt_half_rtEps_le hn) hmarkov
 
+open Classical in
 /-- **Concentration of `goodNoSet` under the uniform distribution**:
 for any matrix `A` with Hamming ball volume `Vol_m(2 * r₂) < 2 ^ (3 * m / 10)` and
 `n > 8 * m / 15`,
@@ -2077,10 +2261,6 @@ theorem abs_expect_cond_sub_le {α : Type*} [Fintype α]
 
 /-! ### Section 5: Strictly 1-local oracle lift and `AC⁰` preservation -/
 
-/-- Truth-table encoding of a `k`-bit Boolean function into `BitString (2 ^ k)`. -/
-@[expose] def encodeTable {k : ℕ} (h : BitString k → Bool) : BitString (2 ^ k) :=
-  fun idx => h ((BitString.equivFin k).symm idx)
-
 /-- Strictly 1-local lifted oracle slice `L(A, decPrimal, f, g) : BitString (2 * m) → Bool`:
 splits `z = (s_sel, v)` into two `m`-bit halves; if `weight s_sel < m / 2` returns
 `f (matVec A v)`, otherwise decodes `v` via `decPrimal` and returns `g y` (or `false` on `none`). -/
@@ -2091,8 +2271,8 @@ splits `z = (s_sel, v)` into two `m`-bit halves; if `weight s_sel < m / 2` retur
   let v : BitString m := fun i => z ⟨m + i.val, by omega⟩
   if weight s_sel < m / 2 then f (matVec A v) else (decPrimal v).elim false g
 
-/-- The 1-local wire substitution realizing `encodeTable (liftedSlice A decPrimal f g)` from
-`encodePair f g`. -/
+/-- The 1-local wire substitution realizing `MCSP.truthTable (2 * m) (liftedSlice A decPrimal f g)`
+from `encodePair f g`. -/
 @[expose] def liftSubst {n m : ℕ} (A : Matrix (Fin n) (Fin m) (ZMod 2))
     (decPrimal : BitString m → Option (BitString n)) :
     Fin (2 ^ (2 * m)) → Fin (2 * 2 ^ n) ⊕ Bool := fun idx =>
@@ -2106,8 +2286,8 @@ theorem substitute_liftSubst {n m : ℕ} (A : Matrix (Fin n) (Fin m) (ZMod 2))
     (decPrimal : BitString m → Option (BitString n))
     (f g : BitString n → Bool) :
     substitute (liftSubst A decPrimal) (encodePair f g) =
-      encodeTable (liftedSlice A decPrimal f g) := funext fun idx => by
-  simp only [substitute, liftSubst, encodeTable, liftedSlice]
+      MCSP.truthTable (2 * m) (liftedSlice A decPrimal f g) := funext fun idx => by
+  simp only [substitute, liftSubst, MCSP.truthTable_apply, liftedSlice]
   set z := (BitString.equivFin (2 * m)).symm idx
   by_cases hwt : weight (fun i : Fin m => z ⟨i.val, by omega⟩) < m / 2
   · simp only [hwt, ↓reduceIte, Sum.elim_inl, encodePair, Equiv.symm_apply_apply]
@@ -2120,14 +2300,15 @@ theorem substitute_liftSubst {n m : ℕ} (A : Matrix (Fin n) (Fin m) (ZMod 2))
 /-- **Exact 1-local `AC⁰` preservation**: for any unbounded fan-in circuit `C` on `2 ^ (2 * m)`
 inputs, there is an unbounded fan-in circuit `C'` on `2 * 2 ^ n` inputs of depth at most
 `C.depth + 1` and size at most `C.size + 2` that computes `C` composed with
-`encodeTable (liftedSlice A decPrimal f g)`. -/
+`MCSP.truthTable (2 * m) (liftedSlice A decPrimal f g)`. -/
 theorem liftedSlice_ac0_preserve {n m : ℕ} (A : Matrix (Fin n) (Fin m) (ZMod 2))
     (decPrimal : BitString m → Option (BitString n))
     (C : Circuit Unbounded.signature (2 ^ (2 * m)) 1) :
     ∃ C' : Circuit Unbounded.signature (2 * 2 ^ n) 1,
       (∀ f g : BitString n → Bool,
         C'.eval Unbounded.interpretation (encodePair f g) 0 =
-          C.eval Unbounded.interpretation (encodeTable (liftedSlice A decPrimal f g)) 0) ∧
+          C.eval Unbounded.interpretation
+            (MCSP.truthTable (2 * m) (liftedSlice A decPrimal f g)) 0) ∧
       C'.depth ≤ C.depth + 1 ∧ C'.size ≤ C.size + 2 := by
   let subC : Circuit Unbounded.signature (2 * 2 ^ n) (2 ^ (2 * m)) :=
     (substituteCircuit (liftSubst A decPrimal)).mapOp Unbounded.deMorganToUnbounded

@@ -15,8 +15,9 @@ import Mathlib.Tactic.FinCases
 /-!
 # Tests for polarizing random walk PRG
 
-Concrete evaluations of `multilinearExt`, `polarizingStep`, `roundSign`, `fourierLevelL1`, and an
-instantiation of `fools_polarizingWalk` on a 1-bit dictator function with unbiased steps.
+Concrete evaluations of `multilinearExt`, `polarizingStep`, `roundSign`, `fourierLevelL1`, a
+non-vacuous instantiation of `fools_polarizingWalk_of_isSmallBias` with `ε = 1 / 2 < 1`, and a
+negative witness where `Fools` fails at `ε = 1 / 2`.
 -/
 
 namespace Cslib.Probability.PolarizingWalkTests
@@ -34,6 +35,12 @@ example :
       𝔼 x : BitString 1, signVal (x 0) :=
   multilinearExt_zero (fun y : BitString 1 => signVal (y 0))
 
+example (y : Fin 1 → ℝ) :
+    multilinearExt (fun x : BitString 1 => signVal (x 0)) y =
+      MvPolynomial.eval (fun i => (1 - y i) / 2)
+        (multilinearExtension (fun x : BitString 1 => signVal (x 0))) :=
+  multilinearExt_eq_eval_multilinearExtension _ y
+
 example :
     polarizingStep (1 / 2 : ℝ) (fun _ : Fin 1 => (0 : ℝ)) (fun _ => false) 0 = 1 / 2 := by
   simp [polarizingStep]
@@ -41,14 +48,20 @@ example :
 example : roundSign (fun _ : Fin 1 => (-1 / 4 : ℝ)) 0 = true := by
   norm_num [roundSign]
 
+/-- Non-vacuous instantiation of `fools_polarizingWalk_of_isSmallBias` at `ε = 1 / 2 < 1` on a
+1-bit dictator function. -/
 example :
-    Fools ((PMF.uniformOfFintype (Fin 64 → BitString 1)).map
-      (polarizingWalk (1 / (2 * (1 : ℝ))) (fun _ x => x))) 1
+    Fools ((PMF.uniformOfFintype (Fin 100 → BitString 1)).map
+      (polarizingWalk (1 / (2 * (1 : ℝ))) (fun _ x => x))) (1 / 2)
       (fun x : BitString 1 => signVal (x 0)) := by
-  apply fools_polarizingWalk (n := 1) (m := 64) (σ := BitString 1) (B := 1) (t := 1)
-    (ε := 1) (γ := 0) (fun x => by simp) (by norm_num) le_rfl one_pos
+  apply fools_polarizingWalk_of_isSmallBias (n := 1) (m := 100) (σ := BitString 1) (B := 1)
+    (t := 1) (ε := 1 / 2) (γ := 0) (fun x => by simp) (by norm_num) le_rfl (by norm_num)
     (by norm_num)
   · norm_num
+    have hlog4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
+      rw [show (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.log_pow]
+      norm_num
+    rw [hlog4]
     linarith [Real.log_two_lt_d9]
   · norm_num
   · norm_num
@@ -79,5 +92,28 @@ example :
             simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hS
             simp [hcard S hS]
           exact_mod_cast (Finset.card_le_card hsub).trans (by simp)
+
+/-- Negative witness: the constant-false point mass does not `(1 / 2)`-fool the 1-bit dictator
+function (expectation `1` vs uniform expectation `0`). -/
+example :
+    ¬ Fools (PMF.pure (fun _ : Fin 1 => false)) (1 / 2)
+      (fun x : BitString 1 => signVal (x 0)) := by
+  intro hf
+  rw [Fools] at hf
+  have h1 :
+      ∑ x : BitString 1, ((PMF.pure (fun _ : Fin 1 => false)) x).toReal * signVal (x 0) = 1 := by
+    rw [Finset.sum_eq_single (fun _ : Fin 1 => false)]
+    · simp
+    · intro x _ hx
+      simp [PMF.pure_apply, hx]
+    · intro h
+      exact absurd (mem_univ _) h
+  have h2 : 𝔼 x : BitString 1, signVal (x 0) = 0 := by
+    have h : (fun x : BitString 1 => signVal (x 0)) = chi ℝ ({0} : Finset (Fin 1)) :=
+      funext fun x => (chi_singleton (0 : Fin 1) x).symm
+    rw [h, expect_chi]
+    simp
+  rw [h1, h2] at hf
+  norm_num at hf
 
 end Cslib.Probability.PolarizingWalkTests

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
-public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Probability.ProductMeasure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -20,7 +19,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.MeasureTheory.Constructions.Pi
 
 /-!
@@ -28,7 +30,9 @@ import Mathlib.MeasureTheory.Constructions.Pi
 
 [Bennett and Gill, Theorem 1][BennettGill1981] prove that relative to a uniformly random oracle
 `R ⊆ {0, 1}*` (sampled by flipping an independent fair coin for each binary word), `P^R ⊂ NP^R`
-holds with probability `1`.
+holds with probability `1`. **Scope note:** this module formalizes the almost-sure separation
+`P^R ⊂ NP^R` (`Cslib.Complexity.ae_PWithOracle_ssubset_NPWithOracle`); it does not formalize the
+second separation `NP^R ≠ co-NP^R` almost surely from [BennettGill1981].
 
 We work over the canonical infinite product space `OracleSpace := List Bool → Bool` equipped with
 the Kolmogorov product measure `randomOracleMeasure := Measure.infinitePi (fun _ =>
@@ -157,71 +161,72 @@ noncomputable def bennettGillLanguage (A : Set (List Bool)) : Set (List Bool) :=
   {z | ∃ n, z.length = 3 * n ∧ ∃ y : List Bool, y.length = n ∧
     ∀ (i : ℕ) (hi : i < z.length), z[i] = decide (true :: delimit y ++ encNat i ∈ A)}
 
-open Classical in
-/-- **`bennettGillLanguage A ∈ NP^A` for every oracle `A`**: a certificate of length `|z|` supplies
-a seed `y` in its first `|z| / 3` bits, verified by `|z|` adaptive bit-queries. -/
-theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
-    bennettGillLanguage A ∈ NPWithOracle A encBits := by
+private def bennettGillVerifierStep (zw : List Bool × List Bool) (st : ℕ × List Bool) :
+    WordQueryComp Unit (ℕ × List Bool) :=
+  (fun b => (st.1 + 1, st.2 ++ [b])) <$>
+    queryBit (true :: delimit (zw.2.take (zw.1.length / 3)) ++ encNat st.1)
+
+private def bennettGillVerifierProg (zw : List Bool × List Bool) : WordQueryComp Unit Bool :=
+  (fun st => decide (zw.1.length = 3 * (zw.1.length / 3)) && decide (zw.1 = st.2)) <$>
+    OracleComp.iterate zw.1.length (bennettGillVerifierStep zw) (0, [])
+
+private theorem isOraclePPTOn_bennettGillVerifierProg :
+    IsOraclePPTOn (encProd encBits encBits) encBool
+      (fun zw => OracleComp.interpret ProbOracleComp.query (bennettGillVerifierProg zw)) := by
   let inEnc := encProd encBits encBits
   let stEnc := encProd encUnary encBits
-  let seedOf (zw : List Bool × List Bool) : List Bool := zw.2.take (zw.1.length / 3)
   have hlenZ : ComputableInPolyTime (fun zw : List Bool × List Bool => zw.1.length)
-      inEnc encUnary :=
-    (ComputableInPolyTime.encoding_length encBits).comp (.fst _ _)
-  have hnOf : ComputableInPolyTime (fun zw : List Bool × List Bool => zw.1.length / 3)
-      inEnc encUnary :=
-    (ComputableInPolyTime.unary_div_const 3).comp hlenZ
-  have hseed : ComputableInPolyTime seedOf inEnc encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (.snd _ _) hnOf
-  let req (p : (List Bool × List Bool) × (ℕ × List Bool)) : List Bool :=
-    true :: delimit (seedOf p.1) ++ encNat p.2.1
-  have hreq : ComputableInPolyTime req (encProd inEnc stEnc) encBits := by
+      inEnc encUnary := by
+    have h := (ComputableInPolyTime.encoding_length encBits).comp (.fst encBits encBits)
+    exact h
+  have hseed : ComputableInPolyTime (fun zw : List Bool × List Bool => zw.2.take (zw.1.length / 3))
+      inEnc encBits := by
+    have hnOf : ComputableInPolyTime (fun zw : List Bool × List Bool => zw.1.length / 3)
+        inEnc encUnary := by
+      polytime
+    exact ComputableInPolyTime.bitsTakeWithInput (by polytime) hnOf
+  have hreq : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × (ℕ × List Bool) =>
+        true :: delimit (p.1.2.take (p.1.1.length / 3)) ++ encNat p.2.1)
+      (encProd inEnc stEnc) encBits := by
     have hfr : ComputableInPolyTime
-        (fun p : (List Bool × List Bool) × (ℕ × List Bool) => delimit (seedOf p.1))
-        (encProd inEnc stEnc) encBits :=
-      (ComputableInPolyTime.bitsFrame encBits).comp (hseed.comp (.fst _ _))
+        (fun p : (List Bool × List Bool) × (ℕ × List Bool) =>
+          delimit (p.1.2.take (p.1.1.length / 3))) (encProd inEnc stEnc) encBits := by
+      polytime
     have hi_bin : ComputableInPolyTime
         (fun p : (List Bool × List Bool) × (ℕ × List Bool) => encNat p.2.1)
-        (encProd inEnc stEnc) encBits :=
-      (ComputableInPolyTime.of_eq (encIn := encNat) (encOut := encBits) (f := encNat)
-        fun _ => rfl).comp
-        (ComputableInPolyTime.unary_to_binary.comp
-          ((ComputableInPolyTime.fst encUnary encBits).comp (.snd _ _)))
+        (encProd inEnc stEnc) encBits := by
+      have hbin : ComputableInPolyTime
+          (fun p : (List Bool × List Bool) × (ℕ × List Bool) => p.2.1)
+          (encProd inEnc stEnc) encNat := by
+        polytime
+      exact (ComputableInPolyTime.of_eq (encIn := encNat) (encOut := encBits) (f := encNat)
+        fun _ => rfl).comp hbin
     exact ComputableInPolyTime.bitsAppend
       (ComputableInPolyTime.bitsAppend (.const [true]) hfr) hi_bin
-  let step (zw : List Bool × List Bool) (st : ℕ × List Bool) : WordQueryComp Unit (ℕ × List Bool) :=
-    (fun b => (st.1 + 1, st.2 ++ [b])) <$> queryBit (req (zw, st))
   have hstep : IsOraclePPTOn (encProd inEnc stEnc) stEnc
-      (fun p => OracleComp.interpret ProbOracleComp.query (step p.1 p.2)) := by
-    simp only [step, OracleComp.interpret_map]
+      (fun p => OracleComp.interpret ProbOracleComp.query
+        (bennettGillVerifierStep p.1 p.2)) := by
+    simp only [bennettGillVerifierStep, OracleComp.interpret_map]
     have hpost : ComputableInPolyTime
         (fun q : ((List Bool × List Bool) × (ℕ × List Bool)) × Bool =>
           (q.1.2.1 + 1, q.1.2.2 ++ [q.2]))
         (encProd (encProd inEnc stEnc) encBool) stEnc := by
-      have hi1 : ComputableInPolyTime
-          (fun q : ((List Bool × List Bool) × (ℕ × List Bool)) × Bool => q.1.2.1 + 1)
-          (encProd (encProd inEnc stEnc) encBool) encUnary :=
-        ComputableInPolyTime.unary_add.comp
-          ((((ComputableInPolyTime.fst encUnary encBits).comp
-            ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))).prod (.const 1))
-      have hacc1 : ComputableInPolyTime
-          (fun q : ((List Bool × List Bool) × (ℕ × List Bool)) × Bool => q.1.2.2 ++ [q.2])
+      have hbit : ComputableInPolyTime
+          (fun q : ((List Bool × List Bool) × (ℕ × List Bool)) × Bool => [q.2])
           (encProd (encProd inEnc stEnc) encBool) encBits :=
-        ComputableInPolyTime.bitsAppend
-          ((ComputableInPolyTime.snd encUnary encBits).comp
-            ((ComputableInPolyTime.snd _ _).comp (.fst _ _)))
-          ((ComputableInPolyTime.of_eq (encIn := encBool) (encOut := encBits) (f := encBool)
-            fun _ => rfl).comp (.snd _ _))
-      exact hi1.prod hacc1
+        (ComputableInPolyTime.of_eq (encIn := encBool) (encOut := encBits) (f := encBool)
+          fun _ => rfl).comp (by polytime)
+      polytime
     exact (isOraclePPTOn_queryBit hreq).map_with hpost
   have hloop : IsOraclePPTOn inEnc stEnc
       (fun zw => OracleComp.interpret ProbOracleComp.query
-        (OracleComp.iterate zw.1.length (step zw) (0, []))) := by
+        (OracleComp.iterate zw.1.length (bennettGillVerifierStep zw) (0, []))) := by
     have hconv : ∀ zw, OracleComp.interpret ProbOracleComp.query
-        (OracleComp.iterate zw.1.length (step zw) (0, [])) =
+        (OracleComp.iterate zw.1.length (bennettGillVerifierStep zw) (0, [])) =
         OracleComp.iterate zw.1.length
-          (fun st => OracleComp.interpret ProbOracleComp.query (step zw st)) (0, []) := by
-      intro zw
+          (fun st => OracleComp.interpret ProbOracleComp.query (bennettGillVerifierStep zw st))
+          (0, []) := fun zw => by
       induction zw.1.length with
       | zero => rfl
       | succ k ih =>
@@ -229,50 +234,47 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
     simp only [hconv]
     refine IsOraclePPTOn.iterateWith_of_bounded_growth hlenZ (.const (0, [])) hstep
       (growth := fun _ => 3) (.const 3) fun zw st next hnext => ?_
-    simp only [step, OracleComp.interpret_map] at hnext
+    simp only [bennettGillVerifierStep, OracleComp.interpret_map] at hnext
     obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
     simp only [stEnc, length_encProd, encUnary_apply, List.length_replicate, encBits,
       Function.Embedding.refl_apply, List.length_append, List.length_singleton]
     omega
-  let postTest (zw : List Bool × List Bool) (st : ℕ × List Bool) : Bool :=
-    decide (zw.1.length = 3 * (zw.1.length / 3)) && decide (zw.1 = st.2)
-  have hpostTest : ComputableInPolyTime (fun p : (List Bool × List Bool) × (ℕ × List Bool) =>
-      postTest p.1 p.2) (encProd inEnc stEnc) encBool := by
-    have hmul3 : ComputableInPolyTime
-        (fun p : (List Bool × List Bool) × (ℕ × List Bool) => 3 * (p.1.1.length / 3))
-        (encProd inEnc stEnc) encUnary :=
-      ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 3).prod
-        (hnOf.comp (.fst _ _)))
-    have h1 := ComputableInPolyTime.decide_eq' (hlenZ.comp (.fst _ _)) hmul3
-    have h2 := ComputableInPolyTime.decide_eq'
-      ((ComputableInPolyTime.fst encBits encBits).comp (.fst _ _))
-      ((ComputableInPolyTime.snd encUnary encBits).comp (.snd _ _))
-    exact ComputableInPolyTime.bool_and.comp (h1.prod h2)
-  let VProg (zw : List Bool × List Bool) : WordQueryComp Unit Bool :=
-    postTest zw <$> OracleComp.iterate zw.1.length (step zw) (0, [])
+  have hpostTest : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × (ℕ × List Bool) =>
+        decide (p.1.1.length = 3 * (p.1.1.length / 3)) && decide (p.1.1 = p.2.2))
+      (encProd inEnc stEnc) encBool := by
+    polytime
+  simp only [bennettGillVerifierProg, OracleComp.interpret_map]
+  exact hloop.map_with hpostTest
+
+open Classical in
+/-- **`bennettGillLanguage A ∈ NP^A` for every oracle `A`**: a certificate of length `|z|` supplies
+a seed `y` in its first `|z| / 3` bits, verified by `|z|` adaptive bit-queries. -/
+theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
+    bennettGillLanguage A ∈ NPWithOracle A encBits := by
+  let inEnc := encProd encBits encBits
+  let seedOf (zw : List Bool × List Bool) : List Bool := zw.2.take (zw.1.length / 3)
   let V (zw : List Bool × List Bool) : Bool :=
-    OracleComp.interpret (m := Id) (languageOracle A) (VProg zw)
-  have hV_comp : ComputableInPolyTimeWithOracle A V inEnc encBool := by
-    refine ⟨VProg, ?_, fun _ => rfl⟩
-    simp only [VProg, OracleComp.interpret_map]
-    exact hloop.map_with hpostTest
+    OracleComp.interpret (m := Id) (languageOracle A) (bennettGillVerifierProg zw)
+  have hV_comp : ComputableInPolyTimeWithOracle A V inEnc encBool :=
+    ⟨bennettGillVerifierProg, isOraclePPTOn_bennettGillVerifierProg, fun _ => rfl⟩
   have hiter_eval (zw : List Bool × List Bool) (k : ℕ) :
       OracleComp.interpret (m := Id) (languageOracle A)
-        (OracleComp.iterate k (step zw) (0, [])) =
+        (OracleComp.iterate k (bennettGillVerifierStep zw) (0, [])) =
       (k, (List.range k).map fun i => decide (true :: delimit (seedOf zw) ++ encNat i ∈ A)) := by
     rw [OracleComp.interpret_id_iterate]
     induction k with
     | zero => rfl
     | succ k ih =>
       rw [Function.iterate_succ_apply', ih]
-      simp only [step, OracleComp.interpret_map, interpret_queryBit, req, List.range_succ,
-        List.map_append, List.map_singleton]
+      simp only [bennettGillVerifierStep, OracleComp.interpret_map, interpret_queryBit, seedOf,
+        List.range_succ, List.map_append, List.map_singleton]
       rfl
   have hV_eq (zw : List Bool × List Bool) :
       V zw = (decide (zw.1.length = 3 * (zw.1.length / 3)) &&
         decide (zw.1 = (List.range zw.1.length).map fun i =>
           decide (true :: delimit (seedOf zw) ++ encNat i ∈ A))) := by
-    simp only [V, VProg, OracleComp.interpret_map, hiter_eval, postTest]
+    simp only [V, bennettGillVerifierProg, OracleComp.interpret_map, hiter_eval]
     rfl
   refine ⟨Polynomial.X, V, hV_comp, IsVerifier.of_padding (fun z w hwl hVz => ?_)
     fun z hz => ?_⟩
@@ -361,27 +363,6 @@ private theorem length_query_of_mem_queriesWith_run {k st : ℕ}
           have hlen := ih 0 _ hbuf' q hrest
           omega
 
-/-- Elementary Cauchy–Schwarz inequality on finite sums of natural numbers:
-`(∑ x ∈ s, f x) ^ 2 ≤ s.card * ∑ x ∈ s, f x ^ 2`. -/
-private theorem sq_sum_le_card_mul_sum_sq {γ : Type*} (s : Finset γ) (f : γ → ℕ) :
-    (∑ x ∈ s, f x) ^ 2 ≤ s.card * ∑ x ∈ s, f x ^ 2 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [sum_insert ha, sum_insert ha, card_insert_of_notMem ha]
-    have hpair : 2 * f a * ∑ x ∈ s, f x ≤ s.card * f a ^ 2 + ∑ x ∈ s, f x ^ 2 := by
-      calc 2 * f a * ∑ x ∈ s, f x
-          = ∑ x ∈ s, 2 * f a * f x := by rw [mul_sum]
-        _ ≤ ∑ x ∈ s, (f a ^ 2 + f x ^ 2) :=
-            sum_le_sum fun x _ => by
-              have hsq : 0 ≤ ((f a : ℤ) - (f x : ℤ)) ^ 2 := sq_nonneg _
-              zify
-              nlinarith
-        _ = s.card * f a ^ 2 + ∑ x ∈ s, f x ^ 2 := by
-            rw [sum_add_distrib, sum_const, smul_eq_mul]
-    nlinarith [ih, hpair]
-
 /-- Uniform cylinder measure formula: for any finite word set `I` and `S : Finset (I → Bool)`,
 `randomOracleMeasure (I.restrict ⁻¹' S) = S.card * (2 ^ I.card)⁻¹`. -/
 private theorem randomOracleMeasure_preimage_restrict (I : Finset (List Bool))
@@ -411,7 +392,7 @@ private theorem randomOracleMeasure_preimage_restrict (I : Finset (List Bool))
     (fun f _ g _ hfg => Set.disjoint_singleton.mpr hfg) (fun f _ => hsingle_meas f)]
   have hμBool (b : Bool) : μBool {b} = (2 : ℝ≥0∞)⁻¹ := by
     change (PMF.uniformOfFintype Bool).toMeasure {b} = (2 : ℝ≥0∞)⁻¹
-    rw [PMF.toMeasure_apply_singleton _ b trivial, Probability.PMF.uniformOfFintype_apply,
+    rw [PMF.toMeasure_apply_singleton _ b trivial, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_two]
   have hμI_single (f : I → Bool) : μI {f} = ((2 : ℝ≥0∞) ^ I.card)⁻¹ := by
     rw [MeasureTheory.Measure.pi_singleton]
@@ -448,136 +429,250 @@ private theorem FullCandidate.length_query_le (cand : FullCandidate) (z : List B
   simp only [acceptProg, OracleComp.queriesWith_map] at hq
   exact length_query_of_mem_queriesWith_run cand.2.2.1 _ _ _ q hq
 
+/-- Finite partial oracle induced by `f : I → Bool` on a finite set of words `I`. -/
+private def oracleFin {I : Finset (List Bool)} (f : I → Bool) : Set (List Bool) :=
+  {w | ∃ hw : w ∈ I, f ⟨w, hw⟩ = true}
+
+open Classical in
+/-- Partial oracles `f : I → Bool` on which `cand` decides `bennettGillLanguage` on all
+`3 * n`-bit inputs. -/
+private noncomputable def badFin (cand : FullCandidate) (n : ℕ) :
+    Finset ((BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n)))) → Bool) :=
+  univ.filter fun f =>
+    ∀ u : BitString (3 * n),
+      OracleComp.interpret (m := Id) (languageOracle (oracleFin f))
+        (cand.acceptProg (List.ofFn u)) =
+      decide (List.ofFn u ∈ bennettGillLanguage (oracleFin f))
+
+/-- Query word of `(y, j)` as an element of `BitString.shortWords M` when `5 * n + 2 ≤ M`. -/
+private def bgQSub {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n) (j : Fin (3 * n)) :
+    BitString.shortWords M :=
+  ⟨bennettGillQuery (List.ofFn y) j.val,
+    BitString.mem_shortWords.mpr ((length_bennettGillQuery_le List.length_ofFn j.isLt).trans hM)⟩
+
+private theorem bgQSub_injective {n M : ℕ} (hM : 5 * n + 2 ≤ M) :
+    Function.Injective (fun p : BitString n × Fin (3 * n) => bgQSub hM p.1 p.2) := by
+  rintro ⟨y₁, j₁⟩ ⟨y₂, j₂⟩ h
+  have hinj := @bennettGillQuery_injective (List.ofFn y₁, j₁.val) (List.ofFn y₂, j₂.val)
+    (congrArg Subtype.val h)
+  obtain ⟨hy, hj⟩ := Prod.mk.inj hinj
+  exact Prod.ext (List.ofFn_injective hy) (Fin.ext hj)
+
+private theorem bgQSub_injective_snd {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n) :
+    Function.Injective (bgQSub hM y) := fun _ _ h =>
+  (Prod.mk.inj (bgQSub_injective hM h)).2
+
+/-- Read the `3 * n`-bit output block of seed `y` from a partial oracle `f`. -/
+private def bgValOf {n M : ℕ} (hM : 5 * n + 2 ≤ M) (f : BitString.shortWords M → Bool)
+    (y : BitString n) : BitString (3 * n) :=
+  fun j => f (bgQSub hM y j)
+
+/-- Overwrite the `3 * n` query positions of seed `y` with `z` using `Function.extend`. -/
+private noncomputable def bgSetBlock {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n)
+    (z : BitString (3 * n)) (f : BitString.shortWords M → Bool) :
+    BitString.shortWords M → Bool :=
+  Function.extend (bgQSub hM y) z f
+
+private theorem bgValOf_setBlock {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n)
+    (z : BitString (3 * n)) (f : BitString.shortWords M → Bool) :
+    bgValOf hM (bgSetBlock hM y z f) y = z :=
+  funext fun j => (bgQSub_injective_snd hM y).extend_apply z f j
+
+private theorem bgSetBlock_idem {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n)
+    (z₁ z₂ : BitString (3 * n)) (f : BitString.shortWords M → Bool) :
+    bgSetBlock hM y z₁ (bgSetBlock hM y z₂ f) = bgSetBlock hM y z₁ f := by
+  funext w
+  by_cases hw : ∃ j, bgQSub hM y j = w
+  · obtain ⟨j, rfl⟩ := hw
+    simp only [bgSetBlock, (bgQSub_injective_snd hM y).extend_apply]
+  · simp only [bgSetBlock, Function.extend_apply' _ _ _ hw]
+
+private theorem bgSetBlock_valOf {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n)
+    (f : BitString.shortWords M → Bool) :
+    bgSetBlock hM y (bgValOf hM f y) f = f := by
+  funext w
+  by_cases hw : ∃ j, bgQSub hM y j = w
+  · obtain ⟨j, rfl⟩ := hw
+    simp only [bgSetBlock, (bgQSub_injective_snd hM y).extend_apply, bgValOf]
+  · simp only [bgSetBlock, Function.extend_apply' _ _ _ hw]
+
+/-- Involutive block-resampling equivalence `(g, z) ↔ (bgSetBlock y z g, bgValOf g y)`. -/
+private noncomputable def bgSwapBlock {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n) :
+    ((BitString.shortWords M → Bool) × BitString (3 * n)) ≃
+      ((BitString.shortWords M → Bool) × BitString (3 * n)) :=
+  Function.Involutive.toPerm (fun gz => (bgSetBlock hM y gz.2 gz.1, bgValOf hM gz.1 y))
+    fun gz => Prod.ext (by dsimp only; rw [bgSetBlock_idem, bgSetBlock_valOf])
+      (bgValOf_setBlock hM y gz.2 gz.1)
+
+private theorem bgSwapBlock_apply {n M : ℕ} (hM : 5 * n + 2 ≤ M) (y : BitString n)
+    (gz : (BitString.shortWords M → Bool) × BitString (3 * n)) :
+    bgSwapBlock hM y gz = (bgSetBlock hM y gz.2 gz.1, bgValOf hM gz.1 y) := rfl
+
+private theorem mem_bennettGillLanguage_oracleFin_iff {n M : ℕ} (hM : 5 * n + 2 ≤ M)
+    (f : BitString.shortWords M → Bool) (u : BitString (3 * n)) :
+    List.ofFn u ∈ bennettGillLanguage (oracleFin f) ↔ ∃ y : BitString n, bgValOf hM f y = u := by
+  simp only [bennettGillLanguage, Set.mem_ofPred_eq]
+  constructor
+  · rintro ⟨n', hn', yL, hyL, hbits⟩
+    have hnn : n' = n := by rw [List.length_ofFn] at hn'; omega
+    rw [hnn] at hyL
+    let y := BitString.ofList n yL
+    have hyw : List.ofFn y = yL := BitString.ofFn_ofList hyL
+    refine ⟨y, funext fun j => ?_⟩
+    have hb := hbits j.val (by simp only [List.length_ofFn]; exact j.isLt)
+    rw [List.getElem_ofFn, ← hyw] at hb
+    refine (Bool.eq_iff_iff.mpr ?_).trans hb.symm
+    rw [@decide_eq_true_eq _ (Classical.propDecidable _)]
+    exact ⟨fun hf => ⟨(bgQSub hM y j).property, hf⟩, fun ⟨_, hf⟩ => hf⟩
+  · rintro ⟨y, rfl⟩
+    refine ⟨n, List.length_ofFn, List.ofFn y, List.length_ofFn, fun i hi => ?_⟩
+    let j : Fin (3 * n) := ⟨i, by simpa only [List.length_ofFn] using hi⟩
+    rw [List.getElem_ofFn]
+    refine Bool.eq_iff_iff.mpr ?_
+    rw [@decide_eq_true_eq _ (Classical.propDecidable _)]
+    exact ⟨fun hf => ⟨(bgQSub hM y j).property, hf⟩, fun ⟨_, hf⟩ => hf⟩
+
+open Classical in
+/-- For any fixed `f₁ ∈ badFin cand n`, the total number of `(y, z)` pairs keeping `f₁` inside
+`badFin cand n` after overwriting block `y` with `z` is at most
+`2 ^ (2 * n) + 2 ^ (3 * n) * fuel`. -/
+private theorem sum_bgCountZ_le_of_mem_badFin (cand : FullCandidate) (n : ℕ)
+    {f₁ : BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n))) → Bool}
+    (hf₁ : f₁ ∈ badFin cand n) :
+    let hM : 5 * n + 2 ≤ max (5 * n + 2) (cand.clock (3 * n)) := le_max_left _ _
+    (∑ y : BitString n,
+      (univ.filter fun z : BitString (3 * n) =>
+        bgSetBlock hM y z f₁ ∈ badFin cand n).card) ≤
+      2 ^ (2 * n) + 2 ^ (3 * n) * cand.clock (3 * n) := by
+  intro hM
+  let fuel := cand.clock (3 * n)
+  let M := max (5 * n + 2) fuel
+  let I := BitString.shortWords M
+  let BadFin := badFin cand n
+  let P_pairs : Finset (BitString n × BitString (3 * n)) :=
+    univ.filter fun yz => bgSetBlock hM yz.1 yz.2 f₁ ∈ BadFin
+  have heq_card : (∑ y : BitString n,
+      (univ.filter fun z : BitString (3 * n) => bgSetBlock hM y z f₁ ∈ BadFin).card) =
+      P_pairs.card := by
+    simp only [P_pairs, card_filter, Fintype.sum_prod_type]
+  rw [heq_card]
+  let RangePairs : Finset (BitString n × BitString (3 * n)) :=
+    (univ : Finset (BitString n)) ×ˢ (univ.image (bgValOf hM f₁))
+  let qWords (z : BitString (3 * n)) : List (List Bool) :=
+    (OracleComp.queriesWith (languageOracle (oracleFin f₁))
+      (cand.acceptProg (List.ofFn z))).map Prod.snd
+  let HitPairs : Finset (BitString n × BitString (3 * n)) :=
+    univ.filter fun yz => ∃ j : Fin (3 * n), (bgQSub hM yz.1 j).val ∈ qWords yz.2
+  have hsub : P_pairs ⊆ RangePairs ∪ HitPairs := by
+    intro ⟨y, z⟩ hyz
+    have hfz : bgSetBlock hM y z f₁ ∈ BadFin := (mem_filter.mp hyz).2
+    by_cases hrun1 : OracleComp.interpret (m := Id) (languageOracle (oracleFin f₁))
+        (cand.acceptProg (List.ofFn z)) = true
+    · apply mem_union_left
+      have hf₁_spec := (mem_filter.mp hf₁).2 z
+      rw [hrun1, eq_comm, decide_eq_true_eq, mem_bennettGillLanguage_oracleFin_iff hM] at hf₁_spec
+      obtain ⟨y', hy'⟩ := hf₁_spec
+      exact mem_product.mpr ⟨mem_univ y, mem_image.mpr ⟨y', mem_univ _, hy'⟩⟩
+    · apply mem_union_right
+      simp only [HitPairs, mem_filter, mem_univ, true_and]
+      by_contra hno_hit
+      have hagree : ∀ q ∈ OracleComp.queriesWith (languageOracle (oracleFin f₁))
+          (cand.acceptProg (List.ofFn z)),
+          q.2 ∈ oracleFin (bgSetBlock hM y z f₁) ↔ q.2 ∈ oracleFin f₁ := fun q hq => by
+        simp only [oracleFin, Set.mem_ofPred_eq]
+        refine exists_congr fun hw => ?_
+        have hnot_qSub : ¬∃ j : Fin (3 * n), bgQSub hM y j = ⟨q.2, hw⟩ := by
+          rintro ⟨j, hj⟩
+          exact hno_hit ⟨j, (congrArg Subtype.val hj).symm ▸ List.mem_map_of_mem hq⟩
+        simp only [bgSetBlock, Function.extend_apply' _ _ _ hnot_qSub]
+      have hsame := (interpret_languageOracle_congr (cand.acceptProg (List.ofFn z)) hagree).1
+      have hfz_spec := (mem_filter.mp hfz).2 z
+      have hz_in : List.ofFn z ∈ bennettGillLanguage (oracleFin (bgSetBlock hM y z f₁)) :=
+        (mem_bennettGillLanguage_oracleFin_iff hM _ _).mpr ⟨y, bgValOf_setBlock hM y z f₁⟩
+      rw [decide_eq_true hz_in, hsame] at hfz_spec
+      exact hrun1 hfz_spec
+  have hRange_le : RangePairs.card ≤ 2 ^ (2 * n) := by
+    rw [card_product]
+    have himg : (univ.image (bgValOf hM f₁)).card ≤ 2 ^ n :=
+      card_image_le.trans (by simp only [card_univ, Fintype.card_fun, Fintype.card_fin,
+        Fintype.card_bool, le_refl])
+    calc (univ : Finset (BitString n)).card * (univ.image (bgValOf hM f₁)).card
+        ≤ 2 ^ n * 2 ^ n := by
+          simp only [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+          exact Nat.mul_le_mul_left _ himg
+      _ = 2 ^ (2 * n) := by rw [← Nat.pow_add]; ring_nf
+  have hHit_le : HitPairs.card ≤ 2 ^ (3 * n) * fuel := by
+    have hper_z (z : BitString (3 * n)) :
+        (univ.filter fun y : BitString n =>
+          ∃ j : Fin (3 * n), (bgQSub hM y j).val ∈ qWords z).card ≤ fuel := by
+      let hitY := univ.filter fun y : BitString n =>
+        ∃ j : Fin (3 * n), (bgQSub hM y j).val ∈ qWords z
+      let pickW (y : BitString n) : List Bool :=
+        if hy : y ∈ hitY then (bgQSub hM y (mem_filter.mp hy).2.choose).val else []
+      have hsub_q : hitY.image pickW ⊆ (qWords z).toFinset := by
+        intro w hw
+        obtain ⟨y, hy, rfl⟩ := mem_image.mp hw
+        simp only [pickW, hy, ↓reduceDIte]
+        exact List.mem_toFinset.mpr (mem_filter.mp hy).2.choose_spec
+      have hinj_pick : Set.InjOn pickW hitY := fun y₁ hy₁ y₂ hy₂ heq => by
+        have hy₁' : y₁ ∈ hitY := Finset.mem_coe.mp hy₁
+        have hy₂' : y₂ ∈ hitY := Finset.mem_coe.mp hy₂
+        simp only [pickW, hy₁', hy₂', ↓reduceDIte] at heq
+        exact (Prod.mk.inj (bgQSub_injective hM (Subtype.ext heq))).1
+      calc hitY.card = (hitY.image pickW).card := (card_image_of_injOn hinj_pick).symm
+        _ ≤ (qWords z).toFinset.card := card_le_card hsub_q
+        _ ≤ (qWords z).length := List.toFinset_card_le _
+        _ ≤ fuel := by
+            simp only [qWords, List.length_map]
+            simpa only [List.length_ofFn] using
+              cand.length_queriesWith_le (List.ofFn z) (oracleFin f₁)
+    have hHit_sum : HitPairs.card = ∑ z : BitString (3 * n),
+        (univ.filter fun y : BitString n =>
+          ∃ j : Fin (3 * n), (bgQSub hM y j).val ∈ qWords z).card := by
+      simp only [HitPairs, card_filter]
+      exact Fintype.sum_prod_type_right _
+    rw [hHit_sum]
+    calc ∑ z : BitString (3 * n),
+          (univ.filter fun y : BitString n =>
+            ∃ j : Fin (3 * n), (bgQSub hM y j).val ∈ qWords z).card
+        ≤ ∑ _z : BitString (3 * n), fuel := sum_le_sum fun z _ => hper_z z
+      _ = 2 ^ (3 * n) * fuel := by
+          simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+            smul_eq_mul]
+  exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add hRange_le hHit_le))
+
 open Classical in
 /-- Key combinatorial Bennett–Gill inequality on `I = BitString.shortWords M`: the number of partial
 oracles `f : I → Bool` on which `cand` decides `bennettGillLanguage` across all `z ∈ {0, 1}^{3n}`
-satisfies `BadFin.card * 2 ^ (4 * n) ≤ 2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)`. -/
+satisfies `(badFin cand n).card * 2 ^ (4 * n) ≤ 2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)`. -/
 private theorem card_badFin_bound (cand : FullCandidate) (n : ℕ) :
     let fuel := cand.clock (3 * n)
-    let M := max (5 * n + 2) fuel
-    let I := BitString.shortWords M
-    let oracleFin (f : I → Bool) : Set (List Bool) :=
-      {w | ∃ hw : w ∈ I, f ⟨w, hw⟩ = true}
-    let BadFin : Finset (I → Bool) := univ.filter fun f : I → Bool =>
-      ∀ u : BitString (3 * n),
-        OracleComp.interpret (m := Id) (languageOracle (oracleFin f))
-          (cand.acceptProg (List.ofFn u)) =
-        decide (List.ofFn u ∈ bennettGillLanguage (oracleFin f))
-    BadFin.card * 2 ^ (4 * n) ≤ 2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := by
-  intro fuel M I oracleFin BadFin
+    let I := BitString.shortWords (max (5 * n + 2) fuel)
+    (badFin cand n).card * 2 ^ (4 * n) ≤ 2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := by
+  intro fuel I
+  let hM : 5 * n + 2 ≤ max (5 * n + 2) fuel := le_max_left _ _
+  let BadFin := badFin cand n
   by_cases hBad0 : BadFin.card = 0
   · rw [hBad0, Nat.zero_mul]
     exact Nat.zero_le _
   have hBad_pos : 0 < BadFin.card := Nat.pos_of_ne_zero hBad0
-  -- Embed `(y, j) ∈ BitString n × Fin (3 * n)` injectively into `I`.
-  have hq_mem (y : BitString n) (j : Fin (3 * n)) :
-      bennettGillQuery (List.ofFn y) j.val ∈ I := by
-    rw [BitString.mem_shortWords]
-    exact (length_bennettGillQuery_le List.length_ofFn j.isLt).trans (le_max_left _ _)
-  let qSub (y : BitString n) (j : Fin (3 * n)) : I :=
-    ⟨bennettGillQuery (List.ofFn y) j.val, hq_mem y j⟩
-  have hqSub_inj : Function.Injective (fun p : BitString n × Fin (3 * n) => qSub p.1 p.2) := by
-    rintro ⟨y₁, j₁⟩ ⟨y₂, j₂⟩ h
-    have hval := congrArg Subtype.val h
-    have hinj := @bennettGillQuery_injective (List.ofFn y₁, j₁.val) (List.ofFn y₂, j₂.val) hval
-    obtain ⟨hy, hj⟩ := Prod.mk.inj hinj
-    exact Prod.ext (List.ofFn_injective hy) (Fin.ext hj)
-  let valOf (f : I → Bool) (y : BitString n) : BitString (3 * n) :=
-    fun j => f (qSub y j)
-  let setBlock (y : BitString n) (z : BitString (3 * n)) (f : I → Bool) : I → Bool :=
-    fun w =>
-      if h : ∃ j : Fin (3 * n), qSub y j = w then
-        z h.choose
-      else
-        f w
-  have hsetBlock_qSub (y : BitString n) (z : BitString (3 * n)) (f : I → Bool)
-      (j : Fin (3 * n)) : setBlock y z f (qSub y j) = z j := by
-    have hex : ∃ j' : Fin (3 * n), qSub y j' = qSub y j := ⟨j, rfl⟩
-    simp only [setBlock, hex, ↓reduceDIte]
-    have hinj : hex.choose = j := by
-      have h := @hqSub_inj (y, hex.choose) (y, j) hex.choose_spec
-      exact (Prod.mk.inj h).2
-    rw [hinj]
-  have hval_setBlock (y : BitString n) (z : BitString (3 * n)) (f : I → Bool) :
-      valOf (setBlock y z f) y = z :=
-    funext (hsetBlock_qSub y z f)
-  have hsetBlock_idem (y : BitString n) (z₁ z₂ : BitString (3 * n)) (f : I → Bool) :
-      setBlock y z₁ (setBlock y z₂ f) = setBlock y z₁ f := by
-    funext w
-    dsimp only [setBlock]
-    split_ifs <;> rfl
-  have hsetBlock_valOf (y : BitString n) (f : I → Bool) :
-      setBlock y (valOf f y) f = f := by
-    funext w
-    dsimp only [setBlock, valOf]
-    split_ifs with hex
-    · rw [hex.choose_spec]
-    · rfl
-  -- Relate `bennettGillLanguage (oracleFin f)` on `List.ofFn u` to `u ∈ range (valOf f)`.
-  have hmem_bg_iff (f : I → Bool) (u : BitString (3 * n)) :
-      List.ofFn u ∈ bennettGillLanguage (oracleFin f) ↔ ∃ y : BitString n, valOf f y = u := by
-    simp only [bennettGillLanguage, Set.mem_ofPred_eq]
-    constructor
-    · rintro ⟨n', hn', yL, hyL, hbits⟩
-      have hnn : n' = n := by rw [List.length_ofFn] at hn'; omega
-      rw [hnn] at hyL
-      let y := BitString.ofList n yL
-      have hyw : List.ofFn y = yL := BitString.ofFn_ofList hyL
-      refine ⟨y, funext fun j => ?_⟩
-      have hb := hbits j.val (by simp only [List.length_ofFn]; exact j.isLt)
-      rw [List.getElem_ofFn, ← hyw] at hb
-      dsimp only [valOf, qSub]
-      have hmemI := hq_mem y j
-      refine (Bool.eq_iff_iff.mpr ?_).trans hb.symm
-      rw [@decide_eq_true_eq _ (Classical.propDecidable _)]
-      exact ⟨fun hf => ⟨hmemI, hf⟩, fun ⟨_, hf⟩ => hf⟩
-    · rintro ⟨y, rfl⟩
-      refine ⟨n, List.length_ofFn, List.ofFn y, List.length_ofFn, fun i hi => ?_⟩
-      let j : Fin (3 * n) := ⟨i, by simpa only [List.length_ofFn] using hi⟩
-      rw [List.getElem_ofFn]
-      have hmemI := hq_mem y j
-      dsimp only [valOf, qSub]
-      refine Bool.eq_iff_iff.mpr ?_
-      rw [@decide_eq_true_eq _ (Classical.propDecidable _)]
-      exact ⟨fun hf => ⟨hmemI, hf⟩, fun ⟨_, hf⟩ => hf⟩
-  -- Define `countZ g y` and compute its first and second moments over `(I → Bool) × BitString n`.
   let countZ (g : I → Bool) (y : BitString n) : ℕ :=
-    (univ.filter fun z : BitString (3 * n) => setBlock y z g ∈ BadFin).card
+    (univ.filter fun z : BitString (3 * n) => bgSetBlock hM y z g ∈ BadFin).card
   have hcard_dom : (univ : Finset ((I → Bool) × BitString n)).card = 2 ^ I.card * 2 ^ n := by
     simp only [card_univ, Fintype.card_prod, Fintype.card_fun, Fintype.card_coe,
       Fintype.card_bool, Fintype.card_fin]
-  -- Bijection `(g, z) ↔ (setBlock y z g, valOf g y)` for fixed `y`.
   have hsum_countZ_y (y : BitString n) :
       (∑ g : I → Bool, countZ g y) = BadFin.card * 2 ^ (3 * n) := by
-    let S₁ : Finset ((I → Bool) × BitString (3 * n)) :=
-      univ.filter fun gz => setBlock y gz.2 gz.1 ∈ BadFin
-    let S₂ : Finset ((I → Bool) × BitString (3 * n)) :=
-      BadFin ×ˢ (univ : Finset (BitString (3 * n)))
-    have hsum_eq : (∑ g : I → Bool, countZ g y) = S₁.card := by
-      simp only [countZ, S₁, card_filter, Fintype.sum_prod_type]
-    rw [hsum_eq]
-    have hbij : S₁.card = S₂.card := by
-      refine Finset.card_bij (fun gz _ => (setBlock y gz.2 gz.1, valOf gz.1 y))
-        (fun gz hgz => mem_product.mpr ⟨(mem_filter.mp hgz).2, mem_univ _⟩)
-        (fun gz₁ _ gz₂ _ heq => ?_)
-        (fun fw hfw => ⟨(setBlock y fw.2 fw.1, valOf fw.1 y), ?_, ?_⟩)
-      · obtain ⟨h1, h2⟩ := Prod.mk.inj heq
-        have hg : gz₁.1 = gz₂.1 := by
-          calc gz₁.1 = setBlock y (valOf gz₁.1 y) (setBlock y gz₁.2 gz₁.1) := by
-                rw [hsetBlock_idem, hsetBlock_valOf]
-            _ = setBlock y (valOf gz₂.1 y) (setBlock y gz₂.2 gz₂.1) := by rw [h1, h2]
-            _ = gz₂.1 := by rw [hsetBlock_idem, hsetBlock_valOf]
-        have hz : gz₁.2 = gz₂.2 := by
-          calc gz₁.2 = valOf (setBlock y gz₁.2 gz₁.1) y := (hval_setBlock y gz₁.2 gz₁.1).symm
-            _ = valOf (setBlock y gz₂.2 gz₂.1) y := by rw [h1]
-            _ = gz₂.2 := hval_setBlock y gz₂.2 gz₂.1
-        exact Prod.ext hg hz
-      · simp only [S₁, mem_filter, mem_univ, true_and, hsetBlock_idem, hsetBlock_valOf]
-        exact (mem_product.mp hfw).1
-      · dsimp only
-        rw [hsetBlock_idem, hsetBlock_valOf, hval_setBlock]
-    rw [hbij, card_product]
-    simp only [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+    have hsum_eq : (∑ g : I → Bool, countZ g y) =
+        ∑ gz : (I → Bool) × BitString (3 * n),
+          if bgSetBlock hM y gz.2 gz.1 ∈ BadFin then 1 else 0 := by
+      simp only [countZ, card_filter, Fintype.sum_prod_type]
+    rw [hsum_eq, Fintype.sum_equiv (bgSwapBlock hM y)
+      (fun gz => if bgSetBlock hM y gz.2 gz.1 ∈ BadFin then 1 else 0)
+      (fun fw => if fw.1 ∈ BadFin then 1 else 0) (fun _ => rfl), Fintype.sum_prod_type_right]
+    simp only [sum_boole, Nat.cast_id, filter_mem_eq_inter, univ_inter, sum_const, card_univ,
+      Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, smul_eq_mul]
+    ring
   have hfirst_moment :
       (∑ gy : (I → Bool) × BitString n, countZ gy.1 gy.2) = BadFin.card * 2 ^ (4 * n) := by
     rw [Fintype.sum_prod_type_right]
@@ -585,173 +680,36 @@ private theorem card_badFin_bound (cand : FullCandidate) (n : ℕ) :
       Fintype.card_bool, smul_eq_mul]
     rw [show 4 * n = n + 3 * n by omega, Nat.pow_add]
     ring
-  -- Second moment identity via `(g, z₁) ↔ (setBlock y z₁ g, valOf g y)`.
   have hsum_sq_y (y : BitString n) :
-      (∑ g : I → Bool, countZ g y ^ 2) =
-        2 ^ (3 * n) * ∑ f₁ ∈ BadFin, countZ f₁ y := by
-    let T₁ : Finset ((I → Bool) × BitString (3 * n) × BitString (3 * n)) :=
-      univ.filter fun gzz =>
-        setBlock y gzz.2.1 gzz.1 ∈ BadFin ∧ setBlock y gzz.2.2 gzz.1 ∈ BadFin
-    let T₂ : Finset ((I → Bool) × BitString (3 * n) × BitString (3 * n)) :=
-      univ.filter fun fwz => fwz.1 ∈ BadFin ∧ setBlock y fwz.2.2 fwz.1 ∈ BadFin
-    have hlhs : (∑ g : I → Bool, countZ g y ^ 2) = T₁.card := by
-      simp only [T₁, countZ, card_filter, sq]
-      rw [eq_comm, Fintype.sum_prod_type]
+      (∑ g : I → Bool, countZ g y ^ 2) = 2 ^ (3 * n) * ∑ f₁ ∈ BadFin, countZ f₁ y := by
+    have hlhs : (∑ g : I → Bool, countZ g y ^ 2) =
+        ∑ p : ((I → Bool) × BitString (3 * n)) × BitString (3 * n),
+          if bgSetBlock hM y p.1.2 p.1.1 ∈ BadFin ∧ bgSetBlock hM y p.2 p.1.1 ∈ BadFin then
+            1 else 0 := by
+      rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
       refine Fintype.sum_congr _ _ fun g => ?_
-      rw [Fintype.sum_prod_type, sum_mul]
-      refine Fintype.sum_congr _ _ fun z₁ => ?_
-      rw [mul_sum]
-      refine Fintype.sum_congr _ _ fun z₂ => ?_
-      by_cases h1 : setBlock y z₁ g ∈ BadFin <;>
-        by_cases h2 : setBlock y z₂ g ∈ BadFin <;> simp [h1, h2]
-    have hrhs : 2 ^ (3 * n) * ∑ f₁ ∈ BadFin, countZ f₁ y = T₂.card := by
-      have hT₂ : T₂.card = ∑ f₁ : I → Bool, ∑ _w : BitString (3 * n),
-          if f₁ ∈ BadFin then countZ f₁ y else 0 := by
-        simp only [T₂, countZ, card_filter]
-        rw [Fintype.sum_prod_type]
-        refine Fintype.sum_congr _ _ fun f₁ => ?_
-        rw [Fintype.sum_prod_type]
-        refine Fintype.sum_congr _ _ fun _ => ?_
-        by_cases hf₁ : f₁ ∈ BadFin <;> simp [hf₁]
-      rw [hT₂]
-      simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-        smul_eq_mul]
-      rw [← mul_sum, sum_ite_mem, univ_inter]
-    rw [hlhs, hrhs]
-    refine Finset.card_bij
-      (fun gzz _ => (setBlock y gzz.2.1 gzz.1, valOf gzz.1 y, gzz.2.2))
-      (fun gzz hgzz => ?_)
-      (fun gzz₁ _ gzz₂ _ heq => ?_)
-      (fun fwz hfwz => ⟨(setBlock y fwz.2.1 fwz.1, valOf fwz.1 y, fwz.2.2), ?_, ?_⟩)
-    · obtain ⟨h1, h2⟩ := (mem_filter.mp hgzz).2
-      exact mem_filter.mpr ⟨mem_univ _, h1, by rwa [hsetBlock_idem]⟩
-    · obtain ⟨h1, h2⟩ := Prod.mk.inj heq
-      obtain ⟨h2a, h2b⟩ := Prod.mk.inj h2
-      have hg : gzz₁.1 = gzz₂.1 := by
-        calc gzz₁.1 = setBlock y (valOf gzz₁.1 y) (setBlock y gzz₁.2.1 gzz₁.1) := by
-              rw [hsetBlock_idem, hsetBlock_valOf]
-          _ = setBlock y (valOf gzz₂.1 y) (setBlock y gzz₂.2.1 gzz₂.1) := by rw [h1, h2a]
-          _ = gzz₂.1 := by rw [hsetBlock_idem, hsetBlock_valOf]
-      have hz₁ : gzz₁.2.1 = gzz₂.2.1 := by
-        calc gzz₁.2.1 = valOf (setBlock y gzz₁.2.1 gzz₁.1) y :=
-              (hval_setBlock y gzz₁.2.1 gzz₁.1).symm
-          _ = valOf (setBlock y gzz₂.2.1 gzz₂.1) y := by rw [h1]
-          _ = gzz₂.2.1 := hval_setBlock y gzz₂.2.1 gzz₂.1
-      exact Prod.ext hg (Prod.ext hz₁ h2b)
-    · obtain ⟨h1, h2⟩ := (mem_filter.mp hfwz).2
-      simp only [T₁, mem_filter, mem_univ, true_and, hsetBlock_idem, hsetBlock_valOf]
-      exact ⟨h1, h2⟩
-    · dsimp only
-      rw [hsetBlock_idem, hsetBlock_valOf, hval_setBlock]
-  -- Upper bound on `∑ y, countZ f₁ y` for each fixed `f₁ ∈ BadFin`.
-  have hsum_f1_le (f₁ : I → Bool) (hf₁ : f₁ ∈ BadFin) :
-      (∑ y : BitString n, countZ f₁ y) ≤ 2 ^ (2 * n) + 2 ^ (3 * n) * fuel := by
-    let P_pairs : Finset (BitString n × BitString (3 * n)) :=
-      univ.filter fun yz => setBlock yz.1 yz.2 f₁ ∈ BadFin
-    have heq_card : (∑ y : BitString n, countZ f₁ y) = P_pairs.card := by
-      simp only [countZ, P_pairs, card_filter, Fintype.sum_prod_type]
-    rw [heq_card]
-    let RangePairs : Finset (BitString n × BitString (3 * n)) :=
-      (univ : Finset (BitString n)) ×ˢ (univ.image (valOf f₁))
-    let qWords (z : BitString (3 * n)) : List (List Bool) :=
-      (OracleComp.queriesWith (languageOracle (oracleFin f₁))
-        (cand.acceptProg (List.ofFn z))).map Prod.snd
-    let HitPairs : Finset (BitString n × BitString (3 * n)) :=
-      univ.filter fun yz => ∃ j : Fin (3 * n), (qSub yz.1 j).val ∈ qWords yz.2
-    have hsub : P_pairs ⊆ RangePairs ∪ HitPairs := by
-      intro ⟨y, z⟩ hyz
-      have hfz : setBlock y z f₁ ∈ BadFin := (mem_filter.mp hyz).2
-      by_cases hrun1 : OracleComp.interpret (m := Id) (languageOracle (oracleFin f₁))
-          (cand.acceptProg (List.ofFn z)) = true
-      · -- `M^{f₁}(z) = true`, and since `f₁ ∈ BadFin`, `z ∈ range (valOf f₁)`.
-        apply mem_union_left
-        have hf₁' : f₁ ∈ univ.filter _ := hf₁
-        have hf₁_spec := (mem_filter.mp hf₁').2 z
-        rw [hrun1, eq_comm, decide_eq_true_eq, hmem_bg_iff] at hf₁_spec
-        obtain ⟨y', hy'⟩ := hf₁_spec
-        exact mem_product.mpr ⟨mem_univ y, mem_image.mpr ⟨y', mem_univ _, hy'⟩⟩
-      · -- `M^{f₁}(z) = false` while `M^{setBlock y z f₁}(z) = true`, so `M^{f₁}(z)` queried `Q_y`.
-        apply mem_union_right
-        simp only [HitPairs, mem_filter, mem_univ, true_and]
-        by_contra hno_hit
-        have hagree : ∀ q ∈ OracleComp.queriesWith (languageOracle (oracleFin f₁))
-            (cand.acceptProg (List.ofFn z)),
-            q.2 ∈ oracleFin (setBlock y z f₁) ↔ q.2 ∈ oracleFin f₁ := by
-          intro q hq
-          have hq_len1 : q.2.length ≤ fuel := by
-            simpa only [List.length_ofFn] using
-              cand.length_query_le (List.ofFn z) (oracleFin f₁) q hq
-          have hq_len : q.2.length ≤ M := hq_len1.trans (le_max_right _ _)
-          have hqI : q.2 ∈ I := BitString.mem_shortWords.mpr hq_len
-          simp only [oracleFin, Set.mem_ofPred_eq, hqI, exists_true_left]
-          have hnot_qSub : ¬∃ j : Fin (3 * n), qSub y j = ⟨q.2, hqI⟩ := by
-            rintro ⟨j, hj⟩
-            apply hno_hit
-            refine ⟨j, ?_⟩
-            rw [congrArg Subtype.val hj]
-            exact List.mem_map_of_mem hq
-          simp only [setBlock, hnot_qSub, ↓reduceDIte]
-        have hsame := (interpret_languageOracle_congr (cand.acceptProg (List.ofFn z)) hagree).1
-        have hfz' : setBlock y z f₁ ∈ univ.filter _ := hfz
-        have hfz_spec := (mem_filter.mp hfz').2 z
-        have hz_in : List.ofFn z ∈ bennettGillLanguage (oracleFin (setBlock y z f₁)) :=
-          (hmem_bg_iff _ _).mpr ⟨y, hval_setBlock y z f₁⟩
-        rw [decide_eq_true hz_in, hsame] at hfz_spec
-        exact hrun1 hfz_spec
-    have hRange_le : RangePairs.card ≤ 2 ^ (2 * n) := by
-      rw [card_product]
-      have himg : (univ.image (valOf f₁)).card ≤ 2 ^ n :=
-        card_image_le.trans (by simp only [card_univ, Fintype.card_fun, Fintype.card_fin,
-          Fintype.card_bool, le_refl])
-      calc (univ : Finset (BitString n)).card * (univ.image (valOf f₁)).card
-          ≤ 2 ^ n * 2 ^ n := by
-            simp only [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-            exact Nat.mul_le_mul_left _ himg
-        _ = 2 ^ (2 * n) := by rw [← Nat.pow_add]; ring_nf
-    have hHit_le : HitPairs.card ≤ 2 ^ (3 * n) * fuel := by
-      have hper_z (z : BitString (3 * n)) :
-          (univ.filter fun y : BitString n =>
-            ∃ j : Fin (3 * n), (qSub y j).val ∈ qWords z).card ≤ fuel := by
-        let hitY := univ.filter fun y : BitString n =>
-          ∃ j : Fin (3 * n), (qSub y j).val ∈ qWords z
-        let pickW (y : BitString n) : List Bool :=
-          if hy : y ∈ hitY then (qSub y (mem_filter.mp hy).2.choose).val else []
-        have hsub_q : hitY.image pickW ⊆ (qWords z).toFinset := by
-          intro w hw
-          obtain ⟨y, hy, rfl⟩ := mem_image.mp hw
-          simp only [pickW, hy, ↓reduceDIte]
-          exact List.mem_toFinset.mpr (mem_filter.mp hy).2.choose_spec
-        have hinj_pick : Set.InjOn pickW hitY := by
-          intro y₁ hy₁ y₂ hy₂ heq
-          have hy₁' : y₁ ∈ hitY := Finset.mem_coe.mp hy₁
-          have hy₂' : y₂ ∈ hitY := Finset.mem_coe.mp hy₂
-          dsimp only [pickW] at heq
-          simp only [hy₁', hy₂', ↓reduceDIte] at heq
-          have hinj := @hqSub_inj (y₁, _) (y₂, _) (Subtype.ext heq)
-          exact (Prod.mk.inj hinj).1
-        calc hitY.card
-            = (hitY.image pickW).card := (card_image_of_injOn hinj_pick).symm
-          _ ≤ (qWords z).toFinset.card := card_le_card hsub_q
-          _ ≤ (qWords z).length := List.toFinset_card_le _
-          _ ≤ fuel := by
-              simp only [qWords, List.length_map]
-              simpa only [List.length_ofFn] using
-                cand.length_queriesWith_le (List.ofFn z) (oracleFin f₁)
-      have hHit_sum : HitPairs.card = ∑ z : BitString (3 * n),
-          (univ.filter fun y : BitString n =>
-            ∃ j : Fin (3 * n), (qSub y j).val ∈ qWords z).card := by
-        simp only [HitPairs, card_filter]
-        exact Fintype.sum_prod_type_right _
-      rw [hHit_sum]
-      calc ∑ z : BitString (3 * n),
-            (univ.filter fun y : BitString n =>
-              ∃ j : Fin (3 * n), (qSub y j).val ∈ qWords z).card
-          ≤ ∑ _z : BitString (3 * n), fuel := sum_le_sum fun z _ => hper_z z
-        _ = 2 ^ (3 * n) * fuel := by
-            simp only [sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-              smul_eq_mul]
-    exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add hRange_le hHit_le))
-  -- Combine first moment, second moment, and Cauchy–Schwarz!
+      simp only [countZ, card_filter, sq, sum_mul, mul_sum]
+      refine Fintype.sum_congr _ _ fun z₁ => Fintype.sum_congr _ _ fun z₂ => ?_
+      by_cases h1 : bgSetBlock hM y z₁ g ∈ BadFin <;>
+        by_cases h2 : bgSetBlock hM y z₂ g ∈ BadFin <;> simp [h1, h2]
+    rw [hlhs, Fintype.sum_equiv ((bgSwapBlock hM y).prodCongr (Equiv.refl _))
+      (fun p => if bgSetBlock hM y p.1.2 p.1.1 ∈ BadFin ∧
+          bgSetBlock hM y p.2 p.1.1 ∈ BadFin then 1 else 0)
+      (fun p => if p.1.1 ∈ BadFin ∧ bgSetBlock hM y p.2 p.1.1 ∈ BadFin then 1 else 0)
+      (fun ⟨⟨g, z₁⟩, z₂⟩ => by
+        simp only [Equiv.prodCongr_apply, Prod.map_apply, bgSwapBlock_apply, Equiv.refl_apply,
+          bgSetBlock_idem])]
+    rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
+    have hinner (f₁ : I → Bool) :
+        (∑ _w : BitString (3 * n), ∑ z₂ : BitString (3 * n),
+          if f₁ ∈ BadFin ∧ bgSetBlock hM y z₂ f₁ ∈ BadFin then 1 else 0) =
+        2 ^ (3 * n) * if f₁ ∈ BadFin then countZ f₁ y else 0 := by
+      by_cases hf₁ : f₁ ∈ BadFin
+      · simp only [hf₁, true_and, ↓reduceIte, ← card_filter, sum_const, card_univ,
+          Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, smul_eq_mul, countZ]
+      · simp only [hf₁, false_and, ↓reduceIte, sum_const_zero, mul_zero]
+    simp only [hinner, ← mul_sum, sum_ite_mem, univ_inter]
+    rfl
   have hsecond_moment :
       (∑ gy : (I → Bool) × BitString n, countZ gy.1 gy.2 ^ 2) ≤
         2 ^ (3 * n) * BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := by
@@ -759,24 +717,23 @@ private theorem card_badFin_bound (cand : FullCandidate) (n : ℕ) :
     simp only [hsum_sq_y, ← mul_sum]
     rw [sum_comm]
     have hsum_le : (∑ x ∈ BadFin, ∑ y : BitString n, countZ x y) ≤
-        BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := by
-      calc ∑ x ∈ BadFin, ∑ y : BitString n, countZ x y
-          ≤ ∑ _x ∈ BadFin, (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) :=
-            sum_le_sum fun f₁ hf₁ => hsum_f1_le f₁ hf₁
-        _ = BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := by
-            rw [sum_const, smul_eq_mul]
+        BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) :=
+      (sum_le_sum fun f₁ hf₁ => sum_bgCountZ_le_of_mem_badFin cand n hf₁).trans_eq
+        (by rw [sum_const, smul_eq_mul])
     calc 2 ^ (3 * n) * ∑ x ∈ BadFin, ∑ y : BitString n, countZ x y
         ≤ 2 ^ (3 * n) * (BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)) :=
           Nat.mul_le_mul_left _ hsum_le
       _ = 2 ^ (3 * n) * BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := by ring
-  have hcs := sq_sum_le_card_mul_sum_sq (univ : Finset ((I → Bool) × BitString n))
-    (fun gy => countZ gy.1 gy.2)
+  have hcs : (∑ gy : (I → Bool) × BitString n, countZ gy.1 gy.2) ^ 2 ≤
+      (univ : Finset ((I → Bool) × BitString n)).card *
+        ∑ gy : (I → Bool) × BitString n, countZ gy.1 gy.2 ^ 2 := by
+    have h := _root_.sq_sum_le_card_mul_sum_sq
+      (s := (univ : Finset ((I → Bool) × BitString n))) (f := fun gy => (countZ gy.1 gy.2 : ℤ))
+    exact_mod_cast h
   rw [hfirst_moment, hcard_dom] at hcs
   have hcomb : (BadFin.card * 2 ^ (4 * n)) ^ 2 ≤
       (2 ^ I.card * 2 ^ n) * (2 ^ (3 * n) * BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)) :=
     hcs.trans (Nat.mul_le_mul_left _ hsecond_moment)
-  have hpos_factor : 0 < BadFin.card * 2 ^ (4 * n) :=
-    Nat.mul_pos hBad_pos (Nat.two_pow_pos (4 * n))
   have hrew : (2 ^ I.card * 2 ^ n) *
       (2 ^ (3 * n) * BadFin.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)) =
       (BadFin.card * 2 ^ (4 * n)) * (2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)) := by
@@ -788,7 +745,57 @@ private theorem card_badFin_bound (cand : FullCandidate) (n : ℕ) :
       _ = (BadFin.card * 2 ^ (4 * n)) * (2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel)) := by
             rw [hp]
   rw [sq, hrew] at hcomb
-  exact Nat.le_of_mul_le_mul_left hcomb hpos_factor
+  exact Nat.le_of_mul_le_mul_left hcomb (Nat.mul_pos hBad_pos (Nat.two_pow_pos (4 * n)))
+
+open Classical in
+/-- Global correctness on all lengths `3 * n` (`n ≥ 1`) implies membership in the finite cylinder
+event `badFin cand n`. -/
+private theorem agreeAll_subset_badFin (cand : FullCandidate) {n : ℕ} (hn1 : 1 ≤ n) :
+    let I := BitString.shortWords (max (5 * n + 2) (cand.clock (3 * n)))
+    {ω : OracleSpace | ∀ m ≥ 1, ∀ u : BitString (3 * m),
+      OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
+        (cand.acceptProg (List.ofFn u)) =
+      decide (List.ofFn u ∈ bennettGillLanguage (oracleOf ω))} ⊆
+      I.restrict ⁻¹' (↑(badFin cand n) : Set (I → Bool)) := by
+  intro I ω hω
+  simp only [Set.mem_preimage, Finset.mem_coe, badFin, mem_filter, mem_univ, true_and]
+  intro u
+  have hω_u := hω n hn1 u
+  have hrun_eq :
+      OracleComp.interpret (m := Id) (languageOracle (oracleFin (I.restrict ω)))
+        (cand.acceptProg (List.ofFn u)) =
+      OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
+        (cand.acceptProg (List.ofFn u)) := by
+    refine (interpret_languageOracle_congr (cand.acceptProg (List.ofFn u)) fun q hq => ?_).1
+    have hqlen : q.2.length ≤ cand.clock (3 * n) := by
+      simpa only [List.length_ofFn] using cand.length_query_le (List.ofFn u) _ q hq
+    have hqI : q.2 ∈ I := BitString.mem_shortWords.mpr (hqlen.trans (le_max_right _ _))
+    simp only [oracleFin, oracleOf, Set.mem_ofPred_eq, hqI, exists_true_left]
+    exact Iff.rfl
+  have hbg_eq :
+      (List.ofFn u ∈ bennettGillLanguage (oracleFin (I.restrict ω))) ↔
+        (List.ofFn u ∈ bennettGillLanguage (oracleOf ω)) := by
+    simp only [bennettGillLanguage, Set.mem_ofPred_eq]
+    refine exists_congr fun n' => and_congr_right fun hn' => exists_congr fun y =>
+      and_congr_right fun hy => forall_congr' fun i => forall_congr' fun hi => ?_
+    have hi3n : i < 3 * n' := by simpa only [hn'] using hi
+    have hnn : n' = n := by rw [List.length_ofFn] at hn'; omega
+    rw [hnn] at hy hi3n
+    have hqI : bennettGillQuery y i ∈ I :=
+      BitString.mem_shortWords.mpr
+        ((length_bennettGillQuery_le hy hi3n).trans (le_max_left _ _))
+    have hdec_eq :
+        @decide (true :: delimit y ++ encNat i ∈ oracleFin (I.restrict ω))
+            (Classical.propDecidable _) =
+          @decide (true :: delimit y ++ encNat i ∈ oracleOf ω)
+            (Classical.propDecidable _) := by
+      refine Bool.eq_iff_iff.mpr ?_
+      rw [@decide_eq_true_eq _ (Classical.propDecidable _),
+        @decide_eq_true_eq _ (Classical.propDecidable _)]
+      exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hqI, h⟩⟩
+    exact Iff.of_eq (congrArg ((List.ofFn u)[i] = ·) hdec_eq)
+  rw [hrun_eq, hω_u]
+  exact decide_eq_decide.mpr hbg_eq.symm
 
 open Classical in
 /-- Each candidate `P` machine agrees with `bennettGillLanguage (oracleOf ω)` on all lengths `3 * n`
@@ -806,69 +813,16 @@ private theorem measure_agreeAll_eq_zero (cand : FullCandidate) :
     unfold FullCandidate.clock
     fun_prop
   obtain ⟨K₀, hK₀⟩ := Filter.eventually_atTop.mp hpoly.eventually_lt_two_pow
-  -- For every `k ≥ max K₀ 1`, `randomOracleMeasure E * 2 ^ k ≤ 2`.
   have hle_two (k : ℕ) (hk : max K₀ 1 ≤ k) :
       randomOracleMeasure E * (2 : ℝ≥0∞) ^ k ≤ 2 := by
     have hk1 : 1 ≤ k := (le_max_right _ _).trans hk
-    have hkK : K₀ ≤ k := (le_max_left _ _).trans hk
     let n := 2 * k
-    have hn1 : 1 ≤ n := by omega
     have hclk : cand.clock (3 * n) < 2 ^ k := by
-      simpa only [n, show 3 * (2 * k) = 6 * k by ring] using hK₀ k hkK
+      simpa only [n, show 3 * (2 * k) = 6 * k by ring] using hK₀ k ((le_max_left _ _).trans hk)
     let fuel := cand.clock (3 * n)
-    let M := max (5 * n + 2) fuel
-    let I := BitString.shortWords M
-    let oracleFin (f : I → Bool) : Set (List Bool) :=
-      {w | ∃ hw : w ∈ I, f ⟨w, hw⟩ = true}
-    let BadFin : Finset (I → Bool) := univ.filter fun f : I → Bool =>
-      ∀ u : BitString (3 * n),
-        OracleComp.interpret (m := Id) (languageOracle (oracleFin f))
-          (cand.acceptProg (List.ofFn u)) =
-        decide (List.ofFn u ∈ bennettGillLanguage (oracleFin f))
-    have hE_sub : E ⊆ I.restrict ⁻¹' (↑BadFin : Set (I → Bool)) := by
-      intro ω hω
-      simp only [Set.mem_preimage, Finset.mem_coe, BadFin, mem_filter, mem_univ, true_and]
-      intro u
-      have hω_u := hω n hn1 u
-      have hrun_eq :
-          OracleComp.interpret (m := Id) (languageOracle (oracleFin (I.restrict ω)))
-            (cand.acceptProg (List.ofFn u)) =
-          OracleComp.interpret (m := Id) (languageOracle (oracleOf ω))
-            (cand.acceptProg (List.ofFn u)) := by
-        refine (interpret_languageOracle_congr (cand.acceptProg (List.ofFn u)) fun q hq => ?_).1
-        have hql1 : q.2.length ≤ fuel := by
-          simpa only [List.length_ofFn] using cand.length_query_le (List.ofFn u) _ q hq
-        have hql : q.2.length ≤ M := hql1.trans (le_max_right _ _)
-        have hqI : q.2 ∈ I := BitString.mem_shortWords.mpr hql
-        simp only [oracleFin, oracleOf, Set.mem_ofPred_eq, hqI, exists_true_left]
-        exact Iff.rfl
-      have hbg_eq :
-          (List.ofFn u ∈ bennettGillLanguage (oracleFin (I.restrict ω))) ↔
-            (List.ofFn u ∈ bennettGillLanguage (oracleOf ω)) := by
-        simp only [bennettGillLanguage, Set.mem_ofPred_eq]
-        refine exists_congr fun n' => and_congr_right fun hn' => exists_congr fun y =>
-          and_congr_right fun hy => forall_congr' fun i => forall_congr' fun hi => ?_
-        have hi3n : i < 3 * n' := by simpa only [hn'] using hi
-        have hnn : n' = n := by rw [List.length_ofFn] at hn'; omega
-        rw [hnn] at hy hi3n
-        have hqI : bennettGillQuery y i ∈ I :=
-          BitString.mem_shortWords.mpr
-            ((length_bennettGillQuery_le hy hi3n).trans (le_max_left _ _))
-        have hdec_eq :
-            @decide (true :: delimit y ++ encNat i ∈ oracleFin (I.restrict ω))
-                (Classical.propDecidable _) =
-              @decide (true :: delimit y ++ encNat i ∈ oracleOf ω)
-                (Classical.propDecidable _) := by
-          refine Bool.eq_iff_iff.mpr ?_
-          rw [@decide_eq_true_eq _ (Classical.propDecidable _),
-            @decide_eq_true_eq _ (Classical.propDecidable _)]
-          exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hqI, h⟩⟩
-        exact Iff.of_eq (congrArg ((List.ofFn u)[i] = ·) hdec_eq)
-      rw [hrun_eq, hω_u]
-      exact decide_eq_decide.mpr hbg_eq.symm
+    let I := BitString.shortWords (max (5 * n + 2) fuel)
     have hcard_bnd := card_badFin_bound cand n
-    -- Simplify `BadFin.card * 2 ^ k ≤ 2 * 2 ^ I.card` using `fuel < 2 ^ k` and `n = 2 * k`.
-    have hcard_k : BadFin.card * 2 ^ k ≤ 2 * 2 ^ I.card := by
+    have hcard_k : (badFin cand n).card * 2 ^ k ≤ 2 * 2 ^ I.card := by
       have hrhs : 2 ^ (2 * n) + 2 ^ (3 * n) * fuel ≤ 2 * 2 ^ (7 * k) := by
         have h1 : 2 ^ (2 * n) ≤ 2 ^ (7 * k) :=
           Nat.pow_le_pow_right (by omega) (by dsimp only [n]; omega)
@@ -879,45 +833,45 @@ private theorem measure_agreeAll_eq_zero (cand : FullCandidate) :
                 exact Nat.mul_le_mul_left _ hclk.le
             _ = 2 ^ (7 * k) := by rw [← Nat.pow_add, show 6 * k + k = 7 * k by omega]
         omega
-      have hlhs : BadFin.card * 2 ^ k * 2 ^ (7 * k) ≤ 2 * 2 ^ I.card * 2 ^ (7 * k) := by
-        calc BadFin.card * 2 ^ k * 2 ^ (7 * k)
-            = BadFin.card * 2 ^ (4 * n) := by
+      have hlhs : (badFin cand n).card * 2 ^ k * 2 ^ (7 * k) ≤ 2 * 2 ^ I.card * 2 ^ (7 * k) := by
+        calc (badFin cand n).card * 2 ^ k * 2 ^ (7 * k)
+            = (badFin cand n).card * 2 ^ (4 * n) := by
               rw [mul_assoc, ← Nat.pow_add, show k + 7 * k = 4 * n by dsimp only [n]; omega]
           _ ≤ 2 ^ I.card * (2 ^ (2 * n) + 2 ^ (3 * n) * fuel) := hcard_bnd
           _ ≤ 2 ^ I.card * (2 * 2 ^ (7 * k)) := Nat.mul_le_mul_left _ hrhs
           _ = 2 * 2 ^ I.card * 2 ^ (7 * k) := by ring
       exact Nat.le_of_mul_le_mul_right hlhs (Nat.two_pow_pos (7 * k))
     have hmeas_le : randomOracleMeasure E ≤
-        (BadFin.card : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ :=
-      (MeasureTheory.measure_mono hE_sub).trans_eq (randomOracleMeasure_preimage_restrict I BadFin)
+        ((badFin cand n).card : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ :=
+      (MeasureTheory.measure_mono (agreeAll_subset_badFin cand (by omega))).trans_eq
+        (randomOracleMeasure_preimage_restrict I (badFin cand n))
     have hpow_ne_zero : (2 : ℝ≥0∞) ^ I.card ≠ 0 := by positivity
     have hpow_ne_top : (2 : ℝ≥0∞) ^ I.card ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
     calc randomOracleMeasure E * (2 : ℝ≥0∞) ^ k
-        ≤ (BadFin.card : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ * (2 : ℝ≥0∞) ^ k :=
+        ≤ ((badFin cand n).card : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ * (2 : ℝ≥0∞) ^ k :=
           mul_le_mul_of_nonneg_right hmeas_le zero_le
-      _ = ((BadFin.card * 2 ^ k : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ := by
-          push_cast; ring
+      _ = (((badFin cand n).card * 2 ^ k : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ := by
+          push_cast
+          ring
       _ ≤ ((2 * 2 ^ I.card : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ I.card)⁻¹ :=
           mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard_k) zero_le
-      _ = 2 * ((2 : ℝ≥0∞) ^ I.card * ((2 : ℝ≥0∞) ^ I.card)⁻¹) := by push_cast; ring
+      _ = 2 * ((2 : ℝ≥0∞) ^ I.card * ((2 : ℝ≥0∞) ^ I.card)⁻¹) := by
+          push_cast
+          ring
       _ = 2 := by rw [ENNReal.mul_inv_cancel hpow_ne_zero hpow_ne_top, mul_one]
-  -- Deduce `randomOracleMeasure E = 0` via Archimedean growth of `2 ^ k`.
   by_contra hne0
-  have hle1 : randomOracleMeasure E ≤ 1 := by
-    calc randomOracleMeasure E ≤ randomOracleMeasure Set.univ :=
-          MeasureTheory.measure_mono (Set.subset_univ _)
-      _ = 1 := MeasureTheory.measure_univ
-  have hne_top : randomOracleMeasure E ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hle1
-  have hpos_real : 0 < (randomOracleMeasure E).toReal := ENNReal.toReal_pos hne0 hne_top
+  have hle1 : randomOracleMeasure E ≤ 1 :=
+    (MeasureTheory.measure_mono (Set.subset_univ _)).trans_eq MeasureTheory.measure_univ
+  have hpos_real : 0 < (randomOracleMeasure E).toReal :=
+    ENNReal.toReal_pos hne0 (ne_top_of_le_ne_top ENNReal.one_ne_top hle1)
   obtain ⟨k₁, hk₁⟩ := exists_nat_gt (2 / (randomOracleMeasure E).toReal)
   let k := max (max K₀ 1) k₁
-  have hk_bnd := hle_two k (le_max_left _ _)
-  have hk_real := ENNReal.toReal_mono ENNReal.ofNat_ne_top hk_bnd
+  have hk_real := ENNReal.toReal_mono ENNReal.ofNat_ne_top (hle_two k (le_max_left _ _))
   rw [ENNReal.toReal_mul, ENNReal.toReal_pow, ENNReal.toReal_ofNat] at hk_real
   have hk_gt : 2 / (randomOracleMeasure E).toReal < (2 : ℝ) ^ k := by
     have hk_ge : k₁ ≤ k := le_max_right _ _
-    have hlt_pow : (k : ℝ) < (2 : ℝ) ^ k := by exact_mod_cast Nat.lt_two_pow_self (n := k)
-    linarith [ (by exact_mod_cast hk_ge : (k₁ : ℝ) ≤ (k : ℝ)) ]
+    have hlt_pow : k < 2 ^ k := Nat.lt_two_pow_self
+    cast_linarith
   have hmul_gt : 2 < (randomOracleMeasure E).toReal * (2 : ℝ) ^ k :=
     (div_lt_iff₀' hpos_real).mp hk_gt
   linarith

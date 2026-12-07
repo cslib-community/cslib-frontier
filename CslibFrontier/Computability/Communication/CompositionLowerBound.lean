@@ -35,6 +35,13 @@ This file provides reusable search-relation communication infrastructure:
    `khrapchenko_mul_le_size_of_solves_differsAt`)** [Khrapchenko1971b]: Cauchy–Schwarz bound
    `#(hammingEdges U V) ^ 2 ≤ #U * #V * P.size` for any rectangle partition solving `DiffersAt`.
 
+> **Scope note:** Despite the module name, this file proves the sequential *upper* bound
+> (`ecomplexity_relCompose_le`) for `relCompose` together with Khrapchenko rectangle-tiling *lower*
+> bounds for `DiffersAt`; it does not prove a KRW composition lower bound (cf.
+> `CslibFrontier.Computability.Circuit.Boolean.Formula.KRW`,
+> `CslibFrontier.Computability.Circuit.KarchmerWigdersonComposition`, and
+> `CslibFrontier.Computability.Circuit.Boolean.Khrapchenko`).
+
 ## Main definitions
 
 * `Cslib.Communication.relCompose`: sequential product-relation composition (without cross-level
@@ -218,6 +225,25 @@ end Tiling
 
 section KhrapchenkoTiling
 
+/-- Within a monochromatic rectangle solving `DiffersAt` at coordinate `k`, each left endpoint in
+`U ∩ P` determines at most one Hamming-distance-1 partner in `V ∩ Q`. -/
+private theorem card_filter_hammingEdges_le_fst {m : ℕ}
+    {U V : Finset (BitString m)} {P Q : Set (BitString m)} {k : Fin m}
+    [DecidablePred (· ∈ P)] [DecidablePred (· ∈ Q)]
+    (hdiff : ∀ u ∈ U, ∀ v ∈ V, u ∈ P → v ∈ Q → u k ≠ v k) :
+    ((hammingEdges U V).filter fun e => e.1 ∈ P ∧ e.2 ∈ Q).card ≤
+      (U.filter fun u => u ∈ P).card := by
+  refine Finset.card_le_card_of_injOn Prod.fst (fun e he => by
+    simp only [Finset.mem_filter, Finset.mem_coe] at he ⊢
+    exact ⟨(mem_hammingEdges.mp he.1).1, he.2.1⟩) ?_
+  rintro ⟨u₁, v₁⟩ he₁ ⟨u₂, v₂⟩ he₂ (rfl : u₁ = u₂)
+  simp only [Finset.mem_coe, Finset.mem_filter] at he₁ he₂
+  obtain ⟨hu1, hv1, hd1⟩ := mem_hammingEdges.mp he₁.1
+  obtain ⟨-, hv2, hd2⟩ := mem_hammingEdges.mp he₂.1
+  exact Prod.ext rfl
+    ((update_not_eq_of_hammingDist_le_one hd1.le (hdiff u₁ hu1 v₁ hv1 he₁.2.1 he₁.2.2)).symm.trans
+      (update_not_eq_of_hammingDist_le_one hd2.le (hdiff u₁ hu1 v₂ hv2 he₂.2.1 he₂.2.2)))
+
 /-- Core Khrapchenko Cauchy–Schwarz edge-counting step over any active piece family `S`, using
 canonical `hammingEdges U V` from `Foundations.Data.Hamming`. -/
 private theorem khrapchenko_slice_bound {m : ℕ}
@@ -250,38 +276,26 @@ private theorem khrapchenko_slice_bound {m : ℕ}
       simp [hnot]
     · intro hnot
       exact absurd hr₀S hnot
-  have hEr_le_U : ∀ r ∈ S, (Er r).card ≤ (Ur r).card := by
-    intro r hrS
-    refine Finset.card_le_card_of_injOn Prod.fst (fun e he => by
-      simp only [Er, Finset.mem_filter, Finset.mem_coe, Ur] at he ⊢
-      exact ⟨(mem_hammingEdges.mp he.1).1, he.2.1⟩) ?_
-    rintro ⟨u₁, v₁⟩ he₁ ⟨u₂, v₂⟩ he₂ (rfl : u₁ = u₂)
-    simp only [Finset.mem_coe, Er, Finset.mem_filter] at he₁ he₂
-    obtain ⟨hu1, hv1, hd1⟩ := mem_hammingEdges.mp he₁.1
-    obtain ⟨-, hv2, hd2⟩ := mem_hammingEdges.mp he₂.1
-    have hdiff1 : u₁ (out r) ≠ v₁ (out r) :=
-      hsol r hrS u₁ (hUA hu1) v₁ (hVB hv1) he₁.2.1 he₁.2.2
-    have hdiff2 : u₁ (out r) ≠ v₂ (out r) :=
-      hsol r hrS u₁ (hUA hu1) v₂ (hVB hv2) he₂.2.1 he₂.2.2
-    exact Prod.ext rfl ((update_not_eq_of_hammingDist_le_one hd1.le hdiff1).symm.trans
-      (update_not_eq_of_hammingDist_le_one hd2.le hdiff2))
-  have hEr_le_V : ∀ r ∈ S, (Er r).card ≤ (Vr r).card := by
-    intro r hrS
-    refine Finset.card_le_card_of_injOn Prod.snd (fun e he => by
-      simp only [Er, Finset.mem_filter, Finset.mem_coe, Vr] at he ⊢
-      exact ⟨(mem_hammingEdges.mp he.1).2.1, he.2.2⟩) ?_
-    rintro ⟨u₁, v₁⟩ he₁ ⟨u₂, v₂⟩ he₂ (rfl : v₁ = v₂)
-    simp only [Finset.mem_coe, Er, Finset.mem_filter] at he₁ he₂
-    obtain ⟨hu1, hv1, hd1⟩ := mem_hammingEdges.mp he₁.1
-    obtain ⟨hu2, -, hd2⟩ := mem_hammingEdges.mp he₂.1
-    have hdiff1 : v₁ (out r) ≠ u₁ (out r) :=
-      (hsol r hrS u₁ (hUA hu1) v₁ (hVB hv1) he₁.2.1 he₁.2.2).symm
-    have hdiff2 : v₁ (out r) ≠ u₂ (out r) :=
-      (hsol r hrS u₂ (hUA hu2) v₁ (hVB hv1) he₂.2.1 he₂.2.2).symm
-    have hd1' : hammingDist v₁ u₁ ≤ 1 := by rw [hammingDist_comm]; exact hd1.le
-    have hd2' : hammingDist v₁ u₂ ≤ 1 := by rw [hammingDist_comm]; exact hd2.le
-    exact Prod.ext ((update_not_eq_of_hammingDist_le_one hd1' hdiff1).symm.trans
-      (update_not_eq_of_hammingDist_le_one hd2' hdiff2)) rfl
+  have hEr_le_U : ∀ r ∈ S, (Er r).card ≤ (Ur r).card := fun r hrS =>
+    card_filter_hammingEdges_le_fst fun u hu v hv => hsol r hrS u (hUA hu) v (hVB hv)
+  have hEr_le_V : ∀ r ∈ S, (Er r).card ≤ (Vr r).card := fun r hrS => by
+    have hswap : (Er r).card =
+        ((hammingEdges V U).filter fun e => e.1 ∈ bob r ∧ e.2 ∈ alice r).card :=
+      Finset.card_bij (fun e _ => e.swap)
+        (fun e he => by
+          simp only [Er, Finset.mem_filter] at he ⊢
+          obtain ⟨hu, hv, hd⟩ := mem_hammingEdges.mp he.1
+          exact ⟨mem_hammingEdges.mpr ⟨hv, hu, by rwa [hammingDist_comm]⟩, he.2.2, he.2.1⟩)
+        (fun _ _ _ _ h => Prod.swap_injective h)
+        (fun e he => by
+          simp only [Finset.mem_filter] at he
+          obtain ⟨hv, hu, hd⟩ := mem_hammingEdges.mp he.1
+          exact ⟨e.swap, Finset.mem_filter.mpr
+            ⟨mem_hammingEdges.mpr ⟨hu, hv, by rwa [hammingDist_comm]⟩, he.2.2, he.2.1⟩,
+            Prod.swap_swap e⟩)
+    rw [hswap]
+    exact card_filter_hammingEdges_le_fst fun v hv u hu hvb hua =>
+      (hsol r hrS u (hUA hu) v (hVB hv) hua hvb).symm
   have hdisj : ∑ r ∈ S, (Ur r).card * (Vr r).card ≤ U.card * V.card := by
     have hprod_sum : ∑ r ∈ S, (Ur r).card * (Vr r).card = ∑ r ∈ S, (Ur r ×ˢ Vr r).card :=
       Finset.sum_congr rfl fun r _ => (Finset.card_product _ _).symm

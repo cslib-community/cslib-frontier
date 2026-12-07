@@ -13,8 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuit
 # Tests for `UnboundedCircuitSpace.TreeReduction`
 
 Concrete witnesses exercising `UnboundedXorCircuitValue`, `embedDeMorganInstance_eval`,
-`eval_circuitSubtree_output`, `nodeCoords_bounds`, `unpackBits_counterAssignment_eq_testBit`,
-and `testBit_add_two_pow_of_lt`.
+`eval_circuitSubtree_output`, `nodeCoords_bounds`, and `unpackBits_counterAssignment_eq_testBit`.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace
@@ -67,9 +66,5 @@ example :
       ⟨0, by decide⟩ = (11 : ℕ).testBit 2 :=
   unpackBits_counterAssignment_eq_testBit (b := 2) (r := 1) (m := 2) (by decide) (by decide)
     11 ⟨1, by decide⟩ ⟨0, by decide⟩
-
-example : (5 + 2 ^ 3).testBit 3 = true := by
-  rw [testBit_add_two_pow_of_lt (prev := 5) (len := 3) (j := 3) (by decide)]
-  decide
 
 end CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace

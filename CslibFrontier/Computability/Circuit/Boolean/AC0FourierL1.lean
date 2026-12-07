@@ -10,12 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
-public import CslibFrontier.Computability.DecisionTree.Fourier
-public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
-public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
+public import CslibFrontier.Foundations.BooleanAnalysis.FourierLevelL1
+public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Depth
+import CslibFrontier.Computability.DecisionTree.Fourier
+import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -39,14 +41,12 @@ random-restriction framework of [Hastad1986], [LinialMansourNisan1993], and [Tal
 
 ## Main definitions
 
-* `Cslib.BitString.fourierLevelL1`: the level-`k` Fourier `ℓ₁` weight `∑_{|S| = k} |f̂(S)|`.
-* `Cslib.BitString.multilinearExt`: the multilinear extension `∑ S, f̂(S) ∏_{i ∈ S} z_i` of a real
-  function on the Boolean cube.
 * `Cslib.BitString.shiftedCoeff`: the Taylor/shifted multilinear coefficients around a base point
   `z : ι → ℝ`.
-* `Cslib.BitString.bitProb`: the independent Bernoulli coordinate weight `(1 + signVal b * u) / 2`.
 * `Cslib.BitString.restrWeight`, `Cslib.BitString.restrProdWeight`: the product random-restriction
   distribution matching `z ∈ [-1/2, 1/2]^ι`.
+* `Cslib.Circuits.Boolean.Unbounded.ac0L1TwoBound`: explicit level-2 Fourier `ℓ₁` upper bound
+  formula for unbounded fan-in circuits.
 
 ## Main results
 
@@ -76,35 +76,6 @@ random-restriction framework of [Hastad1986], [LinialMansourNisan1993], and [Tal
 -/
 
 public section
-
-namespace Cslib.BitString
-
-open Finset
-open scoped BigOperators
-
-section FourierLevelL1
-
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- The level-`k` Fourier `ℓ₁` weight `L_{1,k}(f) = ∑_{|S| = k} |f̂(S)|` of a real function on the
-Boolean cube [Tal2017]. -/
-@[expose] noncomputable def fourierLevelL1 (f : (ι → Bool) → ℝ) (k : ℕ) : ℝ :=
-  ∑ S : Finset ι with #S = k, |fourierCoeff f S|
-
-/-- A constant function has zero level-`k` Fourier `ℓ₁` weight for every `k > 0`. -/
-theorem fourierLevelL1_const (c : ℝ) {k : ℕ} (hk : 0 < k) :
-    fourierLevelL1 (ι := ι) (fun _ => c) k = 0 := by
-  refine sum_eq_zero fun S hS => ?_
-  simp only [mem_filter, mem_univ, true_and] at hS
-  have hne : S ≠ ∅ := by
-    rintro rfl
-    simp only [card_empty] at hS
-    omega
-  simp only [fourierCoeff_const, hne, ↓reduceIte, abs_zero]
-
-end FourierLevelL1
-
-end Cslib.BitString
 
 namespace Cslib.DecisionTree
 
@@ -210,6 +181,73 @@ private theorem fourierCoeff_eq_zero_of_update_eq {f : (ι → Bool) → ℝ} {i
     ring
   linarith
 
+private theorem sum_filter_avg_fourierCoeff_le (f₀ f₁ : (ι → Bool) → ℝ) (k : ℕ)
+    (P : Finset ι → Prop) [DecidablePred P] :
+    ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter P,
+        (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2 ≤
+      (fourierLevelL1 f₀ k + fourierLevelL1 f₁ k) / 2 := by
+  calc ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter P,
+          (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2
+      ≤ ∑ S ∈ univ.filter (fun S : Finset ι => #S = k),
+          (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2 :=
+        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun _ _ _ => by positivity)
+    _ = (fourierLevelL1 f₀ k + fourierLevelL1 f₁ k) / 2 := by
+        rw [← sum_div, sum_add_distrib, fourierLevelL1, fourierLevelL1]
+
+private theorem sum_node_fourierCoeff_notMem_le (g : β → ℝ) (i : ι) (t₀' t₁' : DecisionTree ι β)
+    (hign₀ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₀'.eval x)) S = 0)
+    (hign₁ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₁'.eval x)) S = 0) (k : ℕ) :
+    ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter (fun S => i ∉ S),
+        |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S| ≤
+      (fourierLevelL1 (fun x => g (t₀'.eval x)) k +
+        fourierLevelL1 (fun x => g (t₁'.eval x)) k) / 2 := by
+  refine (sum_le_sum fun S hS => ?_).trans (sum_filter_avg_fourierCoeff_le _ _ k _)
+  have hiSym : i ∈ symmDiff {i} S :=
+    mem_symmDiff.2 (Or.inl ⟨mem_singleton_self i, (mem_filter.1 hS).2⟩)
+  rw [fourierCoeff_eval_node g i t₀' t₁' S, hign₀ _ hiSym, hign₁ _ hiSym, sub_self,
+    zero_div, add_zero, abs_div, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
+  exact div_le_div_of_nonneg_right (abs_add_le _ _) (by norm_num)
+
+private theorem sum_node_fourierCoeff_mem_le (g : β → ℝ) (i : ι) (t₀' t₁' : DecisionTree ι β)
+    (hign₀ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₀'.eval x)) S = 0)
+    (hign₁ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₁'.eval x)) S = 0) (k' : ℕ) :
+    ∑ S ∈ (univ.filter fun S : Finset ι => #S = k' + 1).filter (fun S => i ∈ S),
+        |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S| ≤
+      (fourierLevelL1 (fun x => g (t₀'.eval x)) k' +
+        fourierLevelL1 (fun x => g (t₁'.eval x)) k') / 2 := by
+  calc ∑ S ∈ (univ.filter fun S : Finset ι => #S = k' + 1).filter (fun S => i ∈ S),
+          |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S|
+      ≤ ∑ S ∈ (univ.filter fun S : Finset ι => #S = k' + 1).filter (fun S => i ∈ S),
+          (|fourierCoeff (fun x => g (t₀'.eval x)) (S.erase i)| +
+            |fourierCoeff (fun x => g (t₁'.eval x)) (S.erase i)|) / 2 :=
+        sum_le_sum fun S hS => by
+          have hiS : i ∈ S := (mem_filter.1 hS).2
+          have hsym : symmDiff {i} S = S.erase i := by
+            ext j
+            simp only [mem_symmDiff, mem_singleton, mem_erase]
+            by_cases hj : j = i
+            · subst hj
+              simp only [hiS, not_true_eq_false, and_false, or_self, ne_eq, false_and]
+            · simp only [hj, false_and, false_or, not_false_eq_true, ne_eq, and_true, true_and]
+          rw [fourierCoeff_eval_node g i t₀' t₁' S, hign₀ _ hiS, hign₁ _ hiS, add_zero,
+            zero_div, zero_add, hsym, abs_div, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
+          exact div_le_div_of_nonneg_right (abs_sub _ _) (by norm_num)
+    _ = ∑ T ∈ (univ.filter fun T : Finset ι => #T = k').filter (fun T => i ∉ T),
+          (|fourierCoeff (fun x => g (t₀'.eval x)) T| +
+            |fourierCoeff (fun x => g (t₁'.eval x)) T|) / 2 :=
+        sum_nbij' (fun S => S.erase i) (fun T => insert i T)
+          (fun S hS => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, by
+            rw [card_erase_of_mem (mem_filter.1 hS).2, (mem_filter.1 (mem_filter.1 hS).1).2]
+            rfl⟩, notMem_erase i S⟩)
+          (fun T hT => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, by
+            rw [card_insert_of_notMem (mem_filter.1 hT).2,
+              (mem_filter.1 (mem_filter.1 hT).1).2]⟩, mem_insert_self i T⟩)
+          (fun S hS => insert_erase (mem_filter.1 hS).2)
+          (fun T hT => erase_insert (mem_filter.1 hT).2) (fun _ _ => rfl)
+    _ ≤ (fourierLevelL1 (fun x => g (t₀'.eval x)) k' +
+          fourierLevelL1 (fun x => g (t₁'.eval x)) k') / 2 :=
+        sum_filter_avg_fourierCoeff_le _ _ k' _
+
 private theorem fourierLevelL1_le_choose_aux (g : β → ℝ) (hg : ∀ b, |g b| ≤ 1) :
     ∀ (d : ℕ) (t : DecisionTree ι β), t.depth ≤ d → ∀ k : ℕ,
       fourierLevelL1 (fun x => g (t.eval x)) k ≤ Nat.choose d k
@@ -218,96 +256,51 @@ private theorem fourierLevelL1_le_choose_aux (g : β → ℝ) (hg : ∀ b, |g b|
     cases k with
     | zero =>
       have h0 : (univ.filter fun S : Finset ι => #S = 0) = {∅} := by
-        ext S; simp only [mem_filter, mem_univ, true_and, mem_singleton, card_eq_zero]
+        ext S
+        simp only [mem_filter, mem_univ, true_and, mem_singleton, card_eq_zero]
       rw [fourierLevelL1, h0, sum_singleton, fourierCoeff_const]
-      simp only [↓reduceIte, Nat.choose_zero_right, Nat.cast_one]; exact hg v
+      simp only [↓reduceIte, Nat.choose_zero_right, Nat.cast_one]
+      exact hg v
     | succ k' =>
-      rw [fourierLevelL1_const (g v) (Nat.succ_pos k')]; exact Nat.cast_nonneg _
-  | 0, node _ _ _, hdepth, _ => by simp only [depth_node] at hdepth; omega
+      rw [fourierLevelL1_const (g v) (Nat.succ_pos k')]
+      exact Nat.cast_nonneg _
+  | 0, node _ _ _, hdepth, _ => by
+    simp only [depth_node] at hdepth
+    omega
   | d + 1, leaf v, _, k =>
     (fourierLevelL1_le_choose_aux g hg 0 (leaf v) le_rfl k).trans
       (by exact_mod_cast Nat.choose_le_choose k (Nat.zero_le (d + 1)))
   | d + 1, node i t₀ t₁, hdepth, k => by
     simp only [depth_node] at hdepth
-    set t₀' := pruneVar i false t₀; set t₁' := pruneVar i true t₁
+    set t₀' := pruneVar i false t₀
+    set t₁' := pruneVar i true t₁
     have hd₀ : t₀'.depth ≤ d := (depth_pruneVar_le i false t₀).trans (by omega)
     have hd₁ : t₁'.depth ≤ d := (depth_pruneVar_le i true t₁).trans (by omega)
     rw [show (fun x => g ((node i t₀ t₁).eval x)) = fun x => g ((node i t₀' t₁').eval x) from
       funext fun x => congrArg g (eval_node_eq_pruneVar i t₀ t₁ x)]
-    set f₀ := fun x => g (t₀'.eval x); set f₁ := fun x => g (t₁'.eval x)
-    have hign₀ : ∀ S, i ∈ S → fourierCoeff f₀ S = 0 := fun S hS =>
+    have hign₀ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₀'.eval x)) S = 0 := fun S hS =>
       fourierCoeff_eq_zero_of_update_eq
         (fun x c => congrArg g (eval_pruneVar_update i false t₀ x c)) hS
-    have hign₁ : ∀ S, i ∈ S → fourierCoeff f₁ S = 0 := fun S hS =>
+    have hign₁ : ∀ S, i ∈ S → fourierCoeff (fun x => g (t₁'.eval x)) S = 0 := fun S hS =>
       fourierCoeff_eq_zero_of_update_eq
         (fun x c => congrArg g (eval_pruneVar_update i true t₁ x c)) hS
     rw [fourierLevelL1, ← sum_filter_add_sum_filter_not (univ.filter fun S : Finset ι => #S = k)
       (fun S => i ∈ S)]
-    have hpart_not :
-        ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter (fun S => i ∉ S),
-          |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S| ≤
-          (fourierLevelL1 f₀ k + fourierLevelL1 f₁ k) / 2 := by
-      calc ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter (fun S => i ∉ S),
-              |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S|
-          ≤ ∑ S ∈ (univ.filter fun S : Finset ι => #S = k).filter (fun S => i ∉ S),
-              (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2 := sum_le_sum fun S hS => by
-            have hiSym : i ∈ symmDiff {i} S :=
-              mem_symmDiff.2 (Or.inl ⟨mem_singleton_self i, (mem_filter.1 hS).2⟩)
-            rw [fourierCoeff_eval_node g i t₀' t₁' S, hign₀ _ hiSym, hign₁ _ hiSym, sub_self,
-              zero_div, add_zero, abs_div, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
-            exact div_le_div_of_nonneg_right (abs_add_le _ _) (by norm_num)
-        _ ≤ ∑ S ∈ univ.filter (fun S : Finset ι => #S = k),
-              (|fourierCoeff f₀ S| + |fourierCoeff f₁ S|) / 2 :=
-            sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun _ _ _ => by positivity)
-        _ = (fourierLevelL1 f₀ k + fourierLevelL1 f₁ k) / 2 := by
-            rw [← sum_div, sum_add_distrib, fourierLevelL1, fourierLevelL1]
+    have hpart_not := sum_node_fourierCoeff_notMem_le g i t₀' t₁' hign₀ hign₁ k
     cases k with
     | zero =>
       have hemp : ((univ.filter fun S : Finset ι => #S = 0).filter (fun S => i ∈ S)) = ∅ := by
         ext S
         simp only [mem_filter, mem_univ, true_and, card_eq_zero, notMem_empty, iff_false, not_and]
-        rintro rfl; exact notMem_empty i
+        rintro rfl
+        exact notMem_empty i
       rw [hemp, sum_empty, zero_add]
       have ih₀ := fourierLevelL1_le_choose_aux g hg d t₀' hd₀ 0
       have ih₁ := fourierLevelL1_le_choose_aux g hg d t₁' hd₁ 0
-      simp only [Nat.choose_zero_right, Nat.cast_one] at ih₀ ih₁ ⊢; linarith
+      simp only [Nat.choose_zero_right, Nat.cast_one] at ih₀ ih₁ ⊢
+      linarith
     | succ k' =>
-      have hpart_mem :
-          ∑ S ∈ (univ.filter fun S : Finset ι => #S = k' + 1).filter (fun S => i ∈ S),
-            |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S| ≤
-            (fourierLevelL1 f₀ k' + fourierLevelL1 f₁ k') / 2 := by
-        calc ∑ S ∈ (univ.filter fun S : Finset ι => #S = k' + 1).filter (fun S => i ∈ S),
-                |fourierCoeff (fun x => g ((node i t₀' t₁').eval x)) S|
-            ≤ ∑ S ∈ (univ.filter fun S : Finset ι => #S = k' + 1).filter (fun S => i ∈ S),
-                (|fourierCoeff f₀ (S.erase i)| + |fourierCoeff f₁ (S.erase i)|) / 2 :=
-              sum_le_sum fun S hS => by
-                have hiS : i ∈ S := (mem_filter.1 hS).2
-                have hsym : symmDiff {i} S = S.erase i := by
-                  ext j; simp only [mem_symmDiff, mem_singleton, mem_erase]
-                  by_cases hj : j = i
-                  · subst hj
-                    simp only [hiS, not_true_eq_false, and_false, or_self, ne_eq, false_and]
-                  · simp only [hj, false_and, false_or, not_false_eq_true, ne_eq, and_true,
-                      true_and]
-                rw [fourierCoeff_eval_node g i t₀' t₁' S, hign₀ _ hiS, hign₁ _ hiS, add_zero,
-                  zero_div, zero_add, hsym, abs_div, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2)]
-                exact div_le_div_of_nonneg_right (abs_sub _ _) (by norm_num)
-          _ = ∑ T ∈ (univ.filter fun T : Finset ι => #T = k').filter (fun T => i ∉ T),
-                (|fourierCoeff f₀ T| + |fourierCoeff f₁ T|) / 2 :=
-              sum_nbij' (fun S => S.erase i) (fun T => insert i T)
-                (fun S hS => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, by
-                  rw [card_erase_of_mem (mem_filter.1 hS).2, (mem_filter.1 (mem_filter.1 hS).1).2]
-                  rfl⟩, notMem_erase i S⟩)
-                (fun T hT => mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, by
-                  rw [card_insert_of_notMem (mem_filter.1 hT).2,
-                    (mem_filter.1 (mem_filter.1 hT).1).2]⟩, mem_insert_self i T⟩)
-                (fun S hS => insert_erase (mem_filter.1 hS).2)
-                (fun T hT => erase_insert (mem_filter.1 hT).2) (fun _ _ => rfl)
-          _ ≤ ∑ T ∈ univ.filter (fun T : Finset ι => #T = k'),
-                (|fourierCoeff f₀ T| + |fourierCoeff f₁ T|) / 2 :=
-              sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun _ _ _ => by positivity)
-          _ = (fourierLevelL1 f₀ k' + fourierLevelL1 f₁ k') / 2 := by
-              rw [← sum_div, sum_add_distrib, fourierLevelL1, fourierLevelL1]
+      have hpart_mem := sum_node_fourierCoeff_mem_le g i t₀' t₁' hign₀ hign₁ k'
       rw [Nat.choose_succ_succ, Nat.cast_add]
       linarith [fourierLevelL1_le_choose_aux g hg d t₀' hd₀ (k' + 1),
         fourierLevelL1_le_choose_aux g hg d t₁' hd₁ (k' + 1),
@@ -381,21 +374,6 @@ theorem sum_powersetCard_sum_outside (Φ : PartialAssignment ι → ℝ) (ℓ : 
       (fun p hp => Sigma.ext ((mem_filter.1 hp).2 ▸ PartialAssignment.free_outside p.1 p.2) HEq.rfl)
       (fun _ _ => rfl)
   rw [hcard, Nat.cast_pow, Nat.cast_ofNat]
-
-/-- Trivial upper bound on `fourierLevelL1`: when `|f x| ≤ 1` pointwise,
-`fourierLevelL1 f k ≤ (Fintype.card ι).choose k`. -/
-theorem fourierLevelL1_le_choose_card {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1) (k : ℕ) :
-    fourierLevelL1 f k ≤ (Fintype.card ι).choose k := by
-  calc fourierLevelL1 f k
-      ≤ ∑ _S : Finset ι with #_S = k, (1 : ℝ) :=
-        sum_le_sum fun S _ => abs_fourierCoeff_le_one_of_abs_le_one hf S
-    _ = ((univ : Finset ι).powersetCard k).card := by
-        rw [sum_const, nsmul_eq_mul, mul_one]
-        congr 2
-        ext S
-        simp only [mem_filter, mem_univ, true_and, mem_powersetCard, subset_univ]
-    _ = (Fintype.card ι).choose k := by
-        rw [card_powersetCard, card_univ]
 
 /-- **Random-restriction averaging inequality for level-`k` Fourier `ℓ₁` weight**:
 for `k ≤ ℓ ≤ M`, `fourierLevelL1 f k` is at most `(M.choose k / ℓ.choose k)` times the average of
@@ -474,40 +452,15 @@ theorem fourierLevelL1_le_expect_withFree {M ℓ k : ℕ} (hkℓ : k ≤ ℓ) (h
 
 end RestrictionAveraging
 
-/-! ### Multilinear extension and shifted coefficients -/
+/-! ### Shifted multilinear coefficients -/
 
-section MultilinearExt
+section ShiftedCoeff
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-/-- The multilinear extension of `f : (ι → Bool) → ℝ` in the `±1` Fourier basis, evaluated at real
-inputs `z : ι → ℝ`.
-
-Unlike the `0/1`-coordinate polynomial `Cslib.BitString.multilinearExtension`, this form works
-directly in `±1` Fourier coordinates `∑ S, fourierCoeff f S * ∏ i ∈ S, z i`, polymorphically over
-any `[Fintype ι] [DecidableEq ι]`. -/
-@[expose] noncomputable def multilinearExt (f : (ι → Bool) → ℝ) (z : ι → ℝ) : ℝ :=
-  ∑ S : Finset ι, fourierCoeff f S * ∏ i ∈ S, z i
 
 /-- The shifted multilinear (Taylor) coefficients of `f` centered at `z : ι → ℝ`. -/
 @[expose] noncomputable def shiftedCoeff (f : (ι → Bool) → ℝ) (z : ι → ℝ) (S : Finset ι) : ℝ :=
   ∑ T : Finset ι with S ⊆ T, fourierCoeff f T * ∏ i ∈ T \ S, z i
-
-/-- At `±1` sign inputs, the multilinear extension agrees with `f`. -/
-theorem multilinearExt_signVal (f : (ι → Bool) → ℝ) (x : ι → Bool) :
-    multilinearExt f (fun i => signVal (x i)) = f x := by
-  simp only [multilinearExt, ← chi_eq_prod_signVal, sum_fourierCoeff_mul_chi]
-
-/-- At `0`, the multilinear extension is the uniform expectation `𝔼 x, f x`. -/
-theorem multilinearExt_zero (f : (ι → Bool) → ℝ) :
-    multilinearExt f 0 = 𝔼 x, f x := by
-  rw [multilinearExt, sum_eq_single ∅]
-  · simp only [prod_empty, mul_one, fourierCoeff_empty]
-  · intro S _ hSne
-    obtain ⟨i, hi⟩ := ne_empty_iff_nonempty.1 hSne
-    rw [prod_eq_zero hi (rfl : (0 : ι → ℝ) i = 0), mul_zero]
-  · intro h
-    exact absurd (mem_univ ∅) h
 
 /-- The shifted coefficient at `∅` is `multilinearExt f z`. -/
 theorem shiftedCoeff_empty (f : (ι → Bool) → ℝ) (z : ι → ℝ) :
@@ -540,78 +493,6 @@ theorem multilinearExt_add (f : (ι → Bool) → ℝ) (z w : ι → ℝ) :
         refine sum_congr rfl fun S _ => ?_
         rw [← sum_filter, shiftedCoeff, sum_mul]
         refine sum_congr rfl fun T _ => by ring
-
-/-- Single-bit Bernoulli weight matching mean `u ∈ [-1, 1]` under `signVal`:
-`bitProb u false = (1 + u) / 2` and `bitProb u true = (1 - u) / 2`. -/
-@[expose] noncomputable def bitProb (u : ℝ) (b : Bool) : ℝ :=
-  (1 + signVal b * u) / 2
-
-theorem bitProb_nonneg {u : ℝ} (hu : |u| ≤ 1) (b : Bool) : 0 ≤ bitProb u b := by
-  have h1 : -1 ≤ u := neg_le_of_abs_le hu
-  have h2 : u ≤ 1 := le_of_abs_le hu
-  cases b <;> simp only [bitProb, signVal_false, signVal_true] <;> linarith
-
-theorem sum_bitProb (u : ℝ) : ∑ b : Bool, bitProb u b = 1 := by
-  rw [Fintype.sum_bool]
-  simp only [bitProb, signVal_false, signVal_true]
-  ring
-
-theorem sum_bitProb_mul_signVal (u : ℝ) : ∑ b : Bool, bitProb u b * signVal b = u := by
-  rw [Fintype.sum_bool]
-  simp only [bitProb, signVal_false, signVal_true]
-  ring
-
-theorem sum_prod_bitProb (z : ι → ℝ) :
-    ∑ x : ι → Bool, ∏ i : ι, bitProb (z i) (x i) = 1 := by
-  rw [← Fintype.prod_sum]
-  exact prod_eq_one fun i _ => sum_bitProb (z i)
-
-/-- **Independent Bernoulli rounding expectation**: averaging `f x` under the product distribution
-`∏ i, bitProb (z i) (x i)` equals `multilinearExt f z`. -/
-theorem sum_prod_bitProb_mul (f : (ι → Bool) → ℝ) (z : ι → ℝ) :
-    ∑ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * f x = multilinearExt f z := by
-  have hstep : ∀ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * f x =
-      ∑ S : Finset ι, fourierCoeff f S *
-        ∏ i : ι, (bitProb (z i) (x i) * if i ∈ S then signVal (x i) else 1) := by
-    intro x
-    conv_lhs => rw [← sum_fourierCoeff_mul_chi f x]
-    rw [mul_sum]
-    refine sum_congr rfl fun S _ => ?_
-    have hchi : chi ℝ S x = ∏ i : ι, if i ∈ S then signVal (x i) else 1 := by
-      rw [chi_eq_prod_signVal, prod_ite_mem, univ_inter]
-    rw [hchi, mul_left_comm, ← prod_mul_distrib]
-  simp_rw [hstep]
-  rw [sum_comm]
-  rw [multilinearExt]
-  refine sum_congr rfl fun S _ => ?_
-  rw [← mul_sum]
-  have hps : (∑ x : ι → Bool,
-        ∏ i : ι, (bitProb (z i) (x i) * if i ∈ S then signVal (x i) else 1)) =
-      ∏ i : ι, ∑ b : Bool, (bitProb (z i) b * if i ∈ S then signVal b else 1) :=
-    (Fintype.prod_sum (fun i b => bitProb (z i) b * if i ∈ S then signVal b else 1)).symm
-  rw [hps]
-  congr 1
-  have hzprod : (∏ i ∈ S, z i) = ∏ i : ι, if i ∈ S then z i else 1 := by
-    rw [prod_ite_mem, univ_inter]
-  rw [hzprod]
-  refine prod_congr rfl fun i _ => ?_
-  by_cases hi : i ∈ S
-  · simp only [hi, ↓reduceIte, sum_bitProb_mul_signVal]
-  · simp only [hi, ↓reduceIte, mul_one, sum_bitProb]
-
-/-- If `|f x| ≤ 1` for all `x` and `|z i| ≤ 1` for all `i`, then `|multilinearExt f z| ≤ 1`. -/
-theorem abs_multilinearExt_le_one {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1)
-    {z : ι → ℝ} (hz : ∀ i, |z i| ≤ 1) : |multilinearExt f z| ≤ 1 := by
-  rw [← sum_prod_bitProb_mul]
-  calc |∑ x : ι → Bool, (∏ i : ι, bitProb (z i) (x i)) * f x|
-      ≤ ∑ x : ι → Bool, |(∏ i : ι, bitProb (z i) (x i)) * f x| := abs_sum_le_sum_abs _ _
-    _ ≤ ∑ x : ι → Bool, ∏ i : ι, bitProb (z i) (x i) := by
-        refine sum_le_sum fun x _ => ?_
-        have hp : 0 ≤ ∏ i : ι, bitProb (z i) (x i) :=
-          prod_nonneg fun i _ => bitProb_nonneg (hz i) (x i)
-        rw [abs_mul, abs_of_nonneg hp]
-        exact mul_le_of_le_one_right hp (hf x)
-    _ = 1 := sum_prod_bitProb z
 
 /-- Single-coordinate random-restriction probability weight for a base point `u ∈ [-1/2, 1/2]`:
 keeps the coordinate free with weight `1/2`, fixes it to `false` with `(1 + 2 u) / 4`, and fixes
@@ -792,7 +673,7 @@ theorem sum_abs_shiftedCoeff_le_of_forall_restrict (f : (ι → Bool) → ℝ)
         rw [one_div, inv_pow]; field_simp
     _ ≤ (2 : ℝ) ^ k * B := mul_le_mul_of_nonneg_left hstep (by positivity)
 
-end MultilinearExt
+end ShiftedCoeff
 
 end Cslib.BitString
 
@@ -834,10 +715,9 @@ theorem fourierLevelL1_two_le_of_computes {M d S s : ℕ} {f : BooleanFunction M
     have hBad_frac : (#Bad : ℝ) / (#W : ℝ) ≤ (S : ℝ) / (2 : ℝ) ^ s := by
       have hG : #{k | C.program.depths k ≤ d} ≤ S :=
         (card_filter_le _ _).trans (by simpa only [card_univ, Fintype.card_fin] using hS)
-      have hreal : (2 : ℝ) ^ s * (#Bad : ℝ) ≤ (S : ℝ) * (#W : ℝ) := by
-        exact_mod_cast hsw.trans (Nat.mul_le_mul_right _ hG)
+      have hnat : 2 ^ s * #Bad ≤ S * #W := hsw.trans (Nat.mul_le_mul_right _ hG)
       rw [div_le_div_iff₀ (by positivity : (0 : ℝ) < (#W : ℝ)) (by positivity : (0 : ℝ) < 2 ^ s)]
-      linarith
+      cast_linarith [hnat]
     have hgood : ∀ ρ ∈ W, ρ ∉ Bad →
         fourierLevelL1 (fun x => signVal (f (ρ.fill x))) 2 ≤ (s.choose 2 : ℝ) := fun ρ hρW hnb => by
       have hout : Shallow s ρ fun x => C.program.trace interpretation x (C.outputs 0) :=

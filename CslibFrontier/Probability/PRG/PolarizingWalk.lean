@@ -9,18 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
-public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
-public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+public import CslibFrontier.Foundations.BooleanAnalysis.FourierLevelL1
+public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Probability.Fooling
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Estimator
-import CslibFrontier.Probability.Product.Split
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -46,19 +45,17 @@ using independent `γ`-biased steps `x ∈ {0, 1}ⁿ` (`signVal : false ↦ 1, t
 `Cslib.Probability.PMF.pi`, and outputs the deterministic sign rounding
 `roundSign y_m i = decide (y_m i < 0)`.
 
-**Scope and seed-length note:** These theorems are presented as step-level / adapted results after
-[ChattopadhyayHatamiHosseiniLovett2019].
-When instantiated with full-length AGHP small-bias samples (`SmallBias.Powering`), the resulting
-seed length is `O(t² · log(n / ε) · log(n · t · (B + 1) / ε))`, which is weaker than the sharper
-`O(t² · log(n / ε) · (log log n + log(B / ε)))` bound of [ChattopadhyayHatamiHosseiniLovett2019]
-obtained via truncated/almost-`k`-wise fractional PRGs.
+**Scope and seed-length note:** These theorems are step-level / adapted results after
+[ChattopadhyayHatamiHosseiniLovett2019] and do not establish that paper's sharper seed-length
+theorem. When instantiated with full-length AGHP small-bias samples (`SmallBias.Powering`), the
+resulting seed length is `O(t² · log(n / ε) · log(n · t · (B + 1) / ε))`, which is weaker than the
+sharper `O(t² · log(n / ε) · (log log n + log(B / ε)))` bound of
+[ChattopadhyayHatamiHosseiniLovett2019] obtained via truncated/almost-`k`-wise fractional PRGs;
+that sharper seed-length objective is tracked in
+[#12049](https://github.com/cslib-community/cslib-frontier/issues/12049).
 
 ## Main definitions
 
-* `Cslib.Probability.PolarizingWalk.multilinearExt`: the real multilinear extension of
-  `f : BitString n → ℝ` on `ℝⁿ` in the `±1` Fourier basis.
-* `Cslib.Probability.PolarizingWalk.fourierLevelL1`: the level-`k` Fourier `ℓ₁` weight
-  `∑_{|S| = k} |f̂(S)|` of `f : BitString n → ℝ`.
 * `Cslib.Probability.PolarizingWalk.prodRestrictPMF`: independent coordinatewise random
   restriction `PMF (PartialAssignment (Fin n))` matching `y ∈ [-1, 1]ⁿ` (`none` with probability
   `1 - |y i|`, `some (decide (y i < 0))` with probability `|y i|`), built via
@@ -72,11 +69,6 @@ obtained via truncated/almost-`k`-wise fractional PRGs.
 
 ## Main results
 
-* `Cslib.Probability.PolarizingWalk.multilinearExt_eq_eval_multilinearExtension`: affine
-  coordinate bridge between `multilinearExt` (`±1` coordinates) and
-  `Cslib.BitString.multilinearExtension` (`0/1` coordinates).
-* `Cslib.Probability.PolarizingWalk.multilinearExt_comp_fill`: multilinear extension of a
-  restricted function `f ∘ ρ.fill`.
 * `Cslib.Probability.PolarizingWalk.prodRestrictPMF_apply`: pointwise mass specification of the
   independent coordinatewise random restriction `prodRestrictPMF`.
 * `Cslib.Probability.PolarizingWalk.multilinearExt_polarizingStep_eq_expect_restrict`:
@@ -87,9 +79,9 @@ obtained via truncated/almost-`k`-wise fractional PRGs.
   bias `γ ≤ α / 16`.
 * `Cslib.Probability.PolarizingWalk.polarizingWalk_abs_expect_sub_le_add_pow`,
   `Cslib.Probability.PolarizingWalk.polarizingWalk_abs_expect_sub_le`, and
-  `Cslib.Probability.PolarizingWalk.fools_polarizingWalk`:
+  `Cslib.Probability.PolarizingWalk.fools_polarizingWalk_of_isSmallBias`:
   step-level polarizing random walk fooling theorems for restriction-closed families with
-  bounded Fourier `ℓ₁` growth `L_{1, k}(g) ≤ B * t ^ k`.
+  bounded Fourier `ℓ₁` growth `L_{1, k}(g) ≤ B * t ^ k` using independent `γ`-biased steps.
 
 ## References
 
@@ -104,259 +96,7 @@ namespace Cslib.Probability.PolarizingWalk
 open Cslib.BitString Cslib.Probability Finset
 open scoped BigOperators ENNReal
 
-/-! ### Section 1: Multilinear extension on `[-1, 1]ⁿ` -/
-
-/-- The real multilinear extension of `f : BitString n → ℝ` on `ℝⁿ` in the `±1` Fourier basis:
-`multilinearExt f y = ∑ S, fourierCoeff f S * ∏ i ∈ S, y i`.
-
-Kept in `±1` Fourier-coefficient form alongside the `0/1`-coordinate polynomial
-`Cslib.BitString.multilinearExtension` because the multiplicative polarizing walk updates
-coordinates in `[-1, 1]ⁿ` via `y i ↦ y i + α * (1 - |y i|) * signVal (x i)` and rounds by sign,
-so Fourier level weights `fourierCoeff f S` and `±1` scaling enter directly; see
-`multilinearExt_eq_eval_multilinearExtension` for the exact affine coordinate bridge
-`y ↦ (1 - y) / 2`. -/
-@[expose] noncomputable def multilinearExt {n : ℕ} (f : BitString n → ℝ) (y : Fin n → ℝ) : ℝ :=
-  ∑ S : Finset (Fin n), fourierCoeff f S * ∏ i ∈ S, y i
-
-/-- At `±1` sign points `i ↦ signVal (x i)`, `multilinearExt f` agrees with `f x`. -/
-theorem multilinearExt_signVal {n : ℕ} (f : BitString n → ℝ) (x : BitString n) :
-    multilinearExt f (fun i => signVal (x i)) = f x := by
-  unfold multilinearExt
-  have h : ∀ S : Finset (Fin n), (∏ i ∈ S, signVal (x i)) = chi ℝ S x :=
-    fun S => (chi_eq_prod_signVal S x).symm
-  simp_rw [h]
-  exact sum_fourierCoeff_mul_chi f x
-
-/-- At the origin `0`, `multilinearExt f 0` equals the uniform expectation `𝔼 x, f x`. -/
-theorem multilinearExt_zero {n : ℕ} (f : BitString n → ℝ) :
-    multilinearExt f 0 = 𝔼 x, f x := by
-  unfold multilinearExt
-  rw [Finset.sum_eq_single ∅]
-  · simp only [prod_empty, mul_one, fourierCoeff_empty]
-  · intro S _ hS
-    obtain ⟨i, hi⟩ := ne_empty_iff_nonempty.1 hS
-    rw [Finset.prod_eq_zero hi (rfl : (0 : Fin n → ℝ) i = 0), mul_zero]
-  · intro h; exact absurd (mem_univ ∅) h
-
-/-- Product-Bernoulli representation of `multilinearExt`:
-`multilinearExt f y = ∑ x, (∏ i, (1 + signVal (x i) * y i) / 2) * f x`. -/
-theorem multilinearExt_eq_sum_bernoulli {n : ℕ} (f : BitString n → ℝ) (y : Fin n → ℝ) :
-    multilinearExt f y =
-      ∑ x : BitString n, (∏ i : Fin n, (1 + signVal (x i) * y i) / 2) * f x := by
-  have hinner (x : BitString n) :
-      ∏ i : Fin n, (1 + signVal (x i) * y i) / 2 =
-        (∑ S : Finset (Fin n), chi ℝ S x * ∏ i ∈ S, y i) / 2 ^ n := by
-    have hprod : ∏ i : Fin n, (1 + signVal (x i) * y i) =
-        ∑ S : Finset (Fin n), chi ℝ S x * ∏ i ∈ S, y i := by
-      rw [Finset.prod_one_add]
-      refine sum_congr rfl fun S _ => ?_
-      rw [prod_mul_distrib, ← chi_eq_prod_signVal]
-    rw [Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin, hprod]
-  simp_rw [hinner, div_mul_eq_mul_div, ← Finset.sum_div, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  unfold multilinearExt
-  rw [Finset.sum_div]
-  refine sum_congr rfl fun S _ => ?_
-  rw [fourierCoeff_eq_sum, Fintype.card_fin, div_mul_eq_mul_div, Finset.sum_mul]
-  congr 1
-  refine sum_congr rfl fun x _ => by ring
-
-/-- Affine coordinate bridge between the `±1` Fourier multilinear extension `multilinearExt` on
-`[-1, 1]ⁿ` and `Cslib.BitString.multilinearExtension` in `0/1` coordinates: evaluating
-`multilinearExt f` at `y` equals evaluating `multilinearExtension f` at
-`i ↦ (1 - y i) / 2` (matching `false ↦ 1 ↔ 0` and `true ↦ -1 ↔ 1`). -/
-theorem multilinearExt_eq_eval_multilinearExtension {n : ℕ} (f : BitString n → ℝ)
-    (y : Fin n → ℝ) :
-    multilinearExt f y =
-      MvPolynomial.eval (fun i => (1 - y i) / 2) (multilinearExtension f) := by
-  rw [multilinearExt_eq_sum_bernoulli, eval_multilinearExtension_eq_sum]
-  refine sum_congr rfl fun x _ => ?_
-  rw [eval_indicatorPoly_apply, mul_comm]
-  congr 1
-  refine prod_congr rfl fun i _ => ?_
-  cases x i <;> simp only [signVal_false, signVal_true, Bool.false_eq_true, ↓reduceIte] <;> ring
-
-private lemma sum_bernoulli_weights {n : ℕ} (y : Fin n → ℝ) :
-    ∑ x : BitString n, ∏ i : Fin n, (1 + signVal (x i) * y i) / 2 = 1 := by
-  have h := multilinearExt_eq_sum_bernoulli (fun _ : BitString n => (1 : ℝ)) y
-  simp only [mul_one] at h
-  rw [← h]
-  unfold multilinearExt
-  rw [Finset.sum_eq_single ∅]
-  · simp only [fourierCoeff_const, ↓reduceIte, prod_empty, mul_one]
-  · intro S _ hS
-    simp only [fourierCoeff_const, hS, ↓reduceIte, zero_mul]
-  · intro h; exact absurd (mem_univ ∅) h
-
-private lemma bernoulli_weight_nonneg {n : ℕ} {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1)
-    (x : BitString n) :
-    0 ≤ ∏ i : Fin n, (1 + signVal (x i) * y i) / 2 := by
-  refine prod_nonneg fun i _ => ?_
-  have h1 : |y i| ≤ 1 := hy i
-  rw [abs_le] at h1
-  cases x i <;> simp only [signVal_false, signVal_true] <;> linarith
-
-/-- Boundedness of the multilinear extension on `[-1, 1]ⁿ`: if `|f x| ≤ M` on the cube, then
-`|multilinearExt f y| ≤ M` for every `y ∈ [-1, 1]ⁿ`. -/
-theorem abs_multilinearExt_le {n : ℕ} {f : BitString n → ℝ} {M : ℝ}
-    (hf : ∀ x, |f x| ≤ M) {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1) :
-    |multilinearExt f y| ≤ M := by
-  rw [multilinearExt_eq_sum_bernoulli]
-  calc |∑ x : BitString n, (∏ i : Fin n, (1 + signVal (x i) * y i) / 2) * f x|
-      ≤ ∑ x : BitString n, |(∏ i : Fin n, (1 + signVal (x i) * y i) / 2) * f x| :=
-        abs_sum_le_sum_abs _ _
-    _ = ∑ x : BitString n, (∏ i : Fin n, (1 + signVal (x i) * y i) / 2) * |f x| := by
-        refine sum_congr rfl fun x _ => ?_
-        rw [abs_mul, abs_of_nonneg (bernoulli_weight_nonneg hy x)]
-    _ ≤ ∑ x : BitString n, (∏ i : Fin n, (1 + signVal (x i) * y i) / 2) * M :=
-        sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) (bernoulli_weight_nonneg hy x)
-    _ = M := by
-        rw [← Finset.sum_mul, sum_bernoulli_weights, one_mul]
-
-/-- Changing a single coordinate `i₀` of `y ∈ [-1, 1]ⁿ` changes `multilinearExt f y` by at most
-`M * |t - y i₀|` whenever `|f| ≤ M`. -/
-theorem abs_multilinearExt_update_sub_le {n : ℕ} {f : BitString n → ℝ} {M : ℝ}
-    (hf : ∀ x, |f x| ≤ M) {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1) (i₀ : Fin n) (t : ℝ) :
-    |multilinearExt f (Function.update y i₀ t) - multilinearExt f y| ≤ M * |t - y i₀| := by
-  let A : ℝ := ∑ S : Finset (Fin n) with i₀ ∉ S, fourierCoeff f S * ∏ i ∈ S, y i
-  let B : ℝ := ∑ S : Finset (Fin n) with i₀ ∈ S, fourierCoeff f S * ∏ i ∈ S.erase i₀, y i
-  have hval (s : ℝ) : multilinearExt f (Function.update y i₀ s) = A + s * B := by
-    unfold multilinearExt
-    rw [← Finset.sum_filter_add_sum_filter_not univ (fun S : Finset (Fin n) => i₀ ∉ S)]
-    congr 1
-    · refine sum_congr rfl fun S hS => ?_
-      have hi₀ : i₀ ∉ S := (mem_filter.1 hS).2
-      congr 1
-      refine prod_congr rfl fun i hi => ?_
-      exact Function.update_of_ne (ne_of_mem_of_not_mem hi hi₀) s y
-    · simp only [not_not, B, Finset.mul_sum]
-      refine sum_congr rfl fun S hS => ?_
-      have hi₀ : i₀ ∈ S := (mem_filter.1 hS).2
-      rw [← mul_prod_erase S _ hi₀, Function.update_self]
-      have hrest : ∏ i ∈ S.erase i₀, Function.update y i₀ s i = ∏ i ∈ S.erase i₀, y i := by
-        refine prod_congr rfl fun i hi => ?_
-        exact Function.update_of_ne (mem_erase.1 hi).1 s y
-      rw [hrest]
-      ring
-  have hy_eq : multilinearExt f y = A + y i₀ * B := by
-    have h := hval (y i₀)
-    simpa only [Function.update_eq_self] using h
-  have hB_eq : B = (multilinearExt f (Function.update y i₀ 1) -
-      multilinearExt f (Function.update y i₀ (-1))) / 2 := by
-    rw [hval 1, hval (-1)]
-    ring
-  have hupd_le (s : ℝ) (hs : |s| ≤ 1) : ∀ i, |Function.update y i₀ s i| ≤ 1 := fun i => by
-    by_cases hi : i = i₀
-    · subst hi; simpa only [Function.update_self] using hs
-    · simpa only [Function.update_of_ne hi] using hy i
-  have hB_le : |B| ≤ M := by
-    rw [hB_eq, abs_div, show |(2 : ℝ)| = 2 by norm_num]
-    have h1 := abs_multilinearExt_le hf (hupd_le 1 (by norm_num))
-    have h2 := abs_multilinearExt_le hf (hupd_le (-1) (by norm_num))
-    have htri := abs_sub (multilinearExt f (Function.update y i₀ 1))
-      (multilinearExt f (Function.update y i₀ (-1)))
-    linarith
-  rw [hval t, hy_eq, show (A + t * B) - (A + y i₀ * B) = (t - y i₀) * B by ring, abs_mul,
-    mul_comm]
-  exact mul_le_mul_of_nonneg_right hB_le (abs_nonneg _)
-
-/-- Coordinatewise Lipschitz bound for `multilinearExt f` on `[-1, 1]ⁿ`:
-if `|f| ≤ M` and `y, z ∈ [-1, 1]ⁿ`, then
-`|multilinearExt f z - multilinearExt f y| ≤ M * ∑ i, |z i - y i|`. -/
-theorem abs_multilinearExt_sub_le {n : ℕ} {f : BitString n → ℝ} {M : ℝ}
-    (hf : ∀ x, |f x| ≤ M) {y z : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1) (hz : ∀ i, |z i| ≤ 1) :
-    |multilinearExt f z - multilinearExt f y| ≤ M * ∑ i : Fin n, |z i - y i| := by
-  let mix : ℕ → Fin n → ℝ := fun k i => if i.val < k then z i else y i
-  have hmix_bd (k : ℕ) (i : Fin n) : |mix k i| ≤ 1 := by
-    dsimp only [mix]
-    split_ifs
-    · exact hz i
-    · exact hy i
-  have hstep : ∀ k ≤ n,
-      |multilinearExt f (mix k) - multilinearExt f y| ≤
-        M * ∑ i : Fin n with i.val < k, |z i - y i| := by
-    intro k hk
-    induction k with
-    | zero =>
-      have h0 : mix 0 = y := funext fun i => by simp [mix]
-      rw [h0, sub_self, abs_zero]
-      have hempty : (univ.filter fun i : Fin n => i.val < 0) = ∅ := by
-        ext i; simp
-      rw [hempty, sum_empty, mul_zero]
-    | succ k ih =>
-      have hk_lt : k < n := by omega
-      let i₀ : Fin n := ⟨k, hk_lt⟩
-      have hmix_upd : mix (k + 1) = Function.update (mix k) i₀ (z i₀) := by
-        funext i
-        by_cases hi : i = i₀
-        · subst hi; simp [mix, i₀]
-        · have hne : i.val ≠ k := fun h => hi (Fin.ext h)
-          have hiff : i.val < k + 1 ↔ i.val < k := by omega
-          simp [mix, Function.update_of_ne hi, hiff]
-      have htri : |multilinearExt f (mix (k + 1)) - multilinearExt f y| ≤
-          |multilinearExt f (mix (k + 1)) - multilinearExt f (mix k)| +
-          |multilinearExt f (mix k) - multilinearExt f y| :=
-        abs_sub_le _ _ _
-      have hone := abs_multilinearExt_update_sub_le hf (hmix_bd k) i₀ (z i₀)
-      rw [← hmix_upd] at hone
-      have hmix_k_i0 : mix k i₀ = y i₀ := by simp [mix, i₀]
-      rw [hmix_k_i0] at hone
-      have hfilter : (univ.filter fun i : Fin n => i.val < k + 1) =
-          insert i₀ (univ.filter fun i : Fin n => i.val < k) := by
-        ext i
-        simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.ext_iff, i₀]
-        omega
-      have hnotmem : i₀ ∉ (univ.filter fun i : Fin n => i.val < k) := by simp [i₀]
-      rw [hfilter, Finset.sum_insert hnotmem, mul_add]
-      linarith [ih (by omega)]
-  have hfinal := hstep n le_rfl
-  have hmix_n : mix n = z := funext fun i => by simp [mix]
-  have hfilt_n : (univ.filter fun i : Fin n => i.val < n) = univ := by
-    ext i; simp
-  rw [hmix_n, hfilt_n] at hfinal
-  exact hfinal
-
-/-! ### Section 2: Coordinate restrictions and exact multilinear coupling -/
-
-/-- Restricting `f` by a partial assignment `ρ` (`f ∘ ρ.fill`) and evaluating `multilinearExt`
-at `v` equals evaluating `multilinearExt f` at the coordinatewise point
-`i ↦ (ρ i).elim (v i) signVal`. -/
-theorem multilinearExt_comp_fill {n : ℕ} (f : BitString n → ℝ)
-    (ρ : PartialAssignment (Fin n)) (v : Fin n → ℝ) :
-    multilinearExt (f ∘ ρ.fill) v =
-      multilinearExt f (fun i => (ρ i).elim (v i) signVal) := by
-  let J : Finset (Fin n) := ρ.free
-  let z : BitString n := fun i => (ρ i).getD false
-  have hfun : f ∘ ρ.fill = fun x => f (J.piecewise x z) := by
-    funext x
-    apply congrArg f
-    funext i
-    simp only [PartialAssignment.fill, Finset.piecewise, J, z, PartialAssignment.mem_free]
-    cases ρ i <;> simp
-  unfold multilinearExt
-  rw [hfun]
-  simp_rw [fourierCoeff_piecewise, Finset.sum_mul]
-  rw [← Finset.sum_fiberwise (s := (univ : Finset (Finset (Fin n)))) (g := fun U => U ∩ J)
-    (f := fun U => fourierCoeff f U * ∏ i ∈ U, (ρ i).elim (v i) signVal)]
-  refine sum_congr rfl fun S _ => sum_congr rfl fun U hU => ?_
-  have hUJ : U ∩ J = S := (mem_filter.1 hU).2
-  rw [mul_assoc]
-  congr 1
-  rw [← Finset.prod_inter_mul_prod_sdiff U J (fun i => (ρ i).elim (v i) signVal), hUJ, mul_comm]
-  congr 1
-  · refine prod_congr rfl fun i hi => ?_
-    have hiJ : i ∈ J := by
-      have : i ∈ U ∩ J := hUJ ▸ hi
-      exact (mem_inter.1 this).2
-    simp only [J, PartialAssignment.mem_free] at hiJ
-    simp [hiJ]
-  · rw [chi_eq_prod_signVal]
-    refine prod_congr rfl fun i hi => ?_
-    have hnotJ : i ∉ J := (mem_sdiff.1 hi).2
-    simp only [J, PartialAssignment.mem_free] at hnotJ
-    cases hρ : ρ i with
-    | none => exact absurd hρ hnotJ
-    | some b => simp [z, hρ]
+/-! ### Section 1: Coordinate restrictions and exact multilinear coupling -/
 
 /-- Single-coordinate restriction mass for `t ∈ [-1, 1]`: `none` gets `1 - |t|` and
 `some (decide (t < 0))` gets `|t|`. -/
@@ -594,6 +334,38 @@ private lemma half_diff_sqrt_le {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) :
       _ = 2 * α := by ring
   nlinarith
 
+private lemma weighted_sqrt_step_le {α γ a p q u v : ℝ}
+    (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (hγα : γ ≤ α / 16)
+    (ha1 : a ≤ 1) (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hpq : p + q = 1) (hμ : |p - q| ≤ γ)
+    (hu : u ≤ (1 - a) * (1 - α)) (hv : v ≤ (1 - a) * (1 + α)) :
+    p * Real.sqrt u + q * Real.sqrt v ≤ (1 - α ^ 2 / 16) * Real.sqrt (1 - a) := by
+  have h1a : 0 ≤ 1 - a := by linarith
+  have havg := avg_sqrt_one_add_sub_le hα0 hα1
+  have hdiff := half_diff_sqrt_le hα0 hα1
+  have hdiff_nn : 0 ≤ (Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2 :=
+    div_nonneg (sub_nonneg.2 (Real.sqrt_le_sqrt (by linarith))) zero_le_two
+  have hs1 : Real.sqrt u ≤ Real.sqrt (1 - a) * Real.sqrt (1 - α) :=
+    (Real.sqrt_le_sqrt hu).trans_eq (Real.sqrt_mul h1a (1 - α))
+  have hs2 : Real.sqrt v ≤ Real.sqrt (1 - a) * Real.sqrt (1 + α) :=
+    (Real.sqrt_le_sqrt hv).trans_eq (Real.sqrt_mul h1a (1 + α))
+  have hμ_neg : -(p - q) ≤ γ := by linarith [(abs_le.1 hμ).1]
+  have hbd1 : (-(p - q)) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) ≤ γ * α :=
+    (mul_le_mul_of_nonneg_right hμ_neg hdiff_nn).trans
+      (mul_le_mul_of_nonneg_left hdiff ((abs_nonneg _).trans hμ))
+  have hbd2 : (Real.sqrt (1 + α) + Real.sqrt (1 - α)) / 2 +
+      (-(p - q)) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) ≤ 1 - α ^ 2 / 16 := by
+    nlinarith
+  calc p * Real.sqrt u + q * Real.sqrt v
+      ≤ p * (Real.sqrt (1 - a) * Real.sqrt (1 - α)) +
+        q * (Real.sqrt (1 - a) * Real.sqrt (1 + α)) := by gcongr
+    _ = ((Real.sqrt (1 + α) + Real.sqrt (1 - α)) / 2 +
+          (-(p - q)) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2)) *
+        Real.sqrt (1 - a) := by
+        linear_combination
+          ((Real.sqrt (1 - α) + Real.sqrt (1 + α)) / 2 * Real.sqrt (1 - a)) * hpq
+    _ ≤ (1 - α ^ 2 / 16) * Real.sqrt (1 - a) :=
+        mul_le_mul_of_nonneg_right hbd2 (Real.sqrt_nonneg _)
+
 /-- **Exact square-root polarization contraction** (step after
 [ChattopadhyayHatamiHosseiniLovett2019]): for `y ∈ [-1, 1]ⁿ`, `0 ≤ α ≤ 1`, and a step distribution
 `X` whose marginal bias on coordinate `i` satisfies `|bias X {i}| ≤ γ ≤ α / 16`,
@@ -605,37 +377,27 @@ theorem expect_sqrt_one_sub_abs_polarizingStep_le {n : ℕ} {α γ : ℝ}
     ∑ x : BitString n, (X x).toReal * Real.sqrt (1 - |polarizingStep α y x i|) ≤
       (1 - α ^ 2 / 16) * Real.sqrt (1 - |y i|) := by
   let a : ℝ := |y i|
-  have ha0 : 0 ≤ a := abs_nonneg (y i)
-  have ha1 : a ≤ 1 := hy
   let p : ℝ := ∑ x : BitString n with x i = false, (X x).toReal
   let q : ℝ := ∑ x : BitString n with x i = true, (X x).toReal
   have hp0 : 0 ≤ p := sum_nonneg fun _ _ => ENNReal.toReal_nonneg
   have hq0 : 0 ≤ q := sum_nonneg fun _ _ => ENNReal.toReal_nonneg
+  have hnot : (univ.filter fun x : BitString n => ¬x i = false) =
+      univ.filter fun x : BitString n => x i = true := by
+    ext x
+    simp
   have hpq_sum : p + q = 1 := by
     have hsplit := Finset.sum_filter_add_sum_filter_not (univ : Finset (BitString n))
       (fun x => x i = false) (fun x => (X x).toReal)
-    have hnot : (univ.filter fun x : BitString n => ¬x i = false) =
-        univ.filter fun x : BitString n => x i = true := by
-      ext x; simp
     rw [hnot, Probability.PMF.sum_toReal] at hsplit
     exact hsplit
   have hbias_eq : bias X {i} = p - q := by
-    rw [bias]
-    have hsplit := Finset.sum_filter_add_sum_filter_not (univ : Finset (BitString n))
-      (fun x => x i = false) (fun x => (X x).toReal * chi ℝ {i} x)
-    rw [← hsplit]
-    have hf : ∑ x : BitString n with x i = false, (X x).toReal * chi ℝ {i} x = p := by
-      refine sum_congr rfl fun x hx => ?_
-      have hxi : x i = false := (mem_filter.1 hx).2
-      simp [chi_singleton, hxi]
-    have ht : ∑ x : BitString n with ¬x i = false, (X x).toReal * chi ℝ {i} x = -q := by
-      have hnot : (univ.filter fun x : BitString n => ¬x i = false) =
-          univ.filter fun x : BitString n => x i = true := by
-        ext x; simp
-      rw [hnot, ← Finset.sum_neg_distrib]
-      refine sum_congr rfl fun x hx => ?_
-      have hxi : x i = true := (mem_filter.1 hx).2
-      simp [chi_singleton, hxi]
+    rw [bias, ← Finset.sum_filter_add_sum_filter_not (univ : Finset (BitString n))
+      (fun x => x i = false) (fun x => (X x).toReal * chi ℝ {i} x), hnot]
+    have hf : ∑ x : BitString n with x i = false, (X x).toReal * chi ℝ {i} x = p :=
+      sum_congr rfl fun x hx => by simp [chi_singleton, (mem_filter.1 hx).2]
+    have ht : ∑ x : BitString n with x i = true, (X x).toReal * chi ℝ {i} x = -q := by
+      rw [← Finset.sum_neg_distrib]
+      exact sum_congr rfl fun x hx => by simp [chi_singleton, (mem_filter.1 hx).2]
     rw [hf, ht]
     ring
   have hμ_le : |p - q| ≤ γ := hbias_eq ▸ hbias
@@ -643,97 +405,27 @@ theorem expect_sqrt_one_sub_abs_polarizingStep_le {n : ℕ} {α γ : ℝ}
       ∑ x : BitString n, (X x).toReal * Real.sqrt (1 - |polarizingStep α y x i|) =
         p * Real.sqrt (1 - |y i + α * (1 - a)|) +
           q * Real.sqrt (1 - |y i - α * (1 - a)|) := by
-    have hsplit := Finset.sum_filter_add_sum_filter_not (univ : Finset (BitString n))
-      (fun x => x i = false) (fun x => (X x).toReal * Real.sqrt (1 - |polarizingStep α y x i|))
-    rw [← hsplit]
+    rw [← Finset.sum_filter_add_sum_filter_not (univ : Finset (BitString n))
+      (fun x => x i = false) (fun x => (X x).toReal * Real.sqrt (1 - |polarizingStep α y x i|)),
+      hnot, Finset.sum_mul, Finset.sum_mul]
     congr 1
-    · rw [Finset.sum_mul]
-      refine sum_congr rfl fun x hx => ?_
-      have hxi : x i = false := (mem_filter.1 hx).2
-      simp only [polarizingStep, hxi, signVal_false, mul_one, a]
-    · have hnot : (univ.filter fun x : BitString n => ¬x i = false) =
-          univ.filter fun x : BitString n => x i = true := by
-        ext x; simp
-      rw [hnot, Finset.sum_mul]
-      refine sum_congr rfl fun x hx => ?_
-      have hxi : x i = true := (mem_filter.1 hx).2
-      simp only [polarizingStep, hxi, signVal_true, mul_neg_one, a]
+    · refine sum_congr rfl fun x hx => ?_
+      simp only [polarizingStep, (mem_filter.1 hx).2, signVal_false, mul_one, a]
+    · refine sum_congr rfl fun x hx => ?_
+      simp only [polarizingStep, (mem_filter.1 hx).2, signVal_true, mul_neg_one, a]
       ring_nf
-  have havg := avg_sqrt_one_add_sub_le hα0 hα1
-  have hdiff := half_diff_sqrt_le hα0 hα1
-  have hdiff_nn : 0 ≤ (Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2 :=
-    div_nonneg (sub_nonneg.2 (Real.sqrt_le_sqrt (by linarith))) zero_le_two
-  have h1a : 0 ≤ 1 - a := by linarith
-  have hstep_comb (μ : ℝ) (hμ : |μ| ≤ γ) :
-      ((1 + μ) / 2 * Real.sqrt (1 - α) + (1 - μ) / 2 * Real.sqrt (1 + α)) * Real.sqrt (1 - a) ≤
-        (1 - α ^ 2 / 16) * Real.sqrt (1 - a) := by
-    have hμ_neg : -μ ≤ γ := by linarith [(abs_le.1 hμ).1]
-    have hcoeff : (1 + μ) / 2 * Real.sqrt (1 - α) + (1 - μ) / 2 * Real.sqrt (1 + α) =
-        (Real.sqrt (1 + α) + Real.sqrt (1 - α)) / 2 +
-          (-μ) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) := by ring
-    have hbd1 : (-μ) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) ≤ γ * α := by
-      have h1 : (-μ) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) ≤
-          γ * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) :=
-        mul_le_mul_of_nonneg_right hμ_neg hdiff_nn
-      have h2 : γ * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) ≤ γ * α :=
-        mul_le_mul_of_nonneg_left hdiff ((abs_nonneg _).trans hμ)
-      linarith
-    have hbd2 : (Real.sqrt (1 + α) + Real.sqrt (1 - α)) / 2 +
-        (-μ) * ((Real.sqrt (1 + α) - Real.sqrt (1 - α)) / 2) ≤ 1 - α ^ 2 / 16 := by
-      nlinarith
-    rw [hcoeff]
-    exact mul_le_mul_of_nonneg_right hbd2 (Real.sqrt_nonneg _)
   rw [hsplit_exp]
+  change _ ≤ (1 - α ^ 2 / 16) * Real.sqrt (1 - a)
   rcases le_total 0 (y i) with hpos | hneg
   · have hy_eq : y i = a := (abs_of_nonneg hpos).symm
-    have h1 : 1 - |y i + α * (1 - a)| ≤ (1 - a) * (1 - α) := by
-      rw [hy_eq, abs_of_nonneg (by nlinarith)]
-      linarith
-    have h2 : 1 - |y i - α * (1 - a)| ≤ (1 - a) * (1 + α) := by
-      rw [hy_eq]
-      have := le_abs_self (a - α * (1 - a))
-      linarith
-    have hle : p * Real.sqrt (1 - |y i + α * (1 - a)|) +
-        q * Real.sqrt (1 - |y i - α * (1 - a)|) ≤
-        ((1 + (p - q)) / 2 * Real.sqrt (1 - α) + (1 - (p - q)) / 2 * Real.sqrt (1 + α)) *
-          Real.sqrt (1 - a) := by
-      have hp_eq : p = (1 + (p - q)) / 2 := by linarith
-      have hq_eq : q = (1 - (p - q)) / 2 := by linarith
-      have hs1 : Real.sqrt (1 - |y i + α * (1 - a)|) ≤ Real.sqrt (1 - a) * Real.sqrt (1 - α) :=
-        (Real.sqrt_le_sqrt h1).trans_eq (Real.sqrt_mul h1a (1 - α))
-      have hs2 : Real.sqrt (1 - |y i - α * (1 - a)|) ≤ Real.sqrt (1 - a) * Real.sqrt (1 + α) :=
-        (Real.sqrt_le_sqrt h2).trans_eq (Real.sqrt_mul h1a (1 + α))
-      calc p * Real.sqrt (1 - |y i + α * (1 - a)|) + q * Real.sqrt (1 - |y i - α * (1 - a)|)
-          ≤ p * (Real.sqrt (1 - a) * Real.sqrt (1 - α)) +
-            q * (Real.sqrt (1 - a) * Real.sqrt (1 + α)) := by gcongr
-        _ = ((1 + (p - q)) / 2 * Real.sqrt (1 - α) + (1 - (p - q)) / 2 * Real.sqrt (1 + α)) *
-              Real.sqrt (1 - a) := by rw [← hp_eq, ← hq_eq]; ring
-    exact hle.trans (hstep_comb (p - q) hμ_le)
+    exact weighted_sqrt_step_le hα0 hα1 hγα hy hp0 hq0 hpq_sum hμ_le
+      (by rw [hy_eq, abs_of_nonneg (by nlinarith [abs_nonneg (y i)])]; linarith)
+      (by rw [hy_eq]; linarith [le_abs_self (a - α * (1 - a))])
   · have hy_eq : y i = -a := by linarith [abs_of_nonpos hneg]
-    have h1 : 1 - |y i + α * (1 - a)| ≤ (1 - a) * (1 + α) := by
-      rw [hy_eq]
-      have := neg_le_abs (-a + α * (1 - a))
-      linarith
-    have h2 : 1 - |y i - α * (1 - a)| ≤ (1 - a) * (1 - α) := by
-      rw [hy_eq, abs_of_nonpos (by nlinarith)]
-      linarith
-    have hle : p * Real.sqrt (1 - |y i + α * (1 - a)|) +
-        q * Real.sqrt (1 - |y i - α * (1 - a)|) ≤
-        ((1 + (q - p)) / 2 * Real.sqrt (1 - α) + (1 - (q - p)) / 2 * Real.sqrt (1 + α)) *
-          Real.sqrt (1 - a) := by
-      have hp_eq : p = (1 - (q - p)) / 2 := by linarith
-      have hq_eq : q = (1 + (q - p)) / 2 := by linarith
-      have hs1 : Real.sqrt (1 - |y i + α * (1 - a)|) ≤ Real.sqrt (1 - a) * Real.sqrt (1 + α) :=
-        (Real.sqrt_le_sqrt h1).trans_eq (Real.sqrt_mul h1a (1 + α))
-      have hs2 : Real.sqrt (1 - |y i - α * (1 - a)|) ≤ Real.sqrt (1 - a) * Real.sqrt (1 - α) :=
-        (Real.sqrt_le_sqrt h2).trans_eq (Real.sqrt_mul h1a (1 - α))
-      calc p * Real.sqrt (1 - |y i + α * (1 - a)|) + q * Real.sqrt (1 - |y i - α * (1 - a)|)
-          ≤ p * (Real.sqrt (1 - a) * Real.sqrt (1 + α)) +
-            q * (Real.sqrt (1 - a) * Real.sqrt (1 - α)) := by gcongr
-        _ = ((1 + (q - p)) / 2 * Real.sqrt (1 - α) + (1 - (q - p)) / 2 * Real.sqrt (1 + α)) *
-              Real.sqrt (1 - a) := by rw [← hp_eq, ← hq_eq]; ring
-    have hμ_rev : |q - p| ≤ γ := by rwa [abs_sub_comm]
-    exact hle.trans (hstep_comb (q - p) hμ_rev)
+    rw [add_comm]
+    exact weighted_sqrt_step_le hα0 hα1 hγα hy hq0 hp0 (by linarith) (by rwa [abs_sub_comm])
+      (by rw [hy_eq, abs_of_nonpos (by nlinarith [abs_nonneg (y i)])]; linarith)
+      (by rw [hy_eq]; linarith [neg_le_abs (-a + α * (1 - a))])
 
 private theorem pi_fin_succ_last_dep {m : ℕ} {δ : Fin (m + 1) → Type*} [∀ i, Finite (δ i)]
     (p : ∀ i, PMF (δ i)) :
@@ -819,34 +511,23 @@ theorem expect_sqrt_one_sub_abs_walkState_le {n : ℕ} {α γ : ℝ}
   expect_sqrt_one_sub_abs_walkState_le_of_singleton_bias hα0 hα1 hγα D
     (fun t j => hD t {j} (singleton_nonempty j)) i
 
-/-! ### Section 4: One-step Fourier telescoping and step-level polarizing PRG theorems -/
-
-/-- The level-`k` Fourier `ℓ₁` weight `L_{1,k}(f) = ∑_{|S| = k} |f̂(S)|` of
-`f : BitString n → ℝ`. -/
-@[expose] noncomputable def fourierLevelL1 {n : ℕ} (f : BitString n → ℝ) (k : ℕ) : ℝ :=
-  ∑ S : Finset (Fin n) with #S = k, |fourierCoeff f S|
+/-! ### Section 3: One-step Fourier telescoping and step-level polarizing PRG theorems -/
 
 private lemma sum_half_pow_Icc_le_one (n : ℕ) :
     ∑ k ∈ Finset.Icc 1 n, ((1 / 2 : ℝ) ^ k) ≤ 1 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hIcc : Finset.Icc 1 (n + 1) = insert (n + 1) (Finset.Icc 1 n) := by
-      ext k; simp only [mem_Icc, mem_insert]; omega
-    have hnot : n + 1 ∉ Finset.Icc 1 n := by simp
-    have hclosed : ∀ m : ℕ, ∑ k ∈ Finset.Icc 1 m, ((1 / 2 : ℝ) ^ k) = 1 - (1 / 2 : ℝ) ^ m := by
-      intro m
-      induction m with
-      | zero => simp
-      | succ m ihm =>
-        have hI : Finset.Icc 1 (m + 1) = insert (m + 1) (Finset.Icc 1 m) := by
-          ext k; simp only [mem_Icc, mem_insert]; omega
-        rw [hI, Finset.sum_insert (by simp), ihm]
-        rw [pow_succ]
-        ring
-    rw [hclosed]
-    have hpos : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ (n + 1) := by positivity
-    linarith
+  have hclosed : ∀ m : ℕ, ∑ k ∈ Finset.Icc 1 m, ((1 / 2 : ℝ) ^ k) = 1 - (1 / 2 : ℝ) ^ m := by
+    intro m
+    induction m with
+    | zero => simp
+    | succ m ihm =>
+      have hI : Finset.Icc 1 (m + 1) = insert (m + 1) (Finset.Icc 1 m) := by
+        ext k
+        simp only [mem_Icc, mem_insert]
+        omega
+      rw [hI, Finset.sum_insert (by simp), ihm, pow_succ]
+      ring
+  rw [hclosed]
+  linarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) n]
 
 /-- One-step Fourier error bound at `0` for a function `g` with level-`k` `ℓ₁` growth
 `L_{1, k}(g) ≤ B * t ^ k` (`k ≥ 1`) under a `γ`-biased step `X` scaled by `α` with
@@ -1031,8 +712,7 @@ theorem abs_expect_multilinearExt_walkState_sub_le_of_step {n : ℕ} {f : BitStr
       (∑ prev : Fin m → BitString n,
         (Pprev prev).toReal * multilinearExt f (polarizingWalkState α prev))
       (𝔼 x, f x)
-    push_cast
-    linarith
+    cast_linarith
 
 /-- `m`-step multilinear telescoping bound for `polarizingWalkState`:
 `|𝔼[multilinearExt f Y_m] - 𝔼_U[f]| ≤ m * (γ * B)`. -/
@@ -1166,12 +846,13 @@ theorem polarizingWalk_abs_expect_sub_le_add_pow {n m : ℕ} {f : BitString n �
     (fun s i => hD s {i} (singleton_nonempty i))
     (fun s _ hy => abs_expect_multilinearExt_polarizingStep_sub_le hB hα0 ht hαt hγ0 (hD s) hy hL1)
 
-/-- **Distribution-level polarizing random walk PRG theorem** (step after
-[ChattopadhyayHatamiHosseiniLovett2019]): for any `f : BitString n → ℝ` with `|f| ≤ 1` whose
-restrictions satisfy `L_{1, k}(f ∘ ρ.fill) ≤ B * t ^ k` (`k ≥ 1`, `0 ≤ B`, `1 ≤ t`), setting
-`α = 1 / (2 * t)`, `m ≥ (64 * t²) * log (2 * n / ε)` (with `1 ≤ m`), and independent `γ`-biased
-distributions `D` with `0 ≤ γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution
-`ε`-fools `f`. -/
+/-- **Step-level distribution polarizing random walk PRG bound** after
+[ChattopadhyayHatamiHosseiniLovett2019] (not that paper's full seed-length-optimal fractional PRG
+theorem, tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): for
+any `f : BitString n → ℝ` with `|f| ≤ 1` whose restrictions satisfy
+`L_{1, k}(f ∘ ρ.fill) ≤ B * t ^ k` (`k ≥ 1`, `0 ≤ B`, `1 ≤ t`), setting `α = 1 / (2 * t)`,
+`m ≥ (64 * t²) * log (2 * n / ε)` (with `1 ≤ m`), and independent `γ`-biased distributions `D`
+with `0 ≤ γ ≤ min (α / 16) (ε / (2 * m * (B + 1)))`, the walk distribution `ε`-fools `f`. -/
 theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
     {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (hB : 0 ≤ B) (ht : 1 ≤ t) (hε : 0 < ε)
     (hm_pos : 1 ≤ m)
@@ -1205,7 +886,7 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
     have hraw := polarizingWalk_abs_expect_sub_le_add_pow hf hB hα0 hα1 (by linarith) hαt hγ0 hγ1
       D hD hL1
     have hpart1 : (m : ℝ) * (γ * B) ≤ ε / 2 := by
-      have hmR : (0 : ℝ) < m := by exact_mod_cast hm_pos
+      have hmR : (0 : ℝ) < m := by cast_linarith
       have hB1 : (0 : ℝ) < B + 1 := by linarith
       calc (m : ℝ) * (γ * B)
           ≤ (m : ℝ) * ((ε / (2 * (m : ℝ) * (B + 1))) * B) := by gcongr
@@ -1216,7 +897,7 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
             linarith
         _ = ε / 2 := mul_one _
     have hpart2 : (n : ℝ) * (1 - α ^ 2 / 16) ^ m ≤ ε / 2 := by
-      have hn_pos : (0 : ℝ) < n := by exact_mod_cast Nat.pos_of_ne_zero hn
+      have hn_pos : (0 : ℝ) < n := by cast_linarith [Nat.pos_of_ne_zero hn]
       have hbase_nn : 0 ≤ 1 - α ^ 2 / 16 := by nlinarith
       have hexp_step : 1 - α ^ 2 / 16 ≤ Real.exp (-(α ^ 2 / 16)) := by
         linarith [Real.add_one_le_exp (-(α ^ 2 / 16))]
@@ -1247,19 +928,21 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
         _ = ε / 2 := by field_simp
     linarith
 
-/-! ### Section 5: Seeded product distribution bridge -/
+/-! ### Section 4: Seeded product distribution bridge -/
 
-/-- **Seeded polarizing random walk PRG theorem** (step after
-[ChattopadhyayHatamiHosseiniLovett2019]): running `polarizingWalk (1 / (2 * t)) stepGen` on `m`
-independent uniform seeds `Fin m → σ` where each `stepGen s` is `γ`-biased
-(`γ ≤ min (1 / (32 * t)) (ε / (2 * m * (B + 1)))`) `ε`-fools every `|f| ≤ 1` whose coordinate
-restrictions `f ∘ ρ.fill` satisfy `L_{1, k} ≤ B * t ^ k` (`k ≥ 1`).
+/-- **Step-level seeded polarizing random walk PRG theorem** using independent `γ`-biased steps,
+after [ChattopadhyayHatamiHosseiniLovett2019] (not that paper's full seed-length-optimal theorem
+via truncated/almost-`k`-wise fractional PRGs, tracked in
+[#12049](https://github.com/cslib-community/cslib-frontier/issues/12049)): running
+`polarizingWalk (1 / (2 * t)) stepGen` on `m` independent uniform seeds `Fin m → σ` where each
+`stepGen s` is `γ`-biased (`γ ≤ min (1 / (32 * t)) (ε / (2 * m * (B + 1)))`) `ε`-fools every
+`|f| ≤ 1` whose coordinate restrictions `f ∘ ρ.fill` satisfy `L_{1, k} ≤ B * t ^ k` (`k ≥ 1`).
 
-**Seed-length deviation note:** Instantiating each step with a full-length AGHP small-bias sample
-(`SmallBias.Powering`) yields seed length `O(t² · log(n / ε) · log(n · t · (B + 1) / ε))`, which
-is weaker than the sharper `O(t² · log(n / ε) · (log log n + log(B / ε)))` bound of
-[ChattopadhyayHatamiHosseiniLovett2019] obtained via truncated/almost-`k`-wise fractional PRGs. -/
-theorem fools_polarizingWalk {n m : ℕ} {σ : Type*} [Fintype σ] [Nonempty σ]
+Instantiating each step with a full-length AGHP small-bias sample (`SmallBias.Powering`) yields
+seed length `O(t² · log(n / ε) · log(n · t · (B + 1) / ε))`, weaker than the
+`O(t² · log(n / ε) · (log log n + log(B / ε)))` bound of [ChattopadhyayHatamiHosseiniLovett2019]
+tracked in [#12049](https://github.com/cslib-community/cslib-frontier/issues/12049). -/
+theorem fools_polarizingWalk_of_isSmallBias {n m : ℕ} {σ : Type*} [Fintype σ] [Nonempty σ]
     {f : BitString n → ℝ} {B t ε γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (hB : 0 ≤ B) (ht : 1 ≤ t)
     (hε : 0 < ε) (hm_pos : 1 ≤ m)
     (hm_ge : (64 * t ^ 2) * Real.log (2 * (n : ℝ) / ε) ≤ (m : ℝ))

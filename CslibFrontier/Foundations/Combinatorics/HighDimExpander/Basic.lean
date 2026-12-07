@@ -63,7 +63,7 @@ products.
 * `Cslib.HighDimExpander.sq_wdot_le`, `abs_wdot_le_sqrt`: Cauchy–Schwarz on weighted `Finset`s.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.HighDimExpander
 
@@ -72,65 +72,13 @@ open scoped BigOperators
 
 section BinomialHelpers
 
-/-- Number of `m`-subsets of a `d`-element set `F` containing a fixed `r`-subset `τ`. -/
-theorem card_powersetCard_filter_subset {α : Type*} [DecidableEq α] {F τ : Finset α}
-    {m : ℕ} (hτF : τ ⊆ F) (hτm : τ.card ≤ m) :
-    ((F.powersetCard m).filter (fun s => τ ⊆ s)).card = (F.card - τ.card).choose (m - τ.card) := by
-  have hbij : ((F.powersetCard m).filter (fun s => τ ⊆ s)).card =
-      ((F \ τ).powersetCard (m - τ.card)).card := by
-    refine Finset.card_bij (fun s _ => s \ τ) ?_ ?_ ?_
-    · intro s hs
-      simp only [mem_filter, mem_powersetCard] at hs ⊢
-      refine ⟨sdiff_subset_sdiff hs.1.1 Subset.rfl, ?_⟩
-      rw [card_sdiff_of_subset hs.2, hs.1.2]
-    · intro s₁ hs₁ s₂ hs₂ heq
-      simp only [mem_filter] at hs₁ hs₂
-      have h1 := union_sdiff_of_subset hs₁.2
-      have h2 := union_sdiff_of_subset hs₂.2
-      rw [← h1, ← h2, heq]
-    · intro ρ hρ
-      simp only [mem_powersetCard] at hρ
-      have hdisj : Disjoint τ ρ := (subset_sdiff.mp hρ.1).2.symm
-      refine ⟨τ ∪ ρ, ?_, ?_⟩
-      · simp only [mem_filter, mem_powersetCard]
-        refine ⟨⟨union_subset hτF (hρ.1.trans sdiff_subset), ?_⟩, subset_union_left⟩
-        rw [card_union_of_disjoint hdisj, hρ.2, Nat.add_sub_cancel' hτm]
-      · exact union_sdiff_cancel_left hdisj
-  rw [hbij, card_powersetCard, card_sdiff_of_subset hτF]
-
-/-- Binomial identity `C(d, m) * C(m, r) = C(d, r) * C(d - r, m - r)` in `ℝ`. -/
-theorem choose_mul_choose_real {d m r : ℕ} (hrm : r ≤ m) (hmd : m ≤ d) :
-    (d.choose m : ℝ) * (m.choose r : ℝ) = (d.choose r : ℝ) * ((d - r).choose (m - r) : ℝ) := by
-  have h1 := Nat.choose_mul_factorial_mul_factorial hmd
-  have h2 := Nat.choose_mul_factorial_mul_factorial hrm
-  have h3 := Nat.choose_mul_factorial_mul_factorial (hrm.trans hmd)
-  have h4 := Nat.choose_mul_factorial_mul_factorial (by omega : m - r ≤ d - r)
-  have hsub : d - r - (m - r) = d - m := by omega
-  rw [hsub] at h4
-  have hl : d.choose m * m.choose r *
-      (r.factorial * (m - r).factorial * (d - m).factorial) = d.factorial := by
-    calc d.choose m * m.choose r * (r.factorial * (m - r).factorial * (d - m).factorial)
-        = d.choose m * (m.choose r * r.factorial * (m - r).factorial) * (d - m).factorial := by
-          ring
-      _ = d.choose m * m.factorial * (d - m).factorial := by rw [h2]
-      _ = d.factorial := h1
-  have hr : d.choose r * (d - r).choose (m - r) *
-      (r.factorial * (m - r).factorial * (d - m).factorial) = d.factorial := by
-    calc d.choose r * (d - r).choose (m - r) *
-          (r.factorial * (m - r).factorial * (d - m).factorial)
-        = d.choose r * r.factorial *
-          ((d - r).choose (m - r) * (m - r).factorial * (d - m).factorial) := by ring
-      _ = d.choose r * r.factorial * (d - r).factorial := by rw [h4]
-      _ = d.factorial := h3
-  have hpos : 0 < r.factorial * (m - r).factorial * (d - m).factorial :=
-    Nat.mul_pos (Nat.mul_pos (Nat.factorial_pos r) (Nat.factorial_pos _)) (Nat.factorial_pos _)
-  exact_mod_cast Nat.eq_of_mul_eq_mul_right hpos (hl.trans hr.symm)
-
 /-- Split binomial identity `C(d, r) * C(d - r, t) = C(d, r + t) * C(r + t, t)` in `ℝ`. -/
-theorem choose_split_real {d r t : ℕ} (hrt : r + t ≤ d) :
+private theorem choose_split_real (d r t : ℕ) :
     (d.choose r : ℝ) * ((d - r).choose t : ℝ) =
       (d.choose (r + t) : ℝ) * ((r + t).choose t : ℝ) := by
-  have h1 := choose_mul_choose_real (Nat.le_add_right r t) hrt
+  have h1 : (d.choose (r + t) : ℝ) * ((r + t).choose r : ℝ) =
+      (d.choose r : ℝ) * ((d - r).choose (r + t - r) : ℝ) := by
+    exact_mod_cast Nat.choose_mul (n := d) (Nat.le_add_right r t)
   rw [Nat.add_sub_cancel_left] at h1
   have hsym : (r + t).choose r = (r + t).choose t := by
     rw [← Nat.choose_symm (Nat.le_add_left t r), Nat.add_sub_cancel_right]
@@ -138,10 +86,12 @@ theorem choose_split_real {d r t : ℕ} (hrt : r + t ≤ d) :
   exact h1.symm
 
 /-- Triple binomial identity `C(r+t+u, t+u) * C(t+u, u) = C(r+t+u, u) * C(r+t, t)`. -/
-theorem choose_triple_real (r t u : ℕ) :
+private theorem choose_triple_real (r t u : ℕ) :
     ((r + t + u).choose (t + u) : ℝ) * ((t + u).choose u : ℝ) =
       ((r + t + u).choose u : ℝ) * ((r + t).choose t : ℝ) := by
-  have h1 := choose_mul_choose_real (by omega : u ≤ t + u) (by omega : t + u ≤ r + t + u)
+  have h1 : ((r + t + u).choose (t + u) : ℝ) * ((t + u).choose u : ℝ) =
+      ((r + t + u).choose u : ℝ) * ((r + t + u - u).choose (t + u - u) : ℝ) := by
+    exact_mod_cast Nat.choose_mul (n := r + t + u) (by omega : u ≤ t + u)
   rw [show r + t + u - u = r + t by omega, show t + u - u = t by omega] at h1
   exact h1
 
@@ -152,15 +102,15 @@ section WeightedL2
 variable {β : Type*}
 
 /-- Weighted expectation (or sum against `μ`) of `f` over a finite set `S`. -/
-def wmean (S : Finset β) (μ f : β → ℝ) : ℝ :=
+@[expose] def wmean (S : Finset β) (μ f : β → ℝ) : ℝ :=
   ∑ x ∈ S, μ x * f x
 
 /-- Weighted inner product of `f` and `g` over `(S, μ)`. -/
-def wdot (S : Finset β) (μ f g : β → ℝ) : ℝ :=
+@[expose] def wdot (S : Finset β) (μ f g : β → ℝ) : ℝ :=
   ∑ x ∈ S, μ x * (f x * g x)
 
 /-- Weighted squared `L²` norm of `f` over `(S, μ)`. -/
-def wnormSq (S : Finset β) (μ f : β → ℝ) : ℝ :=
+@[expose] def wnormSq (S : Finset β) (μ f : β → ℝ) : ℝ :=
   ∑ x ∈ S, μ x * f x ^ 2
 
 /-- Symmetry of the weighted inner product. -/
@@ -471,7 +421,7 @@ def link (X : PureComplex α d) (r : ℕ) (τ : Finset α) (hτ : τ ∈ X.level
 
 /-- The `t`-level of `X.link r τ hτ` is `X.linkLevel τ t`. -/
 theorem link_level_eq (X : PureComplex α d) {r : ℕ} {τ : Finset α} (hτ : τ ∈ X.level r) (t : ℕ) :
-    (X.link r τ hτ).level t = X.linkLevel τ t := rfl
+    (X.link r τ hτ).level t = X.linkLevel τ t := by rfl
 
 /-- Iterated link faces coincide with the link at `τ ∪ η`. -/
 theorem link_linkFaces_eq (X : PureComplex α d) {r : ℕ} {τ η : Finset α}
@@ -520,7 +470,7 @@ theorem level_filter_subset_eq_powersetCard (X : PureComplex α d) {r m : ℕ} {
     fun ⟨hτs, hc⟩ => ⟨⟨X.down_closed (PureComplex.mem_level.mp hs).1 hτs, hc⟩, hτs⟩⟩
 
 /-- The complete `d`-skeleton on a finite set `s` with `d ≤ s.card`. -/
-def complete (s : Finset α) (d : ℕ) (hd : d ≤ s.card) : PureComplex α d where
+@[expose] def complete (s : Finset α) (d : ℕ) (hd : d ≤ s.card) : PureComplex α d where
   faces := s.powerset.filter (fun t => t.card ≤ d)
   down_closed := by
     intro a b ha hba
@@ -571,7 +521,7 @@ namespace WeightedPureComplex
 variable {α : Type*} [DecidableEq α] {d : ℕ}
 
 /-- Uniform distribution on the top-level `d`-faces of a pure complex `X`. -/
-noncomputable def uniform (X : PureComplex α d) : WeightedPureComplex α d where
+@[expose] noncomputable def uniform (X : PureComplex α d) : WeightedPureComplex α d where
   complex := X
   topWeight F := if F ∈ X.level d then ((X.level d).card : ℝ)⁻¹ else 0
   topWeight_pos hF := by
@@ -670,8 +620,9 @@ theorem sum_weight_superset (W : WeightedPureComplex α d) {r m : ℕ} (hrm : r 
         exact ⟨fun ⟨⟨⟨_, hsc⟩, hτs⟩, hsF⟩ => ⟨⟨hsF, hsc⟩, hτs⟩,
           fun ⟨⟨hsF, hsc⟩, hτs⟩ => ⟨⟨⟨W.complex.down_closed (PureComplex.mem_level.mp hF).1 hsF,
             hsc⟩, hτs⟩, hsF⟩⟩
-      rw [← sum_filter, hsub, sum_const, card_powersetCard_filter_subset hτF
-        (by rw [(PureComplex.mem_level.mp hτ).2]; exact hrm),
+      rw [← sum_filter, hsub, sum_const,
+        Finset.card_filter_powersetCard_subset τ F m hτF
+          (by rw [(PureComplex.mem_level.mp hτ).2]; exact hrm),
         (PureComplex.mem_level.mp hF).2, (PureComplex.mem_level.mp hτ).2, nsmul_eq_mul]
     · exact sum_eq_zero fun s hs => by
         have hne : ¬ (s ⊆ F) := fun hsF => hτF ((mem_filter.mp hs).2.trans hsF)
@@ -679,7 +630,9 @@ theorem sum_weight_superset (W : WeightedPureComplex α d) {r m : ℕ} (hrm : r 
   rw [sum_congr rfl hinner, ← sum_filter, ← mul_sum, W.weight_of_mem hτ]
   have hdm : (d.choose m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hmd).ne'
   have hdr : (d.choose r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos (hrm.trans hmd)).ne'
-  have hbin := choose_mul_choose_real hrm hmd
+  have hbin : (d.choose m : ℝ) * (m.choose r : ℝ) =
+      (d.choose r : ℝ) * ((d - r).choose (m - r) : ℝ) := by
+    exact_mod_cast Nat.choose_mul (n := d) hrm
   field_simp
   calc ((d - r).choose (m - r) : ℝ) * (∑ F ∈ W.complex.level d with τ ⊆ F, W.topWeight F) *
         (d.choose r : ℝ)
@@ -868,7 +821,7 @@ theorem link_weight_eq (W : WeightedPureComplex α d) {r t : ℕ} {τ σ : Finse
         · rw [card_sdiff_of_subset hτF, (PureComplex.mem_level.mp hFL).2,
             (PureComplex.mem_level.mp hτ).2]
     rw [hsum, W.sum_topWeight_superset hστ, Nat.choose_symm hr]
-    have hbin := choose_split_real ht
+    have hbin := choose_split_real d r t
     have h1 : ((d - r).choose t : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos (by omega)).ne'
     have h2 : (d.choose r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.choose_pos hr).ne'
     have h3 : ((r + t).choose t : ℝ) ≠ 0 :=

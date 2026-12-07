@@ -35,16 +35,11 @@ testing:
    weight `MvPolynomial.mixedRadixWeight rad i = ∏ j < i, rad j` injects all exponent vectors
    bounded coordinatewise by `rad` into `{0, …, (∏ i, rad i) - 1}`. Over any commutative semiring,
    substituting `X ^ mixedRadixWeight rad i` recovers every coefficient verbatim, preserves
-   nonvanishing, and bounds the univariate degree by `(∏ i, rad i) - 1`. We also specialize this
-   to the three-block variable layout `Fin r ⊕ Fin r ⊕ Fin r` with uniform block radices
-   `(B₁, B₂, B₃)` (`MvPolynomial.threeBlockWeight`), yielding degree at most
-   `(B₁ * B₂ * B₃) ^ r - 1`.
+   nonvanishing, and bounds the univariate degree by `(∏ i, rad i) - 1`.
 
 ## Main definitions
 
 * `MvPolynomial.mixedRadixWeight`: cumulative-product mixed-radix weights on `Fin k`.
-* `MvPolynomial.threeBlockWeight`: explicit mixed-radix weights on `Fin r ⊕ Fin r ⊕ Fin r` for
-  three blocks of `r` variables with block radices `B₁`, `B₂`, `B₃`.
 
 ## Main results
 
@@ -57,14 +52,13 @@ testing:
 * `MvPolynomial.coeff_aeval_mixedRadixWeight`, `MvPolynomial.aeval_mixedRadixWeight_ne_zero`,
   `MvPolynomial.natDegree_aeval_mixedRadixWeight_le`: coefficient recovery, nonvanishing, and
   degree bound for mixed-radix Kronecker substitution.
-* `MvPolynomial.aeval_threeBlockWeight_ne_zero`,
-  `MvPolynomial.natDegree_aeval_threeBlockWeight_le`: three-block specialization.
 
 ## References
 
-* **Faithfulness of algebra homomorphisms:** After [M. Beecken, J. Mittmann, and N. Saxena,
-  *Algebraic independence and blackbox identity testing*][BeeckenMittmannSaxena2013] (exact
-  theorem locator not verified against PDF).
+* **Faithfulness of algebra homomorphisms:** [M. Beecken, J. Mittmann, and N. Saxena,
+  *Algebraic independence and blackbox identity testing*][BeeckenMittmannSaxena2013],
+  Theorem "Faithful is useful" (generalized from polynomial rings to arbitrary integral-domain
+  `F`-algebras `R` and arbitrary commutative `F`-algebras `A`).
 -/
 
 public section
@@ -92,8 +86,8 @@ private theorem algebraicIndependent_of_comp_algHom {κ : Type*} (g : κ → R) 
     (comp_aeval_apply g Φ Q).symm
   rw [hcomp, hQ, map_zero]
 
-/-- **Faithfulness of algebra homomorphisms (exact form, after [BeeckenMittmannSaxena2013], exact
-theorem locator not verified against PDF):** Let `F` be any field, `R` a commutative `F`-algebra
+/-- **Faithfulness of algebra homomorphisms (exact form, Theorem "Faithful is useful" in
+[BeeckenMittmannSaxena2013]):** Let `F` be any field, `R` a commutative `F`-algebra
 that is an integral domain, `A` any commutative `F`-algebra, `g : ι → R` a family, and
 `Φ : R →ₐ[F] A`. If `B : Finset ι` achieves the maximum cardinality among `F`-algebraically
 independent subfamilies of `g` and `Φ ∘ g|_B` remains algebraically independent over `F`, then for
@@ -418,211 +412,6 @@ theorem natDegree_aeval_mixedRadixWeight_le {R : Type*} [CommSemiring R] {k : �
     rfl
   rw [hw]
   omega
-
-/-! ### Three-Block Mixed-Radix Kronecker Specialization -/
-
-/-- Index equivalence between three blocks `Fin r ⊕ Fin r ⊕ Fin r` and `Fin (r + r + r)`. -/
-private def threeBlockEquiv (r : ℕ) : (Fin r ⊕ Fin r ⊕ Fin r) ≃ Fin (r + r + r) :=
-  ((Equiv.sumAssoc (Fin r) (Fin r) (Fin r)).symm.trans
-    ((finSumFinEquiv (m := r) (n := r)).sumCongr (Equiv.refl (Fin r)))).trans
-      (finSumFinEquiv (m := r + r) (n := r))
-
-/-- Explicit mixed-radix weights on three blocks `Fin r ⊕ Fin r ⊕ Fin r` with block radices
-`(B₁, B₂, B₃)`:
-- block 1 (`j : Fin r`): `B₁ ^ j.1`,
-- block 2 (`ℓ : Fin r`): `B₁ ^ r * B₂ ^ ℓ.1`,
-- block 3 (`ℓ : Fin r`): `B₁ ^ r * B₂ ^ r * B₃ ^ ℓ.1`. -/
-@[expose] def threeBlockWeight (B₁ B₂ B₃ r : ℕ) : (Fin r ⊕ Fin r ⊕ Fin r) → ℕ
-  | Sum.inl j => B₁ ^ j.val
-  | Sum.inr (Sum.inl ℓ) => B₁ ^ r * B₂ ^ ℓ.val
-  | Sum.inr (Sum.inr ℓ) => B₁ ^ r * B₂ ^ r * B₃ ^ ℓ.val
-
-/-- The block radix function on `Fin (r + r + r)` corresponding to `(B₁, B₂, B₃)`. -/
-private def threeBlockRadix (B₁ B₂ B₃ r : ℕ) (i : Fin (r + r + r)) : ℕ :=
-  if i.val < r then B₁ else if i.val < r + r then B₂ else B₃
-
-private theorem threeBlockEquiv_inl_val (r : ℕ) (j : Fin r) :
-    (threeBlockEquiv r (Sum.inl j)).val = j.val := by
-  simp [threeBlockEquiv, finSumFinEquiv_apply_left]
-
-private theorem threeBlockEquiv_inr_inl_val (r : ℕ) (ℓ : Fin r) :
-    (threeBlockEquiv r (Sum.inr (Sum.inl ℓ))).val = r + ℓ.val := by
-  simp [threeBlockEquiv, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Nat.add_comm]
-
-private theorem threeBlockEquiv_inr_inr_val (r : ℕ) (ℓ : Fin r) :
-    (threeBlockEquiv r (Sum.inr (Sum.inr ℓ))).val = r + r + ℓ.val := by
-  simp [threeBlockEquiv, finSumFinEquiv_apply_right]
-
-/-- Helper: product of `threeBlockRadix` over `{j : Fin (r + r + r) | j.1 < m}`. -/
-private theorem prod_threeBlockRadix_prefix (B₁ B₂ B₃ r : ℕ) :
-    ∀ m : ℕ, m ≤ r + r + r →
-      ∏ j ∈ Finset.univ.filter (fun j : Fin (r + r + r) => j.val < m),
-        threeBlockRadix B₁ B₂ B₃ r j =
-      if m ≤ r then B₁ ^ m
-      else if m ≤ r + r then B₁ ^ r * B₂ ^ (m - r)
-      else B₁ ^ r * B₂ ^ r * B₃ ^ (m - (r + r)) := by
-  intro m
-  induction m with
-  | zero =>
-    intro _
-    simp
-  | succ m ih =>
-    intro hm
-    let i₀ : Fin (r + r + r) := ⟨m, hm⟩
-    have hfilt : Finset.univ.filter (fun j : Fin (r + r + r) => j.val < m + 1) =
-        insert i₀ (Finset.univ.filter (fun j : Fin (r + r + r) => j.val < m)) := by
-      ext j
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-        Fin.ext_iff, i₀]
-      omega
-    have hi₀_not : i₀ ∉ Finset.univ.filter (fun j : Fin (r + r + r) => j.val < m) := by
-      simp [i₀]
-    rw [hfilt, Finset.prod_insert hi₀_not, ih (Nat.le_of_succ_le hm)]
-    unfold threeBlockRadix
-    dsimp only [i₀]
-    by_cases h1 : m < r
-    · have h1a : m ≤ r := le_of_lt h1
-      have h1b : m + 1 ≤ r := h1
-      simp only [h1, h1a, h1b, ↓reduceIte, pow_succ']
-    · by_cases h2 : m < r + r
-      · have h2a : ¬ m + 1 ≤ r := by omega
-        have h2b : m + 1 ≤ r + r := h2
-        by_cases hmr : m = r
-        · subst hmr
-          simp only [lt_irrefl, ↓reduceIte, h2, le_refl, h2a, h2b, Nat.add_sub_cancel_left,
-            pow_one]
-          ring
-        · have hmr' : ¬ m ≤ r := by omega
-          have h2c : m ≤ r + r := le_of_lt h2
-          have hsub : m + 1 - r = (m - r) + 1 := by omega
-          simp only [h1, h2, hmr', h2c, h2a, h2b, ↓reduceIte, hsub, pow_succ]
-          ring
-      · have h3a : ¬ m ≤ r := by omega
-        have h3b : ¬ m + 1 ≤ r := by omega
-        have h3c : ¬ m + 1 ≤ r + r := by omega
-        by_cases hm2 : m = r + r
-        · subst hm2
-          simp only [h1, lt_irrefl, ↓reduceIte, h3a, le_refl, h3b, h3c,
-            Nat.add_sub_cancel_left, pow_one]
-          ring
-        · have h3d : ¬ m ≤ r + r := by omega
-          have hsub : m + 1 - (r + r) = (m - (r + r)) + 1 := by omega
-          simp only [h1, h2, h3a, h3d, h3b, h3c, ↓reduceIte, hsub, pow_succ]
-          ring
-
-private theorem mixedRadixWeight_threeBlockEquiv (B₁ B₂ B₃ r : ℕ)
-    (x : Fin r ⊕ Fin r ⊕ Fin r) :
-    mixedRadixWeight (threeBlockRadix B₁ B₂ B₃ r) (threeBlockEquiv r x) =
-      threeBlockWeight B₁ B₂ B₃ r x := by
-  have hprod : mixedRadixWeight (threeBlockRadix B₁ B₂ B₃ r) (threeBlockEquiv r x) =
-      ∏ j ∈ Finset.univ.filter (fun j : Fin (r + r + r) => j.val < (threeBlockEquiv r x).val),
-        threeBlockRadix B₁ B₂ B₃ r j := rfl
-  rw [hprod, prod_threeBlockRadix_prefix B₁ B₂ B₃ r _ (le_of_lt (threeBlockEquiv r x).isLt)]
-  rcases x with j | (ℓ | ℓ)
-  · rw [threeBlockEquiv_inl_val]
-    have hle : j.val ≤ r := le_of_lt j.isLt
-    simp [threeBlockWeight, hle]
-  · rw [threeBlockEquiv_inr_inl_val]
-    by_cases h0 : ℓ.val = 0
-    · simp [threeBlockWeight, h0]
-    · have h1 : ¬ r + ℓ.val ≤ r := by omega
-      have h2 : r + ℓ.val ≤ r + r := by omega
-      simp [threeBlockWeight, h1, h2]
-  · rw [threeBlockEquiv_inr_inr_val]
-    by_cases h0 : ℓ.val = 0
-    · by_cases hr0 : r = 0
-      · exact absurd ℓ.isLt (by omega)
-      · have h1 : ¬ r + r ≤ r := by omega
-        simp [threeBlockWeight, h0, h1]
-    · have h1 : ¬ r + r + ℓ.val ≤ r := by omega
-      have h2 : ¬ r + r + ℓ.val ≤ r + r := by omega
-      simp [threeBlockWeight, h1, h2]
-
-private theorem prod_threeBlockRadix (B₁ B₂ B₃ r : ℕ) :
-    ∏ i : Fin (r + r + r), threeBlockRadix B₁ B₂ B₃ r i = (B₁ * B₂ * B₃) ^ r := by
-  have hall : (Finset.univ : Finset (Fin (r + r + r))) =
-      Finset.univ.filter (fun j : Fin (r + r + r) => j.val < r + r + r) := by
-    ext j; simp
-  rw [hall, prod_threeBlockRadix_prefix B₁ B₂ B₃ r (r + r + r) (le_refl _)]
-  by_cases hr : r = 0
-  · subst hr; simp
-  · have h1 : ¬ r + r + r ≤ r := by omega
-    have h2 : ¬ r + r + r ≤ r + r := by omega
-    simp only [h1, h2, ↓reduceIte, Nat.add_sub_cancel_left]
-    ring
-
-/-- Transport per-block degree bounds (`< B₁, B₂, B₃`) along `threeBlockEquiv r` into
-`threeBlockRadix B₁ B₂ B₃ r`. -/
-private theorem degreeOf_rename_threeBlockEquiv_lt {R : Type*} [CommSemiring R] {B₁ B₂ B₃ r : ℕ}
-    {f : MvPolynomial (Fin r ⊕ Fin r ⊕ Fin r) R}
-    (hB₁ : ∀ j : Fin r, f.degreeOf (Sum.inl j) < B₁)
-    (hB₂ : ∀ ℓ : Fin r, f.degreeOf (Sum.inr (Sum.inl ℓ)) < B₂)
-    (hB₃ : ∀ ℓ : Fin r, f.degreeOf (Sum.inr (Sum.inr ℓ)) < B₃)
-    (i : Fin (r + r + r)) :
-    (rename (threeBlockEquiv r) f).degreeOf i < threeBlockRadix B₁ B₂ B₃ r i := by
-  let e := threeBlockEquiv r
-  have hi : i = e (e.symm i) := (e.apply_symm_apply i).symm
-  have hdeg_eq : (rename e f).degreeOf i = f.degreeOf (e.symm i) := by
-    conv_lhs => rw [hi]
-    exact degreeOf_rename_of_injective (p := f) e.injective (e.symm i)
-  rw [hdeg_eq, hi]
-  rcases h : e.symm i with j | (ℓ | ℓ)
-  · have hval : (e (Sum.inl j)).val = j.val := threeBlockEquiv_inl_val r j
-    have hlt : (e (Sum.inl j)).val < r := hval ▸ j.isLt
-    simp only [threeBlockRadix, hlt, ↓reduceIte, e.symm_apply_apply]
-    exact hB₁ j
-  · have hval : (e (Sum.inr (Sum.inl ℓ))).val = r + ℓ.val := threeBlockEquiv_inr_inl_val r ℓ
-    have h1 : ¬ (e (Sum.inr (Sum.inl ℓ))).val < r := by omega
-    have h2 : (e (Sum.inr (Sum.inl ℓ))).val < r + r := by omega
-    simp only [threeBlockRadix, h1, h2, ↓reduceIte, e.symm_apply_apply]
-    exact hB₂ ℓ
-  · have hval : (e (Sum.inr (Sum.inr ℓ))).val = r + r + ℓ.val := threeBlockEquiv_inr_inr_val r ℓ
-    have h1 : ¬ (e (Sum.inr (Sum.inr ℓ))).val < r := by omega
-    have h2 : ¬ (e (Sum.inr (Sum.inr ℓ))).val < r + r := by omega
-    simp only [threeBlockRadix, h1, h2, ↓reduceIte, e.symm_apply_apply]
-    exact hB₃ ℓ
-
-/-- Evaluating `rename (threeBlockEquiv r) f` at `X ^ mixedRadixWeight (threeBlockRadix ...)` agrees
-with evaluating `f` at `X ^ threeBlockWeight`. -/
-private theorem aeval_mixedRadixWeight_rename_threeBlockEquiv {R : Type*} [CommSemiring R]
-    (B₁ B₂ B₃ r : ℕ) (f : MvPolynomial (Fin r ⊕ Fin r ⊕ Fin r) R) :
-    aeval (fun i => (Polynomial.X : Polynomial R) ^
-        mixedRadixWeight (threeBlockRadix B₁ B₂ B₃ r) i) (rename (threeBlockEquiv r) f) =
-      aeval (fun x => (Polynomial.X : Polynomial R) ^ threeBlockWeight B₁ B₂ B₃ r x) f := by
-  simp only [aeval_rename]
-  congr 2
-  funext x
-  rw [Function.comp_apply, mixedRadixWeight_threeBlockEquiv]
-
-/-- **Three-block mixed-radix Kronecker nonvanishing:** over any commutative semiring, if
-`f : MvPolynomial (Fin r ⊕ Fin r ⊕ Fin r) R` is nonzero with individual degrees strictly below
-`B₁`, `B₂`, `B₃` in the three blocks respectively, then substituting
-`X ^ threeBlockWeight B₁ B₂ B₃ r` produces a nonzero univariate polynomial. -/
-theorem aeval_threeBlockWeight_ne_zero {R : Type*} [CommSemiring R] {B₁ B₂ B₃ r : ℕ}
-    {f : MvPolynomial (Fin r ⊕ Fin r ⊕ Fin r) R} (hf0 : f ≠ 0)
-    (hB₁ : ∀ j : Fin r, f.degreeOf (Sum.inl j) < B₁)
-    (hB₂ : ∀ ℓ : Fin r, f.degreeOf (Sum.inr (Sum.inl ℓ)) < B₂)
-    (hB₃ : ∀ ℓ : Fin r, f.degreeOf (Sum.inr (Sum.inr ℓ)) < B₃) :
-    aeval (fun x => (Polynomial.X : Polynomial R) ^ threeBlockWeight B₁ B₂ B₃ r x) f ≠ 0 := by
-  have hf'0 : rename (threeBlockEquiv r) f ≠ 0 := fun h0 =>
-    hf0 (rename_injective _ (threeBlockEquiv r).injective (h0.trans (map_zero _).symm))
-  rw [← aeval_mixedRadixWeight_rename_threeBlockEquiv B₁ B₂ B₃ r f]
-  exact aeval_mixedRadixWeight_ne_zero (threeBlockRadix B₁ B₂ B₃ r) hf'0
-    (degreeOf_rename_threeBlockEquiv_lt hB₁ hB₂ hB₃)
-
-/-- **Three-block mixed-radix Kronecker degree bound:** under the block degree bounds
-`degreeOf < B₁, B₂, B₃`, the univariate specialization has `natDegree ≤ (B₁ * B₂ * B₃) ^ r - 1`. -/
-theorem natDegree_aeval_threeBlockWeight_le {R : Type*} [CommSemiring R] {B₁ B₂ B₃ r : ℕ}
-    {f : MvPolynomial (Fin r ⊕ Fin r ⊕ Fin r) R}
-    (hB₁ : ∀ j : Fin r, f.degreeOf (Sum.inl j) < B₁)
-    (hB₂ : ∀ ℓ : Fin r, f.degreeOf (Sum.inr (Sum.inl ℓ)) < B₂)
-    (hB₃ : ∀ ℓ : Fin r, f.degreeOf (Sum.inr (Sum.inr ℓ)) < B₃) :
-    (aeval (fun x => (Polynomial.X : Polynomial R) ^ threeBlockWeight B₁ B₂ B₃ r x) f).natDegree ≤
-      (B₁ * B₂ * B₃) ^ r - 1 := by
-  rw [← aeval_mixedRadixWeight_rename_threeBlockEquiv B₁ B₂ B₃ r f,
-    ← prod_threeBlockRadix B₁ B₂ B₃ r]
-  exact natDegree_aeval_mixedRadixWeight_le (threeBlockRadix B₁ B₂ B₃ r)
-    (degreeOf_rename_threeBlockEquiv_lt hB₁ hB₂ hB₃)
 
 end MixedRadixKronecker
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import Mathlib.Data.Sym.Card
 
 import CslibFrontier.Foundations.Data.MvPolynomial.CoefficientDegree
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Algebraic `Lonely` principle on $K_{2m+1}$ and its tight Nullstellensatz degree
@@ -260,9 +261,10 @@ theorem card_coveredVerts_of_isMatching {S : Finset (LonelyVar m)} (hS : IsMatch
       ext w
       simp only [mem_coveredVerts, Finset.mem_insert, exists_eq_or_imp, heuv, Sym2.mem_iff]
       tauto
-    rw [hcov, Finset.card_insert_of_notMem (by simp [huv, hu_not]),
-      Finset.card_insert_of_notMem hv_not, ih hS', Finset.card_insert_of_notMem heS]
-    omega
+    rw [hcov]
+    have hnotu : u ∉ insert v (coveredVerts S) := by simp [huv, hu_not]
+    have ih' := ih hS'
+    finset_card
 
 /-- Every matching on $K_{2m+1}$ has size at most `m`. -/
 theorem card_le_of_isMatching {S : Finset (LonelyVar m)} (hS : IsMatching S) : S.card ≤ m := by
@@ -473,6 +475,37 @@ private theorem isMatching_insert_iff {S : Finset (LonelyVar m)} (hS : IsMatchin
       · exact absurd (mem_coveredVerts.mpr ⟨e₁, h₁', hw₁⟩) hnot
     · exact hS e₁ h₁' e₂ h₂' w hw₁ hw₂
 
+private theorem other_lonelyEdge {m : ℕ} {u v : Fin (2 * m + 1)} (huv : u ≠ v) :
+    (mem_incidentEdges.mp (lonelyEdge_mem_incidentEdges huv)).other = v := by
+  have heu : u ∈ (lonelyEdge u v huv).val := mem_incidentEdges.mp (lonelyEdge_mem_incidentEdges huv)
+  have h' : s(u, heu.other) = s(u, v) := Sym2.other_spec heu
+  exact (Sym2.eq_iff.mp h').elim (fun h1 => h1.2) (fun h2 => absurd h2.1 huv)
+
+private theorem card_extEdges_eq_card_freeVerts {m : ℕ} (u : Fin (2 * m + 1))
+    {M : Finset (LonelyVar m)} [DecidablePred fun e => IsMatching (insert e M)]
+    (hM : IsMatching M) (hu : u ∉ coveredVerts M) :
+    ((incidentEdges m u).filter fun e => IsMatching (insert e M)).card =
+      ((Finset.univ \ coveredVerts M).erase u).card := by
+  refine Finset.card_bij
+    (fun e he => (mem_incidentEdges.mp (Finset.mem_filter.mp he).1).other)
+    (fun e he => ?_) (fun e₁ h₁ e₂ h₂ heq => ?_) (fun v hv => ?_)
+  · have heinc : u ∈ e.val := mem_incidentEdges.mp (Finset.mem_filter.mp he).1
+    have hins : IsMatching (insert e M) := (Finset.mem_filter.mp he).2
+    have hv_not : heinc.other ∉ coveredVerts M := (isMatching_insert_iff hM hu heinc).mp hins
+    exact Finset.mem_erase.mpr ⟨other_ne_of_mem heinc,
+      Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hv_not⟩⟩
+  · have h₁inc : u ∈ e₁.val := mem_incidentEdges.mp (Finset.mem_filter.mp h₁).1
+    have h₂inc : u ∈ e₂.val := mem_incidentEdges.mp (Finset.mem_filter.mp h₂).1
+    apply Subtype.ext
+    rw [← Sym2.other_spec h₁inc, ← Sym2.other_spec h₂inc, heq]
+  · have hvu : v ≠ u := (Finset.mem_erase.mp hv).1
+    have hv_not : v ∉ coveredVerts M := (Finset.mem_sdiff.mp (Finset.mem_erase.mp hv).2).2
+    refine ⟨lonelyEdge u v hvu.symm, Finset.mem_filter.mpr
+      ⟨lonelyEdge_mem_incidentEdges hvu.symm, ?_⟩, other_lonelyEdge hvu.symm⟩
+    have heu : u ∈ (lonelyEdge u v hvu.symm).val :=
+      mem_incidentEdges.mp (lonelyEdge_mem_incidentEdges hvu.symm)
+    exact (isMatching_insert_iff hM hu heu).mpr (by rwa [other_lonelyEdge hvu.symm])
+
 private theorem lonelyMatchEval_vertexPoly_mul_monomial (u : Fin (2 * m + 1))
     {μ : LonelyVar m →₀ ℕ} (hdeg : μ.degree + 1 ≤ m) (c : R) :
     lonelyMatchEval m R (lonelyVertexPoly u * monomial μ c) = 0 := by
@@ -515,43 +548,15 @@ private theorem lonelyMatchEval_vertexPoly_mul_monomial (u : Fin (2 * m + 1))
         Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hu⟩
       have hcard_free : freeVerts.card = 2 * (m - μ.support.card) := by
         dsimp only [freeVerts]
-        rw [Finset.card_erase_of_mem hu_sdiff, Finset.card_sdiff, Finset.inter_univ,
-          Finset.card_univ, Fintype.card_fin, card_coveredVerts_of_isMatching hM]
-        omega
+        have hcov := card_coveredVerts_of_isMatching hM
+        have hsub : coveredVerts μ.support ⊆ Finset.univ := Finset.subset_univ _
+        have huniv : (Finset.univ : Finset (Fin (2 * m + 1))).card = 2 * m + 1 := by
+          rw [Finset.card_univ, Fintype.card_fin]
+        finset_card
       let extEdges : Finset (LonelyVar m) :=
         (incidentEdges m u).filter fun e => IsMatching (insert e μ.support)
-      have hcard_ext : extEdges.card = freeVerts.card := by
-        refine Finset.card_bij
-          (fun e he => (mem_incidentEdges.mp (Finset.mem_filter.mp he).1).other)
-          (fun e he => ?_) (fun e₁ h₁ e₂ h₂ heq => ?_) (fun v hv => ?_)
-        · have heinc : u ∈ e.val := mem_incidentEdges.mp (Finset.mem_filter.mp he).1
-          have hins : IsMatching (insert e μ.support) := (Finset.mem_filter.mp he).2
-          have hv_not : heinc.other ∉ coveredVerts μ.support :=
-            (isMatching_insert_iff hM hu heinc).mp hins
-          exact Finset.mem_erase.mpr ⟨other_ne_of_mem heinc,
-            Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hv_not⟩⟩
-        · have h₁inc : u ∈ e₁.val := mem_incidentEdges.mp (Finset.mem_filter.mp h₁).1
-          have h₂inc : u ∈ e₂.val := mem_incidentEdges.mp (Finset.mem_filter.mp h₂).1
-          apply Subtype.ext
-          rw [← Sym2.other_spec h₁inc, ← Sym2.other_spec h₂inc, heq]
-        · have hvu : v ≠ u := (Finset.mem_erase.mp hv).1
-          have hv_not : v ∉ coveredVerts μ.support :=
-            (Finset.mem_sdiff.mp (Finset.mem_erase.mp hv).2).2
-          refine ⟨lonelyEdge u v hvu.symm, Finset.mem_filter.mpr
-            ⟨lonelyEdge_mem_incidentEdges hvu.symm, ?_⟩, ?_⟩
-          · have heu : u ∈ (lonelyEdge u v hvu.symm).val :=
-              mem_incidentEdges.mp (lonelyEdge_mem_incidentEdges hvu.symm)
-            have hoth : heu.other = v := by
-              have h := Sym2.other_spec heu
-              have h' : s(u, heu.other) = s(u, v) := h
-              exact (Sym2.eq_iff.mp h').elim (fun h1 => h1.2)
-                (fun h2 => absurd h2.1.symm hvu)
-            exact (isMatching_insert_iff hM hu heu).mpr (by rwa [hoth])
-          · have heu : u ∈ (lonelyEdge u v hvu.symm).val :=
-              mem_incidentEdges.mp (lonelyEdge_mem_incidentEdges hvu.symm)
-            have h' : s(u, heu.other) = s(u, v) := Sym2.other_spec heu
-            exact (Sym2.eq_iff.mp h').elim (fun h1 => h1.2)
-              (fun h2 => absurd h2.1.symm hvu)
+      have hcard_ext : extEdges.card = freeVerts.card :=
+        card_extEdges_eq_card_freeVerts u hM hu
       have hsum_ext : ∑ e ∈ incidentEdges m u, lonelyMatchWeight m R (insert e μ.support) =
           ∑ e ∈ extEdges, ((2 ^ (m - (μ.support.card + 1)) *
             (m - (μ.support.card + 1)).factorial : ℕ) : R) := by

@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.Executable
-import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Ring
@@ -644,13 +643,177 @@ private theorem evalBlockGate_eq_evalGateRegion (n : ℕ)
       exact ih _ hrest
   exact aux gates[j * b + t].2 init hval
 
+private theorem evalGateRegion_block_finish {gates : List (Unbounded.ExtOp × List ℕ)}
+    {x : List Bool} {b j i len : ℕ} (hij : i ≤ j)
+    (hwf : Program.IsCodeFrom Unbounded.extSignature x.length 0 gates)
+    (hv : j * b + len < gates.length) {p : ℕ → Bool}
+    (hlt : i < j → ∀ w ∈ gates[j * b + len].2, p w = decide (w < x.length + i * b))
+    (heq : i = j → ∀ w ∈ gates[j * b + len].2, p w = true) :
+    let trace := evalCode (Unbounded.extInterpretation (modGate 2)) false x gates
+    evalGateRegion (opKindOfNat gates[j * b + len].1.toNat) gates[j * b + len].2
+      (opInit (opKindOfNat gates[j * b + len].1.toNat)) p (fun w => trace.getD w false) =
+      if i < j then
+        evalGateRegion (opKindOfNat gates[j * b + len].1.toNat) gates[j * b + len].2
+          (opInit (opKindOfNat gates[j * b + len].1.toNat))
+          (fun w => decide (w < x.length + i * b)) (fun w => trace.getD w false)
+      else trace.getD (x.length + (j * b + len)) false := by
+  intro trace
+  by_cases hlt_j : i < j
+  · simp only [hlt_j, ↓reduceIte]
+    exact evalGateRegion_congr (hlt hlt_j) (fun _ _ _ => rfl)
+  · have heq_j : i = j := by omega
+    simp only [hlt_j, ↓reduceIte]
+    have hgate_wf := hwf.getElem (j * b + len) hv
+    refine (evalGateRegion_congr (p₂ := fun _ => true) (heq heq_j) (fun _ _ _ => rfl)).trans ?_
+    rw [evalGateRegion_all_eq_interpretation _ _ hgate_wf.1,
+      getD_evalCode _ _ _ hwf (List.getElem?_eq_getElem hv)]
+
+private theorem evalBlockPrefix_step {gates : List (Unbounded.ExtOp × List ℕ)}
+    {x : List Bool} {b j i len : ℕ} (hij : i ≤ j) (hlen : len < b)
+    (hwf : Program.IsCodeFrom Unbounded.extSignature x.length 0 gates)
+    {accFn vFn : ℕ → Bool}
+    (hacc : 0 < i → ∀ t < b, accFn t =
+      if hv : j * b + t < gates.length then
+        evalGateRegion (opKindOfNat gates[j * b + t].1.toNat) gates[j * b + t].2
+          (opInit (opKindOfNat gates[j * b + t].1.toNat))
+          (fun w => decide (w < x.length + (i - 1) * b))
+          (fun w => (evalCode (Unbounded.extInterpretation (modGate 2)) false x gates).getD w false)
+      else false)
+    (hvfn : 0 < i → ∀ t < b, vFn t =
+      if (i - 1) * b + t < gates.length then
+        (evalCode (Unbounded.extInterpretation (modGate 2)) false x gates).getD
+          (x.length + ((i - 1) * b + t)) false
+      else false)
+    (hprev : ∀ u < len,
+      (evalBlockPrefix x.length gates x b j i accFn vFn len).getD u false =
+        let trace := evalCode (Unbounded.extInterpretation (modGate 2)) false x gates
+        if hv : j * b + u < gates.length then
+          if i < j then
+            evalGateRegion (opKindOfNat gates[j * b + u].1.toNat) gates[j * b + u].2
+              (opInit (opKindOfNat gates[j * b + u].1.toNat))
+              (fun w => decide (w < x.length + i * b)) (fun w => trace.getD w false)
+          else trace.getD (x.length + (j * b + u)) false
+        else false) :
+    let trace := evalCode (Unbounded.extInterpretation (modGate 2)) false x gates
+    evalBlockGate x.length gates x b j i accFn vFn
+      (evalBlockPrefix x.length gates x b j i accFn vFn len) len =
+      if hv : j * b + len < gates.length then
+        if i < j then
+          evalGateRegion (opKindOfNat gates[j * b + len].1.toNat) gates[j * b + len].2
+            (opInit (opKindOfNat gates[j * b + len].1.toNat))
+            (fun w => decide (w < x.length + i * b)) (fun w => trace.getD w false)
+        else trace.getD (x.length + (j * b + len)) false
+      else false := by
+  intro trace
+  by_cases hv : j * b + len < gates.length
+  · simp only [hv, ↓reduceDIte]
+    have hgate_wf := hwf.getElem (j * b + len) hv
+    have hval : ∀ w ∈ gates[j * b + len].2,
+        (i = 0 ∧ w < x.length → x.getD w false = trace.getD w false) ∧
+        (0 < i ∧ x.length + (i - 1) * b ≤ w ∧ w < x.length + i * b →
+          vFn (w - (x.length + (i - 1) * b)) = trace.getD w false) ∧
+        (i = j ∧ x.length + j * b ≤ w ∧ w < x.length + j * b + len →
+          (evalBlockPrefix x.length gates x b j i accFn vFn len).getD
+            (w - (x.length + j * b)) false = trace.getD w false) := by
+      intro w _
+      refine ⟨fun h => (getD_evalCode_of_lt _ _ _ _ h.2).symm, fun h => ?_, fun h => ?_⟩
+      · have hmul : i * b = (i - 1) * b + b := by
+          have : i = (i - 1) + 1 := by omega
+          conv_lhs => rw [this]
+          ring
+        have hu : w - (x.length + (i - 1) * b) < b := by omega
+        rw [hvfn h.1 _ hu]
+        have hmul2 : i * b ≤ j * b := Nat.mul_le_mul_right b hij
+        have hvi : (i - 1) * b + (w - (x.length + (i - 1) * b)) < gates.length := by omega
+        simp only [hvi, ↓reduceIte]
+        congr 1; omega
+      · have hu : w - (x.length + j * b) < len := by omega
+        rw [hprev _ hu]
+        have hvu : j * b + (w - (x.length + j * b)) < gates.length := by omega
+        have hnotlt : ¬ (i < j) := by omega
+        simp only [hvu, ↓reduceDIte, hnotlt, ↓reduceIte]
+        congr 1; omega
+    rw [evalBlockGate_eq_evalGateRegion x.length gates x b j i accFn vFn _ len
+      (fun w => trace.getD w false) hv hval]
+    rcases Nat.eq_zero_or_pos i with rfl | hi_pos
+    · simp only [↓reduceIte]
+      refine evalGateRegion_block_finish hij hwf hv (fun hlt w _ => ?_) (fun heq w hw => ?_)
+      · have hjne : ¬ (0 = j) := by omega
+        simp [hjne]
+      · have hwlt := hgate_wf.2 w hw
+        subst heq
+        simp only [Nat.zero_mul, Nat.add_zero, true_and] at hwlt ⊢
+        rw [decide_eq_true_iff]; omega
+    · have hi_ne : i ≠ 0 := hi_pos.ne'
+      have hmul : i * b = (i - 1) * b + b := by
+        have : i = (i - 1) + 1 := by omega
+        conv_lhs => rw [this]
+        ring
+      simp only [hi_ne, ↓reduceIte]
+      rw [hacc hi_pos len hlen]
+      simp only [hv, ↓reduceDIte]
+      rw [evalGateRegion_union gates[j * b + len].1 gates[j * b + len].2 hgate_wf.1]
+      · refine evalGateRegion_block_finish hij hwf hv (fun hlt w _ => ?_) (fun heq w hw => ?_)
+        · have hne : ¬ (i = j) := by omega
+          rw [Bool.eq_iff_iff]
+          simp only [hi_pos, hne, false_and, true_and, or_false, false_or,
+            Bool.or_eq_true, decide_eq_true_eq]
+          omega
+        · have hwlt := hgate_wf.2 w hw
+          subst heq
+          simp only [hi_pos, false_and, true_and, false_or, Bool.or_eq_true, decide_eq_true_eq]
+          omega
+      · intro w _ hboth
+        simp only [hi_pos, false_and, true_and, false_or, decide_eq_true_eq] at hboth
+        have hmul2 : i * b ≤ j * b := Nat.mul_le_mul_right b hij
+        omega
+  · simp only [evalBlockGate, hv, ↓reduceDIte]
+
+private theorem evalBlockPrefix_eq {gates : List (Unbounded.ExtOp × List ℕ)}
+    {x : List Bool} {b j i : ℕ} (hij : i ≤ j)
+    (hwf : Program.IsCodeFrom Unbounded.extSignature x.length 0 gates)
+    {accFn vFn : ℕ → Bool}
+    (hacc : 0 < i → ∀ t < b, accFn t =
+      if hv : j * b + t < gates.length then
+        evalGateRegion (opKindOfNat gates[j * b + t].1.toNat) gates[j * b + t].2
+          (opInit (opKindOfNat gates[j * b + t].1.toNat))
+          (fun w => decide (w < x.length + (i - 1) * b))
+          (fun w => (evalCode (Unbounded.extInterpretation (modGate 2)) false x gates).getD w false)
+      else false)
+    (hvfn : 0 < i → ∀ t < b, vFn t =
+      if (i - 1) * b + t < gates.length then
+        (evalCode (Unbounded.extInterpretation (modGate 2)) false x gates).getD
+          (x.length + ((i - 1) * b + t)) false
+      else false) :
+    ∀ (len : ℕ), len ≤ b → ∀ t < len,
+      (evalBlockPrefix x.length gates x b j i accFn vFn len).getD t false =
+        let trace := evalCode (Unbounded.extInterpretation (modGate 2)) false x gates
+        if hv : j * b + t < gates.length then
+          if i < j then
+            evalGateRegion (opKindOfNat gates[j * b + t].1.toNat) gates[j * b + t].2
+              (opInit (opKindOfNat gates[j * b + t].1.toNat))
+              (fun w => decide (w < x.length + i * b)) (fun w => trace.getD w false)
+          else trace.getD (x.length + (j * b + t)) false
+        else false := by
+  intro len hlen
+  induction len with
+  | zero => intro t ht; omega
+  | succ len ih =>
+    intro t ht
+    rcases Nat.lt_succ_iff_lt_or_eq.1 ht with hlt | rfl
+    · rw [evalBlockPrefix_succ,
+        List.getD_append _ _ _ _ (by rw [length_evalBlockPrefix]; exact hlt)]
+      exact ih (by omega) t hlt
+    · rw [getD_evalBlockPrefix_of_lt _ _ _ _ _ _ _ _ (Nat.lt_succ_self t)]
+      exact evalBlockPrefix_step hij (by omega) hwf hacc hvfn (ih (by omega))
+
 /-- **Main algebraic correctness of the binary Tree Evaluation reduction**:
 for any well-formed `{NOT, AND, OR, XOR}` gate list `gates` on `x.length` inputs and positive
 block width `b`, every subtree `(j, i)` (`i ≤ j`) evaluates to:
 * for `i < j`: the partial fold `acc_{j, i}` over wires `< x.length + i * b`;
 * for `i = j`: the exact `evalCode` gate values of block `j`. -/
 private theorem eval_circuitSubtree {gates : List (Unbounded.ExtOp × List ℕ)}
-    {x : List Bool} {b : ℕ} (hb : 0 < b)
+    {x : List Bool} {b : ℕ}
     (hwf : Program.IsCodeFrom Unbounded.extSignature x.length 0 gates) :
     let trace := evalCode (Unbounded.extInterpretation (modGate 2)) false x gates
     ∀ (j i : ℕ) (hij : i ≤ j) (t : Fin b),
@@ -667,196 +830,38 @@ private theorem eval_circuitSubtree {gates : List (Unbounded.ExtOp × List ℕ)}
   intro trace j i
   induction i generalizing j with
   | zero =>
-    intro hij
-    -- Prove by strong induction on `t.val < b`
-    have hpref : ∀ (len : ℕ), len ≤ b → ∀ t < len,
-        (evalBlockPrefix x.length gates x b j 0 (fun _ => false)
-          (fun _ => false) len).getD t false =
-          if hv : j * b + t < gates.length then
-            if 0 < j then
-              evalGateRegion (opKindOfNat gates[j * b + t].1.toNat) gates[j * b + t].2
-                (opInit (opKindOfNat gates[j * b + t].1.toNat))
-                (fun w => decide (w < x.length))
-                (fun w => trace.getD w false)
-            else
-              trace.getD (x.length + (j * b + t)) false
-          else false := by
-      intro len hlen
-      induction len with
-      | zero => intro t ht; omega
-      | succ len ih =>
-        intro t ht
-        rcases Nat.lt_succ_iff_lt_or_eq.1 ht with hlt | heq
-        · rw [evalBlockPrefix_succ,
-            List.getD_append _ _ _ _ (by rw [length_evalBlockPrefix]; exact hlt)]
-          exact ih (by omega) t hlt
-        · subst t
-          rw [getD_evalBlockPrefix_of_lt _ _ _ _ _ _ _ _ (Nat.lt_succ_self len)]
-          by_cases hv : j * b + len < gates.length
-          · simp only [hv, ↓reduceDIte]
-            have hval : ∀ w ∈ gates[j * b + len].2,
-                (0 = 0 ∧ w < x.length → x.getD w false = trace.getD w false) ∧
-                (0 < 0 ∧ x.length + (0 - 1) * b ≤ w ∧ w < x.length + 0 * b →
-                  false = trace.getD w false) ∧
-                (0 = j ∧ x.length + j * b ≤ w ∧ w < x.length + j * b + len →
-                  (evalBlockPrefix x.length gates x b j 0 (fun _ => false)
-                    (fun _ => false) len).getD
-                    (w - (x.length + j * b)) false = trace.getD w false) := by
-              intro w _
-              refine ⟨fun h => (getD_evalCode_of_lt _ _ _ _ h.2).symm,
-                fun h => by omega, fun h => ?_⟩
-              have hj0 : j = 0 := h.1.symm
-              subst hj0
-              have hu : w - (x.length + 0 * b) < len := by omega
-              rw [ih (by omega) (w - (x.length + 0 * b)) hu]
-              have hvu : 0 * b + (w - (x.length + 0 * b)) < gates.length := by omega
-              simp only [hvu, ↓reduceDIte, lt_self_iff_false, ↓reduceIte]
-              congr 1; omega
-            rw [evalBlockGate_eq_evalGateRegion x.length gates x b j 0 _ _ _ len
-              (fun w => trace.getD w false) hv hval]
-            simp only [↓reduceIte]
-            by_cases hj : 0 < j
-            · simp only [hj, ↓reduceIte]
-              refine evalGateRegion_congr (fun w _ => ?_) (fun _ _ _ => rfl)
-              have hjne : ¬ (0 = j) := by omega
-              simp [hjne]
-            · have hj0 : j = 0 := by omega
-              subst hj0
-              simp only [lt_self_iff_false, ↓reduceIte]
-              have hgate_wf := hwf.getElem (0 * b + len) hv
-              refine (evalGateRegion_congr (p₂ := fun _ => true)
-                (fun w hw => ?_) (fun _ _ _ => rfl)).trans ?_
-              · have hwlt := hgate_wf.2 w hw
-                simp only [Nat.zero_mul, Nat.add_zero, true_and, false_and, false_or] at hwlt ⊢
-                rw [decide_eq_true_iff]
-                omega
-              · rw [evalGateRegion_all_eq_interpretation _ _ hgate_wf.1]
-                rw [getD_evalCode _ _ _ hwf (List.getElem?_eq_getElem hv)]
-          · simp only [evalBlockGate, hv, ↓reduceDIte]
-    intro t
-    simpa only [circuitSubtree, Tree.eval_leaf, evalBlockStep, evalBlockStepList, Nat.zero_mul,
-      Nat.add_zero] using hpref b le_rfl t.val t.isLt
+    intro hij t
+    simpa only [circuitSubtree, Tree.eval_leaf, evalBlockStep, evalBlockStepList] using
+      evalBlockPrefix_eq hij hwf (fun h => by omega) (fun h => by omega) b le_rfl t.val t.isLt
   | succ i' ih =>
-    intro hij
-    let accFn : ℕ → Bool := fun t =>
-      if h : t < b then (circuitSubtree x.length gates x b j i' (by omega)).eval ⟨t, h⟩ else false
-    let vFn : ℕ → Bool := fun t =>
-      if h : t < b then (circuitSubtree x.length gates x b i' i' le_rfl).eval ⟨t, h⟩ else false
-    have hacc_eq : ∀ t < b, accFn t =
-        if hv : j * b + t < gates.length then
-          evalGateRegion (opKindOfNat gates[j * b + t].1.toNat) gates[j * b + t].2
-            (opInit (opKindOfNat gates[j * b + t].1.toNat))
-            (fun w => decide (w < x.length + i' * b))
-            (fun w => trace.getD w false)
-        else false := by
-      intro t ht
-      have h1 := ih j (by omega) ⟨t, ht⟩
+    intro hij t
+    let accFn : ℕ → Bool := fun s =>
+      if h : s < b then (circuitSubtree x.length gates x b j i' (by omega)).eval ⟨s, h⟩ else false
+    let vFn : ℕ → Bool := fun s =>
+      if h : s < b then (circuitSubtree x.length gates x b i' i' le_rfl).eval ⟨s, h⟩ else false
+    have hacc : 0 < i' + 1 → ∀ s < b, accFn s =
+        if hv : j * b + s < gates.length then
+          evalGateRegion (opKindOfNat gates[j * b + s].1.toNat) gates[j * b + s].2
+            (opInit (opKindOfNat gates[j * b + s].1.toNat))
+            (fun w => decide (w < x.length + (i' + 1 - 1) * b)) (fun w => trace.getD w false)
+        else false := fun _ s hs => by
+      have h1 := ih j (by omega) ⟨s, hs⟩
       have hlt_ij : i' < j := by omega
-      simp only [accFn, ht, ↓reduceDIte, h1, hlt_ij, ↓reduceIte]
-    have hv_eq : ∀ t < b, vFn t =
-        if i' * b + t < gates.length then trace.getD (x.length + (i' * b + t)) false
-        else false := by
-      intro t ht
-      have h1 := ih i' le_rfl ⟨t, ht⟩
-      simp only [vFn, ht, ↓reduceDIte, h1, lt_self_iff_false, ↓reduceIte]
+      simp only [accFn, hs, ↓reduceDIte, h1, hlt_ij, ↓reduceIte, Nat.add_sub_cancel]
+    have hvfn : 0 < i' + 1 → ∀ s < b, vFn s =
+        if (i' + 1 - 1) * b + s < gates.length then
+          trace.getD (x.length + ((i' + 1 - 1) * b + s)) false
+        else false := fun _ s hs => by
+      have h1 := ih i' le_rfl ⟨s, hs⟩
+      simp only [vFn, hs, ↓reduceDIte, h1, lt_self_iff_false, ↓reduceIte, Nat.add_sub_cancel]
       split_ifs <;> rfl
-    have hpref : ∀ (len : ℕ), len ≤ b → ∀ t < len,
-        (evalBlockPrefix x.length gates x b j (i' + 1) accFn vFn len).getD t false =
-          if hv : j * b + t < gates.length then
-            if i' + 1 < j then
-              evalGateRegion (opKindOfNat gates[j * b + t].1.toNat) gates[j * b + t].2
-                (opInit (opKindOfNat gates[j * b + t].1.toNat))
-                (fun w => decide (w < x.length + (i' + 1) * b))
-                (fun w => trace.getD w false)
-            else
-              trace.getD (x.length + (j * b + t)) false
-          else false := by
-      intro len hlen
-      induction len with
-      | zero => intro t ht; omega
-      | succ len ih_len =>
-        intro t ht
-        rcases Nat.lt_succ_iff_lt_or_eq.1 ht with hlt | heq
-        · rw [evalBlockPrefix_succ,
-            List.getD_append _ _ _ _ (by rw [length_evalBlockPrefix]; exact hlt)]
-          exact ih_len (by omega) t hlt
-        · subst t
-          rw [getD_evalBlockPrefix_of_lt _ _ _ _ _ _ _ _ (Nat.lt_succ_self len)]
-          by_cases hv : j * b + len < gates.length
-          · simp only [hv, ↓reduceDIte]
-            have hgate_wf := hwf.getElem (j * b + len) hv
-            have hlen_lt_b : len < b := by omega
-            have hval : ∀ w ∈ gates[j * b + len].2,
-                (i' + 1 = 0 ∧ w < x.length → x.getD w false = trace.getD w false) ∧
-                (0 < i' + 1 ∧ x.length + (i' + 1 - 1) * b ≤ w ∧ w < x.length + (i' + 1) * b →
-                  vFn (w - (x.length + (i' + 1 - 1) * b)) = trace.getD w false) ∧
-                (i' + 1 = j ∧ x.length + j * b ≤ w ∧ w < x.length + j * b + len →
-                  (evalBlockPrefix x.length gates x b j (i' + 1) accFn vFn len).getD
-                    (w - (x.length + j * b)) false = trace.getD w false) := by
-              intro w _
-              refine ⟨fun h => by omega, fun h => ?_, fun h => ?_⟩
-              · have hsub : i' + 1 - 1 = i' := by omega
-                rw [hsub] at h ⊢
-                have hmul : (i' + 1) * b = i' * b + b := by ring
-                have hu : w - (x.length + i' * b) < b := by omega
-                rw [hv_eq _ hu]
-                have hvi : i' * b + (w - (x.length + i' * b)) < gates.length := by
-                  have hmul2 : (i' + 1) * b ≤ j * b := Nat.mul_le_mul_right b hij
-                  omega
-                simp only [hvi, ↓reduceIte]
-                congr 1; omega
-              · have hu : w - (x.length + j * b) < len := by omega
-                rw [ih_len (by omega) _ hu]
-                have hvu : j * b + (w - (x.length + j * b)) < gates.length := by omega
-                have hnotlt : ¬ (i' + 1 < j) := by omega
-                simp only [hvu, ↓reduceDIte, hnotlt, ↓reduceIte]
-                congr 1; omega
-            rw [evalBlockGate_eq_evalGateRegion x.length gates x b j (i' + 1) accFn vFn _ len
-              (fun w => trace.getD w false) hv hval]
-            simp only [Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
-            rw [hacc_eq len hlen_lt_b]
-            simp only [hv, ↓reduceDIte]
-            rw [evalGateRegion_union gates[j * b + len].1 gates[j * b + len].2 hgate_wf.1]
-            · by_cases hlt_j : i' + 1 < j
-              · simp only [hlt_j, ↓reduceIte]
-                refine evalGateRegion_congr (fun w _ => ?_) (fun _ _ _ => rfl)
-                have hne : ¬ (i' + 1 = j) := by omega
-                have hsub : i' + 1 - 1 = i' := by omega
-                have hmul : (i' + 1) * b = i' * b + b := by ring
-                rw [Bool.eq_iff_iff]
-                simp only [hne, hsub, false_and, or_false, false_or, Nat.succ_pos, true_and,
-                  Bool.or_eq_true, decide_eq_true_eq]
-                omega
-              · have heq_j : j = i' + 1 := by omega
-                simp only [hlt_j, ↓reduceIte]
-                refine (evalGateRegion_congr (p₂ := fun _ => true)
-                  (fun w hw => ?_) (fun _ _ _ => rfl)).trans ?_
-                · have hwlt := hgate_wf.2 w hw
-                  have hsub : i' + 1 - 1 = i' := by omega
-                  have hmul : (i' + 1) * b = i' * b + b := by ring
-                  have hjeq : i' + 1 = j := heq_j.symm
-                  rw [hsub, hjeq]
-                  simp only [Bool.or_eq_true, decide_eq_true_eq, false_and, false_or, true_and]
-                  rw [heq_j] at hwlt ⊢
-                  omega
-                · rw [evalGateRegion_all_eq_interpretation _ _ hgate_wf.1]
-                  rw [getD_evalCode _ _ _ hwf (List.getElem?_eq_getElem hv)]
-            · intro w _ hboth
-              simp only [decide_eq_true_eq, false_and, false_or] at hboth
-              have hsub : i' + 1 - 1 = i' := by omega
-              rw [hsub] at hboth
-              have hmul : (i' + 1) * b ≤ j * b := Nat.mul_le_mul_right b hij
-              have hmul' : (i' + 1) * b = i' * b + b := by ring
-              omega
-          · simp only [evalBlockGate, hv, ↓reduceDIte]
-    intro t
     have hstep : (circuitSubtree x.length gates x b j (i' + 1) hij).eval t =
         (evalBlockPrefix x.length gates x b j (i' + 1) accFn vFn b).getD t.val false := by
       simp only [circuitSubtree, Tree.eval_node, circuitGate, evalBlockStep, evalBlockStepList,
         accFn, vFn]
       rfl
     rw [hstep]
-    exact hpref b le_rfl t.val t.isLt
+    exact evalBlockPrefix_eq hij hwf hacc hvfn b le_rfl t.val t.isLt
 
 /-- **Exact circuit evaluation via binary Tree Evaluation**: whenever the output wire of `c` is a
 gate wire `n + g_out`, evaluating the height-`(g_out / b)` binary tree `circuitSubtree` at bit
@@ -877,7 +882,7 @@ theorem eval_circuitSubtree_output {n : ℕ} (c : Circuit Unbounded.extSignature
     omega
   have hdiv_mod : g_out / b * b + g_out % b = g_out := by
     rw [Nat.mul_comm]; exact Nat.div_add_mod g_out b
-  have hev := eval_circuitSubtree hb hwf (g_out / b) (g_out / b) le_rfl ⟨g_out % b, Nat.mod_lt _ hb⟩
+  have hev := eval_circuitSubtree hwf (g_out / b) (g_out / b) le_rfl ⟨g_out % b, Nat.mod_lt _ hb⟩
   simp only [hlen_x, hdiv_mod, hg_lt, ↓reduceDIte, lt_self_iff_false, ↓reduceIte] at hev
   rw [hev, Circuit.eval_eq_getD, hout]
 
@@ -920,31 +925,5 @@ theorem unpackBits_counterAssignment_eq_testBit {b r m : ℕ}
   have hexp : t.val % m + m * (c.val * r + t.val / m) =
       c.val * r * m + (t.val / m * m + t.val % m) := by ring
   rw [hexp, hdm]
-
-/-- Setting bit `len` of a natural number `< 2 ^ len` sets precisely bit `len` and preserves all
-lower bits. -/
-theorem testBit_add_two_pow_of_lt {prev len j : ℕ} (hlt : prev < 2 ^ len) :
-    (prev + 2 ^ len).testBit j = (prev.testBit j || decide (j = len)) := by
-  by_cases hj : j < len
-  · have hne : j ≠ len := by omega
-    simp only [hne, decide_false, Bool.or_false]
-    rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq]
-    have hpow : 2 ^ len = 2 ^ j * (2 * 2 ^ (len - j - 1)) := by
-      have : len = j + (1 + (len - j - 1)) := by omega
-      conv_lhs => rw [this]
-      rw [pow_add, pow_add, pow_one]
-    rw [hpow, Nat.add_mul_div_left _ _ (Nat.two_pow_pos j), Nat.add_mul_mod_self_left]
-  · by_cases heq : j = len
-    · subst heq
-      simp only [decide_true, Bool.or_true]
-      rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_iff]
-      have hdiv : (prev + 2 ^ j) / 2 ^ j = 1 := by
-        rw [Nat.add_div_right _ (Nat.two_pow_pos j), Nat.div_eq_of_lt hlt]
-      rw [hdiv]
-    · have hgt : len + 1 ≤ j := by omega
-      have hpow : 2 ^ (len + 1) ≤ 2 ^ j := Nat.pow_le_pow_right Nat.one_lt_two.le hgt
-      have hsum : prev + 2 ^ len < 2 ^ j := by rw [pow_succ'] at hpow; omega
-      have hprev : prev < 2 ^ j := by omega
-      simp [heq, Nat.testBit_lt_two_pow hsum, Nat.testBit_lt_two_pow hprev]
 
 end Cslib.Complexity.UnboundedCircuitSpace
