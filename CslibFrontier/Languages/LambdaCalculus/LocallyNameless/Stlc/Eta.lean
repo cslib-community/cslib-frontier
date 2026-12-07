@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Strengthening
+public import CslibFrontier.Init
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Stlc.Safety
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Untyped.FullBetaEta
+import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Strengthening
 
 /-!
 # Subject reduction for extensional simply typed lambda calculus

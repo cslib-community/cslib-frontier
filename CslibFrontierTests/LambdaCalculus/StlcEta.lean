@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Eta
 

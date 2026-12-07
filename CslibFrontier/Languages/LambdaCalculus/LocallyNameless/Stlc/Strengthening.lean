@@ -85,12 +85,25 @@ theorem recontextualize (h : Γ ⊢ t ∶ τ) (ok : HasWellFormed.wf Δ)
   | app _ _ ih₁ ih₂ =>
     apply Typing.app (ih₁ ok ?_) (ih₂ ok ?_) <;> intros <;> grind
 
+omit [HasFresh Var] in
 /-- An assumption whose variable is absent from the term can be removed. -/
 theorem strengthen {x : Var} {σ : Ty Base} (h : ⟨x, σ⟩ :: Γ ⊢ t ∶ τ)
     (fresh : x ∉ t.fv) : Γ ⊢ t ∶ τ := by
-  apply h.recontextualize (List.nodupKeys_of_nodupKeys_cons h.wf)
-  intro y ρ hm hy
-  grind
+  suffices ∀ {Γ' Δ t τ}, Γ' ⊢ t ∶ τ → Γ' = Δ ++ ⟨x, σ⟩ :: Γ → x ∉ t.fv → Δ ++ Γ ⊢ t ∶ τ from
+    this (Δ := []) h rfl fresh
+  intro Γ' Δ t τ h' hΓ hfresh
+  induction h' generalizing Δ with
+  | var ok hm =>
+    subst hΓ
+    exact .var (ok.sublist (List.Sublist.append_left (List.sublist_cons_self _ _) _)) (by grind)
+  | @abs τ₁ Γ' t τ₂ L _ ih =>
+    subst hΓ
+    apply Typing.abs (L ∪ {x})
+    intro z hz
+    have ho := open_preserve_not_fvar 0 t (fvar z)
+    exact ih z (by grind) (Δ := ⟨z, τ₁⟩ :: Δ) rfl (by grind)
+  | app _ _ ih₁ ih₂ =>
+    exact .app (ih₁ hΓ (by grind)) (ih₂ hΓ (by grind))
 
 end Typing
 

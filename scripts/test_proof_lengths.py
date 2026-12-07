@@ -952,10 +952,12 @@ class ProofLengthsTests(unittest.TestCase):
                 + mk_proof("jump_only", 74, 6, "new")
                 # Tiny proof <20 lines jumping +4 (12L, packed 0->4): ignored.
                 + mk_proof("tiny_jump", 8, 4, "new")
-                # New proof crossing >60 with 6 packed (58L, unpacked 64): flagged.
-                + mk_proof("new_cross_60", 52, 6, "new")
-                # New proof crossing >60 with only 5 packed (58L, unpacked 63): ignored.
-                + mk_proof("new_below_min", 53, 5, "new")
+                # New proof crossing >60 with 5 packed (58L, unpacked 63): flagged.
+                + mk_proof("new_cross_60", 53, 5, "new")
+                # New proof crossing >60 at exact min 3 packed (59L, unpacked 62): flagged.
+                + mk_proof("new_cross_60_min", 56, 3, "new")
+                # New proof crossing >60 with only 2 packed (59L, unpacked 61): ignored.
+                + mk_proof("new_below_min", 57, 2, "new")
                 # New heavy proof >=20L with 8 packed (25L, unpacked 33): flagged.
                 + mk_proof("new_heavy", 17, 8, "new")
                 # Tiny new proof <20L with 8 packed (10L): ignored.
@@ -981,7 +983,8 @@ class ProofLengthsTests(unittest.TestCase):
             [
                 ("new_cross_200", 195, None, 8, None, (200,)),
                 ("cross_100", 95, 4, 10, 6, (100,)),
-                ("new_cross_60", 58, None, 6, None, (60,)),
+                ("new_cross_60", 58, None, 5, None, (60,)),
+                ("new_cross_60_min", 59, None, 3, None, (60,)),
                 ("cross_60_mod", 59, 1, 3, 2, (60,)),
                 ("jump_only", 80, 2, 6, 4, ()),
                 ("moved_packed", 50, 2, 6, 4, ()),
@@ -1112,6 +1115,248 @@ class ProofLengthsTests(unittest.TestCase):
                     pl.main(["--base", c1, "--ref", c_packed, "--github", "--limit", "0"])
                 self.assertIn("### Semicolon-packing notice (advisory)", buf_lim0.getvalue())
                 self.assertNotIn("::notice ", buf_lim0.getvalue())
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_scan_example_bodies_and_exotic_syntax(self) -> None:
+        source = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "namespace Foo.Bar\n"
+            "example : True := by\n"
+            "  rw [h]; exact trivial\n\n"
+            "@[simp]\n"
+            "private example (n : Nat) : n = n\n"
+            "  | 0 => rfl\n"
+            "  | k + 1 => rfl\n\n"
+            "example.{u} (α : Type u) : α → α := id\n\n"
+            "-- Non-example identifiers starting with `example` must not match.\n"
+            "example.foo := trivial\n"
+            "example' := trivial\n\n"
+            "-- Exotic syntax with no := or equation clauses: skipped gracefully.\n"
+            "#guard_msgs in\n"
+            "example : Nat\n\n"
+            "theorem kept : True := trivial\n"
+            "end Foo.Bar\n"
+        )
+        # `scan()` remains theorem/lemma only.
+        self.assertEqual([r["name"] for r in pl.scan(source, "CslibFrontier/Crypto/Ex.lean")], ["kept"])
+
+        entries = pl.scan_example_bodies(source, "CslibFrontier/Crypto/Ex.lean")
+        self.assertEqual(len(entries), 3)
+        first, first_body = entries[0]
+        second, second_body = entries[1]
+        third, third_body = entries[2]
+        self.assertEqual(first["kind"], "example")
+        self.assertEqual(first["line"], 5)
+        self.assertEqual(first["name"], "example (line 5)")
+        self.assertEqual(first["full_name"], "Foo.Bar.example (line 5)")
+        self.assertEqual(first["body_lines"], 1)
+        self.assertEqual(first["packed_semicolons"], 1)
+        self.assertEqual(first["unpacked_lines"], 2)
+        self.assertEqual(first["status"], "candidate")
+        self.assertEqual(first["group"], "Cryptography")
+        self.assertEqual(first_body, "rw [h]; exact trivial")
+
+        self.assertEqual(second["kind"], "example")
+        self.assertEqual(second["line"], 8)
+        self.assertEqual(second["name"], "example (line 8)")
+        self.assertEqual(second["full_name"], "Foo.Bar.example (line 8)")
+        self.assertEqual(second["body_lines"], 2)
+        self.assertEqual(second_body, "| 0 => rfl\n| k + 1 => rfl")
+
+        self.assertEqual(third["kind"], "example")
+        self.assertEqual(third["line"], 13)
+        self.assertEqual(third["full_name"], "Foo.Bar.example (line 13)")
+        self.assertEqual(third["body_lines"], 1)
+        self.assertEqual(third_body, "id")
+
+        test_entries = pl.scan_example_bodies(source, "CslibFrontierTests/Crypto/ExTest.lean")
+        self.assertEqual(test_entries[0][0]["group"], "Tests")
+
+    def test_long_and_semicolon_packed_examples_preserve_long_proofs(self) -> None:
+        def mk_example(plain_lines: int, packed_lines: int, tag: str) -> str:
+            body = (
+                f"  have _{tag} := trivial\n" * plain_lines
+                + f"  rw [_{tag}]; exact _{tag}\n" * packed_lines
+            )
+            return f"example : True := by\n{body}\n"
+
+        old = {
+            "CslibFrontier/Ex.lean": (
+                mk_example(65, 0, "unchanged")
+                + mk_example(62, 1, "pack_mod_old")
+                + mk_example(62, 0, "small_grow_old")
+                + mk_example(62, 0, "big_grow_old")
+            ),
+            "CslibFrontierTests/ExTest.lean": mk_example(70, 0, "existing_test"),
+        }
+        new = {
+            "CslibFrontier/Ex.lean": (
+                # Line numbers shifted by blank comment, but body verbatim unchanged -> excluded.
+                "-- shifted\n"
+                + mk_example(65, 0, "unchanged")
+                # Same example count (4 == 4): paired ordinal -> 59L, packed 1->3 (+2) crosses >60.
+                + mk_example(56, 3, "pack_mod_new")
+                # Same count: grew +5 (62 -> 67 <= +10) -> ignored.
+                + mk_example(67, 0, "small_grow_new")
+                # Same count: grew +12 (62 -> 74 > +10) -> flagged by long_examples.
+                + mk_example(74, 0, "big_grow_new")
+            ),
+            "CslibFrontierTests/ExTest.lean": (
+                # Existing verbatim example excluded even though count changed (1 -> 3).
+                mk_example(70, 0, "existing_test")
+                # New >60 example -> flagged.
+                + mk_example(64, 0, "new_long_test")
+                # New example crossing >60 at exact min 3 packed (59L, unpacked 62) -> flagged.
+                + mk_example(56, 3, "new_packed_test")
+                # New example crossing >60 with only 2 packed (59L, unpacked 61) -> ignored.
+                + mk_example(57, 2, "new_below_min_test")
+            ),
+        }
+
+        # Critical invariant: `long_proofs()` and `semicolon_packed_proofs()` ignore `example`s.
+        self.assertEqual(pl.long_proofs(old, new), [])
+        self.assertEqual(pl.semicolon_packed_proofs(old, new), [])
+
+        long_ex = pl.long_examples(old, new)
+        self.assertEqual(
+            [(r["file"], r["body_lines"], r["kind"]) for r in long_ex],
+            [
+                ("CslibFrontier/Ex.lean", 74, "example"),
+                ("CslibFrontierTests/ExTest.lean", 64, "example"),
+            ],
+        )
+
+        packed_ex = pl.semicolon_packed_examples(old, new)
+        self.assertEqual(
+            [
+                (r["file"], r["body_lines"], r["old_packed_semicolons"],
+                 r["packed_semicolons"], r["delta_packed_semicolons"], r["crossed_thresholds"])
+                for r in packed_ex
+            ],
+            [
+                ("CslibFrontierTests/ExTest.lean", 59, None, 3, None, (60,)),
+                ("CslibFrontier/Ex.lean", 59, 1, 3, 2, (60,)),
+            ],
+        )
+
+    def test_report_changes_examples_across_library_and_tests(self) -> None:
+        def mk_example(plain_lines: int, packed_lines: int, tag: str) -> str:
+            body = (
+                f"  have _{tag} := trivial\n" * plain_lines
+                + f"  rw [_{tag}]; exact _{tag}\n" * packed_lines
+            )
+            return f"example : True := by\n{body}\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            (repo / "CslibFrontierTests").mkdir()
+            (repo / "CslibFrontierKiCadTests").mkdir()
+            lib_file = repo / "CslibFrontier" / "Demo.lean"
+            test_file = repo / "CslibFrontierTests" / "DemoTest.lean"
+            kicad_file = repo / "CslibFrontierKiCadTests" / "KiCadTest.lean"
+            lib_file.write_text("theorem base : True := trivial\n", encoding="utf-8")
+            test_file.write_text(mk_example(75, 0, "preexisting"), encoding="utf-8")
+            kicad_file.write_text("example : True := trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            lib_file.write_text(
+                "theorem base : True := trivial\n"
+                "namespace Demo\n"
+                + mk_example(65, 0, "lib_long")
+                + "end Demo\n",
+                encoding="utf-8",
+            )
+            test_file.write_text(
+                mk_example(75, 0, "preexisting")
+                + mk_example(55, 4, "test_packed"),
+                encoding="utf-8",
+            )
+            kicad_file.write_text(
+                "example : True := trivial\n"
+                + mk_example(68, 0, "kicad_long"),
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "add-long-and-packed-examples")
+            c2 = git("rev-parse", "HEAD")
+
+            # Untracked test file should be ignored in working-tree `--base` mode.
+            untracked_test = repo / "CslibFrontierTests" / "Untracked.lean"
+            untracked_test.write_text(mk_example(90, 0, "untracked"), encoding="utf-8")
+
+            summary_path = repo / "summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                # Critical invariant: `long_proofs()` is unchanged (0 theorems > 60 lines).
+                _, _, old_lib, new_lib = pl.comparison_sources(c1, c2, [])
+                self.assertEqual(pl.long_proofs(old_lib, new_lib), [])
+
+                summary_path.write_text("", encoding="utf-8")
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github"])
+                out = buf.getvalue()
+                self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                self.assertIn("### Long unnamed example proofs (advisory)", out)
+                self.assertLess(
+                    out.index("### Long-proof notice (advisory)"),
+                    out.index("### Long unnamed example proofs (advisory)"),
+                )
+                self.assertIn(
+                    "- 68 lines: `example (line 2)` (CslibFrontierKiCadTests/KiCadTest.lean:2)",
+                    out,
+                )
+                self.assertIn(
+                    "- 65 lines: `Demo.example (line 3)` (CslibFrontier/Demo.lean:3)",
+                    out,
+                )
+                self.assertIn("### Semicolon-packing notice (advisory)", out)
+                self.assertIn(
+                    "- 59 lines (~63 unpacked, packed `;`: 4; crosses >60): "
+                    "`example (line 78)` (CslibFrontierTests/DemoTest.lean:78)",
+                    out,
+                )
+
+                notices = [line for line in out.splitlines() if line.startswith("::notice ")]
+                ex_notices = [n for n in notices if "title=Long unnamed example proof::" in n]
+                pack_notices = [n for n in notices if "title=Semicolon-packed proof::" in n]
+                self.assertEqual(len(ex_notices), 2)
+                self.assertEqual(len(pack_notices), 1)
+                self.assertIn("file=CslibFrontierKiCadTests/KiCadTest.lean", ex_notices[0])
+                self.assertIn("file=CslibFrontier/Demo.lean", ex_notices[1])
+                self.assertIn("file=CslibFrontierTests/DemoTest.lean", pack_notices[0])
+
+                summary = summary_path.read_text(encoding="utf-8")
+                self.assertIn("### Long unnamed example proofs (advisory)", summary)
+                self.assertIn("### Semicolon-packing notice (advisory)", summary)
+                self.assertNotIn("::notice ", summary)
+
+                # `--limit 1` caps each notice section to 1.
+                buf_lim = io.StringIO()
+                with contextlib.redirect_stdout(buf_lim):
+                    pl.main(["--base", c1, "--ref", c2, "--github", "--limit", "1"])
+                lim_ex_notices = [
+                    ln for ln in buf_lim.getvalue().splitlines()
+                    if ln.startswith("::notice ") and "title=Long unnamed example proof::" in ln
+                ]
+                self.assertEqual(len(lim_ex_notices), 1)
+
+                # Working-tree mode (`--ref` omitted) ignores untracked test files.
+                buf_wt = io.StringIO()
+                with contextlib.redirect_stdout(buf_wt):
+                    pl.main(["--base", c1])
+                self.assertNotIn("Untracked.lean", buf_wt.getvalue())
             finally:
                 pl.ROOT = old_root
                 if old_summary is None:

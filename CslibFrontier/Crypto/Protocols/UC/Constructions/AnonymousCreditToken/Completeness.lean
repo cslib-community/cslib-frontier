@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 
@@ -176,82 +177,6 @@ private noncomputable def voleACTExecOracle (cfg : VOLEACTConfig) (n κ : ℕ)
     PMF (VOLEACTExecSpec n q × (VOLEACTState n × NIZKState n)) :=
   Machine.closeEval (((corruptRouter ∅ (voleACTProtocol cfg n κ ∅)).handle q).run st)
 
-private theorem closeEval_corruptHybrid_inl {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (C : Finset (Fin n))
-    {M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
-    {P : Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR)}
-    {i : Fin n} (hi : i ∉ C) (x : In) {sA : M.State} {sP : P.State} :
-    Machine.closeEval (((corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) M).comp P)).handle
-      (.inl (i, x))).run (sA, sP)) =
-      (ProbOracleComp.runWith (fun q t => Machine.closeEval ((P.handle (.inl q)).run t))
-        ((M.handle (.inl (i, x))).run sA) sP).map
-        fun ((reply, sA'), sP') => (reply, (sA', sP')) := by
-  rw [corruptRouter_handle_inl_of_notMem _ _ hi]
-  refine (Machine.closeEval_comp_handle (hybridWrap M) P (.inl (i, x)) sA sP).trans ?_
-  refine (congrArg (PMF.map _) (closeEval_runFrom_liftParty P _ sP)).trans ?_
-  rfl
-
-private theorem closeEval_corruptHybrid_inr_inl {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (C : Finset (Fin n))
-    {M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
-    {P : Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR)}
-    (q : NetQ) {sA : M.State} {sP : P.State} :
-    Machine.closeEval (((corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) M).comp P)).handle
-      (.inr (.inr (.inl q)))).run (sA, sP)) =
-      (ProbOracleComp.runWith (fun q t => Machine.closeEval ((P.handle (.inl q)).run t))
-        ((M.handle (.inr q)).run sA) sP).map
-        fun ((reply, sA'), sP') =>
-          ((Sum.inr (Sum.inl reply) : RoutedNetR Out (NetR ⊕ NR)), (sA', sP')) := by
-  refine (closeEval_corruptRouter_inr_inr C _ (Sum.inl q) _).trans ?_
-  refine (congrArg (PMF.map _)
-    (Machine.closeEval_comp_handle (hybridWrap M) P (.inr (.inl q)) sA sP)).trans ?_
-  have h1 : Machine.closeEval (P.runFrom (((hybridWrap (NQ := NQ) (NR := NR) M).handle
-      (.inr (.inl q))).run sA) sP) =
-      Machine.closeEval (P.runFrom ((fun p => ((Sum.inl p.1 : NetR ⊕ NR), p.2)) <$>
-        liftParty ((M.handle (.inr q)).run sA)) sP) :=
-    congrArg (fun prog => Machine.closeEval (P.runFrom prog sP))
-      (hybridWrap_handle_inr_inl M q sA)
-  have h2 : Machine.closeEval (P.runFrom ((fun p => ((Sum.inl p.1 : NetR ⊕ NR), p.2)) <$>
-      liftParty ((M.handle (.inr q)).run sA)) sP) =
-      (ProbOracleComp.runWith (fun q t => Machine.closeEval ((P.handle (.inl q)).run t))
-        ((M.handle (.inr q)).run sA) sP).map
-        fun p => (((Sum.inl p.1.1 : NetR ⊕ NR), p.1.2), p.2) := by
-    rw [Machine.runFrom_map, Machine.closeEval_map, closeEval_runFrom_liftParty]
-    rfl
-  refine (congrArg (PMF.map _) (congrArg (PMF.map _) (h1.trans h2))).trans ?_
-  exact ((congrArg (PMF.map _) (PMF.map_comp _ _ _)).trans (PMF.map_comp _ _ _)).trans rfl
-
-private theorem closeEval_corruptHybrid_inr_inr {n : ℕ}
-    {In Out NetQ NetR SubIn SubOut NQ NR : Type}
-    (C : Finset (Fin n))
-    {M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)}
-    {P : Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR)}
-    (q : NQ) {sA : M.State} {sP : P.State} :
-    Machine.closeEval (((corruptRouter C ((hybridWrap (NQ := NQ) (NR := NR) M).comp P)).handle
-      (.inr (.inr (.inr q)))).run (sA, sP)) =
-      (Machine.closeEval ((P.handle (.inr q)).run sP)).map
-        fun (reply, sP') =>
-          ((Sum.inr (Sum.inr reply) : RoutedNetR Out (NetR ⊕ NR)), (sA, sP')) := by
-  refine (closeEval_corruptRouter_inr_inr C _ (Sum.inr q) _).trans ?_
-  refine (congrArg (PMF.map _)
-    (Machine.closeEval_comp_handle (hybridWrap M) P (.inr (.inr q)) sA sP)).trans ?_
-  have h1 : Machine.closeEval (P.runFrom (((hybridWrap (NQ := NQ) (NR := NR) M).handle
-      (.inr (.inr q))).run sA) sP) =
-      Machine.closeEval (P.runFrom ((fun a => ((Sum.inr a : NetR ⊕ NR), sA)) <$>
-        ProbOracleComp.query (spec := protocolSpec n SubIn SubOut NQ NR) (Sum.inr q)) sP) :=
-    congrArg (fun prog => Machine.closeEval (P.runFrom prog sP))
-      (hybridWrap_handle_inr_inr M q sA)
-  have h2 : Machine.closeEval (P.runFrom ((fun a => ((Sum.inr a : NetR ⊕ NR), sA)) <$>
-      ProbOracleComp.query (spec := protocolSpec n SubIn SubOut NQ NR) (Sum.inr q)) sP) =
-      (Machine.closeEval ((P.handle (.inr q)).run sP)).map
-        fun p => (((Sum.inr p.1 : NetR ⊕ NR), sA), p.2) := by
-    rw [Machine.runFrom_map, Machine.closeEval_map, Machine.runFrom_query]
-    rfl
-  refine (congrArg (PMF.map _) (congrArg (PMF.map _) (h1.trans h2))).trans ?_
-  exact ((congrArg (PMF.map _) (PMF.map_comp _ _ _)).trans (PMF.map_comp _ _ _)).trans rfl
-
 private theorem voleACTExecOracle_party (cfg : VOLEACTConfig) (n κ : ℕ) (i : Fin (n + 1))
     (x : ACTInput) (stP : VOLEACTState n) (stN : NIZKState n) (hsec : stP.secParam = κ) :
     voleACTExecOracle cfg n κ (.inl (i, x)) (stP, stN) =
@@ -289,7 +214,7 @@ private theorem voleACTExecOracle_net (cfg : VOLEACTConfig) (n κ : ℕ) (q : AC
         (((voleACTHybrid cfg n κ ∅).handle (.inr q)).run stP) stN).map
         (fun ((reply, (stP' : VOLEACTState n)), (stN' : NIZKState n)) =>
           ((Sum.inr (Sum.inl reply) : VOLEACTExecSpec n (.inr (.inr (.inl q)))), (stP', stN'))) :=
-    closeEval_corruptHybrid_inr_inl ∅ q
+    closeEval_corruptHybrid_inr_inr_inl ∅ q
   have h2 :
       (ProbOracleComp.runWith (fun q t => Machine.closeEval (((corruptRouter ∅ ((fnizk n
           (actNIZKRel cfg.toVOLEACTRelConfig) cfg.stmtBound cfg.witBound cfg.proofBound).toProtocol
@@ -318,7 +243,7 @@ private theorem voleACTExecOracle_fnizk (cfg : VOLEACTConfig) (n κ : ℕ) (bq :
         (fun (reply, (stN' : NIZKState n)) =>
           ((Sum.inr (Sum.inr reply) : VOLEACTExecSpec n (.inr (.inr (.inr (.inr bq))))),
             (stP, stN'))) :=
-    closeEval_corruptHybrid_inr_inr ∅ (Sum.inr bq)
+    closeEval_corruptHybrid_inr_inr_inr ∅ (Sum.inr bq)
   exact (h1.trans (congrArg (PMF.map _)
     (fnizkRouter_closeEval_inr_inr cfg n κ bq stN))).trans (PMF.pure_map _ _)
 
