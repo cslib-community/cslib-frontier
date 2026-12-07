@@ -10926,6 +10926,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certific
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Lookup
 public import CslibFrontier.Computability.LocallyDecodable.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BitListCodec
+public import CslibFrontier.MachineLearning.Kernel.Basic
 public import CslibFrontier.Foundations.Computability.RecursiveInClocked
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.CapacityCircuit
@@ -12440,6 +12441,7 @@ public import CslibFrontier.Logics.BooleanClone.PostSeparation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Values
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Reindex
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.BooleanSum
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Bounds
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Pasting
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan
@@ -12832,6 +12834,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 public import CslibFrontier.MachineLearning.PACLearning.VCLowerBound
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.DenseTest
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Defs
+public import CslibFrontier.MachineLearning.Kernel.Representer
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DisjMod2RankSeparation
 public import CslibFrontier.Crypto.Computational.MerkleHellman
@@ -13068,6 +13071,7 @@ public import CslibFrontier.Computability.Circuit.OutputDistribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
+public import CslibFrontier.MachineLearning.Kernel.Generalization
 public import CslibFrontier.Computability.Complexity.Classes.P.Complement
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Input
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
