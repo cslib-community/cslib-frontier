@@ -4490,6 +4490,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Count
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Handlers
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
+public import CslibFrontier.Computability.Machines.RISCV.RV64I.Select
 public import CslibFrontier.Computability.WordRAM.Heap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEmbedding
@@ -11954,6 +11955,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ora
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputationProgram
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalPending
+public import CslibFrontier.Computability.Machines.RISCV.RV64I.Register
 public import CslibFrontier.Logics.Propositional.CliqueColoring
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildChallenge
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Directory
