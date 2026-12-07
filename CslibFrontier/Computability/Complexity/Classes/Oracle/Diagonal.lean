@@ -100,12 +100,12 @@ private theorem stage {Block : ℕ → Type*} {empty : ∀ n, Block n}
 
 /-- **Blocks chosen in stages.** Let `Met i` be countably many requirements on a family of blocks,
 one block for each length. Suppose that for each `i`, any family whose blocks above a length `m` are
-empty can be changed above `m` only, to one whose blocks above some `m' > m` are empty, such that
+empty can be changed above `m` only, to one whose blocks above some length `m'` are empty, such that
 every family agreeing with it up to `m'` meets `Met i`. Then some family meets all requirements. -/
-theorem exists_forall_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type*}
+theorem exists_forall_of_blocks {ι : Type*} [Countable ι] {Block : ℕ → Type*}
     (empty : ∀ n, Block n) (Met : ι → (∀ n, Block n) → Prop)
     (hstage : ∀ i (b : ∀ n, Block n) (m : ℕ), (∀ n, m < n → b n = empty n) →
-      ∃ (m' : ℕ) (b' : ∀ n, Block n), m < m' ∧ (∀ n, m' < n → b' n = empty n) ∧
+      ∃ (m' : ℕ) (b' : ∀ n, Block n), (∀ n, m' < n → b' n = empty n) ∧
         (∀ n ≤ m, b' n = b n) ∧ ∀ c : ∀ n, Block n, (∀ k ≤ m', c k = b' k) → Met i c) :
     ∃ b : ∀ n, Block n, ∀ i, Met i b := by
   classical
@@ -116,13 +116,12 @@ theorem exists_forall_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type
   let Data := {p : (∀ n, Block n) × ℕ // ∀ n, p.2 < n → p.1 n = empty n}
   have hstep (k : ℕ) (p : Data) := hstage (e k) p.val.1 p.val.2 p.property
   let seq : ℕ → Data := Nat.rec ⟨(empty, 0), fun _ _ => rfl⟩ fun k p =>
-    ⟨((hstep k p).choose_spec.choose, (hstep k p).choose),
-      (hstep k p).choose_spec.choose_spec.2.1⟩
+    ⟨((hstep k p).choose_spec.choose, max (hstep k p).choose (p.val.2 + 1)),
+      fun n hn => (hstep k p).choose_spec.choose_spec.1 n ((le_max_left _ _).trans_lt hn)⟩
   -- each stage keeps the blocks up to the previous length and moves that length up
   have hmono (k : ℕ) : (seq k).val.2 < (seq (k + 1)).val.2 ∧
-      ∀ n ≤ (seq k).val.2, (seq (k + 1)).val.1 n = (seq k).val.1 n := by
-    obtain ⟨h₁, -, h₃, -⟩ := (hstep k (seq k)).choose_spec.choose_spec
-    exact ⟨h₁, h₃⟩
+      ∀ n ≤ (seq k).val.2, (seq (k + 1)).val.1 n = (seq k).val.1 n :=
+    ⟨lt_max_of_lt_right (Nat.lt_succ_self _), (hstep k (seq k)).choose_spec.choose_spec.2.1⟩
   have hbound_mono : StrictMono fun k => (seq k).val.2 :=
     strictMono_nat_of_lt_succ fun k => (hmono k).1
   -- later stages agree with stage `k` up to its length
@@ -137,8 +136,8 @@ theorem exists_forall_of_blocks {ι : Type} [Countable ι] {Block : ℕ → Type
     exact (le_total n k).elim (fun h => (hstable n k h n hnn).symm) fun h => hstable k n h n hn
   refine ⟨fun n => (seq n).val.1 n, fun i => ?_⟩
   obtain ⟨k, rfl⟩ := he i
-  obtain ⟨-, -, -, hmet⟩ := (hstep k (seq k)).choose_spec.choose_spec
-  exact hmet _ fun l hl => hlimit (k + 1) l hl
+  obtain ⟨-, -, hmet⟩ := (hstep k (seq k)).choose_spec.choose_spec
+  exact hmet _ fun l hl => hlimit (k + 1) l (hl.trans (le_max_left _ ((seq k).val.2 + 1)))
 
 /-- **A diagonal oracle assembled from blocks.** Let an oracle language be assembled from one block
 for each length, such that whether a word belongs to it depends only on the blocks up to the length
@@ -162,8 +161,8 @@ theorem exists_oracle_diagonal_of_blocks {ι : Type} [Countable ι] {Block : ℕ
       ¬(OracleComp.interpret (m := Id) (languageOracle (oracle b)) (D i n) = true ↔
         accepts n (b n)) := by
   refine exists_forall_of_blocks empty _ fun i b m hb => ?_
-  obtain ⟨m', b', hm, hempty, hkeep, n, hn⟩ := stage hlocal (hadversary i) b m hb
-  exact ⟨m', b', hm, hempty, hkeep, fun c hc => ⟨n, hn c hc⟩⟩
+  obtain ⟨m', b', -, hempty, hkeep, n, hn⟩ := stage hlocal (hadversary i) b m hb
+  exact ⟨m', b', hempty, hkeep, fun c hc => ⟨n, hn c hc⟩⟩
 
 /-- **An oracle defeating every query-bounded family.** Given countably many families of
 deterministic word-query programs, where `D i n` makes at most `bound i n` requests against every

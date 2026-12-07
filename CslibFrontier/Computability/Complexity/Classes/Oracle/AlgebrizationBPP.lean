@@ -373,7 +373,7 @@ theorem exists_unaryIntersectionLanguage_notMem_BPPWithOracle_multilinear :
       set n := max N m with hn
       obtain ⟨x, w, hfail⟩ := hN n (le_max_left _ _) b
       set L := i.1.clock (wordLength i.2 n) with hL
-      refine ⟨max (n + 1) L, withHalves b n x w, by omega, fun k hk => ?_,
+      refine ⟨max (n + 1) L, withHalves b n x w, fun k hk => ?_,
         fun k hk => Function.update_of_ne (by omega) _ _, fun c hc => ⟨n, fun h => hfail ?_⟩⟩
       · exact (Function.update_of_ne (show k ≠ n + 1 by omega) _ _).trans (hbm k (by omega))
       have hmember : decide (List.replicate n true ∈ unaryIntersectionLanguage (oracleOf c)) =

@@ -184,8 +184,9 @@ register_result "aaronson-wigderson-transfer-principle" where
     values of their multilinear extensions over F, with at most T requests, then a deterministic \
     protocol of depth at most 2 T ceil(log2 |F|), between a player holding the function on the \
     words beginning with 0 and one holding it on those beginning with 1, computes g. A \
-    distribution on programs, with at most T requests in every run, gives a public-coin protocol \
-    of that cost with the same output distribution on every input. The source states the cost as \
+    distribution on programs with at most T requests on the extension of every function gives a \
+    public-coin protocol of that cost with the same output distribution on every input; this \
+    form holds over every finite commutative ring. The source states the cost as \
     O(T n log |F|) bits. Its protocol has one player at a time send the point with its partial \
     value; here both players send their partial values for every request and no points are sent. \
     Not claimed: the source's remarks on quantum and Merlin-Arthur algorithms, and Theorem 4.12."
