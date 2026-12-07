@@ -8766,6 +8766,7 @@ public import CslibFrontier.DataStructure.StateTransition.Refinement
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSemigroup
 public import CslibFrontier.Computability.Interactive.GKR.Protocol
 public import CslibFrontier.Computability.Communication.Corruption
+public import CslibFrontier.Computability.Distributed.Transport.OrderedByteStream
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Tiles
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Classes
