@@ -148,23 +148,36 @@ theorem correction_error (f : G → H) {φ : G → H} (hφ : IsPlurality f φ) (
   linarith [concentration f hφ x]
 
 open Classical in
-/-- Below rejection `1/6`, every plurality correction preserves addition. -/
-theorem plurality_add (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
-    (hε : rejection f < 1 / 6) (x y : G) : φ (x + y) = φ x + φ y := by
+/-- If every point `x` receives vote mass strictly above `2 / 3` for `φ x`, then `φ` preserves
+addition. -/
+theorem add_of_two_thirds_lt_vote_mass (f φ : G → H)
+    (hp : ∀ x : G, (2 / 3 : ℝ) < 𝔼 y, if vote f x y = φ x then 1 else 0) (x y : G) :
+    φ (x + y) = φ x + φ y := by
   let e (z r : G) : ℝ := if φ z ≠ vote f z r then 1 else 0
+  have herr (z : G) : (𝔼 r, e z r) < 1 / 3 := by
+    have hcomp : (𝔼 r, e z r) = 1 - 𝔼 r, if vote f z r = φ z then (1 : ℝ) else 0 := by
+      rw [← Fintype.expect_const (ι := G) (1 : ℝ), ← expect_sub_distrib]
+      exact expect_congr rfl fun r _ => by dsimp only [e]; split_ifs <;> simp_all
+    linarith [hp z]
   have shift (z : G) : (𝔼 r, e z (r - y)) = 𝔼 r, e z r :=
     Fintype.expect_equiv (Equiv.subRight y) _ _ fun _ => rfl
   have ht : (𝔼 r, (e x r + e y (r - y) + e (x + y) (r - y))) < 1 := by
     rw [expect_add_distrib, expect_add_distrib, shift, shift]
-    dsimp [e]
-    linarith [correction_error f hφ x, correction_error f hφ y, correction_error f hφ (x + y)]
+    linarith [herr x, herr y, herr (x + y)]
   obtain ⟨r, -, hr⟩ := exists_lt_of_expect_lt univ_nonempty ht
   have ⟨hx, hy, hxy⟩ : φ x = vote f x r ∧ φ y = vote f y (r - y) ∧
       φ (x + y) = vote f (x + y) (r - y) := by
     dsimp [e] at hr
     split_ifs at hr <;> simp_all
     all_goals norm_num at hr
-  simp only [hx, hy, hxy, vote, add_assoc, add_sub_cancel]; abel
+  simp only [hx, hy, hxy, vote, add_assoc, add_sub_cancel]
+  abel
+
+open Classical in
+/-- Below rejection `1/6`, every plurality correction preserves addition. -/
+theorem plurality_add (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
+    (hε : rejection f < 1 / 6) (x y : G) : φ (x + y) = φ x + φ y :=
+  add_of_two_thirds_lt_vote_mass f φ (fun z => by linarith [concentration f hφ z]) x y
 
 open Classical in
 /-- The plurality correction bundled as an additive homomorphism. -/
@@ -173,12 +186,13 @@ open Classical in
   AddMonoidHom.mk' φ (plurality_add f hφ hε)
 
 open Classical in
-/-- Below rejection `1/6`, the plurality correction differs on at most `2ε` of the domain. -/
-theorem closeness (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
-    (hε : rejection f < 1 / 6) :
-    (hammingDist f φ : ℝ) / Fintype.card G ≤ 2 * rejection f := by
+/-- If every point `x` receives vote mass at least `c` for `φ x`, then `c` times the normalized
+disagreement between `f` and `φ` is bounded by `rejection f`. -/
+theorem mul_disagreement_le_rejection_of_le_vote_mass (f φ : G → H) {c : ℝ}
+    (hp : ∀ x : G, c ≤ 𝔼 y, if vote f x y = φ x then 1 else 0) :
+    c * ((hammingDist f φ : ℝ) / Fintype.card G) ≤ rejection f := by
   have point (x : G) :
-      (1 / 2 : ℝ) * (if f x ≠ φ x then 1 else 0) ≤
+      c * (if f x ≠ φ x then 1 else 0) ≤
         𝔼 y, if f x + f y ≠ f (x + y) then (1 : ℝ) else 0 := by
     by_cases hx : f x = φ x
     · simp only [hx, ne_eq, not_true_eq_false, ite_false, mul_zero]
@@ -189,11 +203,20 @@ theorem closeness (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
           by_cases hv : vote f x y = φ x
           · rw [ite_eq_left hv, ite_eq_left fun he =>
               hx (by rw [← hv, vote, ← he, add_sub_cancel_right])]
-          · rw [ite_eq_right hv]; positivity
+          · rw [ite_eq_right hv]
+            positivity
       simp only [hx, ne_eq, not_false_eq_true, ite_true, mul_one]
-      linarith [concentration f hφ x]
+      exact (hp x).trans hm
   have h := expect_le_expect (s := univ) fun x _ => point x
-  rw [← mul_expect, ← hammingDist_div_eq_expect, ← rejection_eq_expect] at h
+  rwa [← mul_expect, ← hammingDist_div_eq_expect, ← rejection_eq_expect] at h
+
+open Classical in
+/-- Below rejection `1/6`, the plurality correction differs on at most `2ε` of the domain. -/
+theorem closeness (f : G → H) {φ : G → H} (hφ : IsPlurality f φ)
+    (hε : rejection f < 1 / 6) :
+    (hammingDist f φ : ℝ) / Fintype.card G ≤ 2 * rejection f := by
+  have h := mul_disagreement_le_rejection_of_le_vote_mass f φ (c := 1 / 2)
+    (fun z => by linarith [concentration f hφ z])
   linarith
 
 open Classical in

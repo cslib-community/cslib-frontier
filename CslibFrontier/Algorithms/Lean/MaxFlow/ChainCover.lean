@@ -31,7 +31,7 @@ duality this certifies both as optimal (`card_le_card_antichain_of_isAntichain`,
 `card_antichain_le_of_isChain_fibre`), which is the algorithmic content of Dilworth's theorem.
 
 Machine-checked `O(n^{5/2})` word-RAM running-time bounds for minimum chain cover and maximum
-antichain live in `CslibFrontier.Algorithms.WordRAM.HopcroftKarp`.
+antichain live in `CslibFrontier.Algorithms.WordRAM.ChainCover`.
 
 ## Main definitions
 
