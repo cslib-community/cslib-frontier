@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.SlotArray
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.ValidProg
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -420,10 +417,6 @@ private theorem realizes_writeRem :
     | exact masked_addr_lt h.1.rem_lt
     | fits [h.1.f_lt, rem_sh_add_le (slot &&& d.slotMask) h.1.remPack_le, h.1.fMask_lt_f, h.2]
 
-private theorem clientResult_readFull_le (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientResult s (readFullProg x) ≤ 1 :=
-  Nat.and_le_right
-
 private theorem clientState_readFull (s : Memory.State) (x : ClusterInput × ℕ) :
     (Memory.spec 0).clientState s (readFullProg x) = s := rfl
 
@@ -438,15 +431,9 @@ private theorem clientResult_readRunStart_le (s : Memory.State) (x : ClusterInpu
     (Memory.spec 0).clientResult s (readRunStartProg x) ≤ 1 :=
   Nat.and_le_right
 
-private theorem clientState_readRunStart (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientState s (readRunStartProg x) = s := rfl
-
 private theorem clientResult_readRem_le (s : Memory.State) (x : ClusterInput × ℕ) :
     (Memory.spec 0).clientResult s (readRemProg x) ≤ x.1.fMask :=
   Nat.and_le_right
-
-private theorem clientState_readRem (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientState s (readRemProg x) = s := rfl
 
 /-! ## Section 3: Backward and forward cluster-extent discovery (`findClusterProg`) -/
 
@@ -637,16 +624,12 @@ private def occBeforeStep (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.P
 
 private theorem clientResult_occBeforeStep (t : Memory.State) (x : (ClusterInput × ℕ) × (ℕ × ℕ)) :
     (Memory.spec 0).clientResult t (occBeforeStep x) =
-      (x.2.1 + 1, x.2.2 + (Memory.spec 0).clientResult t (readOccProg (x.1.1, x.1.2 + x.2.1))) := by
-  change (Memory.spec 0).clientResult t (readOccProg (x.1.1, x.1.2 + x.2.1) >>=
-    (fun occBit => pure (x.2.1 + 1, x.2.2 + occBit))) = _
-  rw [clientResult_bind, clientResult_pure]
+      (x.2.1 + 1, x.2.2 + (Memory.spec 0).clientResult t (readOccProg (x.1.1, x.1.2 + x.2.1))) :=
+  rfl
 
 private theorem clientState_occBeforeStep (t : Memory.State) (x : (ClusterInput × ℕ) × (ℕ × ℕ)) :
-    (Memory.spec 0).clientState t (occBeforeStep x) = t := by
-  change (Memory.spec 0).clientState t (readOccProg (x.1.1, x.1.2 + x.2.1) >>=
-    (fun occBit => pure (x.2.1 + 1, x.2.2 + occBit))) = _
-  rw [clientState_bind, clientState_pure, clientState_readOcc]
+    (Memory.spec 0).clientState t (occBeforeStep x) = t :=
+  rfl
 
 /-- Compute `(a, occBefore st o a)` by iterating `occBeforeStep` `a` times from `(0, 0)`. -/
 private def occBeforeProg (x : ClusterInput × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
@@ -791,20 +774,12 @@ private theorem clientResult_scanStepReads (t : Memory.State) (x : ScanEnv × Sc
     (Memory.spec 0).clientResult t (scanStepReadsProg x) =
       ⟨(Memory.spec 0).clientResult t (readOccProg (x.1.d, x.1.o + x.2.i)),
         (Memory.spec 0).clientResult t (readRunStartProg (x.1.d, x.1.o + x.2.i)),
-        (Memory.spec 0).clientResult t (readRemProg (x.1.d, x.1.o + x.2.i))⟩ := by
-  unfold scanStepReadsProg
-  rw [clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_readOcc,
-    clientResult_bind, clientState_readRunStart,
-    clientResult_bind, clientState_readRem, clientResult_pure]
+        (Memory.spec 0).clientResult t (readRemProg (x.1.d, x.1.o + x.2.i))⟩ :=
+  rfl
 
 private theorem clientState_scanStepReads (t : Memory.State) (x : ScanEnv × ScanState) :
-    (Memory.spec 0).clientState t (scanStepReadsProg x) = t := by
-  unfold scanStepReadsProg
-  rw [clientState_bind, clientResult_pure, clientState_pure,
-    clientState_bind, clientState_readOcc,
-    clientState_bind, clientState_readRunStart,
-    clientState_bind, clientState_readRem, clientState_pure]
+    (Memory.spec 0).clientState t (scanStepReadsProg x) = t :=
+  rfl
 
 /-- Input of the target, stop and query updates in one step of `scanLoopProg`: the environment,
 the state before the step, the run count including the current slot, and the current slot's
@@ -843,18 +818,13 @@ private theorem realizes_scanStepTarget :
       (fun _ _ => 0) := by
   realize <;> fits [h.1, h.2]
 
-private theorem clientResult_scanStepTarget (t : Memory.State) (c : ScanStepCtx) :
-    (Memory.spec 0).clientResult t (scanStepTargetProg c) =
+private theorem scanStepTargetProg_eq (c : ScanStepCtx) :
+    scanStepTargetProg c = pure
       (if c.runs ≤ c.env.occA then c.st.s₀ + 1 else c.st.s₀,
         if c.runs ≤ c.env.occA ∨ (c.runs ≤ c.env.occA1 ∧ c.rem < c.env.d.rVal)
         then c.st.s + 1 else c.st.s) := by
   unfold scanStepTargetProg
-  split_ifs <;> simp only [clientResult_pure, Prod.mk.injEq] <;> omega
-
-private theorem clientState_scanStepTarget (t : Memory.State) (c : ScanStepCtx) :
-    (Memory.spec 0).clientState t (scanStepTargetProg c) = t := by
-  unfold scanStepTargetProg
-  split_ifs <;> rfl
+  split_ifs <;> congr 1 <;> simp only [Prod.mk.injEq] <;> omega
 
 /-- Update `e` (`calcDeleteStop`) during one step of `scanLoopProg`. -/
 private def scanStepStopProg (c : ScanStepCtx) : Memory.Prog ℕ :=
@@ -869,17 +839,12 @@ private theorem realizes_scanStepStop :
       (fun _ _ _ => True) (fun _ _ => 0) := by
   realize
 
-private theorem clientResult_scanStepStop (t : Memory.State) (c : ScanStepCtx) :
-    (Memory.spec 0).clientResult t (scanStepStopProg c) =
-      if c.env.a < c.st.i ∧ c.st.occI < c.runs ∧ c.st.e = c.env.ℓ
-      then c.st.i else c.st.e := by
+private theorem scanStepStopProg_eq (c : ScanStepCtx) :
+    scanStepStopProg c = pure
+      (if c.env.a < c.st.i ∧ c.st.occI < c.runs ∧ c.st.e = c.env.ℓ
+      then c.st.i else c.st.e) := by
   unfold scanStepStopProg
-  split_ifs <;> simp only [clientResult_pure] <;> tauto
-
-private theorem clientState_scanStepStop (t : Memory.State) (c : ScanStepCtx) :
-    (Memory.spec 0).clientState t (scanStepStopProg c) = t := by
-  unfold scanStepStopProg
-  split_ifs <;> rfl
+  split_ifs <;> congr 1 <;> tauto
 
 /-- Update `qFound` (`queryAnyPrefix`) during one step of `scanLoopProg`. -/
 @[expose] def scanStepQueryProg (c : ScanStepCtx) : Memory.Prog ℕ :=
@@ -895,17 +860,12 @@ theorem realizes_scanStepQuery :
   realize
   exact h
 
-private theorem clientResult_scanStepQuery (t : Memory.State) (c : ScanStepCtx) :
-    (Memory.spec 0).clientResult t (scanStepQueryProg c) =
-      if (c.env.occA < c.runs ∧ c.runs ≤ c.env.occA1) ∧ c.rem = c.env.d.rVal
-      then 1 else c.st.qFound := by
+private theorem scanStepQueryProg_eq (c : ScanStepCtx) :
+    scanStepQueryProg c = pure
+      (if (c.env.occA < c.runs ∧ c.runs ≤ c.env.occA1) ∧ c.rem = c.env.d.rVal
+      then 1 else c.st.qFound) := by
   unfold scanStepQueryProg
-  split_ifs <;> simp only [clientResult_pure] <;> omega
-
-private theorem clientState_scanStepQuery (t : Memory.State) (c : ScanStepCtx) :
-    (Memory.spec 0).clientState t (scanStepQueryProg c) = t := by
-  unfold scanStepQueryProg
-  split_ifs <;> rfl
+  split_ifs <;> congr 1 <;> omega
 
 /-- One step of the cluster scan over `i ∈ [0, ℓ)`. -/
 private def scanLoopStep (x : ScanEnv × ScanState) : Memory.Prog ScanState := do
@@ -938,12 +898,9 @@ private theorem realizes_scanLoopStep :
 
 private theorem clientState_scanLoopStep (t : Memory.State) (x : ScanEnv × ScanState) :
     (Memory.spec 0).clientState t (scanLoopStep x) = t := by
-  unfold scanLoopStep
-  rw [clientState_bind, clientState_scanStepReads,
-    clientState_bind, clientResult_pure, clientState_pure,
-    clientState_bind, clientState_scanStepTarget,
-    clientState_bind, clientState_scanStepStop,
-    clientState_bind, clientState_scanStepQuery, clientState_pure]
+  simp only [scanLoopStep, scanStepTargetProg_eq, scanStepStopProg_eq, scanStepQueryProg_eq,
+    pure_bind]
+  rw [clientState_bind, clientState_scanStepReads, clientState_pure]
 
 /-- One scan step advances `i` and keeps `ScanState.Bounds`. -/
 private theorem clientResult_scanLoopStep_bounds (t : Memory.State) (x : ScanEnv × ScanState)
@@ -952,14 +909,9 @@ private theorem clientResult_scanLoopStep_bounds (t : Memory.State) (x : ScanEnv
     res.i = x.2.i + 1 ∧ res.Bounds x.1 := by
   rcases hb with ⟨hruns, hoccI, hs₀, hs, he, hq⟩
   dsimp only
-  unfold scanLoopStep
-  rw [clientResult_bind, clientState_scanStepReads,
-    clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_scanStepTarget,
-    clientResult_bind, clientState_scanStepStop,
-    clientResult_bind, clientState_scanStepQuery, clientResult_pure,
-    clientResult_scanStepTarget, clientResult_scanStepStop, clientResult_scanStepQuery,
-    clientResult_scanStepReads]
+  simp only [scanLoopStep, scanStepTargetProg_eq, scanStepStopProg_eq, scanStepQueryProg_eq,
+    pure_bind]
+  rw [clientResult_bind, clientState_scanStepReads, clientResult_pure, clientResult_scanStepReads]
   dsimp only [ScanState.Bounds]
   have hb_occ := clientResult_readOcc_le t (x.1.d, x.1.o + x.2.i)
   have hb_run := clientResult_readRunStart_le t (x.1.d, x.1.o + x.2.i)
@@ -1077,14 +1029,6 @@ private theorem clientResult_scanCluster_bounds (s : Memory.State)
         (Memory.spec 0).clientResult s (readOccProg (d, d.qVal))⟩
   exact ⟨h_occQ, by dsimp only at hi ⊢; omega, by dsimp only at hi ⊢; omega, he, hq⟩
 
-private theorem clientState_scanCluster (s : Memory.State) (x : ClusterInput × (ℕ × (ℕ × ℕ))) :
-    (Memory.spec 0).clientState s (scanClusterProg x) = s := by
-  unfold scanClusterProg
-  rw [clientState_bind, clientState_occBefore,
-    clientState_bind, clientState_readOcc,
-    clientState_bind, clientResult_pure, clientState_pure,
-    clientState_bind, clientState_scanLoop, clientState_pure]
-
 /-! ## Section 5: Right-Shift Loop and `insertAfterScanProg` -/
 
 /-- One step of the right-shift loop: copies `(isRunStart, remAt)` from `o + (pos - 1)` to
@@ -1121,14 +1065,8 @@ private theorem realizes_shiftRightStep :
   }
 
 private theorem clientResult_shiftRightStep (t : Memory.State) (x : (ClusterInput × ℕ) × ℕ) :
-    (Memory.spec 0).clientResult t (shiftRightStep x) = x.2 - 1 := by
-  unfold shiftRightStep
-  rw [clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_readRunStart,
-    clientResult_bind, clientState_readRem,
-    clientResult_bind,
-    clientResult_bind, clientResult_pure]
+    (Memory.spec 0).clientResult t (shiftRightStep x) = x.2 - 1 :=
+  rfl
 
 /-- Iterate `shiftRightStep` `count` times starting at `pos`. -/
 private def shiftRightProg (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
@@ -1274,14 +1212,8 @@ private theorem realizes_shiftLeftStep :
   }
 
 private theorem clientResult_shiftLeftStep (t : Memory.State) (x : (ClusterInput × ℕ) × ℕ) :
-    (Memory.spec 0).clientResult t (shiftLeftStep x) = x.2 + 1 := by
-  unfold shiftLeftStep
-  rw [clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_readRunStart,
-    clientResult_bind, clientState_readRem,
-    clientResult_bind,
-    clientResult_bind, clientResult_pure]
+    (Memory.spec 0).clientResult t (shiftLeftStep x) = x.2 + 1 :=
+  rfl
 
 /-- Iterate `shiftLeftStep` `count` times starting at `pos`. -/
 private def shiftLeftProg (x : (ClusterInput × ℕ) × (ℕ × ℕ)) : Memory.Prog ℕ :=
@@ -1466,358 +1398,17 @@ theorem realizes_clusterOp :
     | exact h_scan
   }
 
-/-! ## Section 8A: Memory Admissibility (`ValidHistory`) and `memoryCost` Bound -/
+/-! ## Section 8: Framed Memory Specifications for `clusterOpProg` -/
 
-/-- State-side safety predicate for `clusterOpProg`: memory is well-formed at width `w` and all four
-slot arrays lie below `s.frontier`. -/
-private def ClusterMemSafe (w : ℕ) (d : ClusterInput) (s : Memory.State) : Prop :=
-  Memory.WellFormed w s ∧
-  d.fullBase + (d.slotMask >>> d.pBit) < s.frontier ∧
-  d.occBase + (d.slotMask >>> d.pBit) < s.frontier ∧
-  d.runBase + (d.slotMask >>> d.pBit) < s.frontier ∧
-  d.remBase + (d.slotMask >>> d.pRem) < s.frontier
-
-private theorem clusterMemSafe_mkClusterInput {base w w₀ n k : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s)
-    (hfront : base + space w w₀ n k ≤ s.frontier)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ) :
-    ClusterMemSafe w (mkClusterInput base w w₀ n k q r opTag) s :=
-  ⟨hwf, mkClusterInput_slotAddr_lt hfront q r opTag⟩
-
-private theorem clusterMemSafe_clientState {α : Type} {w : ℕ} {d : ClusterInput} {s : Memory.State}
-    (hms : ClusterMemSafe w d s) {p : Memory.Prog α}
-    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p)) :
-    ClusterMemSafe w d ((Memory.spec 0).clientState s p) :=
-  have hle := Memory.frontier_le_clientState (w := 0) s p
-  ⟨Cslib.WordRAM.Realization.wellFormed_clientState hms.1 hv,
-    hms.2.1.trans_le hle, hms.2.2.1.trans_le hle,
-    hms.2.2.2.1.trans_le hle, hms.2.2.2.2.trans_le hle⟩
-
-private instance instMonotoneMemInv_clusterMemSafe (w : ℕ) (d : ClusterInput) :
-    MonotoneMemInv w (ClusterMemSafe w d) :=
-  ⟨fun hms hv => clusterMemSafe_clientState hms hv⟩
-
-@[local valid_prog]
-private theorem validHistory_scanStepTarget (w : ℕ) (s : Memory.State) (x : ScanStepCtx) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (scanStepTargetProg x)) := by
-  unfold scanStepTargetProg; split_ifs <;> trivial
-
-@[local valid_prog]
-private theorem validHistory_scanStepStop (w : ℕ) (s : Memory.State) (x : ScanStepCtx) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (scanStepStopProg x)) := by
-  unfold scanStepStopProg; split_ifs <;> trivial
-
-@[local valid_prog]
 theorem validHistory_scanStepQuery (w : ℕ) (s : Memory.State) (x : ScanStepCtx) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (scanStepQueryProg x)) := by
-  unfold scanStepQueryProg; split_ifs <;> trivial
+  rw [scanStepQueryProg_eq]
+  trivial
 
-@[local valid_prog]
-private theorem validHistory_readFull {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readFullProg x)) :=
-  ⟨masked_addr_lt hms.2.1, trivial⟩
-
-@[local valid_prog]
-private theorem validHistory_readOcc {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readOccProg x)) :=
-  ⟨masked_addr_lt hms.2.2.1, trivial⟩
-
-@[local valid_prog]
-private theorem validHistory_readRunStart {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readRunStartProg x)) :=
-  ⟨masked_addr_lt hms.2.2.2.1, trivial⟩
-
-@[local valid_prog]
-private theorem validHistory_readRem {w : ℕ} {s : Memory.State} {x : ClusterInput × ℕ}
-    (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readRemProg x)) :=
-  ⟨masked_addr_lt hms.2.2.2.2, trivial⟩
-
-private theorem validHistory_writeBit {w : ℕ} {d : ClusterInput} {s : Memory.State}
-    {arr slot val : ℕ} (hcs : ClusterSafe w d) (hwf : Memory.WellFormed w s)
-    (harr : arr + (d.slotMask >>> d.pBit) < s.frontier) (hbit : val < 2) :
-    let idx := slot &&& d.slotMask
-    let addr := arr + (idx >>> d.pBit)
-    let sh := idx &&& d.pBitMask
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (do
-      let oldWord ← Memory.read addr
-      Memory.write addr (oldWord ^^^ (((oldWord >>> sh) &&& 1 ^^^ val) <<< sh)))) :=
-  have hlt := masked_addr_lt (idx := slot) harr
-  ⟨hlt, ⟨hlt, by
-    fits [(Nat.and_le_right (n := slot &&& d.slotMask)).trans_lt hcs.pBitMask_lt,
-      show val < 2 ^ 1 from hbit]⟩, trivial⟩
-
-@[local valid_prog]
-private theorem validHistory_writeFull {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hbit : x.2.2 < 2) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeFullProg x)) :=
-  validHistory_writeBit hcs hms.1 hms.2.1 hbit
-
-@[local valid_prog]
-private theorem validHistory_writeOcc {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hbit : x.2.2 < 2) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeOccProg x)) :=
-  validHistory_writeBit hcs hms.1 hms.2.2.1 hbit
-
-@[local valid_prog]
-private theorem validHistory_writeRunStart {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hbit : x.2.2 < 2) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeRunStartProg x)) :=
-  validHistory_writeBit hcs hms.1 hms.2.2.2.1 hbit
-
-@[local valid_prog]
-private theorem validHistory_writeRem {w : ℕ} {s : Memory.State} {x : ClusterInput × (ℕ × ℕ)}
-    (hcs : ClusterSafe w x.1) (hms : ClusterMemSafe w x.1 s) (hval : x.2.2 ≤ x.1.fMask) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeRemProg x)) := by
-  rcases x with ⟨d, slot, val⟩
-  dsimp only [writeRemProg] at hcs hval ⊢
-  have hlt := masked_addr_lt (idx := slot) hms.2.2.2.2
-  have := hms.1
-  exact ⟨hlt, ⟨hlt, by fits [rem_sh_add_le (slot &&& d.slotMask) hcs.remPack_le,
-    hcs.fMask_lt_f, hval]⟩, trivial⟩
-
-private abbrev copySlotProg (d : ClusterInput) (src dst next : ℕ) : Memory.Prog ℕ := do
-  let runBit ← readRunStartProg (d, src)
-  let remVal ← readRemProg (d, src)
-  let _ ← writeRunStartProg (d, (dst, runBit))
-  let _ ← writeRemProg (d, (dst, remVal))
-  pure next
-
-@[local valid_prog]
-private theorem validHistory_findCluster {w : ℕ} {d : ClusterInput} {s : Memory.State}
-    (hms : ClusterMemSafe w d s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (findClusterProg d)) := by
-  unfold findClusterProg backLenProg fwdLenProg backLenStep fwdLenStep
-  valid_prog
-
-@[local valid_prog]
-private theorem validHistory_scanCluster {w : ℕ} {x : ClusterInput × (ℕ × (ℕ × ℕ))}
-    {s : Memory.State} (hms : ClusterMemSafe w x.1 s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (scanClusterProg x)) := by
-  unfold scanClusterProg occBeforeProg occBeforeStep scanLoopProg scanLoopStep scanStepReadsProg
-  valid_prog
-
-@[local valid_prog]
-private theorem validHistory_insertAfterScan {w : ℕ}
-    {x : (ClusterInput × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))} {s : Memory.State}
-    (hcs : ClusterSafe w x.1.1) (hms : ClusterMemSafe w x.1.1 s) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (insertAfterScanProg x)) := by
-  unfold insertAfterScanProg insertClearOldProg shiftRightProg shiftRightStep insertWriteNewProg
-  valid_prog [clientResult_readRunStart_le, clientResult_readRem_le, hcs.r_le]
-  dsimp only; split_ifs <;> decide
-
-@[local valid_prog]
-private theorem validHistory_deleteAfterScan {w : ℕ}
-    {x : (ClusterInput × ℕ) × ((ℕ × ℕ) × ℕ)} {s : Memory.State}
-    (hcs : ClusterSafe w x.1.1) (hms : ClusterMemSafe w x.1.1 s) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (deleteAfterScanProg x)) := by
-  unfold deleteAfterScanProg deleteHasMoreProg shiftLeftProg shiftLeftStep
-    deleteUpdateRunProg deleteClearEndProg
-  valid_prog [clientResult_readRunStart_le, clientResult_readRem_le]
-
-private theorem validHistory_clusterOp {w : ℕ} {d : ClusterInput} {s : Memory.State}
-    (hcs : ClusterSafe w d) (hms : ClusterMemSafe w d s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (clusterOpProg d)) := by
-  unfold clusterOpProg clusterDispatchProg
-  valid_prog
-
-@[simp] private theorem memoryCost_scanStepTarget (x : ScanStepCtx)
-    (s : Memory.State) :
-    memoryCost (scanStepTargetProg x) s = 0 := by
-  unfold scanStepTargetProg; split_ifs <;> rfl
-
-@[simp] private theorem memoryCost_scanStepStop (x : ScanStepCtx)
-    (s : Memory.State) :
-    memoryCost (scanStepStopProg x) s = 0 := by
-  unfold scanStepStopProg; split_ifs <;> rfl
-
-@[simp] theorem memoryCost_scanStepQuery (x : ScanStepCtx)
-    (s : Memory.State) :
+@[simp] theorem memoryCost_scanStepQuery (x : ScanStepCtx) (s : Memory.State) :
     memoryCost (scanStepQueryProg x) s = 0 := by
-  unfold scanStepQueryProg; split_ifs <;> rfl
-
-@[simp] private theorem memoryCost_readFull (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readFullProg x) s = 1 := rfl
-
-@[simp] private theorem memoryCost_readOcc (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readOccProg x) s = 1 := rfl
-
-@[simp] private theorem memoryCost_readRunStart (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readRunStartProg x) s = 1 := rfl
-
-@[simp] private theorem memoryCost_readRem (x : ClusterInput × ℕ) (s : Memory.State) :
-    memoryCost (readRemProg x) s = 1 := rfl
-
-@[simp] private theorem memoryCost_writeFull (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeFullProg x) s = 2 := rfl
-
-@[simp] private theorem memoryCost_writeOcc (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeOccProg x) s = 2 := rfl
-
-@[simp] private theorem memoryCost_writeRunStart (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeRunStartProg x) s = 2 := rfl
-
-@[simp] private theorem memoryCost_writeRem (x : ClusterInput × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (writeRemProg x) s = 2 := rfl
-
-private theorem boundedWhile_snd_zero {δ : Type}
-    (body : δ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)) (d : δ) (n : ℕ) (cnt : ℕ) :
-    boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d n (cnt, 0) = pure (cnt, 0) := by
-  cases n <;> simp [boundedWhile]
-
-private theorem memoryCost_countWhile {δ : Type}
-    (body : δ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)) (d : δ) (s : Memory.State) (stop : ℕ → Prop)
-    [DecidablePred stop]
-    (hstate : ∀ x, (Memory.spec 0).clientState s (body (d, x)) = s)
-    (hcost : ∀ x, memoryCost (body (d, x)) s = 1)
-    (hresult : ∀ cnt rem, (Memory.spec 0).clientResult s (body (d, (cnt, rem))) =
-      if stop cnt then (cnt, 0) else (cnt + 1, rem - 1)) (n cnt rem : ℕ) :
-    memoryCost (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d n (cnt, rem)) s + cnt ≤
-      ((Memory.spec 0).clientResult s
-        (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d n (cnt, rem))).1 + 1 := by
-  induction n generalizing cnt rem with
-  | zero =>
-    change 0 + cnt ≤ cnt + 1
-    omega
-  | succ n ih =>
-    by_cases hg : 0 < rem
-    · simp only [boundedWhile, hg, ↓reduceIte, memoryCost_bind',
-        clientResult_bind, hstate, hcost, hresult]
-      split_ifs
-      · rw [boundedWhile_snd_zero, memoryCost_pure, clientResult_pure]
-        dsimp only
-        omega
-      · have hih := ih (cnt + 1) (rem - 1)
-        omega
-    · simp only [boundedWhile, hg, ↓reduceIte, memoryCost_pure, clientResult_pure]
-      omega
-
-private theorem memoryCost_findCluster_le (d : ClusterInput) (s : Memory.State) :
-    memoryCost (findClusterProg d) s ≤
-      ((Memory.spec 0).clientResult s (findClusterProg d)).2.2 + 2 := by
-  unfold findClusterProg
-  rw [memoryCost_bind', memoryCost_bind', clientResult_bind,
-    clientResult_bind, clientState_backLen, clientState_fwdLen,
-    memoryCost_pure, clientResult_pure]
-  have hb := memoryCost_countWhile backLenStep d s
-    (fun c => (Memory.spec 0).clientResult s (readFullProg (d, d.qVal + d.slotCap - (c + 1))) = 0)
-    (fun _ => clientState_backLenStep _ _)
-    (fun _ => by change memoryCost ((readFullProg _).bind _) s = 1
-                 rw [memoryCost_bind, memoryCost_readFull]; split_ifs <;> rfl)
-    (fun c r => clientResult_backLenStep s (d, (c, r))) d.slotCap 0 d.slotCap
-  have hf := memoryCost_countWhile fwdLenStep d s
-    (fun c => (Memory.spec 0).clientResult s (readFullProg (d, d.qVal + c)) = 0)
-    (fun _ => clientState_fwdLenStep _ _)
-    (fun _ => by change memoryCost ((readFullProg _).bind _) s = 1
-                 rw [memoryCost_bind, memoryCost_readFull]; split_ifs <;> rfl)
-    (fun c r => clientResult_fwdLenStep s (d, (c, r)))
-    d.slotCap 0 (d.slotCap - ((Memory.spec 0).clientResult s (backLenProg d)).1)
-  dsimp only [backLenProg, fwdLenProg] at hb hf ⊢
-  omega
-
-private theorem memoryCost_copySlot (d : ClusterInput) (src dst next : ℕ) (t : Memory.State) :
-    memoryCost (copySlotProg d src dst next) t = 6 := by
-  unfold copySlotProg
-  prog_cost [memoryCost_readRunStart, memoryCost_readRem, memoryCost_writeRunStart,
-    memoryCost_writeRem]
-
-private theorem memoryCost_scanCluster_le (x : ClusterInput × (ℕ × (ℕ × ℕ))) (s : Memory.State)
-    (ha : x.2.2.1 ≤ x.2.2.2) :
-    memoryCost (scanClusterProg x) s ≤ 4 * x.2.2.2 + 1 := by
-  rcases x with ⟨d, o, a, ℓ⟩
-  unfold scanClusterProg
-  simp only [pure_bind, memoryCost_bind', memoryCost_readOcc, memoryCost_pure]
-  rw [clientState_occBefore, clientState_readOcc]
-  have hocc : memoryCost (occBeforeProg (d, o, a)) s ≤ 1 * a :=
-    memoryCost_iterate_le_of occBeforeStep 1 _
-      (fun _ _ => by unfold occBeforeStep; prog_cost [memoryCost_readOcc]) _ _ s
-  have hloop : memoryCost (scanLoopProg
-      ⟨d, o, a, ℓ, ((Memory.spec 0).clientResult s (occBeforeProg (d, o, a))).2,
-        ((Memory.spec 0).clientResult s (occBeforeProg (d, o, a))).2 +
-          (Memory.spec 0).clientResult s (readOccProg (d, d.qVal))⟩) s ≤ 3 * ℓ :=
-    memoryCost_iterate_le_of scanLoopStep 3 _ (fun _ _ => by
-      unfold scanLoopStep scanStepReadsProg
-      prog_cost [memoryCost_readOcc, memoryCost_readRunStart, memoryCost_readRem,
-        memoryCost_scanStepTarget, memoryCost_scanStepStop, memoryCost_scanStepQuery]) _ _ s
-  dsimp only at ha ⊢
-  omega
-
-private theorem memoryCost_insertAfterScan_le
-    (x : (ClusterInput × ℕ) × ((ℕ × ℕ) × (ℕ × ℕ))) (s : Memory.State) :
-    memoryCost (insertAfterScanProg x) s ≤ 6 * x.2.1.2 + 10 := by
-  rcases x with ⟨⟨d, o⟩, ⟨occQ, ℓ⟩, s₀, s_idx⟩
-  simp only [insertAfterScanProg, pure_bind, memoryCost_bind']
-  set s₁ := (Memory.spec 0).clientState s (insertClearOldProg ((d, o), occQ, s₀, s_idx))
-  set s₂ := (Memory.spec 0).clientState s₁ (shiftRightProg ((d, o), ℓ, ℓ - s_idx))
-  have hclear : memoryCost (insertClearOldProg ((d, o), occQ, s₀, s_idx)) s ≤ 2 := by
-    unfold insertClearOldProg; prog_cost [memoryCost_writeRunStart]
-  have hshift : memoryCost (shiftRightProg ((d, o), ℓ, ℓ - s_idx)) s₁ ≤ 6 * (ℓ - s_idx) :=
-    memoryCost_iterate_le_of shiftRightStep 6 _ (fun _ _ => (memoryCost_copySlot ..).le) _ _ s₁
-  have hwrite : memoryCost (insertWriteNewProg ((d, o), (s₀, s_idx), ℓ)) s₂ = 8 := by
-    unfold insertWriteNewProg
-    prog_cost [memoryCost_writeRunStart, memoryCost_writeRem,
-      memoryCost_writeOcc, memoryCost_writeFull]
-  have : 6 * (ℓ - s_idx) ≤ 6 * ℓ := Nat.mul_le_mul_left 6 (Nat.sub_le _ _)
-  omega
-
-private theorem memoryCost_deleteAfterScan_le
-    (x : (ClusterInput × ℕ) × ((ℕ × ℕ) × ℕ)) (s : Memory.State) :
-    memoryCost (deleteAfterScanProg x) s ≤ 6 * x.2.2 + 9 := by
-  rcases x with ⟨⟨d, o⟩, ⟨s₀, s_idx⟩, e⟩
-  dsimp only [deleteAfterScanProg]
-  split_ifs
-  · simp only [pure_bind, memoryCost_bind', memoryCost_pure]
-    set a := (Memory.spec 0).clientResult s (deleteHasMoreProg ((d, o), s₀, e))
-    set s₁ := (Memory.spec 0).clientState s (deleteHasMoreProg ((d, o), s₀, e))
-    set s₂ := (Memory.spec 0).clientState s₁ (shiftLeftProg ((d, o), s_idx, e - 1 - s_idx))
-    set s₃ := (Memory.spec 0).clientState s₂ (deleteUpdateRunProg ((d, o), a, s₀, s_idx))
-    have hmore : memoryCost (deleteHasMoreProg ((d, o), s₀, e)) s ≤ 1 := by
-      unfold deleteHasMoreProg
-      prog_cost [memoryCost_readRunStart]
-    have hshift : memoryCost (shiftLeftProg ((d, o), s_idx, e - 1 - s_idx)) s₁ ≤
-        6 * (e - 1 - s_idx) :=
-      memoryCost_iterate_le_of shiftLeftStep 6 _ (fun _ _ => (memoryCost_copySlot ..).le) _ _ s₁
-    have hupd : memoryCost (deleteUpdateRunProg ((d, o), a, s₀, s_idx)) s₂ ≤ 2 := by
-      unfold deleteUpdateRunProg; prog_cost [memoryCost_writeOcc, memoryCost_writeRunStart]
-    have hclr : memoryCost (deleteClearEndProg ((d, o), e)) s₃ = 6 := by
-      unfold deleteClearEndProg
-      prog_cost [memoryCost_writeFull, memoryCost_writeRunStart, memoryCost_writeRem]
-    have : 6 * (e - 1 - s_idx) ≤ 6 * e :=
-      Nat.mul_le_mul_left 6 ((Nat.sub_le _ _).trans (Nat.sub_le _ _))
-    omega
-  · simp
-
-private theorem memoryCost_clusterOp_le (d : ClusterInput) (s : Memory.State) :
-    memoryCost (clusterOpProg d) s ≤
-      11 * ((Memory.spec 0).clientResult s (findClusterProg d)).2.2 + 13 := by
-  unfold clusterOpProg
-  rw [memoryCost_bind', clientState_findCluster, memoryCost_bind', clientState_scanCluster]
-  set ext := (Memory.spec 0).clientResult s (findClusterProg d)
-  set scan := (Memory.spec 0).clientResult s (scanClusterProg (d, ext))
-  have hf := memoryCost_findCluster_le d s
-  have ha : ext.2.1 ≤ ext.2.2 := by
-    simp only [ext, findClusterProg, clientResult_bind, clientResult_pure]
-    omega
-  have hsc := memoryCost_scanCluster_le (d, ext) s ha
-  dsimp only at hsc
-  have hdisp : memoryCost (clusterDispatchProg ((d, ext), scan)) s ≤ 6 * ext.2.2 + 10 := by
-    dsimp only [clusterDispatchProg]
-    split_ifs
-    · exact memoryCost_insertAfterScan_le ((d, ext.1), (scan.occQ, ext.2.2), (scan.s₀, scan.s)) s
-    · have hd := memoryCost_deleteAfterScan_le ((d, ext.1), (scan.s₀, scan.s), scan.e) s
-      have he : scan.e ≤ ext.2.2 := (clientResult_scanCluster_bounds s (d, ext)).2.2.2.1
-      dsimp only at hd
-      omega
-    · simp
-  dsimp only [ext] at hsc hdisp ⊢
-  omega
-
-/-! ## Section 8B: Semantic Correctness of `clusterOpProg` on `mkClusterInput` -/
+  rw [scanStepQueryProg_eq]
+  rfl
 
 /-- Cyclic slot `⟨idx &&& (2 ^ b - 1), _⟩ : Fin (2 ^ b)`. -/
 private def maskedSlot (b idx : ℕ) : Fin (2 ^ b) :=
@@ -1828,18 +1419,15 @@ private def maskedSlot (b idx : ℕ) : Fin (2 ^ b) :=
 
 @[simp] private theorem maskedSlot_fin {b : ℕ} (q : Fin (2 ^ b)) :
     maskedSlot b q.val = q := by
-  ext
-  simp [maskedSlot, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt q.isLt]
+  ext; simp only [maskedSlot_val, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt q.isLt]
 
 private theorem maskedSlot_probeSlot {b : ℕ} (o : Fin (2 ^ b)) (m : ℕ) :
-    maskedSlot b (o.val + m) = probeSlot b o m := by
-  ext
-  exact add_and_eq_probeSlot_val o m
+    maskedSlot b (o.val + m) = probeSlot b o m :=
+  Fin.ext (add_and_eq_probeSlot_val o m)
 
 private theorem maskedSlot_backSlot {b : ℕ} (q : Fin (2 ^ b)) {a : ℕ} (ha : a ≤ 2 ^ b) :
-    maskedSlot b (q.val + 2 ^ b - a) = backSlot b q a := by
-  ext
-  exact add_sub_and_eq_backSlot_val q ha
+    maskedSlot b (q.val + 2 ^ b - a) = backSlot b q a :=
+  Fin.ext (add_sub_and_eq_backSlot_val q ha)
 
 /-- `SlotFrame base w w₀ n k s₁ s₂` states that `s₂` preserves `s₁.frontier` and modifies `mem`
 only within the four packed slot arrays `[fullBase base w w₀ n, base + space w w₀ n k)`. -/
@@ -1856,6 +1444,220 @@ theorem SlotFrame.trans {base w w₀ n k : ℕ} {s₁ s₂ s₃ : Memory.State}
     SlotFrame base w w₀ n k s₁ s₃ :=
   ⟨h₂₃.1.trans h₁₂.1, fun a ha => (h₂₃.2 a ha).trans (h₁₂.2 a ha)⟩
 
+private abbrev slotRegion (base w w₀ n k : ℕ) : Set ℕ :=
+  Set.Ico (fullBase base w w₀ n) (base + space w w₀ n k)
+
+/-- Minimal word-width bounds required by bit-packed writes in `clusterOpProg` at width `W`. -/
+private structure WriteWidthSafe (W : ℕ) (d : ClusterInput) : Prop where
+  pBitMask_lt : d.pBitMask < W
+  remPack_le : (d.pRemMask + 1) * d.f ≤ W
+  fMask_lt_f : d.fMask < 2 ^ d.f
+
+private theorem ClusterSafe.writeWidthSafe {W : ℕ} {d : ClusterInput}
+    (hcs : ClusterSafe W d) : WriteWidthSafe W d :=
+  ⟨hcs.pBitMask_lt, hcs.remPack_le, hcs.fMask_lt_f⟩
+
+/-! ### 8.1 Allocation-free local execution transfer across frontier padding -/
+
+private inductive NoAlloc : {α : Type} → Memory.Prog α → Prop
+  | pure {α : Type} (a : α) : NoAlloc (.pure a)
+  | read {α : Type} (addr : ℕ) (k : ℕ → Memory.Prog α) :
+      (∀ v, NoAlloc (k v)) → NoAlloc (.liftBind (.read addr) k)
+  | write {α : Type} (addr val : ℕ) (k : Unit → Memory.Prog α) :
+      (∀ u, NoAlloc (k u)) → NoAlloc (.liftBind (.write addr val) k)
+
+private theorem NoAlloc.of_pure {α : Type} (a : α) : NoAlloc (Pure.pure a) := .pure a
+
+private theorem NoAlloc.of_read (a : ℕ) : NoAlloc (Memory.read a) := .read a _ .pure
+
+private theorem NoAlloc.of_write (a v : ℕ) : NoAlloc (Memory.write a v) := .write a v _ .pure
+
+private theorem NoAlloc.bind {α β : Type} {p : Memory.Prog α} {k : α → Memory.Prog β}
+    (hp : NoAlloc p) (hk : ∀ a, NoAlloc (k a)) : NoAlloc (p >>= k) := by
+  change NoAlloc (p.bind k)
+  induction hp with
+  | pure a => exact hk a
+  | read addr _ _ ih => exact .read addr _ ih
+  | write addr val _ _ ih => exact .write addr val _ ih
+
+private theorem NoAlloc.iterate {δ σ : Type} {body : δ × σ → Memory.Prog σ} {d : δ}
+    (hb : ∀ a, NoAlloc (body (d, a))) : ∀ n a, NoAlloc (Realization.iterate body d n a)
+  | 0, a => .of_pure a
+  | n + 1, a => (hb a).bind (NoAlloc.iterate hb n)
+
+private theorem NoAlloc.boundedWhile {δ σ : Type} {g : δ → σ → Prop} [∀ d a, Decidable (g d a)]
+    {body : δ × σ → Memory.Prog σ} {d : δ}
+    (hb : ∀ a, NoAlloc (body (d, a))) : ∀ n a, NoAlloc (Realization.boundedWhile g body d n a)
+  | 0, a => .of_pure a
+  | n + 1, a => by
+    dsimp only [Realization.boundedWhile]
+    split_ifs
+    exacts [(hb a).bind (NoAlloc.boundedWhile hb n), .of_pure a]
+
+private theorem noAlloc_clusterOpProg (d : ClusterInput) : NoAlloc (clusterOpProg d) := by
+  have hrf (x) : NoAlloc (readFullProg x) := (NoAlloc.of_read _).bind fun _ => .of_pure _
+  have hro (x) : NoAlloc (readOccProg x) := (NoAlloc.of_read _).bind fun _ => .of_pure _
+  have hrrs (x) : NoAlloc (readRunStartProg x) := (NoAlloc.of_read _).bind fun _ => .of_pure _
+  have hrrm (x) : NoAlloc (readRemProg x) := (NoAlloc.of_read _).bind fun _ => .of_pure _
+  have hwf (x) : NoAlloc (writeFullProg x) := (NoAlloc.of_read _).bind fun _ => .of_write _ _
+  have hwo (x) : NoAlloc (writeOccProg x) := (NoAlloc.of_read _).bind fun _ => .of_write _ _
+  have hwrs (x) : NoAlloc (writeRunStartProg x) := (NoAlloc.of_read _).bind fun _ => .of_write _ _
+  have hwrm (x) : NoAlloc (writeRemProg x) := (NoAlloc.of_read _).bind fun _ => .of_write _ _
+  refine NoAlloc.bind ?_ fun ⟨o, a, ℓ⟩ => NoAlloc.bind ?_ fun _ => ?_
+  · refine NoAlloc.bind (NoAlloc.boundedWhile (fun _ => ?_) _ _) fun _ =>
+      NoAlloc.bind (NoAlloc.boundedWhile (fun _ => ?_) _ _) fun _ => .of_pure _
+    · exact (hrf _).bind fun _ => by split_ifs <;> exact .of_pure _
+    · exact (hrf _).bind fun _ => by split_ifs <;> exact .of_pure _
+  · simp only [scanClusterProg, pure_bind]
+    refine NoAlloc.bind (NoAlloc.iterate (fun _ => (hro _).bind fun _ => .of_pure _) _ _) fun _ =>
+      (hro _).bind fun _ => NoAlloc.bind ?_ fun _ => .of_pure _
+    refine NoAlloc.iterate (fun _ => ?_) _ _
+    simp only [scanLoopStep, scanStepTargetProg_eq, scanStepStopProg_eq, scanStepQueryProg_eq,
+      pure_bind]
+    exact ((hro _).bind fun _ => (hrrs _).bind fun _ =>
+      (hrrm _).bind fun _ => .of_pure _).bind fun _ => .of_pure _
+  · dsimp only [clusterDispatchProg]
+    split_ifs
+    · simp only [insertAfterScanProg, pure_bind]
+      refine NoAlloc.bind ?_ fun _ => NoAlloc.bind ?_ fun _ => ?_
+      · unfold insertClearOldProg
+        simp only [pure_bind]
+        split_ifs
+        exacts [hwrs _, .of_pure _, .of_pure _]
+      · exact NoAlloc.iterate (fun _ => (hrrs _).bind fun _ => (hrrm _).bind fun _ =>
+          (hwrs _).bind fun _ => (hwrm _).bind fun _ => .of_pure _) _ _
+      · unfold insertWriteNewProg
+        simp only [pure_bind]
+        exact (hwrs _).bind fun _ => (hwrm _).bind fun _ =>
+          (hwo _).bind fun _ => (hwf _).bind fun _ => .of_pure _
+    · dsimp only [deleteAfterScanProg]
+      split_ifs
+      · simp only [pure_bind]
+        refine NoAlloc.bind ?_ fun _ => NoAlloc.bind ?_ fun _ => NoAlloc.bind ?_ fun _ =>
+          NoAlloc.bind ?_ fun _ => .of_pure _
+        · dsimp only [deleteHasMoreProg]
+          split_ifs
+          · exact (hrrs _).bind fun _ => by split_ifs <;> exact .of_pure _
+          · exact .of_pure _
+        · exact NoAlloc.iterate (fun _ => (hrrs _).bind fun _ => (hrrm _).bind fun _ =>
+            (hwrs _).bind fun _ => (hwrm _).bind fun _ => .of_pure _) _ _
+        · unfold deleteUpdateRunProg
+          simp only [pure_bind]
+          split_ifs
+          exacts [hwo _, hwrs _, .of_pure _]
+        · unfold deleteClearEndProg
+          simp only [pure_bind]
+          exact (hwf _).bind fun _ => (hwrs _).bind fun _ => hwrm _
+      · exact .of_pure _
+    · exact .of_pure _
+
+private theorem runClient_congr_below {α : Type} {W F : ℕ} {p : Memory.Prog α}
+    {s₁ s₂ : Memory.State} (hna : NoAlloc p)
+    (hv : (Memory.spec W).ValidHistory s₂ ((Memory.spec W).clientHistory s₂ p))
+    (hF : s₂.frontier = F) (heq : ∀ a < F, s₁.mem a = s₂.mem a) :
+    (Memory.spec 0).clientResult s₁ p = (Memory.spec 0).clientResult s₂ p ∧
+    memoryCost p s₁ = memoryCost p s₂ ∧
+    ((Memory.spec 0).clientState s₁ p).frontier = s₁.frontier ∧
+    (∀ a < F, ((Memory.spec 0).clientState s₁ p).mem a =
+      ((Memory.spec 0).clientState s₂ p).mem a) ∧
+    (∀ a, F ≤ a → ((Memory.spec 0).clientState s₁ p).mem a = s₁.mem a) := by
+  induction hna generalizing s₁ s₂ with
+  | pure _ => exact ⟨rfl, rfl, rfl, heq, fun _ _ => rfl⟩
+  | read addr k _ ih =>
+    have hval : s₁.mem addr = s₂.mem addr := heq addr (hF ▸ hv.1)
+    change (Memory.spec 0).clientResult s₁ (k (s₁.mem addr)) =
+        (Memory.spec 0).clientResult s₂ (k (s₂.mem addr)) ∧
+      1 + memoryCost (k (s₁.mem addr)) s₁ = 1 + memoryCost (k (s₂.mem addr)) s₂ ∧
+      ((Memory.spec 0).clientState s₁ (k (s₁.mem addr))).frontier = s₁.frontier ∧
+      (∀ a < F, ((Memory.spec 0).clientState s₁ (k (s₁.mem addr))).mem a =
+        ((Memory.spec 0).clientState s₂ (k (s₂.mem addr))).mem a) ∧
+      (∀ a, F ≤ a → ((Memory.spec 0).clientState s₁ (k (s₁.mem addr))).mem a = s₁.mem a)
+    rw [hval]
+    obtain ⟨hr, hc, hfr, hlt_eq, hge_eq⟩ := ih (s₂.mem addr) hv.2 hF heq
+    exact ⟨hr, congrArg (1 + ·) hc, hfr, hlt_eq, hge_eq⟩
+  | write addr val k _ ih =>
+    have hlt : addr < F := hF ▸ hv.1.1
+    let s₁' : Memory.State := ⟨Function.update s₁.mem addr val, s₁.frontier⟩
+    let s₂' : Memory.State := ⟨Function.update s₂.mem addr val, s₂.frontier⟩
+    have heq' : ∀ a < F, s₁'.mem a = s₂'.mem a := fun a ha => by
+      dsimp only [s₁', s₂']
+      rcases eq_or_ne a addr with rfl | hne
+      · simp only [Function.update_self]
+      · simp only [Function.update_of_ne hne, heq a ha]
+    obtain ⟨hr, hc, hfr, hlt_eq, hge_eq⟩ := ih () (s₁ := s₁') (s₂ := s₂') hv.2 hF heq'
+    exact ⟨hr, congrArg (1 + ·) hc, hfr, hlt_eq, fun a ha =>
+      (hge_eq a ha).trans (Function.update_of_ne (by omega) val s₁.mem)⟩
+
+private def padState (F : ℕ) (s : Memory.State) : Memory.State :=
+  ⟨fun a => if a < F then s.mem a else 0, F⟩
+
+private def padWidth (F : ℕ) (d : ClusterInput) (s : Memory.State) : ℕ :=
+  max (d.pBitMask + 1) (max ((d.pRemMask + 1) * d.f) (max F ((Finset.range F).sup s.mem) + 1))
+
+private theorem writeWidthSafe_padWidth (F base w w₀ n k : ℕ)
+    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ) (s : Memory.State) :
+    let d := mkClusterInput base w w₀ n k q r opTag
+    WriteWidthSafe (padWidth F d s) d :=
+  ⟨by dsimp only [padWidth]; omega, by dsimp only [padWidth]; omega,
+    Nat.sub_lt (Nat.two_pow_pos _) one_pos⟩
+
+private theorem wellFormed_padState (F : ℕ) (d : ClusterInput) (s : Memory.State) :
+    Memory.WellFormed (padWidth F d s) (padState F s) := by
+  set W := padWidth F d s
+  refine ⟨(show F < W by dsimp only [W, padWidth]; omega).trans Nat.lt_two_pow_self, fun a => ?_⟩
+  dsimp only [padState]; split_ifs with ha
+  · exact ((Finset.le_sup (f := s.mem) (Finset.mem_range.mpr ha)).trans_lt
+      (by dsimp only [W, padWidth]; omega : _ < W)).trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos W
+
+private theorem padState_mem_of_lt {F a : ℕ} (s : Memory.State) (ha : a < F) :
+    (padState F s).mem a = s.mem a := by
+  simp only [padState, ha, ↓reduceIte]
+
+private theorem extractFilterState_padState (base w w₀ n k : ℕ) (s : Memory.State) :
+    extractFilterState base w w₀ n k (padState (base + space w w₀ n k) s).mem =
+      extractFilterState base w w₀ n k s.mem :=
+  extractFilterState_congr fun _ _ hlt => padState_mem_of_lt s hlt
+
+private theorem framedTriple_transfer_noAlloc {α : Type} {W base w w₀ n k c : ℕ}
+    {p : Memory.Prog α} {s : Memory.State} {Q : α → Memory.State → Prop}
+    (hna : NoAlloc p)
+    (hft : Memory.FramedTriple W (padState (base + space w w₀ n k) s) p c
+      (slotRegion base w w₀ n k) Q) :
+    memoryCost p s ≤ c ∧
+    SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s p) ∧
+    ∃ t', Q ((Memory.spec 0).clientResult s p) t' ∧
+      extractFilterState base w w₀ n k ((Memory.spec 0).clientState s p).mem =
+        extractFilterState base w w₀ n k t'.mem ∧
+      (t' = padState (base + space w w₀ n k) s → (Memory.spec 0).clientState s p = s) := by
+  let F := base + space w w₀ n k
+  obtain ⟨hv, hcost_p, hmod_p, hQ_p⟩ := framedTriple_iff_realization.mp hft
+  rw [clientState_width] at hmod_p hQ_p
+  rw [clientResult_width] at hQ_p
+  obtain ⟨hres_eq, hmc_eq, hfr_s', hlt_s', hge_s'⟩ :=
+    runClient_congr_below hna hv rfl fun x hx => (padState_mem_of_lt s hx).symm
+  refine ⟨hmc_eq.trans_le hcost_p, ⟨hfr_s', fun x hx => ?_⟩,
+    (Memory.spec 0).clientState (padState F s) p, hres_eq.symm ▸ hQ_p,
+    extractFilterState_congr fun x _ hx => hlt_s' x hx, fun hsp_eq => ?_⟩
+  · rcases hx with hlo | hhi
+    · have hxF : x < F := by wram_omega
+      exact (hlt_s' x hxF).trans
+        ((hmod_p.2 x hxF (by simp only [slotRegion, Set.mem_Ico]; omega)).trans
+          (padState_mem_of_lt s hxF))
+    · exact hge_s' x hhi
+  · refine Memory.State.ext (funext fun x => ?_) hfr_s'
+    by_cases hx : x < F
+    · exact (hlt_s' x hx).trans
+        ((congrFun (congrArg Memory.State.mem hsp_eq) x).trans (padState_mem_of_lt s hx))
+    · exact hge_s' x (Nat.le_of_not_lt hx)
+
+/-! ### 8.2 Framed triples for bit-packed accessors, cluster scan, and shift updates -/
+
+section FramedSpecs
+
+variable {W base w w₀ n k opTag : ℕ}
+  {q o : Fin (2 ^ quotBits w₀ n)} {r : Fin (2 ^ remBits w₀ k)}
+
 private theorem readBit_eq_toNat (arrBase b w : ℕ) (mem : ℕ → ℕ) (idx : ℕ) :
     let m := idx &&& (2 ^ b - 1)
     let p := slotPackShift b 1 w
@@ -1863,195 +1665,289 @@ private theorem readBit_eq_toNat (arrBase b w : ℕ) (mem : ℕ → ℕ) (idx : 
       (extractBit arrBase b w mem (maskedSlot b idx)).toNat := by
   rw [← extractPacked_one_val_eq_toNat arrBase b w mem (maskedSlot b idx)]
   change _ = Cslib.Probability.getLimb 1 _ _
-  dsimp only [Cslib.Probability.getLimb]
-  rw [mul_one]
-  rfl
+  dsimp only [Cslib.Probability.getLimb]; rw [mul_one]; rfl
 
-private theorem clientResult_readFull_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) :
-    (Memory.spec 0).clientResult s
-      (readFullProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).isFull
-        (maskedSlot (quotBits w₀ n) idx)).toNat :=
-  readBit_eq_toNat (fullBase base w w₀ n) (quotBits w₀ n) w s.mem idx
-
-private theorem clientResult_readOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) :
-    (Memory.spec 0).clientResult s
-      (readOccProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).isOcc
-        (maskedSlot (quotBits w₀ n) idx)).toNat :=
-  readBit_eq_toNat (occBase base w w₀ n) (quotBits w₀ n) w s.mem idx
-
-private theorem clientResult_readRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) :
-    (Memory.spec 0).clientResult s
-      (readRunStartProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).isRunStart
-        (maskedSlot (quotBits w₀ n) idx)).toNat :=
-  readBit_eq_toNat (runBase base w w₀ n) (quotBits w₀ n) w s.mem idx
-
-private theorem clientResult_readRem_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) :
-    (Memory.spec 0).clientResult s
-      (readRemProg (mkClusterInput base w w₀ n k q r opTag, idx)) =
-      ((extractFilterState base w w₀ n k s.mem).remAt
-        (maskedSlot (quotBits w₀ n) idx)).val := rfl
-
-private theorem mem_clientState_writeFull_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    ((Memory.spec 0).clientState s
-      (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      writeBitMem (fullBase base w w₀ n) (quotBits w₀ n) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  dsimp only [writeFullProg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
-  simp only [mul_one]
-  rfl
-
-private theorem mem_clientState_writeOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    ((Memory.spec 0).clientState s
-      (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      writeBitMem (occBase base w w₀ n) (quotBits w₀ n) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  dsimp only [writeOccProg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
-  simp only [mul_one]
-  rfl
-
-private theorem mem_clientState_writeRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    ((Memory.spec 0).clientState s
-      (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      writeBitMem (runBase base w w₀ n) (quotBits w₀ n) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  dsimp only [writeRunStartProg, mkClusterInput, writeBitMem, writePackedMem, maskedSlot]
-  simp only [mul_one]
-  rfl
-
-private theorem mem_clientState_writeRem_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (val : ℕ) :
-    ((Memory.spec 0).clientState s
-      (writeRemProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))).mem =
-      writePackedMem (remBase base w w₀ n) (quotBits w₀ n) (remBits w₀ k) w s.mem
-        (maskedSlot (quotBits w₀ n) idx) val := rfl
-
-private theorem extractFilterState_writeFull_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setFull
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  rw [mem_clientState_writeFull_mk, extractFilterState_writeFull]
-
-private theorem extractFilterState_writeOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setOcc
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  rw [mem_clientState_writeOcc_mk, extractFilterState_writeOcc]
-
-private theorem extractFilterState_writeRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (bval : Bool) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setRunStart
-        (maskedSlot (quotBits w₀ n) idx) bval := by
-  rw [mem_clientState_writeRunStart_mk, extractFilterState_writeRunStart]
-
-private theorem extractFilterState_writeRem_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx : ℕ) (r' : Fin (2 ^ remBits w₀ k)) :
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (writeRemProg (mkClusterInput base w w₀ n k q r opTag, (idx, r'.val)))).mem =
-      (extractFilterState base w w₀ n k s.mem).setRem
-        (maskedSlot (quotBits w₀ n) idx) r' := by
-  rw [mem_clientState_writeRem_mk, extractFilterState_writeRem]
-
-private theorem slotFrame_of_writePackedMem {base w w₀ n k : ℕ}
-    (arrBase d : ℕ) (q : Fin (2 ^ quotBits w₀ n)) (val : ℕ) {s s' : Memory.State}
-    (hf : s'.frontier = s.frontier)
-    (hm : s'.mem = writePackedMem arrBase (quotBits w₀ n) d w s.mem q val)
-    (hlo : fullBase base w w₀ n ≤ arrBase)
-    (hhi : arrBase + packedWords (quotBits w₀ n) d w ≤ base + space w w₀ n k) :
-    SlotFrame base w w₀ n k s s' :=
-  ⟨hf, fun a ha => hm ▸ writePackedMem_outside _ _ _ _ _ _ _ (by omega)⟩
-
-private theorem slotFrame_writeBit_mk {base w w₀ n k : ℕ} (arrBase : ℕ)
-    (s : Memory.State) (idx val : ℕ)
-    (hlo : fullBase base w w₀ n ≤ arrBase)
-    (hhi : arrBase + packedWords (quotBits w₀ n) 1 w ≤ base + space w w₀ n k) :
-    let b := quotBits w₀ n
+private theorem framedTriple_readBit {arrBase b idx : ℕ} {s : Memory.State}
+    (harr : arrBase + ((2 ^ b - 1) >>> slotPackShift b 1 w) < s.frontier) :
+    let m := idx &&& (2 ^ b - 1)
     let p := slotPackShift b 1 w
-    let i := idx &&& (2 ^ b - 1)
-    let addr := arrBase + (i >>> p)
-    let sh := i &&& (2 ^ p - 1)
-    SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s (do
-      let oldWord ← Memory.read addr
-      Memory.write addr (oldWord ^^^ (((oldWord >>> sh) &&& 1 ^^^ val) <<< sh)))) :=
-  slotFrame_of_writePackedMem arrBase 1 (maskedSlot (quotBits w₀ n) idx) val rfl
-    (by dsimp only [writePackedMem, maskedSlot]; simp only [mul_one]; rfl) hlo hhi
+    Memory.FramedTriple W s
+      (Memory.read (arrBase + (m >>> p)) >>= fun wVal =>
+        pure ((wVal >>> (m &&& (2 ^ p - 1))) &&& 1))
+      1 ∅ fun v t => v = (extractBit arrBase b w s.mem (maskedSlot b idx)).toNat ∧ t = s :=
+  Memory.FramedTriple.read_bind (c := 0) (masked_addr_lt harr)
+    (Memory.FramedTriple.pure ⟨readBit_eq_toNat arrBase b w s.mem idx, rfl⟩)
 
-private theorem slotFrame_writeFull_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (fullBase base w w₀ n) s idx val le_rfl (by
-    have := remBase_add_packedWords_eq base w w₀ n k
-    dsimp only [remBase, runBase, occBase] at this; omega)
+private theorem framedTriple_readFull_mk {idx : ℕ} {s : Memory.State}
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (readFullProg (mkClusterInput base w w₀ n k q r opTag, idx)) 1 ∅ fun v t =>
+        v = ((extractFilterState base w w₀ n k s.mem).isFull
+          (maskedSlot (quotBits w₀ n) idx)).toNat ∧ t = s :=
+  framedTriple_readBit (mkClusterInput_slotAddr_lt hfront q r opTag).1
 
-private theorem slotFrame_writeOcc_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (occBase base w w₀ n) s idx val (by dsimp only [occBase]; omega) (by
-    have := remBase_add_packedWords_eq base w w₀ n k
-    dsimp only [remBase, runBase, occBase] at this ⊢; omega)
+private theorem framedTriple_readOcc_mk {idx : ℕ} {s : Memory.State}
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (readOccProg (mkClusterInput base w w₀ n k q r opTag, idx)) 1 ∅ fun v t =>
+        v = ((extractFilterState base w w₀ n k s.mem).isOcc
+          (maskedSlot (quotBits w₀ n) idx)).toNat ∧ t = s :=
+  framedTriple_readBit (mkClusterInput_slotAddr_lt hfront q r opTag).2.1
 
-private theorem slotFrame_writeRunStart_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_writeBit_mk (runBase base w w₀ n) s idx val
-    (by dsimp only [runBase, occBase]; omega) (by
-      have := remBase_add_packedWords_eq base w w₀ n k
-      dsimp only [remBase, runBase, occBase] at this ⊢; omega)
+private theorem framedTriple_readRunStart_mk {idx : ℕ} {s : Memory.State}
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (readRunStartProg (mkClusterInput base w w₀ n k q r opTag, idx)) 1 ∅ fun v t =>
+        v = ((extractFilterState base w w₀ n k s.mem).isRunStart
+          (maskedSlot (quotBits w₀ n) idx)).toNat ∧ t = s :=
+  framedTriple_readBit (mkClusterInput_slotAddr_lt hfront q r opTag).2.2.1
 
-private theorem slotFrame_writeRem_mk (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (idx val : ℕ) :
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (writeRemProg (mkClusterInput base w w₀ n k q r opTag, (idx, val)))) :=
-  slotFrame_of_writePackedMem (remBase base w w₀ n) (remBits w₀ k) (maskedSlot (quotBits w₀ n) idx)
-    val rfl (mem_clientState_writeRem_mk base w w₀ n k q r opTag s idx val)
-    (by dsimp only [remBase, runBase, occBase]; omega)
-    (remBase_add_packedWords_eq base w w₀ n k).le
+private theorem framedTriple_readRem_mk {idx : ℕ} {s : Memory.State}
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (readRemProg (mkClusterInput base w w₀ n k q r opTag, idx)) 1 ∅ fun v t =>
+        v = ((extractFilterState base w w₀ n k s.mem).remAt
+          (maskedSlot (quotBits w₀ n) idx)).val ∧ t = s :=
+  Memory.FramedTriple.read_bind (c := 0)
+    (masked_addr_lt (mkClusterInput_slotAddr_lt hfront q r opTag).2.2.2)
+    (Memory.FramedTriple.pure ⟨rfl, rfl⟩)
 
-/-- A bounded counting loop whose state-preserving step reads the flag `full cnt`, advancing
-`(cnt, rem)` to `(cnt + 1, rem - 1)` while it is set and stopping with `rem = 0` otherwise, ends
-at the first unset count `a` once its fuel and budget suffice. -/
+private theorem fits_xor_field {W f oldWord sh mask val : ℕ}
+    (hold : oldWord < 2 ^ W) (hmask : mask < 2 ^ f) (hval : val < 2 ^ f)
+    (hsh : sh + f ≤ W) :
+    Fits W (oldWord ^^^ ((((oldWord >>> sh) &&& mask) ^^^ val) <<< sh)) := by
+  have hdelta : ((oldWord >>> sh) &&& mask) ^^^ val < 2 ^ f :=
+    Nat.xor_lt_two_pow (Nat.and_le_right.trans_lt hmask) hval
+  have hshift : (((oldWord >>> sh) &&& mask) ^^^ val) <<< sh < 2 ^ W := by
+    rw [Nat.shiftLeft_eq]
+    exact (Nat.mul_lt_mul_of_pos_right hdelta (Nat.two_pow_pos sh)).trans_le
+      (by rw [← Nat.pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega))
+  exact Nat.xor_lt_two_pow hold hshift
+
+private theorem framedTriple_writeBit_mk {arrBase idx : ℕ} {bval : Bool} {s : Memory.State}
+    (hwf : Memory.WellFormed W s)
+    (hpMask : 2 ^ slotPackShift (quotBits w₀ n) 1 w - 1 < W)
+    (hlo : fullBase base w w₀ n ≤ arrBase)
+    (hhi : arrBase + packedWords (quotBits w₀ n) 1 w ≤ base + space w w₀ n k)
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
+    let i := idx &&& (2 ^ quotBits w₀ n - 1)
+    let addr := arrBase + (i >>> slotPackShift (quotBits w₀ n) 1 w)
+    let sh := i &&& (2 ^ slotPackShift (quotBits w₀ n) 1 w - 1)
+    Memory.FramedTriple W s
+      (Memory.read addr >>= fun oldWord =>
+        Memory.write addr (oldWord ^^^ ((((oldWord >>> sh) &&& 1) ^^^ bval.toNat) <<< sh)))
+      2 (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧
+        t.mem = writeBitMem arrBase (quotBits w₀ n) w s.mem
+          (maskedSlot (quotBits w₀ n) idx) bval := by
+  have hi_pw : (idx &&& (2 ^ quotBits w₀ n - 1)) >>> slotPackShift (quotBits w₀ n) 1 w <
+      packedWords (quotBits w₀ n) 1 w :=
+    shiftRight_lt_packedWords (quotBits w₀ n) 1 w (maskedSlot (quotBits w₀ n) idx)
+  have haddr_lt : arrBase + ((idx &&& (2 ^ quotBits w₀ n - 1)) >>>
+      slotPackShift (quotBits w₀ n) 1 w) < s.frontier := by omega
+  have haddr_mem : arrBase + ((idx &&& (2 ^ quotBits w₀ n - 1)) >>>
+      slotPackShift (quotBits w₀ n) 1 w) ∈ slotRegion base w w₀ n k :=
+    ⟨Nat.le_add_right_of_le hlo, by omega⟩
+  have hsh_lt : ((idx &&& (2 ^ quotBits w₀ n - 1)) &&&
+      (2 ^ slotPackShift (quotBits w₀ n) 1 w - 1)) < W :=
+    Nat.and_le_right.trans_lt hpMask
+  have hfit := fits_xor_field (W := W) (f := 1)
+    (sh := (idx &&& (2 ^ quotBits w₀ n - 1)) &&& (2 ^ slotPackShift (quotBits w₀ n) 1 w - 1))
+    (mask := 1) (val := bval.toNat)
+    (hwf.mem_fits
+      (arrBase + ((idx &&& (2 ^ quotBits w₀ n - 1)) >>> slotPackShift (quotBits w₀ n) 1 w)))
+    (by decide) (toNat_lt_two bval) (Nat.succ_le_of_lt hsh_lt)
+  exact Memory.FramedTriple.read_bind (c := 1) haddr_lt
+    (Memory.FramedTriple.write haddr_lt hfit haddr_mem
+      ⟨rfl, by dsimp only [writeBitMem, writePackedMem, maskedSlot]; simp only [mul_one]; rfl⟩)
+
+private theorem framedTriple_writeFull_mk {idx : ℕ} {bval : Bool} {s : Memory.State}
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (writeFullProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))
+      2 (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          (extractFilterState base w w₀ n k s.mem).setFull
+            (maskedSlot (quotBits w₀ n) idx) bval :=
+  ((framedTriple_writeBit_mk (arrBase := fullBase base w w₀ n) hwf hws.pBitMask_lt le_rfl
+    (by wram_omega) hfront).wellFormed hwf).mono le_rfl fun _ _ ⟨⟨hfr, hm⟩, hwf'⟩ =>
+      ⟨hfr, hwf', hm ▸ extractFilterState_writeFull base w w₀ n k s.mem _ bval⟩
+
+private theorem framedTriple_writeOcc_mk {idx : ℕ} {bval : Bool} {s : Memory.State}
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (writeOccProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))
+      2 (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          (extractFilterState base w w₀ n k s.mem).setOcc
+            (maskedSlot (quotBits w₀ n) idx) bval :=
+  ((framedTriple_writeBit_mk (arrBase := occBase base w w₀ n) hwf hws.pBitMask_lt
+    (by wram_omega) (by wram_omega) hfront).wellFormed hwf).mono le_rfl
+      fun _ _ ⟨⟨hfr, hm⟩, hwf'⟩ =>
+        ⟨hfr, hwf', hm ▸ extractFilterState_writeOcc base w w₀ n k s.mem _ bval⟩
+
+private theorem framedTriple_writeRunStart_mk {idx : ℕ} {bval : Bool} {s : Memory.State}
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, (idx, bval.toNat)))
+      2 (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          (extractFilterState base w w₀ n k s.mem).setRunStart
+            (maskedSlot (quotBits w₀ n) idx) bval :=
+  ((framedTriple_writeBit_mk (arrBase := runBase base w w₀ n) hwf hws.pBitMask_lt
+    (by wram_omega) (by wram_omega) hfront).wellFormed hwf).mono le_rfl
+      fun _ _ ⟨⟨hfr, hm⟩, hwf'⟩ =>
+        ⟨hfr, hwf', hm ▸ extractFilterState_writeRunStart base w w₀ n k s.mem _ bval⟩
+
+private theorem framedTriple_writeRem_mk {idx : ℕ} {r' : Fin (2 ^ remBits w₀ k)}
+    {s : Memory.State} (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
+    Memory.FramedTriple W s
+      (writeRemProg (mkClusterInput base w w₀ n k q r opTag, (idx, r'.val)))
+      2 (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          (extractFilterState base w w₀ n k s.mem).setRem
+            (maskedSlot (quotBits w₀ n) idx) r' := by
+  let d := mkClusterInput base w w₀ n k q r opTag
+  have hi_pw : (idx &&& d.slotMask) >>> d.pRem <
+      packedWords (quotBits w₀ n) (remBits w₀ k) w :=
+    shiftRight_lt_packedWords (quotBits w₀ n) (remBits w₀ k) w (maskedSlot (quotBits w₀ n) idx)
+  have hremEnd := remBase_add_packedWords_eq base w w₀ n k
+  have hlo : fullBase base w w₀ n ≤ d.remBase := by
+    change fullBase base w w₀ n ≤ remBase base w w₀ n; wram_omega
+  have hhi : d.remBase + packedWords (quotBits w₀ n) (remBits w₀ k) w ≤ base + space w w₀ n k :=
+    hremEnd.le
+  have haddr_lt : d.remBase + ((idx &&& d.slotMask) >>> d.pRem) < s.frontier := by omega
+  have haddr_mem : d.remBase + ((idx &&& d.slotMask) >>> d.pRem) ∈ slotRegion base w w₀ n k :=
+    ⟨Nat.le_add_right_of_le hlo, by omega⟩
+  have hfit := fits_xor_field (W := W) (f := d.f)
+    (sh := ((idx &&& d.slotMask) &&& d.pRemMask) * d.f) (mask := d.fMask) (val := r'.val)
+    (hwf.mem_fits (d.remBase + ((idx &&& d.slotMask) >>> d.pRem)))
+    hws.fMask_lt_f r'.isLt (rem_sh_add_le (idx &&& d.slotMask) hws.remPack_le)
+  have hraw : Memory.FramedTriple W s (writeRemProg (d, (idx, r'.val))) 2
+      (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧
+        t.mem = writePackedMem (remBase base w w₀ n) (quotBits w₀ n) (remBits w₀ k) w s.mem
+          (maskedSlot (quotBits w₀ n) idx) r'.val :=
+    Memory.FramedTriple.read_bind (c := 1) haddr_lt
+      (Memory.FramedTriple.write haddr_lt hfit haddr_mem ⟨rfl, rfl⟩)
+  exact (hraw.wellFormed hwf).mono le_rfl fun _ _ ⟨⟨hfr, hm⟩, hwf'⟩ =>
+    ⟨hfr, hwf', hm ▸ extractFilterState_writeRem base w w₀ n k s.mem _ r'⟩
+
+private theorem framedTriple_countWhile {δ : Type} {N fuel rem₀ : ℕ}
+    (body : δ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)) (d : δ) (s : Memory.State)
+    (stop : ℕ → Prop) [DecidablePred stop]
+    (hrem₀ : rem₀ ≤ N) (hfuel : rem₀ ≤ fuel)
+    (hstep : ∀ cnt rem, Memory.FramedTriple W s (body (d, (cnt, rem))) 1 ∅ fun res t =>
+      t = s ∧ res = if stop cnt then (cnt, 0) else (cnt + 1, rem - 1)) :
+    Memory.FramedTriple W s
+      (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d fuel (0, rem₀))
+      (((Memory.spec 0).clientResult s
+        (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d fuel (0, rem₀))).1 + 1) ∅
+      fun res t =>
+        res = (Memory.spec 0).clientResult s
+          (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d fuel (0, rem₀)) ∧ t = s := by
+  have hpot := boundedWhile_potential_spec
+    (fun _ (st : ℕ × ℕ) => 0 < st.2) body (fun _ _ _ => True) W d 0
+    (fun st t => t = s ∧ st.1 + st.2 ≤ N)
+    (fun st _ => st.2)
+    (fun st _ => N + 1 - (st.1 + if st.2 = 0 then 1 else 0))
+    ∅
+    (fun ⟨_, rem⟩ _ _ hr => by omega)
+    (fun ⟨cnt, rem⟩ t ⟨ht, hle⟩ hg => by
+      subst t
+      obtain ⟨hv, hc, hm, ht', hres'⟩ := framedTriple_iff_realization.mp (hstep cnt rem)
+      refine ⟨trivial, hv, ?_, hm, ⟨ht', ?_⟩, ?_⟩
+      all_goals (rw [hres']; split_ifs <;> omega))
+    fuel (0, rem₀) s ⟨rfl, by omega⟩ hfuel
+  obtain ⟨_, hv, hstop, ⟨ht_end, hle_end⟩, hm, hcost⟩ := hpot
+  set res := (Memory.spec 0).clientResult s
+    (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d fuel (0, rem₀))
+  have hr2 : res.2 = 0 := by omega
+  have hmc : memoryCost (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d fuel (0, rem₀)) s ≤
+      res.1 + 1 := by
+    rw [hr2] at hcost hle_end
+    split_ifs at hcost <;> omega
+  exact framedTriple_iff_realization.mpr ⟨hv, hmc, hm, rfl, ht_end⟩
+
+private theorem framedTriple_findCluster_mk {s : Memory.State}
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
+    let d := mkClusterInput base w w₀ n k q r opTag
+    let ext := (Memory.spec 0).clientResult s (findClusterProg d)
+    Memory.FramedTriple W s (findClusterProg d) (ext.2.2 + 2) ∅
+      fun res t => res = ext ∧ t = s := by
+  let d := mkClusterInput base w w₀ n k q r opTag
+  set br := (Memory.spec 0).clientResult s (backLenProg d)
+  set fr := (Memory.spec 0).clientResult s (fwdLenProg (d, br.1))
+  have hb : Memory.FramedTriple W s (backLenProg d) (br.1 + 1) ∅ fun res t => res = br ∧ t = s :=
+    framedTriple_countWhile (N := d.slotCap) backLenStep d s
+      (fun cnt => ((extractFilterState base w w₀ n k s.mem).isFull
+        (maskedSlot (quotBits w₀ n) (d.qVal + d.slotCap - (cnt + 1)))).toNat = 0)
+      le_rfl le_rfl fun cnt rem => by
+        rw [backLenStep_eq]
+        refine (framedTriple_readFull_mk (W := W) (q := q) (r := r) (opTag := opTag)
+          (idx := d.qVal + d.slotCap - (cnt + 1)) hfront).call_eq (c₂ := 0) subset_rfl ?_
+        split_ifs <;> exact Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩
+  have hf : Memory.FramedTriple W s (fwdLenProg (d, br.1)) (fr.1 + 1) ∅
+      fun res t => res = fr ∧ t = s :=
+    framedTriple_countWhile (N := d.slotCap) fwdLenStep d s
+      (fun cnt => ((extractFilterState base w w₀ n k s.mem).isFull
+        (maskedSlot (quotBits w₀ n) (d.qVal + cnt))).toNat = 0)
+      (Nat.sub_le _ _) (Nat.sub_le _ _) fun cnt rem => by
+        change Memory.FramedTriple W s (readFullProg (d, d.qVal + cnt) >>= _) 1 ∅ _
+        refine (framedTriple_readFull_mk (W := W) (q := q) (r := r) (opTag := opTag)
+          (idx := d.qVal + cnt) hfront).call_eq (c₂ := 0) subset_rfl ?_
+        split_ifs <;> exact Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩
+  have hext : (Memory.spec 0).clientResult s (findClusterProg d) =
+      ((d.qVal + d.slotCap - br.1) &&& d.slotMask, (br.1, br.1 + fr.1)) := by
+    unfold findClusterProg
+    rw [clientResult_bind, clientState_backLen, clientResult_bind, clientResult_pure]
+  have hcost : br.1 + 1 + (fr.1 + 1) ≤
+      ((Memory.spec 0).clientResult s (findClusterProg d)).2.2 + 2 := by
+    rw [hext]
+    dsimp only
+    omega
+  refine (?_ : Memory.FramedTriple W s (findClusterProg d) (br.1 + 1 + (fr.1 + 1)) ∅
+    fun res t => res = (Memory.spec 0).clientResult s (findClusterProg d) ∧ t = s).mono
+      hcost fun _ _ => id
+  unfold findClusterProg
+  exact hb.call_eq (c₂ := fr.1 + 1) subset_rfl
+    (hf.call_eq (c₂ := 0) subset_rfl
+      (Memory.FramedTriple.pure (c := 0) ⟨hext.symm, rfl⟩))
+
+private theorem clientResult_findCluster_probe_mk (s : Memory.State) :
+    let d := mkClusterInput base w w₀ n k q r opTag
+    let ext := (Memory.spec 0).clientResult s (findClusterProg d)
+    ∃ o : Fin (2 ^ quotBits w₀ n),
+      ext = (o.val, (ext.2.1, ext.2.2)) ∧
+      ext.2.1 ≤ ext.2.2 ∧
+      probeSlot (quotBits w₀ n) o ext.2.1 = q := by
+  let d := mkClusterInput base w w₀ n k q r opTag
+  set br := (Memory.spec 0).clientResult s (backLenProg d)
+  set fr := (Memory.spec 0).clientResult s (fwdLenProg (d, br.1))
+  have hbr : br.1 ≤ 2 ^ quotBits w₀ n := clientResult_backLen_fst_le s d
+  have hext : (Memory.spec 0).clientResult s (findClusterProg d) =
+      ((q.val + 2 ^ quotBits w₀ n - br.1) &&& (2 ^ quotBits w₀ n - 1), (br.1, br.1 + fr.1)) := by
+    unfold findClusterProg
+    rw [clientResult_bind, clientState_backLen, clientResult_bind, clientResult_pure]; rfl
+  refine ⟨backSlot (quotBits w₀ n) q br.1, ?_, ?_, ?_⟩
+  · rw [hext, add_sub_and_eq_backSlot_val q hbr]
+  · rw [hext]; exact Nat.le_add_right _ _
+  · rw [show ((Memory.spec 0).clientResult s (findClusterProg d)).2.1 = br.1 by rw [hext]]
+    simpa using probeSlot_backSlot_add q br.1 0
+
+private theorem boundedWhile_snd_zero {δ : Type}
+    (body : δ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)) (d : δ) (n cnt : ℕ) :
+    boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d n (cnt, 0) = pure (cnt, 0) := by
+  cases n <;> simp [boundedWhile]
+
 private theorem clientResult_countWhile {δ : Type}
     (body : δ × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)) (d : δ) (s : Memory.State) (full : ℕ → Bool)
     {a : ℕ} (hstate : ∀ x, (Memory.spec 0).clientState s (body (d, x)) = s)
@@ -2061,11 +1957,10 @@ private theorem clientResult_countWhile {δ : Type}
     ∀ fuel cnt rem, cnt ≤ a → a - cnt < fuel → a - cnt < rem →
       (Memory.spec 0).clientResult s
         (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) body d fuel (cnt, rem)) = (a, 0) := by
-  intro fuel
-  induction fuel with
-  | zero => intro _ _ _ hlt _; omega
+  intro fuel cnt rem hcnt hfuel hrem
+  induction fuel generalizing cnt rem with
+  | zero => omega
   | succ fuel ih =>
-    intro cnt rem hcnt hfuel hrem
     have hg : 0 < rem := by omega
     simp only [boundedWhile, hg, ↓reduceIte]
     rw [clientResult_bind, hstate, hresult cnt hcnt]
@@ -2074,111 +1969,53 @@ private theorem clientResult_countWhile {δ : Type}
       simp only [Bool.toNat_true, one_ne_zero, ↓reduceIte]
       exact ih (cnt + 1) (rem - 1) (by omega) (by omega) (by omega)
     · rw [hempty]
-      simp only [Bool.toNat_false, ↓reduceIte]
-      rw [boundedWhile_snd_zero]; rfl
+      simp only [Bool.toNat_false, ↓reduceIte, boundedWhile_snd_zero, clientResult_pure]
 
-private theorem clientResult_backLen_aux (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) {a : ℕ} (ha_lt : a < 2 ^ quotBits w₀ n)
-    (hfull : ∀ c < a,
-      (extractFilterState base w w₀ n k s.mem).isFull
-        (backSlot (quotBits w₀ n) q (c + 1)) = true)
-    (hempty : (extractFilterState base w w₀ n k s.mem).isFull
-      (backSlot (quotBits w₀ n) q (a + 1)) = false) :
-    ∀ fuel cnt rem, cnt ≤ a → a - cnt < fuel → a - cnt < rem →
-      (Memory.spec 0).clientResult s
-        (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) backLenStep
-          (mkClusterInput base w w₀ n k q r opTag) fuel (cnt, rem)) = (a, 0) :=
-  clientResult_countWhile backLenStep _ s
-    (fun c => (extractFilterState base w w₀ n k s.mem).isFull (backSlot (quotBits w₀ n) q (c + 1)))
-    (fun _ => clientState_backLenStep _ _)
-    (fun cnt hcnt rem => by
-      rw [clientResult_backLenStep]
-      rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
-        show (mkClusterInput base w w₀ n k q r opTag).slotCap = 2 ^ quotBits w₀ n from rfl,
-        clientResult_readFull_mk, maskedSlot_backSlot q (a := cnt + 1) (by omega)])
-    hfull hempty
-
-private theorem clientResult_backLen_mk {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
+private theorem clientResult_findCluster_mk {U : ℕ} {S : Finset (Fin U)}
     {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k))
-    (opTag : ℕ) (s : Memory.State)
-    (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
-    (hS_lt : #S < 2 ^ quotBits w₀ n) :
-    (Memory.spec 0).clientResult s
-      (backLenProg (mkClusterInput base w w₀ n k q r opTag)) =
-      (hinv.backLen hS_lt q, 0) := by
-  have ha_le : hinv.backLen hS_lt q ≤ #S := hinv.backLen_le_card hS_lt q
-  have ha_lt : hinv.backLen hS_lt q < 2 ^ quotBits w₀ n := lt_of_le_of_lt ha_le hS_lt
-  unfold backLenProg
-  rw [show (mkClusterInput base w w₀ n k q r opTag).slotCap = 2 ^ quotBits w₀ n from rfl]
-  exact clientResult_backLen_aux base w w₀ n k q r opTag s ha_lt
-    (fun c hc => hinv.isFull_backSlot_of_le_backLen hS_lt q (by omega) (by omega))
-    (hinv.isFull_backSlot_succ_backLen hS_lt q)
-    (2 ^ quotBits w₀ n) 0 (2 ^ quotBits w₀ n) (Nat.zero_le _) (by omega) (by omega)
-
-private theorem clientResult_fwdLen_aux (base w w₀ n k : ℕ)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) {t : ℕ}
-    (hfull : ∀ c < t,
-      (extractFilterState base w w₀ n k s.mem).isFull
-        (probeSlot (quotBits w₀ n) q c) = true)
-    (hempty : (extractFilterState base w w₀ n k s.mem).isFull
-      (probeSlot (quotBits w₀ n) q t) = false) :
-    ∀ fuel cnt rem, cnt ≤ t → t - cnt < fuel → t - cnt < rem →
-      (Memory.spec 0).clientResult s
-        (boundedWhile (fun _ (st : ℕ × ℕ) => 0 < st.2) fwdLenStep
-          (mkClusterInput base w w₀ n k q r opTag) fuel (cnt, rem)) = (t, 0) :=
-  clientResult_countWhile fwdLenStep _ s
-    (fun c => (extractFilterState base w w₀ n k s.mem).isFull (probeSlot (quotBits w₀ n) q c))
-    (fun _ => clientState_fwdLenStep _ _)
-    (fun cnt _ rem => by
-      rw [clientResult_fwdLenStep]
-      rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
-        clientResult_readFull_mk, maskedSlot_probeSlot q cnt])
-    hfull hempty
-
-private theorem clientResult_fwdLen_mk {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
-    {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k))
-    (opTag : ℕ) (s : Memory.State)
-    (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
-    (hS_lt : #S < 2 ^ quotBits w₀ n) :
-    (Memory.spec 0).clientResult s
-      (fwdLenProg (mkClusterInput base w w₀ n k q r opTag, hinv.backLen hS_lt q)) =
-      (hinv.fwdLen hS_lt q, 0) := by
-  have ha_le : hinv.backLen hS_lt q ≤ #S := hinv.backLen_le_card hS_lt q
-  have ht_le : hinv.fwdLen hS_lt q ≤ #S - hinv.backLen hS_lt q := hinv.fwdLen_le_sub hS_lt q
-  unfold fwdLenProg
-  dsimp only
-  rw [show (mkClusterInput base w w₀ n k q r opTag).slotCap = 2 ^ quotBits w₀ n from rfl]
-  exact clientResult_fwdLen_aux base w w₀ n k q r opTag s
-    (fun c hc => hinv.isFull_probeSlot_of_lt_fwdLen hS_lt q hc)
-    (hinv.isFull_probeSlot_fwdLen hS_lt q)
-    (2 ^ quotBits w₀ n) 0 (2 ^ quotBits w₀ n - hinv.backLen hS_lt q)
-    (Nat.zero_le _) (by omega) (by omega)
-
-private theorem clientResult_findCluster_mk {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
-    {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k))
-    (opTag : ℕ) (s : Memory.State)
+    (s : Memory.State)
     (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
     (hS_lt : #S < 2 ^ quotBits w₀ n) :
     (Memory.spec 0).clientResult s
       (findClusterProg (mkClusterInput base w w₀ n k q r opTag)) =
       ((hinv.clusterStart hS_lt q).val, (hinv.backLen hS_lt q, hinv.clusterLen hS_lt q)) := by
-  have ha_le : hinv.backLen hS_lt q ≤ 2 ^ quotBits w₀ n :=
-    (hinv.backLen_le_card hS_lt q).trans hS_lt.le
+  let d := mkClusterInput base w w₀ n k q r opTag
+  let st := extractFilterState base w w₀ n k s.mem
+  have ha_le : hinv.backLen hS_lt q ≤ #S := hinv.backLen_le_card hS_lt q
+  have ht_le : hinv.fwdLen hS_lt q ≤ #S - hinv.backLen hS_lt q := hinv.fwdLen_le_sub hS_lt q
+  have hback : (Memory.spec 0).clientResult s (backLenProg d) = (hinv.backLen hS_lt q, 0) :=
+    clientResult_countWhile backLenStep d s
+      (fun c => st.isFull (backSlot (quotBits w₀ n) q (c + 1)))
+      (fun _ => clientState_backLenStep _ _)
+      (fun cnt _ _ => by
+        rw [clientResult_backLenStep, show d.qVal = q.val from rfl,
+          show d.slotCap = 2 ^ quotBits w₀ n from rfl,
+          show (Memory.spec 0).clientResult s (readFullProg (d, q.val + 2 ^ quotBits w₀ n -
+            (cnt + 1))) = (st.isFull (maskedSlot (quotBits w₀ n)
+              (q.val + 2 ^ quotBits w₀ n - (cnt + 1)))).toNat from readBit_eq_toNat _ _ _ _ _,
+          maskedSlot_backSlot q (a := cnt + 1) (by omega)])
+      (fun c _ => hinv.isFull_backSlot_of_le_backLen hS_lt q (by omega) (by omega))
+      (hinv.isFull_backSlot_succ_backLen hS_lt q)
+      (2 ^ quotBits w₀ n) 0 (2 ^ quotBits w₀ n) (Nat.zero_le _) (by omega) (by omega)
+  have hfwd : (Memory.spec 0).clientResult s (fwdLenProg (d, hinv.backLen hS_lt q)) =
+      (hinv.fwdLen hS_lt q, 0) :=
+    clientResult_countWhile fwdLenStep d s
+      (fun c => st.isFull (probeSlot (quotBits w₀ n) q c))
+      (fun _ => clientState_fwdLenStep _ _)
+      (fun cnt _ _ => by
+        rw [clientResult_fwdLenStep, show d.qVal = q.val from rfl,
+          show (Memory.spec 0).clientResult s (readFullProg (d, q.val + cnt)) =
+            (st.isFull (maskedSlot (quotBits w₀ n) (q.val + cnt))).toNat from
+              readBit_eq_toNat _ _ _ _ _,
+          maskedSlot_probeSlot q cnt])
+      (fun _ hc => hinv.isFull_probeSlot_of_lt_fwdLen hS_lt q hc)
+      (hinv.isFull_probeSlot_fwdLen hS_lt q)
+      (2 ^ quotBits w₀ n) 0 (2 ^ quotBits w₀ n - hinv.backLen hS_lt q)
+      (Nat.zero_le _) (by omega) (by omega)
   unfold findClusterProg
-  rw [clientResult_bind, clientState_backLen,
-    clientResult_backLen_mk _ _ _ _ _ _ _ _ _ hinv hS_lt,
-    clientResult_bind, clientState_fwdLen,
-    clientResult_fwdLen_mk _ _ _ _ _ _ _ _ _ hinv hS_lt, clientResult_pure]
-  simp only [mkClusterInput, add_sub_and_eq_backSlot_val q ha_le]
+  rw [clientResult_bind, clientState_backLen, hback, clientResult_bind, hfwd, clientResult_pure]
+  simp only [mkClusterInput, add_sub_and_eq_backSlot_val q (ha_le.trans hS_lt.le)]
   rfl
-
-private theorem calcRunStart_zero {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a : ℕ) :
-    calcRunStart st o a 0 = 0 := rfl
 
 private theorem calcRunStart_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a m : ℕ) :
     calcRunStart st o a (m + 1) =
@@ -2186,10 +2023,6 @@ private theorem calcRunStart_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2
   simp only [calcRunStart, List.range_succ, List.filter_append, List.length_append,
     List.filter_cons, List.filter_nil]
   cases decide (runsBefore st o (m + 1) ≤ occBefore st o a) <;> rfl
-
-private theorem calcTargetSlot_zero {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a : ℕ)
-    (r : Fin (2 ^ f)) :
-    calcTargetSlot st o a 0 r = 0 := rfl
 
 private theorem calcTargetSlot_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a m : ℕ)
     (r : Fin (2 ^ f)) :
@@ -2204,17 +2037,12 @@ private theorem calcTargetSlot_succ {b f : ℕ} (st : FilterState b f) (o : Fin 
     (decide (runsBefore st o (m + 1) ≤ occBefore st o (a + 1)) &&
       decide (st.remAt (probeSlot b o m) < r))) <;> rfl
 
-private theorem calcDeleteStopPrefix_zero {b f : ℕ} (st : FilterState b f)
-    (o : Fin (2 ^ b)) (a ℓ : ℕ) :
-    calcDeleteStopPrefix st o a ℓ 0 = ℓ := rfl
-
 private theorem calcDeleteStopPrefix_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b))
     (a ℓ : ℕ) {m : ℕ} (hm : m < ℓ) :
     let e := calcDeleteStopPrefix st o a ℓ m
     let cond :=
       decide (e = ℓ) && decide (a < m) && decide (occBefore st o m < runsBefore st o (m + 1))
     calcDeleteStopPrefix st o a ℓ (m + 1) = if cond then m else e := by
-  intro e cond
   let P : ℕ → Bool := fun k => decide (a < k ∧ occBefore st o k < runsBefore st o (k + 1))
   have hcond_P : (decide (a < m) && decide (occBefore st o m < runsBefore st o (m + 1))) = P m := by
     simp [P, Bool.decide_and]
@@ -2228,15 +2056,10 @@ private theorem calcDeleteStopPrefix_succ {b f : ℕ} (st : FilterState b f) (o 
     simp only [List.nil_append, List.head?_nil, Option.getD_none, decide_true, Bool.true_and,
       List.filter_cons, List.filter_nil]
     cases P m <;> rfl
-  | cons x xs =>
+  | cons x _ =>
     have hx_mem : x ∈ List.filter P (List.range m) := by simp [hL]
     have hx_lt : x < m := List.mem_range.mp (List.mem_of_mem_filter hx_mem)
-    have hne : x ≠ ℓ := by omega
-    simp [hne]
-
-private theorem queryAnyPrefix_zero {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a : ℕ)
-    (r : Fin (2 ^ f)) :
-    queryAnyPrefix st o a 0 r = false := rfl
+    simp [show x ≠ ℓ by omega]
 
 private theorem queryAnyPrefix_succ {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a m : ℕ)
     (r : Fin (2 ^ f)) :
@@ -2247,458 +2070,547 @@ private theorem queryAnyPrefix_succ {b f : ℕ} (st : FilterState b f) (o : Fin 
           decide (st.remAt (probeSlot b o m) = r))) := by
   simp [queryAnyPrefix, List.range_succ, List.any_append, Bool.decide_and, Bool.and_assoc]
 
-private theorem clientResult_occBefore_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (a : ℕ) :
-    (Memory.spec 0).clientResult s
-      (occBeforeProg (mkClusterInput base w w₀ n k q r opTag, (o.val, a))) =
-      (a, occBefore (extractFilterState base w w₀ n k s.mem) o a) := by
-  dsimp only [occBeforeProg]
-  have h := iterate_fst_inv occBeforeStep (mkClusterInput base w w₀ n k q r opTag, o.val) a
-    (fun m occ t => t = s ∧ occ = occBefore (extractFilterState base w w₀ n k s.mem) o m)
-    (fun m _ occ t ⟨ht, hocc⟩ => by
-      subst t
-      rw [clientResult_occBeforeStep, clientState_occBeforeStep, clientResult_readOcc_mk,
-        maskedSlot_probeSlot o m]
-      refine ⟨rfl, rfl, ?_⟩
-      rw [hocc, occBefore_succ]
-      cases (extractFilterState base w w₀ n k s.mem).isOcc (probeSlot (quotBits w₀ n) o m) <;> simp)
-    0 s ⟨rfl, rfl⟩
-  exact Prod.ext h.1 h.2.2
+private theorem ite_or_and_toNat {P Q R : Prop} [Decidable P] [Decidable Q] [Decidable R]
+    (x : ℕ) :
+    (if P ∨ Q ∧ R then x + 1 else x) = x + (decide P || (decide Q && decide R)).toNat := by
+  by_cases h1 : P <;> by_cases h2 : Q <;> by_cases h3 : R <;> simp [h1, h2, h3]
 
-private theorem clientResult_scanLoop_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (a ℓ : ℕ) :
+private theorem ite_and3_toNat {P Q R : Prop} [Decidable P] [Decidable Q] [Decidable R]
+    (b : Bool) :
+    (if (P ∧ Q) ∧ R then 1 else b.toNat) = (b || (decide P && decide Q && decide R)).toNat := by
+  cases b <;> by_cases h1 : P <;> by_cases h2 : Q <;> by_cases h3 : R <;> simp [h1, h2, h3]
+
+private theorem framedTriple_scanLoop_mk {a ℓ : ℕ} {s : Memory.State}
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
     let st := extractFilterState base w w₀ n k s.mem
     let env : ScanEnv := ⟨d, o.val, a, ℓ, occBefore st o a, occBefore st o (a + 1)⟩
-    (Memory.spec 0).clientResult s (scanLoopProg env) =
-      ⟨ℓ, runsBefore st o ℓ, occBefore st o ℓ, calcRunStart st o a ℓ, calcTargetSlot st o a ℓ r,
-        calcDeleteStop st o a ℓ, (queryAnyPrefix st o a ℓ r).toNat⟩ := by
+    Memory.FramedTriple W s (scanLoopProg env) (3 * ℓ) ∅ fun res t =>
+      res = ⟨ℓ, runsBefore st o ℓ, occBefore st o ℓ, calcRunStart st o a ℓ,
+        calcTargetSlot st o a ℓ r, calcDeleteStop st o a ℓ,
+        (queryAnyPrefix st o a ℓ r).toNat⟩ ∧ t = s := by
   intro d st env
   let snap (i : ℕ) : ScanState :=
     ⟨i, runsBefore st o i, occBefore st o i, calcRunStart st o a i, calcTargetSlot st o a i r,
       calcDeleteStopPrefix st o a ℓ i, (queryAnyPrefix st o a i r).toNat⟩
-  have h := iterate_invariant_of scanLoopStep env
-    (fun j m t => t = s ∧ j ≤ ℓ ∧ m = snap (ℓ - j))
-    (fun j m t ⟨ht, hj, hm⟩ => by
-      subst ht hm
-      set i := ℓ - (j + 1)
-      rw [clientState_scanLoopStep, show ℓ - j = i + 1 by omega]
-      refine ⟨rfl, by omega, ?_⟩
-      unfold scanLoopStep
-      rw [clientResult_bind, clientState_scanStepReads,
-        clientResult_bind, clientResult_pure, clientState_pure,
-        clientResult_bind, clientState_scanStepTarget,
-        clientResult_bind, clientState_scanStepStop,
-        clientResult_bind, clientState_scanStepQuery, clientResult_pure,
-        clientResult_scanStepTarget, clientResult_scanStepStop, clientResult_scanStepQuery,
-        clientResult_scanStepReads]
-      have hr_val : (mkClusterInput base w w₀ n k q r opTag).rVal = r.val := rfl
-      simp only [snap, env, d, hr_val, clientResult_readOcc_mk,
-        clientResult_readRunStart_mk, clientResult_readRem_mk, maskedSlot_probeSlot o i]
-      have hruns : runsBefore st o i +
-          (st.isRunStart (probeSlot (quotBits w₀ n) o i)).toNat = runsBefore st o (i + 1) := by
-        rw [runsBefore_succ]; cases st.isRunStart _ <;> simp
-      have hocc : occBefore st o i +
-          (st.isOcc (probeSlot (quotBits w₀ n) o i)).toNat = occBefore st o (i + 1) := by
-        rw [occBefore_succ]; cases st.isOcc _ <;> simp
-      rw [hruns, hocc]
+  refine (Memory.FramedTriple.iterate
+    (body := scanLoopStep) (safe := fun _ _ _ => True)
+    (d := env) (n := ℓ) (a₀ := ⟨0, 0, 0, 0, 0, ℓ, 0⟩) (c := 3) (S := ∅)
+    (fun i m t => t = s ∧ m = snap i)
+    ⟨rfl, by simp [snap, calcDeleteStopPrefix, queryAnyPrefix, calcRunStart, calcTargetSlot,
+      runsBefore, occBefore]⟩
+    (fun i hi m t ⟨ht, hm⟩ _ => ⟨trivial, by
+      subst t
+      subst m
+      have hrOcc := framedTriple_readOcc_mk (W := W) (q := q) (r := r) (opTag := opTag)
+        (idx := o.val + i) hfront
+      have hrRun := framedTriple_readRunStart_mk (W := W) (q := q) (r := r) (opTag := opTag)
+        (idx := o.val + i) hfront
+      have hrRem := framedTriple_readRem_mk (W := W) (q := q) (r := r) (opTag := opTag)
+        (idx := o.val + i) hfront
+      let p_i := probeSlot (quotBits w₀ n) o i
+      have hrds : Memory.FramedTriple W s (scanStepReadsProg (env, snap i)) 3 ∅ fun rds t =>
+          rds = ⟨(st.isOcc p_i).toNat, (st.isRunStart p_i).toNat, (st.remAt p_i).val⟩ ∧ t = s := by
+        unfold scanStepReadsProg
+        dsimp only [env, snap]
+        simp only [pure_bind, maskedSlot_probeSlot o i] at hrOcc hrRun hrRem ⊢
+        framed_triple
+      simp only [scanLoopStep, scanStepTargetProg_eq, scanStepStopProg_eq, scanStepQueryProg_eq,
+        pure_bind]
+      refine hrds.call_eq (c₂ := 0) subset_rfl (Memory.FramedTriple.pure (c := 0) ⟨rfl, ?_⟩)
+      have hruns : runsBefore st o i + (st.isRunStart p_i).toNat = runsBefore st o (i + 1) := by
+        dsimp only [p_i]
+        rw [runsBefore_succ]
+        cases st.isRunStart _ <;> simp
+      have hocc : occBefore st o i + (st.isOcc p_i).toNat = occBefore st o (i + 1) := by
+        dsimp only [p_i]
+        rw [occBefore_succ]
+        cases st.isOcc _ <;> simp
+      dsimp only [env, snap]
+      simp only [hruns, hocc, show d.rVal = r.val from rfl]
       ext
       iterate 3 rfl
-      · rw [calcRunStart_succ]; split_ifs <;> simp [*]
+      · rw [calcRunStart_succ]
+        split_ifs <;> simp [*]
       · rw [calcTargetSlot_succ]
-        dsimp only [snap]
-        change (if runsBefore st o (i + 1) ≤ occBefore st o a ∨
-            runsBefore st o (i + 1) ≤ occBefore st o (a + 1) ∧
-              st.remAt (probeSlot (quotBits w₀ n) o i) < r then
-            calcTargetSlot st o a i r + 1 else calcTargetSlot st o a i r) = _
-        by_cases h1 : runsBefore st o (i + 1) ≤ occBefore st o a <;>
-          by_cases h2 : runsBefore st o (i + 1) ≤ occBefore st o (a + 1) <;>
-          by_cases h3 : st.remAt (probeSlot (quotBits w₀ n) o i) < r <;> simp [h1, h2, h3]
-      · rw [calcDeleteStopPrefix_succ st o a ℓ (by omega)]; split_ifs <;> simp_all
+        exact ite_or_and_toNat (calcTargetSlot st o a i r)
+      · rw [calcDeleteStopPrefix_succ st o a ℓ hi]
+        split_ifs <;> simp_all
       · rw [queryAnyPrefix_succ]
-        dsimp only [st]
         simp only [← Fin.ext_iff]
-        cases queryAnyPrefix (extractFilterState base w w₀ n k t.mem) o a i r <;>
-          by_cases h1 : occBefore (extractFilterState base w w₀ n k t.mem) o a <
-            runsBefore (extractFilterState base w w₀ n k t.mem) o (i + 1) <;>
-          by_cases h2 : runsBefore (extractFilterState base w w₀ n k t.mem) o (i + 1) ≤
-            occBefore (extractFilterState base w w₀ n k t.mem) o (a + 1) <;>
-          by_cases h3 : (extractFilterState base w w₀ n k t.mem).remAt
-              (probeSlot (quotBits w₀ n) o i) = r <;> simp [h1, h2, h3])
-    (n := ℓ) (a := ⟨0, 0, 0, 0, 0, ℓ, 0⟩) (s := s)
-    ⟨rfl, le_rfl, by simp [snap, calcDeleteStopPrefix_zero, queryAnyPrefix_zero,
-      calcRunStart_zero, calcTargetSlot_zero, runsBefore, occBefore]⟩
-  exact (Nat.sub_zero ℓ ▸ h.2.2)
+        exact ite_and3_toNat (queryAnyPrefix st o a i r)⟩)
+    fun _ _ ⟨ht, hm⟩ _ => ⟨hm, ht⟩).2
 
-private theorem clientResult_scanCluster_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (a ℓ : ℕ) (hq : probeSlot (quotBits w₀ n) o a = q) :
+private theorem framedTriple_scanCluster_mk {a ℓ : ℕ} {s : Memory.State}
+    (ha : a ≤ ℓ) (hq : probeSlot (quotBits w₀ n) o a = q)
+    (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
     let st := extractFilterState base w w₀ n k s.mem
-    (Memory.spec 0).clientResult s (scanClusterProg (d, (o.val, (a, ℓ)))) =
-      ⟨(st.isOcc q).toNat, calcRunStart st o a ℓ, calcTargetSlot st o a ℓ r,
-        calcDeleteStop st o a ℓ, (queryAnyPrefix st o a ℓ r).toNat⟩ := by
-  intro d st
-  unfold scanClusterProg
-  rw [clientResult_bind, clientState_occBefore, clientResult_occBefore_mk,
-    clientResult_bind, clientState_readOcc,
-    clientResult_bind, clientResult_pure, clientState_pure,
-    clientResult_bind, clientState_scanLoop, clientResult_pure]
-  dsimp only [d]
-  rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
-    clientResult_readOcc_mk, maskedSlot_fin q]
+    Memory.FramedTriple W s (scanClusterProg (d, (o.val, (a, ℓ)))) (4 * ℓ + 1) ∅ fun res t =>
+      res = ⟨(st.isOcc q).toNat, calcRunStart st o a ℓ, calcTargetSlot st o a ℓ r,
+        calcDeleteStop st o a ℓ, (queryAnyPrefix st o a ℓ r).toNat⟩ ∧ t = s := by
+  let d := mkClusterInput base w w₀ n k q r opTag
+  let st := extractFilterState base w w₀ n k s.mem
+  have hocc : Memory.FramedTriple W s (occBeforeProg (d, (o.val, a))) a ∅ fun res t =>
+      res = (a, occBefore st o a) ∧ t = s :=
+    ((Memory.FramedTriple.iterate
+      (body := occBeforeStep) (safe := fun _ _ _ => True)
+      (d := (d, o.val)) (n := a) (a₀ := (0, 0)) (c := 1) (S := ∅)
+      (fun m cur t => t = s ∧ cur = (m, occBefore st o m)) ⟨rfl, rfl⟩
+      (fun m _ cur t ⟨ht, hcur⟩ _ => ⟨trivial, by
+        subst t; subst cur
+        change Memory.FramedTriple W s (readOccProg (d, o.val + m) >>= _) 1 ∅ _
+        refine (framedTriple_readOcc_mk (W := W) (q := q) (r := r) (opTag := opTag)
+          (idx := o.val + m) hfront).call_eq (c₂ := 0) subset_rfl
+          (Memory.FramedTriple.pure (c := 0) ⟨rfl, ?_⟩)
+        rw [maskedSlot_probeSlot o m, occBefore_succ]
+        cases st.isOcc (probeSlot (quotBits w₀ n) o m) <;> simp⟩)
+      fun _ _ ⟨ht, hcur⟩ _ => ⟨hcur, ht⟩).2).mono (Nat.one_mul a).le fun _ _ => id
+  have hoccQ := framedTriple_readOcc_mk (W := W) (q := q) (r := r) (opTag := opTag)
+    (idx := d.qVal) hfront
+  rw [show d.qVal = q.val from rfl, maskedSlot_fin q] at hoccQ
   have hocc_a1 : occBefore st o a + (st.isOcc q).toNat = occBefore st o (a + 1) := by
-    rw [occBefore_succ, hq]
-    cases st.isOcc q <;> rfl
-  rw [hocc_a1, clientResult_scanLoop_mk]
+    rw [occBefore_succ, hq]; cases st.isOcc q <;> rfl
+  have hloop := framedTriple_scanLoop_mk (W := W) (q := q) (o := o) (r := r)
+    (opTag := opTag) (a := a) (ℓ := ℓ) hfront
+  dsimp only at hloop
+  rw [← hocc_a1] at hloop
+  unfold scanClusterProg
+  simp only [pure_bind]
+  refine (hocc.call_eq (c₂ := 1 + 3 * ℓ) subset_rfl
+    (hoccQ.call_eq (c₂ := 3 * ℓ) subset_rfl ?_)).mono (by omega) fun _ _ => id
+  exact hloop.call_eq (c₂ := 0) subset_rfl
+    (Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl⟩)
 
-private theorem copySlot_spec_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (srcIdx dstIdx next : ℕ) :
+private abbrev copySlotProg (d : ClusterInput) (src dst next : ℕ) : Memory.Prog ℕ := do
+  let runBit ← readRunStartProg (d, src)
+  let remVal ← readRemProg (d, src)
+  let _ ← writeRunStartProg (d, (dst, runBit))
+  let _ ← writeRemProg (d, (dst, remVal))
+  pure next
+
+private theorem framedTriple_copySlot_mk {srcIdx dstIdx next : ℕ} {s : Memory.State}
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
     let st := extractFilterState base w w₀ n k s.mem
     let src := probeSlot (quotBits w₀ n) o srcIdx
     let dst := probeSlot (quotBits w₀ n) o dstIdx
-    let prog := copySlotProg d (o.val + srcIdx) (o.val + dstIdx) next
-    extractFilterState base w w₀ n k ((Memory.spec 0).clientState s prog).mem =
-      (st.setRunStart dst (st.isRunStart src)).setRem dst (st.remAt src) ∧
-    SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s prog) := by
-  intro d st src dst prog
-  dsimp only [prog, copySlotProg]
-  rw [clientState_bind, clientState_readRunStart,
-    clientState_bind, clientState_readRem,
-    clientState_bind, clientState_bind, clientState_pure,
-    clientResult_readRunStart_mk, clientResult_readRem_mk, maskedSlot_probeSlot o srcIdx]
-  refine ⟨?_, (slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _).trans
-    (slotFrame_writeRem_mk _ _ _ _ _ _ _ _ _ _ _)⟩
-  rw [extractFilterState_writeRem_mk, extractFilterState_writeRunStart_mk,
-    maskedSlot_probeSlot o dstIdx]
+    Memory.FramedTriple W s (copySlotProg d (o.val + srcIdx) (o.val + dstIdx) next) 6
+      (slotRegion base w w₀ n k) fun res t =>
+        res = next ∧ t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          (st.setRunStart dst (st.isRunStart src)).setRem dst (st.remAt src) := by
+  intro d st src dst
+  have hr1 := framedTriple_readRunStart_mk (W := W) (q := q) (r := r) (opTag := opTag)
+    (idx := o.val + srcIdx) hfront
+  have hr2 := framedTriple_readRem_mk (W := W) (q := q) (r := r) (opTag := opTag)
+    (idx := o.val + srcIdx) hfront
+  rw [maskedSlot_probeSlot o srcIdx] at hr1 hr2
+  have hw1 := framedTriple_writeRunStart_mk (W := W) (idx := o.val + dstIdx)
+    (bval := st.isRunStart src) hws hwf hfront
+  rw [maskedSlot_probeSlot o dstIdx] at hw1
+  unfold copySlotProg
+  refine hr1.call_eq (c₂ := 5) (Set.empty_subset _)
+    (hr2.call_eq (c₂ := 4) (Set.empty_subset _)
+      (hw1.call (c₂ := 2) subset_rfl fun _ t₁ ⟨hfr₁, hwf₁, hext₁⟩ _ => ?_))
+  have hw2 := framedTriple_writeRem_mk (W := W) (idx := o.val + dstIdx)
+    (r' := st.remAt src) hws hwf₁ (hfr₁.symm ▸ hfront)
+  rw [maskedSlot_probeSlot o dstIdx] at hw2
+  exact hw2.call (c₂ := 0) subset_rfl fun _ t₂ ⟨hfr₂, hwf₂, hext₂⟩ _ =>
+    Memory.FramedTriple.pure (c := 0) ⟨rfl, hfr₂.trans hfr₁, hwf₂, by rw [hext₂, hext₁]⟩
 
-private theorem extractFilterState_shiftRight_aux (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s_idx rem : ℕ) (s : Memory.State) :
+private theorem framedTriple_shiftRight_mk {s_idx ℓ : ℕ} {s : Memory.State}
+    (hs_le : s_idx ≤ ℓ) (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (iterate shiftRightStep (d, o.val) rem (s_idx + rem))).mem =
-      shiftRight (extractFilterState base w w₀ n k s.mem) o s_idx rem ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (iterate shiftRightStep (d, o.val) rem (s_idx + rem))) := by
+    Memory.FramedTriple W s (shiftRightProg ((d, o.val), (ℓ, ℓ - s_idx)))
+      (6 * (ℓ - s_idx)) (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          shiftRight (extractFilterState base w w₀ n k s.mem) o s_idx (ℓ - s_idx) := by
   intro d
-  induction rem generalizing s with
-  | zero => exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
-  | succ rem ih =>
-    change extractFilterState _ _ _ _ _
-      ((Memory.spec 0).clientState s
-        (shiftRightStep ((d, o.val), s_idx + (rem + 1)) >>=
-          iterate shiftRightStep (d, o.val) rem)).mem = _ ∧ _
-    have hstep := copySlot_spec_mk base w w₀ n k q o r opTag s
-      (s_idx + rem) (s_idx + rem + 1) (s_idx + rem)
-    have heq_step : shiftRightStep ((d, o.val), s_idx + (rem + 1)) =
-        copySlotProg d (o.val + (s_idx + rem)) (o.val + (s_idx + rem + 1)) (s_idx + rem) := by
-      simp only [shiftRightStep, copySlotProg, pure_bind]
-      rw [show s_idx + (rem + 1) - 1 = s_idx + rem by omega,
-        show s_idx + (rem + 1) = s_idx + rem + 1 by omega]
-    rw [clientState_bind, clientResult_shiftRightStep,
-      show ((d, o.val), s_idx + (rem + 1)).2 - 1 = s_idx + rem by dsimp only; omega, heq_step]
-    have ih' := ih ((Memory.spec 0).clientState s
-      (copySlotProg d (o.val + (s_idx + rem)) (o.val + (s_idx + rem + 1)) (s_idx + rem)))
-    exact ⟨by rw [ih'.1, hstep.1]; rfl, hstep.2.trans ih'.2⟩
+  let st₀ := extractFilterState base w w₀ n k s.mem
+  let rem := ℓ - s_idx
+  refine (Memory.FramedTriple.iterate
+    (body := shiftRightStep) (safe := fun _ _ _ => True)
+    (d := (d, o.val)) (n := rem) (a₀ := ℓ) (c := 6) (S := slotRegion base w w₀ n k)
+    (fun j pos t => pos = s_idx + (rem - j) ∧ t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+      shiftRight (extractFilterState base w w₀ n k t.mem) o s_idx (rem - j) =
+        shiftRight st₀ o s_idx rem)
+    ⟨by omega, rfl, hwf, rfl⟩
+    (fun j hj pos t ⟨hpos, hfr, hwf_t, hsh⟩ _ => ⟨trivial, by
+      subst pos
+      let m := rem - (j + 1)
+      have hm_eq : rem - j = m + 1 := by omega
+      have hprog : shiftRightStep ((d, o.val), s_idx + (rem - j)) =
+          copySlotProg d (o.val + (s_idx + m)) (o.val + (s_idx + m + 1)) (s_idx + m) := by
+        simp only [shiftRightStep, copySlotProg, pure_bind, hm_eq]
+        rw [show s_idx + (m + 1) - 1 = s_idx + m by omega,
+          show s_idx + (m + 1) = s_idx + m + 1 by omega]
+      rw [hprog]
+      exact (framedTriple_copySlot_mk (o := o) hws hwf_t (hfr.symm ▸ hfront)).mono le_rfl
+        fun _ t' ⟨hres, hfr', hwf', hext'⟩ =>
+          ⟨hres, hfr'.trans hfr, hwf', by
+            rw [← hsh, hm_eq, shiftRight]; dsimp only; rw [hext']⟩⟩)
+    fun _ t ⟨_, hfr, hwf_t, hsh⟩ _ =>
+      ⟨hfr, hwf_t, by simpa only [Nat.sub_self, shiftRight] using hsh⟩).2
 
-private theorem extractFilterState_shiftRight_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) {s_idx ℓ : ℕ} (hs_le : s_idx ≤ ℓ) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (shiftRightProg ((d, o.val), (ℓ, ℓ - s_idx)))).mem =
-      shiftRight (extractFilterState base w w₀ n k s.mem) o s_idx (ℓ - s_idx) ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (shiftRightProg ((d, o.val), (ℓ, ℓ - s_idx)))) := by
-  intro d
-  dsimp only [shiftRightProg]
-  have h := extractFilterState_shiftRight_aux base w w₀ n k q o r opTag s_idx (ℓ - s_idx) s
-  rwa [Nat.add_sub_of_le hs_le] at h
-
-private theorem extractFilterState_insertClearOld_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (s₀ s_idx : ℕ) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (insertClearOldProg ((d, o.val), ((st.isOcc q).toNat, (s₀, s_idx))))).mem =
-      (if st.isOcc q && decide (s_idx = s₀) then
-        st.setRunStart (probeSlot (quotBits w₀ n) o s₀) false
-      else st) ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (insertClearOldProg ((d, o.val), ((st.isOcc q).toNat, (s₀, s_idx))))) := by
-  intro d st
-  simp only [insertClearOldProg, pure_bind]
-  cases hocc : st.isOcc q <;> by_cases hs : s_idx = s₀
-  · simp only [Bool.toNat_false, Bool.false_and]
-    exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
-  · simp only [Bool.toNat_false, Bool.false_and]
-    exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
-  · simp only [Bool.toNat_true, ↓reduceIte, hs, Bool.true_and, decide_true]
-    have hz : writeRunStartProg (d, o.val + s₀, 0) =
-        writeRunStartProg (d, o.val + s₀, false.toNat) := rfl
-    rw [hz, extractFilterState_writeRunStart_mk, maskedSlot_probeSlot o s₀]
-    exact ⟨rfl, slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _⟩
-  · simp only [Bool.toNat_true, ↓reduceIte, hs, Bool.true_and, decide_false, Bool.false_eq_true]
-    exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
-
-private theorem extractFilterState_insertWriteNew_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (s₀ s_idx ℓ : ℕ) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    (Memory.spec 0).clientResult s
-      (insertWriteNewProg ((d, o.val), ((s₀, s_idx), ℓ))) = 0 ∧
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (insertWriteNewProg ((d, o.val), ((s₀, s_idx), ℓ)))).mem =
-      (((st.setRunStart (probeSlot (quotBits w₀ n) o s_idx) (decide (s_idx = s₀))).setRem
-        (probeSlot (quotBits w₀ n) o s_idx) r).setOcc q true).setFull
-        (probeSlot (quotBits w₀ n) o ℓ) true ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (insertWriteNewProg ((d, o.val), ((s₀, s_idx), ℓ)))) := by
-  intro d st
-  unfold insertWriteNewProg
-  simp only [pure_bind]
-  have hisStart : (if s_idx = s₀ then 1 else 0) = (decide (s_idx = s₀)).toNat := by
-    by_cases h : s_idx = s₀ <;> simp [h]
-  rw [hisStart,
-    clientResult_bind, clientResult_bind, clientResult_bind, clientResult_bind, clientResult_pure,
-    clientState_bind, clientState_bind, clientState_bind, clientState_bind, clientState_pure]
-  dsimp only [d]
-  rw [show (mkClusterInput base w w₀ n k q r opTag).qVal = q.val from rfl,
-    show (mkClusterInput base w w₀ n k q r opTag).rVal = r.val from rfl]
-  refine ⟨rfl, ?_, (((slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _).trans
-      (slotFrame_writeRem_mk _ _ _ _ _ _ _ _ _ _ _)).trans
-      (slotFrame_writeOcc_mk _ _ _ _ _ _ _ _ _ _ _)).trans
-      (slotFrame_writeFull_mk _ _ _ _ _ _ _ _ _ _ _)⟩
-  have h1 : writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, 1) =
-      writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, true.toNat) := rfl
-  have h2 : writeFullProg (mkClusterInput base w w₀ n k q r opTag, o.val + ℓ, 1) =
-      writeFullProg (mkClusterInput base w w₀ n k q r opTag, o.val + ℓ, true.toNat) := rfl
-  rw [h2, extractFilterState_writeFull_mk, h1, extractFilterState_writeOcc_mk,
-    extractFilterState_writeRem_mk, extractFilterState_writeRunStart_mk,
-    maskedSlot_probeSlot o s_idx, maskedSlot_fin q, maskedSlot_probeSlot o ℓ]
-
-private theorem extractFilterState_insertAfterScan_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (a ℓ : ℕ) (hq : probeSlot (quotBits w₀ n) o a = q) :
+private theorem framedTriple_insertAfterScan_mk {a ℓ : ℕ} {s : Memory.State}
+    (hq : probeSlot (quotBits w₀ n) o a = q)
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
     let st := extractFilterState base w w₀ n k s.mem
     let s₀ := calcRunStart st o a ℓ
     let s_idx := calcTargetSlot st o a ℓ r
-    (Memory.spec 0).clientResult s
-      (insertAfterScanProg ((d, o.val), (((st.isOcc q).toNat, ℓ), (s₀, s_idx)))) = 0 ∧
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (insertAfterScanProg ((d, o.val), (((st.isOcc q).toNat, ℓ), (s₀, s_idx))))).mem =
-      insertCluster st o a ℓ r ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (insertAfterScanProg ((d, o.val), (((st.isOcc q).toNat, ℓ), (s₀, s_idx))))) := by
+    Memory.FramedTriple W s
+      (insertAfterScanProg ((d, o.val), (((st.isOcc q).toNat, ℓ), (s₀, s_idx))))
+      (6 * ℓ + 10) (slotRegion base w w₀ n k) fun res t =>
+        res = 0 ∧ t.frontier = s.frontier ∧
+        extractFilterState base w w₀ n k t.mem = insertCluster st o a ℓ r := by
   intro d st s₀ s_idx
   have hs_le : s_idx ≤ ℓ := (List.length_filter_le _ _).trans (by simp)
-  unfold insertAfterScanProg
-  rw [clientResult_bind, clientResult_bind,
-    clientResult_pure, clientState_pure, clientResult_bind,
-    clientState_bind, clientState_bind,
-    clientResult_pure, clientState_pure, clientState_bind]
-  have h1 := extractFilterState_insertClearOld_mk base w w₀ n k q o r opTag s s₀ s_idx
-  set s₁ := (Memory.spec 0).clientState s
-    (insertClearOldProg ((d, o.val), ((st.isOcc q).toNat, (s₀, s_idx))))
-  have h2 := extractFilterState_shiftRight_mk base w w₀ n k q o r opTag s₁ hs_le
-  set s₂ := (Memory.spec 0).clientState s₁ (shiftRightProg ((d, o.val), (ℓ, ℓ - s_idx)))
-  have h3 := extractFilterState_insertWriteNew_mk base w w₀ n k q o r opTag s₂ s₀ s_idx ℓ
-  refine ⟨h3.1, ?_, (h1.2.trans h2.2).trans h3.2.2⟩
-  rw [h3.2.1, h2.1, h1.1]; dsimp only [insertCluster, s₀, s_idx]; rw [hq]
+  have h1 : Memory.FramedTriple W s
+      (insertClearOldProg ((d, o.val), ((st.isOcc q).toNat, (s₀, s_idx)))) 2
+      (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          if st.isOcc q && decide (s_idx = s₀) then
+            st.setRunStart (probeSlot (quotBits w₀ n) o s₀) false else st := by
+    simp only [insertClearOldProg, pure_bind]
+    cases st.isOcc q <;> by_cases hs : s_idx = s₀
+    · simp only [Bool.toNat_false, Bool.false_and]; exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl⟩
+    · simp only [Bool.toNat_false, Bool.false_and]; exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl⟩
+    · simp only [Bool.toNat_true, ↓reduceIte, hs, Bool.true_and, decide_true]
+      have hw := framedTriple_writeRunStart_mk (W := W) (idx := o.val + s₀) (bval := false)
+        hws hwf hfront
+      rwa [maskedSlot_probeSlot o s₀] at hw
+    · simp only [Bool.toNat_true, ↓reduceIte, hs, Bool.true_and, decide_false, Bool.false_eq_true]
+      exact Memory.FramedTriple.pure ⟨rfl, hwf, rfl⟩
+  unfold insertAfterScanProg; simp only [pure_bind]
+  refine (h1.call (c₂ := 6 * (ℓ - s_idx) + 8) subset_rfl fun _ t₁ ⟨hfr₁, hwf₁, hext₁⟩ _ => ?_).mono
+    (by have := Nat.mul_le_mul_left 6 (Nat.sub_le ℓ s_idx); omega) fun _ _ => id
+  refine (framedTriple_shiftRight_mk (o := o) hs_le hws hwf₁ (hfr₁.symm ▸ hfront)).call (c₂ := 8)
+    subset_rfl fun _ t₂ ⟨hfr₂, hwf₂, hext₂⟩ _ => ?_
+  unfold insertWriteNewProg; simp only [pure_bind]
+  have hisStart : (if s_idx = s₀ then 1 else 0) = (decide (s_idx = s₀)).toNat := by
+    by_cases h : s_idx = s₀ <;> simp [h]
+  rw [hisStart, show d.qVal = q.val from rfl, show d.rVal = r.val from rfl]
+  have hw1 := framedTriple_writeRunStart_mk (W := W) (idx := o.val + s_idx)
+    (bval := decide (s_idx = s₀)) hws hwf₂ ((hfr₂.trans hfr₁).symm ▸ hfront)
+  rw [maskedSlot_probeSlot o s_idx] at hw1
+  refine hw1.call (c₂ := 6) subset_rfl fun _ t₃ ⟨hfr₃, hwf₃, hext₃⟩ _ => ?_
+  have hw2 := framedTriple_writeRem_mk (W := W) (idx := o.val + s_idx) (r' := r)
+    hws hwf₃ (((hfr₃.trans hfr₂).trans hfr₁).symm ▸ hfront)
+  rw [maskedSlot_probeSlot o s_idx] at hw2
+  refine hw2.call (c₂ := 4) subset_rfl fun _ t₄ ⟨hfr₄, hwf₄, hext₄⟩ _ => ?_
+  have hw3 := framedTriple_writeOcc_mk (W := W) (idx := q.val) (bval := true)
+    hws hwf₄ ((((hfr₄.trans hfr₃).trans hfr₂).trans hfr₁).symm ▸ hfront)
+  rw [maskedSlot_fin q] at hw3
+  refine hw3.call (c₂ := 2) subset_rfl fun _ t₅ ⟨hfr₅, hwf₅, hext₅⟩ _ => ?_
+  have hw4 := framedTriple_writeFull_mk (W := W) (idx := o.val + ℓ) (bval := true)
+    hws hwf₅ (((((hfr₅.trans hfr₄).trans hfr₃).trans hfr₂).trans hfr₁).symm ▸ hfront)
+  rw [maskedSlot_probeSlot o ℓ] at hw4
+  exact hw4.call (c₂ := 0) subset_rfl fun _ t₆ ⟨hfr₆, _, hext₆⟩ _ =>
+    Memory.FramedTriple.pure (c := 0)
+      ⟨rfl, ((((hfr₆.trans hfr₅).trans hfr₄).trans hfr₃).trans hfr₂).trans hfr₁, by
+        rw [hext₆, hext₅, hext₄, hext₃, hext₂, hext₁]
+        dsimp only [insertCluster, s₀, s_idx]; rw [hq]⟩
 
-private theorem clientResult_deleteHasMore_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (s₀ e : ℕ) :
+private theorem framedTriple_shiftLeft_mk {s_idx rem : ℕ} {s : Memory.State}
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    (Memory.spec 0).clientResult s (deleteHasMoreProg ((d, o.val), (s₀, e))) =
-      (decide (s₀ + 1 < e) && !st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1))).toNat := by
-  intro d st
-  unfold deleteHasMoreProg
-  by_cases hlt : s₀ + 1 < e
-  · simp only [hlt, ↓reduceIte, clientResult_bind, decide_true, Bool.true_and]
-    rw [clientState_readRunStart]
-    dsimp only [d]
-    rw [clientResult_readRunStart_mk, maskedSlot_probeSlot o (s₀ + 1)]
-    cases st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1)) <;> simp
-  · simp [hlt]
-
-private theorem clientState_deleteHasMore (s : Memory.State)
-    (x : (ClusterInput × ℕ) × (ℕ × ℕ)) :
-    (Memory.spec 0).clientState s (deleteHasMoreProg x) = s := by
-  rcases x with ⟨⟨d, o⟩, s₀, e⟩
-  unfold deleteHasMoreProg
-  by_cases hlt : s₀ + 1 < e
-  · simp only [hlt, ↓reduceIte]
-    rw [clientState_bind, clientState_readRunStart]
-    split_ifs <;> rfl
-  · simp only [hlt, ↓reduceIte]; rfl
-
-private theorem extractFilterState_shiftLeft_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (rem s_idx : ℕ) (s : Memory.State) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (shiftLeftProg ((d, o.val), (s_idx, rem)))).mem =
-      shiftLeft (extractFilterState base w w₀ n k s.mem) o s_idx rem ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (shiftLeftProg ((d, o.val), (s_idx, rem)))) := by
+    Memory.FramedTriple W s (shiftLeftProg ((d, o.val), (s_idx, rem)))
+      (6 * rem) (slotRegion base w w₀ n k) fun _ t =>
+        t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+        extractFilterState base w w₀ n k t.mem =
+          shiftLeft (extractFilterState base w w₀ n k s.mem) o s_idx rem := by
   intro d
-  dsimp only [shiftLeftProg]
-  induction rem generalizing s s_idx with
-  | zero => exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
-  | succ rem ih =>
-    change extractFilterState _ _ _ _ _
-      ((Memory.spec 0).clientState s
-        (shiftLeftStep ((d, o.val), s_idx) >>= iterate shiftLeftStep (d, o.val) rem)).mem = _ ∧ _
-    rw [clientState_bind, clientResult_shiftLeftStep]
-    have hstep := copySlot_spec_mk base w w₀ n k q o r opTag s (s_idx + 1) s_idx (s_idx + 1)
-    have heq_step : shiftLeftStep ((d, o.val), s_idx) =
-        copySlotProg d (o.val + (s_idx + 1)) (o.val + s_idx) (s_idx + 1) := rfl
-    rw [heq_step]
-    have ih' := ih (s_idx + 1) ((Memory.spec 0).clientState s
-      (copySlotProg d (o.val + (s_idx + 1)) (o.val + s_idx) (s_idx + 1)))
-    exact ⟨by rw [ih'.1, hstep.1]; rfl, hstep.2.trans ih'.2⟩
+  let st₀ := extractFilterState base w w₀ n k s.mem
+  refine (Memory.FramedTriple.iterate
+    (body := shiftLeftStep) (safe := fun _ _ _ => True)
+    (d := (d, o.val)) (n := rem) (a₀ := s_idx) (c := 6) (S := slotRegion base w w₀ n k)
+    (fun j pos t => pos = s_idx + j ∧ t.frontier = s.frontier ∧ Memory.WellFormed W t ∧
+      shiftLeft (extractFilterState base w w₀ n k t.mem) o (s_idx + j) (rem - j) =
+        shiftLeft st₀ o s_idx rem)
+    ⟨(Nat.add_zero _).symm, rfl, hwf, rfl⟩
+    (fun j hj pos t ⟨hpos, hfr, hwf_t, hsh⟩ _ => ⟨trivial, by
+      subst pos
+      have hm_eq : rem - j = (rem - (j + 1)) + 1 := by omega
+      exact (framedTriple_copySlot_mk (o := o) (srcIdx := s_idx + j + 1)
+        (dstIdx := s_idx + j) (next := s_idx + j + 1) hws hwf_t (hfr.symm ▸ hfront)).mono le_rfl
+        fun _ t' ⟨hres, hfr', hwf', hext'⟩ =>
+          ⟨hres.trans (Nat.add_assoc _ _ _), hfr'.trans hfr, hwf', by
+            rw [← hsh, hm_eq, shiftLeft]; dsimp only; rw [hext', Nat.add_assoc]⟩⟩)
+    fun _ t ⟨_, hfr, hwf_t, hsh⟩ _ =>
+      ⟨hfr, hwf_t, by simpa only [Nat.sub_self, shiftLeft] using hsh⟩).2
 
-private theorem extractFilterState_deleteUpdateRun_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (hasMore : Bool) (s₀ s_idx : ℕ) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (deleteUpdateRunProg ((d, o.val), (hasMore.toNat, (s₀, s_idx))))).mem =
-      (if !hasMore then
-        st.setOcc q false
-      else if s_idx = s₀ then
-        st.setRunStart (probeSlot (quotBits w₀ n) o s₀) true
-      else st) ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (deleteUpdateRunProg ((d, o.val), (hasMore.toNat, (s₀, s_idx))))) := by
-  intro d st
-  simp only [deleteUpdateRunProg, pure_bind]
-  cases hasMore
-  · simp only [Bool.toNat_false, ↓reduceIte, Bool.not_false]
-    have hz : writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, 0) =
-        writeOccProg (mkClusterInput base w w₀ n k q r opTag, q.val, false.toNat) := rfl
-    rw [show d.qVal = q.val from rfl, hz, extractFilterState_writeOcc_mk, maskedSlot_fin q]
-    exact ⟨rfl, slotFrame_writeOcc_mk _ _ _ _ _ _ _ _ _ _ _⟩
-  · by_cases hs : s_idx = s₀
-    · simp only [Bool.toNat_true, one_ne_zero, ↓reduceIte, hs, Bool.not_true, Bool.false_eq_true]
-      have h1 : writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, o.val + s₀, 1) =
-          writeRunStartProg (mkClusterInput base w w₀ n k q r opTag, o.val + s₀, true.toNat) := rfl
-      rw [h1, extractFilterState_writeRunStart_mk, maskedSlot_probeSlot o s₀]
-      exact ⟨rfl, slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _⟩
-    · simp only [Bool.toNat_true, one_ne_zero, ↓reduceIte, hs, Bool.not_true, Bool.false_eq_true]
-      exact ⟨rfl, SlotFrame.refl _ _ _ _ _ _⟩
-
-private theorem extractFilterState_deleteClearEnd_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (e : ℕ) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    let p_end := probeSlot (quotBits w₀ n) o (e - 1)
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s (deleteClearEndProg ((d, o.val), e))).mem =
-      ((st.setFull p_end false).setRunStart p_end false).setRem p_end
-        ⟨0, Nat.two_pow_pos (remBits w₀ k)⟩ ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s (deleteClearEndProg ((d, o.val), e))) := by
-  intro d st p_end
-  unfold deleteClearEndProg
-  rw [clientState_bind, clientResult_pure, clientState_pure,
-    clientState_bind, clientResult_pure, clientState_pure,
-    clientState_bind, clientState_bind]
-  refine ⟨?_, ((slotFrame_writeFull_mk _ _ _ _ _ _ _ _ _ _ _).trans
-    (slotFrame_writeRunStart_mk _ _ _ _ _ _ _ _ _ _ _)).trans
-    (slotFrame_writeRem_mk _ _ _ _ _ _ _ _ _ _ _)⟩
-  let zeroRem : Fin (2 ^ remBits w₀ k) := ⟨0, Nat.two_pow_pos _⟩
-  have hrm : writeRemProg (d, o.val + (e - 1), 0) =
-      writeRemProg (d, o.val + (e - 1), zeroRem.val) := rfl
-  have hrs : writeRunStartProg (d, o.val + (e - 1), 0) =
-      writeRunStartProg (d, o.val + (e - 1), false.toNat) := rfl
-  have hfl : writeFullProg (d, o.val + (e - 1), 0) =
-      writeFullProg (d, o.val + (e - 1), false.toNat) := rfl
-  rw [hrm, extractFilterState_writeRem_mk, hrs, extractFilterState_writeRunStart_mk,
-    hfl, extractFilterState_writeFull_mk, maskedSlot_probeSlot o (e - 1)]
-
-private theorem deleteAfterScan_spec_of_lt (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (s₀ s_idx e : ℕ) (hlt : s_idx < e) :
-    let d := mkClusterInput base w w₀ n k q r opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    let hasMore := decide (s₀ + 1 < e) && !st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1))
-    let st1 := shiftLeft st o s_idx (e - 1 - s_idx)
-    let st2 := if !hasMore then st1.setOcc q false
-      else if s_idx = s₀ then st1.setRunStart (probeSlot (quotBits w₀ n) o s₀) true else st1
-    let p_end := probeSlot (quotBits w₀ n) o (e - 1)
-    (Memory.spec 0).clientResult s (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e))) = 0 ∧
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e)))).mem =
-      ((st2.setFull p_end false).setRunStart p_end false).setRem p_end
-        ⟨0, Nat.two_pow_pos (remBits w₀ k)⟩ ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e)))) := by
-  intro d st hasMore st1 st2 p_end
-  unfold deleteAfterScanProg; simp only [hlt, ↓reduceIte, pure_bind]
-  rw [clientResult_bind, clientState_deleteHasMore,
-    clientResult_deleteHasMore_mk, clientResult_bind,
-    clientResult_bind, clientResult_bind, clientResult_pure,
-    clientState_bind, clientState_deleteHasMore,
-    clientResult_deleteHasMore_mk, clientState_bind,
-    clientState_bind, clientState_bind, clientState_pure]
-  have h1 := extractFilterState_shiftLeft_mk base w w₀ n k q o r opTag (e - 1 - s_idx) s_idx s
-  set s₁ := (Memory.spec 0).clientState s (shiftLeftProg ((d, o.val), (s_idx, e - 1 - s_idx)))
-  have h2 := extractFilterState_deleteUpdateRun_mk base w w₀ n k q o r opTag s₁ hasMore s₀ s_idx
-  set s₂ := (Memory.spec 0).clientState s₁
-    (deleteUpdateRunProg ((d, o.val), (hasMore.toNat, (s₀, s_idx))))
-  have h3 := extractFilterState_deleteClearEnd_mk base w w₀ n k q o r opTag s₂ e
-  exact ⟨rfl, by rw [h3.1, h2.1, h1.1], (h1.2.trans h2.2).trans h3.2⟩
-
-private theorem extractFilterState_deleteAfterScan_mk (base w w₀ n k : ℕ)
-    (q o : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ)
-    (s : Memory.State) (a ℓ : ℕ) (hq : probeSlot (quotBits w₀ n) o a = q)
-    (hs_lt_e :
-      calcTargetSlot (extractFilterState base w w₀ n k s.mem) o a ℓ r <
-        calcDeleteStop (extractFilterState base w w₀ n k s.mem) o a ℓ) :
+private theorem framedTriple_deleteAfterScan_mk {a ℓ : ℕ} {s : Memory.State}
+    (hq : probeSlot (quotBits w₀ n) o a = q)
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
     let d := mkClusterInput base w w₀ n k q r opTag
     let st := extractFilterState base w w₀ n k s.mem
     let s₀ := calcRunStart st o a ℓ
     let s_idx := calcTargetSlot st o a ℓ r
     let e := calcDeleteStop st o a ℓ
-    (Memory.spec 0).clientResult s
-      (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e))) = 0 ∧
-    extractFilterState base w w₀ n k
-      ((Memory.spec 0).clientState s
-        (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e)))).mem =
-      deleteCluster st o a ℓ r ∧
-    SlotFrame base w w₀ n k s
-      ((Memory.spec 0).clientState s
-        (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e)))) := by
-  intro d st s₀ s_idx e
-  simpa only [deleteCluster, hq] using
-    deleteAfterScan_spec_of_lt base w w₀ n k q o r opTag s s₀ s_idx e hs_lt_e
+    Memory.FramedTriple W s (deleteAfterScanProg ((d, o.val), ((s₀, s_idx), e)))
+      (6 * e + 9) (slotRegion base w w₀ n k) fun res t =>
+        res = 0 ∧ t.frontier = s.frontier ∧
+        (s_idx < e → extractFilterState base w w₀ n k t.mem = deleteCluster st o a ℓ r) := by
+  dsimp only
+  let d := mkClusterInput base w w₀ n k q r opTag
+  let st := extractFilterState base w w₀ n k s.mem
+  let s₀ := calcRunStart st o a ℓ
+  let s_idx := calcTargetSlot st o a ℓ r
+  let e := calcDeleteStop st o a ℓ
+  unfold deleteAfterScanProg
+  dsimp only
+  by_cases hlt : s_idx < e
+  · rw [ite_eq_left hlt]
+    simp only [pure_bind]
+    let hasMore := decide (s₀ + 1 < e) && !st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1))
+    have h0 : Memory.FramedTriple W s (deleteHasMoreProg ((d, o.val), (s₀, e))) 1 ∅ fun res t =>
+        res = hasMore.toNat ∧ t = s := by
+      unfold deleteHasMoreProg
+      dsimp only
+      by_cases h1 : s₀ + 1 < e
+      · rw [ite_eq_left h1]
+        have hrd := framedTriple_readRunStart_mk (W := W) (q := q) (r := r) (opTag := opTag)
+          (idx := o.val + (s₀ + 1)) hfront
+        rw [maskedSlot_probeSlot o (s₀ + 1)] at hrd
+        refine hrd.call_eq (c₂ := 0) subset_rfl ?_
+        change Memory.FramedTriple W s
+          (if (st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1))).toNat = 0 then pure 1
+            else pure 0) 0 ∅ fun res t =>
+            res = (decide (s₀ + 1 < e) &&
+              !st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1))).toNat ∧ t = s
+        cases st.isRunStart (probeSlot (quotBits w₀ n) o (s₀ + 1)) <;>
+          exact Memory.FramedTriple.pure (c := 0) ⟨by simp [h1], rfl⟩
+      · rw [ite_eq_right h1]
+        exact Memory.FramedTriple.pure (c := 1) ⟨by simp [hasMore, h1], rfl⟩
+    have hmul : 1 + (6 * (e - 1 - s_idx) + 8) ≤ 6 * e + 9 := by
+      rw [Nat.add_left_comm]
+      exact Nat.add_le_add_right
+        (Nat.mul_le_mul_left 6 ((Nat.sub_le _ _).trans (Nat.sub_le _ _))) 9
+    refine (?_ : Memory.FramedTriple W s _ (1 + (6 * (e - 1 - s_idx) + 8))
+      (slotRegion base w w₀ n k) _).mono hmul fun _ _ => id
+    refine h0.call_eq (c₂ := 6 * (e - 1 - s_idx) + 8) (Set.empty_subset _) ?_
+    refine (framedTriple_shiftLeft_mk (W := W) (o := o) (s_idx := s_idx)
+      (rem := e - 1 - s_idx) hws hwf hfront).call (c₂ := 8) subset_rfl ?_
+    rintro _ t₁ ⟨hfr₁, hwf₁, hext₁⟩ _
+    have h2 : Memory.FramedTriple W t₁
+        (deleteUpdateRunProg ((d, o.val), (hasMore.toNat, (s₀, s_idx)))) 2
+        (slotRegion base w w₀ n k) fun _ t₂ =>
+          t₂.frontier = t₁.frontier ∧ Memory.WellFormed W t₂ ∧
+          extractFilterState base w w₀ n k t₂.mem =
+            if !hasMore then (extractFilterState base w w₀ n k t₁.mem).setOcc q false
+            else if s_idx = s₀ then
+              (extractFilterState base w w₀ n k t₁.mem).setRunStart
+                (probeSlot (quotBits w₀ n) o s₀) true
+            else extractFilterState base w w₀ n k t₁.mem := by
+      simp only [deleteUpdateRunProg, pure_bind]
+      rcases Bool.dichotomy hasMore with hmore | hmore <;> rw [hmore]
+      · simp only [Bool.toNat_false, ↓reduceIte, Bool.not_false]
+        have hw := framedTriple_writeOcc_mk (W := W) (idx := q.val) (bval := false)
+          hws hwf₁ (hfr₁.symm ▸ hfront)
+        rwa [maskedSlot_fin q] at hw
+      · simp only [Bool.toNat_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        rw [ite_eq_right Nat.one_ne_zero]
+        by_cases hs : s_idx = s₀
+        · rw [ite_eq_left hs, ite_eq_left hs]
+          have hw := framedTriple_writeRunStart_mk (W := W) (idx := o.val + s₀) (bval := true)
+            hws hwf₁ (hfr₁.symm ▸ hfront)
+          rwa [maskedSlot_probeSlot o s₀] at hw
+        · rw [ite_eq_right hs, ite_eq_right hs]
+          exact Memory.FramedTriple.pure (c := 2) ⟨rfl, hwf₁, rfl⟩
+    refine h2.call (c₂ := 6) subset_rfl ?_
+    rintro _ t₂ ⟨hfr₂, hwf₂, hext₂⟩ _
+    unfold deleteClearEndProg
+    simp only [pure_bind, bind_assoc]
+    have hw1 := framedTriple_writeFull_mk (W := W) (idx := o.val + (e - 1)) (bval := false)
+      hws hwf₂ ((hfr₂.trans hfr₁).symm ▸ hfront)
+    rw [maskedSlot_probeSlot o (e - 1)] at hw1
+    refine hw1.call (c₂ := 4) subset_rfl ?_
+    rintro _ t₃ ⟨hfr₃, hwf₃, hext₃⟩ _
+    have hw2 := framedTriple_writeRunStart_mk (W := W) (idx := o.val + (e - 1)) (bval := false)
+      hws hwf₃ (((hfr₃.trans hfr₂).trans hfr₁).symm ▸ hfront)
+    rw [maskedSlot_probeSlot o (e - 1)] at hw2
+    refine hw2.call (c₂ := 2) subset_rfl ?_
+    rintro _ t₄ ⟨hfr₄, hwf₄, hext₄⟩ _
+    have hw3 := framedTriple_writeRem_mk (W := W) (idx := o.val + (e - 1))
+      (r' := ⟨0, Nat.two_pow_pos _⟩) hws hwf₄
+      ((((hfr₄.trans hfr₃).trans hfr₂).trans hfr₁).symm ▸ hfront)
+    rw [maskedSlot_probeSlot o (e - 1)] at hw3
+    refine hw3.call (c₂ := 0) subset_rfl ?_
+    rintro _ t₅ ⟨hfr₅, _, hext₅⟩ _
+    exact Memory.FramedTriple.pure (c := 0)
+      ⟨rfl, (((hfr₅.trans hfr₄).trans hfr₃).trans hfr₂).trans hfr₁, fun _ => by
+        rw [hext₅, hext₄, hext₃, hext₂, hext₁]
+        change _ = deleteCluster st o a ℓ r
+        unfold deleteCluster
+        dsimp only
+        rw [hq]⟩
+  · rw [ite_eq_right hlt]
+    exact Memory.FramedTriple.pure (c := 6 * e + 9) ⟨rfl, rfl, fun h => (hlt h).elim⟩
+
+private theorem calcDeleteStop_le {b f : ℕ} (st : FilterState b f) (o : Fin (2 ^ b)) (a ℓ : ℕ) :
+    calcDeleteStop st o a ℓ ≤ ℓ := by
+  dsimp only [calcDeleteStop, calcDeleteStopPrefix]
+  cases h : List.filter
+      (fun k => decide (a < k ∧ occBefore st o k < runsBefore st o (k + 1))) (List.range ℓ) with
+  | nil => exact le_rfl
+  | cons x _ =>
+    have hx : x ∈ List.filter
+        (fun k => decide (a < k ∧ occBefore st o k < runsBefore st o (k + 1)))
+        (List.range ℓ) := by rw [h]; exact List.mem_cons_self
+    exact (List.mem_range.mp (List.mem_of_mem_filter hx)).le
+
+private theorem framedTriple_clusterOp_at {a ℓ : ℕ} {s : Memory.State}
+    (hext : (Memory.spec 0).clientResult s
+      (findClusterProg (mkClusterInput base w w₀ n k q r opTag)) = (o.val, (a, ℓ)))
+    (ha_le : a ≤ ℓ) (hq : probeSlot (quotBits w₀ n) o a = q)
+    (hws : WriteWidthSafe W (mkClusterInput base w w₀ n k q r opTag))
+    (hwf : Memory.WellFormed W s) (hfront : base + space w w₀ n k ≤ s.frontier) :
+    let d := mkClusterInput base w w₀ n k q r opTag
+    let st := extractFilterState base w w₀ n k s.mem
+    Memory.FramedTriple W s (clusterOpProg d) (11 * ℓ + 13) (slotRegion base w w₀ n k)
+      fun res s' =>
+        s'.frontier = s.frontier ∧
+        (opTag = 0 → res = 0 ∧
+          extractFilterState base w w₀ n k s'.mem = insertCluster st o a ℓ r) ∧
+        (opTag = 1 → calcTargetSlot st o a ℓ r < calcDeleteStop st o a ℓ → res = 0 ∧
+          extractFilterState base w w₀ n k s'.mem = deleteCluster st o a ℓ r) ∧
+        (opTag ≠ 0 → opTag ≠ 1 →
+          res = (st.isOcc q).toNat * (queryAnyPrefix st o a ℓ r).toNat ∧ s' = s) := by
+  intro d st
+  have hfc : Memory.FramedTriple W s (findClusterProg d) (ℓ + 2) ∅
+      fun res t => res = (o.val, (a, ℓ)) ∧ t = s := by
+    have h0 := framedTriple_findCluster_mk (W := W) (q := q) (r := r) (opTag := opTag) hfront
+    dsimp only at h0
+    rw [hext] at h0
+    exact h0
+  have hsc := framedTriple_scanCluster_mk (W := W) (q := q) (o := o) (r := r)
+    (opTag := opTag) (a := a) (ℓ := ℓ) ha_le hq hfront
+  unfold clusterOpProg
+  refine (hfc.call_eq (c₂ := 4 * ℓ + 1 + (6 * ℓ + 10)) (Set.empty_subset _)
+    (hsc.call_eq (c₂ := 6 * ℓ + 10) (Set.empty_subset _) ?_)).mono
+      (by omega) fun _ _ => id
+  unfold clusterDispatchProg
+  dsimp only
+  rw [show d.opTag = opTag from rfl]
+  by_cases h0 : opTag = 0
+  · rw [ite_eq_left h0]
+    exact (framedTriple_insertAfterScan_mk (o := o) hq hws hwf hfront).mono le_rfl
+      fun _ _ ⟨hr, hfr, he⟩ =>
+        ⟨hfr, fun _ => ⟨hr, he⟩, fun h1 _ => (by omega : False).elim, fun hn0 _ => (hn0 h0).elim⟩
+  · rw [ite_eq_right h0]
+    by_cases h1 : opTag = 1
+    · rw [ite_eq_left h1]
+      have hdel_le := calcDeleteStop_le (extractFilterState base w w₀ n k s.mem) o a ℓ
+      exact (framedTriple_deleteAfterScan_mk (o := o) hq hws hwf hfront).mono
+        (by omega) fun _ _ ⟨hr, hfr, he⟩ =>
+          ⟨hfr, fun h0' => (h0 h0').elim, fun _ hlt => ⟨hr, he hlt⟩, fun _ hn1 => (hn1 h1).elim⟩
+    · rw [ite_eq_right h1]
+      exact Memory.FramedTriple.pure
+        ⟨rfl, fun h0' => (h0 h0').elim, fun h1' _ => (h1 h1').elim, fun _ _ => ⟨rfl, rfl⟩⟩
+
+end FramedSpecs
+
+/-! ### 8.3 Public admissibility, cost, and `FilterInv` refinement endpoints -/
+
+/-- Memory admissibility (`ValidHistory`) of `clusterOpProg` on `mkClusterInput`. -/
+theorem validHistory_clusterOp_mk {base w w₀ n k : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (hfront : base + space w w₀ n k ≤ s.frontier)
+    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) {opTag : ℕ}
+    (hcs : ClusterSafe w (mkClusterInput base w w₀ n k q r opTag)) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s
+        (clusterOpProg (mkClusterInput base w w₀ n k q r opTag))) := by
+  obtain ⟨o, hext, ha_le, hq⟩ :=
+    clientResult_findCluster_probe_mk (base := base) (w := w) (w₀ := w₀) (n := n) (k := k)
+      (q := q) (r := r) (opTag := opTag) s
+  exact (framedTriple_clusterOp_at hext ha_le hq hcs.writeWidthSafe hwf hfront).validHistory
+
+private theorem filterInv_cluster_congr {U b f n : ℕ} {S : Finset (Fin U)}
+    {quot : Fin U → Fin (2 ^ b)} {rem : Fin U → Fin (2 ^ f)}
+    {st₁ st₂ : FilterState b f} (h : st₁ = st₂)
+    (h₁ : FilterInv n S quot rem st₁) (h₂ : FilterInv n S quot rem st₂)
+    (hS_lt : #S < 2 ^ b) (q : Fin (2 ^ b)) :
+    (h₁.clusterStart hS_lt q).val = (h₂.clusterStart hS_lt q).val ∧
+    h₁.backLen hS_lt q = h₂.backLen hS_lt q ∧
+    h₁.clusterLen hS_lt q = h₂.clusterLen hS_lt q := by
+  subst h
+  exact ⟨rfl, rfl, rfl⟩
+
+private theorem clusterOp_filterInv_spec {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
+    {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
+    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) (opTag : ℕ) (s : Memory.State)
+    (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
+    (hS_lt : #S < 2 ^ quotBits w₀ n) {d : ClusterInput}
+    (hd : d = mkClusterInput base w w₀ n k q r opTag) :
+    memoryCost (clusterOpProg d) s ≤ 11 * hinv.clusterLen hS_lt q + 13 ∧
+    SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s (clusterOpProg d)) ∧
+    (opTag = 0 →
+      (Memory.spec 0).clientResult s (clusterOpProg d) = 0 ∧
+      extractFilterState base w w₀ n k ((Memory.spec 0).clientState s (clusterOpProg d)).mem =
+        insertCluster (extractFilterState base w w₀ n k s.mem)
+          (hinv.clusterStart hS_lt q) (hinv.backLen hS_lt q) (hinv.clusterLen hS_lt q) r) ∧
+    (opTag = 1 →
+      calcTargetSlot (extractFilterState base w w₀ n k s.mem)
+        (hinv.clusterStart hS_lt q) (hinv.backLen hS_lt q) (hinv.clusterLen hS_lt q) r <
+      calcDeleteStop (extractFilterState base w w₀ n k s.mem)
+        (hinv.clusterStart hS_lt q) (hinv.backLen hS_lt q) (hinv.clusterLen hS_lt q) →
+      (Memory.spec 0).clientResult s (clusterOpProg d) = 0 ∧
+      extractFilterState base w w₀ n k ((Memory.spec 0).clientState s (clusterOpProg d)).mem =
+        deleteCluster (extractFilterState base w w₀ n k s.mem)
+          (hinv.clusterStart hS_lt q) (hinv.backLen hS_lt q) (hinv.clusterLen hS_lt q) r) ∧
+    (opTag ≠ 0 → opTag ≠ 1 →
+      (Memory.spec 0).clientResult s (clusterOpProg d) =
+        ((extractFilterState base w w₀ n k s.mem).isOcc q).toNat *
+          (queryAnyPrefix (extractFilterState base w w₀ n k s.mem)
+            (hinv.clusterStart hS_lt q) (hinv.backLen hS_lt q) (hinv.clusterLen hS_lt q) r).toNat ∧
+      (Memory.spec 0).clientState s (clusterOpProg d) = s) := by
+  let F := base + space w w₀ n k
+  let sp := padState F s
+  let d₀ := mkClusterInput base w w₀ n k q r opTag
+  have hst_pad : extractFilterState base w w₀ n k sp.mem =
+      extractFilterState base w w₀ n k s.mem :=
+    extractFilterState_padState base w w₀ n k s
+  have hinv_sp : FilterInv n S quot rem (extractFilterState base w w₀ n k sp.mem) :=
+    hst_pad.symm ▸ hinv
+  have hext_sp := clientResult_findCluster_mk (opTag := opTag) (q := q) (r := r) sp hinv_sp hS_lt
+  obtain ⟨hcl₁, hcl₂, hcl₃⟩ := filterInv_cluster_congr hst_pad hinv_sp hinv hS_lt q
+  rw [hcl₁, hcl₂, hcl₃] at hext_sp
+  have hq : probeSlot (quotBits w₀ n) (hinv.clusterStart hS_lt q) (hinv.backLen hS_lt q) = q := by
+    simpa [FilterInv.clusterStart] using probeSlot_backSlot_add q (hinv.backLen hS_lt q) 0
+  have hraw := framedTriple_clusterOp_at (W := padWidth F d₀ s)
+    (o := hinv.clusterStart hS_lt q) (a := hinv.backLen hS_lt q) (ℓ := hinv.clusterLen hS_lt q)
+    hext_sp (Nat.le_add_right _ _) hq
+    (writeWidthSafe_padWidth F base w w₀ n k q r opTag s) (wellFormed_padState F d₀ s) le_rfl
+  dsimp only at hraw
+  rw [← hd] at hraw
+  obtain ⟨hmc, hframe, t', ⟨_, h0_p, h1_p, hq_p⟩, hext_t', hst_eq⟩ :=
+    framedTriple_transfer_noAlloc (noAlloc_clusterOpProg d) hraw
+  rw [hst_pad] at h0_p h1_p hq_p
+  exact ⟨hmc, hframe,
+    fun h0 => ⟨(h0_p h0).1, hext_t'.trans (h0_p h0).2⟩,
+    fun h1 hlt => ⟨(h1_p h1 hlt).1, hext_t'.trans (h1_p h1 hlt).2⟩,
+    fun hn0 hn1 => ⟨(hq_p hn0 hn1).1, hst_eq (hq_p hn0 hn1).2⟩⟩
+
+/-- On any `FilterInv`-valid state, `clusterOpProg` performs at most `11 * ℓ + 13` memory
+operations on a cluster of length `ℓ = hinv.clusterLen hS_lt q`. -/
+theorem memoryCost_clusterOp_mk_le {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
+    {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
+    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k))
+    (opTag : ℕ) (s : Memory.State)
+    (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
+    (hS_lt : #S < 2 ^ quotBits w₀ n) :
+    memoryCost (clusterOpProg (mkClusterInput base w w₀ n k q r opTag)) s ≤
+      11 * hinv.clusterLen hS_lt q + 13 :=
+  (clusterOp_filterInv_spec base w w₀ n k q r opTag s hinv hS_lt rfl).1
 
 private theorem FilterInv.calcTargetSlot_lt_calcDeleteStop_of_mem {U b f n : ℕ}
     {S : Finset (Fin U)} {quot : Fin U → Fin (2 ^ b)} {rem : Fin U → Fin (2 ^ f)}
@@ -2726,38 +2638,6 @@ private theorem FilterInv.calcTargetSlot_lt_calcDeleteStop_of_mem {U b f n : ℕ
   exact (Nat.add_lt_add_left hcnt_lt _).trans_le
     (by rw [← runOffset_succ, ← he_run]; exact runOffset_mono S quot rem o ha_lt_e)
 
-private theorem clusterOpProg_mk_eq {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
-    {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
-    (u : Fin U) (opTag : ℕ) (s : Memory.State)
-    (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
-    (hS_lt : #S < 2 ^ quotBits w₀ n) :
-    let d := mkClusterInput base w w₀ n k (quot u) (rem u) opTag
-    let st := extractFilterState base w w₀ n k s.mem
-    let o := hinv.clusterStart hS_lt (quot u)
-    let a := hinv.backLen hS_lt (quot u)
-    let ℓ := hinv.clusterLen hS_lt (quot u)
-    let scan : ScanResult := ⟨(st.isOcc (quot u)).toNat, calcRunStart st o a ℓ,
-      calcTargetSlot st o a ℓ (rem u), calcDeleteStop st o a ℓ,
-      (queryAnyPrefix st o a ℓ (rem u)).toNat⟩
-    probeSlot (quotBits w₀ n) o a = quot u ∧
-    (Memory.spec 0).clientResult s (clusterOpProg d) =
-      (Memory.spec 0).clientResult s (clusterDispatchProg ((d, (o.val, (a, ℓ))), scan)) ∧
-    (Memory.spec 0).clientState s (clusterOpProg d) =
-      (Memory.spec 0).clientState s (clusterDispatchProg ((d, (o.val, (a, ℓ))), scan)) := by
-  intro d st o a ℓ scan
-  have hq : probeSlot (quotBits w₀ n) o a = quot u := by
-    simpa [o, FilterInv.clusterStart] using probeSlot_backSlot_add (quot u) a 0
-  unfold clusterOpProg
-  rw [clientResult_bind, clientState_findCluster,
-    clientResult_findCluster_mk _ _ _ _ _ _ _ _ _ hinv hS_lt,
-    clientResult_bind, clientState_scanCluster,
-    clientResult_scanCluster_mk _ _ _ _ _ _ _ _ _ _ _ _ hq,
-    clientState_bind, clientState_findCluster,
-    clientResult_findCluster_mk _ _ _ _ _ _ _ _ _ hinv hS_lt,
-    clientState_bind, clientState_scanCluster,
-    clientResult_scanCluster_mk _ _ _ _ _ _ _ _ _ _ _ _ hq]
-  exact ⟨hq, rfl, rfl⟩
-
 theorem clusterOpProg_mk_insert {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
     {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
     (u : Fin U) (s : Memory.State)
@@ -2768,14 +2648,11 @@ theorem clusterOpProg_mk_insert {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k 
     extractFilterState base w w₀ n k ((Memory.spec 0).clientState s (clusterOpProg d)).mem =
       hinv.insertState hS_lt u ∧
     SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s (clusterOpProg d)) := by
-  intro _
-  obtain ⟨hq, hres, hst⟩ := clusterOpProg_mk_eq base w w₀ n k u 0 s hinv hS_lt
-  rw [hres, hst]
-  unfold clusterDispatchProg
-  simp only [mkClusterInput, ↓reduceIte]
-  exact extractFilterState_insertAfterScan_mk base w w₀ n k (quot u)
-    (hinv.clusterStart hS_lt (quot u)) (rem u) 0 s
-    (hinv.backLen hS_lt (quot u)) (hinv.clusterLen hS_lt (quot u)) hq
+  intro d
+  obtain ⟨_, hframe, hins, _, _⟩ :=
+    clusterOp_filterInv_spec base w w₀ n k (quot u) (rem u) 0 s hinv hS_lt (d := d) rfl
+  dsimp only [FilterInv.insertState]
+  exact ⟨(hins rfl).1, (hins rfl).2, hframe⟩
 
 theorem clusterOpProg_mk_delete {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
     {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
@@ -2787,15 +2664,12 @@ theorem clusterOpProg_mk_delete {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k 
     extractFilterState base w w₀ n k ((Memory.spec 0).clientState s (clusterOpProg d)).mem =
       hinv.deleteState hS_lt u ∧
     SlotFrame base w w₀ n k s ((Memory.spec 0).clientState s (clusterOpProg d)) := by
-  intro _
-  obtain ⟨hq, hres, hst⟩ := clusterOpProg_mk_eq base w w₀ n k u 1 s hinv hS_lt
-  rw [hres, hst]
-  unfold clusterDispatchProg
-  simp only [mkClusterInput, one_ne_zero, ↓reduceIte]
-  exact extractFilterState_deleteAfterScan_mk base w w₀ n k (quot u)
-    (hinv.clusterStart hS_lt (quot u)) (rem u) 1 s
-    (hinv.backLen hS_lt (quot u)) (hinv.clusterLen hS_lt (quot u)) hq
-    (hinv.calcTargetSlot_lt_calcDeleteStop_of_mem hS_lt hu)
+  intro d
+  obtain ⟨_, hframe, _, hdel, _⟩ :=
+    clusterOp_filterInv_spec base w w₀ n k (quot u) (rem u) 1 s hinv hS_lt (d := d) rfl
+  have hd := hdel rfl (hinv.calcTargetSlot_lt_calcDeleteStop_of_mem hS_lt hu)
+  dsimp only [FilterInv.deleteState]
+  exact ⟨hd.1, hd.2, hframe⟩
 
 theorem clusterOpProg_mk_query {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
     {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
@@ -2806,12 +2680,15 @@ theorem clusterOpProg_mk_query {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k :
     (Memory.spec 0).clientResult s (clusterOpProg d) =
       (decide (rem u ∈ bucketRun S quot rem (quot u))).toNat ∧
     (Memory.spec 0).clientState s (clusterOpProg d) = s := by
-  intro _
-  obtain ⟨hq, hres, hst⟩ := clusterOpProg_mk_eq base w w₀ n k u 2 s hinv hS_lt
-  rw [hres, hst]
-  simp only [clusterDispatchProg, mkClusterInput, OfNat.ofNat_ne_zero, Nat.reduceEqDiff,
-    ↓reduceIte]
-  refine ⟨?_, rfl⟩
+  intro d
+  obtain ⟨_, _, _, _, hqry⟩ :=
+    clusterOp_filterInv_spec base w w₀ n k (quot u) (rem u) 2 s hinv hS_lt (d := d) rfl
+  obtain ⟨hres, hst⟩ := hqry (by decide) (by decide)
+  refine ⟨hres.trans ?_, hst⟩
+  have hq : probeSlot (quotBits w₀ n) (hinv.clusterStart hS_lt (quot u))
+      (hinv.backLen hS_lt (quot u)) = quot u := by
+    simpa [FilterInv.clusterStart] using
+      probeSlot_backSlot_add (quot u) (hinv.backLen hS_lt (quot u)) 0
   have hq_eq : queryCluster (extractFilterState base w w₀ n k s.mem)
       (hinv.clusterStart hS_lt (quot u)) (hinv.backLen hS_lt (quot u))
       (hinv.clusterLen hS_lt (quot u)) (rem u) =
@@ -2823,30 +2700,5 @@ theorem clusterOpProg_mk_query {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k :
     cases queryAnyPrefix (extractFilterState base w w₀ n k s.mem)
       (hinv.clusterStart hS_lt (quot u)) (hinv.backLen hS_lt (quot u))
       (hinv.clusterLen hS_lt (quot u)) (rem u) <;> rfl
-
-
-/-- Memory admissibility (`ValidHistory`) of `clusterOpProg` on `mkClusterInput`. -/
-theorem validHistory_clusterOp_mk {base w w₀ n k : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hfront : base + space w w₀ n k ≤ s.frontier)
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k)) {opTag : ℕ}
-    (hcs : ClusterSafe w (mkClusterInput base w w₀ n k q r opTag)) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (clusterOpProg (mkClusterInput base w w₀ n k q r opTag))) :=
-  validHistory_clusterOp hcs (clusterMemSafe_mkClusterInput hwf hfront q r opTag)
-
-/-- On any `FilterInv`-valid state, `clusterOpProg` performs at most `11 * ℓ + 13` memory
-operations on a cluster of length `ℓ = hinv.clusterLen hS_lt q`. -/
-theorem memoryCost_clusterOp_mk_le {U : ℕ} {S : Finset (Fin U)} (base w w₀ n k : ℕ)
-    {quot : Fin U → Fin (2 ^ quotBits w₀ n)} {rem : Fin U → Fin (2 ^ remBits w₀ k)}
-    (q : Fin (2 ^ quotBits w₀ n)) (r : Fin (2 ^ remBits w₀ k))
-    (opTag : ℕ) (s : Memory.State)
-    (hinv : FilterInv n S quot rem (extractFilterState base w w₀ n k s.mem))
-    (hS_lt : #S < 2 ^ quotBits w₀ n) :
-    memoryCost (clusterOpProg (mkClusterInput base w w₀ n k q r opTag)) s ≤
-      11 * hinv.clusterLen hS_lt q + 13 := by
-  have hmc := memoryCost_clusterOp_le (mkClusterInput base w w₀ n k q r opTag) s
-  rw [clientResult_findCluster_mk base w w₀ n k q r opTag s hinv hS_lt] at hmc
-  exact hmc
 
 end Cslib.DataStructure.ApproximateMembership.QuotientFilter
