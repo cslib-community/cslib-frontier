@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Correlation
 public import CslibFrontier.Computability.Circuit.Frontier.FanInTwo
 public import CslibFrontier.Computability.Circuit.Frontier.SumsetBridge
 public import CslibFrontier.Computability.Circuit.Frontier.Unconditional
+import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-! Checked `module` clients for `Circuit.multiarySize`, unary/constant gate deduplication

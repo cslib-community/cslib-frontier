@@ -11,13 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
--- `import all`: unfolds `PhaseGateCode.onesProb`, `PhaseGateCode.acceptProb`, and
--- `Circuit.RealSimulates`.
-import all CslibFrontier.Computability.Circuit.Quantum.PhaseCode
-import all CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -652,7 +647,7 @@ theorem ChannelOpCode.onesProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) (
     ChannelOpCode.onesProb w (gs.map ChannelOpCode.unitary) S =
       PhaseGateCode.onesProb w gs S [] := by
   rw [ChannelOpCode.onesProb, ChannelOpCode.evalDM, runDM_map_unitary,
-    PhaseGateCode.onesProb, measureProb, Circuit.run, Complex.re_sum]
+    PhaseGateCode.onesProb_eq, measureProb, Circuit.run, Complex.re_sum]
   refine Finset.sum_congr rfl fun y _ => ?_
   rw [pureState_apply, Complex.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq,
     Complex.ofReal_re]
@@ -660,8 +655,9 @@ theorem ChannelOpCode.onesProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) (
 /-- Purely unitary channel circuits recover `PhaseGateCode.acceptProb` identically. -/
 theorem ChannelOpCode.acceptProb_map_unitary (w : ℕ) (gs : List PhaseGateCode) :
     ChannelOpCode.acceptProb w (gs.map ChannelOpCode.unitary) =
-      PhaseGateCode.acceptProb w gs [] :=
-  ChannelOpCode.onesProb_map_unitary w gs [0]
+      PhaseGateCode.acceptProb w gs [] := by
+  rw [ChannelOpCode.acceptProb, PhaseGateCode.acceptProb_eq_onesProb]
+  exact ChannelOpCode.onesProb_map_unitary w gs [0]
 
 /-! ### Stride-4 Aharonov real-encoding lowering of general channel operations -/
 
@@ -789,6 +785,16 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
     {C' : Circuit (w + 1)} {C : Circuit w} (hsim : C'.RealSimulates C) :
     realToComplexMat w * (C'.matrix : Matrix _ _ ℂ) =
       (C.matrix : Matrix _ _ ℂ) * realToComplexMat w := by
+  have hstep (ψ : Qubits w) :
+      (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (realEncode ψ).ofLp =
+        ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (realEncode ψ).ofLp := by
+    rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, realToComplexMat_mulVec_realEncode]
+    have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode ψ).ofLp =
+        (C'.eval (realEncode ψ)).ofLp := by
+      funext y; simp only [Circuit.eval, unitaryEquiv_apply]
+    have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ ψ.ofLp = (C.eval ψ).ofLp := by
+      funext y; simp only [Circuit.eval, unitaryEquiv_apply]
+    rw [heval, hevalC, hsim.eval_realEncode ψ, realToComplexMat_mulVec_realEncode]
   have hvec (z : Fin (w + 1) → Bool) :
       (realToComplexMat w * (C'.matrix : Matrix _ _ ℂ)) *ᵥ (ket z).ofLp =
         ((C.matrix : Matrix _ _ ℂ) * realToComplexMat w) *ᵥ (ket z).ofLp := by
@@ -796,15 +802,8 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
     set x := Fin.init z
     cases z (Fin.last w) with
     | false =>
-      have hket : ket (Fin.snoc x false) = realEncode (ket x) := (realEncode_ket x).symm
-      rw [hket, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
-        realToComplexMat_mulVec_realEncode]
-      have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode (ket x)).ofLp =
-          (C'.eval (realEncode (ket x))).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ (ket x).ofLp = (C.eval (ket x)).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      rw [heval, hevalC, hsim (ket x), realToComplexMat_mulVec_realEncode]
+      rw [← realEncode_ket x]
+      exact hstep (ket x)
     | true =>
       have hket : ket (Fin.snoc x true) = realEncode (Complex.I • ket x) := by
         ext u
@@ -812,16 +811,8 @@ private theorem realToComplexMat_mul_of_realSimulates {w : ℕ}
         simp only [ket_apply, WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, eq_snoc_iff,
           Fin.init_snoc, Fin.snoc_last]
         by_cases hu : Fin.init u = x <;> cases u (Fin.last w) <;> simp [hu]
-      rw [hket, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
-        realToComplexMat_mulVec_realEncode]
-      have heval : (C'.matrix : Matrix _ _ ℂ) *ᵥ (realEncode (Complex.I • ket x)).ofLp =
-          (C'.eval (realEncode (Complex.I • ket x))).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      have hevalC : (C.matrix : Matrix _ _ ℂ) *ᵥ (Complex.I • ket x).ofLp =
-          (C.eval (Complex.I • ket x)).ofLp := by
-        funext y; simp only [Circuit.eval, unitaryEquiv_apply]
-      rw [heval, hevalC, hsim (Complex.I • ket x),
-        realToComplexMat_mulVec_realEncode]
+      rw [hket]
+      exact hstep (Complex.I • ket x)
   ext x z
   have h := congrFun (hvec z) x
   simpa only [Matrix.mulVec, dotProduct, ket_apply, mul_ite, mul_one, mul_zero,

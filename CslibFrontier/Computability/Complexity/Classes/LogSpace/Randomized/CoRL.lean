@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
+import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 
 /-!
 # Complementary and zero-error randomized logarithmic space (`coRL`, `ZPL`) and inclusion lattice
@@ -27,7 +27,7 @@ amplification, and collapse lattice connecting `L`, `ZPL`, `RL`, `coRL`, `BPL`, 
 ## Machine-level acceptance negation (`Turing.MultiTapePTM.flipAccept`)
 
 Given a fair-coin machine `M : MultiTapePTM k Bool State`, `M.flipAccept` simulates `M` on the
-same `k` work tapes while tracking `Turing.MultiTapeNTM.outputClass` in the finite control state
+same `k` work tapes while tracking `Turing.OutputSummary` in the finite control state
 `State × Option Bool` and suppressing intermediate output. On the step where `M` halts,
 `M.flipAccept` emits `[true]` if and only if `M`'s accumulated output is not `[true]`. This
 preserves the exact work-tape head trajectories (hence the exact space bound `s`) and exact halting
@@ -81,38 +81,21 @@ variable {k : ℕ} {State : Type} {input : List Bool}
 
 /-! ### Output-class tracking and exact acceptance complementation -/
 
-/-- Three-valued output summary: `none` for `[]`, `some true` for `[true]`, and `some false` for
-every other word. -/
-private def outClass (word : List Bool) : Option Bool :=
-  (MultiTapeNTM.outputClass word).head?
-
-private theorem toList_outClass (word : List Bool) :
-    (outClass word).toList = MultiTapeNTM.outputClass word := by
-  simpa only [outClass, List.take_one] using
-    List.take_of_length_le (MultiTapeNTM.length_outputClass_le word)
-
-private theorem outClass_append (word : List Bool) (symbol : Option Bool) :
-    outClass ((outClass word).toList ++ symbol.toList) = outClass (word ++ symbol.toList) := by
-  rw [toList_outClass, outClass, MultiTapeNTM.outputClass_append]
-  rfl
-
-private theorem outClass_eq_some_true {word : List Bool} :
-    outClass word = some true ↔ word = [true] := by
-  rw [← MultiTapeNTM.outputClass_eq_true_iff, ← toList_outClass]
-  cases outClass word <;> simp
-
-/-- Transform an action of `machine` to suppress intermediate output, track `outClass` in the
-control state, and emit `[true]` upon halting if and only if the tracked output is not `[true]`. -/
+/-- Transform an action of `machine` to suppress intermediate output, track `Turing.OutputSummary`
+in the control state as an `Option Bool`, and emit `[true]` upon halting if and only if the
+tracked output is not `[true]`. -/
 private def flipAction (o : Option Bool) (a : Turing.Action k Bool State) :
     Turing.Action k Bool (State × Option Bool) where
   inputTape := a.inputTape
   workTapes := a.workTapes
   output :=
-    if a.state.isNone = true ∧ outClass (o.toList ++ a.output.toList) ≠ some true then
+    if a.state.isNone = true ∧
+        (OutputSummary.ofList (o.toList ++ a.output.toList)).toOption ≠ some true then
       some true
     else
       none
-  state := a.state.map fun q => (q, outClass (o.toList ++ a.output.toList))
+  state := a.state.map fun q =>
+    (q, (OutputSummary.ofList (o.toList ++ a.output.toList)).toOption)
 
 /-- **Exact acceptance negation for a fair-coin machine**: runs `machine` on the same `k` work
 tapes while summarizing its output in the finite control state, and outputs `[true]` on halting if
@@ -129,7 +112,7 @@ def flipAccept (machine : MultiTapePTM k Bool State) :
 `machine.flipAccept`. -/
 private def flipEmbed (c : Cfg k Bool State input) :
     Cfg k Bool (State × Option Bool) input where
-  state := c.state.map fun q => (q, outClass c.output)
+  state := c.state.map fun q => (q, (OutputSummary.ofList c.output).toOption)
   inputPos := c.inputPos
   workTapes := c.workTapes
   workTapePos := c.workTapePos
@@ -143,15 +126,17 @@ private theorem flipEmbed_initCfg (machine : MultiTapePTM k Bool State) (input :
 
 private theorem apply_flipAction (c : Cfg k Bool State input) (hc : c.state.isSome = true)
     (a : Turing.Action k Bool State) :
-    (flipAction (outClass c.output) a).apply (flipEmbed c) = flipEmbed (a.apply c) := by
+    (flipAction (OutputSummary.ofList c.output).toOption a).apply (flipEmbed c) =
+      flipEmbed (a.apply c) := by
   have hnone : c.state.isNone = false := by
     simpa [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using hc
   refine Cfg.ext ?_ rfl rfl rfl ?_
   · simp only [flipAction, flipEmbed, Turing.Action.apply_state, Turing.Action.apply_output,
-      outClass_append]
+      OutputSummary.ofList_toOption_append]
   · simp only [flipAction, flipEmbed, Turing.Action.apply_output, Turing.Action.apply_state,
-      hnone, Bool.false_eq_true, false_and, ↓reduceIte, List.nil_append, outClass_append,
-      ne_eq, outClass_eq_some_true]
+      hnone, Bool.false_eq_true, false_and, ↓reduceIte, List.nil_append,
+      OutputSummary.ofList_toOption_append, ne_eq, OutputSummary.toOption_eq_some_true_iff,
+      OutputSummary.ofList_eq_accept_iff]
     split_ifs <;> rfl
 
 /-- One coin step of `machine.flipAccept` commutes with `flipEmbed`. -/
@@ -165,7 +150,8 @@ private theorem step_withCoin_flipAccept (machine : MultiTapePTM k Bool State) (
     have h2 : c.Halted := hs
     rw [MultiTapeTM.step_of_halt h1, MultiTapeTM.step_of_halt h2]
   | some q =>
-    have hstate : (flipEmbed c).state = some (q, outClass c.output) := by
+    have hstate : (flipEmbed c).state =
+        some (q, (OutputSummary.ofList c.output).toOption) := by
       simp [flipEmbed, hs]
     have hin : (flipEmbed c).inputSymbol = c.inputSymbol := rfl
     have hwork : (flipEmbed c).workTapeSymbols = c.workTapeSymbols := rfl
@@ -176,9 +162,10 @@ private theorem step_withCoin_flipAccept (machine : MultiTapePTM k Bool State) (
         rw [← MultiTapeTM.tr_iff]
         simp [MultiTapeMachine.toTM, MultiTapeTM.ofTr, withCoin, htr]
       have htr2 :
-          (machine.flipAccept.withCoin bit).toTM.tr (q, outClass c.output)
+          (machine.flipAccept.withCoin bit).toTM.tr
+            (q, (OutputSummary.ofList c.output).toOption)
             (flipEmbed c).inputSymbol (flipEmbed c).workTapeSymbols =
-          flipAction (outClass c.output) a := by
+          flipAction (OutputSummary.ofList c.output).toOption a := by
         rw [← MultiTapeTM.tr_iff]
         simp [MultiTapeMachine.toTM, MultiTapeTM.ofTr, withCoin, flipAccept, hin, hwork, htr]
       rw [htr1, htr2]
