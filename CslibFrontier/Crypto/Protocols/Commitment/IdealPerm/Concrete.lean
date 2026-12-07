@@ -754,16 +754,6 @@ theorem targetPreimageWithinQueries_inverseAttack {Digest Tail State : Type}
       ProbOracleComp.isCostBounded_query (spec := PermOracleSpec State) (permInvCost State)
         (PermQuery.inverse (stateEquiv.symm (cStar, t₀)))
 
-/-- Uniform random permutation evaluation at a fixed `x₀` is uniform on `State`. -/
-private theorem uniformPerm_map_apply_eq_uniform {State : Type}
-    [Fintype State] [DecidableEq State] [Nonempty State] (x₀ : State) :
-    (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π x₀) =
-      PMF.uniformOfFintype State := by
-  rw [← uniformPerm_swap_eq_uniform x₀, PMF.map_bind]
-  simp only [PMF.map_comp, Function.comp_def, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
-    PMF.bind_const]
-  exact PMF.map_id _
-
 /-- Uniform random inverse-permutation evaluation at a fixed `y₀` is uniform on `State`. -/
 private theorem uniformPerm_map_symm_apply_eq_uniform {State : Type}
     [Fintype State] [DecidableEq State] [Nonempty State] (y₀ : State) :
