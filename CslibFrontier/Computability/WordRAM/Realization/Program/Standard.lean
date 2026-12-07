@@ -293,14 +293,16 @@ theorem exists_standard_init_program (h : Realizes .exact p input output safe wo
   obtain ⟨y, n, hr, hh, _, _, hn⟩ := he w d hk hw hin hsafe hv
   exact ⟨n + 1, ⟨⟨pc, y⟩, n, hr, hh, rfl⟩, hn⟩
 
-private theorem inputLoads_not_readsWidth {r k : ℕ} (ptr : Fin r) (src : Fin k → Fin r)
+/-- The input loads never read the word width. -/
+theorem inputLoads_not_readsWidth {r k : ℕ} (ptr : Fin r) (src : Fin k → Fin r)
     (offset : ℕ) : ¬(inputLoads ptr src offset).ReadsWidth := by
   induction k generalizing offset with
   | zero => simp [inputLoads, Code.ReadsWidth, Op.ReadsWidth]
   | succ k ih =>
     simp [inputLoads, Code.ReadsWidth, Op.ReadsWidth, ih]
 
-private theorem inputPrefix_not_readsWidth {r k : ℕ} (frontier ptr : Fin r)
+/-- The charged input prefix never reads the word width. -/
+theorem inputPrefix_not_readsWidth {r k : ℕ} (frontier ptr : Fin r)
     (src : Fin k → Fin r) : ¬(inputPrefix frontier ptr src).ReadsWidth := by
   simp [inputPrefix, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, Basis.exact,
     inputLoads_not_readsWidth]

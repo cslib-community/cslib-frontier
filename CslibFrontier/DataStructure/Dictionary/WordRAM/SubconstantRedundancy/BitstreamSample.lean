@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.RealizeRand
 
 /-!
 # Bit-Level Bitstream View and Uniform Bitstream Sampler on the Word RAM
@@ -32,14 +33,14 @@ and 5.5, `arXiv:2310.20536v1`). Builds two composable layers directly over `Bits
    (`extractBits_congr_mem`, `extractBits_writeBitsAt_of_disjoint`).
 2. **Uniform bitstream sampler**: compiles `sampleBitsLoopGenProg` to parameter-free
    (`¬ReadsWidth`) randomized Word-RAM code certified via `RealizesRand .exact`
-   (`realizesRand_sampleBitsLoopGen` via `RealizesRand.iterate`), proving that drawing `B`
-   independent uniform bits into `[bitOff, bitOff + B)` induces
+   (`realizesRand_sampleBitsLoopGen`, certified by the randomized `realize`), proving that
+   drawing `B` independent uniform bits into `[bitOff, bitOff + B)` induces
    `PMF.uniformOfFintype (Fin B → Fin 2)` on `extractBits` (`sampleBitsLoop_law`) while preserving
    every word outside the bitstream and every bit outside `[bitOff, bitOff + B)`
    (`sampleBitsLoop_support`, `sampleBitsLoop_extractBits_of_disjoint`).
 
 The bit-level extraction bridge and `ProbOracleComp` uniform bit sampler are original formalization
-infrastructure over `Bitstream`, `ReducedLimbs`, and `RealizesRand.iterate`.
+infrastructure over `Bitstream`, `ReducedLimbs`, and the randomized `realize` tactic.
 
 ## Main definitions
 
@@ -273,30 +274,12 @@ private theorem realizesRand_sampleBitStepGen :
       (WordEncoding.encode (α := SampleBitEnv × ℕ))
       (WordEncoding.encode (α := ℕ))
       SampleBitStepPre (fun _ _ => 6) (fun _ _ => 1) := by
-  have hcoin : RealizesRand .exact
-      (fun (d : SampleBitEnv × ℕ) =>
-        Fin.val <$> ProbOracleComp.sample (ProbComp.unifFin d.1.oneConst))
-      (WordEncoding.encode (α := SampleBitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun _ _ _ => True) (fun _ _ => 1) (fun _ _ => 1) :=
-    (RealizesRand.coin (WordEncoding.encode (α := SampleBitEnv × ℕ)) ⟨2, by decide⟩).congr
-      fun ⟨_, _⟩ => rfl
-  have hseq : RealizesRand .exact sampleBitStepGenProg
-      (WordEncoding.encode (α := SampleBitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ)) _ _ _ :=
-    (RealizesRand.bind hcoin realizes_writeSampledBitDet.toRand (fun _ _ => 4) (fun _ _ => 0)).congr
-      (p' := sampleBitStepGenProg) fun ⟨_, _⟩ => rfl
-  refine hseq.consequence ?_
-  intro w ⟨env, curBit⟩ s _ _ ⟨totalBits, hw_eq, hcb_lt, hfit_next, hfr_st⟩
-  refine ⟨⟨trivial, fun coinBit s' hsup => ?_⟩, le_rfl, by omega⟩
-  rw [RandomizedSpec.run_map, RandomizedSpec.withCoins_run_sample, ProbComp.eval_unifFin,
-    PMF.map_comp] at hsup
-  obtain ⟨c, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hsup
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-  refine ⟨⟨totalBits, hw_eq, hcb_lt, hfit_next, hfr_st⟩, ?_, le_rfl⟩
-  simp only [writeSampledBitDetProg, memoryCost_bind', memoryCost_writeBitsAtGenProg,
-    memoryCost_pure, Nat.add_zero]
-  exact le_rfl
+  realize [realizes_writeSampledBitDet]
+  · exact fun _ _ => h
+  · refine Finset.sup_le fun i _ => ?_
+    simp only [writeSampledBitDetProg, memoryCost_bind', memoryCost_writeBitsAtGenProg,
+      memoryCost_pure]
+    omega
 
 /-- Runtime-bounded loop sampling `fuel` independent bits into `[curBit, curBit + fuel)`. -/
 def sampleBitsLoop (env : SampleBitEnv) :
@@ -309,6 +292,12 @@ def sampleBitsLoop (env : SampleBitEnv) :
     sampleBitsLoop env 0 curBit = pure curBit := by
   unfold sampleBitsLoop
   rfl
+
+private theorem sampleBitsLoop_eq_randIterate (env : SampleBitEnv) :
+    ∀ n b, sampleBitsLoop env n b = randIterate sampleBitStepGenProg env n b
+  | 0, _ => rfl
+  | n + 1, b => congrArg (sampleBitStepGenProg (env, b) >>= ·)
+    (funext (sampleBitsLoop_eq_randIterate env n))
 
 /-- Flat wrapper `((env, bitOff₀), fuel) ↦ sampleBitsLoop env fuel bitOff₀`. -/
 def sampleBitsLoopGenProg :
@@ -506,20 +495,16 @@ theorem realizesRand_sampleBitsLoopGen :
       SampleBitsLoopPre
       (fun ((_, _), fuel) _ => fuel * 7)
       (fun ((_, _), fuel) _ => fuel) := by
-  have hloop := RealizesRand.iterate
-    (WordEncoding.encode (α := SampleBitEnv))
-    (WordEncoding.encode (α := ℕ))
-    (loop := sampleBitsLoop)
-    (fun _ _ => rfl) (fun _ _ _ => rfl)
-    (fun _ _ => 6) (fun _ _ => 1)
-    realizesRand_sampleBitStepGen
-  refine hloop.consequence ?_
-  intro w ⟨⟨env, bitOff₀⟩, fuel⟩ s₀ _ hwf₀ ⟨totalBits, hw_eq, hbd, hfit_end, hfr_st⟩
-  refine ⟨fun j hj b s' hsup => ?_, le_rfl, by simp⟩
+  realize [realizesRand_sampleBitStepGen] rewriting [sampleBitsLoopGenProg.eq_def,
+    sampleBitsLoop_eq_randIterate]
+  obtain ⟨⟨env, bitOff₀⟩, fuel⟩ := d
+  intro j hj b s' hsup
+  dsimp only at hj hsup ⊢
+  rw [← sampleBitsLoop_eq_randIterate] at hsup
+  obtain ⟨totalBits, hw_eq, hbd, hfit_end, hfr_st⟩ := h
   obtain ⟨hb_eq, hfr_eq, _, _, _⟩ :=
-    (sampleBitsLoop_support hw_eq j bitOff₀ s₀ hwf₀ (by omega) hfr_st).2 b s' hsup
-  exact ⟨⟨totalBits, hw_eq, by omega, hfit_end.of_le (by omega), hfr_eq.symm ▸ hfr_st⟩,
-    le_rfl, le_rfl⟩
+    (sampleBitsLoop_support hw_eq j bitOff₀ s hmem (by omega) hfr_st).2 b s' hsup
+  exact ⟨totalBits, hw_eq, by omega, hfit_end.of_le (by omega), hfr_eq.symm ▸ hfr_st⟩
 
 /-- Exact product-uniformity law of `sampleBitsLoop`: sampling `fuel` bits into
 `[bitOff₀, bitOff₀ + fuel)` induces `PMF.uniformOfFintype (Fin fuel → Fin 2)`. -/
