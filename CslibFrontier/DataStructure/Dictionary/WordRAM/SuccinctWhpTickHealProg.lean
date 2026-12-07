@@ -19,7 +19,7 @@ SOSA 2024 fixed-capacity high-probability succinct dynamic dictionary
 `whpSpace c U V w n_max` words, decomposed across parallel internal phase modules under
 `SuccinctWhpTickHealProg/`:
 
-* `HealRt`: `HealRt` 16-word runtime bundle, capacity bounds, and `StepSpec` monadic combinators;
+* `HealRt`: `HealRt` 16-word runtime bundle and capacity bounds;
 * `PrefixBackPtr`, `PoolLocSlices`, `BucketRebuild`, `MetaFinalize`: parallel array/slice phase
   loops for `csrToFastGenProg`, decoupled from `SuccinctWhpEpochTickProg`;
 * `SelfHeal`: `csrToFastGenProg` and `trySelfHealGenProg` (`CsrMemRep → WhpMemRep`);

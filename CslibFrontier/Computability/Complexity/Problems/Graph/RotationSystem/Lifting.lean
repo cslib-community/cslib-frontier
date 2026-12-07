@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EndpointIncidence
 import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 /-!
 # Lifting face-even edge labels to vertex spins

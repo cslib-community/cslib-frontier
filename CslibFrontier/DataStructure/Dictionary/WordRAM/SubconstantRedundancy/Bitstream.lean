@@ -56,9 +56,9 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 
 ## Main results
 
-* `readBitsAt_writeBitsAt_of_disjoint`, `readBitsAt_congr`, `writeBitsAt_outside`,
-  `pos_of_packedWords_le`: pure bitstream disjoint-preservation, padded-block congruence/word-frame,
-  and positive word-width laws.
+* `readBitsAt_writeBitsAt_of_disjoint`, `Memory.WellFormed.writeBitsAt`, `readBitsAt_congr`,
+  `writeBitsAt_outside`, `pos_of_packedWords_le`: pure bitstream disjoint-preservation,
+  well-formedness preservation, padded-block congruence/word-frame, and positive word-width laws.
 * `clientResult_readBitsAtGenProg`, `clientState_readBitsAtGenProg`,
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque

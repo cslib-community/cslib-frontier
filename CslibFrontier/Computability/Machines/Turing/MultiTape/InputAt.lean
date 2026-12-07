@@ -64,6 +64,14 @@ theorem inputAt_zero : inputAt x 0 = none := rfl
 @[simp]
 theorem inputAt_succ (q : ℕ) : inputAt x (q + 1) = x[q]? := rfl
 
+/-- Read the input as a list with an initial blank and a blank default. -/
+theorem inputAt_eq_getD (j : ℕ) : inputAt x j = (none :: x.map some).getD j none := by
+  cases j with
+  | zero => rfl
+  | succ q =>
+    rw [inputAt_succ, List.getD_cons_succ, List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases x[q]? <;> rfl
+
 /-- The input tape is blank at the left end cell and beyond the input. -/
 theorem inputAt_eq_none_iff (j : ℕ) : inputAt x j = none ↔ j = 0 ∨ x.length < j := by
   cases j with
