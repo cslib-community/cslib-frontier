@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Shared Deletion, Relocation, and Pre-Tick Stage Helpers for `SuccinctWhpModelStep`
@@ -35,6 +36,7 @@ namespace Cslib.DataStructure.Dictionary.SuccinctWhp.ModelStepAux
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctWhp
+open Cslib.Tactic
 open Finset
 open scoped BigOperators
 
@@ -112,18 +114,6 @@ private theorem deleteOrig_eq_self {cnt : ℕ → ℕ} {b loc_del loc_last b' l 
     deleteOrig b loc_del loc_last b' l = l :=
   ite_eq_right fun ⟨h1, h2⟩ => by subst h1; rw [Function.update_self] at hl; omega
 
-private theorem ite_update_apply_of_ne {α β : Type*} [DecidableEq α] {P : Prop} [Decidable P]
-    {m : α → β} {k₀ k : α} {x : β} (h : P → k ≠ k₀) :
-    (if P then Function.update m k₀ x else m) k = m k := by
-  split_ifs with hp
-  · exact Function.update_of_ne (h hp) _ _
-  · rfl
-
-private theorem ite_update_apply_self {α β : Type*} [DecidableEq α] {P : Prop} [Decidable P]
-    {m : α → β} {k₀ : α} {x : β} :
-    (if P then Function.update m k₀ x else m) k₀ = if P then x else m k₀ := by
-  split_ifs <;> [exact Function.update_self _ _ _; rfl]
-
 private theorem option_ite_update_none_eq_some {α β : Type*} [DecidableEq α]
     {P : Prop} [Decidable P] {m : α → Option β} {k₀ k : α} {v : β}
     (h : (if P then Function.update m k₀ none else m) k = some v) :
@@ -131,7 +121,7 @@ private theorem option_ite_update_none_eq_some {α β : Type*} [DecidableEq α]
   by_cases hp : P ∧ k = k₀
   · obtain ⟨hp, rfl⟩ := hp
     rw [ite_eq_left hp, Function.update_self] at h; cases h
-  · exact ⟨(ite_update_apply_of_ne fun hp' hk => hp ⟨hp', hk⟩).symm.trans h, hp⟩
+  · exact ⟨(UpdateSimp.ite_update_of_ne _ _ _ _ fun hp' hk => hp ⟨hp', hk⟩).symm.trans h, hp⟩
 
 private theorem option_ite_update_some_eq_some {α β : Type*} [DecidableEq α]
     {P : Prop} [Decidable P] {m : α → Option β} {k₀ k : α} {v₀ v : β}
@@ -141,7 +131,7 @@ private theorem option_ite_update_some_eq_some {α β : Type*} [DecidableEq α]
   · obtain ⟨hp, rfl⟩ := hp
     rw [ite_eq_left hp, Function.update_self, Option.some.injEq] at h
     exact .inl ⟨hp, rfl, h.symm⟩
-  · exact .inr ⟨(ite_update_apply_of_ne fun hp' hk => hp ⟨hp', hk⟩).symm.trans h, hp⟩
+  · exact .inr ⟨(UpdateSimp.ite_update_of_ne _ _ _ _ fun hp' hk => hp ⟨hp', hk⟩).symm.trans h, hp⟩
 
 private theorem lt_update_of_succ_iff {cnt : ℕ → ℕ} {b₀ n b loc : ℕ} (hcnt : cnt b₀ = n + 1) :
     loc < Function.update cnt b₀ n b ↔ loc < cnt b ∧ ¬(b = b₀ ∧ loc = n) := by
@@ -212,10 +202,10 @@ theorem sliceMapRel_relocate_prefix {f f' : ℕ → ℕ} {P P' : ℕ → Prop} [
       rw [ite_eq_left (hP_del.mp hp'), Function.update_self]
     · have hpl_loc : P loc := (hP_pres loc hlt_c hld).mp hp'
       have hfl_eq : f loc = fp := (hf_pres loc hlt_c hld).symm.trans hf'_eq
-      rw [ite_update_apply_of_ne fun hpl heq =>
+      rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun hpl heq =>
         hno_coll hpl loc hlt_c hld hpl_loc (hfl_eq.trans heq)]
       dsimp only [m1]
-      rw [ite_update_apply_of_ne fun hpd heq =>
+      rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun hpd heq =>
         hld (hrel.inj hlt_c hlt_cur hpl_loc hpd (hfl_eq.trans heq))]
       exact (hrel.2 fp loc).mpr ⟨hlt_c, hpl_loc, hfl_eq⟩
 
@@ -240,7 +230,7 @@ theorem sliceMapRel_relocate_full {f f' : ℕ → ℕ} {P P' : ℕ → Prop} [De
   refine ⟨fun hpl => ?_, ?_⟩
   · have h : m1 (f loc_last) = some loc_last := by
       dsimp only [m1]
-      rw [ite_update_apply_of_ne fun hpd heq => Nat.ne_of_gt hlt_del
+      rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun hpd heq => Nat.ne_of_gt hlt_del
         (hrel.inj (Nat.lt_succ_self _) (by omega) hpl hpd heq)]
       exact (hrel.2 (f loc_last) loc_last).mpr ⟨Nat.lt_succ_self _, hpl, rfl⟩
     rw [h]
@@ -301,7 +291,8 @@ private theorem bufMapRel_delete_last {M tag b₀ loc_last : ℕ} {bktCnt : ℕ 
     obtain ⟨hloc, hne⟩ := (lt_update_of_succ_iff hcnt₀).mp hloc'
     have hst0 : locSt b loc = tag := (hst_pres b hb loc hloc').symm.trans hst'
     have hrk0 : rKeyOf b loc = rk := (hrk_pres b hb loc hloc').symm.trans hrk'
-    rw [ite_update_apply_of_ne fun htl heq => hne (hinj b hb loc hloc hst0 htl (hrk0.trans heq))]
+    rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun htl heq =>
+      hne (hinj b hb loc hloc hst0 htl (hrk0.trans heq))]
     exact (hrel.2 rk b loc).mpr ⟨hb, hloc, hst0, hrk0⟩
 
 /-- Relocating `(b₀, loc_last)` into `(b₀, loc_del)` (`loc_del < loc_last`) in `BufMapRel`. -/
@@ -329,7 +320,7 @@ private theorem bufMapRel_relocate_last {M tag b₀ loc_del loc_last : ℕ} {bkt
   have hm1_last : locSt b₀ loc_last = tag → m1 (rKeyOf b₀ loc_last) = some (b₀, loc_last) := by
     intro htl
     dsimp only [m1]
-    rw [ite_update_apply_of_ne fun htd heq => Nat.ne_of_gt hlt_del
+    rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun htd heq => Nat.ne_of_gt hlt_del
       (hinj b₀ hb₀ loc_last hll_lt b₀ hb₀ loc_del hld_lt htl htd heq).2]
     exact (hrel.2 _ b₀ loc_last).mpr ⟨hb₀, hll_lt, htl, rfl⟩
   refine ⟨hm1_last, BufMapRel.of_some_iff fun rk b loc => ⟨fun hs => ?_, ?_⟩⟩
@@ -353,10 +344,10 @@ private theorem bufMapRel_relocate_last {M tag b₀ loc_del loc_last : ℕ} {bkt
     · obtain ⟨hloc, hne_last⟩ := (lt_update_of_succ_iff hcnt₀).mp hloc'
       have hst0 : locSt b loc = tag := (hst_pres b hb loc hloc' hbd).symm.trans hst'
       have hrk0 : rKeyOf b loc = rk := (hrk_pres b hb loc hloc' hbd).symm.trans hrk'
-      rw [ite_update_apply_of_ne fun htl heq =>
+      rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun htl heq =>
         hne_last (hinj b hb loc hloc b₀ hb₀ loc_last hll_lt hst0 htl (hrk0.trans heq))]
       dsimp only [m1]
-      rw [ite_update_apply_of_ne fun htd heq =>
+      rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun htd heq =>
         hbd (hinj b hb loc hloc b₀ hb₀ loc_del hld_lt hst0 htd (hrk0.trans heq))]
       exact (hrel.2 rk b loc).mpr ⟨hb, hloc, hst0, hrk0⟩
 
@@ -457,12 +448,15 @@ theorem fastDeleteRemove_slices {c U n_max b loc_del : ℕ} {θ : SeedWhp c U n_
   dsimp only [fs1, fastDeleteRemove, fastDeleteRebuildSlice, fastDeleteOvermarsSlice,
     fastDeleteLiveSlice]
   refine ⟨?_, ?_, ?_⟩
-  · rw [ite_update_apply_of_ne fun _ => hl_r, ite_update_apply_of_ne fun _ => hl_om,
-      ite_update_apply_self, hfp]
-  · rw [ite_update_apply_of_ne fun _ => hom_r, ite_update_apply_self,
-      ite_update_apply_of_ne fun _ => hl_om.symm, hfp]
-  · rw [ite_update_apply_self, ite_update_apply_of_ne fun _ => hom_r.symm,
-      ite_update_apply_of_ne fun _ => hl_r.symm, hfp]
+  · rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r,
+      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_om,
+      UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl, hfp]
+  · rw [UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hom_r,
+      UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl,
+      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_om.symm, hfp]
+  · rw [UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl,
+      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hom_r.symm,
+      UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r.symm, hfp]
 
 private theorem fastDeleteRemove_slices_other {c U n_max b loc_del b' r : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {u : Fin U}
@@ -472,15 +466,14 @@ private theorem fastDeleteRemove_slices_other {c U n_max b loc_del b' r : ℕ} {
   obtain ⟨h1, h2, h3⟩ := sliceIdx_ne_of_ne_bucket hroles hbb hr
   dsimp only [fastDeleteRemove, fastDeleteRebuildSlice, fastDeleteOvermarsSlice,
     fastDeleteLiveSlice]
-  rw [ite_update_apply_of_ne fun _ => h3, ite_update_apply_of_ne fun _ => h2,
-    ite_update_apply_of_ne fun _ => h1]
+  update_simp
 
 /-- `fastDeleteMoveLiveSlice` leaves bucket `b`'s Overmars slice unchanged. -/
 theorem fastDeleteMoveLiveSlice_overmars {n_max b loc_del loc_last fp : ℕ} {fs1 : FastState}
     (hroles : fs1.liveRole b < 3 ∧ fs1.overmarsRole b < 3 ∧ fs1.liveRole b ≠ fs1.overmarsRole b) :
     fastDeleteMoveLiveSlice n_max b loc_del loc_last fp fs1 (fs1.overmarsSliceIdx b) =
       fs1.slices (fs1.overmarsSliceIdx b) :=
-  ite_update_apply_of_ne fun _ => (sliceIdx_disjoint_of_roles hroles).1.symm
+  UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => (sliceIdx_disjoint_of_roles hroles).1.symm
 
 /-- Live, Overmars, and Stage-2 rebuild slice projections of `fastDeleteMoveLast` on bucket `b`. -/
 theorem fastDeleteMoveLast_slices {c U n_max b loc_del loc_last : ℕ}
@@ -501,9 +494,9 @@ theorem fastDeleteMoveLast_slices {c U n_max b loc_del loc_last : ℕ}
   refine ⟨?_, fastDeleteMoveRebuild_slices_of_ne hom_r, ?_⟩
   · dsimp only [fastDeleteMoveLast]
     rw [fastDeleteMoveRebuild_slices_of_ne hl_r, fastDeleteMoveSlices_fst_of_ne hl_om]
-    exact ite_update_apply_self
+    exact UpdateSimp.ite_update_then_of_eq _ _ _ _ _ fun _ => rfl
   · rw [fastDeleteMoveSlices_fst_of_ne hom_r.symm]
-    exact ite_update_apply_of_ne fun _ => hl_r.symm
+    exact UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => hl_r.symm
 
 private theorem fastDeleteMoveLast_slices_other {c U n_max b loc_del loc_last b' r : ℕ}
     {θ : SeedWhp c U n_max} {fs1 : FastState} {rebActiveB : Bool}
@@ -514,7 +507,7 @@ private theorem fastDeleteMoveLast_slices_other {c U n_max b loc_del loc_last b'
   obtain ⟨h1, h2, h3⟩ := sliceIdx_ne_of_ne_bucket hroles hbb hr
   dsimp only [fastDeleteMoveLast]
   rw [fastDeleteMoveRebuild_slices_of_ne h3, fastDeleteMoveSlices_fst_of_ne h2]
-  exact ite_update_apply_of_ne fun _ => h1
+  exact UpdateSimp.ite_update_of_ne _ _ _ _ fun _ => h1
 
 private theorem fastDeleteMoveLast_overmarsInsCount_of_ne {c U n_max b loc_del loc_last b' : ℕ}
     {θ : SeedWhp c U n_max} {fs1 : FastState} {rebActiveB : Bool} (hbb : b' ≠ b) :
