@@ -9,27 +9,33 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
 
 /-!
-# Certified SWAR B+-Tree Lookup (`btreeLookupGenProg`)
+# Certified SWAR B+-Tree Lookup (`btreeLookupLayoutProg`, `btreeLookupGenProg`)
 
-Parameter-free `Memory.Prog` implementation, `O(1)` specification, and `Realizes .exact`
-certificate for `btreeLookup`.
+Layout-parameterized and static-`SuccinctWhp` `Memory.Prog` implementations, `O(1)`
+specifications, `Memory.RWConfined`/`Memory.FramedTriple` frames, and `RealizesBounded .exact`
+certificates for `btreeLookup`.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg`: parameter-free
-  `Memory.Prog` implementation of `btreeLookup`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupLayoutProg`:
+  layout-parameterized `Memory.Prog` implementation of `btreeLookup`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg`:
+  parameter-free `SuccinctWhp` `Memory.Prog` wrapper for `btreeLookup`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg_spec`: exact refinement,
-  `memoryCost ≤ 262`, and `ValidProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_btreeLookupGen`: `Realizes .exact`
-  certificate with zero local work.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupLayoutProg_spec`,
+  `framedTriple_btreeLookupLayout`, `realizesBounded_btreeLookupLayout`: layout-level exact
+  refinement, `memoryCost ≤ 262`, confinement, and `RealizesBounded .exact`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeLookupGenProg_spec`,
+  `realizesBounded_btreeLookupGen`, `realizes_btreeLookupGen`: backward-compatible static
+  `SuccinctWhp` specification and realization certificates.
 -/
 
 public section
@@ -39,33 +45,115 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.WordRAM.Realization.WordEncoding (encode)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+/-- Layout-parameterized `btreeLookup` (`d = (r, q)`), returning `(1, val)` on hit or `(0, 0)` on
+miss. -/
+@[irreducible] def btreeLookupLayoutProg : BTreeSliceRef × ℕ → Memory.Prog (ℕ × ℕ)
+  | (r, q) => do
+    let loc ← btreeLocateHitLayoutProg (r, q)
+    let (hitFlag, rest) := loc
+    let ((_, rank), nd) := rest
+    let z0 ← pure 0
+    if hitFlag = z0 then
+      pure (z0, z0)
+    else do
+      let v_r ← laneGetGenProg ((r.wValLane, nd.valsWord), rank)
+      let z1 ← pure 1
+      pure (z1, v_r)
+
+theorem btreeLookupLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
+    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
+    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
+    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf) (hq : q < 2 ^ r.fpBits) :
+    let prog := btreeLookupLayoutProg (r, q)
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog =
+      (match mf q with | some v => (1, v) | none => (0, 0)) ∧
+    memoryCost prog s ≤ 262 ∧
+    Memory.RWConfined (r.ownedSet B) ∅ s prog := by
+  obtain ⟨hst, hmc, hrw, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
+  rcases hres with ⟨hres0, hmap0, _, _⟩ |
+      ⟨leafIdx, rank, hres1, _, _, _, _, _, _, _, hmap1, _, _⟩
+  · have hrw' : Memory.RWConfined (r.ownedSet B) ∅ s (btreeLookupLayoutProg (r, q)) := by
+      unfold btreeLookupLayoutProg
+      refine Memory.RWConfined.bind_same hrw ?_
+      rw [hst, hres0]
+      exact Memory.RWConfined.pure _
+    refine ⟨hrw'.clientState_eq_of_empty (w := 0), ?_, ?_, hrw'⟩
+    · unfold btreeLookupLayoutProg
+      rw [clientResult_bind, hst, hres0, hmap0]
+      rfl
+    · unfold btreeLookupLayoutProg
+      rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
+      simpa [memoryCost_pure] using hmc
+  · have hrw' : Memory.RWConfined (r.ownedSet B) ∅ s (btreeLookupLayoutProg (r, q)) := by
+      unfold btreeLookupLayoutProg
+      refine Memory.RWConfined.bind_same hrw ?_
+      rw [hst, hres1]
+      simp only [pure_bind]
+      rw [ite_eq_right Nat.one_ne_zero]
+      exact Memory.RWConfined.bind_same (rwConfined_laneGetGenProg _ _ _ _)
+        (Memory.RWConfined.pure _)
+    refine ⟨hrw'.clientState_eq_of_empty (w := 0), ?_, ?_, hrw'⟩
+    · unfold btreeLookupLayoutProg
+      rw [clientResult_bind, hst, hres1, hmap1]
+      simp [laneGetGenProg_eq_pure, StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+    · unfold btreeLookupLayoutProg
+      rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1]
+      simpa [laneGetGenProg_eq_pure, memoryCost_pure] using hmc
+
+theorem framedTriple_btreeLookupLayout {r : BTreeSliceRef} {B : BTreePoolBounds} {w q : ℕ}
+    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
+    (hv : r.Valid B w) (hfr : r.inFrontier B s.frontier) (hrep : r.MemRep B.nSlice sl s.mem)
+    (hvalid : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf) (hq : q < 2 ^ r.fpBits) :
+    Memory.FramedTriple w s (btreeLookupLayoutProg (r, q)) 262 ∅
+      fun res t => res = (match mf q with | some v => (1, v) | none => (0, 0)) ∧ t = s := by
+  obtain ⟨hst, hres, hmc, hrw⟩ := btreeLookupLayoutProg_spec hv hrep hvalid hq
+  refine framedTriple_iff_realization.mpr
+    ⟨Memory.rwConfined_readOnly_validHistory hrw (hv.ownedSet_lt_frontier hfr),
+     hmc, ?_, hres, hst⟩
+  rw [hst]
+  exact Memory.Modifies.refl ∅ s
+
+theorem realizesBounded_btreeLookupLayout :
+    RealizesBounded .exact btreeLookupLayoutProg
+      (encode (α := BTreeSliceRef × ℕ)) (encode (α := ℕ × ℕ))
+      BTreeLayoutQueryPre (fun _ _ => 0) := by
+  unfold btreeLookupLayoutProg
+  realize [realizesBounded_btreeLocateHitLayout, realizesBounded_laneGetGen]
+  all_goals
+    rcases d with ⟨r, q⟩
+    dsimp only [BTreeLayoutQueryPre] at h
+    obtain ⟨B, sl, mf, hv, hrep, hvalid, hq⟩ := h
+    rcases hv.hwEq with rfl
+    have hw := hv.w_pos
+    try first
+      | exact Nat.one_lt_two_pow hw.ne'
+      | exact ⟨B, sl, mf, hv, hrep, hvalid, hq⟩
+  · have h2v := hv.h2val
+    have ht := hv.htMin
+    nlinarith
+  · obtain ⟨_, _, _, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
+    rcases hres with ⟨hres0, _⟩ | ⟨leafIdx, rank, hres1, _, hrc, hcnt_le, _⟩
+    · simp_all
+    · simp only [hres1] at *
+      exact ((Nat.mul_le_mul_right _ (hrc.le.trans (by omega : metaCount _ ≤ 2 * r.tMin))).trans_lt
+        hv.h2val).trans Nat.lt_two_pow_self
 
 /-- Parameter-free `btreeLookup` (`d = (((cp, base), sIdx), q)`), returning `(1, val)` on hit or
 `(0, 0)` on miss. -/
 @[irreducible] def btreeLookupGenProg :
     ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((cp, base), sIdx), q) => do
-    let loc ← btreeLocateHitGenProg (((cp, base), sIdx), q)
-    let (hitFlag, rest) := loc
-    let (lr, nd) := rest
-    let (_, r) := lr
-    let (_, kv) := nd
-    let (_, vW) := kv
-    let z0 ← pure 0
-    if hitFlag = z0 then
-      pure (z0, z0)
-    else do
-      let v_r ← laneGetGenProg ((wpWVal cp, vW), r)
-      let z1 ← pure 1
-      pure (z1, v_r)
+    let r ← whpBTreeSliceRefProg ((cp, base), sIdx)
+    btreeLookupLayoutProg (r, q)
 
 theorem btreeLookupGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
     {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} {s : Memory.State}
@@ -81,50 +169,46 @@ theorem btreeLookupGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
       (match mapFn q with | some v => (1, v) | none => (0, 0)) ∧
     memoryCost prog s ≤ 262 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  obtain ⟨hst, hmc, hvp, hres⟩ :=
-    btreeLocateHitGenProg_spec henv hsIdx hins hrep hv hq (s := s)
-  dsimp only at hst hmc hvp hres ⊢
+  obtain ⟨hr_val, hr_rep, hval', hq', hend⟩ := whpBTreeSlice_gen_setup henv hsIdx hins hv hrep hq
+  obtain ⟨hst, hres, hmc, hrw⟩ := btreeLookupLayoutProg_spec hr_val hr_rep hval' hq' (s := s)
   unfold btreeLookupGenProg
-  simp only [wp_large_wVal henv.2.2.2.1, pure_bind]
-  rcases hres with ⟨hres0, hmap0, _, _⟩ |
-      ⟨_, r, hres1, _, _, _, _, _, _, _, hmap1, _, _⟩
-  · have hloc := bind_of_readOnly hst hres0 hvp
-    rw [(hloc _ _).1, (hloc _ _).2.1, (hloc _ _).2.2.1, (hloc _ _).2.2.2, hmap0]
-    exact ⟨rfl, rfl, by simpa using hmc, validProg_pure _⟩
-  · have hloc := bind_of_readOnly hst hres1 hvp
-    rw [(hloc _ _).1, (hloc _ _).2.1, (hloc _ _).2.2.1, (hloc _ _).2.2.2, hmap1]
-    simp only [Nat.one_ne_zero, ↓reduceIte, laneGetGenProg_eq_pure, pure_bind,
-      memoryCost_pure, Nat.add_zero]
-    exact ⟨rfl, rfl, hmc, validProg_pure _⟩
+  dsimp only
+  rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
+  exact ⟨hst, hres, hmc, fun ⟨_, hf⟩ =>
+    Memory.rwConfined_readOnly_validHistory hrw (hr_val.ownedSet_lt_frontier (hend.trans hf))⟩
 
-theorem realizes_btreeLookupGen :
-    Realizes .exact btreeLookupGenProg
-      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ × ℕ))
+private theorem BTreeQueryGenPre.toGenAndLayout {w base sIdx q : ℕ} {cp : WhpCoreParams}
+    {s : Memory.State} (h : BTreeQueryGenPre w (((cp, base), sIdx), q) s) :
+    (WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp) ∧
+    BTreeLayoutQueryPre w
+      ((Memory.spec 0).clientResult s (whpBTreeSliceRefProg ((cp, base), sIdx)), q)
+      ((Memory.spec 0).clientState s (whpBTreeSliceRefProg ((cp, base), sIdx))) := by
+  rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
+    StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+  obtain ⟨h1, h2, h3⟩ := h.toLayout
+  exact ⟨⟨h1, h2⟩, h3⟩
+
+private theorem realizesBounded_btreeLookupGen :
+    RealizesBounded .exact btreeLookupGenProg
+      (encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      (encode (α := ℕ × ℕ))
       BTreeQueryGenPre
       (fun _ _ => 0) := by
   unfold btreeLookupGenProg
-  have hloc := realizes_btreeLocateHitGen
-  have hlg := realizes_laneGetGen
-  realize
+  realize [realizesBounded_whpBTreeSliceRef, realizesBounded_btreeLookupLayout]
   all_goals
     rcases d with ⟨⟨⟨cp, base⟩, sIdx⟩, q⟩
-    dsimp only [BTreeQueryGenPre] at *
-    obtain ⟨c, U, V, w₀, n_max, insCount, sl, mapFn,
-      henv, rfl, hsIdx, hins, hrep, hv, hq⟩ := h
-    have hth := henv.2.2.2.1
-    obtain rfl := henv.2.2.1
-  · exact ⟨c, U, V, w, n_max, insCount, sl, mapFn, henv, rfl, hsIdx, hins, hrep, hv, hq⟩
-  · rw [wp_large_wVal hth]
-    exact (Nat.le_mul_of_pos_left _ (by have := eight_le_tMinWhp hth; omega)).trans_lt
-      henv.valsWordBits_lt_w
-  · obtain ⟨_, _, _, hres⟩ := btreeLocateHitGenProg_spec henv hsIdx hins hrep hv hq (s := s)
-    rcases hres with ⟨hres0, _⟩ | ⟨_, r, hres1, _, hrc, hcnt_le, _⟩
-    · simp_all
-    · simp only [hres1, wp_large_wVal hth] at *
-      exact ((Nat.mul_le_mul_right _ (hrc.le.trans (by omega))).trans_lt
-        henv.valsWordBits_lt_w).trans Nat.lt_two_pow_self
-  · exact henv.fits_const (by decide)
+    dsimp only
+    have hl := BTreeQueryGenPre.toGenAndLayout h
+    first | exact hl.1.1 | exact hl.1.2 | exact hl.2
+
+theorem realizes_btreeLookupGen :
+    Realizes .exact btreeLookupGenProg
+      (encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      (encode (α := ℕ × ℕ))
+      BTreeQueryGenPre
+      (fun _ _ => 0) :=
+  realizesBounded_btreeLookupGen.toRealizes
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
