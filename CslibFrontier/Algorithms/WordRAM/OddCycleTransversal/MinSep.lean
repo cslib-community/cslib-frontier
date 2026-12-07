@@ -29,7 +29,7 @@ admissibility, memory cost, frame confinement, and correctness into the single f
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.OddCycleTransversal.minSepProg_spec`: single-pass framed specification
+* `Cslib.Algorithms.WordRAM.OddCycleTransversal.minSepProg_spec`: framed specification
   bundling admissibility, `180 * (n + 1) ^ 4` memory cost, `Set.Ici (flowBase n)` frame, and
   minimum-cut correctness of `minSepProg`.
 -/
@@ -652,8 +652,9 @@ private theorem validHistory_readSplitCap {w n m x y : ℕ} {s : Memory.State}
             fun _ => validHistory_pure _ _ _)
 
 private theorem validHistory_bfsProg {w n m : ℕ} {s : Memory.State}
-    (hw : Fits w (octWorkspace n)) (hs : MemReady w n s) :
+    (hs : MemReady w n s) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (bfsProg (n, m))) := by
+  have hw := hs.1.frontier_fits.of_le hs.2
   have hinner {l u v : ℕ} (hl : l < splitCount n) (hu : u < splitCount n) (hv : v < splitCount n)
       {t : Memory.State} (ht : MemReady w n t) :
       (Memory.spec w).ValidHistory t
@@ -706,8 +707,9 @@ private theorem validHistory_bfsProg {w n m : ℕ} {s : Memory.State}
           fun _ _ _ => validHistory_pure _ _ _))
 
 private theorem validHistory_minSepProg {w n m : ℕ} {s : Memory.State}
-    (hw : Fits w (octWorkspace n)) (hs : MemReady w n s) :
+    (hs : MemReady w n s) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (minSepProg (n, m))) := by
+  have hw := hs.1.frontier_fits.of_le hs.2
   have hpush (cur : ℕ) (t : Memory.State) (ht : MemReady w n t) :
       (Memory.spec w).ValidHistory t ((Memory.spec w).clientHistory t (pushUnitStep (n, cur))) := by
     unfold pushUnitStep
@@ -733,13 +735,13 @@ private theorem validHistory_minSepProg {w n m : ℕ} {s : Memory.State}
     (validHistory_fillConstProg hs.1 (by wram_omega [hs.2, splitCount_sq n]) (fits_zero w))
     fun _ s1 hs1 => validHistory_bind_inv hs1
       (validHistory_iterate_inv (MemReady w n) augRoundStep (n, m) (fun r t ht => ?_) n 0 hs1)
-      fun _ s2 hs2 => validHistory_bind_inv hs2 (validHistory_bfsProg hw hs2) fun _ s3 hs3 =>
+      fun _ s2 hs2 => validHistory_bind_inv hs2 (validHistory_bfsProg hs2) fun _ s3 hs3 =>
         validHistory_bind_inv hs3 (validHistory_iterate_fst (Inv := MemReady w n) n 0 0
           (fun k hk vc t ht => ⟨?_, (clientResult_extractSepStep (n, (k, vc)) t).1⟩) hs3)
           fun _ _ _ => validHistory_pure _ _ _
   · unfold augRoundStep
     dsimp only [GraphStepArgs.n, GraphStepArgs.m]
-    exact validHistory_bind_inv ht (validHistory_bfsProg hw ht) fun _ t1 ht1 =>
+    exact validHistory_bind_inv ht (validHistory_bfsProg ht) fun _ t1 ht1 =>
       validHistory_read_bind (distAddr_lt_frontier (by wram_omega) ht1.2)
         (validHistory_ite
           (fun _ => validHistory_bind_inv ht1
@@ -757,10 +759,10 @@ private theorem validHistory_minSepProg {w n m : ℕ} {s : Memory.State}
               (validHistory_pure _ _ _))
             (fun _ => validHistory_write_bind hsep_lt (fits_zero w) (validHistory_pure _ _ _)))))
 
-/-- Single-pass framed specification for `minSepProg`: admissibility, `180 * (n + 1) ^ 4` memory
+/-- Framed specification for `minSepProg`: bundles admissibility, `180 * (n + 1) ^ 4` memory
 cost, modification confined to `Set.Ici (flowBase n)`, and minimum-cut correctness. -/
 theorem minSepProg_spec {w n m : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
-    {s : Memory.State} (hw : Fits w (octWorkspace n)) (hs : MemReady w n s)
+    {s : Memory.State} (hs : MemReady w n s)
     (hG : MatrixLoaded G s) :
     let N := splitNet G m s
     Memory.FramedTriple w s (minSepProg (n, m)) (180 * (n + 1) ^ 4)
@@ -774,7 +776,7 @@ theorem minSepProg_spec {w n m : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.
         res = (Finset.univ.filter fun v : Fin n => t.mem (sepOutBase n + v.val) = 1).card ∧
         res ≤ N.cutCapacity C :=
   framedTriple_iff_realization.mpr
-    ⟨validHistory_minSepProg hw hs, memoryCost_minSepProg_le (n, m) s,
+    ⟨validHistory_minSepProg hs, memoryCost_minSepProg_le (n, m) s,
       ⟨Memory.frontier_le_clientState (w := 0) s _,
         fun a _ haS => preservesAt_minSepProg (by region_omega) s⟩,
       minSepProg_functional (m := m) hG⟩

@@ -22,6 +22,8 @@ This module proves the single-pass `Memory.FramedTriple` specification `octProg_
 
 ## Main results
 
+* `Cslib.Algorithms.WordRAM.OddCycleTransversal.inputFits_encodeInput`: `InputFits` certificate for
+  `encodeInput G k`.
 * `Cslib.Algorithms.WordRAM.OddCycleTransversal.octProg_framedTriple`: single-pass framed triple
   for `octProg ()` from `Memory.State.init (encodeInput G k)`.
 * `Cslib.Algorithms.WordRAM.OddCycleTransversal.octProg_spec_and_cost`: correctness, memory output
@@ -65,11 +67,12 @@ private structure OctLoopInv {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
     ¬ ∃ T : Finset (Fin n), G.IsOddCycleTransversal (T : Set (Fin n)) ∧ T.card ≤ k
 
 private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin n)}
-    [DecidableRel G.Adj] {st : Memory.State} (hw : Fits w (octWorkspace n))
+    [DecidableRel G.Adj] {st : Memory.State}
     (hs : MemReady w n st) (hm_lt : m < n) (hinv : OctLoopInv G k m alive st) :
     Memory.FramedTriple w st (octStep ((n, k), (m, alive))) (655 * 3 ^ k * (n + 1) ^ 4)
       (Set.Ici (sepBase n)) fun ma' st' =>
       ma'.1 = m + 1 ∧ OctLoopInv G k (m + 1) ma'.2 st' := by
+  have hw := hs.1.frontier_fits.of_le hs.2
   have hfr0 := hs.2
   have hp1_4 : n + 1 ≤ (n + 1) ^ 4 := by
     simpa using Nat.pow_le_pow_right (Nat.succ_pos n) (by decide : 1 ≤ 4)
@@ -84,7 +87,7 @@ private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin
     set S : Finset (Fin n) := Finset.univ.filter fun v => st.mem (sepBase n + v.val) = 1
     let Wset : Finset (Fin n) := insert ⟨m, hm_lt⟩ S
     refine oct_call hs (c₂ := 215 * (3 * 3 ^ k) * (n + 1) ^ 4)
-      (buildWProg_spec hm_lt hw hs fun v => (h01_st v).1) (by region_omega)
+      (buildWProg_spec hm_lt hs fun v => (h01_st v).1) (by region_omega)
       fun L tW hrtW hW hmW => ?_
     have hfrW := hrtW.2
     have htW_low : ∀ a < wBase n, tW.mem a = st.mem a :=
@@ -139,7 +142,7 @@ private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin
       have hcol01_tW : ∀ v : Fin n, tW.mem (colBase n + v.val) ≤ 1 :=
         fun v => (htW_low _ (by wram_omega)).trans_le (h01_st v).2
       refine (Memory.FramedTriple.call (c₂ := 0)
-        (compressProg_spec (k := k) (m := m + 1) hw hrtW hG_tW hW hcol01_tW hcW_prop)
+        (compressProg_spec (k := k) (m := m + 1) hrtW hG_tW hW hcol01_tW hcW_prop)
         subset_rfl fun ok t_end ⟨hok_le, hok_oct, hok_comp⟩ hm_cp =>
         .pure ⟨rfl, hG_tW.of_modifies hfrW hm_cp fun a ha => by region_omega,
           hok_le, hok_oct, fun hok0 ⟨T, hToct, hTk⟩ => by
@@ -151,6 +154,18 @@ private theorem octStep_framedTriple {w n k m alive : ℕ} {G : SimpleGraph (Fin
       fun h => absurd h Nat.zero_ne_one,
       fun _ => hinv.no_sol_of_dead (by have := hinv.alive_le; omega)⟩).mono
       (Nat.zero_le _) fun _ _ => id
+
+/-- `encodeInput G k` satisfies `InputFits` when `Fits w (octWorkspace n)` and `Fits w k`. -/
+theorem inputFits_encodeInput {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    {k w : ℕ} (hw : Fits w (octWorkspace n)) (hk : Fits w k) :
+    InputFits w (encodeInput G k) := by
+  refine ⟨hw.of_le (by simp only [length_encodeInput, octWorkspace]; omega), fun u hu => ?_⟩
+  simp only [encodeInput, List.mem_cons, encodeAdjMatrix, List.mem_ofFn] at hu
+  rcases hu with rfl | rfl | ⟨_, rfl⟩
+  · exact hw.of_le (by wram_omega)
+  · exact hk
+  · split_ifs
+    exacts [hw.of_le (by wram_omega), fits_zero w]
 
 /-- Single-pass framed specification for `octProg ()`: certifies `Memory.spec w` history
 admissibility, the `680 * 3 ^ k * (n + 1) ^ 5` memory-cost bound, decision equivalence, and output
@@ -166,16 +181,9 @@ theorem octProg_framedTriple {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
   have hfr0 : s₀.frontier = 3 + n * n := by
     simp only [s₀, Memory.State.init, length_encodeInput]
     omega
-  have hin : InputFits w (encodeInput G k) := by
-    refine ⟨hw.of_le (by simp only [length_encodeInput, octWorkspace]; omega), fun u hu => ?_⟩
-    simp only [encodeInput, List.mem_cons, encodeAdjMatrix, List.mem_ofFn] at hu
-    rcases hu with rfl | rfl | ⟨_, rfl⟩
-    · exact hw.of_le (by wram_omega)
-    · exact hk
-    · split_ifs
-      exacts [hw.of_le (by wram_omega), fits_zero w]
   have hwf0 : Memory.WellFormed w s₀ :=
-    Memory.wellFormed_init hin (hw.of_le (by simp only [length_encodeInput, octWorkspace]; omega))
+    Memory.wellFormed_init (inputFits_encodeInput G hw hk)
+      (hw.of_le (by wram_omega [length_encodeInput G k]))
   unfold octProg
   refine Memory.FramedTriple.mono
     (c := (((n + (n + 655 * 3 ^ k * (n + 1) ^ 4 * n)) + (octScratch n + 1)) + 1) + 1)
@@ -195,21 +203,21 @@ theorem octProg_framedTriple {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
   have hG_al : MatrixLoaded G s_al := (matrixLoaded_init G k).congr fun a ha =>
     Memory.mem_step_of_lt_frontier s₀ (.alloc (octScratch n)) (hfr0 ▸ ha) (by simp)
   refine oct_call hs_al (c₂ := n + 655 * 3 ^ k * (n + 1) ^ 4 * n)
-    (oct_fillZero hw hs_al (by wram_omega)) (Set.subset_univ _)
+    (oct_fillZero hs_al (by wram_omega)) (Set.subset_univ _)
     fun _ s_sep hs_sep hsep0 hm_sep => ?_
   refine oct_call hs_sep (c₂ := 655 * 3 ^ k * (n + 1) ^ 4 * n)
-    (oct_fillZero hw hs_sep (by wram_omega)) (Set.subset_univ _)
+    (oct_fillZero hs_sep (by wram_omega)) (Set.subset_univ _)
     fun _ s_col hs_col hcol0 hm_col => ?_
   have hG_col : MatrixLoaded G s_col :=
     (hG_al.of_modifies hs_al.2 hm_sep fun a ha => by region_omega).of_modifies
       hs_sep.2 hm_col fun a ha => by region_omega
   have hoct0 : OctStateAt G 0 k s_col := by
     have hsep0' : ∀ v : Fin n, s_col.mem (sepBase n + v.val) = 0 := fun v =>
-      (hm_col.2 _ (by have := hs_sep.2; wram_omega) (by region_omega)).trans (hsep0 v.val v.isLt)
+      (hm_col.2 _ (by wram_omega [hs_sep.2]) (by region_omega)).trans (hsep0 v.val v.isLt)
     refine ⟨fun v => ⟨(hsep0' v).trans_le (Nat.zero_le 1),
       (hcol0 v.val v.isLt).trans_le (Nat.zero_le 1)⟩, ?_⟩
     dsimp only
-    rw [Finset.filter_eq_empty_iff.mpr fun v _ => by rw [hsep0' v]; exact Nat.zero_ne_one]
+    rw [Finset.filter_eq_empty_iff.mpr fun v _ => (hsep0' v).trans_ne Nat.zero_ne_one]
     exact ⟨Nat.zero_le k, fun _ _ hadj => absurd hadj.2.1 (Nat.not_lt_zero _)⟩
   refine Memory.FramedTriple.call (c₂ := 0)
     (oct_iterate_framed (c := 655 * 3 ^ k * (n + 1) ^ 4) (S := Set.Ici (sepBase n))
@@ -219,10 +227,11 @@ theorem octProg_framedTriple {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
         rcases ma with ⟨m', alive⟩
         dsimp only at hma
         subst m'
-        exact octStep_framedTriple hw hrt hm hinv)
+        exact octStep_framedTriple hrt hm hinv)
       fun _ _ _ h _ => h.2)
     (Set.subset_univ _) fun ma_end s_end hinv _ => .pure ⟨hinv.alive_le, ⟨fun h1 => ?_, fun hex =>
-      by_contra fun hne => hinv.no_sol_of_dead (by have := hinv.alive_le; omega) hex⟩,
+      by_contra fun hne => hinv.no_sol_of_dead
+        (Nat.lt_one_iff.mp (lt_of_le_of_ne hinv.alive_le hne)) hex⟩,
       hinv.oct_of_alive⟩
   obtain ⟨_, hcard, hprop⟩ := hinv.oct_of_alive h1
   exact ⟨Finset.univ.filter fun v : Fin n => s_end.mem (sepBase n + v.val) = 1,

@@ -260,7 +260,7 @@ private theorem unpack_matches_sol {n L : ℕ} {Wset T : Finset (Fin n)} {cT : F
   split_ifs at hg0
 
 private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
-    {Wset : Finset (Fin n)} {s : Memory.State} (hw : Fits w (octWorkspace n)) (hs : MemReady w n s)
+    {Wset : Finset (Fin n)} {s : Memory.State} (hs : MemReady w n s)
     (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
     (hdig : ∀ j < L, s.mem (digitBase n + j) ≤ 2)
     (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1)
@@ -287,7 +287,7 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
   dsimp only [CompressCfg.n, CompressCfg.k, CompressCfg.m]
   refine (oct_call hs
     (c₂ := 6 * (n + 1) ^ 2 + (8 * (n + 1) ^ 2 + (180 * (n + 1) ^ 4 + (2 * (n + 1) + 8 * (n + 1)))))
-    (unpackGuessProg_spec hw hs hW hdig) (by region_omega)
+    (unpackGuessProg_spec hs hW hdig) (by region_omega)
     fun _ s1 hs1 ⟨hg_eq, _, hg_le⟩ hm1 => ?_).mono (by omega) fun _ _ => id
   have hs1_low : ∀ a < guessBase n, s1.mem a = s.mem a :=
     fun a ha => hm1.2 a (by have := hs.2; wram_omega) (by region_omega)
@@ -307,12 +307,12 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
   · rw [hok, ite_eq_left hprop, ite_eq_left rfl]
     have hc₀_s1 : (fun v : Fin n => s1.mem (colBase n + v.val) == 1) = c₀ :=
       funext fun v => by simp only [c₀, hs1_low (colBase n + v.val) (by wram_omega)]
-    refine oct_call hs1 (buildTerminalsProg_spec (m := m) hw hs1 hG1 hW1
+    refine oct_call hs1 (buildTerminalsProg_spec (m := m) hs1 hG1 hW1
         (fun v => (hs1_low _ (by wram_omega)).trans_le (hcol01 v)) hg_eq1 hg_le)
       (by region_omega) fun _ s3 hs3 ⟨hk3, hf3⟩ hm3 => ?_
     have hs3_low : ∀ a < keepBase n, s3.mem a = s1.mem a :=
       fun a ha => hm3.2 a (by have := hs1.2; wram_omega) (by region_omega)
-    refine oct_call hs3 (minSepProg_spec (m := m) hw hs3
+    refine oct_call hs3 (minSepProg_spec (m := m) hs3
         (hG1.of_modifies hs1.2 hm3 fun a ha => by region_omega)) (by region_omega)
       fun sepCnt s4 hs4 ⟨C, hmin, hcapC, hdist_iff, hsepOut, hsepCnt_eq, hsepCnt_cap⟩ hm4 => ?_
     have hs4_s1 : ∀ a < keepBase n, s4.mem a = s1.mem a := fun a ha =>
@@ -334,8 +334,7 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
     by_cases hsum_le : delCnt + sepCnt ≤ k
     · rw [ite_eq_left ⟨hsepCnt_eq ▸ (Finset.card_le_univ _).trans (by simp),
         hdelCnt ▸ (Finset.card_le_univ _).trans (by simp), hsum_le⟩]
-      refine Memory.FramedTriple.call (c₂ := 0) (commitLeafProg_spec hw hs4 hW4 fun v =>
-          (hs4_s1 _ (by wram_omega)).trans_le ((hs1_low _ (by wram_omega)).trans_le (hcol01 v)))
+      refine Memory.FramedTriple.call (c₂ := 0) (commitLeafProg_spec hs4 hW4.w_mem)
         (by region_omega) fun _ s6 ⟨hsep6, hcol01_6, hcW6, hcW'6⟩ _ =>
         .pure ⟨le_rfl, fun h => absurd h Nat.one_ne_zero, fun _ => ?_, fun _ _ _ _ _ => rfl⟩
       exact octStateAt_of_minCut
@@ -381,12 +380,13 @@ private theorem leafProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decid
     exact hcT u v hadj huT hvT
 
 private theorem incOdomProg_spec {w n L : ℕ} {s : Memory.State} (hL : L ≤ n)
-    (hw : Fits w (octWorkspace n)) (hs : MemReady w n s)
+    (hs : MemReady w n s)
     (hdig : ∀ j < L, s.mem (digitBase n + j) ≤ 2) :
     Memory.FramedTriple w s (incOdomProg (n, L)) (3 * (n + 1))
       (Set.Ico (digitBase n) (guessBase n)) fun done' t =>
       (∀ j < L, t.mem (digitBase n + j) ≤ 2) ∧ done' ≤ 1 ∧
         base3At t.mem (digitBase n) L + done' * 3 ^ L = base3At s.mem (digitBase n) L + 1 := by
+  have hw := hs.1.frontier_fits.of_le hs.2
   have hbase : Memory.FramedTriple w s (incOdomProg (n, L)) (3 * (n + 1))
       (Set.Ico (digitBase n) (guessBase n)) fun _ t => ∀ j < L, t.mem (digitBase n + j) ≤ 2 := by
     unfold incOdomProg
@@ -494,7 +494,7 @@ private def odomRank (n L : ℕ) (st : ℕ × ℕ) (u : Memory.State) : ℕ :=
 
 private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {Wset : Finset (Fin n)} {s u : Memory.State} {st : ℕ × ℕ}
-    (hw : Fits w (octWorkspace n)) (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
+    (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
     (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1)
     (hc₀_prop : ∀ x y : Fin n, (prefixGraph G m).Adj x y → x ∉ Wset → y ∉ Wset →
       (s.mem (colBase n + x.val) == 1) ≠ (s.mem (colBase n + y.val) == 1))
@@ -518,7 +518,7 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
     by_cases hst2_0 : st.2 = 0
     · rw [ite_eq_left hst2_0]
       have hzero := hinv.zero_mem hst2_0
-      refine (leafProg_spec (k := k) hw hinv.ready (hG.congr hinv.low) hinv.wSpec hinv.dig_le
+      refine (leafProg_spec (k := k) hinv.ready (hG.congr hinv.low) hinv.wSpec hinv.dig_le
           (fun v => (hzero _ (by wram_omega)).trans_le (hcol01 v)) (fun x y hadj hx hy => by
             rw [hzero _ (by wram_omega), hzero _ (by wram_omega)]
             exact hc₀_prop x y hadj hx hy)).mono
@@ -558,7 +558,7 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
   have hm_dig : ∀ j < L, u_mid.mem (digitBase n + j) = u.mem (digitBase n + j) :=
     fun j hj => hm_m.2 _ (by wram_omega) (by region_omega)
   refine oct_call hrt_m (c₂ := 0)
-    (incOdomProg_spec hL_le hw hrt_m fun j hj => (hm_dig j hj).trans_le (hinv.dig_le j hj))
+    (incOdomProg_spec hL_le hrt_m fun j hj => (hm_dig j hj).trans_le (hinv.dig_le j hj))
     (by region_omega) fun done' u' hrt' ⟨hdig', hdone_le, hodom⟩ hm_od => .pure ?_
   rw [base3At_congr hm_dig] at hodom
   have hodom_pre : ∀ a < digitBase n, u'.mem a = u_mid.mem a :=
@@ -591,7 +591,7 @@ private theorem guessStep_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Deci
 `215 * 3 ^ L * (n + 1) ^ 4` memory cost, region framing within `Set.Ici (sepBase n)`,
 soundness, and completeness. -/
 theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
-    {Wset : Finset (Fin n)} {s : Memory.State} (hw : Fits w (octWorkspace n)) (hs : MemReady w n s)
+    {Wset : Finset (Fin n)} {s : Memory.State} (hs : MemReady w n s)
     (hG : MatrixLoaded G s) (hW : WListSpec Wset L s)
     (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1)
     (hc₀_prop : ∀ u v : Fin n, (prefixGraph G m).Adj u v → u ∉ Wset → v ∉ Wset →
@@ -607,7 +607,7 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
   have hpow : 1 ≤ 3 ^ L := Nat.one_le_pow L 3 (by decide)
   unfold compressProg
   dsimp only [CompressCfg.n]
-  refine (oct_call hs (c₂ := 214 * (n + 1) ^ 4 * 3 ^ L) (oct_fillZero hw hs (by wram_omega))
+  refine (oct_call hs (c₂ := 214 * (n + 1) ^ 4 * 3 ^ L) (oct_fillZero hs (by wram_omega))
     (by region_omega) fun _ s1 hs1 hdig0 hm1 => ?_).mono (by nlinarith) fun _ _ => id
   have hs1_pre : ∀ a < digitBase n, s1.mem a = s.mem a :=
     fun a ha => hm1.2 a (by have := hs.2; wram_omega) (by region_omega)
@@ -635,7 +635,7 @@ theorem compressProg_spec {w n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidable
       omega)
     (fun st u hinv hg =>
       let ⟨hv, hc, hm, hinv', hr'⟩ :=
-        framedTriple_iff_realization.mp (guessStep_spec hw hG hW hcol01 hc₀_prop hinv hg)
+        framedTriple_iff_realization.mp (guessStep_spec hG hW hcol01 hc₀_prop hinv hg)
       ⟨trivial, hv, hc, hm, hinv', hr'⟩)
     (3 ^ L) (0, 0) s1 hinv0 (by simp [odomRank, hbase3_s1])
   refine Memory.FramedTriple.call (c₂ := 0)
