@@ -40,7 +40,6 @@ permutations. So the rank is exactly `n.choose k` for the permanent and the dete
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.permWord`: the word of a permutation, a tuple of `n` variables.
 * `Cslib.Circuits.Arithmetic.WeaklyEquivalent`: weak equivalence of non-commutative polynomials.
 
 ## Main results
@@ -528,19 +527,6 @@ section Public
 
 variable {K : Type*} {n : ℕ}
 
-/-- The word of a permutation `σ`, in row order: `x_{0,σ 0} x_{1,σ 1} ⋯ x_{n-1,σ(n-1)}`, as a
-tuple of `n` variables of the free algebra on `Fin (n * n)`, the variable `n * i + j` standing for
-the entry in row `i` and column `j` (`finProdFinEquiv`). -/
-@[expose] def permWord (σ : Perm (Fin n)) : Fin n → Fin (n * n) :=
-  fun i => finProdFinEquiv (i, σ i)
-
-@[simp] theorem permWord_apply (σ : Perm (Fin n)) (i : Fin n) :
-    permWord σ i = finProdFinEquiv (i, σ i) := rfl
-
-/-- The word of a permutation determines the permutation. -/
-theorem permWord_injective : Function.Injective (permWord (n := n)) := fun _ _ h =>
-  Equiv.ext fun i => (Prod.mk.inj (finProdFinEquiv.injective (congrFun h i))).2
-
 section Transport
 
 variable [CommRing K]
@@ -578,9 +564,7 @@ private theorem toPair_cayleyDeterminant :
     toPair K n (cayleyDeterminant K n) = charPoly K (signChar K n) := by
   rw [cayleyDeterminant, map_sum]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  have h : toPair K n (FreeMonoid.lift (ι K) (FreeMonoid.ofFn fun i : Fin n =>
-      finProdFinEquiv (i, σ i))) = rowMonomial K σ := toPair_monomial σ
-  rw [map_zsmul, h, ← Int.cast_smul_eq_zsmul K]
+  rw [map_zsmul, toPair_monomial, ← Int.cast_smul_eq_zsmul K]
   simp [signChar]
 
 private theorem coeff_permWord_of_toPair {Q : FreeAlgebra K (Fin (n * n))}
