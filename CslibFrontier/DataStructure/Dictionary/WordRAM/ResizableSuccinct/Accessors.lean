@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -39,6 +40,9 @@ and certifies every primitive with `RealizesBounded .exact` (`¬ReadsWidth`) via
   `RealizesBounded .exact` certificates.
 * `framedTriple_readBitSliceGen`, `framedTriple_writeBitSliceGen`: `Memory.FramedTriple`
   specifications for `readBitSliceGenProg` and `writeBitSliceGenProg`.
+* `rwConfined_compQOffsetProg`, `rwConfined_advanceBitOffsetProg`,
+  `rwConfined_readBitSliceGenProg`, `rwConfined_writeBitSliceGenProg`: `Memory.RWConfined` frame
+  certificates.
 
 ## References
 
@@ -941,5 +945,64 @@ theorem framedTriple_writeBitSliceGen {w base wOff bOff k wVal val : ℕ} {s : M
   rw [hst]
   exact BitPackedArray.writeBitSlice_outside (by simp [Set.mem_Ico] at hnot; omega)
     (by simp [Set.mem_Ico] at hnot; omega)
+
+/-- Allocation-free read/write confinement for `compQOffsetProg` (pure arithmetic, zero ops). -/
+theorem rwConfined_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) {R W : Set ℕ} {s : Memory.State} :
+    Memory.RWConfined R W s (compQOffsetProg d) := by
+  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
+  unfold compQOffsetProg packedOffsetProg
+  simp only [pure_bind]
+  exact Memory.RWConfined.pure _
+
+/-- Allocation-free read/write confinement for `advanceBitOffsetProg` (pure, zero ops). -/
+theorem rwConfined_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) {R W : Set ℕ}
+    {s : Memory.State} :
+    Memory.RWConfined R W s (advanceBitOffsetProg d) := by
+  rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
+  unfold advanceBitOffsetProg
+  exact Memory.RWConfined.pure _
+
+private theorem rwConfined_minWidthProg (a b : ℕ) {R W : Set ℕ} {s : Memory.State} :
+    Memory.RWConfined R W s (minWidthProg (a, b)) := by
+  unfold minWidthProg
+  exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _)
+    (fun _ => Memory.RWConfined.pure _)
+
+private theorem rwConfined_maskOfWidthProg (k : ℕ) {R W : Set ℕ} {s : Memory.State} :
+    Memory.RWConfined R W s (maskOfWidthProg k) := by
+  unfold maskOfWidthProg
+  exact Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _)
+    (fun _ => Memory.RWConfined.pure _)
+
+/-- Read confinement for `readBitSliceGenProg` on `{base + wOff, base + wOff + 1}`. -/
+theorem rwConfined_readBitSliceGenProg {base wOff bOff k w : ℕ} {R : Set ℕ} {s : Memory.State}
+    (h0 : base + wOff ∈ R) (h1 : base + wOff + 1 ∈ R) :
+    Memory.RWConfined R ∅ s (readBitSliceGenProg ((base, (wOff, bOff)), (k, w))) := by
+  unfold readBitSliceGenProg
+  simp only [pure_bind]
+  refine Memory.RWConfined.bind_same (rwConfined_minWidthProg _ _) ?_
+  rw [clientState_minWidthProg, clientResult_minWidthProg]
+  refine Memory.RWConfined.bind_same (rwConfined_maskOfWidthProg _) ?_
+  rw [clientState_maskOfWidthProg, clientResult_maskOfWidthProg]
+  exact Memory.RWConfined.read_bind h0 (Memory.RWConfined.read_bind h1 (Memory.RWConfined.pure _))
+
+/-- Read/write confinement for `writeBitSliceGenProg` on `{base + wOff, base + wOff + 1}`. -/
+theorem rwConfined_writeBitSliceGenProg {base wOff bOff k w val : ℕ} {R W : Set ℕ}
+    {s : Memory.State} (h0R : base + wOff ∈ R) (h1R : base + wOff + 1 ∈ R)
+    (h0W : base + wOff ∈ W) (h1W : base + wOff + 1 ∈ W) :
+    Memory.RWConfined R W s (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val)) := by
+  unfold writeBitSliceGenProg
+  simp only [pure_bind]
+  refine Memory.RWConfined.bind_same (rwConfined_minWidthProg _ _) ?_
+  rw [clientState_minWidthProg, clientResult_minWidthProg]
+  refine Memory.RWConfined.bind_same (rwConfined_maskOfWidthProg _) ?_
+  rw [clientState_maskOfWidthProg, clientResult_maskOfWidthProg]
+  unfold writeBitSliceLowProg writeBitSliceHighProg
+  dsimp only
+  refine Memory.RWConfined.bind_same
+    (Memory.RWConfined.read_bind h0R (Memory.RWConfined.write_bind h0W
+      (Memory.RWConfined.pure _))) ?_
+  exact Memory.RWConfined.read_bind h1R (Memory.RWConfined.write_bind h1W
+    (Memory.RWConfined.pure _))
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

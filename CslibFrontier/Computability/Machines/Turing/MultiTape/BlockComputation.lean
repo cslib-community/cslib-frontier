@@ -73,7 +73,6 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapePTM.BlockComputation
 
-open MultiTapeNTM.ChoiceTable
 
 variable {k q b : ℕ} {State : Type}
 
