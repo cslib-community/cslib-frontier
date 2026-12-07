@@ -226,6 +226,15 @@ standard runner without a commit. A pull request from a branch of this repositor
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
+### Cache volume probe
+
+With the repository variable `CACHE_VOLUME_PROBE` set to `1`, `lean-checks` on pushes to `main`
+and on merge groups logs one `CACHE_VOLUME_PROBE {…}` line saying what it found under
+`/cache/cslib-frontier-probe/` on the runner's cache volume
+([#12122](https://github.com/cslib-community/cslib-frontier/issues/12122)). A `main` job leaves a
+marker there and a merge-group job leaves a file named after its run. The step is report-only,
+cannot fail the job and touches no build input. Delete the variable to turn it off.
+
 ## Cold-cache gate
 
 After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds

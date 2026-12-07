@@ -156,6 +156,7 @@ CI_ONLY = {
         "merge groups only; the `lake build` step with `--fail-fast`, so a failing group ends sooner",
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
+    "Probe the runner's cache volume": "hosted-runner cache volume telemetry (#12122)",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake/build from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",

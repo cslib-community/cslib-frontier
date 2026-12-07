@@ -249,6 +249,14 @@ jobs:
         id: disk-sample
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py start
+      # Report-only measurement for #12122; delete CACHE_VOLUME_PROBE to turn it off.
+      - name: Probe the runner's cache volume
+        if: >-
+          vars.CACHE_VOLUME_PROBE == '1' &&
+          (github.event_name == 'merge_group' ||
+           github.event_name == 'push' && github.ref == 'refs/heads/main')
+        continue-on-error: true
+        run: python3 -B scripts/ci/cache_volume_probe.py
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
       # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
