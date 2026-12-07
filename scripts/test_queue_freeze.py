@@ -6,9 +6,12 @@ import contextlib
 import datetime
 import io
 import json
+import os
 import pathlib
+import stat
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -40,7 +43,11 @@ class FreezeInForceTests(unittest.TestCase):
         for name, body, writer in (("no write access", FREEZE, False),
                                    ("fenced", f"```\n{FREEZE}\n```", True),
                                    ("not a whole line", f"see {FREEZE}", True),
-                                   ("no time", "FREEZE owner=a until=later reason=x", True)):
+                                   ("no time", "FREEZE owner=a until=later reason=x", True),
+                                   ("no calendar time",
+                                    "FREEZE owner=a until=2026-13-45T00:00Z reason=x", True),
+                                   ("inside a longer fence",
+                                    f"````\n```\nquoted\n```\n{FREEZE}\n````", True)):
             with self.subTest(name):
                 self.assertIsNone(self.state(post(body, writer=writer)))
 
@@ -77,6 +84,21 @@ class FreezeInForceTests(unittest.TestCase):
                  post("FREEZE-RELEASED by=bump-1 reason=paused", "2026-12-07T09:20:00Z"),
                  post(FREEZE))
         self.assertEqual(self.state(*again)[4], frozenset())
+
+    def test_admissions_last_for_one_window_and_its_renewals(self) -> None:
+        short = "FREEZE owner=bump-1 until=2026-12-07T{}Z reason=x"
+        admit = post("FREEZE-ADMIT #9 by=bump-1 reason=x", "2026-12-07T08:10:00Z")
+        # Renewed at 08:30 while the 09:00 line was in force: one window, the admission stays.
+        renewed = self.state(post(short.format("09:00"), "2026-12-07T08:00:00Z"), admit,
+                             post(FREEZE, "2026-12-07T08:30:00Z"))
+        self.assertEqual(renewed[4], frozenset({9}))
+        # The 09:00 line lapsed before the next one at 11:00: a new window, without it.
+        lapsed = self.state(post(short.format("09:00"), "2026-12-07T08:00:00Z"), admit,
+                            post(FREEZE, "2026-12-07T11:00:00Z"))
+        self.assertEqual(lapsed[4], frozenset())
+        # An admission posted while nothing is frozen admits nothing later.
+        early = self.state(admit, post(FREEZE, "2026-12-07T11:00:00Z"))
+        self.assertEqual(early[4], frozenset())
 
 
 class RefusalTests(unittest.TestCase):
@@ -167,15 +189,54 @@ class CommandTests(unittest.TestCase):
                                              "--reason", "x")
             self.assertEqual((code, calls), (2, []), out)
 
-    def test_admit_and_release(self) -> None:
+    def release(self, by: str, *after: queue_pr.ReviewPost, before=(None,)):
+        """Run `release --by BY` on a holder whose comments are `before`, then `after`."""
+        before = [post(FREEZE)] if before == (None,) else list(before)
+        out, calls = io.StringIO(), []
+
+        def run(command, **_):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0, "{}", "")
+
+        with patch.object(queue_freeze, "fetch_comments",
+                          side_effect=[before, before + list(after)]), \
+             patch.object(queue_freeze.subprocess, "run", side_effect=run), \
+             patch.object(queue_pr, "utc_now", return_value=NOW), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = queue_freeze.main(["release", "7", "--by", by, "--reason", "landed"])
+        return code, out.getvalue(), calls
+
+    def test_admit_posts_the_line(self) -> None:
         code, out, calls = self.run_main("admit", "7", "12", "--by", "bump-1", "--reason", "fix")
         self.assertEqual(code, 0, out)
         self.assertEqual(calls[0][-1], "body=FREEZE-ADMIT #12 by=bump-1 reason=fix")
-        code, out, calls = self.run_main("release", "7", "--by", "bump-1", "--reason", "landed")
+
+    def test_release_by_the_owner_posts_and_removes_the_label(self) -> None:
+        line = "FREEZE-RELEASED by=bump-1 reason=landed"
+        code, out, calls = self.release("bump-1", post(line, "2026-12-07T11:30:00Z"))
         self.assertEqual(code, 0, out)
-        self.assertEqual(calls[0][-1], "body=FREEZE-RELEASED by=bump-1 reason=landed")
+        self.assertEqual(calls[0][-1], f"body={line}")
         self.assertEqual(calls[1][3:5], ["DELETE", "repos/cslib-community/cslib-frontier/issues/7/"
                                                    "labels/queue-freeze"])
+
+    def test_release_by_another_id_posts_nothing_and_keeps_the_label(self) -> None:
+        code, out, calls = self.release("someone-else")
+        self.assertEqual((code, calls), (2, []), out)
+        self.assertIn("owned by `bump-1`", out)
+
+    def test_the_maintainer_word_from_another_account_keeps_the_label(self) -> None:
+        ignored = post("FREEZE-RELEASED by=maintainer reason=landed", "2026-12-07T11:30:00Z",
+                       author="bob")
+        code, out, calls = self.release("maintainer", ignored)
+        self.assertEqual(code, 2, out)
+        self.assertEqual(len(calls), 1)  # the comment, and no label removal
+        self.assertIn("still in force", out)
+
+    def test_release_without_a_freeze_only_removes_a_stale_label(self) -> None:
+        code, out, calls = self.release("anyone", before=())
+        self.assertEqual(code, 0, out)
+        self.assertEqual([call[3] for call in calls], ["DELETE"])
+        self.assertIn("No freeze was in force on #7", out)
 
     def test_status_reports_freezes_and_stale_labels(self) -> None:
         for comments, code, text in (([post(FREEZE)], 1, "Frozen by #7 until 2026-12-07T18:00Z"),
@@ -192,6 +253,8 @@ class CommandTests(unittest.TestCase):
         for argv in (["start", "7", "--owner", "a b", "--until", "2026-12-07T18:00Z",
                       "--reason", "x"],
                      ["start", "7", "--owner", "a", "--until", "tomorrow", "--reason", "x"],
+                     ["start", "7", "--owner", "a", "--until", "2026-13-45T00:00Z",
+                      "--reason", "x"],
                      ["release", "7", "--by", "a", "--reason", "two\nlines"]):
             with self.subTest(argv), contextlib.redirect_stderr(io.StringIO()), \
                  self.assertRaises(SystemExit):
@@ -201,18 +264,20 @@ class CommandTests(unittest.TestCase):
 class QueueHookTests(unittest.TestCase):
     """`queue_pr.main` asks `freeze_check` just before enqueueing."""
 
-    def run_main(self, *argv: str, check, entry=None):
+    def run_main(self, *argv: str, check, entry=None, prefix=None):
         out = io.StringIO()
+        checks = list(check) if isinstance(check, list) else [check, check]
         with patch.object(queue_pr, "fetch_pr",
                           return_value=pr(check_run(), mergeQueueEntry=entry)), \
-             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+             patch.object(queue_pr, "check_queue_prefix", return_value=prefix) as replay, \
              patch.object(queue_pr, "fetch_review_posts", return_value=[]), \
              patch.object(queue_pr, "changes_library", return_value=False), \
-             patch.object(queue_pr, "freeze_check", return_value=check), \
+             patch.object(queue_pr, "freeze_check", side_effect=checks), \
              patch.object(queue_pr, "gh_graphql", return_value={
                  "enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}) as graphql, \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = queue_pr.main(["12", SHA, *argv])
+        self.replay = replay
         return code, out.getvalue(), graphql
 
     def test_a_freeze_refuses_the_enqueue(self) -> None:
@@ -229,6 +294,54 @@ class QueueHookTests(unittest.TestCase):
         code, out, graphql = self.run_main("--jump", check=(None, True))
         self.assertEqual(code, 0, out)
         self.assertIn("jump: true", graphql.call_args.args[0])
+
+    def test_jump_skips_the_replay_of_entries_it_will_pass(self) -> None:
+        # The append-order replay would refuse the holder over entries that end up behind it.
+        code, out, graphql = self.run_main("--jump", check=(None, True),
+                                           prefix="conflicts with #5 ahead in the queue")
+        self.assertEqual(code, 0, out)
+        self.replay.assert_not_called()
+        code, out, graphql = self.run_main(check=(None, True),
+                                           prefix="conflicts with #5 ahead in the queue")
+        self.assertEqual(code, 1)
+        graphql.assert_not_called()
+
+    def test_a_freeze_is_refused_before_the_replay_and_reread_after_it(self) -> None:
+        code, out, _ = self.run_main(check=("the merge queue is frozen by #7", False))
+        self.replay.assert_not_called()
+        started = [(None, False), ("the merge queue is frozen by #7", False)]
+        code, out, graphql = self.run_main(check=started)
+        self.assertEqual(code, 1)
+        self.replay.assert_called_once()
+        graphql.assert_not_called()
+        lost = [(None, True), (None, False)]
+        code, out, graphql = self.run_main("--jump", check=lost)
+        self.assertEqual(code, 1)
+        self.assertIn("no longer holds a queue freeze", out)
+        graphql.assert_not_called()
+
+    def test_a_freeze_read_error_reaches_the_cli_handler_when_run_as_a_script(self) -> None:
+        ready = json.dumps({"data": {"repository": {"pullRequest": pr(check_run())}}})
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = pathlib.Path(tmp) / "gh"
+            fake.write_text(
+                f"#!{sys.executable}\n"
+                "import sys\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if 'enqueuePullRequest' in joined:\n"
+                "    sys.exit(99)\n"
+                "if 'labels=queue-freeze' in joined:\n"
+                "    sys.stderr.write('HTTP 502 reading labels\\n')\n"
+                "    sys.exit(1)\n"
+                f"sys.stdout.write({ready!r})\n", encoding="utf-8")
+            fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+            env = {**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ.get('PATH', '')}"}
+            proc = subprocess.run(
+                [sys.executable, str(pathlib.Path(queue_pr.__file__).resolve()), "12", SHA],
+                capture_output=True, text=True, env=env)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("queue_pr: HTTP 502 reading labels", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
 
     def test_without_jump_the_mutation_is_unchanged(self) -> None:
         code, _, graphql = self.run_main(check=(None, True))
