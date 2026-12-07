@@ -36,7 +36,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Cslib.BitString Function Finset
-open Cslib.Circuits.Formula.Hastad (coordWeight rpWeight rpExpect)
+open Cslib.Circuits.Formula.Hastad (rpExpect)
 open scoped BigOperators Finset
 
 private theorem expect_decode_sum_eq_one {Y : Type*} [Fintype Y] [Nonempty Y]
@@ -80,11 +80,11 @@ private theorem expect_decode_fiber_eq_rpWeight {n : ℕ} {Y : Type*} [Fintype Y
   | none =>
     have hpR : (𝔼 y, if decode y = none then (1 : ℝ) else 0) = (p : ℝ) := by
       simpa [Fintype.expect_eq_sum_div_card] using congrArg ((↑) : ℚ≥0 → ℝ) hp
-    simpa [coordWeight] using hpR
+    simpa [rpCoordWeight] using hpR
   | some b =>
     have hqbR : (𝔼 y, if decode y = some b then (1 : ℝ) else 0) = (q : ℝ) := by
       simpa [Fintype.expect_eq_sum_div_card] using congrArg ((↑) : ℚ≥0 → ℝ) (hq b)
-    simpa [coordWeight, hqR] using hqbR
+    simpa [rpCoordWeight, hqR] using hqbR
 
 private theorem log_term_le_sq {k : ℕ} (hk : 1 ≤ k) (L : ℝ) :
     Real.logb 2 (max 2 (min ((2 : ℝ) ^ k) L)) *

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.MatrixSquaring
 public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Computability.Circuit.Boolean.DepthTime
+import CslibFrontier.Computability.Circuit.Boolean.RevHeap
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
@@ -1518,88 +1519,47 @@ private theorem depth_csa4_le {n gBase zeroW W D : ℕ} {aW bW cW dW : ℕ → �
     (fun l hl => (hd l hl).trans (by omega))
   simpa only [csa4SumWire, csa4CarryWire, Nat.add_assoc] using h2
 
-private def heapIdx (N lvl q : ℕ) : ℕ :=
-  2 * leafCount N - 2 ^ (Nat.size N - lvl + 1) + q
-
-private theorem heapIdx_zero (N q : ℕ) : heapIdx N 0 q = q := by
-  dsimp only [heapIdx, leafCount, roundCount]
-  rw [Nat.sub_zero, pow_succ']
-  omega
-
-private theorem heapIdx_top {N : ℕ} (hN : 1 ≤ N) :
-    heapIdx N (Nat.size N) 0 = leafCount N + (leafCount N - 2) := by
-  have := two_le_leafCount hN
-  dsimp only [heapIdx]
-  rw [Nat.sub_self, Nat.zero_add, pow_one, Nat.add_zero]
-  omega
-
-private theorem heapIdx_succ_ge {N lvl q : ℕ} (hlvl : lvl + 1 ≤ Nat.size N) :
-    leafCount N ≤ heapIdx N (lvl + 1) q := by
-  have hle : 2 ^ (Nat.size N - (lvl + 1) + 1) ≤ leafCount N :=
-    Nat.pow_le_pow_right two_pos (by dsimp only [leafCount, roundCount]; omega)
-  dsimp only [heapIdx]
-  omega
-
-private theorem heapIdx_succ_sub_lt {N lvl q : ℕ} (hN : 1 ≤ N)
+private theorem heapIdx_succ_children {N lvl q : ℕ}
     (hlvl : lvl + 1 ≤ Nat.size N) (hq : q < 2 ^ (Nat.size N - (lvl + 1))) :
-    heapIdx N (lvl + 1) q - leafCount N < leafCount N - 1 := by
-  have h2 : 2 ^ (Nat.size N - (lvl + 1) + 1) = 2 * 2 ^ (Nat.size N - (lvl + 1)) := pow_succ' _ _
-  have hle : 2 ^ (Nat.size N - (lvl + 1) + 1) ≤ leafCount N :=
-    Nat.pow_le_pow_right two_pos (by dsimp only [leafCount, roundCount]; omega)
-  have hpos : 1 ≤ 2 ^ (Nat.size N - (lvl + 1)) := Nat.one_le_two_pow
-  have hP := two_le_leafCount hN
-  dsimp only [heapIdx]
-  omega
-
-private theorem two_mul_heapIdx_sub {N lvl q : ℕ} (hlvl : lvl + 1 ≤ Nat.size N) :
-    2 * (heapIdx N (lvl + 1) q - leafCount N) = heapIdx N lvl (2 * q) := by
-  have hle : 2 ^ (Nat.size N - (lvl + 1) + 1) ≤ leafCount N :=
-    Nat.pow_le_pow_right two_pos (by dsimp only [leafCount, roundCount]; omega)
-  have he : Nat.size N - lvl + 1 = (Nat.size N - (lvl + 1) + 1) + 1 := by omega
-  have hp : 2 ^ (Nat.size N - lvl + 1) = 2 * 2 ^ (Nat.size N - (lvl + 1) + 1) := by
-    rw [he, pow_succ']
-  dsimp only [heapIdx]
-  omega
-
-private theorem heapIdx_succ_children {N lvl q : ℕ} (hN : 1 ≤ N)
-    (hlvl : lvl + 1 ≤ Nat.size N) (hq : q < 2 ^ (Nat.size N - (lvl + 1))) :
-    ¬ heapIdx N (lvl + 1) q < leafCount N ∧
-      heapIdx N (lvl + 1) q - leafCount N < leafCount N - 1 ∧
-      2 * (heapIdx N (lvl + 1) q - leafCount N) = heapIdx N lvl (2 * q) ∧
-      2 * (heapIdx N (lvl + 1) q - leafCount N) + 1 = heapIdx N lvl (2 * q + 1) ∧
+    ¬ revHeapNode (Nat.size N) (lvl + 1) q < leafCount N ∧
+      revHeapNode (Nat.size N) (lvl + 1) q - leafCount N < leafCount N - 1 ∧
+      2 * (revHeapNode (Nat.size N) (lvl + 1) q - leafCount N) =
+        revHeapNode (Nat.size N) lvl (2 * q) ∧
+      2 * (revHeapNode (Nat.size N) (lvl + 1) q - leafCount N) + 1 =
+        revHeapNode (Nat.size N) lvl (2 * q + 1) ∧
       2 * q + 1 < 2 ^ (Nat.size N - lvl) := by
-  have h2m := two_mul_heapIdx_sub (N := N) (lvl := lvl) (q := q) hlvl
-  refine ⟨Nat.not_lt.mpr (heapIdx_succ_ge hlvl), heapIdx_succ_sub_lt hN hlvl hq, h2m, ?_, ?_⟩
-  · rw [h2m]
-    dsimp only [heapIdx]
-    omega
+  have h2m : 2 * (revHeapNode (Nat.size N) (lvl + 1) q - leafCount N) =
+      revHeapNode (Nat.size N) lvl (2 * q) :=
+    two_mul_revHeapNode_succ_sub hlvl
+  refine ⟨Nat.not_lt.mpr (revHeapNode_succ_ge hlvl), revHeapNode_succ_sub_lt hlvl hq, h2m, ?_, ?_⟩
+  · rw [h2m, revHeapNode_add_one]
   · rw [show Nat.size N - lvl = Nat.size N - (lvl + 1) + 1 by omega, pow_succ']
     omega
 
 private theorem depth_csaTree_level_le {n gBase zeroW N W D : ℕ} {leafW : ℕ → ℕ → ℕ}
-    {gs : List (Op × List ℕ)} (hN : 1 ≤ N)
+    {gs : List (Op × List ℕ)}
     (hwf : Program.IsCodeFrom signature n 0 gs)
     (hslice : ∀ idx < csaTreeSize N W,
       gs[gBase + idx]? = some (csaTreeGateCode zeroW (n + gBase) N W leafW idx))
     (hz : depthW n gs zeroW ≤ D)
     (hleaf : ∀ j < leafCount N, ∀ l < W, depthW n gs (leafW j l) ≤ D) :
     ∀ lvl ≤ Nat.size N, ∀ q < 2 ^ (Nat.size N - lvl),
-      (∀ l < W, depthW n gs (csaTreeChildSum (n + gBase) N W leafW (heapIdx N lvl q) l) ≤
-          D + 12 * lvl) ∧
-      (∀ l < W, depthW n gs (csaTreeChildCarry zeroW (n + gBase) N W (heapIdx N lvl q) l) ≤
-          D + 12 * lvl) := by
+      (∀ l < W, depthW n gs (csaTreeChildSum (n + gBase) N W leafW
+          (revHeapNode (Nat.size N) lvl q) l) ≤ D + 12 * lvl) ∧
+      (∀ l < W, depthW n gs (csaTreeChildCarry zeroW (n + gBase) N W
+          (revHeapNode (Nat.size N) lvl q) l) ≤ D + 12 * lvl) := by
   intro lvl hlvl
   induction lvl with
   | zero =>
     intro q hq
     have hqP : q < leafCount N := by simpa only [Nat.sub_zero, leafCount, roundCount] using hq
-    rw [heapIdx_zero]
+    rw [revHeapNode_zero]
     simp only [csaTreeChildSum, csaTreeChildCarry, hqP, ↓reduceIte, mul_zero, Nat.add_zero]
     exact ⟨hleaf q hqP, fun _ _ => hz⟩
   | succ lvl ih =>
     intro q hq
-    obtain ⟨hnotlt, hmlt, h2m, h2m1, hq2⟩ := heapIdx_succ_children hN hlvl hq
-    set m := heapIdx N (lvl + 1) q - leafCount N
+    obtain ⟨hnotlt, hmlt, h2m, h2m1, hq2⟩ := heapIdx_succ_children hlvl hq
+    set m := revHeapNode (Nat.size N) (lvl + 1) q - leafCount N
     obtain ⟨h1s, h1c⟩ := ih (Nat.le_of_succ_le hlvl) (2 * q) (by omega)
     obtain ⟨h2s, h2c⟩ := ih (Nat.le_of_succ_le hlvl) (2 * q + 1) hq2
     rw [← h2m] at h1s h1c
@@ -1619,13 +1579,13 @@ private theorem depth_csaTree_le {n gBase zeroW N W D : ℕ} {leafW : ℕ → �
     (hleaf : ∀ j < leafCount N, ∀ l < W, depthW n gs (leafW j l) ≤ D) :
     (∀ l < W, depthW n gs (treeRootSumWire (n + gBase) N W l) ≤ D + 12 * Nat.size N) ∧
       (∀ l < W, depthW n gs (treeRootCarryWire zeroW (n + gBase) N W l) ≤ D + 12 * Nat.size N) := by
-  have htop := depth_csaTree_level_le hN hwf hslice hz hleaf (Nat.size N) le_rfl 0
+  have htop := depth_csaTree_level_le hwf hslice hz hleaf (Nat.size N) le_rfl 0
     (by simp only [Nat.sub_self, pow_zero, Nat.one_pos])
   have hP := two_le_leafCount hN
-  rw [heapIdx_top hN] at htop
-  have hnotlt : ¬ leafCount N + (leafCount N - 2) < leafCount N := by omega
-  simp only [csaTreeChildSum, csaTreeChildCarry, hnotlt, ↓reduceIte,
-    Nat.add_sub_cancel_left] at htop
+  rw [revHeapNode_top (Nat.size_pos.mpr (by omega))] at htop
+  have hnotlt : ¬ 2 ^ N.size + (2 ^ N.size - 2) < 2 ^ N.size := by omega
+  simp only [csaTreeChildSum, csaTreeChildCarry, leafCount, roundCount, hnotlt, ↓reduceIte,
+    Nat.add_sub_cancel_left] at htop ⊢
   exact htop
 
 private theorem cla_scan_wire_eq (n gBase W s l k : ℕ) :
@@ -2144,15 +2104,16 @@ private theorem eval_csa4_mod {n gBase zeroW W : ℕ} {aW bW cW dW : ℕ → ℕ
   rw [h2, Nat.add_mod, h1, ← Nat.add_mod]
 
 private theorem eval_csaTree_level_mod {n gBase zeroW N W : ℕ} {leafW : ℕ → ℕ → ℕ}
-    {x : BitString n} {gs : List (Op × List ℕ)} (hN : 1 ≤ N)
+    {x : BitString n} {gs : List (Op × List ℕ)}
     (hwf : Program.IsCodeFrom signature n 0 gs)
     (hslice : ∀ idx < csaTreeSize N W,
       gs[gBase + idx]? = some (csaTreeGateCode zeroW (n + gBase) N W leafW idx))
     (hz : evalW gs x zeroW = false) :
     ∀ lvl ≤ Nat.size N, ∀ q < 2 ^ (Nat.size N - lvl),
-      (wordVal (fun l => evalW gs x (csaTreeChildSum (n + gBase) N W leafW (heapIdx N lvl q) l)) W +
-        wordVal (fun l =>
-          evalW gs x (csaTreeChildCarry zeroW (n + gBase) N W (heapIdx N lvl q) l)) W) % 2 ^ W =
+      (wordVal (fun l => evalW gs x
+          (csaTreeChildSum (n + gBase) N W leafW (revHeapNode (Nat.size N) lvl q) l)) W +
+        wordVal (fun l => evalW gs x
+          (csaTreeChildCarry zeroW (n + gBase) N W (revHeapNode (Nat.size N) lvl q) l)) W) % 2 ^ W =
       (∑ t ∈ Finset.range (2 ^ lvl),
         wordVal (fun l => evalW gs x (leafW (q * 2 ^ lvl + t) l)) W) % 2 ^ W := by
   intro lvl hlvl
@@ -2160,14 +2121,14 @@ private theorem eval_csaTree_level_mod {n gBase zeroW N W : ℕ} {leafW : ℕ �
   | zero =>
     intro q hq
     have hqP : q < leafCount N := by simpa only [Nat.sub_zero, leafCount, roundCount] using hq
-    rw [heapIdx_zero]
+    rw [revHeapNode_zero]
     simp only [csaTreeChildSum, csaTreeChildCarry, hqP, ↓reduceIte, pow_zero, mul_one,
       Finset.range_one, Finset.sum_singleton, Nat.add_zero]
     rw [wordVal_congr (fun _ _ => hz), wordVal_false, Nat.add_zero]
   | succ lvl ih =>
     intro q hq
-    obtain ⟨hnotlt, hmlt, h2m, h2m1, hq2⟩ := heapIdx_succ_children hN hlvl hq
-    set m := heapIdx N (lvl + 1) q - leafCount N
+    obtain ⟨hnotlt, hmlt, h2m, h2m1, hq2⟩ := heapIdx_succ_children hlvl hq
+    set m := revHeapNode (Nat.size N) (lvl + 1) q - leafCount N
     have h1 := ih (Nat.le_of_succ_le hlvl) (2 * q) (by omega)
     have h2 := ih (Nat.le_of_succ_le hlvl) (2 * q + 1) hq2
     rw [← h2m] at h1
@@ -2196,14 +2157,12 @@ private theorem eval_csaTree_mod {n gBase zeroW N W : ℕ} {leafW : ℕ → ℕ 
     (wordVal (fun l => evalW gs x (treeRootSumWire (n + gBase) N W l)) W +
       wordVal (fun l => evalW gs x (treeRootCarryWire zeroW (n + gBase) N W l)) W) % 2 ^ W =
       (∑ j ∈ Finset.range (leafCount N), wordVal (fun l => evalW gs x (leafW j l)) W) % 2 ^ W := by
-  have htop := eval_csaTree_level_mod hN hwf hslice hz (Nat.size N) le_rfl 0
+  have htop := eval_csaTree_level_mod hwf hslice hz (Nat.size N) le_rfl 0
     (by simp only [Nat.sub_self, pow_zero, Nat.one_pos])
-  rw [heapIdx_top hN] at htop
-  have hnotlt : ¬ leafCount N + (leafCount N - 2) < leafCount N := by
-    have := two_le_leafCount hN
-    omega
-  simp only [csaTreeChildSum, csaTreeChildCarry, hnotlt, ↓reduceIte, Nat.add_sub_cancel_left,
-    zero_mul, Nat.zero_add] at htop
+  rw [revHeapNode_top (Nat.size_pos.mpr (by omega))] at htop
+  have hnotlt : ¬ 2 ^ N.size + (2 ^ N.size - 2) < 2 ^ N.size := by omega
+  simp only [csaTreeChildSum, csaTreeChildCarry, leafCount, roundCount, hnotlt, ↓reduceIte,
+    Nat.add_sub_cancel_left, zero_mul, Nat.zero_add] at htop ⊢
   exact htop
 
 private theorem eval_cla_gp_succ {n gBase zeroW W s l : ℕ} {aW bW : ℕ → ℕ}
@@ -2829,14 +2788,6 @@ theorem totalGates_le {V T : ℕ} (hV : 1 ≤ V) :
 section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-
-private theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
-    (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs := by
-  have hlist : ComputableInSpace (fun x => [a x]) encIn (encList encNat) Bs :=
-    (budget_comp_linear (ComputableInSpace.delimit encNat) ha).of_enc_eq fun _ => by
-      simp only [encList_cons, encList_nil, List.append_nil, encBits_apply]
-  exact budget_prod (budget_const (encB := encOp) op) hlist
 
 private theorem twoPowMinSize_inSpace {M e : α → ℕ}
     (hM : ComputableInSpace M encIn encNat Bs)
