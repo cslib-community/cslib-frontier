@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToReal
@@ -329,7 +328,7 @@ theorem privacyExperiment_eq_serverView_bind (D : Fin n → Bool) (Q : Fin k →
 
 /-- The distinguishing advantage of a server adversary `adv` between query tuples `Q₀` and `Q₁`
 on database `D` [Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
-noncomputable def privacyAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
+@[expose] noncomputable def privacyAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
     (adv : (R × Toff × Tu × Td) → Experiment) : ℝ≥0 :=
   Game.advantage (P.privacyGame D Q₀ adv) (P.privacyGame D Q₁ adv)
 
@@ -340,8 +339,19 @@ theorem privacyAdvantage_eq_distAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin 
   simp only [privacyAdvantage, ← eval_privacyExperiment_eq_privacyGame,
     privacyExperiment_eq_serverView_bind, distAdvantage, Experiment.advantage]
 
-/-- `δ`-privacy against every server distinguisher `adv`
-[Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
+/-- **Novel to this library:** concrete bounded-advantage `δ`-privacy against every server
+distinguisher `adv : (R × Toff × Tu × Td) → Experiment`. Closest source:
+[Hoover, Persiano and Yeo, Definition 6.1, pp. 50–51][HooverPersianoYeo2026].
+
+Deviations from [Hoover, Persiano and Yeo, Definition 6.1][HooverPersianoYeo2026]:
+1. Concrete security at fixed parameters `(n, k)` against every computationally unbounded
+   `Experiment` distinguisher instead of efficient adversaries in `1^λ`.
+2. Plain model without random oracle access.
+3. Restricted one-round deterministic-online-client preprocessing model (`Scheme`).
+
+Plausibility: implied with `δ = 0` by `IsPerfectlyPrivate`
+(`IsPerfectlyPrivate.isPrivateWith_zero`), and falsified for concrete parameters when
+query-dependent leakage exceeds `δ`. -/
 @[expose] def IsPrivateWith (δ : ℝ≥0) : Prop :=
   ∀ (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) (adv : (R × Toff × Tu × Td) → Experiment),
     P.privacyAdvantage D Q₀ Q₁ adv ≤ δ
@@ -396,7 +406,7 @@ theorem dataPrivacyExperiment_eq_clientView_bind (D : Fin n → Bool) (Q : Fin k
 
 /-- The distinguishing advantage of a client adversary `adv` between databases `D₀` and `D₁`
 on query tuple `Q` [Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
-noncomputable def dataPrivacyAdvantage (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n)
+@[expose] noncomputable def dataPrivacyAdvantage (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n)
     (adv : (St × Toff × Tu × Td) → Experiment) : ℝ≥0 :=
   Game.advantage (P.dataPrivacyGame D₀ Q adv) (P.dataPrivacyGame D₁ Q adv)
 
@@ -407,8 +417,19 @@ theorem dataPrivacyAdvantage_eq_distAdvantage (D₀ D₁ : Fin n → Bool) (Q : 
   simp only [dataPrivacyAdvantage, ← eval_dataPrivacyExperiment_eq_dataPrivacyGame,
     dataPrivacyExperiment_eq_clientView_bind, distAdvantage, Experiment.advantage]
 
-/-- `γ`-data privacy against every client distinguisher `adv` on databases agreeing at `Q`
-[Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
+/-- **Novel to this library:** concrete bounded-advantage `γ`-data privacy against every client
+distinguisher `adv : (St × Toff × Tu × Td) → Experiment` on databases agreeing at `Q`. Closest
+source: [Hoover, Persiano and Yeo, Definition 6.1, pp. 50–51][HooverPersianoYeo2026].
+
+Deviations from [Hoover, Persiano and Yeo, Definition 6.1][HooverPersianoYeo2026]:
+1. Concrete security at fixed parameters `(n, k)` against every computationally unbounded
+   `Experiment` distinguisher instead of efficient adversaries in `1^λ`.
+2. Plain model without random oracle access.
+3. Restricted one-round deterministic-online-client preprocessing model (`Scheme`).
+
+Plausibility: implied with `γ = 0` by `IsPerfectlyDataPrivate`
+(`IsPerfectlyDataPrivate.isDataPrivateWith_zero`), and falsified when transcripts leak out-of-query
+database entries. -/
 @[expose] def IsDataPrivateWith (γ : ℝ≥0) : Prop :=
   ∀ (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n),
     D₀ ∘ Q = D₁ ∘ Q →

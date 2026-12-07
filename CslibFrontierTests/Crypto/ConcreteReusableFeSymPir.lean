@@ -10,25 +10,21 @@ module
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Concrete
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Concrete
 import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Concrete
-import CslibFrontier.Probability.HashFamily.Matrix
-import CslibFrontier.Probability.PMF.Union
 
 /-!
 # Boundary and refutation witnesses for reusable fuzzy extractors and symmetric PIR
 
 Private regression tests checking non-vacuous instantiations of:
 
-* `Cslib.Probability.prob_uniform_matrix_mulVec_eq_le` and
-  `Cslib.Probability.PMF.sum_exists_eq_true_bind_le` (moved into shared probability modules).
-* `DecodeThenExtract/Concrete`: non-power-of-two uniform-source zero advantage, positive-leftover
-  (`l = 1`) concrete refutation via `Game.IndistinguishableWithin.not_of_lt`, and eventually-valid
-  (`id` parameters failing at `κ = 0, 1`) asymptotic PPT refutation.
-* `Reusable/Concrete`: non-power-of-two uniform weak reusability, `1`-query
-  `commonMatrixFuzzyExtractor` strong-reuse concrete and PPT refutations, `0`-query
-  `lweEncryptFuzzyExtractor` refutation at `1 + (2 ^ w) ^ n < 2 ^ l`, and concrete threshold
-  decoding boundary witness at `q = 5`.
-* `PIR/Symmetric/Concrete`: `Scheme`-level query- and data-privacy instantiations on `toyScheme`
-  and `parallelToyScheme`, and exact advantage-`1` refutation via `toyEqualityAttack`.
+* `DecodeThenExtract/Concrete`: positive-leftover (`l = 1`) concrete refutation via
+  `Game.IndistinguishableWithin.not_of_lt`, and frequently-valid (`id` parameters failing at
+  `κ = 0`) asymptotic PPT refutation.
+* `Reusable/Concrete`: `1`-query `commonMatrixFuzzyExtractor` strong-reuse concrete and PPT
+  refutations, `0`-query `lweEncryptFuzzyExtractor` refutation at `1 + (2 ^ w) ^ n < 2 ^ l`, and
+  concrete threshold decoding boundary witness at `q = 5`.
+* `PIR/Symmetric/Concrete`: `Scheme`-level query- and data-privacy instantiations on `toyScheme`,
+  concrete refutation via `toyEqualityAttack`, and explicit `IsPrivateWith` / `IsDataPrivateWith`
+  nonvacuity falsifiers (`toyScheme_not_isPrivateWith`, `leakDBScheme_not_isDataPrivateWith`).
 -/
 
 set_option linter.privateModule false
@@ -45,37 +41,7 @@ private noncomputable def dummyDecode (m n q : ℕ) :
       ProbComp (Option (Fin n → ZMod q)) :=
   fun _ _ => pure none
 
-/-! ### Shared probability helper witnesses -/
-
-private theorem uniform_matrix_mulVec_fin2_le :
-    ((PMF.uniformOfFintype (_root_.Matrix (Fin 2) (Fin 2) (ZMod 2))).bind fun A =>
-      _root_.PMF.pure (decide (A *ᵥ ![1, 0] = ![0, 1]))) true ≤ (4 : ℝ≥0∞)⁻¹ := by
-  have hv : (![1, 0] : Fin 2 → ZMod 2) ≠ 0 := fun h => by
-    have h0 := congrFun h 0
-    simp at h0
-  exact (Probability.prob_uniform_matrix_mulVec_eq_le hv ![0, 1]).trans_eq (by norm_num)
-
-private theorem sum_exists_eq_true_bind_fin2_witness :
-    ((PMF.uniformOfFintype (Fin 2 → Bool)).bind fun f =>
-      _root_.PMF.pure (decide (∃ b : Fin 2, f b = true))) true ≤
-      ∑ b : Fin 2, ((PMF.uniformOfFintype (Fin 2 → Bool)).bind fun f =>
-        _root_.PMF.pure (f b)) true :=
-  Probability.PMF.sum_exists_eq_true_bind_le _ (fun (f : Fin 2 → Bool) b => f b)
-    (fun f => decide (∃ b : Fin 2, f b = true))
-    (fun _ h => decide_eq_true_eq.mp h)
-
 /-! ### Decode-then-extract boundary and refutation witnesses -/
-
-private theorem lweFE_uniform_mod3 :
-    Game.IndistinguishableWithin
-      (fun (D : ∀ _κ, (Fin 1 → ZMod 3) → DecodeHelper 2 (1 + 1) 3 Unit → Experiment) κ =>
-        (lweFuzzyExtractor 2 1 1 3 (dummyDecode 2 2 3)).realGame
-          (PMF.uniformOfFintype (Fin 2 → ZMod 3)) (D κ))
-      (fun D κ => (lweFuzzyExtractor 2 1 1 3 (dummyDecode 2 2 3)).idealGame
-        (PMF.uniformOfFintype (Fin 2 → ZMod 3)) (D κ))
-      (fun _ (b : Bool) _ => b = true) (fun _ _ => 0) :=
-  lweFuzzyExtractor_indistinguishableWithin_uniform (m := fun _ => 2) (k := fun _ => 1)
-    (l := fun _ => 1) (q := fun _ => 3) (fun _ => dummyDecode 2 2 3) _
 
 private theorem not_lweFE_positive_leftover_concrete :
     ¬ Game.IndistinguishableWithin
@@ -107,25 +73,10 @@ private theorem not_lweFE_zero_leftover_id_params :
       {fun _ => PMF.pure 0} LWEFamily.Distinguisher.IsPPT :=
   not_computationallySecure_lweFuzzyExtractor_zero_leftover
     ComputableInPolyTime.id' ComputableInPolyTime.id' ComputableInPolyTime.id'
-    (Filter.eventually_ge_atTop 1) (Filter.eventually_ge_atTop 1)
-    (Filter.eventually_ge_atTop 2) (fun κ => dummyDecode κ (κ + 0) (2 ^ κ))
+    ((Filter.eventually_ge_atTop 1).frequently.mono fun _ h => ⟨h, h, h⟩)
+    (fun κ => dummyDecode κ (κ + 0) (2 ^ κ))
 
 /-! ### Reusable fuzzy extractor uniform and leakage witnesses -/
-
-private theorem commonMatrix_weakReuse_uniform_mod3 :
-    Game.IndistinguishableWithin
-      (fun (adv : ∀ _κ, WeakReuseAdversary (_root_.Matrix (Fin 2) (Fin 2) (ZMod 3)) 2 3
-          (Fin 1 → ZMod 3) (Fin 2 → ZMod 3) Unit) κ =>
-        weakReuseRealGame (ProbComp.uniform (_root_.Matrix (Fin 2) (Fin 2) (ZMod 3)))
-          (commonMatrixFuzzyExtractor 2 1 1 3 (dummyDecode 2 2 3))
-          (PMF.uniformOfFintype (Fin 2 → ZMod 3)) 0 (adv κ))
-      (fun adv κ => weakReuseIdealGame (ProbComp.uniform (_root_.Matrix (Fin 2) (Fin 2) (ZMod 3)))
-        (commonMatrixFuzzyExtractor 2 1 1 3 (dummyDecode 2 2 3))
-        (PMF.uniformOfFintype (Fin 2 → ZMod 3)) 0 (adv κ))
-      (fun _ (b : Bool) _ => b = true) (fun _ _ => 0) :=
-  weakReuse_indistinguishableWithin_commonMatrix_uniform (m := fun _ => 2) (k := fun _ => 1)
-    (l := fun _ => 1) (q := fun _ => 3) (σ := fun _ => Unit)
-    (fun _ => dummyDecode 2 2 3) (fun _ => 0) _
 
 private theorem not_commonMatrix_strongReuse_1query :
     ¬ Game.IndistinguishableWithin
@@ -171,8 +122,7 @@ private theorem not_commonMatrix_stronglyReusable_id_params :
       (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded 1) :=
   not_stronglyReusable_commonMatrix_zero_leftover
     ComputableInPolyTime.id' ComputableInPolyTime.id' ComputableInPolyTime.id'
-    (Filter.eventually_ge_atTop 1) (Filter.eventually_ge_atTop 1)
-    (Filter.eventually_ge_atTop 2) (fun _ => 0) _
+    ((Filter.eventually_ge_atTop 1).frequently.mono fun _ h => ⟨h, h, h⟩) (fun _ => 0) _
     (fun κ => dummyDecode κ (κ + 0) (2 ^ κ))
 
 private theorem not_lweEncrypt_zeroNoise_0query :
@@ -225,18 +175,6 @@ private theorem symDecrypt_tight_at_q5 (s : Fin 1 → ZMod 5)
 
 /-! ### Symmetric PIR concrete privacy bounds and equality-attack witnesses -/
 
-private theorem parallelToyScheme_privacy_witness (n k : ℕ → ℕ) :
-    Game.IndistinguishableWithin
-      (fun (adv : ServerPrivacyAdversary n k (fun κ => Fin (k κ) → Fin (n κ) → Bool)
-          (fun _ => Unit) (fun κ => Fin (k κ) → Fin (n κ)) (fun κ => Fin (k κ) → Bool)) κ =>
-        (parallelToyScheme (n κ) (k κ)).privacyGame (adv.db κ) (adv.q₀ κ) (adv.distinguish κ))
-      (fun adv κ => (parallelToyScheme (n κ) (k κ)).privacyGame (adv.db κ) (adv.q₁ κ)
-        (adv.distinguish κ))
-      (fun _ (b : Bool) _ => b = true) (fun _ _ => 0) :=
-  indistinguishableWithin_privacyGame_of_isPerfectlyPrivate
-    (fun κ => parallelToyScheme (n κ) (k κ))
-    (fun κ => parallelToyScheme_isPerfectlyPrivate (n κ) (k κ)) _
-
 private theorem toyScheme_injective_privacy_witness (n k : ℕ → ℕ) :
     Game.IndistinguishableWithin
       (fun (adv : ServerPrivacyAdversary n k (fun κ => Fin (n κ) → Bool) (fun _ => Unit)
@@ -276,7 +214,55 @@ private theorem not_toyScheme_privacy_concrete_2_2 :
     (by
       have h1 := privacyAdvantage_toyEqualityAttack_eq_one
         (n := fun _ => 2) (k := fun _ => 2) (κ := 0) (le_refl 2) (le_refl 2)
-      rw [advantage_privacyGame_eq_privacyAdvantage, h1]
+      change ((fun _ (_ : Bool) => (1 / 2 : ℝ≥0)) 0 true) <
+        (toyScheme 2 2).privacyAdvantage
+          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).db 0)
+          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₀ 0)
+          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₁ 0)
+          ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).distinguish 0)
+      rw [h1]
       norm_num)
+
+private theorem toyScheme_not_isPrivateWith : ¬ (toyScheme 2 2).IsPrivateWith (1 / 2) := by
+  intro h
+  have hle := h ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).db 0)
+    ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₀ 0)
+    ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).q₁ 0)
+    ((toyEqualityAttack (fun _ => 2) (fun _ => 2)).distinguish 0)
+  have h1 := privacyAdvantage_toyEqualityAttack_eq_one
+    (n := fun _ => 2) (k := fun _ => 2) (κ := 0) (le_refl 2) (le_refl 2)
+  rw [h1] at hle
+  exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
+
+private noncomputable def leakDBScheme : Scheme 2 1 Unit Unit Unit Unit Bool where
+  rLaw := pure ()
+  setup _ _ := pure ((), ())
+  query _ _ := ()
+  answer D _ _ := D 0
+  reconstruct _ _ _ := fun _ => false
+
+private theorem leakDBScheme_not_isDataPrivateWith :
+    ¬ leakDBScheme.IsDataPrivateWith (1 / 2) := by
+  intro h
+  let D₀ : Fin 2 → Bool := fun i => decide (i = 0)
+  let D₁ : Fin 2 → Bool := fun _ => false
+  let Q : Fin 1 → Fin 2 := fun _ => 1
+  let adv : (Unit × Unit × Unit × Bool) → Experiment := fun v => pure v.2.2.2
+  have hagree : D₀ ∘ Q = D₁ ∘ Q := funext fun _ => by simp [D₀, D₁, Q]
+  have hle := h D₀ D₁ Q hagree adv
+  have hq₀ : leakDBScheme.dataPrivacyGame D₀ Q adv = PMF.pure true := by
+    rw [← Scheme.eval_dataPrivacyExperiment_eq_dataPrivacyGame,
+      Scheme.dataPrivacyExperiment_eq_clientView_bind]
+    simp [Scheme.clientView, Scheme.clientViewAt, leakDBScheme, adv, D₀]
+  have hq₁ : leakDBScheme.dataPrivacyGame D₁ Q adv = PMF.pure false := by
+    rw [← Scheme.eval_dataPrivacyExperiment_eq_dataPrivacyGame,
+      Scheme.dataPrivacyExperiment_eq_clientView_bind]
+    simp [Scheme.clientView, Scheme.clientViewAt, leakDBScheme, adv, D₁]
+  have hadv : leakDBScheme.dataPrivacyAdvantage D₀ D₁ Q adv = 1 := by
+    unfold Scheme.dataPrivacyAdvantage
+    rw [hq₀, hq₁, Game.advantage_pure_false]
+    simp [Game.succProbability]
+  rw [hadv] at hle
+  exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
 
 end CslibFrontierTests.Crypto.ConcreteReusableFeSymPir

@@ -82,32 +82,6 @@ structure DataPrivacyAdversary (n k : ℕ → ℕ) (St Toff Tu Td : ℕ → Type
 
 section PrivacyBounds
 
-/-- Relate `Game.advantage` on `Scheme.privacyGame` to `Scheme.privacyAdvantage`. -/
-theorem advantage_privacyGame_eq_privacyAdvantage
-    {n k : ℕ} {R St Toff Tu Td : Type} (P : Scheme n k R St Toff Tu Td)
-    (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n)
-    (adv : (R × Toff × Tu × Td) → Experiment) :
-    Game.advantage (P.privacyGame D Q₀ adv) (P.privacyGame D Q₁ adv) =
-      P.privacyAdvantage D Q₀ Q₁ adv := by
-  rw [← Scheme.eval_privacyExperiment_eq_privacyGame,
-    ← Scheme.eval_privacyExperiment_eq_privacyGame,
-    Scheme.privacyExperiment_eq_serverView_bind,
-    Scheme.privacyExperiment_eq_serverView_bind]
-  exact (Scheme.privacyAdvantage_eq_distAdvantage P D Q₀ Q₁ adv).symm
-
-/-- Relate `Game.advantage` on `Scheme.dataPrivacyGame` to `Scheme.dataPrivacyAdvantage`. -/
-theorem advantage_dataPrivacyGame_eq_dataPrivacyAdvantage
-    {n k : ℕ} {R St Toff Tu Td : Type} (P : Scheme n k R St Toff Tu Td)
-    (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n)
-    (adv : (St × Toff × Tu × Td) → Experiment) :
-    Game.advantage (P.dataPrivacyGame D₀ Q adv) (P.dataPrivacyGame D₁ Q adv) =
-      P.dataPrivacyAdvantage D₀ D₁ Q adv := by
-  rw [← Scheme.eval_dataPrivacyExperiment_eq_dataPrivacyGame,
-    ← Scheme.eval_dataPrivacyExperiment_eq_dataPrivacyGame,
-    Scheme.dataPrivacyExperiment_eq_clientView_bind,
-    Scheme.dataPrivacyExperiment_eq_clientView_bind]
-  exact (Scheme.dataPrivacyAdvantage_eq_distAdvantage P D₀ D₁ Q adv).symm
-
 /-- Every `δ`-private SPIR family satisfies `Game.IndistinguishableWithin` on `Scheme.privacyGame`
 with bound `δ` across any resource class `Within`. -/
 theorem indistinguishableWithin_privacyGame_of_isPrivateWith
@@ -120,7 +94,6 @@ theorem indistinguishableWithin_privacyGame_of_isPrivateWith
       (fun adv κ => (P κ).privacyGame (adv.db κ) (adv.q₁ κ) (adv.distinguish κ))
       Within (fun κ _ => δ κ) := by
   intro κ _ adv _
-  rw [advantage_privacyGame_eq_privacyAdvantage]
   exact h κ (adv.db κ) (adv.q₀ κ) (adv.q₁ κ) (adv.distinguish κ)
 
 /-- Every perfectly private SPIR family satisfies `0`-error `Game.IndistinguishableWithin` on
@@ -152,7 +125,6 @@ theorem indistinguishableWithin_privacyGame_of_isPerfectlyPrivateOn
       (fun adv κ => (P κ).privacyGame (adv.db κ) (adv.q₁ κ) (adv.distinguish κ))
       Within (fun _ _ => 0) := by
   intro κ r adv hW
-  rw [advantage_privacyGame_eq_privacyAdvantage]
   exact le_of_eq ((h κ).privacyAdvantage_eq_zero (adv.db κ) (hmem κ r adv hW).1
     (hmem κ r adv hW).2 (adv.distinguish κ))
 
@@ -170,7 +142,6 @@ theorem indistinguishableWithin_dataPrivacyGame_of_isDataPrivateWith
       (fun adv κ => (P κ).dataPrivacyGame (adv.d₁ κ) (adv.q κ) (adv.distinguish κ))
       Within (fun κ _ => γ κ) := by
   intro κ r adv hW
-  rw [advantage_dataPrivacyGame_eq_dataPrivacyAdvantage]
   exact h κ (adv.d₀ κ) (adv.d₁ κ) (adv.q κ) (hagree κ r adv hW) (adv.distinguish κ)
 
 /-- Every perfectly data-private SPIR family satisfies `0`-error `Game.IndistinguishableWithin` on
@@ -257,7 +228,8 @@ theorem privacyAdvantage_toyEqualityAttack_eq_one
       have hval := congrArg Fin.val h
       simp [Nat.mod_eq_of_lt (by omega : 1 < n κ)] at hval
     simp [toyEqualityAttack, π.injective.eq_iff, h1mod.symm]
-  rw [← advantage_privacyGame_eq_privacyAdvantage, hq₀, hq₁, Game.advantage_pure_false]
+  unfold Scheme.privacyAdvantage
+  rw [hq₀, hq₁, Game.advantage_pure_false]
   simp [Game.succProbability]
 
 end EqualityAttack

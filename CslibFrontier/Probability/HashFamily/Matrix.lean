@@ -166,7 +166,6 @@ theorem toOuterMeasure_uniform_matrix_mulVec_eq_le {ι κ R : Type*}
     toOuterMeasure_uniform_dotProduct_eq_le hv (b i)).trans_eq ?_
   simp [ENNReal.inv_pow]
 
-open Classical in
 /-- Bind form of `toOuterMeasure_uniform_matrix_mulVec_eq_le` for `Fin m × Fin n` matrices. -/
 theorem prob_uniform_matrix_mulVec_eq_le {m n : ℕ} {R : Type*}
     [Ring R] [Fintype R] [DecidableEq R] {v : Fin n → R} (hv : v ≠ 0) (b : Fin m → R) :

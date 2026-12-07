@@ -11,12 +11,11 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtrac
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.PolyTime
@@ -50,8 +49,8 @@ complementing the conditional LWE-based security transfers in
   for `zeroResidualDistinguisher` when `l = fun _ => 0`, `q κ = 2 ^ w κ`, and `w₀ = 0`.
 * `Cslib.Crypto.FuzzyExtractor.not_computationallySecure_lweFuzzyExtractor_zero_leftover`:
   asymptotic PPT refutation against `LWEFamily.Distinguisher.IsPPT` for zero-leftover-dimension
-  `l = 0` and deterministic source `PMF.pure 0` whenever eventually `1 ≤ w κ`, `1 ≤ k κ`, and
-  `2 ≤ m κ`.
+  `l = 0` and deterministic source `PMF.pure 0` whenever frequently `1 ≤ w κ`, `1 ≤ k κ`, and
+  `1 ≤ m κ`.
 -/
 
 public section
@@ -174,6 +173,51 @@ private theorem idealGame_zeroResidual_fixed_s
       nsmul_eq_mul, Nat.cast_pow]
   exact (idealGame_zeroResidual_le_sum_sub w₀ s u).trans hsum
 
+private theorem idealGame_zeroResidualDistinguisher_true_le
+    {m k l q : ℕ → ℕ} [∀ κ, NeZero (q κ)] (w₀ : ∀ κ, Fin (m κ) → ZMod (q κ))
+    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ)) →
+      (Fin (m κ) → ZMod (q κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (q κ))))
+    (κ : ℕ) :
+    ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).idealGame
+      (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ)) true ≤
+      ((q κ : ℝ≥0∞) ^ k κ)⁻¹ +
+        ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ k κ)⁻¹ *
+          ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) := by
+  classical
+  simp only [FuzzyExtractor.idealGame, Game.withSetup, FuzzyExtractor.idealExperiment,
+    lweFuzzyExtractor, decodeThenExtract, zeroResidualDistinguisher, pmf_norm,
+    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_unit]
+  rw [PMF.bind_comm]
+  refine Probability.PMF.bind_apply_le_on_support _ fun s _ => ?_
+  rw [PMF.bind_comm, PMF.bind_apply, tsum_fintype]
+  let s₁ : Fin (k κ) → ZMod (q κ) := fun i => s (Fin.castAdd (l κ) i)
+  let F : (Fin (k κ) → ZMod (q κ)) → ℝ≥0∞ := fun u =>
+    ((PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ))
+      (ZMod (q κ)))).bind fun A => PMF.pure (decide (∃ x₂ : Fin (l κ) → ZMod (q κ),
+        A.mulVec (Fin.append u x₂) + w₀ κ = A.mulVec s + w₀ κ))) true
+  have hcard : Fintype.card (Fin (k κ) → ZMod (q κ)) = q κ ^ k κ := by
+    simp [Fintype.card_fin, ZMod.card]
+  have hsum : ∑ u ∈ Finset.univ.erase s₁, F u ≤
+      ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) := by
+    refine (Finset.sum_le_sum (g := fun _ => ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹))
+      fun u hu => ?_).trans_eq ?_
+    · simpa [F] using idealGame_zeroResidual_fixed_s (w₀ κ) s u (Finset.ne_of_mem_erase hu)
+    · simp [Finset.sum_const, Finset.card_erase_of_mem, hcard, nsmul_eq_mul]
+  have h1 : F s₁ + ∑ u ∈ Finset.univ.erase s₁, F u ≤
+      1 + ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) :=
+    add_le_add (PMF.coe_le_one _ _) hsum
+  calc ∑ u : Fin (k κ) → ZMod (q κ),
+        (PMF.uniformOfFintype (Fin (k κ) → ZMod (q κ)) u) * F u
+      = ((q κ : ℝ≥0∞) ^ k κ)⁻¹ * (F s₁ + ∑ u ∈ Finset.univ.erase s₁, F u) := by
+        simp only [PMF.uniformOfFintype_apply, hcard, Nat.cast_pow, ← Finset.mul_sum]
+        rw [← Finset.add_sum_erase Finset.univ F (Finset.mem_univ s₁)]
+    _ ≤ ((q κ : ℝ≥0∞) ^ k κ)⁻¹ *
+          (1 + ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) *
+            ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹)) := by gcongr
+    _ = ((q κ : ℝ≥0∞) ^ k κ)⁻¹ +
+          ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ k κ)⁻¹ *
+            ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) := by ring
+
 /-- In the ideal game on `PMF.pure (w₀ κ)`, `zeroResidualDistinguisher` outputs `true` with
 probability at most `((q κ : ℝ≥0) ^ k κ)⁻¹ + (q κ : ℝ≥0) ^ l κ * ((2 : ℝ≥0) ^ m κ)⁻¹`. -/
 theorem idealGame_zeroResidualDistinguisher_le
@@ -185,29 +229,24 @@ theorem idealGame_zeroResidualDistinguisher_le
       ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).idealGame (PMF.pure (w₀ κ))
         (zeroResidualDistinguisher m k l q w₀ κ)) ≤
       ((q κ : ℝ≥0) ^ k κ)⁻¹ + (q κ : ℝ≥0) ^ l κ * ((2 : ℝ≥0) ^ m κ)⁻¹ := by
-  classical
   have hqpos : (0 : ℝ≥0∞) < q κ := Nat.cast_pos.mpr (NeZero.pos (q κ))
   have hne0 : (q κ : ℝ≥0∞) ^ k κ ≠ 0 := pow_ne_zero _ (ne_of_gt hqpos)
+  have hsub : ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ k κ)⁻¹ ≤ 1 := by
+    calc ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ k κ)⁻¹
+        ≤ (q κ : ℝ≥0∞) ^ k κ * ((q κ : ℝ≥0∞) ^ k κ)⁻¹ := by
+          gcongr
+          exact_mod_cast Nat.sub_le (q κ ^ k κ) 1
+      _ = 1 := ENNReal.mul_inv_cancel hne0 (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))
   have hcoe : ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).idealGame
       (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ)) true ≤
-      ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ := by
-    simp only [FuzzyExtractor.idealGame, Game.withSetup, FuzzyExtractor.idealExperiment,
-      lweFuzzyExtractor, decodeThenExtract, zeroResidualDistinguisher, pmf_norm,
-      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_unit]
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_apply_le_on_support _ fun s _ => ?_
-    rw [PMF.bind_comm]
-    let s₁ : Fin (k κ) → ZMod (q κ) := fun i => s (Fin.castAdd (l κ) i)
-    let μ := PMF.uniformOfFintype (Fin (k κ) → ZMod (q κ))
-    have hbind := Probability.PMF.bind_apply_le_add_of_ne μ
-      (fun u => (PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ))
-        (ZMod (q κ)))).bind fun A => PMF.pure (decide (∃ x₂ : Fin (l κ) → ZMod (q κ),
-          A.mulVec (Fin.append u x₂) + w₀ κ = A.mulVec s + w₀ κ)))
-      (fun _ => PMF.pure false) true s₁
-      (ε := (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹)
-      (fun u hu => by simpa using idealGame_zeroResidual_fixed_s (w₀ κ) s u hu)
-    simpa [μ, s₁, PMF.bind_const, PMF.uniformOfFintype_apply, Fintype.card_fun,
-      Fintype.card_fin, ZMod.card, Nat.cast_pow, add_comm] using hbind
+      ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ :=
+    (idealGame_zeroResidualDistinguisher_true_le w₀ decode κ).trans (by
+      calc ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + ((q κ ^ k κ - 1 : ℕ) : ℝ≥0∞) * ((q κ : ℝ≥0∞) ^ k κ)⁻¹ *
+              ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹)
+          ≤ ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + 1 * ((q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) := by
+            gcongr
+        _ = ((q κ : ℝ≥0∞) ^ k κ)⁻¹ + (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ := by
+            rw [one_mul])
   have htop1 : ((q κ : ℝ≥0∞) ^ k κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne0
   have htop2 : (q κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))
@@ -228,16 +267,14 @@ theorem securityAdvantage_zeroResidualDistinguisher_ge
     1 - ((q κ : ℝ) ^ k κ)⁻¹ - (q κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ ≤
       ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).securityAdvantage
         (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ) : ℝ) := by
-  have hreal : Game.succProbability ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ)
-      (decode κ)).realGame (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ)) = 1 := by
-    rw [realGame_zeroResidualDistinguisher_eq_pure_true]
-    simp [Game.succProbability]
-  have hideal : (Game.succProbability ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ)
-      (decode κ)).idealGame (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ)) : ℝ) ≤
+  have hideal : ((lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ)).idealGame
+      (PMF.pure (w₀ κ)) (zeroResidualDistinguisher m k l q w₀ κ) true).toReal ≤
       ((q κ : ℝ) ^ k κ)⁻¹ + (q κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ := by
-    exact_mod_cast idealGame_zeroResidualDistinguisher_le w₀ decode κ
-  rw [FuzzyExtractor.securityAdvantage, Game.coe_advantage, hreal, NNReal.coe_one]
-  exact (sub_le_sub_left hideal 1).trans (le_abs_self _) |>.trans' (by ring_nf; rfl)
+    have h := NNReal.coe_le_coe.mpr (idealGame_zeroResidualDistinguisher_le w₀ decode κ)
+    simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] using h
+  rw [FuzzyExtractor.securityAdvantage, realGame_zeroResidualDistinguisher_eq_pure_true,
+    Game.coe_advantage_pure_true_left]
+  linarith
 
 private def zeroResidualWordCheck (m k w : ℕ) (kword hword : List Bool) : Bool :=
   (List.range m).all fun i =>
@@ -350,17 +387,15 @@ theorem isPPT_zeroResidualDistinguisher {m k w : ℕ → ℕ}
     congrArg ProbComp.eval (zeroResidualWordCheck_eq x)
 
 /-- Unconditional asymptotic PPT refutation at the zero-entropy, zero-leftover-dimension boundary:
-for `l = fun _ => 0` and deterministic source `PMF.pure 0`, if eventually `1 ≤ w κ`, `1 ≤ k κ`, and
-`2 ≤ m κ`, `lweFuzzyExtractor` fails `ComputationallySecure` against
+for `l = fun _ => 0` and deterministic source `PMF.pure 0`, if frequently `1 ≤ w κ`, `1 ≤ k κ`, and
+`1 ≤ m κ`, `lweFuzzyExtractor` fails `ComputationallySecure` against
 `LWEFamily.Distinguisher.IsPPT`. -/
 theorem not_computationallySecure_lweFuzzyExtractor_zero_leftover
     {m k w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
-    (hwpos : ∀ᶠ κ in Filter.atTop, 1 ≤ w κ)
-    (hkpos : ∀ᶠ κ in Filter.atTop, 1 ≤ k κ)
-    (hm2 : ∀ᶠ κ in Filter.atTop, 2 ≤ m κ)
+    (hfreq : ∃ᶠ κ in Filter.atTop, 1 ≤ w κ ∧ 1 ≤ k κ ∧ 1 ≤ m κ)
     (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ)) →
       (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + 0) → ZMod (2 ^ w κ)))) :
     ¬ ComputationallySecure
@@ -370,28 +405,47 @@ theorem not_computationallySecure_lweFuzzyExtractor_zero_leftover
   let D : LWEFamily.Distinguisher m k (fun _ => 0) w :=
     zeroResidualDistinguisher m k (fun _ => 0) (fun κ => 2 ^ w κ) (fun _ => 0)
   have hneg := hsec (fun _ => PMF.pure 0) rfl D (isPPT_zeroResidualDistinguisher hm hk hw)
-  have hge : ∀ᶠ κ in Filter.atTop, (1 / 4 : ℝ≥0) ≤
-      (lweFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)).securityAdvantage
-        (PMF.pure 0) (D κ) := by
-    refine (hwpos.and (hkpos.and hm2)).mono fun κ ⟨hwκ, hkκ, hmκ⟩ => ?_
-    have hadv : 1 - (((2 ^ w κ : ℕ) : ℝ) ^ k κ)⁻¹ - ((2 : ℝ) ^ m κ)⁻¹ ≤
-        ((lweFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)).securityAdvantage
-          (PMF.pure 0) (D κ) : ℝ) := by
-      simpa [D] using securityAdvantage_zeroResidualDistinguisher_ge (m := m) (k := k)
-        (l := fun _ => 0) (q := fun κ => 2 ^ w κ) (fun _ => 0) decode κ
-    have h1 : (((2 ^ w κ : ℕ) : ℝ) ^ k κ)⁻¹ ≤ 1 / 2 :=
-      inv_le_of_inv_le₀ (by positivity)
-        (by norm_num; exact_mod_cast ((Nat.pow_le_pow_right (by decide : 0 < 2) hwκ).trans
-          (Nat.le_self_pow (Nat.ne_of_gt hkκ) _)))
-    have h2 : ((2 : ℝ) ^ m κ)⁻¹ ≤ 1 / 4 :=
-      inv_le_of_inv_le₀ (by positivity)
-        (by norm_num; exact_mod_cast ((by decide : 4 = 2 ^ 2) ▸
-          Nat.pow_le_pow_right (by decide : 0 < 2) hmκ))
-    exact NNReal.coe_le_coe.mp (by
-      have hq : ((1 / 4 : ℝ≥0) : ℝ) = 1 / 4 := by norm_num
-      linarith)
-  exact absurd (negligible_of_eventually_le hneg hge)
-    (not_negligible_const (by positivity : (1 / 4 : ℝ≥0) ≠ 0))
+  refine absurd hneg
+    (Cslib.Crypto.not_negligible_of_frequently_ge (by positivity : (1 / 4 : ℝ≥0) ≠ 0) ?_)
+  refine hfreq.mono fun κ ⟨hwκ, hkκ, hmκ⟩ => ?_
+  have hcoe := idealGame_zeroResidualDistinguisher_true_le (m := m) (k := k) (l := fun _ => 0)
+    (q := fun κ => 2 ^ w κ) (fun _ => 0) decode κ
+  let N : ℕ := (2 ^ w κ) ^ k κ
+  have hN2 : 2 ≤ N := (Nat.pow_le_pow_right (by decide : 0 < 2) hwκ).trans
+    (Nat.le_self_pow (Nat.ne_of_gt hkκ) _)
+  have hN0 : (N : ℝ) ≠ 0 := by positivity
+  have htop1 : (N : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (by positivity)
+  have htop2 : (((N - 1 : ℕ) : ℝ≥0∞) * (N : ℝ≥0∞)⁻¹ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) htop1)
+      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ two_ne_zero))
+  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨htop1, htop2⟩)
+    (by simpa [N, D] using hcoe)
+  rw [ENNReal.toReal_add htop1 htop2, ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_inv,
+    ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, ENNReal.toReal_pow,
+    ENNReal.toReal_ofNat] at hreal
+  have h1p : ((N - 1 : ℕ) : ℝ) * (N : ℝ)⁻¹ = 1 - (N : ℝ)⁻¹ := by
+    rw [Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one]
+    field_simp
+  have hid : (((lweFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)).idealGame
+      (PMF.pure 0) (D κ)) true).toReal ≤
+      (N : ℝ)⁻¹ + (1 - (N : ℝ)⁻¹) * ((2 : ℝ) ^ m κ)⁻¹ := by
+    simpa [h1p] using hreal
+  have hN2R : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN2
+  have hp : (N : ℝ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hN2R).trans_eq (by norm_num)
+  have hm2 : (2 : ℝ) ≤ (2 : ℝ) ^ m κ := by
+    exact_mod_cast ((by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) hmκ)
+  have hε : ((2 : ℝ) ^ m κ)⁻¹ ≤ 1 / 2 := (inv_anti₀ (by positivity) hm2).trans_eq (by norm_num)
+  have hp0 : 0 ≤ (N : ℝ)⁻¹ := by positivity
+  have hε0 : 0 ≤ ((2 : ℝ) ^ m κ)⁻¹ := by positivity
+  dsimp only
+  rw [← NNReal.coe_le_coe,
+    show (lweFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)).realGame (PMF.pure 0) (D κ) =
+      PMF.pure true from realGame_zeroResidualDistinguisher_eq_pure_true (m := m) (k := k)
+        (l := fun _ => 0) (q := fun κ => 2 ^ w κ) (fun _ => 0) decode κ,
+    Game.coe_advantage_pure_true_left]
+  have hquarter : ((1 / 4 : ℝ≥0) : ℝ) = 1 / 4 := by norm_num
+  rw [hquarter]
+  nlinarith
 
 end ZeroEntropyBreak
 
