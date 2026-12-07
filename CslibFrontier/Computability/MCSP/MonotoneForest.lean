@@ -536,8 +536,10 @@ private theorem card_segment_graph {p : Program signature n g} {root : Wire n g}
   have hTarget : target.card ≤ A.card + O.card + leaves.card :=
     (Finset.card_union_le ..).trans
       (add_le_add (Finset.card_image_le.trans (Finset.card_union_le ..)) le_rfl)
-  change A.card + hits.card ≤ leaves.card
-  omega
+  have hBound := hSum.trans hTarget
+  rw [Nat.two_mul, Nat.add_right_comm A.card A.card O.card,
+    Nat.add_assoc (A.card + O.card) A.card hits.card] at hBound
+  exact Nat.le_of_add_le_add_left hBound
 
 open scoped Classical in
 private theorem exists_segment_bottom {p : Program signature n g} {root : Wire n g}
@@ -652,6 +654,11 @@ private theorem card_segment_tops_exact {f : BooleanFunction n} {B : ℕ}
   have h0 : cornerValue p false root = true := (congrFun (hc (fun _ => false)) 0).trans hf0
   have h1 : cornerValue p true root = true := (congrFun (hc (fun _ => true)) 0).trans hf1
   have hCorners (v : Bool) : cornerValue p v root = true := by cases v <;> assumption
+  have hLeaves : (segmentLeaves p root b).card ≤ (droppedAt p root b).card +
+      (cornerCutNodes p root b).card + (entryAt p root b).card :=
+    (Finset.card_union_le ..).trans <| Nat.add_le_add_right
+      ((Finset.card_union_le ..).trans
+        (Nat.add_le_add Finset.card_image_le Finset.card_image_le)) _
   have hGraph := card_segment_graph b hCorners
   have hStarts := card_segment_starts b hCorners
   have hStartBound :
@@ -665,29 +672,9 @@ private theorem card_segment_tops_exact {f : BooleanFunction n} {B : ℕ}
   have hEntry := card_altEntry_le_hits b hCorners
   have hHit : (segmentHits p root b).card ≤ B + (dualCutNodes p root).card :=
     card_segment_hits c hc hSparse hf0 hf1 b
-  have hLeaves : (segmentLeaves p root b).card ≤ B + (cornerCutNodes p root b).card +
-      (segmentHits p root b).card + (badNot p root).card := by
-    have hu := Finset.card_union_le ((droppedAt p root b).image (Wire.input : Fin n → Wire n
-      c.size) ∪
-      (cornerCutNodes p root b).image Wire.gate) (entryAt p root b)
-    have hv := Finset.card_union_le ((droppedAt p root b).image (Wire.input : Fin n → Wire n
-      c.size))
-      ((cornerCutNodes p root b).image Wire.gate)
-    have hd : ((droppedAt p root b).image (Wire.input : Fin n → Wire n c.size)).card ≤
-        (droppedAt p root b).card := Finset.card_image_le
-    have hg : ((cornerCutNodes p root b).image (Wire.gate : Fin c.size → Wire n c.size)).card ≤
-        (cornerCutNodes p root b).card := Finset.card_image_le
-    change (segmentLeaves p root b).card ≤ _
-    change (segmentLeaves p root b).card ≤ _ at hu
-    omega
   have hSplit : (topsAt p root b).card ≤
-      (badTopsAt p root b).card + (bypassStarts p root b).card := by
-    have hSub : topsAt p root b ⊆ badTopsAt p root b ∪ bypassStarts p root b := by
-      intro k hk
-      by_cases hP : k ∈ badTopsAt p root b
-      · exact Finset.mem_union_left _ hP
-      · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hP⟩)
-    exact (Finset.card_le_card hSub).trans (Finset.card_union_le ..)
+      (badTopsAt p root b).card + (bypassStarts p root b).card :=
+    Nat.add_comm _ _ ▸ Finset.card_le_card_sdiff_add_card
   omega
 
 /-! ### Monotone forests -/

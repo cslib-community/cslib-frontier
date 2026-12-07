@@ -51,6 +51,8 @@ SOURCE_CHECK_NAMES = frozenset({
     "Dead code (changed files)",
     "Hardness assumptions locator ratchet",
     "Documentation pins",
+    "Dependency pins follow upstream cslib",
+    "bump/next accepts only Lean repairs",
     "Playground Lean declaration links",
 })
 PR_NOTICE_NAMES = frozenset({

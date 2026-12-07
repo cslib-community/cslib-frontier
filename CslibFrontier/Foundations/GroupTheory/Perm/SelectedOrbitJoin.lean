@@ -28,42 +28,35 @@ open Equiv CycleSurgery
 
 /-- The complete orbits selected by disjoint predicates, the first invariant, are exactly
 the disjoint sum of the two selected orbit sets, including singleton cycles. -/
-noncomputable def orbitOnUnionEquiv {α : Type} [Finite α] (f : Perm α) (p q : α → Prop)
+noncomputable def orbitOnUnionEquiv {α : Type*} [Finite α] (f : Perm α) (p q : α → Prop)
     (hp : ∀ a, p (f a) ↔ p a) (hd : _root_.Disjoint p q) :
-    OrbitOn f (fun a => p a ∨ q a) ≃ OrbitOn f p ⊕ OrbitOn f q := by
-  classical
+    OrbitOn f (fun a => p a ∨ q a) ≃ OrbitOn f p ⊕ OrbitOn f q :=
+  open Classical in
   let u (z : Quotient (Perm.SameCycle.setoid f)) := ∃ a, p a ∧ Quotient.mk _ a = z
   let v (z : Quotient (Perm.SameCycle.setoid f)) := ∃ a, q a ∧ Quotient.mk _ a = z
-  have huv : _root_.Disjoint u v := by
-    intro t ht hs z hz
+  have huv : _root_.Disjoint u v := fun t ht hs z hz => by
     obtain ⟨a, ha, he⟩ := ht z hz
     obtain ⟨b, hb, he'⟩ := hs z hz
     have hcycle := (Quotient.exact (he.trans he'.symm) : f.SameCycle a b)
     have hm : Function.Semiconj p f (1 : Perm Prop) := fun a => propext (hp a)
     have hab := Perm.sameCycle_one.mp (hcycle.map_of_semiconj hm)
     exact hd.le_bot b ⟨hab ▸ ha, hb⟩
-  let e : OrbitOn f (fun a => p a ∨ q a) ≃ {z // u z ∨ v z} :=
-    Equiv.subtypeEquivRight (fun z => by
-      constructor
-      · rintro ⟨a, ha | ha, he⟩
-        · exact Or.inl ⟨a, ha, he⟩
-        · exact Or.inr ⟨a, ha, he⟩
-      · rintro (⟨a, ha, he⟩ | ⟨a, ha, he⟩)
-        · exact ⟨a, Or.inl ha, he⟩
-        · exact ⟨a, Or.inr ha, he⟩)
-  exact e.trans (subtypeOrEquiv u v huv)
+  (Equiv.subtypeEquivRight fun z =>
+    ⟨fun ⟨a, ha, he⟩ => ha.elim (fun h => Or.inl ⟨a, h, he⟩) (fun h => Or.inr ⟨a, h, he⟩),
+     fun h => h.elim (fun ⟨a, ha, he⟩ => ⟨a, Or.inl ha, he⟩)
+       (fun ⟨a, ha, he⟩ => ⟨a, Or.inr ha, he⟩)⟩).trans (subtypeOrEquiv u v huv)
 
 /-- The disjoint union of invariant selections adds their complete orbit counts. Only the
 first predicate needs invariance to exclude a shared orbit. The other may select partial
 representatives, because `OrbitOn` itself selects their complete equivalence classes. -/
-theorem card_orbitOn_union {α : Type} [Finite α] (f : Perm α) (p q : α → Prop)
+theorem card_orbitOn_union {α : Type*} [Finite α] (f : Perm α) (p q : α → Prop)
     (hp : ∀ a, p (f a) ↔ p a) (hd : _root_.Disjoint p q) :
     Nat.card (OrbitOn f (fun a => p a ∨ q a)) =
       Nat.card (OrbitOn f p) + Nat.card (OrbitOn f q) :=
   (Nat.card_congr (orbitOnUnionEquiv f p q hp hd)).trans Nat.card_sum
 
 open Classical in
-private theorem card_orbitOn_swap_join {α : Type} [Finite α] [DecidableEq α]
+private theorem card_orbitOn_swap_join {α : Type*} [Finite α] [DecidableEq α]
     (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
     (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) (incoming : Bool) :
     Nat.card (OrbitOn (if incoming then swap h k * f else f * swap h k) p) +
@@ -107,7 +100,7 @@ private theorem card_orbitOn_swap_join {α : Type} [Finite α] [DecidableEq α]
 open Classical in
 /-- An incoming successor swap joining different cycles removes one selected complete
 orbit when both corners are selected; an unselected pair changes no selected orbit. -/
-theorem card_orbitOn_swap_mul_of_not_sameCycle {α : Type} [Finite α] [DecidableEq α]
+theorem card_orbitOn_swap_mul_of_not_sameCycle {α : Type*} [Finite α] [DecidableEq α]
     (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
     (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) :
     Nat.card (OrbitOn (swap h k * f) p) + (if p h then 1 else 0) =
@@ -117,7 +110,7 @@ theorem card_orbitOn_swap_mul_of_not_sameCycle {α : Type} [Finite α] [Decidabl
 open Classical in
 /-- The corresponding exact count for an outgoing successor swap. The old cycle relation
 and old corner membership determine the decrease, including singleton and empty cases. -/
-theorem card_orbitOn_mul_swap_of_not_sameCycle {α : Type} [Finite α] [DecidableEq α]
+theorem card_orbitOn_mul_swap_of_not_sameCycle {α : Type*} [Finite α] [DecidableEq α]
     (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
     (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) :
     Nat.card (OrbitOn (f * swap h k) p) + (if p h then 1 else 0) =
@@ -126,47 +119,35 @@ theorem card_orbitOn_mul_swap_of_not_sameCycle {α : Type} [Finite α] [Decidabl
 
 /-- Disjoint-sum coordinates split all selected complete orbits into their source blocks.
 No invariance is needed: selections mean the full orbits meeting the given predicates. -/
-noncomputable def orbitOnSumEquiv {α β : Type} [Finite α] [Finite β]
+noncomputable def orbitOnSumEquiv {α β : Type*} [Finite α] [Finite β]
     (f : Perm α) (g : Perm β) (p : α → Prop) (q : β → Prop) :
-    OrbitOn (Equiv.sumCongr f g) (Sum.elim p q) ≃ OrbitOn f p ⊕ OrbitOn g q := by
+    OrbitOn (Equiv.sumCongr f g) (Sum.elim p q) ≃ OrbitOn f p ⊕ OrbitOn g q :=
   let selected : Quotient (Perm.SameCycle.setoid f) ⊕
       Quotient (Perm.SameCycle.setoid g) → Prop :=
     Sum.elim (fun z => ∃ a, p a ∧ Quotient.mk _ a = z)
       (fun z => ∃ b, q b ∧ Quotient.mk _ b = z)
-  let e := Equiv.subtypeEquiv (Perm.sumOrbitEquiv f g) (p := fun z =>
-    ∃ d, Sum.elim p q d ∧ Quotient.mk _ d = z) (q := selected) (by
-      intro z
+  (Equiv.subtypeEquiv (Perm.sumOrbitEquiv f g) (p := fun z =>
+    ∃ d, Sum.elim p q d ∧ Quotient.mk _ d = z) (q := selected) fun z => by
       induction z using Quotient.inductionOn with
       | h d =>
         cases d with
         | inl a =>
-          change (∃ d, Sum.elim p q d ∧ Quotient.mk _ d = Quotient.mk _ (Sum.inl a)) ↔
-            ∃ b, p b ∧ Quotient.mk _ b = Quotient.mk _ a
-          constructor
-          · rintro ⟨d, hd, he⟩
-            have hh := congrArg (Perm.sumOrbitEquiv f g) he
-            cases d with
-            | inl b => exact ⟨b, hd, Sum.inl.inj hh⟩
-            | inr b => cases hh
-          · rintro ⟨b, hb, he⟩
-            exact ⟨Sum.inl b, hb, (Perm.sumOrbitEquiv f g).injective
-              (congrArg Sum.inl he)⟩
+          refine ⟨fun ⟨d, hd, he⟩ => ?_, fun ⟨b, hb, he⟩ =>
+            ⟨Sum.inl b, hb, (Perm.sumOrbitEquiv f g).injective (congrArg Sum.inl he)⟩⟩
+          have hh := congrArg (Perm.sumOrbitEquiv f g) he
+          cases d with
+          | inl b => exact ⟨b, hd, Sum.inl.inj hh⟩
+          | inr b => cases hh
         | inr a =>
-          change (∃ d, Sum.elim p q d ∧ Quotient.mk _ d = Quotient.mk _ (Sum.inr a)) ↔
-            ∃ b, q b ∧ Quotient.mk _ b = Quotient.mk _ a
-          constructor
-          · rintro ⟨d, hd, he⟩
-            have hh := congrArg (Perm.sumOrbitEquiv f g) he
-            cases d with
-            | inl b => cases hh
-            | inr b => exact ⟨b, hd, Sum.inr.inj hh⟩
-          · rintro ⟨b, hb, he⟩
-            exact ⟨Sum.inr b, hb, (Perm.sumOrbitEquiv f g).injective
-              (congrArg Sum.inr he)⟩)
-  exact e.trans Equiv.subtypeSum
+          refine ⟨fun ⟨d, hd, he⟩ => ?_, fun ⟨b, hb, he⟩ =>
+            ⟨Sum.inr b, hb, (Perm.sumOrbitEquiv f g).injective (congrArg Sum.inr he)⟩⟩
+          have hh := congrArg (Perm.sumOrbitEquiv f g) he
+          cases d with
+          | inl b => cases hh
+          | inr b => exact ⟨b, hd, Sum.inr.inj hh⟩).trans Equiv.subtypeSum
 
 /-- The selected complete orbit count of a sum is the sum of its selected block counts. -/
-theorem card_orbitOn_sum {α β : Type} [Finite α] [Finite β]
+theorem card_orbitOn_sum {α β : Type*} [Finite α] [Finite β]
     (f : Perm α) (g : Perm β) (p : α → Prop) (q : β → Prop) :
     Nat.card (OrbitOn (Equiv.sumCongr f g) (Sum.elim p q)) =
       Nat.card (OrbitOn f p) + Nat.card (OrbitOn g q) :=

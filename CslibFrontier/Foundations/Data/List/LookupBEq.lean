@@ -24,7 +24,7 @@ namespace List
 
 /-- Looking up a key in an association list does not depend on which lawful `BEq` instance is
 used. -/
-theorem lookup_beq_congr {α β : Type} (inst₁ : BEq α) [hL₁ : @LawfulBEq α inst₁]
+theorem lookup_beq_congr {α β : Type*} (inst₁ : BEq α) [hL₁ : @LawfulBEq α inst₁]
     (inst₂ : BEq α) [hL₂ : @LawfulBEq α inst₂] (k : α) (l : List (α × β)) :
     @List.lookup α β inst₁ k l = @List.lookup α β inst₂ k l := by
   induction l with
@@ -36,7 +36,7 @@ theorem lookup_beq_congr {α β : Type} (inst₁ : BEq α) [hL₁ : @LawfulBEq �
     simp only [List.lookup, hbeq, ih]
 
 /-- Membership tests via `List.contains` do not depend on which lawful `BEq` instance is used. -/
-theorem contains_beq_congr {α : Type} (inst₁ : BEq α) [hL₁ : @LawfulBEq α inst₁]
+theorem contains_beq_congr {α : Type*} (inst₁ : BEq α) [hL₁ : @LawfulBEq α inst₁]
     (inst₂ : BEq α) [hL₂ : @LawfulBEq α inst₂] (l : List α) (x : α) :
     @List.contains α inst₁ l x = @List.contains α inst₂ l x :=
   Bool.eq_iff_iff.mpr ((@List.contains_iff_mem α inst₁ _ _ _).trans

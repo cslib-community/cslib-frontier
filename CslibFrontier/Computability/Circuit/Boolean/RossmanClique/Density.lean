@@ -154,7 +154,8 @@ theorem cliqueEdges_inter (X Y : Finset (Fin n)) :
   ext e
   simp only [mem_inter, mem_cliqueEdges, subset_inter_iff]
 
-private theorem toFinset_edge_injective :
+/-- Two edges with the same 2-element vertex set are equal. -/
+theorem toFinset_edge_injective :
     Function.Injective (fun e : Edge n => e.val.toFinset) := by
   rintro ⟨z₁, h₁⟩ ⟨z₂, h₂⟩ h
   apply Subtype.ext

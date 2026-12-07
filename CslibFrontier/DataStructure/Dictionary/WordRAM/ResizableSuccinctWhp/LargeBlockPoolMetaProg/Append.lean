@@ -179,7 +179,8 @@ theorem realizesBounded_bindTailSlot :
     unfold Fits at *
     omega
 
-private def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+/-- Push physical block `P` onto the unreserved-block stack in `blkReg` / `hdrReg`. -/
+def unresPushProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, P) => do
     let ulen ← Memory.read (L.hdrBase + 1)
     wrBlkArrProg (L, (4 * P, 0))
@@ -240,7 +241,8 @@ private theorem unresPush_finish_ft {w P u : ℕ} {L : BlockPoolLayout} {s₀ s1
     (hb4 (by omega)).trans h3,
     fun i hi hiu => (hb4 (by omega)).trans (h321 _ (by omega) (by omega) (by omega))⟩
 
-private theorem unresPushProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+/-- `FramedTriple` specification for `unresPushProg` (`cost ≤ 14`). -/
+theorem unresPushProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
     (hP : P < L.maxBlks) (hu : s₀.mem (L.hdrBase + 1) < L.maxBlks) :
     let u := s₀.mem (L.hdrBase + 1)
@@ -278,7 +280,8 @@ private theorem unresPushProg_framedTriple {w P : ℕ} {L : BlockPoolLayout} {s�
   exact unresPush_finish_ft hval hfr hw3 f1 f2 f3 hP hu hu_fit hm1 h1 h1_ne hm2 h2 h2_ne hm3 h3
     h3_ne
 
-private theorem realizesBounded_unresPush :
+/-- Bounded realization for `unresPushProg`. -/
+theorem realizesBounded_unresPush :
     RealizesBounded .exact unresPushProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (L, P) s => L.Valid w ∧ L.inFrontier s.frontier ∧ P < L.maxBlks ∧

@@ -182,6 +182,53 @@ theorem iterBlockCompose_parity_eq (m : ℕ) :
       change iterBlockCompose (parity m) k ⋄ parity m = parity (m ^ k * m)
       rw [iterBlockCompose_parity_eq m k, blockCompose_parity]
 
+/-- Every surjective Boolean function admits a sensitive coordinate: an input `a` and index
+`j₀` where setting bit `j₀` to `true` vs `false` produces distinct outputs. -/
+theorem exists_sensitive_coord_of_surjective {m : ℕ} {f : BooleanFunction m}
+    (hf : Surjective f) :
+    ∃ (a : BitString m) (j₀ : Fin m), f (update a j₀ true) ≠ f (update a j₀ false) := by
+  obtain ⟨x, hx⟩ := hf true
+  obtain ⟨y, hy⟩ := hf false
+  let interp : ℕ → BitString m := fun r i => if i.val < r then y i else x i
+  have h0 : f (interp 0) = true := by
+    have : interp 0 = x := funext fun i => by simp only [interp, Nat.not_lt_zero, ↓reduceIte]
+    rwa [this]
+  have hm : f (interp m) = false := by
+    have : interp m = y := funext fun i => by simp only [interp, i.isLt, ↓reduceIte]
+    rwa [this]
+  have hex : ∃ r < m, f (interp r) ≠ f (interp (r + 1)) := by
+    by_contra hall
+    push Not at hall
+    have hconst : ∀ r ≤ m, f (interp r) = true := by
+      intro r hr
+      induction r with
+      | zero => exact h0
+      | succ r ih => rw [← hall r (by omega), ih (by omega)]
+    rw [hconst m le_rfl] at hm
+    exact Bool.noConfusion hm
+  obtain ⟨r, hrm, hne⟩ := hex
+  let j₀ : Fin m := ⟨r, hrm⟩
+  refine ⟨interp r, j₀, ?_⟩
+  have heq : ∀ i ≠ j₀, interp (r + 1) i = interp r i := fun i hi => by
+    have hval : i.val ≠ r := fun h => hi (Fin.ext h)
+    dsimp only [interp]
+    by_cases hlt : i.val < r
+    · have hlt' : i.val < r + 1 := by omega
+      simp only [hlt, hlt', ↓reduceIte]
+    · have hlt' : ¬ i.val < r + 1 := by omega
+      simp only [hlt, hlt', ↓reduceIte]
+  have hupd_r : update (interp r) j₀ (interp r j₀) = interp r := update_eq_self j₀ (interp r)
+  have hupd_s : update (interp r) j₀ (interp (r + 1) j₀) = interp (r + 1) := by
+    funext i
+    rcases eq_or_ne i j₀ with rfl | hi
+    · rw [update_self]
+    · rw [update_of_ne hi, heq i hi]
+  cases h1 : interp r j₀ <;> cases h2 : interp (r + 1) j₀
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact absurd rfl hne
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact hne.symm
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact hne
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact absurd rfl hne
+
 end BooleanFunction
 
 namespace Circuits
@@ -243,7 +290,7 @@ theorem depthWith_iterBlockCompose_le (cost : σ.Op → ℕ) (F : Formula σ m) 
 
 /-- Substituting zero-cost formulas (`const` or `input`) into `F` does not increase weighted
 depth. -/
-private theorem depthWith_bind_le_of_eq_zero {n k : ℕ} (cost : σ.Op → ℕ) (F : Formula σ n)
+theorem depthWith_bind_le_of_eq_zero {n k : ℕ} (cost : σ.Op → ℕ) (F : Formula σ n)
     {s : Fin n → Formula σ k} (hs : ∀ i, (s i).depthWith cost = 0) :
     (F.bind s).depthWith cost ≤ F.depthWith cost := by
   induction F with
@@ -1053,13 +1100,11 @@ end KhrapchenkoComposition
 
 namespace Boolean
 
-/-- **Shannon's counting bound for De Morgan formula depth.** For all sufficiently large `m`, some
-Boolean function `f : BooleanFunction m` has `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
-theorem exists_hard_function_formulaDepth :
-    ∃ M₀ : ℕ, ∀ m ≥ M₀, ∃ f : BooleanFunction m, m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
-  obtain ⟨B, hB⟩ := exists_hard_function_formulaSize
-  refine ⟨max B 1, fun m hm => ?_⟩
-  obtain ⟨f, hf⟩ := hB m ((le_max_left B 1).trans hm)
+/-- Every Boolean function exceeding the Shannon leaf-size threshold `2 ^ m < 3 * m * L(f)` has
+De Morgan formula depth `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
+theorem le_formulaDepth_add_clog_of_two_pow_lt {m : ℕ} {f : BooleanFunction m}
+    (hf : 2 ^ m < 3 * m * formulaSize f) :
+    m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
   have hlt : 2 ^ m < 2 ^ (Nat.clog 2 (3 * m) + formulaDepth f) := by
     rw [pow_add]
     calc 2 ^ m < 3 * m * formulaSize f := hf
@@ -1067,7 +1112,16 @@ theorem exists_hard_function_formulaDepth :
           Nat.mul_le_mul (Nat.le_pow_clog one_lt_two (3 * m))
             (formulaSize_le_two_pow_formulaDepth f)
   have hmlt := (Nat.pow_lt_pow_iff_right one_lt_two).1 hlt
-  exact ⟨f, by omega⟩
+  omega
+
+/-- **Shannon's counting bound for De Morgan formula depth.** For all sufficiently large `m`, some
+Boolean function `f : BooleanFunction m` has `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
+theorem exists_hard_function_formulaDepth :
+    ∃ M₀ : ℕ, ∀ m ≥ M₀, ∃ f : BooleanFunction m, m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
+  obtain ⟨B, hB⟩ := exists_hard_function_formulaSize
+  refine ⟨max B 1, fun m hm => ?_⟩
+  obtain ⟨f, hf⟩ := hB m ((le_max_left B 1).trans hm)
+  exact ⟨f, le_formulaDepth_add_clog_of_two_pow_lt hf⟩
 
 /-- Any Boolean function with positive De Morgan formula depth is surjective (non-constant). -/
 theorem surjective_of_pos_formulaDepth {m : ℕ} {f : BooleanFunction m} (hd : 0 < formulaDepth f) :
@@ -1538,7 +1592,7 @@ private theorem sq_le_two_pow_of_four_le : ∀ {t : ℕ}, 4 ≤ t → t ^ 2 ≤ 
 
 /-- Exact parameter evaluation of `krwBlockSize`, `krwDepthParam`, and `Nat.log 2` at the
 doubly-exponential length `n = 2 ^ (2 ^ t + 1)` for `t ≥ 5`. -/
-private theorem krw_params_two_pow {t : ℕ} (ht5 : 5 ≤ t) :
+theorem krw_params_two_pow {t : ℕ} (ht5 : 5 ≤ t) :
     2 ≤ 2 ^ (2 ^ t + 1) ∧ krwBlockSize (2 ^ (2 ^ t + 1)) = 2 ^ t ∧
       t - 1 ≤ krwDepthParam (2 ^ (2 ^ t + 1)) ∧ Nat.log 2 (2 ^ (2 ^ t + 1)) = 2 ^ t + 1 := by
   have hn2 : 2 ≤ 2 ^ (2 ^ t + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
@@ -1563,7 +1617,7 @@ private theorem krw_params_two_pow {t : ℕ} (ht5 : 5 ≤ t) :
 
 /-- From Shannon's formula-depth counting bound, for `t ≥ 5` and `2 ^ t ≥ M₀`, there is a
 surjective Boolean function on `2 ^ t` bits with De Morgan formula depth at least `2 ^ t / 2`. -/
-private theorem exists_hard_surjective_two_pow {M₀ t : ℕ}
+theorem exists_hard_surjective_two_pow {M₀ t : ℕ}
     (hM₀ : ∀ m ≥ M₀, ∃ f : BooleanFunction m, m ≤ formulaDepth f + Nat.clog 2 (3 * m))
     (ht5 : 5 ≤ t) (htM₀ : M₀ ≤ 2 ^ t) :
     ∃ f : BooleanFunction (2 ^ t), Surjective f ∧ (2 ^ t : ℝ) / 2 ≤ (formulaDepth f : ℝ) := by
