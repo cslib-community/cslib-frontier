@@ -65,8 +65,7 @@ theorem line_apply (u : σ → F) (p : MvPolynomial σ F) : line u p = p.restric
 /-- The constant coefficient along a line is the constant coefficient. -/
 theorem coeff_zero_line (u : σ → F) (p : MvPolynomial σ F) :
     (line u p).coeff 0 = constantCoeff p := by
-  rw [Polynomial.coeff_zero_eq_eval_zero, line_apply, eval_restrictAffineLine, zero_smul,
-    add_zero, ← eval_zero]
+  rw [line, coeff_zero_affineLineHom, aeval_zero, Algebra.algebraMap_self, RingHom.id_apply]
 
 /-- At `t = 1` the line passes through `u`. -/
 theorem eval_one_line (u : σ → F) (p : MvPolynomial σ F) : (line u p).eval 1 = eval u p := by
