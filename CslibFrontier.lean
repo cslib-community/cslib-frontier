@@ -713,6 +713,7 @@ public import CslibFrontier.Computability.PCP.Approximation.AssignmentConsistenc
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationChain
 public import CslibFrontier.Logics.Propositional.CNF.NotAllEqual.ThreeOccurrence
 public import CslibFrontier.Computability.MCSP.AntiChecker.Oracle
+public import CslibFrontier.Computability.Circuit.Formula.SpectralAdversaryFormula
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Multi
 public import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
