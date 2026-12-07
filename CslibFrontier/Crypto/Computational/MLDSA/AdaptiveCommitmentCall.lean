@@ -297,8 +297,11 @@ theorem all_windows (C : QuantumSigningForger) (s : Level) (H : Xofs)
       dsimp only [B, δ]
       gcongr
       exact_mod_cast (by lia : 1 + ys.length ≤ 814)
-    have rest : |prob (μ.bind adjacentLaw) - prob (μ.bind last)| ≤ k * B :=
-      abs_common_bind _ _ _ fun y => ih (ys ++ [y])
+    have rest : |prob (μ.bind adjacentLaw) - prob (μ.bind last)| ≤ k * B := by
+      rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
+      refine Game.advantage_bind_le μ adjacentLaw last fun y => ?_
+      rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+      exact ih (ys ++ [y])
         (by simpa only [List.length_append, List.length_singleton, Nat.add_assoc,
           Nat.add_comm 1 k] using cap)
     have endLaw : ((maskList s (k + 1)).bind fun zs =>
@@ -494,9 +497,12 @@ private theorem conditioned_call_gap (C : QuantumSigningForger) (s : Level) (H :
         814 * (2 * (4 * qH * √δ + (815 * i.val + 814) * δ)) := by
   intro rows U native programmed δ
   let fresh := rows.bind fun rs => U.bind fun D => C.chosenCall s H A keys i D true (List.ofFn rs)
-  have erase : |prob programmed - prob fresh| ≤ 814 * (4 * qH * √δ + (815 * n + 2) * δ) :=
-    abs_sub_comm (prob fresh) (prob programmed) ▸ abs_common_bind rows _ _ fun rs =>
-      abs_common_bind U _ _ fun D => C.erase_at_cut s H keys sk A key mat hash calls i D _
+  have erase : |prob programmed - prob fresh| ≤ 814 * (4 * qH * √δ + (815 * n + 2) * δ) := by
+    rw [abs_sub_comm, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
+      ← Game.coe_advantage]
+    refine Game.advantage_bind_le rows _ _ fun rs => Game.advantage_bind_le U _ _ fun D => ?_
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+    exact C.erase_at_cut s H keys sk A key mat hash calls i D _
   have refresh : |prob fresh - prob native| ≤
       814 * (2 * (4 * qH * √δ + (815 * i.val + 814) * δ)) := by
     have source : native = rows.bind fun rs => (maskList s 814).bind fun ys =>
@@ -504,8 +510,10 @@ private theorem conditioned_call_gap (C : QuantumSigningForger) (s : Level) (H :
       pmf_hoist U
       pmf_swap with D
       exact (C.read_window_eq s H keys sk A key mat i D).symm
-    rw [source]
-    refine abs_common_bind rows _ _ fun rs => ?_
+    rw [source, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
+      ← Game.coe_advantage]
+    refine Game.advantage_bind_le rows _ _ fun rs => ?_
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     have write : C.callWindow s H A keys sk (C.nativeAfter s H A keys) i (List.ofFn rs) [] 814 =
         fun D => C.chosenCall s H A keys i D true (List.ofFn rs) :=
       funext fun D => C.write_window_eq s H keys sk A key mat i D _

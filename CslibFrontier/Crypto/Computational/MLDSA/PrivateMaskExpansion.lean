@@ -294,7 +294,7 @@ private theorem verify_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
     rw [Keccak.length_bytesToBitsLE, enc, length_encodePublic, FixedBytes.length_toList]
     cases s <;> decide
   refine Xofs.verify_congr_of_agreeOffLength (G := maskStreams base ha t T₁ T₂ rows) (H := H) s
-    keys.publicKey rfl raw (by decide) (nonce_commitment_ne s) ?_ f
+    keys.publicKey rfl raw (by cases s <;> decide) (nonce_commitment_ne s) ?_ f
   intro m
   simp only [Xofs.messageRepresentative, pk]
   exact rep_maskStreams base ha t T₁ T₂ rows _ (H.h256.length_read ..) miss m
@@ -305,12 +305,12 @@ private theorem uniform_maskStreams {a b n : ℕ} (base : Xofs) (ha : 528 ≤ a)
       (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun T₂ =>
       (PMF.uniformOfFintype (MaskInput n × Fin b → Byte)).bind fun rows =>
       run (maskStreams base ha t T₁ T₂ rows)) = (base.uniformPrefixes a b).bind run := by
-  rw [Xofs.uniformPrefixes_eq_independentTables, PMF.bind_bind]
-  simp_rw [PMF.bind_map]
-  conv_rhs => rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _ ·) (funext fun T₁ => ?_)
-  exact PMF.uniformOfFintype_bind_bind_extend (maskCells ha t)
+  rw [Xofs.uniformPrefixes_eq_independentTables]
+  simp only [pmf_norm]
+  have h (T₁ : Xofs.PrefixTable a b) := PMF.uniformOfFintype_bind_bind_extend (maskCells ha t)
     (fun T₂ => run (base.withPrefixTables T₁ T₂))
+  simp_rw [maskStreams, h]
+  exact PMF.bind_comm _ _ _
 
 namespace QuantumSigningForger
 
@@ -483,7 +483,7 @@ private theorem expansionScore_gap_le {a b n m : ℕ} [Nonempty (Fin n ↪ Fixed
     let H := base.withPrefixTables T₁ T₂
     let G := fun t => maskStreams base ha t T₁ T₂ rows
     let tape := List.ofFn (slotRow hb rows)
-    gap ((PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)).bind fun t =>
+    PMF.sqSqrtDiffAt true ((PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)).bind fun t =>
       C.expansionScore (G t) H s seed tape) (C.expansionScore H H s seed tape) ≤
       4 * m * m * (n / 2 ^ 512) := by
   classical
@@ -491,11 +491,15 @@ private theorem expansionScore_gap_le {a b n m : ℕ} [Nonempty (Fin n ↪ Fixed
   let tapes := PMF.uniformOfFintype (Fin n ↪ FixedBytes 64)
   simp only [expansionScore, scoreTranscript, withTrialSetup]
   cases hkey : H.keyGen s seed with
-  | none => simp only [PMF.bind_const, gap, sub_self, zero_pow (by decide : 2 ≠ 0)]; positivity
+  | none =>
+    simp only [PMF.bind_const, PMF.sqSqrtDiffAt, sub_self, zero_pow (by decide : 2 ≠ 0)]
+    positivity
   | some keys =>
     dsimp only
     cases hA : H.expandA s (keys.publicKey.take 32) with
-    | none => simp only [PMF.bind_const, gap, sub_self, zero_pow (by decide : 2 ≠ 0)]; positivity
+    | none =>
+      simp only [PMF.bind_const, PMF.sqSqrtDiffAt, sub_self, zero_pow (by decide : 2 ≠ 0)]
+      positivity
     | some A =>
       let prog := C.program keys.publicKey
       let sign := fun (row : ExpansionRow (maskPolyBytes s)) (q : SigningQuery) =>
@@ -512,7 +516,8 @@ private theorem expansionScore_gap_le {a b n m : ℕ} [Nonempty (Fin n ↪ Fixed
         rfl
       let run (T : Xofs) := scored prog T sign test C.initial.1 C.initial.2 tape
       let hits t j := hit prog (G t) H sign C.initial.1 C.initial.2 tape j
-      have comparison := gap_bind_le tapes (fun t => run (G t)) (fun _ => run H) hits m
+      have comparison := PMF.sqSqrtDiffAt_bind_le_mul_sum tapes true (fun t => run (G t))
+        (fun _ => run H) (Finset.range m) true hits
         fun t => scored_gap_le (hm keys.publicKey) (G t) H sign test C.initial.1 C.initial.2 tape
       rw [PMF.bind_const] at comparison
       simp only [law]
@@ -653,12 +658,6 @@ private theorem freshExpansionGame_eq_setup (C : QuantumSigningForger) (s : Leve
         (PMF.map fun (f, log) => SignedMatrixTrial.newDigestWin ⟨H, A, keys.publicKey, f, log⟩)
         (C.uniform_expansionTranscript s H hb keys hn)
 
-private theorem gap_bind_const {ι : Type} [Finite ι] (p : PMF ι) (f g : ι → PMF Bool) {B : ℝ}
-    (h : ∀ i, gap (f i) (g i) ≤ B) : gap (p.bind f) (p.bind g) ≤ B := by
-  let _ := Fintype.ofFinite ι
-  apply (gap_bind_mean p f g (fun _ => B) h).trans_eq
-  rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-
 /-- Changing Algorithm 34 from a private seeded SHAKE expansion to independent private rows
 for each call costs a coherent-query amplitude loss, two shared-input collision terms, and
 the birthday probability of the 512-bit mask seeds. The reference game still computes
@@ -694,12 +693,14 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
       Game.advantage_bind_le _ _ _ fun rows => Game.advantage_bind_le _ _ _ fun seed =>
         setup_advantage_le C s base ha hb hn T₁ T₂ rows seed
   let loss : ℝ := 2 * m * √(n / 2 ^ 512)
-  have sq : gap middle ideal ≤ loss ^ 2 := by
+  have sq : PMF.sqSqrtDiffAt true middle ideal ≤ loss ^ 2 := by
     simp only [middle, ideal, C.freshExpansionGame_eq_setup (a := a) s base hb hn, expansionSetup,
       PMF.monad_bind_eq_bind]
-    refine gap_bind_const _ _ _ fun T₁ => gap_bind_const _ _ _ fun T₂ =>
-      gap_bind_const _ _ _ fun rows => gap_bind_const _ _ _ fun seed =>
-        (expansionScore_gap_le C s base ha hb hm T₁ T₂ rows seed).trans_eq ?_
+    refine PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₁ =>
+      PMF.sqSqrtDiffAt_bind_le _ true _ _ fun T₂ =>
+        PMF.sqSqrtDiffAt_bind_le _ true _ _ fun rows =>
+          PMF.sqSqrtDiffAt_bind_le _ true _ _ fun seed =>
+            (expansionScore_gap_le C s base ha hb hm T₁ T₂ rows seed).trans_eq ?_
     let rate : ℝ := n / 2 ^ 512
     have hr : 0 ≤ rate := div_nonneg (Nat.cast_nonneg _) (pow_nonneg zero_le_two _)
     have h2 : (2 : ℝ) ^ 2 = 4 := by norm_num
@@ -709,7 +710,7 @@ theorem privateMaskSeedGame_le_freshExpansionGame (C : QuantumSigningForger) (s 
   have root : √(Game.succProbability middle : ℝ) ≤ √(Game.succProbability ideal : ℝ) + loss := by
     rw [← sub_le_iff_le_add', Game.coe_succProbability, Game.coe_succProbability]
     exact (le_abs_self _).trans ((sq_le_sq₀ (abs_nonneg _) hl).mp
-      (by simpa only [sq_abs, gap] using sq))
+      (by simpa only [sq_abs, PMF.sqSqrtDiffAt] using sq))
   have prob := pow_le_pow_left₀ (Real.sqrt_nonneg _) root 2
   rw [Real.sq_sqrt (NNReal.coe_nonneg _)] at prob
   rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at collide

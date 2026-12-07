@@ -108,16 +108,6 @@ noncomputable def Xofs.sampleSigningMaskSeeds (base : Xofs) (s : Level) (seed : 
   let T₂ ← PMF.uniformOfFintype (Xofs.PrefixTable a b)
   return coupled base s seed t ha hb (seedBytes n rows) T₁ T₂
 
-/-- The coupled mask-seed oracle distribution has finite support. -/
-theorem Xofs.support_sampleSigningMaskSeeds_finite (base : Xofs) (s : Level)
-    (seed : FixedBytes 32) {a b n : ℕ} (t : Fin n ↪ FixedBytes 32) (ha : 1024 ≤ a)
-    (hb : 64 ≤ b) (rows : SigningMaskSeeds n) :
-    (base.sampleSigningMaskSeeds s seed t ha hb rows).support.Finite := by
-  classical
-  simp only [Xofs.sampleSigningMaskSeeds, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.support_bind]
-  exact (Set.toFinite _).biUnion fun _ _ => (Set.toFinite _).biUnion fun _ _ => by simp
-
 private theorem coupled_off {a b n : ℕ} (base : Xofs) (s : Level) (seed : FixedBytes 32)
     (t : Fin n ↪ FixedBytes 32) (ha : 1024 ≤ a) (hb : 64 ≤ b) (r : SeedCell n → Byte)
     (T₁ T₂ : Xofs.PrefixTable a b) (x : List Bool) (i : ℕ)

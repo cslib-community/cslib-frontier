@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Crypto.Primitives.ByteString
 
 /-!
 # Finite random XOFs shared by the ML-DSA algorithms and quantum queries

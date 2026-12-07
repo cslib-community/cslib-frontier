@@ -46,11 +46,19 @@ private theorem raw_of_parse {i n : ℕ} {xs : List Byte} {t : Trace i n}
   induction xs generalizing i n t with
   | nil =>
     cases n with
-    | zero => rw [parse_zero] at h; cases Option.some.inj h; rfl
-    | succ k => rw [parse_nil] at h; cases h
+    | zero =>
+      rw [parse_zero] at h
+      cases Option.some.inj h
+      rfl
+    | succ k =>
+      rw [parse_nil] at h
+      cases h
   | cons b rest ih =>
     cases n with
-    | zero => rw [parse_zero] at h; cases Option.some.inj h; rfl
+    | zero =>
+      rw [parse_zero] at h
+      cases Option.some.inj h
+      rfl
     | succ k =>
       rw [parse_cons] at h
       split_ifs at h with hb <;>

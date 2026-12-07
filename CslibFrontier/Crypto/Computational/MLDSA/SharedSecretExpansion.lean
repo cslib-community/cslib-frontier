@@ -32,7 +32,7 @@ namespace Cslib.Crypto.MLDSA.FIPS204
 open Cslib.Probability ExtendableOutput
 
 /-- The 32-byte public matrix seed `ρ` extracted from the first 32 bytes of `Xofs.expandKeySeed`. -/
-@[expose] def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
+def matrixSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 32 :=
   fun i => ((H.expandKeySeed s seed).take 32)[i.val]!
 
 /-- The byte list of `matrixSeed` equals the first 32 bytes of `Xofs.expandKeySeed`. -/
@@ -44,7 +44,7 @@ theorem matrixSeed_bytes (H : Xofs) (s : Level) (seed : FixedBytes 32) :
     getElem!_pos ((H.expandKeySeed s seed).take 32) i h2]
 
 /-- The 64-byte secret expansion seed `ρ'` extracted from bytes 32..95 of `Xofs.expandKeySeed`. -/
-@[expose] def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
+def expansionSeed (H : Xofs) (s : Level) (seed : FixedBytes 32) : FixedBytes 64 :=
   fun j => ((H.expandKeySeed s seed).drop 32)[j.val]!
 
 /-- The byte list of `expansionSeed` equals bytes 32..95 of `Xofs.expandKeySeed`. -/
@@ -125,7 +125,7 @@ structure SecretExpansionViews (s : Level) where
   pair : Option (MLDSA.PublicKey s.params)
 
 /-- Combine an expanded public matrix and parsed short secret vectors into an `MLDSA.PublicKey`. -/
-@[expose] def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
+def generatedPair {s : Level} (matrix : Option (PublicMatrix s))
     (short : Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly))) :
     Option (MLDSA.PublicKey s.params) := do
   let A ← matrix
@@ -162,15 +162,6 @@ noncomputable def Xofs.sampleSecretExpansionViews (base : Xofs) (s : Level) {a b
     (PMF.uniformOfFintype (FixedBytes 32)).bind fun seed =>
       (PMF.uniformOfFintype (SecretNonce s × Fin 481 → Byte)).map fun rows =>
         viewsAt s {base with h128 := Xofs.installPrefixTable base.h128 M} seed ha hb T rows
-
-/-- `sampleSecretExpansionViews` has finite support. -/
-theorem Xofs.support_sampleSecretExpansionViews_finite (base : Xofs) (s : Level) {a b : ℕ}
-    (ha : 528 ≤ a) (hb : 481 ≤ b) :
-    (base.sampleSecretExpansionViews s ha hb).support.Finite := by
-  classical
-  simp only [Xofs.sampleSecretExpansionViews, PMF.support_bind, PMF.support_map]
-  exact (Set.toFinite _).biUnion fun _ _ => (Set.toFinite _).biUnion fun _ _ =>
-    (Set.toFinite _).biUnion fun _ _ => (Set.toFinite _).image _
 
 /-- Evaluating a continuation of `sampleSecretExpansionViews` that depends only on the background
 oracle and derived setup values matches independent sampling of `uniformPrefixes`, the key seed,

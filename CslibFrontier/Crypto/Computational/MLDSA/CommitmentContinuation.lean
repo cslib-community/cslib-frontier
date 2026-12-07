@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbance
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.MeanInequalitiesPow
 
@@ -124,22 +123,6 @@ private theorem mean_abs_of_root {ι : Type} [Fintype ι] (μ : PMF ι) (p q : �
     _ = 2 * ∑ y, (μ y).toReal * root y := by simp_rw [Finset.mul_sum, mul_left_comm]
     _ ≤ _ := mul_le_mul_of_nonneg_left avg_le (by norm_num)
 
-/-- Mean absolute acceptance difference between two `PMF Bool` families that agree outside `bad`
-is bounded by the probability mass of `bad`. -/
-theorem meanGap_of_agree {ι : Type} [Fintype ι] (μ : PMF ι) (p q : ι → PMF Bool)
-    (bad : Set ι) (same : ∀ y, y ∉ bad → p y = q y) :
-    PMF.meanAbsDiffAt μ true p q ≤ (μ.toOuterMeasure bad).toReal := by
-  classical
-  rw [PMF.toOuterMeasure_toReal_eq_sum_ite]
-  refine Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  by_cases h : y ∈ bad
-  · simp only [h, ↓reduceIte, abs_le]
-    have hp0 : 0 ≤ prob (p y) := ENNReal.toReal_nonneg
-    have hq0 : 0 ≤ prob (q y) := ENNReal.toReal_nonneg
-    constructor <;>
-      linarith [PMF.toReal_apply_le_one (p y) true, PMF.toReal_apply_le_one (q y) true]
-  · simp [h, same y h]
-
 /-- Apply one coherent XOR query instruction under `H` to `d`. -/
 noncomputable abbrev queryStep {C : QuantumSigningForger} (H : Xofs) (d : Device C) :=
   d.instruction (H.queryTable C.addressBits C.responseBytes) .query
@@ -246,8 +229,8 @@ theorem scored_meanGap_le {C : QuantumSigningForger} {α V ι : Type} [Zero V] [
       let sig' y := sign' y (tape.headD 0) ask
       let tail y v := scored (k v) (write y) (sign' y) (test' y) d (ask.logReply v log) tape.tail
       have one : PMF.meanAbsDiffAt μ true (fun y => tail y (sig' y)) (fun y => tail y sig) ≤ S :=
-        (meanGap_of_agree μ _ _ {y | sig' y ≠ sig} fun _ h =>
-          congrArg (tail _) (of_not_not h)).trans (signing _ ask)
+        (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _ {y | sig' y ≠ sig} fun _ h =>
+          congrArg (fun v => tail _ v true) (of_not_not h)).trans (signing _ ask)
       have rest := ih sig (cont sig) d (ask.logReply sig log) tape.tail
       simp only [scored_eq_measured, measured_sign (C := C) (ask := ask) (k := k), tapeReply,
         PMF.pure_bind, isXofQuery, Bool.toNat_false, Nat.add_zero]
@@ -294,7 +277,7 @@ theorem mean_verify_gap_le (s : Level) (H : Xofs) (A : PublicMatrix s)
     ne_top_of_le_ne_top ENNReal.one_ne_top (iSup_le fun _ => PMF.coe_le_one _ _)
   let bad := {y | (write y).verify s pk f.message f.context f.signature ≠
     base.verify s pk f.message f.context f.signature}
-  refine (meanGap_of_agree μ _ _ bad ?_).trans ?_
+  refine (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _ bad ?_).trans ?_
   · intro y off
     simp only [score, SignedMatrixTrial.newDigestWin, SignedMatrixTrial.wins, Xofs.winsForgery,
       SignedMatrixTrial.repeatsDigest, not_not.mp off]

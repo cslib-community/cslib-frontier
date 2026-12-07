@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.MaskSeedQuery
+public import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbance
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Foundations.Quantum.Measurement.Classical
@@ -135,10 +135,6 @@ theorem addressTest_law (C : QuantumSigningForger) (accept : Option (Address C) 
       (addressTest C accept found).measureDensity st.1.density st.1.isDensityMatrix := by
   cases found <;> simp [addressTest, addressRead, basisScore_law, PMF.map_comp, Function.comp_def]
 
-/-- Squared difference of square-root acceptance probabilities between two Boolean laws. -/
-@[expose] noncomputable def gap (p q : PMF Bool) : ℝ :=
-  (√((p true).toReal) - √((q true).toReal)) ^ 2
-
 /-- Boolean indicator that `G` and `H` return different XOR query words at `addr`. -/
 @[expose] noncomputable def changed (C : QuantumSigningForger) (G H : Xofs) (addr : Address C) :=
   decide (G.queryTable C.addressBits C.responseBytes addr ≠
@@ -174,28 +170,6 @@ theorem hit_mean_le {C : QuantumSigningForger} {α V ι : Type} [Zero V]
   rw [PMF.bind_comm]
   exact PMF.bind_apply_le_on_support _ fun a _ => bound a
 
-/-- Convexity of `gap` under a common `Fintype` bind. -/
-theorem gap_bind_mean {β : Type} [Fintype β] (p : PMF β) (x y : β → PMF Bool)
-    (B : β → ℝ) (h : ∀ b, gap (x b) (y b) ≤ B b) :
-    gap (p.bind x) (p.bind y) ≤ ∑ b, (p b).toReal * B b := by
-  unfold gap
-  simp only [PMF.bind_apply_toReal]
-  exact (PMF.sq_sqrt_mean_sub_le p _ _ (fun _ => ENNReal.toReal_nonneg)
-    (fun _ => ENNReal.toReal_nonneg)).trans (Finset.sum_le_sum fun b _ =>
-      mul_le_mul_of_nonneg_left (h b) ENNReal.toReal_nonneg)
-
-/-- Pull a common finite classical choice through the BBBV query-magnitude bound. -/
-theorem gap_bind_le {β : Type} [Finite β] (p : PMF β) (x y : β → PMF Bool)
-    (hits : β → ℕ → PMF Bool) (n : ℕ)
-    (h : ∀ b, gap (x b) (y b) ≤ 4 * n * ∑ j ∈ Finset.range n, (hits b j true).toReal) :
-    gap (p.bind x) (p.bind y) ≤
-      4 * n * ∑ j ∈ Finset.range n, ((p.bind fun b => hits b j) true).toReal := by
-  let _ := Fintype.ofFinite β
-  apply (gap_bind_mean p x y _ h).trans_eq
-  simp only [PMF.bind_apply_toReal, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun b _ => mul_left_comm ..
-
 private theorem gap_step {u v w h B : ℝ} (n : ℕ) (hB : 0 ≤ B)
     (one : (u - v) ^ 2 ≤ 4 * h) (rest : (v - w) ^ 2 ≤ 4 * n * B) :
     (u - w) ^ 2 ≤ 4 * (n + 1 : ℕ) * (h + B) := by
@@ -216,7 +190,7 @@ private theorem gap_step {u v w h B : ℝ} (n : ℕ) (hB : 0 ≤ B)
 private theorem single_gap (C : QuantumSigningForger) (G H : Xofs) (d : Device C)
     (M : ReadoutTest C) :
     let next := fun (T : Xofs) => d.instruction (T.queryTable C.addressBits C.responseBytes) .query
-    gap (M.measureDensity (next G).density (next G).isDensityMatrix)
+    PMF.sqSqrtDiffAt true (M.measureDensity (next G).density (next G).isDensityMatrix)
         (M.measureDensity (next H).density (next H).isDensityMatrix) ≤
       4 * (((detector C G H true).measureDensity d.density d.isDensityMatrix) true).toReal := by
   classical
@@ -227,7 +201,8 @@ private theorem single_gap (C : QuantumSigningForger) (G H : Xofs) (d : Device C
         M.densityProb (next T).density true := by
     rw [POVM.measureDensity_apply, ENNReal.toReal_ofReal
       (M.densityProb_nonneg (next T).isDensityMatrix.posSemidef true)]
-  simp only [gap, born, detector, addressTest, ↓reduceIte, Option.any_some, basisScore_law]
+  simp only [PMF.sqSqrtDiffAt, born, detector, addressTest, ↓reduceIte, Option.any_some,
+    basisScore_law]
   exact (d.sq_sqrt_query_readout_sub_le M true (G.queryTable C.addressBits C.responseBytes)
     (H.queryTable C.addressBits C.responseBytes)).trans
     (xorQueryDisturbance_le _ _ A d.isDensityMatrix)
@@ -367,19 +342,6 @@ private theorem changedAt_skip {α : Type} (G R : σ → Xofs)
   simp only [hq, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Nat.sub_zero]
   rfl
 
-/-- Pull a common finite-support classical choice through the BBBV query-magnitude bound. -/
-theorem finite_gap {β : Type} (p : PMF β) (hp : p.support.Finite)
-    (x y : β → PMF Bool) (hits : β → ℕ → PMF Bool) (n : ℕ)
-    (h : ∀ b, gap (x b) (y b) ≤ 4 * n * ∑ j ∈ Finset.range n, (hits b j true).toReal) :
-    gap (p.bind x) (p.bind y) ≤
-      4 * n * ∑ j ∈ Finset.range n, ((p.bind fun b => hits b j) true).toReal := by
-  obtain ⟨r, law⟩ := support_law p
-  let _ := hp.fintype
-  have eq {γ : Type} (k : β → PMF γ) : p.bind k = r.bind (k ∘ Subtype.val) := by
-    conv_lhs => rw [← law, PMF.bind_map]
-  simp only [eq]
-  exact gap_bind_le r _ _ (fun b => hits b.val) n fun b => h b
-
 /-- BBBV query-magnitude comparison for stateful classical signing with history-dependent coherent
 XOF tables `G` and `R`. -/
 theorem measured_gap {α : Type}
@@ -387,43 +349,44 @@ theorem measured_gap {α : Type}
     {p : Program C α} {m : ℕ}
     (cost : OracleComp.IsCostBounded (fun q => (isXofQuery q).toNat) p m)
     (test : α → σ → ReadoutTest C) (d : Device C) (st : σ) :
-    gap (measured sign G p test d st) (measured sign R p test d st) ≤
+    PMF.sqSqrtDiffAt true (measured sign G p test d st) (measured sign R p test d st) ≤
       4 * m * ∑ j ∈ Finset.range m, (changedAt sign G R p d st j true).toReal := by
   classical
   induction cost generalizing d st with
   | pure x n =>
-    simp only [measured_pure, gap, sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-      zero_pow]
+    simp only [measured_pure, PMF.sqSqrtDiffAt, sub_self, ne_eq, OfNat.ofNat_ne_zero,
+      not_false_eq_true, zero_pow]
     positivity
   | liftBind q k n _ ih =>
-    have nonQuery (hq : isXofQuery q = false) {β : Type} (p : PMF β) (hp : p.support.Finite)
+    have nonQuery (hq : isXofQuery q = false) {β : Type} (p : PMF β)
         (r : β → _) (d' : β → Device C) (st' : β → σ)
         (hM : ∀ (T : σ → Xofs) {γ : Type} (f : _ → Program C γ) (t : γ → σ → ReadoutTest C),
           measured sign T (OracleComp.query q >>= f) t d st =
             p.bind fun b => measured sign T (f (r b)) t (d' b) (st' b)) :
-        gap (measured sign G (OracleComp.query q >>= k) test d st)
+        PMF.sqSqrtDiffAt true (measured sign G (OracleComp.query q >>= k) test d st)
             (measured sign R (OracleComp.query q >>= k) test d st) ≤
           4 * (n + (isXofQuery q).toNat : ℕ) *
             ∑ j ∈ Finset.range (n + (isXofQuery q).toNat),
               (changedAt sign G R (OracleComp.query q >>= k) d st j true).toReal := by
       simp only [hq, Bool.toNat_false, Nat.add_zero, hM,
         fun j => (changedAt_skip sign G R q k hq d st j).trans (hM R _ _)]
-      exact finite_gap p hp _ _ (fun b j => changedAt sign G R (k (r b)) (d' b) (st' b) j) n
+      exact PMF.sqSqrtDiffAt_bind_le_mul_sum p true _ _ (Finset.range n) true
+        (fun b j => changedAt sign G R (k (r b)) (d' b) (st' b) j)
         fun b => ih (r b) (d' b) (st' b)
     rcases q with coin | cmd | ask
-    · exact nonQuery rfl (ProbComp.unifOracle coin) (Set.toFinite _) id (fun _ => d) (fun _ => st)
+    · exact nonQuery rfl (ProbComp.unifOracle coin) id (fun _ => d) (fun _ => st)
         (fun T _ f t => measured_coin sign T (k := f) t d st)
     · cases cmd with
       | service op _ => exact op.elim
       | gate g =>
-        exact nonQuery rfl (PMF.pure ()) (by simp) (fun _ => [])
+        exact nonQuery rfl (PMF.pure ()) (fun _ => [])
           (fun _ => d.instruction ((R st).queryTable C.addressBits C.responseBytes) (.gate g))
           (fun _ => st) fun T _ f t => by
             simpa only [PMF.pure_bind, DeviceState.instruction_apply,
               OracleGateCode.toPlacedGate?] using measured_gate sign T (k := f) t d st
       | measure wire =>
         obtain ⟨r, next, hm⟩ := measure_map d wire
-        exact nonQuery rfl r (Set.toFinite _) (fun y => [y]) next (fun _ => st)
+        exact nonQuery rfl r (fun y => [y]) next (fun _ => st)
           fun T _ f t => by simp only [measured_measure sign T (k := f), hm, pmf_norm]
       | query =>
         let next (T : σ → Xofs) :=
@@ -438,7 +401,7 @@ theorem measured_gap {α : Type}
               changedAt sign G R (k []) (next R) st j :=
           measured_query sign R (k := fun x => queryPrefix (k x) j) _ d st
         obtain ⟨M, eq⟩ := measured_readout sign G finiteSign (k []) test st
-        have one : gap (measured sign G (k []) test (next G) st)
+        have one : PMF.sqSqrtDiffAt true (measured sign G (k []) test (next G) st)
             (measured sign G (k []) test (next R) st) ≤ 4 * h := by
           simpa only [eq, h, next] using single_gap C (G st) (R st) d M
         simp only [measured_query (C := C) sign (k := k), isXofQuery, Bool.toNat_true,
@@ -446,7 +409,7 @@ theorem measured_gap {α : Type}
         rw [add_comm (∑ _ ∈ _, _)]
         exact gap_step n (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg) one
           (ih [] (next R) st)
-    · exact nonQuery rfl (sign ask st) (finiteSign ask st) Prod.fst (fun _ => d) Prod.snd
+    · exact nonQuery rfl (sign ask st) Prod.fst (fun _ => d) Prod.snd
         (fun T _ f t => measured_sign sign T (k := f) t d st)
 
 end StatefulSigning
@@ -507,7 +470,8 @@ theorem scored_gap_le {C : QuantumSigningForger} {α V : Type} [Zero V]
     (G H : Xofs) (sign : V → SigningQuery → Option (List Byte))
     (test : α → List Forgery → List V → ReadoutTest C) (d : Device C) (log : List Forgery)
     (tape : List V) :
-    gap (scored prog G sign test d log tape) (scored prog H sign test d log tape) ≤
+    PMF.sqSqrtDiffAt true (scored prog G sign test d log tape)
+        (scored prog H sign test d log tape) ≤
       4 * m * ∑ j ∈ Finset.range m, (hit prog G H sign d log tape j true).toReal := by
   have hf (q : SigningQuery) (st : List Forgery × List V) :
       ((tapeReply sign) q st).support.Finite := by simp [tapeReply]
@@ -523,20 +487,21 @@ queries to the shared XOFs. Classical signing and private gates have zero cost h
 private theorem setup_gap_le (C : QuantumSigningForger) (s : Level) (seed : FixedBytes 32)
     {n m : ℕ} (t : Fin n ↪ FixedBytes 32) (pair : SigningMaskSeedOracles)
     (hm : C.XofCallsLe m) (score : SignedMatrixTrial s → Bool) :
-    gap (C.scoreWithSetup s pair.shared pair.shared (pair.background.keyGen s seed)
-        (List.ofFn t) score)
+    PMF.sqSqrtDiffAt true
+        (C.scoreWithSetup s pair.shared pair.shared (pair.background.keyGen s seed)
+          (List.ofFn t) score)
         (C.scoreWithSetup s pair.background pair.shared (pair.background.keyGen s seed)
-        (List.ofFn t) score) ≤
+          (List.ofFn t) score) ≤
       4 * m * ∑ j ∈ Finset.range m,
         (((C.actualAddress s seed t pair j).map (differs C pair)) true).toReal := by
   classical
   simp only [scoreWithSetup, scoreTranscript, actualAddress, addressLaw, withTrialSetup]
   cases hkey : pair.background.keyGen s seed with
-  | none => simp [gap, differs]
+  | none => simp [PMF.sqSqrtDiffAt, differs]
   | some keys =>
     dsimp only
     cases hA : pair.shared.expandA s (keys.publicKey.take 32) with
-    | none => simp [gap, differs]
+    | none => simp [PMF.sqSqrtDiffAt, differs]
     | some A =>
       let prog := C.program keys.publicKey
       let sign := fun (r : FixedBytes 32) (q : SigningQuery) =>
@@ -575,10 +540,12 @@ theorem maskSeedGame_sq_sqrt_sub_le (C : QuantumSigningForger) (s : Level) (base
         (Game.succProbability (C.maskSeedQueryHit s base ha hb hsize j) : ℝ) := by
   classical
   simp only [Game.coe_succProbability]
-  change gap _ _ ≤ _
+  change PMF.sqSqrtDiffAt true _ _ ≤ _
   simp only [maskSeedGame, maskSeedQueryHit, withMaskSeedOracles, pmf_norm, ↓reduceIte]
-  exact gap_bind_le _ _ _ _ _ fun t => gap_bind_le _ _ _ _ _ fun seed => gap_bind_le _ _ _ _ _
-    fun rows => finite_gap _ (base.support_sampleSigningMaskSeeds_finite s seed t ha hb rows)
-      _ _ _ _ fun pair => setup_gap_le C s seed t pair hm score
+  exact PMF.sqSqrtDiffAt_bind_le_mul_sum _ true _ _ _ true _ fun t =>
+    PMF.sqSqrtDiffAt_bind_le_mul_sum _ true _ _ _ true _ fun seed =>
+      PMF.sqSqrtDiffAt_bind_le_mul_sum _ true _ _ _ true _ fun rows =>
+        PMF.sqSqrtDiffAt_bind_le_mul_sum _ true _ _ _ true _ fun pair =>
+          setup_gap_le C s seed t pair hm score
 
 end Cslib.Crypto.MLDSA.FIPS204.QuantumSigningForger

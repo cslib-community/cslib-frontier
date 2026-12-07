@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
-import Batteries.Data.Vector.Lemmas
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Probability.PMF.Bind
 
 /-!

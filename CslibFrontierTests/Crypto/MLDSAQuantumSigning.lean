@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
-import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofCoverage
 import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
 import CslibFrontier.Crypto.Computational.MLDSA.RandomXofMask

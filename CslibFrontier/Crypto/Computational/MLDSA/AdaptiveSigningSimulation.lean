@@ -228,13 +228,17 @@ private theorem hybrid_adjacent (C : QuantumSigningForger) (s : Level) (H : Xofs
     pmf_swap with D
     exact C.mixed_read_window s H keys sk A key mat i D
   have erase : |prob (law i) - prob middle| ≤ 814 * (4 * qH * √δ + (n + 2) * δ) := by
-    rw [abs_sub_comm]
-    exact abs_common_bind S _ _ fun rs =>
-      abs_common_bind U _ _ fun D => C.mixed_write_window s H A keys sk hash calls i D _
+    rw [abs_sub_comm, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
+      ← Game.coe_advantage]
+    refine Game.advantage_bind_le S _ _ fun rs => Game.advantage_bind_le U _ _ fun D => ?_
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+    exact C.mixed_write_window s H A keys sk hash calls i D _
   have retry : |prob middle - prob (law (i.val + 1))| ≤
       814 * (2 * (4 * qH * √δ + (815 * i.val + 814) * δ)) := by
-    rw [← read]
-    refine abs_common_bind S _ _ fun rs => ?_
+    rw [← read, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
+      ← Game.coe_advantage]
+    refine Game.advantage_bind_le S _ _ fun rs => ?_
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     simpa only [List.nil_append, Nat.cast_ofNat, trial, start, δ] using
       C.all_windows s H A keys sk next i (List.ofFn rs) [] 814 (by simp) hash
   exact (abs_sub_le _ (prob middle) _).trans (add_le_add erase retry)

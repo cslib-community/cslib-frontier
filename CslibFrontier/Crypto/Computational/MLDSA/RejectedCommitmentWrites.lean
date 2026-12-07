@@ -171,7 +171,7 @@ end Retry
 
 /-- Terminal attempt outcome for mask `y` and fresh digest bits `v`, evaluated directly without
 reading `D`. -/
-@[expose] def attemptResult (s : Level) (H : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
+def attemptResult (s : Level) (H : Xofs) (A : PublicMatrix s) (sk : PrivateKey s)
     (y : Fin s.params.ℓ → Poly) (v : BitString (8 * digestBytes s)) :=
   let d := (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm v
   terminalReply (finishSigningAttempt s sk y (moduleSISMap A y) d.toList

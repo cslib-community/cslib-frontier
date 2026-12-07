@@ -84,17 +84,17 @@ theorem Xofs.attempt_congr_of_agreeOffLength {H G : Xofs} {bits : ℕ} {s : Leve
   simp only [Xofs.attempt, Xofs.attemptWithMask, Xofs.expandMask, nonce, digest, challenge]
 
 /-- `Xofs.verify` agrees on two XOF pairs with identical SHAKE128 and SHAKE256 agreeing off
-`bits > 512`, provided message representatives and commitment lengths are disjoint from `bits`. -/
+`bits`, provided digest bit-lengths, message representatives and commitment lengths are disjoint
+from `bits`. -/
 theorem Xofs.verify_congr_of_agreeOffLength {G H : Xofs} {bits : ℕ} (s : Level) (pk : List Byte)
-    (hA : G.h128 = H.h128) (raw : G.AgreeOffLength H bits) (hb : 512 < bits)
+    (hA : G.h128 = H.h128) (raw : G.AgreeOffLength H bits) (hc : 8 * digestBytes s ≠ bits)
     (hw : ∀ w {μ : List Bool}, μ.length = 512 → (commitmentInput s w μ).length ≠ bits)
     (good : ∀ m, G.messageRepresentative pk m = H.messageRepresentative pk m) (f : Forgery) :
     G.verify s pk f.message f.context f.signature =
       H.verify s pk f.message f.context f.signature := by
-  refine Xofs.verify_congr_of_reads _ _ _ _ _ (Xofs.expandA_congr hA s _) (fun d hd => ?_)
+  refine Xofs.verify_congr_of_reads _ _ _ _ _ (Xofs.expandA_congr hA s _)
+    (fun d hd => Xofs.sampleInBall_of_agreeOffLength raw s (hd ▸ hc))
     (fun _ _ => good _) (fun w => raw _ (hw w (length_messageRepresentative ..)) _)
-  have : digestBytes s ≤ 64 := by cases s <;> decide
-  exact Xofs.sampleInBall_of_agreeOffLength raw s (by lia)
 
 section Coupled
 
@@ -322,7 +322,8 @@ private theorem score_eq_rows (C : QuantumSigningForger) {base : Xofs} {s : Leve
           !log.any fun g => g.signature.take (digestBytes s) == f.signature.take (digestBytes s))
         (Xofs.verify_congr_of_agreeOffLength s keys.publicKey
           (agree_off_sampleSigningMaskSeeds hp).1
-          (read_ne_maskSeed_length hp) (by decide) (commitmentInput_length_ne_maskSeed s) rep f))
+          (read_ne_maskSeed_length hp) (by cases s <;> decide)
+          (commitmentInput_length_ne_maskSeed s) rep f))
 
 private theorem avg_score_rows (C : QuantumSigningForger) (H : Xofs) (s : Level)
     (keys : Option KeyPair) {n : ℕ} (hn : C.SigningCallsLe n) :

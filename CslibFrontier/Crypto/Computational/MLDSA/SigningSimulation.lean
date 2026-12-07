@@ -118,13 +118,14 @@ theorem signingMaskLaw_apply_le [NeZero P.q] (hγ : 0 < P.γ₁) (hq : 2 * P.γ�
 
 /-- The ideal signing mask law is the pushforward of uniform signed integer vectors in
 `(-γ₁, γ₁]` into `ZMod q`. -/
-theorem signingMaskLaw_eq_map_Ioc [NeZero P.q]
+theorem signingMaskLaw_eq_map_Ioc
     [Nonempty ↥(Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁)]
     (hγ : 0 < P.γ₁) (hq : 2 * P.γ₁ < P.q) :
     signingMaskLaw P hγ =
       (PMF.uniformOfFintype (Fin P.ℓ → Fin P.n → Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁)).map
         fun r i j => ((r i j).val : ZMod P.q) := by
   classical
+  have : NeZero P.q := ⟨by lia⟩
   let pack (r : Fin P.ℓ → Fin P.n → Finset.Ioc (-(P.γ₁ : ℤ)) P.γ₁) : ↥(maskSet P) :=
     ⟨fun i j => ((r i j).val : ZMod P.q), (mem_intervalVectors P).2 fun i j => by
       have hj := Finset.mem_Ioc.mp (r i j).property

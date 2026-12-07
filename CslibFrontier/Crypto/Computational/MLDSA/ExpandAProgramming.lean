@@ -35,7 +35,7 @@ abbrev MatrixCell (s : Level) := Fin s.params.k × Fin s.params.ℓ
   Keccak.bytesToBitsLE (rho ++ [Fin.ofNat 256 p.2.val, Fin.ofNat 256 p.1.val])
 
 /-- Recover the matrix entry addressed by raw SHAKE128 input `x` for public seed `rho`, if any. -/
-@[expose] def matrixCellAt (s : Level) (rho : List Byte) (x : List Bool) :
+def matrixCellAt (s : Level) (rho : List Byte) (x : List Bool) :
     Option (MatrixCell s) := do
   let tail := x.drop (Keccak.bytesToBitsLE rho).length
   let j := Keccak.bitsToByteLE (tail.take 8)

@@ -347,10 +347,7 @@ private theorem partialSigningProgram_cost {cost : List Bool ⊕ SigningHashPoin
     | .inl _ => (isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query _)
     | .inr _ => IsCostBounded.query _
 
-/-- Evaluate one honest signing attempt under a partial challenge expander. Expansion failure
-returns `some none` (fatal error), norm or hint rejection returns `none` (retry), and an
-accepted signature returns `some (some (c, σ))`. -/
-@[expose] def partialResult (d ω : ℕ) (expand : Digest → Option (Fin P.n → ZMod P.q))
+private def partialResult (d ω : ℕ) (expand : Digest → Option (Fin P.n → ZMod P.q))
     (sk : SecretKey P) (y : Fin P.ℓ → Fin P.n → ZMod P.q) (c : Digest) :
     Option (Option (Digest × CompressedSignature P)) :=
   match expand c with

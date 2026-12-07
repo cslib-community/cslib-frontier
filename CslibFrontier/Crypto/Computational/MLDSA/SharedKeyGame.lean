@@ -75,7 +75,8 @@ private theorem finite_signingCall (s : Level) (pair : MLDSA.PublicKey s.params)
 
 private theorem publicPair_gap (C : QuantumSigningForger) (s : Level) (G H : Xofs)
     (rho : FixedBytes 32) (pair : MLDSA.PublicKey s.params) {m : ℕ} (cost : C.XofCallsLe m) :
-    gap (C.publicPairWinWithDevice s G H rho pair) (C.publicPairWinWithDevice s H H rho pair) ≤
+    PMF.sqSqrtDiffAt true (C.publicPairWinWithDevice s G H rho pair)
+        (C.publicPairWinWithDevice s H H rho pair) ≤
       4 * m * ∑ j ∈ Finset.range m,
         (C.publicPairResponseChange s j G H rho pair true).toReal := by
   let pk := encodePublic s rho.toList pair.t
@@ -114,7 +115,8 @@ private theorem secretRow_sq_le (C : QuantumSigningForger) (s : Level) (base : X
     let ref := (base.sampleSecretExpansionViews s ha hb).bind fun v =>
       if v.publicHashMatch then PMF.pure false else v.refreshKeySeed.bind fun H =>
         (v.pair.map (C.publicPairWinWithDevice s H H v.publicSeed)).getD (PMF.pure false)
-    gap (C.secretRowDeviceGame s base ha hb share) ref ≤ (2 * (m : ℝ) / 2^128)^2 := by
+    PMF.sqSqrtDiffAt true (C.secretRowDeviceGame s base ha hb share) ref ≤
+      (2 * (m : ℝ) / 2^128)^2 := by
   classical
   intro ref
   let V := base.sampleSecretExpansionViews s ha hb
@@ -122,24 +124,20 @@ private theorem secretRow_sq_le (C : QuantumSigningForger) (s : Level) (base : X
     | none => PMF.pure false
     | some pk => C.publicPairResponseChange s j (if share then v.shared else v.background)
         H v.publicSeed pk
-  have fin : V.support.Finite := base.support_sampleSecretExpansionViews_finite s ha hb
-  have bound : gap (C.secretRowDeviceGame s base ha hb share) ref ≤ 4 * m *
+  have bound : PMF.sqSqrtDiffAt true (C.secretRowDeviceGame s base ha hb share) ref ≤ 4 * m *
       ∑ j ∈ Finset.range m,
         ((V.bind fun v => v.refreshKeySeed.bind fun H => hits v H j) true).toReal := by
-    apply finite_gap V fin
+    apply PMF.sqSqrtDiffAt_bind_le_mul_sum V true _ _ (Finset.range m) true
     intro v
     by_cases h : v.publicHashMatch = true
-    · simp only [h, ↓reduceIte, gap, sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
-        zero_pow]
+    · simp only [h, ↓reduceIte, PMF.sqSqrtDiffAt, sub_self, ne_eq, OfNat.ofNat_ne_zero,
+        not_false_eq_true, zero_pow]
       positivity
     simp only [h, Bool.false_eq_true, ↓reduceIte]
-    have hv : v.refreshKeySeed.support.Finite := by
-      rw [SecretExpansionViews.refreshKeySeed, PMF.support_map]
-      exact (Set.toFinite _).image _
-    apply finite_gap _ hv
+    apply PMF.sqSqrtDiffAt_bind_le_mul_sum _ true _ _ (Finset.range m) true
     intro H
     cases hp : v.pair with
-    | none => simp [hits, hp, gap]
+    | none => simp [hits, hp, PMF.sqSqrtDiffAt]
     | some pk =>
       simpa only [hits, hp, Option.map_some, Option.getD_some] using
         publicPair_gap C s (if share then v.shared else v.background) H v.publicSeed pk cost
@@ -167,7 +165,7 @@ private theorem nativeFullPair_le_independentExpandS (C : QuantumSigningForger) 
   obtain ⟨left, right⟩ := C.secretRowDeviceGame_bounds s base ha hb
   have h₁ := C.secretRow_sq_le s base ha hb cost true
   have h₂ := C.secretRow_sq_le s base ha hb cost false
-  dsimp only [gap] at h₁ h₂
+  dsimp only [PMF.sqSqrtDiffAt] at h₁ h₂
   have u := le_of_sq_le_sq h₁ (by positivity)
   rw [sub_sq_comm] at h₂
   have v := le_of_sq_le_sq h₂ (by positivity)

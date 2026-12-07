@@ -169,7 +169,8 @@ theorem uniform_rejBoundedPoly (s : Level) (n : ℕ) :
 /-- Parse the ordered nonce prefixes for one vector of Algorithm 33, failing when any
 component exhausts its input before producing 256 coefficients. -/
 @[expose] def rejBoundedVector (s : Level) {r n : ℕ} (rows : Fin r → FixedBytes n) :
-    Option (Fin r → Poly) := tabulate r fun i => rejBoundedPoly s (List.ofFn (rows i))
+    Option (Fin r → Poly) :=
+  Vector.get <$> Vector.ofFnM fun i => rejBoundedPoly s (List.ofFn (rows i))
 
 private theorem vector_law (s : Level) (n r : ℕ) :
     let U := PMF.uniformOfFintype (Fin r → FixedBytes n)
@@ -190,14 +191,15 @@ private theorem vector_law (s : Level) (n r : ℕ) :
   change PMF.pi (fun _ : Fin r => B.map decode) = PMF.pi (fun _ : Fin r => B.bind _) at joint
   rw [PMF.pi_map, PMF.pi_bind] at joint
   simp only [B, PMF.pi_uniformOfFintype] at joint
-  have score := congrArg (PMF.map (tabulate r)) joint
+  let collect (g : Fin r → Option Poly) : Option (Fin r → Poly) := Vector.get <$> Vector.ofFnM g
+  have score := congrArg (PMF.map collect) joint
   simp only [pmf_norm, PMF.pi_map] at score
-  change U.map (fun v => tabulate r fun i => decode (v i)) = _
+  change U.map (fun v => collect fun i => decode (v i)) = _
   rw [score]
   refine congrArg (PMF.bind U ·) (funext fun v => ?_)
-  have exchange (p : Fin r → Poly) : tabulate r (fun i => (decode (v i)).map fun _ => p i) =
+  have exchange (p : Fin r → Poly) : collect (fun i => (decode (v i)).map fun _ => p i) =
       (rejBoundedVector s v).map fun _ => p := by
-    simp only [tabulate, rejBoundedVector, Vector.ofFnM_option_replace, Functor.map, Option.map_map]
+    simp only [collect, rejBoundedVector, Vector.ofFnM_option_replace, Functor.map, Option.map_map]
     cases Vector.ofFnM (fun i => decode (v i)) with
     | none => rfl
     | some _ => exact congrArg some (funext (Vector.get_ofFn p))
@@ -273,7 +275,7 @@ prefix table covering at least 528-bit inputs and 481 output bytes. -/
       (Fin.castLE_injective hb (congrArg Prod.snd h))
 
 /-- Reindex a flat secret-row byte table into separate `s₁` and `s₂` 481-byte row arrays. -/
-@[expose] def secretRowPair (s : Level) : ((SecretNonce s × Fin 481) → Byte) ≃ SecretRows s :=
+def secretRowPair (s : Level) : ((SecretNonce s × Fin 481) → Byte) ≃ SecretRows s :=
   (Equiv.curry _ _ _).trans (Equiv.sumArrowEquivProdArrow _ _ _)
 
 /-- Parse both short secret vectors `(s₁, s₂)` from their 481-byte Algorithm 33 prefix rows. -/

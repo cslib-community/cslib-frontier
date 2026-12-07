@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
-import CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
-import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformExtend

@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
+import all CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigningPrefix
 import CslibFrontier.Crypto.Game.CloseTo.RejectedProgramming
 import Mathlib.Data.Fin.VecNotation
@@ -20,7 +20,7 @@ The one-coefficient fixture separates Algorithm 7's second-stage rejection check
 earlier response and low-bits checks. It also exercises counter-stepped first-success semantics.
 -/
 
--- This regression module exercises the signing retry handlers and exports no test fixtures.
+-- This regression module exercises the private trial handler and exports no test fixtures.
 set_option linter.privateModule false
 
 open Cslib.Crypto Cslib.Crypto.MLDSA

@@ -75,7 +75,7 @@ for mask `y`. -/
 
 /-- Run up to `fuel` digest-register signing attempts from `nonce`, preserving the distinction
 between running out of attempts (`none`) and a terminal challenge failure (`some none`). -/
-@[expose] def terminalDigestQueries (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
+def terminalDigestQueries (H : Xofs) (s : Level) (sk : PrivateKey s) (A : PublicMatrix s)
     (μ : List.Vector Bool 512) (mask : ℕ → Vector (Vector (ZMod 8380417) 256) s.params.ℓ)
     (fuel nonce : ℕ) : DigestReads s (Option (Option (List Byte))) :=
   (List.finRange fuel).findSomeM? fun i =>
@@ -144,7 +144,7 @@ theorem Xofs.evalPure_retryDigestQueries (H : Xofs) (s : Level) (D) (sk A)
 
 /-- Compute the 512-bit message representative by querying the digest register if and only if
 the raw representative input has commitment length. -/
-@[expose] def representativeQuery (H : Xofs) (s : Level) (tr : List Byte) (fmt : List Bool) :
+def representativeQuery (H : Xofs) (s : Level) (tr : List Byte) (fmt : List Bool) :
     DigestReads s (List.Vector Bool 512) :=
   let x := representativeInput tr fmt
   if x.length = s.commitmentInputBits then do

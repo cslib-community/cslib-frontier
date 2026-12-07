@@ -113,7 +113,7 @@ private theorem registerRequest_gap (s : Level) (H : Xofs) (A : PublicMatrix s)
   let bad := {y | OracleComp.evalPure (W y) cmd ≠ OracleComp.evalPure D cmd}
   have one : PMF.meanAbsDiffAt μ true (fun y => retry (point (W y)) (W y))
       (fun y => retry (point D) (W y)) ≤ δ := by
-    apply (meanGap_of_agree μ _ _ bad _).trans
+    apply (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _ bad _).trans
     · have h := prob_response_changes s A m D cmd (rep_bounded ..)
       have le : μ.toOuterMeasure bad ≤
           commitmentGuessProbability s.params (by cases s <;> decide) A := by

@@ -465,7 +465,7 @@ theorem seeded_gap_le (s : Level) (base : Xofs) (a b : ℕ)
   intro law matrices
   unfold matrices
   rw [Xofs.uniformPrefixes_eq_independentTables]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.sum_bind_mul, PMF.sum_map_mul]
+  simp only [pmf_norm, PMF.sum_bind_mul, PMF.sum_map_mul]
   refine (PMF.abs_bind_sub_le_meanAbsDiffAt _ true _ _).trans
     (Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
   refine (PMF.abs_bind_sub_le_meanAbsDiffAt _ true _ _).trans
@@ -511,8 +511,9 @@ theorem abs_expansionTrialGame_write_sub_freshExpansionGame_le (C : QuantumSigni
       obtain ⟨rho, pair, mat, pk, sk, _⟩ := privateKey_of_keyGen kg
       simp only [test, kg, generatedMatrix, Option.bind_eq_bind, Option.bind_some, pk,
         take_encodePublic, mat]
-      apply abs_common_bind
-      intro rs
+      rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
+      refine Game.advantage_bind_le U _ _ fun rs => ?_
+      rw [Game.coe_advantage]
       simpa only [Game.coe_succProbability, prob, sk, mat, Option.bind_eq_bind, Option.bind_some,
         Option.pure_def, Option.getD_some, cost, Option.elim_some] using
         C.abs_commitmentTrialGame_write_sub_read_le s H keys i j (List.ofFn rs) hash

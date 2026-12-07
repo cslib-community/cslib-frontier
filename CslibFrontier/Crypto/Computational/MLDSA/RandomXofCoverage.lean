@@ -13,9 +13,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
-import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
-import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 
 /-!
 # Finite random-oracle coverage of the Appendix C capped ML-DSA strong-forgery game

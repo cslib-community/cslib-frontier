@@ -189,7 +189,7 @@ private theorem before_gap {C : QuantumSigningForger} {α : Type} (s : Level) (H
     simpa only [run, Xofs.evalPure_signDigestQueriesWithMask, Xofs.signWithExpansionRow,
       ENNReal.toReal_mul, Nat.cast_ofNat, ENNReal.toReal_ofNat] using hb
   · intro x l t d
-    refine (meanGap_of_agree μ _ _
+    refine (PMF.meanAbsDiffAt_le_toOuterMeasure μ true _ _
       {y | OracleComp.evalPure (replaceSuffix s A y D E) (probe x t) ≠
         OracleComp.evalPure D (probe x t)}
       (fun y hy => by rw [not_ne_iff.mp hy])).trans ?_
@@ -242,13 +242,6 @@ private theorem detached_eq {C : QuantumSigningForger} {α : Type} (s : Level) (
     simpa [enabled] using
       uniform_write_selected s A y prep.point D (fun T => observe (score y T x l t prep) d)
 
-/-- Pull a uniform absolute probability bound `L` through a common finite `PMF.bind`. -/
-theorem abs_common_bind {ι : Type} [Finite ι] (p : PMF ι) (a b : ι → Game)
-    {L : ℝ} (bounds : ∀ i, |(a i true).toReal - (b i true).toReal| ≤ L) :
-    |((p.bind a) true).toReal - ((p.bind b) true).toReal| ≤ L := by
-  let _ := Fintype.ofFinite ι
-  exact (PMF.abs_bind_sub_le_meanAbsDiffAt p true a b).trans (PMF.sum_mul_le p _ _ bounds)
-
 /-- Refreshing the commitment digest at a fresh mask after a bounded adaptive prefix execution and
 `K`-query probe changes acceptance probability by at most
 `2 * (4 * qH * √δ + (815 * qS + K) * δ)`. -/
@@ -287,8 +280,11 @@ theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
   have bound (write) :
       |prob (expanded false write) - prob (expanded true write)| ≤
         4 * qH * √δ + (815 * qS + K) * δ := by
-    refine abs_common_bind U _ _ fun B => abs_common_bind U _ _ fun E =>
-      abs_common_bind V _ _ fun v => (PMF.abs_bind_sub_le_meanAbsDiffAt μ true _ _).trans ?_
+    rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
+    refine Game.advantage_bind_le U _ _ fun B => Game.advantage_bind_le U _ _ fun E =>
+      Game.advantage_bind_le V _ _ fun v => ?_
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
+    refine (PMF.abs_bind_sub_le_meanAbsDiffAt μ true _ _).trans ?_
     exact before_gap s H B E A keys prog probe (fun y x l t m =>
       let T := replaceSuffix s A y B E
       let final := if write && m.isReady then

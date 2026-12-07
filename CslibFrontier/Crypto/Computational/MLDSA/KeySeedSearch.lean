@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbanc
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
@@ -247,9 +246,11 @@ private theorem rowSigner_plant (H : Xofs) (s : Level) (p : FixedBytes 96)
     short, pkHash, Option.pure_def, Option.bind_eq_bind]
   rcases H.expandA s rho with _ | A
   · rfl
-  rcases tabulate _ (fun i : Fin s.params.ℓ => H.secretPoly s rho' i.val) with _ | u
+  rcases Vector.get <$> Vector.ofFnM (fun i : Fin s.params.ℓ => H.secretPoly s rho' i.val) with
+    _ | u
   · rfl
-  rcases tabulate _ (fun i : Fin s.params.k => H.secretPoly s rho' (s.params.ℓ + i.val)) with _ | v
+  rcases Vector.get <$> Vector.ofFnM (fun i : Fin s.params.k =>
+      H.secretPoly s rho' (s.params.ℓ + i.val)) with _ | v
   · rfl
   simp only [Option.bind_some, Option.map_some, pkHash]
   let t := fun i => (Vector.ofFn (fun i => Vector.ofFn ((moduleSISMap A u + v) i))).get i |>.get

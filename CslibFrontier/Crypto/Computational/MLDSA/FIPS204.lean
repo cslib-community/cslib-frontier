@@ -225,10 +225,6 @@ theorem rejNTTPoly_eq_some_iff (bytes : List Byte) (v : Poly) :
   Vector.ofFn fun j : Fin 256 =>
     8347681 * ∑ i, values i * roots.get (Fin.ofNat 512 (inversePowers.get i * j.val))
 
-/-- Collect `n` optional entries into a function on `Fin n`, failing if any entry is `none`. -/
-@[expose] def tabulate {α : Type} (n : ℕ) (f : Fin n → Option α) : Option (Fin n → α) :=
-  (fun v : Vector α n => v.get) <$> Vector.ofFnM f
-
 /-- Algorithms 30 and 32, returning the matrix in coefficient representation. Each SHAKE128
 stream absorbs `ρ || column || row` and may consume 894 bytes (Appendix C, Table 3). -/
 @[expose] def Xofs.expandA (H : Xofs) (s : Level) (rho : List Byte) :
@@ -327,8 +323,9 @@ private theorem secretPoly_short {H : Xofs} {s : Level} {seed : List Byte} {nonc
   obtain ⟨_, _, hval⟩ := List.mem_filterMap.mp hmem
   exact boundedCoeff_short hval
 
-private theorem lookup_of_tabulate {α : Type} {n : ℕ} {f : Fin n → Option α}
-    {v : Fin n → α} (h : tabulate n f = some v) (i : Fin n) : f i = some (v i) := by
+private theorem lookup_of_ofFnM {α : Type} {n : ℕ} {f : Fin n → Option α}
+    {v : Fin n → α} (h : Vector.get <$> Vector.ofFnM f = some v) (i : Fin n) :
+    f i = some (v i) := by
   have lookup {n : ℕ} (f : Fin n → Option α) {arr : Vector α n}
       (ha : Vector.ofFnM f = some arr) (i : Fin n) : f i = some (arr.get i) := by
     induction n with
@@ -508,8 +505,9 @@ in one 128-byte SHAKE256 expansion of the seed and the two dimension bytes. -/
 error vector start immediately after the last nonce of the secret vector. -/
 @[expose] def Xofs.expandS (H : Xofs) (s : Level) (rho' : List Byte) :
     Option ((Fin s.params.ℓ → Poly) × (Fin s.params.k → Poly)) := do
-  let s₁ ← tabulate _ fun i : Fin s.params.ℓ => H.secretPoly s rho' i.val
-  let s₂ ← tabulate _ fun i : Fin s.params.k => H.secretPoly s rho' (s.params.ℓ + i.val)
+  let s₁ ← Vector.get <$> Vector.ofFnM fun i : Fin s.params.ℓ => H.secretPoly s rho' i.val
+  let s₂ ← Vector.get <$> Vector.ofFnM fun i : Fin s.params.k =>
+    H.secretPoly s rho' (s.params.ℓ + i.val)
   return (s₁, s₂)
 
 /-- Algorithm 6, from the 32-byte seed to both encoded keys (Algorithms 22, 24).
@@ -604,8 +602,8 @@ theorem privateKey_of_keyGen {H : Xofs} {s : Level} {seed : FixedBytes 32} {keys
   obtain ⟨A, ha, a, b, ⟨a', h₁, b', h₂, hpair⟩, rfl⟩ := hg
   obtain ⟨rfl, rfl⟩ := hpair
   let sk : MLDSA.SecretKey s.params := ⟨A, a, b⟩
-  have sa (i j) := secretPoly_short (lookup_of_tabulate h₁ i) j
-  have sb (i j) := secretPoly_short (lookup_of_tabulate h₂ i) j
+  have sa (i j) := secretPoly_short (lookup_of_ofFnM h₁ i) j
+  have sb (i j) := secretPoly_short (lookup_of_ofFnM h₂ i) j
   have ht : moduleSISMap A a + b = sk.publicKey.t := (SecretKey.publicKey_t s.params sk).symm
   have low (i j) : -4096 < (publicKeyLowPart s.params 13 sk.publicKey i j).valMinAbs ∧
       (publicKeyLowPart s.params 13 sk.publicKey i j).valMinAbs ≤ 4096 := by

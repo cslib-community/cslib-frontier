@@ -8,12 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
-import CslibFrontier.Crypto.Computational.MLDSA.FIPS204Signing
-import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskSeedGame
-import CslibFrontier.Crypto.Computational.MLDSA.SigningHedges
-import CslibFrontier.Crypto.Computational.MLDSA.KeySeedSearch
-import CslibFrontier.Crypto.Computational.MLDSA.MaskSeedQuery
-import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 meta import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import CslibFrontier.Probability.PMF.ToReal
 
