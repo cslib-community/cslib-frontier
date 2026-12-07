@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
-import all CslibFrontier.Algorithms.WordRAM.DFS.CSR
+-- Reads private `visitRootCode`, `visitRootCode_spec`, and `VisAt` from `DFS.Visit`.
 import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 
@@ -63,6 +63,18 @@ def kosarajuIndexCode : Code .standard 28 :=
   (zeroBlockCode visB).seq
     ((ram[ finCnt ← cZero; compIdxReg ← cZero; iReg ← cZero ]).seq
       (.loop (.lt iReg nVerts) peelStepBody))
+
+/-- `kosarajuIndexCode` does not read the word width. -/
+theorem not_readsWidth_kosarajuIndexCode : ¬ kosarajuIndexCode.ReadsWidth := by
+  have hv : ¬ visitRootCode.ReadsWidth := by decide +kernel
+  simp [kosarajuIndexCode, peelStepBody, indexCompCode, writeCompBody, Code.ReadsWidth,
+    Op.ReadsWidth, Op.bin, not_readsWidth_zeroBlockCode, hv]
+
+/-- `kosarajuIndexCode` is `rand`-free. -/
+theorem isRandFree_kosarajuIndexCode : kosarajuIndexCode.IsRandFree := by
+  have hv : visitRootCode.IsRandFree := by decide +kernel
+  simp [kosarajuIndexCode, peelStepBody, indexCompCode, writeCompBody, Code.IsRandFree,
+    isRandFree_zeroBlockCode, hv]
 
 /-- `indexCompCode` writes `cIdx` at `compAddr + u` for the vertices `u` of `comp`, stored at
 `finAddr + F₀` on, and moves to the next component index if `comp` is not empty. -/

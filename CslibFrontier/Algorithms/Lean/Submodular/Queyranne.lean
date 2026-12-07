@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 public import Cslib.Foundations.Control.Monad.IsMonadHom
 import CslibFrontier.Foundations.Data.List.EraseDups
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Linarith
 
 /-!
 # Queyranne's Algorithm for Symmetric Submodular Minimization
@@ -505,7 +504,8 @@ end Bridges
 
 section Correctness
 
-private theorem nodup_of_pairwise_disjoint_nonempty {V : Type} {blocks : List (Finset V)}
+/-- A list of pairwise disjoint nonempty finsets has no duplicates. -/
+theorem nodup_of_pairwise_disjoint_nonempty {V : Type} {blocks : List (Finset V)}
     (hne : ∀ b ∈ blocks, b.Nonempty) (hp : blocks.Pairwise Disjoint) : blocks.Nodup :=
   hp.imp_of_mem fun {a b} ha _ hd hab => by
     subst b
@@ -546,7 +546,9 @@ private theorem blockPart_singletons {V : Type} [DecidableEq V] [Fintype V]
     exact ⟨{v}, List.mem_toFinset.mpr (List.mem_map.mpr ⟨v, hmem v, rfl⟩),
       Finset.mem_singleton_self v⟩
 
-private theorem mergeBlocks_nonempty_disjoint {V : Type} [DecidableEq V]
+/-- Contracting two distinct blocks in a list of pairwise disjoint nonempty blocks preserves
+nonemptiness and pairwise disjointness. -/
+theorem mergeBlocks_nonempty_disjoint {V : Type} [DecidableEq V]
     {blocks : List (Finset V)} (hne : ∀ b ∈ blocks, b.Nonempty) (hdisj : blocks.Pairwise Disjoint)
     {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks) (hst : s ≠ t) :
     (∀ b ∈ mergeBlocks s t blocks, b.Nonempty) ∧ (mergeBlocks s t blocks).Pairwise Disjoint := by
@@ -594,7 +596,8 @@ private theorem blockPart_mergeBlocks {V : Type} [DecidableEq V] [Fintype V]
     · refine ⟨b, List.mem_toFinset.mpr (List.mem_cons_of_mem _ ?_), hvb⟩
       exact (List.mem_erase_of_ne hbt).mpr ((List.mem_erase_of_ne hbs).mpr hb_list)
 
-private theorem length_mergeBlocks {V : Type} [DecidableEq V]
+/-- Contracting two distinct blocks present in `blocks` reduces the list length by `1`. -/
+theorem length_mergeBlocks {V : Type} [DecidableEq V]
     {blocks : List (Finset V)} {s t : Finset V} (hs : s ∈ blocks) (ht : t ∈ blocks)
     (hst : s ≠ t) :
     (mergeBlocks s t blocks).length + 1 = blocks.length := by
@@ -754,7 +757,9 @@ private theorem idRun_qSingletons {V β : Type} (f : Finset V → β) (bs : List
     rw [ih]
     rfl
 
-private theorem mem_eraseBlock_iff {V β : Type} [DecidableEq V] {p : Finset V} :
+/-- When candidate keys are duplicate-free, `eraseBlock p cs` keeps exactly the entries of `cs`
+whose block differs from `p`. -/
+theorem mem_eraseBlock_iff {V β : Type} [DecidableEq V] {p : Finset V} :
     ∀ {cs : List (Finset V × β)}, (cs.map Prod.fst).Nodup →
       ∀ {c : Finset V × β}, c ∈ eraseBlock p cs ↔ c ∈ cs ∧ c.1 ≠ p
   | [], _, _ => by simp [eraseBlock]
@@ -791,14 +796,16 @@ private theorem eraseBlock_eq_eraseP {V β : Type} [DecidableEq V] (p : Finset V
     obtain ⟨b, sb⟩ := c
     simp [eraseBlock, List.eraseP_cons, ih]
 
-private theorem length_eraseBlock {V β : Type} [DecidableEq V] {p : Finset V}
+/-- Erasing a block present in `cs` reduces its length by `1`. -/
+theorem length_eraseBlock {V β : Type} [DecidableEq V] {p : Finset V}
     {cs : List (Finset V × β)} (h : ∃ sb, (p, sb) ∈ cs) :
     (eraseBlock p cs).length + 1 = cs.length := by
   obtain ⟨sb, hmem⟩ := h
   rw [eraseBlock_eq_eraseP, List.length_eraseP_of_mem hmem (by simp)]
   exact Nat.sub_add_cancel (List.length_pos_of_mem hmem)
 
-private theorem nodup_fst_eraseBlock {V β : Type} [DecidableEq V] (p : Finset V)
+/-- `eraseBlock` preserves duplicate-freeness of candidate blocks. -/
+theorem nodup_fst_eraseBlock {V β : Type} [DecidableEq V] (p : Finset V)
     {cs : List (Finset V × β)} (hnd : (cs.map Prod.fst).Nodup) :
     ((eraseBlock p cs).map Prod.fst).Nodup := by
   rw [eraseBlock_eq_eraseP]

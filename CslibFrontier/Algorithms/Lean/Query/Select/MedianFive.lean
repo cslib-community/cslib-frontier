@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
+public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
 import CslibFrontier.Foundations.Data.List.MergeSort
-import all Mathlib.Data.List.Sort
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
-public import Mathlib.Data.Fin.VecNotation
 
 /-!
 # The median of five in six comparisons
@@ -92,6 +91,20 @@ private theorem checkRanks :
       let f : Pos → Fin 5 := ![a, b, c, d, e]
       medianIndex.eval (LEQuery.keyOracle f) =
         (positions.insertionSort fun i j => f i ≤ f j).getD 2 0 := by
+  have hord (f : Pos → Fin 5) (a : Pos) (l : List Pos) :
+      l.orderedInsert (fun i j => f i ≤ f j) a =
+        l.rec [a] fun b t ih => if f a ≤ f b then a :: b :: t else b :: ih := by
+    induction l with
+    | nil => exact List.orderedInsert_nil _ a
+    | cons b t ih => rw [List.orderedInsert_cons, ih]
+  have hins (f : Pos → Fin 5) (l : List Pos) :
+      l.insertionSort (fun i j => f i ≤ f j) =
+        l.foldr
+          (fun a t => t.rec [a] fun b u ih => if f a ≤ f b then a :: b :: u else b :: ih) [] := by
+    induction l with
+    | nil => exact List.insertionSort_nil _
+    | cons a l ih => rw [List.insertionSort_cons, ih, hord f a]; rfl
+  simp_rw [hins]
   decide +kernel
 
 /-- On a total preorder, the algorithm returns the very same input occurrence as a stable sort,

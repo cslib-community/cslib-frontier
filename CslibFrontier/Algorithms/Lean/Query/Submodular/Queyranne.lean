@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.Algorithms.Lean.Submodular.Queyranne
 public import Cslib.Algorithms.Lean.Query.Bounds
--- Reads private `eraseBlock` and block-partition helpers (`nodup_of_pairwise_disjoint_nonempty`,
--- `mergeBlocks_nonempty_disjoint`, `length_mergeBlocks`, `mem_eraseBlock_iff`, `length_eraseBlock`,
--- `nodup_fst_eraseBlock`) from `Algorithms.Lean.Submodular.Queyranne`.
-import all CslibFrontier.Algorithms.Lean.Submodular.Queyranne
 import CslibFrontier.Foundations.Data.List.EraseDups
 import Mathlib.Tactic.Linarith
 

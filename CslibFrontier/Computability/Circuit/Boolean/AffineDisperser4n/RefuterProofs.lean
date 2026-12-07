@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Step
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n
-public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
-import all CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refuter
 
 /-!
 # Correctness of the `4n - 9d` refuter
