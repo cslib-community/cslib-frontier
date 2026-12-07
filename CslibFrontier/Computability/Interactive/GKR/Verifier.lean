@@ -746,9 +746,7 @@ private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
 private lemma sendSnd_ppt {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     IsOraclePPTOn (encProd encA encB) encBits
       (fun q => List.take 0 <$> ProbOracleComp.query ((), encB q.2)) :=
-  IsOraclePPTOn.query_take ()
-    ((of_eq (f := encB) (encIn := encB) (encOut := encBits) fun _ => rfl).comp (snd encA encB))
-    (const 0)
+  IsOraclePPTOn.query_take () (snd encA encB).encoding_comp (const 0)
 
 /-- Shared PPT wrapper for a GKR polynomial-challenge round: query the prover for a
 degree-`deg u` polynomial modulo `p u`, sample a field challenge with `cw u` coins, send it,
@@ -1168,9 +1166,7 @@ private theorem binaryPrefix_ppt {I : Type} {encI : I ↪ List Bool} {C : I → 
   have prepare := (id' (encIn := input)).prod cw
   let words := encProd input encNatList
   have sample := ((isPPTOn_sampleModNat cw hm).replicate width).isOraclePPTOn (Operation := Unit)
-  have send : IsOraclePPTOn words encBits (fun p => List.take 0 <$>
-      ProbOracleComp.query ((), encNatList p.2)) :=
-    IsOraclePPTOn.query_take () ((snd input encNatList).encoding_comp) (const 0)
+  have send := sendSnd_ppt input encNatList
   let pair := encProd words encBits
   have inst := (fst input encNatList).comp (fst words encBits)
   have point := (snd input encNatList).comp (fst words encBits)
