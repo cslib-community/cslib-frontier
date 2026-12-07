@@ -4803,6 +4803,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Routing
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunGood
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.OrdinaryRing
+public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.BenesButterflyLinearB2
 public import CslibFrontier.Computability.Complexity.Gradel.Tableau
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMerge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
