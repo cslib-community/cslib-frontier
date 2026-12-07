@@ -16,17 +16,18 @@ import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 /-!
 # Concrete-Security Tests for SPDZ, BGW, Beaver, and Replicated 3PC
 
-Exercises concrete numerical parameters, `t + 1` threshold breaks, zero-triple/zero-mask breaks,
+Exercises concrete numerical parameters, `t + 1` threshold breaks, boundary leakage witnesses,
 and exact non-vacuity refutations across:
 
-1. `SPDZ.Concrete` (`2 ^ 127 - 1` prime field, `8`-check bound, and `p = 7` non-vacuity refutation
-   of bounds `< 13 / 49`, including `< 1 / 7`, directly on `macCheckSoundnessAdvGame`),
+1. `SPDZ.Concrete` (concrete `p = 7, T = 3` `2 / 7` upper bound and `< 1 / 7` non-vacuity
+   refutation directly on `macCheckSoundnessAdvGame`),
 2. `BGW.Concrete` (`m = 5, t = 2` over `ZMod 7`, `|I| = 3 = t + 1` advantage-`1` attacks and
    arbitrary-simulator `< 1 / 2` refutations),
-3. `Beaver.Concrete` (`m = 4, p = 7`, `detZeroBeaverTripleWorld` advantage-`1` leak and
-   arbitrary-simulator `< 1 / 2` refutation), and
+3. `Beaver.Concrete` (`m = 4, p = 7`, concrete `0`-error privacy in `beaverTripleWorld`, private
+   zero-triple world boundary leak, and arbitrary-simulator `< 1 / 2` refutation via
+   `Game.IndistinguishableWithin.not_of_agreeing_ideal_lt`), and
 4. `Replicated3PC.Concrete` (`ZMod (2 ^ 32)` composite-ring `2`-of-`3` secret reconstruction and
-   `rss3NoMaskSetup` leakage refutation).
+   private zero-mask boundary leakage refutation).
 -/
 
 set_option linter.privateModule false
@@ -40,39 +41,15 @@ open scoped NNReal
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance : Nontrivial (ZMod (2 ^ 32)) := ⟨⟨0, 1, by decide⟩⟩
 
-/-! ### 1. SPDZ concrete 128-bit prime bounds, multi-check, and `macCheckSoundnessAdvGame` -/
+/-! ### 1. SPDZ concrete `p = 7, T = 3` bound and `macCheckSoundnessAdvGame` refutation -/
 
-example {p : ℕ} [Fact (Nat.Prime p)] (hp : 2 ^ 127 - 1 ≤ p)
-    {Adversary Resource : Type*} {T : ℕ}
-    (strategy : Adversary → ∀ (_ : ℕ), SPDZ.SPDZMacAdv p T)
+example {Adversary Resource : Type*} (strategy : Adversary → ∀ (_ : ℕ), SPDZ.SPDZMacAdv 7 3)
     (Within : ℕ → Resource → Adversary → Prop) :
     Game.SuccWithin
-      (fun A κ => ProbComp.eval (SPDZ.macCheckSoundnessAdvGame p T
+      (fun A κ => ProbComp.eval (SPDZ.macCheckSoundnessAdvGame 7 3
         (strategy A κ).adv (strategy A κ).err (strategy A κ).deltaShift))
-      Within (fun _ _ => (2 : ℝ≥0) / (2 ^ 127 - 1)) := by
-  intro κ r A hw
-  have h := SPDZ.spdzMacCheck_succWithin (p := fun _ => p) (T := fun _ => T)
-    strategy Within κ r A hw
-  have hdiv : (2 : ℝ≥0) / p ≤ 2 / (2 ^ 127 - 1) := by
-    have hpos : (0 : ℝ≥0) < 2 ^ 127 - 1 := by norm_num
-    exact div_le_div_of_nonneg_left (by norm_num) hpos (by exact_mod_cast hp)
-  exact h.trans hdiv
-
-example {p : ℕ} [Fact (Nat.Prime p)] (hp : 2 ^ 127 - 1 ≤ p)
-    {Adversary Resource : Type*} {T : ℕ}
-    (strats : Adversary → ∀ (_ : ℕ), Fin 8 → SPDZ.SPDZMacAdv p T)
-    (Within : ℕ → Resource → Adversary → Prop) :
-    Game.SuccWithin
-      (fun A κ => ProbComp.eval (SPDZ.spdzMultiCheckGame p T 8 (strats A κ)))
-      Within (fun _ _ => (16 : ℝ≥0) / (2 ^ 127 - 1)) := by
-  intro κ r A hw
-  have h := SPDZ.spdzMultiCheck_succWithin (p := fun _ => p) (T := fun _ => T) (k := fun _ => 8)
-    strats Within κ r A hw
-  have hmul : (8 : ℝ≥0) * ((2 : ℝ≥0) / p) ≤ 16 / (2 ^ 127 - 1) := by
-    rw [mul_div_assoc', show (8 : ℝ≥0) * 2 = 16 by norm_num]
-    have hpos : (0 : ℝ≥0) < 2 ^ 127 - 1 := by norm_num
-    exact div_le_div_of_nonneg_left (by norm_num) hpos (by exact_mod_cast hp)
-  exact h.trans (by simpa only [Nat.cast_ofNat] using hmul)
+      Within (fun _ _ => (2 : ℝ≥0) / 7) :=
+  SPDZ.spdzMacCheck_succWithin (p := fun _ => 7) (T := fun _ => 3) strategy Within
 
 example :
     ¬ Game.SuccWithin
@@ -183,12 +160,51 @@ example (S : ∀ _ : ℕ, ((i : ({0, 1, 2} : Finset (Fin 5))) → ZMod 7 × ZMod
       · rfl)
     (by decide) trivial (by norm_num)
 
-/-! ### 3. Beaver (`m = 4, p = 7`) `detZeroBeaverTripleWorld` leakage -/
+/-! ### 3. Beaver (`m = 4, p = 7`) zero-triple boundary leakage witness -/
+
+private def detZeroBeaverTripleWorld (p m : ℕ) : MultiOracleWorld (Beaver.beaverTripleSpec p m) :=
+  fun _ _ => pure (fun _ => ⟨0, 0, 0⟩)
+
+private noncomputable def beaverMulOpeningDistinguisher (p m : ℕ) (I : Finset (Fin m))
+    (i₀ : I) (j₀ : Fin m) (target : ZMod p × ZMod p) :
+    ((i : I) → PartyView (fun _ => ZMod p × ZMod p) (fun _ => Unit)
+      (Beaver.beaverMulSchedule p m) i) × (Fin m → ZMod p) → ProbComp Bool :=
+  fun r =>
+    let msgs := (broadcastSteps m (spec := Beaver.beaverTripleSpec p m)
+      (Msg := ZMod p × ZMod p) (State := fun _ => Unit) (Out := fun _ => Fin m → ZMod p × ZMod p)
+      (fun _ _ => 0) (fun _ _ msgs => msgs)).outputAt i₀.val () (r.1 i₀).received.2
+    pure (decide (msgs j₀ = target))
+
+private theorem bind_beaverMulOpeningDistinguisher_detZero (p m : ℕ)
+    (I : Finset (Fin m)) (i₀ : I) (j₀ : Fin m) (target : ZMod p × ZMod p)
+    (xy : Fin m → ZMod p × ZMod p) :
+    ((Beaver.beaverMulProtocol p m).realJoint (detZeroBeaverTripleWorld p m) I xy).bind
+        (fun r => ProbComp.eval (beaverMulOpeningDistinguisher p m I i₀ j₀ target r)) =
+      PMF.pure (decide (xy j₀ = target)) := by
+  simp only [Protocol.realJoint, Beaver.evalWith_beaverMulProtocol, detZeroBeaverTripleWorld,
+    ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map_apply, id_eq,
+    beaverMulOpeningDistinguisher, oracleBroadcastView, outputAt_broadcastSteps, Finset.restrict]
+  simp [Beaver.localMaskedOpening]
 
 private abbrev Beaver4Adv :=
   ∀ _ : ℕ, ((i : ({0, 1, 2} : Finset (Fin 4))) →
     PartyView (fun _ => ZMod 7 × ZMod 7) (fun _ => Unit)
       (Beaver.beaverMulSchedule 7 4) i) × (Fin 4 → ZMod 7) → ProbComp Bool
+
+example :
+    Game.IndistinguishableWithin
+      (fun (D : Beaver4Adv) κ =>
+        ProbComp.eval (idealJoint (sharedMulFunctionality 4) {0, 1, 2}
+          (Beaver.beaverMulSim 7 4 {0, 1, 2})
+          (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7) >>= D κ))
+      (fun (D : Beaver4Adv) κ =>
+        ((Beaver.beaverMulProtocol 7 4).realJoint (Beaver.beaverTripleWorld 7 4) {0, 1, 2}
+          (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7)).bind
+          fun r => ProbComp.eval (D κ r))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  Beaver.beaverMul_indistinguishableWithin (p := fun _ => 7) {0, 1, 2} (by decide)
+    (fun _ => (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7))
+    (fun _ (_ : Unit) _ => True)
 
 example (S : ∀ _ : ℕ, CoalitionSimulator (Beaver.beaverMulSchedule 7 4)
     (fun _ => ZMod 7 × ZMod 7) (fun _ => Unit) (fun _ => ZMod 7) {0, 1, 2}) :
@@ -197,7 +213,7 @@ example (S : ∀ _ : ℕ, CoalitionSimulator (Beaver.beaverMulSchedule 7 4)
           ProbComp.eval (idealJoint (sharedMulFunctionality 4) {0, 1, 2} (S κ)
             (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7) >>= D κ))
         (fun (D : Beaver4Adv) κ =>
-          ((Beaver.beaverMulProtocol 7 4).realJoint (Beaver.detZeroBeaverTripleWorld 7 4)
+          ((Beaver.beaverMulProtocol 7 4).realJoint (detZeroBeaverTripleWorld 7 4)
             {0, 1, 2} (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7)).bind
             fun r => ProbComp.eval (D κ r))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3) ∧
@@ -206,24 +222,59 @@ example (S : ∀ _ : ℕ, CoalitionSimulator (Beaver.beaverMulSchedule 7 4)
           ProbComp.eval (idealJoint (sharedMulFunctionality 4) {0, 1, 2} (S κ)
             (![(0, 0), (0, 0), (0, 0), (1, 0)] : Fin 4 → ZMod 7 × ZMod 7) >>= D κ))
         (fun (D : Beaver4Adv) κ =>
-          ((Beaver.beaverMulProtocol 7 4).realJoint (Beaver.detZeroBeaverTripleWorld 7 4)
+          ((Beaver.beaverMulProtocol 7 4).realJoint (detZeroBeaverTripleWorld 7 4)
             {0, 1, 2} (![(0, 0), (0, 0), (0, 0), (1, 0)] : Fin 4 → ZMod 7 × ZMod 7)).bind
             fun r => ProbComp.eval (D κ r))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3)) :=
-  Beaver.not_beaverMul_detZero_sim_indistinguishableWithin (p := fun _ => 7) {0, 1, 2}
-    ⟨0, by decide⟩ 3 S
-    (fun _ => (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7))
-    (fun _ => (![(0, 0), (0, 0), (0, 0), (1, 0)] : Fin 4 → ZMod 7 × ZMod 7))
-    (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3) 0 ()
-    (by
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3)) := by
+  let D : Beaver4Adv :=
+    fun _ => beaverMulOpeningDistinguisher 7 4 {0, 1, 2} ⟨0, by decide⟩ 3 (0, 0)
+  refine Game.IndistinguishableWithin.not_of_agreeing_ideal_lt 0 () D trivial ?_ ?_
+  · have hres :
+        ({0, 1, 2} : Finset (Fin 4)).restrict
+            (![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7) =
+          ({0, 1, 2} : Finset (Fin 4)).restrict
+            (![(0, 0), (0, 0), (0, 0), (1, 0)] : Fin 4 → ZMod 7 × ZMod 7) := by
       funext ⟨i, hi⟩
-      fin_cases hi
-      · rfl
-      · rfl
-      · rfl)
-    (by decide) (by decide) trivial (by norm_num)
+      fin_cases hi <;> rfl
+    have hprod :
+        (∑ i : Fin 4,
+            ((![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7) i).1) *
+            (∑ i : Fin 4,
+              ((![(0, 0), (0, 0), (0, 0), (0, 0)] : Fin 4 → ZMod 7 × ZMod 7) i).2) =
+          (∑ i : Fin 4,
+              ((![(0, 0), (0, 0), (0, 0), (1, 0)] : Fin 4 → ZMod 7 × ZMod 7) i).1) *
+            (∑ i : Fin 4,
+              ((![(0, 0), (0, 0), (0, 0), (1, 0)] : Fin 4 → ZMod 7 × ZMod 7) i).2) := by
+      decide
+    simp only [idealJoint, sharedMulFunctionality]
+    rw [hres, hprod]
+  · simp only [D, bind_beaverMulOpeningDistinguisher_detZero]
+    norm_num [Game.advantage, Game.succProbability]
 
 /-! ### 4. Replicated3PC over `ZMod (2 ^ 32)`: `2`-of-`3` recovery and zero-mask leakage -/
+
+private noncomputable def rss3NoMaskSetup (R : Type) [Zero R]
+    (xy : Replicated3PC.RSS3Share R × Replicated3PC.RSS3Share R) :
+    ProbComp (Fin 3 → Replicated3PC.RSS3MulPartyInput R) :=
+  pure fun i => ⟨Replicated3PC.partyHold xy.fst i, Replicated3PC.partyHold xy.snd i, 0⟩
+
+private def rss3NextMsgDistinguisher (R : Type) [DecidableEq R] (target : R) :
+    ((i : ({0} : Finset (Fin 3))) →
+      PartyView (fun _ => Replicated3PC.RSS3MulPartyInput R) (fun _ => Unit)
+        (Replicated3PC.rss3MulSchedule R) i) × (Fin 3 → R × R) → ProbComp Bool :=
+  fun r => pure (decide ((r.1 ⟨0, Finset.mem_singleton_self 0⟩).received.1 rfl = target))
+
+private theorem bind_rss3NoMaskSetup_nextMsg (R : Type) [CommRing R] [DecidableEq R]
+    (x y : Replicated3PC.RSS3Share R) (target : R) :
+    ((ProbComp.eval (rss3NoMaskSetup R (x, y))).bind
+        ((Replicated3PC.rss3MulProtocol R).realJoint noOracleWorld {0})).bind
+        (fun r => ProbComp.eval (rss3NextMsgDistinguisher R target r)) =
+      PMF.pure (decide (Replicated3PC.rss3MulLocal x y 0 1 = target)) := by
+  simp only [rss3NoMaskSetup, Protocol.realJoint, Replicated3PC.evalWith_rss3MulProtocol,
+    ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map_apply, id_eq,
+    rss3NextMsgDistinguisher, Replicated3PC.rss3MulViewOf, Replicated3PC.rss3MulLocal,
+    Replicated3PC.rss3MulLocalOfHold, Pi.zero_apply]
+  rfl
 
 private abbrev RSS3TwoAdv :=
   ∀ _ : ℕ, (ZMod (2 ^ 32) × ZMod (2 ^ 32)) × (ZMod (2 ^ 32) × ZMod (2 ^ 32)) → ProbComp Bool
@@ -260,7 +311,7 @@ example (S : ∀ _ : ℕ, SetupSimulator (Replicated3PC.rss3MulSchedule (ZMod (2
             {0} (S κ) (fun i => ⟨Replicated3PC.partyHold ![0, 0, 0] i,
               Replicated3PC.partyHold ![-1, 1, 0] i⟩) >>= D κ))
         (fun (D : RSS3MulAdv) κ =>
-          ((ProbComp.eval (Replicated3PC.rss3NoMaskSetup (ZMod (2 ^ 32))
+          ((ProbComp.eval (rss3NoMaskSetup (ZMod (2 ^ 32))
               (![0, 0, 0], ![-1, 1, 0]))).bind
             ((Replicated3PC.rss3MulProtocol (ZMod (2 ^ 32))).realJoint noOracleWorld {0})).bind
             fun r => ProbComp.eval (D κ r))
@@ -271,13 +322,45 @@ example (S : ∀ _ : ℕ, SetupSimulator (Replicated3PC.rss3MulSchedule (ZMod (2
             {0} (S κ) (fun i => ⟨Replicated3PC.partyHold ![0, 0, 1] i,
               Replicated3PC.partyHold ![-1, 1, 0] i⟩) >>= D κ))
         (fun (D : RSS3MulAdv) κ =>
-          ((ProbComp.eval (Replicated3PC.rss3NoMaskSetup (ZMod (2 ^ 32))
+          ((ProbComp.eval (rss3NoMaskSetup (ZMod (2 ^ 32))
               (![0, 0, 1], ![-1, 1, 0]))).bind
             ((Replicated3PC.rss3MulProtocol (ZMod (2 ^ 32))).realJoint
               noOracleWorld {0})).bind
             fun r => ProbComp.eval (D κ r))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3)) :=
-  Replicated3PC.not_rss3Mul_noMask_indistinguishableWithin (R := fun _ => ZMod (2 ^ 32)) S
-    (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3) 0 () trivial (by norm_num)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 3)) := by
+  let D : RSS3MulAdv := fun _ => rss3NextMsgDistinguisher (ZMod (2 ^ 32)) 0
+  refine Game.IndistinguishableWithin.not_of_agreeing_ideal_lt 0 () D trivial ?_ ?_
+  · have hinp :
+        (({0} : Finset (Fin 3)).restrict fun i =>
+            ({ xHold := Replicated3PC.partyHold ![0, 0, 0] i,
+               yHold := Replicated3PC.partyHold ![-1, 1, 0] i } :
+                Replicated3PC.RSS3MulHold (ZMod (2 ^ 32)))) =
+          ({0} : Finset (Fin 3)).restrict fun i =>
+            ({ xHold := Replicated3PC.partyHold ![0, 0, 1] i,
+               yHold := Replicated3PC.partyHold ![-1, 1, 0] i } :
+                Replicated3PC.RSS3MulHold (ZMod (2 ^ 32))) := by
+      ext ⟨i, hi⟩
+      obtain rfl := Finset.mem_singleton.mp hi
+      simp [Finset.restrict, Replicated3PC.partyHold]
+    simp only [idealJoint, Replicated3PC.rss3MulFunctionality]
+    have hrec0 :
+        Replicated3PC.reconstruct (fun i => (Replicated3PC.partyHold ![0, 0, 0] i).1) *
+            Replicated3PC.reconstruct (fun i => (Replicated3PC.partyHold ![-1, 1, 0] i).1) =
+          (0 : ZMod (2 ^ 32)) := by
+      simp [Replicated3PC.reconstruct, Replicated3PC.partyHold]
+    have hrec1 :
+        Replicated3PC.reconstruct (fun i => (Replicated3PC.partyHold ![0, 0, 1] i).1) *
+            Replicated3PC.reconstruct (fun i => (Replicated3PC.partyHold ![-1, 1, 0] i).1) =
+          (0 : ZMod (2 ^ 32)) := by
+      simp [Replicated3PC.reconstruct, Replicated3PC.partyHold]
+    rw [hrec0, hrec1]
+    simp_rw [hinp]
+  · simp only [D, bind_rss3NoMaskSetup_nextMsg]
+    have hx0 : Replicated3PC.rss3MulLocal ![0, 0, 0] ![-1, 1, 0] 0 1 = (0 : ZMod (2 ^ 32)) := by
+      simp [Replicated3PC.rss3MulLocal, Replicated3PC.rss3MulLocalOfHold, Replicated3PC.partyHold]
+    have hx1 : Replicated3PC.rss3MulLocal ![0, 0, 1] ![-1, 1, 0] 0 1 = (1 : ZMod (2 ^ 32)) := by
+      simp [Replicated3PC.rss3MulLocal, Replicated3PC.rss3MulLocalOfHold, Replicated3PC.partyHold]
+    rw [hx0, hx1]
+    norm_num [Game.advantage, Game.succProbability]
 
 end CslibFrontierTests.Crypto.MPCArithConcrete

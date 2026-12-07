@@ -267,10 +267,10 @@ theorem not_bgwSumReal_indistinguishableWithin_of_authorized {Resource : Type*} 
     simpa only [advantage_bgwSumReal_reconstruct_eq_one (params κ₀) hI s _ _ hne] using hε)
 
 /-- **Simulation impossibility above threshold for arbitrary simulators (`bgwSumProtocol`):** if
-`I κ₀` is authorized (`params.threshold + 1 ≤ |I κ₀|`), `s ∉ I κ₀`, `x₀ κ₀` and `x₁ κ₀` agree on
-`I κ₀` and have equal ideal sum `∑ j, x₀ κ₀ j = ∑ j, x₁ κ₀ j` while `x₀ κ₀ s ≠ x₁ κ₀ s`, then no
-simulator `S` can make both `x₀` and `x₁` concretely `ε`-indistinguishable from real at any
-`ε κ₀ r₀ < 1 / 2`. -/
+`I κ₀` is authorized (`params.threshold + 1 ≤ |I κ₀|`) and `x₀ κ₀`, `x₁ κ₀` agree on `I κ₀` and
+have equal ideal sum `∑ j, x₀ κ₀ j = ∑ j, x₁ κ₀ j` while `x₀ κ₀ s ≠ x₁ κ₀ s` (so `s ∉ I κ₀`),
+then no simulator `S` can make both `x₀` and `x₁` concretely `ε`-indistinguishable from real at
+any `ε κ₀ r₀ < 1 / 2`. -/
 theorem not_bgwSum_indistinguishableWithin_of_authorized {Resource : Type*} {F : ℕ → Type}
     [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
     {m : ℕ} (params : ∀ κ, Params (F κ) (Fin m)) (I : ℕ → Finset (Fin m))
@@ -301,33 +301,12 @@ theorem not_bgwSum_indistinguishableWithin_of_authorized {Resource : Type*} {F :
           ((bgwSumProtocol (params κ)).realJoint noOracleWorld (I κ) (x₁ κ)).bind
             fun r => ProbComp.eval (D κ r))
         Within ε) := by
-  rintro ⟨h0, h1⟩
-  let D : ∀ κ, ((i : I κ) → PartyView (fun _ => F κ) (fun _ => Randomness (params κ))
-      (bgwSumSchedule m (F κ)) i) × (Fin m → F κ) → ProbComp Bool :=
-    fun κ => bgwSumReconstructDistinguisher (params κ) (I κ) s (x₀ κ s)
-  have hid :
-      idealJoint (bgwSumFunctionality m) (I κ₀) (S κ₀) (x₀ κ₀) =
-        idealJoint (bgwSumFunctionality m) (I κ₀) (S κ₀) (x₁ κ₀) := by
-    simp [idealJoint, bgwSumFunctionality, Functionality.ofDeterministic, hres, hsum]
-  have htri :
-      Game.advantage
-        (((bgwSumProtocol (params κ₀)).realJoint noOracleWorld (I κ₀) (x₀ κ₀)).bind
-          fun r => ProbComp.eval (D κ₀ r))
-        (((bgwSumProtocol (params κ₀)).realJoint noOracleWorld (I κ₀) (x₁ κ₀)).bind
-          fun r => ProbComp.eval (D κ₀ r)) ≤
-        ε κ₀ r₀ + ε κ₀ r₀ := by
-    refine (Game.advantage_triangle _
-      (ProbComp.eval (idealJoint (bgwSumFunctionality m) (I κ₀) (S κ₀) (x₀ κ₀) >>= D κ₀))
-      _).trans (add_le_add ?_ ?_)
-    · exact (Game.advantage_comm _ _).trans_le (h0 κ₀ r₀ D hD)
-    · rw [hid]
-      exact h1 κ₀ r₀ D hD
-  rw [advantage_bgwSumReal_reconstruct_eq_one (params κ₀) hI s _ _ hne] at htri
-  have hsum_lt : ε κ₀ r₀ + ε κ₀ r₀ < 1 := by
+  refine Game.IndistinguishableWithin.not_of_agreeing_ideal_lt κ₀ r₀ _ hD ?_ ?_
+  · simp [idealJoint, bgwSumFunctionality, Functionality.ofDeterministic, hres, hsum]
+  · rw [advantage_bgwSumReal_reconstruct_eq_one (params κ₀) hI s _ _ hne]
     have h2 := add_lt_add hε hε
     norm_num at h2
     exact h2
-  exact lt_irrefl _ (htri.trans_lt hsum_lt)
 
 /-- **Exact advantage-`1` product-share recovery above threshold (`bgwDegreeReductionProtocol`):**
 whenever `I` is authorized and `(uv₀ s).1 * (uv₀ s).2 ≠ (uv₁ s).1 * (uv₁ s).2`,
@@ -410,27 +389,12 @@ theorem not_bgwDegreeReduction_indistinguishableWithin_of_authorized {Resource :
             (fun r => (I κ).restrict r.1)).bind fun v => ProbComp.eval (D κ v))
         (fun D κ => ProbComp.eval (S κ ((I κ).restrict (uv₁ κ)) >>= D κ)) Within ε) := by
   rintro ⟨h0, h1⟩
-  let D : ∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Randomness (params κ))
-      (allToAllSchedule m (spec := noOracleSpec) (F κ)) i) → ProbComp Bool :=
-    fun κ => bgwDegreeReductionReconstructDistinguisher (params κ) (I κ) s
-      ((uv₀ κ s).1 * (uv₀ κ s).2)
-  have htri :
-      Game.advantage
-        ((((bgwDegreeReductionProtocol (params κ₀)).evalWith noOracleWorld (uv₀ κ₀)).map
-          (fun r => (I κ₀).restrict r.1)).bind fun v => ProbComp.eval (D κ₀ v))
-        ((((bgwDegreeReductionProtocol (params κ₀)).evalWith noOracleWorld (uv₁ κ₀)).map
-          (fun r => (I κ₀).restrict r.1)).bind fun v => ProbComp.eval (D κ₀ v)) ≤
-        ε κ₀ r₀ + ε κ₀ r₀ := by
-    refine (Game.advantage_triangle _
-      (ProbComp.eval (S κ₀ ((I κ₀).restrict (uv₀ κ₀)) >>= D κ₀)) _).trans
-      (add_le_add (h0 κ₀ r₀ D hD) ?_)
+  refine Game.IndistinguishableWithin.not_of_agreeing_ideal_lt κ₀ r₀ _ hD ?_ ?_ ⟨h0.symm, h1.symm⟩
+  · dsimp only
     rw [hres]
-    exact (Game.advantage_comm _ _).trans_le (h1 κ₀ r₀ D hD)
-  rw [advantage_bgwDegreeReductionReal_reconstruct_eq_one (params κ₀) hI s _ _ hne] at htri
-  have hsum_lt : ε κ₀ r₀ + ε κ₀ r₀ < 1 := by
+  · rw [advantage_bgwDegreeReductionReal_reconstruct_eq_one (params κ₀) hI s _ _ hne]
     have h2 := add_lt_add hε hε
     norm_num at h2
     exact h2
-  exact lt_irrefl _ (htri.trans_lt hsum_lt)
 
 end Cslib.Crypto.Protocols.MPC.BGW

@@ -9,15 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
+import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Concrete-Security Bounds for SPDZ Standalone `MACCheck` and Multi-Check Soundness
+# Concrete-Security Bounds for SPDZ Standalone `MACCheck` Soundness
 
 This module lifts the standalone `2 / p` `MACCheck` cheating-equation soundness bounds of
 `CslibFrontier.Crypto.Protocols.MPC.SPDZ` into canonical `Game.SuccWithin` statements over
-arbitrary adversary classes and resource predicates `Within`, and provides both an independent-key
-multi-check union bound and a matching `(2 * p - 1) / p ^ 2` non-vacuity refutation directly on
-`macCheckSoundnessAdvGame`.
+arbitrary adversary classes and resource predicates `Within`, and pairs them with a matching
+`(2 * p - 1) / p ^ 2` non-vacuity refutation directly on `macCheckSoundnessAdvGame`.
 
 ## Scope and gaps
 
@@ -30,10 +30,6 @@ multi-check union bound and a matching `(2 * p - 1) / p ^ 2` non-vacuity refutat
   with no polynomial-time or resource-bounded complexity certificate (`#5293`). It does not model
   an execution of `macCheckProtocol`, computational commitment binding, weight coin-flipping / PRG
   expansion, adaptive online tampering, or UC emulation (`#5829`).
-* **Independent-key non-adaptive multi-check model:** `spdzMultiCheckGame` samples `k`
-  fresh independent uniform MAC keys `alpha` across `k` independent `macCheckSoundnessAdvGame`
-  instances executed against a fixed non-adaptive tuple `strats : Fin k → SPDZMacAdv p T` (not
-  sequential checks sharing a single global SPDZ MAC key).
 
 ## Main definitions
 
@@ -41,17 +37,12 @@ multi-check union bound and a matching `(2 * p - 1) / p ^ 2` non-vacuity refutat
   standalone `macCheckSoundnessAdvGame`.
 * `Cslib.Crypto.Protocols.MPC.SPDZ.constSPDZMacAdv`: explicit deterministic witness strategy fixing
   a nonzero opening error `err` and zero residual shift `0`.
-* `Cslib.Crypto.Protocols.MPC.SPDZ.spdzMultiCheckGame`: independent-key `k`-check game testing
-  whether at least one of `k` independent `macCheckSoundnessAdvGame` instances succeeds.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.SPDZ.succProbability_macCheckSoundnessAdvGame_le`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.spdzMacCheck_succWithin`: concrete `2 / p`
   `Game.SuccWithin` soundness bound for standalone `macCheckSoundnessAdvGame`.
-* `Cslib.Crypto.Protocols.MPC.SPDZ.eval_spdzMultiCheckGame_le`,
-  `Cslib.Crypto.Protocols.MPC.SPDZ.spdzMultiCheck_succWithin`: concrete `k κ * (2 / p κ)`
-  `Game.SuccWithin` union bound for `k` independent `MACCheck` trials.
 * `Cslib.Crypto.Protocols.MPC.SPDZ.eval_macCheckSoundnessGame_zeroShift_eq`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.succProbability_macCheckSoundnessAdvGame_const`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.not_spdzMacCheck_succWithin_lt`: exact
@@ -118,77 +109,7 @@ theorem spdzMacCheck_succWithin {Adversary Resource : Type*} {p T : ℕ → ℕ}
     succProbability_macCheckSoundnessAdvGame_le
       (strategy A κ).adv (strategy A κ).err (strategy A κ).deltaShift
 
-/-! ### Independent-key multi-check union bound (`k * (2 / p)`) -/
-
-/-- Independent-key `k`-check `MACCheck` game: samples `k` fresh independent uniform MAC keys
-`alpha` across `k` independent `macCheckSoundnessAdvGame` executions of the non-adaptive tuple
-`strats`, returning `true` iff at least one succeeds. -/
-@[expose] noncomputable def spdzMultiCheckGame (p T : ℕ) [NeZero p] :
-    (k : ℕ) → (Fin k → SPDZMacAdv p T) → ProbComp Bool
-  | 0, _ => pure false
-  | k + 1, strats => do
-    let head ← macCheckSoundnessAdvGame p T (strats 0).adv (strats 0).err (strats 0).deltaShift
-    let tail ← spdzMultiCheckGame p T k (fun j => strats j.succ)
-    return head || tail
-
-private theorem eval_or_bind_le (μ ν : Game) :
-    (μ.bind fun h => ν.bind fun t => PMF.pure (h || t)) true ≤ μ true + ν true := by
-  rw [PMF.bind_apply, tsum_bool]
-  have hF : (ν.bind fun t => PMF.pure (false || t)) true = ν true := by
-    simp only [Bool.false_or, PMF.bind_pure]
-  have hT : (ν.bind fun t => PMF.pure (true || t)) true = 1 := by
-    simp only [Bool.true_or, PMF.bind_const, PMF.pure_apply, ↓reduceIte]
-  rw [hF, hT, mul_one, add_comm]
-  exact add_le_add le_rfl (mul_le_of_le_one_left' (PMF.coe_le_one μ false))
-
-/-- Pointwise `ENNReal` union bound `(k : ℝ≥0∞) * (2 / p)` for `spdzMultiCheckGame`. -/
-theorem eval_spdzMultiCheckGame_le {p T : ℕ} [Fact (Nat.Prime p)] :
-    ∀ (k : ℕ) (strats : Fin k → SPDZMacAdv p T),
-      (ProbComp.eval (spdzMultiCheckGame p T k strats)) true ≤
-        (k : ℝ≥0∞) * (2 / (p : ℝ≥0∞))
-  | 0, _ => by simp [spdzMultiCheckGame]
-  | k + 1, strats => by
-    simp only [spdzMultiCheckGame, ProbComp.eval_bind, ProbComp.eval_pure, Nat.cast_add,
-      Nat.cast_one, add_mul, one_mul, add_comm (k : ℝ≥0∞) 1]
-    refine (eval_or_bind_le _ _).trans (add_le_add ?_ (eval_spdzMultiCheckGame_le k _))
-    exact eval_macCheckSoundnessAdvGame_le _ _ _
-
-/-- **Concrete `k * (2 / p)` `Game.SuccWithin` multi-check soundness** for `spdzMultiCheckGame`
-(for `k κ` independent MAC keys and non-adaptive strategy tuples `strats`; `#5829`, `#5293`). -/
-theorem spdzMultiCheck_succWithin {Adversary Resource : Type*} {p T k : ℕ → ℕ}
-    [∀ κ, Fact (Nat.Prime (p κ))]
-    (strats : Adversary → ∀ κ, Fin (k κ) → SPDZMacAdv (p κ) (T κ))
-    (Within : ℕ → Resource → Adversary → Prop) :
-    Game.SuccWithin
-      (fun A κ => ProbComp.eval (spdzMultiCheckGame (p κ) (T κ) (k κ) (strats A κ)))
-      Within (fun κ _ => (k κ : ℝ≥0) * ((2 : ℝ≥0) / p κ)) := fun κ _ A _ => by
-  have hp0 : (p κ : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (p κ)).ne_zero
-  have hne : (k κ : ℝ≥0∞) * (2 / (p κ : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.div_ne_top ENNReal.ofNat_ne_top hp0)
-  have hnn := ENNReal.toNNReal_mono hne (eval_spdzMultiCheckGame_le (k κ) (strats A κ))
-  simpa only [Game.succProbability, ENNReal.toNNReal_mul, ENNReal.toNNReal_div,
-    ENNReal.toNNReal_natCast, ENNReal.toNNReal_ofNat] using hnn
-
 /-! ### Non-vacuity lower bound directly on `macCheckSoundnessAdvGame` -/
-
-private theorem tsum_indicator_linearCombZero_eq {p T : ℕ} [Fact (Nat.Prime p)]
-    {err : Fin T → ZMod p} (herr : err ≠ 0) :
-    (∑' e, ({e | linearCombAddHom err e = 0} : Set (Fin T → ZMod p)).indicator
-        (PMF.uniformOfFintype (Fin T → ZMod p)) e) =
-      (p : ℝ≥0∞)⁻¹ := by
-  have heq :
-      (∑' e, ({e | linearCombAddHom err e = 0} : Set (Fin T → ZMod p)).indicator
-          (PMF.uniformOfFintype (Fin T → ZMod p)) e) =
-        (ProbComp.eval (linearCombZeroGame p T err)) true := by
-    simp only [linearCombZeroGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_apply]
-    refine tsum_congr fun e => ?_
-    by_cases he : linearCombAddHom err e = 0
-    · rw [Set.indicator_of_mem he]
-      simp only [he, decide_true, PMF.pure_apply, ↓reduceIte, mul_one]
-    · rw [Set.indicator_of_notMem he]
-      simp only [he, decide_false, Bool.true_eq_false, ↓reduceIte, PMF.pure_apply, mul_zero]
-  exact heq.trans (eval_linearCombZeroGame_eq herr)
 
 /-- Exact cheating probability `(2 * p - 1) / p ^ 2` in `macCheckSoundnessGame` for any batch
 length `T`, any nonzero opening error vector `err ≠ 0`, and zero residual shift `deltaShift = 0`:
@@ -217,7 +138,13 @@ theorem eval_macCheckSoundnessGame_zeroShift_eq {p T : ℕ} [Fact (Nat.Prime p)]
       have hguess := eval_macKey_guess_eq hL (0 : ZMod p)
       rw [PMF.map] at hguess
       exact congrArg (μ e * ·) hguess
-  have hS : (∑' e, S.indicator μ e) = (p : ℝ≥0∞)⁻¹ := tsum_indicator_linearCombZero_eq herr
+  have hS : (∑' e, S.indicator μ e) = (p : ℝ≥0∞)⁻¹ := by
+    obtain ⟨l₀, hl₀⟩ := Function.ne_iff.mp herr
+    rw [← PMF.toOuterMeasure_apply]
+    simp only [S, μ, linearCombAddHom_apply]
+    erw [toOuterMeasure_uniform_linearComb_eq_zero (i₀ := l₀)
+      (by simpa only [Pi.zero_apply] using hl₀)]
+    rw [ZMod.card, one_div]
   have hsum_compl : (∑' e, S.indicator μ e) + (∑' e, Sᶜ.indicator μ e) = 1 := by
     rw [← tsum_add]
     refine (tsum_congr fun e => ?_).trans μ.tsum_coe

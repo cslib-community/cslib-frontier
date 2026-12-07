@@ -621,7 +621,7 @@ theorem eval_snd_macCheckProtocol_eq_pure_true {p n T : ℕ} {Coins Comm : Type}
 
 /-- Stage-1 `ProbComp` game testing whether random weights `e ← $ᵗ (Fin T → ZMod p)`
 annihilate a fixed nonzero error vector `err : Fin T → ZMod p`. -/
-@[expose] noncomputable def linearCombZeroGame (p T : ℕ) [NeZero p] (err : Fin T → ZMod p) :
+noncomputable def linearCombZeroGame (p T : ℕ) [NeZero p] (err : Fin T → ZMod p) :
     ProbComp Bool := do
   let e ← $ᵗ (Fin T → ZMod p)
   return decide (linearCombAddHom err e = 0)
