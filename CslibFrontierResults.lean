@@ -64,6 +64,7 @@ import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.SubquadraticEditDistance
 import CslibFrontierResults.Entries.AdlerPLL
+import CslibFrontierResults.Entries.QIPFiniteDimensional
 import CslibFrontierResults.Entries.SpanningForestAndPRAM
 import CslibFrontierResults.Entries.SubspaceRankEntropy
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
@@ -96,6 +97,7 @@ import CslibFrontierResults.Entries.SponsoredSearch
 import CslibFrontierResults.Entries.HypergraphMultiCut
 import CslibFrontierResults.Entries.RazMultilinearLowerBound
 import CslibFrontierResults.Entries.AdWords
+import CslibFrontierResults.Entries.RangeAvoidanceLocalPRG
 import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.CommunicationAmbiguity
 import CslibFrontierResults.Entries.DistributedVectorClock
@@ -157,6 +159,7 @@ import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.EntropicConeNonClosure
+import CslibFrontierResults.Entries.MissingStringAdviceHierarchy
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
@@ -306,6 +309,7 @@ import CslibFrontierResults.Entries.GoldenThompson
 import CslibFrontierResults.Entries.FiniteSampleEstimation
 import CslibFrontierResults.Entries.PrefixFreePRF
 import CslibFrontierResults.Entries.SergeevPrefixDepth
+import CslibFrontierResults.Entries.BPPDerandomizationTradeoffs
 import CslibFrontierResults.Entries.BalancedFlow
 import CslibFrontierResults.Entries.PRFPrecomposition
 import CslibFrontierResults.Entries.AllenderPPNotInTC0

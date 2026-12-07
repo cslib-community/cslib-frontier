@@ -483,6 +483,14 @@ Bibliographic data and abstract summary were checked via search-indexed Math-Net
 According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation (1.7), printed p. 27), the paper establishes the asymptotically optimal upper bound `ρ(B) m / log₂ m + O(n)` for realizing partial Boolean functions of `n` variables defined on `m` inputs by circuits over a complete non-degenerate weighted basis `B` of reduced weight `ρ(B)`.
 [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean) formalizes the unweighted De Morgan basis specialization (`ρ = 1`) as `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le` and `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le` (registered in [Entries/PartialSynthesis.lean](../CslibFrontierResults/Entries/PartialSynthesis.lean)); neither general weighted bases nor any number-of-ones refinement is claimed.
 
+<a id="andreevclementirolim1998"></a>
+## andreevclementirolim1998
+
+Alexander E. Andreev, Andrea E. F. Clementi and José D. P. Rolim.
+"A New General Derandomization Method."
+*Journal of the ACM* 45(1), 179–213, 1998 (bibliography key `AndreevClementiRolim1998`). https://doi.org/10.1145/273865.273873 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for using hitting-set generators together with Lautemann's shift-covering argument to derandomize two-sided-error probabilistic computation (`PromiseBPP ⊆ PromiseP`).
+
 <a id="andrews2021"></a>
 ## andrews2021
 
@@ -613,6 +621,14 @@ Alberto Apostolico, Dany Breslauer and Zvi Galil.
 Section 1 defines even and odd palindromes of radius `R` centered at a position and the maximal radii at all positions; the manual's center convention is translated from these definitions.
 Section 1 also states that Manacher's algorithm computes the maximal radii at all positions in linear time.
 The journal text was not inspected.
+
+<a id="arorabarak07"></a>
+## arorabarak07
+
+Sanjeev Arora and Boaz Barak.
+*Computational Complexity: A Modern Approach*.
+Web draft dated 2007-01-08 (bibliography key `AroraBarak07`). https://theory.cs.princeton.edu/complexity/book.pdf (489 PDF pages, SHA-256 `da0881782a35bde6a0779a2eb1a8d480f39fbddf70bbb92824d1dc5550a033b2`).
+Checked directly on 2026-12-07 UTC against the web draft PDF for Chapter 16–17 hardness-versus-randomness tradeoffs: Corollary 16.6 (§16.1, printed p. 285, PDF p. 301), Theorem 16.10 (§16.2, printed p. 287, PDF p. 303, Nisan–Wigderson consequences `BPP = P`, `BPP ⊆ QuasiP`, `BPP ⊆ SUBEXP`), Corollary 17.25 (§17.6, printed p. 341, PDF p. 357, worst-case `E` hardness `2 ^ (n ^ Ω(1))` and `n ^ ω(1)` implying `BPP ⊆ QuasiP` and `BPP ⊆ SUBEXP`), and Theorem 17.31 (§17.8, printed p. 346, PDF p. 362, worst-case to strong average-case hardness amplification), formalized in [HardnessTradeoffs.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/HardnessTradeoffs.lean).
 
 <a id="aroraraovazirani2009"></a>
 ## aroraraovazirani2009
@@ -2080,6 +2096,14 @@ Lijie Chen, Ce Jin and R. Ryan Williams.
 "Sharp Threshold Results for Computational Complexity."
 *Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)*, 1335–1348, 2020; full version ECCC TR20-065 (bibliography key `ChenJinWilliams2020`). https://doi.org/10.1145/3357713.3384283 . Bibliographic metadata and abstract summary (sharp thresholds for explicit obstructions against De Morgan formulas at `n ^ (2 + ε)` and their equivalence to polynomial-size explicit obstructions and `E ⊄ SIZE[2 ^ o(n)]`) were checked via secondary search records on 2026-12-07 UTC; the full PDF text was not inspected locally in this pass, so no internal theorem or page locators are attributed here.
 Cited in [ExplicitObstructions.lean](../CslibFrontier/Computability/Complexity/ExplicitObstructions.lean).
+
+<a id="chentellwilliams2023"></a>
+## chentellwilliams2023
+
+Lijie Chen, Roei Tell and R. Ryan Williams.
+"Derandomization vs Refutation: A Unified Framework for Characterizing Derandomization."
+*2023 IEEE 64th Annual Symposium on Foundations of Computer Science (FOCS)*, 1008–1047, 2023; full version ECCC TR23-105 (bibliography key `ChenTellWilliams2023`). https://doi.org/10.1109/FOCS57990.2023.00062 ; open ECCC PDF https://eccc.weizmann.ac.il/report/2023/105/download/ . Checked directly on 2026-12-07 UTC against the ECCC TR23-105 PDF (73 pages, SHA-256 `5f5f68585d2a76c7604d91e7c614aa5a107061fedec857284175b4702a2d6dfc`; FOCS 2023 proceedings pagination unverified): §3.3 Theorem 3.16 (printed p. 23, PDF p. 25, prefix-density search-to-decision witness finding) and §6.1 Theorem 6.4 (printed p. 50, PDF p. 52, derandomization `prP = prBPP` implies deterministic refutation via Theorem 3.16).
+Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for the direct polynomial-time verifier equivalence between `PromiseBPP ⊆ PromiseP`, targeted hitting-set generators, and deterministic single-witness refutation (combining Theorem 3.16 with shift-covering); the streaming `str-TISP` and `TC⁰` characterizations (Theorems 1.1–1.2, 6.1, Corollary 6.5) are not formalized there.
 
 <a id="ching97"></a>
 ## ching97
@@ -3690,6 +3714,15 @@ Chapter 11 of the lecture notes for CMU 15-850 *Advanced Algorithms*; PDF dated 
 The proof linearizes the square with an independent Gaussian, exchanges the averages and applies the sub-Gaussian bound.
 The notes apply the lemma to Rademacher projection matrices.
 
+<a id="guruswamilyuwang2022"></a>
+## guruswamilyuwang2022
+
+Venkatesan Guruswami, Xin Lyu and Xiuhan Wang.
+"Range Avoidance for Low-Depth Circuits and Connections to Pseudorandomness."
+*Approximation, Randomization, and Combinatorial Optimization.
+Algorithms and Techniques (APPROX/RANDOM 2022)*, LIPIcs 245, 20:1–20:21, 2022 (bibliography key `GuruswamiLyuWang2022`). https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2022.20 . Checked directly on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (21 pages, printed pp. 20:1–20:21, SHA-256 `fcc6df26c73c82562df63c001621ca92e883a802fc78ae4843b76fd200d08501`): §1.1.2 Theorem 3 (p. 20:5, deterministic polynomial-time algorithm for `NC⁰₂-Avoid` for `m > n`) and §4 / Appendix A Theorem 33 and Corollary 36 (pp. 20:14–20:15, 20:19, hitting sets for `NC⁰_k-Avoid`).
+Cited in [Basic.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/Basic.lean), [TwoLocal.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/TwoLocal.lean), and [LocalPRGCellProbe.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/LocalPRGCellProbe.lean) for deterministic polynomial-time range avoidance on 2-local circuits (`NC⁰₂-Avoid ∈ FP`, Theorem 3) and range avoidance connections for low-locality maps.
+
 <a id="guruswamirudrasudan25"></a>
 ## guruswamirudrasudan25
 
@@ -4377,9 +4410,10 @@ Together with `NS.refutableInDegree_subsetSumPoly_one_iff` (see [forbesshpilkatz
 
 Russell Impagliazzo and Avi Wigderson.
 *P = BPP if E Requires Exponential Circuits: Derandomizing the XOR Lemma*.
-Proceedings of the 29th Annual ACM Symposium on Theory of Computing, 220–229, 1997.
+Proceedings of the 29th Annual ACM Symposium on Theory of Computing, 220–229, 1997 (bibliography key `ImpagliazzoWigderson1997`).
 DOI: [10.1145/258533.258590](https://doi.org/10.1145/258533.258590).
-ACM metadata checked by the coordinated source pass on 2026-11-02; no complete literature proof audit is asserted.
+ACM metadata checked by the coordinated source pass on 2026-11-02; author-hosted proceedings PDF (https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/IW97/proc.pdf , 12 pages, SHA-256 `96f01e08264ed90dddf3cfa03bbcc7c0911b3ceadaec8fb8e2e3cc079486f12c`; ACM proceedings pagination unverified) read directly on 2026-12-07 UTC for §2 Theorems 2–4 (p. 4, `E` worst-case exponential circuit hardness implying `BPP = P` via worst-to-average hardness amplification and Nisan–Wigderson PRGs).
+Cited in [HardnessTradeoffs.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/HardnessTradeoffs.lean) alongside [AroraBarak07](#arorabarak07).
 
 <a id="impagliazzowigderson01"></a>
 ## impagliazzowigderson01
@@ -4905,6 +4939,14 @@ Section 1, p. 557, defines the worst-case comparison count on distinct keys and 
 The corollary concluding §2, p. 562, gives the exact count for rank two as `n − 1 + ⌊log₂(n − 1)⌋`, equal to `n + ⌈log₂ n⌉ − 2` for `n ≥ 2`.
 [Original article](https://www.mathnet.ru/eng/smj5024)
 
+<a id="kitaevwatrous2000"></a>
+## kitaevwatrous2000
+
+Alexei Kitaev and John Watrous.
+"Parallelization, Amplification, and Exponential Time Simulation of Quantum Interactive Proof Systems."
+*Proceedings of the Thirty-Second Annual ACM Symposium on Theory of Computing (STOC '00)*, 608–617, ACM, 2000 (bibliography key `KitaevWatrous2000`). https://doi.org/10.1145/335305.335387 ; author-hosted PDF https://cs.uwaterloo.ca/~watrous/Papers/QuantumInteractiveProofs.pdf . Checked directly on 2026-12-07 UTC against the author-hosted PDF (10 pages, SHA-256 `c07fb0109b0d987364c95160dca402ffbe2acfbef0a5c9744369096b3580d825`; ACM proceedings pagination unverified): §2.2–§2.3 (pp. 3–5, purification of quantum interactive proof protocols and `MAP` verifier values), §4 Theorem 4 and Lemma 5 (pp. 6–7, direct `m`-to-`3` message parallelization in Figure 3 preserving perfect completeness `1` with soundness error bounded via `1 / (4 m²)`), and §5 Theorem 6 and Lemma 7 (pp. 7–8, `QIP(3)` parallel repetition reducing soundness from `b` to `b ^ p` via diamond-norm / SDP multiplicativity).
+Cited in [QIP/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Basic.lean), [QIP/Purification.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Purification.lean), [QIP/Parallelization.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Parallelization.lean), and [QIP/Amplification.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Amplification.lean) for the single-instance finite-dimensional `MAP` purification, `m`-to-`3` parallelization, and `QIP(3)` parallel-repetition core theorems (uniform circuit-family complexity-class `QIP(3) = QIP` remains open).
+
 <a id="kleeminty72"></a>
 ## kleeminty72
 
@@ -5055,6 +5097,14 @@ Oliver Korten.
 Electronic Colloquium on Computational Complexity, TR26-221, 2026 (bibliography key `Korten2026`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [TopDown/RoundEquiv.lean](../CslibFrontier/Computability/Communication/TopDown/RoundEquiv.lean) and [TopDown/Correlation.lean](../CslibFrontier/Computability/Communication/TopDown/Correlation.lean) for bounded-alternation KW round protocols and top-down parity/majority correlation bounds.
+
+<a id="kortenpitassiimpagliazzo2025"></a>
+## kortenpitassiimpagliazzo2025
+
+Oliver Korten, Toniann Pitassi and Russell Impagliazzo.
+*Stronger Cell Probe Lower Bounds via Local PRGs*.
+Electronic Colloquium on Computational Complexity, TR25-030, 2025 (bibliography key `KortenPitassiImpagliazzo2025`). https://eccc.weizmann.ac.il/report/2025/030 ; open PDF https://eccc.weizmann.ac.il/report/2025/030/download/ . Checked directly on 2026-12-07 UTC against the ECCC TR25-030 PDF (45 pages, SHA-256 `00c4daacc09a81dfd002ce071cd4715afe3598375d0fcd1af10937a75893d669`): §1 Theorem 1 (printed pp. 4–5, even-`t` static cell-probe lower bounds for `k`-wise independent problems) and §3.2 (printed pp. 19–21).
+Cited in [LocalPRGCellProbe.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/LocalPRGCellProbe.lean) as context for the local-PRG-to-cell-probe connection; that file proves only the restricted `(k - 1)`-Fourier-resilient `w = 1` non-adaptive bound (`static_cellProbe_resilient_quadratic_break_lb`), leaving unrestricted Theorem 1 open.
 
 <a id="kortevygen18"></a>
 ## kortevygen18
@@ -6157,6 +6207,14 @@ Elchanan Mossel and Sébastien Roch.
 "On the Submodularity of Influence in Social Networks."
 *Proceedings of the Thirty-Ninth Annual ACM Symposium on Theory of Computing (STOC 2007)*, 128–134, 2007. https://doi.org/10.1145/1250790.1250811 . Bibliographic metadata taken from [kleinberg07](#kleinberg07) (Bibliography, p. 632, cited as "to appear in STOC 2007") and the DOI record; the full text was not inspected firsthand, so internal theorem and page locators are left unverified.
 Cited through [kleinberg07](#kleinberg07), Section 24.4, Theorem 24.6 (p. 626), for global submodularity of expected influence in the General Threshold Model whenever all local threshold functions `g_v` are monotone, normalized (`g_v(∅) = 0`), and submodular; [InfluenceMaximization.lean](../CslibFrontier/GameTheory/Network/InfluenceMaximization.lean) (`GeneralThresholdModel.isSubmodular_integral_thresholdFinal`, `GeneralThresholdModel.isSubmodular_influence`) proves this via a measure-preserving conditional reflection coupling on `[0, 1]^V`.
+
+<a id="mosselshpilkatrevisan2006"></a>
+## mosselshpilkatrevisan2006
+
+Elchanan Mossel, Amir Shpilka and Luca Trevisan.
+"On ε-Biased Generators in NC⁰."
+*Random Structures & Algorithms* 29(1), 56–81, 2006; preliminary version ECCC TR03-043 (bibliography key `MosselShpilkaTrevisan2006`). https://doi.org/10.1002/rsa.20112 ; open ECCC PDF https://eccc.weizmann.ac.il/report/2003/043/download/ . Checked directly on 2026-12-07 UTC against the ECCC TR03-043 PDF (23 pages, SHA-256 `e781432e93cb9867e1de34f49536b038ea7b8d565e6e21b802a037017f6454a7`; journal RSA 29(1) pagination unverified): §4 Theorem 7 (printed pp. 6–7, PDF pp. 7–8, showing `m ≤ c_ε 2 ^ k n ^ ⌈k / 2⌉` for every `ε`-biased `NC⁰_k` generator via Siegenthaler/degree dichotomy and bias clustering).
+Cited in [LocalPRGCellProbe.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/LocalPRGCellProbe.lean) for `localPRG_linear_distinguisher_barrier` (which proves the explicit stretch bound `O_t(n ^ ⌊t / 2⌋)` with bias `≥ 2 ^ (-(2 * t + 1))`).
 
 <a id="motzkinstraus1965"></a>
 ## motzkinstraus1965
@@ -8826,6 +8884,14 @@ Virginia Vassilevska Williams and R. Ryan Williams.
 The authors' journal manuscript https://people.csail.mit.edu/virgi/tria-mmult-jv.pdf was consulted on 2026-11-08 for the negative triangle problem over a structure (Section 2), Theorem 4.1, Theorem 4.2, Lemma 4.1 and Lemma 4.2 (and its proof with parts of size `n^{1−a}`).
 Theorem and lemma numbers follow that manuscript.
 
+<a id="vyaswilliams2023"></a>
+## vyaswilliams2023
+
+Nikhil Vyas and R. Ryan Williams.
+"On Oracles and Algorithmic Methods for Proving Lower Bounds."
+*14th Innovations in Theoretical Computer Science Conference (ITCS 2023)*, LIPIcs 251, 99:1–99:26, Schloss Dagstuhl, 2023 (bibliography key `VyasWilliams2023`). https://doi.org/10.4230/LIPIcs.ITCS.2023.99 . Checked directly on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (26 pages, printed pp. 99:1–99:26, SHA-256 `a7ff88d86b5b729dfe7223b76fa543fda4ad045ba00e2959f4d413b3d85a5e1c`): §1.1 and §3.1 Theorem 1 (pp. 99:3, 99:13, `TIME^A[t(n) log t(n) · (α(n) + β(n)) · 2 ^ (α(n) + β(n))] ⊄ i.o.-TIME^A[t(n)]/(n + α(n))`), §2.2 Theorem 17 (pp. 99:10–99:11, greedy voting/halving missing-string algorithm probing at most `2 * M` bits), §3 Theorem 18 (pp. 99:11–99:12, local `O(k log k)`-probe missing-string algorithm for `M ≤ k * N`), and Remark 19 (p. 99:12, `2 * M` total-probe optimality within a factor of 2).
+Cited in [MissingString.lean](../CslibFrontier/Computability/Complexity/Problems/MissingString.lean) (Theorems 17–18 and Remark 19 query bounds) and [AdviceTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/AdviceTime.lean) (unrelativized `A = ∅` case of Theorem 1 on native `MultiTapeTM`).
+
 <a id="vzg13"></a>
 ## vzg13
 
@@ -8877,6 +8943,13 @@ Zhikun Wang and Ling Ren.
 In [PIR/Preprocessing/Relocation.lean](../CslibFrontier/Crypto/Protocols/PIR/Preprocessing/Relocation.lean), Experiment 3.1's initial output is `(locate s₀ 0, …, locate s₀ (m - 1))` (correcting the p. 13 pseudocode typo "Output (DS.Access(0), DS.Access(1), . . . , DS.Access(m − 1))." to match Experiment 3.2, "Output the position of each element in [m] in A.", and the proof of Lemma 3.16 on p. 16), Experiment 3.2's output is read from the queried cell before the update (correcting the p. 13 pseudocode "Update A[c′] ← A[ci] and A[ci] ← ∅." followed by "If A[c′] ≠ ⊥, output c′.", which outputs `c′` when an empty queried cell selects itself, to match the proof of Lemma 3.16 on p. 16, "For the t-th position ct , no element resides in position ct , then the output of both Experiments 3.1 and 3.2 will be ⊥."), the relocation sequence `c : Fin Q → Fin m'` is fixed and injective with `Q ≤ m' - m` as required in Section 3.1 (p. 12), and the history is 0-indexed as in Definition 3.6 (`C[t] → P(m + t)`).
 The permutation is ideal (uniformly random), security is perfect (exact equality of output laws), and adaptively chosen positions are not modelled.
 The expected/amortized running-time bounds of Theorem 3.3 and Appendix A, the small-domain PRP instantiation (Section 2.2), the PIR scheme (Section 4, Theorem 4.1 and Construction 4.2), and the `ST = Ω(nw)` lower-bound sketches (Appendix B, Theorems B.1–B.2) are not formalized.
+
+<a id="watrous2008"></a>
+## watrous2008
+
+John Watrous.
+*Quantum Computational Complexity*. arXiv:0804.3401v1, April 2008 (survey for the *Encyclopedia of Complexity and Systems Science*, Springer, 2009; bibliography key `Watrous2008`). https://arxiv.org/pdf/0804.3401 . Checked directly on 2026-12-07 UTC against the arXiv:0804.3401v1 PDF (44 pages, SHA-256 `a60cd89068df12aa8a823c238a43d9621ec51a26ce8524281fb702cb841051fe`): §VI.1 (pp. 25–26, definition of `QIP(m, a, b)` and quantum interactive proof systems) and §VI.2 Theorem 12 (pp. 26–27, `QIP(m, a, b) ⊆ QIP(3, 1, 2 ^ (-r))` via perfect completeness, parallelization to 3 messages, and parallel repetition).
+Cited in [QIP/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Basic.lean), [QIP/Purification.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Purification.lean), [QIP/Parallelization.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Parallelization.lean), and [QIP/Amplification.lean](../CslibFrontier/Computability/Complexity/Classes/QIP/Amplification.lean) alongside [KitaevWatrous2000](#kitaevwatrous2000).
 
 <a id="watrous2018"></a>
 ## watrous2018
