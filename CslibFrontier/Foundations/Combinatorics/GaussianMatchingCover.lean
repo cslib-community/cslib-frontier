@@ -440,7 +440,8 @@ private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
     simp only [WithLp.ofLp_sub, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.sub_apply, Pi.add_apply,
       Pi.smul_apply, smul_eq_mul]
     linear_combination -p.1 i * Real.cos_sq_add_sin_sq θ
-  rw [hrot_eq, integral_comp_mp (measurePreserving_rotProd_stdGaussian ι θ)
+  rw [hrot_eq, integral_comp_mp (g := fun q => f (Real.cos θ • q.1 - Real.sin θ • q.2) *
+      ⟪grad q.1, q.2⟫) (measurePreserving_rotProd_stdGaussian ι θ)
     ((hf_cont.comp hsub_c).mul ((hgrad_cont.comp continuous_fst).inner
       continuous_snd)).aestronglyMeasurable]
   have hterm_int : ∀ i : ι, Integrable
@@ -458,8 +459,8 @@ private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
           L * |f 0| * ‖q.2‖ + L ^ 2 * (‖q.1‖ ^ 2 + 2 * ‖q.2‖ ^ 2)
         have hns : ‖Real.cos θ • q.1 - Real.sin θ • q.2‖ ≤ ‖q.1‖ + ‖q.2‖ := by
           rw [sub_eq_add_neg, ← neg_smul]
-          exact norm_linComb_le (Real.abs_cos_le_one θ) (by rw [abs_neg]; exact Real.abs_sin_le_one θ)
-            q.1 q.2
+          exact norm_linComb_le (Real.abs_cos_le_one θ)
+            (abs_neg (Real.sin θ) ▸ Real.abs_sin_le_one θ) q.1 q.2
         have hfb : |f (Real.cos θ • q.1 - Real.sin θ • q.2)| ≤ |f 0| + L * (‖q.1‖ + ‖q.2‖) :=
           (hlin _).trans (by nlinarith only [hns, hL])
         have h2 := mul_le_mul ((abs_apply_le_norm (grad q.1) i).trans (hbd q.1))
@@ -773,14 +774,16 @@ private theorem variance_le_of_uniform_approx {ι : Type*} [Fintype ι]
         sub_self]
     have hlin_m : Integrable (fun z => (2 * (m - mβ)) * (F z - m))
         (stdGaussian (EuclideanSpace ℝ ι)) := (hF_int.sub (integrable_const m)).const_mul _
-    rw [hexp, integral_add ((hF_sub2 m).add hlin_m) (integrable_const ((m - mβ) ^ 2)),
+    rw [hexp, integral_add (f := fun z => (F z - m) ^ 2 + (2 * (m - mβ)) * (F z - m))
+        ((hF_sub2 m).add hlin_m) (integrable_const ((m - mβ) ^ 2)),
       integral_add (hF_sub2 m) hlin_m, integral_const_mul, h0, mul_zero,
       add_zero, integral_const, probReal_univ, one_smul]
     nlinarith only [sq_nonneg (m - mβ)]
   have habs : ∫ z, |f z - mβ| ∂stdGaussian (EuclideanSpace ℝ ι) ≤ L := by
     have hj := (convexOn_pow 2).map_integral_le (μ := stdGaussian (EuclideanSpace ℝ ι))
       (continuous_pow 2).continuousOn isClosed_Ici
-      (ae_of_all _ fun z => abs_nonneg (f z - mβ)) hf_sub.norm (by simpa only [sq_abs] using hf_sub2)
+      (ae_of_all _ fun z => abs_nonneg (f z - mβ)) hf_sub.norm
+      (by simpa only [Function.comp_def, sq_abs] using hf_sub2)
     have hsq : (∫ z, |f z - mβ| ∂stdGaussian (EuclideanSpace ℝ ι)) ^ 2 ≤
         ∫ z, (f z - mβ) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := by
       simpa only [Function.comp_def, sq_abs] using hj
@@ -793,14 +796,16 @@ private theorem variance_le_of_uniform_approx {ι : Type*} [Fintype ι]
       ≤ ∫ z, (F z - mβ) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := hmin
     _ ≤ ∫ z, ((f z - mβ) ^ 2 + (2 * e) * |f z - mβ| + e ^ 2)
           ∂stdGaussian (EuclideanSpace ℝ ι) :=
-        integral_mono (hF_sub2 mβ) ((hf_sub2.add hmul_abs).add (integrable_const (e ^ 2))) fun z => by
+        integral_mono (hF_sub2 mβ)
+          ((hf_sub2.add hmul_abs).add (integrable_const (e ^ 2))) fun z => by
           obtain ⟨h0, h1⟩ := hbr z
           have hd : F z - mβ = (f z - mβ) - (f z - F z) := by ring
           rw [hd]
           nlinarith only [h0, h1, neg_abs_le (f z - mβ), le_abs_self (f z - mβ)]
     _ = (∫ z, (f z - mβ) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι)) +
           (2 * e) * (∫ z, |f z - mβ| ∂stdGaussian (EuclideanSpace ℝ ι)) + e ^ 2 := by
-        rw [integral_add (hf_sub2.add hmul_abs) (integrable_const (e ^ 2)),
+        rw [integral_add (f := fun z => (f z - mβ) ^ 2 + (2 * e) * |f z - mβ|)
+            (hf_sub2.add hmul_abs) (integrable_const (e ^ 2)),
           integral_add hf_sub2 hmul_abs, integral_const_mul, integral_const,
           probReal_univ, one_smul]
     _ ≤ (L + e) ^ 2 := by nlinarith only [hvar_f, habs, he]
@@ -1036,7 +1041,7 @@ private theorem sum_ind_abs_sub_le {V ι : Type*} [Fintype V] [Fintype ι]
   have hnn : 0 ≤ mass * ((Fintype.card V : ℝ) * varB) := le_trans (sq_nonneg S) hS2
   exact le_of_sq_le_sq (by rwa [Real.sq_sqrt hnn]) (Real.sqrt_nonneg _)
 
-private theorem matchingCover_meas_and_sum {V ι : Type*} [Fintype V] [Fintype ι]
+private theorem matchingCover_meas_and_sum {V ι : Type*} [Fintype V] [DecidableEq V] [Fintype ι]
     (M : EuclideanSpace ℝ ι → Finset (V × V))
     (hdisj : ∀ z, IsVertexDisjointMatching (M z))
     (hmeas : ∀ p : V × V, MeasurableSet {z | p ∈ M z}) :
@@ -1205,8 +1210,7 @@ private theorem matchingCover_G_step_ge {V ι : Type*} [Fintype V] [Fintype ι]
   have hc_eq : ∫ z, ((M z).card : ℝ) ∂stdGaussian (EuclideanSpace ℝ ι) = η' * n :=
     (div_mul_cancel₀ _ hn_pos.ne').symm
   have hind_sum : ∑ v : V, ∫ z, Set.indicator {z | v ∈ matchedVertices (M z)} (fun _ => (1 : ℝ)) z
-      ∂stdGaussian (EuclideanSpace ℝ ι) = 2 * η' * n := by
-    rw [hind_sum0, hc_eq, mul_assoc]
+      ∂stdGaussian (EuclideanSpace ℝ ι) = 2 * η' * n := by rw [hind_sum0, hc_eq, mul_assoc]
   let ind : V → EuclideanSpace ℝ ι → ℝ :=
     fun v => Set.indicator {z | v ∈ matchedVertices (M z)} fun _ => (1 : ℝ)
   let errP : V → EuclideanSpace ℝ ι → ℝ := fun v z => ind v z * |f v r z - g v r|
@@ -1214,35 +1218,33 @@ private theorem matchingCover_G_step_ge {V ι : Type*} [Fintype V] [Fintype ι]
   have herr_mk : ∀ (v : V) (h : EuclideanSpace ℝ ι → ℝ),
       Continuous h → Integrable h (stdGaussian (EuclideanSpace ℝ ι)) →
       Integrable (fun z => ind v z * |h z - g v r|) (stdGaussian (EuclideanSpace ℝ ι)) :=
-    fun v h hc hi => (hi.sub (integrable_const (g v r))).abs.mono'
-      ((measurable_const.indicator (hv_meas v)).mul (hc.sub continuous_const).abs.measurable)
-        .aestronglyMeasurable (ae_of_all _ fun z => by
-        rw [Real.norm_eq_abs, abs_mul, abs_abs]
-        by_cases hm : z ∈ {w | v ∈ matchedVertices (M w)}
-        · simp only [ind, Set.indicator_of_mem hm, abs_one, one_mul, le_rfl]
-        · simp only [ind, Set.indicator_of_notMem hm, abs_zero, zero_mul, abs_nonneg])
+    fun v h hc hi => by
+      have hm := (measurable_const.indicator (hv_meas v)).mul
+        (hc.sub continuous_const).abs.measurable
+      exact (hi.sub (integrable_const (g v r))).abs.mono' hm.aestronglyMeasurable
+        (ae_of_all _ fun z => by
+          rw [Real.norm_eq_abs, abs_mul, abs_abs]
+          by_cases hm : z ∈ {w | v ∈ matchedVertices (M w)}
+          · simp only [ind, Set.indicator_of_mem hm, abs_one, one_mul, le_rfl]
+          · simp only [ind, Set.indicator_of_notMem hm, abs_zero, zero_mul, abs_nonneg])
   have herr_int : ∀ v : V,
       Integrable (errP v) (stdGaussian (EuclideanSpace ℝ ι)) ∧
       Integrable (errN v) (stdGaussian (EuclideanSpace ℝ ι)) := fun v =>
     ⟨herr_mk v (f v r) (hf_c v r) (hf_int v r),
       herr_mk v (fun z => f v r (-z)) ((hf_c v r).comp continuous_neg) (hf_nint v r)⟩
-  have hRHS_int : Integrable (fun z =>
-      ∑ v : V, ((f v (r + 1) z - f v r z) + (f v (r + 1) (-z) - f v r (-z))))
-      (stdGaussian (EuclideanSpace ℝ ι)) :=
-    integrable_finsetSum univ fun v _ =>
-      ((hf_int v (r + 1)).sub (hf_int v r)).add ((hf_nint v (r + 1)).sub (hf_nint v r))
-  have hLHS2 : Integrable (fun z => ∑ v : V, (errP v z + errN v z))
-      (stdGaussian (EuclideanSpace ℝ ι)) :=
-    integrable_finsetSum univ fun v _ => (herr_int v).1.add (herr_int v).2
-  have hint := integral_mono ((hcard_int.const_mul (2 * σ)).sub hLHS2) hRHS_int
+  have herr_sum : ∀ v : V, Integrable (fun z => errP v z + errN v z)
+      (stdGaussian (EuclideanSpace ℝ ι)) := fun v => (herr_int v).1.add (herr_int v).2
+  have hrhs_v : ∀ v : V, Integrable (fun z => (f v (r + 1) z - f v r z) +
+      (f v (r + 1) (-z) - f v r (-z))) (stdGaussian (EuclideanSpace ℝ ι)) := fun v =>
+    ((hf_int v (r + 1)).sub (hf_int v r)).add ((hf_nint v (r + 1)).sub (hf_nint v r))
+  have hLHS2 := integrable_finsetSum univ fun v _ => herr_sum v
+  have hint := integral_mono (show Integrable (fun z => 2 * σ * ((M z).card : ℝ) -
+      ∑ v : V, (errP v z + errN v z)) (stdGaussian (EuclideanSpace ℝ ι)) from
+      (hcard_int.const_mul (2 * σ)).sub hLHS2) (integrable_finsetSum univ fun v _ => hrhs_v v)
     fun z => matchingCover_ball_step_pointwise y htri hΔ M hdisj hproj hdist r (fun v => g v r) z
   rw [integral_sub (hcard_int.const_mul (2 * σ)) hLHS2, integral_const_mul,
-    integral_finsetSum univ (f := fun v z => errP v z + errN v z)
-      fun v _ => (herr_int v).1.add (herr_int v).2,
-    integral_finsetSum univ
-      (f := fun v z => (f v (r + 1) z - f v r z) + (f v (r + 1) (-z) - f v r (-z)))
-      fun v _ => ((hf_int v (r + 1)).sub (hf_int v r)).add
-        ((hf_nint v (r + 1)).sub (hf_nint v r))] at hint
+    integral_finsetSum univ fun v _ => herr_sum v,
+    integral_finsetSum univ fun v _ => hrhs_v v] at hint
   have hvar_bd : ∀ v : V, ∫ z, (f v r z - g v r) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) ≤
       (r : ℝ) * Δ := fun v => by
     simpa only [Real.sq_sqrt (mul_nonneg (Nat.cast_nonneg r) hΔ.le)] using
@@ -1260,20 +1262,25 @@ private theorem matchingCover_G_step_ge {V ι : Type*} [Fintype V] [Fintype ι]
   have hErr : ∑ v : V, ∫ z, (errP v z + errN v z) ∂stdGaussian (EuclideanSpace ℝ ι) ≤
       2 * (n * Real.sqrt (2 * η' * (r : ℝ) * Δ)) := by
     rw [sum_congr rfl fun v _ => integral_add (herr_int v).1 (herr_int v).2, sum_add_distrib]
+    dsimp only [errP, errN]
     linarith only [hcs (MeasurePreserving.id _), hcs hneg_mp]
   have hRHS_eq : ∑ v : V, ∫ z,
       ((f v (r + 1) z - f v r z) + (f v (r + 1) (-z) - f v r (-z)))
       ∂stdGaussian (EuclideanSpace ℝ ι) = 2 * n * (G (r + 1) - G r) := by
     have hv : ∀ v : V, ∫ z, ((f v (r + 1) z - f v r z) + (f v (r + 1) (-z) - f v r (-z)))
         ∂stdGaussian (EuclideanSpace ℝ ι) = 2 * (g v (r + 1) - g v r) := fun v => by
-      rw [integral_add ((hf_int v (r + 1)).sub (hf_int v r)) ((hf_nint v (r + 1)).sub (hf_nint v r)),
+      rw [integral_add (f := fun z => f v (r + 1) z - f v r z)
+          (g := fun z => f v (r + 1) (-z) - f v r (-z))
+          ((hf_int v (r + 1)).sub (hf_int v r)) ((hf_nint v (r + 1)).sub (hf_nint v r)),
         integral_sub (hf_int v (r + 1)) (hf_int v r),
         integral_sub (hf_nint v (r + 1)) (hf_nint v r),
         integral_comp_mp hneg_mp (hf_c v (r + 1)).aestronglyMeasurable,
         integral_comp_mp hneg_mp (hf_c v r).aestronglyMeasurable]
       ring
-    simp only [hv, ← mul_sum, sum_sub_distrib, G, g]
-    field_simp [hn_pos.ne']
+    simp only [hv, ← mul_sum, sum_sub_distrib, G, g, f]
+    have hn_ne : (Fintype.card V : ℝ) ≠ 0 := hn_pos.ne'
+    change _ = 2 * (Fintype.card V : ℝ) * _
+    field_simp [hn_ne]
   rw [hRHS_eq, hc_eq] at hint
   nlinarith only [hint, hErr, hn_pos]
 
@@ -1318,8 +1325,9 @@ theorem gaussian_matching_cover_sq_dist_ge {V ι : Type*} [Fintype V] [Fintype �
       nlinarith only [hsq, Real.mul_self_sqrt zero_le_two, hη0, Real.sqrt_pos.2 zero_lt_two]
     calc η * Real.sqrt η * σ ^ 2 / (8 * Real.sqrt (2 * Real.log n))
         ≤ η * Real.sqrt η * σ ^ 2 / (8 * Real.sqrt 2) :=
-          div_le_div_of_nonneg_left (by positivity) (by positivity)
-            (by linarith only [Real.sqrt_le_sqrt (show (2 : ℝ) ≤ 2 * Real.log n by linarith only [hlog_gt1])])
+          div_le_div_of_nonneg_left (by positivity) (by positivity) (by
+            have hlog2 : (2 : ℝ) ≤ 2 * Real.log n := by linarith only [hlog_gt1]
+            linarith only [Real.sqrt_le_sqrt hlog2])
       _ = (η * Real.sqrt η / (8 * Real.sqrt 2)) * σ ^ 2 := by ring
       _ ≤ (η / 16) * σ ^ 2 := mul_le_mul_of_nonneg_right h1 (sq_nonneg σ)
       _ ≤ Δ := by linarith only [htriv]
@@ -1349,8 +1357,8 @@ theorem gaussian_matching_cover_sq_dist_ge {V ι : Type*} [Fintype V] [Fintype �
     have hT_le : (T : ℝ) ≤ η * σ ^ 2 / (8 * Δ) :=
       Nat.floor_le (div_nonneg (mul_nonneg hη0.le (sq_nonneg σ)) h8Δ.le)
     have hT_ge : η * σ ^ 2 / (16 * Δ) ≤ (T : ℝ) := by
-      have hfrac2 : (2 : ℝ) ≤ η * σ ^ 2 / (8 * Δ) := (le_div_iff₀ h8Δ).2 (by linarith only [htriv])
-      linarith only [Nat.sub_one_lt_floor (η * σ ^ 2 / (8 * Δ)), hfrac2,
+      have h2 : (2 : ℝ) ≤ η * σ ^ 2 / (8 * Δ) := (le_div_iff₀ h8Δ).2 (by linarith only [htriv])
+      linarith only [Nat.sub_one_lt_floor (η * σ ^ 2 / (8 * Δ)), h2,
         show η * σ ^ 2 / (16 * Δ) = (η * σ ^ 2 / (8 * Δ)) / 2 by ring]
     have hT_pos : (0 : ℝ) < (T : ℝ) := lt_of_lt_of_le (by positivity) hT_ge
     have hGT_lo : (T : ℝ) * (η * σ / 2) ≤ G T := by
@@ -1360,8 +1368,9 @@ theorem gaussian_matching_cover_sq_dist_ge {V ι : Type*} [Fintype V] [Fintype �
         have hrT : (r : ℝ) ≤ (T : ℝ) := Nat.cast_le.2 (mem_range.1 hr).le
         have hsq_le : Real.sqrt (2 * η' * (r : ℝ) * Δ) ≤ η' * σ / 2 :=
           Real.sqrt_le_iff.2 ⟨by positivity, by
-            have h1 : 2 * (r : ℝ) * Δ ≤ η * σ ^ 2 / 4 := by nlinarith only [hrT, h8, hΔ]
-            nlinarith only [h1, show η * σ ^ 2 / 4 ≤ η' * σ ^ 2 / 4 by nlinarith only [hη_le, sq_nonneg σ], hη'_pos]⟩
+            have h1 : 2 * (r : ℝ) * Δ ≤ η' * σ ^ 2 / 4 :=
+              by nlinarith only [hrT, h8, hΔ, hη_le, sq_nonneg σ]
+            nlinarith only [h1, hη'_pos]⟩
         have hstep := matchingCover_G_step_ge hn_pos y htri hΔ M hdisj hmeas hproj hdist hη'_pos r
         linarith only [hstep, hsq_le, show η * σ / 2 ≤ η' * σ / 2 by nlinarith only [hη_le, hσ]]
       rwa [sum_range_sub G T, hG0, sub_zero, sum_const, card_range, nsmul_eq_mul] at hs
@@ -1379,8 +1388,9 @@ theorem gaussian_matching_cover_sq_dist_ge {V ι : Type*} [Fintype V] [Fintype �
       (Real.le_sqrt (by positivity) (by positivity)).1 (hGT_lo.trans hGT_hi)
     have hTub : (T : ℝ) * (η * σ) ^ 2 ≤ 8 * Δ * Real.log n := by nlinarith only [hsq, hT_pos]
     have hkey : η ^ 3 * σ ^ 4 ≤ 128 * Δ ^ 2 * Real.log n := by
+      have h16 : (0 : ℝ) ≤ 16 * Δ := by positivity
       have h1 := mul_le_mul_of_nonneg_right
-        ((mul_le_mul_of_nonneg_right hT_ge (sq_nonneg _)).trans hTub) (by positivity : (0 : ℝ) ≤ 16 * Δ)
+        ((mul_le_mul_of_nonneg_right hT_ge (sq_nonneg _)).trans hTub) h16
       have h2 : (η * σ ^ 2 / (16 * Δ)) * (η * σ) ^ 2 * (16 * Δ) = η ^ 3 * σ ^ 4 := by
         field_simp [hΔ.ne']
       linarith only [h1, h2]
@@ -1593,7 +1603,6 @@ private theorem integral_expNegPartial_half_sq (n : ℕ) (t : ℝ) :
     rw [Nat.add_sub_cancel, hpow]
     push_cast
     field_simp [h2k, hfk, h2p]
-    ring
   rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hFd
     ((continuous_expNegPartial_half_sq n).intervalIntegrable 0 t)]
   have hF0 : F 0 = 0 := sum_eq_zero fun k _ => by
@@ -1756,7 +1765,10 @@ theorem stdGaussian_pair_window_ge {ι : Type*} [Fintype ι]
       (continuous_const.inner continuous_id).measurable hs
     have h2 := Measure.map_apply (μ := gaussianReal 0 1) (f := fun t : ℝ => ‖w‖ * t)
       (continuous_const.mul continuous_id).measurable hs
-    exact congrArg ENNReal.toReal (by rw [← h1, hmap, h2])
+    exact congrArg ENNReal.toReal (by
+      change (stdGaussian (EuclideanSpace ℝ ι)) ((fun z => ⟪w, z⟫) ⁻¹' _s) =
+        (gaussianReal 0 1) ((fun t => ‖w‖ * t) ⁻¹' _s)
+      rw [← h1, hmap, h2])
   have hu_ge : phiBarOne ≤ (stdGaussian (EuclideanSpace ℝ ι)).real {z | 2 * σ₀ ≤ ⟪u, z⟫} := by
     have hun : 2 * σ₀ ≤ ‖u‖ := by
       have : ‖u‖ ^ 2 = ‖p - x‖ ^ 2 / 4 := by
@@ -1791,7 +1803,8 @@ theorem stdGaussian_pair_window_ge {ι : Type*} [Fintype ι]
       refine (centralGaussProb_mono
         (div_le_div_of_nonneg_left hσ₀.le hvpos hvn)).trans (measureReal_mono fun t ht => ?_)
       simp only [Set.mem_Icc, Set.mem_ofPred_eq] at ht ⊢
-      refine ⟨(div_le_iff₀' hvpos).1 (by rwa [neg_div] at ht.1), (le_div_iff₀' hvpos).1 ht.2⟩
+      refine ⟨(div_le_iff₀' hvpos).1 (by rw [neg_div]; exact ht.1),
+        (le_div_iff₀' hvpos).1 ht.2⟩
   have hprod : (stdGaussian (EuclideanSpace ℝ ι)).real
       ({z | 2 * σ₀ ≤ ⟪u, z⟫} ∩ {z | ⟪v, z⟫ ∈ Set.Icc (-σ₀) σ₀}) =
       (stdGaussian (EuclideanSpace ℝ ι)).real {z | 2 * σ₀ ≤ ⟪u, z⟫} *
@@ -1799,7 +1812,8 @@ theorem stdGaussian_pair_window_ge {ι : Type*} [Fintype ι]
     have hm := ProbabilityTheory.IndepFun.measure_inter_preimage_eq_mul
       (indepFun_inner_stdGaussian horth)
       (s := Set.Ici (2 * σ₀)) (t := Set.Icc (-σ₀) σ₀) measurableSet_Ici measurableSet_Icc
-    simpa only [Measure.real, ENNReal.toReal_mul] using congrArg ENNReal.toReal hm
+    rw [Measure.real, Measure.real, Measure.real]
+    exact (congrArg ENNReal.toReal hm).trans (ENNReal.toReal_mul _ _)
   calc phiBarOne * centralGaussProb (σ₀ / sMax)
       ≤ _ := mul_le_mul hu_ge hv_ge measureReal_nonneg measureReal_nonneg
     _ = (stdGaussian (EuclideanSpace ℝ ι)).real

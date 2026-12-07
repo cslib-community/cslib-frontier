@@ -627,9 +627,11 @@ theorem bgkLayeredCircuit_disjoint (N : ℕ) (τ : Fin N → BGKSiteTag) :
       (fun j₁ j₂ hne => by
         refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
         · have hv := congrArg Fin.val h
+          dsimp only at hv
           exact hne (Fin.ext (by omega)))
       (fun t j h => by
         have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
+        dsimp only at hv
         omega)
   · -- Layer 3: odd `CZ` edges on tracks `0` and `1`
     exact isDisjointLayer_cz_tracks N
@@ -638,9 +640,11 @@ theorem bgkLayeredCircuit_disjoint (N : ℕ) (τ : Fin N → BGKSiteTag) :
       (fun j₁ j₂ hne => by
         refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
         · have hv := congrArg Fin.val h
+          dsimp only at hv
           exact hne (Fin.ext (by omega)))
       (fun t j h => by
         have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
+        dsimp only at hv
         omega)
   · -- Layer 4: disjoint across sites (by `w / 2 = s`) and within each site
     unfold IsDisjointLayer bgkLayer4
@@ -1398,8 +1402,8 @@ private theorem mem_bgkLayer4_valid_iff (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
         or_false] at hs
       rcases hs with rfl | (rfl | rfl)
       · exact Or.inr (Or.inl rfl)
-      · exact Or.inl (hmem_int 0 ⟨2 * s.val + 1, by omega⟩ (by omega) (by omega))
-      · exact Or.inl (hmem_int 1 ⟨2 * s.val + 1, by omega⟩ (by omega) (by omega))
+      · exact Or.inl (hmem_int 0 ⟨2 * s.val + 1, by omega⟩ (by simp) (by simp; omega))
+      · exact Or.inl (hmem_int 1 ⟨2 * s.val + 1, by omega⟩ (by simp) (by simp; omega))
     · by_cases hs2 : s = i₂
       · subst hs2
         have htag : bgkInputTag N i₁ s r c s = .bob c := by simp [bgkInputTag, hs1]
@@ -1415,8 +1419,8 @@ private theorem mem_bgkLayer4_valid_iff (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
               (by dsimp [bgkSitePos]; omega))
           · exact Or.inl (hmem_int 1 (bgkSitePos N s) (by dsimp [bgkSitePos]; omega)
               (by dsimp [bgkSitePos]; omega))
-          · exact Or.inl (hmem_int 0 ⟨2 * s.val + 1, by omega⟩ (by omega) (by omega))
-          · exact Or.inl (hmem_int 1 ⟨2 * s.val + 1, by omega⟩ (by omega) (by omega))
+          · exact Or.inl (hmem_int 0 ⟨2 * s.val + 1, by omega⟩ (by simp; omega) (by simp; omega))
+          · exact Or.inl (hmem_int 1 ⟨2 * s.val + 1, by omega⟩ (by simp; omega) (by simp; omega))
         · have htag : bgkInputTag N i₁ i₂ r c s = .off := by simp [bgkInputTag, hs1, hs2, hmid]
           simp [htag] at hs
   · rintro (⟨q, ⟨w, hw, hqw⟩, rfl⟩ | rfl | rfl)
@@ -1594,8 +1598,8 @@ private def trackEdgeFlipMask (N : ℕ) (i₁ i₂ : Fin N) (t : Fin 2) (sx sz :
       x (bgkTrackQubit N t ⟨2 * j.val + 2, by omega⟩))
   else false
 
-/-- Per-block `CZ`-edge sign ratio under `trackFlipBit` for a single 2-edge block `(2j, 2j+1, 2j+2)`.
--/
+/-- Per-block `CZ`-edge sign ratio under `trackFlipBit` for a single 2-edge block
+`(2j, 2j+1, 2j+2)`. -/
 private theorem track_edge_block_flip (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2)
     (sx sz : Bool) (z x : Fin (bgkQubits N) → Bool)
     (hext : ∀ w : Fin (2 * N - 1), ¬ (2 * i₁.val ≤ w.val ∧ w.val ≤ 2 * i₂.val) →
@@ -1667,15 +1671,15 @@ private theorem parityOn_trackEdgeFlipMask_mid (N : ℕ) {i₁ i₂ : Fin N} (hl
       x (bgkTrackQubit N t (bgkSitePos N i₂)))) := by
   classical
   let sM : Finset (Fin (N - 1)) := Finset.univ.filter fun j => i₁.val ≤ j.val ∧ j.val < i₂.val
-  let edgeF := trackEdgeFlipMask N i₁ i₂ t sx sz z x
-  cases hsz : sz
+  cases sz
   · simp only [Bool.false_and]
-    exact parityOn_eq_false_of_forall sM edgeF fun j hj => by
+    exact parityOn_eq_false_of_forall sM (trackEdgeFlipMask N i₁ i₂ t sx false z x) fun j hj => by
       have h := (mem_filter.1 hj).2
       have h1 : j.val + 1 ≠ i₁.val := by omega
       have h2 : j.val ≠ i₂.val := by omega
-      simp [edgeF, trackEdgeFlipMask, h1, h2, hsz]
+      simp [trackEdgeFlipMask, h1, h2]
   · simp only [Bool.true_and]
+    let edgeF := trackEdgeFlipMask N i₁ i₂ t sx true z x
     let g (w : ℕ) : Bool :=
       if hw : w < 2 * N - 1 then x (bgkTrackQubit N t ⟨w, hw⟩) else false
     have hcard_eq : (sM.filter fun j => edgeF j = true).card =
@@ -1686,7 +1690,7 @@ private theorem parityOn_trackEdgeFlipMask_mid (N : ℕ) {i₁ i₂ : Fin N} (hl
           have h2 := (mem_filter.1 hj).2
           have hne1 : j.val + 1 ≠ i₁.val := by omega
           have hne2 : j.val ≠ i₂.val := by omega
-          simp only [edgeF, trackEdgeFlipMask, hne1, hne2, h1, hsz, ↓reduceIte, Bool.true_and] at h2
+          simp only [edgeF, trackEdgeFlipMask, hne1, hne2, h1, ↓reduceIte, Bool.true_and] at h2
           refine mem_filter.2 ⟨mem_Ico.2 h1, ?_⟩
           have hw0 : 2 * j.val < 2 * N - 1 := by omega
           have hw2 : 2 * j.val + 2 < 2 * N - 1 := by omega
@@ -1701,10 +1705,11 @@ private theorem parityOn_trackEdgeFlipMask_mid (N : ℕ) {i₁ i₂ : Fin N} (hl
           have hne2 : j ≠ i₂.val := by omega
           have hw0 : 2 * j < 2 * N - 1 := by omega
           have hw2 : 2 * j + 2 < 2 * N - 1 := by omega
-          simp only [edgeF, trackEdgeFlipMask, hne1, hne2, h1, hsz, ↓reduceIte, Bool.true_and]
+          simp only [edgeF, trackEdgeFlipMask, hne1, hne2, h1, ↓reduceIte, Bool.true_and]
           simpa [g, hw0, hw2] using h2)
     have htel := parityOn_telescope_even g (show i₁.val ≤ i₂.val by omega)
     unfold Cslib.parityOn at htel ⊢
+    change decide ((sM.filter fun j => edgeF j = true).card % 2 = 1) = _
     rw [hcard_eq]
     have hw1 : 2 * i₁.val < 2 * N - 1 := by omega
     have hw2 : 2 * i₂.val < 2 * N - 1 := by omega
@@ -1770,7 +1775,9 @@ private theorem parityOn_trackEdgeFlipMask (N : ℕ) {i₁ i₂ : Fin N} (hlt : 
       else false := by
     rw [parityOn_eq_dite_of_singleton_or_empty (i₂.val + 1 < N) sB edgeF
       (fun hltN => ⟨i₂.val, by omega⟩)
-      (fun _ => by ext j; simp only [sB, mem_filter, mem_univ, true_and, mem_singleton, Fin.ext_iff])
+      (fun _ => by
+        ext j
+        simp only [sB, mem_filter, mem_univ, true_and, mem_singleton, Fin.ext_iff])
       (fun hltN => Finset.eq_empty_iff_forall_notMem.2 fun j hj => by
         have := (mem_filter.1 hj).2
         have := j.isLt
@@ -2102,6 +2109,7 @@ private theorem bgk_agree_off_internal_iff (N : ℕ) {i₁ i₂ : Fin N} (hlt : 
         Function.update_of_ne hne.2.2.1, Function.update_of_ne hne.2.2.2]
       exact hvX t w hw
 
+open scoped Classical in
 /-- Explicit computational-basis amplitude expansion of `bgkCircuit N (bgkInputTag N i₁ i₂ r c)`
 as a single sum over strings `x` agreeing with `z` outside `[2 * i₁, 2 * i₂]`. -/
 private theorem bgkCircuit_run_eq_sum_valid (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂)
@@ -2299,16 +2307,17 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
   have hsplit : ∀ a b c d : Bool,
       (signVal (a ^^ (b && (c ^^ d))) : ℂ) =
       (signVal a : ℂ) * (signVal (b && c) : ℂ) * (signVal (b && d) : ℂ) := fun a b c d => by
-    rw [← ofReal_signVal_xor, ← ofReal_signVal_xor]
-    have hxor_and : (a ^^ (b && (c ^^ d))) = (a ^^ (b && c) ^^ (b && d)) := by
-      cases a <;> cases b <;> cases c <;> cases d <;> rfl
-    rw [hxor_and]
-  set f0 : ℂ := signVal ((m.1 && bgkFrameX N i₁ i₂ 0 z) ^^ (m.2.1 && bgkFrameZ N i₁ i₂ 0 z))
-  set f1 : ℂ := signVal ((m.2.2.1 && bgkFrameX N i₁ i₂ 1 z) ^^ (m.2.2.2 && bgkFrameZ N i₁ i₂ 1 z))
+    rw [← ofReal_signVal_xor, ← ofReal_signVal_xor,
+      show (a ^^ (b && (c ^^ d))) = (a ^^ (b && c) ^^ (b && d)) by
+        cases a <;> cases b <;> cases c <;> cases d <;> rfl]
+  set f0 : ℂ :=
+    (signVal ((m.1 && bgkFrameX N i₁ i₂ 0 z) ^^ (m.2.1 && bgkFrameZ N i₁ i₂ 0 z)) : ℂ)
+  set f1 : ℂ :=
+    (signVal ((m.2.2.1 && bgkFrameX N i₁ i₂ 1 z) ^^ (m.2.2.2 && bgkFrameZ N i₁ i₂ 1 z)) : ℂ)
   set yPh : ℂ := if m.1 && m.2.1 && m.2.2.1 && m.2.2.2 then (-1 : ℂ) else 1
-  set sA : ℂ := signVal (Cslib.PCP.TwoProverGame.entry₃ (z u₀, z u₁, z u₀ ^^ z u₁) c)
-  set sB : ℂ := signVal (Cslib.PCP.TwoProverGame.entry₃
-      (z v₀, z v₁, (z v₀ ^^ z v₁) ^^ decide (c = 2)) r)
+  set sA : ℂ := (signVal (Cslib.PCP.TwoProverGame.entry₃ (z u₀, z u₁, z u₀ ^^ z u₁) c) : ℂ)
+  set sB : ℂ := (signVal (Cslib.PCP.TwoProverGame.entry₃
+      (z v₀, z v₁, (z v₀ ^^ z v₁) ^^ decide (c = 2)) r) : ℂ)
   rw [show bgkTrackQubit N 0 (bgkSitePos N i₁) = u₀ from rfl,
     show bgkTrackQubit N 0 (bgkSitePos N i₂) = v₀ from rfl,
     show bgkTrackQubit N 1 (bgkSitePos N i₁) = u₁ from rfl,
@@ -2317,9 +2326,7 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
   have hA := rowGate_involution r c (z u₀) (z u₁) (x u₀) (x u₁)
   have hB := colGate_involution r c (z v₀) (z v₁) (x v₀) (x v₁)
   simp only [ofReal_signVal_xor] at hA hB
-  have hySq : yPh * yPh = 1 := by
-    dsimp only [yPh]
-    split_ifs <;> norm_num
+  have hySq : yPh * yPh = 1 := by dsimp only [yPh]; split_ifs <;> norm_num
   have hsign_neg : f0 * f1 * sA * sB = -1 := by
     have hne_s :
         (Cslib.PCP.TwoProverGame.entry₃ (z u₀, z u₁, z u₀ ^^ z u₁) c ^^
@@ -2334,32 +2341,31 @@ private theorem bgk_term_involution_neg (N : ℕ) {i₁ i₂ : Fin N} (hlt : i�
     change (signVal _ : ℂ) = -1
     rw [hxor_ne _ _ _ hne_s]
     simp
-  set tail : ℂ :=
-    (∏ j : Fin (N - 1),
-      (signVal (x (bgkTrackQubit N 0 ⟨2 * j.val, by omega⟩) &&
-        x (bgkTrackQubit N 0 ⟨2 * j.val + 1, by omega⟩)) : ℂ) *
-      (signVal (x (bgkTrackQubit N 0 ⟨2 * j.val + 1, by omega⟩) &&
-        x (bgkTrackQubit N 0 ⟨2 * j.val + 2, by omega⟩)) : ℂ)) *
-    (∏ w ∈ Finset.univ.filter (fun w : Fin (2 * N - 1) =>
-        2 * i₁.val < w.val ∧ w.val < 2 * i₂.val),
-      (signVal (z (bgkTrackQubit N 0 w) && x (bgkTrackQubit N 0 w)) : ℂ)) *
-    (∏ j : Fin (N - 1),
-      (signVal (x (bgkTrackQubit N 1 ⟨2 * j.val, by omega⟩) &&
-        x (bgkTrackQubit N 1 ⟨2 * j.val + 1, by omega⟩)) : ℂ) *
-      (signVal (x (bgkTrackQubit N 1 ⟨2 * j.val + 1, by omega⟩) &&
-        x (bgkTrackQubit N 1 ⟨2 * j.val + 2, by omega⟩)) : ℂ)) *
-    (∏ w ∈ Finset.univ.filter (fun w : Fin (2 * N - 1) =>
-        2 * i₁.val < w.val ∧ w.val < 2 * i₂.val),
-      (signVal (z (bgkTrackQubit N 1 w) && x (bgkTrackQubit N 1 w)) : ℂ))
+  set e0 : ℂ := ∏ j : Fin (N - 1),
+    (signVal (x (bgkTrackQubit N 0 ⟨2 * j.val, by omega⟩) &&
+      x (bgkTrackQubit N 0 ⟨2 * j.val + 1, by omega⟩)) : ℂ) *
+    (signVal (x (bgkTrackQubit N 0 ⟨2 * j.val + 1, by omega⟩) &&
+      x (bgkTrackQubit N 0 ⟨2 * j.val + 2, by omega⟩)) : ℂ)
+  set e1 : ℂ := ∏ j : Fin (N - 1),
+    (signVal (x (bgkTrackQubit N 1 ⟨2 * j.val, by omega⟩) &&
+      x (bgkTrackQubit N 1 ⟨2 * j.val + 1, by omega⟩)) : ℂ) *
+    (signVal (x (bgkTrackQubit N 1 ⟨2 * j.val + 1, by omega⟩) &&
+      x (bgkTrackQubit N 1 ⟨2 * j.val + 2, by omega⟩)) : ℂ)
+  set h0 : ℂ := ∏ w ∈ Finset.univ.filter (fun w : Fin (2 * N - 1) =>
+      2 * i₁.val < w.val ∧ w.val < 2 * i₂.val),
+    (signVal (z (bgkTrackQubit N 0 w) && x (bgkTrackQubit N 0 w)) : ℂ)
+  set h1 : ℂ := ∏ w ∈ Finset.univ.filter (fun w : Fin (2 * N - 1) =>
+      2 * i₁.val < w.val ∧ w.val < 2 * i₂.val),
+    (signVal (z (bgkTrackQubit N 1 w) && x (bgkTrackQubit N 1 w)) : ℂ)
   set R0 : ℂ := (rowGate r : Matrix _ _ ℂ) ![z u₀, z u₁] ![x u₀, x u₁]
   set C0 : ℂ := (colGate c : Matrix _ _ ℂ) ![z v₀, z v₁] ![x v₀, x v₁]
   set C1 : ℂ := (colGate c : Matrix _ _ ℂ) ![z v₀, z v₁] ![x v₀ ^^ m.1, x v₁ ^^ m.2.2.1]
-  change _ = -(R0 * C0 * tail)
   linear_combination
-    (f0 * f1 * (signVal (m.2.1 && x v₀) : ℂ) * (signVal (m.2.2.2 && x v₁) : ℂ) * C1 * tail) * hA +
-    (f0 * f1 * yPh * sA * R0 * tail) * hB +
-    (f0 * f1 * sA * sB * R0 * C0 * tail) * hySq +
-    (R0 * C0 * tail) * hsign_neg
+    (f0 * f1 * (signVal (m.2.1 && x v₀) : ℂ) * (signVal (m.2.2.2 && x v₁) : ℂ) *
+      C1 * e0 * h0 * e1 * h1) * hA +
+    (f0 * f1 * yPh * sA * R0 * e0 * h0 * e1 * h1) * hB +
+    (f0 * f1 * sA * sB * R0 * C0 * e0 * h0 * e1 * h1) * hySq +
+    (R0 * C0 * e0 * h0 * e1 * h1) * hsign_neg
 
 /-- Every rejected outcome `z` (`bgkAccepts N i₁ i₂ r c z = false`) has exact amplitude `0`
 under `bgkCircuit N (bgkInputTag N i₁ i₂ r c)`. -/
@@ -2388,7 +2394,8 @@ private theorem bgkCircuit_run_eq_zero_of_not_accepts (N : ℕ) {i₁ i₂ : Fin
       invFun := fun x q => x q ^^ mask q
       left_inv := fun x => by ext q; simp
       right_inv := fun x => by ext q; simp }
-  have hvalid_iff : ∀ x, bgkAgreeOutside N i₁ i₂ z (φ x) ↔ bgkAgreeOutside N i₁ i₂ z x := fun x => by
+  have hvalid_iff : ∀ x,
+      bgkAgreeOutside N i₁ i₂ z (φ x) ↔ bgkAgreeOutside N i₁ i₂ z x := fun x => by
     refine forall₂_congr fun t w => forall_congr' fun hw => ?_
     have hm0 : mask (bgkTrackQubit N t w) = false := by
       fin_cases t
@@ -2531,7 +2538,8 @@ private theorem bgkSympInner_pauliFrame_xor (N : ℕ) (i₁ i₂ : Fin N) (r c :
     unfold bgkFrameZ
     rw [← Cslib.parityOn_add]
     exact Cslib.parityOn_congr fun w _ => (hsplit _).trans (Bool.add_eq_xor _ _).symm
-  simp only [bgkSympInner, bgkPauliFrame, hX, hZ, Bool.and_xor_distrib_left, ← Bool.add_eq_xor]
+  simp only [bgkSympInner, bgkPauliFrame, hX, hZ, Bool.and_xor_distrib_left]
+  simp only [← Bool.add_eq_xor]
   ring
 
 /-- Good-pair reduction to `Cslib.PCP.TwoProverGame.exists_not_accepts_magicSquare` (`≤ 8 / 9`):
@@ -2656,6 +2664,7 @@ private def bgkIsBadPair (N : ℕ) (cone : Fin (bgkQubits N) → Finset (Fin N))
   p.1 ∈ cone (bgkTrackQubit N 0 (bgkSitePos N p.2)) ∨
   p.1 ∈ cone (bgkTrackQubit N 1 (bgkSitePos N p.2))
 
+open scoped Classical in
 /-- Light-cone bad-pair counting bound: any light-cone family of size at most `L` couples at most
 `2 * N * L ^ 2` ordered endpoint pairs `(i₁ < i₂)`. -/
 private theorem card_bgkBadPairs_le {N L : ℕ}
@@ -2711,6 +2720,7 @@ private theorem card_bgkBadPairs_le {N L : ℕ}
     linarith [h2]
   have hu : badPairs.card ≤ bad1.card + bad2.card := by finset_card
   have htot : 2 * badPairs.card ≤ 4 * N * (L * (L - 1)) + 4 * N * L := by omega
+  change badPairs.card ≤ _
   cases L with
   | zero =>
     simp only [Nat.zero_sub, mul_zero, add_zero] at htot ⊢
@@ -3811,14 +3821,18 @@ private theorem bgkLayer4_matrix_eq_split (N : ℕ) (τ : Fin N → BGKSiteTag) 
               Circuit.matrix (bgkSiteOdd N τ 0 s) * Circuit.matrix (bgkSiteEven N τ s) := by
             simp [mul_assoc]
         _ = Circuit.matrix (L.flatMap (bgkSiteOdd N τ 1)) *
-              (Circuit.matrix (L.flatMap (bgkSiteOdd N τ 0)) * Circuit.matrix (bgkSiteOdd N τ 1 s)) *
-              (Circuit.matrix (L.flatMap (bgkSiteEven N τ)) * Circuit.matrix (bgkSiteOdd N τ 0 s)) *
+              (Circuit.matrix (L.flatMap (bgkSiteOdd N τ 0)) *
+                Circuit.matrix (bgkSiteOdd N τ 1 s)) *
+              (Circuit.matrix (L.flatMap (bgkSiteEven N τ)) *
+                Circuit.matrix (bgkSiteOdd N τ 0 s)) *
               Circuit.matrix (bgkSiteEven N τ s) := by
             rw [hc1]
             simp [mul_assoc]
         _ = Circuit.matrix (L.flatMap (bgkSiteOdd N τ 1)) * Circuit.matrix (bgkSiteOdd N τ 1 s) *
-              (Circuit.matrix (L.flatMap (bgkSiteOdd N τ 0)) * Circuit.matrix (bgkSiteOdd N τ 0 s)) *
-              (Circuit.matrix (L.flatMap (bgkSiteEven N τ)) * Circuit.matrix (bgkSiteEven N τ s)) := by
+              (Circuit.matrix (L.flatMap (bgkSiteOdd N τ 0)) *
+                Circuit.matrix (bgkSiteOdd N τ 0 s)) *
+              (Circuit.matrix (L.flatMap (bgkSiteEven N τ)) *
+                Circuit.matrix (bgkSiteEven N τ s)) := by
             rw [hc01, hc0]
             simp [mul_assoc]
   have hodd_eq : ∀ t : Fin 2, (List.finRange N).flatMap (bgkSiteOdd N τ t) = oddC t := fun t => by

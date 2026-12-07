@@ -36,9 +36,9 @@ seed-majority simulation, and a source-first read-once branching-program lower b
 2. **Extractor composition and weak-source seed-majority simulation**: composing `curveMergerDist`
    (with the curve seed `t : F` marginalized out) with strong extractors
    (`dist_curveMergerExtractor_le`) or two-universal hashing (`dist_curveMergerTwoUniversal_le`,
-   [HILL1999], [Vadhan2012]) bounds `(s, output)` statistical distance to uniform on `Seed × Output`;
-   for any bounded-error predicate `V : Output → Bool`, voting over all seed pairs `(t, s)` in
-   `seedMajority` yields a weak-source failure-probability bound over `x ~ μ`
+   [HILL1999], [Vadhan2012]) bounds `(s, output)` statistical distance to uniform on
+   `Seed × Output`; for any bounded-error predicate `V : Output → Bool`, voting over all seed pairs
+   `(t, s)` in `seedMajority` yields a weak-source failure-probability bound over `x ~ μ`
    (`toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`) and a per-`(V, ans)` support
    witness (`exists_seedMajority_eq_of_curveMergerExtractor`).
 3. **Read-once branching-program width lower bound**: any source-first `ReadOnceProgram`
@@ -158,7 +158,7 @@ theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [Decidab
     have hZ_sum : #Z * P.dropOrder ≤ ∑ y : Fin n → F, vanishingMult Q y :=
       calc #Z * P.dropOrder = ∑ _y ∈ Z, P.dropOrder := by rw [sum_const, smul_eq_mul]
         _ ≤ ∑ y ∈ Z, vanishingMult Q y :=
-          sum_le_sum fun y hy => (le_vanishingMult_iff hQ_ne).mpr (mem_filter.mp hy).2
+          sum_le_sum fun y hy => (le_vanishingMult_iff hQ_ne y P.dropOrder).mpr (mem_filter.mp hy).2
         _ ≤ ∑ y : Fin n → F, vanishingMult Q y :=
           sum_le_sum_of_subset (subset_univ Z)
     calc #Z * P.dropOrder * Fintype.card F
@@ -352,6 +352,7 @@ private theorem sum_filter_map_toReal {α β : Type*} [Fintype α] [DecidableEq 
     (μ : PMF α) (f : α → β) (Z : Finset β) :
     ∑ x ∈ univ.filter (fun x => f x ∈ Z), (μ x).toReal =
       ∑ z ∈ Z, ((μ.map f) z).toReal := by
+  classical
   have hmap : ∀ z : β, ((μ.map f) z).toReal =
       ∑ x ∈ univ.filter (fun x => f x = z), (μ x).toReal := fun z => by
     rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun x _ => by
@@ -398,7 +399,8 @@ theorem isSource_curveMerger
           _ ≤ ∑ y : Fin n → F, (out y).toReal :=
               sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg
           _ = 1 := sum_toReal out
-      exact_mod_cast (div_lt_one hK_real_pos).mp (by rwa [div_eq_mul_inv])
+      have hdiv : (#B : ℝ) / (K_out : ℝ) < 1 := by rwa [div_eq_mul_inv]
+      exact_mod_cast (div_lt_one hK_real_pos).mp hdiv
   obtain ⟨Z, hZ_card, hZ_good⟩ := curveTubeIncidenceBound_of_le P hr hrm B
     ((Nat.mul_le_mul_right _ hB_lt.le).trans_lt hK)
   refine isSource_of_heavy_le_exact out hK_pos
@@ -449,7 +451,8 @@ theorem isSource_curveMerger
         exact Nat.mul_le_mul_right _ (hZ_good x i₀ (mem_filter.mp hx).2)
       exact_mod_cast hnat
     calc _ ≤ ∑ x ∈ univ.filter (fun x : Fin Λ → Fin n → F => x i₀ ∉ Z), (μ x).toReal * B_err :=
-            sum_le_sum fun x hx => mul_le_mul_of_nonneg_left (hgood_bound x hx) ENNReal.toReal_nonneg
+            sum_le_sum fun x hx =>
+              mul_le_mul_of_nonneg_left (hgood_bound x hx) ENNReal.toReal_nonneg
       _ = (∑ x ∈ univ.filter (fun x : Fin Λ → Fin n → F => x i₀ ∉ Z), (μ x).toReal) * B_err := by
             rw [sum_mul]
       _ ≤ (∑ x : Fin Λ → Fin n → F, (μ x).toReal) * B_err :=
@@ -644,7 +647,7 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
   have hdist : dist D (PMF.uniformOfFintype Output) ≤ (curveMergerError P k : ℝ) + ε_ext :=
     hExt.dist_le_of_isSource (isSource_curveMerger P hr hrm hK_pos hK_le hK μ i₀ hk)
   set score : Output → ℝ := fun y => (if V y = true then (1 : ℝ) else 0) - 1 / 2
-  have hgap := abs_sum_mul_sub_le D (PMF.uniformOfFintype Output) score fun y => by
+  have hgap := abs_sum_mul_sub_le D (PMF.uniformOfFintype Output) score (bound := 1 / 2) fun y => by
     dsimp only [score]
     split_ifs <;> norm_num
   have hD_score : ∑ y : Output, (D y).toReal * score y =
@@ -767,8 +770,8 @@ private theorem dist_uniform_graph_bool_eq_half {r : ℕ} (f : BitString r → B
       rw [PMF.map_apply, tsum_eq_single s (fun s' hs' => by
         rw [ite_eq_right (fun h => hs' (congrArg Prod.fst h).symm)])]
       by_cases hb : b = f s
-      · rw [ite_eq_left (Prod.ext rfl hb), ite_eq_left hb, PMF.uniformOfFintype_apply,
-          ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_r]
+      · rw [ite_eq_left (show (s, b) = (s, f s) from Prod.ext rfl hb), ite_eq_left hb,
+          PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hcard_r]
       · rw [ite_eq_right (fun h => hb (congrArg Prod.snd h)), ite_eq_right hb, ENNReal.toReal_zero]
     have hu_val : ∀ b : Bool,
         ((PMF.uniformOfFintype (BitString r × Bool)) (s, b)).toReal =
@@ -787,7 +790,7 @@ private theorem dist_uniform_graph_bool_eq_half {r : ℕ} (f : BitString r → B
       field_simp
       ring
   rw [sum_congr rfl fun s _ => hseed_sum s, sum_const, card_univ, nsmul_eq_mul, hcard_r,
-    mul_inv_cancel₀ (by positivity : ((2 : ℝ) ^ r) ≠ 0), mul_one]
+    mul_inv_cancel₀ (by positivity : ((2 : ℝ) ^ r) ≠ 0)]
 
 /-- **Source-First `ReadOnceProgram` Width Lower Bound from `IsStrongExtractor`**: any read-once
 branching program ([HatamiHoza2024]) reading `N` source bits before `r` seed bits that computes a
@@ -831,7 +834,8 @@ theorem rpow_lt_card_state_of_isStrongExtractor_readOnce {N r : ℕ} {S : Type*}
     cast_linarith [hsum_nat]
   obtain ⟨q, hq_card⟩ := hfib_exists
   set Fq : Finset (BitString N) := univ.filter fun x => st x = q
-  have hFq_pos : 0 < #Fq := by exact_mod_cast (lt_of_lt_of_le (by positivity) hq_card : (0 : ℝ) < #Fq)
+  have hFq_pos : 0 < #Fq := by
+    exact_mod_cast (lt_of_lt_of_le (by positivity) hq_card : (0 : ℝ) < #Fq)
   have hFq_ne : Fq.Nonempty := Finset.card_pos.mp hFq_pos
   have hk_ent : k ≤ minEntropy (PMF.uniformOfFinset Fq hFq_ne) := by
     rw [minEntropy_uniformOfFinset,

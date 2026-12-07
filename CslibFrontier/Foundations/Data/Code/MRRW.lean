@@ -221,7 +221,8 @@ theorem krawtchouk_rayleigh_bound {n t : ℕ} (ht1 : 1 ≤ t) (htn : t ≤ n) (v
     push_cast
     have hrad : ((j.val : ℝ) + 1) / 2 * (((n : ℝ) - ((j.val : ℝ) + 1) + 1) / 2) =
         (((j.val : ℝ) + 1) * ((n : ℝ) - (j.val : ℝ))) / 4 := by ring
-    rw [hrad, Real.sqrt_div (mul_nonneg (by positivity) (by cast_linarith [show j.val ≤ n by omega])),
+    rw [hrad, Real.sqrt_div
+        (mul_nonneg (by positivity) (by cast_linarith [show j.val ≤ n by omega])),
       show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
     ring
   rw [hu_sq, hb_sum, hcross] at hray
@@ -377,7 +378,8 @@ private theorem exists_mrrw1_balance_point {n t : ℕ} (ht1 : 1 ≤ t) (h2t : 2 
         simpa only [r₀, krawtchoukFamily_poly, krawtchoukSmallestRoot] using
           (krawtchoukFamily n).smallestRoot_anti hk1 hkt htn.le))
 
-/-- The MRRW1 Christoffel–Darboux kernel polynomial `Q_t(x; a) = ∑_{k ≤ t} (K_k(a) / C(n, k)) K_k(x)`. -/
+/-- The MRRW1 Christoffel–Darboux kernel polynomial
+`Q_t(x; a) = ∑_{k ≤ t} (K_k(a) / C(n, k)) K_k(x)`. -/
 private noncomputable def mrrw1KernelPoly (n t : ℕ) (a : ℝ) : Polynomial ℝ :=
   ∑ k ∈ Finset.range (t + 1),
     Polynomial.C ((krawtchouk n k).eval a / (n.choose k : ℝ)) * krawtchouk n k
@@ -551,7 +553,7 @@ theorem mrrw1_card_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
       field_simp [ha_pos.ne']
     rw [hf0_val, h2aQ0, hf0_eq]
     field_simp [ha_pos.ne', hct_pos.ne']
-    nlinarith [ha_zero]
+    linear_combination (n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a * ha_zero
   rw [hf_zero, mul_div_cancel_right₀ _ hf0_pos.ne'] at hlp
   exact hlp.trans (div_le_self (by positivity) ha_ge_one)
 
@@ -662,7 +664,8 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
   set S₀ : ℝ := Real.sqrt (τ' * (1 - τ')) - gap / 2
   have hS0_nn : 0 ≤ S₀ := by dsimp only [S₀, gap]; linarith
   have htarget_lt : S₀ ^ 2 < τ' * (1 - τ') :=
-    (sq_lt_sq' (by dsimp only [S₀]; linarith) (by dsimp only [S₀]; linarith)).trans_eq
+    (sq_lt_sq' (by dsimp only [S₀] at hS0_nn ⊢; linarith)
+      (by dsimp only [S₀]; linarith)).trans_eq
       (Real.sq_sqrt (mul_nonneg hτ'_pos.le h1τ'_pos.le))
   set η_rad : ℝ := min (τ' / 2) ((τ' * (1 - τ') - S₀ ^ 2) / 2)
   have hη_rad_pos : 0 < η_rad := lt_min (half_pos hτ'_pos) (by linarith)
@@ -687,7 +690,7 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     have := (div_le_iff₀ (by linarith : 0 < 1 / 2 - τ')).mp hbig2
     exact_mod_cast (by linarith : 2 * ((t : ℝ) + 1) ≤ (n : ℝ))
   refine ⟨ht1, h2t1, ?_⟩
-  have hwin := krawtchoukSmallestRoot_le_window hm1 hmt (by omega)
+  have hwin := krawtchoukSmallestRoot_le_window (n := n) hm1 hmt (by omega)
   have hsub_lo : τ' - η_rad ≤ ((t - m + 1 : ℕ) : ℝ) / (n : ℝ) := by
     rw [le_div_iff₀ hn_pos, Nat.cast_add, Nat.cast_sub hmt, Nat.cast_one]
     linarith [(div_le_iff₀ hη_rad_pos).mp hbig1]
@@ -707,7 +710,8 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     have hmul_n := mul_le_mul_of_nonneg_right hsq1 hn_pos.le
     have hrw : Real.sqrt ((((t - m + 1 : ℕ) : ℝ) / (n : ℝ)) * (((n - t + m : ℕ) : ℝ) / (n : ℝ))) *
           (n : ℝ) = Real.sqrt ((((t - m + 1 : ℕ) : ℝ)) * (((n - t + m : ℕ) : ℝ))) := by
-      rw [← Real.sqrt_sq hn_pos.le, ← Real.sqrt_mul (by positivity)]
+      conv_lhs => arg 2; rw [← Real.sqrt_sq hn_pos.le]
+      rw [← Real.sqrt_mul (by positivity)]
       congr 1; field_simp [hn_pos.ne']
     linarith
   have h1m_nn : 0 ≤ 1 - 1 / (m : ℝ) :=
@@ -792,11 +796,13 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
   obtain ⟨ht1, h2t1, hr_le_d⟩ := hN₀ n ((le_max_left _ _).trans hsbig)
   set t : ℕ := ⌊τ' * (n : ℝ)⌋₊
-  have ht_le : (t : ℝ) ≤ τ' * (n : ℝ) :=
-    Nat.floor_le (mul_nonneg (by dsimp only [τ] at hτ_lt_τ'; have : Real.sqrt (δ * (1 - δ)) < 1 / 2 := by
+  have hτ'_pos : 0 < τ' := by
+    have hsqrt_lt : Real.sqrt (δ * (1 - δ)) < 1 / 2 := by
       rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)]
       exact Real.sqrt_lt_sqrt (mul_nonneg hδ_pos.le (by linarith)) (by nlinarith)
-      linarith) hn_pos.le)
+    dsimp only [τ] at hτ_lt_τ'
+    linarith
+  have ht_le : (t : ℝ) ≤ τ' * (n : ℝ) := Nat.floor_le (mul_nonneg hτ'_pos.le hn_pos.le)
   have ht_gt : τ' * (n : ℝ) - 1 < (t : ℝ) := Nat.sub_one_lt_floor _
   have hd_min : (⌈δ * (n : ℝ)⌉₊ : ℕ∞) ≤ minDist (C s : Set (ιs s → Bool)) :=
     le_minDist_iff.mpr fun x hx y hy hxy => mod_cast Nat.ceil_le.mpr (hC s x hx y hy hxy)

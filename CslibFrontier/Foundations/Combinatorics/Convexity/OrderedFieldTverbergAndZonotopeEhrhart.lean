@@ -292,6 +292,7 @@ private theorem dotProduct_sub_right (q x y : Fin d → K) :
 private def AffIndep {k : ℕ} (v : Fin k → Fin d → K) (S : Finset (Fin k)) : Prop :=
   ∀ c : Fin k → K, (∑ i ∈ S, c i = 0) → (∑ i ∈ S, c i • v i = 0) → ∀ i ∈ S, c i = 0
 
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem gramMatrix_sqNorm_eq {ι : Type*} [Fintype ι] (u : ι → Fin d → K) (c : ι → K) :
     sqNorm (∑ a : ι, c a • u a) =
       dotProduct c ((Matrix.of fun a b : ι => dotProduct (u a) (u b)).mulVec c) := by
@@ -313,6 +314,7 @@ private theorem gramMatrix_sqNorm_eq {ι : Type*} [Fintype ι] (u : ι → Fin d
         refine Finset.sum_congr rfl fun b _ => ?_
         rw [Finset.sum_mul, Finset.mul_sum]
 
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem affine_ext_sum_and_vec {k : ℕ} (v : Fin k → Fin d → K)
     {S : Finset (Fin k)} {s₀ : Fin k} (hs₀ : s₀ ∈ S) (c : ↥(S.erase s₀) → K) (s : K) :
     let T : Finset (Fin k) := S.erase s₀
@@ -731,7 +733,8 @@ private theorem exists_simplex_min_sqDist_origin {k : ℕ} (hk : 1 ≤ k) (v' : 
     exists_feasible_affIndep_le_sqNorm v' k univ x₀ (by simp) hx₀_hull
   have hPS₁ : P S₁ := ⟨α₁, hS₁ne, hS₁aff, hS₁nn, hS₁sum, hS₁orth⟩
   rw [hqOf_unique hPS₁ α₁ hS₁sum hS₁orth] at hS₁sq
-  have hmin_le : sqNorm q₀ ≤ sqNorm (qOf S₁) := hS₀min S₁ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hPS₁⟩)
+  have hmin_le : sqNorm q₀ ≤ sqNorm (qOf S₁) :=
+    hS₀min S₁ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hPS₁⟩)
   linarith
 
 /-- Wolfe's (1976) rational Gram-matrix minimum squared-distance simplex theorem over every
@@ -976,7 +979,10 @@ theorem kirchberger_separation (A B : Finset (Fin d → K)) :
           exact (e i).property
         obtain ⟨v, hv⟩ := kirchberger_dual_witness e (Finset.card_pos.mp (by omega))
           (hsub _ hTU (Finset.card_image_le.trans (by omega)))
-        exact ⟨v, Set.mem_iInter₂.mpr fun i hiS => by simpa only [F] using hv i hiS⟩
+        exact ⟨v, Set.mem_iInter₂.mpr fun i hiS => by
+          have hvi := hv i hiS
+          dsimp only [F]
+          split_ifs with hA <;> simpa only [hA, ↓reduceIte, Set.mem_setOf_eq] using hvi⟩
       obtain ⟨v, hv⟩ := Convex.helly_theorem hn hconv hhelly_sub
       have hv_all : ∀ i : Fin n, v ∈ F i := fun i => Set.mem_iInter₂.mp hv i (Finset.mem_univ i)
       refine ⟨fun j : Fin d => v j.castSucc, v (Fin.last d), fun x hxA => ?_, fun y hyB => ?_⟩
@@ -997,7 +1003,7 @@ barycenter lies in their convex hull, and the barycenter is not itself a vertex 
 private theorem stdSimplex_barycenter_spec (K : Type u) [Field K] [LinearOrder K]
     [IsStrictOrderedRing K] {d : ℕ} (hd : 1 ≤ d) :
     let e : Fin (d + 1) → Fin d → K := fun k =>
-      if h : k.val < d then fun j => if j.val = k.val then 1 else 0 else 0
+      if k.val < d then fun j => if j.val = k.val then 1 else 0 else 0
     let bary : Fin d → K := fun _ => (1 : K) / ((d + 1 : ℕ) : K)
     Function.Injective e ∧ bary ∈ convexHull K ((univ.image e : Finset (Fin d → K)) : Set _) ∧
       bary ∉ (univ.image e : Finset (Fin d → K)) := by
@@ -1007,15 +1013,15 @@ private theorem stdSimplex_barycenter_spec (K : Type u) [Field K] [LinearOrder K
     intro k₁ k₂ h
     by_cases h1 : k₁.val < d <;> by_cases h2 : k₂.val < d
     · have hc := congrFun h ⟨k₁.val, h1⟩
-      simp only [e, h1, h2, ↓reduceDIte, ↓reduceIte] at hc
+      simp only [e, h1, h2, ↓reduceIte] at hc
       split_ifs at hc with heq
       · exact Fin.ext heq
       · exact absurd hc one_ne_zero
     · have hc := congrFun h ⟨k₁.val, h1⟩
-      simp only [e, h1, h2, ↓reduceDIte, ↓reduceIte, Pi.zero_apply] at hc
+      simp only [e, h1, h2, ↓reduceIte, Pi.zero_apply] at hc
       exact absurd hc one_ne_zero
     · have hc := congrFun h ⟨k₂.val, h2⟩
-      simp only [e, h1, h2, ↓reduceDIte, ↓reduceIte, Pi.zero_apply] at hc
+      simp only [e, h1, h2, ↓reduceIte, Pi.zero_apply] at hc
       exact absurd hc.symm one_ne_zero
     · exact Fin.ext (by omega)
   have hbary_in : bary ∈ convexHull K ((univ.image e : Finset (Fin d → K)) : Set _) := by
@@ -1045,14 +1051,14 @@ private theorem stdSimplex_barycenter_spec (K : Type u) [Field K] [LinearOrder K
     obtain ⟨k, _, hk⟩ := Finset.mem_image.mp hmem
     by_cases hkd : k.val < d
     · have hval := congrFun hk ⟨k.val, hkd⟩
-      simp only [e, hkd, ↓reduceDIte, ↓reduceIte, bary] at hval
+      simp only [e, hkd, ↓reduceIte, bary] at hval
       have hlt : (1 : K) / ((d + 1 : ℕ) : K) < 1 := by
         rw [div_lt_one hd1_pos]
         have : (1 : ℕ) < d + 1 := by omega
         exact_mod_cast this
       linarith
     · have hval := congrFun hk ⟨0, hd⟩
-      simp only [e, hkd, ↓reduceDIte, Pi.zero_apply, bary] at hval
+      simp only [e, hkd, ↓reduceIte, Pi.zero_apply, bary] at hval
       exact (div_pos zero_lt_one hd1_pos).ne hval
   exact ⟨he_inj, hbary_in, hbary_notA⟩
 
@@ -1062,23 +1068,23 @@ theorem exists_not_strictlySeparated_with_all_sub_d_add_one (K : Type u) [Field 
     ∃ A B : Finset (Fin d → K), ¬ StrictlySeparated A B ∧
       ∀ S ⊆ A ∪ B, S.card ≤ d + 1 → StrictlySeparated (A ∩ S) (B ∩ S) := by
   let e : Fin (d + 1) → Fin d → K := fun k =>
-    if h : k.val < d then fun j => if j.val = k.val then 1 else 0 else 0
+    if k.val < d then fun j => if j.val = k.val then 1 else 0 else 0
   let bary : Fin d → K := fun _ => (1 : K) / ((d + 1 : ℕ) : K)
   let A : Finset (Fin d → K) := univ.image e
   let B : Finset (Fin d → K) := {bary}
   have hd1_pos : (0 : K) < ((d + 1 : ℕ) : K) := Nat.cast_pos.mpr (by omega)
   obtain ⟨he_inj, hbary_in, hbary_notA⟩ := stdSimplex_barycenter_spec K hd
-  have hnot_sep : ¬ StrictlySeparated A B := by
-    rw [← strictlySeparated_iff_disjoint_hull]
-    intro hdisj
-    exact Set.disjoint_left.mp hdisj hbary_in (subset_convexHull K _ (by simp [B]))
+  have hnot_sep : ¬ StrictlySeparated A B :=
+    (strictlySeparated_iff_disjoint_hull A B).not.mp fun h =>
+      Set.disjoint_left.mp h hbary_in
+        (subset_convexHull K _ (Finset.mem_coe.mpr (Finset.mem_singleton_self bary)))
   have hAcard : A.card = d + 1 := by rw [Finset.card_image_of_injective _ he_inj, Finset.card_fin]
   refine ⟨A, B, hnot_sep, fun S _ hScard => ?_⟩
   by_cases hbS : bary ∈ S
   · have hAnS : ¬ A ⊆ S := by
       intro hsub
-      have hB : B = {bary} := rfl
-      finset_card [hB]
+      have hbary_notA' : bary ∉ A := hbary_notA
+      finset_card [hbary_notA']
     obtain ⟨x₀, hx₀A, hx₀_notS⟩ := Finset.not_subset.mp hAnS
     obtain ⟨k₀, _, rfl⟩ := Finset.mem_image.mp hx₀A
     by_cases hk₀ : k₀.val < d
@@ -1131,7 +1137,7 @@ theorem exists_not_strictlySeparated_with_all_sub_d_add_one (K : Type u) [Field 
           rw [dotProduct, Finset.sum_eq_single ⟨k.val, hkd⟩]
           · simp [e, hkd]
           · intro j _ hj
-            simp only [e, hkd, ↓reduceDIte]
+            simp only [e, hkd, ↓reduceIte]
             split_ifs with hjk
             · exact absurd (Fin.ext hjk) hj
             · simp
@@ -1234,7 +1240,8 @@ private theorem exists_zero_weight_of_min_simplex {v : Fin (d + 1) → Fin d →
       exact hc_ne (funext fun j => hall j.succ (Finset.mem_univ _))
     obtain ⟨i₀, w₁, _, hw₁_i₀, hw₁_nn, hw₁_sum, hw₁_vec⟩ :=
       exists_caratheodory_drop hw₀_nn hw₀_sum hcFull_sum hcFull_vec hcFull_ne
-    exact ⟨i₀, w₁, hw₁_i₀, fun i => hw₁_nn i (Finset.mem_univ i), hw₁_sum, hw₀_eq.trans hw₁_vec.symm⟩
+    exact ⟨i₀, w₁, hw₁_i₀, fun i => hw₁_nn i (Finset.mem_univ i), hw₁_sum,
+      hw₀_eq.trans hw₁_vec.symm⟩
 
 /-- Origin case (`p = 0`) of Bárány's Colorful Carathéodory theorem over every ordered field `K`. -/
 private theorem colorful_caratheodory_origin (C' : Fin (d + 1) → Set (Fin d → K))
@@ -1399,8 +1406,14 @@ theorem tverberg_partition {r : ℕ} (hr : 1 ≤ r)
     refine ⟨fun _ => univ, p ⟨0, by omega⟩, fun _ => ⟨⟨0, by omega⟩, Finset.mem_univ _⟩,
       fun k₁ k₂ hne => absurd (Subsingleton.elim k₁ k₂) hne, fun _ =>
         ⟨fun _ => 1, fun _ _ => zero_le_one, by simp, ?_⟩⟩
-    exact (Finset.sum_eq_single ⟨0, by omega⟩ (fun _ _ hi => absurd (Fin.ext (by omega)) hi)
-      (fun h => absurd (Finset.mem_univ _) h)).symm.trans (by simp)
+    have hsum1 : ∑ i : Fin ((1 - 1) * (d + 1) + 1), (1 : K) • p i = p ⟨0, by omega⟩ := by
+      rw [Finset.sum_eq_single ⟨0, by omega⟩]
+      · exact one_smul K _
+      · intro i _ hi
+        exact absurd (Fin.ext (by have := i.isLt; omega)) hi
+      · intro h
+        exact absurd (Finset.mem_univ _) h
+    exact hsum1.symm
   · let m := r - 1
     let D := m * (d + 1)
     let N := D + 1
@@ -1447,9 +1460,12 @@ theorem tverberg_partition {r : ℕ} (hr : 1 ≤ r)
               Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun i hi => by
                 rw [(Finset.mem_filter.mp hi).right]
           _ = ∑ i : Fin N, w i * (v (col i) a * pHat i b) :=
-              Finset.sum_fiberwise_of_maps_to (g := col) (t := univ) (fun _ _ => Finset.mem_univ _) _
+              Finset.sum_fiberwise_of_maps_to (g := col) (t := univ)
+                (fun _ _ => Finset.mem_univ _) _
           _ = ∑ i : Fin N, w i * c i (finProdFinEquiv (a, b)) :=
-              Finset.sum_congr rfl fun i _ => by rw [← hcol i]; simp only [ten, Equiv.symm_apply_apply]
+              Finset.sum_congr rfl fun i _ => by
+                rw [← hcol i]
+                simp only [ten, Equiv.symm_apply_apply]
           _ = 0 := hidx.symm
     have hS_eq : ∀ k : Fin r, ∑ i ∈ P k, w i = (1 : K) / (r : K) := by
       have hall : ∀ k : Fin r, ∑ i ∈ P k, w i = ∑ i ∈ P ⟨m, by omega⟩, w i := fun k => by
@@ -1458,7 +1474,10 @@ theorem tverberg_partition {r : ℕ} (hr : 1 ≤ r)
         (Finset.sum_fiberwise_of_maps_to (g := col) (t := univ)
           (fun _ _ => Finset.mem_univ _) w).trans hw_sum
       have hmul : (r : K) * ∑ i ∈ P ⟨m, by omega⟩, w i = 1 := by
-        rw [← nsmul_eq_mul, ← Fintype.card_fin r, ← Finset.card_univ, ← Finset.sum_const]
+        have hconst : (r : K) * ∑ i ∈ P ⟨m, by omega⟩, w i =
+            ∑ _k : Fin r, ∑ i ∈ P ⟨m, by omega⟩, w i := by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        rw [hconst]
         exact (Finset.sum_congr rfl fun k _ => (hall k).symm).trans htot
       intro k
       rw [hall k, eq_div_iff hr_pos.ne', mul_comm]
@@ -1547,13 +1566,14 @@ private theorem tverberg_sharp_clusters_spec (K : Type u) [Field K] [LinearOrder
 
 /-- Pigeonhole obstruction on `(r - 1)`-element clusters: `r` pairwise disjoint subsets of
 `Fin ((r - 1) * (d + 1))` cannot all intersect the same cluster `cl : Fin (d + 1)`. -/
-private theorem tverberg_cluster_pigeonhole {d r : ℕ}
+private theorem tverberg_cluster_pigeonhole {d r : ℕ} (hr : 1 ≤ r)
     {P : Fin r → Finset (Fin ((r - 1) * (d + 1)))}
     (hPdisj : ∀ k₁ k₂ : Fin r, k₁ ≠ k₂ → Disjoint (P k₁) (P k₂)) (cl : Fin (d + 1))
     (hall : ∀ k : Fin r, ∃ idx ∈ P k, (finProdFinEquiv.symm idx).snd = cl) : False := by
   let m := r - 1
   have hcluster_card :
-      (univ.filter fun idx : Fin (m * (d + 1)) => (finProdFinEquiv.symm idx).snd = cl).card = m := by
+      (univ.filter fun idx : Fin (m * (d + 1)) =>
+        (finProdFinEquiv.symm idx).snd = cl).card = m := by
     have heq : (univ.filter fun idx : Fin (m * (d + 1)) => (finProdFinEquiv.symm idx).snd = cl) =
         univ.image (fun c : Fin m => finProdFinEquiv (c, cl)) := by
       ext idx
@@ -1576,11 +1596,6 @@ private theorem tverberg_cluster_pigeonhole {d r : ℕ}
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfcl k⟩
   have hle := Finset.card_le_card hsub
   rw [Finset.card_image_of_injective _ hfinj, Finset.card_fin, hcluster_card] at hle
-  have hr_pos : 1 ≤ r := by
-    by_contra h0
-    have hr0 : r = 0 := by omega
-    subst hr0
-    simp at hle
   omega
 
 /-- Unit-sharp strictly injective counterexample to Tverberg's theorem at `(r - 1) * (d + 1)`
@@ -1610,7 +1625,7 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
     refine ⟨p, hp_inj, ?_⟩
     rintro ⟨P, z, _, hPdisj, hPhull⟩
     by_cases hsum_le : ∑ t : Fin d, z t ≤ 1
-    · refine tverberg_cluster_pigeonhole hPdisj 0 fun k => ?_
+    · refine tverberg_cluster_pigeonhole hr hPdisj 0 fun k => ?_
       by_contra hno0
       push Not at hno0
       obtain ⟨w, hw_nn, hw_sum, hz_eq⟩ := hPhull k
@@ -1659,7 +1674,7 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
           exact_mod_cast this
         linarith
       obtain ⟨j₀, hj₀⟩ := hex_j₀
-      refine tverberg_cluster_pigeonhole hPdisj j₀.succ fun k => ?_
+      refine tverberg_cluster_pigeonhole hr hPdisj j₀.succ fun k => ?_
       by_contra hno
       push Not at hno
       obtain ⟨w, hw_nn, hw_sum, hz_eq⟩ := hPhull k
@@ -1669,7 +1684,8 @@ theorem exists_injective_no_tverberg_partition (K : Type u) [Field K] [LinearOrd
         dsimp only [p]
         generalize hcl : (finProdFinEquiv.symm idx).snd = cl at hne ⊢
         refine Fin.cases (fun _ => hε_lt _) (fun j hne' => ?_) cl hne
-        simp only [pt, Fin.cases_succ, ite_eq_right (fun h => hne' (by rw [h]))]
+        simp only [pt, Fin.cases_succ]
+        rw [ite_eq_right (fun h => hne' (congrArg Fin.succ h.symm))]
         exact div_pos zero_lt_one (Nat.cast_pos.mpr (by omega))
       have hz_le : z j₀ ≤ (1 : K) / ((2 * (d + 1) : ℕ) : K) := by
         have hz := congrFun hz_eq j₀
@@ -1851,7 +1867,9 @@ private theorem col_span_eq_top_of_row_linearIndependent {k d : ℕ} (M : Matrix
         rfl
       rw [hval, dotProduct_sum]
       refine Finset.sum_eq_zero fun i _ => ?_
-      rw [dotProduct_smul, smul_eq_mul, congrFun h0 i, mul_zero]
+      rw [dotProduct_smul, smul_eq_mul]
+      change b.repr v i * L' c i = 0
+      rw [congrFun h0 i, Pi.zero_apply, mul_zero]
     apply hL_inj
     funext j
     simpa [L, dotProduct, cols] using hdot_S ⟨cols j, Submodule.subset_span ⟨j, rfl⟩⟩
@@ -1914,7 +1932,8 @@ private theorem exists_full_row_minor_ne_zero {k d : ℕ} (M : Matrix (Fin k) (F
     have hdet1 : A.det * B.det = 1 := by rw [← Matrix.det_mul, hAB, Matrix.det_one]
     rw [hdet0, zero_mul] at hdet1
     exact zero_ne_one hdet1
-  have hker_ne : LinearMap.ker A.mulVecLin ≠ ⊥ := fun hbot => hnot_inj (LinearMap.ker_eq_bot.mp hbot)
+  have hker_ne : LinearMap.ker A.mulVecLin ≠ ⊥ := fun hbot =>
+    hnot_inj (LinearMap.ker_eq_bot.mp hbot)
   obtain ⟨w, hw_ker, hw_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hker_ne
   have hAw : A.mulVec w = 0 := LinearMap.mem_ker.mp hw_ker
   have hli_emb : LinearIndependent ℚ (fun c : Fin k => cols (C.orderEmbOfFin hCcard c)) :=
@@ -2242,7 +2261,8 @@ private theorem fmSat_elimLast_iff {n : ℕ} (cs : List (FMConstraint (n + 1)))
       linarith
     · rw [div_lt_div_iff₀ ha hu_pos]
       linarith
-  obtain ⟨y, hy_lo, hy_hi⟩ := exists_rat_between_fm_bounds neg pos loVal hiVal FMConstraint.strict hpair_ineq
+  obtain ⟨y, hy_lo, hy_hi⟩ :=
+    exists_rat_between_fm_bounds neg pos loVal hiVal FMConstraint.strict hpair_ineq
   refine ⟨y, fun c hc => ?_⟩
   simp only [FMConstraint.holds, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last]
   rcases lt_trichotomy (c.coeff (Fin.last n)) 0 with hneg | hzero | hpos
@@ -3267,7 +3287,7 @@ private theorem card_zonotopeRelIntLatticePts_applyMat {m d : ℕ}
 
 /-- Signed permutation matrix swapping coordinate `0` and `Fin.last (d' + 1)` to send a vector
 supported solely at coordinate `0` to `(0, …, |v 0|)`. -/
-private theorem unimodular_swap_zero_last {d' : ℕ} (v : Fin (d' + 2) → ℤ) (hv0 : v 0 ≠ 0)
+private theorem unimodular_swap_zero_last {d' : ℕ} (v : Fin (d' + 2) → ℤ)
     (hv_tail : ∀ j : Fin (d' + 1), v j.succ = 0) :
     ∃ (U : Matrix (Fin (d' + 2)) (Fin (d' + 2)) ℤ),
       U * U = 1 ∧
@@ -3438,7 +3458,8 @@ private theorem unimodular_bezout_zero_last {d' : ℕ} (a : ℤ) {g' : ℕ} (hg'
   by_cases hi0 : i = 0
   · subst hi0
     rw [hsum_0L _ (fun k hk0 hkL => by simp [hk0, hkL])]
-    simp only [↓reduceIte, h0neL.symm]
+    simp only [L, ↓reduceIte, h0neL.symm]
+    change q * a + -p * b = 0
     calc q * a + -p * b = q * (p * (g : ℤ)) + -p * (q * (g : ℤ)) := by rw [hp, hq]
       _ = 0 := by ring
   · by_cases hiL : i = L
@@ -3473,7 +3494,7 @@ private theorem exists_unimodular_vec_to_last :
     by_cases hv' : v' = 0
     · have hv0 : v 0 ≠ 0 := fun h0 =>
         hv (funext fun j => Fin.cases h0 (fun j' => congrFun hv' j') j)
-      obtain ⟨U, hU2, hUv⟩ := unimodular_swap_zero_last v hv0 (fun j => congrFun hv' j)
+      obtain ⟨U, hU2, hUv⟩ := unimodular_swap_zero_last v (fun j => congrFun hv' j)
       exact ⟨U, U, (v 0).natAbs, hU2, hU2, Int.natAbs_pos.mpr hv0, hUv⟩
     · obtain ⟨U', Uinv', g', hU'inv, hUinv'U, hg'pos, hU'v⟩ :=
         exists_unimodular_vec_to_last v' hv'
@@ -3981,7 +4002,8 @@ private theorem span_snoc_last_basis_eq {m d' : ℕ}
     rintro _ ⟨i, rfl⟩
     refine Fin.lastCases ?_ (fun i' => Submodule.mem_sup_left (Submodule.subset_span ⟨i', rfl⟩)) i
     apply Submodule.mem_sup_right
-    have hvec : (fun j : Fin (d' + 1) => (V (Fin.last m) j : ℚ)) = (g : ℚ) • eL := funext fun j => by
+    have hvec : (fun j : Fin (d' + 1) => (V (Fin.last m) j : ℚ)) = (g : ℚ) • eL :=
+      funext fun j => by
       simp only [hlast, eL, Pi.smul_apply, smul_eq_mul]
       split_ifs <;> simp
     dsimp only
@@ -3997,6 +4019,7 @@ private theorem span_snoc_last_basis_eq {m d' : ℕ}
         · simp only [Int.cast_natCast]
           exact (inv_mul_cancel₀ hgQ).symm
         · simp only [Int.cast_zero, mul_zero]
+    change eL ∈ _
     rw [hvec]
     exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨Fin.last m, rfl⟩)
 
@@ -4050,6 +4073,7 @@ private theorem lastBasis_mem_span_iff {m d' : ℕ} (V' : Fin m → Fin (d' + 1)
           rw [Finset.sum_div]
           exact Finset.sum_congr rfl fun _ _ => by ring
         rw [h1, hc_proj j', zero_div]
+    change eL ∈ _
     rw [← heL_comb]
     exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
 
@@ -4396,9 +4420,8 @@ private theorem card_zonotopeLatticePts_fiber_add {m d' : ℕ}
   ring
 
 /-- Shephard (1974)–Stanley (1991, Theorem 2.2) [Stanley1991] Zonotope Ehrhart Theorem for every
-integer generator matrix `V : Fin m → Fin d → ℤ` and every `t ≥ 1`. -/
-theorem card_zonotopeLatticePts_eq_eval {m d : ℕ} (V : Fin m → Fin d → ℤ) {t : ℕ}
-    (ht : 1 ≤ t) :
+integer generator matrix `V : Fin m → Fin d → ℤ` and every `t : ℕ`. -/
+theorem card_zonotopeLatticePts_eq_eval {m d : ℕ} (V : Fin m → Fin d → ℤ) (t : ℕ) :
     ((zonotopeLatticePts V t).card : ℤ) = (zonotopeEhrhartPoly V).eval (t : ℤ) := by
   induction m generalizing d with
   | zero =>
@@ -4437,7 +4460,8 @@ theorem card_zonotopeLatticePts_eq_eval {m d : ℕ} (V : Fin m → Fin d → ℤ
               (g : ℤ) * (t : ℤ) * ((zonotopeLatticePts πW' t).card : ℤ) := by
           rw [Finset.card_eq_sum_card_fiberwise hmapsW, Finset.card_eq_sum_card_fiberwise hmapsW',
             Nat.cast_sum, Nat.cast_sum,
-            Finset.sum_congr rfl fun x' hx' => card_zonotopeLatticePts_fiber_add W hg_pos hUv x' hx',
+            Finset.sum_congr rfl fun x' hx' =>
+              card_zonotopeLatticePts_fiber_add W hg_pos hUv x' hx',
             Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul]
           ring
         rw [hcount, ih W', ih πW', zonotopeEhrhartPoly_snoc_last_basis W g hUv]
@@ -4451,12 +4475,12 @@ theorem card_zonotopeLatticePts_eq_eval {m d : ℕ} (V : Fin m → Fin d → ℤ
 
 /-- Unimodular zonotope Ehrhart specialization: `|(t · Z(V)) ∩ ℤ^d| = ∑_{I indep} t^{|I|}`. -/
 theorem card_zonotopeLatticePts_of_isUnimodular {m d : ℕ} {V : Fin m → Fin d → ℤ}
-    (hu : IsUnimodularGenerators V) {t : ℕ} (ht : 1 ≤ t) {S : Finset (Finset (Fin m))}
+    (hu : IsUnimodularGenerators V) (t : ℕ) {S : Finset (Finset (Fin m))}
     (hS : ∀ I : Finset (Fin m), I ∈ S ↔
       LinearIndependent ℚ (fun (i : I) (j : Fin d) => (V i.val j : ℚ))) :
     (zonotopeLatticePts V t).card = ∑ I ∈ S, t ^ I.card := by
   have hZ : ((zonotopeLatticePts V t).card : ℤ) = ((∑ I ∈ S, t ^ I.card : ℕ) : ℤ) := by
-    rw [card_zonotopeLatticePts_eq_eval V ht, eval_zonotopeEhrhartPoly, Nat.cast_sum]
+    rw [card_zonotopeLatticePts_eq_eval V t, eval_zonotopeEhrhartPoly, Nat.cast_sum]
     rw [← Finset.sum_subset (Finset.subset_univ S)]
     · refine Finset.sum_congr rfl fun I hI => ?_
       have hli := (hS I).mp hI
@@ -4499,7 +4523,8 @@ private theorem card_zonotopeRelInt_fiber_noncoloop {m d' : ℕ}
     let W' : Fin m → Fin (d' + 1) → ℤ := fun i => W i.castSucc
     let π : (Fin (d' + 1) → ℤ) → (Fin d' → ℤ) := fun z j => z j.castSucc
     (((zonotopeRelIntLatticePts W t).filter fun z => π z = x').card : ℤ) =
-      (((zonotopeRelIntLatticePts W' t).filter fun z => π z = x').card : ℤ) + (t : ℤ) * (g : ℤ) := by
+      (((zonotopeRelIntLatticePts W' t).filter fun z => π z = x').card : ℤ) +
+        (t : ℤ) * (g : ℤ) := by
   intro W' π
   let πW' : Fin m → Fin d' → ℤ := fun i j => W' i j.castSucc
   have hgQ : (0 : ℚ) < (g : ℚ) := Nat.cast_pos.mpr hg_pos
@@ -4543,7 +4568,6 @@ private theorem card_zonotopeRelInt_fiber_noncoloop {m d' : ℕ}
       refine ⟨by nlinarith [hya, hs0, hgQ], ?_⟩
       cast_nlinarith [hyb, hst, hgQ]
   rw [hfibW, hfibW', card_int_Ioo_add_natMul a b ht hg_pos hab.le, card_int_Ioo_rat a b hab]
-  ring
 
 /-- Coloop relative-interior fiber count along a last basis generator `g · e_{d'}`:
 each projected fiber collapses to a single rational point `r`, so
@@ -4559,7 +4583,8 @@ private theorem card_zonotopeRelInt_fiber_coloop {m d' : ℕ}
     let W' : Fin m → Fin (d' + 1) → ℤ := fun i => W i.castSucc
     let π : (Fin (d' + 1) → ℤ) → (Fin d' → ℤ) := fun z j => z j.castSucc
     (((zonotopeRelIntLatticePts W t).filter fun z => π z = x').card : ℤ) =
-      (t : ℤ) * (g : ℤ) - (((zonotopeRelIntLatticePts W' t).filter fun z => π z = x').card : ℤ) := by
+      (t : ℤ) * (g : ℤ) -
+        (((zonotopeRelIntLatticePts W' t).filter fun z => π z = x').card : ℤ) := by
   intro W' π
   let πW' : Fin m → Fin d' → ℤ := fun i j => W' i j.castSucc
   have hgQ : (0 : ℚ) < (g : ℚ) := Nat.cast_pos.mpr hg_pos
@@ -4885,7 +4910,7 @@ theorem pick_zonogon {m : ℕ} (V : Fin m → Fin 2 → ℤ) (hrk : generatorRan
   let perim : ℕ := ∑ k : Fin m, (V k 0).gcd (V k 1)
   have hcl : ((zonotopeLatticePts V t).card : ℤ) =
       1 + (perim : ℤ) * (t : ℤ) + (area : ℤ) * (t : ℤ) ^ 2 := by
-    rw [card_zonotopeLatticePts_eq_eval V ht, eval_zonotopeEhrhartPoly_dim2 V (t : ℤ)]
+    rw [card_zonotopeLatticePts_eq_eval V t, eval_zonotopeEhrhartPoly_dim2 V (t : ℤ)]
   have hop : (iCnt : ℤ) = 1 - (perim : ℤ) * (t : ℤ) + (area : ℤ) * (t : ℤ) ^ 2 := by
     dsimp only [iCnt]
     rw [card_zonotopeRelIntLatticePts_reciprocity V ht, hrk,
@@ -5172,7 +5197,8 @@ private theorem card_lattice_segment_closed (v : Fin 2 → ℤ) (hv : v ≠ 0) :
       rw [← hv0Q]
       field_simp [hgQ_pos.ne']
     · change ((f k 1 : ℤ) : ℚ) = (k : ℚ) / (g : ℚ) * (v 1 : ℚ)
-      simp only [f, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte, Int.cast_mul, Int.cast_natCast]
+      simp only [f, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte, Int.cast_mul,
+        Int.cast_natCast]
       have hv1Q : (v1 : ℚ) * (g : ℚ) = (v 1 : ℚ) := by exact_mod_cast hv1
       rw [← hv1Q]
       field_simp [hgQ_pos.ne']
@@ -5257,59 +5283,66 @@ private theorem card_lattice_segment_open (v : Fin 2 → ℤ) (hv : v ≠ 0) :
   · have hSdef : S = (Scl.erase 0).erase v := rfl
     finset_card [hSdef, hScl_card, h0_mem, hv_mem, hv]
 
+/-- First rational coordinate of `w` in the 2D integer basis `{v₁, v₂}`. -/
+private def basis2Coord1 (v₁ v₂ w : Fin 2 → ℤ) : ℚ :=
+  ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / ((v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 : ℤ) : ℚ)
+
+/-- Second rational coordinate of `w` in the 2D integer basis `{v₁, v₂}`. -/
+private def basis2Coord2 (v₁ v₂ w : Fin 2 → ℤ) : ℚ :=
+  ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / ((v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 : ℤ) : ℚ)
+
 /-- Unique rational coordinates in a nondegenerate integer basis `{v₁, v₂}` of `ℚ²`. -/
 private theorem basis2_coord_iff (v₁ v₂ : Fin 2 → ℤ)
     (hdet : v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 ≠ 0) (w : Fin 2 → ℤ) (a b : ℚ) :
-    let det : ℤ := v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0
     (∀ j : Fin 2, (w j : ℚ) = a * (v₁ j : ℚ) + b * (v₂ j : ℚ)) ↔
-      (a = ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / (det : ℚ) ∧
-       b = ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / (det : ℚ)) := by
-  intro det
-  have hdetQ : (det : ℚ) ≠ 0 := Int.cast_ne_zero.mpr hdet
+      (a = basis2Coord1 v₁ v₂ w ∧ b = basis2Coord2 v₁ v₂ w) := by
+  have hdetQ : ((v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 : ℤ) : ℚ) ≠ 0 := Int.cast_ne_zero.mpr hdet
   constructor
   · intro hw
     have h0 := hw 0
     have h1 := hw 1
     refine ⟨?_, ?_⟩
-    · rw [eq_div_iff hdetQ]
-      dsimp only [det]
+    · rw [basis2Coord1, eq_div_iff hdetQ]
       push_cast
       linear_combination -(v₂ 1 : ℚ) * h0 + (v₂ 0 : ℚ) * h1
-    · rw [eq_div_iff hdetQ]
-      dsimp only [det]
+    · rw [basis2Coord2, eq_div_iff hdetQ]
       push_cast
       linear_combination (v₁ 1 : ℚ) * h0 - (v₁ 0 : ℚ) * h1
   · rintro ⟨rfl, rfl⟩ j
+    dsimp only [basis2Coord1, basis2Coord2]
     apply mul_right_cancel₀ hdetQ
     field_simp [hdetQ]
     fin_cases j
-    · dsimp only [det]
-      push_cast
+    · push_cast
       ring
-    · dsimp only [det]
-      push_cast
+    · push_cast
       ring
 
-/-- Characterization of parallelogram interior, triangle interior, and closed triangle lattice points
-in the unique basis `{p₁ - p₀, p₂ - p₀}`. -/
+/-- Characterization of parallelogram interior, triangle interior, and closed triangle lattice
+points in the unique basis `{p₁ - p₀, p₂ - p₀}`. -/
 private theorem triangle_basis2_mem_iff (p₀ p₁ p₂ : Fin 2 → ℤ)
     (hdet : (p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0) ≠ 0) :
-    let v₁ : Fin 2 → ℤ := fun j => p₁ j - p₀ j
-    let v₂ : Fin 2 → ℤ := fun j => p₂ j - p₀ j
-    let det : ℤ := v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0
-    let coord1 (w : Fin 2 → ℤ) : ℚ := ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / (det : ℚ)
-    let coord2 (w : Fin 2 → ℤ) : ℚ := ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / (det : ℚ)
-    (∀ w : Fin 2 → ℤ, w ∈ zonotopeRelIntLatticePts ![v₁, v₂] 1 ↔
-      0 < coord1 w ∧ coord1 w < 1 ∧ 0 < coord2 w ∧ coord2 w < 1) ∧
+    (∀ w : Fin 2 → ℤ, w ∈ zonotopeRelIntLatticePts ![p₁ - p₀, p₂ - p₀] 1 ↔
+      0 < basis2Coord1 (p₁ - p₀) (p₂ - p₀) w ∧ basis2Coord1 (p₁ - p₀) (p₂ - p₀) w < 1 ∧
+      0 < basis2Coord2 (p₁ - p₀) (p₂ - p₀) w ∧ basis2Coord2 (p₁ - p₀) (p₂ - p₀) w < 1) ∧
     (∀ z : Fin 2 → ℤ, z ∈ triangleIntPts p₀ p₁ p₂ ↔
-      0 < coord1 (z - p₀) ∧ 0 < coord2 (z - p₀) ∧ coord1 (z - p₀) + coord2 (z - p₀) < 1) ∧
+      0 < basis2Coord1 (p₁ - p₀) (p₂ - p₀) (z - p₀) ∧
+      0 < basis2Coord2 (p₁ - p₀) (p₂ - p₀) (z - p₀) ∧
+      basis2Coord1 (p₁ - p₀) (p₂ - p₀) (z - p₀) +
+        basis2Coord2 (p₁ - p₀) (p₂ - p₀) (z - p₀) < 1) ∧
     (∀ z : Fin 2 → ℤ, InTriangle p₀ p₁ p₂ z ↔
-      0 ≤ coord1 (z - p₀) ∧ 0 ≤ coord2 (z - p₀) ∧ coord1 (z - p₀) + coord2 (z - p₀) ≤ 1) := by
-  intro v₁ v₂ det coord1 coord2
+      0 ≤ basis2Coord1 (p₁ - p₀) (p₂ - p₀) (z - p₀) ∧
+      0 ≤ basis2Coord2 (p₁ - p₀) (p₂ - p₀) (z - p₀) ∧
+      basis2Coord1 (p₁ - p₀) (p₂ - p₀) (z - p₀) +
+        basis2Coord2 (p₁ - p₀) (p₂ - p₀) (z - p₀) ≤ 1) := by
+  let v₁ := p₁ - p₀
+  let v₂ := p₂ - p₀
+  have hdet' : v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 ≠ 0 := hdet
   have hbary_iff : ∀ (z : Fin 2 → ℤ) (a b c : ℚ), a + b + c = 1 →
       ((∀ j : Fin 2, (z j : ℚ) = a * (p₀ j : ℚ) + b * (p₁ j : ℚ) + c * (p₂ j : ℚ)) ↔
-        (b = coord1 (z - p₀) ∧ c = coord2 (z - p₀))) := fun z a b c habc => by
-    rw [← basis2_coord_iff v₁ v₂ hdet (z - p₀) b c]
+        (b = basis2Coord1 v₁ v₂ (z - p₀) ∧ c = basis2Coord2 v₁ v₂ (z - p₀))) :=
+    fun z a b c habc => by
+    rw [← basis2_coord_iff v₁ v₂ hdet' (z - p₀) b c]
     refine forall_congr' fun j => ?_
     have ha : a = 1 - b - c := by linarith
     simp only [Pi.sub_apply, Int.cast_sub, v₁, v₂, ha]
@@ -5320,31 +5353,33 @@ private theorem triangle_basis2_mem_iff (p₀ p₁ p₂ : Fin 2 → ℤ)
     · rintro ⟨lam, hlam, heq⟩
       have hrep : ∀ j : Fin 2, (w j : ℚ) = lam 0 * (v₁ j : ℚ) + lam 1 * (v₂ j : ℚ) := fun j => by
         simpa [Fin.sum_univ_two] using heq j
-      obtain ⟨h1, h2⟩ := (basis2_coord_iff v₁ v₂ hdet w (lam 0) (lam 1)).mp hrep
+      obtain ⟨h1, h2⟩ := (basis2_coord_iff v₁ v₂ hdet' w (lam 0) (lam 1)).mp hrep
       rw [← h1, ← h2]
       exact ⟨(hlam 0).left, by simpa using (hlam 0).right,
              (hlam 1).left, by simpa using (hlam 1).right⟩
     · rintro ⟨h1l, h1r, h2l, h2r⟩
-      refine ⟨![coord1 w, coord2 w], fun i => ?_, fun j => ?_⟩
+      refine ⟨![basis2Coord1 v₁ v₂ w, basis2Coord2 v₁ v₂ w], fun i => ?_, fun j => ?_⟩
       · fin_cases i
         · exact ⟨h1l, by simpa using h1r⟩
         · exact ⟨h2l, by simpa using h2r⟩
       · simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
-        exact (basis2_coord_iff v₁ v₂ hdet w (coord1 w) (coord2 w)).mpr ⟨rfl, rfl⟩ j
+        exact (basis2_coord_iff v₁ v₂ hdet' w _ _).mpr ⟨rfl, rfl⟩ j
   · rw [(mem_trianglePts_iff p₀ p₁ p₂ hdet z).left]
     constructor
     · rintro ⟨a, b, c, ha, hb, hc, habc, heq⟩
       obtain ⟨rfl, rfl⟩ := (hbary_iff z a b c habc).mp heq
       exact ⟨hb, hc, by linarith⟩
     · rintro ⟨hb, hc, hsum⟩
-      exact ⟨1 - coord1 (z - p₀) - coord2 (z - p₀), coord1 (z - p₀), coord2 (z - p₀),
+      exact ⟨1 - basis2Coord1 v₁ v₂ (z - p₀) - basis2Coord2 v₁ v₂ (z - p₀),
+        basis2Coord1 v₁ v₂ (z - p₀), basis2Coord2 v₁ v₂ (z - p₀),
         by linarith, hb, hc, by ring, (hbary_iff z _ _ _ (by ring)).mpr ⟨rfl, rfl⟩⟩
   · constructor
     · rintro ⟨a, b, c, ha, hb, hc, habc, heq⟩
       obtain ⟨rfl, rfl⟩ := (hbary_iff z a b c habc).mp heq
       exact ⟨hb, hc, by linarith⟩
     · rintro ⟨hb, hc, hsum⟩
-      exact ⟨1 - coord1 (z - p₀) - coord2 (z - p₀), coord1 (z - p₀), coord2 (z - p₀),
+      exact ⟨1 - basis2Coord1 v₁ v₂ (z - p₀) - basis2Coord2 v₁ v₂ (z - p₀),
+        basis2Coord1 v₁ v₂ (z - p₀), basis2Coord2 v₁ v₂ (z - p₀),
         by linarith, hb, hc, by ring, (hbary_iff z _ _ _ (by ring)).mpr ⟨rfl, rfl⟩⟩
 
 /-- Characterization of lattice points on the open diagonal between `v₁` and `v₂` in
@@ -5352,17 +5387,15 @@ private theorem triangle_basis2_mem_iff (p₀ p₁ p₂ : Fin 2 → ℤ)
 `(0, v₂ - v₁)`. -/
 private theorem basis2_open_diag_iff (v₁ v₂ : Fin 2 → ℤ)
     (hdet : v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 ≠ 0) (w : Fin 2 → ℤ) :
-    let det : ℤ := v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0
-    let c1 : ℚ := ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / (det : ℚ)
-    let c2 : ℚ := ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / (det : ℚ)
-    (0 < c1 ∧ 0 < c2 ∧ c1 + c2 = 1) ↔
+    (0 < basis2Coord1 v₁ v₂ w ∧ 0 < basis2Coord2 v₁ v₂ w ∧
+      basis2Coord1 v₁ v₂ w + basis2Coord2 v₁ v₂ w = 1) ↔
       ∃ c : ℚ, 0 < c ∧ c < 1 ∧ ∀ j : Fin 2, ((w - v₁) j : ℚ) = c * ((v₂ - v₁) j : ℚ) := by
-  intro det c1 c2
   constructor
   · rintro ⟨hc1, hc2, hsum⟩
-    refine ⟨c2, hc2, by linarith, fun j => ?_⟩
-    have hj := (basis2_coord_iff v₁ v₂ hdet w c1 c2).mpr ⟨rfl, rfl⟩ j
-    have h1 : c1 = 1 - c2 := by linarith
+    refine ⟨basis2Coord2 v₁ v₂ w, hc2, by linarith, fun j => ?_⟩
+    have hj := (basis2_coord_iff v₁ v₂ hdet w (basis2Coord1 v₁ v₂ w)
+      (basis2Coord2 v₁ v₂ w)).mpr ⟨rfl, rfl⟩ j
+    have h1 : basis2Coord1 v₁ v₂ w = 1 - basis2Coord2 v₁ v₂ w := by linarith
     rw [h1] at hj
     simp only [Pi.sub_apply, Int.cast_sub] at hj ⊢
     linarith
@@ -5384,32 +5417,31 @@ private theorem sub_ne_zero_of_det_ne_zero (v₁ v₂ : Fin 2 → ℤ)
   ring
 
 /-- Splitting the interior of the fundamental parallelogram `Z(![p₁ - p₀, p₂ - p₀], 1)` along the
-diagonal `coord1 + coord2 = 1` into two congruent copies of `triangleIntPts` plus the open diagonal.
--/
+diagonal `c1 + c2 = 1` into two congruent copies of `triangleIntPts` plus the open diagonal. -/
 private theorem card_zonotopeRelInt_parallelogram_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
     (hdet : (p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0) ≠ 0) :
-    let v₁ : Fin 2 → ℤ := fun j => p₁ j - p₀ j
-    let v₂ : Fin 2 → ℤ := fun j => p₂ j - p₀ j
-    (zonotopeRelIntLatticePts ![v₁, v₂] 1).card =
+    (zonotopeRelIntLatticePts ![p₁ - p₀, p₂ - p₀] 1).card =
       2 * (triangleIntPts p₀ p₁ p₂).card + ((p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) - 1) := by
-  intro v₁ v₂
-  let det : ℤ := v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0
-  let coord1 (w : Fin 2 → ℤ) : ℚ := ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / (det : ℚ)
-  let coord2 (w : Fin 2 → ℤ) : ℚ := ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / (det : ℚ)
-  obtain ⟨hZint_iff, hTint_iff, _⟩ := triangle_basis2_mem_iff p₀ p₁ p₂ hdet
+  let v₁ := p₁ - p₀
+  let v₂ := p₂ - p₀
+  have hdet' : v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 ≠ 0 := hdet
+  obtain ⟨hZint_iff0, hTint_iff, _⟩ := triangle_basis2_mem_iff p₀ p₁ p₂ hdet
   obtain ⟨S3_open, hS3_open_mem, hS3_open_card⟩ :=
-    card_lattice_segment_open (v₂ - v₁) (sub_ne_zero_of_det_ne_zero v₁ v₂ hdet)
+    card_lattice_segment_open (v₂ - v₁) (sub_ne_zero_of_det_ne_zero v₁ v₂ hdet')
   let Zint := zonotopeRelIntLatticePts ![v₁, v₂] 1
-  let Zlo := Zint.filter fun w => coord1 w + coord2 w < 1
-  let Zeq := Zint.filter fun w => coord1 w + coord2 w = 1
-  let Zhi := Zint.filter fun w => 1 < coord1 w + coord2 w
+  have hZint_iff : ∀ w : Fin 2 → ℤ, w ∈ Zint ↔
+      0 < basis2Coord1 v₁ v₂ w ∧ basis2Coord1 v₁ v₂ w < 1 ∧
+      0 < basis2Coord2 v₁ v₂ w ∧ basis2Coord2 v₁ v₂ w < 1 := hZint_iff0
+  let Zlo := Zint.filter fun w => basis2Coord1 v₁ v₂ w + basis2Coord2 v₁ v₂ w < 1
+  let Zeq := Zint.filter fun w => basis2Coord1 v₁ v₂ w + basis2Coord2 v₁ v₂ w = 1
+  let Zhi := Zint.filter fun w => 1 < basis2Coord1 v₁ v₂ w + basis2Coord2 v₁ v₂ w
   have hZint_part : Zint.card = Zlo.card + Zeq.card + Zhi.card := by
     have hunion : Zint = (Zlo ∪ Zeq) ∪ Zhi := by
       ext w
       simp only [Finset.mem_union, Zlo, Zeq, Zhi, Finset.mem_filter]
       constructor
       · intro hw
-        rcases lt_trichotomy (coord1 w + coord2 w) 1 with hlt | heq | hgt
+        rcases lt_trichotomy (basis2Coord1 v₁ v₂ w + basis2Coord2 v₁ v₂ w) 1 with hlt | heq | hgt
         · exact Or.inl (Or.inl ⟨hw, hlt⟩)
         · exact Or.inl (Or.inr ⟨hw, heq⟩)
         · exact Or.inr ⟨hw, hgt⟩
@@ -5423,51 +5455,53 @@ private theorem card_zonotopeRelInt_parallelogram_eq (p₀ p₁ p₂ : Fin 2 →
   have hZlo_card : Zlo.card = (triangleIntPts p₀ p₁ p₂).card := by
     refine Finset.card_bij (fun w _ => p₀ + w)
       (fun w hw => by
-        simp only [Zlo, Finset.mem_filter, Zint, hZint_iff] at hw
+        simp only [Zlo, Finset.mem_filter, hZint_iff] at hw
         rw [hTint_iff, add_sub_cancel_left]
         exact ⟨hw.left.left, hw.left.right.right.left, hw.right⟩)
       (fun _ _ _ _ h => add_left_cancel h)
       (fun z hz => by
         rw [hTint_iff] at hz
         refine ⟨z - p₀, ?_, add_sub_cancel p₀ z⟩
-        simp only [Zlo, Finset.mem_filter, Zint, hZint_iff]
+        simp only [Zlo, Finset.mem_filter, hZint_iff]
         exact ⟨⟨hz.left, by linarith, hz.right.left, by linarith⟩, hz.right.right⟩)
   have hflip_coord : ∀ w : Fin 2 → ℤ,
-      coord1 (v₁ + v₂ - w) = 1 - coord1 w ∧ coord2 (v₁ + v₂ - w) = 1 - coord2 w := fun w => by
+      basis2Coord1 v₁ v₂ (v₁ + v₂ - w) = 1 - basis2Coord1 v₁ v₂ w ∧
+      basis2Coord2 v₁ v₂ (v₁ + v₂ - w) = 1 - basis2Coord2 v₁ v₂ w := fun w => by
     have hrep : ∀ j : Fin 2, ((v₁ + v₂ - w) j : ℚ) =
-        (1 - coord1 w) * (v₁ j : ℚ) + (1 - coord2 w) * (v₂ j : ℚ) := fun j => by
-      have hj := (basis2_coord_iff v₁ v₂ hdet w (coord1 w) (coord2 w)).mpr ⟨rfl, rfl⟩ j
-      simp only [Pi.sub_apply, Pi.add_apply, Int.cast_sub, Int.cast_add]
-      linarith
-    have h := (basis2_coord_iff v₁ v₂ hdet (v₁ + v₂ - w) (1 - coord1 w) (1 - coord2 w)).mp hrep
+        (1 - basis2Coord1 v₁ v₂ w) * (v₁ j : ℚ) + (1 - basis2Coord2 v₁ v₂ w) * (v₂ j : ℚ) :=
+      fun j => by
+        have hj := (basis2_coord_iff v₁ v₂ hdet' w _ _).mpr ⟨rfl, rfl⟩ j
+        simp only [Pi.sub_apply, Pi.add_apply, Int.cast_sub, Int.cast_add]
+        linarith
+    have h := (basis2_coord_iff v₁ v₂ hdet' (v₁ + v₂ - w) _ _).mp hrep
     exact ⟨h.left.symm, h.right.symm⟩
   have hZhi_card : Zhi.card = Zlo.card := by
     refine Finset.card_bij (fun w _ => v₁ + v₂ - w)
       (fun w hw => by
-        simp only [Zhi, Finset.mem_filter, Zint, hZint_iff] at hw
-        simp only [Zlo, Finset.mem_filter, Zint, hZint_iff, (hflip_coord w).left,
+        simp only [Zhi, Finset.mem_filter, hZint_iff] at hw
+        simp only [Zlo, Finset.mem_filter, hZint_iff, (hflip_coord w).left,
           (hflip_coord w).right]
         exact ⟨⟨by linarith, by linarith, by linarith, by linarith⟩, by linarith⟩)
       (fun _ _ _ _ h => by simpa using congrArg (fun u => v₁ + v₂ - u) h)
       (fun w hw => by
-        simp only [Zlo, Finset.mem_filter, Zint, hZint_iff] at hw
+        simp only [Zlo, Finset.mem_filter, hZint_iff] at hw
         refine ⟨v₁ + v₂ - w, ?_, by simp⟩
-        simp only [Zhi, Finset.mem_filter, Zint, hZint_iff, (hflip_coord w).left,
+        simp only [Zhi, Finset.mem_filter, hZint_iff, (hflip_coord w).left,
           (hflip_coord w).right]
         exact ⟨⟨by linarith, by linarith, by linarith, by linarith⟩, by linarith⟩)
   have hZeq_card : Zeq.card = ((v₂ - v₁) 0).gcd ((v₂ - v₁) 1) - 1 := by
     rw [← hS3_open_card]
     refine Finset.card_bij (fun w _ => w - v₁)
       (fun w hw => by
-        simp only [Zeq, Finset.mem_filter, Zint, hZint_iff] at hw
-        exact (hS3_open_mem _).mpr ((basis2_open_diag_iff v₁ v₂ hdet w).mp
+        simp only [Zeq, Finset.mem_filter, hZint_iff] at hw
+        exact (hS3_open_mem _).mpr ((basis2_open_diag_iff v₁ v₂ hdet' w).mp
           ⟨hw.left.left, hw.left.right.right.left, hw.right⟩))
       (fun _ _ _ _ h => sub_left_inj.mp h)
       (fun u hu => by
         refine ⟨v₁ + u, ?_, add_sub_cancel_left v₁ u⟩
-        have hdiag := (basis2_open_diag_iff v₁ v₂ hdet (v₁ + u)).mpr
+        have hdiag := (basis2_open_diag_iff v₁ v₂ hdet' (v₁ + u)).mpr
           (by simpa only [add_sub_cancel_left] using (hS3_open_mem u).mp hu)
-        simp only [Zeq, Finset.mem_filter, Zint, hZint_iff]
+        simp only [Zeq, Finset.mem_filter, hZint_iff]
         exact ⟨⟨hdiag.left, by linarith, hdiag.right.left, by linarith⟩, hdiag.right.right⟩)
   have hv3_eq : ((v₂ - v₁) 0).gcd ((v₂ - v₁) 1) = (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) := by
     simp only [Pi.sub_apply, v₁, v₂, sub_sub_sub_cancel_right]
@@ -5479,20 +5513,20 @@ private theorem card_zonotopeRelInt_parallelogram_eq (p₀ p₁ p₂ : Fin 2 →
 `|∂T \ open_diag| = gcd(p₁ - p₀) + gcd(p₂ - p₀) + 1`. -/
 private theorem card_triangleBdry_sides_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
     (hdet : (p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0) ≠ 0) :
-    let v₁ : Fin 2 → ℤ := fun j => p₁ j - p₀ j
-    let v₂ : Fin 2 → ℤ := fun j => p₂ j - p₀ j
-    let det : ℤ := v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0
-    let c1 (w : Fin 2 → ℤ) : ℚ := ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / (det : ℚ)
-    let c2 (w : Fin 2 → ℤ) : ℚ := ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / (det : ℚ)
-    ((triangleBdryPts p₀ p₁ p₂).filter fun z => ¬ (0 < c1 (z - p₀) ∧ 0 < c2 (z - p₀))).card =
+    ((triangleBdryPts p₀ p₁ p₂).filter fun z =>
+      ¬ (0 < basis2Coord1 (p₁ - p₀) (p₂ - p₀) (z - p₀) ∧
+         0 < basis2Coord2 (p₁ - p₀) (p₂ - p₀) (z - p₀))).card =
       (p₁ 0 - p₀ 0).gcd (p₁ 1 - p₀ 1) + (p₂ 0 - p₀ 0).gcd (p₂ 1 - p₀ 1) + 1 := by
-  intro v₁ v₂ det c1 c2
+  let v₁ := p₁ - p₀
+  let v₂ := p₂ - p₀
+  have hdet' : v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 ≠ 0 := hdet
   obtain ⟨_, hTint_iff, hTcl_iff⟩ := triangle_basis2_mem_iff p₀ p₁ p₂ hdet
-  have hv₁_ne : v₁ ≠ 0 := fun h => hdet (by rw [congrFun h 0, congrFun h 1]; ring)
-  have hv₂_ne : v₂ ≠ 0 := fun h => hdet (by rw [congrFun h 0, congrFun h 1]; ring)
+  have hv₁_ne : v₁ ≠ 0 := fun h => hdet' (by rw [congrFun h 0, congrFun h 1]; simp)
+  have hv₂_ne : v₂ ≠ 0 := fun h => hdet' (by rw [congrFun h 0, congrFun h 1]; simp)
   obtain ⟨S1_cl, hS1_cl_mem, hS1_cl_card⟩ := card_lattice_segment_closed v₁ hv₁_ne
   obtain ⟨S2_cl, hS2_cl_mem, hS2_cl_card⟩ := card_lattice_segment_closed v₂ hv₂_ne
-  let B_sides := (triangleBdryPts p₀ p₁ p₂).filter fun z => ¬ (0 < c1 (z - p₀) ∧ 0 < c2 (z - p₀))
+  let B_sides := (triangleBdryPts p₀ p₁ p₂).filter fun z =>
+    ¬ (0 < basis2Coord1 v₁ v₂ (z - p₀) ∧ 0 < basis2Coord2 v₁ v₂ (z - p₀))
   have hB_sides_eq : B_sides = S1_cl.image (fun w => p₀ + w) ∪ S2_cl.image (fun w => p₀ + w) := by
     ext z
     simp only [B_sides, Finset.mem_filter, (mem_trianglePts_iff p₀ p₁ p₂ hdet z).right,
@@ -5500,27 +5534,29 @@ private theorem card_triangleBdry_sides_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
       Finset.mem_image, hS1_cl_mem, hS2_cl_mem]
     constructor
     · rintro ⟨⟨⟨h1, h2, hsum⟩, _⟩, hnot⟩
-      have hor : c1 (z - p₀) = 0 ∨ c2 (z - p₀) = 0 := by
+      have hor : basis2Coord1 v₁ v₂ (z - p₀) = 0 ∨ basis2Coord2 v₁ v₂ (z - p₀) = 0 := by
         by_contra hne
         push Not at hne
         exact hnot ⟨lt_of_le_of_ne h1 hne.left.symm, lt_of_le_of_ne h2 hne.right.symm⟩
       rcases hor with hc1 | hc2
-      · refine Or.inr ⟨z - p₀, ⟨c2 (z - p₀), h2, by linarith, fun j => ?_⟩, add_sub_cancel p₀ z⟩
-        have hj := (basis2_coord_iff v₁ v₂ hdet (z - p₀) _ _).mpr ⟨rfl, rfl⟩ j
+      · refine Or.inr ⟨z - p₀, ⟨basis2Coord2 v₁ v₂ (z - p₀), h2, by linarith, fun j => ?_⟩,
+          add_sub_cancel p₀ z⟩
+        have hj := (basis2_coord_iff v₁ v₂ hdet' (z - p₀) _ _).mpr ⟨rfl, rfl⟩ j
         rwa [hc1, zero_mul, zero_add] at hj
-      · refine Or.inl ⟨z - p₀, ⟨c1 (z - p₀), h1, by linarith, fun j => ?_⟩, add_sub_cancel p₀ z⟩
-        have hj := (basis2_coord_iff v₁ v₂ hdet (z - p₀) _ _).mpr ⟨rfl, rfl⟩ j
+      · refine Or.inl ⟨z - p₀, ⟨basis2Coord1 v₁ v₂ (z - p₀), h1, by linarith, fun j => ?_⟩,
+          add_sub_cancel p₀ z⟩
+        have hj := (basis2_coord_iff v₁ v₂ hdet' (z - p₀) _ _).mpr ⟨rfl, rfl⟩ j
         rwa [hc2, zero_mul, add_zero] at hj
     · rintro (⟨w, ⟨c, hc0, hc1, hweq⟩, rfl⟩ | ⟨w, ⟨c, hc0, hc1, hweq⟩, rfl⟩)
       · rw [add_sub_cancel_left]
-        obtain ⟨h1, h2⟩ := (basis2_coord_iff v₁ v₂ hdet w c 0).mp fun j => by
+        obtain ⟨h1, h2⟩ := (basis2_coord_iff v₁ v₂ hdet' w c 0).mp fun j => by
           rw [zero_mul, add_zero]
           exact hweq j
         rw [← h1, ← h2]
         exact ⟨⟨⟨hc0, le_rfl, by linarith⟩, fun h => by linarith [h.right.left]⟩,
           fun h => by linarith [h.right]⟩
       · rw [add_sub_cancel_left]
-        obtain ⟨h1, h2⟩ := (basis2_coord_iff v₁ v₂ hdet w 0 c).mp fun j => by
+        obtain ⟨h1, h2⟩ := (basis2_coord_iff v₁ v₂ hdet' w 0 c).mp fun j => by
           rw [zero_mul, zero_add]
           exact hweq j
         rw [← h1, ← h2]
@@ -5534,10 +5570,10 @@ private theorem card_triangleBdry_sides_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
     · rintro ⟨⟨w₁, ⟨c₁, _, _, hw₁⟩, rfl⟩, ⟨w₂, ⟨c₂, _, _, hw₂⟩, hweq⟩⟩
       have hw : w₂ = w₁ := add_left_cancel hweq
       subst hw
-      obtain ⟨h1, _⟩ := (basis2_coord_iff v₁ v₂ hdet w₂ c₁ 0).mp fun j => by
+      obtain ⟨h1, _⟩ := (basis2_coord_iff v₁ v₂ hdet' w₂ c₁ 0).mp fun j => by
         rw [zero_mul, add_zero]
         exact hw₁ j
-      obtain ⟨h2, _⟩ := (basis2_coord_iff v₁ v₂ hdet w₂ 0 c₂).mp fun j => by
+      obtain ⟨h2, _⟩ := (basis2_coord_iff v₁ v₂ hdet' w₂ 0 c₂).mp fun j => by
         rw [zero_mul, zero_add]
         exact hw₂ j
       have hw0 : w₂ = 0 := funext fun j => by
@@ -5554,7 +5590,7 @@ private theorem card_triangleBdry_sides_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
     Finset.card_image_of_injective _ (add_right_injective p₀),
     Finset.card_image_of_injective _ (add_right_injective p₀),
     hS1_cl_card, hS2_cl_card] at hinc
-  change B_sides.card = _
+  change B_sides.card = (v₁ 0).gcd (v₁ 1) + (v₂ 0).gcd (v₂ 1) + 1
   omega
 
 /-- Counting the boundary lattice points of a nondegenerate lattice triangle:
@@ -5564,22 +5600,21 @@ private theorem card_triangleBdryPts_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
     (triangleBdryPts p₀ p₁ p₂).card =
       (p₁ 0 - p₀ 0).gcd (p₁ 1 - p₀ 1) + (p₂ 0 - p₀ 0).gcd (p₂ 1 - p₀ 1) +
         (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) := by
-  let v₁ : Fin 2 → ℤ := fun j => p₁ j - p₀ j
-  let v₂ : Fin 2 → ℤ := fun j => p₂ j - p₀ j
-  have hv₃_ne : v₂ - v₁ ≠ 0 := sub_ne_zero_of_det_ne_zero v₁ v₂ hdet
+  let v₁ := p₁ - p₀
+  let v₂ := p₂ - p₀
+  have hdet' : v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 ≠ 0 := hdet
+  have hv₃_ne : v₂ - v₁ ≠ 0 := sub_ne_zero_of_det_ne_zero v₁ v₂ hdet'
   have hg₃_pos : 0 < ((v₂ - v₁) 0).gcd ((v₂ - v₁) 1) := by
     by_contra h0
     have hpair := Int.gcd_eq_zero_iff.mp (show ((v₂ - v₁) 0).gcd ((v₂ - v₁) 1) = 0 by omega)
     exact hv₃_ne (funext fun j => by fin_cases j <;> simp [hpair.left, hpair.right])
   obtain ⟨S3_open, hS3_open_mem, hS3_open_card⟩ := card_lattice_segment_open (v₂ - v₁) hv₃_ne
-  let c1 (w : Fin 2 → ℤ) : ℚ :=
-    ((w 0 * v₂ 1 - w 1 * v₂ 0 : ℤ) : ℚ) / ((v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 : ℤ) : ℚ)
-  let c2 (w : Fin 2 → ℤ) : ℚ :=
-    ((v₁ 0 * w 1 - v₁ 1 * w 0 : ℤ) : ℚ) / ((v₁ 0 * v₂ 1 - v₁ 1 * v₂ 0 : ℤ) : ℚ)
   obtain ⟨_, hTint_iff, hTcl_iff⟩ := triangle_basis2_mem_iff p₀ p₁ p₂ hdet
   let B := triangleBdryPts p₀ p₁ p₂
-  let B_diag := B.filter fun z => 0 < c1 (z - p₀) ∧ 0 < c2 (z - p₀)
-  let B_sides := B.filter fun z => ¬ (0 < c1 (z - p₀) ∧ 0 < c2 (z - p₀))
+  let B_diag := B.filter fun z =>
+    0 < basis2Coord1 v₁ v₂ (z - p₀) ∧ 0 < basis2Coord2 v₁ v₂ (z - p₀)
+  let B_sides := B.filter fun z =>
+    ¬ (0 < basis2Coord1 v₁ v₂ (z - p₀) ∧ 0 < basis2Coord2 v₁ v₂ (z - p₀))
   have hB_split : B.card = B_diag.card + B_sides.card := by
     rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.mpr fun _ _ h1 h2 => h2 h1)]
     congr 1
@@ -5592,16 +5627,16 @@ private theorem card_triangleBdryPts_eq (p₀ p₁ p₂ : Fin 2 → ℤ)
       (fun z hz => by
         simp only [B_diag, Finset.mem_filter, B, (mem_trianglePts_iff p₀ p₁ p₂ hdet z).right,
           hTcl_iff, (mem_trianglePts_iff p₀ p₁ p₂ hdet z).left.symm, hTint_iff] at hz
-        have hsum1 : c1 (z - p₀) + c2 (z - p₀) = 1 := by
-          have hnotlt : ¬ c1 (z - p₀) + c2 (z - p₀) < 1 := fun hlt =>
-            hz.left.right ⟨hz.right.left, hz.right.right, hlt⟩
+        have hsum1 : basis2Coord1 v₁ v₂ (z - p₀) + basis2Coord2 v₁ v₂ (z - p₀) = 1 := by
+          have hnotlt : ¬ basis2Coord1 v₁ v₂ (z - p₀) + basis2Coord2 v₁ v₂ (z - p₀) < 1 :=
+            fun hlt => hz.left.right ⟨hz.right.left, hz.right.right, hlt⟩
           linarith [hz.left.left.right.right]
         exact (hS3_open_mem _).mpr
-          ((basis2_open_diag_iff v₁ v₂ hdet (z - p₀)).mp ⟨hz.right.left, hz.right.right, hsum1⟩))
+          ((basis2_open_diag_iff v₁ v₂ hdet' (z - p₀)).mp ⟨hz.right.left, hz.right.right, hsum1⟩))
       (fun _ _ _ _ h => sub_left_inj.mp (sub_left_inj.mp h))
       (fun u hu => by
         refine ⟨p₀ + (v₁ + u), ?_, by rw [add_sub_cancel_left, add_sub_cancel_left]⟩
-        have hdiag := (basis2_open_diag_iff v₁ v₂ hdet (v₁ + u)).mpr
+        have hdiag := (basis2_open_diag_iff v₁ v₂ hdet' (v₁ + u)).mpr
           (by simpa only [add_sub_cancel_left] using (hS3_open_mem u).mp hu)
         simp only [B_diag, Finset.mem_filter, B, (mem_trianglePts_iff p₀ p₁ p₂ hdet _).right,
           hTcl_iff, (mem_trianglePts_iff p₀ p₁ p₂ hdet _).left.symm, hTint_iff, add_sub_cancel_left]
@@ -5624,9 +5659,7 @@ theorem pick_lattice_triangle (p₀ p₁ p₂ : Fin 2 → ℤ)
         (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) ∧
     ((p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0)).natAbs + 2 =
       2 * (triangleIntPts p₀ p₁ p₂).card + (triangleBdryPts p₀ p₁ p₂).card := by
-  let v₁ : Fin 2 → ℤ := fun j => p₁ j - p₀ j
-  let v₂ : Fin 2 → ℤ := fun j => p₂ j - p₀ j
-  let V : Fin 2 → Fin 2 → ℤ := ![v₁, v₂]
+  let V : Fin 2 → Fin 2 → ℤ := ![p₁ - p₀, p₂ - p₀]
   have hV_det : V 0 0 * V 1 1 - V 0 1 * V 1 0 =
       (p₁ 0 - p₀ 0) * (p₂ 1 - p₀ 1) - (p₁ 1 - p₀ 1) * (p₂ 0 - p₀ 0) := rfl
   have hrk : generatorRank V = 2 := by
@@ -5662,7 +5695,9 @@ theorem pick_lattice_triangle (p₀ p₁ p₂ : Fin 2 → ℤ)
     have h2 := hzon.right
     rw [harea] at h2
     simpa using h2
-  have hZint_eq := card_zonotopeRelInt_parallelogram_eq p₀ p₁ p₂ hdet
+  have hZint_eq : (zonotopeRelIntLatticePts V 1).card =
+      2 * (triangleIntPts p₀ p₁ p₂).card + ((p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) - 1) :=
+    card_zonotopeRelInt_parallelogram_eq p₀ p₁ p₂ hdet
   have hB_card := card_triangleBdryPts_eq p₀ p₁ p₂ hdet
   have hg₃_pos : 0 < (p₂ 0 - p₁ 0).gcd (p₂ 1 - p₁ 1) := by
     by_contra h0

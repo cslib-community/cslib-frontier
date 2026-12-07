@@ -1523,7 +1523,8 @@ private theorem coeff_two_var_linear_pow_mul_vandermonde_ne_zero {K : Type*} [Fi
   set d₁ := (p + 1) / 2
   have hd0_pos : 1 ≤ d₀ := by dsimp only [d₀]; omega
   have hd1_eq : d₁ = d₀ + 1 := by dsimp only [d₀, d₁]; omega
-  have hvand2 : vandermondeMvPoly K 2 = MvPolynomial.X (1 : Fin 2) - MvPolynomial.X (0 : Fin 2) := by
+  have hvand2 : vandermondeMvPoly K 2 =
+      MvPolynomial.X (1 : Fin 2) - MvPolynomial.X (0 : Fin 2) := by
     have h1 : Finset.Ioi (1 : Fin 2) = ∅ := by decide
     simp [vandermondeMvPoly, Fin.prod_univ_two, h1]
   rw [hvand2, mul_sub, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply]
@@ -1578,7 +1579,9 @@ theorem card_binaryWeightedRestrictedSumset_ge_charP {K : Type*} [Field K] [Deci
     min (if α + β = 0 then p - 1 else p) (2 * A.card - 2) ≤
       (weightedRestrictedKSumset ![α, β] A).card := by
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
-  have hcalc2 : 2 * A.card - (2 + 1).choose 2 + 1 = 2 * A.card - 2 := by omega
+  have hcalc2 : 2 * A.card - (2 + 1).choose 2 + 1 = 2 * A.card - 2 := by
+    have : (2 + 1).choose 2 = 3 := by decide
+    omega
   have hα_nz : ∀ i : Fin 2, ![α, β] i ≠ 0 := fun i => by fin_cases i <;> assumption
   have hα_inj : Function.Injective (![α, β] : Fin 2 → K) := by
     intro i j hij
@@ -1590,7 +1593,7 @@ theorem card_binaryWeightedRestrictedSumset_ge_charP {K : Type*} [Field K] [Deci
   by_cases hsum0 : α + β = 0
   · rw [ite_eq_left hsum0]
     have h := card_weightedRestrictedKSumset_ge_charP (K := K) (p := p) (k := 2)
-      hα_nz hα_inj (by omega) hA (by omega)
+      hα_nz hα_inj (by omega) hA (by rw [Nat.choose_self]; omega)
     have h1 : p + 1 - 2 = p - 1 := by omega
     rwa [h1, hcalc2] at h
   · rw [ite_eq_right hsum0]
@@ -2681,7 +2684,7 @@ private theorem notMem_restrictedKSumset_three_zmod9 :
     · rintro (⟨hx, _⟩ | ⟨hx, _⟩) <;> exact hx
     · intro hx
       have hxA := hTA hx
-      simp only [A, Finset.mem_insert, Finset.mem_singleton] at hxA
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hxA
       rcases hxA with rfl | rfl | rfl | rfl | rfl | rfl
       · exact Or.inl ⟨hx, by decide⟩
       · exact Or.inr ⟨hx, by decide⟩

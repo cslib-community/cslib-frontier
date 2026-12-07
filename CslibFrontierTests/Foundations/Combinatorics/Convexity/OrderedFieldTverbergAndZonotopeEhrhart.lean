@@ -371,7 +371,7 @@ example :
       decide
   have hsum : ∑ I ∈ S, (2 : ℕ) ^ I.card = 19 := by decide
   refine ⟨hu, ?_⟩
-  rw [card_zonotopeLatticePts_of_isUnimodular hu (by decide : 1 ≤ 2) testUnimod_linIndep_iff, hsum]
+  rw [card_zonotopeLatticePts_of_isUnimodular hu 2 testUnimod_linIndep_iff, hsum]
 
 /-- Non-unimodular full-rank 2D zonotope (`V = ![![2, 0], ![1, 2]]`, `det = 4`, `rank = 2`):
 exact `generatorRank_spec`, Ehrhart count, and Ehrhart–Macdonald reciprocity. -/
@@ -406,7 +406,7 @@ example :
   have hrk : generatorRank V = 2 := by omega
   have hrec := card_zonotopeRelIntLatticePts_reciprocity V (t := 1) le_rfl
   rw [hrk] at hrec
-  exact ⟨hrk, card_zonotopeLatticePts_eq_eval V le_rfl, hrec⟩
+  exact ⟨hrk, card_zonotopeLatticePts_eq_eval V 1, hrec⟩
 
 /-- Low-rank 3D zonotope (`V = ![![2, 0, 0], ![1, 2, 0]]`, `rank = 2 < d = 3`):
 Ehrhart–Macdonald reciprocity holds with `(-1)^2 = +1`. -/

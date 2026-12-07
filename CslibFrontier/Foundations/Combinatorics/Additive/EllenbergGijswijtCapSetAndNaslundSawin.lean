@@ -380,21 +380,26 @@ private theorem card_le_of_hasOrderSliceRankLe_diagonal_two (F : Type*) [Field F
     have hsum2 : ∑ b : A, T ![a, b] * h b = 0 :=
       calc ∑ b : A, T ![a, b] * h b
           = ∑ b : A, (∑ t : Fin r, p t a * q t b) * h b :=
-              sum_congr rfl fun b _ => by rw [hT ![a, b]]; congr 1; exact sum_congr rfl fun t _ => hpq t a b
+              sum_congr rfl fun b _ => by
+                rw [hT ![a, b]]
+                exact congr_arg (· * h b) (sum_congr rfl fun t _ => hpq t a b)
         _ = ∑ t : Fin r, p t a * (∑ b : A, q t b * h b) := by
               simp_rw [sum_mul, mul_assoc]
               rw [sum_comm]
               exact sum_congr rfl fun _ _ => (mul_sum _ _ _).symm
-        _ = 0 := sum_eq_zero fun t _ => by rw [congr_fun hh t, mul_zero]
+        _ = 0 := sum_eq_zero fun t _ => by
+              change p t a * Ψ h t = 0
+              rw [congr_fun hh t, Pi.zero_apply, mul_zero]
     have haa_ne : T ![a, a] ≠ 0 := by
       rw [hdiag]
       intro i j
       fin_cases i <;> fin_cases j <;> rfl
     exact (mul_eq_zero.mp (hsum1.symm.trans hsum2)).resolve_left haa_ne
-  simpa only [Module.finrank_pi, Fintype.card_fin] using LinearMap.finrank_le_finrank_of_injective hinj
+  simpa only [Module.finrank_pi, Fintype.card_fin] using
+    LinearMap.finrank_le_finrank_of_injective hinj
 
 private theorem contract_sliceRank_succ (F : Type*) [Field F] {m r : ℕ}
-    {A : Type u} [Fintype A] [DecidableEq A] {T : (Fin (m + 3) → A) → F}
+    {A : Type u} [Fintype A] {T : (Fin (m + 3) → A) → F}
     {c : Fin r → Fin (m + 3)} {S : Fin r → (Fin (m + 3) → A) → F}
     {u₀ : Fin r → A → F} {v₀ : ∀ t : Fin r, ({i : Fin (m + 3) // i ≠ c t} → A) → F}
     (huv₀ : ∀ t x, S t x = u₀ t (x (c t)) * v₀ t fun i => x i.val)
@@ -425,6 +430,7 @@ private theorem contract_sliceRank_succ (F : Type*) [Field F] {m r : ℕ}
       ∑ t : Fin r, ∑ a : A, h a * S t (Fin.cons a (fun j => (y j).val)) := by
     simp_rw [hT, mul_sum]
     exact sum_comm
+  dsimp only
   rw [hexp, ← sum_filter_add_sum_filter_not (univ : Finset (Fin r)) (fun t => c t = 0)]
   have hI₀_zero : ∑ t ∈ I₀, ∑ a : A, h a * S t (Fin.cons a (fun j => (y j).val)) = 0 := by
     refine sum_eq_zero fun t ht => ?_
@@ -487,7 +493,8 @@ private theorem card_le_of_hasOrderSliceRankLe_diagonal (F : Type*) [Field F] :
     obtain ⟨h, hortho, hsupp_ge⟩ :=
       exists_ortho_card_support_ge F (fun s : Fin #I₀ => u₀ (e₀ s).val)
     have hortho_I₀ : ∀ t : Fin r, c t = 0 → ∑ a : A, u₀ t a * h a = 0 := fun t ht => by
-      simpa only [Equiv.apply_symm_apply] using hortho (e₀.symm ⟨t, mem_filter.mpr ⟨mem_univ _, ht⟩⟩)
+      simpa only [Equiv.apply_symm_apply] using
+        hortho (e₀.symm ⟨t, mem_filter.mpr ⟨mem_univ _, ht⟩⟩)
     let supp : Finset A := univ.filter fun a => h a ≠ 0
     change Fintype.card A - #I₀ ≤ #supp at hsupp_ge
     let T' : (Fin (m + 2) → supp) → F := fun y =>
@@ -519,7 +526,8 @@ private theorem card_le_of_hasOrderSliceRankLe_diagonal (F : Type*) [Field F] :
         rw [hsingle]
         refine mul_ne_zero (mem_filter.mp b₀.property).right ((hdiag _).mpr fun i j => ?_)
         refine Fin.cases ?_ (fun i' => ?_) i
-        · exact Fin.cases rfl (fun j' => by simp only [Fin.cons_zero, Fin.cons_succ, b₀, hall 0 j']) j
+        · exact Fin.cases rfl
+            (fun j' => by simp only [Fin.cons_zero, Fin.cons_succ, b₀, hall 0 j']) j
         · exact Fin.cases (by simp only [Fin.cons_succ, Fin.cons_zero, b₀, hall i' 0])
             (fun j' => by simp only [Fin.cons_succ, hall i' j']) j
     have hcard_B : Fintype.card supp ≤ #I₁ :=
@@ -870,7 +878,11 @@ private theorem zmod_add3_pow_eq_sum (p : ℕ) [Fact p.Prime] (a b c : ZMod p) :
     (((p - 1).choose p₂.fst : ℕ) : ZMod p) * ((p₂.fst.choose p₂.snd : ℕ) : ZMod p) *
       (a ^ p₂.snd * b ^ (p₂.fst - p₂.snd) * c ^ (p - 1 - p₂.fst)))]
   refine sum_bij (fun (p₂ : Σ _d : ℕ, ℕ) hp₂ =>
-    (⟨p₂.snd, by rcases mem_sigma.mp hp₂ with ⟨hd, he⟩; have := mem_range.mp hd; have := mem_range.mp he; omega⟩,
+    (⟨p₂.snd, by
+      rcases mem_sigma.mp hp₂ with ⟨hd, he⟩
+      have := mem_range.mp hd
+      have := mem_range.mp he
+      omega⟩,
      ⟨p₂.fst - p₂.snd, by rcases mem_sigma.mp hp₂ with ⟨hd, _⟩; have := mem_range.mp hd; omega⟩,
      ⟨p - 1 - p₂.fst, by omega⟩)) ?_ ?_ ?_ ?_
   · intro p₂ hp₂
@@ -881,17 +893,19 @@ private theorem zmod_add3_pow_eq_sum (p : ℕ) [Fact p.Prime] (a b c : ZMod p) :
   · intro ⟨d₁, e₁⟩ hp₁ ⟨d₂, e₂⟩ hp₂ hEq
     rcases mem_sigma.mp hp₁ with ⟨hd₁, _⟩
     rcases mem_sigma.mp hp₂ with ⟨hd₂, _⟩
-    have _ := mem_range.mp hd₁
-    have _ := mem_range.mp hd₂
+    have hd₁' : d₁ < p := mem_range.mp hd₁
+    have hd₂' : d₂ < p := mem_range.mp hd₂
     have h_e : e₁ = e₂ := congr_arg (fun q => match q with | (x, _, _) => x.val) hEq
-    have h_d' : p - 1 - d₁ = p - 1 - d₂ := congr_arg (fun q => match q with | (_, _, z) => z.val) hEq
+    have h_d' : p - 1 - d₁ = p - 1 - d₂ :=
+      congr_arg (fun q => match q with | (_, _, z) => z.val) hEq
     have h_d : d₁ = d₂ := by omega
     subst h_d h_e
     rfl
   · intro ⟨u, v, w⟩ hτ
     have heq : u.val + v.val + w.val = p - 1 := (mem_filter.mp hτ).right
     refine ⟨⟨u.val + v.val, u.val⟩,
-      mem_sigma.mpr ⟨mem_range.mpr (by dsimp only; omega), mem_range.mpr (by dsimp only; omega)⟩, ?_⟩
+      mem_sigma.mpr ⟨mem_range.mpr (by dsimp only; omega),
+        mem_range.mpr (by dsimp only; omega)⟩, ?_⟩
     ext <;> dsimp only <;> omega
   · intro p₂ hp₂
     rcases mem_sigma.mp hp₂ with ⟨_, he⟩
@@ -1182,8 +1196,9 @@ private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 
       (49 / 64 : ℚ) ^ 6 * (1 - 9 / (4 * (p : ℚ) ^ 2)) ≤ r ^ (3 * p) := by
   intro r
   set pQ : ℚ := (p : ℚ)
+  have hpQ_ne : pQ ≠ 0 := by positivity
   have h2p_pos : 0 < 2 * pQ := by positivity
-  have hr_eq : r = 1 - 1 / (2 * pQ) := by dsimp only [r]; field_simp
+  have hr_eq : r = 1 - 1 / (2 * pQ) := by dsimp only [r]; field_simp [hpQ_ne]; ring
   have hr0 : 0 ≤ r := div_nonneg (by cast_linarith [hp9]) h2p_pos.le
   have hneg2 : (-2 : ℚ) ≤ -(1 / (2 * pQ)) := by
     have : 1 / (2 * pQ) ≤ 1 := (div_le_iff₀ h2p_pos).mpr (by cast_linarith [hp9])
@@ -1216,7 +1231,7 @@ private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 
         ((1 - (b : ℚ) / (2 * pQ)) * (1 - (c : ℚ) / (2 * pQ)) -
           (49 / 64 : ℚ) * (1 + 1 / (4 * pQ))) =
         16 * (4 * ((b : ℚ) * (c : ℚ)) - ((m : ℚ) ^ 2 - 1)) + (7 * pQ - 12) := by
-      field_simp
+      field_simp [hpQ_ne]
       rw [hc_eq, hpQ_m]
       ring
     rw [hid]
@@ -1256,11 +1271,12 @@ private theorem capSetCramerNum_ratio_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2
   · rcases (by omega : p = 3 ∨ p = 5 ∨ p = 7) with rfl | rfl | rfl <;> decide
   push Not at hp9
   set pQ : ℚ := (p : ℚ)
+  have hpQ_ne : pQ ≠ 0 := by positivity
   let r : ℚ := (2 * pQ - 1) / (2 * pQ)
   obtain ⟨hr0, hrp1, hr3p⟩ := cramer_ratio_pow_bounds hp9 hodd
   have hp_1mr3 : pQ * (1 - r ^ 3) = (12 * pQ ^ 2 - 6 * pQ + 1) / (8 * pQ ^ 2) := by
     dsimp only [r]
-    field_simp
+    field_simp [hpQ_ne]
     ring
   have hp_1mr3_nn : 0 ≤ pQ * (1 - r ^ 3) := by
     rw [hp_1mr3]
@@ -1283,14 +1299,14 @@ private theorem capSetCramerNum_ratio_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2
           25 * (1 - (49 / 64 : ℚ) ^ 6 * (1 - 9 / (4 * pQ ^ 2)))) =
         71110241508 * (t : ℚ) ^ 3 + 1919976520716 * (t : ℚ) ^ 2 +
           13239010867051 * (t : ℚ) + 15703987734587 := by
-      field_simp
+      field_simp [hpQ_ne]
       rw [hpQ_t]
       ring
     rw [hcubic]
     positivity
   have h1mr3_pos : 0 < 1 - r ^ 3 := by
     have hr_lt1 : r < 1 := by
-      rw [show r = 1 - 1 / (2 * pQ) by dsimp only [r]; field_simp]
+      rw [show r = 1 - 1 / (2 * pQ) by dsimp only [r]; field_simp [hpQ_ne]]
       linarith [(by positivity : 0 < 1 / (2 * pQ))]
     linarith [pow_lt_one₀ hr0 hr_lt1 (by decide : 3 ≠ 0)]
   have hsum_le : 25 * (∑ j ∈ range p, (r ^ 3) ^ j) ≤ 23 * pQ * r ^ (p - 1) := by
@@ -1305,7 +1321,8 @@ private theorem capSetCramerNum_ratio_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2
   have h2p1_cast : ((2 * p - 1 : ℕ) : ℚ) = 2 * pQ - 1 := by
     dsimp only [pQ]
     rw [Nat.cast_sub (by omega), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
-  have hnum_Q : (2 * pQ) ^ (3 * (p - 1)) * (∑ j ∈ range p, (r ^ 3) ^ j) = (capSetCramerNum p : ℚ) := by
+  have hnum_Q : (2 * pQ) ^ (3 * (p - 1)) * (∑ j ∈ range p, (r ^ 3) ^ j) =
+      (capSetCramerNum p : ℚ) := by
     dsimp only [capSetCramerNum, r]
     rw [mul_sum, Nat.cast_sum]
     refine sum_congr rfl fun j hj => ?_
@@ -1508,7 +1525,8 @@ private theorem pellegrino_eq_smul_of_bilin_zero {x y : Fin 4 → ZMod 3}
   have hw_zero : w = 0 := funext fun i => by fin_cases i <;> assumption
   funext i
   have hwi : y 0 * x i - x 0 * y i = 0 := by
-    simpa only [w, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] using congr_fun hw_zero i
+    simpa only [w, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply] using
+      congr_fun hw_zero i
   dsimp only [Pi.smul_apply, smul_eq_mul]
   calc y i = (x 0)⁻¹ * (x 0 * y i) := by rw [inv_mul_cancel_left₀ hx0]
     _ = (x 0)⁻¹ * (y 0 * x i) := by rw [(sub_eq_zero.mp hwi).symm]
@@ -1783,11 +1801,13 @@ private theorem zmod2_prod_add3_split {n : ℕ} (I : Finset (Fin n)) (c₀ u v :
   congr 1
   · exact prod_congr rfl fun i hi => by rw [(mem_filter.mp hi).right]
   · rw [← prod_filter_mul_prod_filter_not (I.filter fun i => σ i ≠ 0) (fun i => σ i = 1)]
-    have hf1 : (I.filter fun i => σ i ≠ 0).filter (fun i => σ i = 1) = I.filter (fun i => σ i = 1) := by
+    have hf1 : (I.filter fun i => σ i ≠ 0).filter (fun i => σ i = 1) =
+        I.filter (fun i => σ i = 1) := by
       ext i
       simp only [mem_filter]
       exact ⟨fun h => ⟨h.left.left, h.right⟩, fun h => ⟨⟨h.left, by rw [h.right]; decide⟩, h.right⟩⟩
-    have hf2 : (I.filter fun i => σ i ≠ 0).filter (fun i => σ i ≠ 1) = I.filter (fun i => σ i = 2) := by
+    have hf2 : (I.filter fun i => σ i ≠ 0).filter (fun i => σ i ≠ 1) =
+        I.filter (fun i => σ i = 2) := by
       ext i
       simp only [mem_filter]
       exact ⟨fun h => ⟨h.left.left, fin3_eq_two_of_ne (σ i) h.left.right h.right⟩,
@@ -1819,8 +1839,8 @@ private theorem zmod2_multilinear_shift_sliceRank_le {n k : ℕ}
     have hdisj : Disjoint (lbl ω 0) (lbl ω 1) :=
       disjoint_filter.mpr fun _ _ h1 h2 => absurd (h1.symm.trans h2) (by decide)
     have hc1 := card_union_of_disjoint hdisj
-    have hc2 := card_le_card (union_subset (filter_subset (fun i => ω.snd i = 1) ω.fst.val)
-      (filter_subset (fun i => ω.snd i = 2) ω.fst.val))
+    have hc2 : #(lbl ω 0 ∪ lbl ω 1) ≤ #ω.fst.val :=
+      card_le_card (union_subset (filter_subset _ _) (filter_subset _ _))
     have hc3 := (mem_filter.mp ω.fst.property).right
     exact if h0 : #(lbl ω 0) ≤ k / 2 then ⟨0, mem_filter.mpr ⟨mem_univ _, h0⟩⟩
       else ⟨1, mem_filter.mpr ⟨mem_univ _, by omega⟩⟩
@@ -1834,8 +1854,10 @@ private theorem zmod2_multilinear_shift_sliceRank_le {n k : ℕ}
       ext ⟨I, σ⟩
       simp only [idxSet, mem_filter, mem_univ, true_and, mem_biUnion, mem_image,
         Fintype.mem_piFinset, Prod.mk.injEq]
-      refine ⟨fun h => ⟨I, ⟨σ, fun i => by split_ifs with hi; exact mem_univ _; exact mem_singleton.mpr (h i hi),
-        rfl, rfl⟩⟩, ?_⟩
+      refine ⟨fun h => ⟨I, ⟨σ, fun i => by
+        split_ifs with hi
+        · exact mem_univ _
+        · exact mem_singleton.mpr (h i hi), rfl, rfl⟩⟩, ?_⟩
       rintro ⟨_, σ', hσ', rfl, rfl⟩ i hi
       have := hσ' i
       rw [ite_eq_right hi] at this
@@ -1862,7 +1884,7 @@ theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
   by_cases hn0 : n = 0
   · subst hn0
     have hcard1 : #A ≤ 1 := (card_le_univ A).trans_eq (by
-      simp only [card_univ, Fintype.card_pi, univ_eq_empty, prod_empty])
+      simp only [Fintype.card_pi, univ_eq_empty, prod_empty])
     simp only [Nat.zero_div, zero_add, range_one, sum_singleton, Nat.choose_zero_right, pow_zero,
       mul_one]
     omega
@@ -1875,7 +1897,9 @@ theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
       symm
       refine card_bij (fun q _ => liftZ4Bit q.fst + liftZ4Two q.snd)
         (fun _ hq => (mem_filter.mp hq).right) (fun _ _ _ _ h => hbij.injective h)
-        (fun x hx => let ⟨q, hq⟩ := hbij.surjective x; ⟨q, mem_filter.mpr ⟨mem_univ q, hq ▸ hx⟩, hq⟩)
+        (fun x hx => by
+          obtain ⟨q, hq⟩ := hbij.surjective x
+          exact ⟨q, mem_filter.mpr ⟨mem_univ q, by dsimp only at hq; rwa [hq]⟩, hq⟩)
     rw [hEq, card_eq_sum_ones, sum_filter, Fintype.sum_prod_type]
     exact sum_congr rfl fun c _ => by simp only [Ac, card_filter]
   let S : Finset (Fin n → ZMod 2) := univ.filter fun c => (Ac c).Nonempty
@@ -1884,7 +1908,8 @@ theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
     obtain ⟨w, hw⟩ := (mem_filter.mp hmemS).right
     have hxy := hA _ (mem_filter.mp hu).right _ (mem_filter.mp hv).right _ (mem_filter.mp hw).right
       (liftZ4_add_eq_two_smul c u v w)
-    exact huv (congr_arg Prod.snd ((liftZ4_bijective n).injective (a₁ := (c, u)) (a₂ := (c, v)) hxy))
+    exact huv (congr_arg Prod.snd
+      ((liftZ4_bijective n).injective (a₁ := (c, u)) (a₂ := (c, v)) hxy))
   let k : ℕ := (2 * n) / 3
   let R : ℕ := 2 * ∑ j ∈ range (k / 2 + 1), n.choose j
   let S' : Finset (Fin n → ZMod 2) := S.filter fun c => R < #(Ac c)
@@ -1899,7 +1924,10 @@ theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
       have hoff : f 0 ≠ f 1 → T₂ f = 0 := fun h01 =>
         hP_compl _ fun hm => hdisj_shift c₀ (f 0).val (f 0).property
           (f 1).val (f 1).property (fun hv => h01 (Subtype.ext hv)) (mem_filter.mp hm).left
-      refine ⟨fun hne i j => by fin_cases i <;> fin_cases j <;> first | rfl | exact by_contra fun h => hne (hoff h) | exact by_contra fun h => hne (hoff (Ne.symm h)),
+      refine ⟨fun hne i j => by
+          fin_cases i <;> fin_cases j <;>
+            first | rfl | exact by_contra fun h => hne (hoff h)
+                  | exact by_contra fun h => hne (hoff (Ne.symm h)),
         fun hall => ?_⟩
       have hsum_c₀ : c₀ + (f 0).val + (f 1).val = c₀ := by
         rw [congr_arg Subtype.val (hall 0 1)]
@@ -1915,6 +1943,7 @@ theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
   have hS'_le3 : #S' ≤ ∑ j ∈ range (n / 3 + 1), n.choose j :=
     hS'_le.trans (sum_le_sum_of_subset (range_mono (by omega)))
   have hR_eq : R = 2 * ∑ j ∈ range (n / 3 + 1), n.choose j := by
+    dsimp only [R]
     rw [show k / 2 = n / 3 by omega]
   have hcard_univ : #(univ : Finset (Fin n → ZMod 2)) = 2 ^ n := by
     simp only [card_univ, Fintype.card_pi, prod_const, Fintype.card_fin, ZMod.card]
@@ -1929,7 +1958,8 @@ theorem card_zmodFour_threeAPFree_le {n : ℕ} {A : Finset (Fin n → ZMod 4)}
   rw [hA_sum, ← sum_filter_add_sum_filter_not univ (fun c => c ∈ S'),
     show univ.filter (fun c => c ∈ S') = S' by ext c; simp only [mem_filter, mem_univ, true_and]]
   have hpart1 : ∑ c ∈ S', #(Ac c) ≤ #S' * 2 ^ n :=
-    (sum_le_sum fun c _ => (card_le_univ (Ac c)).trans_eq hcard_univ).trans_eq (by rw [sum_const, smul_eq_mul])
+    (sum_le_sum fun c _ => (card_le_univ (Ac c)).trans_eq hcard_univ).trans_eq
+      (by rw [sum_const, smul_eq_mul])
   have hpart2 : ∑ c ∈ univ.filter (fun c => c ∉ S'), #(Ac c) ≤ 2 ^ n * R :=
     ((sum_le_sum hnotS'_le).trans (sum_le_sum_of_subset (filter_subset _ _))).trans_eq (by
       rw [sum_const, hcard_univ, smul_eq_mul])
@@ -2150,7 +2180,11 @@ private theorem sunflower_indicator_tensor_sliceRank_le {n : ℕ} (ℱ : Finset 
         ∑ σ ∈ (univ : Finset (Fin n → Fin 4)), coef σ * ∏ j : Fin 3, basis j (lbl σ j) (f j) := by
     intro f
     let term : Fin n → Fin 4 → ℚ := fun i s =>
-      match s with | 0 => 2 | 1 => -indQ (f 0).val i | 2 => -indQ (f 1).val i | 3 => -indQ (f 2).val i
+      match s with
+      | 0 => 2
+      | 1 => -indQ (f 0).val i
+      | 2 => -indQ (f 1).val i
+      | 3 => -indQ (f 2).val i
     have hfac : ∀ i : Fin n,
         2 - (indQ (f 0).val i + indQ (f 1).val i + indQ (f 2).val i) = ∑ s : Fin 4, term i s :=
       fun i => by rw [Fin.sum_univ_four]; dsimp only [term]; ring
