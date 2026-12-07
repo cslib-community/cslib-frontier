@@ -27,10 +27,10 @@ and exact finite-parameter boundary evaluations (`n = 0, 1, 2, 3`) for
    arbitrary `{Within}` for any `n`-bit primes `p, q`
    (`indistinguishableWithin_randomPrimeSwapGame`).
 3. **Small-bitwidth boundaries (`n = 0, 1, 2, 3`)**: at `n = 0` and `n = 1`, `randomPrime` and
-   `genModulus` fail with exact probability `1` (`eval_randomPrime_zero`, `eval_randomPrime_one`,
-   `eval_genModulus_one`, showing the `1 < n` hypothesis is sharp); at `n = 2` every candidate lies
-   in `{2, 3}`, yielding exact `0`-error generation; and at `n = 3` (`{4, 5, 6, 7}`) exact
-   `nonPrimeRate 3 = 2⁻¹`.
+   `genModulus` fail with exact probability `1` (`succProbability_randomPrimeFailGame_zero`,
+   `eval_randomPrime_one`, `eval_genModulus_one`, showing the `1 < n` hypothesis is sharp); at
+   `n = 2` every candidate lies in `{2, 3}`, yielding exact `0`-error generation; and at `n = 3`
+   (`{4, 5, 6, 7}`) exact `nonPrimeRate 3 = 2⁻¹`.
 
 ## Main definitions
 
@@ -52,10 +52,10 @@ and exact finite-parameter boundary evaluations (`n = 0, 1, 2, 3`) for
   bounds.
 * `Cslib.Crypto.indistinguishableWithin_randomPrimeSwapGame`: `0`-error prime-output symmetry over
   arbitrary `{Within}`.
-* `Cslib.Crypto.eval_randomPrime_zero`, `Cslib.Crypto.eval_randomPrime_one`,
-  `Cslib.Crypto.eval_genModulus_one`, `Cslib.Crypto.eval_randomPrime_two_exact`,
-  `Cslib.Crypto.nonPrimeRate_one`, `Cslib.Crypto.nonPrimeRate_two`,
-  `Cslib.Crypto.nonPrimeRate_three`: exact finite-bitwidth boundary evaluations.
+* `Cslib.Crypto.eval_randomPrime_one`, `Cslib.Crypto.eval_genModulus_one`,
+  `Cslib.Crypto.eval_randomPrime_two_exact`, `Cslib.Crypto.nonPrimeRate_one`,
+  `Cslib.Crypto.nonPrimeRate_two`, `Cslib.Crypto.nonPrimeRate_three`: exact finite-bitwidth
+  boundary evaluations.
 -/
 
 public section
@@ -104,9 +104,10 @@ noncomputable def randomPrimeFailGame (n : ℕ) : Game :=
 noncomputable def genModulusInvalidGame (n : ℕ) : Game :=
   (ProbComp.eval (genModulus n)).map fun out => !isValidGenModulusOut n out
 
-/-- `randomPrime n` emits a composite number with probability at most `3 * n ^ 2 / 2 ^ n`. -/
-theorem succProbability_randomPrimeCompositeGame_le (n : ℕ) :
-    Game.succProbability (randomPrimeCompositeGame n) ≤ (3 * n ^ 2 : ℝ≥0) / 2 ^ n := by
+private theorem succProbability_randomPrimeCompositeGame_le_of_outer {n : ℕ} {p : ℝ≥0}
+    (h : (ProbComp.eval (randomPrime n)).toOuterMeasure
+        {found | ∃ p, found = some p ∧ ¬ p.Prime} ≤ (p : ℝ≥0∞)) :
+    Game.succProbability (randomPrimeCompositeGame n) ≤ p := by
   have heq :
       (randomPrimeCompositeGame n) true =
         (ProbComp.eval (randomPrime n)).toOuterMeasure
@@ -115,16 +116,18 @@ theorem succProbability_randomPrimeCompositeGame_le (n : ℕ) :
       PMF.toOuterMeasure_map_apply]
     congr 1
     ext found
-    rcases found with _ | p <;> simp
-  have hbound :
-      (randomPrimeCompositeGame n) true ≤ (((3 * n ^ 2 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [heq]
-    refine (toOuterMeasure_randomPrime_not_prime_le n).trans_eq ?_
-    rw [ENNReal.coe_div (by positivity)]
-    push_cast
-    rw [div_eq_mul_inv]
-  rw [Game.succProbability]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound).trans_eq (ENNReal.toNNReal_coe _)
+    rcases found with _ | q <;> simp
+  rw [Game.succProbability, heq]
+  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top h).trans_eq (ENNReal.toNNReal_coe _)
+
+/-- `randomPrime n` emits a composite number with probability at most `3 * n ^ 2 / 2 ^ n`. -/
+theorem succProbability_randomPrimeCompositeGame_le (n : ℕ) :
+    Game.succProbability (randomPrimeCompositeGame n) ≤ (3 * n ^ 2 : ℝ≥0) / 2 ^ n :=
+  succProbability_randomPrimeCompositeGame_le_of_outer <|
+    (toOuterMeasure_randomPrime_not_prime_le n).trans_eq <| by
+      rw [ENNReal.coe_div (by positivity)]
+      push_cast
+      rw [div_eq_mul_inv]
 
 private theorem succProbability_randomPrimeFailGame_le_of_none {n : ℕ} {p : ℝ≥0}
     (h : ProbComp.eval (randomPrime n) none ≤ (p : ℝ≥0∞)) :
@@ -259,16 +262,8 @@ end PrimeUniformitySymmetry
 
 section SmallBitwidthBoundaries
 
-/-- At bitwidth `n = 0`, `randomPrime 0` performs `0` retries and returns `none` with certainty. -/
-theorem eval_randomPrime_zero : ProbComp.eval (randomPrime 0) = PMF.pure none := by
-  simp [randomPrime, ProbComp.eval_pure]
-
-/-- At bitwidth `n = 0`, `genModulus 0` returns `none` with certainty. -/
-theorem eval_genModulus_zero : ProbComp.eval (genModulus 0) = PMF.pure none := by
-  simp [genModulus, eval_randomPrime_zero, ProbComp.eval_bind]
-
 /-- At bitwidth `n = 1`, `primeCandidate 1` puts mass `1` on `1` (which is not prime). -/
-theorem eval_primeCandidate_one : ProbComp.eval (primeCandidate 1) = PMF.pure 1 := by
+private theorem eval_primeCandidate_one : ProbComp.eval (primeCandidate 1) = PMF.pure 1 := by
   simp only [primeCandidate, Nat.sub_self, BitString.eval_sampleList, BitString.uniformList_zero,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, List.nil_append]
   rfl
@@ -279,7 +274,8 @@ theorem nonPrimeRate_one : nonPrimeRate 1 = 1 := by
   simp [Nat.not_prime_one]
 
 /-- At bitwidth `n = 1`, Miller–Rabin rejects `1` with probability `1`. -/
-theorem eval_millerRabinRound_one : ProbComp.eval (millerRabinRound 1) = PMF.pure false := by
+private theorem eval_millerRabinRound_one :
+    ProbComp.eval (millerRabinRound 1) = PMF.pure false := by
   have hver (coins : List Bool) : Complexity.MillerRabin.verifier (1, coins) = true := by
     simp [Complexity.MillerRabin.verifier]
   simp only [millerRabinRound, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
@@ -333,7 +329,7 @@ theorem eval_genModulus_one : ProbComp.eval (genModulus 1) = PMF.pure none := by
 /-- At `n = 0`, `randomPrimeFailGame 0` succeeds with exact probability `1`. -/
 theorem succProbability_randomPrimeFailGame_zero :
     Game.succProbability (randomPrimeFailGame 0) = 1 := by
-  simp [randomPrimeFailGame, eval_randomPrime_zero, Game.succProbability]
+  simp [randomPrimeFailGame, randomPrime, ProbComp.eval_pure, Game.succProbability]
 
 /-- At `n = 1`, `randomPrimeFailGame 1` succeeds with exact probability `1`, witnessing sharpness
 of the `1 < n` hypothesis for `succProbability_randomPrimeFailGame_le_inv_two_pow`. -/
@@ -393,23 +389,15 @@ private theorem support_randomPrime_two {found : Option ℕ}
 
 /-- At `n = 2`, `randomPrimeFailGame 2` has exact probability `0`. -/
 theorem succProbability_randomPrimeFailGame_two :
-    Game.succProbability (randomPrimeFailGame 2) = 0 := by
-  have h0 : randomPrimeFailGame 2 = PMF.pure false := by
-    rw [randomPrimeFailGame, Probability.PMF.map_eq_pure_iff]
-    intro found hsupp
-    obtain ⟨p, rfl, _⟩ := support_randomPrime_two hsupp
-    rfl
-  simp [h0, Game.succProbability]
+    Game.succProbability (randomPrimeFailGame 2) = 0 :=
+  nonpos_iff_eq_zero.mp
+    (succProbability_randomPrimeFailGame_le_of_none eval_randomPrime_two_exact.1.le)
 
 /-- At `n = 2`, `randomPrimeCompositeGame 2` has exact probability `0`. -/
 theorem succProbability_randomPrimeCompositeGame_two :
-    Game.succProbability (randomPrimeCompositeGame 2) = 0 := by
-  have h0 : randomPrimeCompositeGame 2 = PMF.pure false := by
-    rw [randomPrimeCompositeGame, Probability.PMF.map_eq_pure_iff]
-    intro found hsupp
-    obtain ⟨p, rfl, hp, _⟩ := support_randomPrime_two hsupp
-    simp [hp]
-  simp [h0, Game.succProbability]
+    Game.succProbability (randomPrimeCompositeGame 2) = 0 :=
+  nonpos_iff_eq_zero.mp
+    (succProbability_randomPrimeCompositeGame_le_of_outer eval_randomPrime_two_exact.2.le)
 
 /-- At `n = 2`, `genModulusInvalidGame 2` has exact probability `0`. -/
 theorem succProbability_genModulusInvalidGame_two :

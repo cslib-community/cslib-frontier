@@ -22,9 +22,7 @@ Concrete finite-parameter checks with `0` `False`/refutable premises for:
   `d23` (`q = 11`), uniform strict PPT `schnorrZeroGuessProver` and `dlogZeroGuesser` hitting
   `(11 : ℝ≥0)⁻¹`, and witness prover hitting `1`.
 * `CslibFrontier/Crypto/Computational/ModulusGeneration/Concrete.lean`: concrete composite and
-  failure bounds at `n = 5, 10, 12`, `0`-error generation at `n = 2`, exact `1 / 2` candidate
-  density at `n = 3`, prime-swap `0`-error symmetry (`5` vs `7`), and sharp `1`-failure
-  sharpness at `n = 0, 1`.
+  failure bounds at `n = 5, 10, 12` and prime-swap `0`-error symmetry (`5` vs `7`) at `n = 3`.
 * `CslibFrontier/Crypto/Protocols/SigmaProtocol/Interactive/Concrete.lean`: 2D linear Sigma
   protocol over `ZMod 7` separating true statement `(3, 0)` (exact `0`-error HVZK, `= 1` honest
   prover, and `1`-advantage rejecting-simulator break) from false statement `(0, 1)` (concrete
@@ -106,22 +104,9 @@ private theorem schnorr_concrete_attacks :
 
 end SchnorrPoKTests
 
-/-! ### 2. Modulus Generation Concrete Checks (`n = 0, 1, 2, 3, 5, 10, 12`) -/
+/-! ### 2. Modulus Generation Concrete Checks (`n = 3, 5, 10, 12`) -/
 
 section ModulusGenTests
-
-private theorem modgen_boundary_checks :
-    nonPrimeRate 1 = 1 ∧ nonPrimeRate 2 = 0 ∧ nonPrimeRate 3 = (2 : ℝ≥0)⁻¹ ∧
-    Game.succProbability (randomPrimeFailGame 0) = 1 ∧
-    Game.succProbability (randomPrimeFailGame 1) = 1 ∧
-    Game.succProbability (genModulusInvalidGame 1) = 1 ∧
-    Game.succProbability (randomPrimeFailGame 2) = 0 ∧
-    Game.succProbability (randomPrimeCompositeGame 2) = 0 ∧
-    Game.succProbability (genModulusInvalidGame 2) = 0 :=
-  ⟨nonPrimeRate_one, nonPrimeRate_two, nonPrimeRate_three,
-    succProbability_randomPrimeFailGame_zero, succProbability_randomPrimeFailGame_one,
-    succProbability_genModulusInvalidGame_one, succProbability_randomPrimeFailGame_two,
-    succProbability_randomPrimeCompositeGame_two, succProbability_genModulusInvalidGame_two⟩
 
 private theorem modgen_concrete_soundness_and_symmetry :
     Game.succProbability (randomPrimeCompositeGame 10) ≤ (300 : ℝ≥0) / 1024 ∧

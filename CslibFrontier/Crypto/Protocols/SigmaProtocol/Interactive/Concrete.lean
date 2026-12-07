@@ -36,7 +36,7 @@ and sharp challenge-guessing and honest-prover bounds on `SigmaProtocol.soundGam
    `indistinguishable_interactiveSoundGame_of_negligible` when
    `(Fintype.card (CF (idx n)) : ℝ≥0)⁻¹` is negligible), `interactiveFixedProver` and
    `interactiveSimGuessProver` achieve exact probability `(Fintype.card C : ℝ≥0)⁻¹`
-   `(Fintype.card C : ℝ≥0)⁻¹` (`succProbability_soundGame_fixedProver_of_specialSoundness`,
+   (`succProbability_soundGame_fixedProver_of_specialSoundness`,
    `succProbability_soundGame_simGuessProver`), while `P.toInteractiveProver` adapted to `Unit`
    achieves exact probability `1` (`succProbability_soundGame_honest`).
 
@@ -218,7 +218,8 @@ Bool)` on `(idx n, enc.statement (idx n) (relY n))`. -/
   let w ← ProbComp.eval (simWord (idx n, (enc.toInteractiveEncoding PF).statement (idx n) (relY n)))
   ProbComp.eval (D n w)
 
-/-- **Concrete word-level HVZK transfer**: `EfficientHVZK` on an indexed protocol family yields
+/-- **Concrete word-level HVZK transfer**: `HVZK` and `Interactive.SimulatorRealizedBy` (as
+supplied by `EfficientHVZK`, without requiring `IsPPTOn`) on an indexed protocol family yield
 `Game.IndistinguishableWithin` between encoded honest and simulated interactive transcripts with
 error `fun n _ => εBound n` over arbitrary `{Within}`. -/
 theorem indistinguishableWithin_interactiveWordHVZK

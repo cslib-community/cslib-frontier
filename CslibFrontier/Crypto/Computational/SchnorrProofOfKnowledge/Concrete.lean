@@ -33,7 +33,8 @@ Single-instance acceptance experiment and sharp challenge-guessing / witness-kno
   game on fixed `(d, u)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrZeroGuessProver`: uniform strict PPT challenge-guessing
   prover for `0`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrWitnessProver`: honest witness-knowing prover.
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrWitnessProver`: deterministic zero-nonce
+  witness-knowing prover.
 
 ## Main results
 
@@ -152,7 +153,8 @@ theorem inv_le_succProbability_schnorrPoKGame_zeroGuess (setup : ℕ → PMF F.D
   rw [← ENNReal.toNNReal_natCast M, ← ENNReal.toNNReal_inv, Game.succProbability]
   exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
 
-/-- Honest witness-knowing prover for Schnorr's protocol given witness family `α₀`. -/
+/-- Deterministic zero-nonce witness-knowing prover for Schnorr's protocol given witness family
+`α₀` (committing deterministically to `0`). -/
 @[expose] def schnorrWitnessProver (α₀ : ∀ d : F.Desc, ZMod (F.order d)) :
     MaliciousProver (ℕ × F.Desc) where
   commit i _ := pure (F.encode i.2 (0 : F.Carrier i.2), [])

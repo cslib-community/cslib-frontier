@@ -18,8 +18,7 @@ Explicit zero-guessing attack `PrimeOrderGroupFamily.dlogZeroGuesser` for
 
 * `dlogZeroGuesser` is uniform strict PPT (`isPPTOn_dlogZeroGuesser`) and succeeds in
   `F.discreteLogGame setup` with probability at least `(M : ℝ≥0)⁻¹` whenever every group in
-  `(setup n).support` has order at most `M` (`inv_le_succProbability_discreteLogGame_zeroGuesser`,
-  exact `(F.order d : ℝ≥0)⁻¹` on point setup `PMF.pure d`).
+  `(setup n).support` has order at most `M` (`inv_le_succProbability_discreteLogGame_zeroGuesser`).
 
 ## Main definitions
 
@@ -53,8 +52,7 @@ theorem isPPTOn_dlogZeroGuesser :
   (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
 
 /-- Across any setup producing groups of order at most `M`, `F.dlogZeroGuesser` wins
-`F.discreteLogGame setup` with probability at least `(M : ℝ≥0)⁻¹` (and exact `(F.order d : ℝ≥0)⁻¹`
-on point setup `PMF.pure d`). -/
+`F.discreteLogGame setup` with probability at least `(M : ℝ≥0)⁻¹`. -/
 theorem inv_le_succProbability_discreteLogGame_zeroGuesser (setup : ℕ → PMF F.Desc)
     {n M : ℕ} (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
     (M : ℝ≥0)⁻¹ ≤ Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) := by
