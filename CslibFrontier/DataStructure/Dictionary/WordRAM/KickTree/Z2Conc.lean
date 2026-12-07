@@ -90,20 +90,6 @@ index. -/
 @[expose] def z2HashOf (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) : ℕ :=
   evalSingleSeed c U n_max 24 θ 3 u.val (SuccinctWhp.bCharWhp n_max)
 
-private theorem cEff_add_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max := by
-  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
-  have hbm : qTabKick c ≤ bMinKick c := by
-    rw [bMinKick_eq]
-    have hq1 : 1 ≤ qTabKick c := by omega
-    have h4 : 1 ≤ (cTabKick c + 4) ^ 2 := one_le_pow₀ (by omega)
-    nlinarith
-  exact (by omega : 4 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c).trans
-    (hbm.trans ((Nat.le_log_of_pow_le Nat.one_lt_two hth).trans
-      (SuccinctWhp.log_le_scaleWhp n_max)))
-
 private theorem sq_le_two_pow_pred : ∀ n : ℕ, 7 ≤ n → n ^ 2 ≤ 2 ^ (n - 1)
   | 7, _ => by decide
   | n + 1, hn => by
@@ -579,29 +565,6 @@ private theorem factorial_z2CapKick_ge {c n_max : ℕ} (hth : kickThreshold c �
       6 ^ r * (512 * n_max ^ (SuccinctWhp.cEff c + 5))).le.trans
     (Nat.mul_le_mul_left (6 ^ r) h512)).trans hr_fac
 
-private theorem evalSalted_goodTop_kWise {c U n_max kDeg : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
-    (W : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
-    {α : Fin (2 ^ (SuccinctWhp.w0Whp U - 1))}
-    {t1 : DoubleTabTopSeed (cTabKick c + 1) (dTabKick c) (SuccinctWhp.bCharWhp n_max)}
-    (hp : BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (kIndepKick n_max) W α t1) :
-    IsKWiseIndependentHash kDeg
-      (fun (t2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max))
-        (p : Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W) =>
-        BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-          (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
-          (p.1, p.2.val)) := by
-  have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
-      cTabKick c * SuccinctWhp.bCharWhp n_max :=
-    (min_le_right _ _).trans (redBitsKick_le_cTab_mul_bChar hth)
-  exact BitPackedDoubleTabulation.isKWiseIndependentHash_evalSalted_of_goodTop
-    (M_out := SuccinctWhp.bCharWhp n_max) (s_max := 2 ^ SuccinctWhp.bCharWhp n_max) le_rfl
-    hcov_in ⟨hp.1, hp.2.mono hk⟩
-
 private theorem expect_boole_eq_fin {SB : ℕ} (hSB : 0 < SB) (sb : Fin SB) :
     (𝔼 y : Fin SB, if y = sb then (1 : ℝ) else 0) = (1 : ℝ) / SB := by
   have : Nonempty (Fin SB) := ⟨⟨0, hSB⟩⟩
@@ -731,10 +694,6 @@ private theorem z2Overflow_bot_dens_le {Bot₂₄ : Type*} [Fintype Bot₂₄] {
         have hn_ne : (n_max : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn_pos.ne'
         field_simp [hn_ne]
 
-private def toW0 {U : ℕ} (u : Fin U) : Fin (2 ^ SuccinctWhp.w0Whp U) :=
-  ⟨u.val, (u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U)).trans_le
-    (Nat.pow_le_pow_right two_pos (le_max_right 1 _))⟩
-
 private theorem z2_seed_bits_cond {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     3 < 2 ^ SuccinctWhp.bCharWhp n_max ∧ z2SubBits n_max ≤ SuccinctWhp.bCharWhp n_max := by
   have hell := sixtyFive_le_logLogFactor hth
@@ -767,33 +726,6 @@ private theorem z2Hash_mask_eq_maskSaltedSeed24 {c U n_max : ℕ} (hth : kickThr
     Nat.and_two_pow_sub_one_eq_mod]
   rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hsub_le_b)]
 
-private theorem toOuterMeasure_seed24_of_bot_dens_le {c U n_max kDeg : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
-    (Z2_set : Finset (Fin U)) (hZ2 : #Z2_set ≤ 2 * n_max)
-    (Bad24 : ({x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z2_set.image toW0} →
-      Fin (2 ^ z2SubBits n_max)) → Prop)
-    (hbot : ∀ {Bot₂₄ : Type} [Fintype Bot₂₄]
-      (H : Bot₂₄ → {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z2_set.image toW0} →
-        Fin (2 ^ z2SubBits n_max)),
-      IsKWiseIndependentHash kDeg H →
-      ∀ [DecidablePred (fun t2 : Bot₂₄ => Bad24 (H t2))],
-        (dens ({t2 : Bot₂₄ | Bad24 (H t2)} : Finset Bot₂₄) : ℝ) ≤
-          1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4))) :
-    (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
-      {s24 | Bad24 fun z => maskSaltedSeed24 s24 (z2_seed_bits_cond hth).1 z.val} ≤
-      1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  classical
-  obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
-  let W₂₄ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)) := Z2_set.image toW0
-  have hW_card : #W₂₄ ≤ 8 * n_max := Finset.card_image_le.trans (hZ2.trans (by omega))
-  refine toOuterMeasure_seed_bad_of_goodTop_le W₂₄ _
-    (toOuterMeasure_not_goodTop_single_le hth W₂₄ hW_card) fun α t1 hp _ => ?_
-  have hsalted := evalSalted_goodTop_kWise hth hk W₂₄ hp
-  have hh_raw := hsalted.comp (e := fun z : W₂₄ => (⟨3, hs3⟩, z))
-    (fun _ _ h => (Prod.mk.inj h).2)
-  exact hbot (fun t2 z => maskSaltedSeed24 (α, (t1, t2)) hs3 z.val)
-    (hh_raw.maskLowBits hsub_le_b)
-
 /-- **Single-seed Zone-2 overflow bound (`Seed 24`)**: holding all seeds other than `Seed 24`
 fixed at `θ₀`, if every facility has at most `4 * (slabScale n_max) ^ 10` items from `Z2_set`,
 every static Zone-2 bucket receives at most `z2CapKick c n_max` items outside
@@ -817,17 +749,22 @@ theorem toOuterMeasure_z2BucketOverflow_seed24_le {c U n_max : ℕ}
   have hk_le : z2CapKick c n_max ≤ kIndepKick n_max :=
     (z2CapKick_le_slabScale_sq hth).trans
       (Nat.pow_le_pow_right (slabScale_pos n_max) (by decide))
-  let Bad24 (h : {x // x ∈ Z2_set.image toW0} → Fin (2 ^ z2SubBits n_max)) : Prop :=
+  obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
+  let W₂₄ := Z2_set.image toW0
+  let Bad24 (h : Unit × W₂₄ → Fin (2 ^ z2SubBits n_max)) : Prop :=
     ¬ ∀ f sb, #{u ∈ Z2_set.attach | facFn u.val = f ∧
-      h ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩ = sb} ≤ z2CapKick c n_max
+      h ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩) = sb} ≤ z2CapKick c n_max
   refine (MeasureTheory.measure_mono fun s24 hs24 => ?_).trans
-    (toOuterMeasure_seed24_of_bot_dens_le hth hk_le Z2_set hZ2 Bad24 fun H hh_ind _ => by
-      convert z2Overflow_bot_dens_le hth Z2_set facFn hfac'
-        (fun t u => H t ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-        (hh_ind.comp (e := fun u : Z2_set => ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-          (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.val.val) h)))) using 3
-      ext t
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24])
+    (toOuterMeasure_singleSeed_of_bot_dens_le hth hk_le hsub_le_b
+      (fun (_ : Unit) => ⟨3, hs3⟩) (fun _ _ _ => rfl) W₂₄
+      (Finset.card_image_le.trans (hZ2.trans (by omega))) Bad24 fun {Bot} _ H hh_ind _ => by
+        convert z2Overflow_bot_dens_le hth Z2_set facFn hfac'
+          (fun t u => H t ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+          (hh_ind.comp (e := fun u : Z2_set =>
+            ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+            (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.2.val.val) h)))) using 3
+        ext t
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24])
   intro hall
   refine hs24 fun b => ?_
   obtain ⟨⟨f, sb⟩, rfl⟩ := (z2Pair_equiv_bucket hth).surjective b
@@ -1096,16 +1033,6 @@ private theorem z2CubeRaw_sum_restrict_eq {α : Type*} {F SB rCap : ℕ}
           Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, (Finset.mem_filter.mp hu).2.2⟩, rfl⟩
   simp only [hcard]
 
-private theorem inv_256_pow_five_le_four {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (1 : ℝ) / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5)) ≤
-      1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
-  have hn1 : (1 : ℝ) ≤ n_max := by
-    exact_mod_cast (Nat.two_pow_pos _ : 0 < 2 ^ bMinKick c).trans_le hth
-  have hpow : (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) ≤
-      (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5) :=
-    pow_le_pow_right₀ hn1 (by omega)
-  exact one_div_le_one_div_of_le (by positivity) (by gcongr)
-
 private theorem z2CubeSumTrunc_bot_dens_le {Bot₂₄ : Type*} [Fintype Bot₂₄] {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (Z2_set : Finset (Fin U))
     (facFn : Fin U → Fin (SuccinctWhp.numBucketsWhp n_max))
@@ -1235,7 +1162,9 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
         256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update 24 _ fun θ₀ => ?_
+  obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
+  refine toOuterMeasure_kickSeed_of_bot_dens_le hth (z2_mConc_scale_le_kIndep hth) hsub_le_b 24
+    (fun (_ : Unit) => ⟨3, hs3⟩) (fun _ _ _ => rfl) _ fun θ₀ => ?_
   by_cases hfac : ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10
   · let facFn (u : Fin U) : Fin (SuccinctWhp.numBucketsWhp n_max) :=
@@ -1243,37 +1172,31 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
     have hfac' : ∀ f, #{u ∈ Z2Of θ₀ | facFn u = f} ≤ 4 * (slabScale n_max) ^ 10 := fun f =>
       (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => by
         simp [facFn, Fin.ext_iff]))).trans (hfac f)
-    let Bad24 (h : {x // x ∈ (Z2Of θ₀).image toW0} → Fin (2 ^ z2SubBits n_max)) : Prop :=
+    let W₂₄ := (Z2Of θ₀).image toW0
+    let Bad24 (h : Unit × W₂₄ → Fin (2 ^ z2SubBits n_max)) : Prop :=
       256 * numZ2Buckets n_max <
         ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ sb : Fin (2 ^ z2SubBits n_max),
           let m_b := #{u ∈ (Z2Of θ₀).attach | facFn u.val = f ∧
-            h ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩ = sb}
+            h ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩) = sb}
           if 2 ≤ m_b ∧ m_b ≤ z2CapKick c n_max then bktTableCells m_b else 0
-    refine (MeasureTheory.measure_mono fun s24 hs24 => ?_).trans
-      (toOuterMeasure_seed24_of_bot_dens_le hth (z2_mConc_scale_le_kIndep hth) (Z2Of θ₀)
-        (hZ2 θ₀) Bad24 fun H hh_ind _ => by
-          convert z2CubeSumTrunc_bot_dens_le hth (Z2Of θ₀) facFn hfac'
-            (fun t u => H t ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-            (hh_ind.comp (e := fun u : Z2Of θ₀ =>
-              ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-              (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.val.val) h)))) using 3
-          ext t
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24])
-    obtain ⟨_, hovf, hgt⟩ := hs24
-    rw [hinv24 θ₀ s24] at hovf hgt
-    exact z2CubeSumTrunc_mem_bad24 hth θ₀ s24 (Z2Of θ₀) hovf hgt
-  · have hemp : {s24 : SingleKickSeed c U n_max | Function.update θ₀ 24 s24 ∈
-        {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
-            #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
-          (∀ b : Fin (numZ2Buckets n_max),
-            #{u ∈ Z2Of θ | z2BucketOf c U n_max θ u = b} ≤ z2CapKick c n_max) ∧
-          256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)}} = ∅ := by
-      refine Set.eq_empty_iff_forall_notMem.mpr fun s24 ⟨hf, _, _⟩ => hfac fun f => ?_
-      rw [hinv24 θ₀ s24] at hf
-      refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans (hf f)
-      rw [encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u]
-    rw [hemp, MeasureTheory.measure_empty]
-    exact zero_le
+    refine ⟨W₂₄, Bad24, Finset.card_image_le.trans ((hZ2 θ₀).trans (by omega)),
+      fun s24 ⟨_, hovf, hgt⟩ => ?_, fun {Bot} _ H hh_ind _ => ?_⟩
+    · rw [hinv24 θ₀ s24] at hovf hgt
+      exact z2CubeSumTrunc_mem_bad24 hth θ₀ s24 (Z2Of θ₀) hovf hgt
+    · convert z2CubeSumTrunc_bot_dens_le hth (Z2Of θ₀) facFn hfac'
+        (fun t u => H t ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+        (hh_ind.comp (e := fun u : Z2Of θ₀ =>
+          ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+          (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.2.val.val) h)))) using 3
+      ext t
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24]
+  · refine ⟨∅, fun _ => False, by simp, fun s24 ⟨hf, _, _⟩ => hfac fun f => ?_,
+      fun {Bot} _ _ _ _ => by
+        simp only [Finset.filter_false, Finset.dens_empty, NNRat.cast_zero]
+        positivity⟩
+    rw [hinv24 θ₀ s24] at hf
+    refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans (hf f)
+    rw [encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u]
 
 /-- **High-probability Zone-2 mini-table cell-sum concentration (`Seed 24`)**: for any
 `Seed 24`-invariant `Z2Of θ` (`#(Z2Of θ) ≤ 2 * n_max`), conditioned on per-facility load

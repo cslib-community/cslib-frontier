@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
 public import CslibFrontier.Probability.KWiseIndependent.FallingMoment
+import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.PowClog
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -23,17 +22,20 @@ import Mathlib.Tactic.Ring
 # Shared Bucket-Sizing, Two-Seed Conditioning, and `sPref` Helpers for `k`-Kick Trees
 
 Shared internal building block used by
-`CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.BucketConc` and
-`CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc`:
+`CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.BucketConc`,
+`CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc`, and
+`CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltConc`:
 
 * Mini-table sizing (`bktCapKick`, `bktTableExp`, `bktTableCells`, `bktTableCells_bounds`,
   `bktTableCells_le_choose`) and large-regime scale bounds (`sixtyFive_le_logLogFactor`,
-  `bkt_hs5`, `numFac_mul_cubbies_mul_cubbySize_le`, `keyBits_lt_log_of_lt`).
+  `bkt_hs5`, `cEff_add_le_slabScale`, `inv_256_pow_five_le_four`, `toW0`,
+  `numFac_mul_cubbies_mul_cubbySize_le`, `keyBits_lt_log_of_lt`).
 * `(Seed 0, Seed 1)` coordinate maps and pre-permutation identities (`cLoc01Seed`,
   `inPre01Seed`, `inPre01Seed_lt`, `inPre01Seed_disj_and_inj`, `sPrefLoad`,
   `cubbyLoad_eq_fac0_cLoc01`, `sPrefLoad_intraNREquiv_eq`, `uSlotOf`, `uSlotOf_lt`,
   `card_le_mul_nMax_of_cubbyLoad_le`, `sPrefLoad_le_two_of_lt_keyBits`).
-* Conditioned `(Seed 0, Seed 1) → Seed 2` reduction (`maskSaltedSeed2`,
+* Unified single-seed and `KickSeedPrefix` bottom-table reductions (`maskSaltedSeed2`,
+  `toOuterMeasure_singleSeed_of_bot_dens_le`, `toOuterMeasure_kickSeed_of_bot_dens_le`,
   `toOuterMeasure_seed2_of_bot_dens_le`).
 -/
 
@@ -121,6 +123,36 @@ theorem bktTableCells_le_choose (m : ℕ) :
       (⟨0, Nat.two_pow_pos _⟩,
         ⟨inCub % 2 ^ SuccinctWhp.w0Whp U, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)).val %
       cubbiesPerFac n_max) % cubbiesPerFac n_max
+
+/-- Above `kickThreshold c`, `4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max`. -/
+theorem cEff_add_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max := by
+  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by
+    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
+    omega
+  have hbm : qTabKick c ≤ bMinKick c := by
+    rw [bMinKick_eq]
+    have hq1 : 1 ≤ qTabKick c := by omega
+    have h4 : 1 ≤ (cTabKick c + 4) ^ 2 := one_le_pow₀ (by omega)
+    nlinarith
+  exact (by omega : 4 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c).trans
+    (hbm.trans ((Nat.le_log_of_pow_le Nat.one_lt_two hth).trans
+      (SuccinctWhp.log_le_scaleWhp n_max)))
+
+/-- Monotonicity `1 / (256 * n_max ^ (SuccinctWhp.cEff c + 5)) ≤
+1 / (256 * n_max ^ (SuccinctWhp.cEff c + 4))` above `kickThreshold c`. -/
+theorem inv_256_pow_five_le_four {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    (1 : ℝ) / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5)) ≤
+      1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
+  have hn1 : (1 : ℝ) ≤ n_max := by
+    exact_mod_cast (Nat.two_pow_pos _ : 0 < 2 ^ bMinKick c).trans_le hth
+  exact one_div_le_one_div_of_le (by positivity)
+    (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hn1 (by omega)) (by norm_num))
+
+/-- Embed `Fin U` into the `w0Whp U`-bit hash domain `Fin (2 ^ SuccinctWhp.w0Whp U)`. -/
+@[expose] def toW0 {U : ℕ} (u : Fin U) : Fin (2 ^ SuccinctWhp.w0Whp U) :=
+  ⟨u.val, (u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U)).trans_le
+    (Nat.pow_le_pow_right two_pos (le_max_right 1 _))⟩
 
 /-- Above `kickThreshold c`, `Dynamic.logLogFactor n_max` is at least `65`. -/
 theorem sixtyFive_le_logLogFactor {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
@@ -473,73 +505,92 @@ theorem uSlotOf_lt (n_max : ℕ) {U : ℕ} (u : Fin U) : uSlotOf n_max u < cubby
       (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) s2
       (⟨0, Nat.two_pow_pos _⟩, x))
 
-private theorem map_triple_uniformOfFintype_kickSeedPrefix (c U n_max : ℕ) :
-    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).map (fun θ => ((θ 0, θ 1), θ 2)) =
-      PMF.uniformOfFintype
-        ((SingleKickSeed c U n_max × SingleKickSeed c U n_max) × SingleKickSeed c U n_max) := by
-  let idxs : Fin 3 ↪ Fin 32 :=
-    ⟨fun j => ⟨j.val, by omega⟩, fun _ _ h => Fin.ext (by simpa only [Fin.ext_iff] using h)⟩
-  let e : KickSeedPrefix c U n_max 3 ≃
-      (SingleKickSeed c U n_max × SingleKickSeed c U n_max) × SingleKickSeed c U n_max :=
-    { toFun := fun g => ((g 0, g 1), g 2)
-      invFun := fun ⟨⟨s0, s1⟩, s2⟩ j =>
-        match j with
-        | ⟨0, _⟩ => s0
-        | ⟨1, _⟩ => s1
-        | ⟨2, _⟩ => s2
-      left_inv := fun g => funext fun j => by fin_cases j <;> rfl
-      right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl }
-  have hcomp : (fun θ : KickSeedPrefix c U n_max 32 => ((θ 0, θ 1), θ 2)) =
-      e ∘ (fun θ j => θ (idxs j)) := rfl
-  rw [hcomp, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding idxs,
-    PMF.uniformOfFintype_map_equiv e]
-
-private theorem toOuterMeasure_seed2_cond_le {c U n_max kDeg : ℕ}
-    (hth : kickThreshold c ≤ n_max)
-    (hkey : SuccinctWhp.bWhp n_max + cubbyExp n_max + 2 ≤ keyBits U)
-    (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (hk : kDeg ≤ kIndepKick n_max)
-    (s0 s1 : SingleKickSeed c U n_max) (Z : Finset (Fin U)) (hZ : #Z ≤ 8 * n_max)
-    (Bad2 : ({x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z.image (fun u =>
-      (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
-        Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)) → Prop)
-    (hbot : ∀ {Bot₂ : Type} [Fintype Bot₂]
-      (H : Bot₂ → {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z.image (fun u =>
-        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
-          Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)),
-      IsKWiseIndependentHash kDeg H →
-      ∀ [DecidablePred (fun t2 : Bot₂ => Bad2 (H t2))],
-        (dens ({t2 : Bot₂ | Bad2 (H t2)} : Finset Bot₂) : ℝ) ≤
-          1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4))) :
-    (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
-      {s2 | Bad2 (fun z => maskSaltedSeed2 s2 z.val)} ≤
-      1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  classical
-  have h640 := bCharWhp_ge_mul_ell hth
-  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold cubbyExp
-    omega
+private theorem evalSalted_goodTop_kWise {c U n_max kDeg : ℕ}
+    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
+    (W : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
+    {α : Fin (2 ^ (SuccinctWhp.w0Whp U - 1))}
+    {t1 : DoubleTabTopSeed (cTabKick c + 1) (dTabKick c) (SuccinctWhp.bCharWhp n_max)}
+    (hp : BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+      (kIndepKick n_max) W α t1) :
+    IsKWiseIndependentHash kDeg
+      (fun (t2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+          (SuccinctWhp.bCharWhp n_max))
+        (p : Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W) =>
+        BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+          (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
+          (p.1, p.2.val)) := by
   have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
       cTabKick c * SuccinctWhp.bCharWhp n_max :=
     (min_le_right _ _).trans (redBitsKick_le_cTab_mul_bChar hth)
-  let toW₂ (u : Fin U) : Fin (2 ^ SuccinctWhp.w0Whp U) :=
-    ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩
-  let W₂ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)) := Z.image toW₂
-  have hW₂_card : #W₂ ≤ 8 * n_max := Finset.card_image_le.trans hZ
-  refine toOuterMeasure_seed_bad_of_goodTop_le W₂ _
-    (toOuterMeasure_not_goodTop_single_le hth W₂ hW₂_card) fun α t1 hp _ => ?_
-  have hsalted := BitPackedDoubleTabulation.isKWiseIndependentHash_evalSalted_of_goodTop
+  exact BitPackedDoubleTabulation.isKWiseIndependentHash_evalSalted_of_goodTop
     (M_out := SuccinctWhp.bCharWhp n_max) (s_max := 2 ^ SuccinctWhp.bCharWhp n_max) le_rfl
     hcov_in ⟨hp.1, hp.2.mono hk⟩
-  have hh_raw : IsKWiseIndependentHash kDeg
-      (fun (t2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max)) (z : W₂) =>
-        BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+
+/-- Reduces a single `SingleKickSeed c U n_max` tail event under an injective salt projection
+`saltMap`, key set `W` (`#W ≤ 8 * n_max`), and `sOut ≤ SuccinctWhp.bCharWhp n_max` bit masking to
+a bottom-table `kDeg`-wise independent density bound. -/
+theorem toOuterMeasure_singleSeed_of_bot_dens_le {c U n_max kDeg sOut : ℕ} {α : Type}
+    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
+    (hsOut : sOut ≤ SuccinctWhp.bCharWhp n_max)
+    (saltMap : α → Fin (2 ^ SuccinctWhp.bCharWhp n_max)) (hsalt : Function.Injective saltMap)
+    (W : Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (hW : #W ≤ 8 * n_max)
+    (Bad : (α × W → Fin (2 ^ sOut)) → Prop)
+    (hbot : ∀ {Bot : Type} [Fintype Bot] (H : Bot → α × W → Fin (2 ^ sOut)),
+      IsKWiseIndependentHash kDeg H →
+      ∀ [DecidablePred (fun t2 : Bot => Bad (H t2))],
+        (dens ({t2 : Bot | Bad (H t2)} : Finset Bot) : ℝ) ≤
+          1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4))) :
+    (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
+      {sj | Bad fun p => maskLowBits sOut
+        (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max)
-          (α, (t1, t2)) (⟨0, Nat.two_pow_pos _⟩, z.val)) :=
-    hsalted.comp (e := fun z : W₂ => (⟨0, Nat.two_pow_pos _⟩, z)) (fun _ _ h => (Prod.mk.inj h).2)
-  exact hbot (fun t2 z => maskSaltedSeed2 (α, (t1, t2)) z.val) (hh_raw.maskLowBits hsix_le_b)
+          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) sj
+          (saltMap p.1, p.2.val))} ≤
+      1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
+  classical
+  refine toOuterMeasure_seed_bad_of_goodTop_le W _
+    (toOuterMeasure_not_goodTop_single_le hth W hW) fun α₀ t1 hp _ => ?_
+  let emb : α × W ↪ Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W :=
+    ⟨fun p => (saltMap p.1, p.2), fun _ _ h =>
+      Prod.ext (hsalt (Prod.mk.inj h).1) (Prod.mk.inj h).2⟩
+  have hh_raw := (evalSalted_goodTop_kWise hth hk W hp).comp (e := emb) emb.injective
+  exact hbot (fun t2 p => maskLowBits sOut
+    (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α₀, (t1, t2))
+      (saltMap p.1, p.2.val)))
+    (hh_raw.maskLowBits hsOut)
+
+/-- Single-coordinate (`j : Fin 32`) `KickSeedPrefix` concentration reduction via
+`toOuterMeasure_uniformOfFintype_pi_le_of_update` and `toOuterMeasure_singleSeed_of_bot_dens_le`. -/
+theorem toOuterMeasure_kickSeed_of_bot_dens_le {c U n_max kDeg sOut : ℕ} {α : Type}
+    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
+    (hsOut : sOut ≤ SuccinctWhp.bCharWhp n_max) (j : Fin 32)
+    (saltMap : α → Fin (2 ^ SuccinctWhp.bCharWhp n_max)) (hsalt : Function.Injective saltMap)
+    (Ev : KickSeedPrefix c U n_max 32 → Prop)
+    (hfib : ∀ θ₀ : KickSeedPrefix c U n_max 32,
+      ∃ (W : Finset (Fin (2 ^ SuccinctWhp.w0Whp U))) (Bad : (α × W → Fin (2 ^ sOut)) → Prop),
+        #W ≤ 8 * n_max ∧
+        (∀ sj : SingleKickSeed c U n_max, Ev (Function.update θ₀ j sj) →
+          Bad fun p => maskLowBits sOut
+            (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U)
+              (SuccinctWhp.w0Whp U) (redBitsKick c n_max) (cTabKick c) (dTabKick c)
+              (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
+              (2 ^ SuccinctWhp.bCharWhp n_max) sj (saltMap p.1, p.2.val))) ∧
+        ∀ {Bot : Type} [Fintype Bot] (H : Bot → α × W → Fin (2 ^ sOut)),
+          IsKWiseIndependentHash kDeg H →
+          ∀ [DecidablePred (fun t2 : Bot => Bad (H t2))],
+            (dens ({t2 : Bot | Bad (H t2)} : Finset Bot) : ℝ) ≤
+              1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4))) :
+    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure {θ | Ev θ} ≤
+      1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
+  classical
+  refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update j _ fun θ₀ => ?_
+  obtain ⟨W, Bad, hW, hEv, hbot⟩ := hfib θ₀
+  exact (MeasureTheory.measure_mono fun sj hsj => hEv sj hsj).trans
+    (toOuterMeasure_singleSeed_of_bot_dens_le hth hk hsOut saltMap hsalt W hW Bad hbot)
 
 /-- Conditioned `(Seed 0, Seed 1) → Seed 2` two-stage wrapper reducing `KickSeedPrefix`
 concentration to bottom-table density. -/
@@ -567,27 +618,27 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
       {θ | P01 (θ 0) (θ 1) ∧ Bad2 (θ 0) (θ 1) (fun z => maskSaltedSeed2 (θ 2) z.val)} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  rw [show (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
-        {θ | P01 (θ 0) (θ 1) ∧ Bad2 (θ 0) (θ 1) (fun z => maskSaltedSeed2 (θ 2) z.val)} =
-      (PMF.uniformOfFintype
-        ((SingleKickSeed c U n_max × SingleKickSeed c U n_max) ×
-          SingleKickSeed c U n_max)).toOuterMeasure
-        {⟨⟨s0, s1⟩, s2⟩ | P01 s0 s1 ∧ Bad2 s0 s1 (fun z => maskSaltedSeed2 s2 z.val)} by
-    rw [← map_triple_uniformOfFintype_kickSeedPrefix c U n_max, PMF.toOuterMeasure_map_apply]
-    rfl]
-  rw [← PMF.uniformOfFintype_prod]
-  refine Cslib.Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ⟨s0, s1⟩ => ?_
-  rw [PMF.toOuterMeasure_map_apply]
-  by_cases hp01 : P01 s0 s1
-  · have hsub : (Prod.mk (s0, s1) ⁻¹' {⟨⟨s0', s1'⟩, s2⟩ :
-        (SingleKickSeed c U n_max × SingleKickSeed c U n_max) ×
-        SingleKickSeed c U n_max | P01 s0' s1' ∧
-          Bad2 s0' s1' (fun z => maskSaltedSeed2 s2 z.val)}) ⊆
-        {s2 | Bad2 s0 s1 (fun z => maskSaltedSeed2 s2 z.val)} := fun _ hb => hb.2
-    exact (MeasureTheory.measure_mono hsub).trans
-      (toOuterMeasure_seed2_cond_le hth hkey hs5 hk s0 s1 (ZOf s0 s1) (hZ s0 s1 hp01) (Bad2 s0 s1)
-        (hbot s0 s1 hp01))
-  · simp [Set.preimage, hp01]
+  have h640 := bCharWhp_ge_mul_ell hth
+  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by
+    unfold cubbyExp
+    omega
+  refine toOuterMeasure_kickSeed_of_bot_dens_le hth hk hsix_le_b 2
+    (fun (_ : Unit) => (⟨0, Nat.two_pow_pos _⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)))
+    (fun _ _ _ => rfl) _ fun θ₀ => ?_
+  by_cases hp01 : P01 (θ₀ 0) (θ₀ 1)
+  · let W₂ := (ZOf (θ₀ 0) (θ₀ 1)).image fun u =>
+      (⟨inPre01Seed hs5 (θ₀ 0) (θ₀ 1) u, inPre01Seed_lt hth hkey hs5 (θ₀ 0) (θ₀ 1) u⟩ :
+        Fin (2 ^ SuccinctWhp.w0Whp U))
+    refine ⟨W₂, fun h => Bad2 (θ₀ 0) (θ₀ 1) (fun z => h ((), z)),
+      Finset.card_image_le.trans (hZ _ _ hp01), ?_, ?_⟩
+    · intro sj ⟨_, hbad⟩
+      simpa [Function.update, maskSaltedSeed2] using hbad
+    · intro Bot₂ _ H hh_ind _
+      have hh' := hh_ind.comp (e := fun z : W₂ => ((), z)) (fun _ _ h => (Prod.mk.inj h).2)
+      exact hbot (θ₀ 0) (θ₀ 1) hp01 (fun t z => H t ((), z)) hh'
+  · refine ⟨∅, fun _ => False, by simp, fun sj ⟨hp, _⟩ => hp01 hp, fun {Bot₂} _ _ _ _ => ?_⟩
+    simp only [Finset.filter_false, Finset.dens_empty, NNRat.cast_zero]
+    positivity
 
 /-- Limb-count admissibility `5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max` above `kickThreshold c`. -/
 theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
