@@ -11645,6 +11645,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
 public import CslibFrontier.Logics.Propositional.Semantics
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger

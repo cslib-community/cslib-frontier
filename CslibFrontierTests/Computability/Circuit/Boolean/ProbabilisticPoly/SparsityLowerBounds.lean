@@ -21,32 +21,18 @@ import Mathlib.Tactic.NormNum
 
 Checks concrete non-vacuity and boundary witnesses for all main results in
 `CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds`:
-1. All-ring Boolean Schwartz–Zippel (`BitString.card_ne_zero_ge_of_mem_lowDegree`) over a non-domain
-   ring with zero divisors (`ZMod 6`, where `2 * 3 = 0`): a concrete degree-`1` function on `3` bits
-   attains the exact `2 ^ (3 - 1) = 4` minimum support size.
-2. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`) and
+1. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`) and
    non-vacuous application of `andBool_degree_error_lb` over `ZMod 6` (arbitrary basis `{1, 4}`
    with zero-divisor gap `4 - 1 = 3`).
-3. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
+2. Concrete instantiation of Theorem 7 (`exists_probPoly_compBool_pmOne` over `ℚ` and `ZMod 3`)
    and its integer obstruction (`compBool_two_int_pmOne_error_ge_quarter` over `ℤ`).
-4. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
+3. Concrete super-constant instantiations of `majority_probPoly_sparsity_exp_lb` over `ZMod 2`
    (`n = 4095`, `16 ≤ S`) and `ZMod 3` (`n = 16383`, `16 ≤ S`).
 -/
 
 namespace CslibFrontierTests.ProbabilisticPolySparsityLowerBounds
 
 open Cslib Cslib.BitString Cslib.Circuits.Boolean.ProbabilisticPoly Finset MvPolynomial
-
-/-- Non-domain witness (`ZMod 6`, zero divisor `3`): the degree-`1` function `x ↦ 3 * x 0` on `3`
-bits is nonzero on `4 = 2 ^ (3 - 1)` inputs, matching `card_ne_zero_ge_of_mem_lowDegree` tightly. -/
-example :
-    2 ^ (Fintype.card (Fin 3) - 1) ≤
-      #(univ.filter fun x : BitString 3 => (3 : ZMod 6) * bitVal (ZMod 6) (x 0) ≠ 0) := by
-  have hmem : (fun x : BitString 3 => (3 : ZMod 6) * bitVal (ZMod 6) (x 0)) ∈
-      lowDegree (ZMod 6) (Fin 3) 1 :=
-    Submodule.smul_mem _ (3 : ZMod 6) (bitVal_mem_lowDegree 0)
-  have h := card_ne_zero_ge_of_mem_lowDegree hmem ⟨fun _ => true, by decide⟩
-  convert h
 
 /-- Exact 1-monomial deterministic witness for `AND_3` over `{0, 1}` in `ZMod 6`:
 `p = X 0 * X 1 * X 2` has sparsity `1`, total degree `3`, and error `0`. -/

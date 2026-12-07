@@ -17,6 +17,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Gates
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky.MajorityCorrelation
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -48,7 +49,8 @@ degree-to-sparsity compression over every prime-characteristic ring
 1. **Basis-independent `AND_m` sparsity–degree–error lower bound (ITCS 2025, Theorems 3 & 16):**
    Using the all-ring Boolean Schwartz–Zippel lemma
    `Cslib.BitString.card_ne_zero_ge_of_mem_lowDegree` (in
-   `CslibFrontier.Foundations.BooleanAnalysis.LowDegree`), for every commutative ring `R`, distinct
+   `CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel`), for every commutative ring
+   `R`, distinct
    basis elements `a ≠ b : R`, and probabilistic polynomial for `andBool m` (false `= a`, true
    `= b`) of sparsity `≤ S`, degree `≤ D`, and error `≤ ε`, every `1 ≤ r ≤ k ≤ m` satisfies
    `1 ≤ (2 ^ r + 1) * ε + S * Nat.choose D r * (k / m) ^ r`
@@ -443,7 +445,8 @@ private theorem sum_err_ge_two_pow_sub_of_lowDegree {R : Type*} [CommRing R] {ι
   classical
   have hsz : 2 ^ (k - (r - 1)) ≤ #(univ.filter fun z : ι → Bool => Q z ≠ 0) := by
     have h := card_ne_zero_ge_of_mem_lowDegree hQ ⟨z₀, hQz₀⟩
-    rwa [hcard] at h
+    rw [hcard] at h
+    convert h
   have hsub :
       ((univ.filter fun z : ι → Bool => Q z ≠ 0).erase z₀) ⊆
         (univ.filter fun z : ι → Bool => err z = 1) := by
