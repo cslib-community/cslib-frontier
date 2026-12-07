@@ -327,29 +327,20 @@ theorem computableInPolySpace_budgetedUniversal :
 
 /-! ### Visited-cell-budgeted universal simulation (`spaceBoundedUniversal`) -/
 
-/-- Per-tape head excursion bounds `(leftMax, rightMax)`. -/
-abbrev Excursion := ℕ × ℕ
-
-/-- Maximum head excursion to the left of the origin. -/
-abbrev Excursion.leftMax (b : Excursion) : ℕ := b.1
-
-/-- Maximum head excursion to the right of the origin. -/
-abbrev Excursion.rightMax (b : Excursion) : ℕ := b.2
-
-/-- Canonical encoding of per-tape head excursion bounds `List Excursion`. -/
-abbrev eBounds : List Excursion ↪ List Bool :=
+/-- Canonical encoding of per-tape head excursion bounds `List (ℕ × ℕ)`. -/
+abbrev eBounds : List (ℕ × ℕ) ↪ List Bool :=
   encList (encProd encUnary encUnary)
 
 /-- Initial per-tape head excursion bounds `(leftMax, rightMax) = (0, 0)` for each of `d.tapes`
 work tapes. -/
-@[expose] def initBounds (d : Desc) : List Excursion :=
+@[expose] def initBounds (d : Desc) : List (ℕ × ℕ) :=
   List.replicate d.tapes (0, 0)
 
 /-- Update per-tape head excursion bounds `(leftMax, rightMax)` from the current work-tape head
 positions. -/
-@[expose] def updateBounds (tapes : List Tape) (bounds : List Excursion) : List Excursion :=
-  (tapes.zip bounds).map fun p =>
-    (max p.2.leftMax (-p.1.head).toNat, max p.2.rightMax p.1.head.toNat)
+@[expose] def updateBounds (tapes : List Tape) (bounds : List (ℕ × ℕ)) : List (ℕ × ℕ) :=
+  (tapes.zip bounds).map fun (t, l, r) =>
+    (max l (-t.head).toNat, max r t.head.toNat)
 
 /-- Total number of visited work-tape cells represented by per-tape excursion bounds
 `bounds : List (ℕ × ℕ)`, where an excursion interval `[ -l, r ]` covers `l + r + 1` cells. -/
@@ -470,30 +461,16 @@ enc_structure eSpaceLoopState : SpaceLoopState where
   bounds : eBounds,
   withinSpace : encBool
 
-/-- Input tuple `(desc, input, steps, budget)` to `spaceBoundedUniversal`. -/
-abbrev SpaceInput := Desc × List ℕ × ℕ × ℕ
-
-/-- The description of the simulated machine. -/
-abbrev SpaceInput.desc (i : SpaceInput) : Desc := i.1
-
-/-- The input symbols of the simulated machine. -/
-abbrev SpaceInput.input (i : SpaceInput) : List ℕ := i.2.1
-
-/-- The number of simulated steps. -/
-abbrev SpaceInput.steps (i : SpaceInput) : ℕ := i.2.2.1
-
-/-- The visited-cell space budget. -/
-abbrev SpaceInput.space (i : SpaceInput) : ℕ := i.2.2.2
-
 /-- Initial state for `spaceBoundedUniversal (d, x, t, s)`. -/
-@[expose] def spaceLoopInit (i : SpaceInput) : SpaceLoopState :=
-  { desc := i.desc
-    input := i.input
-    space := i.space
-    cfg := init i.desc
+@[expose] def spaceLoopInit (i : Desc × List ℕ × ℕ × ℕ) : SpaceLoopState :=
+  let (d, x, _, s) := i
+  { desc := d
+    input := x
+    space := s
+    cfg := init d
     output := []
-    bounds := initBounds i.desc
-    withinSpace := decide (i.desc.tapes ≤ i.space) }
+    bounds := initBounds d
+    withinSpace := decide (d.tapes ≤ s) }
 
 /-- One step of visited-space bounded simulation: if `st.withinSpace` holds, compute the next
 simulated configuration and updated excursion bounds; if the resulting visited cell count
@@ -515,8 +492,9 @@ otherwise freeze the state and record `withinSpace := false`. -/
 /-- **Visited-cell-budgeted universal simulation:** run `spaceLoopStep` for `t` steps on
 `spaceLoopInit i` and return the first two output symbols together with whether the run stayed
 within `s` visited work-tape cells and halted. -/
-@[expose] def spaceBoundedUniversal (i : SpaceInput) : List ℕ × Bool :=
-  let final := spaceLoopStep^[i.steps] (spaceLoopInit i)
+@[expose] def spaceBoundedUniversal (i : Desc × List ℕ × ℕ × ℕ) : List ℕ × Bool :=
+  let (_, _, t, _) := i
+  let final := spaceLoopStep^[t] (spaceLoopInit i)
   (final.output, final.withinSpace && final.cfg.state.isNone)
 
 /-- Characterization of `spaceLoopStep^[k] (spaceLoopInit (d, x, t, s))`:
