@@ -79,15 +79,48 @@ example :
     pow_le_pow_left₀ (gamma2Dual_nonneg _) h2 3
   linarith [show (1 / 2 : ℝ) ^ 3 = 1 / 8 by norm_num]
 
-/-- Boundary check for `xorSubset`: empty subset parity is `false`. -/
-example : xorSubset (∅ : Finset (Fin 2)) ![true, true] = false := rfl
+/-- Boundary checks for `xorSubset`: empty, singleton, and two-element subset parities. -/
+example :
+    xorSubset (∅ : Finset (Fin 2)) ![true, true] = false ∧
+    xorSubset ({0} : Finset (Fin 2)) ![true, true] = true ∧
+    xorSubset ({0, 1} : Finset (Fin 2)) ![true, true] = false := by
+  decide
 
-/-- Concrete Strong Direct Product lower bound for `IP_4^8`: communication depth `c ≥ 4`. -/
+/-- Concrete Strong Direct Product lower bound for `IP_4^8`: communication depth `c ≥ 4`, together
+with a concrete zero-cost public-coin upper bound witnessing `successProb_tuplePow_le_gamma2Dual`
+on an explicit protocol. -/
 example {c : ℕ}
     (hc : PublicCoin.ecomplexityFun (1 - 2 * (81 / 128 : ℝ) ^ (8 / 4))
       (tuplePow (fun a b : BitString 4 => a ⬝ᵥ b) 8) ≤ c) :
     4 ≤ c := by
   have h := PublicCoin.ecomplexityFun_tuplePow_dotProduct_lower_bound (n := 4) (k := 8) hc
   omega
+
+/-- Concrete non-vacuous `PublicCoin.Solves.successProb_tuplePow_le_gamma2Dual` witness on a
+zero-communication protocol for `IP_2^8`. -/
+example :
+    let μ : PublicCoin (Fin 8 → BitString 2) (Fin 8 → BitString 2) (BitString 8) :=
+      PMF.pure (.output (fun _ => false))
+    ∀ s : ℝ, μ.Solves (1 - s)
+      (fun x y out => tuplePow (fun a b : BitString 2 => a ⬝ᵥ b) 8 x y = out) Set.univ Set.univ →
+      s ≤ (81 / 128 : ℝ) ^ 2 + (1 / 2 : ℝ) ^ 3 := by
+  intro μ s hsol
+  have hdepth : μ.depth ≤ 0 := by
+    simp [μ, PublicCoin.depth, PMF.maxCost_pure, Protocol.depth]
+  have h := hsol.successProb_tuplePow_le_gamma2Dual hdepth
+    (PMF.uniformOfFintype (BitString 2 × BitString 2))
+  have h2 : gamma2Dual (weightedSign (PMF.uniformOfFintype (BitString 2 × BitString 2))
+      (fun x y => x ⬝ᵥ y)) ≤ 1 / 2 := by
+    have hg := gamma2Dual_weightedSign_uniform_dotProduct_le 2
+    have hsqrt : Real.sqrt ((2 : ℝ) ^ 2) = 2 := Real.sqrt_sq (by norm_num)
+    rwa [hsqrt] at hg
+  have hpow : gamma2Dual (weightedSign (PMF.uniformOfFintype (BitString 2 × BitString 2))
+      (fun x y => x ⬝ᵥ y)) ^ 3 ≤ (1 / 2 : ℝ) ^ 3 :=
+    pow_le_pow_left₀ (gamma2Dual_nonneg _) h2 3
+  change s ≤ (81 / 128 : ℝ) ^ 2 + (2 : ℝ) ^ 0 *
+    gamma2Dual (weightedSign (PMF.uniformOfFintype (BitString 2 × BitString 2))
+      (fun x y => x ⬝ᵥ y)) ^ 3 at h
+  have h1 : (2 : ℝ) ^ 0 = 1 := by norm_num
+  linarith
 
 end CslibFrontierTests.Computability.Communication.DirectProductDiscrepancy

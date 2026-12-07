@@ -18,6 +18,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Logics.Propositional.Resolution.Restrict
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
@@ -56,13 +57,17 @@ of Esteban, Galesi, and Messner [EstebanGalesiMessner2004] in
    `exists_unsat_wcnf_resK_superpolynomial`):
    Combining (1)–(2) with the decision-tree-to-narrow-resolution bottleneck
    (`ResK.exists_refutableInWidth_restrictBy_of_decisionTree`) establishes the existential
-   constant-`k` `w`-CNF consequence [Segerlind, Buss, and Impagliazzo, Section 7 and
-   Theorem 1.2][SegerlindBussImpagliazzo2004]: for every fixed `k ≥ 1`, there is a constant width
-   `w = 16 * k * (k + 1)` such that for all sufficiently large `n`, there exists an unsatisfiable
-   `w`-CNF on `Fin n` with `2 ^ w * n` clauses whose every general (DAG-like) `Res(k)` refutation
-   has size at least `2 ^ (n ^ (1 / (4 * k * (k + 1))) / 2)`. (High-probability `1 - o(1)` random
-   `w`-CNF lower bounds, weak `2-PHP^{2n}_n` bounds up to `k ≤ √(log n / log log n)`, and the
-   `Res(k)` vs. `Res(k + 1)` depth hierarchy are outside the scope of this module.)
+   constant-`k` `w`-CNF consequence of [SegerlindBussImpagliazzo2004]: for every fixed `k ≥ 1`,
+   there is a constant width `w = 16 * k * (k + 1)` such that for all sufficiently large `n`, there
+   exists an unsatisfiable `w`-CNF on `Fin n` with `2 ^ w * n` clauses whose every general
+   (DAG-like) `Res(k)` refutation has size at least `2 ^ (n ^ (1 / (4 * k * (k + 1))) / 2)`.
+   (High-probability `1 - o(1)` random `w`-CNF lower bounds, weak `2-PHP^{2n}_n` bounds up to
+   `k ≤ √(log n / log log n)`, and the `Res(k)` vs. `Res(k + 1)` depth hierarchy are outside the
+   scope of this module.)
+
+The primary texts of [SegerlindBussImpagliazzo2004] and [EstebanGalesiMessner2004] were not
+directly consulted for theorem-level locators; the statements below are presented as self-contained
+formalizations in this library's exact models.
 
 ## Main definitions
 
@@ -92,10 +97,10 @@ of Esteban, Galesi, and Messner [EstebanGalesiMessner2004] in
 * [E. Ben-Sasson, A. Wigderson, *Short proofs are narrow—resolution made
   simple*][BenSassonWigderson2001]
 * [J. L. Esteban, N. Galesi, J. Messner, *On the complexity of resolution with bounded
-  conjunctions*, Section 4][EstebanGalesiMessner2004]
+  conjunctions*][EstebanGalesiMessner2004]
 * [J. Krajíček, *On the weak pigeonhole principle*][Krajicek2001]
 * [N. Segerlind, S. Buss, R. Impagliazzo, *A switching lemma for small restrictions and lower
-  bounds for k-DNF resolution*, Theorem 1.2, Section 3, and Section 7][SegerlindBussImpagliazzo2004]
+  bounds for k-DNF resolution*][SegerlindBussImpagliazzo2004]
 -/
 
 public section
@@ -132,7 +137,7 @@ open CNF (clauseVars configVars uniqueBoundary)
     (P : (V → Fin (2 * M)) → Prop) : ℝ :=
   prodProb P
 
-theorem prodProb_eq_div {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
+private theorem prodProb_eq_div {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
     (P : (V → α) → Prop) [d : DecidablePred P] :
     prodProb P = ((@Finset.filter _ P d Finset.univ).card : ℝ) /
       ((Fintype.card α : ℝ) ^ Fintype.card V) := by
@@ -280,13 +285,9 @@ theorem prodProb_and_of_disjoint {V α : Type*} [Fintype V] [DecidableEq V] [Fin
   have hpos : (0 : ℝ) < (Fintype.card α : ℝ) := by exact_mod_cast Fintype.card_pos (α := α)
   have hden : (0 : ℝ) < (Fintype.card α : ℝ) ^ Fintype.card V := by positivity
   have hcard := card_filter_and_of_disjoint hST hP hQ
-  have hcardR : ((Finset.univ.filter fun ω => P ω ∧ Q ω).card : ℝ) *
-      ((Fintype.card α : ℝ) ^ Fintype.card V) =
-      ((Finset.univ.filter P).card : ℝ) * ((Finset.univ.filter Q).card : ℝ) := by
-    exact_mod_cast hcard
   rw [prodProb_eq_div, prodProb_eq_div, prodProb_eq_div, div_mul_div_comm,
     div_eq_div_iff hden.ne' (mul_ne_zero hden.ne' hden.ne')]
-  nlinarith
+  cast_nlinarith [hcard]
 
 theorem prodProb_mono {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
     {P Q : (V → α) → Prop} (hPQ : ∀ ω, P ω → Q ω) : prodProb P ≤ prodProb Q := by
@@ -895,30 +896,116 @@ theorem exp_neg_nat_le_half_pow (b : ℕ) : Real.exp (-(b : ℝ)) ≤ (1 / 2 : �
 @[expose] def HasShallowTree {V : Type*} (F : DNF V) (ρ : PartialAssignment V) (h : ℕ) : Prop :=
   ∃ T : DecisionTree V Bool, T.depth ≤ h ∧ T.Computes (fun x => F.eval (ρ.fill x))
 
+/-- Semantically equivalent DNFs have the same shallow decision-tree depth under any restriction. -/
+theorem hasShallowTree_iff_of_eval_eq {V : Type*} {F₁ F₂ : DNF V}
+    (heq : ∀ σ, F₁.eval σ = F₂.eval σ) (ρ : PartialAssignment V) (h : ℕ) :
+    HasShallowTree F₁ ρ h ↔ HasShallowTree F₂ ρ h :=
+  exists_congr fun _ => and_congr_right fun _ =>
+    forall_congr' fun x => by dsimp only; rw [heq]
+
+/-- A `0`-width DNF is constant under every restriction, so it has a depth-`0` decision tree. -/
+theorem hasShallowTree_zero_of_termWidth_zero {V : Type*} [DecidableEq V] {F : DNF V}
+    (hF : DNF.termWidth F ≤ 0) (ρ : PartialAssignment V) : HasShallowTree F ρ 0 := by
+  by_cases hnil : [] ∈ F
+  · refine ⟨DecisionTree.leaf true, le_rfl, fun x => ?_⟩
+    symm
+    exact (DNF.eval_eq_true_iff _ F).mpr ⟨[], hnil, rfl⟩
+  · refine ⟨DecisionTree.leaf false, le_rfl, fun x => ?_⟩
+    simp only [DecisionTree.eval_leaf]
+    symm
+    rw [Bool.eq_false_iff]
+    intro htrue
+    obtain ⟨t, htF, _⟩ := (DNF.eval_eq_true_iff _ F).mp htrue
+    have hw0 : t.toFinset.card = 0 := Nat.le_zero.mp ((DNF.termWidth_le_iff.mp hF) t htF)
+    have hte : t = [] := by
+      cases t with
+      | nil => rfl
+      | cons l rest =>
+        have hpos : 0 < (l :: rest).toFinset.card :=
+          Finset.card_pos.mpr ⟨l, List.mem_toFinset.mpr List.mem_cons_self⟩
+        omega
+    exact hnil (hte ▸ htF)
+
+/-- If a restriction satisfies some term of `F`, then `F ↾ ρ` evaluates to `true` and admits a
+depth-`0` (hence depth-`≤ h`) decision tree. -/
+theorem hasShallowTree_of_termSatisfiedBy {V : Type*} {F : DNF V} {ρ : PartialAssignment V}
+    {h : ℕ} {t : Term V} (ht : t ∈ F) (hsat : termSatisfiedBy ρ t) :
+    HasShallowTree F ρ h := by
+  refine ⟨DecisionTree.leaf true, Nat.zero_le _, fun x => ?_⟩
+  simp only [DecisionTree.eval_leaf]
+  symm
+  rw [DNF.eval_eq_true_iff]
+  exact ⟨t, ht, (Term.eval_eq_true_iff _ t).mpr fun l hl =>
+    PartialAssignment.fill_of_eq_some (hsat l hl) x⟩
+
+/-- Exponential packing bound `(1 - (1 / D) ^ k) ^ m ≤ (1 / 2) ^ b` when `b * D ^ k ≤ m`. -/
+theorem one_sub_inv_pow_le_half_pow {D : ℝ} (hD : 1 ≤ D) {k b m : ℕ}
+    (hm : (b : ℝ) * D ^ k ≤ (m : ℝ)) :
+    (1 - (1 / D) ^ k) ^ m ≤ (1 / 2 : ℝ) ^ b := by
+  have hDpos : (0 : ℝ) < D := by linarith
+  have hq_le1 : (1 / D) ^ k ≤ 1 :=
+    pow_le_one₀ (by positivity) ((div_le_one hDpos).mpr hD)
+  have hbase : 1 - (1 / D) ^ k ≤ Real.exp (-((1 / D) ^ k)) := by
+    have := Real.add_one_le_exp (-((1 / D) ^ k))
+    linarith
+  have hexp1 : (1 - (1 / D) ^ k) ^ m ≤ Real.exp (-(m : ℝ) * (1 / D) ^ k) := by
+    calc (1 - (1 / D) ^ k) ^ m
+        ≤ (Real.exp (-((1 / D) ^ k))) ^ m := pow_le_pow_left₀ (by linarith) hbase m
+      _ = Real.exp ((m : ℕ) * (-((1 / D) ^ k))) := (Real.exp_natCast_mul _ _).symm
+      _ = Real.exp (-(m : ℝ) * (1 / D) ^ k) := by ring_nf
+  have hexp2 : Real.exp (-(m : ℝ) * (1 / D) ^ k) ≤ Real.exp (-(b : ℝ)) := by
+    apply Real.exp_le_exp.mpr
+    have hdiv : (b : ℝ) ≤ (m : ℝ) * (1 / D) ^ k := by
+      rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
+      exact hm
+    linarith
+  exact hexp1.trans (hexp2.trans (exp_neg_nat_le_half_pow b))
+
+/-- Union-bound cancellation `2 ^ a * (1 / 2) ^ (b + C) ≤ (1 / 2) ^ b` when `a ≤ C`. -/
+theorem two_pow_mul_half_pow_add_le {a C b : ℕ} (ha : a ≤ C) :
+    ((2 ^ a : ℕ) : ℝ) * (1 / 2 : ℝ) ^ (b + C) ≤ (1 / 2 : ℝ) ^ b := by
+  have hpow : ((2 ^ a : ℕ) : ℝ) ≤ (2 : ℝ) ^ C := by
+    rw [Nat.cast_pow, Nat.cast_ofNat]
+    exact pow_le_pow_right₀ (by norm_num) ha
+  calc ((2 ^ a : ℕ) : ℝ) * (1 / 2 : ℝ) ^ (b + C)
+      ≤ (2 : ℝ) ^ C * (1 / 2 : ℝ) ^ (b + C) := mul_le_mul_of_nonneg_right hpow (by positivity)
+    _ = (1 / 2 : ℝ) ^ b := by
+        rw [pow_add, one_div, inv_pow, inv_pow, ← mul_assoc, mul_comm ((2 : ℝ) ^ C), mul_assoc,
+          mul_inv_cancel₀ (by positivity), mul_one]
+
+private lemma hasShallowTree_of_cover_subst {V : Type*} [DecidableEq V] {F : DNF V}
+    {ρ : PartialAssignment V} {S : Finset V} {c h : ℕ} (hScard : S.card ≤ c)
+    (hall : ∀ α : S → Bool, HasShallowTree (substFinset F S α) ρ h) :
+    HasShallowTree F ρ (c + h) := by
+  choose T hTd hTc using hall
+  let leafTree : (V → Bool) → DecisionTree V Bool := fun acc => T (fun v => acc v.val)
+  let Tbig := queryList ρ S.toList leafTree (fun _ => false)
+  refine ⟨Tbig, ?_, fun x => ?_⟩
+  · have hdepth := depth_queryList_le ρ h S.toList leafTree (fun _ => false)
+      fun acc => hTd (fun v => acc v.val)
+    rw [Finset.length_toList] at hdepth
+    exact hdepth.trans (Nat.add_le_add_right hScard h)
+  · obtain ⟨α, hαL, -, hev⟩ := eval_queryList ρ S.toList leafTree (fun _ => false) x
+    rw [hev]
+    dsimp only [leafTree]
+    rw [hTc (fun v => α v.val) x]
+    exact eval_substFinset F S (fun v => α v.val) fun v hv =>
+      (hαL v (Finset.mem_toList.mpr hv)).symm
+
 /-- **Segerlind–Buss–Impagliazzo covering-number switching lemma for small restrictions**
-[SegerlindBussImpagliazzo2004, Section 3]: for every `k`-DNF `F` over `V` and every `M ≥ 1`,
-`b : ℕ`, the fraction of random restrictions `ω : V → Fin (2 * M)` under which `F ↾ ρ` fails to
-have a decision tree of depth at most `sbiHeight M k b` is at most `(1 / 2 : ℝ) ^ b`. -/
+[SegerlindBussImpagliazzo2004]: for every `k`-DNF `F` over `V` and every `M ≥ 1`, `b : ℕ`, the
+fraction of random restrictions `ω : V → Fin (2 * M)` under which `F ↾ ρ` fails to have a decision
+tree of depth at most `sbiHeight M k b` is at most `(1 / 2 : ℝ) ^ b`. -/
 theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M) :
     ∀ (k b : ℕ) (F : DNF V), (∀ t ∈ F, t.length ≤ k) →
       restrictProb M (fun ω => ¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M k b)) ≤
         (1 / 2 : ℝ) ^ b
   | 0, b, F, hk => by
     classical
-    have hgood : ∀ ω : V → Fin (2 * M), HasShallowTree F (decodeRestrict M ω) 0 := by
-      intro ω
-      by_cases hnil : [] ∈ F
-      · refine ⟨DecisionTree.leaf true, le_rfl, fun x => ?_⟩
-        symm
-        exact (DNF.eval_eq_true_iff _ F).mpr ⟨[], hnil, rfl⟩
-      · refine ⟨DecisionTree.leaf false, le_rfl, fun x => ?_⟩
-        simp only [DecisionTree.eval_leaf]
-        symm
-        rw [Bool.eq_false_iff]
-        intro htrue
-        obtain ⟨t, htF, _⟩ := (DNF.eval_eq_true_iff _ F).mp htrue
-        have hlen0 : t.length = 0 := Nat.le_zero.mp (hk t htF)
-        exact hnil ((List.length_eq_zero_iff.mp hlen0) ▸ htF)
+    have htw : DNF.termWidth F ≤ 0 :=
+      DNF.termWidth_le_iff.mpr fun t ht => (List.toFinset_card_le t).trans (hk t ht)
+    have hgood : ∀ ω : V → Fin (2 * M), HasShallowTree F (decodeRestrict M ω) 0 :=
+      fun ω => hasShallowTree_zero_of_termWidth_zero htw (decodeRestrict M ω)
     have hzero : restrictProb M
         (fun ω => ¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M 0 b)) = 0 := by
       simp [restrictProb, prodProb, sbiHeight, hgood]
@@ -928,77 +1015,34 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
     classical
     let F' := normalizeDNF F
     obtain ⟨hF'spec, hF'eval⟩ := normalizeDNF_spec
-      (DNF.termWidth_le_iff.2 fun t ht => (List.toFinset_card_le t).trans (hk t ht))
-    have hiff : ∀ ω : V → Fin (2 * M),
-        (¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M (k + 1) b)) ↔
-          (¬ HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b)) := by
-      intro ω
-      refine not_congr ⟨?_, ?_⟩
-      · rintro ⟨T, hd, hcomp⟩
-        exact ⟨T, hd, fun x => (hcomp x).trans (hF'eval _).symm⟩
-      · rintro ⟨T, hd, hcomp⟩
-        exact ⟨T, hd, fun x => (hcomp x).trans (hF'eval _)⟩
-    rw [restrictProb_eq_of_iff hiff]
+      (DNF.termWidth_le_iff.mpr fun t ht => (List.toFinset_card_le t).trans (hk t ht))
+    rw [restrictProb_eq_of_iff fun ω =>
+      not_congr (hasShallowTree_iff_of_eval_eq (fun σ => (hF'eval σ).symm)
+        (decodeRestrict M ω) (sbiHeight M (k + 1) b))]
     by_cases hnil : [] ∈ F'
-    · have hgood : ∀ ω, HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b) := by
-        intro ω
-        refine ⟨DecisionTree.leaf true, Nat.zero_le _, fun x => ?_⟩
-        symm
-        exact (DNF.eval_eq_true_iff _ F').mpr ⟨[], hnil, rfl⟩
-      simp only [restrictProb, prodProb, hgood, not_true_eq_false, Finset.filter_false,
-        Finset.card_empty, Nat.cast_zero, zero_div]
+    · have hgood : ∀ ω, HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b) :=
+        fun ω => hasShallowTree_of_termSatisfiedBy hnil fun _ hl => (List.not_mem_nil hl).elim
+      have hzero : restrictProb M
+          (fun ω => ¬ HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b)) = 0 := by
+        simp [restrictProb, prodProb, hgood]
+      rw [hzero]
       positivity
     · rcases exists_disjoint_or_cover (fun t ht => (hF'spec t ht).2) hnil
           (sbiCover M (k + 1) b) with ⟨ts, hts_sub, hts_pw, hts_len⟩ | ⟨S, hScard, hScov⟩
-      · -- Case 1: Large disjoint packing of (k + 1)-terms.
-        have hbad_sub : ∀ ω : V → Fin (2 * M),
+      · have hbad_sub : ∀ ω : V → Fin (2 * M),
             ¬ HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b) →
-              ∀ t ∈ ts, ¬ termSatisfiedBy (decodeRestrict M ω) t := by
-          intro ω hbad t ht hsat
-          apply hbad
-          refine ⟨DecisionTree.leaf true, Nat.zero_le _, fun x => ?_⟩
-          simp only [DecisionTree.eval_leaf]
-          symm
-          rw [DNF.eval_eq_true_iff]
-          refine ⟨t, hts_sub t ht, (Term.eval_eq_true_iff _ t).mpr fun l hl => ?_⟩
-          exact PartialAssignment.fill_of_eq_some (hsat l hl) x
+              ∀ t ∈ ts, ¬ termSatisfiedBy (decodeRestrict M ω) t := fun ω hbad t ht hsat =>
+          hbad (hasShallowTree_of_termSatisfiedBy (hts_sub t ht) hsat)
         have h1 := restrictProb_mono hbad_sub
         have h2 := restrictProb_forall_not_termSatisfiedBy hM ts
           (fun t ht => hF'spec t (hts_sub t ht)) hts_pw
         have hm : b * (2 * M) ^ (k + 1) ≤ ts.length := by
           simp only [sbiCover] at hts_len
-          have hmul : (k + 1) * (b * (2 * M) ^ (k + 1)) ≤ (k + 1) * ts.length := by
-            linarith
-          exact Nat.le_of_mul_le_mul_left hmul (Nat.succ_pos k)
-        have hexp1 : (1 - (1 / (2 * M : ℝ)) ^ (k + 1)) ^ ts.length ≤
-            Real.exp (-(ts.length : ℝ) * (1 / (2 * M : ℝ)) ^ (k + 1)) := by
-          have hbase : 1 - (1 / (2 * M : ℝ)) ^ (k + 1) ≤
-              Real.exp (-((1 / (2 * M : ℝ)) ^ (k + 1))) := by
-            have := Real.add_one_le_exp (-((1 / (2 * M : ℝ)) ^ (k + 1)))
-            linarith
-          have hnn : 0 ≤ 1 - (1 / (2 * M : ℝ)) ^ (k + 1) := by
-            have hle : (1 / (2 * M : ℝ)) ^ (k + 1) ≤ 1 :=
-              pow_le_one₀ (by positivity) (by
-                rw [div_le_one (by positivity)]; exact_mod_cast (by omega : 1 ≤ 2 * M))
-            linarith
-          calc (1 - (1 / (2 * M : ℝ)) ^ (k + 1)) ^ ts.length
-              ≤ (Real.exp (-((1 / (2 * M : ℝ)) ^ (k + 1)))) ^ ts.length :=
-                pow_le_pow_left₀ hnn hbase ts.length
-            _ = Real.exp ((ts.length : ℕ) * (-((1 / (2 * M : ℝ)) ^ (k + 1)))) :=
-                (Real.exp_natCast_mul _ _).symm
-            _ = Real.exp (-(ts.length : ℝ) * (1 / (2 * M : ℝ)) ^ (k + 1)) := by ring_nf
-        have hexp2 : Real.exp (-(ts.length : ℝ) * (1 / (2 * M : ℝ)) ^ (k + 1)) ≤
-            Real.exp (-(b : ℝ)) := by
-          apply Real.exp_le_exp.mpr
-          have hmR : (b : ℝ) * (2 * M : ℝ) ^ (k + 1) ≤ (ts.length : ℝ) := by exact_mod_cast hm
-          have hpos : (0 : ℝ) < (2 * M : ℝ) ^ (k + 1) := by positivity
-          have hdiv : (b : ℝ) ≤ (ts.length : ℝ) * (1 / (2 * M : ℝ)) ^ (k + 1) := by
-            rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ hpos]
-            exact hmR
-          linarith
-        exact h1.trans (h2.trans (hexp1.trans (hexp2.trans (exp_neg_nat_le_half_pow b))))
-      · -- Case 2: Small cover `S` with `S.card ≤ sbiCover M (k + 1) b`.
-        let b' := b + sbiCover M (k + 1) b
+          exact Nat.le_of_mul_le_mul_left (by linarith) (Nat.succ_pos k)
+        have hD : (1 : ℝ) ≤ (2 * M : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * M)
+        have hmR : (b : ℝ) * (2 * M : ℝ) ^ (k + 1) ≤ (ts.length : ℝ) := by exact_mod_cast hm
+        exact h1.trans (h2.trans (one_sub_inv_pow_le_half_pow hD hmR))
+      · let b' := b + sbiCover M (k + 1) b
         have hbad_sub : ∀ ω : V → Fin (2 * M),
             ¬ HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b) →
               ∃ α : S → Bool,
@@ -1006,24 +1050,7 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
           intro ω hbad
           by_contra hall
           push Not at hall
-          apply hbad
-          choose T hTd hTc using hall
-          let leafTree : (V → Bool) → DecisionTree V Bool :=
-            fun acc => T (fun v => acc v.val)
-          let Tbig := queryList (decodeRestrict M ω) S.toList leafTree (fun _ => false)
-          refine ⟨Tbig, ?_, fun x => ?_⟩
-          · calc Tbig.depth ≤ S.toList.length + sbiHeight M k b' :=
-                  depth_queryList_le _ _ _ _ _ fun acc => hTd (fun v => acc v.val)
-              _ = S.card + sbiHeight M k b' := by rw [Finset.length_toList]
-              _ ≤ sbiCover M (k + 1) b + sbiHeight M k b' := Nat.add_le_add_right hScard _
-              _ = sbiHeight M (k + 1) b := rfl
-          · obtain ⟨α, hαL, -, hev⟩ :=
-              eval_queryList (decodeRestrict M ω) S.toList leafTree (fun _ => false) x
-            rw [hev]
-            dsimp only [leafTree]
-            rw [hTc (fun v => α v.val) x]
-            exact eval_substFinset F' S (fun v => α v.val) fun v hv =>
-              (hαL v (Finset.mem_toList.mpr hv)).symm
+          exact hbad (hasShallowTree_of_cover_subst hScard hall)
         have h1 := restrictProb_mono hbad_sub
         have h2 := restrictProb_exists_le
           (fun (α : S → Bool) ω =>
@@ -1031,40 +1058,39 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
         have h3 : ∑ α : S → Bool,
             restrictProb M (fun ω =>
               ¬ HasShallowTree (substFinset F' S α) (decodeRestrict M ω) (sbiHeight M k b')) ≤
-            ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' := by
-          refine Finset.sum_le_sum fun α _ => ?_
-          exact sbiSwitching_prob_le hM k b' (substFinset F' S α)
-            (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α)
+            ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' :=
+          Finset.sum_le_sum fun α _ =>
+            sbiSwitching_prob_le hM k b' (substFinset F' S α)
+              (substFinset_width_le (fun t ht => (hF'spec t ht).2) hScov α)
         have h4 : ∑ _α : S → Bool, (1 / 2 : ℝ) ^ b' ≤ (1 / 2 : ℝ) ^ b := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
             Fintype.card_coe, nsmul_eq_mul]
-          have hpow : ((2 ^ S.card : ℕ) : ℝ) ≤ (2 : ℝ) ^ (sbiCover M (k + 1) b) := by
-            rw [Nat.cast_pow, Nat.cast_ofNat]
-            exact pow_le_pow_right₀ (by norm_num) hScard
-          calc ((2 ^ S.card : ℕ) : ℝ) * (1 / 2 : ℝ) ^ b'
-              ≤ (2 : ℝ) ^ (sbiCover M (k + 1) b) * (1 / 2 : ℝ) ^ (b + sbiCover M (k + 1) b) :=
-                mul_le_mul_of_nonneg_right hpow (by positivity)
-            _ = (1 / 2 : ℝ) ^ b := by
-                rw [pow_add]
-                have hcancel : (2 : ℝ) ^ (sbiCover M (k + 1) b) *
-                    (1 / 2 : ℝ) ^ (sbiCover M (k + 1) b) = 1 := by
-                  rw [← mul_pow]; norm_num
-                calc (2 : ℝ) ^ sbiCover M (k + 1) b *
-                      ((1 / 2 : ℝ) ^ b * (1 / 2 : ℝ) ^ sbiCover M (k + 1) b)
-                    = ((2 : ℝ) ^ sbiCover M (k + 1) b *
-                        (1 / 2 : ℝ) ^ sbiCover M (k + 1) b) * (1 / 2 : ℝ) ^ b := by ring
-                  _ = (1 / 2 : ℝ) ^ b := by rw [hcancel, one_mul]
+          exact two_pow_mul_half_pow_add_le hScard
         exact h1.trans (h2.trans (h3.trans h4))
 
 /-! ### Section 3: Existence of unsatisfiable expanding `w`-CNFs and restriction survival -/
 
-/-- A `w`-clause on `Fin n` represented as an injection `Fin w → Fin n` and a sign vector. -/
-abbrev WClause (n w : ℕ) : Type :=
-  { f : Fin w → Fin n // Function.Injective f } × (Fin w → Bool)
+/-- A `w`-clause on `Fin n`, consisting of an injection `vars : Fin w ↪ Fin n` of `w` distinct
+variables and a sign vector `signs : Fin w → Bool`. -/
+@[ext]
+structure WClause (n w : ℕ) where
+  /-- The `w` distinct variables appearing in the clause. -/
+  vars : Fin w ↪ Fin n
+  /-- The polarity of each literal in the clause. -/
+  signs : Fin w → Bool
+
+private def wClauseEquiv (n w : ℕ) : WClause n w ≃ (Fin w ↪ Fin n) × (Fin w → Bool) where
+  toFun c := (c.vars, c.signs)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+private noncomputable instance instFintypeWClause (n w : ℕ) : Fintype (WClause n w) :=
+  Fintype.ofEquiv _ (wClauseEquiv n w).symm
 
 /-- Convert a `WClause` to a `Clause (Fin n)`. -/
-@[expose] def WClause.toClause {n w : ℕ} : WClause n w → Clause (Fin n)
-  | (f, s) => (List.finRange w).map fun i => (f.val i, s i)
+@[expose] def WClause.toClause {n w : ℕ} (c : WClause n w) : Clause (Fin n) :=
+  (List.finRange w).map fun i => (c.vars i, c.signs i)
 
 /-- Convert a family of `m` `w`-clauses to a `CNF (Fin n)`. -/
 @[expose] def toCNF {n w m : ℕ} (Φ : Fin m → WClause n w) : CNF (Fin n) :=
@@ -1072,42 +1098,29 @@ abbrev WClause (n w : ℕ) : Type :=
 
 private lemma WClause.length_toClause {n w : ℕ} (c : WClause n w) :
     c.toClause.length = w := by
-  rcases c with ⟨f, s⟩
   simp [WClause.toClause]
 
 private lemma WClause.clauseVars_eq_image {n w : ℕ} (c : WClause n w) :
-    clauseVars c.toClause = Finset.univ.image c.1.val := by
-  rcases c with ⟨f, s⟩
+    clauseVars c.toClause = Finset.univ.image c.vars := by
   ext v
   simp [clauseVars, WClause.toClause, Finset.mem_image]
 
 private lemma WClause.card_clauseVars {n w : ℕ} (c : WClause n w) :
     (clauseVars c.toClause).card = w := by
-  rw [WClause.clauseVars_eq_image, Finset.card_image_of_injective _ c.1.property, Finset.card_univ,
-    Fintype.card_fin]
-
-private lemma card_inj_fin (n w : ℕ) :
-    Fintype.card { f : Fin w → Fin n // Function.Injective f } = Nat.descFactorial n w := by
-  have hEq : Fintype.card { f : Fin w → Fin n // Function.Injective f } =
-      Fintype.card (Fin w ↪ Fin n) :=
-    Fintype.card_congr
-      { toFun := fun f => ⟨f.val, f.property⟩
-        invFun := fun f => ⟨f.toFun, f.inj'⟩
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
-  rw [hEq, Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin]
+  rw [WClause.clauseVars_eq_image, Finset.card_image_of_injective _ c.vars.injective,
+    Finset.card_univ, Fintype.card_fin]
 
 private lemma card_WClause (n w : ℕ) :
     Fintype.card (WClause n w) = Nat.descFactorial n w * 2 ^ w := by
-  rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, card_inj_fin]
+  rw [Fintype.card_congr (wClauseEquiv n w), Fintype.card_prod, Fintype.card_embedding_eq,
+    Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Fintype.card_fin]
 
 private lemma card_WClause_sat (n w : ℕ) (σ : Fin n → Bool) :
     (Finset.univ.filter fun c : WClause n w => c.toClause.eval σ = true).card =
       Nat.descFactorial n w * (2 ^ w - 1) := by
   classical
-  let badSign : { f : Fin w → Fin n // Function.Injective f } → (Fin w → Bool) :=
-    fun f i => !(σ (f.val i))
-  have hiff : ∀ c : WClause n w, c.toClause.eval σ = true ↔ c.2 ≠ badSign c.1 := by
+  let badSign : (Fin w ↪ Fin n) → (Fin w → Bool) := fun f i => !(σ (f i))
+  have hiff : ∀ c : WClause n w, c.toClause.eval σ = true ↔ c.signs ≠ badSign c.vars := by
     intro ⟨f, s⟩
     rw [Clause.eval_eq_true_iff]
     constructor
@@ -1117,34 +1130,37 @@ private lemma card_WClause_sat (n w : ℕ) (σ : Fin n → Bool) :
       have hsi := congrFun heq i
       simp only [badSign] at hsi
       rw [hsi] at hlv
-      cases h : σ (f.val i) <;> simp [h] at hlv
+      cases h : σ (f i) <;> simp [h] at hlv
     · intro hne
-      have hex : ∃ i, s i ≠ !(σ (f.val i)) := by
+      have hex : ∃ i, s i ≠ !(σ (f i)) := by
         by_contra hall
         push Not at hall
         exact hne (funext hall)
       obtain ⟨i, hi⟩ := hex
-      refine ⟨(f.val i, s i), ?_, ?_⟩
+      refine ⟨(f i, s i), ?_, ?_⟩
       · simp only [WClause.toClause, List.mem_map, List.mem_finRange, true_and]
         exact ⟨i, rfl⟩
-      · cases h1 : σ (f.val i) <;> cases h2 : s i <;> simp [h1, h2] at hi ⊢
+      · cases h1 : σ (f i) <;> cases h2 : s i <;> simp [h1, h2] at hi ⊢
   have hsum : (Finset.univ.filter fun c : WClause n w => c.toClause.eval σ = true).card +
-      (Finset.univ.filter fun c : WClause n w => c.2 = badSign c.1).card =
+      (Finset.univ.filter fun c : WClause n w => c.signs = badSign c.vars).card =
       Fintype.card (WClause n w) := by
     have hcomp : (Finset.univ.filter fun c : WClause n w => c.toClause.eval σ = true) =
-        Finset.univ.filter fun c : WClause n w => ¬ (c.2 = badSign c.1) := by
-      ext c; simp [hiff]
+        Finset.univ.filter fun c : WClause n w => ¬ (c.signs = badSign c.vars) := by
+      ext c
+      simp [hiff]
     rw [hcomp, add_comm, Finset.card_filter_add_card_filter_not, Finset.card_univ]
-  have hbad : (Finset.univ.filter fun c : WClause n w => c.2 = badSign c.1).card =
+  have hbad : (Finset.univ.filter fun c : WClause n w => c.signs = badSign c.vars).card =
       Nat.descFactorial n w := by
-    rw [← card_inj_fin n w, ← Finset.card_univ]
-    refine Finset.card_bij (fun c _ => c.1) (fun _ _ => mem_univ _) ?_ ?_
+    have hcard_emb : Fintype.card (Fin w ↪ Fin n) = Nat.descFactorial n w := by
+      rw [Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin]
+    rw [← hcard_emb, ← Finset.card_univ]
+    refine Finset.card_bij (fun c _ => c.vars) (fun _ _ => mem_univ _) ?_ ?_
     · intro ⟨f₁, s₁⟩ h₁ ⟨f₂, s₂⟩ h₂ hfeq
       simp only [mem_filter, mem_univ, true_and] at h₁ h₂
       cases hfeq
       simp [h₁, h₂]
     · intro f _
-      exact ⟨(f, badSign f), by simp, rfl⟩
+      exact ⟨⟨f, badSign f⟩, by simp, rfl⟩
   rw [hbad, card_WClause] at hsum
   have hpow : 1 ≤ 2 ^ w := Nat.one_le_pow _ _ (by omega)
   have hmul : Nat.descFactorial n w * (2 ^ w - 1) + Nat.descFactorial n w =
@@ -1157,7 +1173,7 @@ private lemma card_WClause_subset (n w : ℕ) (U : Finset (Fin n)) :
     (Finset.univ.filter fun c : WClause n w => clauseVars c.toClause ⊆ U).card =
       Nat.descFactorial U.card w * 2 ^ w := by
   classical
-  have hiff : ∀ c : WClause n w, clauseVars c.toClause ⊆ U ↔ ∀ i, c.1.val i ∈ U := by
+  have hiff : ∀ c : WClause n w, clauseVars c.toClause ⊆ U ↔ ∀ i, c.vars i ∈ U := by
     intro c
     rw [WClause.clauseVars_eq_image, Finset.image_subset_iff]
     simp
@@ -1168,19 +1184,21 @@ private lemma card_WClause_subset (n w : ℕ) (U : Finset (Fin n)) :
   rw [← hcard, ← Finset.card_univ]
   refine Finset.card_bij
     (fun c hc =>
-      (⟨fun i => ⟨c.1.val i, (hiff c).mp (Finset.mem_filter.mp hc).2 i⟩,
-        fun i j hij => c.1.property (congrArg Subtype.val hij)⟩, c.2))
+      (⟨fun i => ⟨c.vars i, (hiff c).mp (Finset.mem_filter.mp hc).2 i⟩,
+        fun i j hij => c.vars.injective (congrArg Subtype.val hij)⟩, c.signs))
     (fun _ _ => mem_univ _) ?_ ?_
-  · intro ⟨⟨f₁, hf₁⟩, s₁⟩ _ ⟨⟨f₂, hf₂⟩, s₂⟩ _ h
+  · intro ⟨f₁, s₁⟩ _ ⟨f₂, s₂⟩ _ h
     have hs : s₁ = s₂ := congrArg Prod.snd h
-    have hf : f₁ = f₂ := funext fun i => by
+    have hf : f₁ = f₂ := DFunLike.ext _ _ fun i => by
       have hi := congrFun (congrArg (fun p => (p.1 : Fin w → U)) h) i
       exact congrArg Subtype.val hi
-    subst hs hf; rfl
+    subst hs hf
+    rfl
   · intro ⟨g, s⟩ _
-    refine ⟨(⟨fun i => (g i).val, fun i j hij => g.injective (Subtype.ext hij)⟩, s), ?_, ?_⟩
+    refine ⟨⟨⟨fun i => (g i).val, fun i j hij => g.injective (Subtype.ext hij)⟩, s⟩, ?_, ?_⟩
     · simp only [mem_filter, mem_univ, true_and, hiff]
-      intro i; exact (g i).property
+      intro i
+      exact (g i).property
     · ext i <;> rfl
 
 private lemma descFactorial_div_le_pow {t n : ℕ} (htn : t ≤ n) :
@@ -1211,11 +1229,426 @@ probability for variable expansion of random `w`-CNFs with `2 ^ w * n` clauses. 
 @[expose] def expandDenom (w : ℕ) : ℕ :=
   w * (4 * 3 * 2 ^ w * 3 ^ w * w) ^ 2
 
+private lemma choose_le_three_mul_div_pow (a b : ℕ) :
+    (a.choose b : ℝ) ≤ (3 * (a : ℝ) / (b : ℝ)) ^ b := by
+  rcases eq_or_ne b 0 with rfl | hb
+  · simp
+  have hbpos : (0 : ℝ) < b := Nat.cast_pos.2 (Nat.pos_of_ne_zero hb)
+  have hfac_pos : (0 : ℝ) < b.factorial := Nat.cast_pos.2 (Nat.factorial_pos b)
+  have hdesc : (b.factorial : ℝ) * (a.choose b : ℝ) ≤ (a : ℝ) ^ b := by
+    exact_mod_cast
+      (Nat.descFactorial_eq_factorial_mul_choose a b ▸ Nat.descFactorial_le_pow a b)
+  have hch : (a.choose b : ℝ) ≤ (a : ℝ) ^ b / (b.factorial : ℝ) :=
+    (le_div_iff₀' hfac_pos).2 hdesc
+  have hexp : (b : ℝ) ^ b / (b.factorial : ℝ) ≤ (3 : ℝ) ^ b := by
+    have h1 := Real.pow_div_factorial_le_exp (b : ℝ) hbpos.le b
+    have h2 : Real.exp (b : ℝ) = (Real.exp 1) ^ b := by
+      rw [← Real.exp_natCast_mul, mul_one]
+    have h3 : (Real.exp 1) ^ b ≤ (3 : ℝ) ^ b :=
+      pow_le_pow_left₀ (Real.exp_nonneg 1) (by linarith [Real.exp_one_lt_d9]) b
+    linarith
+  calc (a.choose b : ℝ) ≤ (a : ℝ) ^ b / (b.factorial : ℝ) := hch
+    _ = ((a : ℝ) / (b : ℝ)) ^ b * ((b : ℝ) ^ b / (b.factorial : ℝ)) := by
+        rw [div_pow, div_mul_div_comm, mul_comm ((b : ℝ) ^ b),
+          mul_div_mul_right _ _ (pow_ne_zero b hbpos.ne')]
+    _ ≤ ((a : ℝ) / (b : ℝ)) ^ b * (3 : ℝ) ^ b :=
+        mul_le_mul_of_nonneg_left hexp (by positivity)
+    _ = (3 * (a : ℝ) / (b : ℝ)) ^ b := by
+        rw [← mul_pow]
+        congr 1
+        ring
+
+private lemma card_wcnf_eval_eq_true (n w m : ℕ) (σ : Fin n → Bool) :
+    (Finset.univ.filter fun Φ : Fin m → WClause n w => (toCNF Φ).eval σ = true).card =
+      (Nat.descFactorial n w * (2 ^ w - 1)) ^ m := by
+  classical
+  have hiff : ∀ Φ : Fin m → WClause n w,
+      (toCNF Φ).eval σ = true ↔ ∀ i : Fin m, (Φ i).toClause.eval σ = true := by
+    intro Φ
+    simp [toCNF, CNF.eval_eq_true_iff]
+  have hEq : (Finset.univ.filter fun Φ : Fin m → WClause n w => (toCNF Φ).eval σ = true).card =
+      Fintype.card (Fin m → { c : WClause n w // c.toClause.eval σ = true }) := by
+    rw [← Finset.card_univ]
+    refine Finset.card_bij
+      (fun Φ hΦ i => ⟨Φ i, (hiff Φ).mp (Finset.mem_filter.mp hΦ).2 i⟩)
+      (fun _ _ => mem_univ _) ?_ ?_
+    · intro Φ₁ _ Φ₂ _ h
+      funext i
+      exact congrArg Subtype.val (congrFun h i)
+    · intro g _
+      refine ⟨fun i => (g i).val, ?_, funext fun _ => rfl⟩
+      simp only [mem_filter, mem_univ, true_and, hiff]
+      exact fun i => (g i).property
+  rw [hEq, Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype]
+  congr 1
+  exact card_WClause_sat n w σ
+
+private lemma card_wcnf_pos_real {n w : ℕ} (hwn : w ≤ n) (m : ℕ) :
+    (0 : ℝ) < (Fintype.card (Fin m → WClause n w) : ℝ) := by
+  have hcardW_pos : 0 < Fintype.card (WClause n w) := by
+    rw [card_WClause]
+    exact Nat.mul_pos (Nat.descFactorial_pos.mpr hwn) (by positivity)
+  rw [Fintype.card_fun, Fintype.card_fin]
+  exact_mod_cast pow_pos hcardW_pos m
+
+private lemma card_sat_wcnf_lt_half {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
+    [d : DecidablePred (fun Φ : Fin (2 ^ w * n) → WClause n w => (toCNF Φ).Satisfiable)] :
+    let m := 2 ^ w * n
+    let Ω := Fin m → WClause n w
+    ((@Finset.filter Ω (fun Φ => (toCNF Φ).Satisfiable) d Finset.univ).card : ℝ) /
+      (Fintype.card Ω : ℝ) < 1 / 2 := by
+  classical
+  intro m Ω
+  have hn3 : 3 ≤ n := by omega
+  have htot_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := card_wcnf_pos_real hwn m
+  have htot_eq : (Fintype.card Ω : ℝ) = ((Nat.descFactorial n w : ℝ) * (2 : ℝ) ^ w) ^ m := by
+    rw [Fintype.card_fun, Fintype.card_fin, card_WClause]
+    push_cast
+    rfl
+  let BadSat : Finset Ω := @Finset.filter Ω (fun Φ => (toCNF Φ).Satisfiable) d Finset.univ
+  have hsub : BadSat ⊆ Finset.univ.biUnion fun σ : Fin n → Bool =>
+      Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true := by
+    intro Φ hΦ
+    obtain ⟨σ, hσ⟩ := (Finset.mem_filter.mp hΦ).2
+    exact Finset.mem_biUnion.mpr ⟨σ, mem_univ _, Finset.mem_filter.mpr ⟨mem_univ _, hσ⟩⟩
+  have hle1 : (BadSat.card : ℝ) ≤
+      ((2 ^ n : ℕ) : ℝ) * (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) := by
+    have hcard_le := (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+    calc (BadSat.card : ℝ)
+        ≤ ((∑ σ : Fin n → Bool,
+              (Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true).card : ℕ) : ℝ) := by
+          exact_mod_cast hcard_le
+      _ = ∑ σ : Fin n → Bool,
+            ((Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true).card : ℝ) := by
+          rw [Nat.cast_sum]
+      _ = ∑ _σ : Fin n → Bool, (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) :=
+          Finset.sum_congr rfl fun σ _ => by exact_mod_cast card_wcnf_eval_eq_true n w m σ
+      _ = ((2 ^ n : ℕ) : ℝ) * (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) := by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+            Fintype.card_fin, nsmul_eq_mul]
+  have hratio : (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) / (Fintype.card Ω : ℝ) =
+      (1 - 1 / (2 : ℝ) ^ w) ^ m := by
+    rw [htot_eq, Nat.cast_pow, ← div_pow]
+    congr 1
+    have hdf : (0 : ℝ) < (Nat.descFactorial n w : ℝ) := by
+      exact_mod_cast Nat.descFactorial_pos.mpr hwn
+    have h2w : (0 : ℝ) < (2 : ℝ) ^ w := by positivity
+    have hsub1 : ((2 ^ w - 1 : ℕ) : ℝ) = (2 : ℝ) ^ w - 1 := by
+      rw [Nat.cast_sub (Nat.one_le_pow _ _ (by omega))]
+      norm_num
+    rw [Nat.cast_mul, hsub1, mul_div_mul_left _ _ hdf.ne', sub_div, div_self h2w.ne']
+  have hexp : (1 - 1 / (2 : ℝ) ^ w) ^ m ≤ Real.exp (-(n : ℝ)) := by
+    have h1 : 1 - 1 / (2 : ℝ) ^ w ≤ Real.exp (-(1 / (2 : ℝ) ^ w)) := by
+      linarith [Real.add_one_le_exp (-(1 / (2 : ℝ) ^ w))]
+    have hnn : 0 ≤ 1 - 1 / (2 : ℝ) ^ w :=
+      sub_nonneg.mpr (div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity))
+    calc (1 - 1 / (2 : ℝ) ^ w) ^ m
+        ≤ (Real.exp (-(1 / (2 : ℝ) ^ w))) ^ m := pow_le_pow_left₀ hnn h1 m
+      _ = Real.exp ((m : ℕ) * (-(1 / (2 : ℝ) ^ w))) := (Real.exp_natCast_mul _ _).symm
+      _ = Real.exp (-(n : ℝ)) := by
+          congr 1
+          simp only [m, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+          have h2w : (2 : ℝ) ^ w ≠ 0 := by positivity
+          field_simp [h2w]
+  have h2e : (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) < 1 / 2 := by
+    have hq : (2 : ℝ) * Real.exp (-1) < 3 / 4 := by
+      have he : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+      rw [Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos 1)]
+      linarith
+    have hrew : (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) = ((2 : ℝ) * Real.exp (-1)) ^ n := by
+      rw [mul_pow, ← Real.exp_natCast_mul]
+      ring_nf
+    rw [hrew]
+    calc ((2 : ℝ) * Real.exp (-1)) ^ n
+        < (3 / 4 : ℝ) ^ n := pow_lt_pow_left₀ hq (by positivity) (by omega)
+      _ ≤ (3 / 4 : ℝ) ^ 3 := pow_le_pow_of_le_one (by positivity) (by norm_num) hn3
+      _ < 1 / 2 := by norm_num
+  calc (BadSat.card : ℝ) / (Fintype.card Ω : ℝ)
+      ≤ (((2 ^ n : ℕ) : ℝ) * (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ)) /
+          (Fintype.card Ω : ℝ) := div_le_div_of_nonneg_right hle1 htot_pos.le
+    _ = (2 : ℝ) ^ n * ((((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) /
+          (Fintype.card Ω : ℝ)) := by
+        rw [mul_div_assoc]
+        norm_cast
+    _ = (2 : ℝ) ^ n * (1 - 1 / (2 : ℝ) ^ w) ^ m := by rw [hratio]
+    _ ≤ (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) := mul_le_mul_of_nonneg_left hexp (by positivity)
+    _ < 1 / 2 := h2e
+
+private lemma card_wcnf_subset_eq {n w m : ℕ} (I : Finset (Fin m)) (U : Finset (Fin n)) :
+    (Finset.univ.filter fun Φ : Fin m → WClause n w =>
+        ∀ i ∈ I, clauseVars (Φ i).toClause ⊆ U).card =
+      (Nat.descFactorial U.card w * 2 ^ w) ^ I.card *
+        (Fintype.card (WClause n w)) ^ (Iᶜ : Finset (Fin m)).card := by
+  classical
+  have h1 : Fintype.card ({i // i ∈ I} →
+      {c : WClause n w // clauseVars c.toClause ⊆ U}) =
+      (Nat.descFactorial U.card w * 2 ^ w) ^ I.card := by
+    rw [Fintype.card_fun, Fintype.card_coe, Fintype.card_subtype, card_WClause_subset]
+  have h2 : Fintype.card ({i // i ∉ I} → WClause n w) =
+      (Fintype.card (WClause n w)) ^ (Iᶜ : Finset (Fin m)).card := by
+    rw [Fintype.card_fun, Fintype.card_subtype]
+    congr 1
+    congr 1
+    ext i
+    simp
+  rw [← h1, ← h2, ← Fintype.card_prod, ← Finset.card_univ]
+  refine Finset.card_bij
+    (fun Φ hΦ =>
+      (fun i => ⟨Φ i.val, (Finset.mem_filter.mp hΦ).2 i.val i.property⟩, fun i => Φ i.val))
+    (fun _ _ => mem_univ _) ?_ ?_
+  · intro Φ₁ _ Φ₂ _ h
+    funext i
+    by_cases hi : i ∈ I
+    · exact congrArg Subtype.val (congrFun (congrArg Prod.fst h) ⟨i, hi⟩)
+    · exact congrFun (congrArg Prod.snd h) ⟨i, hi⟩
+  · intro ⟨g, h⟩ _
+    refine ⟨fun i => if hi : i ∈ I then (g ⟨i, hi⟩).val else h ⟨i, hi⟩, ?_, ?_⟩
+    · simp only [mem_filter, mem_univ, true_and]
+      intro i hi
+      simp [hi, (g ⟨i, hi⟩).property]
+    · refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
+      · exact Subtype.ext (by simp [i.property])
+      · simp [i.property]
+
+private lemma badExp_pair_prob_le {n w m : ℕ} (hwn : w ≤ n) {s t : ℕ} (htn : t ≤ n)
+    {I : Finset (Fin m)} (hIs : I.card = s) {U : Finset (Fin n)} (hUt : U.card = t) :
+    ((Finset.univ.filter fun Φ : Fin m → WClause n w =>
+        ∀ i ∈ I, clauseVars (Φ i).toClause ⊆ U).card : ℝ) /
+      (Fintype.card (Fin m → WClause n w) : ℝ) ≤
+      ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
+  classical
+  have hcardW_pos : 0 < Fintype.card (WClause n w) := by
+    rw [card_WClause]
+    exact Nat.mul_pos (Nat.descFactorial_pos.mpr hwn) (by positivity)
+  have hIc : I.card + (Iᶜ : Finset (Fin m)).card = m := by
+    simp [Finset.card_add_card_compl]
+  have htot' : (Fintype.card (Fin m → WClause n w) : ℝ) =
+      (Fintype.card (WClause n w) : ℝ) ^ s *
+        (Fintype.card (WClause n w) : ℝ) ^ (Iᶜ : Finset (Fin m)).card := by
+    rw [← pow_add, ← hIs, hIc, Fintype.card_fun, Fintype.card_fin]
+    push_cast
+    rfl
+  have hratio : ((Finset.univ.filter fun Φ : Fin m → WClause n w =>
+      ∀ i ∈ I, clauseVars (Φ i).toClause ⊆ U).card : ℝ) /
+      (Fintype.card (Fin m → WClause n w) : ℝ) =
+      ((Nat.descFactorial t w : ℝ) / (Nat.descFactorial n w : ℝ)) ^ s := by
+    rw [card_wcnf_subset_eq I U, hIs, hUt, htot', Nat.cast_mul, Nat.cast_pow, Nat.cast_pow,
+      mul_div_mul_right _ _ (by positivity), ← div_pow]
+    congr 1
+    rw [card_WClause, Nat.cast_mul, Nat.cast_mul, mul_div_mul_right _ _ (by positivity)]
+  rw [hratio, pow_mul]
+  exact pow_le_pow_left₀ (by positivity) (descFactorial_div_le_pow htn w hwn) s
+
+private lemma badExp_prod_eq {n w s t u : ℕ} (ht_pos : 1 ≤ t) (hs1 : 1 ≤ s) (hn_pos : 0 < n)
+    (hu_add : t + s + (u - s) = w * s) :
+    (3 * ((2 ^ w * n : ℕ) : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (t : ℝ)) ^ t *
+      ((t : ℝ) / (n : ℝ)) ^ (w * s) =
+    (3 * (2 : ℝ) ^ w) ^ s * (3 : ℝ) ^ t * ((t : ℝ) / (s : ℝ)) ^ s *
+      ((t : ℝ) / (n : ℝ)) ^ (u - s) := by
+  have ht_posR : (0 : ℝ) < (t : ℝ) := by exact_mod_cast ht_pos
+  have hs_posR : (0 : ℝ) < (s : ℝ) := by exact_mod_cast hs1
+  have hn_posR : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn_pos
+  rw [← hu_add, pow_add, pow_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  have hc1 : (3 * (n : ℝ) / (t : ℝ)) ^ t * ((t : ℝ) / (n : ℝ)) ^ t = (3 : ℝ) ^ t := by
+    rw [← mul_pow]
+    congr 1
+    field_simp [ht_posR.ne', hn_posR.ne']
+  have hc2 : (3 * ((2 : ℝ) ^ w * (n : ℝ)) / (s : ℝ)) ^ s * ((t : ℝ) / (n : ℝ)) ^ s =
+      (3 * (2 : ℝ) ^ w) ^ s * ((t : ℝ) / (s : ℝ)) ^ s := by
+    rw [← mul_pow, ← mul_pow]
+    congr 1
+    field_simp [hs_posR.ne', hn_posR.ne']
+  calc (3 * ((2 : ℝ) ^ w * (n : ℝ)) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (t : ℝ)) ^ t *
+        (((t : ℝ) / (n : ℝ)) ^ t * ((t : ℝ) / (n : ℝ)) ^ s * ((t : ℝ) / (n : ℝ)) ^ (u - s))
+      = ((3 * ((2 : ℝ) ^ w * (n : ℝ)) / (s : ℝ)) ^ s * ((t : ℝ) / (n : ℝ)) ^ s) *
+        ((3 * (n : ℝ) / (t : ℝ)) ^ t * ((t : ℝ) / (n : ℝ)) ^ t) *
+        ((t : ℝ) / (n : ℝ)) ^ (u - s) := by ring
+    _ = (3 * (2 : ℝ) ^ w) ^ s * (3 : ℝ) ^ t * ((t : ℝ) / (s : ℝ)) ^ s *
+        ((t : ℝ) / (n : ℝ)) ^ (u - s) := by
+        rw [hc1, hc2]
+        ring
+
+private lemma badExp_term_bound_le {n w s : ℕ} (hw : 8 ≤ w) (hs1 : 1 ≤ s)
+    (hsr : s ≤ n / expandDenom w) :
+    let m := 2 ^ w * n
+    let t := (2 * w - 3) * s / 2
+    (m.choose s : ℝ) * (n.choose t : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) ≤ (1 / 4 : ℝ) ^ s := by
+  intro m t
+  let Cexp : ℕ := 4 * 3 * 2 ^ w * 3 ^ w * w
+  have hCexp_pos : 0 < Cexp := by positivity
+  have hr_bound : w * (n / expandDenom w) * Cexp ^ 2 ≤ n := by
+    calc w * (n / expandDenom w) * Cexp ^ 2 = (n / expandDenom w) * (w * Cexp ^ 2) := by ring
+      _ ≤ n := by
+          simpa only [expandDenom, Cexp] using Nat.div_mul_le_self n (expandDenom w)
+  have h2t_le : 2 * t ≤ (2 * w - 3) * s := Nat.mul_div_le _ 2
+  have htws : t ≤ w * s := by
+    have hmul : (2 * w - 3) * s ≤ 2 * (w * s) := by
+      rw [← mul_assoc]
+      exact Nat.mul_le_mul_right s (Nat.sub_le _ _)
+    omega
+  have ht_pos : 1 ≤ t := by
+    have h2w3 : 2 ≤ 2 * w - 3 := by omega
+    have h1 : 2 ≤ (2 * w - 3) * s := by nlinarith
+    exact Nat.div_pos h1 (by omega)
+  have htn_nat : t * Cexp ^ 2 ≤ n := by
+    have h1 : t ≤ w * (n / expandDenom w) := htws.trans (Nat.mul_le_mul_left w hsr)
+    exact (Nat.mul_le_mul_right _ h1).trans hr_bound
+  let u := w * s - t
+  have hu_ge : s ≤ 2 * (u - s) := by
+    have h3s : 3 * s ≤ 2 * u := by
+      have hsub : (2 * w - 3) * s + 3 * s = 2 * (w * s) := by
+        zify [show 3 ≤ 2 * w by omega]
+        ring
+      have htu : t + u = w * s := Nat.add_sub_of_le htws
+      linarith
+    omega
+  have hu_add : t + s + (u - s) = w * s := by
+    have htu : t + u = w * s := Nat.add_sub_of_le htws
+    omega
+  have hs_posR : (0 : ℝ) < (s : ℝ) := by exact_mod_cast hs1
+  have hn_pos : 0 < n := lt_of_lt_of_le (Nat.mul_pos ht_pos (pow_pos hCexp_pos 2)) htn_nat
+  have hn_posR : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn_pos
+  have h3t : (3 : ℝ) ^ t ≤ ((3 : ℝ) ^ w) ^ s := by
+    rw [← pow_mul]
+    exact pow_le_pow_right₀ (by norm_num) htws
+  have hts_le : ((t : ℝ) / (s : ℝ)) ^ s ≤ (w : ℝ) ^ s := by
+    apply pow_le_pow_left₀ (by positivity)
+    rw [div_le_iff₀ hs_posR]
+    exact_mod_cast htws
+  have htn_le : ((t : ℝ) / (n : ℝ)) ^ (u - s) ≤ (1 / (Cexp : ℝ)) ^ s := by
+    have hwsn : (t : ℝ) / (n : ℝ) ≤ 1 / ((Cexp : ℝ) ^ 2) := by
+      rw [div_le_div_iff₀ hn_posR (by positivity)]
+      cast_linarith [htn_nat]
+    have hle1 : (t : ℝ) / (n : ℝ) ≤ 1 := hwsn.trans (by
+      rw [div_le_one (by positivity)]
+      exact_mod_cast Nat.one_le_pow 2 Cexp hCexp_pos)
+    have hsq : (((t : ℝ) / (n : ℝ)) ^ (u - s)) ^ 2 ≤ ((1 / (Cexp : ℝ)) ^ s) ^ 2 := by
+      calc (((t : ℝ) / (n : ℝ)) ^ (u - s)) ^ 2
+          = ((t : ℝ) / (n : ℝ)) ^ (2 * (u - s)) := by rw [← pow_mul, mul_comm]
+        _ ≤ ((t : ℝ) / (n : ℝ)) ^ s := pow_le_pow_of_le_one (by positivity) hle1 hu_ge
+        _ ≤ (1 / ((Cexp : ℝ) ^ 2)) ^ s := pow_le_pow_left₀ (by positivity) hwsn s
+        _ = ((1 / (Cexp : ℝ)) ^ s) ^ 2 := by
+            simp only [one_div, inv_pow, ← pow_mul, mul_comm 2 s]
+    nlinarith [sq_nonneg (((t : ℝ) / (n : ℝ)) ^ (u - s) - (1 / (Cexp : ℝ)) ^ s),
+      show (0 : ℝ) ≤ ((t : ℝ) / (n : ℝ)) ^ (u - s) by positivity,
+      show (0 : ℝ) ≤ (1 / (Cexp : ℝ)) ^ s by positivity]
+  have hmain : (3 * (m : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (t : ℝ)) ^ t *
+      ((t : ℝ) / (n : ℝ)) ^ (w * s) ≤ (1 / 4 : ℝ) ^ s := by
+    rw [badExp_prod_eq ht_pos hs1 hn_pos hu_add]
+    calc (3 * (2 : ℝ) ^ w) ^ s * (3 : ℝ) ^ t * ((t : ℝ) / (s : ℝ)) ^ s *
+          ((t : ℝ) / (n : ℝ)) ^ (u - s)
+        ≤ (3 * (2 : ℝ) ^ w) ^ s * ((3 : ℝ) ^ w) ^ s * (w : ℝ) ^ s * (1 / (Cexp : ℝ)) ^ s := by
+          gcongr
+      _ = ((3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ)) * (1 / (Cexp : ℝ))) ^ s := by
+          rw [← mul_pow, ← mul_pow, ← mul_pow]
+      _ = (1 / 4 : ℝ) ^ s := by
+          congr 1
+          have hC : (Cexp : ℝ) = 4 * (3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ)) := by
+            simp only [Cexp]
+            push_cast
+            ring
+          have hpos : 3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ) ≠ 0 := by positivity
+          rw [hC]
+          field_simp [hpos]
+  exact (mul_le_mul_of_nonneg_right
+    (mul_le_mul (choose_le_three_mul_div_pow m s) (choose_le_three_mul_div_pow n t)
+      (Nat.cast_nonneg _) (by positivity)) (by positivity)).trans hmain
+
+private lemma card_badExp_at_size_le {n w s : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
+    (hs1 : 1 ≤ s) (hsr : s ≤ n / expandDenom w)
+    [d : DecidablePred (fun Φ : Fin (2 ^ w * n) → WClause n w =>
+        ∃ I : Finset (Fin (2 ^ w * n)), I.card = s ∧
+          2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card ≤ (2 * w - 3) * s)] :
+    let m := 2 ^ w * n
+    let Ω := Fin m → WClause n w
+    ((@Finset.filter Ω (fun Φ =>
+        ∃ I : Finset (Fin m), I.card = s ∧
+          2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card ≤ (2 * w - 3) * s)
+        d Finset.univ).card : ℝ) /
+      (Fintype.card Ω : ℝ) ≤ (1 / 4 : ℝ) ^ s := by
+  classical
+  intro m Ω
+  let t := (2 * w - 3) * s / 2
+  have htws : t ≤ w * s := by
+    have hmul : (2 * w - 3) * s ≤ 2 * (w * s) := by
+      rw [← mul_assoc]
+      exact Nat.mul_le_mul_right s (Nat.sub_le _ _)
+    omega
+  have htn : t ≤ n := by
+    have h1 : w * s ≤ w * (n / expandDenom w) := Nat.mul_le_mul_left w hsr
+    have hCpos : 0 < (4 * 3 * 2 ^ w * 3 ^ w * w) ^ 2 := by positivity
+    have h2 : w * (n / expandDenom w) ≤ n := by
+      have hdiv := Nat.div_mul_le_self n (expandDenom w)
+      simp only [expandDenom] at hdiv ⊢
+      nlinarith
+    omega
+  have htot_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := card_wcnf_pos_real hwn m
+  let Pairs := (Finset.powersetCard s (Finset.univ : Finset (Fin m))) ×ˢ
+    (Finset.powersetCard t (Finset.univ : Finset (Fin n)))
+  let BadAt : Finset Ω := @Finset.filter Ω (fun Φ =>
+    ∃ I : Finset (Fin m), I.card = s ∧
+      2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card ≤ (2 * w - 3) * s) d Finset.univ
+  have hsub_pairs : BadAt ⊆ Pairs.biUnion fun p =>
+      Finset.univ.filter fun Φ : Ω => ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2 := by
+    intro Φ hΦ
+    simp only [BadAt, mem_filter, mem_univ, true_and] at hΦ
+    obtain ⟨I, hIs, hUle⟩ := hΦ
+    let Vset := I.biUnion fun i => clauseVars (Φ i).toClause
+    have hVle : Vset.card ≤ t :=
+      (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
+    obtain ⟨U, hVsub, hUcard⟩ := Finset.exists_superset_card_eq hVle (by simpa using htn)
+    refine Finset.mem_biUnion.mpr ⟨(I, U), ?_, ?_⟩
+    · simp [Pairs, Finset.mem_powersetCard, hIs, hUcard]
+    · simp only [mem_filter, mem_univ, true_and]
+      intro i hi
+      exact (Finset.subset_biUnion_of_mem _ hi).trans hVsub
+  have hcard_pairs : (Pairs.card : ℝ) = (m.choose s : ℝ) * (n.choose t : ℝ) := by
+    simp [Pairs, Finset.card_product, Finset.card_powersetCard]
+  have h1 : (BadAt.card : ℝ) ≤ ∑ p ∈ Pairs,
+      ((Finset.univ.filter fun Φ : Ω =>
+        ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ) := by
+    exact_mod_cast (Finset.card_le_card hsub_pairs).trans Finset.card_biUnion_le
+  have hunion : (BadAt.card : ℝ) / (Fintype.card Ω : ℝ) ≤
+      (m.choose s : ℝ) * (n.choose t : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
+    calc (BadAt.card : ℝ) / (Fintype.card Ω : ℝ)
+        ≤ (∑ p ∈ Pairs, ((Finset.univ.filter fun Φ : Ω =>
+            ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ)) / (Fintype.card Ω : ℝ) :=
+          div_le_div_of_nonneg_right h1 htot_pos.le
+      _ = ∑ p ∈ Pairs, (((Finset.univ.filter fun Φ : Ω =>
+            ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ) / (Fintype.card Ω : ℝ)) :=
+          Finset.sum_div ..
+      _ ≤ ∑ _p ∈ Pairs, ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
+          refine Finset.sum_le_sum fun ⟨I, U⟩ hp => ?_
+          simp only [Pairs, mem_product, Finset.mem_powersetCard] at hp
+          exact badExp_pair_prob_le hwn htn hp.1.2 hp.2.2
+      _ = (Pairs.card : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
+          rw [Finset.sum_const, nsmul_eq_mul]
+      _ = (m.choose s : ℝ) * (n.choose t : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
+          rw [hcard_pairs]
+  exact hunion.trans (badExp_term_bound_le hw hs1 hsr)
+
+private lemma sum_one_fourth_pow_lt_half (r : ℕ) :
+    ∑ s ∈ Finset.Icc 1 r, (1 / 4 : ℝ) ^ s < 1 / 2 := by
+  have hsum_eq : ∀ N : ℕ, ∑ s ∈ Finset.Icc 1 N, (1 / 4 : ℝ) ^ s =
+      (1 / 3 : ℝ) * (1 - (1 / 4 : ℝ) ^ N) := by
+    intro N
+    induction N with
+    | zero => simp
+    | succ N ih =>
+      have hsplit : Finset.Icc 1 (N + 1) = insert (N + 1) (Finset.Icc 1 N) := by
+        ext x
+        simp only [Finset.mem_Icc, Finset.mem_insert]
+        omega
+      rw [hsplit, Finset.sum_insert (by simp), ih, pow_succ]
+      ring
+  rw [hsum_eq r]
+  have hpos : (0 : ℝ) < (1 / 4 : ℝ) ^ r := by positivity
+  linarith
+
 /-- **Existence of an unsatisfiable expanding `w`-CNF** with `m = 2 ^ w * n` clauses:
-for `w ≥ 8` and `n ≥ max w 3`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is
-unsatisfiable and satisfies `2 * |vars(I)| > (2 * w - 3) * |I|` for all
-`1 ≤ |I| ≤ n / expandDenom w`. -/
-theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n) (hn3 : 3 ≤ n) :
+for `w ≥ 8` and `w ≤ n`, there exists `Φ : Fin (2 ^ w * n) → WClause n w` that is unsatisfiable
+and satisfies `2 * |vars(I)| > (2 * w - 3) * |I|` for all `1 ≤ |I| ≤ n / expandDenom w`. -/
+theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n) :
     ∃ Φ : Fin (2 ^ w * n) → WClause n w,
       ¬ (toCNF Φ).Satisfiable ∧
       ∀ I : Finset (Fin (2 ^ w * n)), 1 ≤ I.card → I.card ≤ n / expandDenom w →
@@ -1224,385 +1657,40 @@ theorem exists_unsat_expanding_wcnf {n w : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n) (
   let m := 2 ^ w * n
   let r := n / expandDenom w
   let Ω := Fin m → WClause n w
-  have hcardW_pos : 0 < Fintype.card (WClause n w) := by
-    rw [card_WClause]
-    exact Nat.mul_pos (Nat.descFactorial_pos.mpr hwn) (by positivity)
-  have htot_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := by
-    rw [Fintype.card_fun, Fintype.card_fin]
-    exact_mod_cast pow_pos hcardW_pos m
-  have htot_eq : (Fintype.card Ω : ℝ) = ((Nat.descFactorial n w : ℝ) * (2 : ℝ) ^ w) ^ m := by
-    rw [Fintype.card_fun, Fintype.card_fin, card_WClause]
-    push_cast; rfl
-  -- Part 1: Satisfiable formulas occupy strictly less than `1/2` of `Ω`.
+  have htot_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := card_wcnf_pos_real hwn m
   let BadSat : Finset Ω := Finset.univ.filter fun Φ => (toCNF Φ).Satisfiable
-  have hBadSat : (BadSat.card : ℝ) / (Fintype.card Ω : ℝ) < 1 / 2 := by
-    have hsub : BadSat ⊆ Finset.univ.biUnion fun σ : Fin n → Bool =>
-        Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true := by
-      intro Φ hΦ
-      obtain ⟨σ, hσ⟩ := (Finset.mem_filter.mp hΦ).2
-      exact Finset.mem_biUnion.mpr ⟨σ, mem_univ _, Finset.mem_filter.mpr ⟨mem_univ _, hσ⟩⟩
-    have hσ_card : ∀ σ : Fin n → Bool,
-        (Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true).card =
-          (Nat.descFactorial n w * (2 ^ w - 1)) ^ m := by
-      intro σ
-      have hiff : ∀ Φ : Ω, (toCNF Φ).eval σ = true ↔ ∀ i : Fin m, (Φ i).toClause.eval σ = true := by
-        intro Φ
-        simp [toCNF, CNF.eval_eq_true_iff]
-      have hEq : (Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true).card =
-          Fintype.card (Fin m → { c : WClause n w // c.toClause.eval σ = true }) := by
-        rw [← Finset.card_univ]
-        refine Finset.card_bij
-          (fun Φ hΦ i => ⟨Φ i, (hiff Φ).mp (Finset.mem_filter.mp hΦ).2 i⟩)
-          (fun _ _ => mem_univ _) ?_ ?_
-        · intro Φ₁ _ Φ₂ _ h
-          funext i
-          exact congrArg Subtype.val (congrFun h i)
-        · intro g _
-          refine ⟨fun i => (g i).val, ?_, by funext i; rfl⟩
-          simp only [mem_filter, mem_univ, true_and, hiff]
-          exact fun i => (g i).property
-      rw [hEq, Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype]
-      congr 1
-      exact card_WClause_sat n w σ
-    have hle1 : (BadSat.card : ℝ) ≤
-        ∑ _σ : Fin n → Bool, (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) := by
-      have hcard_le := (Finset.card_le_card hsub).trans Finset.card_biUnion_le
-      calc (BadSat.card : ℝ)
-          ≤ ((∑ σ : Fin n → Bool,
-                (Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true).card : ℕ) : ℝ) := by
-            exact_mod_cast hcard_le
-        _ = ∑ σ : Fin n → Bool,
-              ((Finset.univ.filter fun Φ : Ω => (toCNF Φ).eval σ = true).card : ℝ) := by
-            rw [Nat.cast_sum]
-        _ = ∑ _σ : Fin n → Bool, (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) := by
-            refine Finset.sum_congr rfl fun σ _ => ?_
-            exact_mod_cast hσ_card σ
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      nsmul_eq_mul] at hle1
-    have hratio : (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) / (Fintype.card Ω : ℝ) =
-        (1 - 1 / (2 : ℝ) ^ w) ^ m := by
-      rw [htot_eq, Nat.cast_pow, ← div_pow]
-      congr 1
-      have hdf : (0 : ℝ) < (Nat.descFactorial n w : ℝ) := by
-        exact_mod_cast Nat.descFactorial_pos.mpr hwn
-      have h2w : (0 : ℝ) < (2 : ℝ) ^ w := by positivity
-      have hsub1 : ((2 ^ w - 1 : ℕ) : ℝ) = (2 : ℝ) ^ w - 1 := by
-        rw [Nat.cast_sub (Nat.one_le_pow _ _ (by omega))]; norm_num
-      rw [Nat.cast_mul, hsub1, mul_div_mul_left _ _ hdf.ne', sub_div, div_self h2w.ne']
-    have hexp : (1 - 1 / (2 : ℝ) ^ w) ^ m ≤ Real.exp (-(n : ℝ)) := by
-      have h1 : 1 - 1 / (2 : ℝ) ^ w ≤ Real.exp (-(1 / (2 : ℝ) ^ w)) := by
-        have := Real.add_one_le_exp (-(1 / (2 : ℝ) ^ w))
-        linarith
-      have hnn : 0 ≤ 1 - 1 / (2 : ℝ) ^ w := by
-        have : 1 / (2 : ℝ) ^ w ≤ 1 := by
-          rw [div_le_one (by positivity)]; exact_mod_cast Nat.one_le_pow w 2 (by omega)
-        linarith
-      calc (1 - 1 / (2 : ℝ) ^ w) ^ m
-          ≤ (Real.exp (-(1 / (2 : ℝ) ^ w))) ^ m := pow_le_pow_left₀ hnn h1 m
-        _ = Real.exp ((m : ℕ) * (-(1 / (2 : ℝ) ^ w))) := (Real.exp_natCast_mul _ _).symm
-        _ = Real.exp (-(n : ℝ)) := by
-            congr 1
-            simp only [m, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-            have h2w : (2 : ℝ) ^ w ≠ 0 := by positivity
-            field_simp [h2w]
-    have h2e : (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) < 1 / 2 := by
-      have hq : (2 : ℝ) * Real.exp (-1) < 3 / 4 := by
-        have he : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
-        rw [Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos 1)]
-        linarith
-      have hrew : (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) = ((2 : ℝ) * Real.exp (-1)) ^ n := by
-        rw [mul_pow, ← Real.exp_natCast_mul]; ring_nf
-      rw [hrew]
-      calc ((2 : ℝ) * Real.exp (-1)) ^ n
-          < (3 / 4 : ℝ) ^ n := pow_lt_pow_left₀ hq (by positivity) (by omega)
-        _ ≤ (3 / 4 : ℝ) ^ 3 := pow_le_pow_of_le_one (by positivity) (by norm_num) hn3
-        _ < 1 / 2 := by norm_num
-    calc (BadSat.card : ℝ) / (Fintype.card Ω : ℝ)
-        ≤ (((2 ^ n : ℕ) : ℝ) * (((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ)) /
-            (Fintype.card Ω : ℝ) := div_le_div_of_nonneg_right hle1 htot_pos.le
-      _ = (2 : ℝ) ^ n * ((((Nat.descFactorial n w * (2 ^ w - 1)) ^ m : ℕ) : ℝ) /
-            (Fintype.card Ω : ℝ)) := by rw [mul_div_assoc]; norm_cast
-      _ = (2 : ℝ) ^ n * (1 - 1 / (2 : ℝ) ^ w) ^ m := by rw [hratio]
-      _ ≤ (2 : ℝ) ^ n * Real.exp (-(n : ℝ)) := mul_le_mul_of_nonneg_left hexp (by positivity)
-      _ < 1 / 2 := h2e
-  -- Part 2: Non-expanding formulas occupy strictly less than `1/2` of `Ω`.
+  have hBadSat : (BadSat.card : ℝ) / (Fintype.card Ω : ℝ) < 1 / 2 := card_sat_wcnf_lt_half hw hwn
   let BadExp : Finset Ω := Finset.univ.filter fun Φ =>
     ∃ I : Finset (Fin m), 1 ≤ I.card ∧ I.card ≤ r ∧
       2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card ≤ (2 * w - 3) * I.card
+  let BadAt : ℕ → Finset Ω := fun s =>
+    Finset.univ.filter fun Φ =>
+      ∃ I : Finset (Fin m), I.card = s ∧
+        2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card ≤ (2 * w - 3) * s
+  have hsub_exp : BadExp ⊆ (Finset.Icc 1 r).biUnion BadAt := by
+    intro Φ hΦ
+    simp only [BadExp, mem_filter, mem_univ, true_and] at hΦ
+    obtain ⟨I, hI1, hIr, hcardI⟩ := hΦ
+    exact Finset.mem_biUnion.mpr ⟨I.card, Finset.mem_Icc.mpr ⟨hI1, hIr⟩,
+      Finset.mem_filter.mpr ⟨mem_univ _, I, rfl, hcardI⟩⟩
+  have hcard_exp_le : (BadExp.card : ℝ) ≤ ∑ s ∈ Finset.Icc 1 r, ((BadAt s).card : ℝ) := by
+    exact_mod_cast (Finset.card_le_card hsub_exp).trans Finset.card_biUnion_le
   have hBadExp : (BadExp.card : ℝ) / (Fintype.card Ω : ℝ) < 1 / 2 := by
-    let Cexp : ℕ := 4 * 3 * 2 ^ w * 3 ^ w * w
-    have hCexp_pos : 0 < Cexp := by positivity
-    have hr_bound : w * r * Cexp ^ 2 ≤ n := by
-      calc w * r * Cexp ^ 2 = r * (w * Cexp ^ 2) := by ring
-        _ ≤ n := by
-            simpa only [r, expandDenom, Cexp] using Nat.div_mul_le_self n (expandDenom w)
-    -- For each `s ∈ Icc 1 r`, bound the bad formulas at size `s` by `(1 / 4) ^ s`.
-    let BadAt : ℕ → Finset Ω := fun s =>
-      Finset.univ.filter fun Φ =>
-        ∃ I : Finset (Fin m), I.card = s ∧
-          2 * (I.biUnion fun i => clauseVars (Φ i).toClause).card ≤ (2 * w - 3) * s
-    have hsub_exp : BadExp ⊆ (Finset.Icc 1 r).biUnion BadAt := by
-      intro Φ hΦ
-      simp only [BadExp, mem_filter, mem_univ, true_and] at hΦ
-      obtain ⟨I, hI1, hIr, hcardI⟩ := hΦ
-      exact Finset.mem_biUnion.mpr ⟨I.card, Finset.mem_Icc.mpr ⟨hI1, hIr⟩,
-        Finset.mem_filter.mpr ⟨mem_univ _, I, rfl, hcardI⟩⟩
-    have hBadAt_le : ∀ s ∈ Finset.Icc 1 r,
-        ((BadAt s).card : ℝ) / (Fintype.card Ω : ℝ) ≤ (1 / 4 : ℝ) ^ s := by
-      intro s hs
-      rw [Finset.mem_Icc] at hs
-      obtain ⟨hs1, hsr⟩ := hs
-      let t := (2 * w - 3) * s / 2
-      have h2t_le : 2 * t ≤ (2 * w - 3) * s := Nat.mul_div_le _ 2
-      have htws : t ≤ w * s := by
-        have hmul : (2 * w - 3) * s ≤ 2 * (w * s) := by
-          rw [← mul_assoc]
-          exact Nat.mul_le_mul_right s (Nat.sub_le _ _)
-        omega
-      have htn : t ≤ n := by
-        have h2 : w * s ≤ w * r := Nat.mul_le_mul_left w hsr
-        have h3 : w * r ≤ n := by nlinarith [Nat.one_le_pow 2 Cexp hCexp_pos]
-        omega
-      have ht_pos : 1 ≤ t := by
-        have h2w3 : 2 ≤ 2 * w - 3 := by omega
-        have h1 : 2 ≤ (2 * w - 3) * s := by nlinarith
-        exact Nat.div_pos h1 (by omega)
-      -- Every `Φ ∈ BadAt s` falls into a pair `(I, U)` with `|I| = s` and `|U| = t`.
-      let Pairs := (Finset.powersetCard s (Finset.univ : Finset (Fin m))) ×ˢ
-        (Finset.powersetCard t (Finset.univ : Finset (Fin n)))
-      have hsub_pairs : BadAt s ⊆ Pairs.biUnion fun p =>
-          Finset.univ.filter fun Φ : Ω => ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2 := by
-        intro Φ hΦ
-        simp only [BadAt, mem_filter, mem_univ, true_and] at hΦ
-        obtain ⟨I, hIs, hUle⟩ := hΦ
-        let Vset := I.biUnion fun i => clauseVars (Φ i).toClause
-        have hVle : Vset.card ≤ t :=
-          (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
-        have htn' : t ≤ Fintype.card (Fin n) := by simpa using htn
-        obtain ⟨U, hVsub, hUcard⟩ := Finset.exists_superset_card_eq hVle htn'
-        refine Finset.mem_biUnion.mpr ⟨(I, U), ?_, ?_⟩
-        · simp [Pairs, Finset.mem_powersetCard, hIs, hUcard]
-        · simp only [mem_filter, mem_univ, true_and]
-          intro i hi
-          exact (Finset.subset_biUnion_of_mem _ hi).trans hVsub
-      have hpair_card : ∀ p ∈ Pairs,
-          ((Finset.univ.filter fun Φ : Ω =>
-              ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ) / (Fintype.card Ω : ℝ) ≤
-            ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
-        intro ⟨I, U⟩ hp
-        simp only [Pairs, mem_product, Finset.mem_powersetCard] at hp
-        obtain ⟨⟨_, hIs⟩, ⟨_, hUt⟩⟩ := hp
-        have hcard_eq : (Finset.univ.filter fun Φ : Ω =>
-            ∀ i ∈ I, clauseVars (Φ i).toClause ⊆ U).card =
-            (Nat.descFactorial U.card w * 2 ^ w) ^ I.card *
-              (Fintype.card (WClause n w)) ^ (Iᶜ : Finset (Fin m)).card := by
-          have h1 : Fintype.card ({i // i ∈ I} →
-              {c : WClause n w // clauseVars c.toClause ⊆ U}) =
-              (Nat.descFactorial U.card w * 2 ^ w) ^ I.card := by
-            rw [Fintype.card_fun, Fintype.card_coe, Fintype.card_subtype, card_WClause_subset]
-          have h2 : Fintype.card ({i // i ∉ I} → WClause n w) =
-              (Fintype.card (WClause n w)) ^ (Iᶜ : Finset (Fin m)).card := by
-            rw [Fintype.card_fun, Fintype.card_subtype]
-            congr 1; congr 1; ext i; simp
-          rw [← h1, ← h2, ← Fintype.card_prod, ← Finset.card_univ]
-          refine Finset.card_bij
-            (fun Φ hΦ =>
-              (fun i => ⟨Φ i.val, (Finset.mem_filter.mp hΦ).2 i.val i.property⟩, fun i => Φ i.val))
-            (fun _ _ => mem_univ _) ?_ ?_
-          · intro Φ₁ _ Φ₂ _ h
-            funext i
-            by_cases hi : i ∈ I
-            · exact congrArg Subtype.val (congrFun (congrArg Prod.fst h) ⟨i, hi⟩)
-            · exact congrFun (congrArg Prod.snd h) ⟨i, hi⟩
-          · intro ⟨g, h⟩ _
-            refine ⟨fun i => if hi : i ∈ I then (g ⟨i, hi⟩).val else h ⟨i, hi⟩, ?_, ?_⟩
-            · simp only [mem_filter, mem_univ, true_and]
-              intro i hi; simp [hi, (g ⟨i, hi⟩).property]
-            · refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-              · exact Subtype.ext (by simp [i.property])
-              · simp [i.property]
-        have hIc : I.card + (Iᶜ : Finset (Fin m)).card = m := by
-          simp [Finset.card_add_card_compl]
-        have hratio : ((Finset.univ.filter fun Φ : Ω =>
-            ∀ i ∈ I, clauseVars (Φ i).toClause ⊆ U).card : ℝ) / (Fintype.card Ω : ℝ) =
-            ((Nat.descFactorial t w : ℝ) / (Nat.descFactorial n w : ℝ)) ^ s := by
-          rw [hcard_eq, hIs, hUt]
-          have htot' : (Fintype.card Ω : ℝ) =
-              (Fintype.card (WClause n w) : ℝ) ^ s *
-                (Fintype.card (WClause n w) : ℝ) ^ (Iᶜ : Finset (Fin m)).card := by
-            rw [← pow_add, ← hIs, hIc, Fintype.card_fun, Fintype.card_fin]
-            push_cast; rfl
-          rw [htot', Nat.cast_mul, Nat.cast_pow, Nat.cast_pow,
-            mul_div_mul_right _ _ (by positivity), ← div_pow]
-          congr 1
-          rw [card_WClause, Nat.cast_mul, Nat.cast_mul,
-            mul_div_mul_right _ _ (by positivity)]
-        rw [hratio, pow_mul]
-        exact pow_le_pow_left₀ (by positivity) (descFactorial_div_le_pow htn w hwn) s
-      have hcard_pairs : (Pairs.card : ℝ) = (m.choose s : ℝ) * (n.choose t : ℝ) := by
-        simp [Pairs, Finset.card_product, Finset.card_powersetCard]
-      have hunion : ((BadAt s).card : ℝ) / (Fintype.card Ω : ℝ) ≤
-          (m.choose s : ℝ) * (n.choose t : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
-        have h1 : ((BadAt s).card : ℝ) ≤ ∑ p ∈ Pairs,
-            ((Finset.univ.filter fun Φ : Ω =>
-              ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ) := by
-          exact_mod_cast (Finset.card_le_card hsub_pairs).trans Finset.card_biUnion_le
-        calc ((BadAt s).card : ℝ) / (Fintype.card Ω : ℝ)
-            ≤ (∑ p ∈ Pairs, ((Finset.univ.filter fun Φ : Ω =>
-                ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ)) / (Fintype.card Ω : ℝ) :=
-              div_le_div_of_nonneg_right h1 htot_pos.le
-          _ = ∑ p ∈ Pairs, (((Finset.univ.filter fun Φ : Ω =>
-                ∀ i ∈ p.1, clauseVars (Φ i).toClause ⊆ p.2).card : ℝ) / (Fintype.card Ω : ℝ)) :=
-              Finset.sum_div ..
-          _ ≤ ∑ _p ∈ Pairs, ((t : ℝ) / (n : ℝ)) ^ (w * s) := Finset.sum_le_sum hpair_card
-          _ = (Pairs.card : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
-              rw [Finset.sum_const, nsmul_eq_mul]
-          _ = (m.choose s : ℝ) * (n.choose t : ℝ) * ((t : ℝ) / (n : ℝ)) ^ (w * s) := by
-              rw [hcard_pairs]
-      -- Bound `(m.choose s) * (n.choose t) * (t / n) ^ (w * s) ≤ (1 / 4) ^ s`.
-      have hchoose3 (a b : ℕ) : (a.choose b : ℝ) ≤ (3 * (a : ℝ) / (b : ℝ)) ^ b := by
-        rcases eq_or_ne b 0 with rfl | hb
-        · simp
-        have hbpos : (0 : ℝ) < b := Nat.cast_pos.2 (Nat.pos_of_ne_zero hb)
-        have hfac_pos : (0 : ℝ) < b.factorial := Nat.cast_pos.2 (Nat.factorial_pos b)
-        have hdesc : (b.factorial : ℝ) * (a.choose b : ℝ) ≤ (a : ℝ) ^ b := by
-          exact_mod_cast
-            (Nat.descFactorial_eq_factorial_mul_choose a b ▸ Nat.descFactorial_le_pow a b)
-        have hch : (a.choose b : ℝ) ≤ (a : ℝ) ^ b / (b.factorial : ℝ) :=
-          (le_div_iff₀' hfac_pos).2 hdesc
-        have hexp : (b : ℝ) ^ b / (b.factorial : ℝ) ≤ (3 : ℝ) ^ b := by
-          have h1 := Real.pow_div_factorial_le_exp (b : ℝ) hbpos.le b
-          have h2 : Real.exp (b : ℝ) = (Real.exp 1) ^ b := by rw [← Real.exp_natCast_mul, mul_one]
-          have h3 : (Real.exp 1) ^ b ≤ (3 : ℝ) ^ b :=
-            pow_le_pow_left₀ (Real.exp_nonneg 1) (by linarith [Real.exp_one_lt_d9]) b
-          linarith
-        calc (a.choose b : ℝ) ≤ (a : ℝ) ^ b / (b.factorial : ℝ) := hch
-          _ = ((a : ℝ) / (b : ℝ)) ^ b * ((b : ℝ) ^ b / (b.factorial : ℝ)) := by
-              rw [div_pow, div_mul_div_comm, mul_comm ((b : ℝ) ^ b),
-                mul_div_mul_right _ _ (pow_ne_zero b hbpos.ne')]
-          _ ≤ ((a : ℝ) / (b : ℝ)) ^ b * (3 : ℝ) ^ b :=
-              mul_le_mul_of_nonneg_left hexp (by positivity)
-          _ = (3 * (a : ℝ) / (b : ℝ)) ^ b := by rw [← mul_pow]; congr 1; ring
-      have hms : (m.choose s : ℝ) ≤ (3 * (m : ℝ) / (s : ℝ)) ^ s := hchoose3 m s
-      have hnt : (n.choose t : ℝ) ≤ (3 * (n : ℝ) / (t : ℝ)) ^ t := hchoose3 n t
-      let u := w * s - t
-      have hu_ge : s ≤ 2 * (u - s) := by
-        have h3s : 3 * s ≤ 2 * u := by
-          have : 2 * t + 3 * s ≤ 2 * (w * s) := by
-            have : (2 * w - 3) * s + 3 * s = 2 * (w * s) := by
-              zify [show 3 ≤ 2 * w by omega]; ring
-            linarith
-          have : t + u = w * s := Nat.add_sub_of_le htws
-          linarith
-        omega
-      have hu_add : t + s + (u - s) = w * s := by
-        have htu : t + u = w * s := Nat.add_sub_of_le htws
-        have hsu : s ≤ u := by omega
-        omega
-      have ht_posR : (0 : ℝ) < (t : ℝ) := by exact_mod_cast ht_pos
-      have hs_posR : (0 : ℝ) < (s : ℝ) := by exact_mod_cast hs1
-      have hn_posR : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
-      have hprod_eq :
-          (3 * (m : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (t : ℝ)) ^ t *
-            ((t : ℝ) / (n : ℝ)) ^ (w * s) =
-          (3 * (2 : ℝ) ^ w) ^ s * (3 : ℝ) ^ t * ((t : ℝ) / (s : ℝ)) ^ s *
-            ((t : ℝ) / (n : ℝ)) ^ (u - s) := by
-        rw [← hu_add, pow_add, pow_add]
-        have hmR : (m : ℝ) = (2 : ℝ) ^ w * (n : ℝ) := by simp [m]
-        rw [hmR]
-        have hc1 : (3 * (n : ℝ) / (t : ℝ)) ^ t * ((t : ℝ) / (n : ℝ)) ^ t = (3 : ℝ) ^ t := by
-          rw [← mul_pow]
-          congr 1
-          field_simp [ht_posR.ne', hn_posR.ne']
-        have hc2 : (3 * ((2 : ℝ) ^ w * (n : ℝ)) / (s : ℝ)) ^ s * ((t : ℝ) / (n : ℝ)) ^ s =
-            (3 * (2 : ℝ) ^ w) ^ s * ((t : ℝ) / (s : ℝ)) ^ s := by
-          rw [← mul_pow, ← mul_pow]
-          congr 1
-          field_simp [hs_posR.ne', hn_posR.ne']
-        calc (3 * ((2 : ℝ) ^ w * (n : ℝ)) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (t : ℝ)) ^ t *
-              (((t : ℝ) / (n : ℝ)) ^ t * ((t : ℝ) / (n : ℝ)) ^ s * ((t : ℝ) / (n : ℝ)) ^ (u - s))
-            = ((3 * ((2 : ℝ) ^ w * (n : ℝ)) / (s : ℝ)) ^ s * ((t : ℝ) / (n : ℝ)) ^ s) *
-              ((3 * (n : ℝ) / (t : ℝ)) ^ t * ((t : ℝ) / (n : ℝ)) ^ t) *
-              ((t : ℝ) / (n : ℝ)) ^ (u - s) := by ring
-          _ = (3 * (2 : ℝ) ^ w) ^ s * (3 : ℝ) ^ t * ((t : ℝ) / (s : ℝ)) ^ s *
-              ((t : ℝ) / (n : ℝ)) ^ (u - s) := by rw [hc1, hc2]; ring
-      have h3t : (3 : ℝ) ^ t ≤ ((3 : ℝ) ^ w) ^ s := by
-        rw [← pow_mul]
-        exact pow_le_pow_right₀ (by norm_num) htws
-      have hts_le : ((t : ℝ) / (s : ℝ)) ^ s ≤ (w : ℝ) ^ s := by
-        apply pow_le_pow_left₀ (by positivity)
-        rw [div_le_iff₀ hs_posR]
-        exact_mod_cast htws
-      have htn_le : ((t : ℝ) / (n : ℝ)) ^ (u - s) ≤ (1 / (Cexp : ℝ)) ^ s := by
-        have hwsn : (t : ℝ) / (n : ℝ) ≤ 1 / ((Cexp : ℝ) ^ 2) := by
-          rw [div_le_div_iff₀ hn_posR (by positivity)]
-          have hnat : t * Cexp ^ 2 ≤ n := by
-            have h1 : t ≤ w * r := htws.trans (Nat.mul_le_mul_left w hsr)
-            exact (Nat.mul_le_mul_right _ h1).trans hr_bound
-          have : (t : ℝ) * (Cexp : ℝ) ^ 2 ≤ (n : ℝ) := by exact_mod_cast hnat
-          linarith
-        have hle1 : (t : ℝ) / (n : ℝ) ≤ 1 := hwsn.trans (by
-          rw [div_le_one (by positivity)]; exact_mod_cast Nat.one_le_pow 2 Cexp hCexp_pos)
-        have hsq : (((t : ℝ) / (n : ℝ)) ^ (u - s)) ^ 2 ≤ ((1 / (Cexp : ℝ)) ^ s) ^ 2 := by
-          calc (((t : ℝ) / (n : ℝ)) ^ (u - s)) ^ 2
-              = ((t : ℝ) / (n : ℝ)) ^ (2 * (u - s)) := by rw [← pow_mul, mul_comm]
-            _ ≤ ((t : ℝ) / (n : ℝ)) ^ s := pow_le_pow_of_le_one (by positivity) hle1 hu_ge
-            _ ≤ (1 / ((Cexp : ℝ) ^ 2)) ^ s := pow_le_pow_left₀ (by positivity) hwsn s
-            _ = ((1 / (Cexp : ℝ)) ^ s) ^ 2 := by
-                simp only [one_div, inv_pow, ← pow_mul, mul_comm 2 s]
-        nlinarith [sq_nonneg (((t : ℝ) / (n : ℝ)) ^ (u - s) - (1 / (Cexp : ℝ)) ^ s),
-          show (0 : ℝ) ≤ ((t : ℝ) / (n : ℝ)) ^ (u - s) by positivity,
-          show (0 : ℝ) ≤ (1 / (Cexp : ℝ)) ^ s by positivity]
-      have hmain : (3 * (m : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (t : ℝ)) ^ t *
-          ((t : ℝ) / (n : ℝ)) ^ (w * s) ≤ (1 / 4 : ℝ) ^ s := by
-        rw [hprod_eq]
-        calc (3 * (2 : ℝ) ^ w) ^ s * (3 : ℝ) ^ t * ((t : ℝ) / (s : ℝ)) ^ s *
-              ((t : ℝ) / (n : ℝ)) ^ (u - s)
-            ≤ (3 * (2 : ℝ) ^ w) ^ s * ((3 : ℝ) ^ w) ^ s * (w : ℝ) ^ s * (1 / (Cexp : ℝ)) ^ s := by
-              gcongr
-          _ = ((3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ)) * (1 / (Cexp : ℝ))) ^ s := by
-              rw [← mul_pow, ← mul_pow, ← mul_pow]
-          _ = (1 / 4 : ℝ) ^ s := by
-              congr 1
-              have hC : (Cexp : ℝ) = 4 * (3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ)) := by
-                simp only [Cexp]; push_cast; ring
-              have hpos : 3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ) ≠ 0 := by positivity
-              rw [hC]; field_simp [hpos]
-      exact hunion.trans ((mul_le_mul_of_nonneg_right
-        (mul_le_mul hms hnt (Nat.cast_nonneg _) (by positivity)) (by positivity)).trans hmain)
-    -- Sum `(1 / 4) ^ s` over `s = 1..r` gives `≤ 1 / 3 < 1 / 2`.
-    have hgeom : ∑ s ∈ Finset.Icc 1 r, (1 / 4 : ℝ) ^ s < 1 / 2 := by
-      have hsum_eq : ∀ N : ℕ, ∑ s ∈ Finset.Icc 1 N, (1 / 4 : ℝ) ^ s =
-          (1 / 3 : ℝ) * (1 - (1 / 4 : ℝ) ^ N) := by
-        intro N
-        induction N with
-        | zero => simp
-        | succ N ih =>
-          have hsplit : Finset.Icc 1 (N + 1) = insert (N + 1) (Finset.Icc 1 N) := by
-            ext x; simp only [Finset.mem_Icc, Finset.mem_insert]; omega
-          rw [hsplit, Finset.sum_insert (by simp), ih, pow_succ]
-          ring
-      rw [hsum_eq r]
-      have hpos : (0 : ℝ) < (1 / 4 : ℝ) ^ r := by positivity
-      linarith
-    have hcard_le : (BadExp.card : ℝ) ≤ ∑ s ∈ Finset.Icc 1 r, ((BadAt s).card : ℝ) := by
-      exact_mod_cast (Finset.card_le_card hsub_exp).trans Finset.card_biUnion_le
     calc (BadExp.card : ℝ) / (Fintype.card Ω : ℝ)
         ≤ (∑ s ∈ Finset.Icc 1 r, ((BadAt s).card : ℝ)) / (Fintype.card Ω : ℝ) :=
-          div_le_div_of_nonneg_right hcard_le htot_pos.le
+          div_le_div_of_nonneg_right hcard_exp_le htot_pos.le
       _ = ∑ s ∈ Finset.Icc 1 r, (((BadAt s).card : ℝ) / (Fintype.card Ω : ℝ)) :=
           Finset.sum_div ..
-      _ ≤ ∑ s ∈ Finset.Icc 1 r, (1 / 4 : ℝ) ^ s := Finset.sum_le_sum hBadAt_le
-      _ < 1 / 2 := hgeom
-  -- Combine Part 1 and Part 2: `|BadSat ∪ BadExp| < |Ω|`.
+      _ ≤ ∑ s ∈ Finset.Icc 1 r, (1 / 4 : ℝ) ^ s :=
+          Finset.sum_le_sum fun s hs =>
+            card_badExp_at_size_le hw hwn (Finset.mem_Icc.mp hs).1 (Finset.mem_Icc.mp hs).2
+      _ < 1 / 2 := sum_one_fourth_pow_lt_half r
   have hlt : (BadSat ∪ BadExp).card < Fintype.card Ω := by
     have hR : ((BadSat ∪ BadExp).card : ℝ) < (Fintype.card Ω : ℝ) := by
-      have hu : ((BadSat ∪ BadExp).card : ℝ) ≤ (BadSat.card : ℝ) + (BadExp.card : ℝ) := by
-        exact_mod_cast Finset.card_union_le BadSat BadExp
       have hsum : (BadSat.card : ℝ) / (Fintype.card Ω : ℝ) +
           (BadExp.card : ℝ) / (Fintype.card Ω : ℝ) < 1 := by linarith
       rw [← add_div, div_lt_one htot_pos] at hsum
-      linarith
+      cast_linarith [Finset.card_union_le BadSat BadExp]
     exact_mod_cast hR
   have hne : (Finset.univ \ (BadSat ∪ BadExp)).Nonempty := by
     rw [← Finset.ne_empty_iff_nonempty]
@@ -1881,8 +1969,7 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
       have htree_iff (ω : Fin n → Fin (2 * M)) :
           HasShallowTree ls[idx] (decodeRestrict M ω) (sbiHeight M k b) ↔
             HasShallowTree F' (decodeRestrict M ω) (sbiHeight M k b) :=
-        exists_congr fun T => and_congr_right fun _ =>
-          forall_congr' fun x => by dsimp only; rw [heval_eq]
+        hasShallowTree_iff_of_eval_eq (fun σ => (heval_eq σ).symm) _ _
       exact (restrictProb_mono fun ω hbad => mt (htree_iff ω).mpr hbad).trans
         (sbiSwitching_prob_le hM k b F' htw')
     have h3 : ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b < 1 / 2 := by
@@ -1892,10 +1979,9 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
           have hb' : b = (b - 1) + 1 := by omega
           conv_lhs => rw [hb', pow_succ']
         omega
-      have h2sR : (2 : ℝ) * (ls.length : ℝ) < (2 : ℝ) ^ b := by exact_mod_cast h2s
       have hpow_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
       rw [one_div, inv_pow, ← div_eq_mul_inv, div_lt_iff₀ hpow_pos]
-      linarith
+      cast_linarith [h2s]
     exact (h1.trans h2).trans_lt h3
   have hPor : restrictProb M (fun ω => P₁ ω ∨ P₂ ω) < 1 :=
     (restrictProb_or_le P₁ P₂).trans_lt (by linarith)
@@ -1954,13 +2040,100 @@ private lemma floor_rpow_spec {n E : ℕ} (hE : 0 < E) :
     exact_mod_cast hR
   exact ⟨htx, hx_lt, hxE, htE_le, hn_lt⟩
 
+private lemma sbi_damage_bound_lt_half {w E n t : ℕ} (hE : 1 ≤ E) (hw4 : w / 4 = E)
+    (ht1 : 1 ≤ t) (ht_dmg : 2 * 4 ^ w * 2 ^ E + 1 ≤ t) (hn_lt : n < (t + 1) ^ E) :
+    ((2 ^ w * n : ℕ) : ℝ) * (2 : ℝ) ^ w / ((t ^ 2 : ℕ) : ℝ) ^ (w / 4) < 1 / 2 := by
+  rw [hw4]
+  have ht_pos : 0 < t := by omega
+  have hM_pos : (0 : ℝ) < ((t ^ 2 : ℕ) : ℝ) ^ E := by positivity
+  rw [div_lt_div_iff₀ hM_pos (by norm_num : (0 : ℝ) < 2)]
+  have hnat : 2 * (2 ^ w * n) * 2 ^ w < (t ^ 2) ^ E := by
+    have h2w : 2 * (2 ^ w * n) * 2 ^ w = (2 * 4 ^ w) * n := by
+      have : 2 ^ w * 2 ^ w = 4 ^ w := by
+        rw [← mul_pow]
+        norm_num
+      nlinarith
+    have hME : (t ^ 2) ^ E = t ^ E * t ^ E := by
+      rw [← pow_mul, two_mul, pow_add]
+    rw [h2w, hME]
+    have hn_ub : n < 2 ^ E * t ^ E := by
+      calc n < (t + 1) ^ E := hn_lt
+        _ ≤ (2 * t) ^ E := Nat.pow_le_pow_left (by omega) E
+        _ = 2 ^ E * t ^ E := mul_pow 2 t E
+    have hleft : (2 * 4 ^ w) * n < (2 * 4 ^ w * 2 ^ E) * t ^ E := by
+      calc (2 * 4 ^ w) * n
+          < (2 * 4 ^ w) * (2 ^ E * t ^ E) := Nat.mul_lt_mul_of_pos_left hn_ub (by positivity)
+        _ = (2 * 4 ^ w * 2 ^ E) * t ^ E := by ring
+    have hcoef : 2 * 4 ^ w * 2 ^ E ≤ t ^ E :=
+      (by omega : 2 * 4 ^ w * 2 ^ E ≤ t).trans (Nat.le_self_pow (by omega : E ≠ 0) t)
+    exact hleft.trans_le (Nat.mul_le_mul_right _ hcoef)
+  cast_linarith [hnat]
+
+private lemma sbi_depth_bound_le {k w E n t : ℕ} (hk : 1 ≤ k) (hw : 1 ≤ w)
+    (hE_eq : E = 4 * (k * (k + 1))) (ht3 : 3 ≤ t) (htE_le_n : t ^ E ≤ n)
+    (ht_dep : 2 * expandDenom w * (w + 3 * ((k + 1) ^ k * 2 ^ (k * (k + 1) / 2)) + 2) ≤ t) :
+    2 ≤ n / expandDenom w ∧ max w (3 * sbiHeight (t ^ 2) k t) ≤ (n / expandDenom w) / 2 := by
+  let A := k * (k + 1)
+  let D := expandDenom w
+  let Ch := (k + 1) ^ k * 2 ^ (A / 2)
+  have hD_pos : 1 ≤ D := by
+    have hpos : 0 < D := by
+      simp only [D, expandDenom]
+      positivity
+    omega
+  have hA_ge : 2 ≤ A := by
+    simp only [A]
+    nlinarith
+  have hM1 : 1 ≤ t ^ 2 := by nlinarith
+  have hheight : sbiHeight (t ^ 2) k t ≤ Ch * t ^ (A + 1) := by
+    have h1 := sbiHeight_le hM1 k t
+    have h2div : 2 * (A / 2) = A := Nat.mul_div_cancel' (Nat.even_mul_succ_self k).two_dvd
+    have hMpow : (2 * t ^ 2) ^ (A / 2) = 2 ^ (A / 2) * t ^ A := by
+      rw [mul_pow, ← pow_mul, h2div]
+    rw [hMpow] at h1
+    calc sbiHeight (t ^ 2) k t
+        ≤ t * (k + 1) ^ k * (2 ^ (A / 2) * t ^ A) := h1
+      _ = Ch * t ^ (A + 1) := by
+          simp only [Ch, pow_succ']
+          ring
+  have hdep_nat : 2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2) ≤ n := by
+    have hA_pow_pos : 1 ≤ t ^ (A + 1) := Nat.one_le_pow _ _ (by omega)
+    have hmax_le : max w (3 * sbiHeight (t ^ 2) k t) + 2 ≤ (w + 3 * Ch + 2) * t ^ (A + 1) := by
+      have h1 : w ≤ w * t ^ (A + 1) := Nat.le_mul_of_pos_right w hA_pow_pos
+      have h2 : 3 * sbiHeight (t ^ 2) k t ≤ (3 * Ch) * t ^ (A + 1) := by
+        simpa [mul_assoc] using Nat.mul_le_mul_left 3 hheight
+      have h3 : 2 ≤ 2 * t ^ (A + 1) := Nat.le_mul_of_pos_right 2 hA_pow_pos
+      have hmax : max w (3 * sbiHeight (t ^ 2) k t) ≤
+          w * t ^ (A + 1) + (3 * Ch) * t ^ (A + 1) :=
+        max_le (h1.trans (Nat.le_add_right _ _)) (h2.trans (Nat.le_add_left _ _))
+      calc max w (3 * sbiHeight (t ^ 2) k t) + 2
+          ≤ w * t ^ (A + 1) + (3 * Ch) * t ^ (A + 1) + 2 * t ^ (A + 1) :=
+            Nat.add_le_add hmax h3
+        _ = (w + 3 * Ch + 2) * t ^ (A + 1) := by ring
+    have hexp_split : E = (3 * A - 1) + (A + 1) := by omega
+    have ht_le_t3A : t ≤ t ^ (3 * A - 1) := Nat.le_self_pow (by omega) t
+    calc 2 * D * (max w (3 * sbiHeight (t ^ 2) k t) + 2)
+        ≤ 2 * D * ((w + 3 * Ch + 2) * t ^ (A + 1)) := Nat.mul_le_mul_left _ hmax_le
+      _ = (2 * D * (w + 3 * Ch + 2)) * t ^ (A + 1) := by ring
+      _ ≤ t * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_dep
+      _ ≤ t ^ (3 * A - 1) * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_le_t3A
+      _ = t ^ E := by rw [← pow_add, ← hexp_split]
+      _ ≤ n := htE_le_n
+  refine ⟨?_, ?_⟩
+  · have hpos_m : 0 < max w (3 * sbiHeight (t ^ 2) k t) + 2 := by omega
+    have h2D : 2 * D ≤ n := (Nat.le_mul_of_pos_right (2 * D) hpos_m).trans hdep_nat
+    exact (Nat.le_div_iff_mul_le hD_pos).mpr (by linarith)
+  · have h1 : 2 * max w (3 * sbiHeight (t ^ 2) k t) ≤ n / D := by
+      rw [Nat.le_div_iff_mul_le hD_pos]
+      nlinarith
+    exact (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
+
 /-- **Existential constant-`k` `w`-CNF exponential lower bound for general (DAG-like) `Res(k)`**
-[Segerlind, Buss, and Impagliazzo, Theorem 1.2 and Section 7][SegerlindBussImpagliazzo2004]:
-for every fixed `k ≥ 1`, letting `w = 16 * k * (k + 1)` and `E = 4 * k * (k + 1)`, for all
-sufficiently large `n` there exists an unsatisfiable `w`-CNF `φ` on `Fin n` with `2 ^ w * n`
-clauses of width `≤ w` such that every `Res(k)` refutation of `φ` has at least
-`2 ^ (n ^ (1 / E) / 2)` lines (derived here via the deterministic covering-number switching height
-`sbiHeight` rather than the high-probability `1 - o(1)` random `w`-CNF distribution of SBI). -/
+[SegerlindBussImpagliazzo2004]: for every fixed `k ≥ 1`, letting `w = 16 * k * (k + 1)` and
+`E = 4 * k * (k + 1)`, for all sufficiently large `n` there exists an unsatisfiable `w`-CNF `φ` on
+`Fin n` with `2 ^ w * n` clauses of width `≤ w` such that every `Res(k)` refutation of `φ` has at
+least `2 ^ (n ^ (1 / E) / 2)` lines (derived here via the deterministic covering-number switching
+height `sbiHeight` rather than the high-probability `1 - o(1)` random `w`-CNF distribution). -/
 theorem exists_unsat_wcnf_resK_size_ge {k : ℕ} (hk : 1 ≤ k) :
     let w := 16 * k * (k + 1)
     let E := 4 * k * (k + 1)
@@ -1973,14 +2146,20 @@ theorem exists_unsat_wcnf_resK_size_ge {k : ℕ} (hk : 1 ≤ k) :
           (2 : ℝ) ^ ((n : ℝ) ^ (1 / (E : ℝ)) / 2) ≤ (s : ℝ) := by
   intro w E
   have hA_ge : 2 ≤ k * (k + 1) := by nlinarith
-  have hE_eq : E = 4 * (k * (k + 1)) := by simp only [E]; ring
-  have hw_eq : w = 4 * E := by simp only [w, E]; ring
+  have hE_eq : E = 4 * (k * (k + 1)) := by
+    simp only [E]
+    ring
+  have hw_eq : w = 4 * E := by
+    simp only [w, E]
+    ring
   have hE_ge : 8 ≤ E := by omega
   have hw_ge : 32 ≤ w := by omega
   have hw4 : w / 4 = E := by rw [hw_eq, Nat.mul_div_cancel_left _ (by omega)]
   let D := expandDenom w
   have hD_pos : 1 ≤ D := by
-    have hpos : 0 < D := by simp only [D, expandDenom]; positivity
+    have hpos : 0 < D := by
+      simp only [D, expandDenom]
+      positivity
     omega
   let Ch := (k + 1) ^ k * 2 ^ (k * (k + 1) / 2)
   let t₀ := max 3 (max (2 * 4 ^ w * 2 ^ E + 1) (2 * D * (w + 3 * Ch + 2)))
@@ -2005,99 +2184,20 @@ theorem exists_unsat_wcnf_resK_size_ge {k : ℕ} (hk : 1 ≤ k) :
   have hwn : w ≤ n := by
     have : w ≤ 2 * D * (w + 3 * Ch + 2) := by nlinarith
     omega
-  have hn3 : 3 ≤ n := by omega
-  obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 8 ≤ w) hwn hn3
+  obtain ⟨Φ, hunsat, hexp⟩ := exists_unsat_expanding_wcnf (by omega : 8 ≤ w) hwn
   refine ⟨toCNF Φ, hunsat, by simp [toCNF], fun c hc => ?_, fun s href => ?_⟩
   · simp only [toCNF, List.mem_map, List.mem_finRange, true_and] at hc
     obtain ⟨i, rfl⟩ := hc
     exact (List.toFinset_card_le _).trans (WClause.length_toClause _).le
-  · let M := t ^ 2
-    have hM1 : 1 ≤ M := by simp only [M]; nlinarith
-    have hME : M ^ E = t ^ (2 * E) := by
-      simp only [M, ← pow_mul]
-    -- Check formula-damage bound `(2 ^ w * n) * 2 ^ w / M ^ (w / 4) < 1 / 2`.
-    have hdmg : ((2 ^ w * n : ℕ) : ℝ) * (2 : ℝ) ^ w / (M : ℝ) ^ (w / 4) < 1 / 2 := by
-      rw [hw4]
-      have hM_pos : (0 : ℝ) < (M : ℝ) ^ E := by positivity
-      rw [div_lt_div_iff₀ hM_pos (by norm_num : (0 : ℝ) < 2)]
-      have hnat : 2 * (2 ^ w * n * 2 ^ w) < M ^ E := by
-        have h2w : 2 ^ w * n * 2 ^ w = 4 ^ w * n := by
-          have : (2 ^ w) * (2 ^ w) = 4 ^ w := by rw [← mul_pow]; norm_num
-          nlinarith
-        rw [h2w, hME]
-        have hn_ub : n < 2 ^ E * t ^ E := by
-          calc n < (t + 1) ^ E := hn_lt_t1E
-            _ ≤ (2 * t) ^ E := Nat.pow_le_pow_left (by omega) E
-            _ = 2 ^ E * t ^ E := mul_pow 2 t E
-        have h2E : t ^ (2 * E) = t ^ E * t ^ E := by rw [two_mul, pow_add]
-        rw [h2E]
-        have hleft : 2 * (4 ^ w * n) < (2 * 4 ^ w * 2 ^ E) * t ^ E := by
-          have hpos : 0 < 2 * 4 ^ w := by positivity
-          calc 2 * (4 ^ w * n) = (2 * 4 ^ w) * n := by ring
-            _ < (2 * 4 ^ w) * (2 ^ E * t ^ E) := Nat.mul_lt_mul_of_pos_left hn_ub hpos
-            _ = (2 * 4 ^ w * 2 ^ E) * t ^ E := by ring
-        have hcoef : 2 * 4 ^ w * 2 ^ E ≤ t ^ E := (by omega : 2 * 4 ^ w * 2 ^ E ≤ t).trans ht_le_tE
-        exact hleft.trans_le (Nat.mul_le_mul_right _ hcoef)
-      have hnat' : 2 * (2 ^ w * n) * 2 ^ w < M ^ E := by linarith
-      have hR : (2 : ℝ) * ((2 ^ w * n : ℕ) : ℝ) * (2 : ℝ) ^ w < (M : ℝ) ^ E := by
-        exact_mod_cast hnat'
-      linarith
-    -- Check decision-tree depth bound `max w (3 * sbiHeight M k t) ≤ (n / D) / 2`.
-    have hheight : sbiHeight M k t ≤ Ch * t ^ (k * (k + 1) + 1) := by
-      have h1 := sbiHeight_le hM1 k t
-      have h2div : 2 * (k * (k + 1) / 2) = k * (k + 1) :=
-        Nat.mul_div_cancel' (Nat.even_mul_succ_self k).two_dvd
-      have hMpow : (2 * M) ^ (k * (k + 1) / 2) = 2 ^ (k * (k + 1) / 2) * t ^ (k * (k + 1)) := by
-        simp only [M, mul_pow, ← pow_mul, h2div]
-      rw [hMpow] at h1
-      calc sbiHeight M k t
-          ≤ t * (k + 1) ^ k * (2 ^ (k * (k + 1) / 2) * t ^ (k * (k + 1))) := h1
-        _ = Ch * t ^ (k * (k + 1) + 1) := by simp only [Ch, pow_succ']; ring
-    have hdep_nat : 2 * D * (max w (3 * sbiHeight M k t) + 2) ≤ n := by
-      let A := k * (k + 1)
-      have hA_pow_pos : 1 ≤ t ^ (A + 1) := Nat.one_le_pow _ _ (by omega)
-      have hmax_le : max w (3 * sbiHeight M k t) + 2 ≤ (w + 3 * Ch + 2) * t ^ (A + 1) := by
-        have h1 : w ≤ w * t ^ (A + 1) := Nat.le_mul_of_pos_right w hA_pow_pos
-        have h2 : 3 * sbiHeight M k t ≤ (3 * Ch) * t ^ (A + 1) := by
-          have := Nat.mul_le_mul_left 3 hheight
-          simpa [A, mul_assoc] using this
-        have h3 : 2 ≤ 2 * t ^ (A + 1) := Nat.le_mul_of_pos_right 2 hA_pow_pos
-        have hmax : max w (3 * sbiHeight M k t) ≤ w * t ^ (A + 1) + (3 * Ch) * t ^ (A + 1) :=
-          max_le (h1.trans (Nat.le_add_right _ _)) (h2.trans (Nat.le_add_left _ _))
-        calc max w (3 * sbiHeight M k t) + 2
-            ≤ w * t ^ (A + 1) + (3 * Ch) * t ^ (A + 1) + 2 * t ^ (A + 1) := Nat.add_le_add hmax h3
-          _ = (w + 3 * Ch + 2) * t ^ (A + 1) := by ring
-      have hexp_split : E = (3 * A - 1) + (A + 1) := by
-        have hEA : E = 4 * A := hE_eq
-        omega
-      have h3A_ge : 1 ≤ 3 * A - 1 := by simp only [A]; omega
-      have ht_le_t3A : t ≤ t ^ (3 * A - 1) := Nat.le_self_pow (by omega) t
-      calc 2 * D * (max w (3 * sbiHeight M k t) + 2)
-          ≤ 2 * D * ((w + 3 * Ch + 2) * t ^ (A + 1)) := Nat.mul_le_mul_left _ hmax_le
-        _ = (2 * D * (w + 3 * Ch + 2)) * t ^ (A + 1) := by ring
-        _ ≤ t * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_dep
-        _ ≤ t ^ (3 * A - 1) * t ^ (A + 1) := Nat.mul_le_mul_right _ ht_le_t3A
-        _ = t ^ E := by rw [← pow_add, ← hexp_split]
-        _ ≤ n := htE_le_n
-    have hr_ge : 2 ≤ n / D := by
-      have hpos_m : 0 < max w (3 * sbiHeight M k t) + 2 := by omega
-      have : 2 * D ≤ n := (Nat.le_mul_of_pos_right (2 * D) hpos_m).trans hdep_nat
-      exact (Nat.le_div_iff_mul_le hD_pos).mpr (by linarith)
-    have hdepth : max w (3 * sbiHeight M k t) ≤ (n / D) / 2 := by
-      have h1 : 2 * max w (3 * sbiHeight M k t) ≤ n / D := by
-        rw [Nat.le_div_iff_mul_le hD_pos]
-        nlinarith
-      exact (Nat.le_div_iff_mul_le (by omega : 0 < 2)).mpr (by linarith)
+  · have hM1 : 1 ≤ t ^ 2 := by nlinarith
+    have hdmg := sbi_damage_bound_lt_half (by omega) hw4 (by omega) ht_dmg hn_lt_t1E
+    obtain ⟨hr_ge, hdepth⟩ := sbi_depth_bound_le hk (by omega) hE_eq ht3 htE_le_n ht_dep
     have hs_nat : 2 ^ (t - 1) ≤ s :=
       sbi_resK_size_lower_bound_of_expanding (by omega) hr_ge hM1 (by omega) Φ hexp hdmg hdepth
         href
     have hexp_le : x / 2 ≤ ((t - 1 : ℕ) : ℝ) := by
-      have ht1 : (t + 1 : ℝ) / 2 ≤ ((t - 1 : ℕ) : ℝ) := by
-        have hnat : t + 1 ≤ 2 * (t - 1) := by omega
-        have hR : ((t + 1 : ℕ) : ℝ) ≤ (2 : ℝ) * ((t - 1 : ℕ) : ℝ) := by exact_mod_cast hnat
-        push_cast at hR
-        linarith
-      linarith
+      have hnat : t + 1 ≤ 2 * (t - 1) := by omega
+      cast_linarith [hnat]
     calc (2 : ℝ) ^ (x / 2)
         ≤ (2 : ℝ) ^ ((t - 1 : ℕ) : ℝ) := Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le
       _ = ((2 ^ (t - 1) : ℕ) : ℝ) := by rw [Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]

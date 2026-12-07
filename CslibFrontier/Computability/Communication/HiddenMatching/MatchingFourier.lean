@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Communication.HiddenMatching.Defs
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
@@ -607,8 +608,7 @@ private theorem nat_mul_three_fourths_pow_le_two :
         ((k + 4 : ℕ) : ℝ) * (3 / 4 : ℝ) ^ (k + 3) := by
       rw [pow_succ]
       have hlin : ((k + 5 : ℕ) : ℝ) * (3 / 4 : ℝ) ≤ ((k + 4 : ℕ) : ℝ) := by
-        push_cast
-        linarith
+        cast_linarith
       nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 3 / 4) (k + 3)]
     exact hstep.trans ih
 
@@ -618,9 +618,8 @@ private theorem exp_mul_div_pow_le_three_div {n k : ℕ} (hk : 1 ≤ k) (hkn : 2
   have he : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
   have hn : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
   have hratio : Real.exp 1 * k / (2 * n) ≤ 3 / 4 := by
-    have hknr : 2 * (k : ℝ) ≤ n := by exact_mod_cast hkn
     rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 4)]
-    nlinarith [show (0 : ℝ) ≤ k by positivity]
+    cast_nlinarith [hkn, he]
   have hsplit : (Real.exp 1 * k / (2 * n)) ^ k =
       (Real.exp 1 * k / (2 * n)) * (Real.exp 1 * k / (2 * n)) ^ (k - 1) := by
     cases k with
@@ -713,6 +712,39 @@ private theorem expect_indicator_finset_eq {k : ℕ} (A : Finset (BitString k)) 
       simp [Set.indicator, hx]
   rw [hsum, sum_const, nsmul_eq_mul, mul_one]
 
+/-- Average over `M : PartialMatching n m` of `∑_{T : #T = k} g (M.edgeVertices T)` equals
+`(choose m k / choose (2 * n) (2 * k)) * ∑_{S : #S = 2 * k} g S`. -/
+private theorem avg_partialMatching_sum_edgeVertices_card_eq {n m k : ℕ} (hkm : k ≤ m)
+    (hmn : m ≤ n) (g : Finset (Fin (2 * n)) → ℝ) :
+    (Fintype.card (PartialMatching n m) : ℝ)⁻¹ *
+      ∑ M : PartialMatching n m, ∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => #T = k),
+        g (M.edgeVertices T) =
+      ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) *
+        ∑ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2 * k), g S := by
+  classical
+  have hinner (M : PartialMatching n m) :
+      (∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => #T = k), g (M.edgeVertices T)) =
+      ∑ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2 * k),
+        if (∃ T, M.edgeVertices T = S) then g S else 0 := by
+    rw [← sum_filter]
+    have hfilt :
+        ((Finset.univ.filter fun S : Finset (Fin (2 * n)) => #S = 2 * k).filter
+          fun S => ∃ T, M.edgeVertices T = S) =
+        (Finset.univ.filter fun T : Finset (Fin m) => #T = k).image M.edgeVertices := by
+      ext S
+      simp only [mem_filter, mem_univ, true_and, mem_image]
+      constructor
+      · rintro ⟨hS2k, T, rfl⟩
+        exact ⟨T, by have := M.card_edgeVertices T; omega, rfl⟩
+      · rintro ⟨T, hTk, rfl⟩
+        exact ⟨by rw [M.card_edgeVertices, hTk], T, rfl⟩
+    rw [hfilt, sum_image (fun _ _ _ _ h => edgeVertices_injective M h)]
+  simp_rw [hinner]
+  rw [Finset.sum_comm, Finset.mul_sum, Finset.mul_sum]
+  refine sum_congr rfl fun S hS => ?_
+  rw [← sum_filter, sum_const, nsmul_eq_mul, ← mul_assoc, ← div_eq_inv_mul,
+    prob_exists_edgeVertices_eq hkm hmn S (mem_filter.mp hS).2]
+
 /-- **Expected degree-2 matching Fourier weight bound for `HM_n`**
 [BarYossefJayramKerenidis2004]: for `n ≥ 1` and any nonempty
 `A : Finset (BitString (2 * n))` with density `α` and `L = log α⁻¹`,
@@ -733,72 +765,84 @@ theorem hm_set_expect_edge_sq_le {n : ℕ} (hn : 1 ≤ n) (A : Finset (BitString
     rw [expect_indicator_finset_eq]
     have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
     positivity
-  have hinner (M : PartialMatching n n) :
+  have hsingle (M : PartialMatching n n) :
       (∑ r : Fin n, BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
         {M.left r, M.right r} ^ 2) =
-      ∑ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2),
-        if (∃ T, M.edgeVertices T = S) then
-          BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2
-        else 0 := by
+      ∑ T ∈ Finset.univ.filter (fun T : Finset (Fin n) => #T = 1),
+        BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
+          (M.edgeVertices T) ^ 2 := by
     have hedge (r : Fin n) : M.edgeVertices {r} = {M.left r, M.right r} := by
       ext v
-      simp only [PartialMatching.mem_edgeVertices_iff, mem_singleton, mem_insert,
-        exists_eq_left]
-    rw [← sum_filter]
-    have hfilt :
-        ((Finset.univ.filter fun S : Finset (Fin (2 * n)) => #S = 2).filter
-          fun S => ∃ T, M.edgeVertices T = S) =
-        Finset.univ.image (fun r : Fin n => ({M.left r, M.right r} : Finset (Fin (2 * n)))) := by
-      ext S
-      simp only [mem_filter, mem_univ, true_and, mem_image]
-      constructor
-      · rintro ⟨hS2, T, rfl⟩
-        have hT1 : #T = 1 := by
-          have := M.card_edgeVertices T
-          omega
-        obtain ⟨r, rfl⟩ := Finset.card_eq_one.mp hT1
-        exact ⟨r, (hedge r).symm⟩
-      · rintro ⟨r, rfl⟩
-        exact ⟨by rw [card_pair (M.left_ne_right r)], {r}, hedge r⟩
-    have hinj : Function.Injective
-        (fun r : Fin n => ({M.left r, M.right r} : Finset (Fin (2 * n)))) := by
-      intro r₁ r₂ h
-      dsimp only at h
-      have h' : M.edgeVertices {r₁} = M.edgeVertices {r₂} := by
-        rw [hedge, hedge, h]
-      exact Finset.singleton_injective (edgeVertices_injective M h')
-    rw [hfilt, sum_image (fun _ _ _ _ h => hinj h)]
-  simp_rw [hinner]
-  rw [Finset.sum_comm, Finset.mul_sum]
-  have hterm : ∀ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2),
-      (Fintype.card (PartialMatching n n) : ℝ)⁻¹ *
-        ∑ M : PartialMatching n n,
-          (if (∃ T, M.edgeVertices T = S) then
-            BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2
-          else 0) =
-      ((2 * n - 1 : ℝ)⁻¹) *
-        BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2 := by
-    intro S hS
-    have hS2 : #S = 2 := (mem_filter.mp hS).2
-    rw [← sum_filter, sum_const, nsmul_eq_mul, ← mul_assoc, ← div_eq_inv_mul,
-      prob_exists_edgeVertices_eq (k := 1) hn le_rfl S hS2]
-    congr 1
-    have hch1 : Nat.choose n 1 = n := Nat.choose_one_right n
+      simp only [PartialMatching.mem_edgeVertices_iff, mem_singleton, mem_insert, exists_eq_left]
+    have hfilt : (Finset.univ.filter fun T : Finset (Fin n) => #T = 1) =
+        Finset.univ.image (fun r : Fin n => ({r} : Finset (Fin n))) := by
+      ext T
+      simp only [mem_filter, mem_univ, true_and, mem_image, card_eq_one, eq_comm]
+    rw [hfilt, sum_image (fun _ _ _ _ h => singleton_injective h)]
+    exact sum_congr rfl fun r _ => by rw [hedge]
+  simp_rw [hsingle]
+  rw [avg_partialMatching_sum_edgeVertices_card_eq (k := 1) hn le_rfl
+    (fun S => BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2)]
+  have hch_ratio : (Nat.choose n 1 : ℝ) / (Nat.choose (2 * n) 2 : ℝ) = (2 * (n : ℝ) - 1)⁻¹ := by
     have hch2 : Nat.choose (2 * n) 2 = n * (2 * n - 1) := by
-      rw [Nat.choose_two_right]
-      have : 2 * n * (2 * n - 1) = 2 * (n * (2 * n - 1)) := by ring
-      rw [this, Nat.mul_div_cancel_left _ (by decide : 0 < 2)]
-    rw [hch1, hch2, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ 2 * n), Nat.cast_mul,
-      Nat.cast_ofNat, Nat.cast_one]
+      rw [Nat.choose_two_right, show 2 * n * (2 * n - 1) = 2 * (n * (2 * n - 1)) by ring,
+        Nat.mul_div_cancel_left _ (by decide : 0 < 2)]
+    rw [Nat.choose_one_right, hch2, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ 2 * n),
+      Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
     have hnr : (n : ℝ) ≠ 0 := by exact_mod_cast (by omega : n ≠ 0)
     rw [div_mul_eq_div_div, div_self hnr, one_div]
-  rw [sum_congr rfl hterm, ← Finset.mul_sum, div_eq_inv_mul]
-  have hpos : (0 : ℝ) ≤ (2 * (n : ℝ) - 1)⁻¹ := by
-    have h1n : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    exact inv_nonneg.mpr (by linarith)
-  have hlw := levelWeight_two_indicator_le (A : Set (BitString (2 * n))) hα
+  rw [show 2 * 1 = 2 by rfl, hch_ratio, div_eq_inv_mul]
+  have hpos : (0 : ℝ) ≤ (2 * (n : ℝ) - 1)⁻¹ := inv_nonneg.mpr (by cast_linarith [hn])
+  have hlw := levelWeight_two_indicator_le (A : Set (Fin (2 * n) → Bool)) hα
   rw [BitString.levelWeight] at hlw
   exact mul_le_mul_of_nonneg_left hlw hpos
+
+/-- Fourier coefficient of the scaled pushforward density `w ↦ 2^m * |{x ∈ A | M x = w}| / |A|`
+equals `f̂_A(M(T)) / α`. -/
+private theorem fourierCoeff_parityVec_density {n m : ℕ} (A : Finset (BitString (2 * n)))
+    (hA : A.Nonempty) (M : PartialMatching n m) (T : Finset (Fin m)) :
+    BitString.fourierCoeff
+        (fun w : BitString m =>
+          (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card)) T =
+      BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) (M.edgeVertices T) /
+        (𝔼 x, (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x) := by
+  classical
+  have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
+  have hcardm : (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) := by
+    simp [Fintype.card_fin, Fintype.card_bool]
+  have hcard2n : (Fintype.card (BitString (2 * n)) : ℝ) = (2 ^ (2 * n) : ℝ) := by
+    simp [Fintype.card_fin, Fintype.card_bool]
+  rw [expect_indicator_finset_eq, BitString.fourierCoeff, BitString.fourierCoeff,
+    Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card, card_univ, card_univ,
+    hcardm, hcard2n]
+  have hlhs :
+      (∑ w : BitString m,
+        (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card) *
+          BitString.chi ℝ T w) / (2 ^ m : ℝ) =
+      (A.card : ℝ)⁻¹ * ∑ x ∈ A, BitString.chi ℝ T (M.parityVec x) := by
+    rw [Finset.sum_div]
+    have hsimp (w : BitString m) :
+        (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card) *
+          BitString.chi ℝ T w / (2 ^ m : ℝ) =
+        (A.card : ℝ)⁻¹ * ∑ x ∈ A.filter (fun x => M.parityVec x = w),
+          BitString.chi ℝ T (M.parityVec x) := by
+      rw [sum_congr rfl (fun x hx => by rw [(mem_filter.mp hx).2]), sum_const, nsmul_eq_mul]
+      field_simp
+    rw [sum_congr rfl (fun w _ => hsimp w), ← Finset.mul_sum,
+      Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _)]
+  have hrhs :
+      (∑ x : BitString (2 * n),
+        (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x *
+          BitString.chi ℝ (M.edgeVertices T) x) =
+      ∑ x ∈ A, BitString.chi ℝ T (M.parityVec x) := by
+    rw [← sum_subset (subset_univ A)]
+    · exact sum_congr rfl fun x hx => by
+        simp only [Set.indicator, Finset.mem_coe, ite_eq_left hx, Pi.one_apply, one_mul,
+          chi_parityVec]
+    · intro x _ hx
+      simp only [Set.indicator, Finset.mem_coe, ite_eq_right hx, zero_mul]
+  rw [hlhs, hrhs]
+  field_simp
 
 /-- For a fixed nonempty set `A ⊆ BitString (2 * n)` and matching `M : PartialMatching n m`,
 the scaled difference `d_M(w) = 2^m (p_M(w) - q_M(w))` has Fourier coefficients
@@ -815,75 +859,30 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
             (M.edgeVertices T) ^ 2 := by
   classical
   set α := 𝔼 x, (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x
-  have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
-  have hα_eq : α = (A.card : ℝ) / (2 ^ (2 * n) : ℝ) := expect_indicator_finset_eq A
   have hα_pos : 0 < α := by
-    rw [hα_eq]
+    rw [show α = (A.card : ℝ) / (2 ^ (2 * n) : ℝ) from expect_indicator_finset_eq A]
+    have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
     positivity
-  let p : BitString m → ℝ := fun w => ((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card
-  let q : BitString m → ℝ := fun w =>
-    ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card
-  let f : BitString m → ℝ := fun w => (2 ^ m : ℝ) * p w
-  let g : BitString m → ℝ := fun w => (2 ^ m : ℝ) * q w
+  let f : BitString m → ℝ := fun w =>
+    (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card)
+  let g : BitString m → ℝ := fun w => f (w + fun _ => true)
   let d : BitString m → ℝ := fun w => f w - g w
-  have hcardm : (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) := by
-    simp [Fintype.card_fin, Fintype.card_bool]
-  have hcard2n : (Fintype.card (BitString (2 * n)) : ℝ) = (2 ^ (2 * n) : ℝ) := by
-    simp [Fintype.card_fin, Fintype.card_bool]
-  have hL1_eq : (∑ w : BitString m, |p w - q w|) = 𝔼 w : BitString m, |d w| := by
+  have hnot_eq (w : BitString m) : (fun r : Fin m => !w r) = w + fun _ => true := by
+    funext r; simp [Pi.add_apply, Bool.add_eq_xor]
+  have hL1_eq : (∑ w : BitString m,
+      |((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
+        ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card|) =
+      𝔼 w : BitString m, |d w| := by
+    have hcardm : (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) := by
+      simp [Fintype.card_fin, Fintype.card_bool]
     rw [Finset.expect_eq_sum_div_card, card_univ, hcardm, Finset.sum_div]
     refine sum_congr rfl fun w _ => ?_
-    have hdw : d w = (2 ^ m : ℝ) * (p w - q w) := by dsimp only [d, f, g]; ring
+    have hdw : d w = (2 ^ m : ℝ) *
+        (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
+          ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card) := by
+      dsimp only [d, g, f]; rw [← hnot_eq w]; ring
     rw [hdw, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ m)]
     field_simp
-  have hfc_f (T : Finset (Fin m)) :
-      BitString.fourierCoeff f T =
-        BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
-          (M.edgeVertices T) / α := by
-    rw [BitString.fourierCoeff, BitString.fourierCoeff, Finset.expect_eq_sum_div_card,
-      Finset.expect_eq_sum_div_card, card_univ, card_univ, hcardm, hcard2n, hα_eq]
-    have hlhs :
-        (∑ w : BitString m, f w * BitString.chi ℝ T w) / (2 ^ m : ℝ) =
-        (A.card : ℝ)⁻¹ * ∑ x ∈ A, BitString.chi ℝ T (M.parityVec x) := by
-      rw [Finset.sum_div]
-      have hsimp : ∀ w : BitString m,
-          f w * BitString.chi ℝ T w / (2 ^ m : ℝ) =
-          (A.card : ℝ)⁻¹ * ∑ x ∈ A.filter (fun x => M.parityVec x = w),
-            BitString.chi ℝ T (M.parityVec x) := by
-        intro w
-        have hconst : (∑ x ∈ A.filter (fun x => M.parityVec x = w),
-            BitString.chi ℝ T (M.parityVec x)) =
-            ((A.filter fun x => M.parityVec x = w).card : ℝ) * BitString.chi ℝ T w := by
-          rw [sum_congr rfl (fun x hx => by rw [(mem_filter.mp hx).2]), sum_const, nsmul_eq_mul]
-        rw [hconst]
-        dsimp only [f, p]
-        field_simp
-      rw [sum_congr rfl (fun w _ => hsimp w), ← Finset.mul_sum,
-        Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _)]
-    rw [hlhs]
-    have hrhs :
-        (∑ x : BitString (2 * n),
-          (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x *
-            BitString.chi ℝ (M.edgeVertices T) x) =
-        ∑ x ∈ A, BitString.chi ℝ T (M.parityVec x) := by
-      rw [← sum_subset (subset_univ A)]
-      · refine sum_congr rfl fun x hx => ?_
-        simp only [Set.indicator, Finset.mem_coe, ite_eq_left hx, Pi.one_apply, one_mul,
-          chi_parityVec]
-      · intro x _ hx
-        simp only [Set.indicator, Finset.mem_coe, ite_eq_right hx, zero_mul]
-    rw [hrhs]
-    field_simp
-  have hfc_g (T : Finset (Fin m)) :
-      BitString.fourierCoeff g T = (-1 : ℝ) ^ #T * BitString.fourierCoeff f T := by
-    have hg_eq : g = fun w => f (w + fun _ => true) := by
-      funext w
-      dsimp only [f, g, p, q]
-      have hnot : (fun r : Fin m => !w r) = w + fun _ => true := by
-        funext r
-        simp [Pi.add_apply, Bool.add_eq_xor]
-      rw [hnot]
-    rw [hg_eq, BitString.fourierCoeff_comp_add, BitString.chi_const_true]
   have hfc_d (T : Finset (Fin m)) :
       BitString.fourierCoeff d T =
         if Odd #T then
@@ -891,12 +890,13 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
             (M.edgeVertices T)
         else 0 := by
     change BitString.fourierCoeff (fun w => f w - g w) T = _
-    rw [BitString.fourierCoeff_sub, hfc_g, hfc_f]
+    rw [BitString.fourierCoeff_sub,
+      show BitString.fourierCoeff g T = (-1 : ℝ) ^ #T * BitString.fourierCoeff f T from by
+        rw [BitString.fourierCoeff_comp_add, BitString.chi_const_true],
+      fourierCoeff_parityVec_density A hA M T]
     by_cases hodd : Odd #T
-    · rw [ite_eq_left hodd, Odd.neg_one_pow hodd]
-      ring
-    · rw [ite_eq_right hodd, (Nat.not_odd_iff_even.mp hodd).neg_one_pow]
-      ring
+    · rw [ite_eq_left hodd, Odd.neg_one_pow hodd]; ring
+    · rw [ite_eq_right hodd, (Nat.not_odd_iff_even.mp hodd).neg_one_pow]; ring
   have hcs : (𝔼 w : BitString m, |d w|) ^ 2 ≤ 𝔼 w : BitString m, d w ^ 2 := by
     rw [Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card, card_univ]
     have hcardpos : (0 : ℝ) < Fintype.card (BitString m) := by positivity
@@ -907,8 +907,7 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
     nlinarith
   have hparseval :
       𝔼 w : BitString m, d w ^ 2 = ∑ T : Finset (Fin m), BitString.fourierCoeff d T ^ 2 := by
-    have h := BitString.expect_mul_eq_sum_fourierCoeff_mul d d
-    simpa only [sq] using h
+    simpa only [sq] using BitString.expect_mul_eq_sum_fourierCoeff_mul d d
   rw [hL1_eq, mul_pow]
   calc (1 / 4 : ℝ) ^ 2 * (𝔼 w : BitString m, |d w|) ^ 2
       ≤ (1 / 4 : ℝ) ^ 2 * (𝔼 w : BitString m, d w ^ 2) := by gcongr
@@ -918,29 +917,94 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
           ∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => Odd #T),
             BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
               (M.edgeVertices T) ^ 2 := by
-        simp_rw [hfc_d]
-        have hsq_ite : ∀ T : Finset (Fin m),
-            (if Odd #T then
-              (2 / α) * BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
-                (M.edgeVertices T)
-            else 0) ^ 2 =
-            if Odd #T then
-              (4 / α ^ 2) * BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
-                (M.edgeVertices T) ^ 2
-            else 0 := by
-          intro T
-          by_cases hodd : Odd #T
-          · rw [ite_eq_left hodd, ite_eq_left hodd, mul_pow, div_pow]; norm_num
-          · rw [ite_eq_right hodd, ite_eq_right hodd, zero_pow two_ne_zero]
-        simp_rw [hsq_ite]
+        simp_rw [hfc_d, apply_ite (· ^ 2), zero_pow two_ne_zero, mul_pow, div_pow,
+          show (2 : ℝ) ^ 2 = 4 by norm_num]
         rw [← sum_filter, ← Finset.mul_sum, ← mul_assoc]
         congr 1
         field_simp
         ring
 
+/-- Low-degree geometric-series bound in `bhm_levelWeight_sum_le`: for `k ≤ L` and `3 L ≤ √n`,
+`∑_{k ∈ [1, m], k ≤ L} (k / (2 n)) ^ k * W k ≤ (9 L² / n) α²`. -/
+private theorem bhm_levelWeight_low_le {n m : ℕ} (hn : 1 ≤ n) {α L : ℝ} (hL_nonneg : 0 ≤ L)
+    (hL : 3 * L ≤ Real.sqrt n) (W : ℕ → ℝ)
+    (hW_low : ∀ k ∈ Icc 1 m, (k : ℝ) ≤ L →
+      W k ≤ (2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k) * α ^ 2) :
+    ∑ k ∈ (Icc 1 m).filter (fun k : ℕ => (k : ℝ) ≤ L), ((k : ℝ) / (2 * n)) ^ k * W k ≤
+      (9 * L ^ 2 / n) * α ^ 2 := by
+  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
+  have hesq : Real.exp 1 ^ 2 < 9 := by
+    have he : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
+    nlinarith [Real.exp_pos 1]
+  have hLsq : 9 * L ^ 2 ≤ n := by
+    have hsq := sq_le_sq' (by linarith [Real.sqrt_nonneg n]) hL
+    rw [Real.sq_sqrt hnr.le] at hsq
+    nlinarith
+  set r := 9 * L ^ 2 / (2 * n)
+  have hr0 : 0 ≤ r := by positivity
+  have hr_half : r ≤ 1 / 2 := by
+    rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2)]
+    linarith
+  have hterm_le : ∀ k ∈ (Icc 1 m).filter (fun k : ℕ => (k : ℝ) ≤ L),
+      ((k : ℝ) / (2 * n)) ^ k * W k ≤ r ^ k * α ^ 2 := by
+    intro k hk
+    have hkIcc : k ∈ Icc 1 m := (mem_filter.mp hk).1
+    have hkr : (1 : ℝ) ≤ k := by exact_mod_cast (mem_Icc.mp hkIcc).1
+    have hW' := hW_low k hkIcc (mem_filter.mp hk).2
+    have hbase : ((k : ℝ) / (2 * n)) ^ k * (2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k) ≤
+        r ^ k := by
+      have h1 : (2 * Real.exp 1 / ((2 * k : ℕ) : ℝ) * L) ^ (2 * k) =
+          ((Real.exp 1 * L / k) ^ 2) ^ k := by
+        rw [← pow_mul, mul_comm 2 k]
+        congr 1
+        push_cast
+        field_simp
+      rw [h1, ← mul_pow]
+      refine pow_le_pow_left₀ (by positivity) ?_ k
+      rw [show ((k : ℝ) / (2 * n)) * (Real.exp 1 * L / k) ^ 2 =
+          Real.exp 1 ^ 2 * L ^ 2 / (2 * n * k) by field_simp]
+      dsimp only [r]
+      calc Real.exp 1 ^ 2 * L ^ 2 / (2 * n * k)
+          ≤ (9 * L ^ 2) / (2 * n * 1) :=
+            div_le_div₀ (by positivity) (by nlinarith [sq_nonneg L, hesq]) (by positivity)
+              (by nlinarith)
+        _ = 9 * L ^ 2 / (2 * n) := by ring
+    calc ((k : ℝ) / (2 * n)) ^ k * W k
+        ≤ ((k : ℝ) / (2 * n)) ^ k * ((2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k) * α ^ 2) :=
+          mul_le_mul_of_nonneg_left hW' (by positivity)
+      _ = (((k : ℝ) / (2 * n)) ^ k * (2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k)) * α ^ 2 := by
+          ring
+      _ ≤ r ^ k * α ^ 2 := mul_le_mul_of_nonneg_right hbase (sq_nonneg α)
+  have hgeom : ∑ k ∈ (Icc 1 m).filter (fun k : ℕ => (k : ℝ) ≤ L), r ^ k ≤ 2 * r := by
+    have hsub := sum_le_sum_of_subset_of_nonneg (f := fun k => r ^ k)
+      (filter_subset (fun k : ℕ => (k : ℝ) ≤ L) (Icc 1 m))
+      fun _ _ _ => pow_nonneg hr0 _
+    have hIcc : ∑ k ∈ Icc 1 m, r ^ k = r * ∑ j ∈ range m, r ^ j := by
+      have hbij : Icc 1 m = (range m).image (fun j => j + 1) := by
+        ext k
+        simp only [mem_Icc, mem_image, mem_range]
+        exact ⟨fun hk => ⟨k - 1, by omega, by omega⟩, fun ⟨j, hj, h⟩ => by omega⟩
+      rw [hbij, sum_image (fun _ _ _ _ h => by omega), Finset.mul_sum]
+      exact sum_congr rfl fun j _ => by rw [pow_succ']
+    have hsum_r : ∑ j ∈ range m, r ^ j ≤ 2 := by
+      have hle : (∑ j ∈ range m, r ^ j) * (1 - r) ≤ 1 := by
+        rw [geom_sum_mul_neg]
+        linarith [pow_nonneg hr0 m]
+      nlinarith [sum_nonneg fun j (_ : j ∈ range m) => pow_nonneg hr0 j]
+    calc _ ≤ r * ∑ j ∈ range m, r ^ j := hsub.trans_eq hIcc
+      _ ≤ r * 2 := mul_le_mul_of_nonneg_left hsum_r hr0
+      _ = 2 * r := by ring
+  calc _ ≤ (∑ k ∈ (Icc 1 m).filter (fun k : ℕ => (k : ℝ) ≤ L), r ^ k) * α ^ 2 := by
+        rw [Finset.sum_mul]
+        exact sum_le_sum hterm_le
+    _ ≤ (2 * r) * α ^ 2 := mul_le_mul_of_nonneg_right hgeom (sq_nonneg α)
+    _ = (9 * L ^ 2 / n) * α ^ 2 := by
+        dsimp only [r]
+        ring
+
 /-- Pure real-analytic level-sum bound combining the low-degree Level-`2k` inequality and the
 high-degree Parseval tail bound. -/
-private theorem bhm_levelWeight_sum_le {n m : ℕ} (hm : 1 ≤ m) (hmn : 2 * m ≤ n) {α L : ℝ}
+private theorem bhm_levelWeight_sum_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n) {α L : ℝ}
     (hα_pos : 0 < α) (hL_def : L = Real.log α⁻¹) (hL_nonneg : 0 ≤ L)
     (hL : 3 * L ≤ Real.sqrt n) (W : ℕ → ℝ) (hW0 : ∀ k, 0 ≤ W k)
     (hW_low : ∀ k ∈ Icc 1 m, (k : ℝ) ≤ L →
@@ -949,118 +1013,37 @@ private theorem bhm_levelWeight_sum_le {n m : ℕ} (hm : 1 ≤ m) (hmn : 2 * m �
     (4 * α ^ 2)⁻¹ * ∑ k ∈ Icc 1 m,
         ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) * W k ≤
       (9 * L ^ 2 + 3) / (4 * n) := by
-  have hnr : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
   have hratio_step :
       ∑ k ∈ Icc 1 m, ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) * W k ≤
-      ∑ k ∈ Icc 1 m, ((k : ℝ) / (2 * n)) ^ k * W k := by
-    refine sum_le_sum fun k hk => ?_
-    exact mul_le_mul_of_nonneg_right
+      ∑ k ∈ Icc 1 m, ((k : ℝ) / (2 * n)) ^ k * W k :=
+    sum_le_sum fun k hk => mul_le_mul_of_nonneg_right
       (choose_div_choose_two_mul_le (mem_Icc.mp hk).1 (mem_Icc.mp hk).2 hmn) (hW0 k)
-  let lowK : Finset ℕ := (Icc 1 m).filter (fun k : ℕ => (k : ℝ) ≤ L)
   let highK : Finset ℕ := (Icc 1 m).filter (fun k : ℕ => ¬(k : ℝ) ≤ L)
-  have hsplitK :
-      ∑ k ∈ Icc 1 m, ((k : ℝ) / (2 * n)) ^ k * W k =
-      (∑ k ∈ lowK, ((k : ℝ) / (2 * n)) ^ k * W k) +
-      (∑ k ∈ highK, ((k : ℝ) / (2 * n)) ^ k * W k) :=
-    (sum_filter_add_sum_filter_not (Icc 1 m) (fun k : ℕ => (k : ℝ) ≤ L)
-      (fun k => ((k : ℝ) / (2 * n)) ^ k * W k)).symm
-  have hlow : ∑ k ∈ lowK, ((k : ℝ) / (2 * n)) ^ k * W k ≤ (9 * L ^ 2 / n) * α ^ 2 := by
-    have he : Real.exp 1 < 3 := lt_trans Real.exp_one_lt_d9 (by norm_num)
-    have hesq : Real.exp 1 ^ 2 < 9 := by nlinarith [Real.exp_pos 1]
-    have hLsq : 9 * L ^ 2 ≤ n := by
-      have hsq := sq_le_sq' (by linarith [Real.sqrt_nonneg n]) hL
-      rw [Real.sq_sqrt hnr.le] at hsq
-      nlinarith
-    set r := 9 * L ^ 2 / (2 * n)
-    have hr0 : 0 ≤ r := by positivity
-    have hr_half : r ≤ 1 / 2 := by
-      rw [div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 2)]
-      linarith
-    have hterm_le : ∀ k ∈ lowK, ((k : ℝ) / (2 * n)) ^ k * W k ≤ r ^ k * α ^ 2 := by
-      intro k hk
-      have hkIcc : k ∈ Icc 1 m := (mem_filter.mp hk).1
-      have hk1 : 1 ≤ k := (mem_Icc.mp hkIcc).1
-      have hkL : (k : ℝ) ≤ L := (mem_filter.mp hk).2
-      have hW' := hW_low k hkIcc hkL
-      have hkr : (1 : ℝ) ≤ k := by exact_mod_cast hk1
-      have hkr_pos : (0 : ℝ) < k := by positivity
-      have hbase : ((k : ℝ) / (2 * n)) ^ k * (2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k) ≤
-          r ^ k := by
-        have h1 : (2 * Real.exp 1 / ((2 * k : ℕ) : ℝ) * L) ^ (2 * k) =
-            ((Real.exp 1 * L / k) ^ 2) ^ k := by
-          rw [← pow_mul, mul_comm 2 k]
-          congr 1
-          push_cast
-          field_simp
-        rw [h1, ← mul_pow]
-        refine pow_le_pow_left₀ (by positivity) ?_ k
-        have h2 : ((k : ℝ) / (2 * n)) * (Real.exp 1 * L / k) ^ 2 =
-            Real.exp 1 ^ 2 * L ^ 2 / (2 * n * k) := by
-          field_simp
-        rw [h2]
-        calc Real.exp 1 ^ 2 * L ^ 2 / (2 * n * k)
-            ≤ 9 * L ^ 2 / (2 * n * 1) := by
-              have hnum : Real.exp 1 ^ 2 * L ^ 2 ≤ 9 * L ^ 2 := by nlinarith [sq_nonneg L]
-              have hden : (2 * (n : ℝ) * 1) ≤ 2 * n * k := by nlinarith
-              exact div_le_div₀ (by positivity) hnum (by positivity) hden
-          _ = r := by ring
-      calc ((k : ℝ) / (2 * n)) ^ k * W k
-          ≤ ((k : ℝ) / (2 * n)) ^ k *
-              ((2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k) * α ^ 2) :=
-            mul_le_mul_of_nonneg_left hW' (by positivity)
-        _ = (((k : ℝ) / (2 * n)) ^ k * (2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k)) * α ^ 2 :=
-            by ring
-        _ ≤ r ^ k * α ^ 2 := mul_le_mul_of_nonneg_right hbase (sq_nonneg α)
-    have hgeom : ∑ k ∈ lowK, r ^ k ≤ 2 * r := by
-      have hsub : ∑ k ∈ lowK, r ^ k ≤ ∑ k ∈ Icc 1 m, r ^ k :=
-        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => pow_nonneg hr0 _
-      have hIcc : ∑ k ∈ Icc 1 m, r ^ k = r * ∑ j ∈ range m, r ^ j := by
-        have hbij : Icc 1 m = (range m).image (fun j => j + 1) := by
-          ext k
-          simp only [mem_Icc, mem_image, mem_range]
-          constructor
-          · intro hk; exact ⟨k - 1, by omega, by omega⟩
-          · rintro ⟨j, hj, rfl⟩; omega
-        rw [hbij, sum_image (fun _ _ _ _ h => by omega), Finset.mul_sum]
-        refine sum_congr rfl fun j _ => by rw [pow_succ']
-      have hsum_r : ∑ j ∈ range m, r ^ j ≤ 2 := by
-        have hle : (∑ j ∈ range m, r ^ j) * (1 - r) ≤ 1 := by
-          rw [geom_sum_mul_neg]
-          linarith [pow_nonneg hr0 m]
-        nlinarith [sum_nonneg fun j (_ : j ∈ range m) => pow_nonneg hr0 j]
-      calc ∑ k ∈ lowK, r ^ k
-          ≤ ∑ k ∈ Icc 1 m, r ^ k := hsub
-        _ = r * ∑ j ∈ range m, r ^ j := hIcc
-        _ ≤ r * 2 := mul_le_mul_of_nonneg_left hsum_r hr0
-        _ = 2 * r := by ring
-    calc ∑ k ∈ lowK, ((k : ℝ) / (2 * n)) ^ k * W k
-        ≤ ∑ k ∈ lowK, r ^ k * α ^ 2 := sum_le_sum hterm_le
-      _ = (∑ k ∈ lowK, r ^ k) * α ^ 2 := (Finset.sum_mul _ _ _).symm
-      _ ≤ (2 * r) * α ^ 2 := mul_le_mul_of_nonneg_right hgeom (sq_nonneg α)
-      _ = (9 * L ^ 2 / n) * α ^ 2 := by dsimp only [r]; ring
+  have hsplitK := (sum_filter_add_sum_filter_not (Icc 1 m) (fun k : ℕ => (k : ℝ) ≤ L)
+    (fun k => ((k : ℝ) / (2 * n)) ^ k * W k)).symm
+  have hlow := bhm_levelWeight_low_le hn hL_nonneg hL W hW_low
   have hhigh : ∑ k ∈ highK, ((k : ℝ) / (2 * n)) ^ k * W k ≤ (3 / n) * α ^ 2 := by
     have hterm_tail : ∀ k ∈ highK, ((k : ℝ) / (2 * n)) ^ k ≤ (3 / n) * α := by
       intro k hk
       have hk1 : 1 ≤ k := (mem_Icc.mp (mem_filter.mp hk).1).1
       have hkm : k ≤ m := (mem_Icc.mp (mem_filter.mp hk).1).2
-      have hLk : L < (k : ℝ) := not_le.mp (mem_filter.mp hk).2
       have hinv_le : α⁻¹ ≤ Real.exp k := by
         rw [← Real.exp_log (inv_pos.mpr hα_pos), ← hL_def]
-        exact Real.exp_le_exp.mpr hLk.le
-      have hmul : α⁻¹ * ((k : ℝ) / (2 * n)) ^ k ≤ 3 / n := by
+        exact Real.exp_le_exp.mpr (not_le.mp (mem_filter.mp hk).2).le
+      have hmul : α⁻¹ * ((k : ℝ) / (2 * n)) ^ k ≤ 3 / n :=
         calc α⁻¹ * ((k : ℝ) / (2 * n)) ^ k
             ≤ Real.exp k * ((k : ℝ) / (2 * n)) ^ k :=
               mul_le_mul_of_nonneg_right hinv_le (by positivity)
           _ = (Real.exp 1 * k / (2 * n)) ^ k := by
-              rw [← mul_one (k : ℝ), Real.exp_natCast_mul, ← mul_pow]
-              ring
+              rw [← mul_one (k : ℝ), Real.exp_natCast_mul, ← mul_pow]; ring
           _ ≤ 3 / n := exp_mul_div_pow_le_three_div hk1 (by omega)
       have hmul' := mul_le_mul_of_nonneg_right hmul hα_pos.le
       rwa [mul_comm α⁻¹, mul_assoc, inv_mul_cancel₀ hα_pos.ne', mul_one] at hmul'
     calc ∑ k ∈ highK, ((k : ℝ) / (2 * n)) ^ k * W k
-        ≤ ∑ k ∈ highK, ((3 / n) * α) * W k :=
-          sum_le_sum fun k hk => mul_le_mul_of_nonneg_right (hterm_tail k hk) (hW0 k)
-      _ = ((3 / n) * α) * ∑ k ∈ highK, W k := (Finset.mul_sum _ _ _).symm
+        ≤ ((3 / n) * α) * ∑ k ∈ highK, W k := by
+          rw [Finset.mul_sum]
+          exact sum_le_sum fun k hk => mul_le_mul_of_nonneg_right (hterm_tail k hk) (hW0 k)
       _ ≤ ((3 / n) * α) * α := mul_le_mul_of_nonneg_left hW_high (by positivity)
       _ = (3 / n) * α ^ 2 := by ring
   have hcomb :
@@ -1075,12 +1058,64 @@ private theorem bhm_levelWeight_sum_le {n m : ℕ} (hm : 1 ≤ m) (hmn : 2 * m �
         mul_le_mul_of_nonneg_left hcomb (by positivity)
     _ = (9 * L ^ 2 + 3) / (4 * n) := by field_simp
 
+/-- Averaging `bhm_single_matching_l1_sq_le` over all `M : PartialMatching n m` groups matching
+parities by cardinality `k ∈ [1, m]` and yields the weighted `levelWeight (2 * k)` sum. -/
+private theorem bhm_avg_l1_sq_le_levelWeight_sum {n m : ℕ} (hmn : m ≤ n)
+    (A : Finset (BitString (2 * n))) (hA : A.Nonempty) :
+    let α := 𝔼 x, (A : Set (BitString (2 * n))).indicator (1 : BitString (2 * n) → ℝ) x
+    (Fintype.card (PartialMatching n m) : ℝ)⁻¹ *
+      ∑ M : PartialMatching n m, ((1 / 4 : ℝ) * ∑ w : BitString m,
+        |((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
+          ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card|) ^ 2 ≤
+      (4 * α ^ 2)⁻¹ * ∑ k ∈ Icc 1 m,
+        ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) *
+          BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) := by
+  classical
+  intro α
+  have hpart : (Finset.univ.filter fun T : Finset (Fin m) => 1 ≤ #T) =
+      (Icc 1 m).biUnion (fun k => Finset.univ.filter fun T : Finset (Fin m) => #T = k) := by
+    ext T
+    simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_Icc]
+    exact ⟨fun h1 => ⟨#T, ⟨h1, (card_le_univ T).trans_eq (Fintype.card_fin m)⟩, rfl⟩,
+      fun ⟨_, ⟨h1, _⟩, h⟩ => h ▸ h1⟩
+  have hdisj : Set.PairwiseDisjoint (Icc 1 m : Set ℕ)
+      (fun k => Finset.univ.filter fun T : Finset (Fin m) => #T = k) := fun _ _ _ _ hne =>
+    Finset.disjoint_left.mpr fun T h1 h2 =>
+      hne ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2)
+  calc (Fintype.card (PartialMatching n m) : ℝ)⁻¹ *
+        ∑ M : PartialMatching n m, ((1 / 4 : ℝ) * ∑ w : BitString m,
+          |((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
+            ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card|) ^ 2
+      ≤ (4 * α ^ 2)⁻¹ * ((Fintype.card (PartialMatching n m) : ℝ)⁻¹ *
+          ∑ M : PartialMatching n m, ∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => 1 ≤ #T),
+            BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
+              (M.edgeVertices T) ^ 2) := by
+        rw [mul_left_comm]
+        refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+        rw [Finset.mul_sum]
+        refine sum_le_sum fun M _ => (bhm_single_matching_l1_sq_le A hA M).trans ?_
+        refine mul_le_mul_of_nonneg_left (sum_le_sum_of_subset_of_nonneg (fun T hT => ?_)
+          fun _ _ _ => sq_nonneg _) (by positivity)
+        simp only [mem_filter, mem_univ, true_and] at hT ⊢
+        obtain ⟨j, hj⟩ := hT
+        omega
+    _ = (4 * α ^ 2)⁻¹ * ∑ k ∈ Icc 1 m,
+          ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) *
+            BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) := by
+        congr 1
+        simp_rw [hpart, sum_biUnion hdisj]
+        rw [Finset.sum_comm, Finset.mul_sum]
+        refine sum_congr rfl fun k hk => ?_
+        rw [BitString.levelWeight]
+        exact avg_partialMatching_sum_edgeVertices_card_eq (mem_Icc.mp hk).2 hmn
+          (fun S => BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2)
+
 /-- **Expected `L₁` distinguishing bias bound for `BHM_{n, m}`**
-[GavinskyKempeKerenidisRazDeWolf2007]: for `1 ≤ m` with `2 * m ≤ n` and any nonempty
+[GavinskyKempeKerenidisRazDeWolf2007]: for `1 ≤ n` with `2 * m ≤ n` and any nonempty
 set `A : Finset (BitString (2 * n))` of density `α` with `L = log α⁻¹` satisfying `3 * L ≤ √n`,
 the average over `M : PartialMatching n m` of `(1 / 4) * ∑ w, |p_M w - q_M w|` has square at
 most `(9 * L ^ 2 + 3) / (4 * n)`. -/
-theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hm : 1 ≤ m) (hmn : 2 * m ≤ n)
+theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hn : 1 ≤ n) (hmn : 2 * m ≤ n)
     (A : Finset (BitString (2 * n))) (hA : A.Nonempty)
     (hL : 3 * Real.log (𝔼 x, (A : Set (BitString (2 * n))).indicator
         (1 : BitString (2 * n) → ℝ) x)⁻¹ ≤ Real.sqrt n) :
@@ -1099,16 +1134,14 @@ theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hm : 1 ≤ m) (hmn : 2 * m ≤ n)
   have hα_eq : α = (A.card : ℝ) / (2 ^ (2 * n) : ℝ) := expect_indicator_finset_eq A
   have hα_pos : 0 < α := by
     rw [hα_eq]
-    have hApos : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
+    have : (0 : ℝ) < A.card := by exact_mod_cast hA.card_pos
     positivity
-  have hα_le_one : α ≤ 1 := by
-    rw [hα_eq]
-    refine (div_le_one (by positivity)).mpr ?_
+  have hL_nonneg : 0 ≤ L := by
+    refine Real.log_nonneg ((one_le_inv₀ hα_pos).mpr ?_)
+    rw [hα_eq, div_le_one (by positivity)]
     have hcard : A.card ≤ 2 ^ (2 * n) := by
-      have := card_le_univ A
-      simpa [Fintype.card_fin, Fintype.card_bool] using this
+      simpa [Fintype.card_fin, Fintype.card_bool] using card_le_univ A
     exact_mod_cast hcard
-  have hL_nonneg : 0 ≤ L := Real.log_nonneg ((one_le_inv₀ hα_pos).mpr hα_le_one)
   let β : PartialMatching n m → ℝ := fun M =>
     (1 / 4 : ℝ) * ∑ w : BitString m,
       |((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
@@ -1121,133 +1154,35 @@ theorem bhm_set_l1_bias_sq_le {n m : ℕ} (hm : 1 ≤ m) (hmn : 2 * m ≤ n)
       (s := (Finset.univ : Finset (PartialMatching n m))) (f := β)
     simp only [card_univ] at hsq
     nlinarith
-  have havg :
-      (Fintype.card (PartialMatching n m) : ℝ)⁻¹ * ∑ M, β M ^ 2 ≤
-      (4 * α ^ 2)⁻¹ * ∑ k ∈ Icc 1 m,
-        ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) *
-          BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) := by
-    have hsum_le :
-        (Fintype.card (PartialMatching n m) : ℝ)⁻¹ * ∑ M, β M ^ 2 ≤
-        (4 * α ^ 2)⁻¹ * ((Fintype.card (PartialMatching n m) : ℝ)⁻¹ *
-          ∑ M : PartialMatching n m, ∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => 1 ≤ #T),
-            BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
-              (M.edgeVertices T) ^ 2) := by
-      rw [mul_left_comm]
-      refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-      rw [Finset.mul_sum]
-      refine sum_le_sum fun M _ => ?_
-      refine (bhm_single_matching_l1_sq_le A hA M).trans ?_
-      refine mul_le_mul_of_nonneg_left
-        (sum_le_sum_of_subset_of_nonneg
-          (f := fun T : Finset (Fin m) =>
-            BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
-              (M.edgeVertices T) ^ 2)
-          (fun T hT => ?_) (fun _ _ _ => sq_nonneg _)) (by positivity)
-      simp only [mem_filter, mem_univ, true_and] at hT ⊢
-      obtain ⟨j, hj⟩ := hT
-      omega
-    refine hsum_le.trans_eq ?_
-    congr 1
-    have hM_decomp (M : PartialMatching n m) :
-        (∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => 1 ≤ #T),
-          BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
-            (M.edgeVertices T) ^ 2) =
-        ∑ k ∈ Icc 1 m, ∑ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2 * k),
-          if (∃ T, M.edgeVertices T = S) then
-            BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2
-          else 0 := by
-      have hpart : (Finset.univ.filter fun T : Finset (Fin m) => 1 ≤ #T) =
-          (Icc 1 m).biUnion (fun k => Finset.univ.filter fun T : Finset (Fin m) => #T = k) := by
-        ext T
-        simp only [mem_filter, mem_univ, true_and, mem_biUnion, mem_Icc]
-        constructor
-        · intro h1
-          exact ⟨#T, ⟨h1, (card_le_univ T).trans_eq (Fintype.card_fin m)⟩, rfl⟩
-        · rintro ⟨k, ⟨h1, _⟩, rfl⟩
-          exact h1
-      have hdisj : Set.PairwiseDisjoint (Icc 1 m : Set ℕ)
-          (fun k => Finset.univ.filter fun T : Finset (Fin m) => #T = k) := by
-        intro k₁ _ k₂ _ hne
-        dsimp only [Function.onFun]
-        rw [Finset.disjoint_left]
-        intro T h1 h2
-        exact hne ((mem_filter.mp h1).2.symm.trans (mem_filter.mp h2).2)
-      rw [hpart, sum_biUnion hdisj]
-      refine sum_congr rfl fun k _ => ?_
-      rw [← sum_filter]
-      have hfilt :
-          ((Finset.univ.filter fun S : Finset (Fin (2 * n)) => #S = 2 * k).filter
-            fun S => ∃ T, M.edgeVertices T = S) =
-          (Finset.univ.filter fun T : Finset (Fin m) => #T = k).image M.edgeVertices := by
-        ext S
-        simp only [mem_filter, mem_univ, true_and, mem_image]
-        constructor
-        · rintro ⟨hS2k, T, rfl⟩
-          have hTk : #T = k := by
-            have := M.card_edgeVertices T
-            omega
-          exact ⟨T, hTk, rfl⟩
-        · rintro ⟨T, hTk, rfl⟩
-          exact ⟨by rw [M.card_edgeVertices, hTk], T, rfl⟩
-      rw [hfilt, sum_image (fun _ _ _ _ h => edgeVertices_injective M h)]
-    simp_rw [hM_decomp]
-    rw [Finset.sum_comm, Finset.mul_sum]
-    refine sum_congr rfl fun k hk => ?_
-    have hkm : k ≤ m := (mem_Icc.mp hk).2
-    rw [Finset.sum_comm, Finset.mul_sum]
-    change ∑ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2 * k), _ =
-      ((Nat.choose m k : ℝ) / (Nat.choose (2 * n) (2 * k) : ℝ)) *
-        ∑ S ∈ Finset.univ.filter (fun S : Finset (Fin (2 * n)) => #S = 2 * k),
-          BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2
-    rw [Finset.mul_sum]
-    refine sum_congr rfl fun S hS => ?_
-    have hS2k : #S = 2 * k := (mem_filter.mp hS).2
-    rw [← sum_filter, sum_const, nsmul_eq_mul, ← mul_assoc, ← div_eq_inv_mul,
-      prob_exists_edgeVertices_eq hkm hmn' S hS2k]
   have hW_low : ∀ k ∈ Icc 1 m, (k : ℝ) ≤ L →
       BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) ≤
         (2 * Real.exp 1 / (2 * k : ℕ) * L) ^ (2 * k) * α ^ 2 := by
     intro k hk hkL
     have hk1 : 1 ≤ k := (mem_Icc.mp hk).1
-    have h2k_pos : 0 < 2 * k := by omega
-    have h2kL : ((2 * k : ℕ) : ℝ) ≤ 2 * L := by push_cast; linarith
     have hW := BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow
-      h2k_pos (A : Set (BitString (2 * n))) h2kL
-    have hsub : BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) ≤
-        ∑ S with #S ≤ 2 * k,
-          BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2 := by
-      rw [BitString.levelWeight]
-      refine sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) (fun _ _ _ => sq_nonneg _)
-      simp only [mem_filter, mem_univ, true_and] at hS ⊢
-      omega
-    exact hsub.trans hW
+      (by omega : 0 < 2 * k) (A : Set (BitString (2 * n))) (by cast_linarith [hkL])
+    refine (sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) fun _ _ _ => sq_nonneg _).trans hW
+    simp only [mem_filter, mem_univ, true_and] at hS ⊢
+    omega
   have hW_high :
       ∑ k ∈ (Icc 1 m).filter (fun k : ℕ => ¬(k : ℝ) ≤ L),
         BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) ≤ α := by
     have hdisj : Set.PairwiseDisjoint
         (((Icc 1 m).filter (fun k : ℕ => ¬(k : ℝ) ≤ L)) : Set ℕ)
-        (fun k => Finset.univ.filter fun S : Finset (Fin (2 * n)) => #S = 2 * k) := by
-      intro k₁ _ k₂ _ hne
-      dsimp only [Function.onFun]
-      rw [Finset.disjoint_left]
-      intro S h1 h2
-      have e1 := (mem_filter.mp h1).2
-      have e2 := (mem_filter.mp h2).2
-      omega
+        (fun k => Finset.univ.filter fun S : Finset (Fin (2 * n)) => #S = 2 * k) :=
+      fun _ _ _ _ hne => Finset.disjoint_left.mpr fun S h1 h2 => by
+        have h1' := (mem_filter.mp h1).2
+        have h2' := (mem_filter.mp h2).2
+        omega
     dsimp only [α]
-    rw [← sum_fourierCoeff_sq_indicator (A : Set (BitString (2 * n)))]
-    have heq :
-        ∑ k ∈ (Icc 1 m).filter (fun k : ℕ => ¬(k : ℝ) ≤ L),
-          BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1) =
-        ∑ S ∈ ((Icc 1 m).filter (fun k : ℕ => ¬(k : ℝ) ≤ L)).biUnion
-            (fun k => Finset.univ.filter fun S : Finset (Fin (2 * n)) => #S = 2 * k),
-          BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1) S ^ 2 :=
-      (sum_biUnion hdisj).symm
-    rw [heq]
+    rw [← sum_fourierCoeff_sq_indicator (A : Set (Fin (2 * n) → Bool))]
+    simp_rw [BitString.levelWeight]
+    rw [← sum_biUnion hdisj]
     exact sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => sq_nonneg _
-  exact hcsM.trans (havg.trans (bhm_levelWeight_sum_le hm hmn hα_pos rfl hL_nonneg hL
-    (fun k => BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1))
-    (fun k => BitString.levelWeight_nonneg _ _) hW_low hW_high))
+  exact hcsM.trans ((bhm_avg_l1_sq_le_levelWeight_sum hmn' A hA).trans
+    (bhm_levelWeight_sum_le hn hmn hα_pos rfl hL_nonneg hL
+      (fun k => BitString.levelWeight (2 * k) ((A : Set (BitString (2 * n))).indicator 1))
+      (fun k => BitString.levelWeight_nonneg _ _) hW_low hW_high))
 
 end FourierBounds
 

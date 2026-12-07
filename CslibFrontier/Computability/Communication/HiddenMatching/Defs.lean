@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Communication.Asymmetric
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.CardEmbedding
 
@@ -348,8 +347,7 @@ accepted. -/
 
 /-- A deterministic **one-way** Alice-to-Bob communication protocol sending `bits` bits: Alice
 computes `send x : BitString bits` from her input `x`, and Bob computes the output
-`decide (send x) y : Z` locally with no return communication
-[KushilevitzNisan1997, Section 4.2]. -/
+`decide (send x) y : Z` locally with no return communication [KushilevitzNisan1997]. -/
 structure OneWayProtocol (X Y Z : Type*) where
   /-- Number of bits sent from Alice to Bob. -/
   bits : ℕ
@@ -429,14 +427,6 @@ ever speaks: once any `bob` node is reached, Alice never speaks again. -/
   | .alice _ p₀ p₁ => p₀.IsOneWay ∧ p₁.IsOneWay
   | .bob _ p₀ p₁ => p₀.NoAlice ∧ p₁.NoAlice
 
-/-- Maximum number of Alice bits sent along any branch of a protocol before reaching a `bob` or
-`output` node. On every one-way protocol (`p.IsOneWay`), this coincides with `Protocol.aliceBits`
-from `Asymmetric.lean` (`aliceDepth_eq_aliceBits`). -/
-@[expose] def aliceDepth : Protocol X Y Z → ℕ
-  | .output _ => 0
-  | .alice _ p₀ p₁ => max p₀.aliceDepth p₁.aliceDepth + 1
-  | .bob _ _ _ => 0
-
 private theorem aliceBits_eq_zero_of_noAlice :
     ∀ {p : Protocol X Y Z}, p.NoAlice → p.aliceBits = 0
   | .output _, _ => rfl
@@ -444,26 +434,6 @@ private theorem aliceBits_eq_zero_of_noAlice :
   | .bob _ p₀ p₁, h => by
     simp only [aliceBits_bob, aliceBits_eq_zero_of_noAlice h.1, aliceBits_eq_zero_of_noAlice h.2,
       max_self]
-
-/-- On every one-way deterministic protocol, `aliceDepth` agrees with `Protocol.aliceBits`. -/
-theorem aliceDepth_eq_aliceBits :
-    ∀ {p : Protocol X Y Z}, p.IsOneWay → p.aliceDepth = p.aliceBits
-  | .output _, _ => rfl
-  | .alice _ p₀ p₁, h => by
-    simp only [aliceDepth, aliceBits_alice, aliceDepth_eq_aliceBits h.1,
-      aliceDepth_eq_aliceBits h.2]
-  | .bob _ p₀ p₁, h => by
-    simp only [aliceDepth, aliceBits_bob, aliceBits_eq_zero_of_noAlice h.1,
-      aliceBits_eq_zero_of_noAlice h.2, max_self]
-
-theorem aliceDepth_le_depth : ∀ p : Protocol X Y Z, p.aliceDepth ≤ p.depth
-  | .output _ => Nat.zero_le _
-  | .alice _ p₀ p₁ => by
-    simp only [aliceDepth, depth]
-    have h₀ := aliceDepth_le_depth p₀
-    have h₁ := aliceDepth_le_depth p₁
-    omega
-  | .bob _ _ _ => Nat.zero_le _
 
 /-- In a `NoAlice` protocol, the output does not depend on Alice's input `x`. -/
 private def runNoAlice : (p : Protocol X Y Z) → p.NoAlice → Y → Z
@@ -495,7 +465,7 @@ private theorem padOneWay_run (P : OneWayProtocol X Y Z) (d' : ℕ) (hd : P.bits
   funext i
   exact dite_eq_left i.isLt
 
-/-- Compile any one-way deterministic `Protocol` into a `OneWayProtocol` of cost `p.aliceDepth`. -/
+/-- Compile any one-way deterministic `Protocol` into a `OneWayProtocol` of cost `p.aliceBits`. -/
 def toOneWay : (p : Protocol X Y Z) → p.IsOneWay → OneWayProtocol X Y Z
   | .output z, _ => ⟨0, fun _ => Fin.elim0, fun _ _ => z⟩
   | .bob send p₀ p₁, h =>
@@ -511,16 +481,18 @@ def toOneWay : (p : Protocol X Y Z) → p.IsOneWay → OneWayProtocol X Y Z
      fun m y => cond (m 0) (r₁.decide (Fin.tail m) y) (r₀.decide (Fin.tail m) y)⟩
 
 @[simp] theorem bits_toOneWay :
-    ∀ (p : Protocol X Y Z) (h : p.IsOneWay), (p.toOneWay h).bits = p.aliceDepth
+    ∀ (p : Protocol X Y Z) (h : p.IsOneWay), (p.toOneWay h).bits = p.aliceBits
   | .output _, _ => rfl
-  | .bob _ _ _, _ => rfl
+  | .bob _ p₀ p₁, h => by
+    simp only [toOneWay, aliceBits_bob, aliceBits_eq_zero_of_noAlice h.1,
+      aliceBits_eq_zero_of_noAlice h.2, max_self]
   | .alice _ p₀ p₁, h => by
-    simp only [toOneWay, aliceDepth, bits_toOneWay p₀ h.1, bits_toOneWay p₁ h.2]
+    simp only [toOneWay, aliceBits_alice, bits_toOneWay p₀ h.1, bits_toOneWay p₁ h.2]
 
 theorem bits_toOneWay_le (p : Protocol X Y Z) (h : p.IsOneWay) :
     (p.toOneWay h).bits ≤ p.depth := by
   rw [bits_toOneWay]
-  exact aliceDepth_le_depth p
+  exact p.aliceBits_le_depth
 
 @[simp] theorem run_toOneWay :
     ∀ (p : Protocol X Y Z) (h : p.IsOneWay) (x : X) (y : Y), (p.toOneWay h).run x y = p.run x y

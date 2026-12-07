@@ -45,7 +45,7 @@ theorem witness_xorHeight :
 /-- Concrete `blockRestrict` leaves the chosen coordinate free and fixes the remaining bit. -/
 theorem witness_blockRestrict :
     let ω : Fin 1 → ResKHierarchy.BlockSample 1 :=
-      fun _ => (⟨0, by omega⟩, fun r => r.val == 1)
+      fun _ => ⟨⟨0, by omega⟩, fun r => r.val == 1⟩
     ResKHierarchy.blockRestrict ω (0, ⟨0, by omega⟩) = none ∧
       ResKHierarchy.blockRestrict ω (0, ⟨1, by omega⟩) = some true := by
   decide
@@ -57,22 +57,21 @@ theorem witness_blockSwitching :
           (ResKHierarchy.blockRestrict ω) (ResKHierarchy.xorHeight 1 1 1)) ≤ (1 / 2 : ℝ) ^ 1 :=
   ResKHierarchy.blockSwitching_prob_le 1 1 le_rfl 1 [[((0, (0 : Fin 2)), true)]] (by decide)
 
-/-- Concrete instantiation of the exponential `Res(k) ⊊ Res(k + 1)` separation at `k = 1, n = 8`,
-the `Res(1)` vs `Res(2)` separation, and the superpolynomial separation at `k = 2, d = 3`. -/
+/-- Concrete non-vacuous instantiation of the `Res(1)` vs `Res(2)` separation at `n = 650`
+(yielding `8 ≤ 3 * s`, hence `s ≥ 3`) and the superpolynomial separation at `k = 2, d = 3`. -/
 theorem witness_resK_hierarchy :
-    (¬ (ResKHierarchy.resKHierarchyCNF 1 8).Satisfiable ∧
-      (∀ c ∈ ResKHierarchy.resKHierarchyCNF 1 8, c.width ≤ 6) ∧
-      ResK.RefutableInSize 2 (ResKHierarchy.resKHierarchyCNF 1 8)
-        (ResKHierarchy.resKUpperConst 1 * 8 ^ 3) ∧
-      ∀ s, (ResKHierarchy.resKHierarchyCNF 1 8).RefutableInSize s →
-        2 ^ ((8 / 2 - 1) / 108) ≤ 3 * s) ∧
+    (¬ (ResKHierarchy.resKHierarchyCNF 1 650).Satisfiable ∧
+      (∀ c ∈ ResKHierarchy.resKHierarchyCNF 1 650, c.width ≤ 6) ∧
+      ResK.RefutableInSize 2 (ResKHierarchy.resKHierarchyCNF 1 650)
+        (ResKHierarchy.resKUpperConst 1 * 650 ^ 3) ∧
+      ∀ s, (ResKHierarchy.resKHierarchyCNF 1 650).RefutableInSize s → 8 ≤ 3 * s) ∧
     (∃ n₀ : ℕ, ∀ n ≥ n₀,
       ¬ (ResKHierarchy.resKHierarchyCNF 2 n).Satisfiable ∧
       (∀ c ∈ ResKHierarchy.resKHierarchyCNF 2 n, c.width ≤ 9) ∧
       ResK.RefutableInSize 3 (ResKHierarchy.resKHierarchyCNF 2 n)
         (ResKHierarchy.resKUpperConst 2 * n ^ 3) ∧
       ¬ ResK.RefutableInSize 2 (ResKHierarchy.resKHierarchyCNF 2 n) (n ^ 3)) :=
-  ⟨ResKHierarchy.resolution_vs_res2_exponential_separation (n := 8) (by omega),
+  ⟨ResKHierarchy.resolution_vs_res2_exponential_separation (n := 650) (by omega),
    ResKHierarchy.resK_strict_hierarchy_superpolynomial 2 3⟩
 
 end CslibFrontierTests.Logics.Propositional.Resolution.ResKHierarchy

@@ -17,7 +17,6 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Sum
@@ -43,16 +42,16 @@ bottleneck [SegerlindBussImpagliazzo2004], Esteban, Galesi, and Messner's `Res(k
 2. **Polynomial-size `Res(k + 1)` simulation (`refutableInSize_xorLiftCNF_of_res1`):**
    Every `Res(1)` (canonical resolution) refutation of a `w`-CNF `φ` of size `s` lifts to a
    `Res(k + 1)` refutation of `xorLiftCNF k φ` of size at most `resKLiftFactor k w * s`. Each
-   clause `c` is translated to the `(k + 1)`-DNF `xorClauseDNF k c` replacing each literal by the
-   `2 ^ k` parity-consistent `(k + 1)`-terms, derived from the CNF axioms via a `2 ^ (k + 1)`
-   prefix-tree of `taut`, `andIntro`, `weaken`, and `cut`; each resolution cut on `v` is simulated
-   in `3 * 2 ^ k + 3` steps by cutting each odd-parity `(k + 1)`-term against a subterm weakening
-   of the even-parity terms. Instantiated on `EGT_n`, this gives an `O_k(n³)` `Res(k + 1)`
-   refutation (`refutableInSize_resKHierarchyCNF`).
+   clause `c` is translated to a `(k + 1)`-DNF replacing each literal by its `2 ^ k`
+   parity-consistent `(k + 1)`-terms, derived from the CNF axioms via a `2 ^ (k + 1)` prefix-tree
+   of `taut`, `andIntro`, `weaken`, and `cut`; each resolution cut on `v` is simulated in
+   `3 * 2 ^ k + 3` steps by cutting each odd-parity `(k + 1)`-term against a subterm weakening of
+   the even-parity terms. Instantiated on `EGT_n`, this gives an `O_k(n³)` `Res(k + 1)` refutation
+   (`refutableInSize_resKHierarchyCNF`).
 3. **Block-projecting random restrictions and deterministic width preservation:**
-   Over the product space `ω : V → BlockSample k` (`Fin (k + 1) × (Fin (k + 1) → Bool)`),
-   `blockRestrict ω` leaves one random coordinate `(ω v).1` free in each block `v : V` and fixes
-   the remaining `k` coordinates to uniform independent random bits. For *every* outcome `ω`,
+   Over the product space `ω : V → BlockSample k`, `blockRestrict ω` leaves one random coordinate
+   `(ω v).freeCoord` free in each block `v : V` and fixes the remaining `k` coordinates to uniform
+   independent random bits `(ω v).bits`. For *every* outcome `ω`,
    `(xorLiftCNF k φ).restrictBy (blockRestrict ω)` is a literal-renaming / polarity-flipping image
    of `φ`, deterministically preserving clause width (`width_le_of_mem_restrictBy_xorLiftCNF`) and
    any Atserias–Dalmau `W`-pebble `DuplicatorStrategy` (`liftDuplicatorStrategy`).
@@ -75,14 +74,16 @@ bottleneck [SegerlindBussImpagliazzo2004], Esteban, Galesi, and Messner's `Res(k
    genuine non-vacuous hierarchy starts at `k ≥ 1`: at the degenerate `k = 0` level, `Res(0)`
    cannot refute any CNF without the empty clause, so the `k = 0` lower-bound conjunct is vacuous.
 
+The primary texts of [Krajicek2001], [SegerlindBussImpagliazzo2004], and
+[EstebanGalesiMessner2004] were not directly consulted for theorem-level locators; the statements
+below are presented as self-contained formalizations in this library's exact models.
+
 ## Main definitions
 
 * `Cslib.Logic.PL.ResKHierarchy.vecXor`, `Cslib.Logic.PL.ResKHierarchy.otherXor`: parity of a
   `(k + 1)`-bit vector and parity excluding one coordinate.
 * `Cslib.Logic.PL.ResKHierarchy.xorLiftClause`, `Cslib.Logic.PL.ResKHierarchy.xorLiftCNF`:
   `(k + 1)`-ary XOR gadget substitution on clauses and CNFs.
-* `Cslib.Logic.PL.ResKHierarchy.xorLitDNF`, `Cslib.Logic.PL.ResKHierarchy.xorClauseDNF`:
-  `(k + 1)`-DNF translation of literals and clauses for `Res(k + 1)` simulation.
 * `Cslib.Logic.PL.ResKHierarchy.BlockSample`, `Cslib.Logic.PL.ResKHierarchy.blockRestrict`,
   `Cslib.Logic.PL.ResKHierarchy.blockProb`: block-projecting random restriction space.
 * `Cslib.Logic.PL.ResKHierarchy.xorCover`, `Cslib.Logic.PL.ResKHierarchy.xorHeight`,
@@ -179,12 +180,6 @@ theorem otherXor_congr {k : ℕ} {r₀ : Fin (k + 1)} {a b : Fin (k + 1) → Boo
   | m + 1 =>
     (allVecs m).map (fun v => Fin.cons false v) ++
       (allVecs m).map (fun v => Fin.cons true v)
-
-private theorem length_allVecs : ∀ m : ℕ, (allVecs m).length = 2 ^ m
-  | 0 => rfl
-  | m + 1 => by
-    simp only [allVecs, List.length_append, List.length_map, length_allVecs m, pow_succ']
-    ring
 
 private theorem mem_allVecs : ∀ {m : ℕ} (v : Fin m → Bool), v ∈ allVecs m
   | 0, v => by
@@ -306,7 +301,7 @@ theorem length_xorVecs (k : ℕ) (b : Bool) : (xorVecs k b).length = 2 ^ k := by
   (List.finRange (k + 1)).map fun r => ((v, r), !a r)
 
 /-- The `(k + 1)`-term asserting that block `v` takes bit-pattern `a`. -/
-@[expose] def termOfVec {V : Type*} {k : ℕ} (v : V) (a : Fin (k + 1) → Bool) :
+private def termOfVec {V : Type*} {k : ℕ} (v : V) (a : Fin (k + 1) → Bool) :
     Term (V × Fin (k + 1)) :=
   (List.finRange (k + 1)).map fun r => ((v, r), a r)
 
@@ -453,11 +448,11 @@ theorem length_xorLiftCNF_le {V : Type*} {k w : ℕ} {φ : CNF V}
 
 /-- The `(k + 1)`-DNF representing literal `(v, pol)` under `(k + 1)`-ary XOR substitution: the
 disjunction of all `2 ^ k` parity-consistent `(k + 1)`-terms on block `v`. -/
-@[expose] def xorLitDNF {V : Type*} (k : ℕ) (l : Literal V) : DNF (V × Fin (k + 1)) :=
+private def xorLitDNF {V : Type*} (k : ℕ) (l : Literal V) : DNF (V × Fin (k + 1)) :=
   (xorVecs k l.2).map (termOfVec l.1)
 
 /-- The `(k + 1)`-DNF translating a clause `c : Clause V` under `(k + 1)`-ary XOR substitution. -/
-@[expose] def xorClauseDNF {V : Type*} (k : ℕ) (c : Clause V) : DNF (V × Fin (k + 1)) :=
+private def xorClauseDNF {V : Type*} (k : ℕ) (c : Clause V) : DNF (V × Fin (k + 1)) :=
   c.flatMap (xorLitDNF k)
 
 @[simp] private theorem xorClauseDNF_nil {V : Type*} (k : ℕ) :
@@ -509,6 +504,27 @@ private theorem toFinset_card_prefixTerm_le {k : ℕ} (v : V) (i : ℕ) (hi : i 
       ≤ (prefixTerm v i hi p).length := List.toFinset_card_le _
     _ = i := by simp [prefixTerm]
 
+private theorem derive_taut_ordered {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V)
+    (r : Fin (k + 1)) (b : Bool) {ls : List (DNF (V × Fin (k + 1)))}
+    (hpf : ResK.IsProof (k + 1) φ ls) :
+    ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
+      ls'.length = ls.length + 2 ∧ [[((v, r), b)], [((v, r), !b)]] ∈ ls' := by
+  let ls1 := [[((v, r), true)], [((v, r), false)]] :: ls
+  have hpf1 : ResK.IsProof (k + 1) φ ls1 := hpf.taut (v, r) (Nat.succ_pos k)
+  let tautOrd : DNF (V × Fin (k + 1)) := [[((v, r), b)], [((v, r), !b)]]
+  have htaut_w : DNF.termWidth tautOrd ≤ k + 1 := by simp [tautOrd]
+  have hsub : ∀ t ∈ [[((v, r), true)], [((v, r), false)]],
+      ∃ t' ∈ tautOrd, ∀ l ∈ t', l ∈ t := by
+    intro t ht
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl <;> cases hb : b
+    · exact ⟨[((v, r), !b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
+    · exact ⟨[((v, r), b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
+    · exact ⟨[((v, r), b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
+    · exact ⟨[((v, r), !b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
+  exact ⟨tautOrd :: ls1, hpf1.weaken List.mem_cons_self hsub htaut_w,
+    fun F hF => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hF), rfl, List.mem_cons_self⟩
+
 /-- Derive `prefixTerm v i hi p :: prefixNegDNF v i hi p` in `Res(k + 1)` in at most `4 * i` lines
 for `1 ≤ i ≤ k + 1`. -/
 private theorem derive_prefixTerm {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V) :
@@ -521,35 +537,11 @@ private theorem derive_prefixTerm {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V
   | 0, hi1, _, _, _, _ => by omega
   | 1, _, hi, p, ls, hpf => by
     let r0 : Fin (k + 1) := ⟨0, hi⟩
-    let ls1 := [[((v, r0), true)], [((v, r0), false)]] :: ls
-    have hpf1 : ResK.IsProof (k + 1) φ ls1 := hpf.taut (v, r0) (Nat.succ_pos k)
-    let target := prefixTerm v 1 hi p :: prefixNegDNF v 1 hi p
-    have htarget_w : DNF.termWidth target ≤ k + 1 := by
-      rw [DNF.termWidth_cons, max_le_iff]
-      exact ⟨(toFinset_card_prefixTerm_le v 1 hi p).trans hi,
-        termWidth_prefixNegDNF_le v 1 hi p⟩
-    have hsub : ∀ t ∈ [[((v, r0), true)], [((v, r0), false)]],
-        ∃ t' ∈ target, ∀ l ∈ t', l ∈ t := by
-      intro t ht
-      have hp0 : prefixTerm v 1 hi p = [((v, r0), p 0)] := by
-        simp [prefixTerm, r0, List.finRange_succ]
-      have hn0 : prefixNegDNF v 1 hi p = [[((v, r0), !p 0)]] := by
-        simp [prefixNegDNF, r0, List.finRange_succ]
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-      rcases ht with rfl | rfl
-      · cases h : p 0
-        · refine ⟨[((v, r0), !p 0)], ?_, fun l hl => by simpa [h] using hl⟩
-          simp [target, hn0]
-        · refine ⟨[((v, r0), p 0)], ?_, fun l hl => by simpa [h] using hl⟩
-          simp [target, hp0]
-      · cases h : p 0
-        · refine ⟨[((v, r0), p 0)], ?_, fun l hl => by simpa [h] using hl⟩
-          simp [target, hp0]
-        · refine ⟨[((v, r0), !p 0)], ?_, fun l hl => by simpa [h] using hl⟩
-          simp [target, hn0]
-    refine ⟨target :: ls1, hpf1.weaken List.mem_cons_self hsub htarget_w,
-      fun F hF => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hF), ?_, List.mem_cons_self⟩
-    simp [ls1]
+    obtain ⟨ls1, hpf1, hsub1, hlen1, hmem1⟩ := derive_taut_ordered v r0 (p 0) hpf
+    have htarget : prefixTerm v 1 hi p :: prefixNegDNF v 1 hi p =
+        [[((v, r0), p 0)], [((v, r0), !p 0)]] := by
+      simp [prefixTerm, prefixNegDNF, r0, List.finRange_succ]
+    exact ⟨ls1, hpf1, hsub1, by omega, htarget ▸ hmem1⟩
   | i + 2, _, hi, p, ls, hpf => by
     let p' : Fin (i + 1) → Bool := fun r => p r.castSucc
     have hi' : i + 1 ≤ k + 1 := by omega
@@ -557,22 +549,7 @@ private theorem derive_prefixTerm {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V
       derive_prefixTerm v (i + 1) (Nat.succ_pos i) hi' p' hpf
     let rlast : Fin (k + 1) := ⟨i + 1, by omega⟩
     let b : Bool := p (Fin.last (i + 1))
-    let ls2 := [[((v, rlast), true)], [((v, rlast), false)]] :: ls1
-    have hpf2 : ResK.IsProof (k + 1) φ ls2 := hpf1.taut (v, rlast) (Nat.succ_pos k)
-    let tautOrd : DNF (V × Fin (k + 1)) := [[((v, rlast), b)], [((v, rlast), !b)]]
-    have htaut_w : DNF.termWidth tautOrd ≤ k + 1 := by
-      simp [tautOrd]
-    have hsub_taut : ∀ t ∈ [[((v, rlast), true)], [((v, rlast), false)]],
-        ∃ t' ∈ tautOrd, ∀ l ∈ t', l ∈ t := by
-      intro t ht
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-      rcases ht with rfl | rfl <;> cases hb : b
-      · exact ⟨[((v, rlast), !b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
-      · exact ⟨[((v, rlast), b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
-      · exact ⟨[((v, rlast), b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
-      · exact ⟨[((v, rlast), !b)], by simp [tautOrd], fun l hl => by simpa [hb] using hl⟩
-    let ls3 := tautOrd :: ls2
-    have hpf3 : ResK.IsProof (k + 1) φ ls3 := hpf2.weaken List.mem_cons_self hsub_taut htaut_w
+    obtain ⟨ls3, hpf3, hsub3, hlen3, hmem3⟩ := derive_taut_ordered v rlast b hpf1
     have hlen_and :
         (prefixTerm v (i + 1) hi' p' ++ [((v, rlast), b)]).toFinset.card ≤ k + 1 := by
       calc (prefixTerm v (i + 1) hi' p' ++ [((v, rlast), b)]).toFinset.card
@@ -584,10 +561,8 @@ private theorem derive_prefixTerm {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V
       (prefixTerm v (i + 1) hi' p' ++ [((v, rlast), b)]) ::
         (prefixNegDNF v (i + 1) hi' p' ++ [[((v, rlast), !b)]])
     let ls4 := combined :: ls3
-    have hmem1_3 : (prefixTerm v (i + 1) hi' p' :: prefixNegDNF v (i + 1) hi' p') ∈ ls3 :=
-      List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hmem1)
     have hpf4 : ResK.IsProof (k + 1) φ ls4 :=
-      hpf3.andIntro hmem1_3 List.mem_cons_self hlen_and
+      hpf3.andIntro (hsub3 _ hmem1) hmem3 hlen_and
     let target := prefixTerm v (i + 2) hi p :: prefixNegDNF v (i + 2) hi p
     have htarget_w : DNF.termWidth target ≤ k + 1 := by
       rw [DNF.termWidth_cons, max_le_iff]
@@ -602,10 +577,7 @@ private theorem derive_prefixTerm {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V
         obtain ⟨r, rfl⟩ := hl
         simp only [List.mem_append, prefixTerm, List.mem_map, List.mem_finRange, true_and,
           List.mem_singleton]
-        refine Fin.lastCases ?_ ?_ r
-        · exact Or.inr rfl
-        · intro r'
-          exact Or.inl ⟨r', rfl⟩
+        refine Fin.lastCases (Or.inr rfl) (fun r' => Or.inl ⟨r', rfl⟩) r
       · simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and] at hneg
         obtain ⟨r', rfl⟩ := hneg
         refine ⟨[((v, (r'.castSucc).castLE hi), !p r'.castSucc)], ?_, fun _ h => h⟩
@@ -617,10 +589,138 @@ private theorem derive_prefixTerm {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V
         simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
         exact ⟨Fin.last (i + 1), rfl⟩
     refine ⟨target :: ls4, hpf4.weaken List.mem_cons_self hsub_fin htarget_w,
-      fun F hF => List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hsub1 F hF)))), ?_, List.mem_cons_self⟩
-    simp only [ls4, ls3, ls2, List.length_cons]
+      fun F hF => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hsub3 F (hsub1 F hF))),
+      ?_, List.mem_cons_self⟩
+    simp only [ls4, List.length_cons]
     omega
+
+private theorem derive_xorLitDNF_leaf {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V) (pol : Bool)
+    (R : DNF (V × Fin (k + 1))) (hRw : DNF.termWidth R ≤ k + 1)
+    (p : Fin (k + 1 - 0) → Bool) {ls : List (DNF (V × Fin (k + 1)))}
+    (hpf : ResK.IsProof (k + 1) φ ls)
+    (hax : ∀ a : Fin (k + 1) → Bool, vecXor a = !pol →
+      ((forbidBlock v a).map (fun l => [l]) ++ R) ∈ ls) :
+    ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
+      ls'.length + 4 ≤ ls.length + (4 * k + 13) * 2 ^ 0 ∧
+      (prefixNegDNF v (k + 1 - 0) (by omega) p ++ (xorLitDNF k (v, pol) ++ R)) ∈ ls' := by
+  have heq : k + 1 - 0 = k + 1 := Nat.sub_zero _
+  let a : Fin (k + 1) → Bool := fun r => p (r.cast heq.symm)
+  let target := prefixNegDNF v (k + 1 - 0) (by omega) p ++ (xorLitDNF k (v, pol) ++ R)
+  have htarget_w : DNF.termWidth target ≤ k + 1 := by
+    rw [DNF.termWidth_append, DNF.termWidth_append, max_le_iff, max_le_iff]
+    exact ⟨termWidth_prefixNegDNF_le v _ _ p, termWidth_xorLitDNF_le k (v, pol), hRw⟩
+  by_cases hv : vecXor a = pol
+  · obtain ⟨ls1, hpf1, hsub1, hlen1, hmem1⟩ :=
+      derive_prefixTerm v (k + 1) (Nat.succ_pos k) le_rfl a hpf
+    have hsub : ∀ t ∈ (prefixTerm v (k + 1) le_rfl a :: prefixNegDNF v (k + 1) le_rfl a),
+        ∃ t' ∈ target, ∀ l ∈ t', l ∈ t := by
+      intro t ht
+      rcases List.mem_cons.1 ht with rfl | hneg
+      · refine ⟨termOfVec v a, ?_, fun l hl => ?_⟩
+        · apply List.mem_append_right
+          apply List.mem_append_left
+          exact List.mem_map.2 ⟨a, mem_xorVecs.2 hv, rfl⟩
+        · simpa [termOfVec, prefixTerm] using hl
+      · simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and] at hneg
+        obtain ⟨r, rfl⟩ := hneg
+        refine ⟨[((v, r), !a r)], ?_, fun _ h => h⟩
+        apply List.mem_append_left
+        simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
+        exact ⟨r.cast heq.symm, rfl⟩
+    refine ⟨target :: ls1, hpf1.weaken hmem1 hsub htarget_w,
+      fun F hF => List.mem_cons_of_mem _ (hsub1 F hF), ?_, List.mem_cons_self⟩
+    simp only [List.length_cons, pow_zero, mul_one]
+    omega
+  · have hfv : vecXor a = !pol := by
+      cases h1 : vecXor a <;> cases pol <;> simp_all
+    have hsub : ∀ t ∈ ((forbidBlock v a).map (fun l => [l]) ++ R),
+        ∃ t' ∈ target, ∀ l ∈ t', l ∈ t := by
+      intro t ht
+      rcases List.mem_append.1 ht with hfb | hR
+      · simp only [forbidBlock, List.map_map, List.mem_map, List.mem_finRange, true_and,
+          Function.comp_apply] at hfb
+        obtain ⟨r, rfl⟩ := hfb
+        refine ⟨[((v, r), !a r)], ?_, fun _ h => h⟩
+        apply List.mem_append_left
+        simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
+        exact ⟨r.cast heq.symm, rfl⟩
+      · exact ⟨t, List.mem_append_right _ (List.mem_append_right _ hR), fun _ h => h⟩
+    refine ⟨target :: ls, hpf.weaken (hax a hfv) hsub htarget_w,
+      fun F hF => List.mem_cons_of_mem _ hF, ?_, List.mem_cons_self⟩
+    simp only [List.length_cons, pow_zero, mul_one]
+    omega
+
+private theorem derive_xorLitDNF_combine {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v : V) (pol : Bool)
+    (R : DNF (V × Fin (k + 1))) (hRw : DNF.termWidth R ≤ k + 1)
+    {d : ℕ} (hd : d + 1 ≤ k + 1) (p : Fin (k + 1 - (d + 1)) → Bool)
+    {ls : List (DNF (V × Fin (k + 1)))} (hpf : ResK.IsProof (k + 1) φ ls)
+    (hmem0 : (prefixNegDNF v (k + 1 - d) (by omega)
+        (fun r => if hr : r.val < k + 1 - (d + 1) then p ⟨r.val, hr⟩ else false) ++
+      (xorLitDNF k (v, pol) ++ R)) ∈ ls)
+    (hmem1 : (prefixNegDNF v (k + 1 - d) (by omega)
+        (fun r => if hr : r.val < k + 1 - (d + 1) then p ⟨r.val, hr⟩ else true) ++
+      (xorLitDNF k (v, pol) ++ R)) ∈ ls) :
+    ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
+      ls'.length = ls.length + 4 ∧
+      (prefixNegDNF v (k + 1 - (d + 1)) (by omega) p ++ (xorLitDNF k (v, pol) ++ R)) ∈ ls' := by
+  let i := k + 1 - (d + 1)
+  let ext (b : Bool) : Fin (k + 1 - d) → Bool := fun r =>
+    if hr : r.val < i then p ⟨r.val, hr⟩ else b
+  let ri : Fin (k + 1) := ⟨i, by omega⟩
+  let rest := prefixNegDNF v i (by omega) p ++ (xorLitDNF k (v, pol) ++ R)
+  have hrest_w : DNF.termWidth rest ≤ k + 1 := by
+    rw [DNF.termWidth_append, DNF.termWidth_append, max_le_iff, max_le_iff]
+    exact ⟨termWidth_prefixNegDNF_le v i (by omega) p, termWidth_xorLitDNF_le k (v, pol), hRw⟩
+  let L0 : DNF (V × Fin (k + 1)) := [((v, ri), true)] :: rest
+  let L1 : DNF (V × Fin (k + 1)) := [((v, ri), false)] :: rest
+  have hL0_w : DNF.termWidth L0 ≤ k + 1 := by
+    rw [DNF.termWidth_cons, max_le_iff]
+    exact ⟨by simp, hrest_w⟩
+  have hL1_w : DNF.termWidth L1 ≤ k + 1 := by
+    rw [DNF.termWidth_cons, max_le_iff]
+    exact ⟨by simp, hrest_w⟩
+  have hsub_ext (b : Bool) :
+      ∀ t ∈ (prefixNegDNF v (k + 1 - d) (by omega) (ext b) ++ (xorLitDNF k (v, pol) ++ R)),
+        ∃ t' ∈ ([((v, ri), !b)] :: rest), ∀ l ∈ t', l ∈ t := by
+    intro t ht
+    rcases List.mem_append.1 ht with hneg | htail
+    · simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and] at hneg
+      obtain ⟨r, rfl⟩ := hneg
+      by_cases hlt : r.val < i
+      · refine ⟨[((v, r.castLE (by omega)), !ext b r)], ?_, fun _ h => h⟩
+        apply List.mem_cons_of_mem
+        apply List.mem_append_left
+        simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
+        refine ⟨⟨r.val, hlt⟩, ?_⟩
+        simp only [ext, hlt, ↓reduceDIte]
+        rfl
+      · have hreq : r.val = i := by omega
+        refine ⟨[((v, ri), !b)], List.mem_cons_self, fun l hl => ?_⟩
+        simp only [List.mem_singleton] at hl ⊢
+        rw [hl]
+        have hrcast : r.castLE (by omega : k + 1 - d ≤ k + 1) = ri := Fin.ext hreq
+        have hext : ext b r = b := by simp [ext, hlt]
+        simp [hrcast, hext]
+    · exact ⟨t, List.mem_cons_of_mem _ (List.mem_append_right _ htail), fun _ h => h⟩
+  let ls3 := L0 :: ls
+  have hpf3 : ResK.IsProof (k + 1) φ ls3 := hpf.weaken hmem0 (hsub_ext false) hL0_w
+  let ls4 := L1 :: ls3
+  have hpf4 : ResK.IsProof (k + 1) φ ls4 :=
+    hpf3.weaken (List.mem_cons_of_mem _ hmem1) (hsub_ext true) hL1_w
+  let ls5 := (rest ++ rest) :: ls4
+  let tSingle : Term (V × Fin (k + 1)) := [((v, ri), true)]
+  have hcut_mem : (tSingle.negate.map (fun l => [l]) ++ rest) ∈ ls4 := List.mem_cons_self
+  have hpf5 : ResK.IsProof (k + 1) φ ls5 :=
+    hpf4.cut (List.mem_cons_of_mem _ List.mem_cons_self) hcut_mem
+  let ls6 := rest :: ls5
+  have hpf6 : ResK.IsProof (k + 1) φ ls6 :=
+    hpf5.weaken List.mem_cons_self
+      (fun t ht => ⟨t, by rcases List.mem_append.1 ht with h | h <;> exact h, fun _ h => h⟩)
+      hrest_w
+  exact ⟨ls6, hpf6,
+    fun F hF => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
+      (List.mem_cons_of_mem _ hF))),
+    by simp [ls6, ls5, ls4, ls3], List.mem_cons_self⟩
 
 /-- Given `((forbidBlock v a).map ([·])) ++ R` already in `ls` for every falsifying vector
 `a ∈ xorVecs k (!pol)`, derive `prefixNegDNF ... ++ (xorLitDNF k (v, pol) ++ R)` in `Res(k + 1)`
@@ -635,55 +735,8 @@ private theorem derive_xorLitDNF_tree {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v
       ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
         ls'.length + 4 ≤ ls.length + (4 * k + 13) * 2 ^ d ∧
         (prefixNegDNF v (k + 1 - d) (by omega) p ++ (xorLitDNF k (v, pol) ++ R)) ∈ ls'
-  | 0, _, p, ls, hpf, hax => by
-    have heq : k + 1 - 0 = k + 1 := Nat.sub_zero _
-    let a : Fin (k + 1) → Bool := fun r => p (r.cast heq.symm)
-    let target := prefixNegDNF v (k + 1 - 0) (by omega) p ++ (xorLitDNF k (v, pol) ++ R)
-    have htarget_w : DNF.termWidth target ≤ k + 1 := by
-      rw [DNF.termWidth_append, DNF.termWidth_append, max_le_iff, max_le_iff]
-      exact ⟨termWidth_prefixNegDNF_le v _ _ p, termWidth_xorLitDNF_le k (v, pol), hRw⟩
-    by_cases hv : vecXor a = pol
-    · obtain ⟨ls1, hpf1, hsub1, hlen1, hmem1⟩ :=
-        derive_prefixTerm v (k + 1) (Nat.succ_pos k) le_rfl a hpf
-      have hsub : ∀ t ∈ (prefixTerm v (k + 1) le_rfl a :: prefixNegDNF v (k + 1) le_rfl a),
-          ∃ t' ∈ target, ∀ l ∈ t', l ∈ t := by
-        intro t ht
-        rcases List.mem_cons.1 ht with rfl | hneg
-        · refine ⟨termOfVec v a, ?_, fun l hl => ?_⟩
-          · apply List.mem_append_right
-            apply List.mem_append_left
-            exact List.mem_map.2 ⟨a, mem_xorVecs.2 hv, rfl⟩
-          · simpa [termOfVec, prefixTerm] using hl
-        · simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and] at hneg
-          obtain ⟨r, rfl⟩ := hneg
-          refine ⟨[((v, r), !a r)], ?_, fun _ h => h⟩
-          apply List.mem_append_left
-          simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
-          exact ⟨r.cast heq.symm, rfl⟩
-      refine ⟨target :: ls1, hpf1.weaken hmem1 hsub htarget_w,
-        fun F hF => List.mem_cons_of_mem _ (hsub1 F hF), ?_, List.mem_cons_self⟩
-      simp only [List.length_cons, pow_zero, mul_one]
-      omega
-    · have hfv : vecXor a = !pol := by
-        cases h1 : vecXor a <;> cases pol <;> simp_all
-      have hmem_ax := hax a hfv
-      have hsub : ∀ t ∈ ((forbidBlock v a).map (fun l => [l]) ++ R),
-          ∃ t' ∈ target, ∀ l ∈ t', l ∈ t := by
-        intro t ht
-        rcases List.mem_append.1 ht with hfb | hR
-        · simp only [forbidBlock, List.map_map, List.mem_map, List.mem_finRange, true_and,
-            Function.comp_apply] at hfb
-          obtain ⟨r, rfl⟩ := hfb
-          refine ⟨[((v, r), !a r)], ?_, fun _ h => h⟩
-          apply List.mem_append_left
-          simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
-          exact ⟨r.cast heq.symm, rfl⟩
-        · exact ⟨t, List.mem_append_right _ (List.mem_append_right _ hR), fun _ h => h⟩
-      refine ⟨target :: ls, hpf.weaken hmem_ax hsub htarget_w,
-        fun F hF => List.mem_cons_of_mem _ hF, ?_, List.mem_cons_self⟩
-      simp only [List.length_cons, pow_zero, mul_one]
-      omega
-  | d + 1, hd, p, ls, hpf, hax => by
+  | 0, _, p, _, hpf, hax => derive_xorLitDNF_leaf v pol R hRw p hpf hax
+  | d + 1, hd, p, _, hpf, hax => by
     let i := k + 1 - (d + 1)
     let ext (b : Bool) : Fin (k + 1 - d) → Bool := fun r =>
       if hr : r.val < i then p ⟨r.val, hr⟩ else b
@@ -692,65 +745,13 @@ private theorem derive_xorLitDNF_tree {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v
     obtain ⟨ls2, hpf2, hsub2, hlen2, hmem1⟩ :=
       derive_xorLitDNF_tree v pol R hRw d (by omega) (ext true) hpf1
         (fun a ha => hsub1 _ (hax a ha))
-    let ri : Fin (k + 1) := ⟨i, by omega⟩
-    let rest := prefixNegDNF v i (by omega) p ++ (xorLitDNF k (v, pol) ++ R)
-    have hrest_w : DNF.termWidth rest ≤ k + 1 := by
-      rw [DNF.termWidth_append, DNF.termWidth_append, max_le_iff, max_le_iff]
-      exact ⟨termWidth_prefixNegDNF_le v i (by omega) p, termWidth_xorLitDNF_le k (v, pol), hRw⟩
-    let L0 : DNF (V × Fin (k + 1)) := [((v, ri), true)] :: rest
-    let L1 : DNF (V × Fin (k + 1)) := [((v, ri), false)] :: rest
-    have hL0_w : DNF.termWidth L0 ≤ k + 1 := by
-      rw [DNF.termWidth_cons, max_le_iff]; exact ⟨by simp, hrest_w⟩
-    have hL1_w : DNF.termWidth L1 ≤ k + 1 := by
-      rw [DNF.termWidth_cons, max_le_iff]; exact ⟨by simp, hrest_w⟩
-    have hsub_ext (b : Bool) :
-        ∀ t ∈ (prefixNegDNF v (k + 1 - d) (by omega) (ext b) ++ (xorLitDNF k (v, pol) ++ R)),
-          ∃ t' ∈ ([((v, ri), !b)] :: rest), ∀ l ∈ t', l ∈ t := by
-      intro t ht
-      rcases List.mem_append.1 ht with hneg | htail
-      · simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and] at hneg
-        obtain ⟨r, rfl⟩ := hneg
-        by_cases hlt : r.val < i
-        · refine ⟨[((v, r.castLE (by omega)), !ext b r)], ?_, fun _ h => h⟩
-          apply List.mem_cons_of_mem
-          apply List.mem_append_left
-          simp only [prefixNegDNF, List.mem_map, List.mem_finRange, true_and]
-          refine ⟨⟨r.val, hlt⟩, ?_⟩
-          simp only [ext, hlt, ↓reduceDIte]
-          rfl
-        · have hreq : r.val = i := by omega
-          refine ⟨[((v, ri), !b)], List.mem_cons_self, fun l hl => ?_⟩
-          simp only [List.mem_singleton] at hl ⊢
-          rw [hl]
-          have hrcast : r.castLE (by omega : k + 1 - d ≤ k + 1) = ri := Fin.ext hreq
-          have hext : ext b r = b := by simp [ext, hlt]
-          simp [hrcast, hext]
-      · exact ⟨t, List.mem_cons_of_mem _ (List.mem_append_right _ htail), fun _ h => h⟩
-    let ls3 := L0 :: ls2
-    have hpf3 : ResK.IsProof (k + 1) φ ls3 :=
-      hpf2.weaken (hsub2 _ hmem0) (by simpa [L0] using hsub_ext false) hL0_w
-    let ls4 := L1 :: ls3
-    have hpf4 : ResK.IsProof (k + 1) φ ls4 :=
-      hpf3.weaken (List.mem_cons_of_mem _ hmem1) (by simpa [L1] using hsub_ext true) hL1_w
-    let ls5 := (rest ++ rest) :: ls4
-    let tSingle : Term (V × Fin (k + 1)) := [((v, ri), true)]
-    have hcut_mem : (tSingle.negate.map (fun l => [l]) ++ rest) ∈ ls4 := by
-      change L1 ∈ L1 :: ls3
-      exact List.mem_cons_self
-    have hpf5 : ResK.IsProof (k + 1) φ ls5 :=
-      hpf4.cut (List.mem_cons_of_mem _ List.mem_cons_self) hcut_mem
-    let ls6 := rest :: ls5
-    have hpf6 : ResK.IsProof (k + 1) φ ls6 :=
-      hpf5.weaken List.mem_cons_self
-        (fun t ht => ⟨t, by rcases List.mem_append.1 ht with h | h <;> exact h, fun _ h => h⟩)
-        hrest_w
-    refine ⟨ls6, hpf6, fun F hF => ?_, ?_, List.mem_cons_self⟩
-    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-        (List.mem_cons_of_mem _ (hsub2 F (hsub1 F hF)))))
-    · have hlen6 : ls6.length = ls2.length + 4 := by simp [ls6, ls5, ls4, ls3]
-      have hpow : (4 * k + 13) * 2 ^ (d + 1) = (4 * k + 13) * 2 ^ d + (4 * k + 13) * 2 ^ d := by
-        rw [pow_succ']; ring
-      omega
+    obtain ⟨ls3, hpf3, hsub3, hlen3, hmem3⟩ :=
+      derive_xorLitDNF_combine v pol R hRw hd p hpf2 (hsub2 _ hmem0) hmem1
+    refine ⟨ls3, hpf3, fun F hF => hsub3 F (hsub2 F (hsub1 F hF)), ?_, hmem3⟩
+    have hpow : (4 * k + 13) * 2 ^ (d + 1) = (4 * k + 13) * 2 ^ d + (4 * k + 13) * 2 ^ d := by
+      rw [pow_succ']
+      ring
+    omega
 
 /-- Upper-bound factor for deriving a single axiom clause `c` of length `≤ w` in `Res(k + 1)`. -/
 @[expose] def resKAxiomSteps (k w : ℕ) : ℕ :=
@@ -759,6 +760,77 @@ private theorem derive_xorLitDNF_tree {k : ℕ} {φ : CNF (V × Fin (k + 1))} (v
 /-- Upper-bound factor per `Res(1)` step when lifting to `Res(k + 1)` on `xorLiftCNF k φ`. -/
 @[expose] def resKLiftFactor (k w : ℕ) : ℕ :=
   resKAxiomSteps k w + 3 * 2 ^ k + 4
+
+private theorem weaken_swap_front {k : ℕ} {φ : CNF (V × Fin (k + 1))}
+    {A B C : DNF (V × Fin (k + 1))} {ls : List (DNF (V × Fin (k + 1)))}
+    (hpf : ResK.IsProof (k + 1) φ ls) (hmem : (A ++ B ++ C) ∈ ls)
+    (hAw : DNF.termWidth A ≤ k + 1) (hBw : DNF.termWidth B ≤ k + 1)
+    (hCw : DNF.termWidth C ≤ k + 1) :
+    ResK.IsProof (k + 1) φ ((B ++ (A ++ C)) :: ls) := by
+  have hw : DNF.termWidth (B ++ (A ++ C)) ≤ k + 1 := by
+    rw [DNF.termWidth_append, DNF.termWidth_append, max_le_iff, max_le_iff]
+    exact ⟨hBw, hAw, hCw⟩
+  refine hpf.weaken hmem (fun t ht => ?_) hw
+  simp only [List.append_assoc, List.mem_append] at ht
+  rcases ht with hA | hB | hC
+  · exact ⟨t, List.mem_append_right _ (List.mem_append_left _ hA), fun _ h => h⟩
+  · exact ⟨t, List.mem_append_left _ hB, fun _ h => h⟩
+  · exact ⟨t, List.mem_append_right _ (List.mem_append_right _ hC), fun _ h => h⟩
+
+private theorem derive_forbidBlock_all {k : ℕ} {φ : CNF (V × Fin (k + 1))}
+    (v : V) (pol : Bool) (rest : Clause V) (P : DNF (V × Fin (k + 1)))
+    (hPw : DNF.termWidth P ≤ k + 1)
+    (hrec : ∀ (P' : DNF (V × Fin (k + 1))), DNF.termWidth P' ≤ k + 1 →
+      ∀ {ls : List (DNF (V × Fin (k + 1)))}, ResK.IsProof (k + 1) φ ls →
+      (∀ d ∈ xorLiftClause k rest, (P' ++ d.map (fun l => [l])) ∈ ls) →
+      ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
+        ls'.length ≤ ls.length + (4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length ∧
+        (P' ++ xorClauseDNF k rest) ∈ ls')
+    {ls : List (DNF (V × Fin (k + 1)))} (hpf : ResK.IsProof (k + 1) φ ls)
+    (hax : ∀ d ∈ xorLiftClause k ((v, pol) :: rest), (P ++ d.map (fun l => [l])) ∈ ls)
+    (as : List (Fin (k + 1) → Bool)) (has : ∀ a ∈ as, vecXor a = !pol) :
+    ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
+      ls'.length ≤ ls.length +
+        as.length * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) ∧
+      ∀ a ∈ as, ((forbidBlock v a).map (fun l => [l]) ++ (P ++ xorClauseDNF k rest)) ∈ ls' := by
+  let R := P ++ xorClauseDNF k rest
+  induction as with
+  | nil =>
+    exact ⟨ls, hpf, fun _ h => h, by simp, by simp⟩
+  | cons a as ih =>
+    obtain ⟨ls1, hpf1, hsub1, hlen1, hmem_as⟩ :=
+      ih fun a' ha' => has a' (List.mem_cons_of_mem a ha')
+    have ha : vecXor a = !pol := has a List.mem_cons_self
+    let P' := P ++ (forbidBlock v a).map (fun l => [l])
+    have hP'w : DNF.termWidth P' ≤ k + 1 := by
+      rw [DNF.termWidth_append, max_le_iff]
+      exact ⟨hPw, termWidth_map_singleton_le_succ k _⟩
+    have hmem_P' : ∀ d ∈ xorLiftClause k rest, (P' ++ d.map (fun l => [l])) ∈ ls1 := by
+      intro d hd
+      have hd_mem : (forbidBlock v a ++ d) ∈ xorLiftClause k ((v, pol) :: rest) := by
+        simp only [xorLiftClause, List.mem_flatMap, List.mem_map, mem_xorVecs]
+        exact ⟨a, ha, d, hd, rfl⟩
+      have hmem_orig := hsub1 _ (hax _ hd_mem)
+      have heq_list : P ++ (forbidBlock v a ++ d).map (fun l => [l]) =
+          P' ++ d.map (fun l => [l]) := by
+        simp [P', List.map_append, List.append_assoc]
+      exact heq_list ▸ hmem_orig
+    obtain ⟨ls3, hpf3, hsub3, hlen3, hmem_res⟩ := hrec P' hP'w hpf1 hmem_P'
+    let target_a := (forbidBlock v a).map (fun l => [l]) ++ R
+    let ls4 := target_a :: ls3
+    have hpf4 : ResK.IsProof (k + 1) φ ls4 :=
+      weaken_swap_front hpf3 hmem_res hPw (termWidth_map_singleton_le_succ k _)
+        (termWidth_xorClauseDNF_le k rest)
+    refine ⟨ls4, hpf4, fun F hF => List.mem_cons_of_mem _ (hsub3 _ (hsub1 _ hF)),
+      ?_, fun a' ha' => ?_⟩
+    · simp only [ls4, List.length_cons]
+      have : (as.length + 1) * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) =
+          as.length * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) +
+            ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) := by ring
+      omega
+    · rcases List.mem_cons.1 ha' with rfl | ha'
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (hsub3 _ (hmem_as a' ha'))
 
 /-- Derive `P ++ xorClauseDNF k c` in `Res(k + 1)` with exact geometric bound
 `(4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ c.length` (valid for all `k : ℕ`, including `k = 0`).
@@ -780,65 +852,10 @@ private theorem derive_xorClauseDNF_geom {k : ℕ} {φ : CNF (V × Fin (k + 1))}
     have hRw : DNF.termWidth R ≤ k + 1 := by
       rw [DNF.termWidth_append, max_le_iff]
       exact ⟨hPw, termWidth_xorClauseDNF_le k rest⟩
-    have hloop : ∀ (as : List (Fin (k + 1) → Bool)),
-        (∀ a ∈ as, vecXor a = !pol) →
-        ∃ ls', ResK.IsProof (k + 1) φ ls' ∧ (∀ F ∈ ls, F ∈ ls') ∧
-          ls'.length ≤ ls.length +
-            as.length * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) ∧
-          ∀ a ∈ as, ((forbidBlock v a).map (fun l => [l]) ++ R) ∈ ls' := by
-      intro as
-      induction as with
-      | nil =>
-        intro _
-        exact ⟨ls, hpf, fun _ h => h, by simp, by simp⟩
-      | cons a as ih =>
-        intro has
-        obtain ⟨ls1, hpf1, hsub1, hlen1, hmem_as⟩ :=
-          ih fun a' ha' => has a' (List.mem_cons_of_mem a ha')
-        have ha : vecXor a = !pol := has a List.mem_cons_self
-        let P' := P ++ (forbidBlock v a).map (fun l => [l])
-        have hP'w : DNF.termWidth P' ≤ k + 1 := by
-          rw [DNF.termWidth_append, max_le_iff]
-          exact ⟨hPw, termWidth_map_singleton_le_succ k _⟩
-        have hmem_P' : ∀ d ∈ xorLiftClause k rest, (P' ++ d.map (fun l => [l])) ∈ ls1 := by
-          intro d hd
-          have hd_mem : (forbidBlock v a ++ d) ∈ xorLiftClause k ((v, pol) :: rest) := by
-            simp only [xorLiftClause, List.mem_flatMap, List.mem_map, mem_xorVecs]
-            exact ⟨a, ha, d, hd, rfl⟩
-          have hmem_orig := hsub1 _ (hax _ hd_mem)
-          have heq_list : P ++ (forbidBlock v a ++ d).map (fun l => [l]) =
-              P' ++ d.map (fun l => [l]) := by
-            simp [P', List.map_append, List.append_assoc]
-          exact heq_list ▸ hmem_orig
-        obtain ⟨ls3, hpf3, hsub3, hlen3, hmem_res⟩ :=
-          derive_xorClauseDNF_geom rest P' hP'w hpf1 hmem_P'
-        let target_a := (forbidBlock v a).map (fun l => [l]) ++ R
-        have htarget_aw : DNF.termWidth target_a ≤ k + 1 := by
-          rw [DNF.termWidth_append, max_le_iff]
-          exact ⟨termWidth_map_singleton_le_succ k _, hRw⟩
-        have hsub_a : ∀ t ∈ (P' ++ xorClauseDNF k rest),
-            ∃ t' ∈ target_a, ∀ l ∈ t', l ∈ t := by
-          intro t ht
-          simp only [P', List.append_assoc, List.mem_append] at ht
-          rcases ht with hP | hfb | hrest
-          · exact ⟨t, List.mem_append_right _ (List.mem_append_left _ hP), fun _ h => h⟩
-          · exact ⟨t, List.mem_append_left _ hfb, fun _ h => h⟩
-          · exact ⟨t, List.mem_append_right _ (List.mem_append_right _ hrest), fun _ h => h⟩
-        let ls4 := target_a :: ls3
-        have hpf4 : ResK.IsProof (k + 1) φ ls4 :=
-          hpf3.weaken hmem_res hsub_a htarget_aw
-        refine ⟨ls4, hpf4, fun F hF => List.mem_cons_of_mem _ (hsub3 _ (hsub1 _ hF)),
-          ?_, fun a' ha' => ?_⟩
-        · simp only [ls4, List.length_cons]
-          have : (as.length + 1) * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) =
-              as.length * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) +
-                ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length + 1) := by ring
-          omega
-        · rcases List.mem_cons.1 ha' with rfl | ha'
-          · exact List.mem_cons_self
-          · exact List.mem_cons_of_mem _ (hsub3 _ (hmem_as a' ha'))
     obtain ⟨ls1, hpf1, hsub1, hlen1, hmem_all⟩ :=
-      hloop (xorVecs k (!pol)) (fun a ha => mem_xorVecs.1 ha)
+      derive_forbidBlock_all v pol rest P hPw
+        (fun P' hP'w {_} hpf' hax' => derive_xorClauseDNF_geom rest P' hP'w hpf' hax')
+        hpf hax (xorVecs k (!pol)) (fun _ ha => mem_xorVecs.1 ha)
     obtain ⟨ls2, hpf2, hsub2, hlen2, hmem_lit⟩ :=
       derive_xorLitDNF_tree v pol R hRw (k + 1) le_rfl
         (fun r => (r.cast (Nat.sub_self (k + 1))).elim0) hpf1
@@ -850,20 +867,13 @@ private theorem derive_xorClauseDNF_geom {k : ℕ} {φ : CNF (V × Fin (k + 1))}
       rw [hnil_p, List.nil_append] at hmem_lit
       exact hmem_lit
     let finalTarget := P ++ xorClauseDNF k ((v, pol) :: rest)
-    have hfinal_w : DNF.termWidth finalTarget ≤ k + 1 := by
-      rw [DNF.termWidth_append, max_le_iff]
-      exact ⟨hPw, termWidth_xorClauseDNF_le k _⟩
-    have hsub_final : ∀ t ∈ (xorLitDNF k (v, pol) ++ R),
-        ∃ t' ∈ finalTarget, ∀ l ∈ t', l ∈ t := by
-      intro t ht
-      simp only [R, List.mem_append] at ht
-      rcases ht with hlit | hP | hrest
-      · exact ⟨t, List.mem_append_right _ (List.mem_append_left _ hlit), fun _ h => h⟩
-      · exact ⟨t, List.mem_append_left _ hP, fun _ h => h⟩
-      · exact ⟨t, List.mem_append_right _ (List.mem_append_right _ hrest), fun _ h => h⟩
     let ls3 := finalTarget :: ls2
-    have hpf3 : ResK.IsProof (k + 1) φ ls3 :=
-      hpf2.weaken hmem_lit' hsub_final hfinal_w
+    have hmem_assoc : (xorLitDNF k (v, pol) ++ P ++ xorClauseDNF k rest) ∈ ls2 := by
+      simpa [R, List.append_assoc] using hmem_lit'
+    have hpf3 : ResK.IsProof (k + 1) φ ls3 := by
+      simpa only [ls3, finalTarget, xorClauseDNF, List.flatMap_cons] using
+        weaken_swap_front hpf2 hmem_assoc (termWidth_xorLitDNF_le k (v, pol)) hPw
+          (termWidth_xorClauseDNF_le k rest)
     refine ⟨ls3, hpf3, fun F hF => List.mem_cons_of_mem _ (hsub2 _ (hsub1 _ hF)),
       ?_, List.mem_cons_self⟩
     rw [length_xorVecs] at hlen1
@@ -876,7 +886,8 @@ private theorem derive_xorClauseDNF_geom {k : ℕ} {φ : CNF (V × Fin (k + 1))}
         (4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ ((v, pol) :: rest).length =
           2 ^ k * ((4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length) +
             (4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length := by
-      simp only [List.length_cons, pow_succ']; ring
+      simp only [List.length_cons, pow_succ']
+      ring
     have htail_le : 2 ^ k + (4 * k + 13) * 2 ^ (k + 1) ≤
         (4 * k + 14) * 2 ^ (k + 1) * (2 ^ k + 1) ^ rest.length := by
       have h1 : 2 ^ k + (4 * k + 13) * 2 ^ (k + 1) ≤ (4 * k + 14) * 2 ^ (k + 1) := by
@@ -1142,72 +1153,94 @@ end ResKUpper
 /-! ### Section 3: Block-projecting random restrictions and deterministic width preservation -/
 
 /-- One block's sample in the block-projecting restriction distribution: a free coordinate
-`r₀ : Fin (k + 1)` and random bits `bits : Fin (k + 1) → Bool` for all fixed coordinates. -/
-abbrev BlockSample (k : ℕ) : Type := Fin (k + 1) × (Fin (k + 1) → Bool)
+`freeCoord : Fin (k + 1)` and random bits `bits : Fin (k + 1) → Bool` for all fixed coordinates. -/
+@[ext]
+structure BlockSample (k : ℕ) where
+  /-- The unique coordinate left free in the block. -/
+  freeCoord : Fin (k + 1)
+  /-- Random bit values for the remaining `k` fixed coordinates in the block. -/
+  bits : Fin (k + 1) → Bool
+
+instance (k : ℕ) : Fintype (BlockSample k) :=
+  Fintype.ofEquiv (Fin (k + 1) × (Fin (k + 1) → Bool))
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun s => (s.freeCoord, s.bits)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+
+instance (k : ℕ) : Nonempty (BlockSample k) :=
+  ⟨⟨⟨0, Nat.succ_pos k⟩, fun _ => false⟩⟩
 
 /-- The block-projecting partial assignment induced by `ω : V → BlockSample k`: in each block `v`,
-coordinate `(ω v).1` stays free (`none`) and every other coordinate `r ≠ (ω v).1` is fixed to
-`some ((ω v).2 r)`. -/
+coordinate `(ω v).freeCoord` stays free (`none`) and every other coordinate `r ≠ (ω v).freeCoord`
+is fixed to `some ((ω v).bits r)`. -/
 @[expose] def blockRestrict {V : Type*} {k : ℕ} (ω : V → BlockSample k) :
     PartialAssignment (V × Fin (k + 1)) :=
-  fun p => if p.2 = (ω p.1).1 then none else some ((ω p.1).2 p.2)
+  fun p => if p.2 = (ω p.1).freeCoord then none else some ((ω p.1).bits p.2)
 
 /-- Literal renaming + polarity flip induced by `ω` on a single literal of the base formula. -/
-@[expose] def projectedLiteral {V : Type*} {k : ℕ} (ω : V → BlockSample k) (l : Literal V) :
+private def projectedLiteral {V : Type*} {k : ℕ} (ω : V → BlockSample k) (l : Literal V) :
     Literal (V × Fin (k + 1)) :=
-  ((l.1, (ω l.1).1), xor (otherXor (ω l.1).1 (ω l.1).2) l.2)
+  ((l.1, (ω l.1).freeCoord), xor (otherXor (ω l.1).freeCoord (ω l.1).bits) l.2)
 
 private theorem filter_forbidBlock_eq {V : Type*} {k : ℕ} (ω : V → BlockSample k)
     (v : V) (pol : Bool) {a : Fin (k + 1) → Bool} (ha : vecXor a = !pol)
     (hunsat : ∀ l ∈ forbidBlock v a, blockRestrict ω l.1 ≠ some l.2) :
     (forbidBlock v a).filter (fun l => decide (blockRestrict ω l.1 = none)) =
       [projectedLiteral ω (v, pol)] := by
-  have hagree : ∀ r : Fin (k + 1), r ≠ (ω v).1 → a r = (ω v).2 r := by
+  have hagree : ∀ r : Fin (k + 1), r ≠ (ω v).freeCoord → a r = (ω v).bits r := by
     intro r hr
     have hmem : ((v, r), !a r) ∈ forbidBlock v a :=
       List.mem_map.2 ⟨r, List.mem_finRange r, rfl⟩
     have hne := hunsat _ hmem
     simp only [blockRestrict, hr, ↓reduceIte, ne_eq, Option.some.injEq] at hne
-    cases h1 : (ω v).2 r <;> cases h2 : a r <;> simp_all
-  have hoth : otherXor (ω v).1 a = otherXor (ω v).1 (ω v).2 := otherXor_congr hagree
-  have hbit : (!a (ω v).1) = xor (otherXor (ω v).1 (ω v).2) pol := by
-    have hsp := vecXor_eq_xor_otherXor (ω v).1 a
+    cases h1 : (ω v).bits r <;> cases h2 : a r <;> simp_all
+  have hoth : otherXor (ω v).freeCoord a = otherXor (ω v).freeCoord (ω v).bits :=
+    otherXor_congr hagree
+  have hbit : (!a (ω v).freeCoord) = xor (otherXor (ω v).freeCoord (ω v).bits) pol := by
+    have hsp := vecXor_eq_xor_otherXor (ω v).freeCoord a
     rw [ha, hoth] at hsp
     revert hsp
-    cases a (ω v).1 <;> cases otherXor (ω v).1 (ω v).2 <;> cases pol <;> decide
-  have hfilt : ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).1)) = [(ω v).1] := by
-    have hnd : ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).1)).Nodup :=
+    cases a (ω v).freeCoord <;> cases otherXor (ω v).freeCoord (ω v).bits <;> cases pol <;> decide
+  have hfilt : ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)) =
+      [(ω v).freeCoord] := by
+    have hnd : ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)).Nodup :=
       (List.nodup_finRange (k + 1)).filter _
-    have hmem : ∀ r, r ∈ ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).1)) ↔
-        r = (ω v).1 := fun r => by
+    have hmem : ∀ r, r ∈ ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)) ↔
+        r = (ω v).freeCoord := fun r => by
       rw [List.mem_filter, decide_eq_true_eq]
       exact ⟨fun h => h.2, fun h => ⟨List.mem_finRange r, h⟩⟩
-    cases hL : (List.finRange (k + 1)).filter fun r => decide (r = (ω v).1) with
+    cases hL : (List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord) with
     | nil =>
-      have := (hmem (ω v).1).2 rfl
-      rw [hL] at this; exact absurd this List.not_mem_nil
+      have := (hmem (ω v).freeCoord).2 rfl
+      rw [hL] at this
+      exact absurd this List.not_mem_nil
     | cons x xs =>
-      have hx : x = (ω v).1 := (hmem x).1 (hL ▸ List.mem_cons_self)
+      have hx : x = (ω v).freeCoord := (hmem x).1 (hL ▸ List.mem_cons_self)
       subst hx
       cases xs with
       | nil => rfl
       | cons y ys =>
-        have hy : y = (ω v).1 := (hmem y).1 (hL ▸ List.mem_cons_of_mem _ List.mem_cons_self)
+        have hy : y = (ω v).freeCoord := (hmem y).1 (hL ▸ List.mem_cons_of_mem _ List.mem_cons_self)
         rw [hL, List.nodup_cons] at hnd
         exact absurd (hy ▸ List.mem_cons_self) hnd.1
   calc (forbidBlock v a).filter (fun l => decide (blockRestrict ω l.1 = none))
-      = ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).1)).map
+      = ((List.finRange (k + 1)).filter fun r => decide (r = (ω v).freeCoord)).map
           (fun r => ((v, r), !a r)) := by
         unfold forbidBlock
         rw [List.filter_map]
         congr 1
         refine List.filter_congr fun r _ => ?_
-        by_cases hr : r = (ω v).1
+        by_cases hr : r = (ω v).freeCoord
         · simp only [Function.comp_apply, blockRestrict, hr, ↓reduceIte, decide_true]
         · simp only [Function.comp_apply, blockRestrict, hr, ↓reduceIte, reduceCtorEq,
             decide_false]
-    _ = [((v, (ω v).1), !a (ω v).1)] := by rw [hfilt]; rfl
-    _ = [projectedLiteral ω (v, pol)] := by rw [hbit]; rfl
+    _ = [((v, (ω v).freeCoord), !a (ω v).freeCoord)] := by
+        rw [hfilt]
+        rfl
+    _ = [projectedLiteral ω (v, pol)] := by
+        rw [hbit]
+        rfl
 
 private theorem filter_xorLiftClause_eq {V : Type*} {k : ℕ} (ω : V → BlockSample k) :
     ∀ {c : Clause V} {d : Clause (V × Fin (k + 1))},
@@ -1216,7 +1249,8 @@ private theorem filter_xorLiftClause_eq {V : Type*} {k : ℕ} (ω : V → BlockS
       d.filter (fun l => decide (blockRestrict ω l.1 = none)) = c.map (projectedLiteral ω)
   | [], d, hd, _ => by
     simp only [xorLiftClause, List.mem_singleton] at hd
-    subst hd; rfl
+    subst hd
+    rfl
   | (v, pol) :: rest, d, hd, hunsat => by
     simp only [xorLiftClause, List.mem_flatMap, List.mem_map, mem_xorVecs] at hd
     obtain ⟨a, ha, d', hd', rfl⟩ := hd
@@ -1227,7 +1261,7 @@ private theorem filter_xorLiftClause_eq {V : Type*} {k : ℕ} (ω : V → BlockS
 
 /-- Every clause of `(xorLiftCNF k φ).restrictBy (blockRestrict ω)` is the projected image of some
 clause of `φ`. -/
-theorem mem_restrictBy_xorLiftCNF {V : Type*} {k : ℕ} {φ : CNF V} (ω : V → BlockSample k)
+private theorem mem_restrictBy_xorLiftCNF {V : Type*} {k : ℕ} {φ : CNF V} (ω : V → BlockSample k)
     {c' : Clause (V × Fin (k + 1))} (hc' : c' ∈ (xorLiftCNF k φ).restrictBy (blockRestrict ω)) :
     ∃ c ∈ φ, c' = c.map (projectedLiteral ω) := by
   obtain ⟨d, hd, hunsat, rfl⟩ := CNF.mem_restrictBy.1 hc'
@@ -1253,18 +1287,20 @@ def liftDuplicatorStrategy {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
     CNF.DuplicatorStrategy ((xorLiftCNF k φ).restrictBy (blockRestrict ω)) W where
   Mem τ d :=
     d.card ≤ W ∧
-      S.Mem (fun v => xor (otherXor (ω v).1 (ω v).2) (τ (v, (ω v).1))) (d.image Prod.fst)
+      S.Mem (fun v => xor (otherXor (ω v).freeCoord (ω v).bits) (τ (v, (ω v).freeCoord)))
+        (d.image Prod.fst)
   nonempty := by
     obtain ⟨σ, d, hSd⟩ := S.nonempty
-    refine ⟨fun p => xor (otherXor (ω p.1).1 (ω p.1).2) (σ p.1),
-      d.image (fun v => (v, (ω v).1)), ?_, ?_⟩
+    refine ⟨fun p => xor (otherXor (ω p.1).freeCoord (ω p.1).bits) (σ p.1),
+      d.image (fun v => (v, (ω v).freeCoord)), ?_, ?_⟩
     · exact Finset.card_image_le.trans (S.card_le hSd)
-    · have himg : (d.image (fun v => (v, (ω v).1))).image Prod.fst = d := by
-        ext v; simp
-      have heq : (fun v => xor (otherXor (ω v).1 (ω v).2)
-          (xor (otherXor (ω v).1 (ω v).2) (σ v))) = σ := by
+    · have himg : (d.image (fun v => (v, (ω v).freeCoord))).image Prod.fst = d := by
+        ext v
+        simp
+      have heq : (fun v => xor (otherXor (ω v).freeCoord (ω v).bits)
+          (xor (otherXor (ω v).freeCoord (ω v).bits) (σ v))) = σ := by
         funext v
-        cases otherXor (ω v).1 (ω v).2 <;> cases σ v <;> rfl
+        cases otherXor (ω v).freeCoord (ω v).bits <;> cases σ v <;> rfl
       rw [himg, heq]
       exact hSd
   card_le h := h.1
@@ -1275,19 +1311,22 @@ def liftDuplicatorStrategy {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
     have himg_lt : (d.image Prod.fst).card < W := Finset.card_image_le.trans_lt hlt
     obtain ⟨σ', hσ'_agree, hS'⟩ := S.extend hSd himg_lt v
     let τ' : V × Fin (k + 1) → Bool := fun p =>
-      if p ∈ d then τ p else xor (otherXor (ω p.1).1 (ω p.1).2) (σ' p.1)
+      if p ∈ d then τ p else xor (otherXor (ω p.1).freeCoord (ω p.1).bits) (σ' p.1)
     have hτ'_agree : ∀ x ∈ d, τ' x = τ x := fun x hx => by simp [τ', hx]
-    have hS'_τ' : S.Mem (fun u => xor (otherXor (ω u).1 (ω u).2) (τ' (u, (ω u).1)))
-        ((insert (v, r) d).image Prod.fst) := by
+    have hS'_τ' :
+        S.Mem (fun u => xor (otherXor (ω u).freeCoord (ω u).bits) (τ' (u, (ω u).freeCoord)))
+          ((insert (v, r) d).image Prod.fst) := by
       rw [Finset.image_insert]
-      have hfun_eq : (fun u => xor (otherXor (ω u).1 (ω u).2) (τ' (u, (ω u).1))) = σ' := by
+      have hfun_eq :
+          (fun u => xor (otherXor (ω u).freeCoord (ω u).bits) (τ' (u, (ω u).freeCoord))) = σ' := by
         funext u
-        by_cases hmem : (u, (ω u).1) ∈ d
-        · have hu_img : u ∈ d.image Prod.fst := Finset.mem_image.2 ⟨(u, (ω u).1), hmem, rfl⟩
+        by_cases hmem : (u, (ω u).freeCoord) ∈ d
+        · have hu_img : u ∈ d.image Prod.fst :=
+            Finset.mem_image.2 ⟨(u, (ω u).freeCoord), hmem, rfl⟩
           simp only [τ', hmem, ↓reduceIte]
           exact (hσ'_agree u hu_img).symm
         · simp only [τ', hmem, ↓reduceIte]
-          cases otherXor (ω u).1 (ω u).2 <;> cases σ' u <;> rfl
+          cases otherXor (ω u).freeCoord (ω u).bits <;> cases σ' u <;> rfl
       rw [hfun_eq]
       exact hS'
     exact ⟨τ', hτ'_agree, (Finset.card_insert_le _ _).trans hlt, hS'_τ'⟩
@@ -1296,13 +1335,13 @@ def liftDuplicatorStrategy {V : Type*} [DecidableEq V] {k W : ℕ} {φ : CNF V}
     obtain ⟨c, hc, rfl⟩ := mem_restrictBy_xorLiftCNF ω hc'
     refine S.not_falsifies hSd c hc fun l hl => ?_
     have hfl := hf (projectedLiteral ω l) (List.mem_map.2 ⟨l, hl, rfl⟩)
-    refine ⟨Finset.mem_image.2 ⟨(l.1, (ω l.1).1), hfl.1, rfl⟩, ?_⟩
+    refine ⟨Finset.mem_image.2 ⟨(l.1, (ω l.1).freeCoord), hfl.1, rfl⟩, ?_⟩
     intro heq
     apply hfl.2
     simp only [projectedLiteral]
     dsimp only at heq
     rw [← heq]
-    cases otherXor (ω l.1).1 (ω l.1).2 <;> cases τ (l.1, (ω l.1).1) <;> rfl
+    cases otherXor (ω l.1).freeCoord (ω l.1).bits <;> cases τ (l.1, (ω l.1).freeCoord) <;> rfl
 
 /-- Resolution width lower bound for every block-projecting restriction of `xorLiftCNF k φ`. -/
 theorem le_of_refutableInWidth_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V] {k W w : ℕ}
@@ -1328,7 +1367,14 @@ theorem le_of_refutableInWidth_restrictBy_xorLiftCNF {V : Type*} [DecidableEq V]
 
 private lemma card_blockSample (k : ℕ) :
     Fintype.card (BlockSample k) = (k + 1) * 2 ^ (k + 1) := by
-  simp [BlockSample]
+  have heq : Fintype.card (BlockSample k) = Fintype.card (Fin (k + 1) × (Fin (k + 1) → Bool)) :=
+    Fintype.card_congr
+      { toFun := fun s => (s.freeCoord, s.bits)
+        invFun := fun p => ⟨p.1, p.2⟩
+        left_inv := fun _ => rfl
+        right_inv := fun _ => rfl }
+  rw [heq]
+  simp
 
 /-- The set of blocks `v : V` touched by a term `t : Term (V × Fin (k + 1))`. -/
 private abbrev termBlocks {V : Type*} [DecidableEq V] {k : ℕ}
@@ -1343,6 +1389,46 @@ private lemma termSatBy_congr_blocks {V : Type*} [DecidableEq V] {k : ℕ}
   have hv : l.1.1 ∈ termBlocks t := List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, rfl⟩)
   simp [blockRestrict, h l.1.1 hv]
 
+private lemma card_goodBlockSample {k : ℕ} (coords : Finset (Fin (k + 1)))
+    (reqBit : Fin (k + 1) → Bool)
+    [d : DecidablePred (fun s : BlockSample k =>
+      s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r)] :
+    (@Finset.filter (BlockSample k)
+      (fun s => s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r) d Finset.univ).card =
+      (k + 1 - coords.card) * 2 ^ (k + 1 - coords.card) := by
+  classical
+  let GoodS (s : BlockSample k) : Prop :=
+    s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r
+  let R0 : Finset (Fin (k + 1)) := Finset.univ \ coords
+  have hbij : (@Finset.filter (BlockSample k) GoodS d Finset.univ).card =
+      (R0 ×ˢ (Finset.univ : Finset (R0 → Bool))).card := by
+    refine Finset.card_bij (fun s _ => (s.freeCoord, fun r : R0 => s.bits r.val)) ?_ ?_ ?_
+    · intro s hs
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodS] at hs
+      exact Finset.mem_product.2
+        ⟨Finset.mem_sdiff.2 ⟨Finset.mem_univ _, hs.1⟩, Finset.mem_univ _⟩
+    · intro s₁ hs₁ s₂ hs₂ h
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodS] at hs₁ hs₂
+      simp only [Prod.mk.injEq] at h
+      refine BlockSample.ext h.1 (funext fun r => ?_)
+      by_cases hrc : r ∈ coords
+      · rw [hs₁.2 r hrc, hs₂.2 r hrc]
+      · exact congrFun h.2 ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, hrc⟩⟩
+    · intro p hp
+      obtain ⟨hp1, -⟩ := Finset.mem_product.1 hp
+      refine ⟨⟨p.1, fun r => if h : r ∈ coords then reqBit r else
+        p.2 ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, h⟩⟩⟩, ?_, ?_⟩
+      · simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodS]
+        exact ⟨(Finset.mem_sdiff.1 hp1).2, fun r hr => by simp [hr]⟩
+      · refine Prod.ext rfl (funext fun r => ?_)
+        have hnc : r.val ∉ coords := (Finset.mem_sdiff.1 r.property).2
+        simp [hnc]
+  rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_coe]
+  have hR0 : R0.card = k + 1 - coords.card := by
+    simp [R0, Finset.card_sdiff, Finset.card_univ]
+  rw [hR0]
+
 /-- Single-block satisfaction probability: if `t` mentions only variables in block `v` with distinct
 coordinates and `t.length ≤ k`, then
 `blockProb (SBI.termSatisfiedBy (blockRestrict ·) t) ≥ (1 / (2 * (k + 1))) ^ t.length`. -/
@@ -1356,8 +1442,7 @@ private lemma blockProb_singleBlock_termSatBy_ge {V : Type*} [Fintype V] [Decida
   have hnd_coords : (t.map fun l => l.1.2).Nodup := by
     have hmap_eq : t.map Prod.fst = (t.map fun l => l.1.2).map (fun r => (v, r)) := by
       rw [List.map_map]
-      refine List.map_congr_left fun l hl => ?_
-      exact Prod.ext (hblk l hl) rfl
+      exact List.map_congr_left fun l hl => Prod.ext (hblk l hl) rfl
     rw [hmap_eq] at hnd
     exact List.Nodup.of_map _ hnd
   have hcoords_card : coords.card = t.length := by
@@ -1388,7 +1473,7 @@ private lemma blockProb_singleBlock_termSatBy_ge {V : Type*} [Fintype V] [Decida
       exact hij (Fin.mk.inj hfin)
     simp [reqBit, hfind, hll']
   let GoodS (s : BlockSample k) : Prop :=
-    s.1 ∉ coords ∧ ∀ r ∈ coords, s.2 r = reqBit r
+    s.freeCoord ∉ coords ∧ ∀ r ∈ coords, s.bits r = reqBit r
   have hiff_single : ∀ ω : V → BlockSample k,
       SBI.termSatisfiedBy (blockRestrict ω) t ↔ GoodS (ω v) := by
     intro ω
@@ -1406,52 +1491,19 @@ private lemma blockProb_singleBlock_termSatBy_ge {V : Type*} [Fintype V] [Decida
         obtain ⟨l, hl, rfl⟩ := hr
         have h1 := hsat l hl
         simp only [blockRestrict, hblk l hl] at h1
-        by_cases h2 : l.1.2 = (ω v).1
+        by_cases h2 : l.1.2 = (ω v).freeCoord
         · simp only [h2, ↓reduceIte, reduceCtorEq] at h1
         · simp only [h2, ↓reduceIte, Option.some.injEq] at h1
           rw [hreq_spec l hl]
           exact h1
     · rintro ⟨hr0, hbits⟩ l hl
       have hr_mem : l.1.2 ∈ coords := List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, rfl⟩)
-      have hne : l.1.2 ≠ (ω v).1 := fun h => hr0 (h ▸ hr_mem)
+      have hne : l.1.2 ≠ (ω v).freeCoord := fun h => hr0 (h ▸ hr_mem)
       simp only [blockRestrict, hblk l hl, hne, ↓reduceIte, Option.some.injEq]
       rw [hbits l.1.2 hr_mem, hreq_spec l hl]
   have : DecidablePred GoodS := Classical.decPred GoodS
-  have hcard_goodS : ((Finset.univ : Finset (BlockSample k)).filter GoodS).card =
-      (k + 1 - coords.card) * 2 ^ (k + 1 - coords.card) := by
-    let R0 : Finset (Fin (k + 1)) := Finset.univ \ coords
-    have hbij : ((Finset.univ : Finset (BlockSample k)).filter GoodS).card =
-        (R0 ×ˢ (Finset.univ : Finset (R0 → Bool))).card := by
-      refine Finset.card_bij (fun s _ => (s.1, fun r : R0 => s.2 r.val)) ?_ ?_ ?_
-      · intro s hs
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodS] at hs
-        exact Finset.mem_product.2
-          ⟨Finset.mem_sdiff.2 ⟨Finset.mem_univ _, hs.1⟩, Finset.mem_univ _⟩
-      · intro s₁ hs₁ s₂ hs₂ h
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodS] at hs₁ hs₂
-        simp only [Prod.mk.injEq] at h
-        refine Prod.ext h.1 ?_
-        funext r
-        by_cases hrc : r ∈ coords
-        · rw [hs₁.2 r hrc, hs₂.2 r hrc]
-        · exact congrFun h.2 ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, hrc⟩⟩
-      · intro p hp
-        obtain ⟨hp1, -⟩ := Finset.mem_product.1 hp
-        refine ⟨(p.1, fun r => if h : r ∈ coords then reqBit r else
-          p.2 ⟨r, Finset.mem_sdiff.2 ⟨Finset.mem_univ r, h⟩⟩), ?_, ?_⟩
-        · simp only [Finset.mem_filter, Finset.mem_univ, true_and, GoodS]
-          exact ⟨(Finset.mem_sdiff.1 hp1).2, fun r hr => by simp [hr]⟩
-        · refine Prod.ext rfl (funext fun r => ?_)
-          have hnc : r.val ∉ coords := (Finset.mem_sdiff.1 r.property).2
-          simp [hnc]
-    rw [hbij, Finset.card_product, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_coe]
-    have hR0 : R0.card = k + 1 - coords.card := by
-      simp [R0, Finset.card_sdiff, Finset.card_univ]
-    rw [hR0]
-  have : Nonempty (BlockSample k) := ⟨(⟨0, Nat.succ_pos k⟩, fun _ => false)⟩
   rw [blockProb, SBI.prodProb_eq_of_iff hiff_single, SBI.prodProb_single v GoodS,
-    hcard_goodS, hcoords_card, card_blockSample, Nat.cast_mul, Nat.cast_mul]
+    card_goodBlockSample coords reqBit, hcoords_card, card_blockSample, Nat.cast_mul, Nat.cast_mul]
   by_cases h0 : t.length = 0
   · simp only [h0, pow_zero, Nat.sub_zero]
     rw [div_self (by positivity)]
@@ -1690,16 +1742,16 @@ private lemma eval_substBlocks {V : Type*} [DecidableEq V] {k : ℕ}
       intro l hl
       exact (Term.eval_eq_true_iff x t).1 hev l (List.mem_filter.1 hl).1
 
-/-- Build a decision tree querying ONLY the single free variable `(v, (ω v).1)` in each block
-`v ∈ L`, recording all `k + 1` bit values of each block `v ∈ L` into `acc : V → Fin (k + 1) → Bool`.
--/
+/-- Build a decision tree querying ONLY the single free variable `(v, (ω v).freeCoord)` in each
+block `v ∈ L`, recording all `k + 1` bit values of each block `v ∈ L` into
+`acc : V → Fin (k + 1) → Bool`. -/
 private def queryBlocks {V : Type*} [DecidableEq V] {k : ℕ} (ω : V → BlockSample k) :
     List V → ((V → Fin (k + 1) → Bool) → DecisionTree (V × Fin (k + 1)) Bool) →
       (V → Fin (k + 1) → Bool) → DecisionTree (V × Fin (k + 1)) Bool
   | [], leafTree, acc => leafTree acc
   | v :: rest, leafTree, acc =>
-    let r₀ := (ω v).1
-    let row (b : Bool) : Fin (k + 1) → Bool := fun r => if r = r₀ then b else (ω v).2 r
+    let r₀ := (ω v).freeCoord
+    let row (b : Bool) : Fin (k + 1) → Bool := fun r => if r = r₀ then b else (ω v).bits r
     DecisionTree.node (v, r₀)
       (queryBlocks ω rest leafTree (Function.update acc v (row false)))
       (queryBlocks ω rest leafTree (Function.update acc v (row true)))
@@ -1714,9 +1766,9 @@ private lemma depth_queryBlocks_le {V : Type*} [DecidableEq V] {k : ℕ} (ω : V
   | v :: rest, leafTree, acc, hleaf => by
     simp only [queryBlocks, DecisionTree.depth, List.length_cons]
     have h0 := depth_queryBlocks_le ω h rest leafTree
-      (Function.update acc v fun r => if r = (ω v).1 then false else (ω v).2 r) hleaf
+      (Function.update acc v fun r => if r = (ω v).freeCoord then false else (ω v).bits r) hleaf
     have h1 := depth_queryBlocks_le ω h rest leafTree
-      (Function.update acc v fun r => if r = (ω v).1 then true else (ω v).2 r) hleaf
+      (Function.update acc v fun r => if r = (ω v).freeCoord then true else (ω v).bits r) hleaf
     omega
 
 private lemma eval_queryBlocks {V : Type*} [DecidableEq V] {k : ℕ} (ω : V → BlockSample k) :
@@ -1729,8 +1781,8 @@ private lemma eval_queryBlocks {V : Type*} [DecidableEq V] {k : ℕ} (ω : V →
   | [], leafTree, acc, x => ⟨acc, by simp, fun _ _ => rfl, rfl⟩
   | v :: rest, leafTree, acc, x => by
     simp only [queryBlocks, DecisionTree.eval]
-    let r₀ := (ω v).1
-    let row (b : Bool) : Fin (k + 1) → Bool := fun r => if r = r₀ then b else (ω v).2 r
+    let r₀ := (ω v).freeCoord
+    let row (b : Bool) : Fin (k + 1) → Bool := fun r => if r = r₀ then b else (ω v).bits r
     obtain ⟨α, hαL, hαout, hev⟩ :=
       eval_queryBlocks ω rest leafTree (Function.update acc v (row (x (v, r₀)))) x
     refine ⟨α, ?_, ?_, ?_⟩
@@ -1746,8 +1798,10 @@ private lemma eval_queryBlocks {V : Type*} [DecidableEq V] {k : ℕ} (ω : V →
       have hur : u ∉ rest := fun h => hu (List.mem_cons_of_mem v h)
       rw [hαout u hur, Function.update_of_ne huv]
     · cases hx : x (v, r₀)
-      · rw [hx] at hev; exact hev
-      · rw [hx] at hev; exact hev
+      · rw [hx] at hev
+        exact hev
+      · rw [hx] at hev
+        exact hev
 
 /-- Block-cover threshold at level `j` for XOR arity `k + 1` and failure exponent `b`. -/
 @[expose] def xorCover (k j b : ℕ) : ℕ :=
@@ -1806,6 +1860,27 @@ theorem xorHeight_le (k b : ℕ) : xorHeight k k b ≤ b * xorHeightConst k := b
   have h := (Nat.le_add_left _ _).trans (add_xorHeight_le k k le_rfl b)
   simpa [xorHeightConst, mul_assoc] using h
 
+private lemma hasShallowTree_of_blockCover {V : Type*} [DecidableEq V] {k c h : ℕ}
+    {F : DNF (V × Fin (k + 1))} {ω : V → BlockSample k} {B : Finset V} (hBcard : B.card ≤ c)
+    (hall : ∀ α : B → Fin (k + 1) → Bool,
+      SBI.HasShallowTree (substBlocks F B α) (blockRestrict ω) h) :
+    SBI.HasShallowTree F (blockRestrict ω) (c + h) := by
+  choose T hTd hTc using hall
+  let leafTree : (V → Fin (k + 1) → Bool) → DecisionTree (V × Fin (k + 1)) Bool :=
+    fun acc => T fun v => acc v.val
+  let Tbig := queryBlocks ω B.toList leafTree (fun _ _ => false)
+  refine ⟨Tbig, ?_, fun x => ?_⟩
+  · have hdepth := depth_queryBlocks_le ω h B.toList leafTree (fun _ _ => false)
+      fun acc => hTd (fun v => acc v.val)
+    rw [Finset.length_toList] at hdepth
+    exact hdepth.trans (Nat.add_le_add_right hBcard h)
+  · obtain ⟨α, hαL, -, hev⟩ := eval_queryBlocks ω B.toList leafTree (fun _ _ => false) x
+    rw [hev]
+    dsimp only [leafTree]
+    rw [hTc (fun v => α v.val) x]
+    exact eval_substBlocks F B (fun v => α v.val) fun v hv r =>
+      (hαL v (Finset.mem_toList.2 hv) r).symm
+
 /-- **Block-projecting covering-number switching lemma**: for every `k`, every `j ≤ k`, every
 `b : ℕ`, and every `j`-DNF `F` over `V × Fin (k + 1)`, the fraction of block-projecting
 restrictions `ω : V → BlockSample k` under which `F ↾ blockRestrict ω` fails to have a decision
@@ -1817,27 +1892,8 @@ theorem blockSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] (k : ℕ)
         (1 / 2 : ℝ) ^ b
   | 0, _, b, F, hj => by
     classical
-    have hgood : ∀ ω : V → BlockSample k, SBI.HasShallowTree F (blockRestrict ω) 0 := by
-      intro ω
-      by_cases hnil : [] ∈ F
-      · refine ⟨DecisionTree.leaf true, le_rfl, fun x => ?_⟩
-        symm
-        exact (DNF.eval_eq_true_iff _ F).2 ⟨[], hnil, rfl⟩
-      · refine ⟨DecisionTree.leaf false, le_rfl, fun x => ?_⟩
-        simp only [DecisionTree.eval_leaf]
-        symm
-        rw [Bool.eq_false_iff]
-        intro ht
-        obtain ⟨t, htF, _⟩ := (DNF.eval_eq_true_iff _ F).1 ht
-        have hw0 : t.toFinset.card = 0 := Nat.le_zero.1 ((DNF.termWidth_le_iff.1 hj) t htF)
-        have hte : t = [] := by
-          cases t with
-          | nil => rfl
-          | cons l rest =>
-            have hpos : 0 < (l :: rest).toFinset.card :=
-              Finset.card_pos.2 ⟨l, List.mem_toFinset.2 List.mem_cons_self⟩
-            omega
-        exact hnil (hte ▸ htF)
+    have hgood : ∀ ω : V → BlockSample k, SBI.HasShallowTree F (blockRestrict ω) 0 :=
+      fun ω => SBI.hasShallowTree_zero_of_termWidth_zero hj (blockRestrict ω)
     have hzero : blockProb
         (fun ω => ¬ SBI.HasShallowTree F (blockRestrict ω) (xorHeight k 0 b)) = 0 := by
       simp [blockProb, SBI.prodProb, xorHeight, hgood]
@@ -1847,66 +1903,34 @@ theorem blockSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] (k : ℕ)
     classical
     let F' := SBI.normalizeDNF F
     obtain ⟨hF'spec, hF'eval⟩ := SBI.normalizeDNF_spec hFw
-    have hiff : ∀ ω : V → BlockSample k,
-        (¬ SBI.HasShallowTree F (blockRestrict ω) (xorHeight k (j + 1) b)) ↔
-          (¬ SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b)) := by
-      intro ω
-      refine not_congr ⟨?_, ?_⟩
-      · rintro ⟨T, hd, hc⟩; exact ⟨T, hd, fun x => (hc x).trans (hF'eval _).symm⟩
-      · rintro ⟨T, hd, hc⟩; exact ⟨T, hd, fun x => (hc x).trans (hF'eval _)⟩
-    rw [blockProb, SBI.prodProb_eq_of_iff hiff]
+    rw [blockProb, SBI.prodProb_eq_of_iff fun ω =>
+      not_congr (SBI.hasShallowTree_iff_of_eval_eq (fun σ => (hF'eval σ).symm)
+        (blockRestrict ω) (xorHeight k (j + 1) b))]
     by_cases hnil : [] ∈ F'
     · have hgood : ∀ ω : V → BlockSample k,
-          SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b) := fun ω =>
-        ⟨DecisionTree.leaf true, Nat.zero_le _, fun x => by
-          symm; exact (DNF.eval_eq_true_iff _ F').2 ⟨[], hnil, rfl⟩⟩
-      simp only [SBI.prodProb, hgood, not_true_eq_false, Finset.filter_false, Finset.card_empty,
-        Nat.cast_zero, zero_div]
+          SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b) :=
+        fun ω => SBI.hasShallowTree_of_termSatisfiedBy hnil fun _ hl => (List.not_mem_nil hl).elim
+      have hzero : SBI.prodProb (fun ω : V → BlockSample k =>
+          ¬ SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b)) = 0 := by
+        simp [SBI.prodProb, hgood]
+      rw [hzero]
       positivity
     · rcases SBI.exists_disjoint_or_cover_by (fun l => l.1.1) (fun t ht => (hF'spec t ht).2) hnil
           (xorCover k (j + 1) b) with ⟨ts, hts_sub, hts_pw, hts_len⟩ | ⟨B, hBcard, hBcov⟩
-      · -- Case 1: Large block-disjoint packing of `(j + 1)`-terms (`j + 1 ≤ k`).
-        have hbad_sub : ∀ ω : V → BlockSample k,
+      · have hbad_sub : ∀ ω : V → BlockSample k,
             ¬ SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b) →
-              ∀ t ∈ ts, ¬ SBI.termSatisfiedBy (blockRestrict ω) t := by
-          intro ω hbad t ht hsat
-          apply hbad
-          refine ⟨DecisionTree.leaf true, Nat.zero_le _, fun x => ?_⟩
-          simp only [DecisionTree.eval_leaf]
-          symm
-          rw [DNF.eval_eq_true_iff]
-          exact ⟨t, hts_sub t ht, (Term.eval_eq_true_iff _ t).2 fun l hl =>
-            PartialAssignment.fill_of_eq_some (hsat l hl) x⟩
+              ∀ t ∈ ts, ¬ SBI.termSatisfiedBy (blockRestrict ω) t := fun ω hbad t ht hsat =>
+          hbad (SBI.hasShallowTree_of_termSatisfiedBy (hts_sub t ht) hsat)
         have h1 := SBI.prodProb_mono hbad_sub
         have h2 := blockProb_forall_not_termSatBy_le hj ts
           (fun t ht => hF'spec t (hts_sub t ht)) hts_pw
         have hm : b * (2 * (k + 1)) ^ (j + 1) ≤ ts.length := by
           simp only [xorCover] at hts_len
           exact Nat.le_of_mul_le_mul_left (by linarith) (Nat.succ_pos j)
-        have hq_le1 : (1 / (2 * (k + 1) : ℝ)) ^ (j + 1) ≤ 1 :=
-          pow_le_one₀ (by positivity)
-            (by rw [div_le_one (by positivity)]; exact_mod_cast (by omega : 1 ≤ 2 * (k + 1)))
-        have hexp1 : (1 - (1 / (2 * (k + 1) : ℝ)) ^ (j + 1)) ^ ts.length ≤
-            Real.exp (-(ts.length : ℝ) * (1 / (2 * (k + 1) : ℝ)) ^ (j + 1)) := by
-          have hbase := Real.add_one_le_exp (-((1 / (2 * (k + 1) : ℝ)) ^ (j + 1)))
-          calc (1 - (1 / (2 * (k + 1) : ℝ)) ^ (j + 1)) ^ ts.length
-              ≤ (Real.exp (-((1 / (2 * (k + 1) : ℝ)) ^ (j + 1)))) ^ ts.length :=
-                pow_le_pow_left₀ (by linarith) (by linarith) ts.length
-            _ = Real.exp (-(ts.length : ℝ) * (1 / (2 * (k + 1) : ℝ)) ^ (j + 1)) := by
-                rw [← Real.exp_natCast_mul]; ring_nf
-        have hexp2 : Real.exp (-(ts.length : ℝ) * (1 / (2 * (k + 1) : ℝ)) ^ (j + 1)) ≤
-            Real.exp (-(b : ℝ)) := by
-          apply Real.exp_le_exp.2
-          have hmR : (b : ℝ) * (2 * (k + 1 : ℝ)) ^ (j + 1) ≤ (ts.length : ℝ) := by
-            exact_mod_cast hm
-          have hpos : (0 : ℝ) < (2 * (k + 1 : ℝ)) ^ (j + 1) := by positivity
-          have hdiv : (b : ℝ) ≤ (ts.length : ℝ) * (1 / (2 * (k + 1) : ℝ)) ^ (j + 1) := by
-            rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ hpos]
-            exact hmR
-          linarith
-        exact h1.trans (h2.trans (hexp1.trans (hexp2.trans (SBI.exp_neg_nat_le_half_pow b))))
-      · -- Case 2: Small block-cover `B` with `B.card ≤ xorCover k (j + 1) b`.
-        let b' := b + (k + 1) * xorCover k (j + 1) b
+        have hD : (1 : ℝ) ≤ (2 * (k + 1) : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * (k + 1))
+        have hmR : (b : ℝ) * (2 * (k + 1) : ℝ) ^ (j + 1) ≤ (ts.length : ℝ) := by exact_mod_cast hm
+        exact h1.trans (h2.trans (SBI.one_sub_inv_pow_le_half_pow hD hmR))
+      · let b' := b + (k + 1) * xorCover k (j + 1) b
         have hbad_sub : ∀ ω : V → BlockSample k,
             ¬ SBI.HasShallowTree F' (blockRestrict ω) (xorHeight k (j + 1) b) →
               ∃ α : B → Fin (k + 1) → Bool,
@@ -1914,24 +1938,7 @@ theorem blockSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] (k : ℕ)
           intro ω hbad
           by_contra hall
           push Not at hall
-          apply hbad
-          choose T hTd hTc using hall
-          let leafTree : (V → Fin (k + 1) → Bool) → DecisionTree (V × Fin (k + 1)) Bool :=
-            fun acc => T fun v => acc v.val
-          let Tbig := queryBlocks ω B.toList leafTree (fun _ _ => false)
-          refine ⟨Tbig, ?_, fun x => ?_⟩
-          · calc Tbig.depth ≤ B.toList.length + xorHeight k j b' :=
-                  depth_queryBlocks_le ω _ B.toList leafTree _ fun acc => hTd (fun v => acc v.val)
-              _ = B.card + xorHeight k j b' := by rw [Finset.length_toList]
-              _ ≤ xorCover k (j + 1) b + xorHeight k j b' := Nat.add_le_add_right hBcard _
-              _ = xorHeight k (j + 1) b := rfl
-          · obtain ⟨α, hαL, -, hev⟩ :=
-              eval_queryBlocks ω B.toList leafTree (fun _ _ => false) x
-            rw [hev]
-            dsimp only [leafTree]
-            rw [hTc (fun v => α v.val) x]
-            exact eval_substBlocks F' B (fun v => α v.val) fun v hv r =>
-              (hαL v (Finset.mem_toList.2 hv) r).symm
+          exact hbad (hasShallowTree_of_blockCover hBcard hall)
         have h1 := SBI.prodProb_mono hbad_sub
         have h2 := SBI.prodProb_exists_le
           (fun (α : B → Fin (k + 1) → Bool) ω =>
@@ -1939,25 +1946,14 @@ theorem blockSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] (k : ℕ)
         have h3 : ∑ α : B → Fin (k + 1) → Bool,
             blockProb (fun ω =>
               ¬ SBI.HasShallowTree (substBlocks F' B α) (blockRestrict ω) (xorHeight k j b')) ≤
-            ∑ _α : B → Fin (k + 1) → Bool, (1 / 2 : ℝ) ^ b' := by
-          refine Finset.sum_le_sum fun α _ => ?_
-          exact blockSwitching_prob_le k j (by omega) b' (substBlocks F' B α)
-            (substBlocks_termWidth_le (fun t ht => (hF'spec t ht).2) hBcov α)
+            ∑ _α : B → Fin (k + 1) → Bool, (1 / 2 : ℝ) ^ b' :=
+          Finset.sum_le_sum fun α _ =>
+            blockSwitching_prob_le k j (by omega) b' (substBlocks F' B α)
+              (substBlocks_termWidth_le (fun t ht => (hF'spec t ht).2) hBcov α)
         have h4 : ∑ _α : B → Fin (k + 1) → Bool, (1 / 2 : ℝ) ^ b' ≤ (1 / 2 : ℝ) ^ b := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fun,
             Fintype.card_bool, Fintype.card_fin, Fintype.card_coe, nsmul_eq_mul, ← pow_mul]
-          have hpow : ((2 ^ ((k + 1) * B.card) : ℕ) : ℝ) ≤
-              (2 : ℝ) ^ ((k + 1) * xorCover k (j + 1) b) := by
-            rw [Nat.cast_pow, Nat.cast_ofNat]
-            exact pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_left (k + 1) hBcard)
-          calc ((2 ^ ((k + 1) * B.card) : ℕ) : ℝ) * (1 / 2 : ℝ) ^ b'
-              ≤ (2 : ℝ) ^ ((k + 1) * xorCover k (j + 1) b) *
-                  (1 / 2 : ℝ) ^ (b + (k + 1) * xorCover k (j + 1) b) :=
-                mul_le_mul_of_nonneg_right hpow (by positivity)
-            _ = (1 / 2 : ℝ) ^ b := by
-                rw [pow_add, one_div, inv_pow, inv_pow, ← mul_assoc,
-                  mul_comm ((2 : ℝ) ^ _), mul_assoc,
-                  mul_inv_cancel₀ (by positivity), mul_one]
+          exact SBI.two_pow_mul_half_pow_add_le (Nat.mul_le_mul_left (k + 1) hBcard)
         exact h1.trans (h2.trans (h3.trans h4))
 
 /-! ### Section 5: Exponential `Res(k)` lower bound & strict infinite `Res(k) ⊊ Res(k + 1)` -/

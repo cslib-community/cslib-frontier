@@ -53,22 +53,23 @@ theorem witness_sbiSwitching :
   SBI.sbiSwitching_prob_le (M := 1) (le_refl 1) 1 1
     [[((0 : Fin 2), true)], [((1 : Fin 2), false)]] (by decide)
 
-/-- Concrete `WClause` / `toCNF` witness and `restrictProb_clause_damaged_le` bound. -/
+/-- Concrete `WClause` / `toCNF` witness and non-vacuous `restrictProb_clause_damaged_le` bound
+(`1 * 2 ^ 2 / 8 ^ 1 = 1 / 2 < 1`). -/
 theorem witness_wclause_damage :
-    let c : SBI.WClause 2 2 := (⟨id, Function.injective_id⟩, fun _ => true)
+    let c : SBI.WClause 2 2 := ⟨Function.Embedding.refl (Fin 2), fun _ => true⟩
     let Φ : Fin 1 → SBI.WClause 2 2 := fun _ => c
     SBI.toCNF Φ = [[((0 : Fin 2), true), ((1 : Fin 2), true)]] ∧
-      SBI.restrictProb 2 (fun ω : Fin 2 → Fin (2 * 2) =>
+      SBI.restrictProb 8 (fun ω : Fin 2 → Fin (2 * 8) =>
         ∃ i : Fin 1, 1 ≤ ((CNF.clauseVars (Φ i).toClause).filter
-          fun v => SBI.decodeCoord 2 (ω v) ≠ none).card) ≤
-        ((1 : ℕ) : ℝ) * (2 : ℝ) ^ 2 / (2 : ℝ) ^ 1 :=
-  ⟨by decide, SBI.restrictProb_clause_damaged_le (M := 2) (q := 1) (by omega) _⟩
+          fun v => SBI.decodeCoord 8 (ω v) ≠ none).card) ≤
+        ((1 : ℕ) : ℝ) * (2 : ℝ) ^ 2 / (8 : ℝ) ^ 1 :=
+  ⟨by decide, SBI.restrictProb_clause_damaged_le (M := 8) (q := 1) (by omega) _⟩
 
 /-- Concrete instantiation of `exists_unsat_expanding_wcnf` at `w = 8, n = 8`. -/
 theorem witness_exists_unsat_expanding_wcnf :
     ∃ Φ : Fin (2 ^ 8 * 8) → SBI.WClause 8 8, ¬ (SBI.toCNF Φ).Satisfiable := by
   obtain ⟨Φ, hunsat, -⟩ := SBI.exists_unsat_expanding_wcnf (n := 8) (w := 8)
-    (le_refl 8) (le_refl 8) (by omega)
+    (le_refl 8) (le_refl 8)
   exact ⟨Φ, hunsat⟩
 
 /-- Concrete instantiation of the exponential and superpolynomial general `Res(k)` lower bounds. -/

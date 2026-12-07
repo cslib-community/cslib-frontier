@@ -16,7 +16,6 @@ public import Mathlib.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Computability.Communication.FactorizationNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.QuadFormSignRank
-import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import Mathlib.Analysis.InnerProductSpace.Dual
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Matrix.PosDef
@@ -155,6 +154,74 @@ open scoped BigOperators RealInnerProductSpace Matrix.Norms.L2Operator Kronecker
 
 /-! ### Section 1: Kronecker Submultiplicativity for `HasFactorNorm`, `gamma2Norm`, and `‖·‖` -/
 
+/-- Real-analysis limit helper: if `x ≤ y + ε * a + ε ^ 2 * b` for all `ε > 0` with `a, b ≥ 0`,
+then `x ≤ y`. -/
+private theorem le_of_forall_pos_le_add_quad {x y a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (h : ∀ ε : ℝ, 0 < ε → x ≤ y + ε * a + ε ^ 2 * b) : x ≤ y := by
+  refine le_of_forall_pos_le_add fun δ hδ => ?_
+  have hK : 0 < a + b + 1 := by linarith
+  let ε := min 1 (δ / (a + b + 1))
+  have hε0 : 0 < ε := lt_min zero_lt_one (div_pos hδ hK)
+  have hε1 : ε ≤ 1 := min_le_left _ _
+  have hεK : ε * (a + b + 1) ≤ δ := (le_div_iff₀ hK).mp (min_le_right _ _)
+  have h1 := h ε hε0
+  have hsq : ε ^ 2 * b ≤ ε * b := mul_le_mul_of_nonneg_right (by nlinarith) hb
+  nlinarith
+
+/-- Real-analysis product-limit helper: if `c ≤ t₁ * t₂` for all `t₁ > a` and `t₂ > b` with
+`a, b ≥ 0`, then `c ≤ a * b`. -/
+private theorem le_mul_of_forall_lt_mul {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (h : ∀ t₁ t₂ : ℝ, a < t₁ → b < t₂ → c ≤ t₁ * t₂) : c ≤ a * b := by
+  refine le_of_forall_pos_le_add_quad (add_nonneg ha hb) zero_le_one fun ε hε => ?_
+  have h1 := h (a + ε) (b + ε) (by linarith) (by linarith)
+  linarith
+
+/-- Real-analysis lower product-limit helper: if `t₁ * t₂ ≤ c` for all `0 < t₁ < a` and
+`0 < t₂ < b` with `a, b, c ≥ 0`, then `a * b ≤ c`. -/
+private theorem mul_le_of_forall_lt_mul {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
+    (h : ∀ t₁ t₂ : ℝ, 0 < t₁ → t₁ < a → 0 < t₂ → t₂ < b → t₁ * t₂ ≤ c) : a * b ≤ c := by
+  rcases ha.eq_or_lt with rfl | ha_pos
+  · simpa using hc
+  rcases hb.eq_or_lt with rfl | hb_pos
+  · simpa using hc
+  refine le_of_forall_pos_le_add fun ε hε => ?_
+  set M := a + b + 1
+  have hM : 0 < M := by linarith
+  set δ := min (min (a / 2) (b / 2)) (ε / M)
+  have hδ : 0 < δ := lt_min (lt_min (by linarith) (by linarith)) (div_pos hε hM)
+  have hδa : δ ≤ a / 2 := (min_le_left _ _).trans (min_le_left _ _)
+  have hδb : δ ≤ b / 2 := (min_le_left _ _).trans (min_le_right _ _)
+  have hδM : δ * M ≤ ε := (le_div_iff₀ hM).mp (min_le_right _ _)
+  have h1 := h (a - δ) (b - δ) (by linarith) (by linarith) (by linarith) (by linarith)
+  nlinarith [sq_nonneg δ]
+
+/-- Norm of the flattened Kronecker product of two Euclidean vectors. -/
+private theorem norm_vecTensor_le {d₁ d₂ : ℕ}
+    (u : EuclideanSpace ℝ (Fin d₁)) (v : EuclideanSpace ℝ (Fin d₂))
+    {R₁ R₂ : ℝ} (hR₁ : 0 ≤ R₁) (hR₂ : 0 ≤ R₂) (hu : ‖u‖ ≤ R₁) (hv : ‖v‖ ≤ R₂) :
+    ‖(WithLp.toLp 2 fun k : Fin (d₁ * d₂) =>
+        u.ofLp (finProdFinEquiv.symm k).1 * v.ofLp (finProdFinEquiv.symm k).2 :
+      EuclideanSpace ℝ (Fin (d₁ * d₂)))‖ ≤ R₁ * R₂ := by
+  have hsq : ‖(WithLp.toLp 2 fun k : Fin (d₁ * d₂) =>
+      u.ofLp (finProdFinEquiv.symm k).1 * v.ofLp (finProdFinEquiv.symm k).2 :
+      EuclideanSpace ℝ (Fin (d₁ * d₂)))‖ ^ 2 ≤ (R₁ * R₂) ^ 2 := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    have hrew : ∑ k : Fin (d₁ * d₂),
+        (u.ofLp (finProdFinEquiv.symm k).1 * v.ofLp (finProdFinEquiv.symm k).2) ^ 2 =
+        (∑ i : Fin d₁, u.ofLp i ^ 2) * (∑ j : Fin d₂, v.ofLp j ^ 2) := by
+      rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type, sum_mul]
+      refine sum_congr rfl fun i _ => ?_
+      rw [mul_sum]
+      exact sum_congr rfl fun j _ => by simp only [Equiv.symm_apply_apply]; ring
+    change ∑ k : Fin (d₁ * d₂),
+        (u.ofLp (finProdFinEquiv.symm k).1 * v.ofLp (finProdFinEquiv.symm k).2) ^ 2 ≤ (R₁ * R₂) ^ 2
+    rw [hrew, ← EuclideanSpace.real_norm_sq_eq, ← EuclideanSpace.real_norm_sq_eq, mul_pow]
+    exact mul_le_mul (pow_le_pow_left₀ (norm_nonneg _) hu 2)
+      (pow_le_pow_left₀ (norm_nonneg _) hv 2) (sq_nonneg _) (sq_nonneg _)
+  nlinarith [norm_nonneg (WithLp.toLp 2 fun k : Fin (d₁ * d₂) =>
+      u.ofLp (finProdFinEquiv.symm k).1 * v.ofLp (finProdFinEquiv.symm k).2 :
+      EuclideanSpace ℝ (Fin (d₁ * d₂))), mul_nonneg hR₁ hR₂]
+
 /-- `HasFactorNorm` is submultiplicative under the Kronecker product `A ⊗ₖ B`. -/
 theorem HasFactorNorm.kronecker {X₁ Y₁ X₂ Y₂ : Type*} {B₁ B₂ : ℝ}
     {A : Matrix X₁ Y₁ ℝ} {B : Matrix X₂ Y₂ ℝ}
@@ -162,83 +229,52 @@ theorem HasFactorNorm.kronecker {X₁ Y₁ X₂ Y₂ : Type*} {B₁ B₂ : ℝ}
     HasFactorNorm (B₁ * B₂) (A ⊗ₖ B) := by
   rcases hA with ⟨hB₁, d₁, u₁, v₁, hu₁, hv₁, hA_eq⟩
   rcases hB with ⟨hB₂, d₂, u₂, v₂, hu₂, hv₂, hB_eq⟩
-  let e : Fin d₁ × Fin d₂ ≃ Fin (d₁ * d₂) := finProdFinEquiv
   let u : X₁ × X₂ → EuclideanSpace ℝ (Fin (d₁ * d₂)) := fun x =>
-    WithLp.toLp 2 fun k => (u₁ x.1).ofLp (e.symm k).1 * (u₂ x.2).ofLp (e.symm k).2
+    WithLp.toLp 2 fun k =>
+      (u₁ x.1).ofLp (finProdFinEquiv.symm k).1 * (u₂ x.2).ofLp (finProdFinEquiv.symm k).2
   let v : Y₁ × Y₂ → EuclideanSpace ℝ (Fin (d₁ * d₂)) := fun y =>
-    WithLp.toLp 2 fun k => (v₁ y.1).ofLp (e.symm k).1 * (v₂ y.2).ofLp (e.symm k).2
-  refine ⟨mul_nonneg hB₁ hB₂, d₁ * d₂, u, v, ?_, ?_, ?_⟩
-  · intro x
-    have hsq : ‖u x‖ ^ 2 ≤ 1 ^ 2 := by
-      rw [EuclideanSpace.real_norm_sq_eq]
-      have hrew : ∑ k : Fin (d₁ * d₂), (u x).ofLp k ^ 2 =
-          (∑ i : Fin d₁, (u₁ x.1).ofLp i ^ 2) * (∑ j : Fin d₂, (u₂ x.2).ofLp j ^ 2) := by
-        rw [← Equiv.sum_comp e, Fintype.sum_prod_type, sum_mul]
-        refine sum_congr rfl fun i _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun j _ => ?_
-        simp only [u, Equiv.symm_apply_apply]
-        ring
-      rw [hrew, ← EuclideanSpace.real_norm_sq_eq, ← EuclideanSpace.real_norm_sq_eq, one_pow]
-      have h1 : ‖u₁ x.1‖ ^ 2 ≤ 1 := by
-        simpa using pow_le_pow_left₀ (norm_nonneg _) (hu₁ x.1) 2
-      have h2 : ‖u₂ x.2‖ ^ 2 ≤ 1 := by
-        simpa using pow_le_pow_left₀ (norm_nonneg _) (hu₂ x.2) 2
-      nlinarith [sq_nonneg ‖u₁ x.1‖, sq_nonneg ‖u₂ x.2‖]
-    nlinarith [norm_nonneg (u x)]
-  · intro y
-    have hsq : ‖v y‖ ^ 2 ≤ (B₁ * B₂) ^ 2 := by
-      rw [EuclideanSpace.real_norm_sq_eq]
-      have hrew : ∑ k : Fin (d₁ * d₂), (v y).ofLp k ^ 2 =
-          (∑ i : Fin d₁, (v₁ y.1).ofLp i ^ 2) * (∑ j : Fin d₂, (v₂ y.2).ofLp j ^ 2) := by
-        rw [← Equiv.sum_comp e, Fintype.sum_prod_type, sum_mul]
-        refine sum_congr rfl fun i _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun j _ => ?_
-        simp only [v, Equiv.symm_apply_apply]
-        ring
-      rw [hrew, ← EuclideanSpace.real_norm_sq_eq, ← EuclideanSpace.real_norm_sq_eq, mul_pow]
-      exact mul_le_mul (pow_le_pow_left₀ (norm_nonneg _) (hv₁ y.1) 2)
-        (pow_le_pow_left₀ (norm_nonneg _) (hv₂ y.2) 2) (sq_nonneg _) (sq_nonneg _)
-    nlinarith [norm_nonneg (v y), mul_nonneg hB₁ hB₂]
-  · intro x y
-    rw [Matrix.kroneckerMap_apply, hA_eq x.1 y.1, hB_eq x.2 y.2,
-      EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
-      EuclideanSpace.inner_eq_star_dotProduct, dotProduct, dotProduct, dotProduct,
-      ← Equiv.sum_comp e, Fintype.sum_prod_type, sum_mul]
-    refine sum_congr rfl fun i _ => ?_
-    rw [mul_sum]
-    refine sum_congr rfl fun j _ => ?_
-    simp only [u, v, Equiv.symm_apply_apply, star_trivial]
-    ring
+    WithLp.toLp 2 fun k =>
+      (v₁ y.1).ofLp (finProdFinEquiv.symm k).1 * (v₂ y.2).ofLp (finProdFinEquiv.symm k).2
+  refine ⟨mul_nonneg hB₁ hB₂, d₁ * d₂, u, v,
+    fun x => by
+      simpa [u] using norm_vecTensor_le (u₁ x.1) (u₂ x.2) zero_le_one zero_le_one
+        (hu₁ x.1) (hu₂ x.2),
+    fun y => norm_vecTensor_le (v₁ y.1) (v₂ y.2) hB₁ hB₂ (hv₁ y.1) (hv₂ y.2),
+    fun x y => ?_⟩
+  rw [Matrix.kroneckerMap_apply, hA_eq x.1 y.1, hB_eq x.2 y.2,
+    EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
+    EuclideanSpace.inner_eq_star_dotProduct, dotProduct, dotProduct, dotProduct,
+    ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type, sum_mul]
+  refine sum_congr rfl fun i _ => ?_
+  rw [mul_sum]
+  refine sum_congr rfl fun j _ => ?_
+  simp only [u, v, Equiv.symm_apply_apply, star_trivial]
+  ring
 
 /-- Submultiplicativity of `gamma2Norm` under the Kronecker product:
 `gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B`. -/
 theorem gamma2Norm_kronecker_le {X₁ Y₁ X₂ Y₂ : Type*} {A : Matrix X₁ Y₁ ℝ} {B : Matrix X₂ Y₂ ℝ}
     (hA : ∃ B₁ : ℝ, HasFactorNorm B₁ A) (hB : ∃ B₂ : ℝ, HasFactorNorm B₂ B) :
     gamma2Norm (A ⊗ₖ B) ≤ gamma2Norm A * gamma2Norm B := by
-  refine le_of_forall_pos_le_add fun ε hε => ?_
-  set M := gamma2Norm A + gamma2Norm B + 1
-  have hM_pos : 0 < M := by linarith [gamma2Norm_nonneg A, gamma2Norm_nonneg B]
-  set δ := min 1 (ε / M)
-  have hδ_pos : 0 < δ := lt_min zero_lt_one (div_pos hε hM_pos)
-  have hδ_le1 : δ ≤ 1 := min_le_left _ _
-  have hδ_le : δ ≤ ε / M := min_le_right _ _
-  have hneA : ({B₁ : ℝ | HasFactorNorm B₁ A}).Nonempty := hA
-  have hneB : ({B₂ : ℝ | HasFactorNorm B₂ B}).Nonempty := hB
-  rcases exists_lt_of_csInf_lt hneA (by linarith : gamma2Norm A < gamma2Norm A + δ) with
+  refine le_mul_of_forall_lt_mul (gamma2Norm_nonneg A) (gamma2Norm_nonneg B) fun t₁ t₂ ht₁ ht₂ => ?_
+  rcases exists_lt_of_csInf_lt (show {B₁ : ℝ | HasFactorNorm B₁ A}.Nonempty from hA) ht₁ with
     ⟨B₁, hB₁, hB₁_lt⟩
-  rcases exists_lt_of_csInf_lt hneB (by linarith : gamma2Norm B < gamma2Norm B + δ) with
+  rcases exists_lt_of_csInf_lt (show {B₂ : ℝ | HasFactorNorm B₂ B}.Nonempty from hB) ht₂ with
     ⟨B₂, hB₂, hB₂_lt⟩
-  have hδM : δ * M ≤ ε := (le_div_iff₀ hM_pos).mp hδ_le
-  have hmul : B₁ * B₂ ≤ (gamma2Norm A + δ) * (gamma2Norm B + δ) :=
-    mul_le_mul hB₁_lt.le hB₂_lt.le hB₂.nonneg (by linarith [gamma2Norm_nonneg A])
-  calc gamma2Norm (A ⊗ₖ B)
-      ≤ B₁ * B₂ := gamma2Norm_le (hB₁.kronecker hB₂)
-    _ ≤ (gamma2Norm A + δ) * (gamma2Norm B + δ) := hmul
-    _ = gamma2Norm A * gamma2Norm B + δ * (gamma2Norm A + gamma2Norm B + δ) := by ring
-    _ ≤ gamma2Norm A * gamma2Norm B + δ * M := by nlinarith
-    _ ≤ gamma2Norm A * gamma2Norm B + ε := by linarith
+  exact (gamma2Norm_le (hB₁.kronecker hB₂)).trans
+    (mul_le_mul hB₁_lt.le hB₂_lt.le hB₂.nonneg (le_trans (gamma2Norm_nonneg A) ht₁.le))
+
+/-- Squared Euclidean-norm bound for matrix-vector multiplication `A *ᵥ v`. -/
+private theorem sum_mulVec_sq_le_l2_opNorm_sq {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq Y]
+    (A : Matrix X Y ℝ) (v : Y → ℝ) :
+    ∑ x : X, (A *ᵥ v) x ^ 2 ≤ ‖A‖ ^ 2 * ∑ y : Y, v y ^ 2 := by
+  let w : EuclideanSpace ℝ Y := WithLp.toLp 2 v
+  have hop := ContinuousLinearMap.le_opNorm
+    ((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap A) w
+  rw [← Matrix.l2_opNorm_def] at hop
+  have hsq := pow_le_pow_left₀ (norm_nonneg _) hop 2
+  rw [mul_pow, EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq] at hsq
+  exact hsq
 
 /-- Submultiplicativity of the `L2Operator` norm under the Kronecker product:
 `‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖`. -/
@@ -249,43 +285,24 @@ theorem l2_opNorm_kronecker_le {X₁ Y₁ X₂ Y₂ : Type*}
   rw [Matrix.l2_opNorm_def]
   refine ContinuousLinearMap.opNorm_le_bound _ (mul_nonneg (norm_nonneg A) (norm_nonneg B))
     fun v => ?_
-  let w : Y₁ → X₂ → ℝ := fun y₁ x₂ => ∑ y₂ : Y₂, B x₂ y₂ * v.ofLp (y₁, y₂)
+  let w : Y₁ → X₂ → ℝ := fun y₁ x₂ => (B *ᵥ fun y₂ => v.ofLp (y₁, y₂)) x₂
   have hstepB : ∑ y₁ : Y₁, ∑ x₂ : X₂, w y₁ x₂ ^ 2 ≤ ‖B‖ ^ 2 * ‖v‖ ^ 2 := by
     rw [EuclideanSpace.real_norm_sq_eq, Fintype.sum_prod_type, mul_sum]
-    refine sum_le_sum fun y₁ _ => ?_
-    let vy : EuclideanSpace ℝ Y₂ := WithLp.toLp 2 fun y₂ => v.ofLp (y₁, y₂)
-    have hop := ContinuousLinearMap.le_opNorm
-      ((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap B) vy
-    rw [← Matrix.l2_opNorm_def] at hop
-    have hsq := pow_le_pow_left₀ (norm_nonneg _) hop 2
-    rw [mul_pow, EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq] at hsq
-    have hcoord : ∀ x₂ : X₂,
-        (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap B) vy).ofLp x₂ =
-          w y₁ x₂ := fun x₂ => by
-      change (B *ᵥ vy.ofLp) x₂ = ∑ y₂ : Y₂, B x₂ y₂ * v.ofLp (y₁, y₂)
-      rfl
-    simpa only [hcoord, vy] using hsq
+    exact sum_le_sum fun y₁ _ => sum_mulVec_sq_le_l2_opNorm_sq B fun y₂ => v.ofLp (y₁, y₂)
   have hstepA :
       ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v‖ ^ 2 ≤
         ‖A‖ ^ 2 * ∑ x₂ : X₂, ∑ y₁ : Y₁, w y₁ x₂ ^ 2 := by
     rw [EuclideanSpace.real_norm_sq_eq, Fintype.sum_prod_type, sum_comm, mul_sum]
     refine sum_le_sum fun x₂ _ => ?_
-    let wx : EuclideanSpace ℝ Y₁ := WithLp.toLp 2 fun y₁ => w y₁ x₂
-    have hop := ContinuousLinearMap.le_opNorm
-      ((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap A) wx
-    rw [← Matrix.l2_opNorm_def] at hop
-    have hsq := pow_le_pow_left₀ (norm_nonneg _) hop 2
-    rw [mul_pow, EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq] at hsq
-    have hcoord : ∀ x₁ : X₁,
+    have hcoord (x₁ : X₁) :
         (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans
           LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v).ofLp (x₁, x₂) =
-        (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap A) wx).ofLp x₁ :=
-      fun x₁ => by
-        change ((A ⊗ₖ B) *ᵥ v.ofLp) (x₁, x₂) = (A *ᵥ wx.ofLp) x₁
-        simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.kroneckerMap_apply,
-          wx, w, mul_sum]
-        refine sum_congr rfl fun y₁ _ => sum_congr rfl fun y₂ _ => by ring
-    simpa only [hcoord, wx] using hsq
+        (A *ᵥ fun y₁ => w y₁ x₂) x₁ := by
+      change ((A ⊗ₖ B) *ᵥ v.ofLp) (x₁, x₂) = (A *ᵥ fun y₁ => w y₁ x₂) x₁
+      simp only [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, Matrix.kroneckerMap_apply,
+        w, mul_sum]
+      exact sum_congr rfl fun y₁ _ => sum_congr rfl fun y₂ _ => by ring
+    simpa only [hcoord] using sum_mulVec_sq_le_l2_opNorm_sq A fun y₁ => w y₁ x₂
   have hcomb :
       ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap (A ⊗ₖ B)) v‖ ^ 2 ≤
         (‖A‖ * ‖B‖ * ‖v‖) ^ 2 := by
@@ -439,55 +456,40 @@ theorem gamma2Norm_submatrix_equiv {X Y X' Y' : Type*} [Finite X] [Finite Y] [Fi
     simpa only [hback] using gamma2Norm_submatrix_le
       (exists_hasFactorNorm (A.submatrix eX eY)) eX.symm eY.symm
 
+/-- Frobenius inner product factors over the Kronecker product:
+`⟨A₁ ⊗ₖ A₂, B₁ ⊗ₖ B₂⟩ = ⟨A₁, B₁⟩ * ⟨A₂, B₂⟩`. -/
+private theorem sum_kronecker_mul {X₁ Y₁ X₂ Y₂ : Type*}
+    [Fintype X₁] [Fintype Y₁] [Fintype X₂] [Fintype Y₂]
+    (A₁ : Matrix X₁ Y₁ ℝ) (A₂ : Matrix X₂ Y₂ ℝ)
+    (B₁ : Matrix X₁ Y₁ ℝ) (B₂ : Matrix X₂ Y₂ ℝ) :
+    ∑ x : X₁ × X₂, ∑ y : Y₁ × Y₂, (A₁ ⊗ₖ A₂) x y * (B₁ ⊗ₖ B₂) x y =
+      (∑ x₁ : X₁, ∑ y₁ : Y₁, A₁ x₁ y₁ * B₁ x₁ y₁) *
+        (∑ x₂ : X₂, ∑ y₂ : Y₂, A₂ x₂ y₂ * B₂ x₂ y₂) := by
+  rw [Fintype.sum_prod_type, sum_mul]
+  refine sum_congr rfl fun x₁ _ => ?_
+  rw [mul_sum]
+  refine sum_congr rfl fun x₂ _ => ?_
+  rw [Fintype.sum_prod_type, sum_mul]
+  refine sum_congr rfl fun y₁ _ => ?_
+  rw [mul_sum]
+  exact sum_congr rfl fun y₂ _ => by
+    simp only [Matrix.kroneckerMap_apply]
+    ring
+
 /-- `gamma2Dual` is supermultiplicative under the Kronecker product:
 `gamma2Dual W₁ * gamma2Dual W₂ ≤ gamma2Dual (W₁ ⊗ₖ W₂)`. -/
 private theorem gamma2Dual_mul_le_gamma2Dual_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     [Fintype X₁] [Fintype Y₁] [Fintype X₂] [Fintype Y₂]
     (W₁ : Matrix X₁ Y₁ ℝ) (W₂ : Matrix X₂ Y₂ ℝ) :
     gamma2Dual W₁ * gamma2Dual W₂ ≤ gamma2Dual (W₁ ⊗ₖ W₂) := by
-  rcases (gamma2Dual_nonneg W₁).eq_or_lt with h1 | h1_pos
-  · rw [← h1, zero_mul]; exact gamma2Dual_nonneg _
-  rcases (gamma2Dual_nonneg W₂).eq_or_lt with h2 | h2_pos
-  · rw [← h2, mul_zero]; exact gamma2Dual_nonneg _
-  refine le_of_forall_pos_le_add fun ε hε => ?_
-  set M := gamma2Dual W₁ + gamma2Dual W₂ + 1
-  have hM_pos : 0 < M := by linarith
-  set δ := min (min (gamma2Dual W₁ / 2) (gamma2Dual W₂ / 2)) (ε / M)
-  have hδ_pos : 0 < δ := lt_min (lt_min (by linarith) (by linarith)) (div_pos hε hM_pos)
-  obtain ⟨r₁, ⟨F₁, hF₁, rfl⟩, hr₁⟩ := exists_lt_of_lt_csSup
-    (gamma2Dual_set_nonempty W₁) (by linarith : gamma2Dual W₁ - δ < gamma2Dual W₁)
-  obtain ⟨r₂, ⟨F₂, hF₂, rfl⟩, hr₂⟩ := exists_lt_of_lt_csSup
-    (gamma2Dual_set_nonempty W₂) (by linarith : gamma2Dual W₂ - δ < gamma2Dual W₂)
+  refine mul_le_of_forall_lt_mul (gamma2Dual_nonneg W₁) (gamma2Dual_nonneg W₂)
+    (gamma2Dual_nonneg _) fun t₁ t₂ ht₁0 ht₁ ht₂0 ht₂ => ?_
+  obtain ⟨_, ⟨F₁, hF₁, rfl⟩, hr₁⟩ := exists_lt_of_lt_csSup (gamma2Dual_set_nonempty W₁) ht₁
+  obtain ⟨_, ⟨F₂, hF₂, rfl⟩, hr₂⟩ := exists_lt_of_lt_csSup (gamma2Dual_set_nonempty W₂) ht₂
   have hkr : HasFactorNorm 1 (F₁ ⊗ₖ F₂) := by simpa using hF₁.kronecker hF₂
-  have hsum : ∑ x : X₁ × X₂, ∑ y : Y₁ × Y₂, (W₁ ⊗ₖ W₂) x y * (F₁ ⊗ₖ F₂) x y =
-      (∑ x₁ : X₁, ∑ y₁ : Y₁, W₁ x₁ y₁ * F₁ x₁ y₁) *
-        (∑ x₂ : X₂, ∑ y₂ : Y₂, W₂ x₂ y₂ * F₂ x₂ y₂) := by
-    rw [Fintype.sum_prod_type, sum_mul]
-    refine sum_congr rfl fun x₁ _ => ?_
-    rw [mul_sum]
-    have hinner (x₂ : X₂) :
-        ∑ y : Y₁ × Y₂, (W₁ ⊗ₖ W₂) (x₁, x₂) y * (F₁ ⊗ₖ F₂) (x₁, x₂) y =
-          (∑ y₁ : Y₁, W₁ x₁ y₁ * F₁ x₁ y₁) * (∑ y₂ : Y₂, W₂ x₂ y₂ * F₂ x₂ y₂) := by
-      rw [Fintype.sum_prod_type, sum_mul]
-      refine sum_congr rfl fun y₁ _ => ?_
-      rw [mul_sum]
-      refine sum_congr rfl fun y₂ _ => by simp only [Matrix.kroneckerMap_apply]; ring
-    exact sum_congr rfl fun x₂ _ => hinner x₂
   have hle := abs_sum_mul_le_gamma2Dual (W₁ ⊗ₖ W₂) hkr
-  rw [hsum, abs_mul] at hle
-  have h1_nn : 0 ≤ gamma2Dual W₁ - δ := by
-    have : δ ≤ gamma2Dual W₁ / 2 := (min_le_left _ _).trans (min_le_left _ _)
-    linarith
-  have h2_nn : 0 ≤ gamma2Dual W₂ - δ := by
-    have : δ ≤ gamma2Dual W₂ / 2 := (min_le_left _ _).trans (min_le_right _ _)
-    linarith
-  have hδM : δ * M ≤ ε := (le_div_iff₀ hM_pos).mp (min_le_right _ _)
-  have hprod : (gamma2Dual W₁ - δ) * (gamma2Dual W₂ - δ) ≤
-      |∑ x₁ : X₁, ∑ y₁ : Y₁, W₁ x₁ y₁ * F₁ x₁ y₁| *
-        |∑ x₂ : X₂, ∑ y₂ : Y₂, W₂ x₂ y₂ * F₂ x₂ y₂| :=
-    mul_le_mul hr₁.le hr₂.le h2_nn (abs_nonneg _)
-  have hδ_le_M : δ * (gamma2Dual W₁ + gamma2Dual W₂) ≤ δ * M := by nlinarith
-  nlinarith [sq_nonneg δ]
+  rw [sum_kronecker_mul W₁ W₂ F₁ F₂, abs_mul] at hle
+  exact (mul_le_mul hr₁.le hr₂.le ht₂0.le (abs_nonneg _)).trans hle
 
 /-- Matrix cut norm is at most `gamma2Dual`. -/
 theorem cutNorm_le_gamma2Dual {X Y : Type*} [Fintype X] [Fintype Y] (W : Matrix X Y ℝ) :
@@ -561,7 +563,8 @@ theorem gamma2Dual_weightedSign_le_one {X Y : Type*} [Fintype X] [Fintype Y]
       signMatrix_apply_eq_signVal, abs_signVal, mul_one]
   rw [h1, ← Fintype.sum_prod_type', Probability.PMF.sum_toReal ν]
 
-theorem gamma2Dual_probMatrix_le_one {X Y : Type*} [Fintype X] [Fintype Y] (ν : PMF (X × Y)) :
+private theorem gamma2Dual_probMatrix_le_one {X Y : Type*} [Fintype X] [Fintype Y]
+    (ν : PMF (X × Y)) :
     gamma2Dual (Matrix.of fun x y => (ν (x, y)).toReal) ≤ 1 := by
   refine (gamma2Dual_le_sum_abs _).trans ?_
   have h1 : ∑ x : X, ∑ y : Y, |(Matrix.of fun x y => (ν (x, y)).toReal) x y| =
@@ -586,6 +589,33 @@ theorem gamma2Dual_weighted_le_l2_opNorm {X Y : Type*} [Fintype X] [Fintype Y] [
 
 /-! ### Section 3: Conic/SDP Duality and Exact Tensor Multiplicativity of `γ₂` and `γ₂*` -/
 
+/-- Every real positive semidefinite matrix `G` on a finite type `N` admits a Gram realization
+`G i j = ⟪w i, w j⟫` via its spectral decomposition. -/
+private theorem exists_gram_of_posSemidef {N : Type*} [Fintype N]
+    {G : Matrix N N ℝ} (hG : G.PosSemidef) :
+    ∃ w : N → EuclideanSpace ℝ (Fin (Fintype.card N)), ∀ i j, ⟪w i, w j⟫ = G i j := by
+  classical
+  let U : Matrix N N ℝ := (hG.1.eigenvectorUnitary : Matrix N N ℝ)
+  let lam : N → ℝ := hG.1.eigenvalues
+  have hlam : ∀ k : N, 0 ≤ lam k := fun k => hG.eigenvalues_nonneg k
+  have hG_entry (i j : N) : G i j = ∑ k : N, lam k * U i k * U j k := by
+    have hij := congrFun (congrFun hG.1.spectral_theorem i) j
+    simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
+      Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq, Matrix.star_eq_conjTranspose,
+      Matrix.conjTranspose_apply, star_trivial, mul_ite, mul_zero, sum_ite_eq', mem_univ,
+      ↓reduceIte] at hij
+    rw [hij]
+    exact sum_congr rfl fun k _ => by dsimp only [U, lam]; ring
+  let e : N ≃ Fin (Fintype.card N) := Fintype.equivFin N
+  refine ⟨fun i => WithLp.toLp 2 fun idx => Real.sqrt (lam (e.symm idx)) * U i (e.symm idx),
+    fun i j => ?_⟩
+  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, ← Equiv.sum_comp e, hG_entry i j]
+  refine sum_congr rfl fun k _ => ?_
+  simp only [Equiv.symm_apply_apply, star_trivial]
+  calc Real.sqrt (lam k) * U j k * (Real.sqrt (lam k) * U i k)
+      = (Real.sqrt (lam k) * Real.sqrt (lam k)) * U i k * U j k := by ring
+    _ = lam k * U i k * U j k := by rw [Real.mul_self_sqrt (hlam k)]
+
 /-- Real Gram-matrix characterization of `HasFactorNorm 1 F`: `F` admits a unit factorization iff
 `F` is the `(inl, inr)` block of a real symmetric PSD matrix `G` on `X ⊕ Y` with diagonal `≤ 1`. -/
 private theorem hasFactorNorm_one_iff_exists_posSemidef {X Y : Type*} [Finite X] [Finite Y]
@@ -602,70 +632,42 @@ private theorem hasFactorNorm_one_iff_exists_posSemidef {X Y : Type*} [Finite X]
     let G : Matrix (X ⊕ Y) (X ⊕ Y) ℝ := Matrix.of fun i j => ⟪w i, w j⟫
     refine ⟨G, ?_, ?_, fun x y => (hF_eq x y).symm⟩
     · rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-      refine ⟨?_, fun z => ?_⟩
-      · ext i j
-        simp only [G, Matrix.conjTranspose_apply, Matrix.of_apply, star_trivial, real_inner_comm]
-      · have hrew : star z ⬝ᵥ (G *ᵥ z) =
-            ∑ k : Fin d, (∑ i : X ⊕ Y, z i * (w i).ofLp k) ^ 2 := by
-          simp only [dotProduct, Matrix.mulVec, G, Matrix.of_apply, star_trivial,
-            EuclideanSpace.inner_eq_star_dotProduct]
-          have hpt (i : X ⊕ Y) :
-              z i * ∑ j : X ⊕ Y, (∑ k : Fin d, (w j).ofLp k * (w i).ofLp k) * z j =
-                ∑ k : Fin d, (z i * (w i).ofLp k) * ∑ j : X ⊕ Y, z j * (w j).ofLp k := by
-            rw [mul_sum]
-            have h1 (j : X ⊕ Y) :
-                z i * ((∑ k : Fin d, (w j).ofLp k * (w i).ofLp k) * z j) =
-                  ∑ k : Fin d, (z i * (w i).ofLp k) * (z j * (w j).ofLp k) := by
-              rw [sum_mul, mul_sum]
-              refine sum_congr rfl fun k _ => by ring
-            simp_rw [h1]
-            rw [sum_comm]
-            exact sum_congr rfl fun k _ => (mul_sum _ _ _).symm
-          simp_rw [hpt]
+      refine ⟨by ext i j; simp only [G, Matrix.conjTranspose_apply, Matrix.of_apply, star_trivial,
+          real_inner_comm], fun z => ?_⟩
+      have hrew : star z ⬝ᵥ (G *ᵥ z) =
+          ∑ k : Fin d, (∑ i : X ⊕ Y, z i * (w i).ofLp k) ^ 2 := by
+        simp only [dotProduct, Matrix.mulVec, G, Matrix.of_apply, star_trivial,
+          EuclideanSpace.inner_eq_star_dotProduct]
+        have hpt (i : X ⊕ Y) :
+            z i * ∑ j : X ⊕ Y, (∑ k : Fin d, (w j).ofLp k * (w i).ofLp k) * z j =
+              ∑ k : Fin d, (z i * (w i).ofLp k) * ∑ j : X ⊕ Y, z j * (w j).ofLp k := by
+          rw [mul_sum]
+          have h1 (j : X ⊕ Y) :
+              z i * ((∑ k : Fin d, (w j).ofLp k * (w i).ofLp k) * z j) =
+                ∑ k : Fin d, (z i * (w i).ofLp k) * (z j * (w j).ofLp k) := by
+            rw [sum_mul, mul_sum]
+            exact sum_congr rfl fun k _ => by ring
+          simp_rw [h1]
           rw [sum_comm]
-          refine sum_congr rfl fun k _ => ?_
-          rw [sq, sum_mul]
-        rw [hrew]
-        exact sum_nonneg fun _ _ => sq_nonneg _
+          exact sum_congr rfl fun k _ => (mul_sum _ _ _).symm
+        simp_rw [hpt]
+        rw [sum_comm]
+        exact sum_congr rfl fun k _ => by rw [sq, sum_mul]
+      rw [hrew]
+      exact sum_nonneg fun _ _ => sq_nonneg _
     · intro i
       simp only [G, Matrix.of_apply, real_inner_self_eq_norm_sq]
       cases i with
       | inl x => simpa [w] using pow_le_pow_left₀ (norm_nonneg _) (hu x) 2
       | inr y => simpa [w] using pow_le_pow_left₀ (norm_nonneg _) (hv y) 2
   · rintro ⟨G, hG, hdiag, hblock⟩
-    let N := X ⊕ Y
-    let U : Matrix N N ℝ := (hG.1.eigenvectorUnitary : Matrix N N ℝ)
-    let lam : N → ℝ := hG.1.eigenvalues
-    have hlam : ∀ k : N, 0 ≤ lam k := fun k => hG.eigenvalues_nonneg k
-    have hG_entry (i j : N) : G i j = ∑ k : N, lam k * U i k * U j k := by
-      have hspec := hG.1.spectral_theorem
-      have hij := congrFun (congrFun hspec i) j
-      simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
-        Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq, Matrix.star_eq_conjTranspose,
-        Matrix.conjTranspose_apply, star_trivial, mul_ite, mul_zero, sum_ite_eq', mem_univ,
-        ↓reduceIte] at hij
-      rw [hij]
-      refine sum_congr rfl fun k _ => by dsimp only [U, lam]; ring
-    let e : N ≃ Fin (Fintype.card N) := Fintype.equivFin N
-    let w : N → EuclideanSpace ℝ (Fin (Fintype.card N)) := fun i =>
-      WithLp.toLp 2 fun idx => Real.sqrt (lam (e.symm idx)) * U i (e.symm idx)
-    have hinner (i j : N) : ⟪w i, w j⟫ = G i j := by
-      rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, ← Equiv.sum_comp e, hG_entry i j]
-      refine sum_congr rfl fun k _ => ?_
-      simp only [w, Equiv.symm_apply_apply, star_trivial]
-      calc Real.sqrt (lam k) * U j k * (Real.sqrt (lam k) * U i k)
-          = (Real.sqrt (lam k) * Real.sqrt (lam k)) * U i k * U j k := by ring
-        _ = lam k * U i k * U j k := by rw [Real.mul_self_sqrt (hlam k)]
-    refine ⟨zero_le_one, Fintype.card N, fun x => w (Sum.inl x), fun y => w (Sum.inr y),
-      ?_, ?_, fun x y => by rw [hinner, hblock]⟩
-    · intro x
-      have hsq : ‖w (Sum.inl x)‖ ^ 2 ≤ 1 := by
-        rw [← real_inner_self_eq_norm_sq, hinner]; exact hdiag (Sum.inl x)
-      nlinarith [norm_nonneg (w (Sum.inl x))]
-    · intro y
-      have hsq : ‖w (Sum.inr y)‖ ^ 2 ≤ 1 := by
-        rw [← real_inner_self_eq_norm_sq, hinner]; exact hdiag (Sum.inr y)
-      nlinarith [norm_nonneg (w (Sum.inr y))]
+    obtain ⟨w, hinner⟩ := exists_gram_of_posSemidef hG
+    have hnorm (i : X ⊕ Y) : ‖w i‖ ≤ 1 := by
+      have hsq : ‖w i‖ ^ 2 ≤ 1 := by rw [← real_inner_self_eq_norm_sq, hinner]; exact hdiag i
+      nlinarith [norm_nonneg (w i)]
+    exact ⟨zero_le_one, Fintype.card (X ⊕ Y), fun x => w (Sum.inl x), fun y => w (Sum.inr y),
+      fun x => hnorm (Sum.inl x), fun y => hnorm (Sum.inr y),
+      fun x y => ((hinner _ _).trans (hblock x y)).symm⟩
 
 /-- Equivalence between `EuclideanSpace ℝ (ι × κ)` and `Matrix ι κ ℝ`. -/
 private def toMat {ι κ : Type*} (v : EuclideanSpace ℝ (ι × κ)) : Matrix ι κ ℝ :=
@@ -675,19 +677,20 @@ private def fromMat {ι κ : Type*} (M : Matrix ι κ ℝ) : EuclideanSpace ℝ 
   WithLp.toLp 2 fun p => M p.1 p.2
 
 private theorem toMat_fromMat {ι κ : Type*} (M : Matrix ι κ ℝ) :
-    toMat (fromMat M) = M := by
-  ext i j; rfl
+    toMat (fromMat M) = M :=
+  Matrix.ext fun _ _ => rfl
 
 private theorem fromMat_toMat {ι κ : Type*} (v : EuclideanSpace ℝ (ι × κ)) :
-    fromMat (toMat v) = v := by
-  ext p; rfl
+    fromMat (toMat v) = v :=
+  PiLp.ext fun _ => rfl
 
 private theorem inner_fromMat {ι κ : Type*} [Fintype ι] [Fintype κ]
     (A B : Matrix ι κ ℝ) :
     ⟪fromMat A, fromMat B⟫ = ∑ i : ι, ∑ j : κ, A i j * B i j := by
   rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Fintype.sum_prod_type]
-  refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
-    simp only [fromMat, star_trivial]; ring
+  refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
+  simp only [fromMat, star_trivial]
+  ring
 
 private theorem isClosed_posSemidef_set {N : Type*} [Finite N] :
     IsClosed {v : EuclideanSpace ℝ (N × N) | (toMat v).PosSemidef} := by
@@ -702,27 +705,187 @@ private theorem isClosed_posSemidef_set {N : Type*} [Finite N] :
       Matrix.posSemidef_iff_dotProduct_mulVec]
     constructor
     · rintro ⟨hsym, hq⟩
-      refine ⟨fun i j => ?_, fun z => ?_⟩
-      · have h := congrFun (congrFun hsym j) i
-        simpa [toMat, Matrix.conjTranspose_apply] using h
-      · have hz := hq z
-        simp only [dotProduct, Matrix.mulVec, toMat, Matrix.of_apply, star_trivial, mul_sum] at hz
-        refine hz.trans_eq (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring)
+      refine ⟨fun i j => by
+        simpa [toMat, Matrix.conjTranspose_apply] using congrFun (congrFun hsym j) i,
+        fun z => ?_⟩
+      have hz := hq z
+      simp only [dotProduct, Matrix.mulVec, toMat, Matrix.of_apply, star_trivial, mul_sum] at hz
+      exact hz.trans_eq (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring)
     · rintro ⟨hsym, hq⟩
-      refine ⟨?_, fun z => ?_⟩
-      · ext i j
-        simpa [toMat, Matrix.conjTranspose_apply] using hsym j i
-      · have hz := hq z
-        simp only [dotProduct, Matrix.mulVec, toMat, Matrix.of_apply, star_trivial, mul_sum]
-        exact hz.trans_eq (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring)
+      refine ⟨Matrix.ext fun i j => by simpa [toMat, Matrix.conjTranspose_apply] using hsym j i,
+        fun z => ?_⟩
+      have hz := hq z
+      simp only [dotProduct, Matrix.mulVec, toMat, Matrix.of_apply, star_trivial, mul_sum]
+      exact hz.trans_eq (sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring)
   rw [heq]
   have hcoord (p : N × N) : Continuous (fun v : EuclideanSpace ℝ (N × N) => v.ofLp p) :=
     (EuclideanSpace.proj p).continuous
-  refine IsClosed.inter ?_ ?_
-  · exact isClosed_iInter fun i => isClosed_iInter fun j =>
-      isClosed_eq (hcoord (i, j)) (hcoord (j, i))
-  · refine isClosed_iInter fun z => isClosed_le continuous_const ?_
-    fun_prop
+  refine IsClosed.inter
+    (isClosed_iInter fun i => isClosed_iInter fun j => isClosed_eq (hcoord (i, j)) (hcoord (j, i)))
+    (isClosed_iInter fun z => isClosed_le continuous_const (by fun_prop))
+
+/-- The trace-bounded nonnegative diagonal simplex in `EuclideanSpace ℝ (N × N)` is convex and
+compact. -/
+private theorem convex_and_isCompact_diagSimplex {N : Type*} [Fintype N] [DecidableEq N]
+    {t : ℝ} (ht : 0 ≤ t) :
+    let DSimp : Set (EuclideanSpace ℝ (N × N)) :=
+      {v | ∃ d : N → ℝ, (∀ i, 0 ≤ d i) ∧ (∑ i : N, d i ≤ 2 * t) ∧
+        v = fromMat (Matrix.diagonal d)}
+    Convex ℝ DSimp ∧ IsCompact DSimp := by
+  intro DSimp
+  refine ⟨?_, ?_⟩
+  · rintro _ ⟨d₁, hd₁0, hd₁s, rfl⟩ _ ⟨d₂, hd₂0, hd₂s, rfl⟩ a b ha hb _
+    refine ⟨fun i => a * d₁ i + b * d₂ i,
+      fun i => add_nonneg (mul_nonneg ha (hd₁0 i)) (mul_nonneg hb (hd₂0 i)), ?_, ?_⟩
+    · rw [sum_add_distrib, ← mul_sum, ← mul_sum]
+      nlinarith
+    · ext ⟨i, j⟩
+      change a * Matrix.diagonal d₁ i j + b * Matrix.diagonal d₂ i j =
+        Matrix.diagonal (fun k => a * d₁ k + b * d₂ k) i j
+      simp only [Matrix.diagonal_apply]
+      split_ifs <;> ring
+  · let S : Set (N → ℝ) := {d : N → ℝ | (∀ i, 0 ≤ d i) ∧ ∑ i : N, d i ≤ 2 * t}
+    have hS_closed : IsClosed S := by
+      have h1 : IsClosed {d : N → ℝ | ∀ i, 0 ≤ d i} := by
+        simpa [Set.ofPred_forall] using
+          isClosed_iInter fun i => isClosed_le continuous_const (continuous_apply i)
+      have h2 : IsClosed {d : N → ℝ | ∑ i : N, d i ≤ 2 * t} :=
+        isClosed_le (by fun_prop) continuous_const
+      exact h1.inter h2
+    have hS_bdd : Bornology.IsBounded S := by
+      rw [Metric.isBounded_iff_subset_closedBall (0 : N → ℝ)]
+      refine ⟨2 * t, fun d hd => ?_⟩
+      rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (by linarith)]
+      intro i
+      rw [Real.norm_eq_abs, abs_of_nonneg (hd.1 i)]
+      exact (single_le_sum (fun j _ => hd.1 j) (mem_univ i)).trans hd.2
+    let φ : (N → ℝ) → EuclideanSpace ℝ (N × N) := fun d => fromMat (Matrix.diagonal d)
+    have hφ_cont : Continuous φ :=
+      (PiLp.continuous_toLp 2 (fun _ : N × N => ℝ)).comp <|
+        continuous_pi fun ⟨i, j⟩ => by
+          by_cases hij : i = j
+          · subst hij
+            simpa [Matrix.diagonal_apply] using continuous_apply i
+          · simpa [Matrix.diagonal_apply, hij] using continuous_const
+    have himg : DSimp = φ '' S := by
+      ext v
+      simp only [DSimp, S, φ, Set.mem_ofPred_eq, Set.mem_image]
+      exact ⟨fun ⟨d, h1, h2, hv⟩ => ⟨d, ⟨h1, h2⟩, hv.symm⟩,
+        fun ⟨d, ⟨h1, h2⟩, hv⟩ => ⟨d, h1, h2, hv.symm⟩⟩
+    rw [himg]
+    exact (Metric.isCompact_of_isClosed_isBounded hS_closed hS_bdd).image hφ_cont
+
+/-- If a symmetric matrix `H` has `-(∑ i j, H i j * M i j) < s` for every PSD matrix `M` and
+`0 < s`, then `H` is positive semidefinite. -/
+private theorem posSemidef_of_neg_inner_lt {N : Type*} [Fintype N] {H : Matrix N N ℝ} {s : ℝ}
+    (hs : 0 < s) (hH_sym : H.IsSymm)
+    (hbound : ∀ M : Matrix N N ℝ, M.PosSemidef → -(∑ i : N, ∑ j : N, H i j * M i j) < s) :
+    H.PosSemidef := by
+  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
+  refine ⟨hH_sym, fun z => ?_⟩
+  by_contra hneg
+  push Not at hneg
+  let Mz : Matrix N N ℝ := Matrix.of fun i j => z i * z j
+  have hMz_psd : Mz.PosSemidef := by
+    rw [Matrix.posSemidef_iff_dotProduct_mulVec]
+    refine ⟨Matrix.ext fun i j => by
+      simp only [Mz, Matrix.conjTranspose_apply, Matrix.of_apply, star_trivial]
+      ring, fun u => ?_⟩
+    have hrew : star u ⬝ᵥ (Mz *ᵥ u) = (∑ i : N, u i * z i) ^ 2 := by
+      simp only [dotProduct, Matrix.mulVec, Mz, Matrix.of_apply, star_trivial, sq, sum_mul]
+      refine sum_congr rfl fun i _ => ?_
+      rw [mul_sum, mul_sum]
+      exact sum_congr rfl fun j _ => by ring
+    rw [hrew]
+    exact sq_nonneg _
+  have hval : ∑ i : N, ∑ j : N, H i j * Mz i j = star z ⬝ᵥ (H *ᵥ z) := by
+    simp only [dotProduct, Matrix.mulVec, Mz, Matrix.of_apply, star_trivial, mul_sum]
+    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
+  have hq_neg : ∑ i : N, ∑ j : N, H i j * Mz i j < 0 := hval ▸ hneg
+  let r : ℝ := s / (-(∑ i : N, ∑ j : N, H i j * Mz i j))
+  have hlt := hbound (r • Mz) (hMz_psd.smul (div_pos hs (by linarith)).le)
+  have hsm : ∑ i : N, ∑ j : N, H i j * (r • Mz) i j = r * ∑ i : N, ∑ j : N, H i j * Mz i j := by
+    rw [mul_sum]
+    refine sum_congr rfl fun i _ => ?_
+    rw [mul_sum]
+    exact sum_congr rfl fun j _ => by simp only [Matrix.smul_apply, smul_eq_mul]; ring
+  rw [hsm] at hlt
+  have hcalc : -(r * ∑ i : N, ∑ j : N, H i j * Mz i j) = s := by
+    dsimp only [r]
+    rw [div_neg, neg_mul, neg_neg, div_mul_cancel₀ _ hq_neg.ne]
+  linarith
+
+/-- Symmetrizing the Riesz dual of a continuous linear functional `L` on `N × N` matrices preserves
+its action on all symmetric matrices. -/
+private theorem symmetrize_dual_apply {N : Type*} [Fintype N]
+    (L : StrongDual ℝ (EuclideanSpace ℝ (N × N))) (S : Matrix N N ℝ) (hS : S.IsSymm) :
+    let H₀ := toMat ((InnerProductSpace.toDual ℝ (EuclideanSpace ℝ (N × N))).symm L)
+    let H := (1 / 2 : ℝ) • (H₀ + H₀ᵀ)
+    L (fromMat S) = ∑ i : N, ∑ j : N, H i j * S i j := by
+  intro H₀ H
+  have h1 : L (fromMat S) = ∑ i : N, ∑ j : N, H₀ i j * S i j := by
+    rw [← InnerProductSpace.toDual_symm_apply,
+      ← fromMat_toMat ((InnerProductSpace.toDual ℝ _).symm L), inner_fromMat]
+  have h2 : ∑ i : N, ∑ j : N, H₀ j i * S i j = ∑ i : N, ∑ j : N, H₀ i j * S i j := by
+    rw [sum_comm]
+    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
+    have hij := congrFun (congrFun hS j) i
+    simp only [Matrix.transpose_apply] at hij
+    rw [hij]
+  have h3 : ∑ i : N, ∑ j : N, H i j * S i j =
+      (1 / 2 : ℝ) * (∑ i : N, ∑ j : N, H₀ i j * S i j + ∑ i : N, ∑ j : N, H₀ j i * S i j) := by
+    rw [← sum_add_distrib, mul_sum]
+    refine sum_congr rfl fun i _ => ?_
+    rw [← sum_add_distrib, mul_sum]
+    exact sum_congr rfl fun j _ => by
+      simp only [H, Matrix.smul_apply, Matrix.add_apply, Matrix.transpose_apply, smul_eq_mul]
+      ring
+  linarith
+
+/-- Inner product of a symmetric block matrix `H` with `fromBlocks 0 W Wᵀ 0`. -/
+private theorem sum_symm_mul_fromBlocks_offDiag {X Y : Type*} [Fintype X] [Fintype Y]
+    {H : Matrix (X ⊕ Y) (X ⊕ Y) ℝ} (hH : H.IsSymm) (W : Matrix X Y ℝ) :
+    ∑ i : X ⊕ Y, ∑ j : X ⊕ Y, H i j * Matrix.fromBlocks 0 W Wᵀ 0 i j =
+      2 * ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
+  rw [Fintype.sum_sum_type]
+  have h1 : ∑ x : X, ∑ j : X ⊕ Y, H (Sum.inl x) j * Matrix.fromBlocks 0 W Wᵀ 0 (Sum.inl x) j =
+      ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
+    refine sum_congr rfl fun x _ => ?_
+    rw [Fintype.sum_sum_type]
+    simp only [Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.zero_apply,
+      mul_zero, sum_const_zero, zero_add]
+    exact sum_congr rfl fun y _ => mul_comm _ _
+  have h2 : ∑ y : Y, ∑ j : X ⊕ Y, H (Sum.inr y) j * Matrix.fromBlocks 0 W Wᵀ 0 (Sum.inr y) j =
+      ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
+    have hswap : ∑ y : Y, ∑ j : X ⊕ Y, H (Sum.inr y) j * Matrix.fromBlocks 0 W Wᵀ 0 (Sum.inr y) j =
+        ∑ y : Y, ∑ x : X, W x y * H (Sum.inl x) (Sum.inr y) := by
+      refine sum_congr rfl fun y _ => ?_
+      rw [Fintype.sum_sum_type]
+      simp only [Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂, Matrix.zero_apply,
+        mul_zero, sum_const_zero, add_zero, Matrix.transpose_apply]
+      refine sum_congr rfl fun x _ => ?_
+      have hsym := congrFun (congrFun hH (Sum.inl x)) (Sum.inr y)
+      simp only [Matrix.transpose_apply] at hsym
+      rw [hsym, mul_comm]
+    rw [hswap, sum_comm]
+  linarith
+
+private theorem fromBlocks_diag_sub_offDiag_eq {X Y : Type*} [DecidableEq X] [DecidableEq Y]
+    (W : Matrix X Y ℝ) (d : X ⊕ Y → ℝ) :
+    Matrix.fromBlocks (Matrix.diagonal (fun x => d (Sum.inl x))) (-W) (-Wᵀ)
+        (Matrix.diagonal (fun y => d (Sum.inr y))) =
+      Matrix.diagonal d - Matrix.fromBlocks 0 W Wᵀ 0 := by
+  ext (x | y) (x' | y')
+  · by_cases h : x = x'
+    · simp [h]
+    · have hne : (Sum.inl x : X ⊕ Y) ≠ Sum.inl x' := fun heq => h (Sum.inl.inj heq)
+      simp [h, hne]
+  · simp
+  · simp
+  · by_cases h : y = y'
+    · simp [h]
+    · have hne : (Sum.inr y : X ⊕ Y) ≠ Sum.inr y' := fun heq => h (Sum.inr.inj heq)
+      simp [h, hne]
 
 /-- **Strong SDP duality for `gamma2Dual`** ([LeeShraibmanSpalek2008]):
 for every `W : Matrix X Y ℝ` and every `t > gamma2Dual W`, there exist nonnegative row/column
@@ -743,249 +906,100 @@ theorem exists_posSemidef_of_gamma2Dual_lt {X Y : Type*} [Fintype X] [Fintype Y]
   let DSimp : Set E := {v : E | ∃ d : N → ℝ, (∀ i, 0 ≤ d i) ∧ (∑ i : N, d i ≤ 2 * t) ∧
     v = fromMat (Matrix.diagonal d)}
   let C : Set E := DSimp + (-PSD)
-  -- Check that `fromMat BW ∈ C`, by contradiction via `geometric_hahn_banach_closed_point`.
   have hmem : fromMat BW ∈ C := by
     by_contra hnot
-    have hPSD_conv : Convex ℝ PSD := by
-      intro x hx y hy a b ha hb _
+    have hPSD_conv : Convex ℝ PSD := fun x hx y hy a b ha hb _ => by
       change (toMat (a • x + b • y)).PosSemidef
-      have hrew : toMat (a • x + b • y) = a • toMat x + b • toMat y := by ext i j; rfl
+      have hrew : toMat (a • x + b • y) = a • toMat x + b • toMat y := Matrix.ext fun _ _ => rfl
       rw [hrew]
       exact (hx.smul ha).add (hy.smul hb)
-    have hDSimp_conv : Convex ℝ DSimp := by
-      rintro _ ⟨d₁, hd₁0, hd₁s, rfl⟩ _ ⟨d₂, hd₂0, hd₂s, rfl⟩ a b ha hb hab
-      refine ⟨fun i => a * d₁ i + b * d₂ i,
-        fun i => add_nonneg (mul_nonneg ha (hd₁0 i)) (mul_nonneg hb (hd₂0 i)), ?_, ?_⟩
-      · rw [sum_add_distrib, ← mul_sum, ← mul_sum]
-        nlinarith
-      · ext ⟨i, j⟩
-        change a * Matrix.diagonal d₁ i j + b * Matrix.diagonal d₂ i j =
-          Matrix.diagonal (fun k => a * d₁ k + b * d₂ k) i j
-        simp only [Matrix.diagonal_apply]
-        split_ifs <;> ring
-    have hC_conv : Convex ℝ C := hDSimp_conv.add hPSD_conv.neg
-    have hDSimp_compact : IsCompact DSimp := by
-      let S : Set (N → ℝ) := {d : N → ℝ | (∀ i, 0 ≤ d i) ∧ ∑ i : N, d i ≤ 2 * t}
-      have hS_closed : IsClosed S := by
-        have h1 : IsClosed {d : N → ℝ | ∀ i, 0 ≤ d i} := by
-          simpa [Set.ofPred_forall] using
-            isClosed_iInter fun i => isClosed_le continuous_const (continuous_apply i)
-        have h2 : IsClosed {d : N → ℝ | ∑ i : N, d i ≤ 2 * t} :=
-          isClosed_le (by fun_prop) continuous_const
-        exact h1.inter h2
-      have hS_bdd : Bornology.IsBounded S := by
-        rw [Metric.isBounded_iff_subset_closedBall (0 : N → ℝ)]
-        refine ⟨2 * t, fun d hd => ?_⟩
-        rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (by linarith)]
-        intro i
-        rw [Real.norm_eq_abs, abs_of_nonneg (hd.1 i)]
-        exact (single_le_sum (fun j _ => hd.1 j) (mem_univ i)).trans hd.2
-      have hS_comp : IsCompact S := Metric.isCompact_of_isClosed_isBounded hS_closed hS_bdd
-      let φ : (N → ℝ) → E := fun d => fromMat (Matrix.diagonal d)
-      have hφ_cont : Continuous φ := by
-        refine (PiLp.continuous_toLp 2 (fun _ : N × N => ℝ)).comp ?_
-        refine continuous_pi fun ⟨i, j⟩ => ?_
-        by_cases hij : i = j
-        · subst hij; simpa [Matrix.diagonal_apply] using continuous_apply i
-        · simpa [Matrix.diagonal_apply, hij] using continuous_const
-      have himg : DSimp = φ '' S := by
-        ext v
-        simp only [DSimp, S, φ, Set.mem_ofPred_eq, Set.mem_image]
-        constructor
-        · rintro ⟨d, h1, h2, rfl⟩; exact ⟨d, ⟨h1, h2⟩, rfl⟩
-        · rintro ⟨d, ⟨h1, h2⟩, rfl⟩; exact ⟨d, h1, h2, rfl⟩
-      rw [himg]
-      exact hS_comp.image hφ_cont
-    have hC_closed : IsClosed C :=
-      (isClosed_posSemidef_set.neg).add_left_of_isCompact hDSimp_compact
-    obtain ⟨L, s, hLC, hs_lt⟩ := geometric_hahn_banach_closed_point hC_conv hC_closed hnot
+    obtain ⟨hDSimp_conv, hDSimp_compact⟩ := convex_and_isCompact_diagSimplex (N := N) ht_pos.le
+    obtain ⟨L, s, hLC, hs_lt⟩ := geometric_hahn_banach_closed_point
+      (hDSimp_conv.add hPSD_conv.neg)
+      ((isClosed_posSemidef_set.neg).add_left_of_isCompact hDSimp_compact) hnot
     let H₀ : Matrix N N ℝ := toMat ((InnerProductSpace.toDual ℝ E).symm L)
     let H : Matrix N N ℝ := (1 / 2 : ℝ) • (H₀ + H₀ᵀ)
-    have hH_sym : H.IsSymm := by
-      ext i j; simp only [H, Matrix.smul_apply, Matrix.add_apply, Matrix.transpose_apply]; ring
-    have hL_sym : ∀ S : Matrix N N ℝ, S.IsSymm →
-        L (fromMat S) = ∑ i : N, ∑ j : N, H i j * S i j := by
-      intro S hS
-      have h1 : L (fromMat S) = ∑ i : N, ∑ j : N, H₀ i j * S i j := by
-        rw [← InnerProductSpace.toDual_symm_apply,
-          ← fromMat_toMat ((InnerProductSpace.toDual ℝ E).symm L), inner_fromMat]
-      have h2 : ∑ i : N, ∑ j : N, H₀ j i * S i j = ∑ i : N, ∑ j : N, H₀ i j * S i j := by
-        rw [sum_comm]
-        refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-        have hij := congrFun (congrFun hS j) i
-        simp only [Matrix.transpose_apply] at hij
-        rw [hij]
-      have h3 : ∑ i : N, ∑ j : N, H i j * S i j =
-          (1 / 2 : ℝ) * (∑ i : N, ∑ j : N, H₀ i j * S i j + ∑ i : N, ∑ j : N, H₀ j i * S i j) := by
-        rw [← sum_add_distrib, mul_sum]
-        refine sum_congr rfl fun i _ => ?_
-        rw [← sum_add_distrib, mul_sum]
-        refine sum_congr rfl fun j _ => by
-          simp only [H, Matrix.smul_apply, Matrix.add_apply, Matrix.transpose_apply, smul_eq_mul]
-          ring
-      linarith
+    have hH_sym : H.IsSymm := Matrix.ext fun i j => by
+      simp only [H, Matrix.smul_apply, Matrix.add_apply, Matrix.transpose_apply]
+      ring
+    have h0D : (0 : E) ∈ DSimp :=
+      ⟨0, fun _ => le_rfl, by simp [ht_pos.le], PiLp.ext fun _ => by simp [fromMat]⟩
+    have h0P : (0 : E) ∈ PSD := by
+      change (toMat (0 : E)).PosSemidef
+      rw [show toMat (0 : E) = 0 from Matrix.ext fun _ _ => rfl]
+      exact Matrix.PosSemidef.zero
     have hs_pos : 0 < s := by
-      have h0D : (0 : E) ∈ DSimp :=
-        ⟨0, fun _ => le_rfl, by simp [ht_pos.le], by ext ⟨i, j⟩; simp [fromMat]⟩
-      have h0P : (0 : E) ∈ PSD := by
-        change (toMat (0 : E)).PosSemidef
-        have h0 : toMat (0 : E) = 0 := by ext i j; rfl
-        rw [h0]; exact Matrix.PosSemidef.zero
-      have h0C : (0 : E) ∈ C := by
-        refine ⟨0, h0D, 0, ?_, by simp⟩
-        simpa using h0P
-      have h0L := hLC 0 h0C
+      have h0L := hLC 0 ⟨0, h0D, 0, by simpa using h0P, by simp⟩
       rwa [map_zero] at h0L
-    have hH_psd : H.PosSemidef := by
-      rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-      refine ⟨hH_sym, fun z => ?_⟩
-      by_contra hneg
-      push Not at hneg
-      let Mz : Matrix N N ℝ := Matrix.of fun i j => z i * z j
-      have hMz_sym : Mz.IsSymm := by
-        ext i j; simp only [Mz, Matrix.transpose_apply, Matrix.of_apply]; ring
-      have hMz_psd : Mz.PosSemidef := by
-        rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-        refine ⟨hMz_sym, fun u => ?_⟩
-        have hrew : star u ⬝ᵥ (Mz *ᵥ u) = (∑ i : N, u i * z i) ^ 2 := by
-          simp only [dotProduct, Matrix.mulVec, Mz, Matrix.of_apply, star_trivial, sq, sum_mul]
-          refine sum_congr rfl fun i _ => ?_
-          rw [mul_sum, mul_sum]
-          refine sum_congr rfl fun j _ => by ring
-        rw [hrew]; exact sq_nonneg _
-      have hval : ∑ i : N, ∑ j : N, H i j * Mz i j = star z ⬝ᵥ (H *ᵥ z) := by
-        simp only [dotProduct, Matrix.mulVec, Mz, Matrix.of_apply, star_trivial, mul_sum]
-        refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
-      have hq_neg : ∑ i : N, ∑ j : N, H i j * Mz i j < 0 := hval ▸ hneg
-      let r : ℝ := s / (-(∑ i : N, ∑ j : N, H i j * Mz i j))
-      have hr_nn : 0 ≤ r := (div_pos hs_pos (by linarith)).le
-      have hmemP : fromMat (r • Mz) ∈ PSD := by
-        change (toMat (fromMat (r • Mz))).PosSemidef
-        rw [toMat_fromMat]; exact hMz_psd.smul hr_nn
-      have h0D : (0 : E) ∈ DSimp :=
-        ⟨0, fun _ => le_rfl, by simp [ht_pos.le], by ext ⟨i, j⟩; simp [fromMat]⟩
-      have hmemC : -fromMat (r • Mz) ∈ C := by
-        refine ⟨0, h0D, -fromMat (r • Mz), by simpa using hmemP, by simp⟩
-      have hlt := hLC _ hmemC
-      rw [map_neg, hL_sym (r • Mz) (by ext i j; simp [hMz_sym.apply])] at hlt
-      have hsm : ∑ i : N, ∑ j : N, H i j * (r • Mz) i j =
-          r * ∑ i : N, ∑ j : N, H i j * Mz i j := by
-        rw [mul_sum]
-        refine sum_congr rfl fun i _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun j _ => by simp only [Matrix.smul_apply, smul_eq_mul]; ring
-      rw [hsm] at hlt
-      have hcalc : -(r * ∑ i : N, ∑ j : N, H i j * Mz i j) = s := by
-        dsimp only [r]
-        have hne : ∑ i : N, ∑ j : N, H i j * Mz i j ≠ 0 := hq_neg.ne
-        rw [div_neg, neg_mul, neg_neg, div_mul_cancel₀ _ hne]
-      linarith
+    have hH_psd : H.PosSemidef := posSemidef_of_neg_inner_lt hs_pos hH_sym fun M hM => by
+      have hmemP : fromMat M ∈ PSD := by
+        change (toMat (fromMat M)).PosSemidef
+        rwa [toMat_fromMat]
+      have hlt := hLC (-fromMat M) ⟨0, h0D, -fromMat M, by simpa using hmemP, by simp⟩
+      rwa [map_neg, symmetrize_dual_apply L M hM.1] at hlt
     have hH_diag (i : N) : 2 * t * H i i < s := by
       let d : N → ℝ := fun j => if j = i then 2 * t else 0
-      have hdD : fromMat (Matrix.diagonal d) ∈ DSimp := by
-        refine ⟨d, fun j => by dsimp only [d]; split_ifs <;> linarith, ?_, rfl⟩
-        simp [d]
-      have h0P : (0 : E) ∈ PSD := by
-        change (toMat (0 : E)).PosSemidef
-        have h0 : toMat (0 : E) = 0 := by ext a b; rfl
-        rw [h0]; exact Matrix.PosSemidef.zero
-      have hmemC : fromMat (Matrix.diagonal d) ∈ C :=
-        ⟨fromMat (Matrix.diagonal d), hdD, 0, by simpa using h0P, by simp⟩
-      have hlt := hLC _ hmemC
-      rw [hL_sym (Matrix.diagonal d) (Matrix.isSymm_diagonal d)] at hlt
+      have hdD : fromMat (Matrix.diagonal d) ∈ DSimp :=
+        ⟨d, fun j => by dsimp only [d]; split_ifs <;> linarith, by simp [d], rfl⟩
+      have hlt := hLC (fromMat (Matrix.diagonal d))
+        ⟨fromMat (Matrix.diagonal d), hdD, 0, by simpa using h0P, add_zero _⟩
+      rw [symmetrize_dual_apply L (Matrix.diagonal d) (Matrix.isSymm_diagonal d)] at hlt
       have hval : ∑ a : N, ∑ b : N, H a b * Matrix.diagonal d a b = 2 * t * H i i := by
-        simp only [Matrix.diagonal_apply, d]
-        simp [mul_comm]
+        simp [Matrix.diagonal_apply, d, mul_comm]
       linarith
-    -- Rescale `G := (2 * t / s) • H`, which gives a unit factorization beating `gamma2Dual W`.
     let G : Matrix N N ℝ := (2 * t / s) • H
-    have hscale_pos : 0 < 2 * t / s := div_pos (by linarith) hs_pos
-    have hG_psd : G.PosSemidef := hH_psd.smul hscale_pos.le
-    have hG_diag : ∀ i : N, G i i ≤ 1 := fun i => by
-      simp only [G, Matrix.smul_apply, smul_eq_mul]
-      rw [div_mul_eq_mul_div, div_le_one hs_pos]
-      exact (hH_diag i).le
     let F : Matrix X Y ℝ := Matrix.of fun x y => G (Sum.inl x) (Sum.inr y)
     have hF : HasFactorNorm 1 F :=
-      (hasFactorNorm_one_iff_exists_posSemidef F).mpr ⟨G, hG_psd, hG_diag, fun _ _ => rfl⟩
-    have hBW_sym : BW.IsSymm := by
-      ext (x | y) (x' | y') <;> simp [BW]
-    have hL_BW := hL_sym BW hBW_sym
-    have hinner_BW : ∑ i : N, ∑ j : N, H i j * BW i j =
-        2 * ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
-      rw [Fintype.sum_sum_type]
-      have h1 : ∑ x : X, ∑ j : N, H (Sum.inl x) j * BW (Sum.inl x) j =
-          ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
-        refine sum_congr rfl fun x _ => ?_
-        rw [Fintype.sum_sum_type]
-        simp only [BW, Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.zero_apply,
-          mul_zero, sum_const_zero, zero_add]
-        exact sum_congr rfl fun y _ => mul_comm _ _
-      have h2 : ∑ y : Y, ∑ j : N, H (Sum.inr y) j * BW (Sum.inr y) j =
-          ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
-        have hswap : ∑ y : Y, ∑ j : N, H (Sum.inr y) j * BW (Sum.inr y) j =
-            ∑ y : Y, ∑ x : X, W x y * H (Sum.inl x) (Sum.inr y) := by
-          refine sum_congr rfl fun y _ => ?_
-          rw [Fintype.sum_sum_type]
-          simp only [BW, Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂, Matrix.zero_apply,
-            mul_zero, sum_const_zero, add_zero, Matrix.transpose_apply]
-          refine sum_congr rfl fun x _ => ?_
-          have hsym := congrFun (congrFun hH_sym (Sum.inl x)) (Sum.inr y)
-          simp only [Matrix.transpose_apply] at hsym
-          rw [hsym, mul_comm]
-        rw [hswap, sum_comm]
-      linarith
-    have hWF : ∑ x : X, ∑ y : Y, W x y * F x y =
-        (t / s) * ∑ i : N, ∑ j : N, H i j * BW i j := by
-      rw [hinner_BW]
+      (hasFactorNorm_one_iff_exists_posSemidef F).mpr ⟨G,
+        hH_psd.smul (div_pos (by linarith) hs_pos).le,
+        fun i => by
+          simp only [G, Matrix.smul_apply, smul_eq_mul]
+          rw [div_mul_eq_mul_div, div_le_one hs_pos]
+          exact (hH_diag i).le,
+        fun _ _ => rfl⟩
+    have hBW_sym : BW.IsSymm := Matrix.ext fun i j => by
+      cases i <;> cases j <;> simp [BW]
+    have hWF : ∑ x : X, ∑ y : Y, W x y * F x y = (t / s) * L (fromMat BW) := by
+      rw [symmetrize_dual_apply L BW hBW_sym, sum_symm_mul_fromBlocks_offDiag hH_sym W]
       have hpull : ∑ x : X, ∑ y : Y, W x y * F x y =
           (2 * t / s) * ∑ x : X, ∑ y : Y, W x y * H (Sum.inl x) (Sum.inr y) := by
         rw [mul_sum]
         refine sum_congr rfl fun x _ => ?_
         rw [mul_sum]
-        refine sum_congr rfl fun y _ => by
-          simp only [F, G, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul]; ring
-      rw [hpull]; ring
+        exact sum_congr rfl fun y _ => by
+          simp only [F, G, Matrix.of_apply, Matrix.smul_apply, smul_eq_mul]
+          ring
+      rw [hpull]
+      ring
     have hgt : t < ∑ x : X, ∑ y : Y, W x y * F x y := by
-      rw [hWF, ← hL_BW]
+      rw [hWF]
       have hmul := mul_lt_mul_of_pos_left hs_lt (div_pos ht_pos hs_pos)
       rwa [div_mul_cancel₀ _ hs_pos.ne'] at hmul
-    have hle := (le_abs_self _).trans (abs_sum_mul_le_gamma2Dual W hF)
-    linarith
-  -- Extract `d = Sum.elim p q` from `fromMat BW ∈ DSimp + (-PSD)`.
-  rcases hmem with ⟨vD, ⟨d, hd0, hds, rfl⟩, vM, hvM, hsum_eq⟩
+    linarith [(le_abs_self _).trans (abs_sum_mul_le_gamma2Dual W hF)]
+  rcases hmem with ⟨_, ⟨d, hd0, hds, rfl⟩, vM, hvM, hsum_eq⟩
   refine ⟨fun x => d (Sum.inl x), fun y => d (Sum.inr y),
     fun x => hd0 (Sum.inl x), fun y => hd0 (Sum.inr y),
     by rw [← Fintype.sum_sum_type]; exact hds, ?_⟩
-  have hM_psd : (toMat (-vM)).PosSemidef := by
-    simpa [PSD] using hvM
   have hM_eq : Matrix.fromBlocks (Matrix.diagonal (fun x => d (Sum.inl x))) (-W) (-Wᵀ)
       (Matrix.diagonal (fun y => d (Sum.inr y))) = toMat (-vM) := by
     have hdiff : -vM = fromMat (Matrix.diagonal d - BW) := by
-      have h1 : vM = fromMat BW - fromMat (Matrix.diagonal d) := eq_sub_of_add_eq' hsum_eq
-      rw [h1, neg_sub]
-      ext ⟨i, j⟩
-      rfl
+      rw [eq_sub_of_add_eq' hsum_eq, neg_sub]
+      exact PiLp.ext fun _ => rfl
     rw [hdiff, toMat_fromMat]
-    ext (x | y) (x' | y')
-    · simp only [Matrix.fromBlocks_apply₁₁, Matrix.sub_apply, BW, Matrix.zero_apply, sub_zero,
-        Matrix.diagonal_apply]
-      by_cases h : x = x'
-      · simp [h]
-      · have hne : (Sum.inl x : X ⊕ Y) ≠ Sum.inl x' := fun heq => h (Sum.inl.inj heq)
-        simp [h, hne]
-    · simp only [Matrix.fromBlocks_apply₁₂, Matrix.sub_apply, BW, Matrix.diagonal_apply,
-        reduceCtorEq, ↓reduceIte, zero_sub, Matrix.neg_apply]
-    · simp only [Matrix.fromBlocks_apply₂₁, Matrix.sub_apply, BW, Matrix.diagonal_apply,
-        reduceCtorEq, ↓reduceIte, zero_sub, Matrix.neg_apply]
-    · simp only [Matrix.fromBlocks_apply₂₂, Matrix.sub_apply, BW, Matrix.zero_apply, sub_zero,
-        Matrix.diagonal_apply]
-      by_cases h : y = y'
-      · simp [h]
-      · have hne : (Sum.inr y : X ⊕ Y) ≠ Sum.inr y' := fun heq => h (Sum.inr.inj heq)
-        simp [h, hne]
+    exact fromBlocks_diag_sub_offDiag_eq W d
   rw [hM_eq]
-  exact hM_psd
+  simpa [PSD] using hvM
+
+private theorem sum_mul_div_sqrt_add_le {ι : Type*} [Fintype ι] (p v : ι → ℝ)
+    (hp0 : ∀ i, 0 ≤ p i) {ε : ℝ} (hε : 0 < ε) :
+    ∑ i : ι, p i * (v i / Real.sqrt (p i + ε)) ^ 2 ≤ ∑ i : ι, v i ^ 2 := by
+  refine sum_le_sum fun i _ => ?_
+  have hden : 0 < p i + ε := by linarith [hp0 i]
+  rw [div_pow, Real.sq_sqrt hden.le]
+  calc p i * (v i ^ 2 / (p i + ε))
+      ≤ (p i + ε) * (v i ^ 2 / (p i + ε)) :=
+        mul_le_mul_of_nonneg_right (by linarith) (div_nonneg (sq_nonneg _) hden.le)
+    _ = v i ^ 2 := mul_div_cancel₀ _ hden.ne'
 
 /-- Helper: any PSD block witness `fromBlocks (diagonal p) (-W) (-Wᵀ) (diagonal q) ≽ 0` yields for
 every `ε > 0` a rescaled real contraction `C` (`‖C‖ ≤ 1`) with `W = diag(√(p+ε)) C diag(√(q+ε))`. -/
@@ -1001,100 +1015,167 @@ private theorem posSemidef_to_contraction {X Y : Type*} [Fintype X] [Fintype Y]
   intro a b C
   have ha_pos (x : X) : 0 < a x := Real.sqrt_pos.mpr (by linarith [hp0 x])
   have hb_pos (y : Y) : 0 < b y := Real.sqrt_pos.mpr (by linarith [hq0 y])
-  refine ⟨fun x y => ?_, ?_⟩
-  · simp only [C, Matrix.of_apply]
-    field_simp [(ha_pos x).ne', (hb_pos y).ne']
-  · rw [Matrix.l2_opNorm_def]
-    refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun ξ => ?_
-    rw [one_mul]
-    let η : X → ℝ := fun x => (C *ᵥ ξ.ofLp) x
-    let z : X ⊕ Y → ℝ := Sum.elim (fun x => η x / a x) (fun y => ξ.ofLp y / b y)
-    have hq_nn := (Matrix.posSemidef_iff_dotProduct_mulVec.mp hpsd).2 z
-    have hquad :
-        star z ⬝ᵥ ((Matrix.fromBlocks (Matrix.diagonal p) (-W) (-Wᵀ)
-          (Matrix.diagonal q)) *ᵥ z) =
-        (∑ x : X, p x * (η x / a x) ^ 2) + (∑ y : Y, q y * (ξ.ofLp y / b y) ^ 2) -
-          2 * ∑ x : X, η x ^ 2 := by
-      simp only [dotProduct, Matrix.mulVec, Fintype.sum_sum_type, star_trivial,
-        Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁,
-        Matrix.fromBlocks_apply₂₂, Matrix.diagonal_apply, Matrix.neg_apply,
-        Matrix.transpose_apply, z, Sum.elim_inl, Sum.elim_inr]
-      have hdiagX :
-          ∑ x : X, (η x / a x) * (∑ x' : X, (if x = x' then p x else 0) * (η x' / a x')) =
-            ∑ x : X, p x * (η x / a x) ^ 2 := by
-        refine sum_congr rfl fun x _ => ?_
-        simp only [ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]; ring
-      have hdiagY :
-          ∑ y : Y, (ξ.ofLp y / b y) * (∑ y' : Y, (if y = y' then q y else 0) * (ξ.ofLp y' / b y')) =
-            ∑ y : Y, q y * (ξ.ofLp y / b y) ^ 2 := by
-        refine sum_congr rfl fun y _ => ?_
-        simp only [ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]; ring
-      have hcross1 :
-          ∑ x : X, (η x / a x) * (∑ y : Y, -W x y * (ξ.ofLp y / b y)) =
-            -∑ x : X, η x ^ 2 := by
-        rw [← sum_neg_distrib]
-        refine sum_congr rfl fun x _ => ?_
-        have hη : η x = ∑ y : Y, (W x y / (a x * b y)) * ξ.ofLp y := rfl
-        calc (η x / a x) * (∑ y : Y, -W x y * (ξ.ofLp y / b y))
-            = -(η x * ∑ y : Y, (W x y / (a x * b y)) * ξ.ofLp y) := by
-                rw [mul_sum, mul_sum, ← sum_neg_distrib]
-                refine sum_congr rfl fun y _ => by field_simp [(ha_pos x).ne', (hb_pos y).ne']
-          _ = -η x ^ 2 := by rw [← hη, sq]
-      have hcross2 :
+  refine ⟨fun x y => by simp only [C, Matrix.of_apply]; field_simp [(ha_pos x).ne', (hb_pos y).ne'],
+    ?_⟩
+  rw [Matrix.l2_opNorm_def]
+  refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun ξ => ?_
+  rw [one_mul]
+  let η : X → ℝ := fun x => (C *ᵥ ξ.ofLp) x
+  let z : X ⊕ Y → ℝ := Sum.elim (fun x => η x / a x) (fun y => ξ.ofLp y / b y)
+  have hq_nn := (Matrix.posSemidef_iff_dotProduct_mulVec.mp hpsd).2 z
+  have hquad :
+      star z ⬝ᵥ ((Matrix.fromBlocks (Matrix.diagonal p) (-W) (-Wᵀ)
+        (Matrix.diagonal q)) *ᵥ z) =
+      (∑ x : X, p x * (η x / a x) ^ 2) + (∑ y : Y, q y * (ξ.ofLp y / b y) ^ 2) -
+        2 * ∑ x : X, η x ^ 2 := by
+    simp only [dotProduct, Matrix.mulVec, Fintype.sum_sum_type, star_trivial,
+      Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂, Matrix.fromBlocks_apply₂₁,
+      Matrix.fromBlocks_apply₂₂, Matrix.diagonal_apply, Matrix.neg_apply,
+      Matrix.transpose_apply, z, Sum.elim_inl, Sum.elim_inr]
+    have hdiagX :
+        ∑ x : X, (η x / a x) * (∑ x' : X, (if x = x' then p x else 0) * (η x' / a x')) =
+          ∑ x : X, p x * (η x / a x) ^ 2 :=
+      sum_congr rfl fun x _ => by
+        simp only [ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]
+        ring
+    have hdiagY :
+        ∑ y : Y, (ξ.ofLp y / b y) * (∑ y' : Y, (if y = y' then q y else 0) * (ξ.ofLp y' / b y')) =
+          ∑ y : Y, q y * (ξ.ofLp y / b y) ^ 2 :=
+      sum_congr rfl fun y _ => by
+        simp only [ite_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte]
+        ring
+    have hcross1 :
+        ∑ x : X, (η x / a x) * (∑ y : Y, -W x y * (ξ.ofLp y / b y)) = -∑ x : X, η x ^ 2 := by
+      rw [← sum_neg_distrib]
+      refine sum_congr rfl fun x _ => ?_
+      have hη : η x = ∑ y : Y, (W x y / (a x * b y)) * ξ.ofLp y := rfl
+      calc (η x / a x) * (∑ y : Y, -W x y * (ξ.ofLp y / b y))
+          = -(η x * ∑ y : Y, (W x y / (a x * b y)) * ξ.ofLp y) := by
+              rw [mul_sum, mul_sum, ← sum_neg_distrib]
+              exact sum_congr rfl fun y _ => by field_simp [(ha_pos x).ne', (hb_pos y).ne']
+        _ = -η x ^ 2 := by rw [← hη, sq]
+    have hcross2 :
+        ∑ y : Y, (ξ.ofLp y / b y) * (∑ x : X, -W x y * (η x / a x)) = -∑ x : X, η x ^ 2 := by
+      have hswap :
           ∑ y : Y, (ξ.ofLp y / b y) * (∑ x : X, -W x y * (η x / a x)) =
-            -∑ x : X, η x ^ 2 := by
-        have hswap :
-            ∑ y : Y, (ξ.ofLp y / b y) * (∑ x : X, -W x y * (η x / a x)) =
-              ∑ x : X, (η x / a x) * (∑ y : Y, -W x y * (ξ.ofLp y / b y)) := by
-          simp_rw [mul_sum]
-          rw [sum_comm]
-          exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
-        rw [hswap, hcross1]
-      have hsplit1 :
-          ∑ x : X, (η x / a x) *
-            ((∑ x' : X, (if x = x' then p x else 0) * (η x' / a x')) +
-              ∑ y : Y, -W x y * (ξ.ofLp y / b y)) =
-          (∑ x : X, p x * (η x / a x) ^ 2) + (-∑ x : X, η x ^ 2) := by
-        simp_rw [mul_add, sum_add_distrib, hdiagX, hcross1]
-      have hsplit2 :
-          ∑ y : Y, (ξ.ofLp y / b y) *
-            ((∑ x : X, -W x y * (η x / a x)) +
-              ∑ y' : Y, (if y = y' then q y else 0) * (ξ.ofLp y' / b y')) =
-          (-∑ x : X, η x ^ 2) + (∑ y : Y, q y * (ξ.ofLp y / b y) ^ 2) := by
-        simp_rw [mul_add, sum_add_distrib, hdiagY, hcross2]
-      linarith
-    rw [hquad] at hq_nn
-    have hX_le : ∑ x : X, p x * (η x / a x) ^ 2 ≤ ∑ x : X, η x ^ 2 := by
-      refine sum_le_sum fun x _ => ?_
-      have ha2 : a x ^ 2 = p x + ε := Real.sq_sqrt (by linarith [hp0 x])
-      rw [div_pow, ha2]
-      have hle : p x ≤ p x + ε := by linarith
-      have hden : 0 < p x + ε := by linarith [hp0 x]
-      calc p x * (η x ^ 2 / (p x + ε))
-          ≤ (p x + ε) * (η x ^ 2 / (p x + ε)) :=
-            mul_le_mul_of_nonneg_right hle (div_nonneg (sq_nonneg _) hden.le)
-        _ = η x ^ 2 := mul_div_cancel₀ _ hden.ne'
-    have hY_le : ∑ y : Y, q y * (ξ.ofLp y / b y) ^ 2 ≤ ∑ y : Y, ξ.ofLp y ^ 2 := by
-      refine sum_le_sum fun y _ => ?_
-      have hb2 : b y ^ 2 = q y + ε := Real.sq_sqrt (by linarith [hq0 y])
-      rw [div_pow, hb2]
-      have hle : q y ≤ q y + ε := by linarith
-      have hden : 0 < q y + ε := by linarith [hq0 y]
-      calc q y * (ξ.ofLp y ^ 2 / (q y + ε))
-          ≤ (q y + ε) * (ξ.ofLp y ^ 2 / (q y + ε)) :=
-            mul_le_mul_of_nonneg_right hle (div_nonneg (sq_nonneg _) hden.le)
-        _ = ξ.ofLp y ^ 2 := mul_div_cancel₀ _ hden.ne'
-    have hsq :
-        ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap C) ξ‖ ^ 2 ≤
-          ‖ξ‖ ^ 2 := by
-      rw [EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq]
-      have hcoord : ∀ x : X,
-          (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap C) ξ).ofLp x =
-            η x := fun _ => rfl
-      simp_rw [hcoord]
-      linarith
-    nlinarith [norm_nonneg (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans
-      LinearMap.toContinuousLinearMap C) ξ), norm_nonneg ξ]
+            ∑ x : X, (η x / a x) * (∑ y : Y, -W x y * (ξ.ofLp y / b y)) := by
+        simp_rw [mul_sum]
+        rw [sum_comm]
+        exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
+      rw [hswap, hcross1]
+    simp_rw [mul_add, sum_add_distrib, hdiagX, hdiagY, hcross1, hcross2]
+    ring
+  rw [hquad] at hq_nn
+  have hX_le := sum_mul_div_sqrt_add_le p η hp0 hε
+  have hY_le := sum_mul_div_sqrt_add_le q ξ.ofLp hq0 hε
+  have hsq :
+      ‖((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap C) ξ‖ ^ 2 ≤
+        ‖ξ‖ ^ 2 := by
+    rw [EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq]
+    have hcoord : ∀ x : X,
+        (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans LinearMap.toContinuousLinearMap C) ξ).ofLp x =
+          η x := fun _ => rfl
+    simp_rw [hcoord]
+    linarith
+  nlinarith [norm_nonneg (((Matrix.toEuclideanLin (𝕜 := ℝ)).trans
+    LinearMap.toContinuousLinearMap C) ξ), norm_nonneg ξ]
+
+private theorem sum_prod_mul_sqrt_sq {ι₁ ι₂ : Type*} [Fintype ι₁] [Fintype ι₂]
+    (p₁ : ι₁ → ℝ) (p₂ : ι₂ → ℝ) (hp₁ : ∀ i, 0 ≤ p₁ i) (hp₂ : ∀ j, 0 ≤ p₂ j)
+    {ε : ℝ} (hε : 0 < ε) :
+    ∑ p : ι₁ × ι₂, (Real.sqrt (p₁ p.1 + ε) * Real.sqrt (p₂ p.2 + ε)) ^ 2 =
+      (∑ i : ι₁, (p₁ i + ε)) * (∑ j : ι₂, (p₂ j + ε)) := by
+  rw [Fintype.sum_prod_type, sum_mul]
+  refine sum_congr rfl fun i _ => ?_
+  rw [mul_sum]
+  exact sum_congr rfl fun j _ => by
+    rw [mul_pow, Real.sq_sqrt (by linarith [hp₁ i]), Real.sq_sqrt (by linarith [hp₂ j])]
+
+private theorem sqrt_sum_mul_sqrt_sum_le_add_eps {X Y : Type*} [Fintype X] [Fintype Y]
+    (p : X → ℝ) (q : Y → ℝ) (hp : ∀ x, 0 ≤ p x) (hq : ∀ y, 0 ≤ q y)
+    {t ε : ℝ} (hs : (∑ x : X, p x) + (∑ y : Y, q y) ≤ 2 * t) (hε : 0 < ε) :
+    Real.sqrt (∑ x : X, (p x + ε)) * Real.sqrt (∑ y : Y, (q y + ε)) ≤
+      t + (Fintype.card X + Fintype.card Y : ℝ) * ε / 2 := by
+  have hP : 0 ≤ ∑ x : X, (p x + ε) := sum_nonneg fun x _ => by linarith [hp x]
+  have hQ : 0 ≤ ∑ y : Y, (q y + ε) := sum_nonneg fun y _ => by linarith [hq y]
+  have ham : Real.sqrt (∑ x : X, (p x + ε)) * Real.sqrt (∑ y : Y, (q y + ε)) ≤
+      ((∑ x : X, (p x + ε)) + (∑ y : Y, (q y + ε))) / 2 := by
+    nlinarith [sq_nonneg (Real.sqrt (∑ x : X, (p x + ε)) - Real.sqrt (∑ y : Y, (q y + ε))),
+      Real.sq_sqrt hP, Real.sq_sqrt hQ]
+  have hsum : (∑ x : X, (p x + ε)) + (∑ y : Y, (q y + ε)) =
+      (∑ x : X, p x) + (∑ y : Y, q y) + (Fintype.card X + Fintype.card Y : ℝ) * ε := by
+    simp only [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]
+    ring
+  linarith
+
+/-- Strict upper bound step for `gamma2Dual_kronecker`: `gamma2Dual (W₁ ⊗ₖ W₂) ≤ t₁ * t₂`
+whenever `gamma2Dual W₁ < t₁` and `gamma2Dual W₂ < t₂`. -/
+private theorem gamma2Dual_kronecker_le_of_lt {X₁ Y₁ X₂ Y₂ : Type*}
+    [Fintype X₁] [Fintype Y₁] [Fintype X₂] [Fintype Y₂]
+    (W₁ : Matrix X₁ Y₁ ℝ) (W₂ : Matrix X₂ Y₂ ℝ) {t₁ t₂ : ℝ}
+    (ht₁ : gamma2Dual W₁ < t₁) (ht₂ : gamma2Dual W₂ < t₂) :
+    gamma2Dual (W₁ ⊗ₖ W₂) ≤ t₁ * t₂ := by
+  classical
+  obtain ⟨p₁, q₁, hp₁, hq₁, hs₁, hpsd₁⟩ := exists_posSemidef_of_gamma2Dual_lt W₁ ht₁
+  obtain ⟨p₂, q₂, hp₂, hq₂, hs₂, hpsd₂⟩ := exists_posSemidef_of_gamma2Dual_lt W₂ ht₂
+  have ht₁_pos : 0 < t₁ := lt_of_le_of_lt (gamma2Dual_nonneg W₁) ht₁
+  have ht₂_pos : 0 < t₂ := lt_of_le_of_lt (gamma2Dual_nonneg W₂) ht₂
+  have heps : ∀ ε : ℝ, 0 < ε →
+      gamma2Dual (W₁ ⊗ₖ W₂) ≤
+        (t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2) *
+        (t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2) := by
+    intro ε hε
+    obtain ⟨hW₁_eq, hC₁_le⟩ := posSemidef_to_contraction W₁ p₁ q₁ hp₁ hq₁ hpsd₁ hε
+    obtain ⟨hW₂_eq, hC₂_le⟩ := posSemidef_to_contraction W₂ p₂ q₂ hp₂ hq₂ hpsd₂ hε
+    let a₁ : X₁ → ℝ := fun x => Real.sqrt (p₁ x + ε)
+    let b₁ : Y₁ → ℝ := fun y => Real.sqrt (q₁ y + ε)
+    let C₁ : Matrix X₁ Y₁ ℝ := Matrix.of fun x y => W₁ x y / (a₁ x * b₁ y)
+    let a₂ : X₂ → ℝ := fun x => Real.sqrt (p₂ x + ε)
+    let b₂ : Y₂ → ℝ := fun y => Real.sqrt (q₂ y + ε)
+    let C₂ : Matrix X₂ Y₂ ℝ := Matrix.of fun x y => W₂ x y / (a₂ x * b₂ y)
+    have hkron_eq : W₁ ⊗ₖ W₂ =
+        Matrix.of fun (x : X₁ × X₂) (y : Y₁ × Y₂) =>
+          (a₁ x.1 * a₂ x.2) * (b₁ y.1 * b₂ y.2) * (C₁ ⊗ₖ C₂) x y := by
+      ext ⟨x₁, x₂⟩ ⟨y₁, y₂⟩
+      simp only [Matrix.kroneckerMap_apply, Matrix.of_apply]
+      have h1 := hW₁_eq x₁ y₁
+      have h2 := hW₂_eq x₂ y₂
+      dsimp only [a₁, b₁, C₁, a₂, b₂, C₂] at h1 h2 ⊢
+      rw [h1, h2]
+      ring
+    have hC_norm : ‖C₁ ⊗ₖ C₂‖ ≤ 1 :=
+      (l2_opNorm_kronecker_le C₁ C₂).trans
+        ((mul_le_mul hC₁_le hC₂_le (norm_nonneg C₂) zero_le_one).trans_eq (one_mul 1))
+    have hspec := gamma2Dual_weighted_le_l2_opNorm
+      (fun x : X₁ × X₂ => a₁ x.1 * a₂ x.2) (fun y : Y₁ × Y₂ => b₁ y.1 * b₂ y.2) (C₁ ⊗ₖ C₂)
+    rw [← hkron_eq] at hspec
+    have hP₁ : 0 ≤ ∑ x₁ : X₁, (p₁ x₁ + ε) := sum_nonneg fun x _ => by linarith [hp₁ x]
+    have hQ₁ : 0 ≤ ∑ y₁ : Y₁, (q₁ y₁ + ε) := sum_nonneg fun y _ => by linarith [hq₁ y]
+    calc gamma2Dual (W₁ ⊗ₖ W₂)
+        ≤ Real.sqrt (∑ x : X₁ × X₂, (a₁ x.1 * a₂ x.2) ^ 2) *
+            Real.sqrt (∑ y : Y₁ × Y₂, (b₁ y.1 * b₂ y.2) ^ 2) * 1 :=
+          hspec.trans (mul_le_mul_of_nonneg_left hC_norm (by positivity))
+      _ = (Real.sqrt (∑ x₁ : X₁, (p₁ x₁ + ε)) * Real.sqrt (∑ y₁ : Y₁, (q₁ y₁ + ε))) *
+            (Real.sqrt (∑ x₂ : X₂, (p₂ x₂ + ε)) * Real.sqrt (∑ y₂ : Y₂, (q₂ y₂ + ε))) := by
+          rw [mul_one, sum_prod_mul_sqrt_sq p₁ p₂ hp₁ hp₂ hε,
+            sum_prod_mul_sqrt_sq q₁ q₂ hq₁ hq₂ hε, Real.sqrt_mul hP₁, Real.sqrt_mul hQ₁]
+          ring
+      _ ≤ (t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2) *
+            (t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2) :=
+          mul_le_mul (sqrt_sum_mul_sqrt_sum_le_add_eps p₁ q₁ hp₁ hq₁ hs₁ hε)
+            (sqrt_sum_mul_sqrt_sum_le_add_eps p₂ q₂ hp₂ hq₂ hs₂ hε)
+            (by positivity) (by positivity)
+  set c₁ : ℝ := (Fintype.card X₁ + Fintype.card Y₁ : ℝ) / 2
+  set c₂ : ℝ := (Fintype.card X₂ + Fintype.card Y₂ : ℝ) / 2
+  refine le_of_forall_pos_le_add_quad (by positivity : 0 ≤ t₁ * c₂ + t₂ * c₁)
+    (by positivity : 0 ≤ c₁ * c₂) fun ε hε => ?_
+  have h1 := heps ε hε
+  have hrew : (t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2) *
+      (t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2) =
+      t₁ * t₂ + ε * (t₁ * c₂ + t₂ * c₁) + ε ^ 2 * (c₁ * c₂) := by
+    dsimp only [c₁, c₂]
+    ring
+  linarith
 
 /-- Exact tensor-product multiplicativity of `gamma2Dual` ([LeeShraibmanSpalek2008]):
 `gamma2Dual (W₁ ⊗ₖ W₂) = gamma2Dual W₁ * gamma2Dual W₂`. -/
@@ -1103,132 +1184,68 @@ theorem gamma2Dual_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     (W₁ : Matrix X₁ Y₁ ℝ) (W₂ : Matrix X₂ Y₂ ℝ) :
     gamma2Dual (W₁ ⊗ₖ W₂) = gamma2Dual W₁ * gamma2Dual W₂ := by
   classical
-  refine le_antisymm ?_ (gamma2Dual_mul_le_gamma2Dual_kronecker W₁ W₂)
-  -- Prove `gamma2Dual (W₁ ⊗ₖ W₂) ≤ t₁ * t₂` for every `t₁ > gamma2Dual W₁`, `t₂ > gamma2Dual W₂`.
-  have hstrict : ∀ t₁ t₂ : ℝ, gamma2Dual W₁ < t₁ → gamma2Dual W₂ < t₂ →
-      gamma2Dual (W₁ ⊗ₖ W₂) ≤ t₁ * t₂ := by
-    intro t₁ t₂ ht₁ ht₂
-    obtain ⟨p₁, q₁, hp₁, hq₁, hs₁, hpsd₁⟩ := exists_posSemidef_of_gamma2Dual_lt W₁ ht₁
-    obtain ⟨p₂, q₂, hp₂, hq₂, hs₂, hpsd₂⟩ := exists_posSemidef_of_gamma2Dual_lt W₂ ht₂
-    have ht₁_pos : 0 < t₁ := lt_of_le_of_lt (gamma2Dual_nonneg W₁) ht₁
-    have ht₂_pos : 0 < t₂ := lt_of_le_of_lt (gamma2Dual_nonneg W₂) ht₂
-    have heps : ∀ ε : ℝ, 0 < ε →
-        gamma2Dual (W₁ ⊗ₖ W₂) ≤
-          (t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2) *
-          (t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2) := by
-      intro ε hε
-      obtain ⟨hW₁_eq, hC₁_le⟩ := posSemidef_to_contraction W₁ p₁ q₁ hp₁ hq₁ hpsd₁ hε
-      obtain ⟨hW₂_eq, hC₂_le⟩ := posSemidef_to_contraction W₂ p₂ q₂ hp₂ hq₂ hpsd₂ hε
-      let a₁ : X₁ → ℝ := fun x => Real.sqrt (p₁ x + ε)
-      let b₁ : Y₁ → ℝ := fun y => Real.sqrt (q₁ y + ε)
-      let C₁ : Matrix X₁ Y₁ ℝ := Matrix.of fun x y => W₁ x y / (a₁ x * b₁ y)
-      let a₂ : X₂ → ℝ := fun x => Real.sqrt (p₂ x + ε)
-      let b₂ : Y₂ → ℝ := fun y => Real.sqrt (q₂ y + ε)
-      let C₂ : Matrix X₂ Y₂ ℝ := Matrix.of fun x y => W₂ x y / (a₂ x * b₂ y)
-      have hkron_eq : W₁ ⊗ₖ W₂ =
-          Matrix.of fun (x : X₁ × X₂) (y : Y₁ × Y₂) =>
-            (a₁ x.1 * a₂ x.2) * (b₁ y.1 * b₂ y.2) * (C₁ ⊗ₖ C₂) x y := by
-        ext ⟨x₁, x₂⟩ ⟨y₁, y₂⟩
-        simp only [Matrix.kroneckerMap_apply, Matrix.of_apply]
-        have h1 := hW₁_eq x₁ y₁
-        have h2 := hW₂_eq x₂ y₂
-        dsimp only [a₁, b₁, C₁, a₂, b₂, C₂] at h1 h2 ⊢
-        rw [h1, h2]
-        ring
-      have hC_norm : ‖C₁ ⊗ₖ C₂‖ ≤ 1 := by
-        calc ‖C₁ ⊗ₖ C₂‖ ≤ ‖C₁‖ * ‖C₂‖ := l2_opNorm_kronecker_le C₁ C₂
-          _ ≤ 1 * 1 := mul_le_mul hC₁_le hC₂_le (norm_nonneg C₂) zero_le_one
-          _ = 1 := one_mul 1
-      have hspec := gamma2Dual_weighted_le_l2_opNorm
-        (fun x : X₁ × X₂ => a₁ x.1 * a₂ x.2) (fun y : Y₁ × Y₂ => b₁ y.1 * b₂ y.2) (C₁ ⊗ₖ C₂)
-      rw [← hkron_eq] at hspec
-      have hA_sq : ∑ x : X₁ × X₂, (a₁ x.1 * a₂ x.2) ^ 2 =
-          (∑ x₁ : X₁, (p₁ x₁ + ε)) * (∑ x₂ : X₂, (p₂ x₂ + ε)) := by
-        rw [Fintype.sum_prod_type, sum_mul]
-        refine sum_congr rfl fun x₁ _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun x₂ _ => ?_
-        rw [mul_pow, Real.sq_sqrt (by linarith [hp₁ x₁]), Real.sq_sqrt (by linarith [hp₂ x₂])]
-      have hB_sq : ∑ y : Y₁ × Y₂, (b₁ y.1 * b₂ y.2) ^ 2 =
-          (∑ y₁ : Y₁, (q₁ y₁ + ε)) * (∑ y₂ : Y₂, (q₂ y₂ + ε)) := by
-        rw [Fintype.sum_prod_type, sum_mul]
-        refine sum_congr rfl fun y₁ _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun y₂ _ => ?_
-        rw [mul_pow, Real.sq_sqrt (by linarith [hq₁ y₁]), Real.sq_sqrt (by linarith [hq₂ y₂])]
-      have hP₁ : 0 ≤ ∑ x₁ : X₁, (p₁ x₁ + ε) := sum_nonneg fun x _ => by linarith [hp₁ x]
-      have hP₂ : 0 ≤ ∑ x₂ : X₂, (p₂ x₂ + ε) := sum_nonneg fun x _ => by linarith [hp₂ x]
-      have hQ₁ : 0 ≤ ∑ y₁ : Y₁, (q₁ y₁ + ε) := sum_nonneg fun y _ => by linarith [hq₁ y]
-      have hQ₂ : 0 ≤ ∑ y₂ : Y₂, (q₂ y₂ + ε) := sum_nonneg fun y _ => by linarith [hq₂ y]
-      have hamgm₁ : Real.sqrt (∑ x₁ : X₁, (p₁ x₁ + ε)) * Real.sqrt (∑ y₁ : Y₁, (q₁ y₁ + ε)) ≤
-          t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2 := by
-        have h1 : Real.sqrt (∑ x₁ : X₁, (p₁ x₁ + ε)) * Real.sqrt (∑ y₁ : Y₁, (q₁ y₁ + ε)) ≤
-            ((∑ x₁ : X₁, (p₁ x₁ + ε)) + (∑ y₁ : Y₁, (q₁ y₁ + ε))) / 2 := by
-          nlinarith [sq_nonneg (Real.sqrt (∑ x₁ : X₁, (p₁ x₁ + ε)) -
-            Real.sqrt (∑ y₁ : Y₁, (q₁ y₁ + ε))),
-            Real.sq_sqrt hP₁, Real.sq_sqrt hQ₁]
-        have hsum1 : (∑ x₁ : X₁, (p₁ x₁ + ε)) + (∑ y₁ : Y₁, (q₁ y₁ + ε)) =
-            (∑ x₁ : X₁, p₁ x₁) + (∑ y₁ : Y₁, q₁ y₁) +
-              (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε := by
-          simp only [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]; ring
-        linarith
-      have hamgm₂ : Real.sqrt (∑ x₂ : X₂, (p₂ x₂ + ε)) * Real.sqrt (∑ y₂ : Y₂, (q₂ y₂ + ε)) ≤
-          t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2 := by
-        have h2 : Real.sqrt (∑ x₂ : X₂, (p₂ x₂ + ε)) * Real.sqrt (∑ y₂ : Y₂, (q₂ y₂ + ε)) ≤
-            ((∑ x₂ : X₂, (p₂ x₂ + ε)) + (∑ y₂ : Y₂, (q₂ y₂ + ε))) / 2 := by
-          nlinarith [sq_nonneg (Real.sqrt (∑ x₂ : X₂, (p₂ x₂ + ε)) -
-            Real.sqrt (∑ y₂ : Y₂, (q₂ y₂ + ε))),
-            Real.sq_sqrt hP₂, Real.sq_sqrt hQ₂]
-        have hsum2 : (∑ x₂ : X₂, (p₂ x₂ + ε)) + (∑ y₂ : Y₂, (q₂ y₂ + ε)) =
-            (∑ x₂ : X₂, p₂ x₂) + (∑ y₂ : Y₂, q₂ y₂) +
-              (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε := by
-          simp only [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]; ring
-        linarith
-      calc gamma2Dual (W₁ ⊗ₖ W₂)
-          ≤ Real.sqrt (∑ x : X₁ × X₂, (a₁ x.1 * a₂ x.2) ^ 2) *
-              Real.sqrt (∑ y : Y₁ × Y₂, (b₁ y.1 * b₂ y.2) ^ 2) * ‖C₁ ⊗ₖ C₂‖ := hspec
-        _ ≤ Real.sqrt (∑ x : X₁ × X₂, (a₁ x.1 * a₂ x.2) ^ 2) *
-              Real.sqrt (∑ y : Y₁ × Y₂, (b₁ y.1 * b₂ y.2) ^ 2) * 1 :=
-            mul_le_mul_of_nonneg_left hC_norm (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
-        _ = (Real.sqrt (∑ x₁ : X₁, (p₁ x₁ + ε)) * Real.sqrt (∑ y₁ : Y₁, (q₁ y₁ + ε))) *
-              (Real.sqrt (∑ x₂ : X₂, (p₂ x₂ + ε)) * Real.sqrt (∑ y₂ : Y₂, (q₂ y₂ + ε))) := by
-            rw [mul_one, hA_sq, hB_sq, Real.sqrt_mul hP₁, Real.sqrt_mul hQ₁]; ring
-        _ ≤ (t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2) *
-              (t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2) :=
-            mul_le_mul hamgm₁ hamgm₂
-              (mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)) (by positivity)
-    -- Send `ε → 0⁺`.
-    refine le_of_forall_pos_le_add fun δ hδ => ?_
-    set c₁ : ℝ := (Fintype.card X₁ + Fintype.card Y₁ : ℝ) / 2
-    set c₂ : ℝ := (Fintype.card X₂ + Fintype.card Y₂ : ℝ) / 2
-    have hc₁ : 0 ≤ c₁ := by positivity
-    have hc₂ : 0 ≤ c₂ := by positivity
-    set K : ℝ := t₁ * c₂ + t₂ * c₁ + c₁ * c₂ + 1
-    have hK : 0 < K := by positivity
-    set ε := min 1 (δ / K)
-    have hε_pos : 0 < ε := lt_min zero_lt_one (div_pos hδ hK)
-    have hε_le1 : ε ≤ 1 := min_le_left _ _
-    have hεK : ε * K ≤ δ := (le_div_iff₀ hK).mp (min_le_right _ _)
-    have h1 := heps ε hε_pos
-    have hrew : (t₁ + (Fintype.card X₁ + Fintype.card Y₁ : ℝ) * ε / 2) *
-        (t₂ + (Fintype.card X₂ + Fintype.card Y₂ : ℝ) * ε / 2) =
-        t₁ * t₂ + ε * (t₁ * c₂ + t₂ * c₁) + ε ^ 2 * (c₁ * c₂) := by
-      dsimp only [c₁, c₂]; ring
-    rw [hrew] at h1
-    have hsq_le : ε ^ 2 * (c₁ * c₂) ≤ ε * (c₁ * c₂) := by
-      have hε_sq : ε ^ 2 ≤ ε := by nlinarith
-      exact mul_le_mul_of_nonneg_right hε_sq (mul_nonneg hc₁ hc₂)
-    nlinarith
-  -- Send `t₁ → (gamma2Dual W₁)⁺` and `t₂ → (gamma2Dual W₂)⁺`.
-  refine le_of_forall_pos_le_add fun δ hδ => ?_
-  set M := gamma2Dual W₁ + gamma2Dual W₂ + 1
-  have hM_pos : 0 < M := by linarith [gamma2Dual_nonneg W₁, gamma2Dual_nonneg W₂]
-  set η := min 1 (δ / M)
-  have hη_pos : 0 < η := lt_min zero_lt_one (div_pos hδ hM_pos)
-  have hη_le1 : η ≤ 1 := min_le_left _ _
-  have hηM : η * M ≤ δ := (le_div_iff₀ hM_pos).mp (min_le_right _ _)
-  have h1 := hstrict (gamma2Dual W₁ + η) (gamma2Dual W₂ + η) (by linarith) (by linarith)
-  nlinarith
+  exact le_antisymm
+    (le_mul_of_forall_lt_mul (gamma2Dual_nonneg W₁) (gamma2Dual_nonneg W₂)
+      fun _ _ ht₁ ht₂ => gamma2Dual_kronecker_le_of_lt W₁ W₂ ht₁ ht₂)
+    (gamma2Dual_mul_le_gamma2Dual_kronecker W₁ W₂)
+
+/-- The unit ball of `γ₂` (`{v | HasFactorNorm 1 (toMat v)}`) is compact in `EuclideanSpace`. -/
+private theorem isCompact_hasFactorNorm_one {X Y : Type*} [Finite X] [Finite Y] :
+    IsCompact {v : EuclideanSpace ℝ (X × Y) | HasFactorNorm 1 (toMat v)} := by
+  classical
+  have := Fintype.ofFinite X
+  have := Fintype.ofFinite Y
+  let N := X ⊕ Y
+  let GSet : Set (EuclideanSpace ℝ (N × N)) :=
+    {v | (toMat v).PosSemidef ∧ ∀ i : N, v.ofLp (i, i) ≤ 1}
+  have hG_closed : IsClosed GSet := by
+    have hG_eq : GSet = {v : EuclideanSpace ℝ (N × N) | (toMat v).PosSemidef} ∩
+        ⋂ i : N, {v : EuclideanSpace ℝ (N × N) | v.ofLp (i, i) ≤ (1 : ℝ)} := by
+      ext v
+      simp [GSet]
+    rw [hG_eq]
+    exact isClosed_posSemidef_set.inter
+      (isClosed_iInter fun i : N =>
+        isClosed_le (EuclideanSpace.proj (i, i)).continuous continuous_const)
+  have hG_bdd : Bornology.IsBounded GSet := by
+    rw [Metric.isBounded_iff_subset_closedBall (0 : EuclideanSpace ℝ (N × N))]
+    refine ⟨Real.sqrt (Fintype.card (N × N) : ℝ), fun v hv => ?_⟩
+    rw [Metric.mem_closedBall, dist_zero_right]
+    obtain ⟨w, hinner⟩ := exists_gram_of_posSemidef hv.1
+    have hnorm (i : N) : ‖w i‖ ≤ 1 := by
+      have hsq : ‖w i‖ ^ 2 ≤ 1 := by
+        rw [← real_inner_self_eq_norm_sq, hinner]
+        exact hv.2 i
+      nlinarith [norm_nonneg (w i)]
+    have hentry (i j : N) : |v.ofLp (i, j)| ≤ 1 := by
+      have hEq : v.ofLp (i, j) = ⟪w i, w j⟫ := (hinner i j).symm
+      rw [hEq]
+      exact (abs_real_inner_le_norm (w i) (w j)).trans
+        ((mul_le_mul (hnorm i) (hnorm j) (norm_nonneg _) zero_le_one).trans_eq (one_mul 1))
+    have hsq : ‖v‖ ^ 2 ≤ (Real.sqrt (Fintype.card (N × N) : ℝ)) ^ 2 := by
+      rw [EuclideanSpace.real_norm_sq_eq, Real.sq_sqrt (Nat.cast_nonneg _)]
+      calc ∑ p : N × N, v.ofLp p ^ 2
+          ≤ ∑ _p : N × N, (1 : ℝ) := sum_le_sum fun ⟨i, j⟩ _ => by
+              simpa [sq_abs] using pow_le_pow_left₀ (abs_nonneg _) (hentry i j) 2
+        _ = (Fintype.card (N × N) : ℝ) := by simp
+    nlinarith [norm_nonneg v, Real.sqrt_nonneg (Fintype.card (N × N) : ℝ)]
+  let proj : EuclideanSpace ℝ (N × N) → EuclideanSpace ℝ (X × Y) := fun v =>
+    WithLp.toLp 2 fun p : X × Y => v.ofLp (Sum.inl p.1, Sum.inr p.2)
+  have hproj_cont : Continuous proj :=
+    (PiLp.continuous_toLp 2 (fun _ : X × Y => ℝ)).comp
+      (continuous_pi fun p => (EuclideanSpace.proj (Sum.inl p.1, Sum.inr p.2)).continuous)
+  have himg : {v : EuclideanSpace ℝ (X × Y) | HasFactorNorm 1 (toMat v)} = proj '' GSet := by
+    ext v
+    simp only [GSet, proj, Set.mem_ofPred_eq, Set.mem_image,
+      hasFactorNorm_one_iff_exists_posSemidef]
+    constructor
+    · rintro ⟨G, hG, hdiag, hblock⟩
+      exact ⟨fromMat G, ⟨by rw [toMat_fromMat]; exact hG, hdiag⟩,
+        PiLp.ext fun ⟨x, y⟩ => hblock x y⟩
+    · rintro ⟨w, ⟨hw_psd, hw_diag⟩, rfl⟩
+      exact ⟨toMat w, hw_psd, hw_diag, fun _ _ => rfl⟩
+  rw [himg]
+  exact (Metric.isCompact_of_isClosed_isBounded hG_closed hG_bdd).image hproj_cont
 
 /-- **Bipolar duality for `gamma2Norm`**: for every `A : Matrix X Y ℝ` and `0 < t < gamma2Norm A`,
 there exists a dual matrix `W` with `gamma2Dual W ≤ 1` and `t < |∑ x, ∑ y, A x y * W x y|`. -/
@@ -1238,94 +1255,11 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
   classical
   let E := EuclideanSpace ℝ (X × Y)
   let K : Set E := {v : E | HasFactorNorm 1 (toMat v)}
-  have hK_conv : Convex ℝ K := by
-    intro v₁ hv₁ v₂ hv₂ a b ha hb hab
+  have hK_conv : Convex ℝ K := fun v₁ hv₁ v₂ hv₂ a b ha hb hab => by
     change HasFactorNorm 1 (toMat (a • v₁ + b • v₂))
-    have hrew : toMat (a • v₁ + b • v₂) = a • toMat v₁ + b • toMat v₂ := by ext x y; rfl
-    rw [hrew]
+    rw [show toMat (a • v₁ + b • v₂) = a • toMat v₁ + b • toMat v₂ from Matrix.ext fun _ _ => rfl]
     have hadd := (hv₁.smul a).add (hv₂.smul b)
     rwa [abs_of_nonneg ha, abs_of_nonneg hb, mul_one, mul_one, hab] at hadd
-  have hK_compact : IsCompact K := by
-    let N := X ⊕ Y
-    let GSet : Set (EuclideanSpace ℝ (N × N)) :=
-      {v | (toMat v).PosSemidef ∧ ∀ i : N, v.ofLp (i, i) ≤ 1}
-    have hG_closed : IsClosed GSet := by
-      have hG_eq : GSet = {v : EuclideanSpace ℝ (N × N) | (toMat v).PosSemidef} ∩
-          ⋂ i : N, {v : EuclideanSpace ℝ (N × N) | v.ofLp (i, i) ≤ (1 : ℝ)} := by
-        ext v; simp [GSet]
-      rw [hG_eq]
-      exact isClosed_posSemidef_set.inter
-        (isClosed_iInter fun i : N =>
-          isClosed_le (EuclideanSpace.proj (i, i)).continuous continuous_const)
-    have hG_bdd : Bornology.IsBounded GSet := by
-      rw [Metric.isBounded_iff_subset_closedBall (0 : EuclideanSpace ℝ (N × N))]
-      refine ⟨Real.sqrt (Fintype.card (N × N) : ℝ), fun v hv => ?_⟩
-      rw [Metric.mem_closedBall, dist_zero_right]
-      have hentry (i j : N) : |v.ofLp (i, j)| ≤ 1 := by
-        have hpsd := (Matrix.posSemidef_iff_dotProduct_mulVec.mp hv.1).2
-        have hsym : v.ofLp (j, i) = v.ofLp (i, j) := by
-          have h := congrFun (congrFun hv.1.1 i) j
-          simpa [toMat, Matrix.conjTranspose_apply] using h
-        have hplus := hpsd (fun k => (if k = i then (1 : ℝ) else 0) + if k = j then 1 else 0)
-        have hminus := hpsd (fun k => (if k = i then (1 : ℝ) else 0) - if k = j then 1 else 0)
-        have heval (s : ℝ) :
-            star (fun k => (if k = i then (1 : ℝ) else 0) + s * if k = j then 1 else 0) ⬝ᵥ
-              (toMat v *ᵥ fun k => (if k = i then (1 : ℝ) else 0) + s * if k = j then 1 else 0) =
-            v.ofLp (i, i) + s ^ 2 * v.ofLp (j, j) + 2 * s * v.ofLp (i, j) := by
-          simp only [dotProduct, Matrix.mulVec, toMat, Matrix.of_apply, star_trivial,
-            add_mul, mul_add, sum_add_distrib, mul_ite, ite_mul, mul_zero, zero_mul]
-          have hmul_sum (c : ℝ) (a : N) :
-              ∑ k : N, (if k = a then c else 0) * v.ofLp (k, i) = c * v.ofLp (a, i) := by
-            simp [ite_mul]
-          have hmul_sum' (c : ℝ) (a : N) :
-              ∑ k : N, (if k = a then c else 0) * v.ofLp (k, j) = c * v.ofLp (a, j) := by
-            simp [ite_mul]
-          simp only [mul_assoc, sum_ite_eq', mem_univ, ↓reduceIte, one_mul, mul_one, hsym]
-          ring
-        have hp1 : 0 ≤ v.ofLp (i, i) + 1 ^ 2 * v.ofLp (j, j) + 2 * 1 * v.ofLp (i, j) := by
-          have hplus' : 0 ≤
-              star (fun k => (if k = i then (1 : ℝ) else 0) + 1 * if k = j then 1 else 0) ⬝ᵥ
-                (toMat v *ᵥ
-                  fun k => (if k = i then (1 : ℝ) else 0) + 1 * if k = j then 1 else 0) := by
-            simpa only [one_mul] using hplus
-          exact (heval 1).symm.trans_ge hplus'
-        have hm1 : 0 ≤ v.ofLp (i, i) + (-1) ^ 2 * v.ofLp (j, j) + 2 * (-1) * v.ofLp (i, j) := by
-          have hsub : (fun k : N => (if k = i then (1 : ℝ) else 0) - if k = j then 1 else 0) =
-              fun k => (if k = i then (1 : ℝ) else 0) + (-1 : ℝ) * if k = j then 1 else 0 := by
-            funext k; ring
-          rw [hsub] at hminus
-          exact (heval (-1)).symm.trans_ge hminus
-        have hi := hv.2 i
-        have hj := hv.2 j
-        rw [abs_le]
-        exact ⟨by linarith, by linarith⟩
-      have hsq : ‖v‖ ^ 2 ≤ (Real.sqrt (Fintype.card (N × N) : ℝ)) ^ 2 := by
-        rw [EuclideanSpace.real_norm_sq_eq, Real.sq_sqrt (Nat.cast_nonneg _)]
-        calc ∑ p : N × N, v.ofLp p ^ 2
-            ≤ ∑ _p : N × N, (1 : ℝ) := sum_le_sum fun ⟨i, j⟩ _ => by
-                have h := pow_le_pow_left₀ (abs_nonneg _) (hentry i j) 2
-                simpa [sq_abs] using h
-          _ = (Fintype.card (N × N) : ℝ) := by simp
-      nlinarith [norm_nonneg v, Real.sqrt_nonneg (Fintype.card (N × N) : ℝ)]
-    have hG_comp : IsCompact GSet := Metric.isCompact_of_isClosed_isBounded hG_closed hG_bdd
-    let proj : EuclideanSpace ℝ (N × N) → E := fun v =>
-      WithLp.toLp 2 fun p : X × Y => v.ofLp (Sum.inl p.1, Sum.inr p.2)
-    have hproj_cont : Continuous proj :=
-      (PiLp.continuous_toLp 2 (fun _ : X × Y => ℝ)).comp
-        (continuous_pi fun p => (EuclideanSpace.proj (Sum.inl p.1, Sum.inr p.2)).continuous)
-    have himg : K = proj '' GSet := by
-      ext v
-      simp only [K, GSet, proj, Set.mem_ofPred_eq, Set.mem_image,
-        hasFactorNorm_one_iff_exists_posSemidef]
-      constructor
-      · rintro ⟨G, hG, hdiag, hblock⟩
-        refine ⟨fromMat G, ⟨by rw [toMat_fromMat]; exact hG, hdiag⟩, ?_⟩
-        ext ⟨x, y⟩
-        exact hblock x y
-      · rintro ⟨w, ⟨hw_psd, hw_diag⟩, rfl⟩
-        exact ⟨toMat w, hw_psd, hw_diag, fun _ _ => rfl⟩
-    rw [himg]
-    exact hG_comp.image hproj_cont
   have hnot : fromMat (t⁻¹ • A) ∉ K := by
     intro hmem
     change HasFactorNorm 1 (toMat (fromMat (t⁻¹ • A))) at hmem
@@ -1334,7 +1268,8 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
       have h := hmem.smul t
       rwa [smul_inv_smul₀ ht0.ne', abs_of_pos ht0, mul_one] at h
     exact not_le_of_gt ht (gamma2Norm_le htA)
-  obtain ⟨L, s, hLK, hs_lt⟩ := geometric_hahn_banach_closed_point hK_conv hK_compact.isClosed hnot
+  obtain ⟨L, s, hLK, hs_lt⟩ :=
+    geometric_hahn_banach_closed_point hK_conv isCompact_hasFactorNorm_one.isClosed hnot
   let W₀ : Matrix X Y ℝ := toMat ((InnerProductSpace.toDual ℝ E).symm L)
   have hL_eq (M : Matrix X Y ℝ) : L (fromMat M) = ∑ x : X, ∑ y : Y, W₀ x y * M x y := by
     rw [← InnerProductSpace.toDual_symm_apply,
@@ -1342,8 +1277,8 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
   have hs_pos : 0 < s := by
     have h0K : (0 : E) ∈ K := by
       change HasFactorNorm 1 (toMat (0 : E))
-      have h0 : toMat (0 : E) = 0 := by ext x y; rfl
-      rw [h0]; exact HasFactorNorm.zero.mono zero_le_one
+      rw [show toMat (0 : E) = 0 from Matrix.ext fun _ _ => rfl]
+      exact HasFactorNorm.zero.mono zero_le_one
     have h0L := hLK 0 h0K
     rwa [map_zero] at h0L
   have hdual_le : gamma2Dual W₀ ≤ s := by
@@ -1359,7 +1294,7 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
       rw [← sum_neg_distrib]
       refine sum_congr rfl fun x _ => ?_
       rw [← sum_neg_distrib]
-      refine sum_congr rfl fun y _ => by simp
+      exact sum_congr rfl fun y _ => by simp
     rw [abs_le]
     exact ⟨by linarith, h1.le⟩
   refine ⟨s⁻¹ • W₀, ?_, ?_⟩
@@ -1370,7 +1305,7 @@ theorem exists_gamma2Dual_le_one_lt_abs_sum {X Y : Type*} [Fintype X] [Fintype Y
       rw [hL_eq (t⁻¹ • A), mul_sum]
       refine sum_congr rfl fun x _ => ?_
       rw [mul_sum]
-      refine sum_congr rfl fun y _ => by
+      exact sum_congr rfl fun y _ => by
         simp only [Matrix.smul_apply, smul_eq_mul]
         field_simp [ht0.ne', hs_pos.ne']
     have hgt : t < ∑ x : X, ∑ y : Y, A x y * (s⁻¹ • W₀) x y := by
@@ -1391,23 +1326,10 @@ theorem gamma2Norm_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
   have := Fintype.ofFinite X₂
   have := Fintype.ofFinite Y₂
   refine le_antisymm (gamma2Norm_kronecker_le (exists_hasFactorNorm A) (exists_hasFactorNorm B)) ?_
-  rcases (gamma2Norm_nonneg A).eq_or_lt with hA0 | hA_pos
-  · rw [← hA0, zero_mul]; exact gamma2Norm_nonneg _
-  rcases (gamma2Norm_nonneg B).eq_or_lt with hB0 | hB_pos
-  · rw [← hB0, mul_zero]; exact gamma2Norm_nonneg _
-  refine le_of_forall_pos_le_add fun ε hε => ?_
-  set M := gamma2Norm A + gamma2Norm B + 1
-  have hM_pos : 0 < M := by linarith
-  set δ := min (min (gamma2Norm A / 2) (gamma2Norm B / 2)) (ε / M)
-  have hδ_pos : 0 < δ := lt_min (lt_min (by linarith) (by linarith)) (div_pos hε hM_pos)
-  have ht₁_pos : 0 < gamma2Norm A - δ := by
-    have : δ ≤ gamma2Norm A / 2 := (min_le_left _ _).trans (min_le_left _ _)
-    linarith
-  have ht₂_pos : 0 < gamma2Norm B - δ := by
-    have : δ ≤ gamma2Norm B / 2 := (min_le_left _ _).trans (min_le_right _ _)
-    linarith
-  obtain ⟨W₁, hW₁_le, hW₁_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht₁_pos (by linarith)
-  obtain ⟨W₂, hW₂_le, hW₂_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum B ht₂_pos (by linarith)
+  refine mul_le_of_forall_lt_mul (gamma2Norm_nonneg A) (gamma2Norm_nonneg B)
+    (gamma2Norm_nonneg _) fun t₁ t₂ ht₁0 ht₁ ht₂0 ht₂ => ?_
+  obtain ⟨W₁, hW₁_le, hW₁_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum A ht₁0 ht₁
+  obtain ⟨W₂, hW₂_le, hW₂_gt⟩ := exists_gamma2Dual_le_one_lt_abs_sum B ht₂0 ht₂
   have hW_dual : gamma2Dual (W₁ ⊗ₖ W₂) ≤ 1 := by
     rw [gamma2Dual_kronecker]
     exact (mul_le_mul hW₁_le hW₂_le (gamma2Dual_nonneg W₂) zero_le_one).trans_eq (one_mul 1)
@@ -1415,31 +1337,17 @@ theorem gamma2Norm_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
       ∑ x : X₁ × X₂, ∑ y : Y₁ × Y₂, (W₁ ⊗ₖ W₂) x y * (A ⊗ₖ B) x y =
         (∑ x₁ : X₁, ∑ y₁ : Y₁, A x₁ y₁ * W₁ x₁ y₁) *
           (∑ x₂ : X₂, ∑ y₂ : Y₂, B x₂ y₂ * W₂ x₂ y₂) := by
-    rw [Fintype.sum_prod_type, sum_mul]
-    refine sum_congr rfl fun x₁ _ => ?_
-    rw [mul_sum]
-    have hinner (x₂ : X₂) :
-        ∑ y : Y₁ × Y₂, (W₁ ⊗ₖ W₂) (x₁, x₂) y * (A ⊗ₖ B) (x₁, x₂) y =
-          (∑ y₁ : Y₁, A x₁ y₁ * W₁ x₁ y₁) * (∑ y₂ : Y₂, B x₂ y₂ * W₂ x₂ y₂) := by
-      rw [Fintype.sum_prod_type, sum_mul]
-      refine sum_congr rfl fun y₁ _ => ?_
-      rw [mul_sum]
-      refine sum_congr rfl fun y₂ _ => by simp only [Matrix.kroneckerMap_apply]; ring
-    exact sum_congr rfl fun x₂ _ => hinner x₂
+    rw [sum_kronecker_mul W₁ W₂ A B]
+    congr 1 <;> exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => mul_comm _ _
   have hle := abs_sum_mul_le_gamma2Norm_mul_gamma2Dual (W₁ ⊗ₖ W₂) (A ⊗ₖ B)
   rw [hsum, abs_mul] at hle
-  have hprod : (gamma2Norm A - δ) * (gamma2Norm B - δ) ≤ gamma2Norm (A ⊗ₖ B) := by
-    calc (gamma2Norm A - δ) * (gamma2Norm B - δ)
-        ≤ |∑ x₁ : X₁, ∑ y₁ : Y₁, A x₁ y₁ * W₁ x₁ y₁| *
-            |∑ x₂ : X₂, ∑ y₂ : Y₂, B x₂ y₂ * W₂ x₂ y₂| :=
-          mul_le_mul hW₁_gt.le hW₂_gt.le ht₂_pos.le (abs_nonneg _)
-      _ ≤ gamma2Norm (A ⊗ₖ B) * gamma2Dual (W₁ ⊗ₖ W₂) := hle
-      _ ≤ gamma2Norm (A ⊗ₖ B) * 1 :=
-          mul_le_mul_of_nonneg_left hW_dual (gamma2Norm_nonneg _)
-      _ = gamma2Norm (A ⊗ₖ B) := mul_one _
-  have hδM : δ * M ≤ ε := (le_div_iff₀ hM_pos).mp (min_le_right _ _)
-  have hδ_le_M : δ * (gamma2Norm A + gamma2Norm B) ≤ δ * M := by nlinarith
-  nlinarith [sq_nonneg δ]
+  calc t₁ * t₂
+      ≤ |∑ x₁ : X₁, ∑ y₁ : Y₁, A x₁ y₁ * W₁ x₁ y₁| *
+          |∑ x₂ : X₂, ∑ y₂ : Y₂, B x₂ y₂ * W₂ x₂ y₂| :=
+        mul_le_mul hW₁_gt.le hW₂_gt.le ht₂0.le (abs_nonneg _)
+    _ ≤ gamma2Norm (A ⊗ₖ B) * gamma2Dual (W₁ ⊗ₖ W₂) := hle
+    _ ≤ gamma2Norm (A ⊗ₖ B) * 1 := mul_le_mul_of_nonneg_left hW_dual (gamma2Norm_nonneg _)
+    _ = gamma2Norm (A ⊗ₖ B) := mul_one _
 
 /-! ### Section 4: `k`-Fold Tensor Products and Direct Product Theorem for Discrepancy -/
 
@@ -1453,29 +1361,31 @@ theorem gamma2Norm_kronecker {X₁ Y₁ X₂ Y₂ : Type*}
     Matrix (Fin k → X) (Fin k → Y) ℝ :=
   tensorProdMat fun _ : Fin k => A
 
+/-- Splitting a `(k + 1)`-fold `tensorProdMat` into a Kronecker product via `Fin.consEquiv`. -/
+private theorem tensorProdMat_submatrix_consEquiv {X Y : Type*} {k : ℕ}
+    (M : Fin (k + 1) → Matrix X Y ℝ) :
+    (tensorProdMat M).submatrix (Fin.consEquiv fun _ => X) (Fin.consEquiv fun _ => Y) =
+      (M 0) ⊗ₖ tensorProdMat (fun i : Fin k => M i.succ) := by
+  ext ⟨x₀, x'⟩ ⟨y₀, y'⟩
+  simp [tensorProdMat, Matrix.kroneckerMap_apply, Fin.prod_univ_succ]
+
 /-- Exact `k`-fold multiplicativity of `gamma2Dual` on `tensorProdMat`. -/
 theorem gamma2Dual_tensorProdMat {X Y : Type*} [Fintype X] [Fintype Y] :
     ∀ {k : ℕ} (M : Fin k → Matrix X Y ℝ),
       gamma2Dual (tensorProdMat M) = ∏ i : Fin k, gamma2Dual (M i)
   | 0, M => by
-    have h1 : tensorProdMat M = Matrix.of fun _ _ => (1 : ℝ) := by
-      ext x y; simp [tensorProdMat]
+    have h1 : tensorProdMat M = Matrix.of fun _ _ => (1 : ℝ) := Matrix.ext fun _ _ => by
+      simp [tensorProdMat]
     rw [h1, Fin.prod_univ_zero]
     apply le_antisymm
-    · refine (gamma2Dual_le_sum_abs _).trans ?_
-      simp
+    · exact (gamma2Dual_le_sum_abs _).trans (by simp)
     · have hF : HasFactorNorm 1 (Matrix.of fun (_ : Fin 0 → X) (_ : Fin 0 → Y) => (1 : ℝ)) := by
         simpa using HasFactorNorm.const (X := Fin 0 → X) (Y := Fin 0 → Y) (1 : ℝ)
       simpa using abs_sum_mul_le_gamma2Dual
         (Matrix.of fun (_ : Fin 0 → X) (_ : Fin 0 → Y) => (1 : ℝ)) hF
   | k + 1, M => by
-    let eX : X × (Fin k → X) ≃ (Fin (k + 1) → X) := Fin.consEquiv (fun _ => X)
-    let eY : Y × (Fin k → Y) ≃ (Fin (k + 1) → Y) := Fin.consEquiv (fun _ => Y)
-    have hsub : (tensorProdMat M).submatrix eX eY =
-        (M 0) ⊗ₖ tensorProdMat (fun i : Fin k => M i.succ) := by
-      ext ⟨x₀, x'⟩ ⟨y₀, y'⟩
-      simp [tensorProdMat, Matrix.kroneckerMap_apply, eX, eY, Fin.prod_univ_succ]
-    rw [← gamma2Dual_submatrix_equiv (tensorProdMat M) eX eY, hsub, gamma2Dual_kronecker,
+    rw [← gamma2Dual_submatrix_equiv (tensorProdMat M) (Fin.consEquiv _) (Fin.consEquiv _),
+      tensorProdMat_submatrix_consEquiv, gamma2Dual_kronecker,
       gamma2Dual_tensorProdMat (fun i : Fin k => M i.succ), Fin.prod_univ_succ]
 
 /-- Exact `k`-fold multiplicativity of `gamma2Dual` on `tensorPow`. -/
@@ -1489,24 +1399,18 @@ theorem gamma2Norm_tensorProdMat {X Y : Type*} [Finite X] [Finite Y] :
     ∀ {k : ℕ} (M : Fin k → Matrix X Y ℝ),
       gamma2Norm (tensorProdMat M) = ∏ i : Fin k, gamma2Norm (M i)
   | 0, M => by
-    have h1 : tensorProdMat M = Matrix.of fun _ _ => (1 : ℝ) := by
-      ext x y; simp [tensorProdMat]
+    have h1 : tensorProdMat M = Matrix.of fun _ _ => (1 : ℝ) := Matrix.ext fun _ _ => by
+      simp [tensorProdMat]
     rw [h1, Fin.prod_univ_zero]
     apply le_antisymm
     · refine gamma2Norm_le ?_
       simpa using HasFactorNorm.const (X := Fin 0 → X) (Y := Fin 0 → Y) (1 : ℝ)
-    · have h := abs_apply_le_gamma2Norm
+    · simpa using abs_apply_le_gamma2Norm
         (exists_hasFactorNorm (Matrix.of fun (_ : Fin 0 → X) (_ : Fin 0 → Y) => (1 : ℝ)))
         Fin.elim0 Fin.elim0
-      simpa using h
   | k + 1, M => by
-    let eX : X × (Fin k → X) ≃ (Fin (k + 1) → X) := Fin.consEquiv (fun _ => X)
-    let eY : Y × (Fin k → Y) ≃ (Fin (k + 1) → Y) := Fin.consEquiv (fun _ => Y)
-    have hsub : (tensorProdMat M).submatrix eX eY =
-        (M 0) ⊗ₖ tensorProdMat (fun i : Fin k => M i.succ) := by
-      ext ⟨x₀, x'⟩ ⟨y₀, y'⟩
-      simp [tensorProdMat, Matrix.kroneckerMap_apply, eX, eY, Fin.prod_univ_succ]
-    rw [← gamma2Norm_submatrix_equiv (tensorProdMat M) eX eY, hsub, gamma2Norm_kronecker,
+    rw [← gamma2Norm_submatrix_equiv (tensorProdMat M) (Fin.consEquiv _) (Fin.consEquiv _),
+      tensorProdMat_submatrix_consEquiv, gamma2Norm_kronecker,
       gamma2Norm_tensorProdMat (fun i : Fin k => M i.succ), Fin.prod_univ_succ]
 
 /-- Exact `k`-fold multiplicativity of `gamma2Norm` on `tensorPow`:
@@ -1548,7 +1452,7 @@ theorem gamma2Norm_tensorPow {X Y : Type*} [Finite X] [Finite Y]
     intro _ _
     simpa [tsum_fintype] using ν.tsum_coe
 
-theorem pmfPow_apply_toReal {X Y : Type*} [Fintype X] [Fintype Y]
+private theorem pmfPow_apply_toReal {X Y : Type*} [Fintype X] [Fintype Y]
     (ν : PMF (X × Y)) (k : ℕ) (x : Fin k → X) (y : Fin k → Y) :
     (pmfPow ν k (x, y)).toReal = ∏ i : Fin k, (ν (x i, y i)).toReal := by
   simp [pmfPow, ENNReal.toReal_prod]
@@ -1573,22 +1477,17 @@ expressed as the Boolean-ring sum `∑ i ∈ S, v i`. -/
     (x : Fin k → X) (y : Fin k → Y) : Bool :=
   xorSubsetPow f Finset.univ x y
 
-theorem signVal_xorSubset {k : ℕ} (S : Finset (Fin k)) (v : Fin k → Bool) :
+private theorem signVal_xorSubset {k : ℕ} (S : Finset (Fin k)) (v : Fin k → Bool) :
     signVal (xorSubset S v) = ∏ i ∈ S, signVal (v i) :=
   BitString.signVal_sum S v
 
-theorem signVal_xorSubsetPow {X Y : Type*} (f : X → Y → Bool) {k : ℕ} (S : Finset (Fin k))
+private theorem signVal_xorSubsetPow {X Y : Type*} (f : X → Y → Bool) {k : ℕ} (S : Finset (Fin k))
     (x : Fin k → X) (y : Fin k → Y) :
     signVal (xorSubsetPow f S x y) = ∏ i ∈ S, signVal (f (x i) (y i)) :=
   signVal_xorSubset S (tuplePow f k x y)
 
-theorem signVal_xorPow {X Y : Type*} (f : X → Y → Bool) (k : ℕ)
-    (x : Fin k → X) (y : Fin k → Y) :
-    signVal (xorPow f k x y) = ∏ i : Fin k, signVal (f (x i) (y i)) :=
-  signVal_xorSubsetPow f Finset.univ x y
-
 /-- **Direct product bound on `gamma2Dual` for any subset parity `xorSubsetPow f S`**. -/
-theorem gamma2Dual_weightedSign_xorSubsetPow_le {X Y : Type*} [Fintype X] [Fintype Y]
+private theorem gamma2Dual_weightedSign_xorSubsetPow_le {X Y : Type*} [Fintype X] [Fintype Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) {k : ℕ} (S : Finset (Fin k)) :
     gamma2Dual (weightedSign (pmfPow ν k) (xorSubsetPow f S)) ≤
       gamma2Dual (weightedSign ν f) ^ #S := by
@@ -1633,27 +1532,16 @@ theorem discrepancy_xorPow_le_gamma2Dual_pow {X Y : Type*} [Fintype X] [Fintype 
   rw [Finset.card_univ, Fintype.card_fin] at h
   exact h
 
-/-- **Multiplicative Direct Product Theorem for Discrepancy (subset-parity Grothendieck form)**
-[LeeShraibmanSpalek2008]:
-`discrepancy (pmfPow ν k) (xorSubsetPow f S) ≤ (4 * krivineConstant * discrepancy ν f) ^ #S`. -/
-theorem discrepancy_xorSubsetPow_le_mul_discrepancy_pow {X Y : Type*} [Fintype X] [Fintype Y]
-    (ν : PMF (X × Y)) (f : X → Y → Bool) {k : ℕ} (S : Finset (Fin k)) :
-    discrepancy (pmfPow ν k) (xorSubsetPow f S) ≤
-      (4 * Matrix.krivineConstant * discrepancy ν f) ^ #S :=
-  (discrepancy_xorSubsetPow_le_gamma2Dual_pow ν f S).trans
-    (pow_le_pow_left₀ (gamma2Dual_nonneg _)
-      (gamma2Dual_weightedSign_le_four_mul_krivineConstant_mul_discrepancy ν f) _)
-
 /-- **Multiplicative Direct Product Theorem for Discrepancy (`k`-fold XOR Grothendieck form)**
 [LeeShraibmanSpalek2008]:
 `discrepancy (pmfPow ν k) (xorPow f k) ≤ (4 * krivineConstant * discrepancy ν f) ^ k`. -/
 theorem discrepancy_xorPow_le_mul_discrepancy_pow {X Y : Type*} [Fintype X] [Fintype Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) (k : ℕ) :
     discrepancy (pmfPow ν k) (xorPow f k) ≤
-      (4 * Matrix.krivineConstant * discrepancy ν f) ^ k := by
-  have h := discrepancy_xorSubsetPow_le_mul_discrepancy_pow ν f (Finset.univ : Finset (Fin k))
-  rw [Finset.card_univ, Fintype.card_fin] at h
-  exact h
+      (4 * Matrix.krivineConstant * discrepancy ν f) ^ k :=
+  (discrepancy_xorPow_le_gamma2Dual_pow ν f k).trans
+    (pow_le_pow_left₀ (gamma2Dual_nonneg _)
+      (gamma2Dual_weightedSign_le_four_mul_krivineConstant_mul_discrepancy ν f) k)
 
 /-- Binary direct product for discrepancy:
 `discrepancy (pmfProd ν₁ ν₂) (f₁ ⊕ f₂) ≤ (4 * K_G)² * discrepancy ν₁ f₁ * discrepancy ν₂ f₂`. -/
@@ -1766,6 +1654,54 @@ private theorem card_powerset_le_div_four_le (k : ℕ) :
     _ = (2 * (3 / 4 : ℝ) ^ 4) ^ (k / 4) := by rw [pow_mul, ← mul_pow]
     _ = (81 / 128 : ℝ) ^ (k / 4) := by norm_num
 
+/-- Boolean Fourier expansion of the exact-match success probability of a deterministic protocol
+computing `tuplePow f k` into the average of its subset-parity correlations. -/
+private theorem Protocol.successProb_tuplePow_eq_avg_xorSubset {X Y : Type*} [Fintype X] [Fintype Y]
+    (ν : PMF (X × Y)) (f : X → Y → Bool) (k : ℕ)
+    (p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Bool)) :
+    1 - p.distributionalError (pmfPow ν k) (fun x y out => tuplePow f k x y = out) =
+      (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k),
+        ∑ x : Fin k → X, ∑ y : Fin k → Y,
+          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+            signVal ((p.map (xorSubset S)).run x y) := by
+  classical
+  have hsucc_eq :
+      1 - p.distributionalError (pmfPow ν k) (fun x y out => tuplePow f k x y = out) =
+        ∑ x : Fin k → X, ∑ y : Fin k → Y,
+          if tuplePow f k x y = p.run x y then (pmfPow ν k (x, y)).toReal else 0 := by
+    rw [Protocol.distributionalError, PMF.errorProb_eq_sum,
+      ← Probability.PMF.sum_toReal (pmfPow ν k), ← sum_sub_distrib, ← Fintype.sum_prod_type']
+    refine sum_congr rfl fun q _ => ?_
+    by_cases h : tuplePow f k q.1 q.2 = p.run q.1 q.2 <;> simp [h]
+  rw [hsucc_eq]
+  have hpt (x : Fin k → X) (y : Fin k → Y) :
+      (if tuplePow f k x y = p.run x y then (pmfPow ν k (x, y)).toReal else 0) =
+        (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k),
+          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+            signVal ((p.map (xorSubset S)).run x y) := by
+    have hpull :
+        ∑ S : Finset (Fin k),
+            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+              signVal ((p.map (xorSubset S)).run x y) =
+          (pmfPow ν k (x, y)).toReal *
+            ∑ S : Finset (Fin k), signVal (xorSubset S (tuplePow f k x y)) *
+              signVal (xorSubset S (p.run x y)) := by
+      rw [mul_sum]
+      exact sum_congr rfl fun S _ => by simp only [xorSubsetPow, Protocol.run_map]; ring
+    rw [hpull, sum_signVal_xorSubset_mul]
+    by_cases h : tuplePow f k x y = p.run x y <;> simp [h, mul_comm]
+  simp_rw [hpt, ← mul_sum]
+  congr 1
+  calc ∑ x : Fin k → X, ∑ y : Fin k → Y, ∑ S : Finset (Fin k),
+          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+            signVal ((p.map (xorSubset S)).run x y)
+      = ∑ x : Fin k → X, ∑ S : Finset (Fin k), ∑ y : Fin k → Y,
+          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+            signVal ((p.map (xorSubset S)).run x y) := sum_congr rfl fun _ _ => sum_comm
+    _ = ∑ S : Finset (Fin k), ∑ x : Fin k → X, ∑ y : Fin k → Y,
+          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+            signVal ((p.map (xorSubset S)).run x y) := sum_comm
+
 /-- **Deterministic distributional Strong Direct Product Theorem (`γ₂*` form)**
 [LeeShraibmanSpalek2008]: any deterministic protocol `p` computing `tuplePow f k`
 under the product distribution `pmfPow ν k` has success probability at most
@@ -1777,109 +1713,37 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
       (81 / 128 : ℝ) ^ (k / 4) +
         (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
   classical
-  -- Express success probability `1 - err` as the average of subset-parity correlations.
-  have hsucc_eq :
-      1 - p.distributionalError (pmfPow ν k) (fun x y out => tuplePow f k x y = out) =
-        ∑ x : Fin k → X, ∑ y : Fin k → Y,
-          if tuplePow f k x y = p.run x y then (pmfPow ν k (x, y)).toReal else 0 := by
-    rw [Protocol.distributionalError, PMF.errorProb_eq_sum,
-      ← Probability.PMF.sum_toReal (pmfPow ν k), ← sum_sub_distrib, ← Fintype.sum_prod_type']
-    refine sum_congr rfl fun q _ => ?_
-    by_cases h : tuplePow f k q.1 q.2 = p.run q.1 q.2 <;> simp [h]
-  have hf_exp :
-      1 - p.distributionalError (pmfPow ν k) (fun x y out => tuplePow f k x y = out) =
-        (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k),
-          ∑ x : Fin k → X, ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y) := by
-    rw [hsucc_eq]
-    have hpt (x : Fin k → X) (y : Fin k → Y) :
-        (if tuplePow f k x y = p.run x y then (pmfPow ν k (x, y)).toReal else 0) =
-          (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k),
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y) := by
-      have hpull :
-          ∑ S : Finset (Fin k),
-              (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-                signVal ((p.map (xorSubset S)).run x y) =
-            (pmfPow ν k (x, y)).toReal *
-              ∑ S : Finset (Fin k), signVal (xorSubset S (tuplePow f k x y)) *
-                signVal (xorSubset S (p.run x y)) := by
-        rw [mul_sum]
-        refine sum_congr rfl fun S _ => by
-          simp only [xorSubsetPow, Protocol.run_map]; ring
-      rw [hpull, sum_signVal_xorSubset_mul]
-      by_cases h : tuplePow f k x y = p.run x y
-      · simp [h, mul_comm]
-      · simp [h]
-    simp_rw [hpt, ← mul_sum]
-    congr 1
-    calc ∑ x : Fin k → X, ∑ y : Fin k → Y, ∑ S : Finset (Fin k),
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y)
-        = ∑ x : Fin k → X, ∑ S : Finset (Fin k), ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y) :=
-          sum_congr rfl fun _ _ => sum_comm
-      _ = ∑ S : Finset (Fin k), ∑ x : Fin k → X, ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y) :=
-          sum_comm
-  rw [hf_exp]
-  -- Split subsets into `#S ≤ k / 4` (bounded trivially by `1`) and `#S > k / 4` (bounded by disc).
+  rw [p.successProb_tuplePow_eq_avg_xorSubset ν f k]
   let Low := Finset.univ.filter fun S : Finset (Fin k) => #S ≤ k / 4
   let High := Finset.univ.filter fun S : Finset (Fin k) => ¬ (#S ≤ k / 4)
-  have hsplit :
-      ∑ S : Finset (Fin k),
-          (∑ x : Fin k → X, ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y)) =
-        (∑ S ∈ Low, ∑ x : Fin k → X, ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y)) +
-        (∑ S ∈ High, ∑ x : Fin k → X, ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y)) :=
-    (sum_filter_add_sum_filter_not Finset.univ (fun S : Finset (Fin k) => #S ≤ k / 4) _).symm
+  let corr (S : Finset (Fin k)) : ℝ :=
+    ∑ x : Fin k → X, ∑ y : Fin k → Y,
+      (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
+        signVal ((p.map (xorSubset S)).run x y)
+  have hsplit : ∑ S : Finset (Fin k), corr S = (∑ S ∈ Low, corr S) + (∑ S ∈ High, corr S) :=
+    (sum_filter_add_sum_filter_not Finset.univ (fun S : Finset (Fin k) => #S ≤ k / 4) corr).symm
+  change (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k), corr S ≤ _
   rw [hsplit, mul_add]
-  have hlow :
-      (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, ∑ x : Fin k → X, ∑ y : Fin k → Y,
-          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) ≤
-        (81 / 128 : ℝ) ^ (k / 4) := by
-    have htriv (S : Finset (Fin k)) :
-        ∑ x : Fin k → X, ∑ y : Fin k → Y,
-          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) ≤ 1 := by
+  have hlow : (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, corr S ≤ (81 / 128 : ℝ) ^ (k / 4) := by
+    have htriv (S : Finset (Fin k)) : corr S ≤ 1 := by
       refine (le_abs_self _).trans ((abs_sum_le_sum_abs _ _).trans ?_)
       have h1 : ∑ x : Fin k → X, |∑ y : Fin k → Y,
             (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
               signVal ((p.map (xorSubset S)).run x y)| ≤
-          ∑ x : Fin k → X, ∑ y : Fin k → Y, (pmfPow ν k (x, y)).toReal := by
-        refine sum_le_sum fun x _ => (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun y _ => ?_)
-        simp only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_signVal, mul_one, le_rfl]
+          ∑ x : Fin k → X, ∑ y : Fin k → Y, (pmfPow ν k (x, y)).toReal :=
+        sum_le_sum fun x _ => (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun y _ => by
+          simp only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_signVal, mul_one, le_rfl])
       exact h1.trans_eq (by rw [← Fintype.sum_prod_type', Probability.PMF.sum_toReal (pmfPow ν k)])
-    have hsum_le : ∑ S ∈ Low, ∑ x : Fin k → X, ∑ y : Fin k → Y,
-          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) ≤ (#Low : ℝ) := by
-      calc _ ≤ ∑ _S ∈ Low, (1 : ℝ) := sum_le_sum fun S _ => htriv S
-        _ = (#Low : ℝ) := by simp
-    calc _ ≤ (1 / (2 : ℝ) ^ k) * (#Low : ℝ) := mul_le_mul_of_nonneg_left hsum_le (by positivity)
-      _ = (#Low : ℝ) / (2 : ℝ) ^ k := by ring
+    calc (1 / (2 : ℝ) ^ k) * ∑ S ∈ Low, corr S
+        ≤ (1 / (2 : ℝ) ^ k) * ∑ _S ∈ Low, (1 : ℝ) :=
+          mul_le_mul_of_nonneg_left (sum_le_sum fun S _ => htriv S) (by positivity)
+      _ = (#Low : ℝ) / (2 : ℝ) ^ k := by simp [div_eq_mul_inv, mul_comm]
       _ ≤ (81 / 128 : ℝ) ^ (k / 4) := card_powerset_le_div_four_le k
-  have hhigh :
-      (1 / (2 : ℝ) ^ k) * ∑ S ∈ High, ∑ x : Fin k → X, ∑ y : Fin k → Y,
-          (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) ≤
-        (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
+  have hhigh : (1 / (2 : ℝ) ^ k) * ∑ S ∈ High, corr S ≤
+      (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
     have hterm (S : Finset (Fin k)) (hS : S ∈ High) :
-        ∑ x : Fin k → X, ∑ y : Fin k → Y,
-            (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y) ≤
-          (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
-      have hge : k / 4 + 1 ≤ #S := by
-        have := (mem_filter.mp hS).2
-        omega
+        corr S ≤ (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
+      have hge : k / 4 + 1 ≤ #S := by have := (mem_filter.mp hS).2; omega
       have hdisc := (le_abs_self _).trans
         ((p.map (xorSubset S)).abs_sum_mul_signVal_le (pmfPow ν k) (xorSubsetPow f S))
       rw [Protocol.leafCount_map] at hdisc
@@ -1888,26 +1752,26 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
       have hpow : gamma2Dual (weightedSign ν f) ^ #S ≤
           gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) :=
         pow_le_pow_of_le_one (gamma2Dual_nonneg _) (gamma2Dual_weightedSign_le_one ν f) hge
-      calc _ ≤ (p.leafCount : ℝ) * discrepancy (pmfPow ν k) (xorSubsetPow f S) := hdisc
+      calc corr S
+          ≤ (p.leafCount : ℝ) * discrepancy (pmfPow ν k) (xorSubsetPow f S) := hdisc
         _ ≤ (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ #S :=
             mul_le_mul hleaves (discrepancy_xorSubsetPow_le_gamma2Dual_pow ν f S)
               discrepancy_nonneg (by positivity)
         _ ≤ (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) :=
             mul_le_mul_of_nonneg_left hpow (by positivity)
     have hcard_high : (#High : ℝ) ≤ (2 : ℝ) ^ k := by
-      have h1 : #High ≤ Fintype.card (Finset (Fin k)) := card_le_univ High
-      rw [Fintype.card_finset, Fintype.card_fin] at h1
-      exact_mod_cast h1
-    calc (1 / (2 : ℝ) ^ k) * ∑ S ∈ High, _
+      exact_mod_cast (card_le_univ High).trans_eq (by rw [Fintype.card_finset, Fintype.card_fin])
+    calc (1 / (2 : ℝ) ^ k) * ∑ S ∈ High, corr S
         ≤ (1 / (2 : ℝ) ^ k) * ∑ _S ∈ High,
             ((2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1)) :=
           mul_le_mul_of_nonneg_left (sum_le_sum hterm) (by positivity)
       _ = ((#High : ℝ) / (2 : ℝ) ^ k) *
             ((2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1)) := by
-          simp only [sum_const, nsmul_eq_mul]; ring
-      _ ≤ 1 * ((2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1)) := by
-          refine mul_le_mul_of_nonneg_right ((div_le_one (by positivity)).mpr hcard_high) ?_
-          exact mul_nonneg (by positivity) (pow_nonneg (gamma2Dual_nonneg _) _)
+          simp only [sum_const, nsmul_eq_mul]
+          ring
+      _ ≤ 1 * ((2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1)) :=
+          mul_le_mul_of_nonneg_right ((div_le_one (by positivity)).mpr hcard_high)
+            (mul_nonneg (by positivity) (pow_nonneg (gamma2Dual_nonneg _) _))
       _ = (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := one_mul _
   linarith
 
@@ -2108,12 +1972,12 @@ theorem PublicCoin.Solves.successProb_tuplePow_quadForm_le {ι : Type*} [Fintype
   let ν := PMF.uniformOfFintype ((↥X → Bool) × (↥Xᶜ → Bool))
   have hcard : (Fintype.card (↥X → Bool) : ℝ) * (Fintype.card (↥Xᶜ → Bool) : ℝ) =
       (2 : ℝ) ^ Fintype.card ι := by
-    have hcongr :
-        Fintype.card ((↥X → Bool) × (↥Xᶜ → Bool)) = Fintype.card (ι → Bool) :=
-      Fintype.card_congr (Equiv.piEquivPiSubtypeProd (fun i => i ∈ X) fun _ => Bool).symm
-    have heq : Fintype.card (↥X → Bool) * Fintype.card (↥Xᶜ → Bool) = 2 ^ Fintype.card ι := by
-      rw [← Fintype.card_prod, hcongr, Fintype.card_fun, Fintype.card_bool]
-    exact_mod_cast heq
+    have h1 : Fintype.card ((↥X → Bool) × (↥Xᶜ → Bool)) = 2 ^ Fintype.card ι :=
+      (Fintype.card_congr
+        (Equiv.piEquivPiSubtypeProd (fun i => i ∈ X) fun _ => Bool).symm).trans
+        (by rw [Fintype.card_fun, Fintype.card_bool])
+    rw [Fintype.card_prod] at h1
+    exact_mod_cast h1
   have hdual_le : gamma2Dual (weightedSign ν fQ) ≤
       1 / Real.sqrt ((2 : ℝ) ^ (Q + Qᵀ).cutRank X) := by
     have hmat : weightedSign ν fQ = ((2 : ℝ) ^ Fintype.card ι)⁻¹ • signMatrix ℝ fQ := by
