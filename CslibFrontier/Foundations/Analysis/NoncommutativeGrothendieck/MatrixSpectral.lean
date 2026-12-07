@@ -10,22 +10,23 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
 # Spectral calculus, threshold truncation, and noncommutative 4th-moment Khintchine inequality
 
 This module provides the operator-norm, Hermitian spectral-truncation, and matrix Rademacher moment
-machinery for finite-dimensional complex matrix C*-algebras `Matrix m m ℂ` consumed by the
-noncommutative Grothendieck inequality in `StateExtraction.lean` and `MatrixForms.lean`:
+machinery for finite-dimensional complex matrix C*-algebras `Matrix m m ℂ` used by the
+noncommutative Grothendieck modules (`StateExtraction.lean` and `CompletelyBounded.lean`):
 
 1. **Bilinear operator norm (`bilinOpNorm`)**: supremum of `‖B X Y‖` over `‖X‖ ≤ 1, ‖Y‖ ≤ 1` in
    the `ℓ²` (C*-algebra) matrix operator norm, with finiteness and homogeneity.
-2. **Hermitian spectral calculus and clamp decomposition**: for any Hermitian matrix `H` and
-   threshold `a > 0`, `H = hermitianClamp a hH + hermitianTail a hH` with
-   `‖hermitianClamp a hH‖ ≤ a`, `(hermitianClamp a hH)^2 ≤ H^2`, and
-   `(hermitianTail a hH)^2 ≤ (16 a²)⁻¹ • H^4` in the Loewner positive-semidefinite order.
+2. **Hermitian spectral clamp decomposition**: built directly on Mathlib's continuous functional
+   calculus `cfc`, for any Hermitian matrix `H` and threshold `a > 0`,
+   `H = hermitianClamp a H + hermitianTail a H` with `‖hermitianClamp a H‖ ≤ a`,
+   `(hermitianClamp a H)^2 ≤ H^2`, and `(hermitianTail a H)^2 ≤ (16 a²)⁻¹ • H^4` in the Loewner
+   positive-semidefinite order.
 3. **Noncommutative 4th-moment Khintchine inequality**: for Hermitian matrices `A_1, ..., A_r` with
    `∑ k, A_k * A_k ≤ 1`, the Rademacher average of `(∑ k, ε_k A_k)^4` is bounded by `3 • 1` in the
    Loewner order (`Cslib.Analysis.Grothendieck.rademacher_fourth_moment_le_three`).
@@ -34,9 +35,8 @@ noncommutative Grothendieck inequality in `StateExtraction.lean` and `MatrixForm
 
 * `Cslib.Analysis.Grothendieck.bilinOpNorm`: operator norm of a complex bilinear form on matrix
   algebras.
-* `Cslib.Analysis.Grothendieck.hermitianSpectralMap`,
-  `Cslib.Analysis.Grothendieck.hermitianClamp`, `Cslib.Analysis.Grothendieck.hermitianTail`:
-  Hermitian spectral calculus and threshold truncation.
+* `Cslib.Analysis.Grothendieck.hermitianClamp`, `Cslib.Analysis.Grothendieck.hermitianTail`:
+  Hermitian spectral threshold truncation and tail via Mathlib's `cfc`.
 * `Cslib.Analysis.Grothendieck.radSum`: Rademacher signed sum of a finite family of matrices.
 
 ## Main results
@@ -58,9 +58,11 @@ noncommutative Grothendieck inequality in `StateExtraction.lean` and `MatrixForm
 ## References
 
 * [G. Pisier, *Grothendieck's Theorem for Noncommutative C*-Algebras, with an Appendix on
-  Grothendieck's Constants*][Pisier1978].
-* [G. Pisier, *Probabilistic Methods in the Geometry of Banach Spaces*][Pisier1986].
-* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012] (Section 9).
+  Grothendieck's Constants*][Pisier1978] (locator not verified against primary text).
+* [G. Pisier, *Probabilistic Methods in the Geometry of Banach Spaces*][Pisier1986] (locator not
+  verified against primary text).
+* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012] (locator not verified
+  against primary text).
 -/
 
 public section
@@ -212,126 +214,38 @@ theorem norm_bilin_le_bilinOpNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ
 
 end BilinOpNorm
 
-/-! ### Spectral calculus and threshold clamp for Hermitian matrices -/
+/-! ### Spectral threshold clamp for Hermitian matrices via `cfc` -/
 
 section SpectralClamp
 
 variable {m : Type*} [Fintype m] [DecidableEq m]
 
-/-- Explicit spectral functional calculus for a Hermitian matrix `H` via its eigenvector unitary. -/
-@[expose] noncomputable def hermitianSpectralMap (f : ℝ → ℝ) {H : Matrix m m ℂ}
-    (hH : H.IsHermitian) :
-    Matrix m m ℂ :=
-  (hH.eigenvectorUnitary : Matrix m m ℂ) *
-    Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-    (star (hH.eigenvectorUnitary : Matrix m m ℂ))
+private theorem cfc_eq_conj_diagonal {H : Matrix m m ℂ} (hH : H.IsHermitian) (f : ℝ → ℝ) :
+    cfc f H = (hH.eigenvectorUnitary : Matrix m m ℂ) *
+      Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
+      (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ := by
+  rw [hH.cfc_eq f]
+  simp only [Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply, Function.comp_def,
+    Matrix.star_eq_conjTranspose]
+  rfl
 
-theorem hermitianSpectralMap_id {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap id hH = H := by
-  have h := hH.spectral_theorem.symm
-  rw [Unitary.conjStarAlgAut_apply] at h
-  exact h
-
-theorem hermitianSpectralMap_isHermitian (f : ℝ → ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    (hermitianSpectralMap f hH).IsHermitian := by
-  unfold hermitianSpectralMap Matrix.IsHermitian
-  rw [conjTranspose_mul, conjTranspose_mul, star_eq_conjTranspose, conjTranspose_conjTranspose,
-    diagonal_conjTranspose, Matrix.mul_assoc]
-  congr 2
-  ext i j
-  by_cases hij : i = j
-  · subst hij; simp
-  · simp [Matrix.diagonal_apply_ne _ hij]
-
-theorem hermitianSpectralMap_add (f g : ℝ → ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap f hH + hermitianSpectralMap g hH =
-      hermitianSpectralMap (fun t => f t + g t) hH := by
-  unfold hermitianSpectralMap
-  rw [← add_mul, ← mul_add]
-  congr 2
-  ext i j
-  by_cases hij : i = j
-  · subst hij; simp
-  · simp [Matrix.diagonal_apply_ne _ hij]
-
-theorem hermitianSpectralMap_sub (f g : ℝ → ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap f hH - hermitianSpectralMap g hH =
-      hermitianSpectralMap (fun t => f t - g t) hH := by
-  have h := hermitianSpectralMap_add g (fun t => f t - g t) hH
-  have heq : (fun t => g t + (f t - g t)) = f := funext fun t => by ring
-  rw [heq] at h
-  exact (eq_sub_of_add_eq' h).symm
-
-theorem hermitianSpectralMap_mul (f g : ℝ → ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap f hH * hermitianSpectralMap g hH =
-      hermitianSpectralMap (fun t => f t * g t) hH := by
-  unfold hermitianSpectralMap
-  have hu : (star (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-      (hH.eigenvectorUnitary : Matrix m m ℂ) = 1 :=
-    Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property
-  calc ((hH.eigenvectorUnitary : Matrix m m ℂ) *
-          diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-          star (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-        ((hH.eigenvectorUnitary : Matrix m m ℂ) *
-          diagonal (fun i => (g (hH.eigenvalues i) : ℂ)) *
-          star (hH.eigenvectorUnitary : Matrix m m ℂ))
-      = (hH.eigenvectorUnitary : Matrix m m ℂ) *
-          diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-          ((star (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-            (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-          diagonal (fun i => (g (hH.eigenvalues i) : ℂ)) *
-          star (hH.eigenvectorUnitary : Matrix m m ℂ) := by simp only [Matrix.mul_assoc]
-    _ = (hH.eigenvectorUnitary : Matrix m m ℂ) *
-          (diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-            diagonal (fun i => (g (hH.eigenvalues i) : ℂ))) *
-          star (hH.eigenvectorUnitary : Matrix m m ℂ) := by
-          rw [hu, Matrix.mul_one]; simp only [Matrix.mul_assoc]
-    _ = _ := by
-          rw [diagonal_mul_diagonal]
-          congr 2; ext i j
-          by_cases hij : i = j
-          · subst hij; simp
-          · simp [Matrix.diagonal_apply_ne _ hij]
-
-theorem hermitianSpectralMap_smul (c : ℝ) (f : ℝ → ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    (c : ℂ) • hermitianSpectralMap f hH = hermitianSpectralMap (fun t => c * f t) hH := by
-  unfold hermitianSpectralMap
-  rw [← Matrix.smul_mul, ← Matrix.mul_smul]
-  congr 2
-  ext i j
-  by_cases hij : i = j
-  · subst hij; simp
-  · simp [Matrix.diagonal_apply_ne _ hij]
-
-theorem hermitianSpectralMap_const_one {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap (fun _ => 1) hH = 1 := by
-  unfold hermitianSpectralMap
-  have h1 : diagonal (fun _ : m => ((1 : ℝ) : ℂ)) = (1 : Matrix m m ℂ) := by
-    ext i j; by_cases hij : i = j <;> simp [Matrix.diagonal, Matrix.one_apply, hij]
-  rw [h1, Matrix.mul_one]
-  exact Unitary.mul_star_self_of_mem hH.eigenvectorUnitary.property
-
-theorem hermitianSpectralMap_pow (k : ℕ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap (fun t => t ^ k) hH = H ^ k := by
-  induction k with
-  | zero =>
-    simpa [pow_zero] using hermitianSpectralMap_const_one hH
-  | succ k ih =>
-    have hmul := hermitianSpectralMap_mul (fun t => t ^ k) id hH
-    rw [ih, hermitianSpectralMap_id hH] at hmul
-    simpa [pow_succ] using hmul.symm
-
-theorem hermitianSpectralMap_le_of_le {f g : ℝ → ℝ} (hfg : ∀ t, f t ≤ g t)
-    {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap f hH ≤ hermitianSpectralMap g hH := by
-  rw [Matrix.le_iff, hermitianSpectralMap_sub]
-  unfold hermitianSpectralMap
-  rw [star_eq_conjTranspose]
-  have hdiag : (diagonal (fun i =>
-      ((g (hH.eigenvalues i) - f (hH.eigenvalues i) : ℝ) : ℂ))).PosSemidef := by
+private theorem cfc_le_cfc_of_eigenvalues_le {f g : ℝ → ℝ} {H : Matrix m m ℂ} (hH : H.IsHermitian)
+    (hfg : ∀ i : m, f (hH.eigenvalues i) ≤ g (hH.eigenvalues i)) :
+    cfc f H ≤ cfc g H := by
+  rw [Matrix.le_iff, cfc_eq_conj_diagonal hH f, cfc_eq_conj_diagonal hH g, ← sub_mul, ← mul_sub]
+  have hdiag : (Matrix.diagonal (fun i => (g (hH.eigenvalues i) : ℂ)) -
+      Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ))).PosSemidef := by
+    rw [show Matrix.diagonal (fun i => (g (hH.eigenvalues i) : ℂ)) -
+        Matrix.diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) =
+        Matrix.diagonal (fun i => ((g (hH.eigenvalues i) - f (hH.eigenvalues i) : ℝ) : ℂ)) by
+      ext i j
+      by_cases hij : i = j
+      · subst hij
+        simp
+      · simp [Matrix.diagonal_apply_ne _ hij]]
     rw [Matrix.posSemidef_diagonal_iff]
     intro i
-    exact Complex.zero_le_real.mpr (sub_nonneg.mpr (hfg (hH.eigenvalues i)))
+    exact Complex.zero_le_real.mpr (sub_nonneg.mpr (hfg i))
   exact hdiag.mul_mul_conjTranspose_same _
 
 private theorem l2_opNorm_unitary_le_one {U : Matrix m m ℂ} (hU : U ∈ unitaryGroup m ℂ) :
@@ -347,39 +261,33 @@ private theorem l2_opNorm_unitary_le_one {U : Matrix m m ℂ} (hU : U ∈ unitar
       simp [h0]
   nlinarith [norm_nonneg U]
 
-theorem norm_hermitianSpectralMap_le {f : ℝ → ℝ} {C : ℝ} (hC : 0 ≤ C) (hf : ∀ t, |f t| ≤ C)
-    {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    ‖hermitianSpectralMap f hH‖ ≤ C := by
-  unfold hermitianSpectralMap
+private theorem norm_cfc_le_of_eigenvalues {f : ℝ → ℝ} {C : ℝ} (hC : 0 ≤ C) {H : Matrix m m ℂ}
+    (hH : H.IsHermitian) (hf : ∀ i : m, |f (hH.eigenvalues i)| ≤ C) :
+    ‖cfc f H‖ ≤ C := by
+  rw [cfc_eq_conj_diagonal hH f]
   have hU1 : ‖(hH.eigenvectorUnitary : Matrix m m ℂ)‖ ≤ 1 :=
     l2_opNorm_unitary_le_one hH.eigenvectorUnitary.property
-  have hU2 : ‖star (hH.eigenvectorUnitary : Matrix m m ℂ)‖ ≤ 1 := by
-    rw [star_eq_conjTranspose, Matrix.l2_opNorm_conjTranspose]
+  have hU2 : ‖(hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖ ≤ 1 := by
+    rw [Matrix.l2_opNorm_conjTranspose]
     exact hU1
   have hD : ‖(diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) : Matrix m m ℂ)‖ ≤ C := by
     rw [Matrix.l2_opNorm_diagonal, pi_norm_le_iff_of_nonneg hC]
     intro i
     rw [Complex.norm_real, Real.norm_eq_abs]
-    exact hf (hH.eigenvalues i)
+    exact hf i
   calc ‖(hH.eigenvectorUnitary : Matrix m m ℂ) *
           diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) *
-          star (hH.eigenvectorUnitary : Matrix m m ℂ)‖
+          (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖
       ≤ ‖(hH.eigenvectorUnitary : Matrix m m ℂ) *
           diagonal (fun i => (f (hH.eigenvalues i) : ℂ))‖ *
-          ‖star (hH.eigenvectorUnitary : Matrix m m ℂ)‖ := Matrix.l2_opNorm_mul _ _
+          ‖(hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖ := Matrix.l2_opNorm_mul _ _
     _ ≤ (‖(hH.eigenvectorUnitary : Matrix m m ℂ)‖ *
           ‖(diagonal (fun i => (f (hH.eigenvalues i) : ℂ)) : Matrix m m ℂ)‖) *
-          ‖star (hH.eigenvectorUnitary : Matrix m m ℂ)‖ := by
+          ‖(hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ‖ := by
         gcongr
         exact Matrix.l2_opNorm_mul _ _
     _ ≤ (1 * C) * 1 := by gcongr
     _ = C := by ring
-
-/-- Constant spectral map: `hermitianSpectralMap (fun _ => c) hH = (c : ℂ) • 1`. -/
-theorem hermitianSpectralMap_const (c : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianSpectralMap (fun _ => c) hH = (c : ℂ) • 1 := by
-  simpa only [mul_one, hermitianSpectralMap_const_one] using
-    (hermitianSpectralMap_smul c (fun _ => 1) hH).symm
 
 /-- Every eigenvalue of a Hermitian matrix has absolute value at most its `ℓ²` operator norm. -/
 theorem abs_eigenvalues_le_opNorm {H : Matrix m m ℂ} (hH : H.IsHermitian) (i : m) :
@@ -400,39 +308,23 @@ theorem abs_eigenvalues_le_opNorm {H : Matrix m m ℂ} (hH : H.IsHermitian) (i :
 theorem norm_sq_le_trace_sq_herm {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     ‖H‖ ^ 2 ≤ (H * H).trace.re := by
   have htr : (H * H).trace.re = ∑ j : m, hH.eigenvalues j ^ 2 := by
-    have hsq : H * H = hermitianSpectralMap (fun t => t ^ 2) hH := by
-      rw [← sq, hermitianSpectralMap_pow]
-    rw [hsq, hermitianSpectralMap, Matrix.trace_mul_cycle,
+    have hsq : H * H = cfc (fun t : ℝ => t ^ 2) H := by
+      rw [← sq, cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
+    rw [hsq, cfc_eq_conj_diagonal hH, Matrix.trace_mul_cycle, ← star_eq_conjTranspose,
       Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property, Matrix.one_mul,
       Matrix.trace_diagonal, Complex.re_sum]
     simp only [Complex.ofReal_re]
   have hnn : 0 ≤ (H * H).trace.re := by
-    rw [htr]; exact sum_nonneg fun _ _ => sq_nonneg _
+    rw [htr]
+    exact sum_nonneg fun _ _ => sq_nonneg _
   have hle : ‖H‖ ≤ √((H * H).trace.re) := by
-    have hU1 : ‖(hH.eigenvectorUnitary : Matrix m m ℂ)‖ ≤ 1 :=
-      l2_opNorm_unitary_le_one hH.eigenvectorUnitary.property
-    have hU2 : ‖star (hH.eigenvectorUnitary : Matrix m m ℂ)‖ ≤ 1 := by
-      rw [star_eq_conjTranspose, Matrix.l2_opNorm_conjTranspose]; exact hU1
-    have hD : ‖(diagonal (fun i => (hH.eigenvalues i : ℂ)) : Matrix m m ℂ)‖ ≤
-        √((H * H).trace.re) := by
-      rw [Matrix.l2_opNorm_diagonal, pi_norm_le_iff_of_nonneg (Real.sqrt_nonneg _)]
-      intro i
-      rw [Complex.norm_real, Real.norm_eq_abs, ← Real.sqrt_sq_eq_abs]
-      refine Real.sqrt_le_sqrt ?_
-      rw [htr]
-      exact Finset.single_le_sum (fun j _ => sq_nonneg _) (mem_univ i)
-    calc ‖H‖
-        = ‖hermitianSpectralMap id hH‖ := by rw [hermitianSpectralMap_id hH]
-      _ = ‖(hH.eigenvectorUnitary : Matrix m m ℂ) *
-            diagonal (fun i => (hH.eigenvalues i : ℂ)) *
-            star (hH.eigenvectorUnitary : Matrix m m ℂ)‖ := rfl
-      _ ≤ (‖(hH.eigenvectorUnitary : Matrix m m ℂ)‖ *
-            ‖(diagonal (fun i => (hH.eigenvalues i : ℂ)) : Matrix m m ℂ)‖) *
-            ‖star (hH.eigenvectorUnitary : Matrix m m ℂ)‖ :=
-          (Matrix.l2_opNorm_mul _ _).trans
-            (mul_le_mul_of_nonneg_right (Matrix.l2_opNorm_mul _ _) (norm_nonneg _))
-      _ ≤ (1 * √((H * H).trace.re)) * 1 := by gcongr
-      _ = √((H * H).trace.re) := by ring
+    have hid : ‖H‖ = ‖cfc (id : ℝ → ℝ) H‖ := by rw [cfc_id ℝ H (ha := hH.isSelfAdjoint)]
+    rw [hid]
+    refine norm_cfc_le_of_eigenvalues (Real.sqrt_nonneg _) hH fun i => ?_
+    rw [id, ← Real.sqrt_sq_eq_abs]
+    refine Real.sqrt_le_sqrt ?_
+    rw [htr]
+    exact Finset.single_le_sum (fun j _ => sq_nonneg _) (mem_univ i)
   calc ‖H‖ ^ 2 ≤ (√((H * H).trace.re)) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) hle 2
     _ = (H * H).trace.re := Real.sq_sqrt hnn
 
@@ -477,61 +369,53 @@ private theorem posSemidef_sq_le_self {S : Matrix m m ℂ} (hS0 : S.PosSemidef) 
   have hle1 : ∀ i : m, hH.eigenvalues i ≤ 1 := by
     intro i
     have h1sub : (1 - S).PosSemidef := Matrix.le_iff.mp hS1
-    have hdiag : 1 - S = hermitianSpectralMap (fun t => 1 - t) hH := by
-      have hsub := hermitianSpectralMap_sub (fun _ => 1) id hH
-      rw [hermitianSpectralMap_const_one hH, hermitianSpectralMap_id hH] at hsub
-      exact hsub
-    have hnonneg : (diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ))).PosSemidef := by
-      have hU := h1sub.mul_mul_conjTranspose_same (star (hH.eigenvectorUnitary : Matrix m m ℂ))
-      rw [hdiag, hermitianSpectralMap] at hU
-      have hmul1 : (star (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-          (hH.eigenvectorUnitary : Matrix m m ℂ) = 1 :=
-        Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property
-      have heq : (star (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-          ((hH.eigenvectorUnitary : Matrix m m ℂ) *
-            diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) *
-            star (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-          (star (hH.eigenvectorUnitary : Matrix m m ℂ))ᴴ =
-          diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) := by
-        rw [star_eq_conjTranspose, conjTranspose_conjTranspose]
-        calc (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ *
-              ((hH.eigenvectorUnitary : Matrix m m ℂ) *
-                diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) *
-                (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ) *
-              (hH.eigenvectorUnitary : Matrix m m ℂ)
-            = ((hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ *
-                (hH.eigenvectorUnitary : Matrix m m ℂ)) *
-              diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) *
-              ((hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ *
-                (hH.eigenvectorUnitary : Matrix m m ℂ)) := by
-              simp only [Matrix.mul_assoc]
-          _ = diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) := by
-              rw [← star_eq_conjTranspose, hmul1, Matrix.one_mul, Matrix.mul_one]
-      rwa [heq] at hU
-    have hi := (Matrix.posSemidef_diagonal_iff.mp hnonneg) i
-    linarith [Complex.zero_le_real.mp hi]
-  rw [Matrix.le_iff]
-  have hdiff : S - S * S = hermitianSpectralMap (fun t => t - t ^ 2) hH := by
-    have hsub := hermitianSpectralMap_sub id (fun t => t ^ 2) hH
-    rw [hermitianSpectralMap_id hH, hermitianSpectralMap_pow 2 hH, sq] at hsub
-    exact hsub
-  rw [hdiff]
-  unfold hermitianSpectralMap
-  rw [star_eq_conjTranspose]
-  have hdiag : (diagonal (fun i =>
-      ((hH.eigenvalues i - hH.eigenvalues i ^ 2 : ℝ) : ℂ))).PosSemidef := by
-    rw [Matrix.posSemidef_diagonal_iff]
-    intro i
+    have hU := h1sub.mul_mul_conjTranspose_same (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ
+    have h1 : (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ *
+        (hH.eigenvectorUnitary : Matrix m m ℂ) = 1 :=
+      Unitary.star_mul_self_of_mem hH.eigenvectorUnitary.property
+    have hdiag : (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ * (1 - S) *
+        ((hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ)ᴴ =
+        diagonal (fun j => ((1 - hH.eigenvalues j : ℝ) : ℂ)) := by
+      rw [conjTranspose_conjTranspose, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, h1]
+      have hS : (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ * S *
+          (hH.eigenvectorUnitary : Matrix m m ℂ) =
+          diagonal (fun j => (hH.eigenvalues j : ℂ)) := by
+        have hS_spec : S = (hH.eigenvectorUnitary : Matrix m m ℂ) *
+            diagonal (fun j => (hH.eigenvalues j : ℂ)) *
+            (hH.eigenvectorUnitary : Matrix m m ℂ)ᴴ :=
+          (cfc_id ℝ S (ha := hH.isSelfAdjoint)).symm.trans (cfc_eq_conj_diagonal hH id)
+        conv_lhs => enter [1, 2]; rw [hS_spec]
+        simp only [← Matrix.mul_assoc, h1, Matrix.one_mul]
+        rw [Matrix.mul_assoc, h1, Matrix.mul_one]
+      rw [hS]
+      ext a b
+      by_cases hab : a = b
+      · subst hab
+        simp
+      · simp [Matrix.one_apply_ne hab, Matrix.diagonal_apply_ne _ hab]
+    rw [hdiag, Matrix.posSemidef_diagonal_iff] at hU
+    linarith [Complex.zero_le_real.mp (hU i)]
+  rw [← sq, ← cfc_pow_id (R := ℝ) S 2 (ha := hH.isSelfAdjoint)]
+  conv_rhs => rw [← cfc_id ℝ S (ha := hH.isSelfAdjoint)]
+  exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
     have h0 : 0 ≤ hH.eigenvalues i := hS0.eigenvalues_nonneg i
     have h1 : hH.eigenvalues i ≤ 1 := hle1 i
-    exact Complex.zero_le_real.mpr (by nlinarith)
-  exact hdiag.mul_mul_conjTranspose_same _
+    dsimp only [id]
+    nlinarith
 
 /-- Scalar threshold clamp function `max (-a) (min a t)`. -/
 private def clampFun (a t : ℝ) : ℝ := max (-a) (min a t)
 
 /-- Scalar tail remainder `t - clampFun a t`. -/
 private def tailFun (a t : ℝ) : ℝ := t - clampFun a t
+
+private theorem continuous_clampFun (a : ℝ) : Continuous (clampFun a) := by
+  unfold clampFun
+  fun_prop
+
+private theorem continuous_tailFun (a : ℝ) : Continuous (tailFun a) := by
+  unfold tailFun
+  exact continuous_id.sub (continuous_clampFun a)
 
 private theorem abs_clampFun_le {a : ℝ} (ha : 0 ≤ a) (t : ℝ) : |clampFun a t| ≤ a := by
   unfold clampFun
@@ -547,15 +431,19 @@ private theorem clampFun_sq_le {a : ℝ} (ha : 0 ≤ a) (t : ℝ) : clampFun a t
     constructor
     · by_cases h : -a ≤ t
       · rcases le_total a t with hat | hat
-        · rw [min_eq_left hat, max_eq_right (by linarith)]; linarith [le_abs_self t, neg_abs_le t]
-        · rw [min_eq_right hat, max_eq_right h]; exact neg_abs_le t
+        · rw [min_eq_left hat, max_eq_right (by linarith)]
+          linarith [le_abs_self t, neg_abs_le t]
+        · rw [min_eq_right hat, max_eq_right h]
+          exact neg_abs_le t
       · push Not at h
         rw [min_eq_right (by linarith), max_eq_left h.le]
         linarith [neg_abs_le t]
     · by_cases h : t ≤ a
       · rcases le_total (-a) t with hat | hat
-        · rw [min_eq_right h, max_eq_right hat]; exact le_abs_self t
-        · rw [min_eq_right h, max_eq_left hat]; linarith [le_abs_self t, neg_abs_le t]
+        · rw [min_eq_right h, max_eq_right hat]
+          exact le_abs_self t
+        · rw [min_eq_right h, max_eq_left hat]
+          linarith [le_abs_self t, neg_abs_le t]
       · push Not at h
         rw [min_eq_left h.le, max_eq_right (by linarith)]
         linarith [le_abs_self t]
@@ -583,45 +471,60 @@ private theorem tailFun_sq_le {a : ℝ} (ha : 0 < a) (t : ℝ) :
   field_simp [ha.ne']
   ring
 
-/-- Spectral clamp of a Hermitian matrix `H` at threshold `a`. -/
-noncomputable def hermitianClamp (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) : Matrix m m ℂ :=
-  hermitianSpectralMap (clampFun a) hH
+/-- Spectral clamp of a Hermitian matrix `H` at threshold `a`:
+`cfc (fun t => max (-a) (min a t)) H`. -/
+noncomputable def hermitianClamp (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ :=
+  cfc (clampFun a) H
 
-/-- Spectral tail `H - hermitianClamp a hH` of a Hermitian matrix `H` at threshold `a`. -/
-noncomputable def hermitianTail (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) : Matrix m m ℂ :=
-  hermitianSpectralMap (tailFun a) hH
+/-- Spectral tail of a Hermitian matrix `H` at threshold `a`:
+`cfc (fun t => t - max (-a) (min a t)) H`. -/
+noncomputable def hermitianTail (a : ℝ) (H : Matrix m m ℂ) : Matrix m m ℂ :=
+  cfc (tailFun a) H
 
 theorem hermitianClamp_add_tail (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianClamp a hH + hermitianTail a hH = H := by
+    hermitianClamp a H + hermitianTail a H = H := by
   unfold hermitianClamp hermitianTail
-  rw [hermitianSpectralMap_add]
-  have heq : (fun t => clampFun a t + tailFun a t) = id :=
-    funext fun t => by unfold tailFun; dsimp only [id]; ring
-  rw [heq, hermitianSpectralMap_id]
+  rw [← cfc_add (hf := (continuous_clampFun a).continuousOn)
+    (hg := (continuous_tailFun a).continuousOn)]
+  have heq : (fun t => clampFun a t + tailFun a t) = fun t => t :=
+    funext fun t => by unfold tailFun; ring
+  rw [heq, cfc_id' ℝ H (ha := hH.isSelfAdjoint)]
 
-theorem hermitianClamp_isHermitian (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    (hermitianClamp a hH).IsHermitian :=
-  hermitianSpectralMap_isHermitian _ hH
+theorem hermitianClamp_isHermitian (a : ℝ) (H : Matrix m m ℂ) :
+    (hermitianClamp a H).IsHermitian :=
+  cfc_predicate (clampFun a) H
 
-theorem hermitianTail_isHermitian (a : ℝ) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    (hermitianTail a hH).IsHermitian :=
-  hermitianSpectralMap_isHermitian _ hH
+theorem hermitianTail_isHermitian (a : ℝ) (H : Matrix m m ℂ) :
+    (hermitianTail a H).IsHermitian :=
+  cfc_predicate (tailFun a) H
 
 theorem norm_hermitianClamp_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    ‖hermitianClamp a hH‖ ≤ a :=
-  norm_hermitianSpectralMap_le ha (abs_clampFun_le ha) hH
+    ‖hermitianClamp a H‖ ≤ a :=
+  norm_cfc_le_of_eigenvalues ha hH fun i => abs_clampFun_le ha (hH.eigenvalues i)
 
 theorem hermitianClamp_sq_le {a : ℝ} (ha : 0 ≤ a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianClamp a hH * hermitianClamp a hH ≤ H * H := by
+    hermitianClamp a H * hermitianClamp a H ≤ H * H := by
   unfold hermitianClamp
-  rw [hermitianSpectralMap_mul, ← sq, ← hermitianSpectralMap_pow 2 hH]
-  exact hermitianSpectralMap_le_of_le (fun t => by simpa [sq] using clampFun_sq_le ha t) hH
+  rw [← cfc_mul (hf := (continuous_clampFun a).continuousOn)
+    (hg := (continuous_clampFun a).continuousOn),
+    ← sq, ← cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
+  exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
+    simpa [sq] using clampFun_sq_le ha (hH.eigenvalues i)
 
 theorem hermitianTail_sq_le {a : ℝ} (ha : 0 < a) {H : Matrix m m ℂ} (hH : H.IsHermitian) :
-    hermitianTail a hH * hermitianTail a hH ≤ (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) := by
+    hermitianTail a H * hermitianTail a H ≤ (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) := by
   unfold hermitianTail
-  rw [hermitianSpectralMap_mul, ← hermitianSpectralMap_pow 4 hH, hermitianSpectralMap_smul]
-  exact hermitianSpectralMap_le_of_le (fun t => by simpa [sq] using tailFun_sq_le ha t) hH
+  rw [← cfc_mul (hf := (continuous_tailFun a).continuousOn)
+    (hg := (continuous_tailFun a).continuousOn)]
+  have hrhs : (((16 * a ^ 2)⁻¹ : ℝ) : ℂ) • (H ^ 4) =
+      cfc (fun t : ℝ => (16 * a ^ 2)⁻¹ * t ^ 4) H := by
+    rw [cfc_const_mul (16 * a ^ 2)⁻¹ (fun t : ℝ => t ^ 4) H,
+      cfc_pow_id (R := ℝ) H 4 (ha := hH.isSelfAdjoint)]
+    ext i j
+    simp [Complex.real_smul]
+  rw [hrhs]
+  exact cfc_le_cfc_of_eigenvalues_le hH fun i => by
+    simpa [sq] using tailFun_sq_le ha (hH.eigenvalues i)
 
 end SpectralClamp
 
@@ -643,7 +546,7 @@ theorem radSum_isHermitian {m : Type*} {r : ℕ} {A : Fin r → Matrix m m ℂ}
   refine sum_congr rfl fun k _ => ?_
   rw [conjTranspose_smul, Complex.star_def, Complex.conj_ofReal, (hA k).eq]
 
-theorem sum_signVal_pair_eq {r : ℕ} (i j : Fin r) :
+private theorem sum_signVal_pair_eq {r : ℕ} (i j : Fin r) :
     (∑ ε : Fin r → Bool, signVal (ε i) * signVal (ε j)) = if i = j then (2 ^ r : ℝ) else 0 := by
   by_cases hij : i = j
   · subst hij
@@ -804,29 +707,38 @@ private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [Decidab
         signVal (ε l) : ℝ) : ℂ)) • (A i * A j * A k * A l) := by
     rw [show radSum A ε ^ 4 = (radSum A ε * radSum A ε) * (radSum A ε * radSum A ε) by
       simp only [pow_succ, pow_zero, Matrix.one_mul, Matrix.mul_assoc], radSum_mul_self, sum_mul]
-    refine sum_congr rfl fun i _ => by
-      rw [sum_mul]; refine sum_congr rfl fun j _ => ?_
-      simp only [mul_sum, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.ofReal_mul,
-        Matrix.mul_assoc]
-      exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by congr 1; ring
+    refine sum_congr rfl fun i _ => ?_
+    rw [sum_mul]
+    refine sum_congr rfl fun j _ => ?_
+    simp only [mul_sum, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.ofReal_mul,
+      Matrix.mul_assoc]
+    exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by
+      congr 1
+      ring
   have hswap (i : Fin r) : (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • ∑ ε : Fin r → Bool, ∑ j, ∑ k, ∑ l,
         (((signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l) : ℝ) : ℂ)) •
           (A i * A j * A k * A l) =
       ∑ j, ∑ k, ∑ l, ((((2 ^ r : ℝ)⁻¹ * ∑ ε : Fin r → Bool,
         signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) : ℝ) : ℂ) •
           (A i * A j * A k * A l) := by
-    rw [sum_comm, smul_sum]; refine sum_congr rfl fun j _ => ?_
-    rw [sum_comm, smul_sum]; refine sum_congr rfl fun k _ => ?_
-    rw [sum_comm, smul_sum]; refine sum_congr rfl fun l _ => ?_
+    rw [sum_comm, smul_sum]
+    refine sum_congr rfl fun j _ => ?_
+    rw [sum_comm, smul_sum]
+    refine sum_congr rfl fun k _ => ?_
+    rw [sum_comm, smul_sum]
+    refine sum_congr rfl fun l _ => ?_
     rw [← sum_smul, smul_smul, ← Complex.ofReal_sum, ← Complex.ofReal_mul]
-  simp_rw [h4]; rw [sum_comm, smul_sum]; simp_rw [hswap, sum_signVal_quad_eq]
+  simp_rw [h4]
+  rw [sum_comm, smul_sum]
+  simp_rw [hswap, sum_signVal_quad_eq]
   simp only [Complex.ofReal_sub, Complex.ofReal_add, Complex.ofReal_ofNat,
     sub_smul, add_smul, sum_sub_distrib, sum_add_distrib, apply_ite (Complex.ofReal),
     Complex.ofReal_one, Complex.ofReal_zero, ite_smul, one_smul, zero_smul, mul_ite, mul_one,
     mul_zero]
   have ht1 : (∑ i : Fin r, ∑ j : Fin r, ∑ k : Fin r, ∑ l : Fin r,
       if i = j ∧ k = l then A i * A j * A k * A l else 0) = S * S := by
-    dsimp only [S]; rw [sum_mul]
+    dsimp only [S]
+    rw [sum_mul]
     refine sum_congr rfl fun i _ => ?_
     rw [mul_sum, Finset.sum_eq_single i
       (fun j _ hji => sum_eq_zero fun k _ => sum_eq_zero fun l _ => by simp [Ne.symm hji])

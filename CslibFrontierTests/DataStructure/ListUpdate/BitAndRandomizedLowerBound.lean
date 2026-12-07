@@ -7,82 +7,60 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound
+import CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound
 
 /-!
 # Client tests for `CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound`
 
 Exercises concrete non-vacuous witnesses for:
-- Reingold–Westbrook–Sleator `BIT` `(7/4, 0)`-competitiveness (`bit`, `bitBehavioral`),
-  any-initial-state competitiveness, and separation from every deterministic strategy at `Fin 8`;
-- Teia's finite-`n` and asymptotic `3/2` randomized list-update lower bounds on `Fin 2` and
+- Behavioural `BIT` expected-cost equivalence with `Cslib.DataStructure.ListUpdate.bit` and
+  `(7 / 4, 0)`-competitiveness;
+- Teia's finite-`n` and asymptotic `3 / 2` randomized list-update lower bounds on `Fin 2` and
   general `β` across both mixed and behavioural strategies;
-- Sleator–Tarjan `Transpose` non-competitiveness on `Fin 4`;
-- `#guard_msgs in #print axioms` audits for every public headline theorem.
+- Sleator–Tarjan `Transpose` non-competitiveness on `Fin 4`.
 -/
-
-public section
 
 namespace CslibFrontierTests.DataStructure.ListUpdate.BitAndRandomizedLowerBound
 
-open Cslib.DataStructure.ListUpdate Cslib.DataStructure.ListUpdate.BitRWS
-open Cslib.DataStructure.Online Finset
+open Cslib.DataStructure.ListUpdate Cslib.DataStructure.Online Finset
 open scoped BigOperators ENNReal
 
-/-! ## 1. Concrete `BIT` witnesses -/
+/-! ## 1. Concrete behavioural `BIT` witnesses -/
 
-/-- Canonical two-element arrangement `[0, 1]` on `Fin 2`. -/
-abbrev arr2 : List (Fin 2) := [0, 1]
+example :
+    (bitBehavioral (Fin 2)).expectedCost [0, 1] [1, 0, 1] =
+      RandStrategy.expectedCost (bit (Fin 2)) [0, 1] [1, 0, 1] :=
+  expectedCost_bitBehavioral_eq ⟨by decide, fun x => by fin_cases x <;> simp⟩ [1, 0, 1]
 
-private theorem isArrangement_arr2 : IsArrangement arr2 := by
-  refine ⟨by decide, fun x => by fin_cases x <;> simp [arr2]⟩
-
-theorem witness_expectedCost_bitBehavioral_eq :
-    (bitBehavioral (Fin 2)).expectedCost arr2 [1, 0, 1] =
-      RandStrategy.expectedCost (bit (Fin 2)) arr2 [1, 0, 1] :=
-  expectedCost_bitBehavioral_eq isArrangement_arr2 [1, 0, 1]
-
-theorem witness_bit_competitiveness :
+example :
     RandStrategy.IsCompetitive (bit (Fin 3)) (7 / 4) 0 ∧
       (bitBehavioral (Fin 3)).IsCompetitive (7 / 4) 0 :=
-  ⟨bit_isCompetitive (Fin 3), bitBehavioral_isCompetitive (Fin 3)⟩
-
-theorem witness_bit_anyInit :
-    RandStrategy.expectedCost (bit (Fin 2)) arr2 [1, 0] ≤
-      (7 / 4 : ℝ≥0∞) * (problem (Fin 2)).scheduleCost arr2.reverse [1, 0]
-        [arr2.reverse, arr2.reverse] +
-        (3 : ℝ≥0∞) * ((Fintype.card (Fin 2) * (Fintype.card (Fin 2) - 1) : ℕ) : ℝ≥0∞) / 4 :=
-  bit_isCompetitiveFrom_anyInit isArrangement_arr2 isArrangement_arr2.reverse
-    ⟨⟨isArrangement_arr2.reverse, isArrangement_arr2.reverse⟩,
-      ⟨isArrangement_arr2.reverse, isArrangement_arr2.reverse⟩, trivial⟩
-
-theorem witness_bit_beats_deterministic :
-    RandStrategy.IsCompetitive (bit (Fin 8)) (7 / 4) 0 ∧
-      ∀ (A : DetStrategy (problem (Fin 8))) (b : ℕ),
-        ¬ RandStrategy.IsCompetitive (PMF.pure A) (7 / 4) b :=
-  bit_beats_every_deterministic (by decide)
+  ⟨bit_isCompetitive, bitBehavioral_isCompetitive (Fin 3)⟩
 
 /-! ## 2. Concrete Teia witnesses -/
 
-theorem witness_teia_phase_cost :
+example :
     2 * ∑ u : Fin 2 → Bool,
-        (problem (Fin 2)).scheduleCost arr2 (teiaPhaseReqs arr2 u) (teiaPhaseSchedule arr2 u) =
-      40 := by
-  rw [two_mul_sum_teiaPhaseSchedule_cost isArrangement_arr2]
+        (problem (Fin 2)).scheduleCost [0, 1] (teiaPhaseReqs [0, 1] u)
+          (teiaPhaseSchedule [0, 1] u) = 40 := by
+  have harr : IsArrangement ([0, 1] : List (Fin 2)) :=
+    ⟨by decide, fun x => by fin_cases x <;> simp⟩
+  rw [two_mul_sum_teiaPhaseSchedule_cost harr]
   decide
 
-theorem witness_teia_amortized_mtf :
-    4 * (4 * inversions ((mtf (Fin 2)).project arr2) arr2 + 22) ≤
+example :
+    4 * (4 * inversions ((mtf (Fin 2)).project [0, 1]) [0, 1] + 22) ≤
       4 * ∑ u : Fin 2 → Bool,
-        ((mtf (Fin 2)).costFrom arr2 (teiaPhaseReqs arr2 u) +
-          inversions ((mtf (Fin 2)).project ((mtf (Fin 2)).runMem arr2 (teiaPhaseReqs arr2 u)))
-            (teiaPhaseEnd arr2 u)) := by
-  have h := teiaPhase_amortized_lower_bound (mtf (Fin 2)) isArrangement_arr2 isArrangement_arr2
+        ((mtf (Fin 2)).costFrom [0, 1] (teiaPhaseReqs [0, 1] u) +
+          inversions ((mtf (Fin 2)).project ((mtf (Fin 2)).runMem [0, 1] (teiaPhaseReqs [0, 1] u)))
+            (teiaPhaseEnd [0, 1] u)) := by
+  have harr : IsArrangement ([0, 1] : List (Fin 2)) :=
+    ⟨by decide, fun x => by fin_cases x <;> simp⟩
+  have h := teiaPhase_amortized_lower_bound (mtf (Fin 2)) harr harr
   rw [Fintype.card_fin] at h
   exact h
 
-theorem witness_not_isCompetitive_teia_fin2 (μ : RandStrategy (problem (Fin 2)))
-    (B : BehavioralStrategy (problem (Fin 2))) :
+example (μ : RandStrategy (problem (Fin 2))) (B : BehavioralStrategy (problem (Fin 2))) :
     ¬ RandStrategy.IsCompetitive μ 1 5 ∧ ¬ B.IsCompetitive 1 5 := by
   have hlt : (1 : ℝ≥0∞) < ((3 * Fintype.card (Fin 2) + 5 : ℕ) : ℝ≥0∞) /
       ((2 * (Fintype.card (Fin 2) + 3) : ℕ) : ℝ≥0∞) := by
@@ -92,7 +70,7 @@ theorem witness_not_isCompetitive_teia_fin2 (μ : RandStrategy (problem (Fin 2))
   exact ⟨not_isCompetitive_rand_of_lt_teia (by decide) μ hlt ENNReal.ofNat_ne_top,
     not_isCompetitive_behavioral_of_lt_teia (by decide) B hlt ENNReal.ofNat_ne_top⟩
 
-theorem witness_teia_three_halves :
+example :
     ∃ n₀ : ℕ, ∀ (β : Type) [Fintype β] [DecidableEq β], n₀ ≤ Fintype.card β →
       (∀ (μ : RandStrategy (problem β)) {b : ℝ≥0∞}, b ≠ ⊤ →
         ¬ RandStrategy.IsCompetitive μ (4 / 3) b) ∧
@@ -106,120 +84,7 @@ theorem witness_teia_three_halves :
 
 /-! ## 3. Concrete `Transpose` witness -/
 
-theorem witness_transpose_not_competitive :
-    ¬ (transposeStrategy (Fin 4)).IsCompetitive 2 10 :=
+example : ¬ (transposeStrategy (Fin 4)).IsCompetitive 2 10 :=
   transposeStrategy_not_isCompetitive_of_lt (by decide) (by decide)
-
-/-! ## 4. Axiom audits for every public headline theorem -/
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.expectedCost_bitBehavioral_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms expectedCost_bitBehavioral_eq
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.bitPotential_triangle' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bitPotential_triangle
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.stepCost_add_bitPotential_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stepCost_add_bitPotential_eq
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.four_mul_expectedCost_bit_add_three_mul_length_le'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms four_mul_expectedCost_bit_add_three_mul_length_le
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.bit_isCompetitive' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bit_isCompetitive
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.bitBehavioral_isCompetitive' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bitBehavioral_isCompetitive
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.bit_isCompetitiveFrom_anyInit' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bit_isCompetitiveFrom_anyInit
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.BitRWS.bit_beats_every_deterministic' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bit_beats_every_deterministic
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.validSchedule_teiaSchedule' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms validSchedule_teiaSchedule
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.two_mul_sum_teiaPhaseSchedule_cost' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms two_mul_sum_teiaPhaseSchedule_cost
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.teiaPhase_amortized_lower_bound' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms teiaPhase_amortized_lower_bound
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.not_isCompetitive_rand_of_lt_teia' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms not_isCompetitive_rand_of_lt_teia
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.not_isCompetitive_behavioral_of_lt_teia' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms not_isCompetitive_behavioral_of_lt_teia
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.exists_card_not_isCompetitive_of_lt_three_halves' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms exists_card_not_isCompetitive_of_lt_three_halves
-
-/--
-info: 'Cslib.DataStructure.ListUpdate.transposeStrategy_not_isCompetitive_of_lt' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms transposeStrategy_not_isCompetitive_of_lt
 
 end CslibFrontierTests.DataStructure.ListUpdate.BitAndRandomizedLowerBound

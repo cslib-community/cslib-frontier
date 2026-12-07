@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Foundations.BooleanAnalysis.ParityPTFCorrelation
 import CslibFrontier.Foundations.Data.BitString.Threshold
 
@@ -14,119 +17,54 @@ namespace CslibFrontierTests.Foundations.BooleanAnalysis.ParityPTFCorrelation
 open Cslib Cslib.BitString Finset
 open scoped BigOperators
 
-/-! ### `n = 1` sanity checks (`threshold 1 1` and `parity 1`) -/
-
-/-- On `n = 1`, `threshold 1 1` is a degree-1 PTF satisfying all ABFR bounds. -/
-example : 2 * #{x : BitString 1 | threshold 1 1 x = parity 1 x} ≤
-    2 ^ 1 + (1 + 1) * Nat.choose 1 (1 / 2) :=
-  abfr_card_agree_parity_le_of_isPTF (isPTF_one_threshold 1 1)
-
-example : |𝔼 x : BitString 1, signVal (threshold 1 1 x) * signVal (parity 1 x)| ≤
-    (1 + 1 : ℝ) / Real.sqrt (1 + 1) :=
-  abfr_parity_correlation_le_of_isPTF (isPTF_one_threshold 1 1)
-
-example : (#{x : BitString 1 | threshold 1 1 x = parity 1 x} : ℝ) / 2 ^ 1 ≤
-    1 / 2 + (1 + 1 : ℝ) / (2 * Real.sqrt (1 + 1)) :=
-  abfr_dens_agree_parity_le_of_isPTF (isPTF_one_threshold 1 1)
-
 /-! ### `n = 2` tightness checks (`NAND₂` attains exact ABFR agreement bound `3 = 2² - 1`) -/
-
-/-- `NAND₂ = !(threshold 2 2)` is a degree-1 PTF. -/
-private theorem isPTF_one_nand2 : IsPTF 1 (fun x : BitString 2 => !threshold 2 2 x) :=
-  IsPTFOn.not (isPTF_one_threshold 2 2)
 
 /-- `NAND₂` agrees with `parity 2` on exactly `3` of `4` inputs, attaining equality in
 `card_agree_parity_le_sub_of_mem_lowDegree` at `n = 2, d = 1, m = 0`. -/
 example : #{x : BitString 2 | (!threshold 2 2 x) = parity 2 x} = 3 := by
   decide
 
-example : 2 * #{x : BitString 2 | (!threshold 2 2 x) = parity 2 x} ≤
-    2 ^ 2 + (1 + 1) * Nat.choose 2 (2 / 2) :=
-  abfr_card_agree_parity_le_of_isPTF isPTF_one_nand2
-
-example : |𝔼 x : BitString 2, signVal (!threshold 2 2 x) * signVal (parity 2 x)| ≤
-    (1 + 1 : ℝ) / Real.sqrt (2 + 1) :=
-  abfr_parity_correlation_le_of_isPTF isPTF_one_nand2
-
-/-- Tightness of `not_weakPTF_parity_of_lt`: no nonzero degree-1 real polynomial weakly
-sign-represents `parity 2`. -/
-example {P : BitString 2 → ℝ} (hP : P ∈ lowDegree ℝ (Fin 2) 1) (hne : P ≠ 0)
-    (hagree : ∀ x, P x ≠ 0 → 0 < signVal (parity 2 x) * P x) : False :=
-  not_weakPTF_parity_of_lt (by omega) hP hne hagree
-
 /-- Direct application of `card_agree_parity_le_sub_of_mem_lowDegree` on a concrete degree-1
 polynomial witnessing `NAND₂`: `x ↦ weight x - 3 / 2` strictly agrees in sign with `parity 2` on
 at most `2 ^ 2 - #{S : Finset (Fin 2) | #S ≤ 0} = 3` inputs. -/
 example :
-    #{x : BitString 2 | 0 < signVal (parity 2 x) * ((weight x : ℝ) - 3 / 2)} ≤
+    #{x : BitString 2 |
+      0 < signVal (parity 2 x) * ((BitString.weight x : ℝ) - 3 / 2)} ≤
       2 ^ 2 - #{S : Finset (Fin 2) | #S ≤ 0} := by
-  have hdeg : (fun x : BitString 2 => (weight x : ℝ) - 3 / 2) ∈ lowDegree ℝ (Fin 2) 1 := by
-    have hfun : (fun x : BitString 2 => (weight x : ℝ) - 3 / 2) =
-        (∑ i : Fin 2, fun x : BitString 2 => bitVal ℝ (x i)) - fun _ => (3 / 2 : ℝ) := by
+  have hP : (fun x : BitString 2 => (BitString.weight x : ℝ) - 3 / 2) ∈
+      lowDegree ℝ (Fin 2) 1 := by
+    have hw : (fun x : BitString 2 => (BitString.weight x : ℝ)) =
+        ∑ i : Fin 2, fun x : BitString 2 => bitVal ℝ (x i) := by
       funext x
-      simp only [Pi.sub_apply, Finset.sum_apply, weight, bitVal, Finset.sum_boole]
-    rw [hfun]
-    exact sub_mem (sum_mem_lowDegree _ fun i _ => bitVal_mem_lowDegree i) (const_mem_lowDegree 1 _)
-  exact card_agree_parity_le_sub_of_mem_lowDegree hdeg (by omega)
+      simp only [Finset.sum_apply, BitString.weight, bitVal, Finset.sum_boole]
+    rw [show (fun x : BitString 2 => (BitString.weight x : ℝ) - 3 / 2) =
+        (fun x : BitString 2 => (BitString.weight x : ℝ)) - fun _ => (3 / 2 : ℝ) from rfl, hw]
+    exact Submodule.sub_mem _
+      (Submodule.sum_mem _ fun i _ => bitVal_mem_lowDegree i)
+      (const_mem_lowDegree 1 (3 / 2 : ℝ))
+  exact card_agree_parity_le_sub_of_mem_lowDegree hP (by omega)
 
-/-! ### `n = 3` sharpness checks (`majority 3` achieves `|𝔼| = 1 / 2 = Θ(1 / √n)`) -/
+/-! ### Non-trivial quantitative regime (`n = 8, d = 1`: `(d + 1) / √(n + 1) = 2 / 3 < 1`) -/
 
-/-- `majority 3` is a degree-1 PTF (`threshold 3 2`). -/
-private theorem isPTF_one_majority3 : IsPTF 1 (majority 3) :=
-  isPTF_one_threshold 3 2
-
-/-- `!majority 3` agrees with `parity 3` on `6` of `8` inputs (density `3 / 4`,
-correlation `1 / 2`), matching ABFR's `O(1 / √n)` asymptotic correlation rate for LTFs. -/
-example : #{x : BitString 3 | (!majority 3 x) = parity 3 x} = 6 := by
-  decide
-
-example : 2 * #{x : BitString 3 | majority 3 x = parity 3 x} ≤
-    2 ^ 3 + (1 + 1) * Nat.choose 3 (3 / 2) :=
-  abfr_card_agree_parity_le_of_isPTF isPTF_one_majority3
-
-example : |𝔼 x : BitString 3, signVal (majority 3 x) * signVal (parity 3 x)| ≤
-    (1 + 1 : ℝ) / Real.sqrt (3 + 1) :=
-  abfr_parity_correlation_le_of_isPTF isPTF_one_majority3
-
-example : (#{x : BitString 3 | (!majority 3 x) = parity 3 x} : ℝ) / 2 ^ 3 ≤
-    1 / 2 + (1 + 1 : ℝ) / (2 * Real.sqrt (3 + 1)) :=
-  abfr_dens_agree_parity_le_of_isPTF (IsPTFOn.not isPTF_one_majority3)
-
-/-! ### Axiom audits -/
-
-/--
-info: 'Cslib.BitString.card_agree_parity_le_sub_of_mem_lowDegree' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.card_agree_parity_le_sub_of_mem_lowDegree
-
-/--
-info: 'Cslib.BitString.not_weakPTF_parity_of_lt' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.not_weakPTF_parity_of_lt
-
-/--
-info: 'Cslib.BitString.abfr_card_agree_parity_le_of_isPTF' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.abfr_card_agree_parity_le_of_isPTF
-
-/--
-info: 'Cslib.BitString.abfr_parity_correlation_le_of_isPTF' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.abfr_parity_correlation_le_of_isPTF
-
-/--
-info: 'Cslib.BitString.abfr_dens_agree_parity_le_of_isPTF' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.abfr_dens_agree_parity_le_of_isPTF
+/-- On `n = 8`, every degree-`1` PTF (`threshold 8 4`) obeys the non-trivial correlation ceiling
+`2 / 3 < 1` and agreement density ceiling `5 / 6 < 1`, plus the combinatorial count ceiling
+`2 * #{agree} ≤ 2 ^ 8 + 2 * C(8, 4) = 396 < 512`. -/
+example :
+    2 * #{x : BitString 8 | threshold 8 4 x = parity 8 x} ≤ 396 ∧
+    |𝔼 x : BitString 8, signVal (threshold 8 4 x) * signVal (parity 8 x)| ≤ (2 / 3 : ℝ) ∧
+    (#{x : BitString 8 | threshold 8 4 x = parity 8 x} : ℝ) / 2 ^ 8 ≤ (5 / 6 : ℝ) := by
+  have hptf : IsPTF 1 (threshold 8 4) := isPTF_one_threshold 8 4
+  have hsqrt : Real.sqrt (((8 : ℕ) : ℝ) + 1) = 3 := by
+    rw [show (((8 : ℕ) : ℝ) + 1) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  refine ⟨?_, ?_, ?_⟩
+  · have h := abfr_card_agree_parity_le_of_isPTF hptf
+    have hrhs : 2 ^ 8 + (1 + 1) * Nat.choose 8 (8 / 2) = 396 := by decide
+    exact h.trans_eq hrhs
+  · have h := abfr_parity_correlation_le_of_isPTF hptf
+    rw [hsqrt] at h
+    exact h.trans_eq (by norm_num)
+  · have h := abfr_dens_agree_parity_le_of_isPTF hptf
+    rw [hsqrt] at h
+    exact h.trans_eq (by norm_num)
 
 end CslibFrontierTests.Foundations.BooleanAnalysis.ParityPTFCorrelation

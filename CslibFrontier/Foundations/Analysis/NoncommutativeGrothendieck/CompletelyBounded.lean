@@ -45,12 +45,11 @@ completely bounded dominance for sandwiched bilinear forms.
   `Cslib.Analysis.Grothendieck.cbNorm_kraus_le`,
   `Cslib.Analysis.Grothendieck.cbNorm_kraus_self_eq_norm_one`: uniform amplification bound for
   Kraus operators and `cbNorm (krausMap V V) = ‖krausMap V V 1‖` for completely positive Kraus
-  maps ([Paulsen2002], Proposition 3.6).
+  maps [Paulsen2002].
 * `Cslib.Analysis.Grothendieck.opNorm_transpose`,
   `Cslib.Analysis.Grothendieck.cbNorm_transpose`: Tomiyama's evaluation
   `‖transpose‖ = 1` (for nonempty `m`) versus `cbNorm transpose = Fintype.card m`, strictly
-  separating `cbNorm` from the operator norm for `Fintype.card m ≥ 2` ([Tomiyama1983],
-  Theorem 1.2).
+  separating `cbNorm` from the operator norm for `Fintype.card m ≥ 2` [Tomiyama1983].
 * `Cslib.Analysis.Grothendieck.bilinOpNorm_le_bilinCBNorm`,
   `Cslib.Analysis.Grothendieck.norm_bilinAmplify_sandwiched_le`,
   `Cslib.Analysis.Grothendieck.bilinCBNorm_sandwiched_le`: Christensen–Sinclair completely bounded
@@ -58,6 +57,15 @@ completely bounded dominance for sandwiched bilinear forms.
 * `Cslib.Analysis.Grothendieck.bilinOpNorm_traceBilin`,
   `Cslib.Analysis.Grothendieck.bilinCBNorm_traceBilin`: exact evaluations
   `bilinOpNorm (traceBilin m) = Fintype.card m` and `bilinCBNorm (traceBilin m) = Fintype.card m`.
+
+## References
+
+* [E. Christensen and A. M. Sinclair, *Representations of completely bounded multilinear
+  operators*][ChristensenSinclair1987] (locator not verified against primary text).
+* [V. I. Paulsen, *Completely Bounded Maps and Operator Algebras*][Paulsen2002] (locator not
+  verified against primary text).
+* [J. Tomiyama, *On the transpose map of matrix algebras*][Tomiyama1983] (locator not verified
+  against primary text).
 -/
 
 public section
@@ -421,7 +429,7 @@ theorem cbNorm_kraus_le {ι : Type*} [Fintype ι] (V W : ι → Matrix n m ℂ) 
   cbNorm_le _ (by positivity) fun k Z => norm_matrixAmplify_kraus_le (k + 1) V W Z
 
 /-- **Completely positive Kraus maps attain their completely bounded norm at `1`**
-([Paulsen2002], Proposition 3.6): `cbNorm (krausMap V V) = ‖krausMap V V 1‖`. -/
+[Paulsen2002]: `cbNorm (krausMap V V) = ‖krausMap V V 1‖`. -/
 theorem cbNorm_kraus_self_eq_norm_one [Nonempty m] {ι : Type*} [Fintype ι]
     (V : ι → Matrix n m ℂ) :
     cbNorm (krausMap V V) = ‖krausMap V V 1‖ := by
@@ -511,7 +519,7 @@ private theorem card_le_cbNorm_transpose [Nonempty m] :
           mul_le_mul_of_nonneg_right (mul_le_of_le_one_right (cbNorm_nonneg τ) hU) hv_pos.le
   exact le_of_mul_le_mul_right hbd hv_pos
 
-/-- **Tomiyama's theorem** ([Tomiyama1983], Theorem 1.2): the completely bounded norm of the
+/-- **Tomiyama's theorem** [Tomiyama1983]: the completely bounded norm of the
 transpose map `(Matrix.transposeLinearEquiv m m ℂ ℂ).toLinearMap` is `Fintype.card m`.
 Together with `opNorm_transpose`, this gives `‖transpose‖ = 1 < cbNorm transpose` whenever
 `2 ≤ Fintype.card m`. -/

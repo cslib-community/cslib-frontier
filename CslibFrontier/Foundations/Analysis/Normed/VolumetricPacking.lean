@@ -68,14 +68,11 @@ theorem pow_div_le_card_of_cover_closedBall {x₀ : E} {R ε : ℝ} (hR : 0 ≤ 
   let _ : MeasurableSpace E := borel E
   have _ : BorelSpace E := ⟨rfl⟩
   let μ : Measure E := Measure.addHaar
-  have hball_eq (y : E) {r : ℝ} (hr : 0 ≤ r) :
-      μ (Metric.ball y r) = ENNReal.ofReal r ^ Module.finrank ℝ E * μ (Metric.ball 0 1) := by
-    rw [μ.addHaar_ball y hr, ENNReal.ofReal_pow hr]
-  have hpos1 : 0 < μ (Metric.ball (0 : E) 1) :=
-    IsOpen.measure_pos μ Metric.isOpen_ball ⟨0, Metric.mem_ball_self zero_lt_one⟩
-  have hlt1 : μ (Metric.ball (0 : E) 1) < ⊤ :=
-    ProperSpace.isCompact_closedBall (0 : E) 1 |>.measure_lt_top.trans_le'
-      (measure_mono Metric.ball_subset_closedBall)
+  have hunit_ne0 : μ (Metric.ball (0 : E) 1) ≠ 0 :=
+    (IsOpen.measure_pos μ Metric.isOpen_ball ⟨0, Metric.mem_ball_self zero_lt_one⟩).ne'
+  have hunit_neTop : μ (Metric.ball (0 : E) 1) ≠ ⊤ :=
+    ((ProperSpace.isCompact_closedBall (0 : E) 1).measure_lt_top.trans_le'
+      (measure_mono Metric.ball_subset_closedBall)).ne
   have hbound : ∀ δ : ℝ, ε < δ →
       R ^ Module.finrank ℝ E ≤ (T.card : ℝ) * δ ^ Module.finrank ℝ E := by
     intro δ hδ
@@ -85,21 +82,21 @@ theorem pow_div_le_card_of_cover_closedBall {x₀ : E} {R ε : ℝ} (hR : 0 ≤ 
       obtain ⟨y, hy, hxy⟩ := hT x (Metric.ball_subset_closedBall hx)
       exact Set.mem_biUnion hy (Metric.mem_ball.2 (hxy.trans_lt hδ))
     have hineq :
-        ENNReal.ofReal R ^ Module.finrank ℝ E * μ (Metric.ball 0 1) ≤
-          ((T.card : ℝ≥0∞) * ENNReal.ofReal δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) := by
-      calc ENNReal.ofReal R ^ Module.finrank ℝ E * μ (Metric.ball 0 1)
-          = μ (Metric.ball x₀ R) := (hball_eq x₀ hRpos.le).symm
+        ENNReal.ofReal (R ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) ≤
+          ENNReal.ofReal ((T.card : ℝ) * δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) := by
+      calc ENNReal.ofReal (R ^ Module.finrank ℝ E) * μ (Metric.ball 0 1)
+          = μ (Metric.ball x₀ R) := by
+            rw [μ.addHaar_ball x₀ hRpos.le, ENNReal.ofReal_pow hRpos.le]
         _ ≤ μ (⋃ y ∈ T, Metric.ball y δ) := measure_mono hsub
         _ ≤ ∑ y ∈ T, μ (Metric.ball y δ) := measure_biUnion_finset_le T _
-        _ = ∑ _y ∈ T, ENNReal.ofReal δ ^ Module.finrank ℝ E * μ (Metric.ball 0 1) :=
-            Finset.sum_congr rfl fun y _ => hball_eq y hδpos.le
-        _ = ((T.card : ℝ≥0∞) * ENNReal.ofReal δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) := by
-            rw [Finset.sum_const, nsmul_eq_mul, mul_assoc]
-    have hreal := (ENNReal.mul_le_mul_iff_left hpos1.ne' hlt1.ne).1 hineq
-    rw [← ENNReal.ofReal_pow hRpos.le, ← ENNReal.ofReal_pow hδpos.le, ← ENNReal.ofReal_natCast,
-      ← ENNReal.ofReal_mul (Nat.cast_nonneg _),
-      ENNReal.ofReal_le_ofReal_iff (by positivity)] at hreal
-    exact hreal
+        _ = ∑ _y ∈ T, ENNReal.ofReal (δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) :=
+            Finset.sum_congr rfl fun y _ => by
+              rw [μ.addHaar_ball y hδpos.le, ENNReal.ofReal_pow hδpos.le]
+        _ = ENNReal.ofReal ((T.card : ℝ) * δ ^ Module.finrank ℝ E) * μ (Metric.ball 0 1) := by
+            rw [Finset.sum_const, nsmul_eq_mul, ← mul_assoc,
+              ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
+    exact (ENNReal.ofReal_le_ofReal_iff (by positivity)).1 <|
+      (ENNReal.mul_le_mul_iff_left hunit_ne0 hunit_neTop).1 hineq
   have hlim : R ^ Module.finrank ℝ E ≤ (T.card : ℝ) * ε ^ Module.finrank ℝ E := by
     have hcont : Continuous (fun δ : ℝ => (T.card : ℝ) * δ ^ Module.finrank ℝ E) :=
       continuous_const.mul (continuous_pow _)

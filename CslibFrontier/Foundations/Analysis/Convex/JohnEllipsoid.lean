@@ -350,7 +350,9 @@ private lemma rankOneStretch_mulVec_mem_conv {d : ℕ} {z u : Fin d → ℝ}
   set uPerp := u - (s / rZ) • z
   have huPerp_dot_z : uPerp ⬝ᵥ z = 0 := by
     simp only [uPerp, sub_dotProduct, smul_dotProduct, smul_eq_mul, s, dotProduct_comm z u,
-      hR2_eq, ← hrZ_sq]; field_simp [hrZ_pos.ne']; ring
+      hR2_eq, ← hrZ_sq]
+    field_simp [hrZ_pos.ne']
+    ring
   have huPerp_sq : uPerp ⬝ᵥ uPerp + s ^ 2 = u ⬝ᵥ u := by
     calc uPerp ⬝ᵥ uPerp + s ^ 2
         = uPerp ⬝ᵥ uPerp + ((s / rZ) • z) ⬝ᵥ ((s / rZ) • z) := by
@@ -367,14 +369,19 @@ private lemma rankOneStretch_mulVec_mem_conv {d : ℕ} {z u : Fin d → ℝ}
   have hMu : M *ᵥ u = c • uPerp + ((a * s) / rZ) • z := by
     simp only [M, add_mulVec, smul_mulVec, one_mulVec, vecMulVec_mulVec, op_smul_eq_smul,
       uPerp, smul_sub, smul_smul, s]
-    ext i; simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    rw [← hrZ_sq]; field_simp [hrZ_pos.ne']; ring
+    ext i
+    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+    rw [← hrZ_sq]
+    field_simp [hrZ_pos.ne']
+    ring
   by_cases hcut : a * s ≤ 1 / rZ
   · left
     have hMu_sq : (M *ᵥ u) ⬝ᵥ (M *ᵥ u) = c ^ 2 * (uPerp ⬝ᵥ uPerp) + (a * s) ^ 2 := by
-      rw [hMu]; simp only [add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
+      rw [hMu]
+      simp only [add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
         smul_eq_mul, huPerp_dot_z, dotProduct_comm z uPerp, hR2_eq, ← hrZ_sq]
-      field_simp [hrZ_pos.ne']; ring
+      field_simp [hrZ_pos.ne']
+      ring
     rw [hMu_sq]
     exact rankOneStretch_norm_le_one_of_le hR2_gt1 ha1 haR hc2 hs0 (by linarith) hcut
   · right
@@ -390,11 +397,15 @@ private lemma rankOneStretch_mulVec_mem_conv {d : ℕ} {z u : Fin d → ℝ}
     refine ⟨θ, ⟨hθ0, hθ1⟩, (1 - θ)⁻¹ • (M *ᵥ u - θ • z), ?_, ?_⟩
     · have hdiff_sq : (M *ᵥ u - θ • z) ⬝ᵥ (M *ᵥ u - θ • z) =
           c ^ 2 * (uPerp ⬝ᵥ uPerp) + (a * s - θ * rZ) ^ 2 := by
-        rw [hMu]; simp only [add_sub_assoc, ← sub_smul, add_dotProduct, dotProduct_add,
+        rw [hMu]
+        simp only [add_sub_assoc, ← sub_smul, add_dotProduct, dotProduct_add,
           smul_dotProduct, dotProduct_smul, smul_eq_mul, huPerp_dot_z, dotProduct_comm z uPerp,
-          hR2_eq, ← hrZ_sq]; field_simp [hrZ_pos.ne']; ring
+          hR2_eq, ← hrZ_sq]
+        field_simp [hrZ_pos.ne']
+        ring
       have hsub_le : (M *ᵥ u - θ • z) ⬝ᵥ (M *ᵥ u - θ • z) ≤ (1 - θ) ^ 2 := by
-        rw [hdiff_sq]; exact rankOneStretch_conv_quad_le hR2_gt1 haR hc2 (by linarith)
+        rw [hdiff_sq]
+        exact rankOneStretch_conv_quad_le hR2_gt1 haR hc2 (by linarith)
       simp only [smul_dotProduct, dotProduct_smul, smul_eq_mul]
       calc (1 - θ)⁻¹ * ((1 - θ)⁻¹ * ((M *ᵥ u - θ • z) ⬝ᵥ (M *ᵥ u - θ • z)))
           ≤ (1 - θ)⁻¹ * ((1 - θ)⁻¹ * (1 - θ) ^ 2) := by gcongr

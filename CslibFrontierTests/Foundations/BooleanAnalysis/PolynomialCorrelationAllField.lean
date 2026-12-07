@@ -74,4 +74,19 @@ example :
     (k := 1) (ℓ := 3) (d := 1) ⟨1, rfl⟩ (MvPolynomial.X 0) hdeg (p := fun x => x 0)
     (fun x => by simp [MvPolynomial.eval_X])
 
+/-- Non-trivial correlation regime (`d = 1, ℓ = 25, k = 1`): over `ZMod 3`, `x ↦ x 0` has
+correlation with `xorMajority 1 25` strictly below `1`, bounded by `(4 * 1 / √25) ^ 1 = 4 / 5`. -/
+example :
+    |𝔼 x : BitString (1 * 25), signVal (xorMajority 1 25 x) * signVal (x 0)| ≤ (4 / 5 : ℝ) := by
+  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  have hP : (fun x : BitString (1 * 25) => bitVal (ZMod 3) (x 0)) ∈
+      lowDegree (ZMod 3) (Fin (1 * 25)) 1 :=
+    bitVal_mem_lowDegree (0 : Fin (1 * 25))
+  have h := abs_expect_signVal_xorMajority_mul_signVal_le_allField
+    (F := ZMod 3) (k := 1) (ℓ := 25) (d := 1) ⟨12, rfl⟩ hP
+  have hsqrt : Real.sqrt ((25 : ℕ) : ℝ) = 5 := by
+    rw [show ((25 : ℕ) : ℝ) = 5 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  rw [hsqrt] at h
+  exact h.trans_eq (by norm_num)
+
 end CslibFrontierTests.Foundations.BooleanAnalysis.PolynomialCorrelationAllField

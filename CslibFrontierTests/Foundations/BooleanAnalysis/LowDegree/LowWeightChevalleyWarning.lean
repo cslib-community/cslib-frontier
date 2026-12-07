@@ -17,8 +17,6 @@ Croot–Lev–Pach shift-matrix rank bound, and the low-weight Chevalley–Warni
 and a nonzero solution `x₀`.
 -/
 
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning
 
 open Cslib Cslib.BitString Finset
@@ -42,8 +40,8 @@ is at most `2 * #{S : Finset (Fin 3) | #S ≤ 0} = 2`. -/
 example :
     Matrix.rank
       (Matrix.of fun x y : Fin 3 → Bool =>
-        evalBitVal (MvPolynomial.X (0 : Fin 3)) (x + y)) ≤ 2 := by
-  have h := rank_evalBitVal_addMatrix_le (r := 1) (MvPolynomial.X (R := ZMod 2) (0 : Fin 3))
+        evalCubeHom (Fin 3) (ZMod 2) (MvPolynomial.X (0 : Fin 3)) (x + y)) ≤ 2 := by
+  have h := rank_evalCubeHom_addMatrix_le (r := 1) (MvPolynomial.X (R := ZMod 2) (0 : Fin 3))
     (by simp [MvPolynomial.totalDegree_X])
   have h0 : #{S : Finset (Fin 3) | #S ≤ 0} = 1 := by decide
   rw [show 1 / 2 = 0 from rfl, h0, mul_one] at h
@@ -53,23 +51,19 @@ example :
 homogeneous linear equation `∑ i, X i = 0` on `Fin 8 → Bool` has `D = 1`, `Δ = 0`, and
 `2 ^ 2 * C(8, ≤ 0) = 4 < 9 = C(8, ≤ 1)`, so it admits a nonzero solution of Hamming weight at most
 `2`, as well as a solution distinct from `fun _ => true` at Hamming distance at most `2`. -/
-private noncomputable def paritySys : Unit → MvPolynomial (Fin 8) (ZMod 2) :=
-  fun _ => ∑ i : Fin 8, MvPolynomial.X i
-
-private theorem paritySys_degrees :
-    cumulativeDegree paritySys ≤ 1 ∧ nonlinearDegree paritySys = 0 := by
-  have hd : (paritySys ()).totalDegree ≤ 1 :=
-    (MvPolynomial.totalDegree_finsetSum _ _).trans
-      (Finset.sup_le fun _ _ => by simp [MvPolynomial.totalDegree_X])
-  refine ⟨by simpa [cumulativeDegree] using hd, ?_⟩
-  simp only [nonlinearDegree, Fintype.univ_punit]
-  exact sum_eq_zero fun _ hu => absurd (mem_filter.mp hu).2 (not_lt.mpr hd)
-
 example :
+    let paritySys : Unit → MvPolynomial (Fin 8) (ZMod 2) := fun _ => ∑ i : Fin 8, MvPolynomial.X i
     (∃ x : Fin 8 → Bool, x ≠ 0 ∧ IsCommonSolution paritySys x ∧ hammingNorm x ≤ 2) ∧
     (∃ x : Fin 8 → Bool, x ≠ (fun _ => true) ∧ IsCommonSolution paritySys x ∧
       hammingDist x (fun _ => true) ≤ 2) := by
-  obtain ⟨hD, hΔ⟩ := paritySys_degrees
+  intro paritySys
+  have hd : (paritySys ()).totalDegree ≤ 1 :=
+    (MvPolynomial.totalDegree_finsetSum _ _).trans
+      (Finset.sup_le fun _ _ => by simp [MvPolynomial.totalDegree_X])
+  have hD : cumulativeDegree paritySys ≤ 1 := by simpa [cumulativeDegree] using hd
+  have hΔ : nonlinearDegree paritySys = 0 := by
+    simp only [nonlinearDegree, Fintype.univ_punit]
+    exact sum_eq_zero fun _ hu => absurd (mem_filter.mp hu).2 (not_lt.mpr hd)
   have hball0 : #{S : Finset (Fin 8) | #S ≤ 0} = 1 := by decide
   have hball1 : #{S : Finset (Fin 8) | #S ≤ 1} = 9 := by
     rw [show ({S : Finset (Fin 8) | #S ≤ 1} : Finset _) =
@@ -87,10 +81,10 @@ example :
   have hlt : cumulativeDegree paritySys < Fintype.card (Fin 8) := by
     rw [Fintype.card_fin]; omega
   have h0 : IsCommonSolution paritySys 0 := fun _ => by
-    simp [paritySys, evalBitVal, show (0 : Bool) = false from rfl, bitVal]
+    simp [paritySys, show (0 : Bool) = false from rfl, bitPoint, bitVal]
   have h1 : IsCommonSolution paritySys (fun _ => true) := fun _ => by
-    simp only [paritySys, evalBitVal, map_sum, MvPolynomial.eval_X, bitVal, sum_const, card_univ,
-      Fintype.card_fin]
+    simp only [paritySys, evalCubeHom_apply, map_sum, MvPolynomial.eval_X, bitPoint, bitVal,
+      sum_const, card_univ, Fintype.card_fin]
     decide
   exact ⟨exists_commonSolution_hammingNorm_le paritySys h0 hlt hw,
     exists_commonSolution_hammingDist_le paritySys h1 hlt hw⟩

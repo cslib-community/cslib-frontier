@@ -490,6 +490,14 @@ Kenneth J. Arrow and Gerard Debreu.
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
 
+<a id="aspnesbeigelfurstrudich1994"></a>
+## aspnesbeigelfurstrudich1994
+
+James Aspnes, Richard Beigel, Merrick Furst and Steven Rudich.
+"The Expressive Power of Voting Polynomials."
+*Combinatorica* 14(2), 135–148, 1994 (bibliography key `AspnesBeigelFurstRudich1994`). https://doi.org/10.1007/BF01215346 . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [ParityPTFCorrelation.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTFCorrelation.lean) for the Aspnes–Beigel–Furst–Rudich correlation bound for degree-`d` polynomial threshold functions against parity.
+
 <a id="aspvallplasstarjan79"></a>
 ## aspvallplasstarjan79
 
@@ -1665,6 +1673,14 @@ Read on 2026-11-23: §2.3, Lemma 5, printed pp. 7–8 (parity decision-tree dept
 Here `B(n)` is the binary digit sum and majority returns true on a tie, matching the report's threshold `⌊(n + 1)/2⌋`.
 The circuit formalization proves a direct joint-workspace denominator invariant, permitting arbitrary binary Boolean operations while charging exactly the nonaffine ones; the Zhegalkin specialization uses the existing `{XOR, AND, 1}` minimum-cost definition.
 The source's decision-tree simulation and exact decision-tree complexity are not asserted by this circuit result.
+
+<a id="christensensinclair1987"></a>
+## christensensinclair1987
+
+Erik Christensen and Allan M. Sinclair.
+"Representations of Completely Bounded Multilinear Operators."
+*Journal of Functional Analysis* 72(1), 151–181, 1987 (bibliography key `ChristensenSinclair1987`). https://doi.org/10.1016/0022-1236(87)90084-X . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for the completely bounded norm and representation background on matrix algebras.
 
 <a id="christofides76"></a>
 ## christofides76
@@ -3064,6 +3080,14 @@ Dan Gusfield.
 Cambridge University Press, 1997. https://doi.org/10.1017/CBO9780511574931 . Bibliographic metadata checked through the publisher record, and section titles through a table of contents; the book body was not inspected in this pass.
 Cited for the Z-values and Z-boxes of §1.3, the linear-time Z algorithm of §1.4, and exact matching through the Z-values of `P$T` in §1.5; these locators come from the section titles.
 Theorem numbers and the precise statements in the body were not checked.
+
+<a id="haagerup1985"></a>
+## haagerup1985
+
+Uffe Haagerup.
+"The Grothendieck Inequality for Bilinear Forms on $C^*$-Algebras."
+*Advances in Mathematics* 56(2), 93–116, 1985 (bibliography key `Haagerup1985`). https://doi.org/10.1016/0001-8708(85)90026-X . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for the Hahn–Banach state-extraction step in the noncommutative Grothendieck inequality.
 
 <a id="hadzilacostoueg1994"></a>
 ## hadzilacostoueg1994
@@ -6034,6 +6058,14 @@ The library's key is `Parkes2007`.
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (printed pp. 411–439 = PDF pp. 432–460): Section 16.3.3 (pp. 424–427: random-ordering adversarial model matching a set of `N` values with `N` arrival–departure intervals, offline Vickrey revenue benchmark `R*(θ)`, Example 16.20 naive `⌊6/e⌋ = 2` cutoff delayed-arrival manipulation on p. 426, adaptive limited-supply `Auction 3` and Theorem 16.21 strong truthfulness under no early-arrival and arbitrary departure misreports on p. 426, Example 16.22 six-agent trace on p. 427, and Theorem 16.23 `(e + o(1))`-efficiency and `(e² + o(1))`-revenue competitive bounds as `N → ∞` on p. 427).
 Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean).
 
+<a id="paulsen2002"></a>
+## paulsen2002
+
+Vern Paulsen.
+*Completely Bounded Maps and Operator Algebras*.
+Cambridge Studies in Advanced Mathematics 78, Cambridge University Press, 2002 (bibliography key `Paulsen2002`). https://doi.org/10.1017/CBO9780511546631 . Bibliographic metadata only; the book text was not inspected firsthand in this pass, so internal proposition and theorem locators remain unverified.
+Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for matrix amplifications, completely bounded norms, and the transpose-map amplification bound.
+
 <a id="pedersen1991"></a>
 ## pedersen1991
 
@@ -6105,6 +6137,30 @@ Giovanni Pighizzini.
 "Nondeterministic One-Tape Off-Line Turing Machines and Their Time CslibFrontier." arXiv:0905.1271v1 [cs.FL], 2009. https://arxiv.org/abs/0905.1271v1 . The v1 text was read for §1, Theorem 1 (§3: crossing sequences of bounded length imply regularity, stated for nondeterministic machines under the weak measure), and the opening of §4 with Theorem 3 (attribution of the deterministic `n log n` bound to Trakhtenbrot, Hartmanis and Kobayashi).
 The arXiv record says the paper was to appear in the *Journal of Automata, Languages and Combinatorics*; secondary indexes place it in volume 14 (2009), pp. 107–124.
 The journal version was not inspected.
+
+<a id="pisier1978"></a>
+## pisier1978
+
+Gilles Pisier.
+"Grothendieck's Theorem for Noncommutative $C^*$-Algebras, with an Appendix on Grothendieck's Constants."
+*Journal of Functional Analysis* 29(3), 397–415, 1978 (bibliography key `Pisier1978`). https://doi.org/10.1016/0022-1236(78)90038-1 . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) and [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for spectral truncation and state extraction in the noncommutative Grothendieck framework.
+
+<a id="pisier1986"></a>
+## pisier1986
+
+Gilles Pisier.
+"Probabilistic Methods in the Geometry of Banach Spaces."
+In Giorgio Letta and Maurizio Pratelli (eds.), *Probability and Analysis*, Lecture Notes in Mathematics 1206, 167–241, Springer, 1986 (bibliography key `Pisier1986`). https://doi.org/10.1007/BFb0076302 . Bibliographic metadata only; the published text was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) for the noncommutative Khintchine inequality.
+
+<a id="pisier2012"></a>
+## pisier2012
+
+Gilles Pisier.
+"Grothendieck's Theorem, Past and Present."
+*Bulletin of the American Mathematical Society* 49(2), 237–323, 2012 (bibliography key `Pisier2012`). https://doi.org/10.1090/S0273-0979-2011-01348-9 . Bibliographic metadata only; the published survey PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) and [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for spectral truncation and state extraction in the noncommutative Grothendieck inequality.
 
 <a id="plautroughgarden20"></a>
 ## plautroughgarden20
@@ -7023,6 +7079,14 @@ Robert Endre Tarjan.
 The original implementation records inspection of the journal PDF; the 2026-11-14 correction independently checked the accessible 1977 report above, not the journal PDF.
 The chapter distinguishes the formal model from source-faithful algorithms and lower bounds.
 
+<a id="teia1993"></a>
+## teia1993
+
+Boris Teia.
+"A Lower Bound for Randomized List Update Algorithms."
+*Information Processing Letters* 47(1), 5–9, 1993 (bibliography key `Teia1993`). https://doi.org/10.1016/0020-0190(93)90150-8 . Bibliographic metadata checked via search records; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [BitAndRandomizedLowerBound.lean](../CslibFrontier/DataStructure/ListUpdate/BitAndRandomizedLowerBound.lean) for the finite-`n` `(3 * n + 5) / (2 * (n + 3))` and asymptotic `3 / 2` oblivious-adversary randomized list-update lower bounds.
+
 <a id="thaler22"></a>
 ## thaler22
 
@@ -7054,6 +7118,14 @@ Seinosuke Toda.
 “PP Is as Hard as the Polynomial-Time Hierarchy.”
 *SIAM Journal on Computing* 20(5), 865–877 (1991).
 Publisher abstract inspected 2026-11-01: https://doi.org/10.1137/0220053.
+
+<a id="tomiyama1983"></a>
+## tomiyama1983
+
+Jun Tomiyama.
+"On the Transpose Map of Matrix Algebras."
+*Proceedings of the American Mathematical Society* 88(4), 635–638, 1983 (bibliography key `Tomiyama1983`). https://doi.org/10.1090/S0002-9939-1983-0699400-4 . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for the exact completely bounded norm `‖transpose‖_{cb} = n` on `M_n(ℂ)`.
 
 <a id="toran04"></a>
 ## toran04

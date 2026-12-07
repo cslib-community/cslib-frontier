@@ -14,6 +14,8 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelation
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
+import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Interpolation
@@ -177,155 +179,6 @@ private theorem prod_mem_span_of_forall_mem_span {ι : Type*}
 
 end ProductSpan
 
-/-! ### 1b. Local counting, agreement, and binomial-band helpers -/
-
-section LocalHelpers
-
-variable {α : Type*} {k : ℕ}
-
-/-- The flag of the first coordinate of `a` whose first component satisfies `g` is unset. -/
-private def FirstFlagUnset (g : α → Prop) (a : Fin k → α × Bool) : Prop :=
-  ∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false
-
-private instance (g : α → Prop) [DecidablePred g] :
-    DecidablePred (FirstFlagUnset (k := k) g) :=
-  fun a => inferInstanceAs (Decidable (∀ i, g (a i).1 → (∀ j < i, ¬g (a j).1) → (a i).2 = false))
-
-/-- Flip the flag of the first coordinate of `a` whose first component satisfies `g`. -/
-private def flipFirst (g : α → Prop) [DecidablePred g] (a : Fin k → α × Bool) (i : Fin k) :
-    α × Bool :=
-  if g (a i).1 ∧ ∀ j < i, ¬g (a j).1 then ((a i).1, !(a i).2) else a i
-
-variable {g : α → Prop} [DecidablePred g]
-
-private theorem flipFirst_apply (a : Fin k → α × Bool) (i : Fin k) :
-    flipFirst g a i = if g (a i).1 ∧ ∀ j < i, ¬g (a j).1 then ((a i).1, !(a i).2) else a i :=
-  rfl
-
-private theorem fst_flipFirst (a : Fin k → α × Bool) (i : Fin k) :
-    (flipFirst g a i).1 = (a i).1 := by
-  rw [flipFirst_apply]
-  split_ifs <;> rfl
-
-private theorem flipFirst_flipFirst (a : Fin k → α × Bool) : flipFirst g (flipFirst g a) = a := by
-  funext i
-  simp only [flipFirst_apply (flipFirst g a), fst_flipFirst]
-  rw [flipFirst_apply]
-  split_ifs <;> simp
-
-private theorem eq_of_forall_lt_not {p : Fin k → Prop} {i j : Fin k} (hi : p i)
-    (hmi : ∀ t < i, ¬p t) (hj : p j) (hmj : ∀ t < j, ¬p t) : i = j := by
-  obtain h | rfl | h := lt_trichotomy i j
-  exacts [absurd hi (hmj i h), rfl, absurd hj (hmi j h)]
-
-omit [DecidablePred g] in
-private theorem firstFlagUnset_iff {a : Fin k → α × Bool} {i : Fin k} (hi : g (a i).1)
-    (hmi : ∀ j < i, ¬g (a j).1) : FirstFlagUnset g a ↔ (a i).2 = false :=
-  ⟨fun h => h i hi hmi, fun h _ hj hmj => eq_of_forall_lt_not hi hmi hj hmj ▸ h⟩
-
-private theorem ite_firstFlagUnset_add_flipFirst (a : Fin k → α × Bool) :
-    ((if FirstFlagUnset g a then 1 else 0) +
-      if FirstFlagUnset g (flipFirst g a) then 1 else 0) =
-      1 + if ∀ i, ¬g (a i).1 then 1 else 0 := by
-  by_cases h : ∃ i, g (a i).1
-  · have hi := Fin.find_spec h
-    have hmi : ∀ j < Fin.find _ h, ¬g (a j).1 := fun j hj => Fin.find_min h hj
-    have e₁ := firstFlagUnset_iff hi hmi
-    have e₂ := firstFlagUnset_iff ((fst_flipFirst (g := g) a _).symm ▸ hi)
-      fun j hj => (fst_flipFirst (g := g) a j).symm ▸ hmi j hj
-    rw [flipFirst_apply, ite_eq_left ⟨hi, hmi⟩] at e₂
-    cases hb : (a (Fin.find _ h)).2 <;> simp_all
-  · push Not at h
-    simp [FirstFlagUnset, fst_flipFirst, h]
-
-private theorem two_mul_card_filter_firstFlagUnset (S : Finset α) (k : ℕ) :
-    2 * #{a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) | FirstFlagUnset g a} =
-      (2 * #S) ^ k + (2 * #{A ∈ S | ¬g A}) ^ k := by
-  set P := Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool)
-  have hP (a : Fin k → α × Bool) : flipFirst g a ∈ P ↔ a ∈ P := by
-    simp only [P, Fintype.mem_piFinset, mem_product, mem_univ, and_true, fst_flipFirst]
-  have hflip : #{a ∈ P | FirstFlagUnset g (flipFirst g a)} = #{a ∈ P | FirstFlagUnset g a} :=
-    card_nbij' (flipFirst g) (flipFirst g)
-      (fun a ha => by simpa only [coe_filter, Set.mem_ofPred_eq, hP] using ha)
-      (fun a ha => by
-        simpa only [coe_filter, Set.mem_ofPred_eq, hP, flipFirst_flipFirst] using ha)
-      (fun a _ => flipFirst_flipFirst a) (fun a _ => flipFirst_flipFirst a)
-  have hsum := sum_congr (s₁ := P) rfl fun a _ => ite_firstFlagUnset_add_flipFirst (g := g) a
-  simp only [sum_add_distrib, ← card_filter, hflip, sum_const, smul_eq_mul, mul_one] at hsum
-  have hnone : {a ∈ P | ∀ i, ¬g (a i).1} =
-      Fintype.piFinset fun _ : Fin k => {A ∈ S | ¬g A} ×ˢ (univ : Finset Bool) := by
-    ext a
-    simp only [P, mem_filter, Fintype.mem_piFinset, mem_product, mem_univ, and_true, ← forall_and]
-  rw [two_mul, hsum, hnone, Fintype.card_piFinset, Fintype.card_piFinset, prod_const, prod_const,
-    card_univ, Fintype.card_fin, card_product, card_product, card_univ, Fintype.card_bool,
-    mul_comm #S, mul_comm #{A ∈ S | ¬g A}]
-
-/-- The submodule of `R`-valued functions on `BitString n` that agree on `E` with some element
-of `V`. -/
-private def agreeSubmodule {R : Type*} [CommRing R] {n : ℕ} (E : Finset (BitString n))
-    (V : Submodule R (BitString n → R)) :
-    Submodule R (BitString n → R) where
-  carrier := {f | ∃ g ∈ V, ∀ x ∈ E, g x = f x}
-  add_mem' := fun ⟨g, hg, hgx⟩ ⟨g', hg', hgx'⟩ =>
-    ⟨g + g', add_mem hg hg', fun x hx => by simp [hgx x hx, hgx' x hx]⟩
-  zero_mem' := ⟨0, zero_mem _, fun _ _ => rfl⟩
-  smul_mem' := fun c _ ⟨g, hg, hgx⟩ =>
-    ⟨c • g, Submodule.smul_mem _ c hg, fun x hx => by simp [hgx x hx]⟩
-
-/-- If `p` and its negation each agree with `f` on at most `(2 ^ n + B) / 2` inputs, the
-correlation of `f` and `p` is at most `B / 2 ^ n`. -/
-private theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFunction n}
-    {B : ℝ} (h₁ : 2 * (#{x | p x = f x} : ℝ) ≤ 2 ^ n + B)
-    (h₂ : 2 * (#{x | (!p x) = f x} : ℝ) ≤ 2 ^ n + B) :
-    |𝔼 x, signVal (f x) * signVal (p x)| ≤ B / 2 ^ n := by
-  have hnot (x : BitString n) : (!p x) = f x ↔ ¬p x = f x := by cases f x <;> cases p x <;> decide
-  have hd : #{x | (!p x) = f x} = hammingDist f p := by
-    simp only [hammingDist, hnot, ne_comm]
-  have hsum : (#{x | p x = f x} : ℝ) + #{x | (!p x) = f x} = 2 ^ n := by
-    simp only [hnot, ← Nat.cast_add, card_filter_add_card_filter_not, card_univ,
-      BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-  have hpos : (0 : ℝ) < 2 ^ n := by positivity
-  have key : 1 - 2 * (hammingDist f p : ℝ) / 2 ^ n =
-      (2 ^ n - 2 * #{x | (!p x) = f x}) / 2 ^ n := by
-    rw [← hd, sub_div, div_self hpos.ne']
-  rw [expect_signVal_mul_signVal, Fintype.card_fin, key, abs_div, abs_of_pos hpos,
-    div_le_div_iff_of_pos_right hpos, abs_le]
-  exact ⟨by linarith, by linarith⟩
-
-/-- The sets of bits just below half of a block are few: at most `d` middle binomial
-coefficients. -/
-private theorem card_filter_card_le_le_choose (m d : ℕ) :
-    #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + d} ≤ d * (2 * m + 1).choose m := by
-  have hdiv : (2 * m + 1) / 2 = m := by omega
-  calc
-    _ ≤ #((Icc (m + 1 - d) m).biUnion fun s => powersetCard s (univ : Finset (Fin (2 * m + 1)))) :=
-      card_le_card fun A hA => by
-        obtain ⟨hle, hgt⟩ := (mem_filter.1 hA).2
-        exact mem_biUnion.2
-          ⟨#A, mem_Icc.2 ⟨by omega, hle⟩, mem_powersetCard.2 ⟨subset_univ A, rfl⟩⟩
-    _ ≤ #(Icc (m + 1 - d) m) * (2 * m + 1).choose m :=
-      card_biUnion_le_card_mul _ _ _ fun s _ => by
-        simpa [card_powersetCard, hdiv] using Nat.choose_le_middle s (2 * m + 1)
-    _ ≤ d * (2 * m + 1).choose m := by
-      rw [Nat.card_Icc]
-      exact Nat.mul_le_mul_right _ (by omega)
-
-/-- The middle binomial coefficient of an odd number `ℓ` is at most `2 ^ ℓ / √ℓ`. -/
-private theorem choose_mul_sqrt_le (m : ℕ) :
-    ((2 * m + 1).choose m : ℝ) * √((2 * m + 1 : ℕ) : ℝ) ≤ 2 ^ (2 * m + 1) := by
-  have hdiv : (2 * m + 1) / 2 = m := by omega
-  have h' : ((2 * m + 1).choose m : ℝ) ^ 2 * (2 * m + 1 : ℕ) ≤ (2 ^ (2 * m + 1)) ^ 2 := by
-    exact_mod_cast calc
-      (2 * m + 1).choose m ^ 2 * (2 * m + 1)
-        ≤ (2 * m + 1).choose m ^ 2 * (2 * m + 1 + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
-      _ ≤ 4 ^ (2 * m + 1) := by simpa only [hdiv] using choose_half_sq_mul_le (2 * m + 1)
-      _ = (2 ^ (2 * m + 1)) ^ 2 := by rw [← pow_mul, pow_mul']; norm_num
-  have h2_nn : (0 : ℝ) ≤ 2 ^ (2 * m + 1) := by positivity
-  rw [← Real.sqrt_sq h2_nn, ← Real.sqrt_sq (Nat.cast_nonneg _), ← Real.sqrt_mul (sq_nonneg _)]
-  exact Real.sqrt_le_sqrt h'
-
-end LocalHelpers
-
 /-! ### 2. Characteristic `≠ 2` (`(2 : F) ≠ 0`): multiplicative `h`-basis and shifted weight -/
 
 section CharNeTwoField
@@ -454,6 +307,35 @@ private theorem monomial_mul_atomMul_mem (h2 : (2 : F) ≠ 0)
         omega
     exact Submodule.span_mono (Set.image_mono hsub) hmem
 
+/-- Partitioning a subset `S` of `k` blocks of length `ℓ` by block preserves total size and factors
+`monomial F S` as a product of block monomials. -/
+private theorem blockSlice_card_and_monomial {ℓ : ℕ} (S : Finset (Fin (k * ℓ))) :
+    (∑ i : Fin k, #(univ.filter fun j : Fin ℓ => finProdFinEquiv (i, j) ∈ S) = #S) ∧
+      ∀ x : BitString (k * ℓ),
+        monomial F S x =
+          ∏ i : Fin k,
+            monomial F (univ.filter fun j : Fin ℓ => finProdFinEquiv (i, j) ∈ S) (block x i) := by
+  have hfs (v : Fin (k * ℓ)) :
+      finProdFinEquiv ((finProdFinEquiv.symm v).1, (finProdFinEquiv.symm v).2) = v :=
+    finProdFinEquiv.apply_symm_apply v
+  refine ⟨?_, fun x => ?_⟩
+  · rw [← card_sigma]
+    refine (card_nbij' (fun v => Sigma.mk (finProdFinEquiv.symm v).1 (finProdFinEquiv.symm v).2)
+      (fun p => finProdFinEquiv (p.1, p.2))
+      (fun v hv => by
+        simpa only [mem_coe, mem_sigma, mem_univ, true_and, mem_filter, hfs] using hv)
+      (fun p hp => by simpa only [mem_coe, mem_sigma, mem_univ, true_and, mem_filter] using hp)
+      (fun v _ => hfs v) (fun _ _ => by simp only [Equiv.symm_apply_apply])).symm
+  · simp only [monomial, block]
+    rw [← prod_sigma (f := fun p : (_ : Fin k) × Fin ℓ =>
+      bitVal F (x (finProdFinEquiv (p.1, p.2))))]
+    exact prod_nbij' (fun v => Sigma.mk (finProdFinEquiv.symm v).1 (finProdFinEquiv.symm v).2)
+      (fun p => finProdFinEquiv (p.1, p.2))
+      (fun v hv => by simpa only [mem_sigma, mem_univ, true_and, mem_filter, hfs] using hv)
+      (fun p hp => by simpa only [mem_sigma, mem_univ, true_and, mem_filter] using hp)
+      (fun v _ => hfs v) (fun _ _ => by simp only [Equiv.symm_apply_apply])
+      (fun v _ => by rw [hfs])
+
 /-- **Multi-block multiplication dichotomy**: for any `Q ∈ lowDegree F (Fin (k * (2 * m + 1))) d`
 and any generator `a` with `∀ i, #(a i).1 ≤ m` satisfying `FirstFlagUnset (isLowBlock m d)`,
 `Q * genMul a` lies in the span of generators `b` that EITHER satisfy
@@ -477,44 +359,9 @@ private theorem mul_genMul_mem_allowed_or_lt (h2 : (2 : F) ≠ 0)
   rintro _ ⟨S, hS, rfl⟩
   let T : Fin k → Finset (Fin (2 * m + 1)) := fun i =>
     univ.filter fun j => finProdFinEquiv (i, j) ∈ S
-  have hfs (v : Fin (k * (2 * m + 1))) :
-      finProdFinEquiv ((finProdFinEquiv.symm v).1, (finProdFinEquiv.symm v).2) = v :=
-    finProdFinEquiv.apply_symm_apply v
-  have hT_sum : ∑ i : Fin k, #(T i) = #S := by
-    have hbij : #S = #(univ.sigma T) := by
-      refine card_nbij' (fun v => ⟨(finProdFinEquiv.symm v).1, (finProdFinEquiv.symm v).2⟩)
-        (fun p => finProdFinEquiv (p.1, p.2)) ?_ ?_ ?_ ?_
-      · intro v hv
-        simp only [mem_coe, mem_sigma, mem_univ, true_and, T, mem_filter, hfs]
-        exact hv
-      · intro p hp
-        simp only [mem_coe, mem_sigma, mem_univ, true_and, T, mem_filter] at hp
-        exact hp
-      · intro v _; exact hfs v
-      · intro p _; simp only [Equiv.symm_apply_apply]
-    rw [hbij, card_sigma]
+  obtain ⟨hT_sum, hmon_blk⟩ := blockSlice_card_and_monomial (F := F) S
   have hT_le : ∀ i : Fin k, #(T i) ≤ d := fun i =>
     (single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ i)).trans (hT_sum.le.trans hS)
-  have hmon_split : ∀ x : BitString (k * (2 * m + 1)),
-      (monomial F S * genMul (F := F) a) x =
-        ∏ i : Fin k, (monomial F (T i) * atomMul (F := F) (a i)) (block x i) := fun x => by
-    have hprod : monomial F S x = ∏ i : Fin k, monomial F (T i) (block x i) := by
-      simp only [monomial, block]
-      have hnb : ∏ v ∈ S, bitVal F (x v) =
-          ∏ p ∈ univ.sigma T, bitVal F (x (finProdFinEquiv (p.1, p.2))) := by
-        refine prod_nbij' (fun v => ⟨(finProdFinEquiv.symm v).1, (finProdFinEquiv.symm v).2⟩)
-          (fun p => finProdFinEquiv (p.1, p.2)) ?_ ?_ ?_ ?_ ?_
-        · intro v hv
-          simp only [mem_sigma, mem_univ, true_and, T, mem_filter, hfs]
-          exact hv
-        · intro p hp
-          simp only [mem_sigma, mem_univ, true_and, T, mem_filter] at hp
-          exact hp
-        · intro v _; exact hfs v
-        · intro p _; simp only [Equiv.symm_apply_apply]
-        · intro v _; rw [hfs]
-      rw [hnb, prod_sigma]
-    simp only [Pi.mul_apply, genMul, hprod, ← prod_mul_distrib]
   let P_blk : Fin k → Set (Finset (Fin (2 * m + 1)) × Bool) := fun i =>
     {c' | #c'.1 ≤ m ∧
       ((isLowBlock m d c'.1 = isLowBlock m d (a i).1 ∧
@@ -535,11 +382,8 @@ private theorem mul_genMul_mem_allowed_or_lt (h2 : (2 : F) ≠ 0)
         blockWt m d (b i₀).1 + (2 * d + 1) ≤ blockWt m d (a i₀).1 + 2 * #(T i₀)
     · right
       obtain ⟨i₀, hi₀⟩ := hdrop
-      have hother : ∀ i : Fin k, blockWt m d (b i).1 ≤ blockWt m d (a i).1 + 2 * #(T i) := by
-        intro i
-        rcases (hb i).2 with ⟨_, _, hle⟩ | hle
-        · exact hle
-        · omega
+      have hother : ∀ i : Fin k, blockWt m d (b i).1 ≤ blockWt m d (a i).1 + 2 * #(T i) := fun i =>
+        (hb i).2.elim (fun h => h.2.2) (fun h => by omega)
       have hsum_erase : ∑ i ∈ univ.erase i₀, blockWt m d (b i).1 ≤
           ∑ i ∈ univ.erase i₀, (blockWt m d (a i).1 + 2 * #(T i)) :=
         sum_le_sum fun i _ => hother i
@@ -557,18 +401,81 @@ private theorem mul_genMul_mem_allowed_or_lt (h2 : (2 : F) ≠ 0)
       push Not at hdrop
       have hkeep : ∀ i : Fin k,
           isLowBlock m d (b i).1 = isLowBlock m d (a i).1 ∧
-          (isLowBlock m d (a i).1 → (b i).2 = (a i).2) := fun i => by
-        rcases (hb i).2 with ⟨h1, h2, _⟩ | hbad
-        · exact ⟨h1, h2⟩
-        · exact absurd hbad (not_le.mpr (hdrop i))
+          (isLowBlock m d (a i).1 → (b i).2 = (a i).2) := fun i =>
+        (hb i).2.elim (fun h => ⟨h.1, h.2.1⟩) (fun hbad => absurd hbad (not_le.mpr (hdrop i)))
       intro i hi hmi
       have hia : isLowBlock m d (a i).1 := (hkeep i).1 ▸ hi
-      have hmia : ∀ j < i, ¬isLowBlock m d (a j).1 := fun j hj => (hkeep j).1 ▸ hmi j hj
       rw [(hkeep i).2 hia]
-      exact hall i hia hmia
+      exact hall i hia fun j hj => (hkeep j).1 ▸ hmi j hj
   change (monomial F S * genMul a) ∈ V
-  rw [funext hmon_split]
+  rw [show (monomial F S * genMul (F := F) a) =
+      fun x => ∏ i : Fin k, (monomial F (T i) * atomMul (F := F) (a i)) (block x i) from
+    funext fun x => by simp only [Pi.mul_apply, genMul, hmon_blk x, ← prod_mul_distrib, T]]
   exact hsub hprod_mem
+
+/-- Sign-product identity for `xorMajority`: `1 - 2 * bitVal F (xorMajority k (2 * m + 1) x)`
+equals `∏ i, sMaj (block x i)`. -/
+private theorem one_sub_two_bitVal_xorMajority (x : BitString (k * (2 * m + 1))) :
+    (1 - 2 * bitVal F (xorMajority k (2 * m + 1) x)) = ∏ i : Fin k, sMaj (block x i) := by
+  suffices ∀ s : Finset (Fin k),
+      (1 - 2 * bitVal F (parityOn s fun i => majority (2 * m + 1) (block x i))) =
+        ∏ i ∈ s, sMaj (block x i) from this univ
+  intro s
+  induction s using Finset.induction_on with
+  | empty => simp [bitVal]
+  | insert i s hi ih =>
+    rw [parityOn_insert hi, prod_insert hi, ← ih]
+    unfold sMaj
+    cases majority (2 * m + 1) (block x i) <;>
+      cases parityOn s (fun j => majority (2 * m + 1) (block x j)) <;>
+      simp [bitVal] <;> ring
+
+/-- Every `genMul a` agrees on the agreement set `E` with a linear combination of allowed
+generators satisfying `FirstFlagUnset (isLowBlock m d)`. -/
+private theorem genMul_mem_agreeSubmodule [DecidableEq F] (h2 : (2 : F) ≠ 0)
+    {P : BitString (k * (2 * m + 1)) → F} (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d) :
+    let E : Finset (BitString (k * (2 * m + 1))) :=
+      {x | P x = bitVal F (xorMajority k (2 * m + 1) x)}
+    let V := Submodule.span F ((genMul (F := F)) '' {a : Fin k → Finset (Fin (2 * m + 1)) × Bool |
+      (∀ i, #(a i).1 ≤ m) ∧ FirstFlagUnset (isLowBlock m d) a})
+    ∀ a : Fin k → Finset (Fin (2 * m + 1)) × Bool,
+      (∀ i, #(a i).1 ≤ m) → genMul a ∈ agreeSubmodule E V := by
+  intro E V
+  let Q : BitString (k * (2 * m + 1)) → F := (1 : BitString _ → F) - (2 : F) • P
+  have hQ : Q ∈ lowDegree F (Fin (k * (2 * m + 1))) d :=
+    sub_mem (one_mem_lowDegree d) (Submodule.smul_mem _ _ hP)
+  suffices hgen : ∀ w : ℕ, ∀ a : Fin k → Finset (Fin (2 * m + 1)) × Bool,
+      (∀ i, #(a i).1 ≤ m) → totalWt m d a = w → genMul a ∈ agreeSubmodule E V from
+    fun a ha => hgen (totalWt m d a) a ha rfl
+  intro w
+  induction w using Nat.strongRecOn with
+  | ind w ih =>
+    intro a ha hwa
+    by_cases hall : FirstFlagUnset (isLowBlock m d) a
+    · exact ⟨genMul a, Submodule.subset_span ⟨a, ⟨ha, hall⟩, rfl⟩, fun _ _ => rfl⟩
+    simp only [FirstFlagUnset, not_forall, Bool.not_eq_false] at hall
+    obtain ⟨i, hi, hmi, hb⟩ := hall
+    let a' : Fin k → Finset (Fin (2 * m + 1)) × Bool := fun j => ((a j).1, !(a j).2)
+    have hall' : FirstFlagUnset (isLowBlock m d) a' :=
+      (firstFlagUnset_iff (g := isLowBlock m d) (a := a') (i := i) hi hmi).2 (by simp [a', hb])
+    have hsubU : Submodule.span F (genMul '' {b : Fin k → Finset (Fin (2 * m + 1)) × Bool |
+        (∀ j, #(b j).1 ≤ m) ∧
+        (FirstFlagUnset (isLowBlock m d) b ∨ totalWt m d b < totalWt m d a')}) ≤
+        agreeSubmodule E V := by
+      refine Submodule.span_le.2 ?_
+      rintro _ ⟨b, ⟨hb_le, hcase⟩, rfl⟩
+      rcases hcase with hok | hlt
+      · exact ⟨genMul b, Submodule.subset_span ⟨b, ⟨hb_le, hok⟩, rfl⟩, fun _ _ => rfl⟩
+      · exact ih (totalWt m d b) (by change totalWt m d b < totalWt m d a at hlt; omega) b hb_le rfl
+    obtain ⟨g, hg, hgx⟩ := hsubU (mul_genMul_mem_allowed_or_lt h2 hQ hall')
+    refine ⟨g, hg, fun x hx => (hgx x hx).trans ?_⟩
+    have hxQ : Q x = ∏ j : Fin k, sMaj (block x j) := by
+      simp only [Q, Pi.sub_apply, Pi.one_apply, Pi.smul_apply, smul_eq_mul, (mem_filter.1 hx).2]
+      exact one_sub_two_bitVal_xorMajority x
+    simp only [Pi.mul_apply, hxQ, genMul, ← prod_mul_distrib]
+    refine prod_congr rfl fun j _ => ?_
+    simp only [a', atomMul, Pi.mul_apply, ← mul_assoc]
+    rcases Bool.eq_false_or_eq_true (a j).2 with hbj | hbj <;> simp [hbj, sMaj_mul_self]
 
 /-- **All-field agreement bound in characteristic `≠ 2` (`(2 : F) ≠ 0`)**:
 `2 * #E ≤ 2 ^ (k * (2 * m + 1)) + (2 * #{A | #A ≤ m ∧ m < #A + 2 * d}) ^ k`. -/
@@ -578,24 +485,6 @@ private theorem two_mul_card_agree_xorMajority_le_of_two_ne_zero [DecidableEq F]
     2 * #{x | P x = bitVal F (xorMajority k (2 * m + 1) x)} ≤
       2 ^ (k * (2 * m + 1)) +
         (2 * #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + 2 * d}) ^ k := by
-  let Q : BitString (k * (2 * m + 1)) → F := (1 : BitString _ → F) - (2 : F) • P
-  have hQ : Q ∈ lowDegree F (Fin (k * (2 * m + 1))) d :=
-    sub_mem (one_mem_lowDegree d) (Submodule.smul_mem _ _ hP)
-  have hsMaj_prod : ∀ x : BitString (k * (2 * m + 1)),
-      (1 - 2 * bitVal F (xorMajority k (2 * m + 1) x)) = ∏ i : Fin k, sMaj (block x i) := by
-    intro x
-    have haux : ∀ s : Finset (Fin k),
-        (1 - 2 * bitVal F (parityOn s fun i => majority (2 * m + 1) (block x i))) =
-          ∏ i ∈ s, sMaj (block x i) := fun s => by
-      induction s using Finset.induction_on with
-      | empty => simp [bitVal]
-      | insert i s hi ih =>
-        rw [parityOn_insert hi, prod_insert hi, ← ih]
-        unfold sMaj
-        cases majority (2 * m + 1) (block x i) <;>
-          cases parityOn s (fun j => majority (2 * m + 1) (block x j)) <;>
-          simp [bitVal] <;> ring
-    exact haux univ
   set S : Finset (Finset (Fin (2 * m + 1))) := {A | #A ≤ m}
   set T := {a ∈ Fintype.piFinset fun _ : Fin k => S ×ˢ (univ : Finset Bool) |
     FirstFlagUnset (isLowBlock m d) a}
@@ -604,73 +493,37 @@ private theorem two_mul_card_agree_xorMajority_le_of_two_ne_zero [DecidableEq F]
     (∀ i, #(a i).1 ≤ m) ∧ FirstFlagUnset (isLowBlock m d) a})
   have hE : #E ≤ #T :=
       LinearAlgebra.card_le_of_forall_exists_mem_span_eq E T (genMul (F := F)) fun f => by
-    let U := agreeSubmodule E V
-    have hgen : ∀ w : ℕ, ∀ a : Fin k → Finset (Fin (2 * m + 1)) × Bool,
-        (∀ i, #(a i).1 ≤ m) → totalWt m d a = w → genMul a ∈ U := by
-      intro w
-      induction w using Nat.strongRecOn with
-      | ind w ih =>
-        intro a ha hwa
-        by_cases hall : FirstFlagUnset (isLowBlock m d) a
-        · exact ⟨genMul a, Submodule.subset_span ⟨a, ⟨ha, hall⟩, rfl⟩, fun _ _ => rfl⟩
-        simp only [FirstFlagUnset, not_forall, Bool.not_eq_false] at hall
-        obtain ⟨i, hi, hmi, hb⟩ := hall
-        let a' : Fin k → Finset (Fin (2 * m + 1)) × Bool := fun j => ((a j).1, !(a j).2)
-        have hall' : FirstFlagUnset (isLowBlock m d) a' :=
-          (firstFlagUnset_iff (g := isLowBlock m d) (a := a') (i := i) hi hmi).2
-            (by simp [a', hb])
-        have hwt_eq : totalWt m d a' = totalWt m d a := rfl
-        have hmul_mem := mul_genMul_mem_allowed_or_lt h2 hQ hall'
-        have hsubU : Submodule.span F (genMul '' {b : Fin k → Finset (Fin (2 * m + 1)) × Bool |
-            (∀ j, #(b j).1 ≤ m) ∧
-            (FirstFlagUnset (isLowBlock m d) b ∨ totalWt m d b < totalWt m d a')}) ≤ U := by
-          refine Submodule.span_le.2 ?_
-          rintro _ ⟨b, ⟨hb_le, hcase⟩, rfl⟩
-          rcases hcase with hok | hlt
-          · exact ⟨genMul b, Submodule.subset_span ⟨b, ⟨hb_le, hok⟩, rfl⟩, fun _ _ => rfl⟩
-          · exact ih (totalWt m d b) (by omega) b hb_le rfl
-        obtain ⟨g, hg, hgx⟩ := hsubU hmul_mem
-        refine ⟨g, hg, fun x hx => (hgx x hx).trans ?_⟩
-        have hxQ : Q x = ∏ j : Fin k, sMaj (block x j) := by
-          simp only [Q, Pi.sub_apply, Pi.one_apply, Pi.smul_apply, smul_eq_mul, (mem_filter.1 hx).2]
-          exact hsMaj_prod x
-        simp only [Pi.mul_apply, hxQ, genMul, ← prod_mul_distrib]
-        refine prod_congr rfl fun j _ => ?_
-        simp only [a', atomMul, Pi.mul_apply, ← mul_assoc]
-        rcases Bool.eq_false_or_eq_true (a j).2 with hbj | hbj <;> simp [hbj, sMaj_mul_self]
-    have hfull : ∀ x : BitString (k * (2 * m + 1)), f x =
-        ∑ z : BitString (k * (2 * m + 1)), f z *
+    have hleU : Submodule.span F (genMul '' {a : Fin k → Finset (Fin (2 * m + 1)) × Bool |
+        ∀ i, #(a i).1 ≤ m}) ≤ agreeSubmodule E V := by
+      refine Submodule.span_le.2 ?_
+      rintro _ ⟨a, ha, rfl⟩
+      exact genMul_mem_agreeSubmodule h2 hP a ha
+    have hfun : f = ∑ z : BitString (k * (2 * m + 1)),
+        f z • fun x : BitString (k * (2 * m + 1)) =>
           ∏ i : Fin k, (fun y : BitString (2 * m + 1) =>
-            if y = block z i then (1 : F) else 0) (block x i) := fun x => by
-      rw [sum_eq_single x]
+            if y = block z i then (1 : F) else 0) (block x i) := by
+      funext x
+      rw [Finset.sum_apply, sum_eq_single x]
       · simp
       · intro z _ hzx
         have hex : ∃ i : Fin k, block x i ≠ block z i := by
-          by_contra h; push Not at h
-          apply hzx; funext v
+          by_contra h
+          push Not at h
+          apply hzx
+          funext v
           obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective v
           exact (congrFun (h i) j).symm
         obtain ⟨i, hi⟩ := hex
-        rw [prod_eq_zero (mem_univ i) (ite_eq_right hi), mul_zero]
-      · intro h; exact absurd (mem_univ x) h
-    have hf_U : f ∈ U := by
-      have hfun : f = ∑ z : BitString (k * (2 * m + 1)),
-          f z • fun x : BitString (k * (2 * m + 1)) =>
-            ∏ i : Fin k, (fun y : BitString (2 * m + 1) =>
-              if y = block z i then (1 : F) else 0) (block x i) := by
-        funext x; rw [hfull x]; simp [Finset.sum_apply]
+        rw [Pi.smul_apply, prod_eq_zero (mem_univ i) (ite_eq_right hi), smul_zero]
+      · intro h
+        exact absurd (mem_univ x) h
+    have hf_U : f ∈ agreeSubmodule E V := by
       rw [hfun]
-      refine Submodule.sum_mem U fun z _ => Submodule.smul_mem U _ ?_
-      have hterm := prod_mem_span_of_forall_mem_span (F := F) (k := k) (m := m)
-        (fun _ => atomMul) (fun _ => {c : Finset (Fin (2 * m + 1)) × Bool | #c.1 ≤ m})
-        (f := fun i y => if y = block z i then (1 : F) else 0)
-        (fun i => mem_span_atomMul h2 _)
-      have hleU : Submodule.span F (genMul '' {a : Fin k → Finset (Fin (2 * m + 1)) × Bool |
-          ∀ i, #(a i).1 ≤ m}) ≤ U := by
-        refine Submodule.span_le.2 ?_
-        rintro _ ⟨a, ha, rfl⟩
-        exact hgen (totalWt m d a) a ha rfl
-      exact hleU hterm
+      refine Submodule.sum_mem _ fun z _ => Submodule.smul_mem _ _ <| hleU <|
+        prod_mem_span_of_forall_mem_span (F := F) (k := k) (m := m)
+          (fun _ => atomMul) (fun _ => {c : Finset (Fin (2 * m + 1)) × Bool | #c.1 ≤ m})
+          (f := fun i y => if y = block z i then (1 : F) else 0)
+          (fun _ => mem_span_atomMul h2 _)
     obtain ⟨g, hg, hgx⟩ := hf_U
     refine ⟨g, ?_, hgx⟩
     convert hg using 3
@@ -678,7 +531,9 @@ private theorem two_mul_card_agree_xorMajority_le_of_two_ne_zero [DecidableEq F]
     simp [T, S, Fintype.mem_piFinset]
   have hS : 2 * #S ≤ 2 ^ (2 * m + 1) := by
     convert two_mul_card_small_le (2 * m + 1) using 3
-    ext A; simp only [S, mem_filter, mem_univ, true_and]; omega
+    ext A
+    simp only [S, mem_filter, mem_univ, true_and]
+    omega
   have hband : #{A ∈ S | ¬isLowBlock m d A} =
       #{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + 2 * d} := by
     simp only [S, isLowBlock, filter_filter, not_le]
@@ -759,7 +614,6 @@ theorem real_agree_xorMajority_le_allField {F : Type*} [Field F] [DecidableEq F]
   have hpow' : (2 * (#{A : Finset (Fin (2 * m + 1)) | #A ≤ m ∧ m < #A + 2 * d} : ℝ)) ^ k ≤
       (4 * (d : ℝ) / Real.sqrt (2 * m + 1 : ℕ)) ^ k * (2 : ℝ) ^ (k * (2 * m + 1)) :=
     (div_le_iff₀ h2pos).1 hpow
-  push_cast at hpow' ⊢
   linarith
 
 /-- **Exponential correlation bound for polynomials over arbitrary fields (`[CHLLTV2026]`):**
@@ -801,18 +655,11 @@ theorem abs_expect_signVal_xorMajority_mul_mvPolynomial_le {F : Type*} [Field F]
     (hp : ∀ x : BitString (k * ℓ), MvPolynomial.eval (fun i => bitVal F (x i)) P = bitVal F (p x)) :
     |𝔼 x, signVal (xorMajority k ℓ x) * signVal (p x)| ≤
       (4 * (d : ℝ) / Real.sqrt ℓ) ^ k := by
-  have haeval : ∀ (Q : MvPolynomial (Fin (k * ℓ)) F) (x : BitString (k * ℓ)),
-      MvPolynomial.aeval (fun i (y : BitString (k * ℓ)) => bitVal F (y i)) Q x =
-        MvPolynomial.eval (fun i => bitVal F (x i)) Q := fun Q x => by
-    induction Q using MvPolynomial.induction_on with
-    | C a => simp
-    | add f g ihf ihg => simp [ihf, ihg]
-    | mul_X f i ih => simp [ih]
   have hmem : (fun x => bitVal F (p x)) ∈ lowDegree F (Fin (k * ℓ)) d := by
     rw [lowDegree_eq_map_restrictTotalDegree]
     refine ⟨P, (MvPolynomial.mem_restrictTotalDegree _ _ _).2 hdeg, funext fun x => ?_⟩
     rw [← hp x]
-    exact haeval P x
+    exact evalCubeHom_apply P x
   exact abs_expect_signVal_xorMajority_mul_signVal_le_allField hℓ hmem
 
 /-- **Balancedness of `xorMajority`**: for `k ≥ 1` and odd `ℓ = 2 * m + 1`, `xorMajority k ℓ`
@@ -824,34 +671,20 @@ theorem card_filter_xorMajority_eq {k m : ℕ} (hk : 1 ≤ k) (b : Bool) :
   let flipBlock0 : BitString (k * (2 * m + 1)) → BitString (k * (2 * m + 1)) := fun x v =>
     if (finProdFinEquiv.symm v).1 = i₀ then !(x v) else x v
   have hinv : ∀ x, flipBlock0 (flipBlock0 x) = x := fun x => by
-    funext v; simp only [flipBlock0]; split_ifs <;> simp
+    funext v
+    simp only [flipBlock0]
+    split_ifs <;> simp
   have hblk0 : ∀ x, block (flipBlock0 x) i₀ = fun j => !(block x i₀ j) := fun x => by
     funext j
     simp only [block, flipBlock0, Equiv.symm_apply_apply, ↓reduceIte]
   have hblk_ne : ∀ x (i : Fin k), i ≠ i₀ → block (flipBlock0 x) i = block x i := fun x i hi => by
     funext j
     simp only [block, flipBlock0, Equiv.symm_apply_apply, hi, ↓reduceIte]
-  have hmaj_not : ∀ y : BitString (2 * m + 1),
-      majority (2 * m + 1) (fun j => !y j) = !(majority (2 * m + 1) y) := fun y => by
-    have hdiv : (2 * m + 1 + 1) / 2 = m + 1 := by omega
-    have hle : weight y ≤ 2 * m + 1 := by
-      rw [weight]
-      simpa only [Fintype.card_fin] using
-        card_le_univ (univ.filter fun i : Fin (2 * m + 1) => y i = true)
-    cases h : majority (2 * m + 1) y
-    · rw [Bool.not_false, majority_eq_true_iff, weight_not, Fintype.card_fin, hdiv]
-      have hlt : ¬m + 1 ≤ weight y := by
-        rw [← hdiv, ← majority_eq_true_iff]; simp [h]
-      omega
-    · rw [Bool.not_true, Bool.eq_false_iff]
-      intro h'
-      rw [majority_eq_true_iff, weight_not, Fintype.card_fin, hdiv] at h'
-      rw [majority_eq_true_iff, hdiv] at h
-      omega
   have hflip_xor : ∀ x, xorMajority k (2 * m + 1) (flipBlock0 x) = !(xorMajority k (2 * m + 1) x) :=
     fun x => by
       simp only [xorMajority, parity]
-      rw [parityOn_eq_xor_erase (mem_univ i₀), parityOn_eq_xor_erase (mem_univ i₀), hblk0, hmaj_not]
+      rw [parityOn_eq_xor_erase (mem_univ i₀), parityOn_eq_xor_erase (mem_univ i₀), hblk0,
+        majority_not]
       have hrest :
           parityOn (univ.erase i₀) (fun i => majority (2 * m + 1) (block (flipBlock0 x) i)) =
           parityOn (univ.erase i₀) (fun i => majority (2 * m + 1) (block x i)) :=

@@ -19,10 +19,9 @@ import Mathlib.Analysis.LocallyConvex.Separation
 This module defines the maximally mixed state and real-linear trace functionals on
 finite-dimensional complex Hermitian matrix algebras `selfAdjoint (Matrix m m ℂ)`, establishes
 Riesz trace representation and positive-semidefinite cone self-duality, and proves the Hahn–Banach
-density-matrix extraction theorem (`exists_density_dominance_of_sum_sq_le`) consumed by
-`MatrixForms.lean`: if a real bilinear form `W` on Hermitian matrices satisfies
-`|∑ k, W (A k) (B k)| ≤ C` whenever `∑ k, (A k)^2 ≤ 1` and `∑ k, (B k)^2 ≤ 1`, then there exist
-density matrices `ρ` and `σ` such that
+density-matrix extraction theorem (`exists_density_dominance_of_sum_sq_le`): if a real bilinear
+form `W` on Hermitian matrices satisfies `|∑ k, W (A k) (B k)| ≤ C` whenever `∑ k, (A k)^2 ≤ 1`
+and `∑ k, (B k)^2 ≤ 1`, then there exist density matrices `ρ` and `σ` such that
 `|W A B| ≤ C * √(Re Tr(ρ A²)) * √(Re Tr(σ B²))` for all Hermitian `A, B`.
 
 ## Main definitions
@@ -47,9 +46,11 @@ density matrices `ρ` and `σ` such that
 ## References
 
 * [G. Pisier, *Grothendieck's Theorem for Noncommutative C*-Algebras, with an Appendix on
-  Grothendieck's Constants*][Pisier1978].
-* [U. Haagerup, *The Grothendieck Inequality for Bilinear Forms on C*-Algebras*][Haagerup1985].
-* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012].
+  Grothendieck's Constants*][Pisier1978] (locator not verified against primary text).
+* [U. Haagerup, *The Grothendieck Inequality for Bilinear Forms on C*-Algebras*][Haagerup1985]
+  (locator not verified against primary text).
+* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012] (locator not verified
+  against primary text).
 -/
 
 public section
@@ -259,20 +260,34 @@ private theorem isOpen_posDef_sub_herm {m : Type*} [Finite m] [DecidableEq m] [N
   have hdist : ‖K.val - H.val‖ < δ := by simpa [Subtype.dist_eq, dist_eq_norm] using hK
   have hKH : (K.val - H.val).IsHermitian := (show K.val.IsHermitian from K.property).sub H.property
   have hM_ge : (δ : ℂ) • (1 : Matrix m m ℂ) ≤ M := by
-    rw [← hermitianSpectralMap_const δ hM.isHermitian]
-    conv_rhs => rw [← hermitianSpectralMap_id hM.isHermitian]
-    exact Matrix.le_iff.mpr <| by
-      rw [hermitianSpectralMap_sub, hermitianSpectralMap, star_eq_conjTranspose]
-      exact (Matrix.posSemidef_diagonal_iff.mpr fun i =>
-        Complex.zero_le_real.mpr (sub_nonneg.mpr (Finset.inf'_le _ (mem_univ i))))
-        |>.mul_mul_conjTranspose_same _
+    rw [Matrix.le_iff]
+    have hsub : M - (δ : ℂ) • (1 : Matrix m m ℂ) = cfc (fun s : ℝ => s - δ) M := by
+      rw [cfc_sub (f := fun s : ℝ => s) (g := fun _ : ℝ => δ)
+          (hf := continuousOn_id) (hg := continuousOn_const),
+        cfc_id' ℝ M (ha := hM.isHermitian.isSelfAdjoint),
+        cfc_const δ M (ha := hM.isHermitian.isSelfAdjoint),
+        Algebra.algebraMap_eq_smul_one]
+      ext i j
+      simp [Complex.real_smul]
+    rw [hsub, hM.isHermitian.cfc_eq]
+    simp only [Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply, Function.comp_def,
+      Matrix.star_eq_conjTranspose]
+    exact (Matrix.posSemidef_diagonal_iff.mpr fun i =>
+      Complex.zero_le_real.mpr (sub_nonneg.mpr (Finset.inf'_le _ (mem_univ i))))
+      |>.mul_mul_conjTranspose_same _
   have hKH_lt : ((δ : ℂ) • (1 : Matrix m m ℂ) - (K.val - H.val)).PosDef := by
     have hdiff : (δ : ℂ) • (1 : Matrix m m ℂ) - (K.val - H.val) =
-        hermitianSpectralMap (fun s => δ - s) hKH := by
-      rw [← hermitianSpectralMap_const δ hKH]
-      conv_lhs => enter [2]; rw [← hermitianSpectralMap_id hKH]
-      exact hermitianSpectralMap_sub (fun _ => δ) id hKH
-    rw [hdiff, hermitianSpectralMap, star_eq_conjTranspose]
+        cfc (fun s : ℝ => δ - s) (K.val - H.val) := by
+      rw [cfc_sub (f := fun _ : ℝ => δ) (g := fun s : ℝ => s)
+          (hf := continuousOn_const) (hg := continuousOn_id),
+        cfc_const δ (K.val - H.val) (ha := hKH.isSelfAdjoint),
+        cfc_id' ℝ (K.val - H.val) (ha := hKH.isSelfAdjoint),
+        Algebra.algebraMap_eq_smul_one]
+      ext i j
+      simp [Complex.real_smul]
+    rw [hdiff, hKH.cfc_eq]
+    simp only [Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply, Function.comp_def,
+      Matrix.star_eq_conjTranspose]
     have hdiag : (diagonal (fun i => ((δ - hKH.eigenvalues i : ℝ) : ℂ))).PosDef :=
       Matrix.posDef_diagonal_iff.mpr fun i => Complex.zero_lt_real.mpr <| sub_pos.mpr <|
         (le_abs_self _).trans_lt ((abs_eigenvalues_le_opNorm hKH i).trans_lt hdist)
@@ -520,14 +535,16 @@ private theorem exists_separating_trace_pair [Nonempty m] [Nonempty n]
       posDef_convex_step hb₁ hb₂ hu hv huv, ?_⟩
     have hsum : u * (2 / C) + v * (2 / C) = 2 / C := by rw [← add_mul, huv, one_mul]
     rcases eq_or_lt_of_le hu with rfl | hu'
-    · rw [show v = 1 by linarith]; linarith
+    · rw [show v = 1 by linarith]
+      linarith
     · linarith [mul_lt_mul_of_pos_left hab₁ hu', mul_le_mul_of_nonneg_left hab₂.le hv]
   have hs_open : IsOpen s := by
     refine isOpen_iff_mem_nhds.mpr fun ⟨H, K⟩ ⟨t₁, t₂, h₁, h₂, ht⟩ => ?_
     refine Filter.mem_of_superset
       (prod_mem_nhds ((isOpen_posDef_sub_herm t₁).mem_nhds h₁)
         ((isOpen_posDef_sub_herm t₂).mem_nhds h₂)) ?_
-    rintro ⟨H', K'⟩ ⟨h₁', h₂'⟩; exact ⟨t₁, t₂, h₁', h₂', ht⟩
+    rintro ⟨H', K'⟩ ⟨h₁', h₂'⟩
+    exact ⟨t₁, t₂, h₁', h₂', ht⟩
   have hdisj : Disjoint s (convexHull ℝ gen) := by
     rw [Set.disjoint_left]
     rintro p ⟨t₁, t₂, ht₁, ht₂, hsumt⟩ hpt
@@ -550,10 +567,14 @@ private theorem exists_separating_trace_pair [Nonempty m] [Nonempty n]
         Real.mul_self_sqrt hwn]
       exact le_mul_of_one_le_right hwn (hsp k).1
     have hbd := hhom S'.card A B t₁ t₂
-      (by rw [convex_proj_hermSq S' w z hw0 hw1 hpz (LinearMap.fst ℝ _ _) A₀
-            fun k => congrArg Prod.fst (hsp k).2, Matrix.le_iff]; exact ht₁.posSemidef)
-      (by rw [convex_proj_hermSq S' w z hw0 hw1 hpz (LinearMap.snd ℝ _ _) B₀
-            fun k => congrArg Prod.snd (hsp k).2, Matrix.le_iff]; exact ht₂.posSemidef)
+      (by
+        rw [convex_proj_hermSq S' w z hw0 hw1 hpz (LinearMap.fst ℝ _ _) A₀
+          fun k => congrArg Prod.fst (hsp k).2, Matrix.le_iff]
+        exact ht₁.posSemidef)
+      (by
+        rw [convex_proj_hermSq S' w z hw0 hw1 hpz (LinearMap.snd ℝ _ _) B₀
+          fun k => congrArg Prod.snd (hsp k).2, Matrix.le_iff]
+        exact ht₂.posSemidef)
     have hlt := mul_lt_mul_of_pos_left hsumt (show (0 : ℝ) < C / 2 by positivity)
     rw [show (C / 2) * (2 / C) = 1 by field_simp [hC_pos.ne']] at hlt
     linarith
@@ -562,7 +583,8 @@ private theorem exists_separating_trace_pair [Nonempty m] [Nonempty n]
   obtain ⟨R, hRh, hRe⟩ := exists_hermitian_trace_repr (f.toLinearMap.comp (LinearMap.inl ℝ _ _))
   obtain ⟨S, hSh, hSe⟩ := exists_hermitian_trace_repr (f.toLinearMap.comp (LinearMap.inr ℝ _ _))
   have hfe (H) (K) : f (H, K) = (R * H.val).trace.re + (S * K.val).trace.re := by
-    rw [show (H, K) = (H, 0) + (0, K) by ext <;> simp, map_add, ← hRe H, ← hSe K]; rfl
+    rw [show (H, K) = (H, 0) + (0, K) by ext <;> simp, map_add, ← hRe H, ← hSe K]
+    rfl
   exact ⟨R, S, u, hRh, hSh,
     fun H K t₁ t₂ h₁ h₂ ht => hfe H K ▸ hfs (H, K) ⟨t₁, t₂, h₁, h₂, ht⟩,
     fun A B hW => hfe (hermSq A) (hermSq B) ▸ hft _ (subset_convexHull ℝ gen ⟨A, B, hW, rfl⟩)⟩
@@ -581,14 +603,19 @@ private theorem normalize_separating_pair
       IsDensityMatrix (((S.trace.re⁻¹ : ℝ) : ℂ) • S) := by
   have hc : 0 < 1 / (2 * C) := by positivity
   have hhalf_lt : 1 / (2 * C) + 1 / (2 * C) < 2 / C := by
-    rw [show 1 / (2 * C) + 1 / (2 * C) = 1 / C by field_simp [hC_pos.ne']; ring]
+    have heq : 1 / (2 * C) + 1 / (2 * C) = 1 / C := by
+      field_simp [hC_pos.ne']
+      ring
+    rw [heq]
     exact div_lt_div_of_pos_right one_lt_two hC_pos
   have h0m : (((1 / (2 * C) : ℝ) : ℂ) • (1 : Matrix m m ℂ) -
       (0 : selfAdjoint (Matrix m m ℂ)).val).PosDef := by
-    rw [AddSubgroup.coe_zero, sub_zero]; exact Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hc)
+    rw [AddSubgroup.coe_zero, sub_zero]
+    exact Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hc)
   have h0n : (((1 / (2 * C) : ℝ) : ℂ) • (1 : Matrix n n ℂ) -
       (0 : selfAdjoint (Matrix n n ℂ)).val).PosDef := by
-    rw [AddSubgroup.coe_zero, sub_zero]; exact Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hc)
+    rw [AddSubgroup.coe_zero, sub_zero]
+    exact Matrix.PosDef.one.smul (Complex.zero_lt_real.mpr hc)
   have hu_pos : 0 < u := by
     simpa only [AddSubgroup.coe_zero, Matrix.mul_zero, Matrix.trace_zero, Complex.zero_re,
       add_zero] using hfs 0 0 _ _ h0m h0n hhalf_lt
@@ -612,7 +639,9 @@ private theorem normalize_separating_pair
     have h := htr_bd ((|u| + 1) / (R.trace.re - S.trace.re))
       (-((|u| + 1) / (R.trace.re - S.trace.re))) (by rw [add_neg_cancel]; positivity)
     have hc' : (|u| + 1) / (R.trace.re - S.trace.re) * R.trace.re +
-        -((|u| + 1) / (R.trace.re - S.trace.re)) * S.trace.re = |u| + 1 := by field_simp [hd]; ring
+        -((|u| + 1) / (R.trace.re - S.trace.re)) * S.trace.re = |u| + 1 := by
+      field_simp [hd]
+      ring
     linarith [le_abs_self u]
   have hR_pos : 0 < R.trace.re :=
     ((Complex.nonneg_iff.mp hR_psd.trace_nonneg).1).lt_of_ne' fun h0 => by
@@ -623,13 +652,15 @@ private theorem normalize_separating_pair
       linarith
   have htr_le : R.trace.re ≤ (C / 2) * u := by
     have h2C : (2 / C) * R.trace.re ≤ u := by
-      by_contra hlt; push Not at hlt
+      by_contra hlt
+      push Not at hlt
       set ε := ((2 / C) * R.trace.re - u) / (2 * R.trace.re)
       have hε : 0 < ε := div_pos (by linarith) (by positivity)
       have h := htr_bd (2 / C - ε) 0 (by linarith)
       have hc' : (2 / C - ε) * R.trace.re =
           (2 / C) * R.trace.re - ((2 / C) * R.trace.re - u) / 2 := by
-        dsimp [ε]; field_simp [hR_pos.ne']
+        dsimp [ε]
+        field_simp [hR_pos.ne']
       linarith
     simpa [← mul_assoc, show (C / 2) * (2 / C) = 1 by field_simp [hC_pos.ne']] using
       mul_le_mul_of_nonneg_left h2C (show (0 : ℝ) ≤ C / 2 by positivity)

@@ -7,6 +7,8 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Algebra.Field.ZMod
@@ -15,9 +17,9 @@ public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.FieldTheory.ChevalleyWarning
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -43,7 +45,7 @@ Concretely, this module establishes four results over arbitrary finite variable 
    [Lidl and Niederreiter, Theorem 6.11][LidlNiederreiter1997]).
 2. **Croot–Lev–Pach shift-matrix rank bound on the Boolean cube**
    (`Cslib.BitString.rank_addMatrix_le_add`, `Cslib.BitString.rank_addMatrix_le`,
-   `Cslib.BitString.rank_evalBitVal_addMatrix_le`): over any characteristic-`2` field `K`, every
+   `Cslib.BitString.rank_evalCubeHom_addMatrix_le`): over any characteristic-`2` field `K`, every
    `f ∈ lowDegree K ι r` satisfies
    `Matrix.rank (fun x y => f (x + y)) ≤ #{S | #S ≤ r / 2} + #{S | #S ≤ (r - 1) / 2}
    ≤ 2 * #{S | #S ≤ r / 2}`, via `Cslib.BitString.hasSliceDecomposition_add` and
@@ -60,10 +62,13 @@ Concretely, this module establishes four results over arbitrary finite variable 
    with `hammingDist x x₀ ≤ w` (in particular, a nonzero common zero of `hammingNorm x ≤ w` when
    `x₀ = 0`).
 
+The primary texts of [LidlNiederreiter1997] and [DvirEdelman2019] were not inspected locally;
+internal locators are unverified.
+
 ## Main definitions
 
-* `Cslib.BitString.evalBitVal`: evaluation of `MvPolynomial ι (ZMod 2)` on `ι → Bool` via `bitVal`.
-* `Cslib.BitString.IsCommonSolution`: predicate that `x : ι → Bool` annihilates every `F k`.
+* `Cslib.BitString.IsCommonSolution`: predicate that `x : ι → Bool` annihilates every `F k` under
+  `evalCubeHom ι (ZMod 2)`.
 * `Cslib.BitString.cumulativeDegree`, `Cslib.BitString.nonlinearDegree`: total degree sum and
   nonlinear (`totalDegree > 1`) degree sum of a finite polynomial family.
 
@@ -73,7 +78,7 @@ Concretely, this module establishes four results over arbitrary finite variable 
   `p`.
 * `Cslib.BitString.two_pow_sub_le_card_commonSolutions`: Warning's second theorem on `ι → Bool`.
 * `Cslib.BitString.rank_addMatrix_le_add`, `Cslib.BitString.rank_addMatrix_le`,
-  `Cslib.BitString.rank_evalBitVal_addMatrix_le`: shift-matrix rank bounds in characteristic `2`.
+  `Cslib.BitString.rank_evalCubeHom_addMatrix_le`: shift-matrix rank bounds in characteristic `2`.
 * `Cslib.BitString.exists_add_commonSolution_ne_zero`: nonzero common zero in `A + A` for large
   solution sets `A`.
 * `Cslib.BitString.exists_commonSolution_hammingNorm_le`,
@@ -268,14 +273,9 @@ section BooleanSystem
 
 variable {ι κ : Type*}
 
-/-- Evaluate a multivariate polynomial over `ZMod 2` on `x : ι → Bool` by viewing bits as `0, 1` in
-`ZMod 2`. -/
-@[expose] noncomputable def evalBitVal (f : MvPolynomial ι (ZMod 2)) (x : ι → Bool) : ZMod 2 :=
-  MvPolynomial.eval (fun i => bitVal (ZMod 2) (x i)) f
-
 /-- Predicate that `x : ι → Bool` is a common zero of the polynomial family `F` over `ZMod 2`. -/
 @[expose] def IsCommonSolution (F : κ → MvPolynomial ι (ZMod 2)) (x : ι → Bool) : Prop :=
-  ∀ k, evalBitVal (F k) x = 0
+  ∀ k, evalCubeHom ι (ZMod 2) (F k) x = 0
 
 /-- Total cumulative degree `∑ k, (F k).totalDegree` of a finite family of `𝔽₂`-polynomials. -/
 @[expose] noncomputable def cumulativeDegree [Fintype κ] (F : κ → MvPolynomial ι (ZMod 2)) : ℕ :=
@@ -292,16 +292,10 @@ theorem nonlinearDegree_le_cumulativeDegree [Fintype κ] (F : κ → MvPolynomia
 
 /-- Evaluating `f : MvPolynomial ι (ZMod 2)` with `f.totalDegree ≤ r` on `ι → Bool` yields a
 function in `lowDegree (ZMod 2) ι r`. -/
-theorem evalBitVal_mem_lowDegree {r : ℕ} {f : MvPolynomial ι (ZMod 2)} (hf : f.totalDegree ≤ r) :
-    evalBitVal f ∈ lowDegree (ZMod 2) ι r := by
-  have haeval (g : MvPolynomial ι (ZMod 2)) (x : ι → Bool) :
-      MvPolynomial.aeval (fun i (y : ι → Bool) => bitVal (ZMod 2) (y i)) g x = evalBitVal g x := by
-    induction g using MvPolynomial.induction_on with
-    | C _ => simp [evalBitVal]
-    | add _ _ hp hq => simp [evalBitVal, hp, hq]
-    | mul_X _ _ hp => simp [evalBitVal, hp]
+theorem evalCubeHom_mem_lowDegree {r : ℕ} {f : MvPolynomial ι (ZMod 2)} (hf : f.totalDegree ≤ r) :
+    evalCubeHom ι (ZMod 2) f ∈ lowDegree (ZMod 2) ι r := by
   rw [lowDegree_eq_map_restrictTotalDegree]
-  exact ⟨f, (MvPolynomial.mem_restrictTotalDegree _ _ _).mpr hf, funext (haeval f)⟩
+  exact ⟨f, (MvPolynomial.mem_restrictTotalDegree _ _ _).mpr hf, rfl⟩
 
 /-- **Warning's second theorem on the Boolean cube**: if `F : κ → MvPolynomial ι (ZMod 2)` admits a
 common Boolean zero `x₀`, then it has at least `2 ^ (|ι| - cumulativeDegree F)` common Boolean
@@ -311,19 +305,20 @@ theorem two_pow_sub_le_card_commonSolutions [Fintype ι] [DecidableEq ι] [Finty
     (hx₀ : IsCommonSolution F x₀) :
     2 ^ (Fintype.card ι - cumulativeDegree F) ≤ #{x : ι → Bool | IsCommonSolution F x} := by
   let e : (ι → Bool) ≃ (ι → ZMod 2) := Equiv.piCongrRight fun _ => bitEquiv.toEquiv.symm
-  have he (x : ι → Bool) : e x = fun i => bitVal (ZMod 2) (x i) :=
+  have he (x : ι → Bool) : e x = bitPoint x :=
     funext fun i => bitEquiv_symm_apply (x i)
   have hcard : #{x : ι → Bool | IsCommonSolution F x} =
       #{v : ι → ZMod 2 | ∀ k, MvPolynomial.eval v (F k) = 0} :=
     card_bij (fun x _ => e x)
-      (fun x hx => mem_filter.mpr ⟨mem_univ _, fun k => by rw [he]; exact (mem_filter.mp hx).2 k⟩)
+      (fun x hx => mem_filter.mpr ⟨mem_univ _, fun k => by
+        rw [he, ← evalCubeHom_apply]; exact (mem_filter.mp hx).2 k⟩)
       (fun _ _ _ _ h => e.injective h)
       (fun v hv => ⟨e.symm v, mem_filter.mpr ⟨mem_univ _, fun k => by
-        simpa only [evalBitVal, ← he, e.apply_symm_apply] using (mem_filter.mp hv).2 k⟩,
+        simpa only [evalCubeHom_apply, ← he, e.apply_symm_apply] using (mem_filter.mp hv).2 k⟩,
         e.apply_symm_apply v⟩)
   rw [hcard]
   exact MvPolynomial.pow_sub_le_card_solutions_zmod F (x₀ := e x₀) fun k => by
-    rw [he]; exact hx₀ k
+    rw [he, ← evalCubeHom_apply]; exact hx₀ k
 
 end BooleanSystem
 
@@ -373,11 +368,11 @@ theorem rank_addMatrix_le {r : ℕ} {f : (ι → Bool) → K} (hf : f ∈ lowDeg
   exact rank_addMatrix_le_add (lowDegree_mono (by omega) hf)
 
 /-- `MvPolynomial` specialization of `rank_addMatrix_le` over `ZMod 2`. -/
-theorem rank_evalBitVal_addMatrix_le {r : ℕ} (f : MvPolynomial ι (ZMod 2))
+theorem rank_evalCubeHom_addMatrix_le {r : ℕ} (f : MvPolynomial ι (ZMod 2))
     (hf : f.totalDegree ≤ r) :
-    Matrix.rank (Matrix.of fun x y : ι → Bool => evalBitVal f (x + y)) ≤
+    Matrix.rank (Matrix.of fun x y : ι → Bool => evalCubeHom ι (ZMod 2) f (x + y)) ≤
       2 * #{S : Finset ι | #S ≤ r / 2} :=
-  rank_addMatrix_le (evalBitVal_mem_lowDegree hf)
+  rank_addMatrix_le (evalCubeHom_mem_lowDegree hf)
 
 end ShiftMatrixRank
 
@@ -390,16 +385,18 @@ variable {ι κ : Type*} [Fintype ι] [Fintype κ]
 omit [Fintype ι] in
 /-- A polynomial `f : MvPolynomial ι (ZMod 2)` of total degree at most `1` vanishing at `0` is
 additive on `ι → Bool`. -/
-private theorem evalBitVal_add_of_totalDegree_le_one {f : MvPolynomial ι (ZMod 2)}
-    (hf : f.totalDegree ≤ 1) (hf0 : evalBitVal f 0 = 0) (x y : ι → Bool) :
-    evalBitVal f (x + y) = evalBitVal f x + evalBitVal f y := by
+private theorem evalCubeHom_add_of_totalDegree_le_one {f : MvPolynomial ι (ZMod 2)}
+    (hf : f.totalDegree ≤ 1) (hf0 : evalCubeHom ι (ZMod 2) f 0 = 0) (x y : ι → Bool) :
+    evalCubeHom ι (ZMod 2) f (x + y) =
+      evalCubeHom ι (ZMod 2) f x + evalCubeHom ι (ZMod 2) f y := by
   classical
   have h0 : f.coeff 0 = 0 := by
-    have hzero : (fun i : ι => bitVal (ZMod 2) ((0 : ι → Bool) i)) = 0 := funext fun _ => rfl
-    simpa only [evalBitVal, hzero, MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq] using hf0
-  have hsum (z : ι → Bool) : evalBitVal f z =
+    have hzero : (bitPoint (R := ZMod 2) (0 : ι → Bool)) = 0 := funext fun _ => rfl
+    simpa only [evalCubeHom_apply, hzero, MvPolynomial.eval_zero,
+      MvPolynomial.constantCoeff_eq] using hf0
+  have hsum (z : ι → Bool) : evalCubeHom ι (ZMod 2) f z =
       ∑ m ∈ f.support, f.coeff m * (m.prod fun i e => bitVal (ZMod 2) (z i) ^ e) := by
-    unfold evalBitVal
+    rw [evalCubeHom_apply]
     conv_lhs => rw [MvPolynomial.as_sum f]
     rw [map_sum]
     exact sum_congr rfl fun _ _ => MvPolynomial.eval_monomial
@@ -446,18 +443,20 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
     (MvPolynomial.totalDegree_finsetProd I _).trans
       (sum_le_sum fun k _ => (MvPolynomial.totalDegree_add _ _).trans (by simp))
   have hg_eval (z : ι → Bool) :
-      evalBitVal g z = if ∀ k ∈ I, evalBitVal (F k) z = 0 then 1 else 0 := by
-    have hprod : evalBitVal g z = ∏ k ∈ I, (1 + evalBitVal (F k) z) := by
-      simp [g, evalBitVal]
+      evalCubeHom ι (ZMod 2) g z =
+        if ∀ k ∈ I, evalCubeHom ι (ZMod 2) (F k) z = 0 then 1 else 0 := by
+    have hprod : evalCubeHom ι (ZMod 2) g z = ∏ k ∈ I, (1 + evalCubeHom ι (ZMod 2) (F k) z) := by
+      simp [g]
     rw [hprod]
     split_ifs with hz
     · exact prod_eq_one fun k hk => by rw [hz k hk, add_zero]
     · push Not at hz
       obtain ⟨k, hk, hne⟩ := hz
-      have hval : evalBitVal (F k) z = 1 :=
+      have hval : evalCubeHom ι (ZMod 2) (F k) z = 1 :=
         ((by decide : ∀ u : ZMod 2, u = 0 ∨ u = 1) _).resolve_left hne
       exact prod_eq_zero hk (by rw [hval]; decide)
-  let M : Matrix (ι → Bool) (ι → Bool) (ZMod 2) := Matrix.of fun x y => evalBitVal g (x + y)
+  let M : Matrix (ι → Bool) (ι → Bool) (ZMod 2) :=
+    Matrix.of fun x y => evalCubeHom ι (ZMod 2) g (x + y)
   have hself (u : ι → Bool) : u + u = 0 := funext fun i => by
     simp [Bool.add_eq_xor, show (0 : Bool) = false from rfl]
   have hsub : M.submatrix Subtype.val Subtype.val = (1 : Matrix A A (ZMod 2)) := by
@@ -466,18 +465,18 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
     by_cases hxy : (⟨x, hx⟩ : A) = ⟨y, hy⟩
     · have hxy' : x = y := congrArg Subtype.val hxy
       have hone : (1 : Matrix A A (ZMod 2)) ⟨x, hx⟩ ⟨y, hy⟩ = 1 := by rw [hxy, one_apply_eq]
-      have hall : ∀ k ∈ I, evalBitVal (F k) 0 = 0 := fun k _ => h0 k
+      have hall : ∀ k ∈ I, evalCubeHom ι (ZMod 2) (F k) 0 = 0 := fun k _ => h0 k
       rw [hone, hxy', hself]
       exact ite_eq_left_iff.mpr fun h => (h hall).elim
     · have hzero : (1 : Matrix A A (ZMod 2)) ⟨x, hx⟩ ⟨y, hy⟩ = 0 := one_apply_ne hxy
       have hne : x + y ≠ 0 := fun h =>
         hxy (Subtype.ext (by simpa [add_assoc, hself] using congrArg (· + y) h))
-      have hnot : ¬∀ k ∈ I, evalBitVal (F k) (x + y) = 0 := fun hnl =>
+      have hnot : ¬∀ k ∈ I, evalCubeHom ι (ZMod 2) (F k) (x + y) = 0 := fun hnl =>
         hnone x hx y hy hne fun k => by
           by_cases hk : k ∈ I
           · exact hnl k hk
           · have hle : (F k).totalDegree ≤ 1 := not_lt.mp (by simpa [I] using hk)
-            rw [evalBitVal_add_of_totalDegree_le_one hle (h0 k), hA x hx k, hA y hy k, add_zero]
+            rw [evalCubeHom_add_of_totalDegree_le_one hle (h0 k), hA x hx k, hA y hy k, add_zero]
       rw [hzero]
       exact ite_eq_right_iff.mpr fun h => (hnot h).elim
   have hle : #A ≤ 2 * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
@@ -485,7 +484,7 @@ theorem exists_add_commonSolution_ne_zero (F : κ → MvPolynomial ι (ZMod 2))
       _ = (M.submatrix Subtype.val Subtype.val).rank := by rw [hsub]
       _ ≤ M.rank := rank_submatrix_le _ _ _
       _ ≤ 2 * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
-          rank_evalBitVal_addMatrix_le g hg_deg
+          rank_evalCubeHom_addMatrix_le g hg_deg
   exact hcard.not_ge hle
 
 /-- Cardinality of a Hamming ball of radius `k` around `v : ι → Bool`. -/
@@ -568,28 +567,6 @@ theorem exists_commonSolution_hammingNorm_le (F : κ → MvPolynomial ι (ZMod 2
           ring
   exact hw.not_ge (Nat.le_of_mul_le_mul_left hcomb (Nat.two_pow_pos (n - D)))
 
-omit [Fintype ι] in
-/-- Translating variables by `x₀ : ι → Bool` does not increase `totalDegree`. -/
-private theorem totalDegree_shift_le (f : MvPolynomial ι (ZMod 2)) (x₀ : ι → Bool) :
-    (MvPolynomial.aeval
-      (fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))) f).totalDegree ≤
-      f.totalDegree := by
-  classical
-  conv_lhs => rw [MvPolynomial.as_sum f]
-  rw [map_sum]
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun m hm => ?_)
-  rw [MvPolynomial.aeval_monomial, MvPolynomial.algebraMap_eq]
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add, Finsupp.prod]
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  have hsum : (∑ i ∈ m.support,
-      ((MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))) ^ m i).totalDegree) ≤
-      ∑ i ∈ m.support, m i := sum_le_sum fun i _ => by
-    have hd : (MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))).totalDegree ≤ 1 :=
-      (MvPolynomial.totalDegree_add _ _).trans (by simp [MvPolynomial.totalDegree_X])
-    exact (MvPolynomial.totalDegree_pow _ _).trans (by simpa using Nat.mul_le_mul_left (m i) hd)
-  exact hsum.trans (by simpa [Finsupp.sum] using MvPolynomial.le_totalDegree hm)
-
 /-- **Translated binomial low-weight Chevalley–Warning theorem over `𝔽₂`**: around *any* common
 Boolean zero `x₀` of `F : κ → MvPolynomial ι (ZMod 2)`, if `D = cumulativeDegree F < |ι|`,
 `Δ = nonlinearDegree F`, and `2 ^ (D + 1) * #{S | #S ≤ Δ / 2} < #{S | #S ≤ w / 2}`, then `F` admits
@@ -599,30 +576,34 @@ theorem exists_commonSolution_hammingDist_le (F : κ → MvPolynomial ι (ZMod 2
     (hw : 2 ^ (cumulativeDegree F + 1) * #{S : Finset ι | #S ≤ nonlinearDegree F / 2} <
       #{S : Finset ι | #S ≤ w / 2}) :
     ∃ x : ι → Bool, x ≠ x₀ ∧ IsCommonSolution F x ∧ hammingDist x x₀ ≤ w := by
-  let F' : κ → MvPolynomial ι (ZMod 2) := fun k =>
-    MvPolynomial.aeval (fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))) (F k)
+  let shift : ι → MvPolynomial ι (ZMod 2) :=
+    fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))
+  have hshift_deg (i : ι) : (shift i).totalDegree ≤ 1 :=
+    (MvPolynomial.totalDegree_add _ _).trans (by simp [MvPolynomial.totalDegree_X])
+  let F' : κ → MvPolynomial ι (ZMod 2) := fun k => MvPolynomial.aeval shift (F k)
   have heval_poly (p : MvPolynomial ι (ZMod 2)) (z : ι → Bool) :
-      evalBitVal
-        (MvPolynomial.aeval
-          (fun i => MvPolynomial.X i + MvPolynomial.C (bitVal (ZMod 2) (x₀ i))) p) z =
-      evalBitVal p (z + x₀) := by
+      evalCubeHom ι (ZMod 2) (MvPolynomial.aeval shift p) z =
+      evalCubeHom ι (ZMod 2) p (z + x₀) := by
     induction p using MvPolynomial.induction_on with
-    | C _ => simp [evalBitVal]
-    | add _ _ hp hq => simp only [evalBitVal, map_add] at *; rw [hp, hq]
+    | C _ => simp
+    | add _ _ hp hq => simp only [map_add, Pi.add_apply] at *; rw [hp, hq]
     | mul_X _ i hp =>
-      simp only [evalBitVal, map_mul, MvPolynomial.aeval_X, map_add, MvPolynomial.eval_X,
-        MvPolynomial.eval_C, Pi.add_apply, Bool.add_eq_xor, bitVal_xor_of_char_two] at *
+      simp only [map_mul, MvPolynomial.aeval_X, shift, map_add, evalCubeHom_apply,
+        MvPolynomial.eval_X, MvPolynomial.eval_C, bitPoint, Pi.add_apply, Bool.add_eq_xor,
+        bitVal_xor_of_char_two] at *
       rw [hp]
   have h0' : IsCommonSolution F' 0 := fun k => by rw [heval_poly, zero_add]; exact hx₀ k
   have hD : cumulativeDegree F' ≤ cumulativeDegree F :=
-    sum_le_sum fun k _ => totalDegree_shift_le (F k) x₀
+    sum_le_sum fun k _ => MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
   have hΔ : nonlinearDegree F' ≤ nonlinearDegree F :=
     calc (∑ k with 1 < (F' k).totalDegree, (F' k).totalDegree)
         ≤ ∑ k with 1 < (F k).totalDegree, (F' k).totalDegree :=
           sum_le_sum_of_subset fun k hk => by
-            have hle : (F' k).totalDegree ≤ (F k).totalDegree := totalDegree_shift_le (F k) x₀
+            have hle : (F' k).totalDegree ≤ (F k).totalDegree :=
+              MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
             simp only [mem_filter, mem_univ, true_and] at hk ⊢; omega
-      _ ≤ nonlinearDegree F := sum_le_sum fun k _ => totalDegree_shift_le (F k) x₀
+      _ ≤ nonlinearDegree F :=
+          sum_le_sum fun k _ => MvPolynomial.totalDegree_aeval_le hshift_deg (F k)
   have hball : #{S : Finset ι | #S ≤ nonlinearDegree F' / 2} ≤
       #{S : Finset ι | #S ≤ nonlinearDegree F / 2} :=
     card_le_card fun S hS => by

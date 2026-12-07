@@ -14,8 +14,8 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Finset.BooleanAlgebra
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Choose.Sum
@@ -38,15 +38,11 @@ The proof is the classic quadratic-annihilator linear-algebra argument: if `P` f
 strictly with `parity n` on fewer than `#{S | #S ≤ m} = finrank ℝ (lowDegree ℝ (Fin n) m)`
 inputs `Bad`, then restricting `lowDegree ℝ (Fin n) m` to `Bad` would have a nonzero kernel
 element `Q`. Then `Q ^ 2 * P` has degree at most `2 * m + d < n`, vanishes on `Bad`, and satisfies
-`0 ≤ signVal (parity n x) * (Q x ^ 2 * P x)` everywhere with strict inequality wherever `Q x ≠ 0`.
-Its expectation against `signVal ∘ parity n = chi ℝ univ` is therefore strictly positive,
-contradicting that its top Fourier coefficient vanishes by `fourierCoeff_eq_zero_of_mem_lowDegree`.
+`0 ≤ signVal (parity n x) * (Q x ^ 2 * P x)` everywhere with strict inequality wherever `Q x ≠ 0`,
+contradicting `BitString.le_of_nonneg_mul_parity`
+(in `CslibFrontier.Foundations.BooleanAnalysis.ParityPTF`).
 
 Consequences:
-* **Exact weak PTF degree of parity** (`BitString.not_weakPTF_parity_of_lt`): no nonzero real
-  polynomial of degree `d < n` can agree in sign with `parity n` on all inputs where it is nonzero.
-  This strengthens the strong-PTF degree lower bound `BitString.not_isPTF_parity_of_lt` (in
-  `CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert`) to weak PTFs.
 * **Agreement count and correlation bounds for degree-`d` PTFs**
   (`BitString.abfr_card_agree_parity_le_of_isPTF`,
   `BitString.abfr_parity_correlation_le_of_isPTF`,
@@ -57,13 +53,14 @@ Consequences:
   `|𝔼 x, signVal (f x) * signVal (parity n x)| ≤ (d + 1) / √(n + 1)`, and
   `#{x | f x = parity n x} / 2 ^ n ≤ 1 / 2 + (d + 1) / (2 * √(n + 1))`
   (non-trivial when `d + 1 < √(n + 1)`; both right-hand sides are `≥ 1` once `d + 1 ≥ √(n + 1)`).
+  The primary journal text of [AspnesBeigelFurstRudich1994] was not inspected locally; no internal
+  theorem numbers are claimed.
 
 ## Main results
 
 * `Cslib.BitString.card_agree_parity_le_sub_of_mem_lowDegree`: the ABFR quadratic-annihilator
   upper bound on the number of inputs where a degree-`d` real polynomial strictly agrees in sign
   with `parity n`.
-* `Cslib.BitString.not_weakPTF_parity_of_lt`: exact weak PTF degree `n` lower bound for `parity n`.
 * `Cslib.BitString.abfr_card_agree_parity_le_of_isPTF`: agreement count bound
   `2 * #{x | f x = parity n x} ≤ 2 ^ n + (d + 1) * n.choose (n / 2)` for every `IsPTF d f`.
 * `Cslib.BitString.abfr_parity_correlation_le_of_isPTF`: correlation bound
@@ -104,19 +101,6 @@ private theorem exists_nonzero_mem_lowDegree_eq_zero_on {n m : ℕ}
   refine ⟨Q, hQ, fun h => hQne (Subtype.ext h), fun x hx => ?_⟩
   exact congrFun hQzero ⟨x, hx⟩
 
-/-- A real function of degree strictly less than `n` has zero expectation against
-`signVal ∘ parity n`. -/
-private theorem expect_signVal_parity_mul_eq_zero {n D : ℕ} {R : BitString n → ℝ}
-    (hR : R ∈ lowDegree ℝ (Fin n) D) (hD : D < n) :
-    𝔼 x : BitString n, signVal (parity n x) * R x = 0 := by
-  have hconv : (𝔼 x : BitString n, signVal (parity n x) * R x) = fourierCoeff R univ := by
-    rw [fourierCoeff]
-    refine expect_congr rfl fun x _ => ?_
-    rw [parity, chi_eq_signVal_parityOn, mul_comm]
-  rw [hconv]
-  exact fourierCoeff_eq_zero_of_mem_lowDegree hR
-    (by simpa only [card_univ, Fintype.card_fin] using hD)
-
 /-- **ABFR quadratic-annihilator bound** [AspnesBeigelFurstRudich1994]: if `P` is a real function
 on `BitString n` of degree at most `d` and `2 * m + d < n`, then `P` strictly agrees in sign with
 `parity n` on at most `2 ^ n - #{S : Finset (Fin n) | #S ≤ m}` inputs. -/
@@ -135,53 +119,28 @@ theorem card_agree_parity_le_sub_of_mem_lowDegree {n d m : ℕ} {P : BitString n
   let R : BitString n → ℝ := Q ^ 2 * P
   have hR : R ∈ lowDegree ℝ (Fin n) (2 * m + d) :=
     mul_mem_lowDegree (pow_mem_lowDegree hQ 2) hP
-  have hnonneg : ∀ x : BitString n, 0 ≤ signVal (parity n x) * R x := by
-    intro x
+  have hnonneg : ∀ x : BitString n, 0 ≤ signVal (parity n x) * R x := fun x => by
     change 0 ≤ signVal (parity n x) * (Q x ^ 2 * P x)
     by_cases hx : x ∈ G
-    · have hpos : 0 < signVal (parity n x) * P x := (mem_filter.1 hx).2
-      have hrew : signVal (parity n x) * (Q x ^ 2 * P x) =
-          Q x ^ 2 * (signVal (parity n x) * P x) := by ring
-      rw [hrew]
-      exact mul_nonneg (sq_nonneg _) hpos.le
-    · have hQx : Q x = 0 := hQB x (mem_compl.2 hx)
-      rw [hQx]
-      norm_num
+    · rw [show signVal (parity n x) * (Q x ^ 2 * P x) =
+        Q x ^ 2 * (signVal (parity n x) * P x) by ring]
+      exact mul_nonneg (sq_nonneg _) (mem_filter.1 hx).2.le
+    · rw [hQB x (mem_compl.2 hx)]; norm_num
   obtain ⟨x₀, hx₀⟩ := Function.ne_iff.1 hQne
   have hx₀G : x₀ ∈ G := by
     by_contra hnotG
     exact hx₀ (hQB x₀ (mem_compl.2 hnotG))
-  have hpos₀ : 0 < signVal (parity n x₀) * R x₀ := by
-    change 0 < signVal (parity n x₀) * (Q x₀ ^ 2 * P x₀)
-    have hrew : signVal (parity n x₀) * (Q x₀ ^ 2 * P x₀) =
-        Q x₀ ^ 2 * (signVal (parity n x₀) * P x₀) := by ring
-    rw [hrew]
-    exact mul_pos (sq_pos_of_ne_zero hx₀) (mem_filter.1 hx₀G).2
-  have hexp_pos : 0 < 𝔼 x : BitString n, signVal (parity n x) * R x :=
-    expect_pos' (fun x _ => hnonneg x) ⟨x₀, mem_univ x₀, hpos₀⟩
-  have hexp_zero : 𝔼 x : BitString n, signVal (parity n x) * R x = 0 :=
-    expect_signVal_parity_mul_eq_zero hR hdeg
-  linarith
-
-/-! ### Exact weak PTF degree of parity -/
-
-/-- **Exact weak PTF degree of parity** [AspnesBeigelFurstRudich1994]: no nonzero real function
-of degree `d < n` agrees in sign with `parity n` at every point where it is nonzero. Together with
-`isPTF_card (parity n)`, this shows `deg_w(parity n) = n`, strengthening the strong-PTF lower bound
-`not_isPTF_parity_of_lt` (in `CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert`). -/
-theorem not_weakPTF_parity_of_lt {n d : ℕ} (hd : d < n) {P : BitString n → ℝ}
-    (hP : P ∈ lowDegree ℝ (Fin n) d) (hnonzero : P ≠ 0)
-    (hagree : ∀ x, P x ≠ 0 → 0 < signVal (parity n x) * P x) : False := by
-  have hnonneg : ∀ x : BitString n, 0 ≤ signVal (parity n x) * P x := fun x => by
-    by_cases hx : P x = 0
-    · rw [hx, mul_zero]
-    · exact (hagree x hx).le
-  obtain ⟨x₀, hx₀⟩ := Function.ne_iff.1 hnonzero
-  have hexp_pos : 0 < 𝔼 x : BitString n, signVal (parity n x) * P x :=
-    expect_pos' (fun x _ => hnonneg x) ⟨x₀, mem_univ x₀, hagree x₀ hx₀⟩
-  have hexp_zero : 𝔼 x : BitString n, signVal (parity n x) * P x = 0 :=
-    expect_signVal_parity_mul_eq_zero hP hd
-  linarith
+  have hRne : R ≠ 0 := fun hR0 => by
+    have hpos : 0 < signVal (parity n x₀) * R x₀ := by
+      change 0 < signVal (parity n x₀) * (Q x₀ ^ 2 * P x₀)
+      rw [show signVal (parity n x₀) * (Q x₀ ^ 2 * P x₀) =
+        Q x₀ ^ 2 * (signVal (parity n x₀) * P x₀) by ring]
+      exact mul_pos (sq_pos_of_ne_zero hx₀) (mem_filter.1 hx₀G).2
+    rw [hR0, Pi.zero_apply, mul_zero] at hpos
+    exact lt_irrefl 0 hpos
+  have hle : n ≤ 2 * m + d :=
+    le_of_nonneg_mul_parity (fun _ hS => fourierCoeff_eq_zero_of_mem_lowDegree hR hS) hRne hnonneg
+  omega
 
 /-! ### Combinatorial middle-band bounds and PTF correlation against parity -/
 

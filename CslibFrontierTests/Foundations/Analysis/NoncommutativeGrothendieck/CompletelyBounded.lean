@@ -8,8 +8,7 @@ module
 
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.CompletelyBounded
+import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.CompletelyBounded
 
 /-!
 # Tests for CompletelyBounded

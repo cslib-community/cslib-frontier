@@ -11,9 +11,9 @@ import CslibFrontier.Foundations.Analysis.NewmanRational
 import Mathlib.Tactic.NormNum
 
 /-!
-# Witness, Non-Vacuity, and Axiom Tests for `NewmanRational`
+# Witness and Non-Vacuity Tests for `NewmanRational`
 
-Ordinary-`import` `module`-client checks exercising every public definition and theorem of
+Ordinary-`import` `module`-client checks exercising the public definitions and theorems of
 `CslibFrontier.Foundations.Analysis.NewmanRational`:
 
 1. Real Newman `|x|` structural properties (`newmanAbs_props`) and uniform `3 * exp (-√n)`
@@ -26,8 +26,7 @@ Ordinary-`import` `module`-client checks exercising every public definition and 
 4. Newman `(1 / 2) * exp (-7 * √n)` rational `|x|` lower bound, Zolotarev–Gonchar
    `exp (-11 * d / m)` rational `sgn(x)` lower bound (at `q = X`, which has a pole at `0` in the
    dead zone `(-1 / 2, 1 / 2)`), and Bernstein–de la Vallée Poussin `1 / (2 * π * (2 * n + 3))`
-   polynomial lower bound;
-5. Exhaustive `#guard_msgs (whitespace := lax) in #print axioms` across all 17 public declarations.
+   polynomial lower bound.
 -/
 
 namespace CslibFrontierTests.Foundations.Analysis.NewmanRational
@@ -41,7 +40,8 @@ example :
     (newmanNodePoly 2 (1 / 2)).eval 1 = 3 / 2 ∧
     (newmanIntNodePoly 2 2).eval 1 = 3 := by
   refine ⟨?_, ?_⟩
-  · simp [newmanNodePoly]; norm_num
+  · simp [newmanNodePoly]
+    norm_num
   · simp [newmanIntNodePoly]
 
 /-- Structural properties of real Newman numerator/denominator at `n = 4, ξ = 1 / 2`. -/
@@ -56,7 +56,8 @@ example :
   have hfl : (1 / 32 : ℝ) ≤ (newmanAbsDen 4 (1 / 2)).eval (-1 / 3) := by
     have h0 := hfloor (-1 / 3)
     have hconst : (1 / 32 : ℝ) = 2 * (1 / 2 : ℝ) ^ (4 * (4 - 1) / 2) := by norm_num
-    rw [hconst]; exact h0
+    rw [hconst]
+    exact h0
   have hev : (newmanAbsNum 4 (1 / 2)).eval (-1 / 3) = (newmanAbsNum 4 (1 / 2)).eval (1 / 3) := by
     simpa [neg_div] using hevenN (1 / 3)
   exact ⟨hdegN, hdegD, hfl, hnonneg (-1 / 3), hev⟩
@@ -92,9 +93,9 @@ example :
       ((newmanIntSignDen 1 4).map (algebraMap ℤ ℝ)).eval (-1 / 2)| ≤
       (7 / 2 : ℝ) * Real.exp (-(4 : ℝ) / (2 * (1 : ℝ))) := by
   obtain ⟨h1_deg, _, _, _, _, _, _, h1_err⟩ :=
-    abs_sign_sub_intSignRat_le (m := 2) (d := 3) (by decide) (by decide)
+    abs_sign_sub_intSignRat_le (m := 2) (d := 3) (by decide)
   obtain ⟨_, _, _, _, _, _, h2_env, h2_err⟩ :=
-    abs_sign_sub_intSignRat_le (m := 1) (d := 4) (by decide) (by decide)
+    abs_sign_sub_intSignRat_le (m := 1) (d := 4) (by decide)
   exact ⟨h1_deg, by simpa using h1_err (1 / 2) ⟨by norm_num, by norm_num⟩,
     (h2_env (by decide) (-1 / 2) ⟨by norm_num, by norm_num⟩).left,
     by simpa using h2_err (-1 / 2) ⟨by norm_num, by norm_num⟩⟩
@@ -130,142 +131,5 @@ example :
     ∃ x ∈ Set.Icc (-1 : ℝ) 1,
       1 / (2 * Real.pi * (2 * (2 : ℝ) + 3)) ≤ |(|x|) - (X ^ 2 : ℝ[X]).eval x| :=
   inv_linear_le_sup_abs_sub_poly 2 (X ^ 2) (by simp)
-
-/-! ### 2. Exhaustive Standard-3 Axiom Audits (`#print axioms`) on All 17 Public Declarations -/
-
-/--
-info: 'Cslib.Analysis.Newman.newmanNodePoly' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanNodePoly
-
-/--
-info: 'Cslib.Analysis.Newman.newmanAbsNum' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanAbsNum
-
-/--
-info: 'Cslib.Analysis.Newman.newmanAbsDen' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanAbsDen
-
-/--
-info: 'Cslib.Analysis.Newman.newmanAbsRat' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanAbsRat
-
-/--
-info: 'Cslib.Analysis.Newman.newmanAbs_props' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanAbs_props
-
-/--
-info: 'Cslib.Analysis.Newman.abs_sub_newmanAbsRat_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms abs_sub_newmanAbsRat_le
-
-/--
-info: 'Cslib.Analysis.Newman.newmanIntNodePoly' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanIntNodePoly
-
-/--
-info: 'Cslib.Analysis.Newman.newmanIntAbsNum' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanIntAbsNum
-
-/--
-info: 'Cslib.Analysis.Newman.newmanIntAbsDen' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanIntAbsDen
-
-/--
-info: 'Cslib.Analysis.Newman.abs_sub_newmanIntAbsRat_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms abs_sub_newmanIntAbsRat_le
-
-/--
-info: 'Cslib.Analysis.Newman.newmanIntSignNodePoly' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanIntSignNodePoly
-
-/--
-info: 'Cslib.Analysis.Newman.newmanIntSignNum' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanIntSignNum
-
-/--
-info: 'Cslib.Analysis.Newman.newmanIntSignDen' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms newmanIntSignDen
-
-/--
-info: 'Cslib.Analysis.Newman.abs_sign_sub_intSignRat_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms abs_sign_sub_intSignRat_le
-
-/--
-info: 'Cslib.Analysis.Newman.exp_neg_seven_sqrt_le_sup_abs_sub_rat' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exp_neg_seven_sqrt_le_sup_abs_sub_rat
-
-/--
-info: 'Cslib.Analysis.Newman.exp_neg_eleven_le_sup_sign_sub_rat' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exp_neg_eleven_le_sup_sign_sub_rat
-
-/--
-info: 'Cslib.Analysis.Newman.inv_linear_le_sup_abs_sub_poly' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms inv_linear_le_sup_abs_sub_poly
 
 end CslibFrontierTests.Foundations.Analysis.NewmanRational

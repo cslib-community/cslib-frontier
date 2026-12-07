@@ -7,28 +7,26 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.ListUpdate.Basic
-public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
+public import CslibFrontier.DataStructure.ListUpdate.Bit
 public import CslibFrontier.DataStructure.Online.Behavioral
-public import CslibFrontier.DataStructure.Online.Randomized
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.DataStructure.ListUpdate.LowerBound
 import CslibFrontier.DataStructure.Online.KuhnAndYao
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
-# Randomized List Update (`BIT` `7/4` and Teia's `3/2` Lower Bound) and `Transpose`
+# Behavioural `BIT`, Teia's `3/2` Randomized Lower Bound, and `Transpose`
 
-Formalizes three classical results in online list update
-([Borodin and El-Yaniv][BorodinElYaniv1998], Chapters 1 and 8;
-[Sleator and Tarjan][SleatorTarjan1985]):
+Extends `CslibFrontier.DataStructure.ListUpdate.Bit` with three classical list-update results
+([Borodin and El-Yaniv][BorodinElYaniv1998], [Sleator and Tarjan][SleatorTarjan1985],
+[Teia][Teia1993]):
 
-1. **Reingold–Westbrook–Sleator (1994) `BIT`:** `(7 / 4, 0)`-competitiveness for both the mixed
-   (`bit`) and behavioural (`bitBehavioral`) presentations, strictly beating every deterministic
-   strategy for `n ≥ 8` (`bit_beats_every_deterministic`).
+1. **Behavioural `BIT`:** defines the behavioural presentation `bitBehavioral` on top of
+   `Cslib.DataStructure.ListUpdate.bitStep` / `bitDet` / `bit`, proves exact expected-cost
+   equivalence (`expectedCost_bitBehavioral_eq`), and deduces `(7 / 4, 0)`-competitiveness
+   (`bitBehavioral_isCompetitive`) from `Cslib.DataStructure.ListUpdate.bit_isCompetitive`.
 2. **Teia (1993) oblivious randomized lower bound:** excludes `(c, b)`-competitiveness for every
    `c < (3 n + 5) / (2 (n + 3))` (`→ 3 / 2`) and every finite `b ≠ ⊤` across both mixed and
    behavioural strategies via the finite-horizon Kuhn–Yao compiler
@@ -37,19 +35,20 @@ Formalizes three classical results in online list update
 3. **Sleator–Tarjan (1985) `Transpose`:** fails `(c, b)`-competitiveness whenever `3 c < 2 n`
    (`transposeStrategy_not_isCompetitive_of_lt`).
 
+Primary texts were not inspected firsthand during this formalization; no internal chapter or
+theorem numbers are claimed as verified.
+
 ## Main definitions
 
-* `Cslib.DataStructure.ListUpdate.BitRWS.bitStep`, `bitDet`, `bit`, `bitBehavioral`,
-  `bitPotential`: the `BIT` randomized list-update algorithm and its weighted-inversion potential.
+* `Cslib.DataStructure.ListUpdate.BitBehavioralMem`, `bitBehavioral`: behavioural presentation of
+  `BIT`, sampling its parity bit table on the first request.
 * `Cslib.DataStructure.ListUpdate.teiaPhaseReqs`, `teiaPhaseEnd`, `teiaPhaseSchedule`,
   `teiaReqs`, `teiaSchedule`: Teia's multi-phase oblivious input distribution and offline schedule.
 * `Cslib.DataStructure.ListUpdate.transpose`, `transposeStrategy`: Sleator–Tarjan `Transpose`.
 
 ## Main results
 
-* `expectedCost_bitBehavioral_eq`, `bitPotential_triangle`, `stepCost_add_bitPotential_eq`,
-  `four_mul_expectedCost_bit_add_three_mul_length_le`, `bit_isCompetitive`,
-  `bitBehavioral_isCompetitive`, `bit_isCompetitiveFrom_anyInit`, `bit_beats_every_deterministic`.
+* `expectedCost_bitBehavioral_eq`, `bitBehavioral_isCompetitive`.
 * `validSchedule_teiaSchedule`, `two_mul_sum_teiaPhaseSchedule_cost`,
   `teiaPhase_amortized_lower_bound`, `not_isCompetitive_rand_of_lt_teia`,
   `not_isCompetitive_behavioral_of_lt_teia`, `exists_card_not_isCompetitive_of_lt_three_halves`.
@@ -58,9 +57,13 @@ Formalizes three classical results in online list update
 ## References
 
 * [A. Borodin and R. El-Yaniv, *Online Computation and Competitive Analysis*][BorodinElYaniv1998]
+  (locator not verified against primary text).
 * [D. D. Sleator and R. E. Tarjan, *Amortized Efficiency of List Update and Paging
-  Rules*][SleatorTarjan1985]
+  Rules*][SleatorTarjan1985] (locator not verified against primary text).
+* [B. Teia, *A lower bound for randomized list update algorithms*][Teia1993] (locator not
+  verified against primary text).
 * [A. C.-C. Yao, *Probabilistic computations: toward a unified measure of complexity*][Yao1977]
+  (locator not verified against primary text).
 -/
 
 public section
@@ -127,30 +130,6 @@ private theorem two_mul_sum_single_bool (r : α) (f : Bool → ℕ) :
     cases b r <;> simp only [Bool.not_false, Bool.not_true, add_comm]
   simp_rw [h2, hconst, Finset.sum_const, Finset.card_univ, card_bool_fun, smul_eq_mul, mul_comm]
 
-private theorem four_mul_sum_pair_bool {x y : α} (hxy : x ≠ y) (f : Bool → Bool → ℕ) :
-    4 * ∑ b : α → Bool, f (b x) (b y) =
-      (f false false + f false true + f true false + f true true) * 2 ^ Fintype.card α := by
-  have hx : ∑ b : α → Bool, f (!b x) (b y) = ∑ b : α → Bool, f (b x) (b y) :=
-    Fintype.sum_equiv (toggleEquiv x) _ _ fun b => by
-      simp only [toggleEquiv, Equiv.coe_fn_mk, Function.update_self, Function.update_of_ne hxy.symm]
-  have hy : ∑ b : α → Bool, f (b x) (!b y) = ∑ b : α → Bool, f (b x) (b y) :=
-    Fintype.sum_equiv (toggleEquiv y) _ _ fun b => by
-      simp only [toggleEquiv, Equiv.coe_fn_mk, Function.update_self, Function.update_of_ne hxy]
-  have hxy' : ∑ b : α → Bool, f (!b x) (!b y) = ∑ b : α → Bool, f (b x) (b y) :=
-    Fintype.sum_equiv ((toggleEquiv x).trans (toggleEquiv y)) _ _ fun b => by
-      simp only [Equiv.trans_apply, toggleEquiv, Equiv.coe_fn_mk, Function.update_self,
-        Function.update_of_ne hxy, Function.update_of_ne hxy.symm]
-  have h4 : 4 * ∑ b : α → Bool, f (b x) (b y) =
-      ∑ b : α → Bool,
-        (f (b x) (b y) + f (!b x) (b y) + f (b x) (!b y) + f (!b x) (!b y)) := by
-    simp only [Finset.sum_add_distrib, hx, hy, hxy']
-    ring
-  have hconst : ∀ b : α → Bool,
-      f (b x) (b y) + f (!b x) (b y) + f (b x) (!b y) + f (!b x) (!b y) =
-        f false false + f false true + f true false + f true true := fun b => by
-    cases b x <;> cases b y <;> simp only [Bool.not_false, Bool.not_true] <;> ring
-  simp_rw [h4, hconst, Finset.sum_const, Finset.card_univ, card_bool_fun, smul_eq_mul, mul_comm]
-
 private theorem four_mul_sum_update_pair {x y : α} (hxy : x ≠ y) (g : (α → Bool) → ℕ) :
     4 * ∑ u : α → Bool, g u =
       ∑ u : α → Bool,
@@ -198,541 +177,90 @@ private theorem four_mul_sum_update_pair {x y : α} (hxy : x ≠ y) (g : (α →
 
 end BoolTableHelpers
 
-/-! ### 1. Reingold–Westbrook–Sleator `BIT` `(7/4)`-competitive randomized list update -/
+/-! ### 1. Behavioural presentation of `BIT` -/
 
-namespace BitRWS
+section BitBehavioral
 
 variable {α : Type} [Fintype α] [DecidableEq α]
 
-/-- Single transition of `BIT`: flip `b r`; move `r` to front iff pre-flip `b r = true`. -/
-@[expose] def bitStep (m : List α × (α → Bool)) (r : α) : List α × (α → Bool) :=
-  (if m.2 r then moveToFront r m.1 else m.1, Function.update m.2 r (!m.2 r))
+/-- Controller memory for the behavioural presentation of `BIT`: the current list arrangement
+together with the per-item parity bit table once sampled on the first request. -/
+structure BitBehavioralMem (α : Type) where
+  /-- Current list arrangement. -/
+  list : List α
+  /-- Parity bit table (`none` before the first request, `some b` thereafter). -/
+  bits : Option (α → Bool)
 
-/-- Deterministic realization of `BIT` for a fixed initial bit table `b₀ : α → Bool`. -/
-@[expose] def bitDet (b₀ : α → Bool) : DetStrategy (problem α) where
-  Mem := List α × (α → Bool)
-  ValidMem m := IsArrangement m.1
-  project := Prod.fst
-  init s₀ := (s₀, b₀)
-  step := bitStep
-  valid_init hs₀ := ⟨hs₀, rfl⟩
-  valid_step {m} r hm := by
-    have hnext : IsArrangement (bitStep m r).1 := by
-      dsimp only [bitStep]
-      split_ifs
-      · exact isArrangement_moveToFront hm r
-      · exact hm
-    exact ⟨hnext, hm, hnext⟩
-
-/-- Mixed-strategy `BIT` algorithm (Reingold, Westbrook, and Sleator, 1994). -/
-@[expose] noncomputable def bit (α : Type) [Fintype α] [DecidableEq α] :
-    RandStrategy (problem α) :=
-  (PMF.uniformOfFintype (α → Bool)).map bitDet
-
-/-- Behavioural presentation of `BIT`, sampling its bit table on the first request. -/
+/-- Behavioural presentation of `BIT`, sampling its parity bit table uniformly on the first
+request and then running `Cslib.DataStructure.ListUpdate.bitStep`. -/
 @[expose] noncomputable def bitBehavioral (α : Type) [Fintype α] [DecidableEq α] :
     BehavioralStrategy (problem α) where
-  Mem := List α × Option (α → Bool)
-  ValidMem m := IsArrangement m.1
-  project := Prod.fst
-  init s₀ := (s₀, none)
-  step m r := match m.2 with
-    | some b => PMF.pure (let m' := bitStep (m.1, b) r; (m'.1, some m'.2))
+  Mem := BitBehavioralMem α
+  ValidMem m := IsArrangement m.list
+  project m := m.list
+  init s₀ := ⟨s₀, none⟩
+  step m r := match m.bits with
+    | some b => PMF.pure (let m' := bitStep ⟨m.list, b⟩ r; ⟨m'.list, some m'.bits⟩)
     | none => (PMF.uniformOfFintype (α → Bool)).map fun b₀ =>
-        let m' := bitStep (m.1, b₀) r; (m'.1, some m'.2)
+        let m' := bitStep ⟨m.list, b₀⟩ r; ⟨m'.list, some m'.bits⟩
   valid_init hs₀ := ⟨hs₀, rfl⟩
   valid_step {m} r hm m' hm' := by
-    have hstep (b : α → Bool) : IsArrangement (bitStep (m.1, b) r).1 := by
-      dsimp only [bitStep]
-      split_ifs
-      · exact isArrangement_moveToFront hm r
-      · exact hm
     rcases m with ⟨l, _ | b⟩
     · simp only [PMF.mem_support_map_iff] at hm'
       obtain ⟨b₀, -, rfl⟩ := hm'
-      exact ⟨hstep b₀, hm, hstep b₀⟩
+      have hnext : IsArrangement (bitStep ⟨l, b₀⟩ r).list := isArrangement_bitStep hm r
+      exact ⟨hnext, hm, hnext⟩
     · rw [PMF.support_pure, Set.mem_singleton_iff] at hm'
       subst hm'
-      exact ⟨hstep b, hm, hstep b⟩
-
-private theorem bitDet_costFrom_nil (b₀ : α → Bool) (m : List α × (α → Bool)) :
-    (bitDet b₀).costFrom m [] = 0 := rfl
-
-private theorem bitDet_costFrom_cons (b₀ : α → Bool) (m : List α × (α → Bool)) (r : α)
-    (rs : List α) :
-    (bitDet b₀).costFrom m (r :: rs) =
-      stepCost m.1 r (bitStep m r).1 + (bitDet b₀).costFrom (bitStep m r) rs := rfl
-
-private theorem bitDet_runMem_nil (b₀ : α → Bool) (m : List α × (α → Bool)) :
-    (bitDet b₀).runMem m [] = m := rfl
-
-private theorem bitDet_runMem_cons (b₀ : α → Bool) (m : List α × (α → Bool)) (r : α)
-    (rs : List α) :
-    (bitDet b₀).runMem m (r :: rs) = (bitDet b₀).runMem (bitStep m r) rs := rfl
-
-private theorem bitDet_costFrom_indep (b₁ b₂ : α → Bool) (m : List α × (α → Bool)) (xs : List α) :
-    (bitDet b₁).costFrom m xs = (bitDet b₂).costFrom m xs := by
-  induction xs generalizing m with
-  | nil => rfl
-  | cons x xs ih => rw [bitDet_costFrom_cons, bitDet_costFrom_cons, ih]
-
-private theorem bitDet_runMem_indep (b₁ b₂ : α → Bool) (m : List α × (α → Bool)) (xs : List α) :
-    (bitDet b₁).runMem m xs = (bitDet b₂).runMem m xs := by
-  induction xs generalizing m with
-  | nil => rfl
-  | cons x xs ih => rw [bitDet_runMem_cons, bitDet_runMem_cons, ih]
+      have hnext : IsArrangement (bitStep ⟨l, b⟩ r).list := isArrangement_bitStep hm r
+      exact ⟨hnext, hm, hnext⟩
 
 private theorem expectedCostFrom_bitBehavioral_some (l : List α) (b : α → Bool) (reqs : List α) :
-    (bitBehavioral α).expectedCostFrom (l, some b) reqs =
-      ((bitDet b).costFrom (l, b) reqs : ℝ≥0∞) := by
+    (bitBehavioral α).expectedCostFrom ⟨l, some b⟩ reqs =
+      ((bitDet α b).costFrom ⟨l, b⟩ reqs : ℝ≥0∞) := by
   induction reqs generalizing l b with
-  | nil => change (0 : ℝ≥0∞) = ((0 : ℕ) : ℝ≥0∞); exact Nat.cast_zero.symm
+  | nil =>
+    change (0 : ℝ≥0∞) = ((0 : ℕ) : ℝ≥0∞)
+    exact Nat.cast_zero.symm
   | cons r rs ih =>
-    change (∑' m', PMF.pure ((bitStep (l, b) r).1, some (bitStep (l, b) r).2) m' *
-      ((stepCost l r m'.1 : ℝ≥0∞) + (bitBehavioral α).expectedCostFrom m' rs)) = _
-    rw [Cslib.Probability.PMF.tsum_pure_mul, bitDet_costFrom_cons, Nat.cast_add,
-      ih (bitStep (l, b) r).1 (bitStep (l, b) r).2, bitDet_costFrom_indep _ b]
+    change (∑' m', PMF.pure (⟨(bitStep ⟨l, b⟩ r).list, some (bitStep ⟨l, b⟩ r).bits⟩ :
+        BitBehavioralMem α) m' *
+      ((stepCost l r m'.list : ℝ≥0∞) + (bitBehavioral α).expectedCostFrom m' rs)) = _
+    rw [Cslib.Probability.PMF.tsum_pure_mul, ih (bitStep ⟨l, b⟩ r).list (bitStep ⟨l, b⟩ r).bits,
+      bitDet_costFrom_eq _ b, ← Nat.cast_add]
+    rfl
 
-/-- Both presentations of `BIT` incur identical expected cost on every sequence. -/
+/-- The behavioural and mixed presentations of `BIT` incur identical expected cost on every
+request sequence. -/
 theorem expectedCost_bitBehavioral_eq {s₀ : List α} (hs₀ : IsArrangement s₀) (reqs : List α) :
     (bitBehavioral α).expectedCost s₀ reqs = RandStrategy.expectedCost (bit α) s₀ reqs := by
-  rw [bit, RandStrategy.expectedCost_map]
+  rw [expectedCost_bit_eq_sum]
   cases reqs with
   | nil =>
-    change 0 = ∑' b₀, PMF.uniformOfFintype (α → Bool) b₀ * ((bitDet b₀).cost s₀ [] : ℝ≥0∞)
-    have hz (b₀ : α → Bool) : (bitDet b₀).cost s₀ [] = 0 := by
-      rw [(bitDet b₀).cost_eq_costFrom hs₀]; rfl
-    simp_rw [hz, Nat.cast_zero, mul_zero, tsum_zero]
+    change (0 : ℝ≥0∞) = (∑ b : α → Bool, ((bitDet α b).cost s₀ [] : ℝ≥0∞)) /
+      (Fintype.card (α → Bool) : ℝ≥0∞)
+    have hz (b : α → Bool) : (bitDet α b).cost s₀ [] = 0 := by
+      rw [(bitDet α b).cost_eq_costFrom hs₀]
+      rfl
+    simp_rw [hz, Nat.cast_zero, Finset.sum_const_zero, ENNReal.zero_div]
   | cons r rs =>
     change (∑' m', ((PMF.uniformOfFintype (α → Bool)).map fun b₀ =>
-        ((bitStep (s₀, b₀) r).1, some (bitStep (s₀, b₀) r).2)) m' *
-        ((stepCost s₀ r m'.1 : ℝ≥0∞) + (bitBehavioral α).expectedCostFrom m' rs)) = _
-    rw [Cslib.Probability.PMF.tsum_map_mul]
-    refine tsum_congr fun b₀ => ?_
-    rw [expectedCostFrom_bitBehavioral_some, (bitDet b₀).cost_eq_costFrom hs₀]
-    change PMF.uniformOfFintype (α → Bool) b₀ *
-        ((stepCost s₀ r (bitStep (s₀, b₀) r).1 : ℝ≥0∞) +
-          ((bitDet (bitStep (s₀, b₀) r).2).costFrom (bitStep (s₀, b₀) r) rs : ℝ≥0∞)) =
-      PMF.uniformOfFintype (α → Bool) b₀ * (((bitDet b₀).costFrom (s₀, b₀) (r :: rs) : ℕ) : ℝ≥0∞)
-    rw [bitDet_costFrom_cons, Nat.cast_add, bitDet_costFrom_indep _ b₀]
+        (⟨(bitStep ⟨s₀, b₀⟩ r).list, some (bitStep ⟨s₀, b₀⟩ r).bits⟩ : BitBehavioralMem α)) m' *
+        ((stepCost s₀ r m'.list : ℝ≥0∞) + (bitBehavioral α).expectedCostFrom m' rs)) = _
+    rw [Cslib.Probability.PMF.tsum_map_mul, tsum_fintype, div_eq_mul_inv, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun b₀ _ => ?_
+    rw [PMF.uniformOfFintype_apply, expectedCostFrom_bitBehavioral_some,
+      (bitDet α b₀).cost_eq_costFrom hs₀, bitDet_costFrom_eq _ b₀, mul_comm, ← Nat.cast_add]
+    rfl
 
-/-- Weighted inversion potential of `BIT` (weight `1` if `b p.2 = true`, else `2`). -/
-@[expose] def bitPotential (l L : List α) (b : α → Bool) : ℕ :=
-  ∑ p ∈ inversionSet l L, if b p.2 then 1 else 2
-
-/-- Weighted triangle inequality for `bitPotential` across any intermediate arrangement `s`. -/
-theorem bitPotential_triangle (l : List α) {s : List α} (hs : IsArrangement s)
-    (s' : List α) (b : α → Bool) :
-    bitPotential l s' b ≤ bitPotential l s b + bitPotential s s' b := by
-  have hsub : inversionSet l s' ⊆ inversionSet l s ∪ inversionSet s s' := by
-    rintro ⟨x, y⟩ h
-    rw [Finset.mem_union, mem_inversionSet, mem_inversionSet]
-    rw [mem_inversionSet] at h
-    have hne : s.idxOf x ≠ s.idxOf y := fun he => (by grind : x ≠ y) (hs.idxOf_inj.1 he)
-    omega
-  have h1 := Finset.sum_le_sum_of_subset (f := fun p : α × α => if b p.2 then 1 else 2) hsub
-  have h2 := Finset.sum_union_inter (s₁ := inversionSet l s) (s₂ := inversionSet s s')
-    (f := fun p : α × α => if b p.2 then 1 else 2)
-  dsimp only [bitPotential]
-  omega
-
-/-- **Pointwise deterministic `BIT` amortized step identity**. -/
-theorem stepCost_add_bitPotential_eq {l L : List α} (hl : IsArrangement l) (hL : IsArrangement L)
-    (b : α → Bool) (r : α) :
-    stepCost l r (bitStep (l, b) r).1 +
-        bitPotential (bitStep (l, b) r).1 L (bitStep (l, b) r).2 =
-      bitPotential l L b + 1 +
-        ∑ y ∈ univ.filter (fun y => L.idxOf y < L.idxOf r ∧ l.idxOf y < l.idxOf r),
-          (1 + if b r then (if b y then 1 else 2) else 0) := by
-  set A := univ.filter fun y => L.idxOf y < L.idxOf r ∧ l.idxOf y < l.idxOf r
-  let B := univ.filter fun x => l.idxOf x < l.idxOf r ∧ L.idxOf r < L.idxOf x
-  have hAB : A.card + B.card = l.idxOf r := by
-    rw [← card_filter_idxOf_lt hl r, ← Finset.card_union_of_disjoint]
-    · congr 1
-      ext x
-      simp only [A, B, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-      constructor
-      · rintro (⟨_, h⟩ | ⟨h, _⟩) <;> exact h
-      · intro hx
-        have hne : L.idxOf x ≠ L.idxOf r := fun he => (by grind : x ≠ r) (hL.idxOf_inj.1 he)
-        omega
-    · exact Finset.disjoint_left.2 fun x hx₁ hx₂ => by
-        simp only [A, B, Finset.mem_filter, Finset.mem_univ, true_and] at hx₁ hx₂; omega
-  have hB_eq : (inversionSet l L).filter (fun p => p.2 = r) =
-      B.map (Function.Embedding.sectL α r) := by
-    ext ⟨x, y⟩
-    simp only [Finset.mem_filter, mem_inversionSet, Finset.mem_map, Function.Embedding.sectL_apply,
-      Prod.mk.injEq, B, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨⟨h1, h2⟩, rfl⟩; exact ⟨x, ⟨h1, h2⟩, rfl, rfl⟩
-    · rintro ⟨x', ⟨h1, h2⟩, rfl, rfl⟩; exact ⟨⟨h1, h2⟩, rfl⟩
-  cases hbr : b r
-  · -- Case `b r = false`: list stays `l`, bit `b r` flips from `false` (wt 2) to `true` (wt 1).
-    have hstep : stepCost l r (bitStep (l, b) r).1 = l.idxOf r + 1 := by
-      simp only [bitStep, hbr, Bool.false_eq_true, ↓reduceIte, stepCost, inversions_self, zero_add]
-    have hpot : bitPotential (bitStep (l, b) r).1 L (bitStep (l, b) r).2 + B.card =
-        bitPotential l L b := by
-      have hsplit1 := (Finset.sum_filter_add_sum_filter_not (inversionSet l L)
-        (fun p : α × α => p.2 = r) (fun p => if Function.update b r true p.2 then 1 else 2)).symm
-      have hsplit2 := (Finset.sum_filter_add_sum_filter_not (inversionSet l L)
-        (fun p : α × α => p.2 = r) (fun p => if b p.2 then 1 else 2)).symm
-      have hsame : ∑ p ∈ (inversionSet l L).filter (fun p => ¬ p.2 = r),
-          (if Function.update b r true p.2 then 1 else 2) =
-        ∑ p ∈ (inversionSet l L).filter (fun p => ¬ p.2 = r), (if b p.2 then 1 else 2) :=
-        Finset.sum_congr rfl fun p hp => by
-          rw [Function.update_of_ne (Finset.mem_filter.mp hp).2]
-      have h1 : ∑ p ∈ (inversionSet l L).filter (fun p => p.2 = r),
-          (if Function.update b r true p.2 then 1 else 2) = B.card := by
-        rw [hB_eq, Finset.sum_map]
-        simp only [Function.Embedding.sectL_apply, Function.update_self, ↓reduceIte,
-          Finset.sum_const, smul_eq_mul, mul_one]
-      have h2 : ∑ p ∈ (inversionSet l L).filter (fun p => p.2 = r), (if b p.2 then 1 else 2) =
-          2 * B.card := by
-        rw [hB_eq, Finset.sum_map]
-        simp only [Function.Embedding.sectL_apply, hbr, Bool.false_eq_true, ↓reduceIte,
-          Finset.sum_const, smul_eq_mul, mul_comm]
-      have hpot1 : bitPotential (bitStep (l, b) r).1 L (bitStep (l, b) r).2 =
-          ∑ p ∈ inversionSet l L, if Function.update b r true p.2 then 1 else 2 := by
-        simp only [bitPotential, bitStep, hbr, Bool.false_eq_true, ↓reduceIte, Bool.not_false]
-      rw [hpot1, bitPotential, hsplit1, hsplit2, hsame, h1, h2]
-      omega
-    rw [hstep]
-    simp only [Bool.false_eq_true, ↓reduceIte, add_zero, Finset.sum_const, smul_eq_mul, mul_one]
-    omega
-  · -- Case `b r = true`: `r` moves to front, bit `b r` flips from `true` (wt 1) to `false` (wt 2).
-    have hstep : stepCost l r (bitStep (l, b) r).1 = l.idxOf r + 1 := by
-      simp only [bitStep, hbr, ↓reduceIte, stepCost_moveToFront hl r]
-    let b' := Function.update b r false
-    have hpart_new : inversionSet (moveToFront r l) L =
-        A.map (Function.Embedding.sectR r α) ∪
-          (inversionSet l L).filter (fun p => p.2 ≠ r) := by
-      ext ⟨x, y⟩
-      simp only [mem_inversionSet, Finset.mem_union, Finset.mem_map,
-        Function.Embedding.sectR_apply, Prod.mk.injEq, Finset.mem_filter, A, Finset.mem_univ,
-        true_and]
-      by_cases hyr : y = r
-      · subst hyr
-        simp only [idxOf_moveToFront_self, Nat.not_lt_zero, false_and, ne_eq, not_true_eq_false,
-          and_false, or_false, false_iff, not_exists]
-        intro y' hy'
-        have hlt : L.idxOf y' < L.idxOf y := hy'.1.1
-        have heq : y' = y := hy'.2.2
-        exact lt_irrefl _ (heq ▸ hlt)
-      · by_cases hxr : x = r
-        · subst hxr
-          have hpos : 0 < (moveToFront x l).idxOf y := by
-            rw [idxOf_moveToFront_of_ne hyr]; exact Nat.succ_pos _
-          simp only [idxOf_moveToFront_self, hpos, true_and, ne_eq, hyr, not_false_eq_true,
-            and_true]
-          constructor
-          · intro hLyr
-            have hne : l.idxOf y ≠ l.idxOf x := fun he => hyr (hl.idxOf_inj.1 he)
-            rcases lt_or_gt_of_ne hne with h1 | h1
-            · exact Or.inl ⟨y, ⟨hLyr, h1⟩, rfl⟩
-            · exact Or.inr ⟨h1, hLyr⟩
-          · rintro (⟨y', ⟨h1, _⟩, rfl⟩ | ⟨_, h1⟩) <;> exact h1
-        · simp only [idxOf_moveToFront_lt_iff hxr hyr, ne_eq, hyr, not_false_eq_true, and_true]
-          constructor
-          · intro h; exact Or.inr h
-          · rintro (⟨_, _, h, _⟩ | h)
-            · exact absurd h.symm hxr
-            · exact h
-    have hdisj : Disjoint (A.map (Function.Embedding.sectR r α))
-        ((inversionSet l L).filter (fun p => p.2 ≠ r)) := by
-      refine Finset.disjoint_left.2 fun ⟨x, y⟩ h1 h2 => ?_
-      simp only [Finset.mem_map, Function.Embedding.sectR_apply, Prod.mk.injEq, A,
-        Finset.mem_filter, Finset.mem_univ, true_and] at h1
-      obtain ⟨y', ⟨_, hly⟩, rfl, rfl⟩ := h1
-      simp only [Finset.mem_filter, mem_inversionSet] at h2
-      omega
-    have hpot_new : bitPotential (bitStep (l, b) r).1 L (bitStep (l, b) r).2 =
-        (∑ y ∈ A, if b y then 1 else 2) +
-          ∑ p ∈ (inversionSet l L).filter (fun p => p.2 ≠ r), if b p.2 then 1 else 2 := by
-      have heq : bitPotential (bitStep (l, b) r).1 L (bitStep (l, b) r).2 =
-          ∑ p ∈ inversionSet (moveToFront r l) L, if b' p.2 then 1 else 2 := by
-        simp only [bitPotential, bitStep, hbr, ↓reduceIte, Bool.not_true, b']
-      rw [heq, hpart_new, Finset.sum_union hdisj, Finset.sum_map]
-      congr 1
-      · refine Finset.sum_congr rfl fun y hy => ?_
-        have hyr : y ≠ r := by
-          simp only [A, Finset.mem_filter, Finset.mem_univ, true_and] at hy
-          intro h; subst h; exact lt_irrefl _ hy.1
-        simp only [Function.Embedding.sectR_apply, b', Function.update_of_ne hyr]
-      · refine Finset.sum_congr rfl fun p hp => ?_
-        simp only [b', Function.update_of_ne (Finset.mem_filter.mp hp).2]
-    have hpot_old : bitPotential l L b = B.card +
-        ∑ p ∈ (inversionSet l L).filter (fun p => p.2 ≠ r), if b p.2 then 1 else 2 := by
-      rw [bitPotential, ← Finset.sum_filter_add_sum_filter_not (inversionSet l L)
-        (fun p : α × α => p.2 = r), hB_eq, Finset.sum_map]
-      congr 1
-      simp only [Function.Embedding.sectL_apply, hbr, ↓reduceIte, Finset.sum_const, smul_eq_mul,
-        mul_one]
-    rw [hstep, hpot_new, hpot_old]
-    simp only [↓reduceIte, Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one]
-    omega
-
-private theorem four_mul_sum_bitPotential (l s : List α) :
-    4 * ∑ b : α → Bool, bitPotential l s b = 6 * inversions l s * 2 ^ Fintype.card α := by
-  simp only [bitPotential]
-  rw [Finset.sum_comm, Finset.mul_sum]
-  have hterm : ∀ p ∈ inversionSet l s,
-      4 * ∑ b : α → Bool, (if b p.2 then 1 else 2) = 6 * 2 ^ Fintype.card α := fun p _ => by
-    have h := two_mul_sum_single_bool p.2 (fun c => if c then 1 else 2)
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    omega
-  rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul, inversions]
-  ring
-
-private theorem four_mul_sum_bit_step_le {m : (α → Bool) → List α}
-    (hm : ∀ b, IsArrangement (m b)) {s' : List α} (hs' : IsArrangement s') (r : α) :
-    4 * ∑ b : α → Bool, (stepCost (m b) r (bitStep (m b, b) r).1 +
-        bitPotential (bitStep (m b, b) r).1 s' (bitStep (m b, b) r).2) +
-      3 * 2 ^ Fintype.card α ≤
-    4 * ∑ b : α → Bool, bitPotential (m b) s' b + 7 * (s'.idxOf r + 1) * 2 ^ Fintype.card α := by
-  let S_r := univ.filter fun y => s'.idxOf y < s'.idxOf r
-  have hpw : ∀ b : α → Bool,
-      stepCost (m b) r (bitStep (m b, b) r).1 +
-          bitPotential (bitStep (m b, b) r).1 s' (bitStep (m b, b) r).2 ≤
-        bitPotential (m b) s' b + 1 +
-          ∑ y ∈ S_r, (1 + if b r then (if b y then 1 else 2) else 0) := fun b => by
-    rw [stepCost_add_bitPotential_eq (hm b) hs' b r]
-    refine Nat.add_le_add_left (Finset.sum_le_sum_of_subset fun y hy => ?_) _
-    simp only [S_r, Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-    exact hy.1
-  have hsum := Finset.sum_le_sum fun b (_ : b ∈ univ) => hpw b
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.card_univ, card_bool_fun, smul_eq_mul, mul_one] at hsum
-  have hpair : 4 * ∑ b : α → Bool, ∑ y ∈ S_r, (1 + if b r then (if b y then 1 else 2) else 0) =
-      7 * s'.idxOf r * 2 ^ Fintype.card α := by
-    rw [Finset.sum_comm, Finset.mul_sum]
-    have hy : ∀ y ∈ S_r,
-        4 * ∑ b : α → Bool, (1 + if b r then (if b y then 1 else 2) else 0) =
-          7 * 2 ^ Fintype.card α := fun y hy => by
-      have hry : r ≠ y := by
-        simp only [S_r, Finset.mem_filter, Finset.mem_univ, true_and] at hy
-        intro h; subst h; exact lt_irrefl _ hy
-      have h := four_mul_sum_pair_bool hry
-        (fun br by_ => 1 + if br then (if by_ then 1 else 2) else 0)
-      simpa only [Bool.false_eq_true, ↓reduceIte] using h
-    rw [Finset.sum_congr rfl hy, Finset.sum_const, smul_eq_mul, card_filter_idxOf_lt hs' r]
-    ring
-  have h4 := Nat.mul_le_mul_left 4 hsum
-  rw [mul_add, mul_add, hpair] at h4
-  have h7 : 7 * (s'.idxOf r + 1) * 2 ^ Fintype.card α =
-      7 * s'.idxOf r * 2 ^ Fintype.card α + 7 * 2 ^ Fintype.card α := by ring
-  rw [Finset.sum_add_distrib, mul_add]
-  omega
-
-private theorem four_mul_sum_bit_le {m : (α → Bool) → List α} (hm : ∀ b, IsArrangement (m b))
-    {s₀ : List α} (hs₀ : IsArrangement s₀) {reqs : List α} {states : List (List α)}
-    (hv : (problem α).ValidSchedule s₀ reqs states) :
-    4 * ∑ b : α → Bool, ((bitDet b).costFrom (m b, b) reqs +
-        bitPotential ((bitDet b).runMem (m b, b) reqs).1 ((problem α).finalState s₀ states)
-          ((bitDet b).runMem (m b, b) reqs).2) +
-      3 * reqs.length * 2 ^ Fintype.card α ≤
-    (7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states) * 2 ^ Fintype.card α +
-      4 * ∑ b : α → Bool, bitPotential (m b) s₀ b := by
-  induction hv using Problem.ValidSchedule.induction (P := problem α) generalizing m with
-  | nil s₀ =>
-    change 4 * ∑ b : α → Bool, (0 + bitPotential (m b) s₀ b) + 3 * 0 * 2 ^ Fintype.card α ≤
-      (7 * 0 + 6 * 0) * 2 ^ Fintype.card α + 4 * ∑ b : α → Bool, bitPotential (m b) s₀ b
-    simp only [zero_add, Nat.mul_zero, Nat.zero_mul, add_zero, le_refl]
-  | cons s₀ r rs s' ss hvalid _ ih =>
-    let m' : (α → Bool) → List α := fun b' =>
-      (bitStep (m (toggleEquiv r b'), toggleEquiv r b') r).1
-    have hm' : ∀ b', IsArrangement (m' b') := fun b' => by
-      dsimp only [m', bitStep]
-      split_ifs
-      · exact isArrangement_moveToFront (hm _) r
-      · exact hm _
-    have hih := ih hm' hvalid.2
-    have hreidx :
-        ∑ b : α → Bool, ((bitDet b).costFrom (bitStep (m b, b) r) rs +
-            bitPotential ((bitDet b).runMem (bitStep (m b, b) r) rs).1
-              ((problem α).finalState s' ss)
-              ((bitDet b).runMem (bitStep (m b, b) r) rs).2) =
-          ∑ b' : α → Bool, ((bitDet b').costFrom (m' b', b') rs +
-            bitPotential ((bitDet b').runMem (m' b', b') rs).1
-              ((problem α).finalState s' ss)
-              ((bitDet b').runMem (m' b', b') rs).2) := by
-      refine Fintype.sum_equiv (toggleEquiv r) _ _ fun b => ?_
-      have hinv : toggleEquiv r (toggleEquiv r b) = b := (toggleEquiv r).left_inv b
-      have heq_m : (m' (toggleEquiv r b), toggleEquiv r b) = bitStep (m b, b) r :=
-        Prod.ext (by simp only [m', hinv]) rfl
-      rw [heq_m, bitDet_costFrom_indep b (toggleEquiv r b),
-        bitDet_runMem_indep b (toggleEquiv r b)]
-    have hpot_reidx :
-        ∑ b : α → Bool, bitPotential (bitStep (m b, b) r).1 s' (bitStep (m b, b) r).2 =
-          ∑ b' : α → Bool, bitPotential (m' b') s' b' := by
-      refine Fintype.sum_equiv (toggleEquiv r) _ _ fun b => ?_
-      have hinv : toggleEquiv r (toggleEquiv r b) = b := (toggleEquiv r).left_inv b
-      have heq1 : m' (toggleEquiv r b) = (bitStep (m b, b) r).1 := by simp only [m', hinv]
-      rw [heq1]; rfl
-    have hstep := four_mul_sum_bit_step_le hm hvalid.2 r
-    have htri : ∑ b : α → Bool, bitPotential (m b) s' b ≤
-        ∑ b : α → Bool, bitPotential (m b) s₀ b + ∑ b : α → Bool, bitPotential s₀ s' b := by
-      rw [← Finset.sum_add_distrib]
-      exact Finset.sum_le_sum fun b _ => bitPotential_triangle (m b) hs₀ s' b
-    have hexch := four_mul_sum_bitPotential s₀ s'
-    have hcost_split :
-        ∑ b : α → Bool, ((bitDet b).costFrom (m b, b) (r :: rs) +
-            bitPotential ((bitDet b).runMem (m b, b) (r :: rs)).1
-              ((problem α).finalState s₀ (s' :: ss))
-              ((bitDet b).runMem (m b, b) (r :: rs)).2) =
-          (∑ b : α → Bool, stepCost (m b) r (bitStep (m b, b) r).1) +
-            ∑ b : α → Bool, ((bitDet b).costFrom (bitStep (m b, b) r) rs +
-              bitPotential ((bitDet b).runMem (bitStep (m b, b) r) rs).1
-                ((problem α).finalState s' ss)
-                ((bitDet b).runMem (bitStep (m b, b) r) rs).2) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      rw [bitDet_costFrom_cons, bitDet_runMem_cons, Problem.finalState_cons, add_assoc]
-    rw [hcost_split, hreidx]
-    simp only [Finset.sum_add_distrib] at hstep
-    rw [hpot_reidx] at hstep
-    simp only [List.length_cons, accessCost, exchangeCost]
-    have hl1 : 3 * (rs.length + 1) * 2 ^ Fintype.card α =
-        3 * rs.length * 2 ^ Fintype.card α + 3 * 2 ^ Fintype.card α := by ring
-    have hl2 : (7 * (s'.idxOf r + 1 + accessCost rs ss) +
-          6 * (inversions s₀ s' + exchangeCost s' rs ss)) * 2 ^ Fintype.card α =
-        (7 * accessCost rs ss + 6 * exchangeCost s' rs ss) * 2 ^ Fintype.card α +
-          7 * (s'.idxOf r + 1) * 2 ^ Fintype.card α +
-          6 * inversions s₀ s' * 2 ^ Fintype.card α := by
-      ring
-    rw [hl1, hl2]
-    omega
-
-/-- **Refined `BIT` expected cost bound** (Reingold, Westbrook, and Sleator, 1994, Thm. 2.1). -/
-theorem four_mul_expectedCost_bit_add_three_mul_length_le {m₀ s₀ : List α}
-    (hm₀ : IsArrangement m₀) (hs₀ : IsArrangement s₀) {reqs : List α} {states : List (List α)}
-    (hv : (problem α).ValidSchedule s₀ reqs states) :
-    4 * RandStrategy.expectedCost (bit α) m₀ reqs + 3 * (reqs.length : ℝ≥0∞) ≤
-      7 * (accessCost reqs states : ℝ≥0∞) + 6 * (exchangeCost s₀ reqs states : ℝ≥0∞) +
-        6 * (inversions m₀ s₀ : ℝ≥0∞) := by
-  have hnat := four_mul_sum_bit_le (m := fun _ => m₀) (fun _ => hm₀) hs₀ hv
-  rw [four_mul_sum_bitPotential] at hnat
-  have hdrop :
-      4 * ∑ b : α → Bool, (bitDet b).costFrom (m₀, b) reqs +
-          3 * reqs.length * 2 ^ Fintype.card α ≤
-        (7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states + 6 * inversions m₀ s₀) *
-          2 ^ Fintype.card α := by
-    have hle : ∑ b : α → Bool, (bitDet b).costFrom (m₀, b) reqs ≤
-        ∑ b : α → Bool, ((bitDet b).costFrom (m₀, b) reqs +
-          bitPotential ((bitDet b).runMem (m₀, b) reqs).1 ((problem α).finalState s₀ states)
-            ((bitDet b).runMem (m₀, b) reqs).2) :=
-      Finset.sum_le_sum fun _ _ => Nat.le_add_right _ _
-    linarith
-  have h2pow : ((2 ^ Fintype.card α : ℕ) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (pow_ne_zero _ (by decide))
-  have h2top : ((2 ^ Fintype.card α : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hexp : RandStrategy.expectedCost (bit α) m₀ reqs =
-      ((2 ^ Fintype.card α : ℕ) : ℝ≥0∞)⁻¹ *
-        ((∑ b : α → Bool, (bitDet b).costFrom (m₀, b) reqs : ℕ) : ℝ≥0∞) := by
-    rw [bit, RandStrategy.expectedCost_map, tsum_fintype]
-    have hc (b : α → Bool) : (bitDet b).cost m₀ reqs = (bitDet b).costFrom (m₀, b) reqs :=
-      (bitDet b).cost_eq_costFrom hm₀ reqs
-    simp_rw [PMF.uniformOfFintype_apply, card_bool_fun, hc]
-    rw [← Finset.mul_sum, Nat.cast_sum]
-  rw [hexp]
-  have hcast : ((4 * ∑ b : α → Bool, (bitDet b).costFrom (m₀, b) reqs +
-      3 * reqs.length * 2 ^ Fintype.card α : ℕ) : ℝ≥0∞) ≤
-    (((7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states + 6 * inversions m₀ s₀) *
-      2 ^ Fintype.card α : ℕ) : ℝ≥0∞) := Nat.cast_le.mpr hdrop
-  have hmul := mul_le_mul_of_nonneg_left (a := ((2 ^ Fintype.card α : ℕ) : ℝ≥0∞)⁻¹) hcast zero_le
-  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, mul_add] at hmul
-  have hc1 (x : ℝ≥0∞) :
-      ((2 ^ Fintype.card α : ℕ) : ℝ≥0∞)⁻¹ * (x * (2 ^ Fintype.card α : ℕ)) = x := by
-    rw [mul_comm x, ← mul_assoc, ENNReal.inv_mul_cancel h2pow h2top, one_mul]
-  rw [hc1, hc1] at hmul
-  calc 4 * (((2 ^ Fintype.card α : ℕ) : ℝ≥0∞)⁻¹ *
-          ((∑ b : α → Bool, (bitDet b).costFrom (m₀, b) reqs : ℕ) : ℝ≥0∞)) +
-        3 * (reqs.length : ℝ≥0∞)
-      = ((2 ^ Fintype.card α : ℕ) : ℝ≥0∞)⁻¹ *
-          (4 * ((∑ b : α → Bool, (bitDet b).costFrom (m₀, b) reqs : ℕ) : ℝ≥0∞)) +
-        3 * (reqs.length : ℝ≥0∞) := by ring
-    _ ≤ 7 * (accessCost reqs states : ℝ≥0∞) + 6 * (exchangeCost s₀ reqs states : ℝ≥0∞) +
-        6 * (inversions m₀ s₀ : ℝ≥0∞) := by
-          simpa only [add_mul, mul_add] using hmul
-
-/-- **`BIT` is `(7 / 4, 0)`-competitive** from a common initial arrangement. -/
-theorem bit_isCompetitive (α : Type) [Fintype α] [DecidableEq α] :
-    RandStrategy.IsCompetitive (bit α) (7 / 4) 0 := by
-  intro s₀ hs₀ reqs states hv
-  have h := four_mul_expectedCost_bit_add_three_mul_length_le hs₀ hs₀ hv
-  rw [inversions_self, Nat.cast_zero, mul_zero, add_zero] at h
-  have h4le : 4 * RandStrategy.expectedCost (bit α) s₀ reqs ≤
-      7 * ((problem α).scheduleCost s₀ reqs states : ℝ≥0∞) := by
-    rw [scheduleCost_eq_accessCost_add_exchangeCost, Nat.cast_add, mul_add]
-    have h67 : (6 : ℝ≥0∞) * (exchangeCost s₀ reqs states : ℝ≥0∞) ≤
-        7 * (exchangeCost s₀ reqs states : ℝ≥0∞) := by gcongr; norm_num
-    exact le_trans (le_self_add.trans h) (add_le_add_right h67 _)
-  have hdiv : (7 / 4 : ℝ≥0∞) * ((problem α).scheduleCost s₀ reqs states : ℝ≥0∞) =
-      (7 * ((problem α).scheduleCost s₀ reqs states : ℝ≥0∞)) / 4 := by
-    rw [ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul]; ring
-  rw [add_zero, hdiv, ENNReal.le_div_iff_mul_le (Or.inl (by norm_num))
-    (Or.inl ENNReal.ofNat_ne_top), mul_comm]
-  exact h4le
-
-/-- Behavioural `BIT` is `(7 / 4, 0)`-competitive from a common initial arrangement. -/
+/-- The behavioural presentation of `BIT` is `(7 / 4, 0)`-competitive. -/
 theorem bitBehavioral_isCompetitive (α : Type) [Fintype α] [DecidableEq α] :
     (bitBehavioral α).IsCompetitive (7 / 4) 0 := by
   intro s₀ hs₀ reqs states hv
   rw [expectedCost_bitBehavioral_eq hs₀]
-  exact bit_isCompetitive α s₀ hs₀ reqs states hv
+  exact bit_isCompetitive s₀ hs₀ reqs states hv
 
-/-- `BIT` is `(7 / 4, 3 n (n - 1) / 4)`-competitive across arbitrary initial arrangements. -/
-theorem bit_isCompetitiveFrom_anyInit {m₀ s₀ : List α} (hm₀ : IsArrangement m₀)
-    (hs₀ : IsArrangement s₀) {reqs : List α} {states : List (List α)}
-    (hv : (problem α).ValidSchedule s₀ reqs states) :
-    RandStrategy.expectedCost (bit α) m₀ reqs ≤
-      (7 / 4 : ℝ≥0∞) * (problem α).scheduleCost s₀ reqs states +
-        (3 : ℝ≥0∞) * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) / 4 := by
-  have h := four_mul_expectedCost_bit_add_three_mul_length_le hm₀ hs₀ hv
-  have hinv : 6 * (inversions m₀ s₀ : ℝ≥0∞) ≤
-      3 * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by
-    have h2 := two_mul_inversions_le m₀ s₀
-    have h6 : 6 * inversions m₀ s₀ ≤ 3 * (Fintype.card α * (Fintype.card α - 1)) := by omega
-    exact_mod_cast h6
-  have h4le : 4 * RandStrategy.expectedCost (bit α) m₀ reqs ≤
-      7 * ((problem α).scheduleCost s₀ reqs states : ℝ≥0∞) +
-        3 * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by
-    rw [scheduleCost_eq_accessCost_add_exchangeCost, Nat.cast_add, mul_add]
-    have h67 : (6 : ℝ≥0∞) * (exchangeCost s₀ reqs states : ℝ≥0∞) ≤
-        7 * (exchangeCost s₀ reqs states : ℝ≥0∞) := by gcongr; norm_num
-    exact le_trans (le_self_add.trans h) (add_le_add (add_le_add_right h67 _) hinv)
-  have hrhs :
-      (7 / 4 : ℝ≥0∞) * (problem α).scheduleCost s₀ reqs states +
-          (3 : ℝ≥0∞) * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) / 4 =
-        (7 * ((problem α).scheduleCost s₀ reqs states : ℝ≥0∞) +
-          3 * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞)) / 4 := by
-    rw [ENNReal.add_div, ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul]
-    ring
-  rw [hrhs, ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl ENNReal.ofNat_ne_top),
-    mul_comm]
-  exact h4le
-
-/-- **Randomized vs deterministic separation** for `8 ≤ Fintype.card α`. -/
-theorem bit_beats_every_deterministic (hα : 8 ≤ Fintype.card α) :
-    RandStrategy.IsCompetitive (bit α) (7 / 4) 0 ∧
-      ∀ (A : DetStrategy (problem α)) (b : ℕ),
-        ¬ RandStrategy.IsCompetitive (PMF.pure A) (7 / 4) b := by
-  refine ⟨bit_isCompetitive α, fun A b hcomp => ?_⟩
-  obtain ⟨reqs, states, hv, hlt⟩ := exists_ratio_violation_of_lt A isArrangement_univ_toList
-    (p := 7) (q := 4) (by omega) (4 * b)
-  have hle := hcomp _ isArrangement_univ_toList reqs states hv
-  rw [RandStrategy.expectedCost_pure] at hle
-  have h4le : 4 * (A.cost (Finset.univ : Finset α).toList reqs : ℝ≥0∞) ≤
-      7 * ((problem α).scheduleCost (Finset.univ : Finset α).toList reqs states : ℝ≥0∞) +
-        4 * (b : ℝ≥0∞) := by
-    have hmul := mul_le_mul_of_nonneg_left (a := (4 : ℝ≥0∞)) hle zero_le
-    rw [mul_add, ← mul_assoc, ENNReal.mul_div_cancel (by norm_num) ENNReal.ofNat_ne_top] at hmul
-    exact hmul
-  have h4nat : 4 * A.cost (Finset.univ : Finset α).toList reqs ≤
-      7 * (problem α).scheduleCost (Finset.univ : Finset α).toList reqs states + 4 * b := by
-    exact_mod_cast h4le
-  omega
-
-end BitRWS
+end BitBehavioral
 
 /-! ### 2. Teia's `(3n + 5) / (2(n + 3)) → 3/2` oblivious randomized lower bound -/
 
@@ -1368,6 +896,40 @@ private theorem teiaPhaseReqs_congr {xs : List α} {u₁ u₂ : α → Bool}
   simp only [teiaPhaseReqs]
   exact List.flatMap_congr fun a ha => by rw [h a ha]
 
+omit [Fintype α] in
+private theorem teiaPhaseReqs_update_pair {L L₁ L₂ L₃ : List α} {x y : α} (hne : x ≠ y)
+    (hL_eq : L = L₁ ++ x :: (L₂ ++ y :: L₃))
+    (hx1 : x ∉ L₁) (hx2 : x ∉ L₂) (hx3 : x ∉ L₃)
+    (hy1 : y ∉ L₁) (hy2 : y ∉ L₂) (hy3 : y ∉ L₃)
+    (u : α → Bool) (bx by_ : Bool) :
+    teiaPhaseReqs L (Function.update (Function.update u x bx) y by_) =
+      teiaPhaseReqs L₁ u ++ (((if bx then [x, x, x] else [x]) ++ teiaPhaseReqs L₂ u) ++
+        ((if by_ then [y, y, y] else [y]) ++ teiaPhaseReqs L₃ u)) := by
+  have hu1 : teiaPhaseReqs L₁ (Function.update (Function.update u x bx) y by_) =
+      teiaPhaseReqs L₁ u :=
+    teiaPhaseReqs_congr fun a ha => by
+      rw [Function.update_of_ne (fun h : a = y => hy1 (h ▸ ha)),
+        Function.update_of_ne (fun h : a = x => hx1 (h ▸ ha))]
+  have hu2 : teiaPhaseReqs L₂ (Function.update (Function.update u x bx) y by_) =
+      teiaPhaseReqs L₂ u :=
+    teiaPhaseReqs_congr fun a ha => by
+      rw [Function.update_of_ne (fun h : a = y => hy2 (h ▸ ha)),
+        Function.update_of_ne (fun h : a = x => hx2 (h ▸ ha))]
+  have hu3 : teiaPhaseReqs L₃ (Function.update (Function.update u x bx) y by_) =
+      teiaPhaseReqs L₃ u :=
+    teiaPhaseReqs_congr fun a ha => by
+      rw [Function.update_of_ne (fun h : a = y => hy3 (h ▸ ha)),
+        Function.update_of_ne (fun h : a = x => hx3 (h ▸ ha))]
+  have hux : Function.update (Function.update u x bx) y by_ x = bx := by
+    rw [Function.update_of_ne hne, Function.update_self]
+  have huy : Function.update (Function.update u x bx) y by_ y = by_ := Function.update_self ..
+  conv_lhs => rw [hL_eq]
+  simp only [teiaPhaseReqs, List.flatMap_append, List.flatMap_cons, hux, huy]
+  change teiaPhaseReqs L₁ _ ++ ((if bx then [x, x, x] else [x]) ++
+    (teiaPhaseReqs L₂ _ ++ ((if by_ then [y, y, y] else [y]) ++ teiaPhaseReqs L₃ _))) = _
+  rw [hu1, hu2, hu3]
+  simp only [teiaPhaseReqs, List.append_assoc]
+
 private theorem pair_four_sum_bound (A : DetStrategy (problem α)) {m : A.Mem} (hm : A.ValidMem m)
     {L : List α} (hL : IsArrangement L) {x y : α} (hxy : L.idxOf x < L.idxOf y) :
     2 ^ Fintype.card α * (4 * invBit (A.project m) L x y + 6) ≤
@@ -1377,57 +939,19 @@ private theorem pair_four_sum_bound (A : DetStrategy (problem α)) {m : A.Mem} (
   have hne : x ≠ y := fun h => lt_irrefl _ (h ▸ hxy)
   obtain ⟨L₁, L₂, L₃, hL_eq, hx1, hx2, hx3, hy1, hy2, hy3⟩ := split_ordered_pair hL hxy
   rw [four_mul_sum_update_pair hne]
-  have hterm : ∀ u : α → Bool,
+  have hterm (u : α → Bool) :
       4 * invBit (A.project m) L x y + 6 ≤
-        (pairCostFrom A x y m
-            (teiaPhaseReqs L (Function.update (Function.update u x false) y false)) +
-          invBit (A.project (A.runMem m
-            (teiaPhaseReqs L (Function.update (Function.update u x false) y false))))
-            (teiaPhaseEnd L (Function.update (Function.update u x false) y false)) x y) +
-        (pairCostFrom A x y m
-            (teiaPhaseReqs L (Function.update (Function.update u x false) y true)) +
-          invBit (A.project (A.runMem m
-            (teiaPhaseReqs L (Function.update (Function.update u x false) y true))))
-            (teiaPhaseEnd L (Function.update (Function.update u x false) y true)) x y) +
-        (pairCostFrom A x y m
-            (teiaPhaseReqs L (Function.update (Function.update u x true) y false)) +
-          invBit (A.project (A.runMem m
-            (teiaPhaseReqs L (Function.update (Function.update u x true) y false))))
-            (teiaPhaseEnd L (Function.update (Function.update u x true) y false)) x y) +
-        (pairCostFrom A x y m
-            (teiaPhaseReqs L (Function.update (Function.update u x true) y true)) +
-          invBit (A.project (A.runMem m
-            (teiaPhaseReqs L (Function.update (Function.update u x true) y true))))
-            (teiaPhaseEnd L (Function.update (Function.update u x true) y true)) x y) := by
-    intro u
+        ∑ p : Bool × Bool,
+          (pairCostFrom A x y m
+              (teiaPhaseReqs L (Function.update (Function.update u x p.1) y p.2)) +
+            invBit (A.project (A.runMem m
+              (teiaPhaseReqs L (Function.update (Function.update u x p.1) y p.2))))
+              (teiaPhaseEnd L (Function.update (Function.update u x p.1) y p.2)) x y) := by
     let pre := teiaPhaseReqs L₁ u
     let mid := teiaPhaseReqs L₂ u
     let suf := teiaPhaseReqs L₃ u
-    have hreqs (bx by_ : Bool) :
-        teiaPhaseReqs L (Function.update (Function.update u x bx) y by_) =
-          pre ++ (((if bx then [x, x, x] else [x]) ++ mid) ++
-            ((if by_ then [y, y, y] else [y]) ++ suf)) := by
-      have hu1 : teiaPhaseReqs L₁ (Function.update (Function.update u x bx) y by_) = pre :=
-        teiaPhaseReqs_congr fun a ha => by
-          rw [Function.update_of_ne (fun h : a = y => hy1 (h ▸ ha)),
-            Function.update_of_ne (fun h : a = x => hx1 (h ▸ ha))]
-      have hu2 : teiaPhaseReqs L₂ (Function.update (Function.update u x bx) y by_) = mid :=
-        teiaPhaseReqs_congr fun a ha => by
-          rw [Function.update_of_ne (fun h : a = y => hy2 (h ▸ ha)),
-            Function.update_of_ne (fun h : a = x => hx2 (h ▸ ha))]
-      have hu3 : teiaPhaseReqs L₃ (Function.update (Function.update u x bx) y by_) = suf :=
-        teiaPhaseReqs_congr fun a ha => by
-          rw [Function.update_of_ne (fun h : a = y => hy3 (h ▸ ha)),
-            Function.update_of_ne (fun h : a = x => hx3 (h ▸ ha))]
-      have hux : Function.update (Function.update u x bx) y by_ x = bx := by
-        rw [Function.update_of_ne hne, Function.update_self]
-      have huy : Function.update (Function.update u x bx) y by_ y = by_ := Function.update_self ..
-      conv_lhs => rw [hL_eq]
-      simp only [teiaPhaseReqs, List.flatMap_append, List.flatMap_cons, hux, huy]
-      change teiaPhaseReqs L₁ _ ++ ((if bx then [x, x, x] else [x]) ++
-        (teiaPhaseReqs L₂ _ ++ ((if by_ then [y, y, y] else [y]) ++ teiaPhaseReqs L₃ _))) = _
-      rw [hu1, hu2, hu3]
-      simp only [List.append_assoc]
+    have hreqs (bx by_ : Bool) :=
+      teiaPhaseReqs_update_pair hne hL_eq hx1 hx2 hx3 hy1 hy2 hy3 u bx by_
     have hend (bx by_ : Bool) (l' : List α) :
         invBit l' (teiaPhaseEnd L (Function.update (Function.update u x bx) y by_)) x y =
           if ordBit l' x y then (if by_ then 1 else 0) else (if by_ then 0 else 1) := by
@@ -1439,42 +963,28 @@ private theorem pair_four_sum_bound (A : DetStrategy (problem α)) {m : A.Mem} (
       invBit_le_pairCostFrom A x y m pre
     have hxy_sum := pairCost_xy_sum A hne hmx mid suf
     have hinv_m : invBit (A.project m) L x y = if ordBit (A.project m) x y then 0 else 1 := by
-      simp only [invBit, ordBit, hxy, decide_true]; rfl
+      simp only [invBit, ordBit, hxy, decide_true]
+      rfl
     have htri : (if ordBit (A.project m) x y then 0 else 1) ≤
         invBit (A.project m) (A.project mx) x y +
           (if ordBit (A.project mx) x y then 0 else 1) := by
       simp only [invBit]
       cases ordBit (A.project m) x y <;> cases ordBit (A.project mx) x y <;> decide
-    have hreqs_ff : teiaPhaseReqs L (Function.update (Function.update u x false) y false) =
-        pre ++ ((x :: mid) ++ (y :: suf)) := by
-      simpa only [Bool.false_eq_true, ↓reduceIte, List.singleton_append] using hreqs false false
-    have hreqs_ft : teiaPhaseReqs L (Function.update (Function.update u x false) y true) =
-        pre ++ ((x :: mid) ++ (y :: y :: y :: suf)) := by
-      simpa only [Bool.false_eq_true, ↓reduceIte, List.singleton_append, List.cons_append,
-        List.nil_append] using hreqs false true
-    have hreqs_tf : teiaPhaseReqs L (Function.update (Function.update u x true) y false) =
-        pre ++ ((x :: x :: x :: mid) ++ (y :: suf)) := by
-      simpa only [Bool.false_eq_true, ↓reduceIte, List.singleton_append, List.cons_append,
-        List.nil_append] using hreqs true false
-    have hreqs_tt : teiaPhaseReqs L (Function.update (Function.update u x true) y true) =
-        pre ++ ((x :: x :: x :: mid) ++ (y :: y :: y :: suf)) := by
-      simpa only [↓reduceIte, List.cons_append, List.nil_append] using hreqs true true
-    rw [hend, hend, hend, hend, hreqs_ff, hreqs_ft, hreqs_tf, hreqs_tt]
-    rw [pairCostFrom_append A x y m pre, pairCostFrom_append A x y m pre,
-      pairCostFrom_append A x y m pre, pairCostFrom_append A x y m pre,
-      detStrategy_runMem_append (P := problem α) A m pre,
-      detStrategy_runMem_append (P := problem α) A m pre,
-      detStrategy_runMem_append (P := problem α) A m pre,
-      detStrategy_runMem_append (P := problem α) A m pre, hinv_m]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    dsimp only [mx] at hxy_sum htri hpre_inv
+    simp only [Fintype.sum_prod_type, Fintype.sum_bool, hend, hreqs,
+      Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append, hinv_m]
+    simp_rw [pairCostFrom_append A x y m (teiaPhaseReqs L₁ u),
+      detStrategy_runMem_append (P := problem α) A m (teiaPhaseReqs L₁ u)]
+    dsimp only [mx, pre, mid, suf] at hxy_sum htri hpre_inv ⊢
+    simp only [List.cons_append] at hxy_sum
     revert hxy_sum htri
-    cases ordBit (A.project (A.runMem m pre)) x y <;>
+    cases ordBit (A.project (A.runMem m (teiaPhaseReqs L₁ u))) x y <;>
       simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
   calc 2 ^ Fintype.card α * (4 * invBit (A.project m) L x y + 6)
       = ∑ _ : α → Bool, (4 * invBit (A.project m) L x y + 6) := by
           rw [Finset.sum_const, Finset.card_univ, card_bool_fun, smul_eq_mul]
-    _ ≤ _ := Finset.sum_le_sum fun u _ => hterm u
+    _ ≤ _ := Finset.sum_le_sum fun u _ => by
+        simpa only [Fintype.sum_prod_type, Fintype.sum_bool, add_assoc] using
+          (hterm u).trans_eq (by simp only [Fintype.sum_prod_type, Fintype.sum_bool]; ring)
 
 private theorem card_orderedPairs {L : List α} (hL : IsArrangement L) :
     2 * (orderedPairs L).card = Fintype.card α * (Fintype.card α - 1) := by
@@ -1743,6 +1253,153 @@ private theorem teia_multiphase_lower_bound (A : DetStrategy (problem α)) {m : 
       rw [mul_add (2 ^ (K * Fintype.card α))]; exact hstep2
     exact hstep2'.trans hsum_ih
 
+private theorem exists_teia_rat_gap {n : ℕ} {c : ℝ≥0∞}
+    (hc : c < ((3 * n + 5 : ℕ) : ℝ≥0∞) / ((2 * (n + 3) : ℕ) : ℝ≥0∞)) :
+    ∃ M : ℕ, 0 < M ∧
+      c < (((3 * n + 5) * M - 1 : ℕ) : ℝ≥0∞) / ((2 * (n + 3) * M : ℕ) : ℝ≥0∞) := by
+  have hq0 : ((2 * (n + 3) : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hqtop : ((2 * (n + 3) : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hc_mul : c * ((2 * (n + 3) : ℕ) : ℝ≥0∞) < ((3 * n + 5 : ℕ) : ℝ≥0∞) :=
+    (ENNReal.lt_div_iff_mul_lt (Or.inl hq0) (Or.inl hqtop)).mp hc
+  set δ : ℝ≥0∞ := ((3 * n + 5 : ℕ) : ℝ≥0∞) - c * ((2 * (n + 3) : ℕ) : ℝ≥0∞)
+  have hδ0 : δ ≠ 0 := (tsub_pos_of_lt hc_mul).ne'
+  have hδtop : δ ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.natCast_ne_top _) tsub_le_self
+  obtain ⟨M0, hM0⟩ := ENNReal.exists_nat_gt (ENNReal.div_ne_top ENNReal.one_ne_top hδ0)
+  set M := M0 + 1
+  have hM_gt : (1 : ℝ≥0∞) < (M : ℝ≥0∞) * δ := by
+    have h1 : (1 : ℝ≥0∞) < (M0 : ℝ≥0∞) * δ :=
+      (ENNReal.div_lt_iff (Or.inl hδ0) (Or.inl hδtop)).mp hM0
+    exact h1.trans_le (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_succ M0)) zero_le)
+  refine ⟨M, Nat.succ_pos M0, ?_⟩
+  have hq_pos : 0 < 2 * (n + 3) * M := by positivity
+  rw [ENNReal.lt_div_iff_mul_lt (Or.inl (Nat.cast_ne_zero.mpr hq_pos.ne'))
+    (Or.inl (ENNReal.natCast_ne_top _))]
+  have hsplit : ((3 * n + 5 : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) =
+      c * ((2 * (n + 3) : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) + (M : ℝ≥0∞) * δ := by
+    rw [mul_comm (M : ℝ≥0∞) δ, ← add_mul, add_tsub_cancel_of_le hc_mul.le]
+  have h1le : 1 ≤ (3 * n + 5) * M := by nlinarith
+  have hp_add : (((3 * n + 5) * M - 1 : ℕ) : ℝ≥0∞) + 1 =
+      ((3 * n + 5 : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) := by
+    have : (3 * n + 5) * M - 1 + 1 = (3 * n + 5) * M := Nat.sub_add_cancel h1le
+    exact_mod_cast this
+  have hq_cast : ((2 * (n + 3) * M : ℕ) : ℝ≥0∞) = ((2 * (n + 3) : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) := by
+    push_cast
+    rfl
+  have hlt_add : c * ((2 * (n + 3) * M : ℕ) : ℝ≥0∞) + 1 <
+      (((3 * n + 5) * M - 1 : ℕ) : ℝ≥0∞) + 1 := by
+    rw [hp_add, hsplit, hq_cast, ← mul_assoc]
+    exact ENNReal.add_lt_add_left
+      (ENNReal.mul_ne_top (ne_top_of_lt (hc_mul.trans_le le_top)) (ENNReal.natCast_ne_top M))
+      hM_gt
+  exact lt_of_add_lt_add_right hlt_add
+
+private theorem teia_uniform_scheduleCost_ge (hα : 1 ≤ Fintype.card α) {s₀ : List α}
+    (hs₀ : IsArrangement s₀) {N K : ℕ} (hNK : N ≤ K) :
+    (N : ℝ≥0∞) ≤ ∑ us : Fin K → α → Bool,
+      PMF.uniformOfFintype (Fin K → α → Bool) us *
+        ((problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) : ℝ≥0∞) := by
+  set n := Fintype.card α
+  have h2pow : ((2 ^ (K * n) : ℕ) : ℝ≥0∞) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (pow_ne_zero _ (by decide))
+  have h2top : ((2 ^ (K * n) : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  have hopt := two_mul_sum_teiaSchedule_cost hs₀ K
+  have h2N : 2 * N ≤ K * n * (n + 3) := by
+    have h4 : 2 ≤ n * (n + 3) := by nlinarith
+    calc 2 * N ≤ 2 * K := Nat.mul_le_mul_left 2 hNK
+      _ ≤ (n * (n + 3)) * K := Nat.mul_le_mul_right K h4
+      _ = K * n * (n + 3) := by ring
+  have hge' : N * 2 ^ (K * n) ≤
+      ∑ us : Fin K → α → Bool,
+        (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) := by
+    have h2mul : 2 * (N * 2 ^ (K * n)) ≤
+        2 * ∑ us : Fin K → α → Bool,
+          (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) := by
+      rw [hopt, show 2 * (N * 2 ^ (K * n)) = 2 ^ (K * n) * (2 * N) by ring]
+      exact Nat.mul_le_mul_left _ h2N
+    omega
+  simp_rw [PMF.uniformOfFintype_apply, card_fin_bool_fun]
+  rw [← Finset.mul_sum, ← Nat.cast_sum]
+  have hcast : ((N * 2 ^ (K * n) : ℕ) : ℝ≥0∞) ≤
+      ((∑ us : Fin K → α → Bool,
+        (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) : ℕ) : ℝ≥0∞) :=
+    Nat.cast_le.mpr hge'
+  have hmul := mul_le_mul_of_nonneg_left (a := ((2 ^ (K * n) : ℕ) : ℝ≥0∞)⁻¹) hcast zero_le
+  rw [Nat.cast_mul, mul_comm (N : ℝ≥0∞), ← mul_assoc, ENNReal.inv_mul_cancel h2pow h2top,
+    one_mul] at hmul
+  exact hmul
+
+private theorem teia_uniform_det_ratio_le {s₀ : List α} (hs₀ : IsArrangement s₀)
+    {M K : ℕ} (hM : 0 < M) (hKM : 2 * M * Fintype.card α ≤ K) (A : DetStrategy (problem α)) :
+    let n := Fintype.card α
+    let p := (3 * n + 5) * M - 1
+    let q := 2 * (n + 3) * M
+    (p : ℝ≥0∞) * ∑ us : Fin K → α → Bool,
+        PMF.uniformOfFintype (Fin K → α → Bool) us *
+          ((problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) : ℝ≥0∞) ≤
+      (q : ℝ≥0∞) * ∑ us : Fin K → α → Bool,
+        PMF.uniformOfFintype (Fin K → α → Bool) us * (A.cost s₀ (teiaReqs s₀ us) : ℝ≥0∞) := by
+  intro n p q
+  simp_rw [PMF.uniformOfFintype_apply, card_fin_bool_fun]
+  rw [← Finset.mul_sum, ← Finset.mul_sum, mul_left_comm (p : ℝ≥0∞), mul_left_comm (q : ℝ≥0∞)]
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  rw [← Nat.cast_sum, ← Nat.cast_sum, ← Nat.cast_mul, ← Nat.cast_mul]
+  refine Nat.cast_le.mpr ?_
+  have hopt := two_mul_sum_teiaSchedule_cost hs₀ K
+  have hdet := teia_multiphase_lower_bound A (A.valid_init hs₀).1 hs₀ K
+  rw [(A.valid_init hs₀).2, inversions_self, mul_zero, zero_add] at hdet
+  have hsum_inv :
+      4 * ∑ us : Fin K → α → Bool,
+          inversions (A.project (A.runMem (A.init s₀) (teiaReqs s₀ us)))
+            ((problem α).finalState s₀ (teiaSchedule s₀ us)) ≤
+        2 * n * (n - 1) * 2 ^ (K * n) := by
+    have h1 : 2 * ∑ us : Fin K → α → Bool,
+        inversions (A.project (A.runMem (A.init s₀) (teiaReqs s₀ us)))
+          ((problem α).finalState s₀ (teiaSchedule s₀ us)) ≤
+        ∑ _ : Fin K → α → Bool, (n * (n - 1)) := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_le_sum fun us _ => two_mul_inversions_le _ _
+    rw [Finset.sum_const, Finset.card_univ, card_fin_bool_fun, smul_eq_mul] at h1
+    linarith
+  simp_rw [fun us => A.cost_eq_costFrom hs₀ (teiaReqs s₀ us)]
+  rw [Finset.sum_add_distrib, mul_add] at hdet
+  have hA_lb :
+      2 ^ (K * n) * (K * n * (3 * n + 5)) ≤
+        4 * ∑ us : Fin K → α → Bool, A.costFrom (A.init s₀) (teiaReqs s₀ us) +
+          2 * n * (n - 1) * 2 ^ (K * n) := by linarith
+  have hpq_gap : 2 * p * (n + 3) + 2 * (n + 3) = q * (3 * n + 5) := by
+    have h1le : 1 ≤ (3 * n + 5) * M := by nlinarith
+    dsimp only [p, q]
+    zify [h1le]
+    ring
+  have hK_big : 2 * q * n * (n - 1) ≤ K * n * (2 * (n + 3)) := by
+    calc 2 * q * n * (n - 1) = (2 * M * n) * (n - 1) * (2 * (n + 3)) := by dsimp only [q]; ring
+      _ ≤ K * n * (2 * (n + 3)) :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul hKM (Nat.sub_le n 1))
+  have hL1 : 4 * (p * ∑ us : Fin K → α → Bool,
+      (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us)) =
+      2 ^ (K * n) * (K * n * (2 * p * (n + 3))) := by
+    calc 4 * (p * ∑ us : Fin K → α → Bool,
+            (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us))
+        = 2 * p * (2 * ∑ us : Fin K → α → Bool,
+            (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us)) := by ring
+      _ = 2 * p * (2 ^ (K * n) * (K * n * (n + 3))) := by rw [hopt]
+      _ = 2 ^ (K * n) * (K * n * (2 * p * (n + 3))) := by ring
+  have hR1 :
+      2 ^ (K * n) * (K * n * (q * (3 * n + 5))) ≤
+        4 * (q * ∑ us : Fin K → α → Bool, A.costFrom (A.init s₀) (teiaReqs s₀ us)) +
+          2 ^ (K * n) * (2 * q * n * (n - 1)) := by
+    have hqmul := Nat.mul_le_mul_left q hA_lb
+    linarith
+  have hmid :
+      2 ^ (K * n) * (K * n * (2 * p * (n + 3))) + 2 ^ (K * n) * (2 * q * n * (n - 1)) ≤
+        2 ^ (K * n) * (K * n * (q * (3 * n + 5))) := by
+    rw [← mul_add, ← hpq_gap]
+    refine Nat.mul_le_mul_left _ ?_
+    rw [show K * n * (2 * p * (n + 3) + 2 * (n + 3)) =
+        K * n * (2 * p * (n + 3)) + K * n * (2 * (n + 3)) by ring]
+    exact Nat.add_le_add_left hK_big _
+  omega
+
 private theorem teia_yao_family (hα : 1 ≤ Fintype.card α) {s₀ : List α} (hs₀ : IsArrangement s₀)
     {c : ℝ≥0∞}
     (hc : c < ((3 * Fintype.card α + 5 : ℕ) : ℝ≥0∞) / ((2 * (Fintype.card α + 3) : ℕ) : ℝ≥0∞)) :
@@ -1754,159 +1411,14 @@ private theorem teia_yao_family (hα : 1 ≤ Fintype.card α) {s₀ : List α} (
         ∀ A : DetStrategy (problem α),
           (p : ℝ≥0∞) * ∑ i, ν i * ((problem α).scheduleCost s₀ (reqs i) (states i) : ℝ≥0∞) ≤
             (q : ℝ≥0∞) * ∑ i, ν i * (A.cost s₀ (reqs i) : ℝ≥0∞) := by
-  set n := Fintype.card α
-  have hq0 : ((2 * (n + 3) : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hqtop : ((2 * (n + 3) : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hc_mul : c * ((2 * (n + 3) : ℕ) : ℝ≥0∞) < ((3 * n + 5 : ℕ) : ℝ≥0∞) :=
-    (ENNReal.lt_div_iff_mul_lt (Or.inl hq0) (Or.inl hqtop)).mp hc
-  set δ : ℝ≥0∞ := ((3 * n + 5 : ℕ) : ℝ≥0∞) - c * ((2 * (n + 3) : ℕ) : ℝ≥0∞)
-  have hδ0 : δ ≠ 0 := (tsub_pos_of_lt hc_mul).ne'
-  have hδtop : δ ≠ ⊤ := ne_top_of_le_ne_top (ENNReal.natCast_ne_top _) tsub_le_self
-  obtain ⟨M0, hM0⟩ := ENNReal.exists_nat_gt (ENNReal.div_ne_top ENNReal.one_ne_top hδ0)
-  set M := M0 + 1
-  have hM_pos : 0 < M := Nat.succ_pos M0
-  have hM_gt : (1 : ℝ≥0∞) < (M : ℝ≥0∞) * δ := by
-    have h1 : (1 : ℝ≥0∞) < (M0 : ℝ≥0∞) * δ :=
-      (ENNReal.div_lt_iff (Or.inl hδ0) (Or.inl hδtop)).mp hM0
-    exact h1.trans_le (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_succ M0)) zero_le)
-  set p := (3 * n + 5) * M - 1
-  set q := 2 * (n + 3) * M
-  have hq_pos : 0 < q := by positivity
-  have hc_pq : c < (p : ℝ≥0∞) / (q : ℝ≥0∞) := by
-    rw [ENNReal.lt_div_iff_mul_lt (Or.inl (Nat.cast_ne_zero.mpr hq_pos.ne'))
-      (Or.inl (ENNReal.natCast_ne_top q))]
-    have hsplit : ((3 * n + 5 : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) =
-        c * ((2 * (n + 3) : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) + (M : ℝ≥0∞) * δ := by
-      rw [mul_comm (M : ℝ≥0∞) δ, ← add_mul, add_tsub_cancel_of_le hc_mul.le]
-    have h1le : 1 ≤ (3 * n + 5) * M := by nlinarith
-    have hp_add : (p : ℝ≥0∞) + 1 = ((3 * n + 5 : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) := by
-      have : p + 1 = (3 * n + 5) * M := Nat.sub_add_cancel h1le
-      exact_mod_cast this
-    have hq_cast : (q : ℝ≥0∞) = ((2 * (n + 3) : ℕ) : ℝ≥0∞) * (M : ℝ≥0∞) := by
-      exact_mod_cast (rfl : q = 2 * (n + 3) * M)
-    have hlt_add : c * (q : ℝ≥0∞) + 1 < (p : ℝ≥0∞) + 1 := by
-      rw [hp_add, hsplit, hq_cast, ← mul_assoc]
-      exact ENNReal.add_lt_add_left
-        (ENNReal.mul_ne_top (ne_top_of_lt (hc_mul.trans_le le_top)) (ENNReal.natCast_ne_top M))
-        hM_gt
-    exact lt_of_add_lt_add_right hlt_add
-  refine ⟨p, q, hq_pos, hc_pq, fun N => ?_⟩
-  set K := N + 2 * M * n
-  refine ⟨Fin K → α → Bool, inferInstance, PMF.uniformOfFintype (Fin K → α → Bool),
-    teiaReqs s₀, teiaSchedule s₀, fun us => validSchedule_teiaSchedule hs₀ us, ?_, ?_⟩
-  · have h2pow : ((2 ^ (K * n) : ℕ) : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr (pow_ne_zero _ (by decide))
-    have h2top : ((2 ^ (K * n) : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hopt := two_mul_sum_teiaSchedule_cost hs₀ K
-    have hge : 2 * N * 2 ^ (K * n) ≤
-        2 * ∑ us : Fin K → α → Bool,
-          (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) := by
-      rw [hopt]
-      have h2N : 2 * N ≤ K * n * (n + 3) := by
-        have hKN : N ≤ K := Nat.le_add_right N (2 * M * n)
-        have h4 : 2 ≤ n * (n + 3) := by
-          have hn1 : 1 ≤ n := hα
-          nlinarith
-        calc 2 * N ≤ 2 * K := Nat.mul_le_mul_left 2 hKN
-          _ ≤ (n * (n + 3)) * K := Nat.mul_le_mul_right K h4
-          _ = K * n * (n + 3) := by ring
-      calc 2 * N * 2 ^ (K * n) = 2 ^ (K * n) * (2 * N) := mul_comm _ _
-        _ ≤ 2 ^ (K * n) * (K * n * (n + 3)) := Nat.mul_le_mul_left _ h2N
-    have hge' : N * 2 ^ (K * n) ≤
-        ∑ us : Fin K → α → Bool,
-          (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) := by
-      have h2mul : 2 * (N * 2 ^ (K * n)) ≤
-          2 * ∑ us : Fin K → α → Bool,
-            (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) := by
-        simpa only [mul_assoc] using hge
-      omega
-    simp_rw [PMF.uniformOfFintype_apply, card_fin_bool_fun]
-    rw [← Finset.mul_sum, ← Nat.cast_sum]
-    have hcast : ((N * 2 ^ (K * n) : ℕ) : ℝ≥0∞) ≤
-        ((∑ us : Fin K → α → Bool,
-          (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us) : ℕ) : ℝ≥0∞) :=
-      Nat.cast_le.mpr hge'
-    have hmul := mul_le_mul_of_nonneg_left (a := ((2 ^ (K * n) : ℕ) : ℝ≥0∞)⁻¹) hcast zero_le
-    rw [Nat.cast_mul, mul_comm (N : ℝ≥0∞), ← mul_assoc, ENNReal.inv_mul_cancel h2pow h2top,
-      one_mul] at hmul
-    exact hmul
-  · intro A
-    simp_rw [PMF.uniformOfFintype_apply, card_fin_bool_fun]
-    rw [← Finset.mul_sum, ← Finset.mul_sum, mul_left_comm (p : ℝ≥0∞), mul_left_comm (q : ℝ≥0∞)]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [← Nat.cast_sum, ← Nat.cast_sum, ← Nat.cast_mul, ← Nat.cast_mul]
-    refine Nat.cast_le.mpr ?_
-    have hopt := two_mul_sum_teiaSchedule_cost hs₀ K
-    have hdet := teia_multiphase_lower_bound A (A.valid_init hs₀).1 hs₀ K
-    rw [(A.valid_init hs₀).2, inversions_self, mul_zero, zero_add] at hdet
-    have hinv_ub : ∀ us : Fin K → α → Bool,
-        2 * inversions (A.project (A.runMem (A.init s₀) (teiaReqs s₀ us)))
-            ((problem α).finalState s₀ (teiaSchedule s₀ us)) ≤ n * (n - 1) := fun _ =>
-      two_mul_inversions_le _ _
-    have hsum_inv :
-        4 * ∑ us : Fin K → α → Bool,
-            inversions (A.project (A.runMem (A.init s₀) (teiaReqs s₀ us)))
-              ((problem α).finalState s₀ (teiaSchedule s₀ us)) ≤
-          2 * n * (n - 1) * 2 ^ (K * n) := by
-      have h1 : 2 * ∑ us : Fin K → α → Bool,
-          inversions (A.project (A.runMem (A.init s₀) (teiaReqs s₀ us)))
-            ((problem α).finalState s₀ (teiaSchedule s₀ us)) ≤
-          ∑ _ : Fin K → α → Bool, (n * (n - 1)) := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_le_sum fun us _ => hinv_ub us
-      rw [Finset.sum_const, Finset.card_univ, card_fin_bool_fun, smul_eq_mul] at h1
-      linarith
-    have hcost_eq : ∀ us : Fin K → α → Bool,
-        A.cost s₀ (teiaReqs s₀ us) = A.costFrom (A.init s₀) (teiaReqs s₀ us) := fun us =>
-      A.cost_eq_costFrom hs₀ (teiaReqs s₀ us)
-    simp_rw [hcost_eq]
-    rw [Finset.sum_add_distrib, mul_add] at hdet
-    have hA_lb :
-        2 ^ (K * n) * (K * n * (3 * n + 5)) ≤
-          4 * ∑ us : Fin K → α → Bool, A.costFrom (A.init s₀) (teiaReqs s₀ us) +
-            2 * n * (n - 1) * 2 ^ (K * n) := by linarith
-    have hpq_gap : 2 * p * (n + 3) + 2 * (n + 3) = q * (3 * n + 5) := by
-      have h1le : 1 ≤ (3 * n + 5) * M := by nlinarith
-      dsimp only [p, q]
-      zify [h1le]
-      ring
-    have hK_big : 2 * q * n * (n - 1) ≤ K * n * (2 * (n + 3)) := by
-      have hn1 : n - 1 ≤ n := Nat.sub_le n 1
-      have hKM : 2 * M * n ≤ K := Nat.le_add_left _ _
-      calc 2 * q * n * (n - 1) = (2 * M * n) * (n - 1) * (2 * (n + 3)) := by dsimp only [q]; ring
-        _ ≤ K * n * (2 * (n + 3)) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul hKM hn1)
-    have hfinal :
-        4 * (p * ∑ us : Fin K → α → Bool,
-            (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us)) ≤
-          4 * (q * ∑ us : Fin K → α → Bool, A.costFrom (A.init s₀) (teiaReqs s₀ us)) := by
-      have hL1 : 4 * (p * ∑ us : Fin K → α → Bool,
-          (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us)) =
-          2 ^ (K * n) * (K * n * (2 * p * (n + 3))) := by
-        calc 4 * (p * ∑ us : Fin K → α → Bool,
-                (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us))
-            = 2 * p * (2 * ∑ us : Fin K → α → Bool,
-                (problem α).scheduleCost s₀ (teiaReqs s₀ us) (teiaSchedule s₀ us)) := by ring
-          _ = 2 * p * (2 ^ (K * n) * (K * n * (n + 3))) := by rw [hopt]
-          _ = 2 ^ (K * n) * (K * n * (2 * p * (n + 3))) := by ring
-      have hR1 :
-          2 ^ (K * n) * (K * n * (q * (3 * n + 5))) ≤
-            4 * (q * ∑ us : Fin K → α → Bool, A.costFrom (A.init s₀) (teiaReqs s₀ us)) +
-              2 ^ (K * n) * (2 * q * n * (n - 1)) := by
-        have hqmul := Nat.mul_le_mul_left q hA_lb
-        linarith
-      have hmid :
-          2 ^ (K * n) * (K * n * (2 * p * (n + 3))) + 2 ^ (K * n) * (2 * q * n * (n - 1)) ≤
-            2 ^ (K * n) * (K * n * (q * (3 * n + 5))) := by
-        rw [← mul_add, ← hpq_gap]
-        refine Nat.mul_le_mul_left _ ?_
-        have : K * n * (2 * p * (n + 3) + 2 * (n + 3)) =
-            K * n * (2 * p * (n + 3)) + K * n * (2 * (n + 3)) := by ring
-        rw [this]
-        exact Nat.add_le_add_left hK_big _
-      rw [hL1]
-      omega
-    omega
+  obtain ⟨M, hM, hc_pq⟩ := exists_teia_rat_gap hc
+  refine ⟨(3 * Fintype.card α + 5) * M - 1, 2 * (Fintype.card α + 3) * M, by positivity, hc_pq,
+    fun N => ?_⟩
+  set K := N + 2 * M * Fintype.card α
+  exact ⟨Fin K → α → Bool, inferInstance, PMF.uniformOfFintype (Fin K → α → Bool),
+    teiaReqs s₀, teiaSchedule s₀, fun us => validSchedule_teiaSchedule hs₀ us,
+    teia_uniform_scheduleCost_ge hα hs₀ (Nat.le_add_right N _),
+    teia_uniform_det_ratio_le hs₀ hM (Nat.le_add_left _ N)⟩
 
 /-- **Teia finite-`n` randomized lower bound (mixed strategies)**. -/
 theorem not_isCompetitive_rand_of_lt_teia (hα : 1 ≤ Fintype.card α)
@@ -2003,7 +1515,7 @@ private theorem perm_transpose (r : α) (l : List α) : (transpose r l).Perm l :
       · exact List.Perm.cons a ih
 
 omit [Fintype α] in
-private theorem isArrangement_transpose {l : List α} (hl : IsArrangement l) (r : α) :
+theorem isArrangement_transpose {l : List α} (hl : IsArrangement l) (r : α) :
     IsArrangement (transpose r l) :=
   ⟨(perm_transpose r l).nodup_iff.mpr hl.1, fun x => (perm_transpose r l).mem_iff.mpr (hl.2 x)⟩
 
@@ -2016,22 +1528,8 @@ private theorem isArrangement_transpose {l : List α} (hl : IsArrangement l) (r 
   init := id
   step l r := transpose r l
   valid_init hs₀ := ⟨hs₀, rfl⟩
-  valid_step {l} r hm := by
-    have hperm : (transpose r l).Perm l := by
-      clear hm
-      induction l with
-      | nil => exact List.Perm.refl []
-      | cons a t ih =>
-        cases t with
-        | nil => exact List.Perm.refl [a]
-        | cons b xs =>
-          simp only [transpose]
-          split_ifs
-          · exact List.Perm.swap a b xs
-          · exact List.Perm.cons a ih
-    have hnext : IsArrangement (transpose r l) :=
-      ⟨hperm.nodup_iff.mpr hm.1, fun x => hperm.mem_iff.mpr (hm.2 x)⟩
-    exact ⟨hnext, hm, hnext⟩
+  valid_step {_l} r hm :=
+    ⟨isArrangement_transpose hm r, hm, isArrangement_transpose hm r⟩
 
 omit [Fintype α] in
 private theorem transpose_append_two (pre : List α) (x y : α) (hy : y ∉ pre) (hxy : x ≠ y) :
