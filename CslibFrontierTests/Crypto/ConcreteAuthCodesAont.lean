@@ -71,10 +71,7 @@ private theorem affineAuthCodeMod5_substitution_tight_refutation
         (fun _ (_ : Unit) _ => True) (fun _ _ => (6 : ℝ≥0)⁻¹) := by
   refine not_succWithin_substitutionGame_cartesian
     (fun _ => affineAuthCode (ZMod 5)) msgDist (fun _ (_ : Unit) _ => True)
-    (fun _ _ => (6 : ℝ≥0)⁻¹) (n := 0) (r₀ := ()) (by
-      rw [ZMod.card]
-      norm_num)
-    (fun _ => trivial) ?_
+    (fun _ _ => (6 : ℝ≥0)⁻¹) (n := 0) (r₀ := ()) (fun _ => trivial) ?_
   rw [ZMod.card]
   norm_num
 
@@ -131,6 +128,11 @@ private theorem linearAuthCodeMod5_substitution_break :
   rw [h1, ← NNReal.coe_le_coe] at hle
   norm_num at hle
 
+private theorem injective_evalPts3Mod7 : Function.Injective evalPts3Mod7 := by
+  intro i j h
+  revert i j h
+  decide
+
 /-- Instantiated `0`-error threshold secrecy for `(k = 2, r = 1)` `revVandermonde evalPts3Mod7`
 when observing `obsSingle3 = {0}`. -/
 private theorem revVandermondeMod7_obs1_indistinguishableWithin :
@@ -141,12 +143,9 @@ private theorem revVandermondeMod7_obs1_indistinguishableWithin :
         (fun _ => revVandermonde evalPts3Mod7) (fun _ => obsSingle3) true)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
   refine indistinguishableWithin_aontObsGame_revVandermonde (k := fun _ => 2) (r := fun _ => 1)
-    (fun _ => evalPts3Mod7) ?_
+    (fun _ => evalPts3Mod7) (fun _ => injective_evalPts3Mod7)
     (fun _ => obsSingle3) (fun _ => by simp only [obsSingle3, Finset.card_singleton, le_rfl])
     (fun _ (_ : Unit) _ => True)
-  intro _ i j h
-  revert i j h
-  decide
 
 /-- Full-output attack: observing all `3` output coordinates of `revVandermonde evalPts3Mod7`
 refutes `Game.IndistinguishableWithin` at any bound `< 1` (e.g., `(2 : ℝ≥0)⁻¹`). -/
@@ -156,15 +155,12 @@ private theorem revVandermondeMod7_full_obs_refutation :
           (fun _ => revVandermonde evalPts3Mod7) (fun _ => Finset.univ) false)
         (aontObsGame (k := fun _ => 2) (r := fun _ => 1)
           (fun _ => revVandermonde evalPts3Mod7) (fun _ => Finset.univ) true)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) := by
-  have hinj : Function.Injective evalPts3Mod7 := by
-    intro i j h
-    revert i j h
-    decide
-  refine not_indistinguishableWithin_aontObsGame_of_fullInv
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (2 : ℝ≥0)⁻¹) :=
+  not_indistinguishableWithin_aontObsGame_of_fullInv
     (k := fun _ => 2) (r := fun _ => 1)
     (fun _ => revVandermonde evalPts3Mod7) (fun _ => Finset.univ) (fun _ (_ : Unit) _ => True)
-    (fun _ _ => (2 : ℝ≥0)⁻¹) (n := 0) (r₀ := ()) (isUnit_det_revVandermonde hinj)
+    (fun _ _ => (2 : ℝ≥0)⁻¹) (n := 0) (r₀ := ())
+    (isUnit_det_revVandermonde injective_evalPts3Mod7)
     (by decide) (fun i => Finset.mem_univ i) trivial (by norm_num)
 
 /-- Instantiated `0`-error coordinate-`1`-AONT indistinguishability for `offDiagOnes (ZMod 7) 3`. -/

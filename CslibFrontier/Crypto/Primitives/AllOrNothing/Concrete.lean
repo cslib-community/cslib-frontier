@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.AllOrNothing
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete Game-Based Security for Linear All-or-Nothing Transforms
@@ -32,8 +33,8 @@ from `CslibFrontier/Crypto/Primitives/AllOrNothing.lean`, expressed directly in 
 
 * `indistinguishableWithin_aontObsGame_of_observedDist_eq`,
   `indistinguishableWithin_aontObsGame_revVandermonde`:
-  concrete `0`-error `Game.IndistinguishableWithin` secrecy for bounded-subset observations,
-  including `≤ r n`-block observations of `revVandermonde`.
+  concrete `0`-error `Game.IndistinguishableWithin` secrecy whenever `observedDist` is
+  message-independent, including `≤ r n`-block observations of `revVandermonde`.
 * `not_indistinguishableWithin_aontObsGame_of_fullInv`:
   full-output `invert` attack yielding advantage `1` whenever `IsUnit (M n).det`, `0 < k n`, and
   `Nontrivial (F n)`.
@@ -59,7 +60,7 @@ section PartialObservation
 
 /-- Distinguishing adversary against a linear `(k, r)`-AONT observing output blocks `O n`:
 samples a challenge pair `(m₀, m₁)` and returns a Boolean guess from `(m₀, m₁)` and `O n → F n`. -/
-structure ObsAdversary (F : ℕ → Type) (k r : ℕ → ℕ)
+structure ObsAdversary (F : ℕ → Type*) (k r : ℕ → ℕ)
     (O : ∀ n, Finset (Fin (k n + r n))) where
   /-- Distribution over challenge message pairs `(m₀, m₁)`. -/
   choosePair : ∀ n, PMF ((Fin (k n) → F n) × (Fin (k n) → F n))
@@ -70,15 +71,16 @@ structure ObsAdversary (F : ℕ → Type) (k r : ℕ → ℕ)
 `(k, r)`-AONT matrix family `M`: sample `(m₀, m₁) ← adv.choosePair n`, sample uniform auxiliary
 randomness `rVec`, expose the blocks `O n` of `transform (M n) (cond b m₁ m₀) rVec`, and output
 `adv.distinguish n (m₀, m₁) obs`. -/
-@[expose] noncomputable def aontObsGame {F : ℕ → Type} [∀ n, Semiring (F n)] [∀ n, Fintype (F n)]
-    {k r : ℕ → ℕ} (M : ∀ n, Matrix (Fin (k n + r n)) (Fin (k n + r n)) (F n))
+@[expose] noncomputable def aontObsGame {F : ℕ → Type*} [∀ n, Semiring (F n)]
+    [∀ n, Fintype (F n)] {k r : ℕ → ℕ}
+    (M : ∀ n, Matrix (Fin (k n + r n)) (Fin (k n + r n)) (F n))
     (O : ∀ n, Finset (Fin (k n + r n))) (b : Bool) (adv : ObsAdversary F k r O) (n : ℕ) :
     Game :=
   (adv.choosePair n).bind fun pair =>
     (PMF.uniformOfFintype (Fin (r n) → F n)).bind fun rVec =>
       adv.distinguish n pair (fun i : O n => transform (M n) (cond b pair.2 pair.1) rVec i.val)
 
-private theorem aontObsGame_eq_bind_observedDist {F : ℕ → Type} [∀ n, Semiring (F n)]
+private theorem aontObsGame_eq_bind_observedDist {F : ℕ → Type*} [∀ n, Semiring (F n)]
     [∀ n, Fintype (F n)] {k r : ℕ → ℕ}
     (M : ∀ n, Matrix (Fin (k n + r n)) (Fin (k n + r n)) (F n))
     (O : ∀ n, Finset (Fin (k n + r n))) (b : Bool) (adv : ObsAdversary F k r O) (n : ℕ) :
@@ -91,13 +93,13 @@ private theorem aontObsGame_eq_bind_observedDist {F : ℕ → Type} [∀ n, Semi
   simp only [PMF.bind_map]
   rfl
 
-/-- Concrete `0`-error `Game.IndistinguishableWithin` secrecy whenever every challenge message
-induces the uniform observed distribution `PMF.uniformOfFintype (O n → F n)`. -/
+/-- Concrete `0`-error `Game.IndistinguishableWithin` secrecy whenever `observedDist` is
+message-independent (`∀ n m₀ m₁, observedDist (M n) (O n) m₀ = observedDist (M n) (O n) m₁`). -/
 theorem indistinguishableWithin_aontObsGame_of_observedDist_eq {Resource : Type*}
-    {F : ℕ → Type} [∀ n, Semiring (F n)] [∀ n, Fintype (F n)] {k r : ℕ → ℕ}
+    {F : ℕ → Type*} [∀ n, Semiring (F n)] [∀ n, Fintype (F n)] {k r : ℕ → ℕ}
     {M : ∀ n, Matrix (Fin (k n + r n)) (Fin (k n + r n)) (F n)}
     {O : ∀ n, Finset (Fin (k n + r n))}
-    (hobs : ∀ n m, observedDist (M n) (O n) m = PMF.uniformOfFintype (O n → F n))
+    (hobs : ∀ n m₀ m₁, observedDist (M n) (O n) m₀ = observedDist (M n) (O n) m₁)
     (Within : ℕ → Resource → ObsAdversary F k r O → Prop) :
     Game.IndistinguishableWithin (aontObsGame M O false) (aontObsGame M O true) Within
       (fun _ _ => 0) := by
@@ -106,13 +108,13 @@ theorem indistinguishableWithin_aontObsGame_of_observedDist_eq {Resource : Type*
     rw [aontObsGame_eq_bind_observedDist, aontObsGame_eq_bind_observedDist]
     congr 1
     funext pair
-    simp only [Bool.cond_false, Bool.cond_true, hobs n pair.1, hobs n pair.2]
+    simp only [Bool.cond_false, Bool.cond_true, hobs n pair.1 pair.2]
   rw [heq, Game.advantage_self]
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` threshold secrecy for the column-reversed
 Vandermonde `(k, r)`-AONT whenever evaluation points are injective and `(O n).card ≤ r n`. -/
 theorem indistinguishableWithin_aontObsGame_revVandermonde {Resource : Type*}
-    {F : ℕ → Type} [∀ n, Field (F n)] [∀ n, Fintype (F n)] {k r : ℕ → ℕ}
+    {F : ℕ → Type*} [∀ n, Field (F n)] [∀ n, Fintype (F n)] {k r : ℕ → ℕ}
     (α : ∀ n, Fin (k n + r n) → F n) (hα : ∀ n, Function.Injective (α n))
     (O : ∀ n, Finset (Fin (k n + r n))) (hcard : ∀ n, (O n).card ≤ r n)
     (Within : ℕ → Resource → ObsAdversary F k r O → Prop) :
@@ -120,13 +122,16 @@ theorem indistinguishableWithin_aontObsGame_revVandermonde {Resource : Type*}
       (aontObsGame (fun n => revVandermonde (α n)) O false)
       (aontObsGame (fun n => revVandermonde (α n)) O true) Within (fun _ _ => 0) :=
   indistinguishableWithin_aontObsGame_of_observedDist_eq
-    (fun n m => revVandermonde_observedDist_eq_uniform (hα n) (hcard n) m) Within
+    (fun n m₀ m₁ => (revVandermonde_observedDist_eq_uniform (hα n) (hcard n) m₀).trans
+      (revVandermonde_observedDist_eq_uniform (hα n) (hcard n) m₁).symm)
+    Within
 
 /-- Full-observation distinguishing adversary targeting parameter `n` via `invert (M n)`. -/
-@[expose] noncomputable def fullInvObsAdversary {F : ℕ → Type} [∀ n, CommRing (F n)]
-    [∀ n, DecidableEq (F n)] {k r : ℕ → ℕ}
+@[expose] noncomputable def fullInvObsAdversary {F : ℕ → Type*} [∀ n, CommRing (F n)]
+    {k r : ℕ → ℕ}
     (M : ∀ n, Matrix (Fin (k n + r n)) (Fin (k n + r n)) (F n))
-    (O : ∀ n, Finset (Fin (k n + r n))) {n : ℕ} (hO : ∀ i, i ∈ O n) (hk : 0 < k n) :
+    (O : ∀ n, Finset (Fin (k n + r n))) {n : ℕ} [DecidableEq (F n)]
+    (hO : ∀ i, i ∈ O n) (hk : 0 < k n) :
     ObsAdversary F k r O where
   choosePair m :=
     if hm : m = n then hm ▸ PMF.pure ((0 : Fin (k n) → F n), fun _ => (1 : F n))
@@ -140,11 +145,11 @@ theorem indistinguishableWithin_aontObsGame_revVandermonde {Resource : Type*}
 and every output coordinate lies in `O n`, `fullInvObsAdversary` achieves advantage `1`, refuting
 `Game.IndistinguishableWithin` for any error `< 1`. -/
 theorem not_indistinguishableWithin_aontObsGame_of_fullInv {Resource : Type*}
-    {F : ℕ → Type} [∀ n, CommRing (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
+    {F : ℕ → Type*} [∀ n, CommRing (F n)] [∀ n, Fintype (F n)]
     {k r : ℕ → ℕ} (M : ∀ n, Matrix (Fin (k n + r n)) (Fin (k n + r n)) (F n))
     (O : ∀ n, Finset (Fin (k n + r n)))
     (Within : ℕ → Resource → ObsAdversary F k r O → Prop) (ε : ℕ → Resource → ℝ≥0)
-    {n : ℕ} {r₀ : Resource} [Nontrivial (F n)] (hdet : IsUnit (M n).det)
+    {n : ℕ} {r₀ : Resource} [DecidableEq (F n)] [Nontrivial (F n)] (hdet : IsUnit (M n).det)
     (hk : 0 < k n) (hO : ∀ i, i ∈ O n)
     (hWithin : Within n r₀ (fullInvObsAdversary M O hO hk)) (hε : ε n r₀ < 1) :
     ¬ Game.IndistinguishableWithin (aontObsGame M O false) (aontObsGame M O true) Within ε := by
@@ -160,7 +165,7 @@ theorem not_indistinguishableWithin_aontObsGame_of_fullInv {Resource : Type*}
     refine (congrArg (PMF.bind _) (funext fun rVec => ?_)).trans (PMF.bind_const _ _)
     simp only [invert_transform hdet, decide_true]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ adv hWithin ?_
-  rw [hfalse, htrue, Game.advantage_comm, Game.advantage_pure_false, Game.succProbability]
+  rw [hfalse, htrue, Game.advantage_pure_false_left, Game.succProbability]
   simpa only [PMF.pure_apply, ite_true, ENNReal.toNNReal_one] using hε
 
 end PartialObservation
@@ -169,7 +174,7 @@ section LinearOneAONT
 
 /-- Concrete real-world coordinate-`1`-AONT distinguishing experiment for matrix family `M`,
 target input coordinate `i n`, and omitted output coordinate `j₀ n`. -/
-@[expose] noncomputable def oneAontRealGame {F : ℕ → Type} [∀ n, Semiring (F n)]
+@[expose] noncomputable def oneAontRealGame {F : ℕ → Type*} [∀ n, Semiring (F n)]
     [∀ n, Fintype (F n)] {s : ℕ → ℕ} (M : ∀ n, Matrix (Fin (s n)) (Fin (s n)) (F n))
     (i j₀ : ∀ n, Fin (s n))
     (dist : ∀ n, ({j : Fin (s n) // j ≠ j₀ n} → F n) × F n → PMF Bool) (n : ℕ) : Game :=
@@ -178,7 +183,7 @@ target input coordinate `i n`, and omitted output coordinate `j₀ n`. -/
 
 /-- Ideal-world coordinate-`1`-AONT experiment sampling an independent uniform punctured output
 vector `v` and an independent uniform field coordinate `u : F n`. -/
-@[expose] noncomputable def oneAontIdealGame (F : ℕ → Type) [∀ n, Fintype (F n)]
+@[expose] noncomputable def oneAontIdealGame (F : ℕ → Type*) [∀ n, Fintype (F n)]
     [∀ n, Nonempty (F n)] (s : ℕ → ℕ) (j₀ : ∀ n, Fin (s n))
     (dist : ∀ n, ({j : Fin (s n) // j ≠ j₀ n} → F n) × F n → PMF Bool) (n : ℕ) : Game :=
   (PMF.uniformOfFintype (({j : Fin (s n) // j ≠ j₀ n} → F n) × F n)).bind (dist n)
@@ -186,7 +191,7 @@ vector `v` and an independent uniform field coordinate `u : F n`. -/
 /-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy whenever `IsUnit (M n).det`
 and `(M n)⁻¹ (i n) (j₀ n) ≠ 0`. -/
 theorem indistinguishableWithin_oneAontCoordGame_of_inv_ne_zero {Resource : Type*}
-    {F : ℕ → Type} [∀ n, Field (F n)] [∀ n, Fintype (F n)] {s : ℕ → ℕ}
+    {F : ℕ → Type*} [∀ n, Field (F n)] [∀ n, Fintype (F n)] {s : ℕ → ℕ}
     (M : ∀ n, Matrix (Fin (s n)) (Fin (s n)) (F n)) (i j₀ : ∀ n, Fin (s n))
     (hdet : ∀ n, IsUnit (M n).det) (hinv : ∀ n, (M n)⁻¹ (i n) (j₀ n) ≠ 0)
     (Within : ℕ → Resource →
@@ -206,7 +211,7 @@ theorem indistinguishableWithin_oneAontCoordGame_of_inv_ne_zero {Resource : Type
 /-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for every
 `IsLinearOneAONT` matrix family. -/
 theorem indistinguishableWithin_oneAontCoordGame_of_isLinearOneAONT {Resource : Type*}
-    {F : ℕ → Type} [∀ n, Field (F n)] [∀ n, Fintype (F n)] {s : ℕ → ℕ}
+    {F : ℕ → Type*} [∀ n, Field (F n)] [∀ n, Fintype (F n)] {s : ℕ → ℕ}
     (M : ∀ n, Matrix (Fin (s n)) (Fin (s n)) (F n))
     (hont : ∀ n, IsLinearOneAONT (M n)) (i j₀ : ∀ n, Fin (s n))
     (Within : ℕ → Resource →
@@ -220,7 +225,7 @@ theorem indistinguishableWithin_oneAontCoordGame_of_isLinearOneAONT {Resource : 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for `offDiagOnes` whenever
 `(s n : F n) - 1 ≠ 0` and `(s n : F n) - 2 ≠ 0` (`0 < s n` comes from `i : ∀ n, Fin (s n)`). -/
 theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
-    (F : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)] (s : ℕ → ℕ)
+    (F : ℕ → Type*) [∀ n, Field (F n)] [∀ n, Fintype (F n)] (s : ℕ → ℕ)
     (hs1 : ∀ n, (s n : F n) - 1 ≠ 0) (hs2 : ∀ n, (s n : F n) - 2 ≠ 0)
     (i j₀ : ∀ n, Fin (s n))
     (Within : ℕ → Resource →
@@ -234,33 +239,27 @@ theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
 
 /-- Deterministic `recoverCoord`-based distinguisher comparing `recoverCoord M⁻¹ i j₀ v` against
 the challenge field element `u`. -/
-@[expose] noncomputable def recoverCoordDist {F : Type} [Field F] [DecidableEq F] {s : ℕ}
+@[expose] noncomputable def recoverCoordDist {F : Type*} [CommRing F] [DecidableEq F] {s : ℕ}
     (M : Matrix (Fin s) (Fin s) F) (i j₀ : Fin s)
     (vu : ({j : Fin s // j ≠ j₀} → F) × F) : PMF Bool :=
   PMF.pure (decide (recoverCoord M⁻¹ i j₀ vu.1 = vu.2))
 
-private theorem oneAontIdealGame_recoverCoordDist {F : ℕ → Type} [∀ n, Field (F n)]
+private theorem oneAontIdealGame_recoverCoordDist {F : ℕ → Type*} [∀ n, CommRing (F n)]
     [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)] {s : ℕ → ℕ}
     (M : ∀ n, Matrix (Fin (s n)) (Fin (s n)) (F n)) (i j₀ : ∀ n, Fin (s n)) (n : ℕ) :
     (oneAontIdealGame F s j₀ (fun m => recoverCoordDist (M m) (i m) (j₀ m)) n) true =
       (Fintype.card (F n) : ℝ≥0∞)⁻¹ := by
   rw [oneAontIdealGame, ← PMF.uniformOfFintype_prod, PMF.bind_bind]
   refine Cslib.Probability.PMF.bind_apply_of_forall _ fun v => ?_
-  rw [PMF.bind_map, PMF.bind_apply, tsum_fintype,
-    Finset.sum_eq_single (recoverCoord (M n)⁻¹ (i n) (j₀ n) v)]
-  · simp only [Function.comp_apply, recoverCoordDist, PMF.pure_apply, PMF.uniformOfFintype_apply,
-      decide_true, ite_true, mul_one]
-  · intro u _ hne
-    simp only [Function.comp_apply, recoverCoordDist, PMF.pure_apply, decide_eq_false hne.symm,
-      reduceCtorEq, ↓reduceIte, mul_zero]
-  · intro hm
-    exact absurd (Finset.mem_univ _) hm
+  simpa only [PMF.bind_map, Function.comp_def, recoverCoordDist] using
+    Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true
+      (recoverCoord (M n)⁻¹ (i n) (j₀ n) v)
 
 /-- Coordinate-recovery attack when `(M n)⁻¹ (i n) (j₀ n) = 0`: `recoverCoordDist` distinguishes
 `oneAontRealGame` from `oneAontIdealGame` with advantage `1 - |F n|⁻¹`, refuting
 `Game.IndistinguishableWithin` for any error `< 1 - |F n|⁻¹`. -/
 theorem not_indistinguishableWithin_oneAontCoordGame_of_inv_zero {Resource : Type*}
-    {F : ℕ → Type} [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
+    {F : ℕ → Type*} [∀ n, CommRing (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     {s : ℕ → ℕ} (M : ∀ n, Matrix (Fin (s n)) (Fin (s n)) (F n)) (i j₀ : ∀ n, Fin (s n))
     (Within : ℕ → Resource →
       (∀ n, ({j : Fin (s n) // j ≠ j₀ n} → F n) × F n → PMF Bool) → Prop)
@@ -290,7 +289,7 @@ theorem not_indistinguishableWithin_oneAontCoordGame_of_inv_zero {Resource : Typ
 `(s n : F n) = 2` (which automatically yields `(s n : F n) - 1 ≠ 0`), giving advantage `1 - |F n|⁻¹`
 on `i n = j₀ n`. -/
 theorem not_indistinguishableWithin_oneAontCoordGame_offDiagOnes_of_eq_two {Resource : Type*}
-    (F : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
+    (F : ℕ → Type*) [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
     (s : ℕ → ℕ) (i : ∀ n, Fin (s n))
     (Within : ℕ → Resource →
       (∀ n, ({j : Fin (s n) // j ≠ i n} → F n) × F n → PMF Bool) → Prop)
