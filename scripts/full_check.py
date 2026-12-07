@@ -138,6 +138,12 @@ PREFLIGHT = {
 }
 
 CI_ONLY = {
+    "Dependency pins follow upstream cslib":
+        "pull requests that change a pin only; asks GitHub about upstream cslib. Run "
+        "`scripts/check_pin.py` to see it",
+    "bump/next accepts only Lean repairs":
+        "pull requests into `bump/next` only. Run `scripts/check_pin.py --bump-next-pr REF` to "
+        "see it",
     "Encoding readability report":
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":

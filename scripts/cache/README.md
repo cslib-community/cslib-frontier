@@ -259,6 +259,15 @@ the save and the deletion the cache holds two snapshots, and GitHub may evict an
 time: a job that then misses the snapshot uses its build handoff or the remote cache, and the
 next push to `main` saves a missing packages entry again.
 
+`bump/next` (policy/build-and-files.md, "The bump/next branch") saves neither entry. Its pins
+differ from `main`'s, so it would need its own packages entry and snapshot, about 7.6 GB next to
+`main`'s 7.6 GB and the other entries (measured December 6, 2026: 5.3 GiB and 2.3 GiB for the two
+`.lake` entries of `main`, 10.3 GB in all against the 10 GB limit), and GitHub would evict entries
+that `main`'s jobs are reading. Builds there start from the Mathlib cache and whatever the remote
+cache still matches, and a pull request into the branch (and no other) is not held by the
+cold-cache gate, which waits for a snapshot that only `main` saves. The daily run on the branch uses the standard
+runner.
+
 Every job restores the packages, then the build snapshot, then its handoff, which replaces that
 build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
 requests and merge groups) makes those jobs try the handoff first and restore the snapshot only
