@@ -1174,7 +1174,7 @@ private theorem rpProb_Ej_eq_sum_crit {p : ℝ} (hp1 : p < 1) {φ₁ φ₂ : DMF
       have hx_up : update ρ x.2 (some true) = x.1 := by
         funext r; by_cases hr : r = x.2 <;> simp [ρ, hr, hmem.2.1]
       exact Sigma.ext (by rw [hk_eq]; exact hx_up) (heq_of_eq hk_eq))
-    (fun ρ hρ => rpWeight_eq_qParam_mul_update hp1.ne
+    (fun ρ hρ => rpWeight_eq_mul_update_some hp1.ne
       (eq_none_of_simplifyRestrict_eq_lit (hBij ρ hρ).choose_spec.1) true)
 
 private theorem sum_crit_sq_ge {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) (hp0_pos : 0 < qParam p)
@@ -1491,16 +1491,16 @@ private theorem makeSigma_props {p : ℝ} (hp1 : p < 1) (hq_pos : 0 < qParam p)
   have hw : rpWeight p σ = qParam p * rpWeight p π := by
     let π' := update (update π k₁ none) k₂ none
     have h1 : rpWeight p (update π k₁ none) = qParam p * rpWeight p π := by
-      have h := rpWeight_eq_qParam_mul_update hp1.ne
+      have h := rpWeight_eq_mul_update_some hp1.ne
         (show (update π k₁ none) k₁ = none by simp) true
       rwa [show update (update π k₁ none) k₁ (some true) = π from
         funext fun m => by by_cases hm : m = k₁ <;> simp [hm, hπk₁]] at h
     have h2 : rpWeight p π' = qParam p * rpWeight p (update π k₁ none) := by
-      have h := rpWeight_eq_qParam_mul_update hp1.ne (show π' k₂ = none by simp [π']) true
+      have h := rpWeight_eq_mul_update_some hp1.ne (show π' k₂ = none by simp [π']) true
       rwa [show update π' k₂ (some true) = update π k₁ none from
         funext fun m => by by_cases hm : m = k₂ <;> simp [π', hm, hk_ne.symm, hπk₂]] at h
     have h3 : rpWeight p π' = qParam p * rpWeight p σ :=
-      rpWeight_eq_qParam_mul_update hp1.ne (by simp [π', hjk₁, hjk₂, hj_free]) j.neg
+      rpWeight_eq_mul_update_some hp1.ne (by simp [π', hjk₁, hjk₂, hj_free]) j.neg
     exact mul_left_cancel₀ hq_pos.ne' (by rw [← h3, h2, h1])
   exact ⟨mem_filter.mpr ⟨hσ_case, by rw [hcrit_eq, Finset.card_pair hk_ne]⟩,
     hcrit_eq, hp1_res.2.2, hw⟩
