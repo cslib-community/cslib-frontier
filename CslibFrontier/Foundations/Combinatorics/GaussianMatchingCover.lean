@@ -401,8 +401,7 @@ private theorem matchingCover_G_step_ge {V ι : Type*} [Fintype V] [Fintype ι]
   have hvar_bd : ∀ v : V, ∫ z, (f v r z - g v r) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) ≤
       (r : ℝ) * Δ := fun v => by
     simpa only [Real.sq_sqrt (mul_nonneg (Nat.cast_nonneg r) hΔ.le)] using
-      integral_sub_mean_sq_sup'_inner_le (hB_ne v r) (fun w => y v - y w)
-        (Real.sqrt_nonneg _) (hf_bd v r)
+      integral_sub_mean_sq_sup'_inner_le (hB_ne v r) (fun w => y v - y w) (hf_bd v r)
   have hcs : ∀ {T : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι},
       MeasurePreserving T (stdGaussian (EuclideanSpace ℝ ι)) (stdGaussian (EuclideanSpace ℝ ι)) →
       ∑ v : V, ∫ z, ind v z * |f v r (T z) - g v r| ∂stdGaussian (EuclideanSpace ℝ ι) ≤
@@ -573,7 +572,7 @@ theorem gaussian_matching_cover_sq_dist_ge {V ι : Type*} [Fintype V] [Fintype �
       have hgv : ∀ v : V, ∫ z, (B v T).sup' (hB_ne v T) (fun w => ⟪y v - y w, z⟫)
           ∂stdGaussian (EuclideanSpace ℝ ι) ≤ Real.sqrt (2 * ((T : ℝ) * Δ) * Real.log n) :=
         fun v => (integral_sup'_inner_stdGaussian_le (hB_ne v T) (fun w => y v - y w)
-          (by positivity) fun w hw => (mem_filter.mp hw).2).trans <|
+          fun w hw => (mem_filter.mp hw).2).trans <|
           Real.sqrt_le_sqrt <| mul_le_mul_of_nonneg_left
             (Real.log_le_log (Nat.cast_pos.2 (hB_ne v T).card_pos) (Nat.cast_le.2 (card_le_univ _)))
             (by positivity)

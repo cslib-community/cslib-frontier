@@ -32,7 +32,7 @@ example :
     A.card = 20 ∧ (restrictedKSumset 5 A).card = 76 := by
   have : Fact (Nat.Prime 101) := ⟨by decide⟩
   simpa using card_restrictedKSumset_ap_zmod (p := 101) (k := 5) (c := 20)
-    (by decide) (by decide) (by decide) (0 : ZMod 101) (1 : ZMod 101) one_ne_zero
+    (by decide) (by decide) (0 : ZMod 101) (1 : ZMod 101) one_ne_zero
 
 /-- Concrete `ZMod 101` nested AP asymmetric Erdős–Heilbronn check (`c₁ = 10, c₂ = 20 → 28`). -/
 example :

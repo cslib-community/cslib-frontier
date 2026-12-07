@@ -328,8 +328,10 @@ register_result "arv-lee-gaussian-matching-cover-bound" where
   review := .recorded
   scope := "Using the Gaussian Poincaré and finite-maximum bounds from \
     Foundations.Probability.Gaussian.Poincare, proves the Arora-Rao-Vazirani / Lee l2^2 \
-    matching-cover lower bound Delta >= (1 / 64) * (eta * sqrt eta) * sigma / sqrt(log n) \
-    and its exponential cardinality corollary (deriving eta <= 1/2 and 0 < Delta internally)."
+    matching-cover lower bound \
+    eta * sqrt(eta) * sigma^2 / (8 * sqrt(2 * log |V|)) <= Delta and its exponential \
+    cardinality corollary exp(eta^3 * sigma^4 / (128 * Delta^2)) <= |V| for |V| >= 3 \
+    (deriving eta <= 1/2 and 0 < Delta internally)."
 
 register_result "delsarte-binary-krawtchouk-lp-bound" where
   title := "Binary Krawtchouk polynomials, MacWilliams-Delsarte inequalities, and Delsarte LP bound"

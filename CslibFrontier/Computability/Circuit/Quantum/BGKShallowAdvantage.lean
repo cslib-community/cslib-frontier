@@ -1200,85 +1200,11 @@ private theorem eval_layers123 (N : ℕ) (x : Fin (bgkQubits N) → Bool) :
   rw [hL1, bgkEdgeSign, Fin.prod_univ_two, Finset.prod_mul_distrib, Finset.prod_mul_distrib]
   ring
 
-/-- Product entry formula for two placed gates acting on disjoint wire sets. -/
-private theorem placedGate_matrix_mul_apply_of_disjoint {m : ℕ} {g₁ g₂ : PlacedGate m}
-    (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) (y x : Fin m → Bool) :
-    ((g₁.matrix * g₂.matrix : Matrix.unitaryGroup (Fin m → Bool) ℂ) : Matrix _ _ ℂ) y x =
-      if ∀ j, (¬∃ i, g₁.wires i = j) → (¬∃ i, g₂.wires i = j) → y j = x j then
-        (g₁.gate : Matrix _ _ ℂ) (y ∘ g₁.wires) (x ∘ g₁.wires) *
-          (g₂.gate : Matrix _ _ ℂ) (y ∘ g₂.wires) (x ∘ g₂.wires)
-      else 0 := by
-  rw [Submonoid.coe_mul, Matrix.mul_apply]
-  simp only [PlacedGate.matrix_apply, ite_mul, zero_mul, mul_ite, mul_zero, ← ite_and]
-  split_ifs with hP
-  · let z₀ : Fin m → Bool := glue g₁.wires (x ∘ g₁.wires) y
-    rw [Finset.sum_eq_single z₀]
-    · have hz1 : ∀ j, (¬∃ i, g₁.wires i = j) → y j = z₀ j := fun j hj =>
-        (glue_of_not g₁.wires _ y (forall_not_of_not_exists hj)).symm
-      have hz2 : ∀ j, (¬∃ i, g₂.wires i = j) → z₀ j = x j := fun j hj => by
-        by_cases h1 : ∃ i, g₁.wires i = j
-        · obtain ⟨i, rfl⟩ := h1
-          exact glue_apply_emb g₁.wires (x ∘ g₁.wires) y i
-        · exact (glue_of_not g₁.wires _ y (forall_not_of_not_exists h1)).trans (hP j h1 hj)
-      have hzw1 : z₀ ∘ g₁.wires = x ∘ g₁.wires := glue_comp g₁.wires _ y
-      have hzw2 : z₀ ∘ g₂.wires = y ∘ g₂.wires := funext fun j =>
-        glue_of_not g₁.wires _ y fun i => hdisj i j
-      rw [ite_eq_left ⟨hz2, hz1⟩, hzw1, hzw2]
-    · intro z _ hz
-      refine ite_eq_right fun ⟨h2, h1⟩ => hz (funext fun j => ?_)
-      by_cases hj1 : ∃ i, g₁.wires i = j
-      · obtain ⟨i, rfl⟩ := hj1
-        dsimp only [z₀]
-        rw [glue_apply_emb]
-        exact h2 _ fun ⟨k, hk⟩ => hdisj i k hk.symm
-      · dsimp only [z₀]
-        rw [glue_of_not g₁.wires _ y (forall_not_of_not_exists hj1)]
-        exact (h1 j hj1).symm
-    · exact fun h => absurd (Finset.mem_univ z₀) h
-  · refine Finset.sum_eq_zero fun z _ => ite_eq_right fun ⟨h2, h1⟩ =>
-      hP fun j hj1 hj2 => (h1 j hj1).trans (h2 j hj2)
-
-/-- Two placed gates on disjoint wires have commuting unitary matrices. -/
-private theorem placedGate_matrix_comm_of_disjoint {m : ℕ} (g₁ g₂ : PlacedGate m)
-    (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) :
-    g₁.matrix * g₂.matrix = g₂.matrix * g₁.matrix := by
-  apply Subtype.ext
-  ext y x
-  rw [placedGate_matrix_mul_apply_of_disjoint hdisj,
-    placedGate_matrix_mul_apply_of_disjoint (fun i j => (hdisj j i).symm)]
-  have hiff : (∀ j, (¬∃ i, g₁.wires i = j) → (¬∃ i, g₂.wires i = j) → y j = x j) ↔
-      ∀ j, (¬∃ i, g₂.wires i = j) → (¬∃ i, g₁.wires i = j) → y j = x j :=
-    ⟨fun h j h2 h1 => h j h1 h2, fun h j h1 h2 => h j h2 h1⟩
-  rw [if_congr hiff rfl rfl]
-  split_ifs
-  · exact mul_comm _ _
-  · rfl
-
-/-- Two circuits whose gates act on pairwise disjoint wires have commuting unitary matrices. -/
-private theorem circuit_matrix_comm_of_disjoint {m : ℕ} {C₁ C₂ : Circuit m}
-    (hdisj : ∀ g₁ ∈ C₁, ∀ g₂ ∈ C₂, ∀ i j, g₁.wires i ≠ g₂.wires j) :
-    Circuit.matrix C₁ * Circuit.matrix C₂ = Circuit.matrix C₂ * Circuit.matrix C₁ := by
-  induction C₂ with
-  | nil => simp
-  | cons g₂ C₂ ih =>
-    have hgate : Circuit.matrix C₁ * g₂.matrix = g₂.matrix * Circuit.matrix C₁ := by
-      clear ih
-      induction C₁ with
-      | nil => simp
-      | cons g₁ C₁ ih₁ =>
-        have h12 := placedGate_matrix_comm_of_disjoint g₁ g₂
-          (hdisj g₁ List.mem_cons_self g₂ List.mem_cons_self)
-        rw [Circuit.matrix_cons, mul_assoc, h12, ← mul_assoc,
-          ih₁ fun g' hg' => hdisj g' (List.mem_cons_of_mem _ hg'), mul_assoc]
-    rw [Circuit.matrix_cons, ← mul_assoc,
-      ih fun g₁ hg₁ g' hg' => hdisj g₁ hg₁ g' (List.mem_cons_of_mem _ hg'),
-      mul_assoc, hgate, ← mul_assoc]
-
 /-- Commutation of disjoint placed gates. -/
 private theorem eval_comm_of_disjoint {m : ℕ} {g₁ g₂ : PlacedGate m}
     (hdisj : ∀ i j, g₁.wires i ≠ g₂.wires j) (ψ : Qubits m) :
     g₁.eval (g₂.eval ψ) = g₂.eval (g₁.eval ψ) := by
-  simp only [PlacedGate.eval, ← unitaryEquiv_mul, placedGate_matrix_comm_of_disjoint g₁ g₂ hdisj]
+  simp only [PlacedGate.eval, ← unitaryEquiv_mul, PlacedGate.matrix_comm_of_disjoint hdisj]
 
 /-- Reordering a disjoint layer by any `List.Perm` preserves `Circuit.eval`. -/
 private theorem eval_perm_of_disjoint {m : ℕ} {L₁ L₂ : List (PlacedGate m)}
@@ -3743,7 +3669,7 @@ private theorem bgkLayer4_even_odd_comm (N : ℕ) (τ : Fin N → BGKSiteTag)
         Circuit.matrix (L₂.flatMap (bgkSiteOdd N τ t)) =
       Circuit.matrix (L₂.flatMap (bgkSiteOdd N τ t)) *
         Circuit.matrix (L₁.flatMap (bgkSiteEven N τ)) := by
-  refine circuit_matrix_comm_of_disjoint fun g₁ hg₁ g₂ hg₂ i j heq => ?_
+  refine Circuit.matrix_comm_of_disjoint fun g₁ hg₁ g₂ hg₂ i j heq => ?_
   simp only [List.mem_flatMap, bgkSiteEven, bgkSiteOdd, List.mem_cons, List.not_mem_nil,
     or_false] at hg₁ hg₂
   obtain ⟨s₁, -, rfl⟩ := hg₁
@@ -3773,7 +3699,7 @@ private theorem bgkLayer4_odd_tracks_comm (N : ℕ) (τ : Fin N → BGKSiteTag)
         Circuit.matrix (L₂.flatMap (bgkSiteOdd N τ 1)) =
       Circuit.matrix (L₂.flatMap (bgkSiteOdd N τ 1)) *
         Circuit.matrix (L₁.flatMap (bgkSiteOdd N τ 0)) := by
-  refine circuit_matrix_comm_of_disjoint fun g₁ hg₁ g₂ hg₂ i j heq => ?_
+  refine Circuit.matrix_comm_of_disjoint fun g₁ hg₁ g₂ hg₂ i j heq => ?_
   simp only [List.mem_flatMap, bgkSiteOdd] at hg₁ hg₂
   obtain ⟨s₁, -, hg₁⟩ := hg₁
   obtain ⟨s₂, -, hg₂⟩ := hg₂

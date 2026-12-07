@@ -2284,8 +2284,8 @@ private theorem choose_two_le_sum_finset_nat {S : Finset ℕ} {k : ℕ} (hcard :
   exact hmono i.val i.isLt
 
 /-- Nondegenerate APs achieve unit-exact equality `|k^∧ A| = min(p, k c - k² + 1)` for all
-`1 ≤ k ≤ c ≤ p`. -/
-theorem card_restrictedKSumset_ap_zmod {p k c : ℕ} [Fact p.Prime] (hk1 : 1 ≤ k) (hkc : k ≤ c)
+`k ≤ c ≤ p`. -/
+theorem card_restrictedKSumset_ap_zmod {p k c : ℕ} [Fact p.Prime] (hkc : k ≤ c)
     (hcp : c ≤ p) (a d : ZMod p) (hd : d ≠ 0) :
     let A : Finset (ZMod p) := (Finset.range c).image fun j => a + j • d
     A.card = c ∧ (restrictedKSumset k A).card = min p (k * c - k ^ 2 + 1) := by
@@ -2293,6 +2293,12 @@ theorem card_restrictedKSumset_ap_zmod {p k c : ℕ} [Fact p.Prime] (hk1 : 1 ≤
   have hinj : Set.InjOn (fun j : ℕ => a + j • d) (Finset.range c) := injOn_ap_zmod hcp a d hd
   have hAcard : A.card = c := by
     rw [Finset.card_image_of_injOn hinj, Finset.card_range]
+  rcases Nat.eq_zero_or_pos k with rfl | hk1
+  · refine ⟨hAcard, ?_⟩
+    have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
+    simp only [restrictedKSumset, Finset.powersetCard_zero, Finset.image_singleton,
+      Finset.sum_empty, Finset.card_singleton, zero_mul, zero_pow two_ne_zero, tsub_zero, zero_add]
+    omega
   refine ⟨hAcard, le_antisymm ?_ ?_⟩
   · refine le_min ((Finset.card_le_univ _).trans_eq (ZMod.card p)) ?_
     let lo := k.choose 2

@@ -44,7 +44,7 @@ functionals:
 
 1. **Bounded-gradient Gaussian Poincaré inequality** (exact constant `1`, `Var f ≤ L ^ 2`;
    `integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian`): for every `C¹` function
-   `f : EuclideanSpace ℝ ι → ℝ` with continuous gradient bounded in Euclidean norm by `L ≥ 0`,
+   `f : EuclideanSpace ℝ ι → ℝ` with continuous gradient bounded in Euclidean norm by `L`,
    `Var(f) ≤ L ^ 2` under `stdGaussian`, proved via the rotational interpolation
    `θ ↦ E[f(g) f(cos θ • g + sin θ • h)]` on `[0, π / 2]` and coordinatewise Stein integration by
    parts.
@@ -75,7 +75,7 @@ open scoped BigOperators ENNReal NNReal RealInnerProductSpace
 
 namespace Cslib.Probability.Gaussian
 
-/-! ### 2. Rotational invariance, moments, and coordinatewise Stein identity -/
+/-! ### 1. Rotational invariance, moments, and coordinatewise Stein identity -/
 
 private theorem integral_comp_mp {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
     {μ : Measure α} {ν : Measure β} {f : α → β} (hmp : MeasurePreserving f μ ν)
@@ -282,7 +282,7 @@ private theorem integral_coord_mul_stdGaussian {ι : Type*} [Fintype ι]
   have hst := integral_sub_mul_gaussianReal (μ := 0) (v := 1) hd hw1 hw2' hw3
   simpa only [sub_zero, NNReal.coe_one, one_mul, Function.update_self] using hst
 
-/-! ### 3. Multivariate `C¹` and smooth-max `L²` Gaussian Poincaré inequality -/
+/-! ### 2. Multivariate `C¹` and smooth-max `L²` Gaussian Poincaré inequality -/
 
 private theorem poincare_stein_coord_eq {ι : Type*} [Fintype ι]
     {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L θ : ℝ}
@@ -525,11 +525,12 @@ private theorem hasDerivAt_rotGaussian_corr {ι : Type*} [Fintype ι]
 then `∫ x, (f x - E[f]) ^ 2 ∂stdGaussian ≤ L ^ 2`. -/
 theorem integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian {ι : Type*} [Fintype ι]
     {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
-    (hL : 0 ≤ L) (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
+    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
     (hgrad_cont : Continuous grad) (hbd : ∀ x, ‖grad x‖ ≤ L) :
     ∫ x, (f x - ∫ y, f y ∂stdGaussian (EuclideanSpace ℝ ι)) ^ 2
         ∂stdGaussian (EuclideanSpace ℝ ι) ≤ L ^ 2 := by
   classical
+  have hL : 0 ≤ L := (norm_nonneg (grad 0)).trans (hbd 0)
   have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
   have hlin := linear_growth_of_hasFDerivAt hf hbd
   have hf_int := integrable_of_linear_growth_stdGaussian hf_cont hlin
@@ -738,14 +739,15 @@ private theorem variance_le_of_uniform_approx {ι : Type*} [Fintype ι]
     _ ≤ (L + e) ^ 2 := by nlinarith only [hvar_f, habs, he]
 
 /-- **Smooth-max `L²` Gaussian Poincaré inequality:** for any nonempty finite set `S` and vectors
-`v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ≤ L` (`0 ≤ L`), the finite linear maximum
+`v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ≤ L`, the finite linear maximum
 `F z := S.sup' hS (fun w => ⟪v w, z⟫)` satisfies `Var(F) ≤ L ^ 2` under `stdGaussian`. -/
 theorem integral_sub_mean_sq_sup'_inner_le {α ι : Type*} [Fintype ι]
-    {S : Finset α} (hS : S.Nonempty) (v : α → EuclideanSpace ℝ ι) {L : ℝ} (hL : 0 ≤ L)
+    {S : Finset α} (hS : S.Nonempty) (v : α → EuclideanSpace ℝ ι) {L : ℝ}
     (hv : ∀ w ∈ S, ‖v w‖ ≤ L) :
     ∫ z, (S.sup' hS (fun w => ⟪v w, z⟫) -
         ∫ y, S.sup' hS (fun w => ⟪v w, y⟫) ∂stdGaussian (EuclideanSpace ℝ ι)) ^ 2
         ∂stdGaussian (EuclideanSpace ℝ ι) ≤ L ^ 2 := by
+  have hL : 0 ≤ L := let ⟨w, hw⟩ := hS; (norm_nonneg (v w)).trans (hv w hw)
   let F : EuclideanSpace ℝ ι → ℝ := fun z => S.sup' hS (fun w => ⟪v w, z⟫)
   set m : ℝ := ∫ y, F y ∂stdGaussian (EuclideanSpace ℝ ι)
   have hF_lin : ∀ z, |F z| ≤ 0 + L * ‖z‖ := fun z => by
@@ -759,7 +761,7 @@ theorem integral_sub_mean_sq_sup'_inner_le {α ι : Type*} [Fintype ι]
       (continuous_sup'_inner hS v) hF_lin
       (continuous_iff_continuousAt.2 fun x => (hf_d x).continuousAt)
       (linear_growth_of_hasFDerivAt hf_d hgrad_bd)
-      (integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian hL hf_d hgrad_cont hgrad_bd) hbr
+      (integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian hf_d hgrad_cont hgrad_bd) hbr
   by_contra hlt
   push Not at hlt
   set d := (∫ z, (F z - m) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι)) - L ^ 2
@@ -780,16 +782,17 @@ theorem integral_sub_mean_sq_sup'_inner_le {α ι : Type*} [Fintype ι]
     nlinarith only [hdb, hpos, hL, hc]
   nlinarith only [hbeta β hβ, he1, he2, div_nonneg hc hβ.le]
 
-/-! ### 4. Gaussian finite-maximum expectation upper bound -/
+/-! ### 3. Gaussian finite-maximum expectation upper bound -/
 
 /-- **Gaussian maximum expectation bound:** for any nonempty finite set `S` and vectors
-`v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ^ 2 ≤ R` (`0 ≤ R`),
+`v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ^ 2 ≤ R`,
 `E[max_{w ∈ S} ⟪v w, z⟫] ≤ √(2 * R * log |S|)`. -/
 theorem integral_sup'_inner_stdGaussian_le {α ι : Type*} [Fintype ι]
-    {S : Finset α} (hS : S.Nonempty) (v : α → EuclideanSpace ℝ ι) {R : ℝ} (hR : 0 ≤ R)
+    {S : Finset α} (hS : S.Nonempty) (v : α → EuclideanSpace ℝ ι) {R : ℝ}
     (hv : ∀ w ∈ S, ‖v w‖ ^ 2 ≤ R) :
     ∫ z, S.sup' hS (fun w => ⟪v w, z⟫) ∂stdGaussian (EuclideanSpace ℝ ι) ≤
       Real.sqrt (2 * R * Real.log S.card) := by
+  have hR : 0 ≤ R := let ⟨w, hw⟩ := hS; (sq_nonneg ‖v w‖).trans (hv w hw)
   have hL : ∀ w ∈ S, ‖v w‖ ≤ Real.sqrt R := fun w hw => by
     rw [← Real.sqrt_sq (norm_nonneg _)]; exact Real.sqrt_le_sqrt (hv w hw)
   have hF_int : Integrable (fun z : EuclideanSpace ℝ ι => S.sup' hS (fun w => ⟪v w, z⟫))
