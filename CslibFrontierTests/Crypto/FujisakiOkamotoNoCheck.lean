@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NoCheck
+import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Tests for dropping the re-encryption check of `FO-notbot`

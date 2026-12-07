@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime.Init
 

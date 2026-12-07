@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.HashFamily
-public import CslibFrontier.Probability.HashFamily.Uniform
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
@@ -27,9 +26,9 @@ import CslibFrontier.Languages.Probabilistic.UntilBad
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.BitString
+import CslibFrontier.Probability.HashFamily.Uniform
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.PMF.Uniform
@@ -81,9 +80,9 @@ Summary of contents:
    $$\binom{Q}{2} \cdot \varepsilon + \binom{Q}{2} \cdot \frac{1}{|G|}$$
    (`advantage_feistel3HashIdealGame_randomFunctionGame_le`).
 2. **Classical three-round information-theoretic bound**: a uniform random function on `G` is
-   `|G|⁻¹`-Δ-universal (`isDeltaUniversalHash_uniformOfFintype`), so three independent uniform
-   random round functions have distinguishing advantage against a uniform random function on
-   `G × G` at most
+   `|G|⁻¹`-Δ-universal (`isDeltaUniversalHash_uniformOfFintype`, from
+   `CslibFrontier.Probability.HashFamily.Uniform`), so three independent uniform random round
+   functions have distinguishing advantage against a uniform random function on `G × G` at most
    $$\frac{2 \binom{Q}{2}}{|G|} = \frac{Q (Q - 1)}{|G|}$$
    (`advantage_feistel3RandomRoundsGame_randomFunctionGame_le`).
 3. **PRP switching and the concrete keyed three-round steps**: the PRP/PRF switching bound on
@@ -172,9 +171,6 @@ Summary of contents:
 
 * `Cslib.Crypto.LubyRackoff.prodComm_trans_feistelNetwork_reverse_trans_prodComm`: swap-reversal
   conjugation identity for Feistel decryption over groups of exponent two.
-* `Cslib.Probability.isDeltaUniversalHash_uniformOfFintype`,
-  `Cslib.Probability.isDeltaUniversalHash_neg_uniformOfFintype`: a uniform random function
-  into `G` and its negation are `|G|⁻¹`-Δ-universal.
 * `Cslib.Crypto.LubyRackoff.feistel3HashIdealGame_apply_le`,
   `Cslib.Crypto.LubyRackoff.randomFunctionGame_apply_le_feistel3HashIdealGame`: two-sided
   probability comparisons for 3-round Luby–Rackoff with Δ-universal Round 1.
