@@ -16,7 +16,7 @@ public import CslibFrontier.Probability.UniformEmbedding
 Plain `public import` checks covering:
 1. Concrete `UniformEmbedding.uniform_embedding_two_sameBin_bounds` (`m = 2, e = 1`) and
    `UniformEmbedding.uniform_embedding_sameBin_le` (`t = 3, m = 2, e = 1`).
-2. Concrete `botCubbyHash` evaluation witness at `ell = 65, k' = 2`.
+2. Concrete `botCubbyHash` evaluation witness at `ell = 1, k' = 2`.
 3. Nontrivial `abs_dens_nrIntra_sub_uniform_embedding_le` instantiation at `ell = 65, T = Fin 2`
    using `isKWiseIndependentHash_id 3`.
 4. `cubbyKickHash_eq_composed` check at `c = 0, n_max = kickThreshold 0` and
