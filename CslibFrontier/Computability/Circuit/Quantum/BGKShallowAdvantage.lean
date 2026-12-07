@@ -2028,6 +2028,14 @@ private def bgkAgreeOutside (N : ℕ) (i₁ i₂ : Fin N) (z x : Fin (bgkQubits 
   ∀ (t : Fin 2) (w : Fin (2 * N - 1)), ¬ (2 * i₁.val ≤ w.val ∧ w.val ≤ 2 * i₂.val) →
     x (bgkTrackQubit N t w) = z (bgkTrackQubit N t w)
 
+/-- Distinct sites `i₁ < i₂` map to distinct qubits on any track `t`. -/
+private theorem bgkTrackQubit_sitePos_ne (N : ℕ) {i₁ i₂ : Fin N} (hlt : i₁ < i₂) (t : Fin 2) :
+    bgkTrackQubit N t (bgkSitePos N i₁) ≠ bgkTrackQubit N t (bgkSitePos N i₂) := fun h =>
+  hlt.ne (Fin.ext (by
+    have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
+    simp only [bgkSitePos] at hv
+    omega))
+
 /-- Agreeing off `bgkInternalWires` with `z` updated at the four endpoint qubits `(v₀, v₁, u₀, u₁)`
 is equivalent to agreeing with `z` outside `[2 * i₁, 2 * i₂]` and matching the four endpoint bits.
 -/
@@ -2044,16 +2052,10 @@ private theorem bgk_agree_off_internal_iff (N : ℕ) {i₁ i₂ : Fin N} (hlt : 
   intro u₀ u₁ v₀ v₁
   have hu01 : u₀ ≠ u₁ := bgkTrackQubit_ne_track N (bgkSitePos N i₁)
   have hv01 : v₀ ≠ v₁ := bgkTrackQubit_ne_track N (bgkSitePos N i₂)
-  have huv00 : u₀ ≠ v₀ := fun h => hlt.ne (Fin.ext (by
-    have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
-    simp only [bgkSitePos] at hv
-    omega))
+  have huv00 : u₀ ≠ v₀ := bgkTrackQubit_sitePos_ne N hlt 0
   have huv01 : u₀ ≠ v₁ := fun h => absurd (bgkTrackQubit_inj h).1 (by decide)
   have huv10 : u₁ ≠ v₀ := fun h => absurd (bgkTrackQubit_inj h).1 (by decide)
-  have huv11 : u₁ ≠ v₁ := fun h => hlt.ne (Fin.ext (by
-    have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
-    simp only [bgkSitePos] at hv
-    omega))
+  have huv11 : u₁ ≠ v₁ := bgkTrackQubit_sitePos_ne N hlt 1
   have hne_end_of_out : ∀ (t : Fin 2) (w : Fin (2 * N - 1)),
       ¬ (2 * i₁.val ≤ w.val ∧ w.val ≤ 2 * i₂.val) →
       bgkTrackQubit N t w ≠ u₀ ∧ bgkTrackQubit N t w ≠ u₁ ∧
@@ -2139,16 +2141,10 @@ private theorem bgkCircuit_run_eq_sum_valid (N : ℕ) {i₁ i₂ : Fin N} (hlt :
     (bgkLayeredCircuit_disjoint N (bgkInputTag N i₁ i₂ r c)
       (bgkLayer4 N (bgkInputTag N i₁ i₂ r c)) (by simp [bgkLayeredCircuit])) ψ₃,
     Circuit.eval_append, Circuit.eval_cons, Circuit.eval_cons, Circuit.eval_nil]
-  have huv00 : u₀ ≠ v₀ := fun h => hlt.ne (Fin.ext (by
-    have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
-    simp only [bgkSitePos] at hv
-    omega))
+  have huv00 : u₀ ≠ v₀ := bgkTrackQubit_sitePos_ne N hlt 0
   have huv01 : u₀ ≠ v₁ := fun h => absurd (bgkTrackQubit_inj h).1 (by decide)
   have huv10 : u₁ ≠ v₀ := fun h => absurd (bgkTrackQubit_inj h).1 (by decide)
-  have huv11 : u₁ ≠ v₁ := fun h => hlt.ne (Fin.ext (by
-    have hv := congrArg Fin.val (bgkTrackQubit_inj h).2
-    simp only [bgkSitePos] at hv
-    omega))
+  have huv11 : u₁ ≠ v₁ := bgkTrackQubit_sitePos_ne N hlt 1
   rw [eval_place2 v₀ v₁ (bgkTrackQubit_ne_track N (bgkSitePos N i₂)) (colGate c)]
   have hstep : ∀ b₀ b₁ : Bool,
       ((place2 u₀ u₁ (bgkTrackQubit_ne_track N (bgkSitePos N i₁)) (rowGate r)).eval
@@ -2186,7 +2182,14 @@ private theorem bgkCircuit_run_eq_sum_valid (N : ℕ) {i₁ i₂ : Fin N} (hlt :
       simp [Function.update_of_ne hne.1, Function.update_of_ne hne.2.1,
         Function.update_of_ne hne.2.2.1, Function.update_of_ne hne.2.2.2]
     · rfl
-  simp_rw [hstep, Finset.mul_sum]
+  rw [Finset.mul_sum]
+  conv_lhs =>
+    enter [2, b₀, 2, b₁]
+    rw [hstep b₀ b₁, Finset.mul_sum]
+    enter [2, a₀]
+    rw [Finset.mul_sum]
+    enter [2, a₁]
+    rw [Finset.mul_sum, Finset.mul_sum]
   rw [show ∀ f : Bool → Bool → Bool → Bool → (Fin (bgkQubits N) → Bool) → ℂ,
       (∑ b₀, ∑ b₁, ∑ a₀, ∑ a₁, ∑ x, f b₀ b₁ a₀ a₁ x) =
       ∑ x, ∑ b₀, ∑ b₁, ∑ a₀, ∑ a₁, f b₀ b₁ a₀ a₁ x from fun f => by
@@ -2213,10 +2216,14 @@ private theorem bgkCircuit_run_eq_sum_valid (N : ℕ) {i₁ i₂ : Fin N} (hlt :
     · rcases h with ⟨_, rfl, rfl, rfl, rfl⟩
       ring
     · ring
-  simp_rw [hpull]
-  by_cases hv : bgkAgreeOutside N i₁ i₂ z x
-  · simp [hv, ite_and]
-  · simp [hv]
+  rw [sum_congr rfl fun b₀ _ => sum_congr rfl fun b₁ _ =>
+    sum_congr rfl fun a₀ _ => sum_congr rfl fun a₁ _ => hpull b₀ b₁ a₀ a₁]
+  have hcollapse : ∀ (P : Prop) [Decidable P] (K : ℂ),
+      (∑ b₀ : Bool, ∑ b₁ : Bool, ∑ a₀ : Bool, ∑ a₁ : Bool,
+        if P ∧ b₀ = x v₀ ∧ b₁ = x v₁ ∧ a₀ = x u₀ ∧ a₁ = x u₁ then K else 0) =
+      if P then K else 0 := fun P _ K => by
+    by_cases hP : P <;> simp [hP, ite_and]
+  rw [hcollapse, mul_ite, mul_zero]
 
 /-- Factoring a product over `bgkInternalWires N i₁ i₂` into track `0` and track `1`. -/
 private theorem prod_bgkInternalWires_eq_tracks (N : ℕ) (i₁ i₂ : Fin N)

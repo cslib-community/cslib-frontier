@@ -134,17 +134,19 @@ rather than general prime-power fields `𝔽_q`.
 ## References
 
 * T. Tao, *A symmetric formulation of the Croot–Lev–Pach–Ellenberg–Gijswijt capset bound*, blog note
-  (2016).
+  (2016) [Tao2016SliceRank].
 * J. Blasiak, T. Church, H. Cohn, J. A. Grochow, E. Naslund, W. F. Sawin, and C. Umans, *On cap
-  sets and the group-theoretic approach to matrix multiplication*, Discrete Analysis (2017).
+  sets and the group-theoretic approach to matrix multiplication*, Discrete Analysis (2017)
+  [BlasiakChurchCohnGrochowNaslundSawinUmans2017].
 * J. S. Ellenberg and D. Gijswijt, *On large subsets of `𝔽_q^n` with no three-term arithmetic
-  progression*, Annals of Mathematics (2017).
-* G. Pellegrino, *Sul massimo ordine delle calotte in `S_{4, 3}`*, Matematiche (1970); Y. Edel,
-  *Extensions of generalized product caps*, Designs, Codes and Cryptography (2004).
+  progression*, Annals of Mathematics (2017) [EllenbergGijswijt2017].
+* G. Pellegrino, *Sul massimo ordine delle calotte in `S_{4, 3}`*, Matematiche (1970)
+  [Pellegrino1970]; Y. Edel, *Extensions of generalized product caps*, Designs, Codes and
+  Cryptography (2004) [Edel2004].
 * E. Croot, V. F. Lev, and P. P. Pach, *Progression-free sets in `ℤ_4^n` are exponentially small*,
-  Annals of Mathematics (2017).
+  Annals of Mathematics (2017) [CrootLevPach2017].
 * E. Naslund and W. F. Sawin, *Upper bounds for sunflower-free sets*, Forum of Mathematics, Sigma
-  (2017).
+  (2017) [NaslundSawin2017].
 -/
 
 public section
@@ -318,9 +320,6 @@ theorem exists_ortho_card_support_ge (F : Type*) [Field F] [DecidableEq F] {A : 
   obtain ⟨h, hhW, hh_card⟩ := hgrow (Module.finrank F W) le_rfl
   exact ⟨h, fun t => congr_fun (LinearMap.mem_ker.mp hhW) t, hW_dim.trans hh_card⟩
 
-private theorem fin2_eq_one_of_ne_zero : ∀ x : Fin 2, x ≠ 0 → x = 1 := by
-  decide
-
 private theorem fin2_eq_zero_of_ne_one : ∀ x : Fin 2, x ≠ 1 → x = 0 := by
   decide
 
@@ -342,9 +341,9 @@ private theorem card_le_of_hasOrderSliceRankLe_diagonal_two (F : Type*) [Field F
       rw [huv₀ t ![a, b], hval]
       congr 2
       ext p
-      have hi1 : p.val = 1 := fin2_eq_one_of_ne_zero p.val (hc ▸ p.property)
+      have hi1 : p.val = 1 := Fin.eq_one_of_ne_zero p.val (hc ▸ p.property)
       rw [hi1, Matrix.cons_val_one, Matrix.cons_val_fin_one]
-    · have hc1 : c t = 1 := fin2_eq_one_of_ne_zero (c t) hc
+    · have hc1 : c t = 1 := Fin.eq_one_of_ne_zero (c t) hc
       refine ⟨fun a => v₀ t (fun _ => a), u₀ t, fun a b => ?_⟩
       have hval : (![a, b] : Fin 2 → A) (c t) = b := by
         rw [hc1]

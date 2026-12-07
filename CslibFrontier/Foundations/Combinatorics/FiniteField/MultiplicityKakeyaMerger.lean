@@ -664,7 +664,8 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
       split_ifs <;> ring
     rw [sum_congr rfl fun y _ => hterm y, ← sum_filter, sum_const, nsmul_eq_mul, div_eq_mul_inv]
   rw [hD_score, hU_score, sub_sub_sub_cancel_right,
-    curveMergerExtractor_expect_bool P.nodes ext μ V] at hgap
+    curveMergerExtractor_expect_bool P.nodes ext μ V,
+    show (2 : ℝ) * (1 / 2) = 1 by norm_num, one_mul] at hgap
   have hgap_le := hgap.trans hdist
   have hmarkov := seedMajority_fail_le_two_mul_err μ
     (fun x (p : F × Seed) => V (ext (lagrangeCurveMerger P.nodes x p.1) p.2)) ans

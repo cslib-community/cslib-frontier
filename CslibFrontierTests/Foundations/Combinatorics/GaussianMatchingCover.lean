@@ -26,14 +26,18 @@ non-disjoint counterexample), `matchedVertices`, certified Gaussian tail/window 
 namespace CslibFrontierTests.Foundations.Combinatorics.GaussianMatchingCover
 
 open Cslib.GaussianMatchingCover
-open scoped RealInnerProductSpace
+open scoped Matrix RealInnerProductSpace
 
 /-- Valid vertex-disjoint matching on `Fin 4` alongside a counterexample sharing a vertex. -/
 example :
     IsVertexDisjointMatching ({((0 : Fin 4), (1 : Fin 4)), (2, 3)} : Finset (Fin 4 × Fin 4)) ∧
     ¬ IsVertexDisjointMatching ({((0 : Fin 4), (1 : Fin 4)), (1, 2)} : Finset (Fin 4 × Fin 4)) ∧
     (matchedVertices ({((0 : Fin 4), (1 : Fin 4)), (2, 3)} : Finset (Fin 4 × Fin 4))).card = 4 := by
-  refine ⟨by decide, by decide, by decide⟩
+  refine ⟨?_, ?_, by decide⟩
+  · unfold IsVertexDisjointMatching
+    decide
+  · unfold IsVertexDisjointMatching
+    decide
 
 /-- Non-trivial quantitative window bounds for `phiBarOne` and `centralGaussProb 1`. -/
 example : (158655 : ℝ) / 1000000 < phiBarOne ∧ phiBarOne < 1 / 2 ∧
@@ -48,7 +52,7 @@ example :
     let p : EuclideanSpace ℝ (Fin 1) := WithLp.toLp 2 (fun _ => (2 : ℝ))
     let x : EuclideanSpace ℝ (Fin 1) := WithLp.toLp 2 (fun _ => (-2 : ℝ))
     phiBarOne * centralGaussProb (1 / 1) ≤
-      (Cslib.Probability.stdGaussian (EuclideanSpace ℝ (Fin 1))).real
+      (ProbabilityTheory.stdGaussian (EuclideanSpace ℝ (Fin 1))).real
         {z | (1 : ℝ) ≤ ⟪p, z⟫ ∧ ⟪x, z⟫ ≤ -(1 : ℝ)} := by
   intro p x
   have hp : ‖p‖ ^ 2 = 4 := by
@@ -73,10 +77,11 @@ example :
   let G : Matrix (Fin 2) (Fin 2) ℝ := ![![2, 1], ![1, 2]]
   have hH : G.IsHermitian := by
     ext i j
-    fin_cases i <;> fin_cases j <;> simp [G]
+    rw [Matrix.conjTranspose_apply, star_trivial]
+    fin_cases i <;> fin_cases j <;> rfl
   have hpsd : ∀ c : Fin 2 → ℝ, 0 ≤ dotProduct c (G *ᵥ c) := fun c => by
     simp only [dotProduct, Matrix.mulVec, Fin.sum_univ_two, G, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.head_cons]
+      Matrix.cons_val_one]
     nlinarith [sq_nonneg (c 0 + c 1), sq_nonneg (c 0), sq_nonneg (c 1)]
   obtain ⟨y, hy⟩ := exists_inner_eq_of_posSemidef hH hpsd
   exact ⟨y, by simpa [G] using hy 0 0, by simpa [G] using hy 0 1, by simpa [G] using hy 1 1⟩

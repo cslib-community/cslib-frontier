@@ -79,9 +79,10 @@ discrete convex geometry:
    theorem with exact threshold `(n + d) / (d + 1)`.
 2. **Shephard–Stanley Zonotope Ehrhart Polynomial, Ehrhart–Macdonald Reciprocity, & 2D Pick:**
    For every integer generator family `V : Fin m → Fin d → ℤ` (including non-unimodular, parallel,
-   zero, and low-rank families) and every `t ≥ 1`, `|(t · Z(V)) ∩ ℤ^d| = ∑_I minorGcd(V_I) t^{|I|}`
-   and `|(t · Z(V)°) ∩ ℤ^d| = (-1)^{rank V} L_Z(-t)`, with unimodular specialization and exact 2D
-   Pick's theorem on full-rank integer zonogons and arbitrary nondegenerate lattice triangles.
+   zero, and low-rank families), `|(t · Z(V)) ∩ ℤ^d| = ∑_I minorGcd(V_I) t^{|I|}` for every `t : ℕ`
+   and `|(t · Z(V)°) ∩ ℤ^d| = (-1)^{rank V} L_Z(-t)` for every `t ≥ 1`, with unimodular
+   specialization and exact 2D Pick's theorem on full-rank integer zonogons and arbitrary
+   nondegenerate lattice triangles.
 
 ## Main definitions
 
@@ -130,28 +131,32 @@ discrete convex geometry:
 
 * C. Carathéodory, *Über den Variabilitätsbereich der Koeffizienten von Potenzreihen*, Math. Ann.
   64:95–115, 1907.
-* P. Kirchberger, *Über Tschebyschefsche Annäherungsmethoden*, Math. Ann. 57:509–540, 1903.
+* P. Kirchberger, *Über Tschebyschefsche Annäherungsmethoden*, Math. Ann. 57:509–540, 1903
+  [Kirchberger1903].
 * J. Radon, *Mengen konvexer Körper, die einen gemeinsamen Punkt enthalten*, Math. Ann.
   83:113–115, 1921.
 * E. Helly, *Über Mengen konvexer Körper mit gemeinschaftlichen Punkten*, Jahresber. DMV
   32:175–176, 1923.
-* R. Rado, *A theorem on general measure*, J. London Math. Soc. 21:291–300, 1946.
-* H. Tverberg, *A generalization of Radon's theorem*, J. London Math. Soc. 41:123–128, 1966;
-  [H. Tverberg, *A generalization of Radon's theorem II*, Bull. Austral. Math. Soc.
-  24(3):321–325, 1981][Tverberg1981].
-* P. Wolfe, *Finding the nearest point in a polytope*, Math. Programming 11:128–149, 1976.
-* I. Bárány, *A generalization of Carathéodory's theorem*, Discrete Math. 40:141–152, 1982.
-* K. S. Sarkaria, *Tverberg's theorem via number fields*, Israel J. Math. 79:317–320, 1992.
+* R. Rado, *A theorem on general measure*, J. London Math. Soc. 21:291–300, 1946 [Rado1946].
+* H. Tverberg, *A generalization of Radon's theorem*, J. London Math. Soc. 41:123–128, 1966
+  [Tverberg1966]; H. Tverberg, *A generalization of Radon's theorem II*, Bull. Austral. Math. Soc.
+  24(3):321–325, 1981 [Tverberg1981].
+* P. Wolfe, *Finding the nearest point in a polytope*, Math. Programming 11:128–149, 1976
+  [Wolfe1976].
+* I. Bárány, *A generalization of Carathéodory's theorem*, Discrete Math. 40:141–152, 1982
+  [Barany1982].
+* K. S. Sarkaria, *Tverberg's theorem via number fields*, Israel J. Math. 79:317–320, 1992
+  [Sarkaria1992].
 * I. Bárány and S. Onn, *Colourful linear programming and its relatives*, Math. Oper. Res.
-  22:550–567, 1997.
+  22:550–567, 1997 [BaranyOnn1997].
 * G. C. Shephard, *Combinatorial properties of associated zonotopes*, Canad. J. Math. 26:302–321,
-  1974.
-* [R. P. Stanley, *A zonotope associated with graphical degree sequences*, in *Applied Geometry
+  1974 [Shephard1974].
+* R. P. Stanley, *A zonotope associated with graphical degree sequences*, in *Applied Geometry
   and Discrete Mathematics*, DIMACS Ser. Discrete Math. Theoret. Comput. Sci. 4:555–570, AMS,
-  1991, Theorem 2.2][Stanley1991].
+  1991 [Stanley1991].
 * I. G. Macdonald, *Polynomials associated with finite cell-complexes*, J. London Math. Soc. (2)
-  4:181–192, 1971.
-* G. Pick, *Geometrisches zur Zahlenlehre*, Sitzungsber. Lotos Prag 19:311–319, 1899.
+  4:181–192, 1971 [Macdonald1971].
+* G. Pick, *Geometrisches zur Zahlenlehre*, Sitzungsber. Lotos Prag 19:311–319, 1899 [Pick1899].
 -/
 
 assert_not_exists Real
@@ -982,7 +987,7 @@ theorem kirchberger_separation (A B : Finset (Fin d → K)) :
         exact ⟨v, Set.mem_iInter₂.mpr fun i hiS => by
           have hvi := hv i hiS
           dsimp only [F]
-          split_ifs with hA <;> simpa only [hA, ↓reduceIte, Set.mem_setOf_eq] using hvi⟩
+          split_ifs with hA <;> simpa only [hA, ↓reduceIte, Set.mem_ofPred_eq] using hvi⟩
       obtain ⟨v, hv⟩ := Convex.helly_theorem hn hconv hhelly_sub
       have hv_all : ∀ i : Fin n, v ∈ F i := fun i => Set.mem_iInter₂.mp hv i (Finset.mem_univ i)
       refine ⟨fun j : Fin d => v j.castSucc, v (Fin.last d), fun x hxA => ?_, fun y hyB => ?_⟩
@@ -1474,19 +1479,15 @@ theorem tverberg_partition {r : ℕ} (hr : 1 ≤ r)
         (Finset.sum_fiberwise_of_maps_to (g := col) (t := univ)
           (fun _ _ => Finset.mem_univ _) w).trans hw_sum
       have hmul : (r : K) * ∑ i ∈ P ⟨m, by omega⟩, w i = 1 := by
-        have hconst : (r : K) * ∑ i ∈ P ⟨m, by omega⟩, w i =
-            ∑ _k : Fin r, ∑ i ∈ P ⟨m, by omega⟩, w i := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-        rw [hconst]
-        exact (Finset.sum_congr rfl fun k _ => (hall k).symm).trans htot
+        simpa [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] using
+          (Finset.sum_congr rfl fun k _ => (hall k).symm).trans htot
       intro k
       rw [hall k, eq_div_iff hr_pos.ne', mul_comm]
       exact hmul
     have hPne : ∀ k : Fin r, (P k).Nonempty := fun k => by
       by_contra hemp
-      rw [Finset.not_nonempty_iff_eq_empty] at hemp
       have h0 := hS_eq k
-      rw [hemp, Finset.sum_empty] at h0
+      rw [Finset.not_nonempty_iff_eq_empty.mp hemp, Finset.sum_empty] at h0
       exact (div_pos zero_lt_one hr_pos).ne h0
     let z : Fin d → K := ∑ i ∈ P ⟨m, by omega⟩, ((r : K) * w i) • p i
     refine ⟨P, z, hPne, hP_disj, fun k =>

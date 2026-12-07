@@ -153,7 +153,7 @@ example :
     fun hm => h4 ((mem_zonotopeLatticePts_iff V 2 ![2, 0]).right.mp hm),
     by decide +kernel, by decide +kernel⟩
 
-private theorem minorGcd_fin2_singleton (V : Fin 3 → Fin 2 → ℤ) (a : Fin 3) :
+theorem minorGcd_fin2_singleton (V : Fin 3 → Fin 2 → ℤ) (a : Fin 3) :
     minorGcd V {a} = (V a 0).natAbs.gcd (V a 1).natAbs := by
   unfold minorGcd
   have hfilt : (Finset.univ.filter fun C : Finset (Fin 2) =>
@@ -192,7 +192,7 @@ private theorem minorGcd_fin2_singleton (V : Fin 3 → Fin 2 → ℤ) (a : Fin 3
   rw [h01 0, h01 1, normalize_eq]
   rfl
 
-private theorem minorGcd_fin2_pair (V : Fin 3 → Fin 2 → ℤ) {a b : Fin 3} (hab : a < b) :
+theorem minorGcd_fin2_pair (V : Fin 3 → Fin 2 → ℤ) {a b : Fin 3} (hab : a < b) :
     minorGcd V {a, b} = (V a 0 * V b 1 - V a 1 * V b 0).natAbs := by
   unfold minorGcd
   have hcard : ({a, b} : Finset (Fin 3)).card = 2 := Finset.card_pair hab.ne
@@ -352,7 +352,8 @@ example :
           C.card = (∅ : Finset (Fin 3)).card) = {∅} := by
         ext C
         simp [Finset.card_eq_zero]
-      rw [hfilt, Finset.gcd_singleton, normalize_eq, dite_eq_left rfl]
+      rw [hfilt, Finset.gcd_singleton, normalize_eq,
+        dite_eq_left (show (∅ : Finset (Fin 2)).card = (∅ : Finset (Fin 3)).card from rfl)]
       have hempty : IsEmpty (Fin (∅ : Finset (Fin 3)).card) :=
         ⟨fun x => by have hx := x.isLt; simp at hx⟩
       rw [@Matrix.det_isEmpty _ _ _ _ _ hempty]
@@ -476,15 +477,19 @@ example :
       funext j
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply]
       fin_cases j
-      · have hsub : ∑ x : I, f x * (V x.val 0 : ℚ) =
+      · change ∑ x : I, f x * (V x.val 0 : ℚ) = 0
+        have hsub : ∑ x : I, f x * (V x.val 0 : ℚ) =
             ∑ x ∈ ({⟨a, ha⟩, ⟨b, hb⟩} : Finset I), f x * (V x.val 0 : ℚ) :=
           (Finset.sum_subset (Finset.subset_univ _) fun x _ hx => by
             simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
-            simp [f, fun h => hx.left (Subtype.ext h), fun h => hx.right (Subtype.ext h)]).symm
+            have hxa : x.val ≠ a := fun h => hx.left (Subtype.ext h)
+            have hxb : x.val ≠ b := fun h => hx.right (Subtype.ext h)
+            simp [f, hxa, hxb]).symm
         rw [hsub, Finset.sum_pair (fun h => hab (congrArg Subtype.val h))]
         simp [f, hab.symm]
         ring
-      · refine Finset.sum_eq_zero fun x _ => ?_
+      · change ∑ x : I, f x * (V x.val 1 : ℚ) = 0
+        refine Finset.sum_eq_zero fun x _ => ?_
         have hy : ∀ k : Fin 3, (V k 1 : ℚ) = 0 := fun k => by fin_cases k <;> simp [V]
         rw [hy x.val, mul_zero]
     have hall := Fintype.linearIndependent_iff.mp hIli f hcomb

@@ -1219,13 +1219,13 @@ private theorem matchingCover_G_step_ge {V ι : Type*} [Fintype V] [Fintype ι]
       Continuous h → Integrable h (stdGaussian (EuclideanSpace ℝ ι)) →
       Integrable (fun z => ind v z * |h z - g v r|) (stdGaussian (EuclideanSpace ℝ ι)) :=
     fun v h hc hi => by
-      have hm := (measurable_const.indicator (hv_meas v)).mul
-        (hc.sub continuous_const).abs.measurable
+      have hm : Measurable (fun z => ind v z * |h z - g v r|) :=
+        (measurable_const.indicator (hv_meas v)).mul (hc.sub continuous_const).abs.measurable
       exact (hi.sub (integrable_const (g v r))).abs.mono' hm.aestronglyMeasurable
         (ae_of_all _ fun z => by
           rw [Real.norm_eq_abs, abs_mul, abs_abs]
           by_cases hm : z ∈ {w | v ∈ matchedVertices (M w)}
-          · simp only [ind, Set.indicator_of_mem hm, abs_one, one_mul, le_rfl]
+          · simp only [ind, Set.indicator_of_mem hm, abs_one, one_mul, Pi.sub_apply, le_rfl]
           · simp only [ind, Set.indicator_of_notMem hm, abs_zero, zero_mul, abs_nonneg])
   have herr_int : ∀ v : V,
       Integrable (errP v) (stdGaussian (EuclideanSpace ℝ ι)) ∧
@@ -1263,7 +1263,7 @@ private theorem matchingCover_G_step_ge {V ι : Type*} [Fintype V] [Fintype ι]
       2 * (n * Real.sqrt (2 * η' * (r : ℝ) * Δ)) := by
     rw [sum_congr rfl fun v _ => integral_add (herr_int v).1 (herr_int v).2, sum_add_distrib]
     dsimp only [errP, errN]
-    linarith only [hcs (MeasurePreserving.id _), hcs hneg_mp]
+    exact (add_le_add (hcs (MeasurePreserving.id _)) (hcs hneg_mp)).trans_eq (two_mul _).symm
   have hRHS_eq : ∑ v : V, ∫ z,
       ((f v (r + 1) z - f v r z) + (f v (r + 1) (-z) - f v r (-z)))
       ∂stdGaussian (EuclideanSpace ℝ ι) = 2 * n * (G (r + 1) - G r) := by
@@ -1396,14 +1396,9 @@ theorem gaussian_matching_cover_sq_dist_ge {V ι : Type*} [Fintype V] [Fintype �
       linarith only [h1, h2]
     rw [div_le_iff₀ (by positivity)]
     refine le_of_sq_le_sq ?_ (by positivity)
-    have hsq1 : (η * Real.sqrt η * σ ^ 2) ^ 2 = η ^ 3 * σ ^ 4 := by
-      calc (η * Real.sqrt η * σ ^ 2) ^ 2 = η ^ 2 * (Real.sqrt η) ^ 2 * σ ^ 4 := by ring
-        _ = η ^ 3 * σ ^ 4 := by rw [Real.sq_sqrt hη0.le]; ring
-    have hsq2 : (Δ * (8 * Real.sqrt (2 * Real.log n))) ^ 2 = 128 * Δ ^ 2 * Real.log n := by
-      calc (Δ * (8 * Real.sqrt (2 * Real.log n))) ^ 2
-          = 64 * Δ ^ 2 * (Real.sqrt (2 * Real.log n)) ^ 2 := by ring
-        _ = 128 * Δ ^ 2 * Real.log n := by rw [Real.sq_sqrt (by positivity)]; ring
-    linarith only [hsq1, hsq2, hkey]
+    rw [mul_pow, mul_pow, mul_pow, mul_pow, Real.sq_sqrt hη0.le, Real.sq_sqrt (by positivity)]
+    linarith [show η ^ 2 * η * (σ ^ 2) ^ 2 = η ^ 3 * σ ^ 4 by ring,
+      show Δ ^ 2 * (8 ^ 2 * (2 * Real.log n)) = 128 * Δ ^ 2 * Real.log n by ring, hkey]
 
 /-- `rpow` spelling of `gaussian_matching_cover_sq_dist_ge` with `η ^ ((3 : ℝ) / 2)`. -/
 theorem gaussian_matching_cover_sq_dist_ge_rpow {V ι : Type*} [Fintype V] [Fintype ι]
@@ -1813,7 +1808,7 @@ theorem stdGaussian_pair_window_ge {ι : Type*} [Fintype ι]
       (indepFun_inner_stdGaussian horth)
       (s := Set.Ici (2 * σ₀)) (t := Set.Icc (-σ₀) σ₀) measurableSet_Ici measurableSet_Icc
     rw [Measure.real, Measure.real, Measure.real]
-    exact (congrArg ENNReal.toReal hm).trans (ENNReal.toReal_mul _ _)
+    exact (congrArg ENNReal.toReal hm).trans ENNReal.toReal_mul
   calc phiBarOne * centralGaussProb (σ₀ / sMax)
       ≤ _ := mul_le_mul hu_ge hv_ge measureReal_nonneg measureReal_nonneg
     _ = (stdGaussian (EuclideanSpace ℝ ι)).real
