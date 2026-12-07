@@ -568,7 +568,7 @@ theorem cubbyKickHash_eq_composed {c U k n_max : ℕ}
 
 /-! ### Section 3: Second-moment Chebyshev concentration for indicator sums -/
 
-private theorem indicator_sum_expect_le {Ω α : Type*} [Fintype Ω] [Nonempty Ω]
+private theorem indicator_sum_expect_le {Ω α : Type*} [Fintype Ω]
     (S : Finset α) (Z : α → Ω → ℝ) {B K Q : ℝ} (hB64 : 64 ≤ B) (hK64 : 64 ≤ K)
     (hQ_pos : 0 < Q) (hQ_ge1 : 1 ≤ Q) (hBQ_ge16 : 16 ≤ B / Q) (hS_K : (#S : ℝ) ≤ K)
     (p_y : α → ℝ) (hexp_Z : ∀ y ∈ S, (𝔼 ω : Ω, Z y ω) = (1 - 1 / Q) * p_y y)
@@ -778,7 +778,7 @@ private theorem indicator_sum_dens_ge_le {Ω α : Type*} [Fintype Ω] [Nonempty 
 
 /-! ### Section 4: Single-cubby expected `snapshotProbeBound` bound -/
 
-private theorem expect_le_of_hash_fiber {ι α Y : Type*} [Fintype ι] [Nonempty ι]
+private theorem expect_le_of_hash_fiber {ι α Y : Type*} [Fintype ι]
     [Fintype Y] [DecidableEq Y] [Nonempty Y] {k : ℕ} {h : ι → α → Y}
     (hh : IsKWiseIndependentHash (k + 1) h) (x : α) (f : ι → ℝ) {B : ℝ}
     (hfib : ∀ v₀ : Y, ∀ (_ : Nonempty {θ : ι // h θ x = v₀}),
@@ -1447,7 +1447,7 @@ private theorem bot_p_pair_le {Bot α X₂ : Type*} [Fintype Bot] [DecidableEq �
   refine bot_p_pair_arith h1 h2' h3 ?_ hsmall
   convert bot_s1_allEq_le hx inPreOf uSlotOf hinj_pair h2 hh2 hy₁ hy₂ hne12
 
-private theorem bot_cap_one_eq {Bot α X₂₄ : Type*} [Fintype Bot] [Nonempty Bot]
+private theorem bot_cap_one_eq {Bot α X₂₄ : Type*} [Fintype Bot]
     {capBits capExp : ℕ} (hce_le : capExp ≤ capBits) (capArgOf : α → X₂₄)
     (hCap : Bot → X₂₄ → Fin (2 ^ capBits)) (hhCap : IsKWiseIndependentHash 3 hCap) (y : α) :
     (𝔼 b24 : Bot, if (hCap b24 (capArgOf y)).val % 2 ^ capExp ≠ 0 then (1 : ℝ) else 0) =
@@ -1477,7 +1477,7 @@ private theorem bot_cap_one_eq {Bot α X₂₄ : Type*} [Fintype Bot] [Nonempty 
     Fintype.expect_ite_eq']
   simp
 
-private theorem bot_cap_two_eq {Bot α X₂₄ : Type*} [Fintype Bot] [Nonempty Bot]
+private theorem bot_cap_two_eq {Bot α X₂₄ : Type*} [Fintype Bot]
     {capBits capExp : ℕ} (hce_le : capExp ≤ capBits) {S : Finset α} {x : α}
     (capArgOf : α → X₂₄) (hinj_cap : Set.InjOn capArgOf (insert x S : Set α))
     (hCap : Bot → X₂₄ → Fin (2 ^ capBits)) (hhCap : IsKWiseIndependentHash 3 hCap)
