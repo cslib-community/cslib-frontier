@@ -174,7 +174,7 @@ theorem advantage_universalDistGame_dhTripleDistinguisher (F : PrimeOrderGroupFa
   have hle : (F.order d : ℝ≥0)⁻¹ ≤ 1 := by
     rw [inv_le_one₀ (Nat.cast_pos.mpr (F.prime_order d).pos)]
     exact_mod_cast (F.prime_order d).pos
-  rw [Game.advantage, hsucc0, hsucc1, ← NNReal.coe_inj, coe_nndist, NNReal.dist_eq,
+  rw [← NNReal.coe_inj, Game.coe_advantage, hsucc0, hsucc1,
     NNReal.coe_sub hle, NNReal.coe_one, abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle))]
 
 /-- Concrete `Q / F.order (d n)` `Game.SuccWithin` bound for `universal2GuessGame`. -/
