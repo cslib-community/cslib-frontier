@@ -142,40 +142,6 @@ theorem pruneFamily_eval {U : Type*} [DecidableEq U] (F : WeightedFamily U) (x :
     obtain ⟨hTdom, hTx⟩ := Finset.mem_filter.mp hT
     exact hbound T hTdom hTx
 
-private theorem exists_sorted_list {U : Type*}
-    (s : Finset (Finset U)) (w : Finset U → ℝ) :
-    ∃ L : List (Finset U), L.Nodup ∧ (∀ T, T ∈ L ↔ T ∈ s) ∧
-      L.Pairwise (fun A B => w B ≤ w A) := by
-  classical
-  induction hn : s.card generalizing s with
-  | zero =>
-    rw [Finset.card_eq_zero.mp hn]
-    refine ⟨[], List.nodup_nil, ?_, List.Pairwise.nil⟩
-    intro T
-    simp only [List.not_mem_nil, Finset.notMem_empty]
-  | succ n ih =>
-    have hne : s.Nonempty := Finset.card_pos.mp (by omega)
-    obtain ⟨m, hm_mem, hm_max⟩ := Finset.exists_max_image s w hne
-    have hcard : (s.erase m).card = n := by
-      rw [Finset.card_erase_of_mem hm_mem, hn]; omega
-    obtain ⟨L', hnd', hmem', hpw'⟩ := ih (s.erase m) hcard
-    refine ⟨m :: L', ?_, ?_, ?_⟩
-    · refine List.nodup_cons.mpr ⟨fun hmL => ?_, hnd'⟩
-      exact (Finset.notMem_erase m s) ((hmem' m).mp hmL)
-    · intro T
-      simp only [List.mem_cons, hmem', Finset.mem_erase]
-      constructor
-      · rintro (rfl | ⟨_, hTs⟩)
-        · exact hm_mem
-        · exact hTs
-      · intro hTs
-        by_cases hTm : T = m
-        · exact Or.inl hTm
-        · exact Or.inr ⟨hTm, hTs⟩
-    · refine List.pairwise_cons.mpr ⟨fun B hB => ?_, hpw'⟩
-      have hBs : B ∈ s := Finset.mem_of_mem_erase ((hmem' B).mp hB)
-      exact hm_max B hBs
-
 private def initSeg {U : Type*} [DecidableEq U] (L : List (Finset U)) (m : ℕ) :
     Finset (Finset U) :=
   (L.take m).toFinset
@@ -195,26 +161,6 @@ private theorem initSeg_succ {U : Type*} [DecidableEq U] (L : List (Finset U))
   rw [← List.take_append_getElem (l := L) (i := m) hm]
   ext T
   simp only [List.mem_toFinset, Finset.mem_insert, List.mem_append, List.mem_singleton, or_comm]
-
-private theorem mem_take_iff_idx {α : Type*} :
-    ∀ (L : List α) (m : ℕ) (x : α),
-      x ∈ L.take m ↔ ∃ (k : ℕ) (hk : k < L.length), k < m ∧ L[k] = x
-  | [], _, _ => by
-    simp only [List.take_nil, List.not_mem_nil, false_iff, not_exists]
-    intro k hk
-    exact absurd hk (Nat.not_lt_zero _)
-  | _ :: _, 0, _ => by
-    simp only [List.take_zero, List.not_mem_nil, Nat.not_lt_zero, false_and, exists_false]
-  | _ :: t, m + 1, x => by
-    simp only [List.take_succ_cons, List.mem_cons, mem_take_iff_idx t m x]
-    constructor
-    · rintro (rfl | ⟨k, hk, hkm, rfl⟩)
-      · exact ⟨0, Nat.zero_lt_succ _, Nat.zero_lt_succ _, rfl⟩
-      · exact ⟨k + 1, Nat.succ_lt_succ hk, Nat.succ_lt_succ hkm, rfl⟩
-    · rintro ⟨k, hk, hkm, rfl⟩
-      cases k with
-      | zero => exact Or.inl rfl
-      | succ k' => exact Or.inr ⟨k', Nat.lt_of_succ_lt_succ hk, Nat.lt_of_succ_lt_succ hkm, rfl⟩
 
 private theorem pairwise_getElem_le {U : Type*} {L : List (Finset U)} {w : Finset U → ℝ}
     (hpw : L.Pairwise (fun A B => w B ≤ w A))
@@ -294,25 +240,27 @@ private theorem exists_min_unspread_prefix {U : Type*} [DecidableEq U]
       (∀ θ₀, IsUnspread r ℓ (F.dom.filter (fun T => θ₀ < F.weight T)) →
         F.weight Tstar ≤ θ₀) := by
   classical
-  obtain ⟨L, _, hmemL, hpw⟩ := exists_sorted_list F.dom F.weight
+  let L := F.dom.toList.mergeSort (fun A B => decide (F.weight B ≤ F.weight A))
+  have hmemL (T : Finset U) : T ∈ L ↔ T ∈ F.dom := by
+    simp only [L, List.mem_mergeSort, Finset.mem_toList]
+  have hpw : L.Pairwise (fun A B => F.weight B ≤ F.weight A) := by
+    simpa only [decide_eq_true_eq] using
+      List.pairwise_mergeSort (le := fun A B => decide (F.weight B ≤ F.weight A))
+        (fun _ _ _ h₁ h₂ => decide_eq_true (le_trans (of_decide_eq_true h₂) (of_decide_eq_true h₁)))
+        (fun A B => by rcases le_total (F.weight B) (F.weight A) with h | h <;> simp [h])
+        F.dom.toList
   have hex_m : ∃ m : ℕ, m ≤ L.length ∧ ¬ IsUnspread r ℓ (initSeg L m) := by
     refine ⟨L.length, le_rfl, ?_⟩
-    rw [initSeg_length]
-    have hEq : L.toFinset = F.dom := by
-      ext T
-      simp only [List.mem_toFinset, hmemL]
-    rw [hEq]
+    rw [initSeg_length, show L.toFinset = F.dom from Finset.ext fun T => by
+      simp only [List.mem_toFinset, hmemL]]
     exact hnot
   let mstar := Nat.find hex_m
   obtain ⟨hmstar_le, hmstar_not⟩ : mstar ≤ L.length ∧ ¬ IsUnspread r ℓ (initSeg L mstar) :=
     Nat.find_spec hex_m
   have hmstar_pos : 1 ≤ mstar := by
     by_contra h0
-    have hm0 : mstar = 0 := by omega
-    have h0u : IsUnspread r ℓ (initSeg L mstar) := by
-      rw [hm0, initSeg_zero]
-      exact isUnspread_empty hrpos
-    exact hmstar_not h0u
+    rw [show mstar = 0 by omega, initSeg_zero] at hmstar_not
+    exact hmstar_not (isUnspread_empty hrpos)
   have hmprev_lt : mstar - 1 < L.length := by omega
   have hprev_unspread : IsUnspread r ℓ (initSeg L (mstar - 1)) := by
     have hmin := Nat.find_min hex_m (by omega : mstar - 1 < mstar)
@@ -323,19 +271,14 @@ private theorem exists_min_unspread_prefix {U : Type*} [DecidableEq U]
   let Tstar := L[mstar - 1]'hmprev_lt
   have hP_eq : P = insert Tstar Pprev := by
     have hsucc : mstar = (mstar - 1) + 1 := by omega
-    dsimp only [P, Pprev, Tstar]
-    conv_lhs => rw [hsucc]
-    exact initSeg_succ L (mstar - 1) hmprev_lt
-  have hP_sub_dom : P ⊆ F.dom := by
-    intro T hT
-    rw [← hmemL]
-    exact List.mem_of_mem_take (List.mem_toFinset.mp hT)
+    simpa only [P, Pprev, Tstar, ← hsucc] using initSeg_succ L (mstar - 1) hmprev_lt
+  have hP_sub_dom : P ⊆ F.dom := fun T hT =>
+    (hmemL T).mp (List.mem_of_mem_take (List.mem_toFinset.mp hT))
   have hTstar_dom : Tstar ∈ F.dom := (hmemL Tstar).mp (List.getElem_mem hmprev_lt)
   have hP_ge_theta : ∀ T ∈ P, F.weight Tstar ≤ F.weight T := by
     intro T hT
-    have htake : T ∈ L.take mstar := List.mem_toFinset.mp hT
-    obtain ⟨k, hk, hkm, rfl⟩ := (mem_take_iff_idx L mstar T).mp htake
-    exact pairwise_getElem_le hpw hk hmprev_lt (by omega)
+    obtain ⟨k, hk, rfl⟩ := List.mem_take_iff_getElem.mp (List.mem_toFinset.mp hT)
+    exact pairwise_getElem_le hpw (by omega) hmprev_lt (by omega)
   have hgt_sub_prev : F.dom.filter (fun T => F.weight Tstar < F.weight T) ⊆ Pprev := by
     intro T hT
     obtain ⟨hTdom, hTgt⟩ := Finset.mem_filter.mp hT
@@ -344,7 +287,7 @@ private theorem exists_min_unspread_prefix {U : Type*} [DecidableEq U]
       by_contra hge
       have hle : F.weight L[k] ≤ F.weight Tstar := pairwise_getElem_le hpw hmprev_lt hk (by omega)
       linarith
-    exact List.mem_toFinset.mpr ((mem_take_iff_idx L (mstar - 1) _).mpr ⟨k, hk, hlt, rfl⟩)
+    exact List.mem_toFinset.mpr (List.mem_take_iff_getElem.mpr ⟨k, by omega, rfl⟩)
   refine ⟨P, Pprev, Tstar, hP_eq, hP_sub_dom, hTstar_dom, hmstar_not, hprev_unspread,
     hP_ge_theta, isUnspread_subset hgt_sub_prev hprev_unspread, fun θ₀ hθ₀ => ?_⟩
   by_contra hlt

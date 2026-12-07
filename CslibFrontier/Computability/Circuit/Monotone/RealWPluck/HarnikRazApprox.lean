@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.GateAndIntersection

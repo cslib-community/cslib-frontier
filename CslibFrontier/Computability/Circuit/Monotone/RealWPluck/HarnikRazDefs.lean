@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
+public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.Algebra.BigOperators.Field

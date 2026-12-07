@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -412,18 +413,6 @@ theorem hrN_mono_from {k ℓ₁ ℓ₂ : ℕ} (hk : 2 ≤ k) (hℓ₁ : max 10 k
   · exact le_rfl
   · exact le_of_lt (hrN_strictMono_from hk hℓ₁ hlt)
 
-private theorem finset_sup_id_mem {s : Finset ℕ} (hs : s.Nonempty) : s.sup id ∈ s := by
-  induction s using Finset.induction_on with
-  | empty => exact absurd hs Finset.not_nonempty_empty
-  | insert a s ha ih =>
-    by_cases hne : s.Nonempty
-    · rw [Finset.sup_insert]; dsimp only [id_eq]
-      rcases max_choice a (s.sup id) with h | h
-      · rw [h]; exact Finset.mem_insert_self a s
-      · rw [h]; exact Finset.mem_insert_of_mem (ih hne)
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hne]
-      simp only [Finset.sup_insert, Finset.sup_empty, id_eq, sup_bot_eq, Finset.mem_insert, true_or]
-
 /-- Specification of `hrEll k N`: `max 10 k ≤ hrEll k N` and
 `hrN k (hrEll k N) ≤ N < hrN k (hrEll k N + 1)`. -/
 theorem hrEll_spec {k N : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) ≤ N) :
@@ -433,7 +422,9 @@ theorem hrEll_spec {k N : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) ≤ N) :
     Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨le_rfl, le_trans (hrN_ge_self hk (by omega)) hN⟩, hN⟩
   have hEq : hrEll k N = s.sup id := by
     unfold hrEll; simp only [hk, hN, and_self, ↓reduceIte]; rfl
-  have hmem' := Finset.mem_filter.mp (hEq ▸ finset_sup_id_mem ⟨max 10 k, hmem0⟩)
+  obtain ⟨m, hm, hmeq⟩ := Finset.exists_mem_eq_sup s ⟨max 10 k, hmem0⟩ id
+  rw [id_eq] at hmeq
+  have hmem' := Finset.mem_filter.mp ((hEq.trans hmeq).symm ▸ hm)
   have hge : max 10 k ≤ hrEll k N := (Finset.mem_Icc.mp hmem'.left).left
   refine ⟨hge, hmem'.right, ?_⟩
   by_contra hnot
