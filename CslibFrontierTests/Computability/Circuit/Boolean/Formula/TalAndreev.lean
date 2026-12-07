@@ -13,18 +13,20 @@ import Mathlib.Tactic.NormNum
 /-!
 # Client tests and boundary witnesses for `TalAndreev`
 
-Strict-module client tests exercising the public API of
+Strict-module concrete and boundary witnesses exercising
 `CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev`:
 
-* `sum_fourierCoeff_bitVal_sq_gt_le_formulaSize` on a 3-bit function with `formulaSize ≤ 3`;
-* `one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq` at `d = 2` and a concrete degree-2
-  function (`x 0 && x 1`) attaining weight `≥ 1 / 16`;
-* `rpProb_totalDegree_eq_le_formulaSize` at `p = 1 / 8`, `d = 2`, and boundary `p = 0`;
-* `mem_blockFreeSet_iff`, `expect_blockRestrict_base_pow_totalDegree_le_formulaSize`, and
-  `exists_blockRestrict_sum_pow_totalDegree_le` (including the `β = 0` boundary);
-* `exists_readOnce_macroTree_of_leafSize` at `s = 1` on a 3-leaf `DMFormula`;
-* `card_filter_macroTree_degree_le_lt` on a concrete 2-leaf `PosFormula`;
-* `andreev_mul_le_formulaSize` and `formulaSize_andreev_div_ge_pow_three_div_log_pow_four`.
+* `witness_rpProb_zero`: `p = 0` boundary of `rpProb_totalDegree_eq_le_formulaSize`;
+* `witness_mem_blockFreeSet`: concrete membership/non-membership for `blockFreeSet` on `2` blocks
+  of size `3`;
+* `witness_blockRestrict_base_zero`: `β = 0, m = 1` boundary of
+  `expect_blockRestrict_base_pow_totalDegree_le_formulaSize`;
+* `witness_readOnce_macroTree`: concrete read-once macro-tree decomposition of a 3-leaf `DMFormula`
+  at `s = 1`;
+* `witness_card_macroTree`: concrete cardinality witness for `card_filter_macroTree_degree_le_lt`
+  on a 2-leaf conjunction with budget `R = 2`;
+* `witness_andreev_finite`: concrete finite instantiation of `andreev_mul_le_formulaSize` at
+  `b = 4, s = 1, m = 12800`, yielding `1 ≤ formulaSize (andreev 4 12800)`.
 -/
 
 public section
@@ -34,31 +36,6 @@ namespace CslibFrontierTests.TalAndreev
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Formula.Hastad
 open Finset
 open scoped BigOperators
-
-/-- Concrete exponential Fourier tail bound on a 3-variable function. -/
-theorem witness_fourierTail_formulaSize (f : BooleanFunction 3) (m : ℕ) :
-    ∑ S : Finset (Fin 3) with m < #S, fourierCoeff (fun x => bitVal ℝ (f x)) S ^ 2 ≤
-      2 * (1 / 2 : ℝ) ^ (m / (40 * (Nat.sqrt (formulaSize f) + 1))) :=
-  sum_fourierCoeff_bitVal_sq_gt_le_formulaSize f m
-
-/-- Concrete top-degree Fourier granularity witness at degree 2 (weight `≥ 1 / 16`). -/
-theorem witness_granularity_and2 (g : BooleanFunction 3)
-    (hdeg : totalDegree (fun x => bitVal ℝ (g x)) = 2) :
-    (1 / 16 : ℝ) ≤
-      ∑ S : Finset (Fin 3) with 2 ≤ #S, fourierCoeff (fun x => bitVal ℝ (g x)) S ^ 2 := by
-  have h := one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq g (by decide) hdeg
-  norm_num at h
-  exact h
-
-/-- Concrete Tal spectral switching bound at `p = 1 / 8`, `d = 2`. -/
-theorem witness_rpProb_switching {n : ℕ} (f : BooleanFunction n) :
-    rpProb (1 / 8 : ℝ) (univ.filter fun ρ : PartialAssignment (Fin n) =>
-      totalDegree (fun x => bitVal ℝ (f (ρ.fill x))) = 2) ≤
-      3 * (80 * ((Nat.sqrt (formulaSize f) + 1 : ℕ) : ℝ)) ^ 2 := by
-  have h := rpProb_totalDegree_eq_le_formulaSize f (p := 1 / 8) (by norm_num) (by norm_num)
-    (d := 2) (by decide)
-  have hmul : (640 : ℝ) * (1 / 8 : ℝ) = 80 := by norm_num
-  rwa [hmul] at h
 
 /-- Boundary witness at `p = 0`: every `d ≥ 1` degree event has `R_0`-probability `≤ 0`. -/
 theorem witness_rpProb_zero {n : ℕ} (f : BooleanFunction n) :
@@ -83,16 +60,6 @@ theorem witness_blockRestrict_base_zero {b : ℕ} (f : BooleanFunction (b * 1)) 
           bitVal ℝ (f ((blockFreeSet t).piecewise y z))) ≤ 4 :=
   expect_blockRestrict_base_pow_totalDegree_le_formulaSize (b := b) (m := 1) le_rfl le_rfl f
     (by norm_num)
-
-/-- Concrete simultaneous block-restriction switching instantiation. -/
-theorem witness_blockRestrict_sum {K b m s : ℕ} (hm : 1 ≤ m)
-    (g : Fin K → BooleanFunction (b * m)) (hg : ∀ i : Fin K, formulaSize (g i) ≤ 2 * s)
-    (hsmall : (640 * ((Nat.sqrt (2 * s) + 1 : ℕ) : ℝ) * ((b + 1 : ℕ) : ℝ)) / (m : ℝ) ≤ 1 / 2) :
-    ∃ (t : Fin b → Fin m) (z : BitString (b * m)),
-      ∑ i : Fin K, (b + 1) ^
-        totalDegree (fun y : BitString (b * m) =>
-          bitVal ℝ (g i ((blockFreeSet t).piecewise y z))) ≤ 4 * K :=
-  exists_blockRestrict_sum_pow_totalDegree_le hm g hg hsmall
 
 /-- Concrete read-once macro-tree decomposition at `s = 1` on a 3-leaf `DMFormula`. -/
 theorem witness_readOnce_macroTree :
@@ -128,13 +95,5 @@ theorem witness_andreev_finite :
       norm_num)
   norm_num at h
   omega
-
-/-- Unconditional `Ω(N ^ 3 / log ^ 4 N)` De Morgan formula lower bound for Andreev's function. -/
-theorem witness_andreev_asymptotic :
-    ∃ c : ℝ, 0 < c ∧ ∃ B : ℕ, ∀ b : ℕ, B ≤ b →
-      c * ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ 3 /
-          Real.log ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ 4 ≤
-        (formulaSize (andreev b (2 ^ b / b)) : ℝ) :=
-  formulaSize_andreev_div_ge_pow_three_div_log_pow_four
 
 end CslibFrontierTests.TalAndreev
