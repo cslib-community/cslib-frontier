@@ -138,6 +138,7 @@ import CslibFrontierResults.Entries.SanthanamWilliams
 import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
 import CslibFrontierResults.Entries.CommunicationOneOut
+import CslibFrontierResults.Entries.MCSPHiraharaSanthanam
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.ODonnellChow
@@ -245,6 +246,7 @@ import CslibFrontierResults.Entries.IndirectRevelation
 import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.PureReductionMagnification
 import CslibFrontierResults.Entries.PotentialPolymatrix
+import CslibFrontierResults.Entries.SatTimeSpace
 import CslibFrontierResults.Entries.SemanticSetMultilinearIMM
 import CslibFrontierResults.Entries.Algebrization
 import CslibFrontierResults.Entries.ODonnellCondorcet
@@ -267,6 +269,7 @@ import CslibFrontierResults.Entries.StreamingFrequencyMoments
 import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.XORGameGrothendieck
 import CslibFrontierResults.Entries.GapMKtPLocality
+import CslibFrontierResults.Entries.CheckedAnswerInformation
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.SubsetQRAC
 import CslibFrontierResults.Entries.BernoulliSubset
@@ -296,6 +299,7 @@ import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
+import CslibFrontierResults.Entries.MillerRabin
 import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CDCLSymmetryAndExactWidth

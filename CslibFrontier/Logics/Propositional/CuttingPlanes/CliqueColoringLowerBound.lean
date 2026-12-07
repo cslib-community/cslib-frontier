@@ -78,17 +78,6 @@ private noncomputable def negLhsXZ (I : Ineq (Fin m ⊕ (Y ⊕ Z)))
 private theorem lhs_false {V : Type*} (I : Ineq V) : I.lhs (fun _ => false) = 0 := by
   simp [Ineq.lhs_eq_finsuppSum]
 
-private theorem lhs_contra {V : Type*} (σ : V → Bool) : (Ineq.contra : Ineq V).lhs σ = 0 := by
-  simp [Ineq.lhs_eq_finsuppSum]
-
-private theorem lhs_nonneg {V : Type*} (σ : V → Bool) (v : V) :
-    (Ineq.nonneg v).lhs σ = (σ v).toInt := by
-  rw [Ineq.nonneg, Ineq.lhs_mk_single, one_mul]
-
-private theorem lhs_leOne {V : Type*} (σ : V → Bool) (v : V) :
-    (Ineq.leOne v).lhs σ = -(σ v).toInt := by
-  rw [Ineq.leOne, Ineq.lhs_mk_single, neg_one_mul]
-
 private theorem lhs_sum_elim_split {X W : Type*} (E : Ineq (X ⊕ W))
     (u : X → Bool) (q : W → Bool) :
     E.lhs (Sum.elim u q) =
@@ -308,9 +297,9 @@ private theorem prefixInterpolates_nonneg
     ∃ gates, PrefixInterpolates ΓA ΓB (Ineq.nonneg v :: ls₀) gates := by
   refine ⟨_, prefixInterpolates_cons h₀ _ (.const 0) fun D hsz _ hgate => ?_⟩
   refine ⟨fun u q _ => ?_, fun v' r _ => ?_⟩
-  · rw [D.evalWire_const u _ _ hgate, negLhsY, lhs_nonneg]
+  · rw [D.evalWire_const u _ _ hgate, negLhsY, Ineq.lhs_nonneg]
     cases Sum.elim (fun _ => false) (Sum.elim q (fun _ => false)) v <;> decide
-  · rw [D.evalWire_const v' _ _ hgate, Ineq.bound_nonneg, negLhsXZ, lhs_nonneg]
+  · rw [D.evalWire_const v' _ _ hgate, Ineq.bound_nonneg, negLhsXZ, Ineq.lhs_nonneg]
     cases Sum.elim v' (Sum.elim (fun _ => false) r) v <;> decide
 
 private theorem prefixInterpolates_leOne
@@ -322,13 +311,13 @@ private theorem prefixInterpolates_leOne
   let cval : ℤ := match v with | .inr (.inl _) => 1 | _ => 0
   refine ⟨_, prefixInterpolates_cons h₀ _ (.const cval) fun D hsz _ hgate => ?_⟩
   refine ⟨fun u q _ => ?_, fun v' r _ => ?_⟩
-  · rw [D.evalWire_const u _ _ hgate, negLhsY, lhs_leOne, neg_neg]
+  · rw [D.evalWire_const u _ _ hgate, negLhsY, Ineq.lhs_leOne, neg_neg]
     rcases v with i | (y₀ | w₀)
     · simp [cval]
     · simp only [Sum.elim_inr, Sum.elim_inl, cval]
       cases q y₀ <;> decide
     · simp [cval]
-  · rw [D.evalWire_const v' _ _ hgate, Ineq.bound_leOne, negLhsXZ, lhs_leOne, neg_neg]
+  · rw [D.evalWire_const v' _ _ hgate, Ineq.bound_leOne, negLhsXZ, Ineq.lhs_leOne, neg_neg]
     rcases v with i₀ | (y₀ | w₀)
     · simp only [Sum.elim_inl, cval]
       cases v' i₀ <;> decide
@@ -470,11 +459,11 @@ public theorem IsProof.exists_monRealDAG_int
   refine ⟨D, Nat.succ_le_of_lt t₀.isLt, fun u q hq => ?_, fun v r hr => ?_⟩
   · have h1 : negLhsY Ineq.contra q ≤ D.evalWire u ⟨t₀.val, Nat.lt_succ_self _⟩ := hwire.1 u q hq
     rw [heval u]
-    simpa only [negLhsY, lhs_contra, neg_zero] using h1
+    simpa only [negLhsY, Ineq.lhs_contra, neg_zero] using h1
   · have h2 : D.evalWire v ⟨t₀.val, Nat.lt_succ_self _⟩ + negLhsXZ Ineq.contra v r ≤
         -(Ineq.contra : Ineq (Fin m ⊕ (Y ⊕ Z))).bound := hwire.2 v r hr
     rw [heval v]
-    rw [negLhsXZ, lhs_contra, neg_zero, add_zero, Ineq.bound_contra] at h2
+    rw [negLhsXZ, Ineq.lhs_contra, neg_zero, add_zero, Ineq.bound_contra] at h2
     omega
 
 end Interpolation

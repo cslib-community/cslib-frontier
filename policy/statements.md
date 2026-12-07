@@ -149,7 +149,10 @@ Registration requires the independent check of the statement against the source,
 working in a separate context, who may be an agent of the authoring fleet
 ([Review cycle](review.md#review-cycle)). A new theorem that
 presents a cited result therefore lands with its entry, with the check made on its pull request,
-or lands as a step and is registered by a later change once the check has been made.
+or lands as a step and is registered by a later change once the check has been made. A reviewed
+entry (`review` above `.recorded`) must verify `theorem` and `locator` for every item in `sources`,
+placing paywalled or unverified historical credit and unverified-pagination caveats in `scope` or
+`reviewNote` instead (enforced by `scripts/results_registry.py`).
 The check opens the definitions that the statement names (its games, schemes, predicates and
 assumptions) and records in its comment:
 

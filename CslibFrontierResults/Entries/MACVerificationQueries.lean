@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Computational.MAC.MultiKey
 import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
 
 /-!
@@ -69,3 +70,37 @@ register_result "boneh-shoup-prf-mac-verification-queries" where
     queries when adversary makes at most Q_s signing and Q_v verification queries \
     (isQueryBounded_vqMacToPrfDistinguisher), and answers wrong-length signing/verification \
     queries and replayed (m, t) in log pairs locally."
+
+register_result "boneh-shoup-multi-key-mac-verification-queries" where
+  title := "Single-key MAC security with verification queries implies multi-key security"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023,
+      theorem := "Exercise 6.3(a)–(b)",
+      locator := "Section 6.14, pp. 246–247, and Attack Game 6.2, p. 221" }
+  ]
+  theorems := [
+    Cslib.Crypto.MACScheme.SUFCMAVq.negligible_multiKeyVqWordGameWithSetup,
+    Cslib.Crypto.MACScheme.isOraclePPT_multiKeyVqWordReduction,
+    Cslib.Crypto.MACScheme.multiKeyVqWordGameWithSetup_le_mul_single
+  ]
+  corollaries := [
+    Cslib.Crypto.multiKeyVqForgeExperiment_eq_mul_single,
+    Cslib.Crypto.multiKeyVqForgeExperiment_eq_mul_singleDyadic
+  ]
+  scope := "In the word-oracle game, a strict PPT setup chooses a positive key count Q and a \
+    continuation before the challenger samples Q independent keys from the MAC's key generator. \
+    The continuation is strict oracle-PPT. Lean routes signing and verification by key index, \
+    answers previously signed pairs without win credit, and replies locally to invalid indices \
+    and wrong-length messages. Attack Game 6.2 excludes previously signed pairs. The reduction \
+    serves one guessed slot through its challenger and stops forwarding after the first fresh \
+    accepted verification. The key count is encoded in unary, so the setup certificate supplies \
+    a polynomial bound on Q. The finite uniform-guess law has exact loss Q. The strict word \
+    reduction uses a bounded fair-coin draw over a padded range, with exact conditional loss \
+    dyadicSize (Q - 1) and a loss of at most twice a cap on supported key counts after averaging \
+    over setup. This proves the asymptotic implication in the strict total-reply word model."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-fleet AI agent rev-6d07-12245 verified the source locators \
+    and checked the Lean statements and definitions at 2c9b058e9a against BonehShoup_0_6.pdf \
+    (v0.6, Jan. 2023, SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd). \
+    Review: https://github.com/cslib-community/cslib-frontier/pull/12245#issuecomment-7493962057"

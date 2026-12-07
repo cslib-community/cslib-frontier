@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Model
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.InstDP
--- `import all` only to unfold unexposed `MWISInstance.result` into `tablesInst` / `rootPassInst`.
-import all CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Model
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.NodeLayout
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.ProcessNodes
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.RootPass
@@ -184,7 +181,7 @@ theorem runMWISProg_spec {w : ℕ} (inst : MWISInstance)
       StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind]
     change (Memory.spec 0).clientResult s₂ (Memory.read descBase >>= _) = inst.result
     iterate 4 rw [StateTransitionSpec.clientResult_bind, clientState_read, clientResult_read]
-    rw [hr_rp]
+    rw [hr_rp, MWISInstance.result_eq]
     exact congrArg _ h0_pow
   · dsimp only [runMWISProg]
     rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm1,
