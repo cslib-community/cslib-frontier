@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
 # Subroutine replacement and statistical call-bounded UC composition
@@ -277,10 +278,11 @@ Replies of `ρ`'s own ports do not occur where it is used. -/
   | .inr (.inr r) => r
   | _ => .inl none
 
-/-- A reply of `ρ^φ`'s network port to a query for `ρ`, read as a reply of `ρ^π`'s network port.
-Replies of the subroutine part do not occur where it is used. -/
-@[expose] def outerReply :
-    RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂) → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁)
+/-- Generalized outer network reply forwarding across arbitrary inner subroutine reply summands
+`OuterR₂ → OuterR₁`: for `ρ^φ` vs. `ρ^π`, forwards outer party/network replies and sends subroutine
+replies (which do not occur at forwarding call sites) to `.inl none`. -/
+@[expose] def outerReply {Out NetR OuterR₁ OuterR₂ : Type} :
+    RoutedNetR Out (NetR ⊕ OuterR₂) → RoutedNetR Out (NetR ⊕ OuterR₁)
   | .inl o => .inl o
   | .inr (.inl r) => .inr (.inl r)
   | .inr (.inr _) => .inl none
@@ -460,7 +462,7 @@ theorem hybridWrap_handle_inr_inr
     ((hybridWrap (NR := NR) M).handle (.inr (.inr q))).run s =
       (fun a => (Sum.inr a, s)) <$>
         ProbOracleComp.query (spec := protocolSpec n SubIn SubOut NQ NR) (Sum.inr q) :=
-  (StateT.run_lift _ s).trans (by rw [bind_pure_comp, Functor.map_map])
+  StateT.run_lift_map _ _ s
 
 private theorem hybridSimMachine_handle_inl
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
@@ -470,7 +472,7 @@ private theorem hybridSimMachine_handle_inl
       (fun a => (outerReply a, s)) <$> ProbOracleComp.query (spec := netSpec
         (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p) :=
-  (StateT.run_lift _ s).trans (by rw [bind_pure_comp, Functor.map_map])
+  StateT.run_lift_map _ _ s
 
 private theorem hybridSimMachine_handle_inr_inl
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
@@ -480,7 +482,7 @@ private theorem hybridSimMachine_handle_inr_inl
       (fun a => (outerReply a, s)) <$> ProbOracleComp.query (spec := netSpec
         (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.inl q)) :=
-  (StateT.run_lift _ s).trans (by rw [bind_pure_comp, Functor.map_map])
+  StateT.run_lift_map _ _ s
 
 private theorem liftSubNet_map {β : Type} (f : α → β)
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
@@ -699,9 +701,8 @@ theorem isBounded_hybridWrap
   · erw [hybridWrap_handle_inr_inl]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((isQueryBounded_liftParty (h.2 _ s)).mono (Nat.le_succ t))
-  · erw [hybridWrap_handle_inr_inr]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+      (E := protocolSpec n SubIn SubOut NQ NR) (.inr q) Sum.inr s).mono (by omega)
 
 /-- Corruption routing adds no call. -/
 theorem isBounded_routeCorrupt {ιI : Type} {I : ιI → Type} (C : Finset (Fin n))
@@ -738,12 +739,13 @@ theorem hybridSim_polyBounded
   rw [Polynomial.eval_add, Polynomial.eval_one]
   refine ⟨(hS κ C).1.mono (Nat.le_succ _), fun q s => ?_⟩
   rcases q with p | q | q
-  · erw [hybridSimMachine_handle_inl]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
-  · erw [hybridSimMachine_handle_inr_inl]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (by omega))
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+      (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p) outerReply s).mono (by omega)
+  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
+      (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.inl q)) outerReply s).mono
+      (by omega)
   · erw [hybridSimMachine_handle_inr_inr]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((isQueryBounded_liftSubNet ((hS κ C).2 q s)).mono (Nat.le_succ _))
@@ -785,16 +787,8 @@ theorem EmulatesWithin.compose {pρ g : Polynomial ℕ}
     (h : EmulatesWithin π φ g ε) :
     EmulatesWithin (compose ρ π) (compose ρ φ)
       (compSimPoly (g.comp (Polynomial.X + 1) + 1))
-      (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
-  obtain ⟨pD, hg, hD⟩ := h.emulatesDummyWithin
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hSg, hadv⟩ := (hD.compose hρ).emulatesWithin AdvQ AdvR A pA hA
-  refine ⟨S, pS, hS, fun κ => (hSg κ).trans ?_, hadv⟩
-  have hD' : pD.eval (κ + pA.eval κ) ≤ g.eval (κ + pA.eval κ + 1) := by
-    simpa only [Polynomial.eval_one] using hg (κ + pA.eval κ)
-  exact eval_compSimPoly_mono (by
-    simpa only [Polynomial.eval_add, Polynomial.eval_comp, Polynomial.eval_X,
-      Polynomial.eval_one] using Nat.add_le_add_right hD' 1)
+      (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) :=
+  (h.emulatesDummyWithin_comp.compose hρ).emulatesWithin
 
 /-- Composition for `Emulates`, this library's novel call-bounded, fixed-`n`-party, port-model
 emulation notion, which is related to but is not UC emulation (Definition 9 of [Canetti2020]): a
