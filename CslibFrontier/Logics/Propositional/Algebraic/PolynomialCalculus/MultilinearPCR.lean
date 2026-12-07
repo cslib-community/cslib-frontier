@@ -790,13 +790,6 @@ private theorem toFinsupp_finset_sum {ι : Type*} (s : Finset ι) (g : ι → ML
   | empty => simp
   | insert a s ha ih => simp [Finset.sum_insert ha, ih]
 
-private theorem finsupp_finset_sum_apply {ι α : Type*} (s : Finset ι) (g : ι → α →₀ K) (u : α) :
-    (∑ x ∈ s, g x) u = ∑ x ∈ s, g x u := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp
-  | insert a s ha ih => simp only [Finset.sum_insert ha, Finsupp.add_apply, ih]
-
 theorem eq_sum_mono (p : MLPoly V K) : p = ∑ m ∈ p.support, mono m (p.coeff m) := by
   apply MLPoly.ext
   rw [toFinsupp_finset_sum]
@@ -1048,7 +1041,7 @@ theorem exists_mem_support_of_mem_toMLPoly {p : MvPolynomial (Literal V) K} {m' 
     congr 1
     conv_lhs => rw [MvPolynomial.as_sum p, map_sum]
   have hne : (toMLPoly p).toFinsupp m' ≠ 0 := Finsupp.mem_support_iff.mp hm'
-  rw [hsum, finsupp_finset_sum_apply] at hne
+  rw [hsum, Finset.sum_apply'] at hne
   obtain ⟨m, hm, hmn⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
   rw [toMLPoly_monomial] at hmn
   cases hopt : mlMonoOfFinsupp m with
@@ -1204,7 +1197,7 @@ theorem degree_mapVarsHom {W : Type*} (f : V → W) (hf : Function.Injective f)
     · rintro ⟨m, hm, rfl⟩
       exact Finsupp.mem_support_iff.mpr <| by
         change (p.toFinsupp.mapDomain (MLMono.mapVars f hf)) (MLMono.mapVars f hf m) ≠ 0
-        rw [Finsupp.mapDomain, Finsupp.sum, finsupp_finset_sum_apply]
+        rw [Finsupp.mapDomain, Finsupp.sum, Finset.sum_apply']
         have heq : ∑ a ∈ p.toFinsupp.support,
             (Finsupp.single (MLMono.mapVars f hf a) (p.toFinsupp a)) (MLMono.mapVars f hf m) =
             (Finsupp.single (MLMono.mapVars f hf m) (p.toFinsupp m)) (MLMono.mapVars f hf m) :=
@@ -1618,7 +1611,7 @@ theorem exists_preimage_restrict (l : Literal V) (val : Bool) (p : MLPoly V K)
   have hne : (restrict l val p).toFinsupp m' ≠ 0 := Finsupp.mem_support_iff.mp hm'
   change (p.toFinsupp.sum fun m c => match restrictMono l val m with
     | some m' => Finsupp.single m' c | none => 0) m' ≠ 0 at hne
-  rw [Finsupp.sum, finsupp_finset_sum_apply] at hne
+  rw [Finsupp.sum, Finset.sum_apply'] at hne
   obtain ⟨m, hm, hmn⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
   cases hr : restrictMono l val m with
   | none => simp [hr] at hmn
