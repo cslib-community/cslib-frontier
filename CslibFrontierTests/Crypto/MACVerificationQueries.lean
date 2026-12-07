@@ -311,9 +311,9 @@ private def replayAtKey {count : ℕ} (i : Fin (count + 1)) :
 example (i : Fin 2) :
     (multiKeyVqForgeExperiment (pure ()) (fun _ _ : Unit => pure true)
       (fun _ _ tag => tag) (replayAtKey i)).eval = PMF.pure (decide (i ≠ 0)) := by
-  simp only [multiKeyVqForgeExperiment, vqForgeExperiment, ProbComp.eval_bind,
+  simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, ProbComp.eval_bind,
     ProbComp.eval_map, PMF.bind_map, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracle, Signer.ofSign, freshPair,
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracleWithFreshness, Signer.ofSign, freshPair,
     runWith_norm, pmf_norm]
 
 example :
@@ -324,7 +324,8 @@ example :
         let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
         return ())).eval = PMF.pure (some 1) := by
   simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracle, Signer.ofSign,
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracleWithFreshness,
+    Signer.ofSign,
     freshPair, runWith_norm, pmf_norm]
 
 example (slot : Fin 2) :
@@ -337,7 +338,8 @@ example (slot : Fin 2) :
             replayAtKey 1))).eval = PMF.pure (decide (slot = 1)) := by
   rw [eval_vqForgeExperiment_multiKeyVqToSingleForgerAt]
   simp only [multiKeyVqSlotExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracle, Signer.ofSign,
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracleWithFreshness,
+    Signer.ofSign,
     freshPair, runWith_norm, pmf_norm]
 
 private theorem replayAtKey_weightedBudget {count : ℕ} (slot : Fin (count + 1)) :
@@ -365,9 +367,10 @@ example :
       (fun _ _ tag => tag) (chooseReplay <$> ProbComp.unifFin 1)).eval true = (2 : ℝ≥0∞)⁻¹ := by
   simp only [multiKeyVqForgeExperimentWithSetup, pmf_norm, ProbComp.eval_unifFin]
   rw [PMF.bind_apply, tsum_fintype, Fin.sum_univ_two]
-  simp only [chooseReplay, multiKeyVqForgeExperiment, vqForgeExperiment, pmf_norm,
+  simp only [chooseReplay, multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
     ProbOracleComp.eval_runState]
-  simp [PMF.uniformOfFintype_apply, OracleComp.replicateFin_eq_pi, replayAtKey, vqOracle,
+  simp [PMF.uniformOfFintype_apply, OracleComp.replicateFin_eq_pi, replayAtKey,
+    vqOracleWithFreshness,
     Signer.ofSign, freshPair, runWith_norm, pmf_norm]
 
 example :

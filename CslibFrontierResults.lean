@@ -23,6 +23,7 @@ import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.QueryDegreeSeparation
 import CslibFrontierResults.Entries.PermanentXorGadget
 import CslibFrontierResults.Entries.ODonnellCorrelationImmunity
+import CslibFrontierResults.Entries.LinearRecurringSequences
 import CslibFrontierResults.Entries.GraphicalMarkovCE
 import CslibFrontierResults.Entries.KnapsackSOS
 import CslibFrontierResults.Entries.CuttingPlanesInterpolation
@@ -114,6 +115,7 @@ import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.AsymmetricCommunication
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
+import CslibFrontierResults.Entries.NoncommutativeDeterminant
 import CslibFrontierResults.Entries.CutRankSubmodularity
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.WordsAvoidability
@@ -135,6 +137,7 @@ import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.BoostingMargin
+import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
@@ -148,6 +151,7 @@ import CslibFrontierResults.Entries.PolynomialHashing
 import CslibFrontierResults.Entries.AlmanWilliamsRigidity
 import CslibFrontierResults.Entries.LocalGoldreichLevin
 import CslibFrontierResults.Entries.EXPCollapse
+import CslibFrontierResults.Entries.LocalityUpperBounds
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
 import CslibFrontierResults.Entries.TwoProverNEXP
@@ -249,6 +253,7 @@ import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.CircuitPorts
+import CslibFrontierResults.Entries.MacWilliams
 import CslibFrontierResults.Entries.FaginMonadic
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
@@ -266,6 +271,7 @@ import CslibFrontierResults.Entries.LearningDistinguishers
 import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
+import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
 import CslibFrontierResults.Entries.BlackWhitePebbling
 import CslibFrontierResults.Entries.GoldenThompson
@@ -280,6 +286,7 @@ import CslibFrontierResults.Entries.MarketEquilibria
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
+import CslibFrontierResults.Entries.KinserSubspaceInequality
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
 import CslibFrontierResults.Entries.QuantumRaz

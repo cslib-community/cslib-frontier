@@ -92,15 +92,17 @@ theorem deletePrepGenProg_mk (U V w n_max h_space : ℕ)
 
 /-- When `searchBucketProg` reports `found = 1`, the returned logical index is `< bCount`, so
 `1 ≤ bCount`. -/
-private theorem searchBucketProg_found_imp_pos_bCount {U V w₀ n_max h_space w : ℕ}
+theorem searchBucketProg_found_imp_pos_bCount {U V w₀ n_max h_space w : ℕ}
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (h : SearchMicroChainPre U V w₀ n_max h_space w d s)
     (hfound :
-      ((Memory.spec 0).clientResult s (searchBucketProg U V w₀ n_max h_space d)).1.1 = 1) :
-    1 ≤ bCount n_max (gmAt d.1.1.1 U V w₀ n_max h_space s.mem) d.1.1.2 := by
+      searchResFound
+        ((Memory.spec 0).clientResult s (searchBucketProg U V w₀ n_max h_space d)) = 1) :
+    1 ≤ bCount n_max (gmAt (ovfQueryBase d) U V w₀ n_max h_space s.mem) (ovfQueryBucket d) := by
   obtain ⟨L, hchain, hc_lt⟩ := h.2.2.2.2
   have hres := (searchBucketProg_spec h.1 h.2.1 h.2.2.1 h.2.2.2.1 hchain hc_lt).2.2
-  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound, ovfSearchIdx] at hres
+  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound, ovfSearchIdx] at hres ⊢
+  dsimp only [searchResFound] at hfound
   split_ifs at hres <;> omega
 
 theorem realizes_deletePrepGen :
@@ -123,7 +125,7 @@ theorem realizes_deletePrepGen :
     rw [(searchBucketProg_spec h.1 h.2.1 h.2.2.1 h.2.2.2.1 hchain hc_lt).1]
     have hbc := searchBucketProg_found_imp_pos_bCount h hc
     rw [clientResult_lastSlotOfProg d.1.1 s h.2.2.2.1 h.2.1 hbc]
-    exact (slotOf_lt_and_injective h.2.2.2.1).1 d.1.1.2 h.2.1 _ (by omega)
+    exact (slotOf_lt_and_injective h.2.2.2.1).1 d.1.1.2 h.2.1 _ (Nat.sub_lt hbc Nat.one_pos)
 
 /-- Search header `(found, j_del)` in a `deletePrepProg` result
 `(((found, j_del), phys_del), q_last)`. -/
@@ -302,7 +304,7 @@ theorem deleteSwapGenPre_mk (U V w₀ n_max h_space w : ℕ)
       DeleteSwapPre U V w₀ n_max h_space w d s := Iff.rfl
 
 /-- `AllChainsValid` gives the `UnlinkIfIndexedPre` neighbour bounds for an indexed member `j`. -/
-private theorem unlinkIfIndexedPre_of_allChainsValid {U V w₀ n_max h_space w base b m j : ℕ}
+theorem unlinkIfIndexedPre_of_allChainsValid {U V w₀ n_max h_space w base b m j : ℕ}
     {L : ℕ → ℕ → List ℕ} {s : Memory.State}
     (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
     (hb : b < numBuckets n_max) (hm : m < numMicroPerBucket n_max)
@@ -344,7 +346,7 @@ attribute [local irreducible] mkDictParams
 
 /-- Pure state effect and `AllChainsValid` update of `deleteSwapProg`: unlinks `j_last`, copies the
 last slot's payload into `phys_del`, and prepends `j_del` into `(b, m_last)`. -/
-private theorem deleteSwapProg_effect
+theorem deleteSwapProg_effect
     {U V w₀ n_max h_space base b j_del phys_del m_last j_last : ℕ}
     {L : ℕ → ℕ → List ℕ} {s : Memory.State} (hw : 0 < w₀)
     (hslot : SlotStoreInv n_max (gmAt base U V w₀ n_max h_space s.mem))

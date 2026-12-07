@@ -264,7 +264,7 @@ theorem gmPushSlabProg_effect {U V w n_max h_space base b : ℕ}
 
 /-- Bounds for the reads and writes of `gmPushSlabProg`, stated on the results of its reads;
 shared by `realizes_gmPushSlabGen` and `validProg_gmPushSlab`. -/
-private theorem gmPushSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem gmPushSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
@@ -414,7 +414,7 @@ theorem gmUnlinkTopSlabProg_effect {U V w n_max h_space base b : ℕ}
 
 /-- Bounds for the reads and writes of `gmUnlinkTopSlabProg`, stated on the results of its reads;
 shared by `realizes_gmUnlinkTopSlabGen` and `validProg_gmUnlinkTopSlab`. -/
-private theorem gmUnlinkTopSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem gmUnlinkTopSlab_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : SlabBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmQIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 0) ∧
@@ -642,32 +642,32 @@ theorem gmRelinkMovedSlabProg_effect {U V w n_max h_space base p_del p_last : �
 
 /-- Bounds for the reads and writes of `gmRelinkMovedSlabProg`, stated on the results of its
 reads; shared by `realizes_gmRelinkMovedSlabGen` and `validProg_gmRelinkMovedSlab`. -/
-private theorem gmRelinkMovedSlab_bounds {U V w₀ n_max h_space : ℕ}
-    {d : (ℕ × ℕ) × ℕ} {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
-    (h : GmMovedSlabInv U V w₀ n_max h_space d.1.1 d.1.2 d.2 s) :
+theorem gmRelinkMovedSlab_bounds {U V w₀ n_max h_space base p_del p_last : ℕ}
+    {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
+    (h : GmMovedSlabInv U V w₀ n_max h_space base p_del p_last s) :
     let e_blast := (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let s1 := (Memory.spec 0).clientState s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let e_slast := (Memory.spec 0).clientResult s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let s2 := (Memory.spec 0).clientState s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let e_qlast := (Memory.spec 0).clientResult s2
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * e_blast))
-    gmSlabMetaBase n_max + 4 * d.2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 1 < globalMetaLen n_max ∧
+      (readGMProg U V w₀ n_max h_space (base, 4 + 3 * e_blast))
+    gmSlabMetaBase n_max + 4 * p_last < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 1 < globalMetaLen n_max ∧
     4 + 3 * e_blast < globalMetaLen n_max ∧
     (e_slast < dirSlabsPerBucket n_max →
       gmSlabDirBase n_max + e_blast * dirSlabsPerBucket n_max + e_slast < globalMetaLen n_max) ∧
     e_slast + 1 ≤ n_max ∧
     (e_slast + 1 = e_qlast → 4 + 3 * e_blast + 2 < globalMetaLen n_max) := by
   rcases h with ⟨_, hp_last_cap, hb_last, hs_le, _⟩
-  set gm := gmAt d.1.1 U V w₀ n_max h_space s.mem
+  set gm := gmAt base U V w₀ n_max h_space s.mem
   obtain ⟨hownB_lt, hownS_lt, -, -⟩ := gmSlabMeta_lt hb_pos hp_last_cap
   intro e_blast s1 e_slast s2 e_qlast
-  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max d.2) := clientResult_readGMProg s hownB_lt
-  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max d.2) := clientResult_readGMProg s hownS_lt
+  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max p_last) := clientResult_readGMProg s hownB_lt
+  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max p_last) := clientResult_readGMProg s hownS_lt
   rw [heblast, heslast]
   exact ⟨hownB_lt, hownS_lt, gmQIdx_lt hb_pos hb_last, gmSlabDirIdx_lt hb_pos hb_last,
     hs_le, fun _ => gmSlabTopIdx_lt hb_pos hb_last⟩
@@ -786,51 +786,51 @@ theorem gmLinkMovedNeighborsProg_effect {U V w n_max h_space base p_del p_last :
 
 /-- Bounds for the reads and writes of `gmLinkMovedNeighborsProg`, stated on the results of its
 reads; shared by `realizes_gmLinkMovedNeighborsGen` and `validProg_gmLinkMovedNeighbors`. -/
-private theorem gmLinkMovedNeighbors_bounds {U V w₀ n_max h_space : ℕ}
-    {d : (ℕ × ℕ) × ℕ} {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
-    (h : GmMovedSlabInv U V w₀ n_max h_space d.1.1 d.1.2 d.2 s) :
+theorem gmLinkMovedNeighbors_bounds {U V w₀ n_max h_space base p_del p_last : ℕ}
+    {s : Memory.State} (hb_pos : 0 < bucketBits n_max)
+    (h : GmMovedSlabInv U V w₀ n_max h_space base p_del p_last s) :
     let e_blast := (Memory.spec 0).clientResult s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let s1 := (Memory.spec 0).clientState s
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last))
     let e_slast := (Memory.spec 0).clientResult s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let s2 := (Memory.spec 0).clientState s1
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 1))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 1))
     let e_bellast := (Memory.spec 0).clientResult s2
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 2))
     let s3 := (Memory.spec 0).clientState s2
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 2))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 2))
     let e_abvlast := (Memory.spec 0).clientResult s3
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 3))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 3))
     let s4 := (Memory.spec 0).clientState s3
-      (readGMProg U V w₀ n_max h_space (d.1.1, gmSlabMetaBase n_max + 4 * d.2 + 3))
+      (readGMProg U V w₀ n_max h_space (base, gmSlabMetaBase n_max + 4 * p_last + 3))
     let e_qlast := (Memory.spec 0).clientResult s4
-      (readGMProg U V w₀ n_max h_space (d.1.1, 4 + 3 * e_blast))
-    gmSlabMetaBase n_max + 4 * d.2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 1 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.2 + 3 < globalMetaLen n_max ∧
+      (readGMProg U V w₀ n_max h_space (base, 4 + 3 * e_blast))
+    gmSlabMetaBase n_max + 4 * p_last < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 1 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 2 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_last + 3 < globalMetaLen n_max ∧
     4 + 3 * e_blast < globalMetaLen n_max ∧
     (0 < e_slast → gmSlabMetaBase n_max + 4 * e_bellast + 3 < globalMetaLen n_max) ∧
     e_slast + 1 ≤ n_max ∧
     (e_slast + 1 < e_qlast → gmSlabMetaBase n_max + 4 * e_abvlast + 2 < globalMetaLen n_max) ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 + 1 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 + 2 < globalMetaLen n_max ∧
-    gmSlabMetaBase n_max + 4 * d.1.2 + 3 < globalMetaLen n_max := by
+    gmSlabMetaBase n_max + 4 * p_del < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_del + 1 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_del + 2 < globalMetaLen n_max ∧
+    gmSlabMetaBase n_max + 4 * p_del + 3 < globalMetaLen n_max := by
   rcases h with ⟨hp_del_cap, hp_last_cap, hb_last, hs_le, hbel_cap, habv_cap, _⟩
-  set gm := gmAt d.1.1 U V w₀ n_max h_space s.mem
+  set gm := gmAt base U V w₀ n_max h_space s.mem
   obtain ⟨hownB_lt, hownS_lt, hbel_lt, habv_lt⟩ := gmSlabMeta_lt hb_pos hp_last_cap
   obtain ⟨hdel0, hdel1, hdel2, hdel3⟩ := gmSlabMeta_lt hb_pos hp_del_cap
   intro e_blast s1 e_slast s2 e_bellast s3 e_abvlast s4 e_qlast
-  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max d.2) := clientResult_readGMProg s hownB_lt
-  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max d.2) := clientResult_readGMProg s hownS_lt
-  have hebellast : e_bellast = gm (gmSlabBelowIdx n_max d.2) := clientResult_readGMProg s hbel_lt
-  have heabvlast : e_abvlast = gm (gmSlabAboveIdx n_max d.2) := clientResult_readGMProg s habv_lt
-  have hq_lt : 4 + 3 * gm (gmSlabOwnerBIdx n_max d.2) < globalMetaLen n_max :=
+  have heblast : e_blast = gm (gmSlabOwnerBIdx n_max p_last) := clientResult_readGMProg s hownB_lt
+  have heslast : e_slast = gm (gmSlabOwnerSIdx n_max p_last) := clientResult_readGMProg s hownS_lt
+  have hebellast : e_bellast = gm (gmSlabBelowIdx n_max p_last) := clientResult_readGMProg s hbel_lt
+  have heabvlast : e_abvlast = gm (gmSlabAboveIdx n_max p_last) := clientResult_readGMProg s habv_lt
+  have hq_lt : 4 + 3 * gm (gmSlabOwnerBIdx n_max p_last) < globalMetaLen n_max :=
     gmQIdx_lt hb_pos hb_last
-  have heqlast : e_qlast = gm (gmQIdx (gm (gmSlabOwnerBIdx n_max d.2))) := by
+  have heqlast : e_qlast = gm (gmQIdx (gm (gmSlabOwnerBIdx n_max p_last))) := by
     dsimp only [e_qlast]; rw [heblast]; exact clientResult_readGMProg s hq_lt
   rw [heblast, heslast, hebellast, heabvlast, heqlast]
   exact ⟨hownB_lt, hownS_lt, hbel_lt, habv_lt, hq_lt,

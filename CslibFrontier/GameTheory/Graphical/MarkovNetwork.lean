@@ -19,6 +19,7 @@ import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.LinearAlgebra.Dual.Lemmas
+import Mathlib.LinearAlgebra.StdBasis
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -618,6 +619,8 @@ end Cycle4Counterexample
 
 section MaxEntropy
 
+open scoped Topology
+
 variable {ι : Type*} {S : ι → Type*} [Fintype ι] [∀ i, Finite (S i)]
 
 /-- If the closed-neighborhood marginals of `σ` admit a strictly positive representative, they
@@ -753,33 +756,35 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
       exact not_lt_of_ge (hτStar_max hτt_mem) hgt
     -- Step 4: First-order stationarity along the kernel of the neighborhood-marginal linear map.
     let Y := Σ i : ι, ∀ j : ClosedNeighborhood G i, S j.val
-    let A : (X → ℝ) →ₗ[ℝ] (Y → ℝ) :=
-      { toFun := fun v y =>
-          ∑ s : X, if (fun j : ClosedNeighborhood G y.1 => s j.val) = y.2 then v s else 0
-        map_add' := fun v w => by
-          ext ⟨i, u⟩
-          simp only [Pi.add_apply, ← sum_add_distrib]
-          refine sum_congr rfl fun s _ => ?_
-          split_ifs <;> ring
-        map_smul' := fun c v => by
-          ext ⟨i, u⟩
-          simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-          refine sum_congr rfl fun s _ => ?_
-          split_ifs <;> ring }
-    let φ : Module.Dual ℝ (X → ℝ) :=
-      { toFun := fun v => ∑ s : X, (-Real.log (τStar.weights s) - 1) * v s
-        map_add' := fun v w => by
-          simp only [Pi.add_apply, mul_add, sum_add_distrib]
-        map_smul' := fun c v => by
-          simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, mul_sum]
-          refine sum_congr rfl fun s _ => by ring }
+    let features (s : X) : Y → ℝ :=
+      ∑ i : ι, Pi.single ⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ 1
+    let basis := Pi.basisFun ℝ X
+    let A : (X → ℝ) →ₗ[ℝ] (Y → ℝ) := basis.constr ℝ features
+    have hA (v : X → ℝ) (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.val) :
+        A v ⟨i, u⟩ =
+          ∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u then v s else 0 := by
+      rw [show A v = ∑ s : X, v s • features s from Module.piEquiv_apply_apply X ℝ _ features v]
+      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+      refine sum_congr rfl fun s _ => ?_
+      dsimp only [features]
+      rw [Finset.sum_apply, Fintype.sum_eq_single i fun k hki =>
+        Pi.single_eq_of_ne (fun h => hki (congrArg Sigma.fst h).symm) _]
+      rw [Pi.single_apply, mul_ite, mul_one, mul_zero]
+      exact if_congr ⟨fun h => (eq_of_heq (Sigma.mk.inj_iff.mp h).2).symm,
+        fun h => congrArg (Sigma.mk i) h.symm⟩ rfl rfl
+    have hA_weights (τ : Convexity.StdSimplex ℝ X) (i : ι)
+        (u : ∀ j : ClosedNeighborhood G i, S j.val) :
+        A τ.weights ⟨i, u⟩ = neighborhoodMarginal G τ i u := by
+      rw [hA, neighborhoodMarginal_eq_sum]
+    let slope (s : X) : ℝ := -Real.log (τStar.weights s) - 1
+    let φ : Module.Dual ℝ (X → ℝ) := basis.constr ℝ slope
     have hφ_ker : φ ∈ (LinearMap.ker A).dualAnnihilator := by
       rw [Submodule.mem_dualAnnihilator]
       intro v hv
       rw [LinearMap.mem_ker] at hv
       have hv_marg : ∀ (i : ι) (u : ∀ j : ClosedNeighborhood G i, S j.val),
           (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u then v s else 0) = 0 :=
-        fun i u => congrFun hv ⟨i, u⟩
+        fun i u => (hA v i u).symm.trans (congrFun hv ⟨i, u⟩)
       obtain ⟨i₀⟩ := hι
       have hv_sum : ∑ s : X, v s = 0 := by
         have hsum0 : ∑ u : (∀ j : ClosedNeighborhood G i₀, S j.val),
@@ -787,50 +792,24 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
           sum_eq_zero fun u _ => hv_marg i₀ u
         rw [sum_comm] at hsum0
         simpa only [sum_ite_eq univ, mem_univ, ↓reduceIte] using hsum0
-      obtain ⟨s_any⟩ := τStar.nonempty
-      let m : ℝ := univ.inf' ⟨s_any, mem_univ _⟩ (fun s => τStar.weights s)
-      have hm_pos : 0 < m :=
-        (Finset.lt_inf'_iff _).mpr fun s _ => hτStar_pos s
-      let Mv : ℝ := 1 + ∑ s : X, |v s|
-      have hMv_pos : 0 < Mv :=
-        add_pos_of_pos_of_nonneg zero_lt_one (sum_nonneg fun s _ => abs_nonneg _)
-      let δ : ℝ := m / Mv
-      have hδ_pos : 0 < δ := div_pos hm_pos hMv_pos
       let g : ℝ → ℝ := fun t => ∑ s : X, Real.negMulLog (τStar.weights s + t * v s)
       have hg_max : IsLocalMax g 0 := by
+        have hnear : ∀ᶠ t : ℝ in 𝓝 0, ∀ s : X, 0 ≤ τStar.weights s + t * v s := by
+          refine Filter.eventually_all.mpr fun s => ?_
+          have hc : ContinuousAt (fun t : ℝ => τStar.weights s + t * v s) 0 := by fun_prop
+          exact hc.eventually_const_le (by simpa only [zero_mul, add_zero] using hτStar_pos s)
         rw [IsLocalMax, IsMaxFilter]
-        filter_upwards [Metric.ball_mem_nhds (0 : ℝ) hδ_pos] with t ht
-        rw [Metric.mem_ball, Real.dist_eq, sub_zero] at ht
-        have hw_nn : ∀ s : X, 0 ≤ τStar.weights s + t * v s := by
-          intro s
-          have hms : m ≤ τStar.weights s := Finset.inf'_le _ (mem_univ s)
-          have hvs : |v s| ≤ Mv := by
-            have := single_le_sum (fun x _ => abs_nonneg (v x)) (mem_univ s)
-            linarith
-          have habs : |t * v s| < m := by
-            rw [abs_mul]
-            calc |t| * |v s| ≤ |t| * Mv := mul_le_mul_of_nonneg_left hvs (abs_nonneg t)
-              _ < δ * Mv := mul_lt_mul_of_pos_right ht hMv_pos
-              _ = m := div_mul_cancel₀ m hMv_pos.ne'
-          linarith [(abs_lt.mp habs).1]
+        filter_upwards [hnear] with t hw_nn
         have hw_sum : ∑ s : X, (τStar.weights s + t * v s) = 1 := by
           rw [sum_add_distrib, τStar.total_of_fintype, ← mul_sum, hv_sum, mul_zero, add_zero]
         let τt : Convexity.StdSimplex ℝ X := Convexity.StdSimplex.ofFintype _ hw_nn hw_sum
         have hτt_mem : τt ∈ K := by
           intro i u
-          rw [neighborhoodMarginal_eq_sum]
-          simp only [τt, Convexity.StdSimplex.weights_ofFintype]
-          have hsplit : (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u
-                then τStar.weights s + t * v s else 0) =
-              (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u
-                then τStar.weights s else 0) +
-              t * (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u
-                then v s else 0) := by
-            rw [mul_sum, ← sum_add_distrib]
-            refine sum_congr rfl fun s _ => ?_
-            split_ifs <;> ring
-          rw [hsplit, hv_marg i u, mul_zero, add_zero, ← neighborhoodMarginal_eq_sum]
-          exact hτStar_mem i u
+          rw [← hτStar_mem i u, ← hA_weights, ← hA_weights]
+          have hpres : A τt.weights = A τStar.weights := by
+            change A ((τStar.weights : X → ℝ) + t • v) = A _
+            rw [map_add, map_smul, hv, smul_zero, add_zero]
+          exact congrFun hpres ⟨i, u⟩
         have hle : H τt ≤ H τStar := hτStar_max hτt_mem
         simpa only [g, H, τt, Convexity.StdSimplex.weights_ofFintype, zero_mul, add_zero] using hle
       have hg_deriv : HasDerivAt g (φ v) 0 := by
@@ -844,7 +823,8 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
             simpa only [zero_mul, add_zero] using
               Real.hasDerivAt_negMulLog (hτStar_pos s).ne'
           exact houter.comp (0 : ℝ) hlin
-        exact HasDerivAt.fun_sum hterm
+        rw [show φ v = ∑ s : X, v s • slope s from Module.piEquiv_apply_apply X ℝ ℝ slope v]
+        simpa only [slope, smul_eq_mul, mul_comm] using HasDerivAt.fun_sum hterm
       exact hg_max.hasDerivAt_eq_zero hg_deriv
     -- Step 5: Dual map surjectivity yields Lagrange multipliers on closed neighborhoods.
     rw [← LinearMap.range_dualMap_eq_dualAnnihilator_ker] at hφ_ker
@@ -853,32 +833,11 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
       fun i u => Real.exp (-η (Pi.single ⟨i, u⟩ 1))
     refine ⟨τStar, hτStar_mem, ψ, Real.exp 1, fun i u => Real.exp_pos _, Real.exp_pos 1,
       fun s => ?_⟩
-    have hsingle : A (Pi.single s 1) =
-        ∑ i : ι, Pi.single (⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ : Y) (1 : ℝ) := by
-      ext ⟨i', u'⟩
-      simp only [A, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply]
-      have hLHS : (∑ t : X, if (fun j : ClosedNeighborhood G i' => t j.val) = u'
-            then (Pi.single s (1 : ℝ) : X → ℝ) t else 0) =
-          if (fun j : ClosedNeighborhood G i' => s j.val) = u' then (1 : ℝ) else 0 := by
-        rw [Fintype.sum_eq_single s fun _ hts => by simp [Pi.single_eq_of_ne hts]]
-        simp
-      have hRHS : (∑ i : ι, (Pi.single (⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ : Y)
-            (1 : ℝ) : Y → ℝ) ⟨i', u'⟩) =
-          if (fun j : ClosedNeighborhood G i' => s j.val) = u' then (1 : ℝ) else 0 := by
-        rw [Fintype.sum_eq_single i' fun _ hii' =>
-          Pi.single_eq_of_ne (fun heq => hii' (congrArg Sigma.fst heq).symm) _]
-        rw [Pi.single_apply]
-        exact if_congr ⟨fun h => (eq_of_heq (Sigma.mk.inj_iff.mp h).2).symm,
-          fun h => congrArg (Sigma.mk i') h.symm⟩ rfl rfl
-      rw [hLHS, hRHS]
     have hdual : ∑ i : ι, η (Pi.single ⟨i, fun j : ClosedNeighborhood G i => s j.val⟩ 1) =
         -Real.log (τStar.weights s) - 1 := by
-      have hev := congrArg (fun f : Module.Dual ℝ (X → ℝ) => f (Pi.single s 1)) hη
-      simp only [LinearMap.dualMap_apply, hsingle, map_sum, φ, LinearMap.coe_mk,
-        AddHom.coe_mk] at hev
-      rw [sum_eq_single s (fun t _ hts => by simp [Pi.single_eq_of_ne hts])
-        (fun h => (h (mem_univ s)).elim)] at hev
-      simpa only [Pi.single_eq_same, mul_one] using hev
+      have hev := congrArg (fun f : Module.Dual ℝ (X → ℝ) => f (basis s)) hη
+      simpa only [LinearMap.dualMap_apply, A, φ, slope, Module.Basis.constr_basis, features,
+        map_sum] using hev
     calc τStar.weights s
         = Real.exp (Real.log (τStar.weights s)) := (Real.exp_log (hτStar_pos s)).symm
       _ = Real.exp ((∑ i : ι, -η (Pi.single ⟨i, fun j => s j.val⟩ 1)) - 1) := by
