@@ -14,8 +14,10 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts/cache/setup-gcs.sh"
 FAKE_GCLOUD = r"""#!/usr/bin/env bash
 # Nothing exists yet, so every step creates its resources, unless FAKE_BUCKET says that the
-# bucket exists (`exists`) or that asking about it is refused (`denied`). FAKE_POLICY is the
-# bucket's IAM policy, and FAKE_POLICY_FAILS makes reading it fail.
+# bucket exists (`exists`) or that asking about it is refused (`denied`, with a message that
+# happens to contain "404" and "not found"). FAKE_POLICY is the bucket's IAM policy,
+# FAKE_POLICY_FAILS makes reading it fail, and FAKE_CREATE_FAILS makes creating the bucket fail,
+# as it does when the bucket exists.
 printf 'gcloud %s\n' "$*" >> "$FAKE_LOG"
 for arg in "$@"; do
   case "$arg" in --policy-from-file=*|--lifecycle-file=*) cat "${arg#*=}" >> "$FAKE_LOG" ;; esac
@@ -27,9 +29,12 @@ case "$*" in
   *"storage buckets describe"*)
     case "${FAKE_BUCKET:-}" in
       exists) echo bucket; exit 0 ;;
-      denied) echo "ERROR: 403 does not have storage.buckets.get access" >&2; exit 1 ;;
+      denied) echo "ERROR: 403 no storage.buckets.get access to gs://not-found-404-cache" >&2; exit 1 ;;
       *) echo "ERROR: (gcloud.storage.buckets.describe) gs://bucket not found: 404." >&2; exit 1 ;;
     esac ;;
+  *"storage buckets create"*)
+    [ -z "${FAKE_CREATE_FAILS:-}" ] || { echo "ERROR: 409 the bucket already exists" >&2; exit 1; }
+    ;;
   *"projects describe"*"--format"*) echo 123456789 ;;
   *describe*) exit 1 ;;
   *"channels list"*) ;;
@@ -41,7 +46,7 @@ exit 0
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs bash")
 class SetupTests(unittest.TestCase):
-    def run_refused(self, **settings: str) -> tuple[str, str]:
+    def run_refused(self, *steps: str, **settings: str) -> tuple[str, str]:
         """Run the script expecting exit status 2; return the recorded calls and its stderr."""
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "gcloud"
@@ -53,8 +58,8 @@ class SetupTests(unittest.TestCase):
                                   "EGRESS_ALERT_GB"}}
             env.update(PATH=directory + os.pathsep + env["PATH"], FAKE_LOG=str(log),
                        PROJECT="proj", **settings)
-            result = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True,
-                                    text=True, timeout=60)
+            result = subprocess.run(["bash", str(SCRIPT), *steps], env=env,
+                                    capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 2, result.stderr)
             return (log.read_text() if log.exists() else ""), result.stderr
 
@@ -196,17 +201,49 @@ class SetupTests(unittest.TestCase):
         self.assertIn("IAM policy could not be read", error)
         self.assertIn("nothing was changed", error)
 
-    def test_target_whose_existence_cannot_be_established_is_not_changed(self) -> None:
-        log, error = self.run_refused(PROFILE="bump", FAKE_BUCKET="denied")
-        self.assertEqual(log.splitlines(), self.READS("complexitylib-bump-cache")[:1])
-        self.assertIn("could not establish whether gs://complexitylib-bump-cache exists", error)
+    CREATE = ("gcloud storage buckets create gs://{0} --project=proj --location=us-east1 "
+              "--uniform-bucket-level-access --soft-delete-duration=0 "
+              "--default-storage-class=STANDARD")
+
+    def test_unverified_target_proceeds_only_if_this_run_creates_it(self) -> None:
+        # A failed lookup says nothing, whatever it prints: here it is a refusal whose message
+        # contains "404" and "not found", and a plain not-found answer for a bucket that then
+        # appears before the `bucket` step. In both the bucket exists, so creating it fails, and
+        # the run must stop before the lifecycle update and every grant.
+        for lookup in ("denied", "absent"):
+            with self.subTest(lookup=lookup):
+                log, error = self.run_refused(PROFILE="bump", FAKE_BUCKET=lookup,
+                                              FAKE_CREATE_FAILS="1")
+                bucket = "complexitylib-bump-cache"
+                self.assertEqual(log.splitlines(),
+                                 [self.READS(bucket)[0], self.CREATE.format(bucket)])
+                self.assertIn("could not be created and was not verified", error)
+                self.assertIn("nothing was changed", error)
+
+    def test_later_steps_alone_refuse_an_unverified_target(self) -> None:
+        # Rerunning one step skips `bucket`, so nothing has created the target in this run.
+        for step in ("writer", "killswitch"):
+            for lookup in ("denied", "absent"):
+                with self.subTest(step=step, lookup=lookup):
+                    log, error = self.run_refused(step, PROFILE="bump", FAKE_BUCKET=lookup)
+                    self.assertEqual(log.splitlines(),
+                                     self.READS("complexitylib-bump-cache")[:1])
+                    self.assertIn("neither verified as a bucket of its own nor created", error)
+        # With the bucket verified, the same single step runs.
+        log, _ = self.run_setup("writer", PROFILE="bump", FAKE_BUCKET="exists",
+                                FAKE_POLICY='{"bindings":[]}')
+        self.assertIn("service-accounts create bump-cache-writer ", log)
 
     def test_new_bucket_is_still_created(self) -> None:
         log, _ = self.run_setup("bucket", PROFILE="bump")
-        self.assertEqual(log.splitlines()[0], self.READS("complexitylib-bump-cache")[0])
+        bucket = "complexitylib-bump-cache"
+        self.assertEqual(log.splitlines()[:2], [self.READS(bucket)[0], self.CREATE.format(bucket)])
         self.assertNotIn("get-iam-policy", log)
-        self.assertIn("storage buckets create gs://complexitylib-bump-cache ", log)
         self.assertIn('"age":30', log)
+        # A whole first-time run goes on to the grants and the kill switch.
+        log, _ = self.run_setup(PROFILE="bump")
+        self.assertIn("service-accounts create bump-cache-writer ", log)
+        self.assertIn("functions deploy bump-cache-kill-switch ", log)
 
     def test_unknown_profile_runs_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

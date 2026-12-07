@@ -82,13 +82,19 @@ case "$PROFILE" in
   *) echo "PROFILE must be main or bump" >&2; exit 2 ;;
 esac
 WRITER="$WRITER_ID@$PROJECT.iam.gserviceaccount.com"
+# The bump profile changes a bucket only in one of two states, and `require_target` stops every
+# step that would touch it in any other:
+#   verified  the bucket existed, its IAM policy was read in full, and the policy gives the main
+#             writer nothing (a main bucket set up under another name is recognised by its writer);
+#   created   this run created it.
+# A lookup that fails says nothing either way, whatever its message: the bucket may exist and be
+# unreadable, so the state stays `unknown` and only a successful creation can change it. The
+# right to change a bucket's lifecycle is separate from the right to read its policy, and a
+# bucket can appear after this check, so neither a failed read nor an earlier "not found" lets
+# an existing bucket through.
+TARGET_STATE=unknown
 if [ "$PROFILE" = bump ]; then
-  # A main bucket set up under another name is recognised by its writer. Before any change,
-  # establish that the target is either new or an existing bucket whose policy was read in full
-  # and gives the main writer nothing; anything that cannot be established stops the script,
-  # because the `bucket` step would change an existing bucket's lifecycle, and the right to do
-  # that is separate from the right to read its policy.
-  if target="$(gcloud storage buckets describe "gs://$BUCKET" --format='value(name)' 2>&1)"; then
+  if gcloud storage buckets describe "gs://$BUCKET" --format='value(name)' >/dev/null 2>&1; then
     if ! policy="$(gcloud storage buckets get-iam-policy "gs://$BUCKET" --format=json 2>/dev/null)"; then
       echo "PROFILE=bump: gs://$BUCKET exists but its IAM policy could not be read, so it" \
         "cannot be told apart from the main bucket; nothing was changed" >&2
@@ -99,16 +105,21 @@ if [ "$PROFILE" = bump ]; then
         echo "PROFILE=bump needs a bucket of its own: the main writer has access to gs://$BUCKET" >&2
         exit 2 ;;
     esac
-  else
-    case "$target" in
-      *"not found"*|*"Not Found"*|*404*) ;;   # a new bucket: the `bucket` step creates it
-      *)
-        echo "PROFILE=bump: could not establish whether gs://$BUCKET exists, so it cannot be" \
-          "told apart from the main bucket; nothing was changed" >&2
-        exit 2 ;;
-    esac
+    TARGET_STATE=verified
   fi
 fi
+
+# require_target: in the bump profile, stop unless the bucket was verified or created by this run.
+require_target() {
+  [ "$PROFILE" != bump ] && return 0
+  case "$TARGET_STATE" in
+    verified|created) ;;
+    *)
+      echo "PROFILE=bump: gs://$BUCKET was neither verified as a bucket of its own nor created" \
+        "by this run; nothing more was changed. Run the \`bucket\` step first for a new bucket." >&2
+      exit 2 ;;
+  esac
+}
 KILLER="$KILLER_ID@$PROJECT.iam.gserviceaccount.com"
 
 gc() { echo "+ gcloud $*" >&2; gcloud "$@"; }
@@ -125,9 +136,25 @@ step_project() {
 }
 
 step_bucket() {
-  gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 ||
-    gc storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$REGION" \
-      --uniform-bucket-level-access --soft-delete-duration=0 --default-storage-class=STANDARD
+  if [ "$PROFILE" = bump ]; then
+    # An unverified target must be created here: a creation that fails, as it does for a bucket
+    # that already exists, stops the run before the updates and grants below.
+    if [ "$TARGET_STATE" != verified ]; then
+      if ! gc storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$REGION" \
+          --uniform-bucket-level-access --soft-delete-duration=0 --default-storage-class=STANDARD
+      then
+        echo "PROFILE=bump: gs://$BUCKET could not be created and was not verified as a bucket" \
+          "of its own (it may exist already); nothing was changed" >&2
+        exit 2
+      fi
+      TARGET_STATE=created
+    fi
+  else
+    gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 ||
+      gc storage buckets create "gs://$BUCKET" --project="$PROJECT" --location="$REGION" \
+        --uniform-bucket-level-access --soft-delete-duration=0 --default-storage-class=STANDARD
+  fi
+  require_target
   # Revision mappings older than MAPPING_DAYS (180; 30 for the bump bucket) are dropped; artifacts
   # are shared between revisions and are pruned separately (README: "Pruning").
   local lifecycle
@@ -142,6 +169,7 @@ step_bucket() {
 }
 
 step_writer() {
+  require_target
   gcloud iam workload-identity-pools describe "$POOL" --project="$PROJECT" --location=global \
     >/dev/null 2>&1 ||
     gc iam workload-identity-pools create "$POOL" --project="$PROJECT" --location=global \
@@ -184,6 +212,7 @@ step_budget() {
 }
 
 step_killswitch() {
+  require_target
   gcloud iam service-accounts describe "$KILLER" --project="$PROJECT" >/dev/null 2>&1 ||
     gc iam service-accounts create "$KILLER_ID" --project="$PROJECT" \
       --display-name="$KILLER_NAME"

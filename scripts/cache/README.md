@@ -844,10 +844,12 @@ CI skips the upload until the repository variable `LAKE_CACHE_BUCKET` is set.
 runs in the existing project and leaves the main bucket, its writer, its identity pool and its
 alert untouched ([The bump/next bucket](#the-bumpnext-bucket)). The target is named by
 `BUMP_BUCKET` (default `complexitylib-bump-cache`), never by `BUCKET`, which in this profile
-still names the main bucket. Before any change the script checks the target: it stops when the
-two names are equal, when the target exists and the main writer has access to it, and when it
-cannot establish that (the bucket's existence or its IAM policy could not be read). A bucket
-that does not exist yet is created:
+still names the main bucket. The script stops when the two names are equal. Beyond that it
+changes the target in only two cases: the bucket existed, its IAM policy was read in full and
+the main writer has no access to it; or this run created it. A lookup that fails proves neither,
+so the `bucket` step then has to create the bucket, and a creation that fails (the bucket
+exists after all) ends the run before any update or grant. The `writer` and `killswitch` steps
+run alone make the same check:
 
 | Step | Creates |
 | --- | --- |
