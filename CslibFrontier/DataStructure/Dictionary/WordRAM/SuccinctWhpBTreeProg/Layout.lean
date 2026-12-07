@@ -1250,7 +1250,7 @@ theorem whpBTreeSliceRefProg_eq_pure (cp : WhpCoreParams) (base sIdx : ℕ) :
   simp only [whpBTreeSliceRefProg, pure_bind]
   rfl
 
-private theorem whp_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
+theorem btree_slice_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     (3 ≤ tMinWhp n_max ∧
       4 * tMinWhp n_max ≤ 2 ^ nodeMetaBitsWhp n_max ∧
       2 * tMinWhp n_max < 2 ^ keyLaneBitsWhp n_max ∧
@@ -1302,7 +1302,7 @@ theorem valid_whpBTreeSliceRef {c U V w n_max base sIdx : ℕ}
   have htot_le := totalBTreeNodesWhp_le_n_max hth
   have hns_lt := (large_bounds_lt_n_max hth).2.1
   have hconv := (swarConvBits_lt_log hth).trans hlog
-  obtain ⟨⟨_, hmeta_cap, hkey_cap, hns_val⟩, ht8⟩ := whp_param_bounds hth
+  obtain ⟨⟨_, hmeta_cap, hkey_cap, hns_val⟩, ht8⟩ := btree_slice_param_bounds hth
   have htot_eq : totalBTreeNodesWhp n_max = 3 * numBucketsWhp n_max * nSliceWhp n_max := by
     unfold totalBTreeNodesWhp
     ring
