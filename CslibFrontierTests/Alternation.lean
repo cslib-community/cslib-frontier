@@ -58,7 +58,7 @@ private theorem next_emitMove (u b : Bool) (input : List Bool) :
 /-- Every list of one move halts. -/
 private theorem runsInTime_emitMove (u : Bool) (input : List Bool) :
     (emitMove u).toPTM.toNTM.RunsInTime input 1 := by
-  refine MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine (emitMove u).toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact (next_emitMove u b input).1
 

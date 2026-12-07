@@ -133,6 +133,12 @@ theorem stepAux_polyTime (q : Stmt Γ Λ σ) : ComputableInPolyTime
 def stepTotal (M : Λ → Stmt Γ Λ σ) (cfg : Cfg Γ Λ σ) : Cfg Γ Λ σ :=
   cfg.l.elim cfg (fun l => stepAux (M l) cfg.var cfg.stk)
 
+/-- The padded step takes the partial successor when defined and otherwise stays put. -/
+theorem stepTotal_of_step {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type}
+    (M : Λ → Stmt Γ Λ σ) (cfg : Cfg Γ Λ σ) :
+    stepTotal M cfg = (step M cfg).getD cfg := by
+  cases cfg with | mk label v store => cases label <;> rfl
+
 /-- The finite label chooses a fixed certified statement. -/
 theorem stepTotal_polyTime (M : Λ → Stmt Γ Λ σ) :
     ComputableInPolyTime (stepTotal M) encCfg encCfg := by
