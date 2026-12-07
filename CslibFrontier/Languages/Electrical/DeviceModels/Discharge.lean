@@ -114,17 +114,11 @@ theorem mos1_discharge_le {beta lambda vth gate target capacitance duration : �
       HasDerivAt voltage (-(mos1Channel beta lambda vth gate (voltage t)) / capacitance) t) :
     voltage duration ≤ target := by
   rcases hb.eq_or_lt with rfl | hb
-  · have hzero : ∀ t ∈ Set.Ioo 0 duration, HasDerivAt voltage 0 t := by
+  · have hzero : ∀ t ∈ Set.Ico 0 duration,
+        HasDerivWithinAt voltage 0 (Set.Ici t) t := by
       intro t ht
-      simpa [mos1Channel, mos1Ids] using hode t ⟨ht.1.le, ht.2⟩
-    have hdifferentiable : DifferentiableOn ℝ voltage (interior (Set.Icc 0 duration)) := by
-      rw [interior_Icc]
-      exact fun t ht => (hzero t ht).differentiableAt.differentiableWithinAt
-    have hbound : ∀ t ∈ interior (Set.Icc 0 duration), deriv voltage t ≤ 0 := by
-      rw [interior_Icc]
-      exact fun t ht => (hzero t ht).deriv.le
-    have hfinal := (convex_Icc (0 : ℝ) duration).image_sub_le_mul_sub_of_deriv_le
-      hcont hdifferentiable hbound 0 ⟨le_rfl, hT⟩ duration ⟨hT, le_rfl⟩ hT
+      simpa [mos1Channel, mos1Ids] using (hode t ht).hasDerivWithinAt
+    have hfinal := constant_of_has_deriv_right_zero hcont hzero duration ⟨hT, le_rfl⟩
     nlinarith
   obtain ⟨crossing, hc, hcross⟩ := exists_crossing hb.le hl hf.le hgate hC hT hbudget
     voltage rfl hcont (fun t ht => hode t ⟨ht.1.le, ht.2⟩)
