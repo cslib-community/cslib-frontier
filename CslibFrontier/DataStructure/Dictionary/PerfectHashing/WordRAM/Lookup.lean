@@ -11,8 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.ExactNotation
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layout
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.StateTransition.TotalCost
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Fixed `O(1)` Word-RAM lookup program for FKS perfect hashing
@@ -263,8 +264,10 @@ theorem mulShiftInline_exec {w₀ M w : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ �
   have hx_lt : x.val < 2 ^ w₀ := x.isLt
   wram_exec [mulShiftInline, h1, h2, hb, hx, hmask, hshift]
   ext i : 2
-  · fin_cases i <;>
+  · by_cases hi : i = regTmp
+    · subst hi
       wram_simp [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow, multiplyShift]
+    · wram_simp [hi]
   · rfl
 
 /-- Core execution helper when `key < 2 ^ w₀` and bucket `j = T.topHash x` is nonempty. -/
@@ -289,8 +292,7 @@ private theorem lookupNonemptyCode_wp {w₀ w base : ℕ}
   have hx_lt : x.val < 2 ^ w₀ := x.isLt
   have hhdr_mem : ∀ r < 3,
       d.mem (base + 3 + 3 * j.val + r) = T.wordAt keys (3 + 3 * j.val + r) := fun r hr => by
-    have hst := hstored (3 + 3 * j.val + r) (by omega)
-    rwa [show base + (3 + 3 * j.val + r) = base + 3 + 3 * j.val + r by omega] at hst
+    simpa only [add_assoc] using hstored (3 + 3 * j.val + r) (by omega)
   have hmem_secBits : d.mem (base + 3 + 3 * j.val + 1) = T.secBits j := by
     rw [hhdr_mem 1 (by decide), T.wordAt_bucket_secBits, ite_eq_right hne]
   have hmem_secSeed : d.mem (base + 3 + 3 * j.val + 2) = (T.secSeed j).val := by
@@ -302,26 +304,21 @@ private theorem lookupNonemptyCode_wp {w₀ w base : ℕ}
     omega
   have hslot_mem : d.mem (base + T.relOffset keys j + (T.secHash j x).val) =
       T.wordAt keys (T.relSlot keys x) := by
-    have hst := hstored (T.relOffset keys j + (T.secHash j x).val) hslot_lt
-    rwa [show base + (T.relOffset keys j + (T.secHash j x).val) =
-      base + T.relOffset keys j + (T.secHash j x).val by omega] at hst
+    simpa only [add_assoc, Table.relSlot] using
+      hstored (T.relOffset keys j + (T.secHash j x).val) hslot_lt
   wram_exec [lookupNonemptyCode, hbase, hkey, h1, h2, hw0, hmask, haddr, hrel,
     hmem_secBits, hmem_secSeed,
     show base + 3 + 3 * j.val + 1 + 1 = base + 3 + 3 * j.val + 2 by omega]
-  refine WP.of_execWithin
-    (mulShiftInline_exec (M := T.secBits j) hw₀ hw (T.secSeed j) x (by wram_simp [h1])
-      (by wram_simp [h2]) (by wram_simp) (by wram_simp [hkey]) (by wram_simp [hmask])
-      (by wram_simp)).within ?_
+  wram_call (fun d h1' h2' hb' hx' hm' hs' =>
+    (mulShiftInline_exec (M := T.secBits j) hw₀ hw (T.secSeed j) x h1' h2' hb' hx' hm' hs').within)
   wram_exec [hbase, hkey, h1, hrel,
     show multiplyShift w₀ (T.secBits j) (T.secSeed j) x = (T.secHash j x).val from rfl, hslot_mem]
-  · have hmem_x : x.val ∈ keySet keys := by
-      rw [mem_keySet_iff]
-      exact T.mem_of_wordAt_eq_succ (T.headerSize_le_relSlot keys x) hc
-    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hmem_x]⟩
-  · have hnotmem_x : x.val ∉ keySet keys := by
-      rw [mem_keySet_val_iff]
-      exact fun hx => hc (T.wordAt_relSlot hT hx)
-    refine ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem_x]⟩
+  · have hmem_x : x.val ∈ keySet keys :=
+      mem_keySet_iff.mpr (T.mem_of_wordAt_eq_succ (T.headerSize_le_relSlot keys x) hc)
+    exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hmem_x]⟩
+  · have hnotmem_x : x.val ∉ keySet keys :=
+      fun hx => hc (T.wordAt_relSlot hT (mem_keySet_val_iff.mp hx))
+    exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem_x]⟩
 
 /-- **Exact correctness and worst-case `O(1)` (`≤ 41`) instruction bound for `lookupCode`**:
 given any secondary-injective Word-RAM FKS table `T` stored at `[base, base + T.wordSize keys)`
@@ -357,12 +354,11 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
     have hj : j.val < 2 ^ T.topBits := j.isLt
     have hmem_rel : d.mem (base + 3 + 3 * j.val) =
         if (T.bucket keys j).card = 0 then 0 else T.relOffset keys j := by
-      have hst := hstored (3 + 3 * j.val) (by omega)
-      rw [show base + (3 + 3 * j.val) = base + 3 + 3 * j.val by omega] at hst
+      have hst : d.mem (base + 3 + 3 * j.val) = T.wordAt keys (3 + 3 * j.val) := by
+        simpa only [add_assoc] using hstored (3 + 3 * j.val) (by omega)
       rw [hst, T.wordAt_bucket_relOffset]
-    refine WP.of_execWithin
-      (mulShiftInline_exec (M := T.topBits) hw₀ hw T.topSeed x (by wram_simp) (by wram_simp)
-        (by wram_simp) (by wram_simp [hkey]; rfl) (by wram_simp) (by wram_simp)).within ?_
+    wram_call (fun d h1' h2' hb' hx' hm' hs' =>
+      (mulShiftInline_exec (M := T.topBits) hw₀ hw T.topSeed x h1' h2' hb' hx' hm' hs').within)
     wram_exec [hbase, hmem_rel, show multiplyShift w₀ T.topBits T.topSeed x = j.val from rfl]
     · have hcard0 : (T.bucket keys j).card = 0 := by
         by_contra hne
@@ -376,11 +372,9 @@ theorem lookupCode_execWithin {w₀ w base key : ℕ}
         omega
       exact ⟨rfl, by wram_simp [hbase], by wram_simp [hkey], by wram_simp [hnotmem]⟩
     · have hne : (T.bucket keys j).card ≠ 0 := fun h0 => by rw [ite_eq_left h0] at hc; exact hc rfl
-      refine WP.mono (lookupNonemptyCode_wp hw₀ hw hfit_end hT x hstored hne
-        ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_)
-        (fun y t ⟨ht, hmem, hb', hk', hout⟩ =>
-          ⟨by dsimp only [lookupTime]; omega, hmem, hb', hk', hout⟩) <;>
-        wram_simp [hbase, hkey, hne, x, j]
+      wram_call (lookupNonemptyCode_wp hw₀ hw hfit_end hT x) [hstored, hbase, hkey, hne, x, j]
+        with y t ⟨ht, hmem, hb', hk', hout⟩
+      exact ⟨by dsimp only [lookupTime]; omega, hmem, hb', hk', hout⟩
   · have hnotmem : key ∉ keySet keys := by
       rw [mem_keySet_iff]
       rintro ⟨x, _, rfl⟩
@@ -457,10 +451,7 @@ def impl {w₀ w base space : ℕ} (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
       cases o with
       | member key =>
         dsimp only [encode]
-        split_ifs
-        · exact hfit_end.of_le (Nat.le_add_right _ _)
-        · exact hv
-        · exact fits_zero w)
+        split_ifs <;> first | exact hv | fits)
     (encode_matches := fun o _ => by
       cases o with
       | member key =>
