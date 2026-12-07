@@ -28,7 +28,8 @@ rail pairs (`Cslib.Digital.RailPair`) of its signals. It is a *WDDL netlist*
 * every pair is a pair of inputs, a pair of flip-flop outputs whose inputs `D` are again the rails
   of one pair (a differential register), or a *compound gate*: the true rail is `AND(a, b)` and
   the false rail `OR(a', b')`, or the true rail `OR(a, b)` and the false rail `AND(a', b')`,
-  where `a, a'` are the two rails of one pair in either order, and so are `b, b'`.
+  where `a, a'` are the two rails of one pair in either order, and so are `b, b'`; the operands
+  of the second gate may be written in either order, `(a', b')` or `(b', a')`.
 
 This is wave dynamic differential logic (WDDL) of Tiri and Verbauwhede [TiriVerbauwhede2004]: a
 compound gate computes its true rail with a positive gate and its false rail with the De Morgan
@@ -52,13 +53,18 @@ ends the evaluation phase in a valid state
 each pair rises, whatever the data: the true rail if the pair's value is `1`, the false rail
 otherwise (`Cslib.Digital.DualRailNetlist.mem_risingWires_pair`). So the number of `0 → 1`
 transitions per cycle is the number of pairs
-(`Cslib.Digital.DualRailNetlist.card_risingWires`). Tiri and Verbauwhede state this as "each
-compound gate has exactly one output transition" per cycle ([TiriVerbauwhede2004], §3.3), under
-the hypotheses that the registers switch once per cycle, the inputs are precharged to
-`0` and the gates are the positive compound `AND`/`OR` gates; here these are the validity of the
-state and inputs, the precharge phase and the conditions of `isWDDL`. Their remark that input
-arrival times do not cause glitches is about timing and is not modelled: the semantics is the
-settled value of each wire in each phase.
+(`Cslib.Digital.DualRailNetlist.card_risingWires`).
+
+**Relation to the source.** Tiri and Verbauwhede state that "each compound gate has exactly one
+output transition" per cycle ([TiriVerbauwhede2004], §3.3), under the hypotheses that the
+registers switch once per cycle, the inputs are precharged to `0` and the gates are the positive
+compound `AND`/`OR` gates; here these are the validity of the state and inputs, the precharge
+phase and the conditions of `isWDDL`. The results here are not that statement but steps toward
+it, about settled values: the model samples each wire twice per cycle, once settled after the
+precharge phase and once settled after the evaluation phase, and counts the wires that differ
+between the two samples. It has no arrival times and so no intermediate transitions; that no
+wire switches more than once within a phase, the source's statement about time (with its remark
+that input arrival times cause no glitches), is not proved here and remains a separate goal.
 
 ## Main definitions
 
@@ -182,11 +188,14 @@ def rails : List ℕ := D.pairs.flatMap fun p => [p.t, p.f]
 def isRailPair (a b : ℕ) : Bool := D.pairs.contains ⟨a, b⟩ || D.pairs.contains ⟨b, a⟩
 
 /-- Whether gates `j` and `j'` form a compound gate: gate `j` is `AND(a, b)` and gate `j'` is
-`OR(a', b')`, or `OR` and `AND`, with `a, a'` and `b, b'` the rails of pairs in either order. -/
+`OR(a', b')`, or `OR` and `AND`, with `a, a'` and `b, b'` the rails of pairs in either order.
+The operands of gate `j'` may also be written in the other order, `(b', a')`: `AND` and `OR`
+are commutative, so the checker does not depend on the order of interchangeable pins. -/
 def isCompound (j j' : ℕ) : Bool :=
   match D.netlist.gates[j]?, D.netlist.gates[j']? with
-  | some (op, [a, b]), some (op', [a', b']) =>
-    op.dual == some op' && D.isRailPair a a' && D.isRailPair b b'
+  | some (op, [a, b]), some (op', [c, d]) =>
+    op.dual == some op' &&
+      (D.isRailPair a c && D.isRailPair b d || D.isRailPair a d && D.isRailPair b c)
   | _, _ => false
 
 /-- Whether a pair is a pair of inputs, a differential register (two flip-flop outputs whose
@@ -233,13 +242,16 @@ private theorem valid_of_isRailPair {E : List Bool} {m : ℕ}
 
 private theorem isCompound_eq_true {j j' : ℕ} (h : D.isCompound j j' = true) :
     ∃ op op' a b a' b', D.netlist.gates[j]? = some (op, [a, b]) ∧
-      D.netlist.gates[j']? = some (op', [a', b']) ∧ op.dual = some op' ∧
+      (D.netlist.gates[j']? = some (op', [a', b']) ∨
+        D.netlist.gates[j']? = some (op', [b', a'])) ∧ op.dual = some op' ∧
       D.isRailPair a a' = true ∧ D.isRailPair b b' = true := by
   unfold isCompound at h
   split at h
-  · rename_i op a b op' a' b' h1 h2
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    exact ⟨op, op', a, b, a', b', h1, h2, h.1.1, h.1.2, h.2⟩
+  · rename_i op a b op' c d h1 h2
+    simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+    rcases h.2 with h' | h'
+    · exact ⟨op, op', a, b, c, d, h1, .inl h2, h.1, h'.1, h'.2⟩
+    · exact ⟨op, op', a, b, d, c, h1, .inr h2, h.1, h'.1, h'.2⟩
   · simp at h
 
 /-- The value of a two-operand gate on wire `w`: its operation on the values of its operands,
@@ -302,12 +314,15 @@ theorem valid_signals (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
       exact hx p hp h1 h2 h3 h4
     · obtain ⟨op, op', a, b, a', b', hg, hg', hd, ha, hb⟩ := isCompound_eq_true hc
       obtain ⟨vt, hat, hbt⟩ := getD_signals_gate hwf u x h1 hg
-      obtain ⟨vf, haf, hbf⟩ := getD_signals_gate hwf u x h2 hg'
-      have hA := valid_of_isRailPair ih ha (by omega)
-      have hB := valid_of_isRailPair ih hb (by omega)
-      rw [vt, vf]
-      simp only [List.getD_eq_getElem?_getD] at hA hB
-      cases op <;> cases op' <;> simp [Op.dual] at hd <;> simp [interpretation, hA, hB]
+      rcases hg' with hg' | hg'
+      all_goals
+        obtain ⟨vf, haf, hbf⟩ := getD_signals_gate hwf u x h2 hg'
+        have hA := valid_of_isRailPair ih ha (by omega)
+        have hB := valid_of_isRailPair ih hb (by omega)
+        rw [vt, vf]
+        simp only [List.getD_eq_getElem?_getD] at hA hB
+        cases op <;> cases op' <;> simp [Op.dual] at hd <;>
+          simp [interpretation, hA, hB, Bool.and_comm, Bool.or_comm]
 
 /-- **The registers switch between valid states**: in a WDDL netlist with valid dual-rail inputs
 and state, the next state is valid. -/
@@ -359,7 +374,9 @@ private theorem sum_range_eq_sum_pairs {M : Type*} [AddCommMonoid M] (h : D.isWD
 
 /-- **The switching theorem**: in a WDDL netlist with valid dual-rail inputs and state, exactly
 one wire of each pair rises from the precharge phase to the evaluation phase: the true rail if
-the pair's value is `1`, and the false rail otherwise ([TiriVerbauwhede2004], §3.3). -/
+the pair's value is `1`, and the false rail otherwise. This compares the settled values of the
+two phases; it is a step toward the one-transition statement of [TiriVerbauwhede2004], §3.3,
+which also excludes intermediate transitions within a phase (see the module docstring). -/
 theorem mem_risingWires_pair (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
     {x : BitString D.netlist.regs} (hu : D.InputsValid u) (hx : D.StateValid x) {p : RailPair}
     (hp : p ∈ D.pairs) :
@@ -400,8 +417,9 @@ theorem sum_risingWires {M : Type*} [AddCommMonoid M] (h : D.isWDDL = true)
 
 /-- **The number of rising wires**: in a WDDL netlist with valid dual-rail inputs and state, the
 number of `0 → 1` transitions from the precharge phase to the evaluation phase is the number of
-pairs, whatever the data ([TiriVerbauwhede2004], §3.3). It counts the one rising wire of each
-pair of `Cslib.Digital.DualRailNetlist.mem_risingWires_pair`. -/
+pairs, whatever the data. It counts the one rising wire of each pair of
+`Cslib.Digital.DualRailNetlist.mem_risingWires_pair`, between the settled values of the two
+phases (a step toward [TiriVerbauwhede2004], §3.3; see the module docstring). -/
 theorem card_risingWires (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
     {x : BitString D.netlist.regs} (hu : D.InputsValid u) (hx : D.StateValid x) :
     (risingWires D.netlist.signalCount (D.netlist.precharge) (D.netlist.signals u x)).card =

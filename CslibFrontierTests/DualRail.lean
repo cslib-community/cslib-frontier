@@ -29,6 +29,8 @@ import Mathlib.Tactic.NormNum
 * **A single-rail `XOR`** (`xorText`), the negative example: precharged to `0`, the input `0 0`
   makes no wire rise and the input `1 0` makes two rise, so its transition count depends on the
   data. It is not positive, so it is not WDDL with any pairs.
+* **Pin order** (`compoundPins`): a compound gate `AND(a, b)`, `OR(a', b')` is WDDL with the
+  operands of the `OR` gate in either order, `(a', b')` or `(b', a')`.
 -/
 
 set_option linter.privateModule false
@@ -242,5 +244,18 @@ theorem xor_rises :
 theorem xor_not_isWDDL (pairs : List RailPair) :
     (⟨xorParsed.netlist, pairs⟩ : DualRailNetlist).isWDDL = false := by
   simp [DualRailNetlist.isWDDL, show xorParsed.netlist.isPositive = false by decide +kernel]
+
+/-! ### Pin order -/
+
+/-- A compound gate on the input pairs `(0, 1)` and `(2, 3)`: `AND(0, 2)` on the true rail and
+`OR(1, 3)`, or `OR(3, 1)` with the operands swapped, on the false rail. -/
+def compoundPins (swap : Bool) : DualRailNetlist where
+  netlist :=
+    { inputs := 4, next := [], gates := [(.and, [0, 2]), (.or, if swap then [3, 1] else [1, 3])] }
+  pairs := [⟨0, 1⟩, ⟨2, 3⟩, ⟨4, 5⟩]
+
+/-- **The checker does not depend on the order of interchangeable pins.** -/
+theorem compoundPins_isWDDL (swap : Bool) : (compoundPins swap).isWDDL = true := by
+  cases swap <;> decide +kernel
 
 end CslibFrontierTests.DualRail

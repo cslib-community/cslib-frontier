@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Languages.Digital.DualRail
 public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.Algebra.Order.Ring.Abs
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The switching leakage of a WDDL netlist
@@ -67,15 +68,9 @@ def switchingEnergy (C : ℕ → K) (V : K) (n : ℕ) (before after : List Bool)
 private theorem abs_sum_map_sub_le {α : Type*} (l : List α) (f g b : α → K)
     (h : ∀ a ∈ l, |f a - g a| ≤ b a) :
     |(l.map f).sum - (l.map g).sum| ≤ (l.map b).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons]
-    calc |f a + (l.map f).sum - (g a + (l.map g).sum)|
-        = |(f a - g a) + ((l.map f).sum - (l.map g).sum)| := by ring_nf
-      _ ≤ |f a - g a| + |(l.map f).sum - (l.map g).sum| := abs_add_le _ _
-      _ ≤ b a + (l.map b).sum :=
-        add_le_add (h a List.mem_cons_self) (ih fun a ha => h a (List.mem_cons_of_mem _ ha))
+  simp only [← List.ofFn_getElem_eq_map, List.sum_ofFn, ← Finset.sum_sub_distrib]
+  exact (Finset.abs_sum_le_sum_abs _ _).trans
+    (Finset.sum_le_sum fun i _ => h _ (List.getElem_mem _))
 
 namespace DualRailNetlist
 
