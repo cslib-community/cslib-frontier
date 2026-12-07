@@ -57,7 +57,7 @@ Asymptotic `ROMSignature.EUFCMA` under `F.DiscreteLog` is proved in
 * `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInTimeOn_schnorrConcreteForkingAdversary`
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_schnorrConcreteForkingAdversary`
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le`
-* `exists_schnorrConcreteForkingReduction_of_computesOracleInTime`
+* `PrimeOrderGroupFamily.exists_schnorrConcreteForkingReduction_of_computesOracleInTime`
 
 ## References
 
@@ -343,7 +343,7 @@ private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : 
       ProbComp.eval ((OracleComp.interpret (schnorrForkHandler banks) rawProg).run
         ⟨[], [], 0, 0⟩) := by
     simp only [schnorrConcreteForkRun, hpk, ↓reduceIte, htake, ProbComp.eval_map,
-      eval_interpret_runCoins_sumHandler,
+      interpret_sumHandler_runCoins,
       run_interpret_schnorrConcreteForkStep_eq_capRawWord, Nat.sub_zero,
       rawProg, rawCoins, OracleComp.interpret_map, StateT.run_map]
   rw [schnorrConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]

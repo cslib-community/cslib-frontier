@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.PPT
 # Concrete collision-resistance reductions for Merkle–Damgård hashing
 
 This module states non-asymptotic collision-resistance reductions from a compression function `h` to
-both raw Merkle–Damgård hashing `Cslib.Crypto.merkleDamgard h` (for `n ≥ 2`) and
+both one-bit-per-block Merkle–Damgård (`Cslib.Crypto.merkleDamgard h`, for `n ≥ 2`) and
 length-strengthened Merkle–Damgård `Cslib.Crypto.lengthStrengthenedMD h` (whenever the adversary
 step schedule keeps output lengths within `(T n n + n / 2) / n + 1 < 2 ^ (n / 2)`), together with
 explicit polynomial `ComputesInTime` halting-time overhead bounds depending only on `h`.
@@ -36,8 +36,8 @@ Asymptotic collision resistance via uniform `IsPPT` is proved in
 ## Main results
 
 * `Cslib.Crypto.isPPT_merkleDamgardWrapper`: uniform PPT preservation for `merkleDamgardWrapper`.
-* `Cslib.Crypto.succProbability_collisionGame_merkleDamgard_le`: concrete advantage bound for raw
-  `merkleDamgard h` at any key length `n ≥ 2`.
+* `Cslib.Crypto.succProbability_collisionGame_merkleDamgard_le`: concrete advantage bound for
+  one-bit-per-block Merkle–Damgård (`merkleDamgard h`) at any key length `n ≥ 2`.
 * `Cslib.Crypto.exists_computesInTime_merkleDamgardWrapper`: explicit polynomial `ComputesInTime`
   overhead certificate for `merkleDamgardWrapper`.
 * `Cslib.Crypto.succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime`: concrete
@@ -127,8 +127,9 @@ end Overhead
 
 section MerkleDamgardConcrete
 
-/-- Collision-extractor wrapper for raw `merkleDamgard h`: runs `adversary n k` and extracts a
-`2n`-bit compression collision via `extractMerkleDamgardCollision h k`. -/
+/-- Collision-extractor wrapper for one-bit-per-block Merkle–Damgård (`merkleDamgard h`): runs
+`adversary n k` and extracts a `2n`-bit compression collision via
+`extractMerkleDamgardCollision h k`. -/
 noncomputable def merkleDamgardWrapper (h : List Bool → List Bool → List Bool)
     (adversary : CollisionFinder) : CollisionFinder := fun n k => do
   let pair ← adversary n k
@@ -147,13 +148,14 @@ theorem isPPT_merkleDamgardWrapper {h : List Bool → List Bool → List Bool}
   unfold merkleDamgardWrapper
   ppt
 
-/-- **Concrete collision-resistance reduction for raw Merkle–Damgård hashing** (`2 ≤ n`): any
-`adversary` finding a collision in `merkleDamgard h` succeeds with probability at most the success
-probability of `merkleDamgardWrapper h adversary` against the compression function `h`. -/
+/-- **Concrete collision-resistance reduction for one-bit-per-block Merkle–Damgård
+(`merkleDamgard h`, `2 ≤ n`)**: any `adversary` finding a collision in `merkleDamgard h` succeeds
+with probability at most the success probability of `merkleDamgardWrapper h adversary` against the
+compression function `h`. -/
 theorem succProbability_collisionGame_merkleDamgard_le
-    {h : List Bool → List Bool → List Bool}
-    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
-    (adversary : CollisionFinder) {n : ℕ} (hn : 2 ≤ n) :
+    {h : List Bool → List Bool → List Bool} {n : ℕ}
+    (hlen : ∀ k x, k.length = n → x.length = 2 * n → (h k x).length = n)
+    (adversary : CollisionFinder) (hn : 2 ≤ n) :
     Game.succProbability
         (ProbComp.eval (collisionGame (merkleDamgard h) (fun _ _ => true) adversary n)) ≤
       Game.succProbability
@@ -164,7 +166,8 @@ theorem succProbability_collisionGame_merkleDamgard_le
     (fun _ => extractMerkleDamgardCollision h) adversary n fun k hk m₁ m₂ hcol => ?_
   simp only [isCollision, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Bool.true_and] at hcol
   rw [← hk]
-  exact isCollision_extractMerkleDamgardCollision (hlen k) (hk ▸ hn) hcol.1 hcol.2
+  exact isCollision_extractMerkleDamgardCollision
+    (fun x hx => hk ▸ hlen k x hk (hk ▸ hx)) (hk ▸ hn) hcol.1 hcol.2
 
 /-- Explicit polynomial `ComputesInTime` overhead bound for `merkleDamgardWrapper`: from a halting
 schedule `T` for `adversary`, `merkleDamgardWrapper h adversary` halts in schedule
@@ -203,9 +206,9 @@ section LengthStrengthenedConcrete
 collides on unrestricted messages in `lengthStrengthenedMD h` with the exact same probability that
 `lengthStrengthenedWrapper h (fun _ _ => true) adversary` collides on `h`. -/
 theorem succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime
-    {h : List Bool → List Bool → List Bool}
-    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
-    {n : ℕ} {T : ℕ → ℕ → ℕ} {adversary : CollisionFinder}
+    {h : List Bool → List Bool → List Bool} {n : ℕ}
+    (hlen : ∀ k x, k.length = n → x.length = 2 * n → (h k x).length = n)
+    {T : ℕ → ℕ → ℕ} {adversary : CollisionFinder}
     (hcomp : ComputesInTime (encProd encBits encBits) T adversary)
     (hblock : (T n n + n / 2) / n + 1 < 2 ^ (n / 2)) :
     Game.succProbability
@@ -244,7 +247,7 @@ theorem succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime
     simp only [isCollision, validT, hp.1, hp.2, decide_true, Bool.true_and]
   rw [hleft, ← hright]
   refine succProbability_collisionGame_lengthStrengthenedMD_eq h validT adversary n
-    (fun k x hk hx => hk ▸ hlen k x (hk ▸ hx)) fun m hm => ?_
+    hlen fun m hm => ?_
   have hmle : m.length ≤ T n n := of_decide_eq_true hm
   have hdiv : (m.length + n / 2) / n ≤ (T n n + n / 2) / n := Nat.div_le_div_right (by omega)
   unfold mdLengthBlockCount

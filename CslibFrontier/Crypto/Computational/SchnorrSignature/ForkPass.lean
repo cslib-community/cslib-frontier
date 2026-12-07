@@ -56,6 +56,7 @@ theorem are separate steps (#2568).
   entries, state, banks and input of a native pass, with `enc_structure` encodings.
 * `SchnorrTypedState`, `schnorrTypedRawStep`, `schnorrForkHandler`: typed-to-raw adapter state and
   step handlers.
+* `ForkInvariant`: invariant bounding table challenge lengths by the encoded banks.
 * `schnorrForkStep`: one call of a native pass.
 * `schnorrForkRun`: the guarded replay run against `schnorrForkStep`.
 * `schnorrForkFinish`: the final check.
@@ -69,8 +70,7 @@ theorem are separate steps (#2568).
   the final check run in polynomial time.
 * `isPPTOn_schnorrForkRun`, `isPPTOn_schnorrForkPass`: the run and the pass are strict PPT in
   their full inputs, for every replay machine.
-* `ForkInvariant`: invariant bounding table challenge lengths by the encoded banks.
-* `schnorrTypedRawStep`: single raw oracle step in the typed forking reduction.
+* `forkInvariant_schnorrForkStep`: step-wise invariant preservation and length growth bounds.
 * `eval_schnorrForkPass`: the pass agrees exactly with the typed forking program.
 * `eval_schnorrForkPass_of_raw`: generic native-to-typed agreement for any raw query-bounded
   forger program.

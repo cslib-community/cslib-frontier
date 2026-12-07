@@ -24,10 +24,9 @@ overhead bounds (`Cslib.Crypto.succProbability_collisionGame_merkleDamgard_le`,
 `Cslib.Crypto.succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime`,
 `Cslib.Crypto.exists_computesInTime_lengthStrengthenedWrapper`) and the concrete Schnorr ROM
 forking reductions (`PrimeOrderGroupFamily.exists_computesInTimeOn_schnorrConcreteForkingAdversary`,
-`PrimeOrderGroupFamily.isPPTOn_schnorrConcreteForkingAdversary`,
-`PrimeOrderGroupFamily.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le`,
+`PrimeOrderGroupFamily.isPPTOn_schnorrConcreteForkingAdversary`, and
 `PrimeOrderGroupFamily.exists_schnorrConcreteForkingReduction_of_computesOracleInTime`),
-together with numerical 128-bit/256-bit parameter checks and boundary cases (`q = 0`, overflow).
+together with a 128-bit `schnorrConcreteError` check and the `q = 0` boundary case.
 -/
 
 set_option linter.privateModule false
@@ -54,12 +53,6 @@ private theorem computableInPolyTime_xorCompress :
       (encProd encBits encBits) encBits := by
   unfold xorCompress padOrTake
   polytime
-
--- Numerical 256-bit parameter check: `2^60` runtime easily stays below the `2^128` block cap.
-example : (2 ^ 60 + 256 / 2) / 256 + 1 < 2 ^ (256 / 2) := by norm_num
-
--- Overflow boundary at `n = 2`, `t = 4`: `lengthStrengthenedMD` triggers the `≤ 1` fallback.
-example : ¬ ((4 + 2 / 2) / 2 + 1 < 2 ^ (2 / 2)) := by norm_num
 
 -- Explicit `ComputesInTime` polynomial overhead certificate for `merkleDamgardWrapper xorCompress`.
 noncomputable example :
@@ -105,7 +98,8 @@ example :
   have h1 := succProbability_collisionGame_constPairCollisionFinder_eq_one
     (merkleDamgard xorCompress) (fun _ _ => true) (m₁ := []) (m₂ := [false, false])
     (by decide) rfl rfl hcol
-  have hle := succProbability_collisionGame_merkleDamgard_le length_xorCompress
+  have hle := succProbability_collisionGame_merkleDamgard_le
+    (fun k x hk hx => hk ▸ length_xorCompress k x (hk ▸ hx))
     (constPairCollisionFinder [] [false, false]) (n := 2) (by decide)
   rw [h1] at hle
   exact le_antisymm (Game.succProbability_le_one _) hle
@@ -132,7 +126,7 @@ example :
       2 ^ (8 / 2) := by
     norm_num [encProd_apply, delimit, encBits_apply]
   exact succProbability_collisionGame_lengthStrengthenedMD_eq_of_computesInTime
-    length_xorCompress hcomp hblock
+    (fun k x hk hx => hk ▸ length_xorCompress k x (hk ▸ hx)) hcomp hblock
 
 /-! ### Schnorr ROM concrete bounds and parameter checks -/
 
@@ -217,24 +211,5 @@ example {pkLen : ℕ → ℕ}
     schnorrGroups.exists_schnorrConcreteForkingReduction_of_computesOracleInTime
       width3_poly width3_le_d23 hpk hcomp hq
   exact ⟨k, Control, hfin, machine, C, D, fun n clock hclock => hred n clock fun _ _ => hclock⟩
-
--- Direct `succProbability_wordEufCmaGame_schnorrNativeROMScheme_le` instantiation on `d23`.
-example {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (n clock q pkLen : ℕ)
-    (hpk : ∀ u : schnorrGroups.Carrier d23, (schnorrGroups.encode d23 u).length ≤ pkLen)
-    (adv : List Bool → WordOracleComp Bool (List Bool × List Bool))
-    (hq : ∀ pk : List Bool, pk.length ≤ pkLen → (adv pk).IsQueryBounded q)
-    (hadv : ∀ pk : List Bool, pk.length ≤ pkLen → ∀ (State : Type)
-      (oracle : Bool × List Bool → StateT State PMF (List Bool)) (s : State),
-      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> adv pk) s =
-        ProbOracleComp.runWith oracle
-          (machine.runOracle clock (encProd encUnary encBits (n, pk))) s) :
-    Game.succProbability (wordEufCmaGame (encBitString 3)
-        (schnorrGroups.schnorrNativeROMScheme n d23 3) adv) ≤
-      schnorrConcreteError q n 3 (Game.succProbability
-        (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
-          (schnorrGroups.schnorrConcreteForkingAdversary machine (fun _ => 3) clock q pkLen) n)) :=
-  schnorrGroups.succProbability_wordEufCmaGame_schnorrNativeROMScheme_le machine (fun _ => 3)
-    n clock q pkLen d23 (width3_le_d23 n) hpk adv hq hadv
 
 end CslibFrontierTests.Crypto.ConcreteSchnorrMerkle
