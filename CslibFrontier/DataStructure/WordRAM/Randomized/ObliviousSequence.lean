@@ -646,7 +646,10 @@ operation charge bound `opCharge : D.Op → ℕ` such that
   validOp z o := D.valid z.state o
   encode := C.encode
   decode := C.decode
-  bounded hinv t ht := C.bounded (hinv.2.2 t ht).2.2.1
+  bounded hinv t ht :=
+    let ⟨_, _, hsupp⟩ := hinv
+    let ⟨_, _, hrep, _⟩ := hsupp t ht
+    C.bounded hrep
   arguments_fit o hv := C.arguments_fit o hv
   clear_nodup := C.clear_nodup
   params_not_clear := C.params_not_clear

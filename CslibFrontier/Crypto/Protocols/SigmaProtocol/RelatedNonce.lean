@@ -24,8 +24,10 @@ sampled uniform random oracle, a two-query attacker recovers the secret key with
 least `1 - 1 / |C|` (`one_sub_inv_card_le_succProbability_relatedNonceGame`). This is a step
 toward Exercise 19.1, not the cited result: an attack is only meaningful for an efficient
 adversary, since an unbounded one can compute the key from the public key, and nothing here
-certifies `relatedNonceAttacker` as efficient. The word-level game for general `(a, b)` is open
-(#5293).
+certifies `relatedNonceAttacker` as efficient. The word-level game, 2-query PPT adversary, and
+`1 - 2 ^ (-m)` key-recovery bound for general `(a, b)` are in
+`CslibFrontier.Crypto.Computational.SchnorrRelatedNonce`
+(`PrimeOrderGroupFamily.one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame`).
 
 **Differences from Boneh–Shoup.** The book fixes a cyclic group with generator `g`, hashes to a
 challenge set `C`, and states that the adversary recovers the secret key with high probability. Here
@@ -35,9 +37,12 @@ the ambient group is an additive `ZMod q`-module with an arbitrary base `g` and 
 `1 - 1 / |C|` assumes `m₀ ≠ m₁` (needed because equal messages with `a = 1`, `b = 0` repeat the
 random-oracle query and force `a * ι c₀ = ι c₁`). Only the exact-security typed ROM experiment is
 defined here; polynomial-time word extraction is separate in
-`CslibFrontier.Crypto.Computational.SchnorrRelatedNonce`, and the `a = 0` leaked-nonce word
-game and PPT adversary are in `CslibFrontier.Crypto.Computational.SchnorrLeakedNonce` (general
-`(a, b)` word-level games remain open).
+`CslibFrontier.Crypto.Computational.SchnorrRelatedNonce` (which also defines the general `(a, b)`
+word-level game and 2-query PPT attack
+`PrimeOrderGroupFamily.schnorrRelatedNonceWordGame` /
+`PrimeOrderGroupFamily.one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame`), and the
+`a = 0` leaked-nonce word game and PPT adversary are in
+`CslibFrontier.Crypto.Computational.SchnorrLeakedNonce`.
 
 ## Main definitions
 
@@ -149,22 +154,24 @@ nonce `r` and `m₁` with the nonce `a * r + b`, under one lazily sampled random
 adversary sees both signatures and wins when it returns the signing key. -/
 @[expose] noncomputable def relatedNonceGame (ι : C ↪ ZMod q) (g : G) (a b : ZMod q)
     (m₀ m₁ : M) : Game := do
-  let keys ← (schnorrROMScheme (M := M) ι g).keyGen
-  let sk := keys.2
+  let (_, sk) ← (schnorrROMScheme (M := M) ι g).keyGen
   let r ← PMF.uniformOfFintype (ZMod q)
-  let s₀ ← (interpret (oracle C) ((schnorrROMScheme (M := M) ι g).sign sk m₀ (r • g, r))).run []
-  let s₁ ← (interpret (oracle C)
-    ((schnorrROMScheme (M := M) ι g).sign sk m₁ ((a * r + b) • g, a * r + b))).run s₀.2
-  let x ← (interpret (oracle C) (relatedNonceAttacker ι a b m₀ s₀.1 m₁ s₁.1)).run s₁.2
-  return decide (x.1 = sk.1)
+  let (σ₀, cache₀) ←
+    (interpret (oracle C) ((schnorrROMScheme (M := M) ι g).sign sk m₀ (r • g, r))).run []
+  let (σ₁, cache₁) ← (interpret (oracle C)
+    ((schnorrROMScheme (M := M) ι g).sign sk m₁ ((a * r + b) • g, a * r + b))).run cache₀
+  let (guess, _) ←
+    (interpret (oracle C) (relatedNonceAttacker ι a b m₀ σ₀ m₁ σ₁)).run cache₁
+  return decide (guess = sk.1)
 
 /-- Typed related-nonce key recovery, a step toward [BonehShoup2023], Exercise 19.1, not the cited
 result: for two different messages signed with affine-related nonces `r` and `a * r + b`,
 `relatedNonceAttacker` recovers the signing key with probability at least `1 - 1 / |C|`. An attack
 has content only for an efficient adversary; nothing here certifies `relatedNonceAttacker` as
-efficient, and the polynomial-time word extraction
-`PrimeOrderGroupFamily.computableInPolyTime_schnorrRelatedNonceExtractWord` is not yet joined to
-this game for general `(a, b)` (#5293). For `a = 0` the certified attack is
+efficient. For general `(a, b)`, the word-level game and certified 2-query PPT attack are
+`PrimeOrderGroupFamily.schnorrRelatedNonceWordGame` and
+`PrimeOrderGroupFamily.one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame`; for
+`a = 0`, the specialized 1-query attack is
 `PrimeOrderGroupFamily.one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame`. -/
 theorem one_sub_inv_card_le_succProbability_relatedNonceGame (ι : C ↪ ZMod q) (g : G)
     (a b : ZMod q) {m₀ m₁ : M} (hm : m₀ ≠ m₁) :

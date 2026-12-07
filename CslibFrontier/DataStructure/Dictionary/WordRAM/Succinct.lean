@@ -263,10 +263,12 @@ theorem tsum_mul_probeExcess_le {U V w n_max base : ℕ} (hnU : n_max ≤ U)
     (ν : PMF (QuotHashSeed U n_max × Data rSuccinct))
     (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ)
     (hsupp : ∀ p ∈ ν.support, Rep U V w n_max base p.1 s_abs p.2) :
-    (∑' p, ν p *
-      ((8 * opFactor) *
-        probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
-          (Dictionary.dom s_abs) u : ℕ)) ≤
+    (∑' p,
+      let ((α, β), _) := p
+      ν p *
+        ((8 * opFactor) *
+          probeExcess n_max (qStage1 U n_max α) (polyStage2 U n_max) β
+            (Dictionary.dom s_abs) u : ℕ)) ≤
       (40 * opFactor : ℝ≥0∞) := by
   obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
   have hdict₀ := (hsupp p₀ hp₀).2.2.2.2.2
