@@ -299,32 +299,27 @@ theorem not_exists_isGFPEquilibrium_noOverbid [Fintype ι] [DecidableEq ι]
     by_contra hnot
     push Not at hnot
     have hne : (Finset.univ.filter fun i : Fin k => c < b (σ i)).Nonempty :=
-      let ⟨i, hi⟩ := hnot; ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩⟩
+      let ⟨i, hi⟩ := hnot; ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ i, hi⟩⟩
     let r : Fin k := (Finset.univ.filter fun i : Fin k => c < b (σ i)).max' hne
-    have hr_gt : c < b (σ r) := (Finset.mem_filter.mp (Finset.max'_mem _ hne)).2
-    have hr_max : ∀ i : Fin k, r < i → b (σ i) ≤ c := fun i hri => by
-      by_contra hlt
-      push Not at hlt
-      exact (Finset.le_max' _ i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hlt⟩)).not_gt hri
-    let z : ℝ := (c + b (σ r)) / 2
-    have hz_gt : c < z := by dsimp only [z]; linarith
-    have hz_lt : z < b (σ r) := by dsimp only [z]; linarith
+    have hr_gt : c < b (σ r) := (Finset.mem_filter.1 (Finset.max'_mem _ hne)).2
+    have hr_max : ∀ i : Fin k, r < i → b (σ i) ≤ c := fun i hri =>
+      not_lt.1 fun hlt =>
+        (Finset.le_max' _ i (Finset.mem_filter.2 ⟨Finset.mem_univ i, hlt⟩)).not_gt hri
+    set z : ℝ := (c + b (σ r)) / 2 with hz_def
+    have hz_gt : c < z := by linarith
     have hz_nn : 0 ≤ z := hc.trans hz_gt.le
     let b' : ι → ℝ := Function.update b (σ r) z
     have hb'_nn : ∀ j, 0 ≤ b' j :=
       (Function.forall_update_iff b fun _ a => 0 ≤ a).2 ⟨hz_nn, fun j _ => heq.mem_bids j⟩
-    have hσ' : IsAssortative b' (alloc b') := halloc b' hb'_nn
     have hcard_le : (Finset.univ.filter fun y : ι => y ≠ σ r ∧ b' (σ r) ≤ b' y).card ≤ r.val := by
       have hsub : (Finset.univ.filter fun y : ι => y ≠ σ r ∧ b' (σ r) ≤ b' y) ⊆
-          (Finset.Iio r).map σ := by
-        intro y hy
-        obtain ⟨-, hne_r, hge⟩ := Finset.mem_filter.mp hy
-        rw [show b' (σ r) = z from Function.update_self _ _ _,
-          show b' y = b y from Function.update_of_ne hne_r _ _] at hge
+          (Finset.Iio r).map σ := fun y hy => by
+        obtain ⟨-, hne_r, hge⟩ := Finset.mem_filter.1 hy
+        simp only [b', Function.update_self, Function.update_of_ne hne_r] at hge
         have hby_gt : c < b y := hz_gt.trans_le hge
         by_cases hyr : y ∈ Set.range σ
         · obtain ⟨t, rfl⟩ := hyr
-          refine Finset.mem_map.mpr ⟨t, Finset.mem_Iio.mpr ?_, rfl⟩
+          refine Finset.mem_map.2 ⟨t, Finset.mem_Iio.2 ?_, rfl⟩
           rcases lt_trichotomy t r with hlt | rfl | hgt
           · exact hlt
           · exact absurd rfl hne_r
@@ -332,65 +327,51 @@ theorem not_exists_isGFPEquilibrium_noOverbid [Fintype ι] [DecidableEq ι]
         · exfalso
           have hsub_v : insert y (Finset.univ.map σ) ⊆ Finset.univ.filter fun u : ι => c < v u := by
             intro u hu
-            refine Finset.mem_filter.mpr ⟨Finset.mem_univ u, ?_⟩
-            rcases Finset.mem_insert.mp hu with huy | hu'
-            · rw [huy]; exact hby_gt.trans_le (hnoOver y)
-            · obtain ⟨t, -, rfl⟩ := Finset.mem_map.mp hu'
+            refine Finset.mem_filter.2 ⟨Finset.mem_univ u, ?_⟩
+            rcases Finset.mem_insert.1 hu with rfl | hu'
+            · exact hby_gt.trans_le (hnoOver u)
+            · obtain ⟨t, -, rfl⟩ := Finset.mem_map.1 hu'
               exact (hby_gt.trans_le (hσ.unassigned_le t y hyr)).trans_le (hnoOver (σ t))
-          have hynot : y ∉ Finset.univ.map σ := by
-            intro hmem
-            obtain ⟨t, -, ht⟩ := Finset.mem_map.mp hmem
-            exact hyr ⟨t, ht⟩
+          have hynot : y ∉ Finset.univ.map σ := fun hmem =>
+            let ⟨t, _, ht⟩ := Finset.mem_map.1 hmem; hyr ⟨t, ht⟩
           have hcard_gt := Finset.card_le_card hsub_v
           rw [Finset.card_insert_of_notMem hynot, Finset.card_map, Finset.card_fin] at hcard_gt
           omega
       simpa only [Finset.card_map, Fin.card_Iio] using Finset.card_le_card hsub
-    obtain ⟨s, hsr, hs⟩ := exists_slot_le_of_card_gt_le hσ' hcard_le
+    obtain ⟨s, hsr, hs⟩ := exists_slot_le_of_card_gt_le (halloc b' hb'_nn) hcard_le
     have hdev := heq.noDeviation (σ r) z hz_nn
-    have hnew := gfpUtility_apply_slot μ v b' (alloc b') s
-    rw [hs, show b' (σ r) = z from Function.update_self _ _ _] at hnew
-    have hold : gfpUtility μ v b σ (σ r) = μ r * (v (σ r) - b (σ r)) :=
-      gfpUtility_apply_slot μ v b σ r
-    rw [show alloc b = σ from rfl, hold, show Function.update b (σ r) z = b' from rfl, hnew]
-      at hdev
-    have hμle : μ r ≤ μ s := hμ.antitone hsr
-    have hdiff_nn : 0 ≤ v (σ r) - b (σ r) := sub_nonneg.mpr (hnoOver (σ r))
+    have hnew : gfpUtility μ v b' (alloc b') (σ r) = μ s * (v (σ r) - z) := by
+      simpa only [hs, b', Function.update_self] using gfpUtility_apply_slot μ v b' (alloc b') s
+    rw [show alloc b = σ from rfl, gfpUtility_apply_slot,
+      show Function.update b (σ r) z = b' from rfl, hnew] at hdev
     have hstrict : μ r * (v (σ r) - b (σ r)) < μ s * (v (σ r) - z) :=
-      calc μ r * (v (σ r) - b (σ r))
-          < μ r * (v (σ r) - z) := mul_lt_mul_of_pos_left (by linarith) (hμ_pos r)
-        _ ≤ μ s * (v (σ r) - z) := mul_le_mul_of_nonneg_right hμle (by linarith)
+      (mul_lt_mul_of_pos_left (sub_lt_sub_left (by linarith [hz_def, hr_gt]) _) (hμ_pos r)).trans_le
+        (mul_le_mul_of_nonneg_right (hμ.antitone hsr)
+          (sub_nonneg.2 (by linarith [hz_def, hr_gt, hnoOver (σ r)])))
     linarith
-  have hb_all_le : ∀ j : ι, b j ≤ c := fun j => by
-    by_cases hj : j ∈ Set.range σ
-    · obtain ⟨i, rfl⟩ := hj; exact hb_le_c i
-    · exact (hσ.unassigned_le ⟨0, by omega⟩ j hj).trans (hb_le_c ⟨0, by omega⟩)
-  let Hi : Finset ι := Finset.univ.filter fun j : ι =>
+  have hb_all_le : ∀ j : ι, b j ≤ c := fun j =>
+    if hj : j ∈ Set.range σ then let ⟨i, hi⟩ := hj; hi ▸ hb_le_c i
+    else (hσ.unassigned_le ⟨0, by omega⟩ j hj).trans (hb_le_c ⟨0, by omega⟩)
+  set Hi : Finset ι := Finset.univ.filter fun j : ι =>
     μ ⟨1, by omega⟩ * v j < μ ⟨0, by omega⟩ * (v j - c)
-  have hHi_ge : 2 ≤ Hi.card := hhi
-  have hne_er : (Hi.erase (σ ⟨0, by omega⟩)).Nonempty := by
-    have hcard : 1 ≤ (Hi.erase (σ ⟨0, by omega⟩)).card := by
+  obtain ⟨j, hj⟩ : (Hi.erase (σ ⟨0, by omega⟩)).Nonempty :=
+    Finset.card_pos.1 (by
       have := Finset.pred_card_le_card_erase (s := Hi) (a := σ ⟨0, by omega⟩)
-      omega
-    exact Finset.card_pos.mp hcard
-  obtain ⟨j, hj⟩ := hne_er
+      omega)
   have hjne : j ≠ σ ⟨0, by omega⟩ := Finset.ne_of_mem_erase hj
   have hjhi : μ ⟨1, by omega⟩ * v j < μ ⟨0, by omega⟩ * (v j - c) :=
-    (Finset.mem_filter.mp (Finset.mem_of_mem_erase hj)).2
+    (Finset.mem_filter.1 (Finset.mem_of_mem_erase hj)).2
   have hμ0 : 0 < μ ⟨0, by omega⟩ := hμ_pos ⟨0, by omega⟩
   set z : ℝ :=
     c + (μ ⟨0, by omega⟩ * (v j - c) - μ ⟨1, by omega⟩ * v j) / (2 * μ ⟨0, by omega⟩)
-  have hz_gt : c < z := by
-    have hnum : 0 < μ ⟨0, by omega⟩ * (v j - c) - μ ⟨1, by omega⟩ * v j := by linarith
-    have hden : 0 < 2 * μ ⟨0, by omega⟩ := by positivity
-    linarith [div_pos hnum hden]
+  have hz_gt : c < z := lt_add_of_pos_right c (div_pos (sub_pos.2 hjhi) (by positivity))
   have hz_nn : 0 ≤ z := hc.trans hz_gt.le
   let b' : ι → ℝ := Function.update b j z
   have hb'_nn : ∀ y, 0 ≤ b' y :=
     (Function.forall_update_iff b fun _ a => 0 ≤ a).2 ⟨hz_nn, fun y _ => heq.mem_bids y⟩
   have htop : alloc b' ⟨0, by omega⟩ = j :=
     eq_slot_zero_of_strict_max (halloc b' hb'_nn) (by omega) fun y hy => by
-      rw [show b' j = z from Function.update_self _ _ _,
-        show b' y = b y from Function.update_of_ne hy _ _]
+      simp only [b', Function.update_self, Function.update_of_ne hy]
       exact (hb_all_le y).trans_lt hz_gt
   have hnew : gfpUtility μ v b' (alloc b') j =
       (μ ⟨0, by omega⟩ * (v j - c) + μ ⟨1, by omega⟩ * v j) / 2 := by
@@ -403,14 +384,12 @@ theorem not_exists_isGFPEquilibrium_noOverbid [Fintype ι] [DecidableEq ι]
   have hold_le : gfpUtility μ v b σ j ≤ μ ⟨1, by omega⟩ * v j := by
     by_cases hjr : j ∈ Set.range σ
     · obtain ⟨s, rfl⟩ := hjr
-      have hs1 : (⟨1, by omega⟩ : Fin k) ≤ s := by
-        have hne0 : s ≠ ⟨0, by omega⟩ := fun h => hjne (congrArg σ h)
-        exact Fin.le_def.mpr (by have := Fin.val_ne_of_ne hne0; dsimp at this ⊢; omega)
-      have hbs_nn : 0 ≤ b (σ s) := heq.mem_bids (σ s)
+      have hs1 : (⟨1, by omega⟩ : Fin k) ≤ s :=
+        Fin.le_def.2 (Nat.pos_of_ne_zero fun hs0 =>
+          hjne (congrArg σ (Fin.ext hs0)))
       rw [gfpUtility_apply_slot]
-      calc μ s * (v (σ s) - b (σ s))
-          ≤ μ s * v (σ s) := mul_le_mul_of_nonneg_left (by linarith) (hμ_pos s).le
-        _ ≤ μ ⟨1, by omega⟩ * v (σ s) := mul_le_mul_of_nonneg_right (hμ.antitone hs1) (hv (σ s))
+      exact (mul_le_mul_of_nonneg_left (sub_le_self _ (heq.mem_bids _)) (hμ_pos s).le).trans
+        (mul_le_mul_of_nonneg_right (hμ.antitone hs1) (hv (σ s)))
     · rw [gfpUtility_of_not_mem_range μ v b σ hjr]
       exact mul_nonneg (hμ_pos ⟨1, by omega⟩).le (hv j)
   have hdev := heq.noDeviation j z hz_nn
@@ -481,13 +460,14 @@ theorem not_exists_isGFPEquilibriumOn_grid [Fintype ι] [DecidableEq ι]
   rintro ⟨b, heq⟩
   let S : Set ℝ := (fun m : ℕ => (m : ℝ) * δ) '' Set.univ
   have hμ0 : 0 < μ 0 := hμ1.trans hμ
-  have hv_pos : ∀ j, 0 < v j := fun j => by nlinarith [hv j]
+  have hμ0δ : 0 < μ 0 * δ := mul_pos hμ0 hδ
+  have hv_pos (j : ι) : 0 < v j := by
+    have hpos : 0 < (μ 0 - μ 1) * v j := (by linarith [hμ0δ] : (0 : ℝ) < 2 * δ * μ 0).trans (hv j)
+    exact pos_of_mul_pos_right hpos (sub_nonneg.2 hμ.le)
   have hmem_nat (m : ℕ) : (m : ℝ) * δ ∈ S := ⟨m, trivial, rfl⟩
   let σ : Fin 2 ↪ ι := alloc b
-  have hσ : IsAssortative b σ := halloc b heq.mem_bids
   let i₀ : ι := σ 0
   let i₁ : ι := σ 1
-  have hne01 : i₀ ≠ i₁ := σ.injective.ne (by decide)
   obtain ⟨m₀, -, hm₀⟩ := heq.mem_bids i₀
   obtain ⟨m₁, -, hm₁⟩ := heq.mem_bids i₁
   have hsurj (τ : Fin 2 ↪ ι) : Function.Surjective τ :=
@@ -497,10 +477,21 @@ theorem not_exists_isGFPEquilibriumOn_grid [Fintype ι] [DecidableEq ι]
     fin_cases r <;> [exact Or.inl rfl; exact Or.inr rfl]
   have hupd_mem (j : ι) (m : ℕ) : ∀ y, Function.update b j ((m : ℝ) * δ) y ∈ S :=
     (Function.forall_update_iff b fun _ a => a ∈ S).2 ⟨hmem_nat m, fun y _ => heq.mem_bids y⟩
+  -- Bidding strictly above the opponent wins slot `0`, so equilibrium bounds the resulting utility.
+  have hdev0 (j : ι) (m : ℕ) (hgt : ∀ y, y ≠ j → b y < (m : ℝ) * δ) :
+      μ 0 * (v j - (m : ℝ) * δ) ≤ gfpUtility μ v b σ j := by
+    let b' := Function.update b j ((m : ℝ) * δ)
+    have htop : alloc b' 0 = j :=
+      eq_slot_zero_of_strict_max (halloc b' (hupd_mem j m)) (by omega) fun y hy => by
+        simpa only [b', Function.update_self, Function.update_of_ne hy] using hgt y hy
+    have hnew : gfpUtility μ v b' (alloc b') j = μ 0 * (v j - (m : ℝ) * δ) := by
+      simpa only [htop, b', Function.update_self] using gfpUtility_apply_slot μ v b' (alloc b') 0
+    simpa only [show alloc b = σ from rfl, show Function.update b j ((m : ℝ) * δ) = b' from rfl,
+      hnew] using heq.noDeviation j ((m : ℝ) * δ) (hmem_nat m)
   -- Step 1: slot 1's bidder `i₁` must bid `0` (`m₁ = 0`).
   have hm₁_zero : m₁ = 0 := by
     by_contra hm₁_ne
-    have hm₁_pos : 0 < (m₁ : ℝ) * δ := mul_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hm₁_ne)) hδ
+    have hm₁_pos : 0 < (m₁ : ℝ) * δ := mul_pos (Nat.cast_pos.2 (Nat.pos_of_ne_zero hm₁_ne)) hδ
     have hdev := heq.noDeviation i₁ ((0 : ℕ) * δ) (hmem_nat 0)
     obtain ⟨s, hs⟩ := hsurj (alloc (Function.update b i₁ ((0 : ℕ) * δ))) i₁
     have hnew := gfpUtility_apply_slot μ v (Function.update b i₁ ((0 : ℕ) * δ))
@@ -511,50 +502,34 @@ theorem not_exists_isGFPEquilibriumOn_grid [Fintype ι] [DecidableEq ι]
       rw [show i₁ = σ 1 from rfl, gfpUtility_apply_slot, ← hm₁]
     rw [show alloc b = σ from rfl, hold, hnew] at hdev
     have hμs : μ 1 ≤ μ s := by fin_cases s <;> [exact hμ.le; exact le_rfl]
-    nlinarith [hv_pos i₁]
+    have hlt : μ 1 * (v i₁ - (m₁ : ℝ) * δ) < μ s * v i₁ :=
+      (mul_lt_mul_of_pos_left (sub_lt_self _ hm₁_pos) hμ1).trans_le
+        (mul_le_mul_of_nonneg_right hμs (hv_pos i₁).le)
+    linarith
   have hb₁ : b i₁ = 0 := by simpa only [hm₁_zero, Nat.cast_zero, zero_mul] using hm₁.symm
   -- Step 2: slot 0's bidder `i₀` must bid at most `δ` (`m₀ ≤ 1`).
   have hm₀_le : m₀ ≤ 1 := by
     by_contra hm₀_gt
-    have hm₀_ge : 2 ≤ m₀ := by omega
-    have hdev := heq.noDeviation i₀ ((1 : ℕ) * δ) (hmem_nat 1)
-    let b' := Function.update b i₀ ((1 : ℕ) * δ)
-    have htop : alloc b' 0 = i₀ :=
-      eq_slot_zero_of_strict_max (halloc b' (hupd_mem i₀ 1)) (by omega) fun y hy => by
-        rcases hall_two y with rfl | rfl
-        · exact absurd rfl hy
-        · rw [show b' i₀ = (1 : ℕ) * δ from Function.update_self _ _ _,
-            show b' i₁ = b i₁ from Function.update_of_ne hy _ _, hb₁]
-          simpa only [Nat.cast_one, one_mul] using hδ
-    have hnew := gfpUtility_apply_slot μ v b' (alloc b') 0
-    rw [htop, show b' i₀ = (1 : ℕ) * δ from Function.update_self _ _ _] at hnew
-    simp only [Nat.cast_one, one_mul] at hnew
-    have hold : gfpUtility μ v b σ i₀ = μ 0 * (v i₀ - (m₀ : ℝ) * δ) := by
-      rw [show i₀ = σ 0 from rfl, gfpUtility_apply_slot, ← hm₀]
-    rw [show alloc b = σ from rfl, show Function.update b i₀ ((1 : ℕ) * δ) = b' from rfl,
-      hold, hnew] at hdev
-    have hcast : (2 : ℝ) ≤ (m₀ : ℝ) := by exact_mod_cast hm₀_ge
-    have hμ0δ : 0 < μ 0 * δ := mul_pos hμ0 hδ
-    nlinarith [hcast, hμ0δ]
-  -- Step 3: bidder `i₁` strictly improves by bidding `(m₀ + 1) * δ ≤ 2 * δ` to take slot `0`.
-  have hdev := heq.noDeviation i₁ (((m₀ + 1 : ℕ) : ℝ) * δ) (hmem_nat (m₀ + 1))
-  let b' := Function.update b i₁ (((m₀ + 1 : ℕ) : ℝ) * δ)
-  have htop : alloc b' 0 = i₁ :=
-    eq_slot_zero_of_strict_max (halloc b' (hupd_mem i₁ (m₀ + 1))) (by omega) fun y hy => by
+    have hdev := hdev0 i₀ 1 fun y hy => by
       rcases hall_two y with rfl | rfl
-      · rw [show b' i₁ = ((m₀ + 1 : ℕ) : ℝ) * δ from Function.update_self _ _ _,
-          show b' i₀ = b i₀ from Function.update_of_ne hy _ _, ← hm₀]
-        push_cast; nlinarith
       · exact absurd rfl hy
-  have hnew := gfpUtility_apply_slot μ v b' (alloc b') 0
-  rw [htop, show b' i₁ = ((m₀ + 1 : ℕ) : ℝ) * δ from Function.update_self _ _ _] at hnew
-  have hold : gfpUtility μ v b σ i₁ = μ 1 * v i₁ := by
-    rw [show i₁ = σ 1 from rfl, gfpUtility_apply_slot, hb₁, sub_zero]
-  rw [show alloc b = σ from rfl, show Function.update b i₁ (((m₀ + 1 : ℕ) : ℝ) * δ) = b' from rfl,
-    hold, hnew] at hdev
-  have hm₀_cast : ((m₀ + 1 : ℕ) : ℝ) ≤ 2 := by exact_mod_cast Nat.succ_le_succ hm₀_le
-  have hμ0δ : 0 < μ 0 * δ := mul_pos hμ0 hδ
-  nlinarith [hv i₁, hm₀_cast, hμ0δ]
+      · simpa only [hb₁, Nat.cast_one, one_mul] using hδ
+    rw [show i₀ = σ 0 from rfl, gfpUtility_apply_slot, ← hm₀] at hdev
+    have hlt : ((1 : ℕ) : ℝ) * δ < (m₀ : ℝ) * δ :=
+      mul_lt_mul_of_pos_right (by exact_mod_cast (show 1 < m₀ by omega)) hδ
+    have := mul_lt_mul_of_pos_left (sub_lt_sub_left hlt (v (σ 0))) hμ0
+    linarith
+  -- Step 3: bidder `i₁` strictly improves by bidding `(m₀ + 1) * δ ≤ 2 * δ` to take slot `0`.
+  have hdev := hdev0 i₁ (m₀ + 1) fun y hy => by
+    rcases hall_two y with rfl | rfl
+    · rw [← hm₀]
+      exact mul_lt_mul_of_pos_right (by exact_mod_cast Nat.lt_succ_self m₀) hδ
+    · exact absurd rfl hy
+  rw [show i₁ = σ 1 from rfl, gfpUtility_apply_slot, hb₁, sub_zero] at hdev
+  have hm₀_le' : ((m₀ + 1 : ℕ) : ℝ) * δ * μ 0 ≤ 2 * δ * μ 0 :=
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast Nat.succ_le_succ hm₀_le) hδ.le) hμ0.le
+  linarith [hv i₁]
 
 end FullInfo
 
@@ -850,82 +825,54 @@ private theorem gfpAssign_fin2_eval (a b : ℝ) :
     (b ≤ a → gfpAssign (ι := Fin 2) (by decide) ![a, b] = Function.Embedding.refl (Fin 2)) ∧
     (a < b → gfpAssign (ι := Fin 2) (by decide) ![a, b] =
       (Equiv.swap (0 : Fin 2) 1).toEmbedding) := by
-  constructor
-  · intro hba
-    have h0 : bidRank (![a, b] : Fin 2 → ℝ) 0 = 0 := by
-      rw [bidRank_eq_zero_iff_wins]
-      intro j hj
+  have hrank {x y : Fin 2} (hxy : x ≠ y) (hw : SingleParameter.Vickrey.Wins ![a, b] x) :
+      gfpAssign (k := 2) (by decide) ![a, b] 0 = x ∧
+      gfpAssign (k := 2) (by decide) ![a, b] 1 = y := by
+    have hx : bidRank (![a, b] : Fin 2 → ℝ) x = 0 := (bidRank_eq_zero_iff_wins _ x).2 hw
+    have hy : bidRank (![a, b] : Fin 2 → ℝ) y = 1 := by
+      have hlt : bidRank (![a, b] : Fin 2 → ℝ) y < 2 := bidRank_lt_card _ y
+      have hne := (bidRank_injective (![a, b] : Fin 2 → ℝ)).ne hxy.symm
+      omega
+    exact ⟨(gfpAssign_eq_iff (k := 2) (by decide) ![a, b] 0 x).2 hx,
+      (gfpAssign_eq_iff (k := 2) (by decide) ![a, b] 1 y).2 hy⟩
+  refine ⟨fun hba => ?_, fun hab => ?_⟩
+  · obtain ⟨h0, h1⟩ := hrank (by decide : (0 : Fin 2) ≠ 1) fun j hj => by
       fin_cases j
       · exact absurd rfl hj
       · exact ⟨hba, fun h => absurd h (by decide)⟩
-    have h1 : bidRank (![a, b] : Fin 2 → ℝ) 1 = 1 := by
-      have hlt := bidRank_lt_card (![a, b] : Fin 2 → ℝ) 1
-      have hne := (bidRank_injective (![a, b] : Fin 2 → ℝ)).ne (by decide : (1 : Fin 2) ≠ 0)
-      rw [h0] at hne
-      simp only [Fintype.card_fin] at hlt
-      omega
-    ext i; fin_cases i
-    · exact congrArg Fin.val ((gfpAssign_eq_iff (by decide) ![a, b] 0 0).2 h0)
-    · exact congrArg Fin.val ((gfpAssign_eq_iff (by decide) ![a, b] 1 1).2 h1)
-  · intro hab
-    have h1 : bidRank (![a, b] : Fin 2 → ℝ) 1 = 0 := by
-      rw [bidRank_eq_zero_iff_wins]
-      intro j hj
+    ext i; fin_cases i <;> simp [h0, h1]
+  · obtain ⟨h0, h1⟩ := hrank (by decide : (1 : Fin 2) ≠ 0) fun j hj => by
       fin_cases j
       · exact ⟨hab.le, fun _ => hab⟩
       · exact absurd rfl hj
-    have h0 : bidRank (![a, b] : Fin 2 → ℝ) 0 = 1 := by
-      have hlt := bidRank_lt_card (![a, b] : Fin 2 → ℝ) 0
-      have hne := (bidRank_injective (![a, b] : Fin 2 → ℝ)).ne (by decide : (0 : Fin 2) ≠ 1)
-      rw [h1] at hne
-      simp only [Fintype.card_fin] at hlt
-      omega
-    ext i; fin_cases i
-    · exact congrArg Fin.val ((gfpAssign_eq_iff (by decide) ![a, b] 0 1).2 h1)
-    · exact congrArg Fin.val ((gfpAssign_eq_iff (by decide) ![a, b] 1 0).2 h0)
+    ext i; fin_cases i <;> simp [h0, h1]
 
-private theorem gfpUtil_fin2_0 (a b : ℝ) :
-    gfpUtility sawtoothCtr sawtoothVal ![a, b]
-        (gfpAssign (by decide) ![a, b]) 0 =
-      if b ≤ a then 2 * (11 - a) else 11 - a := by
+private theorem gfpUtil_fin2 (a b : ℝ) :
+    gfpUtility sawtoothCtr sawtoothVal ![a, b] (gfpAssign (by decide) ![a, b]) 0 =
+      (if b ≤ a then 2 * (11 - a) else 11 - a) ∧
+    gfpUtility sawtoothCtr sawtoothVal ![a, b] (gfpAssign (by decide) ![a, b]) 1 =
+      (if a < b then 2 * (9 - b) else 9 - b) := by
   by_cases hba : b ≤ a
-  · rw [ite_eq_left hba, (gfpAssign_fin2_eval a b).1 hba]
-    have h := gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b]
-      (Function.Embedding.refl (Fin 2)) 0
-    simpa [sawtoothCtr, sawtoothVal] using h
-  · rw [ite_eq_right hba, (gfpAssign_fin2_eval a b).2 (lt_of_not_ge hba)]
-    have h := gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b]
+  · rw [(gfpAssign_fin2_eval a b).1 hba, ite_eq_left hba, ite_eq_right (not_lt.2 hba)]
+    exact ⟨by simpa [sawtoothCtr, sawtoothVal] using
+        gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b] (Function.Embedding.refl (Fin 2)) 0,
+      by simpa [sawtoothCtr, sawtoothVal] using
+        gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b] (Function.Embedding.refl (Fin 2)) 1⟩
+  · have hab : a < b := lt_of_not_ge hba
+    rw [(gfpAssign_fin2_eval a b).2 hab, ite_eq_right hba, ite_eq_left hab]
+    have h1 := gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b]
       (Equiv.swap (0 : Fin 2) 1).toEmbedding 1
-    simpa [sawtoothCtr, sawtoothVal] using h
-
-private theorem gfpUtil_fin2_1 (a b : ℝ) :
-    gfpUtility sawtoothCtr sawtoothVal ![a, b]
-        (gfpAssign (by decide) ![a, b]) 1 =
-      if a < b then 2 * (9 - b) else 9 - b := by
-  by_cases hab : a < b
-  · rw [ite_eq_left hab, (gfpAssign_fin2_eval a b).2 hab]
-    have h := gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b]
+    have h0 := gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b]
       (Equiv.swap (0 : Fin 2) 1).toEmbedding 0
-    simpa [sawtoothCtr, sawtoothVal] using h
-  · rw [ite_eq_right hab, (gfpAssign_fin2_eval a b).1 (le_of_not_gt hab)]
-    have h := gfpUtility_apply_slot sawtoothCtr sawtoothVal ![a, b]
-      (Function.Embedding.refl (Fin 2)) 1
-    simpa [sawtoothCtr, sawtoothVal] using h
-
-private theorem update_fin2_0 (a b z : ℝ) :
-    Function.update (![a, b] : Fin 2 → ℝ) 0 z = ![z, b] := by
-  funext i; fin_cases i <;> simp
-
-private theorem update_fin2_1 (a b z : ℝ) :
-    Function.update (![a, b] : Fin 2 → ℝ) 1 z = ![a, z] := by
-  funext i; fin_cases i <;> simp
+    exact ⟨by simpa [sawtoothCtr, sawtoothVal] using h1,
+      by simpa [sawtoothCtr, sawtoothVal] using h0⟩
 
 private theorem br0_unique (b₁ : ℕ) (hb₁ : b₁ ≤ 5) (m : ℕ) (hm : m ≠ b₁) :
     gfpUtility sawtoothCtr sawtoothVal ![(m : ℝ), (b₁ : ℝ)]
         (gfpAssign (by decide) ![(m : ℝ), (b₁ : ℝ)]) 0 <
       gfpUtility sawtoothCtr sawtoothVal ![(b₁ : ℝ), (b₁ : ℝ)]
         (gfpAssign (by decide) ![(b₁ : ℝ), (b₁ : ℝ)]) 0 := by
-  rw [gfpUtil_fin2_0, gfpUtil_fin2_0, ite_eq_left (c := (b₁ : ℝ) ≤ (b₁ : ℝ)) le_rfl]
+  rw [(gfpUtil_fin2 _ _).1, (gfpUtil_fin2 _ _).1, ite_eq_left (c := (b₁ : ℝ) ≤ (b₁ : ℝ)) le_rfl]
   have hb₁' : (b₁ : ℝ) ≤ 5 := by exact_mod_cast hb₁
   split_ifs with hle
   · have hlt : (b₁ : ℝ) < (m : ℝ) := lt_of_le_of_ne hle (Nat.cast_injective.ne hm.symm)
@@ -938,7 +885,7 @@ private theorem br1_unique_climb (b₀ : ℕ) (hb₀ : b₀ ≤ 3) (m : ℕ) (hm
         (gfpAssign (by decide) ![(b₀ : ℝ), (m : ℝ)]) 1 <
       gfpUtility sawtoothCtr sawtoothVal ![(b₀ : ℝ), ((b₀ + 1 : ℕ) : ℝ)]
         (gfpAssign (by decide) ![(b₀ : ℝ), ((b₀ + 1 : ℕ) : ℝ)]) 1 := by
-  rw [gfpUtil_fin2_1, gfpUtil_fin2_1,
+  rw [(gfpUtil_fin2 _ _).2, (gfpUtil_fin2 _ _).2,
     ite_eq_left (c := (b₀ : ℝ) < ((b₀ + 1 : ℕ) : ℝ)) (by exact_mod_cast Nat.lt_succ_self b₀)]
   have hb₀' : (b₀ : ℝ) ≤ 3 := by exact_mod_cast hb₀
   split_ifs with hlt
@@ -954,7 +901,7 @@ private theorem br1_unique_drop (b₀ : ℕ) (hb₀ : 4 ≤ b₀) (m : ℕ) (hm 
       gfpUtility sawtoothCtr sawtoothVal ![(b₀ : ℝ), (0 : ℝ)]
         (gfpAssign (by decide) ![(b₀ : ℝ), (0 : ℝ)]) 1 := by
   have hnot0 : ¬ ((b₀ : ℝ) < (0 : ℝ)) := not_lt.2 (Nat.cast_nonneg b₀)
-  rw [gfpUtil_fin2_1, gfpUtil_fin2_1, ite_eq_right hnot0]
+  rw [(gfpUtil_fin2 _ _).2, (gfpUtil_fin2 _ _).2, ite_eq_right hnot0]
   have hb₀' : (4 : ℝ) ≤ (b₀ : ℝ) := by exact_mod_cast hb₀
   have hm1 : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hm
   split_ifs with hlt
@@ -962,6 +909,17 @@ private theorem br1_unique_drop (b₀ : ℕ) (hb₀ : 4 ≤ b₀) (m : ℕ) (hm 
     have hcast : (5 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hnat
     linarith
   · linarith
+
+private theorem sawtoothBid_step (r : Fin 10) :
+    if r.val % 2 = 0 then
+      sawtoothBid (r.val + 1) 0 = sawtoothBid r.val 0 ∧
+      (r.val = 8 → sawtoothBid r.val 0 = 4 ∧ sawtoothBid (r.val + 1) 1 = 0) ∧
+      (r.val ≠ 8 → sawtoothBid r.val 0 ≤ 3 ∧ sawtoothBid (r.val + 1) 1 = sawtoothBid r.val 0 + 1)
+    else
+      sawtoothBid (r.val + 1) 1 = sawtoothBid r.val 1 ∧
+      sawtoothBid (r.val + 1) 0 = sawtoothBid r.val 1 ∧
+      sawtoothBid r.val 1 ≤ 5 := by
+  fin_cases r <;> decide
 
 /-- Every transition `t → t + 1` of `sawtoothBid` is the **unique** strict best response over all
 integer bids `m : ℕ` for the active bidder (bidder `1` on even steps, bidder `0` on odd steps). -/
@@ -974,61 +932,43 @@ theorem sawtoothBid_strictBestResponse (t : ℕ) :
       gfpUtility ![2, 1] ![11, 9] (Function.update b j (m : ℝ))
           (gfpAssign (by decide) (Function.update b j (m : ℝ))) j <
         gfpUtility ![2, 1] ![11, 9] bNext (gfpAssign (by decide) bNext) j := by
-  have hmod : t % 10 < 10 := Nat.mod_lt t (by decide)
-  have hcast_vec (a c : ℕ) :
-      (fun r : Fin 2 => ((![a, c] : Fin 2 → ℕ) r : ℝ)) = ![(a : ℝ), (c : ℝ)] := by
-    funext r; fin_cases r <;> rfl
-  interval_cases hr : t % 10
-  · have heven : t % 2 = 0 := by omega
-    have hnext : (t + 1) % 10 = 1 := by omega
-    dsimp only; rw [ite_eq_left heven]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_1]
-    exact ⟨rfl, fun m hm => br1_unique_climb 0 (by decide) m hm⟩
-  · have hodd : t % 2 ≠ 0 := by omega
-    have hnext : (t + 1) % 10 = 2 := by omega
-    dsimp only; rw [ite_eq_right hodd]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_0]
-    exact ⟨rfl, fun m hm => br0_unique 1 (by decide) m hm⟩
-  · have heven : t % 2 = 0 := by omega
-    have hnext : (t + 1) % 10 = 3 := by omega
-    dsimp only; rw [ite_eq_left heven]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_1]
-    exact ⟨rfl, fun m hm => br1_unique_climb 1 (by decide) m hm⟩
-  · have hodd : t % 2 ≠ 0 := by omega
-    have hnext : (t + 1) % 10 = 4 := by omega
-    dsimp only; rw [ite_eq_right hodd]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_0]
-    exact ⟨rfl, fun m hm => br0_unique 2 (by decide) m hm⟩
-  · have heven : t % 2 = 0 := by omega
-    have hnext : (t + 1) % 10 = 5 := by omega
-    dsimp only; rw [ite_eq_left heven]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_1]
-    exact ⟨rfl, fun m hm => br1_unique_climb 2 (by decide) m hm⟩
-  · have hodd : t % 2 ≠ 0 := by omega
-    have hnext : (t + 1) % 10 = 6 := by omega
-    dsimp only; rw [ite_eq_right hodd]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_0]
-    exact ⟨rfl, fun m hm => br0_unique 3 (by decide) m hm⟩
-  · have heven : t % 2 = 0 := by omega
-    have hnext : (t + 1) % 10 = 7 := by omega
-    dsimp only; rw [ite_eq_left heven]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_1]
-    exact ⟨rfl, fun m hm => br1_unique_climb 3 (by decide) m hm⟩
-  · have hodd : t % 2 ≠ 0 := by omega
-    have hnext : (t + 1) % 10 = 8 := by omega
-    dsimp only; rw [ite_eq_right hodd]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_0]
-    exact ⟨rfl, fun m hm => br0_unique 4 (by decide) m hm⟩
-  · have heven : t % 2 = 0 := by omega
-    have hnext : (t + 1) % 10 = 9 := by omega
-    dsimp only; rw [ite_eq_left heven]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_1, Nat.cast_zero]
-    exact ⟨by simp, fun m hm => br1_unique_drop 4 le_rfl m hm⟩
-  · have hodd : t % 2 ≠ 0 := by omega
-    have hnext : (t + 1) % 10 = 0 := by omega
-    dsimp only; rw [ite_eq_right hodd]
-    simp only [sawtoothBid, hr, hnext, hcast_vec, update_fin2_0]
-    exact ⟨rfl, fun m hm => br0_unique 0 (by decide) m hm⟩
+  have hvec (f : Fin 2 → ℝ) : f = ![f 0, f 1] := funext fun r => by fin_cases r <;> rfl
+  have hupd0 (x y z : ℝ) : Function.update (![x, y] : Fin 2 → ℝ) 0 z = ![z, y] :=
+    funext fun i => by fin_cases i <;> simp
+  have hupd1 (x y z : ℝ) : Function.update (![x, y] : Fin 2 → ℝ) 1 z = ![x, z] :=
+    funext fun i => by fin_cases i <;> simp
+  let r : Fin 10 := ⟨t % 10, Nat.mod_lt t (by decide)⟩
+  have hcur : sawtoothBid t = sawtoothBid r.val := by
+    unfold sawtoothBid; rw [Nat.mod_eq_of_lt r.isLt]
+  have hnxt : sawtoothBid (t + 1) = sawtoothBid (r.val + 1) := by
+    unfold sawtoothBid
+    rw [show (t + 1) % 10 = (r.val + 1) % 10 by dsimp only [r]; omega]
+  have hpar : t % 2 = r.val % 2 := by dsimp only [r]; omega
+  have hstep := sawtoothBid_step r
+  dsimp only
+  rw [hcur, hnxt, hpar]
+  split_ifs with heven
+  · rw [ite_eq_left heven] at hstep
+    obtain ⟨hb0, h8, hne8⟩ := hstep
+    rw [hvec (fun k => (sawtoothBid r.val k : ℝ)),
+      hvec (fun k => (sawtoothBid (r.val + 1) k : ℝ)), hupd1, hb0]
+    refine ⟨rfl, fun m hm => ?_⟩
+    rw [hupd1]
+    by_cases hr8 : r.val = 8
+    · obtain ⟨ht0, ht1⟩ := h8 hr8
+      rw [ht0]
+      rw [ht1] at hm ⊢
+      simpa only [sawtoothCtr, sawtoothVal, Nat.cast_zero] using br1_unique_drop 4 le_rfl m hm
+    · obtain ⟨hle, ht1⟩ := hne8 hr8
+      rw [ht1] at hm ⊢
+      exact br1_unique_climb (sawtoothBid r.val 0) hle m hm
+  · rw [ite_eq_right heven] at hstep
+    obtain ⟨hb1, hb0, hle⟩ := hstep
+    rw [hvec (fun k => (sawtoothBid r.val k : ℝ)),
+      hvec (fun k => (sawtoothBid (r.val + 1) k : ℝ)), hupd0, hb1, hb0]
+    refine ⟨rfl, fun m hm => ?_⟩
+    rw [hupd0]
+    exact br0_unique (sawtoothBid r.val 1) hle m (hb0 ▸ hm)
 
 /-- **Allocative inefficiency along the GFP sawtooth cycle** ([LahaiePennockSaberiVohra2007],
 §28.3.2, p. 705): whenever `t % 10 ∈ {1, 3, 5, 7}` (40% of all periods), `sawtoothBid t` allocates
@@ -1380,134 +1320,77 @@ theorem interimAllocation_gfp_of_strictMonoOn {ι : Type*} [Fintype ι] [LinearO
         (E S).indicator (fun _ => slotCtr μ S.card) w := by
     filter_upwards [ae_mem_box fun _ : ι => hν, ae_all_iff.2 hne_v] with w hw hne
     let S₀ : Finset ι := (Finset.univ.erase i).filter fun j => v < w j
-    have hS₀_mem : S₀ ∈ (Finset.univ.erase i).powerset :=
-      Finset.mem_powerset.2 (Finset.filter_subset _ _)
-    have hw_S₀ : w ∈ E S₀ := by
-      intro j _
-      dsimp only
-      split_ifs with hji hjS
-      · trivial
-      · exact (Finset.mem_filter.mp hjS).2
-      · have hjne : j ≠ i := hji
-        by_contra hnot
-        exact hjS (Finset.mem_filter.mpr ⟨Finset.mem_erase.2 ⟨hjne, Finset.mem_univ j⟩,
-          lt_of_not_ge hnot⟩)
+    have hmem_E (S : Finset ι) (hS : S ⊆ Finset.univ.erase i) : w ∈ E S ↔ S = S₀ := by
+      constructor
+      · intro hwS
+        ext j
+        simp only [S₀, Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, and_true]
+        refine ⟨fun hjS => ⟨Finset.ne_of_mem_erase (hS hjS), by
+            simpa [E, Finset.ne_of_mem_erase (hS hjS), hjS] using hwS j trivial⟩,
+          fun ⟨hji, hgt⟩ => by_contra fun hjnot =>
+            hgt.not_ge (by simpa [E, hji, hjnot] using hwS j trivial)⟩
+      · rintro rfl j _
+        dsimp only
+        split_ifs with hji hjS
+        · trivial
+        · exact (Finset.mem_filter.1 hjS).2
+        · exact le_of_not_gt fun hgt =>
+            hjS (Finset.mem_filter.2 ⟨Finset.mem_erase.2 ⟨hji, Finset.mem_univ j⟩, hgt⟩)
     have hrank_eq : bidRank (Function.update (fun j => β (w j)) i (β v)) i = S₀.card := by
       open Classical in
       simp only [bidRank, S₀]
-      congr 1
-      ext j
+      congr 1; ext j
       simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_erase, true_and]
       rcases eq_or_ne j i with rfl | hji
       · simp
       · rw [Function.update_self, Function.update_of_ne hji,
           hβ.lt_iff_lt hv (hw j), hβ.injOn.eq_iff (hw j) hv]
         simp [hji, hne j]
-    have hsum_single : (∑ S ∈ (Finset.univ.erase i).powerset,
-        (E S).indicator (fun _ => slotCtr μ S.card) w) = slotCtr μ S₀.card := by
-      rw [Finset.sum_eq_single S₀]
-      · simp [hw_S₀]
-      · intro S hS hneS
-        have hnot : w ∉ E S := by
-          intro hwS
-          apply hneS
-          ext j
-          constructor
-          · intro hjS
-            have hji : j ≠ i := Finset.ne_of_mem_erase (Finset.mem_powerset.1 hS hjS)
-            have hgt : v < w j := by simpa [E, hji, hjS] using hwS j (Set.mem_univ j)
-            exact Finset.mem_filter.mpr ⟨Finset.mem_erase.2 ⟨hji, Finset.mem_univ j⟩, hgt⟩
-          · intro hjS₀
-            have hji : j ≠ i := Finset.ne_of_mem_erase (Finset.mem_filter.mp hjS₀).1
-            have hgt : v < w j := (Finset.mem_filter.mp hjS₀).2
-            by_contra hjnot
-            have hle : w j ≤ v := by simpa [E, hji, hjnot] using hwS j (Set.mem_univ j)
-            exact hgt.not_ge hle
-        simp [hnot]
-      · intro habs; exact (habs hS₀_mem).elim
-    rw [hsum_single, gfpAllocation, hrank_eq]
-  have hint_term : ∀ S ∈ (Finset.univ.erase i).powerset,
-      Integrable ((E S).indicator fun _ : ι → ℝ => slotCtr μ S.card)
-        (Measure.pi fun _ : ι => ν) := fun S _ =>
-    (integrable_const _).indicator (hE_meas S)
+    rw [Finset.sum_eq_single S₀ (fun S hS hneS => by
+        simp [(hmem_E S (Finset.mem_powerset.1 hS)).not.2 hneS])
+      (fun habs => (habs (Finset.mem_powerset.2 (Finset.filter_subset _ _))).elim),
+      Set.indicator_of_mem ((hmem_E S₀ (Finset.filter_subset _ _)).2 rfl), gfpAllocation, hrank_eq]
   have hIoi : ν.real (Set.Ioi v) = 1 - ν.real (Set.Iic v) := by
-    have hcompl : Set.Ioi v = (Set.Iic v)ᶜ := by ext x; simp
-    rw [hcompl, probReal_compl_eq_one_sub measurableSet_Iic]
-  have hmeas_E : ∀ S ∈ (Finset.univ.erase i).powerset,
+    rw [show Set.Ioi v = (Set.Iic v)ᶜ by ext x; simp, probReal_compl_eq_one_sub measurableSet_Iic]
+  have hmeas_E (S : Finset ι) (hS : S ∈ (Finset.univ.erase i).powerset) :
       (Measure.pi fun _ : ι => ν).real (E S) =
         (1 - ν.real (Set.Iic v)) ^ S.card * ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - S.card) := by
-    intro S hS
     have hSsub : S ⊆ Finset.univ.erase i := Finset.mem_powerset.1 hS
     rw [measureReal_def, Measure.pi_pi, ENNReal.toReal_prod,
       ← Finset.mul_prod_erase _ _ (Finset.mem_univ i)]
     simp only [↓reduceIte, measure_univ, ENNReal.toReal_one, one_mul]
-    rw [← Finset.prod_sdiff hSsub]
-    have h1 : ∏ j ∈ S,
-        (ν (if j = i then Set.univ else if j ∈ S then Set.Ioi v else Set.Iic v)).toReal =
-        (1 - ν.real (Set.Iic v)) ^ S.card := by
-      calc ∏ j ∈ S, _
-          = ∏ _j ∈ S, (1 - ν.real (Set.Iic v)) := Finset.prod_congr rfl fun j hj => by
-              have hji : j ≠ i := Finset.ne_of_mem_erase (hSsub hj)
-              simp only [hji, ↓reduceIte, hj, ← measureReal_def, hIoi]
-        _ = (1 - ν.real (Set.Iic v)) ^ S.card := Finset.prod_const _
-    have h2 : ∏ j ∈ Finset.univ.erase i \ S,
-        (ν (if j = i then Set.univ else if j ∈ S then Set.Ioi v else Set.Iic v)).toReal =
-        ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - S.card) := by
-      calc ∏ j ∈ Finset.univ.erase i \ S, _
-          = ∏ _j ∈ Finset.univ.erase i \ S, ν.real (Set.Iic v) :=
-            Finset.prod_congr rfl fun j hj => by
-              obtain ⟨hje, hjnot⟩ := Finset.mem_sdiff.mp hj
-              have hji : j ≠ i := Finset.ne_of_mem_erase hje
-              simp only [hji, ↓reduceIte, hjnot, ← measureReal_def]
-        _ = ν.real (Set.Iic v) ^ (Finset.univ.erase i \ S).card := Finset.prod_const _
-        _ = ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - S.card) := by
-            rw [Finset.card_sdiff_of_subset hSsub, Finset.card_erase_of_mem (Finset.mem_univ i),
-              Finset.card_univ]
-    rw [h1, h2, mul_comm]
+    rw [← Finset.prod_sdiff hSsub, mul_comm]
+    congr 1
+    · rw [Finset.prod_congr rfl (g := fun _ => 1 - ν.real (Set.Iic v)) fun j hj => by
+        simp only [Finset.ne_of_mem_erase (hSsub hj), ↓reduceIte, hj, ← measureReal_def, hIoi],
+        Finset.prod_const]
+    · rw [Finset.prod_congr rfl (g := fun _ => ν.real (Set.Iic v)) fun j hj => by
+        obtain ⟨hje, hjnot⟩ := Finset.mem_sdiff.1 hj
+        simp only [Finset.ne_of_mem_erase hje, ↓reduceIte, hjnot, ← measureReal_def],
+        Finset.prod_const, Finset.card_sdiff_of_subset hSsub,
+        Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ]
   simp only [Mechanism.interimAllocation, gfpMechanism]
-  rw [integral_congr_ae hae, integral_finsetSum _ hint_term]
-  have hsum_eq : ∑ S ∈ (Finset.univ.erase i).powerset,
-      ∫ w, (E S).indicator (fun _ => slotCtr μ S.card) w ∂Measure.pi (fun _ : ι => ν) =
-      ∑ S ∈ (Finset.univ.erase i).powerset,
-        slotCtr μ S.card * (1 - ν.real (Set.Iic v)) ^ S.card *
-          ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - S.card) := by
-    refine Finset.sum_congr rfl fun S hS => ?_
-    rw [integral_indicator_const _ (hE_meas S), smul_eq_mul, hmeas_E S hS]
-    ring
-  rw [hsum_eq]
+  rw [integral_congr_ae hae,
+    integral_finsetSum _ fun S _ => (integrable_const _).indicator (hE_meas S),
+    Finset.sum_congr rfl fun S hS => by
+      rw [integral_indicator_const _ (hE_meas S), smul_eq_mul, hmeas_E S hS, mul_assoc]]
   -- Group the powerset sum by cardinality `r : Fin (Fintype.card ι)`.
-  have hmaps : ∀ S ∈ (Finset.univ.erase i).powerset,
-      S.card ∈ Finset.range (Fintype.card ι) := fun S hS => by
+  have hmaps (S : Finset ι) (hS : S ∈ (Finset.univ.erase i).powerset) :
+      S.card ∈ Finset.range (Fintype.card ι) := by
     have hle := Finset.card_le_card (Finset.mem_powerset.1 hS)
     rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ] at hle
-    have hpos : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
-    exact Finset.mem_range.2 (by omega)
-  rw [← Finset.sum_fiberwise_of_maps_to hmaps]
-  unfold interimCtrPoly
-  rw [Fin.sum_univ_eq_sum_range (f := fun r : ℕ =>
-    slotCtr μ r * ((Fintype.card ι - 1).choose r : ℝ) * (1 - ν.real (Set.Iic v)) ^ r *
-      ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - r))]
+    exact Finset.mem_range.2 (by have := Fintype.card_pos_iff.2 ⟨i⟩; omega)
+  rw [← Finset.sum_fiberwise_of_maps_to hmaps, interimCtrPoly,
+    Fin.sum_univ_eq_sum_range (f := fun r : ℕ =>
+      slotCtr μ r * ((Fintype.card ι - 1).choose r : ℝ) * (1 - ν.real (Set.Iic v)) ^ r *
+        ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - r))]
   refine Finset.sum_congr rfl fun r _ => ?_
-  have hfilt : (Finset.univ.erase i).powerset.filter (fun S => S.card = r) =
-      (Finset.univ.erase i).powersetCard r := by
-    ext S; simp [Finset.mem_powersetCard]
-  rw [hfilt]
-  calc ∑ S ∈ (Finset.univ.erase i).powersetCard r,
-        slotCtr μ S.card * (1 - ν.real (Set.Iic v)) ^ S.card *
-          ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - S.card)
-      = ∑ _S ∈ (Finset.univ.erase i).powersetCard r,
-          slotCtr μ r * (1 - ν.real (Set.Iic v)) ^ r *
-            ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - r) :=
-        Finset.sum_congr rfl fun S hS => by rw [(Finset.mem_powersetCard.1 hS).2]
-    _ = ((Finset.univ.erase i).powersetCard r).card *
-          (slotCtr μ r * (1 - ν.real (Set.Iic v)) ^ r *
-            ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - r)) := by
-        rw [Finset.sum_const, nsmul_eq_mul]
-    _ = slotCtr μ r * ((Fintype.card ι - 1).choose r : ℝ) * (1 - ν.real (Set.Iic v)) ^ r *
-          ν.real (Set.Iic v) ^ (Fintype.card ι - 1 - r) := by
-        rw [Finset.card_powersetCard, Finset.card_erase_of_mem (Finset.mem_univ i),
-          Finset.card_univ]
-        ring
+  rw [show (Finset.univ.erase i).powerset.filter (fun S => S.card = r) =
+      (Finset.univ.erase i).powersetCard r by ext S; simp [Finset.mem_powersetCard],
+    Finset.sum_congr rfl fun S hS => by rw [(Finset.mem_powersetCard.1 hS).2],
+    Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard,
+    Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ]
+  ring
 
 /-- Any bid `z ≥ β h` against i.i.d. bidders playing a strictly increasing `β` on `[0, h]` wins
 slot `0` almost surely, yielding interim expected CTR `slotCtr μ 0`. -/
@@ -1603,23 +1486,19 @@ private theorem gfpEquilibriumBid_pos {μ : Fin k → ℝ} (hμ : Antitone μ) (
   have hXpos : 0 < interimCtrPoly μ n (ν.real (Iic v)) :=
     interimCtrPoly_pos hμ_nn hμ0 (by omega)
       ⟨FirstPrice.hasValueDensity_measureReal_Iic_pos hν hv.1, (hFmem v).2⟩
-  have hhalf : v / 2 ∈ Icc 0 h := ⟨by linarith [hv.1], by linarith [hv.1, hv.2]⟩
-  have hXlt : interimCtrPoly μ n (ν.real (Iic (v / 2))) < interimCtrPoly μ n (ν.real (Iic v)) :=
-    strictMonoOn_interimCtrPoly hμ hμ_nn hn hdrop (hFmem _) (hFmem _)
-      (FirstPrice.hasValueDensity_strictMonoOn_measureReal_Iic hν hhalf ⟨hv.1.le, hv.2⟩
-        (by linarith [hv.1]))
-  have h1 :=
-    ((hXmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)).2
-  have h2 := ((hXmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : v / 2 ≤ v)).2
-  have hsplit := intervalIntegral.integral_add_adjacent_intervals
-    (a := (0 : ℝ)) (b := v / 2) (c := v)
-    (hXmono.intervalIntegrable (μ := volume)) (hXmono.intervalIntegrable (μ := volume))
+  have hXcont : ContinuousOn (fun z : ℝ => interimCtrPoly μ n (ν.real (Iic z))) (Icc 0 v) :=
+    ((continuous_interimCtrPoly μ n).comp_continuousOn
+      (FirstPrice.hasValueDensity_continuousOn_measureReal_Iic hν)).mono
+      (Icc_subset_Icc_right hv.2)
+  have hXlt0 : interimCtrPoly μ n (ν.real (Iic 0)) < interimCtrPoly μ n (ν.real (Iic v)) :=
+    strictMonoOn_interimCtrPoly hμ hμ_nn hn hdrop (hFmem 0) (hFmem v)
+      (FirstPrice.hasValueDensity_strictMonoOn_measureReal_Iic hν ⟨le_rfl, hv.1.le.trans hv.2⟩
+        ⟨hv.1.le, hv.2⟩ hv.1)
   have hlt : ∫ z in (0 : ℝ)..v, interimCtrPoly μ n (ν.real (Iic z)) <
       v * interimCtrPoly μ n (ν.real (Iic v)) := by
-    have : (v / 2) * interimCtrPoly μ n (ν.real (Iic (v / 2))) <
-        (v / 2) * interimCtrPoly μ n (ν.real (Iic v)) :=
-      mul_lt_mul_of_pos_left hXlt (by linarith [hv.1])
-    linarith
+    simpa only [intervalIntegral.integral_const, sub_zero, smul_eq_mul] using
+      intervalIntegral.integral_lt_integral_of_continuousOn_of_le_of_exists_lt hv.1 hXcont
+        continuousOn_const (fun z hz => hXmono hz.2) ⟨0, ⟨le_rfl, hv.1.le⟩, hXlt0⟩
   simp only [gfpEquilibriumBid, not_le.2 hv.1, ↓reduceIte]
   exact sub_pos.2 ((div_lt_iff₀ hXpos).2 hlt)
 
@@ -1822,18 +1701,14 @@ theorem eq_gfpEquilibriumBid_of_isBayesNash {ι : Type*} [Fintype ι] [LinearOrd
   · rw [gfpEquilibriumBid_zero]
     rcases hβ0_or with h0 | _
     · exact h0
-    · have h0nn : 0 ≤ β 0 := hBNE.nonneg (i := i) ⟨le_rfl, hh.le⟩
-      by_contra hne
-      have h0pos : 0 < β 0 := lt_of_le_of_ne h0nn (Ne.symm hne)
-      set w := min (β 0) h / 2
-      have hwpos : 0 < w := half_pos (lt_min h0pos hh)
-      have hwh : w ≤ h := (half_le_self (lt_min h0pos hh).le).trans (min_le_right _ _)
-      have hwlt : w < β 0 := (half_lt_self (lt_min h0pos hh)).trans_le (min_le_left _ _)
-      have h1 : β 0 < β w := hβ ⟨le_rfl, hh.le⟩ ⟨hwpos.le, hwh⟩ hwpos
-      have h2 : β w ≤ w := by
-        rw [hpos w ⟨hwpos, hwh⟩]
-        exact (gfpEquilibriumBid_bounds hμ hμ_nn hμ0 hν (by omega) ⟨hwpos.le, hwh⟩).2
-      linarith
+    · by_contra hne
+      have h0pos : 0 < β 0 := (hBNE.nonneg (i := i) ⟨le_rfl, hh.le⟩).lt_of_ne' hne
+      have hw : min (β 0) h / 2 ∈ Ioc 0 h :=
+        ⟨half_pos (lt_min h0pos hh), (half_le_self (lt_min h0pos hh).le).trans (min_le_right _ _)⟩
+      have h1 : β 0 < β (min (β 0) h / 2) := hβ ⟨le_rfl, hh.le⟩ ⟨hw.1.le, hw.2⟩ hw.1
+      have h2 : β (min (β 0) h / 2) ≤ min (β 0) h / 2 :=
+        hpos _ hw ▸ (gfpEquilibriumBid_bounds hμ hμ_nn hμ0 hν (by omega) ⟨hw.1.le, hw.2⟩).2
+      linarith [min_le_left (β 0) h]
   · exact hpos v ⟨hvpos, hv.2⟩
 
 /-- **Ex-post allocative efficiency of the symmetric GFP Bayes–Nash equilibrium**
@@ -2045,19 +1920,12 @@ theorem integral_sum_payment_gfpEquilibriumBid_eq_vcg {ι : Type*} [Fintype ι] 
     (Cslib.GameTheory.Mechanism.vcg f).toSingleParameter (slotAlloc μ)
   have hM_dsic : M.IsDSIC :=
     (Cslib.GameTheory.Mechanism.vcg_isDSIC hf).toSingleParameter (slotAlloc μ)
-  have hM_opt : ∀ (b : ι → ℝ),
-      IsOptimal μ b (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) b)) := by
-    intro b τ
+  have hM_opt (b : ι → ℝ) :
+      IsOptimal μ b (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) b)) := fun τ => by
     have h := hf (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) b) τ
     simp only [Cslib.GameTheory.Mechanism.linearProfile_apply,
-      Cslib.GameTheory.Mechanism.linearValuation_apply] at h
-    have hL : ∑ j, b j * slotAlloc μ τ j = welfare μ b τ := by
-      simpa only [mul_comm] using sum_slotAlloc_mul μ b τ
-    have hR :
-        ∑ j, b j * slotAlloc μ (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) b)) j =
-          welfare μ b (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) b)) := by
-      simpa only [mul_comm] using sum_slotAlloc_mul μ b _
-    linarith
+      Cslib.GameTheory.Mechanism.linearValuation_apply, mul_comm (b _), sum_slotAlloc_mul] at h
+    exact h
   have hM_norm : M.IsNormalized := by
     intro i b hb
     let b' := Function.update b i 0
@@ -2072,64 +1940,45 @@ theorem integral_sum_payment_gfpEquilibriumBid_eq_vcg {ι : Type*} [Fintype ι] 
       rw [← ht, vcg_payment_slot_eq_minEnvyFreePrice f rfl hσ' hμ.antitone hμ_nn hb' t,
         minEnvyFreePrice_eq_sum]
       refine Finset.sum_eq_zero fun r hr => ?_
-      have htr : t ≤ r := Finset.mem_Ici.mp hr
+      have htr : t ≤ r := Finset.mem_Ici.1 hr
+      have h0 : b' (σ' t) = 0 := ht ▸ Function.update_self i 0 b
       have hnext0 : nextSlotValue b' σ' (maxUnassignedValue b' σ') r = 0 := by
         unfold nextSlotValue
         split_ifs with hsucc
-        · have hle : b' (σ' ⟨r.val + 1, hsucc⟩) ≤ b' (σ' t) :=
-            hσ'.antitone (Nat.le_succ_of_le htr)
-          have h0 : b' (σ' t) = 0 := ht ▸ Function.update_self i 0 b
-          exact le_antisymm (h0 ▸ hle) (hb' _)
-        · refine le_antisymm (maxUnassignedValue_le (fun _ j hj => ?_) (fun _ => le_rfl))
-            (maxUnassignedValue_nonneg hb' σ')
-          have h0 : b' (σ' t) = 0 := ht ▸ Function.update_self i 0 b
-          exact h0 ▸ hσ'.unassigned_le t j hj
+        · exact le_antisymm (h0 ▸ hσ'.antitone (Nat.le_succ_of_le htr)) (hb' _)
+        · exact le_antisymm (maxUnassignedValue_le (fun _ j hj => h0 ▸ hσ'.unassigned_le t j hj)
+            (fun _ => le_rfl)) (maxUnassignedValue_nonneg hb' σ')
       rw [hnext0, mul_zero]
     · exact vcg_payment_unassigned_eq_zero f rfl hσ' hμ.antitone hμ_nn hb' hir
   refine integral_congr_ae
     (((ae_nonneg fun _ : ι => hν).and (ae_injective_of_hasValueDensity hν)).mono
-      fun v ⟨hv_nn, hv_inj⟩ => ?_)
-  refine Finset.sum_congr rfl fun i _ => ?_
-  have hpay_eq : M.payment v i = myersonPayment M.allocation v i :=
-    hM_dsic.payment_eq_myersonPayment hM_norm i hv_nn
+      fun v ⟨hv_nn, hv_inj⟩ => Finset.sum_congr rfl fun i _ => ?_)
   change myersonPayment (gfpAllocation μ) v i = M.payment v i
-  rw [hpay_eq]
-  have hf_eq : f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) v) = gfpAssign hk v :=
-    eq_gfpAssign_of_isAssortative_injective hk hv_inj ((hM_opt v).isAssortative hμ hμ_pos)
-  have htop_eq : M.allocation v i = gfpAllocation μ v i := by
-    change slotAlloc μ (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) v)) i = _
-    rw [hf_eq, ← gfpAllocation_eq_slotAlloc hk]
-  simp only [myersonPayment, htop_eq]
+  rw [hM_dsic.payment_eq_myersonPayment hM_norm i hv_nn]
+  have halloc_eq {w : ι → ℝ} (hw : Function.Injective w) :
+      M.allocation w i = gfpAllocation μ w i := by
+    change slotAlloc μ (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) w)) i = _
+    rw [eq_gfpAssign_of_isAssortative_injective hk hw ((hM_opt w).isAssortative hμ hμ_pos),
+      ← gfpAllocation_eq_slotAlloc hk]
+  simp only [myersonPayment, halloc_eq hv_inj]
   congr 1
   refine intervalIntegral.integral_congr_ae ?_
-  have hfin : ((Finset.univ.erase i).image v : Set ℝ).Finite := Finset.finite_toSet _
-  have hnull : volume ((Finset.univ.erase i).image v : Set ℝ) = 0 := hfin.measure_zero volume
   have hae_z : ∀ᵐ z : ℝ ∂volume, z ∉ ((Finset.univ.erase i).image v : Set ℝ) := by
     rw [ae_iff]
-    convert hnull using 2
-    ext z
-    simp only [Set.mem_ofPred_eq, Classical.not_not]
+    simpa only [Classical.not_not, Set.ofPred_mem_eq] using
+      (Finset.finite_toSet ((Finset.univ.erase i).image v)).measure_zero volume
   filter_upwards [hae_z] with z hz _
-  have hinj_z : Function.Injective (Function.update v i z) := by
-    intro a b hab
+  have hinj_z : Function.Injective (Function.update v i z) := fun a b hab => by
+    have hmem {x : ι} (hx : x ≠ i) (h : v x = z) : False :=
+      hz (Finset.mem_coe.2 (Finset.mem_image.2 ⟨x, Finset.mem_erase.2 ⟨hx, Finset.mem_univ x⟩, h⟩))
     by_cases ha : a = i <;> by_cases hb : b = i
     · exact ha.trans hb.symm
-    · subst ha
-      rw [Function.update_self, Function.update_of_ne hb] at hab
-      exact absurd (Finset.mem_coe.2
-        (Finset.mem_image.2 ⟨b, Finset.mem_erase.2 ⟨hb, Finset.mem_univ b⟩, hab.symm⟩)) hz
-    · subst hb
-      rw [Function.update_self, Function.update_of_ne ha] at hab
-      exact absurd (Finset.mem_coe.2
-        (Finset.mem_image.2 ⟨a, Finset.mem_erase.2 ⟨ha, Finset.mem_univ a⟩, hab⟩)) hz
-    · rw [Function.update_of_ne ha, Function.update_of_ne hb] at hab
-      exact hv_inj hab
-  have hfz := eq_gfpAssign_of_isAssortative_injective hk hinj_z
-    ((hM_opt (Function.update v i z)).isAssortative hμ hμ_pos)
-  change gfpAllocation μ (Function.update v i z) i =
-    slotAlloc μ
-      (f (Cslib.GameTheory.Mechanism.linearProfile (slotAlloc μ) (Function.update v i z))) i
-  rw [hfz, gfpAllocation_eq_slotAlloc hk]
+    · exact (hmem hb (by
+        simpa [ha, Function.update_self, Function.update_of_ne hb] using hab.symm)).elim
+    · exact (hmem ha (by
+        simpa [hb, Function.update_self, Function.update_of_ne ha] using hab)).elim
+    · exact hv_inj (by simpa [Function.update_of_ne ha, Function.update_of_ne hb] using hab)
+  exact (halloc_eq hinj_z).symm
 
 end BayesianGFP
 
