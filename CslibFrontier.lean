@@ -838,6 +838,7 @@ public import CslibFrontier.Algorithms.WordRAM.TwoSAT.ClauseCheck
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Activation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.MultilinearPCR
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.BoundedPolynomial
 public import CslibFrontier.Foundations.Data.BitString.List.FinWord
