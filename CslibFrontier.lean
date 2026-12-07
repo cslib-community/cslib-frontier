@@ -2670,6 +2670,7 @@ public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Origin
 public import CslibFrontier.GameTheory.Congestion.GeneralCostSharing
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CrossInterpolation
 public import CslibFrontier.Computability.Circuit.NNF.Rectangle
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ProfileArithmetic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Terms
@@ -5629,6 +5630,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Scheduler.Phase
 public import CslibFrontier.Computability.Circuit.Boolean.XorPowerListSize
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.QuantumCross
 public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
