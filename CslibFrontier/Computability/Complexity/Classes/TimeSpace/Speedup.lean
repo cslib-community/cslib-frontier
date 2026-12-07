@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Tactic.EncLen
 
@@ -300,11 +301,12 @@ private theorem exists_lookRun_inO_of_forall_le {π : Type} [Inhabited π] {eP :
     fun q => (Finset.range (ofBits q.2.2 + 1)).sup fun k =>
       (encProd eP (encProd eCfg (encList encUnary)) (q.1, (lookStep d look q.1)^[k] q.2.1)).length,
     lookRun_inO d look hlook
-      (fun q k hk => Finset.le_sup (f := fun k =>
+      (fun q _ hk => Finset.le_sup (f := fun k =>
         lookStepTime d look TL SL (q.1, (lookStep d look q.1)^[k] q.2.1))
         (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)))
-      (fun q k hk => Finset.le_sup (f := fun k =>
-        (encProd eP (encProd eCfg (encList encUnary)) (q.1, (lookStep d look q.1)^[k] q.2.1)).length)
+      (fun q _ hk => Finset.le_sup (f := fun k =>
+        (encProd eP (encProd eCfg (encList encUnary))
+          (q.1, (lookStep d look q.1)^[k] q.2.1)).length)
         (Finset.mem_range.mpr (Nat.lt_succ_of_le hk))),
     fun _ _ h => ⟨Finset.sup_le fun k _ => (h k).1, Finset.sup_le fun k _ => (h k).2⟩⟩
 
