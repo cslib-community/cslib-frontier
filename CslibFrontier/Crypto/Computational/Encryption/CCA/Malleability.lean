@@ -37,8 +37,10 @@ A scheme instantiates it by supplying its transformation and the reply that worl
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.isPPT_maulAdversary`: the adversary is strict oracle PPT when its
-  message choices, transformation and target are polynomial-time.
+* `Cslib.Crypto.Encryption.isPPT_maulAdversary`,
+  `Cslib.Crypto.Encryption.isQueryBounded_maulAdversary`: the adversary is strict oracle PPT
+  when its message choices, transformation and target are polynomial-time, and makes `0` Phase 1
+  queries and at most `1` Phase 2 query.
 * `Cslib.Crypto.Encryption.eval_cca2GameOn_maulAdversary`: if the challenge pair is admissible
   under every honest public key, and on every honest key pair and challenge ciphertext of world
   `bit` the transformation changes the ciphertext and its decryption encodes to `target` exactly
@@ -97,6 +99,19 @@ theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
       (ComputableInPolyTime.snd encGuessInput encBits).beq
         (ht.comp (ComputableInPolyTime.fst encGuessInput encBits))
     exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
+
+/-- The malleability attacker `maulAdversary` makes `0` Phase 1 decryption queries and at most `1`
+Phase 2 decryption query. -/
+theorem isQueryBounded_maulAdversary {Msg : Type} (msg₀ msg₁ : ℕ → List Bool → Msg)
+    (maul : ℕ → List Bool → List Bool → List Bool) (target : ℕ → List Bool → List Bool) :
+    (maulAdversary msg₀ msg₁ maul target).IsQueryBounded (fun _ => 0) (fun _ => 1) := by
+  refine ⟨fun _ _ => ?_, fun n state ct => ?_⟩
+  · dsimp only [maulAdversary]
+    exact OracleComp.IsCostBounded.pure _ 0
+  · dsimp only [maulAdversary]
+    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query ((), maul n state ct))).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
 
 /-- Reading a prefix one bit longer than `l` decides equality with `l`. -/
 private theorem take_length_succ_beq (l r : List Bool) :
