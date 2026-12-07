@@ -1402,6 +1402,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Sloppy
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Search
+public import CslibFrontier.Computability.MCSP.FormulaLowerBound.Hastad
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.CertifiedRotation
 public import CslibFrontier.Foundations.Data.Finset.Density
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Fragments
@@ -2510,6 +2511,7 @@ public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamPoints
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Stack
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasure
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage.Hastad
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.RestrictScalars
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation

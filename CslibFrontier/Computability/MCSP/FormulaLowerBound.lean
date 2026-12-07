@@ -139,7 +139,7 @@ theorem expect_card_free_le_formulaSize_add_description
     s hm b (List.ofFn cs) (by simpa using hcutoff)
 
 /-- Iterate a uniform one-round formula-size estimate over independent polynomial seeds. -/
-private theorem expect_formulaSize_polynomialRestrictions_le_of_round
+theorem expect_formulaSize_polynomialRestrictions_le_of_round
     {m d : ℕ} (hm : m ≠ 0) (b : Fin m) (a c : ℚ≥0)
     (hround : ∀ g : BooleanFunction (2 ^ m),
       (𝔼 k : Fin d → BinaryField m,
@@ -175,7 +175,7 @@ private theorem expect_formulaSize_polynomialRestrictions_le_of_round
         rw [pow_succ, Finset.sum_range_succ]
         ring
 
-private theorem sum_range_pow_le_two (a : ℚ≥0) (ha : a ≤ 1 / 2) (r : ℕ) :
+theorem sum_range_pow_le_two (a : ℚ≥0) (ha : a ≤ 1 / 2) (r : ℕ) :
     (∑ j ∈ Finset.range r, a ^ j) ≤ 2 := by
   induction r with
   | zero => simp
