@@ -14,6 +14,7 @@ public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.StabbingPlanes
 import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
@@ -27,7 +28,8 @@ import Mathlib.Tactic.Ring
 This module develops two-party communication extraction and unconditional depth lower bounds for
 full multi-clause-leaf Stabbing Planes (`StabbingPlanes.Tree`), combining:
 
-1. **Communication extraction ([BeameEtAl2018StabbingPlanes], Section 5):**
+1. **Communication extraction ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1, Defs. 15–16 &
+   Lemma 17 p. 10:13; arXiv:1710.03219 §6):**
    - `RealProtocol`: deterministic real communication protocols (Alice evaluates `f : X → ℝ`,
      Bob evaluates `g : Y → ℝ`, and the players branch on `f x < g y`, with strictly local access).
    - `exists_realProtocol_of_tree`: every `StabbingPlanes.Tree φ []` over bipartition `X ⊕ Y`
@@ -115,9 +117,10 @@ clause `c ∈ φ` falsified by `Sum.elim x y`. -/
     (x : X → Bool) (y : Y → Bool) (c : Clause (X ⊕ Y)) : Prop :=
   c ∈ φ ∧ c.eval (Sum.elim x y) = false
 
-/-- A deterministic two-party **real communication protocol** (Krajíček 1998;
-[BeameEtAl2018StabbingPlanes], Section 5): at each internal node, Alice privately computes
-`alice x : ℝ`, Bob privately computes `bob y : ℝ`, and the players branch on `alice x < bob y`. -/
+/-- A deterministic two-party **real communication protocol** ([Krajicek1998];
+[BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Def. 15 p. 10:13; arXiv:1710.03219 §6): at each
+internal node, Alice privately computes `alice x : ℝ`, Bob privately computes `bob y : ℝ`, and the
+players branch on `alice x < bob y`. -/
 inductive RealProtocol (X Y Z : Type*) where
   /-- Leaf outputting `z : Z`. -/
   | output (z : Z)
@@ -270,14 +273,6 @@ private theorem holds_neg_of_lt {V : Type*} (a : V →₀ ℤ) (b : ℤ)
   rw [Ineq.Holds, hneg]
   change 1 - b ≤ (-1 : ℤ) * (Ineq.mk a b).lhs σ
   omega
-
-/-- Halving step for base-`2` ceiling logarithm: `Nat.clog 2 t + 1 ≤ Nat.clog 2 len` whenever
-`2 ≤ len` and `t ≤ (len + 1) / 2`. -/
-private theorem clog_two_add_one_le_of_le_half {len t : ℕ} (hlen : 2 ≤ len)
-    (ht : t ≤ (len + 1) / 2) : Nat.clog 2 t + 1 ≤ Nat.clog 2 len := by
-  rw [Nat.clog_of_one_lt (by norm_num) (show 1 < len by omega),
-    show len + 2 - 1 = len + 1 by omega]
-  exact Nat.add_le_add_right (Nat.clog_mono_right 2 ht) 1
 
 private def clauseSlice (n lo len : ℕ) : Finset (Fin n) :=
   Finset.univ.filter fun i => lo ≤ i.val ∧ i.val < lo + len
@@ -508,8 +503,10 @@ private theorem exists_realProtocol_of_cert_slice {V X Y Z : Type*} [DecidableEq
       obtain ⟨Pl, hPl, hdPl, hlPl, hsimPl⟩ := ih len₁ (by omega) lo (by omega) (by omega)
       obtain ⟨Pr, hPr, hdPr, hlPr, hsimPr⟩ := ih len₂ (by omega) (lo + len₁) (by omega) (by omega)
       let I₁ : Ineq V := clauseSliceSum cert lo len₁
-      have hc₁ := clog_two_add_one_le_of_le_half hlen2 (show len₁ ≤ (len + 1) / 2 by omega)
-      have hc₂ := clog_two_add_one_le_of_le_half hlen2 (show len₂ ≤ (len + 1) / 2 by omega)
+      have hc₁ := Nat.clog_add_one_le_of_le_div (b := 2) (by decide) (by omega)
+        (show len₁ ≤ (len + 2 - 1) / 2 by omega)
+      have hc₂ := Nat.clog_add_one_le_of_le_div (b := 2) (by decide) (by omega)
+        (show len₂ ≤ (len + 2 - 1) / 2 by omega)
       refine ⟨RealProtocol.query (fun x => (aliceSumOn e I₁.coeff x : ℝ))
           (fun y => (I₁.bound : ℝ) - (bobSumOn e I₁.coeff y : ℝ)) Pl Pr,
         fun x y hnot => ?_, ?_, ?_, ?_⟩
@@ -704,7 +701,8 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
             exact Nat.add_le_add_left hmax _
         _ = (1 + max l.depth r.depth) * (k + 1) + leafBits := by ring
 
-/-- **Real communication protocol extraction** ([BeameEtAl2018StabbingPlanes], Section 5): every
+/-- **Real communication protocol extraction** ([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1
+Lemma 17 p. 10:13; arXiv:1710.03219 §6): every
 Stabbing Planes refutation `T : Tree φ []` (with general multi-clause LP-emptiness leaves) over
 bipartition `X ⊕ Y` yields a strictly local `RealProtocol` solving `SearchCNF φ` of depth at most
 `T.depth + Nat.clog 2 φ.length` and leaf count at most `T.size * φ.length`, with no restriction on
@@ -726,7 +724,8 @@ theorem exists_realProtocol_of_tree {X Y : Type*} [DecidableEq X] [DecidableEq Y
   exact ⟨hrun ▸ List.getElem_mem idx.isLt, hrun ▸ hfalse⟩
 
 /-- **Bounded-weight deterministic communication protocol extraction**
-([BeameEtAl2018StabbingPlanes], Section 5): every full multi-clause Stabbing Planes refutation
+([BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Lemma 17 p. 10:13; arXiv:1710.03219 §6): every full
+multi-clause Stabbing Planes refutation
 `T : Tree φ []` over bipartition `X ⊕ Y` with internal coefficients bounded by `W`
 (`T.maxCoeff ≤ W`) and leaf clause multipliers bounded by `M` (`T.maxLeafMul ≤ M`) yields a
 canonical deterministic `Cslib.Communication.Protocol` solving `SearchCNF φ` of depth at most

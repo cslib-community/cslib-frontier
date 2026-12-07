@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Logics.Propositional.Algebraic.CNF.ModQIncidence
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Tactic.LinarithCast
@@ -36,9 +36,12 @@ edges whose oriented `ZMod 3` sum differs from `χ v`.
 
 Over any field `K` with `(3 : K) ≠ 0` (in particular fixed `𝔽₂ = ZMod 2`), embedding `K` into a
 field `L` with a root `ω` of `X² + X + 1 = 0` and mapping `MvPolynomial (E × Fin 2) L` into the
-group algebra `AddMonoidAlgebra L (E → ZMod 3)` (`z_e³ = 1`) proves the exact-cut Nullstellensatz
-degree lower bound `Multigraph.minBalancedCut ends ≤ d`
-(`Cslib.Logic.PL.Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree`).
+group algebra `AddMonoidAlgebra L (E → ZMod 3)` (`z_e³ = 1`) proves the exact-cut static
+Nullstellensatz degree lower bound `Multigraph.minBalancedCut ends ≤ d`
+(`Cslib.Logic.PL.Tseitin.minBalancedCut_le_of_mod3Tseitin_ns_refutableInDegree`). This formalizes
+the static Nullstellensatz lower bound for `Mod₃`-Tseitin (whereas
+[BussGrigorievImpagliazzoPitassi2001] proves dynamic Polynomial Calculus for mod-`p` Tseitin and
+[Grigoriev1998] proves mod-2 Nullstellensatz; no characteristic-3 upper bound is formalized here).
 
 Combining `CNF.tseitinFormula` (`char K ≠ 2`) and `CNF.mod3TseitinFormula` (`char K ≠ 3`) on the
 same `120`-regular expander from `Cslib.Multigraph.exists_expander` via a single selector bit yields
@@ -314,106 +317,6 @@ theorem CNF.length_mod3TseitinFormula_le {V E : Type*} [Fintype V] [DecidableEq 
           rw [Fintype.card_fun, ZMod.card, Fintype.card_coe]
     _ ≤ 3 ^ k := Nat.pow_le_pow_right (by omega) (hk v)
 
-/-- **`Mod₃`-Tseitin formulas with nonzero total charge are unsatisfiable.** -/
-theorem CNF.not_satisfiable_mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
-    [Fintype E] [DecidableEq E] {ends : E → Sym2 V} {χ : V → ZMod 3}
-    (hχ : ∑ v : V, χ v ≠ 0) : ¬ (CNF.mod3TseitinFormula ends χ).Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  rw [CNF.eval_eq_true_iff] at hσ
-  have hexcl : ∀ e : E, ¬(σ (e, 0) = true ∧ σ (e, 1) = true) := fun e => by
-    have hmem : edgeExclClause e ∈ CNF.mod3TseitinFormula ends χ := by
-      rw [CNF.mod3TseitinFormula, List.mem_append]
-      exact Or.inl (List.mem_map.2 ⟨e, mem_toList.2 (mem_univ e), rfl⟩)
-    have hev := (Clause.eval_exclude_eq_true_iff _ _ σ).1 (hσ _ hmem)
-    rintro ⟨h0, h1⟩
-    obtain ⟨p, hp, hne⟩ := hev
-    simp only [mem_insert, mem_singleton] at hp
-    rcases hp with rfl | rfl
-    · exact hne h0
-    · exact hne h1
-  let val : E → ZMod 3 := fun e => decodeMod3 (σ (e, 0)) (σ (e, 1))
-  have hbits : ∀ e : E, mod3Bit0 (val e) = σ (e, 0) ∧ mod3Bit1 (val e) = σ (e, 1) :=
-    fun e => mod3Bits_decode (hexcl e)
-  have hv_eq : ∀ v : V,
-      ∑ e ∈ Multigraph.incidence ends v, modQIncSign 3 ends v e * val e = χ v := by
-    intro v
-    by_contra hne
-    let b : Multigraph.incidence ends v → ZMod 3 := fun e => val e.val
-    have hsum_ne : ∑ e : Multigraph.incidence ends v, modQIncSign 3 ends v e.val * b e ≠ χ v := by
-      rwa [Finset.sum_coe_sort (Multigraph.incidence ends v)
-        (fun e => modQIncSign 3 ends v e * val e)]
-    have hmem : Clause.exclude (Multigraph.incidence ends v ×ˢ (univ : Finset (Fin 2)))
-        (mod3Assign fun e => if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0) ∈
-        CNF.mod3TseitinFormula ends χ := by
-      rw [CNF.mod3TseitinFormula, List.mem_append]
-      refine Or.inr (List.mem_flatMap.2 ⟨v, mem_toList.2 (mem_univ v), ?_⟩)
-      exact List.mem_map.2 ⟨b, mem_toList.2 (mem_filter.2 ⟨mem_univ b, hsum_ne⟩), rfl⟩
-    obtain ⟨⟨e, j⟩, hp, hneq⟩ := (Clause.eval_exclude_eq_true_iff _ _ σ).1 (hσ _ hmem)
-    rw [mem_product] at hp
-    have he : e ∈ Multigraph.incidence ends v := hp.1
-    fin_cases j
-    · change σ (e, 0) ≠ mod3Bit0 (if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0)
-        at hneq
-      simp only [he, ↓reduceDIte, b, (hbits e).1] at hneq
-      exact hneq rfl
-    · change σ (e, 1) ≠ mod3Bit1 (if h : e ∈ Multigraph.incidence ends v then b ⟨e, h⟩ else 0)
-        at hneq
-      simp only [he, ↓reduceDIte, b, (hbits e).2] at hneq
-      exact hneq rfl
-  have hsum : ∑ v : V, χ v = 0 := by
-    calc
-      ∑ v : V, χ v = ∑ v : V, ∑ e ∈ Multigraph.incidence ends v, modQIncSign 3 ends v e * val e :=
-        sum_congr rfl fun v _ => (hv_eq v).symm
-      _ = ∑ v : V, ∑ e : E, modQIncSign 3 ends v e * val e := by
-            refine sum_congr rfl fun v _ => sum_subset (subset_univ _) fun e _ he => ?_
-            have hz : modQIncSign 3 ends v e = 0 :=
-              Classical.byContradiction fun hne =>
-                he ((modQIncSign_ne_zero_iff (by omega) ends v e).1 hne)
-            rw [hz, zero_mul]
-      _ = ∑ e : E, (∑ v : V, modQIncSign 3 ends v e) * val e := by
-            rw [sum_comm]
-            exact sum_congr rfl fun e _ => (sum_mul univ _ _).symm
-      _ = 0 := sum_eq_zero fun e _ => by rw [sum_modQIncSign_eq_zero 3 ends e, zero_mul]
-  exact hχ hsum
-
-/-- The oriented `ZMod 3` incidence sign (`+1`, `-1`, or `0`) used by `CNF.mod3TseitinFormula`. -/
-noncomputable def CNF.mod3IncSign {V E : Type*} [DecidableEq V] (ends : E → Sym2 V)
-    (v : V) (e : E) : ZMod 3 :=
-  modQIncSign 3 ends v e
-
-/-- `CNF.mod3IncSign` vanishes on self-loops. -/
-theorem CNF.mod3IncSign_eq_zero_of_isDiag {V E : Type*} [DecidableEq V]
-    (ends : E → Sym2 V) (v : V) {e : E} (he : (ends e).IsDiag) :
-    CNF.mod3IncSign ends v e = 0 :=
-  modQIncSign_eq_zero_of_isDiag 3 v he
-
-/-- `CNF.mod3IncSign` vanishes on any vertex not incident to `e`. -/
-theorem CNF.mod3IncSign_eq_zero_of_notMem {V E : Type*} [DecidableEq V]
-    {ends : E → Sym2 V} {v : V} {e : E} (hv : v ∉ ends e) :
-    CNF.mod3IncSign ends v e = 0 :=
-  modQIncSign_eq_zero_of_notMem 3 hv
-
-/-- `CNF.mod3IncSign` is nonzero precisely on edges in `Multigraph.incidence ends v` (non-loop edges
-incident to `v`). -/
-theorem CNF.mod3IncSign_ne_zero_iff {V E : Type*} [Fintype E] [DecidableEq V]
-    (ends : E → Sym2 V) (v : V) (e : E) :
-    CNF.mod3IncSign ends v e ≠ 0 ↔ e ∈ Multigraph.incidence ends v :=
-  modQIncSign_ne_zero_iff (by omega) ends v e
-
-/-- The oriented `ZMod 3` incidence signs of any edge sum to `0` across all vertices. -/
-theorem CNF.sum_mod3IncSign_eq_zero {V E : Type*} [Fintype V] [DecidableEq V]
-    (ends : E → Sym2 V) (e : E) :
-    ∑ v : V, CNF.mod3IncSign ends v e = 0 :=
-  sum_modQIncSign_eq_zero 3 ends e
-
-/-- On every non-loop edge `e` joining distinct vertices `v ≠ w`, the two incidence signs are
-negatives of each other in `ZMod 3`. -/
-theorem CNF.mod3IncSign_other_eq_neg {V E : Type*} [DecidableEq V]
-    {ends : E → Sym2 V} {v w : V} {e : E} (hne : v ≠ w)
-    (hv : v ∈ ends e) (hw : w ∈ ends e) :
-    CNF.mod3IncSign ends w e = - CNF.mod3IncSign ends v e :=
-  modQIncSign_other_eq_neg 3 hne hv hw
-
 /-- **Local falsified-clause extraction for `CNF.mod3TseitinFormula`**: if vertex `v`'s oriented
 `ZMod 3` sum under the 2-bit edge decoding differs from `χ v`, then `CNF.mod3TseitinFormula ends χ`
 contains a clause supported solely on edges incident to `v` that is falsified by `σ`. -/
@@ -421,7 +324,7 @@ theorem CNF.exists_local_falsified_clause_mod3TseitinFormula
     {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
     {ends : E → Sym2 V} {χ : V → ZMod 3} (σ : E × Fin 2 → Bool) (v : V)
     (hne : ∑ e ∈ Multigraph.incidence ends v,
-      CNF.mod3IncSign ends v e *
+      modQIncSign 3 ends v e *
         (if σ (e, 0) then (1 : ZMod 3) else if σ (e, 1) then 2 else 0) ≠ χ v) :
     ∃ c ∈ CNF.mod3TseitinFormula ends χ,
       (∀ e j pol, ((e, j), pol) ∈ c → e ∈ Multigraph.incidence ends v) ∧ c.eval σ = false := by
@@ -483,6 +386,34 @@ theorem CNF.exists_local_falsified_clause_mod3TseitinFormula
             at hneq
           simp only [he, ↓reduceDIte, b, hbits.2] at hneq
           exact hneq rfl
+
+/-- **`Mod₃`-Tseitin formulas with nonzero total charge are unsatisfiable.** -/
+theorem CNF.not_satisfiable_mod3TseitinFormula {V E : Type*} [Fintype V] [DecidableEq V]
+    [Fintype E] [DecidableEq E] {ends : E → Sym2 V} {χ : V → ZMod 3}
+    (hχ : ∑ v : V, χ v ≠ 0) : ¬ (CNF.mod3TseitinFormula ends χ).Satisfiable := by
+  rintro ⟨σ, hσ⟩
+  rw [CNF.eval_eq_true_iff] at hσ
+  let val : E → ZMod 3 := fun e => if σ (e, 0) then (1 : ZMod 3) else if σ (e, 1) then 2 else 0
+  have hv_eq : ∀ v : V,
+      ∑ e ∈ Multigraph.incidence ends v, modQIncSign 3 ends v e * val e = χ v := fun v => by
+    by_contra hne
+    obtain ⟨c, hc, -, hfalse⟩ := CNF.exists_local_falsified_clause_mod3TseitinFormula σ v hne
+    exact absurd (hσ c hc) (by rw [hfalse]; decide)
+  have hsum : ∑ v : V, χ v = 0 := by
+    calc
+      ∑ v : V, χ v = ∑ v : V, ∑ e ∈ Multigraph.incidence ends v, modQIncSign 3 ends v e * val e :=
+        sum_congr rfl fun v _ => (hv_eq v).symm
+      _ = ∑ v : V, ∑ e : E, modQIncSign 3 ends v e * val e := by
+            refine sum_congr rfl fun v _ => sum_subset (subset_univ _) fun e _ he => ?_
+            have hz : modQIncSign 3 ends v e = 0 :=
+              Classical.byContradiction fun hne =>
+                he ((modQIncSign_ne_zero_iff (by omega) ends v e).1 hne)
+            rw [hz, zero_mul]
+      _ = ∑ e : E, (∑ v : V, modQIncSign 3 ends v e) * val e := by
+            rw [sum_comm]
+            exact sum_congr rfl fun e _ => (sum_mul univ _ _).symm
+      _ = 0 := sum_eq_zero fun e _ => by rw [sum_modQIncSign_eq_zero 3 ends e, zero_mul]
+  exact hχ hsum
 
 end Mod3Encoding
 

@@ -30,9 +30,7 @@ and Tseitin-style algebraic encodings over `ZMod q` [BussGrigorievImpagliazzoPit
 * `Cslib.Logic.PL.modQEndpointPair_spec`: `ends e = s((modQEndpointPair ends e).1, ...)`.
 * `Cslib.Logic.PL.modQIncSign_eq_zero_of_isDiag`, `Cslib.Logic.PL.modQIncSign_eq_zero_of_notMem`,
   `Cslib.Logic.PL.modQIncSign_ne_zero_iff`, `Cslib.Logic.PL.sum_modQIncSign_eq_zero`,
-  `Cslib.Logic.PL.modQIncSign_other_eq_neg`, `Cslib.Logic.PL.modQIncSign_fst_of_not_isDiag`,
-  `Cslib.Logic.PL.modQIncSign_snd_of_not_isDiag`,
-  `Cslib.Logic.PL.modQIncSign_eq_one_or_neg_one_of_mem`,
+  `Cslib.Logic.PL.modQIncSign_other_eq_neg`,
   `Cslib.Logic.PL.sum_modQIncSign_mul`: incidence-sign and coboundary identities.
 * `Cslib.Logic.PL.zPow_zero`, `Cslib.Logic.PL.zPow_add`, `Cslib.Logic.PL.zPow_sum`:
   homomorphism laws for `zPow` when `ω ^ q = 1`.
@@ -142,34 +140,6 @@ theorem modQIncSign_other_eq_neg (q : ℕ) {V E : Type*} [DecidableEq V]
   · subst h; simp [hne_ep.symm]
   · subst h; simp [hne_ep.symm]
   · exact absurd h.symm hne
-
-/-- On a non-loop edge `e`, the first canonical endpoint has incidence sign `+1`. -/
-theorem modQIncSign_fst_of_not_isDiag (q : ℕ) {V E : Type*} [DecidableEq V]
-    (ends : E → Sym2 V) {e : E} (hne : ¬ (ends e).IsDiag) :
-    modQIncSign q ends (modQEndpointPair ends e).1 e = 1 := by
-  simp [modQIncSign, hne]
-
-/-- On a non-loop edge `e`, the second canonical endpoint has incidence sign `-1`. -/
-theorem modQIncSign_snd_of_not_isDiag (q : ℕ) {V E : Type*} [DecidableEq V]
-    (ends : E → Sym2 V) {e : E} (hne : ¬ (ends e).IsDiag) :
-    modQIncSign q ends (modQEndpointPair ends e).2 e = -1 := by
-  have hne_ep : (modQEndpointPair ends e).1 ≠ (modQEndpointPair ends e).2 := by
-    rwa [modQEndpointPair_spec ends e, Sym2.mk_isDiag_iff] at hne
-  simp only [modQIncSign, hne, ↓reduceIte, hne_ep.symm]
-
-/-- On a non-loop edge `e`, any incident vertex `v ∈ ends e` has incidence sign `1` or `-1`. -/
-theorem modQIncSign_eq_one_or_neg_one_of_mem (q : ℕ) {V E : Type*} [DecidableEq V]
-    {ends : E → Sym2 V} {v : V} {e : E} (hv : v ∈ ends e) (hnd : ¬ (ends e).IsDiag) :
-    modQIncSign q ends v e = 1 ∨ modQIncSign q ends v e = -1 := by
-  have hs := modQEndpointPair_spec ends e
-  have hpne : (modQEndpointPair ends e).1 ≠ (modQEndpointPair ends e).2 := by
-    rwa [hs, Sym2.mk_isDiag_iff] at hnd
-  rw [hs, Sym2.mem_iff] at hv
-  rcases hv with h1 | h2
-  · left; simp [modQIncSign, hnd, h1]
-  · by_cases h1 : v = (modQEndpointPair ends e).1
-    · left; simp [modQIncSign, hnd, h1]
-    · right; simp [modQIncSign, hnd, h2, hpne.symm]
 
 /-- Evaluating the `ZMod q` coboundary of `u : V → ZMod q` on edge `e`. -/
 theorem sum_modQIncSign_mul (q : ℕ) {V E : Type*} [Fintype V] [DecidableEq V]

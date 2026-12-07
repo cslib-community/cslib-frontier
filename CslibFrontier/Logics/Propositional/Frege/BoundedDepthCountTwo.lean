@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Logics.Propositional.CountingPrinciple
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
-import CslibFrontier.Logics.Propositional.Frege.CarrySave
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
@@ -3573,36 +3572,60 @@ section UpperBound
 
 open Cslib.Logic.PL.Frege.Formula
 
+attribute [local simp] Formula.size_var Formula.size_bot Formula.size_neg subst_atom subst_falsum
+
+private def DerivesIn {V : Type*} (Γ : List (Formula V)) (φ : Formula V) (s : ℕ) : Prop :=
+  ∃ M, IsProof Γ M ∧ φ ∈ M ∧ proofSize M ≤ s
+
+private theorem DerivesIn.mono {V : Type*} {Γ : List (Formula V)} {φ : Formula V} {s t : ℕ}
+    (h : DerivesIn Γ φ s) (hst : s ≤ t) : DerivesIn Γ φ t :=
+  let ⟨M, hM, hφ, hs⟩ := h
+  ⟨M, hM, hφ, hs.trans hst⟩
+
+private theorem DerivesIn.dHyp {V : Type*} {Γ : List (Formula V)} {φ : Formula V} (h : φ ∈ Γ) :
+    DerivesIn Γ φ φ.size :=
+  ⟨[φ], IsProof.nil.hyp h, List.mem_cons_self, by simp⟩
+
+private theorem DerivesIn.dMp {V : Type*} {Γ : List (Formula V)} {φ ψ : Formula V} {s₁ s₂ : ℕ}
+    (h₁ : DerivesIn Γ (imp φ ψ) s₁) (h₂ : DerivesIn Γ φ s₂) :
+    DerivesIn Γ ψ (ψ.size + s₁ + s₂) := by
+  obtain ⟨M₁, hM₁, h1, hs₁⟩ := h₁
+  obtain ⟨M₂, hM₂, h2, hs₂⟩ := h₂
+  refine ⟨ψ :: (M₂ ++ M₁), (hM₁.append hM₂).mp (List.mem_append_left _ h2)
+    (List.mem_append_right _ h1), List.mem_cons_self, ?_⟩
+  simp only [proofSize_cons, proofSize_append]
+  omega
+
+private theorem derivesIn_of_derivableInSizeAndWidth {V : Type*} {Γ : List (Formula V)}
+    {φ : Formula V} {n w : ℕ} (h : DerivableInSizeAndWidth Γ φ n w) :
+    DerivesIn Γ φ (n * w) :=
+  let ⟨L, hL, hφ, _, hps⟩ := h.exists_proofSize_le
+  ⟨L, hL, hφ, hps⟩
+
 private abbrev v0 : Formula (Fin 4) := var 0
 private abbrev v1 : Formula (Fin 4) := var 1
 private abbrev v2 : Formula (Fin 4) := var 2
 private abbrev v3 : Formula (Fin 4) := var 3
 
-private def countTautC : ℕ := 10 ^ 12
+private def countTautC : ℕ := 3 * 10 ^ 13
 
 private theorem hundred_le_countTautC : 100 ≤ countTautC := by decide
 
-@[simp] private theorem size_neg' {V : Type*} (φ : Formula V) :
-    (Proposition.neg φ).size = φ.size + 2 := rfl
-
 private theorem derives_taut4 {V : Type*} {Γ : List (Formula V)} (ψ : Formula (Fin 4))
     (hψ : ∀ a b c d : Bool, ψ.eval ![a, b, c, d] = true)
-    (hbd : tautBound 4 ψ.size ≤ countTautC) (A B C D : Formula V) {M : ℕ}
+    (hbd : ψ.size ≤ 210) (A B C D : Formula V) {M : ℕ}
     (hA : A.size ≤ M) (hB : B.size ≤ M) (hC : C.size ≤ M) (hD : D.size ≤ M)
     {target : Formula V} (ht : Proposition.subst ![A, B, C, D] ψ = target := by rfl) :
     DerivesIn Γ target (countTautC * (M + 1)) := by
   subst ht
-  have hev : ∀ σ : Fin 4 → Bool, ψ.eval σ = true := fun σ => by
-    have hEq : σ = ![σ 0, σ 1, σ 2, σ 3] := funext fun i => by fin_cases i <;> rfl
-    rw [hEq]; exact hψ (σ 0) (σ 1) (σ 2) (σ 3)
-  have hsz : ∀ i : Fin 4, (![A, B, C, D] i).size ≤ M := fun i => by fin_cases i <;> assumption
-  exact (derivesIn_tautSubst (Γ := Γ) ψ hev ![A, B, C, D] hsz).mono
-    (Nat.mul_le_mul_right (M + 1) hbd)
+  refine (derivesIn_of_derivableInSizeAndWidth (tpl_valid ψ hbd hψ A B C D hA hB hC hD)).mono ?_
+  rw [show 35000000 * (700000 * (M + 1)) = 24500000000000 * (M + 1) by ring]
+  exact Nat.mul_le_mul_right (M + 1) (by decide : 24500000000000 ≤ countTautC)
 
 private theorem derives_taut4_mp1 {V : Type*} {Γ : List (Formula V)}
     (ψ₁ ψ₂ : Formula (Fin 4))
     (hψ : ∀ a b c d : Bool, (imp ψ₁ ψ₂).eval ![a, b, c, d] = true)
-    (hbd : tautBound 4 (imp ψ₁ ψ₂).size ≤ countTautC)
+    (hbd : (imp ψ₁ ψ₂).size ≤ 210)
     (A B C D : Formula V) {M s₁ : ℕ}
     (hA : A.size ≤ M) (hB : B.size ≤ M) (hC : C.size ≤ M) (hD : D.size ≤ M)
     {P Q : Formula V} (h1 : DerivesIn Γ P s₁)
@@ -3615,7 +3638,7 @@ private theorem derives_taut4_mp1 {V : Type*} {Γ : List (Formula V)}
 private theorem derives_taut4_mp2 {V : Type*} {Γ : List (Formula V)}
     (ψ₁ ψ₂ ψ₃ : Formula (Fin 4))
     (hψ : ∀ a b c d : Bool, (imp ψ₁ (imp ψ₂ ψ₃)).eval ![a, b, c, d] = true)
-    (hbd : tautBound 4 (imp ψ₁ (imp ψ₂ ψ₃)).size ≤ countTautC)
+    (hbd : (imp ψ₁ (imp ψ₂ ψ₃)).size ≤ 210)
     (A B C D : Formula V) {M s₁ s₂ : ℕ}
     (hA : A.size ≤ M) (hB : B.size ≤ M) (hC : C.size ≤ M) (hD : D.size ≤ M)
     {P Q R : Formula V} (h1 : DerivesIn Γ P s₁) (h2 : DerivesIn Γ Q s₂)
@@ -4078,8 +4101,8 @@ private theorem derives_strip_atLeastOneClause {n : ℕ} (u : Fin (2 * n + 1))
       derives_taut4_mp2 (imp v0 (imp v1 v2)) (imp v0 v1) (imp v0 v2)
         (by decide) (by decide)
         (Proposition.neg (maskedOr (vertexMask u) es)) (Proposition.neg (var l.1)) Rest ⊥ (M := M)
-        (by simp only [size_neg', M]; omega)
-        (by simp only [size_neg', size_atom, M]; omega)
+        (by simp only [Formula.size_neg, M]; omega)
+        (by simp only [Formula.size_neg, Formula.size_var, M]; omega)
         (by dsimp only [M]; omega) (by simp [M]) hder hng_ne
     refine ih (fun x hx => hms x (List.mem_cons_of_mem _ hx)) (by simp at hlen; omega)
       (hnext.mono ?_)
@@ -4115,7 +4138,7 @@ private theorem derives_neg_maskedOr_imp_bot {n : ℕ} (u : Fin (2 * n + 1)) :
   have hlift : DerivesIn Γ (imp (Proposition.neg G) (imps (ls.map Literal.negFormula) ⊥)) _ :=
     derives_taut4_mp1 v0 (imp v1 v0) (by decide) (by decide)
       (imps (ls.map Literal.negFormula) ⊥) (Proposition.neg G) ⊥ ⊥ (M := M)
-      (by dsimp only [M]; omega) (by simp only [size_neg', M]; omega)
+      (by dsimp only [M]; omega) (by simp only [Formula.size_neg, M]; omega)
       (by simp [M]) (by simp [M]) (DerivesIn.dHyp hcl_mem)
   refine derives_strip_atLeastOneClause u es (fun _ => Finset.mem_toList.mpr (Finset.mem_univ _))
     ls hls_spec hls_len (hlift.mono ?_)
@@ -4217,12 +4240,6 @@ private theorem foldl_xor_true_odd (n : ℕ) :
   rw [haux _ _ false, List.length_finRange]
   have hodd : (2 * n + 1) % 2 = 1 := by omega
   simp [hodd]
-
-private theorem derivesIn_of_derivableInSizeAndWidth {V : Type*} {Γ : List (Formula V)}
-    {φ : Formula V} {n w : ℕ} (h : DerivableInSizeAndWidth Γ φ n w) :
-    DerivesIn Γ φ (n * w) :=
-  let ⟨L, hL, hφ, _, hps⟩ := h.exists_proofSize_le
-  ⟨L, hL, hφ, hps⟩
 
 private theorem treeNodes_mul_cubic_le (m a b c d : ℕ) (h : 2 * a * (b + c) ≤ d) :
     a * treeNodes m * (b * (m + 1) ^ 3 + c) ≤ d * (m + 1) ^ 4 := by

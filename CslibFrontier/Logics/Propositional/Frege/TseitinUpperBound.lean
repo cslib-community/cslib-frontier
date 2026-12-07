@@ -147,7 +147,7 @@ theorem size_subst_le {α β : Type*} {f : α → Formula β} {M : ℕ}
 
 /-- Instantiate any 4-variable propositional tautology of symbol size `≤ 210` via quantitative
 Kalmár completeness (`derivableInSizeAndWidth_of_valid`). -/
-private theorem tpl_valid {V : Type*} {Γ : List (Formula V)}
+theorem tpl_valid {V : Type*} {Γ : List (Formula V)}
     (T : Formula (Fin 4)) (hsz : T.size ≤ 210)
     (hT : ∀ a b c d : Bool, T.eval ![a, b, c, d] = true)
     (A B D F : Formula V) {M : ℕ}

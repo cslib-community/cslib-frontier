@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Tseitin
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
 import CslibFrontier.Logics.Propositional.Resolution.Tseitin
@@ -758,11 +759,6 @@ private def derives_neg_indVec_ge_neg_card {E : Type*} [DecidableEq E] (ctx : Li
       ext x; simp [Finsupp.single_apply])
     (by simp [Ineq.leOne])
 
-private theorem clog_two_half_add_one_le {L : ℕ} (hL : 2 ≤ L) :
-    Nat.clog 2 ((L + 1) / 2) + 1 ≤ Nat.clog 2 L := by
-  have h1 : 1 < L := by omega
-  rw [Nat.clog_of_one_lt (by norm_num) h1, show L + 2 - 1 = L + 1 by omega]
-
 /-- Binary-search slab branching over `[lo, hi]` for the sum `∑_{e ∈ A} x_e`, using exclusively
 `{0, 1}` hyperplane coefficients (`maxCoeff ≤ 1`). Produces total node count satisfying
 `T.size + 1 ≤ (hi - lo + 1) * (S + 1)` and depth at most `Nat.clog 2 (hi - lo + 1) + D`. -/
@@ -830,11 +826,9 @@ private theorem branchSumEq {E : Type*} [DecidableEq E] {φ : CNF E}
           _ = L * (S + 1) := by rw [hadd]
       · simp only [Tree.depth]
         have hc₁ : Nat.clog 2 L₁ + 1 ≤ Nat.clog 2 L :=
-          (Nat.add_le_add_right (Nat.clog_mono_right 2 hL₁_le) 1).trans
-            (clog_two_half_add_one_le hL2)
+          Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
         have hc₂ : Nat.clog 2 L₂ + 1 ≤ Nat.clog 2 L :=
-          (Nat.add_le_add_right (Nat.clog_mono_right 2 hL₂_le) 1).trans
-            (clog_two_half_add_one_le hL2)
+          Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
         omega
       · simp only [Tree.maxCoeff]
         have hmcA := maxCoeff_indVec_le_one A mid
@@ -1232,11 +1226,9 @@ private theorem tseitin_rec {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E
       have hind₂ : indVec (Multigraph.edgeCut ends U₂) = indVec ext₂ + indVec btw := by
         rw [hpr, indVec_union hdpr]
       have hclog_k₁ : Nat.clog 2 k₁ + 1 ≤ Nat.clog 2 k :=
-        (Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1).trans
-          (clog_two_half_add_one_le hk2)
+        Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
       have hclog_k₂ : Nat.clog 2 k₂ + 1 ≤ Nat.clog 2 k :=
-        (Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1).trans
-          (clog_two_half_add_one_le hk2)
+        Nat.clog_add_one_le_of_le_div (by decide) (by omega) (by omega)
       set C := Nat.clog 2 k - 1
       have hC_succ : C + 1 = Nat.clog 2 k := by omega
       set M := Fintype.card E + 1

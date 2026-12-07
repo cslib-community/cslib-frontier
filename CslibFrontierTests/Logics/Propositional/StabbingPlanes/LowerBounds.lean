@@ -81,4 +81,40 @@ example : ∃ m, 18000 - 1 ≤ m ∧ m ≤ 120 * 18000 ∧
     exists_liftedTseitin_boundedCoeff_spDepth_lb 18000 le_rfl
   exact ⟨m, h1, h2, φ, hunsat⟩
 
+example :
+    let ΓA : CNF (Fin 1 ⊕ Unit) := [[(.inl 0, true)]]
+    let ΓB : CNF (Fin 1 ⊕ Unit) := [[(.inl 0, false)]]
+    ∃ P : RealProtocol ((Fin 1 → Bool) × (Unit → Bool)) ((Fin 1 → Bool) × (Unit → Bool)) (Fin 1),
+      P.depth ≤ 0 ∧ P.leafCount ≤ 1 ∧
+      P.Solves (fun a b e => ExceedsAt a.fst b.fst e)
+        (SemanticDerivation.Models ((fun c => {σ | c.eval σ = true}) '' {c | c ∈ ΓA}))
+        (SemanticDerivation.Models ((fun c => {σ | c.eval σ = true}) '' {c | c ∈ ΓB})) := by
+  intro ΓA ΓB
+  let T : Tree
+      (CNF.relabel (Sum.map id Sum.inl) ΓA ++ CNF.relabel (Sum.map id Sum.inr) ΓB) [] :=
+    Tree.leaf
+      { clauseMul := fun _ => 1
+        ctxMul := Fin.elim0
+        nonnegMul := 0
+        leOneMul := 0
+        cert_sound := by
+          constructor
+          · ext v
+            rcases v with i | (⟨⟩ | ⟨⟩)
+            · fin_cases i
+              simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
+                Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
+            · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
+                Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
+            · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
+                Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two]
+          · simp [ΓA, ΓB, CNF.relabel, Clause.relabel, Literal.relabel, Clause.toIneq,
+              Ineq.contra, Ineq.nonneg, Ineq.leOne, Fin.sum_univ_two] }
+  obtain ⟨P, hd, hl, hS⟩ := exists_realProtocol_exceedsAt_of_stabbingPlanes (m := 1) le_rfl ΓA ΓB
+    (fun c hc i => by
+      simp only [ΓA, List.mem_singleton] at hc
+      subst hc; fin_cases i; simp [Clause.toIneq])
+    (fun _ _ i₁ i₂ _ _ => Subsingleton.elim i₁ i₂) T
+  exact ⟨P, hd.trans (by simp [T, ΓA]), hl.trans (by simp [T, ΓA]), hS⟩
+
 end CslibFrontierTests.Logics.Propositional.StabbingPlanes.LowerBounds

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthCountTwo
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Logics.Propositional.Frege.CarrySave
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.VecNotation
@@ -2482,6 +2481,8 @@ private theorem exists_derivesInDepth_taut3 (k : ℕ) :
       proofSize (proofOf x.val x.property)) (Finset.mem_attach T ⟨θ,
           hmemT⟩)).trans (le_max_right ..)
 
+attribute [local simp] Formula.size_var Formula.size_bot subst_atom subst_falsum
+
 private theorem eval_var {V : Type*} (σ : V → Bool) (v : V) : (var v).eval σ = σ v := rfl
 
 @[local simp] private theorem altDepth_var {V : Type*} (v : V) : Formula.altDepth (var v) = 0 := by
@@ -2734,7 +2735,8 @@ private theorem derives_taut3_var_var_bigOr {V : Type*} {Γ : List (Formula V)} 
     DerivesInDepth Γ target (D + 1) (S * max 1 (2 * t.length + 1)) :=
   derives_taut3_inst_triple hT θ hsz htaut (var e) (var a) (bigOr t)
     (altDepth_var_le_one _) (altDepth_var_le_one _) (altDepth_bigOr_le_one t)
-    (M := 2 * t.length + 1) (by simp only [size_atom]; omega) (by simp only [size_atom]; omega)
+    (M := 2 * t.length + 1) (by simp only [Formula.size_var]; omega)
+    (by simp only [Formula.size_var]; omega)
     (by rw [size_bigOr]) target htgt
 
 /-- Depth-bounded `Frege` derivation of `e₁ → ¬(bigOr ls)` from `CNF.countTwo (2 * n + 1)`. -/
@@ -2827,7 +2829,7 @@ private theorem derivesInDepth_bigOr_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) 
       (fun σ => by simp [θ, Proposition.eval_imp_bool, Proposition.eval_bot_bool])
       (bigOr ls₂) ⊥ ⊥ (altDepth_bigOr_le_one ls₂) altDepth_bot_le_one altDepth_bot_le_one
       (M := 2 * ls₂.length + 1) (by rw [size_bigOr])
-      (by simp only [size_falsum]; omega) (by simp only [size_falsum]; omega)
+      (by simp only [Formula.size_bot]; omega) (by simp only [Formula.size_bot]; omega)
       (imp (bigOr []) (Proposition.neg (bigOr ls₂)))
     refine h.mono (by omega) ?_
     rw [show max 1 (2 * ls₂.length + 1) = 2 * ls₂.length + 1 by omega]
@@ -2848,7 +2850,7 @@ private theorem derivesInDepth_bigOr_imp_not_bigOr {n D S : ℕ} (hD : 4 ≤ D) 
     have hstep := derives_taut3_inst_triple (Γ := Γ) hT θ (by decide) taut_imp_neg_or_left
       (var a) (bigOr t) (bigOr ls₂)
       (altDepth_var_le_one _) (altDepth_bigOr_le_one t) (altDepth_bigOr_le_one ls₂)
-      (M := M) (by simp only [M, size_atom]; omega)
+      (M := M) (by simp only [M, Formula.size_var]; omega)
       (by dsimp only [M]; rw [size_bigOr]; exact le_max_left ..)
       (by dsimp only [M]; rw [size_bigOr]; exact le_max_right ..)
       (imp (imp (var a) (Proposition.neg (bigOr ls₂)))
@@ -3035,7 +3037,7 @@ private theorem derivesInDepth_imps_neg_imp_target {V : Type*} {Γ : List (Formu
           Proposition.eval_bot_bool, eval_var]
         cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> rfl)
       (var a) rest target (altDepth_var_le_one _) hrest_dep ht_dep
-      (M := M') (by simp only [M', size_atom]; omega)
+      (M := M') (by simp only [M', Formula.size_var]; omega)
       (hrest_sz.trans (le_max_left ..)) (ht_sz.trans (le_max_right ..))
       (imp (imp (var a) target)
         (imp (imp rest target)
@@ -3624,7 +3626,8 @@ private theorem derivesInDepth_tseitin_diag_case {E V : Type*} [DecidableEq E] [
     (altDepth_bigOr_le_one (vEdgesUp n r r)) altDepth_bot_le_one
   have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
     size_vec3_le (size_bigOr_le_of_length_le (length_hEdges_le n r r.val))
-      (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r)) (by simp only [size_falsum]; omega)
+      (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r))
+      (by simp only [Formula.size_bot]; omega)
   have hprem₁ := derivesInDepth_diag_or hD hS hT r
   have hprem₂ := derivesInDepth_bigOr_imp_not_bigOr hD hS hT (vEdgesUp n r r)
     (fun _ he => vEdgesUp_incident he) (hEdges n r r.val)
@@ -3677,8 +3680,8 @@ private theorem derivesInDepth_tseitin_single_imp_case {E V : Type*} [DecidableE
   have henv_dep := altDepth_vec3_le_one (altDepth_var_le_one x) (altDepth_bigOr_le_one ls)
     altDepth_bot_le_one
   have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
-    size_vec3_le (by simp only [size_atom]; omega) (size_bigOr_le_of_length_le hls_len)
-      (by simp only [size_falsum]; omega)
+    size_vec3_le (by simp only [Formula.size_var]; omega) (size_bigOr_le_of_length_le hls_len)
+      (by simp only [Formula.size_bot]; omega)
   have hprem₁ := derivesInDepth_edge_imp_not_bigOr hD hS hT hx ls hls_inc
   refine (derivesInDepth_tseitin_clause_of_template hD hS (by omega : 1 ≤ 4 * n + 3) hT ends χ f v
     hdeg rawSubst hraw_sz env henv_dep henv_sz hagree
@@ -3728,7 +3731,7 @@ private theorem derivesInDepth_tseitin_double_imp_case {E V : Type*} [DecidableE
   have henv_dep := altDepth_vec3_le_one (altDepth_var_le_one x) (altDepth_bigOr_le_one ls₁)
     (altDepth_bigOr_le_one ls₂)
   have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
-    size_vec3_le (by simp only [size_atom]; omega)
+    size_vec3_le (by simp only [Formula.size_var]; omega)
       (size_bigOr_le_of_length_le hls₁_len) (size_bigOr_le_of_length_le hls₂_len)
   have hprem₁ := derivesInDepth_edge_imp_not_bigOr hD hS hT hx₁ ls₁ hls₁_inc
   have hprem₂ := derivesInDepth_edge_imp_not_bigOr hD hS hT hx₂ ls₂ hls₂_inc
@@ -3992,7 +3995,8 @@ private theorem derivesInDepth_grid3Tseitin_clause {n D S : ℕ} (hD : 4 ≤ D) 
       have henv_dep := altDepth_vec3_le_one altDepth_bot_le_one altDepth_bot_le_one
         (altDepth_bigOr_le_one (vEdgesUp n r r))
       have henv_sz : ∀ i, (env i).size ≤ 4 * n + 3 :=
-        size_vec3_le (by simp only [size_falsum]; omega) (by simp only [size_falsum]; omega)
+        size_vec3_le (by simp only [Formula.size_bot]; omega)
+          (by simp only [Formula.size_bot]; omega)
           (size_bigOr_le_of_length_le (length_vEdgesUp_le n r r))
       have hsubV : Proposition.subst env rawV = bigOr (vEdgesUp n r r) :=
         subst_rawV_eq env r r 2 rfl

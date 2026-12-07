@@ -826,9 +826,10 @@ Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolea
 
 Paul Beame, Noah Fleming, Russell Impagliazzo, Antonina Kolokolova, Denis Pankratov, Toniann Pitassi and Robert Robere.
 "Stabbing Planes."
-*9th Innovations in Theoretical Computer Science Conference (ITCS 2018)*, LIPIcs 94, 10:1–10:20, Schloss Dagstuhl, 2018 (bibliography key `BeameEtAl2018StabbingPlanes`). https://doi.org/10.4230/LIPIcs.ITCS.2018.10 ; preprint arXiv:1710.03219.
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
-Cited by [StabbingPlanes.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes.lean) and [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) for the Stabbing Planes proof system, quasipolynomial Tseitin refutations, and depth/size lower bounds via real communication protocols.
+*9th Innovations in Theoretical Computer Science Conference (ITCS 2018)*, LIPIcs 94, 10:1–10:20, Schloss Dagstuhl, 2018 (bibliography key `BeameEtAl2018StabbingPlanes`).
+DOI: [10.4230/LIPIcs.ITCS.2018.10](https://doi.org/10.4230/LIPIcs.ITCS.2018.10) ; preprint arXiv:1710.03219.
+Inspected the open-access LIPIcs ITCS 2018 PDF (SHA-256 `84d73c809012cf4d7956c42654dec8ec988170756968374e9980f3fdac9b22ee`) and arXiv:1710.03219 PDF (SHA-256 `83d5406a33966876c895e79ae72e80debedfb81e1035b328378a34be573b3989`) on 2026-12-07 UTC for ITCS 2018 §2 Definition 3 (p. 10:6, Stabbing Planes proof system), §3 Theorem 6 (p. 10:9, quasipolynomial-size and $O(\log^2 n)$-rank Stabbing Planes refutations of Tseitin formulas), §4 Theorem 12 (p. 10:11, Stabbing Planes polynomially simulates Cutting Planes), §5.1 Definitions 15–16 and Lemma 17 (p. 10:13, real communication protocol extraction), and §5.2 Theorem 21 (p. 10:16, rank lower bound for lifted Tseitin formulas; lower bounds appear in §6, pp. 20–22 of arXiv:1710.03219).
+Cited by [StabbingPlanes.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes.lean) and [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) (registered as `stabbing-planes-tseitin-quasipoly` and `stabbing-planes-communication-depth-lb`).
 
 <a id="beameriis1998"></a>
 ## beameriis1998
@@ -1571,6 +1572,16 @@ Samuel R. Buss.
 In *Arithmetic, Proof Theory, and Computational Complexity* (Peter Clote and Jan Krajíček, eds.), Oxford Logic Guides 23, 95–115, Oxford University Press, 1993 (bibliography key `Buss1993`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
+
+<a id="bussgrigorievimpagliazzopitassi2001"></a>
+## bussgrigorievimpagliazzopitassi2001
+
+Samuel R. Buss, Dima Grigoriev, Russell Impagliazzo and Toniann Pitassi.
+"Linear Gaps between Degrees for the Polynomial Calculus Modulo Distinct Primes."
+*Journal of Computer and System Sciences* 62(2), 267–289, 2001 (bibliography key `BussGrigorievImpagliazzoPitassi2001`).
+DOI: [10.1006/jcss.2000.1726](https://doi.org/10.1006/jcss.2000.1726).
+Open-access UCSD author JCSS final manuscript `journalfinal.pdf` (SHA-256 `3cc1ca32`) verified in `CslibFrontierResults/Entries/PCRProjection.lean` for §2 pp. 5–6, §3 Lemmas 1–2 p. 7, §6 Theorem 10 p. 14, and §7 Corollary 21 p. 19; the paywalled publisher JCSS PDF is unverified.
+Cited by [PCRProjection.lean](../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/PCRProjection.lean), [ModQIncidence.lean](../CslibFrontier/Logics/Propositional/Algebraic/CNF/ModQIncidence.lean), and [Mod3Tseitin.lean](../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Mod3Tseitin.lean) (registered as `pcr-tseitin-linear-degree` and `mod3-tseitin-nullstellensatz-degree`; `Mod3Tseitin.lean` formalizes the static Nullstellensatz degree lower bound for mod-3 Tseitin over fields of characteristic $\ne 3$, rather than dynamic Polynomial Calculus or a characteristic-3 upper bound).
 
 <a id="busspitassi1998"></a>
 ## busspitassi1998
@@ -4110,8 +4121,10 @@ Cited by [Inseparable.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGra
 
 Dmitry Itsykson and Dmitry Sokolov.
 "Resolution over Linear Equations Modulo Two."
-*Annals of Pure and Applied Logic* 171(1), 102722, 2020 (bibliography key `ItsyksonSokolov2020`). https://doi.org/10.1016/j.apal.2019.102722 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
-Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for `Res(⊕)` refutation of Tseitin formulas and `Res(lin)` over `𝔽₂`.
+*Annals of Pure and Applied Logic* 171(1), 102722, 2020 (bibliography key `ItsyksonSokolov2020`).
+DOI: [10.1016/j.apal.2019.102722](https://doi.org/10.1016/j.apal.2019.102722).
+Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (registered as `res-lin-tseitin-and-separations`) for $\mathrm{Res}(\oplus)$ refutations of Tseitin formulas and $\mathrm{Res}(\mathrm{lin})$ over $\mathbb{F}_2$.
 
 <a id="jainmahdian07"></a>
 ## jainmahdian07
@@ -4800,6 +4813,16 @@ Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 *The Composition Theorem for Differential Privacy*.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
 Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
+
+<a id="krajicek1998"></a>
+## krajicek1998
+
+Jan Krajíček.
+"Interpolation by a Game."
+*Mathematical Logic Quarterly* 44(4), 450–458, 1998 (bibliography key `Krajicek1998`).
+DOI: [10.1002/malq.19980440403](https://doi.org/10.1002/malq.19980440403).
+Bibliographic metadata only (`references.bib`); the paywalled journal PDF was not inspected locally in this pass, so internal section and theorem locators remain unverified.
+Cited by [StabbingPlanes/LowerBounds.lean](../CslibFrontier/Logics/Propositional/StabbingPlanes/LowerBounds.lean) for deterministic two-party real communication protocols (`RealProtocol`).
 
 <a id="krichevskii1964"></a>
 ## krichevskii1964
@@ -6707,9 +6730,10 @@ Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Onli
 
 Fedor Part and Iddo Tzameret.
 "Resolution with Counting: Dag-Like Lower Bounds and Different Moduli."
-*11th Innovations in Theoretical Computer Science Conference (ITCS 2020)*, LIPIcs 151, 19:1–19:37, Schloss Dagstuhl, 2020 (bibliography key `PartTzameret2020`). https://doi.org/10.4230/LIPIcs.ITCS.2020.19 ; preprint arXiv:1806.09383.
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
-Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for tree-like `Res(lin)` over `𝔽ₚ` and exponential tree-like lower bounds for the Binary Value Principle.
+*11th Innovations in Theoretical Computer Science Conference (ITCS 2020)*, LIPIcs 151, 19:1–19:37, Schloss Dagstuhl, 2020 (bibliography key `PartTzameret2020`).
+DOI: [10.4230/LIPIcs.ITCS.2020.19](https://doi.org/10.4230/LIPIcs.ITCS.2020.19) ; preprint arXiv:1806.09383.
+Inspected the open-access LIPIcs ITCS 2020 PDF (SHA-256 `2140c4d7316fe6260eed8a7d2678f83244784e74a8ce3e5be6a33f89a6e0fecb`) and arXiv:1806.09383 PDF (SHA-256 `278e5542067cc1582d6d6f114f4aa2e9d424f46467775daf4e7e2660789a5292`) on 2026-12-07 UTC for ITCS 2020 §3 Definition 5 and Proposition 6 (pp. 19:13–19:14, $\mathrm{Res}(\mathrm{lin}_R)$ over general rings and Cook–Reckhow binary proof size), §3 Theorem 16 (p. 19:19, polynomial-size $\mathrm{Res}(\mathrm{lin}_{\mathbb{F}_p})$ refutations of mod-$p$ Tseitin formulas), and §4 Theorem 18, Lemmas 19–20, and Theorem 21 (pp. 19:20–19:22; Theorem 23 p. 23 in arXiv:1806.09383, exponential DAG-like $\mathrm{Res}(\mathrm{lin}_{\mathbb{Q}})$ lower bound for the Binary Value Principle $1 + 2 x_1 + \cdots + 2^n x_n = 0$).
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (registered as `res-lin-tseitin-and-separations` and `res-lin-subset-sum-bit-size`); `two_pow_le_bitSize_sq_bvp` proves the Cook–Reckhow DAG-like $\mathrm{Res}(\mathrm{lin}_{\mathbb{Q}})$ binary bit-size lower bound $2^{n-1} \le 24 \cdot S^2$ (with weights $2^0, \dots, 2^{n-1}$) via an elementary Cramer-pivot / Hadamard bit-length argument rather than Theorem 21's stronger clause-count bound via $|I(g)| \cdot |K(g)| \le 3^n$ and fat-clause translation.
 
 <a id="paulsen2002"></a>
 ## paulsen2002
@@ -6940,8 +6964,10 @@ Section 3.2 (p. 27), which states Razborov's GF(2) rank property against AC⁰[2
 
 Ran Raz and Iddo Tzameret.
 "Resolution over Linear Equations and Multilinear Proofs."
-*Annals of Pure and Applied Logic* 155(3), 194–224, 2008 (bibliography key `RazTzameret2008`). https://doi.org/10.1016/j.apal.2008.04.001 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so internal section and theorem locators remain unverified against the primary PDF.
-Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) for the `Res(lin)` proof system over `ℤ` and `𝔽ₚ`, simulation of Resolution, and short refutations of Tseitin and counting principles.
+*Annals of Pure and Applied Logic* 155(3), 194–224, 2008 (bibliography key `RazTzameret2008`).
+DOI: [10.1016/j.apal.2008.04.001](https://doi.org/10.1016/j.apal.2008.04.001) ; preprint arXiv:0708.1529.
+Inspected the open-access arXiv:0708.1529 PDF (SHA-256 `04969893cbaef5c02b87888c4e2778e246abd65d0ab38d57d934710628090dea`) on 2026-12-07 UTC for §3 Definition 3.1 (p. 9, $R(\mathrm{lin})$ proof system), §3 Proposition 1 (p. 10, soundness, completeness, and simulation of Resolution), and §6.2 Theorem 19 (p. 22, polynomial-size $R^0(\mathrm{lin})$ refutations of constant-degree Tseitin mod-$p$ formulas); the paywalled APAL journal PDF is unverified.
+Cited by [ResLin.lean](../CslibFrontier/Logics/Propositional/Resolution/ResLin.lean) (registered as `res-lin-tseitin-and-separations`) for $\mathrm{Res}(\mathrm{lin}_R)$ over general commutative rings, linear simulation of Resolution, and polynomial-size $\mathrm{Res}(\oplus)$ refutations of Tseitin formulas.
 
 <a id="reedsmithvetta2004"></a>
 ## reedsmithvetta2004

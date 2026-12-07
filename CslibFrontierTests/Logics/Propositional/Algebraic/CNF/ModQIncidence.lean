@@ -43,9 +43,6 @@ example : modQIncSign 3 sampleEnds 0 0 ≠ 0 := by
 example : modQIncSign 3 sampleEnds 1 0 = -modQIncSign 3 sampleEnds 0 0 := by
   refine modQIncSign_other_eq_neg 3 (by decide) ?_ ?_ <;> simp [sampleEnds]
 
-example : modQIncSign 3 sampleEnds 0 0 = 1 ∨ modQIncSign 3 sampleEnds 0 0 = -1 := by
-  refine modQIncSign_eq_one_or_neg_one_of_mem 3 ?_ ?_ <;> simp [sampleEnds]
-
 example : ∑ v : Fin 3, modQIncSign 3 sampleEnds v 0 = 0 :=
   sum_modQIncSign_eq_zero 3 sampleEnds 0
 

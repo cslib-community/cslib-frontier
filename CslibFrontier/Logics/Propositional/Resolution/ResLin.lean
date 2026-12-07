@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Prime.Basic
@@ -67,12 +68,16 @@ the exponential DAG-like `Res(lin_ℚ)` Subset-Sum lower bound of
      (`ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf`). The `Res(⊕)`
      upper-bound side is charged by line count (`Finset` clauses at unit cost); true-size versions
      follow from the per-line clause-width bounds of the constructed Tseitin refutations.
-3. **Part–Tzameret exponential DAG-like `Res(lin_ℚ)` Subset-Sum lower bound on
+3. **Exponential DAG-like `Res(lin_ℚ)` bit-size lower bound on
    `BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0` ([PartTzameret2020]) and `CP ≰ Res(lin_ℚ)`:**
-   - Formalizes the exponential DAG-like `Res(lin_ℚ)` lower bound on `BVP_0(n)` of
-     [PartTzameret2020] in standard Cook–Reckhow binary proof size (`proofBitSize ls = Ω(2^(n/2))`)
-     via an original mod-`p` / bad-prime-product argument (without consulting theorem-level locators
-     in [PartTzameret2020]).
+   - Proves the exponential DAG-like `Res(lin_ℚ)` lower bound on `BVP_0(n)` in standard
+     Cook–Reckhow binary proof size (`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2`, so
+     `proofBitSize ls = Ω(2^(n/2))`) via an elementary mod-`p` Cramer-pivot / Hadamard bit-length
+     argument (using weights `2^0, …, 2^{n-1}`). Note that [PartTzameret2020] (ITCS 2020 Theorem 21
+     p. 19:22; arXiv:1806.09383 Theorem 23 p. 23) proves the stronger clause-count lower bound
+     `2 ^ ((1 - 0.5 log₂ 3) n)` on `1 + 2 x_1 + … + 2^n x_n = 0` via Lemma 19
+     (`|I(g)| · |K(g)| ≤ 3^n`) and fat-clause translation (Theorem 18), whereas the proof here
+     depends on binary coefficient bit-lengths.
    - Rule mapping: `ResLin.IsProof` has syntactic weakening (`C ⊆ D`) and `Finset` set contraction,
      plus the sound rules `tautZero` (`0 = 0`) and non-zero-divisor `scaleContract`, while
      `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` over every coefficient of every
@@ -529,7 +534,6 @@ private noncomputable def parityLinEq {E : Type*} (S : Finset E) (b : Bool) :
     LinEq E (ZMod 2) :=
   ⟨∑ e ∈ S, Finsupp.single e 1, if b then 1 else 0⟩
 
-private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by revert a; decide
 private theorem zmod2_one_ne_zero : (1 : ZMod 2) ≠ 0 := by decide
 
 private theorem parityLinEq_insert {E : Type*} [DecidableEq E] {a : E} {S : Finset E} (ha : a ∉ S)
@@ -646,7 +650,7 @@ private theorem resXor_parityOnEq_step {E : Type*} [DecidableEq E]
   have hSumLit : (1 : ZMod 2) • (LinEq.lit a true : LinEq E (ZMod 2)) +
       (1 : ZMod 2) • (LinEq.lit a false) = LinEq.ofConst 1 := by
     ext e
-    · simp [LinEq.lit, LinEq.ofConst, zmod2_add_self]
+    · simp [LinEq.lit, LinEq.ofConst, CharTwo.add_self_eq_zero]
     · simp [LinEq.lit, LinEq.ofConst]
   have hStep2 : IsProof Γ (insert (LinEq.ofConst (1 : ZMod 2)) (insert P K) ::
       insert P K₁ :: insert P K₀ :: lsBase) := by
@@ -1538,12 +1542,15 @@ private theorem two_pow_sub_one_le_six_mul_of_forall_prime_dvd {n B E : ℕ} (hn
   have h5 : n * 2 ^ (n - 1) ≤ n * (6 * E) := by nlinarith
   exact Nat.le_of_mul_le_mul_left h5 (by omega)
 
-/-- **Part–Tzameret Exponential DAG-Like `Res(lin_ℚ)` Subset-Sum Lower Bound**
-[PartTzameret2020], formalized in Cook–Reckhow binary proof size via a mod-`p` / bad-prime-product
-proof: for **every `n ≥ 2`** and every canonical `Res(lin_ℚ)` refutation `ls` of
+/-- **Exponential DAG-Like `Res(lin_ℚ)` Binary-Size Lower Bound for `BVP_0(n)`**
+(cf. [PartTzameret2020], ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23): for
+**every `n ≥ 2`** and every canonical `Res(lin_ℚ)` refutation `ls` of
 `1 + ∑_{i=0}^{n-1} 2^i x_i = 0` (`ResLin.IsProof`, with `Finset` contraction, syntactic weakening,
 `tautZero`, `scaleContract`, and `simplify`),
-`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2` (so `proofBitSize ls = Ω(2 ^ (n / 2))`). -/
+`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2` (so `proofBitSize ls = Ω(2 ^ (n / 2))`). Proved via an
+elementary mod-`p` Cramer-pivot / Hadamard bit-length argument (whereas [PartTzameret2020]
+Theorem 21 proves a stronger clause-count bound `2 ^ ((1 - 0.5 log₂ 3) n)` via
+`|I(g)| · |K(g)| ≤ 3^n` and fat-clause translation). -/
 theorem two_pow_le_bitSize_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause (Fin n) ℚ)}
     (hls : IsProof (bvpClauses n) ls) (hbot : (∅ : LinClause (Fin n) ℚ) ∈ ls) :
     2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2 := by

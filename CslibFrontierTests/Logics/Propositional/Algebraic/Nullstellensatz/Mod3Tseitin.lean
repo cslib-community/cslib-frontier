@@ -33,12 +33,6 @@ def sampleEnds : Fin 1 → Sym2 (Fin 2) := fun _ => s((0 : Fin 2), 1)
 def sampleCharge : Fin 2 → ZMod 3 := fun v => if v = 0 then 1 else 0
 
 example :
-    CNF.mod3IncSign sampleEnds 1 0 = -CNF.mod3IncSign sampleEnds 0 0 ∧
-      ∑ v : Fin 2, CNF.mod3IncSign sampleEnds v 0 = 0 :=
-  ⟨CNF.mod3IncSign_other_eq_neg (by decide) (by simp [sampleEnds]) (by simp [sampleEnds]),
-    CNF.sum_mod3IncSign_eq_zero sampleEnds 0⟩
-
-example :
     ¬ (CNF.mod3TseitinFormula sampleEnds sampleCharge).Satisfiable ∧
       (CNF.mod3TseitinFormula sampleEnds sampleCharge).length ≤ 7 ∧
       ∀ cl ∈ CNF.mod3TseitinFormula sampleEnds sampleCharge,
