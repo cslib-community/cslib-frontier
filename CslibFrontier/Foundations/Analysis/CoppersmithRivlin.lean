@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Order.Interval.Set.Defs
+import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
@@ -37,7 +38,7 @@ at the integer grid `{0, …, n}`:
 1. **Coppersmith–Rivlin global bound** (`Polynomial.abs_eval_le_exp_coppersmith_rivlin`)
    [CoppersmithRivlin1992]: interpolating at the explicit quadratic integer nodes
    `j` (`j < q`) and `⌊j² / q⌋` (`j ≥ q`) yields `|p(x)| ≤ exp (120 * q) * B` on `[0, n]`
-   whenever `1 ≤ q`, `15 * q ≤ d`, and `d ^ 2 ≤ q * n`.
+   whenever `15 * q ≤ d` and `d ^ 2 ≤ q * n`.
 2. **Normalized Fejér kernel and cosine polynomial** (`Polynomial.fejerKernel`,
    `Polynomial.fejerCosPoly`): the nonnegative degree-`(r - 1)` Chebyshev cosine kernel with
    `fejerKernel r 0 = 1`, `0 ≤ fejerKernel r t ≤ 1`, and `O(1 / (r² (1 - cos t)))` tail decay,
@@ -53,12 +54,6 @@ at the integer grid `{0, …, n}`:
    `n * k * δ ^ 2 ≤ 6_000_000 * B ^ 2 * d ^ 2` whenever `|p'(ξ)| ≥ δ` at an interior point
    `ξ ∈ [k - 1, n - k + 1]`.
 
-We also expose three small `Finset` product/sum identities shared with
-`CslibFrontier.Foundations.Analysis.InteriorEhlichZeller` and
-`CslibFrontier.Computability.QueryComplexity.PaturiSymmetric`:
-`Finset.sum_Ico_inv_sq_le`, `Finset.prod_Ico_sub_eq_factorial`, and
-`Finset.prod_abs_sub_range_eq_factorial`.
-
 ## Main definitions
 
 * `Polynomial.fejerKernel`: normalized Fejér kernel of order `r`.
@@ -67,9 +62,6 @@ We also expose three small `Finset` product/sum identities shared with
 
 ## Main results
 
-* `Finset.sum_Ico_inv_sq_le`: telescoping Basel-tail bound `∑ k ∈ Ico a b, 1 / k² ≤ 1 / (a - 1)`.
-* `Finset.prod_Ico_sub_eq_factorial`, `Finset.prod_abs_sub_range_eq_factorial`: integer-grid
-  Lagrange denominator identities.
 * `Polynomial.abs_eval_le_exp_coppersmith_rivlin`: Coppersmith–Rivlin global bound on `[0, n]`.
 * `Polynomial.abs_eval_le_eight_thirds_of_interior`: generalized interior Ehlich–Zeller bound on
   `[k / 2, n - k / 2]`.
@@ -85,75 +77,6 @@ We also expose three small `Finset` product/sum identities shared with
 -/
 
 public section
-
-namespace Finset
-
-open scoped BigOperators
-
-/-- Telescoping tail bound for the inverse-square sum: for `2 ≤ a`,
-`∑ k ∈ Ico a b, 1 / (k : ℝ) ^ 2 ≤ 1 / (a - 1)`. -/
-theorem sum_Ico_inv_sq_le {a b : ℕ} (ha : 2 ≤ a) :
-    ∑ k ∈ Ico a b, (1 : ℝ) / ((k : ℝ) ^ 2) ≤ 1 / ((a : ℝ) - 1) := by
-  rcases le_or_gt a b with hab | hba
-  · have hterm : ∀ k ∈ Ico a b,
-        (1 : ℝ) / ((k : ℝ) ^ 2) ≤ -(1 / (((k + 1 : ℕ) : ℝ) - 1) - 1 / ((k : ℝ) - 1)) := by
-      intro k hk
-      have hk_ge : 2 ≤ k := le_trans ha (mem_Ico.mp hk).left
-      push_cast
-      rw [add_sub_cancel_right, neg_sub, div_sub_div _ _ (by cast_linarith) (by cast_linarith),
-        div_le_div_iff₀ (by positivity) (by cast_nlinarith only [hk_ge])]
-      cast_nlinarith only [hk_ge]
-    have htel : ∑ k ∈ Ico a b, -(1 / (((k + 1 : ℕ) : ℝ) - 1) - 1 / ((k : ℝ) - 1)) =
-        1 / ((a : ℝ) - 1) - 1 / ((b : ℝ) - 1) := by
-      rw [sum_neg_distrib, sum_Ico_sub (fun k : ℕ => 1 / ((k : ℝ) - 1)) hab, neg_sub]
-    have hnonneg : (0 : ℝ) ≤ 1 / ((b : ℝ) - 1) :=
-      div_nonneg zero_le_one (by cast_linarith only [ha, hab])
-    linarith [sum_le_sum hterm]
-  · rw [Ico_eq_empty_of_le hba.le, sum_empty]
-    exact div_nonneg zero_le_one (by cast_linarith only [ha])
-
-/-- Product of integer distances above `r` in `Ico (r + 1) m`:
-`∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r)!`. -/
-theorem prod_Ico_sub_eq_factorial (r m : ℕ) :
-    ∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r).factorial := by
-  rw [prod_Ico_eq_prod_range, Nat.sub_sub, add_comm 1 r, ← prod_range_add_one_eq_factorial]
-  exact prod_congr rfl fun k _ => by omega
-
-private theorem prod_range_sub_eq_factorial (r : ℕ) :
-    ∏ j ∈ range r, (r - j) = r.factorial := by
-  rw [← prod_range_add_one_eq_factorial, ← prod_range_reflect]
-  exact prod_congr rfl fun j hj => by
-    have := mem_range.mp hj
-    omega
-
-/-- Product of distances from `r` to all other integers in `{0, …, m - 1}`:
-`∏ j ∈ (range m).erase r, |r - j| = r! * (m - 1 - r)!` for `r < m`. -/
-theorem prod_abs_sub_range_eq_factorial {m r : ℕ} (hr : r < m) :
-    ∏ j ∈ (range m).erase r, |(r : ℝ) - (j : ℝ)| =
-      (r.factorial : ℝ) * ((m - 1 - r).factorial : ℝ) := by
-  have hsplit : (range m).erase r = range r ∪ Ico (r + 1) m := by
-    ext j
-    simp only [mem_erase, mem_range, mem_union, mem_Ico]
-    omega
-  have hdisj : Disjoint (range r) (Ico (r + 1) m) :=
-    disjoint_left.mpr fun j h1 h2 => by rw [mem_range] at h1; rw [mem_Ico] at h2; omega
-  rw [hsplit, prod_union hdisj]
-  have h1 : ∏ j ∈ range r, |(r : ℝ) - (j : ℝ)| = (r.factorial : ℝ) := by
-    rw [prod_congr rfl (fun j hj => by
-        have hle : j ≤ r := le_of_lt (mem_range.mp hj)
-        rw [abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle)), ← Nat.cast_sub hle] :
-        ∀ j ∈ range r, |(r : ℝ) - (j : ℝ)| = ((r - j : ℕ) : ℝ)),
-      ← Nat.cast_prod, prod_range_sub_eq_factorial]
-  have h2 : ∏ j ∈ Ico (r + 1) m, |(r : ℝ) - (j : ℝ)| = ((m - 1 - r).factorial : ℝ) := by
-    rw [prod_congr rfl (fun j hj => by
-        have hle : r ≤ j := by have := (mem_Ico.mp hj).left; omega
-        rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hle)),
-          ← Nat.cast_sub hle] :
-        ∀ j ∈ Ico (r + 1) m, |(r : ℝ) - (j : ℝ)| = ((j - r : ℕ) : ℝ)),
-      ← Nat.cast_prod, prod_Ico_sub_eq_factorial]
-  rw [h1, h2]
-
-end Finset
 
 namespace Polynomial
 
@@ -184,8 +107,8 @@ private theorem abs_eval_deriv_le_half_max {d N : ℕ} {p : ℝ[X]} (hp : p.natD
       exact Real.sqrt_le_sqrt (by linarith only [hprod])
     have hmul : 2 * (d : ℝ) * |p.derivative.eval ξ| ≤ (d : ℝ) * M :=
       le_trans (mul_le_mul_of_nonneg_right hsqrt_ge (abs_nonneg _)) hbern
-    have hdpos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hd0
-    nlinarith only [hmul, hdpos]
+    have hdpos : 0 < d := Nat.pos_of_ne_zero hd0
+    cast_nlinarith only [hmul, hdpos]
 
 /-- If the maximum of `|p|` on `[0, N]` is attained at an interior point
 `x₀ ∈ [a + 1/2, N - a - 1/2]` with `4 * d^2 ≤ a * (N - a)`, then Bernstein's inequality forces
@@ -963,15 +886,20 @@ private theorem coppersmith_rivlin_Icc_small {q d n : ℕ} {p : ℝ[X]} (hp : p.
         mul_le_mul_of_nonneg_right (cr_lebesgue_sum_le hq hdq hx0 hx1) hB0
 
 /-- **Coppersmith–Rivlin global bound on `[0, n]`** [CoppersmithRivlin1992]: if `p` has degree at
-most `d`, `1 ≤ q`, `15 * q ≤ d`, `d ^ 2 ≤ q * n`, and `|p(j)| ≤ B` for all integers `j ≤ n`, then
+most `d`, `15 * q ≤ d`, `d ^ 2 ≤ q * n`, and `|p(j)| ≤ B` for all integers `j ≤ n`, then
 `|p(x)| ≤ exp (120 * q) * B` for every `x ∈ [0, n]`. -/
 theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ d)
-    (hq : 1 ≤ q) (hdq : 15 * q ≤ d) (hd2 : d ^ 2 ≤ q * n) {B : ℝ}
+    (hdq : 15 * q ≤ d) (hd2 : d ^ 2 ≤ q * n) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B) {x : ℝ} (hx : x ∈ Set.Icc (0 : ℝ) (n : ℝ)) :
     |p.eval x| ≤ Real.exp (120 * (q : ℝ)) * B := by
+  rcases Nat.eq_zero_or_pos q with rfl | (hq : 1 ≤ q)
+  · have hd0 : d = 0 := by nlinarith only [hd2]
+    have hpC := eq_C_of_natDegree_eq_zero (Nat.le_zero.mp (hd0 ▸ hp))
+    have h0 := hB 0 (Nat.zero_le n)
+    rw [hpC] at h0 ⊢
+    simpa only [eval_C, Nat.cast_zero, mul_zero, Real.exp_zero, one_mul] using h0
   have hdn : d ≤ n := by nlinarith only [hq, hdq, hd2]
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (Nat.zero_le n))
-  have hq1 : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq
   obtain ⟨x₀, hx₀, hmax⟩ := exists_max_abs_eval_Icc p (Nat.cast_nonneg n)
   refine le_trans (hmax x hx) ?_
   by_cases hlo : x₀ ≤ 16 * (q : ℝ)
@@ -993,10 +921,11 @@ theorem abs_eval_le_exp_coppersmith_rivlin {q d n : ℕ} {p : ℝ[X]} (hp : p.na
       have hda : 4 * (d : ℝ) ^ 2 ≤ (15 * (q : ℝ)) * ((n : ℝ) - 15 * (q : ℝ)) := by
         cast_nlinarith only [hq, hdq, hd2]
       have hmid := abs_eval_le_four_thirds_mul_of_interior_max hp (by omega) hB
-        (a := 15 * (q : ℝ)) (by positivity) hda ⟨by linarith, by linarith⟩ hmax
+        (a := 15 * (q : ℝ)) (by positivity) hda
+        ⟨by cast_linarith only [hq, hlo'], by cast_linarith only [hq, hhi']⟩ hmax
       have hexp : (4 / 3 : ℝ) ≤ Real.exp (120 * (q : ℝ)) :=
         le_trans (show (4 / 3 : ℝ) ≤ Real.exp 1 by linarith [Real.add_one_le_exp (1 : ℝ)])
-          (Real.exp_le_exp.mpr (by linarith only [hq1]))
+          (Real.exp_le_exp.mpr (by cast_linarith only [hq]))
       exact le_trans hmid (mul_le_mul_of_nonneg_right hexp hB0)
 
 /-! ### Section 3: Normalized Fejér Kernel and Chebyshev Cosine Realization -/
@@ -1111,16 +1040,8 @@ theorem fejerKernel_neg (r : ℕ) (t : ℝ) : fejerKernel r (-t) = fejerKernel r
 
 private theorem cos_natMul_eq_one_of_cos_eq_one {t : ℝ} (ht : Real.cos t = 1) (m : ℕ) :
     Real.cos ((m : ℝ) * t) = 1 := by
-  have hsin : Real.sin t = 0 := by
-    have hsq := Real.sin_sq_add_cos_sq t
-    rw [ht] at hsq
-    nlinarith only [hsq, sq_nonneg (Real.sin t)]
-  induction m with
-  | zero => simp only [Nat.cast_zero, zero_mul, Real.cos_zero]
-  | succ k ih =>
-    rw [show (((k + 1 : ℕ) : ℝ) * t) = (k : ℝ) * t + t by push_cast; ring,
-      Real.cos_add, ih, ht, hsin]
-    ring
+  simpa only [Int.cast_natCast, ht, Chebyshev.T_eval_one] using
+    (Chebyshev.T_real_cos t (m : ℤ)).symm
 
 /-- Nonnegativity of the Fejér kernel: `0 ≤ fejerKernel r t` for all `r ≥ 1` and `t : ℝ`. -/
 theorem fejerKernel_nonneg {r : ℕ} (hr : 1 ≤ r) (t : ℝ) : 0 ≤ fejerKernel r t := by
@@ -1142,11 +1063,11 @@ theorem fejerKernel_le_one {r : ℕ} (hr : 1 ≤ r) (t : ℝ) : fejerKernel r t 
   simp only [fejerKernel, mul_zero, Real.cos_zero, mul_one]
   refine mul_le_mul_of_nonneg_left (add_le_add (le_refl 1) (mul_le_mul_of_nonneg_left
     (sum_le_sum fun m hm => ?_) (by norm_num))) (by positivity)
-  have hrpos : (0 : ℝ) < (r : ℝ) := by exact_mod_cast (by omega : 0 < r)
+  have hrpos : (0 : ℝ) < (r : ℝ) := Nat.cast_pos.mpr (by omega)
   have hcoeff : 0 ≤ 1 - (m : ℝ) / (r : ℝ) := by
     rw [sub_nonneg, div_le_one hrpos]
-    exact_mod_cast le_of_lt (mem_Ico.mp hm).right
-  nlinarith only [hcoeff, Real.cos_le_one ((m : ℝ) * t)]
+    exact Nat.cast_le.mpr (le_of_lt (mem_Ico.mp hm).right)
+  exact mul_le_of_le_one_right hcoeff (Real.cos_le_one _)
 
 /-- Pointwise decay of the Fejér kernel: `fejerKernel r t ≤ 2 / (r ^ 2 * (1 - cos t))`
 whenever `1 ≤ r` and `0 < 1 - cos t`. -/
@@ -1647,7 +1568,7 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
   have hn : 0 < n := by omega
   have hnpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
   have hB0 : 0 ≤ B := le_trans (abs_nonneg _) (hB 0 (Nat.zero_le n))
-  obtain ⟨hr1, _, hr_sq, hp_deg, hq1, h15q, hqd2, _⟩ :=
+  obtain ⟨hr1, _, hr_sq, hp_deg, _, h15q, hqd2, _⟩ :=
     interior_ez_rq_bounds hk hkn hd2_lo hd2_hi
   obtain ⟨hQ_deg, hQ_B⟩ := fejer_damped_deg_and_bound hn hp hr1 hp_deg hB
   set a : ℝ := 32 * (d : ℝ) ^ 2 / (n : ℝ)
@@ -1677,7 +1598,7 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
       ring
     rw [eval_mul, eval_comp, haff, abs_mul,
       abs_of_nonneg (eval_fejerPowPoly_nonneg hr1 (d / r) _ ht)]
-    have hprod := mul_le_mul (abs_eval_le_exp_coppersmith_rivlin hp hq1 h15q hqd2 hB hxStar)
+    have hprod := mul_le_mul (abs_eval_le_exp_coppersmith_rivlin hp h15q hqd2 hB hxStar)
       (fejerPowPoly_boundary_le (p := d / r) (by omega) hkn hr1 hr_sq hx₀ hxStar hbdy)
       (eval_fejerPowPoly_nonneg hr1 (d / r) _ ht) (by positivity)
     have hcancel := mul_le_mul_of_nonneg_right
@@ -1747,21 +1668,22 @@ private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
     nlinarith only [hsq, sq_nonneg ((d : ℝ) * B)]
   · have hlt := Nat.lt_of_not_le hdeg_hi
     have hδ2 : δ ^ 2 ≤ B ^ 2 := by nlinarith only [hδ0, hδB]
-    have hnk : (n : ℝ) * (k : ℝ) ≤ 1_000_000 * (d : ℝ) ^ 2 := by
-      exact_mod_cast hlt.le
-    nlinarith only [hnk, hδ2, sq_nonneg δ, sq_nonneg (d : ℝ)]
+    cast_nlinarith only [hlt, hδ2, sq_nonneg δ, sq_nonneg (d : ℝ)]
 
 /-- **Univariate Paturi interior derivative-degree inequality** [Paturi1992]: if `p` has degree at
 most `d`, `|p(j)| ≤ B` on `{0, …, n}`, and `|p'(ξ)| ≥ δ` at some `ξ ∈ [k - 1, n - k + 1]` with
-`1 ≤ k`, `2 * k ≤ n + 1`, and `0 ≤ δ ≤ B`, then
+`2 * k ≤ n + 1` and `0 ≤ δ ≤ B`, then
 `n * k * δ ^ 2 ≤ 6_000_000 * B ^ 2 * d ^ 2`. -/
 theorem mul_mul_sq_le_of_deriv_at_interior {n k d : ℕ} {p : ℝ[X]}
-    (hp : p.natDegree ≤ d) (hk : 1 ≤ k) (hkn : 2 * k ≤ n + 1)
+    (hp : p.natDegree ≤ d) (hkn : 2 * k ≤ n + 1)
     {B δ ξ : ℝ} (hδ0 : 0 ≤ δ) (hδB : δ ≤ B)
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     (hξ : ξ ∈ Set.Icc ((k : ℝ) - 1) ((n : ℝ) - (k : ℝ) + 1))
     (hderiv : δ ≤ |p.derivative.eval ξ|) :
     (n : ℝ) * (k : ℝ) * δ ^ 2 ≤ 6_000_000 * B ^ 2 * (d : ℝ) ^ 2 := by
+  rcases Nat.eq_zero_or_pos k with rfl | (hk : 1 ≤ k)
+  · simp only [Nat.cast_zero, mul_zero, zero_mul]
+    positivity
   rcases eq_or_lt_of_le hδ0 with rfl | hδpos
   · simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero]
     positivity

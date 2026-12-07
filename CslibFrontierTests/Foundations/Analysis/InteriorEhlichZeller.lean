@@ -19,7 +19,7 @@ import Mathlib.Tactic.NormNum
 
 Ordinary-`module` client tests exercising `Polynomial.abs_eval_le_coarse_of_forall_nat`,
 `Polynomial.abs_eval_le_two_mul_of_forall_nat_interior`,
-`Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`, `Polynomial.exists_max_abs_eval_Icc`,
+`Polynomial.sqrt_mul_abs_eval_derivative_le_Icc`,
 `Polynomial.abs_eval_le_exp_coppersmith_rivlin`,
 `Polynomial.abs_eval_le_eight_thirds_of_interior`, and
 `Polynomial.mul_mul_sq_le_of_deriv_at_interior` on concrete and boundary witnesses.
@@ -89,15 +89,10 @@ example :
   simp only [Polynomial.eval_pow, Polynomial.eval_X, abs_of_nonneg (sq_nonneg y)]
   nlinarith [hy.1, hy.2]
 
-/-- Maximum attainment of `|p|` on `[0, 2]`. -/
-example : ∃ x₀ ∈ Set.Icc (0 : ℝ) 2, ∀ x ∈ Set.Icc (0 : ℝ) 2,
-    |(Polynomial.X : Polynomial ℝ).eval x| ≤ |(Polynomial.X : Polynomial ℝ).eval x₀| :=
-  Polynomial.exists_max_abs_eval_Icc Polynomial.X (by norm_num)
-
 /-- Coppersmith–Rivlin global bound on `[0, 225]` for `X`. -/
 example : |(Polynomial.X : Polynomial ℝ).eval 100| ≤ Real.exp (120 * (1 : ℝ)) * 225 := by
   have h := Polynomial.abs_eval_le_exp_coppersmith_rivlin (q := 1) (d := 15) (n := 225)
-    (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num)) (by norm_num)
+    (p := Polynomial.X) (Polynomial.natDegree_X_le.trans (by norm_num))
     (by norm_num) (by norm_num) (B := 225) (fun j hj => by
       rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
       exact_mod_cast hj)
@@ -122,7 +117,7 @@ example : |(Polynomial.X : Polynomial ℝ).eval 2_000_000| ≤ (8 / 3 : ℝ) * 4
 /-- Interior derivative-degree inequality at `δ = 1` and boundary `δ = 0`. -/
 example : (4 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (4 : ℝ) ^ 2 * (1 : ℝ) ^ 2 := by
   have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 4) (k := 2) (d := 1)
-    (p := Polynomial.X) Polynomial.natDegree_X_le (by norm_num) (by norm_num)
+    (p := Polynomial.X) Polynomial.natDegree_X_le (by norm_num)
     (B := 4) (δ := 1) (ξ := 2) (by norm_num) (by norm_num)
     (fun j hj => by
       rw [Polynomial.eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
@@ -133,7 +128,7 @@ example : (4 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (4 : ℝ) ^ 2 * 
 
 example : (4 : ℝ) * (2 : ℝ) * (0 : ℝ) ^ 2 ≤ 6_000_000 * (1 : ℝ) ^ 2 * (0 : ℝ) ^ 2 := by
   have h := Polynomial.mul_mul_sq_le_of_deriv_at_interior (n := 4) (k := 2) (d := 0)
-    (p := Polynomial.C 1) (by simp) (by norm_num) (by norm_num)
+    (p := Polynomial.C 1) (by simp) (by norm_num)
     (B := 1) (δ := 0) (ξ := 2) le_rfl (by norm_num)
     (fun _ _ => by simp) ⟨by norm_num, by norm_num⟩ (by simp)
   simpa only [Nat.cast_ofNat, Nat.cast_zero] using h
