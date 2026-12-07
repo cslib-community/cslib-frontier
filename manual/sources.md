@@ -869,6 +869,14 @@ Athena Scientific, Belmont, MA, 1998.
 ISBN 1-886529-02-7.
 Author-hosted copy: https://web.mit.edu/dimitrib/www/netbook_Full_Book_NEW.pdf . Checked against that copy on 2026-11-08 UTC: §1.3.3 and Prop. 1.4 (an assignment satisfying `ε`-complementary slackness is within `n ε` of optimal); §7.1.1, ε-CS (7.1), the bidding rule (7.2)–(7.5) with the Gauss–Seidel version, Prop. 7.1 (ε-CS is preserved) and Prop. 7.2 (termination, `n ε`-optimality, optimality for integer data and `ε < 1/n`); Figs. 1.12–1.14 (the price-war example); §7.1.4 and Prop. 7.3 (`ε`-scaling, not formalized).
 
+<a id="besicovitch1940"></a>
+## besicovitch1940
+
+A. S. Besicovitch.
+"On the Linear Independence of Fractional Powers of Integers."
+*Journal of the London Mathematical Society* s1-15(1), 3–6, 1940 (bibliography key `Besicovitch1940`). https://doi.org/10.1112/jlms/s1-15.1.3 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the journal PDF was not inspected on disk, so no internal theorem or page locator is claimed.
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for `ℚ`-linear independence of square roots of distinct primes (`Cslib.linearIndependent_prod_sqrt_primes`).
+
 <a id="beullenscamposcelihesskannwischer26"></a>
 ## beullenscamposcelihesskannwischer26
 
@@ -1546,6 +1554,15 @@ Timothy M. Chan, Reina Itakura, Zhiyuan Ma and Yuancheng Yu.
 "3SUM Made Simpler (Without Matrix Multiplication), `k`-SUM Hypothesis Refuted for Odd `k`, and Real 3SUM/APSP Derandomized."
 STOC submission 1421, manuscript dated November 3, 2026, https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1421.pdf . Checked against that manuscript (PDF SHA-256 `a21997be2b5840f7287e0995cef3c44b02ebdb3f81a5e53067c8b35b1a3d3996`): §2.1 Problem 2.1 and Theorem 2.2 on p. 5 (ranked supports of size `t`, query rank `2t`, deterministic `(n + binom(d, ≤s) + |C| · binom(2t, ≥s)) · d^{O(1)}` bound for `0 ≤ s ≤ 2t`), together with the preprocessing/query recurrences and word-RAM footnote 7 on pp. 5–6.
 In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [WordRAM/TrimmedYates.lean](../CslibFrontier/Algorithms/WordRAM/TrimmedYates.lean), Lean generalizes the input ranks to `t₁, t₂` with query size `t₁ + t₂` (`s ≤ t₁ + t₂`) and formalizes the standard-basis Word-RAM program (`computesListInTime_program` for general `coveringProduct` with `highPeak` bound; `executesList_program` and `exec_solveFromTries_subsetConvolution` for ranked signed-integer `subsetConvolution` at explicit word width `w`); the §2.2 hashing reduction (Theorem 2.3) and Sections 3–5 remain open in [#4667](https://github.com/cslib-community/cslib-frontier/issues/4667).
+
+<a id="chanyeung2002"></a>
+## chanyeung2002
+
+Terence H. Chan and Raymond W. Yeung.
+"On a relation between information inequalities and group theory."
+*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 ; MIT 6.454 PDF at https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC.
+Checked firsthand on 2026-12-07 UTC against the MIT 6.454 PDF (4 pages, printed pp. 1992–1995, 244,029 bytes, SHA-256 `948f6714e7b40041c765e0db442197ad9eb5253cdc26c52c53ff48fba4c393b5`): Section III, Theorem 3.1, printed p. 1993 (group-characterizable entropy vectors lie in $\Gamma^*_n$ via uniform left-coset random variables; also checked in PR `#11934` and summarized in [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3), Section IV, Lemma 4.1 (p. 1993), Theorem 4.1 (pp. 1993–1994, approximating any entropic vector by scaled subgroup-index entropy vectors in $\Upsilon_n$), Corollary 4.1 (p. 1994, $\overline{\mathrm{cone}(\Upsilon_n)} = \overline{\Gamma^*_n}$), and Section V, eqs. (21)–(25) (p. 1994, one-to-one correspondence between linear information inequalities and linear group-index inequalities).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean) and [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean).
 
 <a id="charikar02"></a>
 ## charikar02
@@ -3081,6 +3098,14 @@ Joseph Y. Halpern and Vanessa Teague.
 *Proceedings of the Thirty-Sixth Annual ACM Symposium on Theory of Computing (STOC 2004)*, 623–632, 2004. https://doi.org/10.1145/1007352.1007447 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no section or theorem locators are attributed here.
 Cited in [SecretSharing.lean](../CslibFrontier/GameTheory/RationalCrypto/SecretSharing.lean) and [Payoff.lean](../CslibFrontier/GameTheory/Strategic/Payoff.lean) for bounded-round `IDoWDS` impossibility in rational secret sharing and randomized geometric-termination share reconstruction.
 
+<a id="hambardzumyan2026"></a>
+## hambardzumyan2026
+
+Lianna Hambardzumyan, Konstantin Myasnikov, Artur Riazanov, Morgan Shirley and Adi Shraibman.
+"Spiky Rank and Its Applications to Rigidity and Circuits."
+Preprint, arXiv:2602.23503, 2026 (bibliography key `HambardzumyanMyasnikovRiazanovShirleyShraibman2026`). https://arxiv.org/abs/2602.23503 . Bibliographic metadata and abstract checked via arXiv/search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited in [SpikyRank.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/SpikyRank.lean) and [BlockSampling.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/BlockSampling.lean) for spiky rank (`Matrix.SpikyMatrix`, `Matrix.spikyRank`), its multi-scale AM-GM rigidity bound, Hadamard lower bounds, and the block-sampling contradiction step.
+
 <a id="hanson03"></a>
 ## hanson03
 
@@ -3316,6 +3341,14 @@ Shuichi Hirahara.
 FOCS 2022, 968–979. https://doi.org/10.1109/FOCS54457.2022.00095 . Full version ECCC TR22-119.
 Checked against the FOCS proceedings text on 2026-11-11: the partial-string problems `MKTP*` and `MINKT*` (Section I, p. 971), consistency with a partial string (footnote 5, p. 971), the KT-style time measure of Theorem I.2 (footnote 6, p. 971), Theorem I.2 (p. 971; its "In particular" clause, NP-hardness of Partial MCSP and of `MINKT*` under randomized reductions, is `PartialMCSP.rpHard` and `MINKTStar.rpHard`), and the account of Ko's `MINKT` and relativization barrier (abstract, p. 968; Section I, p. 970).
 The ECCC numbering was not checked.
+
+<a id="hiraharailangoloff2025"></a>
+## hiraharailangoloff2025
+
+Shuichi Hirahara, Rahul Ilango and Bruno Loff.
+"Communication Complexity is NP-hard."
+Preprint, arXiv:2507.10426 and ECCC TR25-094, 2025 (bibliography key `HiraharaIlangoLoff2025`). https://arxiv.org/abs/2507.10426 . Bibliographic metadata and abstract checked via arXiv/ECCC search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited in [OnePartitionBound.lean](../CslibFrontier/Computability/Communication/OnePartitionBound.lean) for the zero-padding `+1` bound on deterministic communication complexity versus 1-partition number (`Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol`, `ecomplexityFun_le_succ_imp_partitionCoverNumberFun_le_sub_one`), `blockDiagId`, and `zeroPad`.
 
 <a id="hirschberg75"></a>
 ## hirschberg75
@@ -3624,6 +3657,15 @@ Piotr Indyk, Rajeev Motwani.
 Cited for the definition of locality-sensitive families, for bit sampling under the Hamming distance, and for the LSH near-neighbour structure with `n^ρ` query cost.
 [andoniindyk08](#andoniindyk08), Section 2.4, p. 119, credits this paper, together with Gionis–Indyk–Motwani (VLDB 1999), with the rule that stops the query after `3L` candidates; this locator was not checked against the STOC text.
 
+<a id="ingleton1971"></a>
+## ingleton1971
+
+Aubrey W. Ingleton.
+"Representation of matroids."
+In *Combinatorial Mathematics and its Applications* (ed. Dominic J. A. Welsh), Academic Press, London, 149–167, 1971.
+The print proceedings volume was not inspected locally; Ingleton's four-subspace rank inequality is consulted via [kinser2011](#kinser2011), Section 1.2, eq. (1), p. 2.
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
+
 <a id="irani91"></a>
 ## irani91
 
@@ -3787,6 +3829,15 @@ Valentine Kabanets and Jin-Yi Cai.
 *Circuit Minimization Problem*.
 STOC 2000, 73–79. https://doi.org/10.1145/335305.335314 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
 The theorem number of the one-way-function consequence is unverified.
+
+<a id="kacedromashchenko2013"></a>
+## kacedromashchenko2013
+
+Tarik Kaced and Andrei Romashchenko.
+"Conditional Information Inequalities for Entropic and Almost Entropic Points."
+*IEEE Transactions on Information Theory* 59(11), 7149–7167, 2013. https://doi.org/10.1109/TIT.2013.2274614 ; arXiv:1207.5742, https://arxiv.org/abs/1207.5742 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC.
+Checked firsthand on 2026-12-07 UTC against arXiv:1207.5742v4 (23 pages, 479,721 bytes, SHA-256 `3f5baa370a0ad441c2d6e010a3afbfbed0a277d24733c6fecc45cf04a55135f8`): Section III-B, Corollary 1, `(I5')` (p. 8: if $I(C;D|A) = I(A;C|D) = 0$ then Ingleton's inequality $I(A;B) \le I(A;B|C) + I(A;B|D) + I(C;D)$ holds for all almost-entropic points) and Section IV-A, Theorem 3 & Claim 5, eq. (9) (pp. 9, 11: `(I5')` is essentially conditional — no linear combination $l_1 I(C;D|A) + l_2 I(A;C|D)$ with any real multipliers $l_1, l_2 \in \mathbb{R}$ makes Ingleton valid on all entropic tuples).
+Cited in [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean).
 
 <a id="kaibelweltge15"></a>
 ## kaibelweltge15
@@ -4018,6 +4069,14 @@ Jeffrey H. Kingston.
 *Journal of Algorithms* 9(1), 129–136, 1988. https://doi.org/10.1016/0196-6774(88)90009-0 (`Kingston1988`).
 Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
 As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) proves pure-list Garsia–Wachs optimality by a self-contained algebraic level-cut and tree-surgery argument over ordered cancellative additive commutative monoids.
+
+<a id="kinser2011"></a>
+## kinser2011
+
+Ryan Kinser.
+"New inequalities for subspace arrangements."
+*Journal of Combinatorial Theory, Series A* 118(1), 152–161, 2011. https://doi.org/10.1016/j.jcta.2009.10.014 ; open preprint arXiv:0905.1519v3, https://arxiv.org/pdf/0905.1519 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-07 UTC against the arXiv:0905.1519v3 PDF (11 pages, 171,220 bytes, SHA-256 `ccad4442407c9b14bdafaea1dc18542ce775f54cc7e2c3927077585ca95352e4`): Section 1.2, eq. (1), p. 2 (Ingleton's inequality for arrangements of four subspaces and the realizable cone $R_n$), Theorem 1, eq. (2), p. 2 and Section 3.1, pp. 4–5 (the infinite family of $n$-subspace rank inequalities $I_n$ for $n \ge 4$), Section 2, Lemma 2(a), pp. 3–4 (finite-field closure of the subspace-rank cone under union-preserving pullbacks), and Section 3.2, Proposition 3, pp. 5–6 (the almost-realizable polymatroid $T_n$, Ingleton separation for $n \ge 5$, and independence of $I_n$ from all inequalities on fewer than $n$ subspaces).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean) and [KinserSubspaceInequality.lean](../CslibFrontier/Probability/KinserSubspaceInequality.lean).
 
 <a id="kirshnersamorodnitsky21"></a>
 ## kirshnersamorodnitsky21
@@ -4549,6 +4608,14 @@ Richard J. Lipton, Evangelos Markakis, Elchanan Mossel and Amin Saberi.
 *Proceedings of the 5th ACM Conference on Electronic Commerce (EC 2004)*, 125–131, ACM, 2004. https://doi.org/10.1145/988772.988792 . Bibliographic metadata checked via DOI/search records on 2026-11-24 UTC; the conference PDF was not inspected on disk, so no internal theorem or page locator is claimed.
 Cited (`LiptonMarkakisMosselSaberi2004`) for envy-graph cycle elimination and the maximum-marginal-utility envy bound (`MonotoneValuation.lmmsAllocate`, `MonotoneValuation.isEF1_lmmsAllocate`, `MonotoneValuation.lmmsAllocate_val_le_add_maxMarginal`).
 
+<a id="lokam06"></a>
+## lokam06
+
+Satyanarayana V. Lokam.
+"Quadratic Lower Bounds on Matrix Rigidity."
+*Theory and Applications of Models of Computation (TAMC 2006)*, Lecture Notes in Computer Science 3959, 295–307, Springer, 2006 (bibliography key `Lokam2006`). https://doi.org/10.1007/11750321_28 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the proceedings PDF was not inspected on disk, so no internal theorem or page locator is claimed in `Lokam2006` (Section 2.4 of [lokam09](#lokam09) gives the monograph exposition).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Matrix.sqrtPrimeMatrix`, `Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
+
 <a id="lokam09"></a>
 ## lokam09
 
@@ -4715,6 +4782,13 @@ Pasin Manurangsi and Prasad Raghavendra.
 “A Birthday Repetition Theorem and Complexity of Approximating Dense CSPs.”
 *44th International Colloquium on Automata, Languages, and Programming (ICALP 2017)*, LIPIcs 80, 78:1–78:15, 2017. https://doi.org/10.4230/LIPIcs.ICALP.2017.78 . Bibliographic metadata checked against the LIPIcs DOI record; the paper's full text was inspected for the approximation ETHA formulation (§1.1, p. 78:5).
 Used alongside [dinur2016](#dinur2016) to document the Gap Exponential Time Hypothesis adaptation (`GapETH`, `rGapETH`) in [FineGrained/GapETH.lean](../CslibFrontier/Computability/Complexity/FineGrained/GapETH.lean).
+
+<a id="maohassibi2009"></a>
+## maohassibi2009
+
+Wei Mao and Babak Hassibi.
+"Violating the Ingleton inequality with finite groups." arXiv:0910.1335v1, 2009, https://arxiv.org/pdf/0910.1335 . Checked firsthand on 2026-12-07 UTC against the arXiv:0910.1335v1 PDF (17 pages, 173,749 bytes, SHA-256 `34ed62d6dcde7f3ec9e83f0194962fd59863cc24a7f5475ecf99afc717e563db`): Section I-A, pp. 2–3 (group-characterizable entropy vectors $g_\alpha = \log(|G|/|G_\alpha|)$ and $\Upsilon_n \subseteq \Gamma^*_n$, citing [chanyeung2002](#chanyeung2002)), Section I-B, eq. (3), p. 4 (finite-group Ingleton inequality), and Section IV, p. 8 (explicit four-subgroup witness in $S_5$ of orders $6, 20, 8, 8$ yielding $120 < 128$, i.e. $\log_2(15/16) < 0$).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
 
 <a id="marcussenpynerubinfeld2026"></a>
 ## marcussenpynerubinfeld2026
@@ -7106,6 +7180,15 @@ IPEC 2015, LIPIcs 43, 282–293. https://doi.org/10.4230/LIPIcs.IPEC.2015.282 . 
 Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848), 2026-11-23: §2.1 and Definition 4; §3, Theorem 6 and its proof, printed pp. 286–289 (PDF pp. 5–8).
 The registered result is configuration-to-configuration PSPACE-completeness for planar AND/OR graphs with one fixed bandwidth bound, under the general graph encoding.
 
+<a id="vanmelkebeekwatson2012"></a>
+## vanmelkebeekwatson2012
+
+Dieter van Melkebeek and Thomas Watson.
+“Time-Space Efficient Simulations of Quantum Computations.”
+*Theory of Computing* 8(1), 1–51 (2012).
+DOI: https://doi.org/10.4086/toc.2012.v008a001.
+Bibliographic metadata checked against the Theory of Computing record on 2026-12-07; full paper text was not inspected for theorem-number locators, so [TimeSpace/CountingHierarchyTime.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/CountingHierarchyTime.lean) cites the paper as a whole for the time-bounded counting-hierarchy quantifier elimination framework.
+
 <a id="varian04"></a>
 ## varian04
 
@@ -7442,7 +7525,7 @@ Journal pagination was not inspected directly.
 Zhen Zhang and Raymond W. Yeung.
 "A non-Shannon-type conditional inequality of information quantities."
 *IEEE Transactions on Information Theory* 43(6), 1982–1986, 1997. https://doi.org/10.1109/18.641561 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore PDF was not inspected locally, and the convex-cone property of $\overline{\Gamma^*_n}$ is consulted via [zhangyeung1998](#zhangyeung1998), Section I, p. 1442, and Section IV, Lemma 3, p. 1448, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 1 (citing [44, Theorem 1]).
-Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`.
+Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`, and in [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean) for `entropic_xor3_eq_logb_nat` and `entropicRegion_ssubset_almostEntropic` (non-closure $\Gamma^*_n \subsetneq \overline{\Gamma^*_n}$ for all $n \ge 3$).
 
 <a id="zhangyeung1998"></a>
 ## zhangyeung1998

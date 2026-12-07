@@ -20,7 +20,7 @@ open Cslib.GenericRAM.HeavyBranchFold Cslib.Complexity.SubexponentialSAT.SparseP
 
 /-- Poison branch oracle returning `999999` if invoked on `n' < 20`, verifying fallback guards. -/
 private def poisonBranchEval (inp : BranchEvalInput) : ℕ :=
-  if inp.1.1 < 20 then 999999 else rootCount inp.1.1 inp.2.2.2
+  if inp.numVars < 20 then 999999 else rootCount inp.numVars inp.equations
 
 private theorem poisonBranchEval_exact (n' : ℕ) (eqs' : List (List (List ℕ)))
     (h : checkBranchFeasible 0 (n', eqs') = true) :
@@ -28,37 +28,62 @@ private theorem poisonBranchEval_exact (n' : ℕ) (eqs' : List (List (List ℕ))
   have h20 : 20 ≤ n' := (feasible_of_checkBranchFeasible h).2.2.2.twenty_le
   unfold poisonBranchEval prepareBranchEvalInput; simp only [Nat.not_lt.mpr h20, ↓reduceIte]
 
+private def mkSys (n k_deg s_div b₀ : ℕ) (eqs : List (List (List ℕ))) : SparseSystemInput :=
+  { numVars := n
+    params := { degreeCap := k_deg, branchDiv := s_div, heavyThreshold := b₀ }
+    equations := eqs }
+
+-- Wire-layout preservation: `encBranchEvalInput` and `encSparseSystemInput` produce the exact
+-- same encoded words as the former nested tuple encodings.
+example (inp : BranchEvalInput) :
+    encBranchEvalInput inp =
+      let encQuad := encProd encNat (encProd encNat (encProd encNat encNat))
+      encProd (encProd encUnary encUnary)
+        (encProd encQuad (encProd encQuad encSparseSystem))
+        ((inp.numVars, inp.maxDegree),
+          (inp.factorIncidence, inp.factorWidth, inp.augmentedIncidence, inp.incidenceExponent),
+          (inp.numGroups, inp.numNodes, inp.rowBound, inp.intervalStart), inp.equations) :=
+  rfl
+
+example (inp : SparseSystemInput) :
+    encSparseSystemInput inp =
+      encProd encUnary
+        (encProd (encProd encUnary (encProd encNat encNat)) encSparseSystem)
+        (inp.numVars, (inp.params.degreeCap, inp.params.branchDiv, inp.params.heavyThreshold),
+          inp.equations) :=
+  rfl
+
 -- 1. Empty (`2 ^ n`, incl. `n = 0`), tautology `0 = 0` (`[[]]`), and `1 = 0` (`[[[]]]`).
-example : countSparsePolySystem 0 0 poisonBranchEval (0, (0, 1, 1), []) = 1 ∧
-    countSparsePolySystem 0 0 poisonBranchEval (4, (0, 2, 1), []) = 16 ∧
-    countSparsePolySystem 10 0 poisonBranchEval (4, (0, 2, 1), []) = 16 ∧
-    countSparsePolySystem 0 0 poisonBranchEval (3, (0, 1, 1), [[]]) = 8 ∧
-    countSparsePolySystem 0 0 poisonBranchEval (3, (0, 1, 1), [[[]]]) = 0 ∧
-    countSparsePolySystem 10 0 poisonBranchEval (3, (0, 1, 1), [[[]]]) = 0 := by decide
+example : countSparsePolySystem 0 0 poisonBranchEval (mkSys 0 0 1 1 []) = 1 ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 4 0 2 1 []) = 16 ∧
+    countSparsePolySystem 10 0 poisonBranchEval (mkSys 4 0 2 1 []) = 16 ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 3 0 1 1 [[]]) = 8 ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 3 0 1 1 [[[]]]) = 0 ∧
+    countSparsePolySystem 10 0 poisonBranchEval (mkSys 3 0 1 1 [[[]]]) = 0 := by decide
 
 -- 2. Single-equation sparse `𝔽₂` system `x₀ ⊕ x₁ x₂ = 0` on `n = 4` (`S = [0, 1, 2]`, 8 branches).
 private def singleEq4 : List (List (List ℕ)) := [[[0], [1, 2]]]
 example : heavyVarList 4 0 singleEq4 = [0, 1, 2] ∧
-    checkTopFeasible 0 (4, (2, 1, 0), singleEq4) = true ∧
-    countSparsePolySystem 0 0 poisonBranchEval (4, (2, 1, 0), singleEq4) = 8 ∧
+    checkTopFeasible 0 (mkSys 4 2 1 0 singleEq4) = true ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 4 2 1 0 singleEq4) = 8 ∧
     rootCount 4 singleEq4 = 8 := by decide
 
 -- 3. Multi-equation 4-variable system (`S = [1, 3]`, `.tautology`/`.contradiction`/`.reduced`).
 private def multiSys4 : List (List (List ℕ)) := [[[1], [1, 3]], [[0, 3], [2, 3], [0, 1, 3]]]
 example : heavyVarList 4 1 multiSys4 = [1, 3] ∧
-    checkTopFeasible 0 (4, (3, 2, 1), multiSys4) = true ∧
-    countSparsePolySystem 0 0 poisonBranchEval (4, (3, 2, 1), multiSys4) = 8 ∧
+    checkTopFeasible 0 (mkSys 4 3 2 1 multiSys4) = true ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 4 3 2 1 multiSys4) = 8 ∧
     commonZeroCount univ (fun i : Fin multiSys4.length => toFinsetEquation 4 multiSys4[i]) = 8 :=
   ⟨by decide, by decide, by decide, (countSparsePolySystem_eq_commonZeroCount (N₀_top := 0)
-    poisonBranchEval_exact (4, (3, 2, 1), multiSys4)
+    poisonBranchEval_exact (mkSys 4 3 2 1 multiSys4)
     (checkCanonicalSystem_eq_true_iff.mp (by decide))
     (checkVarsLt_eq_true_iff.mp (by decide))).symm.trans (by decide)⟩
 
 -- 4. Multi-equation 5-variable cubic system (`S = [4]`) + `mkPaperSparseInput` + scope metrics.
 private def cubicSys5 : List (List (List ℕ)) :=
   [[[0, 1, 4], [1, 2], []], [[2, 3, 4]], [[0, 3], [3, 4]]]
-example : heavyVarList 5 2 cubicSys5 = [4] ∧ checkTopFeasible 0 (5, (3, 2, 2), cubicSys5) = true ∧
-    countSparsePolySystem 0 0 poisonBranchEval (5, (3, 2, 2), cubicSys5) = 6 ∧
+example : heavyVarList 5 2 cubicSys5 = [4] ∧ checkTopFeasible 0 (mkSys 5 3 2 2 cubicSys5) = true ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 5 3 2 2 cubicSys5) = 6 ∧
     checkTopFeasible 2 (mkPaperSparseInput 4 3 multiSys4) = true ∧
     countSparsePolySystem 2 0 poisonBranchEval (mkPaperSparseInput 4 3 multiSys4) = 8 ∧
     scopeWidthOn 4 [[0, 3], [2, 3], [0, 1, 3]] = 4 ∧ sysMaxDegree multiSys4 = 3 ∧
@@ -66,15 +91,15 @@ example : heavyVarList 5 2 cubicSys5 = [4] ∧ checkTopFeasible 0 (5, (3, 2, 2),
     branchAugmentedIncidence 4 multiSys4 = 10 := by decide
 
 -- 5. Fallback boundaries: small `n`, excess heavy variables, non-canonical / out-of-range inputs.
-example : checkTopFeasible 5 (4, (3, 2, 1), multiSys4) = false ∧
-    countSparsePolySystem 5 0 poisonBranchEval (4, (3, 2, 1), multiSys4) = 8 ∧
-    checkTopFeasible 0 (4, (3, 3, 1), multiSys4) = false ∧
-    countSparsePolySystem 0 0 poisonBranchEval (4, (3, 3, 1), multiSys4) = 8 ∧
+example : checkTopFeasible 5 (mkSys 4 3 2 1 multiSys4) = false ∧
+    countSparsePolySystem 5 0 poisonBranchEval (mkSys 4 3 2 1 multiSys4) = 8 ∧
+    checkTopFeasible 0 (mkSys 4 3 3 1 multiSys4) = false ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 4 3 3 1 multiSys4) = 8 ∧
     checkCanonicalSystem [[[1, 0]]] = false ∧ checkCanonicalSystem [[[0], [0]]] = false ∧
-    countSparsePolySystem 0 0 poisonBranchEval (2, (2, 1, 1), [[[1, 0]]]) = 3 ∧
-    countSparsePolySystem 0 0 poisonBranchEval (2, (1, 1, 1), [[[0], [0]]]) = 4 ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 2 2 1 1 [[[1, 0]]]) = 3 ∧
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 2 1 1 1 [[[0], [0]]]) = 4 ∧
     checkVarsLt 2 [[[3]]] = false ∧
-    countSparsePolySystem 0 0 poisonBranchEval (2, (1, 1, 1), [[[3]]]) = 4 := by decide
+    countSparsePolySystem 0 0 poisonBranchEval (mkSys 2 1 1 1 [[[3]]]) = 4 := by decide
 
 -- 6. Context-carrying §6.3 CNF parity-system wrapper (`countContextParity` = `numPassing`).
 private def φ2Fin : Logic.PL.CNF (Fin 3) :=

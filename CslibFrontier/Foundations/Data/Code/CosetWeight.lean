@@ -53,6 +53,8 @@ As in `CslibFrontier/Foundations/Data/Code/Linear.lean` and
 
 ## Main results
 
+* `Cslib.Code.sum_filter_mem_add`: translating by an element of a subgroup does not change a sum
+  over the subgroup.
 * `Cslib.Code.sum_autocorr_add_le`: the coset inequality for autocorrelations on a finite abelian
   group.
 * `Cslib.Code.sum_pow_hammingNorm_add_le`: the coset inequality for Hamming weights of binary
@@ -86,7 +88,7 @@ def autocorr (h : G → ℝ) (z : G) : ℝ := ∑ u, h u * h (u + z)
 private def cosetSum (Ts : Finset G) (h : G → ℝ) (v : G) : ℝ := ∑ x ∈ Ts, h (v + x)
 
 /-- Translating by an element of `T` permutes `T`, so it does not change a sum over `T`. -/
-private theorem sum_filter_mem_add {M : Type*} [AddCommMonoid M] (T : AddSubgroup G)
+theorem sum_filter_mem_add {M : Type*} [AddCommMonoid M] (T : AddSubgroup G)
     [DecidablePred (· ∈ T)] (f : G → M) {x : G} (hx : x ∈ T) :
     ∑ y ∈ univ.filter (· ∈ T), f (y + x) = ∑ y ∈ univ.filter (· ∈ T), f y := by
   rw [Finset.sum_subtype (p := (· ∈ T)) _ (fun _ => by simp) (fun y => f (y + x)),
